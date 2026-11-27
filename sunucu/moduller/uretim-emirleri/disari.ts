@@ -751,6 +751,10 @@ export async function calismayaGecisAnlari(db: Db, emirIdleri: readonly number[]
 export const planAyrimiCozucusu = (cozucu: servis.PlanAyrimiCozucusu | null): void => servis.planAyrimiCozucusuKaydet(cozucu);
 // 1979 (2003 c): plan, adımın canlı paylarını verir (kablolama.ts); payı olan kişi katılır, payı olan makine çalışan adıma eklenir.
 export const planPaylariCozucusu = (cozucu: servis.PlanPaylariCozucusu | null): void => servis.planPaylariCozucusuKaydet(cozucu);
+// 3784: Arkon'un saha ataması (kablolama.ts kaydeder); başlatma, devam ve makine seçicisi atanan yeri kullanır.
+export const sahaAtamasiCozucusu = (cozucu: servis.SahaAtamasiCozucusu | null): void => servis.sahaAtamasiCozucusuKaydet(cozucu);
+// 3784: saha ataması çalışan adımı aynı işlemde duraklatır; duruştaki adım CAKISMA. Kapsam ve kilit komutunkiyle aynıdır.
+export const atamaIcinDuraklat = (db: Db, kullanici: Kullanici, isEmriId: number) => servis.atamaIcinDuraklat(db, uretenKisi(kullanici), isEmriId);
 export type { PlanPayi } from './kurallar.ts';
 // 3749: plan, çalışan bölünmüş adımın pay ilerlemesini (payın sahibi ve saydığı) buradan okur (kablolama.ts).
 export const payIlerlemeleri = (db: Db, isEmriIdleri: readonly number[]) => servis.payIlerlemeleri(db, isEmriIdleri);

@@ -170,6 +170,9 @@ export const SMARTES_ISTASYONU_SAYIMI = 'Bu istasyonda sağlam adet SmartES’te
 // 3760: SmartES'ten üretilen makinede (ya da bütün makineleri SmartES'te olan istasyonda) iş hareketi, sayım, hurda ve duruş yalnız SmartES'ten gelir.
 export const SMARTES_URETIMI = 'Bu makinede üretim SmartES’ten gelir; başlat, bitir, sayım, hurda ve duruş SmartES’ten girilir.';
 export const CALISAN_DEGIL_DURAKLAT = 'Yalnız çalışan iş duraklatılır.';
+// 3784: Üretim Hazırlık'ın saha ataması bağlayıcıdır; hedef dışında başlatma ve devam reddedilir.
+export const atamaDisiMetni = (hedef: string): string => `Üretim Hazırlık bu işi ${hedef} için verdi; iş yalnız orada başlar ve sürer.`;
+export const ATAMA_DURUSTA = 'İş duruşta; başka yere vermeden önce duruşu kapatın.';
 export const DURMUS_DURDUR = 'İş zaten durmuş.';
 export const CALISAN_DEVAM = 'İş zaten çalışıyor; devam edilecek bir duruş yok.';
 export const SAGLAM_EKSIYE_INER = 'Sağlam adet sıfırın altına inemez.';
