@@ -1474,8 +1474,11 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
       <Dugme onClick={() => bakilanYaz(null)}>Ekrandakine dön</Dugme>
     </div>
   ) : null;
+  // 3784: uyarı şeridi alçak ekranda çizilmez; ileti Bilgiler'de de görünür (Arayüz S1).
+  const sahaDevri = o.empty ? null : sahaDevriIletisi(o.pkg, { makine: seciliSmartesDisi[0] ?? cihazMakinesi, kisiId: kisi?.id ?? null });
   const notlar = (
     <>
+      {sahaDevri ? <div className="tc-ay1-not" role="status"><Simge ad="user" boyut="k" /><span>{sahaDevri}</span></div> : null}
       {hazirlikUyarisi(o.pkg) ? <div className="tc-ay1-not" role="status"><Simge ad="alert" boyut="k" /><span>{hazirlikUyarisi(o.pkg)}</span></div> : null}
       {o.pkg && o.pkg.note ? <div className="tc-ay1-not"><Simge ad="alert" boyut="k" /><span>{o.pkg.note}</span></div> : null}
     </>
@@ -1499,7 +1502,6 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
   if (bekletme && task?.key !== 'beklet') uyarilar.push({ anahtar: 'beklet', simge: 'clock', metin: `Emir beklemede · ${bekletme}`, ton: 'durakli' });
   if (durduranlar.length > 0) uyarilar.push({ anahtar: 'hz', simge: 'x', metin: `Başlatılamaz · eksik: ${durduranlar.map((x) => HAZIRLIK_MADDE_BILGISI[x.madde].ad).join(', ')}`, ton: 'durdu' });
   if (hazirlikUyarisi(o.pkg)) uyarilar.push({ anahtar: 'hazirlik', simge: 'alert', metin: hazirlikUyarisi(o.pkg)!, ton: 'ayar' });
-  const sahaDevri = o.empty ? null : sahaDevriIletisi(o.pkg, { makine: seciliSmartesDisi[0] ?? cihazMakinesi, kisiId: kisi?.id ?? null });
   if (sahaDevri) uyarilar.push({ anahtar: 'saha', simge: 'user', metin: sahaDevri, ton: 'durakli' });
   if (planliDurus) {
     const ad = planliDurus.d.title || nedenAdiOku(planliDurus.d.reason) || 'Planlı duruş';

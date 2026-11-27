@@ -95,7 +95,11 @@ describe('A1 Üretim Terminali', () => {
     sunucuKur(ISTASYONLU, { belgeler: { pkgs: [{ kimlik: PAKET.id, surum: 2, govde: paket }], kv: [{ kimlik: 'plant', surum: 1, govde: { v: TESIS } }] } });
     arkonAc('/uretim-terminali');
     await ekran();
-    expect(await screen.findByText('Hazırlık bu işi başka yere verdi (ORN-M2) · eski yerde yapılanın son sayımını girin', undefined, { timeout: 10000 })).toBeTruthy();
+    expect((await screen.findAllByText('Hazırlık bu işi başka yere verdi (ORN-M2) · eski yerde yapılanın son sayımını girin', undefined, { timeout: 10000 })).length).toBeGreaterThan(0);
+    // Arayüz S1: alçak ekranda şerit çizilmez; ileti Bilgiler penceresinde de vardır.
+    fireEvent.click(screen.getAllByRole('button', { name: /^Bilgiler/ })[0]!);
+    const bilgi = await screen.findByRole('dialog', { name: 'Bilgiler' });
+    expect(within(bilgi).getByText('Hazırlık bu işi başka yere verdi (ORN-M2) · eski yerde yapılanın son sayımını girin')).toBeTruthy();
   }, 40000);
 
   it('3158/3167: yeniden yazılan sayım adedi ekrana döner, yeni kayıt yazmaz; bekleyen işlemin reddi ayrı bildirim olmaz, özet bildirimle söylenir', async () => {
