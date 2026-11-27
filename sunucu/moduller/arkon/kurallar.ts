@@ -485,8 +485,11 @@ export type AdliKaynak = PlanKaynagi & { ad?: string };
 // taslakta: canlıda yok ama açık bir plan taslağında yerleşmiş (uyarı "canlıya alınmadı" der).
 // siraOnayi (147 a): canlı işin sırası bir taslakta değişmiş; sıra canlıya ancak taslak onaylanıp canlıya alınınca geçer, ekran bunu gösterir.
 export type SiraOnayi = 'taslakta' | 'onayda';
+// saha (3784): Hazırlık işi planı ezerek başka makineye ya da kişiye verdi; hedef, neden ve iz ekranda rozettir. Atanmış iş plana bakılmadan açıktır.
+export interface SahaAtamasiIzi { tur: 'makine' | 'kisi'; id: number; hedef: string; neden: string; aciklama: string | null; kisi: string; zaman: string }
 export interface TmiPlanDurumu {
   canli: boolean; sira: number | null; eslesiyor: boolean; kaynak: AdliKaynak | null; zorunlu: boolean; taslakta?: true; siraOnayi?: SiraOnayi;
+  saha?: SahaAtamasiIzi;
 }
 // Kişi kaynaklı plan durumlarına kişinin adını yazar (yerinde); adı bulunamayan kişide alan yazılmaz.
 export function kisiAdlariniYaz(planlar: Iterable<TmiPlanDurumu>, adlar: ReadonlyMap<number, string>): void {
@@ -568,9 +571,22 @@ export function siraOnayiniYaz(planlar: Map<number, TmiPlanDurumu>, onaylar: Rea
   }
 }
 
+export const SAHA_ATAMASI_ILETILERI = {
+  isYok: 'İş bulunamadı.',
+  bitti: 'Bitmiş iş başka yere verilmez.',
+  kaynaksiz: 'Makinesi ya da kişisi olmayan (fason, kaynaksız) iş başka yere verilmez.',
+  bolunmus: 'Bölünmüş işin yeri Planlama\'dan değişir.',
+  tur: 'Makine işi yalnız başka makineye, kişi işi yalnız başka kişiye verilir.',
+  makine: 'Hedef makine bu istasyonda değil ya da çalışır durumda değil (arıza, bakım, pasif).',
+  kisi: 'Hedef kişi bulunamadı.',
+  ayni: 'İş zaten orada.',
+  aciklama: 'Neden "Diğer" ise açıklama yazılır.',
+  yok: 'Bu iş başka yere verilmemiş; plandaki yerinde.',
+} as const;
+
 export const planSiralayabilirMi = (rol: ArkonRolu): boolean => rol === 'admin' || (yetkiMatrisi()[rol] ?? []).includes('plan.edit');
 
-export const planAcik = (d: TmiPlanDurumu | undefined): boolean => d !== undefined && (!d.zorunlu || (d.canli && d.eslesiyor));
+export const planAcik = (d: TmiPlanDurumu | undefined): boolean => d !== undefined && (!d.zorunlu || d.saha !== undefined || (d.canli && d.eslesiyor));
 
 // Ayar açıkken (`zorunlu`) iş emri paketinin ilk başlatması (iş emri bekliyor) canlı ve eşleşen plan ister; başlamış adımın devamı, öteki olaylar
 // ve rotasız emrin paketi serbesttir. Ayar kapalıyken başlatma plana bakılmadan işlenir.

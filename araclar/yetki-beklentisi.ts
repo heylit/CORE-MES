@@ -27,7 +27,7 @@ export const ROL_MATRISI = {
   cam: {
     ad: 'CAM',
     islemler: [
-      'arkon.hazirlik', 'arkon.kuyruk-sirala', 'belge-merkezi.oku', 'belge-merkezi.yaz', 'cnc-kurulum.oku', 'cnc-kurulum.takim-degistir',
+      'arkon.hazirlik', 'arkon.kuyruk-ata', 'arkon.kuyruk-sirala', 'belge-merkezi.oku', 'belge-merkezi.yaz', 'cnc-kurulum.oku', 'cnc-kurulum.takim-degistir',
       'cnc-kurulum.yaz', 'geometri.hesapla', 'geometri.oku', 'geometri.yuzey-yaz', 'idari-isler.arac-talebi-ac', 'idari-isler.talep-ac', 'ik.bordro-gordum', 'ik.izin-talep',
       'malzemeler.yaz', 'mesaj.oku', 'mesaj.yaz', 'plan.oku', 'projeler.oku', 'recete-rota.oku', 'rota.talimat-yaz', 'satin-alma.talep-ac',
       'sayfa.adim-durumu', 'sayfa.arkon', 'sayfa.atolye', 'sayfa.cizimler', 'sayfa.cnc-kurulum', 'sayfa.emirler', 'sayfa.geometri', 'sayfa.idari-isler',
@@ -247,7 +247,7 @@ export const ROL_MATRISI = {
     ad: 'Planlama Müdürü',
     islemler: [
       'sayfa.toplantilar', 'toplantilar.yaz',
-      'arkon.kuyruk-sirala', 'arkon.planlama', 'arkon.yansima-oku', 'arkon.yansima-yeniden', 'atolye.yaz', 'belge-merkezi.oku',
+      'arkon.kuyruk-ata', 'arkon.kuyruk-sirala', 'arkon.planlama', 'arkon.yansima-oku', 'arkon.yansima-yeniden', 'atolye.yaz', 'belge-merkezi.oku',
       // 3165 a: atolye.yaz beş eyleme bölündü; eski işlem ayrı kartla kalkana dek satırda kalır.
       'atolye.salon-yaz', 'atolye.fabrika-yaz', 'atolye.kroki-yaz', 'atolye.model-yaz', 'atolye.kalem-yaz',
       'belge-merkezi.yayinla', 'belge-merkezi.yaz', 'cnc-kurulum.oku', 'cnc-kurulum.yaz', 'denetim-hazirlik.oku', 'etiket-merkezi.bas',
@@ -279,7 +279,7 @@ export const ROL_MATRISI = {
     ad: 'Planlama ve Proje',
     islemler: [
       'sayfa.toplantilar', 'toplantilar.yaz',
-      'arkon.kuyruk-sirala', 'arkon.planlama', 'arkon.yansima-oku', 'arkon.yansima-yeniden', 'atolye.yaz', 'belge-merkezi.oku',
+      'arkon.kuyruk-ata', 'arkon.kuyruk-sirala', 'arkon.planlama', 'arkon.yansima-oku', 'arkon.yansima-yeniden', 'atolye.yaz', 'belge-merkezi.oku',
       // 3165 a: atolye.yaz beş eyleme bölündü; eski işlem ayrı kartla kalkana dek satırda kalır.
       'atolye.salon-yaz', 'atolye.fabrika-yaz', 'atolye.kroki-yaz', 'atolye.model-yaz', 'atolye.kalem-yaz',
       'belge-merkezi.yayinla', 'belge-merkezi.yaz', 'cnc-kurulum.oku', 'cnc-kurulum.yaz', 'denetim-hazirlik.oku', 'durus-nedenleri.yaz',

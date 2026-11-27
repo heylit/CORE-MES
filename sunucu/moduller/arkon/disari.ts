@@ -1,6 +1,8 @@
 import type { Db } from '#cekirdek/db.ts';
 import type { ArkonKayitTuru } from '#paylasilan/sozlesme/arkon.ts';
 import { yayindakiBelgeDosyasi } from '../belge-merkezi/disari.ts';
+import { makineGetir } from '../istasyonlar/disari.ts';
+import { kisiAdlari } from '../kisiler/disari.ts';
 import { emirCizimDurumu, isEmriYayinda, paketMerkezDosyalari, periyodikBakimPlanlari } from './kurallar.ts';
 import type { EmirCizimDurumu, PeriyodikBakimPlani } from './kurallar.ts';
 import * as sorgular from './sorgular.ts';
@@ -73,3 +75,10 @@ export async function periyodikBakimlar(db: Db): Promise<PeriyodikBakimPlani[]> 
   return periyodikBakimPlanlari(await sorgular.periyodikBakimBelgeleri(db));
 }
 
+// 3784: işin saha ataması (uretim-emirleri başlatma ve devam denetimi, kablolama.ts); atama yoksa null.
+export async function sahaAtamasiHedefi(db: Db, isEmriId: number): Promise<{ tur: 'makine' | 'kisi'; id: number; hedef: string } | null> {
+  const a = (await sorgular.sahaAtamalari(db, [isEmriId]))[0];
+  if (a === undefined) return null;
+  const hedef = a.tur === 'makine' ? (await makineGetir(db, a.id))?.kod : (await kisiAdlari(db, [a.id])).get(a.id);
+  return { tur: a.tur, id: a.id, hedef: hedef ?? `#${a.id}` };
+}
