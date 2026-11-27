@@ -4,7 +4,7 @@ import {
   planaOneriIstekleri, sahaAtamasi, siraOnayi, siralamaIstegi, siralamayiGonder, tmiPlani, type KuyrukIstegi, type PlanReferansTuru, type PlanReferansi,
   type SiralamaIstegi,
 } from '../../../../../../arkon/web/src/data/tmi-plan.ts';
-import { bolunmusMu } from '../../../../../../arkon/web/src/data/parca.ts';
+import { bolunmusMu, parcaNumarasi } from '../../../../../../arkon/web/src/data/parca.ts';
 import type { Pkg, Result, User } from '../../../../../../arkon/shared/model.ts';
 import { Dugme, IsaretKutusu, OnayPenceresi, Simge } from '../../../../ortak/arayuz/index.ts';
 import { useOturum } from '../../../../ortak/veri/oturum.ts';
@@ -284,7 +284,11 @@ function IsEmirleri({ salt }: { salt: boolean }) {
     if (!ist || id === null) return;
     sahaYaziliyorYaz(true);
     try {
-      const r = await depo.Saha.ver({ isEmriId: id, tur: s.hedef.tur, hedef: s.hedef.kod, neden: s.neden, ...(s.aciklama ? { aciklama: s.aciklama } : {}), ...(ist.uyari(s.hedef) ? { onay: true as const } : {}) });
+      const parcaNo = parcaNumarasi(ist.p);
+      const r = await depo.Saha.ver({
+        isEmriId: id, tur: s.hedef.tur, hedef: s.hedef.kod, neden: s.neden, ...(s.aciklama ? { aciklama: s.aciklama } : {}),
+        ...(ist.uyari(s.hedef) ? { onay: true as const } : {}), ...(parcaNo === null ? {} : { parcaNo }),
+      });
       soyle(`${ist.p.no} → ${s.hedef.ad}${r.duraklatildi ? ' · eski yerde duraklatıldı' : ''} · plan değişmedi`);
       sahaYaz(null);
     } catch (e) {
@@ -302,7 +306,7 @@ function IsEmirleri({ salt }: { salt: boolean }) {
       baslik: 'Plana dön', onayMetni: 'Plana dön',
       metin: `${p.no} Hazırlık ataması kalkar, iş plandaki yerine (${s.plan ?? 'plan'}) döner. İş çalışıyorsa duraklatılır.`,
       devam: () => {
-        void depo.Saha.planaDon(id).then(
+        void depo.Saha.planaDon(id, parcaNumarasi(p)).then(
           (r) => { soyle(`${p.no} planındaki yerde${r.duraklatildi ? ' · duraklatıldı' : ''}`); },
           (e: unknown) => { soyle(hataMetni(e, 'Plana dönülemedi'), 'hata'); },
         ).finally(yeniden);

@@ -1,5 +1,6 @@
 import { kalanAdet } from '../../../../../../arkon/web/src/data/sayac-halkasi.ts';
 import { istasyonPaketleri, istasyonPlanOzeti, planOnce, tmiPlani, type PlanliPaket } from '../../../../../../arkon/web/src/data/tmi-plan.ts';
+import { parcaNumarasi } from '../../../../../../arkon/web/src/data/parca.ts';
 import { anlikPencereler } from '../../../../../../arkon/web/src/data/vardiya-gunu.ts';
 import type { LogCall, LogCount, LogEvent, Maint, Pkg, Plant, PlannedDown, Result } from '../../../../../../arkon/shared/model.ts';
 import type { MakineDurumu } from '../../../../ortak/arayuz/index.ts';
@@ -360,19 +361,21 @@ export interface SahaHedefi { tur: 'makine' | 'kisi'; kod: string; ad: string; s
 export interface SahaKaynagi { tur: 'makine' | 'kisi'; id: number }
 export const SAHA_REDLERI = {
   tmi: 'Yalnız CORE iş emri başka yere verilir',
-  bolunmus: 'Bölünmüş iş: yeri Planlama\'dan değişir',
+  bolunmus: 'Bölünmüş iş: parçaları ayrı ayrı verilir',
+  parcaIstasyon: 'Parça yalnız aynı istasyonun makinesine verilir',
   kaynaksiz: 'İşin planlı kaynağı yok (fason ya da kaynaksız)',
   makineye: 'Kişi işi makineye verilmez',
   kisiye: 'Makine işi kişiye verilmez',
   ayni: 'İş zaten burada',
 } as const;
 export function sahaHedefReddi(
-  p: Pick<Pkg, 'id' | 'machine' | 'mc'>, h: SahaHedefi, yer: SahaKaynagi | null, bolunmus: boolean,
+  p: Pick<Pkg, 'id' | 'machine' | 'mc' | 'tmi'>, h: SahaHedefi, yer: SahaKaynagi | null, bolunmus: boolean,
 ): string | null {
   if (!tmiIsi(p)) return SAHA_REDLERI.tmi;
   if (bolunmus) return SAHA_REDLERI.bolunmus;
   if (yer === null) return SAHA_REDLERI.kaynaksiz;
   if (yer.tur !== h.tur) return h.tur === 'makine' ? SAHA_REDLERI.makineye : SAHA_REDLERI.kisiye;
+  if (h.tur === 'makine' && parcaNumarasi(p) !== null && h.st !== p.machine) return SAHA_REDLERI.parcaIstasyon;
   if (h.tur === 'makine' ? p.mc === h.kod : String(yer.id) === h.kod) return SAHA_REDLERI.ayni;
   return null;
 }

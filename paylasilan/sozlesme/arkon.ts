@@ -619,9 +619,11 @@ export const sahaAtamasiGovdesi = z.object({
   aciklama: z.string().trim().min(1).max(200).optional(),
   // Başka istasyondaki makineye verme ekranda onaylanır; onaysız istek reddedilir.
   onay: z.literal(true).optional(),
+  // Bölünmüş işte verilen parça (plandaki numarası); bölünmemiş işte yok.
+  parcaNo: z.number().int().positive().optional(),
   kaynak,
 }).strict();
-export const sahaAtamasiPlanaDonGovdesi = z.object({ isEmriId: z.number().int().positive(), kaynak }).strict();
+export const sahaAtamasiPlanaDonGovdesi = z.object({ isEmriId: z.number().int().positive(), parcaNo: z.number().int().positive().optional(), kaynak }).strict();
 export const sahaAtamasiCevabi = z.object({ duraklatildi: z.boolean() });
 export type SahaAtamasiGovdesi = z.output<typeof sahaAtamasiGovdesi>;
 export type SahaAtamasiCevabi = z.output<typeof sahaAtamasiCevabi>;

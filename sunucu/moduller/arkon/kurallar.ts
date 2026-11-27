@@ -581,7 +581,10 @@ export const SAHA_ATAMASI_ILETILERI = {
   isYok: 'İş bulunamadı.',
   bitti: 'Bitmiş iş başka yere verilmez.',
   kaynaksiz: 'Makinesi ya da kişisi olmayan (fason, kaynaksız) iş başka yere verilmez.',
-  bolunmus: 'Bölünmüş işin yeri Planlama\'dan değişir.',
+  bolunmus: 'Bölünmüş işte parça seçilir: her parça ayrı verilir.',
+  parcaYok: 'Bu parça planda yok (plan bölmeyi değiştirmiş olabilir).',
+  parcaIstasyon: 'Bölünmüş işin parçası yalnız aynı istasyonun makinesine verilir.',
+  payVar: 'Hedefte bu işin başka bir parçası var; iki parça aynı yerde sayılamaz.',
   tur: 'Makine işi yalnız başka makineye, kişi işi yalnız başka kişiye verilir.',
   makine: 'Hedef makine çalışır durumda değil (arıza, bakım, pasif) ya da istasyonu yok.',
   // 3784 dilim 2 (kullanıcı 27.11 07:13 "tamamlanmadan birleşmesin"): başka istasyon ve başka tip istasyon onayla verilir.
