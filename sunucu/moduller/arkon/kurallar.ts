@@ -492,6 +492,8 @@ export interface SahaAtamasiIzi { tur: 'makine' | 'kisi'; id: number; hedef: str
 export interface TmiPlanDurumu {
   canli: boolean; sira: number | null; eslesiyor: boolean; kaynak: AdliKaynak | null; zorunlu: boolean; taslakta?: true; siraOnayi?: SiraOnayi;
   saha?: SahaAtamasiIzi;
+  // 3784: plan işi yerinde tutuyor; saha ataması yine verir, ekran bunu açıkça yazar (kullanıcı 27.11 04:58).
+  sabit?: 'kilitli' | 'dondurulmus';
 }
 // Kişi kaynaklı plan durumlarına kişinin adını yazar (yerinde); adı bulunamayan kişide alan yazılmaz.
 export function kisiAdlariniYaz(planlar: Iterable<TmiPlanDurumu>, adlar: ReadonlyMap<number, string>): void {
@@ -508,6 +510,7 @@ export const PLANSIZ: TmiPlanDurumu = { canli: false, sira: null, eslesiyor: fal
 export interface PlanYerlesimi {
   isEmriId: number; kaynak: PlanKaynagi; baslangic?: Date | undefined;
   parcalar?: readonly { no: number; kaynak: PlanKaynagi; baslangic: Date }[] | undefined;
+  kilitli?: boolean | undefined; dondurulmus?: boolean | undefined;
 }
 // Bölünmüş işin parçaları kendi kaynaklarının kuyruğunda ayrı iştir: sıra parçalarla birlikte, başlangıca göre sayılır. Parçanın durumu
 // `parcalar` haritasına (paket kimliğiyle) yazılır; parça kendi kaynağındadır, eşleşir. İşin kendisi zarfın (ilk parçanın) yerindedir.
@@ -535,7 +538,8 @@ export function planDurumlari(
     const ie = isEmriKaynaklari.get(b.y.isEmriId) ?? null;
     const zarf = b.y.kaynak;
     const eslesiyor = zarf.tur === 'kisi' ? ie !== null : ie !== null && ie.tur === zarf.tur && ie.id === zarf.id;
-    sonuc.set(b.y.isEmriId, { canli: true, sira, eslesiyor, kaynak: { tur: zarf.tur, id: zarf.id }, zorunlu });
+    const sabit = b.y.kilitli ? { sabit: 'kilitli' as const } : b.y.dondurulmus ? { sabit: 'dondurulmus' as const } : {};
+    sonuc.set(b.y.isEmriId, { canli: true, sira, eslesiyor, kaynak: { tur: zarf.tur, id: zarf.id }, zorunlu, ...sabit });
   }
   return sonuc;
 }
