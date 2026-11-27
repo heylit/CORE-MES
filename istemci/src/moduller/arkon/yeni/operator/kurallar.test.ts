@@ -5,7 +5,7 @@ import {
   bekletmeGorevi, bitirmeEksigi, bitisOzeti, siradakiGorev, tmiIlkParcaGerekli,
   cagriTonu, cubukDugmeleri, durumDugmeleri, sabitDugmeler, numuneAraligi, durusOnerileri, hurdaUyarisi, kalanSure, kaliteIstasyonuNumuneleri, kontrolTakvimi, lotKarariEksigi, lotKarariOku, lotSayisi, tonDurumu, vardiyaHesabi, vardiyaOzeti, type VardiyaOzetGirdisi,
   uzakKendiligindenAcilir, sekmeKarari,
-  isBasladiMi, basladiIletisi,
+  isBasladiMi, basladiIletisi, sahaDevriIletisi,
 } from './kurallar.ts';
 import type { Is, KontrolTakvimi } from './tipler.ts';
 
@@ -280,6 +280,17 @@ describe('3718 a: numune yolu ve okutma', () => {
     expect(okutulanNumuneler(l, [6, 9]).map((x) => x.id)).toEqual(['b']);
     expect(okutulanNumuneler(l, [])).toEqual([]);
   });
+  it('3784 sahaDevriIletisi: Hazırlık başka yere verdiyse eski yer söyler; hedefte ve atamasız işte ileti yok', () => {
+    const saha = (tur: 'makine' | 'kisi', id: number, hedef: string) => ({ tmi: { isEmriId: 1, plan: { canli: true, sira: 1, eslesiyor: true,
+      saha: { tur, id, hedef, neden: 'ariza', aciklama: null, kisi: 'Deneme', zaman: '2026-11-27T07:00:00Z', plan: 'ORN-M1' } } } });
+    expect(sahaDevriIletisi(saha('makine', 6, 'ORN-M2'), { makine: 'ORN-M1', kisiId: '7' })).toBe('Hazırlık bu işi başka yere verdi (ORN-M2) · eski yerde yapılanın son sayımını girin');
+    expect(sahaDevriIletisi(saha('makine', 6, 'ORN-M2'), { makine: 'ORN-M2', kisiId: '7' })).toBeNull();
+    expect(sahaDevriIletisi(saha('kisi', 7, 'ORN Kişi'), { makine: null, kisiId: '7' })).toBeNull();
+    expect(sahaDevriIletisi(saha('kisi', 8, 'ORN Kişi'), { makine: null, kisiId: '7' })).toContain('(ORN Kişi)');
+    expect(sahaDevriIletisi({ tmi: { isEmriId: 1, plan: { canli: true, sira: 1, eslesiyor: true } } }, { makine: 'ORN-M1', kisiId: '7' })).toBeNull();
+    expect(sahaDevriIletisi(null, { makine: null, kisiId: null })).toBeNull();
+  });
+
   it('3744 isBasladiMi: sıradaki ve biten iş başlamamış sayılır, ötekiler başlamış', () => {
     expect(isBasladiMi('queued')).toBe(false);
     expect(isBasladiMi('done')).toBe(false);

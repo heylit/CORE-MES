@@ -64,7 +64,7 @@ export function SahaPenceresi({ istek, sonuc, gonder, vazgec, yukleniyor }: {
           {calisiyor && (
             <p className="tc-ay3-saha-uyari" role="note">
               İş çalışıyor: eski yerde duraklatılır. Yapılan {sayi(yapilan)} adet eski kaynakta kalır, kalan {sayi(Math.max(0, hedefAdet - yapilan))} adet yeni yere geçer.
-              Operatör son sayımı girmeli.
+              {uyari ? ' İş eski istasyonun terminalinden çıkar: son sayımı vermeden önce girdirin.' : ' Operatör son sayımı girmeli.'}
             </p>
           )}
           <div className="tc-ay3-saha-neden">
