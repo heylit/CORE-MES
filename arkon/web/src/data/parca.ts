@@ -13,3 +13,8 @@ export function parcaEtiketi(p: ParcaPaketi | null | undefined): string | null {
 }
 
 export const bolunmusMu = (p: ParcaPaketi | null | undefined): boolean => tmiAlani(p)?.['bolunmus'] === true;
+// Parça paketinin plandaki parça numarası; parça değilse null (3784: Hazırlık parçayı ayrı verir).
+export function parcaNumarasi(p: ParcaPaketi | null | undefined): number | null {
+  const no = (tmiAlani(p)?.['parca'] as { no?: unknown } | undefined)?.no;
+  return typeof no === 'number' ? no : null;
+}

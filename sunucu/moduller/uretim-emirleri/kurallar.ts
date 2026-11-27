@@ -1999,7 +1999,12 @@ export function emirIlerlemesi(adet: number, adimlar: readonly IlerlemeAdimi[], 
 // karar bekleyen): kişi payında kişinin, makine payında makinenin (2009 b). fazla payı aşan adettir, iş engellenmez.
 export const PAYI_YOK_MAKINE = 'Bu makinenin bu adımda planda payı yok; çalışan adıma yalnız payı olan makine eklenir.';
 export const MAKINE_ZATEN_ADIMDA = 'Bu makine bu adımda zaten çalışıyor.';
-export interface PlanPayi { no: number; adet: number; makineId: number | null; kisiId: number | null }
+// 3784: Hazırlık payı başka makineye ya da kişiye verdiyse makineId/kisiId atananındır, plan planın kaynağını taşır (plana giden ilerleme
+// planın kaynağıyla eşleşir); hedef atamanın adıdır.
+export interface PlanPayi {
+  no: number; adet: number; makineId: number | null; kisiId: number | null;
+  plan?: { makineId: number | null; kisiId: number | null; hedef: string };
+}
 export const payiVarMi = (paylar: readonly PlanPayi[], k: { kisiId?: number; makineId?: number }): boolean =>
   paylar.some((p) => (k.kisiId !== undefined && p.kisiId === k.kisiId) || (k.makineId !== undefined && p.makineId === k.makineId));
 export function payIlerlemesi(paylar: readonly PlanPayi[], kisiSaglami: ReadonlyMap<number, number>, makineSaglami: ReadonlyMap<number, number>) {

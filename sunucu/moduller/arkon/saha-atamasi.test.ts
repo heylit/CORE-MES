@@ -9,7 +9,7 @@ import { denetimYaz } from '../denetim/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { kullaniciYukle, rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
-import { emirBaslat, emirDevam, emirDurdur, sahaAtamasiCozucusu, uretimEmriAc } from '../uretim-emirleri/disari.ts';
+import { emirBaslat, emirDevam, emirDurdur, payIlerlemeleri, sahaAtamasiCozucusu, uretimEmriAc } from '../uretim-emirleri/disari.ts';
 import { sahaAtamasiHedefi } from './disari.ts';
 
 const PAROLA = `ORN-test-${randomUUID()}`;
@@ -238,6 +238,40 @@ describe('arkon saha ataması (gerçek PostgreSQL)', () => {
     const k = await kisiKur(`sakap${(sayac += 1)}`, ['arkon.kuyruk-ata']);
     await sahip().sorgu('INSERT INTO kisi_is_merkezi (kisi_id, is_merkezi_id) VALUES ($1, $2)', [k.id, o.merkezId]);
     assert.equal((await ver(k.cerez, ie, baska.makineler[0]!.kod, { onay: true })).durum, 403);
+  });
+
+  test('bölünmüş işte parça verilir: bütün iş ve başka parçanın yeri reddedilir; parçanın makinesi kapanır, iş öteki parçada sürer', async () => {
+    const o = await istasyonKur(3);
+    const baska = await istasyonKur(1);
+    const [m1, m2, m3] = o.makineler;
+    const { emirId } = await emirKur([{ makineId: m1!.id, bas: 30, bit: 90 }]);
+    const ie = await ilkAdim(emirId);
+    await sahip().sorgu(
+      `INSERT INTO plan_yerlesim_parcasi (is_emri_id, parca_no, adet, makine_id, baslangic, bitis)
+       VALUES ($1, 1, 5, $2, now() + interval '30 minutes', now() + interval '60 minutes'), ($1, 2, 5, $3, now() + interval '30 minutes', now() + interval '60 minutes')`,
+      [ie, m1!.id, m2!.id],
+    );
+    assert.equal((await ver(yonetici, ie, m3!.kod)).durum, 409);
+    assert.equal((await ver(yonetici, ie, m1!.kod, { parcaNo: 2 })).durum, 409, 'hedefte başka parça var');
+    assert.equal((await ver(yonetici, ie, baska.makineler[0]!.kod, { parcaNo: 2, onay: true })).durum, 409, 'parça başka istasyona verilmez');
+    assert.equal((await ver(yonetici, ie, m3!.kod, { parcaNo: 3 })).durum, 409, 'planda olmayan parça');
+    assert.equal(await komut((db, k) => emirBaslat(db, k, emirId, [m1!.id, m2!.id])), 200);
+    const r = await ver(yonetici, ie, m3!.kod, { parcaNo: 2 });
+    assert.equal(r.durum, 200, JSON.stringify(r.govde));
+    assert.equal(r.govde.duraklatildi, false);
+    const acik = await sahip().sorgu<{ makine_id: number }>('SELECT makine_id FROM uretim_emirleri_makine_kullanimi WHERE emir_id = $1 AND bitis IS NULL ORDER BY makine_id', [emirId]);
+    assert.deepEqual(acik.map((x) => x.makine_id), [m1!.id]);
+    const ekle = (makineId: number) => istek(yonetici, 'POST', `/adimli-emirler/${emirId}/is-emirleri/${ie}/makine-ekle`, { makineId });
+    assert.equal((await ekle(m2!.id)).durum, 409, 'payı verilen makine işe eklenmez');
+    assert.equal((await ekle(m3!.id)).durum, 200);
+    const paylar = await istek<{ paylar: { no: number; makine: { id: number } | null }[] }>(yonetici, 'GET', `/adimli-emirler/${emirId}/is-emirleri/${ie}/paylar`);
+    assert.deepEqual(paylar.govde.paylar.map((x) => [x.no, x.makine?.id]), [[1, m1!.id], [2, m3!.id]]);
+    const ilerleme = (await vt().tx((db) => payIlerlemeleri(db, [ie]))).get(ie) ?? [];
+    assert.deepEqual(ilerleme.map((x) => x.makineId).sort(), [m1!.id, m2!.id].sort(), 'plana giden ilerleme planın makinesiyle');
+    const don = await istek(yonetici, 'POST', '/arkon/saha-atamasi/plana-don', { isEmriId: ie, parcaNo: 2, kaynak: 'test' });
+    assert.equal(don.durum, 200, JSON.stringify(don.govde));
+    const sonra = await sahip().sorgu<{ makine_id: number }>('SELECT makine_id FROM uretim_emirleri_makine_kullanimi WHERE emir_id = $1 AND bitis IS NULL ORDER BY makine_id', [emirId]);
+    assert.deepEqual(sonra.map((x) => x.makine_id), [m1!.id]);
   });
 
   test('duruştaki iş verilmez', async () => {

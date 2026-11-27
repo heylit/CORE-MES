@@ -670,6 +670,34 @@ export async function atamaIcinDuraklat(db: Db, kisiId: number, isEmriId: number
   return 'duraklatildi';
 }
 
+// 3784: bölünmüş adımda Hazırlık'ın başka makineye verdiği payın plandaki makinesi seçilemez (pay artık atanandadır).
+async function payAtamasiniDenetle(db: Db, isEmriId: number | null, secilen: readonly number[] | undefined): Promise<void> {
+  if (isEmriId === null || secilen === undefined || secilen.length === 0) return;
+  const p = (await adiminPaylari(db, isEmriId)).find((x) => x.plan?.makineId != null && x.plan.makineId !== x.makineId && secilen.includes(x.plan.makineId));
+  if (p?.plan) throw cakisma(atamaDisiMetni(p.plan.hedef));
+}
+
+// 3784: bölünmüş adımda Hazırlık bir payı başka yere verince o payın makinesindeki açık kullanım kapanır, iş öteki paylarda sürer; adımda
+// başka açık kullanım kalmazsa adım duraklar (atamaIcinDuraklat gibi). Duruştaki adım verilmez. Emir önce kilitlenir (Risk D1 sırası).
+export async function payIcinMakineyiBirak(db: Db, kisiId: number, isEmriId: number, makineId: number): Promise<'birakildi' | 'duraklatildi' | 'yok'> {
+  const once = (await sorgular.isEmirleriBul(db, [isEmriId]))[0];
+  if (once === undefined) throw bulunamadi(IS_EMRI_YOK);
+  const emir = await kilitliEmir(db, once.uretimEmriId);
+  const ie = (await sorgular.isEmirleriBul(db, [isEmriId]))[0] ?? once;
+  if (ie.durum !== 'calisiyor') return 'yok';
+  const calisma = await adimCalismasi(db, emir.id, ie);
+  if (calisma === 'durdu') throw cakisma(ATAMA_DURUSTA);
+  const acik = (await sorgular.acikKullanimlar(db, 0, [makineId], true)).filter((k) => k.emirId === emir.id && k.isEmriId === ie.id);
+  if (acik.length === 0) return 'yok';
+  if ((await sorgular.emrinAcikKullanimSayisi(db, emir.id, ie.id)) <= acik.length) {
+    await emirDuraklat(db, kisiId, emir.id, isEmriId);
+    return 'duraklatildi';
+  }
+  const an = await komutAni(db, emir.id);
+  for (const k of acik) await sorgular.kullanimKapat(db, k.id, kisiId, an);
+  return 'birakildi';
+}
+
 // 393 d: yalnız seçilen ve iş emrinin makinesi olmayan makineler denetlenir; seçimsiz başlatma planın makinesindedir.
 async function ayrimAdaylari(db: Db, baska: readonly number[]): Promise<MakineAyrimi[]> {
   if (planAyrimi === null || baska.length === 0) return [];
@@ -815,6 +843,7 @@ export async function emirBaslat(
   const atanan = atananMakine(atama, isEmri);
   const secim = (makineIdleri !== undefined && makineIdleri.length > 0) || atanan !== null ? makineIdleri : await baslatmaMakinesi(db, istasyonId);
   atamayiDenetle(atama, kisiId, secim);
+  await payAtamasiniDenetle(db, isEmri?.id ?? null, secim);
   await secimiDenetle(db, istasyonId, secim);
   await ayrimiDenetle(db, id, secim, atanan);
   const yer: Yer = { istasyonId, makineler: calisilacakMakineler(secim, atanan) };
@@ -1128,6 +1157,7 @@ export async function emirDevam(db: Db, kisiId: number, id: number, makineIdleri
   const atama = olay === null || olay.tur === 'plan' ? null : olay;
   const atanan = atananMakine(atama, isEmri);
   atamayiDenetle(atama, kisiId, makineIdleri);
+  await payAtamasiniDenetle(db, isEmri?.id ?? null, makineIdleri);
   await secimiDenetle(db, istasyonId, makineIdleri);
   await ayrimiDenetle(db, id, makineIdleri, atanan);
   // Atanmış ya da "Plana dön" ile plana dönmüş adımda seçimsiz devam son durduğu makinede değil atananda ya da planınkinde sürer (Risk D2).
@@ -1439,7 +1469,9 @@ export async function payIlerlemeleri(db: Db, isEmriIdleri: readonly number[]): 
     if (paylar.length === 0) continue;
     const saglam = new Map((await sorgular.kisiSaglamlariGetir(db, isEmriId)).map((x) => [x.kisiId, x.saglam]));
     const makineSaglami = new Map((await sorgular.makineSaglamlariGetir(db, isEmriId)).map((x) => [x.makineId, x.saglam]));
-    sonuc.set(isEmriId, payIlerlemesi(paylar, saglam, makineSaglami).flatMap((p) => (p.sayilan === null ? [] : [{ makineId: p.makineId, kisiId: p.kisiId, sayilan: p.sayilan }])));
+    // 3784: atanmış pay, sayımı atanandan alır; plan kendi payını tanısın diye planın kaynağıyla döner.
+    sonuc.set(isEmriId, payIlerlemesi(paylar, saglam, makineSaglami).flatMap((p) => (p.sayilan === null ? []
+      : [{ makineId: p.plan ? p.plan.makineId : p.makineId, kisiId: p.plan ? p.plan.kisiId : p.kisiId, sayilan: p.sayilan }])));
   }
   return sonuc;
 }

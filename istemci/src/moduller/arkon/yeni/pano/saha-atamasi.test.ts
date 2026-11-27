@@ -25,6 +25,11 @@ describe('saha ataması hedef reddi', () => {
     expect(sahaHedefReddi(is({}), { tur: 'kisi', kod: '7', ad: 'ORN Kişi' }, M, false)).toBe(SAHA_REDLERI.kisiye);
     expect(sahaHedefReddi(is({}), makine('ORN-T2'), { tur: 'kisi', id: 7 }, false)).toBe(SAHA_REDLERI.makineye);
   });
+  it('parça yalnız aynı istasyona verilir', () => {
+    const parca = is({ tmi: { emirId: 1, isEmriId: 1, opNo: 10, parca: { no: 2, adet: 5, toplam: 2 } } } as Partial<Pkg>);
+    expect(sahaHedefReddi(parca, makine('ORN-T2'), M, false)).toBeNull();
+    expect(sahaHedefReddi(parca, makine('ORN-F1', 'ORN-F'), M, false)).toBe(SAHA_REDLERI.parcaIstasyon);
+  });
   it('başka istasyon reddedilmez (onayla verilir), aynı yer reddedilir', () => {
     expect(sahaHedefReddi(is({}), makine('ORN-F1', 'ORN-F'), M, false)).toBeNull();
     expect(sahaHedefReddi(is({}), makine('ORN-T1'), M, false)).toBe(SAHA_REDLERI.ayni);

@@ -1,10 +1,12 @@
--- Üretim Hazırlık'ın saha ataması (kart 3784, karar B): iş, planı ezerek aynı istasyondaki başka makineye ya da başka kişiye verilir; plan değişmez.
+-- Üretim Hazırlık'ın saha ataması (kart 3784, karar B): iş, planı ezerek başka makineye ya da başka kişiye verilir; plan değişmez.
+-- Bölünmüş işte atama parça başınadır (parca_no, plandaki parçanın numarası); bölünmemiş işte 0.
 -- Tablo yalnız eklenir: işin bugünkü ataması son olayından çıkar ("ver" hedefi taşır, "plana-don" atamayı kaldırır), her değişiklik iz bırakır.
 CREATE TABLE arkon_saha_atamasi (
   id int GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
   -- Yabancı anahtar BİLİNÇLİ YOK: iş emri satırına anahtar, yazma işlemine KEY SHARE kilidi verir; TMI komutlarının FOR UPDATE'iyle çakışır
   -- (arkon_kuyruk_sirasi ile aynı gerekçe). İş emrinin varlığı ve açıklığı serviste uretim-emirleri disari.ts ile denetlenir.
   is_emri_id int NOT NULL CONSTRAINT arkon_saha_atamasi_is_emri_pozitif CHECK (is_emri_id > 0),
+  parca_no int NOT NULL DEFAULT 0 CONSTRAINT arkon_saha_atamasi_parca_no_negatif_degil CHECK (parca_no >= 0),
   olay text NOT NULL CONSTRAINT arkon_saha_atamasi_olay_degeri CHECK (olay IN ('ver', 'plana-don')),
   kaynak_tur text CONSTRAINT arkon_saha_atamasi_kaynak_degeri CHECK (kaynak_tur IN ('makine', 'kisi')),
   kaynak_id int,
@@ -17,7 +19,7 @@ CREATE TABLE arkon_saha_atamasi (
     OR (olay = 'plana-don' AND kaynak_tur IS NULL AND kaynak_id IS NULL AND neden IS NULL)
   )
 );
-CREATE INDEX arkon_saha_atamasi_is_emri_idx ON arkon_saha_atamasi (is_emri_id, id);
+CREATE INDEX arkon_saha_atamasi_is_emri_idx ON arkon_saha_atamasi (is_emri_id, parca_no, id);
 CREATE TRIGGER arkon_saha_atamasi_degismez BEFORE UPDATE OR DELETE ON arkon_saha_atamasi
   FOR EACH ROW EXECUTE FUNCTION yalniz_ekleme();
 CREATE TRIGGER arkon_saha_atamasi_bosaltilmaz BEFORE TRUNCATE ON arkon_saha_atamasi

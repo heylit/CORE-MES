@@ -77,9 +77,28 @@ export async function periyodikBakimlar(db: Db): Promise<PeriyodikBakimPlani[]> 
 
 // 3784: işin saha ataması (uretim-emirleri başlatma ve devam denetimi, kablolama.ts); atama yoksa null.
 export async function sahaAtamasiHedefi(db: Db, isEmriId: number): Promise<{ tur: 'makine' | 'kisi'; id: number; hedef: string; istasyonId: number | null } | { tur: 'plan' } | null> {
-  const a = (await sorgular.sahaAtamalari(db, [isEmriId]))[0];
+  const a = (await sorgular.sahaAtamalari(db, [isEmriId])).find((x) => x.parcaNo === 0);
   if (a === undefined) return (await sorgular.sahaPlanaDondu(db, isEmriId)) ? { tur: 'plan' } : null;
   if (a.tur === 'kisi') return { tur: 'kisi', id: a.id, hedef: (await kisiAdlari(db, [a.id])).get(a.id) ?? `#${a.id}`, istasyonId: null };
   const m = await makineGetir(db, a.id);
   return { tur: 'makine', id: a.id, hedef: m?.kod ?? `#${a.id}`, istasyonId: m?.istasyonId ?? null };
+}
+
+// 3784 dilim 2: bölünmüş işin planındaki paylar Hazırlık'ın parça atamalarıyla (kablolama.ts, uretim-emirleri payları); atanan pay planın
+// kaynağını plan alanında taşır. Atama yoksa paylar olduğu gibi döner.
+export async function sahaliPaylar<T extends { no: number; makineId: number | null; kisiId: number | null }>(
+  db: Db, isEmriId: number, paylar: readonly T[],
+): Promise<(T & { plan?: { makineId: number | null; kisiId: number | null; hedef: string } })[]> {
+  if (paylar.length === 0) return [...paylar];
+  const atamalar = new Map((await sorgular.sahaAtamalari(db, [isEmriId])).filter((a) => a.parcaNo > 0).map((a) => [a.parcaNo, a]));
+  if (atamalar.size === 0) return [...paylar];
+  const kisiler = await kisiAdlari(db, [...atamalar.values()].filter((a) => a.tur === 'kisi').map((a) => a.id));
+  const sonuc: (T & { plan?: { makineId: number | null; kisiId: number | null; hedef: string } })[] = [];
+  for (const p of paylar) {
+    const a = atamalar.get(p.no);
+    if (a === undefined) { sonuc.push(p); continue; }
+    const hedef = a.tur === 'makine' ? (await makineGetir(db, a.id))?.kod ?? `#${a.id}` : kisiler.get(a.id) ?? `#${a.id}`;
+    sonuc.push({ ...p, makineId: a.tur === 'makine' ? a.id : null, kisiId: a.tur === 'kisi' ? a.id : null, plan: { makineId: p.makineId, kisiId: p.kisiId, hedef } });
+  }
+  return sonuc;
 }

@@ -218,6 +218,30 @@ describe('A3 sayfaları', () => {
     expect(istekler.find((i) => i.yol === '/arkon/saha-atamasi/ver')?.govde).toMatchObject({ isEmriId: 1, hedef: 'F1', neden: 'operator-yok', onay: true });
   }, 30000);
 
+  it('Plan Kuyruğu (kart 3784): bölünmüş işin parçası başka makineye verilir, istek parça numarasını taşır', async () => {
+    const tesis = { ...TESIS, mcs: [{ id: 'M1', name: 'Torna 1', st: 'S1' }, { id: 'M2', name: 'Torna 2', st: 'S1' }, { id: 'M3', name: 'Torna 3', st: 'S1' }] };
+    const parca = (no: number, mc: string) => ({ kimlik: `tmi-ie-7-p${no}`, surum: 5, govde: {
+      id: `tmi-ie-7-p${no}`, no: 'E-70', part: `Parça 7/${no}`, machine: 'S1', mc, status: 'published', target: 5, cycle: 30, plan: [], steps: [], files: [], due: '',
+      tmi: { isEmriId: 7, parca: { no, adet: 5, toplam: 2 }, plan: { canli: true, sira: no, eslesiyor: true, kaynak: { tur: 'makine', id: no } }, yer: { tur: 'makine', id: no } },
+    } });
+    const ATAYAN: Deneme = { ...HAZIRLIK, kullanici: { ...HAZIRLIK.kullanici, islemler: [...HAZIRLIK.kullanici.islemler, 'arkon.kuyruk-sirala', 'arkon.kuyruk-ata'] } };
+    const istekler = sunucuKur(ATAYAN, {
+      belgeler: { ...belgeler, kv: [{ kimlik: 'plant', surum: 5, govde: { v: tesis } }, ...belgeler.kv.slice(1)], pkgs: [parca(1, 'M1'), parca(2, 'M2')] },
+      uclar: { 'POST /arkon/saha-atamasi/ver': { duraklatildi: false } },
+    });
+    arkonAc('/arkon/planlama');
+    const b = await bolum('Plan Kuyruğu');
+    fireEvent.click(within(await within(b).findByRole('group', { name: 'Kuyruk türü' }, { timeout: 10000 })).getByRole('button', { name: 'Makine' }));
+    const m2 = await within(b).findByRole('region', { name: 'Şerit M2' }, { timeout: 10000 });
+    fireEvent.click(await within(m2).findByRole('button', { name: 'Başka yere ver' }));
+    const p = await screen.findByRole('dialog', { name: 'E-70 başka yere ver' });
+    fireEvent.change(within(p).getByRole('combobox', { name: /Hedef/ }), { target: { value: 'M3' } });
+    fireEvent.click(within(p).getByRole('button', { name: 'Aparat ya da malzeme orada' }));
+    fireEvent.click(within(p).getByRole('button', { name: 'Ver' }));
+    await vi.waitFor(() => { expect(istekler.some((i) => i.yol === '/arkon/saha-atamasi/ver')).toBe(true); });
+    expect(istekler.find((i) => i.yol === '/arkon/saha-atamasi/ver')?.govde).toMatchObject({ isEmriId: 7, hedef: 'M3', parcaNo: 2 });
+  }, 30000);
+
   it('Plan Kuyruğu (kart 3784) telefonda: uzun bas hedef listesini açar; kısa dokunuş ve 10 px üstü kayma açmaz, titreme açar', async () => {
     // jsdom'da PointerEvent yok: dokunma türü ve konum fare olayının üstüne kurulur.
     if (!('PointerEvent' in window)) {
