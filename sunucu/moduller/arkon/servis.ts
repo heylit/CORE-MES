@@ -1633,7 +1633,8 @@ export async function sahaAtamasiVer(db: Db, kullanici: Kullanici, g: SahaAtamas
   const once = atamalar.find((a) => a.parcaNo === parcaNo) ?? null;
   const simdiki = once === null ? ie.kaynak : { tur: once.tur, id: once.id };
   if (simdiki.tur === g.tur && simdiki.id === hedefId) throw dogrulama(SAHA_ATAMASI_ILETILERI.ayni, 'hedef');
-  const otekiYerler = parcalar.filter((p) => p.no !== parcaNo).map((p) => atamalar.find((a) => a.parcaNo === p.no) ?? p.kaynak);
+  // Risk D4: başka parçanın bugünkü ya da planındaki yeri hedef olamaz (iki pay aynı kaynağın sayımını sayardı).
+  const otekiYerler = parcalar.filter((p) => p.no !== parcaNo).flatMap((p) => [p.kaynak, ...atamalar.filter((a) => a.parcaNo === p.no)]);
   if (otekiYerler.some((y) => y.tur === g.tur && y.id === hedefId)) throw cakisma(SAHA_ATAMASI_ILETILERI.payVar);
   if ((g.neden === 'diger') && g.aciklama === undefined) throw dogrulama(SAHA_ATAMASI_ILETILERI.aciklama, 'aciklama');
   const durum = await eskiYeriBirak(db, kullanici, ie.id, parcaNo, simdiki);

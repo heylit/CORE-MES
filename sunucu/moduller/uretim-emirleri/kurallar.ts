@@ -2007,9 +2007,15 @@ export interface PlanPayi {
 }
 export const payiVarMi = (paylar: readonly PlanPayi[], k: { kisiId?: number; makineId?: number }): boolean =>
   paylar.some((p) => (k.kisiId !== undefined && p.kisiId === k.kisiId) || (k.makineId !== undefined && p.makineId === k.makineId));
+// 3784 (Risk D4): Hazırlık'ın verdiği payda sayılan, atananın ve planın kaynağının sayımıdır: eski yerde sayılan adet payda kalır.
+// Atama, başka payın planındaki ya da bugünkü yerine verilmez (arkon), iki pay aynı kaynağı saymaz.
 export function payIlerlemesi(paylar: readonly PlanPayi[], kisiSaglami: ReadonlyMap<number, number>, makineSaglami: ReadonlyMap<number, number>) {
+  const say = (makineId: number | null, kisiId: number | null): number | null =>
+    (makineId !== null ? (makineSaglami.get(makineId) ?? 0) : kisiId !== null ? (kisiSaglami.get(kisiId) ?? 0) : null);
   return [...paylar].sort((a, b) => a.no - b.no).map((p) => {
-    const sayilan = p.makineId !== null ? (makineSaglami.get(p.makineId) ?? 0) : p.kisiId !== null ? (kisiSaglami.get(p.kisiId) ?? 0) : null;
+    const simdiki = say(p.makineId, p.kisiId);
+    const eski = p.plan ? say(p.plan.makineId, p.plan.kisiId) : null;
+    const sayilan = simdiki === null ? eski : simdiki + (eski ?? 0);
     return { ...p, sayilan, fazla: sayilan === null ? null : Math.max(0, sayilan - p.adet) };
   });
 }
