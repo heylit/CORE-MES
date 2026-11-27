@@ -2365,6 +2365,32 @@ describe('arkon sayım ve olayları CORE üretim emrine yansır (gerçek Postgre
     assert.equal((await yansima(devam.cid))?.sonuc, 'yazildi');
   });
 
+  // 3784 (Test2 B2): ayar açıkken plana yerleşmemiş iş reddedilir; Hazırlık aynı istasyonun başka makinesine verince atanmış iş açık sayılır,
+  // başlatma kabul edilir ve iş atanan makinede açılır. Ataması olmayan plansız iş hâlâ reddedilir.
+  test('3784: canlı plan ayarı açıkken saha ataması olan plansız iş başlar, atanan makinede açılır; atamasız plansız iş reddedilir', async (t) => {
+    await canliPlanAyari(true);
+    t.after(() => canliPlanAyari(false));
+    const r = await rotaliEmirKur({ plansiz: true });
+    const [ie1] = await isEmriIdleri(r.emirId);
+    const kod = `YMS${(sayac += 1)}`;
+    const hedef = (await ortam!.sahip.tek<{ id: number }>('INSERT INTO makine (kod, ad, istasyon_id) VALUES ($1, $2, $3) RETURNING id', [kod, 'Tezgah', r.ilkId]))!.id;
+    await yayinla(ieKimligi(ie1!));
+    const once = ieOlay(ie1!, 'running', { machine: r.ilk });
+    const ret = await ekle(operator, 'events', once);
+    assert.equal(ret.durum, 400, JSON.stringify(ret.govde));
+    assert.match(JSON.stringify(ret.govde), /Plan canlıya alınmadı/);
+    const ver = await istek(yonetici, 'POST', '/arkon/saha-atamasi/ver', { isEmriId: ie1, tur: 'makine', hedef: kod, neden: 'ariza', kaynak: 'y1' });
+    assert.equal(ver.durum, 200, JSON.stringify(ver.govde));
+    const plan = tmiPlani((await paketler()).get(ieKimligi(ie1!))?.govde) as { saha?: { hedef: string } } | null;
+    assert.equal(plan?.saha?.hedef, kod);
+    const satir = ieOlay(ie1!, 'running', { machine: r.ilk });
+    assert.equal((await ekle(operator, 'events', satir)).durum, 200);
+    assert.equal((await yansima(satir.cid))?.sonuc, 'yazildi');
+    assert.equal((await emirOku(r.emirId)).durum, 'basladi');
+    const acik = await ortam!.sahip.tek<{ makine_id: number }>('SELECT makine_id FROM uretim_emirleri_makine_kullanimi WHERE emir_id = $1 AND bitis IS NULL', [r.emirId]);
+    assert.equal(acik?.makine_id, hedef);
+  });
+
   // A4: Arkon Planlama'daki sıralama plan taslağına gider; canlı ve operatör müdür canlıya alana dek eski sırada kalır.
   test('Arkon Planlama sırası: CORE işinin sırası plan taslağına yazılır, canlı değişmez; eski ekran, geçersiz sıra ve yetkisiz reddedilir', async () => {
     const r = await rotaliEmirKur({ ucuncuIlkte: true });

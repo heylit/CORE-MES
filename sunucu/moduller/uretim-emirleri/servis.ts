@@ -625,10 +625,15 @@ const adiminPaylari = async (db: Db, isEmriId: number | null): Promise<PlanPayi[
 // 3784 (karar B): Üretim Hazırlık'ın saha ataması planı ezer ve bağlayıcıdır. Atama Arkon'undur; kablolama.ts çözücüsüyle okunur, kayıtsızken
 // (araç, test) atama yoktur. Makine ataması adımın varsayılan makinesidir ve başka makinede başlatma ile devam reddedilir; kişi ataması
 // adımı yalnız o kişiye başlatır ve sürdürür. Katılım ve sayım atamaya bakmaz.
-export type SahaAtamasiCozucusu = (db: Db, isEmriId: number) => Promise<{ tur: 'makine' | 'kisi'; id: number; hedef: string } | null>;
+// { tur: 'plan' }: atama "Plana dön" ile kalktı; iş planın yerindedir, seçimsiz devam son durduğu makinede değil planın makinesinde sürer.
+export type SahaAtamasiCozucusu = (db: Db, isEmriId: number) => Promise<{ tur: 'makine' | 'kisi'; id: number; hedef: string } | { tur: 'plan' } | null>;
 let sahaAtamasi: SahaAtamasiCozucusu | null = null;
 export function sahaAtamasiCozucusuKaydet(cozucu: SahaAtamasiCozucusu | null): void { sahaAtamasi = cozucu; }
-const adiminAtamasi = async (db: Db, isEmriId: number | null) => (sahaAtamasi === null || isEmriId === null ? null : sahaAtamasi(db, isEmriId));
+const adiminSahaOlayi = async (db: Db, isEmriId: number | null) => (sahaAtamasi === null || isEmriId === null ? null : sahaAtamasi(db, isEmriId));
+const adiminAtamasi = async (db: Db, isEmriId: number | null) => {
+  const o = await adiminSahaOlayi(db, isEmriId);
+  return o === null || o.tur === 'plan' ? null : o;
+};
 type Atama = Awaited<ReturnType<typeof adiminAtamasi>>;
 const atananMakine = (atama: Atama, isEmri: { makineId: number | null } | null): number | null =>
   (atama?.tur === 'makine' ? atama.id : isEmri?.makineId ?? null);
@@ -640,10 +645,13 @@ function atamayiDenetle(atama: Atama, kisiId: number, makineler: readonly number
 // Saha ataması çalışan adımı duraklatır (3784, plan 3414-6 a elle taşımayla aynı): yapılan adet eski yerde kalır, kalan yeni yerde sürer.
 // Duruştaki adım verilmez (önce duruş kapanır); duraklamış ve başlamamış adım olduğu gibi kalır. Aynı işlemde atamayla birlikte yürür.
 export async function atamaIcinDuraklat(db: Db, kisiId: number, isEmriId: number): Promise<'duraklatildi' | 'bekliyor' | 'durakli'> {
-  const ie = (await sorgular.isEmirleriBul(db, [isEmriId]))[0];
-  if (ie === undefined) throw bulunamadi(IS_EMRI_YOK);
+  const once = (await sorgular.isEmirleriBul(db, [isEmriId]))[0];
+  if (once === undefined) throw bulunamadi(IS_EMRI_YOK);
+  // Emir her durumda önce kilitlenir, durum kilit altında yeniden okunur: emri tutan bir başlatma bitmeden gelen atama "bekliyor" görüp
+  // başka makineye yazmasın (Risk D1; emirBaslat emri kilitleyip atamayı sonra okur).
+  const emir = await kilitliEmir(db, once.uretimEmriId);
+  const ie = (await sorgular.isEmirleriBul(db, [isEmriId]))[0] ?? once;
   if (ie.durum !== 'calisiyor') return 'bekliyor';
-  const emir = await kilitliEmir(db, ie.uretimEmriId);
   const calisma = await adimCalismasi(db, emir.id, ie);
   if (calisma === 'durdu') throw cakisma(ATAMA_DURUSTA);
   if (calisma !== 'calisiyor') return 'durakli';
@@ -1105,12 +1113,14 @@ export async function emirDevam(db: Db, kisiId: number, id: number, makineIdleri
   // Bu adımda daha önce çalışmış kişi kendi işine döner (katılımdaki dönüş gibi); işe ilk kez giren yetkinlik ister.
   if ((await sorgular.sonKatilim(db, id, kisiId, isEmri?.id ?? null)) === null) await istasyonYetkinliginiDenetle(db, kisiId, istasyonId);
   // 3784 R1: atanmış adım seçimsiz devamda son durduğu makinede değil atanan makinede sürer.
-  const atama = await adiminAtamasi(db, isEmri?.id ?? null);
+  const olay = await adiminSahaOlayi(db, isEmri?.id ?? null);
+  const atama = olay === null || olay.tur === 'plan' ? null : olay;
   const atanan = atananMakine(atama, isEmri);
   atamayiDenetle(atama, kisiId, makineIdleri);
   await secimiDenetle(db, istasyonId, makineIdleri);
   await ayrimiDenetle(db, id, makineIdleri, atanan);
-  const son = makineIdleri === undefined && atama?.tur !== 'makine' ? await sorgular.sonKapananMakineler(db, id, isEmri?.id ?? null) : [];
+  // Atanmış ya da "Plana dön" ile plana dönmüş adımda seçimsiz devam son durduğu makinede değil atananda ya da planınkinde sürer (Risk D2).
+  const son = makineIdleri === undefined && atama?.tur !== 'makine' && olay?.tur !== 'plan' ? await sorgular.sonKapananMakineler(db, id, isEmri?.id ?? null) : [];
   const yer: Yer = { istasyonId, makineler: son.length > 0 ? son : calisilacakMakineler(makineIdleri, atanan) };
   await smartesUretiminiDenetle(db, istasyonId, yer.makineler);
   await yeriDenetle(db, id, yer, isEmri?.id ?? null);

@@ -203,3 +203,7 @@ html.tc-ay-tv .tc-ay3-pano-ozet .tc-ay3-ozet-kutu b { font-size: var(--yazi-2xl)
 .tc-ay3-saha-neden { display: grid; gap: var(--b-1); }
 .tc-ay3-saha-uyari { color: var(--hold); font-weight: 700; }
 .tc-ay3-kart[data-uzun] { touch-action: pan-y; user-select: none; }
+/* Atama izi kartı genişletmez: çip kart genişliğinde sarar (Arayüz 3784 şartı). */
+.tc-ay3-kart { min-width: 0; }
+.tc-ay3-saha-iz { min-width: 0; }
+.tc-ay3-saha-iz .tc-ay3-cip { max-width: 100%; min-width: 0; white-space: normal; overflow-wrap: anywhere; }

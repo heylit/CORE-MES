@@ -790,6 +790,12 @@ export function sahaAtamalari(db: Db, isEmriIdleri?: readonly number[]): Promise
   );
 }
 
+// Son olayı "plana-dön" olan iş: atama kaldırılmıştır, seçimsiz devam son kapanan makinede değil planın yerinde sürer (Risk D2).
+export async function sahaPlanaDondu(db: Db, isEmriId: number): Promise<boolean> {
+  const r = await db.tek<{ olay: string }>('SELECT olay FROM arkon_saha_atamasi WHERE is_emri_id = $1 ORDER BY id DESC LIMIT 1', [isEmriId]);
+  return r?.olay === 'plana-don';
+}
+
 // Aynı işin iki ataması sırayla yürür: ikincisi birincinin yazdığını görür.
 export async function sahaAtamasiKilitle(db: Db, isEmriId: number): Promise<void> {
   await islemKilidiAl(db, 'arkon_saha_atamasi', isEmriId);

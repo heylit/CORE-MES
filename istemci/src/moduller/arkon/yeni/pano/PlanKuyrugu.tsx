@@ -53,6 +53,10 @@ export function KuyrukSayfasi() {
 
 interface Onay { baslik: string; onayMetni: string; metin: string; devam: () => void }
 type KaynakGorunumu = 'istasyon' | 'makine' | 'kisi';
+// Uzun basış: parmak titremesi (birkaç piksel) iptal etmez, kaydırma eder (Test1 G1).
+const UZUN_BAS_MS = 550;
+const UZUN_BAS_TOLERANS_PX = 10;
+const SABIT_ADLARI = { kilitli: 'Planda kilitli', dondurulmus: 'Dondurulmuş' } as const;
 const isEmriKimligi = (p: Pkg): number | null => p.tmi?.isEmriId ?? null;
 const hataMetni = (e: unknown, yedek: string): string => (e as { message?: string } | null)?.message || yedek;
 // Kaynak görünümünde işin şeridi: makinede istasyon ve makine kodu, kişide kişi kimliği (saha ataması dahil, sunucu tmi.yer'e yazar).
@@ -242,8 +246,16 @@ function IsEmirleri({ salt }: { salt: boolean }) {
     const y = isinYeri(p);
     const adaylar: SahaHedefi[] = y?.tur === 'kisi'
       ? kisiler.map((u) => ({ tur: 'kisi', kod: u.id, ad: u.name }))
-      : istasyonBul(ayarlar.tesis, p.machine).mcs.map((m) => ({ tur: 'makine', kod: m.id, ad: m.id, st: p.machine }));
-    return adaylar.filter((h) => sahaHedefReddi(p, h, y, bolunmusMu(p)) === null);
+      : istasyonBul(ayarlar.tesis, p.machine).mcs.map((m) => ({ tur: 'makine', kod: m.id, ad: m.name && m.name !== m.id ? `${m.id} · ${m.name}` : m.id, st: p.machine }));
+    // Planın yeri listede yoktur: oraya dönüş kartın "Plana dön" düğmesidir, neden istemez.
+    return adaylar.filter((h) => sahaHedefReddi(p, h, y, bolunmusMu(p)) === null && !planYeriMi(p, h));
+  };
+  // Atanmış işin plandaki yeri: makinede atamanın plan adı (makine kodu), kişide planın kişi kaynağı.
+  const planYeriMi = (p: Pkg, h: SahaHedefi): boolean => {
+    const s = sahaAtamasi(p);
+    if (!s) return false;
+    const k = tmiPlani(p)?.kaynak;
+    return h.tur === 'makine' ? s.plan === h.kod : k?.tur === 'kisi' && String(k.id) === h.kod;
   };
   const sahaAc = (p: Pkg, h: SahaHedefi | null) => {
     if (!ataDuzenle) { soyle('Yetkin yok: Üretim kuyruğunda işi başka makineye ya da kişiye verme', 'hata'); return; }
@@ -251,7 +263,7 @@ function IsEmirleri({ salt }: { salt: boolean }) {
     if (red) { soyle(red, 'hata'); return; }
     const secenekler = h ? [] : hedefAdaylari(p);
     if (!h && !secenekler.length) { soyle(sahaHedefReddi(p, { tur: 'makine', kod: '', ad: '' }, isinYeri(p), bolunmusMu(p)) ?? 'Verilecek başka yer yok', 'hata'); return; }
-    sahaYaz({ p, hedef: h, secenekler, plandaki: sahaAtamasi(p)?.plan ?? suankiYer(p) });
+    sahaYaz({ p, hedef: h, secenekler, plandaki: sahaAtamasi(p)?.plan ?? suankiYer(p), sabit: tmiPlani(p)?.sabit ?? null });
   };
   const sahaGonder = async (s: SahaSonucu) => {
     const ist = saha;
@@ -291,6 +303,7 @@ function IsEmirleri({ salt }: { salt: boolean }) {
     uzerindeYaz(null);
     if (!x || x.id === onceki) return;
     if (kaynakSeridi(x, gorunum) === hedefSeridi(h)) void tasi(x, x.machine, onceki);
+    else if (planYeriMi(x, h)) sahaPlanaDon(x);
     else sahaAc(x, h);
   };
   const adimSerit = (p: Pkg, L: readonly Pkg[], yon: -1 | 1) => {
@@ -301,6 +314,7 @@ function IsEmirleri({ salt }: { salt: boolean }) {
   };
   // Telefonda sürükleme yok: karta uzun basınca hedef listesi açılır.
   const uzunBas = useRef<number | null>(null);
+  const uzunBasYeri = useRef<{ x: number; y: number } | null>(null);
   const uzunBasBitir = () => { if (uzunBas.current !== null) { window.clearTimeout(uzunBas.current); uzunBas.current = null; } };
 
   const kart = (p: Pkg, st: string, sc: Tahmin | undefined, ref: PlanReferansi | undefined, kaynak?: { h: SahaHedefi | null; L: readonly Pkg[] }) => {
@@ -312,6 +326,7 @@ function IsEmirleri({ salt }: { salt: boolean }) {
     const dur = KART_DURUMLARI[kartDurumu(p, r)];
     const oynar = (kuyrukIsiMi(p) ? kuyrukDuzenle : planDuzenle) || (kaynak !== undefined && ataDuzenle && tmiIsi(p));
     const s = sahaAtamasi(p);
+    const sabit = tmiPlani(p)?.sabit;
     const uzun = kaynak !== undefined && dar && ataDuzenle && tmiIsi(p);
     return (
       <div key={p.id} className="tc-ay3-kutu tc-ay3-kart" data-kayma={p.id} data-gec={gec || undefined} data-suruklenen={surukle === p.id || undefined}
@@ -321,14 +336,21 @@ function IsEmirleri({ salt }: { salt: boolean }) {
         onDragEnd={() => { surukleYaz(null); uzerindeYaz(null); }}
         onDragOver={(o) => { if (surukle) { o.preventDefault(); uzerindeYaz(p.id); } }}
         onDrop={(o) => { if (kaynak?.h) birakKaynak(o, kaynak.h, p.id); else if (kaynak) { o.preventDefault(); uzerindeYaz(null); } else birak(o, st, p.id); }}
-        onPointerDown={uzun ? (o) => { if (o.pointerType !== 'mouse') { uzunBasBitir(); uzunBas.current = window.setTimeout(() => { uzunBas.current = null; sahaAc(p, null); }, 550); } } : undefined}
-        onPointerUp={uzun ? uzunBasBitir : undefined} onPointerCancel={uzun ? uzunBasBitir : undefined} onPointerMove={uzun ? uzunBasBitir : undefined}
+        onPointerDown={uzun ? (o) => {
+          if (o.pointerType === 'mouse') return;
+          uzunBasBitir();
+          uzunBasYeri.current = { x: o.clientX, y: o.clientY };
+          uzunBas.current = window.setTimeout(() => { uzunBas.current = null; sahaAc(p, null); }, UZUN_BAS_MS);
+        } : undefined}
+        onPointerUp={uzun ? uzunBasBitir : undefined} onPointerCancel={uzun ? uzunBasBitir : undefined}
+        onPointerMove={uzun ? (o) => { const y = uzunBasYeri.current; if (y && Math.hypot(o.clientX - y.x, o.clientY - y.y) > UZUN_BAS_TOLERANS_PX) uzunBasBitir(); } : undefined}
         onContextMenu={uzun ? (o) => o.preventDefault() : undefined} data-uzun={uzun || undefined}>
         <div className="tc-ay3-kart-ust">
           <span className="mono">{p.no}</span>
           {p.priority === 'urgent' && <Cip renk="stop">Acil</Cip>}
           <Cip renk={dur.renk}>{calisiyor ? 'Çalışıyor' : dur.etiket}</Cip>
           <KuyrukPlanCipi p={p} r={ref} ayrinti={karsilastir} />
+          {sabit && <Cip renk="hold" simge="lock" baslik="Plan bu işi yerinde tutuyor; saha ataması planı değiştirmez">{SABIT_ADLARI[sabit]}</Cip>}
         </div>
         <b>{p.part || 'Adsız parça'}</b>
         <small className="tc-ay3-not">{p.op || ''} · Rev {p.rev}</small>
@@ -377,7 +399,7 @@ function IsEmirleri({ salt }: { salt: boolean }) {
     const kartlar = (
       <>
         {sirali.map((p, i) => kart(p, kaynak ? p.machine : id, sc[i], refler.get(p), kaynak ? { h: kaynak.h, L: sirali } : undefined))}
-        {!sirali.length && <small className="tc-ay3-not tc-ay3-serit-bos">{duzenle ? 'İş emri sürükle' : 'İş yok'}</small>}
+        {!sirali.length && <small className="tc-ay3-not tc-ay3-serit-bos">{duzenle && !dar ? 'İş emri sürükle' : 'İş yok'}</small>}
       </>
     );
     return (

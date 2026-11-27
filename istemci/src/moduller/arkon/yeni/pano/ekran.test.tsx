@@ -123,7 +123,7 @@ describe('A3 sayfaları', () => {
     // Sürüm 3: aynı kimlikli paketi önceki deneme sürüm 1 ile okudu; depo belgeyi sürüme göre önbellekte tutar.
     const tp = (id: number, mc: string, saha?: object) => ({ kimlik: `tmi-ie-${id}`, surum: 3, govde: {
       id: `tmi-ie-${id}`, no: `E-${id}0`, part: `Parça ${id}`, machine: 'S1', mc, status: 'published', target: 4, cycle: 30, plan: [], steps: [], files: [], due: '',
-      tmi: { isEmriId: id, plan: { canli: true, sira: id, eslesiyor: true, kaynak: { tur: 'makine', id: 5 }, ...(saha ? { saha } : {}) }, yer: { tur: 'makine', id: saha ? 6 : 5 } },
+      tmi: { isEmriId: id, plan: { canli: true, sira: id, eslesiyor: true, kaynak: { tur: 'makine', id: 5 }, ...(saha ? { saha } : { sabit: 'kilitli' }) }, yer: { tur: 'makine', id: saha ? 6 : 5 } },
     } });
     const saha = { tur: 'makine', id: 6, hedef: 'M2', neden: 'ariza', aciklama: null, kisi: 'Deneme Hazirlik', zaman: '2026-10-25T08:00:00Z', plan: 'M1' };
     const ATAYAN: Deneme = { ...HAZIRLIK, kullanici: { ...HAZIRLIK.kullanici, islemler: [...HAZIRLIK.kullanici.islemler, 'arkon.kuyruk-sirala', 'arkon.kuyruk-ata'] } };
@@ -138,17 +138,92 @@ describe('A3 sayfaları', () => {
     const m2 = within(b).getByRole('region', { name: 'Şerit M2' });
     expect(await within(m2).findByText('Hazırlık verdi: M2 (plan: M1)')).toBeTruthy();
     expect(within(m2).getByRole('button', { name: 'Plana dön' })).toBeTruthy();
+    expect(within(m1).getByText('Planda kilitli')).toBeTruthy();
     fireEvent.click(await within(m1).findByRole('button', { name: 'Başka yere ver' }));
     const p = await screen.findByRole('dialog', { name: 'E-10 başka yere ver' });
-    expect(within(p).getByText(/Plan değişmez/)).toBeTruthy();
+    expect(within(p).getByText(/Plan değişmez;/)).toBeTruthy();
+    expect(within(p).getByText(/Plan bu işi kilitli tutuyor/)).toBeTruthy();
     fireEvent.change(within(p).getByRole('combobox', { name: /Hedef/ }), { target: { value: 'M2' } });
-    fireEvent.click(within(p).getByRole('button', { name: 'M2\'e ver' }));
+    fireEvent.click(within(p).getByRole('button', { name: 'Ver' }));
     expect(await within(p).findByText('Neden seçin')).toBeTruthy();
     fireEvent.click(within(p).getByRole('button', { name: 'Makine arızalı' }));
-    fireEvent.click(within(p).getByRole('button', { name: 'M2\'e ver' }));
+    fireEvent.click(within(p).getByRole('button', { name: 'Ver' }));
     await vi.waitFor(() => { expect(istekler.some((i) => i.yol === '/arkon/saha-atamasi/ver')).toBe(true); });
     expect(istekler.find((i) => i.yol === '/arkon/saha-atamasi/ver')?.govde).toMatchObject({ isEmriId: 1, tur: 'makine', hedef: 'M2', neden: 'ariza' });
     expect(istekler.some((i) => i.yol.startsWith('/arkon/kuyruk-sira') || i.yol.startsWith('/arkon/plan-sira'))).toBe(false);
+  }, 30000);
+
+  // 3784 Test1: sürükle-bırak ve telefonda uzun bas. Aynı şeritte bırakmak sıradır (kuyruk ucu), başka şeritte pencere açar; atanmış işi
+  // planın makinesine bırakmak neden sormadan "Plana dön" onayıdır. Uzun bas parmak titremesinde (10 px'e kadar) iptal olmaz.
+  const sahaKur = (genislik?: number) => {
+    if (genislik) vi.stubGlobal('innerWidth', genislik);
+    const tesis = { ...TESIS, mcs: [{ id: 'M1', name: 'Torna 1', st: 'S1' }, { id: 'M2', name: 'Torna 2', st: 'S1' }] };
+    const tp = (id: number, mc: string, saha?: object) => ({ kimlik: `tmi-ie-${id}`, surum: 4, govde: {
+      id: `tmi-ie-${id}`, no: `E-${id}0`, part: `Parça ${id}`, machine: 'S1', mc, status: 'published', target: 4, cycle: 30, plan: [], steps: [], files: [], due: '',
+      tmi: { isEmriId: id, plan: { canli: true, sira: id, eslesiyor: !saha, kaynak: { tur: 'makine', id: 5 }, ...(saha ? { saha } : {}) }, yer: { tur: 'makine', id: saha ? 6 : 5 } },
+    } });
+    const saha = { tur: 'makine', id: 6, hedef: 'M2', neden: 'ariza', aciklama: null, kisi: 'Deneme Hazirlik', zaman: '2026-10-25T08:00:00Z', plan: 'M1' };
+    const ATAYAN: Deneme = { ...HAZIRLIK, kullanici: { ...HAZIRLIK.kullanici, islemler: [...HAZIRLIK.kullanici.islemler, 'arkon.kuyruk-sirala', 'arkon.kuyruk-ata'] } };
+    const istekler = sunucuKur(ATAYAN, {
+      belgeler: { ...belgeler, kv: [{ kimlik: 'plant', surum: 4, govde: { v: tesis } }, ...belgeler.kv.slice(1)], pkgs: [tp(1, 'M1'), tp(3, 'M1'), tp(2, 'M2', saha)] },
+      uclar: { 'POST /arkon/saha-atamasi/ver': { duraklatildi: false }, 'POST /arkon/saha-atamasi/plana-don': { duraklatildi: false }, 'POST /arkon/kuyruk-sira/sirala': { surum: 1 } },
+    });
+    arkonAc('/arkon/planlama');
+    return istekler;
+  };
+  const makineGorunumu = async () => {
+    const b = await bolum('Plan Kuyruğu');
+    fireEvent.click(within(await within(b).findByRole('group', { name: 'Kuyruk türü' }, { timeout: 10000 })).getByRole('button', { name: 'Makine' }));
+    const m1 = await within(b).findByRole('region', { name: 'Şerit M1' }, { timeout: 10000 });
+    await within(m1).findByLabelText('E-30 Parça 3');
+    return { m1, m2: within(b).getByRole('region', { name: 'Şerit M2' }) };
+  };
+  const surukle = (kart: HTMLElement, hedef: HTMLElement, id: string) => {
+    const dataTransfer = { setData: () => undefined, getData: () => id };
+    fireEvent.dragStart(kart, { dataTransfer });
+    fireEvent.dragOver(hedef, { dataTransfer });
+    fireEvent.drop(hedef, { dataTransfer });
+    fireEvent.dragEnd(kart, { dataTransfer });
+  };
+
+  it('Plan Kuyruğu (kart 3784): başka şeride sürükleyince neden penceresi, aynı şeritte sıra, atanmışı plana bırakınca Plana dön onayı', async () => {
+    const istekler = sahaKur();
+    const { m1, m2 } = await makineGorunumu();
+    surukle(within(m1).getByLabelText('E-10 Parça 1'), m2, 'tmi-ie-1');
+    const p = await screen.findByRole('dialog', { name: 'E-10 başka yere ver' });
+    expect(within(p).getByText('M2')).toBeTruthy();
+    fireEvent.click(within(p).getByRole('button', { name: 'Vazgeç' }));
+    await waitFor(() => { expect(screen.queryByRole('dialog')).toBeNull(); });
+    surukle(within(m1).getByLabelText('E-30 Parça 3'), within(m1).getByLabelText('E-10 Parça 1'), 'tmi-ie-3');
+    await vi.waitFor(() => { expect(istekler.some((i) => i.yol === '/arkon/kuyruk-sira/sirala')).toBe(true); });
+    expect(screen.queryByRole('dialog')).toBeNull();
+    surukle(within(m2).getByLabelText('E-20 Parça 2'), m1, 'tmi-ie-2');
+    const don = await screen.findByRole('dialog', { name: 'Plana dön' });
+    fireEvent.click(within(don).getByRole('button', { name: 'Plana dön' }));
+    await vi.waitFor(() => { expect(istekler.find((i) => i.yol === '/arkon/saha-atamasi/plana-don')?.govde).toMatchObject({ isEmriId: 2 }); });
+    expect(istekler.some((i) => i.yol === '/arkon/saha-atamasi/ver')).toBe(false);
+  }, 30000);
+
+  it('Plan Kuyruğu (kart 3784) telefonda: uzun bas hedef listesini açar; kısa dokunuş ve 10 px üstü kayma açmaz, titreme açar', async () => {
+    // jsdom'da PointerEvent yok: dokunma türü ve konum fare olayının üstüne kurulur.
+    if (!('PointerEvent' in window)) {
+      vi.stubGlobal('PointerEvent', class extends MouseEvent {
+        pointerType: string;
+        constructor(tur: string, g: PointerEventInit = {}) { super(tur, g); this.pointerType = g.pointerType ?? ''; }
+      });
+    }
+    sahaKur(360);
+    const { m1 } = await makineGorunumu();
+    const kart = within(m1).getByLabelText('E-10 Parça 1');
+    const bas = (x = 100, y = 100) => fireEvent.pointerDown(kart, { pointerType: 'touch', clientX: x, clientY: y });
+    const bekleMs = (ms: number) => new Promise((r) => { setTimeout(r, ms); });
+    bas(); await bekleMs(150); fireEvent.pointerUp(kart, { pointerType: 'touch' }); await bekleMs(600);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    bas(); fireEvent.pointerMove(kart, { pointerType: 'touch', clientX: 130, clientY: 100 }); await bekleMs(700);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    bas(); fireEvent.pointerMove(kart, { pointerType: 'touch', clientX: 103, clientY: 102 });
+    const p = await screen.findByRole('dialog', { name: 'E-10 başka yere ver' }, { timeout: 2000 });
+    expect(within(p).getByRole('combobox', { name: /Hedef/ })).toBeTruthy();
   }, 30000);
 
   it('Plan Kuyruğu sürükleme: taşınan kart soluk, hedef kartta giriş çizgisi; kartın kendi üstünde çizgi yok, bırakınca ikisi de kalkar', async () => {

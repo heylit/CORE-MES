@@ -184,7 +184,34 @@ describe('arkon saha ataması (gerçek PostgreSQL)', () => {
     assert.equal(don.durum, 200, JSON.stringify(don.govde));
     assert.equal(don.govde.duraklatildi, true);
     assert.equal((await istek(yonetici, 'POST', '/arkon/saha-atamasi/plana-don', { isEmriId: ie, kaynak: 'test' })).durum, 409);
-    assert.equal(await komut((db, k) => emirDevam(db, k, emirId, [plan!.id])), 200);
+    // Risk D2: Plana dönen adımda seçimsiz devam son durduğu (atanan) makinede değil planın makinesinde sürer.
+    assert.equal(await komut((db, k) => emirDevam(db, k, emirId)), 200);
+    assert.equal(await acikMakine(emirId), plan!.id);
+  });
+
+  test('Risk D1: emri tutan başlatma bitmeden gelen atama bekler, başlatma işleyince işi duraklatır; iş eski makinede açık kalmaz', async () => {
+    const o = await istasyonKur(2);
+    const [plan, hedef] = o.makineler;
+    const { emirId } = await emirKur([{ makineId: plan!.id, bas: 30, bit: 90 }]);
+    const ie = await ilkAdim(emirId);
+    let birak = (): void => {};
+    const tutulan = new Promise<void>((r) => { birak = r; });
+    let basladi = (): void => {};
+    const kilitte = new Promise<void>((r) => { basladi = r; });
+    const baslatma = vt().tx(async (db) => {
+      await emirBaslat(db, (await kullaniciYukle(db, yoneticiId))!, emirId);
+      basladi();
+      await tutulan;
+    });
+    await kilitte;
+    const atama = ver(yonetici, ie, hedef!.kod);
+    await new Promise((r) => { setTimeout(r, 300); });
+    birak();
+    await baslatma;
+    const r = await atama;
+    assert.equal(r.durum, 200, JSON.stringify(r.govde));
+    assert.equal(r.govde.duraklatildi, true);
+    assert.equal(await acikMakine(emirId), null);
   });
 
   test('duruştaki iş verilmez', async () => {
