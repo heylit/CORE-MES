@@ -108,13 +108,14 @@ describe('arkon saha ataması (gerçek PostgreSQL)', () => {
 
   const ilkAdim = async (emirId: number): Promise<number> =>
     (await sahip().tek<{ id: number }>('SELECT id FROM uretim_emirleri_is_emri WHERE uretim_emri_id = $1 ORDER BY sira LIMIT 1', [emirId]))!.id;
-  const komut = (is: (db: Parameters<Parameters<TestVeritabani['vt']['tx']>[0]>[0], k: NonNullable<Awaited<ReturnType<typeof kullaniciYukle>>>) => Promise<unknown>): Promise<number> =>
+  const komut = (is: (db: Parameters<Parameters<TestVeritabani['vt']['tx']>[0]>[0], k: NonNullable<Awaited<ReturnType<typeof kullaniciYukle>>>) => Promise<unknown>, kisiId = yoneticiId): Promise<number> =>
     vt().tx(async (db) => {
       try {
-        await is(db, (await kullaniciYukle(db, yoneticiId))!);
+        await is(db, (await kullaniciYukle(db, kisiId))!);
         return 200;
       } catch (hata) {
         if ((hata as { kod?: string }).kod === 'CAKISMA') return 409;
+        if ((hata as { kod?: string }).kod === 'YETKI_YOK') return 403;
         throw hata;
       }
     });
@@ -276,6 +277,52 @@ describe('arkon saha ataması (gerçek PostgreSQL)', () => {
     assert.equal(don.durum, 200, JSON.stringify(don.govde));
     const sonra = await sahip().sorgu<{ makine_id: number }>('SELECT makine_id FROM uretim_emirleri_makine_kullanimi WHERE emir_id = $1 AND bitis IS NULL ORDER BY makine_id', [emirId]);
     assert.deepEqual(sonra.map((x) => x.makine_id), [m1!.id]);
+  });
+
+  // Test2 T1: başka istasyona verilen işte kişinin kapsamı ve yetkinliği hedef istasyondandır (Risk D3 yetki yarısı).
+  test('başka istasyona verilen işi yalnız hedef istasyonun kişisi başlatır ve sürdürür; yalnız plan istasyonunun kişisi başlatamaz', async () => {
+    const o = await istasyonKur(1);
+    const baska = await istasyonKur(1);
+    const hedef = baska.makineler[0]!;
+    const { emirId } = await emirKur([{ makineId: o.makineler[0]!.id, bas: 30, bit: 90 }]);
+    const ie = await ilkAdim(emirId);
+    assert.equal((await ver(yonetici, ie, hedef.kod, { onay: true })).durum, 200);
+    const kisi = async (merkezId: number, istasyonId: number) => {
+      const k = await kisiKur(`sauret${(sayac += 1)}`, ['terminal.uret']);
+      await sahip().sorgu('INSERT INTO kisi_is_merkezi (kisi_id, is_merkezi_id) VALUES ($1, $2)', [k.id, merkezId]);
+      await sahip().sorgu('INSERT INTO istasyonlar_yetkinlik (kisi_id, istasyon_id) VALUES ($1, $2)', [k.id, istasyonId]);
+      return k.id;
+    };
+    const planci = await kisi(o.merkezId, o.istasyonId);
+    const hedefci = await kisi(baska.merkezId, baska.istasyonId);
+    assert.equal(await komut((db, k) => emirBaslat(db, k, emirId), planci), 403);
+    assert.equal(await komut((db, k) => emirBaslat(db, k, emirId), hedefci), 200);
+    assert.equal(await acikMakine(emirId), hedef.id);
+    assert.equal(await komut((db, k) => emirDuraklat(db, k, emirId, undefined, ie), hedefci), 200);
+    assert.equal(await komut((db, k) => emirDevam(db, k, emirId, [hedef.id]), hedefci), 200);
+    assert.equal(await acikMakine(emirId), hedef.id);
+  });
+
+  // Test2 T2, T3: parça başka parçanın planındaki makineye verilmez; verilen payın plan makinesi devamda seçilemez.
+  test('parça başka parçanın plan makinesine verilmez; payı verilen makine devamda seçilemez', async () => {
+    const o = await istasyonKur(3);
+    const [m1, m2, m3] = o.makineler;
+    const { emirId } = await emirKur([{ makineId: m1!.id, bas: 30, bit: 90 }]);
+    const ie = await ilkAdim(emirId);
+    await sahip().sorgu(
+      `INSERT INTO plan_yerlesim_parcasi (is_emri_id, parca_no, adet, makine_id, baslangic, bitis)
+       VALUES ($1, 1, 5, $2, now() + interval '30 minutes', now() + interval '60 minutes'), ($1, 2, 5, $3, now() + interval '30 minutes', now() + interval '60 minutes')`,
+      [ie, m1!.id, m2!.id],
+    );
+    assert.equal((await ver(yonetici, ie, m3!.kod, { parcaNo: 1 })).durum, 200);
+    assert.equal((await ver(yonetici, ie, m1!.kod, { parcaNo: 2 })).durum, 409, 'parça 1\'in plan makinesi');
+    assert.equal(await komut((db, k) => emirBaslat(db, k, emirId, [m3!.id, m2!.id])), 200);
+    assert.equal((await ver(yonetici, ie, m1!.kod, { parcaNo: 1 })).durum, 200, 'parça kendi plan makinesine geri verilir');
+    const son = await ver(yonetici, ie, m3!.kod, { parcaNo: 2 });
+    assert.equal(son.durum, 200, JSON.stringify(son.govde));
+    assert.equal(son.govde.duraklatildi, true, 'açık başka makine kalmadı: adım duraklar');
+    assert.equal(await komut((db, k) => emirDevam(db, k, emirId, [m2!.id])), 409);
+    assert.equal(await komut((db, k) => emirDevam(db, k, emirId, [m3!.id])), 200);
   });
 
   test('duruştaki iş verilmez', async () => {
