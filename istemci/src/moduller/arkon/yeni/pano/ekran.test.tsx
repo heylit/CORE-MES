@@ -150,6 +150,7 @@ describe('A3 sayfaları', () => {
     fireEvent.click(within(p).getByRole('button', { name: 'Ver' }));
     await vi.waitFor(() => { expect(istekler.some((i) => i.yol === '/arkon/saha-atamasi/ver')).toBe(true); });
     expect(istekler.find((i) => i.yol === '/arkon/saha-atamasi/ver')?.govde).toMatchObject({ isEmriId: 1, tur: 'makine', hedef: 'M2', neden: 'ariza' });
+    expect(istekler.find((i) => i.yol === '/arkon/saha-atamasi/ver')?.govde).not.toHaveProperty('onay');
     expect(istekler.some((i) => i.yol.startsWith('/arkon/kuyruk-sira') || i.yol.startsWith('/arkon/plan-sira'))).toBe(false);
   }, 30000);
 
@@ -157,7 +158,7 @@ describe('A3 sayfaları', () => {
   // planın makinesine bırakmak neden sormadan "Plana dön" onayıdır. Uzun bas parmak titremesinde (10 px'e kadar) iptal olmaz.
   const sahaKur = (genislik?: number) => {
     if (genislik) vi.stubGlobal('innerWidth', genislik);
-    const tesis = { ...TESIS, mcs: [{ id: 'M1', name: 'Torna 1', st: 'S1' }, { id: 'M2', name: 'Torna 2', st: 'S1' }] };
+    const tesis = { ...TESIS, mcs: [{ id: 'M1', name: 'Torna 1', st: 'S1' }, { id: 'M2', name: 'Torna 2', st: 'S1' }, { id: 'F1', name: 'Freze 1', st: 'S2' }] };
     const tp = (id: number, mc: string, saha?: object) => ({ kimlik: `tmi-ie-${id}`, surum: 4, govde: {
       id: `tmi-ie-${id}`, no: `E-${id}0`, part: `Parça ${id}`, machine: 'S1', mc, status: 'published', target: 4, cycle: 30, plan: [], steps: [], files: [], due: '',
       tmi: { isEmriId: id, plan: { canli: true, sira: id, eslesiyor: !saha, kaynak: { tur: 'makine', id: 5 }, ...(saha ? { saha } : {}) }, yer: { tur: 'makine', id: saha ? 6 : 5 } },
@@ -202,6 +203,19 @@ describe('A3 sayfaları', () => {
     fireEvent.click(within(don).getByRole('button', { name: 'Plana dön' }));
     await vi.waitFor(() => { expect(istekler.find((i) => i.yol === '/arkon/saha-atamasi/plana-don')?.govde).toMatchObject({ isEmriId: 2 }); });
     expect(istekler.some((i) => i.yol === '/arkon/saha-atamasi/ver')).toBe(false);
+  }, 30000);
+
+  it('Plan Kuyruğu (kart 3784): başka istasyonun makinesine bırakınca pencere onay satırını gösterir, istek onayla gider', async () => {
+    const istekler = sahaKur();
+    const { m1 } = await makineGorunumu();
+    const f1 = within(await bolum('Plan Kuyruğu')).getByRole('region', { name: 'Şerit F1' });
+    surukle(within(m1).getByLabelText('E-10 Parça 1'), f1, 'tmi-ie-1');
+    const p = await screen.findByRole('dialog', { name: 'E-10 başka yere ver' });
+    expect(within(p).getByText(/Hedef makine başka istasyonda \(S2; plan S1\)/)).toBeTruthy();
+    fireEvent.click(within(p).getByRole('button', { name: 'Operatör yok' }));
+    fireEvent.click(within(p).getByRole('button', { name: 'Ver (başka istasyon)' }));
+    await vi.waitFor(() => { expect(istekler.some((i) => i.yol === '/arkon/saha-atamasi/ver')).toBe(true); });
+    expect(istekler.find((i) => i.yol === '/arkon/saha-atamasi/ver')?.govde).toMatchObject({ isEmriId: 1, hedef: 'F1', neden: 'operator-yok', onay: true });
   }, 30000);
 
   it('Plan Kuyruğu (kart 3784) telefonda: uzun bas hedef listesini açar; kısa dokunuş ve 10 px üstü kayma açmaz, titreme açar', async () => {

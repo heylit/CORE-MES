@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Pkg, User } from '../../../../../../arkon/shared/model.ts';
-import { SAHA_REDLERI, sahaHedefReddi, type SahaHedefi } from './kurallar.ts';
+import { SAHA_REDLERI, baskaIstasyonUyarisi, sahaHedefReddi, type SahaHedefi } from './kurallar.ts';
+import type { Plant } from '../../../../../../arkon/shared/model.ts';
 import { kisiSeritleri } from './PlanKuyrugu.tsx';
 
 // Kart 3784: Hazırlık işi aynı istasyonda başka makineye ya da kişiye verir; tür kilidi ve bölünmüş iş ekranda da reddedilir.
@@ -24,10 +25,26 @@ describe('saha ataması hedef reddi', () => {
     expect(sahaHedefReddi(is({}), { tur: 'kisi', kod: '7', ad: 'ORN Kişi' }, M, false)).toBe(SAHA_REDLERI.kisiye);
     expect(sahaHedefReddi(is({}), makine('ORN-T2'), { tur: 'kisi', id: 7 }, false)).toBe(SAHA_REDLERI.makineye);
   });
-  it('başka istasyon ve aynı yer reddedilir', () => {
-    expect(sahaHedefReddi(is({}), makine('ORN-F1', 'ORN-F'), M, false)).toBe(SAHA_REDLERI.istasyon);
+  it('başka istasyon reddedilmez (onayla verilir), aynı yer reddedilir', () => {
+    expect(sahaHedefReddi(is({}), makine('ORN-F1', 'ORN-F'), M, false)).toBeNull();
     expect(sahaHedefReddi(is({}), makine('ORN-T1'), M, false)).toBe(SAHA_REDLERI.ayni);
     expect(sahaHedefReddi(is({}), { tur: 'kisi', kod: '7', ad: 'x' }, { tur: 'kisi', id: 7 }, false)).toBe(SAHA_REDLERI.ayni);
+  });
+});
+
+describe('başka istasyon onayı', () => {
+  const tesis = {
+    wcs: [{ id: 'ORN-W', name: 'ORN Merkez' }],
+    sts: [{ id: 'ORN-T', name: 'Torna', wc: 'ORN-W', t: 'cnc' }, { id: 'ORN-F', name: 'Freze', wc: 'ORN-W', t: 'cnc' }, { id: 'ORN-K', name: 'Kalite', wc: 'ORN-W', t: 'kalite' }],
+    mcs: [],
+  } as unknown as Plant;
+  it('planın istasyonunda onay yok; başka istasyonda var, başka tipte tipi de söyler; kişide yok', () => {
+    expect(baskaIstasyonUyarisi(tesis, 'ORN-T', makine('ORN-T2'))).toBeNull();
+    const f = baskaIstasyonUyarisi(tesis, 'ORN-T', makine('ORN-F1', 'ORN-F'));
+    expect(f).toContain('başka istasyonda (ORN-F; plan ORN-T)');
+    expect(f).not.toContain('tipi farklı');
+    expect(baskaIstasyonUyarisi(tesis, 'ORN-T', makine('ORN-K1', 'ORN-K'))).toContain('İstasyon tipi farklı: Talaşlı imalat yerine Kalite kontrol');
+    expect(baskaIstasyonUyarisi(tesis, 'ORN-T', { tur: 'kisi', kod: '7', ad: 'x' })).toBeNull();
   });
 });
 

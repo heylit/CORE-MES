@@ -1622,7 +1622,7 @@ export async function sahaAtamasiVer(db: Db, kullanici: Kullanici, g: SahaAtamas
   if (g.tur !== ie.kaynak.tur) throw dogrulama(SAHA_ATAMASI_ILETILERI.tur, 'tur');
   const hedefId = await sahaHedefKimligi(db, g.tur, g.hedef);
   if (hedefId === null) throw (g.tur === 'makine' ? cakisma(SAHA_ATAMASI_ILETILERI.makine) : dogrulama(SAHA_ATAMASI_ILETILERI.kisi, 'hedef'));
-  if (g.tur === 'makine' && !(await calisirMakineler(db, istasyon.id)).includes(hedefId)) throw cakisma(SAHA_ATAMASI_ILETILERI.makine);
+  if (g.tur === 'makine') await hedefIstasyonuDenetle(db, kullanici, istasyon.id, hedefId, g.onay === true);
   await sorgular.sahaAtamasiKilitle(db, ie.id);
   const once = (await sorgular.sahaAtamalari(db, [ie.id]))[0] ?? null;
   const simdiki = once === null ? ie.kaynak : { tur: once.tur, id: once.id };
@@ -1663,6 +1663,17 @@ async function atanacakIs(db: Db, kullanici: Kullanici, isEmriId: number) {
   const { yerlesimler } = await canliSira(db, [ie.id]);
   if (yerlesimler.some((y) => y.isEmriId === ie.id && (y.parcalar?.length ?? 0) > 0)) throw cakisma(SAHA_ATAMASI_ILETILERI.bolunmus);
   return { ie: { ...ie, kaynak: kaynak as { tur: 'makine' | 'kisi'; id: number } }, istasyon };
+}
+
+// Hedef makine çalışır durumda olmalı; başka istasyondaysa ekranda onaylanmış olmalı ve o istasyon da kişinin kapsamında olmalı.
+async function hedefIstasyonuDenetle(db: Db, kullanici: Kullanici, istasyonId: number, makineId: number, onay: boolean): Promise<void> {
+  const hedefIstasyon = (await makineGetir(db, makineId))?.istasyonId ?? null;
+  if (hedefIstasyon === null || !(await calisirMakineler(db, hedefIstasyon)).includes(makineId)) throw cakisma(SAHA_ATAMASI_ILETILERI.makine);
+  if (hedefIstasyon === istasyonId) return;
+  if (!onay) throw cakisma(SAHA_ATAMASI_ILETILERI.baskaIstasyon);
+  const ist = await istasyonGetir(db, hedefIstasyon);
+  if (ist === null) throw cakisma(SAHA_ATAMASI_ILETILERI.makine);
+  if (!kapsamdaMi(await kisininKapsami(db, kullanici.id, kisininIzinliIsMerkezleri), ist.isMerkeziId)) throw kapsamDisi();
 }
 
 // İşlerin saha ataması izleri (rozet ve plan açıklığı için); hedef adları tek okumadır.

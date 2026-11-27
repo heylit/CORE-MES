@@ -138,7 +138,7 @@ describe('arkon saha ataması (gerçek PostgreSQL)', () => {
     await ortam?.kaldir();
   });
 
-  test('işlemi olmayan veremez; makine işi kişiye, başka istasyondaki makineye ve kendi yerine verilmez; Diğer açıklama ister', async () => {
+  test('işlemi olmayan veremez; makine işi kişiye, onaysız başka istasyondaki makineye ve kendi yerine verilmez; Diğer açıklama ister', async () => {
     const o = await istasyonKur(2);
     const baska = await istasyonKur(1);
     const { emirId } = await emirKur([{ makineId: o.makineler[0]!.id, bas: 30, bit: 90 }]);
@@ -212,6 +212,32 @@ describe('arkon saha ataması (gerçek PostgreSQL)', () => {
     assert.equal(r.durum, 200, JSON.stringify(r.govde));
     assert.equal(r.govde.duraklatildi, true);
     assert.equal(await acikMakine(emirId), null);
+  });
+
+  test('başka istasyondaki makineye onayla verilir; komutlar o istasyonda yürür, adımın planlı istasyonu değişmez', async () => {
+    const o = await istasyonKur(1);
+    const baska = await istasyonKur(1);
+    const hedef = baska.makineler[0]!;
+    const { emirId } = await emirKur([{ makineId: o.makineler[0]!.id, bas: 30, bit: 90 }]);
+    const ie = await ilkAdim(emirId);
+    const r = await ver(yonetici, ie, hedef.kod, { onay: true });
+    assert.equal(r.durum, 200, JSON.stringify(r.govde));
+    assert.equal(await komut((db, k) => emirBaslat(db, k, emirId)), 200);
+    assert.equal(await acikMakine(emirId), hedef.id);
+    const kayit = await sahip().tek<{ istasyon_id: number }>("SELECT istasyon_id FROM uretim_kaydi WHERE emir_id = $1 AND olay = 'baslat'", [emirId]);
+    assert.equal(kayit?.istasyon_id, baska.istasyonId);
+    const adim = await sahip().tek<{ istasyon_id: number }>('SELECT istasyon_id FROM uretim_emirleri_is_emri WHERE id = $1', [ie]);
+    assert.equal(adim?.istasyon_id, o.istasyonId);
+  });
+
+  test('başka istasyon kişinin kapsamında değilse verilmez', async () => {
+    const o = await istasyonKur(1);
+    const baska = await istasyonKur(1);
+    const { emirId } = await emirKur([{ makineId: o.makineler[0]!.id, bas: 30, bit: 90 }]);
+    const ie = await ilkAdim(emirId);
+    const k = await kisiKur(`sakap${(sayac += 1)}`, ['arkon.kuyruk-ata']);
+    await sahip().sorgu('INSERT INTO kisi_is_merkezi (kisi_id, is_merkezi_id) VALUES ($1, $2)', [k.id, o.merkezId]);
+    assert.equal((await ver(k.cerez, ie, baska.makineler[0]!.kod, { onay: true })).durum, 403);
   });
 
   test('duruştaki iş verilmez', async () => {

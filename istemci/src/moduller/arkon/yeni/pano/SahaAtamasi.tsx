@@ -16,7 +16,11 @@ const NEDEN_ADLARI: Record<Neden, string> = {
   ariza: 'Makine arızalı', 'operator-yok': 'Operatör yok', aparat: 'Aparat ya da malzeme orada', oncelik: 'Öncelik', diger: 'Diğer',
 };
 const NEDENLER = Object.keys(NEDEN_ADLARI) as Neden[];
-export interface SahaIstegi { p: Pkg; hedef: SahaHedefi | null; secenekler: readonly SahaHedefi[]; plandaki: string; sabit: 'kilitli' | 'dondurulmus' | null }
+// uyari: hedef planın istasyonunda değilse onay metni (başka istasyon ya da tip); pencere gösterir, gönderen onayı ekler.
+export interface SahaIstegi {
+  p: Pkg; hedef: SahaHedefi | null; secenekler: readonly SahaHedefi[]; plandaki: string; sabit: 'kilitli' | 'dondurulmus' | null;
+  uyari: (h: SahaHedefi) => string | null;
+}
 export interface SahaSonucu { hedef: SahaHedefi; neden: Neden; aciklama?: string }
 
 export function SahaPenceresi({ istek, sonuc, gonder, vazgec, yukleniyor }: {
@@ -31,6 +35,7 @@ export function SahaPenceresi({ istek, sonuc, gonder, vazgec, yukleniyor }: {
   const calisiyor = sonuc?.state === 'running';
   const yapilan = sonuc?.good ?? 0;
   const hedefAdet = istek?.p.target ?? 0;
+  const uyari = hedef && istek ? istek.uyari(hedef) : null;
   const onayla = () => {
     if (!hedef) { hataYaz('Hedef seçin'); return; }
     if (!neden) { hataYaz('Neden seçin'); return; }
@@ -41,7 +46,7 @@ export function SahaPenceresi({ istek, sonuc, gonder, vazgec, yukleniyor }: {
   };
   return (
     <OnayPenceresi acik={istek !== null} baslik={istek ? `${istek.p.no} başka yere ver` : ''} yukleniyor={yukleniyor}
-      onayMetni={calisiyor ? 'Duraklat ve ver' : 'Ver'} onayla={onayla} vazgec={kapat}>
+      onayMetni={`${calisiyor ? 'Duraklat ve ver' : 'Ver'}${uyari ? ' (başka istasyon)' : ''}`} onayla={onayla} vazgec={kapat}>
       {istek && (
         <div className="tc-ay3-saha-pencere">
           <p className="tc-ay3-not">Plandaki yer: <b className="mono">{istek.plandaki}</b>. Plan değişmez; "Plana dön" atamayı kaldırır.</p>
@@ -55,6 +60,7 @@ export function SahaPenceresi({ istek, sonuc, gonder, vazgec, yukleniyor }: {
             <Secim etiket="Hedef" required value={secili} onChange={(o) => seciliYaz(o.target.value)} bosSecenek="Seçin"
               secenekler={istek.secenekler.map((h) => ({ deger: h.kod, baslik: h.ad }))} />
           )}
+          {uyari && <p className="tc-ay3-saha-uyari" role="note">{uyari}</p>}
           {calisiyor && (
             <p className="tc-ay3-saha-uyari" role="note">
               İş çalışıyor: eski yerde duraklatılır. Yapılan {sayi(yapilan)} adet eski kaynakta kalır, kalan {sayi(Math.max(0, hedefAdet - yapilan))} adet yeni yere geçer.
