@@ -313,6 +313,12 @@ async function isEmriTaslaklari(
   const bolmeler = new Map(yerlesimler.flatMap((y) => (y.parcalar?.length ? [[y.isEmriId, y.parcalar] as const] : [])));
   const taslakta = await taslaktakiler(db, rotali.filter((i) => !planlar.has(i.id)).map((i) => i.id));
   const makineler = new Map((await aktifMakineler(db)).map((m) => [m.id, m]));
+  // 3784: rozet planın yerini de söyler (iş emrinin makinesi ya da kişisi).
+  const planKisileri = await kisiAdlari(db, isEmirleri.flatMap((i) => (sahalar.has(i.id) && i.kaynak?.tur === 'kisi' ? [i.kaynak.id] : [])));
+  for (const i of isEmirleri) {
+    const sa = sahalar.get(i.id);
+    if (sa !== undefined && i.kaynak) sa.plan = (i.kaynak.tur === 'makine' ? makineler.get(i.kaynak.id)?.kod : planKisileri.get(i.kaynak.id)) ?? null;
+  }
   // 2011 a: kalite istasyonunun alt görünümü adımın operasyon tipi kodundan seçilir; pasif tip de adı geçen adımda kalır.
   // 2166-2 a: grubu paketin iş türünü seçer (`paketTuru`).
   const tipler = new Map((await operasyonTipleri(db, { pasiflerDahil: true })).map((t) => [t.id, t] as const));
@@ -358,6 +364,7 @@ async function isEmriTaslaklari(
       isEmri: ie, emir, proje: projeAdi(emir), istasyon, makineKodu: makine?.kod ?? null, revizyon,
       parcaRevizyonu: rota.malzemeNo === emir.malzemeNo ? parcaRevizyonlari.get(ie.uretimEmriId) ?? null : null, talimat: acilanTalimatlar.has(talimatAnahtari) ? talimatlar.get(talimatAnahtari) ?? null : null, sablon,
       plan: sahaliPlan(revizyonId === null ? null : planlar.get(ie.id) ?? { ...PLANSIZ, zorunlu, ...(taslakta.has(ie.id) ? { taslakta: true as const } : {}) }, saha), ekAciklama: ie.ekAciklama ?? null,
+      yer: saha ? { tur: saha.tur, id: saha.id } : ie.kaynak ? { tur: ie.kaynak.tur, id: ie.kaynak.id } : null,
       rotaEksik: revizyonId === null || rota.revizyonId === null ? null : rotaEksik.get(rota.revizyonId) ?? null,
       fasonDonusu: fasonDonusuAdimlariKumesi.has(ie.id),
       opTipi: ie.operasyonTipiId === undefined ? null : tipler.get(ie.operasyonTipiId)?.kod ?? null,

@@ -352,3 +352,29 @@ export function csvMetni(satirlar: readonly (readonly CsvHucresi[])[]): string {
 export const csvDosyaAdi = (ad: string): string => `${ad.replace(/[^\wİıŞşĞğÜüÖöÇç.-]+/g, '_')}.csv`;
 
 export const aktifIsMerkezleri = (a: Pick<ArkonAyarlari, 'tesis'>) => a.tesis.wcs.filter(aktif);
+
+// Saha ataması (kart 3784): Hazırlık işi planı ezerek aynı istasyonda başka makineye ya da kişiye verir. Sunucu aynı kuralları yeniden
+// denetler; ekran yalnız boşuna istek atmamak ve nedeni kartın yanında söylemek için sorar. Kaynak türü kilitlidir: makine işi makineye,
+// kişi işi kişiye (pay sayımı plandaki kaynağa bağlı, 3749). Bölünmüş işin yeri Planlama'dan değişir.
+export interface SahaHedefi { tur: 'makine' | 'kisi'; kod: string; ad: string; st?: string }
+export interface SahaKaynagi { tur: 'makine' | 'kisi'; id: number }
+export const SAHA_REDLERI = {
+  tmi: 'Yalnız CORE iş emri başka yere verilir',
+  bolunmus: 'Bölünmüş iş: yeri Planlama\'dan değişir',
+  kaynaksiz: 'İşin planlı kaynağı yok (fason ya da kaynaksız)',
+  makineye: 'Kişi işi makineye verilmez',
+  kisiye: 'Makine işi kişiye verilmez',
+  istasyon: 'Başka istasyona verme Planlama\'dan; burada yalnız aynı istasyonun makineleri',
+  ayni: 'İş zaten burada',
+} as const;
+export function sahaHedefReddi(
+  p: Pick<Pkg, 'id' | 'machine' | 'mc'>, h: SahaHedefi, yer: SahaKaynagi | null, bolunmus: boolean,
+): string | null {
+  if (!tmiIsi(p)) return SAHA_REDLERI.tmi;
+  if (bolunmus) return SAHA_REDLERI.bolunmus;
+  if (yer === null) return SAHA_REDLERI.kaynaksiz;
+  if (yer.tur !== h.tur) return h.tur === 'makine' ? SAHA_REDLERI.makineye : SAHA_REDLERI.kisiye;
+  if (h.tur === 'makine' && h.st !== p.machine) return SAHA_REDLERI.istasyon;
+  if (h.tur === 'makine' ? p.mc === h.kod : String(yer.id) === h.kod) return SAHA_REDLERI.ayni;
+  return null;
+}

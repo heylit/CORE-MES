@@ -340,6 +340,13 @@ export async function cevir(istemci: Istemci, g: IstekGirdisi, cikis?: () => voi
   if (ilk === 'kuyruk-sira' && g.yontem === 'POST' && ikinci === 'plana-don') {
     return tamam(await istemci.post('/arkon/kuyruk-sira/plana-don', { ...(govdeyiOku(g.govde) as object), kaynak }));
   }
+  // 3784: saha ataması; doğrulamayı TMI ucu yapar.
+  if (ilk === 'saha-atamasi' && g.yontem === 'POST' && ikinci === undefined) {
+    return tamam(await istemci.post('/arkon/saha-atamasi/ver', { ...(govdeyiOku(g.govde) as object), kaynak }));
+  }
+  if (ilk === 'saha-atamasi' && g.yontem === 'POST' && ikinci === 'plana-don') {
+    return tamam(await istemci.post('/arkon/saha-atamasi/plana-don', { ...(govdeyiOku(g.govde) as object), kaynak }));
+  }
   if (ilk === 'collector') return tamam({ machines: {}, note: 'Makine verisi CORE\'da toplanır.' });
   if (ilk === 'backups' && g.yontem === 'GET' && ikinci === undefined) return tamam([]);
   if (ilk === 'backups' || ilk === 'restore') return ret(403, 'Yedekleme CORE sunucusunda yapılır.');
