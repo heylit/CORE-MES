@@ -1,9 +1,11 @@
 import { useEffect, useLayoutEffect, useRef, useState, type DragEvent } from 'react';
 import {
-  PLAN_ETIKETI, SIRA_ONAYI, adimIstegi, kuyrukAdimHedefi, kuyrukIsiMi, kuyrukSirasi, kuyrukTasimaIstegi, planEtiketi, planFarkOzeti, planReferanslari, planaOneriIstekleri,
-  siraOnayi, siralamaIstegi, siralamayiGonder, tmiPlani, type KuyrukIstegi, type PlanReferansTuru, type PlanReferansi, type SiralamaIstegi,
+  PLAN_ETIKETI, SIRA_ONAYI, adimIstegi, isinYeri, kuyrukAdimHedefi, kuyrukIsiMi, kuyrukSirasi, kuyrukTasimaIstegi, planEtiketi, planFarkOzeti, planReferanslari,
+  planaOneriIstekleri, sahaAtamasi, siraOnayi, siralamaIstegi, siralamayiGonder, tmiPlani, type KuyrukIstegi, type PlanReferansTuru, type PlanReferansi,
+  type SiralamaIstegi,
 } from '../../../../../../arkon/web/src/data/tmi-plan.ts';
-import type { Pkg, Result } from '../../../../../../arkon/shared/model.ts';
+import { bolunmusMu } from '../../../../../../arkon/web/src/data/parca.ts';
+import type { Pkg, Result, User } from '../../../../../../arkon/shared/model.ts';
 import { Dugme, IsaretKutusu, OnayPenceresi, Simge } from '../../../../ortak/arayuz/index.ts';
 import { useOturum } from '../../../../ortak/veri/oturum.ts';
 import { dakikaMetni, gunAySaat, sayi } from '../cekirdek/bicim.ts';
@@ -12,10 +14,11 @@ import { suankiDurus } from '../cekirdek/vardiya.ts';
 import { yerel } from '../cekirdek/yerel.ts';
 import { useArkon, useBelgeler, useSimdi } from '../veri/baglam.ts';
 import {
-  KART_DURUMLARI, OPTYPE_ADLARI, kalanMs, kartDurumu, seritSirala, takvimle, tasimaPlani, terminCoz, tmiIsi, type Tahmin,
+  KART_DURUMLARI, OPTYPE_ADLARI, kalanMs, kartDurumu, sahaHedefReddi, seritSirala, takvimle, tasimaPlani, terminCoz, tmiIsi, type SahaHedefi, type Tahmin,
 } from './kurallar.ts';
 import { Cip, IsMerkeziSuzgeci, Secmeli, SayfaCercevesi, gunlugeYaz, useSoyle, useYerelSecim, useYetkiDenetimi } from './ortak.tsx';
 import { PlanliDuruslar } from './PlanliDuruslar.tsx';
+import { SahaPenceresi, SahaRozeti, type SahaIstegi, type SahaSonucu } from './SahaAtamasi.tsx';
 
 // Plan Kuyruğu (pano-planlama.ts PlanApp, OrdersBoard) ve TMI menüsündeki Kuyruk (KuyrukApp): istasyon şeritleri, sıra, istasyon ataması,
 // vardiya ve duruşa göre başlama ve bitiş tahmini. Kuyruk salt okunurdur; sıra ve istasyon yalnız Plan Kuyruğu'nda değişir.
@@ -49,6 +52,16 @@ export function KuyrukSayfasi() {
 }
 
 interface Onay { baslik: string; onayMetni: string; metin: string; devam: () => void }
+type KaynakGorunumu = 'istasyon' | 'makine' | 'kisi';
+const isEmriKimligi = (p: Pkg): number | null => p.tmi?.isEmriId ?? null;
+const hataMetni = (e: unknown, yedek: string): string => (e as { message?: string } | null)?.message || yedek;
+// Kaynak görünümünde işin şeridi: makinede istasyon ve makine kodu, kişide kişi kimliği (saha ataması dahil, sunucu tmi.yer'e yazar).
+const kaynakSeridi = (p: Pkg, g: KaynakGorunumu): string | null => {
+  if (g === 'makine') return p.mc ? `makine:${p.machine}:${p.mc}` : null;
+  const y = isinYeri(p);
+  return g === 'kisi' && y?.tur === 'kisi' ? `kisi:${y.id}` : null;
+};
+const hedefSeridi = (h: SahaHedefi): string => (h.tur === 'makine' ? `makine:${h.st ?? ''}:${h.kod}` : `kisi:${h.kod}`);
 
 function IsEmirleri({ salt }: { salt: boolean }) {
   const { depo, kisi, ayarlar, yetkiVar, saltOkunur } = useArkon();
@@ -64,12 +77,24 @@ function IsEmirleri({ salt }: { salt: boolean }) {
   const [surukle, surukleYaz] = useState<string | null>(null);
   const [uzerinde, uzerindeYaz] = useState<string | null>(null);
   const [onay, onayYaz] = useState<Onay | null>(null);
+  const [gorunum, gorunumYaz] = useYerelSecim<KaynakGorunumu>('planKaynak', 'istasyon');
+  const [kisiler, kisilerYaz] = useState<User[]>([]);
+  const [saha, sahaYaz] = useState<SahaIstegi | null>(null);
+  const [sahaYaziliyor, sahaYaziliyorYaz] = useState(false);
   const simdi = useSimdi(60000);
   const oturum = useOturum();
   const planDuzenle = !salt && !saltOkunur && yetkiVar('plan.edit');
   // Kuyruk işlemi Arkon rolünden değil TMI yetkisinden gelir (522 2 a); sunucu ayrıca Arkon rolünü ve iş merkezi kapsamını denetler.
   const kuyrukDuzenle = !salt && !saltOkunur && (oturum.data?.islemler ?? []).includes('arkon.kuyruk-sirala');
-  const duzenle = planDuzenle || kuyrukDuzenle;
+  // Saha ataması ayrı işlemdir (3784): sıra değiştirmekten güçlüdür, iş başka makineye ya da kişiye geçer.
+  const ataDuzenle = !salt && !saltOkunur && (oturum.data?.islemler ?? []).includes('arkon.kuyruk-ata');
+  const duzenle = planDuzenle || kuyrukDuzenle || (gorunum !== 'istasyon' && ataDuzenle);
+  useEffect(() => {
+    if (gorunum !== 'kisi') return;
+    let canli = true;
+    depo.Saha.kisiler().then((l) => { if (canli) kisilerYaz(l.filter((u) => u.active !== false)); }, () => { if (canli) kisilerYaz([]); });
+    return () => { canli = false; };
+  }, [gorunum]);
 
   // Canlı plan sürümü paketlerden önce okunur: açılışta, sürüm yokken ve ret gelince önce sürüm, sonra paketler.
   const [planSurumu, planSurumuYaz] = useState<number | null>(null);
@@ -207,14 +232,87 @@ function IsEmirleri({ salt }: { salt: boolean }) {
     if (x && x.id !== onceki) void tasi(x, st, onceki);
   };
 
-  const kart = (p: Pkg, st: string, sc: Tahmin | undefined, ref: PlanReferansi | undefined) => {
+  // Makine ve Kişi görünümü: aynı şeritte bırakmak sırayı değiştirir (istasyon sırasına işlenir), başka şeride bırakmak saha atamasıdır.
+  const kisiAdi = (id: string): string => kisiler.find((u) => u.id === id)?.name ?? `Kişi ${id}`;
+  const suankiYer = (p: Pkg): string => {
+    const y = isinYeri(p);
+    return y?.tur === 'kisi' ? kisiAdi(String(y.id)) : p.mc || p.machine;
+  };
+  const hedefAdaylari = (p: Pkg): SahaHedefi[] => {
+    const y = isinYeri(p);
+    const adaylar: SahaHedefi[] = y?.tur === 'kisi'
+      ? kisiler.map((u) => ({ tur: 'kisi', kod: u.id, ad: u.name }))
+      : istasyonBul(ayarlar.tesis, p.machine).mcs.map((m) => ({ tur: 'makine', kod: m.id, ad: m.id, st: p.machine }));
+    return adaylar.filter((h) => sahaHedefReddi(p, h, y, bolunmusMu(p)) === null);
+  };
+  const sahaAc = (p: Pkg, h: SahaHedefi | null) => {
+    if (!ataDuzenle) { soyle('Yetkin yok: Üretim kuyruğunda işi başka makineye ya da kişiye verme', 'hata'); return; }
+    const red = h ? sahaHedefReddi(p, h, isinYeri(p), bolunmusMu(p)) : null;
+    if (red) { soyle(red, 'hata'); return; }
+    const secenekler = h ? [] : hedefAdaylari(p);
+    if (!h && !secenekler.length) { soyle(sahaHedefReddi(p, { tur: 'makine', kod: '', ad: '' }, isinYeri(p), bolunmusMu(p)) ?? 'Verilecek başka yer yok', 'hata'); return; }
+    sahaYaz({ p, hedef: h, secenekler, plandaki: sahaAtamasi(p)?.plan ?? suankiYer(p) });
+  };
+  const sahaGonder = async (s: SahaSonucu) => {
+    const ist = saha;
+    const id = ist ? isEmriKimligi(ist.p) : null;
+    if (!ist || id === null) return;
+    sahaYaziliyorYaz(true);
+    try {
+      const r = await depo.Saha.ver({ isEmriId: id, tur: s.hedef.tur, hedef: s.hedef.kod, neden: s.neden, ...(s.aciklama ? { aciklama: s.aciklama } : {}) });
+      soyle(`${ist.p.no} → ${s.hedef.ad}${r.duraklatildi ? ' · eski yerde duraklatıldı' : ''} · plan değişmedi`);
+      sahaYaz(null);
+    } catch (e) {
+      soyle(hataMetni(e, 'İş başka yere verilemedi'), 'hata');
+    } finally {
+      sahaYaziliyorYaz(false);
+      yeniden();
+    }
+  };
+  const sahaPlanaDon = (p: Pkg) => {
+    const s = sahaAtamasi(p);
+    const id = isEmriKimligi(p);
+    if (!s || id === null) return;
+    onayYaz({
+      baslik: 'Plana dön', onayMetni: 'Plana dön',
+      metin: `${p.no} Hazırlık ataması kalkar, iş plandaki yerine (${s.plan ?? 'plan'}) döner. İş çalışıyorsa duraklatılır.`,
+      devam: () => {
+        void depo.Saha.planaDon(id).then(
+          (r) => { soyle(`${p.no} planındaki yerde${r.duraklatildi ? ' · duraklatıldı' : ''}`); },
+          (e: unknown) => { soyle(hataMetni(e, 'Plana dönülemedi'), 'hata'); },
+        ).finally(yeniden);
+      },
+    });
+  };
+  const birakKaynak = (o: DragEvent, h: SahaHedefi, onceki?: string) => {
+    o.preventDefault();
+    o.stopPropagation();
+    const x = pk.liste.find((q) => q.id === o.dataTransfer.getData('text/plain'));
+    uzerindeYaz(null);
+    if (!x || x.id === onceki) return;
+    if (kaynakSeridi(x, gorunum) === hedefSeridi(h)) void tasi(x, x.machine, onceki);
+    else sahaAc(x, h);
+  };
+  const adimSerit = (p: Pkg, L: readonly Pkg[], yon: -1 | 1) => {
+    const i = L.findIndex((x) => x.id === p.id);
+    const j = i + yon;
+    if (j < 0 || j >= L.length) return;
+    void tasi(p, p.machine, yon < 0 ? L[j]!.id : L[j + 1]?.id);
+  };
+  // Telefonda sürükleme yok: karta uzun basınca hedef listesi açılır.
+  const uzunBas = useRef<number | null>(null);
+  const uzunBasBitir = () => { if (uzunBas.current !== null) { window.clearTimeout(uzunBas.current); uzunBas.current = null; } };
+
+  const kart = (p: Pkg, st: string, sc: Tahmin | undefined, ref: PlanReferansi | undefined, kaynak?: { h: SahaHedefi | null; L: readonly Pkg[] }) => {
     const r = R[p.id];
     const iyi = r?.good || 0;
     const termin = terminCoz(p.due, p.createdAt);
     const gec = !!(termin && sc && sc.end && sc.end > termin);
     const calisiyor = r?.state === 'running';
     const dur = KART_DURUMLARI[kartDurumu(p, r)];
-    const oynar = kuyrukIsiMi(p) ? kuyrukDuzenle : planDuzenle;
+    const oynar = (kuyrukIsiMi(p) ? kuyrukDuzenle : planDuzenle) || (kaynak !== undefined && ataDuzenle && tmiIsi(p));
+    const s = sahaAtamasi(p);
+    const uzun = kaynak !== undefined && dar && ataDuzenle && tmiIsi(p);
     return (
       <div key={p.id} className="tc-ay3-kutu tc-ay3-kart" data-kayma={p.id} data-gec={gec || undefined} data-suruklenen={surukle === p.id || undefined}
         data-uzerinde={(surukle && surukle !== p.id && uzerinde === p.id) || undefined}
@@ -222,7 +320,10 @@ function IsEmirleri({ salt }: { salt: boolean }) {
         onDragStart={(o) => { surukleYaz(p.id); o.dataTransfer.setData('text/plain', p.id); }}
         onDragEnd={() => { surukleYaz(null); uzerindeYaz(null); }}
         onDragOver={(o) => { if (surukle) { o.preventDefault(); uzerindeYaz(p.id); } }}
-        onDrop={(o) => birak(o, st, p.id)}>
+        onDrop={(o) => { if (kaynak?.h) birakKaynak(o, kaynak.h, p.id); else if (kaynak) { o.preventDefault(); uzerindeYaz(null); } else birak(o, st, p.id); }}
+        onPointerDown={uzun ? (o) => { if (o.pointerType !== 'mouse') { uzunBasBitir(); uzunBas.current = window.setTimeout(() => { uzunBas.current = null; sahaAc(p, null); }, 550); } } : undefined}
+        onPointerUp={uzun ? uzunBasBitir : undefined} onPointerCancel={uzun ? uzunBasBitir : undefined} onPointerMove={uzun ? uzunBasBitir : undefined}
+        onContextMenu={uzun ? (o) => o.preventDefault() : undefined} data-uzun={uzun || undefined}>
         <div className="tc-ay3-kart-ust">
           <span className="mono">{p.no}</span>
           {p.priority === 'urgent' && <Cip renk="stop">Acil</Cip>}
@@ -231,6 +332,7 @@ function IsEmirleri({ salt }: { salt: boolean }) {
         </div>
         <b>{p.part || 'Adsız parça'}</b>
         <small className="tc-ay3-not">{p.op || ''} · Rev {p.rev}</small>
+        {s && <SahaRozeti s={s} planaDon={ataDuzenle ? () => sahaPlanaDon(p) : null} />}
         <progress className="tc-ay3-cubuk" max={1} value={p.target ? Math.min(1, iyi / p.target) : 0} aria-label="İlerleme" />
         <div className="tc-ay3-iki"><span>{sayi(iyi)} / {sayi(p.target || 0)}</span><span>{dakikaMetni(kalanMs(p, r))}</span></div>
         <div className="tc-ay3-iki">
@@ -241,9 +343,12 @@ function IsEmirleri({ salt }: { salt: boolean }) {
         {karsilastir && ref?.saat && <small className="tc-ay3-not">Planda {gunAySaat(Date.parse(ref.saat.baslangic))} – {gunAySaat(Date.parse(ref.saat.bitis))}</small>}
         {oynar && (
           <div className="tc-ay3-dugmeler">
-            <button type="button" className="tc-ay3-secim" onClick={() => adim(p, st, -1)} aria-label="Yukarı"><Simge ad="up" boyut="k" /></button>
-            <button type="button" className="tc-ay3-secim" onClick={() => adim(p, st, 1)} aria-label="Aşağı"><Simge ad="down" boyut="k" /></button>
-            {planDuzenle && (
+            <button type="button" className="tc-ay3-secim" onClick={() => (kaynak ? adimSerit(p, kaynak.L, -1) : adim(p, st, -1))} aria-label="Yukarı"><Simge ad="up" boyut="k" /></button>
+            <button type="button" className="tc-ay3-secim" onClick={() => (kaynak ? adimSerit(p, kaynak.L, 1) : adim(p, st, 1))} aria-label="Aşağı"><Simge ad="down" boyut="k" /></button>
+            {kaynak && ataDuzenle && tmiIsi(p) && (
+              <button type="button" className="tc-ay3-secim" onClick={() => sahaAc(p, null)}>Başka yere ver</button>
+            )}
+            {planDuzenle && !kaynak && (
               <select className="tc-ay3-secim" aria-label="İstasyona taşı" value={bilinen.has(st) ? st : ''} disabled={tmiIsi(p)}
                 title={tmiIsi(p) ? 'İstasyon CORE planından değişir' : undefined}
                 onChange={(o) => { if (o.target.value) void tasi(p, o.target.value); }}>
@@ -257,9 +362,11 @@ function IsEmirleri({ salt }: { salt: boolean }) {
     );
   };
 
-  const serit = (id: string, baslik: string, alt: string, L: readonly Pkg[], istasyonlu: boolean) => {
+  // kaynak: Makine ya da Kişi görünümünün şeridi; h null ise şerit hedef değildir (makinesi belirsiz işler).
+  const serit = (id: string, baslik: string, alt: string, L: readonly Pkg[], istasyonlu: boolean, kaynak?: { h: SahaHedefi | null; takvim?: string }) => {
     const sirali = seritSirala(L);
-    const sc = istasyonlu ? takvimle(id, sirali.map((p) => ({ ms: bitti(p) ? 0 : kalanMs(p, R[p.id]) })), simdi, ayarlar) : [];
+    const takvimId = istasyonlu ? id : kaynak?.takvim;
+    const sc = takvimId ? takvimle(takvimId, sirali.map((p) => ({ ms: bitti(p) ? 0 : kalanMs(p, R[p.id]) })), simdi, ayarlar) : [];
     const toplam = sirali.reduce((t, p) => t + (bitti(p) ? 0 : kalanMs(p, R[p.id])), 0);
     const son = sc.length ? sc[sc.length - 1]!.end : null;
     const refler = istasyonlu ? planReferanslari(sirali) : new Map<Pkg, PlanReferansi>();
@@ -269,14 +376,14 @@ function IsEmirleri({ salt }: { salt: boolean }) {
     const yanYana = istasyonlu && karsilastir;
     const kartlar = (
       <>
-        {sirali.map((p, i) => kart(p, id, sc[i], refler.get(p)))}
+        {sirali.map((p, i) => kart(p, kaynak ? p.machine : id, sc[i], refler.get(p), kaynak ? { h: kaynak.h, L: sirali } : undefined))}
         {!sirali.length && <small className="tc-ay3-not tc-ay3-serit-bos">{duzenle ? 'İş emri sürükle' : 'İş yok'}</small>}
       </>
     );
     return (
       <section key={id} className="tc-ay3-kutu tc-ay3-serit" aria-label={`Şerit ${baslik}`} data-karsilastir={yanYana || undefined} data-uzerinde={(surukle && uzerinde === `serit:${id}`) || undefined}
         onDragOver={(o) => { if (surukle) { o.preventDefault(); if (uzerinde !== `serit:${id}` && !sirali.some((p) => p.id === uzerinde)) uzerindeYaz(`serit:${id}`); } }}
-        onDrop={(o) => { if (istasyonlu) birak(o, id); else { o.preventDefault(); uzerindeYaz(null); } }}>
+        onDrop={(o) => { if (kaynak?.h) birakKaynak(o, kaynak.h); else if (istasyonlu) birak(o, id); else { o.preventDefault(); uzerindeYaz(null); } }}>
         <div className="tc-ay3-serit-bas">
           <b className="mono">{baslik}</b><small className="tc-ay3-not" title={alt}>{alt}</small>
           <div className="tc-ay3-not">{sirali.length} iş · {dakikaMetni(toplam)}{son ? ` · biter ${gunAySaat(son)}` : ''}</div>
@@ -308,6 +415,8 @@ function IsEmirleri({ salt }: { salt: boolean }) {
     <div className="tc-ay3-sayfa">
       <div className="tc-ay3-arac tc-ay3-kuyruk-arac">
         <IsMerkeziSuzgeci deger={wc} degistir={wcYaz} />
+        <Secmeli etiket="Kuyruk türü" deger={gorunum} degistir={gorunumYaz}
+          secenekler={[{ k: 'istasyon', etiket: 'İstasyon' }, { k: 'makine', etiket: 'Makine' }, { k: 'kisi', etiket: 'Kişi' }]} />
         {dar && (
           <Dugme simge="eye" aria-expanded={gorunumAcik} aria-controls="tc-ay3-kuyruk-gorunum" onClick={() => gorunumAcikYaz((a) => !a)}>
             Görünüm
@@ -324,14 +433,49 @@ function IsEmirleri({ salt }: { salt: boolean }) {
       </div>
       <div className="tc-ay3-seritler" ref={kok}>
         {sahipsiz.length > 0 && serit('-', 'Atanmamış', 'İstasyonu tanımsız', sahipsiz, false)}
-        {seritler.map((s) => serit(s.id, s.id, s.name + (s.wcName ? ` · ${s.wcName}` : ''), isler.filter((p) => p.machine === s.id), true))}
+        {gorunum === 'istasyon' && seritler.map((s) => serit(s.id, s.id, s.name + (s.wcName ? ` · ${s.wcName}` : ''), isler.filter((p) => p.machine === s.id), true))}
+        {gorunum === 'makine' && seritler.flatMap((s) => {
+          const ist = isler.filter((p) => p.machine === s.id);
+          const kodlar = new Set(s.mcs.map((m) => m.id));
+          const belirsiz = ist.filter((p) => !p.mc || !kodlar.has(p.mc));
+          return [
+            ...s.mcs.map((m) => serit(`makine:${s.id}:${m.id}`, m.id, `${m.name || m.id} · ${s.id}`, ist.filter((p) => p.mc === m.id), false,
+              { h: { tur: 'makine', kod: m.id, ad: m.id, st: s.id }, takvim: s.id })),
+            ...(belirsiz.length ? [serit(`makine:${s.id}:-`, `${s.id} · makinesiz`, 'Makinesi belli olmayan ya da kişiye bağlı işler', belirsiz, false, { h: null, takvim: s.id })] : []),
+          ];
+        })}
+        {gorunum === 'kisi' && kisiSeritleri(kisiler, seritler.map((s) => s.id), isler).map((k) => (
+          serit(`kisi:${k.id}`, k.ad, k.istasyonlar.join(', ') || 'İstasyon ataması yok', k.isler, false, { h: { tur: 'kisi', kod: k.id, ad: k.ad } })
+        ))}
       </div>
       <OnayPenceresi acik={onay !== null} baslik={onay?.baslik ?? ''} onayMetni={onay?.onayMetni}
         onayla={() => { const o = onay; onayYaz(null); o?.devam(); }} vazgec={() => onayYaz(null)}>
         <p>{onay?.metin}</p>
       </OnayPenceresi>
+      <SahaPenceresi istek={saha} sonuc={saha ? R[saha.p.id] : undefined} yukleniyor={sahaYaziliyor}
+        gonder={(x) => { void sahaGonder(x); }} vazgec={() => sahaYaz(null)} />
     </div>
   );
+}
+
+// Kişi görünümünün şeritleri: görünen istasyonlara atanmış kişiler ve kişi kaynaklı işi olan herkes. İş, kişi kaynağına (saha ataması
+// dahil) göre düşer; kişisi listede olmayan iş kimlikle görünür.
+export function kisiSeritleri(kisiler: readonly User[], istasyonlar: readonly string[], isler: readonly Pkg[]) {
+  const gorunen = new Set(istasyonlar);
+  const sonuc = new Map<string, { id: string; ad: string; istasyonlar: string[]; isler: Pkg[] }>();
+  for (const u of kisiler) {
+    const ist = [...new Set([u.st, ...(u.sts ?? [])].filter((x): x is string => !!x && gorunen.has(x)))];
+    if (ist.length) sonuc.set(u.id, { id: u.id, ad: u.name, istasyonlar: ist, isler: [] });
+  }
+  for (const p of isler) {
+    const y = isinYeri(p);
+    if (y?.tur !== 'kisi' || !gorunen.has(p.machine)) continue;
+    const id = String(y.id);
+    const k = sonuc.get(id) ?? { id, ad: kisiler.find((u) => u.id === id)?.name ?? `Kişi ${id}`, istasyonlar: [], isler: [] };
+    k.isler.push(p);
+    sonuc.set(id, k);
+  }
+  return [...sonuc.values()].sort((a, b) => b.isler.length - a.isler.length || a.ad.localeCompare(b.ad, 'tr'));
 }
 
 // Telefon genişliği (pano.css'teki 767 px sınırı): tablet ve masaüstü düzeni değişmez.

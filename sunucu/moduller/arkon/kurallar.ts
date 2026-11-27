@@ -285,6 +285,8 @@ export interface IsEmriPaketGirdisi {
     kaynakRotaRevizyonId?: number | null | undefined;
   };
   ekAciklama?: string | null | undefined;
+  // 3784: işin bugünkü kaynağı (saha ataması varsa o, yoksa iş emrininki); Plan Kuyruğu'nun Kişi görünümü buna göre dizer. Fason ve kaynaksızda yok.
+  yer?: { tur: 'makine' | 'kisi'; id: number } | null | undefined;
   // Emrin bitmemiş bir fason adımı var (3703): depo mal kabul adımı fason dönüşü sayılır; yoksa ara stoktur. Bilinmiyorsa (okunmadıysa) yazılmaz.
   fasonDonusu?: boolean | undefined;
   // Adımın operasyon tipi kodu (GKK, GM, KMM...); terminal kalite görünümünde alt görünümü seçer (2011 a). Yalnız iş türü kalite olan
@@ -414,7 +416,7 @@ export function isEmrindenTaslakPaket(g: IsEmriPaketGirdisi): Record<string, unk
     ...(g.ilkParcaSecimi === undefined ? {} : { rules: ilkParcaKurali(kopya['rules'], g.ilkParcaSecimi !== 'yok') }),
     ...(depo.otoKaynak === null ? {} : { otoKaynak: { depo: depo.otoKaynak } }),
     status: 'draft', version: 0, dirty: true, createdAt: acilma, updatedAt: acilma, by: emir.acan.ad, from: 'tmi',
-    tmi: { emirId: ie.uretimEmriId, isEmriId: ie.id, opNo: ie.opNo, plan: g.plan, ...adimTuruAlanlari(ie.tur, g.ekAciklama), ...(g.rotaEksik ? { rotaEksik: g.rotaEksik } : {}), ...(g.hazirlik ? { hazirlik: g.hazirlik } : {}), ...(g.ilkParca ? { ilkParca: { karar: g.ilkParca.karar, zaman: g.ilkParca.zaman } } : {}), ...(g.ilkParcaGerekli ? { ilkParcaGerekli: true } : {}), ...(g.aql ? { aql: g.aql } : {}), ...(g.fasonDonusu === undefined ? {} : { fasonDonusu: g.fasonDonusu }), ...(g.opTipi && opType === 'kalite' ? { opTipi: g.opTipi } : {}),
+    tmi: { emirId: ie.uretimEmriId, isEmriId: ie.id, opNo: ie.opNo, plan: g.plan, ...(g.yer ? { yer: g.yer } : {}), ...adimTuruAlanlari(ie.tur, g.ekAciklama), ...(g.rotaEksik ? { rotaEksik: g.rotaEksik } : {}), ...(g.hazirlik ? { hazirlik: g.hazirlik } : {}), ...(g.ilkParca ? { ilkParca: { karar: g.ilkParca.karar, zaman: g.ilkParca.zaman } } : {}), ...(g.ilkParcaGerekli ? { ilkParcaGerekli: true } : {}), ...(g.aql ? { aql: g.aql } : {}), ...(g.fasonDonusu === undefined ? {} : { fasonDonusu: g.fasonDonusu }), ...(g.opTipi && opType === 'kalite' ? { opTipi: g.opTipi } : {}),
       ...(g.parca ? { parca: { no: g.parca.no, adet: g.parca.adet, toplam: g.parca.toplam } } : {}), ...(g.bolunmus ? { bolunmus: true } : {}),
       ...(depo.oneri === null ? {} : { depoOnerisi: depo.oneri }) },
   };
@@ -486,7 +488,7 @@ export type AdliKaynak = PlanKaynagi & { ad?: string };
 // siraOnayi (147 a): canlı işin sırası bir taslakta değişmiş; sıra canlıya ancak taslak onaylanıp canlıya alınınca geçer, ekran bunu gösterir.
 export type SiraOnayi = 'taslakta' | 'onayda';
 // saha (3784): Hazırlık işi planı ezerek başka makineye ya da kişiye verdi; hedef, neden ve iz ekranda rozettir. Atanmış iş plana bakılmadan açıktır.
-export interface SahaAtamasiIzi { tur: 'makine' | 'kisi'; id: number; hedef: string; neden: string; aciklama: string | null; kisi: string; zaman: string }
+export interface SahaAtamasiIzi { tur: 'makine' | 'kisi'; id: number; hedef: string; neden: string; aciklama: string | null; kisi: string; zaman: string; plan?: string | null }
 export interface TmiPlanDurumu {
   canli: boolean; sira: number | null; eslesiyor: boolean; kaynak: AdliKaynak | null; zorunlu: boolean; taslakta?: true; siraOnayi?: SiraOnayi;
   saha?: SahaAtamasiIzi;

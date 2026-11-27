@@ -699,6 +699,12 @@ export interface Status { mode: 'server' | 'local'; base: string | null; online:
     sirala: (g: { istasyon: string; onceki: string[]; yeni: string[] }): Promise<{ surum: number }> => api('POST', '/kuyruk-sira', g),
     planaDon: (istasyon: string): Promise<{ silinen: number }> => api('POST', '/kuyruk-sira/plana-don', { istasyon }),
   };
+  // Saha ataması (kart 3784): Hazırlık işi planı ezerek aynı istasyonda başka makineye ya da kişiye verir; plan değişmez. Kişi listesi hedef seçimi içindir.
+  const Saha = {
+    ver: (g: { isEmriId: number; tur: 'makine' | 'kisi'; hedef: string; neden: string; aciklama?: string }): Promise<{ duraklatildi: boolean }> => api('POST', '/saha-atamasi', g),
+    planaDon: (isEmriId: number): Promise<{ duraklatildi: boolean }> => api('POST', '/saha-atamasi/plana-don', { isEmriId }),
+    kisiler: (): Promise<User[]> => api('GET', '/users'),
+  };
   /* Arka plan indirmesi (karar 726 a): açık iş ve kuyruk önce, sonra öteki paketler. Dosya yalnız cihaza yazılır, belleğe alınmaz;
      her çağrı sırayı yeniler. Ayrı uç indirme günlüğüne yazılmaz (karar 730 a): kişi dosyayı açınca normal uçtan okunur. */
   let indirmeSirasi: string[] = [], korunan = new Set<string>(), indiriyor = false;
@@ -758,5 +764,5 @@ export interface Status { mode: 'server' | 'local'; base: string | null; online:
   // init'ten önce çağrılır. Oturum cihazdan yeniden okunur: çerçevesiz ekranda modül sayfa yenilenmeden kalır, CORE'da çıkıp başka
   // kişiyle girilince kuyruk öğeleri önceki kişinin adına yazılmasın (çerçeve her açılışta yeniden yüklendiği için bunu kendiliğinden yapar).
   function tasiyiciKur(t: Tasiyici | null): void { tasiyici = t; session = LS.get('session'); emit(); }
-  export const AKStore = { DB, Bus, Pkg, Folder, Cache, Log, Auth, Backup, Server, Plan, Kuyruk, init, status, tasiyiciKur, tembelKur, kipKur, coz, dosyalariIndir, dosyaDeposunuTemizle, onStatus(f: (s: Status) => void) { statusSubs.add(f); return () => { statusSubs.delete(f); }; }, local: L, sha256, encTA, decTA, merge3 };
+  export const AKStore = { DB, Bus, Pkg, Folder, Cache, Log, Auth, Backup, Server, Plan, Kuyruk, Saha, init, status, tasiyiciKur, tembelKur, kipKur, coz, dosyalariIndir, dosyaDeposunuTemizle, onStatus(f: (s: Status) => void) { statusSubs.add(f); return () => { statusSubs.delete(f); }; }, local: L, sha256, encTA, decTA, merge3 };
 (window as any).AKStore = AKStore;

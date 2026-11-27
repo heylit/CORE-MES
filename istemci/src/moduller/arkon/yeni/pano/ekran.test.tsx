@@ -118,6 +118,39 @@ describe('A3 sayfaları', () => {
     expect(yazmalar(istekler)).toEqual([]);
   }, 30000);
 
+  it('Plan Kuyruğu (kart 3784): Makine görünümünde makine şeritleri; iş neden seçilerek aynı istasyonun başka makinesine verilir, atanmış işte iz ve Plana dön', async () => {
+    const tesis = { ...TESIS, mcs: [{ id: 'M1', name: 'Torna 1', st: 'S1' }, { id: 'M2', name: 'Torna 2', st: 'S1' }] };
+    // Sürüm 3: aynı kimlikli paketi önceki deneme sürüm 1 ile okudu; depo belgeyi sürüme göre önbellekte tutar.
+    const tp = (id: number, mc: string, saha?: object) => ({ kimlik: `tmi-ie-${id}`, surum: 3, govde: {
+      id: `tmi-ie-${id}`, no: `E-${id}0`, part: `Parça ${id}`, machine: 'S1', mc, status: 'published', target: 4, cycle: 30, plan: [], steps: [], files: [], due: '',
+      tmi: { isEmriId: id, plan: { canli: true, sira: id, eslesiyor: true, kaynak: { tur: 'makine', id: 5 }, ...(saha ? { saha } : {}) }, yer: { tur: 'makine', id: saha ? 6 : 5 } },
+    } });
+    const saha = { tur: 'makine', id: 6, hedef: 'M2', neden: 'ariza', aciklama: null, kisi: 'Deneme Hazirlik', zaman: '2026-10-25T08:00:00Z', plan: 'M1' };
+    const ATAYAN: Deneme = { ...HAZIRLIK, kullanici: { ...HAZIRLIK.kullanici, islemler: [...HAZIRLIK.kullanici.islemler, 'arkon.kuyruk-sirala', 'arkon.kuyruk-ata'] } };
+    const istekler = sunucuKur(ATAYAN, {
+      belgeler: { ...belgeler, kv: [{ kimlik: 'plant', surum: 3, govde: { v: tesis } }, ...belgeler.kv.slice(1)], pkgs: [tp(1, 'M1'), tp(2, 'M2', saha)] },
+      uclar: { 'POST /arkon/saha-atamasi/ver': { duraklatildi: false } },
+    });
+    arkonAc('/arkon/planlama');
+    const b = await bolum('Plan Kuyruğu');
+    fireEvent.click(within(await within(b).findByRole('group', { name: 'Kuyruk türü' }, { timeout: 10000 })).getByRole('button', { name: 'Makine' }));
+    const m1 = await within(b).findByRole('region', { name: 'Şerit M1' }, { timeout: 10000 });
+    const m2 = within(b).getByRole('region', { name: 'Şerit M2' });
+    expect(await within(m2).findByText('Hazırlık verdi: M2 (plan: M1)')).toBeTruthy();
+    expect(within(m2).getByRole('button', { name: 'Plana dön' })).toBeTruthy();
+    fireEvent.click(await within(m1).findByRole('button', { name: 'Başka yere ver' }));
+    const p = await screen.findByRole('dialog', { name: 'E-10 başka yere ver' });
+    expect(within(p).getByText(/Plan değişmez/)).toBeTruthy();
+    fireEvent.change(within(p).getByRole('combobox', { name: /Hedef/ }), { target: { value: 'M2' } });
+    fireEvent.click(within(p).getByRole('button', { name: 'M2\'e ver' }));
+    expect(await within(p).findByText('Neden seçin')).toBeTruthy();
+    fireEvent.click(within(p).getByRole('button', { name: 'Makine arızalı' }));
+    fireEvent.click(within(p).getByRole('button', { name: 'M2\'e ver' }));
+    await vi.waitFor(() => { expect(istekler.some((i) => i.yol === '/arkon/saha-atamasi/ver')).toBe(true); });
+    expect(istekler.find((i) => i.yol === '/arkon/saha-atamasi/ver')?.govde).toMatchObject({ isEmriId: 1, tur: 'makine', hedef: 'M2', neden: 'ariza' });
+    expect(istekler.some((i) => i.yol.startsWith('/arkon/kuyruk-sira') || i.yol.startsWith('/arkon/plan-sira'))).toBe(false);
+  }, 30000);
+
   it('Plan Kuyruğu sürükleme: taşınan kart soluk, hedef kartta giriş çizgisi; kartın kendi üstünde çizgi yok, bırakınca ikisi de kalkar', async () => {
     sunucuKur(YONETICI, { belgeler });
     arkonAc('/arkon/planlama');
