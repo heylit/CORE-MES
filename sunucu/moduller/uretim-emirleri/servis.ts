@@ -373,7 +373,16 @@ async function kilitliEmir(db: Db, id: number): Promise<EmirSatiri> {
 
 /* ---------------- paralel adım (kart 639) ---------------- */
 
-interface KomutAdimi { hepsi: IsEmriSatiri[]; adim: IsEmriSatiri | null }
+// 3784: başka istasyonun makinesine verilen adımın komutları (kapsam, makine seçimi, kayıt) o makinenin istasyonundadır; adımın kayıtlı
+// istasyonu planınki kalır.
+type KomutSatiri = IsEmriSatiri & { sahaIstasyonId?: number };
+interface KomutAdimi { hepsi: IsEmriSatiri[]; adim: KomutSatiri | null }
+
+async function sahaIstasyonunda(db: Db, adim: IsEmriSatiri | null): Promise<KomutSatiri | null> {
+  if (adim === null) return null;
+  const a = await adiminAtamasi(db, adim.id);
+  return a?.tur === 'makine' && a.istasyonId !== null && a.istasyonId !== adim.istasyonId ? { ...adim, sahaIstasyonId: a.istasyonId } : adim;
+}
 
 // Komutun adımı. Verilen adım bu emrin olmalıdır. Verilmezse emrin terminaldeki tek açık adımı, açık adım yoksa sıradaki adım kullanılır;
 // iki açık adım varsa adım sorulur. Böylece iş emirsiz eski emir ve tek adımlı akış bugünkü gibi kalır.
@@ -386,15 +395,16 @@ async function komutAdimi(db: Db, emir: EmirSatiri, isEmriId: number | undefined
   if (isEmriId !== undefined) {
     const adim = hepsi.find((i) => i.id === isEmriId);
     if (adim === undefined) throw bulunamadi(IS_EMRI_YOK);
-    return { hepsi, adim };
+    return { hepsi, adim: await sahaIstasyonunda(db, adim) };
   }
   const adim = varsayilanAdim(hepsi);
   if (adim === ADIM_SECILMELI) throw cakisma(ADIM_SECILMELI);
-  return { hepsi, adim };
+  return { hepsi, adim: await sahaIstasyonunda(db, adim) };
 }
 
 // Adımı verilen komutta kapsam ve kayıt adımın istasyonundadır; verilmeyende emrin istasyonunda (bugünkü kural).
-function komutIstasyonu(emir: EmirSatiri, adim: IsEmriSatiri | null, isEmriId: number | undefined): number {
+function komutIstasyonu(emir: EmirSatiri, adim: KomutSatiri | null, isEmriId: number | undefined): number {
+  if (adim?.sahaIstasyonId !== undefined) return adim.sahaIstasyonId;
   if (isEmriId === undefined || adim === null) return istasyonu(emir);
   if (fasonMu(adim)) throw cakisma(TERMINAL_FASON);
   if (adim.istasyonId === null) throw cakisma(ISTASYONSUZ_ADIM);
@@ -410,8 +420,8 @@ async function adimCalismasi(db: Db, emirId: number, adim: IsEmriSatiri | null) 
 // 1890 a: istasyonu boş kişi adımı başlatanın o günkü istasyonunu alır; sonraki komutlar (sayım, duruş, bitiş) adımın istasyonunu okur.
 // Adımsız komutta emrin istasyonu da boştur (sıradaki adımdan türer), o yüzden emre de yazılır.
 async function baslatanIstasyonunuVer(
-  db: Db, kisiId: number, emir: EmirSatiri, isEmri: IsEmriSatiri | null, isEmriId: number | undefined,
-): Promise<{ emir: EmirSatiri; isEmri: IsEmriSatiri | null }> {
+  db: Db, kisiId: number, emir: EmirSatiri, isEmri: KomutSatiri | null, isEmriId: number | undefined,
+): Promise<{ emir: EmirSatiri; isEmri: KomutSatiri | null }> {
   if (isEmri === null || !baslatanIstasyonuGerekirMi(isEmri)) return { emir, isEmri };
   const istasyonId = kisininIstasyonu(await istasyonKisiAtamalari(db, { kisiId }), kisiId);
   if (istasyonId === null) throw cakisma(ISTASYONSUZ_KISI);
@@ -626,7 +636,8 @@ const adiminPaylari = async (db: Db, isEmriId: number | null): Promise<PlanPayi[
 // (araç, test) atama yoktur. Makine ataması adımın varsayılan makinesidir ve başka makinede başlatma ile devam reddedilir; kişi ataması
 // adımı yalnız o kişiye başlatır ve sürdürür. Katılım ve sayım atamaya bakmaz.
 // { tur: 'plan' }: atama "Plana dön" ile kalktı; iş planın yerindedir, seçimsiz devam son durduğu makinede değil planın makinesinde sürer.
-export type SahaAtamasiCozucusu = (db: Db, isEmriId: number) => Promise<{ tur: 'makine' | 'kisi'; id: number; hedef: string } | { tur: 'plan' } | null>;
+// Makine atamasında istasyonId makinenin istasyonudur (başka istasyon olabilir); kişide null.
+export type SahaAtamasiCozucusu = (db: Db, isEmriId: number) => Promise<{ tur: 'makine' | 'kisi'; id: number; hedef: string; istasyonId: number | null } | { tur: 'plan' } | null>;
 let sahaAtamasi: SahaAtamasiCozucusu | null = null;
 export function sahaAtamasiCozucusuKaydet(cozucu: SahaAtamasiCozucusu | null): void { sahaAtamasi = cozucu; }
 const adiminSahaOlayi = async (db: Db, isEmriId: number | null) => (sahaAtamasi === null || isEmriId === null ? null : sahaAtamasi(db, isEmriId));
@@ -779,7 +790,7 @@ export async function emirBaslat(
   const hepsi = kilitli.malzemeNo === null ? [] : await sorgular.isEmirleriGetir(db, [id]);
   const verilen = isEmriId === undefined ? null : (hepsi.find((i) => i.id === isEmriId) ?? null);
   if (isEmriId !== undefined && verilen === null) throw bulunamadi(IS_EMRI_YOK);
-  const secilen = isEmriId === undefined ? (kilitli.malzemeNo === null ? null : siradakiIsEmri(hepsi)) : verilen;
+  const secilen = await sahaIstasyonunda(db, isEmriId === undefined ? (kilitli.malzemeNo === null ? null : siradakiIsEmri(hepsi)) : verilen);
   if (secilen !== null && otomatikKontrolMu(secilen)) throw cakisma(KONTROL_ADIMI_KALITEDEN);
   const { emir, isEmri } = await baslatanIstasyonunuVer(db, kisiId, kilitli, secilen, isEmriId);
   const istasyonId = komutIstasyonu(emir, isEmri, isEmriId);
@@ -849,7 +860,7 @@ export async function emirAyar(db: Db, kisiId: number, id: number, isEmriId?: nu
   const hepsi = kilitli.malzemeNo === null ? [] : await sorgular.isEmirleriGetir(db, [id]);
   const verilen = isEmriId === undefined ? null : (hepsi.find((i) => i.id === isEmriId) ?? null);
   if (isEmriId !== undefined && verilen === null) throw bulunamadi(IS_EMRI_YOK);
-  const secilen = isEmriId === undefined ? (kilitli.malzemeNo === null ? null : siradakiIsEmri(hepsi)) : verilen;
+  const secilen = await sahaIstasyonunda(db, isEmriId === undefined ? (kilitli.malzemeNo === null ? null : siradakiIsEmri(hepsi)) : verilen);
   const { emir, isEmri } = await baslatanIstasyonunuVer(db, kisiId, kilitli, secilen, isEmriId);
   const istasyonId = komutIstasyonu(emir, isEmri, isEmriId);
   await kapsaminda(db, kisiId, istasyonId);

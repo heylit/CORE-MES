@@ -617,6 +617,8 @@ export const sahaAtamasiGovdesi = z.object({
   hedef: z.string().trim().min(1).max(40),
   neden: z.enum(SAHA_ATAMASI_NEDENLERI),
   aciklama: z.string().trim().min(1).max(200).optional(),
+  // Başka istasyondaki makineye verme ekranda onaylanır; onaysız istek reddedilir.
+  onay: z.literal(true).optional(),
   kaynak,
 }).strict();
 export const sahaAtamasiPlanaDonGovdesi = z.object({ isEmriId: z.number().int().positive(), kaynak }).strict();

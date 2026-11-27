@@ -76,9 +76,10 @@ export async function periyodikBakimlar(db: Db): Promise<PeriyodikBakimPlani[]> 
 }
 
 // 3784: işin saha ataması (uretim-emirleri başlatma ve devam denetimi, kablolama.ts); atama yoksa null.
-export async function sahaAtamasiHedefi(db: Db, isEmriId: number): Promise<{ tur: 'makine' | 'kisi'; id: number; hedef: string } | { tur: 'plan' } | null> {
+export async function sahaAtamasiHedefi(db: Db, isEmriId: number): Promise<{ tur: 'makine' | 'kisi'; id: number; hedef: string; istasyonId: number | null } | { tur: 'plan' } | null> {
   const a = (await sorgular.sahaAtamalari(db, [isEmriId]))[0];
   if (a === undefined) return (await sorgular.sahaPlanaDondu(db, isEmriId)) ? { tur: 'plan' } : null;
-  const hedef = a.tur === 'makine' ? (await makineGetir(db, a.id))?.kod : (await kisiAdlari(db, [a.id])).get(a.id);
-  return { tur: a.tur, id: a.id, hedef: hedef ?? `#${a.id}` };
+  if (a.tur === 'kisi') return { tur: 'kisi', id: a.id, hedef: (await kisiAdlari(db, [a.id])).get(a.id) ?? `#${a.id}`, istasyonId: null };
+  const m = await makineGetir(db, a.id);
+  return { tur: 'makine', id: a.id, hedef: m?.kod ?? `#${a.id}`, istasyonId: m?.istasyonId ?? null };
 }

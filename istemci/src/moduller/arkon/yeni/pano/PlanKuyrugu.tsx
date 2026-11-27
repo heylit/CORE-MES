@@ -9,12 +9,12 @@ import type { Pkg, Result, User } from '../../../../../../arkon/shared/model.ts'
 import { Dugme, IsaretKutusu, OnayPenceresi, Simge } from '../../../../ortak/arayuz/index.ts';
 import { useOturum } from '../../../../ortak/veri/oturum.ts';
 import { dakikaMetni, gunAySaat, sayi } from '../cekirdek/bicim.ts';
-import { istasyonBul, istasyonListesi } from '../cekirdek/tesis.ts';
+import { istasyonBul, istasyonListesi, makineBul } from '../cekirdek/tesis.ts';
 import { suankiDurus } from '../cekirdek/vardiya.ts';
 import { yerel } from '../cekirdek/yerel.ts';
 import { useArkon, useBelgeler, useSimdi } from '../veri/baglam.ts';
 import {
-  KART_DURUMLARI, OPTYPE_ADLARI, kalanMs, kartDurumu, sahaHedefReddi, seritSirala, takvimle, tasimaPlani, terminCoz, tmiIsi, type SahaHedefi, type Tahmin,
+  KART_DURUMLARI, OPTYPE_ADLARI, baskaIstasyonUyarisi, kalanMs, kartDurumu, sahaHedefReddi, seritSirala, takvimle, tasimaPlani, terminCoz, tmiIsi, type SahaHedefi, type Tahmin,
 } from './kurallar.ts';
 import { Cip, IsMerkeziSuzgeci, Secmeli, SayfaCercevesi, gunlugeYaz, useSoyle, useYerelSecim, useYetkiDenetimi } from './ortak.tsx';
 import { PlanliDuruslar } from './PlanliDuruslar.tsx';
@@ -242,11 +242,20 @@ function IsEmirleri({ salt }: { salt: boolean }) {
     const y = isinYeri(p);
     return y?.tur === 'kisi' ? kisiAdi(String(y.id)) : p.mc || p.machine;
   };
+  // İşin plandaki istasyonu: atanmış işte planın makinesininki (iş başka istasyona verilmiş olabilir), değilse kartın istasyonu.
+  const planIstasyonu = (p: Pkg): string => {
+    const s = sahaAtamasi(p);
+    return (s?.tur === 'makine' && s.plan ? makineBul(ayarlar.tesis, s.plan)?.st : null) ?? p.machine;
+  };
+  // Makine adayları: önce planın istasyonu, sonra öteki istasyonlar (onayla verilir; ad istasyonu da söyler).
   const hedefAdaylari = (p: Pkg): SahaHedefi[] => {
     const y = isinYeri(p);
+    const plan = planIstasyonu(p);
+    const makineAdi = (m: { id: string; name: string }) => (m.name && m.name !== m.id ? `${m.id} · ${m.name}` : m.id);
     const adaylar: SahaHedefi[] = y?.tur === 'kisi'
       ? kisiler.map((u) => ({ tur: 'kisi', kod: u.id, ad: u.name }))
-      : istasyonBul(ayarlar.tesis, p.machine).mcs.map((m) => ({ tur: 'makine', kod: m.id, ad: m.name && m.name !== m.id ? `${m.id} · ${m.name}` : m.id, st: p.machine }));
+      : [...istasyonListesi(ayarlar.tesis)].sort((a, b) => Number(b.id === plan) - Number(a.id === plan)).flatMap((s) => s.mcs.map((m): SahaHedefi => (
+        { tur: 'makine', kod: m.id, ad: s.id === plan ? makineAdi(m) : `${makineAdi(m)} (${s.id}, başka istasyon)`, st: s.id })));
     // Planın yeri listede yoktur: oraya dönüş kartın "Plana dön" düğmesidir, neden istemez.
     return adaylar.filter((h) => sahaHedefReddi(p, h, y, bolunmusMu(p)) === null && !planYeriMi(p, h));
   };
@@ -263,7 +272,11 @@ function IsEmirleri({ salt }: { salt: boolean }) {
     if (red) { soyle(red, 'hata'); return; }
     const secenekler = h ? [] : hedefAdaylari(p);
     if (!h && !secenekler.length) { soyle(sahaHedefReddi(p, { tur: 'makine', kod: '', ad: '' }, isinYeri(p), bolunmusMu(p)) ?? 'Verilecek başka yer yok', 'hata'); return; }
-    sahaYaz({ p, hedef: h, secenekler, plandaki: sahaAtamasi(p)?.plan ?? suankiYer(p), sabit: tmiPlani(p)?.sabit ?? null });
+    const plan = planIstasyonu(p);
+    sahaYaz({
+      p, hedef: h, secenekler, plandaki: sahaAtamasi(p)?.plan ?? suankiYer(p), sabit: tmiPlani(p)?.sabit ?? null,
+      uyari: (x) => baskaIstasyonUyarisi(ayarlar.tesis, plan, x),
+    });
   };
   const sahaGonder = async (s: SahaSonucu) => {
     const ist = saha;
@@ -271,7 +284,7 @@ function IsEmirleri({ salt }: { salt: boolean }) {
     if (!ist || id === null) return;
     sahaYaziliyorYaz(true);
     try {
-      const r = await depo.Saha.ver({ isEmriId: id, tur: s.hedef.tur, hedef: s.hedef.kod, neden: s.neden, ...(s.aciklama ? { aciklama: s.aciklama } : {}) });
+      const r = await depo.Saha.ver({ isEmriId: id, tur: s.hedef.tur, hedef: s.hedef.kod, neden: s.neden, ...(s.aciklama ? { aciklama: s.aciklama } : {}), ...(ist.uyari(s.hedef) ? { onay: true as const } : {}) });
       soyle(`${ist.p.no} → ${s.hedef.ad}${r.duraklatildi ? ' · eski yerde duraklatıldı' : ''} · plan değişmedi`);
       sahaYaz(null);
     } catch (e) {

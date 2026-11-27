@@ -701,7 +701,7 @@ export interface Status { mode: 'server' | 'local'; base: string | null; online:
   };
   // Saha ataması (kart 3784): Hazırlık işi planı ezerek aynı istasyonda başka makineye ya da kişiye verir; plan değişmez. Kişi listesi hedef seçimi içindir.
   const Saha = {
-    ver: (g: { isEmriId: number; tur: 'makine' | 'kisi'; hedef: string; neden: string; aciklama?: string }): Promise<{ duraklatildi: boolean }> => api('POST', '/saha-atamasi', g),
+    ver: (g: { isEmriId: number; tur: 'makine' | 'kisi'; hedef: string; neden: string; aciklama?: string; onay?: true }): Promise<{ duraklatildi: boolean }> => api('POST', '/saha-atamasi', g),
     planaDon: (isEmriId: number): Promise<{ duraklatildi: boolean }> => api('POST', '/saha-atamasi/plana-don', { isEmriId }),
     kisiler: (): Promise<User[]> => api('GET', '/users'),
   };
