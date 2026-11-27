@@ -9,7 +9,7 @@ import { denetimYaz } from '../denetim/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { kullaniciYukle, rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
-import { emirBaslat, emirDevam, emirDurdur, payIlerlemeleri, sahaAtamasiCozucusu, uretimEmriAc } from '../uretim-emirleri/disari.ts';
+import { emirBaslat, emirBitir, emirDevam, emirDuraklat, emirDurdur, payIlerlemeleri, sahaAtamasiCozucusu, uretimEmriAc } from '../uretim-emirleri/disari.ts';
 import { sahaAtamasiHedefi } from './disari.ts';
 
 const PAROLA = `ORN-test-${randomUUID()}`;
@@ -225,7 +225,11 @@ describe('arkon saha ataması (gerçek PostgreSQL)', () => {
     assert.equal(await komut((db, k) => emirBaslat(db, k, emirId)), 200);
     assert.equal(await acikMakine(emirId), hedef.id);
     const kayit = await sahip().tek<{ istasyon_id: number }>("SELECT istasyon_id FROM uretim_kaydi WHERE emir_id = $1 AND olay = 'baslat'", [emirId]);
-    assert.equal(kayit?.istasyon_id, baska.istasyonId);
+    assert.equal(kayit?.istasyon_id, o.istasyonId, 'kayıt adımın istasyonunda (Risk D3: stok, hazırlık, kurulum)');
+    assert.equal(await komut((db, k) => emirDuraklat(db, k, emirId, undefined, ie)), 200);
+    assert.equal(await komut((db, k) => emirDevam(db, k, emirId)), 200);
+    assert.equal(await acikMakine(emirId), hedef.id);
+    assert.equal(await komut((db, k) => emirBitir(db, k, emirId)), 200);
     const adim = await sahip().tek<{ istasyon_id: number }>('SELECT istasyon_id FROM uretim_emirleri_is_emri WHERE id = $1', [ie]);
     assert.equal(adim?.istasyon_id, o.istasyonId);
   });
