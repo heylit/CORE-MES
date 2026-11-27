@@ -89,6 +89,15 @@ describe('A1 Üretim Terminali', () => {
     await waitFor(() => { expect(sonuclar(istekler).some((r) => r.state === 'running')).toBe(true); }, { timeout: 10000 });
   }, 40000);
 
+  it('3784: Hazırlık işi başka makineye verdiyse eski yerin terminali uyarı şeridinde son sayımı ister', async () => {
+    const saha = { tur: 'makine', id: 6, hedef: 'ORN-M2', neden: 'ariza', aciklama: null, kisi: 'Deneme Hazirlik', zaman: '2026-11-27T07:00:00Z', plan: 'ORN-M1' };
+    const paket = { ...PAKET, mc: 'ORN-M2', tmi: { isEmriId: 41, plan: { canli: true, sira: 1, eslesiyor: true, kaynak: { tur: 'makine', id: 5 }, saha }, yer: { tur: 'makine', id: 6 } } };
+    sunucuKur(ISTASYONLU, { belgeler: { pkgs: [{ kimlik: PAKET.id, surum: 2, govde: paket }], kv: [{ kimlik: 'plant', surum: 1, govde: { v: TESIS } }] } });
+    arkonAc('/uretim-terminali');
+    await ekran();
+    expect(await screen.findByText('Hazırlık bu işi başka yere verdi (ORN-M2) · eski yerde yapılanın son sayımını girin', undefined, { timeout: 10000 })).toBeTruthy();
+  }, 40000);
+
   it('3158/3167: yeniden yazılan sayım adedi ekrana döner, yeni kayıt yazmaz; bekleyen işlemin reddi ayrı bildirim olmaz, özet bildirimle söylenir', async () => {
     const istekler = sunucuKur(ISTASYONLU, sunucu());
     arkonAc('/uretim-terminali');
