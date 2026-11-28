@@ -210,7 +210,8 @@ describe('Kabuk', () => {
     expect(altindakiler('Tanımlar')).toEqual(['/recete-rota', '/durus-nedenleri']);
     expect(altindakiler('Kalite')).toEqual(['/kalibrasyon']);
     expect(altindakiler('Üretim')).toEqual(['/arkon']);
-    expect(within(menu).getAllByRole('link').map((b) => b.getAttribute('href')))
+    // İş akışlarının adımları (3831 a) grupların dışındadır; burada yalnız gruplar sayılır.
+    expect(within(menu).getAllByRole('link').filter((b) => b.closest('.tc-kabuk-akis') === null && b.getAttribute('href') !== '/is-akisi').map((b) => b.getAttribute('href')))
       .toEqual(['/', '/recete-rota', '/durus-nedenleri', '/kalibrasyon', '/arkon']);
   });
 
@@ -452,7 +453,7 @@ describe('Kabuk', () => {
         </MemoryRouter>,
       );
       const menu = within(screen.getByRole('navigation', { name: 'Ana menü' }));
-      const yollar = menu.getAllByRole('link').map((b) => b.getAttribute('href'));
+      const yollar = menu.getAllByRole('link').filter((b) => b.closest('.tc-kabuk-akis') === null && b.getAttribute('href') !== '/is-akisi').map((b) => b.getAttribute('href'));
       for (const s of gorunen) expect(yollar.filter((y) => y === s.yol), `${rol} ${s.yol}`).toHaveLength(1);
       unmount();
     }

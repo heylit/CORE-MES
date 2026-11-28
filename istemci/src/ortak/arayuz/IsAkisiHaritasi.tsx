@@ -1,0 +1,40 @@
+import { Link } from 'react-router-dom';
+import { DurumKutusu } from './DurumKutusu.tsx';
+import { rozetMetni, useGorunenAkislar } from './Kabuk.tsx';
+import { Simge } from './Simge.tsx';
+import './is-akisi-haritasi.css';
+
+// Akış haritası (3831 b): kişinin gördüğü akışlar yan yana adımlarla. Menüdeki akışlarla aynı süzülmüş liste ve aynı
+// sayılar okunur; yeni yetki ya da istek yoktur. Sayı yalnız sayacı olan adımda yazılır, öbür adımda boş kalır.
+export function IsAkisiHaritasi() {
+  const { akislar, sayilar } = useGorunenAkislar();
+  return (
+    <div className="tc-akis-haritasi">
+      {akislar.length === 0
+        ? <DurumKutusu durum="bos" mesaj="Size açık bir iş akışı yok." />
+        : akislar.map((g) => (
+          <section key={g.akis.anahtar} className="tc-akis-harita-akis" aria-labelledby={`akis-${g.akis.anahtar}`}>
+            <h2 id={`akis-${g.akis.anahtar}`} className="tc-akis-harita-ad"><Simge ad={g.akis.simge} />{g.akis.ad}</h2>
+            <ol className="tc-akis-harita-adimlar">
+              {g.adimlar.map((a) => {
+                const sayi = sayilar.get(a.yol) ?? 0;
+                return (
+                  <li key={a.yol} className="tc-akis-harita-adim">
+                    <Link to={a.yol} aria-label={sayi > 0 ? `${String(a.sira)}. ${a.ad}, ${String(sayi)} bekleyen` : `${String(a.sira)}. ${a.ad}`}>
+                      <span className="tc-akis-harita-ust" aria-hidden="true">
+                        <span className="mono">{a.sira}</span>
+                        <Simge ad={a.simge} />
+                        {sayi > 0 && <span className="tc-kabuk-bag-sayi mono">{rozetMetni(sayi)}</span>}
+                      </span>
+                      <span className="tc-akis-harita-adim-ad" aria-hidden="true">{a.ad}</span>
+                      {sayi > 0 && <span className="tc-akis-harita-bilgi" aria-hidden="true">{sayi} bekleyen</span>}
+                    </Link>
+                  </li>
+                );
+              })}
+            </ol>
+          </section>
+        ))}
+    </div>
+  );
+}

@@ -27,7 +27,8 @@ test.describe('P1 bugun ve program', () => {
   test('P1 görünümleri açılır, sayfa yatay taşmaz', async ({ page, ag, ac }) => {
     for (const [yol, metin] of GORUNUMLER) {
       await ac(`/denetim-hazirlik/yeni/${yol}`);
-      await expect(page.getByText(metin).first(), `${yol}: içerik`).toBeVisible();
+      // Ana menüdeki akış adımları da ("Raporlar") eşleşir (3831); içerik sayfanın kendisinde aranır.
+      await expect(page.getByRole('main').getByText(metin).first(), `${yol}: içerik`).toBeVisible();
       expect((await tasmaOlc(page)).belge, `${yol}: yatay taşma`).toBeLessThanOrEqual(0);
     }
     expect(ag.hatalar).toEqual([]);

@@ -1,11 +1,11 @@
 import { expect, test } from './ortak.ts';
 
 // Ana menü (2946, 2951): yönetici olmayan rolde bütün sayfalar açılır gruplardadır; kişi "Menüyü düzenle" ile kendi sık
-// kullanılanlarını seçer, seçim sunucuda kişiye yazılır ve yeniden açılışta aynı sırayla menünün üstünde durur.
+// kullanılanlarını seçer, seçim sunucuda kişiye yazılır ve yeniden açılışta aynı sırayla menüde durur (3831: modüllerin altında kapalı grup).
 // Seçim aynı hesaba yazdığı için yalnız masaüstü genişliğinde koşar; şerit görünümü aynı testte daraltılmış genişlikte bakılır.
 test.use({ hesap: 'ornek.depo' });
 
-test('gruplar açılıp kapanır; Menüyü düzenle seçimi kaydeder ve menünün üstünde tutar; şeritte grup başlığı simgeli düğmedir', async ({ page, ac, ag }) => {
+test('gruplar açılıp kapanır; Menüyü düzenle seçimi kaydeder ve Sık kullanılanlar grubunda tutar; şeritte grup başlığı simgeli düğmedir', async ({ page, ac, ag }) => {
   test.skip((page.viewportSize()?.width ?? 0) < 1280, 'kişiye yazan test tek genişlikte koşar');
   await ac('/stok');
   const menu = page.getByRole('navigation', { name: 'Ana menü' });
@@ -25,6 +25,11 @@ test('gruplar açılıp kapanır; Menüyü düzenle seçimi kaydeder ve menünü
 
   // Seçim: önce temizlenir (önceki koşu kalmış olabilir), sonra iki sayfa seçilir ve sırası değiştirilir.
   const sik = page.getByRole('group', { name: 'Sık kullanılanlar' });
+  // Grup kapalı gelir (3831); bağlantılar açınca görünür.
+  const sikAc = async () => {
+    const bas = sik.getByRole('button', { name: /^Sık kullanılanlar/ });
+    if (await bas.getAttribute('aria-expanded') === 'false') await bas.click();
+  };
   const duzenle = async () => {
     await menu.getByRole('button', { name: 'Menüyü düzenle' }).click();
     return page.getByRole('dialog', { name: 'Menüyü düzenle' });
@@ -37,11 +42,13 @@ test('gruplar açılıp kapanır; Menüyü düzenle seçimi kaydeder ve menünü
   await pencere.getByRole('button', { name: 'Sevkiyat yukarı' }).click();
   await pencere.getByRole('button', { name: 'Kaydet' }).click();
   await expect(pencere).toBeHidden();
+  await sikAc();
   await expect(sik.getByRole('link')).toHaveText(['Sevkiyat', 'Stok Merkezi']);
   expect(ag.yazmalar).toContain('POST /api/profil/menu-sec');
 
   // Seçim kişinindir: sayfa yeniden açılınca aynı sırayla gelir.
   await ac('/stok');
+  await sikAc();
   await expect(sik.getByRole('link')).toHaveText(['Sevkiyat', 'Stok Merkezi']);
 
   // Daraltılmış genişlikte grup başlığı adını ipucu olarak taşır ve tıklanınca açılır.

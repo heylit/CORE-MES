@@ -2,10 +2,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import type { IkinciMenuSayaclari } from '#paylasilan/sayfa-tanimi.ts';
+import { IS_AKISLARI, type IsAkisi } from '../rota/is-akislari.ts';
 import { SAYFALAR, type Sayfa } from '#paylasilan/sayfalar.ts';
 import type { IkinciMenu } from '../rota/ikinci-menu.ts';
 import { SAYAC_ARALIGI_MS } from '../veri/ikinci-menu-sayaclari.ts';
 import { Kabuk } from './Kabuk.tsx';
+import { IsAkisiHaritasi } from './IsAkisiHaritasi.tsx';
 
 // Menü var olan bir sayfaya bağlanır: kabuk menüyü yalnız kullanıcının gördüğü sayfada açar.
 const KOK = '/stok';
@@ -136,7 +138,7 @@ describe('Kabuk: ikinci menü', () => {
     expect(kabuk().hasAttribute('data-ikinci')).toBe(true);
     const anaMenu = screen.getByRole('navigation', { name: 'Ana menü' });
     // Ana menünün düğmeleri masaüstü daraltması (682 a) ve sayfa gruplarının başlıklarıdır (2951); ikinci menü ana menüye grup eklemez.
-    const gruplar = new Set<string>(SAYFALAR.map((s) => s.grup));
+    const gruplar = new Set<string>([...SAYFALAR.map((s) => s.grup), ...IS_AKISLARI.map((a) => `${a.ad} akışı`)]);
     const [daralt, ...basliklar] = within(anaMenu).getAllByRole('button').map((d) => d.getAttribute('aria-label') ?? '');
     expect(daralt).toBe('Menüyü daralt');
     expect(basliklar.length).toBeGreaterThan(0);
@@ -366,5 +368,88 @@ describe('Kabuk: ana menü sayısı', () => {
     ciz({ adres: '/', menu: SAYACLI });
     expect(cagri).not.toHaveBeenCalled();
     expect(anaMenuSayisi()).toBeNull();
+  });
+
+  describe('is akislari (3831 a)', () => {
+    const AKIS: IsAkisi = { anahtar: 'ornek', ad: 'Örnek', simge: 'play', adimlar: [
+      { yol: '/stok/is', ad: 'İş', simge: 'box', sayac: 'is' },
+      { yol: '/stok/tur', ad: 'Tür', simge: 'grid' },
+      { yol: '/stok/ayar', ad: 'Ayar', simge: 'wrench' },
+    ] };
+    const akisCiz = (adres: string, islemler: readonly string[] = HEPSI) => render(
+      <MemoryRouter initialEntries={[adres]}>
+        <Kabuk sayfalar={SAYFALAR} kullaniciAdi="Deneme Kişi" cikis={() => undefined} islemler={islemler} ikinciMenuler={[SAYACLI]} isAkislari={[AKIS]}><p>icerik</p></Kabuk>
+      </MemoryRouter>,
+    );
+    const anaMenu = () => within(screen.getByRole('navigation', { name: 'Ana menü' }));
+
+    it('acik sayfa bir adimdaysa akis acik gelir; adimlar sirali, sayi yalniz sayacli adimda', async () => {
+      sayacSunucusu(sayilar({ is: 4 }));
+      akisCiz('/stok/tur');
+      expect(anaMenu().getByRole('button', { name: 'Örnek akışı' }).getAttribute('aria-expanded')).toBe('true');
+      await waitFor(() => expect(anaMenu().getByRole('link', { name: '1. İş, 4 bekleyen' }).getAttribute('href')).toBe('/stok/is'));
+      expect(anaMenu().getByRole('link', { name: '2. Tür' }).getAttribute('href')).toBe('/stok/tur');
+      expect(anaMenu().getByRole('link', { name: '3. Ayar' })).toBeTruthy();
+    });
+
+    it('kapali akista sayi toplanmaz; bekleyen is varsa yalniz isaret; acilinca adimlar gorunur', async () => {
+      sayacSunucusu(sayilar({ is: 4 }));
+      akisCiz('/');
+      const bas = await waitFor(() => anaMenu().getByRole('button', { name: 'Örnek akışı, bekleyen iş var' }));
+      expect(bas.getAttribute('aria-expanded')).toBe('false');
+      expect(bas.textContent).not.toContain('4');
+      fireEvent.click(bas);
+      expect(anaMenu().getByRole('button', { name: 'Örnek akışı' }).getAttribute('aria-expanded')).toBe('true');
+    });
+
+    it('maddesi kapali adim duser ve sira yeniden verilir; tek adim kalirsa akis hic cizilmez', () => {
+      sayacSunucusu(sayilar({}));
+      const { unmount } = akisCiz('/stok/tur', ['ornek.oku', 'ornek.tanim']);
+      expect(anaMenu().getByRole('link', { name: '2. Tür' })).toBeTruthy();
+      expect(anaMenu().queryByRole('link', { name: /Ayar$/ })).toBeNull();
+      unmount();
+      akisCiz('/', ['ornek.oku']);
+      expect(anaMenu().queryByRole('button', { name: /Örnek akışı/ })).toBeNull();
+    });
+
+    it('akis haritasi menudeki ayni adimlari ve sayilari cizer; 99 ustu rozet 99+ yazar, tam sayi adda kalir', async () => {
+      sayacSunucusu(sayilar({ is: 130 }));
+      render(
+        <MemoryRouter initialEntries={['/is-akisi']}>
+          <Kabuk sayfalar={SAYFALAR} kullaniciAdi="Deneme Kişi" cikis={() => undefined} islemler={HEPSI} ikinciMenuler={[SAYACLI]} isAkislari={[AKIS]}><IsAkisiHaritasi /></Kabuk>
+        </MemoryRouter>,
+      );
+      expect(anaMenu().getByRole('link', { name: 'Akış haritası' }).getAttribute('href')).toBe('/is-akisi');
+      expect(screen.getAllByText('Akış haritası').some((o) => o.closest('header') !== null)).toBe(true);
+      const harita = within(screen.getByRole('region', { name: 'Örnek' }));
+      const is = await waitFor(() => harita.getByRole('link', { name: '1. İş, 130 bekleyen' }));
+      expect(is.getAttribute('href')).toBe('/stok/is');
+      expect(is.textContent).toContain('99+');
+      expect(harita.getByRole('link', { name: '3. Ayar' }).getAttribute('href')).toBe('/stok/ayar');
+      expect(anaMenu().getByRole('link', { name: '1. İş, 130 bekleyen' }).textContent).toContain('99+');
+    });
+
+    it('akisi olmayan kisiye harita bos durum yazar, menude harita baglantisi yoktur', () => {
+      sayacSunucusu(sayilar({}));
+      render(
+        <MemoryRouter initialEntries={['/is-akisi']}>
+          <Kabuk sayfalar={SAYFALAR} kullaniciAdi="Deneme Kişi" cikis={() => undefined} islemler={['ornek.oku']} ikinciMenuler={[SAYACLI]} isAkislari={[AKIS]}><IsAkisiHaritasi /></Kabuk>
+        </MemoryRouter>,
+      );
+      expect(screen.getByText('Size açık bir iş akışı yok.')).toBeTruthy();
+      expect(anaMenu().queryByRole('link', { name: 'Akış haritası' })).toBeNull();
+    });
+
+    it('telefonda Tumu icinde acik akis da dugmedir; dokununca kapanir', () => {
+      sayacSunucusu(sayilar({}));
+      akisCiz('/stok/tur');
+      fireEvent.click(screen.getByRole('button', { name: 'Tümü' }));
+      const pencere = within(screen.getByRole('dialog', { name: 'Tüm sayfalar' }));
+      const bas = pencere.getByRole('button', { name: 'Örnek akışı' });
+      expect(bas.getAttribute('aria-expanded')).toBe('true');
+      fireEvent.click(bas);
+      expect(pencere.getByRole('button', { name: 'Örnek akışı' }).getAttribute('aria-expanded')).toBe('false');
+      expect(pencere.queryByRole('link', { name: '2. Tür' })).toBeNull();
+    });
   });
 });
