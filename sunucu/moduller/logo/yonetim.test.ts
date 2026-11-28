@@ -236,6 +236,9 @@ describe('Logo yönetimi: sıklık kapısı, akış günlüğü ve sayfa uçlar�
   });
 
   test('günlük sayfalanır ve süzülür: 50 satır, "Daha eski", yalnız hatalar', async () => {
+    // "Bugün" satırların yazıldığı saatle (saat) sayılır: uç gerçek saati kullanır, tesis gece yarısında ve sabit test gününde tutmaz.
+    const bugunHata = async () => (await o().vt.tx((db) => yonetimOzeti(db, saat(), istemci()))).bugunHata;
+    const onceki = await bugunHata();
     for (let i = 0; i < 55; i++) {
       await gunlugeYaz(o().vt, { akis: i % 5 === 0 ? 'fatura' : 'mal-kabul', yon: 'okuma', sonuc: i % 5 === 0 ? 'hata' : 'tamam', sayi: null, ileti: null }, saat);
     }
@@ -250,7 +253,7 @@ describe('Logo yönetimi: sıklık kapısı, akış günlüğü ve sayfa uçlar�
     assert.ok(hatalar.satirlar.every((x) => x.sonuc === 'hata' && x.akis === 'fatura' && x.akisAdi === 'Faturalar'));
     const fatura = (await oku('/logo/yonetim/gunluk?akis=mal-kabul')).json<EntegrasyonGunlukCevabi>();
     assert.ok(fatura.satirlar.every((x) => x.akis === 'mal-kabul'));
-    assert.equal((await oku('/logo/yonetim')).json<EntegrasyonYonetimiCevabi>().bugunHata, 11);
+    assert.equal(await bugunHata() - onceki, 11);
   });
 
   test('3698: bağlantı testi yardımcı tamam, oturum kapalıyken "hata" döner ve iki adımı ayrı yazar; Logo\'ya yazılmaz', async () => {
