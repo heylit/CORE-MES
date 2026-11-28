@@ -16,7 +16,8 @@ export const RFQ_DURUMU: Record<RfqDurumu, { etiket: string; ton: RozetTonu }> =
 export type RfqSekmesi = RfqDurumu | 'tumu';
 export const RFQ_SEKMELERI: readonly Sekme<RfqSekmesi>[] = [
   { anahtar: 'tumu', baslik: 'Tümü' },
-  ...(['taslak', 'degerlendirmede', 'karar-bekliyor', 'go', 'teklife-dondu', 'no-go', 'beklemede', 'iptal'] as const)
+  // Yalnız bu sürümde oluşabilen durumlar; değerlendirme ve karar gelince sekmeleri de gelir.
+  ...(['taslak', 'iptal'] as const)
     .map((d) => ({ anahtar: d, baslik: RFQ_DURUMU[d].etiket })),
 ];
 

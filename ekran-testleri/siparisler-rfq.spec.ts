@@ -27,6 +27,13 @@ test('Satış RFQ: liste, yeni form ve kayıt (aşama şeridi, kalemler) taşmad
   await expect(form.getByLabel(/^Kalem 1 tanım/)).toBeVisible();
   await expect(form.getByRole('button', { name: "RFQ'yu aç" })).toBeVisible();
   expect((await tasmaOlc(page)).belge, 'form yatay taşma').toBeLessThanOrEqual(0);
+  // Arayüz 2a ORTA 1: boş gönderimde yapışkan çubuk yalnız sayı ve düğme taşır; hata listesi akışta, çubuk ekranın üçte birini geçmez.
+  for (let i = 0; i < 7; i += 1) await form.getByRole('button', { name: 'Kalem ekle' }).click();
+  await form.getByRole('button', { name: "RFQ'yu aç" }).click();
+  await expect(form.getByText(/^\d+ alanda eksik$/)).toBeVisible();
+  const cubuk = await form.locator('.tc-sp-kademe-cubuk').evaluate((o) => o.getBoundingClientRect().height);
+  expect(cubuk, 'gönder çubuğu yüksekliği').toBeLessThanOrEqual((page.viewportSize()?.height ?? 0) / 3);
+  await expect(form.getByRole('button', { name: "RFQ'yu aç" })).toBeInViewport();
 
   await ac(`/siparisler/rfq/${String(r.id)}`);
   await expect(page.getByRole('heading', { name: new RegExp(r.no) })).toBeVisible();
@@ -36,6 +43,8 @@ test('Satış RFQ: liste, yeni form ve kayıt (aşama şeridi, kalemler) taşmad
   const yukseklik = await serit.getByText('GO/NO-GO').evaluate((o) => o.getBoundingClientRect().height);
   const satir = await serit.getByText('RFQ', { exact: true }).evaluate((o) => o.getBoundingClientRect().height);
   expect(yukseklik).toBeLessThanOrEqual(satir + 1);
+  // Geniş ekranda yükseklik kırılmayı yakalamaz: kırılmama kuralının kendisi ölçülür.
+  expect(await serit.getByText('GO/NO-GO').evaluate((o) => getComputedStyle(o).whiteSpace)).toBe('nowrap');
   await expect(page.getByText('Ekran testi kalemi')).toBeVisible();
   expect((await tasmaOlc(page)).belge, 'kayıt yatay taşma').toBeLessThanOrEqual(0);
   expect(ag.hatalar).toEqual([]);

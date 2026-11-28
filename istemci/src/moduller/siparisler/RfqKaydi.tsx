@@ -131,6 +131,8 @@ function Form({ rfq }: { rfq: RfqAyrintisi | null }) {
   const d = form.degerler;
   const kok = useRef<HTMLFormElement>(null);
   useHataOdagi(form.hataNo, kok);
+  // Yapışkan çubukta yalnız sayı: hata listesi formun akışında durur, çubuk uzayıp alanları örtmez.
+  const hataSayisi = Object.keys(form.hatalar).length;
   const kalemDegistir = (i: number, yama: Partial<KalemDegeri>) => form.degistir({ kalemler: d.kalemler.map((k, j) => (j === i ? { ...k, ...yama } : k)) });
   const birimSecenekleri = (secili: string) => {
     const liste = (birimler.data?.birimler ?? []).map((b) => ({ deger: b.kod, baslik: b.kod }));
@@ -202,9 +204,10 @@ function Form({ rfq }: { rfq: RfqAyrintisi | null }) {
             ))}
           </ol>
         </Kart>
-        <div className="tc-sp-kademe-cubuk">
-          <GonderimHatasi form={form} etiket={kalemAdi} />
+        <GonderimHatasi form={form} etiket={kalemAdi} />
+        <div className="tc-sp-kademe-cubuk tc-sp-rfq-cubuk">
           <div className="tc-sp-alt-cubuk">
+            {hataSayisi > 0 && <p className="tc-sp-rfq-cubuk-hata">{`${String(hataSayisi)} alanda eksik`}</p>}
             <Dugme tur="birincil" type="submit" simge="check" yukleniyor={form.gonderiliyor}>{rfq === null ? "RFQ'yu aç" : 'Kaydet'}</Dugme>
           </div>
         </div>
@@ -240,7 +243,8 @@ function IptalPenceresi({ rfq, kapat }: { rfq: RfqAyrintisi; kapat: () => void }
     hatada: (hata) => eskiyseYenile(istemci, anahtarlar.rfq(rfq.id), hata),
   });
   return (
-    <FormPenceresi acik kapat={kapat} baslik={`${rfq.no} iptal`} form={form} kaydetMetni="İptal et">
+    <FormPenceresi acik kapat={kapat} baslik={`${rfq.no} iptal`} form={form} kaydetMetni="RFQ'yu iptal et">
+      <p className="tc-sp-ipucu">İptal edilen RFQ yeniden açılmaz ve düzenlenmez.</p>
       <CokSatir etiket="İptal nedeni" required placeholder="Örnek: müşteri projeyi erteledi" {...form.alan('neden')} />
     </FormPenceresi>
   );
@@ -292,9 +296,6 @@ function Ayrinti({ rfq }: { rfq: RfqAyrintisi }) {
       <Kart baslik="Kalemler">
         <Tablo etiket="RFQ kalemleri" sutunlar={KALEM_SUTUNLARI} satirlar={rfq.kalemler} satirAnahtari={(k) => k.id} bosMesaj="Kalem yok." />
       </Kart>
-      {rfq.durum === 'taslak' && (
-        <p className="tc-sp-ipucu">Belgeler (STEP, PDF, teknik isterler, anlaşmalar) ve ön teknik değerlendirme sonraki adımda bu kayda eklenecek.</p>
-      )}
       {iptalAcik && <IptalPenceresi rfq={rfq} kapat={() => iptalAcikYaz(false)} />}
     </section>
   );

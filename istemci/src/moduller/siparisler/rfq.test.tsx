@@ -88,6 +88,10 @@ describe('3829 Satış RFQ', () => {
     ac('/siparisler/rfq/yeni');
     fireEvent.click(await screen.findByRole('button', { name: "RFQ'yu aç" }));
     expect(await screen.findAllByText('Müşteri seçin.')).not.toHaveLength(0);
+    expect(screen.getAllByText('Konu zorunlu.')).not.toHaveLength(0);
+    expect(screen.getAllByText('Miktar zorunlu.')).not.toHaveLength(0);
+    expect(document.querySelector('.tc-sp-kademe-cubuk [role="alert"]')).toBeNull();
+    expect(document.querySelector('.tc-sp-rfq-cubuk-hata')?.textContent).toMatch(/^\d+ alanda eksik$/);
     expect(yazmalar(istekler)).toHaveLength(0);
     await musteriSec();
     fireEvent.change(screen.getByLabelText(/^Konu/), { target: { value: 'Deneme braket ailesi' } });
@@ -127,17 +131,27 @@ describe('3829 Satış RFQ', () => {
     expect(screen.queryByRole('button', { name: 'İptal et' })).toBeNull();
   });
 
+  it('NO-GO kararı şeritte GO/NO-GO aşamasında durdu', async () => {
+    sunucuKur(OKUYUCU, (yontem, yol) => (yontem === 'GET' && yol === '/siparisler/rfq/41'
+      ? json(200, { ...RFQ, durum: 'no-go' } satisfies RfqAyrintisi) : undefined));
+    ac('/siparisler/rfq/41');
+    const serit = await screen.findByRole('list', { name: 'RFQ aşamaları' });
+    const hucreler = within(serit).getAllByRole('listitem');
+    expect(hucreler[2]?.className).toContain('tc-asama-durdu');
+    expect(hucreler.filter((l) => l.className.includes('tc-asama-durdu'))).toHaveLength(1);
+  });
+
   it('iptal: neden zorunlu; nedenle iptal komutu sürümle gider', async () => {
     const istekler = sunucuKur(YAZAR, (yontem, yol) => (yontem === 'POST' && yol === '/siparisler/rfq/41/iptal'
       ? json(200, { ...RFQ, durum: 'iptal', iptalNedeni: 'Deneme neden', surum: 2 } satisfies RfqAyrintisi) : undefined));
     ac('/siparisler/rfq/41');
     fireEvent.click(await screen.findByRole('button', { name: 'İptal et' }));
     const pencere = await screen.findByRole('dialog');
-    fireEvent.click(within(pencere).getByRole('button', { name: 'İptal et' }));
+    fireEvent.click(within(pencere).getByRole('button', { name: "RFQ'yu iptal et" }));
     expect(await within(pencere).findByText('İptal nedeni zorunlu.')).toBeTruthy();
     expect(yazmalar(istekler)).toHaveLength(0);
     fireEvent.change(within(pencere).getByLabelText(/^İptal nedeni/), { target: { value: 'Deneme neden' } });
-    fireEvent.click(within(pencere).getByRole('button', { name: 'İptal et' }));
+    fireEvent.click(within(pencere).getByRole('button', { name: "RFQ'yu iptal et" }));
     await waitFor(() => expect(yazmalar(istekler)).toHaveLength(1));
     expect(yazmalar(istekler)[0]?.govde).toEqual({ neden: 'Deneme neden', surum: 1 });
     expect(await screen.findByText('İptal nedeni: Deneme neden')).toBeTruthy();

@@ -10,3 +10,4 @@
 @media (max-width: 479px) {
   .tc-sp-rfq-bilgi { grid-template-columns: minmax(0, 1fr); }
 }
+.tc-sp-rfq-cubuk-hata { margin: 0 auto 0 0; color: var(--stop); font-weight: 700; }
