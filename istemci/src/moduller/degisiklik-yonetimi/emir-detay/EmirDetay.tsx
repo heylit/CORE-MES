@@ -2,11 +2,10 @@ import { useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import type { EmirCevabi } from '#paylasilan/sozlesme/degisiklik-yonetimi.ts';
 import { EMIR_DURUM_ADLARI, SINIF_ADLARI } from '#paylasilan/sozlesme/degisiklik-yonetimi-sabitleri.ts';
-import { DurumKutusu, Dugme, SayfaBasligi, Sekmeler, useBildirim, type Sekme } from '../../../ortak/arayuz/index.ts';
+import { AsamaSeridi, DurumKutusu, Dugme, SayfaBasligi, Sekmeler, useBildirim, type Sekme } from '../../../ortak/arayuz/index.ts';
 import { hataIletisi } from '../../../ortak/veri/api.ts';
 import { useYetki } from '../../../ortak/veri/yetki.ts';
 import { tarihMetni } from '../../../ortak/veri/zaman-metni.ts';
-import { AsamaSeridi } from '../ortak/AsamaSeridi.tsx';
 import { Kunye } from '../ortak/Kunye.tsx';
 import { SiradakiAdim } from '../ortak/SiradakiAdim.tsx';
 import {

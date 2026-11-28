@@ -102,7 +102,7 @@ describe('Talep detayı: CCB ve müşteri onayı', () => {
     expect(adim.className).toContain('dy-siradaki-durdu');
     const serit = screen.getByRole('list', { name: 'Talep aşamaları' });
     const [, , ccb, musteri] = within(serit).getAllByRole('listitem');
-    expect(ccb?.className).toContain('dy-asama-durdu');
+    expect(ccb?.className).toContain('tc-asama-durdu');
     expect(ccb?.getAttribute('aria-current')).toBe('step');
     expect(musteri?.textContent).toContain('Yapılmadı');
   });

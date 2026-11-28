@@ -3,7 +3,7 @@
 .dy-emir-iz { color: var(--muted); font-size: var(--yazi-xs); }
 .dy-emir-ust { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: var(--b-3); }
 .dy-emir-ust > .tc-sbaslik { flex: 1 1 calc(var(--b-6) * 10); min-width: 0; }
-.dy-emir > .dy-asamalar, .dy-emir > .dy-siradaki { margin: 0; }
+.dy-emir > .tc-asamalar, .dy-emir > .dy-siradaki { margin: 0; }
 .dy-kod { font-family: var(--font-mono); font-weight: 600; }
 .dy-silik { color: var(--muted); font-size: var(--yazi-xs); }
 
