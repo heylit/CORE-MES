@@ -30,10 +30,10 @@ const bayrak = z.enum(['true', 'false']).optional().transform((d) => d === 'true
 export const arsivSorgusu = z.object({ onayBekleyen: bayrak });
 
 // Kayda bağlı (sistem) klasörün kaynağı (kart 3288, ADR 0030 eki): adı kayıttan gelir, kişi adını değiştiremez.
-export const KAYNAK_TURLERI = ['kok', 'firmasiz-projeler', 'firma', 'siparissiz-projeler', 'siparis', 'proje'] as const;
+export const KAYNAK_TURLERI = ['kok', 'firmasiz-projeler', 'firma', 'siparissiz-projeler', 'siparis', 'proje', 'satis-rfq', 'rfq'] as const;
 export type KaynakTuru = (typeof KAYNAK_TURLERI)[number];
 // Klasörü açılan kayıt türleri; kayıt ekranındaki "Klasör" bağlantısı bunlarla sorulur.
-export const KAYIT_TURLERI = ['firma', 'siparis', 'proje'] as const;
+export const KAYIT_TURLERI = ['firma', 'siparis', 'proje', 'rfq'] as const;
 export type KayitTuru = (typeof KAYIT_TURLERI)[number];
 
 export const klasorSemasi = z.object({

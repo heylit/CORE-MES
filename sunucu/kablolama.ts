@@ -47,7 +47,7 @@ import { ROTA_OKUMA_ISLEMLERI, talimatSurumuAdimlari as rotaTalimatSurumuAdimlar
 import { araHalCozucusuKaydet as rotaAraHalCozucusu, opNumaralariDizildiDinle as rotaOpNumaralariDizildiDinle, emreKopyala as rotaEmreKopyala, siparisAcilisiRotasi as rotaSiparisAcilisiRotasi, revizyonunRotasi as rotaRevizyonunRotasi, durumRevizyonlari, emreGelenSablonOzetleri, emreGelenSablonaAdimEkle, emirBittiYansit as rotaEmirBittiYansit, adimBittiYansit as rotaAdimBittiYansit, emirRotaHazirliklari, isEmriAparatHazirliklari, isEmriOperasyonKodlari, isEmriKopyalandiYansit, isEmriOlcuAletiHazirliklari, malzemeKartiIzleri as rotaKartIzleri, talasliAdimSureleri, yuzeyIslemiAdimlari, yururlukteOperasyonlar, revizyonYururlukleri as rotaRevizyonYururlukleri } from './moduller/rota/disari.ts';
 import { talasliAdimCozucusu, yuzeyAdimlariCozucusu } from './moduller/geometri/disari.ts';
 import * as sevkiyat from './moduller/sevkiyat/disari.ts';
-import { bagliTalepCozucusu, satinAlinacakKalemler } from './moduller/siparisler/disari.ts';
+import { bagliTalepCozucusu, rfqDegistiDinle, rfqKlasorOzeti, satinAlinacakKalemler } from './moduller/siparisler/disari.ts';
 import { bagliEmirCozucusu, kalemEmirCozucusu, kapanisEksigiCozucusu, malzemeKartiIzleri as siparisKartIzleri, siparisAyrintisi, siparisDegistiDinle, siparisIptalEdildiDinle, siparisListesi, onayBekleyenSiparisler, siparisAcanlari, siparisSatiriOzetleri, siparisOnayiGeriAlindiDinle, siparisOnaylandiDinle, siparisRevizeEdildiDinle, takvimKayitlari as siparisTakvimi, teklifDenemeCozucusu } from './moduller/siparisler/disari.ts';
 import { siparisListesiSorgusu } from '#paylasilan/sozlesme/siparisler.ts';
 import { STOK_ISLEMLERI } from '#paylasilan/islemler/stok.ts';
@@ -236,6 +236,12 @@ async function projeZinciri(db: Db, id: number): Promise<Zincir | null> {
   const sp = p.siparisId === null ? null : await siparisOku(db, p.siparisId);
   return { tur: 'proje', firma: f === null ? null : firmaBilgisi(f), siparis: sp === null ? null : siparisBilgisi(sp), proje: { id: p.id, kod: p.kod, ad: p.ad } };
 }
+// 3829 dilim 2b: RFQ belge klasörü müşterinin "Satış RFQ" klasörü altında; RFQ yalnız müşteri firmasına açılır (SIP-RFQ).
+async function rfqZinciri(db: Db, id: number): Promise<Zincir | null> {
+  const r = await rfqKlasorOzeti(db, id);
+  const f = r === null ? null : await firmaOzeti(db, r.firmaId);
+  return r === null || f === null || !musteriMi(f.tur) ? null : { tur: 'rfq', firma: firmaBilgisi(f), rfq: { id: r.id, no: r.no, konu: r.konu, iptal: r.iptal } };
+}
 const esitle = (oku: (db: Db, id: number) => Promise<Zincir | null>) => async (db: Db, kisiId: number, id: number) => {
   const z = await oku(db, id);
   if (z !== null) await ortakDosyalar.kayitEsitle(db, kisiId, z);
@@ -243,6 +249,7 @@ const esitle = (oku: (db: Db, id: number) => Promise<Zincir | null>) => async (d
 const firmaEsitle = esitle(firmaZinciri);
 const siparisEsitle = esitle(siparisZinciri);
 const projeEsitle = esitle(projeZinciri);
+const rfqEsitle = esitle(rfqZinciri);
 
 // Hazır listeler (kart 3390, 3390 a). Risk K1: her grup dosyanın kaynak ucundaki okuma işlemiyle süzülür; o işlem yoksa grup hiç gelmez.
 // İşlem listeleri kaynak uçlarınınkiyle aynıdır (belge-merkezi OKUMA, satin-alma belge ucu, stok OKUMA ve SON_PARTI_OKUMA).
@@ -696,6 +703,7 @@ export function sunucununBaglari(): Bag[] {
     // 2067 (3288-2): kayıt yazılınca klasörü aynı işlemde açılır ya da adı eşitlenir; klasör açılamazsa kayıt sürer (KK-8).
     bag('firma değişti -> ortak dosyalar müşteri klasörü', firmaDegistiDinle, (db: Db, o: { firmaId: number; kisiId: number }) => firmaEsitle(db, o.kisiId, o.firmaId)),
     bag('sipariş değişti -> ortak dosyalar sipariş klasörü', siparisDegistiDinle, (db: Db, o: { siparisId: number; kullanici: { id: number } }) => siparisEsitle(db, o.kullanici.id, o.siparisId)),
+    bag('RFQ değişti -> ortak dosyalar RFQ belge klasörü', rfqDegistiDinle, (db: Db, o: { rfqId: number; kullanici: { id: number } }) => rfqEsitle(db, o.kullanici.id, o.rfqId)),
     bag('proje açıldı -> ortak dosyalar proje klasörü', projeler.projeAcildiDinle, (db: Db, o: { projeId: number; kisiId: number }) => projeEsitle(db, o.kisiId, o.projeId)),
     bag('proje değişti -> ortak dosyalar proje klasörü', projeler.projeDegistiDinle, (db: Db, o: { projeId: number; kisiId: number }) => projeEsitle(db, o.kisiId, o.projeId)),
     // 3315 madde 7: proje kartı kaydedilince Logo'nun reddettiği proje yeniden sıraya girer.

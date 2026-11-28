@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import type { VerilenDuzey } from '#paylasilan/sozlesme/ortak-dosyalar.ts';
 import {
-  adAnahtari, adOneki, arsivdeMi, duzeyCoz, enAzMi, firmaKlasorAdi, gorunurMu, planSaati, projeKlasorAdi, sablonDenetle, siparisKlasorAdi, sistemAdi, yetkiKaynagi,
+  adAnahtari, adOneki, arsivdeMi, duzeyCoz, enAzMi, firmaKlasorAdi, gorunurMu, planSaati, projeKlasorAdi, rfqKlasorAdi, sablonDenetle, siparisKlasorAdi, sistemAdi, yetkiKaynagi,
 } from './kurallar.ts';
 import type { KlasorDugumu } from './kurallar.ts';
 
@@ -79,6 +79,9 @@ describe('kayda bağlı klasör kuralları (kart 3288)', () => {
     assert.equal(firmaKlasorAdi({ id: 7, kod: ' ORN-M7 ', ad: 'ORN Döküm' }), 'ORN-M7 ORN Döküm');
     assert.equal(siparisKlasorAdi({ id: 1, no: 'SS-2026-0001', musteriSiparisNo: ' ', iptal: false }), 'SS-2026-0001');
     assert.equal(projeKlasorAdi({ id: 1, kod: 'ORN-P-1', ad: 'Mil' }), 'ORN-P-1 Mil');
+    // 3829: RFQ klasörü numara ve konu; konudaki yol ayırıcısı tireye döner, konusuz ve numarasızda kimlik yedeği.
+    assert.equal(rfqKlasorAdi({ id: 4, no: 'RFQ-2026-001', konu: 'ORN braket/mil', iptal: false }), 'RFQ-2026-001 · ORN braket-mil');
+    assert.equal(rfqKlasorAdi({ id: 4, no: ' ', konu: '', iptal: false }), 'RFQ-4');
   });
 
   test('KK-5 ad önerisi en yakın sipariş ya da proje klasöründen; sistem dışı ağaçta yok', () => {

@@ -131,6 +131,20 @@ describe('3829 Satış RFQ', () => {
     expect(screen.queryByRole('button', { name: 'İptal et' })).toBeNull();
   });
 
+  it('belgeler: Ortak Dosyalar sayfası olana RFQ klasörünün bağlantısı görünür; olmayana istek atılmaz', async () => {
+    const istekler = sunucuKur({ ...OKUYUCU, islemler: [...KOK, 'sayfa.ortak-dosyalar'] }, (yontem, yol) => (yontem === 'GET' && yol === '/ortak-dosyalar/kayit/rfq/41'
+      ? json(200, { klasorId: 90 }) : undefined));
+    ac('/siparisler/rfq/41');
+    expect((await screen.findByRole('link', { name: 'Klasör' })).getAttribute('href')).toBe('/ortak-dosyalar?klasor=90');
+    cleanup();
+    const istekler2 = sunucuKur(OKUYUCU);
+    ac('/siparisler/rfq/41');
+    expect(await screen.findByRole('heading', { name: /RFQ-2026-001/ })).toBeTruthy();
+    expect(screen.queryByRole('link', { name: 'Klasör' })).toBeNull();
+    expect(istekler2.some((i) => i.yol.startsWith('/ortak-dosyalar'))).toBe(false);
+    expect(istekler.some((i) => i.yol === '/ortak-dosyalar/kayit/rfq/41')).toBe(true);
+  });
+
   it('NO-GO kararı şeritte GO/NO-GO aşamasında durdu', async () => {
     sunucuKur(OKUYUCU, (yontem, yol) => (yontem === 'GET' && yol === '/siparisler/rfq/41'
       ? json(200, { ...RFQ, durum: 'no-go' } satisfies RfqAyrintisi) : undefined));

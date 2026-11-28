@@ -8,8 +8,8 @@ import type {
 } from '#paylasilan/sozlesme/ortak-dosyalar.ts';
 import { rollerVeBayraklari } from '../kisiler/disari.ts';
 import {
-  FIRMASIZ_PROJELER_ADI, KAYIT_ILETILERI, KOK_ADI, KOK_DUZEYLERI, SIPARISSIZ_PROJELER_ADI, adAnahtari, firmaKlasorAdi, projeKlasorAdi,
-  sablonDenetle, siparisKlasorAdi, zincirKaynagi,
+  FIRMASIZ_PROJELER_ADI, KAYIT_ILETILERI, KOK_ADI, KOK_DUZEYLERI, SATIS_RFQ_ADI, SIPARISSIZ_PROJELER_ADI, adAnahtari, firmaKlasorAdi, projeKlasorAdi,
+  rfqKlasorAdi, sablonDenetle, siparisKlasorAdi, zincirKaynagi,
 } from './kurallar.ts';
 import type { FirmaBilgisi, KayitZinciri, SiparisBilgisi } from './kurallar.ts';
 import { dortGozAcikMi } from './kalici-silme.ts';
@@ -79,9 +79,19 @@ async function projeKlasoruAc(db: Db, kisiId: number, topluIs: string | null, z:
   return g.id;
 }
 
+// 3829: RFQ klasörü müşterinin tek "Satış RFQ" klasörü altında; iptal RFQ'nun klasörü arşivde açılır (sipariş gibi). Şablon yok.
+async function rfqKlasoru(db: Db, kisiId: number, topluIs: string | null, z: Extract<KayitZinciri, { tur: 'rfq' }>): Promise<number> {
+  const firmaId = await firmaKlasoru(db, kisiId, topluIs, z.firma);
+  const ustId = (await klasorGarantile(db, kisiId, topluIs, { kaynakTur: 'satis-rfq', kaynakId: z.firma.id, ustId: firmaId, ad: SATIS_RFQ_ADI })).id;
+  const g = await klasorGarantile(db, kisiId, z.rfq.iptal ? null : topluIs, { kaynakTur: 'rfq', kaynakId: z.rfq.id, ustId, ad: rfqKlasorAdi(z.rfq) });
+  if (g.yeni && z.rfq.iptal) await s.klasorArsivYaz(db, [g.id], true, kisiId);
+  return g.id;
+}
+
 function zincirAc(db: Db, kisiId: number, topluIs: string | null, z: KayitZinciri): Promise<number> {
   if (z.tur === 'firma') return firmaKlasoru(db, kisiId, topluIs, z.firma);
   if (z.tur === 'siparis') return siparisKlasoru(db, kisiId, topluIs, z.firma, z.siparis);
+  if (z.tur === 'rfq') return rfqKlasoru(db, kisiId, topluIs, z);
   return projeKlasoruAc(db, kisiId, topluIs, z);
 }
 
@@ -104,7 +114,8 @@ export async function kayitKlasoruAc(db: Db, kisiId: number, zincir: KayitZincir
 // Kayıt adı değişince klasör adı izler (firma adı, proje adı, müşteri sipariş no). Klasörü olmayan kayıt için bir şey yapmaz.
 export async function kayitKlasoruAdiniGuncelle(db: Db, kisiId: number, zincir: KayitZinciri): Promise<void> {
   const kaynak = zincirKaynagi(zincir);
-  const ad = zincir.tur === 'firma' ? firmaKlasorAdi(zincir.firma) : zincir.tur === 'siparis' ? siparisKlasorAdi(zincir.siparis) : projeKlasorAdi(zincir.proje);
+  const ad = zincir.tur === 'firma' ? firmaKlasorAdi(zincir.firma) : zincir.tur === 'siparis' ? siparisKlasorAdi(zincir.siparis)
+    : zincir.tur === 'rfq' ? rfqKlasorAdi(zincir.rfq) : projeKlasorAdi(zincir.proje);
   const k = await s.kaynakKlasoru(db, kaynak.tur, kaynak.id);
   if (k === null) return;
   const sonuc = await kayitNoktasi(db, () => kisitKorumali(KLASOR_KISITLARI, () => s.sistemAdiYaz(db, k.id, ad, adAnahtari(ad))));
@@ -125,6 +136,7 @@ export async function kayitEsitle(db: Db, kisiId: number, zincir: KayitZinciri):
   if (k === null) { await kayitKlasoruAc(db, kisiId, zincir); return; }
   await kayitKlasoruAdiniGuncelle(db, kisiId, zincir);
   if (zincir.tur === 'siparis' && k.arsiv !== zincir.siparis.iptal) await s.klasorArsivYaz(db, [k.id], zincir.siparis.iptal, kisiId);
+  if (zincir.tur === 'rfq' && k.arsiv !== zincir.rfq.iptal) await s.klasorArsivYaz(db, [k.id], zincir.rfq.iptal, kisiId);
 }
 
 // Mevcut kayıtların kaynağı (toplu komut): kablolama.ts kaynak modüllerin `disari.ts`'inden kurar. Bağlı değilse sayım "bağlı değil" döner.
@@ -139,6 +151,7 @@ const zincirEtiketi = (z: unknown): string => {
   if (x?.tur === 'firma' && x.firma !== undefined) return `Müşteri ${firmaKlasorAdi(x.firma)}`;
   if (x?.tur === 'siparis' && x.siparis !== undefined) return `Sipariş ${x.siparis.no}`;
   if (x?.tur === 'proje' && x.proje !== undefined) return `Proje ${x.proje.kod}`;
+  if (x?.tur === 'rfq' && x.rfq !== undefined) return `RFQ ${x.rfq.no}`;
   return 'Kayıt';
 };
 
