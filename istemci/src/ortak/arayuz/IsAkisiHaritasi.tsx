@@ -10,7 +10,6 @@ export function IsAkisiHaritasi() {
   const { akislar, sayilar } = useGorunenAkislar();
   return (
     <div className="tc-akis-haritasi">
-      <h1 className="tc-akis-haritasi-baslik">Akış haritası</h1>
       {akislar.length === 0
         ? <DurumKutusu durum="bos" mesaj="Size açık bir iş akışı yok." />
         : akislar.map((g) => (

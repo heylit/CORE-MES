@@ -116,7 +116,7 @@ interface Ozellikler {
 
 const ISLEMSIZ: readonly string[] = [];
 const KAPALISIZ: readonly string[] = [];
-const AKIS_HARITASI = { yol: '/is-akisi', baslik: 'Akış haritası', simge: 'kanban' } as const;
+const AKIS_HARITASI = { yol: '/is-akisi', baslik: 'Akış haritası', simge: 'layers' } as const;
 const EYLEMSIZ: readonly UstEylem[] = [];
 const SERITSIZ: readonly UstSerit[] = [];
 const OLAYSIZ: readonly HizliIs[] = [];

@@ -1,6 +1,5 @@
 /* Akış haritası (3831 b): akış başına bir şerit, adımlar soldan sağa; 768 altında alt alta. */
 .tc-akis-haritasi { display: grid; gap: var(--b-4); }
-.tc-akis-haritasi-baslik { margin: 0; font-size: var(--yazi-xl); }
 .tc-akis-harita-akis { padding: var(--b-3) var(--b-4) var(--b-4); border: var(--cizgi-ince) solid var(--edge); border-radius: var(--yari-2); background: var(--panel-solid); }
 .tc-akis-harita-ad { display: flex; align-items: center; gap: var(--b-2); margin: 0 0 var(--b-3); font-size: var(--yazi-l); }
 .tc-akis-harita-adimlar { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: var(--b-4); margin: 0; padding: 0; list-style: none; }
