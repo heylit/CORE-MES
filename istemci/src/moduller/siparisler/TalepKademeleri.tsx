@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type { BirimSecenekleriCevabi, TeklifAyrintiCevabi, TeklifEkleGovdesi } from '#paylasilan/sozlesme/siparisler.ts';
 import { CokSatir, Dugme, Girdi, Kart, Secim, useBildirim } from '../../ortak/arayuz/index.ts';
@@ -12,7 +12,7 @@ import { BELIRSIZ_SAYI, belirsizSayi, bosYap, girdiMetni, miktarMetni, paraBirim
 import { KalemTanimi } from './KalemTanimi.tsx';
 import { secilenKartMetni, type SecilenKart } from './MalzemeSecici.tsx';
 import { MusteriArama } from './MusteriArama.tsx';
-import { eskiyseYenile, useKorumaliGonderim } from './yazma.ts';
+import { eskiyseYenile, useKorumaliGonderim, useTerminDener } from './yazma.ts';
 
 interface SatirDegeri {
   anahtar: number;
@@ -34,8 +34,6 @@ interface Degerler {
   aciklama: string;
   satirlar: SatirDegeri[];
 }
-
-export type TalepKademesi = 1 | 2;
 
 let satirSayaci = 0;
 const VARSAYILAN_BIRIM = 'adet';
@@ -76,23 +74,20 @@ function birimIpucu(birimler: Birimler, secili: string): string | undefined {
   return b.logo === null ? 'Logo karşılığı yok' : `Logo: ${b.logo}`;
 }
 
-// Kademe 1 yalnız talep bilgilerini, kademe 2 bütün talebi denetler (kalemlerde Devam talebi kaydeder).
-function dogrula(kademe: TalepKademesi) {
-  return (d: Degerler): AlanHatalari => {
-    const hata: AlanHatalari = {};
-    if (d.firma === null) hata['firma'] = 'Firma seçin.';
-    if (d.baslik.trim() === '') hata['baslik'] = 'Başlık zorunlu.';
-    if (d.paraBirimi.trim() === '') hata['paraBirimi'] = 'Para birimi zorunlu.';
-    if (kademe === 1) return hata;
-    d.satirlar.forEach((s, i) => {
-      // Malzemeden seçilen kalemde tanım isteğe bağlıdır: boşsa kartın adı gider.
-      if (s.kart === null && s.tanim.trim() === '') hata[`satirlar.${i}.tanim`] = 'Malzeme seçin ya da tanımı yazın.';
-      if (s.miktar.trim() === '') hata[`satirlar.${i}.miktar`] = 'Miktar zorunlu.';
-      else if (belirsizSayi(s.miktar)) hata[`satirlar.${i}.miktar`] = BELIRSIZ_SAYI;
-      if (s.yerlilik.trim() !== '' && !yerlilikGecerli(sayiGirdisi(s.yerlilik))) hata[`satirlar.${i}.yerlilikOrani`] = YERLILIK_HATASI;
-    });
-    return hata;
-  };
+// Talep bilgileri ve kalemler birlikte denetlenir (3829: tek sayfa).
+function dogrula(d: Degerler): AlanHatalari {
+  const hata: AlanHatalari = {};
+  if (d.firma === null) hata['firma'] = 'Firma seçin.';
+  if (d.baslik.trim() === '') hata['baslik'] = 'Başlık zorunlu.';
+  if (d.paraBirimi.trim() === '') hata['paraBirimi'] = 'Para birimi zorunlu.';
+  d.satirlar.forEach((s, i) => {
+    // Malzemeden seçilen kalemde tanım isteğe bağlıdır: boşsa kartın adı gider.
+    if (s.kart === null && s.tanim.trim() === '') hata[`satirlar.${i}.tanim`] = 'Malzeme seçin ya da tanımı yazın.';
+    if (s.miktar.trim() === '') hata[`satirlar.${i}.miktar`] = 'Miktar zorunlu.';
+    else if (belirsizSayi(s.miktar)) hata[`satirlar.${i}.miktar`] = BELIRSIZ_SAYI;
+    if (s.yerlilik.trim() !== '' && !yerlilikGecerli(sayiGirdisi(s.yerlilik))) hata[`satirlar.${i}.yerlilikOrani`] = YERLILIK_HATASI;
+  });
+  return hata;
 }
 
 const YERLILIK_HATASI = 'Yerlilik oranı 0 ile 100 arasında, en çok iki ondalıklı olmalı.';
@@ -118,21 +113,28 @@ function govdeKur(d: Degerler) {
   } satisfies TeklifEkleGovdesi;
 }
 
+// Kayıttan sonra sayfanın gideceği yer: fiyat bölümü ya da açık plan denemesi.
+export type TalepSonrasi = 'fiyat' | 'plan' | null;
+
 interface Ozellikler {
   teklif: TeklifAyrintiCevabi | null;
-  kademe: TalepKademesi;
-  kademeYaz: (k: TalepKademesi) => void;
-  // Fiyat yetkisi olan Devam ile kademe 3'e geçer; olmayanın talebi burada biter ("Talebi aç").
+  // Fiyat yetkisi olan kaydedince fiyat ve termine geçer; olmayanın talebi burada biter ("Talebi aç").
   fiyatVerir: boolean;
+  // Altında fiyat formu varsa çubuk yerinde durur; yapışkan çubuk fiyat formunundur.
+  altindaFiyat: boolean;
+  // Kaydedilmemiş talep değişikliği: fiyat formu sürüm vermeyi kilitler (sürüm kayıtlı talep üstüne verilir).
+  kirliYaz: (kirli: boolean) => void;
   // Talep kaydedildi (açıldı ya da güncellendi): sayfa teklifin adresine geçer.
-  kaydedildi: (cevap: TeklifAyrintiCevabi) => void;
+  kaydedildi: (cevap: TeklifAyrintiCevabi, sonra: TalepSonrasi) => void;
 }
 
-// 3301 (D): teklif vermenin ilk iki kademesi, talep bilgileri ve kalemler. Talep yalnız ilk sürüm verilmeden düzenlenir (TKL-03).
-export function TalepKademeleri({ teklif, kademe, kademeYaz, fiyatVerir, kaydedildi }: Ozellikler) {
+// 3829 (A): talep bilgileri ve kalemler tek sayfada alt alta; talep yalnız ilk sürüm verilmeden düzenlenir (TKL-03).
+// Yeni talepte "Kaydet ve planda dene" talebi kaydedip plan denemesini açar: deneme kayıtlı talep ister.
+export function TalepKademeleri({ teklif, fiyatVerir, altindaFiyat, kirliYaz, kaydedildi }: Ozellikler) {
   const istemci = useQueryClient();
   const { bildir } = useBildirim();
   const ekle = useKorumaliGonderim();
+  const terminDener = useTerminDener();
   const [acilisSurumu] = useState(teklif?.surum ?? null);
   const birimler = useQuery({
     queryKey: anahtarlar.birimSecenekleri,
@@ -143,44 +145,46 @@ export function TalepKademeleri({ teklif, kademe, kademeYaz, fiyatVerir, kaydedi
   const { varsayilan: varsayilanFirmaKodu } = useFirmaKodlari();
   const [secilenFirmaKodu, firmaKoduYaz] = useState<string | null>(null);
   const firmaKodu = teklif === null ? (secilenFirmaKodu ?? varsayilanFirmaKodu) : teklif.firmaKodu;
-  const kademeRef = useRef(kademe);
-  kademeRef.current = kademe;
+  const sonraRef = useRef<TalepSonrasi>(null);
+  const [ilk] = useState(() => ilkDegerler(teklif));
 
-  const form = useForm<Degerler, TeklifAyrintiCevabi | null>({
-    ilk: ilkDegerler(teklif),
-    dogrula: (d) => dogrula(kademeRef.current)(d),
+  const form = useForm<Degerler, TeklifAyrintiCevabi>({
+    ilk,
+    dogrula,
     alanEsle,
     hataIletisi: 'Teklif talebi kaydedilemedi.',
-    // Kademe 1'de kayıt yoktur: denetim geçince kalemlere geçilir.
     kaydet: (d) => {
-      if (kademeRef.current === 1) return Promise.resolve(null);
       const govde = govdeKur(d);
       if (teklif === null || acilisSurumu === null) return ekle<TeklifAyrintiCevabi>('/siparisler/teklifler/ekle', firmaKodu === null ? govde : { ...govde, firmaKodu });
       return api.post<TeklifAyrintiCevabi>(`/siparisler/teklifler/${String(teklif.id)}/guncelle`, { ...govde, surum: acilisSurumu });
     },
     basarili: (cevap) => {
-      if (cevap === null) { kademeYaz(2); return; }
       istemci.setQueryData(anahtarlar.teklif(cevap.id), cevap);
       void istemci.invalidateQueries({ queryKey: anahtarlar.teklifListeleri });
       bildir('tamam', teklif === null ? 'Teklif talebi açıldı.' : 'Teklif talebi güncellendi.');
-      kaydedildi(cevap);
+      kaydedildi(cevap, sonraRef.current);
     },
     hatada: (hata) => { if (teklif !== null) eskiyseYenile(istemci, anahtarlar.teklif(teklif.id), hata); },
   });
   const d = form.degerler;
   const kok = useRef<HTMLFormElement>(null);
   useHataOdagi(form.hataNo, kok);
+  // Gövde karşılaştırması: arama metni gibi gönderilmeyen alanlar kirli saydırmaz.
+  const kirli = teklif !== null && JSON.stringify(govdeKur(d)) !== JSON.stringify(govdeKur(ilk));
+  useEffect(() => { kirliYaz(kirli); }, [kirli]);
 
   const satirDegistir = (i: number, yama: Partial<SatirDegeri>) =>
     form.degistir({ satirlar: d.satirlar.map((s, j) => (j === i ? { ...s, ...yama } : s)) });
   // Tanımdan aranıp seçilince yazılan metin arama metnidir: kartın adı yazılır.
   const kartSec = (i: number, kart: SecilenKart) => satirDegistir(i, { kart, tanim: kart.ad });
-  const birincil = kademe === 1 ? 'Devam' : fiyatVerir ? 'Kaydet ve devam' : teklif === null ? 'Talebi aç' : 'Kaydet';
+  const gonder = (sonra: TalepSonrasi) => { sonraRef.current = sonra; form.gonder(); };
+  const planOlur = teklif === null && fiyatVerir && terminDener && d.satirlar.some((s) => s.kart !== null);
+  const birincil = teklif !== null ? 'Talebi kaydet' : fiyatVerir ? 'Kaydet, fiyata geç' : 'Talebi aç';
 
   return (
-    <form ref={kok} className="tc-sp-form" onSubmit={form.gonder} noValidate aria-label={kademe === 1 ? 'Müşteri ve konu' : 'Kalemler'}>
-      {kademe === 1 && (
-        <Kart baslik="Talep bilgileri">
+    <form ref={kok} className="tc-sp-form" onSubmit={(o) => { o.preventDefault(); gonder(teklif === null && fiyatVerir ? 'fiyat' : null); }} noValidate aria-label="Talep">
+      <section id="teklif-musteri" className="tc-sp-bolum" aria-label="Müşteri ve konu">
+        <Kart baslik="Müşteri ve konu">
           <div className="tc-sp-izgara">
             <MusteriArama deger={d.firma} degistir={(f) => form.degistir({ firma: f })} {...(form.hata('firma') === undefined ? {} : { hata: form.hata('firma') })} />
             <Girdi etiket="Konu" required autoComplete="off" placeholder="Örnek: 2027 yılı braket ihtiyacı" {...form.alan('baslik')} />
@@ -190,9 +194,9 @@ export function TalepKademeleri({ teklif, kademe, kademeYaz, fiyatVerir, kaydedi
           </div>
           <CokSatir etiket="Açıklama" placeholder="Teknik resim revizyonu, malzeme, kaplama, teslim yeri" {...form.alan('aciklama')} />
         </Kart>
-      )}
+      </section>
 
-      {kademe === 2 && (
+      <section id="teklif-kalemler" className="tc-sp-bolum" aria-label="Kalemler">
         <Kart baslik="Kalemler" sag={<Dugme simge="plus" onClick={() => form.degistir({ satirlar: [...d.satirlar, bosSatir()] })}>Kalem ekle</Dugme>}>
           <ol className="tc-sp-kalemler">
             {d.satirlar.map((s, i) => (
@@ -260,13 +264,14 @@ export function TalepKademeleri({ teklif, kademe, kademeYaz, fiyatVerir, kaydedi
             ))}
           </ol>
         </Kart>
-      )}
+      </section>
 
-      <div className="tc-sp-kademe-cubuk">
+      <div className={altindaFiyat ? 'tc-sp-kademe-cubuk tc-sp-cubuk-yerinde' : 'tc-sp-kademe-cubuk'}>
         <GonderimHatasi form={form} etiket={kalemAdi} />
+        {kirli && <p className="tc-sp-ipucu" role="status">Talepte kaydedilmemiş değişiklik var; sürüm kayıtlı talep üstüne verilir.</p>}
         <div className="tc-sp-alt-cubuk">
-          {kademe === 2 && <Dugme simge="back" onClick={() => kademeYaz(1)} disabled={form.gonderiliyor}>Geri</Dugme>}
-          <Dugme tur="birincil" type="submit" simge={kademe === 1 || fiyatVerir ? 'next' : 'check'} yukleniyor={form.gonderiliyor}>{birincil}</Dugme>
+          {planOlur && <Dugme simge="gantt" disabled={form.gonderiliyor} onClick={() => gonder('plan')}>Kaydet ve planda dene</Dugme>}
+          <Dugme tur={altindaFiyat ? 'ikincil' : 'birincil'} type="submit" simge={teklif === null && fiyatVerir ? 'next' : 'check'} yukleniyor={form.gonderiliyor}>{birincil}</Dugme>
         </div>
       </div>
     </form>

@@ -1,44 +1,90 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState, type RefObject } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import type { TeklifAyrintiCevabi } from '#paylasilan/sozlesme/siparisler.ts';
-import { Dugme, DurumKutusu, Kart, Rozet, Sekmeler, type Sekme } from '../../ortak/arayuz/index.ts';
+import { Dugme, DurumKutusu, Kart, Rozet } from '../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { TEKLIF_DURUMU, miktarMetni, paraMetni, tarihMetni } from './gorunum.ts';
 import { SayfaBasligi } from './SayfaBasligi.tsx';
-import { TalepKademeleri } from './TalepKademeleri.tsx';
+import { TalepKademeleri, type TalepSonrasi } from './TalepKademeleri.tsx';
 import { TeklifFormuPenceresi } from './TeklifFormuPenceresi.tsx';
 import { TerminFiyat } from './TerminFiyat.tsx';
 import { useFiyatGorur, useYazabilir } from './yazma.ts';
 import './siparisler.css';
 
-type Kademe = '1' | '2' | '3' | '4';
-// Kaydedilen talep yeni adrese geçerken açılacak kademe yolun durumunda taşınır (sayfa yenilenmez).
-interface YolDurumu { kademe?: Kademe }
+// Kaydedilen talep yeni adrese geçerken gidilecek bölüm ve açık plan denemesi yolun durumunda taşınır (sayfa yenilenmez).
+interface YolDurumu { bolum?: 'fiyat'; planAc?: boolean }
 
-const SEKMELER: readonly Sekme<Kademe>[] = [
-  { anahtar: '1', baslik: '1 Müşteri ve konu' },
-  { anahtar: '2', baslik: '2 Kalemler' },
-  { anahtar: '3', baslik: '3 Termin ve fiyat' },
-  { anahtar: '4', baslik: '4 Koşullar ve gönder' },
-];
+const BOLUMLER = [
+  { id: 'teklif-musteri', baslik: 'Müşteri ve konu' },
+  { id: 'teklif-kalemler', baslik: 'Kalemler' },
+  { id: 'teklif-fiyat', baslik: 'Fiyat ve termin' },
+  { id: 'teklif-kosullar', baslik: 'Koşullar' },
+] as const;
 
 const surumVerilir = (t: TeklifAyrintiCevabi) => t.durum === 'yeni' || t.durum === 'onay-bekliyor' || t.durum === 'verildi' || t.durum === 'revizyon';
+const bolumeGit = (id: string) => document.getElementById(id)?.scrollIntoView?.({ block: 'start' });
 
-// 3301 (D): teklif tek sayfada dört kademede verilir; üstte kademe sekmeleri. Kalemlerde Devam talebi kaydeder (termin denemesi
-// kayıtlı teklif ister), son kademe sürümü verir ve teklif formu aynı yerde açılır. Talep ilk sürümden sonra değişmez (TKL-03).
-function Sayfa({ teklif, ilkKademe }: { teklif: TeklifAyrintiCevabi | null; ilkKademe: Kademe }) {
+// Bulunulan bölüm: üstü yapışkan atlama satırının altındaki çizgiyi (satırın üstü + bölümün kaydırma payı) geçmiş son bölüm.
+// Kaydırma sonunda alttaki bölümler çizgiye çıkamaz: tıklanan korunur, yoksa son bölüm seçilir. Kaydırma kabukta olur ve olay kabarmaz; belgede yakalanır, çerçeve başına bir kez hesaplanır. Tıklanan bölüm hemen seçilir.
+function useGorunenBolum(kimlikler: string, satir: RefObject<HTMLElement | null>): [string | null, (id: string) => void] {
+  const [secili, seciliYaz] = useState<string | null>(null);
+  useEffect(() => {
+    let cerceve = 0;
+    let kabuk: Element | null = null;
+    const hesapla = () => {
+      cerceve = 0;
+      const sonda = kabuk !== null && kabuk.scrollTop + kabuk.clientHeight >= kabuk.scrollHeight - 2;
+      const ust = satir.current?.getBoundingClientRect().top ?? 0;
+      const ids = kimlikler.split(' ').filter((id) => document.getElementById(id) !== null);
+      let son: string | null = null;
+      for (const id of ids) {
+        const o = document.getElementById(id)!;
+        const pay = Number.parseFloat(getComputedStyle(o).scrollMarginTop) || 0;
+        if (o.getBoundingClientRect().top <= ust + pay + 2) son = id;
+      }
+      // Sonda çizgiyi geçen bölümden aşağıdaki seçim (tıklanan) korunur; değilse son bölüm seçilir.
+      seciliYaz((onceki) => {
+        if (!sonda) return son;
+        const i = onceki === null ? -1 : ids.indexOf(onceki);
+        return i > (son === null ? -1 : ids.indexOf(son)) ? onceki : (ids.at(-1) ?? son);
+      });
+    };
+    const kaydi = (o: Event) => {
+      const hedef = o.target instanceof Element ? o.target : document.scrollingElement;
+      // Tablo ya da atlama satırı gibi iç kaydırıcılar sayfa kaydırması sayılmaz.
+      if (hedef === null || satir.current === null || !hedef.contains(satir.current)) return;
+      kabuk = hedef;
+      if (cerceve === 0) cerceve = requestAnimationFrame(hesapla);
+    };
+    document.addEventListener('scroll', kaydi, { capture: true, passive: true });
+    return () => { document.removeEventListener('scroll', kaydi, { capture: true }); if (cerceve !== 0) cancelAnimationFrame(cerceve); };
+  }, [kimlikler, satir]);
+  return [secili, seciliYaz];
+}
+
+// 3829 (A): teklif tek sayfada verilir; müşteri ve konu, kalemler, fiyat ve termin, koşullar alt alta, üstte bölüm atlama
+// düğmeleri, altta tutar çubuğu. Termin denemesi kayıtlı talep ister: yeni talepte fiyat bölümü talep kaydedilince açılır.
+// Talep ilk sürümden sonra değişmez (TKL-03); fiyatı yalnız fiyat yetkisi olan görür.
+function Sayfa({ teklif, yol }: { teklif: TeklifAyrintiCevabi | null; yol: YolDurumu }) {
   const gezin = useNavigate();
   const yazabilir = useYazabilir();
   const fiyatGorur = useFiyatGorur();
-  const [kademe, kademeYaz] = useState<Kademe>(ilkKademe);
   const [verilen, verilenYaz] = useState<TeklifAyrintiCevabi | null>(null);
   const [formAcik, formAcikYaz] = useState(true);
+  const [talepKirli, talepKirliYaz] = useState(false);
+  const [planAc, planAcYaz] = useState(yol.planAc === true);
 
   const talepAcik = yazabilir && (teklif === null || teklif.durum === 'yeni');
   const fiyatVerir = yazabilir && fiyatGorur && (teklif === null || surumVerilir(teklif));
   const teklifYolu = teklif === null ? '/siparisler/teklifler' : `/siparisler/teklifler/${String(teklif.id)}`;
+  const fiyatAcik = teklif !== null && fiyatVerir;
+  useEffect(() => { if (yol.bolum === 'fiyat' && fiyatAcik) bolumeGit('teklif-fiyat'); }, []);
+  // Yalnız sayfada çizilen bölümün düğmesi gösterilir: kilitli talepte müşteri bölümü, fiyatsız sayfada koşullar yoktur.
+  const bolumler = BOLUMLER.filter((b) => (b.id === 'teklif-musteri' ? talepAcik : b.id === 'teklif-kosullar' ? fiyatAcik : true));
+  const atlamaRef = useRef<HTMLElement>(null);
+  const [secili, seciliYaz] = useGorunenBolum(bolumler.map((b) => b.id).join(' '), atlamaRef);
 
   if (verilen !== null) {
     const son = verilen.surumler.at(-1) ?? null;
@@ -65,73 +111,69 @@ function Sayfa({ teklif, ilkKademe }: { teklif: TeklifAyrintiCevabi | null; ilkK
     );
   }
 
-  // Kaydedilmemiş talepte kademe 3-4, kilitli talepte kademe 1-2 içerik yerine nedenini yazar; sekmeler görünür kalır.
-  const kilit = (k: Kademe): string | null => {
-    if (k === '1' || k === '2') return talepAcik ? null : 'Talep ilk sürüm verildikten sonra değişmez; kalemleri teklif sayfasında görün.';
-    if (!fiyatVerir) return 'Fiyatı fiyat yetkisi olan girip sürümü verir.';
-    return teklif === null ? 'Önce kalemleri kaydedin: termin ve fiyat kayıtlı talep üstünde denenir.' : null;
-  };
-  const neden = kilit(kademe);
-  const kaydedildi = (cevap: TeklifAyrintiCevabi) => {
+  const kaydedildi = (cevap: TeklifAyrintiCevabi, sonra: TalepSonrasi) => {
     if (!fiyatVerir) { void gezin(`/siparisler/teklifler/${String(cevap.id)}`); return; }
-    if (teklif === null) { void gezin(`/siparisler/teklifler/${String(cevap.id)}/teklif-ver`, { replace: true, state: { kademe: '3' } satisfies YolDurumu }); return; }
-    kademeYaz('3');
+    if (teklif === null) {
+      void gezin(`/siparisler/teklifler/${String(cevap.id)}/teklif-ver`, { replace: true, state: { bolum: 'fiyat', planAc: sonra === 'plan' } satisfies YolDurumu });
+      return;
+    }
+    talepKirliYaz(false);
+    planAcYaz(false);
   };
   const durum = teklif === null ? null : TEKLIF_DURUMU[teklif.durum];
-  // Biten kademe tik taşır (ön izleme D); ötekiler başlıktaki numarayla okunur. Talep kaydedildiyse 1-2, koşullara geçildiyse 3 bitmiştir.
-  const bitti = (k: Kademe): boolean => (k === '1' ? teklif !== null || kademe !== '1' : k === '2' ? teklif !== null : k === '3' ? kademe === '4' : false);
-  const sekmeler = SEKMELER.map((x) => (bitti(x.anahtar) ? { ...x, simge: 'check' as const } : x));
+  const fiyatNedeni = !fiyatVerir ? 'Fiyatı fiyat yetkisi olan girip sürümü verir.' : teklif === null ? 'Önce talebi kaydedin: termin ve fiyat kayıtlı talep üstünde denenir.' : null;
 
   return (
     <section className="tc-sp">
       <SayfaBasligi
         baslik={teklif === null ? 'Yeni teklif' : `Teklif ver: ${teklif.no}`}
         alt={teklif === null
-          ? 'Müşteri, kalemler, termin ve fiyat, koşullar: aynı sayfada sırayla.'
+          ? 'Müşteri, kalemler, fiyat ve termin, koşullar: aynı sayfada alt alta.'
           : `${teklif.baslik} · ${teklif.firmaAd ?? `Firma ${String(teklif.firmaId)}`} · İstenen teslim ${tarihMetni(teklif.istenenTarih)}`}
         {...(durum === null ? {} : { ek: <Rozet ton={durum.ton}>{durum.etiket}</Rozet> })}
         geriYol={teklifYolu}
         geriMetni={teklif === null ? 'Tekliflere dön' : 'Teklife dön'}
       />
-      <Sekmeler etiket="Teklif kademeleri" sekmeler={sekmeler} secili={kademe} sec={kademeYaz} />
-      {neden !== null && (
-        <Kart baslik={SEKMELER.find((s) => s.anahtar === kademe)?.baslik.slice(2) ?? ''}>
-          <div className="tc-sp-kilitli">
-            <p className="tc-sp-bildirim" role="status">{neden}</p>
-            {(kademe === '1' || kademe === '2') && teklif !== null && (
-              <ul className="tc-sp-surumler" aria-label="Talep kalemleri">
-                {teklif.satirlar.map((s) => <li key={s.id}><span>{s.tanim}</span><span>{`${miktarMetni(s.miktar)}${s.birim ? ` ${s.birim}` : ''}`}</span></li>)}
-              </ul>
-            )}
-          </div>
-        </Kart>
-      )}
-      {/* Talep formu kademe 1-2 boyunca ayakta kalır: kademeler arasında girilen değer kaybolmaz. */}
-      {talepAcik && (kademe === '1' || kademe === '2') && (
+      <nav ref={atlamaRef} className="tc-sp-atlama" aria-label="Teklif bölümleri">
+        {bolumler.map((b) => (
+          <Dugme key={b.id} tur="ikincil" aria-current={secili === b.id ? 'location' : undefined} onClick={() => { seciliYaz(b.id); bolumeGit(b.id); }}>{b.baslik}</Dugme>
+        ))}
+      </nav>
+      {talepAcik ? (
         <TalepKademeleri
           key={teklif === null ? 'yeni' : `${String(teklif.id)}-${String(teklif.surum)}`}
           teklif={teklif}
-          kademe={kademe === '1' ? 1 : 2}
-          kademeYaz={(k) => kademeYaz(k === 1 ? '1' : '2')}
           fiyatVerir={fiyatVerir}
+          altindaFiyat={fiyatAcik}
+          kirliYaz={talepKirliYaz}
           kaydedildi={kaydedildi}
         />
+      ) : teklif !== null && (
+        <section id="teklif-kalemler" className="tc-sp-bolum" aria-label="Kalemler">
+          <Kart baslik="Müşteri ve kalemler">
+            <div className="tc-sp-kilitli">
+              <p className="tc-sp-bildirim" role="status">Talep ilk sürüm verildikten sonra değişmez; kalemleri teklif sayfasında görün.</p>
+              <ul className="tc-sp-surumler" aria-label="Talep kalemleri">
+                {teklif.satirlar.map((s) => <li key={s.id}><span>{s.tanim}</span><span>{`${miktarMetni(s.miktar)}${s.birim ? ` ${s.birim}` : ''}`}</span></li>)}
+              </ul>
+            </div>
+          </Kart>
+        </section>
       )}
-      {teklif !== null && fiyatVerir && (kademe === '3' || kademe === '4') && (
-        <TerminFiyat
-          key={teklif.surum}
-          teklif={teklif}
-          kademe={kademe === '3' ? 3 : 4}
-          kademeYaz={(k) => kademeYaz(k === 3 ? '3' : '4')}
-          geri={() => kademeYaz('2')}
-          verildi={verilenYaz}
-        />
+      {fiyatAcik ? (
+        <TerminFiyat key={teklif.surum} teklif={teklif} planAcikIlk={planAc} talepKirli={talepKirli} verildi={verilenYaz} />
+      ) : fiyatNedeni !== null && (
+        <section id="teklif-fiyat" className="tc-sp-bolum" aria-label="Fiyat ve termin">
+          <Kart baslik="Fiyat ve termin">
+            <p className="tc-sp-bildirim" role="status">{fiyatNedeni}</p>
+          </Kart>
+        </section>
       )}
     </section>
   );
 }
 
-// /siparisler/teklifler/yeni: kademe 1'den; /:id/teklif-ver: kademe 3'ten (yeni sürüm); /:id/duzenle: kademe 1'den.
+// /siparisler/teklifler/yeni ve /:id/duzenle: sayfa başından; /:id/teklif-ver: fiyat bölümünden (yeni sürüm).
 export function TeklifVer({ duzenle = false }: { duzenle?: boolean }) {
   const ham = useParams()['id'];
   const id = ham === undefined ? null : Number(ham);
@@ -142,11 +184,11 @@ export function TeklifVer({ duzenle = false }: { duzenle?: boolean }) {
     enabled: id !== null && Number.isInteger(id) && id > 0,
     refetchOnWindowFocus: false,
   });
-  if (id === null) return <Sayfa teklif={null} ilkKademe="1" />;
+  if (id === null) return <Sayfa teklif={null} yol={{}} />;
   if (teklif.isPending) return <DurumKutusu durum="yukleniyor" />;
   if (teklif.isError) return <DurumKutusu durum="hata" mesaj={hataIletisi(teklif.error, 'Teklif alınamadı')} yenile={() => { void teklif.refetch(); }} />;
   const t = teklif.data;
   if (duzenle && t.durum !== 'yeni') return <DurumKutusu durum="bos" mesaj="Talep yalnız ilk sürüm verilmeden düzenlenir." />;
   if (!duzenle && !surumVerilir(t)) return <DurumKutusu durum="bos" mesaj={`Bu teklife sürüm verilmez (${TEKLIF_DURUMU[t.durum].etiket}).`} />;
-  return <Sayfa key={t.id} teklif={t} ilkKademe={yolDurumu.kademe ?? (duzenle ? '1' : '3')} />;
+  return <Sayfa key={t.id} teklif={t} yol={duzenle ? yolDurumu : { bolum: 'fiyat', ...yolDurumu }} />;
 }
