@@ -155,6 +155,27 @@ describe('siparisler satış RFQ (3829 dilim 2a; gerçek PostgreSQL, gerçek gir
     assert.equal((await oku(yonetici, '/siparisler/rfq/999999')).statusCode, 404);
   });
 
+  test('eski sürümle iptal 409 ve RFQ değişmez; konudan aranır', async () => {
+    const r = await rfqAc({ konu: 'Deneme konu arama' });
+    const g = await gonder(yonetici, `/siparisler/rfq/${r.id}/guncelle`, { ...istek({ konu: 'Deneme konu arama 2' }), surum: r.surum });
+    assert.equal(g.statusCode, 200, g.body);
+    assert.equal((await gonder(yonetici, `/siparisler/rfq/${r.id}/iptal`, { surum: r.surum, neden: 'Eski sürüm' })).statusCode, 409);
+    const a = (await oku(yonetici, `/siparisler/rfq/${r.id}`)).json<RfqAyrintisi>();
+    assert.deepEqual([a.durum, a.iptalNedeni, a.surum], ['taslak', null, r.surum + 1]);
+    const liste = (await oku(yonetici, `/siparisler/rfq?ara=${encodeURIComponent('konu arama 2')}`)).json<RfqListesiCevabi>();
+    assert.deepEqual(liste.satirlar.map((s) => s.id), [r.id]);
+  });
+
+  test('kartsız kalemde listede olmayan birim 400; kartlı kaleme gönderilen birim yok sayılır', async () => {
+    const kartsiz = await gonder(yonetici, '/siparisler/rfq/ekle', istek({ kalemler: [{ malzemeNo: null, tanim: 'Deneme', miktar: '1', birim: 'deneme-yok' }] }));
+    assert.equal(kartsiz.statusCode, 400, kartsiz.body);
+    assert.match(kartsiz.body, /kalemler\.0\.birim/);
+    const kartinBirimi = (await rfqAc()).kalemler[0]?.birim ?? null;
+    const r = await rfqAc({ kalemler: [{ malzemeNo: mamulNo, tanim: 'Deneme', miktar: '1', birim: 'deneme-yok' }] });
+    assert.equal(r.kalemler[0]?.birim ?? null, kartinBirimi);
+    assert.notEqual(r.kalemler[0]?.birim, 'deneme-yok');
+  });
+
   test('göç: iptal nedeni yalnız iptalde dolu; teklife tek RFQ bağlanır; RFQ\'suz teklif açılır', async () => {
     const r = await rfqAc();
     await assert.rejects(o().sahip.sorgu("UPDATE siparisler_rfq SET iptal_nedeni = 'x' WHERE id = $1", [r.id]), /siparisler_rfq_iptal_nedenli/);
