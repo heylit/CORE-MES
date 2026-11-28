@@ -10,7 +10,7 @@ import { firmaKoduSecimi, numaraAl } from '../ayarlar/disari.ts';
 import { kisiAdlari } from '../kisiler/disari.ts';
 import { malzemeOzetleri, satisBirimleri } from '../malzemeler/disari.ts';
 import { firmaAdlari } from '../musteri-tedarikci/disari.ts';
-import { BIRIM_LISTEDE_YOK, FIRMA_YOK, NUMARA_UZUN, RFQ_YOK, aramaKalibi, rfqDuzenlemeReddi, rfqIptalReddi } from './kurallar.ts';
+import { BIRIM_LISTEDE_YOK, FIRMA_YOK, NUMARA_UZUN, RFQ_YOK, aramaKalibi, rfqDuzenlemeReddi, rfqIptalReddi, rfqMusteriReddi } from './kurallar.ts';
 import { rfqDegistiBildir } from './siparis-olaylari.ts';
 import * as sorgular from './sorgular.ts';
 import type { RfqAlanlari, RfqSatiri } from './sorgular.ts';
@@ -105,6 +105,8 @@ export async function rfqGuncelle(db: Db, kullanici: Kullanici, id: number, g: R
   const mevcut = await kilitle(db, id);
   const ret = rfqDuzenlemeReddi(mevcut.durum);
   if (ret !== null) throw gecersiz(ret);
+  const musteriRet = rfqMusteriReddi(mevcut.firma_id, g.firmaId);
+  if (musteriRet !== null) throw dogrulama(musteriRet, 'firmaId');
   await firmayiDenetle(db, g.firmaId, mevcut.firma_id);
   const kalemler = await kalemleriHazirla(db, g.kalemler);
   await surumluYaz(db, id, () => sorgular.rfqGuncelle(db, id, alanlar(g), g.surum, kullanici.id));

@@ -176,10 +176,13 @@ describe('3829 Satış RFQ', () => {
     ac('/siparisler/rfq/41/duzenle');
     const konu = await screen.findByLabelText(/^Konu/);
     expect((konu as HTMLInputElement).value).toBe('Deneme braket ailesi');
+    const musteri = screen.getByLabelText(/^Müşteri/) as HTMLInputElement;
+    expect([musteri.value, musteri.readOnly]).toEqual(['Deneme Musteri A', true]);
+    expect(screen.queryByRole('combobox', { name: /^Müşteri/ })).toBeNull();
     fireEvent.change(konu, { target: { value: 'Yeni konu' } });
     fireEvent.click(screen.getByRole('button', { name: 'Kaydet' }));
     await waitFor(() => expect(yazmalar(istekler)).toHaveLength(1));
-    expect(yazmalar(istekler)[0]?.govde).toMatchObject({ konu: 'Yeni konu', surum: 1 });
+    expect(yazmalar(istekler)[0]?.govde).toMatchObject({ konu: 'Yeni konu', surum: 1, firmaId: 7 });
     cleanup();
     sunucuKur(YAZAR, (yontem, yol) => (yontem === 'GET' && yol === '/siparisler/rfq/41' ? json(200, { ...RFQ, durum: 'degerlendirmede' }) : undefined));
     ac('/siparisler/rfq/41/duzenle');

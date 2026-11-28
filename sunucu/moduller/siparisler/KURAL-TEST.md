@@ -59,3 +59,4 @@
 | SIP-RFQ-1 (3829) satış RFQ numarası `siparisler.rfq-no` kalıbından, kayıt anında; teklif sayacından bağımsız | `rfq.test.ts` `RFQ açılır ...`, `numara ortak sayaçtan ...` |
 | SIP-RFQ-2 RFQ yalnız taslakken düzenlenir; teklife dönmüş, NO-GO ve iptal edilmiş RFQ iptal edilmez; iptal nedeni zorunlu | `kurallar.test.ts` `yalnız taslak düzenlenir ...`, `rfq.test.ts` `taslak düzenlenir ...` |
 | SIP-RFQ-3 RFQ okuma `siparisler.oku`, yazma `siparisler.yaz` (dilim 3'te RFQ yetkileri); bir RFQ'dan tek teklif (`siparisler_teklif_rfq_tek`) | `rfq.test.ts` `yetki: ...`, `göç: ...` |
+| SIP-RFQ-4 (3829 dilim 2b) açılmış RFQ'nun müşterisi değişmez; belge klasörü Ortak Dosyalar'da müşterinin "Satış RFQ" klasörü altında açılır, adı numara ve konudan, iptalde arşive kalkar | `kurallar.test.ts` `açılmış RFQ'nun müşterisi ...`, `rfq.test.ts` `açılmış RFQ'nun müşterisi ...`, `ortak-dosyalar/kayit-baglari.test.ts` `KB-5 ...` |

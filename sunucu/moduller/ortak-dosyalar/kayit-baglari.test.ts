@@ -13,6 +13,7 @@ import { denetimYaz } from '../denetim/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
+import { kayitKlasoruAc } from './kayit-klasorleri.ts';
 
 // Kart 3288-2: kaynak modülün olayı klasörü kayıtla aynı işlemde açar (kablolama.ts). Gerçek uçlar, gerçek PostgreSQL; ORN- veri.
 const PAROLA = 'dogru-parola-1';
@@ -169,5 +170,9 @@ describe('kayıt olayları klasör açar (kart 3288-2; gerçek PostgreSQL, gerç
     const iptal = await klasor('rfq', a.id);
     assert.deepEqual([iptal?.id, iptal?.arsiv], [ka?.id, true]);
     assert.equal((await klasor('rfq', b.id))?.arsiv, false);
+    // Klasörü hiç açılmamış iptal RFQ (kök sonradan açıldı, yeniden dene): klasör ilk açılışta arşivde açılır.
+    const z = { tur: 'rfq' as const, firma: { id: f.id, kod: null, ad: 'ORN' }, rfq: { id: 999001, no: 'RFQ-ORN-9', konu: 'ORN iptal', iptal: true } };
+    await o().vt.tx((db) => kayitKlasoruAc(db, kisiId, z));
+    assert.deepEqual([(await klasor('rfq', 999001))?.arsiv, (await klasor('rfq', 999001))?.ust_id], [true, satis?.id]);
   });
 });

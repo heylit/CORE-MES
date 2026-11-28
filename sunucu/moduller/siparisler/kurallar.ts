@@ -900,11 +900,16 @@ export function formToplamlari(araToplam: string, kdvHaric: string, kdvTutari: s
 // ---- Satış RFQ (3829) ----
 export const RFQ_YOK = 'RFQ bulunamadı.';
 export const RFQ_YALNIZ_TASLAK = 'RFQ yalnız taslakken düzenlenir.';
+export const RFQ_MUSTERI_DEGISMEZ = 'RFQ açıldıktan sonra müşterisi değişmez; yanlışsa iptal edip yeniden açın.';
 export const RFQ_IPTAL_EDILEMEZ = 'Bu RFQ iptal edilemez: teklife dönmüş, iptal edilmiş ya da NO-GO verilmiş.';
 
 // Taslak düzenlenir; teklife dönmüş, NO-GO verilmiş ya da iptal edilmiş RFQ iptal edilmez (müşteri vazgeçti, öbür aşamalarda olabilir).
 export function rfqDuzenlemeReddi(durum: RfqDurumu): string | null {
   return durum === 'taslak' ? null : RFQ_YALNIZ_TASLAK;
+}
+// 3829 dilim 2b: belge klasörü müşterinin altında açılır ve taşınmaz (Ortak Dosyalar UYUM-BORCU 10); müşteri ilk kayıtta sabitlenir.
+export function rfqMusteriReddi(mevcutFirmaId: number, yeniFirmaId: number): string | null {
+  return mevcutFirmaId === yeniFirmaId ? null : RFQ_MUSTERI_DEGISMEZ;
 }
 export function rfqIptalReddi(durum: RfqDurumu): string | null {
   return durum === 'teklife-dondu' || durum === 'no-go' || durum === 'iptal' ? RFQ_IPTAL_EDILEMEZ : null;

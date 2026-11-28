@@ -176,6 +176,16 @@ describe('siparisler satış RFQ (3829 dilim 2a; gerçek PostgreSQL, gerçek gir
     assert.notEqual(r.kalemler[0]?.birim, 'deneme-yok');
   });
 
+  test("açılmış RFQ'nun müşterisi değişmez (belge klasörü taşınmaz): başka müşteriyle güncelleme 400, kayıt değişmez", async () => {
+    const r = await rfqAc();
+    const baska = await firmaAc('musteri');
+    const c = await gonder(yonetici, `/siparisler/rfq/${r.id}/guncelle`, { ...istek({ firmaId: baska }), surum: r.surum });
+    assert.equal(c.statusCode, 400, c.body);
+    assert.match(c.body, /firmaId/);
+    const a = (await oku(yonetici, `/siparisler/rfq/${r.id}`)).json<RfqAyrintisi>();
+    assert.deepEqual([a.firmaId, a.surum], [musteriId, r.surum]);
+  });
+
   test('göç: iptal nedeni yalnız iptalde dolu; teklife tek RFQ bağlanır; RFQ\'suz teklif açılır', async () => {
     const r = await rfqAc();
     await assert.rejects(o().sahip.sorgu("UPDATE siparisler_rfq SET iptal_nedeni = 'x' WHERE id = $1", [r.id]), /siparisler_rfq_iptal_nedenli/);

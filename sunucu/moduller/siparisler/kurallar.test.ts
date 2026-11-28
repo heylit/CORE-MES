@@ -14,7 +14,7 @@ import {
   KAPANIS_GEREKCESI, kapanisReddi, BAGLI_ACIK_TALEP, bagliTalepReddi, teklifFiyatsiz,
 } from './kurallar.ts';
 import type { DenemeKalemi, DenemeSonucu } from './kurallar.ts';
-import { RFQ_IPTAL_EDILEMEZ, RFQ_YALNIZ_TASLAK, rfqDuzenlemeReddi, rfqIptalReddi } from './kurallar.ts';
+import { RFQ_IPTAL_EDILEMEZ, RFQ_MUSTERI_DEGISMEZ, RFQ_YALNIZ_TASLAK, rfqDuzenlemeReddi, rfqIptalReddi, rfqMusteriReddi } from './kurallar.ts';
 import { RFQ_DURUMLARI } from '#paylasilan/sozlesme/siparisler-rfq.ts';
 
 describe('siparisler kuralları (saf)', () => {
@@ -602,5 +602,9 @@ describe('3829 satış RFQ geçişleri', () => {
       assert.equal(rfqDuzenlemeReddi(d), d === 'taslak' ? null : RFQ_YALNIZ_TASLAK, d);
       assert.equal(rfqIptalReddi(d), ['teklife-dondu', 'no-go', 'iptal'].includes(d) ? RFQ_IPTAL_EDILEMEZ : null, d);
     }
+  });
+  test('açılmış RFQ\'nun müşterisi değişmez (belge klasörü taşınmaz)', () => {
+    assert.equal(rfqMusteriReddi(7, 7), null);
+    assert.equal(rfqMusteriReddi(7, 8), RFQ_MUSTERI_DEGISMEZ);
   });
 });
