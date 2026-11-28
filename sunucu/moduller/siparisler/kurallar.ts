@@ -3,6 +3,7 @@ import type { FirmaTuru } from '#paylasilan/sozlesme/musteri-tedarikci.ts';
 import { ISKONTO_ONAY_ESIGI, TERMIN_ARALIKLARI, teklifFormuIcerikSemasi, teklifFormuKurumSemasi, teklifFormuMetniSemasi, terminYerlesimi, type TerminAraligi, type TerminYerlesimi } from '#paylasilan/sozlesme/siparisler.ts';
 import type { KarsilamaYolu, TeklifFormuDili, TeklifFormuIcerigi, TeklifFormuKurumu, TeklifFormuMetni } from '#paylasilan/sozlesme/siparisler.ts';
 import { BITEN_EMIR_DURUMLARI, type EmirDurumu } from '#paylasilan/sozlesme/uretim-emirleri.ts';
+import type { RfqDurumu } from '#paylasilan/sozlesme/siparisler-rfq.ts';
 import type {
   AdetCarpani, AdetDenemesiSatiri, MaliyetKalemi, PlanBloguTuru, PlanSeridi, Siparis, SiparisAyrintisi, SiparisDurumu, TeklifAyrintiCevabi, TeklifAyrintisi, TeklifDurumu, TeklifSatiri, TerminDenemesiCevabi,
   TerminDenemesiKalemi,
@@ -894,4 +895,17 @@ export function formToplamlari(araToplam: string, kdvHaric: string, kdvTutari: s
     iskontoTutari: metin(kurus(araToplam) - kurus(kdvHaric)),
     genelToplam: metin(kurus(kdvHaric) + kurus(kdvTutari)),
   };
+}
+
+// ---- Satış RFQ (3829) ----
+export const RFQ_YOK = 'RFQ bulunamadı.';
+export const RFQ_YALNIZ_TASLAK = 'RFQ yalnız taslakken düzenlenir.';
+export const RFQ_IPTAL_EDILEMEZ = 'Bu RFQ iptal edilemez: teklife dönmüş, iptal edilmiş ya da NO-GO verilmiş.';
+
+// Taslak düzenlenir; teklife dönmüş, NO-GO verilmiş ya da iptal edilmiş RFQ iptal edilmez (müşteri vazgeçti, öbür aşamalarda olabilir).
+export function rfqDuzenlemeReddi(durum: RfqDurumu): string | null {
+  return durum === 'taslak' ? null : RFQ_YALNIZ_TASLAK;
+}
+export function rfqIptalReddi(durum: RfqDurumu): string | null {
+  return durum === 'teklife-dondu' || durum === 'no-go' || durum === 'iptal' ? RFQ_IPTAL_EDILEMEZ : null;
 }

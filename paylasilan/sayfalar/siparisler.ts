@@ -14,12 +14,14 @@ export const SIPARISLER_IKINCI_MENU = {
     {
       maddeler: [
         { anahtar: 'siparisler', baslik: 'Satış siparişleri', yol: '/siparisler', simge: 'list', islem: 'siparisler.oku', okur: ['/siparisler', '/musteri-tedarikci/firmalar/secim'] },
+        { anahtar: 'rfq', baslik: 'Satış RFQ', yol: '/siparisler/rfq', simge: 'mail', islem: 'siparisler.oku', okur: ['/siparisler/rfq'] },
         { anahtar: 'teklifler', baslik: 'Teklifler', yol: '/siparisler/teklifler', simge: 'edit', islem: 'siparisler.oku', okur: ['/siparisler/teklifler', '/musteri-tedarikci/firmalar/secim'] },
       ],
     },
     {
       baslik: 'Yeni kayıt',
       maddeler: [
+        { anahtar: 'yeni-rfq', baslik: 'Yeni RFQ', yol: '/siparisler/rfq/yeni', simge: 'plus', islem: 'siparisler.yaz' },
         { anahtar: 'yeni-teklif', baslik: 'Yeni teklif', yol: '/siparisler/teklifler/yeni', simge: 'plus', islem: 'siparisler.yaz' },
         { anahtar: 'yeni-siparis', baslik: 'Yeni sipariş', yol: '/siparisler/yeni', simge: 'plus', islem: 'siparisler.yaz' },
         { anahtar: 'toplu-yukleme', baslik: 'Toplu yükleme', yol: '/siparisler/toplu-yukleme', simge: 'upload', islem: 'siparisler.toplu-yukle' },

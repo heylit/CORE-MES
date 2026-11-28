@@ -11,6 +11,11 @@ export const SIPARISLER_AYARLARI = {
     modul: 'siparisler', tur: 'numara', varsayilan: 'TK-{YYYY}-{SAYAC:3}', alanlar: ['FIRMA'], enUzun: 16, baslik: 'Satış teklifi numarası',
     aciklama: NUMARA_ACIKLAMASI,
   },
+  // 3829: satış RFQ numarası; kayıt anında verilir (belge klasörü numarayla açılır).
+  'siparisler.rfq-no': {
+    modul: 'siparisler', tur: 'numara', varsayilan: 'RFQ-{YYYY}-{SAYAC:3}', alanlar: ['FIRMA'], enUzun: 16, baslik: 'Satış RFQ numarası',
+    aciklama: NUMARA_ACIKLAMASI,
+  },
   // Varsayılan kapalı (291 a): kural Siparişler'de uygulanır; burada yalnız kayıt vardır.
   'siparisler.iskonto-dort-goz': {
     modul: 'siparisler', tur: 'boolean', varsayilan: false, baslik: 'Teklif iskontosunda dört göz',

@@ -56,3 +56,6 @@
 | SIP-TY-3 hata satıra ve sütuna yazılır; eski revizyon, var olan sipariş (SIP-08), adet birimde kesir, iki yıldan eski tarih, satır sınırı reddedilir | `toplu-kurallar.test.ts` `eski revizyon ...`, `toplu-yukleme.test.ts` `denetle: hatalar ...` |
 | SIP-TY-4 hepsi ya da hiçbiri: tek hatalı satırda hiçbir sipariş yazılmaz | `toplu-kurallar.test.ts` `hata varken ...`, `toplu-yukleme.test.ts` `yükle: hatalı satır varken ...` |
 | SIP-TY-5 siparişler taslak (3455-S4 a), toplu yüklemeye bağlı (`siparisler_siparis_toplu_musteri_no`), Logo işareti gönderim değil (3455-logo c), onay bildirimi gitmez; aynı dosya ikinci kez girmez; eşzamanlı iki yükleme tek kez açar | `toplu-yukleme.test.ts` `yükle: siparişler taslak ...`, `eşzamanlı iki aynı yükleme ...`, `göç: ...` |
+| SIP-RFQ-1 (3829) satış RFQ numarası `siparisler.rfq-no` kalıbından, kayıt anında; teklif sayacından bağımsız | `rfq.test.ts` `RFQ açılır ...`, `numara ortak sayaçtan ...` |
+| SIP-RFQ-2 RFQ yalnız taslakken düzenlenir; teklife dönmüş, NO-GO ve iptal edilmiş RFQ iptal edilmez; iptal nedeni zorunlu | `kurallar.test.ts` `yalnız taslak düzenlenir ...`, `rfq.test.ts` `taslak düzenlenir ...` |
+| SIP-RFQ-3 RFQ okuma `siparisler.oku`, yazma `siparisler.yaz` (dilim 3'te RFQ yetkileri); bir RFQ'dan tek teklif (`siparisler_teklif_rfq_tek`) | `rfq.test.ts` `yetki: ...`, `göç: ...` |

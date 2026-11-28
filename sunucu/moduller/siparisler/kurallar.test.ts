@@ -14,6 +14,8 @@ import {
   KAPANIS_GEREKCESI, kapanisReddi, BAGLI_ACIK_TALEP, bagliTalepReddi, teklifFiyatsiz,
 } from './kurallar.ts';
 import type { DenemeKalemi, DenemeSonucu } from './kurallar.ts';
+import { RFQ_IPTAL_EDILEMEZ, RFQ_YALNIZ_TASLAK, rfqDuzenlemeReddi, rfqIptalReddi } from './kurallar.ts';
+import { RFQ_DURUMLARI } from '#paylasilan/sozlesme/siparisler-rfq.ts';
 
 describe('siparisler kuralları (saf)', () => {
   test('termin dağılımı (kart 1773): eksi gecikmiş, sınırlar kapalı; her aralık sırayla ve boşu sıfırla gelir', () => {
@@ -592,4 +594,13 @@ test('3637: Siparişe uygula yalnız siparişe dönmüş teklifte, kabul edilen 
   assert.equal(siparisUygulaReddi(t, 2, 1), UYGULA_KABULSUZ);
   assert.equal(siparisUygulaReddi({ ...t, durum: 'kabul', siparisId: null }, 3, null), UYGULA_SIPARIS_YOK);
   assert.equal(siparisUygulaReddi({ ...t, siparisId: null }, 3, null), UYGULA_SIPARIS_YOK);
+});
+
+describe('3829 satış RFQ geçişleri', () => {
+  test('yalnız taslak düzenlenir; teklife dönmüş, NO-GO ve iptal edilmiş RFQ iptal edilmez', () => {
+    for (const d of RFQ_DURUMLARI) {
+      assert.equal(rfqDuzenlemeReddi(d), d === 'taslak' ? null : RFQ_YALNIZ_TASLAK, d);
+      assert.equal(rfqIptalReddi(d), ['teklife-dondu', 'no-go', 'iptal'].includes(d) ? RFQ_IPTAL_EDILEMEZ : null, d);
+    }
+  });
 });
