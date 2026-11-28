@@ -1,4 +1,4 @@
-/* Değişiklik yönetimi: Görevlerim, Değişiklikler ve talep detayı. Ortak parçaların (aşama şeridi, künye, imza) stili ortak/ortak.css'tedir. */
+/* Değişiklik yönetimi: Görevlerim, Değişiklikler ve talep detayı. Ortak parçaların (künye, imza) stili ortak/ortak.css'tedir; aşama şeridi ortak arayüzdedir. */
 .tc-dy { display: flex; flex-direction: column; gap: var(--b-4); min-width: 0; }
 .tc-dy-soluk { color: var(--muted); }
 .tc-dy-kucuk { font-size: var(--yazi-s); }

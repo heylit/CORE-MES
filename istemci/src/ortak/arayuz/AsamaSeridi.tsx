@@ -1,4 +1,4 @@
-import './ortak.css';
+import './asama-seridi.css';
 
 interface Ozellikler {
   etiket: string;
@@ -12,20 +12,20 @@ interface Ozellikler {
   durdu?: number | null;
 }
 
-// Prototipin stages şeridi: biten, sıradaki ve gerekmeyen aşamalar tek satırda.
+// Süreç aşamaları şeridi: biten, sıradaki, duran ve gerekmeyen aşamalar tek satırda; birden çok modül kullanır.
 export function AsamaSeridi({ etiket, asamalar, sira, bilgi = [], atlanan = [], durdu = null }: Ozellikler) {
   return (
-    <ol className="dy-asamalar" aria-label={etiket}>
+    <ol className="tc-asamalar" aria-label={etiket}>
       {asamalar.map((ad, i) => {
         const sonra = durdu !== null && i > durdu;
         const atlandi = atlanan.includes(i) || sonra;
         const hal = i === durdu ? 'durdu' : i < sira ? 'bitti' : i === sira && durdu === null ? 'sirada' : 'bekliyor';
         const alt = bilgi[i] ?? (sonra ? 'Yapılmadı' : atlandi ? 'Gerekmedi' : hal === 'sirada' ? 'Sırada' : null);
         return (
-          <li key={ad} className={`dy-asama dy-asama-${hal}${atlandi ? ' dy-asama-atlandi' : ''}`}
+          <li key={ad} className={`tc-asama tc-asama-${hal}${atlandi ? ' tc-asama-atlandi' : ''}`}
             aria-current={hal === 'sirada' || hal === 'durdu' ? 'step' : undefined}>
-            <span className="dy-asama-ad">{ad}</span>
-            <span className="dy-asama-bilgi">{alt ?? ' '}</span>
+            <span className="tc-asama-ad">{ad}</span>
+            <span className="tc-asama-bilgi">{alt ?? ' '}</span>
           </li>
         );
       })}
