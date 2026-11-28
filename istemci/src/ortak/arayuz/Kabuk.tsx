@@ -428,6 +428,7 @@ export function Kabuk({
   // yazmasın. Kapalı sayfa kişinindir; adı kalır, içerik "kapalı" der.
   const baslik = konum.pathname === '/' ? ANA_SAYFA_BASLIGI
     : konum.pathname === PROFIL_YOLU || konum.pathname.startsWith(`${PROFIL_YOLU}/`) ? 'Profilim'
+      : konum.pathname === AKIS_HARITASI.yol ? AKIS_HARITASI.baslik
       : tumSayfalar.find((s) => s.yol === sayfaYolu)?.baslik ?? UYGULAMA_ADI;
 
   // Menü yalnız kullanıcının gördüğü sayfada açılır; hiç maddesi kalmayan menü yoktur. Cihazın sade görünüm tercihi

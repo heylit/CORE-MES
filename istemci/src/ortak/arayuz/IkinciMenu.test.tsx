@@ -420,6 +420,7 @@ describe('Kabuk: ana menü sayısı', () => {
         </MemoryRouter>,
       );
       expect(anaMenu().getByRole('link', { name: 'Akış haritası' }).getAttribute('href')).toBe('/is-akisi');
+      expect(screen.getAllByText('Akış haritası').some((o) => o.closest('header') !== null)).toBe(true);
       const harita = within(screen.getByRole('region', { name: 'Örnek' }));
       const is = await waitFor(() => harita.getByRole('link', { name: '1. İş, 130 bekleyen' }));
       expect(is.getAttribute('href')).toBe('/stok/is');
