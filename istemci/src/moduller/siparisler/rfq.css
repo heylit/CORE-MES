@@ -1,0 +1,13 @@
+/* 3829: satış RFQ kaydı; bilgi listesi 768 altında iki, 480 altında tek sütun. */
+.tc-sp-rfq-bilgi { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--b-3) var(--b-4); margin: 0; }
+.tc-sp-rfq-bilgi div { display: grid; gap: var(--b-1); min-width: 0; }
+.tc-sp-rfq-bilgi dt { color: var(--muted); font-size: var(--yazi-xs); }
+.tc-sp-rfq-bilgi dd { margin: 0; overflow-wrap: anywhere; }
+.tc-sp-rfq-aciklama { margin: var(--b-3) 0 0; white-space: pre-line; overflow-wrap: anywhere; }
+@media (max-width: 767px) {
+  .tc-sp-rfq-bilgi { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 479px) {
+  .tc-sp-rfq-bilgi { grid-template-columns: minmax(0, 1fr); }
+}
+.tc-sp-rfq-cubuk-hata { margin: 0 auto 0 0; color: var(--stop); font-weight: 700; }

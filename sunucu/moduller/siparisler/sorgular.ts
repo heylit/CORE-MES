@@ -3,6 +3,7 @@ import { siralamaSql } from '#cekirdek/liste.ts';
 import type { Dilim, SiralamaIstegi, SiralamaTanimi } from '#cekirdek/liste.ts';
 import { zamanMetni } from '#cekirdek/zaman.ts';
 import type { KarsilamaYolu, SiparisDurumu, TeklifArsivNedeni, TeklifDurumu, TeklifFormuMetni, TerminYerlesimi } from '#paylasilan/sozlesme/siparisler.ts';
+import type { RfqDurumu } from '#paylasilan/sozlesme/siparisler-rfq.ts';
 import type { EmirTuru } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { MALZEME_KARTI_IZ_YOLU, malzemeKartiIzParametreleri, type MalzemeKartiAnahtari, type MalzemeKartiIzi } from '#paylasilan/malzeme-karti-izi.ts';
 
@@ -1238,4 +1239,107 @@ export async function topluYuklemeEkle(db: Db, y: { yukleyenId: number; dosyaAdi
 // Yeni açılmış taslak siparişe yükleme bağı ve Logo işareti; sürüm değişmez (açılışın parçasıdır).
 export function topluIsaretle(db: Db, id: number, yuklemeId: number, logoBaglanacak: boolean): Promise<unknown> {
   return db.sorgu('UPDATE siparisler_siparis SET toplu_yukleme_id = $2, logo_baglanacak = $3 WHERE id = $1 AND durum = \'taslak\'', [id, yuklemeId, logoBaglanacak]);
+}
+
+// ---- Satış RFQ (3829) ----
+
+export interface RfqSatiri {
+  id: number; no: string; durum: RfqDurumu; firma_id: number; firma_kodu: string | null; konu: string; ilgili_kisi: string | null;
+  istenen_tarih: string | null; son_tarih: string | null; para_birimi: string; aciklama: string | null; iptal_nedeni: string | null;
+  kalem_sayisi: number; teklif_id: number | null; teklif_no: string | null; olusturan_id: number; olusturma: string; guncelleme: string | null; surum: number;
+}
+
+const RFQ_SECIMI = `SELECT r.id, r.no, r.durum, r.firma_id, r.firma_kodu, r.konu, r.ilgili_kisi, r.istenen_tarih, r.son_tarih, r.para_birimi, r.aciklama,
+                           r.iptal_nedeni, (SELECT count(*) FROM siparisler_rfq_kalemi k WHERE k.rfq_id = r.id)::int AS kalem_sayisi,
+                           t.id AS teklif_id, t.no AS teklif_no, r.olusturan_id, ${zamanMetni('r.olusturma')} AS olusturma,
+                           ${zamanMetni('r.guncelleme')} AS guncelleme, r.surum
+                      FROM siparisler_rfq r LEFT JOIN siparisler_teklif t ON t.rfq_id = r.id`;
+
+export type RfqSiralamasi = 'no' | 'olusturma';
+export const RFQ_SIRALAMASI: SiralamaTanimi<RfqSiralamasi> = {
+  sutunlar: { no: 'r.no', olusturma: 'r.olusturma' },
+  ikincil: 'r.id',
+  varsayilan: { sutun: 'r.olusturma', yon: 'azalan' },
+};
+
+const RFQ_KOSULU = `WHERE ($1::text IS NULL OR r.no ILIKE $1 OR r.konu ILIKE $1) AND ($2::text IS NULL OR r.durum = $2)`;
+export interface RfqSuzgeci { kalip: string | null; durum: RfqDurumu | null }
+
+export async function rfqSay(db: Db, s: RfqSuzgeci): Promise<number> {
+  const satir = await db.tek<{ toplam: number }>(`SELECT count(*)::int AS toplam FROM siparisler_rfq r ${RFQ_KOSULU}`, [s.kalip, s.durum]);
+  return satir?.toplam ?? 0;
+}
+
+export function rfqSatirlari(db: Db, s: RfqSuzgeci, siralama: SiralamaIstegi<RfqSiralamasi>, dilim: Dilim): Promise<RfqSatiri[]> {
+  return db.sorgu<RfqSatiri>(
+    `${RFQ_SECIMI} ${RFQ_KOSULU} ORDER BY ${siralamaSql(RFQ_SIRALAMASI, siralama)} LIMIT $3 OFFSET $4`,
+    [s.kalip, s.durum, dilim.sinir, dilim.atla],
+  );
+}
+
+export function rfqGetir(db: Db, id: number): Promise<RfqSatiri | null> {
+  return db.tek<RfqSatiri>(`${RFQ_SECIMI} WHERE r.id = $1`, [id]);
+}
+
+export async function rfqNoVarMi(db: Db, no: string): Promise<boolean> {
+  return (await db.tek('SELECT 1 AS var FROM siparisler_rfq WHERE no = $1', [no])) !== null;
+}
+
+export async function rfqVarMi(db: Db, id: number): Promise<boolean> {
+  return (await db.tek('SELECT 1 AS var FROM siparisler_rfq WHERE id = $1', [id])) !== null;
+}
+
+export function rfqKilitle(db: Db, id: number): Promise<{ durum: RfqDurumu; firma_id: number; surum: number } | null> {
+  return db.tek<{ durum: RfqDurumu; firma_id: number; surum: number }>('SELECT durum, firma_id, surum FROM siparisler_rfq WHERE id = $1 FOR UPDATE', [id]);
+}
+
+export interface RfqAlanlari {
+  firmaId: number; firmaKodu?: string | null; konu: string; ilgiliKisi: string | null; istenenTarih: string | null; sonTarih: string | null;
+  paraBirimi: string; aciklama: string | null;
+}
+
+export async function rfqEkle(db: Db, no: string, a: RfqAlanlari, kisiId: number): Promise<number> {
+  const satir = await db.tek<{ id: number }>(
+    `INSERT INTO siparisler_rfq (no, firma_id, firma_kodu, konu, ilgili_kisi, istenen_tarih, son_tarih, para_birimi, aciklama, olusturan_id)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING id`,
+    [no, a.firmaId, a.firmaKodu ?? null, a.konu, a.ilgiliKisi, a.istenenTarih, a.sonTarih, a.paraBirimi, a.aciklama, kisiId],
+  );
+  if (satir === null) throw new Error('RFQ eklenemedi');
+  return satir.id;
+}
+
+export function rfqGuncelle(db: Db, id: number, a: RfqAlanlari, surum: number, kisiId: number): Promise<{ id: number } | null> {
+  return db.tek<{ id: number }>(
+    `UPDATE siparisler_rfq
+        SET firma_id = $2, konu = $3, ilgili_kisi = $4, istenen_tarih = $5, son_tarih = $6, para_birimi = $7, aciklama = $8,
+            guncelleyen_id = $9, guncelleme = now(), surum = surum + 1
+      WHERE id = $1 AND surum = $10 AND durum = 'taslak' RETURNING id`,
+    [id, a.firmaId, a.konu, a.ilgiliKisi, a.istenenTarih, a.sonTarih, a.paraBirimi, a.aciklama, kisiId, surum],
+  );
+}
+
+export function rfqIptalEt(db: Db, id: number, neden: string, surum: number, kisiId: number): Promise<{ id: number } | null> {
+  return db.tek<{ id: number }>(
+    `UPDATE siparisler_rfq SET durum = 'iptal', iptal_nedeni = $2, guncelleyen_id = $3, guncelleme = now(), surum = surum + 1
+      WHERE id = $1 AND surum = $4 RETURNING id`,
+    [id, neden, kisiId, surum],
+  );
+}
+
+export interface RfqKalemSatiri { id: number; sira: number; malzeme_no: number | null; tanim: string; miktar: string; birim: string | null }
+
+export function rfqKalemleri(db: Db, rfqId: number): Promise<RfqKalemSatiri[]> {
+  return db.sorgu<RfqKalemSatiri>('SELECT id, sira, malzeme_no, tanim, miktar, birim FROM siparisler_rfq_kalemi WHERE rfq_id = $1 ORDER BY sira', [rfqId]);
+}
+
+export async function rfqKalemleriniYaz(
+  db: Db, rfqId: number, kalemler: readonly { malzemeNo: number | null; tanim: string; miktar: string; birim: string | null }[],
+): Promise<void> {
+  await db.sorgu('DELETE FROM siparisler_rfq_kalemi WHERE rfq_id = $1', [rfqId]);
+  await db.sorgu(
+    `INSERT INTO siparisler_rfq_kalemi (rfq_id, sira, malzeme_no, tanim, miktar, birim)
+     SELECT $1, k.sira, k.malzeme_no, k.tanim, k.miktar, k.birim
+       FROM unnest($2::int[], $3::int[], $4::text[], $5::numeric[], $6::text[]) AS k (sira, malzeme_no, tanim, miktar, birim)`,
+    [rfqId, kalemler.map((_, i) => i + 1), kalemler.map((k) => k.malzemeNo), kalemler.map((k) => k.tanim), kalemler.map((k) => k.miktar), kalemler.map((k) => k.birim)],
+  );
 }

@@ -1,0 +1,316 @@
+import { useRef, useState } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { Link, useNavigate, useParams } from 'react-router-dom';
+import type { RfqAyrintisi, RfqEkleGovdesi } from '#paylasilan/sozlesme/siparisler-rfq.ts';
+import type { BirimSecenekleriCevabi } from '#paylasilan/sozlesme/siparisler.ts';
+import { AsamaSeridi, CokSatir, Dugme, DurumKutusu, FormPenceresi, Girdi, Kart, Rozet, Secim, Tablo, useBildirim, type Sutun } from '../../ortak/arayuz/index.ts';
+import { api, hataIletisi } from '../../ortak/veri/api.ts';
+import { FirmaKoduSecimi, kayitliKodIpucu, useFirmaKodlari } from '../../ortak/veri/firma-kodlari.tsx';
+import { useForm, useHataOdagi, type AlanHatalari } from '../../ortak/veri/form.ts';
+import { anahtarlar } from './anahtarlar.ts';
+import type { SecilenFirma } from './FirmaSecici.tsx';
+import { GonderimHatasi } from './GonderimHatasi.tsx';
+import { BELIRSIZ_SAYI, belirsizSayi, bosYap, girdiMetni, miktarMetni, paraBirimiSecenekleri, sayiGirdisi, tarihMetni, zamanMetni } from './gorunum.ts';
+import { KalemTanimi } from './KalemTanimi.tsx';
+import { secilenKartMetni, type SecilenKart } from './MalzemeSecici.tsx';
+import { MusteriArama } from './MusteriArama.tsx';
+import { RFQ_ASAMALARI, RFQ_DURUMU, rfqSeridi } from './rfq-gorunum.ts';
+import { SayfaBasligi } from './SayfaBasligi.tsx';
+import { eskiyseYenile, useKorumaliGonderim, useYazabilir } from './yazma.ts';
+import './siparisler.css';
+import './rfq.css';
+
+interface KalemDegeri { anahtar: number; kart: SecilenKart | null; tanim: string; miktar: string; birim: string }
+interface Degerler {
+  firma: SecilenFirma | null;
+  konu: string;
+  ilgiliKisi: string;
+  istenenTarih: string;
+  sonTarih: string;
+  paraBirimi: string;
+  aciklama: string;
+  kalemler: KalemDegeri[];
+}
+
+let kalemSayaci = 0;
+const bosKalem = (): KalemDegeri => ({ anahtar: ++kalemSayaci, kart: null, tanim: '', miktar: '', birim: 'adet' });
+
+function ilkDegerler(r: RfqAyrintisi | null): Degerler {
+  if (r === null) return { firma: null, konu: '', ilgiliKisi: '', istenenTarih: '', sonTarih: '', paraBirimi: 'TRY', aciklama: '', kalemler: [bosKalem()] };
+  return {
+    firma: { id: r.firmaId, ad: r.firmaAd ?? `Firma ${r.firmaId}` },
+    konu: r.konu,
+    ilgiliKisi: r.ilgiliKisi ?? '',
+    istenenTarih: r.istenenTarih ?? '',
+    sonTarih: r.sonTarih ?? '',
+    paraBirimi: r.paraBirimi,
+    aciklama: r.aciklama ?? '',
+    kalemler: r.kalemler.map((k) => ({
+      anahtar: ++kalemSayaci,
+      kart: k.malzemeNo === null ? null : { no: k.malzemeNo, kod: k.malzemeKodu, ad: k.tanim, birim: k.birim, aciklamalar: [], yerlilikOrani: null },
+      tanim: k.tanim,
+      miktar: girdiMetni(k.miktar),
+      birim: k.malzemeNo === null ? (k.birim ?? '') : '',
+    })),
+  };
+}
+
+function dogrula(d: Degerler): AlanHatalari {
+  const hata: AlanHatalari = {};
+  if (d.firma === null) hata['firma'] = 'Müşteri seçin.';
+  if (d.konu.trim() === '') hata['konu'] = 'Konu zorunlu.';
+  d.kalemler.forEach((k, i) => {
+    if (k.kart === null && k.tanim.trim() === '') hata[`kalemler.${i}.tanim`] = 'Malzeme seçin ya da tanımı yazın.';
+    if (k.miktar.trim() === '') hata[`kalemler.${i}.miktar`] = 'Miktar zorunlu.';
+    else if (belirsizSayi(k.miktar)) hata[`kalemler.${i}.miktar`] = BELIRSIZ_SAYI;
+  });
+  return hata;
+}
+
+const alanEsle = (alan: string): string => (alan === 'firmaId' ? 'firma' : alan.replace(/^(kalemler\.\d+)\.malzemeNo$/, '$1.kart'));
+const kalemAdi = (yol: string): string | null => { const i = /^kalemler\.(\d+)\./.exec(yol)?.[1]; return i === undefined ? null : `Kalem ${String(Number(i) + 1)}`; };
+
+function govdeKur(d: Degerler) {
+  return {
+    firmaId: d.firma?.id ?? 0,
+    konu: d.konu.trim(),
+    ilgiliKisi: bosYap(d.ilgiliKisi),
+    istenenTarih: d.istenenTarih === '' ? null : d.istenenTarih,
+    sonTarih: d.sonTarih === '' ? null : d.sonTarih,
+    paraBirimi: d.paraBirimi.trim().toUpperCase(),
+    aciklama: bosYap(d.aciklama),
+    kalemler: d.kalemler.map((k) => ({
+      malzemeNo: k.kart?.no ?? null, tanim: k.tanim.trim() || (k.kart?.ad ?? ''), miktar: sayiGirdisi(k.miktar), birim: k.kart === null ? bosYap(k.birim) : null,
+    })),
+  } satisfies RfqEkleGovdesi;
+}
+
+function useRfq(id: number | null) {
+  return useQuery({
+    queryKey: anahtarlar.rfq(id ?? 0),
+    queryFn: () => api.get<RfqAyrintisi>(`/siparisler/rfq/${String(id)}`),
+    enabled: id !== null && Number.isInteger(id) && id > 0,
+  });
+}
+const idOku = (ham: string | undefined): number | null => (ham === undefined ? null : Number(ham));
+
+// 3829 dilim 2a: RFQ girişi (müşteri, konu, tarihler, kalemler). Belgeler dilim 2b'de, değerlendirme dilim 3'te gelir.
+function Form({ rfq }: { rfq: RfqAyrintisi | null }) {
+  const gezin = useNavigate();
+  const istemci = useQueryClient();
+  const { bildir } = useBildirim();
+  const ekle = useKorumaliGonderim();
+  const [acilisSurumu] = useState(rfq?.surum ?? null);
+  const birimler = useQuery({
+    queryKey: anahtarlar.birimSecenekleri,
+    queryFn: () => api.get<BirimSecenekleriCevabi>('/siparisler/birim-secenekleri'),
+    staleTime: 5 * 60_000,
+  });
+  const { varsayilan: varsayilanFirmaKodu } = useFirmaKodlari();
+  const [secilenFirmaKodu, firmaKoduYaz] = useState<string | null>(null);
+  const firmaKodu = rfq === null ? (secilenFirmaKodu ?? varsayilanFirmaKodu) : rfq.firmaKodu;
+
+  const form = useForm<Degerler, RfqAyrintisi>({
+    ilk: ilkDegerler(rfq),
+    dogrula,
+    alanEsle,
+    hataIletisi: 'RFQ kaydedilemedi.',
+    kaydet: (d) => {
+      const govde = govdeKur(d);
+      if (rfq === null || acilisSurumu === null) return ekle<RfqAyrintisi>('/siparisler/rfq/ekle', firmaKodu === null ? govde : { ...govde, firmaKodu });
+      return api.post<RfqAyrintisi>(`/siparisler/rfq/${String(rfq.id)}/guncelle`, { ...govde, surum: acilisSurumu });
+    },
+    basarili: (cevap) => {
+      istemci.setQueryData(anahtarlar.rfq(cevap.id), cevap);
+      void istemci.invalidateQueries({ queryKey: anahtarlar.rfqListeleri });
+      bildir('tamam', rfq === null ? `${cevap.no} açıldı.` : `${cevap.no} güncellendi.`);
+      void gezin(`/siparisler/rfq/${String(cevap.id)}`, { replace: true });
+    },
+    hatada: (hata) => { if (rfq !== null) eskiyseYenile(istemci, anahtarlar.rfq(rfq.id), hata); },
+  });
+  const d = form.degerler;
+  const kok = useRef<HTMLFormElement>(null);
+  useHataOdagi(form.hataNo, kok);
+  // Yapışkan çubukta yalnız sayı: hata listesi formun akışında durur, çubuk uzayıp alanları örtmez.
+  const hataSayisi = Object.keys(form.hatalar).length;
+  const kalemDegistir = (i: number, yama: Partial<KalemDegeri>) => form.degistir({ kalemler: d.kalemler.map((k, j) => (j === i ? { ...k, ...yama } : k)) });
+  const birimSecenekleri = (secili: string) => {
+    const liste = (birimler.data?.birimler ?? []).map((b) => ({ deger: b.kod, baslik: b.kod }));
+    if (secili !== '' && !liste.some((b) => b.deger === secili)) liste.unshift({ deger: secili, baslik: secili });
+    return liste;
+  };
+  const geriYol = rfq === null ? '/siparisler/rfq' : `/siparisler/rfq/${String(rfq.id)}`;
+
+  return (
+    <section className="tc-sp">
+      <SayfaBasligi
+        baslik={rfq === null ? 'Yeni satış RFQ' : `RFQ düzenle: ${rfq.no}`}
+        alt="Müşterinin teklif isteği: müşteri, konu, tarihler ve kalemler. Numara kayıtta verilir."
+        geriYol={geriYol}
+        geriMetni={rfq === null ? 'RFQ listesine dön' : "RFQ'ya dön"}
+      />
+      <form ref={kok} className="tc-sp-form" onSubmit={form.gonder} noValidate aria-label="RFQ">
+        <Kart baslik="Müşteri ve konu">
+          <div className="tc-sp-izgara">
+            <MusteriArama deger={d.firma} degistir={(f) => form.degistir({ firma: f })} {...(form.hata('firma') === undefined ? {} : { hata: form.hata('firma') })} />
+            <Girdi etiket="Konu" required autoComplete="off" placeholder="Örnek: braket ailesi yıllık ihtiyaç" {...form.alan('konu')} />
+            <Girdi etiket="İlgili kişi" autoComplete="off" placeholder="Müşteride RFQ'yu gönderen" {...form.alan('ilgiliKisi')} />
+            <Girdi etiket="İstenen teslim tarihi" type="date" {...form.alan('istenenTarih')} />
+            <Girdi etiket="Teklif son tarihi" type="date" {...form.alan('sonTarih')} />
+            <Secim etiket="Para birimi" required secenekler={paraBirimiSecenekleri(d.paraBirimi)} {...form.alan('paraBirimi')} />
+            <FirmaKoduSecimi deger={firmaKodu} degistir={firmaKoduYaz} kilitli={rfq !== null} {...(rfq === null ? {} : { ipucu: kayitliKodIpucu('RFQ', rfq.no, rfq.firmaKodu) })} />
+          </div>
+          <CokSatir etiket="Açıklama" placeholder="Müşterinin teknik isterleri, revizyon, malzeme, kaplama" {...form.alan('aciklama')} />
+        </Kart>
+        <Kart baslik="Kalemler" sag={<Dugme simge="plus" onClick={() => form.degistir({ kalemler: [...d.kalemler, bosKalem()] })}>Kalem ekle</Dugme>}>
+          <ol className="tc-sp-kalemler">
+            {d.kalemler.map((k, i) => (
+              <li key={k.anahtar} className="tc-sp-kalem" aria-label={`Kalem ${i + 1}`}>
+                <div className="tc-sp-kalem-ust">
+                  <strong>{`Kalem ${i + 1}`}</strong>
+                  {d.kalemler.length > 1 && <Dugme simge="trash" aria-label={`Kalem ${i + 1} sil`} onClick={() => form.degistir({ kalemler: d.kalemler.filter((_, j) => j !== i) })} />}
+                </div>
+                <div className="tc-sp-kalem-izgara">
+                  <KalemTanimi
+                    etiket={k.kart === null ? `Kalem ${i + 1} tanım` : `Kalem ${i + 1} tanım (isteğe bağlı)`}
+                    tanim={k.tanim}
+                    tanimYaz={(t) => kalemDegistir(i, { tanim: t })}
+                    kartAdi={k.kart?.ad ?? null}
+                    sec={(kart) => kalemDegistir(i, { kart, tanim: kart.ad })}
+                    {...(form.hata(`kalemler.${i}.tanim`) === undefined ? {} : { hata: form.hata(`kalemler.${i}.tanim`) })}
+                  />
+                  <Girdi
+                    etiket={`Kalem ${i + 1} miktar`} required inputMode="decimal" autoComplete="off" value={k.miktar}
+                    onChange={(o) => kalemDegistir(i, { miktar: o.target.value })}
+                    {...(form.hata(`kalemler.${i}.miktar`) === undefined ? {} : { hata: form.hata(`kalemler.${i}.miktar`) })}
+                  />
+                  {k.kart !== null
+                    ? <Girdi etiket={`Kalem ${i + 1} birim`} readOnly value={k.kart.birim ?? '—'} ipucu="Kartın birimi" />
+                    : (
+                      <Secim
+                        etiket={`Kalem ${i + 1} birim`} bosSecenek="Birim yok" secenekler={birimSecenekleri(k.birim)} value={k.birim}
+                        onChange={(o) => kalemDegistir(i, { birim: o.target.value })}
+                        {...(form.hata(`kalemler.${i}.birim`) === undefined ? {} : { hata: form.hata(`kalemler.${i}.birim`) })}
+                      />
+                    )}
+                </div>
+                <div className="tc-sp-kart-sec">
+                  {k.kart !== null && <Dugme aria-label={`Kalem ${i + 1} kartını kaldır`} simge="x" onClick={() => kalemDegistir(i, { kart: null })} />}
+                  <span className={form.hata(`kalemler.${i}.kart`) === undefined ? 'tc-sp-secili' : 'tc-sp-secili tc-sp-hata'} role={form.hata(`kalemler.${i}.kart`) === undefined ? undefined : 'alert'}>
+                    {form.hata(`kalemler.${i}.kart`) ?? (k.kart === null ? 'Kartsız kalem: teklife dönüşünce de kart seçilebilir.' : secilenKartMetni(k.kart))}
+                  </span>
+                </div>
+              </li>
+            ))}
+          </ol>
+        </Kart>
+        <GonderimHatasi form={form} etiket={kalemAdi} />
+        <div className="tc-sp-kademe-cubuk tc-sp-rfq-cubuk">
+          <div className="tc-sp-alt-cubuk">
+            {hataSayisi > 0 && <p className="tc-sp-rfq-cubuk-hata">{`${String(hataSayisi)} alanda eksik`}</p>}
+            <Dugme tur="birincil" type="submit" simge="check" yukleniyor={form.gonderiliyor}>{rfq === null ? "RFQ'yu aç" : 'Kaydet'}</Dugme>
+          </div>
+        </div>
+      </form>
+    </section>
+  );
+}
+
+const KALEM_SUTUNLARI: Sutun<RfqAyrintisi['kalemler'][number]>[] = [
+  { anahtar: 'sira', baslik: '#', kirilmaz: true, hucre: (k) => String(k.sira) },
+  {
+    anahtar: 'tanim', baslik: 'Kalem',
+    hucre: (k) => <span className="tc-sp-ad"><strong>{k.tanim}</strong>{k.malzemeKodu !== null && <span className="tc-sp-soluk mono">{k.malzemeKodu}</span>}</span>,
+    csv: (k) => (k.malzemeKodu === null ? k.tanim : `${k.malzemeKodu} · ${k.tanim}`),
+  },
+  { anahtar: 'miktar', baslik: 'Miktar', kirilmaz: true, hucre: (k) => `${miktarMetni(k.miktar)}${k.birim === null ? '' : ` ${k.birim}`}` },
+];
+
+function IptalPenceresi({ rfq, kapat }: { rfq: RfqAyrintisi; kapat: () => void }) {
+  const istemci = useQueryClient();
+  const { bildir } = useBildirim();
+  const form = useForm<{ neden: string }, RfqAyrintisi>({
+    ilk: { neden: '' },
+    dogrula: (d): AlanHatalari => (d.neden.trim() === '' ? { neden: 'İptal nedeni zorunlu.' } : {}),
+    hataIletisi: 'RFQ iptal edilemedi.',
+    kaydet: (d) => api.post<RfqAyrintisi>(`/siparisler/rfq/${String(rfq.id)}/iptal`, { neden: d.neden.trim(), surum: rfq.surum }),
+    basarili: (cevap) => {
+      istemci.setQueryData(anahtarlar.rfq(cevap.id), cevap);
+      void istemci.invalidateQueries({ queryKey: anahtarlar.rfqListeleri });
+      bildir('tamam', `${cevap.no} iptal edildi.`);
+      kapat();
+    },
+    hatada: (hata) => eskiyseYenile(istemci, anahtarlar.rfq(rfq.id), hata),
+  });
+  return (
+    <FormPenceresi acik kapat={kapat} baslik={`${rfq.no} iptal`} form={form} kaydetMetni="RFQ'yu iptal et">
+      <p className="tc-sp-ipucu">İptal edilen RFQ yeniden açılmaz ve düzenlenmez.</p>
+      <CokSatir etiket="İptal nedeni" required placeholder="Örnek: müşteri projeyi erteledi" {...form.alan('neden')} />
+    </FormPenceresi>
+  );
+}
+
+function Ayrinti({ rfq }: { rfq: RfqAyrintisi }) {
+  const gezin = useNavigate();
+  const yazabilir = useYazabilir();
+  const [iptalAcik, iptalAcikYaz] = useState(false);
+  const durum = RFQ_DURUMU[rfq.durum];
+  const serit = rfqSeridi(rfq.durum);
+  const iptalEdilir = yazabilir && rfq.durum !== 'teklife-dondu' && rfq.durum !== 'no-go' && rfq.durum !== 'iptal';
+  return (
+    <section className="tc-sp">
+      <SayfaBasligi
+        baslik={`${rfq.no}: ${rfq.konu}`}
+        alt={`${rfq.firmaAd ?? `Firma ${rfq.firmaId}`} · Açılış ${zamanMetni(rfq.olusturma)}${rfq.olusturan === null ? '' : ` · ${rfq.olusturan}`}`}
+        ek={<Rozet ton={durum.ton}>{durum.etiket}</Rozet>}
+        geriYol="/siparisler/rfq"
+        geriMetni="RFQ listesine dön"
+      />
+      <AsamaSeridi
+        etiket="RFQ aşamaları"
+        asamalar={RFQ_ASAMALARI}
+        sira={serit.sira}
+        durdu={serit.durdu}
+        bilgi={rfq.durum === 'iptal' ? ['İptal'] : rfq.durum === 'taslak' ? ['Taslak'] : []}
+      />
+      {rfq.durum === 'iptal' && rfq.iptalNedeni !== null && <p className="tc-sp-bildirim" role="status">{`İptal nedeni: ${rfq.iptalNedeni}`}</p>}
+      <Kart
+        baslik="RFQ bilgileri"
+        sag={(
+          <span className="tc-sp-islemler">
+            {yazabilir && rfq.durum === 'taslak' && <Dugme simge="edit" onClick={() => { void gezin(`/siparisler/rfq/${String(rfq.id)}/duzenle`); }}>Düzenle</Dugme>}
+            {iptalEdilir && <Dugme simge="x" onClick={() => iptalAcikYaz(true)}>İptal et</Dugme>}
+          </span>
+        )}
+      >
+        <dl className="tc-sp-rfq-bilgi">
+          <div><dt>Müşteri</dt><dd>{rfq.firmaAd ?? `Firma ${rfq.firmaId}`}</dd></div>
+          <div><dt>İlgili kişi</dt><dd>{rfq.ilgiliKisi ?? '—'}</dd></div>
+          <div><dt>İstenen teslim</dt><dd>{tarihMetni(rfq.istenenTarih)}</dd></div>
+          <div><dt>Teklif son tarihi</dt><dd>{tarihMetni(rfq.sonTarih)}</dd></div>
+          <div><dt>Para birimi</dt><dd>{rfq.paraBirimi}</dd></div>
+          <div><dt>Teklif</dt><dd>{rfq.teklifId === null ? '—' : <Link to={`/siparisler/teklifler/${String(rfq.teklifId)}`}>{rfq.teklifNo}</Link>}</dd></div>
+        </dl>
+        {rfq.aciklama !== null && <p className="tc-sp-rfq-aciklama">{rfq.aciklama}</p>}
+      </Kart>
+      <Kart baslik="Kalemler">
+        <Tablo etiket="RFQ kalemleri" sutunlar={KALEM_SUTUNLARI} satirlar={rfq.kalemler} satirAnahtari={(k) => k.id} bosMesaj="Kalem yok." />
+      </Kart>
+      {iptalAcik && <IptalPenceresi rfq={rfq} kapat={() => iptalAcikYaz(false)} />}
+    </section>
+  );
+}
+
+// /siparisler/rfq/yeni, /siparisler/rfq/:id ve /siparisler/rfq/:id/duzenle.
+export function RfqKaydi({ duzenle = false }: { duzenle?: boolean }) {
+  const id = idOku(useParams()['id']);
+  const q = useRfq(id);
+  if (id === null) return <Form rfq={null} />;
+  if (q.isError) return <DurumKutusu durum="hata" mesaj={hataIletisi(q.error, 'RFQ alınamadı')} yenile={() => { void q.refetch(); }} />;
+  if (q.data === undefined) return <DurumKutusu durum="yukleniyor" mesaj="RFQ yükleniyor" />;
+  if (duzenle) {
+    if (q.data.durum !== 'taslak') return <DurumKutusu durum="bos" mesaj="RFQ yalnız taslakken düzenlenir." />;
+    return <Form key={q.data.surum} rfq={q.data} />;
+  }
+  return <Ayrinti rfq={q.data} />;
+}

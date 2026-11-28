@@ -96,13 +96,13 @@ export async function teklifAyrintisi(db: Db, id: number): Promise<TeklifAyrinti
   };
 }
 
-async function firmayiDenetle(db: Db, firmaId: number, mevcut: number | null): Promise<void> {
+export async function firmayiDenetle(db: Db, firmaId: number, mevcut: number | null): Promise<void> {
   const ret = firmaReddi(await firmaOzeti(db, firmaId), firmaId, mevcut);
   if (ret !== null) throw dogrulama(ret, 'firmaId');
 }
 
 // Talepte kart isteğe bağlıdır; verilen kart SIP-02'ye uymalı ve adet birimli kartta miktar tam sayıdır (SIP-4 a).
-async function kartlariDenetle(
+export async function kartlariDenetle(
   db: Db, satirlar: readonly { malzemeNo: number | null; miktar: string }[], alan: (i: number, ad: 'malzemeNo' | 'miktar') => string,
 ): Promise<void> {
   const kartlar = await malzemeOzetleri(db, satirlar.flatMap((s) => (s.malzemeNo === null ? [] : [s.malzemeNo])));

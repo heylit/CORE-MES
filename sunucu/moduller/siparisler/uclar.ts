@@ -9,6 +9,7 @@ import {
   teklifFormuSablonKopyalaGovdesi, teklifFormuVarsayilanGovdesi,
   topluSiparisDenetleCevabi, topluSiparisDenetleGovdesi, topluSiparisYukleCevabi, topluSiparisYukleGovdesi,
 } from '#paylasilan/sozlesme/siparisler.ts';
+import { rfqAyrintiSemasi, rfqEkleGovdesi, rfqGuncelleGovdesi, rfqIptalGovdesi, rfqListesiCevabi, rfqListesiSorgusu } from '#paylasilan/sozlesme/siparisler-rfq.ts';
 import type { AdetDenemesiCevabi, AtolyeTaslagi, PlanTaslagi, SiparisAyrintisi, TeklifAyrintisi } from '#paylasilan/sozlesme/siparisler.ts';
 import { FIYAT_YETKISI_YOK, denemeSuzgeci, siparisAyrintisiFiyatsiz, siparisFiyatsiz, teklifFiyatsiz } from './kurallar.ts';
 import * as servis from './servis.ts';
@@ -16,6 +17,7 @@ import * as toplu from './toplu-yukleme.ts';
 import * as deneme from './teklif-deneme.ts';
 import * as form from './teklif-formu.ts';
 import * as teklif from './teklif-servis.ts';
+import * as rfq from './rfq-servis.ts';
 
 // 180: fiyatı ve maliyeti yalnız `siparisler.fiyat-oku` olan görür; bütün cevaplar buradan geçer, servis ve disari dolu kalır.
 const FIYAT_ISLEMI = 'siparisler.fiyat-oku';
@@ -220,6 +222,50 @@ export const uclar = [
     sorgu: teklifListesiSorgusu,
     cevap: teklifListesiCevabi,
     isle: ({ db, sorgu }) => teklif.teklifListesi(db, sorgu),
+  }),
+  // 3829 dilim 2a: satış RFQ kaydı; okuma siparisler.oku, yazma siparisler.yaz (RFQ yetkileri dilim 3'te).
+  uc({
+    yontem: 'GET',
+    yol: '/siparisler/rfq',
+    yetki: 'siparisler.oku',
+    sorgu: rfqListesiSorgusu,
+    cevap: rfqListesiCevabi,
+    isle: ({ db, sorgu }) => rfq.rfqListesi(db, sorgu),
+  }),
+  uc({
+    yontem: 'GET',
+    yol: '/siparisler/rfq/:id',
+    yetki: 'siparisler.oku',
+    parametre: idParametresi,
+    cevap: rfqAyrintiSemasi,
+    isle: ({ db, parametre }) => rfq.rfqAyrintisi(db, parametre.id),
+  }),
+  uc({
+    yontem: 'POST',
+    yol: '/siparisler/rfq/ekle',
+    yetki: 'siparisler.yaz',
+    tekrarKorumali: true,
+    govde: rfqEkleGovdesi,
+    cevap: rfqAyrintiSemasi,
+    isle: ({ db, kullanici, govde }) => rfq.rfqEkle(db, kullanici, govde),
+  }),
+  uc({
+    yontem: 'POST',
+    yol: '/siparisler/rfq/:id/guncelle',
+    yetki: 'siparisler.yaz',
+    parametre: idParametresi,
+    govde: rfqGuncelleGovdesi,
+    cevap: rfqAyrintiSemasi,
+    isle: ({ db, kullanici, parametre, govde }) => rfq.rfqGuncelle(db, kullanici, parametre.id, govde),
+  }),
+  uc({
+    yontem: 'POST',
+    yol: '/siparisler/rfq/:id/iptal',
+    yetki: 'siparisler.yaz',
+    parametre: idParametresi,
+    govde: rfqIptalGovdesi,
+    cevap: rfqAyrintiSemasi,
+    isle: ({ db, kullanici, parametre, govde }) => rfq.rfqIptal(db, kullanici, parametre.id, govde),
   }),
   uc({
     yontem: 'GET',

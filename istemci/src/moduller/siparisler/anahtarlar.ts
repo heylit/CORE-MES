@@ -12,6 +12,10 @@ export const anahtarlar = {
   // 3429-3 G: Üretim Emirleri'nin cevabı (emir teslimi ile kalem termini farkı).
   terminOnerileri: (id: number) => ['siparisler', 'siparis', 'termin-onerileri', id] as const,
   siparisAsamalari: (idler: readonly number[]) => ['siparisler', 'siparis', 'liste', 'asama', idler] as const,
+  // 3829: satış RFQ; yazınca liste önekiyle yenilenir, ayrıntı yazma cevabından konur.
+  rfqListeleri: ['siparisler', 'rfq', 'liste'] as const,
+  rfqListe: (sorgu: object) => ['siparisler', 'rfq', 'liste', sorgu] as const,
+  rfq: (id: number) => ['siparisler', 'rfq', 'ayrinti', id] as const,
   teklifDuzenle: (id: number) => ['siparisler', 'teklif', 'duzenle', id] as const,
   teklifListeleri: ['siparisler', 'teklif', 'liste'] as const,
   teklifListe: (sorgu: object) => ['siparisler', 'teklif', 'liste', sorgu] as const,
