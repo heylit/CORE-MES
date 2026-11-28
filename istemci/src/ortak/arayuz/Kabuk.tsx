@@ -116,6 +116,7 @@ interface Ozellikler {
 
 const ISLEMSIZ: readonly string[] = [];
 const KAPALISIZ: readonly string[] = [];
+const AKIS_HARITASI = { yol: '/is-akisi', baslik: 'Akış haritası', simge: 'kanban' } as const;
 const EYLEMSIZ: readonly UstEylem[] = [];
 const SERITSIZ: readonly UstSerit[] = [];
 const OLAYSIZ: readonly HizliIs[] = [];
@@ -148,6 +149,15 @@ const ANA_SAYFA_BASLIGI = 'Ana sayfa';
 // Ana menüde sayı gösteren sayfaların sayıları (sayfa yolu -> sayı). Okuyucu kabukta tektir; menü, alt çubuk ve tüm sayfalar
 // listesi aynı sayıyı gösterir.
 const AnaMenuSayacBaglami = createContext<ReadonlyMap<string, number>>(new Map());
+// Kişinin gördüğü iş akışları (3831): menü ve Akış haritası sayfası aynı süzülmüş listeyi ve aynı sayıları okur.
+const GorunenAkisBaglami = createContext<readonly GorunenAkis[]>([]);
+
+export function useGorunenAkislar(): { akislar: readonly GorunenAkis[]; sayilar: ReadonlyMap<string, number> } {
+  return { akislar: useContext(GorunenAkisBaglami), sayilar: useContext(AnaMenuSayacBaglami) };
+}
+
+// Rozet dar yerde (768 şerit) taşmasın: 99'dan büyük sayı "99+" yazılır; tam sayı erişilebilir adda kalır.
+export const rozetMetni = (sayi: number): string => (sayi > 99 ? '99+' : String(sayi));
 
 /* Üst çubuk yuvası (2052-1 a): sayfa kendi şeridini kabuğun üst çubuğuna koyar, üç şerit (başlık, tek maddelik ikinci menü, sayfa
    şeridi) tek satıra iner. Yuva doluyken arama, iş paneli ve üst eylemler gizlenir ama bağlı kalır (Ctrl+K, bildirim sayımı sürer);
@@ -208,7 +218,7 @@ function Baglanti({ sayfa, kapat, tam = sayfa.yol === '/', sira }: { sayfa: Bagl
       {sira !== undefined && <span className="tc-kabuk-akis-sira mono" aria-hidden="true">{sira}</span>}
       <Simge ad={sayfa.simge} />
       <span className="tc-kabuk-bag-metin">{sayfa.baslik}</span>
-      {sayi > 0 && <span className="tc-kabuk-bag-sayi mono" aria-hidden="true">{sayi}</span>}
+      {sayi > 0 && <span className="tc-kabuk-bag-sayi mono" aria-hidden="true">{rozetMetni(sayi)}</span>}
     </NavLink>
   );
 }
@@ -481,6 +491,7 @@ export function Kabuk({
     ].map((s) => [s.yol, s] as const)).values()];
   return (
     <AnaMenuSayacBaglami.Provider value={anaMenuSayilari}>
+    <GorunenAkisBaglami.Provider value={akislar}>
     <HesapMaddesiBaglami.Provider value={maddeDurumuYaz}>
     {anaMenuSayaclari.map((m) => (
       <AnaMenuSayacOkuyucu key={m.kok} kok={m.kok} uc={m.sayacUcu ?? ''} anahtar={m.anaMenuSayaci ?? ''} yaz={anaMenuSayisiYaz} />
@@ -538,6 +549,7 @@ export function Kabuk({
             </button>
           )}
           {akislar.length > 0 && <p className="tc-kabuk-grup-ad">İş akışları</p>}
+          {akislar.length > 0 && <Baglanti sayfa={AKIS_HARITASI} tam />}
           {akislar.map((g) => {
             const anahtar = `akis:${g.akis.anahtar}`;
             const acik = akisAcikMi(g);
@@ -760,6 +772,7 @@ export function Kabuk({
                 <span className="tc-kabuk-bag-metin">Menüyü düzenle</span>
               </button>
             )}
+            {akislar.length > 0 && <Baglanti sayfa={AKIS_HARITASI} tam kapat={() => tumuYaz(false)} />}
             {akislar.map((g) => {
               const anahtar = `akis:${g.akis.anahtar}`;
               const ad = `${g.akis.ad} akışı`;
@@ -777,7 +790,11 @@ export function Kabuk({
               }
               return (
                 <div className="tc-kabuk-grup tc-kabuk-tum-izgara tc-kabuk-akis" role="group" aria-label={ad} key={anahtar}>
-                  <p className="tc-kabuk-grup-ad">{ad}</p>
+                  {/* Açık akış da düğmedir: telefonda başka menü yok, kişi açtığını buradan kapatır. */}
+                  <button type="button" className="tc-kabuk-grup-ad tc-kabuk-akis-acik-bas" aria-expanded={true} onClick={() => grubuAcKapa(anahtar, true)}>
+                    <span>{ad}</span>
+                    <span className="tc-kabuk-ac-ok"><Simge ad="chev-right" boyut="k" /></span>
+                  </button>
                   {g.adimlar.map((a) => <Baglanti key={a.yol} sayfa={{ yol: a.yol, baslik: a.ad, simge: a.simge }} sira={a.sira} tam={a.tam} kapat={() => tumuYaz(false)} />)}
                 </div>
               );
@@ -807,6 +824,7 @@ export function Kabuk({
       </div>
     </div>
     </HesapMaddesiBaglami.Provider>
+    </GorunenAkisBaglami.Provider>
     </AnaMenuSayacBaglami.Provider>
   );
 }

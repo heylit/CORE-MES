@@ -170,6 +170,9 @@
   /* Şeritte adım numarası simgenin sol alt köşesine, bekleyen nokta başlığın sağ üst köşesine iner; ad ipucu ve erişilebilir addır. */
   .tc-kabuk-menu .tc-kabuk-akis-sira { position: absolute; inset-inline-start: var(--b-1); inset-block-end: 0; min-inline-size: 0; }
   .tc-kabuk-menu .tc-kabuk-akis-nokta { position: absolute; inset-block-start: var(--b-1); inset-inline-end: var(--b-1); margin: 0; }
+  /* Şeritte adımın sayısı simgeyi örtmesin: nokta olur, sayı erişilebilir adda ve ipucunda kalır. */
+  .tc-kabuk-menu .tc-kabuk-akis .tc-kabuk-bag-sayi { inset-block-start: var(--b-1); inset-inline-end: var(--b-1); inline-size: var(--b-2); min-width: 0; block-size: var(--b-2); padding: 0; font-size: 0; line-height: 0; }
+  .tc-kabuk-menu .tc-kabuk-akis[data-acik] { background: var(--panel2); border-radius: var(--yari-1); }
 }
 .tc-kabuk-daralt { color: var(--muted); }
 @media (max-width: 1023px) {
@@ -189,6 +192,8 @@
   .tc-kabuk[data-menu-dar] .tc-kabuk-acilir-bas[aria-expanded="true"] { background: var(--panel2); box-shadow: inset var(--b-1) 0 0 var(--muted); }
   .tc-kabuk[data-menu-dar] .tc-kabuk-menu .tc-kabuk-akis-sira { position: absolute; inset-inline-start: var(--b-1); inset-block-end: 0; min-inline-size: 0; }
   .tc-kabuk[data-menu-dar] .tc-kabuk-menu .tc-kabuk-akis-nokta { position: absolute; inset-block-start: var(--b-1); inset-inline-end: var(--b-1); margin: 0; }
+  .tc-kabuk[data-menu-dar] .tc-kabuk-menu .tc-kabuk-akis .tc-kabuk-bag-sayi { inset-block-start: var(--b-1); inset-inline-end: var(--b-1); inline-size: var(--b-2); min-width: 0; block-size: var(--b-2); padding: 0; font-size: 0; line-height: 0; }
+  .tc-kabuk[data-menu-dar] .tc-kabuk-menu .tc-kabuk-akis[data-acik] { background: var(--panel2); border-radius: var(--yari-1); }
 }
 /* Çerçeveli modül: içerik alanını çerçeve doldurur, kaydırmayı o yapar. Taşma gizlenmez: aynı kökte açılan doğal (TS) ekranın
    kendi kaydırması yoksa içerik alanı kaydırır; tam yükseklikteki çerçeve taşmadığından ikinci kaydırma çubuğu çıkmaz. */
@@ -369,6 +374,8 @@
   .tc-kabuk-tum-yok { grid-column: 1 / -1; color: var(--muted); padding: var(--b-3); }
   /* Tümü'nde adım kutusu: numara simgenin yanında; kapalı akış iki sütunu kaplayan tek satırdır. */
   .tc-kabuk-tum-izgara > .tc-kabuk-bag > .tc-kabuk-akis-sira { position: absolute; inset-block-start: var(--b-3); inset-inline-start: calc(var(--b-3) * 2 + var(--b-4)); }
+  .tc-kabuk-akis-acik-bas { display: flex; align-items: center; justify-content: space-between; inline-size: 100%; min-block-size: var(--dokunma); border: 0; background: none; color: inherit; cursor: pointer; text-align: start; }
+  .tc-kabuk-akis-acik-bas > .tc-kabuk-ac-ok { transform: rotate(90deg); }
   .tc-kabuk-akis-kapali { inline-size: 100%; border: 1px solid var(--edge); background: var(--panel-solid); }
   .tc-kabuk-akis-kapali > .tc-simge { color: var(--muted); }
   .tc-kabuk-akis-kapali > .tc-kabuk-ac-ok { margin-inline-start: auto; }
