@@ -1,4 +1,5 @@
 import type { Page } from '@playwright/test';
+import { acilisCevabi } from '#paylasilan/sozlesme/satin-alma.ts';
 import { expect, tasmaOlc, test } from './ortak.ts';
 import { ONERI, R1 } from './satin-alma-siparis-degistir.veri.ts';
 
@@ -7,13 +8,18 @@ import { ONERI, R1 } from './satin-alma-siparis-degistir.veri.ts';
 test.use({ hesap: 'ornek.yonetici' });
 const ID = R1['id'] as string;
 
+// Satın alma açılış okumasının (GET /satin-alma-acilis) sabit cevabı: gerçek sunucuya gidilmez (route.fetch yavaş sunucuda zaman aşımına düşüyordu, 3836).
+// Gövde boş veride sunucunun verdiği şekildir (tedarikçi, firma kartı ve katalog boş, ayar varsayılan); yalnız sentetik talep (ORN-) listededir. Sözleşmeye karşı doğrulanır.
+const acilis = (talepler: Record<string, unknown>[]) => acilisCevabi.parse({
+  kullanici: { id: 3, ad: 'Deneme Yönetici' }, talepler, tedarikciler: [], firmaKartlari: [], katalog: [],
+  ayarlar: {
+    sirket: '', agirliklar: { maliyet: 60, termin: 20, tedarikci: 10, garanti: 10 }, gecerlilikGun: 15, enAzTeklif: 1, fiyatUyariYuzdesi: '10', kurTarihi: null,
+    kurlar: [{ paraBirimi: 'TRY', kur: null, aylikFaizYuzdesi: '3' }], kategoriler: [], birimler: [], onayLimitleri: [], dortGoz: true, surum: 1,
+  },
+});
+
 async function talepleAc(page: Page, ac: (yol: string) => Promise<void>, talep: Record<string, unknown>): Promise<void> {
-  await page.route('**/api/satin-alma-acilis', async (r) => {
-    const cevap = await r.fetch();
-    const j = await cevap.json() as { talepler: unknown[] };
-    j.talepler.push(talep);
-    await r.fulfill({ response: cevap, body: JSON.stringify(j) });
-  });
+  await page.route('**/api/satin-alma-acilis', (r) => r.fulfill({ json: acilis([talep]) }));
   // Sentetik talep veritabanında yok: takip okuması boş cevaplanır (404 bildirimi telefonda pencere alanlarının üstüne düşer).
   await page.route(`**/api/satin-alma-talepleri/${ID}/siparis-takibi`, (r) => r.fulfill({ json: { siparisler: [] } }));
   await ac(`/satin-alma/talepler?talep=${ID}`);
@@ -96,12 +102,7 @@ test.describe('3574-2a Siparişi değiştir', () => {
   });
 
   test('Onaylar listesinde sipariş değişikliği rozetiyle görünür', async ({ page, ac }) => {
-    await page.route('**/api/satin-alma-acilis', async (r) => {
-      const cevap = await r.fetch();
-      const j = await cevap.json() as { talepler: unknown[] };
-      j.talepler.push(ONERI);
-      await r.fulfill({ response: cevap, body: JSON.stringify(j) });
-    });
+    await page.route('**/api/satin-alma-acilis', (r) => r.fulfill({ json: acilis([ONERI]) }));
     await ac('/satin-alma/onaylar');
     const satir = page.getByRole('row', { name: /ORN değişecek sipariş/ });
     await expect(satir).toBeVisible({ timeout: 15_000 });

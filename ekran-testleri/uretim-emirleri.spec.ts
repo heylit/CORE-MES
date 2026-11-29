@@ -1,4 +1,6 @@
-import type { Page } from '@playwright/test';
+import type { Page, Route } from '@playwright/test';
+import { malzemeIhtiyaciCevabi } from '#paylasilan/sozlesme/recete-rota.ts';
+import { emirAyrintiCevabi, izlemeEmirSemasi, izlemeListeCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { expect, test } from './ortak.ts';
 
 // Kaynak: kayit/uretim-emirleri/akislar.md A1 (izleme), A6 (refakat kartları, Soru 586). Emir sayfası 3039: yaşam şeridi, dört özet,
@@ -125,18 +127,24 @@ test.describe('yönetici', () => {
 // 3050 a: bekletme durum değil işarettir. Sunucu cevabı yolda işaretlenir (ortak veritabanı değişmez): liste, emir sayfası ve pencere
 // üç genişlikte çalışır; telefonda "Beklemede" süzgeci öbür çiplerle tek satırda kalır.
 const BEKLETME = { neden: 'musteri', not: 'Deneme notu', kisi: { id: 1, ad: 'Deneme Planlamaci' }, zaman: '2026-11-12T08:30:00.000Z' };
+// Sabit cevaplar: gerçek sunucuya gidilmez (route.fetch yavaş sunucuda zaman aşımına düşüyordu, 3836); sentetik emirler (ORN-) sözleşmeye karşı doğrulanır.
+const emirKaydi = (id: number, emirNo: string, durum: 'planli' | 'basladi', bekletme: typeof BEKLETME | null = null) => izlemeEmirSemasi.parse({
+  id, emirNo, parcaNo: 'ORN-MIL-100', parcaAd: 'Örnek mil', adet: 10, istasyon: { id: 1, ad: 'ORN Tezgah 1' }, durum, acan: { id: 1, ad: 'Deneme Planlamaci' },
+  acilma: '2026-11-10T08:00:00.000Z', baslama: durum === 'basladi' ? '2026-11-11T08:00:00.000Z' : null, bitis: null, iptal: null, saglamAdet: null, canli: null,
+  malzemeNo: null, surum: 1, acikAdimlar: [], baslatilabilirAdimlar: [], kapanisSonucu: null, bekletme, rotaBekliyor: false, parcaRevizyonu: null,
+  parcaRevizyonuSecimGerekli: false, birlestigiEmir: null,
+});
+const emirAyrintisi = (id: number, bekletme: typeof BEKLETME | null) => emirAyrintiCevabi.parse({
+  emir: emirKaydi(id, `MM-ORN-${String(id).padStart(4, '0')}`, 'planli', bekletme), kayitlar: [], adimlar: [], kolHurdasi: null, ilerleme: null, bekletmeler: [],
+});
 test.describe('bekletme (3050 a)', () => {
   test.use({ hesap: 'ornek.yonetici' });
 
   test('liste: "Beklemede" ayrı süzgeç, rozet yanında işaret, "Şu an"da neden; telefonda çipler tek satırda', async ({ page, ag, ac }) => {
-    let isaretli = '';
-    await page.route(/\/api\/uretim-emirleri\?/, async (r) => {
-      const c = await r.fetch();
-      const g = await c.json() as { emirler: { emirNo: string; durum: string; bekletme?: unknown }[] };
-      const e = g.emirler.find((x) => x.durum === 'planli' || x.durum === 'basladi');
-      if (e) { e.bekletme = BEKLETME; isaretli = e.emirNo; }
-      await r.fulfill({ response: c, json: g });
-    });
+    // Açık liste: on ikisi planlı, on ikisi başladı (çip sayıları iki rakamlı); ilk planlı emir bekletmelidir.
+    const isaretli = 'MM-ORN-0001';
+    const emirler = Array.from({ length: 24 }, (_, i) => emirKaydi(i + 1, `MM-ORN-${String(i + 1).padStart(4, '0')}`, i < 12 ? 'planli' : 'basladi', i === 0 ? BEKLETME : null));
+    await page.route(/\/api\/uretim-emirleri\?/, (r) => r.fulfill({ json: izlemeListeCevabi.parse({ emirler }) }));
     await ac('/uretim-emirleri');
     const cipler = page.getByRole('group', { name: 'Duruma göre süz' });
     const beklemede = cipler.getByRole('button', { name: 'Beklemede 1' });
@@ -158,19 +166,11 @@ test.describe('bekletme (3050 a)', () => {
 
   test('emir sayfası: "İşlemler > Beklet" neden ister; bekleyen emirde şerit ve "Devam ettir"', async ({ page, ag, ac }) => {
     let beklet: unknown = null;
-    await page.route(/\/api\/uretim-emirleri\/\d+$/, async (r) => {
-      const c = await r.fetch();
-      const g = await c.json() as { emir: { bekletme?: unknown } };
-      if (beklet !== null) g.emir.bekletme = BEKLETME;
-      await r.fulfill({ response: c, json: g });
-    });
+    const idOku = (r: Route) => Number(/\/uretim-emirleri\/(\d+)/.exec(new URL(r.request().url()).pathname)?.[1]);
+    await page.route(/\/api\/uretim-emirleri\/\d+$/, (r) => r.fulfill({ json: emirAyrintisi(idOku(r), beklet !== null ? BEKLETME : null) }));
     await page.route(/\/api\/uretim-emirleri\/\d+\/(beklet|bekletme-kaldir)$/, async (r) => {
-      const yol = new URL(r.request().url()).pathname;
-      beklet = yol.endsWith('/beklet') ? r.request().postDataJSON() : null;
-      const c = await r.fetch({ method: 'GET', url: r.request().url().replace(/\/(beklet|bekletme-kaldir)$/, ''), postData: undefined });
-      const g = await c.json() as { emir: { bekletme?: unknown } };
-      g.emir.bekletme = beklet === null ? null : BEKLETME;
-      await r.fulfill({ status: 200, json: g });
+      beklet = new URL(r.request().url()).pathname.endsWith('/beklet') ? r.request().postDataJSON() : null;
+      await r.fulfill({ status: 200, json: emirAyrintisi(idOku(r), beklet === null ? null : BEKLETME) });
     });
     await ac('/uretim-emirleri');
     await page.getByRole('group', { name: 'Duruma göre süz' }).getByRole('button', { name: /^Planlı \d+$/ }).click();
@@ -193,7 +193,7 @@ test.describe('bekletme (3050 a)', () => {
     const yenilendi = page.waitForResponse((c) => /\/api\/uretim-emirleri\/\d+$/.test(new URL(c.url()).pathname) && c.request().method() === 'GET');
     await serit.getByRole('button', { name: 'Devam ettir' }).click();
     await expect(serit).toHaveCount(0);
-    // "Devam ettir" sonrası yeniden çekme yoldaki işaretleyiciden geçer; test o bitmeden kapanırsa route.fetch kapalı sayfaya düşer.
+    // "Devam ettir" sonrası yeniden çekme sabit cevaptan geçer; test o bitmeden kapanırsa yol kapalı sayfada çözülmeye çalışır.
     await yenilendi;
     await page.unrouteAll({ behavior: 'ignoreErrors' });
     expect(ag.hatalar).toEqual([]);
@@ -202,16 +202,11 @@ test.describe('bekletme (3050 a)', () => {
 
 // 3329: eksik uyarısındaki "Satın alma talebi aç" talebi açanın Taleplerim sayfasına gider (satın alma merkezine değil) ve yeni talep
 // formu eksik kalemle dolu gelir. İhtiyaç cevabı yolda bir eksik kalemle işaretlenir (ortak veritabanı değişmez).
-const eksikliIhtiyac = (page: Page) => page.route(/\/api\/recete-rota\/malzeme-ihtiyaci\?/, async (r) => {
-  const c = await r.fetch();
-  const g = await c.json() as { emirler: { emirId: number; hammadde: Record<string, unknown>[]; eksikler: Record<string, unknown>[] }[] };
-  for (const e of g.emirler) {
-    const k = e.hammadde[0] ?? { malzemeNo: 1, kod: 'ORN-HM-01', ad: 'Örnek çubuk', birim: 'adet', brut: '10', verilen: '0', stoktan: '0', rezerve: null, satinAlma: null };
-    const satir = { ...k, alinacak: '7', satinAlma: null };
-    e.hammadde = [satir, ...e.hammadde.slice(1)];
-    e.eksikler = [satir];
-  }
-  await r.fulfill({ response: c, json: g });
+// Sabit cevap: gerçek sunucuya gidilmez (route.fetch yavaş sunucuda zaman aşımına düşüyordu, 3836); istenen emir için tek eksik kalemli ihtiyaç döner, sözleşmeye karşı doğrulanır.
+const eksikliIhtiyac = (page: Page) => page.route(/\/api\/recete-rota\/malzeme-ihtiyaci\?/, (r) => {
+  const emirId = Number(new URL(r.request().url()).searchParams.get('emir') ?? '2');
+  const satir = { malzemeNo: 1, kod: 'ORN-HM-01', ad: 'Örnek çubuk', birim: 'adet', brut: '10', verilen: '0', stoktan: '0', alinacak: '7', rezerve: null, satinAlma: null };
+  return r.fulfill({ json: malzemeIhtiyaciCevabi.parse({ stokGorunur: true, satinAlmaGorunur: true, emirler: [{ emirId, hammadde: [satir], yanUrun: [], eksikler: [satir], uyarilar: [] }] }) });
 });
 
 test('Malzeme sekmesi: "Satın alma talebi aç" Taleplerim yeni talebe eksikle dolu gider (talep açan)', async ({ page, ag, ac }) => {

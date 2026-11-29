@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { Page } from '@playwright/test';
+import { siparisAyrintiSemasi } from '#paylasilan/sozlesme/siparisler.ts';
 import { ADRES, expect, tasmaOlc, test } from './ortak.ts';
 
 // 3637: kabul edilmiş ve siparişe dönmüş teklife yeni sürüm: sürüm geçmişi, "kabul bekliyor" uyarısı ve "Siparişe uygula" penceresi
@@ -8,6 +9,7 @@ import { ADRES, expect, tasmaOlc, test } from './ortak.ts';
 test.use({ hesap: 'ornek.yonetici' });
 
 interface Teklif { id: number; surum: number; siparisId: number | null; satirlar: { id: number }[] }
+interface Kurulum { teklif: Teklif; siparisTarihi: string; termin: string; malzemeNo: number }
 const baslik = () => ({ 'istek-kimligi': randomUUID() });
 
 async function post<T>(page: Page, yol: string, data: object): Promise<T> {
@@ -16,7 +18,7 @@ async function post<T>(page: Page, yol: string, data: object): Promise<T> {
   return await c.json() as T;
 }
 
-async function siparisliTeklif(page: Page): Promise<Teklif> {
+async function siparisliTeklif(page: Page): Promise<Kurulum> {
   const bugun = new Date().toISOString().slice(0, 10);
   const sonra = new Date(Date.now() + 60 * 86_400_000).toISOString().slice(0, 10);
   const firma = (await (await page.request.get(`${ADRES}/api/musteri-tedarikci/firmalar/secim`)).json() as { firmalar: { id: number; tur: string }[] })
@@ -32,17 +34,29 @@ async function siparisliTeklif(page: Page): Promise<Teklif> {
   const d = await post<{ teklif: Teklif }>(page, `/siparisler/teklifler/${String(t.id)}/siparise-donustur`, { surum: t.surum, siparisTarihi: bugun, termin: sonra, kdvOrani: '20', musteriSiparisNo: null });
   t = d.teklif;
   t = await post<Teklif>(page, `/siparisler/teklifler/${String(t.id)}/surum-ver`, { surum: t.surum, fiyatlar: fiyat('8'), kdvOrani: '20', odemeKosulu: '45 gün' });
-  return await post<Teklif>(page, `/siparisler/teklifler/${String(t.id)}/kabul`, { surum: t.surum, surumNo: 2 });
+  t = await post<Teklif>(page, `/siparisler/teklifler/${String(t.id)}/kabul`, { surum: t.surum, surumNo: 2 });
+  return { teklif: t, siparisTarihi: bugun, termin: sonra, malzemeNo: kart!.no };
 }
 
+// Siparişin ayrıntı okumasının (GET /siparisler/:id) sabit cevabı: gerçek sunucuya gidilmez (route.fetch yavaş sunucuda zaman aşımına düşüyordu, 3836).
+// Sipariş taslaktır; pencere onaylı siparişi çizsin diye cevap onaylı sabit kayıttır: yukarıda dönüştürülen 40 adetlik, birim fiyatı 10, KDV yüzde 20
+// sürüm 1 siparişidir. Sözleşmeye karşı doğrulanır.
+const onayliSiparis = (id: number, k: Kurulum) => siparisAyrintiSemasi.parse({
+  id, no: 'ORN-SIP-2099-001', durum: 'onayli', firmaId: 1, firmaAd: 'ORN-Müşteri A', firmaKodu: 'ORN-MUS-01', musteriSiparisNo: null,
+  siparisTarihi: k.siparisTarihi, termin: k.termin, paraBirimi: 'TRY', kdvOrani: '20', odemeKosulu: '30 gün', aciklama: null,
+  araToplam: '400.00', kdvTutari: '80.00', genelToplam: '480.00', cezaOraniGun: null, cezaTavaniOrani: null, odemeVadesiGun: null, iptalNedeni: null,
+  olusturma: `${k.siparisTarihi}T08:00:00+03:00`, guncelleme: null, onayZamani: `${k.siparisTarihi}T09:00:00+03:00`, surum: 2, arsiv: null,
+  satirlar: [{
+    id: 1, sira: 1, malzemeNo: k.malzemeNo, malzemeKodu: 'ORN-MIL-100', malzemeAdi: 'Örnek mil', aciklamalar: [], birim: 'adet', miktar: '40',
+    birimFiyat: '10.00', tutar: '400.00', termin: null, aciklama: null, partiler: [], karsilama: 'uret', emreBagli: false, revizyon: null, eskiRevizyonGerekcesi: null,
+  }],
+});
+
 test('Siparişe dönmüş teklife sürüm: geçmiş rozetleri, eski sürüm uyarısı ve Siparişe uygula penceresi taşmadan çizilir', async ({ page, ag, ac }) => {
-  const t = await siparisliTeklif(page);
-  // Sipariş taslaktır; pencere onaylı siparişi çizsin diye yalnız okuma cevabı onaylıya çevrilir.
-  await page.route(new RegExp(`/api/siparisler/${String(t.siparisId)}$`), async (r) => {
-    const cevap = await r.fetch();
-    const govde = await cevap.json() as Record<string, unknown>;
-    await r.fulfill({ response: cevap, json: { ...govde, durum: 'onayli' } });
-  });
+  const kurulum = await siparisliTeklif(page);
+  const t = kurulum.teklif;
+  // Sipariş taslaktır; pencere onaylı siparişi çizsin diye okuma cevabı onaylı sabit kayıttır.
+  await page.route(new RegExp(`/api/siparisler/${String(t.siparisId)}$`), (r) => r.fulfill({ json: onayliSiparis(t.siparisId!, kurulum) }));
   await ac(`/siparisler/teklifler/${String(t.id)}`);
   await expect(page.getByRole('button', { name: 'Yeni sürüm ver' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Reddet' })).toHaveCount(0);
