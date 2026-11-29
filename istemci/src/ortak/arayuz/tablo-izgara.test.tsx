@@ -1,0 +1,254 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { useState } from 'react';
+import { BOS_DUZEN, duzenCoz, tabloTercihleriniSifirla } from '../veri/tablo-tercihi.ts';
+import type { Siralama } from '../veri/liste-durumu.ts';
+import { GorunumSekmeleri } from './GorunumSekmeleri.tsx';
+import { Tablo, type Sutun } from './Tablo.tsx';
+import { baslikMenusuOgeleri, duzenGenislik, EN_DAR, EN_GENIS, izgaraSirasi, sutunSuzgeciUygula, sutunTasi } from './tablo-izgara.tsx';
+
+const s = (anahtar: string, sabit?: 'sol' | 'sag') => ({ anahtar, sabit });
+const adlar = (l: readonly { anahtar: string }[]) => l.map((x) => x.anahtar);
+
+describe('ızgara düzeni (saf)', () => {
+  it('ilk sütun yerinde kalır; ötekiler saklanan sıraya dizilir, sırada olmayan sona', () => {
+    const d = { ...BOS_DUZEN, sira: ['c', 'b'] };
+    expect(adlar(izgaraSirasi([s('a'), s('b'), s('c'), s('d')], d))).toEqual(['a', 'c', 'b', 'd']);
+  });
+  it('sola sabitlenen başa, sağa sabitlenen sona toplanır; "yok" sütunun kendi sabitini kaldırır', () => {
+    const d = { ...BOS_DUZEN, sabit: { c: 'sol', b: 'sag', d: 'yok' } as const };
+    const l = izgaraSirasi([s('a', 'sol'), s('b'), s('c'), s('d', 'sag')], d);
+    expect(adlar(l)).toEqual(['a', 'c', 'd', 'b']);
+    expect(l.map((x) => x.sabit)).toEqual(['sol', 'sol', undefined, 'sag']);
+  });
+  it('taşıma hedefin yerine koyar (sağa ve sola)', () => {
+    expect(sutunTasi(['b', 'c', 'd'], 'b', 'd')).toEqual(['c', 'd', 'b']);
+    expect(sutunTasi(['b', 'c', 'd'], 'd', 'b')).toEqual(['d', 'b', 'c']);
+    expect(sutunTasi(['b', 'c'], 'b', 'x')).toEqual(['b', 'c']);
+  });
+  it('genişlik sınırlanır; null genişliği siler (içeriğe sığar)', () => {
+    expect(duzenGenislik(BOS_DUZEN, 'a', 5).genislik.a).toBe(EN_DAR);
+    expect(duzenGenislik(BOS_DUZEN, 'a', 5000).genislik.a).toBe(EN_GENIS);
+    expect(duzenGenislik({ ...BOS_DUZEN, genislik: { a: 100 } }, 'a', null).genislik).toEqual({});
+  });
+  it('saklanan bozuk ya da yabancı değer boş düzen sayılır; geçersiz alanlar atılır', () => {
+    expect(duzenCoz('{bozuk')).toBe(BOS_DUZEN);
+    expect(duzenCoz('[1,2]')).toBe(BOS_DUZEN);
+    expect(duzenCoz(JSON.stringify({ sira: ['a', 3], genislik: { a: 120, b: -4, c: 'x' }, sabit: { a: 'sol', b: 'orta' } })))
+      .toEqual({ sira: ['a'], genislik: { a: 120 }, sabit: { a: 'sol' } });
+  });
+  it('yapışık paya sığmayan sabitleme öğesi pasif ve nedenli', () => {
+    const m = {
+      baslik: 'Onay', sutun: 'onay', ilk: false, sabit: undefined, genislikli: false, siralanir: false, siralama: null,
+      sola: true, saga: true, tasi: vi.fn(), sabitle: vi.fn(), sigdir: vi.fn(),
+    };
+    const oge = (l: ReturnType<typeof baslikMenusuOgeleri>, a: string) => l.find((o) => o.anahtar === a);
+    expect(oge(baslikMenusuOgeleri(m), 'sag')?.pasif).toBeFalsy();
+    const l = baslikMenusuOgeleri({ ...m, sigmaz: { sol: false, sag: true } });
+    expect(oge(l, 'sol')?.pasif).toBeFalsy();
+    expect(oge(l, 'sag')).toMatchObject({ pasif: true, pasifNedeni: 'Bu genişlikte ekrana sığmıyor' });
+  });
+  it('sütun süzgeci her dolu süzgeci uygular; Türkçe büyük-küçük harf eşleşir', () => {
+    const satirlar = [{ ad: 'İnce Mil', tur: 'Mamul' }, { ad: 'ince boru', tur: 'Hammadde' }, { ad: 'Kalın blok', tur: 'Hammadde' }];
+    const metin = (k: { anahtar: string }, r: Record<string, string>) => r[k.anahtar] ?? '';
+    expect(sutunSuzgeciUygula([s('ad'), s('tur')], satirlar, { ad: 'İNCE' }, metin).map((r) => r.ad)).toEqual(['İnce Mil', 'ince boru']);
+    expect(sutunSuzgeciUygula([s('ad'), s('tur')], satirlar, { ad: 'ince', tur: 'ham' }, metin).map((r) => r.ad)).toEqual(['ince boru']);
+    expect(sutunSuzgeciUygula([s('ad')], satirlar, { ad: '  ' }, metin)).toHaveLength(3);
+  });
+});
+
+interface Satir { no: number; ad: string; tur: string; kg: number }
+const SUTUNLAR: readonly Sutun<Satir>[] = [
+  { anahtar: 'ad', baslik: 'Ad', hucre: (r) => r.ad, sabit: 'sol', sirala: true },
+  { anahtar: 'tur', baslik: 'Tür', hucre: (r) => r.tur },
+  { anahtar: 'kg', baslik: 'Ağırlık', hucre: (r) => r.kg, hizala: 'sag' },
+];
+const SATIRLAR: Satir[] = [{ no: 1, ad: 'Mil', tur: 'Mamul', kg: 2 }, { no: 2, ad: 'Blok', tur: 'Hammadde', kg: 5 }];
+
+function Izgara({ gizle, grupla }: { gizle?: (a: string) => void; grupla?: (a: string) => void }) {
+  const [siralama, siralamaYaz] = useState<Siralama | null>(null);
+  const [suzgec, suzgecYaz] = useState<Record<string, string>>({});
+  const satirlar = sutunSuzgeciUygula(SUTUNLAR, SATIRLAR, suzgec, (k, r) => String(k.hucre(r)));
+  return (
+    <Tablo
+      etiket="Parçalar" sutunlar={SUTUNLAR} satirlar={satirlar} satirAnahtari={(r) => r.no} kip="kaydir"
+      siralama={siralama} siralamaDegistir={siralamaYaz}
+      izgara={{
+        anahtar: 'deneme', gizle, grupla: grupla ? { secenekler: { tur: 'Türe göre grupla' }, sec: grupla } : undefined,
+        suzgec: { degerler: suzgec, degistir: (a, v) => { suzgecYaz((o) => ({ ...o, [a]: v })); } },
+      }}
+    />
+  );
+}
+
+const basliklar = () => within(screen.getByRole('table', { name: 'Parçalar' })).getAllByRole('columnheader')
+  .filter((th) => th.closest('tr')?.classList.contains('tc-tablo-suzgec') !== true).map((th) => th.getAttribute('aria-label'));
+const menuAc = (sutun: string) => { fireEvent.click(screen.getByRole('button', { name: `${sutun} sütunu` })); };
+const menuOgeleri = () => screen.getAllByRole('menuitem').map((m) => m.textContent?.trim());
+
+beforeEach(() => { localStorage.clear(); tabloTercihleriniSifirla(); });
+afterEach(() => { cleanup(); });
+
+describe('Tablo ızgarası', () => {
+  it('başlık adı sütun adıdır; her başlıkta menü ve genişlik tutamağı vardır', () => {
+    render(<Izgara />);
+    expect(basliklar()).toEqual(['Ad', 'Tür', 'Ağırlık']);
+    expect(screen.getAllByRole('separator', { name: /sütun genişliği$/ })).toHaveLength(3);
+  });
+
+  it('başlık menüsü sıralar, sağa taşır, sabitler; düzen tabloya göre saklanır', () => {
+    render(<Izgara gizle={vi.fn()} grupla={vi.fn()} />);
+    menuAc('Tür');
+    expect(menuOgeleri()).toEqual(['Sola sabitle', 'Sağa sabitle', 'Sağa taşı', 'Türe göre grupla', 'Sütunu gizle']);
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Sağa taşı' }));
+    expect(basliklar()).toEqual(['Ad', 'Ağırlık', 'Tür']);
+    menuAc('Ağırlık');
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Sağa sabitle' }));
+    expect(basliklar()).toEqual(['Ad', 'Tür', 'Ağırlık']);
+    expect(screen.getByRole('columnheader', { name: 'Ağırlık' }).classList.contains('tc-tablo-sabit-sag')).toBe(true);
+    expect(duzenCoz(localStorage.getItem('tmi:tablo:duzen:deneme'))).toEqual({ sira: ['kg', 'tur'], genislik: {}, sabit: { kg: 'sag' } });
+    menuAc('Ad');
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Azalan sırala' }));
+    expect(screen.getByRole('columnheader', { name: 'Ad' }).getAttribute('aria-sort')).toBe('descending');
+  });
+
+  it('ilk sütun taşınmaz ve gizlenmez; gizle ve grupla ekrana bildirilir', () => {
+    const gizle = vi.fn();
+    const grupla = vi.fn();
+    render(<Izgara gizle={gizle} grupla={grupla} />);
+    menuAc('Ad');
+    expect(menuOgeleri()).not.toContain('Sağa taşı');
+    expect(menuOgeleri()).not.toContain('Sütunu gizle');
+    fireEvent.keyDown(screen.getAllByRole('menuitem')[0]!, { key: 'Escape' });
+    menuAc('Tür');
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Türe göre grupla' }));
+    expect(grupla).toHaveBeenCalledWith('tur');
+    menuAc('Tür');
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Sütunu gizle' }));
+    expect(gizle).toHaveBeenCalledWith('tur');
+  });
+
+  it('tutamak klavyeyle genişliği değiştirir ve saklar; Home ve "İçeriğe sığdır" genişliği kaldırır', () => {
+    render(<Izgara />);
+    const tutamak = screen.getByRole('separator', { name: 'Tür sütun genişliği' });
+    fireEvent.keyDown(tutamak, { key: 'ArrowRight' });
+    const g = duzenCoz(localStorage.getItem('tmi:tablo:duzen:deneme')).genislik.tur;
+    expect(g).toBeGreaterThanOrEqual(EN_DAR);
+    expect(screen.getByRole('separator', { name: 'Tür sütun genişliği' }).getAttribute('aria-valuenow')).toBe(String(g));
+    menuAc('Tür');
+    fireEvent.click(screen.getByRole('menuitem', { name: 'İçeriğe sığdır' }));
+    expect(localStorage.getItem('tmi:tablo:duzen:deneme')).toBeNull();
+    fireEvent.keyDown(screen.getByRole('separator', { name: 'Tür sütun genişliği' }), { key: 'ArrowLeft' });
+    fireEvent.keyDown(screen.getByRole('separator', { name: 'Tür sütun genişliği' }), { key: 'Home' });
+    expect(localStorage.getItem('tmi:tablo:duzen:deneme')).toBeNull();
+  });
+
+  it('klavye adımı 16 px; saklanan genişlikten başlar', () => {
+    localStorage.setItem('tmi:tablo:duzen:deneme', JSON.stringify({ sira: [], genislik: { tur: 200 }, sabit: {} }));
+    render(<Izgara />);
+    const tutamak = () => screen.getByRole('separator', { name: 'Tür sütun genişliği' });
+    const kayitli = () => duzenCoz(localStorage.getItem('tmi:tablo:duzen:deneme')).genislik.tur;
+    fireEvent.keyDown(tutamak(), { key: 'ArrowRight' });
+    fireEvent.keyDown(tutamak(), { key: 'ArrowRight' });
+    expect(kayitli()).toBe(232);
+    fireEvent.keyDown(tutamak(), { key: 'ArrowLeft' });
+    expect(kayitli()).toBe(216);
+    expect(tutamak().getAttribute('aria-valuenow')).toBe('216');
+  });
+
+  it('Artan sırala ve Sıralamayı kaldır', () => {
+    render(<Izgara />);
+    const ad = () => screen.getByRole('columnheader', { name: 'Ad' });
+    menuAc('Ad');
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Artan sırala' }));
+    expect(ad().getAttribute('aria-sort')).toBe('ascending');
+    menuAc('Ad');
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Sıralamayı kaldır' }));
+    expect(ad().getAttribute('aria-sort') ?? 'none').toBe('none');
+  });
+
+  it('Sola sabitle başa alır, Sabitlemeyi kaldır geri bırakır; Sola taşı bir sola alır', () => {
+    render(<Izgara />);
+    const kg = () => screen.getByRole('columnheader', { name: 'Ağırlık' });
+    menuAc('Ağırlık');
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Sola sabitle' }));
+    expect(basliklar()).toEqual(['Ad', 'Ağırlık', 'Tür']);
+    expect(kg().classList.contains('tc-tablo-sabit-sol')).toBe(true);
+    menuAc('Ağırlık');
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Sabitlemeyi kaldır' }));
+    expect(kg().classList.contains('tc-tablo-sabit-sol')).toBe(false);
+    expect(basliklar()).toEqual(['Ad', 'Tür', 'Ağırlık']);
+    expect(duzenCoz(localStorage.getItem('tmi:tablo:duzen:deneme')).sabit).toEqual({ kg: 'yok' });
+    menuAc('Ağırlık');
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Sola taşı' }));
+    expect(basliklar()).toEqual(['Ad', 'Ağırlık', 'Tür']);
+  });
+
+  it('sütun süzgeç satırı başlığın altındadır ve süzülen satırlar kalır', () => {
+    render(<Izgara />);
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Tür süzgeci' }), { target: { value: 'ham' } });
+    const satirlar = within(screen.getByRole('table', { name: 'Parçalar' })).getAllByRole('row').filter((r) => r.hasAttribute('data-satir'));
+    expect(satirlar.map((r) => r.getAttribute('data-satir'))).toEqual(['2']);
+  });
+
+  it('ızgara verilmeyen tabloda menü, tutamak ve süzgeç satırı yoktur', () => {
+    render(<Tablo etiket="Düz" sutunlar={SUTUNLAR} satirlar={SATIRLAR} satirAnahtari={(r) => r.no} kip="kaydir" />);
+    expect(screen.queryByRole('separator')).toBeNull();
+    expect(screen.queryByRole('button', { name: /sütunu$/ })).toBeNull();
+    expect(screen.queryByRole('searchbox')).toBeNull();
+  });
+});
+
+describe('Kayıtlı görünümler', () => {
+  function Ekran({ uygula }: { uygula: (d: unknown) => void }) {
+    return (
+      <GorunumSekmeleri
+        etiket="Görünümler" tablo="deneme" hazir={[{ ad: 'Tümü', deger: { ara: '' } }]} simdiki={() => ({ ara: 'mil' })} uygula={uygula}
+      />
+    );
+  }
+  it('hazır görünüm uygulanır ve seçili görünür', () => {
+    const uygula = vi.fn();
+    render(<Ekran uygula={uygula} />);
+    expect(screen.getByRole('button', { name: 'Tümü' }).getAttribute('aria-pressed'), 'açılışta ilk hazır görünüm seçili').toBe('true');
+    expect(uygula).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Tümü' }));
+    expect(uygula).toHaveBeenCalledWith({ ara: '' });
+    expect(screen.getByRole('button', { name: 'Tümü' }).getAttribute('aria-pressed')).toBe('true');
+  });
+  const kaydet = (ad: string) => {
+    fireEvent.click(screen.getByRole('button', { name: 'Görünümü kaydet' }));
+    fireEvent.change(screen.getByRole('textbox', { name: 'Görünüm adı' }), { target: { value: ad } });
+    fireEvent.click(screen.getByRole('button', { name: 'Kaydet' }));
+  };
+  const kayitliAdlar = () => (JSON.parse(localStorage.getItem('tmi:tablo:gorunumler:deneme') ?? '[]') as { ad: string }[]).map((g) => g.ad);
+  it('aynı adla saklamak eskisinin yerine geçer; en çok 12 görünüm kalır, en eskisi gider', () => {
+    render(<Ekran uygula={vi.fn()} />);
+    kaydet('A');
+    kaydet('A');
+    expect(kayitliAdlar()).toEqual(['A']);
+    for (let i = 1; i <= 12; i++) kaydet(`G${String(i)}`);
+    const adlar = kayitliAdlar();
+    expect(adlar).toHaveLength(12);
+    expect(adlar[0]).toBe('G1');
+    expect(adlar).not.toContain('A');
+  });
+  it('o anki görünüm adıyla saklanır, seçilince uygulanır, silinir; hazır adla saklanmaz', () => {
+    const uygula = vi.fn();
+    render(<Ekran uygula={uygula} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Görünümü kaydet' }));
+    const ad = screen.getByRole('textbox', { name: 'Görünüm adı' });
+    fireEvent.change(ad, { target: { value: 'Tümü' } });
+    expect((screen.getByRole('button', { name: 'Kaydet' }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.change(ad, { target: { value: 'Miller' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Kaydet' }));
+    expect(JSON.parse(localStorage.getItem('tmi:tablo:gorunumler:deneme') ?? '[]')).toEqual([{ ad: 'Miller', deger: { ara: 'mil' } }]);
+    expect(screen.getByRole('button', { name: 'Miller' }).getAttribute('aria-pressed')).toBe('true');
+    fireEvent.click(screen.getByRole('button', { name: 'Tümü' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Miller' }));
+    expect(uygula).toHaveBeenLastCalledWith({ ara: 'mil' });
+    fireEvent.click(screen.getByRole('button', { name: 'Görünümü sil: Miller' }));
+    expect(screen.queryByRole('button', { name: 'Miller' })).toBeNull();
+    expect(localStorage.getItem('tmi:tablo:gorunumler:deneme')).toBeNull();
+  });
+});
