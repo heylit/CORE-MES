@@ -88,6 +88,9 @@ function StudyoGovdesi({
   const [sekme, sekmeYaz] = useState<'3b' | 'resim' | 'teknik' | 'video' | 'metin'>('3b');
   // Teknik resim sekmesinde seçilen bölge Resim sekmesinde açılır (düzenleyici açılınca bir kez alır).
   const [teknikBolge, teknikBolgeYaz] = useState<{ resim: AcikResim; ad: string } | null>(null);
+  // Teknik resim sekmesi ilk açılışta kurulur, sonra gizlenip kalır: Resim'e geçip dönünce belge, sayfa ve yakınlık korunur.
+  const [teknikKuruldu, teknikKurulduYaz] = useState(false);
+  useEffect(() => { if (sekme === 'teknik') teknikKurulduYaz(true); }, [sekme]);
   const [kayitAni, kayitAniYaz] = useState<string | null>(null);
   const [metinUyari, metinUyariYaz] = useState<string | null>(null);
   const talimatSiralari = useMemo(() => taslakAdimlari.map((_, i) => i + 1), [taslakAdimlari]);
@@ -418,8 +421,8 @@ function StudyoGovdesi({
         </div>
       )}
 
-      {sekme === 'teknik' && (
-        <div className="tc-sh-metin" role="tabpanel" id="tc-sh-bolum-teknik" aria-labelledby="tc-sh-sekme-teknik">
+      {(sekme === 'teknik' || teknikKuruldu) && (
+        <div className="tc-sh-metin" role="tabpanel" id="tc-sh-bolum-teknik" aria-labelledby="tc-sh-sekme-teknik" hidden={sekme !== 'teknik'}>
           <TeknikResimSekmesi urunId={urunId} kapali={!yazabilir} ac={(r, ad) => { teknikBolgeYaz({ resim: r, ad }); sekmeYaz('resim'); }} />
         </div>
       )}

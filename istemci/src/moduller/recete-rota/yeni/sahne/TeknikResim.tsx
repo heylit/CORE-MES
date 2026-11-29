@@ -87,6 +87,15 @@ export function TeknikResimSekmesi({ urunId, kapali, ac }: Ozellikler) {
     c.strokeRect(k.x, k.y, k.en, k.boy);
   });
 
+  // Yayında tek teknik resim varsa sekme onu kendiliğinden açar (bir kez; kullanıcı başka belge açınca karışmaz).
+  const kendiliginden = useRef(false);
+  useEffect(() => {
+    const tek = resimler.length === 1 ? resimler[0] : undefined;
+    if (tek === undefined || kendiliginden.current || acik !== null) return;
+    kendiliginden.current = true;
+    resmiAc(tek);
+  });
+
   const bolgeKutusu = (s: { bas: Nokta; son: Nokta }): Dikdortgen | null => {
     if (acik === null) return null;
     const r = bolgeSec(s.bas, s.son, { en: acik.tuval.width, boy: acik.tuval.height });
@@ -190,8 +199,10 @@ export function TeknikResimSekmesi({ urunId, kapali, ac }: Ozellikler) {
         <>
           <div className="tc-rs-araclar" role="toolbar" aria-label="Teknik resim görünümü">
             {acik.sayfaSayisi > 1 && (
+              <span className="tc-tr-sayfa-sec">
               <Secim etiket="Sayfa" value={String(acik.sayfa)} disabled={mesgul} onChange={(e) => { sayfaSec(Number(e.target.value)); }}
                 secenekler={Array.from({ length: acik.sayfaSayisi }, (_, i) => ({ deger: String(i + 1), baslik: `${String(i + 1)} / ${String(acik.sayfaSayisi)}` }))} />
+              </span>
             )}
             {YAKINLIKLAR.map((y) => (
               <Dugme key={y} aria-pressed={yakinlik === y} onClick={() => { yakinlikYaz(y); }}>{`%${String(y * 100)}`}</Dugme>

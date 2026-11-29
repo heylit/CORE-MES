@@ -158,7 +158,6 @@ describe('3B adım stüdyosu (3209 a, A Adım şeridi)', () => {
     } });
     const pencere = await studyoAc('3B adım stüdyosu');
     fireEvent.click(await within(pencere).findByRole('tab', { name: /Teknik/ }));
-    fireEvent.click(await within(pencere).findByRole('button', { name: /ORN-mil \(ORN-TR-001\) · rev C/ }));
     await within(pencere).findByLabelText(/^Teknik resim: ORN-mil/);
     fireEvent.click(within(pencere).getByRole('button', { name: /Sayfanın tamamını aç/ }));
     expect(within(pencere).getByRole('tab', { name: /^Resim/ }).getAttribute('aria-selected')).toBe('true');
@@ -168,7 +167,9 @@ describe('3B adım stüdyosu (3209 a, A Adım şeridi)', () => {
     fireEvent.click(within(pencere).getByRole('button', { name: 'Taslağı kaydet' }));
     await waitFor(() => { expect(yazilan).toHaveLength(1); });
     expect((yazilan[0] as { adimlar: { medya: unknown[] }[] }).adimlar[0]?.medya).toEqual([{ ozet: 'b'.repeat(64), ad: 'ORN-mil-ORN-TR-001-revC-bolge-duzenli.png' }]);
+    // Teknik resim sekmesine dönünce açılan belge yerinde durur; Resim sekmesine dönünce bölge yeniden gelmez.
     fireEvent.click(within(pencere).getByRole('tab', { name: /Teknik/ }));
+    expect(within(pencere).getByLabelText(/^Teknik resim: ORN-mil/)).toBeTruthy();
     fireEvent.click(within(pencere).getByRole('tab', { name: /^Resim/ }));
     expect(within(pencere).queryByLabelText(/Düzenlenen resim/)).toBeNull();
   });

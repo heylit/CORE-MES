@@ -56,11 +56,11 @@ const ortu = () => screen.getByLabelText(/^Teknik resim: /);
 const ileti = () => screen.getAllByRole('status').map((d) => d.textContent).join(' | ');
 
 describe('talimat stüdyosu teknik resim sekmesi (3846)', () => {
-  it('yayındaki PDF açılır, sayfa değişir, sürüklenen bölge Resim sekmesine sayfa pikseliyle gider', async () => {
+  it('tek yayındaki PDF kendiliğinden açılır, sayfa değişir, sürüklenen bölge Resim sekmesine sayfa pikseliyle gider', async () => {
     durum.liste = liste();
     const acildi = ac();
-    fireEvent.click(screen.getByRole('button', { name: /ORN-mil \(ORN-TR-001\) · rev C/ }));
     await waitFor(() => { expect(ortu()).toBeTruthy(); });
+    expect(screen.getByRole('button', { name: /ORN-mil \(ORN-TR-001\) · rev C/ }).getAttribute('aria-pressed')).toBe('true');
     expect(durum.indirilen).toEqual([[7, 12]]);
     expect(screen.getByRole('button', { name: /Bölgeyi Resim sekmesinde aç/ })).toHaveProperty('disabled', true);
     fireEvent.change(screen.getByLabelText('Sayfa'), { target: { value: '2' } });

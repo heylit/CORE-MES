@@ -145,3 +145,12 @@
 .tc-tr-y4 { inline-size: 400%; }
 .tc-tr-sayfa .tc-tr-ortu { position: absolute; inset: 0; block-size: 100%; touch-action: pan-x pan-y; }
 .tc-tr-secim .tc-tr-ortu { touch-action: none; cursor: crosshair; }
+/* Teknik resim sekmesi dar ekranda satırları sarar (kayan satırda araçlar ekran dışında kalıyordu); uzun belge adı dar ekranda kırılır. */
+.tc-tr { min-inline-size: 0; }
+.tc-tr .tc-rs-kaynaklar .tc-dugme, .tc-tr .tc-rs-alt .tc-dugme { min-inline-size: 0; max-inline-size: 100%; white-space: normal; text-align: start; overflow-wrap: anywhere; }
+.tc-tr-sayfa-sec { flex: 0 0 auto; }
+.tc-tr-sayfa-sec select { min-inline-size: max-content; }
+@media (max-width: 767px) {
+  .tc-rs.tc-tr .tc-rs-kaynaklar, .tc-rs.tc-tr .tc-rs-araclar { flex-wrap: wrap; overflow-x: visible; }
+  .tc-rs.tc-tr .tc-rs-kaynaklar > * { flex: 0 1 auto; }
+}
