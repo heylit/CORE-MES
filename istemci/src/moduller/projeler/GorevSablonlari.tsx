@@ -13,7 +13,7 @@ import { SIKLIK_METNI, siklik, useHazirlikMaddeleri } from './hazirlik-maddeleri
 import { HazirlikMaddeleri, MaddeFormu, sonrakiSira } from './HazirlikMaddeleri.tsx';
 import { HAZIRLIK_METNI, SABLON_ISLEMI, atamaMetni } from './gosterim.ts';
 import { bosIseNull, useIslemVar, useIstekKimligi } from './komut.ts';
-import { ORNEK_SABLON, ORNEK_SABLON_ADI } from './ornek-sablon.ts';
+import { APQP_SABLON_ADI, APQP_SABLONU, ORNEK_SABLON, ORNEK_SABLON_ADI, type OrnekSatir } from './ornek-sablon.ts';
 import './projeler.css';
 
 const DAYANAK_SECENEKLERI: Secenek[] = [{ deger: 'baslangic', baslik: 'Proje başlangıcından' }, { deger: 'termin', baslik: 'Proje bitişinden (termin)' }];
@@ -210,10 +210,10 @@ function SablonFormu({ sablon, kapat }: { sablon: Sablon | null; kapat: () => vo
   const tipAdlari = new Map((useOperasyonTipleri().data?.operasyonTipleri ?? []).map((t) => [t.id, t.ad]));
   const maddeIsEmriDuzeyi = (kod: string): boolean => maddeListesi?.find((x) => x.kod === kod)?.isEmriDuzeyi === true;
   const acikMaddeler = new Set((maddeListesi ?? []).filter((m) => m.acik).map((m) => m.kod));
-  const ornekleDoldur = () => {
-    const anahtarlar = ORNEK_SABLON.map(() => yeniAnahtar());
-    if (ad.trim() === '') adYaz(ORNEK_SABLON_ADI);
-    kalemlerYaz(ORNEK_SABLON.map((o, i) => ({
+  const ornekleDoldur = (satirlar: readonly OrnekSatir[], ornekAdi: string) => {
+    const anahtarlar = satirlar.map(() => yeniAnahtar());
+    if (ad.trim() === '') adYaz(ornekAdi);
+    kalemlerYaz(satirlar.map((o, i) => ({
       anahtar: anahtarlar[i] ?? 0, ad: o.ad, aciklama: '', asama: o.asama, dayanak: o.dayanak, gun: String(o.gun), sureGun: String(o.sureGun),
       yapan: '', kontrol: '', yedek: '', onceki: o.onceki === null ? null : anahtarlar[o.onceki] ?? null,
       hazirlik: o.madde !== null && acikMaddeler.has(o.madde) ? o.madde : '', kosul: 'her-zaman', adimlar: o.adimlar.join('\n'),
@@ -254,8 +254,14 @@ function SablonFormu({ sablon, kapat }: { sablon: Sablon | null; kapat: () => vo
         <IsaretKutusu etiket="Etkin (seçilebilir)" checked={varsayilan || etkin} disabled={varsayilan} onChange={(e) => { etkinYaz(e.target.checked); }} />
         {sablon === null && kalemler.length === 0 && (
           <div className="tc-form-tam tc-prj-dagit-serit" role="note">
-            <span>Boş başlamak yerine talaşlı imalat hazırlığı örneğiyle başlayabilirsin: 8 görev, adımları ve kanıt kuralıyla. Yapan ve kontrol edeni sen seçersin.</span>
-            <Dugme simge="layers" disabled={maddeListesi === undefined} onClick={ornekleDoldur}>Örnekle başla</Dugme>
+            <span>
+              Boş başlamak yerine bir örnekle başlayabilirsin: talaşlı imalat hazırlığı ({String(ORNEK_SABLON.length)} görev) ya da müşteri projesi için
+              APQP ({String(APQP_SABLONU.length)} görev, 5 faz ve kapıları). Yapan ve kontrol edeni sen seçersin.
+            </span>
+            <span className="tc-prj-dagit-projeler">
+              <Dugme simge="layers" disabled={maddeListesi === undefined} onClick={() => { ornekleDoldur(ORNEK_SABLON, ORNEK_SABLON_ADI); }}>Örnekle başla</Dugme>
+              <Dugme simge="layers" disabled={maddeListesi === undefined} onClick={() => { ornekleDoldur(APQP_SABLONU, APQP_SABLON_ADI); }}>APQP örneğiyle başla</Dugme>
+            </span>
           </div>
         )}
         {kalemler.map((k, i) => (

@@ -224,4 +224,26 @@ describe('3269 proje görevlerim ve şablon', () => {
     expect(govde.kalemler[7]).toMatchObject({ ad: 'İlk parça onayı', hazirlikMaddesi: null, kanitZorunlu: true, oncekiSira: 5 });
     expect((govde.kalemler[7]?.adimlar as string[]).length).toBe(3);
   });
+
+  it('yeni şablon APQP örneğiyle dolar: beş faz aşama, kapılar sırada, hazırlık maddesi yok (3845)', async () => {
+    const cagrilar = sunucuKur(SABLONCU);
+    ac('/projeler/sablonlar');
+    fireEvent.click(await screen.findByRole('button', { name: /Şablon ekle/ }));
+    const pencere = await screen.findByRole('dialog');
+    const ornek = within(pencere).getByRole('button', { name: 'APQP örneğiyle başla' });
+    await waitFor(() => { expect((ornek as HTMLButtonElement).disabled).toBe(false); });
+    fireEvent.click(ornek);
+    expect(within(pencere).queryByRole('button', { name: 'APQP örneğiyle başla' })).toBeNull();
+    expect((within(pencere).getByLabelText(/Şablon adı/) as HTMLInputElement).value).toBe('APQP: yeni parçayı seri üretime alma (örnek)');
+    fireEvent.click(within(pencere).getByRole('button', { name: 'Kaydet' }));
+    await waitFor(() => { expect(cagrilar.some((c) => c.yontem === 'POST')).toBe(true); });
+    const govde = cagrilar.find((c) => c.yontem === 'POST')?.govde as { kalemler: Record<string, unknown>[] };
+    expect(govde.kalemler).toHaveLength(20);
+    expect(new Set(govde.kalemler.map((k) => k.asama))).toEqual(new Set([
+      'Faz 1 · Planlama', 'Faz 2 · Resim ve gereksinim', 'Faz 3 · Proses', 'Faz 4 · Doğrulama', 'Faz 5 · Seri ve geri bildirim',
+    ]));
+    expect(govde.kalemler.every((k) => k.hazirlikMaddesi === null && k.yapanKisiId === null && k.yapanRolId === null)).toBe(true);
+    expect(govde.kalemler[2]).toMatchObject({ ad: 'Kapı 1 · Planlama gözden geçirme', oncekiSira: 1 });
+    expect(govde.kalemler[16]).toMatchObject({ ad: 'PPAP dosyası ve PSW', kanitZorunlu: true, oncekiSira: 15 });
+  });
 });
