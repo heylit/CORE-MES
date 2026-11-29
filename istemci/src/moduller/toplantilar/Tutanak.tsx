@@ -39,10 +39,10 @@ export function GirdilerPaneli({ t }: { t: Toplanti }) {
                 {b.durum === 'yetkisiz' && <p className="tc-top-ipucu">Bu bilgiyi görme yetkin yok.</p>}
                 {b.durum === 'okunamadi' && <p className="tc-top-ipucu">Kaynak okunamadı.</p>}
                 {b.durum === 'tamam' && b.satirlar.length > 0 && (
-                  <dl className="tc-top-bilgi">
+                  <dl className="tc-top-bilgi tc-top-blok-bilgi">
                     {b.satirlar.map((x, i) => (
-                      <div key={`${String(i)}-${x.etiket}`} className="tc-top-blok-satir" data-ton={x.ton}>
-                        <dt>{x.etiket}</dt><dd className="mono">{x.deger ?? '-'}</dd>
+                      <div key={`${String(i)}-${x.etiket}`} className="tc-top-blok-satir" data-ton={x.ton} data-mesaj={x.mesaj === true ? '' : undefined}>
+                        <dt>{x.etiket}</dt>{x.mesaj !== true && <dd className="mono">{x.deger ?? '-'}</dd>}
                       </div>
                     ))}
                   </dl>

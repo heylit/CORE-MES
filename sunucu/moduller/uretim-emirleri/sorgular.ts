@@ -31,7 +31,7 @@ export {
   isEmriBaslat, isEmriBitir, acikKontrolAdimlari, type FasonHareketiSatiri, fasonHareketleriGetir, fasonAktarimiEkle, fasonIsEmirleri, type FasonIsEmri, fasonHareketiBul, fasonHareketiEkle,
 } from './sorgular/is-emri/sorgular.ts';
 export {
-  type ArsivSatiri, arsivSatiri, type OzetSatiri, ozetGetir, gunlukUretimGetir, durusSureleriGetir, bitenEmirler, istasyonDurusSureleri,
+  type ArsivSatiri, arsivSatiri, type OzetSatiri, ozetGetir, gunlukUretimGetir, durusSureleriGetir, bitenEmirler, istasyonDurusSureleri, type AcikDurusSatiri, acikDuruslar,
   calismayaGecisAnlari, malzemeninEmirSayisi, type KullanimSatiri, acikKullanimlar, acikMakineleriGetir, kullanimBul, emrinAcikKullanimSayisi, kullanimAc,
   emrinKullanimlariniKapat, kullanimKapat, sonKapananMakineler, type KatilimSatiri, katilimlarGetir, sonKatilim, katilimAc, adimaKatildiMi, katilimKapat,
   katilimAyrildi, emrinKatilimlariniKapat,

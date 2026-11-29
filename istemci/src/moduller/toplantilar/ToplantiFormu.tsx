@@ -10,7 +10,7 @@ import { api } from '../../ortak/veri/api.ts';
 import { useForm } from '../../ortak/veri/form.ts';
 import { tekrarKorumaliGonder, yeniIstekKimligi } from '../../ortak/veri/istek-kimligi.ts';
 import { anahtarlar } from './anahtarlar.ts';
-import { anOlustur, saatEkle, saati, tarihi } from './gosterim.ts';
+import { anOlustur, bitisiKaydir, saatEkle, saati, tarihi } from './gosterim.ts';
 
 interface Katilimci { kisiId: number; ad: string; zorunlu: boolean }
 interface Degerler {
@@ -134,7 +134,7 @@ export function ToplantiFormu({ toplanti, eposta, kapat, kaydedildi }: {
       <div className="tc-form-tam"><Girdi etiket="Başlık" required maxLength={200} {...form.alan('baslik')} /></div>
       <Girdi etiket="Tarih" type="date" required value={d.tarih} hata={form.hata('tarih')} onChange={(e) => form.degistir({ tarih: e.target.value })} />
       <div className="tc-top-saatler">
-        <Girdi etiket="Başlangıç" type="time" required value={d.baslangic} hata={form.hata('baslangic')} onChange={(e) => form.degistir({ baslangic: e.target.value })} />
+        <Girdi etiket="Başlangıç" type="time" required value={d.baslangic} hata={form.hata('baslangic')} onChange={(e) => form.degistir({ baslangic: e.target.value, bitis: bitisiKaydir(d.baslangic, d.bitis, e.target.value) })} />
         <Girdi etiket="Bitiş" type="time" required value={d.bitis} hata={form.hata('bitis')} onChange={(e) => form.degistir({ bitis: e.target.value })} />
       </div>
       <Secim etiket="Tür" value={d.tur} secenekler={TUR_SECENEKLERI} hata={form.hata('tur')} onChange={(e) => form.degistir({ tur: e.target.value as ToplantiTuru })} />

@@ -8,7 +8,7 @@ import { BildirimSaglayici } from '../../ortak/arayuz/index.ts';
 import { ToplantiGorunumu } from './ToplantiAyrinti.tsx';
 import { ToplantiFormu } from './ToplantiFormu.tsx';
 import { Toplantilar } from './Toplantilar.tsx';
-import { anOlustur, zamanMetni } from './gosterim.ts';
+import { anOlustur, bitisiKaydir, zamanMetni } from './gosterim.ts';
 import { rotalar } from './rotalar.tsx';
 import { ustEylemler } from './ust-eylem.tsx';
 
@@ -106,6 +106,7 @@ describe('Şablonlu toplantı (3842 a)', () => {
     bloklar: [
       { kod: 'oee', durum: 'tamam', ozet: 'en düşük %58', ton: 'kotu', satirlar: [{ etiket: 'ORN-T1 · Torna', deger: '%58', ton: 'kotu' }] },
       { kod: 'kalite', durum: 'yetkisiz', ozet: null, ton: 'notr', satirlar: [] },
+      { kod: 'duran-tezgahlar', durum: 'tamam', ozet: '0', ton: 'iyi', satirlar: [{ etiket: 'Duran tezgah yok', deger: null, ton: 'notr', mesaj: true }] },
     ],
   };
   function sunucu(gonderilen: string[], islemler: string[] = ['sayfa.toplantilar', 'toplantilar.yaz'], girdiIstekleri: string[] = []) {
@@ -192,6 +193,10 @@ describe('Şablonlu toplantı (3842 a)', () => {
     expect((screen.getByLabelText(/^Tür/) as HTMLSelectElement).value).toBe('uretim');
     expect((screen.getByLabelText(/^Bitiş/) as HTMLInputElement).value).toBe('10:15');
     expect((screen.getByLabelText(/^Başlık/) as HTMLInputElement).value).toBe('Günlük Üretim Gözden Geçirme');
+    // 3863: başlangıç değişince süre korunur, bitiş kayar.
+    fireEvent.change(screen.getByLabelText(/^Başlangıç/), { target: { value: '16:00' } });
+    expect((screen.getByLabelText(/^Bitiş/) as HTMLInputElement).value).toBe('16:15');
+    fireEvent.change(screen.getByLabelText(/^Başlangıç/), { target: { value: '10:00' } });
     fireEvent.click(screen.getByRole('button', { name: 'Kaydet ve davet et' }));
     await waitFor(() => expect(gonderilen).toHaveLength(1));
     expect(gonderilen[0]).toMatchObject({ sablon: 'uretim-gg', tur: 'uretim', baslik: 'Günlük Üretim Gözden Geçirme', gundem: ['Güvenlik', 'Kalite', 'Teslim', 'Verim', 'İnsan'] });
@@ -215,5 +220,14 @@ describe('Şablonlu toplantı (3842 a)', () => {
     expect(screen.queryByRole('button', { name: /Tutanağı kapat/ })).toBeNull();
     expect(screen.queryByRole('group', { name: 'ORN-Şef katılım' })).toBeNull();
     expect(screen.getByText('İptal nedeni: ORN-vardiya değişti')).toBeTruthy();
+  });
+});
+
+describe('bitisiKaydir (3863)', () => {
+  it('süre korunur; bitiş başlangıçtan önce ya da saat eksikse bitiş değişmez; gün aşarsa 23:59', () => {
+    expect(bitisiKaydir('09:00', '09:30', '16:00')).toBe('16:30');
+    expect(bitisiKaydir('09:00', '08:00', '16:00')).toBe('08:00');
+    expect(bitisiKaydir('09:00', '09:30', '')).toBe('09:30');
+    expect(bitisiKaydir('09:00', '10:00', '23:30')).toBe('23:59');
   });
 });

@@ -25,4 +25,14 @@
 - Girdiler: önceki açık aksiyonlar (aynı şablon), devreden vardiyanın duruşları, kalite. Devreden vardiya TOP-16: toplantı başlangıcına
   en yakın vardiya bitişi, en çok 2 saat uzakta; bulunamazsa blok "Devreden vardiya bulunamadı" der, aralık uydurulmaz.
   Vardiya tanımları `vardiya/disari.ts` `vardiyaTanimlari`; blok `oee.oku` ister (yeni işlem yok). Cevaptaki `gun` toplantı günüdür.
-- Dilime girmeyen: yarım kalan işler ve şu an duran tezgah blokları, hazırlık şablonu, Yeni toplantı menüsünde şablon listesi, listede şablon süzgeci.
+- Dilime girmeyen: yarım kalan işler ve şu an duran tezgah blokları, hazırlık şablonu (dilim 3, 3863), Yeni toplantı menüsünde şablon listesi, listede şablon süzgeci.
+
+## 3842 a dilim 3 (kart 3863)
+- Yeni bloklar (hepsi `oee.oku`, görünür istasyonlar OEE listesinden): "Şu an duran tezgahlar" (`uretim-emirleri` `acikDuruslar`: durdur
+  olayından sonra olay ya da bitiş yoksa duruş sürüyor), "Yarım kalan işler" ve "Sıradaki işler" (`acikIsEmirleri`, TOP-17).
+  Canlıda o anki hal; kapanışta görüntüye o anki hal yazılır.
+- Devir-teslim girdileri: önceki aksiyonlar, devreden vardiyanın duruşları, duran tezgahlar, yarım işler, kalite.
+- Şablon `hazirlik-gg` (Üretim Hazırlık Gözden Geçirme, 15 dk): önceki aksiyonlar, sıradaki işler, duran tezgahlar. Göç yok (CHECK'te var).
+- Bilgi satırı (`mesaj: true`): "Duruş kaydı yok" gibi satırda değer sütunu çizilmez; eski görüntüde alan yoktur, tire görünür.
+- Formda başlangıç değişince bitiş süreyi koruyarak kayar (`bitisiKaydir`).
+- Dilime girmeyen: Yeni toplantı menüsünde şablon listesi, listede şablon süzgeci, hazırlık durumunu (CNC, çizim, malzeme) gösteren blok.

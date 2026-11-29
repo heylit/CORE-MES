@@ -379,8 +379,9 @@ describe('toplantılar (gerçek PostgreSQL)', () => {
     const yol = `/toplantilar/${String(t.id)}/girdiler`;
     const bos = await tamam<GirdilerCevabi>(c.yonetici, 'GET', yol);
     assert.equal(bos.gun, gun(-1));
-    assert.deepEqual(bos.bloklar.map((b) => [b.kod, b.durum]), [['onceki-aksiyonlar', 'tamam'], ['vardiya-durus', 'tamam'], ['kalite', 'tamam']]);
-    assert.deepEqual(bos.bloklar[1]!.satirlar, [{ etiket: 'Devreden vardiya bulunamadı', deger: null, ton: 'notr' }]);
+    assert.deepEqual(bos.bloklar.map((b) => [b.kod, b.durum]),
+      [['onceki-aksiyonlar', 'tamam'], ['vardiya-durus', 'tamam'], ['duran-tezgahlar', 'tamam'], ['yarim-isler', 'tamam'], ['kalite', 'tamam']]);
+    assert.deepEqual(bos.bloklar[1]!.satirlar, [{ etiket: 'Devreden vardiya bulunamadı', deger: null, ton: 'notr', mesaj: true }]);
 
     await ortam.vt.tx((db) => db.sorgu("INSERT INTO vardiya (ad, baslangic, bitis) VALUES ('ORN-DT Sabah', '06:00', '14:00'), ('ORN-DT Öğle', '14:00', '22:00')"));
     try {
@@ -412,11 +413,56 @@ describe('toplantılar (gerçek PostgreSQL)', () => {
         { etiket: 'ORN-DT-I · ORN-DT istasyon', deger: '30 dk', ton: 'notr' },
       ]);
 
+      // 3863: şu an süren duruş, yarım kalan ve sıradaki işler. Emir 1'in ilk adımı çalışıyor (yarım), ikinci adımı sırada değildir;
+      // emir 2'nin ilk adımı bekliyor (sıradaki). Emir 1 30 dk önce durdu, devam etmedi.
+      const neden = await ortam.vt.tx(async (db) => {
+        const tip = (await db.tek<{ id: number }>('SELECT id FROM istasyonlar_operasyon_tipi ORDER BY id LIMIT 1'))!.id;
+        const emir1 = (await db.tek<{ id: number }>("SELECT id FROM uretim_emri WHERE parca_no = 'ORN-DT-P'"))!.id;
+        const emir2 = (await db.tek<{ id: number }>(
+          "INSERT INTO uretim_emri (parca_no, parca_ad, adet, istasyon_id, acan_id) VALUES ('ORN-DT-P2', 'ORN-DT parça 2', 1, $1, $2) RETURNING id",
+          [istasyon, kisi.yonetici]))!.id;
+        const adim = (emir: number, sira: number, ad: string, calisiyor: boolean) => db.sorgu(
+          `INSERT INTO uretim_emirleri_is_emri (uretim_emri_id, sira, op_no, operasyon_tipi_id, ad, istasyon_id, durum, baslama)
+           VALUES ($1, $2, $2 * 10, $3, $4, $5, $6, $7)`, [emir, sira, tip, ad, istasyon, calisiyor ? 'calisiyor' : 'bekliyor', calisiyor ? an(gun(-1), '07:00') : null]);
+        await adim(emir1, 1, 'ORN-Freze', true);
+        await adim(emir1, 2, 'ORN-Taşlama', false);
+        await adim(emir2, 1, 'ORN-Torna', false);
+        // 10 sn pay: değer 30 dk; istek 40 sn'den yavaşsa 31 dk (test ikisini de kabul eder).
+        const durdur = (emir: number, once: string) => db.sorgu(
+          `INSERT INTO uretim_olayi (emir_id, kisi_id, istasyon_id, olay, durus_nedeni_id, zaman)
+           VALUES ($1, $2, $3, 'durdur', (SELECT min(id) FROM durus_nedeni), now() - $4::interval)`, [emir, kisi.yonetici, istasyon, once]);
+        await durdur(emir1, '29 minutes 50 seconds');
+        // Sürmeyen duruşlar gelmez: planlı (başlamamış) emirdeki durdur ve durdurdan sonra bitirilen emir.
+        await durdur(emir2, '20 minutes');
+        const emir3 = (await db.tek<{ id: number }>(
+          "INSERT INTO uretim_emri (parca_no, parca_ad, adet, istasyon_id, durum, acan_id, baslama) VALUES ('ORN-DT-P3', 'ORN-DT parça 3', 1, $1, 'basladi', $2, now() - interval '1 hour') RETURNING id",
+          [istasyon, kisi.yonetici]))!.id;
+        await durdur(emir3, '20 minutes');
+        await db.sorgu("INSERT INTO uretim_kaydi (emir_id, kisi_id, istasyon_id, olay, saglam_adet, zaman) VALUES ($1, $2, $3, 'bitir', 1, now() - interval '10 minutes')",
+          [emir3, kisi.yonetici, istasyon]);
+        return (await db.tek<{ ad: string }>('SELECT ad FROM durus_nedeni ORDER BY id LIMIT 1'))!.ad;
+      });
+      const no = async (parca: string) => (await ortam.vt.tx((db) => db.tek<{ no: string }>('SELECT emir_no AS no FROM uretim_emri WHERE parca_no = $1', [parca])))!.no;
+      const [no1, no2] = [await no('ORN-DT-P'), await no('ORN-DT-P2')];
+      const simdi = await tamam<GirdilerCevabi>(c.yonetici, 'GET', yol);
+      const blok = (kod: string) => simdi.bloklar.find((x) => x.kod === kod)!;
+      assert.equal(blok('duran-tezgahlar').ozet, '1');
+      const duran = blok('duran-tezgahlar').satirlar;
+      assert.deepEqual(duran.map((x) => x.etiket), [`ORN-DT-I · ORN-DT istasyon · ${neden}`]);
+      assert.match(duran[0]!.deger ?? '', /^(30|31) dk$/);
+      assert.deepEqual(blok('yarim-isler').satirlar, [{ etiket: `${no1} · Op 10 ORN-Freze`, deger: 'ORN-DT-I', ton: 'notr' }]);
+      const hz = await tamam<Toplanti>(c.yonetici, 'POST', '/toplantilar', dt({ baslik: 'Hazırlık', sablon: 'hazirlik-gg', gundem: ['Malzeme'] }));
+      const hazirlik = await tamam<GirdilerCevabi>(c.yonetici, 'GET', `/toplantilar/${String(hz.id)}/girdiler`);
+      assert.deepEqual(hazirlik.bloklar.map((x) => x.kod), ['onceki-aksiyonlar', 'siradaki-isler', 'duran-tezgahlar']);
+      assert.deepEqual(hazirlik.bloklar[1]!.satirlar, [{ etiket: `${no2} · Op 10 ORN-Torna`, deger: 'ORN-DT-I', ton: 'notr' }]);
+
       const yazar = await rolluGiris({ giris: app, vt: ortam.vt, kisiOlustur: yoneticiOlustur })(['sayfa.toplantilar', 'toplantilar.yaz']);
       const kendi = await tamam<Toplanti>(yazar, 'POST', '/toplantilar', dt());
       const kisitli = await tamam<GirdilerCevabi>(yazar, 'GET', `/toplantilar/${String(kendi.id)}/girdiler`);
-      assert.deepEqual(kisitli.bloklar.map((x) => [x.kod, x.durum]), [['onceki-aksiyonlar', 'tamam'], ['vardiya-durus', 'yetkisiz'], ['kalite', 'yetkisiz']]);
+      assert.deepEqual(kisitli.bloklar.map((x) => [x.kod, x.durum]),
+        [['onceki-aksiyonlar', 'tamam'], ['vardiya-durus', 'yetkisiz'], ['duran-tezgahlar', 'yetkisiz'], ['yarim-isler', 'yetkisiz'], ['kalite', 'yetkisiz']]);
     } finally {
+      // Açık duruş ve iş yalnız bu testin yeni bloklarında görünür; sonraki testler bu blokları okumaz.
       await ortam.vt.tx((db) => db.sorgu("UPDATE vardiya SET aktif = false WHERE ad LIKE 'ORN-DT %'"));
     }
   });

@@ -106,6 +106,25 @@ export function bitenEmirler(
   );
 }
 
+// Toplantı girdisi (3863): istasyonlarda şu an süren duruşlar. Durdur olayından sonra aynı iş için başka olay (ayar dışı) ya da bitiş
+// yoksa ve emir başlamış durumdaysa duruş sürüyordur (istasyonDurusSureleri ile aynı bitiş tanımı). En eski önce.
+export interface AcikDurusSatiri { istasyonId: number; emirNo: string; baslangic: string; neden: string | null }
+export function acikDuruslar(db: Db, istasyonIdleri: readonly number[]): Promise<AcikDurusSatiri[]> {
+  return db.sorgu<AcikDurusSatiri>(
+    `SELECT o.istasyon_id AS "istasyonId", e.emir_no AS "emirNo", o.zaman AS baslangic, dn.ad AS neden
+       FROM uretim_olayi o
+       JOIN uretim_emri e ON e.id = o.emir_id
+       LEFT JOIN durus_nedeni dn ON dn.id = o.durus_nedeni_id
+      WHERE o.olay = 'durdur' AND o.istasyon_id = ANY($1::int[]) AND e.durum = 'basladi'
+        AND NOT EXISTS (SELECT 1 FROM uretim_olayi n WHERE n.emir_id = o.emir_id AND n.is_emri_id IS NOT DISTINCT FROM o.is_emri_id
+                          AND (n.zaman, n.id) > (o.zaman, o.id) AND n.olay <> 'ayar')
+        AND NOT EXISTS (SELECT 1 FROM uretim_kaydi k WHERE k.emir_id = o.emir_id AND k.is_emri_id IS NOT DISTINCT FROM o.is_emri_id
+                          AND k.olay = 'bitir' AND k.zaman >= o.zaman)
+      ORDER BY o.zaman, o.id`,
+    [[...istasyonIdleri]],
+  );
+}
+
 // Yalnız duruş (durdur) sayılır; duraklatma operatörün iş arasıdır, makine kaybı değildir. Duruşun sonu durusSureleriGetir'deki
 // gibidir; süre pencereyle kesişen kısmıdır (saniye).
 export function istasyonDurusSureleri(

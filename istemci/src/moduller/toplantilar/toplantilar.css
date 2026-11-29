@@ -48,6 +48,11 @@ ol.tc-top-satirlar { list-style: decimal inside; }
 .tc-top-blok { display: flex; flex-direction: column; gap: var(--b-2); padding-bottom: var(--b-3); border-bottom: 1px solid var(--edge); }
 .tc-top-blok-ust { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-2) var(--b-3); font-weight: 700; }
 .tc-top-blok-satir { display: contents; }
+/* Girdi bloğunda etiket kalan genişliği alır ve alt satıra iner; değer sağda tek satırdır ("08:00-16:00" tireden bölünmez).
+   Bilgi satırı iki sütunu kaplar. Ortak .tc-top-bilgi (Bilgiler kartı) değişmez. */
+.tc-top-blok-bilgi { grid-template-columns: minmax(0, 1fr) auto; }
+.tc-top-blok-satir dd { white-space: nowrap; }
+.tc-top-blok-satir[data-mesaj] dt { grid-column: 1 / -1; }
 .tc-top-blok-satir[data-ton='kotu'] dd { color: var(--stop); font-weight: 700; }
 .tc-top-blok-satir[data-ton='uyari'] dd { color: var(--hold); }
 
