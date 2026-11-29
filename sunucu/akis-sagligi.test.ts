@@ -757,11 +757,12 @@ describe('akış sağlığı: modüller arası uçtan uca senaryo, gerçek rolle
     assert.equal(em.durum, 'bitti');
     const sirali = [...em.isEmirleri].sort((x, y) => x.sira - y.sira);
     assert.deepEqual(sirali.map((x) => [x.durum, x.kaynak?.tur ?? x.ad]), [['tamam', 'makine'], ['tamam', 'fason'], ['tamam', 'GKK (otomatik)'], ['tamam', 'makine']]);
-    // Mamul girişi: son adımın sağlamı emrin partisine üretim girişi olarak yazılır (ilk giriş, fasona giden parçanın elle girişidir).
-    // Girdisiz rotada son adım dönen parçayı tüketmez; partinin eldeki toplamı bu yüzden burada ölçülmez (3868 DEVIR bulgusu).
+    // Mamul: girdisiz rotada son adım önce kabuldeki dönen parçadan düşer (3871 a); yeni üretim girişi yazılmaz, emrin partisinde
+    // fiziksel adet kadar parça kalır ve kabul boşalır.
     const h = tamam(await oku<Liste<Hareket>>('depo', `/stok/hareketler?uretimEmriId=${emir}`)).satirlar.filter((x) => x.malzemeId === S.mm);
-    assert.equal(h.filter((x) => x.tur === 'giris' && x.girisKaynagi === 'uretim').length, 2, 'son adım mamul girişi yazar');
+    assert.equal(h.filter((x) => x.tur === 'giris' && x.girisKaynagi === 'uretim').length, 1, 'yalnız fasona giden parçanın girişi');
     const partiler = tamam(await oku<Liste<Parti>>('depo', `/stok/partiler?malzemeId=${S.mm}`)).satirlar.filter((x) => x.uretimEmriId === emir);
-    assert.equal(partiler.length, 1, 'mamul partisi emre bağlı');
+    assert.deepEqual(partiler.map((p) => Number(p.eldeki)), [ADET], 'mamul partisi emre bağlı, çift sayım yok');
+    assert.deepEqual([await bakiye('k.tur', 'kabul'), await bakiye('k.tur', 'istasyon')], [0, ADET]);
   });
 });

@@ -16,6 +16,16 @@ export const istasyondakiEmirBakiyeleri = (db: Db, konumId: number, malzemeId: n
        FROM stok_bakiye b JOIN stok_parti p ON p.id = b.parti_id
       WHERE b.konum_id = $1 AND b.malzeme_id = $2 AND p.uretim_emri_id = $3 AND b.miktar > 0
       ORDER BY b.ilk_giris, b.parti_id`, [konumId, malzemeId, uretimEmriId]);
+// 3871 a: emrin partisinden kabul konumunda kullanılabilir (serbest, şartlı) parça; girdisiz rotada fason dönüşü GKK'dan buraya düşer.
+// En eski önce; yoldaki teslime ayrılan ayrıca döner.
+export const kabuldekiEmirBakiyeleri = (db: Db, malzemeId: number, uretimEmriId: number): Promise<{ konumId: number; partiId: number; statuId: number | null; kaliteDurumu: KaliteDurumu; miktar: string; ayrilan: string }[]> =>
+  db.sorgu(
+    `SELECT b.konum_id AS "konumId", b.parti_id AS "partiId", b.statu_id AS "statuId", b.kalite_durumu AS "kaliteDurumu", b.miktar::text AS miktar,
+            COALESCE((SELECT sum(t.miktar) FROM stok_teslim t WHERE t.durum = 'yolda' AND t.kaynak_konum_id = b.konum_id AND t.malzeme_id = b.malzeme_id
+                        AND t.parti_id = b.parti_id AND t.statu_id IS NOT DISTINCT FROM b.statu_id AND t.kalite_durumu = b.kalite_durumu), 0)::text AS ayrilan
+       FROM stok_bakiye b JOIN stok_parti p ON p.id = b.parti_id JOIN stok_konum k ON k.id = b.konum_id
+      WHERE k.tur = 'kabul' AND b.malzeme_id = $1 AND p.uretim_emri_id = $2 AND b.miktar > 0 AND b.kalite_durumu IN ('serbest', 'sartli')
+      ORDER BY b.ilk_giris, b.parti_id`, [malzemeId, uretimEmriId]);
 export const konumFirmasi = async (db: Db, konumId: number): Promise<number | null> =>
   (await db.tek<{ f: number | null }>('SELECT firma_id AS f FROM stok_konum WHERE id = $1', [konumId]))?.f ?? null;
 // Konumda bir malzemenin tek statüdeki bakiyeleri (en eski önce); emir verilirse yalnız emrin partisi. Yolda teslime ayrılan ayrıca döner.
