@@ -737,4 +737,8 @@ button.tc-ay2-esitleme { cursor: pointer; }
   .tc-ay2-takip-cipler > .tc-ay2-takip-cip { flex: none; }
   .tc-ay2-takip-ust { flex-wrap: nowrap; align-items: center; }
   .tc-ay2-takip-dar-gizli { display: none; }
+  /* Emir no sütuna sığmazsa sütun içinde kırılır (sonundaki sıra no görünür kalsın diye "…" değil); yan sütunun üstüne taşmaz. */
+  .tc-ay2-takip-izgara .tc-ay2-takip-acici > b { white-space: normal; overflow-wrap: anywhere; }
+  .tc-ay2-takip-izgara .tc-ay2-takip-acici { min-inline-size: 0; max-inline-size: 100%; }
+  .tc-ay2-takip-izgara td[data-sutun="ad"] { overflow: hidden; }
 }
