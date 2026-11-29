@@ -123,17 +123,32 @@ describe('talimatın 3B sahnesi (gerçek PostgreSQL, 3209 a)', () => {
 
   // Belge Merkezi'ne ürünün 3B modeli kendi uçlarıyla eklenip yayınlanır (bu test merkezin tablolarına yazmaz); revizyon kimliği döner.
   let modelSayaci = 0;
-  async function modelEkle(urun: number): Promise<number> {
+  const modelBelgesi = new Map<number, number>();
+  async function stepYukle(): Promise<string> {
     modelSayaci += 1;
     const icerik = Buffer.from(`ISO-10303-21;\nHEADER;\nFILE_NAME('ORN-${String(modelSayaci)}');\nENDSEC;\nDATA;\nENDSEC;\nEND-ISO-10303-21;\n`);
     const ozet = createHash('sha256').update(icerik).digest('hex');
     await tamam(c.yonetici, 'POST', `/dosyalar/${ozet}/parca`, { sira: 0, toplam: 1, veri: icerik.toString('base64') });
+    return ozet;
+  }
+  async function modelEkle(urun: number): Promise<number> {
+    const ozet = await stepYukle();
     const ad = `Model ORN-${String(modelSayaci)}`;
     const b = (await tamam<{ belgeler: { id: number; ad: string; surum: number; revizyonlar: { id: number }[] }[] }>(c.yonetici, 'POST',
       `/cizimler/malzemeler/${String(urun)}/belge-ekle`, { ad, tur: '3b-model', ozet, dosyaAdi: `orn-${String(modelSayaci)}.step` })).belgeler.find((x) => x.ad === ad)!;
     const rev = b.revizyonlar[0]!.id;
     await tamam(c.yonetici, 'POST', `/cizimler/${String(b.id)}/revizyonlar/${String(rev)}/yayinla`, { surum: b.surum });
+    modelBelgesi.set(rev, b.id);
     return rev;
+  }
+  // Modelin yeni revizyonu yayınlanır; eski revizyon artık ürünün yayındaki modeli değildir.
+  async function modelRevizyonla(rev: number): Promise<void> {
+    const belgeId = modelBelgesi.get(rev)!;
+    const once = await tamam<{ surum: number }>(c.yonetici, 'GET', `/cizimler/${String(belgeId)}`);
+    const b = await tamam<{ surum: number; revizyonlar: { id: number }[] }>(c.yonetici, 'POST', `/cizimler/${String(belgeId)}/revizyon-ekle`,
+      { ozet: await stepYukle(), dosyaAdi: `orn-${String(modelSayaci)}.step`, surum: once.surum });
+    const yeni = b.revizyonlar.find((r) => r.id !== rev)!.id;
+    await tamam(c.yonetici, 'POST', `/cizimler/${String(belgeId)}/revizyonlar/${String(yeni)}/yayinla`, { surum: b.surum });
   }
   // Son kurulan ürünün iki yayındaki modeli; govde() ilkini kullanır.
   let model: [number, number] = [0, 0];
@@ -311,6 +326,16 @@ describe('talimatın 3B sahnesi (gerçek PostgreSQL, 3209 a)', () => {
     assert.equal(t2?.sahne, undefined);
     await tamam(c.planlama, 'POST', `/rota/urunler/${urun}/talimat-yayinla`, { opNo: 10, taslakSurum: t2?.surum });
     assert.equal(await vt().tx((db) => talimatSahnesi(db, urun, 10, 3)), null);
+  });
+
+  test('3846 1b: taslak kaydedildikten sonra modeli yayından düşerse yayın 400 ile durur, talimat sürümü artmaz', async () => {
+    const urun = await montaj();
+    const t = (await tamam<TalimatlarCevabi>(c.planlama, 'POST', taslakUrl(urun), taslakGovdesi({ sahne: taslakSahnesi() }))).taslak;
+    await modelRevizyonla(model[0]);
+    await red(c.planlama, `/rota/urunler/${urun}/talimat-yayinla`, { opNo: 10, taslakSurum: t?.surum }, 400, /yayındaki modeli değil/);
+    const l = await tamam<TalimatlarCevabi>(c.planlama, 'GET', talimatlarUrl(urun));
+    assert.deepEqual([l.surumler[0]?.surum, l.taslak?.surum], [1, t?.surum], 'sürüm artmaz, taslak kalır');
+    assert.equal(await vt().tx((db) => talimatSahnesi(db, urun, 10, 2)), null);
   });
 
   test('aynı istek kimliği ikinci sahne sürümü açmaz (tekrar koruması)', async () => {
