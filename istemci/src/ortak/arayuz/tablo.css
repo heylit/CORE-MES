@@ -85,7 +85,8 @@
   transition: transform var(--hareket-sure) var(--hareket-egri);
 }
 [data-kip="kart"] .tc-tablo tr:is([data-eylem-acik], [data-kaydiriliyor], :focus-visible, :has(:focus-visible)) > td.tc-tablo-eylem { opacity: 1; pointer-events: auto; }
-[data-kip="kart"] .tc-tablo tr:is([data-eylem-acik], :focus-visible, :has(:focus-visible)) > td:not(.tc-tablo-eylem) { transform: translateX(calc(var(--dokunma) * -2)); }
+/* Yalnız eylem sütunu olan satır kayar; girdili kart tablosunda odak satırı yerinden oynatmaz. */
+[data-kip="kart"] .tc-tablo tr:has(> .tc-tablo-eylem):is([data-eylem-acik], :focus-visible, :has(:focus-visible)) > td:not(.tc-tablo-eylem) { transform: translateX(calc(var(--dokunma) * -2)); }
 [data-kip="kart"] .tc-tablo tr[data-kaydiriliyor] > td:not(.tc-tablo-eylem) { transform: translateX(var(--kaydir-x, 0px)); transition: none; }
 .tc-tablo-eylem-dugme {
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--b-1);
