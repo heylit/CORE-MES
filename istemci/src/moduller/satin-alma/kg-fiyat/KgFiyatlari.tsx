@@ -14,6 +14,7 @@ import { SURE, cagri } from '../talep/ortak.ts';
 import { KgFiyatGrafigi } from './KgFiyatGrafigi.tsx';
 import { PARA_BIRIMLERI, SABLON_BASLIKLARI, katsayiOku, ondalikOku, sablonSatirlari, tarihOku, yapistirilaniOku, type KgFiyatiGirdisi } from './yapistir.ts';
 import './kg-fiyatlari.css';
+import { useSaIzgara } from '../ekran/izgara.tsx';
 
 const ANAHTAR = ['satin-alma', 'kg-fiyatlari'] as const;
 const gun = (t: string) => `${t.slice(8, 10)}.${t.slice(5, 7)}.${t.slice(0, 4)}`;
@@ -322,7 +323,7 @@ function KgFiyatlariEkrani() {
 
   const sutunlar: Sutun<Satir>[] = [
     {
-      anahtar: 'kalite', baslik: 'Kalite ve form', csv: (x) => satirAdi(x),
+      anahtar: 'kalite', baslik: 'Kalite ve form', sabit: 'sol', csv: (x) => satirAdi(x),
       hucre: (x) => ikili(<span className="sa-kg-kod">{x.kaliteKodu}</span>, x.fiyat !== null && !x.fiyat.kartta
         ? <Rozet ton="hata" gorunum="cizgi">Kartta yok</Rozet>
         : x.kartSayisi === null ? formAdi(x.form) : `${formAdi(x.form)} · ${x.kartSayisi} kart`),
@@ -381,6 +382,15 @@ function KgFiyatlariEkrani() {
       },
     }]),
   ];
+  // 3906 b: Malzeme Kataloğu ızgarası; Kalite sütunu solda yapışık kalır.
+  const izgara = useSaIzgara('satin-alma-kg-fiyatlari', sutunlar, {
+    simdiki: () => ({ ara, suzgec }),
+    uygula: (d) => {
+      if (typeof d.ara === 'string') araYaz(d.ara);
+      if (typeof d.suzgec === 'string' && d.suzgec in UYAR) suzgecYaz(d.suzgec as Suzgec);
+    },
+  });
+  const gorunen = izgara.suz(satirlar);
   const kapat = () => acikYaz(null);
   const ayri = stok === null ? '' : ayriNotu(stok);
   return (
@@ -403,10 +413,10 @@ function KgFiyatlariEkrani() {
       {ayri !== '' && <p className="sa-kg-not">{`Stok değerine dahil olmayan (kg fiyatıyla): ${ayri}.`}</p>}
       <Sekmeler etiket="Kg fiyatı süzgeci" sekmeler={sekmeler} secili={suzgec} sec={suzgecYaz} />
       {l.isError ? <DurumKutusu durum="hata" yenile={() => void l.refetch()} />
-        : <Tablo etiket="Kg fiyatları" sutunlar={sutunlar} satirlar={satirlar} satirAnahtari={(x) => x.anahtar} mesgul={l.isPending}
+        : <Tablo kip="kaydir" izgara={izgara.izgara} etiket="Kg fiyatları" sutunlar={sutunlar} satirlar={gorunen} satirAnahtari={(x) => x.anahtar} mesgul={l.isPending}
           satirSec={(x) => { if (x.fiyat !== null) acikYaz({ tur: 'gecmis', x }); else if (yazar) acikYaz({ tur: 'yeni', x: { kaliteKodu: x.kaliteKodu, form: x.form } }); }}
           bosMesaj={hepsi.length === 0 ? 'Henüz kg fiyatı girilmedi.' : 'Bu süzgece uyan kalite yok.'}
-          arac={{ arama: { deger: ara, degistir: araYaz, etiket: 'Kalitelerde ara', yerTutucu: 'Kalite ya da form' }, csv: { ad: 'kg-fiyatlari' } }} />}
+          arac={{ arama: { deger: ara, degistir: araYaz, etiket: 'Kalitelerde ara', yerTutucu: 'Kalite ya da form' }, csv: { ad: 'kg-fiyatlari' }, sag: izgara.araclar }} />}
       {acik?.tur === 'yeni' && <FiyatPenceresi ilk={acik.x} secenekler={kaliteSecenekleri(hepsi)} kapat={kapat} />}
       {acik?.tur === 'toplu' && <TopluGirisPenceresi sablon={[l.data?.fiyatlar ?? [], l.data?.fiyatsizKaliteler ?? []]} kapat={kapat} />}
       {acik?.tur === 'gecmis' && <GecmisPenceresi x={acik.x} kapat={kapat} />}

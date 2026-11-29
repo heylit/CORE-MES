@@ -22,3 +22,10 @@
 
 /* 3906 b: sekmeye taşınan React ekranları (Termin takibi, Kg fiyatları, Analiz) sekme çizgisine yapışmaz. */
 .sa-bolumlu > :not(.sa-kok):not(:first-child) { margin-block-start: var(--b-4); }
+/* 3906-2 (Arayüz bakışı 3906-1): dar ekranda sekme simgesi düşer, %130 yazıda sekme adı kırpılmaz; sekmenin altındaki ekran başlığı
+   ve açıklaması sekmeyi tekrar ettiği için yalnız ekran okuyucuya kalır (eylem düğmeleri görünür). */
+@media (max-width: 767px) {
+  .sa-bolumlu > .tc-sekmeler .tc-sekme > svg { display: none; }
+  .sa-bolumlu[data-sekmeli] > :not(.sa-kok) .tc-sbaslik-ad,
+  .sa-bolumlu[data-sekmeli] > :not(.sa-kok) .tc-sbaslik-alt { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+}

@@ -45,7 +45,7 @@ describe('3437-3b-1: Taleplerim şartlı alternatif onayı', () => {
     const cagrilar = sunucuKur(talep({ izin: 'soru', izinZaman: '2026-11-19T10:00:00Z', izinNotu: 'Deneme izin' }));
     sar();
     expect(await screen.findByText('Alternatif onayınızda')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { expanded: false }));
+    fireEvent.click(screen.getByRole('button', { name: /^Aç: / }));
     expect(screen.getByText('Kalite 6262 · d 52 mm')).toBeTruthy();
     expect(screen.getByText('Kalite 6262 şartlı')).toBeTruthy();
     expect(screen.getByText('Onayınızı bekliyor')).toBeTruthy();
@@ -67,7 +67,7 @@ describe('3437-3b-1: Taleplerim şartlı alternatif onayı', () => {
   it('talepte şartlı kabul edilmiş alternatifte karar düğmesi yok; sunucu reddederse ileti görünür', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => json(200, { talepler: [talep({ izin: 'talep' })], toplam: 1 } satisfies TaleplerimCevabi)));
     sar();
-    fireEvent.click(await screen.findByRole('button', { expanded: false }));
+    fireEvent.click(await screen.findByRole('button', { name: /^Aç: / }));
     expect(screen.getByText('Talepte şartlı kabul edildi')).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Onayla' })).toBeNull();
     cleanup();
@@ -75,7 +75,7 @@ describe('3437-3b-1: Taleplerim şartlı alternatif onayı', () => {
       ? json(422, { kod: 'GECERSIZ', mesaj: 'Bu şartlı alternatif artık yok ya da teklif değişti.' })
       : json(200, { talepler: [talep()], toplam: 1 } satisfies TaleplerimCevabi))));
     sar();
-    fireEvent.click(await screen.findByRole('button', { expanded: false }));
+    fireEvent.click(await screen.findByRole('button', { name: /^Aç: / }));
     fireEvent.click(screen.getByRole('button', { name: 'Reddet' }));
     expect((await screen.findByRole('alert')).textContent).toMatch(/artık yok/);
   });

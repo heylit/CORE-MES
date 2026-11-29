@@ -1,0 +1,16 @@
+/* 3906 b: Süzgeç satırı düğmesi ve kayıtlı görünümler araç çubuğunda tek sırada; görünüm şeridi burada sekme çizgisi çizmez. */
+.sa-izgara-arac { display: inline-flex; align-items: center; gap: var(--b-2); min-inline-size: 0; max-inline-size: 100%; }
+.sa-izgara-arac .tc-gorunumler { flex-direction: row; align-items: center; flex-wrap: wrap; }
+.sa-izgara-arac .tc-gorunumler-liste { border-block-end: 0; }
+/* Araç çubuğu kalabalıklaşınca arama tek başına tam satır olur; düğmeler altında sağa dizilir. */
+@media (max-width: 1100px) {
+  .tc-tablo-arac:has(.sa-izgara-arac) > .tc-tablo-arama { flex-basis: 100%; }
+}
+@media (max-width: 767px) {
+  .sa-izgara-dar-gizli { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  /* Telefonda araç çubuğu iki satır: arama ile Süzgeç satırı düğmesi, altında görünümler ile CSV (üst üste dört satır yerine). */
+  .tc-tablo-arac:has(.sa-izgara-arac) { align-items: center; }
+  .tc-tablo-arac:has(.sa-izgara-arac) > .tc-tablo-arac-sag, .tc-tablo-arac .sa-izgara-arac { display: contents; }
+  .tc-tablo-arac:has(.sa-izgara-arac) > .tc-tablo-arama { flex: 1 0 60%; order: -2; }
+  .tc-tablo-arac .sa-izgara-arac > .tc-dugme { order: -1; }
+}

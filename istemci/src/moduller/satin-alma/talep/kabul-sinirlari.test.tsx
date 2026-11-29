@@ -152,7 +152,7 @@ describe('3437-2: talep formunda kabul sınırları', () => {
       { ad: 'Deneme lama', miktar: '1', birim: 'adet', kartBekliyor: false, uygulanan: null, fasonAdim: null, malzemeNo: 22, kabul: null },
     ])], toplam: 1 } satisfies TaleplerimCevabi)));
     sar(<Taleplerim tam />);
-    fireEvent.click(await screen.findByRole('button', { expanded: false }));
+    fireEvent.click(await screen.findByRole('button', { name: /^Aç: / }));
     expect(await screen.findByText('Kabul sınırı: kalite muadili 6061 · durum yalnız istenen · ölçü en çok +2 mm')).toBeTruthy();
     expect(screen.getAllByText(/^Kabul sınırı:/)).toHaveLength(1);
   });
