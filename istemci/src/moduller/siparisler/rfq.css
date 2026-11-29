@@ -29,3 +29,4 @@
   .tc-sp-rfq-sayfa .tc-kart-ust { flex-direction: column; align-items: stretch; }
   .tc-sp-rfq-sayfa .tc-sp-islemler { justify-content: flex-start; }
 }
+.tc-sp-tek-satir { white-space: nowrap; }

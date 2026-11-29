@@ -16,6 +16,8 @@ export const anahtarlar = {
   rfqListeleri: ['siparisler', 'rfq', 'liste'] as const,
   rfqListe: (sorgu: object) => ['siparisler', 'rfq', 'liste', sorgu] as const,
   rfq: (id: number) => ['siparisler', 'rfq', 'ayrinti', id] as const,
+  rfqBelgeleri: (id: number) => ['siparisler', 'rfq', 'belgeler', id] as const,
+  teklifBelgeleri: (id: number) => ['siparisler', 'teklif', 'belgeler', id] as const,
   teklifDuzenle: (id: number) => ['siparisler', 'teklif', 'duzenle', id] as const,
   teklifListeleri: ['siparisler', 'teklif', 'liste'] as const,
   teklifListe: (sorgu: object) => ['siparisler', 'teklif', 'liste', sorgu] as const,

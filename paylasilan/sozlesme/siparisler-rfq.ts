@@ -164,6 +164,61 @@ export const rfqAyrintiSemasi = rfqSemasi.extend({
 });
 export const rfqListesiCevabi = listeCevapSemasi(rfqSemasi);
 
+// ---- Dilim 4b: RFQ belgeleri (KURGU 8). Dosya ve sürümleri Ortak Dosyalar'dadır; burada satışın etiketi ve teklif sürümünün izi ----
+export const RFQ_BELGE_TURLERI = ['step', 'cizim', 'sartname', 'anlasma', 'diger'] as const;
+export const rfqBelgeTuruSemasi = z.enum(RFQ_BELGE_TURLERI);
+export type RfqBelgeTuru = z.output<typeof rfqBelgeTuruSemasi>;
+
+export const rfqBelgeEtiketGovdesi = z.object({
+  dosyaId: z.number().int().positive(),
+  tur: rfqBelgeTuruSemasi,
+  musteriRev: istege(20),
+});
+
+// Son teklif sürümüne göre: ayni (aynı sürüm), degisti (sonra yeni sürüm yüklendi), yeni (sürüm verilirken yoktu); teklif sürümü yoksa null.
+export const RFQ_BELGE_DURUMLARI = ['ayni', 'degisti', 'yeni'] as const;
+export type RfqBelgeDurumu = (typeof RFQ_BELGE_DURUMLARI)[number];
+
+export const rfqBelgesiSemasi = z.object({
+  dosyaId: z.number().int(),
+  ad: z.string(),
+  // RFQ klasörünün altındaki yol; klasörün kendisinde boş.
+  altYol: z.array(z.string()),
+  // Etiketsiz dosya "diger" görünür; etiketli false.
+  tur: rfqBelgeTuruSemasi,
+  etiketli: z.boolean(),
+  musteriRev: z.string().nullable(),
+  surumSirasi: z.number().int(),
+  boyut: z.number(),
+  yukleyen: z.string().nullable(),
+  zaman: zamanSemasi,
+  teklifteki: z.number().int().nullable(),
+  durum: z.enum(RFQ_BELGE_DURUMLARI).nullable(),
+});
+// belgeler null: kişi RFQ klasörünü Ortak Dosyalar'da görmüyor (izin ya da klasör yok); görmediği alt klasör hiç dönmez.
+export const rfqBelgeleriCevabi = z.object({
+  belgeler: z.array(rfqBelgesiSemasi).nullable(),
+  teklifNo: z.string().nullable(),
+  teklifSurumNo: z.number().int().nullable(),
+});
+
+export const teklifBelgesiSemasi = z.object({
+  dosyaId: z.number().int(),
+  ad: z.string(),
+  tur: rfqBelgeTuruSemasi,
+  musteriRev: z.string().nullable(),
+  dosyaSurumu: z.number().int(),
+  guncelSurum: z.number().int(),
+  degisti: z.boolean(),
+});
+// Teklif RFQ'ya bağlı değilse ya da kişi RFQ klasörünü görmüyorsa surumler null. Kişinin bugün görmediği belge listede yoktur.
+export const teklifBelgeleriCevabi = z.object({
+  rfqId: z.number().int().nullable(),
+  surumler: z.array(z.object({ surumNo: z.number().int(), belgeler: z.array(teklifBelgesiSemasi) })).nullable(),
+  // Son sürümden sonra RFQ klasörüne eklenen (kişinin gördüğü) dosya sayısı; son sürüm yoksa null.
+  sonradanEklenen: z.number().int().nullable(),
+});
+
 export type RfqEkleGovdesi = z.input<typeof rfqEkleGovdesi>;
 export type RfqEkleVerisi = z.output<typeof rfqEkleGovdesi>;
 export type RfqGuncelleGovdesi = z.input<typeof rfqGuncelleGovdesi>;
@@ -180,3 +235,9 @@ export type RfqKararVerisi = z.output<typeof rfqKararGovdesi>;
 export type RfqKarari = z.output<typeof rfqKararSemasi>;
 export type BaslikDurumu = z.output<typeof baslikDurumuSemasi>;
 export type RfqListesiCevabi = z.output<typeof rfqListesiCevabi>;
+export type RfqBelgeEtiketVerisi = z.output<typeof rfqBelgeEtiketGovdesi>;
+export type RfqBelgeEtiketGovdesi = z.input<typeof rfqBelgeEtiketGovdesi>;
+export type RfqBelgesi = z.output<typeof rfqBelgesiSemasi>;
+export type RfqBelgeleriCevabi = z.output<typeof rfqBelgeleriCevabi>;
+export type TeklifBelgesi = z.output<typeof teklifBelgesiSemasi>;
+export type TeklifBelgeleriCevabi = z.output<typeof teklifBelgeleriCevabi>;

@@ -1486,3 +1486,54 @@ export async function rfqKalemleriniYaz(
     [rfqId, kalemler.map((_, i) => i + 1), kalemler.map((k) => k.malzemeNo), kalemler.map((k) => k.tanim), kalemler.map((k) => k.miktar), kalemler.map((k) => k.birim)],
   );
 }
+
+// ---- 3829 dilim 4b: RFQ belgelerinin etiketi ve teklif sürümünün dayandığı belgeler ----
+export interface RfqBelgeEtiketi { dosya_id: number; tur: string; musteri_rev: string | null }
+
+export function rfqBelgeEtiketleri(db: Db, rfqId: number): Promise<RfqBelgeEtiketi[]> {
+  return db.sorgu<RfqBelgeEtiketi>('SELECT dosya_id, tur, musteri_rev FROM siparisler_rfq_belgesi WHERE rfq_id = $1', [rfqId]);
+}
+
+export async function rfqBelgeEtiketYaz(db: Db, rfqId: number, e: { dosyaId: number; tur: string; musteriRev: string | null }, kisiId: number): Promise<void> {
+  await db.sorgu(
+    `INSERT INTO siparisler_rfq_belgesi (rfq_id, dosya_id, tur, musteri_rev, yazan_id) VALUES ($1, $2, $3, $4, $5)
+     ON CONFLICT (rfq_id, dosya_id) DO UPDATE SET tur = EXCLUDED.tur, musteri_rev = EXCLUDED.musteri_rev, yazan_id = EXCLUDED.yazan_id, guncelleme = now()`,
+    [rfqId, e.dosyaId, e.tur, e.musteriRev, kisiId],
+  );
+}
+
+// RFQ'ya bağlı teklifin son verilen sürümü; teklif ya da sürüm yoksa null.
+export function rfqSonTeklifSurumu(db: Db, rfqId: number): Promise<{ id: number; surum_no: number } | null> {
+  return db.tek(
+    `SELECT v.id, v.surum_no FROM siparisler_teklif t JOIN siparisler_teklif_surumu v ON v.teklif_id = t.id
+      WHERE t.rfq_id = $1 ORDER BY t.id DESC, v.surum_no DESC LIMIT 1`,
+    [rfqId],
+  );
+}
+
+export interface TeklifSurumuBelgesiSatiri { surum_id: number; dosya_id: number; dosya_surumu: number; ad: string; tur: string; musteri_rev: string | null }
+
+export function teklifSurumuBelgeleri(db: Db, surumIdleri: readonly number[]): Promise<TeklifSurumuBelgesiSatiri[]> {
+  return db.sorgu<TeklifSurumuBelgesiSatiri>(
+    `SELECT surum_id, dosya_id, dosya_surumu, ad, tur, musteri_rev FROM siparisler_teklif_surumu_belgesi
+      WHERE surum_id = ANY($1::int[]) ORDER BY surum_id, ad, dosya_id`,
+    [[...surumIdleri]],
+  );
+}
+
+export async function teklifSurumuBelgeleriniYaz(
+  db: Db, surumId: number, belgeler: readonly { dosyaId: number; dosyaSurumu: number; ad: string; tur: string; musteriRev: string | null }[],
+): Promise<void> {
+  if (belgeler.length === 0) return;
+  await db.sorgu(
+    `INSERT INTO siparisler_teklif_surumu_belgesi (surum_id, dosya_id, dosya_surumu, ad, tur, musteri_rev)
+     SELECT $1, b.dosya_id, b.dosya_surumu, b.ad, b.tur, b.musteri_rev
+       FROM unnest($2::int[], $3::int[], $4::text[], $5::text[], $6::text[]) AS b (dosya_id, dosya_surumu, ad, tur, musteri_rev)`,
+    [surumId, belgeler.map((b) => b.dosyaId), belgeler.map((b) => b.dosyaSurumu), belgeler.map((b) => b.ad), belgeler.map((b) => b.tur), belgeler.map((b) => b.musteriRev)],
+  );
+}
+
+// Teklifin verilmiş sürümlerinin kimliği ve numarası (dayandığı belgeler okunurken).
+export function teklifSurumKimlikleri(db: Db, teklifId: number): Promise<{ id: number; surum_no: number }[]> {
+  return db.sorgu('SELECT id, surum_no FROM siparisler_teklif_surumu WHERE teklif_id = $1 ORDER BY surum_no', [teklifId]);
+}

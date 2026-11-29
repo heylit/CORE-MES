@@ -16,7 +16,7 @@ import {
 import type { DenemeKalemi, DenemeSonucu } from './kurallar.ts';
 import {
   RFQ_GECIS_KAYNAKLARI, RFQ_IPTAL_EDILEMEZ, RFQ_MUSTERI_DEGISMEZ, RFQ_YALNIZ_TASLAK, rfqDegerlendirmeEksikleri, rfqDuzenlemeReddi, rfqEngelVarMi, rfqGecisReddi, rfqTeklifAciklamasi, TEKLIF_ACIKLAMA_EN_COK,
-  rfqIptalReddi, rfqKalemTekrari, rfqKararReddi, rfqMusteriReddi,
+  rfqIptalReddi, rfqKalemTekrari, rfqKararReddi, rfqMusteriReddi, rfqBelgeDurumu, rfqBelgeEtiketReddi,
 } from './kurallar.ts';
 import type { RfqDegerlendirmeDurumu } from './kurallar.ts';
 import { RFQ_DURUMLARI } from '#paylasilan/sozlesme/siparisler-rfq.ts';
@@ -626,6 +626,18 @@ describe('3829 dilim 3: değerlendirme ve GO / NO-GO kuralları', () => {
         assert.equal(ret === null, kaynaklar.includes(d), `${gecis} ${d}`);
       }
     }
+  });
+
+  test('SIP-RFQ-12: belge durumu son teklif sürümünün kaydına göre; sürüm yoksa null', () => {
+    assert.equal(rfqBelgeDurumu(null, 1, false), null);
+    assert.equal(rfqBelgeDurumu(1, 3, false), null);
+    assert.equal(rfqBelgeDurumu(null, 1, true), 'yeni');
+    assert.equal(rfqBelgeDurumu(2, 2, true), 'ayni');
+    assert.equal(rfqBelgeDurumu(2, 3, true), 'degisti');
+  });
+
+  test('SIP-RFQ-11: belge etiketi iptal dışındaki her durumda yazılır', () => {
+    for (const d of RFQ_DURUMLARI) assert.equal(rfqBelgeEtiketReddi(d) === null, d !== 'iptal', d);
   });
 
   test('SIP-RFQ-9: teklif açıklaması RFQ açıklaması ve açık sorulardan; ikisi de boşsa null, 1000 karakteri aşan kesilir', () => {

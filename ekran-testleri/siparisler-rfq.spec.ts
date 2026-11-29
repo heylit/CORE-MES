@@ -7,6 +7,7 @@ import { oturumDosyasi } from './yollar.ts';
 // 3829 dilim 2a: Satış RFQ listesi, yeni RFQ formu ve kaydı 360, 768 ve 1280 genişlikte taşmadan çizilir.
 // Dilim 3: değerlendirme ve karar pencereleri taşmaz; değerlendirici (kalite) karar veremez, RFQ yetkisi olmayan (operatör) RFQ'yu göremez.
 // Dilim 4a: GO'dan "Teklif hazırla" penceresi taşmaz, teklif sayfasına geçer ve teklif dayandığı RFQ'yu gösterir.
+// Dilim 4b: RFQ ayrıntısında Belgeler kartı (liste ya da izin açıklaması) çizilir ve taşmaz.
 test.use({ hesap: 'ornek.yonetici' });
 
 const BASLIKLAR = ['geometri', 'tezgah', 'malzeme', 'fason', 'kalite', 'takim'] as const;
@@ -143,6 +144,17 @@ test('Dilim 4a: GO\'dan "Teklif hazırla" penceresi taşmaz; teklif sayfasına g
   await ac(`/siparisler/rfq/${String(g?.id)}`);
   await expect(page.getByText('Teklife döndü').first()).toBeVisible();
   await expect(page.getByRole('button', { name: 'Teklif hazırla' })).toHaveCount(0);
+  expect(ag.hatalar).toEqual([]);
+});
+
+test('Dilim 4b: RFQ ayrıntısında Belgeler kartı çizilir ve taşmaz', async ({ page, ag, ac }) => {
+  const r = await rfqHazirla('degerlendirmede');
+  test.skip(r === null, 'örnek veride müşteri firması yok');
+  await ac(`/siparisler/rfq/${String(r?.id)}`);
+  const kart = page.locator('.tc-kart').filter({ has: page.getByRole('heading', { name: 'Belgeler' }) });
+  await expect(kart).toBeVisible();
+  await expect(kart.getByText(/Henüz belge yok|RFQ klasörünü görenlere listelenir/)).toBeVisible();
+  expect((await tasmaOlc(page)).belge, 'RFQ belgeler kartı yatay taşma').toBeLessThanOrEqual(0);
   expect(ag.hatalar).toEqual([]);
 });
 

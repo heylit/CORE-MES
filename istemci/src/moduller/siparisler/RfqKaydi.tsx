@@ -14,6 +14,7 @@ import { BELIRSIZ_SAYI, belirsizSayi, bosYap, girdiMetni, miktarMetni, paraBirim
 import { KalemTanimi } from './KalemTanimi.tsx';
 import { secilenKartMetni, type SecilenKart } from './MalzemeSecici.tsx';
 import { MusteriArama } from './MusteriArama.tsx';
+import { RfqBelgeleriKarti } from './RfqBelgeleri.tsx';
 import { BekletPenceresi, DegerlendirmeKarti, GecisPenceresi, KararKarti } from './RfqDegerlendirme.tsx';
 import { RFQ_ASAMALARI, RFQ_DURUMU, rfqSeridi } from './rfq-gorunum.ts';
 import { SayfaBasligi } from './SayfaBasligi.tsx';
@@ -350,6 +351,7 @@ function Ayrinti({ rfq }: { rfq: RfqAyrintisi }) {
           </Kart>
         )
         : null}
+      <RfqBelgeleriKarti rfq={rfq} />
       {kararOnce && <KararKarti rfq={rfq} />}
       <DegerlendirmeKarti rfq={rfq} />
       {!kararOnce && <KararKarti rfq={rfq} />}
