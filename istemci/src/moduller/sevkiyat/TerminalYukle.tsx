@@ -5,7 +5,7 @@ import { Dugme, Rozet, Simge } from '../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { useOturum } from '../../ortak/veri/oturum.ts';
 import { isBasligi } from './BekleyenIsler.tsx';
-import { bugun, sayiMetni } from './bicim.ts';
+import { bugun, miktarMetni } from './bicim.ts';
 import { isKalemleri } from './TetikDugmesi.tsx';
 import { anahtarlar } from './anahtarlar.ts';
 import { useDepoCikisi, useIsKomutu } from './veri.ts';
@@ -44,7 +44,7 @@ export function kodaUyanKalem(k: readonly TumIsSatiri[], kod: string): TumIsSati
 }
 
 const kalemAdi = (k: TumIsSatiri): string => k.malzemeAd ?? k.aciklama ?? k.emirNo ?? 'Kalem';
-const adetMetni = (k: TumIsSatiri): string => (k.adet === null ? '' : `${sayiMetni(k.adet)} adet`);
+const adetMetni = (k: TumIsSatiri): string => (k.adet === null ? '' : miktarMetni(k.adet, k.birim));
 
 // Sevkiyat sayfasındaki sorgularla aynı anahtar ve uç; yetkisizde istek gitmez.
 function useYukVerisi(etkin: boolean) {

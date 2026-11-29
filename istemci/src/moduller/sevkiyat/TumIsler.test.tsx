@@ -19,7 +19,7 @@ const OKUYUCU: Kullanici = { id: 4, ad: 'Deneme Okuyucu', islemler: ['sayfa.sevk
 
 const satir = (s: Partial<TumIsSatiri> & Pick<TumIsSatiri, 'anahtar' | 'kaynak' | 'yon' | 'asama'>): TumIsSatiri => ({
   kalemId: null, hazirTarihi: null, istenenTarih: null, uretimEmriId: null, emirNo: null, isEmriId: null, opNo: null, adim: null, ilerleme: null,
-  siparisNo: null, malzemeNo: 5, malzemeAd: 'Deneme mamul', adet: '10.0000', firmaId: 9, firmaAd: 'Örnek Firma B', noktaId: 3, tasima: null, elleTuru: null,
+  siparisNo: null, malzemeNo: 5, malzemeAd: 'Deneme mamul', adet: '10.0000', birim: null, firmaId: 9, firmaAd: 'Örnek Firma B', noktaId: 3, tasima: null, elleTuru: null,
   aciklama: null, is: null, depo: null, erken: null, sonYazan: null, bagliAnahtar: null, ...s,
 });
 const is = (id: number, tetiklendi: string | null = null) => ({ id, tarih: BUGUN, durum: 'planlandi' as const, tetiklendi });
@@ -88,12 +88,14 @@ describe('Tüm işler', () => {
 
   it('3429-3 F4: emirsiz satış kalemi sipariş no ve karşılama yoluyla görünür, sevkiyat serbest bırakır', async () => {
     const istekler = sunucuKur(SEVKIYATCI, { satirlar: [
-      satir({ anahtar: 'siparis:21', kaynak: 'siparis', yon: 'gidis', asama: 'hazir', siparisNo: 'ORN-SS-1', istenenTarih: BUGUN, adet: '5', ilerleme: 'Stoktan karşılanır' }),
+      satir({ anahtar: 'siparis:21', kaynak: 'siparis', yon: 'gidis', asama: 'hazir', siparisNo: 'ORN-SS-1', istenenTarih: BUGUN, adet: '5', birim: 'kg', ilerleme: 'Stoktan karşılanır' }),
     ] });
     ac();
     const tablo = await screen.findByRole('table', { name: 'Karar bekleyen kalemler' });
     const sat = satirOf(tablo, 'Satış siparişi ORN-SS-1');
     expect(within(sat).getByText('Sevkiyata hazır')).toBeTruthy();
+    // 3925: miktar kalemin birimiyle yazılır (adet sanılmaz).
+    expect(within(sat).getByText('5 kg')).toBeTruthy();
     fireEvent.click(within(sat).getByRole('button', { name: 'Serbest bırak' }));
     await waitFor(() => expect(yazmalar(istekler)).toHaveLength(1));
     expect(yazmalar(istekler)[0]).toMatchObject({ yol: '/sevkiyat/tum-isler/serbest-birak', govde: { anahtarlar: ['siparis:21'], tasima: 'biz' } });

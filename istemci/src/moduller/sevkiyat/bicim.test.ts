@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { gunAdi } from './bicim.ts';
+import { gunAdi, miktarMetni } from './bicim.ts';
 
 describe('gunAdi (uyarılar seçili güne göre yazılır)', () => {
   const simdi = new Date(2026, 9, 11, 10, 0);
@@ -8,5 +8,13 @@ describe('gunAdi (uyarılar seçili güne göre yazılır)', () => {
     expect(gunAdi('2026-10-12', simdi)).toBe('yarın');
     expect(gunAdi('2026-10-10', simdi)).toBe('dün');
     expect(gunAdi('2026-10-15', simdi)).toBe('15.10.2026 günü');
+  });
+});
+
+describe('miktarMetni (3925)', () => {
+  it('kartın birimiyle yazar; birimi bilinmeyen kalem adettir', () => {
+    expect(miktarMetni('30.0000', 'kg')).toBe('30 kg');
+    expect(miktarMetni('12.5000', null)).toBe('12,5 adet');
+    expect(miktarMetni('3', ' ')).toBe('3 adet');
   });
 });

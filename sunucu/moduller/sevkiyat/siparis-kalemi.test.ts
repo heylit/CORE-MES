@@ -110,6 +110,7 @@ describe('sevkiyat sipariş kalemi (3429-3 F4, gerçek PostgreSQL)', () => {
     const aday = (await satir(`siparis:${stoktan}`))!;
     assert.deepEqual([aday.kaynak, aday.yon, aday.asama, aday.adet, aday.siparisNo, aday.firmaId, aday.malzemeNo, aday.ilerleme],
       ['siparis', 'gidis', 'hazir', '5', s.no, firmaId, m, 'Stoktan karşılanır']);
+    assert.equal(aday.birim, 'adet', '3925: birim malzeme kartından gelir');
     assert.equal((await satir(`siparis:${satinAl}`))?.ilerleme, 'Satın alınır');
     const once = await akis(s.id);
     assert.deepEqual(once.kapanisEksikleri.slice(0, 2), ['Kalem 1: teslim edilen 0 / 5.', 'Kalem 2: teslim edilen 0 / 2.'], 'emirsiz kalemin sevki kapanışta ölçülür');

@@ -6,7 +6,7 @@ import type { Islem } from '#paylasilan/islemler.ts';
 import { ACIK_EMIR_DURUMLARI } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import type { ElleKalemGovdesi, SerbestBirakGovdesi, Tasima, TumIsAsamasi, TumIsSatiri } from '#paylasilan/sozlesme/sevkiyat.ts';
 import { kisiAdlari } from '../kisiler/disari.ts';
-import { malzemeAdlari } from '../malzemeler/disari.ts';
+import { malzemeAdlari, malzemeOzetleri } from '../malzemeler/disari.ts';
 import { firmaAdlari, firmaVarMi } from '../musteri-tedarikci/disari.ts';
 import { siparisSatirlari } from '../satin-alma/disari.ts';
 import { sevkEdilecekKalemler, siparisSatiriOzetleri } from '../siparisler/disari.ts';
@@ -15,7 +15,7 @@ import { adimliEmirListesi, emirNolari, fasonGonderimleri, fasonIsEmirleri, uret
 import type { FasonGonderimi, FasonIsEmri } from '../uretim-emirleri/disari.ts';
 import {
   adayListede, depoGeriAlIhlali, depoIhlali, elleKalemIhlalleri, emirIlerlemesi, fasonAdayiHazir, kabulTamamMi, kabulGeriAlimi, KALEM_SAHIBI, serbestBirakmaIhlali, tasimaIhlali,
-  tetikGeriAlIhlali, tetikIhlali, tumIsAsamasi,
+  teslimDepoIhlali, tetikGeriAlIhlali, tetikIhlali, tumIsAsamasi,
 } from './kurallar.ts';
 import * as sorgu from './sorgular.ts';
 import type { KalemSatiri, SerbestYazisi } from './sorgular.ts';
@@ -60,7 +60,7 @@ const asamaOf = (k: KalemSatiri, h: Hazirlik): TumIsAsamasi => tumIsAsamasi({
 
 const bosSatir = (s: Pick<TumIsSatiri, 'anahtar' | 'kaynak' | 'yon' | 'asama'> & Partial<TumIsSatiri>): TumIsSatiri => ({
   kalemId: null, hazirTarihi: null, istenenTarih: null, uretimEmriId: null, emirNo: null, isEmriId: null, opNo: null, adim: null, ilerleme: null,
-  siparisNo: null, malzemeNo: null, malzemeAd: null, adet: null, firmaId: null, firmaAd: null, noktaId: null, tasima: null, elleTuru: null,
+  siparisNo: null, malzemeNo: null, malzemeAd: null, adet: null, birim: null, firmaId: null, firmaAd: null, noktaId: null, tasima: null, elleTuru: null,
   aciklama: null, is: null, depo: null, erken: null, sonYazan: null, bagliAnahtar: null, ...s,
 });
 
@@ -71,9 +71,11 @@ async function adlandir(db: Db, satirlar: TumIsSatiri[]): Promise<TumIsSatiri[]>
   const noktalar = await sorgu.firmaNoktalari(db, firmaIdleri);
   const malzemeler = await malzemeAdlari(db, varolan(satirlar.filter((x) => x.malzemeAd === null).map((x) => x.malzemeNo)));
   const emirler = await emirNolari(db, varolan(satirlar.filter((x) => x.emirNo === null).map((x) => x.uretimEmriId)));
+  const kartlar = await malzemeOzetleri(db, varolan(satirlar.map((x) => x.malzemeNo)));
   return satirlar.map((x) => ({
     ...x, firmaAd: x.firmaAd ?? (x.firmaId === null ? null : firmalar.get(x.firmaId) ?? null), noktaId: x.firmaId === null ? null : noktalar.get(x.firmaId) ?? null,
     malzemeAd: x.malzemeAd ?? (x.malzemeNo === null ? null : malzemeler.get(x.malzemeNo) ?? null),
+    birim: x.malzemeNo === null ? null : kartlar.get(x.malzemeNo)?.birim ?? null,
     emirNo: x.emirNo ?? (x.uretimEmriId === null ? null : emirler.get(x.uretimEmriId) ?? null),
   }));
 }
@@ -327,6 +329,21 @@ export async function isTetiginiGeriAl(db: Db, isId: number): Promise<TumIsSatir
   if (ihlal) throw gecersiz(ihlal);
   await sorgu.tetikYaz(db, isId, null);
   return kalemSatirlari(db, await sorgu.kalemlerGetir(db, kalemler.map((k) => k.id)));
+}
+
+// Tetiksiz teslimin stoğa yazmadığı kalem (3925): hareketi açılmamış fason gidişi (isinFasonHareketleri yalnız hareketi olanı bildirir)
+// ve Tüm işler'den bırakılmış ürün (islerinUrunSatirlari yalnız kendiliğinden açılan eski ürün kalemini bildirir).
+const stogaYazmayanKalem = (k: KalemSatiri): boolean =>
+  (k.kaynak === 'fason' && k.fasonHareketId === null) || (k.kaynak === 'urun' && k.sonYazanYer !== 'otomatik');
+// Teslim yazılmadan önce işin kalemleri (3925): kurallar.teslimDepoIhlali. Kaldırılmış kalem sayılmaz.
+export async function teslimOncesiIhlal(db: Db, isId: number): Promise<string | null> {
+  const kalemler = (await sorgu.isinKalemleri(db, isId)).filter((k) => k.kaldirildi === null);
+  if (kalemler.length === 0) return null;
+  const h = await hazirliklar(db, kalemler);
+  return teslimDepoIhlali('tamamlandi', kalemler.some((k) => k.isTetiklendi !== null),
+    kalemler.map((k) => ({
+      yon: k.yon, depoYapildi: k.depoZamani !== null, hazir: h.get(k.id)!.hazir || k.erkenZamani !== null, stogaYazmaz: stogaYazmayanKalem(k),
+    })));
 }
 
 // Plan onayı (3348 a): yola çıkan işlerin kalemleri ayrı "Sevk et" beklemeden depoya düşer. Kalemsiz (elle açılmış) iş, firma

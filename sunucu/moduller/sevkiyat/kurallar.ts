@@ -357,6 +357,24 @@ export function ileriSonucIhlali(hedef: IstenenDurum, yoldakiPlanIleri: boolean)
   return (hedef === 'tamamlandi' || hedef === 'yapilamadi') && yoldakiPlanIleri
     ? 'Plan ileri bir güne ait; teslim sonucu planın gününde girilir.' : null;
 }
+// Teslimden önce depo (3925): tetiklenmiş işte stok "Çıkış yap" ile düşer; ondan önce yazılan teslim, stokta duran malı teslim
+// edilmiş gösterirdi. Tetiksiz eski yolda teslimin kendisi kalemi bitirir ve sevki stoğa bildirir (kendiliğinden açılan ürün;
+// hareketi olan fason). Orada iki kalem teslim yazdırmaz: hazır olmayan (erken çıkışı da verilmemiş) kalem ve teslimin stoğa
+// yazmadığı gidiş kalemi (Tüm işler'den bırakılan ürün, hareketi açılmamış fason): onun malını yalnız depo çıkışı taşır (Test hat 3).
+// Yalnız gidiş kalemi bakılır; geliş kabulü araç dönünce yapılır.
+export const TESLIM_CIKISSIZ = 'İşin gidiş kalemi depodan çıkmadı; teslim, Yükle adımında "Çıkış yap"tan sonra yazılır.';
+export const TESLIM_DEPOSUZ = 'İşin gidiş kalemi depodan geçmedi; teslim, plan onayı ya da "Sevk et" ile depoya düşüp "Çıkış yap"tan sonra yazılır.';
+export const TESLIM_HAZIRSIZ = 'İşin kalemi hazır değil; hazır olunca ya da sevkiyat sorumlusunun erken çıkışıyla teslim yazılır.';
+export function teslimDepoIhlali(
+  hedef: IstenenDurum, tetiklendi: boolean,
+  kalemler: readonly { yon: KalemYonu; depoYapildi: boolean; hazir: boolean; stogaYazmaz: boolean }[],
+): string | null {
+  if (hedef !== 'tamamlandi') return null;
+  const bekleyen = kalemler.filter((k) => k.yon === 'gidis' && !k.depoYapildi);
+  if (tetiklendi) return bekleyen.length > 0 ? TESLIM_CIKISSIZ : null;
+  if (bekleyen.some((k) => k.stogaYazmaz)) return TESLIM_DEPOSUZ;
+  return bekleyen.some((k) => !k.hazir) ? TESLIM_HAZIRSIZ : null;
+}
 export const yeniIsDurumu = (hedef: IstenenDurum): IsDurumu => (hedef === 'yapilamadi' ? 'havuzda' : hedef);
 // Yoldaki ya da tamamlanmış iş düzenlenemez ve iptal edilemez; önce sonucu geri alınır ya da yeniden açılır.
 export const isDuzenlenebilir = (durum: IsDurumu): boolean => durum === 'havuzda' || durum === 'planlandi';

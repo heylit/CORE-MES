@@ -8,7 +8,7 @@ import { CokSatir, Dugme, DurumKutusu, Pencere, Rozet, Simge, useBildirim } from
 import '../../ortak/arayuz/sayfa-basligi.css';
 import '../../ortak/arayuz/tablo.css';
 import { hataIletisi } from '../../ortak/veri/api.ts';
-import { bugun as bugunGetir, sayiMetni, tarihMetni } from './bicim.ts';
+import { bugun as bugunGetir, miktarMetni, sayiMetni, tarihMetni } from './bicim.ts';
 import {
   ASAMALAR, ASAMA_SIRASI, DONEMLER, GIDIS_CIKMADI, KALEM_SAHIBI, KAYNAK, KAYNAKLAR, OZETLER, adayMi, depoDurumu, donemAraligi, fark, farkYaz,
   geciktiMi, gecKalacakMi, gidisCiktiMi, gorunumde, gunu, kapali, kisaTarih, rozetOf, serbestKapaliNedeni, suz, uzunTarih,
@@ -128,7 +128,7 @@ export function TumIsler() {
     if (r.kalemId === null) return;
     cikis.mutate(r.kalemId, {
       onSuccess: (c) => {
-        bildir('tamam', `Son çıkış${r.adet === null ? '' : ` · ${sayiMetni(r.adet)} adet`} ${r.kaynak === 'fason' ? `${r.firmaAd ?? 'firma'} konumuna geçti` : r.kaynak === 'urun' ? 'stoktan düştü' : 'depodan çıktı'}.`);
+        bildir('tamam', `Son çıkış${r.adet === null ? '' : ` · ${miktarMetni(r.adet, r.birim)}`} ${r.kaynak === 'fason' ? `${r.firmaAd ?? 'firma'} konumuna geçti` : r.kaynak === 'urun' ? 'stoktan düştü' : 'depodan çıktı'}.`);
         for (const u of c.uyarilar ?? []) bildir('bilgi', u);
       },
       onError: (h) => hata(h, 'Çıkış yapılamadı'),
@@ -319,7 +319,7 @@ export function TumIsler() {
       <td data-baslik="Durum">{durumHucresi(r)}</td>
       <td data-baslik="Kalem">{kalemHucresi(r)}</td>
       <td data-baslik="Parça ve iş">{isHucresi(r)}</td>
-      <td data-baslik="Adet" className="tc-tablo-sag mono">{r.adet === null ? <span className="tc-tablo-yok">—</span> : sayiMetni(r.adet)}</td>
+      <td data-baslik="Miktar" className="tc-tablo-sag mono">{r.adet === null ? <span className="tc-tablo-yok">—</span> : miktarMetni(r.adet, r.birim)}</td>
       <td data-baslik="Firma">{firmaHucresi(r)}</td>
       <td data-baslik="Depo">{depoHucresi(r, true)}</td>
       <td data-baslik={aday ? 'Eylem' : 'Sevkiyat'} className="tc-ti-son">{aday ? kararHucresi(r) : sevkiyatHucresi(r)}</td>
@@ -475,7 +475,7 @@ export function TumIsler() {
                               onChange={(e) => setSecili((s) => { const k = new Set(s); for (const r of secilebilir) { if (e.target.checked) k.add(r.anahtar); else k.delete(r.anahtar); } return k; })} />
                           </th>
                         )}
-                        {th('durum', 'Durum')}<th scope="col">Kalem</th><th scope="col">Parça ve iş</th>{th('adet', 'Adet', 'tc-tablo-sag')}{th('firma', 'Firma')}
+                        {th('durum', 'Durum')}<th scope="col">Kalem</th><th scope="col">Parça ve iş</th>{th('adet', 'Miktar', 'tc-tablo-sag')}{th('firma', 'Firma')}
                         <th scope="col">Depo</th><th scope="col" className="tc-ti-son">{aday ? '' : 'Sevkiyat'}</th>
                       </tr>
                     </thead>
@@ -552,7 +552,7 @@ export function TumIsler() {
         ['Durum', durumRozeti(r)],
         r.istenenTarih !== null && ['İstenen gün', <span className="mono">{tarihMetni(r.istenenTarih)}</span>],
         ['Malzeme', parcaAdi(r)],
-        ['Adet', r.adet === null ? '—' : sayiMetni(r.adet)],
+        ['Miktar', r.adet === null ? '—' : miktarMetni(r.adet, r.birim)],
         ['Firma', r.firmaAd ?? '—'],
         ['Depo', depoHucresi(r, false)],
         !adayMi(r) && ['Sevkiyat', r.tasima === 'firma' ? 'Sevk yok: firma alır ya da getirir' : `${YON_ADI[r.yon].tetik}${r.is?.tetiklendi ? ` · ${tarihMetni(r.is.tetiklendi.slice(0, 10))}` : ''}`],

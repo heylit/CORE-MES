@@ -16,6 +16,7 @@ import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { kullaniciYukle, rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
 import { depoBekleyenleri, depoCikisiniGeriAl, depoCikisiYaz, depoKabuluYaz, depoKabulunuGeriAl, emirlerinSevkDurumu, emirlerinSevkleri, kapanisSevkiyatDurumu, sevkIsiOzeti, siparisinSevkleri, urunSevkiDinle } from './disari.ts';
+import { TESLIM_CIKISSIZ, TESLIM_DEPOSUZ } from './kurallar.ts';
 import type { UrunSevkiOlayi } from './disari.ts';
 import * as servis from './servis.ts';
 import { onayKalkincaTetikGeriAl, onaydaTetikle } from './tum-isler.ts';
@@ -206,7 +207,8 @@ describe('sevkiyat bekleme listesi (gerçek PostgreSQL)', () => {
     assert.equal((await terminal(e.id, 'baslat')).durum, 200);
     assert.equal((await terminal(e.id, 'bitir', { saglamAdet: 7 })).durum, 200);
     assert.equal((await bekleyenler()).some((b) => b.kaynak === 'urun' && b.uretimEmriId === e.id), false, 'serbest bırakılmadan düşmez');
-    await bitenUrun(e.id);
+    // Eski yol kalemi: tetiksiz teslim yalnız teslimle stoğa yazan kendiliğinden kalemde serbesttir (3925).
+    await bitenUrun(e.id, true);
     const urunler = (await bekleyenler()).filter((b) => b.kaynak === 'urun' && b.uretimEmriId === e.id);
     assert.equal(urunler.length, 1);
     const b = urunler[0]!;
@@ -451,7 +453,7 @@ describe('sevkiyat bekleme listesi (gerçek PostgreSQL)', () => {
     assert.equal((await terminal(emirId, 'sayim', { tur: 'saglam', adet: 4 })).durum, 200);
     await ilkParcaOnay(emirId);
     assert.equal((await terminal(emirId, 'bitir', {})).durum, 200);
-    const kok = (await bitenUrun(emirId))!;
+    const kok = (await bitenUrun(emirId, true))!;
     const firmaId = (await o().sahip.tek<{ id: number }>(
       "INSERT INTO musteri_tedarikci_firma (ad, tur, olusturan_id) VALUES ('İptal Alıcı', 'musteri', $1) RETURNING id", [yoneticiId]))!.id;
     const nokta = (await o().sahip.tek<{ id: number }>(
@@ -612,6 +614,13 @@ describe('sevkiyat bekleme listesi (gerçek PostgreSQL)', () => {
     assert.equal(e.durum, 200, JSON.stringify(e.govde));
     const ek = await satir(`kalem:${serbestBirakCevabi.parse(e.govde).kalemIdleri[0]}`);
     assert.deepEqual([ek?.asama, ek?.erken?.gerekce], ['havuzda', 'Müşteri yarım parti istedi']);
+
+    // 3925 (Test hat 3): Tüm işler'den bırakılan ürün tetiksiz işte "Tamamlandı olarak kapat" ile depoyu atlamaz (teslim stoğa yazmaz).
+    const f = await fasonFirmaKur(true);
+    const is = await istek<{ is: Is }>('planlama_proje', 'POST', `/sevkiyat/bekleyenler/${ek!.kalemId!}/ise-cevir`, isGovdesi(await bugun(), f.noktaId!));
+    assert.equal(is.durum, 200, JSON.stringify(is.govde));
+    const kapat = await istek<{ mesaj: string }>('planlama_proje', 'POST', `/sevkiyat/isler/${isCevabi.parse(is.govde).is.id}/durum`, { durum: 'tamamlandi', tarih: await bugun(), not: null });
+    assert.deepEqual([kapat.durum, kapat.govde.mesaj], [422, TESLIM_DEPOSUZ]);
   });
 
   test('960: fason adımı bırakılınca dönüşüyle açılır; dönüş gidiş depodan çıkmadan hazır değildir', async () => {
@@ -630,6 +639,9 @@ describe('sevkiyat bekleme listesi (gerçek PostgreSQL)', () => {
     const g = await bugun();
     const is = await istek<{ is: Is }>('planlama_proje', 'POST', `/sevkiyat/bekleyenler/${gidis.kalemId}/ise-cevir`, isGovdesi(g, f.noktaId!));
     assert.equal(is.durum, 200, JSON.stringify(is.govde));
+    // 3925 (Test hat 3): hareketi açılmamış fason gidişi tetiksiz işte "Tamamlandı olarak kapat" ile depoyu atlamaz.
+    const kapat = await istek<{ mesaj: string }>('planlama_proje', 'POST', `/sevkiyat/isler/${isCevabi.parse(is.govde).is.id}/durum`, { durum: 'tamamlandi', tarih: g, not: null });
+    assert.deepEqual([kapat.durum, kapat.govde.mesaj], [422, TESLIM_DEPOSUZ]);
     assert.equal((await istek('planlama_proje', 'POST', `/sevkiyat/isler/${isCevabi.parse(is.govde).is.id}/tetikle`)).durum, 200);
     const kalemSayisi = async () => (await o().sahip.tek<{ n: number }>('SELECT count(*)::int AS n FROM sevkiyat_bekleyen WHERE uretim_emri_id = $1', [e.id]))!.n;
     const once = await kalemSayisi();
@@ -671,6 +683,9 @@ describe('sevkiyat bekleme listesi (gerçek PostgreSQL)', () => {
 
     assert.ok((await o().vt.tx((db) => depoBekleyenleri(db))).some((d) => d.kalemId === gidisId && d.is === 'cikis'));
     await assert.rejects(o().vt.tx((db) => depoKabuluYaz(db, yoneticiId, gidisId, '5')), (h: UygulamaHatasi) => h.kod === 'CAKISMA');
+    // 3925: tetiklenmiş işte teslim depo çıkışından önce yazılmaz.
+    const erkenTeslim = await istek<{ mesaj: string }>('planlama_proje', 'POST', `/sevkiyat/isler/${isId}/durum`, { durum: 'tamamlandi', tarih: g, not: null });
+    assert.deepEqual([erkenTeslim.durum, erkenTeslim.govde.mesaj], [422, TESLIM_CIKISSIZ]);
     await o().vt.tx((db) => depoCikisiYaz(db, yoneticiId, gidisId));
     assert.equal((await satir(`kalem:${gidisId}`))?.asama, 'tamamlandi');
     assert.equal((await tetik('tetigi-geri-al')).durum, 422, 'depo yaptıktan sonra geri alınmaz');
@@ -695,6 +710,8 @@ describe('sevkiyat bekleme listesi (gerçek PostgreSQL)', () => {
     assert.deepEqual([bos?.asama, bos?.depo], ['depoda', null], 'bütün kabul geri alınınca adet boş');
     const kayit = await o().vt.sorgu<{ geri: boolean }>('SELECT geri_alindi IS NOT NULL AS geri FROM sevkiyat_kabul WHERE bekleyen_id = $1 ORDER BY mal_kabul_satiri_id', [donusId]);
     assert.deepEqual(kayit.map((x) => x.geri), [true, true, true]);
+    // 3925: gidiş depodan çıktıktan sonra teslim yazılır.
+    assert.equal((await istek('planlama_proje', 'POST', `/sevkiyat/isler/${isId}/durum`, { durum: 'tamamlandi', tarih: g, not: null })).durum, 200);
   });
 
   test('3348 a: plan onayı yola çıkan işin kalemlerini depoya düşürür; kalemsiz ve tetiklenmiş iş atlanır; onay kalkınca depo yapmadıysa tetik kalkar', async () => {

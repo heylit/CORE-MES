@@ -8,7 +8,7 @@ import { Dugme, Girdi, Pencere, Rozet, Simge, useBildirim, type RozetTonu } from
 import { hataIletisi } from '../../ortak/veri/api.ts';
 import { useOturum } from '../../ortak/veri/oturum.ts';
 import { isBasligi } from './BekleyenIsler.tsx';
-import { sayiMetni } from './bicim.ts';
+import { miktarMetni, sayiMetni } from './bicim.ts';
 import { LogoIrsaliyeAciklamasi, LogoIrsaliyeRozeti, logoIrsaliyeSatiri } from './LogoIrsaliyeDurumu.tsx';
 import { SoforKimligiAlani } from './SoforKimligiAlani.tsx';
 import { kabulYolu, useDepoCikisi, useIsKomutu, useLogoIrsaliyeDurumu } from './veri.ts';
@@ -29,15 +29,17 @@ export function yukDurumu(kalemler: readonly TumIsSatiri[] | undefined): YukDuru
     : { ton: 'pasif', metin: 'Depoda', cikis, kabul, bitti: false };
 }
 
-// Aracın yükleme özeti: çıkış bekleyen ve irsaliye no'su eksik durak ayrı sayılır (Arayüz ön bakışı, 3348).
-export function aracOzeti(isler: readonly Is[], kalemler: ReadonlyMap<number, TumIsSatiri[]>): { cikis: number; irsaliye: number } {
-  let cikis = 0, irsaliye = 0;
+// Aracın yükleme özeti: çıkış bekleyen, kalemi hazır olmayan ve irsaliye no'su eksik durak ayrı sayılır (Arayüz ön bakışı, 3348).
+// Hazır olmayan durak da sayılır: yoksa araç "Yola hazır" derken durağın kalemi "Hazır değil" görünürdü.
+export function aracOzeti(isler: readonly Is[], kalemler: ReadonlyMap<number, TumIsSatiri[]>): { cikis: number; hazirDegil: number; irsaliye: number } {
+  let cikis = 0, hazirDegil = 0, irsaliye = 0;
   for (const is of isler) {
     const d = yukDurumu(kalemler.get(is.id));
     if (d.cikis) cikis += 1;
+    else if (!d.bitti) hazirDegil += 1;
     if (is.tur !== 'alim' && !is.belgeNo) irsaliye += 1;
   }
-  return { cikis, irsaliye };
+  return { cikis, hazirDegil, irsaliye };
 }
 
 export function YukleAdimi({ veri, isler, noktalar, kalemler, aracsiz, onayli, isYazabilir }: {
@@ -85,7 +87,7 @@ export function YukleAdimi({ veri, isler, noktalar, kalemler, aracsiz, onayli, i
         const sirali: Is[] = [];
         for (const o of r.ogeler) { if ('isId' in o) { const is = isler.get(o.isId); if (is && !sirali.includes(is)) sirali.push(is); } }
         const ozet = aracOzeti(sirali, kalemler);
-        const hazir = ozet.cikis === 0 && ozet.irsaliye === 0;
+        const hazir = ozet.cikis === 0 && ozet.hazirDegil === 0 && ozet.irsaliye === 0;
         return (
           <section key={r.aracId} className="tc-sevkiyat-yukle-arac" aria-label={araci(r.aracId)?.ad ?? 'Araç'}>
             <header>
@@ -93,7 +95,7 @@ export function YukleAdimi({ veri, isler, noktalar, kalemler, aracsiz, onayli, i
               <b>{araci(r.aracId)?.ad ?? 'Araç'}</b>
               <span className="tc-sevkiyat-ince">{sirali.length} durak</span>
               <Rozet ton={hazir ? 'tamam' : 'uyari'}>
-                {hazir ? 'Yola hazır' : [ozet.cikis ? `${ozet.cikis} çıkış bekliyor` : '', ozet.irsaliye ? `${ozet.irsaliye} irsaliye no eksik` : ''].filter(Boolean).join(' · ')}
+                {hazir ? 'Yola hazır' : [ozet.cikis ? `${ozet.cikis} çıkış bekliyor` : '', ozet.hazirDegil ? `${ozet.hazirDegil} durak hazır değil` : '', ozet.irsaliye ? `${ozet.irsaliye} irsaliye no eksik` : ''].filter(Boolean).join(' · ')}
               </Rozet>
             </header>
             <ol className="tc-sevkiyat-duraklar">
@@ -131,7 +133,7 @@ export function YukleAdimi({ veri, isler, noktalar, kalemler, aracsiz, onayli, i
             {aracsiz.map((k) => (
               <li key={k.anahtar} className="tc-sevkiyat-durak" data-tur={k.yon === 'gelis' ? 'alim' : 'teslimat'}>
                 <span className="tc-sevkiyat-durak-no">{k.yon === 'gelis' ? '↑' : '↓'}</span>
-                <span className="tc-sevkiyat-durak-adi">{k.malzemeAd ?? k.aciklama ?? 'Kalem'}<em>{[k.adet === null ? '' : `${sayiMetni(k.adet)} adet`, k.firmaAd ?? ''].filter(Boolean).join(' · ')}</em></span>
+                <span className="tc-sevkiyat-durak-adi">{k.malzemeAd ?? k.aciklama ?? 'Kalem'}<em>{[k.adet === null ? '' : miktarMetni(k.adet, k.birim), k.firmaAd ?? ''].filter(Boolean).join(' · ')}</em></span>
                 <Rozet ton={k.asama === 'tamamlandi' ? 'tamam' : 'uyari'}>{k.asama === 'tamamlandi' ? (k.yon === 'gelis' ? 'Kabul edildi' : 'Çıktı') : (k.yon === 'gelis' ? 'Kabul bekliyor' : 'Çıkış bekliyor')}</Rozet>
                 {k.asama === 'depoda' && k.yon === 'gidis' && cikisYapar && <Dugme simge="upload" onClick={() => cikisYap(k)}>Çıkış yap</Dugme>}
               </li>

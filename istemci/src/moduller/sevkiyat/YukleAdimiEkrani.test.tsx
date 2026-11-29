@@ -70,9 +70,10 @@ describe('Yükle adımı ekranı (Test T6)', () => {
 });
 
 describe('varsayılan adım (Test T7)', () => {
-  const yok = { cikis: 0, irsaliye: 0 };
+  const yok = { cikis: 0, hazirDegil: 0, irsaliye: 0 };
   it('onaylı planda çıkış bekleyen varsa Yükle, yoksa Teslim; boş planda sevke hazır kayıt varsa Hazırla', () => {
-    expect(varsayilanAdim({ veri: GUN_PLANI, onayli: true, yerlesen: 3, sevkeHazir: 0, yuk: { cikis: 1, irsaliye: 0 } })).toBe('yukle');
+    expect(varsayilanAdim({ veri: GUN_PLANI, onayli: true, yerlesen: 3, sevkeHazir: 0, yuk: { cikis: 1, hazirDegil: 0, irsaliye: 0 } })).toBe('yukle');
+    expect(varsayilanAdim({ veri: GUN_PLANI, onayli: true, yerlesen: 3, sevkeHazir: 0, yuk: { cikis: 0, hazirDegil: 1, irsaliye: 0 } })).toBe('yukle');
     expect(varsayilanAdim({ veri: GUN_PLANI, onayli: true, yerlesen: 3, sevkeHazir: 2, yuk: yok })).toBe('teslim');
     const bos = { ...GUN_PLANI, bekleyen: [] } as GunPlaniCevabi;
     expect(varsayilanAdim({ veri: bos, onayli: false, yerlesen: 0, sevkeHazir: 2, yuk: yok })).toBe('hazirla');

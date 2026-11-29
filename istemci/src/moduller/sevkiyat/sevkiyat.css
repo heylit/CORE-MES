@@ -339,6 +339,8 @@
 .tc-sevkiyat-durak[data-tur="bekliyor"] { border-left-color: var(--idle); }
 .tc-sevkiyat-yukle-arac { display: grid; gap: var(--b-2); padding: var(--b-3); background: var(--panel-solid); border: thin solid var(--edge2); border-radius: var(--yari-2); }
 .tc-sevkiyat-yukle-arac > header { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-2); }
+/* Üç parçalı durum rozeti dar ekranda satıra sığmazsa alt satıra iner (sayfayı yana taşırmaz). */
+.tc-sevkiyat-yukle-arac > header .tc-rozet { white-space: normal; }
 .tc-sevkiyat-yukle-arac[data-aracsiz] { border-style: dashed; }
 
 /* 3389 a: depo terminalinde yükleme; düzen terminalindir, burada yalnız pencereler ve Kalemler sekmesi. */

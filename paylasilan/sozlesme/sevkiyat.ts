@@ -138,6 +138,8 @@ export const bekleyenSemasi = z.object({
   // Firmanın aktif sevkiyat noktası; yoksa null (işe çevirirken seçilir).
   noktaId: z.number().int().nullable(),
   adet: ondalikMetinSemasi.nullable(), istenenTarih: tarih.nullable(), hazirZamani: zamanSemasi,
+  // Adedin birimi malzeme kartındandır (kg, m, adet); kartsız ya da birimsiz kayıtta null, ekran "adet" yazar.
+  birim: z.string().nullable(),
   // Elle kalemin açıklaması: malzemesi olmayan kaydın tek tanımı.
   aciklama: z.string().nullable(),
 });
@@ -185,6 +187,8 @@ export const tumIsSatiri = z.object({
   // Fason gidiş ve dönüşte rotadaki adım; ilerleme kaynağın kısa durumudur ("OP 30 bitti", "3/5 adım").
   isEmriId: z.number().int().nullable(), opNo: z.number().int().nullable(), adim: z.string().nullable(), ilerleme: z.string().nullable(),
   siparisNo: z.string().nullable(), malzemeNo: z.number().int().nullable(), malzemeAd: z.string().nullable(), adet: ondalikMetinSemasi.nullable(),
+  // Bekleyen kayıttaki gibi: kartın birimi, yoksa null.
+  birim: z.string().nullable(),
   firmaId: z.number().int().nullable(), firmaAd: z.string().nullable(), noktaId: z.number().int().nullable(),
   tasima: TASIMA.nullable(), elleTuru: ELLE_TURU.nullable(), aciklama: z.string().nullable(),
   is: z.object({ id: z.number().int(), tarih, durum: IS_DURUMU, tetiklendi: zamanSemasi.nullable() }).nullable(),

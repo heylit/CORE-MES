@@ -198,9 +198,10 @@ export function useAracKomutu() {
   });
 }
 
-// Nokta ya da araç değişince bunlara dayanan sorgular yenilenir; harita verisi (büyük, değişmez) yenilenmez.
+// Nokta ya da araç değişince bunlara dayanan sorgular yenilenir; harita verisi (büyük, değişmez) yenilenmez. Bekleyen ve Tüm işler
+// satırı firmanın noktasını taşır: yeni nokta açılınca "İşe çevir" onu seçili getirsin (3925).
 function tanimDegisti(istemci: ReturnType<typeof useQueryClient>) {
-  for (const anahtar of [anahtarlar.noktalar, anahtarlar.araclar, ['sevkiyat', 'plan'], ['sevkiyat', 'tek-rota'], ['sevkiyat', 'arama'], ['sevkiyat', 'firmalar']]) {
+  for (const anahtar of [anahtarlar.noktalar, anahtarlar.araclar, anahtarlar.bekleyenler, ['sevkiyat', 'tum-isler'], ['sevkiyat', 'plan'], ['sevkiyat', 'tek-rota'], ['sevkiyat', 'arama'], ['sevkiyat', 'firmalar']]) {
     void istemci.invalidateQueries({ queryKey: anahtar });
   }
 }

@@ -4,7 +4,7 @@ import { useState } from 'react';
 import type { Bekleyen, BekleyenKaynagi } from '#paylasilan/sozlesme/sevkiyat.ts';
 import { Dugme, Girdi, OnayPenceresi, Pencere, Rozet, useBildirim } from '../../ortak/arayuz/index.ts';
 import { hataIletisi } from '../../ortak/veri/api.ts';
-import { sayiMetni, tarihMetni } from './bicim.ts';
+import { miktarMetni, sayiMetni, tarihMetni } from './bicim.ts';
 import { useBekleyenBol, useBekleyenKaldir } from './veri.ts';
 
 const KAYNAK_ADI: Record<BekleyenKaynagi, string> = { urun: 'Sevke hazır', fason: 'Fasona gidecek', 'fason-donus': 'Fasondan alınacak', alim: 'Alınacak malzeme', elle: 'Elle iş', siparis: 'Satış kalemi' };
@@ -35,7 +35,7 @@ export function BeklemeListesi({ bekleyenler, isYazabilir, iseCevir, secim, basl
       <ul className="tc-sevkiyat-duraklar">
         {bekleyenler.map((b) => {
           const ayrinti = [
-            b.adet === null ? '' : `${sayiMetni(b.adet)} adet`,
+            b.adet === null ? '' : miktarMetni(b.adet, b.birim),
             b.emirNo ?? b.talepNo ?? '',
             b.firmaAd ?? '',
             b.istenenTarih ? `istenen ${tarihMetni(b.istenenTarih)}` : '',
