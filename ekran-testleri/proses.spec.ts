@@ -146,7 +146,7 @@ test.describe('NC/CAM yazma yetkisi olmayan hesap', () => {
 // PFMEA (3848-2): biçim sunucu testiyle (sunucu/moduller/proses/pfmea.test.ts) aynı, veri uydurmadır.
 const pfmeaSatiri = (sira: number, ek: Record<string, unknown>) => ({
   sira, opNo: 10, islev: null, hataTuru: '', etki: null, siddet: null, neden: null, olasilik: null, onleme: null, tespit: null, tespitPuani: null,
-  balonNo: null, nedenIsOgesiSira: null, aksiyon: null, aksiyonSorumlu: null, aksiyonSonGun: null, aksiyonKapandi: false, oncelik: null, ...ek,
+  balonNo: null, nedenIsOgesiSira: null, aksiyonlar: [], sonraSiddet: null, sonraOlasilik: null, sonraTespit: null, oncelik: null, sonraOncelik: null, ...ek,
 });
 const PFMEA = {
   pfmea: {
@@ -169,7 +169,11 @@ const PFMEA = {
       }),
       pfmeaSatiri(3, {
         hataTuru: 'Ø42 H7 yüzey pürüzlülüğü', etki: 'Aşınma', siddet: 7, neden: 'Finiş ucu aşınması', olasilik: 3, tespit: 'Pürüzlülük ölçer', tespitPuani: 4, balonNo: 4,
-        oncelik: 'orta', aksiyon: 'Uç ömrü 120 parça', aksiyonSorumlu: 'Deneme Kalite', aksiyonSonGun: '2026-12-15',
+        oncelik: 'orta', sonraSiddet: 7, sonraOlasilik: 2, sonraTespit: 4, sonraOncelik: 'dusuk',
+        aksiyonlar: [
+          { tur: 'onleme', metin: 'Uç ömrü 120 parça', sorumlu: 'Deneme Kalite', sonGun: '2026-12-15', durum: 'tamam', tamamlanma: '2026-12-10', kanit: 'Talimat rev 3' },
+          { tur: 'tespit', metin: 'Her 20 parçada pürüzlülük ölçümü', sorumlu: 'Deneme Kalite', sonGun: '2026-12-20', durum: 'acik', tamamlanma: null, kanit: null },
+        ],
       }),
     ],
   },
@@ -192,12 +196,22 @@ test('PFMEA sayfası: zincir kartları Yüksek önce, uyarı kart içinde, form 
   await expect(kartlar.first().getByText('Öncelik Yüksek ama aksiyon yazılmadı.')).toBeVisible();
   await expect(kartlar.first().getByRole('link', { name: "Kalite Merkezi'nde aç" })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Öncelik tablosu' })).toBeVisible();
+  await expect(kartlar.nth(1).getByRole('list', { name: 'Aksiyonlar' }).getByRole('listitem')).toHaveCount(2);
+  await expect(kartlar.nth(1).getByText('Sonra Düşük')).toBeVisible();
+  // Arayüz bakışı 3923-3: dar ekranda araç düğmeleri tek satır, ilk zincir kartı ilk ekranda başlar.
+  const ilk = await kartlar.first().boundingBox();
+  if (bilgi.project.name === 'g360') expect(ilk!.y, 'ilk kart ilk ekranda').toBeLessThan(560);
   expect((await tasmaOlc(page)).belge, 'yatay taşma').toBeLessThanOrEqual(0);
   expect(await kesilenBasliklar(page)).toEqual([]);
   await page.screenshot({ path: bilgi.outputPath('proses-pfmea.png'), fullPage: true });
   await kartlar.first().getByRole('button', { name: /düzenle/ }).click();
   const form = page.getByRole('dialog', { name: /Hata zinciri · Cep derinliği/ });
   await expect(form.getByText('Yüksek', { exact: true })).toBeVisible();
+  await form.getByRole('button', { name: 'Aksiyon ekle' }).click();
+  await expect(form.getByRole('group', { name: 'Aksiyon 1' })).toBeVisible();
+  // Aksiyon alanları kesilmez: tarih alanı en az 140 piksel (gg.aa.yyyy okunur).
+  const tarih = await form.getByRole('group', { name: 'Aksiyon 1' }).getByLabel('Son gün').boundingBox();
+  expect(tarih!.width, 'son gün alanı genişliği').toBeGreaterThanOrEqual(140);
   expect((await tasmaOlc(page)).belge, 'formda yatay taşma').toBeLessThanOrEqual(0);
   await page.screenshot({ path: bilgi.outputPath('proses-pfmea-form.png'), fullPage: true });
   expect(ag.hatalar).toEqual([]);

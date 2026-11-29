@@ -113,8 +113,12 @@ export interface PfmeaBasligi {
 }
 export interface PfmeaSatirKaydi {
   sira: number; opNo: number | null; islev: string | null; hataTuru: string; etki: string | null; siddet: number | null; neden: string | null;
-  olasilik: number | null; onleme: string | null; tespit: string | null; tespitPuani: number | null; balonNo: number | null; aksiyon: string | null;
-  aksiyonSorumlu: string | null; aksiyonSonGun: string | null; aksiyonKapandi: boolean; nedenIsOgesiSira: number | null;
+  olasilik: number | null; onleme: string | null; tespit: string | null; tespitPuani: number | null; balonNo: number | null;
+  nedenIsOgesiSira: number | null; sonraSiddet: number | null; sonraOlasilik: number | null; sonraTespit: number | null;
+}
+export interface AksiyonKaydi {
+  tur: 'onleme' | 'tespit'; metin: string; sorumlu: string | null; sonGun: string | null; durum: 'acik' | 'tamam' | 'iptal';
+  tamamlanma: string | null; kanit: string | null;
 }
 export interface ApKuraliKaydi { siddetAlt: number; siddetUst: number; olasilikAlt: number; olasilikUst: number; tespitAlt: number; tespitUst: number; oncelik: 'yuksek' | 'orta' | 'dusuk' }
 
@@ -130,9 +134,17 @@ export function pfmeaBasligi(db: Db, malzemeId: number): Promise<PfmeaBasligi | 
 export function pfmeaSatirlari(db: Db, malzemeId: number): Promise<PfmeaSatirKaydi[]> {
   return db.sorgu(
     `SELECT sira, op_no AS "opNo", islev, hata_turu AS "hataTuru", etki, siddet, neden, olasilik, onleme, tespit, tespit_puani AS "tespitPuani",
-        balon_no AS "balonNo", aksiyon, aksiyon_sorumlu AS "aksiyonSorumlu", aksiyon_son_gun::text AS "aksiyonSonGun", aksiyon_kapandi AS "aksiyonKapandi",
-        neden_is_ogesi_sira AS "nedenIsOgesiSira"
+        balon_no AS "balonNo", neden_is_ogesi_sira AS "nedenIsOgesiSira", sonra_siddet AS "sonraSiddet", sonra_olasilik AS "sonraOlasilik",
+        sonra_tespit AS "sonraTespit"
        FROM proses_pfmea_satiri WHERE malzeme_id = $1 ORDER BY sira`,
+    [malzemeId],
+  );
+}
+
+export function pfmeaAksiyonlari(db: Db, malzemeId: number): Promise<(AksiyonKaydi & { satirSira: number })[]> {
+  return db.sorgu(
+    `SELECT satir_sira AS "satirSira", tur, metin, sorumlu, son_gun::text AS "sonGun", durum, tamamlanma::text AS tamamlanma, kanit
+       FROM proses_pfmea_aksiyon WHERE malzeme_id = $1 ORDER BY satir_sira, sira`,
     [malzemeId],
   );
 }
@@ -155,19 +167,32 @@ export async function pfmeaSurumuArtir(db: Db, malzemeId: number, surum: number,
   return r?.surum ?? null;
 }
 
-export async function pfmeaSatirlariYaz(db: Db, malzemeId: number, satirlar: readonly Omit<PfmeaSatirKaydi, 'sira'>[]): Promise<void> {
+// Zincirler sırayla yazılır (sıra 1'den); aksiyonlar zincirin yeni sırasına bağlanır. Eski aksiyon sütunları (3848-2) artık boş yazılır.
+export async function pfmeaSatirlariYaz(
+  db: Db, malzemeId: number, satirlar: readonly (Omit<PfmeaSatirKaydi, 'sira'> & { aksiyonlar: readonly AksiyonKaydi[] })[],
+): Promise<void> {
   await db.sorgu('DELETE FROM proses_pfmea_satiri WHERE malzeme_id = $1', [malzemeId]);
   if (satirlar.length === 0) return;
   const s = <K extends keyof Omit<PfmeaSatirKaydi, 'sira'>>(k: K) => satirlar.map((x) => x[k]);
   await db.sorgu(
     `INSERT INTO proses_pfmea_satiri (malzeme_id, sira, op_no, islev, hata_turu, etki, siddet, neden, olasilik, onleme, tespit, tespit_puani, balon_no,
-        aksiyon, aksiyon_sorumlu, aksiyon_son_gun, aksiyon_kapandi, neden_is_ogesi_sira)
-     SELECT $1, t.sira, t.op, t.islev, t.hata, t.etki, t.s, t.neden, t.o, t.onleme, t.tespit, t.d, t.balon, t.aksiyon, t.sorumlu, t.son, t.kapandi, t.oge
+        neden_is_ogesi_sira, sonra_siddet, sonra_olasilik, sonra_tespit)
+     SELECT $1, t.sira, t.op, t.islev, t.hata, t.etki, t.s, t.neden, t.o, t.onleme, t.tespit, t.d, t.balon, t.oge, t.ss, t.so, t.sd
        FROM unnest($2::int[], $3::text[], $4::text[], $5::text[], $6::smallint[], $7::text[], $8::smallint[], $9::text[], $10::text[], $11::smallint[],
-                   $12::int[], $13::text[], $14::text[], $15::date[], $16::boolean[], $17::int[])
-            WITH ORDINALITY AS t(op, islev, hata, etki, s, neden, o, onleme, tespit, d, balon, aksiyon, sorumlu, son, kapandi, oge, sira)`,
+                   $12::int[], $13::int[], $14::smallint[], $15::smallint[], $16::smallint[])
+            WITH ORDINALITY AS t(op, islev, hata, etki, s, neden, o, onleme, tespit, d, balon, oge, ss, so, sd, sira)`,
     [malzemeId, s('opNo'), s('islev'), s('hataTuru'), s('etki'), s('siddet'), s('neden'), s('olasilik'), s('onleme'), s('tespit'), s('tespitPuani'),
-      s('balonNo'), s('aksiyon'), s('aksiyonSorumlu'), s('aksiyonSonGun'), s('aksiyonKapandi'), s('nedenIsOgesiSira')],
+      s('balonNo'), s('nedenIsOgesiSira'), s('sonraSiddet'), s('sonraOlasilik'), s('sonraTespit')],
+  );
+  const a = satirlar.flatMap((z, i) => z.aksiyonlar.map((x, j) => ({ ...x, satir: i + 1, sira: j + 1 })));
+  if (a.length === 0) return;
+  const k = <K extends keyof (typeof a)[number]>(x: K) => a.map((y) => y[x]);
+  await db.sorgu(
+    `INSERT INTO proses_pfmea_aksiyon (malzeme_id, satir_sira, sira, tur, metin, sorumlu, son_gun, durum, tamamlanma, kanit)
+     SELECT $1, t.satir, t.sira, t.tur, t.metin, t.sorumlu, t.son, t.durum, t.tamam, t.kanit
+       FROM unnest($2::int[], $3::int[], $4::text[], $5::text[], $6::text[], $7::date[], $8::text[], $9::date[], $10::text[])
+            AS t(satir, sira, tur, metin, sorumlu, son, durum, tamam, kanit)`,
+    [malzemeId, k('satir'), k('sira'), k('tur'), k('metin'), k('sorumlu'), k('sonGun'), k('durum'), k('tamamlanma'), k('kanit')],
   );
 }
 
@@ -246,13 +271,15 @@ export async function apKurallariYaz(db: Db, kurallar: readonly ApKuraliKaydi[],
 
 /* ---------------- Proses panosu (3923-1) ---------------- */
 
-export interface PfmeaPanoSatiri { malzemeId: number; siddet: number | null; olasilik: number | null; tespitPuani: number | null; aksiyonVar: boolean; aksiyonKapandi: boolean }
+export interface PfmeaPanoSatiri { malzemeId: number; siddet: number | null; olasilik: number | null; tespitPuani: number | null; aksiyon: number; acik: number }
 
 // Başlatılmış her PFMEA en az bir satırla döner; zinciri olmayan kayıt tek `bos` satırdır.
 export function pfmeaPanoSatirlari(db: Db): Promise<(PfmeaPanoSatiri & { bos: boolean })[]> {
   return db.sorgu(
     `SELECT p.malzeme_id AS "malzemeId", s.siddet, s.olasilik, s.tespit_puani AS "tespitPuani",
-        coalesce(s.aksiyon IS NOT NULL, false) AS "aksiyonVar", coalesce(s.aksiyon_kapandi, false) AS "aksiyonKapandi", s.sira IS NULL AS bos
+        (SELECT count(*) FILTER (WHERE a.durum <> 'iptal') FROM proses_pfmea_aksiyon a WHERE a.malzeme_id = s.malzeme_id AND a.satir_sira = s.sira)::int AS aksiyon,
+        (SELECT count(*) FILTER (WHERE a.durum = 'acik') FROM proses_pfmea_aksiyon a WHERE a.malzeme_id = s.malzeme_id AND a.satir_sira = s.sira)::int AS acik,
+        s.sira IS NULL AS bos
        FROM proses_pfmea p LEFT JOIN proses_pfmea_satiri s ON s.malzeme_id = p.malzeme_id
       ORDER BY p.malzeme_id, s.sira`,
   );

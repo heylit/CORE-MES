@@ -170,6 +170,19 @@ export const PFMEA_ONCELIKLERI = ['yuksek', 'orta', 'dusuk'] as const satisfies 
 const puan = z.number().int().min(1).max(10);
 const metin = (azami: number) => z.string().trim().max(azami).nullable().transform((x) => (x === '' ? null : x));
 
+export const PFMEA_AKSIYON_TURLERI = ['onleme', 'tespit'] as const;
+export const PFMEA_AKSIYON_DURUMLARI = ['acik', 'tamam', 'iptal'] as const;
+export const pfmeaAksiyonu = z.object({
+  tur: z.enum(PFMEA_AKSIYON_TURLERI),
+  metin: z.string().trim().min(1, 'Aksiyon yazılmalı.').max(300),
+  sorumlu: metin(80),
+  sonGun: tarihSemasi.nullable(),
+  durum: z.enum(PFMEA_AKSIYON_DURUMLARI),
+  // Yalnız tamamlanmış aksiyonda; kanıt yapılan işin kaydıdır (belge no, ölçüm, talimat revizyonu).
+  tamamlanma: tarihSemasi.nullable(),
+  kanit: metin(300),
+});
+
 export const pfmeaSatirGirdisi = z.object({
   opNo: z.number().int().positive().max(2147483647).nullable(),
   islev: metin(200),
@@ -183,15 +196,18 @@ export const pfmeaSatirGirdisi = z.object({
   tespitPuani: puan.nullable(),
   balonNo: z.number().int().positive().max(9999).nullable(),
   // 3923-2: nedenin doğduğu iş öğesi (yapı analizi); eski zincirde ve yapısız PFMEA'da null.
-  nedenIsOgesiSira: z.number().int().positive().max(9999).nullable().default(null),
-  aksiyon: metin(300),
-  aksiyonSorumlu: metin(80),
-  aksiyonSonGun: tarihSemasi.nullable(),
-  aksiyonKapandi: z.boolean(),
+  nedenIsOgesiSira: z.number().int().positive().max(9999).nullable(),
+  // 3923-3 adım 6: zincir başına birden çok aksiyon ve aksiyon sonrası puanlar (sonraki öncelik sunucuda hesaplanır).
+  // Varsayılan yok: liste bütün yazılır, alanı göndermeyen eski istemci aksiyonları ve bağları sessizce silmesin (400 alır).
+  aksiyonlar: z.array(pfmeaAksiyonu).max(20),
+  sonraSiddet: puan.nullable(),
+  sonraOlasilik: puan.nullable(),
+  sonraTespit: puan.nullable(),
 });
 export const pfmeaSatiri = pfmeaSatirGirdisi.extend({
   sira: z.number().int(),
   oncelik: z.enum(PFMEA_ONCELIKLERI).nullable(),
+  sonraOncelik: z.enum(PFMEA_ONCELIKLERI).nullable(),
 });
 export const pfmeaApKurali = z.object({
   siddet: z.tuple([puan, puan]),
@@ -248,6 +264,9 @@ export type PfmeaCevabi = z.output<typeof pfmeaCevabi>;
 export type PfmeaKaydetGovdesi = z.input<typeof pfmeaKaydetGovdesi>;
 export type PfmeaApGovdesi = z.input<typeof pfmeaApGovdesi>;
 export type PfmeaIsOgesi = z.output<typeof pfmeaIsOgesi>;
+export type PfmeaAksiyonu = z.output<typeof pfmeaAksiyonu>;
+export type PfmeaAksiyonDurumu = (typeof PFMEA_AKSIYON_DURUMLARI)[number];
+export type PfmeaAksiyonTuru = (typeof PFMEA_AKSIYON_TURLERI)[number];
 export type PfmeaIslev = z.output<typeof pfmeaIslev>;
 export type PfmeaEkipUyesi = z.output<typeof pfmeaEkipUyesi>;
 export type PfmeaIsOgesiTuru = (typeof PFMEA_IS_OGESI_TURLERI)[number];

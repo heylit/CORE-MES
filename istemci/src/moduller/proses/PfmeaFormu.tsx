@@ -2,14 +2,17 @@ import { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { eylemOnceligi } from '#paylasilan/pfmea.ts';
 import type {
-  PfmeaApKurali, PfmeaApGovdesi, PfmeaCevabi, PfmeaKaydetGovdesi, PfmeaOnceligi, PfmeaSatirGirdisi, PfmeaSatiri, ProsesOperasyonu,
+  PfmeaAksiyonDurumu, PfmeaAksiyonTuru, PfmeaApKurali, PfmeaApGovdesi, PfmeaCevabi, PfmeaKaydetGovdesi, PfmeaOnceligi, PfmeaSatirGirdisi, PfmeaSatiri, ProsesOperasyonu,
 } from '#paylasilan/sozlesme/proses.ts';
-import { CokSatir, Dugme, FormPenceresi, Girdi, IsaretKutusu, Rozet, Secim, useBildirim } from '../../ortak/arayuz/index.ts';
+import { Dugme, FormPenceresi, Girdi, Rozet, Secim, useBildirim } from '../../ortak/arayuz/index.ts';
 import { api } from '../../ortak/veri/api.ts';
 import { useForm } from '../../ortak/veri/form.ts';
 import { tekrarKorumaliGonder, yeniIstekKimligi } from '../../ortak/veri/istek-kimligi.ts';
 import { anahtarlar } from './anahtarlar.ts';
-import { AP, IS_OGESI_TURU, bosKural, listeKur } from './pfmea.ts';
+import { AKSIYON_DURUMU, AKSIYON_TURU, AP, IS_OGESI_TURU, bosKural, listeKur } from './pfmea.ts';
+
+const AKSIYON_TURLERI = (Object.keys(AKSIYON_TURU) as PfmeaAksiyonTuru[]).map((t) => ({ deger: t, baslik: AKSIYON_TURU[t] }));
+const AKSIYON_DURUMLARI = (Object.keys(AKSIYON_DURUMU) as PfmeaAksiyonDurumu[]).map((t) => ({ deger: t, baslik: AKSIYON_DURUMU[t].metin }));
 
 // Bütün liste tek istekle yazılır; aynı istek kimliği yeniden denemede çift yazımı önler.
 export async function pfmeaYaz(malzemeNo: number, govde: PfmeaKaydetGovdesi, istekKimligi?: string): Promise<{ surum: number }> {
@@ -22,8 +25,10 @@ const PUANLAR = Array.from({ length: 10 }, (_, i) => ({ deger: String(i + 1), ba
 
 interface Degerler {
   opNo: string; balonNo: string; nedenIsOgesiSira: string; islev: string; hataTuru: string; etki: string; siddet: string; neden: string; olasilik: string;
-  onleme: string; tespit: string; tespitPuani: string; aksiyon: string; aksiyonSorumlu: string; aksiyonSonGun: string; aksiyonKapandi: boolean;
+  onleme: string; tespit: string; tespitPuani: string; aksiyonlar: AksiyonDegeri[]; sonraSiddet: string; sonraOlasilik: string; sonraTespit: string;
 }
+interface AksiyonDegeri { tur: PfmeaAksiyonTuru; metin: string; sorumlu: string; sonGun: string; durum: PfmeaAksiyonDurumu; tamamlanma: string; kanit: string }
+const bosAksiyon = (): AksiyonDegeri => ({ tur: 'onleme', metin: '', sorumlu: '', sonGun: '', durum: 'acik', tamamlanma: '', kanit: '' });
 
 const m = (x: string | null): string => x ?? '';
 const n = (x: number | null): string => (x === null ? '' : String(x));
@@ -34,31 +39,43 @@ function ilkDegerler(s: PfmeaSatiri | null): Degerler {
   return {
     opNo: n(s?.opNo ?? null), balonNo: n(s?.balonNo ?? null), nedenIsOgesiSira: n(s?.nedenIsOgesiSira ?? null), islev: m(s?.islev ?? null), hataTuru: s?.hataTuru ?? '', etki: m(s?.etki ?? null),
     siddet: n(s?.siddet ?? null), neden: m(s?.neden ?? null), olasilik: n(s?.olasilik ?? null), onleme: m(s?.onleme ?? null), tespit: m(s?.tespit ?? null),
-    tespitPuani: n(s?.tespitPuani ?? null), aksiyon: m(s?.aksiyon ?? null), aksiyonSorumlu: m(s?.aksiyonSorumlu ?? null),
-    aksiyonSonGun: m(s?.aksiyonSonGun ?? null), aksiyonKapandi: s?.aksiyonKapandi ?? false,
+    tespitPuani: n(s?.tespitPuani ?? null),
+    aksiyonlar: (s?.aksiyonlar ?? []).map((a) => ({
+      tur: a.tur, metin: a.metin, sorumlu: m(a.sorumlu), sonGun: m(a.sonGun), durum: a.durum, tamamlanma: m(a.tamamlanma), kanit: m(a.kanit),
+    })),
+    sonraSiddet: n(s?.sonraSiddet ?? null), sonraOlasilik: n(s?.sonraOlasilik ?? null), sonraTespit: n(s?.sonraTespit ?? null),
   };
 }
 
+// Aksiyon sonrası puan yalnız tamamlanmış aksiyonu olan zincirde gider (sunucu kuralı); tamamlanma tarihi yalnız tamamlanmış aksiyonda.
+const tamamVar = (d: Degerler): boolean => d.aksiyonlar.some((a) => a.durum === 'tamam');
+
 function girdiKur(d: Degerler): PfmeaSatirGirdisi {
-  const aksiyon = bosMu(d.aksiyon);
+  const sonra = tamamVar(d);
   return {
     opNo: sayi(d.opNo), balonNo: sayi(d.balonNo), nedenIsOgesiSira: sayi(d.nedenIsOgesiSira), islev: bosMu(d.islev), hataTuru: d.hataTuru.trim(), etki: bosMu(d.etki), siddet: sayi(d.siddet),
-    neden: bosMu(d.neden), olasilik: sayi(d.olasilik), onleme: bosMu(d.onleme), tespit: bosMu(d.tespit), tespitPuani: sayi(d.tespitPuani), aksiyon,
-    // Aksiyon silinince sorumlu, son gün ve kapanış da düşer (sunucu aksiyonsuz satırda bunları reddeder).
-    aksiyonSorumlu: aksiyon === null ? null : bosMu(d.aksiyonSorumlu),
-    aksiyonSonGun: aksiyon === null || d.aksiyonSonGun === '' ? null : d.aksiyonSonGun,
-    aksiyonKapandi: aksiyon !== null && d.aksiyonKapandi,
+    neden: bosMu(d.neden), olasilik: sayi(d.olasilik), onleme: bosMu(d.onleme), tespit: bosMu(d.tespit), tespitPuani: sayi(d.tespitPuani),
+    aksiyonlar: d.aksiyonlar.map((a) => ({
+      tur: a.tur, metin: a.metin.trim(), sorumlu: bosMu(a.sorumlu), sonGun: a.sonGun === '' ? null : a.sonGun, durum: a.durum,
+      tamamlanma: a.durum === 'tamam' && a.tamamlanma !== '' ? a.tamamlanma : null, kanit: bosMu(a.kanit),
+    })),
+    sonraSiddet: sonra ? sayi(d.sonraSiddet) : null, sonraOlasilik: sonra ? sayi(d.sonraOlasilik) : null, sonraTespit: sonra ? sayi(d.sonraTespit) : null,
   };
 }
 
 function dogrula(d: Degerler): Record<string, string> {
-  return d.hataTuru.trim() === '' ? { hataTuru: 'Hata türü yazılmalı.' } : {};
+  const h: Record<string, string> = {};
+  if (d.hataTuru.trim() === '') h['hataTuru'] = 'Hata türü yazılmalı.';
+  d.aksiyonlar.forEach((a, i) => { if (a.metin.trim() === '') h[`aksiyonlar.${String(i)}.metin`] = 'Aksiyon yazılmalı.'; });
+  const sonra = [d.sonraSiddet, d.sonraOlasilik, d.sonraTespit];
+  if (tamamVar(d) && sonra.some((x) => x !== '') && sonra.some((x) => x === '')) h['sonraSiddet'] = 'Aksiyon sonrası şiddet, olasılık ve tespit birlikte verilir.';
+  return h;
 }
 
-function OncelikOnizleme({ oncelik, kuralVar }: { oncelik: PfmeaOnceligi | null; kuralVar: boolean }) {
+function OncelikOnizleme({ oncelik, kuralVar, etiket = 'Öncelik' }: { oncelik: PfmeaOnceligi | null; kuralVar: boolean; etiket?: string }) {
   return (
     <div className="tc-proses-pf-onizleme" aria-live="polite">
-      <span className="tc-proses-form-etiket">Öncelik</span>
+      <span className="tc-proses-form-etiket">{etiket}</span>
       {oncelik !== null ? <Rozet ton={AP[oncelik].ton}>{AP[oncelik].metin}</Rozet>
         : <small>{kuralVar ? 'Şiddet, olasılık ve tespit puanı girilince hesaplanır.' : 'Öncelik tablosu boş; hesaplanmaz.'}</small>}
     </div>
@@ -85,6 +102,12 @@ export function PfmeaFormu({ malzemeNo, veri, operasyonlar, satir, kapat }: Ozel
     ilk: ilkDegerler(satir),
     hataIletisi: 'Hata zinciri kaydedilemedi.',
     dogrula,
+    // Sunucu yolu bütün listedeki sırayla gelir (satirlar.<n>.alan): bu zincirin sırasıysa forma düşer.
+    alanEsle: (alan) => {
+      const n = satir === null ? (pfmea?.satirlar.length ?? 0) : (pfmea?.satirlar.findIndex((x) => x.sira === satir.sira) ?? -1);
+      const onek = `satirlar.${String(n)}.`;
+      return alan.startsWith(onek) ? alan.slice(onek.length) : null;
+    },
     kaydet: async (d) => {
       const satirlar = listeKur(pfmea?.satirlar ?? [], satir?.sira ?? null, girdiKur(d));
       const c = await pfmeaYaz(malzemeNo, { surum: pfmea?.surum ?? null, satirlar }, istekKimligi);
@@ -103,10 +126,12 @@ export function PfmeaFormu({ malzemeNo, veri, operasyonlar, satir, kapat }: Ozel
   // Nedenin iş öğesi (adım 2 yapısı) zincirle aynı operasyondadır; operasyon değişince seçim düşer.
   const ogeSecenekleri = (pfmea?.isOgeleri ?? []).filter((o) => String(o.opNo) === d.opNo)
     .map((o) => ({ deger: String(o.sira), baslik: `${IS_OGESI_TURU[o.tur]} · ${o.ad}` }));
-  const puan = (ad: 'siddet' | 'olasilik' | 'tespitPuani', etiket: string) => (
+  const puan = (ad: 'siddet' | 'olasilik' | 'tespitPuani' | 'sonraSiddet' | 'sonraOlasilik' | 'sonraTespit', etiket: string) => (
     <Secim etiket={etiket} value={d[ad]} onChange={(o) => { form.degistir({ [ad]: o.target.value }); }} bosSecenek="—" secenekler={PUANLAR} hata={form.hata(ad)} />
   );
-  const aksiyonYok = d.aksiyon.trim() === '';
+  const sonraAcik = tamamVar(d);
+  const sonraOncelik = sonraAcik ? eylemOnceligi(veri.apKurallari, sayi(d.sonraSiddet), sayi(d.sonraOlasilik), sayi(d.sonraTespit)) : null;
+  const aksiyonYaz = (i: number, yama: Partial<AksiyonDegeri>) => { form.degistir({ aksiyonlar: d.aksiyonlar.map((a, j) => (j === i ? { ...a, ...yama } : a)) }); };
 
   return (
     <FormPenceresi acik kapat={kapat} baslik={satir === null ? 'Hata zinciri ekle' : `Hata zinciri · ${satir.hataTuru}`} form={form}>
@@ -134,14 +159,39 @@ export function PfmeaFormu({ malzemeNo, veri, operasyonlar, satir, kapat }: Ozel
       </div>
       <OncelikOnizleme oncelik={oncelik} kuralVar={veri.apKurallari.length > 0} />
       <fieldset className="tc-proses-form-liste">
-        <legend>Aksiyon</legend>
-        <CokSatir etiket="Aksiyon" rows={2} maxLength={300} {...form.alan('aksiyon')} />
+        <legend>Aksiyonlar (adım 6)</legend>
+        {d.aksiyonlar.map((a, i) => (
+          <div key={i} className="tc-proses-pf-aksiyon-satir" role="group" aria-label={`Aksiyon ${String(i + 1)}`}>
+            <div className="tc-proses-pf-aksiyon-bas">
+              <b>Aksiyon {i + 1}</b>
+              <Dugme simge="trash" aria-label={`Aksiyon ${String(i + 1)} sil`} onClick={() => { form.degistir({ aksiyonlar: d.aksiyonlar.filter((_, j) => j !== i) }); }} />
+            </div>
+            <Girdi etiket="Aksiyon" maxLength={300} value={a.metin} hata={form.hata(`aksiyonlar.${String(i)}.metin`)} onChange={(o) => { aksiyonYaz(i, { metin: o.target.value }); }} />
+            <div className="tc-proses-pf-aksiyon-cift">
+              <Secim etiket="Tür" value={a.tur} secenekler={AKSIYON_TURLERI} onChange={(o) => { aksiyonYaz(i, { tur: o.target.value as PfmeaAksiyonTuru }); }} />
+              <Secim etiket="Durum" value={a.durum} secenekler={AKSIYON_DURUMLARI}
+                onChange={(o) => { aksiyonYaz(i, { durum: o.target.value as PfmeaAksiyonDurumu }); }} />
+            </div>
+            <Girdi etiket="Sorumlu" maxLength={80} value={a.sorumlu} onChange={(o) => { aksiyonYaz(i, { sorumlu: o.target.value }); }} />
+            <div className="tc-proses-pf-aksiyon-tarih">
+              <Girdi etiket="Son gün" type="date" value={a.sonGun} onChange={(o) => { aksiyonYaz(i, { sonGun: o.target.value }); }} />
+              <Girdi etiket="Tamamlanma" type="date" value={a.durum === 'tamam' ? a.tamamlanma : ''} disabled={a.durum !== 'tamam'}
+                hata={form.hata(`aksiyonlar.${String(i)}.tamamlanma`)} onChange={(o) => { aksiyonYaz(i, { tamamlanma: o.target.value }); }} />
+            </div>
+            <Girdi etiket="Kanıt" ipucu="Belge no, ölçüm, talimat revizyonu" maxLength={300} value={a.kanit} onChange={(o) => { aksiyonYaz(i, { kanit: o.target.value }); }} />
+          </div>
+        ))}
+        <Dugme simge="plus" disabled={d.aksiyonlar.length >= 20} onClick={() => { form.degistir({ aksiyonlar: [...d.aksiyonlar, bosAksiyon()] }); }}>Aksiyon ekle</Dugme>
+      </fieldset>
+      <fieldset className="tc-proses-form-liste" disabled={!sonraAcik}>
+        <legend>Aksiyon sonrası değerlendirme</legend>
+        {!sonraAcik && <p className="tc-proses-not">En az bir aksiyon tamamlanınca yeniden puanlanır.</p>}
         <div className="tc-proses-form-iki">
-          <Girdi etiket="Sorumlu" maxLength={80} disabled={aksiyonYok} {...form.alan('aksiyonSorumlu')} />
-          <Girdi etiket="Son gün" type="date" disabled={aksiyonYok} {...form.alan('aksiyonSonGun')} />
+          {puan('sonraSiddet', 'Sonra şiddet')}
+          {puan('sonraOlasilik', 'Sonra olasılık')}
+          {puan('sonraTespit', 'Sonra tespit')}
         </div>
-        <IsaretKutusu etiket="Aksiyon tamamlandı" checked={d.aksiyonKapandi && !aksiyonYok} disabled={aksiyonYok}
-          onChange={(o) => { form.degistir({ aksiyonKapandi: o.target.checked }); }} />
+        {sonraAcik && <OncelikOnizleme etiket="Sonraki öncelik" oncelik={sonraOncelik} kuralVar={veri.apKurallari.length > 0} />}
       </fieldset>
     </FormPenceresi>
   );

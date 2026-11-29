@@ -90,16 +90,30 @@
 .tc-proses-pf-puanlar { display: flex; flex-wrap: wrap; gap: var(--b-3); margin: 0; font-size: var(--yazi-s); color: var(--muted); }
 .tc-proses-pf-puanlar b { color: var(--ink); font-family: var(--font-mono); }
 .tc-proses-pf-aksiyon { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-1) var(--b-2); padding-top: var(--b-2); border-top: 1px solid var(--edge); font-size: var(--yazi-s); }
-.tc-proses-pf-aksiyon small { flex-basis: 100%; color: var(--muted); font-size: var(--yazi-xs); }
+.tc-proses-pf-aksiyonlar { display: flex; flex-direction: column; gap: var(--b-2); flex-basis: 100%; margin: 0; padding: 0; list-style: none; }
+.tc-proses-pf-aksiyonlar li { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-1) var(--b-2); overflow-wrap: anywhere; }
+.tc-proses-pf-aksiyonlar li[data-durum="iptal"] > span { text-decoration: line-through; color: var(--muted); }
+.tc-proses-pf-aksiyonlar small { flex-basis: 100%; color: var(--muted); font-size: var(--yazi-xs); }
+.tc-proses-pf-sonra { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-2); flex-basis: 100%; margin: 0; }
 .tc-proses-pf-puanli { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 1fr); gap: var(--b-3); align-items: start; }
 .tc-proses-pf-onizleme { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-2); }
 .tc-proses-pf-onizleme small { color: var(--muted); font-size: var(--yazi-s); }
 .tc-proses-pf-kural { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, calc(var(--b-6) * 6)), 1fr)); gap: var(--b-2); align-items: end; }
 .tc-proses-pf-aralik { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--b-2); }
 .tc-proses-pf-kural-eylem { display: flex; gap: var(--b-1); justify-content: flex-end; }
+.tc-proses-pf-aksiyon-satir { display: flex; flex-direction: column; gap: var(--b-2); padding-bottom: var(--b-3); border-bottom: 1px solid var(--edge); min-width: 0; }
+.tc-proses-pf-aksiyon-bas { display: flex; align-items: center; justify-content: space-between; gap: var(--b-2); }
+.tc-proses-pf-aksiyon-cift, .tc-proses-pf-aksiyon-tarih { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--b-2); }
 
 @media (max-width: 767px) {
-  .tc-proses-pf-sag { margin-left: 0; }
+  /* Dar ekranda araç düğmeleri tek satır; ikincil düğmeler yalnız simge (ilk zincir kartı ilk ekranda kalsın). */
+  .tc-proses-pf-sag { margin-left: 0; flex-wrap: nowrap; inline-size: 100%; }
+  .tc-proses-pf-sag > :last-child { flex: 1 1 0; min-width: 0; }
+  .tc-proses-pf-suzgecler { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+  .tc-proses-pf-suzgecler > * { flex: none; }
+  .tc-proses-pf-dar-gizle { display: none; }
+  .tc-proses-pf-arac > .tc-proses-not { flex: 1 1 100%; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .tc-proses-pf-aksiyon-tarih { grid-template-columns: minmax(0, 1fr); }
   .tc-proses-pf-zincir { grid-template-columns: minmax(0, 1fr); }
   .tc-proses-pf-puanli { grid-template-columns: minmax(0, 1fr); }
 }

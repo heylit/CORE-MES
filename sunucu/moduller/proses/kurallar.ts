@@ -240,33 +240,42 @@ export function apKurallariReddi(kurallar: readonly ApKurali[]): string | null {
     ? 'Aralığın alt sınırı üst sınırından büyük olamaz.' : null;
 }
 
-// Satırların karakteristiği parçanın etkin resimlerindeki balondur; aksiyonsuz satırda sorumlu, son gün ve kapandı tutulmaz.
+// Satırların karakteristiği parçanın etkin resimlerindeki balondur. Adım 6 (3923-3): tamamlanma tarihi yalnız tamamlanmış aksiyonda;
+// aksiyon sonrası puanlar (yeniden değerlendirme) yalnız en az bir aksiyonu tamamlanmış zincirde ve üçü birlikte yazılır.
 export function pfmeaReddi(satirlar: readonly {
-  balonNo: number | null; aksiyon: string | null; aksiyonSorumlu: string | null; aksiyonSonGun: string | null; aksiyonKapandi: boolean;
+  balonNo: number | null; aksiyonlar: readonly { durum: string; tamamlanma: string | null }[];
+  sonraSiddet: number | null; sonraOlasilik: number | null; sonraTespit: number | null;
 }[], balonNolari: ReadonlySet<number>): { ileti: string; alan: string } | null {
-  if (satirlar.some((x) => x.balonNo !== null && !balonNolari.has(x.balonNo))) {
-    return { ileti: 'Karakteristik (balon) parçanın Kalite Merkezi resimlerinde yok.', alan: 'satirlar' };
-  }
-  if (satirlar.some((x) => x.aksiyon === null && (x.aksiyonSorumlu !== null || x.aksiyonSonGun !== null || x.aksiyonKapandi))) {
-    return { ileti: 'Sorumlu, son gün ve kapanış yalnız aksiyonu olan satırda yazılır.', alan: 'satirlar' };
+  for (const [i, x] of satirlar.entries()) {
+    const alan = `satirlar.${String(i)}`;
+    if (x.balonNo !== null && !balonNolari.has(x.balonNo)) return { ileti: 'Karakteristik (balon) parçanın Kalite Merkezi resimlerinde yok.', alan: `${alan}.balonNo` };
+    const j = x.aksiyonlar.findIndex((a) => a.durum !== 'tamam' && a.tamamlanma !== null);
+    if (j >= 0) return { ileti: 'Tamamlanma tarihi yalnız tamamlanmış aksiyonda yazılır.', alan: `${alan}.aksiyonlar.${String(j)}.tamamlanma` };
+    const sonra = [x.sonraSiddet, x.sonraOlasilik, x.sonraTespit];
+    if (sonra.some((p) => p !== null)) {
+      if (!x.aksiyonlar.some((a) => a.durum === 'tamam')) return { ileti: 'Aksiyon sonrası puan, en az bir aksiyon tamamlanınca verilir.', alan: `${alan}.sonraSiddet` };
+      if (sonra.some((p) => p === null)) return { ileti: 'Aksiyon sonrası şiddet, olasılık ve tespit birlikte verilir.', alan: `${alan}.sonraSiddet` };
+    }
   }
   return null;
 }
 
 /* ---------------- Proses panosu (3923-1) ---------------- */
 
-export interface PanoPfmeaGirdisi { siddet: number | null; olasilik: number | null; tespitPuani: number | null; aksiyonVar: boolean; aksiyonKapandi: boolean }
+// aksiyon: iptal olmayan aksiyon sayısı; acik: açık aksiyon sayısı.
+export interface PanoPfmeaGirdisi { siddet: number | null; olasilik: number | null; tespitPuani: number | null; aksiyon: number; acik: number }
 export interface PanoPfmeaOzeti { zincir: number; yuksek: number; orta: number; dusuk: number; yuksekAcik: number; oncelikYok: number; acikAksiyon: number }
 
-// Yüksek AP'li zincir aksiyonu yazılıp kapanana kadar "açık" sayılır (El Kitabı: Yüksek AP aksiyon ister); öncelik uydurulmaz.
+// Yüksek AP'li zincir aksiyonu yazılıp hepsi kapanana kadar "açık" sayılır (El Kitabı: Yüksek AP aksiyon ister); öncelik uydurulmaz.
+// Açık aksiyon sayısı aksiyon başınadır (zincir başına değil).
 export function pfmeaPanoOzeti(kurallar: readonly ApKurali[], zincirler: readonly PanoPfmeaGirdisi[]): PanoPfmeaOzeti {
   const o: PanoPfmeaOzeti = { zincir: zincirler.length, yuksek: 0, orta: 0, dusuk: 0, yuksekAcik: 0, oncelikYok: 0, acikAksiyon: 0 };
   for (const z of zincirler) {
     const ap = eylemOnceligi(kurallar, z.siddet, z.olasilik, z.tespitPuani);
     if (ap === null) o.oncelikYok += 1;
     else o[ap] += 1;
-    if (ap === 'yuksek' && !(z.aksiyonVar && z.aksiyonKapandi)) o.yuksekAcik += 1;
-    if (z.aksiyonVar && !z.aksiyonKapandi) o.acikAksiyon += 1;
+    if (ap === 'yuksek' && (z.aksiyon === 0 || z.acik > 0)) o.yuksekAcik += 1;
+    o.acikAksiyon += z.acik;
   }
   return o;
 }

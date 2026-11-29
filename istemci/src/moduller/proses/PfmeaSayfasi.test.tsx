@@ -24,7 +24,7 @@ const parca = {
 
 const zincir = {
   sira: 1, opNo: 10, islev: null, hataTuru: 'Çap büyük', etki: null, siddet: 9, neden: 'Uç aşınmış', olasilik: 5, onleme: null, tespit: null, tespitPuani: 5,
-  balonNo: null, nedenIsOgesiSira: 1, aksiyon: null, aksiyonSorumlu: null, aksiyonSonGun: null, aksiyonKapandi: false, oncelik: 'yuksek',
+  balonNo: null, nedenIsOgesiSira: 1, aksiyonlar: [] as never[], sonraSiddet: null, sonraOlasilik: null, sonraTespit: null, oncelik: 'yuksek', sonraOncelik: null,
 } as const;
 const dolu: PfmeaCevabi = {
   pfmea: {
@@ -68,7 +68,7 @@ describe('PFMEA adım durumu (3923-2, saf)', () => {
     const d = adimDurumu(dolu.pfmea);
     expect(d.sira).toBe(5);
     expect(d.bilgi).toEqual(['Ekip 1', '3 öğe', '2 işlev', '1 zincir', 'Öncelik 1/1', '1 Yüksek açık', 'Sonraki sürümde']);
-    expect(adimDurumu({ ...dolu.pfmea!, satirlar: [{ ...zincir, aksiyon: 'ORN', aksiyonKapandi: true }] }).sira).toBe(6);
+    expect(adimDurumu({ ...dolu.pfmea!, satirlar: [{ ...zincir, aksiyonlar: [{ tur: 'onleme', metin: 'ORN', sorumlu: null, sonGun: null, durum: 'tamam', tamamlanma: null, kanit: null }] }] }).sira).toBe(6);
     expect(adimDurumu({ ...dolu.pfmea!, kapsam: null }).sira).toBe(0);
   });
 });

@@ -221,7 +221,13 @@ export async function pfmeaGetir(db: Db, malzemeNo: number): Promise<PfmeaCevabi
   const balonlar = await parcaBalonlari(db, malzemeNo);
   const ortak = { apKurallari: ap.kurallar, apVarsayilan: ap.varsayilan, balonlar };
   if (baslik === null) return { pfmea: null, ...ortak };
-  const satirlar = (await sorgular.pfmeaSatirlari(db, malzemeNo)).map((x) => ({ ...x, oncelik: eylemOnceligi(ap.kurallar, x.siddet, x.olasilik, x.tespitPuani) }));
+  const aksiyonlar = new Map<number, sorgular.AksiyonKaydi[]>();
+  for (const { satirSira, ...a } of await sorgular.pfmeaAksiyonlari(db, malzemeNo)) aksiyonlar.set(satirSira, [...(aksiyonlar.get(satirSira) ?? []), a]);
+  const satirlar = (await sorgular.pfmeaSatirlari(db, malzemeNo)).map((x) => ({
+    ...x, aksiyonlar: aksiyonlar.get(x.sira) ?? [],
+    oncelik: eylemOnceligi(ap.kurallar, x.siddet, x.olasilik, x.tespitPuani),
+    sonraOncelik: eylemOnceligi(ap.kurallar, x.sonraSiddet, x.sonraOlasilik, x.sonraTespit),
+  }));
   const guncelleyen = (await kisiAdlari(db, [baslik.guncelleyenId])).get(baslik.guncelleyenId) ?? null;
   return {
     pfmea: {
@@ -239,6 +245,7 @@ const PFMEA_KISITLARI = {
   proses_pfmea_is_ogesi_operasyon: { ileti: 'Bu operasyon numarası parçanın rotasında hiç verilmemiş.', alan: 'isOgeleri' },
   proses_pfmea_islev_operasyon: { ileti: 'Bu operasyon numarası parçanın rotasında hiç verilmemiş.', alan: 'islevler' },
   proses_pfmea_tarihler: { ileti: 'Hedef tarih başlangıçtan önce olamaz.', alan: 'hedefTarih' },
+  proses_pfmea_aksiyon_tamamlanma: { ileti: 'Tamamlanma tarihi yalnız tamamlanmış aksiyonda yazılır.', alan: 'satirlar' },
 } as const;
 
 // PFMEA bütün liste olarak yazılır. surum null ise kayıt başlatılır (zaten varsa 409); değilse okunan sürüm tutmalı. PFMEA zorunlu
