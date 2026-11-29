@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import type { PfmeaAksiyonu, PfmeaSatiri, ProsesOperasyonu } from '#paylasilan/sozlesme/proses.ts';
-import { listeKur, pfmeaSuz, pfmeaUyarilari, sayac } from './pfmea.ts';
+import { kontrolPlaniAdaylari, listeKur, pfmeaSuz, pfmeaUyarilari, sayac, yayinKapisi } from './pfmea.ts';
 
 const satir = (sira: number, ek: Partial<PfmeaSatiri> = {}): PfmeaSatiri => ({
   sira, opNo: 10, islev: null, hataTuru: `Hata ${String(sira)}`, etki: null, siddet: null, neden: null, olasilik: null, onleme: null, tespit: null,
-  tespitPuani: null, balonNo: null, nedenIsOgesiSira: null, aksiyonlar: [], sonraSiddet: null, sonraOlasilik: null, sonraTespit: null, oncelik: null, sonraOncelik: null, ...ek,
+  tespitPuani: null, balonNo: null, nedenIsOgesiSira: null, aksiyonlar: [], sonraSiddet: null, sonraOlasilik: null, sonraTespit: null, gerekce: null, oncelik: null, sonraOncelik: null, ...ek,
 });
 const op = { opNo: 10, ad: 'Torna', fason: false } as ProsesOperasyonu;
 const aks = (metin: string, durum: PfmeaAksiyonu['durum'] = 'acik'): PfmeaAksiyonu => ({ tur: 'onleme', metin, sorumlu: null, sonGun: null, durum, tamamlanma: null, kanit: null });
@@ -35,5 +35,27 @@ describe('PFMEA yardımcıları (3848-2)', () => {
     expect(listeKur(iki, 1, null).map((x) => x.hataTuru)).toEqual(['Hata 2']);
     expect(Object.keys(listeKur(iki, null, null)[0]!)).not.toContain('sira');
     expect(Object.keys(listeKur(iki, null, null)[0]!)).not.toContain('sonraOncelik');
+  });
+});
+
+describe('PFMEA yayın kapısı ve kontrol planı adayları (3923-4)', () => {
+  const p = (satirlar: PfmeaSatiri[]) => ({ satirlar });
+  it('kapı: planlama, zincir, öncelik ve Yüksek için aksiyon ya da gerekçe; iptal aksiyon sayılmaz; gerekçe uyarıyı kaldırır', () => {
+    const plan = { kapsam: 'ORN kapsam', ekip: [{ ad: 'ORN Proses', gorev: null }] };
+    const tamam = (x: { satirlar: PfmeaSatiri[] }, pl: { kapsam: string | null; ekip: unknown[] } = plan) => yayinKapisi({ ...pl, ...x } as never).map((k) => k.tamam);
+    expect(tamam(p([]))).toEqual([true, false, true, true]);
+    expect(tamam(p([satir(1, { oncelik: 'dusuk' })]), { kapsam: 'ORN kapsam', ekip: [] })).toEqual([false, true, true, true]);
+    expect(tamam(p([satir(1, { oncelik: 'dusuk' })]), { kapsam: null, ekip: plan.ekip })).toEqual([false, true, true, true]);
+    expect(tamam(p([satir(1, { oncelik: null })]))).toEqual([true, true, false, true]);
+    expect(tamam(p([satir(1, { oncelik: 'yuksek', aksiyonlar: [aks('ORN', 'iptal')] })]))).toEqual([true, true, true, false]);
+    expect(tamam(p([satir(1, { oncelik: 'yuksek', gerekce: 'ORN gerekçe' })]))).toEqual([true, true, true, true]);
+    expect(tamam(p([satir(1, { oncelik: 'yuksek', aksiyonlar: [aks('ORN')] })]))).toEqual([true, true, true, true]);
+    expect(pfmeaUyarilari(satir(1, { oncelik: 'yuksek', gerekce: 'ORN gerekçe' }), [], [op])).toEqual([]);
+    expect(pfmeaUyarilari(satir(1, { oncelik: 'yuksek' }), [], [op])).toEqual(['aksiyonsuz-yuksek']);
+  });
+  it('aday: özel karakteristiğe bağlı ya da Yüksek öncelikli zincir, nedeniyle', () => {
+    const balonlar = [{ no: 1, nominal: 'Ø42', sinif: 'CC' as const, kritik: false }, { no: 2, nominal: 'Ra', sinif: null, kritik: true }, { no: 3, nominal: 'L', sinif: null, kritik: false }];
+    const a = kontrolPlaniAdaylari(p([satir(1, { balonNo: 1, oncelik: 'dusuk' }), satir(2, { balonNo: 2 }), satir(3, { balonNo: 3, oncelik: 'yuksek' }), satir(4, { balonNo: 3, oncelik: 'orta' })]), balonlar);
+    expect(a.map((x) => [x.satir.sira, x.neden])).toEqual([[1, 'Karakteristik 1 CC'], [2, 'Karakteristik 2 kritik'], [3, 'Öncelik Yüksek']]);
   });
 });

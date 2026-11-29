@@ -67,7 +67,7 @@ function ZincirKarti({ s, veri, parca, yazabilir, duzenle, sil }: {
       ))}
       {(aksiyonVar(s) || uyarilar.length === 0) && (
         <footer className="tc-proses-pf-aksiyon">
-          {s.aksiyonlar.length === 0 ? <span className="tc-proses-not">Aksiyon yok</span> : (
+          {s.aksiyonlar.length === 0 ? <span className="tc-proses-not">{s.gerekce === null ? 'Aksiyon yok' : `Aksiyonsuz: ${s.gerekce}`}</span> : (
             <ul className="tc-proses-pf-aksiyonlar" aria-label="Aksiyonlar">
               {s.aksiyonlar.map((a, i) => (
                 <li key={i} data-durum={a.durum}>
@@ -96,12 +96,12 @@ const aksiyonMetni = (s: PfmeaSatiri): string | null => (s.aksiyonlar.length ===
 
 function csv(veri: PfmeaCevabi, parca: ProsesParcaCevabi, satirlar: readonly PfmeaSatiri[]) {
   const basliklar = ['Sıra', 'Op', 'İşlem', 'İşlev', 'Hata türü', 'Etki', 'Şiddet', 'Neden', 'Olasılık', 'Önleme', 'Tespit', 'Tespit puanı', 'Öncelik',
-    'Karakteristik', 'Sınıf', 'Aksiyonlar', 'Sonra şiddet', 'Sonra olasılık', 'Sonra tespit', 'Sonra öncelik'];
+    'Karakteristik', 'Sınıf', 'Aksiyonlar', 'Sonra şiddet', 'Sonra olasılık', 'Sonra tespit', 'Sonra öncelik', 'Aksiyonsuz gerekçe'];
   csvIndir(`pfmea-${parca.malzeme.kod}`, basliklar, satirlar.map((s) => {
     const b = veri.balonlar.find((x) => x.no === s.balonNo);
     return [s.sira, s.opNo, parca.operasyonlar.find((o) => o.opNo === s.opNo)?.ad ?? null, s.islev, s.hataTuru, s.etki, s.siddet, s.neden, s.olasilik,
       s.onleme, s.tespit, s.tespitPuani, s.oncelik === null ? null : AP[s.oncelik].metin, s.balonNo, b?.sinif ?? null, aksiyonMetni(s),
-      s.sonraSiddet, s.sonraOlasilik, s.sonraTespit, s.sonraOncelik === null ? null : AP[s.sonraOncelik].metin];
+      s.sonraSiddet, s.sonraOlasilik, s.sonraTespit, s.sonraOncelik === null ? null : AP[s.sonraOncelik].metin, s.gerekce];
   }));
 }
 

@@ -13,6 +13,10 @@ export type PfmeaSuzgeci = 'oncelik' | 'yuksek' | 'acik' | 'hepsi';
 export const aksiyonAcik = (s: PfmeaSatiri): boolean => s.aksiyonlar.some((a) => a.durum === 'acik');
 // İptal edilen aksiyon sayılmaz: zincirde iptal dışı aksiyon yoksa aksiyonsuzdur.
 export const aksiyonVar = (s: { aksiyonlar: readonly { durum: PfmeaAksiyonDurumu }[] }): boolean => s.aksiyonlar.some((a) => a.durum !== 'iptal');
+// Yüksek öncelikli zincir aksiyon ya da gerekçe ister (yayın kapısı, sunucu kurallar.yayinEksikleri ile aynı).
+export const yuksekGerekcesiz = (s: PfmeaSatiri): boolean => s.oncelik === 'yuksek' && !aksiyonVar(s) && s.gerekce === null;
+// Optimizasyon adımında açık: Yüksek zincirin açık aksiyonu var ya da aksiyonu ve gerekçesi yok.
+export const yuksekAcikMi = (s: PfmeaSatiri): boolean => s.oncelik === 'yuksek' && (aksiyonAcik(s) || yuksekGerekcesiz(s));
 export const AKSIYON_TURU: Record<PfmeaAksiyonTuru, string> = { onleme: 'Önleme', tespit: 'Tespit' };
 export const AKSIYON_DURUMU: Record<PfmeaAksiyonDurumu, { metin: string; ton: RozetTonu }> = {
   acik: { metin: 'Açık', ton: 'bilgi' }, tamam: { metin: 'Tamamlandı', ton: 'tamam' }, iptal: { metin: 'İptal', ton: 'pasif' },
@@ -29,7 +33,7 @@ export function pfmeaSuz(satirlar: readonly PfmeaSatiri[], s: PfmeaSuzgeci): Pfm
 
 export type PfmeaUyarisi = 'aksiyonsuz-yuksek' | 'sinifsiz-yuksek' | 'rotada-yok';
 export const UYARI_METNI: Record<PfmeaUyarisi, string> = {
-  'aksiyonsuz-yuksek': 'Öncelik Yüksek ama aksiyon yazılmadı.',
+  'aksiyonsuz-yuksek': 'Öncelik Yüksek ama aksiyon ya da aksiyonsuz bırakma gerekçesi yazılmadı.',
   'sinifsiz-yuksek': 'Öncelik Yüksek ama karakteristik CC/SC değil; sınıf verilmeli mi?',
   'rotada-yok': 'Operasyon yürürlükteki rotada yok.',
 };
@@ -37,7 +41,7 @@ export const UYARI_METNI: Record<PfmeaUyarisi, string> = {
 // Uyarılar yalnız bilgi verir, kaydı durdurmaz. Sınıf uyarısı karakteristiği seçilmiş satırda çıkar (balonsuz satırda sorulacak yer yok).
 export function pfmeaUyarilari(s: PfmeaSatiri, balonlar: PfmeaCevabi['balonlar'], operasyonlar: readonly ProsesOperasyonu[]): PfmeaUyarisi[] {
   const u: PfmeaUyarisi[] = [];
-  if (s.oncelik === 'yuksek' && !aksiyonVar(s)) u.push('aksiyonsuz-yuksek');
+  if (yuksekGerekcesiz(s)) u.push('aksiyonsuz-yuksek');
   const b = s.balonNo === null ? undefined : balonlar.find((x) => x.no === s.balonNo);
   if (s.oncelik === 'yuksek' && b !== undefined && b.sinif === null && !b.kritik) u.push('sinifsiz-yuksek');
   if (s.opNo !== null && !operasyonlar.some((o) => o.opNo === s.opNo)) u.push('rotada-yok');
@@ -75,23 +79,48 @@ export const IS_OGESI_TURU: Record<PfmeaIsOgesiTuru, string> = {
 export const ADIMLAR = ['Planlama', 'Yapı', 'İşlev', 'Hata', 'Risk', 'Optimizasyon', 'Sonuç'] as const;
 
 // Adım bitti sayılır: planlamada kapsam ve ekip; yapıda öğe; işlevde işlev; hatada zincir; riskte her zincirin önceliği;
-// optimizasyonda açık Yüksek kalmaması. Sonuç (yayın) sonraki dilimde gelir, hiçbir zaman bitmiş görünmez.
+// optimizasyonda açık Yüksek kalmaması; sonuçta son yayının şimdiki sürüm olması (yayından sonra değişen PFMEA yeniden yayın ister).
 export function adimDurumu(p: Pfmea | null): { sira: number; bilgi: (string | null)[] } {
   if (p === null) return { sira: 0, bilgi: ['Başlatılmadı', null, null, null, null, null, null] };
   const oncelikli = p.satirlar.filter((s) => s.oncelik !== null).length;
-  const yuksekAcik = p.satirlar.filter((s) => s.oncelik === 'yuksek' && (!aksiyonVar(s) || aksiyonAcik(s))).length;
+  const yuksekAcik = p.satirlar.filter(yuksekAcikMi).length;
+  const son = p.yayinlar.at(-1);
   const bitti = [
     p.kapsam !== null && p.ekip.length > 0, p.isOgeleri.length > 0, p.islevler.length > 0, p.satirlar.length > 0,
-    p.satirlar.length > 0 && oncelikli === p.satirlar.length, p.satirlar.length > 0 && yuksekAcik === 0, false,
+    p.satirlar.length > 0 && oncelikli === p.satirlar.length, p.satirlar.length > 0 && yuksekAcik === 0, son?.pfmeaSurum === p.surum,
   ];
   const bilgi = [
     p.ekip.length === 0 ? 'Ekip yok' : `Ekip ${String(p.ekip.length)}`, `${String(p.isOgeleri.length)} öğe`, `${String(p.islevler.length)} işlev`,
     `${String(p.satirlar.length)} zincir`, `Öncelik ${String(oncelikli)}/${String(p.satirlar.length)}`,
-    yuksekAcik === 0 ? 'Yüksek açık yok' : `${String(yuksekAcik)} Yüksek açık`, 'Sonraki sürümde',
+    yuksekAcik === 0 ? 'Yüksek açık yok' : `${String(yuksekAcik)} Yüksek açık`,
+    son === undefined ? 'Yayın yok' : son.pfmeaSurum === p.surum ? `Rev ${String(son.revizyon)} yayında` : `Rev ${String(son.revizyon)} sonrası değişti`,
   ];
   const ilkEksik = bitti.indexOf(false);
-  return { sira: ilkEksik, bilgi };
+  return { sira: ilkEksik === -1 ? bitti.length : ilkEksik, bilgi };
 }
 
 // Yeni öğe ve işlev sırası bütün yapıda tekildir ve değişmez (zincir nedeni sıraya bağlıdır).
 export const yeniSira = (xs: readonly { sira: number }[]): number => xs.reduce((m, x) => Math.max(m, x.sira), 0) + 1;
+
+/* ---------------- Adım 7: sonuç (3923-4) ---------------- */
+
+// Yayın kapısı ekranda da sunucudakiyle aynı üç maddedir; düğme kapı geçilmeden açılmaz.
+export function yayinKapisi(p: Pfmea): { metin: string; tamam: boolean }[] {
+  return [
+    { metin: 'Planlamada kapsam ve ekip', tamam: p.kapsam !== null && p.ekip.length > 0 },
+    { metin: 'En az bir hata zinciri', tamam: p.satirlar.length > 0 },
+    { metin: 'Her zincirin önceliği hesaplandı', tamam: p.satirlar.every((s) => s.oncelik !== null) },
+    { metin: 'Yüksek öncelikli her zincirde aksiyon ya da gerekçe', tamam: !p.satirlar.some(yuksekGerekcesiz) },
+  ];
+}
+
+// Kontrol planı adayı: özel karakteristiğe (CC/SC ya da kritik) bağlı ya da Yüksek öncelikli zincir. Kontrol planı Kalite Merkezi'nindir; burada yalnız liste.
+export function kontrolPlaniAdaylari(p: { satirlar: readonly PfmeaSatiri[] }, balonlar: PfmeaCevabi['balonlar']): { satir: PfmeaSatiri; neden: string }[] {
+  return p.satirlar.flatMap((s) => {
+    const b = s.balonNo === null ? undefined : balonlar.find((x) => x.no === s.balonNo);
+    const ozel = b !== undefined && (b.sinif !== null || b.kritik);
+    if (!ozel && s.oncelik !== 'yuksek') return [];
+    const neden = [ozel ? `Karakteristik ${String(b.no)}${b.sinif === null ? ' kritik' : ` ${b.sinif}`}` : null, s.oncelik === 'yuksek' ? 'Öncelik Yüksek' : null];
+    return [{ satir: s, neden: neden.filter((x) => x !== null).join(' · ') }];
+  });
+}
