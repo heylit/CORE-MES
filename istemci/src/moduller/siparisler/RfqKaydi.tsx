@@ -161,7 +161,7 @@ function Form({ rfq }: { rfq: RfqAyrintisi | null }) {
             {rfq === null
               ? <MusteriArama deger={d.firma} degistir={(f) => form.degistir({ firma: f })} {...(form.hata('firma') === undefined ? {} : { hata: form.hata('firma') })} />
               : <Girdi etiket="Müşteri" value={d.firma?.ad ?? ''} readOnly ipucu="Açılmış RFQ'nun müşterisi değişmez; yanlışsa iptal edip yeniden açın." />}
-            <Girdi etiket="Müşteri RFQ no" required autoComplete="off" placeholder="Müşterinin belgesindeki numara" ipucu="Belge klasörünün adında da görünür." {...form.alan('musteriRfqNo')} />
+            <Girdi etiket="Müşteri RFQ no" required maxLength={60} autoComplete="off" placeholder="Müşterideki numara" ipucu="Belge klasörünün adında da görünür." {...form.alan('musteriRfqNo')} />
             <Girdi etiket="Konu" required autoComplete="off" placeholder="Örnek: braket ailesi yıllık ihtiyaç" {...form.alan('konu')} />
             <Girdi etiket="İlgili kişi" autoComplete="off" placeholder="Müşteride RFQ'yu gönderen" {...form.alan('ilgiliKisi')} />
             <Girdi etiket="İstenen teslim tarihi" type="date" {...form.alan('istenenTarih')} />
@@ -376,7 +376,7 @@ function Ayrinti({ rfq }: { rfq: RfqAyrintisi }) {
               ? <p className="tc-sp-ipucu">{rfq.durum === 'go' ? 'GO verildi; teklif bu RFQ\'dan hazırlanır.' : 'GO kararından sonra açılır.'}</p>
               : (
                 <dl className="tc-sp-rfq-bilgi">
-                  <div><dt>Teklif</dt><dd><Link to={`/siparisler/teklifler/${String(rfq.teklifId)}`}>{rfq.teklifNo}</Link></dd></div>
+                  <div><dt>Teklif</dt><dd><Link className="tc-sp-rfq-baglanti" to={`/siparisler/teklifler/${String(rfq.teklifId)}`}>{rfq.teklifNo}</Link></dd></div>
                   <div><dt>Belge izi</dt><dd>Teklifin her sürümünde hangi belge sürümüne dayandığı teklif sayfasındadır.</dd></div>
                 </dl>
               )}

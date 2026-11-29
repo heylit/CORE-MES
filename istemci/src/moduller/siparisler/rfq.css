@@ -31,3 +31,11 @@
 }
 .tc-sp-tek-satir { white-space: nowrap; }
 .tc-sp-rfq-genel { display: flex; }
+/* RFQ dört aşamalıdır: 360'ta da tek satıra sığar; alt alta şerit sekmeleri ve içeriği ekranın altına iter. */
+@media (max-width: 767px) {
+  .tc-sp-rfq-sayfa .tc-asamalar { grid-auto-flow: column; }
+  .tc-sp-rfq-sayfa .tc-asama { padding: var(--b-2); border-bottom: none; border-right: var(--cizgi-ince) solid var(--edge); }
+  .tc-sp-rfq-sayfa .tc-asama:last-child { border-right: none; }
+  .tc-sp-rfq-sayfa .tc-asama-ad { font-size: var(--yazi-xs); }
+}
+.tc-sp-rfq-baglanti { display: inline-flex; align-items: center; min-height: var(--dokunma); color: var(--done); text-decoration: underline; font-weight: 600; }
