@@ -15,6 +15,7 @@ import {
 } from './disari.ts';
 import { kurYokIletisi } from './logo-gonderim.ts';
 import type { SiparislerLogoTeklifi } from './disari.ts';
+import { kaydir } from './test-tarihi.ts';
 
 const PAROLA = 'dogru-parola-1';
 const SINIR = 500;
@@ -60,13 +61,13 @@ describe('siparisler Logo satış sırası (H10; gerçek PostgreSQL, gerçek gir
   }
   async function teklifAc(paraBirimi = 'TRY'): Promise<TeklifAyrintisi> {
     return komut('/siparisler/teklifler/ekle', {
-      firmaId: musteriId, paraBirimi, baslik: 'Logo deneme talebi', istenenTarih: '2026-11-30', aciklama: null,
+      firmaId: musteriId, paraBirimi, baslik: 'Logo deneme talebi', istenenTarih: kaydir('2026-11-30'), aciklama: null,
       satirlar: [{ malzemeNo: mamulNo, tanim: 'Deneme parça A', miktar: '100' }, { malzemeNo: mamulNo, tanim: 'Deneme parça B', miktar: '10' }],
     });
   }
   const surumVer = (t: TeklifAyrintisi, iskontoOrani: string, ...birim: string[]): Promise<TeklifAyrintisi> =>
     komut(`/siparisler/teklifler/${t.id}/surum-ver`, {
-      surum: t.surum, fiyatlar: t.satirlar.map((s, i) => ({ satirId: s.id, birimFiyat: birim[i] ?? '1' })), iskontoOrani, gecerlilik: '2026-12-31',
+      surum: t.surum, fiyatlar: t.satirlar.map((s, i) => ({ satirId: s.id, birimFiyat: birim[i] ?? '1' })), iskontoOrani, gecerlilik: kaydir('2026-12-31'),
     });
 
   const teklifSirasi = async (no: string): Promise<SiparislerLogoTeklifi[]> =>
@@ -103,7 +104,7 @@ describe('siparisler Logo satış sırası (H10; gerçek PostgreSQL, gerçek gir
     const sira = await teklifSirasi(t.no);
     assert.deepEqual(sira.map((x) => x.no), [t.no, `${t.no}-R2`]);
     const [ilk, ikinci] = sira;
-    assert.deepEqual([ilk?.firmaId, ilk?.paraBirimi, ilk?.gecerlilikBitis, ilk?.kur], [musteriId, 'TRY', '2026-12-31', null]);
+    assert.deepEqual([ilk?.firmaId, ilk?.paraBirimi, ilk?.gecerlilikBitis, ilk?.kur], [musteriId, 'TRY', kaydir('2026-12-31'), null]);
     assert.match(ilk?.tarih ?? '', /^\d{4}-\d{2}-\d{2}$/);
     const kod = t.satirlar[0]?.malzemeKodu;
     assert.ok(kod);
@@ -114,7 +115,7 @@ describe('siparisler Logo satış sırası (H10; gerçek PostgreSQL, gerçek gir
     assert.deepEqual(ilk?.satirlar.map((s) => s.aciklama), ['Deneme parça A', 'Deneme parça B']);
     assert.equal(ilk?.not, null);
     t = await komut(`/siparisler/teklifler/${t.id}/surum-ver`, {
-      surum: t.surum, fiyatlar: t.satirlar.map((s) => ({ satirId: s.id, birimFiyat: '13' })), iskontoOrani: '0', gecerlilik: '2026-12-31', aciklama: 'Sürüm notu',
+      surum: t.surum, fiyatlar: t.satirlar.map((s) => ({ satirId: s.id, birimFiyat: '13' })), iskontoOrani: '0', gecerlilik: kaydir('2026-12-31'), aciklama: 'Sürüm notu',
     });
     assert.equal((await teklifSirasi(t.no)).find((x) => x.no === `${t.no}-R3`)?.not, 'Sürüm notu');
   });
@@ -128,7 +129,7 @@ describe('siparisler Logo satış sırası (H10; gerçek PostgreSQL, gerçek gir
       [kimlik, sayac, JSON.stringify({ id: kimlik, com: { ad: 'Deneme adetli', birim: 'adet' } }), yoneticiId],
     ))!.no;
     let t = await komut<TeklifAyrintisi>('/siparisler/teklifler/ekle', {
-      firmaId: musteriId, baslik: 'Logo birim denemesi', istenenTarih: '2026-11-30', aciklama: null,
+      firmaId: musteriId, baslik: 'Logo birim denemesi', istenenTarih: kaydir('2026-11-30'), aciklama: null,
       satirlar: [{ malzemeNo: adetKart, tanim: 'Kartlı', miktar: '3', birim: 'kg' }, { malzemeNo: null, tanim: 'Kartsız', miktar: '2.5', birim: 'kg' }],
     });
     t = await surumVer(t, '0', '10', '20');
@@ -152,7 +153,7 @@ describe('siparisler Logo satış sırası (H10; gerçek PostgreSQL, gerçek gir
     t = await surumVer(t, '0', '11', '21');
     t = await komut(`/siparisler/teklifler/${t.id}/kabul`, { surum: t.surum, surumNo: 1 });
     const d = await komut<SiparisDonusumCevabi>(`/siparisler/teklifler/${t.id}/siparise-donustur`, {
-      surum: t.surum, siparisTarihi: '2026-10-19', termin: '2026-11-20', kdvOrani: '20', musteriSiparisNo: 'MS-DEN-1',
+      surum: t.surum, siparisTarihi: kaydir('2026-10-19'), termin: kaydir('2026-11-20'), kdvOrani: '20', musteriSiparisNo: 'MS-DEN-1',
     });
     let s = await komut<SiparisAyrintisi>(`/siparisler/${d.siparisId}/onayla`, { surum: (await app.inject({
       method: 'GET', url: `/api/siparisler/${d.siparisId}`, headers: { cookie: yonetici },
@@ -167,7 +168,7 @@ describe('siparisler Logo satış sırası (H10; gerçek PostgreSQL, gerçek gir
     }));
     assert.deepEqual((await teklifSirasi(t.no)).map((x) => x.no), [`${t.no}-R2`]);
     const [sp] = await siparisSirasi(s.no);
-    assert.deepEqual([sp?.teklifKayitNo, sp?.tarih], ['7001', '2026-10-19']);
+    assert.deepEqual([sp?.teklifKayitNo, sp?.tarih], ['7001', kaydir('2026-10-19')]);
     assert.deepEqual(sp?.satirlar.map((x) => [x.teklifSatirRef, x.miktar]), [['7101', '100.000'], ['7102', '10.000']]);
     // 3471: müşteri sipariş no, sipariş açıklaması ve satır açıklaması Logo'ya gidecek sıradadır.
     assert.equal(sp?.musteriSiparisNo, 'MS-DEN-1');

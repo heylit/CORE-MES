@@ -14,6 +14,7 @@ import { kimlikCozucu } from '../oturum/disari.ts';
 import { teklifDurumlari } from './disari.ts';
 import * as sorgular from './sorgular.ts';
 import { butunOlaylariVeEskiKademeleriAc } from '../bildirim/disari.ts';
+import { kaydir } from './test-tarihi.ts';
 
 const PAROLA = 'dogru-parola-1';
 
@@ -57,7 +58,7 @@ describe('siparisler teklif (gerçek PostgreSQL, gerçek giriş)', () => {
     app.inject({ method: 'GET', url: `/api${yol}`, headers: { cookie: cerez } });
 
   const talep = (degisen: Record<string, unknown> = {}): Record<string, unknown> => ({
-    firmaId: musteriId, baslik: 'Deneme talebi', istenenTarih: '2026-11-30', aciklama: null,
+    firmaId: musteriId, baslik: 'Deneme talebi', istenenTarih: kaydir('2026-11-30'), aciklama: null,
     satirlar: [{ malzemeNo: mamulNo, tanim: 'Deneme parça A', miktar: '100' }, { malzemeNo: null, tanim: 'Kartı açılmamış parça', miktar: '10' }],
     ...degisen,
   });
@@ -73,7 +74,7 @@ describe('siparisler teklif (gerçek PostgreSQL, gerçek giriş)', () => {
     return c.json<TeklifAyrintisi>();
   }
   const siparisGovdesi = () => ({
-    firmaId: musteriId, musteriSiparisNo: null, siparisTarihi: '2026-10-19', termin: '2026-11-15', kdvOrani: '20', odemeKosulu: null, aciklama: null,
+    firmaId: musteriId, musteriSiparisNo: null, siparisTarihi: kaydir('2026-10-19'), termin: kaydir('2026-11-15'), kdvOrani: '20', odemeKosulu: null, aciklama: null,
     satirlar: [{ malzemeNo: mamulNo, miktar: '1', birimFiyat: '1', termin: null, aciklama: null }],
   });
   const fiyatlar = (t: TeklifAyrintisi, ...birim: string[]) => t.satirlar.map((s, i) => ({ satirId: s.id, birimFiyat: birim[i] ?? '1' }));
@@ -181,7 +182,7 @@ describe('siparisler teklif (gerçek PostgreSQL, gerçek giriş)', () => {
       const pasif = await gonder(yonetici, `/firma-kodlari/${b.id}/duzenle`, { ad: b.ad, varsayilan: false, aktif: false, surum: b.surum });
       assert.equal(pasif.statusCode, 200, pasif.body);
       const c = await gonder(yonetici, `/siparisler/teklifler/${t.id}/siparise-donustur`, {
-        surum: t.surum, siparisTarihi: '2026-10-19', termin: '2026-11-20', kdvOrani: '20', musteriSiparisNo: null,
+        surum: t.surum, siparisTarihi: kaydir('2026-10-19'), termin: kaydir('2026-11-20'), kdvOrani: '20', musteriSiparisNo: null,
       });
       assert.equal(c.statusCode, 200, c.body);
       const s = (await oku(yonetici, `/siparisler/${c.json<SiparisDonusumCevabi>().siparisId}`)).json<SiparisAyrintisi>();
@@ -289,7 +290,7 @@ describe('siparisler teklif (gerçek PostgreSQL, gerçek giriş)', () => {
     await komut(t, 'kabul', { surumNo: 3 }, 400);
     t = await komut(t, 'kabul', { surumNo: 1 });
     assert.deepEqual([t.durum, t.kabulSurumu], ['kabul', 1]);
-    const donusum = { siparisTarihi: '2026-10-19', termin: '2026-11-20', kdvOrani: '20', musteriSiparisNo: null };
+    const donusum = { siparisTarihi: kaydir('2026-10-19'), termin: kaydir('2026-11-20'), kdvOrani: '20', musteriSiparisNo: null };
     await komut(t, 'siparise-donustur', donusum, 422);
     const bos = t.satirlar.find((s) => s.malzemeNo === null)!;
     await komut(t, `satirlar/${bos.id}/kart-bagla`, { malzemeNo: sarfNo }, 400);
@@ -330,7 +331,7 @@ describe('siparisler teklif (gerçek PostgreSQL, gerçek giriş)', () => {
       [`/siparisler/teklifler/${id}/kabul`, { surum, surumNo: 1 }],
       [`/siparisler/teklifler/${id}/satirlar/${satirId}/kart-bagla`, { surum, malzemeNo: mamulNo }],
       [`/siparisler/teklifler/${id}/siparise-donustur`, {
-        surum, musteriSiparisNo: null, siparisTarihi: '2026-10-19', termin: '2026-11-30', kdvOrani: '20',
+        surum, musteriSiparisNo: null, siparisTarihi: kaydir('2026-10-19'), termin: kaydir('2026-11-30'), kdvOrani: '20',
         cezaOraniGun: null, cezaTavaniOrani: null, odemeVadesiGun: null,
       }],
     ];

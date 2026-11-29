@@ -8,6 +8,7 @@ import type { TestVeritabani } from '#cekirdek/test-vt.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
 import { yoneticiOlustur } from '../kisiler/disari.ts';
 import * as siparisler from './disari.ts';
+import { kaydir } from './test-tarihi.ts';
 
 // Portal ve başka modüller uç yerine disari'yi çağırır: aynı kurallar işler, kayıt aynı tablolara düşer, yetki çağıranın işidir.
 describe('siparisler disari (gerçek PostgreSQL)', () => {
@@ -59,7 +60,7 @@ describe('siparisler disari (gerçek PostgreSQL)', () => {
       });
       t = await siparisler.kabulEt(db, kisi, t.id, { surum: t.surum, surumNo: 2 });
       const d = await siparisler.siparisDonustur(db, kisi, t.id, {
-        surum: t.surum, musteriSiparisNo: null, siparisTarihi: '2026-10-19', termin: '2026-11-30', kdvOrani: '20', cezaOraniGun: null, cezaTavaniOrani: null, odemeVadesiGun: null,
+        surum: t.surum, musteriSiparisNo: null, siparisTarihi: kaydir('2026-10-19'), termin: kaydir('2026-11-30'), kdvOrani: '20', cezaOraniGun: null, cezaTavaniOrani: null, odemeVadesiGun: null,
       });
       const s = await siparisler.siparisAyrintisi(db, d.siparisId);
       const onayli = await siparisler.durumDegistir(db, kisi, s.id, 'onayla', { surum: s.surum });
@@ -79,13 +80,13 @@ describe('siparisler disari (gerçek PostgreSQL)', () => {
 
   test('disari da kuralları işletir: onaylı sipariş düzenlenmez (422), ret işlemi geri sarar', async () => {
     const s = await o().vt.tx((db) => siparisler.siparisEkle(db, kisi, {
-      firmaId, musteriSiparisNo: null, siparisTarihi: '2026-10-19', termin: '2026-11-30', paraBirimi: 'TRY', kdvOrani: '20', odemeKosulu: null, aciklama: null, cezaOraniGun: null, cezaTavaniOrani: null, odemeVadesiGun: null,
+      firmaId, musteriSiparisNo: null, siparisTarihi: kaydir('2026-10-19'), termin: kaydir('2026-11-30'), paraBirimi: 'TRY', kdvOrani: '20', odemeKosulu: null, aciklama: null, cezaOraniGun: null, cezaTavaniOrani: null, odemeVadesiGun: null,
       satirlar: [{ malzemeNo: mamulNo, miktar: '1', birimFiyat: '1', termin: null, aciklama: null }],
     }));
     const o1 = await o().vt.tx((db) => siparisler.durumDegistir(db, kisi, s.id, 'onayla', { surum: s.surum }));
     await assert.rejects(
       o().vt.tx((db) => siparisler.siparisGuncelle(db, kisi, s.id, {
-        firmaId, musteriSiparisNo: null, siparisTarihi: '2026-10-19', termin: '2026-11-30', paraBirimi: 'TRY', kdvOrani: '20', odemeKosulu: null,
+        firmaId, musteriSiparisNo: null, siparisTarihi: kaydir('2026-10-19'), termin: kaydir('2026-11-30'), paraBirimi: 'TRY', kdvOrani: '20', odemeKosulu: null,
         aciklama: 'değişmemeli', cezaOraniGun: null, cezaTavaniOrani: null, odemeVadesiGun: null, surum: o1.surum, satirlar: [{ malzemeNo: mamulNo, miktar: '2', birimFiyat: '1', termin: null, aciklama: null }],
       })),
       (h: unknown) => h instanceof UygulamaHatasi && h.kod === 'GECERSIZ',
@@ -97,7 +98,7 @@ describe('siparisler disari (gerçek PostgreSQL)', () => {
 
   test('kilitli ayrıntı: satır çağıranın işlemi boyunca kilitli kalır; olmayan sipariş 404', async () => {
     const s = await o().vt.tx((db) => siparisler.siparisEkle(db, kisi, {
-      firmaId, musteriSiparisNo: null, siparisTarihi: '2026-10-19', termin: '2026-11-30', paraBirimi: 'TRY', kdvOrani: '20', odemeKosulu: null, aciklama: null,
+      firmaId, musteriSiparisNo: null, siparisTarihi: kaydir('2026-10-19'), termin: kaydir('2026-11-30'), paraBirimi: 'TRY', kdvOrani: '20', odemeKosulu: null, aciklama: null,
       cezaOraniGun: null, cezaTavaniOrani: null, odemeVadesiGun: null,
       satirlar: [{ malzemeNo: mamulNo, miktar: '1', birimFiyat: '1', termin: null, aciklama: null }],
     }));
@@ -111,17 +112,17 @@ describe('siparisler disari (gerçek PostgreSQL)', () => {
 
   test('SIP-16 (287 b) taslak sipariş: müşteri, termin ve kalemle fiyatsız taslak açılır; tarih bugün, KDV verilmezse 20; geçersiz girdi 400, kayıt yok', async () => {
     const s = await o().vt.tx((db) => siparisler.taslakSiparisAc(db, kisi, {
-      firmaId, termin: '2030-12-31', aciklama: 'Acil sipariş', satirlar: [{ malzemeNo: mamulNo, miktar: '7' }, { malzemeNo: mamulNo, miktar: '3', termin: '2030-06-30' }],
+      firmaId, termin: kaydir('2030-12-31'), aciklama: 'Acil sipariş', satirlar: [{ malzemeNo: mamulNo, miktar: '7' }, { malzemeNo: mamulNo, miktar: '3', termin: kaydir('2030-06-30') }],
     }));
-    assert.deepEqual([s.durum, s.firmaId, s.siparisTarihi, s.termin, s.kdvOrani, s.paraBirimi, s.aciklama], ['taslak', firmaId, tesisGunu(Date.now()), '2030-12-31', '20.00', 'TRY', 'Acil sipariş']);
-    assert.deepEqual(s.satirlar.map((k) => [k.miktar, k.birimFiyat, k.termin]), [['7.000', null, null], ['3.000', null, '2030-06-30']]);
-    const k = await o().vt.tx((db) => siparisler.taslakSiparisAc(db, kisi, { firmaId, termin: '2030-12-31', kdvOrani: '10', satirlar: [{ malzemeNo: mamulNo, miktar: '1' }] }));
+    assert.deepEqual([s.durum, s.firmaId, s.siparisTarihi, s.termin, s.kdvOrani, s.paraBirimi, s.aciklama], ['taslak', firmaId, tesisGunu(Date.now()), kaydir('2030-12-31'), '20.00', 'TRY', 'Acil sipariş']);
+    assert.deepEqual(s.satirlar.map((k) => [k.miktar, k.birimFiyat, k.termin]), [['7.000', null, null], ['3.000', null, kaydir('2030-06-30')]]);
+    const k = await o().vt.tx((db) => siparisler.taslakSiparisAc(db, kisi, { firmaId, termin: kaydir('2030-12-31'), kdvOrani: '10', satirlar: [{ malzemeNo: mamulNo, miktar: '1' }] }));
     assert.equal(k.kdvOrani, '10.00');
     const once = await o().sahip.tek<{ n: number }>('SELECT count(*)::int AS n FROM siparisler_siparis');
     for (const g of [
       { firmaId, termin: '2000-01-01', satirlar: [{ malzemeNo: mamulNo, miktar: '1' }] },
-      { firmaId, termin: '2030-12-31', satirlar: [] },
-      { firmaId, termin: '2030-12-31', satirlar: [{ malzemeNo: mamulNo, miktar: '0' }] },
+      { firmaId, termin: kaydir('2030-12-31'), satirlar: [] },
+      { firmaId, termin: kaydir('2030-12-31'), satirlar: [{ malzemeNo: mamulNo, miktar: '0' }] },
     ]) {
       await assert.rejects(o().vt.tx((db) => siparisler.taslakSiparisAc(db, kisi, g)), (h: unknown) => h instanceof UygulamaHatasi && h.kod === 'DOGRULAMA', JSON.stringify(g));
     }
@@ -130,7 +131,7 @@ describe('siparisler disari (gerçek PostgreSQL)', () => {
 
   test('SIP-17 (286 b) onay olayı: dinleyici onayla aynı işlemde siparişi ve onaylayanı alır; reddi onayı geri alır ve hatası döner; kapat ve iptal olay vermez', async () => {
     const ac = () => o().vt.tx((db) => siparisler.siparisEkle(db, kisi, {
-      firmaId, musteriSiparisNo: null, siparisTarihi: '2026-10-19', termin: '2030-12-31', paraBirimi: 'TRY', kdvOrani: '20', odemeKosulu: null, aciklama: null,
+      firmaId, musteriSiparisNo: null, siparisTarihi: kaydir('2026-10-19'), termin: kaydir('2030-12-31'), paraBirimi: 'TRY', kdvOrani: '20', odemeKosulu: null, aciklama: null,
       cezaOraniGun: null, cezaTavaniOrani: null, odemeVadesiGun: null,
       satirlar: [{ malzemeNo: mamulNo, miktar: '1', birimFiyat: '1', termin: null, aciklama: null }],
     }));
@@ -166,23 +167,23 @@ describe('siparisler disari (gerçek PostgreSQL)', () => {
 
   test('takvim (891): termini aralıktaki sipariş firma adıyla gelir; iptal gelmez, kapanan bitti sayılır, aralık dışı gelmez', async () => {
     const ac = (termin: string) => o().vt.tx((db) => siparisler.siparisEkle(db, kisi, {
-      firmaId, musteriSiparisNo: null, siparisTarihi: '2026-10-19', termin, paraBirimi: 'TRY', kdvOrani: '20', odemeKosulu: null, aciklama: null,
+      firmaId, musteriSiparisNo: null, siparisTarihi: kaydir('2026-10-19'), termin, paraBirimi: 'TRY', kdvOrani: '20', odemeKosulu: null, aciklama: null,
       cezaOraniGun: null, cezaTavaniOrani: null, odemeVadesiGun: null,
       satirlar: [{ malzemeNo: mamulNo, miktar: '1', birimFiyat: '1', termin: null, aciklama: null }],
     }));
-    const taslak = await ac('2031-03-02');
-    const kapanan = await ac('2031-03-10');
+    const taslak = await ac(kaydir('2031-03-02'));
+    const kapanan = await ac(kaydir('2031-03-10'));
     const k1 = await o().vt.tx((db) => siparisler.durumDegistir(db, kisi, kapanan.id, 'onayla', { surum: kapanan.surum }));
     await o().vt.tx((db) => siparisler.durumDegistir(db, kisi, kapanan.id, 'kapat', { surum: k1.surum, neden: 'Deneme kapanış (SIP-41)' }));
-    const iptal = await ac('2031-03-05');
+    const iptal = await ac(kaydir('2031-03-05'));
     await o().vt.tx((db) => siparisler.durumDegistir(db, kisi, iptal.id, 'iptal', { surum: iptal.surum, neden: 'Deneme' }));
-    await ac('2031-04-01');
+    await ac(kaydir('2031-04-01'));
 
-    const kayitlar = await o().vt.tx((db) => siparisler.takvimKayitlari(db, '2031-03-01', '2031-03-31'));
+    const kayitlar = await o().vt.tx((db) => siparisler.takvimKayitlari(db, kaydir('2031-03-01'), kaydir('2031-03-31')));
     assert.deepEqual(kayitlar, [
-      { kaynak: 'siparis', kimlik: String(taslak.id), tarih: '2031-03-02', no: taslak.no, baslik: `Sipariş ${taslak.no}`, ilgili: 'Deneme Firma', durum: 'Taslak', bitti: false },
-      { kaynak: 'siparis', kimlik: String(kapanan.id), tarih: '2031-03-10', no: kapanan.no, baslik: `Sipariş ${kapanan.no}`, ilgili: 'Deneme Firma', durum: 'Kapandı', bitti: true },
+      { kaynak: 'siparis', kimlik: String(taslak.id), tarih: kaydir('2031-03-02'), no: taslak.no, baslik: `Sipariş ${taslak.no}`, ilgili: 'Deneme Firma', durum: 'Taslak', bitti: false },
+      { kaynak: 'siparis', kimlik: String(kapanan.id), tarih: kaydir('2031-03-10'), no: kapanan.no, baslik: `Sipariş ${kapanan.no}`, ilgili: 'Deneme Firma', durum: 'Kapandı', bitti: true },
     ]);
-    assert.deepEqual(await o().vt.tx((db) => siparisler.takvimKayitlari(db, '2031-05-01', '2031-05-31')), []);
+    assert.deepEqual(await o().vt.tx((db) => siparisler.takvimKayitlari(db, kaydir('2031-05-01'), kaydir('2031-05-31'))), []);
   });
 });
