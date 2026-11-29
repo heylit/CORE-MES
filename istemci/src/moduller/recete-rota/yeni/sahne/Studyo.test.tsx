@@ -151,8 +151,11 @@ describe('3B adım stüdyosu (3209 a, A Adım şeridi)', () => {
     const x = () => within(pencere).getByRole('textbox', { name: 'X mm' }) as HTMLInputElement;
     expect(x().disabled).toBe(false);
     expect(x().value).toBe('0');
-    fireEvent.change(x(), { target: { value: '40' } });
+    fireEvent.change(x(), { target: { value: '12,5' } });
     fireEvent.blur(x());
+    expect(within(pencere).getAllByRole('status').some((d) => d.textContent === 'Parça 3: X = 12,5 mm.')).toBe(true);
+    expect(x().value).toBe('12,5');
+    expect(within(pencere).getByText('X 12,5 · Y 0 · Z 80 mm')).toBeTruthy();
     fireEvent.click(within(pencere).getByRole('button', { name: 'Hepsi tek yönden' }));
     expect(within(pencere).queryByRole('textbox', { name: 'X mm' })).toBeNull();
     expect(within(pencere).getByRole('button', { name: '+Z' }).getAttribute('aria-pressed')).toBe('true');

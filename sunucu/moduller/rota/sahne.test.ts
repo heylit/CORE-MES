@@ -42,9 +42,12 @@ describe('RT-90, RT-91: sahne kuralları (saf)', () => {
     const govde = (h: Partial<SahneAdimi['hareket']>) => ({ opNo: 10, talimatSurum: 1, okunanSahneSurum: null, modelRevizyonId: 7, adimlar: [{ sira: 1, hareket: hareket([0], h) }] });
     assert.ok(talimatSahnesiKaydetGovdesi.safeParse(govde({})).success);
     assert.ok(talimatSahnesiKaydetGovdesi.safeParse(govde({ kaymalar: [{ parca: 0, x: -2000, y: 0, z: 2000 }] })).success);
-    for (const k of [{ parca: 0, x: 2001, y: 0, z: 0 }, { parca: -1, x: 0, y: 0, z: 0 }, { parca: 0, x: 0, y: 0, z: 0, w: 1 }, { parca: 0, x: 0, y: 0 }]) {
+    for (const k of [{ parca: 0, x: 2001, y: 0, z: 0 }, { parca: 0, x: 0, y: -2001, z: 0 }, { parca: 0, x: 0, y: 0, z: 2001 }, { parca: 10000, x: 0, y: 0, z: 0 }, { parca: -1, x: 0, y: 0, z: 0 }, { parca: 0, x: 0, y: 0, z: 0, w: 1 }, { parca: 0, x: 0, y: 0 }]) {
       assert.ok(!talimatSahnesiKaydetGovdesi.safeParse(govde({ kaymalar: [k as never] })).success, JSON.stringify(k));
     }
+    const kaymalar = (n: number) => Array.from({ length: n }, (_, parca) => ({ parca, x: 0, y: 0, z: 1 }));
+    assert.ok(talimatSahnesiKaydetGovdesi.safeParse(govde({ kaymalar: kaymalar(100) })).success);
+    assert.ok(!talimatSahnesiKaydetGovdesi.safeParse(govde({ kaymalar: kaymalar(101) })).success);
   });
   test('sözleşme: bilinmeyen alan, sınır dışı yön, mesafe ve süre reddedilir', () => {
     const govde = { opNo: 10, talimatSurum: 1, okunanSahneSurum: null, modelRevizyonId: 7, adimlar: [{ sira: 1, hareket: hareket([0]) }] };

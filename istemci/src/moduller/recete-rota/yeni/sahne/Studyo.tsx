@@ -22,6 +22,8 @@ type Surum = TalimatlarCevabi['surumler'][number];
 
 const GECMIS_SINIRI = 50;
 const sayi = (x: number, h = 1): string => x.toLocaleString('tr-TR', { minimumFractionDigits: h, maximumFractionDigits: h });
+// Kayma alanı ve listesi aynı biçimde yazar: "12,5" (gruplama yok, alana yazılan değer geri okunabilsin).
+const mmYazi = (x: number): string => x.toLocaleString('tr-TR', { maximumFractionDigits: 1, useGrouping: false });
 
 export function Studyo({ urunId, opNo, revizyonId, talimat, yazabilir, kapat }: {
   urunId: number; opNo: number; revizyonId: number | null; talimat: Surum; yazabilir: boolean; kapat: () => void;
@@ -113,6 +115,7 @@ function StudyoGovdesi({ yazabilir, urunId, opNo, revizyonId, talimat, kapat, ka
     if (deger.trim() === '' || !Number.isFinite(mm) || adimSecili.length === 0) return;
     if (ozet[e] !== null && Math.abs((ozet[e] ?? 0) - mm) < 0.05) return;
     degistir(kaymaYaz(adimlar, aktif, adimSecili, e, mm));
+    sonucYaz({ tamam: true, ileti: `${parcaAdlari(adimSecili)}: ${e.toUpperCase()} = ${mmYazi(Math.round(Math.max(-SAHNE_SINIRI.mesafeMm, Math.min(SAHNE_SINIRI.mesafeMm, mm)) * 10) / 10)} mm.` });
   };
   const kipSec = (parca: boolean) => {
     parcaKipiYaz(parca);
@@ -360,7 +363,7 @@ function StudyoGovdesi({ yazabilir, urunId, opNo, revizyonId, talimat, kapat, ka
                     <li key={p} className={adimSecili.includes(p) ? 'tc-sh-parca-secili' : undefined}>
                       <IsaretKutusu etiket={`Parça ${String(p + 1)}`} checked={icinde} onChange={() => { if (icinde) adimdanCikar(p); else parcaTiklandi(p); }} />
                       <span className="tc-sh-not">
-                        {baskaAdim ? `${String(talimatSiralari.indexOf(baskaAdim.sira) + 1)}. adımda` : v ? `${String(v.x ?? 0)}, ${String(v.y ?? 0)}, ${String(v.z ?? 0)} mm` : ''}
+                        {baskaAdim ? `${String(talimatSiralari.indexOf(baskaAdim.sira) + 1)}. adımda` : v ? `X ${mmYazi(v.x ?? 0)} · Y ${mmYazi(v.y ?? 0)} · Z ${mmYazi(v.z ?? 0)} mm` : ''}
                       </span>
                       {icinde && (
                         <button type="button" className="tc-sh-sec" aria-pressed={adimSecili.includes(p)} onClick={() => { parcaTiklandi(p); }}>
@@ -388,7 +391,7 @@ function StudyoGovdesi({ yazabilir, urunId, opNo, revizyonId, talimat, kapat, ka
                 {(['x', 'y', 'z'] as const).map((e) => (
                   <label key={`${e}-${adimSecili.join(',')}-${String(ozet[e])}`}>
                     <span>{`${e.toUpperCase()} mm`}</span>
-                    <input type="text" inputMode="decimal" disabled={adimSecili.length === 0} defaultValue={ozet[e] === null ? '' : String(ozet[e])}
+                    <input type="text" inputMode="decimal" disabled={adimSecili.length === 0} defaultValue={ozet[e] === null ? '' : mmYazi(ozet[e])}
                       placeholder={adimSecili.length > 1 && ozet[e] === null ? 'karışık' : ''}
                       onBlur={(o) => { eksenYaz(e, o.target.value); }} onKeyDown={(o) => { if (o.key === 'Enter') eksenYaz(e, o.currentTarget.value); }} />
                   </label>
