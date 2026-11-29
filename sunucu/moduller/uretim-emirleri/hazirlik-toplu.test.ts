@@ -183,14 +183,14 @@ describe('uretim-emirleri toplu hazırlık (2227, gerçek PostgreSQL)', () => {
     assert.equal((await talimat(e.uretimEmriId))?.durum, 'eksik', 'son olay geri alma');
   });
 
-  test('emri gören (CAM) okur, görmeyen (operatör) okuyamaz; yetki tek emir okumasıyla aynı; sorgu sınırı', async () => {
+  test('emri gören (CAM) özeti okur, operatör özeti okuyamaz; operatör kendi işinin tek emir hazırlığını okur (3893 a); sorgu sınırı', async () => {
     const e = await emirAc(1);
     const izinli = await oku('cam', `/adimli-emirler/hazirlik-ozeti?emirler=${String(e.uretimEmriId)}`);
     assert.equal(izinli.durum, 200, JSON.stringify(izinli.govde));
     assert.deepEqual(hazirlikOzetiCevabi.parse(izinli.govde).emirler.map((x) => x.emirId), [e.uretimEmriId]);
     const red = await oku('operator', `/adimli-emirler/hazirlik-ozeti?emirler=${String(e.uretimEmriId)}`);
     assert.equal(red.durum, 403, JSON.stringify(red.govde));
-    assert.equal((await oku('operator', `/adimli-emirler/${String(e.uretimEmriId)}/hazirlik`)).durum, 403, 'tek emir okumasında da aynı');
+    assert.equal((await oku('operator', `/adimli-emirler/${String(e.uretimEmriId)}/hazirlik`)).durum, 200, 'terminal tek emrin hazırlığını okur (3893 a)');
     const cok = Array.from({ length: 101 }, (_, i) => String(i + 1)).join(',');
     assert.equal((await oku('cam', `/adimli-emirler/hazirlik-ozeti?emirler=${cok}`)).durum, 400, 'en çok 100 emir');
     assert.equal((await oku('cam', '/adimli-emirler/hazirlik-ozeti?emirler=1,x')).durum, 400);

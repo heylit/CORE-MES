@@ -376,7 +376,8 @@ const adimliUclar = [
   uc({
     yontem: 'GET',
     yol: '/adimli-emirler/:id/hazirlik',
-    yetki: ADIMLI_OKUMA,
+    // 3893: terminal başlatmadan önce eksik maddeyi gösterir (2068-1 a); katılım okuması gibi terminal.uret de okur.
+    yetki: KATILIM_OKUMA,
     parametre: emirParametresi,
     cevap: hazirlikCevabi,
     isle: ({ db, parametre }) => hazirlik(db, parametre.id),
