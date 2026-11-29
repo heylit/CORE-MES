@@ -75,6 +75,7 @@ export default {
     // CI'da da düşmesin diye 15 saniye.
     testTimeout: 15_000,
     globals: true,
+    setupFiles: ['./karantina-kurulum.ts'],
     include: ['src/**/*.test.ts', 'src/**/*.test.tsx', 'derleme-bilgisi.test.ts'],
     // Yalnız tema değişkenleri sayfaya işlenir: web uygulaması bildiriminin rengi tema zeminiyle hesaplanan stilden karşılaştırılır.
     css: { include: [/ortak\/tasarim\/tokens\.css$/] },
