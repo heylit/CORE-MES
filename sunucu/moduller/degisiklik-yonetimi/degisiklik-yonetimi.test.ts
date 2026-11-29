@@ -437,6 +437,17 @@ describe('degisiklik-yonetimi (gerçek PostgreSQL)', () => {
     await assert.rejects(vt().sorgu(`INSERT INTO degisiklik_yonetimi_ecn_teyidi (emir_id, bolum) VALUES ($1, 'muhasebe')`, [y.id]), /bolum_degeri/);
   });
 
+  test('DY-27: karar hedefinin bölümü seçime her durumda eklenir; stok kararı Depo, sipariş satırı Satın alma getirir (3832)', async () => {
+    const e = await yayinaHazir(await emreKadar('P2'));
+    const cozucu: EtkiCozucusu = async (_db, g) => ({
+      emirler: [], stok: [{ partiId: 611, malzemeId: g.malzemeIdleri[0] ?? 0 }], siparisSatirlari: [],
+    });
+    const kisi = { id: onaylayanId, ad: 'Deneme dy-onaylayan', islemler: [...DEGISIKLIK_YONETIMI_ISLEMLERI] };
+    const x = await vt().tx((db) => yayinla(db, kisi, e.id, { gecerlilik: { tur: 'tum' }, ecnBolumleri: ['kalite'], surum: e.surum }, cozucu));
+    assert.ok(x.kararlar.some((k) => k.hedef === 'stok'));
+    assert.deepEqual(x.ecn?.teyitler.map((t) => t.bolum), ['kalite', 'depo'], 'seçimde olmayan Depo karar hedefinden eklenir');
+  });
+
   test('DY-9 - DY-13: kararlar önerilir, otomatik uygulanır; doğru uç, izinli kod, sapma, bekletme ve toplu onay', async () => {
     const e = await yayinaHazir(await emreKadar('P1'));
     const cozucu: EtkiCozucusu = async (_db, g) => ({

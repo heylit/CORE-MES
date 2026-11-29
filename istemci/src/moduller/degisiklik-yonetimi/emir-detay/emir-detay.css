@@ -26,6 +26,7 @@
 .dy-satir-sonu { display: flex; justify-content: flex-end; margin-top: var(--b-3); }
 .dy-kosullar { display: flex; flex-direction: column; gap: var(--b-2); margin: 0; padding: 0; list-style: none; }
 .dy-kosullar li { display: flex; align-items: baseline; gap: var(--b-2); }
+.dy-kosullar li > :first-child { flex: none; }
 
 .dy-kalemler { display: flex; flex-direction: column; gap: var(--b-3); }
 .dy-kalem { display: flex; flex-direction: column; gap: var(--b-2); }

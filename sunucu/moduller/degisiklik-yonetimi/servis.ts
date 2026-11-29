@@ -685,7 +685,7 @@ export async function kapat(db: Db, kullanici: Kullanici, id: number, g: KapatGo
   await emirYaz(db, e, g.surum, { durum: 'kapandi', kapandi: true });
   await emirGecmisiYaz(db, id, kullanici.id, 'kapandi',
     asma ? `ECO kapandı; ${bekleyenEcnMetni(kosullar)} yönetici kararıyla aşıldı` : 'ECO kapandı', g.aciklama ?? null);
-  await s.olayEkle(db, { tur: 'emir_kapandi', ilgili: null, kayitNo: e.no, alanlar: {} });
+  await s.olayEkle(db, { tur: 'emir_kapandi', ilgili: null, kayitNo: e.no, alanlar: asma ? { ecnAsildi: 'evet' } : {} });
   return emirCevabi(db, id, kullanici);
 }
 
