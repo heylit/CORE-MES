@@ -142,12 +142,21 @@
   background: none; border: 0; backdrop-filter: none;
 }
 .tc-ay5-yatay .tc-ay5-araclar .tc-ay5-ayrac { inline-size: var(--cizgi-ince); block-size: var(--b-5); margin-inline: var(--b-1); }
+/* Kullanan ekranın düğmeleri tek parça sarar: dar kapta yalnız başına alt satıra düşen düğme kalmaz. */
+.tc-ay5-yatay .tc-ay5-ek { display: inline-flex; flex-wrap: nowrap; align-items: center; gap: inherit; }
 @container tc-ay5-yatay (max-width: 1099px) {
   .tc-ay5-araclar .tc-ay5-yazi { display: none; }
 }
 @container tc-ay5-yatay (max-width: 699px) {
   .tc-ay5-yatay .tc-ay5-ust { flex-wrap: wrap; }
   .tc-ay5-yatay .tc-ay5-araclar { flex: 1 1 100%; flex-wrap: wrap; }
+  .tc-ay5-yatay .tc-ay5-baslik > .tc-ay5-alt { display: none; }
+  .tc-ay5-yatay .tc-ay5-ek .tc-dugme { padding-inline: var(--b-2); gap: var(--b-1); }
+}
+/* Telefonda düğmeler tek akışta sarar: grup ayrı satıra geçerse önceki satırda yalnız bir düğme kalabilir. */
+@container tc-ay5-yatay (max-width: 479px) {
+  .tc-ay5-yatay .tc-ay5-ek { display: contents; }
+  .tc-ay5-yatay .tc-ay5-ek > .tc-ay5-ayrac { display: none; }
 }
 .tc-ay5-dilimler { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-1); }
 .tc-ay5-dilim {
@@ -399,3 +408,5 @@
   .tc-ay5-baslik { margin-inline-end: 0; }
   .tc-ay5-mesgul-kart { min-inline-size: 0; inline-size: 100%; }
 }
+/* Yatay şeritte çekmeceler (öneriler, katmanlar) şeridin altından başlar; şerit dar kapta iki satıra sarabilir, payı ölçülür. */
+.tc-ay5-yatay .tc-ay5-cekmece, .tc-ay5-yatay .tc-ay5-cekmece.tc-ay5-genis { inset-block-start: calc(var(--tc-ust-pay, 0px) + var(--b-2)); }

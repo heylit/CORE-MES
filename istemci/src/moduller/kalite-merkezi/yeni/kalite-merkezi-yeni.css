@@ -4,6 +4,8 @@
    Eski çerçevenin sarmalayıcısı da tc-km adını taşır; dolgu yalnız üst şeridi olan yeni ekrana verilir. */
 /* Eski çerçevenin `.tc-km { height: 100% }` kuralı bu köke de uyar: satırlar boyu doldurmak için gerilmez. */
 .tc-km:has(> .tc-km-ust) { padding: var(--b-5); align-content: start; }
+/* Resim ve modeller (3907): üst satır yok, çizim sayfayı kaplar; kenar payı daralır. */
+.tc-km-kendi-ustu { padding: var(--b-3); align-content: start; }
 @media (max-width: 479px) {
   .tc-km:has(> .tc-km-ust) { padding: var(--b-3); }
 }

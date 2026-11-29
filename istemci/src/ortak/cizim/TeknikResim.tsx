@@ -90,6 +90,10 @@ export interface TeknikResimKontrolu {
   // menüsüne iner. Varsayılan 'yan': dikey araç sütunu. `ekAraclar` (kullanan ekranın düğmeleri) yalnız yatay şeridin sonunda çizilir.
   aracYeri?: 'yan' | 'ust';
   ekAraclar?: ReactNode;
+  // Kullanan ekranın kendi çekmeceleri varsa öneri paneli onlarla aynı anda açık kalmaz: açılınca `oneriDegisti(true)` bildirilir,
+  // ekranın çekmecesi açıkken `oneriGizli` paneli gizler (öneriler silinmez, çekmece kapanınca geri gelir).
+  oneriGizli?: boolean;
+  oneriDegisti?: (acik: boolean) => void;
 }
 export interface BalonAyari { carpan: number; kip: BalonKipi }
 
@@ -175,6 +179,8 @@ function TeknikResimGovdesi({ kontrol, besliCubuk = false }: { kontrol: TeknikRe
   const [selMode, setSelMode] = useState(false), [msel, setMsel] = useState<number[]>([]);
   useEffect(() => { ctl.secimBildir?.(msel); }, [msel]);
   useEffect(() => { if (ctl.secimAnahtari !== undefined) setMsel([]); }, [ctl.secimAnahtari]);
+  const oneriVar = props !== null && !RO;
+  useEffect(() => { ctl.oneriDegisti?.(oneriVar); }, [oneriVar]);
   const [deep, setDeep] = useState<{ url: string; x: number; y: number; w: number; h: number } | null>(null);
   const [gecmis, setGecmis] = useState(BOS_GECMIS);
   const [onizleme, setOnizleme] = useState<{ yol: SiraYolu; harita: Record<number, number> } | null>(null);
@@ -963,7 +969,7 @@ function TeknikResimGovdesi({ kontrol, besliCubuk = false }: { kontrol: TeknikRe
               {doc.kind === 'step' && arac('download', false, exportSvg, 'Teknik resmi SVG indir')}
             </>
           )}
-          {yatay && ctl.ekAraclar ? <><span className="tc-ay5-ayrac" aria-hidden="true" />{ctl.ekAraclar}</> : null}
+          {yatay && ctl.ekAraclar ? <span className="tc-ay5-ek"><span className="tc-ay5-ayrac" aria-hidden="true" />{ctl.ekAraclar}</span> : null}
           </>}
         </div>
       </div>
@@ -1103,7 +1109,7 @@ function TeknikResimGovdesi({ kontrol, besliCubuk = false }: { kontrol: TeknikRe
         </div>
       )}
 
-      {props && !RO && <Oneriler props={props} setProps={setProps} doc={doc} lowOn={lowOn} setLowOn={setLowOn} acceptProps={acceptProps} aktif={oneriAktif} setAktif={setOneriAktif}
+      {props && !RO && !ctl.oneriGizli && <Oneriler props={props} setProps={setProps} doc={doc} lowOn={lowOn} setLowOn={setLowOn} acceptProps={acceptProps} aktif={oneriAktif} setAktif={setOneriAktif}
         bolgeOku={() => { setRegMode(true); setAdding(false); setPinMode(false); }} sayfaOku={() => { void ocrPage(); }} />}
 
       {pwAsk && (

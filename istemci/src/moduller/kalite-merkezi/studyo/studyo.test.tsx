@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import type { KmMerkezBelgesi, KmResim, KmStudyoParcaCevabi } from '#paylasilan/sozlesme/kalite-merkezi-studyo.ts';
-import { kmAc, kmCekmece, kmDahaMenusu, MUAYENECI, MUHENDIS, OKUYAN, type SunucuSecenegi } from '../yeni/test-ortak.tsx';
+import { kmAc, kmCekmece, kmDaha, kmDahaMenusu, MUAYENECI, MUHENDIS, OKUYAN, type SunucuSecenegi } from '../yeni/test-ortak.tsx';
 
 // Uydurma deneme verisi: bir malzeme kartı, iki iş emri, bir resim ve bir model.
 const KART = { malzemeNo: 7, kod: 'DNM-07', ad: 'Deneme gövde', aktif: true };
@@ -135,9 +135,20 @@ describe('Resim ve modeller stüdyosu (597 a)', () => {
     const menu = await kmDahaMenusu();
     await waitFor(() => {
       expect(within(menu).getAllByRole('menuitem').map((o) => o.textContent?.trim())).toEqual(
-        ['Karakteristik matrisi', 'Kontrol planı', 'MSA / GRR', 'Cp / Cpk', 'CMM sonucu yükle', 'CMM ölçüm planı', 'Okuma ayarları'],
+        ['Karakteristik matrisi', 'Kontrol planı', 'MSA / GRR', 'Cp / Cpk', 'CMM sonucu yükle', 'CMM ölçüm planı', 'Okuma ayarları', 'Atölye modu'],
       );
     });
+  });
+
+  it('3907: üst eylem satırı yok; Atölye modu Daha menüsünde, Yeni kayıt araç şeridinde', async () => {
+    kmAc('resimler?parca=7', MUAYENECI, {}, SECENEK);
+    await within(await kmCekmece('Parça')).findByRole('button', { name: /Deneme resim/ });
+    expect(screen.queryByRole('button', { name: 'Atölye modu' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Yeni kayıt' })).toBeTruthy();
+    await kmDaha('Atölye modu');
+    await waitFor(() => { expect(document.querySelector('.tc-km-atolye')).not.toBeNull(); });
+    await kmDaha('Atölye modunu kapat');
+    await waitFor(() => { expect(document.querySelector('.tc-km-atolye')).toBeNull(); });
   });
 
   it('açılışta yazma isteği gitmez', async () => {

@@ -46,7 +46,7 @@ const yerKontrolSayisi = (r: KmResim): number => r.balonlar.filter((b) => b.yerK
 
 export const ResimVeModellerSayaci: KmSayaci = null;
 
-export function ResimVeModeller({ veri, yetki, gecis, gecisTamam }: EkranOzellikleri) {
+export function ResimVeModeller({ veri, yetki, gecis, gecisTamam, atolye, ustEylem }: EkranOzellikleri) {
   const [adres, adresYaz] = useSearchParams();
   const malzemeNo = Number(adres.get('parca')) || null;
   const emirKimligi = adres.get('emir');
@@ -210,7 +210,7 @@ export function ResimVeModeller({ veri, yetki, gecis, gecisTamam }: EkranOzellik
   const cekmeceDugmesi = (c: Cekmece, simge: 'box' | 'tag' | 'lab', ad: string, sayi?: number): ReactNode => (
     <Dugme tur="ikincil" simge={simge} className={`km-st-cek-dugme${cekmece === c ? ' on' : ''}`} aria-pressed={cekmece === c} aria-controls={`km-st-cek-${c}`}
       aria-label={ad} title={ad} onClick={() => { cekmeceDegistir(c); }}>
-      <span className="tc-ay5-yazi">{ad}</span>{sayi !== undefined ? <span className="km-st-sayi">{String(sayi)}</span> : null}
+      <span className="km-st-yazi">{ad}</span>{sayi !== undefined ? <span className="km-st-sayi">{String(sayi)}</span> : null}
     </Dugme>
   );
   const resimMi = resim !== null && resim.tur === 'resim';
@@ -227,12 +227,14 @@ export function ResimVeModeller({ veri, yetki, gecis, gecisTamam }: EkranOzellik
     }] : []),
     ...(resim ? [{ anahtar: 'cmm-plan', baslik: 'CMM ölçüm planı', simge: 'printer' as const, sec: () => { cmmYaz('plan'); } }] : []),
     { anahtar: 'okuma', baslik: okumaAcik ? 'Okuma ayarlarını kapat' : 'Okuma ayarları', simge: 'gear', sec: () => { okumaAcikYaz((a) => !a); } },
+    ...(ustEylem ? [{ anahtar: 'atolye', baslik: atolye ? 'Atölye modunu kapat' : 'Atölye modu', simge: 'tool' as const, sec: ustEylem.atolyeDegistir }] : []),
   ];
   const cubukDugmeleri = (
     <>
       {cekmeceDugmesi('parca', 'box', 'Parça')}
       {cekmeceDugmesi('gruplar', 'tag', 'Gruplar', resimMi ? resim.gruplar?.length ?? 0 : undefined)}
       {cekmeceDugmesi('numune', 'lab', 'Numune')}
+      {ustEylem?.yeni ? <Menu etiket="Yeni kayıt" simge="plus" ogeler={ustEylem.yeni} /> : null}
       <Menu etiket="Daha fazla" simge="more" ogeler={dahaOgeleri} />
     </>
   );
@@ -258,6 +260,7 @@ export function ResimVeModeller({ veri, yetki, gecis, gecisTamam }: EkranOzellik
           {resim ? (
             <Resim ekAraclar={cubukDugmeleri} resim={resim} yerYaz={planDuzenler && taslak === null} okuma={okuma.okuma} kontrol={{
               ...okuma.kontrol(okumaAcik), aracYeri: 'ust', ekAraclar: cubukDugmeleri,
+              oneriGizli: cekmece !== null, oneriDegisti: (acik) => { if (acik) cekmeceYaz(null); },
               grupKodlari, secimBildir: seciliYaz, secimAnahtari, saltOkunurNedeni: balonEkleNedeni,
               altSeritEylemi: taslak !== null ? <Dugme tur="birincil" simge="check" disabled={planYaz.isPending} onClick={planKaydet}>Planı kaydet</Dugme> : null,
               balonlar: taslak ?? balonlar, balonlarYaz: (b) => { taslakYaz(b); }, olcumler: gosterilen, olcumlerYaz, saltOkunur: !planDuzenler,

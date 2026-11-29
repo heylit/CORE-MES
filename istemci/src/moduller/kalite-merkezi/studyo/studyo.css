@@ -1,6 +1,6 @@
 /* Resim ve modeller sayfası (3907 a): ortak görüntüleyici sayfanın tamamını kaplar; Parça, Gruplar ve Numune resmin üstüne açılan
    çekmecelerdir. Çekmece yalnız dikey kayar, telefonda alttan açılır. Yalnız tasarım değişkenleri. */
-.km-st { display: flex; flex-direction: column; height: calc(100dvh - var(--ust-cubuk) - var(--b-6) * 5); min-height: calc(var(--pencere-genis) + var(--b-6)); min-width: 0; }
+.km-st { display: flex; flex-direction: column; height: calc(100dvh - var(--ust-cubuk) - var(--b-6) * 3 - var(--b-3)); min-height: calc(var(--pencere-genis) + var(--b-6)); min-width: 0; }
 .km-st-orta { display: flex; flex-direction: column; gap: var(--b-2); flex: 1; min-width: 0; min-height: 0; }
 .km-st-orta > :last-child { flex: 1; min-height: 0; }
 /* Resim alanı: görüntüleyici kalan yüksekliği doldurur. Okuma ayarları çekmecesi (2038 a) resmin üstünde sağ kenarda, telefonda resmin tamamını kaplar. */
@@ -192,3 +192,7 @@
 .km-st-cek-ic > .km-st-gruplar { padding: 0; border: 0; background: none; }
 .km-st-cek-ic > .km-st-gruplar > .km-st-grup-ust > .km-st-baslik { display: none; }
 .km-st-cek-ic > .km-st-gruplar > .km-st-grup-ust { justify-content: flex-end; }
+/* Çekmece düğmelerinin adı yer varken görünür; dar kapta yalnız simge kalır (ad aria-label'da). */
+@container tc-ay5-yatay (max-width: 899px) {
+  .km-st-yazi { display: none; }
+}

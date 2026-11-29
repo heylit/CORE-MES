@@ -5,6 +5,7 @@ import { hataIletisi } from '../../../ortak/veri/api.ts';
 import { parcaDizini } from '../yeni/kurallar.ts';
 import { useParcaKaynaklari, useUretilenParcalar } from '../yeni/parcalar/kaynak.ts';
 import type { EkranOzellikleri } from '../yeni/sekmeler.ts';
+import { UstEylemDugmeleri } from '../yeni/UstEylem.tsx';
 import { ResimVeModeller } from './index.tsx';
 import { EKSIK_METNI, resimListesi, useStudyoOzetleri, type ResimListeSatiri } from './liste.ts';
 import '../yeni/parcalar/parcalar.css';
@@ -35,7 +36,7 @@ const SUTUNLAR: readonly Sutun<Satir>[] = [
 ];
 
 // Parça seçilmemişken bütün parçaların resim, model, balon ve numune planı durumu (799); satır parçanın stüdyosunu açar.
-function Liste({ veri }: EkranOzellikleri) {
+function Liste({ veri, atolye, ustEylem }: EkranOzellikleri) {
   const [, adresYaz] = useSearchParams();
   const [sorgu, sorguYaz] = useState('');
   const [suzgec, suzgecYaz] = useState('');
@@ -52,6 +53,9 @@ function Liste({ veri }: EkranOzellikleri) {
 
   return (
     <div className="tc-km1-parcalar">
+      {ustEylem ? (
+        <div className="tc-km-ust"><div className="tc-km-ust-eylem"><UstEylemDugmeleri atolye={atolye} atolyeDegistir={ustEylem.atolyeDegistir} yeni={ustEylem.yeni} /></div></div>
+      ) : null}
       <SayfaBasligi
         baslik="Resim ve modeller" simge="file"
         alt="Her parçanın resmi, 3B modeli, balonları ve numune planı. Satıra tıklayınca parçanın stüdyosu açılır."
