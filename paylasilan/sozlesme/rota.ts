@@ -1077,8 +1077,17 @@ export type HamOnerisiCevabi = z.output<typeof hamOnerisiCevabi>;
 const sahneKamerasi = z.object({
   yatay: z.number().min(-7).max(7), dikey: z.number().min(-0.2).max(1.5), uzaklik: z.number().min(10).max(50000),
 }).strict();
+// 3846: parça başına kayma. Listede olan parça yön ve mesafe yerine kendi vektörüyle (CAD ekseni, mm) girer; olmayan yön ve mesafeyle.
+// Yalnız adımın parçaları yazılır (RT-91 ile sunucuda denetlenir). Alan yoksa bugünkü tek yönlü hareket aynen geçerlidir.
+const sahneKaymasi = z.object({
+  parca: z.number().int().min(0).max(SAHNE_SINIRI.parcaNo),
+  x: z.number().min(-SAHNE_SINIRI.mesafeMm).max(SAHNE_SINIRI.mesafeMm),
+  y: z.number().min(-SAHNE_SINIRI.mesafeMm).max(SAHNE_SINIRI.mesafeMm),
+  z: z.number().min(-SAHNE_SINIRI.mesafeMm).max(SAHNE_SINIRI.mesafeMm),
+}).strict();
 export const sahneHareketiSemasi = z.object({
   parcalar: z.array(z.number().int().min(0).max(SAHNE_SINIRI.parcaNo)).max(SAHNE_SINIRI.parca),
+  kaymalar: z.array(sahneKaymasi).max(SAHNE_SINIRI.parca).optional(),
   yon: z.enum(SAHNE_YONLERI),
   mesafeMm: z.number().min(0).max(SAHNE_SINIRI.mesafeMm),
   sureSn: z.number().min(SAHNE_SINIRI.sureSnAlt).max(SAHNE_SINIRI.sureSnUst),
@@ -1097,6 +1106,7 @@ const talimatSahnesiSemasi = z.object({
 export const talimatSahneleriCevabi = z.object({ sahneler: z.array(talimatSahnesiSemasi) });
 export type SahneHareketi = z.output<typeof sahneHareketiSemasi>;
 export type SahneAdimi = z.output<typeof sahneAdimiSemasi>;
+export type SahneKaymasi = z.output<typeof sahneKaymasi>;
 export type TalimatSahnesi = z.output<typeof talimatSahnesiSemasi>;
 export type TalimatSahneleriCevabi = z.output<typeof talimatSahneleriCevabi>;
 export type TalimatSahnesiKaydetGovdesi = z.input<typeof talimatSahnesiKaydetGovdesi>;

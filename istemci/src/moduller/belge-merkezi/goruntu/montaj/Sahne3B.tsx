@@ -8,7 +8,7 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import type { SahneAdimi } from '#paylasilan/sozlesme/rota.ts';
 import { DurumKutusu } from '../../../../ortak/arayuz/index.ts';
 import { birak, modelOku, type ModelBicimi } from '../model.ts';
-import { donguSuresi, parcaHali, type ParcaKutusu } from './oynatma.ts';
+import { donguSuresi, montajKutusu, parcaHali, patlatmaKaymasi, type ParcaKutusu, type Uc } from './oynatma.ts';
 import './montaj.css';
 
 // Montaj talimatı sahnesinin oynatıcısı (3209 a): stüdyo (recete-rota) ve terminal (arkon) aynı bileşeni kullanır. Parça, modeldeki ağ sırasıdır (CAD koordinatı, mm;
@@ -44,16 +44,17 @@ const kutusu = (ag: Mesh): ParcaKutusu => {
 
 const SURUKLEME_PX = 4;
 
-export default function Sahne3B({ veri, bicim, adimlar, aktifSira, oynuyor, hayalet, secili = [], parcaTikla, kutularAlici, denetimAlici, baslangic = 0, etiket }: {
+// patlatma (3846): 0-1 arası görünüm oranı; kayda girmez, terminal vermez (0).
+export default function Sahne3B({ veri, bicim, adimlar, aktifSira, oynuyor, hayalet, secili = [], parcaTikla, kutularAlici, denetimAlici, baslangic = 0, etiket, patlatma = 0 }: {
   veri: Uint8Array; bicim: ModelBicimi; adimlar: readonly SahneAdimi[]; aktifSira: number; oynuyor: boolean; hayalet: boolean;
   secili?: readonly number[]; parcaTikla?: ((parca: number) => void) | undefined; kutularAlici?: ((k: ParcaKutusu[]) => void) | undefined;
-  denetimAlici?: ((d: SahneDenetimi | null) => void) | undefined; baslangic?: number; etiket: string;
+  denetimAlici?: ((d: SahneDenetimi | null) => void) | undefined; baslangic?: number; etiket: string; patlatma?: number;
 }) {
   const kap = useRef<HTMLDivElement>(null);
   const [hata, hataYaz] = useState<string | null>(null);
   const [hazir, hazirYaz] = useState(false);
   // Sahne bir kez kurulur; oynatma bilgisi her karede buradan okunur.
-  const durum = useRef({ adimlar, aktifSira, oynuyor, hayalet, secili, baslangic, t0: performance.now(), donmus: 0 });
+  const durum = useRef({ adimlar, aktifSira, oynuyor, hayalet, secili, baslangic, patlatma, t0: performance.now(), donmus: 0 });
   const tiklaRef = useRef(parcaTikla);
   tiklaRef.current = parcaTikla;
   const kutularRef = useRef(kutularAlici);
@@ -69,7 +70,7 @@ export default function Sahne3B({ veri, bicim, adimlar, aktifSira, oynuyor, haya
     if (d.oynuyor && !oynuyor) d.donmus = (simdi - d.t0) / 1000;
     if (!d.oynuyor && oynuyor) d.t0 = simdi - d.donmus * 1000;
     if (d.aktifSira !== aktifSira || d.baslangic !== baslangic) { d.t0 = simdi; d.donmus = 0; }
-    Object.assign(d, { adimlar, aktifSira, oynuyor, hayalet, secili, baslangic });
+    Object.assign(d, { adimlar, aktifSira, oynuyor, hayalet, secili, baslangic, patlatma });
     const b = bakis.current;
     const k = adimlar.find((a) => a.sira === aktifSira)?.hareket.kamera ?? null;
     if (adimDegisti && b !== null && k !== null) {
@@ -78,7 +79,7 @@ export default function Sahne3B({ veri, bicim, adimlar, aktifSira, oynuyor, haya
       b.kontrol.target.copy(b.merkez);
       b.kontrol.update();
     }
-  }, [adimlar, aktifSira, oynuyor, hayalet, secili, baslangic]);
+  }, [adimlar, aktifSira, oynuyor, hayalet, secili, baslangic, patlatma]);
 
   useEffect(() => {
     const el = kap.current;
@@ -115,6 +116,8 @@ export default function Sahne3B({ veri, bicim, adimlar, aktifSira, oynuyor, haya
     const vurgu = renk('--done');
     let model: Object3D | null = null;
     let parcalar: Parca[] = [];
+    // Patlatma yönü parçanın kendi kutusundan; montaj kutusu model açılınca bir kez hesaplanır.
+    let acilma: ((oran: number) => Uc[]) | null = null;
     let iptal = false;
     modelOku(veri, bicim, renk('--sahne3b-celik')).then((m) => {
       if (iptal) { birak(m); return; }
@@ -133,7 +136,14 @@ export default function Sahne3B({ veri, bicim, adimlar, aktifSira, oynuyor, haya
       kamera.far = r * 100;
       kamera.updateProjectionMatrix();
       bakis.current = { kamera, kontrol, merkez, r };
-      kutularRef.current?.(parcalar.map((p) => kutusu(p.ag)));
+      const kutular = parcalar.map((p) => kutusu(p.ag));
+      const butun = montajKutusu(kutular);
+      let son: { oran: number; k: Uc[] } | null = null;
+      acilma = butun === null ? null : (oran) => {
+        if (son?.oran !== oran) son = { oran, k: kutular.map((k) => patlatmaKaymasi(k, butun, oran)) };
+        return son.k;
+      };
+      kutularRef.current?.(kutular);
       denetimRef.current?.({
         tuval: cizer.domElement,
         kameraOku: () => {
@@ -152,10 +162,12 @@ export default function Sahne3B({ veri, bicim, adimlar, aktifSira, oynuyor, haya
       const adim = d.adimlar.find((a) => a.sira === d.aktifSira);
       const gecen = d.oynuyor ? (performance.now() - d.t0) / 1000 : d.donmus;
       const t = adim === undefined ? 0 : gecen % donguSuresi(adim.hareket);
+      const acik = d.patlatma > 0 && acilma !== null ? acilma(d.patlatma) : null;
       parcalar.forEach((p, i) => {
         const h = parcaHali(d.adimlar, d.aktifSira, i, t, d.hayalet);
         p.ag.visible = h.gorunur;
-        p.ag.position.set(p.taban.x + h.kayma[0], p.taban.y + h.kayma[1], p.taban.z + h.kayma[2]);
+        const a = acik?.[i] ?? [0, 0, 0];
+        p.ag.position.set(p.taban.x + h.kayma[0] + a[0], p.taban.y + h.kayma[1] + a[1], p.taban.z + h.kayma[2] + a[2]);
         p.malzeme.transparent = h.hayalet;
         p.malzeme.opacity = h.hayalet ? 0.18 : 1;
         p.malzeme.depthWrite = !h.hayalet;

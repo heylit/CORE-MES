@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { SahneAdimi } from '#paylasilan/sozlesme/rota.ts';
-import { hareketYaz, kaydedilecekler, sablonHareketiUygula, parcaDegistir, sahneEksigi, sahneOner, VARSAYILAN_HAREKET, yonOner, type ParcaKutusu } from './kurallar.ts';
+import { hareketYaz, kaydedilecekler, kaymaEkle, kaymaOzeti, kaymaYaz, parcaParcaMi, tekYoneDon, sablonHareketiUygula, parcaDegistir, sahneEksigi, sahneOner, VARSAYILAN_HAREKET, yonOner, type ParcaKutusu } from './kurallar.ts';
 
 const adim = (sira: number, parcalar: number[], ek: Partial<SahneAdimi['hareket']> = {}): SahneAdimi => ({ sira, hareket: { ...VARSAYILAN_HAREKET, parcalar, ...ek } });
 const kutu = (en: [number, number, number], ust: [number, number, number]): ParcaKutusu => ({ en, ust });
@@ -47,5 +47,40 @@ describe('talimat sahnesi kuralları (3209 a)', () => {
     const m2 = [adim(1, [2], { ...ayni })];
     expect(sablonHareketiUygula(m2, [1], [{ sahneHareketi: { ...ayni, parcaSayisi: 1 } }]).degisen).toEqual([]);
     expect(sablonHareketiUygula(m2, [1], [{ sahneHareketi: { ...ayni, sirali: true, parcaSayisi: 1 } }]).degisen).toEqual([1]);
+  });
+});
+
+describe('parça başına kayma (3846)', () => {
+  const ilk = [adim(1, [0, 1], { yon: '+Z', mesafeMm: 80 }), adim(2, [2])];
+
+  it('kayması olmayan parça adımın yön ve mesafesinden başlar; eksen yazımı yalnız seçili parçaya gider, sınırda kesilir', () => {
+    const y = kaymaYaz(ilk, 1, [1], 'x', 25.04);
+    expect(y[0]?.hareket.kaymalar).toEqual([{ parca: 1, x: 25, y: 0, z: 80 }]);
+    expect(parcaParcaMi(y[0]!.hareket)).toBe(true);
+    expect(kaymaYaz(ilk, 1, [0], 'z', 9999)[0]?.hareket.kaymalar).toEqual([{ parca: 0, x: 0, y: 0, z: 2000 }]);
+    expect(kaymaYaz(ilk, 1, [2], 'x', 5)).toEqual(ilk);
+  });
+
+  it('komut vektörü eklenir; başka adımdaki parça bu adıma alınır ve oradan çıkar', () => {
+    const y = kaymaEkle(ilk, 1, [1, 2], [0, 0, 20]);
+    expect(y[0]?.hareket.parcalar).toEqual([0, 1, 2]);
+    expect(y[1]?.hareket.parcalar).toEqual([]);
+    expect(y[0]?.hareket.kaymalar).toEqual([{ parca: 1, x: 0, y: 0, z: 100 }, { parca: 2, x: 0, y: 0, z: 100 }]);
+    expect(kaymaEkle(y, 1, [1], [-10, 0, 0])[0]?.hareket.kaymalar?.[0]).toEqual({ parca: 1, x: -10, y: 0, z: 100 });
+  });
+
+  it('özet seçili parçaların ortak değerini, farklıysa null (karışık) verir', () => {
+    const y = kaymaYaz(kaymaYaz(ilk, 1, [0, 1], 'x', 10), 1, [1], 'y', 5);
+    expect(kaymaOzeti(y[0]!.hareket, [0, 1])).toEqual({ x: 10, y: null, z: 80 });
+    expect(kaymaOzeti(y[0]!.hareket, [])).toEqual({ x: null, y: null, z: null });
+  });
+
+  it('tek yöne dönüş ve parça çıkarma kaymayı temizler; kayıtta boş kayma alanı yazılmaz', () => {
+    const y = kaymaYaz(ilk, 1, [1], 'x', 25);
+    expect('kaymalar' in tekYoneDon(y, 1)[0]!.hareket).toBe(false);
+    expect('kaymalar' in parcaDegistir(y, 1, 1)[0]!.hareket).toBe(false);
+    const kayit = kaydedilecekler(y);
+    expect(kayit[0]?.hareket.kaymalar).toEqual([{ parca: 1, x: 25, y: 0, z: 80 }]);
+    expect('kaymalar' in kayit[1]!.hareket).toBe(false);
   });
 });

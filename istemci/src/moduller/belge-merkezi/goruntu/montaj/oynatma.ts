@@ -36,9 +36,38 @@ export function parcaHali(adimlar: readonly SahneAdimi[], aktifSira: number, par
   if (giren === undefined || giren.sira < aktifSira) return yerinde;
   if (giren.sira > aktifSira) return { gorunur: hayaletGoster, hayalet: true, kayma: [0, 0, 0] };
   const kalan = 1 - parcaIlerleyisi(giren.hareket, parca, tSn);
-  const [x, y, z] = YON_VEKTORU[giren.hareket.yon];
-  const m = giren.hareket.mesafeMm * kalan;
-  return { gorunur: true, hayalet: false, kayma: [x * m, y * m, z * m] };
+  const [x, y, z] = girisVektoru(giren.hareket, parca);
+  return { gorunur: true, hayalet: false, kayma: [x * kalan, y * kalan, z * kalan] };
+}
+
+// Parçanın girişte durduğu yer (mm, CAD ekseni): kendi kayması varsa o (3846), yoksa adımın yönü ve mesafesi.
+export function girisVektoru(h: SahneHareketi, parca: number): Uc {
+  const k = h.kaymalar?.find((x) => x.parca === parca);
+  if (k !== undefined) return [k.x, k.y, k.z];
+  const [x, y, z] = YON_VEKTORU[h.yon];
+  return [x * h.mesafeMm, y * h.mesafeMm, z * h.mesafeMm];
+}
+
+// Patlatma (3846): yalnız görünümdür, kayda girmez. Parça montajın merkezinden kendi merkezine doğru, montaj boyunun oranı kadar açılır;
+// merkezdeki parça yerinde kalır. Oran 0 ile 1 arasıdır.
+export function patlatmaKaymasi(parca: ParcaKutusu, montaj: ParcaKutusu, oran: number): Uc {
+  const o = kisit(oran, 0, 1);
+  if (o === 0) return [0, 0, 0];
+  const orta = (k: ParcaKutusu, i: 0 | 1 | 2) => (k.en[i] + k.ust[i]) / 2;
+  const boy = Math.hypot(montaj.ust[0] - montaj.en[0], montaj.ust[1] - montaj.en[1], montaj.ust[2] - montaj.en[2]);
+  const f = [0, 1, 2].map((i) => orta(parca, i as 0 | 1 | 2) - orta(montaj, i as 0 | 1 | 2));
+  const u = Math.hypot(f[0] ?? 0, f[1] ?? 0, f[2] ?? 0);
+  if (u < boy * 1e-3) return [0, 0, 0];
+  const m = (boy * o) / u;
+  return [(f[0] ?? 0) * m, (f[1] ?? 0) * m, (f[2] ?? 0) * m];
+}
+
+// Parça kutularını saran montaj kutusu; kutu yoksa null.
+export function montajKutusu(kutular: readonly ParcaKutusu[]): ParcaKutusu | null {
+  if (kutular.length === 0) return null;
+  const en = [0, 1, 2].map((i) => Math.min(...kutular.map((k) => k.en[i] ?? 0)));
+  const ust = [0, 1, 2].map((i) => Math.max(...kutular.map((k) => k.ust[i] ?? 0)));
+  return { en: [en[0] ?? 0, en[1] ?? 0, en[2] ?? 0], ust: [ust[0] ?? 0, ust[1] ?? 0, ust[2] ?? 0] };
 }
 
 export const donguSuresi = (h: SahneHareketi): number => h.sureSn + ADIM_BEKLEMESI_SN;

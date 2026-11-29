@@ -31,6 +31,24 @@ describe('RT-90, RT-91: sahne kuralları (saf)', () => {
     assert.match(sahneHatasi([{ sira: 1, hareket: hareket([0, 0]) }], 1) ?? '', /aynı parça/);
     assert.match(sahneHatasi([{ sira: 1, hareket: hareket([4]) }, { sira: 2, hareket: hareket([4]) }], 2) ?? '', /5\. parça hem 1\. hem 2\./);
   });
+  test('RT-91 (3846): kayma yalnız adımda giren parçaya ve parça başına bir kez yazılır', () => {
+    const k = (parca: number) => ({ parca, x: 0, y: 0, z: 20 });
+    assert.equal(sahneHatasi([{ sira: 1, hareket: hareket([0, 1], { kaymalar: [k(1)] }) }], 1), null);
+    assert.equal(sahneHatasi([{ sira: 1, hareket: hareket([0], { kaymalar: [] }) }], 1), null);
+    assert.match(sahneHatasi([{ sira: 1, hareket: hareket([0], { kaymalar: [k(2)] }) }], 1) ?? '', /3\. parça 1\. adımda girmiyor/);
+    assert.match(sahneHatasi([{ sira: 1, hareket: hareket([0], { kaymalar: [k(0), k(0)] }) }], 1) ?? '', /kayması iki kez/);
+  });
+  test('sözleşme (3846): kayma sınırı mesafe sınırıdır, bilinmeyen alan reddedilir; kaymasız eski sahne geçerli', () => {
+    const govde = (h: Partial<SahneAdimi['hareket']>) => ({ opNo: 10, talimatSurum: 1, okunanSahneSurum: null, modelRevizyonId: 7, adimlar: [{ sira: 1, hareket: hareket([0], h) }] });
+    assert.ok(talimatSahnesiKaydetGovdesi.safeParse(govde({})).success);
+    assert.ok(talimatSahnesiKaydetGovdesi.safeParse(govde({ kaymalar: [{ parca: 0, x: -2000, y: 0, z: 2000 }] })).success);
+    for (const k of [{ parca: 0, x: 2001, y: 0, z: 0 }, { parca: 0, x: 0, y: -2001, z: 0 }, { parca: 0, x: 0, y: 0, z: 2001 }, { parca: 10000, x: 0, y: 0, z: 0 }, { parca: -1, x: 0, y: 0, z: 0 }, { parca: 0, x: 0, y: 0, z: 0, w: 1 }, { parca: 0, x: 0, y: 0 }]) {
+      assert.ok(!talimatSahnesiKaydetGovdesi.safeParse(govde({ kaymalar: [k as never] })).success, JSON.stringify(k));
+    }
+    const kaymalar = (n: number) => Array.from({ length: n }, (_, parca) => ({ parca, x: 0, y: 0, z: 1 }));
+    assert.ok(talimatSahnesiKaydetGovdesi.safeParse(govde({ kaymalar: kaymalar(100) })).success);
+    assert.ok(!talimatSahnesiKaydetGovdesi.safeParse(govde({ kaymalar: kaymalar(101) })).success);
+  });
   test('sözleşme: bilinmeyen alan, sınır dışı yön, mesafe ve süre reddedilir', () => {
     const govde = { opNo: 10, talimatSurum: 1, okunanSahneSurum: null, modelRevizyonId: 7, adimlar: [{ sira: 1, hareket: hareket([0]) }] };
     assert.ok(talimatSahnesiKaydetGovdesi.safeParse(govde).success);
@@ -216,6 +234,7 @@ describe('talimatın 3B sahnesi (gerçek PostgreSQL, 3209 a)', () => {
     await red(c.planlama, kaydetUrl(urun), govde({ adimlar: [{ sira: 4, hareket: hareket([0]) }] }), 400, /3 adımı var/);
     await red(c.planlama, kaydetUrl(urun), govde({ adimlar: [{ sira: 1, hareket: hareket([0]) }, { sira: 2, hareket: hareket([0]) }] }), 400, /tek adımda/);
     await red(c.planlama, kaydetUrl(urun), govde({ fazla: true }), 400);
+    await red(c.planlama, kaydetUrl(urun), govde({ adimlar: [{ sira: 1, hareket: hareket([0], { kaymalar: [{ parca: 1, x: 0, y: 0, z: 5 }] }) }] }), 400, /girmiyor/);
     // Risk R2: başka ürünün modeli ve hiç olmayan revizyon reddedilir, hiçbir şey yazılmaz.
     const baskasi = model[0];
     const ikinci = await montaj();
@@ -223,6 +242,15 @@ describe('talimatın 3B sahnesi (gerçek PostgreSQL, 3209 a)', () => {
     await red(c.planlama, kaydetUrl(ikinci), govde({ modelRevizyonId: 999999 }), 400, /bu ürünün yayındaki modeli değil/);
     const yok = await vt().tx((db) => db.tek<{ n: number }>('SELECT count(*)::int AS n FROM rota_talimat_sahnesi WHERE malzeme_id = $1', [ikinci]));
     assert.equal(yok?.n, 0);
+  });
+
+  test('3846: parça başına kayma yazılır ve aynen okunur; kaymasız adım alansız kalır', async () => {
+    const urun = await montaj();
+    const kaymali = hareket([0, 1], { kaymalar: [{ parca: 1, x: -12.5, y: 0, z: 40 }] });
+    await tamam(c.planlama, 'POST', kaydetUrl(urun), govde({ adimlar: [{ sira: 1, hareket: kaymali }, { sira: 2, hareket: hareket([2]) }] }));
+    const s = await vt().tx((db) => talimatSahnesi(db, urun, 10, 1));
+    assert.deepEqual(s?.adimlar.find((a) => a.sira === 1)?.hareket.kaymalar, [{ parca: 1, x: -12.5, y: 0, z: 40 }]);
+    assert.equal(s?.adimlar.find((a) => a.sira === 2)?.hareket.kaymalar, undefined);
   });
 
   test('aynı istek kimliği ikinci sahne sürümü açmaz (tekrar koruması)', async () => {
