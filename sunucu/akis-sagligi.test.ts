@@ -41,6 +41,7 @@ interface ProjeMaliyet {
 }
 interface PlanCevabi {
   surum: number; taslak: { surum: number } | null; gostergeler: { maliyetTl: number | null };
+  ekMesai: { satirlar: { makineId: number; gun: string; vardiyaId: number; saat: number }[]; toplamSaat: number } | null;
   emirler: { uretimEmriId: number }[]; yerlesimler: { uretimEmriId: number }[];
   yerlesmemis: { uretimEmriId: number; emirNo: string; opNo: number; kaynak: { tur: string; id: number } | null }[];
 }
@@ -91,7 +92,7 @@ describe('akış sağlığı: modüller arası uçtan uca senaryo, gerçek rolle
   // Adımlar arasında taşınan kimlikler.
   const S = {
     bugun: '', ileri: '', musteri: 0, tedarikci: 0, hm: 0, mm: 0, rev: 0, sip: 0, sipSatir: 0, proje: 0, emir: 0, emirNo: '',
-    ie: [] as number[], ist: [] as { id: number; kod: string }[], mak: [] as number[], talep: '', saSatir: 0, hmParti: 0, mmParti: 0, mmKonum: 0, sevkIs: 0,
+    ie: [] as number[], ist: [] as { id: number; kod: string }[], mak: [] as number[], talep: '', saSatir: 0, hmParti: 0, mmParti: 0, mmKonum: 0, sevkIs: 0, satisFatura: 0,
   };
 
   before(async () => {
@@ -401,13 +402,23 @@ describe('akış sağlığı: modüller arası uçtan uca senaryo, gerçek rolle
     const car = tamam(await oku<{ siparisId: number }>('mudur', `/plan/siparisler/${S.sip}/carpan`));
     assert.equal(car.siparisId, S.sip);
     tamam(await oku('mudur', '/plan/bedel-ayari'));
+    // 3882 (B, eski 2336): ek mesai taslakta yazılır; operatör yazamaz; canlıya alınınca canlının ek vardiyası olur.
+    // Takvim okuması yalnız yöneticide (takvim UYUM-BORCU, bağlamada kapanır); rol bağlanınca buraya takvim adımı eklenir.
+    const vardiya = (await ortam!.sahip.tek<{ id: number }>("INSERT INTO vardiya (ad, baslangic, bitis) VALUES ('Deneme ek vardiya', '22:00', '06:00') RETURNING id"))!.id;
+    const ekGun = new Date(Date.now() + 2 * 86_400_000 + 3 * 3_600_000).toISOString().slice(0, 10);
+    const satirlar = [{ makineId: S.mak[0] ?? 0, gun: ekGun, vardiyaId: vardiya }];
+    const ekYol = `/plan/senaryolar/${o.taslak.id}/ek-mesai`;
+    yasak(await yaz('operator', ekYol, { surum: pl.taslak?.surum ?? o.taslak.surum, satirlar }));
+    const ek = tamam(await yaz<PlanCevabi>('planlama', ekYol, { surum: pl.taslak?.surum ?? o.taslak.surum, satirlar }));
+    assert.deepEqual([ek.ekMesai?.satirlar.map((x) => [x.makineId, x.gun, x.vardiyaId, x.saat]), ek.ekMesai?.toplamSaat], [[[S.mak[0], ekGun, vardiya, 8]], 8]);
     // Canlıya yalnız onaydaki taslak alınır; dört göz varsayılan kapalı, gönderen kendisi onaylar.
     const gonderilen = tamam(await yaz<{ senaryolar: { id: number; durum: string; surum: number }[] }>('planlama', `/plan/senaryolar/${o.taslak.id}/onaya-gonder`,
-      { surum: pl.taslak?.surum ?? o.taslak.surum })).senaryolar.find((x) => x.id === o.taslak.id)!;
+      { surum: ek.taslak?.surum ?? o.taslak.surum })).senaryolar.find((x) => x.id === o.taslak.id)!;
     assert.equal(gonderilen.durum, 'onayda');
     const ca = tamam(await yaz<{ canli: { emirSayisi: number; isEmriSayisi: number; yerlesen: number } }>('planlama', `/plan/senaryolar/${o.taslak.id}/canliya-al`,
       { surum: gonderilen.surum, cakismalariKabul: true }));
     assert.deepEqual([ca.canli.emirSayisi, ca.canli.isEmriSayisi, ca.canli.yerlesen], [1, 2, 2]);
+    assert.deepEqual(tamam(await oku<PlanCevabi>('planlama', '/plan')).ekMesai?.satirlar.map((x) => [x.makineId, x.gun, x.vardiyaId]), [[S.mak[0], ekGun, vardiya]], 'canlının ek vardiyası');
   }
 
   test('9 Arkon: operatör iki adımı yürütür, emir biter, mamul partisi emre bağlı girer', async () => {
@@ -524,6 +535,7 @@ describe('akış sağlığı: modüller arası uçtan uca senaryo, gerçek rolle
       tutar: 2500, kdvOrani: 20, siparisId: S.sip, sevkiyatIsiId: S.sevkIs,
     }));
     assert.equal(Number(f.belge.toplam), 3000);
+    S.satisFatura = f.belge.id;
     // 260 a: fatura siparişe ve sevkiyat işine bağlı kalır.
     assert.deepEqual([f.belge.siparisId, f.belge.sevkiyatIsiId], [S.sip, S.sevkIs]);
 
@@ -547,6 +559,40 @@ describe('akış sağlığı: modüller arası uçtan uca senaryo, gerçek rolle
     const sonra = tamam(await oku<ProjeMaliyet>('mudur', `/proje-maliyet/${S.proje}`));
     assert.equal(Number(sonra.gelir), 2500);
     assert.deepEqual(sonra.kalemler, mud.kalemler);
+  });
+
+  // 3882 (D): satış faturasının tahsilatı, tedarikçi faturasının ödemesi ve raporlar; muhasebe yazar, müdür okur, diğer roller göremez.
+  test('12b tahsilat, ödeme, rapor: muhasebe faturayı tahsil eder ve tedarikçiye öder; belge kapanır, banka ve şirket özeti tutar', async () => {
+    interface Belge { id: number; durum: string; kalan: string }
+    interface Ozet { alacakTl: string; borcTl: string }
+    const belge = async (id: number) => {
+      const b = tamam(await oku<Liste<Belge>>('muhasebe', '/finans/belgeler')).satirlar.find((x) => x.id === id);
+      return [b?.durum, b?.kalan];
+    };
+    const ozet = async () => { const o = tamam(await oku<Ozet>('mudur', '/finans/ozet')); return [Number(o.alacakTl), Number(o.borcTl)]; };
+    yasak(await yaz('planlama', '/finans/hesaplar/ekle', { ad: 'Deneme banka X', tur: 'banka', paraBirimi: 'TRY', acilisBakiyesi: 0, acilisTarihi: S.bugun }));
+    const hesap = tamam(await yaz<{ hesap: { id: number } }>('muhasebe', '/finans/hesaplar/ekle', { ad: 'Deneme banka', tur: 'banka', paraBirimi: 'TRY', acilisBakiyesi: 0, acilisTarihi: S.bugun })).hesap.id;
+    const alis = tamam(await yaz<{ belge: Belge & { toplam: string } }>('muhasebe', '/finans/belgeler/ekle', {
+      yon: 'gider', kategori: 'mal_alimi', firmaId: S.tedarikci, belgeNo: 'AF-E2E-1', aciklama: 'Deneme alis', belgeTarihi: S.bugun, vade: S.ileri, tutar: 400, kdvOrani: 20,
+    })).belge;
+    assert.equal(Number(alis.toplam), 480);
+    assert.deepEqual(await belge(S.satisFatura), ['acik', '3000.00']);
+    const [alacak = 0, borc = 0] = await ozet();
+
+    const odeme = (kim: string, yon: 'gelir' | 'gider', firmaId: number, tutar: number, belgeId: number) => yaz<{ odeme: { kalan: string } }>(kim, '/finans/odemeler/ekle', {
+      yon, firmaId, tarih: S.bugun, yontem: 'banka', hesapId: hesap, tutar, dagitimlar: [{ belgeId, belgeTutari: tutar }],
+    });
+    yasak(await odeme('mudur', 'gelir', S.musteri, 3000, S.satisFatura));
+    yasak(await odeme('satinalma', 'gider', S.tedarikci, 480, alis.id));
+    assert.equal(Number(tamam(await odeme('muhasebe', 'gelir', S.musteri, 3000, S.satisFatura)).odeme.kalan), 0);
+    assert.equal(Number(tamam(await odeme('muhasebe', 'gider', S.tedarikci, 480, alis.id)).odeme.kalan), 0);
+    assert.deepEqual([await belge(S.satisFatura), await belge(alis.id)], [['kapandi', '0.00'], ['kapandi', '0.00']]);
+
+    // Raporlar: banka bakiyesi ve şirket özeti (Alacağım, Borcum) aynı rakamla müdürde; depo özeti göremez.
+    const banka = tamam(await oku<Liste<{ id: number; bakiye: string }>>('mudur', '/finans/hesaplar')).satirlar.find((x) => x.id === hesap);
+    assert.equal(banka?.bakiye, '2520.00');
+    assert.deepEqual(await ozet(), [alacak - 3000, borc - 480]);
+    yasak(await oku('depo', '/finans/ozet'));
   });
 
   test('13 izlenebilirlik: mamul lotu emre, emir hammadde lotuna iner; ileri iz sevke ve müşteriye çıkar (bulgu 40)', async () => {
