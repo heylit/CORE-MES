@@ -12,4 +12,9 @@
 | TOP-8, TOP-9 | E-posta zaman aralığı tesis saatiyle; saat değişince önceki aralık yazılır | kurallar.test.ts "TOP-8, TOP-9" |
 | TOP-10 | Davet eklenene, değişiklik kalana, iptal çıkana; yapan almaz | kurallar.test.ts "TOP-10"; toplantilar.test.ts "açılan toplantıyı ...", "değişiklik ..." |
 | TOP-11 | Görev planı bugünden son tarihe | kurallar.test.ts "TOP-11"; toplantilar.test.ts "projeli toplantının aksiyonu" |
+| TOP-12 | Not, karar ve aksiyon gündemde olan maddeye ya da Genel'e (null) bağlanır | kurallar.test.ts "TOP-12"; toplantilar.test.ts "tutanak notu", "karar ve aksiyon gündem maddesine bağlanır" |
+| TOP-13 | Not toplantı kapanana kadar yazılır; yalnız yazanı değiştirir ve siler | kurallar.test.ts "TOP-13"; toplantilar.test.ts "tutanak notu" |
+| TOP-14 | Girdi bloğu kaynağın okuma işlemini ister; kapanış görüntüsü okuyana göre süzülür, yalnız eklenir | kurallar.test.ts "TOP-14"; toplantilar.test.ts "girdiler" |
+| TOP-15 | Girdi değerleri: veri yoksa null; OEE eşiği %65/%75 | kurallar.test.ts "TOP-15"; toplantilar.test.ts "girdiler" (sayım yok) |
+| Bildirim (3842 a) | Aksiyon sorumlusuna görev bildirimi, bitince kapanır; kapanışta tutanak özeti; yarın ve gecikmiş aksiyona birer kez hatırlatma | toplantilar.test.ts "kapanış katılımcılara tutanak özeti", "hatırlatma" |
 | Yetki | Okuma oturum (süzme serviste), bütün yazma `toplantilar.yaz`; göreve çevirme ayrıca `projeler.gorev-yaz` | uc-yetkisi.test.ts; toplantilar.test.ts "göreve çevirme projeler.gorev-yaz da ister" |

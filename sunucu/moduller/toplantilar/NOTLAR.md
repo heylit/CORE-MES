@@ -7,3 +7,13 @@
 - Göreve çevirme aksiyonun sürümünü artırır; projelerdeki tekil dizin (iptal dışı) ikinci açık görevi ayrıca reddeder.
 - Kişi seçici `/kisiler/secim-ara` ucunu kullanır (`kisiler.oku` ya da istasyon işlemleri); rol dağılımında `toplantilar.yaz` alan role bu da gerekir.
 - Bildirim başlığı serbest metindir (uygulama içi); e-posta konusu ve gövdesi yalnız sabit alanlardan kurulur (bildirim kurallar `toplantiAlanlari`).
+
+## 3842 a dilim 1 (şablonlu canlı tutanak)
+- Şablon kodda (`paylasilan/sozlesme/toplanti-sabitleri.ts` SABLON_TANIMLARI); dilim 1 yalnız `uretim-gg`. Göç kısıtı devir-teslim ve hazırlık kodlarını da kabul eder.
+- Girdiler `GET /toplantilar/:id/girdiler`: açık toplantıda canlı (dün = toplantı gününden önceki tesis günü), kapanmışta `toplantilar_girdi_goruntusu`.
+  Görüntü kapatanın yetkisiyle alınır; okurken TOP-14 yeniden süzer. Kapanışta her blok kendi kayıt noktasında okunur; okunamayan blok "okunamadi" saklanır, kapanış durmaz.
+- Kalite Merkezi üst kattadır (ADR 0006): açık uygunsuzluk sayısı `kaliteOzetiCozucusuKaydet` ile kablolamadan gelir; bağlı değilse blok "okunamadi".
+- Hatırlatma işi saatte bir (`isler.ts`); iz `hatirlatma_oncesi`, `hatirlatma_gecikti`. Aksiyon bitince ya da iptal edilince üç aksiyon bildirimi kapanır.
+- "Yapıldı işaretle" şablonlu toplantıda "Tutanağı kapat" adını alır; şablonsuz toplantıda eski akış aynıdır.
+- Dilime girmeyen: termin riski ve plan/gerçek blokları, devir-teslim ve hazırlık şablonları (dilim 2-3), Yeni toplantı menüsünde şablon listesi (formda Şablon seçimi var), listede şablon süzgeci (satırda şablon adı var), projesiz aksiyonun Görevler'de görünmesi (3842-1 kartı).
+

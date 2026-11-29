@@ -8,5 +8,10 @@
 | toplantı aksiyonu | `toplantilar_aksiyon` | toplantilar | tek sorumlu, son tarih; Görevler'deki görevle aynı kavram değildir (3448-4 b: projesiz aksiyon 3. dilimde Görevler'e) |
 | proje görevi | `projeler_gorev.toplanti_aksiyon_id` | projeler | aksiyondan açılan görevin bağı; `toplantiAksiyonundanGorevAc` |
 | proje, üretim emri, firma | — | projeler, uretim-emirleri, musteri-tedarikci | yalnız `disari.ts` ile okunur |
-| bildirim ve e-posta | `bildirim_kaydi`, `bildirim_eposta_kuyrugu` (kayit_basligi, zaman_araligi, yer, duzenleyen) | bildirim | türler `toplantilar.davet/degisti/iptal` |
+| bildirim ve e-posta | `bildirim_kaydi`, `bildirim_eposta_kuyrugu` (kayit_basligi, zaman_araligi, yer, duzenleyen) | bildirim | türler `toplantilar.davet/degisti/iptal/aksiyon/aksiyon-yaklasti/aksiyon-gecikti/tutanak` |
 | takvim kaydı | — | takvim | `takvimKayitlari` (kaynak `toplanti`) |
+| tutanak notu | `toplantilar_not` | toplantilar | 3842 a; gündem sırası `gundem_sira` (yabancı anahtar değil) |
+| katılım | `toplantilar_katilimci.katilim` | toplantilar | geldi, gelmedi, mazeretli; İK puantajıyla aynı kavram değildir |
+| girdi görüntüsü | `toplantilar_girdi_goruntusu` | toplantilar | yalnız eklenir; içerik oee, uretim-emirleri ve kalite-merkezi özetlerinden |
+| OEE, duruş, açık uygunsuzluk | — | oee, uretim-emirleri, kalite-merkezi | `istasyonOeeleri`, `istasyonDurusSureleri` disari.ts; kalite özeti kablolamayla |
+

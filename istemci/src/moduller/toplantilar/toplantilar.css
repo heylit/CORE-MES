@@ -37,3 +37,16 @@ ol.tc-top-satirlar { list-style: decimal inside; }
 .tc-top-kume legend { font-weight: 700; margin-bottom: var(--b-2); }
 .tc-top-ekle { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--b-3); }
 .tc-top-ekle > :first-child { flex: 1 1 20ch; min-width: 0; }
+
+/* 3842 a: şablonlu tutanak, gündem maddesi başına not, karar, aksiyon; sistemden girdiler. */
+.tc-top-maddeler { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--b-4); }
+.tc-top-madde { display: flex; flex-direction: column; gap: var(--b-2); padding-bottom: var(--b-3); border-bottom: 1px solid var(--edge); min-width: 0; }
+.tc-top-madde-ust { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--b-2) var(--b-3); }
+.tc-top-madde-baslik { margin: 0; font-size: var(--yazi-m); font-weight: 700; overflow-wrap: anywhere; }
+.tc-top-girdiler > summary { cursor: pointer; color: var(--muted); font-size: var(--yazi-s); margin-bottom: var(--b-3); }
+.tc-top-bloklar { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--b-3); }
+.tc-top-blok { display: flex; flex-direction: column; gap: var(--b-2); padding-bottom: var(--b-3); border-bottom: 1px solid var(--edge); }
+.tc-top-blok-ust { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-2) var(--b-3); font-weight: 700; }
+.tc-top-blok-satir { display: contents; }
+.tc-top-blok-satir[data-ton='kotu'] dd { color: var(--stop); font-weight: 700; }
+.tc-top-blok-satir[data-ton='uyari'] dd { color: var(--hold); }

@@ -1,4 +1,4 @@
-import type { AksiyonDurumu, ToplantiDurumu } from '#paylasilan/sozlesme/toplantilar.ts';
+import type { AksiyonDurumu, GirdiBloguVerisi, ToplantiDurumu } from '#paylasilan/sozlesme/toplantilar.ts';
 import { tesisGunBasi, tesisSaati } from '#paylasilan/tesis-zamani.ts';
 import type { RozetTonu } from '../../ortak/arayuz/index.ts';
 
@@ -30,3 +30,13 @@ export function konuYolu(tur: 'proje' | 'uretim-emri' | 'firma', id: number): st
   if (tur === 'uretim-emri') return `/uretim-emirleri/${String(id)}`;
   return `/musteri-tedarikci?firma=${String(id)}`;
 }
+
+// Şablonun süresi formdaki başlangıç saatine eklenir ('HH:MM'); gün aşarsa 23:59'da durur (toplantı tek günlüktür).
+export function saatEkle(saat: string, dakika: number): string {
+  const [s, d] = saat.split(':').map(Number);
+  const toplam = Math.min((s ?? 0) * 60 + (d ?? 0) + dakika, 23 * 60 + 59);
+  return `${String(Math.floor(toplam / 60)).padStart(2, '0')}:${String(toplam % 60).padStart(2, '0')}`;
+}
+
+// Girdi bloğunun tonu rozete: iyi yeşil, uyarı sarı, kötü kırmızı; nötr bilgi.
+export const GIRDI_TONU: Readonly<Record<GirdiBloguVerisi['ton'], RozetTonu>> = { iyi: 'tamam', uyari: 'uyari', kotu: 'hata', notr: 'bilgi' };
