@@ -1,7 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
-import { Link } from 'react-router-dom';
 import type { BakiyeSatiri, HareketTuru, MalzemeAyrintiCevabi } from '#paylasilan/sozlesme/stok.ts';
-import { DurumKutusu, Kart, Rozet, Tablo, type RozetTonu, type Sutun } from '../../../../ortak/arayuz/index.ts';
+import { DurumKutusu, GitBaglantisi, Kart, Rozet, Tablo, type RozetTonu, type Sutun } from '../../../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../../../ortak/veri/api.ts';
 
 type Hareket = MalzemeAyrintiCevabi['sonHareketler'][number];
@@ -41,7 +40,7 @@ export function StokSekmesi({ malzemeId }: { malzemeId: number }) {
   const d = DURUM[s.durum];
   return (
     <>
-      <Kart baslik="Elde" simge="box" sag={<Link to={`/stok/malzemeler/${String(malzemeId)}`}>Stok Merkezi'nde aç</Link>}>
+      <Kart baslik="Elde" simge="box" sag={<GitBaglantisi to={`/stok/malzemeler/${String(malzemeId)}`}>Stok Merkezi'nde aç</GitBaglantisi>}>
         <dl className="tc-ms-sayilar">
           <div><dt>Toplam</dt><dd>{birimli(s.toplam, s.birim)}</dd></div>
           <div><dt>Serbest</dt><dd>{birimli(s.serbest, s.birim)}</dd></div>
@@ -53,7 +52,7 @@ export function StokSekmesi({ malzemeId }: { malzemeId: number }) {
       <Kart baslik="Bakiye satırları" simge="layers">
         <Tablo etiket="Bakiye satırları" sutunlar={BAKIYE_SUTUNLARI} satirlar={m.data.bakiyeler} satirAnahtari={(b) => b.id} bosMesaj="Bu malzemenin stoğu yok." />
       </Kart>
-      <Kart baslik="Son hareketler" simge="clock" sag={<Link to={`/stok/hareketler?malzemeId=${String(malzemeId)}`}>Tümü</Link>}>
+      <Kart baslik="Son hareketler" simge="clock" sag={<GitBaglantisi to={`/stok/hareketler?malzemeId=${String(malzemeId)}`}>Bütün hareketler</GitBaglantisi>}>
         <Tablo etiket="Son hareketler" sutunlar={HAREKET_SUTUNLARI} satirlar={m.data.sonHareketler} satirAnahtari={(h) => h.id} bosMesaj="Hareket yok." />
       </Kart>
     </>

@@ -6,7 +6,7 @@ import type {
   AcikDegisiklik, BaselineSatiri, KonfigurasyonCevabi, KonfigurasyonEmri, KonfigurasyonGecmisSatiri, SonUrunlerCevabi,
 } from '#paylasilan/sozlesme/degisiklik-yonetimi.ts';
 import { EMIR_DURUMU } from '#paylasilan/sozlesme/emir-durumu.ts';
-import { AsamaSeridi, DurumKutusu, Dugme, Kart, Rozet, SayfaBasligi, Tablo, type Sutun } from '../../ortak/arayuz/index.ts';
+import { AsamaSeridi, DurumKutusu, Dugme, GitBaglantisi, Kart, Rozet, SayfaBasligi, Tablo, type Sutun } from '../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { useKurumAdi } from '../../ortak/veri/kurum.ts';
 import { useOturum } from '../../ortak/veri/oturum.ts';
@@ -294,7 +294,7 @@ export function MalzemeDegisiklikleri({ malzemeId }: { malzemeId: number }) {
   if (sorgu.isError) return <DurumKutusu durum="hata" mesaj={hataIletisi(sorgu.error, 'Değişiklikler alınamadı')} yenile={() => { void sorgu.refetch(); }} />;
   return (
     <div className="tc-dy-malzeme">
-      <Kart baslik="Açık değişiklikler" simge="edit" sag={<Link to={konfigurasyonYolu(malzemeId)}>Konfigürasyonu aç</Link>}>
+      <Kart baslik="Açık değişiklikler" simge="edit" sag={<GitBaglantisi to={konfigurasyonYolu(malzemeId)}>Konfigürasyonu aç</GitBaglantisi>}>
         <AcikDegisiklikler liste={sorgu.data.acikDegisiklikler} />
       </Kart>
       <Kart baslik="Revizyon geçmişi" simge="clock">

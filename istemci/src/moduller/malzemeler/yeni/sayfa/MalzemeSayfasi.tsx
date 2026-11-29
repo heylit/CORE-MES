@@ -95,7 +95,7 @@ function Sayfa({ kart, kartlar, b, yetki, git, geri }: Pick<EkranOzellikleri, 'y
     },
     { anahtar: 'stok', baslik: 'Stok', simge: 'box', gorur: !hizmet && stokOkur, icerik: () => <StokSekmesi malzemeId={kart.no} /> },
     { anahtar: 'uretim', baslik: 'Üretim', simge: 'route', gorur: !hizmet && rotaOkur, icerik: () => <UretimSekmesi urunId={kart.no} /> },
-    { anahtar: 'degisiklik', baslik: 'Değişiklikler', simge: 'edit', gorur: !hizmet && dy, icerik: () => <MalzemeDegisiklikleri malzemeId={kart.no} /> },
+    { anahtar: 'degisiklik', baslik: 'Değişiklikler', simge: 'layers', gorur: !hizmet && dy, icerik: () => <MalzemeDegisiklikleri malzemeId={kart.no} /> },
   ];
   const gorunen = sekmeler.filter((s) => s.gorur);
   const istenen = adres.get('sekme');

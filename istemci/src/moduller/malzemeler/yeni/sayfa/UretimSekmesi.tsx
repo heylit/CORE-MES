@@ -1,8 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
-import { Link } from 'react-router-dom';
 import { EMIR_TURU_ADLARI } from '#paylasilan/sozlesme/emir-turleri.ts';
 import type { UrunRevizyonlariCevabi } from '#paylasilan/sozlesme/rota.ts';
-import { DurumKutusu, Kart, Rozet, Tablo, type RozetTonu, type Sutun } from '../../../../ortak/arayuz/index.ts';
+import { DurumKutusu, GitBaglantisi, Kart, Rozet, Tablo, type RozetTonu, type Sutun } from '../../../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../../../ortak/veri/api.ts';
 import { useYetki } from '../../../../ortak/veri/yetki.ts';
 
@@ -49,7 +48,7 @@ export function UretimSekmesi({ urunId }: { urunId: number }) {
     };
   });
   return (
-    <Kart baslik="Rotalar" simge="route" sag={<Link to="/recete-rota/schema">Reçete ve Rota'da aç</Link>}>
+    <Kart baslik="Rotalar" simge="route" sag={<GitBaglantisi to="/recete-rota/schema">Reçete ve Rota'da aç</GitBaglantisi>}>
       <Tablo etiket="Rotalar" sutunlar={SUTUNLAR} satirlar={satirlar} satirAnahtari={(r) => r.id} bosMesaj="Bu ürünün rotası yok." />
     </Kart>
   );

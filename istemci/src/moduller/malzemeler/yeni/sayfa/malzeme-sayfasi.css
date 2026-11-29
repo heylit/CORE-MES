@@ -7,3 +7,5 @@
 .tc-ms-sayilar { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr)); gap: var(--b-3); margin: 0; }
 .tc-ms-sayilar dt { font-size: var(--yazi-xs); color: var(--muted); }
 .tc-ms-sayilar dd { margin: 0; font-weight: 700; }
+/* Dar ekranda künyenin alt satırı (kod, tür, aile, onay) kesilmez, sarar (Arayüz). */
+@media (max-width: 767px) { .tc-ms > .tc-sbaslik .tc-sbaslik-alt { white-space: normal; } }
