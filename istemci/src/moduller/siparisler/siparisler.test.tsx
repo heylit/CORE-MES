@@ -19,6 +19,7 @@ import type {
   TeklifListesiCevabi, TerminDenemesiCevabi,
 } from '#paylasilan/sozlesme/siparisler.ts';
 import { BildirimSaglayici } from '../../ortak/arayuz/index.ts';
+import { tabloTercihleriniSifirla } from '../../ortak/veri/tablo-tercihi.ts';
 import { rotalar } from './rotalar.tsx';
 import { ESKI_SURUM_ILETISI } from './yazma.ts';
 
@@ -265,7 +266,7 @@ describe('Satış siparişleri listesi', () => {
     ac('/siparisler');
     await screen.findByText('SS-2026-0005');
     await screen.findByRole('option', { name: 'M-7 · Deneme Musteri A' });
-    fireEvent.change(screen.getByLabelText('Firma'), { target: { value: '7' } });
+    fireEvent.change(screen.getByRole('combobox', { name: 'Firma' }), { target: { value: '7' } });
     await waitFor(() => expect(istekler.some((i) => i.yol.startsWith('/siparisler?') && i.yol.includes('firmaId=7'))).toBe(true));
     expect(istekler.some((i) => i.yol.startsWith('/musteri-tedarikci/firmalar/secim') && i.yol.includes('tur=musteri'))).toBe(true);
   });
@@ -2813,5 +2814,50 @@ describe('Sipariş formu tek akış ve özet (3903 E)', () => {
     const ozet = within(screen.getByRole('region', { name: 'Özet' }));
     expect(ozet.queryByText('Genel toplam')).toBeNull();
     expect(document.querySelector('.tc-tf-baski')?.textContent).not.toContain('Birim fiyat');
+  });
+});
+
+describe('Satış listeleri veri ızgarası (3903-2)', () => {
+  afterEach(() => { tabloTercihleriniSifirla(); });
+
+  it('sipariş listesi ızgaradır: sütun menüsü ve genişlik tutamağı var; süzgeç satırı yüklü sayfada süzer; sayfa boyu isteğe gider', async () => {
+    const istekler = sunucuKur(OKUYUCU);
+    ac('/siparisler');
+    await screen.findByText('SS-2026-0005');
+    expect(screen.getByRole('button', { name: 'Firma sütunu' })).toBeTruthy();
+    expect(screen.getByRole('separator', { name: 'Firma sütun genişliği' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Süzgeç satırı' }));
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Firma süzgeci' }), { target: { value: 'musteri b' } });
+    await waitFor(() => expect(screen.queryByText('SS-2026-0005')).toBeNull());
+    expect(screen.getByText('SS-2026-0006')).toBeTruthy();
+    expect(screen.getByText(/bu sayfadaki 2 satırda süzer: 1 satır uyuyor/)).toBeTruthy();
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Sipariş süzgeci' }), { target: { value: 'yok-boyle' } });
+    expect(await screen.findByText('Süzgeç satırına uyan sipariş yok.')).toBeTruthy();
+    fireEvent.change(screen.getByRole('combobox', { name: 'Sayfa boyu' }), { target: { value: '100' } });
+    await waitFor(() => expect(istekler.some((i) => i.yol.startsWith('/siparisler?') && i.yol.includes('sayfaBoyu=100'))).toBe(true));
+  });
+
+  it('kayıtlı görünüm aramayı, durumu ve sayfa boyunu saklar; Varsayılan temizler, kayıtlı görünüm geri kurar', async () => {
+    const istekler = sunucuKur(OKUYUCU);
+    ac('/siparisler/teklifler');
+    await screen.findByText('Deneme braket ihtiyacı');
+    fireEvent.click(screen.getByRole('tab', { name: 'Müşteride' }));
+    fireEvent.change(screen.getByLabelText('Ara'), { target: { value: 'braket' } });
+    await waitFor(() => expect(istekler.some((i) => i.yol.includes('ara=braket') && i.yol.includes('durum=verildi'))).toBe(true));
+    fireEvent.change(screen.getByRole('combobox', { name: 'Sayfa boyu' }), { target: { value: '100' } });
+    // Şerit kayıtlı görünüm yokken kapalıdır; araç satırındaki düğme açar.
+    expect(screen.queryByRole('group', { name: 'Teklifler: kayıtlı görünümler' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Görünümü kaydet' }));
+    fireEvent.click(within(screen.getByRole('group', { name: 'Teklifler: kayıtlı görünümler' })).getByRole('button', { name: /Görünümü kaydet/ }));
+    fireEvent.change(screen.getByRole('textbox', { name: 'Görünüm adı' }), { target: { value: 'Verilen braketler' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Kaydet' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Varsayılan' }));
+    await waitFor(() => expect((screen.getByLabelText('Ara') as HTMLInputElement).value).toBe(''));
+    expect(screen.getByRole('tab', { name: 'Tümü' }).getAttribute('aria-selected')).toBe('true');
+    expect((screen.getByRole('combobox', { name: 'Sayfa boyu' }) as HTMLSelectElement).value).toBe('50');
+    fireEvent.click(screen.getByRole('button', { name: 'Verilen braketler' }));
+    await waitFor(() => expect((screen.getByLabelText('Ara') as HTMLInputElement).value).toBe('braket'));
+    expect(screen.getByRole('tab', { name: 'Müşteride' }).getAttribute('aria-selected')).toBe('true');
+    expect((screen.getByRole('combobox', { name: 'Sayfa boyu' }) as HTMLSelectElement).value).toBe('100');
   });
 });

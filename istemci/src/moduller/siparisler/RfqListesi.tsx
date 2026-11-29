@@ -8,6 +8,7 @@ import { sorguMetni, useListeDurumu } from '../../ortak/veri/liste-durumu.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { RFQ_DURUMU, RFQ_SEKMELERI, type RfqSekmesi } from './rfq-gorunum.ts';
 import { tarihMetni } from './gorunum.ts';
+import { SAYFA_BOYLARI, useListeIzgarasi } from './liste-izgarasi.tsx';
 import { useRfqYazar } from './yazma.ts';
 import './siparisler.css';
 import './rfq.css';
@@ -21,15 +22,17 @@ const SUTUNLAR: Sutun<Rfq>[] = [
     anahtar: 'no',
     baslik: 'RFQ',
     sirala: true,
+    sabit: 'sol',
     hucre: (r) => (
       <span className="tc-sp-ad">
-        <strong>{r.konu}</strong>
-        <span className="tc-sp-soluk mono">{r.no}</span>
+        <strong className="tc-sp-uzun">{r.konu}</strong>
+        <span className="tc-sp-soluk mono tc-sp-kod">{r.no}</span>
       </span>
     ),
     csv: (r) => `${r.no} · ${r.konu}`,
   },
   { anahtar: 'firma', baslik: 'Müşteri', hucre: (r) => r.firmaAd ?? `Firma ${r.firmaId}` },
+  { anahtar: 'musteriRfqNo', baslik: 'Müşteri RFQ no', kirilmaz: true, mono: true, hucre: (r) => r.musteriRfqNo ?? '—', csv: (r) => r.musteriRfqNo ?? '' },
   { anahtar: 'kalem', baslik: 'Kalem', kirilmaz: true, hucre: (r) => String(r.kalemSayisi) },
   { anahtar: 'son', baslik: 'Teklif son tarihi', kirilmaz: true, hucre: (r) => tarihMetni(r.sonTarih) },
   { anahtar: 'olusturma', baslik: 'Açılış', sirala: true, kirilmaz: true, hucre: (r) => tarihMetni(r.olusturma) },
@@ -44,6 +47,8 @@ export function RfqListesi() {
     suzgecler: { ara: '', durum: '' as string },
     suzgecDegerleri: { durum: [...DURUMLAR] },
     siralamaAlanlari: SIRALAMA_ALANLARI,
+    sayfaBoyu: SAYFA_BOYLARI[0],
+    sayfaBoyuSecenekleri: SAYFA_BOYLARI,
     adres: true,
   });
   const [arama, aramaYaz] = useState(liste.suzgecler.ara);
@@ -58,6 +63,19 @@ export function RfqListesi() {
     queryFn: () => api.get<RfqListesiCevabi>(`/siparisler/rfq${sorguMetni(liste.sorgu)}`),
   });
   useEffect(() => { if (rfqler.data) liste.sayfaEsitle(rfqler.data.sayfa, liste.sorgu.sayfa); }, [rfqler.data]);
+  const izgara = useListeIzgarasi({
+    anahtar: 'satis-rfq', etiket: 'Satış RFQ', sutunlar: SUTUNLAR, satirlar: rfqler.data?.satirlar ?? [],
+    siralama: liste.siralama, siralamaDegistir: liste.siralamaDegistir, sayfaBoyu: liste.sayfaBoyu, sayfaBoyuDegistir: liste.sayfaBoyuDegistir,
+    gorunum: {
+      varsayilan: { ara: '', durum: '' },
+      simdiki: () => ({ ara: liste.suzgecler.ara, durum: liste.suzgecler.durum }),
+      uygula: (d) => {
+        const ara = typeof d.ara === 'string' ? d.ara : '';
+        aramaYaz(ara);
+        liste.suzgecDegistir({ ara, durum: typeof d.durum === 'string' && (DURUMLAR as readonly string[]).includes(d.durum) ? d.durum : '' });
+      },
+    },
+  });
 
   return (
     <section className="tc-sp">
@@ -70,21 +88,26 @@ export function RfqListesi() {
           </span>
         )}
       >
+        {izgara.gorunumler}
         <Sekmeler etiket="RFQ durumu" sekmeler={RFQ_SEKMELERI} secili={sekme} sec={(d) => liste.suzgecDegistir({ durum: d === 'tumu' ? '' : d })} />
-        <div className="tc-sp-arac">
-          <Girdi etiket="Ara" type="search" placeholder="RFQ no ya da konu" value={arama} onChange={(o) => aramaYaz(o.target.value)} autoComplete="off" />
+        <div className="tc-sp-arac tc-sp-liste-arac">
+          <Girdi etiket="Ara" type="search" placeholder="RFQ no, müşteri RFQ no ya da konu" value={arama} onChange={(o) => aramaYaz(o.target.value)} autoComplete="off" />
         </div>
+        {izgara.suzgecNotu}
         {rfqler.isError ? (
           <DurumKutusu durum="hata" mesaj={hataIletisi(rfqler.error, 'RFQ listesi alınamadı')} yenile={() => { void rfqler.refetch(); }} />
         ) : (
           <Tablo
             etiket="Satış RFQ"
             sutunlar={SUTUNLAR}
-            satirlar={rfqler.data?.satirlar ?? []}
+            satirlar={izgara.satirlar}
+            kip="kaydir"
+            izgara={izgara.izgara}
+            arac={izgara.arac}
             satirAnahtari={(r) => r.id}
             satirSec={(r) => { void gezin(`/siparisler/rfq/${r.id}`); }}
             mesgul={rfqler.isPending}
-            bosMesaj={rfqler.isPending ? 'Yükleniyor' : 'Bu süzgece uyan RFQ yok.'}
+            bosMesaj={rfqler.isPending ? 'Yükleniyor' : izgara.suzgecli ? 'Süzgeç satırına uyan RFQ yok.' : 'Bu süzgece uyan RFQ yok.'}
             siralama={liste.siralama}
             siralamaDegistir={liste.siralamaDegistir}
             {...(rfqler.data

@@ -9,9 +9,10 @@ import {
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { sorguMetni, useListeDurumu } from '../../ortak/veri/liste-durumu.ts';
 import { anahtarlar } from './anahtarlar.ts';
-import { FirmaSecici, type SecilenFirma } from './FirmaSecici.tsx';
+import type { SecilenFirma } from './FirmaSecici.tsx';
 import { SIPARIS_DURUMU, SIPARIS_SEKMELERI, kalanGun, paraMetni, tarihMetni, zamanMetni, type SiparisSekmesi } from './gorunum.ts';
 import { AsamaRozeti } from './SiparisAkisi.tsx';
+import { FirmaSuzgeci, SAYFA_BOYLARI, useListeIzgarasi } from './liste-izgarasi.tsx';
 import { useFiyatGorur, useYazabilir } from './yazma.ts';
 import './siparisler.css';
 
@@ -23,10 +24,12 @@ const SUTUNLAR: Sutun<Siparis>[] = [
     anahtar: 'no',
     baslik: 'Sipariş',
     sirala: true,
+    sabit: 'sol',
+    csv: (s) => [s.no, s.musteriSiparisNo].filter(Boolean).join(' '),
     hucre: (s) => (
       <span className="tc-sp-ad">
-        <strong className="mono">{s.no}</strong>
-        {s.musteriSiparisNo && <span className="tc-sp-soluk">Müşteri no: {s.musteriSiparisNo}</span>}
+        <strong className="mono tc-sp-kod">{s.no}</strong>
+        {s.musteriSiparisNo && <span className="tc-sp-soluk tc-sp-tek" title={`Müşteri no: ${s.musteriSiparisNo}`}>Müşteri no: {s.musteriSiparisNo}</span>}
         {s.logoBaglanacak === true && <span className="tc-sp-soluk">Logo'ya bağlanacak</span>}
       </span>
     ),
@@ -38,6 +41,7 @@ const SUTUNLAR: Sutun<Siparis>[] = [
     anahtar: 'termin',
     baslik: 'Termin',
     sirala: true,
+    csv: (s) => tarihMetni(s.termin),
     hucre: (s) => {
       const acik = s.durum === 'taslak' || s.durum === 'onayli';
       const kalan = acik ? kalanGun(s.termin) : null;
@@ -52,6 +56,8 @@ const SUTUNLAR: Sutun<Siparis>[] = [
   { anahtar: 'tutar', baslik: 'Tutar (KDV dahil)', hizala: 'sag', kirilmaz: true, hucre: (s) => paraMetni(s.genelToplam, s.paraBirimi) },
   { anahtar: 'durum', baslik: 'Durum', hucre: (s) => <Rozet ton={SIPARIS_DURUMU[s.durum].ton}>{SIPARIS_DURUMU[s.durum].etiket}</Rozet> },
 ];
+
+const firmaMi = (d: unknown): d is SecilenFirma => typeof d === 'object' && d !== null && typeof (d as SecilenFirma).id === 'number' && typeof (d as SecilenFirma).ad === 'string';
 
 const ARSIV_SUTUNU: Sutun<Siparis> = {
   anahtar: 'arsivleyen',
@@ -74,6 +80,8 @@ export function SiparisListesi() {
     suzgecler: { ara: '', durum: '' as string },
     suzgecDegerleri: { durum: ['taslak', 'onayli', 'kapandi', 'iptal', 'arsiv'] },
     siralamaAlanlari: SIRALAMA_ALANLARI,
+    sayfaBoyu: SAYFA_BOYLARI[0],
+    sayfaBoyuSecenekleri: SAYFA_BOYLARI,
     adres: true,
   });
   const [arama, aramaYaz] = useState(liste.suzgecler.ara);
@@ -98,7 +106,7 @@ export function SiparisListesi() {
   // 3344: Logo'ya gidiş rozeti, görünen satırlar için tek istek.
   const logo = useLogoRozetleri('satis-siparisi', (siparisler.data?.satirlar ?? []).map((s) => s.id));
   const logoSutunu: Sutun<Siparis> = {
-    anahtar: 'logo', baslik: 'Logo', hucre: (s) => <LogoRozetHucresi bilgi={logo.durum(s.id)} hata={logo.hata} />,
+    anahtar: 'logo', baslik: 'Logo', suzgecsiz: true, hucre: (s) => <LogoRozetHucresi bilgi={logo.durum(s.id)} hata={logo.hata} />,
     csv: (s) => { const d = logo.durum(s.id); return d === null ? '' : LOGO_DURUM_ADI[d.durum]; },
   };
   // 3429-1 (B), 3429-2 (D): onaylı satırların aşaması ve termin riski, görünen sayfa için tek istek; okunamazsa rozet çizilmez, durum yine görünür.
@@ -125,6 +133,20 @@ export function SiparisListesi() {
   const kodlu = (siparisler.data?.satirlar ?? []).some((s) => s.firmaKodu !== null);
   const temel = SUTUNLAR.filter((k) => (fiyatGorur || k.anahtar !== 'tutar') && (!arsivde || k.anahtar !== 'durum') && (kodlu || k.anahtar !== 'firmaKodu'));
   const sutunlar = [...temel.map((k) => (k.anahtar === 'durum' ? durumSutunu : k)), logoSutunu, ...(arsivde ? [ARSIV_SUTUNU] : [])];
+  const izgara = useListeIzgarasi({
+    anahtar: 'satis-siparisleri', etiket: 'Satış siparişleri', sutunlar, satirlar: siparisler.data?.satirlar ?? [],
+    siralama: liste.siralama, siralamaDegistir: liste.siralamaDegistir, sayfaBoyu: liste.sayfaBoyu, sayfaBoyuDegistir: liste.sayfaBoyuDegistir,
+    gorunum: {
+      varsayilan: { ara: '', durum: '', firma: null as SecilenFirma | null },
+      simdiki: () => ({ ara: liste.suzgecler.ara, durum: liste.suzgecler.durum, firma }),
+      uygula: (d) => {
+        const ara = typeof d.ara === 'string' ? d.ara : '';
+        aramaYaz(ara);
+        liste.suzgecDegistir({ ara, durum: typeof d.durum === 'string' && (DURUMLAR as readonly string[]).includes(d.durum) && d.durum !== 'tumu' ? d.durum : '' });
+        firmaYaz(firmaMi(d.firma) ? d.firma : null);
+      },
+    },
+  });
 
   return (
     <section className="tc-sp">
@@ -138,6 +160,7 @@ export function SiparisListesi() {
           </span>
         )}
       >
+        {izgara.gorunumler}
         {!fiyatGorur && <KilitliSutunNotu ne="Tutar sütunu" yetki={YETKI_ADI.siparisFiyati} />}
         <Sekmeler
           etiket="Sipariş durumu"
@@ -145,7 +168,7 @@ export function SiparisListesi() {
           secili={sekme}
           sec={(d) => liste.suzgecDegistir({ durum: d === 'tumu' ? '' : d })}
         />
-        <div className="tc-sp-arac">
+        <div className="tc-sp-arac tc-sp-liste-arac">
           <Girdi
             etiket="Ara"
             type="search"
@@ -154,26 +177,25 @@ export function SiparisListesi() {
             onChange={(o) => aramaYaz(o.target.value)}
             autoComplete="off"
           />
-          <FirmaSecici
-            etiket="Firma"
-            bosSecenek="Tüm firmalar"
-            deger={firma}
-            degistir={(f) => { firmaYaz(f); liste.sayfaDegistir(1); }}
-          />
+          <FirmaSuzgeci deger={firma} degistir={(f) => { firmaYaz(f); liste.sayfaDegistir(1); }} />
         </div>
+        {izgara.suzgecNotu}
         {siparisler.isError ? (
           <DurumKutusu durum="hata" mesaj={hataIletisi(siparisler.error, 'Siparişler alınamadı')} yenile={() => { void siparisler.refetch(); }} />
         ) : (
           <Tablo
             etiket="Satış siparişleri"
             sutunlar={sutunlar}
-            satirlar={siparisler.data?.satirlar ?? []}
+            satirlar={izgara.satirlar}
+            kip="kaydir"
+            izgara={izgara.izgara}
+            arac={izgara.arac}
             satirAnahtari={(s) => s.id}
             satirSec={(s) => { void gezin(`/siparisler/${s.id}`); }}
             mesgul={siparisler.isPending}
-            bosMesaj={siparisler.isPending ? 'Yükleniyor' : arsivde ? 'Arşivde sipariş yok.' : suzulu ? 'Bu süzgece uyan sipariş yok.' : 'Henüz satış siparişi yok.'}
-            bosEylem={siparisler.isPending ? undefined : suzulu
-              ? <Dugme simge="x" onClick={() => { liste.suzgecleriTemizle(); firmaYaz(null); }}>Süzgeci temizle</Dugme>
+            bosMesaj={siparisler.isPending ? 'Yükleniyor' : izgara.suzgecli ? 'Süzgeç satırına uyan sipariş yok.' : arsivde ? 'Arşivde sipariş yok.' : suzulu ? 'Bu süzgece uyan sipariş yok.' : 'Henüz satış siparişi yok.'}
+            bosEylem={siparisler.isPending ? undefined : suzulu || izgara.suzgecli
+              ? <Dugme simge="x" onClick={() => { liste.suzgecleriTemizle(); aramaYaz(''); firmaYaz(null); izgara.suzgecTemizle(); }}>Süzgeci temizle</Dugme>
               : yazabilir && <Dugme simge="plus" onClick={() => { void gezin('/siparisler/yeni'); }}>Yeni sipariş</Dugme>}
             siralama={liste.siralama}
             siralamaDegistir={liste.siralamaDegistir}

@@ -91,6 +91,10 @@ describe('3829 Satış RFQ', () => {
     expect(satir.getByText('Deneme Musteri A')).toBeTruthy();
     expect(satir.getByText('Taslak')).toBeTruthy();
     expect(satir.getByText('10.01.2099')).toBeTruthy();
+    // 3903-2: müşterinin RFQ numarası ayrı sütun; liste veri ızgarasıdır.
+    expect(screen.getByRole('columnheader', { name: 'Müşteri RFQ no' })).toBeTruthy();
+    expect(satir.getByText('ORN-MRFQ-77')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'RFQ sütunu' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Yeni RFQ' })).toBeNull();
     expect(screen.getByRole('tablist', { name: 'RFQ durumu' })).toBeTruthy();
   });

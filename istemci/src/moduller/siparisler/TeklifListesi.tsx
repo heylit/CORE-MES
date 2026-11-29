@@ -8,8 +8,9 @@ import {
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { sorguMetni, useListeDurumu } from '../../ortak/veri/liste-durumu.ts';
 import { anahtarlar } from './anahtarlar.ts';
-import { FirmaSecici, type SecilenFirma } from './FirmaSecici.tsx';
+import type { SecilenFirma } from './FirmaSecici.tsx';
 import { TEKLIF_ARSIV_NEDENI, TEKLIF_DURUMU, TEKLIF_SEKMELERI, tarihMetni, zamanMetni, type TeklifSekmesi } from './gorunum.ts';
+import { FirmaSuzgeci, SAYFA_BOYLARI, useListeIzgarasi } from './liste-izgarasi.tsx';
 import { useYazabilir } from './yazma.ts';
 import './siparisler.css';
 
@@ -21,10 +22,12 @@ const SUTUNLAR: Sutun<Teklif>[] = [
     anahtar: 'no',
     baslik: 'Teklif',
     sirala: true,
+    sabit: 'sol',
+    csv: (t) => `${t.no} · ${t.baslik}`,
     hucre: (t) => (
       <span className="tc-sp-ad">
-        <strong>{t.baslik}</strong>
-        <span className="tc-sp-soluk mono">{t.no}</span>
+        <strong className="tc-sp-uzun">{t.baslik}</strong>
+        <span className="tc-sp-soluk mono tc-sp-kod">{t.no}</span>
       </span>
     ),
   },
@@ -33,10 +36,12 @@ const SUTUNLAR: Sutun<Teklif>[] = [
   { anahtar: 'istenen', baslik: 'İstenen teslim', kirilmaz: true, hucre: (t) => tarihMetni(t.istenenTarih) },
   { anahtar: 'surum', baslik: 'Son sürüm', kirilmaz: true, hucre: (t) => (t.sonSurumNo === null ? '—' : `Sürüm ${t.sonSurumNo}`) },
   { anahtar: 'olusturma', baslik: 'Açılış', sirala: true, kirilmaz: true, hucre: (t) => tarihMetni(t.olusturma) },
-  { anahtar: 'durum', baslik: 'Durum', hucre: (t) => <Rozet ton={TEKLIF_DURUMU[t.durum].ton}>{TEKLIF_DURUMU[t.durum].etiket}</Rozet> },
+  { anahtar: 'durum', baslik: 'Durum', hucre: (t) => <Rozet ton={TEKLIF_DURUMU[t.durum].ton}>{TEKLIF_DURUMU[t.durum].etiket}</Rozet>, csv: (t) => TEKLIF_DURUMU[t.durum].etiket },
 ];
 
 // 3275 a: 1280'de tablo sığsın diye neden ve arşivleyen tek sütunda; arşiv sekmesinde firma kodu düşer.
+const firmaMi = (d: unknown): d is SecilenFirma => typeof d === 'object' && d !== null && typeof (d as SecilenFirma).id === 'number' && typeof (d as SecilenFirma).ad === 'string';
+
 const ARSIV_SUTUNU: Sutun<Teklif> = {
   anahtar: 'arsiv',
   baslik: 'Arşiv',
@@ -57,6 +62,8 @@ export function TeklifListesi() {
     suzgecler: { ara: '', durum: '' as string },
     suzgecDegerleri: { durum: ['yeni', 'onay-bekliyor', 'verildi', 'revizyon', 'kabul', 'red', 'siparis', 'arsiv'] },
     siralamaAlanlari: SIRALAMA_ALANLARI,
+    sayfaBoyu: SAYFA_BOYLARI[0],
+    sayfaBoyuSecenekleri: SAYFA_BOYLARI,
     adres: true,
   });
   const [arama, aramaYaz] = useState(liste.suzgecler.ara);
@@ -82,9 +89,23 @@ export function TeklifListesi() {
   // listesi tanımlı olmayan kurulumda boş sütun müşterinin kodu eksikmiş gibi okunuyordu.
   const kodlu = (teklifler.data?.satirlar ?? []).some((t) => t.firmaKodu !== null);
   const sutunlar: Sutun<Teklif>[] = [...(arsivde || !kodlu ? SUTUNLAR.filter((x) => x.anahtar !== 'firmaKodu') : SUTUNLAR), {
-    anahtar: 'logo', baslik: 'Logo', hucre: (t) => <LogoRozetHucresi bilgi={logo.durum(t.id)} hata={logo.hata} />,
+    anahtar: 'logo', baslik: 'Logo', suzgecsiz: true, hucre: (t) => <LogoRozetHucresi bilgi={logo.durum(t.id)} hata={logo.hata} />,
     csv: (t) => { const d = logo.durum(t.id); return d === null ? '' : LOGO_DURUM_ADI[d.durum]; },
   }, ...(arsivde ? [ARSIV_SUTUNU] : [])];
+  const izgara = useListeIzgarasi({
+    anahtar: 'teklifler', etiket: 'Teklifler', sutunlar, satirlar: teklifler.data?.satirlar ?? [],
+    siralama: liste.siralama, siralamaDegistir: liste.siralamaDegistir, sayfaBoyu: liste.sayfaBoyu, sayfaBoyuDegistir: liste.sayfaBoyuDegistir,
+    gorunum: {
+      varsayilan: { ara: '', durum: '', firma: null as SecilenFirma | null },
+      simdiki: () => ({ ara: liste.suzgecler.ara, durum: liste.suzgecler.durum, firma }),
+      uygula: (d) => {
+        const ara = typeof d.ara === 'string' ? d.ara : '';
+        aramaYaz(ara);
+        liste.suzgecDegistir({ ara, durum: typeof d.durum === 'string' && (DURUMLAR as readonly string[]).includes(d.durum) && d.durum !== 'tumu' ? d.durum : '' });
+        firmaYaz(firmaMi(d.firma) ? d.firma : null);
+      },
+    },
+  });
 
   return (
     <section className="tc-sp">
@@ -98,13 +119,14 @@ export function TeklifListesi() {
           </span>
         )}
       >
+        {izgara.gorunumler}
         <Sekmeler
           etiket="Teklif durumu"
           sekmeler={TEKLIF_SEKMELERI}
           secili={sekme}
           sec={(d) => liste.suzgecDegistir({ durum: d === 'tumu' ? '' : d })}
         />
-        <div className="tc-sp-arac">
+        <div className="tc-sp-arac tc-sp-liste-arac">
           <Girdi
             etiket="Ara"
             type="search"
@@ -113,24 +135,23 @@ export function TeklifListesi() {
             onChange={(o) => aramaYaz(o.target.value)}
             autoComplete="off"
           />
-          <FirmaSecici
-            etiket="Firma"
-            bosSecenek="Tüm firmalar"
-            deger={firma}
-            degistir={(f) => { firmaYaz(f); liste.sayfaDegistir(1); }}
-          />
+          <FirmaSuzgeci deger={firma} degistir={(f) => { firmaYaz(f); liste.sayfaDegistir(1); }} />
         </div>
+        {izgara.suzgecNotu}
         {teklifler.isError ? (
           <DurumKutusu durum="hata" mesaj={hataIletisi(teklifler.error, 'Teklifler alınamadı')} yenile={() => { void teklifler.refetch(); }} />
         ) : (
           <Tablo
             etiket="Teklifler"
             sutunlar={sutunlar}
-            satirlar={teklifler.data?.satirlar ?? []}
+            satirlar={izgara.satirlar}
+            kip="kaydir"
+            izgara={izgara.izgara}
+            arac={izgara.arac}
             satirAnahtari={(t) => t.id}
             satirSec={(t) => { void gezin(`/siparisler/teklifler/${t.id}`); }}
             mesgul={teklifler.isPending}
-            bosMesaj={teklifler.isPending ? 'Yükleniyor' : arsivde ? 'Arşivde teklif yok.' : 'Bu süzgece uyan teklif yok.'}
+            bosMesaj={teklifler.isPending ? 'Yükleniyor' : izgara.suzgecli ? 'Süzgeç satırına uyan teklif yok.' : arsivde ? 'Arşivde teklif yok.' : 'Bu süzgece uyan teklif yok.'}
             siralama={liste.siralama}
             siralamaDegistir={liste.siralamaDegistir}
             {...(teklifler.data
