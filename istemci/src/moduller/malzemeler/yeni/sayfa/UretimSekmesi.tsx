@@ -1,9 +1,13 @@
+import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { EMIR_TURU_ADLARI } from '#paylasilan/sozlesme/emir-turleri.ts';
 import type { UrunRevizyonlariCevabi } from '#paylasilan/sozlesme/rota.ts';
-import { DurumKutusu, GitBaglantisi, Kart, Rozet, Tablo, type RozetTonu, type Sutun } from '../../../../ortak/arayuz/index.ts';
+import { URETIM_EMRI_YAZMA_ISLEMLERI } from '#paylasilan/islemler.ts';
+import type { ADIMLI_OKUMA_ISLEMLERI as SUNUCUDAKI_LISTE, AdimliEmirOzeti, AdimliListeCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
+import { DurumKutusu, GitBaglantisi, IsaretKutusu, Kart, Rozet, Tablo, type RozetTonu, type Sutun } from '../../../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../../../ortak/veri/api.ts';
 import { useYetki } from '../../../../ortak/veri/yetki.ts';
+import { EMIR_DURUMU } from '#paylasilan/sozlesme/emir-durumu.ts';
 
 type Revizyon = UrunRevizyonlariCevabi['revizyonlar'][number];
 type RotaSatiri = UrunRevizyonlariCevabi['rotalar'][number] & { yururlukte: Revizyon | null; acik: Revizyon | null };
@@ -28,14 +32,38 @@ const SUTUNLAR: readonly Sutun<RotaSatiri>[] = [
   },
 ];
 
-// Sekmeyi Reçete ve Rota'yı okuyan görür (o modülün okuma işlemleri; ekran gizler, uç kendi listesiyle denetler).
+const ROTA_OKUMA = ['sayfa.recete-rota', 'recete-rota.oku', 'recete-rota.yaz'] as const;
+// Emir listesi ucunun okuma kümesi; tip sunucudaki listeye bağlar (istemci sözleşmeden değer ithal etmez).
+const ADIMLI_OKUMA_ISLEMLERI: typeof SUNUCUDAKI_LISTE = ['sayfa.uretim-emirleri', 'sayfa.rota', ...URETIM_EMRI_YAZMA_ISLEMLERI, 'uretim-emirleri.fason', 'plan.yaz'];
+
+const EMIR_SUTUNLARI: readonly Sutun<AdimliEmirOzeti>[] = [
+  { anahtar: 'no', baslik: 'Emir', mono: true, kirilmaz: true, hucre: (e) => <GitBaglantisi to={`/uretim-emirleri/${String(e.id)}`}>{e.emirNo}</GitBaglantisi> },
+  { anahtar: 'adet', baslik: 'Adet', hizala: 'sag', hucre: (e) => e.adet.toLocaleString('tr-TR') },
+  { anahtar: 'ilerleme', baslik: 'Adım', kirilmaz: true, kartta: true, hucre: (e) => (e.adimSayisi === 0 ? '—' : `${String(e.tamamAdim)} / ${String(e.adimSayisi)}`) },
+  { anahtar: 'teslim', baslik: 'Teslim', kirilmaz: true, hucre: (e) => tarih(e.teslim) },
+  { anahtar: 'durum', baslik: 'Durum', hucre: (e) => <Rozet ton={EMIR_DURUMU[e.durum].ton}>{EMIR_DURUMU[e.durum].etiket}</Rozet> },
+];
+
+// Sekmeyi Reçete ve Rota'yı ya da üretim emirlerini okuyan görür (o modüllerin okuma işlemleri; ekran gizler, uçlar kendi listesiyle denetler).
 export function useRotaOkur(): boolean {
-  return useYetki().herhangi('sayfa.recete-rota', 'recete-rota.oku', 'recete-rota.yaz');
+  return useYetki().herhangi(...ROTA_OKUMA, ...ADIMLI_OKUMA_ISLEMLERI);
 }
 
-// Malzeme sayfasının Üretim sekmesi (3839): ürünün rotaları, yürürlükteki ve açık revizyonu; Ürün ve rotalar ekranıyla aynı uç
-// (modül kat kuralı gereği ekran burada, veri rota modülünün ucundan). Düzenleme yalnız Reçete ve Rota'da; üretim emirleri sunucu ucuyla gelir.
+// Malzeme sayfasının Üretim sekmesi (3839, 3855): ürünün rotaları (Ürün ve rotalar ekranıyla aynı uç) ve üretim emirleri (emir listesinin
+// ucu, kart no süzgeciyle). Modül kat kuralı gereği ekran burada, veri kendi modülünün ucundan; düzenleme kendi ekranlarında.
 export function UretimSekmesi({ urunId }: { urunId: number }) {
+  const y = useYetki();
+  const rotaOkur = y.herhangi(...ROTA_OKUMA);
+  const emirOkur = y.herhangi(...ADIMLI_OKUMA_ISLEMLERI);
+  return (
+    <>
+      {rotaOkur && <Rotalar urunId={urunId} />}
+      {emirOkur && <Emirler urunId={urunId} />}
+    </>
+  );
+}
+
+function Rotalar({ urunId }: { urunId: number }) {
   const s = useQuery({ queryKey: ['malzemeler', 'sayfa', 'rota', urunId], queryFn: () => api.get<UrunRevizyonlariCevabi>(`/rota/urunler/${String(urunId)}`) });
   if (s.isPending) return <DurumKutusu durum="yukleniyor" />;
   if (s.isError) return <DurumKutusu durum="hata" mesaj={hataIletisi(s.error, 'Rotalar alınamadı')} yenile={() => { void s.refetch(); }} />;
@@ -50,6 +78,23 @@ export function UretimSekmesi({ urunId }: { urunId: number }) {
   return (
     <Kart baslik="Rotalar" simge="route" sag={<GitBaglantisi to="/recete-rota/schema">Reçete ve Rota'da aç</GitBaglantisi>}>
       <Tablo etiket="Rotalar" sutunlar={SUTUNLAR} satirlar={satirlar} satirAnahtari={(r) => r.id} bosMesaj="Bu ürünün rotası yok." />
+    </Kart>
+  );
+}
+
+// Açık emirler önce; biten ve iptal emirler "Bitenler de" ile aynı uçtan (kapsam=hepsi) gelir.
+function Emirler({ urunId }: { urunId: number }) {
+  const [hepsi, hepsiYaz] = useState(false);
+  const s = useQuery({
+    queryKey: ['malzemeler', 'sayfa', 'emirler', urunId, hepsi],
+    queryFn: () => api.get<AdimliListeCevabi>(`/adimli-emirler?malzemeNo=${String(urunId)}${hepsi ? '&kapsam=hepsi' : ''}`),
+  });
+  return (
+    <Kart baslik="Üretim emirleri" simge="list" sag={<GitBaglantisi to="/uretim-emirleri">Üretim emirlerinde aç</GitBaglantisi>}>
+      <IsaretKutusu etiket="Bitenler de" checked={hepsi} onChange={(e) => { hepsiYaz(e.target.checked); }} />
+      {s.isPending ? <DurumKutusu durum="yukleniyor" />
+        : s.isError ? <DurumKutusu durum="hata" mesaj={hataIletisi(s.error, 'Üretim emirleri alınamadı')} yenile={() => { void s.refetch(); }} />
+        : <Tablo etiket="Üretim emirleri" sutunlar={EMIR_SUTUNLARI} satirlar={s.data.emirler} satirAnahtari={(e) => e.id} bosMesaj={hepsi ? 'Bu ürünün üretim emri yok.' : 'Bu ürünün açık üretim emri yok.'} />}
     </Kart>
   );
 }
