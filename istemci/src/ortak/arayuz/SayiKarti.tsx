@@ -10,6 +10,10 @@ const SAYI_YALIN = /^[₺$€]?%?[-+]?\d[\d.,]*%?$/u;
 
 export type SayiTonu = 'bilgi' | 'uyari' | 'hata';
 
+// Tutar tek satırdır (3915); dar kartta uzun tutar ("₺10.440.000") taşmasın diye harf sayısına göre küçülür. Kap sorgusu
+// kullanılmaz: kartın genişliğini içerikten koparır.
+const sayiUzunlugu = (s: string): '1' | '2' | undefined => (s.length > 13 ? '2' : s.length > 10 ? '1' : undefined);
+
 interface Ozellikler {
   baslik: string;
   simge: SimgeAdi;
@@ -40,7 +44,7 @@ export function SayiKarti({ baslik, simge, sayi, metin, altMetin, yol, ton = 'bi
       <span className="tc-sayi-simge" aria-hidden="true"><Simge ad={simge} /></span>
       <span className="tc-sayi-govde">
         <span className="tc-sayi-baslik">{baslik}</span>
-        <span className="tc-sayi-deger" data-sayisal={sayisal && !bos ? '' : undefined} data-bos={bos ? '' : undefined}>
+        <span className="tc-sayi-deger" data-sayisal={sayisal && !bos ? '' : undefined} data-uzun={sayisal && !bos ? sayiUzunlugu(bolunmus?.[1] ?? deger) : undefined} data-bos={bos ? '' : undefined}>
           {bos ? (
             <>
               <span className="tc-sayi-tire" aria-hidden="true">—</span>

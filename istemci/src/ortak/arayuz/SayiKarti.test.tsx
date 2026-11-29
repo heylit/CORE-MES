@@ -17,6 +17,13 @@ const ciz = (ozellik: Partial<Parameters<typeof SayiKarti>[0]>) =>
   );
 
 describe('SayiKarti', () => {
+  // 3915: tutar tek satırdır; uzun tutar harf sayısıyla küçülür, birim ayrılsa da yalnız sayı sayılır.
+  it('uzun tutar küçülür: 10 harfe kadar tam boy, 11-13 bir kademe, 14 ve üstü iki kademe', () => {
+    const uzunluk = (metin: string) => { const { container, unmount } = ciz({ metin }); const d = container.querySelector('.tc-sayi-deger')!.getAttribute('data-uzun'); unmount(); return d; };
+    expect([uzunluk('₺1.044.000'), uzunluk('₺10.440.000'), uzunluk('₺104.400.000'), uzunluk('₺104.400.000,50'), uzunluk('104.400.000 adet'), uzunluk('Gece vardiyası uzun metin')])
+      .toEqual([null, '1', '1', '2', '1', null]);
+  });
+
   it('yolu olan kart baglantidir; adi baslik, sayi ve alt metindir; tiklayinca sayfaya gider', () => {
     ciz({ sayi: 1234, altMetin: 'En az miktarın altında', yol: '/stok' });
     const bag = screen.getByRole('link');

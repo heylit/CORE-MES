@@ -21,10 +21,14 @@ a.tc-sayi-karti:focus-visible { outline: 2px solid var(--c); outline-offset: 2px
 /* Yazı özeti (vardiya adı) önceki boyunda kalır. Sayı kalın ve büyüktür, rakamlar eşit genişliktedir ki yan yana kartlar
    hizalı okunsun (kart 2155, karar 2). Boy sabittir: kart genişliğine bağlanırsa dar ızgarada başlık harf harf kırılır. */
 .tc-sayi-deger { font-size: var(--yazi-l); font-weight: 700; line-height: 1.1; overflow-wrap: anywhere; }
+/* Tutar ("₺65.200") rakam arasından bölünmez (3915): gövde simgenin yanına sığmazsa simgenin altına iner. */
 .tc-sayi-deger[data-sayisal] {
   font-family: var(--font-ana); font-size: var(--sayi-dev); font-weight: 800; font-stretch: var(--genislik-dar); line-height: .95;
-  font-variant-numeric: tabular-nums; letter-spacing: -0.01em;
+  font-variant-numeric: tabular-nums; letter-spacing: -0.01em; overflow-wrap: normal; white-space: nowrap;
 }
+.tc-sayi-govde:has(> .tc-sayi-deger[data-sayisal]) { min-width: auto; }
+.tc-sayi-deger[data-sayisal][data-uzun="1"] { font-size: calc(var(--sayi-dev) * 0.75); }
+.tc-sayi-deger[data-sayisal][data-uzun="2"] { font-size: calc(var(--sayi-dev) * 0.55); }
 .tc-sayi-okunan { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .tc-sayi-birim { font-size: var(--sayi-birim); font-weight: 600; letter-spacing: 0; color: var(--muted); }
 .tc-sayi-karti[data-ton] .tc-sayi-deger { color: var(--c); }
