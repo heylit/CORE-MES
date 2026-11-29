@@ -3,6 +3,8 @@
 .tc-sh-ust { display: flex; flex-wrap: wrap; align-items: end; gap: var(--b-3); }
 .tc-sh-model { min-inline-size: 0; flex: 1 1 calc(var(--b-6) * 8); }
 .tc-sh-govde { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--b-3); align-items: start; }
+/* Başka sekme açıkken 3B paneli görünmez ama yerleşimi kalır: WebGL tuvali çizmeye devam eder (display: none tuvali sıfırlayabilir). */
+.tc-sh-govde[hidden] { display: grid; visibility: hidden; block-size: 0; overflow: hidden; }
 .tc-sh-sol { display: grid; gap: var(--b-2); min-inline-size: 0; }
 .tc-sh-kutu { position: relative; min-inline-size: 0; }
 .tc-sh-sahne {
