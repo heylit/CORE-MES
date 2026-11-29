@@ -19,6 +19,14 @@ test('her genişlikte tablo kalır; Malzeme sütunu yana kayarken yerinde, sayfa
   if (kayar > 0) expect(Math.abs(((await malzeme.boundingBox())?.x ?? -999) - once), 'Malzeme başlığı yerinde').toBeLessThanOrEqual(1);
   const tasan = await k.evaluate((el) => [...el.querySelectorAll('tbody td[data-sutun="malzeme"]')].filter((td) => td.scrollWidth > td.clientWidth).length);
   expect(tasan, 'Malzeme hücresi içeriğini taşırmaz').toBe(0);
+  // 3934: Grupla seçimi seçili metni kesmez (sığmazsa kendi satırına iner).
+  const grupla = await page.locator('.tc-mk-grupla select').evaluate((el: HTMLSelectElement) => {
+    const st = getComputedStyle(el);
+    const c = document.createElement('canvas').getContext('2d')!;
+    c.font = st.font;
+    return { yer: el.clientWidth - Number.parseFloat(st.paddingLeft) - Number.parseFloat(st.paddingRight), metin: c.measureText(el.selectedOptions[0]?.text ?? '').width };
+  });
+  expect(grupla.yer, 'Grupla metni sığar').toBeGreaterThanOrEqual(grupla.metin);
   expect((await tasmaOlc(page)).belge, 'yatay taşma').toBeLessThanOrEqual(0);
   expect(ag.hatalar).toEqual([]);
 });
