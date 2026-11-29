@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import type { Konum, KonumAcGovdesi, KonumlarCevabi } from '#paylasilan/sozlesme/stok.ts';
-import { Dugme, DurumKutusu, Girdi, Kart, Pencere, Secim, Sekmeler, Tablo, type Sutun } from '../../ortak/arayuz/index.ts';
+import { Dugme, DurumKutusu, Girdi, Kart, Pencere, Secim, Sekmeler, type Sutun } from '../../ortak/arayuz/index.ts';
 import { api } from '../../ortak/veri/api.ts';
 import { sorguMetni, useListeDurumu } from '../../ortak/veri/liste-durumu.ts';
 import { anahtarlar } from './anahtarlar.ts';
@@ -12,6 +12,7 @@ import { SayfaBasi, hataMetni, useIslem, useStokKomutu } from './ortak.tsx';
 import { EtiketMerkeziDugmesi } from './Etiketler.tsx';
 import { ZeminIzgarasi } from './ZeminIzgarasi.tsx';
 import { KonumMalzemeleri } from './KonumMalzemeleri.tsx';
+import { StokIzgarasi } from './StokIzgarasi.tsx';
 import './stok.css';
 
 // Fason kutuları (K-080 c): fasona giden yarı mamul burada durur; hizmet siparişinin mal kabulü gideni buradan düşer.
@@ -22,7 +23,7 @@ function FasonKutulari({ ac }: { ac: (() => void) | null }) {
     <Kart baslik="Fason kutuları" sag={ac && <Dugme simge="plus" onClick={ac}>Fason kutusu aç</Dugme>}>
       <p className="tc-stok-not">Fasona giden yarı mamul kutusuna taşınır. Dönüşte hizmet siparişinin mal kabulü dönen malzemeyi stoğa alır, gideni buradan düşer.</p>
       {l.isError ? <DurumKutusu durum="hata" mesaj={hataMetni(l.error)} yenile={() => void l.refetch()} /> : (
-        <Tablo etiket="Fason kutuları" kip="kaydir" sutunlar={SUTUNLAR.filter((x) => x.anahtar !== 'tur' && x.anahtar !== 'sayim')} satirlar={l.data?.satirlar ?? []} satirAnahtari={(k) => k.id}
+        <StokIzgarasi anahtar="stok:fason-kutulari" etiket="Fason kutuları" sutunlar={SUTUNLAR.filter((x) => x.anahtar !== 'tur' && x.anahtar !== 'sayim')} satirlar={l.data?.satirlar ?? []} satirAnahtari={(k) => k.id}
           mesgul={l.isPending} satirSec={(k) => { void yonlendir(`/stok/konumlar/${k.id}`); }} bosMesaj="Fason kutusu yok." />
       )}
     </Kart>
@@ -75,10 +76,12 @@ export function Konumlar() {
       {gorunum === 'malzemeler' && <KonumMalzemeleri />}
       {gorunum === 'fason' && <FasonKutulari ac={tanimlar ? () => setAc('fason') : null} />}
       {gorunum === 'liste' && <>
-      <Kart sag={<><EtiketMerkeziDugmesi tur="konum" simge="scan" idler={(l.data?.satirlar ?? []).map((k) => k.id)}>Sayfanın etiketleri</EtiketMerkeziDugmesi><Secim etiket="Tür" value={liste.suzgecler.tur} onChange={(e) => liste.suzgecDegistir({ tur: e.target.value as '' })} secenekler={KONUM_TURLERI.map((t) => ({ deger: t, baslik: KONUM_ETIKETI[t] }))} bosSecenek="Hepsi" /></>}>
+      <Kart sag={<><EtiketMerkeziDugmesi tur="konum" simge="scan" idler={(l.data?.satirlar ?? []).map((k) => k.id)}>Sayfanın etiketleri</EtiketMerkeziDugmesi></>}>
         {l.isError ? <DurumKutusu durum="hata" mesaj={hataMetni(l.error)} yenile={() => void l.refetch()} /> : (
-          <Tablo etiket="Konumlar" kip="kaydir" sutunlar={sutunlar} satirlar={l.data?.satirlar ?? []} satirAnahtari={(k) => k.id} mesgul={l.isPending}
+          <StokIzgarasi anahtar="stok:konumlar" sayfali etiket="Konumlar" sutunlar={sutunlar} satirlar={l.data?.satirlar ?? []} satirAnahtari={(k) => k.id} mesgul={l.isPending}
             satirSec={(k) => { void yonlendir(`/stok/konumlar/${k.id}`); }} siralama={liste.siralama} siralamaDegistir={liste.siralamaDegistir} bosMesaj="Konum yok."
+            arac={{ sag: <Secim etiket="Tür" value={liste.suzgecler.tur} onChange={(e) => liste.suzgecDegistir({ tur: e.target.value as '' })} secenekler={KONUM_TURLERI.map((t) => ({ deger: t, baslik: KONUM_ETIKETI[t] }))} bosSecenek="Hepsi" /> }}
+            gorunumler={{ hazir: [{ ad: 'Tümü', deger: '', etkin: liste.suzgecler.tur === '' }], simdiki: () => liste.suzgecler.tur, uygula: (d) => { if (d === '' || KONUM_TURLERI.includes(d as (typeof KONUM_TURLERI)[number])) liste.suzgecDegistir({ tur: d as '' }); } }}
             {...(l.data ? { sayfalama: { sayfa: l.data.sayfa, sayfaBoyu: l.data.sayfaBoyu, toplam: l.data.toplam, degistir: liste.sayfaDegistir } } : {})} />
         )}
       </Kart>

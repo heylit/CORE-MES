@@ -1,16 +1,17 @@
 import { stokDegeriCevabi } from '#paylasilan/sozlesme/stok.ts';
 import { expect, test } from './ortak.ts';
 
-// Telefonda ortak tablo araç çubuğu: süzgeç çipleri tek satırda yana kayar, sağ kenar solar; yazı alanı iOS'u büyütmez.
+// Telefonda liste üstü: görünüm sekmeleri tek satırda yana kayar, sağ kenar solar; yazı alanı iOS'u büyütmez.
 test.use({ hesap: 'ornek.depo' });
 
-test('Telefon: süzgeç çipleri tek satır, yana kayar; arama yazısı 16 px altına inmez', async ({ page, ag, ac }) => {
+test('Telefon: görünüm sekmeleri tek satır, yana kayar; arama yazısı 16 px altına inmez', async ({ page, ag, ac }) => {
   test.skip((page.viewportSize()?.width ?? 0) >= 768, 'yalnız telefon genişliği');
   await ac('/stok/malzemeler');
-  const grup = page.getByRole('group', { name: 'Durum' });
+  // 3911 b: durum süzgeci Stok Merkezi ızgarasının görünüm sekmesidir.
+  const grup = page.getByRole('group', { name: 'Malzeme stokları görünümleri' });
   await expect(grup).toBeVisible();
   const satir = await grup.evaluate((e) => {
-    const kutu = e.closest('.tc-tablo-cipler') ?? e;
+    const kutu = e.querySelector('.tc-gorunumler-liste') ?? e;
     const s = getComputedStyle(kutu);
     const ustler = new Set([...kutu.querySelectorAll('button')].map((b) => Math.round(b.getBoundingClientRect().top)));
     return { sarma: s.flexWrap, tasma: s.overflowX, maske: s.maskImage, satirSayisi: ustler.size };
@@ -18,7 +19,7 @@ test('Telefon: süzgeç çipleri tek satır, yana kayar; arama yazısı 16 px al
   expect(satir.sarma).toBe('nowrap');
   expect(satir.tasma).toBe('auto');
   expect(satir.maske, 'sağ kenar solmuyor').toContain('linear-gradient');
-  expect(satir.satirSayisi, 'çipler alt satıra indi').toBe(1);
+  expect(satir.satirSayisi, 'sekmeler alt satıra indi').toBe(1);
   const arama = page.getByRole('searchbox').first();
   await expect(arama).toBeVisible();
   expect(await arama.evaluate((e) => parseFloat(getComputedStyle(e).fontSize))).toBeGreaterThanOrEqual(16);

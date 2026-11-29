@@ -50,7 +50,7 @@ describe('Konumdaki malzemeler (2224)', () => {
     expect(within(satirlar[1]!).getByText('Deneme sac')).toBeTruthy();
     expect(within(satirlar[1]!).getByText('3 gün')).toBeTruthy();
     expect(satirlar[2]!.querySelector('[data-baslik="Bu konumda"]')?.textContent).toBe('—');
-    fireEvent.change(screen.getByLabelText('Tür'), { target: { value: 'kabul' } });
+    fireEvent.change(screen.getByRole('combobox', { name: 'Tür' }), { target: { value: 'kabul' } });
     await waitFor(() => expect(istekler.some((i) => i.yol.startsWith('/stok/konum-malzemeleri') && i.yol.includes('tur=kabul'))).toBe(true));
   });
 

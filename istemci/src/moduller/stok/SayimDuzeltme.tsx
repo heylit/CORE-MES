@@ -15,6 +15,7 @@ import { miktarGirdisi, miktarMetni, SAYIM_KAYNAGI, SIFIRLAMA_NEDENI, zamanMetni
 import { MalzemeSecici, useMalzemeOzeti } from './MalzemeSecici.tsx';
 import { hataMetni, korumaliPost, SayfaBasi, useIslem, useStokKomutu } from './ortak.tsx';
 import { farkMetni, SayimOnayPaneli } from './SayimOnaylari.tsx';
+import { StokIzgarasi } from './StokIzgarasi.tsx';
 import './stok.css';
 
 type SekmeAnahtari = 'say' | 'sifirla' | 'onay' | 'gecmis';
@@ -222,7 +223,7 @@ function SonDuzeltmeler() {
       {l.isError && <DurumKutusu durum="hata" mesaj={hataMetni(l.error)} yenile={() => void l.refetch()} />}
       {l.data && (
         <>
-          <Tablo etiket="Son düzeltmeler" kip="kaydir" sutunlar={sutunlar} satirlar={l.data.satirlar} satirAnahtari={(h) => h.hareketId} bosMesaj="Bu dönemde sayım düzeltmesi yok." />
+          <StokIzgarasi anahtar="stok:son-duzeltmeler" etiket="Son düzeltmeler" sutunlar={sutunlar} satirlar={l.data.satirlar} satirAnahtari={(h) => h.hareketId} bosMesaj="Bu dönemde sayım düzeltmesi yok." />
           {l.data.kesildi && <p className="tc-stok-not">İlk 500 satır gösteriliyor; daha eskiler için Hareketler sayfasını kullanın.</p>}
         </>
       )}

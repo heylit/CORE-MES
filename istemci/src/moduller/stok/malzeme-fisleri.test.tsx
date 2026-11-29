@@ -38,7 +38,7 @@ describe('Malzeme fişleri', () => {
       expect(tablo.closest('.tc-tablo-kap')?.hasAttribute('data-kaydir')).toBe(true);
       expect(within(tablo).getByRole('columnheader', { name: 'Belge no' }).classList.contains('tc-tablo-sabit-sol')).toBe(true);
     }
-    fireEvent.click(screen.getByRole('tab', { name: 'Fire' }));
+    fireEvent.click(within(screen.getByRole('group', { name: 'Belgeler görünümleri' })).getByRole('button', { name: 'Fire' }));
     await waitFor(() => expect(istekler.some((i) => i.yol.includes('tur=fire'))).toBe(true));
     fireEvent.change(screen.getByRole('combobox', { name: /Logo durumu/ }), { target: { value: 'hata' } });
     await waitFor(() => expect(istekler.some((i) => i.yol.includes('logoDurumu=hata'))).toBe(true));
@@ -55,7 +55,7 @@ describe('Malzeme fişleri', () => {
     expect((await screen.findByRole('link', { name: 'MK-000031' })).getAttribute('href')).toBe('/stok/mal-kabul/31');
     expect(screen.getByRole('link', { name: 'UE-2026-0012' }).getAttribute('href')).toBe('/stok/malzeme-fisleri/31');
     expect(screen.getByText('İrsaliye IRS-DNM-1')).toBeTruthy();
-    fireEvent.click(screen.getByRole('tab', { name: 'Mal kabul' }));
+    fireEvent.click(within(screen.getByRole('group', { name: 'Belgeler görünümleri' })).getByRole('button', { name: 'Mal kabul' }));
     await waitFor(() => expect(istekler.some((i) => i.yol.includes('tur=mal_kabul'))).toBe(true));
   });
 
@@ -75,7 +75,7 @@ describe('Malzeme fişleri', () => {
     expect(screen.getByRole('link', { name: 'TL-000042' }).getAttribute('href')).toBe('/stok/hazirlik/42');
     expect(screen.getByRole('link', { name: 'HF-000043' }).getAttribute('href')).toBe('/stok/hareketler?metin=HF-000043');
     expect(screen.getByText('Hazırlık')).toBeTruthy();
-    fireEvent.click(screen.getByRole('tab', { name: 'Hareket fişi' }));
+    fireEvent.click(within(screen.getByRole('group', { name: 'Belgeler görünümleri' })).getByRole('button', { name: 'Hareket fişi' }));
     await waitFor(() => expect(istekler.some((i) => i.yol.includes('tur=hareket_fisi'))).toBe(true));
   });
 

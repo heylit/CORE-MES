@@ -82,7 +82,7 @@ describe('Kör sayım ve sayım onayları (1279 a)', () => {
     sunucuKur(DEPOCU, { 'GET /stok/sayim-farklari': () => json(200, LISTE) });
     ac('/stok/sayim-onaylari');
     const bekleyen = await screen.findByRole('table', { name: 'Onay bekleyen sayım farkları' });
-    expect(within(bekleyen).queryByRole('button')).toBeNull();
+    expect(within(bekleyen).queryByRole('button', { name: /^(Onayla|Reddet)/ })).toBeNull();
     expect(screen.queryByLabelText('ANA sayım eşiği (%)')).toBeNull();
     expect(screen.getByText('%0')).toBeTruthy();
   });

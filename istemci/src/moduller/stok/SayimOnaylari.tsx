@@ -1,6 +1,6 @@
 // Sayım onayları (1279 a, 1691 teyit): deponun eşiğini aşan sayım farkı stoğa yazılmadan burada bekler. Sayandan başka yetkili onaylar ya
 // da nedenle reddeder; onayda sayımdaki fark yazılır, sayımdan sonraki hareketler korunur. Eşik depo başına yüzdedir; 0 her farkı onaya gönderir.
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link, Navigate } from 'react-router-dom';
 import type {
@@ -12,6 +12,7 @@ import { api } from '../../ortak/veri/api.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { miktarMetni, SAYIM_KAYNAGI, SIFIRLAMA_NEDENI, zamanMetni } from './gorunum.ts';
 import { hataMetni, korumaliPost, useIslem, useStokKomutu } from './ortak.tsx';
+import { StokIzgarasi } from './StokIzgarasi.tsx';
 import './stok.css';
 
 type Esik = SayimFarklariCevabi['esikler'][number];
@@ -53,22 +54,9 @@ function EsikSatiri({ esik, yazabilir }: { esik: Esik; yazabilir: boolean }) {
 }
 
 // Sayım ve düzeltme sayfasının Onay bekleyen sekmesi (3417 a): seçim kutusuyla toplu onay; satırdaki Onayla ve Reddet ikincildir.
-// 3417 Arayüz: geniş ekranda kayan tablo (sabit konum sütunu), telefonda kart kipi; uyarlanır tablo 1280'de de karta düşüyordu.
-const TELEFON = '(max-width: 767px)';
-function useGenisEkran(): boolean {
-  const [genis, genisYaz] = useState(() => !(window.matchMedia?.(TELEFON).matches ?? false));
-  useEffect(() => {
-    const m = window.matchMedia?.(TELEFON);
-    if (!m) return undefined;
-    const dinle = () => genisYaz(!m.matches);
-    m.addEventListener('change', dinle);
-    return () => m.removeEventListener('change', dinle);
-  }, []);
-  return genis;
-}
+// 3911 b: her genişlikte Stok Merkezi ızgarası (telefonda da tablo, konum sütunu sabit).
 
 export function SayimOnayPaneli() {
-  const genis = useGenisEkran();
   const onaylayabilir = useIslem('stok.sayim-onayla');
   const ben = useOturum().data?.id ?? null;
   const { bildir } = useBildirim();
@@ -167,20 +155,24 @@ export function SayimOnayPaneli() {
   ];
   return (
     <>
-      <Kart baslik={`Onay bekleyen · ${bekleyen.length}`} sag={onaylayabilir && (
-        <Dugme tur="birincil" simge="check" disabled={seciliOlanlar.length === 0} yukleniyor={toplu.isPending}
-          onClick={() => toplu.mutate({ farklar: seciliOlanlar.map((f) => ({ id: f.id, surum: f.surum })) })}>
-          {seciliOlanlar.length === 0 ? 'Seçilenleri onayla' : `Seçilenleri onayla (${seciliOlanlar.length})`}
-        </Dugme>
-      )}>
-        <Tablo etiket="Onay bekleyen sayım farkları" kip={genis ? 'kaydir' : 'uyarlanir'} sutunlar={bekleyenSutunlari} satirlar={bekleyen} satirAnahtari={(f) => f.id} bosMesaj="Onay bekleyen sayım farkı yok." />
+      {/* Toplu onay başlıkta değil gövdededir: dar ekranda uzun düğme başlığın yanına sığmaz. */}
+      <Kart baslik={`Onay bekleyen · ${bekleyen.length}`}>
+        {onaylayabilir && (
+          <div className="tc-stok-eylem">
+            <Dugme tur="birincil" simge="check" disabled={seciliOlanlar.length === 0} yukleniyor={toplu.isPending}
+              onClick={() => toplu.mutate({ farklar: seciliOlanlar.map((f) => ({ id: f.id, surum: f.surum })) })}>
+              {seciliOlanlar.length === 0 ? 'Seçilenleri onayla' : `Seçilenleri onayla (${seciliOlanlar.length})`}
+            </Dugme>
+          </div>
+        )}
+        <StokIzgarasi anahtar="stok:sayim-bekleyen" etiket="Onay bekleyen sayım farkları" sutunlar={bekleyenSutunlari} satirlar={bekleyen} satirAnahtari={(f) => f.id} bosMesaj="Onay bekleyen sayım farkı yok." />
       </Kart>
       <Kart baslik="Sayım eşiği">
         <p className="tc-stok-not">Farkın sistem miktarına oranı eşiği aşarsa onaya gider. 0 her farkı onaya gönderir; sistemde stok yoksa fark her zaman onaya gider.</p>
         <Tablo etiket="Sayım eşikleri" kip="kaydir" sutunlar={esikSutunlari} satirlar={liste.data.esikler} satirAnahtari={(e) => e.depoId} bosMesaj="Depo yok." />
       </Kart>
       <Kart baslik="Karara bağlananlar">
-        <Tablo etiket="Karara bağlanan sayım farkları" kip="kaydir" sutunlar={kararSutunlari} satirlar={kararli} satirAnahtari={(f) => f.id} bosMesaj="Karara bağlanan sayım farkı yok." />
+        <StokIzgarasi anahtar="stok:sayim-kararli" etiket="Karara bağlanan sayım farkları" sutunlar={kararSutunlari} satirlar={kararli} satirAnahtari={(f) => f.id} bosMesaj="Karara bağlanan sayım farkı yok." />
       </Kart>
       {red && <RedPenceresi fark={red} kapat={() => setRed(null)} />}
     </>

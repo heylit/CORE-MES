@@ -2,14 +2,15 @@ import { useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import type { StokTurListesi, TurListesiCevabi, TurListesiSatiri } from '#paylasilan/sozlesme/stok.ts';
-import { DurumKutusu, Dugme, Kart, Rozet, Tablo, type Sutun } from '../../ortak/arayuz/index.ts';
+import { DurumKutusu, Dugme, Kart, Rozet, type Sutun } from '../../ortak/arayuz/index.ts';
 import { api } from '../../ortak/veri/api.ts';
 import type { Siralama } from '../../ortak/veri/liste-durumu.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { birimliMiktar } from './gorunum.ts';
 import { HizliIslem, SatirEylemleri, type HizliIslemTuru } from './HizliIslem.tsx';
 import { MalzemeSekmeleri, type MalzemeSekmesi } from './MalzemeSekmeleri.tsx';
-import { SutunSecici, malzemeSutunlari, useSutunSecimi } from './MalzemeTablosu.tsx';
+import { GIZLENEBILIR, SutunSecici, malzemeSutunlari, useSutunSecimi, type GizlenebilirSutun } from './MalzemeTablosu.tsx';
+import { StokIzgarasi } from './StokIzgarasi.tsx';
 import { SayfaBasi, hataMetni, useIslem } from './ortak.tsx';
 import './stok.css';
 
@@ -109,11 +110,11 @@ function TurListesi({ liste }: { liste: StokTurListesi }) {
     });
   }, [l.data, arama, sekme, bugun]);
   const satirlar = useMemo(() => turSirala(suzulen, siralama), [suzulen, siralama]);
-  const sayi = (f: (m: TurListesiSatiri) => boolean) => (l.data ? ` ${l.data.satirlar.filter(f).length}` : '');
-  const suzgecler = [
-    { deger: '', baslik: `Tümü${sayi(() => true)}` },
-    { deger: 'kritik', baslik: `Kritik${sayi((m) => m.durum === 'kritik' || m.durum === 'eksi')}` },
-    ...(liste === 'kimyasal' ? [{ deger: 'skt', baslik: `SKT uyarısı${sayi((m) => ['gecmis', 'yaklasiyor'].includes(sktDurumu(m, bugun)))}` }] : []),
+  const sayi = (f: (m: TurListesiSatiri) => boolean) => (l.data ? l.data.satirlar.filter(f).length : null);
+  const suzgecler: { deger: Sekme; ad: string; sayi: number | null }[] = [
+    { deger: '', ad: 'Tümü', sayi: sayi(() => true) },
+    { deger: 'kritik', ad: 'Kritik', sayi: sayi((m) => m.durum === 'kritik' || m.durum === 'eksi') },
+    ...(liste === 'kimyasal' ? [{ deger: 'skt' as const, ad: 'SKT uyarısı', sayi: sayi((m) => ['gecmis', 'yaklasiyor'].includes(sktDurumu(m, bugun))) }] : []),
   ];
   return (
     <section className="tc-stok">
@@ -125,12 +126,17 @@ function TurListesi({ liste }: { liste: StokTurListesi }) {
       <MalzemeSekmeleri secili={SEKME[liste]} metin={arama} />
       <Kart>
         {l.isError ? <DurumKutusu durum="hata" mesaj={hataMetni(l.error)} yenile={() => void l.refetch()} /> : (
-          <Tablo etiket={baslik} kip="kaydir" sutunlar={sutunlar} satirlar={satirlar} satirAnahtari={(m) => m.malzemeId} mesgul={l.isPending}
+          <StokIzgarasi anahtar={`stok:tur:${liste}`} etiket={baslik} sutunlar={sutunlar} satirlar={satirlar} satirAnahtari={(m) => m.malzemeId} mesgul={l.isPending}
             satirSec={(m) => { void yonlendir(`/stok/malzemeler/${m.malzemeId}`); }} siralama={siralama} siralamaDegistir={siralamaYaz}
+            gizle={(a) => { if (GIZLENEBILIR.some((g) => g.anahtar === a) && !secim.gizli.has(a)) secim.degistir(a as GizlenebilirSutun); }}
+            gorunumler={{
+              hazir: suzgecler.map((g) => ({ ...g, etkin: g.deger === sekme })),
+              simdiki: () => sekme,
+              uygula: (d) => { if (suzgecler.some((g) => g.deger === d)) setSekme(d as Sekme); },
+            }}
             bosMesaj={`Bu listede kart yok. Kartı Malzeme Kataloğu'nda "${KATEGORI_ADI[liste]}" kategorisiyle açın.`}
             arac={{
               arama: { deger: arama, degistir: setArama, etiket: 'Ara', yerTutucu: 'Ad, stok kodu ya da alan değeri' },
-              suzgec: { etiket: 'Süzgeç', secenekler: suzgecler, secili: sekme, sec: (s) => setSekme(s as Sekme) },
               sag: <SutunSecici {...secim} />,
             }} />
         )}

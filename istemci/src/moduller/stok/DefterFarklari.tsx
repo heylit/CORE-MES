@@ -3,11 +3,12 @@
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import type { DefterFarki, DefterFarklariCevabi } from '#paylasilan/sozlesme/stok.ts';
-import { DurumKutusu, Kart, Rozet, Tablo, type Sutun } from '../../ortak/arayuz/index.ts';
+import { DurumKutusu, Kart, Rozet, type Sutun } from '../../ortak/arayuz/index.ts';
 import { api } from '../../ortak/veri/api.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { miktarMetni, zamanMetni } from './gorunum.ts';
 import { hataMetni, SayfaBasi } from './ortak.tsx';
+import { StokIzgarasi } from './StokIzgarasi.tsx';
 import './stok.css';
 
 const farkMetni = (f: DefterFarki): string => {
@@ -37,7 +38,7 @@ export function DefterFarklari() {
         {karsilastirma !== null && (karsilastirma.farkSayisi === 0
           ? <Rozet ton="tamam">Bakiye defterle tutuyor</Rozet>
           : <Rozet ton="uyari">{`${karsilastirma.farkSayisi} eksende fark var`}</Rozet>)}
-        <Tablo etiket="Bakiye ve defter farkları" kip="kaydir" sutunlar={sutunlar} satirlar={farklar} satirAnahtari={(f) => `${f.malzemeId}-${f.konumId}-${f.partiId ?? 0}-${f.statuId ?? 0}-${f.kaliteDurumu}`}
+        <StokIzgarasi anahtar="stok:defter-farklari" etiket="Bakiye ve defter farkları" sutunlar={sutunlar} satirlar={farklar} satirAnahtari={(f) => `${f.malzemeId}-${f.konumId}-${f.partiId ?? 0}-${f.statuId ?? 0}-${f.kaliteDurumu}`}
           bosMesaj={karsilastirma === null ? 'İlk karşılaştırma gece yapılacak.' : 'Fark yok.'} />
       </Kart>
     </section>
