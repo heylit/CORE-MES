@@ -458,6 +458,8 @@ export const adimliListeSorgusu = z.object({
   arsiv: z.enum(['true', 'false']).optional().transform((a) => a === 'true'),
   // Verilince yalnız o projeye bağlı, arşiv dışı emirler (projeler sayfasındaki liste); kapsam uygulanmaz.
   projeId: z.coerce.number<number>().int().positive().optional(),
+  // 3855: malzeme sayfasının Üretim sekmesi; verilince yalnız bu ürünün (kart no) arşiv dışı emirleri, kapsamla birlikte.
+  malzemeNo: z.coerce.number<number>().int().positive().max(2147483647).optional(),
   kapsam: listeKapsami,
 });
 export const adimliBitenlerSorgusu = z.object({ ...sayfaSorguAlanlari, durum: z.enum(BITEN_EMIR_DURUMLARI).optional(), ara: aramaMetni });

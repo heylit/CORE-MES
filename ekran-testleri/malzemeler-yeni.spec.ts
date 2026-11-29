@@ -237,6 +237,22 @@ test.describe('M2 katalog', () => {
     await expect(page.getByRole('region', { name: 'Malzeme sayfası' })).toBeVisible();
   });
 
+  // 3855: Üretim sekmesi rotaların altında ürünün üretim emirlerini verir; dar ekranda taşmaz.
+  test('malzeme sayfasının Üretim sekmesi rotaları ve üretim emirlerini hatasız gösterir', async ({ page, ac }) => {
+    await ac('/malzemeler');
+    await page.getByRole('searchbox', { name: 'Katalogda ara' }).fill('ORNEK Yuvarlak');
+    await page.getByText('ORNEK Yuvarlak çubuk Ø50').first().click();
+    const sayfa = page.getByRole('region', { name: 'Malzeme sayfası' });
+    await sayfa.getByRole('tab', { name: 'Üretim' }).click();
+    const uretim = sayfa.getByRole('tabpanel', { name: 'Üretim' });
+    await expect(uretim.getByRole('heading', { name: 'Rotalar' })).toBeVisible();
+    await expect(uretim.getByRole('heading', { name: 'Üretim emirleri' })).toBeVisible();
+    await expect(uretim.getByRole('alert')).toHaveCount(0);
+    await uretim.getByRole('checkbox', { name: 'Bitenler de' }).check();
+    await expect(uretim.getByRole('alert')).toHaveCount(0);
+    await tasmaz(page);
+  });
+
   test('süzgeç seçilince liste daralır ve aktif süzgeç çipi çıkar', async ({ page, ac }) => {
     await ac('/malzemeler');
     // 3840 a: masaüstünde Tür düğmesi, telefonda tek "Süzgeçler" düğmesi aynı paneli açar.

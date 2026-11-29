@@ -58,8 +58,14 @@ const UST = `e.id, e.emir_no AS "emirNo", e.parca_no AS "parcaNo", e.parca_ad AS
 
 // Liste iş emirli emirleri ya da arşivi verir; bugünkü adımsız (istasyonlu) emir bu listede yoktur.
 // Arşiv ve proje listesi bütün durumları verir; ana liste `hepsi` değilse yalnız açık emirleri (kart #1323).
-export function ustEmirler(db: Db, arsiv: boolean, projeId: number | null = null, hepsi = true): Promise<UstEmirSatiri[]> {
+// 3855: `malzemeNo` verilince yalnız o ürünün emirleri; arşiv ve proje listesinde kullanılmaz.
+export function ustEmirler(db: Db, arsiv: boolean, projeId: number | null = null, hepsi = true, malzemeNo: number | null = null): Promise<UstEmirSatiri[]> {
   if (projeId !== null) return db.sorgu(`SELECT ${UST} FROM uretim_emri e WHERE NOT e.arsiv AND e.malzeme_no IS NOT NULL AND e.proje_id = $1 ORDER BY e.id DESC`, [projeId]);
+  if (!arsiv && malzemeNo !== null) {
+    return db.sorgu<UstEmirSatiri>(
+      `SELECT ${UST} FROM uretim_emri e WHERE NOT e.arsiv AND e.malzeme_no = $1${hepsi ? '' : ` AND NOT ${KAPALI}`} ORDER BY e.id DESC`, [malzemeNo],
+    );
+  }
   return db.sorgu<UstEmirSatiri>(
     `SELECT ${UST} FROM uretim_emri e WHERE ${arsiv ? 'e.arsiv' : `NOT e.arsiv AND e.malzeme_no IS NOT NULL${hepsi ? '' : ` AND NOT ${KAPALI}`}`} ORDER BY e.id DESC`,
   );
