@@ -37,3 +37,7 @@
 | PRJ-33 karar silinmez; gerekçeyle yeniden açılır, iz kalır; sonraki faz kararı varken önceki açılmaz; dur açılınca APQP sürer; şart satırı değişmez (`yalniz_ekleme`) | `kurallar.test.ts` `PRJ-33 ...`, `apqp.test.ts` `PRJ-33 ...` |
 | PRJ-34 PPAP öğesi (1-18) ve PSW durumu sürüm denetimli yazılır (eski sürüm 409); seviye değişince öğe silinmez | `apqp.test.ts` `PRJ-34 ...` |
 | Yetki (3845 dilim 3 a): APQP okuma proje okumasıyla; aç, seviye, öğe `projeler.apqp-yaz` (planlama, proses mühendisi, kalite, müdür); kapı kararı, yeniden açma ve PSW `projeler.apqp-kapi` (müdür, kalite) | `apqp.test.ts` `yetki (3845 dilim 3 a): ...` |
+| PRJ-35 (3845 dilim 2) faz teslimatları: kaynaklı olan sahibinden okunur (proses halkası parça başına toplanır, sipariş bağı, PSW); elle "tamam" kaynağı ezmez, "gerekmez" ezer; okuma yoksa ya da parça yoksa `null`; kaynağı olmayan halka elle işaretlemeye düşer | `kurallar.test.ts` `PRJ-35 ...` (2), `apqp.test.ts` `PRJ-35 teslimatlar: ...` |
+| PRJ-36 "Geç" yalnız fazın teslimatları tamam ya da gerekmezken; bilinmeyen açık sayılır; şart sorumlusu etkin kişi | `kurallar.test.ts` `PRJ-36 ...`, `apqp.test.ts` `PRJ-36 ...` |
+| PRJ-37 "Geç" ve "Şartlı geç" Kilometre taşlarındaki "Kapı N" ya da "Kapı N · ..." adlı açık taşı kapatır; "Dur" kapatmaz | `apqp.test.ts` `PRJ-37 ...` |
+| Yetki: proses.oku olmayan APQP okuyanı teslimat durumunu görür; proses özeti, bağlantısı ve parça revizyonları null | `apqp.test.ts` `PRJ-35 proses okuması ...` |

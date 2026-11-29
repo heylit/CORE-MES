@@ -23,3 +23,6 @@ export type { KapaliEmirCozucusu } from './hazirlik-kademe.ts';
 // 3448: projeli toplantının aksiyonu göreve çevrilir; Görevler ekranı görevi her zamanki gibi gösterir.
 export { toplantiAksiyonundanGorevAc, toplantiAksiyonGorevleri } from './toplanti-gorevleri.ts';
 export type { ToplantiGoreviVerisi } from './toplanti-gorevleri.ts';
+// APQP teslimatları parçanın proses halkalarını okur; bağ kablolamadadır.
+export { apqpParcaCozucusuKaydet } from './apqp-servis.ts';
+export type { ApqpParcaCozucusu, ApqpParcaDosyasi } from './apqp-servis.ts';

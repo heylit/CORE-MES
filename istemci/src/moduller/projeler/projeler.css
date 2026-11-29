@@ -217,3 +217,20 @@ button.tc-prj-pano-kart { cursor: pointer; }
 .tc-prj-gruplu .tc-tablo-grup-dugme { min-height: 44px; }
 .tc-prj-suzgec { display: grid; gap: var(--b-1); min-width: 0; margin: 0; padding: 0; border: 0; }
 .tc-prj-suzgec > legend { padding: 0; font-weight: 600; }
+
+/* 3845 dilim 2: APQP sekmesi */
+.tc-prj-apqp-kapi {
+  display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-2) var(--b-3);
+  padding: var(--b-3); border: var(--cizgi-ince) solid var(--edge); border-radius: var(--yari-1); background: var(--panel2);
+}
+.tc-prj-apqp-oge { display: inline-flex; flex-direction: column; gap: var(--b-1); min-width: 0; }
+.tc-prj-apqp-oge .tc-alan-etiket { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.tc-prj-apqp-sart { display: grid; gap: var(--b-3); grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); border: var(--cizgi-ince) solid var(--edge); border-radius: var(--yari-1); padding: var(--b-3); margin: 0; }
+.tc-prj-apqp-teslimat { display: flex; flex-direction: column; align-items: flex-start; text-align: start; }
+/* Uzun faz adı ("Ürün ve proses doğrulama") 1280 ve 768'de kesilmez, iki satıra iner. */
+.tc-prj-apqp-serit .tc-asama-ad { white-space: normal; }
+@media (max-width: 767px), (pointer: coarse) {
+  .tc-prj-apqp-oge select { min-block-size: var(--dokunma); }
+  .tc-prj-apqp-eylem a { display: inline-flex; align-items: center; min-block-size: var(--dokunma); }
+}
+.tc-prj-apqp-sart legend { padding: 0 var(--b-1); font-weight: 700; }

@@ -10,3 +10,6 @@ export async function parcaninNcProgramKunyeleri(db: Db, malzemeId: number): Pro
     .filter((p) => p.durum !== 'eski')
     .map(({ id, opNo, ad, surum, durum, revizyonKodu }) => ({ id, opNo, ad, surum, durum, revizyonKodu }));
 }
+
+// Projedeki APQP teslimatları parça proses dosyasının halkalarını okur; yetki denetlemez, çağıran korur.
+export { parcaDosyasi } from './servis.ts';

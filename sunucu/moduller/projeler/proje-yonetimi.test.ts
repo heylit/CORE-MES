@@ -113,7 +113,8 @@ describe('proje yönetimi: statü, kilometre taşı, görev (gerçek PostgreSQL,
     assert.equal((await gonder(kalite, `/projeler/${p}/gorevler`, { ad: 'X', planBaslangic: '2026-11-02', planBitis: '2026-11-03' })).statusCode, 403);
     assert.equal((await gonder(kalite, `/projeler/${p}/statu`, { metin: 'Kalite yazdı' })).statusCode, 403);
     assert.equal((await gonder(kalite, `/projeler/${p}/kilometre-taslari`, { ad: 'Taş', sira: 1, tabanTarih: '2026-11-10' })).statusCode, 403);
-    assert.equal((await oku(kalite, '/projeler/sorumlu-secenekleri')).statusCode, 403);
+    // Kalite APQP kapısında şartlı geçişin sorumlusunu seçer (projeler.apqp-kapi); kişi listesini okur, yazamaz.
+    assert.equal((await oku(kalite, '/projeler/sorumlu-secenekleri')).statusCode, 200);
     assert.deepEqual([await say('projeler_gorev'), await say('projeler_statu_kaydi'), await say('projeler_kilometre_tasi')], once);
 
     assert.equal((await oku(operator, `/projeler/${p}/yonetim`)).statusCode, 403);

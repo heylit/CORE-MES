@@ -89,11 +89,39 @@ export const apqpKaydiSemasi = z.object({
   acilis: zamanSemasi,
   surum: surumSemasi,
 });
-// APQP açılmamış projede `apqp` null; kapı ve öğe listeleri boştur.
+// Teslimat (dilim 2): fazın kapısından önce bitmesi gereken iş. Kaynağı olan teslimat sahibinden okunur (proses halkası,
+// proje, PSW); kaynağı olmayan PPAP öğesi elle işaretlenir. Durum bilinmiyorsa null (sıfır uydurulmaz).
+export const TESLIMAT_DURUMLARI = ['tamam', 'eksik', 'bekliyor', 'gerekmez'] as const;
+export const TESLIMAT_KAYNAKLARI = ['proses', 'proje', 'psw', 'elle'] as const;
+export const teslimatSemasi = z.object({
+  anahtar: z.string(),
+  faz: z.number().int(),
+  ad: z.string(),
+  ppapOge: z.number().int().nullable(),
+  kaynak: z.enum(TESLIMAT_KAYNAKLARI),
+  durum: z.enum(TESLIMAT_DURUMLARI).nullable(),
+  ozet: z.string().nullable(),
+  // Sahip sayfası ("Rotayı aç"); elle işaretlenen öğede null.
+  yol: z.string().nullable(),
+  yolAdi: z.string().nullable(),
+});
+export const apqpParcasiSemasi = z.object({
+  no: z.number().int(),
+  kod: z.string(),
+  ad: z.string().nullable(),
+  parcaRevizyonu: z.string().nullable(),
+  rotaRevizyonu: z.string().nullable(),
+});
+
+// APQP açılmamış projede `apqp` null; kapı, öğe, parça ve teslimat listeleri boştur.
 export const apqpCevabi = z.object({
   apqp: apqpKaydiSemasi.nullable(),
   kapilar: z.array(kapiKaydiSemasi),
   ogeler: z.array(ppapOgeSemasi),
+  parcalar: z.array(apqpParcasiSemasi),
+  teslimatlar: z.array(teslimatSemasi),
+  // Kilometre taşlarında açık "Kapı N" taşı olan fazlar; kapı kararı o taşı kapatır.
+  acikKapiTaslari: z.array(z.number().int()),
 });
 
 export type KapiKarari = (typeof KAPI_KARARLARI)[number];
@@ -103,3 +131,6 @@ export type KapiKarariVerisi = z.output<typeof kapiKarariGovdesi>;
 export type OgeVerisi = z.output<typeof ogeGovdesi>;
 export type ApqpCevabi = z.output<typeof apqpCevabi>;
 export type KapiKaydi = z.output<typeof kapiKaydiSemasi>;
+export type Teslimat = z.output<typeof teslimatSemasi>;
+export type TeslimatDurumu = (typeof TESLIMAT_DURUMLARI)[number];
+export type ApqpParcasi = z.output<typeof apqpParcasiSemasi>;

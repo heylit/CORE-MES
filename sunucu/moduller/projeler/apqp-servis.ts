@@ -3,12 +3,36 @@ import { bulunamadi, cakisma, dogrulama } from '#cekirdek/hata.ts';
 import { surumluGuncelle } from '#cekirdek/surum.ts';
 import type { ApqpCevabi, KapiKarariVerisi, OgeVerisi, PswDurumu } from '#paylasilan/sozlesme/projeler-apqp.ts';
 import { PPAP_OGE_SAYISI } from '#paylasilan/sozlesme/projeler-apqp.ts';
-import { kisiAdlari } from '../kisiler/disari.ts';
-import { APQP_VAR, APQP_YOK, PROJE_YOK, gecilenFaz, kapiKarariReddi, kapiYenidenAcmaReddi } from './kurallar.ts';
-import type { GecerliKapi } from './kurallar.ts';
-import { projeKilitle } from './servis.ts';
+import { kisiAdlari, kisiSecenekleri } from '../kisiler/disari.ts';
+import {
+  APQP_VAR, APQP_YOK, GEC_ACIK_TESLIMAT, PROJE_YOK, SORUMLU_ETKIN_DEGIL, acikTeslimatlar, gecilenFaz, kapiKarariReddi, kapiYenidenAcmaReddi, teslimatlar,
+} from './kurallar.ts';
+import type { GecerliKapi, ParcaHalkasi, TeslimatSonucu } from './kurallar.ts';
+import { projeKilitle, projeSiparisKalemleri } from './servis.ts';
 import * as sorgular from './sorgular.ts';
 import type { KapiSatiri } from './sorgular.ts';
+
+// 3845 dilim 2: parçanın proses halkaları Proses'ten okunur; bağ kablolamadadır (projeler -> proses -> üretim emirleri -> projeler
+// döngüsü olmasın diye). Bağ yoksa teslimatların kaynaklı olanları bilinmez (null) gösterilir.
+export interface ApqpParcaDosyasi {
+  malzeme: { no: number; kod: string; ad: string | null };
+  parcaRevizyonu: string | null;
+  rota: { revizyon: string } | null;
+  halkalar: readonly ParcaHalkasi[];
+}
+export type ApqpParcaCozucusu = (db: Db, malzemeNo: number) => Promise<ApqpParcaDosyasi>;
+let parcaCozucusu: ApqpParcaCozucusu | null = null;
+export const apqpParcaCozucusuKaydet = (c: ApqpParcaCozucusu | null): void => { parcaCozucusu = c; };
+
+async function parcaDosyalari(db: Db, projeId: number): Promise<{ siparisli: boolean; dosyalar: ApqpParcaDosyasi[] | null }> {
+  const k = await projeSiparisKalemleri(db, projeId);
+  const siparisli = k.siparisNo !== null;
+  if (parcaCozucusu === null) return { siparisli, dosyalar: null };
+  const cozucu = parcaCozucusu;
+  const dosyalar: ApqpParcaDosyasi[] = [];
+  for (const no of [...new Set(k.kalemler.map((x) => x.malzemeNo))]) dosyalar.push(await cozucu(db, no));
+  return { siparisli, dosyalar };
+}
 
 const gecerliKapilar = (kapilar: readonly KapiSatiri[]): GecerliKapi[] =>
   kapilar.filter((k) => k.yeniden_acma_an === null).map((k) => ({ faz: k.faz, karar: k.karar }));
@@ -18,8 +42,9 @@ export async function apqpOku(db: Db, projeId: number): Promise<ApqpCevabi> {
   const a = await sorgular.apqpGetir(db, projeId);
   if (a === null) {
     if (!(await sorgular.projeVarMi(db, projeId))) throw bulunamadi(PROJE_YOK);
-    return { apqp: null, kapilar: [], ogeler: [] };
+    return { apqp: null, kapilar: [], ogeler: [], parcalar: [], teslimatlar: [], acikKapiTaslari: [] };
   }
+  const { parcalar, teslimat } = await teslimatOku(db, projeId, a.psw_durumu);
   const [kapilar, sartlar, ogeler] = [await sorgular.kapilar(db, projeId), await sorgular.kapiSartlari(db, projeId), await sorgular.ppapOgeleri(db, projeId)];
   const adlar = await kisiAdlari(db, [
     a.acan_id, ...kapilar.flatMap((k) => [k.karar_veren_id, ...(k.yeniden_acan_id === null ? [] : [k.yeniden_acan_id])]),
@@ -46,6 +71,20 @@ export async function apqpOku(db: Db, projeId: number): Promise<ApqpCevabi> {
         guncelleyenAd: o === undefined ? null : ad(o.guncelleyen_id), guncelleme: o?.guncelleme ?? null,
       };
     }),
+    parcalar,
+    teslimatlar: teslimat,
+    acikKapiTaslari: await sorgular.acikKapiTaslari(db, projeId),
+  };
+}
+
+async function teslimatOku(db: Db, projeId: number, psw: string | null): Promise<{ parcalar: ApqpCevabi['parcalar']; teslimat: TeslimatSonucu[] }> {
+  const { siparisli, dosyalar } = await parcaDosyalari(db, projeId);
+  const elle = new Map((await sorgular.ppapOgeleri(db, projeId)).map((o) => [o.oge, o.durum]));
+  return {
+    parcalar: (dosyalar ?? []).map((d) => ({
+      no: d.malzeme.no, kod: d.malzeme.kod, ad: d.malzeme.ad, parcaRevizyonu: d.parcaRevizyonu, rotaRevizyonu: d.rota?.revizyon ?? null,
+    })),
+    teslimat: teslimatlar({ siparisli, psw, parcaHalkalari: dosyalar === null ? null : dosyalar.map((d) => d.halkalar), elle }),
   };
 }
 
@@ -100,9 +139,16 @@ export async function kapiKarariVer(db: Db, kisiId: number, projeId: number, faz
   if (a === null) throw bulunamadi(APQP_YOK);
   const ret = kapiKarariReddi(a.durdu, gecerliKapilar(await sorgular.kapilar(db, projeId)), faz, { ...g, sartSayisi: g.sartlar.length });
   if (ret !== null) throw dogrulama(ret);
+  // PRJ-36: "Geç" yalnız fazın teslimatları tamamken; şart sorumlusu etkin kişi olmalı.
+  if (g.karar === 'gec' && acikTeslimatlar((await teslimatOku(db, projeId, a.psw_durumu)).teslimat, faz).length > 0) throw dogrulama(GEC_ACIK_TESLIMAT);
+  if (g.sartlar.length > 0) {
+    const etkin = new Set((await kisiSecenekleri(db)).map((k) => k.id));
+    if (g.sartlar.some((x) => !etkin.has(x.sorumluKisiId))) throw dogrulama(SORUMLU_ETKIN_DEGIL, 'sartlar');
+  }
   const kapiId = await sorgular.kapiEkle(db, projeId, faz, g.karar, g.aciklama, kisiId);
   await sorgular.kapiSartlariEkle(db, kapiId, g.sartlar);
   if (g.karar === 'dur') await sorgular.apqpDurumYaz(db, projeId, true);
+  else await sorgular.kapiTasiniKapat(db, projeId, faz, kisiId);
   return apqpOku(db, projeId);
 }
 
@@ -116,4 +162,14 @@ export async function kapiYenidenAc(
   const karar = await sorgular.kapiYenidenAc(db, projeId, faz, g.gerekce, kisiId);
   if (karar === 'dur') await sorgular.apqpDurumYaz(db, projeId, false);
   return apqpOku(db, projeId);
+}
+
+// Proses okuma yetkisi olmayan teslimatın durumunu görür; özet, bağlantı ve parça revizyonları gizlenir (veri yok değil, yetki yok: null).
+export function prosesAyrintisiniGizle(c: ApqpCevabi, prosesGorur: boolean): ApqpCevabi {
+  if (prosesGorur) return c;
+  return {
+    ...c,
+    parcalar: c.parcalar.map((p) => ({ ...p, parcaRevizyonu: null, rotaRevizyonu: null })),
+    teslimatlar: c.teslimatlar.map((t) => (t.kaynak === 'proses' ? { ...t, ozet: null, yol: null, yolAdi: null } : t)),
+  };
 }
