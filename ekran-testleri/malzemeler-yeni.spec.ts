@@ -191,18 +191,35 @@ test.describe('M2 katalog', () => {
     expect(olcu.rozetBuyukHarf).toBe('none');
   });
 
-  test('kart penceresi satırdan açılır, adres ?kart= taşır, pencere taşmaz ve kapanır', async ({ page, ac }) => {
+  // 3839 a: satır malzemenin kendi sayfasını açar; sekmeler kendi modülünün ucundan okur, geri bağlantısı aramayı korur.
+  test('malzeme sayfası satırdan açılır, sekmeler ve sayfa taşmaz, geri bağlantısı aramayla kataloga döner', async ({ page, ac }) => {
     await ac('/malzemeler');
     await page.getByRole('searchbox', { name: 'Katalogda ara' }).fill('ORNEK Yuvarlak');
     await page.getByText('ORNEK Yuvarlak çubuk Ø50').first().click();
-    const pencere = page.getByRole('dialog');
-    await expect(pencere).toBeVisible();
-    await expect(page).toHaveURL(/[?&]kart=/);
-    await expect(pencere.getByRole('button', { name: "Etiket Merkezi'nde bas", exact: true })).toBeVisible();
+    const sayfa = page.getByRole('region', { name: 'Malzeme sayfası' });
+    await expect(sayfa).toBeVisible();
+    await expect(page).toHaveURL(/\/malzemeler\/kart\/[^/?]+$/);
+    await expect(sayfa.getByRole('heading', { level: 2, name: /ORNEK Yuvarlak çubuk/ })).toBeVisible();
+    await sayfa.getByRole('button', { name: /diğer işlemler$/ }).click();
+    await expect(page.getByRole('menuitem', { name: "Etiket Merkezi'nde bas" })).toBeVisible();
+    await page.keyboard.press('Escape');
     await tasmaz(page);
-    await pencere.getByRole('button', { name: 'Kapat' }).last().click();
-    await expect(pencere).toBeHidden();
-    await expect(page).not.toHaveURL(/[?&]kart=/);
+    await sayfa.getByRole('tab', { name: 'Stok' }).click();
+    await expect(page).toHaveURL(/[?&]sekme=stok/);
+    await expect(sayfa.getByRole('tabpanel', { name: 'Stok' })).toBeVisible();
+    await tasmaz(page);
+    await sayfa.getByRole('button', { name: 'Malzeme Kataloğu' }).click();
+    await expect(page.getByRole('searchbox', { name: 'Katalogda ara' })).toHaveValue('ORNEK Yuvarlak');
+  });
+
+  test('eski ?kart= bağlantısı malzeme sayfasına yönlenir', async ({ page, ac }) => {
+    await ac('/malzemeler');
+    await page.getByRole('searchbox', { name: 'Katalogda ara' }).fill('ORNEK Yuvarlak');
+    await page.getByText('ORNEK Yuvarlak çubuk Ø50').first().click();
+    const kimlik = new URL(page.url()).pathname.split('/').at(-1) ?? '';
+    await ac(`/malzemeler?kart=${kimlik}`);
+    await expect(page).toHaveURL(new RegExp(`/malzemeler/kart/${kimlik}$`));
+    await expect(page.getByRole('region', { name: 'Malzeme sayfası' })).toBeVisible();
   });
 
   test('süzgeç seçilince liste daralır ve aktif süzgeç çipi çıkar', async ({ page, ac }) => {
@@ -545,3 +562,32 @@ test.describe('M-3343 Logo geçişi cariler', () => {
     expect(ag.hatalar).toEqual([]);
   });
 });
+
+// 3839 a: yönetici olmayan rollerde malzeme sayfasının her sekmesi kendi modülünün okumasıyla görünür; görünen sekme uçtan yetki hatası
+// almaz (ekran gizler, uç denetler; görünen = açılan). Düzenle yalnız malzemeler.yaz olanda.
+for (const kullanim of [{ hesap: 'ornek.depo' }, { hesap: 'ornek.satis' }, { hesap: 'ornek.planlama' }] as const) {
+  const { hesap } = kullanim;
+  test.describe(`3839 malzeme sayfası · ${hesap}`, () => {
+    test.use(kullanim);
+    test('görünen her sekme hatasız açılır', async ({ page, ac }, bilgi) => {
+      test.skip(bilgi.project.name !== 'g1280', 'görünürlük genişliğe bağlı değil');
+      await ac('/malzemeler');
+      const ara = page.getByRole('searchbox', { name: 'Katalogda ara' });
+      await expect(ara.or(page.getByRole('heading', { name: 'Yetkiniz yok' })).first()).toBeVisible({ timeout: 15_000 });
+      test.skip(await ara.count() === 0, `${hesap} katalogu görmüyor`);
+      await ara.fill('ORNEK Yuvarlak');
+      await page.getByText('ORNEK Yuvarlak çubuk Ø50').first().click();
+      const sayfa = page.getByRole('region', { name: 'Malzeme sayfası' });
+      await expect(sayfa).toBeVisible();
+      const sekmeler = await sayfa.getByRole('tab').allTextContents();
+      bilgi.annotations.push({ type: 'sekmeler', description: sekmeler.join(', ') || 'yalnız Kart' });
+      for (const ad of sekmeler) {
+        await sayfa.getByRole('tab', { name: ad.trim() }).click();
+        const govde = sayfa.getByRole('tabpanel', { name: ad.trim() });
+        await expect(govde).toBeVisible();
+        await expect(govde.getByRole('status').filter({ hasText: /Yükleniyor/ })).toHaveCount(0, { timeout: 15_000 });
+        await expect(govde.getByRole('alert'), `${hesap}: ${ad} sekmesi`).toHaveCount(0);
+      }
+    });
+  });
+}

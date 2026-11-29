@@ -285,3 +285,24 @@ export function Konfigurasyon() {
     </div>
   );
 }
+
+// Malzeme sayfasının Değişiklikler sekmesi (3839): bu ekranın aynı ucundan açık değişiklikler ve revizyon geçmişi; seri şeridi, iplik ve
+// baseline için tam ekrana bağlantı.
+export function MalzemeDegisiklikleri({ malzemeId }: { malzemeId: number }) {
+  const sorgu = useKonfigurasyon(malzemeId);
+  if (sorgu.isPending) return <DurumKutusu durum="yukleniyor" />;
+  if (sorgu.isError) return <DurumKutusu durum="hata" mesaj={hataIletisi(sorgu.error, 'Değişiklikler alınamadı')} yenile={() => { void sorgu.refetch(); }} />;
+  return (
+    <div className="tc-dy-malzeme">
+      <Kart baslik="Açık değişiklikler" simge="edit" sag={<Link to={konfigurasyonYolu(malzemeId)}>Konfigürasyonu aç</Link>}>
+        <AcikDegisiklikler liste={sorgu.data.acikDegisiklikler} />
+      </Kart>
+      <Kart baslik="Revizyon geçmişi" simge="clock">
+        <Tablo
+          etiket="Revizyon geçmişi" kip="kayit" sutunlar={gecmisSutunlari} satirlar={sorgu.data.revizyonGecmisi.map((g, i) => ({ ...g, yururlukte: i === 0 }))}
+          satirAnahtari={(g) => g.sira} bosMesaj="Bu parça henüz bir değişiklikle revize edilmedi."
+        />
+      </Kart>
+    </div>
+  );
+}

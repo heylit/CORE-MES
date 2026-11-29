@@ -19,15 +19,15 @@ describe('3215 hammaddede ölçülü kesit', () => {
     expect(screen.queryByRole('img', { name: /Ölçülü kesit çizimi/ })).toBeNull();
   });
 
-  test('kart penceresinde föyün altında aynı kesit çizilir; hammadde olmayan ölçülü kartta (sarf, aynı biçim ve ölçü) çizim yok', async () => {
+  test('Kart sekmesinde föyün altında aynı kesit çizilir; hammadde olmayan ölçülü kartta (sarf, aynı biçim ve ölçü) çizim yok', async () => {
     sunucuKur(YAZAN);
     yeniEkranAc('/malzemeler?kart=mornek1');
-    const p = within(await screen.findByRole('dialog'));
+    const p = within(await screen.findByRole('region', { name: 'Malzeme sayfası' }));
     expect(p.getByRole('img', { name: 'Ölçülü kesit çizimi: Ø50 × 1000' })).toBeTruthy();
     cleanup();
     sunucuKur(YAZAN);
     yeniEkranAc('/malzemeler?kart=mornek2');
-    expect(within(await screen.findByRole('dialog')).queryByRole('img', { name: /Ölçülü kesit çizimi/ })).toBeNull();
+    expect(within(await screen.findByRole('region', { name: 'Malzeme sayfası' })).queryByRole('img', { name: /Ölçülü kesit çizimi/ })).toBeNull();
   });
 
   test('ölçü kuralı tutmayan kartta (et kalınlığı çapın yarısından büyük boru) kesit çizilmez; tutan boruda çizilir', async () => {
@@ -35,10 +35,10 @@ describe('3215 hammaddede ölçülü kesit', () => {
     const liste = { 'GET /malzeme-katalogu-kartlari': () => json(200, { ...ORNEK_KARTLAR, satirlar: [boru('mb1', 11, 25), boru('mb2', 12, 3)], toplam: 2 }) };
     sunucuKur(YAZAN, liste);
     yeniEkranAc('/malzemeler?kart=mb1');
-    expect(within(await screen.findByRole('dialog')).queryByRole('img', { name: /Ölçülü kesit çizimi/ })).toBeNull();
+    expect(within(await screen.findByRole('region', { name: 'Malzeme sayfası' })).queryByRole('img', { name: /Ölçülü kesit çizimi/ })).toBeNull();
     cleanup();
     sunucuKur(YAZAN, liste);
     yeniEkranAc('/malzemeler?kart=mb2');
-    expect(within(await screen.findByRole('dialog')).getByRole('img', { name: /Ölçülü kesit çizimi: Ø40/ })).toBeTruthy();
+    expect(within(await screen.findByRole('region', { name: 'Malzeme sayfası' })).getByRole('img', { name: /Ölçülü kesit çizimi: Ø40/ })).toBeTruthy();
   });
 });

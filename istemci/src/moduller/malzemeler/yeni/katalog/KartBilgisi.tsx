@@ -1,6 +1,4 @@
-import { useState } from 'react';
-import { Dugme, LogoRozeti, OnayPenceresi, Pencere, useLogoRozetleri } from '../../../../ortak/arayuz/index.ts';
-import { GecmisDugmesi } from '../../../denetim/disari.ts';
+import { Dugme, LogoRozeti, useLogoRozetleri } from '../../../../ortak/arayuz/index.ts';
 import { Foy } from '../ortak/Foy.tsx';
 import { KartKesiti } from '../olcu-modeli/OlcuModeli.tsx';
 import { ResimAlani } from '../ortak/ResimAlani.tsx';
@@ -29,59 +27,27 @@ interface Ozellikler {
   git: Gezinti;
   kgFiyati: KgFiyati | null | undefined;
   mesgul: boolean;
-  kapat: () => void;
   ac: (kimlik: string) => void;
   onayIslemi: (x: KartKaydi, i: OnayIslemi, neden?: string) => void;
   talepIslemi: (x: KartKaydi, i: TalepIslemi, neden?: string) => void;
   birlestir: (kimlikler: string[]) => void;
-  saha: (kimlik: string) => void;
-  sil: (k: KatalogKarti) => Promise<boolean>;
 }
 
-// Prototipin openItem penceresi: birleştirilmiş ve mükerrer uyarısı, talep, onay, föy, muadiller, revizyon geçmişi ve eylemler.
-export function KartPenceresi({
-  kart, kartlar, yetki, b, git, kgFiyati, mesgul, kapat, ac, onayIslemi, talepIslemi, birlestir, saha, sil,
+// Malzeme sayfasının "Kart" sekmesi (3839 a; eskiden sağdan açılan föy penceresi): birleştirilmiş ve mükerrer uyarısı, talep, onay,
+// föy, Logo, demirbaş, resim, depo, alt kartlar, alternatifler, muadiller ve revizyon geçmişi. Eylemler sayfanın başlığındadır.
+export function KartBilgisi({
+  kart, kartlar, yetki, b, git, kgFiyati, mesgul, ac, onayIslemi, talepIslemi, birlestir,
 }: Ozellikler) {
-  const [silSor, silSorYaz] = useState(false);
   const x = kart.kayit;
   const kayitlar = kartlar.map((k) => k.kayit);
   const yerine = yerineOf(x);
   const ayni = yerine ? [] : K.benzerKartlar(x, kayitlar, b).filter((r) => r.seviye === 'ayni');
   const hizmet = x.tur === 'hizmet';
   const kilitli = K.pasifKilitli(x, b);
-  const baslik = `${x.com.kod} ${x.com.ad}`.trim();
   const logo = useLogoRozetleri('malzeme', [kart.no]);
   const logoDurumu = logo.durum(kart.no);
   return (
-    <Pencere
-      acik
-      kapat={kapat}
-      baslik={baslik || 'Malzeme föyü'}
-      tur="yan"
-      alt={(
-        <div className="tc-mk-pencere-alt">
-          {yetki.yaz && (
-            <>
-              {!kilitli && <Dugme tur="birincil" simge="edit" onClick={() => git.yeniKart({ kart: kart.kimlik })}>Düzenle</Dugme>}
-              <Dugme simge="layers" onClick={() => git.yeniKart({ kopya: kart.kimlik })}>Kopyasını oluştur</Dugme>
-              <Dugme simge="file" onClick={() => git.yeniKart({ sablonYap: kart.kimlik })}>Şablon yap</Dugme>
-            </>
-          )}
-          {!hizmet && yetki.etiketMerkezi && <Dugme simge="printer" onClick={() => { git.etiketMerkezi([kart.no]); }}>Etiket Merkezi'nde bas</Dugme>}
-          {/* Kartın kullanılıp kullanılmadığını ve kimin silebileceğini sunucu bilir (2114-1 a); ret iletisi bildirimde görünür. */}
-          {yetki.yaz && <Dugme tur="tehlike" simge="trash" onClick={() => silSorYaz(true)}>Sil</Dugme>}
-          <Dugme simge="scan" onClick={() => saha(kart.kimlik)}>Saha görünümü</Dugme>
-          <GecmisDugmesi kayitlar={[
-            { tablo: 'malzeme_katalog_karti', anahtar: { kimlik: kart.kimlik } },
-            // 3572 a: kartın alternatif setleri, set alanları ve elle seçilen kartlar.
-            { tablo: 'malzeme_alternatif_seti', anahtar: { ana_no: kart.no } },
-            { tablo: 'malzeme_alternatif_seti_niteligi', anahtar: { ana_no: kart.no } },
-            { tablo: 'malzeme_secili_alternatif', anahtar: { ana_no: kart.no } },
-          ]} />
-          <Dugme className="tc-mk-sona" onClick={kapat}>Kapat</Dugme>
-        </div>
-      )}
-    >
+    <div className="tc-mk-kart-bilgisi">
       {(logoDurumu !== null || logo.hata) && (
         <div className="tc-mk-logo-durum">
           <LogoRozeti bilgi={logoDurumu} hata={logo.hata} baslik />
@@ -120,18 +86,6 @@ export function KartPenceresi({
       {!hizmet && <KartAlternatifleri kart={kart} kartlar={kartlar} yetki={yetki} ac={ac} />}
       <Muadiller x={x} kayitlar={kayitlar} b={b} ac={ac} />
       <Revizyonlar x={x} />
-      <OnayPenceresi
-        acik={silSor}
-        baslik={`${x.com.kod} silinsin mi?`}
-        onayMetni="Sil"
-        tehlikeli
-        yukleniyor={mesgul}
-        vazgec={() => silSorYaz(false)}
-        onayla={() => { void sil(kart).then((ok) => { silSorYaz(false); if (ok) kapat(); }); }}
-      >
-        <p>Kart katalogdan ve seçimlerden kalkar. Başka kayıtlarda kullanılan kart silinmez; onu pasife alın.</p>
-        <p>Logo'ya gönderilmiş kart Logo'dan silinmez, Logo'da kullanım dışı bırakılır; o sürede TMI'de pasif bekler. Logo reddederse pasif kalır, nedeni Logo gönderimi sayfasında görünür. Logo bağlantısı ya da "Logo: silinen kartı Logo'da kullanım dışı bırakma" ayarı kapalıyken silinmez.</p>
-      </OnayPenceresi>
-    </Pencere>
+    </div>
   );
 }
