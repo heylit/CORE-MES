@@ -25,6 +25,8 @@ const TABLO_ADLARI: Readonly<Record<string, string>> = {
   uretim_emri: 'Üretim emri',
   uretim_emirleri_is_emri: 'İş emri',
   siparisler_siparis_satiri: 'Sipariş satırı',
+  siparisler_rfq: 'Satış RFQ',
+  siparisler_rfq_degerlendirme: 'RFQ ön teknik değerlendirme',
   malzeme_katalog_karti: 'Malzeme kartı',
   rol: 'Rol',
   rol_islemi: 'Rol yetkisi',

@@ -9,7 +9,10 @@ import {
   teklifFormuSablonKopyalaGovdesi, teklifFormuVarsayilanGovdesi,
   topluSiparisDenetleCevabi, topluSiparisDenetleGovdesi, topluSiparisYukleCevabi, topluSiparisYukleGovdesi,
 } from '#paylasilan/sozlesme/siparisler.ts';
-import { rfqAyrintiSemasi, rfqEkleGovdesi, rfqGuncelleGovdesi, rfqIptalGovdesi, rfqListesiCevabi, rfqListesiSorgusu } from '#paylasilan/sozlesme/siparisler-rfq.ts';
+import {
+  rfqAyrintiSemasi, rfqBekletGovdesi, rfqDegerlendirmeGovdesi, rfqEkleGovdesi, rfqGuncelleGovdesi, rfqIptalGovdesi, rfqKararGovdesi, rfqListesiCevabi,
+  rfqListesiSorgusu, rfqSurumGovdesi, rfqYenidenDegerlendirGovdesi,
+} from '#paylasilan/sozlesme/siparisler-rfq.ts';
 import type { AdetDenemesiCevabi, AtolyeTaslagi, PlanTaslagi, SiparisAyrintisi, TeklifAyrintisi } from '#paylasilan/sozlesme/siparisler.ts';
 import { FIYAT_YETKISI_YOK, denemeSuzgeci, siparisAyrintisiFiyatsiz, siparisFiyatsiz, teklifFiyatsiz } from './kurallar.ts';
 import * as servis from './servis.ts';
@@ -21,6 +24,7 @@ import * as rfq from './rfq-servis.ts';
 
 // 180: fiyatı ve maliyeti yalnız `siparisler.fiyat-oku` olan görür; bütün cevaplar buradan geçer, servis ve disari dolu kalır.
 const FIYAT_ISLEMI = 'siparisler.fiyat-oku';
+const RFQ_OKUMA = { biri: ['siparisler.oku', 'siparisler.rfq-degerlendir'] } as const;
 const fiyatGorur = (k: Kullanici): boolean => islemVarMi(k, FIYAT_ISLEMI);
 const siparisCevabi = (k: Kullanici) => async (s: Promise<SiparisAyrintisi>) => (fiyatGorur(k) ? s : siparisAyrintisiFiyatsiz(await s));
 const teklifCevabi = (k: Kullanici) => async (t: Promise<TeklifAyrintisi>) => (fiyatGorur(k) ? t : teklifFiyatsiz(await t));
@@ -223,11 +227,12 @@ export const uclar = [
     cevap: teklifListesiCevabi,
     isle: ({ db, sorgu }) => teklif.teklifListesi(db, sorgu),
   }),
-  // 3829 dilim 2a: satış RFQ kaydı; okuma siparisler.oku, yazma siparisler.yaz (RFQ yetkileri dilim 3'te).
+  // 3829: satış RFQ. Okuma siparisler.oku ya da rfq-degerlendir (CAM siparişleri okumaz, RFQ'yu değerlendirir); açma, düzenleme ve
+  // iptal rfq-yaz; değerlendirme, bekletme rfq-degerlendir; GO / NO-GO ve yeniden değerlendirme rfq-karar (Soru Merkezi A, 29.11).
   uc({
     yontem: 'GET',
     yol: '/siparisler/rfq',
-    yetki: 'siparisler.oku',
+    yetki: RFQ_OKUMA,
     sorgu: rfqListesiSorgusu,
     cevap: rfqListesiCevabi,
     isle: ({ db, sorgu }) => rfq.rfqListesi(db, sorgu),
@@ -235,7 +240,7 @@ export const uclar = [
   uc({
     yontem: 'GET',
     yol: '/siparisler/rfq/:id',
-    yetki: 'siparisler.oku',
+    yetki: RFQ_OKUMA,
     parametre: idParametresi,
     cevap: rfqAyrintiSemasi,
     isle: ({ db, parametre }) => rfq.rfqAyrintisi(db, parametre.id),
@@ -243,7 +248,7 @@ export const uclar = [
   uc({
     yontem: 'POST',
     yol: '/siparisler/rfq/ekle',
-    yetki: 'siparisler.yaz',
+    yetki: 'siparisler.rfq-yaz',
     tekrarKorumali: true,
     govde: rfqEkleGovdesi,
     cevap: rfqAyrintiSemasi,
@@ -252,7 +257,7 @@ export const uclar = [
   uc({
     yontem: 'POST',
     yol: '/siparisler/rfq/:id/guncelle',
-    yetki: 'siparisler.yaz',
+    yetki: 'siparisler.rfq-yaz',
     parametre: idParametresi,
     govde: rfqGuncelleGovdesi,
     cevap: rfqAyrintiSemasi,
@@ -261,11 +266,74 @@ export const uclar = [
   uc({
     yontem: 'POST',
     yol: '/siparisler/rfq/:id/iptal',
-    yetki: 'siparisler.yaz',
+    yetki: 'siparisler.rfq-yaz',
     parametre: idParametresi,
     govde: rfqIptalGovdesi,
     cevap: rfqAyrintiSemasi,
     isle: ({ db, kullanici, parametre, govde }) => rfq.rfqIptal(db, kullanici, parametre.id, govde),
+  }),
+  uc({
+    yontem: 'POST',
+    yol: '/siparisler/rfq/:id/degerlendirmeye-gonder',
+    yetki: 'siparisler.rfq-yaz',
+    parametre: idParametresi,
+    govde: rfqSurumGovdesi,
+    cevap: rfqAyrintiSemasi,
+    isle: ({ db, kullanici, parametre, govde }) => rfq.rfqDegerlendirmeyeGonder(db, kullanici, parametre.id, govde),
+  }),
+  uc({
+    yontem: 'POST',
+    yol: '/siparisler/rfq/:id/degerlendirme-yaz',
+    yetki: 'siparisler.rfq-degerlendir',
+    parametre: idParametresi,
+    govde: rfqDegerlendirmeGovdesi,
+    cevap: rfqAyrintiSemasi,
+    isle: ({ db, kullanici, parametre, govde }) => rfq.rfqDegerlendirmeYaz(db, kullanici, parametre.id, govde),
+  }),
+  uc({
+    yontem: 'POST',
+    yol: '/siparisler/rfq/:id/degerlendirmeyi-bitir',
+    yetki: 'siparisler.rfq-degerlendir',
+    parametre: idParametresi,
+    govde: rfqSurumGovdesi,
+    cevap: rfqAyrintiSemasi,
+    isle: ({ db, kullanici, parametre, govde }) => rfq.rfqDegerlendirmeyiBitir(db, kullanici, parametre.id, govde),
+  }),
+  uc({
+    yontem: 'POST',
+    yol: '/siparisler/rfq/:id/beklet',
+    yetki: 'siparisler.rfq-degerlendir',
+    parametre: idParametresi,
+    govde: rfqBekletGovdesi,
+    cevap: rfqAyrintiSemasi,
+    isle: ({ db, kullanici, parametre, govde }) => rfq.rfqBeklet(db, kullanici, parametre.id, govde),
+  }),
+  uc({
+    yontem: 'POST',
+    yol: '/siparisler/rfq/:id/devam-et',
+    yetki: 'siparisler.rfq-degerlendir',
+    parametre: idParametresi,
+    govde: rfqSurumGovdesi,
+    cevap: rfqAyrintiSemasi,
+    isle: ({ db, kullanici, parametre, govde }) => rfq.rfqDevamEt(db, kullanici, parametre.id, govde),
+  }),
+  uc({
+    yontem: 'POST',
+    yol: '/siparisler/rfq/:id/karar',
+    yetki: 'siparisler.rfq-karar',
+    parametre: idParametresi,
+    govde: rfqKararGovdesi,
+    cevap: rfqAyrintiSemasi,
+    isle: ({ db, kullanici, parametre, govde }) => rfq.rfqKararVer(db, kullanici, parametre.id, govde),
+  }),
+  uc({
+    yontem: 'POST',
+    yol: '/siparisler/rfq/:id/yeniden-degerlendir',
+    yetki: 'siparisler.rfq-karar',
+    parametre: idParametresi,
+    govde: rfqYenidenDegerlendirGovdesi,
+    cevap: rfqAyrintiSemasi,
+    isle: ({ db, kullanici, parametre, govde }) => rfq.rfqYenidenDegerlendir(db, kullanici, parametre.id, govde),
   }),
   uc({
     yontem: 'GET',

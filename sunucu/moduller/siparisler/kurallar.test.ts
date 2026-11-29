@@ -14,7 +14,11 @@ import {
   KAPANIS_GEREKCESI, kapanisReddi, BAGLI_ACIK_TALEP, bagliTalepReddi, teklifFiyatsiz,
 } from './kurallar.ts';
 import type { DenemeKalemi, DenemeSonucu } from './kurallar.ts';
-import { RFQ_IPTAL_EDILEMEZ, RFQ_MUSTERI_DEGISMEZ, RFQ_YALNIZ_TASLAK, rfqDuzenlemeReddi, rfqIptalReddi, rfqMusteriReddi } from './kurallar.ts';
+import {
+  RFQ_GECIS_KAYNAKLARI, RFQ_IPTAL_EDILEMEZ, RFQ_MUSTERI_DEGISMEZ, RFQ_YALNIZ_TASLAK, rfqDegerlendirmeEksikleri, rfqDuzenlemeReddi, rfqEngelVarMi, rfqGecisReddi,
+  rfqIptalReddi, rfqKalemTekrari, rfqKararReddi, rfqMusteriReddi,
+} from './kurallar.ts';
+import type { RfqDegerlendirmeDurumu } from './kurallar.ts';
 import { RFQ_DURUMLARI } from '#paylasilan/sozlesme/siparisler-rfq.ts';
 
 describe('siparisler kuralları (saf)', () => {
@@ -606,5 +610,61 @@ describe('3829 satış RFQ geçişleri', () => {
   test('açılmış RFQ\'nun müşterisi değişmez (belge klasörü taşınmaz)', () => {
     assert.equal(rfqMusteriReddi(7, 7), null);
     assert.equal(rfqMusteriReddi(7, 8), RFQ_MUSTERI_DEGISMEZ);
+  });
+});
+
+describe('3829 dilim 3: değerlendirme ve GO / NO-GO kuralları', () => {
+  test('her geçiş yalnız kendi başlangıç durumlarında; öbür her durumda ret iletisi', () => {
+    const beklenen = {
+      gonder: ['taslak'], degerlendir: ['degerlendirmede'], bitir: ['degerlendirmede'], beklet: ['degerlendirmede', 'karar-bekliyor'],
+      devam: ['beklemede'], karar: ['karar-bekliyor'], yeniden: ['no-go'],
+    };
+    assert.deepEqual(RFQ_GECIS_KAYNAKLARI, beklenen);
+    for (const [gecis, kaynaklar] of Object.entries(beklenen)) {
+      for (const d of RFQ_DURUMLARI) {
+        const ret = rfqGecisReddi(gecis as keyof typeof beklenen, d);
+        assert.equal(ret === null, kaynaklar.includes(d), `${gecis} ${d}`);
+      }
+    }
+  });
+
+  const tam: RfqDegerlendirmeDurumu = {
+    basliklar: {
+      geometri: { durum: 'uygun', not: null }, tezgah: { durum: 'risk', not: 'n' }, malzeme: { durum: 'engel', not: 'n' },
+      fason: { durum: 'uygun', not: null }, kalite: { durum: 'uygun', not: null }, takim: { durum: 'uygun', not: null },
+    },
+    oneri: 'sartli',
+    kalemler: [{ sira: 1, yapilabilirlik: 'yapilabilir', not: null }, { sira: 2, yapilabilirlik: 'sartli', not: 'n' }],
+  };
+  test('eksiksiz değerlendirme bitirilir; her eksik kendi alanıyla döner', () => {
+    assert.deepEqual(rfqDegerlendirmeEksikleri(tam), []);
+    const alanlar = (d: RfqDegerlendirmeDurumu) => rfqDegerlendirmeEksikleri(d).map((e) => e.alan);
+    assert.equal(alanlar({ ...tam, basliklar: null }).length, 6);
+    assert.deepEqual(alanlar({ ...tam, basliklar: { ...tam.basliklar!, kalite: { durum: null, not: null } } }), ['basliklar.kalite.durum']);
+    assert.deepEqual(alanlar({ ...tam, basliklar: { ...tam.basliklar!, tezgah: { durum: 'risk', not: null } } }), ['basliklar.tezgah.not']);
+    assert.deepEqual(alanlar({ ...tam, basliklar: { ...tam.basliklar!, malzeme: { durum: 'engel', not: null } } }), ['basliklar.malzeme.not']);
+    assert.deepEqual(alanlar({ ...tam, kalemler: [{ sira: 1, yapilabilirlik: null, not: null }] }), ['kalemler.0.yapilabilirlik']);
+    assert.deepEqual(alanlar({ ...tam, kalemler: [{ sira: 1, yapilabilirlik: 'yapilamaz', not: null }] }), ['kalemler.0.not']);
+    assert.deepEqual(alanlar({ ...tam, oneri: null }), ['oneri']);
+  });
+  test('engel: herhangi bir başlıkta Engel varsa doğru; değerlendirme yoksa yanlış', () => {
+    assert.equal(rfqEngelVarMi(tam.basliklar), true);
+    assert.equal(rfqEngelVarMi({ ...tam.basliklar!, malzeme: { durum: 'risk', not: 'n' } }), false);
+    assert.equal(rfqEngelVarMi(null), false);
+  });
+  test('karar: NO-GO nedenli, "diğer" açıklamalı; neden yalnız NO-GO\'da; engelli GO gerekçeli', () => {
+    assert.equal(rfqKararReddi({ karar: 'no-go', neden: null, aciklama: null }, false)?.alan, 'neden');
+    assert.equal(rfqKararReddi({ karar: 'no-go', neden: 'diger', aciklama: null }, false)?.alan, 'aciklama');
+    assert.equal(rfqKararReddi({ karar: 'no-go', neden: 'diger', aciklama: 'x' }, false), null);
+    assert.equal(rfqKararReddi({ karar: 'no-go', neden: 'termin', aciklama: null }, true), null);
+    assert.equal(rfqKararReddi({ karar: 'go', neden: 'teknik', aciklama: null }, false)?.alan, 'neden');
+    assert.equal(rfqKararReddi({ karar: 'go', neden: null, aciklama: null }, true)?.alan, 'aciklama');
+    assert.equal(rfqKararReddi({ karar: 'go', neden: null, aciklama: 'x' }, true), null);
+    assert.equal(rfqKararReddi({ karar: 'go', neden: null, aciklama: null }, false), null);
+  });
+  test('aynı kalem iki kez: ikincinin sırası döner', () => {
+    assert.equal(rfqKalemTekrari([1, 2, 3]), null);
+    assert.equal(rfqKalemTekrari([1, 2, 1]), 2);
+    assert.equal(rfqKalemTekrari([]), null);
   });
 });

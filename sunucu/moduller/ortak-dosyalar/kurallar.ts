@@ -181,6 +181,14 @@ export const KOK_ADI = 'Müşteriler';
 export const FIRMASIZ_PROJELER_ADI = 'Firmasız projeler';
 export const SIPARISSIZ_PROJELER_ADI = 'Siparişsiz projeler';
 export const SATIS_RFQ_ADI = 'Satış RFQ';
+export const RFQ_ANLASMA_ADI = 'Anlaşmalar';
+
+// 3829 (Soru Merkezi A, 29.11; genel müdür ve yardımcısı müdür gibi): RFQ'nun "Anlaşmalar" alt klasörü (NDA, çerçeve fiyat) özel
+// düzeylidir, üstten miras almaz; listede olmayan rol göremez, yönetici her klasörde `yonetir`dir. Açılırken bir kez yazılır; sonra
+// Yetkiler sekmesinden değişir.
+export const RFQ_ANLASMA_DUZEYLERI: Readonly<Record<string, VerilenDuzey>> = {
+  satis: 'yonetir', mudur: 'yonetir', genel_mudur: 'yonetir', genel_mudur_yardimcisi: 'yonetir',
+};
 
 // Kullanıcı kararı 2067-5 a: "Müşteriler" kökünün rol düzeyleri; alt klasörler miras alır (ADR 0030, 4). Listede olmayan rol `yok`tur,
 // yönetici her klasörde `yonetir`dir. Kök açılırken bir kez yazılır; sonra Yetkiler sekmesinden değişir.

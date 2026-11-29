@@ -13,6 +13,10 @@ const useIslemVar = (islem: Islem): boolean => (useOturum().data?.islemler ?? []
 // Düğmeler yalnız işlemi olana görünür; asıl denetim ve durum kuralı sunucudadır, reddi ekranda yazılır.
 export const useYazabilir = (): boolean => useIslemVar('siparisler.yaz');
 export const useOnaylayabilir = (): boolean => useIslemVar('siparisler.onayla');
+// 3829 dilim 3: RFQ açma ve düzenleme, ön teknik değerlendirme, GO / NO-GO ayrı işlemlerdir (Soru Merkezi A, 29.11).
+export const useRfqYazar = (): boolean => useIslemVar('siparisler.rfq-yaz');
+export const useRfqDegerlendirir = (): boolean => useIslemVar('siparisler.rfq-degerlendir');
+export const useRfqKararVerir = (): boolean => useIslemVar('siparisler.rfq-karar');
 // 291 a: eşiği aşan teklif iskontosunu yalnız müdür onaylar.
 export const useIskontoOnaylar = (): boolean => useIslemVar('siparisler.iskonto-onayla');
 // 180: fiyat, tutar ve teklif sürümü yalnız fiyatı görene; sunucu da bu alanları boş döner.

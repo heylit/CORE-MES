@@ -1,8 +1,47 @@
 import { randomUUID } from 'node:crypto';
+import { request } from '@playwright/test';
+import type { APIRequestContext } from '@playwright/test';
 import { ADRES, expect, tasmaOlc, test } from './ortak.ts';
+import { oturumDosyasi } from './yollar.ts';
 
 // 3829 dilim 2a: Satış RFQ listesi, yeni RFQ formu ve kaydı 360, 768 ve 1280 genişlikte taşmadan çizilir.
+// Dilim 3: değerlendirme ve karar pencereleri taşmaz; değerlendirici (kalite) karar veremez, RFQ yetkisi olmayan (operatör) RFQ'yu göremez.
 test.use({ hesap: 'ornek.yonetici' });
+
+const BASLIKLAR = ['geometri', 'tezgah', 'malzeme', 'fason', 'kalite', 'takim'] as const;
+
+async function yaz<T>(istek: APIRequestContext, yol: string, govde: unknown): Promise<T> {
+  const c = await istek.post(`${ADRES}/api${yol}`, { headers: { 'istek-kimligi': randomUUID() }, data: govde });
+  expect(c.status(), `${yol}: ${await c.text()}`).toBe(200);
+  return await c.json() as T;
+}
+
+interface Rfq { id: number; no: string; surum: number; kalemler: { id: number }[] }
+
+// Yöneticinin oturumuyla RFQ açar ve değerlendirmeye gönderir; istenirse değerlendirmeyi yazıp karara gönderir.
+async function rfqHazirla(asama: 'degerlendirmede' | 'karar-bekliyor'): Promise<Rfq | null> {
+  const istek = await request.newContext({ baseURL: ADRES, storageState: oturumDosyasi('ornek.yonetici') });
+  try {
+    const firma = (await (await istek.get(`${ADRES}/api/musteri-tedarikci/firmalar/secim`)).json() as { firmalar: { id: number; tur: string }[] })
+      .firmalar.find((f) => f.tur !== 'tedarikci');
+    if (firma === undefined) return null;
+    let r = await yaz<Rfq>(istek, '/siparisler/rfq/ekle', {
+      firmaId: firma.id, konu: `Ekran testi değerlendirme ${randomUUID().slice(0, 8)}`,
+      kalemler: [{ tanim: 'Ekran testi kalemi A', miktar: '10' }, { tanim: 'Ekran testi kalemi B', miktar: '5' }],
+    });
+    r = await yaz<Rfq>(istek, `/siparisler/rfq/${String(r.id)}/degerlendirmeye-gonder`, { surum: r.surum });
+    if (asama === 'karar-bekliyor') {
+      r = await yaz<Rfq>(istek, `/siparisler/rfq/${String(r.id)}/degerlendirme-yaz`, {
+        basliklar: Object.fromEntries(BASLIKLAR.map((b) => [b, b === 'fason' ? { durum: 'engel', not: 'Ekran testi engel' } : { durum: 'uygun' }])),
+        kalemler: r.kalemler.map((k) => ({ id: k.id, yapilabilirlik: 'yapilabilir' })), oneri: 'no-go', surum: r.surum,
+      });
+      r = await yaz<Rfq>(istek, `/siparisler/rfq/${String(r.id)}/degerlendirmeyi-bitir`, { surum: r.surum });
+    }
+    return r;
+  } finally {
+    await istek.dispose();
+  }
+}
 
 test('Satış RFQ: liste, yeni form ve kayıt (aşama şeridi, kalemler) taşmadan çizilir', async ({ page, ag, ac }) => {
   const firma = (await (await page.request.get(`${ADRES}/api/musteri-tedarikci/firmalar/secim`)).json() as { firmalar: { id: number; tur: string }[] })
@@ -47,5 +86,89 @@ test('Satış RFQ: liste, yeni form ve kayıt (aşama şeridi, kalemler) taşmad
   expect(await serit.getByText('GO/NO-GO').evaluate((o) => getComputedStyle(o).whiteSpace)).toBe('nowrap');
   await expect(page.getByText('Ekran testi kalemi')).toBeVisible();
   expect((await tasmaOlc(page)).belge, 'kayıt yatay taşma').toBeLessThanOrEqual(0);
+  expect(ag.hatalar).toEqual([]);
+});
+
+test('Dilim 3: değerlendirme penceresi ve GO / NO-GO penceresi taşmadan çizilir; NO-GO nedenle verilir', async ({ page, ag, ac }) => {
+  const d = await rfqHazirla('degerlendirmede');
+  test.skip(d === null, 'örnek veride müşteri firması yok');
+  await ac(`/siparisler/rfq/${String(d?.id)}`);
+  await expect(page.getByText(/^Bitirmek için eksik: /)).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Değerlendirmeyi bitir' })).toBeDisabled();
+  // Arayüz dilim 3 ORTA 1: kart başlığı ve iki işlem 360'ta sarar, sayfa yatay taşmaz.
+  expect((await tasmaOlc(page)).belge, 'değerlendirmedeki kayıt yatay taşma').toBeLessThanOrEqual(0);
+  await page.getByRole('button', { name: 'Değerlendir', exact: true }).click();
+  const pencere = page.getByRole('dialog');
+  await expect(pencere.getByLabel(/^Geometri ve tolerans$/)).toBeVisible();
+  await expect(pencere.getByLabel(/^Kalem 2: Ekran testi kalemi B/)).toBeAttached();
+  expect((await tasmaOlc(page)).belge, 'değerlendirme penceresi yatay taşma').toBeLessThanOrEqual(0);
+  const pencereTasma = await pencere.evaluate((o) => o.scrollWidth - o.clientWidth);
+  expect(pencereTasma, 'pencere içi yatay taşma').toBeLessThanOrEqual(0);
+  await pencere.getByRole('button', { name: 'Vazgeç' }).click();
+
+  const k = await rfqHazirla('karar-bekliyor');
+  await ac(`/siparisler/rfq/${String(k?.id)}`);
+  await page.getByRole('button', { name: 'Karar ver' }).click();
+  const karar = page.getByRole('dialog');
+  await expect(karar.getByText(/engel olan başlık var/)).toBeVisible();
+  await karar.getByRole('button', { name: /NO-GO/ }).first().click();
+  await karar.getByRole('button', { name: /Kapasite yok/ }).click();
+  expect((await tasmaOlc(page)).belge, 'karar penceresi yatay taşma').toBeLessThanOrEqual(0);
+  const cip = await karar.getByRole('button', { name: /Kapasite yok/ }).evaluate((o) => o.getBoundingClientRect().height);
+  expect(cip, 'NO-GO nedeni dokunma hedefi').toBeGreaterThanOrEqual(44);
+  await karar.getByRole('button', { name: 'NO-GO ver' }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(page.getByText('Kapasite yok')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Yeniden değerlendir' })).toBeVisible();
+  expect((await tasmaOlc(page)).belge, 'NO-GO kaydı yatay taşma').toBeLessThanOrEqual(0);
+  expect(ag.hatalar).toEqual([]);
+});
+
+test.describe('değerlendirici (kalite)', () => {
+  test.use({ hesap: 'ornek.kalite' });
+  test('değerlendirir ve bekletir; RFQ açamaz, düzenleyemez, karar veremez', async ({ page, ag, ac }) => {
+    const k = await rfqHazirla('karar-bekliyor');
+    test.skip(k === null, 'örnek veride müşteri firması yok');
+    await ac(`/siparisler/rfq/${String(k?.id)}`);
+    await expect(page.getByText('Değerlendirme bitti; karar yetkilisinde.')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Beklet' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Karar ver' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'İptal et' })).toHaveCount(0);
+    const c = await page.request.post(`${ADRES}/api/siparisler/rfq/${String(k?.id)}/karar`, { headers: { 'istek-kimligi': randomUUID() }, data: { karar: 'go', aciklama: 'x', surum: k?.surum } });
+    expect(c.status()).toBe(403);
+    await ac('/siparisler/rfq');
+    await expect(page.getByRole('button', { name: 'Yeni RFQ' })).toHaveCount(0);
+    expect(ag.hatalar).toEqual([]);
+  });
+});
+
+test.describe('RFQ yetkisi olmayan (operatör)', () => {
+  test.use({ hesap: 'ornek.operator1' });
+  test('RFQ listesini ve kaydını okuyamaz', async ({ page }) => {
+    expect((await page.request.get(`${ADRES}/api/siparisler/rfq`)).status()).toBe(403);
+    const c = await page.request.post(`${ADRES}/api/siparisler/rfq/ekle`, { headers: { 'istek-kimligi': randomUUID() }, data: { firmaId: 1, konu: 'x', kalemler: [{ tanim: 'x', miktar: '1' }] } });
+    expect(c.status()).toBe(403);
+  });
+});
+
+test('Dilim 3: %130 yazıda değerlendirmedeki ve karar bekleyen kayıt yatay taşmaz, işlemler ekranda', async ({ page, ag, ac }) => {
+  await page.addInitScript(() => document.addEventListener('DOMContentLoaded', () => {
+    const st = document.createElement('style');
+    st.textContent = ':root { --yazi-xs: 15.6px; --yazi-s: 18.2px; --yazi-m: 20.8px; --yazi-l: 23.4px; --yazi-xl: 31.2px; }';
+    document.head.appendChild(st);
+  }));
+  const d = await rfqHazirla('degerlendirmede');
+  test.skip(d === null, 'örnek veride müşteri firması yok');
+  await ac(`/siparisler/rfq/${String(d?.id)}`);
+  await expect(page.getByRole('button', { name: 'Değerlendirmeyi bitir' })).toBeVisible();
+  expect((await tasmaOlc(page)).belge, '%130 değerlendirme yatay taşma').toBeLessThanOrEqual(0);
+  for (const ad of ['Değerlendir', 'Değerlendirmeyi bitir']) {
+    const k = await page.getByRole('button', { name: ad, exact: true }).boundingBox();
+    expect((k?.x ?? -1) >= 0 && (k?.x ?? 0) + (k?.width ?? 0) <= (page.viewportSize()?.width ?? 0), `${ad} ekranda`).toBe(true);
+  }
+  const k = await rfqHazirla('karar-bekliyor');
+  await ac(`/siparisler/rfq/${String(k?.id)}`);
+  await expect(page.getByRole('heading', { name: 'GO / NO-GO' })).toBeVisible();
+  expect((await tasmaOlc(page)).belge, '%130 karar bekleyen yatay taşma').toBeLessThanOrEqual(0);
   expect(ag.hatalar).toEqual([]);
 });

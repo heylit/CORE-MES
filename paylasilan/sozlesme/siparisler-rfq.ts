@@ -9,7 +9,7 @@ import { SATIR_EN_COK, miktarSemasi, paraBirimiSemasi } from './siparisler.ts';
 // ---- Satış RFQ (3829): müşterinin teklif isteği; ön teknik değerlendirme ve GO/NO-GO'dan sonra teklife döner ----
 // Satın almadaki "teklif isteği" (tedarikçiye) ayrı kavramdır; ekranda hep "Satış RFQ" yazılır.
 
-// Durumlar kurgudadır (3829 KURGU 2); dilim 2a'da yalnız taslak ve iptal yazılır, öbürleri dilim 3-4'te açılır.
+// Durumlar kurgudadır (3829 KURGU 2); teklife-dondu dilim 4'te açılır.
 export const RFQ_DURUMLARI = ['taslak', 'degerlendirmede', 'karar-bekliyor', 'go', 'teklife-dondu', 'no-go', 'beklemede', 'iptal'] as const;
 export const rfqDurumuSemasi = z.enum(RFQ_DURUMLARI);
 export type RfqDurumu = z.output<typeof rfqDurumuSemasi>;
@@ -51,6 +51,71 @@ export const rfqListesiSorgusu = z.object({
   durum: rfqDurumuSemasi.optional(),
 });
 
+// ---- Dilim 3: ön teknik değerlendirme ve GO / NO-GO ----
+export const BASLIK_DURUMLARI = ['uygun', 'risk', 'engel'] as const;
+export const baslikDurumuSemasi = z.enum(BASLIK_DURUMLARI);
+export const DEGERLENDIRME_BASLIKLARI = ['geometri', 'tezgah', 'malzeme', 'fason', 'kalite', 'takim'] as const;
+export type DegerlendirmeBasligi = (typeof DEGERLENDIRME_BASLIKLARI)[number];
+export const YAPILABILIRLIKLER = ['yapilabilir', 'sartli', 'yapilamaz'] as const;
+export const ONERILER = ['go', 'sartli', 'no-go'] as const;
+export const NO_GO_NEDENLERI = ['teknik', 'kapasite', 'termin', 'malzeme', 'ticari', 'musteri-riski', 'diger'] as const;
+export type NoGoNedeni = (typeof NO_GO_NEDENLERI)[number];
+
+const notAlani = istege(500);
+const baslikGovdesi = z.object({ durum: baslikDurumuSemasi.nullish().transform((d) => d ?? null), not: notAlani });
+const sureSemasi = (asgari: 'pozitif' | 'sifir') =>
+  z.string().trim().regex(/^\d{1,8}([.,]\d{1,2})?$/, 'Dakika: en çok 2 ondalık.').transform((m) => m.replace(',', '.'))
+    .refine((m) => (asgari === 'pozitif' ? Number(m) > 0 : Number(m) >= 0), asgari === 'pozitif' ? "Sıfırdan büyük olmalı." : 'Eksi olamaz.')
+    .nullish().transform((m) => m ?? null);
+
+// Değerlendirme taslak gibi parça parça yazılır; "bitir" eksiksiz olmasını ister (kural kurallar.ts'te).
+export const rfqDegerlendirmeGovdesi = z.object({
+  basliklar: z.object(Object.fromEntries(DEGERLENDIRME_BASLIKLARI.map((b) => [b, baslikGovdesi])) as Record<DegerlendirmeBasligi, typeof baslikGovdesi>),
+  kalemler: z.array(z.object({
+    id: z.number().int().positive(),
+    yapilabilirlik: z.enum(YAPILABILIRLIKLER).nullish().transform((y) => y ?? null),
+    not: notAlani,
+  })).max(SATIR_EN_COK),
+  cevrimDk: sureSemasi('pozitif'),
+  hazirlikDk: sureSemasi('sifir'),
+  oneri: z.enum(ONERILER).nullish().transform((o) => o ?? null),
+  acikSorular: istege(2000),
+  ...beklenenSurum,
+});
+export const rfqSurumGovdesi = z.object({ ...beklenenSurum });
+export const rfqBekletGovdesi = z.object({
+  not: z.string().trim().min(1, 'Neyin beklendiğini yazın.').max(500, 'En çok 500 karakter.'),
+  ...beklenenSurum,
+});
+export const rfqKararGovdesi = z.object({
+  karar: z.enum(['go', 'no-go']),
+  neden: z.enum(NO_GO_NEDENLERI).nullish().transform((n) => n ?? null),
+  aciklama: istege(1000),
+  ...beklenenSurum,
+});
+export const rfqYenidenDegerlendirGovdesi = z.object({
+  gerekce: z.string().trim().min(1, 'Gerekçe zorunlu.').max(1000, 'En çok 1000 karakter.'),
+  ...beklenenSurum,
+});
+
+const baslikSemasi = z.object({ durum: baslikDurumuSemasi.nullable(), not: z.string().nullable() });
+export const rfqDegerlendirmeSemasi = z.object({
+  basliklar: z.object(Object.fromEntries(DEGERLENDIRME_BASLIKLARI.map((b) => [b, baslikSemasi])) as Record<DegerlendirmeBasligi, typeof baslikSemasi>),
+  cevrimDk: ondalikMetinSemasi.nullable(),
+  hazirlikDk: ondalikMetinSemasi.nullable(),
+  oneri: z.enum(ONERILER).nullable(),
+  acikSorular: z.string().nullable(),
+  yazan: z.string().nullable(),
+  guncelleme: zamanSemasi,
+});
+export const rfqKararSemasi = z.object({
+  karar: z.enum(['go', 'no-go']),
+  neden: z.enum(NO_GO_NEDENLERI).nullable(),
+  aciklama: z.string().nullable(),
+  veren: z.string().nullable(),
+  zaman: zamanSemasi,
+});
+
 export const rfqKalemiSemasi = z.object({
   id: z.number().int(),
   sira: z.number().int(),
@@ -59,6 +124,8 @@ export const rfqKalemiSemasi = z.object({
   tanim: z.string(),
   birim: z.string().nullable(),
   miktar: ondalikMetinSemasi,
+  yapilabilirlik: z.enum(YAPILABILIRLIKLER).nullable(),
+  degerlendirmeNotu: z.string().nullable(),
 });
 
 export const rfqSemasi = z.object({
@@ -75,6 +142,9 @@ export const rfqSemasi = z.object({
   paraBirimi: z.string(),
   aciklama: z.string().nullable(),
   iptalNedeni: z.string().nullable(),
+  // Bekletilen ve iptal edilen RFQ'nun durduğu aşama; bekletmede notla birlikte dolu.
+  oncekiDurum: rfqDurumuSemasi.nullable(),
+  beklemeNotu: z.string().nullable(),
   kalemSayisi: z.number().int(),
   // Bağlı teklif (dilim 4'te açılır); yoksa null.
   teklifId: z.number().int().nullable(),
@@ -85,7 +155,13 @@ export const rfqSemasi = z.object({
   surum: surumSemasi,
 });
 
-export const rfqAyrintiSemasi = rfqSemasi.extend({ kalemler: z.array(rfqKalemiSemasi) });
+export const rfqAyrintiSemasi = rfqSemasi.extend({
+  kalemler: z.array(rfqKalemiSemasi),
+  degerlendirme: rfqDegerlendirmeSemasi.nullable(),
+  karar: rfqKararSemasi.nullable(),
+  // NO-GO geri alındıysa gerekçesi; yeni karar verilince boşalır (eski karar değişiklik defterindedir).
+  yenidenGerekcesi: z.string().nullable(),
+});
 export const rfqListesiCevabi = listeCevapSemasi(rfqSemasi);
 
 export type RfqEkleGovdesi = z.input<typeof rfqEkleGovdesi>;
@@ -97,4 +173,10 @@ export type RfqListesiSuzgeci = z.output<typeof rfqListesiSorgusu>;
 export type RfqKalemi = z.output<typeof rfqKalemiSemasi>;
 export type Rfq = z.output<typeof rfqSemasi>;
 export type RfqAyrintisi = z.output<typeof rfqAyrintiSemasi>;
+export type RfqDegerlendirmeGovdesi = z.input<typeof rfqDegerlendirmeGovdesi>;
+export type RfqDegerlendirmeVerisi = z.output<typeof rfqDegerlendirmeGovdesi>;
+export type RfqDegerlendirmesi = z.output<typeof rfqDegerlendirmeSemasi>;
+export type RfqKararVerisi = z.output<typeof rfqKararGovdesi>;
+export type RfqKarari = z.output<typeof rfqKararSemasi>;
+export type BaslikDurumu = z.output<typeof baslikDurumuSemasi>;
 export type RfqListesiCevabi = z.output<typeof rfqListesiCevabi>;
