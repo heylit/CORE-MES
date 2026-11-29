@@ -1,7 +1,9 @@
 import type { Db } from '#cekirdek/db.ts';
 import { bulunamadi, dogrulama, eskiSurum } from '#cekirdek/hata.ts';
 import { kisitKorumali } from '#cekirdek/kisit.ts';
-import type { NcProgramYazmaCevabi, PfmeaApKurali, PfmeaCevabi, ProsesNcProgrami, ProsesParcaCevabi, ProsesRevizyonu } from '#paylasilan/sozlesme/proses.ts';
+import type {
+  NcProgramYazmaCevabi, PfmeaApKurali, PfmeaCevabi, ProsesNcProgrami, ProsesPanoCevabi, ProsesPanoHalkalariCevabi, ProsesPanoSatiri, ProsesParcaCevabi, ProsesRevizyonu,
+} from '#paylasilan/sozlesme/proses.ts';
 import type { ncProgramEkleGovdesi, ncProgramKaydetGovdesi, pfmeaApGovdesi, pfmeaKaydetGovdesi } from '#paylasilan/sozlesme/proses.ts';
 import { malzemelerinParcaCizimleri } from '../belge-merkezi/disari.ts';
 import { yururluktekiParcaRevizyonlari } from '../degisiklik-yonetimi/disari.ts';
@@ -9,10 +11,12 @@ import { ilkParcaKararlari, studyoParcasi } from '../kalite-merkezi/disari.ts';
 import { istasyonAdlari, makineGetir } from '../istasyonlar/disari.ts';
 import { kisiAdlari } from '../kisiler/disari.ts';
 import { malzemeOzetleri } from '../malzemeler/disari.ts';
-import { durumRevizyonlari, gecerliTalimatlarToplu, revizyonOperasyonKimlikleri, sureler, yururluktekiRevizyon } from '../rota/disari.ts';
-import { malzemelerinAcikEmirleri } from '../uretim-emirleri/disari.ts';
 import {
-  akisSayilari, apKurallariReddi, ayniRevizyon, cizimHalkasi, eylemOnceligi, pfmeaReddi, gecerliProgramlar, ilkParcaHalkasi, kontrolHalkasi, ncHalkalari, operasyonlar, planKarakteristigi, plansizOperasyonlar, revizyonKoduGecerliMi,
+  durumRevizyonlari, gecerliTalimatlarToplu, revizyonOperasyonKimlikleri, revizyonYururlukleri, sureler, yururluktekiRevizyon, yururluktekiRevizyonIdleri,
+} from '../rota/disari.ts';
+import { acikEmirler, malzemelerinAcikEmirleri } from '../uretim-emirleri/disari.ts';
+import {
+  akisSayilari, apKurallariReddi, pfmeaPanoOzeti, ayniRevizyon, cizimHalkasi, eylemOnceligi, pfmeaReddi, gecerliProgramlar, ilkParcaHalkasi, kontrolHalkasi, ncHalkalari, operasyonlar, planKarakteristigi, plansizOperasyonlar, revizyonKoduGecerliMi,
   revizyonListesi, revizyonSec, rotaHalkasi, zincir,
 } from './kurallar.ts';
 import * as sorgular from './sorgular.ts';
@@ -240,4 +244,56 @@ export async function apKurallariKaydet(db: Db, kisiId: number, g: ReturnType<ty
     siddetAlt: k.siddet[0], siddetUst: k.siddet[1], olasilikAlt: k.olasilik[0], olasilikUst: k.olasilik[1], tespitAlt: k.tespit[0], tespitUst: k.tespit[1], oncelik: k.oncelik,
   })), kisiId);
   return { kurallar: (await sorgular.apKurallari(db)).map(kuralCevabi) };
+}
+
+/* ---------------- Proses panosu (3923-1) ---------------- */
+
+// Panodaki parçalar: Proses'in kendi kaydı (PFMEA, NC) ve açık emri olan parçalar.
+async function panoParcalari(db: Db) {
+  const pfmea = new Map<number, Parameters<typeof pfmeaPanoOzeti>[1][number][]>();
+  for (const r of await sorgular.pfmeaPanoSatirlari(db)) {
+    const liste = pfmea.get(r.malzemeId) ?? [];
+    if (!r.bos) liste.push(r);
+    pfmea.set(r.malzemeId, liste);
+  }
+  const nc = new Map((await sorgular.ncPanoSatirlari(db)).map((r) => [r.malzemeId, { program: r.program, onaysiz: r.onaysiz }]));
+  const emir = new Map<number, number>();
+  for (const e of await acikEmirler(db)) if (e.malzemeNo != null) emir.set(e.malzemeNo, (emir.get(e.malzemeNo) ?? 0) + 1);
+  const idler = [...new Set([...pfmea.keys(), ...nc.keys(), ...emir.keys()])];
+  return { pfmea, nc, emir, idler, kartlar: await malzemeOzetleri(db, idler) };
+}
+
+// Bütün parçaların proses durumu: rota ve emir sahiplerinin toplu okumasıyla.
+export async function prosesPanosu(db: Db): Promise<ProsesPanoCevabi> {
+  const kurallar = (await sorgular.apKurallari(db)).map(kuralCevabi);
+  const { pfmea, nc, emir, idler, kartlar } = await panoParcalari(db);
+  const rotaIdleri = await yururluktekiRevizyonIdleri(db, idler);
+  const harfler = await revizyonYururlukleri(db, [...rotaIdleri.values()]);
+  const satirlar: ProsesPanoSatiri[] = idler.flatMap((no) => {
+    const k = kartlar.get(no);
+    if (k === undefined) return [];
+    const rotaId = rotaIdleri.get(no);
+    const zincirler = pfmea.get(no);
+    return [{
+      malzeme: { no, kod: k.kod, ad: k.ad },
+      rotaRevizyonu: rotaId === undefined ? null : (harfler.get(rotaId)?.harf ?? null),
+      acikEmir: emir.get(no) ?? 0,
+      pfmea: zincirler === undefined ? null : pfmeaPanoOzeti(kurallar, zincirler),
+      nc: nc.get(no) ?? null,
+    }];
+  });
+  satirlar.sort((a, b) => a.malzeme.kod.localeCompare(b.malzeme.kod, 'tr'));
+  return { satirlar, apTablosuBos: kurallar.length === 0 };
+}
+
+// Panodaki her parçanın sekiz halkası (3923-1 b): parça dosyasının hesabı, yürürlükteki revizyonla; parça başına sahiplerin okumaları.
+export async function prosesPanoHalkalari(db: Db): Promise<ProsesPanoHalkalariCevabi> {
+  const { idler, kartlar } = await panoParcalari(db);
+  const parcalar: ProsesPanoHalkalariCevabi['parcalar'] = [];
+  for (const no of idler) {
+    if (!kartlar.has(no)) continue;
+    const d = await parcaDosyasi(db, no);
+    parcalar.push({ malzemeNo: no, halkalar: d.halkalar.map(({ anahtar, durum, ozet }) => ({ anahtar, durum, ozet })) });
+  }
+  return { parcalar };
 }

@@ -131,6 +131,37 @@ export const prosesParcaCevabi = z.object({
   ncProgramlari: z.array(prosesNcProgrami),
 });
 
+/* ---------------- Proses panosu (3923-1) ---------------- */
+
+// Proses kaydı (PFMEA ya da NC programı) ya da açık emri olan her parça bir satırdır; açık emri olup kaydı olmayan parça boşluğu gösterir.
+export const prosesPanoSatiri = z.object({
+  malzeme: z.object({ no: z.number().int(), kod: z.string(), ad: z.string().nullable() }),
+  // Yürürlükteki rota revizyonunun harfi; yürürlükte rota yoksa null.
+  rotaRevizyonu: z.string().nullable(),
+  acikEmir: z.number().int(),
+  // PFMEA başlatılmamışsa null. yuksekAcik: önceliği Yüksek olup aksiyonu yazılmamış ya da kapanmamış zincir; oncelikYok: puanı eksik
+  // ya da AP tablosunda kuralı olmayan zincir.
+  pfmea: z.object({
+    zincir: z.number().int(), yuksek: z.number().int(), orta: z.number().int(), dusuk: z.number().int(), yuksekAcik: z.number().int(),
+    oncelikYok: z.number().int(), acikAksiyon: z.number().int(),
+  }).nullable(),
+  // Kullanımdaki (eski olmayan) programlar; hiç programı yoksa null. onaysiz: taslak ya da yalnız doğrulanmış.
+  nc: z.object({ program: z.number().int(), onaysiz: z.number().int() }).nullable(),
+});
+export const prosesPanoCevabi = z.object({
+  satirlar: z.array(prosesPanoSatiri),
+  // AP tablosu boşken hiçbir zincirin önceliği hesaplanmaz; ekran bunu ayrıca söyler.
+  apTablosuBos: z.boolean(),
+});
+
+// Panodaki parçaların proses zinciri halkaları (3923-1 b): parça dosyasıyla aynı hesap; ağır olduğu için pano listesinden ayrı okunur.
+export const prosesPanoHalkalariCevabi = z.object({
+  parcalar: z.array(z.object({
+    malzemeNo: z.number().int(),
+    halkalar: z.array(z.object({ anahtar: z.enum(PROSES_HALKALARI), durum: z.enum(PROSES_HALKA_DURUMLARI), ozet: z.string().nullable() })),
+  })),
+});
+
 /* ---------------- PFMEA (3848-2) ---------------- */
 
 // Parça başına tek PFMEA; zorunlu değildir (3277-3 a), biri başlatınca açılır. Satırlar bütün liste olarak yazılır, sürüm kaydındır.
@@ -191,6 +222,9 @@ export type PfmeaCevabi = z.output<typeof pfmeaCevabi>;
 export type PfmeaKaydetGovdesi = z.input<typeof pfmeaKaydetGovdesi>;
 export type PfmeaApGovdesi = z.input<typeof pfmeaApGovdesi>;
 
+export type ProsesPanoSatiri = z.output<typeof prosesPanoSatiri>;
+export type ProsesPanoCevabi = z.output<typeof prosesPanoCevabi>;
+export type ProsesPanoHalkalariCevabi = z.output<typeof prosesPanoHalkalariCevabi>;
 export type ProsesHalkaAnahtari = (typeof PROSES_HALKALARI)[number];
 export type ProsesHalkaDurumu = (typeof PROSES_HALKA_DURUMLARI)[number];
 export type ProsesHalkasi = z.output<typeof prosesHalkasi>;

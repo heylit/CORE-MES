@@ -93,7 +93,7 @@ test('Akış sekmesi: operasyon kutuları sırayla, tezgah ya da fason, oluştur
 test('parça seçilmemişken seçim ister ve sunucuya gitmez', async ({ page, ac }) => {
   let istendi = false;
   await page.route('**/api/proses/parca?*', (r) => { istendi = true; return r.fulfill({ json: CEVAP }); });
-  await ac('/proses');
+  await ac('/proses/parca');
   await expect(page.getByText('Proses zincirini görmek için parça seçin.')).toBeVisible();
   expect(istendi).toBe(false);
 });
@@ -208,4 +208,31 @@ test.describe('PFMEA yazma yetkisi olmayan hesap', () => {
     await expect(page.getByRole('button', { name: 'Öncelik tablosu' })).toHaveCount(0);
     expect(ag.hatalar).toEqual([]);
   });
+});
+
+// 3923-1: proses panosu girişte; parçalar PFMEA ve NC özetiyle, süzgeç sayılı; satır parça dosyasını açar; salt okuma.
+const PANO = {
+  apTablosuBos: true,
+  satirlar: [
+    { malzeme: { no: 1, kod: 'ORN-PRC-1042', ad: 'Deneme gövde flanşı' }, rotaRevizyonu: 'B', acikEmir: 2,
+      pfmea: { zincir: 4, yuksek: 1, orta: 2, dusuk: 0, yuksekAcik: 1, oncelikYok: 1, acikAksiyon: 1 }, nc: { program: 2, onaysiz: 1 } },
+    { malzeme: { no: 2, kod: 'ORN-PRC-0877', ad: 'Deneme bağlantı pimi' }, rotaRevizyonu: null, acikEmir: 1, pfmea: null, nc: null },
+  ],
+};
+
+test('Proses panosu: parçalar özetle ve sekiz halkayla, AP tablosu uyarısı, satır parça dosyasını açar; yatay taşma yok', async ({ page, ag, ac }, bilgi) => {
+  await page.route('**/api/proses/pano', (r) => r.fulfill({ json: PANO }));
+  await page.route('**/api/proses/pano/halkalar', (r) => r.fulfill({ json: { parcalar: [{ malzemeNo: 1, halkalar: CEVAP.halkalar.map(({ anahtar, durum, ozet }) => ({ anahtar, durum, ozet })) }] } }));
+  await page.route('**/api/proses/parca?*', (r) => r.fulfill({ json: CEVAP }));
+  await ac('/proses');
+  const tablo = page.getByRole('table', { name: 'Proses panosu' });
+  await expect(tablo.getByText('1 Yüksek açık')).toBeVisible();
+  await expect(tablo.getByRole('img', { name: /^Çizim: Tamam/ })).toBeVisible();
+  await expect(page.getByText(/AP tablosu boş/)).toBeVisible();
+  expect((await tasmaOlc(page)).belge, 'yatay taşma').toBeLessThanOrEqual(0);
+  await page.screenshot({ path: bilgi.outputPath('proses-panosu.png'), fullPage: true });
+  await tablo.getByText('ORN-PRC-1042').click();
+  await expect(page).toHaveURL(/\/proses\/parca\?malzemeNo=1$/);
+  expect(ag.hatalar).toEqual([]);
+  expect(ag.yazmalar, 'pano yalnız okur').toEqual([]);
 });

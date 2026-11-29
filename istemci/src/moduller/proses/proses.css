@@ -120,3 +120,27 @@
 .tc-proses-akis-sayilar dt { color: var(--muted); }
 .tc-proses-akis-sayilar dd { margin: 0; font-weight: 700; font-variant-numeric: tabular-nums; }
 .tc-proses-akis-rozetler { display: flex; flex-wrap: wrap; gap: var(--b-1); }
+
+/* Proses panosu (3923-1) */
+.tc-proses-pano-parca { display: grid; gap: 2px; }
+.tc-proses-pano-parca small { color: var(--muted); font-size: var(--yazi-xs); }
+.tc-proses-pano-hucre { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-1); }
+.tc-proses-pano-ozet { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--b-2); margin: 0; }
+.tc-proses-pano-ozet div { padding: var(--b-2) var(--b-3); border: 1px solid var(--edge); border-radius: var(--yari-1); background: var(--panel2); }
+.tc-proses-pano-ozet dt { color: var(--muted); font-size: var(--yazi-xs); }
+.tc-proses-pano-ozet dd { margin: 0; font-size: var(--yazi-xl); font-weight: 700; }
+.tc-proses-pano-ozet [data-ton="uyari"] dd { color: var(--hold); }
+.tc-proses-pano-ozet [data-ton="hata"] dd { color: var(--stop); }
+@media (max-width: 767px) {
+  .tc-proses-pano-ozet { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--b-1); }
+  .tc-proses-pano-ozet div { display: flex; align-items: baseline; gap: var(--b-2); padding: var(--b-1) var(--b-2); }
+  .tc-proses-pano-ozet dd { order: -1; font-size: var(--yazi-l); }
+}
+.tc-proses-pano-zincir { display: inline-flex; align-items: center; gap: var(--b-1); }
+.tc-proses-pano-zincir small { color: var(--muted); font-size: var(--yazi-xs); font-variant-numeric: tabular-nums; }
+.tc-proses-pano-anahtar summary { cursor: pointer; color: var(--muted); font-size: var(--yazi-s); }
+.tc-proses-pano-halkalar { display: inline-flex; gap: 2px; }
+.tc-proses-pano-halkalar i { width: var(--b-3); height: var(--b-3); border-radius: 2px; background: var(--edge2); }
+.tc-proses-pano-halkalar i[data-durum="tamam"] { background: var(--run); }
+.tc-proses-pano-halkalar i[data-durum="eksik"] { background: var(--hold); }
+.tc-proses-pano-halkalar i[data-durum="yok"] { background: var(--stop); }

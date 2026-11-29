@@ -184,3 +184,24 @@ export async function apKurallariYaz(db: Db, kurallar: readonly ApKuraliKaydi[],
     [s('siddetAlt'), s('siddetUst'), s('olasilikAlt'), s('olasilikUst'), s('tespitAlt'), s('tespitUst'), s('oncelik'), kisiId],
   );
 }
+
+/* ---------------- Proses panosu (3923-1) ---------------- */
+
+export interface PfmeaPanoSatiri { malzemeId: number; siddet: number | null; olasilik: number | null; tespitPuani: number | null; aksiyonVar: boolean; aksiyonKapandi: boolean }
+
+// Başlatılmış her PFMEA en az bir satırla döner; zinciri olmayan kayıt tek `bos` satırdır.
+export function pfmeaPanoSatirlari(db: Db): Promise<(PfmeaPanoSatiri & { bos: boolean })[]> {
+  return db.sorgu(
+    `SELECT p.malzeme_id AS "malzemeId", s.siddet, s.olasilik, s.tespit_puani AS "tespitPuani",
+        coalesce(s.aksiyon IS NOT NULL, false) AS "aksiyonVar", coalesce(s.aksiyon_kapandi, false) AS "aksiyonKapandi", s.sira IS NULL AS bos
+       FROM proses_pfmea p LEFT JOIN proses_pfmea_satiri s ON s.malzeme_id = p.malzeme_id
+      ORDER BY p.malzeme_id, s.sira`,
+  );
+}
+
+export function ncPanoSatirlari(db: Db): Promise<{ malzemeId: number; program: number; onaysiz: number }[]> {
+  return db.sorgu(
+    `SELECT malzeme_id AS "malzemeId", count(*)::int AS program, count(*) FILTER (WHERE durum IN ('taslak', 'dogrulandi'))::int AS onaysiz
+       FROM proses_nc_programi WHERE durum <> 'eski' GROUP BY malzeme_id`,
+  );
+}

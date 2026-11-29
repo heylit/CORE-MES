@@ -1,4 +1,4 @@
-import type { ApKurali } from '#paylasilan/pfmea.ts';
+import { eylemOnceligi, type ApKurali } from '#paylasilan/pfmea.ts';
 import type { NcDurumu, ProsesHalkasi, ProsesOperasyonu, ProsesRevizyonu } from '#paylasilan/sozlesme/proses.ts';
 
 // Halka durumu sahibin okumasından türer; Proses kendi "hazır" kuralını koymaz (3277 Kurgu 1): burada yalnız sahibin verdiği
@@ -251,4 +251,22 @@ export function pfmeaReddi(satirlar: readonly {
     return { ileti: 'Sorumlu, son gün ve kapanış yalnız aksiyonu olan satırda yazılır.', alan: 'satirlar' };
   }
   return null;
+}
+
+/* ---------------- Proses panosu (3923-1) ---------------- */
+
+export interface PanoPfmeaGirdisi { siddet: number | null; olasilik: number | null; tespitPuani: number | null; aksiyonVar: boolean; aksiyonKapandi: boolean }
+export interface PanoPfmeaOzeti { zincir: number; yuksek: number; orta: number; dusuk: number; yuksekAcik: number; oncelikYok: number; acikAksiyon: number }
+
+// Yüksek AP'li zincir aksiyonu yazılıp kapanana kadar "açık" sayılır (El Kitabı: Yüksek AP aksiyon ister); öncelik uydurulmaz.
+export function pfmeaPanoOzeti(kurallar: readonly ApKurali[], zincirler: readonly PanoPfmeaGirdisi[]): PanoPfmeaOzeti {
+  const o: PanoPfmeaOzeti = { zincir: zincirler.length, yuksek: 0, orta: 0, dusuk: 0, yuksekAcik: 0, oncelikYok: 0, acikAksiyon: 0 };
+  for (const z of zincirler) {
+    const ap = eylemOnceligi(kurallar, z.siddet, z.olasilik, z.tespitPuani);
+    if (ap === null) o.oncelikYok += 1;
+    else o[ap] += 1;
+    if (ap === 'yuksek' && !(z.aksiyonVar && z.aksiyonKapandi)) o.yuksekAcik += 1;
+    if (z.aksiyonVar && !z.aksiyonKapandi) o.acikAksiyon += 1;
+  }
+  return o;
 }

@@ -1,11 +1,27 @@
 import { uc } from '#cekirdek/uc.ts';
 import {
   ncProgramEkleGovdesi, ncProgramKaydetGovdesi, ncProgramParametresi, ncProgramYazmaCevabi, pfmeaApCevabi, pfmeaApGovdesi, pfmeaCevabi, pfmeaKaydetGovdesi,
-  pfmeaParametresi, pfmeaSorgusu, pfmeaYazmaCevabi, prosesParcaCevabi, prosesParcaSorgusu,
+  pfmeaParametresi, pfmeaSorgusu, pfmeaYazmaCevabi, prosesPanoCevabi, prosesPanoHalkalariCevabi, prosesParcaCevabi, prosesParcaSorgusu,
 } from '#paylasilan/sozlesme/proses.ts';
-import { apKurallariKaydet, ncProgramEkle, ncProgramKaydet, parcaDosyasi, pfmeaGetir, pfmeaKaydet } from './servis.ts';
+import { apKurallariKaydet, ncProgramEkle, ncProgramKaydet, parcaDosyasi, pfmeaGetir, pfmeaKaydet, prosesPanoHalkalari, prosesPanosu } from './servis.ts';
 
 export const uclar = [
+  // Proses panosu (3923-1): kaydı ya da açık emri olan her parçanın rota, PFMEA ve NC özeti; yalnız okuma.
+  uc({
+    yontem: 'GET',
+    yol: '/proses/pano',
+    yetki: 'proses.oku',
+    cevap: prosesPanoCevabi,
+    isle: ({ db }) => prosesPanosu(db),
+  }),
+  // Pano halkaları (3923-1 b): her parçanın parça dosyası hesabı; ağır olduğu için ayrı uç, ekran listeyi beklemeden çizer.
+  uc({
+    yontem: 'GET',
+    yol: '/proses/pano/halkalar',
+    yetki: 'proses.oku',
+    cevap: prosesPanoHalkalariCevabi,
+    isle: ({ db }) => prosesPanoHalkalari(db),
+  }),
   // Parça proses dosyası (3290): çizimden ilk parçaya halkaların durumu, rotanın operasyonları ve seçili teknik resim revizyonunun
   // NC programları (3800); yalnız okuma.
   uc({
