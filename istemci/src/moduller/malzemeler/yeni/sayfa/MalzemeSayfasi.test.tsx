@@ -38,6 +38,15 @@ describe('3839 malzeme sayfası: sekmeler ve yetki', () => {
     expect(screen.getByTestId('arama').textContent).toBe('?sekme=stok');
   });
 
+  test('Kart sekmesine dönünce adreste sekme kalmaz', async () => {
+    sunucuKur(STOKCU, { 'GET /stok/malzemeler/1': () => json(200, STOK) });
+    yeniEkranAc('/malzemeler/kart/mornek1?sekme=stok');
+    await sayfa();
+    fireEvent.click(screen.getByRole('tab', { name: 'Kart' }));
+    await waitFor(() => { expect(screen.getByTestId('arama').textContent).toBe(''); });
+    expect(screen.getByRole('tabpanel', { name: 'Kart' })).toBeTruthy();
+  });
+
   test('her okuma yetkisi olan dört sekmeyi görür; hizmet kartında yalnız Kart kalır', async () => {
     sunucuKur(HEPSI);
     yeniEkranAc('/malzemeler/kart/mornek1');
@@ -82,6 +91,18 @@ describe('3839 malzeme sayfası: kataloga dönüş', () => {
     await sayfa();
     fireEvent.click(screen.getByRole('button', { name: 'Malzeme Kataloğu' }));
     expect(((await screen.findByRole('searchbox', { name: 'Katalogda ara' })) as HTMLInputElement).value).toBe('C45');
+    cleanup();
+    sunucuKur(OKUYAN);
+    yeniEkranAc('/malzemeler');
+    expect(((await screen.findByRole('searchbox', { name: 'Katalogda ara' })) as HTMLInputElement).value).toBe('');
+  });
+
+  test('saklanan katalog durumu geri bağlantısı olmadan okunmaz', async () => {
+    sunucuKur(OKUYAN);
+    yeniEkranAc('/malzemeler');
+    fireEvent.change(await screen.findByRole('searchbox', { name: 'Katalogda ara' }), { target: { value: 'C45' } });
+    fireEvent.click(await screen.findByText('HM-MET-C45-0001'));
+    await sayfa();
     cleanup();
     sunucuKur(OKUYAN);
     yeniEkranAc('/malzemeler');
