@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, describe, test } from 'node:test';
-import { depoDosyasiOku, dugumAtlamaArgv, karantinaBul, karantinaCoz, karantinaDenetle, karantinaOku, type KarantinaSatiri, YASAK } from './karantina.ts';
+import { depodaAdGecenSunucuTestleri, depoDosyasiOku, dugumAtlamaArgv, karantinaBul, karantinaCoz, karantinaDenetle, karantinaOku, type KarantinaSatiri, YASAK } from './karantina.ts';
 import { sunucuTestArgv } from './test-sunucu.ts';
 
 const DOSYALAR: Record<string, string> = {
@@ -56,6 +56,18 @@ describe('karantina listesi (3849 a)', () => {
     assert.match(karantinaDenetle([satir({ test: 'adı değişmiş test' })], oku).join('\n'), /içinde geçmiyor/);
     assert.match(karantinaDenetle([satir({ dosya: 'sunucu/moduller/stok/kurallar.ts' })], oku).join('\n'), /test dosyası olmalı/);
     assert.match(karantinaDenetle([satir({ dosya: 'sunucu\\moduller\\stok\\stok.test.ts' })], oku).join('\n'), /test dosyası olmalı/);
+  });
+
+  test('sunucu testinin adı başka sunucu test dosyasında da geçiyorsa reddedilir (node adla atlar)', () => {
+    const ikinci = (ad: string) => ['sunucu/moduller/stok/stok.test.ts', 'sunucu/moduller/yetki/yetki.test.ts'].filter(() => ad.length > 0);
+    assert.match(karantinaDenetle([satir()], oku, ikinci).join('\n'), /başka sunucu test dosyasında da geçiyor \(sunucu\/moduller\/yetki\/yetki\.test\.ts\)/);
+    assert.deepEqual(karantinaDenetle([satir()], oku, () => ['sunucu/moduller/stok/stok.test.ts']), []);
+    // İstemci ve ekran testleri dosyayla atlanır; ad tekliği aranmaz.
+    assert.deepEqual(karantinaDenetle([satir({ dosya: 'ekran-testleri/stok.spec.ts', test: 'Fabrika Haritası çizilir' })], oku, ikinci), []);
+  });
+
+  test('depoda ad arama gerçek dosyaları bulur', () => {
+    assert.deepEqual(depodaAdGecenSunucuTestleri('depoda ad arama gerçek dosyaları bulur'), ['araclar/karantina.test.ts']);
   });
 
   test('aynı test iki kez yazılmaz', () => {

@@ -1,5 +1,5 @@
-import { existsSync, readFileSync } from 'node:fs';
-import { join, relative, sep } from 'node:path';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { join, relative, resolve, sep } from 'node:path';
 
 // Karantina (3849 a): değişiklikle ilgisiz kararsız bir test, düzeltme kartı açılana dek atlanır; her koşuda 20-30 dakikalık
 // yeniden koşuyu önler. Test silinmez: satır, dosyada adı geçen testi gösterir; düzeltme kartı numarası zorunludur.
@@ -37,7 +37,10 @@ export function karantinaOku(yol = KARANTINA_DOSYASI): KarantinaSatiri[] {
 }
 
 // Hata listesi döner; boşsa liste geçerlidir. `dosyaOku` testte sahte dosya verir.
-export function karantinaDenetle(satirlar: readonly unknown[], dosyaOku: (yol: string) => string | null): string[] {
+// `sunucuTestleri` adı taşıyan sunucu test dosyalarını verir: node adla atladığı için ad başka dosyada da geçerse o dosyadaki
+// (belki yetki ya da para) testi de atlanırdı; satır reddedilir.
+export function karantinaDenetle(satirlar: readonly unknown[], dosyaOku: (yol: string) => string | null,
+  sunucuTestleri: (ad: string) => string[] = () => []): string[] {
   const hatalar: string[] = [];
   const gorulen = new Set<string>();
   satirlar.forEach((ham, i) => {
@@ -59,8 +62,26 @@ export function karantinaDenetle(satirlar: readonly unknown[], dosyaOku: (yol: s
     const icerik = dosyaOku(s.dosya);
     if (icerik === null) hatalar.push(`${yer}: ${s.dosya} yok; test silindiyse satır da kalkar`);
     else if (!icerik.includes(s.test)) hatalar.push(`${yer}: "${s.test}" ${s.dosya} içinde geçmiyor; ad değiştiyse satır güncellenir`);
+    if (sunucuTestiMi(s.dosya)) {
+      const baska = sunucuTestleri(s.test).filter((d) => d !== s.dosya);
+      if (baska.length > 0) hatalar.push(`${yer}: "${s.test}" başka sunucu test dosyasında da geçiyor (${baska.join(', ')}); node adla atlar, tekil ad gerekir`);
+    }
   });
   return hatalar;
+}
+
+export function sunucuTestiMi(dosya: string): boolean {
+  return dosya.endsWith('.test.ts') && !dosya.startsWith('istemci/');
+}
+
+const SUNUCU_TEST_KOKLERI = ['sunucu', 'araclar', 'paylasilan', 'ekran-testleri/benzetim'];
+let sunucuTestDosyalari: string[] | null = null;
+
+export function depodaAdGecenSunucuTestleri(ad: string): string[] {
+  sunucuTestDosyalari ??= SUNUCU_TEST_KOKLERI.flatMap((k) => existsSync(join(KOK, k))
+    ? readdirSync(join(KOK, k), { recursive: true, encoding: 'utf8' }).map((d) => `${k}/${d.split(sep).join('/')}`).filter((d) => d.endsWith('.test.ts') && !d.includes('node_modules/'))
+    : []);
+  return sunucuTestDosyalari.filter((d) => readFileSync(join(KOK, d), 'utf8').includes(ad));
 }
 
 export function depoDosyasiOku(yol: string): string | null {
@@ -79,7 +100,7 @@ export function karantinaBul(satirlar: readonly KarantinaSatiri[], dosya: string
 
 export function gecerliKarantina(yol = KARANTINA_DOSYASI): KarantinaSatiri[] {
   const satirlar = karantinaOku(yol);
-  const hatalar = karantinaDenetle(satirlar, depoDosyasiOku);
+  const hatalar = satirlar.length === 0 ? [] : karantinaDenetle(satirlar, depoDosyasiOku, depodaAdGecenSunucuTestleri);
   if (hatalar.length > 0) throw new Error(`araclar/karantina.json geçersiz:\n${hatalar.join('\n')}`);
   return satirlar;
 }
@@ -88,10 +109,23 @@ export function gecerliKarantina(yol = KARANTINA_DOSYASI): KarantinaSatiri[] {
 // birleşik adın sonunu) tutar; aynı adı taşıyan başka dosyadaki test de atlanır (satır eklerken ad tekil seçilir).
 export function dugumAtlamaArgv(satirlar: readonly KarantinaSatiri[]): string[] {
   return satirlar
-    .filter((s) => s.dosya.endsWith('.test.ts') && !s.dosya.startsWith('istemci/'))
+    .filter((s) => sunucuTestiMi(s.dosya))
     .map((s) => `--test-skip-pattern=/(^|\\s)${s.test.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&')}$/`);
 }
 
 export function karantinaOzeti(satirlar: readonly KarantinaSatiri[]): string {
   return satirlar.map((s) => `Karantina (kart ${s.kart}): ${s.dosya} · ${s.test}`).join('\n');
+}
+
+// CI'da node'u doğrudan çağıran adımlar (Windows işi) desenleri buradan alır: satır başına bir argüman, özet stderr'e.
+// Geçersiz liste çıkış kodu 1 verir; adım durur.
+if (process.argv[1] !== undefined && resolve(process.argv[1]) === resolve(KOK, 'araclar', 'karantina.ts') && process.argv.includes('--dugum-argv')) {
+  try {
+    const satirlar = gecerliKarantina();
+    if (satirlar.length > 0) console.error(karantinaOzeti(satirlar));
+    for (const a of dugumAtlamaArgv(satirlar)) console.log(a);
+  } catch (hata) {
+    console.error((hata as Error).message);
+    process.exit(1);
+  }
 }

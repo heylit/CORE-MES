@@ -599,7 +599,10 @@ jobs:
       - name: İşletme betiklerinin ve test robotunun testleri
         if: matrix.parca == 1
         run: |
-          node --import ./araclar/ortam-yukle-goc.ts --import ./araclar/kablolama-yukle.ts --test --test-reporter=tap \
+          # Karantinadaki testler (araclar/karantina.ts, 3849 a) ad deseniyle atlanır; node atladığını saymaz, '# skipped 0' denetimi kalır.
+          karantina_argv=$(node araclar/karantina.ts --dugum-argv)
+          mapfile -t karantina < <(printf '%s\n' "$karantina_argv" | tr -d '\r' | grep -v '^$' || true)
+          node --import ./araclar/ortam-yukle-goc.ts --import ./araclar/kablolama-yukle.ts --test --test-reporter=tap "${karantina[@]}" \
             araclar/bekci.test.ts araclar/guncelleyici.test.ts araclar/yedek.test.ts 'ekran-testleri/benzetim/**/*.test.ts' 2>&1 | tee test-cikti.txt
           test "${PIPESTATUS[0]}" -eq 0
           grep -qx '# skipped 0' test-cikti.txt && grep -qx '# todo 0' test-cikti.txt \
@@ -620,7 +623,9 @@ jobs:
           [ "${#benim[@]}" -gt 0 ] || { echo "Parça $PARCA boş"; exit 1; }
           printf '%s\n' "${benim[@]}" > "windows-parca-$PARCA.txt"
           echo "Parça $PARCA dosyaları (${#benim[@]}):"; cat "windows-parca-$PARCA.txt"
-          node --import ./araclar/ortam-yukle-goc.ts --import ./araclar/kablolama-yukle.ts --test \
+          karantina_argv=$(node araclar/karantina.ts --dugum-argv)
+          mapfile -t karantina < <(printf '%s\n' "$karantina_argv" | tr -d '\r' | grep -v '^$' || true)
+          node --import ./araclar/ortam-yukle-goc.ts --import ./araclar/kablolama-yukle.ts --test "${karantina[@]}" \
             --test-concurrency="$TMIV2_TEST_ESZAMANLI" --test-reporter=tap --test-reporter-destination=stdout \
             --test-reporter=./araclar/test-rapor-github.ts --test-reporter-destination=sure-rapor.txt \
             "${benim[@]}" 2>&1 | tee sunucu-test-cikti.txt
