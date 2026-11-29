@@ -94,6 +94,8 @@
   .tc-sh-kart-yeri { flex-basis: calc(var(--b-6) * 4.5); }
   .tc-sh-sekmeler button { padding-inline: var(--b-2); }
   .tc-sh-uzun { display: none; }
+  .tc-sh-sekmeler { flex-wrap: wrap; }
+  .tc-rs .tc-sh-duzen { display: none; }
   /* Telefonda kaynak ve araç satırları tek satır kayar: tuval ilk görüntüde kalır. */
   .tc-rs .tc-rs-kaynaklar, .tc-rs .tc-rs-araclar { flex-wrap: nowrap; overflow-x: auto; }
   .tc-rs .tc-rs-kaynaklar > *, .tc-rs .tc-rs-araclar .tc-dugme { flex: 0 0 auto; }

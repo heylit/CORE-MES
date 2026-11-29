@@ -27,8 +27,9 @@ const adimlar = (): AdimTaslagi[] => [{ ...bosAdim(), baslik: 'Mili tak' }, { ..
 
 function ac(o: Partial<Parameters<typeof VideoDuzenleyici>[0]> = {}) {
   const ekle = vi.fn((_b: Blob, ad: string) => Promise.resolve(`${ad} eklendi`));
-  render(<VideoDuzenleyici adimlar={adimlar()} adimNo={0} adimSec={vi.fn()} kapali={false} sahneVideosu={null} sahneNedeni="Model açılınca video kaydedilir." ekle={ekle} {...o} />);
-  return { ekle };
+  const asiliKaldir = vi.fn();
+  render(<VideoDuzenleyici adimlar={adimlar()} adimNo={0} adimSec={vi.fn()} kapali={false} sahneVideosu={null} sahneNedeni="Model açılınca video kaydedilir." ekle={ekle} asiliKaldir={asiliKaldir} {...o} />);
+  return { ekle, asiliKaldir };
 }
 const yukle = (tur = 'video/mp4') => {
   const girdi = screen.getByText('Video yükle').closest('label')?.querySelector('input');
@@ -43,6 +44,7 @@ describe('talimat videosu düzenleyicisi (3846 dilim 3)', () => {
     const { ekle } = ac();
     yukle();
     await waitFor(() => { expect(zaman()).toBeTruthy(); });
+    expect(screen.getByRole('button', { name: /Kopyayı adıma ekle/ }).className).not.toContain('birincil');
     git(6);
     fireEvent.click(screen.getByRole('button', { name: /Başlangıç burası/ }));
     expect(ileti()).toContain('Başlangıç 0:06.');
@@ -80,13 +82,16 @@ describe('talimat videosu düzenleyicisi (3846 dilim 3)', () => {
   it('adımdaki video kesilmeden eklenmez; 3 dakikayı geçen bölüm nedeniyle kapalı', async () => {
     durum.sure = 200;
     vi.stubGlobal('fetch', vi.fn(() => Promise.resolve({ ok: true, blob: () => Promise.resolve(new Blob(['x'])) })));
-    ac({ adimNo: 1 });
+    const { asiliKaldir } = ac({ adimNo: 1 });
     fireEvent.click(screen.getByRole('button', { name: /ORN-mil.mp4/ }));
     await waitFor(() => { expect(zaman()).toBeTruthy(); });
     expect(screen.getByText('Kesilen bölüm 3:20; talimat videosu en çok 3:00 olur. Başlangıç ya da bitişi yaklaştırın.')).toBeTruthy();
     git(30);
     fireEvent.click(screen.getByRole('button', { name: /Başlangıç burası/ }));
     expect(screen.getByRole('button', { name: /Kopyayı adıma ekle/ })).toHaveProperty('disabled', false);
+    fireEvent.click(screen.getByRole('button', { name: /Kopyayı adıma ekle/ }));
+    fireEvent.click(await screen.findByRole('button', { name: /Asıl videoyu adımdan kaldır/ }));
+    expect(asiliKaldir).toHaveBeenCalledWith('c'.repeat(64));
   });
 
   it('kopya hazırlanırken ilerleme ve İptal görünür; İptal kaydı durdurur', async () => {

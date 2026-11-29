@@ -22,7 +22,7 @@ const ARACLAR: readonly { arac: VideoIsaretTuru; ad: string; simge: SimgeAdi }[]
 ];
 const TUR_ADI: Record<Isaret['tur'], string> = { ok: 'Ok', daire: 'Daire', kutu: 'Kutu', numara: 'Numara', yazi: 'Yazı', mozaik: 'Gizle' };
 
-interface Kaynak { adres: string; ad: string; adimdan: boolean; sure: number; en: number; boy: number }
+interface Kaynak { adres: string; ad: string; ozet: string | null; sure: number; en: number; boy: number }
 
 interface Ozellikler {
   adimlar: readonly AdimTaslagi[];
@@ -32,11 +32,13 @@ interface Ozellikler {
   sahneVideosu: (() => Promise<Blob>) | null;
   sahneNedeni: string | null;
   ekle: (blob: Blob, ad: string) => Promise<string>;
+  asiliKaldir: (ozet: string) => void;
 }
 
+const saniyeYazi = (sn: number): string => sn.toLocaleString('tr-TR', { maximumFractionDigits: 1 });
 const adSade = (ad: string) => ad.replace(/\.[a-z0-9]+$/i, '').slice(0, 100);
 
-export function VideoDuzenleyici({ adimlar, adimNo, adimSec, kapali, sahneVideosu, sahneNedeni, ekle }: Ozellikler) {
+export function VideoDuzenleyici({ adimlar, adimNo, adimSec, kapali, sahneVideosu, sahneNedeni, ekle, asiliKaldir }: Ozellikler) {
   const [kaynak, kaynakYaz] = useState<Kaynak | null>(null);
   const [kesim, kesimYaz] = useState<KesDurumu>(bosKesim(0));
   const [an, anYaz] = useState(0);
@@ -47,6 +49,7 @@ export function VideoDuzenleyici({ adimlar, adimNo, adimSec, kapali, sahneVideos
   const [ileti, iletiYaz] = useState<{ tamam: boolean; ileti: string } | null>(null);
   const [mesgul, mesgulYaz] = useState<'yok' | 'acma' | 'kayit' | 'ekleme'>('yok');
   const [gecen, gecenYaz] = useState(0);
+  const [asil, asilYaz] = useState<{ ozet: string; ad: string } | null>(null);
   const video = useRef<HTMLVideoElement>(null);
   const ortu = useRef<HTMLCanvasElement>(null);
   const kayit = useRef<KesimKaydi | null>(null);
@@ -71,12 +74,12 @@ export function VideoDuzenleyici({ adimlar, adimNo, adimSec, kapali, sahneVideos
     isaretleriCiz(c, [...gorunenIsaretler(kesim.isaretler, an), ...taslak], kaynak, gorunusOku(t));
   });
 
-  const ac = (yukle: () => Promise<{ adres: string; ad: string }>, adimdan = false) => {
-    mesgulYaz('acma'); iletiYaz(null);
+  const ac = (yukle: () => Promise<{ adres: string; ad: string }>, ozet: string | null = null) => {
+    mesgulYaz('acma'); iletiYaz(null); asilYaz(null);
     (async () => {
       const { adres, ad } = await yukle();
       const b = await videoBilgisi(adres);
-      kaynakYaz({ adres, ad, adimdan, ...b });
+      kaynakYaz({ adres, ad, ozet, ...b });
       kesimYaz(bosKesim(Number.isFinite(b.sure) ? b.sure : 0)); anYaz(0); oynuyorYaz(false);
     })().catch((h: unknown) => { iletiYaz({ tamam: false, ileti: studyoHataIletisi(h, 'Video açılamadı.') }); }).finally(() => { mesgulYaz('yok'); });
   };
@@ -123,7 +126,7 @@ export function VideoDuzenleyici({ adimlar, adimNo, adimSec, kapali, sahneVideos
   const isaretKoy = (isaret: Isaret) => {
     const r = videoIsaretiEkle(kesim, isaret, an);
     if ('hata' in r) iletiYaz({ tamam: false, ileti: r.hata });
-    else { kesimYaz(r); iletiYaz({ tamam: true, ileti: `${TUR_ADI[isaret.tur]} ${anYazi(an)}'den 3 sn görünür.` }); }
+    else { kesimYaz(r); iletiYaz({ tamam: true, ileti: `${TUR_ADI[isaret.tur]} ${anYazi(an)}'den ${saniyeYazi(r.isaretler[r.isaretler.length - 1]?.sure ?? 0)} sn görünür.` }); }
   };
   const nokta = (e: PointerEvent<HTMLCanvasElement>): Nokta | null => {
     if (kaynak === null) return null;
@@ -163,7 +166,7 @@ export function VideoDuzenleyici({ adimlar, adimNo, adimSec, kapali, sahneVideos
       : !videoDesteklenirMi() ? 'Bu tarayıcı MP4 kaydedemiyor; kopya için Chrome ya da Edge kullanın.'
         : adim === undefined ? 'Adım bulunamadı.'
           : medyaSayisi >= AZAMI_ADIM_MEDYASI ? `Bu adımda ${String(AZAMI_ADIM_MEDYASI)} medya var; birini Metin ve kontrol sekmesinden kaldırın.`
-            : kesimHatasi(kesim, MEDYA_SINIRI.videoSaniye) ?? (kaynak.adimdan && !degistiMi(kesim, kaynak.sure) ? 'Video değişmedi; kesin ya da işaret koyun.' : null);
+            : kesimHatasi(kesim, MEDYA_SINIRI.videoSaniye) ?? (kaynak.ozet !== null && !degistiMi(kesim, kaynak.sure) ? 'Video değişmedi; kesin ya da işaret koyun.' : null);
   const kopyayiEkle = () => {
     const v = video.current;
     if (v === null || kaynak === null || ekleNedeni !== null) return;
@@ -176,6 +179,7 @@ export function VideoDuzenleyici({ adimlar, adimNo, adimSec, kapali, sahneVideos
       if (blob.size > MEDYA_SINIRI.videoBayt) throw new StudyoHatasi('Kopya 200 MB sınırını geçiyor; bölümü kısaltın.');
       mesgulYaz('ekleme');
       const sonucIletisi = await ekle(blob, `${adSade(kaynak.ad)}-kesik.mp4`);
+      if (kaynak.ozet !== null) asilYaz({ ozet: kaynak.ozet, ad: kaynak.ad });
       kaynakYaz(null); kesimYaz(bosKesim(0));
       iletiYaz({ tamam: true, ileti: sonucIletisi });
     })().catch((h: unknown) => { iletiYaz({ tamam: false, ileti: studyoHataIletisi(h, 'Kopya eklenemedi.') }); }).finally(() => { kayit.current = null; mesgulYaz('yok'); });
@@ -204,7 +208,7 @@ export function VideoDuzenleyici({ adimlar, adimNo, adimSec, kapali, sahneVideos
         <Dugme simge="cube" className="tc-sh-duzen" disabled={kapali || sahneVideosu === null || !bos} title={sahneNedeni ?? undefined}
           onClick={() => { if (sahneVideosu) ac(() => blobdan(sahneVideosu, `adim${String(adimNo + 1)}-3b.mp4`)); }}>3B sahneden kaydet</Dugme>
         {videolar.map((m) => (
-          <Dugme key={m.ozet} simge="play" disabled={!bos} onClick={() => { ac(() => blobdan(() => adimVideosu(m.ozet), m.ad), true); }}>{m.ad}</Dugme>
+          <Dugme key={m.ozet} simge="play" disabled={!bos} onClick={() => { ac(() => blobdan(() => adimVideosu(m.ozet), m.ad), m.ozet); }}>{m.ad}</Dugme>
         ))}
       </div>
       {sahneVideosu === null && sahneNedeni !== null && <p className="tc-sh-not tc-sh-duzen">{`3B sahneden kaydet: ${sahneNedeni}`}</p>}
@@ -246,7 +250,7 @@ export function VideoDuzenleyici({ adimlar, adimNo, adimSec, kapali, sahneVideos
               {kesim.isaretler.map((i, n) => (
                 <li key={n}>
                   <button type="button" className="tc-rv-isaret" onClick={() => { git(i.an); }}>
-                    {`${TUR_ADI[i.isaret.tur]}${i.isaret.tur === 'yazi' ? ` · ${i.isaret.metin}` : ''} · ${anYazi(i.an)} · ${String(i.sure)} sn`}
+                    {`${TUR_ADI[i.isaret.tur]}${i.isaret.tur === 'yazi' ? ` · ${i.isaret.metin}` : ''} · ${anYazi(i.an)} · ${saniyeYazi(i.sure)} sn`}
                   </button>
                   <Dugme simge="trash" aria-label={`${String(n + 1)}. işareti sil`} disabled={kapali || !bos} onClick={() => { kesimYaz(videoIsaretiSil(kesim, n)); }} />
                 </li>
@@ -263,10 +267,16 @@ export function VideoDuzenleyici({ adimlar, adimNo, adimSec, kapali, sahneVideos
         </div>
       )}
       <p className={ileti?.tamam === false ? 'tc-sh-hata' : 'tc-sh-not'} role="status">{ileti?.ileti ?? ''}</p>
-      <p className="tc-sh-not">{`Asıl video değişmez; kesilen ve işaretlenen kopya adıma eklenir (en çok ${anYazi(MEDYA_SINIRI.videoSaniye)} dk, 200 MB). Ses kopyaya girmez.`}</p>
+      {asil !== null && adim?.medya.some((m) => m.ozet === asil.ozet) === true && (
+        <div className="tc-rs-secenek tc-sh-duzen">
+          <span className="tc-sh-not">{`Asıl video (${asil.ad}) adımda duruyor; kesilen kopya yerine geçecekse kaldırın. Yayındaki sürüm onu yeni sürüm yayınlanana kadar gösterir.`}</span>
+          <Dugme simge="trash" onClick={() => { asiliKaldir(asil.ozet); asilYaz(null); iletiYaz({ tamam: true, ileti: `${asil.ad} adımdan kaldırıldı; Taslağı kaydet ile kaydedilir.` }); }}>Asıl videoyu adımdan kaldır</Dugme>
+        </div>
+      )}
+      <p className="tc-sh-not tc-sh-duzen">{`Asıl video değişmez; kesilen ve işaretlenen kopya adıma eklenir (en çok ${anYazi(MEDYA_SINIRI.videoSaniye)} dk, 200 MB). Ses kopyaya girmez.`}</p>
       <div className="tc-sh-araclar tc-rs-alt tc-sh-duzen">
         <Dugme disabled={kaynak === null || !bos} onClick={vazgec}>Vazgeç</Dugme>
-        <Dugme tur="birincil" simge="plus" disabled={ekleNedeni !== null || !bos} yukleniyor={mesgul === 'kayit' || mesgul === 'ekleme'} title={ekleNedeni ?? undefined}
+        <Dugme simge="plus" disabled={ekleNedeni !== null || !bos} yukleniyor={mesgul === 'kayit' || mesgul === 'ekleme'} title={ekleNedeni ?? undefined}
           onClick={kopyayiEkle}>Kopyayı adıma ekle</Dugme>
       </div>
       {kaynak !== null && ekleNedeni !== null && <p className="tc-sh-not tc-sh-duzen">{ekleNedeni}</p>}
