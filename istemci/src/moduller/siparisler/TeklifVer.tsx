@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type RefObject } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import type { TeklifAyrintiCevabi } from '#paylasilan/sozlesme/siparisler.ts';
-import { Dugme, DurumKutusu, Kart, Rozet } from '../../ortak/arayuz/index.ts';
+import { Dugme, DurumKutusu, GitBaglantisi, Kart, Rozet } from '../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { TEKLIF_DURUMU, miktarMetni, paraMetni, tarihMetni } from './gorunum.ts';
@@ -134,6 +134,9 @@ function Sayfa({ teklif, yol }: { teklif: TeklifAyrintiCevabi | null; yol: YolDu
         geriYol={teklifYolu}
         geriMetni={teklif === null ? 'Tekliflere dön' : 'Teklife dön'}
       />
+      {teklif !== null && teklif.rfqId !== null && (
+        <p className="tc-sp-ipucu tc-sp-rfq-bagi">Dayandığı RFQ: <GitBaglantisi to={`/siparisler/rfq/${String(teklif.rfqId)}`}>{teklif.rfqNo ?? `RFQ ${String(teklif.rfqId)}`}</GitBaglantisi></p>
+      )}
       <nav ref={atlamaRef} className="tc-sp-atlama" aria-label="Teklif bölümleri">
         {bolumler.map((b) => (
           <Dugme key={b.id} tur="ikincil" aria-current={secili === b.id ? 'location' : undefined} onClick={() => { seciliYaz(b.id); bolumeGit(b.id); }}>{b.baslik}</Dugme>

@@ -917,7 +917,7 @@ export function rfqIptalReddi(durum: RfqDurumu): string | null {
 }
 
 // ---- Satış RFQ dilim 3: durum geçişleri, değerlendirme bütünlüğü, GO / NO-GO (3829 KURGU 2, 4, 5) ----
-export type RfqGecisi = 'gonder' | 'degerlendir' | 'bitir' | 'beklet' | 'devam' | 'karar' | 'yeniden';
+export type RfqGecisi = 'gonder' | 'degerlendir' | 'bitir' | 'beklet' | 'devam' | 'karar' | 'yeniden' | 'teklif';
 
 // Her geçişin başladığı durumlar; sorgu da aynı koşulu yazar (arada değişen RFQ satır döndürmez).
 export const RFQ_GECIS_KAYNAKLARI: Readonly<Record<RfqGecisi, readonly RfqDurumu[]>> = {
@@ -928,6 +928,7 @@ export const RFQ_GECIS_KAYNAKLARI: Readonly<Record<RfqGecisi, readonly RfqDurumu
   devam: ['beklemede'],
   karar: ['karar-bekliyor'],
   yeniden: ['no-go'],
+  teklif: ['go'],
 };
 
 const RFQ_GECIS_ILETILERI: Readonly<Record<RfqGecisi, string>> = {
@@ -938,6 +939,7 @@ const RFQ_GECIS_ILETILERI: Readonly<Record<RfqGecisi, string>> = {
   devam: 'Yalnız bekleyen RFQ devam ettirilir.',
   karar: 'GO / NO-GO yalnız karar bekleyen RFQ\'ya verilir.',
   yeniden: 'Yalnız NO-GO verilmiş RFQ yeniden değerlendirilir.',
+  teklif: 'Teklif yalnız GO verilmiş RFQ\'dan hazırlanır.',
 };
 
 export function rfqGecisReddi(gecis: RfqGecisi, durum: RfqDurumu): string | null {
@@ -982,6 +984,18 @@ export function rfqKararReddi(k: { karar: 'go' | 'no-go'; neden: NoGoNedeni | nu
   if (k.neden === 'diger' && k.aciklama === null) return { alan: 'aciklama', ileti: '"Diğer" nedeninde açıklama zorunlu.' };
   if (k.karar === 'go' && engelVar && k.aciklama === null) return { alan: 'aciklama', ileti: 'Değerlendirmede engel var: GO için gerekçe yazın.' };
   return null;
+}
+
+// 3829 dilim 4a (KURGU 6): RFQ açıklaması ve değerlendirmenin açık soruları teklifin açıklamasına taslak olarak geçer; satış teklifte
+// düzeltir. Teklif açıklaması en çok TEKLIF_ACIKLAMA_EN_COK karakterdir: sığmayan kısım kesilir, kesildiği "…" ile belli olur.
+export const TEKLIF_ACIKLAMA_EN_COK = 1000;
+export const ACIK_SORULAR_BASLIGI = 'Müşteriye açık sorular:';
+export function rfqTeklifAciklamasi(aciklama: string | null, acikSorular: string | null): string | null {
+  const sorular = acikSorular?.trim() ? `${ACIK_SORULAR_BASLIGI}\n${acikSorular.trim()}` : null;
+  const metin = [aciklama?.trim() || null, sorular].filter((m): m is string => m !== null).join('\n\n');
+  if (metin === '') return null;
+  if (metin.length <= TEKLIF_ACIKLAMA_EN_COK) return metin;
+  return `${metin.slice(0, TEKLIF_ACIKLAMA_EN_COK - 1).trimEnd()}…`;
 }
 
 // Aynı kalem iki kez gelirse sonuncusu yazılırdı; istek reddedilir.

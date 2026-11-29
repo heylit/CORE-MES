@@ -16,8 +16,7 @@ export const RFQ_DURUMU: Record<RfqDurumu, { etiket: string; ton: RozetTonu }> =
 export type RfqSekmesi = RfqDurumu | 'tumu';
 export const RFQ_SEKMELERI: readonly Sekme<RfqSekmesi>[] = [
   { anahtar: 'tumu', baslik: 'Tümü' },
-  // Teklife dönüş dilim 4'te gelir; o zamana dek oluşmayan durumun sekmesi yok.
-  ...(['taslak', 'degerlendirmede', 'karar-bekliyor', 'beklemede', 'go', 'no-go', 'iptal'] as const)
+  ...(['taslak', 'degerlendirmede', 'karar-bekliyor', 'beklemede', 'go', 'teklife-dondu', 'no-go', 'iptal'] as const)
     .map((d) => ({ anahtar: d, baslik: RFQ_DURUMU[d].etiket })),
 ];
 

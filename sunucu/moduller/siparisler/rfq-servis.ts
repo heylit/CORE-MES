@@ -1,10 +1,11 @@
 import type { Db } from '#cekirdek/db.ts';
-import { bulunamadi, dogrulama, gecersiz } from '#cekirdek/hata.ts';
+import { bulunamadi, dogrulama, eskiSurum, gecersiz } from '#cekirdek/hata.ts';
 import { kisitKorumali } from '#cekirdek/kisit.ts';
 import { sayfaliListe } from '#cekirdek/liste.ts';
 import { surumluGuncelle } from '#cekirdek/surum.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
 import type { SayfaliListe } from '#paylasilan/liste.ts';
+import { PARA_BIRIMI_LISTEDE_YOK, paraBirimiSemasi } from '#paylasilan/sozlesme/siparisler.ts';
 import type {
   Rfq, RfqAyrintisi, RfqDegerlendirmeVerisi, RfqDegerlendirmesi, RfqEkleVerisi, RfqGuncelleVerisi, RfqIptalVerisi, RfqKararVerisi, RfqListesiSuzgeci,
 } from '#paylasilan/sozlesme/siparisler-rfq.ts';
@@ -14,15 +15,15 @@ import { malzemeOzetleri, satisBirimleri } from '../malzemeler/disari.ts';
 import { firmaAdlari } from '../musteri-tedarikci/disari.ts';
 import {
   BIRIM_LISTEDE_YOK, FIRMA_YOK, NUMARA_UZUN, RFQ_GECIS_KAYNAKLARI, RFQ_YOK, aramaKalibi, rfqDegerlendirmeEksikleri, rfqDuzenlemeReddi, rfqEngelVarMi,
-  rfqGecisReddi, rfqIptalReddi, rfqKalemTekrari, rfqKararReddi, rfqMusteriReddi,
+  rfqGecisReddi, rfqIptalReddi, rfqKalemTekrari, rfqKararReddi, rfqMusteriReddi, rfqTeklifAciklamasi,
 } from './kurallar.ts';
 import type { RfqDegerlendirmeDurumu, RfqGecisi } from './kurallar.ts';
 import { rfqDegistiBildir } from './siparis-olaylari.ts';
 import * as sorgular from './sorgular.ts';
 import type { RfqAlanlari, RfqDegerlendirmeSatiri, RfqSatiri } from './sorgular.ts';
-import { firmayiDenetle, kartlariDenetle } from './teklif-servis.ts';
+import { firmayiDenetle, kartlariDenetle, teklifEkle } from './teklif-servis.ts';
 
-// 3829: satış RFQ kaydı (müşterinin teklif isteği; dilim 2a), ön teknik değerlendirme ve GO / NO-GO (dilim 3). Teklife aktarım dilim 4'tedir.
+// 3829: satış RFQ kaydı (müşterinin teklif isteği; dilim 2a), ön teknik değerlendirme ve GO / NO-GO (dilim 3), GO'dan teklif (dilim 4a).
 
 const KISITLAR = {
   siparisler_rfq_firma: { ileti: FIRMA_YOK, alan: 'firmaId' },
@@ -227,5 +228,33 @@ export async function rfqKararVer(db: Db, kullanici: Kullanici, id: number, g: R
 export async function rfqYenidenDegerlendir(db: Db, kullanici: Kullanici, id: number, g: { gerekce: string; surum: number }): Promise<RfqAyrintisi> {
   await gecisDenetle(db, id, 'yeniden');
   await surumluYaz(db, id, () => sorgular.rfqYenidenDegerlendir(db, id, g.gerekce, g.surum, kullanici.id));
+  return rfqAyrintisi(db, id);
+}
+
+// ---- Dilim 4a: GO'dan "Teklif hazırla" (KURGU 6) ----
+// RFQ kilit altında GO'da olmalı; teklif bugünkü teklif açma kurallarıyla açılır (firma, kart, birim, numara), RFQ'ya bağlanır ve RFQ
+// teklife döner. Hepsi tek transaction'dadır: herhangi bir ret teklifi de numarayı da geri alır. Fiyat aktarılmaz; fiyat teklifte verilir.
+export async function rfqTeklifHazirla(db: Db, kullanici: Kullanici, id: number, g: { surum: number }): Promise<RfqAyrintisi> {
+  const mevcut = await kilitle(db, id);
+  const ret = rfqGecisReddi('teklif', mevcut.durum);
+  if (ret !== null) throw gecersiz(ret);
+  if (mevcut.surum !== g.surum) throw eskiSurum();
+  const satir = await sorgular.rfqGetir(db, id);
+  if (satir === null) throw bulunamadi(RFQ_YOK);
+  const kalemler = await sorgular.rfqKalemleri(db, id);
+  const d = await sorgular.rfqDegerlendirmesi(db, id);
+  const paraBirimi = paraBirimiSemasi.safeParse(satir.para_birimi);
+  if (!paraBirimi.success) throw dogrulama(PARA_BIRIMI_LISTEDE_YOK, 'paraBirimi');
+  const teklif = await teklifEkle(db, kullanici, {
+    firmaId: satir.firma_id,
+    firmaKodu: satir.firma_kodu,
+    baslik: satir.konu,
+    paraBirimi: paraBirimi.data,
+    istenenTarih: satir.istenen_tarih,
+    aciklama: rfqTeklifAciklamasi(satir.aciklama, d?.acik_sorular ?? null),
+    satirlar: kalemler.map((k) => ({ malzemeNo: k.malzeme_no, tanim: k.tanim, miktar: k.miktar, birim: k.birim, yerlilikOrani: null })),
+  });
+  if (!(await sorgular.teklifRfqBagla(db, teklif.id, id))) throw new Error('Yeni teklif RFQ\'ya bağlanamadı');
+  await surumluYaz(db, id, () => sorgular.rfqDurumYaz(db, id, { beklenen: RFQ_GECIS_KAYNAKLARI.teklif, yeni: 'teklife-dondu', surum: g.surum, kisiId: kullanici.id }));
   return rfqAyrintisi(db, id);
 }

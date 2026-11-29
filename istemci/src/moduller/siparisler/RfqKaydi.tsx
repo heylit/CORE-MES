@@ -1,9 +1,9 @@
 import { useRef, useState } from 'react';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import type { RfqAyrintisi, RfqEkleGovdesi } from '#paylasilan/sozlesme/siparisler-rfq.ts';
 import type { BirimSecenekleriCevabi } from '#paylasilan/sozlesme/siparisler.ts';
-import { AsamaSeridi, CokSatir, Dugme, DurumKutusu, FormPenceresi, Girdi, Kart, KlasorBaglantisi, Rozet, Secim, Tablo, useBildirim, type Sutun } from '../../ortak/arayuz/index.ts';
+import { AsamaSeridi, CokSatir, Dugme, DurumKutusu, FormPenceresi, Girdi, Kart, KlasorBaglantisi, OnayPenceresi, Rozet, Secim, Tablo, useBildirim, type Sutun } from '../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { FirmaKoduSecimi, kayitliKodIpucu, useFirmaKodlari } from '../../ortak/veri/firma-kodlari.tsx';
 import { useForm, useHataOdagi, type AlanHatalari } from '../../ortak/veri/form.ts';
@@ -17,7 +17,7 @@ import { MusteriArama } from './MusteriArama.tsx';
 import { BekletPenceresi, DegerlendirmeKarti, GecisPenceresi, KararKarti } from './RfqDegerlendirme.tsx';
 import { RFQ_ASAMALARI, RFQ_DURUMU, rfqSeridi } from './rfq-gorunum.ts';
 import { SayfaBasligi } from './SayfaBasligi.tsx';
-import { eskiyseYenile, useKorumaliGonderim, useRfqDegerlendirir, useRfqYazar } from './yazma.ts';
+import { eskiyseYenile, surumCakismasiMi, useKorumaliGonderim, useRfqDegerlendirir, useRfqYazar, useYazabilir, yazmaIletisi } from './yazma.ts';
 import './siparisler.css';
 import './rfq.css';
 
@@ -253,12 +253,46 @@ function IptalPenceresi({ rfq, kapat }: { rfq: RfqAyrintisi; kapat: () => void }
   );
 }
 
-type Pencere = 'iptal' | 'gonder' | 'beklet' | 'devam';
+// 3829 dilim 4a: GO'dan teklif açılır; müşteri, konu, istenen tarih, para birimi, kalemler ve açık sorular gelir, fiyat teklifte verilir.
+function TeklifHazirlaPenceresi({ rfq, kapat }: { rfq: RfqAyrintisi; kapat: () => void }) {
+  const gezin = useNavigate();
+  const istemci = useQueryClient();
+  const { bildir } = useBildirim();
+  const [hata, hataYaz] = useState<string | null>(null);
+  const korumali = useKorumaliGonderim();
+  const gonder = useMutation({
+    mutationFn: () => korumali<RfqAyrintisi>(`/siparisler/rfq/${String(rfq.id)}/teklif-hazirla`, { surum: rfq.surum }),
+    onSuccess: (cevap) => {
+      istemci.setQueryData(anahtarlar.rfq(cevap.id), cevap);
+      void istemci.invalidateQueries({ queryKey: anahtarlar.rfqListeleri });
+      bildir('tamam', `${cevap.teklifNo ?? 'Teklif'} açıldı (${cevap.no}).`);
+      kapat();
+      if (cevap.teklifId !== null) void gezin(`/siparisler/teklifler/${String(cevap.teklifId)}/teklif-ver`);
+    },
+    onError: (h) => {
+      hataYaz(yazmaIletisi(h, 'Teklif hazırlanamadı.'));
+      if (surumCakismasiMi(h)) void istemci.invalidateQueries({ queryKey: anahtarlar.rfq(rfq.id) });
+    },
+  });
+  return (
+    <OnayPenceresi acik baslik="Teklif hazırla" onayMetni="Teklifi aç" yukleniyor={gonder.isPending} vazgec={kapat} onayla={() => gonder.mutate()}>
+      <div className="tc-sp-yigin">
+        <p>{`${rfq.no} için yeni teklif açılır: müşteri, konu, istenen teslim, para birimi ve ${String(rfq.kalemler.length)} kalem gelir.`}</p>
+        {rfq.degerlendirme?.acikSorular != null && <p>Açık sorular teklif açıklamasına "Müşteriye açık sorular" başlığıyla eklenir.</p>}
+        <p className="tc-sp-ipucu">Fiyat ve termin teklifte girilir. RFQ bundan sonra salt okunurdur.</p>
+        {hata !== null && <p className="tc-sp-hata" role="alert">{hata}</p>}
+      </div>
+    </OnayPenceresi>
+  );
+}
+
+type Pencere = 'iptal' | 'gonder' | 'beklet' | 'devam' | 'teklif';
 
 function Ayrinti({ rfq }: { rfq: RfqAyrintisi }) {
   const gezin = useNavigate();
   const yazar = useRfqYazar();
   const degerlendirir = useRfqDegerlendirir();
+  const teklifAcar = useYazabilir();
   const [pencere, pencereYaz] = useState<Pencere | null>(null);
   const kapat = () => pencereYaz(null);
   const durum = RFQ_DURUMU[rfq.durum];
@@ -292,6 +326,7 @@ function Ayrinti({ rfq }: { rfq: RfqAyrintisi }) {
           <span className="tc-sp-islemler">
             {yazar && rfq.durum === 'taslak' && <Dugme simge="edit" onClick={() => { void gezin(`/siparisler/rfq/${String(rfq.id)}/duzenle`); }}>Düzenle</Dugme>}
             {yazar && rfq.durum === 'taslak' && <Dugme tur="birincil" simge="upload" onClick={() => pencereYaz('gonder')}>Değerlendirmeye gönder</Dugme>}
+            {teklifAcar && rfq.durum === 'go' && <Dugme tur="birincil" simge="file" onClick={() => pencereYaz('teklif')}>Teklif hazırla</Dugme>}
             {bekletilir && <Dugme simge="pause" onClick={() => pencereYaz('beklet')}>Beklet</Dugme>}
             {iptalEdilir && <Dugme simge="x" onClick={() => pencereYaz('iptal')}>İptal et</Dugme>}
             <KlasorBaglantisi tur="rfq" id={rfq.id} />
@@ -320,6 +355,7 @@ function Ayrinti({ rfq }: { rfq: RfqAyrintisi }) {
       {!kararOnce && <KararKarti rfq={rfq} />}
       {pencere === 'iptal' && <IptalPenceresi rfq={rfq} kapat={kapat} />}
       {pencere === 'beklet' && <BekletPenceresi rfq={rfq} kapat={kapat} />}
+      {pencere === 'teklif' && <TeklifHazirlaPenceresi rfq={rfq} kapat={kapat} />}
       {pencere === 'gonder' && (
         <GecisPenceresi
           rfq={rfq} ad="degerlendirmeye-gonder" baslik="Değerlendirmeye gönder" dugme="Gönder" basari="değerlendirmeye gönderildi." kapat={kapat}

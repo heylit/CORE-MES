@@ -304,4 +304,46 @@ describe('3829 Satış RFQ', () => {
     expect(durdu).toEqual([false, false, true, false]);
     expect(within(s2).getAllByRole('listitem')[2]?.textContent).toContain('İptal edildi');
   });
+
+  it('dilim 4a: GO\'da teklif açan "Teklif hazırla" der; onayla komut sürümle gider ve teklif sayfasına geçilir; teklif açamayan düğmeyi görmez', async () => {
+    const GO = { ...KARAR_BEKLEYEN, durum: 'go', surum: 5, degerlendirme: { ...DEGERLENDIRME, acikSorular: 'Deneme: malzeme sertifikası?' } } satisfies RfqAyrintisi;
+    const istekler = sunucuKur(YAZAR, (yontem, yol) => {
+      if (yontem === 'GET' && yol === '/siparisler/rfq/41') return json(200, GO);
+      if (yontem === 'POST' && yol === '/siparisler/rfq/41/teklif-hazirla') {
+        return json(200, { ...GO, durum: 'teklife-dondu', surum: 6, teklifId: 90, teklifNo: 'TK-2026-090' } satisfies RfqAyrintisi);
+      }
+      return undefined;
+    });
+    ac('/siparisler/rfq/41');
+    fireEvent.click(await screen.findByRole('button', { name: 'Teklif hazırla' }));
+    const pencere = await screen.findByRole('dialog');
+    expect(within(pencere).getByText(/1 kalem gelir/)).toBeTruthy();
+    expect(within(pencere).getByText(/Müşteriye açık sorular/)).toBeTruthy();
+    fireEvent.click(within(pencere).getByRole('button', { name: 'Teklifi aç' }));
+    await waitFor(() => expect(yazmalar(istekler)).toHaveLength(1));
+    expect(yazmalar(istekler)[0]).toMatchObject({ yol: '/siparisler/rfq/41/teklif-hazirla', govde: { surum: 5 } });
+    await waitFor(() => expect(istekler.some((i) => i.yontem === 'GET' && i.yol === '/siparisler/teklifler/90')).toBe(true));
+    cleanup();
+
+    // Karar yetkilisi teklif açmaz (siparisler.yaz yok); okuyucu da görmez.
+    for (const k of [KARARCI, OKUYUCU]) {
+      sunucuKur(k, (yontem, yol) => (yontem === 'GET' && yol === '/siparisler/rfq/41' ? json(200, GO) : undefined));
+      ac('/siparisler/rfq/41');
+      expect(await screen.findByText('RFQ bilgileri')).toBeTruthy();
+      expect(screen.queryByRole('button', { name: 'Teklif hazırla' })).toBeNull();
+      cleanup();
+    }
+  });
+
+  it('dilim 4a: teklife dönmüş RFQ\'da teklif bağlantısı görünür, "Teklif hazırla" yoktur; durum sekmesi vardır', async () => {
+    const DONDU = { ...KARAR_BEKLEYEN, durum: 'teklife-dondu', teklifId: 90, teklifNo: 'TK-2026-090' } satisfies RfqAyrintisi;
+    sunucuKur(YAZAR, (yontem, yol) => (yontem === 'GET' && yol === '/siparisler/rfq/41' ? json(200, DONDU) : undefined));
+    ac('/siparisler/rfq/41');
+    expect((await screen.findByRole('link', { name: 'TK-2026-090' })).getAttribute('href')).toBe('/siparisler/teklifler/90');
+    expect(screen.queryByRole('button', { name: 'Teklif hazırla' })).toBeNull();
+    cleanup();
+    sunucuKur(YAZAR);
+    ac('/siparisler/rfq');
+    expect(await screen.findByRole('tab', { name: 'Teklife döndü' })).toBeTruthy();
+  });
 });

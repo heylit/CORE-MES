@@ -228,7 +228,8 @@ export const uclar = [
     isle: ({ db, sorgu }) => teklif.teklifListesi(db, sorgu),
   }),
   // 3829: satış RFQ. Okuma siparisler.oku ya da rfq-degerlendir (CAM siparişleri okumaz, RFQ'yu değerlendirir); açma, düzenleme ve
-  // iptal rfq-yaz; değerlendirme, bekletme rfq-degerlendir; GO / NO-GO ve yeniden değerlendirme rfq-karar (Soru Merkezi A, 29.11).
+  // iptal rfq-yaz; değerlendirme, bekletme rfq-degerlendir; GO / NO-GO ve yeniden değerlendirme rfq-karar (Soru Merkezi A, 29.11);
+  // GO'dan teklif hazırlama teklif açmanın işlemi siparisler.yaz.
   uc({
     yontem: 'GET',
     yol: '/siparisler/rfq',
@@ -334,6 +335,18 @@ export const uclar = [
     govde: rfqYenidenDegerlendirGovdesi,
     cevap: rfqAyrintiSemasi,
     isle: ({ db, kullanici, parametre, govde }) => rfq.rfqYenidenDegerlendir(db, kullanici, parametre.id, govde),
+  }),
+  // 3829 dilim 4a: GO verilmiş RFQ'dan teklif açılır. Teklif açmanın işlemi siparisler.yaz'dır (yetki matrisinde siparisler.yaz olan
+  // her rol: satış, müdür, genel müdür ve yardımcısı, planlama müdürü, planlama ve proje, muhasebe ve finans); yeni yetki doğmaz.
+  uc({
+    yontem: 'POST',
+    yol: '/siparisler/rfq/:id/teklif-hazirla',
+    yetki: 'siparisler.yaz',
+    tekrarKorumali: true,
+    parametre: idParametresi,
+    govde: rfqSurumGovdesi,
+    cevap: rfqAyrintiSemasi,
+    isle: ({ db, kullanici, parametre, govde }) => rfq.rfqTeklifHazirla(db, kullanici, parametre.id, govde),
   }),
   uc({
     yontem: 'GET',

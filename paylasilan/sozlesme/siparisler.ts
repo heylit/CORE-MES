@@ -441,6 +441,9 @@ export const teklifSemasi = z.object({
   // 3419 a: silme düğmesi açana ve onay yetkilisine çizilir; asıl denetim sunucudadır.
   olusturanId: z.number().int(),
   arsiv: z.object({ an: zamanSemasi, kisi: z.string().nullable(), neden: teklifArsivNedeniSemasi, not: z.string().nullable() }).nullable(),
+  // 3829 dilim 4a: teklif satış RFQ'sundan hazırlandıysa o RFQ; RFQ'suz teklifte null.
+  rfqId: z.number().int().nullable(),
+  rfqNo: z.string().nullable(),
 });
 
 export const teklifAyrintiSemasi = teklifSemasi.extend({
