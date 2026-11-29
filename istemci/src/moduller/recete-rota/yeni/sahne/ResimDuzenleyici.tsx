@@ -1,13 +1,14 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
 import { Dugme, OnayPenceresi, Simge } from '../../../../ortak/arayuz/index.ts';
 import type { SimgeAdi } from '../../../../ortak/tasarim/simgeler.ts';
-import { hataIletisi } from '../../../../ortak/veri/api.ts';
 import { AZAMI_ADIM_MEDYASI, medyaAdresi, type AdimTaslagi } from '../sartnameler/kurallar.ts';
 import {
   BOS_DURUM, degisti, icerikKutusu, dikdortgen, dondur, donukBoyut, enAzBoy, gorunenAlan, isaretEkle, ORANLAR, resimNoktasi, sonrakiNumara,
   type DuzenDurumu, type Isaret, type IsaretTuru, type Nokta, type Oran,
 } from './resim.ts';
+import { StudyoHatasi } from './kurallar.ts';
 import { gorunusOku, resimAc, resmiCiz, tuvaldenDosya, type AcikResim } from './resim-tuval.ts';
+import { studyoHataIletisi } from './veri.ts';
 
 // Talimat resmi düzenleyicisi (3846 dilim 2, stüdyonun Resim sekmesi). Kaynak: dosya, telefon kamerası, 3B sahne ya da adımdaki resim.
 // Asıl dosya değişmez: düzenlenen kopya yeni resim olarak taslağın adımına eklenir, kayıt "Taslağı kaydet" iledir.
@@ -76,7 +77,7 @@ export function ResimDuzenleyici({ adimlar, adimNo, adimSec, kapali, sahneResmi,
       const resim = await resimAc(await yukle());
       kaynakYaz({ resim, ad, ozet });
       durumYaz(BOS_DURUM); gecmisYaz([]); surukleYaz(null);
-    })().catch((h: unknown) => { iletiYaz({ tamam: false, ileti: hataIletisi(h, 'Resim açılamadı.') }); }).finally(() => { mesgulYaz('yok'); });
+    })().catch((h: unknown) => { iletiYaz({ tamam: false, ileti: studyoHataIletisi(h, 'Resim açılamadı.') }); }).finally(() => { mesgulYaz('yok'); });
   };
   const dosyaSecildi = (dosya: File | undefined) => {
     if (dosya === undefined) return;
@@ -85,7 +86,7 @@ export function ResimDuzenleyici({ adimlar, adimNo, adimSec, kapali, sahneResmi,
   };
   const adimResmi = async (ozet: string): Promise<Blob> => {
     const c = await fetch(medyaAdresi(ozet), { credentials: 'same-origin' });
-    if (!c.ok) throw new Error('Resim sunucudan okunamadı; yeni yüklendiyse önce Taslağı kaydet.');
+    if (!c.ok) throw new StudyoHatasi('Resim sunucudan okunamadı; yeni yüklendiyse önce Taslağı kaydet.');
     return c.blob();
   };
 
@@ -159,7 +160,7 @@ export function ResimDuzenleyici({ adimlar, adimNo, adimSec, kapali, sahneResmi,
       if (kaynak.ozet !== null) asilYaz({ ozet: kaynak.ozet, ad: kaynak.ad });
       kaynakYaz(null); durumYaz(BOS_DURUM); gecmisYaz([]);
       iletiYaz({ tamam: true, ileti: sonuc });
-    })().catch((h: unknown) => { iletiYaz({ tamam: false, ileti: hataIletisi(h, 'Kopya eklenemedi.') }); }).finally(() => { mesgulYaz('yok'); });
+    })().catch((h: unknown) => { iletiYaz({ tamam: false, ileti: studyoHataIletisi(h, 'Kopya eklenemedi.') }); }).finally(() => { mesgulYaz('yok'); });
   };
   const vazgec = () => { kaynakYaz(null); durumYaz(BOS_DURUM); gecmisYaz([]); iletiYaz(null); };
 

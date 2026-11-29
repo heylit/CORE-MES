@@ -1,4 +1,5 @@
 import { MEDYA_SINIRI } from '../sartnameler/kurallar.ts';
+import { StudyoHatasi } from './kurallar.ts';
 import {
   ciktiBoyutu, cizgiKalinligi, donukBoyut, donusMatrisi, ikiNoktaKutusu, mozaikHucresi, okKanatlari, yaziBoyu, type Aci, type Dikdortgen, type Isaret,
 } from './resim.ts';
@@ -24,7 +25,7 @@ export function resimAc(blob: Blob): Promise<AcikResim> {
     const adres = URL.createObjectURL(blob);
     const r = new Image();
     r.onload = () => { URL.revokeObjectURL(adres); coz({ kaynak: r, en: r.naturalWidth, boy: r.naturalHeight }); };
-    r.onerror = () => { URL.revokeObjectURL(adres); reddet(new Error('Resim açılamadı; PNG, JPEG ya da WebP seçin.')); };
+    r.onerror = () => { URL.revokeObjectURL(adres); reddet(new StudyoHatasi('Resim açılamadı; PNG, JPEG ya da WebP seçin.')); };
     r.src = adres;
   });
 }
@@ -118,5 +119,5 @@ export async function tuvaldenDosya(tuval: HTMLCanvasElement): Promise<{ blob: B
   if (png && png.size <= MEDYA_SINIRI.resimBayt) return { blob: png, uzanti: 'png' };
   const jpg = await blobAl(tuval, 'image/jpeg', 0.9);
   if (jpg && jpg.size <= MEDYA_SINIRI.resimBayt) return { blob: jpg, uzanti: 'jpg' };
-  throw new Error('Düzenlenen resim 10 MB sınırını geçiyor; daha küçük bir bölge kırpın.');
+  throw new StudyoHatasi('Düzenlenen resim 10 MB sınırını geçiyor; daha küçük bir bölge kırpın.');
 }

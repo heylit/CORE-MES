@@ -204,3 +204,6 @@ export function adimlariYenidenSirala(
   });
   return { adimlar: yeni.sort((x, y) => x.sira - y.sira), dusen };
 }
+
+// Stüdyonun kendi koyduğu sınır ve okuma hataları (medya sınırı, 10 MB, iptal): ileti kullanıcıya olduğu gibi gösterilir.
+export class StudyoHatasi extends Error {}
