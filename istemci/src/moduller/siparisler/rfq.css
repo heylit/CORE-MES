@@ -30,3 +30,4 @@
   .tc-sp-rfq-sayfa .tc-sp-islemler { justify-content: flex-start; }
 }
 .tc-sp-tek-satir { white-space: nowrap; }
+.tc-sp-rfq-genel { display: flex; }

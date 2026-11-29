@@ -62,5 +62,8 @@ export { malzemeKartiIzleri } from './sorgular.ts';
 export { kurumBilgisi as teklifFormuKurumBilgisi } from './teklif-formu.ts';
 // 3829 dilim 2b: RFQ belge klasörü (Ortak Dosyalar kablolamada bağlanır).
 export { rfqKlasorOzeti } from './rfq-servis.ts';
+// 3902 (3904-1): toplantı RFQ'yu yalnız okur; kişinin okuma yetkisi ve Ortak Dosyalar düzeyiyle.
+export { rfqToplantiOzeti } from './rfq-servis.ts';
+export type { RfqToplantiOzeti } from './rfq-servis.ts';
 export { rfqDegistiDinle } from './siparis-olaylari.ts';
 export type { RfqOlayi } from './siparis-olaylari.ts';
