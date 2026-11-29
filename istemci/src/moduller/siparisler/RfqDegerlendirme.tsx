@@ -365,6 +365,8 @@ export function KararKarti({ rfq }: { rfq: RfqAyrintisi }) {
   const [pencere, pencereYaz] = useState<'karar' | 'yeniden' | null>(null);
   const k = rfq.karar;
   const acik = rfq.durum === 'karar-bekliyor' || (rfq.durum === 'beklemede' && rfq.oncekiDurum === 'karar-bekliyor');
+  // Karar ayrı sekmede verilir; karar veren ön teknik sonucunu burada da görür (3902).
+  const ozet = degerlendirmeOzeti(rfq);
   return (
     <Kart
       baslik="GO / NO-GO"
@@ -375,6 +377,7 @@ export function KararKarti({ rfq }: { rfq: RfqAyrintisi }) {
         </span>
       )}
     >
+      {ozet !== null && <p className="tc-sp-rfq-ozet">{`Ön teknik: ${ozet}`}</p>}
       {k !== null ? (
         <dl className="tc-sp-rfq-bilgi">
           <div><dt>Karar</dt><dd><Rozet ton={k.karar === 'go' ? 'tamam' : 'hata'}>{k.karar === 'go' ? 'GO' : 'NO-GO'}</Rozet></dd></div>

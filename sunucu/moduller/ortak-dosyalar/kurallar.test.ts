@@ -80,8 +80,11 @@ describe('kayda bağlı klasör kuralları (kart 3288)', () => {
     assert.equal(siparisKlasorAdi({ id: 1, no: 'SS-2026-0001', musteriSiparisNo: ' ', iptal: false }), 'SS-2026-0001');
     assert.equal(projeKlasorAdi({ id: 1, kod: 'ORN-P-1', ad: 'Mil' }), 'ORN-P-1 Mil');
     // 3829: RFQ klasörü numara ve konu; konudaki yol ayırıcısı tireye döner, konusuz ve numarasızda kimlik yedeği.
-    assert.equal(rfqKlasorAdi({ id: 4, no: 'RFQ-2026-001', konu: 'ORN braket/mil', iptal: false }), 'RFQ-2026-001 · ORN braket-mil');
-    assert.equal(rfqKlasorAdi({ id: 4, no: ' ', konu: '', iptal: false }), 'RFQ-4');
+    assert.equal(rfqKlasorAdi({ id: 4, no: 'RFQ-2026-001', musteriRfqNo: null, konu: 'ORN braket/mil', iptal: false }), 'RFQ-2026-001 · ORN braket-mil');
+    assert.equal(rfqKlasorAdi({ id: 4, no: ' ', musteriRfqNo: null, konu: '', iptal: false }), 'RFQ-4');
+    // 3902: müşterinin RFQ numarası kendi numaramızdan sonra; konusuz da olur.
+    assert.equal(rfqKlasorAdi({ id: 4, no: 'RFQ-2026-001', musteriRfqNo: 'ORN-MR/77', konu: 'ORN braket', iptal: false }), 'RFQ-2026-001 · ORN-MR-77 · ORN braket');
+    assert.equal(rfqKlasorAdi({ id: 4, no: 'RFQ-2026-001', musteriRfqNo: 'ORN-MR-77', konu: ' ', iptal: false }), 'RFQ-2026-001 · ORN-MR-77');
   });
 
   test('KK-5 ad önerisi en yakın sipariş ya da proje klasöründen; sistem dışı ağaçta yok', () => {

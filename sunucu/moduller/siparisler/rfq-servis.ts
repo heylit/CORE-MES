@@ -3,7 +3,7 @@ import { bulunamadi, dogrulama, eskiSurum, gecersiz } from '#cekirdek/hata.ts';
 import { kisitKorumali } from '#cekirdek/kisit.ts';
 import { sayfaliListe } from '#cekirdek/liste.ts';
 import { surumluGuncelle } from '#cekirdek/surum.ts';
-import type { Kullanici } from '#cekirdek/yetki.ts';
+import { islemVarMi, type Kullanici } from '#cekirdek/yetki.ts';
 import type { SayfaliListe } from '#paylasilan/liste.ts';
 import { PARA_BIRIMI_LISTEDE_YOK, paraBirimiSemasi } from '#paylasilan/sozlesme/siparisler.ts';
 import type {
@@ -18,6 +18,7 @@ import {
   rfqGecisReddi, rfqIptalReddi, rfqKalemTekrari, rfqKararReddi, rfqMusteriReddi, rfqTeklifAciklamasi,
 } from './kurallar.ts';
 import type { RfqDegerlendirmeDurumu, RfqGecisi } from './kurallar.ts';
+import { rfqBelgeleri } from './rfq-belgeleri.ts';
 import { rfqDegistiBildir } from './siparis-olaylari.ts';
 import * as sorgular from './sorgular.ts';
 import type { RfqAlanlari, RfqDegerlendirmeSatiri, RfqSatiri } from './sorgular.ts';
@@ -35,7 +36,7 @@ async function cevir(db: Db, satirlar: RfqSatiri[]): Promise<Rfq[]> {
   const firmalar = await firmaAdlari(db, satirlar.map((s) => s.firma_id));
   const kisiler = await kisiAdlari(db, satirlar.map((s) => s.olusturan_id));
   return satirlar.map((s) => ({
-    id: s.id, no: s.no, durum: s.durum, firmaId: s.firma_id, firmaAd: firmalar.get(s.firma_id) ?? null, firmaKodu: s.firma_kodu, konu: s.konu,
+    id: s.id, no: s.no, musteriRfqNo: s.musteri_rfq_no, durum: s.durum, firmaId: s.firma_id, firmaAd: firmalar.get(s.firma_id) ?? null, firmaKodu: s.firma_kodu, konu: s.konu,
     ilgiliKisi: s.ilgili_kisi, istenenTarih: s.istenen_tarih, sonTarih: s.son_tarih, paraBirimi: s.para_birimi, aciklama: s.aciklama,
     iptalNedeni: s.iptal_nedeni, oncekiDurum: s.onceki_durum, beklemeNotu: s.bekleme_notu, kalemSayisi: s.kalem_sayisi, teklifId: s.teklif_id, teklifNo: s.teklif_no,
     olusturan: kisiler.get(s.olusturan_id) ?? null, olusturma: s.olusturma, guncelleme: s.guncelleme, surum: s.surum,
@@ -51,9 +52,35 @@ export async function rfqListesi(db: Db, sorgu: RfqListesiSuzgeci): Promise<Sayf
 }
 
 // 3829 dilim 2b: belge klasörünün adı ve arşivi için kaydın özeti (Ortak Dosyalar kablolamada okur); kayıt yoksa null.
-export async function rfqKlasorOzeti(db: Db, id: number): Promise<{ id: number; no: string; konu: string; firmaId: number; iptal: boolean } | null> {
+export async function rfqKlasorOzeti(db: Db, id: number): Promise<{ id: number; no: string; musteriRfqNo: string | null; konu: string; firmaId: number; iptal: boolean } | null> {
   const s = await sorgular.rfqGetir(db, id);
-  return s === null ? null : { id: s.id, no: s.no, konu: s.konu, firmaId: s.firma_id, iptal: s.durum === 'iptal' };
+  return s === null ? null : { id: s.id, no: s.no, musteriRfqNo: s.musteri_rfq_no, konu: s.konu, firmaId: s.firma_id, iptal: s.durum === 'iptal' };
+}
+
+// 3902 (3904-1 ile): toplantı modülü RFQ'yu yalnız okur; karar RFQ'da verilir. Kişi RFQ'yu okuyamıyorsa ya da RFQ yoksa null.
+// Belgeler kişinin Ortak Dosyalar düzeyiyle döner (ADR 0030); klasörü görmüyorsa null.
+export interface RfqToplantiOzeti {
+  rfqId: number; no: string; musteriRfqNo: string | null; konu: string; durum: Rfq['durum']; firmaAd: string | null;
+  kalemler: { tanim: string; miktar: string; birim: string | null }[];
+  belgeler: { dosyaId: number; ad: string; tur: string }[] | null;
+  onTeknik: { uygun: number; risk: number; engel: number; oneri: 'go' | 'sartli' | 'no-go' | null } | null;
+  karar: { karar: 'go' | 'no-go'; zaman: string } | null;
+}
+
+export async function rfqToplantiOzeti(db: Db, kullanici: Kullanici, rfqId: number): Promise<RfqToplantiOzeti | null> {
+  if (!islemVarMi(kullanici, 'siparisler.oku') && !islemVarMi(kullanici, 'siparisler.rfq-degerlendir')) return null;
+  if ((await sorgular.rfqGetir(db, rfqId)) === null) return null;
+  const r = await rfqAyrintisi(db, rfqId);
+  const b = await rfqBelgeleri(db, kullanici, rfqId);
+  const d = r.degerlendirme;
+  const say = (x: 'uygun' | 'risk' | 'engel') => (d === null ? 0 : Object.values(d.basliklar).filter((v) => v.durum === x).length);
+  return {
+    rfqId: r.id, no: r.no, musteriRfqNo: r.musteriRfqNo, konu: r.konu, durum: r.durum, firmaAd: r.firmaAd,
+    kalemler: r.kalemler.map((k) => ({ tanim: k.tanim, miktar: k.miktar, birim: k.birim })),
+    belgeler: b.belgeler === null ? null : b.belgeler.map((x) => ({ dosyaId: x.dosyaId, ad: x.ad, tur: x.tur })),
+    onTeknik: d === null ? null : { uygun: say('uygun'), risk: say('risk'), engel: say('engel'), oneri: d.oneri },
+    karar: r.karar === null ? null : { karar: r.karar.karar, zaman: r.karar.zaman },
+  };
 }
 
 export async function rfqAyrintisi(db: Db, id: number): Promise<RfqAyrintisi> {
@@ -104,7 +131,7 @@ async function kalemleriHazirla(db: Db, kalemler: RfqEkleVerisi['kalemler']): Pr
 }
 
 const alanlar = (g: RfqEkleVerisi): RfqAlanlari => ({
-  firmaId: g.firmaId, konu: g.konu, ilgiliKisi: g.ilgiliKisi, istenenTarih: g.istenenTarih, sonTarih: g.sonTarih, paraBirimi: g.paraBirimi, aciklama: g.aciklama,
+  firmaId: g.firmaId, musteriRfqNo: g.musteriRfqNo, konu: g.konu, ilgiliKisi: g.ilgiliKisi, istenenTarih: g.istenenTarih, sonTarih: g.sonTarih, paraBirimi: g.paraBirimi, aciklama: g.aciklama,
 });
 
 // Numara kayıt anında verilir (belge klasörü numarayla açılır); silinen taslağın numarası geri verilmez.

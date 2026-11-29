@@ -53,7 +53,7 @@ describe('siparisler satış RFQ (3829 dilim 2a; gerçek PostgreSQL, gerçek gir
     app.inject({ method: 'GET', url: `/api${yol}`, headers: { cookie: cerez } });
 
   const istek = (degisen: Record<string, unknown> = {}): Record<string, unknown> => ({
-    firmaId: musteriId, konu: 'Deneme RFQ', ilgiliKisi: 'Deneme ilgili', istenenTarih: '2099-01-15', sonTarih: '2099-01-05', aciklama: null,
+    firmaId: musteriId, musteriRfqNo: 'ORN-MRFQ-1', konu: 'Deneme RFQ', ilgiliKisi: 'Deneme ilgili', istenenTarih: '2099-01-15', sonTarih: '2099-01-05', aciklama: null,
     kalemler: [{ malzemeNo: mamulNo, tanim: 'Deneme parça A', miktar: '100' }, { malzemeNo: null, tanim: 'Kartı açılmamış parça', miktar: '10', birim: null }],
     ...degisen,
   });
@@ -125,8 +125,10 @@ describe('siparisler satış RFQ (3829 dilim 2a; gerçek PostgreSQL, gerçek gir
     assert.equal((await app.inject({ method: 'GET', url: '/api/siparisler/rfq' })).statusCode, 401);
   });
 
-  test('doğrulama: kalemsiz, konusuz, tedarikçi firmalı RFQ açılmaz; numara harcanmaz', async () => {
+  test('doğrulama: kalemsiz, konusuz, müşteri RFQ numarasız, tedarikçi firmalı RFQ açılmaz; numara harcanmaz', async () => {
     const once = (await rfqAc()).no;
+    assert.equal((await gonder(yonetici, '/siparisler/rfq/ekle', istek({ musteriRfqNo: ' ' }))).statusCode, 400);
+    assert.equal((await gonder(yonetici, '/siparisler/rfq/ekle', istek({ musteriRfqNo: undefined }))).statusCode, 400);
     assert.equal((await gonder(yonetici, '/siparisler/rfq/ekle', istek({ kalemler: [] }))).statusCode, 400);
     assert.equal((await gonder(yonetici, '/siparisler/rfq/ekle', istek({ konu: '  ' }))).statusCode, 400);
     assert.equal((await gonder(yonetici, '/siparisler/rfq/ekle', istek({ firmaId: tedarikciId }))).statusCode, 400);
@@ -163,6 +165,13 @@ describe('siparisler satış RFQ (3829 dilim 2a; gerçek PostgreSQL, gerçek gir
     const a = (await oku(yonetici, `/siparisler/rfq/${r.id}`)).json<RfqAyrintisi>();
     assert.deepEqual([a.durum, a.iptalNedeni, a.surum], ['taslak', null, r.surum + 1]);
     const liste = (await oku(yonetici, `/siparisler/rfq?ara=${encodeURIComponent('konu arama 2')}`)).json<RfqListesiCevabi>();
+    // 3902: müşterinin RFQ numarası kaydedilir, ayrıntıda döner ve aramada bulunur.
+    const m = await rfqAc({ musteriRfqNo: 'ORN-MUSTERI-RFQ-42' });
+    assert.equal(m.musteriRfqNo, 'ORN-MUSTERI-RFQ-42');
+    const mg = (await gonder(yonetici, `/siparisler/rfq/${m.id}/guncelle`, { ...istek({ musteriRfqNo: 'ORN-MUSTERI-RFQ-43' }), surum: m.surum })).json<RfqAyrintisi>();
+    assert.equal(mg.musteriRfqNo, 'ORN-MUSTERI-RFQ-43');
+    const bulunan = (await oku(yonetici, `/siparisler/rfq?ara=${encodeURIComponent('MUSTERI-RFQ-43')}`)).json<RfqListesiCevabi>();
+    assert.deepEqual(bulunan.satirlar.map((x) => x.id), [m.id]);
     assert.deepEqual(liste.satirlar.map((s) => s.id), [r.id]);
   });
 

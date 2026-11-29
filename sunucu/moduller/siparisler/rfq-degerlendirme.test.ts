@@ -76,7 +76,7 @@ describe('siparisler satış RFQ ön teknik değerlendirme ve GO / NO-GO (3829 d
 
   async function rfqAc(cerez = yonetici): Promise<RfqAyrintisi> {
     return tamam(gonder(cerez, '/siparisler/rfq/ekle', {
-      firmaId: musteriId, konu: 'Deneme değerlendirme',
+      musteriRfqNo: 'ORN-MRFQ-1', firmaId: musteriId, konu: 'Deneme değerlendirme',
       kalemler: [{ malzemeNo: null, tanim: 'Deneme parça A', miktar: '10' }, { malzemeNo: null, tanim: 'Deneme parça B', miktar: '5' }],
     }));
   }
@@ -115,7 +115,7 @@ describe('siparisler satış RFQ ön teknik değerlendirme ve GO / NO-GO (3829 d
     assert.equal(g.durum, 'degerlendirmede');
     assert.equal(g.degerlendirme, null);
     // Taslak artık düzenlenmez.
-    assert.equal((await gonder(yonetici, `/siparisler/rfq/${r.id}/guncelle`, { firmaId: musteriId, konu: 'x', kalemler: [{ tanim: 'x', miktar: '1' }], surum: g.surum })).statusCode, 422);
+    assert.equal((await gonder(yonetici, `/siparisler/rfq/${r.id}/guncelle`, { musteriRfqNo: 'ORN-MRFQ-1', firmaId: musteriId, konu: 'x', kalemler: [{ tanim: 'x', miktar: '1' }], surum: g.surum })).statusCode, 422);
 
     const d = await tamam(gonder(yonetici, `/siparisler/rfq/${r.id}/degerlendirme-yaz`, degerlendirme(g)));
     assert.equal(d.surum, g.surum + 1);
@@ -254,7 +254,7 @@ describe('siparisler satış RFQ ön teknik değerlendirme ve GO / NO-GO (3829 d
       assert.equal((await oku(k.cerez, '/siparisler/rfq')).statusCode, okur ? 200 : 403, `${rol}: liste`);
 
       const t = await rfqAc();
-      const ac = await gonder(k.cerez, '/siparisler/rfq/ekle', { firmaId: musteriId, konu: 'Deneme', kalemler: [{ tanim: 'Deneme', miktar: '1' }] });
+      const ac = await gonder(k.cerez, '/siparisler/rfq/ekle', { musteriRfqNo: 'ORN-MRFQ-1', firmaId: musteriId, konu: 'Deneme', kalemler: [{ tanim: 'Deneme', miktar: '1' }] });
       assert.equal(ac.statusCode, beklenen.includes('yaz') ? 200 : 403, `${rol}: ekle ${ac.body}`);
       assert.equal((await gonder(k.cerez, `/siparisler/rfq/${t.id}/degerlendirmeye-gonder`, { surum: t.surum })).statusCode, beklenen.includes('yaz') ? 200 : 403, `${rol}: gönder`);
 
