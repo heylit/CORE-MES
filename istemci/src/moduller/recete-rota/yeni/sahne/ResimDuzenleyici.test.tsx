@@ -21,8 +21,9 @@ const adimlar = (): AdimTaslagi[] => [{ ...bosAdim(), baslik: 'Pimi tak' }, { ..
 function ac(o: Partial<Parameters<typeof ResimDuzenleyici>[0]> = {}) {
   const ekle = vi.fn((_b: Blob, ad: string) => Promise.resolve(`${ad} eklendi`));
   const adimSec = vi.fn();
-  render(<ResimDuzenleyici adimlar={adimlar()} adimNo={0} adimSec={adimSec} kapali={false} sahneResmi={null} sahneNedeni="Model açılınca resim alınır." ekle={ekle} {...o} />);
-  return { ekle, adimSec };
+  const asiliKaldir = vi.fn();
+  render(<ResimDuzenleyici adimlar={adimlar()} adimNo={0} adimSec={adimSec} kapali={false} sahneResmi={null} sahneNedeni="Model açılınca resim alınır." ekle={ekle} asiliKaldir={asiliKaldir} {...o} />);
+  return { ekle, adimSec, asiliKaldir };
 }
 const dosyaSec = (etiket: string) => {
   const girdi = screen.getByText(etiket).closest('label')?.querySelector('input');
@@ -83,10 +84,29 @@ describe('talimat resmi düzenleyicisi (3846 dilim 2)', () => {
     expect(adimSec).toHaveBeenCalledWith(0);
   });
 
+  it('adımdaki resimden kopya eklenince asıl resmi adımdan kaldırmak önerilir (Risk N1)', async () => {
+    vi.stubGlobal('fetch', vi.fn(() => Promise.resolve({ ok: true, blob: () => Promise.resolve(new Blob(['x'])) })));
+    const { ekle, asiliKaldir } = ac({ adimNo: 1 });
+    fireEvent.click(screen.getByRole('button', { name: /ORN-kapak.png/ }));
+    await waitFor(() => { expect(tuval()).toBeTruthy(); });
+    fireEvent.click(screen.getByRole('button', { name: /Gizle \(mozaik\)/ }));
+    fireEvent.pointerDown(tuval(), { clientX: 0, clientY: 0 });
+    // jsdom'da tuvalin ölçüsü 0: sürükleme ekran noktasından resmin karşı köşesine taşınır.
+    fireEvent.pointerMove(tuval(), { clientX: 10, clientY: 10 });
+    fireEvent.pointerUp(tuval());
+    fireEvent.click(screen.getByRole('button', { name: /Geri al/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Numara/ }));
+    fireEvent.keyDown(tuval(), { key: 'Enter' });
+    fireEvent.click(screen.getByRole('button', { name: /Kopyayı adıma ekle/ }));
+    await waitFor(() => { expect(ekle).toHaveBeenCalledTimes(1); });
+    fireEvent.click(await screen.findByRole('button', { name: /Asıl resmi adımdan kaldır/ }));
+    expect(asiliKaldir).toHaveBeenCalledWith('a'.repeat(64));
+  });
+
   it('3B sahneden alınan resim açılır; adım dolu ya da yetki yoksa ekleme kapalı', async () => {
     const sahneResmi = vi.fn(() => Promise.resolve(new Blob(['x'], { type: 'image/png' })));
     const dolu = { ...bosAdim(), medya: [1, 2, 3, 4, 5].map((i) => ({ ...medya, ozet: String(i).repeat(64) })) };
-    render(<ResimDuzenleyici adimlar={[dolu]} adimNo={0} adimSec={vi.fn()} kapali={false} sahneResmi={sahneResmi} sahneNedeni={null} ekle={vi.fn()} />);
+    render(<ResimDuzenleyici adimlar={[dolu]} adimNo={0} adimSec={vi.fn()} kapali={false} sahneResmi={sahneResmi} sahneNedeni={null} ekle={vi.fn()} asiliKaldir={vi.fn()} />);
     fireEvent.click(screen.getByRole('button', { name: /3B sahneden al/ }));
     await waitFor(() => { expect(tuval()).toBeTruthy(); });
     expect(sahneResmi).toHaveBeenCalledTimes(1);

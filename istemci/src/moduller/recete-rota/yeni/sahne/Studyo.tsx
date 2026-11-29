@@ -375,13 +375,13 @@ function StudyoGovdesi({
 
       <div className="tc-sh-sekmeler" role="tablist" aria-label="Stüdyo bölümleri">
         <button type="button" role="tab" id="tc-sh-sekme-3b" aria-controls="tc-sh-bolum-3b" aria-selected={sekme === '3b'} onClick={() => { sekmeYaz('3b'); }}>
-          <Simge ad="cube" boyut="k" />3B hareket
+          <Simge ad="cube" boyut="k" />3B<span className="tc-sh-uzun"> hareket</span>
         </button>
         <button type="button" role="tab" id="tc-sh-sekme-resim" aria-controls="tc-sh-bolum-resim" aria-selected={sekme === 'resim'} onClick={() => { sekmeYaz('resim'); }}>
           <Simge ad="camera" boyut="k" />Resim
         </button>
         <button type="button" role="tab" id="tc-sh-sekme-metin" aria-controls="tc-sh-bolum-metin" aria-selected={sekme === 'metin'} onClick={() => { sekmeYaz('metin'); }}>
-          <Simge ad="edit" boyut="k" />{`Metin ve kontrol${metinEksikleri.length > 0 ? ' (eksik var)' : ''}`}
+          <Simge ad="edit" boyut="k" />Metin<span className="tc-sh-uzun"> ve kontrol</span>{metinEksikleri.length > 0 ? ' (eksik var)' : ''}
         </button>
       </div>
 
@@ -389,7 +389,8 @@ function StudyoGovdesi({
         <div className="tc-sh-metin" role="tabpanel" id="tc-sh-bolum-resim" aria-labelledby="tc-sh-sekme-resim">
           <ResimDuzenleyici adimlar={taslakAdimlari} adimNo={adimNo} adimSec={(i) => { const s = talimatSiralari[i]; if (s !== undefined) aktifYaz(s); }} kapali={!yazabilir}
             sahneResmi={resimNedeni === null ? sahneResmi : null} sahneNedeni={resimNedeni}
-            ekle={(blob, ad) => medyaKoy(blob, ad, 'resim')} />
+            ekle={(blob, ad) => medyaKoy(blob, ad, 'resim')}
+            asiliKaldir={(ozet) => { taslakAdimlariYaz(taslakAdimlari.map((a, i) => (i === adimNo ? { ...a, medya: a.medya.filter((m) => m.ozet !== ozet) } : a))); kirliYaz(true); }} />
         </div>
       )}
 

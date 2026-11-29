@@ -25,7 +25,7 @@ const ARACLAR: readonly { arac: Arac; ad: string; simge: SimgeAdi }[] = [
 const ORAN_ADLARI: Record<Oran, string> = { serbest: 'Serbest', '1:1': 'Kare', '4:3': '4:3', '16:9': '16:9' };
 const GECMIS_SINIRI = 50;
 
-interface Kaynak { resim: AcikResim; ad: string; adimdan: boolean }
+interface Kaynak { resim: AcikResim; ad: string; ozet: string | null }
 
 interface Ozellikler {
   adimlar: readonly AdimTaslagi[];
@@ -35,11 +35,12 @@ interface Ozellikler {
   sahneResmi: (() => Promise<Blob>) | null;
   sahneNedeni: string | null;
   ekle: (blob: Blob, ad: string) => Promise<string>;
+  asiliKaldir: (ozet: string) => void;
 }
 
 const adSade = (ad: string) => ad.replace(/\.[a-z0-9]+$/i, '').slice(0, 100);
 
-export function ResimDuzenleyici({ adimlar, adimNo, adimSec, kapali, sahneResmi, sahneNedeni, ekle }: Ozellikler) {
+export function ResimDuzenleyici({ adimlar, adimNo, adimSec, kapali, sahneResmi, sahneNedeni, ekle, asiliKaldir }: Ozellikler) {
   const [kaynak, kaynakYaz] = useState<Kaynak | null>(null);
   const [durum, durumYaz] = useState<DuzenDurumu>(BOS_DURUM);
   const [gecmis, gecmisYaz] = useState<DuzenDurumu[]>([]);
@@ -50,6 +51,8 @@ export function ResimDuzenleyici({ adimlar, adimNo, adimSec, kapali, sahneResmi,
   const [ileti, iletiYaz] = useState<{ tamam: boolean; ileti: string } | null>(null);
   const [mesgul, mesgulYaz] = useState<'yok' | 'acma' | 'ekleme'>('yok');
   const [donmeOnayi, donmeOnayiYaz] = useState(false);
+  // Adımdaki resimden kopya eklenince asıl resim adımda kalır; gizleme için düzenlendiyse kaldırılması önerilir.
+  const [asil, asilYaz] = useState<{ ozet: string; ad: string } | null>(null);
   const tuval = useRef<HTMLCanvasElement>(null);
   const adim = adimlar[adimNo];
   const resimler = adim?.medya.filter((m) => m.tur === 'resim') ?? [];
@@ -67,11 +70,11 @@ export function ResimDuzenleyici({ adimlar, adimNo, adimSec, kapali, sahneResmi,
     resmiCiz(t, kaynak.resim, durum.aci, alan, taslak === null ? durum.isaretler : [...durum.isaretler, taslak], gorunusOku(t), cerceve);
   });
 
-  const ac = (yukle: () => Promise<Blob>, ad: string, adimdan = false) => {
-    mesgulYaz('acma'); iletiYaz(null);
+  const ac = (yukle: () => Promise<Blob>, ad: string, ozet: string | null = null) => {
+    mesgulYaz('acma'); iletiYaz(null); asilYaz(null);
     (async () => {
       const resim = await resimAc(await yukle());
-      kaynakYaz({ resim, ad, adimdan });
+      kaynakYaz({ resim, ad, ozet });
       durumYaz(BOS_DURUM); gecmisYaz([]); surukleYaz(null);
     })().catch((h: unknown) => { iletiYaz({ tamam: false, ileti: hataIletisi(h, 'Resim açılamadı.') }); }).finally(() => { mesgulYaz('yok'); });
   };
@@ -140,11 +143,11 @@ export function ResimDuzenleyici({ adimlar, adimNo, adimSec, kapali, sahneResmi,
     tekNokta({ x: alan.x + alan.en / 2, y: alan.y + alan.boy / 2 });
   };
 
-  const ekleNedeni = kapali ? 'Bu talimatı değiştirme yetkiniz yok.'
-    : kaynak === null ? 'Önce bir resim açın.'
+  // Yetkisizde kaynak açılamaz; neden kaynak yokluğudur.
+  const ekleNedeni = kaynak === null ? 'Önce bir resim açın.'
       : adim === undefined ? 'Adım bulunamadı.'
         : medyaSayisi >= AZAMI_ADIM_MEDYASI ? `Bu adımda ${String(AZAMI_ADIM_MEDYASI)} medya var; birini Metin ve kontrol sekmesinden kaldırın.`
-          : kaynak.adimdan && !degisti(durum) ? 'Resim değişmedi; kırpın ya da işaretleyin.' : null;
+          : kaynak.ozet !== null && !degisti(durum) ? 'Resim değişmedi; kırpın ya da işaretleyin.' : null;
   const kopyayiEkle = () => {
     const t = document.createElement('canvas');
     if (kaynak === null || ekleNedeni !== null) return;
@@ -153,6 +156,7 @@ export function ResimDuzenleyici({ adimlar, adimNo, adimSec, kapali, sahneResmi,
       resmiCiz(t, kaynak.resim, durum.aci, gorunenAlan(durum, { en: kaynak.resim.en, boy: kaynak.resim.boy }), durum.isaretler, gorunusOku(tuval.current ?? t));
       const { blob, uzanti } = await tuvaldenDosya(t);
       const sonuc = await ekle(blob, `${adSade(kaynak.ad)}-duzenli.${uzanti}`);
+      if (kaynak.ozet !== null) asilYaz({ ozet: kaynak.ozet, ad: kaynak.ad });
       kaynakYaz(null); durumYaz(BOS_DURUM); gecmisYaz([]);
       iletiYaz({ tamam: true, ileti: sonuc });
     })().catch((h: unknown) => { iletiYaz({ tamam: false, ileti: hataIletisi(h, 'Kopya eklenemedi.') }); }).finally(() => { mesgulYaz('yok'); });
@@ -180,21 +184,23 @@ export function ResimDuzenleyici({ adimlar, adimNo, adimSec, kapali, sahneResmi,
           <Simge ad="camera" boyut="k" />Fotoğraf çek
           <input type="file" accept="image/*" capture="environment" disabled={kapali || mesgul !== 'yok'} onChange={(e) => { dosyaSecildi(e.target.files?.[0]); e.target.value = ''; }} />
         </label>
-        <Dugme simge="cube" disabled={kapali || sahneResmi === null || mesgul !== 'yok'} title={sahneNedeni ?? undefined}
+        <Dugme simge="cube" className="tc-sh-duzen" disabled={kapali || sahneResmi === null || mesgul !== 'yok'} title={sahneNedeni ?? undefined}
           onClick={() => { if (sahneResmi) ac(sahneResmi, `adim${String(adimNo + 1)}-3b.png`); }}>3B sahneden al</Dugme>
         {resimler.map((m) => (
-          <Dugme key={m.ozet} simge="file" disabled={kapali || mesgul !== 'yok'} onClick={() => { ac(() => adimResmi(m.ozet), m.ad, true); }}>{m.ad}</Dugme>
+          <Dugme key={m.ozet} simge="file" disabled={kapali || mesgul !== 'yok'} onClick={() => { ac(() => adimResmi(m.ozet), m.ad, m.ozet); }}>{m.ad}</Dugme>
         ))}
       </div>
-      {sahneResmi === null && sahneNedeni !== null && <p className="tc-sh-not">{`3B sahneden al: ${sahneNedeni}`}</p>}
+      {sahneResmi === null && sahneNedeni !== null && <p className="tc-sh-not tc-sh-duzen">{`3B sahneden al: ${sahneNedeni}`}</p>}
 
       {kaynak !== null && (
         <>
           <div className="tc-rs-araclar" role="toolbar" aria-label="Düzenleme araçları">
             {ARACLAR.map((a) => (
-              <Dugme key={a.arac} simge={a.simge} aria-pressed={arac === a.arac} disabled={kapali} onClick={() => { aracYaz(a.arac); }}>{a.ad}</Dugme>
+              <span key={a.arac} className="tc-rs-arac">
+                <Dugme simge={a.simge} aria-pressed={arac === a.arac} disabled={kapali} onClick={() => { aracYaz(a.arac); }}>{a.ad}</Dugme>
+                {a.arac === 'kirp' && <Dugme simge="rotate" disabled={kapali} onClick={dondurIste}>Döndür</Dugme>}
+              </span>
             ))}
-            <Dugme simge="rotate" disabled={kapali} onClick={dondurIste}>Döndür</Dugme>
             <Dugme simge="back" disabled={kapali || gecmis.length === 0} onClick={geriAl}>Geri al</Dugme>
           </div>
           {arac === 'kirp' && (
@@ -217,10 +223,16 @@ export function ResimDuzenleyici({ adimlar, adimNo, adimSec, kapali, sahneResmi,
       )}
 
       <p className={ileti?.tamam === false ? 'tc-sh-hata' : 'tc-sh-not'} role="status">{ileti?.ileti ?? ''}</p>
+      {asil !== null && adim?.medya.some((m) => m.ozet === asil.ozet) === true && (
+        <div className="tc-rs-secenek">
+          <span className="tc-sh-not">{`Asıl resim (${asil.ad}) adımda duruyor; gizlemek için düzenlediyseniz kaldırın.`}</span>
+          <Dugme simge="trash" onClick={() => { asiliKaldir(asil.ozet); asilYaz(null); iletiYaz({ tamam: true, ileti: `${asil.ad} adımdan kaldırıldı; Taslağı kaydet ile kaydedilir.` }); }}>Asıl resmi adımdan kaldır</Dugme>
+        </div>
+      )}
       <p className="tc-sh-not">Asıl resim değişmez; düzenlenen kopya adıma eklenir. Numaralar sırayla artar.</p>
       <div className="tc-sh-araclar tc-rs-alt">
         <Dugme disabled={kaynak === null || mesgul !== 'yok'} onClick={vazgec}>Vazgeç</Dugme>
-        <Dugme tur="birincil" simge="plus" disabled={ekleNedeni !== null || mesgul !== 'yok'} yukleniyor={mesgul === 'ekleme'} title={ekleNedeni ?? undefined}
+        <Dugme simge="plus" disabled={ekleNedeni !== null || mesgul !== 'yok'} yukleniyor={mesgul === 'ekleme'} title={ekleNedeni ?? undefined}
           onClick={kopyayiEkle}>Kopyayı adıma ekle</Dugme>
       </div>
       {kaynak !== null && ekleNedeni !== null && <p className="tc-sh-not">{ekleNedeni}</p>}

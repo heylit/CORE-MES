@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  AZAMI_ISARET, BOS_DURUM, icerikKutusu, ciktiBoyutu, degisti, dikdortgen, dondur, donukBoyut, donusMatrisi, gorunenAlan, isaretEkle, okKanatlari, resimNoktasi,
+  AZAMI_ISARET, BOS_DURUM, icerikKutusu, ciktiBoyutu, degisti, mozaikHucresi, dikdortgen, dondur, donukBoyut, donusMatrisi, gorunenAlan, isaretEkle, okKanatlari, resimNoktasi,
   sonIsaretiKaldir, sonrakiNumara, type DuzenDurumu, type Isaret,
 } from './resim.ts';
 
@@ -37,6 +37,13 @@ describe('talimat resmi düzenleyicisi (3846 dilim 2)', () => {
     expect(kare.y + kare.boy).toBeLessThanOrEqual(800);
     expect(kare.x + kare.en).toBeLessThanOrEqual(1000);
     expect(kare.en).toBe(kare.boy);
+    // Sabit oranda alt kenara gelince boy sınırlanır, en orana göre küçülür.
+    expect(dikdortgen({ x: 0, y: 700 }, { x: 400, y: 900 }, '4:3', kenar)).toEqual({ x: 0, y: 700, en: 400 / 3, boy: 100 });
+  });
+
+  it('mozaik hücresi resimle büyür, küçük resimde 12 pikselin altına inmez', () => {
+    expect(mozaikHucresi(4000, 3000)).toBe(120);
+    expect(mozaikHucresi(200, 100)).toBe(12);
   });
 
   it('ekran noktası görünen (kırpılmış) resmin pikseline çevrilir ve dışarı çıkmaz', () => {

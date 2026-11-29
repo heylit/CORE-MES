@@ -17,7 +17,7 @@ export const BOS_DURUM: DuzenDurumu = { aci: 0, kirp: null, isaretler: [] };
 export const ORANLAR: readonly Oran[] = ['serbest', '1:1', '4:3', '16:9'];
 // Çıktının uzun kenarı: atölye ekranında okunur, 10 MB resim sınırının altında kalır.
 export const AZAMI_KENAR = 2560;
-export const MOZAIK_HUCRE_ORANI = 0.02;
+export const MOZAIK_HUCRE_ORANI = 0.03;
 export const AZAMI_ISARET = 60;
 
 export const sinirla = (x: number, alt: number, ust: number): number => Math.min(ust, Math.max(alt, x));
@@ -80,8 +80,8 @@ export function ciktiBoyutu(alan: Dikdortgen): { en: number; boy: number; olcek:
   return { en: Math.max(1, Math.round(alan.en * olcek)), boy: Math.max(1, Math.round(alan.boy * olcek)), olcek };
 }
 
-// Mozaik hücresi resmin uzun kenarına göre: küçük resimde de yüz ve etiket okunmaz kalır.
-export const mozaikHucresi = (en: number, boy: number): number => Math.max(6, Math.round(Math.max(en, boy) * MOZAIK_HUCRE_ORANI));
+// Mozaik hücresi resmin uzun kenarına göre, en az 12 px: küçük resimde de yazı ve etiket kestirilemez (Risk N2).
+export const mozaikHucresi = (en: number, boy: number): number => Math.max(12, Math.round(Math.max(en, boy) * MOZAIK_HUCRE_ORANI));
 
 export const gorunenAlan = (d: DuzenDurumu, kaynak: { en: number; boy: number }): Dikdortgen => {
   const b = donukBoyut(kaynak.en, kaynak.boy, d.aci);
