@@ -4,7 +4,7 @@ import type { Kullanici } from '#paylasilan/kullanici.ts';
 import { json, KAPI, sunucuKur, yeniEmirAc } from '../test-ortak.tsx';
 import { onizlemeOrnegi } from '../rotalar/onizleme-ornegi.ts';
 import { rotaDurumu } from '../rotalar/test-veri.ts';
-import { cokKatmanOzeti, stoktanCikar } from './kurallar.ts';
+import { cokKatmanOzeti, stoktanCikar, yariMamulEksikleri } from './kurallar.ts';
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
@@ -102,5 +102,117 @@ describe('1476-F emir açılışında çok katmanlı seçim: reddedilen', () => 
     await within(b).findByText(/Emir açmak için mamul ya da yarı mamul gerekli/);
     expect(within(b).queryByRole('checkbox', { name: /Çok katmanlı/ })).toBeNull();
     expect(istekler.some((i) => i.yol === ONIZLEME)).toBe(false);
+  });
+});
+
+// 3843 a: kendi rotası olan yarı mamulün stoğu emre yetmiyorsa form uyarır; engel değildir, kutu kendiliğinden işaretlenmez.
+const stoklu = (stoklar: Record<number, number | null>) => {
+  const d = rotaDurumu();
+  const kart = (id: number, kod: string, ad: string) => ({ id: String(id), kayitNo: id, code: kod, name: ad, type: 'yari' as const, unit: 'adet', cost: null,
+    stock: stoklar[id] ?? null, min: null, aktif: true, kategori: null, kategoriAdi: null, girdiOlabilir: true });
+  return { ...d, items: [...(d.items ?? []), kart(13, 'YM-0013', 'Örnek mil'), kart(14, 'YM-0014', 'Örnek burç')] };
+};
+const urun = (id: number) => ({ id, stokKodu: `YM-00${String(id)}`, ad: `ORN parça ${String(id)}`, tur: 'yari', stokBirimi: 'adet', onayDurumu: 'onayli' });
+const dugum = (ad: string, katman: number, id: number, kokBasina: string) => ({ ...onizlemeOrnegi().dugumler[1]!, dugum: ad, katman, malzeme: urun(id), kokBasina });
+
+describe('3843 yarı mamul eksik hesabı', () => {
+  const stok = (m: Record<number, number | null>) => (id: number) => m[id] ?? null;
+  it('yalnız birinci kat sayılır; gereken kök başına x adettir, stok düşülür', () => {
+    const e = yariMamulEksikleri(onizlemeOrnegi().dugumler, 10, stok({ 13: 5, 14: 0 }));
+    expect(e).toEqual([{ malzemeId: 13, kod: 'YM-0013', ad: 'Örnek mil', gereken: 20, stok: 5, eksik: 15 }]);
+  });
+  it('stok yetiyorsa, okunamıyorsa ya da adet tam sayı değilse uyarı yoktur', () => {
+    const d = onizlemeOrnegi().dugumler;
+    expect(yariMamulEksikleri(d, 10, stok({ 13: 20 }))).toEqual([]);
+    expect(yariMamulEksikleri(d, 10, stok({}))).toEqual([]);
+    expect(yariMamulEksikleri(d, 2.5, stok({ 13: 0 }))).toEqual([]);
+    expect(yariMamulEksikleri(d, null, stok({ 13: 0 }))).toEqual([]);
+  });
+  it('aynı malzeme iki adımda girerse gereken toplanır, eksi stok sıfır sayılır', () => {
+    const d = [dugum('0.1', 1, 21, '1'), dugum('0.2', 1, 21, '2'), dugum('0.3', 1, 22, '1')];
+    expect(yariMamulEksikleri(d, 4, stok({ 21: 10, 22: -3 }))).toEqual([
+      { malzemeId: 21, kod: 'YM-0021', ad: 'ORN parça 21', gereken: 12, stok: 10, eksik: 2 },
+      { malzemeId: 22, kod: 'YM-0022', ad: 'ORN parça 22', gereken: 4, stok: -3, eksik: 4 },
+    ]);
+  });
+});
+
+describe('3843 emir formunda yarı mamul eksik uyarısı', () => {
+  const kur = (stoklar: Record<number, number | null>, onizleme = onizlemeOrnegi()) => sunucuKur(kisi(['rota.emre-kopyala']), {
+    durum: stoklu(stoklar),
+    yazmalar: {
+      [`GET ${ONIZLEME}`]: () => json(200, onizleme),
+      'GET /rota/urunler/11': () => json(200, { revizyonlar: [{ id: 71, rotaId: 1, harf: 'A', durum: 'yururlukte' }], rotalar: [{ id: 1, ad: 'Standart', standart: true, surum: 1, emirTurleri: [], taslakAcilabilir: false }] }),
+      'GET /adimli-emirler/acilis-secenekleri': () => json(200, { projeZorunlu: false, projeler: [] }),
+      [`POST ${KOPYA}`]: () => json(200, { uretimEmriId: 62, isEmriIdleri: [1, 2, 3] }),
+    },
+  });
+
+  it('stok yetmeyince uyarı ve düğme çıkar; düğme kutuyu işaretler, odak kutuya geçer, uyarı bilgi satırına iner', async () => {
+    kur({ 13: 50 });
+    yeniEmirAc();
+    const form = await formAc();
+    const uyari = await within(form).findByText(/1 yarı mamul için stok yetmiyor/);
+    expect(within(form).getByText('YM-0013 Örnek mil').closest('li')?.textContent).toBe('YM-0013 Örnek mil· eksik 150');
+    const kutu = within(form).getByRole('checkbox', { name: /Çok katmanlı/ }) as HTMLInputElement;
+    expect(kutu.checked).toBe(false);
+    fireEvent.click(within(form).getByRole('button', { name: 'Çok katmanlı yap' }));
+    expect(kutu.checked).toBe(true);
+    await waitFor(() => expect(document.activeElement).toBe(kutu));
+    expect(uyari.isConnected).toBe(false);
+    expect(within(form).getByText('Stokta yetmeyen: YM-0013 (eksik 150).')).toBeTruthy();
+  });
+
+  it('stok yetiyorsa uyarı yoktur; tek katmanlı açılış engellenmez', async () => {
+    const istekler = kur({ 13: 500 });
+    yeniEmirAc();
+    const form = await formAc();
+    await within(form).findByRole('checkbox', { name: /Çok katmanlı/ });
+    expect(within(form).queryByText(/stok yetmiyor/)).toBeNull();
+    fireEvent.click(within(form).getByRole('button', { name: 'Emri oluştur' }));
+    await waitFor(() => expect(istekler.some((i) => i.yol === KOPYA)).toBe(true));
+  });
+
+  it('miktar yazılırken uyarı odak anındaki adetle kalır, alandan çıkınca güncellenir', async () => {
+    kur({ 13: 150 });
+    yeniEmirAc();
+    const form = await formAc();
+    const miktar = within(form).getByLabelText('Miktar');
+    const satir = () => within(form).getByText('YM-0013 Örnek mil').closest('li')?.textContent;
+    await within(form).findByText('YM-0013 Örnek mil');
+    expect(satir()).toMatch(/eksik 50$/);
+    fireEvent.focus(miktar);
+    fireEvent.change(miktar, { target: { value: '200' } });
+    expect(satir()).toMatch(/eksik 50$/);
+    fireEvent.blur(miktar);
+    await waitFor(() => expect(satir()).toMatch(/eksik 250$/));
+  });
+
+  it('çok katmanlı açılamıyorsa uyarı kalır ama düğme yoktur', async () => {
+    kur({ 13: 0 }, onizlemeOrnegi({ engel: 'Kök başına adet tam sayı olmalı.' }));
+    yeniEmirAc();
+    const form = await formAc();
+    await within(form).findByText(/stok yetmiyor/);
+    expect(within(form).queryByRole('button', { name: 'Çok katmanlı yap' })).toBeNull();
+  });
+
+  it('üçten fazla eksik "ve N yarı mamul daha" diye kısalır', async () => {
+    const d = [...onizlemeOrnegi().dugumler.filter((x) => x.dugum === '0'), ...[21, 22, 23, 24, 25].map((id, i) => dugum(`0.${String(i + 1)}`, 1, id, '1'))];
+    const durum = stoklu({});
+    const kartlar = [21, 22, 23, 24, 25].map((id) => ({ id: String(id), kayitNo: id, code: `YM-00${String(id)}`, name: `ORN parça ${String(id)}`, type: 'yari' as const, unit: 'adet', cost: null,
+      stock: 0, min: null, aktif: true, kategori: null, kategoriAdi: null, girdiOlabilir: true }));
+    sunucuKur(kisi(['rota.emre-kopyala']), {
+      durum: { ...durum, items: [...(durum.items ?? []), ...kartlar] },
+      yazmalar: {
+        [`GET ${ONIZLEME}`]: () => json(200, onizlemeOrnegi({ dugumler: d })),
+        'GET /rota/urunler/11': () => json(200, { revizyonlar: [{ id: 71, rotaId: 1, harf: 'A', durum: 'yururlukte' }], rotalar: [{ id: 1, ad: 'Standart', standart: true, surum: 1, emirTurleri: [], taslakAcilabilir: false }] }),
+        'GET /adimli-emirler/acilis-secenekleri': () => json(200, { projeZorunlu: false, projeler: [] }),
+      },
+    });
+    yeniEmirAc();
+    const form = await formAc();
+    await within(form).findByText(/5 yarı mamul için stok yetmiyor/);
+    expect(within(form).getAllByText(/· eksik/)).toHaveLength(3);
+    expect(within(form).getByText('ve 2 yarı mamul daha')).toBeTruthy();
   });
 });

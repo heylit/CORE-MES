@@ -662,6 +662,35 @@ export function cokKatmanOzeti(dugumler: readonly OnizlemeDugumu[], stoktan: Rea
   };
 }
 
+// Alt parçanın emir adedinde gereken miktarı (kök başına x emir adedi); çok katmanlı tablo ve 3843 uyarısı aynı sayıyı gösterir.
+export const dugumGereken = (kokBasina: string, miktar: number): number => Math.round(Number(kokBasina) * miktar * 10_000) / 10_000;
+
+// 3843 a: kendi rotası olan yarı mamulün serbest stoğu emre yetmiyorsa tek katmanlı emirde üretilmez, adım girdiyi bekler. Yalnız birinci
+// kat alt parçalar sayılır (alttakiler üstleri üretilirse onların rotasıyla gelir). Aynı malzeme birden çok adımda girdiyse gereken toplanır.
+// Adet tam sayı değilse ya da stok okunamıyorsa o parça sayılmaz: yanlış uyarı yerine sessiz kalır.
+export interface YariMamulEksigi { malzemeId: number; kod: string | null; ad: string; gereken: number; stok: number; eksik: number }
+export function yariMamulEksikleri(
+  dugumler: readonly OnizlemeDugumu[], miktar: number | null, stokOku: (malzemeId: number) => number | null,
+): YariMamulEksigi[] {
+  if (miktar === null || !Number.isInteger(miktar) || miktar <= 0) return [];
+  const toplam = new Map<number, { d: OnizlemeDugumu; gereken: number }>();
+  for (const d of dugumler) {
+    if (d.katman !== 1) continue;
+    const g = dugumGereken(d.kokBasina, miktar);
+    if (!Number.isFinite(g)) continue;
+    const v = toplam.get(d.malzeme.id);
+    toplam.set(d.malzeme.id, { d: v?.d ?? d, gereken: (v?.gereken ?? 0) + g });
+  }
+  const sonuc: YariMamulEksigi[] = [];
+  for (const [id, { d, gereken }] of toplam) {
+    const stok = stokOku(id);
+    if (stok === null || !Number.isFinite(stok)) continue;
+    const eksik = Math.round((gereken - Math.max(0, stok)) * 10_000) / 10_000;
+    if (eksik > 0) sonuc.push({ malzemeId: id, kod: d.malzeme.stokKodu ?? null, ad: d.malzeme.ad, gereken, stok, eksik });
+  }
+  return sonuc;
+}
+
 // Çok katmanlı emirde adımın düğümü (1476-F C, 1553): emirdeki op numarası alt düğümün adımıysa dal adı ("K1.2"), düğüm ürünü ve rotadaki
 // op numarası; kök adımı ya da tek katmanlı emirde null. Dal adı rota modülünün kuralıyla aynıdır ("0.1.2" -> "K1.2").
 export interface AdimDugumu { dal: string; itemId: string; kaynakOpNo: number }

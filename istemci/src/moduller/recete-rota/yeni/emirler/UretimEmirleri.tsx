@@ -216,6 +216,8 @@ export function YeniEmirFormu({ durum: d, yetki, komut, acildi, git, ilkUrun, il
   const [elle, setElle] = useState({ miktar: ilkAdet !== null && /^\d+$/.test(ilkAdet), teslim: false });
   const [bolme, setBolme] = useState<BolmeDurumu>(bosBolme(true));
   const [cok, setCok] = useState<CokKatmanSecimi>(bosCokKatman);
+  // 3843: miktar alanı odaktayken yarı mamul uyarısı odak anındaki adetle kalır; her tuşta değişip yeniden okunmaz.
+  const [odaktakiMiktar, setOdaktakiMiktar] = useState<string | null>(null);
   const [hata, setHata] = useState<string | null>(null);
   const [gecmisSorusu, setGecmisSorusu] = useState(false);
   // 3247 a: ürünün rotaları; birden çok rota varsa form "Rota" alanını gösterir.
@@ -274,6 +276,8 @@ export function YeniEmirFormu({ durum: d, yetki, komut, acildi, git, ilkUrun, il
   const rotali = uretilirMi(d, f.urun);
   const cokOzet = cokAcik ? cokKatmanOzeti(onizleme.dugumler, cok.stoktan) : null;
   const adet = miktarOku(f.miktar);
+  const uyariAdet = miktarOku(odaktakiMiktar ?? f.miktar);
+  const uyariAdedi = uyariAdet.tamam && uyariAdet.deger !== null && Number.isInteger(uyariAdet.deger) ? uyariAdet.deger : null;
   const sanal: Emir = {
     id: 'yeni', kayitNo: 0, no: 'Ana emir', itemId: f.urun, qty: adet.tamam && adet.deger !== null ? adet.deger : 0, start: f.baslangic, due: f.teslim,
     priority: Number(f.oncelik), note: null, rev: null, status: f.durum, created: 0, doneAt: null, tur: f.tur, parentId: null, kol: null, birlestigiId: null, surum: 1,
@@ -372,7 +376,7 @@ export function YeniEmirFormu({ durum: d, yetki, komut, acildi, git, ilkUrun, il
         </fieldset>
       )}
       <div className="tc-rr3-form">
-        <Girdi etiket="Miktar" inputMode="numeric" value={f.miktar} onChange={(o) => { setElle({ ...elle, miktar: true }); yaz({ miktar: o.target.value }); }}
+        <Girdi etiket="Miktar" inputMode="numeric" value={f.miktar} onFocus={() => { setOdaktakiMiktar(f.miktar); }} onBlur={() => { setOdaktakiMiktar(null); }} onChange={(o) => { setElle({ ...elle, miktar: true }); yaz({ miktar: o.target.value }); }}
           ipucu={oneri === null ? undefined : oneri.kalan > 0
             ? `Siparişten: kalan ${String(oneri.kalan)} (satır ${String(oneri.adet)}, açık emirlerde ${String(oneri.acik)})`
             : `Satırın ${String(oneri.adet)} adedi için emir açılmış; miktar elle girilir`} />
@@ -437,7 +441,7 @@ export function YeniEmirFormu({ durum: d, yetki, komut, acildi, git, ilkUrun, il
         />
       )}
       {cokKatmanVar && (
-        <CokKatmanPaneli onizleme={onizleme} durum={d} miktar={adet.tamam && adet.deger !== null && Number.isInteger(adet.deger) ? adet.deger : null} deger={cok} degistir={(s) => { setCok(s); setHata(null); }} git={git} />
+        <CokKatmanPaneli onizleme={onizleme} durum={d} miktar={adet.tamam && adet.deger !== null && Number.isInteger(adet.deger) ? adet.deger : null} uyariMiktari={uyariAdedi} deger={cok} degistir={(s) => { setCok(s); setHata(null); }} git={git} />
       )}
       {rotali && cokAcik && <p className="tc-rr3-uyari" data-bilgi=""><Simge ad="alert" boyut="k" />Çok katmanlı emir açılırken bölünmez; sunucu bölmeyi bu emirde henüz kabul etmiyor.</p>}
       {rotali && !cokAcik && (
