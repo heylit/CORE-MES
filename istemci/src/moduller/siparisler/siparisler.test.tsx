@@ -2773,3 +2773,45 @@ describe('3438 a: kalem yürürlükteki revizyonu seçer', () => {
     });
   });
 });
+
+describe('Sipariş formu tek akış ve özet (3903 E)', () => {
+  it('form tek akış: bölüm düğmesi ve aç/kapa yok; bölümler sırayla, kalem satır içinde tutarıyla; özet en altta', async () => {
+    sunucuKur(FIYATCI, (yontem, yol) => (yontem === 'GET' && yol === '/siparisler/5' ? json(200, AYRINTI_TASLAK) : undefined));
+    ac('/siparisler/5/duzenle');
+    await screen.findByText('Düzenle: SS-2026-0005');
+    const ozet = within(screen.getByRole('region', { name: 'Özet' }));
+    expect(await ozet.findByText('1.500,00 TRY')).toBeTruthy();
+    expect(ozet.getByText('Eksik alan yok.')).toBeTruthy();
+    expect(screen.queryByRole('navigation', { name: 'Sipariş bölümleri' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /ayrıntısını (aç|kapat)/ })).toBeNull();
+    expect(screen.getAllByRole('region').map((r) => r.getAttribute('aria-labelledby')).filter((x) => x?.startsWith('siparis-'))).toEqual(['siparis-musteri', 'siparis-kalemler', 'siparis-sozlesme', 'siparis-ozet']);
+    const kalem = within(screen.getByRole('listitem', { name: 'Kalem 1' }));
+    expect(kalem.getByLabelText('Kalem 1 tutar').textContent).toBe('1.250,00 TRY');
+    expect(kalem.getByLabelText(/^Kalem 1 miktar/)).toBeTruthy();
+    expect(kalem.getByLabelText(/^Kalem 1 karşılama/)).toBeTruthy();
+  });
+
+  it('yeni siparişte eksikler özette listelenir; Yazdır / PDF basım penceresini açar, kâğıt formdan çizilir', async () => {
+    const yazdir = vi.spyOn(window, 'print').mockImplementation(() => undefined);
+    const istekler = sunucuKur(FIYATCI);
+    ac('/siparisler/yeni');
+    await oturumCozuldu(istekler);
+    const ozet = within(screen.getByRole('region', { name: 'Özet' }));
+    expect(ozet.getByText('Müşteri: Firma seçin.')).toBeTruthy();
+    expect(ozet.getByText('Kalem 1: Malzeme kartı seçin.')).toBeTruthy();
+    fireEvent.click(ozet.getByRole('button', { name: 'Yazdır / PDF' }));
+    expect(yazdir).toHaveBeenCalledTimes(1);
+    expect(document.title).toBe('Satis-siparisi-taslak');
+    expect(document.querySelector('.tc-tf-baski')?.textContent).toContain('SATIŞ SİPARİŞİ');
+    yazdir.mockRestore();
+  });
+
+  it('fiyat yetkisi olmayan özette tutar görmez', async () => {
+    const istekler = sunucuKur(YAZAR);
+    ac('/siparisler/yeni');
+    await oturumCozuldu(istekler);
+    const ozet = within(screen.getByRole('region', { name: 'Özet' }));
+    expect(ozet.queryByText('Genel toplam')).toBeNull();
+    expect(document.querySelector('.tc-tf-baski')?.textContent).not.toContain('Birim fiyat');
+  });
+});
