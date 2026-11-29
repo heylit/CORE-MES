@@ -79,6 +79,17 @@ test('tipPlani: değişen yere göre tsc projesi; paylaşılan ve kök hepsini, 
   assert.deepEqual(tipPlani(['sunucu/a.ts'], ['yeni-proje']).map((a) => a.argv), [['node', 'node_modules/typescript7/bin/tsc', '-p', 'yeni-proje', '--singleThreaded']]);
 });
 
+test('testPlani: sunucu kökünde değişen test kendisi, kaynak yanındaki testle koşar; kısa yolda ve alt klasörde eklenmez (3872)', () => {
+  const var_ = new Set(['sunucu/akis-sagligi.test.ts', 'sunucu/kablolama.test.ts']);
+  const ad = (d: string[], kisa = false) => testPlani(d, (y) => var_.has(y), kisa).map((a) => a.ad);
+  // 3868: akis-sagligi.test.ts değişince --vt "koşulacak test yok" diyordu.
+  assert.deepEqual(ad(['sunucu/akis-sagligi.test.ts']), ['sunucu/akis-sagligi.test.ts']);
+  assert.deepEqual(ad(['sunucu/kablolama.ts', 'sunucu/ana.ts']), ['sunucu/kablolama.test.ts']);
+  assert.deepEqual(ad(['sunucu/akis-sagligi.test.ts'], true), []);
+  assert.deepEqual(ad(['sunucu/gocler/x.ts', 'sunucu/tsconfig.json']), []);
+  assert.deepEqual(testPlani(['sunucu/akis-sagligi.test.ts'], (y) => var_.has(y))[0]?.argv.slice(-1), ['sunucu/akis-sagligi.test.ts']);
+});
+
 test('testPlani: değişen istemci CSS dosyalarında stylelint koşar; silinen, istemci dışı ve .css olmayan dosya eklemez', () => {
   const var_ = new Set(['istemci/src/ortak/tasarim/tokens.css', 'istemci/src/moduller/plan/planlama/kokpit/kokpit.css']);
   const plan = testPlani([

@@ -211,7 +211,9 @@ export function testPlani(dosyalar: readonly string[], varMi: (yol: string) => b
   }
   if (dosyalar.some((f) => f.startsWith('sunucu/cekirdek/'))) adimlar.push({ ad: 'çekirdek testleri', argv: [...NODE_TEST, 'sunucu/cekirdek/**/*.test.ts'] });
   if (dosyalar.some((f) => f.startsWith('paylasilan/'))) adimlar.push({ ad: 'paylaşılan testleri', argv: [...NODE_TEST, 'paylasilan/**/*.test.ts'] });
-  const aracTestleri = new Set(dosyalar.filter((f) => /^araclar\/[^/]+\.ts$/.test(f))
+  // Araçta ve sunucu kökünde (akis-sagligi, kablolama) değişen dosyanın kendisi ya da yanındaki test koşar; kök sunucu testi
+  // modül klasöründe olmadığı için modül adımına girmez (3872). Kök sunucu testi veritabanı ister, kısa yola girmez.
+  const aracTestleri = new Set(dosyalar.filter((f) => /^araclar\/[^/]+\.ts$/.test(f) || (!yalnizIstemci && /^sunucu\/[^/]+\.ts$/.test(f)))
     .map((f) => (f.endsWith('.test.ts') ? f : f.replace(/\.ts$/, '.test.ts'))).filter(varMi));
   for (const t of [...aracTestleri].sort()) adimlar.push({ ad: t, argv: [...NODE_TEST, t] });
   // CI'daki `npm run lint:css` (istemci/**/*.css) yalnız değişen dosyalarda yerelde de koşar: kapanmamış blok gibi sözdizimi
