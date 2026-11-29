@@ -2,6 +2,7 @@ import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { dugumAtlamaArgv, gecerliKarantina, karantinaOzeti, type KarantinaSatiri } from './karantina.ts';
 
 export const ESZAMANLI_EN_FAZLA = 16;
 
@@ -40,9 +41,12 @@ export const SUNUCU_TEST_DESENLERI = ['sunucu/**/*.test.ts', 'araclar/**/*.test.
 
 // CI'da parçanın dosyaları `araclar/ci-plan.ts`'in yazdığı listeden gelir (TMIV2_TEST_DOSYALARI, satır başına bir yol); liste
 // verilince desenler ve node'un kendi bölmesi kullanılmaz.
-export function sunucuTestArgv(eszamanli: number | null, ci = false, parca: string | null = null, dosyalar: readonly string[] | null = null): string[] {
+// Karantinadaki testler (araclar/karantina.ts, 3849 a) ad deseniyle atlanır.
+export function sunucuTestArgv(eszamanli: number | null, ci = false, parca: string | null = null, dosyalar: readonly string[] | null = null,
+  karantina: readonly KarantinaSatiri[] = []): string[] {
   return [
     '--import', './araclar/ortam-yukle-goc.ts', '--import', './araclar/kablolama-yukle.ts', '--test',
+    ...dugumAtlamaArgv(karantina),
     ...(eszamanli === null ? [] : [`--test-concurrency=${eszamanli}`]),
     ...(parca === null || dosyalar !== null ? [] : [`--test-shard=${parca}`]),
     ...(ci ? ['--test-reporter=spec', '--test-reporter-destination=stdout', '--test-reporter=./araclar/test-rapor-github.ts', '--test-reporter-destination=stdout'] : []),
@@ -56,7 +60,9 @@ if (dogrudanKosuyor) {
   let eszamanli: number | null;
   let parca: string | null;
   let dosyalar: string[] | null;
+  let karantina: KarantinaSatiri[];
   try {
+    karantina = gecerliKarantina();
     eszamanli = eszamanliOku(process.env['TMIV2_TEST_ESZAMANLI']);
     parca = parcaOku(process.env['TMIV2_TEST_PARCA']);
     dosyalar = dosyaListesiOku(process.env['TMIV2_TEST_DOSYALARI']);
@@ -64,6 +70,8 @@ if (dogrudanKosuyor) {
     console.error((hata as Error).message);
     process.exit(1);
   }
+  // node atlanan testi raporda göstermez: karantinadakiler koşudan önce adıyla ve kartıyla yazılır.
+  if (karantina.length > 0) console.error(karantinaOzeti(karantina));
   const kok = fileURLToPath(new URL('../', import.meta.url));
-  process.exit(spawnSync(process.execPath, sunucuTestArgv(eszamanli, process.env['GITHUB_ACTIONS'] === 'true', parca, dosyalar), { cwd: kok, stdio: 'inherit', shell: false }).status ?? 1);
+  process.exit(spawnSync(process.execPath, sunucuTestArgv(eszamanli, process.env['GITHUB_ACTIONS'] === 'true', parca, dosyalar, karantina), { cwd: kok, stdio: 'inherit', shell: false }).status ?? 1);
 }

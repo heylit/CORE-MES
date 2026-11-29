@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { test as temel, expect } from '@playwright/test';
 import type { Frame, Page } from '@playwright/test';
+import { depoYolu, gecerliKarantina, karantinaBul } from '../araclar/karantina.ts';
 import type { Hesap } from './hesaplar.ts';
 import { oturumDosyasi } from './yollar.ts';
 
@@ -16,9 +17,17 @@ export interface Ag {
   sifirla(): void;
 }
 
-type TestFixture = { hesap: Hesap; ag: Ag; ac: (yol: string) => Promise<void> };
+type TestFixture = { hesap: Hesap; ag: Ag; ac: (yol: string) => Promise<void>; karantina: undefined };
+
+// Karantinadaki ekran testi (araclar/karantina.ts, 3849 a) koşmadan atlanır; raporda atlanan olarak kartıyla görünür.
+const karantinadakiler = gecerliKarantina().filter((s) => s.dosya.startsWith('ekran-testleri/'));
 
 export const test = temel.extend<TestFixture>({
+  karantina: [async ({}, kullan, bilgi) => {
+    const satir = karantinaBul(karantinadakiler, depoYolu(bilgi.file), bilgi.title);
+    bilgi.skip(satir !== null, satir === null ? undefined : `karantina, kart ${satir.kart}: ${satir.neden}`);
+    await kullan(undefined);
+  }, { auto: true }],
   hesap: ['ornek.yonetici', { option: true }],
   // Oturum oturum.kurulum.ts'de bir kez açılır; her test o hesabın çerezini alır.
   storageState: async ({ hesap }, kullan) => { await kullan(oturumDosyasi(hesap)); },
