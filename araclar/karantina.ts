@@ -105,12 +105,12 @@ export function gecerliKarantina(yol = KARANTINA_DOSYASI): KarantinaSatiri[] {
   return satirlar;
 }
 
-// node:test dosyaya göre atlayamaz; ad deseni bütün dosyalara uygulanır. Desen adın tamamını (ya da üst describe adlarıyla
-// birleşik adın sonunu) tutar; aynı adı taşıyan başka dosyadaki test de atlanır (satır eklerken ad tekil seçilir).
+// node:test dosyaya göre atlayamaz; ad deseni bütün dosyalara uygulanır. Desen testin kendi adını baştan sona tutar (node
+// describe içindeki testi de kendi adıyla eşler); adı karantina adıyla biten ya da onu içeren başka test atlanmaz.
 export function dugumAtlamaArgv(satirlar: readonly KarantinaSatiri[]): string[] {
   return satirlar
     .filter((s) => sunucuTestiMi(s.dosya))
-    .map((s) => `--test-skip-pattern=/(^|\\s)${s.test.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&')}$/`);
+    .map((s) => `--test-skip-pattern=/^${s.test.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&')}$/`);
 }
 
 export function karantinaOzeti(satirlar: readonly KarantinaSatiri[]): string {

@@ -86,9 +86,26 @@ describe('sunucu testlerinde atlama', () => {
 
   test('yalnız sunucu ve araç testleri desene girer; ad kaçırılır', () => {
     const argv = dugumAtlamaArgv([satir({ test: 'a.b (c)' }), satir({ dosya: 'istemci/src/x.test.ts' }), satir({ dosya: 'ekran-testleri/stok.spec.ts' })]);
-    assert.deepEqual(argv, ['--test-skip-pattern=/(^|\\s)a\\.b \\(c\\)$/']);
+    assert.deepEqual(argv, ['--test-skip-pattern=/^a\\.b \\(c\\)$/']);
     assert.ok(sunucuTestArgv(null, false, null, null, [satir()]).includes(dugumAtlamaArgv([satir()])[0] ?? ''));
     assert.ok(!sunucuTestArgv(null).some((a) => a.startsWith('--test-skip-pattern')));
+  });
+
+  test('desen adın tamamını tutar: adı onunla biten ya da onu içeren yetki testi atlanmaz', () => {
+    const dosya = join(gecici, 'tam-ad.test.ts');
+    writeFileSync(dosya, [
+      "import { describe, test } from 'node:test';",
+      "test('kayıt geçer', () => { throw new Error('koşmamalıydı'); });",
+      "describe('grup', () => { test('kayıt geçer', () => { throw new Error('koşmamalıydı'); }); });",
+      "test('yetki: operatör 403 kayıt geçer', () => {});",
+      "test('kayıt geçer ve daha', () => {});",
+      "test('xkayıt geçer', () => {});",
+    ].join('\n'));
+    const kosu = spawnSync(process.execPath, ['--test', '--test-reporter=tap', ...dugumAtlamaArgv([satir({ test: 'kayıt geçer' })]), dosya],
+      { encoding: 'utf8', env: { ...process.env, NODE_TEST_CONTEXT: undefined } });
+    assert.equal(kosu.status, 0, kosu.stdout + kosu.stderr);
+    assert.match(kosu.stdout, /ok \d+ - yetki: operatör 403 kayıt geçer/);
+    assert.match(kosu.stdout, /# pass 3/);
   });
 
   test('karantinadaki test koşmaz, describe içindeki de; komşusu koşar', () => {
