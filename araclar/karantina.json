@@ -1,1 +1,11 @@
-{ "satirlar": [] }
+{
+  "satirlar": [
+    {
+      "dosya": "ekran-testleri/takimhane-kutuphane.spec.ts",
+      "test": "kartsız kesici kalemde kart açılır; kart onaya gider",
+      "kart": "3938",
+      "neden": "g360'ta liste yüklenmeden tıklanan 'Tümü' kabuğun alt gezinmesindeki Tümü düğmesine gidiyor; süzgeç Kartlı kalıyor, kartsız Ø20 satırı çizilmiyor (#2613 ekran 4).",
+      "eklendi": "2026-11-29"
+    }
+  ]
+}
