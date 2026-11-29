@@ -2010,13 +2010,28 @@ export const payiVarMi = (paylar: readonly PlanPayi[], k: { kisiId?: number; mak
 // 3784 (Risk D4): Hazırlık'ın verdiği payda sayılan, atananın ve planın kaynağının sayımıdır: eski yerde sayılan adet payda kalır.
 // Atama, başka payın planındaki ya da bugünkü yerine verilmez (arkon), iki pay aynı kaynağı saymaz.
 export function payIlerlemesi(paylar: readonly PlanPayi[], kisiSaglami: ReadonlyMap<number, number>, makineSaglami: ReadonlyMap<number, number>) {
-  const say = (makineId: number | null, kisiId: number | null): number | null =>
-    (makineId !== null ? (makineSaglami.get(makineId) ?? 0) : kisiId !== null ? (kisiSaglami.get(kisiId) ?? 0) : null);
-  return [...paylar].sort((a, b) => a.no - b.no).map((p) => {
-    const simdiki = say(p.makineId, p.kisiId);
-    const eski = p.plan ? say(p.plan.makineId, p.plan.kisiId) : null;
-    const sayilan = simdiki === null ? eski : simdiki + (eski ?? 0);
-    return { ...p, sayilan, fazla: sayilan === null ? null : Math.max(0, sayilan - p.adet) };
+  const anahtar = (makineId: number | null, kisiId: number | null): string | null =>
+    (makineId !== null ? `m${makineId}` : kisiId !== null ? `k${kisiId}` : null);
+  const say = (a: string): number => (a[0] === 'm' ? makineSaglami : kisiSaglami).get(Number(a.slice(1))) ?? 0;
+  const sirali = [...paylar].sort((a, b) => a.no - b.no);
+  // Bir makine ya da kişinin sayımı en çok bir payda sayılır (Risk B1): önce onu atamayla alan pay, sonra kendi kaynağı olan pay,
+  // en son onu planda bırakan pay; eşitlikte küçük pay no. Kaynağı başka paya giden pay `cakisma` ile işaretlenir.
+  const sahip = new Map<string, { no: number; derece: number }>();
+  const aday = (a: string | null, no: number, derece: number) => {
+    if (a === null) return;
+    const s = sahip.get(a);
+    if (s === undefined || derece < s.derece || (derece === s.derece && no < s.no)) sahip.set(a, { no, derece });
+  };
+  for (const p of sirali) {
+    aday(anahtar(p.makineId, p.kisiId), p.no, p.plan ? 0 : 1);
+    if (p.plan) aday(anahtar(p.plan.makineId, p.plan.kisiId), p.no, 2);
+  }
+  return sirali.map((p) => {
+    const kaynaklar = [anahtar(p.makineId, p.kisiId), p.plan ? anahtar(p.plan.makineId, p.plan.kisiId) : null].filter((a): a is string => a !== null);
+    if (kaynaklar.length === 0) return { ...p, sayilan: null, fazla: null, cakisma: false };
+    const benim = [...new Set(kaynaklar)].filter((a) => sahip.get(a)?.no === p.no);
+    const sayilan = benim.reduce((t, a) => t + say(a), 0);
+    return { ...p, sayilan, fazla: Math.max(0, sayilan - p.adet), cakisma: benim.length < new Set(kaynaklar).size };
   });
 }
 
