@@ -3,7 +3,7 @@ import type { KmStudyoParcaCevabi } from '#paylasilan/sozlesme/kalite-merkezi-st
 import { Dugme, Pencere, Simge } from '../../../../ortak/arayuz/index.ts';
 import { ApiHatasi } from '../../../../ortak/veri/api.ts';
 import { useYetki } from '../../../../ortak/veri/yetki.ts';
-import { useStudyoParcalari } from '../../../kalite-merkezi/disari.ts';
+import { kmParcaOkunur, useStudyoParcalari } from '../../../kalite-merkezi/disari.ts';
 import { kmOpBalonlari, kmTopluPlani, type KmParcaVerisi, type KmTopluSatiri } from './km-cizim.ts';
 import type { Pkg } from './tipler.ts';
 
@@ -22,8 +22,8 @@ export function KmTopluPenceresi({ hedefler, kapat, uygula }: Ozellikler) {
 export function useKmParcaVerisi(hedefler: readonly Pkg[]): { veri: Map<number, KmParcaVerisi>; yetkisiz: boolean } {
   const yetki = useYetki();
   const malzemeler = [...new Set(hedefler.flatMap((p) => (typeof p.malzemeNo === 'number' ? [p.malzemeNo] : [])))];
-  const sorgular = useStudyoParcalari(yetki.hazir && yetki.var('kalite-merkezi.oku') ? malzemeler : []);
-  const yetkisiz = yetki.hazir && !yetki.var('kalite-merkezi.oku');
+  const sorgular = useStudyoParcalari(yetki.hazir && kmParcaOkunur(yetki) ? malzemeler : []);
+  const yetkisiz = yetki.hazir && !kmParcaOkunur(yetki);
   const veri = new Map<number, KmParcaVerisi>(malzemeler.map((no, i): [number, KmParcaVerisi] => {
     if (yetkisiz) return [no, 'yetkisiz'];
     const q = sorgular[i];

@@ -36,7 +36,7 @@ import { KmYenilePenceresi } from './KmYenilePenceresi.tsx';
 import type { KmNumunePlani } from '#paylasilan/sozlesme/kalite-merkezi-studyo.ts';
 import type { HazirlikMaddesi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { HAZIRLIK_MADDE_BILGISI } from '../../../uretim-emirleri/disari.ts';
-import { useStudyoParcasi } from '../../../kalite-merkezi/disari.ts';
+import { kmParcaOkunur, useStudyoParcasi } from '../../../kalite-merkezi/disari.ts';
 import { useYetki } from '../../../../ortak/veri/yetki.ts';
 import { KuralSekmesi } from './KuralSekmesi.tsx';
 import { depoDoldurma,
@@ -379,12 +379,12 @@ export function Hazirlik({ kimlik }: ArkonEkranOzellikleri) {
   // 3687: Kalite Merkezi'nin hazırladığı kontrol planı taslak pakete kendiliğinden gelir. Çizim Merkezi'nden dosya alımı (aşağıda) bitmeden
   // beklenir: o alım planı sıfırlar, sonra bu çalışır. Okuma yetkisi olmayan rol için istek gönderilmez.
   const kmYetki = useYetki();
-  const kmOkunur = !!p && kmSahibi(p) && kmYetki.hazir && kmYetki.var('kalite-merkezi.oku');
+  const kmOkunur = !!p && kmSahibi(p) && kmYetki.hazir && kmParcaOkunur(kmYetki);
   const kmParca = useStudyoParcasi(kmOkunur && typeof p?.malzemeNo === 'number' ? p.malzemeNo : null);
   const kmOtomatik = useRef(new Set<string>());
   const kmKarari = kmParca.data ? kmOtomatikKarari(p ?? { malzemeNo: null, files: [], status: 'draft' }, kmParca.data.resimler) : null;
   const kmOkunamadi = kmParca.isError && !(kmParca.error instanceof ApiHatasi && kmParca.error.durum === 403);
-  const kmYetkisiz = !!p && kmSahibi(p) && kmYetki.hazir && !kmYetki.var('kalite-merkezi.oku');
+  const kmYetkisiz = !!p && kmSahibi(p) && kmYetki.hazir && !kmParcaOkunur(kmYetki);
   const dosyaBekliyor = !!p && p.from === 'tmi' && p.files.length === 0 && !!p.malzemeCizimleri?.length;
   useEffect(() => {
     if (!p || !duzenler || !kmParca.data || dosyaBekliyor || merkezMesgul || kmOtomatik.current.has(p.id)) return;
