@@ -15,6 +15,7 @@ import { NumunePlani } from './NumunePlani.tsx';
 import { CmmPlani } from './CmmPlani.tsx';
 import { CmmYukle } from './CmmYukle.tsx';
 import { GrupPaneli } from './GrupPaneli.tsx';
+import { KarakteristikMatrisi } from './KarakteristikMatrisi.tsx';
 import { grupKodu } from './gruplar.ts';
 import { MerkezdenAl } from './MerkezdenAl.tsx';
 import { OkumaAyarlari, useOkumaAyari } from './OkumaAyarlari.tsx';
@@ -77,6 +78,7 @@ export function ResimVeModeller({ veri, yetki, gecis, gecisTamam }: EkranOzellik
   const [secici, seciciYaz] = useState(false);
   const [mobil, mobilYaz] = useState<MobilGorunum>('resim');
   const [cmm, cmmYaz] = useState<'yukle' | 'plan' | null>(null);
+  const [matrisAcik, matrisAcikYaz] = useState(false);
   const [secili, seciliYaz] = useState<readonly number[]>([]);
   const [secimAnahtari, secimAnahtariYaz] = useState(0);
   const [yanAcik, yanAcikYaz] = useState(yanPanelOku);
@@ -271,6 +273,9 @@ export function ResimVeModeller({ veri, yetki, gecis, gecisTamam }: EkranOzellik
             {duzenler && eskiKaynak ? (
               <Dugme tur="ikincil" simge="layers" disabled={kopyala.isPending || taslak !== null} onClick={planiKopyala}>Eski revizyondan planı kopyala</Dugme>
             ) : null}
+            {resim && resim.tur === 'resim' ? (
+              <Dugme tur="ikincil" simge="grid" onClick={() => { matrisAcikYaz(true); }}>Karakteristik matrisi</Dugme>
+            ) : null}
             {duzenler && kart ? <Dugme tur="ikincil" simge="plus" onClick={() => { merkezYaz(true); }}>Belge merkezinden al</Dugme> : null}
           </section>
         ) : null}
@@ -365,6 +370,10 @@ export function ResimVeModeller({ veri, yetki, gecis, gecisTamam }: EkranOzellik
         <CmmYukle acik={cmm === 'yukle'} kapat={() => { cmmYaz(null); }} uretimEmriId={uretimEmriId} emirAdi={emir?.no ?? emir?._id ?? ''} resim={resim} />
       ) : null}
       {resim ? <CmmPlani acik={cmm === 'plan'} kapat={() => { cmmYaz(null); }} resim={resim} /> : null}
+      {resim && matrisAcik ? (
+        <KarakteristikMatrisi key={`${String(resim.id)}-${String(resim.karakteristikSurum ?? 0)}`} acik kapat={() => { matrisAcikYaz(false); }} resim={resim}
+          rota={parca.data?.operasyonlar ?? []} duzenler={duzenler} />
+      ) : null}
       <MalzemeSecici acik={secici} kapat={() => { seciciYaz(false); }} sec={(k) => { seciciYaz(false); parcaSec(k.malzemeNo); }} />
     </div>
   );

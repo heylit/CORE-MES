@@ -2,7 +2,7 @@ import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/rea
 import type { HataGovdesi } from '#paylasilan/hata.ts';
 import type {
   KmBalon, KmBalonlarGovdesi, KmBalonYeriGovdesi, KmMerkezBelgeleriCevabi, KmMerkezBelgesi, KmNumunelerCevabi, KmOlcumGovdesi, KmOlcumlerCevabi, KmResim, KmResimEkleGovdesi,
-  KmPlanKopyalaGovdesi, KmGruplarGovdesi, KmStudyoEsitlemeCevabi, KmStudyoParcaCevabi,
+  KmPlanKopyalaGovdesi, KmGruplarGovdesi, KmKarakteristiklerGovdesi, KmStudyoEsitlemeCevabi, KmStudyoParcaCevabi,
   KmIlkParcaKaynagiCevabi, KmNumunePlani, KmNumunePlaniGecmisiCevabi, KmNumunePlaniGovdesi,
 } from '#paylasilan/sozlesme/kalite-merkezi-studyo.ts';
 import type {
@@ -190,6 +190,19 @@ export function useGruplariYaz() {
   return useMutation({
     mutationFn: ({ resim, govde }: { resim: KmResim; govde: KmGruplarGovdesi }) => tekrarKorumaliGonder((d) => api.post<{ resim: KmResim }>(
       `/kalite-merkezi/studyo/resimler/${String(resim.id)}/gruplar`, govde,
+      { istekKimligi: d.istekKimligi, zamanAsimiMs: d.zamanAsimiMs, ...(d.sinyal ? { sinyal: d.sinyal } : {}) },
+    )),
+    onSuccess: ({ resim }) => { parcayaKoy(istemci, resim); },
+    onError: (_h, { resim }) => { void istemci.invalidateQueries({ queryKey: studyoAnahtari.parca(resim.malzemeNo) }); },
+  });
+}
+
+// 3848-1: karakteristik matrisi resim başına bütün yazılır; sürüm karakteristikSurum'dur. Cevaptaki resim önbelleğe konur.
+export function useKarakteristikleriYaz() {
+  const istemci = useQueryClient();
+  return useMutation({
+    mutationFn: ({ resim, govde }: { resim: KmResim; govde: KmKarakteristiklerGovdesi }) => tekrarKorumaliGonder((d) => api.post<{ resim: KmResim }>(
+      `/kalite-merkezi/studyo/resimler/${String(resim.id)}/karakteristikler`, govde,
       { istekKimligi: d.istekKimligi, zamanAsimiMs: d.zamanAsimiMs, ...(d.sinyal ? { sinyal: d.sinyal } : {}) },
     )),
     onSuccess: ({ resim }) => { parcayaKoy(istemci, resim); },
