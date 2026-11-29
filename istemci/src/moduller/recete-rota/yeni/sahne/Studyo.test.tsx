@@ -271,6 +271,21 @@ describe('3B adım stüdyosu (3209 a, A Adım şeridi)', () => {
     expect(screen.getAllByRole('dialog').length).toBeGreaterThan(0);
   });
 
+  it('kayıtlı taslakta değişiklik yapılınca Yayınla kapanır; pencereyi kapatmak onay ister ve "Kaydetmeden çık" kapatır (3846 1b)', async () => {
+    const kayitli: TalimatlarCevabi = { ...TALIMAT, taslak: { surum: 3, tabanSurum: 2, yazan: kisi, yazma: '2026-11-29T06:00:00.000Z', adimlar: TALIMAT.surumler[0]!.adimlar, koken: null } };
+    kur(YAZAN, { talimat: kayitli });
+    const pencere = await studyoAc('3B adım stüdyosu');
+    const yayinla = await within(pencere).findByRole('button', { name: 'Yayınla' }) as HTMLButtonElement;
+    expect(yayinla.disabled).toBe(false);
+    fireEvent.click(within(pencere).getByRole('button', { name: '-X' }));
+    expect(yayinla.disabled).toBe(true);
+    expect(yayinla.title).toBe('Önce değişiklikleri kaydedin');
+    fireEvent.click(within(pencere).getAllByRole('button', { name: 'Kapat' }).find((d) => d.textContent !== 'Kapat')!);
+    expect(await screen.findByText('Stüdyodaki değişiklikler taslağa kaydedilmedi. Çıkarsanız kaybolur.')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Kaydetmeden çık' }));
+    await waitFor(() => { expect(screen.queryByText(/Talimat stüdyosu/)).toBeNull(); });
+  });
+
   it('taslağın sahnesi varsa stüdyo onu açar; taslağın adımları şeritte görünür (3846 1b)', async () => {
     const taslakli: TalimatlarCevabi = { ...TALIMAT, taslak: {
       surum: 3, tabanSurum: 2, yazan: kisi, yazma: '2026-11-29T06:00:00.000Z', adimlar: [adim(1, 'Gövdeye pimi tak'), adim(2, 'Kapağı vidala'), adim(3, 'Etiketi yapıştır')], koken: null,
