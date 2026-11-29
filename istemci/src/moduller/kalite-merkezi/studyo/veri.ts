@@ -9,6 +9,7 @@ import type {
   KmCmmOnizlemeCevabi, KmCmmOnizleGovdesi, KmCmmPlaniCevabi, KmCmmYazCevabi, KmCmmYazGovdesi,
 } from '#paylasilan/sozlesme/kalite-merkezi-cmm.ts';
 import type { KmMsaCalismasi, KmMsaCevabi, KmMsaGovdesi } from '#paylasilan/sozlesme/kalite-merkezi-msa.ts';
+import type { KmYeterlilikCevabi } from '#paylasilan/sozlesme/kalite-merkezi-yeterlilik.ts';
 import { api, ApiHatasi, OTURUM_BITTI } from '../../../ortak/veri/api.ts';
 import { tekrarKorumaliGonder } from '../../../ortak/veri/istek-kimligi.ts';
 
@@ -225,6 +226,11 @@ export function useKontrolTablosunuYaz() {
 }
 
 // 3848-4: resmin MSA (GRR) çalışmaları. Sonuç sunucuda hesaplanır; yazınca liste yeniden okunur.
+// 3848-5: proses yeterliliği tablosu için resmin balon başına ölçümleri (salt okuma).
+export const yeterlilikAnahtari = (resimId: number) => ['kalite-merkezi', 'studyo', 'yeterlilik', resimId] as const;
+export function useYeterlilik(resimId: number) {
+  return useQuery({ queryKey: yeterlilikAnahtari(resimId), queryFn: () => api.get<KmYeterlilikCevabi>(`/kalite-merkezi/yeterlilik?resimId=${String(resimId)}`) });
+}
 export const msaAnahtari = (resimId: number) => ['kalite-merkezi', 'studyo', 'msa', resimId] as const;
 export function useMsaCalismalari(resimId: number) {
   return useQuery({ queryKey: msaAnahtari(resimId), queryFn: () => api.get<KmMsaCevabi>(`/kalite-merkezi/msa?resimId=${String(resimId)}`) });
