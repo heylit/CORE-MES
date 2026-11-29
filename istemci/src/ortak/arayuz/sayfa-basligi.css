@@ -6,13 +6,13 @@
 .tc-sbaslik-alt { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--yazi-s); color: var(--muted); }
 .tc-sbaslik-eylem { display: flex; flex: none; align-items: center; gap: var(--b-2); }
 
-/* Telefonda başlık eylemlerin yanında tek satıra sığmazsa eylemler alt satıra iner (başlığın esası kendi tek satır genişliği); başlık iki satıra, alt satır (rozetler) sarar.
+/* Telefonda başlık eylemlerin yanında tek satıra sığmazsa eylemler alt satıra iner (esas başlığın tek satır genişliği; alt satır esasa girmez); başlık iki satıra, alt satır (rozetler) sarar.
    Simgeli birincil düğme yalnız simge kalır, adı erişilebilir addan okunur. */
 @media (max-width: 767px) {
   .tc-sbaslik { flex-wrap: wrap; align-items: flex-start; }
   .tc-sbaslik-eylem { margin-left: auto; }
   .tc-sbaslik-metin { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; white-space: normal; overflow-wrap: anywhere; }
-  .tc-sbaslik-alt { white-space: normal; }
+  .tc-sbaslik-alt { contain: inline-size; white-space: normal; }
   .tc-sbaslik-birincil .tc-sbaslik-birincil-metin {
     position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;
   }
