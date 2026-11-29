@@ -912,31 +912,33 @@ export const talimatAdimlariniEkle = (db: Db, talimatId: number, adimlar: readon
 
 /* ---------------- talimat taslağı (1194 b) ---------------- */
 
-export interface TalimatTaslagiSatiri { id: number; tabanSurum: number | null; surum: number; yazanKisiId: number; yazma: string }
+export interface TalimatTaslagiSatiri { id: number; tabanSurum: number | null; surum: number; yazanKisiId: number; yazma: string; sahne: unknown }
 const TASLAK_TABLOLARI = { adim: 'rota_talimat_taslak_adimi', medya: 'rota_talimat_taslak_adim_medyasi', sahip: 'taslak_id' };
 
 export function talimatTaslagi(db: Db, operasyonId: OperasyonKimligi, kilitle = false): Promise<TalimatTaslagiSatiri | null> {
   return db.tek<TalimatTaslagiSatiri>(
-    `SELECT id, taban_surum AS "tabanSurum", surum, yazan_kisi_id AS "yazanKisiId", ${ISO('yazma')} AS yazma
+    `SELECT id, taban_surum AS "tabanSurum", surum, yazan_kisi_id AS "yazanKisiId", ${ISO('yazma')} AS yazma, sahne
        FROM rota_talimat_taslagi WHERE operasyon_id = $1${kilitle ? ' FOR UPDATE' : ''}`,
     [operasyonId],
   );
 }
 
 // Taslak kaydı adımlarıyla bütün olarak yazılır: varsa adımları silinir (medya adımla birlikte), sürümü artar.
+// sahne (3846 1b) servisin karar verdiği son hâldir: null sahnesiz taslak.
 export async function talimatTaslagiYaz(
-  db: Db, g: { operasyonId: OperasyonKimligi; tabanSurum: number | null; kisiId: number; adimlar: readonly TalimatAdimiYazisi[] }, mevcut: TalimatTaslagiSatiri | null,
+  db: Db, g: { operasyonId: OperasyonKimligi; tabanSurum: number | null; kisiId: number; adimlar: readonly TalimatAdimiYazisi[]; sahne: unknown }, mevcut: TalimatTaslagiSatiri | null,
 ): Promise<number> {
   let id: number;
+  const sahne = g.sahne === null ? null : JSON.stringify(g.sahne);
   if (mevcut) {
     id = mevcut.id;
     await db.sorgu('DELETE FROM rota_talimat_taslak_adimi WHERE taslak_id = $1', [id]);
-    await db.sorgu('UPDATE rota_talimat_taslagi SET taban_surum = $2, surum = surum + 1, yazan_kisi_id = $3, yazma = now() WHERE id = $1', [id, g.tabanSurum, g.kisiId]);
+    await db.sorgu('UPDATE rota_talimat_taslagi SET taban_surum = $2, surum = surum + 1, yazan_kisi_id = $3, yazma = now(), sahne = $4::jsonb WHERE id = $1', [id, g.tabanSurum, g.kisiId, sahne]);
   } else {
     id = (await db.tek<{ id: number }>(
-      `INSERT INTO rota_talimat_taslagi (malzeme_id, op_no, operasyon_id, taban_surum, yazan_kisi_id)
-       SELECT o.malzeme_id, o.op_no, o.id, $2, $3 ${OPERASYON} RETURNING id`,
-      [g.operasyonId, g.tabanSurum, g.kisiId],
+      `INSERT INTO rota_talimat_taslagi (malzeme_id, op_no, operasyon_id, taban_surum, yazan_kisi_id, sahne)
+       SELECT o.malzeme_id, o.op_no, o.id, $2, $3, $4::jsonb ${OPERASYON} RETURNING id`,
+      [g.operasyonId, g.tabanSurum, g.kisiId, sahne],
     ))!.id;
   }
   await adimlariEkle(db, TASLAK_TABLOLARI, id, g.adimlar);

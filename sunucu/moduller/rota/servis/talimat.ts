@@ -3,13 +3,14 @@ import type { Db } from '#cekirdek/db.ts';
 import { bulunamadi, cakisma, cokBuyuk, dogrulama, eskiSurum } from '#cekirdek/hata.ts';
 import type { DenetimSecimi, IkiliCevap } from '#cekirdek/uc.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
-import type { SablonSahneHareketi, TalimatlarCevabi, TalimatAdimi, TalimatSablonKopyalariCevabi, TalimatSablonlariCevabi, TalimatSablonuCevabi } from '#paylasilan/sozlesme/rota.ts';
-import { MEDYA_SINIRI, sablonSahneHareketiSemasi } from '#paylasilan/sozlesme/rota.ts';
+import type { SablonSahneHareketi, TalimatlarCevabi, TalimatAdimi, TalimatSablonKopyalariCevabi, TalimatSablonlariCevabi, TalimatSablonuCevabi, TaslakSahnesi } from '#paylasilan/sozlesme/rota.ts';
+import { MEDYA_SINIRI, sablonSahneHareketiSemasi, taslakSahnesiSemasi } from '#paylasilan/sozlesme/rota.ts';
+import { malzemeModelRevizyonlari } from '../../geometri/disari.ts';
 import { denetimSatiri, medyaTutamagi } from '../../dosya/disari.ts';
 import type { BagliDosya } from '#paylasilan/sozlesme/dosya.ts';
 import { kisiAdlari } from '../../kisiler/disari.ts';
 import { operasyonTipleri as katalogTipleri } from '../../istasyonlar/disari.ts';
-import { adimliTalimatMetni, eskiTalimatAdimi, kontrolAyrisi, medyaSinirHatasi, medyaTuru, talimatAdimiHatasi, urunMedyaToplami } from '../kurallar.ts';
+import { adimliTalimatMetni, eskiTalimatAdimi, kontrolAyrisi, medyaSinirHatasi, medyaTuru, sahneHatasi, talimatAdimiHatasi, taslakSahnesiKirp, urunMedyaToplami } from '../kurallar.ts';
 import type { TalimatAdimiYazisi } from '../kurallar.ts';
 import * as s from '../sorgular.ts';
 import { SARTNAME_YOK, surumAdimlari, talimatAdimlariKur, urunOzetleri } from './ortak.ts';
@@ -27,6 +28,23 @@ export async function talimatListesi(db: Db, urunId: number, opNo: number, reviz
   return op === null ? { taslak: null, surumler: [] } : operasyonTalimatlari(db, op);
 }
 
+/* ---------------- taslağın 3B sahnesi (3846 1b) ---------------- */
+
+// Tabloya yazılanı yeniden okurken biçim yine denetlenir: elle bozulmuş satır sahnesiz sayılır, ekrana ve yayına geçmez.
+const taslakSahnesiOku = (x: unknown): TaslakSahnesi | null => {
+  const r = taslakSahnesiSemasi.safeParse(x);
+  return r.success ? r.data : null;
+};
+const sahneAlani = (x: TaslakSahnesi | null): { sahne?: TaslakSahnesi } => (x === null ? {} : { sahne: x });
+const TASLAK_MODEL_YOK = 'Sahnenin 3B modeli bu ürünün yayındaki modeli değil; stüdyoda modeli yeniden seçin.';
+
+// Sahne taslağın adımlarıyla birlikte denetlenir (RT-90..RT-91, 3846); model ürünün yayındaki 3B modellerinden biri olmalıdır.
+async function taslakSahnesiDenetle(db: Db, urunId: number, sahne: TaslakSahnesi, adimSayisi: number): Promise<void> {
+  if (!(await malzemeModelRevizyonlari(db, urunId)).includes(sahne.modelRevizyonId)) throw dogrulama(TASLAK_MODEL_YOK, 'sahne');
+  const hata = sahneHatasi(sahne.adimlar, adimSayisi);
+  if (hata !== null) throw dogrulama(hata, 'sahne');
+}
+
 async function operasyonTalimatlari(db: Db, op: s.OperasyonKimligi): Promise<TalimatlarCevabi> {
   const satirlar = await s.talimatlar(db, op);
   const tsl = await s.talimatTaslagi(db, op);
@@ -38,6 +56,7 @@ async function operasyonTalimatlari(db: Db, op: s.OperasyonKimligi): Promise<Tal
       surum: tsl.surum, tabanSurum: tsl.tabanSurum, yazan: { id: tsl.yazanKisiId, ad: adlar.get(tsl.yazanKisiId) ?? null }, yazma: tsl.yazma,
       adimlar: talimatAdimlariKur(await s.taslakAdimlari(db, tsl.id), await s.taslakMedyalari(db, tsl.id)).get(tsl.id) ?? [],
       koken: kokenCevabi(await s.taslakKokeni(db, tsl.id)),
+      ...sahneAlani(taslakSahnesiOku(tsl.sahne)),
     },
     surumler: satirlar.map((t) => {
       const a = adimlar.get(t.id);
@@ -184,6 +203,7 @@ export async function talimatTaslakKaydet(
   db: Db, kullanici: Kullanici, urunId: number,
   govde: {
     opNo: number; revizyonId?: number | undefined; okunanSurum: number | null; taslakSurum: number | null; adimlar: readonly TalimatAdimiYazisi[]; kaynakSablon?: KaynakSablon | null | undefined;
+    sahne?: TaslakSahnesi | null | undefined;
   },
   denetimEki: DenetimEki,
 ): Promise<TalimatlarCevabi> {
@@ -196,9 +216,13 @@ export async function talimatTaslakKaydet(
   const yazilar = await adimYazilari(db, kullanici, govde.adimlar, denetimEki);
   const toplam = urunMedyaToplami(await s.urunMedyalari(db, urunId), yazilar.flatMap((a) => a.medya));
   if (toplam > MEDYA_SINIRI.urunBayt) throw cokBuyuk('Ürünün talimat medyası 1 GB sınırını aşıyor.');
+  // Sahne verilmezse (talimat düzenleyicisi) eskisi korunur, kalmayan adımların hareketi düşer; verilirse taslak adımlarıyla denetlenir.
+  const eskiSahne = mevcut ? taslakSahnesiOku(mevcut.sahne) : null;
+  const sahne = govde.sahne === undefined ? (eskiSahne && taslakSahnesiKirp(eskiSahne, yazilar.length)) : govde.sahne;
+  if (govde.sahne) await taslakSahnesiDenetle(db, urunId, govde.sahne, yazilar.length);
   const onceki = mevcut ? (await s.taslakMedyalari(db, mevcut.id)).map((m) => m.ozet) : [];
   const taslakId = await kisitKorumali(TALIMAT_TASLAGI_KISITLARI, () => s.talimatTaslagiYaz(db, {
-    operasyonId: op, tabanSurum: govde.okunanSurum, kisiId: kullanici.id, adimlar: yazilar,
+    operasyonId: op, tabanSurum: govde.okunanSurum, kisiId: kullanici.id, adimlar: yazilar, sahne,
   }, mevcut));
   if (koken !== undefined) await s.taslakKokeniYaz(db, taslakId, koken);
   await kullanilmayanMedyayiBirak(db, onceki, denetimEki);
@@ -219,8 +243,18 @@ export async function talimatYayinla(
     baslik: a.baslik, metin: a.metin, kontrolTuru: a.kontrolTuru, kontrolAyari: a.kontrolAyari, zorunlu: a.zorunlu, asama: a.asama, hedefSureDk: a.hedefSureDk,
     medya: medyalar.filter((m) => m.adimSira === a.sira).map((m) => ({ ozet: m.ozet, ad: m.ad, tur: m.tur, boyut: m.boyut })),
   }));
-  const id = await s.talimatEkle(db, op, (son ?? 0) + 1, adimliTalimatMetni(yazilar), kullanici.id);
+  // Taslağın sahnesi yeni sürümün ilk sahne sürümüdür (tek kayıt); model bu arada yayından düştüyse yayın durur.
+  const sahne = taslakSahnesiOku(t.sahne);
+  if (sahne) await taslakSahnesiDenetle(db, urunId, sahne, yazilar.length);
+  const yeniSurum = (son ?? 0) + 1;
+  const id = await s.talimatEkle(db, op, yeniSurum, adimliTalimatMetni(yazilar), kullanici.id);
   await s.talimatAdimlariniEkle(db, id, yazilar);
+  if (sahne) {
+    await s.sahneEkle(db, {
+      operasyonId: op, talimatSurum: yeniSurum, sahneSurum: 1, modelRevizyonId: sahne.modelRevizyonId,
+      adimlar: [...sahne.adimlar].sort((a, b) => a.sira - b.sira), kisiId: kullanici.id,
+    });
+  }
   const koken = await s.taslakKokeni(db, t.id);
   if (koken) await s.talimatKokeniYaz(db, id, koken);
   await s.talimatTaslagiSil(db, t.id);

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { SahneAdimi } from '#paylasilan/sozlesme/rota.ts';
-import { hareketYaz, kaydedilecekler, kaymaEkle, kaymaOzeti, kaymaYaz, parcaParcaMi, tekYoneDon, sablonHareketiUygula, parcaDegistir, sahneEksigi, sahneOner, VARSAYILAN_HAREKET, yonOner, type ParcaKutusu } from './kurallar.ts';
+import { adimlariYenidenSirala, hareketYaz, kaydedilecekler, kaymaEkle, kaymaOzeti, kaymaYaz, parcaParcaMi, tekYoneDon, sablonHareketiUygula, parcaDegistir, sahneEksigi, sahneOner, VARSAYILAN_HAREKET, yonOner, type ParcaKutusu } from './kurallar.ts';
 
 const adim = (sira: number, parcalar: number[], ek: Partial<SahneAdimi['hareket']> = {}): SahneAdimi => ({ sira, hareket: { ...VARSAYILAN_HAREKET, parcalar, ...ek } });
 const kutu = (en: [number, number, number], ust: [number, number, number]): ParcaKutusu => ({ en, ust });
@@ -82,5 +82,17 @@ describe('parça başına kayma (3846)', () => {
     const kayit = kaydedilecekler(y);
     expect(kayit[0]?.hareket.kaymalar).toEqual([{ parca: 1, x: 25, y: 0, z: 80 }]);
     expect('kaymalar' in kayit[1]!.hareket).toBe(false);
+  });
+});
+
+describe('taslak adımlarıyla sahne (3846 1b)', () => {
+  it('adım taşınınca hareket adımla gider; silinen adımın hareketi düşer ve sayılır; yeni adım hareketsizdir', () => {
+    const sahne = [adim(1, [0]), adim(2, [1]), adim(3, [])];
+    const r = adimlariYenidenSirala(sahne, ['a', 'b', 'c'], ['b', 'yeni', 'a']);
+    expect(r.adimlar.map((a) => [a.sira, a.hareket.parcalar])).toEqual([[1, [1]], [3, [0]]]);
+    expect(r.dusen).toBe(0);
+    const s = adimlariYenidenSirala(sahne, ['a', 'b', 'c'], ['a']);
+    expect(s.adimlar.map((a) => a.sira)).toEqual([1]);
+    expect(s.dusen).toBe(1);
   });
 });

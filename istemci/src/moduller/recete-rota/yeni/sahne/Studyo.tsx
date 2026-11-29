@@ -1,16 +1,19 @@
 import { Suspense, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { createPortal } from 'react-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import type { GeometriModelSatiri } from '#paylasilan/sozlesme/geometri.ts';
-import type { SahneAdimi, TalimatlarCevabi } from '#paylasilan/sozlesme/rota.ts';
-import { Dugme, DurumKutusu, IsaretKutusu, Pencere, Secim, Simge, useBildirim } from '../../../../ortak/arayuz/index.ts';
-import { api, hataIletisi } from '../../../../ortak/veri/api.ts';
+import type { SahneAdimi, TalimatlarCevabi, TaslakSahnesi } from '#paylasilan/sozlesme/rota.ts';
+import { Dugme, DurumKutusu, IsaretKutusu, OnayPenceresi, Pencere, Secim, Simge, useBildirim } from '../../../../ortak/arayuz/index.ts';
+import { hataIletisi } from '../../../../ortak/veri/api.ts';
 import { dosyaYukle, MontajOynatici as Sahne3B, type SahneDenetimi } from '../../../belge-merkezi/disari.ts';
-import { anahtarlar as talimatAnahtarlari, talimatYolu, useSablon, useTalimatKomutu } from '../sartnameler/veri.ts';
+import { AdimDuzenleyici } from '../sartnameler/AdimDuzenleyici.tsx';
+import { adimEksikleri, AZAMI_ADIM_MEDYASI, girdiyeCevir, taslagaCevir, type AdimTaslagi } from '../sartnameler/kurallar.ts';
+import { useSablon, useTalimatKomutu, useTalimatlar } from '../sartnameler/veri.ts';
 import type { ParcaKutusu } from './kurallar.ts';
-import { donguSuresi, hareketYaz, kaydedilecekler, kaymaEkle, kaymaOzeti, kaymaYaz, parcaParcaMi, SAHNE_SINIRI, SAHNE_YONLERI, parcaDegistir, sablonHareketiUygula, type Eksen, type SablonUygulamaOzeti, sahneEksigi, sahneOner, tekYoneDon, VARSAYILAN_HAREKET } from './kurallar.ts';
+import { adimlariYenidenSirala, donguSuresi, hareketYaz, kaydedilecekler, kaymaEkle, kaymaOzeti, kaymaYaz, parcaParcaMi, SAHNE_SINIRI, SAHNE_YONLERI, parcaDegistir, sablonHareketiUygula, type Eksen, type SablonUygulamaOzeti, sahneEksigi, sahneOner, tekYoneDon, VARSAYILAN_HAREKET } from './kurallar.ts';
 import { KOMUT_ORNEKLERI, kaymaSonucu, komutCoz, parcaAdlari, secimParcalari } from './komut.ts';
-import { useModelDosyasi, useSahneKaydet, useSahneler, useUrunModelleri } from './veri.ts';
-import { medyaliTaslak, tuvalKaydet, tuvalResmi, videoDesteklenirMi, videoluTaslak } from './video.ts';
+import { anahtarlar as sahneAnahtarlari, useModelDosyasi, useSahneler, useUrunModelleri } from './veri.ts';
+import { medyaEkle, tuvalKaydet, tuvalResmi, videoDesteklenirMi } from './video.ts';
 import './sahne.css';
 
 // 3B Adım Stüdyosu (3209 a, "A Adım şeridi"): yayındaki talimat sürümünün adımlarına montaj modelinden parça, giriş yönü, mesafe ve süre
@@ -18,6 +21,9 @@ import './sahne.css';
 // Telefonda yalnız izlenir: düzenleme denetimleri dar ekranda gizlidir (Arayüz K3).
 // 3846 dilim 1 (Talimat Stüdyosu A): parça başına kayma ("parça parça"), seçim, patlatma (yalnız görünüm), komut satırı, geri al ve
 // sahneden resim. Seçim kayda girmez: sahnede tıklanan parça adımda değilse adıma girer, adımdaysa seçilir ya da seçimden çıkar.
+// 3846 1b (tek kayıt): stüdyo talimat taslağını düzenler. "Taslağı kaydet" metin, kontrol, medya ve 3B hareketleri birlikte yazar;
+// "Yayınla" taslağı yeni talimat sürümü yapar, sahnesi o sürümün ilk sahne sürümü olur. Sahne adımın sırasına bağlıdır; Metin ve kontrol
+// sekmesinde adım taşınınca hareket adımla gider.
 type Surum = TalimatlarCevabi['surumler'][number];
 
 const GECMIS_SINIRI = 50;
@@ -30,38 +36,64 @@ export function Studyo({ urunId, opNo, revizyonId, talimat, yazabilir, kapat }: 
 }) {
   const sahneler = useSahneler(urunId, opNo, revizyonId);
   const modeller = useUrunModelleri(urunId);
+  const liste = useTalimatlar(urunId, opNo, revizyonId);
   const kayitli = sahneler.data?.sahneler.find((s) => s.talimatSurum === talimat.surum) ?? null;
-  // Bu sürümün sahnesi yoksa önceki sürümün son sahnesinden başlanır (talimat yeniden yayınlanınca sahne kaybolmasın); kayıt yine bu sürüme gider.
+  // Bu sürümün sahnesi yoksa önceki sürümün son sahnesinden başlanır (talimat yeniden yayınlanınca sahne kaybolmasın).
   const onceki = kayitli === null ? (sahneler.data?.sahneler.find((s) => s.talimatSurum < talimat.surum) ?? null) : null;
-  const yukleniyor = sahneler.isPending || modeller.isPending;
+  const taslak = liste.data?.taslak ?? null;
+  // Açık taslak bu sürümden açıldıysa stüdyo onu düzenler; başka sürümden açılmış taslağın üstüne yazılmaz (yayın zaten durur).
+  const taslakBuSurum = taslak !== null && taslak.tabanSurum === talimat.surum ? taslak : null;
+  const baslangic: TaslakSahnesi | null = taslakBuSurum?.sahne ?? ((kayitli ?? onceki) && { modelRevizyonId: (kayitli ?? onceki)!.modelRevizyonId, adimlar: (kayitli ?? onceki)!.adimlar });
+  const yukleniyor = sahneler.isPending || modeller.isPending || liste.isPending;
+  const kirliRef = useRef(false);
+  const [cikis, cikisYaz] = useState(false);
+  // Kaydet, Yayınla ve kaydedememe nedeni pencerenin sabit alt satırında: uzun gövde kaysa da görünür kalır.
+  const [altYeri, altYeriYaz] = useState<HTMLDivElement | null>(null);
+  const kapatIste = () => { if (kirliRef.current) cikisYaz(true); else kapat(); };
   return (
-    <Pencere acik tur="tam" kapat={kapat} baslik={`OP ${String(opNo)} · 3B adım stüdyosu · talimat sürüm ${String(talimat.surum)}`}>
-      {yukleniyor ? <DurumKutusu durum="yukleniyor" mesaj="Sahne ve modeller okunuyor" />
-        : sahneler.isError ? <DurumKutusu durum="hata" mesaj={hataIletisi(sahneler.error, 'Sahne okunamadı.')} yenile={() => { void sahneler.refetch(); }} />
+    <Pencere acik tur="tam" kapat={kapatIste} baslik={`OP ${String(opNo)} · Talimat stüdyosu · talimat sürüm ${String(talimat.surum)}`}
+      alt={<div ref={altYeriYaz} className="tc-sh-alt" />}>
+      {yukleniyor ? <DurumKutusu durum="yukleniyor" mesaj="Talimat, sahne ve modeller okunuyor" />
+        : sahneler.isError || liste.isError ? <DurumKutusu durum="hata" mesaj={hataIletisi(sahneler.error ?? liste.error, 'Sahne okunamadı.')} yenile={() => { void sahneler.refetch(); void liste.refetch(); }} />
           : (
-            <StudyoGovdesi key={`${String(kayitli?.sahneSurum ?? 0)}`} yazabilir={yazabilir} urunId={urunId} opNo={opNo} revizyonId={revizyonId} talimat={talimat} kapat={kapat}
-              kayitliSurum={kayitli?.sahneSurum ?? null} ilkAdimlar={(kayitli ?? onceki)?.adimlar ?? []} ilkModel={(kayitli ?? onceki)?.modelRevizyonId ?? null}
-              oncekidenMi={onceki !== null} modeller={modeller.data ?? []} modelHatasi={modeller.isError ? hataIletisi(modeller.error, 'Modeller okunamadı.') : null} />
+            <StudyoGovdesi key={String(talimat.surum)} yazabilir={yazabilir} urunId={urunId} opNo={opNo} revizyonId={revizyonId} talimat={talimat} kapat={kapat} kirliRef={kirliRef} altYeri={altYeri}
+              taslakSurum={taslakBuSurum?.surum ?? null} ilkTalimatAdimlari={(taslakBuSurum ?? talimat).adimlar}
+              baskaTaslak={taslak !== null && taslakBuSurum === null ? taslak.tabanSurum : undefined}
+              ilkAdimlar={baslangic?.adimlar ?? []} ilkModel={baslangic?.modelRevizyonId ?? null}
+              oncekidenMi={taslakBuSurum?.sahne === undefined && kayitli === null && onceki !== null}
+              modeller={modeller.data ?? []} modelHatasi={modeller.isError ? hataIletisi(modeller.error, 'Modeller okunamadı.') : null} />
           )}
+      <OnayPenceresi acik={cikis} baslik="Kaydedilmemiş değişiklik var" onayMetni="Kaydetmeden çık" tehlikeli onayla={() => { cikisYaz(false); kapat(); }} vazgec={() => { cikisYaz(false); }}>
+        <p>Stüdyodaki değişiklikler taslağa kaydedilmedi. Çıkarsanız kaybolur.</p>
+      </OnayPenceresi>
     </Pencere>
   );
 }
 
-function StudyoGovdesi({ yazabilir, urunId, opNo, revizyonId, talimat, kapat, kayitliSurum, ilkAdimlar, ilkModel, oncekidenMi, modeller, modelHatasi }: {
-  yazabilir: boolean; urunId: number; opNo: number; revizyonId: number | null; talimat: Surum; kapat: () => void; kayitliSurum: number | null; ilkAdimlar: readonly SahneAdimi[];
+function StudyoGovdesi({
+  yazabilir, urunId, opNo, revizyonId, talimat, kapat, kirliRef, altYeri, taslakSurum: ilkTaslakSurum, ilkTalimatAdimlari, baskaTaslak, ilkAdimlar, ilkModel, oncekidenMi, modeller, modelHatasi,
+}: {
+  yazabilir: boolean; urunId: number; opNo: number; revizyonId: number | null; talimat: Surum; kapat: () => void; kirliRef: { current: boolean }; altYeri: HTMLDivElement | null;
+  taslakSurum: number | null; ilkTalimatAdimlari: Surum['adimlar']; baskaTaslak: number | null | undefined; ilkAdimlar: readonly SahneAdimi[];
   ilkModel: number | null; oncekidenMi: boolean; modeller: readonly GeometriModelSatiri[];
   modelHatasi: string | null;
 }) {
-  const kaydet = useSahneKaydet(urunId, revizyonId);
   const { bildir } = useBildirim();
-  const talimatSiralari = useMemo(() => talimat.adimlar.map((a) => a.sira), [talimat.adimlar]);
+  const [taslakAdimlari, taslakAdimlariYaz] = useState<AdimTaslagi[]>(() => ilkTalimatAdimlari.map(taslagaCevir));
+  const [taslakSurum, taslakSurumYaz] = useState(ilkTaslakSurum);
+  const [sekme, sekmeYaz] = useState<'3b' | 'metin'>('3b');
+  const [kayitAni, kayitAniYaz] = useState<string | null>(null);
+  const [metinUyari, metinUyariYaz] = useState<string | null>(null);
+  const talimatSiralari = useMemo(() => taslakAdimlari.map((_, i) => i + 1), [taslakAdimlari]);
   const [adimlar, adimlarYaz] = useState<SahneAdimi[]>(() => ilkAdimlar.filter((a) => talimatSiralari.includes(a.sira)));
   const [modelId, modelYaz] = useState<number | null>(ilkModel ?? modeller[0]?.revizyonId ?? null);
   const [aktif, aktifYaz] = useState<number>(talimatSiralari[0] ?? 1);
   const [oynuyor, oynuyorYaz] = useState(() => !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
   const [hayalet, hayaletYaz] = useState(true);
   const [yeniden, yenidenYaz] = useState(0);
-  const [kirli, kirliYaz] = useState(oncekidenMi);
+  const [kirli, kirliYazHam] = useState(oncekidenMi);
+  const kirliYaz = (k: boolean) => { kirliRef.current = k; kirliYazHam(k); };
+  kirliRef.current = kirli;
   const [hata, hataYaz] = useState<string | null>(null);
   const kutular = useRef<ParcaKutusu[]>([]);
   const [parcaSayisi, parcaSayisiYaz] = useState(0);
@@ -70,10 +102,20 @@ function StudyoGovdesi({ yazabilir, urunId, opNo, revizyonId, talimat, kapat, ka
   const [video, videoYaz] = useState<'yok' | 'kayit' | 'yukleme'>('yok');
   const istemci = useQueryClient();
   const talimatKomutu = useTalimatKomutu(urunId, revizyonId);
+  const [yayin, yayinYaz] = useState(false);
   const dosya = useModelDosyasi(modelId);
   const seritRef = useRef<HTMLDivElement>(null);
   // Dar ekranda şerit yatay kayar; Önceki/Sonraki ile seçilen adım görünür kalsın.
-  useEffect(() => { seritRef.current?.querySelector('[aria-current="true"]')?.scrollIntoView?.({ inline: 'nearest', block: 'nearest' }); }, [aktif]);
+  // Yalnız şerit yatay kayar; scrollIntoView pencere gövdesini de dikey kaydırıp sekmeleri gizliyordu.
+  useEffect(() => {
+    const serit = seritRef.current;
+    const kart = serit?.querySelector('[aria-current="true"]');
+    if (!serit || !kart) return;
+    const s = serit.getBoundingClientRect();
+    const k = kart.getBoundingClientRect();
+    if (k.left < s.left) serit.scrollLeft -= s.left - k.left;
+    else if (k.right > s.right) serit.scrollLeft += k.right - s.right;
+  }, [aktif]);
   // 3646: talimat bir şablondan kopyalandıysa şablonun 3B hareketleri adımlara uygulanabilir; parçalar yine elle seçilir.
   const sablon = useSablon(talimat.koken?.sablon.id ?? null);
   const sablonAdimlari = sablon.data?.sablon.adimlar ?? [];
@@ -86,6 +128,7 @@ function StudyoGovdesi({ yazabilir, urunId, opNo, revizyonId, talimat, kapat, ka
   const [sonuc, sonucYaz] = useState<{ tamam: boolean; ileti: string } | null>(null);
   const [resim, resimYaz] = useState<'yok' | 'yukleme'>('yok');
   const [parcaKipi, parcaKipiYaz] = useState(false);
+  const [eksenIleti, eksenIletiYaz] = useState<{ tamam: boolean; ileti: string } | null>(null);
 
   // Her değişiklik geri alınabilir (en çok GECMIS_SINIRI adım); geri al kaydedilmemiş sahneyi değiştirir, talimat taslağını değil.
   const degistir = (yeni: SahneAdimi[]) => { gecmisYaz((g) => [...g, adimlar].slice(-GECMIS_SINIRI)); adimlarYaz(yeni); kirliYaz(true); hataYaz(null); };
@@ -110,12 +153,20 @@ function StudyoGovdesi({ yazabilir, urunId, opNo, revizyonId, talimat, kapat, ka
     seciliYaz(secili.includes(p) ? secili.filter((x) => x !== p) : [...secili, p]);
   };
   const adimdanCikar = (p: number) => { degistir(parcaDegistir(adimlar, aktif, p)); seciliYaz(secili.filter((x) => x !== p)); };
-  const eksenYaz = (e: Eksen, deger: string) => {
-    const mm = Number(deger.replace(',', '.'));
-    if (deger.trim() === '' || !Number.isFinite(mm) || adimSecili.length === 0) return;
+  const eksenYaz = (e: Eksen, alan: HTMLInputElement) => {
+    const deger = alan.value;
+    const mm = Number(deger.trim().replace(',', '.'));
+    if (deger.trim() === '' || adimSecili.length === 0) return;
+    if (!Number.isFinite(mm)) {
+      alan.value = ozet[e] === null ? '' : mmYazi(ozet[e]);
+      eksenIletiYaz({ tamam: false, ileti: `${e.toUpperCase()} için sayı yazın (örnek 12,5); değer değişmedi.` });
+      return;
+    }
     if (ozet[e] !== null && Math.abs((ozet[e] ?? 0) - mm) < 0.05) return;
+    const yazilan = Math.round(Math.max(-SAHNE_SINIRI.mesafeMm, Math.min(SAHNE_SINIRI.mesafeMm, mm)) * 10) / 10;
     degistir(kaymaYaz(adimlar, aktif, adimSecili, e, mm));
-    sonucYaz({ tamam: true, ileti: `${parcaAdlari(adimSecili)}: ${e.toUpperCase()} = ${mmYazi(Math.round(Math.max(-SAHNE_SINIRI.mesafeMm, Math.min(SAHNE_SINIRI.mesafeMm, mm)) * 10) / 10)} mm.` });
+    const kirpildi = Math.abs(yazilan - mm) >= 0.05 && Math.abs(mm) > SAHNE_SINIRI.mesafeMm;
+    eksenIletiYaz({ tamam: true, ileti: `${parcaAdlari(adimSecili)}: ${e.toUpperCase()} = ${mmYazi(yazilan)} mm.${kirpildi ? ` En çok ${mmYazi(SAHNE_SINIRI.mesafeMm)} mm olur.` : ''}` });
   };
   const kipSec = (parca: boolean) => {
     parcaKipiYaz(parca);
@@ -128,7 +179,7 @@ function StudyoGovdesi({ yazabilir, urunId, opNo, revizyonId, talimat, kapat, ka
   const eksik = sahneEksigi(adimlar);
   const kayda = kaydedilecekler(adimlar);
   const adimNo = talimatSiralari.indexOf(aktif);
-  const talimatAdimi = talimat.adimlar[adimNo];
+  const talimatAdimi = taslakAdimlari[adimNo];
   const git = (fark: number) => {
     const s = talimatSiralari[Math.max(0, Math.min(talimatSiralari.length - 1, adimNo + fark))];
     if (s !== undefined) aktifYaz(s);
@@ -158,14 +209,56 @@ function StudyoGovdesi({ yazabilir, urunId, opNo, revizyonId, talimat, kapat, ka
     if (k === null) return;
     yaz({ kamera: { yatay: Math.max(-7, Math.min(7, k.yatay)), dikey: Math.max(-0.2, Math.min(1.5, k.dikey)), uzaklik: Math.max(10, Math.min(50000, k.uzaklik)) } });
   };
-  const sahneyiKaydet = () => {
-    if (modelId === null) return;
-    hataYaz(null);
-    kaydet.mutateAsync({ opNo, talimatSurum: talimat.surum, okunanSahneSurum: kayitliSurum, modelRevizyonId: modelId, adimlar: kayda })
-      .then(() => { bildir('tamam', `OP ${String(opNo)} sahnesi kaydedildi (sürüm ${String((kayitliSurum ?? 0) + 1)}). Bu talimat sürümünü alan emirlerde görünür.`); kapat(); })
-      .catch((h: unknown) => { hataYaz(hataIletisi(h, 'Sahne kaydedilemedi.')); });
+  // Metin ve kontrol: adım eklenir, silinir ya da taşınırsa hareket adımın anahtarıyla gider; silinen adımın hareketi uyarıyla düşer.
+  const metinDegistir = (yeni: AdimTaslagi[]) => {
+    const eski = taslakAdimlari.map((a) => a.anahtar);
+    const anahtarlar = yeni.map((a) => a.anahtar);
+    if (eski.join() !== anahtarlar.join()) {
+      const r = adimlariYenidenSirala(adimlar, eski, anahtarlar);
+      adimlarYaz(r.adimlar);
+      gecmisYaz([]);
+      if (!talimatSiralari.slice(0, anahtarlar.length).includes(aktif) || !anahtarlar.includes(eski[aktif - 1] ?? '')) aktifYaz(1);
+      else aktifYaz(anahtarlar.indexOf(eski[aktif - 1] ?? '') + 1);
+      metinUyariYaz(r.dusen > 0 ? `Silinen ${String(r.dusen)} adımın 3B hareketi kaldırıldı.` : null);
+    }
+    taslakAdimlariYaz(yeni);
+    kirliYaz(true);
   };
-
+  const metinEksikleri = adimEksikleri(taslakAdimlari);
+  const kaydetNedeni = baskaTaslak !== undefined ? `Açık talimat taslağı ${baskaTaslak === null ? 'ilk' : `${String(baskaTaslak)}.`} sürümden açılmış; önce o taslağı talimat düzenleyicisinde yayınlayın ya da silin.`
+    : eksik ?? metinEksikleri[0] ?? (taslakAdimlari.length === 0 ? 'Talimatta en az bir adım olmalı.' : null);
+  const taslagiKaydet = () => {
+    hataYaz(null);
+    const sahne = modelId !== null && kayda.length > 0 ? { modelRevizyonId: modelId, adimlar: kayda } : null;
+    talimatKomutu.mutateAsync({ ad: 'talimat-taslak-kaydet', govde: { opNo, okunanSurum: talimat.surum, taslakSurum, adimlar: taslakAdimlari.map(girdiyeCevir), sahne } })
+      .then((c) => {
+        taslakSurumYaz(c.taslak?.surum ?? null);
+        kirliYaz(false);
+        kayitAniYaz(c.taslak?.yazma ?? null);
+        sonucYaz({ tamam: true, ileti: 'Taslak kaydedildi: metin, medya ve 3B hareketler birlikte. Emirlere yayınlanınca geçer.' });
+      })
+      .catch((h: unknown) => { hataYaz(hataIletisi(h, 'Taslak kaydedilemedi.')); });
+  };
+  const yayinla = () => {
+    if (taslakSurum === null) return;
+    talimatKomutu.mutateAsync({ ad: 'talimat-yayinla', govde: { opNo, taslakSurum } })
+      .then((c) => {
+        void istemci.invalidateQueries({ queryKey: sahneAnahtarlari.sahneler(urunId, opNo, revizyonId) });
+        kirliYaz(false);
+        bildir('tamam', `OP ${String(opNo)} talimatı ${String(c.surumler[0]?.surum ?? talimat.surum + 1)}. sürüm olarak yayınlandı; sahnesi bu sürümle emirlere gider.`);
+        kapat();
+      })
+      .catch((h: unknown) => { yayinYaz(false); hataYaz(hataIletisi(h, 'Talimat yayınlanamadı.')); });
+  };
+  // Sahneden alınan resim ve video yüklenir ve taslağın bu adımına eklenir; kayıt "Taslağı kaydet" iledir.
+  const medyaKoy = async (blob: Blob, ad: string, tur: 'resim' | 'video'): Promise<string> => {
+    const ozet = await dosyaYukle(new Uint8Array(await blob.arrayBuffer()), () => {});
+    const r = medyaEkle(taslakAdimlari, adimNo, { ozet, ad, tur, boyut: blob.size });
+    if ('hata' in r) throw new Error(r.hata);
+    taslakAdimlariYaz(r);
+    kirliYaz(true);
+    return `${tur === 'resim' ? 'Resim' : 'Video'} ${String(adimNo + 1)}. adıma eklendi (${String(r[adimNo]?.medya.length ?? 0)} / ${String(AZAMI_ADIM_MEDYASI)}); Taslağı kaydet ile kaydedilir.`;
+  };
   // Video adımın bir turudur (hareket + bekleme); kayıt sırasında sahne baştan oynar. Video talimat taslağına gider, sahne kaydını beklemez.
   const videoNedeni = !videoDesteklenirMi() ? 'Bu tarayıcı MP4 video kaydedemiyor; Chrome ya da Edge ile deneyin.'
     : !tuvalVar ? 'Model açılınca video kaydedilir.'
@@ -180,15 +273,7 @@ function StudyoGovdesi({ yazabilir, urunId, opNo, revizyonId, talimat, kapat, ka
     (async () => {
       const blob = await tuvalKaydet(tuval, donguSuresi(hareket) * 1000);
       videoYaz('yukleme');
-      const ozet = await dosyaYukle(new Uint8Array(await blob.arrayBuffer()), () => {});
-      const liste = await istemci.fetchQuery({
-        queryKey: talimatAnahtarlari.talimat(urunId, opNo, revizyonId), staleTime: 0,
-        queryFn: () => api.get<TalimatlarCevabi>(talimatYolu(urunId, opNo, revizyonId)),
-      });
-      const t = videoluTaslak(liste, talimat.surum, adimNo, opNo, { ozet, ad: `OP${String(opNo)}-adim${String(adimNo + 1)}-3b.mp4` });
-      if ('hata' in t) throw new Error(t.hata);
-      await talimatKomutu.mutateAsync(t.komut);
-      bildir('tamam', `Video ${String(adimNo + 1)}. adıma eklendi (talimat taslağı). Talimat yayınlanınca emre geçer; yeni sürümde sahneyi bir kez kaydedin.`);
+      sonucYaz({ tamam: true, ileti: await medyaKoy(blob, `OP${String(opNo)}-adim${String(adimNo + 1)}-3b.mp4`, 'video') });
     })().catch((h: unknown) => { hataYaz(hataIletisi(h, 'Video eklenemedi.')); }).finally(() => { videoYaz('yok'); });
   };
 
@@ -201,15 +286,7 @@ function StudyoGovdesi({ yazabilir, urunId, opNo, revizyonId, talimat, kapat, ka
     resimYaz('yukleme');
     (async () => {
       const blob = await tuvalResmi(tuval);
-      const ozet = await dosyaYukle(new Uint8Array(await blob.arrayBuffer()), () => {});
-      const liste = await istemci.fetchQuery({
-        queryKey: talimatAnahtarlari.talimat(urunId, opNo, revizyonId), staleTime: 0,
-        queryFn: () => api.get<TalimatlarCevabi>(talimatYolu(urunId, opNo, revizyonId)),
-      });
-      const t = medyaliTaslak(liste, talimat.surum, adimNo, opNo, { ozet, ad: `OP${String(opNo)}-adim${String(adimNo + 1)}-3b.png` }, 'resim');
-      if ('hata' in t) throw new Error(t.hata);
-      await talimatKomutu.mutateAsync(t.komut);
-      sonucYaz({ tamam: true, ileti: `Resim ${String(adimNo + 1)}. adıma eklendi (talimat taslağı). Kaldırmak için talimat düzenleyicisini açın.` });
+      sonucYaz({ tamam: true, ileti: await medyaKoy(blob, `OP${String(opNo)}-adim${String(adimNo + 1)}-3b.png`, 'resim') });
     })().catch((h: unknown) => { sonucYaz({ tamam: false, ileti: hataIletisi(h, 'Resim eklenemedi.') }); }).finally(() => { resimYaz('yok'); });
   };
 
@@ -247,7 +324,12 @@ function StudyoGovdesi({ yazabilir, urunId, opNo, revizyonId, talimat, kapat, ka
     komutYaz('');
   };
 
-  const durum = [kayitliSurum === null ? 'kayıtlı sahne yok' : `sahne sürüm ${String(kayitliSurum)}`, kirli ? 'kaydedilmemiş değişiklik var' : null].filter(Boolean).join(' · ');
+  const saat = (iso: string) => new Date(iso).toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' });
+  const durum = [
+    baskaTaslak !== undefined ? `başka taslak açık (${baskaTaslak === null ? 'ilk' : `${String(baskaTaslak)}.`} sürümden); yayındaki ${String(talimat.surum)}. sürüm gösteriliyor`
+      : taslakSurum === null ? `taslak yok, yayındaki ${String(talimat.surum)}. sürümden` : `taslak${kayitAni === null ? '' : ` ${saat(kayitAni)}`}`,
+    kirli ? 'kaydedilmemiş değişiklik var' : null,
+  ].filter(Boolean).join(' · ');
   return (
     <div className={yazabilir ? 'tc-sh-studyo' : 'tc-sh-studyo tc-sh-salt'}>
       <div className="tc-sh-ust">
@@ -257,7 +339,7 @@ function StudyoGovdesi({ yazabilir, urunId, opNo, revizyonId, talimat, kapat, ka
               secenekler={modeller.map((m) => ({ deger: String(m.revizyonId), baslik: `${m.belgeAdi} · rev ${m.revKodu ?? m.harf}` }))} />
             : <p className="tc-sh-not">{modelHatasi ?? 'Bu ürünün Belge Merkezi\'nde yayında 3B modeli yok. Önce montaj STEP dosyasını ürüne bağlayın.'}</p>}
         </div>
-        <p className="tc-sh-not">{oncekidenMi ? `Sürüm ${String(talimat.surum)} için sahne yok; önceki sürümün sahnesinden başlandı. ${durum}` : durum}</p>
+        <p className="tc-sh-not" role="status">{oncekidenMi ? `Sürüm ${String(talimat.surum)} için sahne yok; önceki sürümün sahnesinden başlandı. ${durum}` : durum}</p>
         <div className="tc-sh-duzen tc-sh-araclar">
           <Dugme simge="bolt" disabled={parcaSayisi === 0} onClick={oner}>Sırayı ve yönü öner</Dugme>
           {talimat.koken !== null && (
@@ -285,7 +367,23 @@ function StudyoGovdesi({ yazabilir, urunId, opNo, revizyonId, talimat, kapat, ka
         )}
       </div>
 
-      <div className="tc-sh-govde">
+      <div className="tc-sh-sekmeler" role="tablist" aria-label="Stüdyo bölümleri">
+        <button type="button" role="tab" id="tc-sh-sekme-3b" aria-controls="tc-sh-bolum-3b" aria-selected={sekme === '3b'} onClick={() => { sekmeYaz('3b'); }}>
+          <Simge ad="cube" boyut="k" />3B hareket
+        </button>
+        <button type="button" role="tab" id="tc-sh-sekme-metin" aria-controls="tc-sh-bolum-metin" aria-selected={sekme === 'metin'} onClick={() => { sekmeYaz('metin'); }}>
+          <Simge ad="edit" boyut="k" />{`Metin ve kontrol${metinEksikleri.length > 0 ? ' (eksik var)' : ''}`}
+        </button>
+      </div>
+
+      {sekme === 'metin' && (
+        <div className="tc-sh-metin" role="tabpanel" id="tc-sh-bolum-metin" aria-labelledby="tc-sh-sekme-metin">
+          <p className="tc-sh-hata" role="status">{metinUyari ?? ''}</p>
+          <AdimDuzenleyici adimlar={taslakAdimlari} degistir={metinDegistir} kapali={!yazabilir} />
+        </div>
+      )}
+
+      <div className="tc-sh-govde" role="tabpanel" id="tc-sh-bolum-3b" aria-labelledby="tc-sh-sekme-3b" hidden={sekme !== '3b'}>
         <div className="tc-sh-sol">
           <div className="tc-sh-kutu">
             {modelId === null ? <div className="tc-sh-sahne"><DurumKutusu durum="bos" mesaj="Model seçilince sahne açılır." /></div>
@@ -300,7 +398,7 @@ function StudyoGovdesi({ yazabilir, urunId, opNo, revizyonId, talimat, kapat, ka
                         denetimAlici={(d) => { denetim.current = d; tuvalVarYaz(d !== null); }} />
                     </Suspense>
                   )}
-            <div className="tc-sh-ust-yazi"><b>{`Adım ${String(adimNo + 1)} / ${String(talimatSiralari.length)}`}</b>{talimatAdimi ? ` · ${talimatAdimi.baslik}` : ''}</div>
+            <div className="tc-sh-ust-yazi"><b>{`Adım ${String(adimNo + 1)} / ${String(talimatSiralari.length)}`}</b>{talimatAdimi && talimatAdimi.baslik.trim() !== '' ? ` · ${talimatAdimi.baslik}` : ''}</div>
             <div className="tc-sh-alt-yazi">
               <Dugme simge={oynuyor ? 'pause' : 'play'} onClick={() => { oynuyorYaz(!oynuyor); }}>{oynuyor ? 'Durdur' : 'Oynat'}</Dugme>
               <Dugme simge="rotate" onClick={() => { yenidenYaz((n) => n + 1); oynuyorYaz(true); }}>Yeniden</Dugme>
@@ -333,14 +431,15 @@ function StudyoGovdesi({ yazabilir, urunId, opNo, revizyonId, talimat, kapat, ka
             )}
           </div>
           <div ref={seritRef} className="tc-sh-serit" role="list" aria-label="Talimat adımları">
-            {talimat.adimlar.map((t, i) => {
-              const h = adimlar.find((a) => a.sira === t.sira)?.hareket ?? null;
+            {taslakAdimlari.map((t, i) => {
+              const sira = i + 1;
+              const h = adimlar.find((a) => a.sira === sira)?.hareket ?? null;
               const n = h?.parcalar.length ?? 0;
               return (
-                <div key={t.sira} role="listitem" className="tc-sh-kart-yeri">
-                  <button type="button" className="tc-sh-kart" aria-current={t.sira === aktif} onClick={() => { aktifYaz(t.sira); }}>
+                <div key={t.anahtar} role="listitem" className="tc-sh-kart-yeri">
+                  <button type="button" className="tc-sh-kart" aria-current={sira === aktif} onClick={() => { aktifYaz(sira); }}>
                     <span className="tc-sh-kart-no"><span>{`ADIM ${String(i + 1)}`}</span>{h && n > 0 && <span>{`${sayi(h.sureSn)} sn`}</span>}</span>
-                    <span className="tc-sh-kart-ad">{t.baslik}</span>
+                    <span className="tc-sh-kart-ad">{t.baslik.trim() === '' ? 'Başlıksız adım' : t.baslik}</span>
                     <span className="tc-sh-kart-alt"><Simge ad="cube" boyut="k" />{n > 0 && h ? `${String(n)} parça · ${h.yon}` : 'hareket yok'}</span>
                   </button>
                 </div>
@@ -393,10 +492,11 @@ function StudyoGovdesi({ yazabilir, urunId, opNo, revizyonId, talimat, kapat, ka
                     <span>{`${e.toUpperCase()} mm`}</span>
                     <input type="text" inputMode="decimal" disabled={adimSecili.length === 0} defaultValue={ozet[e] === null ? '' : mmYazi(ozet[e])}
                       placeholder={adimSecili.length > 1 && ozet[e] === null ? 'karışık' : ''}
-                      onBlur={(o) => { eksenYaz(e, o.target.value); }} onKeyDown={(o) => { if (o.key === 'Enter') eksenYaz(e, o.currentTarget.value); }} />
+                      onBlur={(o) => { eksenYaz(e, o.target); }} onKeyDown={(o) => { if (o.key === 'Enter') eksenYaz(e, o.currentTarget); }} />
                   </label>
                 ))}
               </div>
+              <p className={eksenIleti?.tamam === false ? 'tc-sh-hata' : 'tc-sh-not'} role="status">{eksenIleti?.ileti ?? ''}</p>
               <span className="tc-sh-not">Yazılan değer seçili bütün parçalara gider; "karışık" alana dokunulmazsa korunur. Parça yerinden bu noktaya gelir.</span>
             </div>
           )}
@@ -429,32 +529,40 @@ function StudyoGovdesi({ yazabilir, urunId, opNo, revizyonId, talimat, kapat, ka
           <div className="tc-sh-alan">
             <span>Adım videosu</span>
             <Dugme simge="camera" disabled={videoNedeni !== null || video !== 'yok'} yukleniyor={video !== 'yok'} onClick={videoKaydet}>
-              {video === 'kayit' ? 'Kaydediliyor…' : video === 'yukleme' ? 'Yükleniyor…' : 'Videoyu kaydet, talimata ekle'}
+              {video === 'kayit' ? 'Kaydediliyor…' : video === 'yukleme' ? 'Yükleniyor…' : 'Video al, adıma ekle'}
             </Dugme>
-            <span className="tc-sh-not">{videoNedeni ?? 'Zayıf terminal için: adımın bir turu MP4 olarak talimat taslağına eklenir.'}</span>
+            <span className="tc-sh-not">{videoNedeni ?? 'Zayıf terminal için: adımın bir turu MP4 olarak taslağın bu adımına eklenir.'}</span>
           </div>
           <div className="tc-sh-araclar">
             <Dugme simge="chev-left" disabled={adimNo <= 0} onClick={() => { git(-1); }}>Önceki adım</Dugme>
             <Dugme simge="chev-right" disabled={adimNo >= talimatSiralari.length - 1} onClick={() => { git(1); }}>Sonraki adım</Dugme>
           </div>
-          {talimatAdimi && <p className="tc-sh-not">{`Kontrol noktası ve metin talimatta kalır: ${talimatAdimi.metin ?? 'metin yok'}`}</p>}
+          {talimatAdimi && <p className="tc-sh-not">{`Metin: ${talimatAdimi.metin.trim() === '' ? 'yok' : talimatAdimi.metin} · Metin ve kontrol sekmesinden değişir.`}</p>}
         </aside>
       </div>
 
       <div className="tc-sh-alt">
-        {eksik !== null && <p className="tc-sh-hata" role="alert">{eksik}</p>}
-        {hata !== null && <p className="tc-sh-hata" role="alert">{hata}</p>}
-        {yazabilir && <p className="tc-sh-not tc-sh-dar">Sahne telefonda yalnız izlenir; düzenleme masaüstündedir.</p>}
-        <div className="tc-sh-araclar tc-sh-sag">
-          <Dugme onClick={kapat}>Kapat</Dugme>
-          <span className="tc-sh-duzen">
-            <Dugme tur="birincil" simge="check" disabled={modelId === null || eksik !== null || kayda.length === 0 || !kirli} yukleniyor={kaydet.isPending} onClick={sahneyiKaydet}>
-              {`Sahneyi kaydet (sürüm ${String((kayitliSurum ?? 0) + 1)})`}
-            </Dugme>
-          </span>
-        </div>
-        {kayda.length === 0 && <p className="tc-sh-not tc-sh-duzen">Kaydetmek için en az bir adıma parça bağlayın.</p>}
+        {yazabilir && <p className="tc-sh-not tc-sh-dar">3B hareket telefonda yalnız izlenir; metin, kontrol ve medya burada da düzenlenir.</p>}
+        {yazabilir && kayda.length === 0 && <p className="tc-sh-not tc-sh-duzen">3B hareketi olmayan taslak sahnesiz kaydedilir.</p>}
       </div>
+      {altYeri && createPortal(<>
+        {hata !== null && <p className="tc-sh-hata" role="alert">{hata}</p>}
+        {yazabilir && kaydetNedeni !== null && <p className="tc-sh-hata" role="alert">{kaydetNedeni}</p>}
+        <div className="tc-sh-araclar tc-sh-sag">
+          <Dugme onClick={() => { if (kirli) hataYaz('Kaydedilmemiş değişiklik var: önce Taslağı kaydet ya da pencerenin kapatma düğmesiyle kaydetmeden çıkın.'); else kapat(); }}>Kapat</Dugme>
+          {yazabilir && (
+            <>
+              <Dugme simge="upload" disabled={taslakSurum === null || kirli || talimatKomutu.isPending} yukleniyor={yayin}
+                title={taslakSurum === null ? 'Önce taslağı kaydedin' : kirli ? 'Önce değişiklikleri kaydedin' : undefined} onClick={() => { yayinYaz(true); yayinla(); }}>
+                Yayınla
+              </Dugme>
+              <Dugme tur="birincil" simge="check" disabled={kaydetNedeni !== null || !kirli || talimatKomutu.isPending} yukleniyor={talimatKomutu.isPending && !yayin} onClick={taslagiKaydet}>
+                Taslağı kaydet
+              </Dugme>
+            </>
+          )}
+        </div>
+      </>, altYeri)}
     </div>
   );
 }

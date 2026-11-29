@@ -1,8 +1,7 @@
-import type { TalimatlarCevabi } from '#paylasilan/sozlesme/rota.ts';
-import { AZAMI_ADIM_MEDYASI, girdiyeCevir, taslagaCevir } from '../sartnameler/kurallar.ts';
-import type { TalimatKomutu } from '../sartnameler/veri.ts';
+import type { TalimatMedyasi } from '#paylasilan/sozlesme/rota.ts';
+import { AZAMI_ADIM_MEDYASI, type AdimTaslagi } from '../sartnameler/kurallar.ts';
 
-// Adım videosu (3209 a): sahne tarayıcıda bir tur oynatılıp MP4 kaydedilir ve talimat taslağının o adımına video medyası olarak eklenir.
+// Adım videosu (3209 a): sahne tarayıcıda bir tur oynatılıp MP4 kaydedilir ve stüdyodaki taslağın o adımına video medyası olarak eklenir.
 // Sunucu talimat videosunu yalnız MP4 olarak kabul eder; tarayıcı MP4 kaydedemiyorsa düğme nedeniyle kapalıdır (WebM yüklenmez).
 
 export const VIDEO_TURU = 'video/mp4';
@@ -25,35 +24,17 @@ export function tuvalKaydet(tuval: HTMLCanvasElement, sureMs: number): Promise<B
   });
 }
 
-// Videonun ekleneceği taslak: açık taslak yoksa yayındaki sürümden yeni taslak. Açık taslak bu sürümden açılmamışsa ya da adım sayısı
-// değiştiyse hangi adıma ekleneceği belli değildir: null döner, kullanıcı videoyu talimat düzenleyicisinden ekler.
-export const videoluTaslak = (
-  liste: TalimatlarCevabi, talimatSurum: number, adimNo: number, opNo: number, medya: { ozet: string; ad: string },
-): { komut: TalimatKomutu } | { hata: string } => medyaliTaslak(liste, talimatSurum, adimNo, opNo, medya, 'video');
-
-// 3846: sahneden alınan resim de aynı yolla taslağın adımına eklenir.
-export function medyaliTaslak(
-  liste: TalimatlarCevabi, talimatSurum: number, adimNo: number, opNo: number, medya: { ozet: string; ad: string }, tur: 'resim' | 'video',
-): { komut: TalimatKomutu } | { hata: string } {
-  const son = liste.surumler[0] ?? null;
-  if (son === null || son.surum !== talimatSurum) return { hata: 'Bu arada talimatın yeni sürümü yayınlandı; stüdyoyu kapatıp yeniden açın.' };
-  const taslak = liste.taslak;
-  if (taslak !== null && (taslak.tabanSurum !== talimatSurum || taslak.adimlar.length !== son.adimlar.length)) {
-    return { hata: `Açık talimat taslağı bu sürümden farklı; ${tur === 'video' ? 'videoyu' : 'resmi'} talimat düzenleyicisinden ekleyin.` };
-  }
-  const adimlar = (taslak ?? son).adimlar.map(taslagaCevir);
+// 3846 1b: sahneden alınan resim ve video stüdyonun taslak adımına eklenir; "Taslağı kaydet" ile metin ve sahneyle birlikte gider.
+// Adım başına medya sınırı talimat düzenleyicisiyle aynıdır; aynı dosya ikinci kez eklenmez.
+export function medyaEkle(adimlar: readonly AdimTaslagi[], adimNo: number, medya: TalimatMedyasi): AdimTaslagi[] | { hata: string } {
   const hedef = adimlar[adimNo];
   if (hedef === undefined) return { hata: 'Adım talimatta bulunamadı.' };
-  if (hedef.medya.length >= AZAMI_ADIM_MEDYASI) return { hata: `Bu adımda en çok ${String(AZAMI_ADIM_MEDYASI)} resim ya da video olur; birini talimattan kaldırın.` };
-  if (!hedef.medya.some((m) => m.ozet === medya.ozet)) hedef.medya = [...hedef.medya, { ...medya, tur, boyut: 1 }];
-  return {
-    komut: {
-      ad: 'talimat-taslak-kaydet',
-      govde: { opNo, okunanSurum: son.surum, taslakSurum: taslak?.surum ?? null, adimlar: adimlar.map(girdiyeCevir) },
-    },
-  };
+  if (hedef.medya.some((m) => m.ozet === medya.ozet)) return [...adimlar];
+  if (hedef.medya.length >= AZAMI_ADIM_MEDYASI) return { hata: `Bu adımda en çok ${String(AZAMI_ADIM_MEDYASI)} resim ya da video olur; birini Metin ve kontrol sekmesinden kaldırın.` };
+  return adimlar.map((a, i) => (i === adimNo ? { ...a, medya: [...a.medya, medya] } : a));
 }
 
+// 3846: sahnenin o anki görüntüsü (patlatma ve açı dahil) PNG olarak.
 export function tuvalResmi(tuval: HTMLCanvasElement): Promise<Blob> {
   return new Promise((coz, reddet) => {
     tuval.toBlob((b) => { if (b) coz(b); else reddet(new Error('Sahnenin resmi alınamadı.')); }, 'image/png');

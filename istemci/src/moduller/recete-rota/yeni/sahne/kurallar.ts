@@ -188,3 +188,19 @@ export function kaymaOzeti(h: SahneHareketi, secili: readonly number[]): Record<
 }
 
 export const parcaParcaMi = (h: SahneHareketi): boolean => (h.kaymalar?.length ?? 0) > 0;
+
+/* ---------------- taslak adımlarıyla sahne (3846 1b) ---------------- */
+
+// Metin ve kontrol sekmesinde adım eklenince, silinince ya da taşınınca hareket adımın anahtarıyla gider (sahne sırası adım sırasıdır).
+// Silinen adımın hareketi düşer; kaç adımın hareketi düştüğü uyarı için döner.
+export function adimlariYenidenSirala(
+  adimlar: readonly SahneAdimi[], eskiAnahtarlar: readonly string[], yeniAnahtarlar: readonly string[],
+): { adimlar: SahneAdimi[]; dusen: number } {
+  let dusen = 0;
+  const yeni = adimlar.flatMap((a) => {
+    const i = yeniAnahtarlar.indexOf(eskiAnahtarlar[a.sira - 1] ?? '');
+    if (i < 0) { if (a.hareket.parcalar.length > 0) dusen += 1; return []; }
+    return [{ ...a, sira: i + 1 }];
+  });
+  return { adimlar: yeni.sort((x, y) => x.sira - y.sira), dusen };
+}
