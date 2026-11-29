@@ -14,7 +14,7 @@ const satir = (id: number, x: Partial<AcikSiparisSatiri>): AcikSiparisSatiri => 
 });
 const SATIRLAR = [
   satir(1, { kalemAdi: 'Çelik mil Ø20', tedarikciAdi: 'Deneme Çelik', uretimEmriId: 7, emirNo: 'UE-2026-0007', projeId: 3, projeAdi: 'Deneme Işık Projesi' }),
-  satir(2, { kalemAdi: 'Pul M8', tedarikciAdi: 'Deneme Bağlantı' }),
+  satir(2, { kalemAdi: 'Pul M8', tedarikciAdi: 'Deneme Bağlantı', beklenenTeslim: '2026-12-10' }),
   satir(3, { kalemAdi: 'Kaplama hizmeti', malzemeTur: 'hizmet', isEmriId: 31, tedarikciAdi: 'Deneme Fasoncu', uretimEmriId: 8, emirNo: 'UE-2026-0008', projeId: 3, projeAdi: 'Deneme Işık Projesi' }),
 ];
 const idler = (metin: string) => acikSiparisAra(SATIRLAR, metin).map((x) => x.id);
@@ -65,6 +65,10 @@ describe('mal kabul ekranında açık sipariş araması', () => {
     expect(within(tablo).getByRole('columnheader', { name: 'Sipariş' }).classList.contains('tc-tablo-sabit-sol')).toBe(true);
     expect(within(tablo).getByText('Fason dönüşü').closest('td')?.getAttribute('data-baslik')).toBe('Hizmet');
     expect(within(tablo).getAllByRole('button', { name: 'Seç' })[0]?.closest('td')?.classList.contains('tc-tablo-sabit-sag')).toBe(true);
+    // 3878: beklenen tarih gün.ay.yıl; malzeme satırının Hizmet hücresi "Girilmemiş" değil, çizgidir.
+    const pul = within(tablo).getByText('Pul M8').closest('tr');
+    expect(pul?.querySelector('td[data-baslik="Beklenen"]')?.textContent).toBe('10.12.2026');
+    expect(pul?.querySelector('td[data-baslik="Hizmet"]')?.textContent).toBe('—');
 
     const kutu = screen.getByLabelText('Açık siparişlerde ara');
     fireEvent.change(kutu, { target: { value: 'fasoncu' } });
