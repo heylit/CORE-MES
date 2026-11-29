@@ -34,7 +34,10 @@ const adimPaneli = async (ad = 'OP 10 Tornalama', duzenle = true) => {
   const dugme = within(bolge).queryByRole('button', { name: 'Düzenle' });
   if (duzenle && dugme) fireEvent.click(dugme);
   fireEvent.click((await within(bolge).findAllByRole('button', { name: ad }))[0]!);
-  return within(bolge).getByRole('complementary', { name: 'Düzenleme paneli' });
+  const panel = within(bolge).getByRole('complementary', { name: 'Düzenleme paneli' });
+  // 3844 a: çıktı alanı Malzeme sekmesindedir.
+  fireEvent.click(within(panel).getByRole('tab', { name: /^Malzeme/ }));
+  return panel;
 };
 const ara = (panel: HTMLElement, metin: string) => {
   const kutu = within(panel).getByLabelText('Çıktı malzemesi');

@@ -1,8 +1,9 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useState, type KeyboardEvent, type ReactNode } from 'react';
 import type { SekmeAnahtari } from '../sekmeler.ts';
 import type { RrYetkisi } from '../yetki.ts';
 import { sayi } from '../bicim.ts';
 import { AramaliSecim, Simge, type AramaliSecenek } from '../../../../ortak/arayuz/index.ts';
+import type { SimgeAdi } from '../../../../ortak/tasarim/simgeler.ts';
 import { sayiGirisi, type Adim, type Bagimlilik } from './kurallar.ts';
 import type { Haritalar, RotaDuzeni } from './useRotaDuzeni.ts';
 
@@ -164,31 +165,55 @@ export function Bolme({ baslik, children, ek }: { baslik: ReactNode; children: R
   );
 }
 
-// Adım panelinin katlanır bölümü (3320-2 a): kapalıyken başlıkta tek satır özet görünür; içerik DOM'da kalır (yerel girişler kaybolmaz)
-// ama gizlidir. Açık ya da kapalı olması kullanıcının tarayıcısında bölüm başına saklanır.
+// Adım panelinin bölümleri sekmedir (3844 a): aynı anda tek bölüm görünür, panel aşağı uzamaz. Gizli sekmenin içeriği DOM'da kalır
+// (yerel girişler ve yazılmamış talimat kaybolmaz). Seçilen sekme kullanıcının tarayıcısında saklanır ve adım değişince korunur.
 export type KatAnahtari = 'op' | 'mz' | 'ak' | 'ay' | 'bg';
-const KAT_VARSAYILAN: Record<KatAnahtari, boolean> = { op: true, mz: true, ak: false, ay: false, bg: false };
-export function useKatlar() {
-  const [acik, setAcik] = useState<Record<KatAnahtari, boolean>>(() => {
-    const k = Object.keys(KAT_VARSAYILAN) as KatAnahtari[];
-    return Object.fromEntries(k.map((x) => [x, tercihOku(`kat-${x}`, KAT_VARSAYILAN[x] ? '1' : '0') === '1'])) as Record<KatAnahtari, boolean>;
-  });
-  const ayarla = (k: KatAnahtari, v: boolean) => { setAcik((o) => ({ ...o, [k]: v })); tercihYaz(`kat-${k}`, v ? '1' : '0'); };
-  return { acik, ayarla };
+const KATLAR: readonly KatAnahtari[] = ['op', 'mz', 'ak', 'ay', 'bg'];
+const katMi = (v: string): v is KatAnahtari => (KATLAR as readonly string[]).includes(v);
+export function useAdimSekmesi() {
+  const [sekme, setSekme] = useState<KatAnahtari>(() => { const v = tercihOku('adim-sekme', 'op'); return katMi(v) ? v : 'op'; });
+  const sec = (k: KatAnahtari) => { setSekme(k); tercihYaz('adim-sekme', k); };
+  return { sekme, sec };
 }
-export function KatBolme({ k, baslik, ozet, rozet, acik, ayarla, children }: {
-  k: KatAnahtari; baslik: string; ozet: string; rozet?: string | null; acik: boolean; ayarla: (k: KatAnahtari, v: boolean) => void; children: ReactNode;
-}) {
-  const icId = `tc-rr1-kat-${k}`;
+export interface AdimSekmesi {
+  k: KatAnahtari; baslik: string; kisa: string; simge: SimgeAdi; ozet: string;
+  // Sekmedeki kayıt sayısı (giren, şartname); bilinmiyorsa null, sayılmıyorsa yok.
+  sayi?: number | null;
+  // Gizli sekmede gözden kaçmaması gereken eksik ya da uyarı; nokta olarak görünür, ekran okuyucuya metin olarak okunur.
+  uyari?: string | null;
+  icerik: ReactNode;
+}
+export function AdimSekmeleri({ sekmeler, secili, sec }: { sekmeler: AdimSekmesi[]; secili: KatAnahtari; sec: (k: KatAnahtari) => void }) {
+  const tus = (e: KeyboardEvent<HTMLButtonElement>, i: number) => {
+    const n = sekmeler.length;
+    const j = e.key === 'ArrowRight' ? (i + 1) % n : e.key === 'ArrowLeft' ? (i + n - 1) % n : e.key === 'Home' ? 0 : e.key === 'End' ? n - 1 : null;
+    const hedef = j === null ? undefined : sekmeler[j];
+    if (!hedef) return;
+    e.preventDefault();
+    sec(hedef.k);
+    document.getElementById(`tc-rr1-sekme-${hedef.k}`)?.focus();
+  };
   return (
-    <section className={`tc-rr1-kat${acik ? ' tc-rr1-kat-acik' : ''}`} data-kat={k}>
-      <button type="button" className="tc-rr1-kat-bas" aria-expanded={acik} aria-controls={icId} onClick={() => { ayarla(k, !acik); }}>
-        <span className="tc-rr1-kat-ad"><h3>{baslik}</h3>{rozet && <span className="tc-rr1-kat-rozet">{rozet}</span>}</span>
-        {!acik && <span className="tc-rr1-kat-oz">{ozet}</span>}
-        <Simge ad="chev-right" boyut="k" />
-      </button>
-      <div id={icId} className="tc-rr1-kat-ic" hidden={!acik}>{children}</div>
-    </section>
+    <>
+      <div className="tc-rr1-sekmeler" role="tablist" aria-label="Adım bölümleri">
+        {sekmeler.map((x, i) => (
+          <button key={x.k} type="button" role="tab" id={`tc-rr1-sekme-${x.k}`} aria-controls={`tc-rr1-kat-${x.k}`} aria-selected={x.k === secili}
+            tabIndex={x.k === secili ? 0 : -1} className={`tc-rr1-sekme${x.k === secili ? ' tc-rr1-sekme-on' : ''}`} data-kat={x.k} title={x.ozet}
+            aria-label={`${x.baslik}${x.sayi === undefined || x.sayi === null ? '' : `, ${String(x.sayi)}`}${x.uyari ? `, dikkat: ${x.uyari}` : ''}`}
+            onClick={() => { sec(x.k); }} onKeyDown={(e) => { tus(e, i); }}>
+            <Simge ad={x.simge} boyut="k" />
+            <span className="tc-rr1-sekme-uzun">{x.baslik}</span><span className="tc-rr1-sekme-kisa">{x.kisa}</span>
+            {x.sayi !== undefined && <span className="tc-rr1-sekme-say">{x.sayi === null ? '—' : String(x.sayi)}</span>}
+            {x.uyari && <span className="tc-rr1-sekme-uyari" title={x.uyari} />}
+          </button>
+        ))}
+      </div>
+      {sekmeler.map((x) => (
+        <div key={x.k} role="tabpanel" id={`tc-rr1-kat-${x.k}`} aria-labelledby={`tc-rr1-sekme-${x.k}`} className="tc-rr1-kat-ic" hidden={x.k !== secili}>
+          {x.icerik}
+        </div>
+      ))}
+    </>
   );
 }
 

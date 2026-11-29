@@ -30,7 +30,10 @@ const adimPaneli = async () => {
   const duzenle = within(bolge).queryByRole('button', { name: 'Düzenle' });
   if (duzenle) fireEvent.click(duzenle);
   fireEvent.click(await within(bolge).findByRole('button', { name: 'OP 10 Tornalama' }));
-  return { bolge, panel: within(bolge).getByRole('complementary', { name: 'Düzenleme paneli' }) };
+  const panel = within(bolge).getByRole('complementary', { name: 'Düzenleme paneli' });
+  // 3844 a: girenler Malzeme sekmesindedir.
+  fireEvent.click(within(panel).getByRole('tab', { name: /^Malzeme/ }));
+  return { bolge, panel };
 };
 const hizliEkle = async (panel: HTMLElement, kod: string) => {
   const ara = within(panel).getByLabelText('Giren malzeme');
