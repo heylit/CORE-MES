@@ -25,7 +25,7 @@ describe('kalite-merkezi örnek verisi', { timeout: 60_000 }, () => {
 
   test('gerekir zinciriyle 3 parça, 2 muayene (kabul ve ret), 1 uygunsuzluk ve ona bağlı DÖF girer; parça no malzeme kartının kodu', async () => {
     assert.deepEqual(await ornekVeriYukle(acik(), await liste(), secenek), { durum: 'yuklendi', moduller: ['kisiler', 'malzemeler', 'kalite-merkezi'] });
-    const { degisiklikler: kayitlar } = await acik().tx((db) => degisiklikler(db, 0));
+    const { degisiklikler: kayitlar } = await acik().tx((db) => degisiklikler(db, 0, true));
     const say = (k: string) => kayitlar.filter((d) => d.koleksiyon === k && d.govde !== null).length;
     assert.deepEqual([say('parca'), say('insp'), say('ncr'), say('capa')], [3, 2, 1, 1]);
     const milKodu = await acik().tx(async (db) => (await malzemeOzeti(db, (await ornekMalzemeNo(db, 'mil'))!))!.kod);
@@ -38,8 +38,8 @@ describe('kalite-merkezi örnek verisi', { timeout: 60_000 }, () => {
   });
 
   test('ikinci koşu bir şey yazmaz', async () => {
-    const once = (await acik().tx((db) => degisiklikler(db, 0))).surum;
+    const once = (await acik().tx((db) => degisiklikler(db, 0, true))).surum;
     assert.equal((await ornekVeriYukle(acik(), await liste(), secenek)).durum, 'yuklu');
-    assert.equal((await acik().tx((db) => degisiklikler(db, 0))).surum, once);
+    assert.equal((await acik().tx((db) => degisiklikler(db, 0, true))).surum, once);
   });
 });

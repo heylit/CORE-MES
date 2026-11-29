@@ -31,7 +31,7 @@ import {
 import {
   CIHAZ_KOLEKSIYONU, GECERSIZ_CIHAZ_ALANI, ILETILER, KM_DOSYA_SINIRI, KM_MODULU, ONAY_ALANI_HATASI, UYGUNSUZLUK_KAPALI, UYGUNSUZLUK_KOLEKSIYONU, geriYuklenecekler, ilkParcaBekleyenleri, izReddi, kaliteResmiUyarisi,
   HATALI_NCR_KAYNAGI, bindeMetni, ncrKarantinaMiktari, HATALI_NCR_TANIM_ONEKI, kaynakEmirBagi, ncrAcikMi, ncrKapanisMaddesi, olcumKapanisMaddesi, onayAlaniVarMi, onayDegeriGecerliMi, onayDegisiklikleri, onayiGeriAlinmis, onayliFormMu, onayliFormReddi, pinsiz, sunucuOnayi,
-  OLCU_ALETI_KAYIT_ADEDI, TEDARIKCI_ASKIDA, TEDARIKCI_KOLEKSIYONU, cihazGecerliMi, kalibrasyonAletKimligi, kalibrasyonCihazi, olcuAletleriListesi, kapanmisKayitMi, kaliteSatirlari, redToplami, serbestBirakanNcrMi, serbestBirakmaIstegi, serbestBirakmaPlani, serbestBirakmaSonucu, arsivDegisiyor, kaynakKoleksiyonuMu, onaylaSilinirMi, karantinaIstegi, yalnizArsivDegisiyor, yeniOlcumCihazlari, yoneticiKoleksiyonuMu,
+  OLCU_ALETI_KAYIT_ADEDI, TEDARIKCI_ASKIDA, TEDARIKCI_KOLEKSIYONU, cihazGecerliMi, kalibrasyonAletKimligi, kalibrasyonCihazi, olcuAletleriListesi, kapanmisKayitMi, kaliteSatirlari, redToplami, serbestBirakanNcrMi, serbestBirakmaIstegi, serbestBirakmaPlani, serbestBirakmaSonucu, arsivDegisiyor, kaynakKoleksiyonuMu, onaylaSilinirMi, karantinaIstegi, yalnizArsivDegisiyor, yeniOlcumCihazlari, yoneticiKoleksiyonuMu, yoneticiyeOkunurMu, degisiklikleriSuz,
 } from './kurallar.ts';
 import { TEDARIKCI_FIRMA_ALANI, tedarikciFirmaKimligi, tedarikciFirmalari, tedarikciFirmasiMi, tedarikciOnayDurumlari as onayDurumlari } from './kurallar.ts';
 import { hataliNcrGovdesi, numuneNcrGovdesi, numuneNcrKimligi, sonOlcumler } from './kurallar.ts';
@@ -56,10 +56,13 @@ type DenetimEki = (satirlar: readonly DenetimSecimi[]) => void;
 type Govde = Record<string, unknown>;
 type SerbestMiktarlar = NonNullable<KmOnaylaGovdesi['serbestMiktarlar']>;
 
-export async function degisiklikler(db: Db, sonra: number): Promise<KmDegisiklikCevabi> {
+export async function degisiklikler(db: Db, sonra: number, yonetici: boolean): Promise<KmDegisiklikCevabi> {
   const satirlar = await sorgular.degisiklikler(db, sonra);
   const surum = satirlar.length === 0 ? Math.max(sonra, await sorgular.sonSurum(db)) : satirlar[satirlar.length - 1]!.surum;
-  return { surum, degisiklikler: satirlar };
+  return { surum, degisiklikler: degisiklikleriSuz(satirlar, yonetici) };
+}
+export async function kisiDegisiklikleri(db: Db, kullanici: Kullanici, sonra: number): Promise<KmDegisiklikCevabi> {
+  return degisiklikler(db, sonra, await kisiBayrakliMi(db, kullanici.id));
 }
 
 // Uygulamanın girişi TMI oturumudur: kişi ve yönetici olup olmadığı. Rol verilecek kişilerin listesi yalnız yöneticiye gider
@@ -724,7 +727,8 @@ export async function ilkParcaBekleyenListesi(db: Db): Promise<KmIlkParcaBekleye
   };
 }
 
-export async function kayitGecmisi(db: Db, koleksiyon: string, kimlik: string): Promise<KmGecmisCevabi> {
+export async function kayitGecmisi(db: Db, kullanici: Kullanici, koleksiyon: string, kimlik: string): Promise<KmGecmisCevabi> {
+  if (yoneticiyeOkunurMu(koleksiyon) && !(await kisiBayrakliMi(db, kullanici.id))) throw yetkiYok(ILETILER.yalnizYoneticiOkur);
   const satirlar = await sorgular.kayitGecmisi(db, koleksiyon, kimlik, KM_GECMIS_SINIRI);
   const adlar = await kisiAdlari(db, satirlar.flatMap((s) => (s.degistirenId === null ? [s.yazanId] : [s.yazanId, s.degistirenId])));
   return {

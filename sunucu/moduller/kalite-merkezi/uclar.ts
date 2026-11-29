@@ -42,7 +42,7 @@ export const uclar: Uc[] = [
     yetki: 'kalite-merkezi.oku',
     sorgu: kmDegisiklikSorgusu,
     cevap: kmDegisiklikCevabi,
-    isle: ({ db, sorgu }) => servis.degisiklikler(db, sorgu.sonra),
+    isle: ({ db, kullanici, sorgu }) => servis.kisiDegisiklikleri(db, kullanici, sorgu.sonra),
   }),
   uc({
     yontem: 'GET',
@@ -272,7 +272,7 @@ export const uclar: Uc[] = [
     yetki: 'kalite-merkezi.oku',
     parametre: kmBelgeParametresi,
     cevap: kmGecmisCevabi,
-    isle: ({ db, parametre }) => servis.kayitGecmisi(db, parametre.koleksiyon, parametre.kimlik),
+    isle: ({ db, kullanici, parametre }) => servis.kayitGecmisi(db, kullanici, parametre.koleksiyon, parametre.kimlik),
   }),
   uc({
     yontem: 'POST',
