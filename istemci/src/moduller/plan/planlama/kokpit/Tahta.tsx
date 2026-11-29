@@ -10,7 +10,7 @@ import { emirKuyrugu, emirNoParcalari } from '../ortak/emir-no.ts';
 import type { Derleme } from '../motor/kurallar.ts';
 import type { IsTasiOnizlemesi } from '../motor/atolye/gonder.ts';
 import {
-  BIRLES_BOS, SAAT_ENI, YAKIN_EN_AZ, adimBaglari, adimKimligi, bagAdimda, bugunBasi, adimPaylari, darPanoYani, agacAdimBasligi, aralikYuku, durumYazisi, DURDURMA_BEKLIYOR, durusYazisi, ekMesaiYazisi, okUcu, okYolu, payAdi, payBirlesmesi, payIlerlemeYazisi, payNedeni, payYazisi, payYonleri, planliDurusYazisi, satirKimligi, suAndakiDurus, sureYaz, tasimaSaati, tasinabilir, uzakMi, yukSinifi, yukYuzdesi,
+  BIRLES_BOS, SAAT_ENI, YAKIN_EN_AZ, adimBaglari, adimKimligi, bagAdimda, bugunBasi, adimPaylari, agacAdimBasligi, aralikYuku, durumYazisi, DURDURMA_BEKLIYOR, durusYazisi, ekMesaiYazisi, okUcu, okYolu, payAdi, payBirlesmesi, payIlerlemeYazisi, payNedeni, payYazisi, payYonleri, planliDurusYazisi, satirKimligi, suAndakiDurus, sureYaz, tasimaSaati, tasinabilir, uzakMi, yukSinifi, yukYuzdesi,
   type AdimBagi, type KokpitEmri, type KokpitIsi, type KokpitModeli, type KokpitOlcegi, type TurAdayi,
 } from './kurallar.ts';
 import {
@@ -75,6 +75,8 @@ export interface TahtaOzellikleri {
   // 3751: bölünmüş adımın iki payını (ya da hepsini) birleştiren komut taslağa yazılır; yazamayan kişide ve turda null. Emirler görünümünde pay
   // kardeşinin üstüne bırakılır, iki görünümde de sağ tık menüsünde "Şununla birleştir" vardır; bırakınca ya da seçince onay çubuğu açılır.
   birlestir?: ((k: TaslakKomutu) => void) | null;
+  // 3808: kenar panosundaki "Birleştir" pay birleştirme sayfasını açar (Kokpit'te); verilmezse düğme yok.
+  birlestirAc?: ((payId: string) => void) | null;
   // Sürüklerken taşımanın etkisi (3365); yazamayan kişide ya da önizleme yokken null.
   onizle?: ((isId: string, tezgah: string, S: number) => Promise<IsTasiOnizlemesi | null>) | null;
   // Bağ okları (3365): is = üstüne gelinen ya da seçili işin önceki ve sonraki adımı; siparis = seçili siparişin (yoksa işin emrinin) bütün bağları.
@@ -175,6 +177,9 @@ export function etkiCumlesi(e: Pick<Etki, 'kayan' | 'geciken'> | null, zaman: (t
   if (g.length > 0) parca.push(g.slice(0, 2).map((x) => `${x.no} termini ${saat(x.termin)}, gecikir`).join('; ') + (g.length > 2 ? `; +${String(g.length - 2)} emir daha gecikir` : ''));
   return parca.length ? ` · ${parca.join(' · ')}` : '';
 }
+// 3808: çubuk ipucu fare üzerinde 300 ms sonra çıkar; klavye odağında hemen.
+const IPUCU_BEKLE = 300;
+const klavyeOdagi = (el: HTMLElement): boolean => { try { return el.matches(':focus-visible'); } catch { return true; } };
 const yazimda = (): boolean => /^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement?.tagName ?? '');
 
 // fis: tepsiden tutulan plansız emir; id o emrin ilk adımıdır (planda yeri yoktur).
@@ -230,8 +235,6 @@ export function Tahta(o: TahtaOzellikleri) {
   const ufukDisi = ufuk === null ? null : <span className="tc-pyq-ufuk-disi" aria-hidden="true" ref={(el) => { yerYaz(el, (ufuk - m.bas) * px, (m.son - ufuk) * px); }} />;
   const ufukCizgi = ufuk === null ? null : <div className="tc-pyq-ufuk" aria-hidden="true" ref={(el) => { yerYaz(el, (ufuk - m.bas) * px); }} />;
   const kap = useRef<HTMLDivElement | null>(null);
-  // 3681: panonun satır tıklamasıyla mı (tablo kipi) çubuğa basılarak mı açıldığı: yalnız çubuk yolunda "üste aç" kuralı işler.
-  const satirSecimi = useRef<string | null>(null);
   const [tasinan, setTasinan] = useState<Tasinan | null>(null);
   const [hedef, setHedef] = useState<Hedef | null>(null);
   const [menu, setMenu] = useState<{ id: string; x: number; y: number; tut: number; fis?: boolean } | null>(null);
@@ -257,9 +260,22 @@ export function Tahta(o: TahtaOzellikleri) {
   // Son tıklanan pay: seçili adımın paylarından yalnız bu dolu çerçeve alır, kardeşleri kesik çerçeve alır (3681).
   const [tiklananPay, setTiklananPay] = useState<string | null>(null);
   const [etki, setEtki] = useState<Etki | null>(null);
-  // 3663: kişinin kapattığı seçili adım panosu (hangi adım); başka adım seçilince yeniden açılır.
+  // 3808: kişinin kapattığı küçük kart (hangi adım); başka adım seçilince ya da çubuğa yeniden basılınca açılır. Seçim kapanmayla bırakılmaz.
   const [panoKapali, setPanoKapali] = useState<string | null>(null);
-  useEffect(() => { if (secIs === null) setPanoKapali(null); }, [secIs]);
+  // 3808: "Ayrıntı" ile açılan sağ kenar panosu (bugünkü tam içerik); seçim değişince adıma uyar, seçim bırakılınca kapanır.
+  const [kenar, setKenar] = useState(false);
+  useEffect(() => { if (secIs === null) { setPanoKapali(null); setKenar(false); } }, [secIs]);
+  // 3808: çubuk ipucu (fare ya da klavye odağı); dokunmatikte yoktur, kart açıkken çıkmaz.
+  const [ipucu, setIpucu] = useState<{ yazi: string; sol: number; ust: number; alt: number } | null>(null);
+  const ipucuZamani = useRef(0), klavyeAcildi = useRef(false);
+  useEffect(() => () => { window.clearTimeout(ipucuZamani.current); }, []);
+  const ipucuGit = (): void => { window.clearTimeout(ipucuZamani.current); setIpucu((i) => (i === null ? i : null)); };
+  const ipucuGoster = (el: HTMLElement, yazi: string, bekle: number): void => {
+    window.clearTimeout(ipucuZamani.current);
+    if (typeof window.matchMedia === 'function' && window.matchMedia('(hover: none)').matches) return;
+    const ac = (): void => { const r = el.getBoundingClientRect(); setIpucu({ yazi, sol: r.left, ust: r.top, alt: r.bottom }); };
+    if (bekle <= 0) ac(); else ipucuZamani.current = window.setTimeout(ac, bekle);
+  };
   // 3531 b: bırakılan iş hemen taşınmaz; hayalet, itilen işler ve neden cümlesi yerinde durur, Uygula yazar, Vazgeç (ya da Esc) bırakır.
   const [onay, setOnay] = useState(false);
   // Fareyle basılan iş: kıpırdayınca sürükleme başlar; sürükleyerek tutulanı bırakmak imleci kaldırmaktır.
@@ -652,9 +668,8 @@ export function Tahta(o: TahtaOzellikleri) {
     el.style.setProperty('--y', `${String(Math.round(asagi ? alt : ust))}px`);
     el.style.setProperty('--ok', `${String(Math.round(Math.max(pay, Math.min(en - pay, x - sol))))}px`);
   };
-  // 3663: seçili adım panosu ekranda sabittir (gövdeye taşınır: tahtanın kaydırma alanı onu kırpmaz) ve sol tablonun üstüne binmez.
-  // Sıra: çubuğun sağı, solu (Gantt alanı içinde), altı, üstü; önceki yer hâlâ sığıyorsa korunur (kaydırırken sağ-üst arası zıplamaz).
-  // Gantt alanı dar kalırsa (768) pano yüzmez, 360'taki gibi alt sayfa olur ve tablo hiç örtülmez. Çubuk görünmüyorsa pano gizlenir.
+  // 3808: seçili adımın kartı çubuğun satırının altında (yer yoksa üstünde) durur; satırı hiç örtmez, altındaki en çok 2 satırla kesişir. Ekranda sabittir (gövdeye taşınır:
+  // tahtanın kaydırma alanı onu kırpmaz) ve sol tablonun üstüne binmez. Çubuk görünür zaman alanının dışındaysa kart gizlenir (satıra basınca tahta çubuğa kayar).
   // Görünen dikey aralık: ekran ile tahtayı saran tüm kaydırma kaplarının kesişimi (üst sayfa, sekme şeridini ve sarı üst çubuğu örtmesin).
   const gorunenDikey = (k: HTMLElement): { ust: number; alt: number } => {
     let ust = 0, alt = document.documentElement.clientHeight;
@@ -664,85 +679,24 @@ export function Tahta(o: TahtaOzellikleri) {
     }
     return { ust, alt };
   };
-  const panoYerlestir = (el: HTMLElement, isId: string, sabit = false): void => {
+  const kartYerlestir = (el: HTMLElement, isId: string): void => {
     const k = kap.current, cubuk = k?.querySelector<HTMLElement>(`[data-is="${tirnakIci(isId)}"]`);
     if (!k || !cubuk) { el.hidden = true; return; }
     el.hidden = false;
     // Liste sütununun sağı: çubuğun kendi satırındaki yapışkan sütundan ölçülür (başlıktaki ilk sütun tablo kipinde 0 genişlik verebilir).
     const bh = cubuk.closest('.tc-pyq-satir')?.querySelector<HTMLElement>(':scope > .tc-pyq-bas') ?? k.querySelector<HTMLElement>('.tc-pyq-bas');
-    const kr = k.getBoundingClientRect(), pay = 8, enAz = 260, listeSag = Math.max(bh?.getBoundingClientRect().right ?? 0, kr.left + (bh?.offsetWidth ?? 0), 0);
+    const kr = k.getBoundingClientRect(), pay = 8, listeSag = Math.max(bh?.getBoundingClientRect().right ?? 0, kr.left + (bh?.offsetWidth ?? 0), 0);
     const ekranEn = document.documentElement.clientWidth, gd = gorunenDikey(k), ekranBoy = gd.alt;
-    // Çubuk görünür zaman alanının dışındaysa pano gizlenir (3663: görünmeyen çubuğa bağlı kalmaz; satıra basınca tahta çubuğa kayar).
     const c = cubuk.getBoundingClientRect(), gl = Math.max(c.left, listeSag), gr = Math.min(c.right, kr.right, ekranEn), gt = Math.max(c.top, kr.top, gd.ust), gb = Math.min(c.bottom, kr.bottom, ekranBoy);
     if (gr - gl < pay || gb - gt < pay) { el.hidden = true; return; }
-    const b = { left: gl, right: gr, top: gt, bottom: gb };
-    const sag = Math.min(kr.right, ekranEn) - pay, sol = listeSag + pay;
-    const ipucu = (): void => { el.toggleAttribute('data-kayar', el.scrollHeight > el.clientHeight + 1 && el.scrollTop + el.clientHeight < el.scrollHeight - 1); };
-    el.onscroll = ipucu;
-    const dar = sag - sol < (el.hasAttribute('data-alt') ? 340 : 300);
-    if (!dar) el.removeAttribute('data-alt');
-    if (dar) {
-      // Alt sayfa çubuğu örtmesin: çubuğun üstünde ya da altında en az 160 px yer olan yanda açılır (önceki yan yeterliyse korunur).
-      // Üstte açılırsa Gantt kartının üstünden başlar; sayfanın sarı üst çubuğunu ve sekmelerini örtmez.
-      const topY = Math.max(kr.top, gd.ust) + pay,
-        // Satır tıklamasında üst sayfa seçili tablo satırını örtmez: bölünmüş adımın satırı payların çubuğunun üstündedir (3681).
-        satirUst = satirSecimi.current === isId ? k.querySelector<HTMLElement>(`[data-adim-satiri="${tirnakIci(isId)}"]`)?.getBoundingClientRect().top : undefined,
-        roomUst = Math.min(b.top, satirUst ?? b.top) - pay - topY, roomAlt = ekranBoy - 2 * pay - (b.bottom + 2 * pay), eski = el.getAttribute('data-alt');
-      // İki yanda da az yer varsa sayfa, çubuk üst kısma gelecek kadar bir kez yumuşakça kayar (alt sayfa altta açılır).
-      if (Math.max(roomUst, roomAlt) < 200 && el.dataset['kay'] !== isId) { el.dataset['kay'] = isId; window.scrollBy({ top: b.top - ekranBoy * 0.3, behavior: 'smooth' }); }
-      const ustGenis = b.top - pay - (gd.ust + pay), { yan, genis } = darPanoYani(roomUst, roomAlt, ustGenis, eski, satirSecimi.current === isId), oda = yan === 'ust' ? roomUst : roomAlt;
-      if (genis) {
-        const h = Math.floor(Math.max(0, Math.min(ustGenis, ekranBoy * 0.5)));
-        el.setAttribute('data-alt', 'ust');
-        el.style.maxWidth = '';
-        el.style.maxHeight = `${String(h)}px`;
-        el.style.setProperty('--y', `${String(Math.round(b.top - pay - Math.min(el.offsetHeight, h)))}px`);
-        ipucu(); return;
-      }
-      el.setAttribute('data-alt', yan);
-      el.style.maxWidth = '';
-      el.style.maxHeight = `${String(Math.max(0, Math.min(oda, ekranBoy * 0.5)))}px`;
-      el.style.setProperty('--y', `${String(Math.round(topY))}px`);
-      ipucu(); return;
-    }
+    const satir = (cubuk.closest('.tc-pyq-satir') ?? cubuk).getBoundingClientRect();
+    const sag = Math.min(kr.right, ekranEn) - pay, sol = listeSag + pay, en = el.offsetWidth, boy = el.offsetHeight;
     const eksen = k.querySelector<HTMLElement>('.tc-pyq-eksen')?.offsetHeight ?? 0;
     const ust = Math.max(kr.top, gd.ust) + eksen + pay, alt = ekranBoy - pay;
-    el.style.maxWidth = `${String(Math.max(enAz, sag - sol))}px`;
-    el.style.maxHeight = `${String(Math.max(0, alt - gd.ust - pay))}px`;
-    const en = el.offsetWidth, boy = el.offsetHeight;
-    const yanY = Math.max(gd.ust + pay, Math.min(Math.max(ust, (b.top + b.bottom) / 2 - boy / 2), alt - boy));
-    const yerler: Record<string, (bos: number) => { x: number; y: number } | null> = {
-      sag: (m) => (b.right + pay + en + m <= sag ? { x: b.right + pay, y: yanY } : null),
-      sol: (m) => (b.left - pay - en - m >= sol ? { x: b.left - pay - en, y: yanY } : null),
-      alt: (m) => (b.bottom + pay + boy + m <= alt ? { x: Math.max(sol, Math.min(b.left, sag - en)), y: b.bottom + pay } : null),
-      ust: (m) => (b.top - pay - boy - m >= ust ? { x: Math.max(sol, Math.min(b.left, sag - en)), y: b.top - pay - boy } : null),
-    };
-    // Eşik payı: önceki yer payla (24 px) korunur, yeni yer ancak rahat sığıyorsa seçilir.
-    const onceki = el.getAttribute('data-yon') ?? '';
-    let yon = '', yer = onceki ? yerler[onceki]?.(0) ?? null : null;
-    // Kaydırma sürerken yan değişmez: önceki yan sığmasa da aynı yanda (ekrana sıkıştırılarak) kalır; kaydırma durunca yeniden değerlendirilir.
-    if (!yer && sabit && onceki && yerler[onceki]) {
-      const g = onceki === 'sag' ? { x: b.right + pay, y: yanY } : onceki === 'sol' ? { x: b.left - pay - en, y: yanY } : { x: b.left, y: onceki === 'alt' ? b.bottom + pay : b.top - pay - boy };
-      yer = { x: Math.max(sol, Math.min(g.x, sag - en)), y: Math.max(gd.ust + pay, Math.min(g.y, alt - boy)) };
-    }
-    if (yer && onceki) yon = onceki;
-    else for (const ad of ['sag', 'sol', 'alt', 'ust']) { const r = yerler[ad]!(onceki ? 24 : 0); if (r) { yer = r; yon = ad; break; } }
-    // Eksen ve Genel bakış şeridi altında yer yoksa son çare: çubuğun üstüne ya da altına, ekranın tam yüksekliğiyle (eksen geçici örtülür); çubuk örtülmez.
-    if (!yer) {
-      const x = Math.max(sol, Math.min(b.left, sag - en));
-      if (b.top - pay - boy >= gd.ust + pay) { yon = 'ust'; yer = { x, y: b.top - pay - boy }; }
-      else if (b.bottom + pay + boy <= alt) { yon = 'alt'; yer = { x, y: b.bottom + pay }; }
-      else {
-        // Pano iki yanda da sığmıyorsa çubuğu örtmez: geniş olan yanda yüksekliği sınırlanır, içinde kaydırılır (3681).
-        const ustOda = b.top - pay - (gd.ust + pay), altOda = alt - (b.bottom + pay), ustte = ustOda > altOda, oda = Math.floor(ustte ? ustOda : altOda);
-        if (oda >= 200) { el.style.maxHeight = `${String(oda)}px`; const bh = Math.min(boy, oda); yon = ustte ? 'ust' : 'alt'; yer = { x, y: ustte ? b.top - pay - bh : b.bottom + pay }; }
-        else { yon = 'alt'; yer = { x, y: Math.max(gd.ust + pay, Math.min(b.bottom + pay, alt - boy)) }; }
-      }
-    }
-    el.setAttribute('data-yon', yon);
-    el.style.setProperty('--x', `${String(Math.round(yer.x))}px`);
-    el.style.setProperty('--y', `${String(Math.round(yer.y))}px`);
-    ipucu();
+    const altta = satir.bottom + 2, ustte = satir.top - 2 - boy;
+    const y = altta + boy <= alt ? altta : ustte >= ust ? ustte : Math.max(gd.ust + pay, Math.min(altta, alt - boy));
+    el.style.setProperty('--x', `${String(Math.round(Math.max(sol, Math.min(gl, sag - en))))}px`);
+    el.style.setProperty('--y', `${String(Math.round(y))}px`);
   };
   // 3681: bölünmüş adımın özet satırının çubuğu yoktur; basınca paylar açılır ve tahta ilk payın çubuğuna kayar (kanca sırası için erken tanımlıdır).
   const cubugaKaydir = (isId: string): boolean => {
@@ -757,19 +711,17 @@ export function Tahta(o: TahtaOzellikleri) {
     }
     return true;
   };
-  useEffect(() => { if (secIs !== satirSecimi.current) satirSecimi.current = null; }, [secIs]);
   const kaydirBekleyen = useRef<string | null>(null);
   useEffect(() => { const id = kaydirBekleyen.current; if (id !== null && cubugaKaydir(id)) kaydirBekleyen.current = null; });
-  const panoOge = useRef<{ el: HTMLElement; id: string } | null>(null), panoYeni = useRef(panoYerlestir);
-  panoYeni.current = panoYerlestir;
+  const panoOge = useRef<{ el: HTMLElement; id: string } | null>(null), panoYeni = useRef(kartYerlestir);
+  panoYeni.current = kartYerlestir;
   useEffect(() => {
     const k = kap.current;
     if (!k || secIs === null) return undefined;
     let kare = 0, bosta = 0;
-    // Kaydırma sürerken pano yan değiştirmez (sabit); kaydırma durunca (150 ms) yer normal kurallarla yeniden değerlendirilir.
     const yeni = (): void => {
       cancelAnimationFrame(kare); clearTimeout(bosta);
-      kare = requestAnimationFrame(() => { if (panoOge.current) panoYeni.current(panoOge.current.el, panoOge.current.id, true); });
+      kare = requestAnimationFrame(() => { if (panoOge.current) panoYeni.current(panoOge.current.el, panoOge.current.id); });
       bosta = window.setTimeout(() => { if (panoOge.current) panoYeni.current(panoOge.current.el, panoOge.current.id); }, 150);
     };
     k.addEventListener('scroll', yeni, { passive: true });
@@ -785,6 +737,49 @@ export function Tahta(o: TahtaOzellikleri) {
     const gec = new Set(m.emirler.filter((e) => e.durum === 'gec').map((e) => e.id));
     return new Map(m.tezgahlar.filter((t) => !t.fason).map((t) => [t.id, tezgahGunleri(cx, m, t.id, gec)]));
   }, [hucreli, cx, m]);
+  // 3808: küçük kart ve kenar panosu. Seçili adım sürüklenmiyorsa ve menü, birleştirme ya da hücre kipi açık değilse gösterilir.
+  const panoIs = secIs !== null && !tasinan && !menu && !birles && !birlesOnay && !hucreli ? m.isler[secIs] : undefined;
+  const panoEmir = panoIs ? emir.get(panoIs.job) : undefined;
+  const kartAcik = panoIs !== undefined && panoEmir !== undefined && panoKapali !== panoIs.id && !kenar;
+  // Sürükleme (ya da pay birleştirme) başlayınca kart kapanır; bırakınca yeniden açılmaz.
+  useEffect(() => { if ((tasinan || birles) && secIs !== null) setPanoKapali(secIs); }, [tasinan, birles, secIs]);
+  // Tek kapatma kuralı: Esc ve boş tık yalnız kartı (ya da kenarı) kapatır, seçim kalır; kart yokken ikinci Esc seçimi bırakır. Odak başka bir kontroldeyse (açılır menü,
+  // alan) ya da başka bir panel/pencere açıksa Esc onlarındır.
+  useEffect(() => {
+    const tus = (ev: KeyboardEvent): void => {
+      if (ev.key !== 'Escape' || secIs === null || tasinan || menu || birles || birlesOnay || balon || onay || yazimda()) return;
+      const odak = document.activeElement;
+      if (odak && odak !== document.body && !odak.closest('.tc-pyq-tahta, .tc-pyq-pano, [data-adim-satiri]')) return;
+      if (kartAcik || kenar) {
+        ev.stopPropagation();
+        const kartta = odak !== null && odak.closest('.tc-pyq-pano') !== null;
+        setKenar(false); setPanoKapali(secIs);
+        if (kartta) kap.current?.querySelector<HTMLElement>(`[data-is="${tirnakIci(secIs)}"]`)?.focus({ preventScroll: true });
+        return;
+      }
+      if (document.querySelector('.tc-pyq-ayrinti, [role="dialog"], [role="alertdialog"]')) return;
+      ev.stopPropagation(); sec(null, null);
+    };
+    document.addEventListener('keydown', tus, true);
+    return () => { document.removeEventListener('keydown', tus, true); };
+  }, [secIs, tasinan, menu, birles, birlesOnay, balon, onay, sec, kartAcik, kenar]);
+  useEffect(() => {
+    if (!kartAcik || secIs === null) return undefined;
+    const bas = (ev: PointerEvent): void => { if (!(ev.target as Element | null)?.closest?.('.tc-pyq-pano, .tc-pyq-is, .tc-pyq-menu')) setPanoKapali(secIs); };
+    document.addEventListener('pointerdown', bas, true);
+    return () => { document.removeEventListener('pointerdown', bas, true); };
+  }, [kartAcik, secIs]);
+  useEffect(() => {
+    if (ipucu === null) return undefined;
+    window.addEventListener('scroll', ipucuGit, { capture: true, passive: true });
+    return () => { window.removeEventListener('scroll', ipucuGit, { capture: true }); };
+  }, [ipucu === null]);
+  // İpucu çubuğun üstünde (yer yoksa altında) tek satırdır; ekranın içinde kalır.
+  const ipucuYerlestir = (el: HTMLElement, i: { sol: number; ust: number; alt: number }): void => {
+    const pay = 8, en = el.offsetWidth, boy = el.offsetHeight, ekranEn = document.documentElement.clientWidth;
+    el.style.setProperty('--x', `${String(Math.round(Math.max(pay, Math.min(i.sol, ekranEn - en - pay))))}px`);
+    el.style.setProperty('--y', `${String(Math.round(i.ust - boy - 4 >= pay ? i.ust - boy - 4 : i.alt + 4))}px`);
+  };
   const hucreSecili = o.hucreSecili ?? null, hucreAc = o.hucreAc ?? null;
   // Arayüz 3c Z3: hücre ağı tek Tab durağıdır (gezici tabIndex); oklar gün ve tezgâh arasında, Home/End satırın başı ve sonu.
   const [hucreOdak, setHucreOdak] = useState<string | null>(null);
@@ -1054,11 +1049,11 @@ export function Tahta(o: TahtaOzellikleri) {
     const ek = itilen !== undefined ? `${gecikir ? 'gecikir · ' : ''}${itilen > 0 ? '+' : '−'}${sureYaz(itilen)}` : gKaydi ? (Math.abs(gKayma) > 0.01 ? `${gKayma > 0 ? '+' : '−'}${sureYaz(gKayma)}` : 'yeni tezgâh') : canli && Math.abs(kayma) > 0.25 ? `${kayma > 0 ? '+' : '−'}${sureYaz(kayma)}` : kisa ? sureYaz(C - S) : x.pay ? `${x.ad} · ${payYazisi(x, (cizim?.en ?? gercek) < PAY_DAR_EN) ?? ''}${(cizim?.en ?? gercek) >= PAY_DAR_EN && payIlerlemeYazisi(x) ? ` · sayılan ${payIlerlemeYazisi(x) ?? ''}` : ''}` : goz === 'T' ? e?.urun ?? x.ad : x.ad;
     const cizEn = Math.max(6, cizim?.en ?? gercek), sag = gelenler ? 0 : tek ? en - ((cizS - m.bas) * px + cizEn) : cizim?.sag ?? 0;
     const etiket: EtiketYeri = etiketYeri(o.satirBoyu === 'siki' ? 0 : cizEn, sag, kod, ek);
-    const ad = `${e?.no ?? x.job} · ${x.ad} · ${zaman(x.S)} – ${zaman(x.C).slice(-5)}${e ? ` · ${durumYazisi(e)}` : ''}${x.basladi && !x.bitti && tasi ? ' · sürüyor, taşınırsa durdurulur' : ''}${x.durdurmaBekliyor ? ` · ${DURDURMA_BEKLIYOR}` : ''}${x.pay ? ` · pay ${payYazisi(x) ?? ''}${payIlerlemeYazisi(x) ? ` · sayılan ${payIlerlemeYazisi(x) ?? ''}` : ''} · ${payNedeni(x) ?? ''}` : ''}`;
+    const ad = `${e?.no ?? x.job} · ${x.ad} · ${x.fason ? 'Fason' : tezgahKodu.get(x.m) ?? x.m} · ${zaman(x.S)} – ${zaman(x.C).slice(-5)}${e ? ` · ${durumYazisi(e)}` : ''}${x.basladi && !x.bitti && tasi ? ' · sürüyor, taşınırsa durdurulur' : ''}${x.durdurmaBekliyor ? ` · ${DURDURMA_BEKLIYOR}` : ''}${x.pay ? ` · pay ${payYazisi(x) ?? ''}${payIlerlemeYazisi(x) ? ` · sayılan ${payIlerlemeYazisi(x) ?? ''}` : ''} · ${payNedeni(x) ?? ''}` : ''}`;
     return (
       <Fragment key={x.id}>
       <button
-        type="button" className="tc-pyq-is" data-is={x.id} data-d={e?.durum ?? 'iyi'} title={ad} aria-label={ad}
+        type="button" className="tc-pyq-is" data-is={x.id} data-d={e?.durum ?? 'iyi'} aria-label={ad}
         aria-pressed={secIs === adimKimligi(x) && (x.pay === undefined || aktifPay === x.id)} data-pay={x.pay ? String(x.pay.no) : undefined} data-pay-kardes={x.pay && secIs === adimKimligi(x) && aktifPay !== x.id ? '' : undefined} data-suruyor={x.basladi ? '' : undefined} data-emir-secili={secEmir === x.job ? '' : undefined} data-yanan={yanan?.has(x.job) ? '' : undefined} data-sonuk={uyar(x.job) && (!yanan || yanan.has(x.job)) ? undefined : ''}
         data-sabit={neden && !x.pay ? '' : undefined} data-durdurma-bekliyor={x.durdurmaBekliyor ? '' : undefined} data-tasinan={tasinan?.id === x.id || birles?.kaynak === x.id ? '' : undefined} data-birles-aday={birlesAdaylari.has(x.id) ? '' : undefined} data-birles-hedef={birles?.hedef === x.id || birlesOnay?.hedef === x.id ? '' : undefined} data-kaydi={(canli && Math.abs(kayma) > 0.25) || itilen !== undefined || gKaydi ? '' : undefined}
         data-taslak={bolOn?.taslak.has(x.id) ? '' : undefined}
@@ -1077,6 +1072,10 @@ export function Tahta(o: TahtaOzellikleri) {
           if (tasinan || birles) return;
           if (cokluSec && (ev.ctrlKey || ev.metaKey || ev.shiftKey)) { cokluSec(adimKimligi(x)); return; }
           setTiklananPay(x.id);
+          ipucuGit();
+          // Çubuğa yeniden basmak kartı yeniden açar, seçimi bırakmaz; klavyeyle (Enter) açılan kartın odağı kartın içine geçer.
+          setPanoKapali(null);
+          klavyeAcildi.current = ev.detail === 0;
           sec(x.job, adimKimligi(x));
         }}
         onDoubleClick={(ev) => { ev.preventDefault(); tut(x.id, (ev.clientX - ev.currentTarget.getBoundingClientRect().left) / px); }}
@@ -1087,8 +1086,10 @@ export function Tahta(o: TahtaOzellikleri) {
           const k = kap.current?.getBoundingClientRect();
           setMenu({ id: x.id, x: ev.clientX - (k?.left ?? 0) + (kap.current?.scrollLeft ?? 0), y: ev.clientY - (k?.top ?? 0) + (kap.current?.scrollTop ?? 0), tut: (ev.clientX - ev.currentTarget.getBoundingClientRect().left) / px });
         }}
-        onPointerEnter={() => { imlecteki.current = x.id; if (okKipi !== 'yok' || eskiYer) setUstteki(x.id); }}
-        onPointerLeave={() => { if (imlecteki.current === x.id) imlecteki.current = null; setUstteki((u) => (u === x.id ? null : u)); }}
+        onPointerEnter={(ev) => { imlecteki.current = x.id; if (okKipi !== 'yok' || eskiYer) setUstteki(x.id); if (ev.pointerType !== 'touch' && !tasinan && !birles) ipucuGoster(ev.currentTarget, ad, IPUCU_BEKLE); }}
+        onPointerLeave={() => { if (imlecteki.current === x.id) imlecteki.current = null; setUstteki((u) => (u === x.id ? null : u)); ipucuGit(); }}
+        onFocus={(ev) => { if (!tasinan && !birles && klavyeOdagi(ev.currentTarget)) ipucuGoster(ev.currentTarget, ad, 0); }}
+        onBlur={ipucuGit}
       >
         {x.kilitli && <Simge ad="lock" boyut="k" />}
         {x.pay && <span className="tc-pyq-pay-simge" data-pay-simge="">{bolOn?.taslak.has(x.id) ? <MakasSimgesi /> : <Simge ad="layers" boyut="k" />}</span>}
@@ -1275,7 +1276,6 @@ export function Tahta(o: TahtaOzellikleri) {
     const x = r.isler[0], e = r.emirKaydi;
     if (tasinan || onay || !x || !e) return;
     if (secIs === adimKimligi(x)) { sec(null, null); return; }
-    satirSecimi.current = adimKimligi(x);
     sec(e.id, adimKimligi(x));
     const a = r.adimSira !== undefined ? e.adimlar[r.adimSira] : undefined;
     if (r.paylar && a && !acikPay.has(a.id)) { kaydirBekleyen.current = x.id; setAcikPay((o) => new Set(o).add(a.id)); return; }
@@ -1480,13 +1480,20 @@ export function Tahta(o: TahtaOzellikleri) {
           );
         })()}
         {(() => {
-          const x = secIs !== null && !tasinan && !menu && !birles && !birlesOnay && !hucreli ? m.isler[secIs] : undefined, e = x ? emir.get(x.job) : undefined;
-          if (!x || !e || panoKapali === x.id) return null;
-          return createPortal(<AdimPanosu kip="secili" m={m} e={e} x={x} zaman={zaman} sayim={o.adimSayim?.[x.id]} bolAc={bol ? (id) => { setPanoKapali(x.id); bol(id); } : null} kapat={() => { setPanoKapali(x.id); }} yerlestir={(el) => { if (el) { panoOge.current = { el, id: x.id }; panoYerlestir(el, x.id); } else panoOge.current = null; }} />, document.body);
+          if (!panoIs || !panoEmir) return null;
+          const x = panoIs, e = panoEmir, ortak = { m, e, x, zaman, sayim: o.adimSayim?.[x.id] };
+          const bolAc = bol ? (id: string): void => { setPanoKapali(x.id); setKenar(false); bol(id); } : null;
+          if (kenar) {
+            const birlestirAc = o.birlestirAc ?? null;
+            return createPortal(<AdimPanosu key="kenar" kip="kenar" {...ortak} bolAc={bolAc} birlestirAc={birlestirAc ? (id) => { setPanoKapali(x.id); setKenar(false); birlestirAc(id); } : null} kapat={() => { setKenar(false); setPanoKapali(x.id); }} />, document.body);
+          }
+          if (panoKapali === x.id) return null;
+          return createPortal(<AdimPanosu key="kart" kip="kart" {...ortak} bolAc={bolAc} kapat={() => { setPanoKapali(x.id); }} ayrintiAc={() => { setKenar(true); }} yerlestir={(el) => { if (el) { panoOge.current = { el, id: x.id }; kartYerlestir(el, x.id); if (klavyeAcildi.current) { klavyeAcildi.current = false; el.focus({ preventScroll: true }); } } else panoOge.current = null; }} />, document.body);
         })()}
+        {ipucu && !kartAcik && !tasinan && !menu && createPortal(<div className="tc-pyq-bar-ipucu" role="tooltip" ref={(el) => { if (el) ipucuYerlestir(el, ipucu); }}>{ipucu.yazi}</div>, document.body)}
         {menu && (
           <div className="tc-pyq-menu" role="menu" aria-label={emir.get(menu.fis ? menu.id : m.isler[menu.id]?.job ?? '')?.no ?? 'İş'} ref={(el) => { if (!el) return; const k = kap.current; if (k) { el.style.setProperty('--menu-en', `${String(k.clientWidth)}px`); el.style.setProperty('--menu-boy', `${String(k.clientHeight)}px`); } const alt = k ? k.scrollTop + k.clientHeight : Infinity; const y = menu.y + el.offsetHeight > alt && k ? Math.max(k.scrollTop, menu.y - el.offsetHeight) : menu.y; const sag = k ? k.scrollLeft + k.clientWidth : Infinity; const x = menu.x + el.offsetWidth > sag && k ? Math.max(k.scrollLeft, menu.x - el.offsetWidth) : menu.x; el.style.setProperty('--x', `${String(x)}px`); el.style.setProperty('--y', `${String(y)}px`); if (k) { const r = el.getBoundingClientRect(), t = k.getBoundingClientRect(), sinirX = t.left + k.clientLeft + k.clientWidth, sinirY = t.top + k.clientTop + k.clientHeight; const dx = Math.min(0, sinirX - r.right), dy = Math.min(0, sinirY - r.bottom); if (dx < 0 || dy < 0) { el.style.setProperty('--x', `${String(Math.max(k.scrollLeft, x + dx))}px`); el.style.setProperty('--y', `${String(Math.max(k.scrollTop, y + dy))}px`); } } el.querySelector('button')?.focus({ preventScroll: true }); }}>
-            <button type="button" role="menuitem" onClick={() => { const x = m.isler[menu.id]; setMenu(null); if (menu.fis) sec(menu.id, null); else if (x) sec(x.job, adimKimligi(x)); }}><Simge ad="list" boyut="k" /><span>Ayrıntı</span></button>
+            <button type="button" role="menuitem" onClick={() => { const x = m.isler[menu.id]; setMenu(null); if (menu.fis) sec(menu.id, null); else if (x) { sec(x.job, adimKimligi(x)); setKenar(true); } }}><Simge ad="list" boyut="k" /><span>Ayrıntı</span></button>
             {bol && !menu.fis && m.isler[menu.id] && (() => {
               const adimId = adimKimligi(m.isler[menu.id]!), bx = m.isler[adimId] ?? m.isler[menu.id]!;
               const neden = bolunemezNedeni(bx, emir.get(bx.job)?.adet ?? 0);

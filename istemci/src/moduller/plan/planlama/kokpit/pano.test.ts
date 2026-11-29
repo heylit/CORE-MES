@@ -27,6 +27,17 @@ describe('ilerleme özeti', () => {
   });
 });
 
+describe('ilerleme özeti: küçük kartın tek satırı (3808)', () => {
+  it('sayım varsa "say/adet · %", yoksa durumu yazar; sıfır uydurulmaz', () => {
+    const x = is('E.10', 'T1', 0, 10, { basladi: true });
+    expect(ilerlemeOzeti(x, 500, { say: 312, bitti: false }, 4).kisa).toBe('312/500 · %62');
+    expect(ilerlemeOzeti(x, 500, undefined, 4).kisa).toBe('Sürüyor · sayım yok');
+    expect(ilerlemeOzeti(is('E.20', 'T1', 0, 10), 500, undefined, 4).kisa).toBe('Başlamadı');
+    expect(ilerlemeOzeti(is('E.20', 'T1', 0, 10, { bitti: true }), 500, { say: 498, bitti: true }, 20).kisa).toBe('Bitti · 498/500');
+    expect(ilerlemeOzeti(is('E.20', 'T1', 0, 10, { bitti: true }), 500, undefined, 20).kisa).toBe('Bitti');
+  });
+});
+
 describe('adım sayımları', () => {
   it('kök emirde süren adımın sayacı ve biten adımın değeri adım kimliğine eşlenir; düğümlü emir okunmaz', () => {
     const c = ornekCalisma();

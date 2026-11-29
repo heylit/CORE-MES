@@ -1,6 +1,6 @@
 import { useMemo, useState, type ReactNode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { TUM_PLAN_NOTU } from './iyimser.ts';
 import { BildirimSaglayici } from '../../../../ortak/arayuz/index.ts';
@@ -100,7 +100,7 @@ describe('Kokpit', () => {
     expect(sec).toHaveBeenCalledWith({ siparis: '3', adim: '3.10' });
     // Fason adım taşınmaz diye işaretlidir; süren iş taşınır (durdurulur, kalanı gider) ve bunu adında söyler.
     expect(document.querySelector('[data-is="2.20"]')?.hasAttribute('data-sabit')).toBe(false);
-    expect(document.querySelector('[data-is="2.20"]')?.getAttribute('title')).toContain('sürüyor, taşınırsa durdurulur');
+    expect(document.querySelector('[data-is="2.20"]')?.getAttribute('aria-label')).toContain('sürüyor, taşınırsa durdurulur');
     expect(document.querySelector('[data-is="2.30"]')?.hasAttribute('data-sabit')).toBe(true);
   });
 
@@ -109,7 +109,7 @@ describe('Kokpit', () => {
     ac({ calisma: { ...c, w: { ...c.w, durdurulan: { '2.20': 1 } }, gercek: { '2.20': { m: '3', S: 138.5, A: 10, n: 4 } } } as typeof c });
     const cubuk = document.querySelector('[data-is="2.20"]');
     expect(cubuk?.hasAttribute('data-durdurma-bekliyor')).toBe(true);
-    expect(cubuk?.getAttribute('title')).toContain('terminalde durdurulmayı bekliyor');
+    expect(cubuk?.getAttribute('aria-label')).toContain('terminalde durdurulmayı bekliyor');
     expect(document.querySelector('[data-is="3.10"]')?.hasAttribute('data-durdurma-bekliyor')).toBe(false);
   });
 
@@ -1215,27 +1215,177 @@ describe('Kokpit', () => {
     expect(satirlar()[0]!.getAttribute('aria-selected')).toBe('true');
   });
 
-  // 3663: seçili adımın panosu: zaman, önce/sonra, ilerleme, tezgâh; yalnız bilgidir (düğmesi kapatmadır). Kapatılınca aynı adımda yeniden açılmaz, seçim kalkınca sıfırlanır.
-  it('seçili adımın panosu bilgi yazar, kapatılır ve seçim kalkınca yeniden açılır', () => {
+  // 3808: seçili adımın küçük kartı en çok 3 satırdır (başlık + termin payı, zaman, ilerleme + Ayrıntı); durum çubuk ipucundadır. "Ayrıntı" bugünkü tam içeriği sağ kenarda açar.
+  // Kart yalnız bilgidir: düğmeleri kapatma ve ayrıntıdır. Kapatılınca aynı adımda yeniden açılmaz, seçim kalkınca sıfırlanır.
+  it('seçili adımın kartı 3 satır yazar, X kartı kapatır ve seçim kalır; Ayrıntı tam içeriği kenarda açar; satıra yeniden basmak seçimi bırakır', () => {
     render(<MemoryRouter initialEntries={['/']}><BildirimSaglayici><Yuvali><SecimliKokpit /></Yuvali></BildirimSaglayici></MemoryRouter>);
     const bolum = screen.getByRole('region', { name: 'Emirler' });
-    expect(document.querySelector('.tc-pyq-pano[data-kip="secili"]')).toBeNull();
+    expect(document.querySelector('.tc-pyq-pano[data-kip="kart"]')).toBeNull();
     fireEvent.click(bolum.querySelector<HTMLElement>('button[data-agac="2"]')!);
     const satir = (): HTMLElement => bolum.querySelector<HTMLElement>('[data-satir^="2>"] [data-adim-satiri]')!;
     fireEvent.click(satir());
-    const pano = document.querySelector<HTMLElement>('.tc-pyq-pano[data-kip="secili"]')!;
-    expect(pano).not.toBeNull();
-    expect([...pano.querySelectorAll('dt')].map((d) => d.textContent)).toEqual(['Zaman', 'Etki', 'İlerleme', 'Tezgâh']);
-    expect(pano.querySelector('[data-pano="ilerleme"] dd')?.textContent).toMatch(/Başlamadı|Sürüyor|Bitti/);
-    expect(pano.querySelectorAll('button').length).toBe(1);
-    // Telefon sayfası aynı bilgiyi taşır (görünürlüğü CSS'tir: 768 altında).
-    expect(document.querySelector('.tc-pyq-pano[data-kip="sayfa"] [data-pano="ilerleme"]')).not.toBeNull();
-    fireEvent.click(pano.querySelector<HTMLElement>('button[aria-label="Adım bilgisini kapat"]')!);
-    expect(document.querySelector('.tc-pyq-pano[data-kip="secili"]')).toBeNull();
+    const kart = document.querySelector<HTMLElement>('.tc-pyq-pano[data-kip="kart"]')!;
+    expect(kart).not.toBeNull();
+    expect(kart.querySelectorAll('.tc-pyq-pano-sat').length).toBe(3);
+    expect(kart.querySelector('dt')).toBeNull();
+    expect([...kart.querySelectorAll('.tc-pyq-pano-sat')].map((r) => r.getAttribute('data-pano'))).toEqual(['baslik', 'zaman', 'ilerleme']);
+    expect(kart.querySelector('[data-pano="ilerleme-yazi"]')?.textContent).toMatch(/Başlamadı|Sürüyor|Bitti/);
+    // Durum ("zamanında" ve benzeri) kartta yoktur; çubuk ipucundadır.
+    expect(kart.textContent).not.toMatch(/zamanında|Seçili/);
+    expect([...kart.querySelectorAll('button')].map((b) => b.getAttribute('aria-label') ?? b.textContent)).toEqual(['Adım bilgisini kapat', 'Ayrıntı']);
+    // Telefon sayfası da küçük başlar (görünürlüğü CSS'tir: 768 altında).
+    expect(document.querySelector('.tc-pyq-pano[data-kip="sayfa"][data-kart]')).not.toBeNull();
+    fireEvent.click(kart.querySelector<HTMLElement>('button[aria-label="Adım bilgisini kapat"]')!);
+    expect(document.querySelector('.tc-pyq-pano[data-kip="kart"]')).toBeNull();
+    expect(satir().getAttribute('aria-selected')).toBe('true');
+    // Adım satırına yeniden basmak seçimi bırakır; sonraki seçimde kart yeniden açılır.
     fireEvent.click(satir());
-    expect(document.querySelector('.tc-pyq-pano[data-kip="secili"]')).toBeNull();
+    expect(satir().getAttribute('aria-selected')).toBe('false');
     fireEvent.click(satir());
-    expect(document.querySelector('.tc-pyq-pano[data-kip="secili"]')).not.toBeNull();
+    const yeniKart = document.querySelector<HTMLElement>('.tc-pyq-pano[data-kip="kart"]')!;
+    expect(yeniKart).not.toBeNull();
+    fireEvent.click(yeniKart.querySelector<HTMLElement>('[data-pano-ayrinti]')!);
+    expect(document.querySelector('.tc-pyq-pano[data-kip="kart"]')).toBeNull();
+    const kenar = document.querySelector<HTMLElement>('.tc-pyq-pano[data-kip="kenar"]')!;
+    expect([...kenar.querySelectorAll('dt')].map((d) => d.textContent)).toEqual(['Zaman', 'Etki', 'İlerleme', 'Tezgâh']);
+    expect(kenar.querySelector('[data-pano="ilerleme"] dd')?.textContent).toMatch(/Başlamadı|Sürüyor|Bitti/);
+    expect(kenar.querySelectorAll('button').length).toBe(1);
+    fireEvent.click(kenar.querySelector<HTMLElement>('button[aria-label="Adım bilgisini kapat"]')!);
+    expect(document.querySelector('.tc-pyq-pano[data-kip="kenar"]')).toBeNull();
+    expect(document.querySelector('.tc-pyq-pano[data-kip="kart"]')).toBeNull();
+    expect(satir().getAttribute('aria-selected')).toBe('true');
+  });
+
+  describe('çubuk kartı, kapatma kuralı ve ipucu (3808)', () => {
+    const cubuk = (id: string): HTMLElement => document.querySelector<HTMLElement>(`.tc-pyq-tahta [data-is="${id}"]`)!;
+    const kart = (): HTMLElement | null => document.querySelector<HTMLElement>('.tc-pyq-pano[data-kip="kart"]');
+    const kenar = (): HTMLElement | null => document.querySelector<HTMLElement>('.tc-pyq-pano[data-kip="kenar"]');
+    const ipucu = (): HTMLElement | null => document.querySelector<HTMLElement>('.tc-pyq-bar-ipucu');
+    const secili = (id: string): boolean => cubuk(id).getAttribute('aria-pressed') === 'true';
+    const hoverYok = (): void => { vi.stubGlobal('matchMedia', (q: string) => ({ matches: q === '(hover: none)', media: q, addEventListener: () => undefined, removeEventListener: () => undefined })); };
+    afterEach(() => { vi.unstubAllGlobals(); });
+
+    it('çubuğa basınca kart açılır; Esc yalnız kartı kapatır ve seçim kalır, ikinci Esc seçimi bırakır; çubuğa yeniden basmak kartı yeniden açar', () => {
+      acSecimli();
+      expect(kart()).toBeNull();
+      fireEvent.click(cubuk('3.10'));
+      expect(kart()).not.toBeNull();
+      expect(kart()!.getAttribute('aria-label')).toMatch(/bilgisi$/);
+      fireEvent.keyDown(document, { key: 'Escape' });
+      expect(kart()).toBeNull();
+      expect(secili('3.10')).toBe(true);
+      fireEvent.click(cubuk('3.10'));
+      expect(kart()).not.toBeNull();
+      expect(secili('3.10')).toBe(true);
+      fireEvent.keyDown(document, { key: 'Escape' });
+      expect(kart()).toBeNull();
+      expect(secili('3.10')).toBe(true);
+      fireEvent.keyDown(document, { key: 'Escape' });
+      expect(secili('3.10')).toBe(false);
+      expect(kart()).toBeNull();
+    });
+
+    it('boş yere basmak yalnız kartı kapatır ve seçim kalır; karta ve başka çubuğa basmak kapatmaz', () => {
+      acSecimli();
+      fireEvent.click(cubuk('3.10'));
+      fireEvent.pointerDown(kart()!.querySelector('b')!);
+      expect(kart()).not.toBeNull();
+      fireEvent.pointerDown(document.body);
+      expect(kart()).toBeNull();
+      expect(secili('3.10')).toBe(true);
+      fireEvent.click(cubuk('3.10'));
+      expect(kart()).not.toBeNull();
+      fireEvent.pointerDown(cubuk('2.20'));
+      fireEvent.click(cubuk('2.20'));
+      expect(secili('2.20')).toBe(true);
+      expect(kart()).not.toBeNull();
+    });
+
+    it('Ayrıntı kenarı açar: kenar açıkken başka çubuğa basmak kenarı o adıma uyarlar, boş tık kapatmaz; Esc kenarı kapatır ve seçim kalır', () => {
+      acSecimli();
+      fireEvent.click(cubuk('3.10'));
+      fireEvent.click(kart()!.querySelector<HTMLElement>('[data-pano-ayrinti]')!);
+      expect(kart()).toBeNull();
+      expect(kenar()).not.toBeNull();
+      const adi = kenar()!.getAttribute('aria-label');
+      fireEvent.click(cubuk('2.20'));
+      expect(kenar()).not.toBeNull();
+      expect(kart()).toBeNull();
+      expect(kenar()!.getAttribute('aria-label')).not.toBe(adi);
+      fireEvent.pointerDown(document.body);
+      expect(kenar()).not.toBeNull();
+      fireEvent.keyDown(document, { key: 'Escape' });
+      expect(kenar()).toBeNull();
+      expect(kart()).toBeNull();
+      expect(secili('2.20')).toBe(true);
+    });
+
+    it('Enter ile açılan kartın odağı kartın içine geçer; Esc odağı çubuğa geri verir', () => {
+      acSecimli();
+      const c = cubuk('3.10');
+      c.focus();
+      fireEvent.click(c, { detail: 0 });
+      expect(document.activeElement).toBe(kart());
+      fireEvent.keyDown(kart()!, { key: 'Escape' });
+      expect(kart()).toBeNull();
+      expect(document.activeElement).toBe(c);
+    });
+
+    it('fare çubuğa gelince 300 ms sonra tek satır ipucu çıkar (çubuğun aria-label metniyle aynı), ayrılınca kalkar; çubukta title yoktur', async () => {
+      acSecimli();
+      const c = cubuk('3.10');
+      expect(c.hasAttribute('title')).toBe(false);
+      fireEvent.pointerEnter(c, { pointerType: 'mouse' });
+      expect(ipucu()).toBeNull();
+      await waitFor(() => { expect(ipucu()).not.toBeNull(); });
+      expect(ipucu()!.getAttribute('role')).toBe('tooltip');
+      expect(ipucu()!.textContent).toBe(c.getAttribute('aria-label'));
+      // emir · adım · tezgâh · baş–bit · durum
+      expect(c.getAttribute('aria-label')).toMatch(/^.+ · .+ · .+ · .+ – .+ · .+/);
+      fireEvent.pointerLeave(c);
+      expect(ipucu()).toBeNull();
+    });
+
+    it('klavye odağı çubuğa gelince ipucu hemen çıkar, odak gidince kalkar', () => {
+      acSecimli();
+      const c = cubuk('3.10');
+      act(() => { c.focus(); });
+      expect(ipucu()?.textContent).toBe(c.getAttribute('aria-label'));
+      act(() => { c.blur(); });
+      expect(ipucu()).toBeNull();
+    });
+
+    it('kart açıkken ipucu çıkmaz; kart kapanınca yeniden çıkar', () => {
+      acSecimli();
+      const c = cubuk('3.10');
+      fireEvent.click(c);
+      expect(kart()).not.toBeNull();
+      act(() => { c.focus(); });
+      expect(ipucu()).toBeNull();
+      fireEvent.keyDown(document, { key: 'Escape' });
+      act(() => { c.blur(); c.focus(); });
+      expect(ipucu()).not.toBeNull();
+    });
+
+    it('dokunmatikte (hover yok ya da dokunma işaretçisi) ipucu hiç çıkmaz; dokunuş doğrudan kartı açar', async () => {
+      hoverYok();
+      acSecimli();
+      act(() => { cubuk('3.10').focus(); });
+      fireEvent.pointerEnter(cubuk('3.10'), { pointerType: 'mouse' });
+      await new Promise((r) => { setTimeout(r, 400); });
+      expect(ipucu()).toBeNull();
+      cleanup();
+      vi.unstubAllGlobals();
+      const geriKur = imlecOlayiKur();
+      try {
+        acSecimli();
+        fireEvent.pointerEnter(cubuk('3.10'), { pointerType: 'touch' });
+        await new Promise((r) => { setTimeout(r, 400); });
+        expect(ipucu()).toBeNull();
+        fireEvent.click(cubuk('3.10'));
+        expect(kart()).not.toBeNull();
+      } finally { geriKur(); }
+    });
   });
 
   // 3527: duruşların okunduğu pencerenin sonu çalışmayla gelir (sunucunun okuması); Kokpit onu kendi saatinden hesaplamaz.
@@ -1510,9 +1660,11 @@ describe('Kokpit', () => {
     const ops = structuredClone((c.plan as unknown as { ops: Record<string, Op> }).ops);
     const a = ops['3.10']!, b = ops['3.20']!;
     Object.assign(b, { m: a.m, S: a.C + 1, C: a.C + 1 + (b.C - b.S), Su: a.C + 1, lot1: a.C + 1 });
-    ac({ calisma: { ...c, plan: { ...c.plan, ops } } as typeof c });
+    // 3808: adım seçili olduğundan küçük kart açıktır; sürükleme başlayınca kapanır (sürükleme panosu yerini alır) ve vazgeçince geri gelmez.
+    ac({ calisma: { ...c, plan: { ...c.plan, ops } } as typeof c, secim: { ...BOS_SECIM, siparis: '3', adim: '3.10' } });
     const is = (id: string) => document.querySelector<HTMLElement>(`.tc-pyq-tahta [data-is="${id}"]`)!;
     const tasinanId = '3.10', komsu = '3.20';
+    expect(document.querySelector('.tc-pyq-pano[data-kip="kart"]')).not.toBeNull();
     const satir = is(tasinanId).closest<HTMLElement>('[data-satir]')!;
     expect(is(komsu).closest('[data-satir]')).toBe(satir);
     const x0 = is(komsu!).style.getPropertyValue('--x');
@@ -1537,10 +1689,12 @@ describe('Kokpit', () => {
     expect(ipucu.textContent).toMatch(/aynı tezgâhta 1 iş arkaya itilir/);
     // 3663: aynı cümle sürükleme panosunda da yazar; sunucu cevabı geldiği için "sunucu doğruladı" etiketi.
     const pano = document.querySelector<HTMLElement>('.tc-pyq-pano[data-kip="surukle"]')!;
+    expect(document.querySelector('.tc-pyq-pano[data-kip="kart"]')).toBeNull();
     expect(pano.getAttribute('aria-hidden')).toBe('true');
     expect(pano.querySelector('[data-pano="etki"]')?.textContent).toMatch(/aynı tezgâhta 1 iş arkaya itilir.*termini .* gecikir.*sunucu doğruladı/);
     fireEvent.keyDown(document, { key: 'Escape' });
     expect(document.querySelector('.tc-pyq-pano[data-kip="surukle"]')).toBeNull();
+    expect(document.querySelector('.tc-pyq-pano[data-kip="kart"]')).toBeNull();
     await waitFor(() => { expect(is(komsu!).style.getPropertyValue('--x')).toBe(x0); });
     expect(is(komsu!).hasAttribute('data-kaydi')).toBe(false);
     expect(is(komsu!).hasAttribute('data-gecikir')).toBe(false);

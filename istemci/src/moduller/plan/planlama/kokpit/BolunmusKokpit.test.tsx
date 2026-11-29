@@ -49,8 +49,8 @@ describe('Kokpit tahtası: bölünmüş adım payları (3681 A)', () => {
     const l = cubuklar('2.20');
     expect(l.map((b) => b.dataset['is'])).toEqual(expect.arrayContaining(['2.20', '2.20~2']));
     const b1 = l.find((b) => b.dataset['is'] === '2.20')!, b2 = l.find((b) => b.dataset['is'] === '2.20~2')!;
-    expect(b1.getAttribute('title')).toMatch(/pay 1\/2 · 15 adet · sayılan 5\/15 · elle bölündü/);
-    expect(b2.getAttribute('title')).toMatch(/pay 2\/2 · 15 adet · elle bölündü/);
+    expect(b1.getAttribute('aria-label')).toMatch(/pay 1\/2 · 15 adet · sayılan 5\/15 · elle bölündü/);
+    expect(b2.getAttribute('aria-label')).toMatch(/pay 2\/2 · 15 adet · elle bölündü/);
     expect(b1.querySelector('[data-pay-simge]')).not.toBeNull();
     expect(b2.querySelector('[data-pay-simge]')).not.toBeNull();
     expect(b1.querySelector('[data-pay-ilerleme]')).not.toBeNull();
@@ -86,25 +86,46 @@ describe('Kokpit tahtası: bölünmüş adım payları (3681 A)', () => {
     expect(document.querySelector('.tc-pyq-liste [data-liste-satir="2.40"] [data-liste-pay]')).toBeNull();
   });
 
-  it('panoda yetkili kullanıcıya "Bölmeyi yönet" düğmesi çıkar ve bölme penceresini açar; bölünmemiş adımın panosunda düğme yoktur', () => {
+  // 3808: seçilince küçük kart açılır; bölünmüş adımda kartta "Böl" vardır ve "Ayrıntı" sağ kenarda tam içeriği (Paylar, Bölmeyi yönet) açar.
+  const kartAyrinti = (): HTMLElement => {
+    fireEvent.click(document.querySelector<HTMLElement>('.tc-pyq-pano[data-kip="kart"] [data-pano-ayrinti]')!);
+    return document.querySelector<HTMLElement>('.tc-pyq-pano[data-kip="kenar"]')!;
+  };
+
+  it('kartta yetkili kullanıcıya "Böl" çıkar ve bölme penceresini açar; Ayrıntı kenarında "Bölmeyi yönet" de aynısını açar; bölünmemiş adımda ikisi de yoktur', () => {
     ac({ ...BOS_SECIM, siparis: '2', adim: '2.20' });
-    const pano = document.querySelector<HTMLElement>('.tc-pyq-pano[data-kip="secili"]')!;
-    const dugme = pano.querySelector<HTMLElement>('[data-bol-yonet]')!;
+    const kart = document.querySelector<HTMLElement>('.tc-pyq-pano[data-kip="kart"]')!;
+    expect(kart.querySelector('[data-bol-yonet]')).toBeNull();
+    const bol = kart.querySelector<HTMLElement>('[data-bol-kart]')!;
+    expect(bol.textContent).toBe('Böl');
+    fireEvent.click(bol);
+    expect(screen.getByRole('complementary', { name: 'Planda böl' })).toBeTruthy();
+    // Pencere açılınca bilgi panosu kapanır (pano pencerenin onay kutularını örtmesin).
+    expect(document.querySelector('.tc-pyq-pano[data-kip="kart"]')).toBeNull();
+    cleanup();
+    ac({ ...BOS_SECIM, siparis: '2', adim: '2.20' });
+    const kenar = kartAyrinti();
+    const dugme = kenar.querySelector<HTMLElement>('[data-bol-yonet]')!;
     expect(dugme.textContent).toBe('Bölmeyi yönet');
     fireEvent.click(dugme);
     expect(screen.getByRole('complementary', { name: 'Planda böl' })).toBeTruthy();
-    // Pencere açılınca bilgi panosu kapanır (pano pencerenin onay kutularını örtmesin).
-    expect(document.querySelector('.tc-pyq-pano[data-kip="secili"]')).toBeNull();
+    expect(document.querySelector('.tc-pyq-pano[data-kip="kenar"]')).toBeNull();
     cleanup();
     ac({ ...BOS_SECIM, siparis: '2', adim: '2.40' });
-    expect(document.querySelector('.tc-pyq-pano [data-bol-yonet]')).toBeNull();
+    expect(document.querySelector('.tc-pyq-pano[data-kip="kart"] [data-bol-kart]')).toBeNull();
+    expect(kartAyrinti().querySelector('[data-bol-yonet]')).toBeNull();
   });
 
-  it('telefon alt sayfası 2. paya basılınca da adımın paylarını ve "Bölmeyi yönet" düğmesini taşır', () => {
+  it('telefon alt sayfası 2. paya basılınca 3 satırla başlar ("Böl" var); Ayrıntı ile genişleyince adımın paylarını ve "Bölmeyi yönet" düğmesini taşır', () => {
     ac({ ...BOS_SECIM, siparis: '2', adim: '2.20~2' });
     const sayfa = document.querySelector<HTMLElement>('.tc-pyq-pano[data-kip="sayfa"]')!;
-    expect(sayfa.querySelectorAll('[data-pay-satiri]').length).toBe(2);
-    const dugme = sayfa.querySelector<HTMLElement>('[data-bol-yonet]')!;
+    expect(sayfa.querySelectorAll('[data-pay-satiri]').length).toBe(0);
+    expect(sayfa.querySelectorAll('.tc-pyq-pano-sat').length).toBe(3);
+    expect(sayfa.querySelector('[data-bol-kart]')).not.toBeNull();
+    fireEvent.click(sayfa.querySelector<HTMLElement>('[data-pano-ayrinti]')!);
+    const genis = document.querySelector<HTMLElement>('.tc-pyq-pano[data-kip="sayfa"]')!;
+    expect(genis.querySelectorAll('[data-pay-satiri]').length).toBe(2);
+    const dugme = genis.querySelector<HTMLElement>('[data-bol-yonet]')!;
     fireEvent.click(dugme);
     expect(screen.getByRole('complementary', { name: 'Planda böl' })).toBeTruthy();
   });
@@ -122,14 +143,17 @@ describe('Kokpit tahtası: bölünmüş adım payları (3681 A)', () => {
     expect(bolum.querySelector('[data-is="2.20"]')).not.toBeNull();
   });
 
-  it('pano payların ilk ikisini yazar, gerisini "+N pay" ile özetler; iki paylı adımda özet satırı yoktur', () => {
+  it('kenar panosu payların ilk ikisini yazar, gerisini "+N pay" ile özetler; iki paylı adımda özet satırı yoktur', () => {
     ac({ ...BOS_SECIM, siparis: '2', adim: '2.20' });
-    expect(document.querySelectorAll('.tc-pyq-pano[data-kip="secili"] [data-pay-satiri]').length).toBe(2);
-    expect(document.querySelector('.tc-pyq-pano [data-pay-daha]')).toBeNull();
+    expect(document.querySelectorAll('.tc-pyq-pano[data-kip="kart"] [data-pay-satiri]').length).toBe(0);
+    const kenar = kartAyrinti();
+    expect(kenar.querySelectorAll('[data-pay-satiri]').length).toBe(2);
+    expect(kenar.querySelector('[data-pay-daha]')).toBeNull();
     cleanup();
     ac({ ...BOS_SECIM, siparis: '2', adim: '2.20' }, vi.fn(), 4);
-    expect(document.querySelectorAll('.tc-pyq-pano[data-kip="secili"] [data-pay-satiri]').length).toBe(2);
-    expect(document.querySelector('.tc-pyq-pano [data-pay-daha]')?.textContent).toContain('+2 pay');
+    const kenar4 = kartAyrinti();
+    expect(kenar4.querySelectorAll('[data-pay-satiri]').length).toBe(2);
+    expect(kenar4.querySelector('[data-pay-daha]')?.textContent).toContain('+2 pay');
   });
 
   it('telefon emir listesinde bölünmüş adımı olan emir kartı "N paya bölündü" yazar; bölünmemiş emirde yok', () => {
@@ -142,7 +166,7 @@ describe('Kokpit tahtası: bölünmüş adım payları (3681 A)', () => {
   it('bölünmemiş adımın çubuğu eskisi gibidir: pay simgesi, pay yazısı ve kardeş işareti yok', () => {
     ac();
     const b = cubuklar('2.40')[0]!;
-    expect(b.getAttribute('title')).not.toMatch(/pay /);
+    expect(b.getAttribute('aria-label')).not.toMatch(/pay /);
     expect(b.hasAttribute('data-pay')).toBe(false);
     expect(within(document.body).queryAllByText(/pay yukarıda|pay aşağıda/)).toHaveLength(0);
     expect(screen.queryByRole('complementary', { name: 'Planda böl' })).toBeNull();

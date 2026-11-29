@@ -1,19 +1,22 @@
+import { useLayoutEffect, useRef, useState } from 'react';
 import { Dugme, Simge } from '../../../../ortak/arayuz/index.ts';
 import { bolunemezNedeni } from './ElleBol.tsx';
 import { adimKimligi, adimPaylari, durumYazisi, payIlerlemeYazisi, payNedeni, payYazisi, sureYaz, type KokpitEmri, type KokpitIsi, type KokpitModeli } from './kurallar.ts';
 import { ilerlemeOzeti, komsuOzeti, tezgahSecenekleri, type AdimSayimi, type TasimaTahmini } from './pano.ts';
 
-// 3663: adım bilgi panosu. Seçili adımda çubuğun yanında (kip "secili"), telefonda alt sayfa (kip "sayfa"), sürüklerken sabit köşede (kip "surukle", fareyi tutmaz). Pano yalnız
-// bilgidir: tıklanır düğmesi yoktur, yalnız bölünmüş adımda "Bölmeyi yönet" (3681) vardır (taşıma sürükleme, sağ tık ve ayrıntıdaki yollarla yapılır). Sunucu cevabı gelene kadar sürükleme
-// rakamları istemci tahminidir ve "tahmin" etiketi taşır.
+// 3663, 3808: adım bilgi panosu. Seçili adımda çubuğun altında 3 satırlık küçük kart (kip "kart"; "Ayrıntı" ile sağ kenarda tam içerik, kip "kenar"), telefonda alt sayfa (kip "sayfa":
+// 3 satırla başlar, "Ayrıntı" ile tam içeriğe genişler), sürüklerken sabit köşede (kip "surukle", fareyi tutmaz). Pano bilgidir: düğmeleri yalnız kartı kapatmak, ayrıntıyı açmak ve
+// bölünmüş adımda "Böl" / "Bölmeyi yönet" (3681) ile "Birleştir" (3751) içindir. Sunucu cevabı gelene kadar sürükleme rakamları istemci tahminidir ve "tahmin" etiketi taşır.
 export interface AdimPanosuOzellikleri {
-  kip: 'secili' | 'surukle' | 'sayfa';
+  kip: 'kart' | 'kenar' | 'surukle' | 'sayfa';
   m: KokpitModeli; e: KokpitEmri; x: KokpitIsi;
   zaman: (t: number) => string;
   sayim?: AdimSayimi | undefined;
   // Yalnız sürüklerken: hedef tezgâh, tahmin, sunucu cevabı (etki cümlesi sunucudansa dogrulandi true) ve geçersizlik nedeni.
   hedef?: { tezgah: string; S: number; tahmin: TasimaTahmini; etki: string; dogrulandi: boolean; neden: string | null };
   kapat?: () => void;
+  // Kartta "Ayrıntı": tam içeriği sağ kenarda açar (telefon sayfasında sayfa yerinde genişler, bu düğme gerekmez).
+  ayrintiAc?: (() => void) | undefined;
   // 3681: bölünmüş adımın payları bölme penceresinden yönetilir; yetkili kişide (bol verilmişse) pano o pencereyi açan düğmeyi taşır (dokunmatikte sağ tık yoktur).
   bolAc?: ((adimId: string) => void) | null;
   // 3751: telefonda (sağ tık ve sürükleme yok) pay kartından birleştirme alt sayfası açılır; verilmezse düğme yok.
@@ -27,7 +30,28 @@ const saatYaz = (zaman: (t: number) => string, t: number): string => zaman(t).sl
 // 3681: pano kısa kalsın (1280x800'de çubuğun üstüne binmesin); kalan paylar bölme penceresinde.
 const PANO_PAY = 2;
 
-export function AdimPanosu({ kip, m, e, x, zaman, sayim, hedef, kapat, yerlestir, bolAc = null, birlestirAc = null }: AdimPanosuOzellikleri) {
+export function AdimPanosu({ kip, m, e, x, zaman, sayim, hedef, kapat, ayrintiAc, yerlestir, bolAc = null, birlestirAc = null }: AdimPanosuOzellikleri) {
+  // Telefon sayfası küçük başlar; "Ayrıntı" bugünkü boya genişletir (Birleştir ve Bölmeyi yönet orada). Adım değişince Kokpit `key` ile sıfırlar.
+  const [genis, setGenis] = useState(false);
+  const sayfa = useRef<HTMLElement | null>(null), bosluk = useRef<HTMLDivElement | null>(null);
+  const adimAnahtari = adimKimligi(x);
+  // Telefon: sayfa listenin üstüne biner; seçili satır sayfanın üstünde görünsün diye liste yukarı kaydırılır ve sayfa kadar alt boşluk bırakılır.
+  useLayoutEffect(() => {
+    const el = sayfa.current;
+    if (kip !== 'sayfa' || !el) return;
+    const boy = el.offsetHeight;
+    bosluk.current?.style.setProperty('--sayfa-boy', `${String(boy)}px`);
+    const ara = (oz: string): HTMLElement | null => document.querySelector<HTMLElement>(`[${oz}="${adimAnahtari.replace(/["\\]/g, '\\$&')}"]`);
+    const satir = ara('data-adim-satiri') ?? ara('data-liste-satir') ?? [...document.querySelectorAll<HTMLElement>(`button[data-adim="${adimAnahtari.replace(/["\\]/g, '\\$&')}"]`)].find((b) => b.getAttribute('aria-pressed') === 'true') ?? null;
+    if (!satir || boy === 0) return;
+    const r = satir.getBoundingClientRect(), s = el.getBoundingClientRect(), pay = 8;
+    if (r.height === 0) return;
+    const dy = r.bottom + pay > s.top ? r.bottom + pay - s.top : r.top < pay ? r.top - pay : 0;
+    if (dy === 0) return;
+    let kap: HTMLElement | null = satir.parentElement;
+    while (kap && kap !== document.body && !(/(auto|scroll)/.test(getComputedStyle(kap).overflowY) && kap.scrollHeight > kap.clientHeight)) kap = kap.parentElement;
+    if (kap && kap !== document.body) kap.scrollBy({ top: dy }); else window.scrollBy({ top: dy });
+  }, [kip, adimAnahtari, genis]);
   // 3681: telefon alt sayfasına pay kimliği (S2.a1~2) gelir; paylar ve bölme kaydı adımın kimliğiyle okunur.
   const adimId = adimKimligi(x);
   const surukle = kip === 'surukle' && hedef !== undefined;
@@ -42,9 +66,40 @@ export function AdimPanosu({ kip, m, e, x, zaman, sayim, hedef, kapat, yerlestir
   // 3681: bölünmüş adımın payları (kaynak, adet, sayılan, süre) ve bölmenin nedeni; bölünemeyen adımda nedeni.
   const paylar = adimPaylari(m, adimId), bolme = paylar.length > 1;
   const bolmeNedeni = bolme ? null : m.bolme?.[adimId]?.metin ?? (x.bitti === true || x.fason ? bolunemezNedeni(x, e.adet) : null);
+  const tam = kip === 'kenar' || (kip === 'sayfa' && genis), kart = !tam && !surukle;
+  const ref = (el: HTMLElement | null): void => { sayfa.current = el; yerlestir?.(el); };
+  if (kart) {
+    const dokunma = kip === 'sayfa';
+    return (
+      <>
+        <aside
+          className="tc-pyq-pano" data-kip={kip} data-kart="" aria-label={`${adi} bilgisi`} ref={ref} tabIndex={-1}
+        >
+          <div className="tc-pyq-pano-sat" data-pano="baslik">
+            <b>{adi} · {e.no}</b>
+            {komsu.pay !== null && <span className="tc-pyq-pano-pay" data-pano="termin" data-d={e.durum}>{komsu.pay < -0.01 ? `termin ${sureYaz(-komsu.pay)} aşılıyor` : `payı ${sureYaz(komsu.pay)}`}</span>}
+            {kapat && <button type="button" className="tc-pyq-simge-dugme tc-pyq-pano-dg" aria-label="Adım bilgisini kapat" onClick={kapat}><Simge ad="x" boyut="k" /></button>}
+          </div>
+          <div className="tc-pyq-pano-sat" data-pano="zaman">
+            <Simge ad="clock" boyut="k" />
+            <span>{zaman(x.S)} – {saatYaz(zaman, x.C)}</span>
+            <small>{sureYaz(x.C - x.S)} · {kod(x.m)} · {e.adet} adet</small>
+          </div>
+          <div className="tc-pyq-pano-sat" data-pano="ilerleme">
+            {il.oran !== null ? <span className="tc-pyq-pano-cubuk" role="img" aria-label={`İlerleme %${String(Math.round(il.oran * 100))}`}><i ref={(el) => { el?.style.setProperty('--oran', String(il.oran)); }} />{il.planOran !== null && <u ref={(el) => { el?.style.setProperty('--plan', String(il.planOran)); }} />}</span> : <span className="tc-pyq-pano-cubuk" aria-hidden="true" />}
+            <span data-pano="ilerleme-yazi">{il.kisa}</span>
+            {bolme && bolAc && <button type="button" className="tc-pyq-pano-dg tc-pyq-pano-yaz" data-bol-kart={x.id} onClick={() => { bolAc(adimKimligi(x)); }}><Simge ad="layers" boyut="k" />Böl</button>}
+            {(ayrintiAc || dokunma) && <button type="button" className="tc-pyq-pano-dg tc-pyq-pano-yaz" data-pano-ayrinti={x.id} onClick={() => { if (dokunma) setGenis(true); else ayrintiAc?.(); }}><Simge ad="list" boyut="k" />Ayrıntı</button>}
+          </div>
+        </aside>
+        {dokunma && <div ref={bosluk} className="tc-pyq-sayfa-bosluk" aria-hidden="true" />}
+      </>
+    );
+  }
   return (
+    <>
     <aside
-      className="tc-pyq-pano" data-kip={kip} data-ihlal={ihlal !== null ? '' : undefined} aria-label={`${adi} bilgisi`} ref={yerlestir}
+      className="tc-pyq-pano" data-kip={kip} data-genis={kip === 'sayfa' ? '' : undefined} data-ihlal={ihlal !== null ? '' : undefined} aria-label={`${adi} bilgisi`} ref={ref}
       {...(surukle ? { 'aria-hidden': true } : {})}
     >
       <header>
@@ -127,5 +182,7 @@ export function AdimPanosu({ kip, m, e, x, zaman, sayim, hedef, kapat, yerlestir
         </div>
       ) : !surukle && bolme && bolAc && <Dugme tur="ikincil" simge="layers" data-bol-yonet={x.id} onClick={() => { bolAc(adimKimligi(x)); }}>Bölmeyi yönet</Dugme>}
     </aside>
+    {kip === 'sayfa' && <div ref={bosluk} className="tc-pyq-sayfa-bosluk" aria-hidden="true" />}
+    </>
   );
 }
