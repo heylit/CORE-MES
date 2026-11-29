@@ -90,7 +90,8 @@ export const SAYIM_KAYNAGI: Record<'sayim' | 'sifirlama', string> = { sayim: 'Sa
 // Parti gereksinimi karttaki türe göredir (DEP-20); sunucu da denetler, ekran yalnız alanı gösterir.
 // Bu türlerde her mal kabul satırı lot alır; tedarikçi parti/döküm no isteğe bağlıdır (#1018).
 export const lotluMu = (tur: MalzemeTuru | null): boolean => tur !== null && tur !== 'demirbas' && tur !== 'hizmet';
-export const LOT_IPUCU = 'Boşsa lot no otomatik verilir; aynı tedarikçi partisi yeniden gelirse aynı lota eklenir.';
+// 3879: sunucu her teslimde yeni lot açar (partiBulVeyaAc yalnız üretim emrinin partisini yeniden kullanır); metin bunu söyler.
+export const LOT_IPUCU = 'Boşsa lot no otomatik verilir. Her teslim yeni lot açar; tedarikçi parti no lotun bilgisinde kalır.';
 export const partiAlinirMi = (tur: MalzemeTuru | null): boolean => tur !== 'demirbas';
 
 // İstemci sözleşmeden değer ithal etmez (zod pakete girmesin); listeler etiket tablosundan türer ve tip her değeri ister.
