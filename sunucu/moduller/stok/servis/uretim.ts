@@ -1117,7 +1117,8 @@ export async function uretimSayimiYansit(db: Db, g: UretimSayimiYansimasi): Prom
       const plan = sayimArtisPlani(fark, statuId, bakiyeler, kalite);
       for (const d of plan.donusumler) await statuCevir(db, g.kisiId, { malzemeId, konumId, ...d, aciklama, uretimEmriId: g.uretimEmriId });
       // 3871 a: girdisiz rotada son adım önce emrin dönen parçasından düşer (fason dönüşü kabulde); yalnız kalanı yeni giriştir.
-      const giris = plan.giris - (plan.giris > 0n ? await donenParcayiAl(db, g.kisiId, { malzemeId, konumId, uretimEmriId: g.uretimEmriId, statuId, kalite, miktar: plan.giris, aciklama }) : 0n);
+      // Adımsız (eski) emrin sayımı bu kurala girmez: fason adımı yoktur.
+      const giris = plan.giris - (plan.giris > 0n && bilgi?.sonAdim === true ? await donenParcayiAl(db, g.kisiId, { malzemeId, konumId, uretimEmriId: g.uretimEmriId, statuId, kalite, miktar: plan.giris, aciklama }) : 0n);
       if (giris > 0n) {
         const partiId = await uretimPartisi(db, { malzemeId, uretimEmriId: g.uretimEmriId, refakatPartisiId: kart.id, kisiId: g.kisiId });
         const miktar = bindenMetin(giris);
