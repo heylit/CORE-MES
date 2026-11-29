@@ -13,6 +13,11 @@ export const VIDEO_KARE = 30;
 // H.264 tercih edilir: MP4 içinde VP9 (Chrome'un varsayılanı) bazı oynatıcılarda açılmayabilir (Arayüz bakışında görüldü).
 const AVC_TURLERI = ['video/mp4;codecs=avc1.42E01E', 'video/mp4;codecs=avc1'] as const;
 const kayitTuru = (): string => AVC_TURLERI.find((t) => MediaRecorder.isTypeSupported(t)) ?? VIDEO_TURU;
+// Sesli kopya H.264 ile AAC ister: başka ses kodlayıcısı (Opus) MP4 içinde bazı atölye oynatıcılarında çalmaz; yoksa ses seçeneği kapalıdır.
+const SESLI_TURLER = ['video/mp4;codecs=avc1.42E01E,mp4a.40.2', 'video/mp4;codecs=avc1,mp4a.40.2'] as const;
+export const sesliKayitTuru = (): string | null =>
+  (typeof MediaRecorder === 'undefined' ? null : SESLI_TURLER.find((t) => MediaRecorder.isTypeSupported(t)) ?? null);
+export const sesDesteklenirMi = (): boolean => typeof AudioContext !== 'undefined' && sesliKayitTuru() !== null;
 
 export function videoDesteklenirMi(): boolean {
   return typeof MediaRecorder !== 'undefined' && typeof HTMLCanvasElement.prototype.captureStream === 'function' && MediaRecorder.isTypeSupported(VIDEO_TURU);
@@ -48,8 +53,9 @@ export function tuvalResmi(tuval: HTMLCanvasElement): Promise<Blob> {
   });
 }
 
-// 3846 dilim 3: video kopyası. Kesilen aralık sessiz oynatılır, her kare işaretleriyle tuvale çizilir ve tuval MP4 kaydedilir.
-// Kayıt gerçek zamanlıdır (süre kesilen bölüm kadar); ses kopyaya girmez. İptal edilirse sonuç reddedilir.
+// 3846 dilim 3: video kopyası. Kesilen aralık oynatılır, her kare işaretleriyle tuvale çizilir ve tuval MP4 kaydedilir.
+// Kayıt gerçek zamanlıdır (süre kesilen bölüm kadar). Ses istenirse videonun sesi aynı anda kopyaya girer; istenmezse video sessiz
+// oynatılır. İptal edilirse sonuç reddedilir.
 export function videoBilgisi(adres: string): Promise<{ sure: number; en: number; boy: number }> {
   return new Promise((coz, reddet) => {
     const v = document.createElement('video');
@@ -62,11 +68,29 @@ export function videoBilgisi(adres: string): Promise<{ sure: number; en: number;
 
 export interface KesimKaydi { iptal: () => void; sonuc: Promise<Blob> }
 
+// Videonun sesi Web Audio ile alınır: öğeye bir kez bağlanır (tarayıcı ikinci bağlamaya izin vermez), ses hoparlöre de gider; kayıt
+// iz kopyasını alır, kopya durunca kaynak iz açık kalır. Ses dosyası ayrıca çözülmez: uzun videoda bellek dolmasın.
+const sesBaglari = new WeakMap<HTMLVideoElement, { baglam: AudioContext; hedef: MediaStreamAudioDestinationNode }>();
+function sesIzi(video: HTMLVideoElement): MediaStreamTrack | null {
+  let b = sesBaglari.get(video);
+  if (b === undefined) {
+    const baglam = new AudioContext();
+    const kaynak = baglam.createMediaElementSource(video);
+    const hedef = baglam.createMediaStreamDestination();
+    kaynak.connect(baglam.destination);
+    kaynak.connect(hedef);
+    b = { baglam, hedef };
+    sesBaglari.set(video, b);
+  }
+  void b.baglam.resume();
+  return b.hedef.stream.getAudioTracks()[0]?.clone() ?? null;
+}
+
 function bekle(video: HTMLVideoElement, olay: 'seeked'): Promise<void> {
   return new Promise((coz) => { video.addEventListener(olay, () => { coz(); }, { once: true }); });
 }
 
-export function kesimiKaydet(video: HTMLVideoElement, d: KesDurumu, g: Gorunus, ilerleme: (gecen: number) => void): KesimKaydi {
+export function kesimiKaydet(video: HTMLVideoElement, d: KesDurumu, g: Gorunus, ilerleme: (gecen: number) => void, ses = false): KesimKaydi {
   let iptalEdildi = false;
   let durdur: (() => void) | null = null;
   const sonuc = (async () => {
@@ -79,12 +103,15 @@ export function kesimiKaydet(video: HTMLVideoElement, d: KesDurumu, g: Gorunus, 
     const c = tuval.getContext('2d');
     if (!c) throw new StudyoHatasi('Video kopyası hazırlanamadı.');
     video.pause();
-    video.muted = true;
+    // Ses izi tıklamayla aynı adımda alınır: tarayıcı ses bağlamını yalnız kullanıcı eylemiyle başlatır.
+    const iz = ses ? sesIzi(video) : null;
+    video.muted = iz === null;
     video.currentTime = d.bas;
     await bekle(video, 'seeked');
     if (iptalEdildi) throw new StudyoHatasi('Kopya iptal edildi.');
     const akis = tuval.captureStream(VIDEO_KARE);
-    const kayit = new MediaRecorder(akis, { mimeType: kayitTuru() });
+    if (iz !== null) akis.addTrack(iz);
+    const kayit = new MediaRecorder(akis, { mimeType: iz === null ? kayitTuru() : (sesliKayitTuru() ?? kayitTuru()) });
     const parcalar: Blob[] = [];
     kayit.ondataavailable = (o) => { if (o.data.size > 0) parcalar.push(o.data); };
     const bitti = new Promise<Blob>((coz, reddet) => {
@@ -106,7 +133,8 @@ export function kesimiKaydet(video: HTMLVideoElement, d: KesDurumu, g: Gorunus, 
       istek = requestAnimationFrame(kare);
     };
     kayit.start();
-    await video.play();
+    // Tarayıcı sesli oynatmayı reddederse kopya sessiz sürer (ses izi sessizlik kaydeder).
+    await video.play().catch(() => { video.muted = true; return video.play(); });
     istek = requestAnimationFrame(kare);
     return bitti;
   })();
