@@ -110,6 +110,29 @@ describe('teslim penceresi (3187 a, 3191 a)', () => {
     expect(istekler.some((i) => i.yol.includes('lotlarla-gonder'))).toBe(false);
   });
 
+  it('3916: kartsiz lot reddinde kart donusturulur ve gonderim o lotun kartiyla yinelenir; ikinci kartsiz lot sirayla sorulur', async () => {
+    const kartsiz = (partiId: number) => json(400, { kod: 'DOGRULAMA', mesaj: 'Lot etiketiyle emre teslim edilmez.', alan: 'refakatPartisiId', ayrinti: { kartsiz: { uretimEmriId: 7, partiId, malzemeId: 12 } } });
+    let deneme = 0;
+    let kart = 60;
+    const { istekler } = kur({
+      'POST /stok/malzeme-istekleri/31/lotlarla-gonder': () => { deneme += 1; return deneme === 1 ? kartsiz(501) : deneme === 2 ? kartsiz(502) : json(200, { teslim: { id: 1, no: 'TS-ORN-1' }, ekTeslimler: [{ id: 2, no: 'TS-ORN-2' }] }); },
+      'POST /stok/refakat-partileri/ac': () => { kart += 1; return json(200, { refakat: { id: kart, etiket: `ORN-UE-7-P${String(kart)}` } }); },
+    });
+    const oneri = await screen.findByRole('list', { name: 'Teslim önerisi' });
+    for (const b of within(oneri).getAllByRole('button', { name: /ORN-A0/ })) fireEvent.click(b);
+    fireEvent.click(teslimDugmesi());
+    expect(await screen.findByText('Lot ORN-L-0001')).toBeTruthy();
+    fireEvent.click(await screen.findByRole('button', { name: 'Refakat kartına dönüştür' }));
+    await waitFor(() => expect(istekler.filter((i) => i.yol === '/stok/refakat-partileri/ac')).toHaveLength(1));
+    expect(await screen.findByText('Lot ORN-L-0002 · 2. kartsız lot')).toBeTruthy();
+    fireEvent.click(await screen.findByRole('button', { name: 'Refakat kartına dönüştür' }));
+    expect(await screen.findByText('MI-ORN-0031 yola çıktı')).toBeTruthy();
+    expect(istekler.filter((i) => i.yol === '/stok/refakat-partileri/ac').map((i) => i.govde)).toEqual([{ uretimEmriId: 7, partiId: 501 }, { uretimEmriId: 7, partiId: 502 }]);
+    const son = istekler.filter((i) => i.yol === '/stok/malzeme-istekleri/31/lotlarla-gonder').at(-1)!.govde as { parcalar: { partiId: number; refakatPartisiId?: number }[] };
+    expect(son.parcalar.map((x) => [x.partiId, x.refakatPartisiId])).toEqual([[501, 61], [502, 62]]);
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
   it('serbest stok yoksa bos durum ve elle secim yolu', async () => {
     const { elle } = kur({ 'GET /stok/malzemeler/12/teslim-lotlari': () => json(200, { veriYetersiz: true, yeterli: false, mevcut: '0', lotlar: [] }) });
     expect(await screen.findByText(/verilebilir serbest stoğu yok/)).toBeTruthy();

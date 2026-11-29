@@ -1477,7 +1477,8 @@ export type TeslimLotlariCevabi = z.output<typeof teslimLotlariCevabi>;
 // İstek birden çok lottan karşılanır: her parça kendi teslim kaydıdır, istek parçaların sonuncusu alınınca kapanır (1229 a ile aynı
 // kapanış). `okutuldu` yalnız kayda düşer (okutmadan teslim serbesttir); sunucu lotu ve miktarı her parçada yeniden denetler.
 export const istegeLotlarlaGonderGovdesi = z.object({
-  parcalar: z.array(z.object({ konumId: kimlik, partiId: buyukKimlik.nullable(), miktar: miktarSemasi, okutuldu: z.boolean() })).min(1).max(10),
+  // refakatPartisiId (3916): emre giden lotlu hammadde kartla gider; pencere kartı dönüştürünce parça o kartla yinelenir.
+  parcalar: z.array(z.object({ konumId: kimlik, partiId: buyukKimlik.nullable(), miktar: miktarSemasi, okutuldu: z.boolean(), refakatPartisiId: kimlik.nullable().optional() })).min(1).max(10),
   kaynakKimligi: z.string().trim().min(3).max(100),
 });
 export type IstegeLotlarlaGonderGovdesi = z.input<typeof istegeLotlarlaGonderGovdesi>;

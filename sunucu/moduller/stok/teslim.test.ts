@@ -3306,6 +3306,18 @@ describe('stok: malzeme · teslim (gerçek PostgreSQL)', () => {
     assert.equal(kartla.durum, 200, JSON.stringify(kartla.govde));
     assert.deepEqual([kartla.govde.teslim.uretimEmriId, kartla.govde.acilanKartlar], [e, undefined]);
     assert.equal((await istek<RefakatPartisiCevabi>('depo', 'GET', `/stok/refakat-partileri/${ac.govde.refakat.id}`)).govde.refakat.verilen, '2');
+    // 3916: teslim penceresi (lotlarla gönder) de kartsız reddedilir; ayrıntı dönüştürmeyi doldurur, parça kartıyla yinelenince gider.
+    const emirIstegi = malzemeIstegiCevabi.parse((await istek('operator', 'POST', '/stok/malzeme-istekleri/ac', { malzemeId: hm, miktar: '2', istasyonId: a.id, not: null, kaynakKimligi: randomUUID() })).govde).istek;
+    await o().sahip.sorgu('UPDATE stok_malzeme_istegi SET uretim_emri_id = $1 WHERE id = $2', [e, emirIstegi.id]);
+    const pencereden = (refakatPartisiId?: number) => istek<TeslimCevabi & Hata>('depo', 'POST', `/stok/malzeme-istekleri/${emirIstegi.id}/lotlarla-gonder`, {
+      kaynakKimligi: randomUUID(), parcalar: [{ konumId: kabul, partiId: l1!.id, miktar: '2', okutuldu: true, ...(refakatPartisiId === undefined ? {} : { refakatPartisiId }) }],
+    });
+    const pencereKartsiz = await pencereden();
+    assert.deepEqual([pencereKartsiz.durum, (pencereKartsiz.govde as { ayrinti?: unknown }).ayrinti], [400, { kartsiz: { uretimEmriId: e, partiId: l1!.id, malzemeId: hm } }], JSON.stringify(pencereKartsiz.govde));
+    const pencereKartla = await pencereden(ac.govde.refakat.id);
+    assert.equal(pencereKartla.durum, 200, JSON.stringify(pencereKartla.govde));
+    assert.deepEqual([pencereKartla.govde.teslim.istekId, pencereKartla.govde.teslim.uretimEmriId], [emirIstegi.id, e]);
+    assert.equal((await istek<RefakatPartisiCevabi>('depo', 'GET', `/stok/refakat-partileri/${ac.govde.refakat.id}`)).govde.refakat.verilen, '4', 'pencereden giden kartın verilenine sayılır');
     // Kapalı emre kartsız teslim de yazılmaz.
     assert.equal((await teslim(kapali)).durum, 400);
     assert.equal((await kartlar(kapali)).length, 0);

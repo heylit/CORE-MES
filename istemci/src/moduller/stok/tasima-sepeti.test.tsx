@@ -4,7 +4,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { Kullanici } from '#paylasilan/kullanici.ts';
 import type { SepetSatiri } from '#paylasilan/sozlesme/stok.ts';
 import { BildirimSaglayici } from '../../ortak/arayuz/index.ts';
-import { Birakma } from './TasimaSepeti.tsx';
+import { Birakma, SepetBolmesi } from './TasimaSepeti.tsx';
 import type { OkutHedefi } from './okut-akisi.ts';
 import { anahtarlar } from '../../ortak/veri/anahtarlar.ts';
 import { DEPOCU, json, sunucuKur } from './test-ortak.tsx';
@@ -72,5 +72,16 @@ describe('Taşıma sepeti bırakma (1338 a)', () => {
     fireEvent.click(screen.getByRole('button', { name: '1 kalemi bırak' }));
     expect(await screen.findByText('Deneme 1: Kaynakta yetmez.')).toBeTruthy();
     expect(bitti).not.toHaveBeenCalled();
+  });
+});
+
+describe('Sepetim bölmesi (3921-6)', () => {
+  it('istekten hedefle sepete atılan kalem hedefini gösterir; hedefsiz kalem göstermez', () => {
+    sunucuKur(DEPOCU, {});
+    const istemci = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+    const hedefli: SepetSatiri = { ...satir(1, '4.000'), hedef: { konumId: 21, kod: 'IST-2', ad: 'Torna 2', istasyonId: 2 } };
+    render(<QueryClientProvider client={istemci}><BildirimSaglayici><SepetBolmesi satirlar={[hedefli, satir(2, '1.000')]} acik degistir={() => {}} birakmaYeri={() => {}} /></BildirimSaglayici></QueryClientProvider>);
+    expect(within(satiri('Deneme 1')).getByText(/→ Torna 2/)).toBeTruthy();
+    expect(within(satiri('Deneme 2')).queryByText(/→/)).toBeNull();
   });
 });

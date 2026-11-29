@@ -11,6 +11,7 @@ import { useCihazTercihi } from '../../ortak/veri/cihaz-tercihi.ts';
 import { yeniIstekKimligi } from '../../ortak/veri/istek-kimligi.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { birimliMiktar, miktarGirdisi, miktarMetni, zamanMetni } from './gorunum.ts';
+import { KartaDonusturPenceresi, kartsizBilgisi, type KartsizBilgi } from './KartsizTeslim.tsx';
 import { hataMetni, korumaliPost, useIslem } from './ortak.tsx';
 import { adim, binde, bindenMetin, miktarAyarla, okutulanSatir, oneriPlani, planaEkle, planToplami, type Onay, type PlanSatiri, type TeslimLotu } from './teslim-plani.ts';
 import './teslim-penceresi.css';
@@ -59,6 +60,10 @@ function useTeslim(istek: MalzemeIstegi) {
   const [kamera, setKamera] = useState(false);
   const [sonuc, setSonuc] = useState<Sonuc | null>(null);
   const [kimlik] = useState(yeniIstekKimligi);
+  // 3916: emre giden lotlu hammadde kartsız gitmez (3337). Sunucu lotu adıyla reddeder; pencere kartı dönüştürür ve gönderimi
+  // o lotun kartıyla yineler. Birkaç lot kartsızsa her biri sırayla sorulur; reddedilen gönderim hiçbir parçayı yazmamıştır.
+  const [kartsiz, setKartsiz] = useState<KartsizBilgi | null>(null);
+  const lotKartlari = useRef(new Map<number, number>());
   // Plan lot listesi ilk geldiğinde ve sıra değişip henüz hiçbir lot onaylanmamışken öneriden kurulur; onaydan sonra sıra yalnız listeyi sıralar.
   const kurulan = useRef<TeslimLotlariCevabi | null>(null);
   useEffect(() => {
@@ -126,7 +131,10 @@ function useTeslim(istek: MalzemeIstegi) {
       if (dolu.length === 0) throw new Error('Verilecek lot seçilmedi.');
       const govde: IstegeLotlarlaGonderGovdesi = {
         kaynakKimligi: kimlik,
-        parcalar: dolu.map((s) => ({ konumId: s.lot.konumId, partiId: s.lot.partiId, miktar: bindenMetin(s.miktar), okutuldu: s.onay === 'okut' })),
+        parcalar: dolu.map((s) => ({
+          konumId: s.lot.konumId, partiId: s.lot.partiId, miktar: bindenMetin(s.miktar), okutuldu: s.onay === 'okut',
+          ...(s.lot.partiId !== null && lotKartlari.current.has(s.lot.partiId) ? { refakatPartisiId: lotKartlari.current.get(s.lot.partiId)! } : {}),
+        })),
       };
       const c = await korumaliPost<TeslimCevabi>(`/stok/malzeme-istekleri/${String(istek.id)}/lotlarla-gonder`, govde);
       // Malzemeyle giden kartlar: emrin o lotlardaki açık kartları (bu teslimle açılanlar dahil). Okunamazsa teslim yine geçerlidir.
@@ -136,8 +144,16 @@ function useTeslim(istek: MalzemeIstegi) {
       return { tur: 'teslim', teslimler: [c.teslim, ...(c.ekTeslimler ?? [])], satirlar: dolu, kartlar: [...kartlar.values()] };
     },
     onSuccess: async (s) => { setSonuc(s); setKamera(false); await istemci.invalidateQueries({ queryKey: anahtarlar.hepsi }); },
-    onError: (hata) => setIleti({ ton: 'hata', metin: hataMetni(hata) }),
+    onError: (hata) => {
+      const bilgi = kartsizBilgisi(hata);
+      if (bilgi !== null && !lotKartlari.current.has(bilgi.partiId)) { setKartsiz(bilgi); return; }
+      setIleti({ ton: 'hata', metin: hataMetni(hata) });
+    },
   });
+  const kartsizLot = kartsiz === null ? null : lotlar.find((x) => x.partiId === kartsiz.partiId);
+  const kartsizLotAdi = kartsizLot === undefined || kartsizLot === null ? null
+    : `Lot ${lotAdi(kartsizLot)}${lotKartlari.current.size > 0 ? ` · ${String(lotKartlari.current.size + 1)}. kartsız lot` : ''}`;
+  const kartlaGonder = (refakatPartisiId: number, partiId: number) => { lotKartlari.current.set(partiId, refakatPartisiId); setKartsiz(null); gonder.mutate(); };
   // Sepete at: lotlar kişinin sepetine istasyon hedefiyle girer; istek açık kalır, sepet istasyonda bırakılınca teslim olur.
   const sepet = useMutation({
     mutationFn: async (): Promise<Sonuc> => {
@@ -154,7 +170,7 @@ function useTeslim(istek: MalzemeIstegi) {
   });
   return {
     istek, l, birim: ozet.data?.ozet.birim ?? null, kod: ozet.data?.ozet.kod ?? null, lotlar, sktVar, sira, setSira, satirlar, lot, istenen, toplam, kalan, bekleyen, neden,
-    onayDegistir, miktarYaz, dokun, okundu, cozuluyor: coz.isPending, ileti, setIleti, kamera, setKamera, gonder, sepet, sonuc,
+    onayDegistir, miktarYaz, dokun, okundu, cozuluyor: coz.isPending, ileti, setIleti, kamera, setKamera, gonder, sepet, sonuc, kartsiz, setKartsiz, kartlaGonder, kartsizLotAdi,
   };
 }
 type T = ReturnType<typeof useTeslim>;
@@ -335,6 +351,8 @@ export function TeslimPenceresi({ istek, kapat, elle }: { istek: MalzemeIstegi; 
   const eslesir = (l: TeslimLotu) => q === '' || l.konumKod.toLocaleUpperCase('tr').includes(q) || lotAdi(l).toLocaleUpperCase('tr').includes(q);
   const diger = t.lotlar.filter((l) => !t.satirlar.some((s) => s.bakiyeId === l.bakiyeId));
   return (
+    <>
+    <KartaDonusturPenceresi bilgi={t.kartsiz} yukleniyor={t.gonder.isPending} gonder={t.kartlaGonder} vazgec={() => t.setKartsiz(null)} lot={t.kartsizLotAdi} />
     <Pencere {...pencere} alt={(
       <>
         <Dugme simge="cart" aria-label="Sepete at" title="Sepete at" disabled={!hazir} yukleniyor={t.sepet.isPending} onClick={() => t.sepet.mutate()}><span className="tc-stok-tp-yalniz-telefon">Sepete at</span></Dugme>
@@ -381,5 +399,6 @@ export function TeslimPenceresi({ istek, kapat, elle }: { istek: MalzemeIstegi; 
         <div className="tc-stok-sag">{elleBagi}</div>
       </div>
     </Pencere>
+    </>
   );
 }

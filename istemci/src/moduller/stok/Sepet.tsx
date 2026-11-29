@@ -185,7 +185,8 @@ export function Sepet() {
     { anahtar: 'k', baslik: 'Nereden', hucre: (x) => (x.kaynakKonumKod ? <span className="tc-stok-mono">{x.kaynakKonumKod}{x.partiEtiketi ? ` · ${x.partiEtiketi}` : ''}</span> : 'En eski giriş') },
     { anahtar: 'q', baslik: 'Miktar', hucre: (x) => <><MiktarHucresi s={x} />{Number(x.miktar) > Number(x.mevcut) && <Rozet ton="hata">Yetersiz stok</Rozet>}</> },
     { anahtar: 'h', baslik: 'Nereye', hucre: (x) => <KonumSecici etiket={`Nereye ${x.malzemeAd ?? x.malzemeId}`} deger={hedefler[x.id] ?? null} degistir={(k) => satirHedefi(x.id, k)}
-      ipucu={hedefler[x.id] ? undefined : hepsi ? `Boş kalırsa ${hepsi.etiket}` : undefined} /> },
+      // 3921-6: istekten sepete atılan satırın hedefi istasyondur; oraya taşıma değil teslim gider (yolda, karşı taraf alır).
+      ipucu={hedefler[x.id] ? undefined : x.hedef?.istasyonId != null ? `Hedef: ${x.hedef.ad ?? x.hedef.kod} · Sepetim'den Teslim et` : hepsi ? `Boş kalırsa ${hepsi.etiket}` : undefined} /> },
     { anahtar: 'e', baslik: '', hucre: (x) => <Dugme tur="ikincil" simge="trash" onClick={() => sil.komut.mutate({ id: x.id })}>Kaldır</Dugme> },
   ];
   return (
