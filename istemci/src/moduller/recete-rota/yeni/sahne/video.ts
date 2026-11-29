@@ -10,6 +10,10 @@ import { gorunenIsaretler, kayitBoyutu, type KesDurumu } from './video-kes.ts';
 export const VIDEO_TURU = 'video/mp4';
 export const VIDEO_KARE = 30;
 
+// H.264 tercih edilir: MP4 içinde VP9 (Chrome'un varsayılanı) bazı oynatıcılarda açılmayabilir (Arayüz bakışında görüldü).
+const AVC_TURLERI = ['video/mp4;codecs=avc1.42E01E', 'video/mp4;codecs=avc1'] as const;
+const kayitTuru = (): string => AVC_TURLERI.find((t) => MediaRecorder.isTypeSupported(t)) ?? VIDEO_TURU;
+
 export function videoDesteklenirMi(): boolean {
   return typeof MediaRecorder !== 'undefined' && typeof HTMLCanvasElement.prototype.captureStream === 'function' && MediaRecorder.isTypeSupported(VIDEO_TURU);
 }
@@ -17,7 +21,7 @@ export function videoDesteklenirMi(): boolean {
 export function tuvalKaydet(tuval: HTMLCanvasElement, sureMs: number): Promise<Blob> {
   return new Promise((coz, reddet) => {
     const akis = tuval.captureStream(VIDEO_KARE);
-    const kayit = new MediaRecorder(akis, { mimeType: VIDEO_TURU });
+    const kayit = new MediaRecorder(akis, { mimeType: kayitTuru() });
     const parcalar: Blob[] = [];
     kayit.ondataavailable = (o) => { if (o.data.size > 0) parcalar.push(o.data); };
     kayit.onerror = () => { akis.getTracks().forEach((t) => { t.stop(); }); reddet(new StudyoHatasi('Video kaydı durdu.')); };
@@ -80,7 +84,7 @@ export function kesimiKaydet(video: HTMLVideoElement, d: KesDurumu, g: Gorunus, 
     await bekle(video, 'seeked');
     if (iptalEdildi) throw new StudyoHatasi('Kopya iptal edildi.');
     const akis = tuval.captureStream(VIDEO_KARE);
-    const kayit = new MediaRecorder(akis, { mimeType: VIDEO_TURU });
+    const kayit = new MediaRecorder(akis, { mimeType: kayitTuru() });
     const parcalar: Blob[] = [];
     kayit.ondataavailable = (o) => { if (o.data.size > 0) parcalar.push(o.data); };
     const bitti = new Promise<Blob>((coz, reddet) => {

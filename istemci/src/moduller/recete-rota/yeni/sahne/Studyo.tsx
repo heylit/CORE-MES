@@ -292,6 +292,11 @@ function StudyoGovdesi({
     })().catch((h: unknown) => { sonucYaz({ tamam: false, ileti: studyoHataIletisi(h, 'Resim eklenemedi.') }); }).finally(() => { resimYaz('yok'); });
   };
 
+  // Düzenleyiciden kopyası eklenen asıl medya taslağın adımından çıkarılır (kayıt Taslağı kaydet ile).
+  const asiliKaldir = (ozet: string) => {
+    taslakAdimlariYaz(taslakAdimlari.map((a, i) => (i === adimNo ? { ...a, medya: a.medya.filter((m) => m.ozet !== ozet) } : a)));
+    kirliYaz(true);
+  };
   // Video sekmesinin "3B sahneden kaydet" kaynağı: adımın bir turu baştan oynatılıp kaydedilir (Video al ile aynı).
   const sahneVideosu = (): Promise<Blob> => {
     const tuval = denetim.current?.tuval;
@@ -402,7 +407,7 @@ function StudyoGovdesi({
           <ResimDuzenleyici adimlar={taslakAdimlari} adimNo={adimNo} adimSec={(i) => { const s = talimatSiralari[i]; if (s !== undefined) aktifYaz(s); }} kapali={!yazabilir}
             sahneResmi={resimNedeni === null ? sahneResmi : null} sahneNedeni={resimNedeni}
             ekle={(blob, ad) => medyaKoy(blob, ad, 'resim')}
-            asiliKaldir={(ozet) => { taslakAdimlariYaz(taslakAdimlari.map((a, i) => (i === adimNo ? { ...a, medya: a.medya.filter((m) => m.ozet !== ozet) } : a))); kirliYaz(true); }} />
+            asiliKaldir={asiliKaldir} />
         </div>
       )}
 
@@ -410,7 +415,7 @@ function StudyoGovdesi({
         <div className="tc-sh-metin" role="tabpanel" id="tc-sh-bolum-video" aria-labelledby="tc-sh-sekme-video">
           <VideoDuzenleyici adimlar={taslakAdimlari} adimNo={adimNo} adimSec={(i) => { const s = talimatSiralari[i]; if (s !== undefined) aktifYaz(s); }} kapali={!yazabilir}
             sahneVideosu={videoNedeni === null ? sahneVideosu : null} sahneNedeni={videoNedeni}
-            ekle={(blob, ad) => medyaKoy(blob, ad, 'video')} />
+            ekle={(blob, ad) => medyaKoy(blob, ad, 'video')} asiliKaldir={asiliKaldir} />
         </div>
       )}
 

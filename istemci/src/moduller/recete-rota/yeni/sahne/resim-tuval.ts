@@ -57,8 +57,11 @@ function isaretCiz(c: CanvasRenderingContext2D, i: Isaret, kalin: number, yazi: 
     c.beginPath(); c.moveTo(i.bas.x, i.bas.y); c.lineTo(i.son.x, i.son.y);
     c.moveTo(a.x, a.y); c.lineTo(i.son.x, i.son.y); c.lineTo(b.x, b.y); c.stroke();
   } else if (i.tur === 'daire') {
+    // Yatay ya da dikey sürüklenen daire çizgiye dönmesin: dar kenar geniş kenara eşitlenir.
     const k = ikiNoktaKutusu(i.bas, i.son);
-    c.beginPath(); c.ellipse(k.x + k.en / 2, k.y + k.boy / 2, k.en / 2, k.boy / 2, 0, 0, Math.PI * 2); c.stroke();
+    const en = k.en < kalin * 3 ? k.boy : k.en;
+    const boy = k.boy < kalin * 3 ? k.en : k.boy;
+    c.beginPath(); c.ellipse(k.x + k.en / 2, k.y + k.boy / 2, en / 2, boy / 2, 0, 0, Math.PI * 2); c.stroke();
   } else if (i.tur === 'kutu') {
     const k = ikiNoktaKutusu(i.bas, i.son);
     c.strokeRect(k.x, k.y, k.en, k.boy);
