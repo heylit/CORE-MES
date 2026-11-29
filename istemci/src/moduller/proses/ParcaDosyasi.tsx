@@ -13,6 +13,7 @@ import { tekrarKorumaliGonder } from '../../ortak/veri/istek-kimligi.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { eskiGovdesi } from './NcFormu.tsx';
 import { NcSekmesi } from './NcSekmesi.tsx';
+import { PfmeaSekmesi } from './PfmeaSekmesi.tsx';
 import { dk } from './nc.ts';
 import './proses.css';
 
@@ -63,7 +64,7 @@ const SUTUNLAR: Sutun<ProsesOperasyonu>[] = [
   { anahtar: 'numune', baslik: 'Numune planı', hucre: (o) => (o.fason ? '—' : var_(o.numunePlani)) },
 ];
 
-type SekmeAnahtari = 'ozet' | 'operasyonlar' | 'nc';
+type SekmeAnahtari = 'ozet' | 'operasyonlar' | 'nc' | 'pfmea';
 
 const REV_DURUM: Record<ProsesRevizyonu['durum'], string> = { yururlukte: 'yürürlükte', yayinda: 'yayında', eski: 'eski' };
 
@@ -124,6 +125,7 @@ function Dosya({ veri, sekme, sekmeYaz, revSec, eskiYap }: DosyaOzellikleri) {
         { anahtar: 'ozet', baslik: 'Özet', simge: 'list' },
         { anahtar: 'operasyonlar', baslik: 'Operasyonlar', simge: 'route' },
         { anahtar: 'nc', baslik: 'NC/CAM', simge: 'file' },
+        { anahtar: 'pfmea', baslik: 'PFMEA', simge: 'alert' },
       ]} />
       {sekme === 'ozet' && <Ozet veri={veri} />}
       {sekme === 'operasyonlar' && (
@@ -131,6 +133,7 @@ function Dosya({ veri, sekme, sekmeYaz, revSec, eskiYap }: DosyaOzellikleri) {
           bosMesaj="Yürürlükte rota yok." />
       )}
       {sekme === 'nc' && <NcSekmesi veri={veri} eskiYap={eskiYap} />}
+      {sekme === 'pfmea' && <PfmeaSekmesi parca={veri} />}
     </>
   );
 }

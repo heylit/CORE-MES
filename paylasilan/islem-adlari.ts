@@ -141,6 +141,8 @@ export const ISLEM_ADLARI: Readonly<Record<VeriIslemi, string>> = {
   'oee.oku': 'OEE ve verimlilik görme',
   'proses.oku': 'Parça proses dosyasını görme',
   'proses.nc-yaz': 'NC/CAM program kaydı yazma',
+  'proses.pfmea-yaz': 'PFMEA yazma',
+  'proses.pfmea-ap-ayar': 'PFMEA eylem önceliği (AP) tablosunu düzenleme',
   'akis.kart-oku': 'Refakat kartının akışını görme',
   'takvim.oku': 'Takvimi görme',
   'takimhane.cikis-iade': 'Takım verme ve geri alma',

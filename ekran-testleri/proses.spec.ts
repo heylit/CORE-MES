@@ -125,3 +125,70 @@ test.describe('NC/CAM yazma yetkisi olmayan hesap', () => {
     expect(ag.hatalar).toEqual([]);
   });
 });
+
+// PFMEA (3848-2): biçim sunucu testiyle (sunucu/moduller/proses/pfmea.test.ts) aynı, veri uydurmadır.
+const pfmeaSatiri = (sira: number, ek: Record<string, unknown>) => ({
+  sira, opNo: 10, islev: null, hataTuru: '', etki: null, siddet: null, neden: null, olasilik: null, onleme: null, tespit: null, tespitPuani: null,
+  balonNo: null, aksiyon: null, aksiyonSorumlu: null, aksiyonSonGun: null, aksiyonKapandi: false, oncelik: null, ...ek,
+});
+const PFMEA = {
+  pfmea: {
+    surum: 3, guncelleme: '2026-11-28T08:00:00.000Z', guncelleyen: 'Deneme Proses',
+    satirlar: [
+      pfmeaSatiri(1, { hataTuru: 'Ön yüzde çapak', etki: 'Montajda takılma', siddet: 4, neden: 'Pah takımı aşınmış', olasilik: 3, tespit: 'Gözle', tespitPuani: 3, oncelik: 'dusuk' }),
+      pfmeaSatiri(2, {
+        opNo: 30, islev: 'Cep derinliği 12 mm', hataTuru: 'Cep derinliği üst sınır dışı', etki: 'Conta sızdırır', siddet: 9, neden: 'Takım boyu ölçülmedi', olasilik: 4,
+        onleme: 'Takım ön ayarı', tespit: 'Derinlik mikrometresi', tespitPuani: 5, balonNo: 3, oncelik: 'yuksek',
+      }),
+      pfmeaSatiri(3, {
+        hataTuru: 'Ø42 H7 yüzey pürüzlülüğü', etki: 'Aşınma', siddet: 7, neden: 'Finiş ucu aşınması', olasilik: 3, tespit: 'Pürüzlülük ölçer', tespitPuani: 4, balonNo: 4,
+        oncelik: 'orta', aksiyon: 'Uç ömrü 120 parça', aksiyonSorumlu: 'Deneme Kalite', aksiyonSonGun: '2026-12-15',
+      }),
+    ],
+  },
+  apKurallari: [
+    { siddet: [9, 10], olasilik: [1, 10], tespit: [1, 10], oncelik: 'yuksek' },
+    { siddet: [5, 8], olasilik: [3, 10], tespit: [1, 10], oncelik: 'orta' },
+    { siddet: [1, 10], olasilik: [1, 10], tespit: [1, 10], oncelik: 'dusuk' },
+  ],
+  balonlar: [{ no: 3, nominal: '12 +0,1', sinif: null, kritik: false }, { no: 4, nominal: 'Ra 0,8', sinif: 'SC', kritik: false }],
+};
+
+test('PFMEA sekmesi: zincir kartları Yüksek önce, uyarı kart içinde, form öncelik önizlemeli; yatay taşma yok', async ({ page, ag, ac }, bilgi) => {
+  await page.route('**/api/proses/parca?*', (r) => r.fulfill({ json: CEVAP }));
+  await page.route('**/api/proses/pfmea?*', (r) => r.fulfill({ json: PFMEA }));
+  await ac('/proses?malzemeNo=1');
+  await page.getByRole('tab', { name: /PFMEA/ }).click();
+  const kartlar = page.getByRole('article');
+  await expect(kartlar).toHaveCount(3);
+  await expect(kartlar.first().getByRole('heading')).toHaveText('Cep derinliği üst sınır dışı');
+  await expect(kartlar.first().getByText('Öncelik Yüksek ama aksiyon yazılmadı.')).toBeVisible();
+  await expect(kartlar.first().getByRole('link', { name: "Kalite Merkezi'nde aç" })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Öncelik tablosu' })).toBeVisible();
+  expect((await tasmaOlc(page)).belge, 'yatay taşma').toBeLessThanOrEqual(0);
+  expect(await kesilenBasliklar(page)).toEqual([]);
+  await page.screenshot({ path: bilgi.outputPath('proses-pfmea.png'), fullPage: true });
+  await kartlar.first().getByRole('button', { name: /düzenle/ }).click();
+  const form = page.getByRole('dialog', { name: /Hata zinciri · Cep derinliği/ });
+  await expect(form.getByText('Yüksek', { exact: true })).toBeVisible();
+  expect((await tasmaOlc(page)).belge, 'formda yatay taşma').toBeLessThanOrEqual(0);
+  await page.screenshot({ path: bilgi.outputPath('proses-pfmea-form.png'), fullPage: true });
+  expect(ag.hatalar).toEqual([]);
+  expect(ag.yazmalar, 'açıp bakmak yazmaz').toEqual([]);
+});
+
+test.describe('PFMEA yazma yetkisi olmayan hesap', () => {
+  // Planlama proses.oku alır, proses.pfmea-yaz ve proses.pfmea-ap-ayar almaz (3848-2 a): PFMEA okunur, ekleme ve düzenleme çizilmez.
+  test.use({ hesap: 'ornek.planlama' });
+  test('zincirler okunur; Hata zinciri ekle, düzenle, diğer işlemler ve Öncelik tablosu yok', async ({ page, ag, ac }) => {
+    await page.route('**/api/proses/parca?*', (r) => r.fulfill({ json: CEVAP }));
+    await page.route('**/api/proses/pfmea?*', (r) => r.fulfill({ json: PFMEA }));
+    await ac('/proses?malzemeNo=1');
+    await page.getByRole('tab', { name: /PFMEA/ }).click();
+    await expect(page.getByRole('article')).toHaveCount(3);
+    await expect(page.getByRole('button', { name: 'Hata zinciri ekle' })).toHaveCount(0);
+    await expect(page.getByRole('article').getByRole('button'), 'kartta düzenle ve diğer işlemler yok').toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Öncelik tablosu' })).toHaveCount(0);
+    expect(ag.hatalar).toEqual([]);
+  });
+});

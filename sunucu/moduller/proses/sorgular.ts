@@ -105,3 +105,82 @@ export async function altlariYaz(
       [programId, a.map((_, i) => i + 1), a.map((x) => x.malzemeId), a.map((x) => x.aciklama)]);
   }
 }
+
+/* ---------------- PFMEA (3848-2) ---------------- */
+
+export interface PfmeaBasligi { surum: number; guncelleme: string; guncelleyenId: number }
+export interface PfmeaSatirKaydi {
+  sira: number; opNo: number | null; islev: string | null; hataTuru: string; etki: string | null; siddet: number | null; neden: string | null;
+  olasilik: number | null; onleme: string | null; tespit: string | null; tespitPuani: number | null; balonNo: number | null; aksiyon: string | null;
+  aksiyonSorumlu: string | null; aksiyonSonGun: string | null; aksiyonKapandi: boolean;
+}
+export interface ApKuraliKaydi { siddetAlt: number; siddetUst: number; olasilikAlt: number; olasilikUst: number; tespitAlt: number; tespitUst: number; oncelik: 'yuksek' | 'orta' | 'dusuk' }
+
+export function pfmeaBasligi(db: Db, malzemeId: number): Promise<PfmeaBasligi | null> {
+  return db.tek(`SELECT surum, ${zamanMetni('guncelleme')} AS guncelleme, guncelleyen_kisi_id AS "guncelleyenId" FROM proses_pfmea WHERE malzeme_id = $1`, [malzemeId]);
+}
+
+export function pfmeaSatirlari(db: Db, malzemeId: number): Promise<PfmeaSatirKaydi[]> {
+  return db.sorgu(
+    `SELECT sira, op_no AS "opNo", islev, hata_turu AS "hataTuru", etki, siddet, neden, olasilik, onleme, tespit, tespit_puani AS "tespitPuani",
+        balon_no AS "balonNo", aksiyon, aksiyon_sorumlu AS "aksiyonSorumlu", aksiyon_son_gun::text AS "aksiyonSonGun", aksiyon_kapandi AS "aksiyonKapandi"
+       FROM proses_pfmea_satiri WHERE malzeme_id = $1 ORDER BY sira`,
+    [malzemeId],
+  );
+}
+
+// İlk kayıt: aynı anda iki başlatmada ikincisi satır bulamaz (null) ve sürüm çatışması olur.
+export async function pfmeaBaslat(db: Db, malzemeId: number, kisiId: number): Promise<number | null> {
+  const r = await db.tek<{ surum: number }>(
+    `INSERT INTO proses_pfmea (malzeme_id, olusturan_kisi_id, guncelleyen_kisi_id) VALUES ($1, $2, $2)
+     ON CONFLICT (malzeme_id) DO NOTHING RETURNING surum`,
+    [malzemeId, kisiId],
+  );
+  return r?.surum ?? null;
+}
+
+export async function pfmeaSurumuArtir(db: Db, malzemeId: number, surum: number, kisiId: number): Promise<number | null> {
+  const r = await db.tek<{ surum: number }>(
+    `UPDATE proses_pfmea SET surum = surum + 1, guncelleyen_kisi_id = $3, guncelleme = now() WHERE malzeme_id = $1 AND surum = $2 RETURNING surum`,
+    [malzemeId, surum, kisiId],
+  );
+  return r?.surum ?? null;
+}
+
+export async function pfmeaSatirlariYaz(db: Db, malzemeId: number, satirlar: readonly Omit<PfmeaSatirKaydi, 'sira'>[]): Promise<void> {
+  await db.sorgu('DELETE FROM proses_pfmea_satiri WHERE malzeme_id = $1', [malzemeId]);
+  if (satirlar.length === 0) return;
+  const s = <K extends keyof Omit<PfmeaSatirKaydi, 'sira'>>(k: K) => satirlar.map((x) => x[k]);
+  await db.sorgu(
+    `INSERT INTO proses_pfmea_satiri (malzeme_id, sira, op_no, islev, hata_turu, etki, siddet, neden, olasilik, onleme, tespit, tespit_puani, balon_no,
+        aksiyon, aksiyon_sorumlu, aksiyon_son_gun, aksiyon_kapandi)
+     SELECT $1, t.sira, t.op, t.islev, t.hata, t.etki, t.s, t.neden, t.o, t.onleme, t.tespit, t.d, t.balon, t.aksiyon, t.sorumlu, t.son, t.kapandi
+       FROM unnest($2::int[], $3::text[], $4::text[], $5::text[], $6::smallint[], $7::text[], $8::smallint[], $9::text[], $10::text[], $11::smallint[],
+                   $12::int[], $13::text[], $14::text[], $15::date[], $16::boolean[])
+            WITH ORDINALITY AS t(op, islev, hata, etki, s, neden, o, onleme, tespit, d, balon, aksiyon, sorumlu, son, kapandi, sira)`,
+    [malzemeId, s('opNo'), s('islev'), s('hataTuru'), s('etki'), s('siddet'), s('neden'), s('olasilik'), s('onleme'), s('tespit'), s('tespitPuani'),
+      s('balonNo'), s('aksiyon'), s('aksiyonSorumlu'), s('aksiyonSonGun'), s('aksiyonKapandi')],
+  );
+}
+
+export function apKurallari(db: Db): Promise<ApKuraliKaydi[]> {
+  return db.sorgu(
+    `SELECT siddet_alt AS "siddetAlt", siddet_ust AS "siddetUst", olasilik_alt AS "olasilikAlt", olasilik_ust AS "olasilikUst",
+        tespit_alt AS "tespitAlt", tespit_ust AS "tespitUst", oncelik FROM proses_pfmea_ap_kurali ORDER BY sira`,
+  );
+}
+
+// Tablo bütün yazılır; aynı anda iki yazımı sıraya koymak için tablo kilitlenir.
+export async function apKurallariYaz(db: Db, kurallar: readonly ApKuraliKaydi[], kisiId: number): Promise<void> {
+  await db.sorgu('LOCK TABLE proses_pfmea_ap_kurali IN SHARE ROW EXCLUSIVE MODE');
+  await db.sorgu('DELETE FROM proses_pfmea_ap_kurali');
+  if (kurallar.length === 0) return;
+  const s = <K extends keyof ApKuraliKaydi>(k: K) => kurallar.map((x) => x[k]);
+  await db.sorgu(
+    `INSERT INTO proses_pfmea_ap_kurali (sira, siddet_alt, siddet_ust, olasilik_alt, olasilik_ust, tespit_alt, tespit_ust, oncelik, guncelleyen_kisi_id)
+     SELECT t.sira, t.sa, t.su, t.oa, t.ou, t.ta, t.tu, t.p, $8
+       FROM unnest($1::smallint[], $2::smallint[], $3::smallint[], $4::smallint[], $5::smallint[], $6::smallint[], $7::text[])
+            WITH ORDINALITY AS t(sa, su, oa, ou, ta, tu, p, sira)`,
+    [s('siddetAlt'), s('siddetUst'), s('olasilikAlt'), s('olasilikUst'), s('tespitAlt'), s('tespitUst'), s('oncelik'), kisiId],
+  );
+}

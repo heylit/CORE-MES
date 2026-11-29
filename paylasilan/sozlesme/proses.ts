@@ -1,7 +1,8 @@
 import { z } from 'zod';
 import { ondalikMetinSemasi } from '../ondalik.ts';
+import type { PfmeaOnceligi } from '../pfmea.ts';
 import { surumSemasi } from '../surum.ts';
-import { zamanSemasi } from '../zaman.ts';
+import { tarihSemasi, zamanSemasi } from '../zaman.ts';
 
 // Parça proses dosyası (3277-5 a, 3290): parçanın proses zinciri tek ekranda; düzenleme sahibi modüldedir.
 // Halkaların durumu sahibin okumasından türer; NC program, takım ve bağlama halkası Proses'in kendi NC/CAM kaydındandır (3800).
@@ -125,6 +126,66 @@ export const prosesParcaCevabi = z.object({
   // Seçili revizyonda geçerli NC programları (eski olanlar dahil, sonda); operasyon sırasıyla.
   ncProgramlari: z.array(prosesNcProgrami),
 });
+
+/* ---------------- PFMEA (3848-2) ---------------- */
+
+// Parça başına tek PFMEA; zorunlu değildir (3277-3 a), biri başlatınca açılır. Satırlar bütün liste olarak yazılır, sürüm kaydındır.
+// Eylem önceliği (AP) sunucuda ayar tablosundan hesaplanır: S, O ve D'nin üçü de girilmiş ve bir kural uymuşsa değer, yoksa null.
+export const PFMEA_ONCELIKLERI = ['yuksek', 'orta', 'dusuk'] as const satisfies readonly PfmeaOnceligi[];
+const puan = z.number().int().min(1).max(10);
+const metin = (azami: number) => z.string().trim().max(azami).nullable().transform((x) => (x === '' ? null : x));
+
+export const pfmeaSatirGirdisi = z.object({
+  opNo: z.number().int().positive().max(2147483647).nullable(),
+  islev: metin(200),
+  hataTuru: z.string().trim().min(1, 'Hata türü yazılmalı.').max(200),
+  etki: metin(200),
+  siddet: puan.nullable(),
+  neden: metin(200),
+  olasilik: puan.nullable(),
+  onleme: metin(200),
+  tespit: metin(200),
+  tespitPuani: puan.nullable(),
+  balonNo: z.number().int().positive().max(9999).nullable(),
+  aksiyon: metin(300),
+  aksiyonSorumlu: metin(80),
+  aksiyonSonGun: tarihSemasi.nullable(),
+  aksiyonKapandi: z.boolean(),
+});
+export const pfmeaSatiri = pfmeaSatirGirdisi.extend({
+  sira: z.number().int(),
+  oncelik: z.enum(PFMEA_ONCELIKLERI).nullable(),
+});
+export const pfmeaApKurali = z.object({
+  siddet: z.tuple([puan, puan]),
+  olasilik: z.tuple([puan, puan]),
+  tespit: z.tuple([puan, puan]),
+  oncelik: z.enum(PFMEA_ONCELIKLERI),
+});
+
+export const pfmeaSorgusu = z.object({ malzemeNo: kimlik });
+export const pfmeaParametresi = z.object({ malzemeNo: kimlik });
+// surum null: PFMEA'yı başlatır (kayıt yoksa); varsa kaydın okunan sürümü.
+export const pfmeaKaydetGovdesi = z.object({ surum: surumSemasi.nullable(), satirlar: z.array(pfmeaSatirGirdisi).max(300) });
+export const pfmeaApGovdesi = z.object({ kurallar: z.array(pfmeaApKurali).max(200) });
+
+export const pfmeaCevabi = z.object({
+  // Kayıt yoksa null (PFMEA başlatılmamış).
+  pfmea: z.object({ surum: z.number().int(), guncelleme: zamanSemasi, guncelleyen: z.string().nullable(), satirlar: z.array(pfmeaSatiri) }).nullable(),
+  apKurallari: z.array(pfmeaApKurali),
+  // Parçanın etkin resimlerindeki balonlar (Kalite Merkezi): numara, ölçü ve özel karakteristik sınıfı.
+  balonlar: z.array(z.object({ no: z.number().int(), nominal: z.string(), sinif: z.enum(['CC', 'SC']).nullable(), kritik: z.boolean() })),
+});
+export const pfmeaYazmaCevabi = z.object({ surum: z.number().int() });
+export const pfmeaApCevabi = z.object({ kurallar: z.array(pfmeaApKurali) });
+
+export type { PfmeaOnceligi };
+export type PfmeaSatirGirdisi = z.input<typeof pfmeaSatirGirdisi>;
+export type PfmeaSatiri = z.output<typeof pfmeaSatiri>;
+export type PfmeaApKurali = z.output<typeof pfmeaApKurali>;
+export type PfmeaCevabi = z.output<typeof pfmeaCevabi>;
+export type PfmeaKaydetGovdesi = z.input<typeof pfmeaKaydetGovdesi>;
+export type PfmeaApGovdesi = z.input<typeof pfmeaApGovdesi>;
 
 export type ProsesHalkaAnahtari = (typeof PROSES_HALKALARI)[number];
 export type ProsesHalkaDurumu = (typeof PROSES_HALKA_DURUMLARI)[number];
