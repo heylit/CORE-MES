@@ -40,6 +40,11 @@ const BEKLENEN: BeklenenYetkiler = {
   'POST /degisiklik-yonetimi/emirler/:id/mrb-karar': 'degisiklik-yonetimi.mrb-karar',
   'POST /degisiklik-yonetimi/emirler/:id/fai-onayla': 'degisiklik-yonetimi.fai-onayla',
   'POST /degisiklik-yonetimi/emirler/:id/kapat': 'degisiklik-yonetimi.kapat',
+  // 3832: bölüm işlemlerinden biri uca girer; gövdedeki bölümün işlemini servis ayrıca ister (degisiklik-yonetimi.test.ts 3832).
+  'POST /degisiklik-yonetimi/emirler/:id/ecn-teyit': {
+    biri: ['degisiklik-yonetimi.ecn-teyit-uretim', 'degisiklik-yonetimi.ecn-teyit-kalite', 'degisiklik-yonetimi.ecn-teyit-takimhane',
+      'degisiklik-yonetimi.ecn-teyit-satin-alma', 'degisiklik-yonetimi.ecn-teyit-depo'],
+  },
   'GET /degisiklik-yonetimi/son-urunler': OKUMA,
   'GET /degisiklik-yonetimi/konfigurasyon/:malzemeId': OKUMA,
   'GET /degisiklik-yonetimi/seriler': OKUMA,

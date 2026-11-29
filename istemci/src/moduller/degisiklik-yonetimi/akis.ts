@@ -2,8 +2,8 @@ import type { AcikDegisiklik } from '#paylasilan/sozlesme/degisiklik-yonetimi.ts
 
 // Bir değişikliğin yaşamı tek şeritte (3832): talep ve emir durumları aynı yedi aşamaya eşlenir. Müşteri onayı CCB kararından sonra,
 // ECO açılmadan önce beklenir: CCB biter, ECO sıradadır ve bilgisinde söylenir; ayrı hücre değildir. Numara şeridin başlığındadır,
-// hücrede tekrarlanmaz. "Yayın" ECN kaydı gelince (3832 dilim 2) ECN olur.
-export const AKIS_ASAMALARI = ['Talep', 'Değerlendirme', 'CCB', 'ECO', 'Yayın', 'Uygulama', 'Kapanış'] as const;
+// hücrede tekrarlanmaz. Yayın, bölümlere giden değişiklik bildirimidir (ECN, 3832 dilim 2).
+export const AKIS_ASAMALARI = ['Talep', 'Değerlendirme', 'CCB', 'ECO', 'ECN', 'Uygulama', 'Kapanış'] as const;
 
 export interface ParcaAkisi {
   degisiklik: AcikDegisiklik;

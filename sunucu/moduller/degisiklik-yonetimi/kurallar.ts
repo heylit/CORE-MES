@@ -1,6 +1,6 @@
-import { HEDEF_IS_GUNU, KARAR_KODLARI, MRB_KODLARI, OGE_TURU_ADLARI, TEKIL_OGE_TURLERI, mrbKarariMi, onerilenSinif } from '#paylasilan/sozlesme/degisiklik-yonetimi.ts';
+import { ECN_BOLUMLERI, HEDEF_IS_GUNU, ecnAsilabilirMi, kapatilabilirMi, KARAR_KODLARI, MRB_KODLARI, OGE_TURU_ADLARI, TEKIL_OGE_TURLERI, mrbKarariMi, onerilenSinif } from '#paylasilan/sozlesme/degisiklik-yonetimi.ts';
 import type {
-  Aciliyet, Cevap, EmirDurumu, GorevIslemi, HatAsamasi, EtkiAnalizi, FaiTuru, Gecerlilik, KapanisKosulu, KararHedefi, KararKodu, KararModu, KosulHali, OgeTuru, Sinif,
+  Aciliyet, Cevap, EcnBolumu, EmirDurumu, GorevIslemi, HatAsamasi, EtkiAnalizi, FaiTuru, Gecerlilik, KapanisKosulu, KararHedefi, KararKodu, KararModu, KosulHali, OgeTuru, Sinif,
   SiniflandirmaSorusu, TalepDurumu, UyumHali,
 } from '#paylasilan/sozlesme/degisiklik-yonetimi.ts';
 import type { DEGISIKLIK_YONETIMI_ISLEMLERI } from '#paylasilan/islemler/degisiklik-yonetimi.ts';
@@ -208,6 +208,8 @@ export interface KapanisGirdisi {
   kaynakBagli: boolean;
   bekleyenKarar: number;
   bekleyenFai: number;
+  // Uygulandı demeyen ECN bölümü sayısı; ECN kaydı olmayan (3832 öncesi ya da yayınlanmamış) emirde null.
+  bekleyenEcn: number | null;
 }
 
 // DY-15: kapanış koşulları. Bağlı olmayan kaynak 'bilinmiyor' döner ve kapanışı durdurmaz (Aşama 1, S0 varsayım 5); 'eksik' durdurur.
@@ -217,9 +219,50 @@ export function kapanisKosullari(g: KapanisGirdisi): { kosul: KapanisKosulu; dur
   return [
     { kosul: 'kararlar', durum: kararDurumu, ayrinti: g.bekleyenKarar > 0 ? `${g.bekleyenKarar} karar bekliyor.` : g.kaynakBagli ? null : 'Etkilenen emir ve stok kaynağı bağlı değil.' },
     { kosul: 'fai', durum: g.bekleyenFai > 0 ? 'eksik' : 'tamam', ayrinti: g.bekleyenFai > 0 ? `${g.bekleyenFai} ilk parça onayı bekliyor.` : null },
+    {
+      kosul: 'ecn',
+      durum: g.bekleyenEcn === null ? 'bilinmiyor' : g.bekleyenEcn > 0 ? 'eksik' : 'tamam',
+      ayrinti: g.bekleyenEcn === null ? 'ECN kaydı yok.' : g.bekleyenEcn > 0 ? `${g.bekleyenEcn} bölüm uygulamayı teyit etmedi.` : null,
+    },
     { kosul: 'uyumsuz_seri', durum: 'bilinmiyor', ayrinti: 'Seri kaydı bağlı değil.' },
     { kosul: 'yeni_revizyonla_uretim', durum: 'bilinmiyor', ayrinti: 'Rota ve üretim kaydı bağlı değil.' },
   ];
+}
+
+// DY-29 (3832, "Kapanmaz, yönetici aşar"): koşulların hepsi tamamsa kapanır; kalan tek engel ECN ise yalnız yönetici, aşmayı açıkça
+// isteyerek (gerekçe sözleşmede zorunlu) kapatır; başka engel aşılmaz.
+export type KapanisKarari = 'kapanir' | 'asarak_kapanir' | 'engel' | 'yetkisiz';
+export function kapanisKarari(kosullar: readonly { kosul: string; durum: KosulHali }[], g: { ecnAsma: boolean; yonetici: boolean }): KapanisKarari {
+  if (kapatilabilirMi(kosullar)) return 'kapanir';
+  if (!g.ecnAsma || !ecnAsilabilirMi(kosullar)) return 'engel';
+  return g.yonetici ? 'asarak_kapanir' : 'yetkisiz';
+}
+
+// DY-27 (3832): ECN'nin gideceği bölümler yayında değişen öğelerden ve karar hedeflerinden önerilir. Çizim tezgâhta ve ölçümde,
+// NC takımhanede ve tezgâhta, kontrol planı kalitede kullanılır; stok kararı depoya, sipariş satırı satın almaya düşer. Hiçbiri yoksa
+// değişiklik yine üretimi ilgilendirir: ECN bölümsüz olmaz. Sıra sabittir (ECN_BOLUMLERI).
+const OGE_BOLUMLERI: Readonly<Record<OgeTuru, readonly EcnBolumu[]>> = {
+  'cizim': ['uretim', 'kalite'], 'model-3b': ['uretim', 'kalite'], 'rota': ['uretim'], 'islem-sartnamesi': ['uretim'],
+  'kontrol-plani': ['kalite'], 'nc-programi': ['takimhane', 'uretim'], 'markalama-tanimi': ['uretim'],
+};
+const HEDEF_BOLUMLERI: Readonly<Record<KararHedefi, readonly EcnBolumu[]>> = {
+  emir: ['uretim'], stok: ['depo'], partisiz_stok: ['depo'], siparis_satiri: ['satin_alma'],
+};
+// Karar hedefinin bölümü yayınlayan seçmese de ECN'ye girer: o karar o bölümün işidir.
+export const kararBolumleri = (hedefler: readonly KararHedefi[]): EcnBolumu[] =>
+  ECN_BOLUMLERI.filter((b) => hedefler.some((h) => HEDEF_BOLUMLERI[h].includes(b)));
+
+export function ecnBolumOnerisi(g: { ogeler: readonly OgeTuru[]; kararHedefleri: readonly KararHedefi[] }): EcnBolumu[] {
+  const secilen = new Set<EcnBolumu>([...g.ogeler.flatMap((o) => OGE_BOLUMLERI[o]), ...g.kararHedefleri.flatMap((h) => HEDEF_BOLUMLERI[h])]);
+  if (secilen.size === 0) secilen.add('uretim');
+  return ECN_BOLUMLERI.filter((b) => secilen.has(b));
+}
+
+// DY-28 (3832): teyit sırası okudum, sonra uyguladım; verilen teyit geri alınmaz, aynı adım ikinci kez verilmez.
+export function ecnTeyitHatasi(adim: 'okudum' | 'uyguladim', t: { okundu: boolean; uygulandi: boolean }): string | null {
+  if (adim === 'okudum') return t.okundu ? 'Bu bölüm okuduğunu zaten teyit etti.' : null;
+  if (!t.okundu) return 'Önce okudum teyidi verilir.';
+  return t.uygulandi ? 'Bu bölüm uyguladığını zaten teyit etti.' : null;
 }
 
 // DY-16: seri uyumu. Sapmalı seri sapmayla kabul edilir; geçerlilik kuralı yoksa uyumludur; yeni revizyonla yapılıp yapılmadığı bilinmiyorsa

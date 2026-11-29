@@ -376,6 +376,78 @@ describe('degisiklik-yonetimi (gerçek PostgreSQL)', () => {
     assert.deepEqual(x.gecerlilik, { tur: 'tarih', tarih: '2026-12-01' });
   });
 
+  test('3832: yayın ECN açar; bölüm kendi işlemiyle önce okudum sonra uyguladım der; teyit geri alınmaz; eksik teyit kapanışı tutar', async () => {
+    const kalite = tekIslemli.get('degisiklik-yonetimi.ecn-teyit-kalite') ?? '';
+    const takimhane = tekIslemli.get('degisiklik-yonetimi.ecn-teyit-takimhane') ?? '';
+    const uretim = tekIslemli.get('degisiklik-yonetimi.ecn-teyit-uretim') ?? '';
+    let x = await yayinaHazir(await emreKadar('P2'));
+    assert.deepEqual([x.ecn, x.ecnOnerisi], [null, ['uretim']]);
+    assert.equal(x.kapanisKosullari.find((k) => k.kosul === 'ecn')?.durum, 'bilinmiyor');
+    await kod(kalite, `${K}/emirler/${x.id}/ecn-teyit`, { bolum: 'kalite', adim: 'okudum' }, 409, /yayından sonra/);
+    await kod(onaylayan, `${K}/emirler/${x.id}/yayinla`, { gecerlilik: { tur: 'tum' }, ecnBolumleri: [], surum: x.surum }, 400);
+    x = await tamam(onaylayan, 'POST', `${K}/emirler/${x.id}/yayinla`, { gecerlilik: { tur: 'tum' }, ecnBolumleri: ['takimhane', 'kalite'], surum: x.surum });
+    assert.equal(x.ecn?.no, x.no.replace('ECO-', 'ECN-'));
+    assert.deepEqual(x.ecn?.teyitler.map((t) => [t.bolum, t.hal, t.okuyan, t.uygulayan]), [['kalite', 'bekliyor', null, null], ['takimhane', 'bekliyor', null, null]]);
+    assert.deepEqual(x.kapanisKosullari.find((k) => k.kosul === 'ecn'), { kosul: 'ecn', durum: 'eksik', ayrinti: '2 bölüm uygulamayı teyit etmedi.' });
+    assert.match(x.gecmis.find((g) => g.olay === 'yayinlandi')?.ozet ?? '', /ECN-\d+: Kalite, Takımhane$/);
+    // DY-29: yönetici aşması yalnız kalan tek engel ECN iken; bugün bağlı olmayan koşullar da açık, aşılmaz. Gerekçesiz aşma isteği 400.
+    assert.deepEqual([x.durum, (await tamam<EmirCevabi>(acan, 'GET', `${K}/emirler/${x.id}`)).ecnAsilabilir], ['dogrulama', false]);
+    await kod(acan, `${K}/emirler/${x.id}/kapat`, { ecnAsma: true, surum: x.surum }, 400, /gerekçe/);
+    await kod(acan, `${K}/emirler/${x.id}/kapat`, { ecnAsma: true, aciklama: 'Bölümler toplantıda bilgilendirildi', surum: x.surum }, 409, new RegExp(KAPANIS_ENGELI.slice(0, 30)));
+    const ilkSurum = x.surum;
+    // Yetki bölümün işlemidir: başka bölümün işlemi, işlemsiz kişi ve listede olmayan bölüm geçmez.
+    await kod(operator, `${K}/emirler/${x.id}/ecn-teyit`, { bolum: 'kalite', adim: 'okudum' }, 403);
+    await kod(uretim, `${K}/emirler/${x.id}/ecn-teyit`, { bolum: 'kalite', adim: 'okudum' }, 403);
+    await kod(tekIslemli.get('degisiklik-yonetimi.kapat') ?? '', `${K}/emirler/${x.id}/ecn-teyit`, { bolum: 'kalite', adim: 'okudum' }, 403);
+    await kod(uretim, `${K}/emirler/${x.id}/ecn-teyit`, { bolum: 'uretim', adim: 'okudum' }, 404, /Üretim/);
+    await kod(kalite, `${K}/emirler/${x.id}/ecn-teyit`, { bolum: 'kalite', adim: 'uyguladim' }, 409, /Önce okudum/);
+    // Görevlerim: bölümün işi kendi işlemini taşıyana düşer.
+    const gorev = await tamam<GorevlerimCevabi>(takimhane, 'GET', `${K}/gorevlerim`);
+    assert.deepEqual(gorev.gorevler.filter((g) => g.id === x.id).map((g) => [g.adim, g.islem]), [['ECN Takımhane: okudum de', 'degisiklik-yonetimi.ecn-teyit-takimhane']]);
+    x = await tamam(kalite, 'POST', `${K}/emirler/${x.id}/ecn-teyit`, { bolum: 'kalite', adim: 'okudum', aciklama: 'Plan s6 dağıtıldı' });
+    assert.ok(x.surum > ilkSurum, 'teyit emrin sürümünü artırır');
+    const kt = x.ecn?.teyitler[0];
+    assert.deepEqual([kt?.hal, kt?.uygulayan, kt?.aciklama], ['okundu', null, 'Plan s6 dağıtıldı']);
+    assert.ok(kt?.okuyan !== null && kt?.okuyan !== undefined && kt.okuyan.kisiId > 0);
+    await kod(kalite, `${K}/emirler/${x.id}/ecn-teyit`, { bolum: 'kalite', adim: 'okudum' }, 409, /zaten/);
+    assert.deepEqual((await tamam<GorevlerimCevabi>(kalite, 'GET', `${K}/gorevlerim`)).gorevler.filter((g) => g.id === x.id).map((g) => g.adim), ['ECN Kalite: uyguladım de']);
+    x = await tamam(kalite, 'POST', `${K}/emirler/${x.id}/ecn-teyit`, { bolum: 'kalite', adim: 'uyguladim', aciklama: 'Ölçümde kullanılıyor' });
+    assert.equal(x.ecn?.teyitler[0]?.aciklama, 'Plan s6 dağıtıldı / Ölçümde kullanılıyor', 'okuma notu ezilmez');
+    await kod(kalite, `${K}/emirler/${x.id}/ecn-teyit`, { bolum: 'kalite', adim: 'uyguladim' }, 409, /zaten/);
+    x = await tamam(takimhane, 'POST', `${K}/emirler/${x.id}/ecn-teyit`, { bolum: 'takimhane', adim: 'okudum' });
+    assert.equal(x.kapanisKosullari.find((k) => k.kosul === 'ecn')?.ayrinti, '1 bölüm uygulamayı teyit etmedi.');
+    x = await tamam(takimhane, 'POST', `${K}/emirler/${x.id}/ecn-teyit`, { bolum: 'takimhane', adim: 'uyguladim' });
+    assert.deepEqual(x.ecn?.teyitler.map((t) => t.hal), ['uygulandi', 'uygulandi']);
+    assert.deepEqual(x.kapanisKosullari.find((k) => k.kosul === 'ecn'), { kosul: 'ecn', durum: 'tamam', ayrinti: null });
+    assert.deepEqual(x.gecmis.filter((g) => g.olay.startsWith('ecn_')).map((g) => [g.olay, g.ozet]), [
+      ['ecn_okundu', `${x.ecn?.no ?? ''}: Kalite okudu`], ['ecn_uygulandi', `${x.ecn?.no ?? ''}: Kalite uyguladı`],
+      ['ecn_okundu', `${x.ecn?.no ?? ''}: Takımhane okudu`], ['ecn_uygulandi', `${x.ecn?.no ?? ''}: Takımhane uyguladı`],
+    ]);
+    assert.equal((await tamam<GorevlerimCevabi>(takimhane, 'GET', `${K}/gorevlerim`)).gorevler.some((g) => g.id === x.id), false);
+    const konfig = await tamam<KonfigurasyonCevabi>(acan, 'GET', `${K}/konfigurasyon/${mil}`);
+    assert.deepEqual(konfig.revizyonGecmisi.find((g) => g.emirId === x.id)?.ecn, { uygulandi: 2, toplam: 2 });
+    // Seçilmeyen yayında bölümler öğelerden önerilir (rota: üretim).
+    let y = await yayinaHazir(await emreKadar('P2'));
+    y = await tamam(onaylayan, 'POST', `${K}/emirler/${y.id}/yayinla`, { gecerlilik: { tur: 'tum' }, surum: y.surum });
+    assert.deepEqual(y.ecn?.teyitler.map((t) => t.bolum), ['uretim']);
+    // Teyit geri alınmaz ve sırası atlanamaz: kısıt servisten bağımsız tutar.
+    await assert.rejects(vt().sorgu(`UPDATE degisiklik_yonetimi_ecn_teyidi SET uygulayan_kisi_id = $2, uygulandi = now() WHERE emir_id = $1`, [y.id, acanId]), /once_okuma/);
+    await assert.rejects(vt().sorgu(`UPDATE degisiklik_yonetimi_ecn_teyidi SET okundu = now() WHERE emir_id = $1`, [y.id]), /okuma_butun/);
+    await assert.rejects(vt().sorgu(`INSERT INTO degisiklik_yonetimi_ecn_teyidi (emir_id, bolum) VALUES ($1, 'uretim')`, [y.id]), /ecn_teyidi_tek/);
+    await assert.rejects(vt().sorgu(`INSERT INTO degisiklik_yonetimi_ecn_teyidi (emir_id, bolum) VALUES ($1, 'muhasebe')`, [y.id]), /bolum_degeri/);
+  });
+
+  test('DY-27: karar hedefinin bölümü seçime her durumda eklenir; stok kararı Depo, sipariş satırı Satın alma getirir (3832)', async () => {
+    const e = await yayinaHazir(await emreKadar('P2'));
+    const cozucu: EtkiCozucusu = async (_db, g) => ({
+      emirler: [], stok: [{ partiId: 611, malzemeId: g.malzemeIdleri[0] ?? 0 }], siparisSatirlari: [],
+    });
+    const kisi = { id: onaylayanId, ad: 'Deneme dy-onaylayan', islemler: [...DEGISIKLIK_YONETIMI_ISLEMLERI] };
+    const x = await vt().tx((db) => yayinla(db, kisi, e.id, { gecerlilik: { tur: 'tum' }, ecnBolumleri: ['kalite'], surum: e.surum }, cozucu));
+    assert.ok(x.kararlar.some((k) => k.hedef === 'stok'));
+    assert.deepEqual(x.ecn?.teyitler.map((t) => t.bolum), ['kalite', 'depo'], 'seçimde olmayan Depo karar hedefinden eklenir');
+  });
+
   test('DY-9 - DY-13: kararlar önerilir, otomatik uygulanır; doğru uç, izinli kod, sapma, bekletme ve toplu onay', async () => {
     const e = await yayinaHazir(await emreKadar('P1'));
     const cozucu: EtkiCozucusu = async (_db, g) => ({

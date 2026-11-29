@@ -9,10 +9,11 @@ import { tarihMetni } from '../../../ortak/veri/zaman-metni.ts';
 import { Kunye } from '../ortak/Kunye.tsx';
 import { SiradakiAdim } from '../ortak/SiradakiAdim.tsx';
 import {
-  ASAMALAR, asamaBilgileri, asamaSirasi, bekleyenKararlar, bilinmeyenKosulVar, gecerlilikMetni, kapatilabilir, sekmeMi, tutarMetni, varsayilanSekme, yayinOncesi,
+  ASAMALAR, asamaBilgileri, asamaSirasi, bekleyenEcn, bekleyenKararlar, bilinmeyenKosulVar, gecerlilikMetni, kapatilabilir, sekmeMi, tutarMetni, varsayilanSekme, yayinOncesi,
   type EmirSekmesi,
 } from './emir-adimlari.ts';
 import { useEmir, useEmirKomutu } from './emir-veri.ts';
+import { EcnSekmesi } from './EcnSekmesi.tsx';
 import { FaiSekmesi } from './FaiSekmesi.tsx';
 import { KararSekmesi } from './KararSekmesi.tsx';
 import { KayitSekmesi } from './KayitSekmesi.tsx';
@@ -24,7 +25,7 @@ import './emir-detay.css';
 export const DEGISIKLIKLER_YOLU = '/degisiklik-yonetimi/degisiklikler';
 export const talepYolu = (id: number) => `${DEGISIKLIKLER_YOLU}/talepler/${id}`;
 
-type Pencere = 'yayin' | 'geri' | 'kapat' | null;
+type Pencere = 'yayin' | 'geri' | 'kapat' | 'ecn-asma' | null;
 
 // Prototipin pEco ekranı: künye, aşama şeridi, sıradaki adım ve dört sekme.
 export function EmirDetay() {
@@ -50,6 +51,7 @@ function Emir({ emir }: { emir: EmirCevabi }) {
     { anahtar: 'rev', baslik: 'Revizyonlar', simge: 'layers' },
     { anahtar: 'karar', baslik: 'Etki ve kararlar', simge: 'route', sayi: bekleyen },
     { anahtar: 'fai', baslik: 'İlk parça ve kapanış', simge: 'clipboard-check', sayi: bekleyenFai },
+    { anahtar: 'ecn', baslik: 'ECN', simge: 'bell', sayi: bekleyenEcn(emir) },
     { anahtar: 'kayit', baslik: 'Kayıt', simge: 'list' },
   ];
 
@@ -77,11 +79,13 @@ function Emir({ emir }: { emir: EmirCevabi }) {
         {sekme === 'rev' && <RevizyonSekmesi emir={emir} />}
         {sekme === 'karar' && <KararSekmesi emir={emir} />}
         {sekme === 'fai' && <FaiSekmesi emir={emir} kapatAc={() => pencereYaz('kapat')} />}
+        {sekme === 'ecn' && <EcnSekmesi emir={emir} />}
         {sekme === 'kayit' && <KayitSekmesi emir={emir} />}
       </div>
       {pencere === 'yayin' && <YayinPenceresi emir={emir} kapat={kapat} yayinlandi={() => { kapat(); sec('karar'); }} />}
       {pencere === 'geri' && <GeriGonderPenceresi emir={emir} kapat={kapat} />}
       {pencere === 'kapat' && <KapatPenceresi emir={emir} kapat={kapat} />}
+      {pencere === 'ecn-asma' && <KapatPenceresi emir={emir} kapat={kapat} ecnAsma />}
     </div>
   );
 }
@@ -149,12 +153,18 @@ function Siradaki({ emir, sec, ac }: { emir: EmirCevabi; sec: (s: EmirSekmesi) =
       );
     case 'dogrulama': {
       const hazir = kapatilabilir(emir);
+      const ecnEksik = bekleyenEcn(emir);
       return (
         <SiradakiAdim tur={hazir ? 'sirada' : 'bekliyor'} baslik={hazir ? 'Sıradaki adım: ECO’yu kapatın' : 'Doğrulama sürüyor'}
-          aciklama={hazir ? 'Bütün kapanış koşulları tamam.' : bilinmeyenKosulVar(emir)
+          aciklama={hazir ? 'Bütün kapanış koşulları tamam.' : ecnEksik > 0
+            ? <>{`Kapatılamaz: ${ecnEksik} bölüm ECN'yi uyguladığını teyit etmedi. `}<Link className="dy-baglanti" to="?sekme=ecn" replace>ECN teyitlerine git</Link></>
+            : bilinmeyenKosulVar(emir)
             ? 'Bağlı olmayan koşul var; değişiklik yönetimi bağlanana kadar ECO kapanmaz.'
             : 'Kapanış koşulları için İlk parça ve kapanış sekmesine bakın.'}>
           {yetki.var('degisiklik-yonetimi.kapat') && <Dugme tur="birincil" simge="check" disabled={!hazir} onClick={() => ac('kapat')}>ECO’yu kapat</Dugme>}
+          {!hazir && emir.ecnAsilabilir && yetki.var('degisiklik-yonetimi.kapat') && (
+            <Dugme tur="ikincil" simge="alert" onClick={() => ac('ecn-asma')}>Gerekçeyle kapat</Dugme>
+          )}
         </SiradakiAdim>
       );
     }

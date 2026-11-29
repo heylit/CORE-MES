@@ -4,14 +4,14 @@ import { sayfaliListe } from '#cekirdek/liste.ts';
 import { surumluGuncelle } from '#cekirdek/surum.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
 import type { Islem } from '#paylasilan/islemler.ts';
-import { ACILIYET_ADLARI, IMZA_ANLAMLARI, KARAR_KODU_ADLARI, OGE_TURLERI, SINIF_ADLARI, TALEP_DURUM_ADLARI, KAPANIS_ENGELI, kapatilabilirMi, SINIF_GEREKCESI_ILETISI, onerilenSinif, sinifGerekcesiGerekir, geriCekilebilirMi } from '#paylasilan/sozlesme/degisiklik-yonetimi.ts';
+import { ACILIYET_ADLARI, ECN_BOLUMLERI, ECN_BOLUM_ADLARI, ECN_BOLUM_ISLEMLERI, IMZA_ANLAMLARI, ecnNo, KARAR_KODU_ADLARI, OGE_TURLERI, SINIF_ADLARI, TALEP_DURUM_ADLARI, KAPANIS_ENGELI, ecnAsilabilirMi, SINIF_GEREKCESI_ILETISI, onerilenSinif, sinifGerekcesiGerekir, geriCekilebilirMi } from '#paylasilan/sozlesme/degisiklik-yonetimi.ts';
 import type {
-  AcikDegisiklik, CcbGovdesi, EmirCevabi, EmirListeCevabi, EmirlerSorgusu, FaiOnayGovdesi, Gecerlilik, GecmisOlayi, GecmisSatiri,
+  AcikDegisiklik, CcbGovdesi, EcnTeyitGovdesi, EmirCevabi, EmirListeCevabi, EmirlerSorgusu, FaiOnayGovdesi, Gecerlilik, GecmisOlayi, GecmisSatiri,
   GeriGonderGovdesi, GorevKapsami, GorevSatiri, GorevlerimCevabi, HatAsamasi, IzlenebilirlikCevabi, IzlenebilirlikSorgusu, KalemKaydetGovdesi, KapatGovdesi,
   KararGovdesi, KararHedefi, KonfigurasyonCevabi, MusteriOnayiGovdesi, OgeTuru, OlayListeCevabi, OlaylarSorgusu, ParcaAdaylariCevabi, RaporCevabi, GeriCekGovdesi,
   RaporSorgusu, SeriListeCevabi, SerilerSorgusu, SiniflandirGovdesi, SonUrunlerCevabi, TalepAcGovdesi, TalepCevabi, TalepListeCevabi, TaleplerSorgusu, YayinlaGovdesi,
 } from '#paylasilan/sozlesme/degisiklik-yonetimi.ts';
-import { kisiAdlari } from '../kisiler/disari.ts';
+import { kisiAdlari, kisininRolleri } from '../kisiler/disari.ts';
 import { malzemeAra, malzemeOzetleri } from '../malzemeler/disari.ts';
 import { malzemelerinParcaCizimleri } from '../belge-merkezi/disari.ts';
 import { revizyonKunyeleri as rotaRevizyonKunyeleri, yururluktekiRevizyonIdleri } from '../rota/disari.ts';
@@ -21,12 +21,12 @@ import { emirNolari as uretimEmriNolari, malzemelerinAcikEmirleri, malzemeninSon
 import type { EtkilenenEmir as UretimdekiEmir } from '../uretim-emirleri/disari.ts';
 import {
   MRB_KODU_LISTESI, PARAMETRE_ILETISI, benimGorevimMi, eskiRevizyonuBul, ogeEksigi, yeniKonfigurasyon, emirAdimiUygunMu, emirGorevleri, emirHatti, emirIlerler, emirKarariOner, etkiAnaliziKur, gorevSuresi,
-  cevrimIsGunu, ilkParcaTuru, izinliKodlar, kapanisKosullari, kararIslemi, kendiTalebiMi, musteriOnayiIstenirMi, siparisKarariOner, stokKarariOner, rotaOgesiEksigi,
+  cevrimIsGunu, ecnBolumOnerisi, ecnTeyitHatasi, kararBolumleri, ilkParcaTuru, izinliKodlar, kapanisKarari, kapanisKosullari, kararIslemi, kendiTalebiMi, musteriOnayiIstenirMi, siparisKarariOner, stokKarariOner, rotaOgesiEksigi,
   talepAdimiUygunMu, talepGerekmezMi, talepGorevi, talepHatti, topluUygulanirMi, yayinaGonderimEksigi, yeniParcaNoGerekirMi,
 } from './kurallar.ts';
 import type { EMIR_ADIMLARI, EtkilenenEmir, TALEP_ADIMLARI } from './kurallar.ts';
 import * as s from './sorgular.ts';
-import type { EmirSatiri, GecmisSatiriHam, KararSatiriHam, OgeSatiri, TalepSatiri } from './sorgular.ts';
+import type { EcnTeyitSatiri, EmirSatiri, GecmisSatiriHam, KararSatiriHam, OgeSatiri, TalepSatiri } from './sorgular.ts';
 
 // Akış: yetkiyi uç verir; burada kilit, sürüm, durum kuralı, yazma, imzalı geçmiş ve iç olay aynı transaction'da. Kişi ve zaman sunucudan.
 
@@ -223,7 +223,7 @@ export async function emirAc(db: Db, kullanici: Kullanici, id: number, surum: nu
   await s.gecmisEkle(db, { talepId: id, olay: 'emir_acildi', kisiId: kullanici.id, imzaAnlami: null, aciklama: null, ozet: `${e.no} açıldı` });
   await s.gecmisEkle(db, { emirId, olay: 'emir_acildi', kisiId: kullanici.id, imzaAnlami: null, aciklama: null, ozet: `ECO açıldı. Kaynak: ${t.no}` });
   await s.olayEkle(db, { tur: 'emir_acildi', ilgili: null, kayitNo: e.no, alanlar: { talep: t.no, sinif: e.sinif } });
-  return emirCevabi(db, emirId);
+  return emirCevabi(db, emirId, kullanici);
 }
 
 /* ---------------- Emir ---------------- */
@@ -244,7 +244,8 @@ function gecerlilikCevabi(e: EmirSatiri, ozet: (id: number) => MalzemeOzeti): Em
 
 const revizyonBagi = (id: number | null): { id: number; etiket: string | null } | null => (id === null ? null : { id, etiket: null });
 
-export async function emirCevabi(db: Db, id: number): Promise<EmirCevabi> {
+// Kullanıcı verilirse onun ECN aşma hakkı hesaplanır (yalnız yönetici); verilmezse aşma yok sayılır.
+export async function emirCevabi(db: Db, id: number, kullanici?: Kullanici): Promise<EmirCevabi> {
   const e = await s.emirGetir(db, id);
   if (e === null) throw bulunamadi(EMIR_YOK);
   const kalemler = await s.emirKalemleri(db, id);
@@ -252,6 +253,7 @@ export async function emirCevabi(db: Db, id: number): Promise<EmirCevabi> {
   const kararlar = await s.emirKararlari(db, id);
   const fai = await s.emirIlkParcalari(db, id);
   const gecmis = await s.emirGecmisi(db, id);
+  const teyitler = await s.emirEcnTeyitleri(db, id);
   const ozet = await malzemeOzetHaritasi(db, [...kalemler.map((k) => k.malzemeId), ...(e.gecerlilikSonUrunId === null ? [] : [e.gecerlilikSonUrunId])]);
   const kimlikler = (h: KararHedefi) => kararlar.filter((k) => k.hedef === h).map((k) => k.hedefId);
   const emirEtiketleri = await uretimEmriNolari(db, kimlikler('emir'));
@@ -265,8 +267,18 @@ export async function emirCevabi(db: Db, id: number): Promise<EmirCevabi> {
       case 'partisiz_stok': return ozet(k.hedefId).kod;
     }
   };
-  const adlar = await kisiAdlari(db, [e.koordinatorKisiId, ...kararlar.flatMap((k) => k.verenKisiId ?? []), ...fai.flatMap((f) => f.onaylayanKisiId ?? [])]);
+  const adlar = await kisiAdlari(db, [
+    e.koordinatorKisiId, ...kararlar.flatMap((k) => k.verenKisiId ?? []), ...fai.flatMap((f) => f.onaylayanKisiId ?? []),
+    ...teyitler.flatMap((t) => [t.okuyanKisiId, t.uygulayanKisiId].filter((x): x is number => x !== null)),
+  ]);
   const kisi = (kisiId: number, zaman: string) => ({ kisiId, kisiAdi: adlar.get(kisiId) ?? null, zaman });
+  const kosullar = kapanisKosullari({
+    kaynakBagli: e.kararKaynagiBagli === true,
+    bekleyenKarar: kararlar.filter((k) => k.verilenKod === null).length,
+    bekleyenFai: fai.filter((f) => f.durum === 'bekliyor').length,
+    bekleyenEcn: ecnBekleyen(teyitler),
+  });
+  const ecnAsilabilir = kullanici !== undefined && e.durum === 'dogrulama' && ecnAsilabilirMi(kosullar) && await yoneticiMi(db, kullanici);
   return {
     id: e.id, no: e.no, baslik: e.baslik, sinif: e.sinif, durum: e.durum,
     talep: e.talepId === null || e.talepNo === null ? null : { id: e.talepId, no: e.talepNo },
@@ -296,11 +308,18 @@ export async function emirCevabi(db: Db, id: number): Promise<EmirCevabi> {
       id: f.id, kalemId: f.kalemId, tur: f.tur, durum: f.durum, kanitVar: null,
       onaylayan: f.onaylayanKisiId === null || f.onayZamani === null ? null : kisi(f.onaylayanKisiId, f.onayZamani),
     })),
-    kapanisKosullari: kapanisKosullari({
-      kaynakBagli: e.kararKaynagiBagli === true,
-      bekleyenKarar: kararlar.filter((k) => k.verilenKod === null).length,
-      bekleyenFai: fai.filter((f) => f.durum === 'bekliyor').length,
-    }),
+    kapanisKosullari: kosullar,
+    ecn: teyitler.length === 0 ? null : {
+      no: ecnNo(e.no),
+      teyitler: teyitler.map((t) => ({
+        bolum: t.bolum, hal: t.uygulandi !== null ? 'uygulandi' as const : t.okundu !== null ? 'okundu' as const : 'bekliyor' as const,
+        okuyan: t.okuyanKisiId === null || t.okundu === null ? null : kisi(t.okuyanKisiId, t.okundu),
+        uygulayan: t.uygulayanKisiId === null || t.uygulandi === null ? null : kisi(t.uygulayanKisiId, t.uygulandi),
+        aciklama: t.aciklama,
+      })),
+    },
+    ecnOnerisi: ecnBolumOnerisi({ ogeler: ogeler.map((o) => o.tur), kararHedefleri: [] }),
+    ecnAsilabilir,
     hurdaMaliyeti: null, reworkMaliyeti: null,
     koordinator: kisi(e.koordinatorKisiId, e.acilis),
     kapanis: e.kapanis,
@@ -320,6 +339,11 @@ export async function emirleriListele(db: Db, q: EmirlerSorgusu): Promise<EmirLi
       gecerlilik: gecerlilikCevabi(e, ozet), bekleyenKarar: e.bekleyenKarar, bekleyenFai: e.bekleyenFai,
     })),
   };
+}
+
+// ECN kaydı olmayan emirde (3832 öncesi yayın ya da yayınlanmamış) bekleyen sayısı bilinmez.
+function ecnBekleyen(teyitler: readonly EcnTeyitSatiri[]): number | null {
+  return teyitler.length === 0 ? null : teyitler.filter((t) => t.uygulandi === null).length;
 }
 
 async function emirAdimi(db: Db, id: number, surum: number, adim: keyof typeof EMIR_ADIMLARI): Promise<EmirSatiri> {
@@ -342,7 +366,7 @@ export async function taslakAc(db: Db, kullanici: Kullanici, id: number, surum: 
   const e = await emirAdimi(db, id, surum, 'taslakAc');
   await emirYaz(db, e, surum, { durum: 'revizyon_hazirlaniyor' });
   await emirGecmisiYaz(db, id, kullanici.id, 'taslak_acildi', 'Revizyon hazırlığı başladı');
-  return emirCevabi(db, id);
+  return emirCevabi(db, id, kullanici);
 }
 
 export async function kalemKaydet(db: Db, kullanici: Kullanici, id: number, g: KalemKaydetGovdesi): Promise<EmirCevabi> {
@@ -369,7 +393,7 @@ export async function kalemKaydet(db: Db, kullanici: Kullanici, id: number, g: K
   await emirYaz(db, e, g.surum, { durum: e.durum });
   const ad = (await malzemeOzetHaritasi(db, [kalem.malzemeId]))(kalem.malzemeId).kod;
   await emirGecmisiYaz(db, id, kullanici.id, 'kalem_kaydedildi', `${ad ?? 'Kalem'}: taslak kaydedildi`);
-  return emirCevabi(db, id);
+  return emirCevabi(db, id, kullanici);
 }
 
 // Öğe listesi verilmişse bütün türler onunla yazılır. Verilmemişse yalnız çizim ve rota yeni alanlardan yazılır (DY-23: eskisi
@@ -398,14 +422,14 @@ export async function yayinaGonder(db: Db, kullanici: Kullanici, id: number, sur
   if (eksik !== null) throw dogrulama(eksik);
   await emirYaz(db, e, surum, { durum: 'yayina_hazir' });
   await emirGecmisiYaz(db, id, kullanici.id, 'yayina_gonderildi', 'Revizyonlar yayın onayına gönderildi');
-  return emirCevabi(db, id);
+  return emirCevabi(db, id, kullanici);
 }
 
 export async function geriGonder(db: Db, kullanici: Kullanici, id: number, g: GeriGonderGovdesi): Promise<EmirCevabi> {
   const e = await emirAdimi(db, id, g.surum, 'geriGonder');
   await emirYaz(db, e, g.surum, { durum: 'revizyon_hazirlaniyor' });
   await emirGecmisiYaz(db, id, kullanici.id, 'geri_gonderildi', 'Düzeltme için hazırlığa geri gönderildi', g.aciklama);
-  return emirCevabi(db, id);
+  return emirCevabi(db, id, kullanici);
 }
 
 // Etkilenen emir, stok ve yoldaki malzemeyi sahibi modüller verir. null: kaynak bağlı değil; boş diziler: kaynak bağlı, etkilenen yok.
@@ -472,6 +496,12 @@ export async function yayinla(
   const kararlar = kaynak === null ? [] : await kararlariOner(db, e, kalemler, gecerlilik, kaynak, kullanici.id);
   const bekleyenKarar = kararlar.filter((k) => !k.verildi).length;
   const bekleyenFai = (await s.emirIlkParcalari(db, id)).length;
+  // Yayınlayanın seçtiği bölümler esastır; çıkan stok ve sipariş kararlarının bölümü her durumda eklenir (karar o bölümün işidir).
+  const hedefler = (await s.emirKararlari(db, id)).map((k) => k.hedef);
+  const zorunlu = kararBolumleri(hedefler);
+  const secilen = g.ecnBolumleri ?? ecnBolumOnerisi({ ogeler: (await s.emirOgeleri(db, id)).map((o) => o.tur), kararHedefleri: hedefler });
+  const ecnBolumleri = ECN_BOLUMLERI.filter((b) => secilen.includes(b) || zorunlu.includes(b));
+  await s.ecnTeyitleriAc(db, id, ecnBolumleri);
   const durum = emirIlerler('karar', bekleyenKarar === 0, bekleyenFai === 0);
   await emirYaz(db, e, g.surum, {
     durum,
@@ -483,7 +513,7 @@ export async function yayinla(
   });
   const ozetMetni = yayinOzeti(gecerlilik, sonUrunKodu);
   // Yayın bugün yalnız kayıttır: çizim ve rota revizyonu sahibi modülde yayınlanmaz (UYUM-BORCU 3, 6); metin olmayanı söylemesin.
-  await emirGecmisiYaz(db, id, kullanici.id, 'yayinlandi', `Yayın kaydedildi; çizim ve rota revizyonu sahibi modülde ayrıca yayınlanır (bağlı değil). Geçerlilik: ${ozetMetni}`, g.aciklama ?? null);
+  await emirGecmisiYaz(db, id, kullanici.id, 'yayinlandi', `Yayın kaydedildi; çizim ve rota revizyonu sahibi modülde ayrıca yayınlanır (bağlı değil). Geçerlilik: ${ozetMetni}. ${ecnNo(e.no)}: ${ecnBolumleri.map((b) => ECN_BOLUM_ADLARI[b]).join(', ')}`, g.aciklama ?? null);
   if (kararlar.length > 0 && bekleyenKarar === 0) await emirGecmisiYaz(db, id, kullanici.id, 'kararlar_tamam', 'Tüm disposition kararları uygulandı');
   if (durum === 'dogrulama' && bekleyenFai === 0 && kalemler.length > 0) await emirGecmisiYaz(db, id, kullanici.id, 'fai_tamam', 'İlk parça kontrolü gerekmiyor');
   for (const k of kalemler) {
@@ -501,7 +531,7 @@ export async function yayinla(
   if (kararlar.length > 0) {
     await s.olayEkle(db, { tur: 'karar_onerildi', ilgili: 'uretim-emirleri', kayitNo: e.no, alanlar: { toplam: String(kararlar.length), bekleyen: String(bekleyenKarar) } });
   }
-  return emirCevabi(db, id);
+  return emirCevabi(db, id, kullanici);
 }
 
 // DY-24: yayında her kalemin parçası yeni konfigürasyon alır (öğe değişikliği ya da yeni parça revizyonu varsa). Yeni parça numarası
@@ -602,14 +632,14 @@ export async function kararVer(
     await s.kararNotuYaz(db, id, k.id, aciklama === null ? 'MRB toplantısına ertelendi' : `MRB toplantısına ertelendi: ${aciklama}`);
     await emirYaz(db, e, g.surum, { durum: e.durum });
     await emirGecmisiYaz(db, id, kullanici.id, 'karar_ertelendi', `Karar ertelendi: ${k.hedef} ${k.hedefId}`, aciklama);
-    return emirCevabi(db, id);
+    return emirCevabi(db, id, kullanici);
   }
   await s.kararVer(db, { emirId: id, kararId: k.id, kod: g.kod, kisiId: kullanici.id, sapmaReferansi: g.sapmaReferansi ?? null, not: aciklama });
   const olay = islem === 'degisiklik-yonetimi.mrb-karar' ? 'mrb_karar' : 'karar';
   await emirGecmisiYaz(db, id, kullanici.id, olay, `Disposition: ${k.hedef} ${k.hedefId} → ${KARAR_KODU_ADLARI[g.kod]}`, aciklama);
   await kararOlayi(db, e, k, g.kod, kullanici.ad);
   await kararSonrasi(db, e, g.surum, kullanici.id);
-  return emirCevabi(db, id);
+  return emirCevabi(db, id, kullanici);
 }
 
 export async function topluKarar(db: Db, kullanici: Kullanici, id: number, surum: number): Promise<EmirCevabi> {
@@ -622,7 +652,7 @@ export async function topluKarar(db: Db, kullanici: Kullanici, id: number, surum
   }
   await emirGecmisiYaz(db, id, kullanici.id, 'toplu_karar', `${uygulanacak.length} öneri toplu onaylandı`);
   await kararSonrasi(db, e, surum, kullanici.id);
-  return emirCevabi(db, id);
+  return emirCevabi(db, id, kullanici);
 }
 
 export async function faiOnayla(db: Db, kullanici: Kullanici, id: number, g: FaiOnayGovdesi): Promise<EmirCevabi> {
@@ -635,7 +665,7 @@ export async function faiOnayla(db: Db, kullanici: Kullanici, id: number, g: Fai
   await emirGecmisiYaz(db, id, kullanici.id, 'fai_onaylandi', `İlk parça onaylandı (${f.tur === 'tam' ? 'tam' : 'kısmi'})`, g.aciklama ?? null);
   await s.olayEkle(db, { tur: 'fai_onaylandi', ilgili: 'kalite-merkezi', kayitNo: e.no, alanlar: { kalemId: String(f.kalemId), tur: f.tur } });
   await kararSonrasi(db, e, g.surum, kullanici.id);
-  return emirCevabi(db, id);
+  return emirCevabi(db, id, kullanici);
 }
 
 export async function kapat(db: Db, kullanici: Kullanici, id: number, g: KapatGovdesi): Promise<EmirCevabi> {
@@ -644,13 +674,52 @@ export async function kapat(db: Db, kullanici: Kullanici, id: number, g: KapatGo
   const fai = await s.emirIlkParcalari(db, id);
   const kosullar = kapanisKosullari({
     kaynakBagli: e.kararKaynagiBagli === true, bekleyenKarar: kararlar.filter((k) => k.verilenKod === null).length,
-    bekleyenFai: fai.filter((f) => f.durum === 'bekliyor').length,
+    bekleyenFai: fai.filter((f) => f.durum === 'bekliyor').length, bekleyenEcn: ecnBekleyen(await s.emirEcnTeyitleri(db, id)),
   });
-  if (!kapatilabilirMi(kosullar)) throw cakisma(KAPANIS_ENGELI);
+  // Engel yalnız ECN teyidiyse yönetici gerekçeyle aşar (DY-29); gerekçe sözleşmede zorunludur, kayda geçer.
+  const ecnAsma = g.ecnAsma === true;
+  const karar = kapanisKarari(kosullar, { ecnAsma, yonetici: ecnAsma && await yoneticiMi(db, kullanici) });
+  if (karar === 'engel') throw cakisma(KAPANIS_ENGELI);
+  if (karar === 'yetkisiz') throw yetkiYok();
+  const asma = karar === 'asarak_kapanir';
   await emirYaz(db, e, g.surum, { durum: 'kapandi', kapandi: true });
-  await emirGecmisiYaz(db, id, kullanici.id, 'kapandi', 'ECO kapandı', g.aciklama ?? null);
-  await s.olayEkle(db, { tur: 'emir_kapandi', ilgili: null, kayitNo: e.no, alanlar: {} });
-  return emirCevabi(db, id);
+  await emirGecmisiYaz(db, id, kullanici.id, 'kapandi',
+    asma ? `ECO kapandı; ${bekleyenEcnMetni(kosullar)} yönetici kararıyla aşıldı` : 'ECO kapandı', g.aciklama ?? null);
+  await s.olayEkle(db, { tur: 'emir_kapandi', ilgili: null, kayitNo: e.no, alanlar: asma ? { ecnAsildi: 'evet' } : {} });
+  return emirCevabi(db, id, kullanici);
+}
+
+/* ---------------- ECN teyidi (3832) ---------------- */
+
+const yoneticiMi = async (db: Db, kullanici: Kullanici): Promise<boolean> => (await kisininRolleri(db, kullanici.id)).some((r) => r.yonetici);
+const bekleyenEcnMetni = (kosullar: readonly { kosul: string; ayrinti: string | null }[]): string => {
+  const ayrinti = kosullar.find((k) => k.kosul === 'ecn')?.ayrinti;
+  return ayrinti === 'ECN kaydı yok.' || ayrinti == null ? 'ECN kaydı yokken' : `ECN eksikken (${ayrinti.replace(/\.$/, '')})`;
+};
+
+// Yayından sonra, kapanışa kadar teyit verilir.
+const ECN_TEYIT_DURUMLARI = ['karar', 'uygulamada', 'dogrulama'] as const;
+
+// Teyit emri kilitler ama sürüm istemez: beş bölüm aynı anda teyit verir, biri ötekini eskitmesin. Teyit yalnız boş alanı doldurur;
+// emrin sürümü yine artar, açık ekranlar yenisini okur.
+export async function ecnTeyit(db: Db, kullanici: Kullanici, id: number, g: EcnTeyitGovdesi): Promise<EmirCevabi> {
+  if (!kullanici.islemler.includes(ECN_BOLUM_ISLEMLERI[g.bolum])) throw yetkiYok();
+  const e = await s.emirKilitle(db, id);
+  if (e === null) throw bulunamadi(EMIR_YOK);
+  if (!(ECN_TEYIT_DURUMLARI as readonly string[]).includes(e.durum)) throw cakisma('ECN teyidi yayından sonra, kapanışa kadar verilir.');
+  const t = (await s.emirEcnTeyitleri(db, id)).find((x) => x.bolum === g.bolum);
+  if (t === undefined) throw bulunamadi(`${ECN_BOLUM_ADLARI[g.bolum]} bu ECN'nin bölümleri arasında yok.`);
+  const hata = ecnTeyitHatasi(g.adim, { okundu: t.okundu !== null, uygulandi: t.uygulandi !== null });
+  if (hata !== null) throw cakisma(hata);
+  const yazildi = g.adim === 'okudum'
+    ? await s.ecnOkunduYaz(db, id, g.bolum, kullanici.id, g.aciklama ?? null)
+    : await s.ecnUygulandiYaz(db, id, g.bolum, kullanici.id, g.aciklama ?? null);
+  if (yazildi === null) throw cakisma('Teyit başka biri tarafından verildi; sayfayı yenileyin.');
+  await s.emirSurumArtir(db, id);
+  const ad = ECN_BOLUM_ADLARI[g.bolum];
+  await emirGecmisiYaz(db, id, kullanici.id, g.adim === 'okudum' ? 'ecn_okundu' : 'ecn_uygulandi',
+    `${ecnNo(e.no)}: ${ad} ${g.adim === 'okudum' ? 'okudu' : 'uyguladı'}`, g.aciklama ?? null);
+  return emirCevabi(db, id, kullanici);
 }
 
 /* ---------------- Görevlerim ---------------- */
@@ -671,6 +740,14 @@ export async function gorevlerim(db: Db, kullanici: Kullanici, kapsam: GorevKaps
   }
   for (const e of emirler) {
     for (const g of emirGorevleri(e)) {
+      ekip.push({
+        satir: { tur: 'emir', id: e.id, no: e.no, baslik: e.baslik, sinif: e.sinif, aciliyet: e.aciliyet, adim: g.adim, islem: g.islem, ...gorevSuresi(e.aciliyet, e.sonAdim ?? bugun, bugun) },
+        benim: benimGorevimMi(g, kullanici.islemler, false),
+      });
+    }
+    for (const b of e.ecnBekleyen) {
+      const okundu = e.ecnOkunan.includes(b);
+      const g = { adim: `ECN ${ECN_BOLUM_ADLARI[b]}: ${okundu ? 'uyguladım de' : 'okudum de'}`, islem: ECN_BOLUM_ISLEMLERI[b] };
       ekip.push({
         satir: { tur: 'emir', id: e.id, no: e.no, baslik: e.baslik, sinif: e.sinif, aciliyet: e.aciliyet, adim: g.adim, islem: g.islem, ...gorevSuresi(e.aciliyet, e.sonAdim ?? bugun, bugun) },
         benim: benimGorevimMi(g, kullanici.islemler, false),
@@ -774,7 +851,9 @@ export async function konfigurasyon(db: Db, malzemeId: number): Promise<Konfigur
     revizyonStogu: null,
     gecerlilikler: await s.seriGecerlilikleri(db, malzemeId),
     aileIpligi: null,
-    revizyonGecmisi: await s.konfigurasyonGecmisi(db, malzemeId),
+    revizyonGecmisi: (await s.konfigurasyonGecmisi(db, malzemeId)).map(({ ecnToplam, ecnUygulandi, ...g }) => ({
+      ...g, ecn: ecnToplam === 0 ? null : { uygulandi: ecnUygulandi, toplam: ecnToplam },
+    })),
     emirler: emirler.map((e) => ({
       id: e.id, emirNo: e.emirNo, durum: e.durum, adet: e.adet, cizimRevizyonu: e.parcaRevizyonKodu,
       rotaRevizyonu: e.kaynakRotaRevizyonId === null ? null : rotaHarfi.get(e.kaynakRotaRevizyonId) ?? null,

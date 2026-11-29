@@ -5,7 +5,7 @@ import {
   KARAR_KODLARI, KARAR_KODU_ADLARI, MRB_KODLARI, SINIFLAR, SINIF_ADLARI, TALEP_DURUMLARI, TALEP_DURUM_ADLARI, EMIR_DURUMLARI, EMIR_DURUM_ADLARI,
   ccbGovdesi, emirCevabi, gecerlilikSemasi, geriGonderGovdesi, kalemKaydetGovdesi, kararGovdesi, mrbKarariMi, musteriOnayiGovdesi,
   siniflandirGovdesi, talepAcGovdesi, talepCevabi, taleplerSorgusu, yayinlaGovdesi, konfigurasyonCevabi, raporCevabi, sonUrunlerCevabi,
-  emirListeSatiri, emirlerSorgusu, onerilenSinif, izlenebilirlikCevabi, seriListeSatiri, serilerSorgusu, olaylarSorgusu, gorevlerimCevabi, gorevlerimSorgusu,
+  emirListeSatiri, emirlerSorgusu, onerilenSinif, izlenebilirlikCevabi, seriListeSatiri, serilerSorgusu, olaylarSorgusu, gorevlerimCevabi, gorevlerimSorgusu, ecnCevabi, ecnTeyitGovdesi, kapatGovdesi,
 } from './degisiklik-yonetimi.ts';
 
 const gecer = (s: z.ZodTypeAny, d: unknown): boolean => s.safeParse(d).success;
@@ -89,9 +89,26 @@ test('cevaplar: bağlı olmayan modül alanları null olabilir', () => {
       izinliKodlar: ['eski_yedek', 'hurda'], verilenKod: null, veren: null, sapmaReferansi: null, not: null,
     }],
     fai: [{ id: 1, kalemId: 1, tur: 'tam', durum: 'bekliyor', kanitVar: null, onaylayan: null }],
-    kapanisKosullari: [{ kosul: 'uyumsuz_seri', durum: 'bilinmiyor', ayrinti: null }],
+    kapanisKosullari: [{ kosul: 'uyumsuz_seri', durum: 'bilinmiyor', ayrinti: null }], ecn: null, ecnOnerisi: ['uretim'], ecnAsilabilir: false,
     hurdaMaliyeti: null, reworkMaliyeti: null, koordinator: kisi, kapanis: null, gecmis: [], surum: 4,
   }), true);
+});
+
+test('3832: ECN cevabı ve teyit gövdesi; yayında boş ya da tekrarlı bölüm listesi geçmez', () => {
+  const kisi = { kisiId: 1, kisiAdi: null, zaman: '2026-10-28T09:00:00.000Z' };
+  assert.equal(gecer(ecnCevabi, { no: 'ECN-1', teyitler: [{ bolum: 'kalite', hal: 'okundu', okuyan: kisi, uygulayan: null, aciklama: null }] }), true);
+  assert.equal(gecer(ecnCevabi, { no: 'ECN-1', teyitler: [{ bolum: 'muhasebe', hal: 'okundu', okuyan: kisi, uygulayan: null, aciklama: null }] }), false);
+  assert.equal(gecer(ecnTeyitGovdesi, { bolum: 'depo', adim: 'okudum' }), true);
+  assert.equal(gecer(ecnTeyitGovdesi, { bolum: 'depo', adim: 'onayladim' }), false);
+  assert.equal(gecer(ecnTeyitGovdesi, { bolum: 'depo', adim: 'okudum', surum: 3 }), false, 'gövde katı');
+  const yayin = { gecerlilik: { tur: 'tum' }, aciklama: '', surum: 1 };
+  assert.equal(gecer(yayinlaGovdesi, yayin), true, 'bölüm verilmezse öneri kullanılır');
+  assert.equal(gecer(yayinlaGovdesi, { ...yayin, ecnBolumleri: [] }), false);
+  assert.equal(gecer(yayinlaGovdesi, { ...yayin, ecnBolumleri: ['uretim', 'uretim'] }), false);
+  assert.equal(gecer(kapatGovdesi, { ecnAsma: true, surum: 1 }), false, 'yönetici aşması gerekçesiz olmaz');
+  assert.equal(gecer(kapatGovdesi, { ecnAsma: true, aciklama: '  ', surum: 1 }), false);
+  assert.equal(gecer(kapatGovdesi, { ecnAsma: true, aciklama: 'Bölümler bilgilendirildi', surum: 1 }), true);
+  assert.equal(gecer(kapatGovdesi, { surum: 1 }), true);
 });
 
 test('liste sorgusu: kapsam varsayılanı açık, boş arama düşer, bilinmeyen durum ve kapsam reddedilir', () => {
@@ -129,8 +146,8 @@ test('konfigürasyon ve rapor: bağlı olmayan bölümler null, açık değişik
     parcaRevizyonu: null, prosesSurumu: null, ogeler: [], degisiklikNo: null, yururluk: null,
   };
   assert.equal(gecer(konfigurasyonCevabi, { ...temel, acikDegisiklikler: [], baseline: [satir] }), true);
-  assert.equal(gecer(konfigurasyonCevabi, { ...temel, acikDegisiklikler: [], revizyonGecmisi: [{ sira: 1, parcaRevizyonu: null, emirId: 1, degisiklikNo: null, yururluk: '2026-11-14T08:00:00.000Z' }] }), false);
-  const gecmis = { sira: 1, parcaRevizyonu: 'B', degisiklikNo: 'ECO-1', yururluk: '2026-11-14T08:00:00.000Z' };
+  assert.equal(gecer(konfigurasyonCevabi, { ...temel, acikDegisiklikler: [], revizyonGecmisi: [{ sira: 1, parcaRevizyonu: null, emirId: 1, degisiklikNo: null, yururluk: '2026-11-14T08:00:00.000Z', ecn: null }] }), false);
+  const gecmis = { sira: 1, parcaRevizyonu: 'B', degisiklikNo: 'ECO-1', yururluk: '2026-11-14T08:00:00.000Z', ecn: { uygulandi: 1, toplam: 2 } };
   assert.equal(gecer(konfigurasyonCevabi, { ...temel, acikDegisiklikler: [], revizyonGecmisi: [{ ...gecmis, emirId: 1 }] }), true);
   assert.equal(gecer(konfigurasyonCevabi, { ...temel, acikDegisiklikler: [], revizyonGecmisi: [gecmis] }), false, 'getiren ECO bağlantısı emirId ister');
   assert.equal(gecer(sonUrunlerCevabi, { sonUrunler: [{ ...urun, seriIzlenir: null }] }), true);

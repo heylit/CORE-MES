@@ -2,7 +2,7 @@
 // Her komuttan sonra emir yeniden okunur; ekran cevabın biçimine bağlanmaz.
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type {
-  EmirCevabi, FaiOnayGovdesi, GeriGonderGovdesi, KalemKaydetGovdesi, KapatGovdesi, KararGovdesi, OlayListeCevabi, TalepCevabi, YayinlaGovdesi,
+  EcnTeyitGovdesi, EmirCevabi, FaiOnayGovdesi, GeriGonderGovdesi, KalemKaydetGovdesi, KapatGovdesi, KararGovdesi, OlayListeCevabi, TalepCevabi, YayinlaGovdesi,
 } from '#paylasilan/sozlesme/degisiklik-yonetimi.ts';
 import { api } from '../../../ortak/veri/api.ts';
 
@@ -40,10 +40,11 @@ export interface EmirKomutlari {
   topluKarar: { surum: number };
   faiOnayla: FaiOnayGovdesi;
   kapat: KapatGovdesi;
+  ecnTeyit: EcnTeyitGovdesi;
 }
 const YOLLAR: Readonly<Record<keyof EmirKomutlari, string>> = {
   taslakAc: 'taslak-ac', yayinaGonder: 'yayina-gonder', geriGonder: 'geri-gonder', kalemKaydet: 'kalem-kaydet', yayinla: 'yayinla',
-  karar: 'karar', mrbKarar: 'mrb-karar', topluKarar: 'toplu-karar', faiOnayla: 'fai-onayla', kapat: 'kapat',
+  karar: 'karar', mrbKarar: 'mrb-karar', topluKarar: 'toplu-karar', faiOnayla: 'fai-onayla', kapat: 'kapat', ecnTeyit: 'ecn-teyit',
 };
 
 export function useEmirKomutu<K extends keyof EmirKomutlari>(id: number, komut: K) {

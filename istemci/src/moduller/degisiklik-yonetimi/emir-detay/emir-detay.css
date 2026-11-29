@@ -26,6 +26,7 @@
 .dy-satir-sonu { display: flex; justify-content: flex-end; margin-top: var(--b-3); }
 .dy-kosullar { display: flex; flex-direction: column; gap: var(--b-2); margin: 0; padding: 0; list-style: none; }
 .dy-kosullar li { display: flex; align-items: baseline; gap: var(--b-2); }
+.dy-kosullar li > :first-child { flex: none; }
 
 .dy-kalemler { display: flex; flex-direction: column; gap: var(--b-3); }
 .dy-kalem { display: flex; flex-direction: column; gap: var(--b-2); }
@@ -52,3 +53,13 @@
 .dy-iki-sutun { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--b-3); align-items: start; }
 @media (max-width: 1023px) { .dy-iki-sutun { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 767px) { .dy-karar-hucre { min-width: calc(var(--b-6) * 6); } }
+
+.dy-ecn-kunye { display: flex; flex-wrap: wrap; gap: var(--b-2) var(--b-5); margin: 0 0 var(--b-3); }
+.dy-ecn-kunye > div { flex: 1 1 calc(var(--b-6) * 6); min-width: 0; }
+.dy-ecn-kunye dt { color: var(--muted); font-size: var(--yazi-xs); }
+.dy-ecn-kunye dd { margin: 0; overflow-wrap: anywhere; }
+.dy-ecn-bolumler { display: flex; flex-wrap: wrap; gap: var(--b-2) var(--b-4); margin: var(--b-3) 0 0; padding: var(--b-3); border: var(--cizgi-ince) solid var(--edge); border-radius: var(--yari-1); min-width: 0; }
+.dy-ecn-bolumler legend { padding: 0 var(--b-1); font-weight: 700; }
+.dy-ecn-bolumler > p { flex: 1 1 100%; margin: 0; }
+.dy-ecn-tablo [data-kip='kart'] td[data-baslik='Teyit']:has(> .tc-tablo-yok) { display: none; }
+.dy-baglanti { text-decoration: underline; font-weight: 600; }
