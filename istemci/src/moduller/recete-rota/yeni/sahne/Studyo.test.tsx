@@ -12,9 +12,9 @@ vi.mock('../../../belge-merkezi/goruntu/montaj/Sahne3B.tsx', async () => {
     { en: [0, 0, 0], ust: [100, 100, 20] }, { en: [40, 40, 20], ust: [60, 60, 60] }, { en: [95, 45, 5], ust: [100, 55, 15] },
   ];
   return {
-    default: ({ parcaTikla, kutularAlici, secili }: { parcaTikla?: (p: number) => void; kutularAlici?: (k: unknown[]) => void; secili: readonly number[] }) => {
+    default: ({ parcaTikla, kutularAlici, secili, patlatma = 0 }: { parcaTikla?: (p: number) => void; kutularAlici?: (k: unknown[]) => void; secili: readonly number[]; patlatma?: number }) => {
       useEffect(() => { kutularAlici?.(KUTULAR); }, [kutularAlici]);
-      return <div>{KUTULAR.map((_, i) => <button key={i} type="button" disabled={!parcaTikla} aria-pressed={secili.includes(i)} onClick={() => parcaTikla?.(i)}>{`Sahnede parça ${String(i + 1)}`}</button>)}</div>;
+      return <div data-patlatma={patlatma}>{KUTULAR.map((_, i) => <button key={i} type="button" disabled={!parcaTikla} aria-pressed={secili.includes(i)} onClick={() => parcaTikla?.(i)}>{`Sahnede parça ${String(i + 1)}`}</button>)}</div>;
     },
   };
 });
@@ -167,6 +167,41 @@ describe('3B adım stüdyosu (3209 a, A Adım şeridi)', () => {
     fireEvent.click(within(pencere).getByRole('button', { name: 'Sahneyi kaydet (sürüm 2)' }));
     await waitFor(() => { expect(yazilan).toHaveLength(1); });
     expect(yazilan[0]).toMatchObject({ adimlar: [{ sira: 1, hareket: { parcalar: [1, 2], kaymalar: [{ parca: 2, x: 25, y: 0, z: 80 }] } }] });
+  });
+
+  it('komut başka adımdaki parçayı bu adıma alır ve söyler; seç adım dışını uyarır; geri al sırayla boşalır; patlat görünüme gider (3846)', async () => {
+    kur(YAZAN);
+    const pencere = await studyoAc('3B adım stüdyosu');
+    fireEvent.click(await within(pencere).findByRole('button', { name: /ADIM 2/ }));
+    const girdi = within(pencere).getByRole('textbox', { name: 'Komut' });
+    const komut = (m: string) => { fireEvent.change(girdi, { target: { value: m } }); fireEvent.click(within(pencere).getByRole('button', { name: 'Uygula' })); };
+    const sonuc = () => within(pencere).getAllByRole('status').map((d) => d.textContent ?? '').join(' ');
+    const kutu = (n: number) => (within(pencere).getByRole('checkbox', { name: `Parça ${String(n)}` }) as HTMLInputElement).checked;
+    await within(pencere).findByRole('checkbox', { name: 'Parça 2' });
+    expect(kutu(2)).toBe(false);
+
+    komut('2 yukarı 10');
+    expect(sonuc()).toMatch(/Parça 2: yukarı \(\+Z\) 10 mm\. Parça 2 başka adımdan bu adıma alındı\./);
+    expect(kutu(2)).toBe(true);
+    komut('2 sağa 5');
+    expect(within(pencere).getByText('X 5 · Y 0 · Z 90 mm')).toBeTruthy();
+
+    komut('seç 3');
+    expect(sonuc()).toMatch(/Seçildi: Parça 3\. Parça 3 bu adımda girmiyor; taşımak için yön yazın\./);
+
+    komut('geri al');
+    expect(within(pencere).getByText('X 0 · Y 0 · Z 90 mm')).toBeTruthy();
+    komut('geri al');
+    expect(kutu(2)).toBe(false);
+    fireEvent.click(within(pencere).getByRole('button', { name: /ADIM 1/ }));
+    expect(kutu(2)).toBe(true);
+    komut('geri al');
+    expect(sonuc()).toMatch(/Geri alınacak değişiklik yok\./);
+
+    komut('patlat 50');
+    expect(pencere.querySelector('[data-patlatma]')?.getAttribute('data-patlatma')).toBe('0.5');
+    komut('topla');
+    expect(pencere.querySelector('[data-patlatma]')?.getAttribute('data-patlatma')).toBe('0');
   });
 
   it('talimat yazma yetkisi olmayan sahneyi yalnız izler: düzenleme paneli ve kayıt yok', async () => {
