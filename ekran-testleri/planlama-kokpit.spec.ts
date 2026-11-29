@@ -1,6 +1,7 @@
 import type { Locator, Page, Route } from '@playwright/test';
 import { AxeBuilder } from '@axe-core/playwright';
 import { expect, tasmaOlc, test } from './ortak.ts';
+import { durumCevabi, type DurumCevabi } from '#paylasilan/sozlesme/planlama.ts';
 
 // Kart 3151: Kokpit (Planlama > Kokpit). Genişlik projeden gelir (360, 768, 1280). Çalışma okuması ve sunucu komutları ağ katmanında uydurma
 // cevaplarla verilir (page.route); veritabanına yazılmaz. Akış: tahta açılır, iş basılıp sürüklenir ve bırakılır (önizleme, sonra iş taşı),
@@ -37,6 +38,25 @@ const calisma = (ops: Record<string, Is>, locks: Record<string, unknown>) => ({
   plan: plan(ops),
 });
 const json = (r: Route, v: unknown) => r.fulfill({ json: v });
+
+// Planlama kaynağının (GET /plan/planlama-kaynagi) sabit cevabı: gerçek sunucuya gidilmez (route.fetch bağlantı kopmasıyla düşüyordu, 3835).
+// Gövde boş veride sunucunun verdiği şekildir (dilimler boş, ayar varsayılan, plan canlıya alınmamış); sözleşmeye karşı doğrulanır. Test yalnız
+// emir okumasını (`emirler`) ve sipariş bağını (`siparisBaglari`) verir; listedeki emir yalnız kimlik ve numarayla yazılır, kalanı varsayılandır.
+const kaynakCevabi = (ek: { emirler?: { orders?: { id: string; no: string }[]; opYer?: NonNullable<NonNullable<DurumCevabi['emirler']>['opYer']> }; siparisBaglari?: DurumCevabi['siparisBaglari'] } = {}): DurumCevabi => durumCevabi.parse({
+  items: [], units: [], opdefs: [], wcs: [], stations: [], machines: [], people: [], routes: {}, routeRevs: [], fasonFirms: [],
+  cal: { shifts: [{ id: '1', name: 'Örnek Gündüz', start: '08:00', end: '16:00', breaks: [{ start: '12:00', end: '12:30' }], netDakika: 450 }], holidays: [] },
+  emirler: {
+    orders: (ek.emirler?.orders ?? []).map((e) => ({
+      id: e.id, kayitNo: Number(e.id.replace(/\D/g, '')) || 1, no: e.no, itemId: '1', qty: 1, start: null, due: null, priority: 3, note: null, rev: null,
+      parcaRev: null, parcaRevId: null, status: 'serbest', created: 0, doneAt: null, tur: 'seri', parentId: null, kol: null, birlestigiId: null, surum: 1,
+    })),
+    opStatus: {}, opProg: {}, opYer: ek.emirler?.opYer ?? {},
+  },
+  adimAdetleri: {}, maliyet: { yazabilir: true, malzeme: {}, istasyon: {}, kisi: {} }, statuses: [], moves: [], malzemeKesildi: false,
+  calisanAdimlar: [], settings: { rule: 'oncelik', dir: 'ileri', buffer: 2, freezeDays: 2, peopleLimit: false, planDrafts: false },
+  planCanli: { planSurumu: 1, sonCanliyaAlma: null, kuyruklar: [], planlanacak: [], adetler: {}, yersizBolmeler: [] },
+  siparisBaglari: ek.siparisBaglari ?? {},
+});
 
 // Kişinin taslağı uydurmadır (3282 1d-2b): komutlar sırayla tutulur, görünüm her okumada ortak duruma oynatılarak kurulur. Taşı ve plana al
 // işi yerine koyar, ayar ve yön w'ye yazar; dizilmemiş komut planı bekletir (bekleyen), dizme temizler. Uygula (taslak çubuğunda Canlıya al) görünümü ortak yapar.
@@ -1557,9 +1577,8 @@ test('Kokpit 3330-3c: fason adımın satırında firma tarihi ve sipariş numara
   (c.D as Record<string, unknown>)['fasoncular'] = [{ id: 'F1', ad: 'Deneme Kaplama', kapasite: 999, sureGun: 1, cikisGunleri: ['pzt', 'sal', 'car', 'per', 'cum', 'cmt'], cikisSaat: 16 }];
   await taslakSunucusu(page, (d) => ({ ...c, w: d.w, locks: d.locks, plan: plan(ops) }));
   await page.route('**/api/plan/planlama-kaynagi', async (r) => {
-    const cevap = await r.fetch();
     const yer = { fasonId: 'F1', terminGun: 2, stationId: null, setup: null, cycle: null, fasonSiparis: { tarih: '2026-10-24', siparisNo: 'ORN-SA-7' } };
-    await r.fulfill({ response: cevap, json: { ...(await cevap.json()) as object, emirler: { orders: [], opStatus: {}, opProg: {}, opYer: { 'S1|root|2': yer } } } });
+    await json(r, kaynakCevabi({ emirler: { opYer: { 'S1|root|2': yer } } }));
   });
   await page.clock.setSystemTime(new Date('2026-10-19T07:00:00+03:00'));
   await ac('/plan/kokpit?duzen=klasik');
@@ -1650,9 +1669,8 @@ test('Kokpit 3369: malzeme satırı adımlardan önce; şirket, termin, stoktan 
 test('Kokpit 3297-5: kartlar müşteri siparişine göre toplanır; siparişin emirleri alt alta; siparişsiz emir kendi kartında; arama siparişle bulur; yatay taşma yok', async ({ page, ac, ag }, bilgi) => {
   await taslakSunucusu(page);
   await page.route('**/api/plan/planlama-kaynagi', async (r) => {
-    const cevap = await r.fetch();
     const a = { siparis: '901', no: 'ORN-SP-101', musteri: 'Deneme Müşteri A' }, b = { siparis: '902', no: 'ORN-SP-102', musteri: 'Deneme Müşteri B' };
-    await r.fulfill({ response: cevap, json: { ...(await cevap.json()) as object, siparisBaglari: { S1: { ...a, kalem: 1 }, S3: { ...a, kalem: 2 }, S4: { ...b, kalem: 1 } } } });
+    await json(r, kaynakCevabi({ siparisBaglari: { S1: { ...a, kalem: 1 }, S3: { ...a, kalem: 2 }, S4: { ...b, kalem: 1 } } }));
   });
   await page.clock.setSystemTime(new Date('2026-10-19T07:00:00+03:00'));
   await ac('/plan/kokpit?duzen=klasik');
@@ -2782,9 +2800,8 @@ test('Kokpit 3532: Planı güncelle sonrası sonuç çubuğu, hayalet ve ileri/g
 test('Kokpit 3551 E: sipariş, emir ve adım kademeleri; aralık görünüme sığar; yol izi geri döner; yatay taşma yok', async ({ page, ac, ag }, bilgi) => {
   await taslakSunucusu(page);
   await page.route('**/api/plan/planlama-kaynagi', async (r) => {
-    const cevap = await r.fetch();
     const a = { siparis: '901', no: 'ORN-SP-101', musteri: 'Deneme Müşteri A' }, b = { siparis: '902', no: 'ORN-SP-102', musteri: 'Deneme Müşteri B' };
-    await r.fulfill({ response: cevap, json: { ...(await cevap.json()) as object, siparisBaglari: { S1: { ...a, kalem: 1 }, S2: { ...a, kalem: 2 }, S4: { ...b, kalem: 1 } } } });
+    await json(r, kaynakCevabi({ siparisBaglari: { S1: { ...a, kalem: 1 }, S2: { ...a, kalem: 2 }, S4: { ...b, kalem: 1 } } }));
   });
   await page.clock.setSystemTime(new Date('2026-10-19T07:00:00+03:00'));
   await ac('/plan/kokpit');
@@ -2855,9 +2872,8 @@ test('Kokpit 3551 E: sipariş, emir ve adım kademeleri; aralık görünüme sı
 test('Kokpit 3570: sol tablo kesilmeden okunur (büyük yazıda da); emir kademesinde satır tek satır boyunda; yatay taşma yok', async ({ page, ac, ag }, bilgi) => {
   await taslakSunucusu(page);
   await page.route('**/api/plan/planlama-kaynagi', async (r) => {
-    const cevap = await r.fetch();
     const a = { siparis: '901', no: 'ORN-SP-101', musteri: 'Deneme Müşteri A' };
-    await r.fulfill({ response: cevap, json: { ...(await cevap.json()) as object, siparisBaglari: { S1: { ...a, kalem: 1 }, S2: { ...a, kalem: 2 } } } });
+    await json(r, kaynakCevabi({ siparisBaglari: { S1: { ...a, kalem: 1 }, S2: { ...a, kalem: 2 } } }));
   });
   const buyuk = bilgi.project.name !== 'g360';
   // Yazı boyu ayarı büyük kullanıcı: yazı değişkenleri büyür, px ölçüler aynı kalır (ekranda görülen kesilmenin ortamı).
@@ -3132,9 +3148,7 @@ test('Kokpit 3618: Emir sütunu uzun emir numarasını taşır, yer yoksa ortada
   const UZUN = 'ORN-2026-003-MM-ORN-00001-26-11-030', COK_UZUN = 'ORN-2026-003-MM-ORN-ARALIK-AYLIK-DENEME-00002-26-11-031';
   const NO: Record<string, string> = { S1: UZUN, S2: COK_UZUN, S3: 'ORN-7', S4: 'ORN-2026-003-MM-ORN-00004-26-11-033' };
   await page.route('**/api/plan/planlama-kaynagi', async (r) => {
-    const cevap = await r.fetch(), j = await cevap.json() as Record<string, unknown>;
-    const em = (j['emirler'] ?? {}) as Record<string, unknown>;
-    await r.fulfill({ response: cevap, json: { ...j, emirler: { opStatus: {}, opProg: {}, opYer: {}, ...em, orders: Object.entries(NO).map(([id, no]) => ({ id, no })) } } });
+    await json(r, kaynakCevabi({ emirler: { orders: Object.entries(NO).map(([id, no]) => ({ id, no })) } }));
   });
   await page.clock.setSystemTime(new Date('2026-10-19T07:00:00+03:00'));
   const g = bilgi.project.name;
