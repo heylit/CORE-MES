@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { Page } from '@playwright/test';
+import { siparisAyrintiSemasi } from '#paylasilan/sozlesme/siparisler.ts';
 import { ADRES, expect, tasmaOlc, test } from './ortak.ts';
 
 // 3272 B: sipariş onay penceresi açılacak projeyi, emir sayılarını ve rota uyarısını gösterir (3427-3 b: emir tablosu yok); "Proje ve emirler" kartı açılmışları. 360, 768 ve 1280 genişlikte
@@ -21,6 +22,19 @@ const ACILIS = {
   ],
   eksikIslemler: [],
 };
+
+// Sipariş ayrıntısının (GET /siparisler/:id) sabit cevabı: gerçek sunucuya gidilmez (route.fetch yavaş sunucuda zaman aşımına düşüyordu, 3836).
+// Onaylı tek kalemli sentetik sipariştir (ORN-); gerçek siparişin kimliğini taşır, sözleşmeye karşı doğrulanır.
+const onayliSiparis = (id: number) => siparisAyrintiSemasi.parse({
+  id, no: 'ORN-SIP-2099-001', durum: 'onayli', firmaId: 1, firmaAd: 'ORN-Müşteri A', firmaKodu: 'ORN-MUS-01', musteriSiparisNo: null,
+  siparisTarihi: '2099-06-01', termin: '2099-07-14', paraBirimi: 'TRY', kdvOrani: '20', odemeKosulu: null, aciklama: null,
+  araToplam: '400.00', kdvTutari: '80.00', genelToplam: '480.00', cezaOraniGun: null, cezaTavaniOrani: null, odemeVadesiGun: null, iptalNedeni: null,
+  olusturma: '2099-06-01T08:00:00+03:00', guncelleme: null, onayZamani: '2099-06-01T09:00:00+03:00', surum: 2, arsiv: null,
+  satirlar: [{
+    id: 1, sira: 1, malzemeNo: 901, malzemeKodu: 'ORN-MIL-100', malzemeAdi: 'Örnek mil uzun adlı kalem', aciklamalar: [], birim: 'adet', miktar: '40',
+    birimFiyat: '10.00', tutar: '400.00', termin: null, aciklama: null, partiler: [], karsilama: 'uret', emreBagli: false, revizyon: null, eskiRevizyonGerekcesi: null,
+  }],
+});
 
 // Sipariş tarihi bugünden en çok bir yıl ileri olabilir (SIP kuralı).
 const gun = (n: number): string => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10);
@@ -73,10 +87,7 @@ test('"Proje ve emirler" kartı: uzun emir no tam yazılır, rota bekleyen emir 
     })),
   };
   // Kart yalnız onaylı siparişte açılışı okur: ayrıntı onaylı gösterilir (yazma yok).
-  await page.route(`**/api/siparisler/${String(id)}`, async (r) => {
-    const c = await r.fetch();
-    await r.fulfill({ response: c, json: { ...(await c.json() as object), durum: 'onayli', onayZamani: '2099-06-01T09:00:00+03:00' } });
-  });
+  await page.route(`**/api/siparisler/${String(id)}`, (r) => r.fulfill({ json: onayliSiparis(id) }));
   await page.route(`**/api/uretim-emirleri/siparis-acilisi/${String(id)}`, (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(emirli) }));
   await ac(`/siparisler/${String(id)}`);
   const tablo = page.getByRole('table', { name: 'Siparişin emirleri' });
@@ -95,10 +106,7 @@ test('3272-2: onay geri alma penceresi talebi ya da hazırlığı olan emri uyar
     ...ACILIS, proje: { id: 1, kod: 'ORN_SS_2099_014', ad: 'ORN-Müşteri A ORN-SS-2099-014', bitis: null },
     geriAlmaUyarilari: [{ emirId: 901, emirNo: 'ORN-A-ORN_SS_2099_014-ORN-MIL-100-99-07-001', nedenler: ['talep', 'hazirlik'] }],
   };
-  await page.route(`**/api/siparisler/${String(id)}`, async (r) => {
-    const c = await r.fetch();
-    await r.fulfill({ response: c, json: { ...(await c.json() as object), durum: 'onayli', onayZamani: '2099-06-01T09:00:00+03:00' } });
-  });
+  await page.route(`**/api/siparisler/${String(id)}`, (r) => r.fulfill({ json: onayliSiparis(id) }));
   await page.route(`**/api/uretim-emirleri/siparis-acilisi/${String(id)}`, (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(uyarili) }));
   await ac(`/siparisler/${String(id)}`);
   await page.getByRole('button', { name: 'Onayı geri al' }).click();

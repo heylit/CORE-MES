@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { Page } from '@playwright/test';
+import { firmaAyrintiCevabi, firmaListesiCevabi } from '#paylasilan/sozlesme/musteri-tedarikci.ts';
 import { ADRES, expect, tasmaOlc, test } from './ortak.ts';
 
 // Firma listesinde Logo bağı ve yan kutunun sığması (3065). Örnek veride Logo'ya bağlı firma yoktur (bağ yalnız Logo
@@ -59,18 +60,24 @@ test.describe('Listeden Logo\'da arama (3343)', () => {
 
 // 3359 a ve 3391 a: CRM satış müşterisi durumu. Örnek veride bağlı firma yok: liste ve ayrıntı cevabında bir müşteri bağlı gösterilir,
 // CRM cevabı yönlendirilir (Logo'ya istek yok). Uydurma kodlar ORN-C-3001, ORN-CRM-.
+// Liste ve ayrıntı okumaları sabit cevaptır: gerçek sunucuya gidilmez (route.fetch yavaş sunucuda zaman aşımına düşüyordu, 3836). Cevaplar örnek firmanın
+// kimliği, kodu ve adıyla kurulur, Logo'ya bağlı gösterilir ve sözleşmeye karşı doğrulanır; listede yalnız o firma vardır.
+const BAGLI = { logoKayitNo: 3001, logoCariKodu: 'ORN-C-3001' };
+const bagliFirma = (f: FirmaSatiri, ek: Record<string, unknown> = {}) => ({
+  id: f.id, kod: f.kod, ad: f.ad, tur: 'musteri', fason: false, ulkeKodu: 'TR', vergiNo: null, vergiDairesi: null, paraBirimi: 'TRY', vadeGunu: null,
+  adres: null, ilce: null, il: null, postaKodu: null, enlem: null, boylam: null, telefon: null, ePosta: null, aktif: true, ...BAGLI,
+  logoGonderimDurumu: 'gonderildi', logoCrmKodu: null, musteriSinifi: null, eskiKod: null, olusturma: '2026-10-01T08:00:00+03:00', guncelleme: null, surum: 3, ...ek,
+});
+const bagliAyrinti = (f: FirmaSatiri, ek: Record<string, unknown> = {}) => firmaAyrintiCevabi.parse({ firma: bagliFirma(f, ek), adresler: [] });
+
 async function bagliGoster(page: Page, f: FirmaSatiri, kodlar: { kodlar: string[]; sayi: number; secilebilir?: boolean } | null): Promise<string[]> {
-  const bagli = { logoKayitNo: 3001, logoCariKodu: 'ORN-C-3001' };
-  await page.route('**/api/musteri-tedarikci/firmalar?*', async (r) => {
-    const c = await r.fetch();
-    const g = await c.json() as { satirlar: FirmaSatiri[] };
-    await r.fulfill({ response: c, json: { ...g, satirlar: g.satirlar.map((x) => (x.id === f.id ? { ...x, ...bagli } : x)) } });
-  });
-  await page.route(`**/api/musteri-tedarikci/firmalar/${String(f.id)}`, async (r) => {
-    const c = await r.fetch();
-    const g = await c.json() as { firma: object };
-    await r.fulfill({ response: c, json: { ...g, firma: { ...g.firma, ...bagli, logoGonderimDurumu: 'gonderildi' } } });
-  });
+  await page.route('**/api/musteri-tedarikci/firmalar?*', (r) => r.fulfill({
+    json: firmaListesiCevabi.parse({
+      satirlar: [{ id: f.id, kod: f.kod, ad: f.ad, tur: 'musteri', fason: false, vergiNo: null, il: null, aktif: true, ...BAGLI, adresSayisi: 0, koordinatli: false }],
+      toplam: 1, sayfa: 1, sayfaBoyu: 50,
+    }),
+  }));
+  await page.route(`**/api/musteri-tedarikci/firmalar/${String(f.id)}`, (r) => r.fulfill({ json: bagliAyrinti(f) }));
   const crm: string[] = [];
   await page.route('**/api/logo/cari-crm?*', (r) => {
     crm.push(new URL(r.request().url()).searchParams.get('id') ?? '');
@@ -137,9 +144,7 @@ test.describe('Logo CRM seçimi (3391-2)', () => {
     let govde: unknown = null;
     await page.route(`**/api/musteri-tedarikci/firmalar/${String(f.id)}/logo-crm-sec`, async (r) => {
       govde = r.request().postDataJSON();
-      const c = await page.request.get(`${ADRES}/api/musteri-tedarikci/firmalar/${String(f.id)}`);
-      const g = await c.json() as { firma: object };
-      await r.fulfill({ json: { firma: { ...g.firma, logoCariKodu: 'ORN-C-3001', logoKayitNo: 3001, logoCrmKodu: 'ORN-CRM-UZUN-KOD-3017' } } });
+      await r.fulfill({ json: { firma: bagliAyrinti(f, { logoCrmKodu: 'ORN-CRM-UZUN-KOD-3017' }).firma } });
     });
     await ac(`/musteri-tedarikci/musteriler?firma=${String(f.id)}`);
     const pencere = page.getByRole('dialog', { name: f.ad, exact: true });

@@ -1,3 +1,4 @@
+import { stokDegeriCevabi } from '#paylasilan/sozlesme/stok.ts';
 import { expect, test } from './ortak.ts';
 
 // Telefonda ortak tablo araç çubuğu: süzgeç çipleri tek satırda yana kayar, sağ kenar solar; yazı alanı iOS'u büyütmez.
@@ -111,10 +112,13 @@ test.describe('yönetici', () => {
 
   // 3090 a: değer yoksa "Veri yok" her genişlikte sayı boyunda yazılmaz; yandaki kutunun sayısından küçüktür.
   test('Stok değeri yoksa "Veri yok" yandaki kutunun sayısından küçük yazılır', async ({ page, ag, ac }) => {
-    await page.route('**/api/stok/deger**', async (r) => {
-      const c = await r.fetch(); const g = await c.json() as Record<string, unknown>;
-      await r.fulfill({ response: c, json: { ...g, stokDegeri: null } });
-    });
+    // Stok değeri okuması sabit cevaptır: gerçek sunucuya gidilmez (route.fetch yavaş sunucuda zaman aşımına düşüyordu, 3836); fiyatlı kart yoksa değer null, sözleşmeye karşı doğrulanır.
+    await page.route('**/api/stok/deger**', (r) => r.fulfill({
+      json: stokDegeriCevabi.parse({
+        degerGorunur: true, yontem: 'guncel_kg', stokDegeri: null, fiyatsizKart: 0,
+        ayri: { kalite: null, hurda: null, fason: null, yolda: null, diger: null, toplam: null },
+      }),
+    }));
     await ac('/stok');
     const bos = page.locator('.tc-stok-kpi-deger strong[data-bos]');
     await expect(bos).toHaveText('Veri yok');

@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { teklifFormuCevabi, teklifFormuVerisiCevabi } from '#paylasilan/sozlesme/siparisler.ts';
 import { ADRES, expect, tasmaOlc, test } from './ortak.ts';
 
 // Teklif formu (3245 d): fiyatı gören satış hesabı sürümü verilmiş teklifte formu açar; kâğıt pencereye sığacak kadar küçülür,
@@ -22,21 +23,30 @@ test('Teklif formu: satış hesabı şablonla formu açar, toplamlar ve kâğıt
   });
   expect(ver.status(), await ver.text()).toBe(200);
 
-  // 3356: müşteri kutusu örnek firmanın vergi dairesi ve numarasıyla çizilir (örnek veride boş olabilir; cevap ORN değerle yönlendirilir).
-  await page.route(`**/api/siparisler/teklifler/${String(t.id)}/form?**`, async (r) => {
-    const c = await r.fetch(); const g = await c.json() as { musteri: Record<string, unknown> };
-    await r.fulfill({ response: c, json: { ...g, musteri: { ...g.musteri, vergiDairesi: 'ORN Vergi Dairesi', vergiNo: '0000000000' } } });
-  });
+  // 3356: müşteri kutusu örnek firmanın vergi dairesi ve numarasıyla çizilir. Formun verisi (GET .../form) sabit cevaptır: gerçek sunucuya gidilmez
+  // (route.fetch yavaş sunucuda zaman aşımına düşüyordu, 3836); toplamlar yukarıda verilen sürümdendir (40 adet x 10, KDV yüzde 20) ve sözleşmeye karşı doğrulanır.
+  await page.route(`**/api/siparisler/teklifler/${String(t.id)}/form?**`, (r) => r.fulfill({
+    json: teklifFormuVerisiCevabi.parse({
+      musteri: { ad: 'ORN-Müşteri A', adres: 'ORN OSB 1. Cad. No: 1', vergiDairesi: 'ORN Vergi Dairesi', vergiNo: '0000000000' },
+      araToplam: '400.00', iskontoTutari: '0.00', kdvHaric: '400.00', kdvOrani: '20', kdvTutari: '80.00', genelToplam: '480.00', metin: null,
+    }),
+  }));
   const klasor = process.env['TMIV2_EKRAN_GORUNTU']?.trim();
-  // İnceleme resmi için antet örnek kurum bilgisi ve doküman kutusuyla doldurulur (örnek veride boştur).
+  // İnceleme resmi için antet örnek kurum bilgisi ve doküman kutusuyla doldurulur (örnek veride boştur); cevap sabittir, sözleşmeye karşı doğrulanır.
   if (klasor) {
-    await page.route('**/api/siparisler/teklif-formu', async (r) => {
-      const c = await r.fetch(); const g = await c.json() as { kurum: Record<string, unknown>; sablonlar: { icerik: Record<string, unknown> }[] };
-      await r.fulfill({ response: c, json: {
-        ...g, kurum: { ...g.kurum, unvan: 'ORN Deneme Makina San. Ltd. Şti.', adres: 'ORN OSB 1. Cad. No: 1', telefon: '0 000 000 00 00', eposta: 'satis@ornek.invalid', vergi: 'ORN VD 0000000000' },
-        sablonlar: g.sablonlar.map((x) => ({ ...x, icerik: { ...x.icerik, imza1: 'ORN Satış Sorumlusu', belge: { no: 'ORN-F-11', yayin: '01.01.2026', revTarihi: '-', revNo: '00' } } })),
-      } });
-    });
+    await page.route('**/api/siparisler/teklif-formu', (r) => r.fulfill({
+      json: teklifFormuCevabi.parse({
+        kurum: { unvan: 'ORN Deneme Makina San. Ltd. Şti.', adres: 'ORN OSB 1. Cad. No: 1', telefon: '0 000 000 00 00', eposta: 'satis@ornek.invalid', vergi: 'ORN VD 0000000000' },
+        kurumSurum: 1,
+        sablonlar: [{
+          id: 1, ad: 'ORN Şablon', dil: 'tr', varsayilan: true, surum: 1,
+          icerik: {
+            baslik: 'FİYAT TEKLİFİ', giris: 'ORN giriş metni.', sartlar: ['ORN şart 1', 'ORN şart 2'], imza1: 'ORN Satış Sorumlusu', imza2: 'ORN Müşteri', alt: '',
+            belge: { no: 'ORN-F-11', yayin: '01.01.2026', revTarihi: '-', revNo: '00' },
+          },
+        }],
+      }),
+    }));
   }
   await ac(`/siparisler/teklifler/${String(t.id)}`);
   await page.getByRole('button', { name: 'Teklif formu' }).click();

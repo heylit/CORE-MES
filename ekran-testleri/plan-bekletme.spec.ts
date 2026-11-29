@@ -1,4 +1,5 @@
 import type { Page } from '@playwright/test';
+import { durumCevabi, type DurumCevabi } from '#paylasilan/sozlesme/planlama.ts';
 import { tesisGunBasi, tesisGunu } from '#paylasilan/zaman.ts';
 import { expect, tasmaOlc, test } from './ortak.ts';
 
@@ -36,9 +37,21 @@ const CALISMA = {
     ozet: { late: 1, n: 2, wT: 5 },
   },
 };
+// Planlama kaynağının (GET /plan/planlama-kaynagi) sabit cevabı: gerçek sunucuya gidilmez (route.fetch yavaş sunucuda zaman aşımına düşüyordu, 3836).
+// Gövde boş veride sunucunun verdiği şekildir (dilimler boş, ayar varsayılan, plan canlıya alınmamış); sözleşmeye karşı doğrulanır. Çalışma
+// ayrıca sentetik verildiği için plan bu testte yalnız emir okumasına bakar.
 const emir = (id: string, bekletme?: string) => ({
   id, kayitNo: 1, no: id, itemId: 'u1', qty: 5, start: null, due: null, priority: 2, note: null, rev: null, status: 'serbest',
   ...(bekletme ? { bekletme } : {}), created: 0, doneAt: null, tur: 'seri', parentId: null, kol: null, birlestigiId: null, surum: 1,
+});
+const kaynakCevabi = (orders: ReturnType<typeof emir>[]): DurumCevabi => durumCevabi.parse({
+  items: [], units: [], opdefs: [], wcs: [], stations: [], machines: [], people: [], routes: {}, routeRevs: [], fasonFirms: [],
+  cal: { shifts: [{ id: '1', name: 'Örnek Gündüz', start: '08:00', end: '16:00', breaks: [{ start: '12:00', end: '12:30' }], netDakika: 450 }], holidays: [] },
+  emirler: { orders, opStatus: {}, opProg: {} },
+  adimAdetleri: {}, maliyet: { yazabilir: true, malzeme: {}, istasyon: {}, kisi: {} }, statuses: [], moves: [], malzemeKesildi: false,
+  calisanAdimlar: [], settings: { rule: 'oncelik', dir: 'ileri', buffer: 2, freezeDays: 2, peopleLimit: false, planDrafts: false },
+  planCanli: { planSurumu: 1, sonCanliyaAlma: null, kuyruklar: [], planlanacak: [], adetler: {}, yersizBolmeler: [] },
+  siparisBaglari: {},
 });
 
 const kur = async (page: Page) => {
@@ -46,12 +59,7 @@ const kur = async (page: Page) => {
   await page.route('**/api/plan/planlama-calismasi', (r) => r.fulfill({
     status: 200, contentType: 'application/json', body: JSON.stringify({ calisma: CALISMA, surum: 1 }),
   }));
-  await page.route(/\/api\/plan\/planlama-kaynagi(\?|$)/, async (r) => {
-    const cevap = await r.fetch();
-    const govde = await cevap.json() as Record<string, unknown>;
-    govde.emirler = { orders: [emir('ORN-S1'), emir('ORN-S2', 'Malzeme bekleniyor')], opStatus: {}, opProg: {} };
-    await r.fulfill({ response: cevap, json: govde });
-  });
+  await page.route(/\/api\/plan\/planlama-kaynagi(\?|$)/, (r) => r.fulfill({ json: kaynakCevabi([emir('ORN-S1'), emir('ORN-S2', 'Malzeme bekleniyor')]) }));
 };
 
 test.describe('3050 Bekleyen emir planda', () => {
