@@ -349,6 +349,13 @@ describe('Kalite Merkezi stüdyo (gerçek PostgreSQL, gerçek giriş)', () => {
        SELECT id, 'CC', $2, $3 FROM kalite_merkezi_balon WHERE resim_id = $1 AND no = 1`, [eskiId, opId, yonId]);
     const eskiMatris = await yaz(kalite, `/kalite-merkezi/studyo/resimler/${eskiId}/karakteristikler`, { surum: 1, planSurum: 1, karakteristikler: [] });
     assert.deepEqual([eskiMatris.statusCode, ileti(eskiMatris)], [400, STUDYO_ILETILER.resimEski]);
+    // 3848-3: kontrol planı aşaması ve tepki planı da numarayla kopyalanır; eski revizyonun tablosu yazılmaz.
+    await o().sahip.sorgu("UPDATE kalite_merkezi_resim SET kontrol_asamasi = 'on_seri' WHERE id = $1", [eskiId]);
+    await o().sahip.sorgu(
+      `INSERT INTO kalite_merkezi_tepki_plani (balon_id, tepki, guncelleyen_id)
+       SELECT id, 'ORN- tezgahi durdur, son parcalari ayir', $2 FROM kalite_merkezi_balon WHERE resim_id = $1 AND no = 2`, [eskiId, yonId]);
+    const eskiTablo = await yaz(kalite, `/kalite-merkezi/studyo/resimler/${eskiId}/kontrol-tablosu`, { surum: 1, planSurum: 1, asama: 'seri', tepkiler: [] });
+    assert.deepEqual([eskiTablo.statusCode, ileti(eskiTablo)], [400, STUDYO_ILETILER.resimEski]);
     // 3693: hedefte plan kopyalanmadan açılmış grup varsa kopya sessizce bozulmaz, açık hata verir.
     await o().sahip.sorgu("INSERT INTO kalite_merkezi_balon_grubu (resim_id, ad, guncelleyen_id) VALUES ($1, 'Önceden', $2)", [yeni.id, yonId]);
     const grupluHedef = await kopyala(kalite, yeni.id, { kaynakResimId: eskiId, surum: yeni.surum });
@@ -360,6 +367,7 @@ describe('Kalite Merkezi stüdyo (gerçek PostgreSQL, gerçek giriş)', () => {
     assert.deepEqual(kopya.balonlar.map((x) => [x.no, x.alt, x.ust, x.kritik, x.x, x.yerKontrol]), [[1, '4.9', '5.1', true, 10, true], [2, null, null, false, null, false]]);
     assert.equal((await parca()).resimler.find((x) => x.id === eskiId)?.balonlar.length, 2, 'eski plan yerinde kalır');
     assert.deepEqual(kopya.balonlar.map((x) => [x.no, x.sinif, x.olusturanOperasyonId]), [[1, 'CC', opId], [2, null, null]], 'karakteristik tanımı taşınır');
+    assert.deepEqual([kopya.kontrolAsamasi, ...kopya.balonlar.map((x) => x.tepkiPlani)], ['on_seri', null, 'ORN- tezgahi durdur, son parcalari ayir'], 'kontrol tablosu taşınır');
     const kopyaGrup = await o().sahip.sorgu<{ ad: string; no: number; operasyon_id: number }>(
       `SELECT g.ad, b.no, go.operasyon_id FROM kalite_merkezi_balon_grubu g
          JOIN kalite_merkezi_balon_grubu_uye u ON u.grup_id = g.id JOIN kalite_merkezi_balon b ON b.id = u.balon_id

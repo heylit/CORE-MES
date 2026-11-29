@@ -1,0 +1,186 @@
+import assert from 'node:assert/strict';
+import { createHash, randomUUID } from 'node:crypto';
+import { after, before, describe, test } from 'node:test';
+import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
+import { modulOrnekVerileriniKesfet, ornekVeriYukle } from '#cekirdek/ornek-veri.ts';
+import type { OrnekVeriTanimi } from '#cekirdek/ornek-veri.ts';
+import { testVeritabaniKur } from '#cekirdek/test-vt.ts';
+import type { TestVeritabani } from '#cekirdek/test-vt.ts';
+import { uygulamaKur } from '#cekirdek/uygulama.ts';
+import { ISTEK_KIMLIGI_BASLIGI } from '#paylasilan/istek-kimligi.ts';
+import type { KmResim, KmStudyoParcaCevabi } from '#paylasilan/sozlesme/kalite-merkezi-studyo.ts';
+import { denetimYaz } from '../denetim/disari.ts';
+import { tekrarDeposu } from '../istek-kimligi/disari.ts';
+import { rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
+import { ornekMalzemeNo } from '../malzemeler/disari.ts';
+import { kimlikCozucu } from '../oturum/disari.ts';
+import { STUDYO_ILETILER, tepkiPlaniReddi } from './kurallar.ts';
+import { resimMerkezdenEkle } from './studyo.ts';
+
+// Kontrol planı tablosu (3848-3): resmin aşaması (prototip, ön seri, seri) ve balon başına tepki planı resim başına bütün yazılır;
+// öteki sütunlar balon, grup ve numune planından okunur.
+const PAROLA = 'dogru-parola-1';
+
+async function zincir(modul: string): Promise<OrnekVeriTanimi[]> {
+  const hepsi = new Map((await modulOrnekVerileriniKesfet()).map((t) => [t.modul, t]));
+  const secilen = new Map<string, OrnekVeriTanimi>();
+  const ekle = (ad: string): void => {
+    const t = hepsi.get(ad);
+    if (!t || secilen.has(ad)) return;
+    secilen.set(ad, t);
+    t.gerekir.forEach(ekle);
+  };
+  ekle(modul);
+  return [...secilen.values()];
+}
+
+describe('Tepki planı kuralı (saf)', () => {
+  test('KM-S47 tepki planı resmin etkin balonuna ve balon başına bir kez yazılır', () => {
+    const balonNolari = new Set([1, 2, 3]);
+    assert.equal(tepkiPlaniReddi({ balonNolari, girdiler: [{ no: 1 }, { no: 3 }] }), null);
+    assert.equal(tepkiPlaniReddi({ balonNolari, girdiler: [] }), null);
+    assert.equal(tepkiPlaniReddi({ balonNolari, girdiler: [{ no: 1 }, { no: 1 }] }), 'tepkiNoTekrar');
+    assert.equal(tepkiPlaniReddi({ balonNolari, girdiler: [{ no: 4 }] }), 'tepkiBalonYok');
+  });
+});
+
+describe('Kontrol planı tablosu (gerçek PostgreSQL, gerçek giriş)', () => {
+  let ortam: TestVeritabani | undefined;
+  let app: FastifyInstance;
+  let yonId = 0;
+  let yonetici = '';
+  let kalite = '';
+  let yazar = '';
+  let operator = '';
+  let flans = 0;
+  const o = (): TestVeritabani => {
+    if (!ortam) throw new Error('Test veritabanı açılamadı (TMIV2_PG_* ve TMIV2_PG_TEST_DATABASE ayarlarını denetleyin).');
+    return ortam;
+  };
+  const oku = (cerez: string, url: string): Promise<LightMyRequestResponse> => app.inject({ method: 'GET', url: `/api${url}`, headers: { cookie: cerez } });
+  const yaz = (cerez: string | null, url: string, govde: unknown, kimlik: string | null = randomUUID()): Promise<LightMyRequestResponse> => app.inject({
+    method: 'POST', url: `/api${url}`, payload: govde as object,
+    headers: { ...(cerez === null ? {} : { cookie: cerez }), ...(kimlik === null ? {} : { [ISTEK_KIMLIGI_BASLIGI]: kimlik }) },
+  });
+  const ileti = (r: LightMyRequestResponse): unknown => (r.json() as { mesaj?: unknown }).mesaj;
+
+  async function girisYap(kullaniciAdi: string, rolKodu: string | null): Promise<string> {
+    const rol = async (kod: string) => (await o().vt.tek<{ id: number }>('SELECT id FROM rol WHERE kod = $1', [kod]))!.id;
+    if (rolKodu !== null) {
+      await o().vt.tx(async (db) => {
+        const yeni = await yoneticiOlustur(db, { ad: `Deneme ${kullaniciAdi}`, kullaniciAdi, parola: PAROLA });
+        await rolAta(db, yonId, yeni, await rol(rolKodu));
+        await rolAl(db, yonId, yeni, await rol('yonetici'));
+      });
+    }
+    const r = await app.inject({ method: 'POST', url: '/api/oturum/giris', payload: { kullaniciAdi, parola: PAROLA } });
+    assert.equal(r.statusCode, 200, r.body);
+    return String(r.headers['set-cookie']).split(';')[0] ?? '';
+  }
+  async function merkez<T>(yol: string, govde: unknown): Promise<T> {
+    const c = await yaz(yonetici, yol, govde);
+    assert.equal(c.statusCode, 200, c.body);
+    return c.json() as T;
+  }
+  async function belgeAc(ad: string): Promise<number> {
+    const icerik = Buffer.from(`%PDF-1.4\n% ${ad}\n%%EOF\n`), ozet = createHash('sha256').update(icerik).digest('hex');
+    await merkez(`/dosyalar/${ozet}/parca`, { sira: 0, toplam: 1, veri: icerik.toString('base64') });
+    const b = await merkez<{ id: number; surum: number; revizyonlar: { id: number }[] }>('/cizimler', { ad, tur: 'teknik-resim', ozet, dosyaAdi: `${ad}.pdf` });
+    await merkez(`/cizimler/${b.id}/revizyonlar/${b.revizyonlar[0]?.id}/yayinla`, { surum: b.surum });
+    return b.id;
+  }
+  async function resimAc(ad: string): Promise<KmResim> {
+    const id = (await o().vt.tx(async (db) => resimMerkezdenEkle(db, yonId, { malzemeNo: flans, merkezBelgeId: await belgeAc(ad) }))).id;
+    for (const no of [1, 2]) {
+      await o().sahip.sorgu('INSERT INTO kalite_merkezi_balon (resim_id, no, nominal, alt, ust, guncelleyen_id) VALUES ($1, $2, $3, $4, $5, $6)',
+        [id, no, `Ø${String(no)}0`, '9.9', '10.1', yonId]);
+    }
+    return resimOku(id);
+  }
+  async function resimOku(id: number): Promise<KmResim> {
+    const r = await oku(kalite, `/kalite-merkezi/studyo/parcalar/${String(flans)}`);
+    assert.equal(r.statusCode, 200, r.body);
+    return (r.json() as KmStudyoParcaCevabi).resimler.find((x) => x.id === id)!;
+  }
+
+  before(async () => {
+    ortam = await testVeritabaniKur('km_kontrol_plani');
+    app = await uygulamaKur({ vt: ortam.vt, ayar: ortam.ayar, kimlik: kimlikCozucu(ortam.vt), denetle: denetimYaz, tekrar: tekrarDeposu });
+    yonId = await ortam.vt.tx((db) => yoneticiOlustur(db, { ad: 'Deneme Yönetici', kullaniciAdi: 'kkp-yon', parola: PAROLA }));
+    const yukle = await ornekVeriYukle(ortam.vt, await zincir('uretim-emirleri'), { ortam: 'test', bildir: () => undefined });
+    assert.equal(yukle.durum, 'yuklendi');
+    yonetici = await girisYap('kkp-yon', null);
+    kalite = await girisYap('kkp-kalite', 'kalite');
+    operator = await girisYap('kkp-operator', 'operator');
+    // Yazar kalite kaydı girer ama planı ve balonu değiştirmez (603 a).
+    const yazarRolu = (await o().vt.tek<{ id: number }>("INSERT INTO rol (kod, ad) VALUES ('kkp_yazar', 'Deneme yazar') RETURNING id"))!.id;
+    for (const islem of ['sayfa.kalite-merkezi', 'kalite-merkezi.oku', 'kalite-merkezi.yaz']) {
+      await o().vt.sorgu('INSERT INTO rol_islemi (rol_id, islem) VALUES ($1, $2)', [yazarRolu, islem]);
+    }
+    yazar = await girisYap('kkp-yazar', 'kkp_yazar');
+    flans = (await o().vt.tx((db) => ornekMalzemeNo(db, 'flans')))!;
+  });
+  after(async () => { await app?.close(); await ortam?.kaldir(); });
+
+  const yol = (id: number): string => `/kalite-merkezi/studyo/resimler/${String(id)}/kontrol-tablosu`;
+  const tepkiler = (r: KmResim) => r.balonlar.map((b) => [b.no, b.tepkiPlani]);
+  const TEPKI = 'ORN- tezgâhı durdur, son parçaları ayır, sorumluya haber ver';
+
+  test('KM-S48 aşama ve tepki planı yazılır, okunur ve temizlenir; yalnız kontrol tablosu sürümü artar; yazar ve operatör 403, oturumsuz 401', async () => {
+    const r0 = await resimAc('Kontrol plani resmi');
+    assert.deepEqual([r0.kontrolAsamasi, r0.kontrolTablosuSurum], [null, 1], 'yeni resim aşamasız başlar');
+    assert.deepEqual(tepkiler(r0), [[1, null], [2, null]]);
+    const govde = { surum: 1, planSurum: r0.surum, asama: 'on_seri', tepkiler: [{ no: 1, tepki: TEPKI }] };
+    assert.equal((await yaz(yazar, yol(r0.id), govde)).statusCode, 403);
+    assert.equal((await yaz(operator, yol(r0.id), govde)).statusCode, 403);
+    assert.equal((await yaz(null, yol(r0.id), govde)).statusCode, 401);
+    const c = await yaz(kalite, yol(r0.id), govde);
+    assert.equal(c.statusCode, 200, c.body);
+    const r1 = (c.json() as { resim: KmResim }).resim;
+    assert.deepEqual([r1.kontrolAsamasi, ...tepkiler(r1)], ['on_seri', [1, TEPKI], [2, null]]);
+    assert.deepEqual([r1.surum, r1.gruplarSurum, r1.karakteristikSurum, r1.kontrolTablosuSurum], [r0.surum, r0.gruplarSurum, r0.karakteristikSurum, 2], 'yalnız tablo sürümü artar');
+    const okunan = await resimOku(r0.id);
+    assert.deepEqual([okunan.kontrolAsamasi, ...tepkiler(okunan)], [r1.kontrolAsamasi, ...tepkiler(r1)], 'parça okumasında da görünür');
+    // Liste resmin bütün tanımıdır: verilmeyen balonun tepkisi kalkar; aşama boşa da çekilebilir.
+    const d = await yaz(kalite, yol(r0.id), { surum: 2, planSurum: r0.surum, asama: 'seri', tepkiler: [{ no: 2, tepki: `  ${TEPKI}  ` }] });
+    assert.equal(d.statusCode, 200, d.body);
+    const r2 = (d.json() as { resim: KmResim }).resim;
+    assert.deepEqual([r2.kontrolAsamasi, ...tepkiler(r2)], ['seri', [1, null], [2, TEPKI]], 'boşluk kırpılır');
+    const bos = await yaz(kalite, yol(r0.id), { surum: 3, planSurum: r0.surum, asama: null, tepkiler: [] });
+    assert.equal(bos.statusCode, 200, bos.body);
+    assert.equal((bos.json() as { resim: KmResim }).resim.kontrolAsamasi, null);
+    const n = await o().sahip.tek<{ n: number }>(
+      'SELECT count(*)::int AS n FROM kalite_merkezi_tepki_plani t JOIN kalite_merkezi_balon b ON b.id = t.balon_id WHERE b.resim_id = $1', [r0.id]);
+    assert.equal(n!.n, 0, 'boş listede satır kalmaz');
+  });
+
+  test('KM-S49 eski sürüm 409; geçersiz gövde 400 ve sürümü artırmaz; plan değiştiyse 409; kaldırılan balonun tepkisi görünmez; kısıtlar', async () => {
+    const r0 = await resimAc('Kontrol plani ret resmi');
+    const g1 = { surum: 1, planSurum: r0.surum, asama: 'prototip', tepkiler: [{ no: 1, tepki: TEPKI }] };
+    assert.equal((await yaz(kalite, yol(r0.id), g1)).statusCode, 200);
+    const eski = await yaz(kalite, yol(r0.id), g1);
+    assert.deepEqual([eski.statusCode, ileti(eski)], [409, STUDYO_ILETILER.surumDegisti]);
+    const gecersiz = [
+      { tepkiler: [{ no: 1, tepki: 'a' }, { no: 1, tepki: 'b' }], ileti: STUDYO_ILETILER.tepkiNoTekrar },
+      { tepkiler: [{ no: 9, tepki: 'a' }], ileti: STUDYO_ILETILER.tepkiBalonYok },
+    ];
+    for (const g of gecersiz) {
+      const r = await yaz(kalite, yol(r0.id), { surum: 2, planSurum: r0.surum, asama: 'seri', tepkiler: g.tepkiler });
+      assert.deepEqual([r.statusCode, ileti(r)], [400, g.ileti]);
+    }
+    for (const g of [{ asama: 'canli', tepkiler: [] }, { asama: 'seri', tepkiler: [{ no: 1, tepki: '   ' }] }, { asama: 'seri', tepkiler: [{ no: 1, tepki: 'x'.repeat(301) }] }]) {
+      assert.equal((await yaz(kalite, yol(r0.id), { surum: 2, planSurum: r0.surum, ...g })).statusCode, 400, JSON.stringify(g).slice(0, 60));
+    }
+    // Taslak açıldıktan sonra plan (numaralar) değiştiyse tepki başka ölçüye yazılmaz.
+    await o().sahip.sorgu('UPDATE kalite_merkezi_resim SET surum = surum + 1 WHERE id = $1', [r0.id]);
+    const planEski = await yaz(kalite, yol(r0.id), { surum: 2, planSurum: r0.surum, asama: 'seri', tepkiler: [] });
+    assert.deepEqual([planEski.statusCode, ileti(planEski)], [409, STUDYO_ILETILER.surumDegisti]);
+    const sonra = await resimOku(r0.id);
+    assert.deepEqual([sonra.kontrolTablosuSurum, sonra.kontrolAsamasi, ...tepkiler(sonra)], [2, 'prototip', [1, TEPKI], [2, null]], 'red sürümü ve tabloyu değiştirmez');
+    await o().sahip.sorgu('UPDATE kalite_merkezi_balon SET aktif = false WHERE resim_id = $1 AND no = 1', [r0.id]);
+    assert.deepEqual(tepkiler(await resimOku(r0.id)), [[2, null]]);
+    const b2 = (await o().sahip.tek<{ id: number }>('SELECT id FROM kalite_merkezi_balon WHERE resim_id = $1 AND no = 2', [r0.id]))!.id;
+    await assert.rejects(o().sahip.sorgu("INSERT INTO kalite_merkezi_tepki_plani (balon_id, tepki, guncelleyen_id) VALUES ($1, '  ', $2)", [b2, yonId]));
+    await assert.rejects(o().sahip.sorgu("UPDATE kalite_merkezi_resim SET kontrol_asamasi = 'canli' WHERE id = $1", [r0.id]));
+  });
+});

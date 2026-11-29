@@ -15,6 +15,8 @@ export const KM_RESIM_TURLERI = ['resim', 'model'] as const;
 // 3848-1: özel karakteristik sınıfı; CC müşterinin kritik (güvenlik, mevzuat), SC önemli (uyum, işlev) karakteristiğidir.
 export const KM_KARAKTERISTIK_SINIFLARI = ['CC', 'SC'] as const;
 export const KM_BALON_YONTEMLERI = ['cmm', 'elle'] as const;
+// 3848-3: kontrol planı aşaması; ön seri güvenli devreye almadır (artırılmış sıklık).
+export const KM_KONTROL_ASAMALARI = ['prototip', 'on_seri', 'seri'] as const;
 // Tek balon için istenen yerleşim (894 a): yazının yanı ya da kenar şeridi; yoksa ekran seçer.
 export const KM_BALON_YER_KIPLERI = ['yakin', 'serit'] as const;
 export const KM_OLCUM_KAYNAKLARI = ['operator', 'kalite', 'cmm'] as const;
@@ -51,6 +53,8 @@ export const kmBalon = z.object({
   // 3848-1: özel karakteristik sınıfı ve ölçüyü oluşturan operasyon (gizli kimliği). Sunucu hep gönderir (isteğe bağlılık yukarıdaki gibi).
   sinif: z.enum(KM_KARAKTERISTIK_SINIFLARI).nullable().optional(),
   olusturanOperasyonId: z.number().int().nullable().optional(),
+  // 3848-3: kontrol planının tepki planı (uygunsuzlukta ne yapılır). Sunucu hep gönderir (isteğe bağlılık yukarıdaki gibi).
+  tepkiPlani: z.string().nullable().optional(),
   surum: z.number().int().positive(),
 });
 
@@ -83,6 +87,9 @@ export const kmResim = z.object({
   gruplarSurum: z.number().int().positive().optional(),
   // 3848-1: karakteristik sınıfı ve oluşturan operasyon resim başına bütün yazılır; sürümü kontrol planı ve gruplardan ayrıdır.
   karakteristikSurum: z.number().int().positive().optional(),
+  // 3848-3: kontrol planı aşaması ve tepki planı resim başına bütün yazılır; sürümü kontrol planı (balonlar) sürümünden ayrıdır.
+  kontrolAsamasi: z.enum(KM_KONTROL_ASAMALARI).nullable().optional(),
+  kontrolTablosuSurum: z.number().int().positive().optional(),
 });
 
 // Numune kuralı: ne zaman (ilk parça, her n parça, n dakikada bir, vardiya başı, son parça), kim ölçer (kalite, operatör), hangi
@@ -206,6 +213,15 @@ export const kmKarakteristiklerGovdesi = z.object({
   planSurum: z.number().int().positive().max(2147483647),
   karakteristikler: z.array(kmKarakteristikGirdisi).max(500),
 });
+// 3848-3: kontrol planı tablosundan yazılan aşama ve tepki planları. Liste resmin bütün tanımıdır: listede olmayan balonun tepkisi kalkar.
+// Balon numarayla tanınır; planSurum, taslak açıldıktan sonra plan değiştiyse tepkinin başka ölçüye yazılmasını önler.
+export const kmTepkiGirdisi = z.object({ no: z.number().int().positive().max(9999), tepki: z.string().trim().min(1).max(300) });
+export const kmKontrolTablosuGovdesi = z.object({
+  surum: z.number().int().positive().max(2147483647),
+  planSurum: z.number().int().positive().max(2147483647),
+  asama: z.enum(KM_KONTROL_ASAMALARI).nullable(),
+  tepkiler: z.array(kmTepkiGirdisi).max(500),
+});
 export const kmBalonlarGovdesi = z.object({ surum: z.number().int().positive().max(2147483647), balonlar: z.array(kmBalonGirdisi).max(500) });
 
 // Tek balonun yeri planı yeniden yazmadan değişir (913 a): ölçü ve numara aynı kalır, resmin (planın) sürümü artmaz; balonun kendi sürümü
@@ -288,6 +304,8 @@ export type KmStudyoEsitlemeCevabi = z.output<typeof kmStudyoEsitlemeCevabi>;
 export type KmPlanKopyalaGovdesi = z.input<typeof kmPlanKopyalaGovdesi>;
 export type KmKarakteristiklerGovdesi = z.input<typeof kmKarakteristiklerGovdesi>;
 export type KmKarakteristikSinifi = (typeof KM_KARAKTERISTIK_SINIFLARI)[number];
+export type KmKontrolTablosuGovdesi = z.input<typeof kmKontrolTablosuGovdesi>;
+export type KmKontrolAsamasi = (typeof KM_KONTROL_ASAMALARI)[number];
 export type KmStudyoOzeti = z.output<typeof kmStudyoOzeti>;
 export type KmStudyoOzetleriCevabi = z.output<typeof kmStudyoOzetleriCevabi>;
 export type KmResimEkleGovdesi = z.input<typeof kmResimEkleGovdesi>;
