@@ -1,8 +1,8 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import type { KmParcaKaynagi } from '#paylasilan/sozlesme/kalite-merkezi.ts';
 import type { KmMerkezBelgesi, KmNumune, KmResim } from '#paylasilan/sozlesme/kalite-merkezi-studyo.ts';
-import { DurumKutusu, Dugme, OnayPenceresi, Rozet, Secim, Simge, useBildirim } from '../../../ortak/arayuz/index.ts';
+import { DurumKutusu, Dugme, Menu, OnayPenceresi, Rozet, Secim, Simge, useBildirim, type MenuOgesi } from '../../../ortak/arayuz/index.ts';
 import type { Balon } from '../../../ortak/cizim/kurallar.ts';
 import { hataIletisi } from '../../../ortak/veri/api.ts';
 import { tarihSaatMetni } from '../../../ortak/veri/zaman-metni.ts';
@@ -22,41 +22,14 @@ import { YeterlilikPenceresi } from './YeterlilikPenceresi.tsx';
 import { grupKodu } from './gruplar.ts';
 import { MerkezdenAl } from './MerkezdenAl.tsx';
 import { OkumaAyarlari, useOkumaAyari } from './OkumaAyarlari.tsx';
-import { SagTutamak } from './SagTutamak.tsx';
 import { useBalonPlaniYaz, useEmirNumuneleri, useMerkezdenEsitle, useOlcumYaz, usePlanKopyala, useResimAl, useResimKaldir, useStudyoParcasi } from './veri.ts';
 import './studyo.css';
 
-// Resim ve modeller (597 a): Arkon çizim stüdyosunun düzeni; solda parça, resimler ve üretim emri, ortada Arkon'la ortak teknik resim
-// görüntüleyicisi (616 b), sağda numune planı ve numuneler. Kontrol planını onay yetkisi olan düzenler ve kaydeder; seçili emre ölçüm
-// yazma yetkisiyle yazılır (603 a).
-// Telefonda üç sütun sekmeyle değişir.
-type MobilGorunum = 'dosya' | 'resim' | 'gruplar' | 'plan';
-
-// Geniş ekranda yan sütunlar katlanır, resim tam genişliğe çıkar (1738 c): üç sütunda resim balonlanamayacak kadar küçük kalır. Varsayılan
-// kapalıdır; tercih yalnız bu tarayıcıda tutulur, depolama kullanılamıyorsa varsayılan geçerlidir.
-const YAN_PANEL_ANAHTARI = 'kalite-merkezi:studyo-yan-panel';
-function yanPanelOku(): boolean {
-  try { return window.localStorage.getItem(YAN_PANEL_ANAHTARI) === 'acik'; } catch { return false; }
-}
-function yanPanelYaz(acik: boolean): void {
-  try { window.localStorage.setItem(YAN_PANEL_ANAHTARI, acik ? 'acik' : 'kapali'); } catch { /* depolama yok: yalnız bu açılışta geçerli */ }
-}
-
-// Sağda çalışırken sol sütun simge şeridine iner, sağ sütun genişler; sağ sütunun kenarı sürüklenir (3796 b). Yalnız geniş ekranda
-// (1200 ve üstü) etkilidir; tercihler bu tarayıcıda tutulur, depolama yoksa varsayılan (sol açık, sağ varsayılan genişlik) geçerlidir.
-const SOL_DAR_ANAHTARI = 'kalite-merkezi:studyo-sol-dar';
-const SAG_GENIS_ANAHTARI = 'kalite-merkezi:studyo-sag-genis';
-function solDarOku(): boolean {
-  try { return window.localStorage.getItem(SOL_DAR_ANAHTARI) === 'dar'; } catch { return false; }
-}
-function sagGenisOku(): number | null {
-  try { const n = Number(window.localStorage.getItem(SAG_GENIS_ANAHTARI)); return n > 0 ? n : null; } catch { return null; }
-}
-function tercihYaz(anahtar: string, deger: string | null): void {
-  try {
-    if (deger === null) window.localStorage.removeItem(anahtar); else window.localStorage.setItem(anahtar, deger);
-  } catch { /* depolama yok: yalnız bu açılışta geçerli */ }
-}
+// Resim ve modeller (597 a): ortada Arkon'la ortak teknik resim görüntüleyicisi (616 b) sayfanın tamamını kaplar (3907 a). Parça, resimler ve
+// üretim emri; Balon grupları; Numune planı ve numuneler resmin üstüne açılan çekmecelerdir, aynı anda biri açıktır. Düğmeleri ve "Daha"
+// menüsü (matris, kontrol planı, MSA, Cp/Cpk, CMM, Okuma ayarları) görüntüleyicinin yatay araç şeridindedir. Kontrol planını onay yetkisi
+// olan düzenler ve kaydeder; seçili emre ölçüm yazma yetkisiyle yazılır (603 a). Telefonda çekmeceler alttan açılır.
+type Cekmece = 'parca' | 'gruplar' | 'numune';
 
 function NumuneSatiri({ n }: { n: KmNumune }) {
   const d = NUMUNE_DURUMU[n.durum];
@@ -73,13 +46,12 @@ const yerKontrolSayisi = (r: KmResim): number => r.balonlar.filter((b) => b.yerK
 
 export const ResimVeModellerSayaci: KmSayaci = null;
 
-export function ResimVeModeller({ veri, yetki, gecis, gecisTamam }: EkranOzellikleri) {
+export function ResimVeModeller({ veri, yetki, gecis, gecisTamam, atolye, ustEylem }: EkranOzellikleri) {
   const [adres, adresYaz] = useSearchParams();
   const malzemeNo = Number(adres.get('parca')) || null;
   const emirKimligi = adres.get('emir');
   const [resimId, resimIdYaz] = useState<number | null>(null);
   const [secici, seciciYaz] = useState(false);
-  const [mobil, mobilYaz] = useState<MobilGorunum>('resim');
   const [cmm, cmmYaz] = useState<'yukle' | 'plan' | null>(null);
   const [matrisAcik, matrisAcikYaz] = useState(false);
   const [kontrolAcik, kontrolAcikYaz] = useState(false);
@@ -87,29 +59,38 @@ export function ResimVeModeller({ veri, yetki, gecis, gecisTamam }: EkranOzellik
   const [yeterlilikAcik, yeterlilikAcikYaz] = useState(false);
   const [secili, seciliYaz] = useState<readonly number[]>([]);
   const [secimAnahtari, secimAnahtariYaz] = useState(0);
-  const [yanAcik, yanAcikYaz] = useState(yanPanelOku);
-  const yanDegistir = () => { const y = !yanAcik; yanAcikYaz(y); yanPanelYaz(y); };
-  const [solDar, solDarYaz] = useState(solDarOku);
-  const [solAcilir, solAcilirYaz] = useState<string | null>(null);
-  const solDegistir = () => { const d = !solDar; solDarYaz(d); solAcilirYaz(null); tercihYaz(SOL_DAR_ANAHTARI, d ? 'dar' : null); };
-  const [sagGenis, sagGenisYaz] = useState(sagGenisOku);
-  const sagGenisDegistir = (px: number | null, bitti: boolean) => { sagGenisYaz(px); if (bitti) tercihYaz(SAG_GENIS_ANAHTARI, px === null ? null : String(px)); };
-  const kokRef = useRef<HTMLDivElement>(null);
-  const solRef = useRef<HTMLElement>(null);
+  // Parça seçilmemişse Parça çekmecesi açık gelir: seçim oradadır.
+  const [cekmece, cekmeceYaz] = useState<Cekmece | null>(malzemeNo === null ? 'parca' : null);
+  const cekmeceDegistir = (c: Cekmece) => { cekmeceYaz((a) => (a === c ? null : c)); };
+  // Çekmece araç şeridinin altından başlar; şerit dar ekranda iki üç satıra sarabilir, yüksekliği ölçülür (görüntüleyici geç yüklenir).
+  const resimRef = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
-    const k = kokRef.current;
-    if (!k) return;
-    if (sagGenis === null) k.style.removeProperty('--km-st-sag'); else k.style.setProperty('--km-st-sag', `${String(sagGenis)}px`);
-  }, [sagGenis]);
-  // Şeritten açılan sol içerik resmin üstündedir: Esc ya da dışarı tıklama kapatır.
+    const k = resimRef.current;
+    if (!k || cekmece === null) return undefined;
+    let kare = 0;
+    const olc = () => {
+      kare = 0;
+      // Görüntüleyicide araç çubuğu şeridin içindedir (şerit ölçülür); resim yokken sayfanın kendi şeridi doğrudan çocuktur.
+      const t = k.querySelector('[role="toolbar"]');
+      const cubuk = t && t.parentElement !== k ? t.parentElement : t;
+      const alt = cubuk ? cubuk.getBoundingClientRect().bottom - k.getBoundingClientRect().top : 0;
+      k.style.setProperty('--km-st-ust', `${String(Math.max(0, Math.round(alt)))}px`);
+    };
+    olc();
+    if (typeof ResizeObserver === 'undefined') return undefined;
+    const sira = () => { if (kare === 0) kare = requestAnimationFrame(olc); };
+    const ro = new ResizeObserver(sira);
+    ro.observe(k);
+    const mo = new MutationObserver(sira);
+    mo.observe(k, { childList: true, subtree: true });
+    return () => { ro.disconnect(); mo.disconnect(); if (kare !== 0) cancelAnimationFrame(kare); };
+  }, [cekmece]);
   useEffect(() => {
-    if (!solAcilir) return;
-    const tus = (e: KeyboardEvent) => { if (e.key === 'Escape') solAcilirYaz(null); };
-    const tik = (e: PointerEvent) => { if (!(e.target instanceof Node && solRef.current?.contains(e.target))) solAcilirYaz(null); };
+    if (cekmece === null) return undefined;
+    const tus = (e: KeyboardEvent) => { if (e.key === 'Escape' && !e.defaultPrevented) cekmeceYaz(null); };
     document.addEventListener('keydown', tus);
-    document.addEventListener('pointerdown', tik);
-    return () => { document.removeEventListener('keydown', tus); document.removeEventListener('pointerdown', tik); };
-  }, [solAcilir]);
+    return () => { document.removeEventListener('keydown', tus); };
+  }, [cekmece]);
 
   const parcaSec = (no: number) => {
     const y = new URLSearchParams(adres);
@@ -225,106 +206,48 @@ export function ResimVeModeller({ veri, yetki, gecis, gecisTamam }: EkranOzellik
 
   const bos = malzemeNo === null ? 'Parça seçin' : parca.isPending ? 'Yükleniyor' : parca.isError ? undefined : 'Bu parçaya alınmış resim ya da model yok.';
 
+  // Araç şeridinin sayfaya ait ucu: çekmece düğmeleri ve seyrek işler için "Daha" menüsü (3907 a). Okuma ayarları da bu menüdedir (2038 a değişti).
+  const cekmeceDugmesi = (c: Cekmece, simge: 'box' | 'tag' | 'lab', ad: string, sayi?: number): ReactNode => (
+    <Dugme tur="ikincil" simge={simge} className={`km-st-cek-dugme${cekmece === c ? ' on' : ''}`} aria-pressed={cekmece === c} aria-controls={`km-st-cek-${c}`}
+      aria-label={ad} title={ad} onClick={() => { cekmeceDegistir(c); }}>
+      <span className="km-st-yazi">{ad}</span>{sayi !== undefined ? <span className="km-st-sayi">{String(sayi)}</span> : null}
+    </Dugme>
+  );
+  const resimMi = resim !== null && resim.tur === 'resim';
+  const dahaOgeleri: MenuOgesi[] = [
+    ...(resimMi ? [
+      { anahtar: 'matris', baslik: 'Karakteristik matrisi', simge: 'grid' as const, sec: () => { matrisAcikYaz(true); } },
+      { anahtar: 'kp', baslik: 'Kontrol planı', simge: 'clipboard-check' as const, sec: () => { kontrolAcikYaz(true); } },
+      { anahtar: 'msa', baslik: 'MSA / GRR', simge: 'gauge' as const, sec: () => { msaAcikYaz(true); } },
+      { anahtar: 'cpk', baslik: 'Cp / Cpk', simge: 'chart' as const, sec: () => { yeterlilikAcikYaz(true); } },
+    ] : []),
+    ...(resim && uretimEmriId !== null && yetki.yaz ? [{
+      anahtar: 'cmm-yukle', baslik: 'CMM sonucu yükle', simge: 'upload' as const, pasif: taslak !== null, pasifNedeni: 'Önce kontrol planını kaydedin.',
+      sec: () => { cmmYaz('yukle'); },
+    }] : []),
+    ...(resim ? [{ anahtar: 'cmm-plan', baslik: 'CMM ölçüm planı', simge: 'printer' as const, sec: () => { cmmYaz('plan'); } }] : []),
+    { anahtar: 'okuma', baslik: okumaAcik ? 'Okuma ayarlarını kapat' : 'Okuma ayarları', simge: 'gear', sec: () => { okumaAcikYaz((a) => !a); } },
+    ...(ustEylem ? [{ anahtar: 'atolye', baslik: atolye ? 'Atölye modunu kapat' : 'Atölye modu', simge: 'tool' as const, sec: ustEylem.atolyeDegistir }] : []),
+  ];
+  const cubukDugmeleri = (
+    <>
+      {cekmeceDugmesi('parca', 'box', 'Parça')}
+      {cekmeceDugmesi('gruplar', 'tag', 'Gruplar', resimMi ? resim.gruplar?.length ?? 0 : undefined)}
+      {cekmeceDugmesi('numune', 'lab', 'Numune')}
+      {ustEylem?.yeni ? <Menu etiket="Yeni kayıt" simge="plus" ogeler={ustEylem.yeni} /> : null}
+      <Menu etiket="Daha fazla" simge="more" ogeler={dahaOgeleri} />
+    </>
+  );
+  const cekmeceBasligi = (ad: string) => (
+    <div className="km-st-cek-ust">
+      <span className="km-st-baslik">{ad}</span>
+      <button type="button" className="km-st-kaldir" aria-label={`${ad} kapat`} onClick={() => { cekmeceYaz(null); }}><Simge ad="x" boyut="k" /></button>
+    </div>
+  );
+
   return (
-    <div ref={kokRef} className={`km-st km-st-m-${mobil}${yanAcik ? '' : ' km-st-genis'}${solDar ? ' km-st-sol-dar' : ''}${solDar && solAcilir !== null ? ' km-st-sol-acilir' : ''}`}>
-      <div className="km-st-mseg" role="tablist" aria-label="Görünüm">
-        {([['dosya', 'Parça'], ['resim', 'Resim'], ['gruplar', 'Gruplar'], ['plan', 'Plan']] as const).map(([k, ad]) => (
-          <button key={k} type="button" role="tab" aria-selected={mobil === k} className={mobil === k ? 'on' : ''} onClick={() => { mobilYaz(k); }}>{ad}</button>
-        ))}
-      </div>
-
-      <aside ref={solRef} id="km-st-sol" className="km-st-sol" aria-label="Parça ve resimler">
-        {solDar && yanAcik ? (
-          <nav className="km-st-serit" aria-label="Sol panel">
-            <button type="button" onClick={solDegistir} aria-label="Sol paneli aç"><Simge ad="chev-right" boyut="k" /><span>Aç</span></button>
-            {([['box', 'Parça'], ['file', 'Resim'], ['clipboard-check', 'Emir']] as const).map(([s, ad]) => (
-              <button key={ad} type="button" aria-expanded={solAcilir === ad} aria-controls="km-st-sol-icerik" onClick={() => { solAcilirYaz((a) => (a === ad ? null : ad)); }}>
-                <Simge ad={s} boyut="k" /><span>{ad}</span>
-              </button>
-            ))}
-          </nav>
-        ) : null}
-        <div id="km-st-sol-icerik" className="km-st-sol-icerik">
-        <section className="km-st-kart">
-          <span className="km-st-baslik">Parça</span>
-          {kart ? <div className="km-st-parca"><b className="km-st-kod">{kart.kod}</b><span>{kart.ad ?? '—'}</span></div>
-            : malzemeNo !== null ? <span className="km-st-soluk">Kart yükleniyor</span> : <span className="km-st-soluk">Malzemeler kartından seçilir.</span>}
-          <Dugme tur="ikincil" simge="box" onClick={() => { seciciYaz(true); }}>{malzemeNo === null ? 'Parça seç' : 'Parça değiştir'}</Dugme>
-        </section>
-
-        {malzemeNo !== null ? (
-          <section className="km-st-kart">
-            <span className="km-st-baslik">Resim ve modeller</span>
-            {parca.isError ? <DurumKutusu durum="hata" mesaj={hataIletisi(parca.error, 'Resimler alınamadı')} yenile={() => { void parca.refetch(); }} />
-              : resimler.length ? (
-                <ul className="km-st-liste">{resimler.map((r) => (
-                  <li key={r.id} className="km-st-belge-satir">
-                    <button type="button" className={`km-st-belge${r.id === resim?.id ? ' cur' : ''}`} aria-pressed={r.id === resim?.id} onClick={() => { resimIdYaz(r.id); mobilYaz('resim'); }}>
-                      <span className={`km-st-tur km-st-tur-${r.tur}`}><Simge ad={r.tur === 'resim' ? 'file' : 'cube'} boyut="k" /></span>
-                      <span className="km-st-belge-ad"><b>{r.ad}</b><small>{[
-                        r.revizyon ? `Rev ${r.revizyon}` : null, `${String(r.balonlar.length)} kontrol noktası`,
-                        yerKontrolSayisi(r) ? `${String(yerKontrolSayisi(r))} yeri kontrol bekliyor` : null,
-                      ].filter(Boolean).join(' · ')}</small></span>
-                      {r.eski ? <Rozet ton="uyari">Eski revizyon</Rozet> : null}
-                    </button>
-                    {duzenler ? (
-                      <button type="button" className="km-st-kaldir" aria-label={`${r.ad} resmini kaldır`} onClick={() => { kaldirilacakYaz(r); }}><Simge ad="trash" boyut="k" /></button>
-                    ) : null}
-                  </li>
-                ))}</ul>
-              ) : <span className="km-st-soluk">{parca.isPending ? 'Yükleniyor' : 'Belge merkezinden alınmış resim yok.'}</span>}
-            {!duzenler && alinmamis > 0 ? (
-              <span className="km-st-soluk">Çizim Merkezi’nde bu karta bağlı {String(alinmamis)} yayındaki belge var; kalite onayı olan biri açınca parçaya alınır.</span>
-            ) : null}
-            {duzenler && eskiKaynak ? (
-              <Dugme tur="ikincil" simge="layers" disabled={kopyala.isPending || taslak !== null} onClick={planiKopyala}>Eski revizyondan planı kopyala</Dugme>
-            ) : null}
-            {resim && resim.tur === 'resim' ? (
-              <>
-                <Dugme tur="ikincil" simge="grid" onClick={() => { matrisAcikYaz(true); }}>Karakteristik matrisi</Dugme>
-                <Dugme tur="ikincil" simge="clipboard-check" onClick={() => { kontrolAcikYaz(true); }}>Kontrol planı</Dugme>
-                <Dugme tur="ikincil" simge="gauge" onClick={() => { msaAcikYaz(true); }}>MSA / GRR</Dugme>
-                <Dugme tur="ikincil" simge="chart" onClick={() => { yeterlilikAcikYaz(true); }}>Cp / Cpk</Dugme>
-              </>
-            ) : null}
-            {duzenler && kart ? <Dugme tur="ikincil" simge="plus" onClick={() => { merkezYaz(true); }}>Belge merkezinden al</Dugme> : null}
-          </section>
-        ) : null}
-
-        {kart ? (
-          <section className="km-st-kart">
-            <span className="km-st-baslik">Üretim emri</span>
-            {emirler.length ? (
-              <Secim etiket="Ölçümleri gösterilen emir" value={emir?._id ?? ''} onChange={(o) => { emirSec(o.target.value); }}
-                secenekler={emirler.map((e) => ({ deger: e._id, baslik: `${e.no ?? e._id} · ${e.durum ?? ''}` }))} />
-            ) : <span className="km-st-soluk">Bu parçanın iş emri yok.</span>}
-            {resim && uretimEmriId !== null && yetki.yaz ? (
-              <Dugme tur="ikincil" simge="upload" disabled={taslak !== null} onClick={() => { cmmYaz('yukle'); }}>CMM sonucu yükle</Dugme>
-            ) : null}
-            {resim ? <Dugme tur="ikincil" simge="printer" onClick={() => { cmmYaz('plan'); }}>CMM ölçüm planı</Dugme> : null}
-          </section>
-        ) : null}
-        </div>
-      </aside>
-
+    <div className="km-st">
       <section className="km-st-orta" aria-label="Teknik resim">
-        <div className="km-st-orta-ust">
-          <Dugme tur="ikincil" simge="kanban" aria-expanded={yanAcik} aria-controls="km-st-sol km-st-sag" onClick={yanDegistir}>
-            {yanAcik ? 'Yan panelleri gizle' : 'Yan panelleri göster'}
-          </Dugme>
-          {resim && resim.tur === 'resim' ? (
-            <Dugme tur="ikincil" simge="tag" className="km-st-gruplar-dugme" onClick={() => { if (!yanAcik) yanDegistir(); }} aria-label="Balon gruplarını göster">
-              {`Gruplar · ${String(resim.gruplar?.length ?? 0)}`}
-            </Dugme>
-          ) : null}
-          {yanAcik ? (
-            <Dugme tur="ikincil" simge={solDar ? 'chev-right' : 'chev-left'} className="km-st-sol-dugme" aria-expanded={!solDar} aria-controls="km-st-sol-icerik" onClick={solDegistir}>
-              {solDar ? 'Sol paneli aç' : 'Sol paneli daralt'}
-            </Dugme>
-          ) : null}
-          <Dugme tur="ikincil" simge="gear" className="km-st-okuma-dugme" aria-expanded={okumaAcik} aria-controls="km-st-okuma" onClick={() => { okumaAcikYaz((a) => !a); }}>Okuma ayarları</Dugme>
-          {(!yanAcik || solDar) && kart ? <span className={`km-st-soluk${yanAcik ? ' km-st-sol-ozet' : ''}`}><b className="km-st-kod">{kart.kod}</b>{resim ? ` · ${resim.ad}` : ''}{emir ? ` · ${emir.no ?? ''}` : ''}</span> : null}
-        </div>
         {taslak !== null ? (
           <div className="km-st-taslak" role="status">
             <Simge ad="edit" boyut="k" />
@@ -333,42 +256,101 @@ export function ResimVeModeller({ veri, yetki, gecis, gecisTamam }: EkranOzellik
             <Dugme tur="birincil" simge="check" disabled={planYaz.isPending} onClick={planKaydet}>Planı kaydet</Dugme>
           </div>
         ) : null}
-        <div className="km-st-resim">
+        <div ref={resimRef} className="km-st-resim">
           {resim ? (
-            <Resim resim={resim} yerYaz={planDuzenler && taslak === null} okuma={okuma.okuma} kontrol={{
-              ...okuma.kontrol(okumaAcik),
+            <Resim ekAraclar={cubukDugmeleri} resim={resim} yerYaz={planDuzenler && taslak === null} okuma={okuma.okuma} kontrol={{
+              ...okuma.kontrol(okumaAcik), aracYeri: 'ust', ekAraclar: cubukDugmeleri,
+              oneriGizli: cekmece !== null, oneriDegisti: (acik) => { if (acik) cekmeceYaz(null); },
               grupKodlari, secimBildir: seciliYaz, secimAnahtari, saltOkunurNedeni: balonEkleNedeni,
               altSeritEylemi: taslak !== null ? <Dugme tur="birincil" simge="check" disabled={planYaz.isPending} onClick={planKaydet}>Planı kaydet</Dugme> : null,
               balonlar: taslak ?? balonlar, balonlarYaz: (b) => { taslakYaz(b); }, olcumler: gosterilen, olcumlerYaz, saltOkunur: !planDuzenler,
             }} />
-          ) : <DurumKutusu durum="bos" mesaj={bos ?? 'Resimler alınamadı.'} />}
+          ) : <><div className="km-st-cubuk" role="toolbar" aria-label="Resim araçları">{cubukDugmeleri}</div><DurumKutusu durum="bos" mesaj={bos ?? 'Resimler alınamadı.'} /></>}
           {okumaAcik ? <OkumaAyarlari d={okuma} kapat={() => { okumaAcikYaz(false); }} degistirir={duzenler} dosyaVar={resim !== null} /> : null}
+          {cekmece === 'parca' ? (
+            <aside role="complementary" id="km-st-cek-parca" className="km-st-cekmece km-st-cek-sol" aria-label="Parça ve resimler">
+              {cekmeceBasligi('Parça ve resimler')}
+              <div className="km-st-cek-ic">
+                <section className="km-st-kart">
+                  <span className="km-st-baslik">Parça</span>
+                  {kart ? <div className="km-st-parca"><b className="km-st-kod">{kart.kod}</b><span>{kart.ad ?? '—'}</span></div>
+                    : malzemeNo !== null ? <span className="km-st-soluk">Kart yükleniyor</span> : <span className="km-st-soluk">Malzemeler kartından seçilir.</span>}
+                  <Dugme tur="ikincil" simge="box" onClick={() => { seciciYaz(true); }}>{malzemeNo === null ? 'Parça seç' : 'Parça değiştir'}</Dugme>
+                </section>
+                {malzemeNo !== null ? (
+                  <section className="km-st-kart">
+                    <span className="km-st-baslik">Resim ve modeller</span>
+                    {parca.isError ? <DurumKutusu durum="hata" mesaj={hataIletisi(parca.error, 'Resimler alınamadı')} yenile={() => { void parca.refetch(); }} />
+                      : resimler.length ? (
+                        <ul className="km-st-liste">{resimler.map((r) => (
+                          <li key={r.id} className="km-st-belge-satir">
+                            <button type="button" className={`km-st-belge${r.id === resim?.id ? ' cur' : ''}`} aria-pressed={r.id === resim?.id} onClick={() => { resimIdYaz(r.id); cekmeceYaz(null); }}>
+                              <span className={`km-st-tur km-st-tur-${r.tur}`}><Simge ad={r.tur === 'resim' ? 'file' : 'cube'} boyut="k" /></span>
+                              <span className="km-st-belge-ad"><b>{r.ad}</b><small>{[
+                                r.revizyon ? `Rev ${r.revizyon}` : null, `${String(r.balonlar.length)} kontrol noktası`,
+                                yerKontrolSayisi(r) ? `${String(yerKontrolSayisi(r))} yeri kontrol bekliyor` : null,
+                              ].filter(Boolean).join(' · ')}</small></span>
+                              {r.eski ? <Rozet ton="uyari">Eski revizyon</Rozet> : null}
+                            </button>
+                            {duzenler ? (
+                              <button type="button" className="km-st-kaldir" aria-label={`${r.ad} resmini kaldır`} onClick={() => { kaldirilacakYaz(r); }}><Simge ad="trash" boyut="k" /></button>
+                            ) : null}
+                          </li>
+                        ))}</ul>
+                      ) : <span className="km-st-soluk">{parca.isPending ? 'Yükleniyor' : 'Belge merkezinden alınmış resim yok.'}</span>}
+                    {!duzenler && alinmamis > 0 ? (
+                      <span className="km-st-soluk">Çizim Merkezi’nde bu karta bağlı {String(alinmamis)} yayındaki belge var; kalite onayı olan biri açınca parçaya alınır.</span>
+                    ) : null}
+                    {duzenler && eskiKaynak ? (
+                      <Dugme tur="ikincil" simge="layers" disabled={kopyala.isPending || taslak !== null} onClick={planiKopyala}>Eski revizyondan planı kopyala</Dugme>
+                    ) : null}
+                    {duzenler && kart ? <Dugme tur="ikincil" simge="plus" onClick={() => { merkezYaz(true); }}>Belge merkezinden al</Dugme> : null}
+                  </section>
+                ) : null}
+                {kart ? (
+                  <section className="km-st-kart">
+                    <span className="km-st-baslik">Üretim emri</span>
+                    {emirler.length ? (
+                      <Secim etiket="Ölçümleri gösterilen emir" value={emir?._id ?? ''} onChange={(o) => { emirSec(o.target.value); }}
+                        secenekler={emirler.map((e) => ({ deger: e._id, baslik: `${e.no ?? e._id} · ${e.durum ?? ''}` }))} />
+                    ) : <span className="km-st-soluk">Bu parçanın iş emri yok.</span>}
+                  </section>
+                ) : null}
+              </div>
+            </aside>
+          ) : null}
+          {cekmece === 'gruplar' ? (
+            <aside role="complementary" id="km-st-cek-gruplar" className="km-st-cekmece" aria-label="Balon grupları">
+              {cekmeceBasligi('Balon grupları')}
+              <div className="km-st-cek-ic">
+                {resim && resim.tur === 'resim' ? (
+                  <GrupPaneli key={`${String(resim.id)}-${String(resim.gruplarSurum ?? 0)}`} resim={resim} rota={parca.data?.operasyonlar ?? []} duzenler={duzenler} secili={secili}
+                    secimTemizle={() => { secimAnahtariYaz((n) => n + 1); }} />
+                ) : <span className="km-st-soluk">Gruplar yalnız teknik resimde tanımlanır.</span>}
+              </div>
+            </aside>
+          ) : null}
+          {cekmece === 'numune' ? (
+            <aside role="complementary" id="km-st-cek-numune" className="km-st-cekmece" aria-label="Numune planı ve numuneler">
+              {cekmeceBasligi('Numune planı ve numuneler')}
+              <div className="km-st-cek-ic">
+                <section className="km-st-kart">
+                  <span className="km-st-baslik">Numune planı · ilk parça kaynağı</span>
+                  <NumunePlani malzemeNo={malzemeNo} veri={parca.data} gruplar={resim?.gruplar ?? []} duzenler={duzenler} />
+                </section>
+                <section className="km-st-kart">
+                  <span className="km-st-baslik">Numuneler{emir ? ` · ${emir.no ?? ''}` : ''}</span>
+                  {uretimEmriId === null ? <span className="km-st-soluk">Üretim emri seçilmedi.</span>
+                    : numuneler.isError ? <DurumKutusu durum="hata" mesaj={hataIletisi(numuneler.error, 'Numuneler alınamadı')} yenile={() => { void numuneler.refetch(); }} />
+                      : numuneler.data?.numuneler.length ? <ul className="km-st-liste">{numuneler.data.numuneler.map((n) => <NumuneSatiri key={n.id} n={n} />)}</ul>
+                        : <span className="km-st-soluk">{numuneler.isPending ? 'Yükleniyor' : 'Bu emirde numune isteği yok.'}</span>}
+                  {olcumler.isError ? <DurumKutusu durum="hata" mesaj={hataIletisi(olcumler.error, 'Ölçümler alınamadı')} yenile={() => { void olcumler.refetch(); }} /> : null}
+                </section>
+              </div>
+            </aside>
+          ) : null}
         </div>
       </section>
-
-      {yanAcik ? <SagTutamak govde={() => kokRef.current} sol={() => solRef.current} sutun={() => document.getElementById('km-st-gr')} genislik={sagGenis} yaz={sagGenisDegistir} /> : null}
-
-      <aside id="km-st-gr" className="km-st-gr" aria-label="Balon grupları">
-        {resim && resim.tur === 'resim' ? (
-          <GrupPaneli key={`${String(resim.id)}-${String(resim.gruplarSurum ?? 0)}`} resim={resim} rota={parca.data?.operasyonlar ?? []} duzenler={duzenler} secili={secili}
-            secimTemizle={() => { secimAnahtariYaz((n) => n + 1); }} />
-        ) : <span className="km-st-soluk">Gruplar yalnız teknik resimde tanımlanır.</span>}
-      </aside>
-
-      <aside id="km-st-sag" className="km-st-sag" aria-label="Numune planı ve numuneler">
-        <section className="km-st-kart">
-          <span className="km-st-baslik">Numune planı · ilk parça kaynağı</span>
-          <NumunePlani malzemeNo={malzemeNo} veri={parca.data} gruplar={resim?.gruplar ?? []} duzenler={duzenler} />
-        </section>
-        <section className="km-st-kart">
-          <span className="km-st-baslik">Numuneler{emir ? ` · ${emir.no ?? ''}` : ''}</span>
-          {uretimEmriId === null ? <span className="km-st-soluk">Üretim emri seçilmedi.</span>
-            : numuneler.isError ? <DurumKutusu durum="hata" mesaj={hataIletisi(numuneler.error, 'Numuneler alınamadı')} yenile={() => { void numuneler.refetch(); }} />
-              : numuneler.data?.numuneler.length ? <ul className="km-st-liste">{numuneler.data.numuneler.map((n) => <NumuneSatiri key={n.id} n={n} />)}</ul>
-                : <span className="km-st-soluk">{numuneler.isPending ? 'Yükleniyor' : 'Bu emirde numune isteği yok.'}</span>}
-          {olcumler.isError ? <DurumKutusu durum="hata" mesaj={hataIletisi(olcumler.error, 'Ölçümler alınamadı')} yenile={() => { void olcumler.refetch(); }} /> : null}
-        </section>
-      </aside>
 
       <MerkezdenAl acik={merkez} kapat={() => { merkezYaz(false); }} al={al} alinan={resimAl.isPending ? resimAl.variables.belge.id : null} />
       <OnayPenceresi

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { fireEvent, screen, within } from '@testing-library/react';
+import { screen, within } from '@testing-library/react';
 import type { KmResim, KmStudyoParcaCevabi } from '#paylasilan/sozlesme/kalite-merkezi-studyo.ts';
-import { kmAc, MUAYENECI, type SunucuSecenegi } from '../yeni/test-ortak.tsx';
+import { kmAc, MUAYENECI, type SunucuSecenegi, kmDaha } from '../yeni/test-ortak.tsx';
 
 // Uydurma deneme verisi: iki balonlu resim; birinci balonda dört ölçüm, ikincide yok.
 const balon = (id: number, no: number) => ({
@@ -27,7 +27,7 @@ const secenek = (ppkEnAz: number | null): SunucuSecenegi => ({
   },
 });
 const ac = async () => {
-  fireEvent.click(await screen.findByRole('button', { name: 'Cp / Cpk' }));
+  await kmDaha('Cp / Cpk');
   return screen.findByRole('dialog', { name: 'Proses yeterliliği' });
 };
 

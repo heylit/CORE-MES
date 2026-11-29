@@ -1,4 +1,5 @@
 import type { ComponentType } from 'react';
+import type { MenuOgesi } from '../../../ortak/arayuz/Menu.tsx';
 import type { SimgeAdi } from '../../../ortak/tasarim/simgeler.ts';
 import { Arsiv, ArsivSayaci } from './arsiv/index.tsx';
 import { Ayarlar, AyarlarSayaci } from './ayarlar/index.tsx';
@@ -37,6 +38,13 @@ export interface EkranOzellikleri {
   git: (gorunum: KmGorunum, gecis?: KmGecis) => void;
   // Atölye modu (uygulamadaki body.shop): düğme ve tercih kabukta; kök `.tc-km-atolye` sınıfını da taşır, parça CSS'i ona bağlanabilir.
   atolye: boolean;
+  // Üst eylem satırını (Atölye modu, Yeni) kendi çizen görünüme verilir (Resim ve modeller, 3907): satır ayrıca çizilmez.
+  ustEylem?: KmUstEylem;
+}
+
+export interface KmUstEylem {
+  atolyeDegistir: () => void;
+  yeni: MenuOgesi[] | null;
 }
 
 // Uygulamanın navCounts karşılığı: rozet sayısı ve kötü tonu; sayaç yoksa null.
@@ -50,6 +58,8 @@ export interface KmGorunumTanimi {
   bolum: KmBolumu;
   ekran: ComponentType<EkranOzellikleri>;
   sayac: KmSayaci;
+  // Görünüm üst eylem satırını kendi çizer (ustEylem alır).
+  kendiUstu?: true;
 }
 
 export const BOLUMLER: readonly { anahtar: KmBolumu; baslik: string; simge: SimgeAdi }[] = [
@@ -66,7 +76,7 @@ export const BOLUMLER: readonly { anahtar: KmBolumu; baslik: string; simge: Simg
 export const GORUNUMLER: readonly KmGorunumTanimi[] = [
   { anahtar: 'bugun', baslik: 'Bugün', bolum: 'bugun', ekran: Bugun, sayac: BugunSayaci },
   { anahtar: 'parcalar', baslik: 'Parçalar', bolum: 'parca', ekran: Parcalar, sayac: ParcalarSayaci },
-  { anahtar: 'resimler', baslik: 'Resim ve modeller', bolum: 'resim', ekran: ResimVeModellerSayfasi, sayac: ResimVeModellerSayaci },
+  { anahtar: 'resimler', baslik: 'Resim ve modeller', bolum: 'resim', ekran: ResimVeModellerSayfasi, sayac: ResimVeModellerSayaci, kendiUstu: true },
   { anahtar: 'kutuphane', baslik: 'Teknik kütüphane', bolum: 'resim', ekran: TeknikKutuphane, sayac: TeknikKutuphaneSayaci },
   { anahtar: 'muayeneler', baslik: 'Muayeneler', bolum: 'muayene', ekran: Muayeneler, sayac: MuayenelerSayaci },
   { anahtar: 'giris-kontrolu', baslik: 'Giriş kontrolü (GKK)', bolum: 'muayene', ekran: GirisKontrolu, sayac: GirisKontroluSayaci },

@@ -86,6 +86,14 @@ export interface TeknikResimKontrolu {
   altSeritEylemi?: ReactNode;
   // ADR 0032: sunucunun aynı renk imzasıyla hazırladığı sayfa görüntüsü. Verilmezse ya da boş dönerse görüntü bu cihazda çizilir.
   hazirGoruntu?: (pdf: Uint8Array, sayfa: number, imza: string) => Promise<Blob | null>;
+  // 3907: 'ust' başlığı ve araçları resmin üstünde tek yatay şeride alır, sahne şeridin altından başlar; Dokümanlar ve Odak modu Görünüm
+  // menüsüne iner. Varsayılan 'yan': dikey araç sütunu. `ekAraclar` (kullanan ekranın düğmeleri) yalnız yatay şeridin sonunda çizilir.
+  aracYeri?: 'yan' | 'ust';
+  ekAraclar?: ReactNode;
+  // Kullanan ekranın kendi çekmeceleri varsa öneri paneli onlarla aynı anda açık kalmaz: açılınca `oneriDegisti(true)` bildirilir,
+  // ekranın çekmecesi açıkken `oneriGizli` paneli gizler (öneriler silinmez, çekmece kapanınca geri gelir).
+  oneriGizli?: boolean;
+  oneriDegisti?: (acik: boolean) => void;
 }
 export interface BalonAyari { carpan: number; kip: BalonKipi }
 
@@ -171,6 +179,8 @@ function TeknikResimGovdesi({ kontrol, besliCubuk = false }: { kontrol: TeknikRe
   const [selMode, setSelMode] = useState(false), [msel, setMsel] = useState<number[]>([]);
   useEffect(() => { ctl.secimBildir?.(msel); }, [msel]);
   useEffect(() => { if (ctl.secimAnahtari !== undefined) setMsel([]); }, [ctl.secimAnahtari]);
+  const oneriVar = props !== null && !RO;
+  useEffect(() => { ctl.oneriDegisti?.(oneriVar); }, [oneriVar]);
   const [deep, setDeep] = useState<{ url: string; x: number; y: number; w: number; h: number } | null>(null);
   const [gecmis, setGecmis] = useState(BOS_GECMIS);
   const [onizleme, setOnizleme] = useState<{ yol: SiraYolu; harita: Record<number, number> } | null>(null);
@@ -792,18 +802,23 @@ function TeknikResimGovdesi({ kontrol, besliCubuk = false }: { kontrol: TeknikRe
   }) : null;
 
   const balonEkleMenusu = onPrimary ? (
-                <Menu etiket="Balon ekle" metin="Balon ekle" simge="target" pasif={RO}
+                <Menu etiket="Balon ekle" metin={<span className="tc-ay5-yazi">Balon ekle</span>} simge="target" pasif={RO}
                   ipucu={RO ? ctl.saltOkunurNedeni ?? 'Bu resimde balon eklenemez' : undefined}
                   ogeler={[
                     { anahtar: 'olcu', baslik: 'Ölçü yazısından (B)', simge: 'scan', sec: () => { setAdding(true); setSerbestEkle(false); setRegMode(false); setSel(null); } },
                     { anahtar: 'serbest', baslik: 'Serbest balon (ölçüsüz, Geçer/Geçmez)', simge: 'target', sec: () => { setAdding(true); setSerbestEkle(true); setRegMode(false); setSel(null); } },
                   ]} />
   ) : null;
+  const yatay = ctl.aracYeri === 'ust' && !besliCubuk;
   const gorunumOgeleri: MenuOgesi[] = [
     { anahtar: 'balon', baslik: `${showB ? '☑' : '☐'} Balonları göster`, sec: () => setShowB(!showB) },
     ...(ctl.grupKodlari ? [{ anahtar: 'kod', baslik: `${kodGoster ? '☑' : '☐'} Grup kodunu göster`, sec: () => setKodGoster(!kodGoster) }] : []),
     { anahtar: 'izgara', baslik: `${grid ? '☑' : '☐'} Izgara`, sec: () => setGrid(!grid) },
     ...(onPrimary && bal.length > 0 ? [{ anahtar: 'boyut', baslik: `Balon boyutu ve yerleşimi (${BALON_BOYLARI.find(([v]) => v === balonAyari.carpan)?.[1] ?? 'M'})…`, simge: 'gear' as const, sec: () => setDrawer('balon') }] : []),
+    ...(yatay ? [
+      { anahtar: 'dok', baslik: 'Dokümanlar', simge: 'layers' as const, sec: () => setDrawer(drawer === 'lib' ? null : 'lib') },
+      { anahtar: 'odak', baslik: fs ? 'Odak modundan çık' : 'Odak modu · tam ekran', simge: fs ? 'x' as const : 'expand' as const, sec: () => setFs(!fs) },
+    ] : []),
   ];
   const isaret = (acik: boolean) => (acik ? '☑ ' : '☐ ');
   // 3759 a: beşli çubukta seyrek araçlar Diğer menüsüne iner; açık/kapalı olanlar işaretle yazılır.
@@ -827,23 +842,25 @@ function TeknikResimGovdesi({ kontrol, besliCubuk = false }: { kontrol: TeknikRe
   const pin = pinSel != null ? ctl.notlar?.find((p) => p.id === pinSel) : undefined;
   const sayfaGec = (n: number) => { if (doc.file && doc.baseKey) void showPdfPage(n, doc.file, doc.baseKey).then(() => setBusy(null)); };
   // Dikey araç çubuğu çizimin üstünde durur; çizim (sığdır ve yakınlaştırma dahil) sahnenin çubuk dışında kalan genişliğine göre yerleşsin diye
-  // çubuğun kapladığı pay ölçülüp CSS değişkeniyle sahnenin sağ kenarından düşülür. Çubuk yataysa (telefon) pay yoktur.
+  // çubuğun kapladığı pay ölçülüp CSS değişkeniyle sahnenin sağ kenarından düşülür. Çubuk yataysa (telefon) pay yoktur. Yatay şeritte (3907)
+  // şeridin yüksekliği sahnenin üst kenarından düşülür.
   const kokRef = useRef<HTMLDivElement>(null), aracRef = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
-    const k = kokRef.current, a = aracRef.current;
+    const k = kokRef.current, a = aracRef.current, u = a?.parentElement ?? null;
     if (!k) return undefined;
     const yaz = () => {
-      const dikey = a !== null && getComputedStyle(a).flexDirection === 'column';
+      const dikey = !yatay && a !== null && getComputedStyle(a).flexDirection === 'column';
       k.style.setProperty('--tc-arac-pay', dikey ? Math.max(0, k.getBoundingClientRect().right - a.getBoundingClientRect().left + 8) + 'px' : '0px');
+      k.style.setProperty('--tc-ust-pay', yatay && u ? Math.max(0, u.getBoundingClientRect().bottom - k.getBoundingClientRect().top) + 'px' : '0px');
     };
     yaz();
     if (!a || typeof ResizeObserver === 'undefined') return undefined;
     const ro = new ResizeObserver(yaz);
-    ro.observe(a); ro.observe(k);
+    ro.observe(a); ro.observe(k); if (u) ro.observe(u);
     return () => { ro.disconnect(); };
-  }, [mode3d, telefon, onPrimary, fs]);
+  }, [mode3d, telefon, onPrimary, fs, yatay]);
   const besli = besliCubuk && !mode3d && !telefon;
-  const kok = ['tc-ay5-resim', fs && 'tc-ay5-tam', !dims && 'tc-ay5-olcusuz', !hidden && 'tc-ay5-gizlisiz', (adding || regMode) && 'tc-ay5-ekliyor'].filter(Boolean).join(' ');
+  const kok = ['tc-ay5-resim', yatay && 'tc-ay5-yatay', fs && 'tc-ay5-tam', !dims && 'tc-ay5-olcusuz', !hidden && 'tc-ay5-gizlisiz', (adding || regMode) && 'tc-ay5-ekliyor'].filter(Boolean).join(' ');
   const tolKonumu = b && m && typeof m.v === 'number' ? toleransKonumu(b, m.v) : null;
 
   return (
@@ -928,11 +945,12 @@ function TeknikResimGovdesi({ kontrol, besliCubuk = false }: { kontrol: TeknikRe
               <Menu etiket="Diğer araçlar" metin="Diğer" simge="more" ogeler={digerOgeleri} />
             </>
           ) : <>
-          {arac(fs ? 'x' : 'expand', fs, () => setFs(!fs), fs ? 'Odak modundan çık' : 'Odak modu · tam ekran')}
-          {arac('layers', drawer === 'lib', () => setDrawer(drawer === 'lib' ? null : 'lib'), 'Dokümanlar')}
+          {!yatay && arac(fs ? 'x' : 'expand', fs, () => setFs(!fs), fs ? 'Odak modundan çık' : 'Odak modu · tam ekran')}
+          {!yatay && arac('layers', drawer === 'lib', () => setDrawer(drawer === 'lib' ? null : 'lib'), 'Dokümanlar')}
+          {yatay && mode3d && <Menu etiket="Görünüm" metin={<span className="tc-ay5-yazi">Görünüm</span>} simge="eye" ogeler={gorunumOgeleri} />}
           {!mode3d && (
             <>
-              <span className="tc-ay5-ayrac" aria-hidden="true" />
+              {!yatay && <span className="tc-ay5-ayrac" aria-hidden="true" />}
               {ctl.notBirak && onPrimary && arac('flag', pinMode, () => { setPinMode(!pinMode); setAdding(false); setSel(null); }, 'Resim üzerine geri bildirim')}
               {!telefon && balonEkleMenusu}
               {RO && onPrimary && ctl.saltOkunurNedeni && !telefon && <span className="tc-ay5-soluk">{ctl.saltOkunurNedeni}</span>}
@@ -941,7 +959,7 @@ function TeknikResimGovdesi({ kontrol, besliCubuk = false }: { kontrol: TeknikRe
               {!RO && onPrimary && gecmis.geri.length > 0 && arac('chev-left', false, () => gecmisUygula(false), 'Geri al (Ctrl+Z)')}
               {!RO && onPrimary && gecmis.ileri.length > 0 && arac('chev-right', false, () => gecmisUygula(true), 'Yinele (Ctrl+Y)')}
               {arac('list', drawer === 'insp', () => setDrawer(drawer === 'insp' ? null : 'insp'), 'Ölçüm listesi')}
-              <Menu etiket="Görünüm" metin="Görünüm" simge="eye" ogeler={gorunumOgeleri} />
+              <Menu etiket="Görünüm" metin={<span className="tc-ay5-yazi">Görünüm</span>} simge="eye" ogeler={gorunumOgeleri} />
               {doc.kind !== 'pdf' && arac('ruler', dims, () => setDims(!dims), 'Ölçüler')}
               {doc.kind === 'step' && arac('dash', hidden, () => setHidden(!hidden), 'Gizli çizgiler')}
               <span className="tc-ay5-ayrac" aria-hidden="true" />
@@ -951,6 +969,7 @@ function TeknikResimGovdesi({ kontrol, besliCubuk = false }: { kontrol: TeknikRe
               {doc.kind === 'step' && arac('download', false, exportSvg, 'Teknik resmi SVG indir')}
             </>
           )}
+          {yatay && ctl.ekAraclar ? <span className="tc-ay5-ek"><span className="tc-ay5-ayrac" aria-hidden="true" />{ctl.ekAraclar}</span> : null}
           </>}
         </div>
       </div>
@@ -1090,7 +1109,7 @@ function TeknikResimGovdesi({ kontrol, besliCubuk = false }: { kontrol: TeknikRe
         </div>
       )}
 
-      {props && !RO && <Oneriler props={props} setProps={setProps} doc={doc} lowOn={lowOn} setLowOn={setLowOn} acceptProps={acceptProps} aktif={oneriAktif} setAktif={setOneriAktif}
+      {props && !RO && !ctl.oneriGizli && <Oneriler props={props} setProps={setProps} doc={doc} lowOn={lowOn} setLowOn={setLowOn} acceptProps={acceptProps} aktif={oneriAktif} setAktif={setOneriAktif}
         bolgeOku={() => { setRegMode(true); setAdding(false); setPinMode(false); }} sayfaOku={() => { void ocrPage(); }} />}
 
       {pwAsk && (

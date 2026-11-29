@@ -3,10 +3,10 @@ import { act, cleanup, fireEvent, renderHook, screen, within } from '@testing-li
 import type { ReactNode } from 'react';
 import type { KmResim, KmStudyoParcaCevabi } from '#paylasilan/sozlesme/kalite-merkezi-studyo.ts';
 import { BildirimSaglayici } from '../../../ortak/arayuz/index.ts';
-import { kmAc, MUHENDIS, OKUYAN, type SunucuSecenegi } from '../yeni/test-ortak.tsx';
+import { kmAc, kmDaha, MUHENDIS, OKUYAN, type SunucuSecenegi } from '../yeni/test-ortak.tsx';
 import { useOkumaAyari } from './OkumaAyarlari.tsx';
 
-// Okuma ayarları çekmecesi (2038 a, kart 2042). Uydurma deneme verisi.
+// Okuma ayarları çekmecesi (2038 a, kart 2042); 3907 a'dan beri "Daha fazla" menüsünden açılır. Uydurma deneme verisi.
 const KART = { malzemeNo: 7, kod: 'DNM-07', ad: 'Deneme gövde', aktif: true };
 const RESIM: KmResim = {
   id: 1, malzemeNo: 7, tur: 'resim', merkezBelgeId: 11, ozet: 'a'.repeat(64), ad: 'Deneme resim', revizyon: 'B', aktif: true, surum: 1,
@@ -18,7 +18,7 @@ const SECENEK: SunucuSecenegi = { parcalar: [KART], emirler: [], studyo: { parca
 afterEach(() => { cleanup(); window.localStorage.clear(); });
 
 async function cekmeceAc() {
-  fireEvent.click(await screen.findByRole('button', { name: 'Okuma ayarları' }));
+  await kmDaha('Okuma ayarları');
   return screen.findByRole('complementary', { name: 'Okuma ayarları' });
 }
 
@@ -26,7 +26,6 @@ describe('Okuma ayarları çekmecesi (2038 a)', () => {
   it('düğme çekmeceyi açar ve kapatır; PDF, 3B model ve Tanı sekmeleri var', async () => {
     kmAc('resimler?parca=7', MUHENDIS, {}, SECENEK);
     const c = await cekmeceAc();
-    expect(screen.getByRole('button', { name: 'Okuma ayarları' }).getAttribute('aria-expanded')).toBe('true');
     expect(within(c).getAllByRole('tab').map((t) => t.textContent)).toEqual(['PDF', '3B model', 'Tanı']);
     fireEvent.click(within(c).getByRole('tab', { name: '3B model' }));
     expect(within(c).getByRole('group', { name: 'Ağ kalitesi' })).toBeTruthy();

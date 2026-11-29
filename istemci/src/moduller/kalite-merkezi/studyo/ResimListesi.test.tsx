@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { fireEvent, screen, within } from '@testing-library/react';
 import { parcaKimligi } from '../yeni/parcalar/parca.ts';
-import { kmAc, OKUYAN, YETKISIZ, type SunucuSecenegi } from '../yeni/test-ortak.tsx';
+import { kmAc, OKUYAN, YETKISIZ, type SunucuSecenegi, kmCekmece } from '../yeni/test-ortak.tsx';
 import { resimListesi } from './liste.ts';
 
 // Uydurma deneme verisi: iki malzeme kartlı parça Parçalar'da, biri yalnız stüdyoda.
@@ -64,7 +64,7 @@ describe('Resim ve modeller listesi (799)', () => {
     kmAc('resimler', OKUYAN, KAYITLAR, SECENEK);
     const tablo = await screen.findByRole('table', { name: 'Resim ve modeller' });
     fireEvent.click(await within(tablo).findByText('DNM-03'));
-    const sol = await screen.findByRole('complementary', { name: 'Parça ve resimler' });
+    const sol = await kmCekmece('Parça');
     expect(await within(sol).findByText('Deneme gövde')).toBeTruthy();
   });
 

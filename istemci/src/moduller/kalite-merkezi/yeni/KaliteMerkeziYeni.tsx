@@ -1,8 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import { DurumKutusu } from '../../../ortak/arayuz/DurumKutusu.tsx';
-import { Menu, type MenuOgesi } from '../../../ortak/arayuz/Menu.tsx';
-import { Dugme } from '../../../ortak/arayuz/Dugme.tsx';
+import type { MenuOgesi } from '../../../ortak/arayuz/Menu.tsx';
 import { useBildirim } from '../../../ortak/arayuz/Bildirim.tsx';
 import { hataIletisi } from '../../../ortak/veri/api.ts';
 import { gorunumTanimi, gorunumYolu, STUDYO_YOLU, type KmGecis, type KmGorunum } from './sekmeler.ts';
@@ -13,6 +12,7 @@ import { TerimIsaretleri } from './TerimIsaretleri.tsx';
 import { OnizlemeSaglayici } from './Onizleme.tsx';
 import { kmTercihi, tercihYaz, useKmVerisi } from './veri.ts';
 import { useKmYetkisi } from './yetki.ts';
+import { UstEylemDugmeleri } from './UstEylem.tsx';
 import './kalite-merkezi-yeni.css';
 
 // Uygulamanın "Yeni" hızlı kayıt sayfası (NEW_ACTS): yazma yetkisi olana tek düğme ve açılır liste.
@@ -81,16 +81,20 @@ function Icerik() {
     atolyeYaz(!atolye);
   };
 
+  // Resim ve modeller (3907): çizim sayfayı kaplar; Atölye modu ve Yeni görünümün kendi araç şeridindedir, ayrı satır çizilmez.
+  const ustEylem = tanim.kendiUstu ? { atolyeDegistir, yeni: yetki.yaz ? yeniIsler : null } : undefined;
+
   return (
-    <div className={`tc-km${atolye ? ' tc-km-atolye' : ''}`}>
-      <div className="tc-km-ust">
-        <div className="tc-km-ust-eylem">
-          <Dugme tur="ikincil" simge="tool" aria-pressed={atolye} onClick={atolyeDegistir}>Atölye modu</Dugme>
-          {yetki.yaz && <Menu etiket="Yeni kayıt" metin="Yeni" simge="plus" ogeler={yeniIsler} />}
+    <div className={`tc-km${atolye ? ' tc-km-atolye' : ''}${tanim.kendiUstu ? ' tc-km-kendi-ustu' : ''}`}>
+      {tanim.kendiUstu ? null : (
+        <div className="tc-km-ust">
+          <div className="tc-km-ust-eylem">
+            <UstEylemDugmeleri atolye={atolye} atolyeDegistir={atolyeDegistir} yeni={yetki.yaz ? yeniIsler : null} />
+          </div>
         </div>
-      </div>
+      )}
       <div className="tc-km-govde">
-        <Ekran key={tanim.anahtar} veri={veri} yetki={yetki} gecis={gecis} gecisTamam={gecisTamam} git={git} atolye={atolye} />
+        <Ekran key={tanim.anahtar} veri={veri} yetki={yetki} gecis={gecis} gecisTamam={gecisTamam} git={git} atolye={atolye} ustEylem={ustEylem} />
       </div>
       <TerimIsaretleri kapali={veri.ayarlar.terimKapali === true} />
     </div>

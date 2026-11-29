@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import type { KmResim, KmStudyoParcaCevabi } from '#paylasilan/sozlesme/kalite-merkezi-studyo.ts';
-import { kmAc, MUAYENECI, MUHENDIS, type SunucuSecenegi } from '../yeni/test-ortak.tsx';
+import { kmAc, MUAYENECI, MUHENDIS, type SunucuSecenegi, kmDaha } from '../yeni/test-ortak.tsx';
 
 // Uydurma deneme verisi: iki balon; 1 CC, Op 10 kontrol eder, tepki planı HTML biçimli kullanıcı metni; 2 atanmamış ve ölçümsüz.
 const balon = (id: number, no: number, o: Partial<KmResim['balonlar'][number]> = {}) => ({
@@ -23,7 +23,7 @@ const secenek = (r: KmResim): SunucuSecenegi => ({
   parcalar: [{ malzemeNo: 7, kod: 'DNM-07', ad: 'Deneme gövde', aktif: true }], emirler: [], studyo: { parcalar: { 7: parca(r) } },
 });
 const ac = async () => {
-  fireEvent.click(await screen.findByRole('button', { name: 'Kontrol planı' }));
+  await kmDaha('Kontrol planı');
   return screen.findByRole('dialog', { name: 'Kontrol planı' });
 };
 

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import type { KmCmmOnizlemeCevabi, KmCmmPlaniCevabi } from '#paylasilan/sozlesme/kalite-merkezi-cmm.ts';
 import type { KmResim, KmStudyoParcaCevabi } from '#paylasilan/sozlesme/kalite-merkezi-studyo.ts';
-import { kmAc, MUAYENECI, OKUYAN, type SunucuSecenegi } from '../yeni/test-ortak.tsx';
+import { kmAc, MUAYENECI, OKUYAN, type SunucuSecenegi, kmCekmece, kmDaha, kmDahaMenusu } from '../yeni/test-ortak.tsx';
 import { cmmMetniCoz } from './kurallar.ts';
 
 // CMM sonuç dönüşü (1439 a). Uydurma deneme verisi; gerçek CMM çıktısı değildir.
@@ -52,7 +52,7 @@ describe('CMM sonuç dönüşü (1439 a)', () => {
 
   it('dosya önizlenir; eşleşen satır yazılır, nominal farkı yalnız işaretlenince; yazma dosyayı ve sürümü gönderir, değeri göndermez', async () => {
     const { yazmalar } = ac();
-    fireEvent.click(await screen.findByRole('button', { name: 'CMM sonucu yükle' }));
+    await kmDaha('CMM sonucu yükle');
     const pencere = await screen.findByRole('dialog', { name: 'CMM sonucu yükle' });
     const metin = 'Karakteristik;Nominal;Ölçülen\nB1;10;10,012\n';
     const girdi = pencere.querySelector('input[type="file"]')!;
@@ -71,9 +71,10 @@ describe('CMM sonuç dönüşü (1439 a)', () => {
 
   it('yazma yetkisi olmayan yükleme düğmesini görmez, ölçüm planını açar', async () => {
     ac(OKUYAN);
-    await screen.findByRole('button', { name: /Deneme resim/ });
-    expect(screen.queryByRole('button', { name: 'CMM sonucu yükle' })).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'CMM ölçüm planı' }));
+    await within(await kmCekmece('Parça')).findByRole('button', { name: /Deneme resim/ });
+    await kmDahaMenusu();
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'CMM ölçüm planı' }));
+    expect(screen.queryByRole('menuitem', { name: 'CMM sonucu yükle' })).toBeNull();
     const pencere = await screen.findByRole('dialog', { name: 'CMM ölçüm planı' });
     expect(await within(pencere).findByText('Silindir / delik')).toBeTruthy();
     expect(within(pencere).getByRole('button', { name: 'Yazdır' })).toBeTruthy();
