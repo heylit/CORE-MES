@@ -10,7 +10,7 @@ import { KartsizIzinOnayi } from './KartsizIzinOnayi.tsx';
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 
 const ISTEK: KartsizIzin = {
-  id: 31, durum: 'bekliyor', emir: { id: 5, no: 'ORN-UE-5' }, adim: { id: 41, sira: 1, ad: 'Tornalama' }, isteyen: { id: 9, ad: 'Ornek Operator' },
+  id: 31, durum: 'bekliyor', emir: { id: 5, no: 'ORN-UE-5' }, adim: { id: 41, sira: 1, opNo: 20, ad: 'Tornalama' }, isteyen: { id: 9, ad: 'Ornek Operator' },
   istekAn: '2026-11-27T08:00:00+03:00', kararVeren: null, kararGerekce: null, kararAn: null, gecerlilikBitis: '2026-11-27T08:10:00+03:00',
 };
 
@@ -32,7 +32,7 @@ describe('3771 a: yetkili telefondan kartsız başlatma izni verir', () => {
     const post = vi.spyOn(api, 'post').mockResolvedValue({ ...ISTEK, durum: 'izin', kararVeren: 'Ornek Mudur', kararGerekce: 'Kart basılmadı', kararAn: '2026-11-27T08:02:00+03:00' } as never);
     ac(['uretim-emirleri.kartsiz-baslat']);
     expect(await screen.findByText('Ornek Operator')).toBeTruthy();
-    expect(screen.getByText('ORN-UE-5 · Op 1 Tornalama')).toBeTruthy();
+    expect(screen.getByText('ORN-UE-5 · Op 20 Tornalama')).toBeTruthy();
     const izinVer = screen.getByRole('button', { name: /İzin ver/ }) as HTMLButtonElement;
     expect(izinVer.disabled).toBe(true);
     fireEvent.change(screen.getByLabelText(/Gerekçe/), { target: { value: 'Kart basılmadı' } });
