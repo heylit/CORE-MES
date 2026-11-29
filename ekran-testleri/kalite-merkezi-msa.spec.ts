@@ -48,8 +48,11 @@ test('MSA listesi, sonuç ve ölçüm girişi açılır; yatay taşma yok; giri�
   await sahte(page);
   await ac('/kalite-merkezi/resimler?parca=900001');
   const panel = page.getByRole('button', { name: 'Yan panelleri göster' });
+  // 3913: isVisible() beklemez; sayfa çizilmeden bakılırsa g768'de düğme sonradan gelir ve sekme yolu boşa bekler. Önce ikisinden biri görünür.
+  const parcaSekmesi = page.getByRole('tab', { name: 'Parça', exact: true });
+  await expect(panel.or(parcaSekmesi).first()).toBeVisible();
   if (await panel.isVisible()) await panel.click();
-  else await page.getByRole('tab', { name: 'Parça', exact: true }).click();
+  else await parcaSekmesi.click();
   await page.getByRole('button', { name: 'MSA / GRR' }).click();
   const p = page.getByRole('dialog', { name: 'MSA / GRR' });
   await expect(p.getByText('%14,2 (tolerans)').first()).toBeVisible();
