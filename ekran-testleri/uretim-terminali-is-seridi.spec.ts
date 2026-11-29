@@ -81,6 +81,17 @@ test.describe('iş şeridi', () => {
       const satir = await emir.evaluate((v) => { const r = document.createRange(); r.selectNodeContents(v); return new Set([...r.getClientRects()].map((k) => Math.round(k.top))).size; });
       expect(satir, 'emir no bölünüyor').toBe(1);
       if (d.veri === 'uzun') await expect(serit).toContainText('Rev 01');
+      // 3883 Arayüz bakışı: sıra kartında uzun adda Rev rozeti kesilmez, kartın içinde kalır; kesilen yer adın sonudur.
+      if (d.veri === 'uzun') {
+        const kart = page.getByRole('region', { name: 'Sıradaki işler' }).locator('li[data-yer="bu"]');
+        const rev = await kart.evaluate((k) => {
+          const e = k.querySelector('.tc-ay1-bp-is-ust em') as HTMLElement; const r = e.getBoundingClientRect(); const c = k.getBoundingClientRect();
+          return { kesik: e.scrollWidth - e.clientWidth, disari: Math.ceil(r.right - c.right), yazi: e.textContent };
+        });
+        expect(rev.yazi).toContain('01');
+        expect(rev.kesik, JSON.stringify(rev)).toBeLessThanOrEqual(0);
+        expect(rev.disari, JSON.stringify(rev)).toBeLessThanOrEqual(0);
+      }
     });
   }
 

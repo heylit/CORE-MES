@@ -65,7 +65,9 @@
 .tc-ay1-bp-is-yazi { display: grid; gap: var(--pay-ince); flex: 1 1 auto; min-width: 0; }
 .tc-ay1-bp-is-yazi b, .tc-ay1-bp-is-yazi small { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tc-ay1-bp-is-yazi b { font-size: var(--yazi-m); }
-.tc-ay1-bp-is-yazi b em { font-style: normal; color: var(--muted); font-size: var(--yazi-xs); font-family: var(--font-mono); }
+/* Rev adın yanında sabit rozettir; uzun adda kesilen yer adın sonudur, Rev görünür kalır. */
+.tc-ay1-bp-is-ust { display: flex; align-items: baseline; gap: var(--b-2); min-width: 0; }
+.tc-ay1-bp-is-ust em { flex: none; padding: 0 var(--b-1); border: var(--cizgi-ince) solid var(--edge2); border-radius: var(--yari-1); font-style: normal; color: var(--muted); font-size: var(--yazi-xs); font-family: var(--font-mono); white-space: nowrap; }
 .tc-ay1-bp-is-yazi small { color: var(--muted); font-size: var(--yazi-xs); }
 .tc-ay1-bp-is .tc-ay1-etiket { flex: none; overflow: visible; }
 .tc-ay1-bp-is[data-yer="yan"] .tc-ay1-etiket, .tc-ay1-bp-is[data-yer="yan"] .tc-ay1-bp-is-yazi small { display: none; }

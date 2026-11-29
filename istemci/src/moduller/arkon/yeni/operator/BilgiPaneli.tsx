@@ -85,7 +85,7 @@ function Siradakiler({ isler, ekranda, bakilan, siradakiMi, sec, onizleme }: {
           {x.pkg?.malzemeNo != null ? <KucukResimKutusu resim={resimler.get(x.pkg.malzemeNo)} ad={x.part || x.no} /> : <Simge ad="camera" />}
         </span>
         <span className="tc-ay1-bp-is-yazi">
-          <b title={x.part}>{x.part || '—'}{rev ? <em> · {rev}</em> : null}</b>
+          <span className="tc-ay1-bp-is-ust"><b title={x.part}>{x.part || '—'}</b>{rev ? <em>{rev}</em> : null}</span>
           <small title={`${x.no} · ${x.op}`}><span className="tc-ay1-mono">{x.no}</span>{x.op ? ` · ${x.op}` : ''}</small>
         </span>
         {i === ekranda ? <span className="tc-ay1-etiket">Ekranda</span> : siradaki ? <span className="tc-ay1-etiket">Sıradaki</span> : null}
