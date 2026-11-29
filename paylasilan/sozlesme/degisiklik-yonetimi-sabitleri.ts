@@ -92,14 +92,33 @@ export const SINIF_GEREKCESI_ILETISI = 'Önerilen sınıftan farklı sınıf se�
 export const FAI_TURLERI = ['tam', 'kismi'] as const;
 export const FAI_DURUMLARI = ['bekliyor', 'onaylandi'] as const;
 // Kapanış koşulu sahibi modül bağlı değilse 'bilinmiyor' döner (Aşama 1).
-export const KAPANIS_KOSULLARI = ['kararlar', 'fai', 'uyumsuz_seri', 'yeni_revizyonla_uretim'] as const;
+export const KAPANIS_KOSULLARI = ['kararlar', 'fai', 'ecn', 'uyumsuz_seri', 'yeni_revizyonla_uretim'] as const;
+
+// ECN (3832): yayınlanan değişikliğin bölümlere bildirimi. Her bölüm önce okuduğunu, sonra uyguladığını teyit eder; teyit geri alınmaz.
+// Bölüm teyidi o bölümün işlemiyle verilir; gerekli bölümleri yayın kalemlerden önerir, yayınlayan değiştirebilir.
+export const ECN_BOLUMLERI = ['uretim', 'kalite', 'takimhane', 'satin_alma', 'depo'] as const;
+export type EcnBolumu = (typeof ECN_BOLUMLERI)[number];
+export const ECN_BOLUM_ADLARI: Readonly<Record<EcnBolumu, string>> = {
+  uretim: 'Üretim', kalite: 'Kalite', takimhane: 'Takımhane', satin_alma: 'Satın alma', depo: 'Depo',
+};
+export const ECN_BOLUM_ISLEMLERI = {
+  uretim: 'degisiklik-yonetimi.ecn-teyit-uretim', kalite: 'degisiklik-yonetimi.ecn-teyit-kalite',
+  takimhane: 'degisiklik-yonetimi.ecn-teyit-takimhane', satin_alma: 'degisiklik-yonetimi.ecn-teyit-satin-alma',
+  depo: 'degisiklik-yonetimi.ecn-teyit-depo',
+} as const satisfies Record<EcnBolumu, `degisiklik-yonetimi.ecn-teyit-${string}`>;
+export const ECN_ADIMLARI = ['okudum', 'uyguladim'] as const;
+export const ECN_TEYIT_HALLERI = ['bekliyor', 'okundu', 'uygulandi'] as const;
+export const ECN_TEYIT_HALI_ADLARI: Readonly<Record<(typeof ECN_TEYIT_HALLERI)[number], string>> = {
+  bekliyor: 'Bekliyor', okundu: 'Okundu', uygulandi: 'Uygulandı',
+};
+export const ecnNo = (emirNo: string): string => emirNo.replace(/ECO-/, 'ECN-');
 export const KOSUL_HALLERI = ['tamam', 'eksik', 'bilinmiyor'] as const;
 
 // Geçmiş satırı olayı; imzalı olaylar imza anlamını da taşır.
 export const GECMIS_OLAYLARI = [
   'talep_gonderildi', 'siniflandirildi', 'etki_analizi', 'ccb_onay', 'ccb_ret', 'musteri_onayi', 'emir_acildi', 'taslak_acildi',
   'kalem_kaydedildi', 'yayina_gonderildi', 'geri_gonderildi', 'yayinlandi', 'karar', 'mrb_karar', 'toplu_karar', 'karar_ertelendi',
-  'kararlar_tamam', 'fai_onaylandi', 'fai_tamam', 'kapandi', 'geri_cekildi',
+  'kararlar_tamam', 'fai_onaylandi', 'fai_tamam', 'kapandi', 'geri_cekildi', 'ecn_okundu', 'ecn_uygulandi',
 ] as const;
 export const IMZA_ANLAMLARI = {
   ccb_onay: 'Değişikliği onaylıyorum',
@@ -147,6 +166,8 @@ export const GOREV_ISLEMLERI = [
   'degisiklik-yonetimi.siniflandir', 'degisiklik-yonetimi.ccb-karar', 'degisiklik-yonetimi.musteri-onayi', 'degisiklik-yonetimi.emir-ac',
   'degisiklik-yonetimi.revizyon-hazirla', 'degisiklik-yonetimi.yayinla', 'degisiklik-yonetimi.karar-ver', 'degisiklik-yonetimi.mrb-karar',
   'degisiklik-yonetimi.fai-onayla', 'degisiklik-yonetimi.kapat',
+  'degisiklik-yonetimi.ecn-teyit-uretim', 'degisiklik-yonetimi.ecn-teyit-kalite', 'degisiklik-yonetimi.ecn-teyit-takimhane',
+  'degisiklik-yonetimi.ecn-teyit-satin-alma', 'degisiklik-yonetimi.ecn-teyit-depo',
 ] as const;
 
 export type Sinif = (typeof SINIFLAR)[number];

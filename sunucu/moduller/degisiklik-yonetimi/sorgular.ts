@@ -2,7 +2,7 @@ import type { Db } from '#cekirdek/db.ts';
 import type { Dilim } from '#cekirdek/liste.ts';
 import { zamanMetni } from '#cekirdek/zaman.ts';
 import type {
-  Aciliyet, EmirDurumu, EtkiAnalizi, FaiDurumu, FaiTuru, GecerlilikTuru, GecmisOlayi, KararHedefi, KararKodu, KararModu, ListeKapsami,
+  Aciliyet, EcnBolumu, EmirDurumu, EtkiAnalizi, FaiDurumu, FaiTuru, GecerlilikTuru, GecmisOlayi, KararHedefi, KararKodu, KararModu, ListeKapsami,
   OgeTuru, OlayIlgilisi, OlayTuru, Sinif, TalepDurumu,
 } from '#paylasilan/sozlesme/degisiklik-yonetimi.ts';
 import type { Cevaplar } from './kurallar.ts';
@@ -304,9 +304,13 @@ export function sonKonfigurasyon(db: Db, malzemeId: number): Promise<Konfigurasy
   );
 }
 
-export function konfigurasyonGecmisi(db: Db, malzemeId: number): Promise<{ sira: number; parcaRevizyonu: string | null; emirId: number; degisiklikNo: string; yururluk: string }[]> {
+export function konfigurasyonGecmisi(db: Db, malzemeId: number): Promise<{
+  sira: number; parcaRevizyonu: string | null; emirId: number; degisiklikNo: string; yururluk: string; ecnToplam: number; ecnUygulandi: number;
+}[]> {
   return db.sorgu(
-    `SELECT c.sira, c.parca_revizyonu AS "parcaRevizyonu", e.id AS "emirId", e.no AS "degisiklikNo", ${zamanMetni('c.zaman')} AS yururluk
+    `SELECT c.sira, c.parca_revizyonu AS "parcaRevizyonu", e.id AS "emirId", e.no AS "degisiklikNo", ${zamanMetni('c.zaman')} AS yururluk,
+            (SELECT count(*)::int FROM degisiklik_yonetimi_ecn_teyidi t WHERE t.emir_id = e.id) AS "ecnToplam",
+            (SELECT count(*)::int FROM degisiklik_yonetimi_ecn_teyidi t WHERE t.emir_id = e.id AND t.uygulandi IS NOT NULL) AS "ecnUygulandi"
        FROM degisiklik_yonetimi_konfigurasyon c JOIN degisiklik_yonetimi_emir e ON e.id = c.emir_id
       WHERE c.malzeme_id = $1
       ORDER BY c.sira DESC`,
@@ -403,6 +407,51 @@ export function ilkParcaOnayla(db: Db, emirId: number, faiId: number, kisiId: nu
   );
 }
 
+/* ---------------- ECN teyidi (3832) ---------------- */
+
+export interface EcnTeyitSatiri {
+  bolum: EcnBolumu; okuyanKisiId: number | null; okundu: string | null; uygulayanKisiId: number | null; uygulandi: string | null;
+  aciklama: string | null;
+}
+
+export async function ecnTeyitleriAc(db: Db, emirId: number, bolumler: readonly EcnBolumu[]): Promise<void> {
+  await db.sorgu(
+    'INSERT INTO degisiklik_yonetimi_ecn_teyidi (emir_id, bolum) SELECT $1, b FROM unnest($2::text[]) AS b',
+    [emirId, bolumler],
+  );
+}
+
+export function emirEcnTeyitleri(db: Db, emirId: number): Promise<EcnTeyitSatiri[]> {
+  return db.sorgu<EcnTeyitSatiri>(
+    `SELECT bolum, okuyan_kisi_id AS "okuyanKisiId", ${zamanMetni('okundu')} AS okundu,
+            uygulayan_kisi_id AS "uygulayanKisiId", ${zamanMetni('uygulandi')} AS uygulandi, aciklama
+       FROM degisiklik_yonetimi_ecn_teyidi WHERE emir_id = $1
+      ORDER BY array_position(ARRAY['uretim', 'kalite', 'takimhane', 'satin_alma', 'depo'], bolum)`,
+    [emirId],
+  );
+}
+
+// Teyit yalnız boş alanı doldurur: verilen teyit geri alınmaz ve yarışta ikinci yazma satır bulamaz (null döner).
+export function ecnOkunduYaz(db: Db, emirId: number, bolum: EcnBolumu, kisiId: number, aciklama: string | null): Promise<{ id: number } | null> {
+  return db.tek<{ id: number }>(
+    `UPDATE degisiklik_yonetimi_ecn_teyidi SET okuyan_kisi_id = $3, okundu = now(), aciklama = coalesce($4, aciklama)
+      WHERE emir_id = $1 AND bolum = $2 AND okundu IS NULL RETURNING id`,
+    [emirId, bolum, kisiId, aciklama],
+  );
+}
+
+export function ecnUygulandiYaz(db: Db, emirId: number, bolum: EcnBolumu, kisiId: number, aciklama: string | null): Promise<{ id: number } | null> {
+  return db.tek<{ id: number }>(
+    `UPDATE degisiklik_yonetimi_ecn_teyidi SET uygulayan_kisi_id = $3, uygulandi = now(), aciklama = coalesce($4, aciklama)
+      WHERE emir_id = $1 AND bolum = $2 AND okundu IS NOT NULL AND uygulandi IS NULL RETURNING id`,
+    [emirId, bolum, kisiId, aciklama],
+  );
+}
+
+export async function emirSurumArtir(db: Db, emirId: number): Promise<void> {
+  await db.sorgu('UPDATE degisiklik_yonetimi_emir SET surum = surum + 1 WHERE id = $1', [emirId]);
+}
+
 /* ---------------- Geçmiş ve olay ---------------- */
 
 export interface GecmisSatiriHam {
@@ -488,6 +537,8 @@ export function acikTalepGorevleri(db: Db): Promise<AcikTalepGorevi[]> {
 export interface AcikEmirGorevi {
   id: number; no: string; baslik: string; sinif: Sinif; aciliyet: Aciliyet; durum: EmirDurumu; sonAdim: string;
   bekleyenKarar: number; bekleyenMrb: number; bekleyenFai: number;
+  // Uygulandı demeyen ECN bölümleri ve bunlardan okuduğunu söyleyenler (3832).
+  ecnBekleyen: EcnBolumu[]; ecnOkunan: EcnBolumu[];
 }
 
 // MRB sayısı mod ya da MRB koduyla; kural sözleşmedeki mrbKarariMi ile aynıdır (öneri MRB koduysa karar MRB'dedir).
@@ -499,7 +550,10 @@ export function acikEmirGorevleri(db: Db, mrbKodlari: readonly string[]): Promis
               WHERE k.emir_id = e.id AND k.verilen_kod IS NULL AND NOT (k.mod = 'mrb' OR k.onerilen_kod = ANY($1::text[]))) AS "bekleyenKarar",
             (SELECT count(*)::int FROM degisiklik_yonetimi_karar k
               WHERE k.emir_id = e.id AND k.verilen_kod IS NULL AND (k.mod = 'mrb' OR k.onerilen_kod = ANY($1::text[]))) AS "bekleyenMrb",
-            (SELECT count(*)::int FROM degisiklik_yonetimi_ilk_parca f WHERE f.emir_id = e.id AND f.durum = 'bekliyor') AS "bekleyenFai"
+            (SELECT count(*)::int FROM degisiklik_yonetimi_ilk_parca f WHERE f.emir_id = e.id AND f.durum = 'bekliyor') AS "bekleyenFai",
+            ARRAY(SELECT t.bolum FROM degisiklik_yonetimi_ecn_teyidi t WHERE t.emir_id = e.id AND t.uygulandi IS NULL ORDER BY t.id) AS "ecnBekleyen",
+            ARRAY(SELECT t.bolum FROM degisiklik_yonetimi_ecn_teyidi t
+                   WHERE t.emir_id = e.id AND t.uygulandi IS NULL AND t.okundu IS NOT NULL ORDER BY t.id) AS "ecnOkunan"
        FROM degisiklik_yonetimi_emir e WHERE ${EMIR_ACIK} ORDER BY e.id`,
     [mrbKodlari],
   );

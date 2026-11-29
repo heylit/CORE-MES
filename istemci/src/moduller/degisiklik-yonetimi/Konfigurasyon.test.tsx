@@ -119,8 +119,8 @@ describe('Konfigürasyon', () => {
           { id: 40, emirNo: 'UE-40', durum: 'bitti', adet: 60, rotaRevizyonu: 'A', rotaYururlukte: false, cizimRevizyonu: null },
         ],
         revizyonGecmisi: [
-          { sira: 2, parcaRevizyonu: 'C', emirId: 42, degisiklikNo: 'ECO-0042', yururluk: '2026-11-14T08:00:00.000Z' },
-          { sira: 1, parcaRevizyonu: 'B', emirId: 31, degisiklikNo: 'ECO-0031', yururluk: '2026-10-02T08:00:00.000Z' },
+          { sira: 2, parcaRevizyonu: 'C', emirId: 42, degisiklikNo: 'ECO-0042', yururluk: '2026-11-14T08:00:00.000Z', ecn: { uygulandi: 3, toplam: 5 } },
+          { sira: 1, parcaRevizyonu: 'B', emirId: 31, degisiklikNo: 'ECO-0031', yururluk: '2026-10-02T08:00:00.000Z', ecn: null },
         ],
       })),
     });
@@ -131,6 +131,8 @@ describe('Konfigürasyon', () => {
     const gecmis = screen.getByRole('table', { name: 'Revizyon geçmişi' });
     expect(within(gecmis).getAllByText('Yürürlükte')).toHaveLength(1);
     expect(within(gecmis).getByRole('link', { name: 'ECO-0031' }).getAttribute('href')).toBe('/degisiklik-yonetimi/degisiklikler/emirler/31');
+    // 3832: yayının ECN özeti tek satır; tıklayınca emrin ECN sekmesi açılır.
+    expect(within(gecmis).getByRole('link', { name: '3/5 bölüm uyguladı' }).getAttribute('href')).toBe('/degisiklik-yonetimi/degisiklikler/emirler/42?sekme=ecn');
     // Yürürlükte rozeti son yayının (ilk satır) satırında; emrin çizim revizyonu emre sabitlenen koddur.
     const gecmisSatirlari = within(gecmis).getAllByRole('row').slice(1);
     expect(within(gecmisSatirlari[0] as HTMLElement).getByText('Yürürlükte')).toBeTruthy();

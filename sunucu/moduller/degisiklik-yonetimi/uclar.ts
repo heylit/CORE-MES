@@ -1,13 +1,14 @@
 import { uc } from '#cekirdek/uc.ts';
 import { DEGISIKLIK_YONETIMI_ISLEMLERI } from '#paylasilan/islemler/degisiklik-yonetimi.ts';
+import { ECN_BOLUM_ISLEMLERI } from '#paylasilan/sozlesme/degisiklik-yonetimi.ts';
 import {
-  ccbGovdesi, emirCevabi, geriCekGovdesi, emirListeCevabi, emirlerSorgusu, faiOnayGovdesi, geriGonderGovdesi, gorevlerimCevabi, gorevlerimSorgusu, idParametresi,
+  ccbGovdesi, ecnTeyitGovdesi, emirCevabi, geriCekGovdesi, emirListeCevabi, emirlerSorgusu, faiOnayGovdesi, geriGonderGovdesi, gorevlerimCevabi, gorevlerimSorgusu, idParametresi,
   izlenebilirlikCevabi, izlenebilirlikSorgusu, kalemKaydetGovdesi, kapatGovdesi, kararGovdesi, konfigurasyonCevabi, malzemeParametresi,
   musteriOnayiGovdesi, olayListeCevabi, olaylarSorgusu, parcaAdaylariCevabi, parcaAdaylariSorgusu, raporCevabi, raporSorgusu, seriListeCevabi, serilerSorgusu, siniflandirGovdesi,
   sonUrunlerCevabi, surumGovdesi, talepAcGovdesi, talepCevabi, talepListeCevabi, taleplerSorgusu, yayinlaGovdesi,
 } from '#paylasilan/sozlesme/degisiklik-yonetimi.ts';
 import {
-  ccbKarari, emirAc, emirCevabi as emirOku, emirleriListele, etkiAnalizi, faiOnayla, geriCek, geriGonder, gorevlerim, izlenebilirlik, kalemKaydet, kapat,
+  ccbKarari, ecnTeyit, emirAc, emirCevabi as emirOku, emirleriListele, etkiAnalizi, faiOnayla, geriCek, geriGonder, gorevlerim, izlenebilirlik, kalemKaydet, kapat,
   kararVer, konfigurasyon, musteriOnayi, olaylar, parcaAdaylari, raporlar, seriler, siniflandir, sonUrunler, talepAc, talepCevabi as talepOku,
   talepleriListele, taslakAc, topluKarar, yayinaGonder, yayinla,
 } from './servis.ts';
@@ -16,6 +17,8 @@ import {
 const [ilk, ...diger] = DEGISIKLIK_YONETIMI_ISLEMLERI;
 const OKUMA = { biri: [ilk, ...diger] } as const;
 const KOK = '/degisiklik-yonetimi';
+// ECN teyidi (3832): uca bölüm işlemlerinden biri yeter; gövdedeki bölümün işlemini servis ayrıca ister.
+const ECN_TEYIDI = { biri: [ECN_BOLUM_ISLEMLERI.uretim, ECN_BOLUM_ISLEMLERI.kalite, ECN_BOLUM_ISLEMLERI.takimhane, ECN_BOLUM_ISLEMLERI.satin_alma, ECN_BOLUM_ISLEMLERI.depo] } as const;
 
 export const uclar = [
   uc({
@@ -113,6 +116,10 @@ export const uclar = [
   uc({
     yontem: 'POST', yol: `${KOK}/emirler/:id/kapat`, yetki: 'degisiklik-yonetimi.kapat', parametre: idParametresi, govde: kapatGovdesi,
     cevap: emirCevabi, isle: ({ db, kullanici, parametre, govde }) => kapat(db, kullanici, parametre.id, govde),
+  }),
+  uc({
+    yontem: 'POST', yol: `${KOK}/emirler/:id/ecn-teyit`, yetki: ECN_TEYIDI, parametre: idParametresi, govde: ecnTeyitGovdesi,
+    cevap: emirCevabi, isle: ({ db, kullanici, parametre, govde }) => ecnTeyit(db, kullanici, parametre.id, govde),
   }),
   uc({ yontem: 'GET', yol: `${KOK}/son-urunler`, yetki: OKUMA, cevap: sonUrunlerCevabi, isle: ({ db }) => sonUrunler(db) }),
   uc({

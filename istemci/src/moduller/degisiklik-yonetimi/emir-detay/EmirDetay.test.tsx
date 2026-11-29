@@ -33,7 +33,7 @@ const EMIR: EmirCevabi = {
     eskiCizimRevizyonu: { id: 5, etiket: 'B' }, yeniCizimRevizyonu: null, eskiRotaRevizyonu: { id: 6, etiket: 'R2' }, yeniRotaRevizyonu: null,
     eskiYeniyeUyar: 'evet', yeniEskiyeUyar: 'evet', yeniParcaNoGerekir: false, yeniParcaNo: null, yeniParcaAdi: null, yeniParcaRevizyonu: null, ogeler: [], ozet: 'Delik büyüdü.',
   }],
-  gecerlilik: null, kararlar: [], fai: [], kapanisKosullari: [], hurdaMaliyeti: null, reworkMaliyeti: null,
+  gecerlilik: null, kararlar: [], fai: [], kapanisKosullari: [], ecn: null, ecnOnerisi: ['uretim', 'kalite'], hurdaMaliyeti: null, reworkMaliyeti: null,
   koordinator: kisi, kapanis: null,
   gecmis: [{ ...kisi, olay: 'emir_acildi', imzaAnlami: null, aciklama: null, ozet: 'ECO açıldı' }],
   surum: 4,
@@ -98,7 +98,7 @@ describe('ECO detay', () => {
     await waitFor(() => expect(komutlar(istekler)).toHaveLength(1));
     expect(komutlar(istekler)[0]).toEqual({
       yol: '/degisiklik-yonetimi/emirler/7/yayinla', yontem: 'POST',
-      govde: { gecerlilik: { tur: 'seri', sonUrunMalzemeId: 41, ilkSeri: 34 }, aciklama: '', surum: 4 },
+      govde: { gecerlilik: { tur: 'seri', sonUrunMalzemeId: 41, ilkSeri: 34 }, aciklama: '', ecnBolumleri: ['uretim', 'kalite'], surum: 4 },
     });
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     await waitFor(() => expect(screen.getByRole('tab', { name: /Etki ve kararlar/ }).getAttribute('aria-selected')).toBe('true'));
@@ -214,6 +214,42 @@ describe('ECO detay', () => {
     expect(within(pencere).getByText('Hurda —, rework —.')).toBeTruthy();
     fireEvent.click(within(pencere).getByRole('button', { name: 'İmzala ve kapat' }));
     await waitFor(() => expect(komutlar(istekler)).toEqual([{ yol: '/degisiklik-yonetimi/emirler/7/kapat', yontem: 'POST', govde: { aciklama: '', surum: 4 } }]));
+  });
+
+  it('ECN sekmesi: teyit düğmesini yalnız bölümün yetkilisi görür; okudum gövdesi bölüm ve adımla gider (3832)', async () => {
+    const okuma = { kisiId: 4, kisiAdi: 'Deneme Kalite', zaman: '2026-10-02T09:00:00+03:00' };
+    const ecnEmri: EmirCevabi = {
+      ...EMIR, durum: 'dogrulama',
+      ecn: { no: 'ECN-0007', teyitler: [
+        { bolum: 'uretim', hal: 'bekliyor', okuyan: null, uygulayan: null, aciklama: null },
+        { bolum: 'kalite', hal: 'okundu', okuyan: okuma, uygulayan: null, aciklama: null },
+      ] },
+      kapanisKosullari: [{ kosul: 'ecn', durum: 'eksik', ayrinti: '2 bölüm uyguladım demedi.' }],
+    };
+    const kalite: Kullanici = { id: 4, ad: 'Deneme Kalite', islemler: ['degisiklik-yonetimi.ecn-teyit-kalite'] };
+    const istekler = sunucuKur(ecnEmri, kalite);
+    ac('/degisiklik-yonetimi/degisiklikler/emirler/7?sekme=ecn');
+    const tablo = await screen.findByRole('table', { name: 'ECN bölüm teyitleri' });
+    expect(screen.getByText('0/2 uygulandı')).toBeTruthy();
+    const uygula = await within(tablo).findByRole('button', { name: 'Uyguladım' });
+    expect(within(tablo).getByText('Bu bölümün teyidini Üretim verir.')).toBeTruthy();
+    expect(within(tablo).queryByRole('button', { name: 'Okudum' })).toBeNull();
+    fireEvent.click(uygula);
+    await waitFor(() => expect(komutlar(istekler)).toEqual([
+      { yol: '/degisiklik-yonetimi/emirler/7/ecn-teyit', yontem: 'POST', govde: { bolum: 'kalite', adim: 'uyguladim' } },
+    ]));
+  });
+
+  it('ECN yayından önce yoktur; doğrulamada eksik ECN kapanışı açıklar (3832)', async () => {
+    sunucuKur(EMIR);
+    ac('/degisiklik-yonetimi/degisiklikler/emirler/7?sekme=ecn');
+    expect(await screen.findByText(/ECN yayında açılır/)).toBeTruthy();
+    cleanup();
+
+    sunucuKur({ ...EMIR, durum: 'dogrulama', kapanisKosullari: [{ kosul: 'ecn', durum: 'eksik', ayrinti: '1 bölüm uyguladım demedi.' }],
+      ecn: { no: 'ECN-0007', teyitler: [{ bolum: 'uretim', hal: 'bekliyor', okuyan: null, uygulayan: null, aciklama: null }] } });
+    ac();
+    expect(await screen.findByText(/1 bölüm ECN'yi uyguladığını teyit etmedi/)).toBeTruthy();
   });
 
   it('revizyon hazırlığında değiştirilebilirlik hayır olunca yeni parça numarası alanları açılır ve kalem kaydedilir', async () => {

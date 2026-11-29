@@ -1,8 +1,8 @@
 import type { EmirCevabi, FaiSarti, KararSatiri, TalepCevabi } from '#paylasilan/sozlesme/degisiklik-yonetimi.ts';
 import {
-  IMZA_ANLAMLARI, KARAR_HEDEFI_ADLARI, KARAR_KODU_ADLARI, KARAR_MODU_ADLARI, type GecerlilikTuru, type KararKodu,
+  ECN_BOLUMLERI, ECN_BOLUM_ADLARI, IMZA_ANLAMLARI, KARAR_HEDEFI_ADLARI, KARAR_KODU_ADLARI, KARAR_MODU_ADLARI, type EcnBolumu, type GecerlilikTuru, type KararKodu,
 } from '#paylasilan/sozlesme/degisiklik-yonetimi-sabitleri.ts';
-import { FormPenceresi, Girdi, Rozet, Secim, useBildirim } from '../../../ortak/arayuz/index.ts';
+import { FormPenceresi, Girdi, IsaretKutusu, Rozet, Secim, useBildirim } from '../../../ortak/arayuz/index.ts';
 import { useForm } from '../../../ortak/veri/form.ts';
 import { ImzaKutusu } from '../ortak/ImzaKutusu.tsx';
 import { kararUcu, kosulMetni, topluOnaylanabilir, tutarMetni } from './emir-adimlari.ts';
@@ -21,7 +21,7 @@ const GECERLILIK_SECENEKLERI: readonly { deger: GecerlilikTuru; baslik: string }
   { deger: 'tarih', baslik: 'Tarihten itibaren' },
 ];
 
-interface YayinDegerleri { tur: GecerlilikTuru; sonUrun: string; ilkSeri: string; tarih: string; aciklama: string }
+interface YayinDegerleri { tur: GecerlilikTuru; sonUrun: string; ilkSeri: string; tarih: string; aciklama: string; bolumler: readonly EcnBolumu[] }
 
 export function YayinPenceresi({ emir, kapat, yayinlandi }: Ortak & { yayinlandi: () => void }) {
   const yayinla = useEmirKomutu(emir.id, 'yayinla');
@@ -30,20 +30,21 @@ export function YayinPenceresi({ emir, kapat, yayinlandi }: Ortak & { yayinlandi
   // Seri numaralı son ürün listesi malzemelerden gelir (Aşama 2); şimdilik bu emrin kalemleri seçilir.
   const urunler = emir.kalemler.map((k) => ({ deger: String(k.malzeme.malzemeId), baslik: k.malzeme.kod ?? `Malzeme ${k.malzeme.malzemeId}` }));
   const form = useForm<YayinDegerleri>({
-    ilk: { tur: tasarim ? 'seri' : 'tum', sonUrun: urunler[0]?.deger ?? '', ilkSeri: '', tarih: '', aciklama: '' },
+    ilk: { tur: tasarim ? 'seri' : 'tum', sonUrun: urunler[0]?.deger ?? '', ilkSeri: '', tarih: '', aciklama: '', bolumler: emir.ecnOnerisi },
     dogrula: (d) => ({
       ...(d.tur === 'seri' && !d.sonUrun ? { sonUrun: 'Son ürünü seçin.' } : {}),
       ...(d.tur === 'seri' && !(Number(d.ilkSeri) >= 1 && Number.isInteger(Number(d.ilkSeri))) ? { ilkSeri: 'İlk seri numarasını yazın.' } : {}),
       ...(d.tur === 'tarih' && !d.tarih ? { tarih: 'Tarihi seçin.' } : {}),
+      ...(d.bolumler.length === 0 ? { bolumler: 'En az bir bölüm seçin.' } : {}),
     }),
     hataIletisi: 'Yayınlanamadı.',
     alanEsle: (alan) => (alan.startsWith('gecerlilik.') ? ({ sonUrunMalzemeId: 'sonUrun', ilkSeri: 'ilkSeri', tarih: 'tarih' } as Record<string, string>)[alan.slice(11)] ?? null : alan),
     kaydet: (d) => yayinla.mutateAsync({
       gecerlilik: d.tur === 'seri' ? { tur: 'seri', sonUrunMalzemeId: Number(d.sonUrun), ilkSeri: Number(d.ilkSeri) }
         : d.tur === 'tarih' ? { tur: 'tarih', tarih: d.tarih } : { tur: 'tum' },
-      aciklama: d.aciklama, surum: emir.surum,
+      aciklama: d.aciklama, surum: emir.surum, ecnBolumleri: [...d.bolumler],
     }),
-    basarili: () => { bildir('tamam', `${emir.no} yayını kaydedildi.`); yayinlandi(); },
+    basarili: () => { bildir('tamam', `${emir.no} yayını kaydedildi; ECN bölümlere gitti.`); yayinlandi(); },
   });
   const d = form.degerler;
   return (
@@ -55,6 +56,17 @@ export function YayinPenceresi({ emir, kapat, yayinlandi }: Ortak & { yayinlandi
         {d.tur === 'seri' && <Girdi etiket="İlk seri numarası" type="number" min={1} inputMode="numeric" {...form.alan('ilkSeri')} />}
         {d.tur === 'tarih' && <Girdi etiket="Tarih" type="date" {...form.alan('tarih')} />}
       </div>
+      <fieldset className="dy-ecn-bolumler" aria-describedby="dy-ecn-bolum-notu">
+        <legend>Bildirim (ECN) gidecek bölümler</legend>
+        {ECN_BOLUMLERI.map((b) => (
+          <IsaretKutusu key={b} etiket={ECN_BOLUM_ADLARI[b]} checked={d.bolumler.includes(b)}
+            onChange={(o) => form.degistir({ bolumler: o.target.checked ? ECN_BOLUMLERI.filter((x) => x === b || d.bolumler.includes(x)) : d.bolumler.filter((x) => x !== b) })} />
+        ))}
+        <p id="dy-ecn-bolum-notu" className="dy-not dy-silik">
+          Değişen öğelerden önerildi. Yayında stok kararı çıkarsa Depo, sipariş satırı kararı çıkarsa Satın alma kendiliğinden eklenir.
+        </p>
+        {form.hata('bolumler') && <p className="dy-not dy-not-uyari" role="alert">{form.hata('bolumler')}</p>}
+      </fieldset>
       <h3 className="dy-ara-baslik">Yayının etkisi</h3>
       <YayinEtkisi talepId={emir.talep?.id ?? null} />
       <p className="dy-not dy-not-uyari">Yayın bugün yalnız kayıttır: çizim ve rota revizyonu sahibi modülde yayınlanmaz, açık emirler eski revizyonda kalır (bağlı değil).</p>

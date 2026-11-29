@@ -5,7 +5,7 @@ import {
 
 // ECO detayının ekran kuralları (prototipin pEco ve ecoDefaultTab'ı). İş kuralı sunucudadır; burada yalnız gösterim.
 
-export const SEKMELER = ['rev', 'karar', 'fai', 'kayit'] as const;
+export const SEKMELER = ['rev', 'karar', 'fai', 'ecn', 'kayit'] as const;
 export type EmirSekmesi = (typeof SEKMELER)[number];
 
 export const ASAMALAR = ['Açıldı', 'Revizyon hazırlığı', 'Yayın onayı', 'Disposition', 'Uygulama ve FAI', 'Doğrulama', 'Kapandı'] as const;
@@ -50,12 +50,15 @@ export function topluOnaylanabilir(kararlar: readonly KararSatiri[]): KararSatir
 
 // Kapatma düğmesi sunucuyla aynı kuralla açılır: bütün koşullar tamam olmalı (K16 a).
 export const kapatilabilir = (emir: Pick<EmirCevabi, 'kapanisKosullari'>): boolean => kapatilabilirMi(emir.kapanisKosullari);
+// ECN teyidi bekleyen bölüm sayısı; ECN kaydı yoksa 0 (3832).
+export const bekleyenEcn = (emir: Pick<EmirCevabi, 'ecn'>): number => emir.ecn?.teyitler.filter((t) => t.hal !== 'uygulandi').length ?? 0;
 export const bilinmeyenKosulVar = (emir: Pick<EmirCevabi, 'kapanisKosullari'>): boolean => emir.kapanisKosullari.some((k) => k.durum === 'bilinmiyor');
 
 export function kosulMetni(kosul: KapanisKosulu, emir: Pick<EmirCevabi, 'gecerlilik'>): string {
   switch (kosul) {
     case 'kararlar': return 'Tüm disposition kararları uygulandı';
     case 'fai': return 'İlk parça kontrolleri (FAI) onaylandı';
+    case 'ecn': return 'Bölümler değişiklik bildirimini (ECN) uyguladı';
     case 'uyumsuz_seri': return 'Konfigürasyonu uyumsuz seri yok';
     case 'yeni_revizyonla_uretim':
       return emir.gecerlilik?.tur === 'seri'

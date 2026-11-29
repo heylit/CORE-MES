@@ -4,7 +4,7 @@ import { ondalikMetinSemasi } from '../ondalik.ts';
 import { surumSemasi } from '../surum.ts';
 import { tarihSemasi, zamanSemasi } from '../zaman.ts';
 import {
-  ACILIYETLER, CEVAPLAR, EMIR_DURUMLARI, FAI_DURUMLARI, FAI_TURLERI, GECMIS_OLAYLARI, GOREV_ISLEMLERI, GOREV_KAPSAMLARI, HAT_ASAMALARI, IPLIK_HALLERI, IPLIK_KATMANLARI, KAPANIS_KOSULLARI,
+  ACILIYETLER, CEVAPLAR, EMIR_DURUMLARI, FAI_DURUMLARI, FAI_TURLERI, GECMIS_OLAYLARI, GOREV_ISLEMLERI, GOREV_KAPSAMLARI, HAT_ASAMALARI, IPLIK_HALLERI, IPLIK_KATMANLARI, KAPANIS_KOSULLARI, ECN_ADIMLARI, ECN_BOLUMLERI, ECN_TEYIT_HALLERI,
   KARAR_HEDEFLERI, KARAR_KODLARI, KARAR_MODLARI, KOSUL_HALLERI, LISTE_KAPSAMLARI, OGE_TURLERI, OLAY_ILGILILERI, OLAY_TURLERI, PARCA_HALLERI, SERI_DURUMLARI,
   SINIFLAR, STOK_HALLERI, TALEP_DURUMLARI, TASARIM_OTORITELERI, UYUM_HALLERI,
 } from './degisiklik-yonetimi-sabitleri.ts';
@@ -115,7 +115,11 @@ export const gecerlilikSemasi = z.discriminatedUnion('tur', [
   z.object({ tur: z.literal('tarih'), tarih: tarihSemasi }).strict(),
   z.object({ tur: z.literal('tum') }).strict(),
 ]);
-export const yayinlaGovdesi = z.object({ gecerlilik: gecerlilikSemasi, aciklama, surum: surumSemasi }).strict();
+// ecnBolumleri: bildirimin gideceği bölümler; verilmezse kalemlerden önerilen bölümler (3832). Boş liste ECN'siz yayın değildir, reddedilir.
+export const yayinlaGovdesi = z.object({
+  gecerlilik: gecerlilikSemasi, aciklama, surum: surumSemasi,
+  ecnBolumleri: z.array(z.enum(ECN_BOLUMLERI)).min(1, 'En az bir bölüm seçin.').refine((b) => new Set(b).size === b.length, 'Bölüm yinelenemez.').optional(),
+}).strict();
 // Sürüm emrin sürümüdür. Sapmada müşteri ya da iç onay referansı zorunludur.
 export const kararGovdesi = z.object({
   kararId: KIMLIK, kod: kararKodu,
@@ -126,6 +130,8 @@ export const kararGovdesi = z.object({
 });
 export const faiOnayGovdesi = z.object({ faiId: KIMLIK, aciklama, surum: surumSemasi }).strict();
 export const kapatGovdesi = z.object({ aciklama, surum: surumSemasi }).strict();
+// ECN teyidi (3832): bölüm önce okudum, sonra uyguladım der; yetki bölümün işlemidir. Sürüm istenmez: bölümler aynı anda teyit verir.
+export const ecnTeyitGovdesi = z.object({ bolum: z.enum(ECN_BOLUMLERI), adim: z.enum(ECN_ADIMLARI), aciklama }).strict();
 
 // Cevaplar. Başka modülden gelen ad ve kod alanları bağlı değilse null'dır (Aşama 1).
 const kisiZamani = z.object({ kisiId: KIMLIK, kisiAdi: z.string().nullable(), zaman: zamanSemasi });
@@ -225,6 +231,12 @@ export const faiSarti = z.object({
   onaylayan: kisiZamani.nullable(),
 });
 export const kapanisKosulu = z.object({ kosul: z.enum(KAPANIS_KOSULLARI), durum: z.enum(KOSUL_HALLERI), ayrinti: z.string().nullable() });
+export const ecnTeyidi = z.object({
+  bolum: z.enum(ECN_BOLUMLERI), hal: z.enum(ECN_TEYIT_HALLERI), okuyan: kisiZamani.nullable(), uygulayan: kisiZamani.nullable(),
+  aciklama: z.string().nullable(),
+});
+// Yayından önce null. Numara ECO numarasından türer (ECN-0042 = ECO-0042).
+export const ecnCevabi = z.object({ no: z.string(), teyitler: z.array(ecnTeyidi) });
 export const emirCevabi = z.object({
   id: KIMLIK, no: z.string(), baslik: z.string(), sinif, durum: emirDurumu,
   talep: z.object({ id: KIMLIK, no: z.string() }).nullable(),
@@ -234,6 +246,9 @@ export const emirCevabi = z.object({
   kararlar: z.array(kararSatiri),
   fai: z.array(faiSarti),
   kapanisKosullari: z.array(kapanisKosulu),
+  ecn: ecnCevabi.nullable(),
+  // Yayında ECN'nin gideceği önerilen bölümler (öğelerden); yayında stok ve sipariş kararı çıkarsa depo ve satın alma eklenir.
+  ecnOnerisi: z.array(z.enum(ECN_BOLUMLERI)),
   // Maliyet sahibi modülden (stok, finans); bağlı değilse null.
   hurdaMaliyeti: ondalikMetinSemasi.nullable(),
   reworkMaliyeti: ondalikMetinSemasi.nullable(),
@@ -300,6 +315,8 @@ export const baselineSatiri = z.object({
 // Parçanın bu modülde yazılmış bütün konfigürasyonları (3827), son yayın üstte.
 export const konfigurasyonGecmisSatiri = z.object({
   sira: z.number().int().positive(), parcaRevizyonu: z.string().nullable(), emirId: KIMLIK, degisiklikNo: z.string(), yururluk: zamanSemasi,
+  // Bu yayının ECN teyitleri (3832): uygulandı diyen bölüm sayısı ve toplam; ECN kaydı olmayan eski yayında null.
+  ecn: z.object({ uygulandi: z.number().int().nonnegative(), toplam: z.number().int().positive() }).nullable(),
 });
 // Parçanın son üretim emirleri ve emre sabitlenen revizyonlar (3827). Rota uyumu: emrin rotası yürürlükteki revizyon mu; rotasız emirde null.
 export const konfigurasyonEmri = z.object({
@@ -407,6 +424,8 @@ export type YayinlaGovdesi = z.input<typeof yayinlaGovdesi>;
 export type KararGovdesi = z.input<typeof kararGovdesi>;
 export type FaiOnayGovdesi = z.input<typeof faiOnayGovdesi>;
 export type KapatGovdesi = z.input<typeof kapatGovdesi>;
+export type EcnTeyitGovdesi = z.input<typeof ecnTeyitGovdesi>;
+export type EcnCevabi = z.output<typeof ecnCevabi>;
 export type GecmisSatiri = z.output<typeof gecmisSatiri>;
 export type EtkiAnalizi = z.output<typeof etkiAnalizi>;
 export type ParcaAdaylariSorgusu = z.output<typeof parcaAdaylariSorgusu>;

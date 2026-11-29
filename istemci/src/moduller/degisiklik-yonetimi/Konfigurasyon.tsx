@@ -108,6 +108,16 @@ const gecmisSutunlari: readonly Sutun<GecmisSatiri>[] = [
     anahtar: 'no', baslik: 'Getiren değişiklik', mono: true, kartta: true,
     hucre: (g) => <Link to={`${KOK}/degisiklikler/emirler/${g.emirId}`} className="mono tc-dy-emir-baglantisi">{g.degisiklikNo}</Link>, csv: (g) => g.degisiklikNo,
   },
+  {
+    // 3832: tam ECN emrin ECN sekmesinde; burada yalnız teyit sayısı ve bağlantı.
+    anahtar: 'ecn', baslik: 'ECN', kartta: true, bossaGizle: true,
+    hucre: (g) => (g.ecn === null ? '' : (
+      <Link to={`${KOK}/degisiklikler/emirler/${g.emirId}?sekme=ecn`} className="tc-dy-emir-baglantisi">
+        {`${g.ecn.uygulandi}/${g.ecn.toplam} bölüm uyguladı`}
+      </Link>
+    )),
+    csv: (g) => (g.ecn === null ? '' : `${g.ecn.uygulandi}/${g.ecn.toplam}`),
+  },
   { anahtar: 'yururluk', baslik: 'Yürürlük', kirilmaz: true, kartta: true, hucre: (g) => anGunu(g.yururluk), csv: (g) => g.yururluk },
   {
     anahtar: 'durum', baslik: 'Durum',
