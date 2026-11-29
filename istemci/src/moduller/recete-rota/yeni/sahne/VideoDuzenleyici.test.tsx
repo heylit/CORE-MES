@@ -5,10 +5,11 @@ import type { KesDurumu } from './video-kes.ts';
 import { VideoDuzenleyici } from './VideoDuzenleyici.tsx';
 
 // Tarayıcı videosu ve MediaRecorder testte yoktur: video bilgisi, kopya kaydı ve tuval çizimi sahte.
-const durum = vi.hoisted(() => ({ destek: true, ses: true, sure: 24, kayitlar: [] as KesDurumu[], sesler: [] as boolean[], iptal: (): void => {}, sonuc: null as Promise<Blob> | null }));
+const durum = vi.hoisted(() => ({ destek: true, ses: true, sure: 24, kayitlar: [] as KesDurumu[], sesler: [] as boolean[], kapatilan: 0, iptal: (): void => {}, sonuc: null as Promise<Blob> | null }));
 vi.mock('./video.ts', () => ({
   videoDesteklenirMi: () => durum.destek,
   sesDesteklenirMi: () => durum.ses,
+  sesBaglantisiniKapat: () => { durum.kapatilan += 1; },
   videoBilgisi: () => Promise.resolve({ sure: durum.sure, en: 1280, boy: 720 }),
   kesimiKaydet: (_v: unknown, d: KesDurumu, _g: unknown, _i: unknown, ses: boolean) => { durum.kayitlar.push(d); durum.sesler.push(ses); return { iptal: () => { durum.iptal(); }, sonuc: durum.sonuc ?? Promise.resolve(new Blob(['x'], { type: 'video/mp4' })) }; },
 }));
@@ -20,7 +21,7 @@ beforeEach(() => {
   Object.defineProperty(HTMLMediaElement.prototype, 'pause', { configurable: true, value: () => {} });
   vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
 });
-afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.restoreAllMocks(); Object.assign(durum, { destek: true, ses: true, sure: 24, kayitlar: [], sesler: [], iptal: () => {}, sonuc: null }); });
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.restoreAllMocks(); Object.assign(durum, { destek: true, ses: true, sure: 24, kayitlar: [], sesler: [], kapatilan: 0, iptal: () => {}, sonuc: null }); });
 
 // Uydurma veri (ORN-): ikinci adımda kayıtlı bir video.
 const medya = { ozet: 'c'.repeat(64), ad: 'ORN-mil.mp4', tur: 'video' as const, boyut: 100 };
@@ -146,5 +147,18 @@ describe('talimat videosu düzenleyicisi (3846 dilim 3)', () => {
     await waitFor(() => { expect(zaman()).toBeTruthy(); });
     expect(screen.getByRole('checkbox', { name: /bu tarayıcı sesli MP4 kaydedemiyor/ })).toHaveProperty('disabled', true);
     expect(oynatici().muted).toBe(true);
+  });
+
+  it('video kapanınca ses bağlantısı bırakılır; kaynak açıkken bırakılmaz', async () => {
+    ac();
+    yukle();
+    await waitFor(() => { expect(zaman()).toBeTruthy(); });
+    expect(durum.kapatilan).toBe(0);
+    fireEvent.click(screen.getByRole('button', { name: 'Vazgeç' }));
+    await waitFor(() => { expect(durum.kapatilan).toBe(1); });
+    yukle();
+    await waitFor(() => { expect(zaman()).toBeTruthy(); });
+    cleanup();
+    expect(durum.kapatilan).toBe(2);
   });
 });
