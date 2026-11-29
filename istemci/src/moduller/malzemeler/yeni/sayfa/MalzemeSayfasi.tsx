@@ -21,13 +21,14 @@ import { useStokOkur } from '../stok-miktari.tsx';
 import { useBirimSistemi } from '../tercihler.ts';
 import type { KatalogKarti } from '../tipler.ts';
 import { useKartlar, useKgFiyatlari } from '../veri.ts';
+import { SatisSekmesi, useSatisOkur } from './SatisSekmesi.tsx';
 import { StokSekmesi } from './StokSekmesi.tsx';
 import { UretimSekmesi, useRotaOkur } from './UretimSekmesi.tsx';
 import './malzeme-sayfasi.css';
 
 // Malzeme sayfası (3839 a, sekmeli tam sayfa): künye, eylemler ve her biri kendi modülünün ucundan, seçilince okunan sekmeler.
-// Bu dilimde Kart, Stok, Üretim (rota) ve Değişiklikler; Özet, sayı şeridi, Satış, Satın alma ve Kalite sunucu uçlarıyla gelir.
-export type SayfaSekmesi = 'kart' | 'stok' | 'uretim' | 'degisiklik';
+// Kart, Stok, Satış (3854), Üretim (rota) ve Değişiklikler.
+export type SayfaSekmesi = 'kart' | 'stok' | 'satis' | 'uretim' | 'degisiklik';
 
 export const malzemeSayfasiYolu = (kimlik: string, sekme?: SayfaSekmesi): string =>
   `${YENI_KOK}/kart/${encodeURIComponent(kimlik)}${sekme && sekme !== 'kart' ? `?sekme=${sekme}` : ''}`;
@@ -76,6 +77,7 @@ function Sayfa({ kart, kartlar, b, yetki, git, geri }: Pick<EkranOzellikleri, 'y
   const kgFiyatlari = useKgFiyatlari(kartlar, yetki.kgFiyatiOkur);
   const stokOkur = useStokOkur();
   const rotaOkur = useRotaOkur();
+  const satisOkur = useSatisOkur();
   const dy = useYetki().var('sayfa.degisiklik-yonetimi');
   const x = kart.kayit;
   const hizmet = x.tur === 'hizmet';
@@ -94,6 +96,7 @@ function Sayfa({ kart, kartlar, b, yetki, git, geri }: Pick<EkranOzellikleri, 'y
       ),
     },
     { anahtar: 'stok', baslik: 'Stok', simge: 'box', gorur: !hizmet && stokOkur, icerik: () => <StokSekmesi malzemeId={kart.no} /> },
+    { anahtar: 'satis', baslik: 'Satış', simge: 'cart', gorur: satisOkur, icerik: () => <SatisSekmesi malzemeNo={kart.no} /> },
     { anahtar: 'uretim', baslik: 'Üretim', simge: 'route', gorur: !hizmet && rotaOkur, icerik: () => <UretimSekmesi urunId={kart.no} /> },
     { anahtar: 'degisiklik', baslik: 'Değişiklikler', simge: 'layers', gorur: !hizmet && dy, icerik: () => <MalzemeDegisiklikleri malzemeId={kart.no} /> },
   ];

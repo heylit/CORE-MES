@@ -215,6 +215,14 @@ test.describe('M2 katalog', () => {
     await expect(page).toHaveURL(/[?&]sekme=stok/);
     await expect(sayfa.getByRole('tabpanel', { name: 'Stok' })).toBeVisible();
     await tasmaz(page);
+    // 3854: Satış sekmesi siparis ve teklif listesini kartla süzer; iki tablo da dar ekranda taşmaz.
+    await sayfa.getByRole('tab', { name: 'Satış' }).click();
+    await expect(page).toHaveURL(/[?&]sekme=satis/);
+    const satis = sayfa.getByRole('tabpanel', { name: 'Satış' });
+    await expect(satis.getByRole('heading', { name: 'Satış siparişleri' })).toBeVisible();
+    await expect(satis.getByRole('heading', { name: 'Teklifler' })).toBeVisible();
+    await expect(satis.getByRole('alert')).toHaveCount(0);
+    await tasmaz(page);
     await sayfa.getByRole('button', { name: 'Malzeme Kataloğu' }).click();
     await expect(page.getByRole('searchbox', { name: 'Katalogda ara' })).toHaveValue('ORNEK Yuvarlak');
   });
