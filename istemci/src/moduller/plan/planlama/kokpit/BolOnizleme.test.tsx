@@ -4,7 +4,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { BildirimSaglayici } from '../../../../ortak/arayuz/index.ts';
 import { api } from '../../../../ortak/veri/api.ts';
 import { PLANLAMA_ISLEMI } from '../../planlama-menusu.ts';
-import { ACILIS_OLCEGI, BOS_SECIM } from '../gorunumler.ts';
+import { ACILIS_OLCEGI, BOS_SECIM, type PlanlamaSecimi } from '../gorunumler.ts';
 import type { CalismaKomutu } from '../kayit.ts';
 import { planKurSifirla } from '../motor/coz.ts';
 import { ornekCalisma } from '../motor/ornek.ts';
@@ -64,7 +64,7 @@ function sunucuKur() {
   return post;
 }
 
-function ac() {
+function ac(secim: PlanlamaSecimi = BOS_SECIM) {
   // Önizleme açılınca ilk pay görünüme getirilir (jsdom'da CSS.escape yok).
   vi.stubGlobal('CSS', { escape: (x: string) => x });
   const post = sunucuKur();
@@ -72,7 +72,7 @@ function ac() {
     <MemoryRouter initialEntries={['/?duzen=klasik']}><BildirimSaglayici>
       <Kokpit
         depo={DEPO} calisma={ikiAdayli()} komut={komutKur()} git={vi.fn()} yenile={vi.fn()} yetki={yetkiKur([PLANLAMA_ISLEMI, 'plan.yaz'])}
-        olcek={ACILIS_OLCEGI} olcekSec={vi.fn()} kaydir={vi.fn()} secim={BOS_SECIM} sec={vi.fn()}
+        olcek={ACILIS_OLCEGI} olcekSec={vi.fn()} kaydir={vi.fn()} secim={secim} sec={vi.fn()}
       />
     </BildirimSaglayici></MemoryRouter>,
   );
@@ -158,6 +158,18 @@ describe('Kokpit: bölmenin etkisi tahtada taslak olarak görünür (3792)', () 
     fireEvent.click(document.querySelector('.tc-pyq-tahta')!);
     await new Promise((t) => { setTimeout(t, 300); });
     expect(screen.getByRole('group', { name: 'Bölmeyi onayla' })).toBeTruthy();
+  });
+
+  // 3808: önizleme salt okunurdur; seçili adımın kartı (ve kenarı) önizleme sürerken açılmaz, önizleme kalkınca (Vazgeç) geri gelmez ama seçim durur.
+  it('önizleme sürerken seçili adımın kartı açılmaz', async () => {
+    ac({ ...BOS_SECIM, siparis: '2', adim: '2.30' });
+    await waitFor(() => { expect(api.get).toHaveBeenCalledWith('/plan/taslagim'); });
+    expect(document.querySelector('.tc-pyq-pano[data-kip="kart"]')).not.toBeNull();
+    await etkisiniGor();
+    expect(document.querySelector('.tc-pyq-pano[data-kip="kart"]')).toBeNull();
+    expect(document.querySelector('.tc-pyq-pano[data-kip="kenar"]')).toBeNull();
+    fireEvent.click(document.querySelector<HTMLElement>('.tc-pyq-tahta [data-is="2.30"]')!);
+    expect(document.querySelector('.tc-pyq-pano[data-kip="kart"]')).toBeNull();
   });
 
   it('Vazgeç bölmeyi taslaktan geri alır, önizleme kalkar ve panel girilen değerlerle yeniden açılır; Esc de aynısını yapar', async () => {

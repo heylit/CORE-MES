@@ -110,7 +110,12 @@ for (const buyukYazi of [false, true]) {
       await kokpit.locator('[data-liste-satir="S1.a1~2"] button').first().click();
       const kart = page.locator('.tc-pyq-pano[data-kip="sayfa"]');
       await expect(kart).toBeVisible();
-      await kart.getByRole('button', { name: 'Birleştir' }).click();
+      // 3808: alt sayfa 3 satırla başlar; Birleştir "Ayrıntı" ile açılan tam içerikte durur ve dokunma hedefi en az 44 px'tir.
+      await expect(kart.getByRole('button', { name: 'Birleştir' })).toHaveCount(0);
+      await kart.getByRole('button', { name: 'Ayrıntı' }).click();
+      const birlestir = kart.getByRole('button', { name: 'Birleştir' });
+      expect((await birlestir.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+      await birlestir.click();
       const sayfa = page.getByRole('complementary', { name: 'Payları birleştir' });
       await expect(sayfa).toBeVisible();
       await expect(sayfa.getByRole('list', { name: 'Şununla birleştir' }).getByRole('button')).toHaveCount(3);
@@ -162,6 +167,9 @@ for (const buyukYazi of [false, true]) {
     expect(s.komutlar).toEqual([]);
 
     // Sürükle-bırak: pay tutulunca ipucu birleştirmeyi söyler; hedef sol listedeki kardeş satırının tamamıdır.
+    // 3808: açık küçük kart kardeş payı örtebilir; boş tık yalnız kartı kapatır.
+    await page.locator('.tc-pyq-ust').first().click({ position: { x: 4, y: 4 } });
+    await expect(page.locator('.tc-pyq-pano[data-kip="kart"]')).toHaveCount(0);
     const kutu = await p3.boundingBox();
     if (!kutu) throw new Error('pay çubuğu yok');
     // Dar payın sol ucu sol bölmenin altında kalabilir: çubuğun sağ ucundan tutulur.
@@ -224,6 +232,8 @@ for (const buyukYazi of [false, true]) {
     const tz = kokpit.getByRole('region', { name: 'Tezgâhlar' });
     const t2 = tz.locator(`.tc-pyq-is[data-is="${ADIM}~2"]`);
     await t2.scrollIntoViewIfNeeded();
+    await page.mouse.click(2, 2);
+    await expect(page.locator('.tc-pyq-pano[data-kip="kart"]')).toHaveCount(0);
     const kt = await t2.boundingBox();
     const hedefSatir = tz.locator('[data-satir="M3"] .tc-pyq-alan').first();
     const ht = await hedefSatir.boundingBox();
@@ -247,6 +257,69 @@ for (const buyukYazi of [false, true]) {
     await expect(page.getByRole('menu').getByRole('group', { name: 'Şununla birleştir' }).getByRole('menuitem')).toHaveCount(1);
     await tahtaIcinde();
     await page.keyboard.press('Escape');
+    expect(ag.hatalar).toEqual([]);
+  });
+}
+
+// 3808: telefon alt sayfası 3 satırla başlar (bugün ekranın %70'i değil); kart açılınca seçili satır sayfanın üstünde görünür (örtülmez); "Ayrıntı" bugünkü boya
+// genişletir ve Birleştir ile Bölmeyi yönet orada durur; X, Ayrıntı, Böl, Birleştir ve Bölmeyi yönet dokunma hedefleri en az 44 px; büyük yazıda (%130) da
+// satırlar yatay taşmaz ve içerik 3 satırda kalır.
+for (const buyukYazi of [false, true]) {
+  test(`Kokpit 3808: telefonda alt sayfa 3 satırla başlar, seçili satırı örtmez; Ayrıntı ile genişler (Birleştir, Bölmeyi yönet); dokunma hedefleri 44 px${buyukYazi ? ' (büyük yazı)' : ''}`, async ({ page, ac, ag }, bilgi) => {
+    const proje = bilgi.project.name;
+    if (proje !== 'g360') return;
+    if (buyukYazi) await page.addInitScript(() => { document.addEventListener('DOMContentLoaded', () => { const st = document.createElement('style'); st.textContent = ':root{--yazi-xs:15.6px;--yazi-s:18.2px;--yazi-m:20.8px;--yazi-l:23.4px}'; document.head.append(st); }); });
+    await sunucu(page);
+    await page.clock.setSystemTime(new Date('2026-10-19T07:00:00+03:00'));
+    await ac('/plan/kokpit');
+    const kokpit = page.locator('.tc-pyq');
+    await expect(kokpit).toBeVisible({ timeout: 20_000 });
+    const karsilama = page.getByRole('button', { name: 'Başlayalım' });
+    if (await karsilama.isVisible()) await karsilama.click();
+    await kokpit.getByRole('group', { name: 'Görünüm' }).getByRole('button', { name: 'Tezgâhlar' }).click();
+    const satir = kokpit.locator('[data-liste-satir="S1.a1~2"]');
+    await satir.scrollIntoViewIfNeeded();
+    await satir.locator('button').first().click();
+    const sayfa = page.locator('.tc-pyq-pano[data-kip="sayfa"]');
+    await expect(sayfa).toBeVisible();
+    const boy = page.viewportSize()!.height;
+    const ad = `${proje}${buyukYazi ? '-yazi130' : ''}`;
+    const klasor = process.env['TMIV2_EKRAN_GORUNTU']?.trim();
+    const resim = async (adim: string): Promise<void> => { if (klasor) { await page.waitForTimeout(500); await page.screenshot({ path: `${klasor}/sayfa-${adim}-${ad}.png` }); } };
+    // 3 satır: küçük başlar; içerik sarılmaz ve taşmaz.
+    await expect(sayfa.locator('.tc-pyq-pano-sat')).toHaveCount(3);
+    await expect(sayfa.locator('dt')).toHaveCount(0);
+    const olc = await sayfa.evaluate((el) => {
+      const sat = [...el.querySelectorAll<HTMLElement>('.tc-pyq-pano-sat')];
+      const kesik = [...el.querySelectorAll<HTMLElement>('.tc-pyq-pano-sat *')].filter((e) => e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).overflow !== 'visible').length;
+      return { tasma: Math.max(...sat.map((r) => r.scrollWidth - r.clientWidth)), sira: new Set(sat.map((r) => Math.round(r.getBoundingClientRect().top))).size, genislik: el.scrollWidth - el.clientWidth, kesik };
+    });
+    // Normal yazıda hiçbir yazı kesilmez; büyük yazıda 360 px'e sığmayan ikincil yazı (süre · tezgâh · adet) üç noktayla kısalır ama satır taşmaz ve sarılmaz.
+    expect({ ...olc, kesik: buyukYazi ? 0 : olc.kesik }).toEqual({ tasma: 0, sira: 3, genislik: 0, kesik: 0 });
+    const kutu = (await sayfa.boundingBox())!;
+    expect(kutu.height).toBeLessThan(boy * 0.4);
+    // Seçili satır sayfanın üstünde görünür: örtülmez (kaydırma bitince).
+    await expect.poll(async () => { const r = await satir.boundingBox(), s = await sayfa.boundingBox(); return r !== null && s !== null && r.y + r.height <= s.y + 1 && r.y >= 0; }, { timeout: 5_000 }).toBe(true);
+    // Dokunma hedefleri en az 44 px.
+    for (const dugme of [sayfa.getByRole('button', { name: 'Adım bilgisini kapat' }), sayfa.getByRole('button', { name: 'Ayrıntı' }), sayfa.getByRole('button', { name: 'Böl', exact: true })]) {
+      const k = (await dugme.boundingBox())!;
+      expect(k.height).toBeGreaterThanOrEqual(44);
+      expect(k.width).toBeGreaterThanOrEqual(44);
+    }
+    expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
+    await resim('kucuk');
+    await sayfa.getByRole('button', { name: 'Ayrıntı' }).click();
+    await expect(sayfa.locator('dt').first()).toBeVisible();
+    const genis = (await sayfa.boundingBox())!;
+    expect(genis.height).toBeGreaterThan(kutu.height * 2);
+    expect(genis.height).toBeLessThanOrEqual(boy * 0.7 + 1);
+    for (const dugme of [sayfa.getByRole('button', { name: 'Birleştir' }), sayfa.getByRole('button', { name: 'Bölmeyi yönet' })]) {
+      await dugme.scrollIntoViewIfNeeded();
+      await expect(dugme).toBeVisible();
+      expect((await dugme.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    }
+    expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
+    await resim('genis');
     expect(ag.hatalar).toEqual([]);
   });
 }

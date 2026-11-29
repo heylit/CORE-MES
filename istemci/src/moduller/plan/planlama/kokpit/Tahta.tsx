@@ -691,11 +691,13 @@ export function Tahta(o: TahtaOzellikleri) {
     if (gr - gl < pay || gb - gt < pay) { el.hidden = true; return; }
     const satir = (cubuk.closest('.tc-pyq-satir') ?? cubuk).getBoundingClientRect();
     const sag = Math.min(kr.right, ekranEn) - pay, sol = listeSag + pay, en = el.offsetWidth, boy = el.offsetHeight;
+    // Kart Gantt alanına sığıyorsa sol tabloyu örtmez; sığmıyorsa (768) ekranın içinde kalır ve tablonun sağ kenarına biner.
+    const solX = sag - en >= sol ? Math.max(sol, Math.min(gl, sag - en)) : Math.max(pay, ekranEn - pay - en);
     const eksen = k.querySelector<HTMLElement>('.tc-pyq-eksen')?.offsetHeight ?? 0;
     const ust = Math.max(kr.top, gd.ust) + eksen + pay, alt = ekranBoy - pay;
     const altta = satir.bottom + 2, ustte = satir.top - 2 - boy;
     const y = altta + boy <= alt ? altta : ustte >= ust ? ustte : Math.max(gd.ust + pay, Math.min(altta, alt - boy));
-    el.style.setProperty('--x', `${String(Math.round(Math.max(sol, Math.min(gl, sag - en))))}px`);
+    el.style.setProperty('--x', `${String(Math.round(solX))}px`);
     el.style.setProperty('--y', `${String(Math.round(y))}px`);
   };
   // 3681: bölünmüş adımın özet satırının çubuğu yoktur; basınca paylar açılır ve tahta ilk payın çubuğuna kayar (kanca sırası için erken tanımlıdır).
@@ -738,7 +740,8 @@ export function Tahta(o: TahtaOzellikleri) {
     return new Map(m.tezgahlar.filter((t) => !t.fason).map((t) => [t.id, tezgahGunleri(cx, m, t.id, gec)]));
   }, [hucreli, cx, m]);
   // 3808: küçük kart ve kenar panosu. Seçili adım sürüklenmiyorsa ve menü, birleştirme ya da hücre kipi açık değilse gösterilir.
-  const panoIs = secIs !== null && !tasinan && !menu && !birles && !birlesOnay && !hucreli ? m.isler[secIs] : undefined;
+  // Bölme önizlemesi (salt okunur, 3792) sürerken kart açılmaz: onay çubuğu ve taslak çubuklar tahtanın işidir.
+  const panoIs = secIs !== null && !tasinan && !menu && !birles && !birlesOnay && !hucreli && !bolOn ? m.isler[secIs] : undefined;
   const panoEmir = panoIs ? emir.get(panoIs.job) : undefined;
   const kartAcik = panoIs !== undefined && panoEmir !== undefined && panoKapali !== panoIs.id && !kenar;
   // Sürükleme (ya da pay birleştirme) başlayınca kart kapanır; bırakınca yeniden açılmaz.
@@ -758,11 +761,11 @@ export function Tahta(o: TahtaOzellikleri) {
         return;
       }
       if (document.querySelector('.tc-pyq-ayrinti, [role="dialog"], [role="alertdialog"]')) return;
-      ev.stopPropagation(); sec(null, null);
+      ev.stopPropagation(); sec(null, null); secimiKaldir?.();
     };
     document.addEventListener('keydown', tus, true);
     return () => { document.removeEventListener('keydown', tus, true); };
-  }, [secIs, tasinan, menu, birles, birlesOnay, balon, onay, sec, kartAcik, kenar]);
+  }, [secIs, tasinan, menu, birles, birlesOnay, balon, onay, sec, secimiKaldir, kartAcik, kenar]);
   useEffect(() => {
     if (!kartAcik || secIs === null) return undefined;
     const bas = (ev: PointerEvent): void => { if (!(ev.target as Element | null)?.closest?.('.tc-pyq-pano, .tc-pyq-is, .tc-pyq-menu')) setPanoKapali(secIs); };
@@ -1075,7 +1078,7 @@ export function Tahta(o: TahtaOzellikleri) {
           ipucuGit();
           // Çubuğa yeniden basmak kartı yeniden açar, seçimi bırakmaz; klavyeyle (Enter) açılan kartın odağı kartın içine geçer.
           setPanoKapali(null);
-          klavyeAcildi.current = ev.detail === 0;
+          klavyeAcildi.current = ev.detail === 0 && !kenar;
           sec(x.job, adimKimligi(x));
         }}
         onDoubleClick={(ev) => { ev.preventDefault(); tut(x.id, (ev.clientX - ev.currentTarget.getBoundingClientRect().left) / px); }}

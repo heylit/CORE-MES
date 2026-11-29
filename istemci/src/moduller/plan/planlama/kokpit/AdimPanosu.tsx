@@ -26,6 +26,8 @@ export interface AdimPanosuOzellikleri {
 }
 
 const saatYaz = (zaman: (t: number) => string, t: number): string => zaman(t).slice(-5);
+// Küçük kartta hafta günü kısaltması yazılmaz ("20.10 Sal 08:00" -> "20.10 08:00"); çubuk ipucunda tam yazılır.
+const gunsuz = (z: string): string => z.replace(/ \p{L}{2,4} (?=\d)/u, ' ');
 
 // 3681: pano kısa kalsın (1280x800'de çubuğun üstüne binmesin); kalan paylar bölme penceresinde.
 const PANO_PAY = 2;
@@ -41,8 +43,10 @@ export function AdimPanosu({ kip, m, e, x, zaman, sayim, hedef, kapat, ayrintiAc
     if (kip !== 'sayfa' || !el) return;
     const boy = el.offsetHeight;
     bosluk.current?.style.setProperty('--sayfa-boy', `${String(boy)}px`);
-    const ara = (oz: string): HTMLElement | null => document.querySelector<HTMLElement>(`[${oz}="${adimAnahtari.replace(/["\\]/g, '\\$&')}"]`);
-    const satir = ara('data-adim-satiri') ?? ara('data-liste-satir') ?? [...document.querySelectorAll<HTMLElement>(`button[data-adim="${adimAnahtari.replace(/["\\]/g, '\\$&')}"]`)].find((b) => b.getAttribute('aria-pressed') === 'true') ?? null;
+    const tirnak = (v: string): string => v.replace(/["\\]/g, '\\$&');
+    const ara = (oz: string, id: string): HTMLElement | null => document.querySelector<HTMLElement>(`[${oz}="${tirnak(id)}"]`);
+    // Önce basılan payın (ya da adımın) satırı, yoksa adımın satırı aranır.
+    const satir = [x.id, adimAnahtari].map((id) => ara('data-adim-satiri', id) ?? ara('data-liste-satir', id) ?? [...document.querySelectorAll<HTMLElement>(`button[data-adim="${tirnak(id)}"]`)].find((b) => b.getAttribute('aria-pressed') === 'true') ?? null).find((r) => r !== null) ?? null;
     if (!satir || boy === 0) return;
     const r = satir.getBoundingClientRect(), s = el.getBoundingClientRect(), pay = 8;
     if (r.height === 0) return;
@@ -51,7 +55,7 @@ export function AdimPanosu({ kip, m, e, x, zaman, sayim, hedef, kapat, ayrintiAc
     let kap: HTMLElement | null = satir.parentElement;
     while (kap && kap !== document.body && !(/(auto|scroll)/.test(getComputedStyle(kap).overflowY) && kap.scrollHeight > kap.clientHeight)) kap = kap.parentElement;
     if (kap && kap !== document.body) kap.scrollBy({ top: dy }); else window.scrollBy({ top: dy });
-  }, [kip, adimAnahtari, genis]);
+  }, [kip, x.id, adimAnahtari, genis]);
   // 3681: telefon alt sayfasına pay kimliği (S2.a1~2) gelir; paylar ve bölme kaydı adımın kimliğiyle okunur.
   const adimId = adimKimligi(x);
   const surukle = kip === 'surukle' && hedef !== undefined;
@@ -82,7 +86,7 @@ export function AdimPanosu({ kip, m, e, x, zaman, sayim, hedef, kapat, ayrintiAc
           </div>
           <div className="tc-pyq-pano-sat" data-pano="zaman">
             <Simge ad="clock" boyut="k" />
-            <span>{zaman(x.S)} – {saatYaz(zaman, x.C)}</span>
+            <span>{gunsuz(zaman(x.S))} – {saatYaz(zaman, x.C)}</span>
             <small>{sureYaz(x.C - x.S)} · {kod(x.m)} · {e.adet} adet</small>
           </div>
           <div className="tc-pyq-pano-sat" data-pano="ilerleme">
