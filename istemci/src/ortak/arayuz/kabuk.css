@@ -337,7 +337,12 @@
   }
   .tc-kabuk-baslik {
     order: 0; flex: 1 1 auto; padding: 0 var(--b-1);
-    display: block; font-size: var(--yazi-m); line-height: 1.15; text-overflow: clip;
+    display: block; font-size: var(--yazi-m); line-height: 1.15; text-overflow: clip; overflow-wrap: normal;
+  }
+  /* Geri görünürken altı simge başlığa ~58 px bırakır ve ad kelime ortasından bölünürdü; sayfanın kendi başlığı hemen altındadır.
+     2137-2 c'deki gibi başlık gözden kalkar, ekran okuyucu için yerinde kalır. */
+  .tc-kabuk-ust:has(> .tc-kabuk-gezi > .tc-kabuk-tema:not(:disabled):not(.tc-kabuk-ileri)) > .tc-kabuk-baslik {
+    position: absolute; inline-size: 1px; block-size: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap;
   }
   .tc-kabuk-ust > .tc-arama { margin-inline-start: 0; }
   .tc-kabuk-gezi > .tc-kabuk-tema:disabled { display: none; }
