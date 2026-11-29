@@ -1453,6 +1453,13 @@ export function sahneHatasi(
   return null;
 }
 
+// 3846 1b: taslak talimat düzenleyicisinden sahnesiz kaydedilince sahne korunur; adım azaldıysa artık olmayan adımların hareketi düşer.
+// Hiç adım kalmazsa sahne yoktur (null).
+export function taslakSahnesiKirp<T extends { adimlar: readonly { sira: number }[] }>(sahne: T, adimSayisi: number): T | null {
+  const adimlar = sahne.adimlar.filter((a) => a.sira <= adimSayisi);
+  return adimlar.length === 0 ? null : { ...sahne, adimlar };
+}
+
 // 3296 (Risk N2): tek emir açılışında revizyonun rotası emrin türünün rotası olmalı; rota formda elle seçildiyse türden bağımsızdır.
 export const turunRotasiDegilIletisi = (turAdi: string, turRotasi: string): string =>
   `${turAdi} emri ${turRotasi} rotasıyla açılır; başka rotayla açmak için formda Rota alanından seçin.`;

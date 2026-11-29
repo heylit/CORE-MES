@@ -490,8 +490,10 @@ export const talimatlarCevabi = z.object({
   surumler: z.array(z.object({
     surum: z.number().int(), metin: z.string(), yazan: adliKayit, yazma: zaman, adimli: z.boolean(), adimlar: z.array(talimatAdimiSemasi), koken: talimatKokeni,
   })),
+  // sahne (3846 1b): taslakla birlikte kaydedilen 3B sahne; yayınlanınca yeni sürümün ilk sahnesi olur. Sahnesiz taslakta alan yoktur.
   taslak: z.object({
     surum: KIMLIK, tabanSurum: KIMLIK.nullable(), yazan: adliKayit, yazma: zaman, adimlar: z.array(talimatAdimiSemasi), koken: talimatKokeni,
+    sahne: z.lazy(() => taslakSahnesiSemasi).optional(),
   }).nullable(),
 });
 
@@ -499,6 +501,8 @@ export const talimatlarCevabi = z.object({
 // kaynakSablon (2588 a): verilmezse taslağın kökeni korunur (yeni taslakta dayanılan yayın sürümünden devralınır), null kökeni kaldırır.
 export const talimatTaslakKaydetGovdesi = z.object({
   opNo: KIMLIK, ...REVIZYON_SECIMI, okunanSurum: KIMLIK.nullable(), taslakSurum: KIMLIK.nullable(), adimlar: talimatAdimlari, kaynakSablon: kaynakSablonGirdisi.nullable().optional(),
+  // sahne (3846 1b): verilmezse taslağın sahnesi korunur (silinen adımların hareketi düşer), null sahneyi kaldırır.
+  sahne: z.lazy(() => taslakSahnesiSemasi).nullable().optional(),
 });
 export const talimatTaslakKomutGovdesi = z.object({ opNo: KIMLIK, ...REVIZYON_SECIMI, taslakSurum: KIMLIK });
 
@@ -1095,6 +1099,9 @@ export const sahneHareketiSemasi = z.object({
   kamera: sahneKamerasi.nullable(),
 }).strict();
 export const sahneAdimiSemasi = z.object({ sira: KIMLIK, hareket: sahneHareketiSemasi }).strict();
+// Taslağın sahnesi (3846 1b): adımlar taslak adımlarının sırasına bağlıdır; model yayındaki 3B model revizyonudur.
+export const taslakSahnesiSemasi = z.object({ modelRevizyonId: KIMLIK, adimlar: z.array(sahneAdimiSemasi).max(SAHNE_SINIRI.adim) }).strict();
+export type TaslakSahnesi = z.infer<typeof taslakSahnesiSemasi>;
 export const talimatSahnesiKaydetGovdesi = z.object({
   opNo: KIMLIK, ...REVIZYON_SECIMI, talimatSurum: KIMLIK, okunanSahneSurum: KIMLIK.nullable(), modelRevizyonId: KIMLIK,
   adimlar: z.array(sahneAdimiSemasi).max(SAHNE_SINIRI.adim),

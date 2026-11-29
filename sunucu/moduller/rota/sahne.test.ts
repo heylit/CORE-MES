@@ -6,14 +6,14 @@ import { testVeritabaniKur } from '#cekirdek/test-vt.ts';
 import type { TestVeritabani } from '#cekirdek/test-vt.ts';
 import { uygulamaKur } from '#cekirdek/uygulama.ts';
 import { ISTEK_KIMLIGI_BASLIGI } from '#paylasilan/istek-kimligi.ts';
-import type { AdimGirdisi, KomutCevabi, SahneAdimi, SeceneklerCevabi, TalimatAdimiGirdisi, TalimatSahneleriCevabi } from '#paylasilan/sozlesme/rota.ts';
+import type { AdimGirdisi, KomutCevabi, SahneAdimi, SeceneklerCevabi, TalimatAdimiGirdisi, TalimatlarCevabi, TalimatSahneleriCevabi } from '#paylasilan/sozlesme/rota.ts';
 import { talimatSahnesiKaydetGovdesi } from '#paylasilan/sozlesme/rota.ts';
 import { denetimYaz } from '../denetim/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
 import { talimatSahnesi } from './disari.ts';
-import { sahneHatasi } from './kurallar.ts';
+import { sahneHatasi, taslakSahnesiKirp } from './kurallar.ts';
 
 const PAROLA = 'dogru-parola-1';
 
@@ -37,6 +37,12 @@ describe('RT-90, RT-91: sahne kuralları (saf)', () => {
     assert.equal(sahneHatasi([{ sira: 1, hareket: hareket([0], { kaymalar: [] }) }], 1), null);
     assert.match(sahneHatasi([{ sira: 1, hareket: hareket([0], { kaymalar: [k(2)] }) }], 1) ?? '', /3\. parça 1\. adımda girmiyor/);
     assert.match(sahneHatasi([{ sira: 1, hareket: hareket([0], { kaymalar: [k(0), k(0)] }) }], 1) ?? '', /kayması iki kez/);
+  });
+  test('3846 1b: taslak sahnesiz kaydedilince kalmayan adımların hareketi düşer; hiç adım kalmazsa sahne yoktur', () => {
+    const sahne = { modelRevizyonId: 7, adimlar: [{ sira: 1, hareket: hareket([0]) }, { sira: 3, hareket: hareket([1]) }] };
+    assert.deepEqual(taslakSahnesiKirp(sahne, 3), sahne);
+    assert.deepEqual(taslakSahnesiKirp(sahne, 2), { modelRevizyonId: 7, adimlar: [{ sira: 1, hareket: hareket([0]) }] });
+    assert.equal(taslakSahnesiKirp({ modelRevizyonId: 7, adimlar: [{ sira: 3, hareket: hareket([1]) }] }, 2), null);
   });
   test('sözleşme (3846): kayma sınırı mesafe sınırıdır, bilinmeyen alan reddedilir; kaymasız eski sahne geçerli', () => {
     const govde = (h: Partial<SahneAdimi['hareket']>) => ({ opNo: 10, talimatSurum: 1, okunanSahneSurum: null, modelRevizyonId: 7, adimlar: [{ sira: 1, hareket: hareket([0], h) }] });
@@ -251,6 +257,60 @@ describe('talimatın 3B sahnesi (gerçek PostgreSQL, 3209 a)', () => {
     const s = await vt().tx((db) => talimatSahnesi(db, urun, 10, 1));
     assert.deepEqual(s?.adimlar.find((a) => a.sira === 1)?.hareket.kaymalar, [{ parca: 1, x: -12.5, y: 0, z: 40 }]);
     assert.equal(s?.adimlar.find((a) => a.sira === 2)?.hareket.kaymalar, undefined);
+  });
+
+  /* ---------------- 3846 1b: taslağın sahnesi (tek kayıt) ---------------- */
+  const taslakUrl = (urun: number) => `/rota/urunler/${urun}/talimat-taslak-kaydet`;
+  const talimatlarUrl = (urun: number) => `/rota/urunler/${urun}/talimatlar/10`;
+  const taslakGovdesi = (p: Record<string, unknown> = {}) => ({
+    opNo: 10, okunanSurum: 1, taslakSurum: null, adimlar: ['Tabanı koy', 'Gövdeyi oturt', 'Cıvataları sık'].map(talimatAdimi), ...p,
+  });
+  const taslakSahnesi = (p: Record<string, unknown> = {}) => ({
+    modelRevizyonId: model[0], adimlar: [{ sira: 1, hareket: hareket([0]) }, { sira: 3, hareket: hareket([1, 2], { kaymalar: [{ parca: 2, x: 5, y: 0, z: 30 }] }) }], ...p,
+  });
+
+  test('3846 1b: sahne taslakla kaydedilir; sahnesiz kayıt korur ve silinen adımın hareketini düşürür, null kaldırır', async () => {
+    const urun = await montaj();
+    let t = (await tamam<TalimatlarCevabi>(c.planlama, 'POST', taslakUrl(urun), taslakGovdesi({ sahne: taslakSahnesi() }))).taslak;
+    assert.deepEqual(t?.sahne, taslakSahnesi());
+    t = (await tamam<TalimatlarCevabi>(c.planlama, 'POST', taslakUrl(urun), taslakGovdesi({ taslakSurum: t?.surum }))).taslak;
+    assert.deepEqual(t?.sahne, taslakSahnesi(), 'sahne verilmeyen kayıt sahneyi korur');
+    t = (await tamam<TalimatlarCevabi>(c.planlama, 'GET', talimatlarUrl(urun))).taslak;
+    assert.deepEqual(t?.sahne, taslakSahnesi(), 'okuma da sahneyi verir');
+    t = (await tamam<TalimatlarCevabi>(c.planlama, 'POST', taslakUrl(urun), taslakGovdesi({ taslakSurum: t?.surum, adimlar: ['Tabanı koy', 'Gövdeyi oturt'].map(talimatAdimi) }))).taslak;
+    assert.deepEqual(t?.sahne, taslakSahnesi({ adimlar: [{ sira: 1, hareket: hareket([0]) }] }));
+    t = (await tamam<TalimatlarCevabi>(c.planlama, 'POST', taslakUrl(urun), taslakGovdesi({ taslakSurum: t?.surum, sahne: null }))).taslak;
+    assert.equal(t?.sahne, undefined);
+    assert.equal(t && 'sahne' in t, false);
+  });
+
+  test('3846 1b: taslak sahnesi taslağın adımlarıyla ve ürünün modeliyle denetlenir', async () => {
+    const urun = await montaj();
+    const kendi = model[0];
+    await montaj();
+    const baskaModel = model[0];
+    const ks = (p: Record<string, unknown> = {}) => taslakSahnesi({ modelRevizyonId: kendi, ...p });
+    await red(c.planlama, taslakUrl(urun), taslakGovdesi({ adimlar: ['Tabanı koy', 'Gövdeyi oturt'].map(talimatAdimi), sahne: ks() }), 400, /2 adımı var; 3\. adıma/);
+    await red(c.planlama, taslakUrl(urun), taslakGovdesi({ sahne: ks({ adimlar: [{ sira: 1, hareket: hareket([0]) }, { sira: 2, hareket: hareket([0]) }] }) }), 400, /1\. parça hem 1\. hem 2\./);
+    await red(c.planlama, taslakUrl(urun), taslakGovdesi({ sahne: ks({ modelRevizyonId: baskaModel }) }), 400, /yayındaki modeli değil/);
+    await red(c.planlama, taslakUrl(urun), taslakGovdesi({ sahne: { ...ks(), fazla: 1 } }), 400);
+    const t = (await tamam<TalimatlarCevabi>(c.planlama, 'GET', talimatlarUrl(urun))).taslak;
+    assert.equal(t, null, 'reddedilen kayıt taslak açmaz');
+  });
+
+  test('3846 1b: yayın taslağın sahnesini yeni sürümün ilk sahne sürümü yazar; sahnesiz taslak sahne yazmaz', async () => {
+    const urun = await montaj();
+    const t = (await tamam<TalimatlarCevabi>(c.planlama, 'POST', taslakUrl(urun), taslakGovdesi({ sahne: taslakSahnesi() }))).taslak;
+    const l = await tamam<TalimatlarCevabi>(c.planlama, 'POST', `/rota/urunler/${urun}/talimat-yayinla`, { opNo: 10, taslakSurum: t?.surum });
+    assert.deepEqual([l.taslak, l.surumler[0]?.surum], [null, 2]);
+    const s = await vt().tx((db) => talimatSahnesi(db, urun, 10, 2));
+    assert.deepEqual([s?.sahneSurum, s?.modelRevizyonId, s?.adimlar], [1, model[0], taslakSahnesi().adimlar]);
+    assert.equal(await vt().tx((db) => talimatSahnesi(db, urun, 10, 1)), null, 'eski sürüme sahne yazılmaz');
+
+    const t2 = (await tamam<TalimatlarCevabi>(c.planlama, 'POST', taslakUrl(urun), taslakGovdesi({ okunanSurum: 2 }))).taslak;
+    assert.equal(t2?.sahne, undefined);
+    await tamam(c.planlama, 'POST', `/rota/urunler/${urun}/talimat-yayinla`, { opNo: 10, taslakSurum: t2?.surum });
+    assert.equal(await vt().tx((db) => talimatSahnesi(db, urun, 10, 3)), null);
   });
 
   test('aynı istek kimliği ikinci sahne sürümü açmaz (tekrar koruması)', async () => {
