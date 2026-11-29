@@ -10,7 +10,8 @@ import { StudyoHatasi } from './kurallar.ts';
 import { gorunusOku, resimAc, resmiCiz, tuvaldenDosya, type AcikResim } from './resim-tuval.ts';
 import { studyoHataIletisi } from './veri.ts';
 
-// Talimat resmi düzenleyicisi (3846 dilim 2, stüdyonun Resim sekmesi). Kaynak: dosya, telefon kamerası, 3B sahne ya da adımdaki resim.
+// Talimat resmi düzenleyicisi (3846 dilim 2, stüdyonun Resim sekmesi). Kaynak: dosya, telefon kamerası, 3B sahne, adımdaki resim ya da
+// Teknik resim sekmesinde seçilen bölge (ilkKaynak; sekme açılınca bir kez alınır).
 // Asıl dosya değişmez: düzenlenen kopya yeni resim olarak taslağın adımına eklenir, kayıt "Taslağı kaydet" iledir.
 
 type Arac = 'kirp' | IsaretTuru;
@@ -37,12 +38,14 @@ interface Ozellikler {
   sahneNedeni: string | null;
   ekle: (blob: Blob, ad: string) => Promise<string>;
   asiliKaldir: (ozet: string) => void;
+  ilkKaynak?: { resim: AcikResim; ad: string } | null;
+  ilkKaynakAlindi?: () => void;
 }
 
 const adSade = (ad: string) => ad.replace(/\.[a-z0-9]+$/i, '').slice(0, 100);
 
-export function ResimDuzenleyici({ adimlar, adimNo, adimSec, kapali, sahneResmi, sahneNedeni, ekle, asiliKaldir }: Ozellikler) {
-  const [kaynak, kaynakYaz] = useState<Kaynak | null>(null);
+export function ResimDuzenleyici({ adimlar, adimNo, adimSec, kapali, sahneResmi, sahneNedeni, ekle, asiliKaldir, ilkKaynak = null, ilkKaynakAlindi }: Ozellikler) {
+  const [kaynak, kaynakYaz] = useState<Kaynak | null>(() => (ilkKaynak === null ? null : { ...ilkKaynak, ozet: null }));
   const [durum, durumYaz] = useState<DuzenDurumu>(BOS_DURUM);
   const [gecmis, gecmisYaz] = useState<DuzenDurumu[]>([]);
   const [arac, aracYaz] = useState<Arac>('ok');
@@ -55,6 +58,8 @@ export function ResimDuzenleyici({ adimlar, adimNo, adimSec, kapali, sahneResmi,
   // Adımdaki resimden kopya eklenince asıl resim adımda kalır; gizleme için düzenlendiyse kaldırılması önerilir.
   const [asil, asilYaz] = useState<{ ozet: string; ad: string } | null>(null);
   const tuval = useRef<HTMLCanvasElement>(null);
+  // Teknik resim bölgesi bir kez açılır; sekme yeniden açılınca aynı bölge yeniden gelmesin.
+  useEffect(() => { if (ilkKaynak !== null) ilkKaynakAlindi?.(); }, []);
   const adim = adimlar[adimNo];
   const resimler = adim?.medya.filter((m) => m.tur === 'resim') ?? [];
   const medyaSayisi = adim?.medya.length ?? 0;

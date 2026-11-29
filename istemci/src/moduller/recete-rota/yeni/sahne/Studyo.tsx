@@ -14,6 +14,8 @@ import { adimlariYenidenSirala, donguSuresi, hareketYaz, kaydedilecekler, kaymaE
 import { KOMUT_ORNEKLERI, kaymaSonucu, komutCoz, parcaAdlari, secimParcalari } from './komut.ts';
 import { anahtarlar as sahneAnahtarlari, studyoHataIletisi, useModelDosyasi, useSahneler, useUrunModelleri } from './veri.ts';
 import { ResimDuzenleyici } from './ResimDuzenleyici.tsx';
+import type { AcikResim } from './resim-tuval.ts';
+import { TeknikResimSekmesi } from './TeknikResim.tsx';
 import { VideoDuzenleyici } from './VideoDuzenleyici.tsx';
 import { medyaEkle, tuvalKaydet, tuvalResmi, videoDesteklenirMi } from './video.ts';
 import './sahne.css';
@@ -83,7 +85,12 @@ function StudyoGovdesi({
   const { bildir } = useBildirim();
   const [taslakAdimlari, taslakAdimlariYaz] = useState<AdimTaslagi[]>(() => ilkTalimatAdimlari.map(taslagaCevir));
   const [taslakSurum, taslakSurumYaz] = useState(ilkTaslakSurum);
-  const [sekme, sekmeYaz] = useState<'3b' | 'resim' | 'video' | 'metin'>('3b');
+  const [sekme, sekmeYaz] = useState<'3b' | 'resim' | 'teknik' | 'video' | 'metin'>('3b');
+  // Teknik resim sekmesinde seçilen bölge Resim sekmesinde açılır (düzenleyici açılınca bir kez alır).
+  const [teknikBolge, teknikBolgeYaz] = useState<{ resim: AcikResim; ad: string } | null>(null);
+  // Teknik resim sekmesi ilk açılışta kurulur, sonra gizlenip kalır: Resim'e geçip dönünce belge, sayfa ve yakınlık korunur.
+  const [teknikKuruldu, teknikKurulduYaz] = useState(false);
+  useEffect(() => { if (sekme === 'teknik') teknikKurulduYaz(true); }, [sekme]);
   const [kayitAni, kayitAniYaz] = useState<string | null>(null);
   const [metinUyari, metinUyariYaz] = useState<string | null>(null);
   const talimatSiralari = useMemo(() => taslakAdimlari.map((_, i) => i + 1), [taslakAdimlari]);
@@ -394,6 +401,9 @@ function StudyoGovdesi({
         <button type="button" role="tab" id="tc-sh-sekme-resim" aria-controls="tc-sh-bolum-resim" aria-selected={sekme === 'resim'} onClick={() => { sekmeYaz('resim'); }}>
           <Simge ad="camera" boyut="k" />Resim
         </button>
+        <button type="button" role="tab" id="tc-sh-sekme-teknik" aria-controls="tc-sh-bolum-teknik" aria-selected={sekme === 'teknik'} onClick={() => { sekmeYaz('teknik'); }}>
+          <Simge ad="ruler" boyut="k" />Teknik<span className="tc-sh-uzun"> resim</span>
+        </button>
         <button type="button" role="tab" id="tc-sh-sekme-video" aria-controls="tc-sh-bolum-video" aria-selected={sekme === 'video'} onClick={() => { sekmeYaz('video'); }}>
           <Simge ad="play" boyut="k" />Video
         </button>
@@ -407,7 +417,13 @@ function StudyoGovdesi({
           <ResimDuzenleyici adimlar={taslakAdimlari} adimNo={adimNo} adimSec={(i) => { const s = talimatSiralari[i]; if (s !== undefined) aktifYaz(s); }} kapali={!yazabilir}
             sahneResmi={resimNedeni === null ? sahneResmi : null} sahneNedeni={resimNedeni}
             ekle={(blob, ad) => medyaKoy(blob, ad, 'resim')}
-            asiliKaldir={asiliKaldir} />
+            asiliKaldir={asiliKaldir} ilkKaynak={teknikBolge} ilkKaynakAlindi={() => { teknikBolgeYaz(null); }} />
+        </div>
+      )}
+
+      {(sekme === 'teknik' || teknikKuruldu) && (
+        <div className="tc-sh-metin" role="tabpanel" id="tc-sh-bolum-teknik" aria-labelledby="tc-sh-sekme-teknik" hidden={sekme !== 'teknik'}>
+          <TeknikResimSekmesi urunId={urunId} kapali={!yazabilir} ac={(r, ad) => { teknikBolgeYaz({ resim: r, ad }); sekmeYaz('resim'); }} />
         </div>
       )}
 
