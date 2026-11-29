@@ -204,6 +204,13 @@ test.describe('M2 katalog', () => {
     await expect(page.getByRole('menuitem', { name: "Etiket Merkezi'nde bas" })).toBeVisible();
     await page.keyboard.press('Escape');
     await tasmaz(page);
+    // İçerik ekran ya da menü kenarına yapışmaz: başlık ve düğmeler sayfa kutusunun içinde, iki yanda boşluk kalır.
+    const kenar = await sayfa.evaluate((e) => {
+      const s = getComputedStyle(e);
+      return { sol: parseFloat(s.paddingLeft), sag: parseFloat(s.paddingRight) };
+    });
+    expect(kenar.sol, 'sol boşluk').toBeGreaterThan(0);
+    expect(kenar.sag, 'sağ boşluk').toBeGreaterThan(0);
     await sayfa.getByRole('tab', { name: 'Stok' }).click();
     await expect(page).toHaveURL(/[?&]sekme=stok/);
     await expect(sayfa.getByRole('tabpanel', { name: 'Stok' })).toBeVisible();
