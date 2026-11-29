@@ -20,6 +20,15 @@ test.describe('fare', () => {
     expect(ag.hatalar).toEqual([]);
   });
 
+  test('modül araç düğmeleri de ortak düğme boyundadır', async ({ page, ag, ac }, bilgi) => {
+    test.skip(bilgi.project.name !== 'g1280', 'fare ölçüsü masaüstünde sınanır');
+    await ac('/malzemeler');
+    const birim = page.getByRole('group', { name: 'Birim sistemi' }).getByRole('button');
+    await expect(birim.first()).toBeVisible();
+    for (const d of await birim.all()) expect(await boy(d)).toBeGreaterThanOrEqual(32);
+    expect(ag.hatalar).toEqual([]);
+  });
+
   test.describe('Üretim Terminali', () => {
     test.use({ hesap: 'ornek.operator1' });
     test('masaüstünde de terminal düğmeleri dokunma ölçüsünde kalır', async ({ page, ag, ac }, bilgi) => {

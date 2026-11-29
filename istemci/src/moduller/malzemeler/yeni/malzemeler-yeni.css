@@ -22,7 +22,7 @@
 .tc-myeni-ust-aciklama { margin: var(--b-2) 0 0; color: var(--muted); max-width: 52ch; }
 .tc-myeni-araclar { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--b-1); }
 .tc-myeni-araclar button {
-  min-block-size: var(--isaret-boy); padding: 0 var(--b-3); font: inherit; font-size: var(--yazi-xs); color: var(--muted);
+  min-block-size: var(--dugme-boy); padding: 0 var(--b-3); font: inherit; font-size: var(--yazi-xs); color: var(--muted);
   background: transparent; border: thin solid var(--edge); border-radius: var(--yari-tam); cursor: pointer;
 }
 .tc-myeni-araclar button:hover { color: var(--ink); border-color: var(--ink); }

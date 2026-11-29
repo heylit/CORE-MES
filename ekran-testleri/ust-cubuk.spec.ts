@@ -128,3 +128,23 @@ test.describe('sade üst çubuk', () => {
     await expect(page.getByRole('dialog', { name: 'Ziyaretçilerim' })).toBeVisible();
   });
 });
+
+// 3865: telefonda Geri görünürken altı simge başlığa ~58 px bırakıyordu ve ad kelime ortasından bölünüyordu. Başlık gözden kalkar
+// (sayfanın kendi başlığı altındadır), ekran okuyucu için yerinde kalır; düğmeler yerinde ve üst üste binmez.
+test('360 genişlikte Geri görünürken üst çubuk başlığı gözden kalkar, ekran okuyucuda kalır', async ({ page, ac }, bilgi) => {
+  test.skip(bilgi.project.name !== 'g1280', 'genişliği test kurar');
+  await page.setViewportSize({ width: 360, height: 800 });
+  await ac('/malzemeler');
+  const baslik = page.locator('h1.tc-kabuk-baslik');
+  await expect(baslik).toHaveText('Malzeme Kataloğu');
+  expect((await baslik.boundingBox())?.width ?? 0, 'Geri yokken başlık görünür').toBeGreaterThan(40);
+  await page.getByRole('searchbox', { name: 'Katalogda ara' }).fill('ORNEK Yuvarlak');
+  await page.getByText('ORNEK Yuvarlak çubuk Ø50').first().click();
+  await expect(page.getByRole('region', { name: 'Malzeme sayfası' })).toBeVisible();
+  await expect(page.locator('.tc-kabuk-gezi > .tc-kabuk-tema:not(.tc-kabuk-ileri)')).toBeVisible();
+  await expect(async () => {
+    expect((await baslik.boundingBox())?.width ?? 0, 'Geri varken başlık gözden kalkar').toBeLessThanOrEqual(1);
+  }).toPass({ timeout: 5_000 });
+  await expect(page.getByRole('heading', { level: 1, name: 'Malzeme Kataloğu' })).toBeAttached();
+  expect(await ustCubukCakisanlar(page), 'üst çubukta üst üste binen düğmeler').toEqual([]);
+});
