@@ -230,22 +230,25 @@ export function olayEkle(deger: unknown, olay: AtolyeOlayi, k: KomutKisisi): Kom
 
 // 3920: tezgâh o gün o vardiyada zaten çalışıyorsa (motorun takvimi, engine.js tezgâh penceresi) ek mesai normal vardiyaya yazılmış olur.
 // Gün tezgâhın iş merkezi haftasından (hafta), yoksa atölyenin çalışma günlerinden; tatil kapalıdır. Kişinin el tezgâhı (kisi-) yalnız kendi
-// vardiyasında, makine tezgâhı "Tezgâhın kendi vardiyası" kısıtı açıksa yalnız kendi listesinde çalışır.
+// vardiyasında, makine tezgâhı "Tezgâhın kendi vardiyası" kısıtı açıksa yalnız kendi listesinde çalışır. Kısıt kapalıysa motorun gevşetmesi
+// izlenir (girdi.js GEVSEK): 'tatil' kapalıyken tatil çalışılır, 'calismaGunu' kapalıyken haftası olmayan tezgâh her gün bütün vardiyalarda.
 const HAFTA_GUNU = ['paz', 'pzt', 'sal', 'car', 'per', 'cum', 'cmt'] as const;
 function normalVardiyadaMi(c: Nesne, D: Nesne, g: { tezgah: string; gun: number; vardiya: string }): boolean {
   const t = dizi(D.tezgahlar).find((x): x is Nesne => nesne(x) && String(x.id) === g.tezgah);
   const meta = nesne(D.meta) ? D.meta : {};
   const bas = typeof meta.baslangic === 'string' ? Date.parse(`${meta.baslangic.slice(0, 10)}T00:00:00Z`) : Number.NaN;
   if (t === undefined || !Number.isFinite(bas)) return false;
+  const kapali = dizi(c.kapali).map(String);
   const gun = new Date(bas + g.gun * 86_400_000);
-  if (dizi(D.tatiller).some((x) => typeof x === 'string' && x.slice(0, 10) === gun.toISOString().slice(0, 10))) return false;
+  if (!kapali.includes('tatil') && dizi(D.tatiller).some((x) => typeof x === 'string' && x.slice(0, 10) === gun.toISOString().slice(0, 10))) return false;
   const anahtar = HAFTA_GUNU[gun.getUTCDay()]!;
-  const kaynak = nesne(t.hafta) ? t.hafta : nesne(D.calismaGunleri) ? D.calismaGunleri : {};
-  if (!dizi(kaynak[anahtar]).map(String).includes(g.vardiya)) return false;
+  const cg = nesne(D.calismaGunleri) ? D.calismaGunleri : {};
+  const acik = nesne(t.hafta) ? dizi(t.hafta[anahtar]) : kapali.includes('calismaGunu') ? Object.values(cg).flatMap(dizi) : dizi(cg[anahtar]);
+  if (!acik.map(String).includes(g.vardiya)) return false;
   const kisi = g.tezgah.startsWith('kisi-');
   const kendi = dizi(t.vardiyalar).map(String);
   if (kisi) return kendi.includes(g.vardiya);
-  const kisitAcik = !dizi(c.kapali).map(String).includes('tvardiya');
+  const kisitAcik = !kapali.includes('tvardiya');
   return !kisitAcik || kendi.length === 0 || kendi.includes(g.vardiya);
 }
 

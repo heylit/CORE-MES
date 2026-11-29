@@ -190,6 +190,10 @@ describe('atölye komutlarının kuralı', () => {
     assert.ok('deger' in ekMesaiEkle(planli({ D: D2 }), { tezgah: 'T1', gun: 1, vardiya: 'V2' }, KISI), 'kısıt açıkken makine yalnız kendi vardiyasında');
     assert.ok('deger' in ekMesaiEkle(c, { tezgah: 'kisi-7', gun: 2, vardiya: 'V1' }, KISI), 'tatil günü ek mesaidir');
     assert.ok('deger' in ekMesaiEkle(c, { tezgah: 'kisi-7', gun: 6, vardiya: 'V1' }, KISI), 'pazar kapalıdır');
+    // Risk R1: kapalı kısıt motorun gevşetmesini izler; 'tatil' kapalıyken tatil, 'calismaGunu' kapalıyken pazar çalışılır.
+    assert.equal((hata(ekMesaiEkle(planli({ D: D2, kapali: ['tatil'] }), { tezgah: 'T1', gun: 2, vardiya: 'V1' }, KISI)) as { alan: string }).alan, 'vardiya', 'tatil kısıtı kapalıyken tatil normal gündür');
+    assert.equal((hata(ekMesaiEkle(planli({ D: D2, kapali: ['calismaGunu'] }), { tezgah: 'T1', gun: 6, vardiya: 'V1' }, KISI)) as { alan: string }).alan, 'vardiya', 'çalışma günü kısıtı kapalıyken pazar açıktır');
+    assert.ok('deger' in ekMesaiEkle(planli({ D: { ...D2, tezgahlar: [{ id: 'T1', grup: 'TOR', vardiyalar: ['V1'], hafta: { paz: [] } }] }, kapali: ['calismaGunu'] }), { tezgah: 'T1', gun: 6, vardiya: 'V1' }, KISI), 'iş merkezi haftası gevşemez');
   });
 
   test('değişiklik izi sınırı korunur', () => {

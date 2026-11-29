@@ -325,4 +325,9 @@ describe('ek mesai normal vardiyaya yazılmaz (3920)', () => {
     expect(normalVardiyadaMi(kur(['tvardiya']), 'T1', 0, 'V1')).toBe(true);
     expect(normalVardiyadaMi(kur(), 'T9', 0, 'V1')).toBe(false);
   });
+  it('Risk R1: tatil kısıtı kapalıyken tatil, çalışma günü kısıtı kapalıyken hafta sonu normal gündür', () => {
+    expect(normalVardiyadaMi(kur(['tatil']), 'T1', 2, 'V1')).toBe(true);
+    expect(normalVardiyadaMi(kur(['calismaGunu']), 'T1', 5, 'V1')).toBe(true);
+    expect(normalVardiyadaMi(kur(['calismaGunu']), 'T1', 5, 'V2')).toBe(false);
+  });
 });
