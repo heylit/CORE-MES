@@ -33,7 +33,7 @@ export function IstasyonTablosu({ karolar, simdi }: { karolar: readonly PanoKaro
   const sutunlar: Sutun<PanoKarosu>[] = [
     {
       anahtar: 'istasyon', baslik: 'İstasyon', sabit: 'sol', kirilmaz: true, csv: (k) => `${k.s.id} ${k.s.name}`,
-      hucre: (k) => <span className="tc-ay3-ist"><b className="mono">{k.s.id}</b><small>{k.s.name}</small></span>,
+      hucre: (k) => <span className="tc-ay3-ist"><b className="mono">{k.s.id}</b><small title={k.s.name}>{k.s.name}</small></span>,
     },
     { anahtar: 'durum', baslik: 'Durum', kirilmaz: true, csv: (k) => k.look.etiket, hucre: (k) => <Rozet ton={TON[karoSinifi(k)]}>{k.look.etiket}</Rozet> },
     { anahtar: 'sure', baslik: 'Süre', kirilmaz: true, hizala: 'sag', csv: (k) => (k.since ? dakikaMetni(simdi - k.since) : ''), hucre: (k) => (k.since ? dakikaMetni(simdi - k.since) : '—') },
