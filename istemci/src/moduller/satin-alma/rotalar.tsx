@@ -1,9 +1,25 @@
+import { Navigate, useLocation } from 'react-router-dom';
 import type { ModulRotasi } from '../../ortak/rota/kesif.ts';
 import {
-  DisOperasyonlarSayfasi, IsKutusuSayfasi, KgFiyatlariSayfasi, MalzemelerSayfasi, OnaylarSayfasi, RaporlarSayfasi, SiparislerSayfasi, TaleplerSayfasi, TedarikcilerSayfasi, TedarikTerminleriSayfasi,
+  DisOperasyonlarSayfasi, IsKutusuSayfasi, MalzemelerSayfasi, OnaylarSayfasi, RaporlarSayfasi, SiparislerSayfasi, TaleplerSayfasi, TedarikcilerSayfasi,
 } from './SatinAlma.tsx';
-import { SatinAlmaAnalizi } from './analiz/SatinAlmaAnalizi.tsx';
 import { TaleplerimSayfasi } from './talep/TaleplerimSayfasi.tsx';
+
+// 3906 b: menüden kalkan sayfaların eski adresleri (bildirim, başka modülün bağlantısı, yer imi) yeni sekmeye gider; adresteki
+// öteki parametreler (Analiz'in alt sekmesi gibi) korunur.
+function yonlendir(yol: string, bolum: string) {
+  return function EskiAdres() {
+    const { search, hash } = useLocation();
+    const y = new URLSearchParams(search);
+    y.set('bolum', bolum);
+    return <Navigate replace to={{ pathname: yol, search: `?${y.toString()}`, hash }} />;
+  };
+}
+export const ESKI_ADRESLER: Record<string, string> = {
+  '/satin-alma/tedarik-terminleri': '/satin-alma/siparisler?bolum=termin',
+  '/satin-alma/kg-fiyatlari': '/satin-alma/malzemeler?bolum=kg',
+  '/satin-alma/analiz': '/satin-alma/raporlar?bolum=analiz',
+};
 
 // İkinci menüdeki her maddenin rotası (şartname: testle denetlenir).
 export const rotalar: ModulRotasi[] = [
@@ -11,12 +27,13 @@ export const rotalar: ModulRotasi[] = [
   { yol: '/satin-alma/talepler', ekran: TaleplerSayfasi },
   { yol: '/satin-alma/onaylar', ekran: OnaylarSayfasi },
   { yol: '/satin-alma/dis-operasyonlar', ekran: DisOperasyonlarSayfasi },
-  { yol: '/satin-alma/tedarik-terminleri', ekran: TedarikTerminleriSayfasi },
   { yol: '/satin-alma/malzemeler', ekran: MalzemelerSayfasi },
-  { yol: '/satin-alma/kg-fiyatlari', ekran: KgFiyatlariSayfasi },
   { yol: '/satin-alma/tedarikciler', ekran: TedarikcilerSayfasi },
   { yol: '/satin-alma/siparisler', ekran: SiparislerSayfasi },
   { yol: '/satin-alma/raporlar', ekran: RaporlarSayfasi },
-  { yol: '/satin-alma/analiz', ekran: SatinAlmaAnalizi },
+  ...Object.entries(ESKI_ADRESLER).map(([eski, yeni]) => {
+    const [yol, sorgu] = yeni.split('?') as [string, string];
+    return { yol: eski, ekran: yonlendir(yol, new URLSearchParams(sorgu).get('bolum')!) };
+  }),
   { yol: '/taleplerim', ekran: TaleplerimSayfasi },
 ];

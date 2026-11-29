@@ -3,6 +3,7 @@ import type { IkinciMenuTanimi, SayfaTanimi } from '../sayfa-tanimi.ts';
 // Satın Alma Merkezi ana menüde tek sayfa; bölümleri ikinci menüde (şartname: ikinci menü her modülde zorunlu; kullanıcı kararı 9).
 // Ayarlar ikinci menüde yoktur, yalnız Sistem Ayarları'nda açılır (kullanıcı isteği 13.10.2026; ayar-ekranlari.tsx).
 // Grup "Satın Alma" çekirdek isteğidir. Maddeyi kimin göreceğini işlem belirler; veri yetkisi sunucuda.
+// 3906 b: menü sade; Termin takibi Siparişler'in, Kg fiyatları Malzemeler'in, Analiz Raporlar'ın sekmesidir (SatinAlma.tsx).
 // Talep edenin ekranı "Taleplerim" Planlama grubunda ayrı sayfadır (kullanıcı isteği 12.10.2026): talep eden satın alma
 // sayfasını görmez; Arkon'un Üretim Terminali gibi tek ekranlık sayfadır, ikinci menüsü yoktur.
 export const SATIN_ALMA_SAYFALARI = [
@@ -24,8 +25,6 @@ export const SATIN_ALMA_IKINCI_MENU = {
         { anahtar: 'siparisler', baslik: 'Siparişler', yol: '/satin-alma/siparisler', simge: 'cart', islem: 'satin-alma.oku' },
         { anahtar: 'onaylar', baslik: 'Onaylar', yol: '/satin-alma/onaylar', simge: 'check', islem: 'satin-alma.onayla' },
         { anahtar: 'dis-operasyonlar', baslik: 'Dış operasyonlar', yol: '/satin-alma/dis-operasyonlar', simge: 'rotate', islem: 'satin-alma.oku' },
-        // 2433: plandaki ihtiyaç, açık talep ve sipariş kalemi başına termin durumu (534 2 a, 533 a).
-        { anahtar: 'tedarik-terminleri', baslik: 'Termin takibi', yol: '/satin-alma/tedarik-terminleri', simge: 'calendar', islem: 'satin-alma.oku' },
       ],
     },
     {
@@ -33,11 +32,8 @@ export const SATIN_ALMA_IKINCI_MENU = {
       // 3401-1 a: içeriği bütünüyle fiyat olan sayfalar fiyat yetkisi ister; yalnız okuyan (planlama) menüde görmez.
       maddeler: [
         { anahtar: 'malzemeler', baslik: 'Malzemeler', yol: '/satin-alma/malzemeler', simge: 'box', islem: 'satin-alma.oku' },
-        { anahtar: 'kg-fiyatlari', baslik: 'Kg fiyatları', yol: '/satin-alma/kg-fiyatlari', simge: 'lira', islem: 'satin-alma.fiyat-oku' },
         { anahtar: 'tedarikciler', baslik: 'Tedarikçiler', yol: '/satin-alma/tedarikciler', simge: 'truck', islem: 'satin-alma.oku' },
         { anahtar: 'raporlar', baslik: 'Raporlar', yol: '/satin-alma/raporlar', simge: 'chart', islem: 'satin-alma.fiyat-oku' },
-        // 2151-1 b: tedarikçi başarımı, harcama, fiyat ve tüketim tahmini (sunucuda hesaplanır).
-        { anahtar: 'analiz', baslik: 'Analiz', yol: '/satin-alma/analiz', simge: 'chart', islem: 'satin-alma.fiyat-oku' },
       ],
     },
   ],
