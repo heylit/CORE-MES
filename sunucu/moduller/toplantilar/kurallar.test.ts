@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import {
   GOREVI_VAR, KAPALI_AKSIYON, baslamisMi, degisiklikOzeti, goreveCevirmeReddi, goruntulerMi, gorevTarihleri, katilimciFarki,
   konuSutunlari, konuTuru, planlandiMi, tekGunMu, zamanAraligi,
-  blokGorurMu, goruntuyuSuz, oncekiKaynaklari, oncekiSatirlariniSuz, gundemSirasiGecerliMi, hatirlatmaBasligi, notDegistirirMi, notYazilirMi, oeeTonu, oncekiGun, sureMetni, yuzde,
+  blokGorurMu, devredenVardiya, goruntuyuSuz, oncekiKaynaklari, oncekiSatirlariniSuz, gundemSirasiGecerliMi, hatirlatmaBasligi, notDegistirirMi, notYazilirMi, oeeTonu, oncekiGun, sureMetni, yuzde,
 } from './kurallar.ts';
 import type { GirdiBloguVerisi } from '#paylasilan/sozlesme/toplantilar.ts';
 
@@ -107,4 +107,27 @@ test('TOP-6 girdide: önceki aksiyon satırı kaynak toplantısı görünmüyors
   assert.deepEqual(oncekiKaynaklari([b]), [1, 2]);
   assert.deepEqual(oncekiSatirlariniSuz(b, new Set([2])), { ...b, ozet: '1', ton: 'uyari', satirlar: [{ etiket: 'ORN-b', deger: '02.12', ton: 'notr' }] });
   assert.equal(oncekiSatirlariniSuz(b, new Set()).ton, 'iyi');
+});
+
+test('TOP-16: devreden vardiya toplantıya en yakın bitiştir (2 saat içinde); gece vardiyası ertesi gün biter', () => {
+  const v = (ad: string, baslangic: string, bitis: string, aktif = true) => ({ ad, baslangic, bitis, aktif });
+  const uc = [v('ORN-Sabah', '08:00', '16:00'), v('ORN-Akşam', '16:00', '00:00'), v('ORN-Gece', '00:00', '08:00')];
+  const sec = (liste: typeof uc, an: string) => {
+    const d = devredenVardiya(liste, Date.parse(an));
+    return d === null ? null : [d.ad, new Date(d.bas).toISOString(), new Date(d.son).toISOString()];
+  };
+  // Tesis saati UTC+3: 16:00 değişiminde sabah devreder.
+  assert.deepEqual(sec(uc, '2026-11-21T13:00:00Z'), ['ORN-Sabah', '2026-11-21T05:00:00.000Z', '2026-11-21T13:00:00.000Z']);
+  // 07:45'te gece vardiyası (00:00-08:00) devreder.
+  assert.deepEqual(sec(uc, '2026-11-21T04:45:00Z'), ['ORN-Gece', '2026-11-20T21:00:00.000Z', '2026-11-21T05:00:00.000Z']);
+  // 23:50'de akşam (bitiş 00:00) ertesi gün biter.
+  assert.deepEqual(sec(uc, '2026-11-21T20:50:00Z'), ['ORN-Akşam', '2026-11-21T13:00:00.000Z', '2026-11-21T21:00:00.000Z']);
+  // Gece yarısını geçen vardiya: 22:00-06:00, toplantı ertesi sabah 06:10.
+  assert.deepEqual(sec([v('ORN-Gece', '22:00', '06:00')], '2026-11-22T03:10:00Z'), ['ORN-Gece', '2026-11-21T19:00:00.000Z', '2026-11-22T03:00:00.000Z']);
+  // Eşit uzaklıkta önce biten; pasif vardiya sayılmaz; 2 saatten uzak bitiş yoksa null.
+  assert.equal(sec([v('ORN-Uzun', '10:00', '18:00'), v('ORN-Sabah', '08:00', '16:00')], '2026-11-21T14:00:00Z')![0], 'ORN-Sabah');
+  assert.equal(sec([v('ORN-Sabah', '08:00', '16:00', false)], '2026-11-21T13:00:00Z'), null);
+  assert.equal(sec(uc, '2026-11-21T09:00:00Z'), null);
+  assert.equal(sec(uc, '2026-11-21T15:00:00Z')![0], 'ORN-Sabah');
+  assert.equal(sec(uc, '2026-11-21T15:00:01Z'), null);
 });

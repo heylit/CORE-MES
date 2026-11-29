@@ -16,6 +16,13 @@
 - Kalite Merkezi üst kattadır (ADR 0006): açık uygunsuzluk sayısı `kaliteOzetiCozucusuKaydet` ile kablolamadan gelir; bağlı değilse blok "okunamadi".
 - Hatırlatma işi saatte bir (`isler.ts`); iz `hatirlatma_oncesi`, `hatirlatma_gecikti`. Aksiyon bitince ya da iptal edilince üç aksiyon bildirimi kapanır.
 - "Yapıldı işaretle" şablonlu toplantıda "Tutanağı kapat" adını alır; şablonsuz toplantıda eski akış aynıdır.
-- Dilime girmeyen: termin riski ve plan/gerçek blokları, devir-teslim ve hazırlık şablonları (dilim 2-3), Yeni toplantı menüsünde şablon listesi (formda Şablon seçimi var), listede şablon süzgeci (satırda şablon adı var), projesiz aksiyon 3842-1 b ile ayrı dilimde (aşağıda).
+- Dilime girmeyen: termin riski ve plan/gerçek blokları, hazırlık şablonu (dilim 3), Yeni toplantı menüsünde şablon listesi (formda Şablon seçimi var), listede şablon süzgeci (satırda şablon adı var), projesiz aksiyon 3842-1 b ile ayrı dilimde (aşağıda).
 - 3842-1 b: projesiz toplantının aksiyonu da "Göreve çevir" ile proje görevi olur; görevin projesi boştur (projeler göçü 20261129061500). Sorumlu Görevlerim'de "Toplantı görevi" olarak görür.
 
+
+## 3842 a dilim 2 (vardiya devir-teslim, kart 3857)
+- Şablon `devir-teslim` (Vardiya Devir-Teslim, 10 dk, tür üretim); göç yok: şablon kısıtı bu kodu dilim 1 göçünden beri kabul eder.
+- Girdiler: önceki açık aksiyonlar (aynı şablon), devreden vardiyanın duruşları, kalite. Devreden vardiya TOP-16: toplantı başlangıcına
+  en yakın vardiya bitişi, en çok 2 saat uzakta; bulunamazsa blok "Devreden vardiya bulunamadı" der, aralık uydurulmaz.
+  Vardiya tanımları `vardiya/disari.ts` `vardiyaTanimlari`; blok `oee.oku` ister (yeni işlem yok). Cevaptaki `gun` toplantı günüdür.
+- Dilime girmeyen: yarım kalan işler ve şu an duran tezgah blokları, hazırlık şablonu, Yeni toplantı menüsünde şablon listesi, listede şablon süzgeci.
