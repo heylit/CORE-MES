@@ -46,6 +46,12 @@ const ELLE_TANIMLI_TURLER = {
   'toplantilar.davet': { baslik: 'Toplantıya davet edildin', onem: 'bilgi', alanIslemler: [], yol: '/profil/toplantilarim', varsayilan: { mesaj: false, eposta: true } },
   'toplantilar.degisti': { baslik: 'Toplantı değişti', onem: 'bilgi', alanIslemler: [], yol: '/profil/toplantilarim', varsayilan: { mesaj: false, eposta: true } },
   'toplantilar.iptal': { baslik: 'Toplantı iptal edildi', onem: 'uyari', alanIslemler: [], yol: '/profil/toplantilarim', varsayilan: { mesaj: false, eposta: true } },
+  // 3842 a: aksiyon sorumlusuna görev (aksiyon bitince ya da iptal edilince kapanır), son tarihten bir gün önce ve gecikince hatırlatma;
+  // tutanak kapanınca katılımcılara özet. Kayda bağlı kişi; yapan kendisi almaz.
+  'toplantilar.aksiyon': { baslik: 'Toplantıda sana iş verildi', onem: 'bilgi', sinif: 'gorev', alanIslemler: [], yol: '/profil/toplantilarim', varsayilan: { mesaj: false, eposta: false } },
+  'toplantilar.aksiyon-yaklasti': { baslik: 'Toplantı aksiyonunun son tarihi yarın', onem: 'uyari', sinif: 'hatirlatma', alanIslemler: [], yol: '/profil/toplantilarim', varsayilan: { mesaj: false, eposta: false } },
+  'toplantilar.aksiyon-gecikti': { baslik: 'Toplantı aksiyonu gecikti', onem: 'uyari', sinif: 'hatirlatma', alanIslemler: [], yol: '/profil/toplantilarim', varsayilan: { mesaj: false, eposta: false } },
+  'toplantilar.tutanak': { baslik: 'Toplantı tutanağı kapandı', onem: 'bilgi', alanIslemler: [], yol: '/profil/toplantilarim', varsayilan: { mesaj: false, eposta: false } },
   'satin-alma.talep-onay-bekliyor': {
     // 2432: karar verilince (onay, ret, iptal ya da onaydan çıkış) satın alma kendi transaction'ında kapatır.
     baslik: 'Satın alma talebi onay bekliyor', onem: 'uyari', sinif: 'gorev', alanIslemler: ['satin-alma.onayla'], yol: '/satin-alma/onaylar', varsayilan: { mesaj: false, eposta: true },

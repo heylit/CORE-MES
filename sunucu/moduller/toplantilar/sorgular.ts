@@ -1,12 +1,15 @@
 import type { Db } from '#cekirdek/db.ts';
 import { zamanMetni } from '#cekirdek/zaman.ts';
-import type { AksiyonDurumu, ToplantiDurumu, ToplantiTuru } from '#paylasilan/sozlesme/toplantilar.ts';
+import type {
+  AksiyonDurumu, GirdiBloguVerisi, KatilimDurumu, ToplantiDurumu, ToplantiSablonu, ToplantiTuru,
+} from '#paylasilan/sozlesme/toplantilar.ts';
 
 // Ad alanları kişiler, projeler, üretim emirleri ve firmalar modülünden servis doldurur; burada yalnız kimlikler okunur.
 export interface ToplantiSatiri {
   id: number;
   baslik: string;
   tur: ToplantiTuru;
+  sablon: ToplantiSablonu | null;
   baslangic: string;
   bitis: string;
   yer: string | null;
@@ -18,12 +21,12 @@ export interface ToplantiSatiri {
   iptalNedeni: string | null;
   surum: number;
 }
-const TOPLANTI_SUTUNLARI = `t.id, t.baslik, t.tur, ${zamanMetni('t.baslangic')} AS baslangic, ${zamanMetni('t.bitis')} AS bitis, t.yer,
+const TOPLANTI_SUTUNLARI = `t.id, t.baslik, t.tur, t.sablon, ${zamanMetni('t.baslangic')} AS baslangic, ${zamanMetni('t.bitis')} AS bitis, t.yer,
   t.proje_id AS "projeId", t.uretim_emri_id AS "uretimEmriId", t.firma_id AS "firmaId", t.duzenleyen_kisi_id AS "duzenleyenKisiId",
   t.durum, t.iptal_nedeni AS "iptalNedeni", t.surum`;
 
 export interface ToplantiYazisi {
-  baslik: string; tur: ToplantiTuru; baslangic: string; bitis: string; yer: string | null;
+  baslik: string; tur: ToplantiTuru; sablon: ToplantiSablonu | null; baslangic: string; bitis: string; yer: string | null;
   projeId: number | null; uretimEmriId: number | null; firmaId: number | null;
 }
 
@@ -74,9 +77,9 @@ export async function katiliyorMu(db: Db, toplantiId: number, kisiId: number): P
 
 export async function toplantiEkle(db: Db, t: ToplantiYazisi, kisiId: number): Promise<number> {
   const satir = await db.tek<{ id: number }>(
-    `INSERT INTO toplantilar_toplanti (baslik, tur, baslangic, bitis, yer, proje_id, uretim_emri_id, firma_id, duzenleyen_kisi_id)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING id`,
-    [t.baslik, t.tur, t.baslangic, t.bitis, t.yer, t.projeId, t.uretimEmriId, t.firmaId, kisiId],
+    `INSERT INTO toplantilar_toplanti (baslik, tur, baslangic, bitis, yer, proje_id, uretim_emri_id, firma_id, duzenleyen_kisi_id, sablon)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING id`,
+    [t.baslik, t.tur, t.baslangic, t.bitis, t.yer, t.projeId, t.uretimEmriId, t.firmaId, kisiId, t.sablon],
   );
   if (satir === null) throw new Error('Toplantı eklenemedi');
   return satir.id;
@@ -86,9 +89,9 @@ export function toplantiGuncelle(db: Db, id: number, t: ToplantiYazisi, surum: n
   return db.tek<{ id: number }>(
     `UPDATE toplantilar_toplanti
         SET baslik = $2, tur = $3, baslangic = $4, bitis = $5, yer = $6, proje_id = $7, uretim_emri_id = $8, firma_id = $9,
-            guncelleyen_kisi_id = $10, guncelleme = now(), surum = surum + 1
+            guncelleyen_kisi_id = $10, guncelleme = now(), surum = surum + 1, sablon = $12
       WHERE id = $1 AND surum = $11 AND durum = 'planlandi' RETURNING id`,
-    [id, t.baslik, t.tur, t.baslangic, t.bitis, t.yer, t.projeId, t.uretimEmriId, t.firmaId, kisiId, surum],
+    [id, t.baslik, t.tur, t.baslangic, t.bitis, t.yer, t.projeId, t.uretimEmriId, t.firmaId, kisiId, surum, t.sablon],
   );
 }
 
@@ -115,20 +118,31 @@ export async function toplantiVarMi(db: Db, id: number): Promise<boolean> {
 }
 
 export interface KatilimciSatiri { kisiId: number; zorunlu: boolean }
-export function katilimcilar(db: Db, toplantiId: number): Promise<KatilimciSatiri[]> {
-  return db.sorgu<KatilimciSatiri>(
-    'SELECT kisi_id AS "kisiId", zorunlu FROM toplantilar_katilimci WHERE toplanti_id = $1 ORDER BY zorunlu DESC, kisi_id',
+export function katilimcilar(db: Db, toplantiId: number): Promise<(KatilimciSatiri & { katilim: KatilimDurumu | null })[]> {
+  return db.sorgu<KatilimciSatiri & { katilim: KatilimDurumu | null }>(
+    'SELECT kisi_id AS "kisiId", zorunlu, katilim FROM toplantilar_katilimci WHERE toplanti_id = $1 ORDER BY zorunlu DESC, kisi_id',
     [toplantiId],
   );
 }
 // Katılımcılar bütünüyle yeniden yazılır (toplantının sürümünü çağıran yazma artırır).
+// Kalan kişinin katılım işareti korunur (3842 a).
 export async function katilimcilariYaz(db: Db, toplantiId: number, liste: readonly KatilimciSatiri[]): Promise<void> {
-  await db.sorgu('DELETE FROM toplantilar_katilimci WHERE toplanti_id = $1', [toplantiId]);
+  await db.sorgu(
+    'DELETE FROM toplantilar_katilimci WHERE toplanti_id = $1 AND NOT (kisi_id = ANY($2::int[]))',
+    [toplantiId, liste.map((k) => k.kisiId)],
+  );
   if (liste.length === 0) return;
   await db.sorgu(
     `INSERT INTO toplantilar_katilimci (toplanti_id, kisi_id, zorunlu)
-     SELECT $1, k.kisi_id, k.zorunlu FROM jsonb_to_recordset($2::jsonb) AS k(kisi_id int, zorunlu boolean)`,
+     SELECT $1, k.kisi_id, k.zorunlu FROM jsonb_to_recordset($2::jsonb) AS k(kisi_id int, zorunlu boolean)
+     ON CONFLICT (toplanti_id, kisi_id) DO UPDATE SET zorunlu = EXCLUDED.zorunlu`,
     [toplantiId, JSON.stringify(liste.map((k) => ({ kisi_id: k.kisiId, zorunlu: k.zorunlu })))],
+  );
+}
+export function katilimYaz(db: Db, toplantiId: number, kisiId: number, katilim: KatilimDurumu | null): Promise<{ kisiId: number } | null> {
+  return db.tek<{ kisiId: number }>(
+    'UPDATE toplantilar_katilimci SET katilim = $3 WHERE toplanti_id = $1 AND kisi_id = $2 RETURNING kisi_id AS "kisiId"',
+    [toplantiId, kisiId, katilim],
   );
 }
 
@@ -145,29 +159,128 @@ export async function gundemiYaz(db: Db, toplantiId: number, maddeler: readonly 
   );
 }
 
-export interface KararSatiri { id: number; metin: string; yazanKisiId: number; yazildi: string }
+export interface KararSatiri { id: number; metin: string; gundemSira: number | null; yazanKisiId: number; yazildi: string }
 export function kararlar(db: Db, toplantiId: number): Promise<KararSatiri[]> {
   return db.sorgu<KararSatiri>(
-    `SELECT id, metin, yazan_kisi_id AS "yazanKisiId", ${zamanMetni('yazildi')} AS yazildi FROM toplantilar_karar WHERE toplanti_id = $1 ORDER BY id`,
+    `SELECT id, metin, gundem_sira AS "gundemSira", yazan_kisi_id AS "yazanKisiId", ${zamanMetni('yazildi')} AS yazildi
+       FROM toplantilar_karar WHERE toplanti_id = $1 ORDER BY id`,
     [toplantiId],
   );
 }
-export async function kararEkle(db: Db, toplantiId: number, metin: string, kisiId: number): Promise<void> {
-  await db.sorgu('INSERT INTO toplantilar_karar (toplanti_id, metin, yazan_kisi_id) VALUES ($1, $2, $3)', [toplantiId, metin, kisiId]);
+export async function kararEkle(db: Db, toplantiId: number, metin: string, gundemSira: number | null, kisiId: number): Promise<void> {
+  await db.sorgu('INSERT INTO toplantilar_karar (toplanti_id, metin, yazan_kisi_id, gundem_sira) VALUES ($1, $2, $3, $4)', [toplantiId, metin, kisiId, gundemSira]);
 }
 
-export interface AksiyonSatiri { id: number; toplantiId: number; metin: string; sorumluKisiId: number; sonTarih: string; durum: AksiyonDurumu; surum: number }
-const AKSIYON_SUTUNLARI = 'id, toplanti_id AS "toplantiId", metin, sorumlu_kisi_id AS "sorumluKisiId", son_tarih AS "sonTarih", durum, surum';
+export interface NotSatiri { id: number; metin: string; gundemSira: number | null; yazanKisiId: number; yazildi: string; surum: number }
+const NOT_SUTUNLARI = `id, metin, gundem_sira AS "gundemSira", yazan_kisi_id AS "yazanKisiId", ${zamanMetni('yazildi')} AS yazildi, surum`;
+export function notlar(db: Db, toplantiId: number): Promise<NotSatiri[]> {
+  return db.sorgu<NotSatiri>(`SELECT ${NOT_SUTUNLARI} FROM toplantilar_not WHERE toplanti_id = $1 ORDER BY id`, [toplantiId]);
+}
+export function notKilitle(db: Db, toplantiId: number, notId: number): Promise<NotSatiri | null> {
+  return db.tek<NotSatiri>(`SELECT ${NOT_SUTUNLARI} FROM toplantilar_not WHERE id = $1 AND toplanti_id = $2 FOR UPDATE`, [notId, toplantiId]);
+}
+export async function notEkle(db: Db, toplantiId: number, metin: string, gundemSira: number | null, kisiId: number): Promise<void> {
+  await db.sorgu('INSERT INTO toplantilar_not (toplanti_id, metin, gundem_sira, yazan_kisi_id) VALUES ($1, $2, $3, $4)', [toplantiId, metin, gundemSira, kisiId]);
+}
+export function notGuncelle(db: Db, notId: number, metin: string, surum: number): Promise<{ id: number } | null> {
+  return db.tek<{ id: number }>(
+    'UPDATE toplantilar_not SET metin = $2, guncelleme = now(), surum = surum + 1 WHERE id = $1 AND surum = $3 RETURNING id',
+    [notId, metin, surum],
+  );
+}
+export function notSil(db: Db, notId: number, surum: number): Promise<{ id: number } | null> {
+  return db.tek<{ id: number }>('DELETE FROM toplantilar_not WHERE id = $1 AND surum = $2 RETURNING id', [notId, surum]);
+}
+
+// Görüntüdeki önceki aksiyon satırlarının kaynak toplantılarından okuyanın gördükleri (TOP-6).
+export async function gorunurToplantilar(db: Db, idler: readonly number[], gorenKisi: number | null): Promise<Set<number>> {
+  if (idler.length === 0) return new Set();
+  const r = await db.sorgu<{ id: number }>(
+    `SELECT t.id FROM toplantilar_toplanti t
+      WHERE t.id = ANY($1::int[])
+        AND ($2::int IS NULL OR t.duzenleyen_kisi_id = $2
+             OR EXISTS (SELECT 1 FROM toplantilar_katilimci k WHERE k.toplanti_id = t.id AND k.kisi_id = $2))`,
+    [idler, gorenKisi],
+  );
+  return new Set(r.map((x) => x.id));
+}
+
+export async function girdiGoruntusu(db: Db, toplantiId: number): Promise<{ alindi: string; veri: GirdiBloguVerisi[] } | null> {
+  return db.tek<{ alindi: string; veri: GirdiBloguVerisi[] }>(
+    `SELECT ${zamanMetni('alindi')} AS alindi, veri FROM toplantilar_girdi_goruntusu WHERE toplanti_id = $1`,
+    [toplantiId],
+  );
+}
+export async function girdiGoruntusuYaz(db: Db, toplantiId: number, veri: readonly GirdiBloguVerisi[]): Promise<void> {
+  await db.sorgu(
+    'INSERT INTO toplantilar_girdi_goruntusu (toplanti_id, veri) VALUES ($1, $2::jsonb) ON CONFLICT (toplanti_id) DO NOTHING',
+    [toplantiId, JSON.stringify(veri)],
+  );
+}
+
+// Aynı şablonun bu toplantıdan önce başlamış öteki toplantılarının açık aksiyonları (iptal edilen toplantılar dahil değil).
+export interface OncekiAksiyonSatiri { id: number; toplantiId: number; metin: string; sorumluKisiId: number; sonTarih: string }
+// Okuyanın göremediği toplantının aksiyonu gelmez (TOP-6): gorenKisi null ise toplantilar.oku (hepsi).
+export function oncekiAcikAksiyonlar(
+  db: Db, toplantiId: number, sablon: ToplantiSablonu, baslangic: string, gorenKisi: number | null,
+): Promise<OncekiAksiyonSatiri[]> {
+  return db.sorgu<OncekiAksiyonSatiri>(
+    `SELECT a.id, a.toplanti_id AS "toplantiId", a.metin, a.sorumlu_kisi_id AS "sorumluKisiId", a.son_tarih AS "sonTarih"
+       FROM toplantilar_aksiyon a JOIN toplantilar_toplanti t ON t.id = a.toplanti_id
+      WHERE a.durum = 'acik' AND t.sablon = $2 AND t.id <> $1 AND t.durum <> 'iptal' AND t.baslangic < $3::timestamptz
+        AND ($4::int IS NULL OR t.duzenleyen_kisi_id = $4
+             OR EXISTS (SELECT 1 FROM toplantilar_katilimci k WHERE k.toplanti_id = t.id AND k.kisi_id = $4))
+      ORDER BY a.son_tarih, a.id
+      LIMIT 50`,
+    [toplantiId, sablon, baslangic, gorenKisi],
+  );
+}
+
+export interface AksiyonSatiri {
+  id: number; toplantiId: number; metin: string; sorumluKisiId: number; sonTarih: string; gundemSira: number | null; durum: AksiyonDurumu; surum: number;
+}
+const AKSIYON_SUTUNLARI = `id, toplanti_id AS "toplantiId", metin, sorumlu_kisi_id AS "sorumluKisiId", son_tarih AS "sonTarih",
+  gundem_sira AS "gundemSira", durum, surum`;
 export function aksiyonlar(db: Db, toplantiId: number): Promise<AksiyonSatiri[]> {
   return db.sorgu<AksiyonSatiri>(`SELECT ${AKSIYON_SUTUNLARI} FROM toplantilar_aksiyon WHERE toplanti_id = $1 ORDER BY id`, [toplantiId]);
 }
 export function aksiyonKilitle(db: Db, toplantiId: number, aksiyonId: number): Promise<AksiyonSatiri | null> {
   return db.tek<AksiyonSatiri>(`SELECT ${AKSIYON_SUTUNLARI} FROM toplantilar_aksiyon WHERE id = $1 AND toplanti_id = $2 FOR UPDATE`, [aksiyonId, toplantiId]);
 }
-export async function aksiyonEkle(db: Db, toplantiId: number, a: { metin: string; sorumluKisiId: number; sonTarih: string }, kisiId: number): Promise<void> {
+export async function aksiyonEkle(
+  db: Db, toplantiId: number, a: { metin: string; sorumluKisiId: number; sonTarih: string; gundemSira: number | null }, kisiId: number,
+): Promise<number> {
+  const satir = await db.tek<{ id: number }>(
+    `INSERT INTO toplantilar_aksiyon (toplanti_id, metin, sorumlu_kisi_id, son_tarih, yazan_kisi_id, gundem_sira)
+     VALUES ($1, $2, $3, $4, $5, $6) RETURNING id`,
+    [toplantiId, a.metin, a.sorumluKisiId, a.sonTarih, kisiId, a.gundemSira],
+  );
+  if (satir === null) throw new Error('Aksiyon eklenemedi');
+  return satir.id;
+}
+
+// Hatırlatma işi (3842 a): açık aksiyonlardan son tarihi yarın olup öncesi gitmemiş ya da son tarihi geçmiş olup gecikmesi
+// gitmemiş olanlar; iptal edilen toplantının aksiyonu hatırlatılmaz. Satır kilitlenir: iki tur aynı bildirimi iki kez yazmaz.
+export interface HatirlatmaSatiri { id: number; toplantiId: number; metin: string; sorumluKisiId: number; sonTarih: string; tur: 'yaklasti' | 'gecikti' }
+export function hatirlatilacakAksiyonlar(db: Db, bugun: string): Promise<HatirlatmaSatiri[]> {
+  return db.sorgu<HatirlatmaSatiri>(
+    `SELECT a.id, a.toplanti_id AS "toplantiId", a.metin, a.sorumlu_kisi_id AS "sorumluKisiId", a.son_tarih AS "sonTarih",
+            CASE WHEN a.son_tarih < $1::date THEN 'gecikti' ELSE 'yaklasti' END AS tur
+       FROM toplantilar_aksiyon a JOIN toplantilar_toplanti t ON t.id = a.toplanti_id
+      WHERE a.durum = 'acik' AND t.durum <> 'iptal'
+        AND ((a.son_tarih = $1::date + 1 AND a.hatirlatma_oncesi IS NULL) OR (a.son_tarih < $1::date AND a.hatirlatma_gecikti IS NULL))
+      ORDER BY a.id
+      LIMIT 500
+      FOR UPDATE OF a SKIP LOCKED`,
+    [bugun],
+  );
+}
+export async function hatirlatmaIsaretle(db: Db, aksiyonId: number, tur: 'yaklasti' | 'gecikti'): Promise<void> {
   await db.sorgu(
-    'INSERT INTO toplantilar_aksiyon (toplanti_id, metin, sorumlu_kisi_id, son_tarih, yazan_kisi_id) VALUES ($1, $2, $3, $4, $5)',
-    [toplantiId, a.metin, a.sorumluKisiId, a.sonTarih, kisiId],
+    tur === 'gecikti'
+      ? 'UPDATE toplantilar_aksiyon SET hatirlatma_gecikti = now() WHERE id = $1'
+      : 'UPDATE toplantilar_aksiyon SET hatirlatma_oncesi = now() WHERE id = $1',
+    [aksiyonId],
   );
 }
 export function aksiyonDurumYaz(db: Db, aksiyonId: number, durum: AksiyonDurumu, surum: number): Promise<{ id: number } | null> {

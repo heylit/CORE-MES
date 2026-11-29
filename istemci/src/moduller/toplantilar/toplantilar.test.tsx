@@ -1,9 +1,9 @@
 import type { ReactNode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router-dom';
-import type { Toplanti, ToplantiListesiCevabi } from '#paylasilan/sozlesme/toplantilar.ts';
+import type { GirdilerCevabi, Toplanti, ToplantiListesiCevabi } from '#paylasilan/sozlesme/toplantilar.ts';
 import { BildirimSaglayici } from '../../ortak/arayuz/index.ts';
 import { ToplantiGorunumu } from './ToplantiAyrinti.tsx';
 import { Toplantilar } from './Toplantilar.tsx';
@@ -16,12 +16,12 @@ const SAAT = 3_600_000;
 
 function toplanti(t: Partial<Toplanti> = {}): Toplanti {
   return {
-    id: 7, baslik: 'ORN-Haftalık termin', tur: 'proje', baslangic: new Date(Date.now() + SAAT).toISOString(), bitis: new Date(Date.now() + 2 * SAAT).toISOString(),
+    id: 7, baslik: 'ORN-Haftalık termin', tur: 'proje', sablon: null, baslangic: new Date(Date.now() + SAAT).toISOString(), bitis: new Date(Date.now() + 2 * SAAT).toISOString(),
     yer: 'ORN-Salon 1', durum: 'planlandi', iptalNedeni: null, duzenleyen: { id: 1, ad: 'ORN-Düzenleyen' },
     konuTuru: 'proje', konu: { tur: 'proje', id: 3, no: 'ORN-PRJ-0042', ad: 'ORN-Proje', durum: 'aktif', tarih: null },
-    katilimcilar: [{ kisiId: 2, ad: 'ORN-Şef', zorunlu: true }, { kisiId: 4, ad: 'ORN-Uzman', zorunlu: false }],
-    gundem: ['Açık aksiyonlar'], kararlar: [],
-    aksiyonlar: [{ id: 11, metin: 'Planı yayınla', sorumlu: { id: 2, ad: 'ORN-Şef' }, sonTarih: '2026-11-22', durum: 'acik', gorev: null, surum: 1 }],
+    katilimcilar: [{ kisiId: 2, ad: 'ORN-Şef', zorunlu: true, katilim: null }, { kisiId: 4, ad: 'ORN-Uzman', zorunlu: false, katilim: null }],
+    gundem: ['Açık aksiyonlar'], kararlar: [], notlar: [],
+    aksiyonlar: [{ id: 11, metin: 'Planı yayınla', sorumlu: { id: 2, ad: 'ORN-Şef' }, sonTarih: '2026-11-22', gundemSira: null, durum: 'acik', gorev: null, surum: 1 }],
     izinler: { yaz: true, gorevAc: true }, surum: 1, ...t,
   };
 }
@@ -47,7 +47,7 @@ describe('Toplantılar (3448)', () => {
 
   it('liste satırı toplantıyı açar; yazma izni yoksa "Toplantı ekle" yoktur', async () => {
     const cevap: ToplantiListesiCevabi = {
-      toplantilar: [{ id: 7, baslik: 'ORN-Haftalık termin', tur: 'uretim', baslangic: '2026-11-21T06:30:00Z', bitis: '2026-11-21T07:15:00Z', yer: null,
+      toplantilar: [{ id: 7, baslik: 'ORN-Haftalık termin', tur: 'uretim', sablon: null, baslangic: '2026-11-21T06:30:00Z', bitis: '2026-11-21T07:15:00Z', yer: null,
         durum: 'planlandi', duzenleyen: { id: 1, ad: 'ORN-Düzenleyen' }, konuTuru: 'serbest', katilimciSayisi: 3, acikAksiyon: 0 }],
       izinler: { yaz: false, eposta: false },
     };
@@ -88,5 +88,94 @@ describe('Toplantılar (3448)', () => {
     expect(screen.queryByRole('button', { name: /Değiştir|Karar ekle|Aksiyon ekle|Göreve çevir/ })).toBeNull();
     expect(screen.getByText('Zorunlu')).toBeTruthy();
     expect(screen.getByText('Bilgi için')).toBeTruthy();
+  });
+});
+
+describe('Şablonlu toplantı (3842 a)', () => {
+  const sablonlu = (t: Partial<Toplanti> = {}): Toplanti => toplanti({
+    baslik: 'ORN-Üretim GG', tur: 'uretim', sablon: 'uretim-gg', konuTuru: 'serbest', konu: null,
+    baslangic: new Date(Date.now() - SAAT).toISOString(), bitis: new Date(Date.now() - SAAT / 2).toISOString(),
+    gundem: ['Güvenlik', 'Kalite', 'Teslim', 'Verim', 'İnsan'],
+    notlar: [{ id: 5, metin: 'ORN-hurda T-104', gundemSira: 2, yazan: { id: 1, ad: 'ORN-Düzenleyen' }, yazildi: '2026-11-29T05:10:00Z', degistirebilir: true, surum: 1 }],
+    kararlar: [{ id: 3, metin: 'ORN-takım ömrü düşürülür', gundemSira: 2, yazan: { id: 1, ad: 'ORN-Düzenleyen' }, yazildi: '2026-11-29T05:11:00Z' }],
+    aksiyonlar: [{ ...toplanti().aksiyonlar[0]!, gundemSira: 9 }], ...t,
+  });
+  const girdiler: GirdilerCevabi = {
+    kaynak: 'canli', alindi: '2026-11-29T05:00:00Z', gun: '2026-11-28',
+    bloklar: [
+      { kod: 'oee', durum: 'tamam', ozet: 'en düşük %58', ton: 'kotu', satirlar: [{ etiket: 'ORN-T1 · Torna', deger: '%58', ton: 'kotu' }] },
+      { kod: 'kalite', durum: 'yetkisiz', ozet: null, ton: 'notr', satirlar: [] },
+    ],
+  };
+  function sunucu(gonderilen: string[], islemler: string[] = ['sayfa.toplantilar', 'toplantilar.yaz'], girdiIstekleri: string[] = []) {
+    vi.stubGlobal('fetch', vi.fn(async (adres: string, init?: RequestInit) => {
+      const yol = new URL(adres, 'http://yerel').pathname.replace('/api', '');
+      if (yol === '/oturum') return json(200, { kullanici: { id: 1, ad: 'ORN-Düzenleyen', islemler } });
+      if (yol.endsWith('/girdiler')) { girdiIstekleri.push(yol); return json(200, girdiler); }
+      if (init?.method === 'POST') gonderilen.push(`${yol} ${String(init.body)}`);
+      return json(200, sablonlu());
+    }));
+  }
+
+  it('tutanak gündem maddesine göre: not ve karar maddesinde, sırası olmayan aksiyon Genel altında; boş madde yazılır', async () => {
+    sunucu([]);
+    ac(<ToplantiGorunumu t={sablonlu()} eposta={false} />);
+    const kalite = screen.getByRole('heading', { name: '2. Kalite' }).closest('li')!;
+    expect(kalite.textContent).toContain('ORN-hurda T-104');
+    expect(kalite.textContent).toContain('ORN-takım ömrü düşürülür');
+    expect(screen.getByRole('heading', { name: 'Genel' }).closest('li')!.textContent).toContain('Planı yayınla');
+    expect(screen.getByRole('heading', { name: '1. Güvenlik' }).closest('li')!.textContent).toContain('Bu maddede kayıt yok.');
+    expect(screen.getByRole('button', { name: /Tutanağı kapat/ })).toBeTruthy();
+    expect(await screen.findByText('en düşük %58')).toBeTruthy();
+    expect(screen.getByText('Bu bilgiyi görme yetkin yok.')).toBeTruthy();
+  });
+
+  it('maddeden açılan not o maddeye yazılır; katılım işareti gönderilir, aynı düğme kaldırır', async () => {
+    const gonderilen: string[] = [];
+    sunucu(gonderilen);
+    ac(<ToplantiGorunumu t={sablonlu({ katilimcilar: [{ kisiId: 2, ad: 'ORN-Şef', zorunlu: true, katilim: 'geldi' }] })} eposta={false} />);
+    const teslim = screen.getByRole('heading', { name: '3. Teslim' }).closest('li')!;
+    fireEvent.click(within(teslim).getByRole('button', { name: /Not/ }));
+    fireEvent.change(within(screen.getByRole('dialog')).getByRole('textbox'), { target: { value: 'ORN-termin riski' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Ekle' }));
+    await waitFor(() => expect(gonderilen).toContain('/toplantilar/7/notlar {"metin":"ORN-termin riski","gundemSira":3}'));
+    fireEvent.click(within(screen.getByRole('group', { name: 'ORN-Şef katılım' })).getByRole('button', { name: 'Geldi' }));
+    await waitFor(() => expect(gonderilen).toContain('/toplantilar/7/katilim {"kisiId":2,"katilim":null}'));
+  });
+
+  it('tutanağı kapatma ve not silme onayla olur', async () => {
+    const gonderilen: string[] = [];
+    sunucu(gonderilen);
+    ac(<ToplantiGorunumu t={sablonlu()} eposta={false} />);
+    fireEvent.click(screen.getByRole('button', { name: /Tutanağı kapat/ }));
+    expect(gonderilen).toEqual([]);
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Tutanağı kapat' }));
+    await waitFor(() => expect(gonderilen).toEqual(['/toplantilar/7/yapildi {"surum":1}']));
+    fireEvent.click(screen.getByRole('button', { name: 'Notu sil' }));
+    expect(gonderilen).toHaveLength(1);
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Sil' }));
+    await waitFor(() => expect(gonderilen).toContain('/toplantilar/7/notlar/5/sil {"surum":1}'));
+  });
+
+  it('girdi işlemi olmayan katılımcı girdiler panelini görmez, istek atılmaz; kaynak işlemi yeter', async () => {
+    const girdiIstekleri: string[] = [];
+    sunucu([], [], girdiIstekleri);
+    ac(<ToplantiGorunumu t={sablonlu()} eposta={false} />);
+    await waitFor(() => expect(screen.getByRole('heading', { name: '2. Kalite' })).toBeTruthy());
+    await new Promise((r) => setTimeout(r, 40));
+    expect(screen.queryByText('Sistemden girdiler')).toBeNull();
+    expect(girdiIstekleri).toEqual([]);
+    cleanup();
+    sunucu([], ['oee.oku']);
+    ac(<ToplantiGorunumu t={sablonlu()} eposta={false} />);
+    expect(await screen.findByText('en düşük %58')).toBeTruthy();
+  });
+
+  it('kapanmış tutanakta not eklenmez, not değiştirilmez', () => {
+    sunucu([]);
+    ac(<ToplantiGorunumu t={sablonlu({ durum: 'yapildi', notlar: [{ ...sablonlu().notlar[0]!, degistirebilir: false }] })} eposta={false} />);
+    expect(screen.queryByRole('button', { name: /^Not$/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Notu değiştir' })).toBeNull();
+    expect(screen.getAllByRole('button', { name: /Karar/ }).length).toBeGreaterThan(0);
   });
 });

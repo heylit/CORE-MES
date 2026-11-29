@@ -8,6 +8,7 @@ import { testVeritabaniKur } from '#cekirdek/test-vt.ts';
 import type { TestVeritabani } from '#cekirdek/test-vt.ts';
 import { uygulamaKur } from '#cekirdek/uygulama.ts';
 import { TOPLANTILAR_ISLEMLERI } from '#paylasilan/islemler/toplantilar.ts';
+import { GIRDI_OKUMA_ISLEMLERI } from '#paylasilan/sozlesme/toplanti-sabitleri.ts';
 import { denetimYaz } from '../denetim/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { yoneticiOlustur } from '../kisiler/disari.ts';
@@ -18,12 +19,17 @@ import { uclar } from './uclar.ts';
 const BEKLENEN: BeklenenYetkiler = {
   'GET /toplantilar': 'oturum',
   'GET /toplantilar/:id': 'oturum',
+  'GET /toplantilar/:id/girdiler': { biri: GIRDI_OKUMA_ISLEMLERI },
   'GET /toplantilar/konu-ara': 'toplantilar.yaz',
   'POST /toplantilar': 'toplantilar.yaz',
   'PUT /toplantilar/:id': 'toplantilar.yaz',
   'POST /toplantilar/:id/iptal': 'toplantilar.yaz',
   'POST /toplantilar/:id/yapildi': 'toplantilar.yaz',
   'POST /toplantilar/:id/kararlar': 'toplantilar.yaz',
+  'POST /toplantilar/:id/notlar': 'toplantilar.yaz',
+  'POST /toplantilar/:id/notlar/:notId/degistir': 'toplantilar.yaz',
+  'POST /toplantilar/:id/notlar/:notId/sil': 'toplantilar.yaz',
+  'POST /toplantilar/:id/katilim': 'toplantilar.yaz',
   'POST /toplantilar/:id/aksiyonlar': 'toplantilar.yaz',
   'POST /toplantilar/:id/aksiyonlar/:aksiyonId/durum': 'toplantilar.yaz',
   'POST /toplantilar/:id/aksiyonlar/:aksiyonId/gorev': 'toplantilar.yaz',

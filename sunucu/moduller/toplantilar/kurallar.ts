@@ -1,5 +1,5 @@
 import { tesisGunu, tesisSaati } from '#paylasilan/tesis-zamani.ts';
-import type { AksiyonDurumu, KonuGovdesi, KonuTuru, ToplantiDurumu } from '#paylasilan/sozlesme/toplantilar.ts';
+import type { AksiyonDurumu, GirdiBlogu, GirdiBloguVerisi, KonuGovdesi, KonuTuru, ToplantiDurumu } from '#paylasilan/sozlesme/toplantilar.ts';
 
 // TOP-1: toplantı tek günlüktür (başlangıç ve bitiş tesis saatiyle aynı gün); en çok 24 saat kısıtı veritabanındadır.
 export const TEK_GUN = 'Toplantı tek günlüktür: bitiş başlangıçla aynı gün olmalı.';
@@ -75,3 +75,71 @@ export function katilimciFarki(eski: readonly number[], yeni: readonly number[])
 // TOP-11: görev tarihleri: plan başlangıcı bugün (son tarih geçmişse son tarih), bitişi son tarih.
 export const gorevTarihleri = (bugun: string, sonTarih: string): { planBaslangic: string; planBitis: string } =>
   ({ planBaslangic: sonTarih < bugun ? sonTarih : bugun, planBitis: sonTarih });
+
+// TOP-12 (3842 a): karar, aksiyon ve not gündemde olan bir maddeye bağlanır; null genel demektir.
+export const GUNDEMDE_YOK = 'Bu gündem maddesi yok.';
+export const gundemSirasiGecerliMi = (sira: number | null, gundemUzunlugu: number): boolean => sira === null || (sira >= 1 && sira <= gundemUzunlugu);
+
+// TOP-13 (3842 a): tutanak notu toplantı kapanana (Yapıldı ya da iptal) kadar yazılır; yalnız yazanı değiştirir ya da siler.
+export const TUTANAK_KAPALI = 'Tutanak kapandı; not eklenemez ve değiştirilemez.';
+export const BASKASININ_NOTU = 'Yalnız kendi notunu değiştirebilirsin.';
+export const notYazilirMi = (durum: ToplantiDurumu): boolean => durum === 'planlandi';
+export const notDegistirirMi = (durum: ToplantiDurumu, yazanKisiId: number, kisiId: number): boolean => notYazilirMi(durum) && yazanKisiId === kisiId;
+
+// TOP-14 (3842 a): girdi bloğunu görmek için kaynağın okuma işlemi gerekir; anlık görüntüde de aynı süzgeç geçer (görüntü kapatanın
+// yetkisiyle alınır, okuyan o işleme sahip değilse blok "yetkisiz" döner, içeriği gönderilmez).
+export const BLOK_ISLEMI: Readonly<Record<GirdiBlogu, string | null>> = {
+  uretim: 'oee.oku', oee: 'oee.oku', durus: 'oee.oku', kalite: 'kalite-merkezi.oku', 'onceki-aksiyonlar': null,
+};
+export const blokGorurMu = (kod: GirdiBlogu, islemler: readonly string[]): boolean => {
+  const islem = BLOK_ISLEMI[kod];
+  return islem === null || islemler.includes(islem);
+};
+export const yetkisizBlok = (kod: GirdiBlogu): GirdiBloguVerisi => ({ kod, durum: 'yetkisiz', ozet: null, ton: 'notr', satirlar: [] });
+export const okunamayanBlok = (kod: GirdiBlogu): GirdiBloguVerisi => ({ kod, durum: 'okunamadi', ozet: null, ton: 'notr', satirlar: [] });
+// TOP-6 girdide de geçer: önceki aksiyon satırı kaynak toplantısını taşır; okuyanın göremediği toplantının satırı çıkar.
+// Görüntüde kaynak kimliği saklanır, cevapta gönderilmez.
+export const gorenKisi = (k: { id: number; islemler: readonly string[] }): number | null => (k.islemler.includes('toplantilar.oku') ? null : k.id);
+export type OncekiSatir = GirdiBloguVerisi['satirlar'][number] & { kaynakToplantiId?: number };
+export function oncekiSatirlariniSuz(b: GirdiBloguVerisi, gorunur: ReadonlySet<number>): GirdiBloguVerisi {
+  if (b.kod !== 'onceki-aksiyonlar' || b.durum !== 'tamam') return b;
+  const satirlar = (b.satirlar as OncekiSatir[])
+    .filter((x) => x.kaynakToplantiId !== undefined && gorunur.has(x.kaynakToplantiId))
+    .map(({ etiket, deger, ton }) => ({ etiket, deger, ton }));
+  const ton = satirlar.some((x) => x.ton === 'kotu') ? 'kotu' : satirlar.length > 0 ? 'uyari' : 'iyi';
+  return { ...b, ozet: String(satirlar.length), ton, satirlar };
+}
+export const oncekiKaynaklari = (bloklar: readonly GirdiBloguVerisi[]): number[] => [...new Set(bloklar
+  .filter((b) => b.kod === 'onceki-aksiyonlar')
+  .flatMap((b) => (b.satirlar as OncekiSatir[]).flatMap((x) => (x.kaynakToplantiId === undefined ? [] : [x.kaynakToplantiId]))))];
+
+export function goruntuyuSuz(bloklar: readonly GirdiBloguVerisi[], islemler: readonly string[]): GirdiBloguVerisi[] {
+  return bloklar.map((b) => (blokGorurMu(b.kod, islemler) ? b : yetkisizBlok(b.kod)));
+}
+
+// TOP-15 (3842 a): girdi değerlerinin yazımı. Oran yüzde tam sayı; OEE eşiği %65 altı kötü, %75 ve üstü iyi, arası uyarı.
+// Veri yoksa null; sıfır uydurulmaz.
+export const OEE_ALT_ESIK = 0.65;
+export const OEE_UST_ESIK = 0.75;
+export const yuzde = (oran: number | null): string | null => (oran === null ? null : `%${String(Math.round(oran * 100))}`);
+export const oeeTonu = (oran: number | null): 'iyi' | 'uyari' | 'kotu' | 'notr' => {
+  if (oran === null) return 'notr';
+  if (oran < OEE_ALT_ESIK) return 'kotu';
+  return oran >= OEE_UST_ESIK ? 'iyi' : 'uyari';
+};
+export const adet = (n: number): string => n.toLocaleString('tr-TR');
+export function sureMetni(saniye: number): string {
+  const dk = Math.round(saniye / 60);
+  if (dk < 60) return `${String(dk)} dk`;
+  const sa = Math.floor(dk / 60);
+  const kalan = dk % 60;
+  return kalan === 0 ? `${String(sa)} sa` : `${String(sa)} sa ${String(kalan)} dk`;
+}
+// Dün: tesis gününden bir önceki gün (YYYY-MM-DD).
+export function oncekiGun(gun: string): string {
+  const t = new Date(`${gun}T00:00:00Z`);
+  t.setUTCDate(t.getUTCDate() - 1);
+  return t.toISOString().slice(0, 10);
+}
+// Hatırlatma bildirimi yarın son tarihli ve gecikmiş açık aksiyona birer kez gider; seçim SQL'dedir (hatirlatilacakAksiyonlar), metin burada.
+export const hatirlatmaBasligi = (metin: string, sonTarih: string): string => `${metin} (son tarih ${sonTarih.slice(8, 10)}.${sonTarih.slice(5, 7)}.${sonTarih.slice(0, 4)})`;

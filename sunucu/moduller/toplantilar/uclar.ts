@@ -1,16 +1,17 @@
 import { uc } from '#cekirdek/uc.ts';
 import {
-  aksiyonDurumGovdesi, aksiyonEkleGovdesi, aksiyonGorevGovdesi, aksiyonParametresi, kararEkleGovdesi, konuAramaCevabi, konuAramaSorgusu,
-  toplantiAcGovdesi, toplantiDegistirGovdesi, toplantiIptalGovdesi, toplantiListeSorgusu, toplantiListesiCevabi, toplantiParametresi,
+  aksiyonDurumGovdesi, aksiyonEkleGovdesi, aksiyonGorevGovdesi, aksiyonParametresi, girdilerCevabi, kararEkleGovdesi, katilimGovdesi, konuAramaCevabi,
+  konuAramaSorgusu, notDegistirGovdesi, notEkleGovdesi, notParametresi, notSilGovdesi, toplantiAcGovdesi, toplantiDegistirGovdesi, toplantiIptalGovdesi, toplantiListeSorgusu, toplantiListesiCevabi, toplantiParametresi,
   toplantiSemasi, toplantiYapildiGovdesi,
 } from '#paylasilan/sozlesme/toplantilar.ts';
+import { GIRDI_OKUMA_ISLEMLERI } from '#paylasilan/sozlesme/toplanti-sabitleri.ts';
 import {
-  aksiyonDurumuYaz, aksiyonuGorevYap, aksiyonYaz, kararYaz, konuAra, toplantiAc, toplantiAyrintisi, toplantiDegistir, toplantiIptalEt,
-  toplantiListesi, toplantiYapildiIsaretle,
+  aksiyonDurumuYaz, aksiyonuGorevYap, aksiyonYaz, kararYaz, katilimYaz, konuAra, notDegistir, notuSil, notYaz, toplantiAc, toplantiAyrintisi,
+  toplantiDegistir, toplantiGirdileri, toplantiIptalEt, toplantiListesi, toplantiYapildiIsaretle,
 } from './servis.ts';
 
 // Okuma (3448-2 a): her oturum kendi toplantısını (düzenlediği ya da katıldığı) görür; `toplantilar.oku` hepsini. Süzme serviste.
-// Yazma `toplantilar.yaz`: açma, değiştirme, iptal, yapıldı, karar, aksiyon ve göreve çevirme.
+// Yazma `toplantilar.yaz`: açma, değiştirme, iptal, yapıldı (tutanağı kapat), not, katılım, karar, aksiyon ve göreve çevirme.
 export const uclar = [
   uc({
     yontem: 'GET', yol: '/toplantilar', yetki: 'oturum', sahiplik: 'kendi', sorgu: toplantiListeSorgusu, cevap: toplantiListesiCevabi,
@@ -23,6 +24,11 @@ export const uclar = [
   uc({
     yontem: 'GET', yol: '/toplantilar/:id', yetki: 'oturum', sahiplik: 'kendi', parametre: toplantiParametresi, cevap: toplantiSemasi,
     isle: ({ db, kullanici, parametre }) => toplantiAyrintisi(db, kullanici, parametre.id),
+  }),
+  // 3842 a: sistemden girdiler; blok başına kaynak işlemi serviste denetlenir (TOP-14).
+  uc({
+    yontem: 'GET', yol: '/toplantilar/:id/girdiler', yetki: { biri: GIRDI_OKUMA_ISLEMLERI }, parametre: toplantiParametresi, cevap: girdilerCevabi,
+    isle: ({ db, kullanici, parametre }) => toplantiGirdileri(db, kullanici, parametre.id),
   }),
   uc({
     yontem: 'POST', yol: '/toplantilar', yetki: 'toplantilar.yaz', tekrarKorumali: true, govde: toplantiAcGovdesi, cevap: toplantiSemasi,
@@ -42,7 +48,23 @@ export const uclar = [
   }),
   uc({
     yontem: 'POST', yol: '/toplantilar/:id/kararlar', yetki: 'toplantilar.yaz', tekrarKorumali: true, parametre: toplantiParametresi, govde: kararEkleGovdesi,
-    cevap: toplantiSemasi, isle: ({ db, kullanici, parametre, govde }) => kararYaz(db, kullanici, parametre.id, govde.metin),
+    cevap: toplantiSemasi, isle: ({ db, kullanici, parametre, govde }) => kararYaz(db, kullanici, parametre.id, govde),
+  }),
+  uc({
+    yontem: 'POST', yol: '/toplantilar/:id/notlar', yetki: 'toplantilar.yaz', tekrarKorumali: true, parametre: toplantiParametresi, govde: notEkleGovdesi,
+    cevap: toplantiSemasi, isle: ({ db, kullanici, parametre, govde }) => notYaz(db, kullanici, parametre.id, govde),
+  }),
+  uc({
+    yontem: 'POST', yol: '/toplantilar/:id/notlar/:notId/degistir', yetki: 'toplantilar.yaz', parametre: notParametresi, govde: notDegistirGovdesi,
+    cevap: toplantiSemasi, isle: ({ db, kullanici, parametre, govde }) => notDegistir(db, kullanici, parametre.id, parametre.notId, govde),
+  }),
+  uc({
+    yontem: 'POST', yol: '/toplantilar/:id/notlar/:notId/sil', yetki: 'toplantilar.yaz', parametre: notParametresi, govde: notSilGovdesi,
+    cevap: toplantiSemasi, isle: ({ db, kullanici, parametre, govde }) => notuSil(db, kullanici, parametre.id, parametre.notId, govde),
+  }),
+  uc({
+    yontem: 'POST', yol: '/toplantilar/:id/katilim', yetki: 'toplantilar.yaz', parametre: toplantiParametresi, govde: katilimGovdesi,
+    cevap: toplantiSemasi, isle: ({ db, kullanici, parametre, govde }) => katilimYaz(db, kullanici, parametre.id, govde),
   }),
   uc({
     yontem: 'POST', yol: '/toplantilar/:id/aksiyonlar', yetki: 'toplantilar.yaz', tekrarKorumali: true, parametre: toplantiParametresi, govde: aksiyonEkleGovdesi,

@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import type { KonuTuru, Toplanti, ToplantiAcGovdesi, ToplantiTuru } from '#paylasilan/sozlesme/toplantilar.ts';
+import type { KonuTuru, Toplanti, ToplantiAcGovdesi, ToplantiSablonu, ToplantiTuru } from '#paylasilan/sozlesme/toplantilar.ts';
 import {
-  GUNDEM_EN_COK, KATILIMCI_EN_COK, KONU_TUR_ADLARI, KONU_TURLERI, TOPLANTI_TUR_ADLARI, TOPLANTI_TURLERI,
+  GUNDEM_EN_COK, KATILIMCI_EN_COK, KONU_TUR_ADLARI, KONU_TURLERI, SABLON_TANIMLARI, TOPLANTI_SABLONLARI, TOPLANTI_TUR_ADLARI, TOPLANTI_TURLERI,
 } from '#paylasilan/sozlesme/toplanti-sabitleri.ts';
 import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
 import { Dugme, FormPenceresi, Girdi, IsaretKutusu, KayitSecici, KisiSecici, Secim, type SeciliKayit } from '../../ortak/arayuz/index.ts';
@@ -10,10 +10,11 @@ import { api } from '../../ortak/veri/api.ts';
 import { useForm } from '../../ortak/veri/form.ts';
 import { tekrarKorumaliGonder, yeniIstekKimligi } from '../../ortak/veri/istek-kimligi.ts';
 import { anahtarlar } from './anahtarlar.ts';
-import { anOlustur, saati, tarihi } from './gosterim.ts';
+import { anOlustur, saatEkle, saati, tarihi } from './gosterim.ts';
 
 interface Katilimci { kisiId: number; ad: string; zorunlu: boolean }
 interface Degerler {
+  sablon: ToplantiSablonu | '';
   baslik: string;
   tur: ToplantiTuru;
   tarih: string;
@@ -28,17 +29,18 @@ interface Degerler {
 }
 
 const TUR_SECENEKLERI = TOPLANTI_TURLERI.map((t) => ({ deger: t, baslik: TOPLANTI_TUR_ADLARI[t] }));
+const SABLON_SECENEKLERI = TOPLANTI_SABLONLARI.map((t) => ({ deger: t, baslik: SABLON_TANIMLARI[t].ad }));
 const KONU_SECENEKLERI = KONU_TURLERI.map((t) => ({ deger: t, baslik: KONU_TUR_ADLARI[t] }));
 
 function ilkDegerler(t: Toplanti | null): Degerler {
   if (t === null) {
     return {
-      baslik: '', tur: 'uretim', tarih: tesisGunu(Date.now()), baslangic: '09:00', bitis: '09:30', yer: '', konuTuru: 'serbest', konu: null,
+      sablon: '', baslik: '', tur: 'uretim', tarih: tesisGunu(Date.now()), baslangic: '09:00', bitis: '09:30', yer: '', konuTuru: 'serbest', konu: null,
       katilimcilar: [], gundem: [], epostaGonder: true,
     };
   }
   return {
-    baslik: t.baslik, tur: t.tur, tarih: tarihi(t.baslangic), baslangic: saati(t.baslangic), bitis: saati(t.bitis), yer: t.yer ?? '',
+    sablon: t.sablon ?? '', baslik: t.baslik, tur: t.tur, tarih: tarihi(t.baslangic), baslangic: saati(t.baslangic), bitis: saati(t.bitis), yer: t.yer ?? '',
     konuTuru: t.konuTuru, konu: t.konu === null ? null : { id: t.konu.id, kod: t.konu.no ?? '', ad: t.konu.ad ?? t.konu.no ?? '' },
     katilimcilar: t.katilimcilar.map((k) => ({ kisiId: k.kisiId, ad: k.ad, zorunlu: k.zorunlu })), gundem: [...t.gundem], epostaGonder: true,
   };
@@ -46,7 +48,7 @@ function ilkDegerler(t: Toplanti | null): Degerler {
 
 function govde(d: Degerler): ToplantiAcGovdesi {
   return {
-    baslik: d.baslik, tur: d.tur, baslangic: anOlustur(d.tarih, d.baslangic), bitis: anOlustur(d.tarih, d.bitis), yer: d.yer,
+    sablon: d.sablon === '' ? null : d.sablon, baslik: d.baslik, tur: d.tur, baslangic: anOlustur(d.tarih, d.baslangic), bitis: anOlustur(d.tarih, d.bitis), yer: d.yer,
     konu: d.konuTuru === 'serbest' || d.konu === null ? { tur: 'serbest' } : { tur: d.konuTuru, id: d.konu.id },
     katilimcilar: d.katilimcilar.map((k) => ({ kisiId: k.kisiId, zorunlu: k.zorunlu })),
     gundem: d.gundem.map((g) => g.trim()).filter((g) => g !== ''), epostaGonder: d.epostaGonder,
@@ -102,6 +104,16 @@ export function ToplantiFormu({ toplanti, eposta, kapat, kaydedildi }: {
     if (m !== undefined) liste.splice(i + yon, 0, m);
     gundemYaz(liste);
   };
+  // 3842 a: şablon seçilince tür, süre ve boşsa başlık ile gündem şablondan gelir; kullanıcı sonra değiştirebilir.
+  const sablonSec = (deger: string) => {
+    if (deger === '') { form.degistir({ sablon: '' }); return; }
+    const sablon = deger as ToplantiSablonu;
+    const tanim = SABLON_TANIMLARI[sablon];
+    form.degistir({
+      sablon, tur: tanim.tur, bitis: saatEkle(d.baslangic, tanim.sureDk),
+      baslik: d.baslik.trim() === '' ? tanim.ad : d.baslik, gundem: d.gundem.length === 0 ? [...tanim.gundem] : d.gundem,
+    });
+  };
   const maddeEkle = () => {
     if (yeniMadde.trim() === '' || d.gundem.length >= GUNDEM_EN_COK) return;
     gundemYaz([...d.gundem, yeniMadde.trim()]);
@@ -113,6 +125,12 @@ export function ToplantiFormu({ toplanti, eposta, kapat, kaydedildi }: {
       acik kapat={kapat} form={form} baslik={toplanti === null ? 'Yeni toplantı' : 'Toplantıyı değiştir'}
       kaydetMetni={toplanti === null ? 'Kaydet ve davet et' : 'Kaydet'}
     >
+      <div className="tc-form-tam">
+        <Secim
+          etiket="Şablon" value={d.sablon} secenekler={SABLON_SECENEKLERI} bosSecenek="Şablonsuz" onChange={(e) => sablonSec(e.target.value)}
+          ipucu="Şablon gündemi, süreyi ve sistemden girdileri getirir; tutanak gündem maddesine göre tutulur."
+        />
+      </div>
       <div className="tc-form-tam"><Girdi etiket="Başlık" required maxLength={200} {...form.alan('baslik')} /></div>
       <Girdi etiket="Tarih" type="date" required value={d.tarih} hata={form.hata('tarih')} onChange={(e) => form.degistir({ tarih: e.target.value })} />
       <div className="tc-top-saatler">

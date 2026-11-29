@@ -1,43 +1,24 @@
 import { useState } from 'react';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import type { AksiyonDurumu, Toplanti, ToplantiAksiyonu, ToplantiListesiCevabi } from '#paylasilan/sozlesme/toplantilar.ts';
-import { AKSIYON_DURUM_ADLARI, KONU_TUR_ADLARI, TOPLANTI_DURUM_ADLARI, TOPLANTI_TUR_ADLARI } from '#paylasilan/sozlesme/toplanti-sabitleri.ts';
+import type { AksiyonDurumu, Toplanti, ToplantiAksiyonu, ToplantiListesiCevabi, ToplantiNotu } from '#paylasilan/sozlesme/toplantilar.ts';
+import { AKSIYON_DURUM_ADLARI, GIRDI_OKUMA_ISLEMLERI, KONU_TUR_ADLARI, SABLON_TANIMLARI, TOPLANTI_DURUM_ADLARI, TOPLANTI_TUR_ADLARI } from '#paylasilan/sozlesme/toplanti-sabitleri.ts';
 import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
 import {
   CokSatir, Dugme, DurumKutusu, Girdi, Kart, KisiSecici, OnayPenceresi, Pencere, Rozet, SayfaBasligi, type MenuOgesi, type SeciliKayit,
 } from '../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
-import { tekrarKorumaliGonder, yeniIstekKimligi } from '../../ortak/veri/istek-kimligi.ts';
+import { yeniIstekKimligi } from '../../ortak/veri/istek-kimligi.ts';
+import { useYetki } from '../../ortak/veri/yetki.ts';
 import { anahtarlar } from './anahtarlar.ts';
+import { useToplantiKomutu } from './komut.ts';
+import { GirdilerPaneli, KatilimIsareti, NotPenceresi, TutanakKarti } from './Tutanak.tsx';
 import { AKSIYON_TONU, DURUM_TONU, gunMetni, konuYolu, zamanMetni } from './gosterim.ts';
 import { ToplantiFormu } from './ToplantiFormu.tsx';
 import './toplantilar.css';
 
-type Acik = 'duzenle' | 'iptal' | 'karar' | 'aksiyon' | null;
-
-// Bütün komutlar güncel toplantıyı döner: ekran cevabı yerine koyar, listeler tazelenir.
-function useToplantiKomutu(id: number) {
-  const istemci = useQueryClient();
-  const [hata, hataYaz] = useState<string | null>(null);
-  const komut = useMutation({
-    mutationFn: ({ yol, govde, istekKimligi }: { yol: string; govde: unknown; istekKimligi?: string }) => (istekKimligi === undefined
-      ? api.post<Toplanti>(`/toplantilar/${String(id)}${yol}`, govde)
-      : tekrarKorumaliGonder((deneme) => api.post<Toplanti>(`/toplantilar/${String(id)}${yol}`, govde, deneme), { istekKimligi })),
-    onMutate: () => { hataYaz(null); },
-    onSuccess: async (t) => {
-      istemci.setQueryData(anahtarlar.ayrinti(id), t);
-      await istemci.invalidateQueries({ queryKey: anahtarlar.kok });
-    },
-    onError: (e) => { hataYaz(hataIletisi(e, 'İşlem yapılamadı')); },
-  });
-  return {
-    gonder: (yol: string, govde: unknown, istekKimligi?: string, tamam?: () => void) => {
-      komut.mutate({ yol, govde, ...(istekKimligi === undefined ? {} : { istekKimligi }) }, { onSuccess: () => tamam?.() });
-    },
-    yukleniyor: komut.isPending, hata, temizle: () => { hataYaz(null); },
-  };
-}
+// Karar, aksiyon ve not şablonlu toplantıda gündem maddesine bağlanır; sira null "Genel"dir.
+type Acik = { tur: 'duzenle' | 'iptal' | 'kapat' } | { tur: 'karar' | 'aksiyon' | 'not'; sira: number | null } | { tur: 'not-degistir'; not: ToplantiNotu } | null;
 
 function IptalPenceresi({ t, kapat }: { t: Toplanti; kapat: () => void }) {
   const komut = useToplantiKomutu(t.id);
@@ -54,17 +35,17 @@ function IptalPenceresi({ t, kapat }: { t: Toplanti; kapat: () => void }) {
   );
 }
 
-function KararPenceresi({ t, kapat }: { t: Toplanti; kapat: () => void }) {
+function KararPenceresi({ t, sira, kapat }: { t: Toplanti; sira: number | null; kapat: () => void }) {
   const komut = useToplantiKomutu(t.id);
   const [metin, metinYaz] = useState('');
   const [kimlik] = useState(yeniIstekKimligi);
   return (
     <Pencere
-      acik kapat={kapat} baslik="Karar ekle"
+      acik kapat={kapat} baslik={sira === null ? 'Karar ekle' : `Karar ekle · ${String(sira)}. ${t.gundem[sira - 1] ?? ''}`}
       alt={(
         <>
           <Dugme onClick={kapat} disabled={komut.yukleniyor}>Vazgeç</Dugme>
-          <Dugme tur="birincil" yukleniyor={komut.yukleniyor} disabled={metin.trim() === ''} onClick={() => komut.gonder('/kararlar', { metin }, kimlik, kapat)}>Ekle</Dugme>
+          <Dugme tur="birincil" yukleniyor={komut.yukleniyor} disabled={metin.trim() === ''} onClick={() => komut.gonder('/kararlar', { metin, gundemSira: sira }, kimlik, kapat)}>Ekle</Dugme>
         </>
       )}
     >
@@ -75,7 +56,7 @@ function KararPenceresi({ t, kapat }: { t: Toplanti; kapat: () => void }) {
   );
 }
 
-function AksiyonPenceresi({ t, kapat }: { t: Toplanti; kapat: () => void }) {
+function AksiyonPenceresi({ t, sira, kapat }: { t: Toplanti; sira: number | null; kapat: () => void }) {
   const komut = useToplantiKomutu(t.id);
   const [metin, metinYaz] = useState('');
   const [sorumlu, sorumluYaz] = useState<SeciliKayit | null>(null);
@@ -84,13 +65,13 @@ function AksiyonPenceresi({ t, kapat }: { t: Toplanti; kapat: () => void }) {
   const tamam = metin.trim() !== '' && sorumlu !== null && sonTarih !== '';
   return (
     <Pencere
-      acik kapat={kapat} baslik="Aksiyon ekle"
+      acik kapat={kapat} baslik={sira === null ? 'Aksiyon ekle' : `Aksiyon ekle · ${String(sira)}. ${t.gundem[sira - 1] ?? ''}`}
       alt={(
         <>
           <Dugme onClick={kapat} disabled={komut.yukleniyor}>Vazgeç</Dugme>
           <Dugme
             tur="birincil" yukleniyor={komut.yukleniyor} disabled={!tamam}
-            onClick={() => { if (sorumlu !== null) komut.gonder('/aksiyonlar', { metin, sorumluKisiId: sorumlu.id, sonTarih }, kimlik, kapat); }}
+            onClick={() => { if (sorumlu !== null) komut.gonder('/aksiyonlar', { metin, sorumluKisiId: sorumlu.id, sonTarih, gundemSira: sira }, kimlik, kapat); }}
           >Ekle</Dugme>
         </>
       )}
@@ -139,8 +120,13 @@ export function ToplantiGorunumu({ t, eposta }: { t: Toplanti; eposta: boolean }
   const planli = t.durum === 'planlandi';
   const basladi = Date.now() >= Date.parse(t.baslangic);
   const yaz = t.izinler.yaz;
-  const eylemler: MenuOgesi[] = yaz && planli ? [{ anahtar: 'iptal', baslik: 'Toplantıyı iptal et', simge: 'x', ton: 'tehlike', sec: () => acikYaz('iptal') }] : [];
+  const sablonlu = t.sablon !== null;
+  // Girdiler işlem ister (sayfa, toplantı ya da kaynak işlemi); işlemsiz katılımcı paneli görmez, 403 isteği atılmaz.
+  const girdiGorur = useYetki().herhangi(...GIRDI_OKUMA_ISLEMLERI);
+  const kapatMetni = sablonlu ? 'Tutanağı kapat' : 'Yapıldı işaretle';
+  const eylemler: MenuOgesi[] = yaz && planli ? [{ anahtar: 'iptal', baslik: 'Toplantıyı iptal et', simge: 'x', ton: 'tehlike', sec: () => acikYaz({ tur: 'iptal' }) }] : [];
   const kapat = () => { acikYaz(null); };
+  const tutanakYaz = yaz && t.durum !== 'iptal';
 
   return (
     <div className="tc-top-sayfa">
@@ -149,19 +135,22 @@ export function ToplantiGorunumu({ t, eposta }: { t: Toplanti; eposta: boolean }
         alt={(
           <span className="tc-top-alt">
             <Rozet ton={DURUM_TONU[t.durum]}>{TOPLANTI_DURUM_ADLARI[t.durum]}</Rozet>
+            {t.sablon !== null && <Rozet ton="bilgi">{SABLON_TANIMLARI[t.sablon].kisaAd}</Rozet>}
             <span className="mono">{zamanMetni(t.baslangic, t.bitis)}</span>
           </span>
         )}
         eylemler={eylemler}
-        ek={yaz && planli && <Dugme simge="edit" onClick={() => acikYaz('duzenle')}>Değiştir</Dugme>}
-        {...(yaz && planli && basladi ? { birincil: { etiket: 'Yapıldı işaretle', simge: 'check' as const, yukleniyor: yapildi.yukleniyor, yap: () => yapildi.gonder('/yapildi', { surum: t.surum }) } } : {})}
+        ek={yaz && planli && <Dugme simge="edit" onClick={() => acikYaz({ tur: 'duzenle' })}>Değiştir</Dugme>}
+        {...(yaz && planli && basladi ? { birincil: { etiket: kapatMetni, simge: 'check' as const, yukleniyor: yapildi.yukleniyor, yap: () => { if (sablonlu) acikYaz({ tur: 'kapat' }); else yapildi.gonder('/yapildi', { surum: t.surum }); } } } : {})}
       />
       {yapildi.hata !== null && <p className="tc-top-hata" role="alert">{yapildi.hata}</p>}
       {t.durum === 'iptal' && t.iptalNedeni !== null && <p className="tc-top-iptal">İptal nedeni: {t.iptalNedeni}</p>}
-      {yaz && planli && !basladi && <p className="tc-top-ipucu">"Yapıldı işaretle" başlama saatinden sonra çıkar.</p>}
+      {yaz && planli && !basladi && <p className="tc-top-ipucu">"{kapatMetni}" başlama saatinden sonra çıkar.</p>}
+      {yaz && planli && basladi && sablonlu && <p className="tc-top-ipucu">Kapanınca girdiler o anki haliyle saklanır, katılımcılara tutanak özeti gider; notlar değişmez.</p>}
 
-      <div className="tc-top-iki">
+      <div className={sablonlu ? 'tc-top-iki tc-top-sablonlu' : 'tc-top-iki'}>
         <div className="tc-top-sutun">
+          <div className="tc-top-a-bilgi">
           <Kart baslik="Bilgiler" simge="calendar">
             <dl className="tc-top-bilgi">
               <dt>Zaman</dt><dd className="mono">{zamanMetni(t.baslangic, t.bitis)}</dd>
@@ -170,6 +159,8 @@ export function ToplantiGorunumu({ t, eposta }: { t: Toplanti; eposta: boolean }
               <dt>Düzenleyen</dt><dd>{t.duzenleyen.ad}</dd>
             </dl>
           </Kart>
+          </div>
+          <div className="tc-top-a-konu">
           <Kart baslik={`Konu: ${KONU_TUR_ADLARI[t.konuTuru]}`} simge="pin">
             {t.konu === null
               ? <p className="tc-top-ipucu">{t.konuTuru === 'serbest' ? 'Bağlı kayıt yok; konu başlıktır.' : 'Bağlı kayıt artık bulunamıyor.'}</p>
@@ -182,40 +173,68 @@ export function ToplantiGorunumu({ t, eposta }: { t: Toplanti; eposta: boolean }
                 </dl>
               )}
           </Kart>
+          </div>
+          <div className="tc-top-a-katilim">
           <Kart baslik={`Katılımcılar (${String(t.katilimcilar.length)})`} simge="users">
             <ul className="tc-top-satirlar">
               <li><span className="tc-top-ad">{t.duzenleyen.ad}</span><Rozet ton="bilgi">Düzenleyen</Rozet></li>
               {t.katilimcilar.filter((k) => k.kisiId !== t.duzenleyen.id).map((k) => (
-                <li key={k.kisiId}><span className="tc-top-ad">{k.ad}</span><Rozet ton={k.zorunlu ? 'uyari' : 'pasif'}>{k.zorunlu ? 'Zorunlu' : 'Bilgi için'}</Rozet></li>
+                <li key={k.kisiId}>
+                  <span className="tc-top-ad">{k.ad}</span><Rozet ton={k.zorunlu ? 'uyari' : 'pasif'}>{k.zorunlu ? 'Zorunlu' : 'Bilgi için'}</Rozet>
+                  {sablonlu && <KatilimIsareti t={t} kisiId={k.kisiId} ad={k.ad} katilim={k.katilim} yaz={tutanakYaz} />}
+                </li>
               ))}
             </ul>
           </Kart>
+          </div>
+          {sablonlu && girdiGorur && <div className="tc-top-a-girdiler"><GirdilerPaneli t={t} /></div>}
         </div>
-        <div className="tc-top-sutun">
-          <Kart baslik="Gündem" simge="list">
-            {t.gundem.length === 0 ? <p className="tc-top-ipucu">Gündem yazılmadı.</p> : <ol className="tc-top-gundem">{t.gundem.map((g, i) => <li key={`${String(i)}-${g}`}>{g}</li>)}</ol>}
-          </Kart>
-          <Kart baslik="Kararlar" simge="check" sag={yaz && t.durum !== 'iptal' && <Dugme simge="plus" onClick={() => acikYaz('karar')}>Karar ekle</Dugme>}>
-            {t.kararlar.length === 0 ? <p className="tc-top-ipucu">Henüz karar yok.</p> : (
-              <ol className="tc-top-gundem">{t.kararlar.map((k) => <li key={k.id}>{k.metin} <span className="tc-top-soluk">({k.yazan.ad})</span></li>)}</ol>
-            )}
-          </Kart>
-          <Kart
-            baslik={`Aksiyonlar (${String(t.aksiyonlar.length)})`} simge="clipboard-check"
-            sag={yaz && t.durum !== 'iptal' && <Dugme simge="plus" onClick={() => acikYaz('aksiyon')}>Aksiyon ekle</Dugme>}
-          >
-            {t.aksiyonlar.length === 0 ? <p className="tc-top-ipucu">Henüz aksiyon yok.</p> : (
-              <ul className="tc-top-aksiyonlar">{t.aksiyonlar.map((a) => <AksiyonSatiri key={a.id} t={t} a={a} />)}</ul>
-            )}
-            {t.konuTuru === 'proje' && t.konu !== null && <p className="tc-top-ipucu">Göreve çevrilen aksiyon {t.konu.no ?? 'proje'} altında Görevler'de görünür.</p>}
-          </Kart>
-        </div>
+        {sablonlu ? (
+          <div className="tc-top-sutun tc-top-a-tutanak">
+            <TutanakKarti
+              t={t} yaz={tutanakYaz} ekle={(tur, sira) => acikYaz({ tur, sira })} notDegistir={(not) => acikYaz({ tur: 'not-degistir', not })}
+              aksiyonCiz={(a) => <AksiyonSatiri key={a.id} t={t} a={a} />}
+            />
+          </div>
+        ) : (
+          <div className="tc-top-sutun">
+            <Kart baslik="Gündem" simge="list">
+              {t.gundem.length === 0 ? <p className="tc-top-ipucu">Gündem yazılmadı.</p> : <ol className="tc-top-gundem">{t.gundem.map((g, i) => <li key={`${String(i)}-${g}`}>{g}</li>)}</ol>}
+            </Kart>
+            <Kart baslik="Kararlar" simge="check" sag={tutanakYaz && <Dugme simge="plus" onClick={() => acikYaz({ tur: 'karar', sira: null })}>Karar ekle</Dugme>}>
+              {t.kararlar.length === 0 ? <p className="tc-top-ipucu">Henüz karar yok.</p> : (
+                <ol className="tc-top-gundem">{t.kararlar.map((k) => <li key={k.id}>{k.metin} <span className="tc-top-soluk">({k.yazan.ad})</span></li>)}</ol>
+              )}
+            </Kart>
+            <Kart
+              baslik={`Aksiyonlar (${String(t.aksiyonlar.length)})`} simge="clipboard-check"
+              sag={tutanakYaz && <Dugme simge="plus" onClick={() => acikYaz({ tur: 'aksiyon', sira: null })}>Aksiyon ekle</Dugme>}
+            >
+              {t.aksiyonlar.length === 0 ? <p className="tc-top-ipucu">Henüz aksiyon yok.</p> : (
+                <ul className="tc-top-aksiyonlar">{t.aksiyonlar.map((a) => <AksiyonSatiri key={a.id} t={t} a={a} />)}</ul>
+              )}
+              {t.konuTuru === 'proje' && t.konu !== null && <p className="tc-top-ipucu">Göreve çevrilen aksiyon {t.konu.no ?? 'proje'} altında Görevler'de görünür.</p>}
+            </Kart>
+          </div>
+        )}
       </div>
 
-      {acik === 'duzenle' && <ToplantiFormu toplanti={t} eposta={eposta} kapat={kapat} kaydedildi={kapat} />}
-      {acik === 'iptal' && <IptalPenceresi t={t} kapat={kapat} />}
-      {acik === 'karar' && <KararPenceresi t={t} kapat={kapat} />}
-      {acik === 'aksiyon' && <AksiyonPenceresi t={t} kapat={kapat} />}
+      {acik?.tur === 'duzenle' && <ToplantiFormu toplanti={t} eposta={eposta} kapat={kapat} kaydedildi={kapat} />}
+      {acik?.tur === 'iptal' && <IptalPenceresi t={t} kapat={kapat} />}
+      {acik?.tur === 'kapat' && (
+        <OnayPenceresi
+          acik baslik="Tutanağı kapat" onayMetni="Tutanağı kapat" yukleniyor={yapildi.yukleniyor} vazgec={kapat}
+          onayla={() => yapildi.gonder('/yapildi', { surum: t.surum }, undefined, kapat)}
+        >
+          <p>Kapanınca sistemden girdiler o anki haliyle saklanır, notlar değiştirilemez ve katılımcılara tutanak özeti gider.</p>
+          <p className="tc-top-ipucu">{`${String(t.kararlar.length)} karar, ${String(t.aksiyonlar.length)} aksiyon, ${String(t.notlar.length)} not.`} Karar ve aksiyon kapandıktan sonra da yazılır.</p>
+          {yapildi.hata !== null && <p className="tc-top-hata" role="alert">{yapildi.hata}</p>}
+        </OnayPenceresi>
+      )}
+      {acik?.tur === 'karar' && <KararPenceresi t={t} sira={acik.sira} kapat={kapat} />}
+      {acik?.tur === 'aksiyon' && <AksiyonPenceresi t={t} sira={acik.sira} kapat={kapat} />}
+      {acik?.tur === 'not' && <NotPenceresi t={t} sira={acik.sira} not={null} kapat={kapat} />}
+      {acik?.tur === 'not-degistir' && <NotPenceresi t={t} sira={acik.not.gundemSira} not={acik.not} kapat={kapat} />}
     </div>
   );
 }

@@ -3,7 +3,9 @@ import { test } from 'node:test';
 import {
   GOREVI_VAR, KAPALI_AKSIYON, PROJESIZ, baslamisMi, degisiklikOzeti, goreveCevirmeReddi, goruntulerMi, gorevTarihleri, katilimciFarki,
   konuSutunlari, konuTuru, planlandiMi, tekGunMu, zamanAraligi,
+  blokGorurMu, goruntuyuSuz, oncekiKaynaklari, oncekiSatirlariniSuz, gundemSirasiGecerliMi, hatirlatmaBasligi, notDegistirirMi, notYazilirMi, oeeTonu, oncekiGun, sureMetni, yuzde,
 } from './kurallar.ts';
+import type { GirdiBloguVerisi } from '#paylasilan/sozlesme/toplantilar.ts';
 
 test('TOP-1: toplantı tesis saatiyle aynı gün biter', () => {
   assert.equal(tekGunMu('2026-11-21T06:30:00Z', '2026-11-21T07:15:00Z'), true);
@@ -59,4 +61,51 @@ test('TOP-10: davet eklenene, değişiklik kalana, iptal çıkana', () => {
 test('TOP-11: görevin planı bugünden son tarihe; geçmiş son tarihte tek gün', () => {
   assert.deepEqual(gorevTarihleri('2026-11-19', '2026-11-28'), { planBaslangic: '2026-11-19', planBitis: '2026-11-28' });
   assert.deepEqual(gorevTarihleri('2026-11-19', '2026-11-10'), { planBaslangic: '2026-11-10', planBitis: '2026-11-10' });
+});
+
+test('TOP-12: gündem sırası null (genel) ya da 1..uzunluk', () => {
+  assert.deepEqual([null, 0, 1, 3, 4].map((x) => gundemSirasiGecerliMi(x, 3)), [true, false, true, true, false]);
+  assert.equal(gundemSirasiGecerliMi(1, 0), false);
+});
+
+test('TOP-13: not yalnız planlanan toplantıda, yalnız yazanı değiştirir', () => {
+  assert.deepEqual((['planlandi', 'yapildi', 'iptal'] as const).map((d) => notYazilirMi(d)), [true, false, false]);
+  assert.equal(notDegistirirMi('planlandi', 5, 5), true);
+  assert.equal(notDegistirirMi('planlandi', 5, 6), false);
+  assert.equal(notDegistirirMi('yapildi', 5, 5), false);
+});
+
+test('TOP-14: blok kaynağın okuma işlemini ister; görüntü okuyana göre süzülür', () => {
+  assert.equal(blokGorurMu('oee', []), false);
+  assert.equal(blokGorurMu('oee', ['oee.oku']), true);
+  assert.equal(blokGorurMu('kalite', ['oee.oku']), false);
+  assert.equal(blokGorurMu('onceki-aksiyonlar', []), true);
+  const bloklar: GirdiBloguVerisi[] = [
+    { kod: 'oee', durum: 'tamam', ozet: '%60', ton: 'kotu', satirlar: [{ etiket: 'ORN-T1', deger: '%60', ton: 'kotu' }] },
+    { kod: 'onceki-aksiyonlar', durum: 'tamam', ozet: '0', ton: 'iyi', satirlar: [] },
+  ];
+  const suzulmus = goruntuyuSuz(bloklar, []);
+  assert.deepEqual(suzulmus[0], { kod: 'oee', durum: 'yetkisiz', ozet: null, ton: 'notr', satirlar: [] });
+  assert.equal(suzulmus[1], bloklar[1]);
+});
+
+test('TOP-15: değer yazımı; veri yoksa null', () => {
+  assert.equal(yuzde(null), null);
+  assert.equal(yuzde(0.654), '%65');
+  assert.deepEqual([null, 0.64, 0.65, 0.749, 0.75].map(oeeTonu), ['notr', 'kotu', 'uyari', 'uyari', 'iyi']);
+  assert.deepEqual([600, 3600, 5400].map(sureMetni), ['10 dk', '1 sa', '1 sa 30 dk']);
+  assert.equal(oncekiGun('2026-03-01'), '2026-02-28');
+  assert.equal(oncekiGun('2026-01-01'), '2025-12-31');
+  assert.equal(hatirlatmaBasligi('Fikstürü kontrol et', '2026-12-05'), 'Fikstürü kontrol et (son tarih 05.12.2026)');
+});
+
+test('TOP-6 girdide: önceki aksiyon satırı kaynak toplantısı görünmüyorsa çıkar; kaynak kimliği cevaba gitmez', () => {
+  const b = { kod: 'onceki-aksiyonlar', durum: 'tamam', ozet: '2', ton: 'uyari', satirlar: [
+    { etiket: 'ORN-a', deger: '01.12', ton: 'notr', kaynakToplantiId: 1 },
+    { etiket: 'ORN-b', deger: '02.12', ton: 'notr', kaynakToplantiId: 2 },
+    { etiket: 'ORN-c', deger: '03.12', ton: 'notr' },
+  ] } as GirdiBloguVerisi;
+  assert.deepEqual(oncekiKaynaklari([b]), [1, 2]);
+  assert.deepEqual(oncekiSatirlariniSuz(b, new Set([2])), { ...b, ozet: '1', ton: 'uyari', satirlar: [{ etiket: 'ORN-b', deger: '02.12', ton: 'notr' }] });
+  assert.equal(oncekiSatirlariniSuz(b, new Set()).ton, 'iyi');
 });

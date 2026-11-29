@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import type { Toplanti, ToplantiKapsami, ToplantiListesiCevabi, ToplantiOzeti } from '#paylasilan/sozlesme/toplantilar.ts';
-import { KONU_TUR_ADLARI, TOPLANTI_DURUM_ADLARI, TOPLANTI_TUR_ADLARI } from '#paylasilan/sozlesme/toplanti-sabitleri.ts';
+import { KONU_TUR_ADLARI, SABLON_TANIMLARI, TOPLANTI_DURUM_ADLARI, TOPLANTI_TUR_ADLARI } from '#paylasilan/sozlesme/toplanti-sabitleri.ts';
 import { DurumKutusu, Kart, Rozet, Sekmeler, Tablo, Dugme, type Sutun } from '../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { anahtarlar } from './anahtarlar.ts';
@@ -16,7 +16,7 @@ const SUTUNLAR: Sutun<ToplantiOzeti>[] = [
     anahtar: 'baslik', baslik: 'Toplantı', hucre: (t) => (
       <span className="tc-top-ad-yer">
         <span className={t.durum === 'iptal' ? 'tc-top-cizik' : undefined}>{t.baslik}</span>
-        <span className="tc-top-soluk">{[TOPLANTI_TUR_ADLARI[t.tur], t.yer].filter((x) => x !== null).join(' · ')}</span>
+        <span className="tc-top-soluk">{[t.sablon === null ? TOPLANTI_TUR_ADLARI[t.tur] : SABLON_TANIMLARI[t.sablon].kisaAd, t.yer].filter((x) => x !== null).join(' · ')}</span>
       </span>
     ), csv: (t) => t.baslik,
   },

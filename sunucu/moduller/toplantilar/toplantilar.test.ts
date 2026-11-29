@@ -7,13 +7,14 @@ import { testVeritabaniKur } from '#cekirdek/test-vt.ts';
 import type { TestVeritabani } from '#cekirdek/test-vt.ts';
 import { uygulamaKur } from '#cekirdek/uygulama.ts';
 import { ISTEK_KIMLIGI_BASLIGI } from '#paylasilan/istek-kimligi.ts';
-import type { Toplanti, ToplantiAcGovdesi, ToplantiListesiCevabi } from '#paylasilan/sozlesme/toplantilar.ts';
+import type { GirdilerCevabi, Toplanti, ToplantiAcGovdesi, ToplantiListesiCevabi } from '#paylasilan/sozlesme/toplantilar.ts';
 import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
 import { denetimYaz } from '../denetim/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
 import { takvimKayitlari } from './disari.ts';
+import { aksiyonHatirlatmalari } from './servis.ts';
 import { butunOlaylariVeEskiKademeleriAc } from '../bildirim/disari.ts';
 
 const PAROLA = 'dogru-parola-1';
@@ -230,5 +231,180 @@ describe('toplantılar (gerçek PostgreSQL)', () => {
       { tarih: gun(1), no: '09:30-10:15', baslik: 'Takvim denemesi', durum: 'Planlandı', bitti: false });
     assert.ok(!(await oku(kisi.yabanci, [])).some((k) => k.kimlik === String(t.id)));
     assert.ok((await oku(kisi.yabanci, ['toplantilar.oku'])).some((k) => k.kimlik === String(t.id)));
+  });
+  // --- 3842 a: şablon, tutanak notu, katılım, girdiler, kapanış görüntüsü, aksiyon bildirimi ve hatırlatma
+
+  const sablonlu = (ek: Partial<ToplantiAcGovdesi> = {}): ToplantiAcGovdesi => govde({
+    baslik: 'Üretim GG', sablon: 'uretim-gg', gundem: ['Güvenlik', 'Kalite', 'Teslim', 'Verim', 'İnsan'],
+    baslangic: an(gun(-1), '08:00'), bitis: an(gun(-1), '08:15'), ...ek,
+  });
+
+  test('şablonlu toplantı: şablon, tür ve gündem saklanır; şablonsuzun girdisi yoktur', async () => {
+    const t = await tamam<Toplanti>(c.yonetici, 'POST', '/toplantilar', sablonlu());
+    assert.equal(t.sablon, 'uretim-gg');
+    assert.equal(t.tur, 'uretim');
+    assert.ok((await tamam<ToplantiListesiCevabi>(c.yonetici, 'GET', '/toplantilar?kapsam=gecmis')).toplantilar.some((x) => x.id === t.id && x.sablon === 'uretim-gg'));
+    const duz = await tamam<Toplanti>(c.yonetici, 'POST', '/toplantilar', govde());
+    assert.equal(duz.sablon, null);
+    assert.deepEqual(await tamam<GirdilerCevabi>(c.yonetici, 'GET', `/toplantilar/${String(duz.id)}/girdiler`), { kaynak: 'yok', alindi: null, gun: null, bloklar: [] });
+  });
+
+  test('tutanak notu: gündem maddesine bağlanır; yalnız yazanı değiştirir ve siler; kapanınca değişmez', async () => {
+    const t = await tamam<Toplanti>(c.yonetici, 'POST', '/toplantilar', sablonlu());
+    const yol = `/toplantilar/${String(t.id)}`;
+    assert.equal((await istek(c.yonetici, 'POST', `${yol}/notlar`, { metin: 'Yok madde', gundemSira: 6 })).durum, 400);
+    const bir = await tamam<Toplanti>(c.yonetici, 'POST', `${yol}/notlar`, { metin: 'Hurda T-104 kaynaklı', gundemSira: 2 });
+    assert.deepEqual(bir.notlar.map((n) => [n.metin, n.gundemSira, n.degistirebilir]), [['Hurda T-104 kaynaklı', 2, true]]);
+    const n = bir.notlar[0]!;
+
+    // Başka bir yazar (katılımcı olarak eklenmiş) notu görür ama değiştiremez.
+    const yazar = await rolluGiris({ giris: app, vt: ortam.vt, kisiOlustur: yoneticiOlustur })(['sayfa.toplantilar', 'toplantilar.yaz']);
+    const yazarKisi = (await ortam.vt.tx((db) => db.tek<{ id: number }>('SELECT max(id) AS id FROM kisi')))!.id;
+    const g = await tamam<Toplanti>(c.yonetici, 'PUT', yol, { ...sablonlu(), katilimcilar: [{ kisiId: kisi.katilimci, zorunlu: true }, { kisiId: yazarKisi, zorunlu: false }], surum: t.surum });
+    const gorulen = await tamam<Toplanti>(yazar, 'GET', yol);
+    assert.equal(gorulen.notlar[0]!.degistirebilir, false);
+    assert.equal((await istek(yazar, 'POST', `${yol}/notlar/${String(n.id)}/degistir`, { metin: 'Başkası', surum: n.surum })).durum, 403);
+    assert.equal((await istek(yazar, 'POST', `${yol}/notlar/${String(n.id)}/sil`, { surum: n.surum })).durum, 403);
+
+    const degisti = await tamam<Toplanti>(c.yonetici, 'POST', `${yol}/notlar/${String(n.id)}/degistir`, { metin: 'Hurda T-104 takım aşınması', surum: n.surum });
+    assert.deepEqual(degisti.notlar.map((x) => [x.metin, x.surum]), [['Hurda T-104 takım aşınması', n.surum + 1]]);
+    assert.equal((await istek(c.yonetici, 'POST', `${yol}/notlar/${String(n.id)}/degistir`, { metin: 'Eski sürüm', surum: n.surum })).durum, 409);
+    const ikinci = (await tamam<Toplanti>(c.yonetici, 'POST', `${yol}/notlar`, { metin: 'Silinecek', gundemSira: null })).notlar.find((x) => x.metin === 'Silinecek')!;
+    assert.deepEqual((await tamam<Toplanti>(c.yonetici, 'POST', `${yol}/notlar/${String(ikinci.id)}/sil`, { surum: ikinci.surum })).notlar.map((x) => x.metin),
+      ['Hurda T-104 takım aşınması']);
+
+    await tamam(c.yonetici, 'POST', `${yol}/yapildi`, { surum: g.surum });
+    assert.equal((await istek(c.yonetici, 'POST', `${yol}/notlar`, { metin: 'Geç not', gundemSira: null })).durum, 409);
+    assert.equal((await istek(c.yonetici, 'POST', `${yol}/notlar/${String(n.id)}/sil`, { surum: n.surum + 1 })).durum, 409);
+    const kapali = await tamam<Toplanti>(c.yonetici, 'GET', yol);
+    assert.equal(kapali.notlar[0]!.degistirebilir, false);
+  });
+
+  test('katılım: katılımcıya yazılır, kaldırılır; katılımcı olmayana 400; katılımcı listesi değişince işaret kalır', async () => {
+    const t = await tamam<Toplanti>(c.yonetici, 'POST', '/toplantilar', sablonlu());
+    const yol = `/toplantilar/${String(t.id)}`;
+    const geldi = await tamam<Toplanti>(c.yonetici, 'POST', `${yol}/katilim`, { kisiId: kisi.katilimci, katilim: 'geldi' });
+    assert.deepEqual(geldi.katilimcilar.map((k) => [k.kisiId, k.katilim]), [[kisi.katilimci, 'geldi']]);
+    assert.equal((await istek(c.yonetici, 'POST', `${yol}/katilim`, { kisiId: kisi.yabanci, katilim: 'gelmedi' })).durum, 400);
+    const sonra = await tamam<Toplanti>(c.yonetici, 'PUT', yol, {
+      ...sablonlu(), katilimcilar: [{ kisiId: kisi.katilimci, zorunlu: false }, { kisiId: kisi.yabanci, zorunlu: true }], surum: geldi.surum,
+    });
+    assert.deepEqual(sonra.katilimcilar.map((k) => [k.kisiId, k.katilim]).sort(), [[kisi.katilimci, 'geldi'], [kisi.yabanci, null]].sort());
+    const kaldir = await tamam<Toplanti>(c.yonetici, 'POST', `${yol}/katilim`, { kisiId: kisi.katilimci, katilim: null });
+    assert.equal(kaldir.katilimcilar.find((k) => k.kisiId === kisi.katilimci)!.katilim, null);
+    assert.equal((await istek(c.katilimci, 'POST', `${yol}/katilim`, { kisiId: kisi.katilimci, katilim: 'geldi' })).durum, 403);
+  });
+
+  test('karar ve aksiyon gündem maddesine bağlanır; olmayan madde 400', async () => {
+    const t = await tamam<Toplanti>(c.yonetici, 'POST', '/toplantilar', sablonlu());
+    const yol = `/toplantilar/${String(t.id)}`;
+    assert.equal((await istek(c.yonetici, 'POST', `${yol}/kararlar`, { metin: 'Karar', gundemSira: 9 })).durum, 400);
+    const k = await tamam<Toplanti>(c.yonetici, 'POST', `${yol}/kararlar`, { metin: 'Karar', gundemSira: 1 });
+    assert.deepEqual(k.kararlar.map((x) => x.gundemSira), [1]);
+    const a = await tamam<Toplanti>(c.yonetici, 'POST', `${yol}/aksiyonlar`, { metin: 'Aksiyon', sorumluKisiId: kisi.katilimci, sonTarih: gun(3), gundemSira: 4 });
+    assert.deepEqual(a.aksiyonlar.map((x) => x.gundemSira), [4]);
+  });
+
+  test('girdiler: oee.oku ve kalite-merkezi.oku olmayana blok yetkisiz; kapanışta görüntü saklanır ve okuyana göre süzülür', async () => {
+    const t = await tamam<Toplanti>(c.yonetici, 'POST', '/toplantilar', sablonlu());
+    const yol = `/toplantilar/${String(t.id)}`;
+    const canli = await tamam<GirdilerCevabi>(c.yonetici, 'GET', `${yol}/girdiler`);
+    assert.equal(canli.kaynak, 'canli');
+    assert.equal(canli.gun, gun(-2));
+    assert.deepEqual(canli.bloklar.map((b) => [b.kod, b.durum]),
+      [['onceki-aksiyonlar', 'tamam'], ['uretim', 'tamam'], ['oee', 'tamam'], ['durus', 'tamam'], ['kalite', 'tamam']]);
+    // Sayım yok: değer uydurulmaz.
+    assert.equal(canli.bloklar.find((b) => b.kod === 'uretim')!.ozet, null);
+
+    const yazar = await rolluGiris({ giris: app, vt: ortam.vt, kisiOlustur: yoneticiOlustur })(['sayfa.toplantilar', 'toplantilar.yaz']);
+    const kendi = await tamam<Toplanti>(yazar, 'POST', '/toplantilar', sablonlu());
+    const kisitli = await tamam<GirdilerCevabi>(yazar, 'GET', `/toplantilar/${String(kendi.id)}/girdiler`);
+    assert.deepEqual(kisitli.bloklar.map((b) => [b.kod, b.durum]),
+      [['onceki-aksiyonlar', 'tamam'], ['uretim', 'yetkisiz'], ['oee', 'yetkisiz'], ['durus', 'yetkisiz'], ['kalite', 'yetkisiz']]);
+
+    await tamam(c.yonetici, 'POST', `${yol}/yapildi`, { surum: t.surum });
+    const goruntu = await tamam<GirdilerCevabi>(c.yonetici, 'GET', `${yol}/girdiler`);
+    assert.equal(goruntu.kaynak, 'goruntu');
+    assert.ok(goruntu.alindi !== null);
+    assert.deepEqual(goruntu.bloklar, canli.bloklar.map((b) => (b.kod === 'onceki-aksiyonlar' ? goruntu.bloklar[0]! : b)));
+    // Görüntü yalnız eklenir.
+    await assert.rejects(ortam.vt.tx((db) => db.sorgu('UPDATE toplantilar_girdi_goruntusu SET veri = $2 WHERE toplanti_id = $1', [t.id, '[]'])));
+  });
+
+  test('önceki aksiyonlar: aynı şablonun önceki toplantısındaki açık aksiyon görünür; okuyanın göremediği toplantınınki gelmez, görüntüde de', async () => {
+    const once = await tamam<Toplanti>(c.yonetici, 'POST', '/toplantilar', sablonlu({
+      baslangic: an(gun(-3), '08:00'), bitis: an(gun(-3), '08:15'), katilimcilar: [{ kisiId: kisi.yabanci, zorunlu: true }],
+    }));
+    await tamam(c.yonetici, 'POST', `/toplantilar/${String(once.id)}/aksiyonlar`, { metin: 'ORN önceki aksiyon', sorumluKisiId: kisi.katilimci, sonTarih: gun(2), gundemSira: null });
+    // İptal edilen ve başka şablonlu toplantının açık aksiyonu gelmez.
+    const iptal = await tamam<Toplanti>(c.yonetici, 'POST', '/toplantilar', sablonlu({ baslangic: an(gun(-3), '09:00'), bitis: an(gun(-3), '09:15') }));
+    await tamam(c.yonetici, 'POST', `/toplantilar/${String(iptal.id)}/aksiyonlar`, { metin: 'ORN iptal aksiyonu', sorumluKisiId: kisi.katilimci, sonTarih: gun(2), gundemSira: null });
+    await tamam(c.yonetici, 'POST', `/toplantilar/${String(iptal.id)}/iptal`, { neden: 'Deneme', surum: iptal.surum });
+    const baska = await tamam<Toplanti>(c.yonetici, 'POST', '/toplantilar', sablonlu({ baslangic: an(gun(-3), '10:00'), bitis: an(gun(-3), '10:15') }));
+    await tamam(c.yonetici, 'POST', `/toplantilar/${String(baska.id)}/aksiyonlar`, { metin: 'ORN başka şablon aksiyonu', sorumluKisiId: kisi.katilimci, sonTarih: gun(2), gundemSira: null });
+    await ortam.vt.tx((db) => db.sorgu("UPDATE toplantilar_toplanti SET sablon = 'devir-teslim' WHERE id = $1", [baska.id]));
+    // Girdiler işlem ister (GIRDI_OKUMA_ISLEMLERI); kaynak işlemi olan katılımcı yeter.
+    const okuyan = await rolluGiris({ giris: app, vt: ortam.vt, kisiOlustur: yoneticiOlustur })(['oee.oku']);
+    const okuyanId = (await ortam.vt.tx((db) => db.tek<{ id: number }>('SELECT max(id) AS id FROM kisi')))!.id;
+    const sonra = await tamam<Toplanti>(c.yonetici, 'POST', '/toplantilar', sablonlu({ katilimcilar: [{ kisiId: kisi.katilimci, zorunlu: true }, { kisiId: okuyanId, zorunlu: false }] }));
+    const g = await tamam<GirdilerCevabi>(c.yonetici, 'GET', `/toplantilar/${String(sonra.id)}/girdiler`);
+    const blok = g.bloklar.find((b) => b.kod === 'onceki-aksiyonlar')!;
+    assert.ok(blok.satirlar.some((x) => x.etiket.startsWith('ORN önceki aksiyon')), JSON.stringify(blok));
+    assert.ok(!blok.satirlar.some((x) => x.etiket.startsWith('ORN iptal aksiyonu') || x.etiket.startsWith('ORN başka şablon aksiyonu')), JSON.stringify(blok));
+    const onceki = (g2: GirdilerCevabi) => g2.bloklar.find((x) => x.kod === 'onceki-aksiyonlar')!.satirlar.some((x) => x.etiket.startsWith('ORN önceki aksiyon'));
+
+    // toplantilar.oku olmayan yazar kendi toplantısında, göremediği önceki toplantının aksiyonunu görmez (TOP-6).
+    const yazar = await rolluGiris({ giris: app, vt: ortam.vt, kisiOlustur: yoneticiOlustur })(['sayfa.toplantilar', 'toplantilar.yaz']);
+    const kendi = await tamam<Toplanti>(yazar, 'POST', '/toplantilar', sablonlu());
+    assert.equal(onceki(await tamam<GirdilerCevabi>(yazar, 'GET', `/toplantilar/${String(kendi.id)}/girdiler`)), false);
+
+    // Görüntü kapatanın gördüğüyle alınır; katılımcı önceki toplantıyı görmüyorsa satır ona gitmez, kaynak kimliği cevapta yoktur.
+    await tamam(c.yonetici, 'POST', `/toplantilar/${String(sonra.id)}/yapildi`, { surum: sonra.surum });
+    const yon = await tamam<GirdilerCevabi>(c.yonetici, 'GET', `/toplantilar/${String(sonra.id)}/girdiler`);
+    assert.equal(yon.kaynak, 'goruntu');
+    assert.equal(onceki(yon), true);
+    assert.ok(!JSON.stringify(yon).includes('kaynakToplantiId'));
+    const kat = await tamam<GirdilerCevabi>(okuyan, 'GET', `/toplantilar/${String(sonra.id)}/girdiler`);
+    assert.equal(onceki(kat), false);
+    // İşlemsiz katılımcı toplantıyı görür, girdileri görmez.
+    assert.equal((await istek(c.katilimci, 'GET', `/toplantilar/${String(sonra.id)}`)).durum, 200);
+    assert.equal((await istek(c.katilimci, 'GET', `/toplantilar/${String(sonra.id)}/girdiler`)).durum, 403);
+  });
+
+  test('kapanış katılımcılara tutanak özeti gönderir; aksiyon sorumlusuna görev bildirimi gider, bitince kapanır', async () => {
+    const t = await tamam<Toplanti>(c.yonetici, 'POST', '/toplantilar', sablonlu({ katilimcilar: [{ kisiId: kisi.yabanci, zorunlu: true }] }));
+    const yol = `/toplantilar/${String(t.id)}`;
+    const once = (await bildirimler(kisi.yabanci)).length;
+    const a = (await tamam<Toplanti>(c.yonetici, 'POST', `${yol}/aksiyonlar`, { metin: 'Takımı değiştir', sorumluKisiId: kisi.yabanci, sonTarih: gun(2), gundemSira: 2 })).aksiyonlar[0]!;
+    await tamam(c.yonetici, 'POST', `${yol}/kararlar`, { metin: 'Karar', gundemSira: null });
+    await tamam(c.yonetici, 'POST', `${yol}/yapildi`, { surum: t.surum });
+    assert.deepEqual((await bildirimler(kisi.yabanci)).slice(once).map((b) => b.tur), ['toplantilar.aksiyon', 'toplantilar.tutanak']);
+    const baslik = await ortam.vt.tx((db) => db.tek<{ baslik: string }>(
+      "SELECT baslik FROM bildirim_kaydi WHERE kisi_id = $1 AND tur = 'toplantilar.tutanak' ORDER BY id DESC LIMIT 1", [kisi.yabanci]));
+    assert.equal(baslik?.baslik, 'Üretim GG: 1 karar, 1 aksiyon');
+    assert.equal((await bildirimler(kisi.yonetici)).filter((b) => b.yol === `/profil/toplantilarim/${String(t.id)}`).length, 0, 'yapan kendi bildirimini almaz');
+
+    await tamam(c.yonetici, 'POST', `${yol}/aksiyonlar/${String(a.id)}/durum`, { durum: 'bitti', surum: a.surum });
+    const acik = await ortam.vt.tx((db) => db.tek<{ n: number }>(
+      'SELECT count(*)::int AS n FROM bildirim_kaydi WHERE tekil_anahtar = $1 AND yapildi IS NULL', [`toplantilar.aksiyon:${String(a.id)}`]));
+    assert.equal(acik?.n, 0);
+  });
+
+  test('hatırlatma: yarın son tarihli ve gecikmiş açık aksiyona birer kez gider', async () => {
+    const t = await tamam<Toplanti>(c.yonetici, 'POST', '/toplantilar', sablonlu({ katilimcilar: [{ kisiId: kisi.katilimci, zorunlu: true }] }));
+    const yol = `/toplantilar/${String(t.id)}`;
+    await tamam(c.yonetici, 'POST', `${yol}/aksiyonlar`, { metin: 'Yarın biten', sorumluKisiId: kisi.katilimci, sonTarih: gun(1), gundemSira: null });
+    const son = await tamam<Toplanti>(c.yonetici, 'POST', `${yol}/aksiyonlar`, { metin: 'Gecikmiş', sorumluKisiId: kisi.katilimci, sonTarih: gun(1), gundemSira: null });
+    const gec = son.aksiyonlar.find((x) => x.metin === 'Gecikmiş')!;
+    await ortam.vt.tx((db) => db.sorgu('UPDATE toplantilar_aksiyon SET son_tarih = $2 WHERE id = $1', [gec.id, gun(-2)]));
+    const anahtarlar = son.aksiyonlar.flatMap((x) => [`toplantilar.aksiyon-yaklasti:${String(x.id)}`, `toplantilar.aksiyon-gecikti:${String(x.id)}`]);
+    const izler = () => ortam.vt.tx((db) => db.sorgu<{ tur: string; tekil_anahtar: string }>(
+      'SELECT tur, tekil_anahtar FROM bildirim_kaydi WHERE kisi_id = $1 AND tekil_anahtar = ANY($2) ORDER BY tur', [kisi.katilimci, anahtarlar]));
+    await ortam.vt.tx((db) => aksiyonHatirlatmalari(db));
+    const bir = await izler();
+    assert.deepEqual(bir.map((x) => x.tur), ['toplantilar.aksiyon-gecikti', 'toplantilar.aksiyon-yaklasti']);
+    assert.equal(bir[0]!.tekil_anahtar, `toplantilar.aksiyon-gecikti:${String(gec.id)}`);
+    await ortam.vt.tx((db) => aksiyonHatirlatmalari(db));
+    assert.equal((await izler()).length, 2, 'ikinci çalışma yeniden göndermez');
   });
 });
