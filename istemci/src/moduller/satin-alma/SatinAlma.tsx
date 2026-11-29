@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { Navigate, useNavigate, useSearchParams } from 'react-router-dom';
 import { useBildirim } from '../../ortak/arayuz/Bildirim.tsx';
@@ -8,6 +8,10 @@ import { OnTalepKarti } from './OnTalepKarti.tsx';
 import { FIYAT_GOREN_ISLEMLER, biriVarMi } from './fiyat-yetkisi.ts';
 import { MerkezEkrani } from './ekran/MerkezEkrani.tsx';
 import { OnayliListe } from './tedarikciler/OnayliListe.tsx';
+import { DisOperasyonlar } from './dis-operasyon/DisOperasyonlar.tsx';
+import { KgFiyatlari } from './kg-fiyat/KgFiyatlari.tsx';
+import { TedarikTerminleri } from './tedarik-termin/TedarikTerminleri.tsx';
+import { SatinAlmaAnalizi } from './analiz/SatinAlmaAnalizi.tsx';
 import { acilisOku, merkezAdresi, merkeziBagla, type MerkezSayfasi } from './merkez/bagla.ts';
 import type { Role } from './merkez/roles.ts';
 
@@ -56,7 +60,39 @@ export function IsKutusuSayfasi() {
 }
 
 export const TaleplerSayfasi = () => <Merkez rol="buyer" sayfa="requests" yol="/satin-alma/talepler" />;
-export const SiparislerSayfasi = () => <Merkez rol="buyer" sayfa="orders" yol="/satin-alma/siparisler" />;
+// 3906 b: menüden kalkan sayfalar ana sayfanın ikinci sekmesidir; seçili sekme adreste "bolum" ile durur (geri tuşu, paylaşılan
+// bağlantı). "sekme" adı kullanılmaz: Analiz kendi alt sekmesini o adla adreste tutar. Görmeyen kişiye sekme çizilmez.
+type BolumSekmesi = Sekme<string> & { ekran: () => ReactNode; gorur?: boolean };
+function BolumluSayfa({ etiket, bolumler }: { etiket: string; bolumler: BolumSekmesi[] }) {
+  const [adres, adresYaz] = useSearchParams();
+  const gorunen = bolumler.filter((b) => b.gorur !== false);
+  const ilk = gorunen[0]!;
+  const secili = gorunen.find((b) => b.anahtar === adres.get('bolum')) ?? ilk;
+  const sec = (a: string) => adresYaz((eski) => {
+    const y = new URLSearchParams();
+    if (a !== ilk.anahtar) y.set('bolum', a);
+    // Analiz'in alt sekmesi yalnız Analiz'de anlamlıdır; bölüm değişince düşer.
+    if (a === secili.anahtar) for (const [k, v] of eski) y.set(k, v);
+    return y;
+  });
+  return (
+    <div className="sa-tedarikci-sekmeli sa-bolumlu">
+      {gorunen.length > 1 && <Sekmeler etiket={etiket} sekmeler={gorunen.map(({ anahtar, baslik, simge }) => ({ anahtar, baslik, simge }))} secili={secili.anahtar} sec={sec} />}
+      {secili.ekran()}
+    </div>
+  );
+}
+const fiyatOkur = (islemler: readonly string[] | undefined) => islemler?.includes('satin-alma.fiyat-oku') ?? false;
+
+export function SiparislerSayfasi() {
+  return (
+    <BolumluSayfa etiket="Siparişler" bolumler={[
+      { anahtar: 'siparisler', baslik: 'Siparişler', simge: 'cart', ekran: () => <Merkez rol="buyer" sayfa="orders" yol="/satin-alma/siparisler" /> },
+      // 2433: plandaki ihtiyaç, açık talep ve sipariş kalemi başına termin durumu (534 2 a, 533 a).
+      { anahtar: 'termin', baslik: 'Termin takibi', simge: 'calendar', ekran: () => <TedarikTerminleri /> },
+    ]} />
+  );
+}
 // Kabuk yalnız sayfa düzeyinde rota keser; adresle açılan Onaylar, onay işlemi olmayana Onayla/Reddet çizmesin diye kökle döner.
 export function OnaylarSayfasi() {
   const { data: kullanici } = useOturum();
@@ -64,7 +100,16 @@ export function OnaylarSayfasi() {
   if (!kullanici.islemler.includes('satin-alma.onayla')) return <Navigate to="/satin-alma" replace />;
   return <Merkez rol="approver" sayfa="dash" yol="/satin-alma/onaylar" />;
 }
-export const MalzemelerSayfasi = () => <Merkez rol="buyer" sayfa="materials" yol="/satin-alma/malzemeler" />;
+// 3401-1 a: Kg fiyatları bütünüyle fiyattır; fiyat görmeyen (planlama) sekmeyi görmez, adresle de açamaz.
+export function MalzemelerSayfasi() {
+  const { data: kullanici } = useOturum();
+  return (
+    <BolumluSayfa etiket="Malzemeler" bolumler={[
+      { anahtar: 'malzemeler', baslik: 'Malzemeler', simge: 'box', ekran: () => <Merkez rol="buyer" sayfa="materials" yol="/satin-alma/malzemeler" /> },
+      { anahtar: 'kg', baslik: 'Kg fiyatları', simge: 'lira', gorur: fiyatOkur(kullanici?.islemler), ekran: () => <KgFiyatlari /> },
+    ]} />
+  );
+}
 // 3279 a: Onaylı liste menü maddesi değil, Tedarikçiler'in sekmesidir; seçili sekme adreste durur (geri tuşu ve paylaşılan bağlantı).
 const TEDARIKCI_SEKMELERI: Sekme<'tedarikciler' | 'onayli'>[] = [{ anahtar: 'tedarikciler', baslik: 'Tedarikçiler', simge: 'building' }, { anahtar: 'onayli', baslik: 'Onaylı liste', simge: 'clipboard-check' }];
 export function TedarikcilerSayfasi() {
@@ -78,9 +123,15 @@ export function TedarikcilerSayfasi() {
     </div>
   );
 }
-export const RaporlarSayfasi = () => <Merkez rol="buyer" sayfa="reports" yol="/satin-alma/raporlar" />;
-export { DisOperasyonlar as DisOperasyonlarSayfasi } from './dis-operasyon/DisOperasyonlar.tsx';
-export { KgFiyatlari as KgFiyatlariSayfasi } from './kg-fiyat/KgFiyatlari.tsx';
-export { TedarikTerminleri as TedarikTerminleriSayfasi } from './tedarik-termin/TedarikTerminleri.tsx';
+// 2151-1 b: Analiz tedarikçi başarımı, harcama, fiyat ve tüketim tahminidir (sunucuda hesaplanır).
+export function RaporlarSayfasi() {
+  return (
+    <BolumluSayfa etiket="Raporlar" bolumler={[
+      { anahtar: 'raporlar', baslik: 'Raporlar', simge: 'chart', ekran: () => <Merkez rol="buyer" sayfa="reports" yol="/satin-alma/raporlar" /> },
+      { anahtar: 'analiz', baslik: 'Analiz', simge: 'chart', ekran: () => <SatinAlmaAnalizi /> },
+    ]} />
+  );
+}
+export const DisOperasyonlarSayfasi = DisOperasyonlar;
 // Ayarlar yalnız Sistem Ayarları'nda açılır (ayar-ekranlari.tsx).
 export const AyarlarSayfasi = () => <Merkez rol="buyer" sayfa="settings" yol="/ayarlar" />;

@@ -19,3 +19,6 @@
 
 /* 3748-1: Tedarikçiler sekmelerinin altında merkez içerik payına yukarı taşmaz; taşınca arama çubuğu sekmelerin üstüne biniyordu. */
 .sa-tedarikci-sekmeli > .sa-kok { margin-block-start: 0; }
+
+/* 3906 b: sekmeye taşınan React ekranları (Termin takibi, Kg fiyatları, Analiz) sekme çizgisine yapışmaz. */
+.sa-bolumlu > :not(.sa-kok):not(:first-child) { margin-block-start: var(--b-4); }
