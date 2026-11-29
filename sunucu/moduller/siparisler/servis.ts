@@ -84,7 +84,7 @@ const kalemRevizyonu = (no: number, r: RevizyonBilgisi | undefined): KalemRevizy
 export async function siparisListesi(db: Db, sorgu: SiparisListesiSuzgeci): Promise<SayfaliListe<Siparis>> {
   const suzgec = {
     kalip: aramaKalibi(sorgu.ara), durum: sorgu.durum ?? null, firmaId: sorgu.firmaId ?? null, gizli: await denemeIsaretliKimlikler(db, 'siparis'),
-    arsiv: sorgu.arsiv === undefined ? null : sorgu.arsiv === 'evet',
+    arsiv: sorgu.arsiv === undefined ? null : sorgu.arsiv === 'evet', malzemeNo: sorgu.malzemeNo ?? null,
   };
   return sayfaliListe(sorgu, {
     say: () => sorgular.siparisSay(db, suzgec),

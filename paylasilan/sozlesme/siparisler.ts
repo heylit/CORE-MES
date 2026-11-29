@@ -129,6 +129,8 @@ export const siparisListesiSorgusu = z.object({
   firmaId: z.coerce.number<number>().int().positive().max(2147483647).optional(),
   // 3425 a: verilmezse süzülmez (başka modüllerin okuması değişmez); sipariş sayfası her zaman gönderir.
   arsiv: z.enum(['evet', 'hayir']).optional(),
+  // 3854: malzeme sayfasının Satış sekmesi; verilirse yalnız bu kartı kaleminde taşıyan siparişler.
+  malzemeNo: z.coerce.number<number>().int().positive().max(2147483647).optional(),
 });
 
 // 3438 a: kart ailesinin yürürlükteki kartı; kalem yürürlükteki kartla değilse seçim ona yönlenir.
@@ -380,6 +382,8 @@ export const teklifListesiSorgusu = z.object({
   firmaId: z.coerce.number<number>().int().positive().max(2147483647).optional(),
   // 3419 a: arşivdeki teklifler yalnız arşiv sekmesinde; öbür sekmelerde ve sayılarda yoktur.
   arsiv: z.enum(['evet', 'hayir']).prefault('hayir'),
+  // 3854: malzeme sayfasının Satış sekmesi; verilirse yalnız bu kartı talep satırında taşıyan teklifler.
+  malzemeNo: z.coerce.number<number>().int().positive().max(2147483647).optional(),
 });
 
 export const teklifSatiriSemasi = z.object({
