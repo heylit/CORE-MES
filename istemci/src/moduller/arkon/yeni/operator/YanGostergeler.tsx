@@ -3,6 +3,7 @@ import { sayi } from '../cekirdek/bicim.ts';
 import type { Is } from './tipler.ts';
 
 // Sayacın iki yanı: solda istasyondaki malzemenin kalan işe yetme oranı (şarj gibi azalır), sağda üretilen (iyi / hedef, artar).
+// Dolgu iki yönlüdür: dikey tüpte aşağıdan, geniş düzenin yatay tüpünde (3883) soldan dolar; hangisinin görüneceği CSS'tedir.
 // Malzeme oranı stok modülünün okumasıdır (en kısıtlı girdi, çip ile aynı istek); veri yoksa çubuk çizilmez, yeri boş kalır ki kadran ortada dursun.
 export const malzemeTonu = (oran: number): 'tamam' | 'uyari' | 'hata' => (oran >= 0.5 ? 'tamam' : oran >= 0.2 ? 'uyari' : 'hata');
 const yuzde = (oran: number): number => Math.round(Math.min(1, Math.max(0, oran)) * 100);
@@ -12,7 +13,7 @@ function Cubuk({ oran, ad }: { oran: number; ad: string }) {
   const p = yuzde(oran);
   return (
     <span className="tc-ay1-gosterge-cubuk" role="meter" aria-valuemin={0} aria-valuemax={100} aria-valuenow={p} aria-label={`${ad} %${String(p)}`}>
-      <svg viewBox="0 0 10 100" preserveAspectRatio="none" aria-hidden="true"><rect x="0" y={100 - p} width="10" height={p} /></svg>
+      <svg viewBox="0 0 10 100" preserveAspectRatio="none" aria-hidden="true"><rect className="tc-ay1-dolgu-dikey" x="0" y={100 - p} width="10" height={p} /><rect className="tc-ay1-dolgu-yatay" x="0" y="0" width={p / 10} height="100" /></svg>
     </span>
   );
 }

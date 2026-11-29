@@ -48,7 +48,7 @@ export function SepetTupu({ istasyon, emirId, urunKodu, yon, hedef }: { istasyon
       <div className="tc-ay1-gosterge" data-ton={adet !== null && adet > 0 ? (yon === 'gelen' ? 'bilgi' : 'tamam') : undefined} data-bos={adet === null ? '' : undefined}>
         <span className="tc-ay1-gosterge-ad">{ad}</span>
         <span className="tc-ay1-gosterge-cubuk" role="meter" aria-valuemin={0} aria-valuemax={100} aria-valuenow={p} aria-label={`${ad} ${adet === null ? '' : sayiYaz(adet)} adet`}>
-          <svg viewBox="0 0 10 100" preserveAspectRatio="none" aria-hidden="true"><rect x="0" y={100 - p} width="10" height={p} /></svg>
+          <svg viewBox="0 0 10 100" preserveAspectRatio="none" aria-hidden="true"><rect className="tc-ay1-dolgu-dikey" x="0" y={100 - p} width="10" height={p} /><rect className="tc-ay1-dolgu-yatay" x="0" y="0" width={p / 10} height="100" /></svg>
         </span>
         <b className="tc-ay1-mono">{adet === null ? '' : sayiYaz(adet)}</b>
         <small>hazır</small>

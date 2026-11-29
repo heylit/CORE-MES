@@ -324,6 +324,11 @@ button.tc-ay1-kadran-cekirdek { cursor: pointer; }
 .tc-ay1-resim .tc-ay5-araclar { grid-area: 1 / 2 / 4; align-self: start; margin: var(--b-3) var(--b-3) var(--b-3) 0; }
 .tc-ay1-resim :is(.tc-ay5-sahne, .tc-ay5-3b) { position: relative; inset: auto; grid-area: 2 / 1; }
 .tc-ay1-resim .tc-ay5-durum { position: relative; inset: auto; grid-area: 3 / 1; justify-self: start; margin: 0 var(--b-3) var(--b-3); }
+/* 3883: başlık kartı tek satırdır; ad, Rev ve Teknik resim / 3B model seçimi yan yana, alt yazı gizli. Kart resmin boyunu yemez. */
+.tc-ay1-resim .tc-ay5-baslik { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-1) var(--b-3); padding: var(--b-1) var(--b-2); }
+.tc-ay1-resim .tc-ay5-baslik > b { flex: 1 1 auto; flex-wrap: nowrap; min-width: 0; font-size: var(--yazi-s); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tc-ay1-resim .tc-ay5-baslik > .tc-ay5-alt { display: none; }
+.tc-ay1-resim .tc-ay5-baslik .tc-ay5-dilimler { flex-wrap: nowrap; }
 @media (max-width: 767px) {
   .tc-ay1-resim .tc-ay5-resim { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto minmax(0, 1fr) auto; }
   .tc-ay1-resim .tc-ay5-baslik { grid-area: 1 / 1; margin: var(--b-2) var(--b-2) 0; }
@@ -1782,3 +1787,39 @@ body:has(.tc-ay1-dar) .tc-bildirimler { top: var(--b-3); bottom: auto; }
 body:has(.tc-ay1-dar) .tc-bildirim { pointer-events: none; }
 body:has(.tc-ay1-dar) .tc-bildirim :is(button, a) { pointer-events: auto; }
 body:has(.tc-ay1-dar) .tc-bildirim-mesaj { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
+
+/* 3883 A3: geniş düzende sayaç kartı; üstte kadran ve iki yanında ikişer yatay tüp (solda Elde, Gelen; sağda Üretilen, Teslim), altında
+   Teslim al / Teslim et; en altta tek satır sayım tuşları (İyi +1, Hatalı, Toplu giriş). Tüpün adı ve adedi tüpün içinde yatay yazar, dolgu
+   soldan dolar. Düzeltme tuşlu sayaçta (beş tuş, 1046 a) üç tuş sırası bu düzene sığmaz; orada önceki yan yana düzen ve dikey tüpler kalır. */
+.tc-ay1-dolgu-yatay { display: none; }
+.tc-ay1-genis .tc-ay1-sahne > .tc-ay1-sayac:not(:has(> .tc-ay1-tuslar > :nth-child(4))) { flex-direction: column; align-items: stretch; justify-content: flex-start; gap: var(--b-3); }
+.tc-ay1-genis .tc-ay1-sayac:not(:has(> .tc-ay1-tuslar > :nth-child(4))) > .tc-ay1-kadran-kanat:has(.tc-ay1-kanat-cift) {
+  display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: start; gap: var(--b-3); flex: none;
+}
+.tc-ay1-genis .tc-ay1-sayac:not(:has(> .tc-ay1-tuslar > :nth-child(4))) > .tc-ay1-kadran-kanat:has(.tc-ay1-kanat-cift) > .tc-ay1-kadran {
+  justify-self: center; inline-size: min(100cqh - var(--dokunma) - var(--b-3) - var(--b-5), 100%, var(--kadran-encok));
+  margin-block-end: var(--b-5);
+}
+.tc-ay1-genis .tc-ay1-sayac:not(:has(> .tc-ay1-tuslar > :nth-child(4))) .tc-ay1-kanat-cift { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: none; row-gap: var(--b-2); inline-size: auto; min-inline-size: var(--dokunma-x24); justify-items: stretch; align-self: start; }
+.tc-ay1-genis .tc-ay1-sayac:not(:has(> .tc-ay1-tuslar > :nth-child(4))) .tc-ay1-kanat-cift > .tc-ay1-gosterge {
+  position: relative; display: flex; align-items: center; gap: var(--b-2); inline-size: auto; min-block-size: var(--dokunma); padding: 0 var(--b-3);
+  border: var(--cizgi-ince) solid var(--edge); border-radius: var(--yari-tam); background: var(--panel2); overflow: hidden;
+}
+.tc-ay1-genis .tc-ay1-sayac:not(:has(> .tc-ay1-tuslar > :nth-child(4))) .tc-ay1-kanat-cift > .tc-ay1-gosterge > .tc-ay1-gosterge-cubuk { display: block; position: absolute; inset: 0; inline-size: auto; min-block-size: 0; border: 0; border-radius: 0; background: none; }
+.tc-ay1-genis .tc-ay1-sayac:not(:has(> .tc-ay1-tuslar > :nth-child(4))) .tc-ay1-gosterge-cubuk .tc-ay1-dolgu-dikey { display: none; }
+.tc-ay1-genis .tc-ay1-sayac:not(:has(> .tc-ay1-tuslar > :nth-child(4))) .tc-ay1-gosterge-cubuk .tc-ay1-dolgu-yatay { display: inline; fill: color-mix(in srgb, var(--c) 30%, transparent); }
+.tc-ay1-genis .tc-ay1-sayac:not(:has(> .tc-ay1-tuslar > :nth-child(4))) .tc-ay1-kanat-cift > .tc-ay1-gosterge > :not(.tc-ay1-gosterge-cubuk) { display: block; position: relative; white-space: nowrap; }
+.tc-ay1-genis .tc-ay1-sayac:not(:has(> .tc-ay1-tuslar > :nth-child(4))) .tc-ay1-kanat-cift .tc-ay1-gosterge-ad { flex: 1 0 auto; color: var(--ink); font-size: var(--yazi-s); font-weight: 700; text-transform: none; letter-spacing: 0; text-align: start; }
+.tc-ay1-genis .tc-ay1-sayac:not(:has(> .tc-ay1-tuslar > :nth-child(4))) .tc-ay1-kanat-cift .tc-ay1-gosterge > b { flex: none; font-size: var(--yazi-m); }
+.tc-ay1-genis .tc-ay1-sayac:not(:has(> .tc-ay1-tuslar > :nth-child(4))) .tc-ay1-kanat-cift .tc-ay1-gosterge > small { flex: none; font-size: var(--yazi-xs); }
+.tc-ay1-genis .tc-ay1-sayac:not(:has(> .tc-ay1-tuslar > :nth-child(4))) .tc-ay1-kanat-cift .tc-ay1-gosterge > small:not([data-eksik]) { display: none; }
+.tc-ay1-genis .tc-ay1-sayac:not(:has(> .tc-ay1-tuslar > :nth-child(4))) .tc-ay1-kanat-cift > .tc-ay1-tup-dugme { grid-column: auto; inline-size: auto; }
+.tc-ay1-genis .tc-ay1-sayac:not(:has(> .tc-ay1-tuslar > :nth-child(4))) .tc-ay1-kanat-cift .tc-ay1-tup-dugme .tc-simge { display: inline-block; }
+.tc-ay1-genis .tc-ay1-sayac:not(:has(> .tc-ay1-tuslar > :nth-child(4))) .tc-ay1-kanat-cift .tc-ay1-tup-uzun { display: inline; }
+.tc-ay1-genis .tc-ay1-sayac:not(:has(> .tc-ay1-tuslar > :nth-child(4))) .tc-ay1-kanat-cift .tc-ay1-tup-kisa { display: none; }
+.tc-ay1-genis .tc-ay1-sayac:not(:has(> .tc-ay1-tuslar > :nth-child(4))) > .tc-ay1-tuslar { align-self: stretch; grid-template-columns: repeat(2, minmax(0, 1fr)); inline-size: auto; }
+.tc-ay1-genis .tc-ay1-sayac:not(:has(> .tc-ay1-tuslar > :nth-child(4))) > .tc-ay1-tuslar > .tc-ay1-tus { flex-direction: row; min-block-size: var(--dokunma); }
+.tc-ay1-genis .tc-ay1-sayac:not(:has(> .tc-ay1-tuslar > :nth-child(4))) > .tc-ay1-tuslar:has(> :nth-child(3):last-child) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.tc-ay1-genis .tc-ay1-sayac:not(:has(> .tc-ay1-tuslar > :nth-child(4))) > .tc-ay1-tuslar:has(> :nth-child(3):last-child) > .tc-ay1-tus:last-child { grid-column: auto; }
+/* Geniş düzende boş Şimdi yuvası yer tutmaz: işin bildirimleri üstteki panelde, sıradaki işi başlatmak alttaki ana düğmededir. */
+.tc-ay1-genis .tc-ay1-simdi:is([data-bos], :empty) { display: none; }

@@ -62,8 +62,11 @@ test.describe('terminal talimat sekmesi uzun listede', () => {
     await expect(tl).toHaveAttribute('aria-selected', 'true');
     const liste = page.locator('.tc-ay1-talimatlar');
     await expect(liste.locator('.tc-ay1-tl-grup[data-acik] li')).toHaveCount(12);
-    const adimlar = sekmeler.getByRole('tab', { name: /^Adımlar/ });
-    for (const s of [tl, adimlar, sekmeler.getByRole('tab', { name: 'Analiz' })]) await expect(s).toBeInViewport({ ratio: 1 });
+    // 3883: Adımlar ve Analiz sağ sütundan kalktı; öteki sekmelerin hepsi görünür kalır.
+    const hepsi = await sekmeler.getByRole('tab').all();
+    expect(hepsi.length).toBeGreaterThanOrEqual(2);
+    for (const s of hepsi) await expect(s).toBeInViewport({ ratio: 1 });
+    const adimlar = sekmeler.getByRole('tab').filter({ hasNotText: /^Talimatlar/ }).first();
     const serit = await sekmeler.boundingBox();
     const sekme = await adimlar.boundingBox();
     expect(serit!.height).toBeGreaterThanOrEqual(sekme!.height);

@@ -46,13 +46,49 @@ async function kur(page: Page): Promise<void> {
   await page.route('**/api/arkon/is-emirleri/*/sahne', (r) => r.fulfill({ json: { sahne: null } }));
 }
 
+// 3883 A3: geniş düzende bilgi paneli. Satırda yalnız bu adım ortada; komşular fareyle üstüne gelince açılır; ok satırı kaydırır.
+// Sıradaki işlerde ekrandaki iş ortada; sayfa yatay taşmaz; sayacın iki yanındaki göstergeler üst üste binmez.
+async function genisPanel(page: Page, proje: string): Promise<void> {
+  const rota = page.getByRole('region', { name: 'Rota', exact: true });
+  const bu = rota.locator('li[data-yer="bu"]');
+  await expect(rota.locator('li[aria-current="step"]')).toContainText(/Op (50|60)/);
+  await expect(bu).toBeVisible();
+  const ilk = (await bu.locator('b').textContent()) ?? '';
+  const ortada = async () => {
+    const [k, s] = await Promise.all([bu.boundingBox(), rota.getByRole('list').boundingBox()]);
+    return k && s ? Math.abs(k.x + k.width / 2 - (s.x + s.width / 2)) : 999;
+  };
+  await page.mouse.move(0, 0);
+  await expect(rota.locator('li[data-yer="yan"]').first()).toBeHidden();
+  await expect.poll(ortada).toBeLessThan(3);
+  await rota.hover();
+  await expect(rota.locator('li[data-yer="yan"]').first()).toBeVisible();
+  await expect.poll(ortada).toBeLessThan(3);
+  const ok = rota.getByRole('button', { name: 'Sonraki adım' });
+  const k = await ok.boundingBox();
+  expect(k!.width).toBeGreaterThanOrEqual(44);
+  await ok.click();
+  await expect(bu.locator('b')).not.toHaveText(ilk);
+  await expect(rota.locator('li[aria-current="step"]')).toHaveAttribute('data-yer', 'yan');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+  const sira = page.getByRole('region', { name: 'Sıradaki işler' });
+  await expect(sira.getByRole('button', { name: /· ekranda$/ })).toBeVisible();
+  const [malzeme, kadran] = await Promise.all([page.getByRole('meter', { name: 'Elde %90' }).boundingBox(), page.locator('.tc-ay1-kadran').first().boundingBox()]);
+  expect(malzeme && kadran ? malzeme.x + malzeme.width <= kadran.x + 1 : false).toBe(true);
+  await expect(page.getByRole('meter', { name: /^Üretilen %/ })).toBeVisible();
+  const klasor = process.env['TMIV2_EKRAN_GORUNTU']?.trim();
+  if (klasor) await page.screenshot({ path: `${klasor}/rota-${proje}.png` });
+}
+
 test.describe('rota şeridi elle kayar', () => {
   test.use({ hesap: 'ornek.operator1' });
   test('9 adımda bu adım ortada, kart yazısı kesilmez, sayfa taşmaz; iş kartında istasyon ve makine', async ({ page, ag, ac }, bilgi) => {
     await kur(page);
     await ac('/uretim-terminali');
+    await expect(page.getByRole('region', { name: /^Rota(: 4\/9 adım bitti|$)/ }).first()).toBeVisible({ timeout: 15_000 });
+    // 3883 A3: geniş düzende rota, bilgi panelinin bir satırıdır; şerit yalnız dar düzende.
+    if (await page.locator('.tc-ay1-bp').isVisible()) { await genisPanel(page, bilgi.project.name); expect(ag.hatalar).toEqual([]); return; }
     const rota = page.getByRole('region', { name: /^Rota: 4\/9 adım bitti/ });
-    await expect(rota).toBeVisible({ timeout: 15_000 });
     const ol = rota.getByRole('list');
     const bu = rota.locator('li[aria-current="step"]');
     await expect(bu).toContainText(/OP (50|60)/);
@@ -120,7 +156,7 @@ test.describe('rota şeridi elle kayar', () => {
   test('Talimatlar: üç grup, açık olan işin durumundan; zorunlu eksik Başlat altında yazar; sayfa taşmaz', async ({ page, ag, ac }, bilgi) => {
     await kur(page);
     await ac('/uretim-terminali');
-    await expect(page.getByRole('region', { name: /^Rota: 4\/9 adım bitti/ })).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByRole('region', { name: /^Rota(: 4\/9 adım bitti|$)/ }).first()).toBeVisible({ timeout: 15_000 });
     const sekme = page.getByRole('tab', { name: /^Talimatlar/ }).or(page.getByRole('navigation', { name: 'Terminal görünümleri' }).getByRole('button', { name: /Talimat/ })).first();
     await sekme.click();
     const once = page.getByRole('button', { name: /^Başlamadan önce/ });

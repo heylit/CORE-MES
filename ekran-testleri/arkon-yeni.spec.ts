@@ -211,6 +211,8 @@ test.describe('A1 Operatör', () => {
       await expect(ekranda).toHaveAttribute('aria-pressed', 'true');
       const ekrandakiAd = await ekranda.getAttribute('aria-label');
       const baska = serit.locator('li > button:not([aria-label$=" · ekranda"])').first();
+      // 3883 A3: genişte komşu işler satırın üstüne gelince açılır.
+      await serit.hover();
       await baska.click();
       await expect(baska).toHaveAttribute('aria-pressed', 'true');
       await expect(ekranda).toHaveAttribute('aria-pressed', 'false');
