@@ -900,7 +900,7 @@ export async function belgeYaz(
   if (yayinReddi !== null) throw dogrulama(yayinReddi, yayinReddi === ISTASYONSUZ_YAYIN ? 'machine' : yayinReddi === ADIMSIZ_YAYIN ? 'steps' : 'tmi');
   if (depo === 'pkgs' && (await tmiMakinesiDegisti(db, kimlik, g.govde, guncel?.govde))) throw dogrulama(ILETILER.tmiIstasyonu, 'machine');
   const onayZorunlu = depo === 'pkgs' && onayZorunluMu((await sorgular.belge(db, 'kv', 'policy'))?.govde);
-  const alanReddi = alanYetkisiReddi(depo, g.govde, guncel?.govde, rol, onayZorunlu);
+  const alanReddi = alanYetkisiReddi(depo, g.govde, guncel?.govde, rol, onayZorunlu, islemVarMi(kullanici, 'terminal.uret'));
   if (alanReddi !== null) throw yetkiYok(ILETILER[alanReddi]);
   if (depo === 'pkgs' && kmNumuneDegisimiGerekli(g.govde, guncel?.govde) && !(await kmNumunePlaniGecerli(db, g.govde))) throw yetkiYok(ILETILER.kmNumune);
   // 3689-2: paketin ilk parça kuralı Kalite Merkezi'nden (geçişte rotadan) gelir; iş emri paketinde başka değere çekilemez.

@@ -1184,8 +1184,10 @@ export function yayinEksigi(depo: ArkonDeposu, govde: unknown, onceki: unknown):
   return Array.isArray(adimlar) && adimlar.length > 0 ? null : ADIMSIZ_YAYIN;
 }
 
+// 3928 (3556): sayımı ve durumu Arkon rolüne ek olarak TMI üretim yetkisi (`terminal.uret`) olan kişi de yazar; kalite son kontrol adımını
+// terminalde kartla başlatır. Yetki tek yerde, TMI rol matrisinde kalır.
 export function alanYetkisiReddi(
-  depo: ArkonDeposu, govde: unknown, onceki: unknown, rol: ArkonRolu, onayZorunlu: boolean,
+  depo: ArkonDeposu, govde: unknown, onceki: unknown, rol: ArkonRolu, onayZorunlu: boolean, uretebilir = false,
 ): 'alanYetkisi' | 'onaysizYayin' | null {
   if (rol === 'admin') return null;
   if (depo === 'maint' && (alanOku(govde, 'type') === 'plan' || alanOku(onceki, 'type') === 'plan')) {
@@ -1194,7 +1196,7 @@ export function alanYetkisiReddi(
   }
   if (depo === 'results') {
     const degisti = SONUC_SAYIM_ALANLARI.some((a) => kanonik(alanOku(govde, a)) !== kanonik(alanOku(onceki, a)));
-    return degisti && !SAYIM_ROLLERI.includes(rol) ? 'alanYetkisi' : null;
+    return degisti && !uretebilir && !SAYIM_ROLLERI.includes(rol) ? 'alanYetkisi' : null;
   }
   if (depo === 'requests') return doluOlcumDegisti(alanOku(govde, 'results'), alanOku(onceki, 'results')) && !KALITE_KARARI_ROLLERI.includes(rol) ? 'alanYetkisi' : null;
   if (depo !== 'pkgs') return null;

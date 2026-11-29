@@ -571,6 +571,22 @@ describe('arkon güvenlik (gerçek PostgreSQL)', () => {
       assert.equal((await yeniden('operator', 'results', 'ss-1', { good: 6 })).govde.sonuc, 'yazildi');
     });
 
+    // 3928 (3556): kalite rolü TMI'de üretim yetkisini taşır; son kontrol adımını terminalde başlatıp sayar. Yetkisiz kalite yine yazamaz.
+    test('3928: üretim yetkisi (terminal.uret) olan kalite sonucun durumunu ve sayımını yazar; yetkisi olmayan kalite yazamaz', async () => {
+      const k = await arkonKisiKur('ark3928', 'quality');
+      await vt().sorgu("INSERT INTO rol_islemi (rol_id, islem) SELECT id, 'terminal.uret' FROM rol WHERE kod = 'gecici_ark3928'");
+      const ilk = await yaz('operator', 'results', 'ku-1', 0, { id: 'ku-1', no: 'KU-1', state: 'paused', good: 0, scrap: 0, meas: {}, pins: [] });
+      assert.equal(ilk.govde.sonuc, 'yazildi', JSON.stringify(ilk));
+      const kaliteYaz = async (degisim: Record<string, unknown>) => {
+        const b = await guncel('results', 'ku-1');
+        return istek<BelgeYazCevabi>(k.cerez, 'POST', '/arkon/belgeler/results/ku-1/yaz', { taban: b.surum, govde: { ...b.govde, ...degisim }, kaynak: 'g1' });
+      };
+      assert.equal((await kaliteYaz({ state: 'running' })).govde.sonuc, 'yazildi');
+      assert.equal((await kaliteYaz({ good: 3 })).govde.sonuc, 'yazildi');
+      assert.equal((await yeniden('quality', 'results', 'ku-1', { good: 4 })).durum, 403);
+      assert.deepEqual([(await guncel('results', 'ku-1')).govde['state'], (await guncel('results', 'ku-1')).govde['good']], ['running', 3]);
+    });
+
     // AR-BI-1 (kart #1194): terminal biten işte sayımı artırıp azaltabiliyordu.
     test('AR-BI-1: biten işin sonucunda sağlam, hurda ve durum yönetici dahil değişmez; ölçüm ve not yazılır; bitmemiş işte sayım değişir', async () => {
       const r = { id: 'bi-1', no: 'BI-1', state: 'running', good: 5, scrap: 1, baseGood: 0, meas: {}, pins: [{ id: 'p1', by: 'x', at: 1, status: 'open' }] };
