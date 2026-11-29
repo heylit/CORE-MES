@@ -127,6 +127,7 @@ describe('proses: parça dosyası ucu (gerçek PostgreSQL)', () => {
       [30, false, 'Deneme istasyon', false, false, null],
     ]);
     assert.equal(c.govde.operasyonlar.every((o) => o.gercek === null), true, 'ölçüm yokken gerçek süre uydurulmaz');
+    assert.deepEqual(c.govde.operasyonlar.map((o) => [o.olusan, o.kontrolEdilen]), [[null, null], [null, null], [null, null]], '3848-6: etkin resmi olmayan parçada sayı bilinmez, 0 uydurulmaz');
     const h = Object.fromEntries(c.govde.halkalar.map((x) => [x.anahtar, x]));
     assert.equal(h['rota']?.durum, 'tamam');
     // Balonsuz parçada kontrol planı halkası yok kalır (karakteristik sahibinde 0); boş kurallı plan sütunda plan sayılmaz (OP 30).
