@@ -126,8 +126,6 @@
 /* Tablet ve telefon: ayrıntı alttan açılır, matris tam genişlikte kalır; hücre yalnız simgedir (lejantla). */
 @media (max-width: 1023px) {
   .tc-am { --am-op: calc(var(--yazi-xs) * 10); }
-  /* 120 px hücrede kareler sığmaz: sayı ve eksik kalır, kareler panelde. */
-  .tc-am-hucre-hz .tc-am-kareler { display: none; }
   .tc-am-kisa .tc-am-hucre { padding: 0 var(--b-1); gap: var(--b-1); font-size: var(--yazi-xs); }
   .tc-am-panel { position: sticky; bottom: 0; z-index: 3; max-block-size: 45vh; overflow: auto; box-shadow: 0 calc(var(--b-1) * -1) var(--b-3) color-mix(in srgb, var(--ink) 18%, transparent); }
 }
@@ -236,11 +234,7 @@
 /* Toplu serit, plan ve sonuc seridi dugmeleri parmak boyunda (hucreler gibi). */
 .tc-am-serit .tc-dugme, .tc-am-son .tc-dugme { min-block-size: var(--dokunma); min-inline-size: var(--dokunma); }
 
-/* 3886: hazırlık merceğinde kareler ve sayı tek sırada; hücre yüksekliği durum merceğiyle aynı kalır. */
-.tc-am-hucre-hz .tc-am-hz { flex: 1; flex-wrap: nowrap; justify-content: flex-start; min-inline-size: 0; }
-/* Önce sayı ve eksik, sonra kareler; kare daralmaz (tam boy), sığmayan kareler sağdan kırpılır. Tam döküm panelde. */
-.tc-am-hucre-hz { overflow: hidden; }
-.tc-am-hucre-hz .tc-am-hz { gap: var(--b-1); }
-.tc-am-hucre-hz { flex-wrap: nowrap; }
-.tc-am-hucre-hz .tc-am-kareler { order: 2; flex: 0 1 auto; flex-wrap: nowrap; align-items: center; min-inline-size: 0; max-inline-size: none; overflow: hidden; }
-.tc-am-hucre-hz .tc-am-kare { flex: none; }
+/* 3886: hücre dar; kırpılan kare eksik maddeyi saklar. Hücrede yalnız sayı ve eksik işareti, kare dökümü panelde. */
+.tc-am-hucre-hz { flex-wrap: nowrap; overflow: hidden; }
+.tc-am-hucre-hz .tc-am-hz { flex: 1; flex-wrap: nowrap; justify-content: flex-start; gap: var(--b-1); min-inline-size: 0; }
+.tc-am-hucre-hz .tc-am-kareler { display: none; }

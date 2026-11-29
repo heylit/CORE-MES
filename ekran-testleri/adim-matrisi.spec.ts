@@ -314,13 +314,15 @@ test('Matris: hücreler hizalı, statü adı tek satır ve tam adı ipucunda', a
   await sayfaTasmaz(page);
 });
 
-// 3886: Hazırlık merceğinde kareler daralmaz (her kare tam boy); 1023 ve altında kareler gizli, sayı kalır.
-test('Mercek: Hazırlık hücresinde kareler tam boy', async ({ page, ac }) => {
+// 3886: dar hücrede kırpılan kare eksik maddeyi saklar; hücrede kare yok, sayı var, tam döküm panelde.
+test('Mercek: Hazırlık hücresi kare göstermez, sayıyı gösterir; kareler panelde', async ({ page, ac }) => {
   await ac('/adim-durumu?mercek=hazirlik');
-  await expect(page.locator('.tc-am-hucre-hz').first()).toBeVisible();
-  const enler = await page.locator('.tc-am-hucre-hz .tc-am-kare').evaluateAll((es) => es.filter((e) => e.getClientRects().length > 0).map((e) => e.getBoundingClientRect().width));
-  if ((page.viewportSize()?.width ?? 0) < 1024) { expect(enler).toEqual([]); return; }
-  expect(enler.length).toBeGreaterThan(0);
-  for (const en of enler) expect(en).toBeGreaterThanOrEqual(7);
+  const hucre = page.locator('.tc-am-hucre-hz').first();
+  await expect(hucre).toBeVisible();
+  const gorunenKare = await page.locator('.tc-am-hucre-hz .tc-am-kare').evaluateAll((es) => es.filter((e) => e.getClientRects().length > 0).length);
+  expect(gorunenKare).toBe(0);
+  await expect(hucre.locator('.tc-am-hz-sayi')).toBeVisible();
+  await hucre.click();
+  await expect(page.locator('.tc-am-panel-hz .tc-am-kare').first()).toBeVisible();
   await sayfaTasmaz(page);
 });
