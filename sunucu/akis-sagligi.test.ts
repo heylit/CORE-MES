@@ -792,6 +792,11 @@ describe('akış sağlığı: modüller arası uçtan uca senaryo, gerçek rolle
     tamam(await yaz('depo', `/adimli-emirler/${emir}/is-emirleri/${ieFason}/fason-tamamla`, {}));
     const gkk = `/kalite-merkezi/giris/fason/${ieFason}/karar`;
     yasak(await yaz('depo', gkk, { serbest: ADET }));
+    // 3888 a: GKK kararı beklerken son adım sayılmaz (yeni giriş yazılırsa karar sonrası parça iki kez sayılır).
+    const sonIst = (await vt().tek<{ id: number }>('SELECT istasyon_id AS id FROM makine WHERE id = $1', [S.mak[1]]))!.id;
+    await assert.rejects(vt().tx((db) => uretimSayimiYansit(db, { uretimEmriId: emir, isEmriId: ie3, istasyonId: sonIst, kisiId: operator.id, fark: '1' })),
+      /GKK kararı bekliyor; karar verilince son adımı sayın/);
+    assert.deepEqual([await bakiye('k.id', krn), await bakiye('k.tur', 'istasyon')], [ADET, 0], 'reddedilen sayım iz bırakmaz');
     const karar = tamam(await yaz<{ bekleyenAdet: number; adimKapandi: boolean }>('kalite', gkk, { serbest: ADET }));
     assert.deepEqual([karar.bekleyenAdet, karar.adimKapandi], [0, true]);
 
@@ -803,9 +808,25 @@ describe('akış sağlığı: modüller arası uçtan uca senaryo, gerçek rolle
     await adimsiz('-1');
     assert.deepEqual([await bakiye('k.tur', 'kabul'), await bakiye('k.tur', 'istasyon')], [ADET, 0]);
 
+    // 3888 a (sınır): kabuldeki fason dışı parça (emrin partisinde, GKK'dan gelmeyen şartlı ve en eski bakiye) son adımda alınmaz;
+    // yalnız GKK'nın bıraktığı dönüş alınır.
+    const gkkBakiyesi = (await vt().tek<{ konum: number; parti: number }>(
+      "SELECT b.konum_id AS konum, b.parti_id AS parti FROM stok_bakiye b JOIN stok_konum k ON k.id = b.konum_id JOIN stok_parti p ON p.id = b.parti_id WHERE k.tur = 'kabul' AND p.uretim_emri_id = $1 AND b.miktar > 0", [emir]))!;
+    await sahip().sorgu("INSERT INTO stok_bakiye (malzeme_id, konum_id, parti_id, kalite_durumu, miktar, ilk_giris) VALUES ($1, $2, $3, 'sartli', '1', now() - interval '1 day')", [S.mm, gkkBakiyesi.konum, gkkBakiyesi.parti]);
+    const disKalan = async () => Number((await vt().tek<{ m: string }>(
+      "SELECT COALESCE(sum(miktar), 0)::text AS m FROM stok_bakiye WHERE parti_id = $1 AND konum_id = $2 AND kalite_durumu = 'sartli'", [gkkBakiyesi.parti, gkkBakiyesi.konum]))!.m);
+
     // Son adım: operatör yürütür, emir biter; mamul partisi emre bağlı girer.
     await vt().tx((db) => emirBaslat(db, operator, emir, undefined, undefined, ie3));
     await vt().tx((db) => emirSayim(db, operator, emir, { tur: 'saglam', adet: ADET }, { isEmriId: ie3 }));
+    assert.deepEqual([await disKalan(), await bakiye('k.tur', 'kabul'), await bakiye('k.tur', 'istasyon')], [1, 1, ADET], 'fason dışı parça kabulde kalır');
+    await sahip().sorgu("DELETE FROM stok_bakiye WHERE parti_id = $1 AND konum_id = $2 AND kalite_durumu = 'sartli'", [gkkBakiyesi.parti, gkkBakiyesi.konum]);
+    // 3888 a (geri taşı): son adımın geri alınan sayımı dönen parçayı kabule geri taşır; yeniden sayınca yine kabulden alır.
+    const sonAdim = (f: string) => vt().tx((db) => uretimSayimiYansit(db, { uretimEmriId: emir, isEmriId: ie3, istasyonId: sonIstasyon, kisiId: operator.id, fark: f }));
+    await sonAdim('-2');
+    assert.deepEqual([await bakiye('k.tur', 'kabul'), await bakiye('k.tur', 'istasyon')], [2, ADET - 2], 'geri alma parçayı kabule taşır');
+    await sonAdim('2');
+    assert.deepEqual([await bakiye('k.tur', 'kabul'), await bakiye('k.tur', 'istasyon')], [0, ADET]);
     tamam(await yaz('kalite', `/kalite-merkezi/ilk-parca/${emir}/karar`, { karar: 'onay', isEmriId: ie3 }));
     await vt().tx((db) => emirBitir(db, operator, emir, undefined, undefined, ie3));
     const em = tamam(await oku<AdimliEmir>('mudur', `/adimli-emirler/${emir}`)).emir;
