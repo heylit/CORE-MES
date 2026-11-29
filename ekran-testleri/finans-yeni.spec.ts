@@ -1,4 +1,18 @@
+import type { Page } from '@playwright/test';
 import { expect, tasmaOlc, test } from './ortak.ts';
+
+// 3915: sayı kartındaki tutar ("₺65.200") ortadan iki satıra bölünmez ve kartından taşmaz.
+async function sayiKartlariBolunmez(page: Page): Promise<void> {
+  const olcu = await page.evaluate(() => [...document.querySelectorAll<HTMLElement>('.tc-sayi-deger[data-sayisal]')].filter((d) => d.offsetParent !== null).map((d) => ({
+    metin: d.textContent,
+    satir: Math.round(d.getBoundingClientRect().height / parseFloat(getComputedStyle(d).fontSize)),
+    tasma: Math.max(d.scrollWidth - d.clientWidth, Math.round(d.getBoundingClientRect().right - (d.closest('.tc-sayi-karti')?.getBoundingClientRect().right ?? Infinity))),
+  })));
+  for (const o of olcu) {
+    expect(o.satir, `${o.metin ?? ''} tek satır`).toBeLessThanOrEqual(1);
+    expect(o.tasma, `${o.metin ?? ''} kartın içinde`).toBeLessThanOrEqual(0);
+  }
+}
 
 // Finans ekranı (1392 a): menünün kökünde ve her ikinci menü maddesinin adresinde açılır; yeni ekran kapısı yoktur.
 test.describe('F0 iskelet', () => {
@@ -57,6 +71,7 @@ test.describe('F4 ana sayfa ve ayarlar', () => {
     await expect(ana.getByText('Finansal durum', { exact: true })).toBeVisible();
     await expect(ana.getByRole('group', { name: 'Hızlı kayıt' })).toBeVisible();
     expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
+    await sayiKartlariBolunmez(page);
     expect(yazmalar(ag.yazmalar)).toEqual([]);
     expect(ag.hatalar).toEqual([]);
   });
@@ -182,6 +197,7 @@ test.describe('F1 kayıtlar ve firmalar', () => {
       await expect(ekran.getByRole('heading', { name: 'Kimlik' })).toBeVisible();
       await expect(ekran.getByRole('button', { name: 'Düzenle', exact: true })).toHaveCount(0);
       expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
+      await sayiKartlariBolunmez(page);
       await ekran.getByRole('button', { name: 'Firmalar', exact: true }).click();
       await expect(tur).toBeVisible();
     }

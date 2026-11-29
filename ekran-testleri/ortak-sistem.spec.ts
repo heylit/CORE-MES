@@ -46,16 +46,22 @@ test('sayı kartı: sayı ortak boyda, veri yokken tire ve küçük açıklama',
   const kartlar = page.locator('.tc-sayi-karti:visible');
   await expect(kartlar.first()).toBeVisible();
   const olcu = await page.evaluate(() => [...document.querySelectorAll<HTMLElement>('.tc-sayi-deger')].map((d) => ({
-    sayisal: d.hasAttribute('data-sayisal'),
+    sayisal: d.hasAttribute('data-sayisal') && !d.hasAttribute('data-uzun'),
     bos: d.hasAttribute('data-bos'),
     boy: parseFloat(getComputedStyle(d).fontSize),
     bosBoy: parseFloat(getComputedStyle(d.querySelector('.tc-sayi-bos') ?? d).fontSize),
+    // 3915: sayı ortadan iki satıra bölünmez ve kartından taşmaz.
+    satir: d.hasAttribute('data-sayisal') ? Math.round(d.getBoundingClientRect().height / parseFloat(getComputedStyle(d).fontSize)) : 1,
+    tasma: Math.max(d.scrollWidth - d.clientWidth, Math.round(d.getBoundingClientRect().right - (d.closest('.tc-sayi-karti')?.getBoundingClientRect().right ?? Infinity))),
+    metin: d.textContent,
   })));
   // Dev dar rakam (kart 2193): telefonda 34, 768 ve üstünde 54 piksel.
   const sayiBoy = (page.viewportSize()?.width ?? 0) < 768 ? 34 : 54;
   for (const o of olcu) {
     if (o.sayisal) expect(o.boy).toBe(sayiBoy);
     if (o.bos) expect(o.bosBoy).toBeLessThanOrEqual(14);
+    expect(o.satir, `${o.metin ?? ''} tek satır`).toBeLessThanOrEqual(1);
+    expect(o.tasma, `${o.metin ?? ''} kartın içinde`).toBeLessThanOrEqual(0);
   }
   expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
   expect(ag.hatalar).toEqual([]);
