@@ -18,7 +18,7 @@ import type {
 } from '#paylasilan/sozlesme/arkon.ts';
 import { tesisGunBasi, tesisGunu } from '#paylasilan/tesis-zamani.ts';
 import { AZAMI_DOSYA, AZAMI_HAZIRLIK_MADDESI } from '#paylasilan/sozlesme/arkon.ts';
-import type { HazirlikMaddeleriCevabi, HazirlikMaddesiOlayi, KuyrukSiralaGovdesi } from '#paylasilan/sozlesme/arkon.ts';
+import type { HazirlikMaddeleriCevabi, HazirlikMaddesiOlayi, KuyrukSiralaGovdesi, SahaAtamasiGovdesi, SahaAtamasiCevabi } from '#paylasilan/sozlesme/arkon.ts';
 import type { IlkParcaSecimi } from '#paylasilan/sozlesme/rota.ts';
 import { durusNedenleriniListele, hurdaNedenleriniListele } from '../durus-nedenleri/disari.ts';
 import { aletlerVeKayitlari, olcumAletiGecerliMi } from '../kalibrasyon/disari.ts';
@@ -28,7 +28,7 @@ import { kmPlaniBagli, kmTaslakDoldur, sablonPlaniniAyikla } from './km-plan-cev
 import { adimIlkParcaKararlari, ilkParcaKararlari, lotKarariYaz, muayenePlaniOner, emirNumuneleri, numuneIste, numuneKarariVer, numuneOku, olcumYaz } from '../kalite-merkezi/disari.ts';
 import type { KmOlcumKaynagi, KmOlcumVerisi } from '../kalite-merkezi/disari.ts';
 import {
-  ekipler, ekiplerinUyeleri, eskiKoddanKimlikCoz, isMerkezleri, istasyonGetir, istasyonKisiAtamalari, istasyonYetkinlikleri, makineGetir, istasyondakiMakineler, istasyonKisileri, istasyonlar, kisininIzinliIsMerkezleri, kisilerinIzinliIsMerkezleri, aktifMakineler,
+  ekipler, ekiplerinUyeleri, eskiKoddanKimlikCoz, isMerkezleri, istasyonGetir, istasyonKisiAtamalari, istasyonYetkinlikleri, makineGetir, istasyondakiMakineler, istasyonKisileri, istasyonlar, kisininIzinliIsMerkezleri, kisilerinIzinliIsMerkezleri, aktifMakineler, calisirMakineler,
   istasyonKapasitesi, kapasiteKaynaklari, makineKisiAtamalari, makineYetkinlikleri, planAyarlari, makineler, makineDurumlari, makineDurumuYaz, operasyonTipleri, uretimKaynaklari,
 } from '../istasyonlar/disari.ts';
 import { projeAdlari } from '../projeler/disari.ts';
@@ -51,7 +51,7 @@ import {
   bitenIsEmirleri, gunlukAralikAdetleri, isEmriPlanBilgileri, kisininGunlukIsEmirleri, kisininHurdaNedenleri, kisininIsEmirleri, komutOnbellegiyle, standartSureler,
   makineAyrimlari as emrinMakineAyrimlari, kisininAcikIsleri, emirlerinMalzemeIhtiyaci, adimliEmirAyrintisi, emirlerinProjeleri, isEmriDugumleri, kararliSayimiSonuclandir, isEmriZamanlari,
   elleDurdurmaNedeni, fasonDonusuAdimlari, emirAdimlari, adimUretimBilgileri,
-  elleOnayliMaddeler, elleMaddeBul, elleMaddeEkle, elleMaddeOlayiEkle, elleMaddeler,
+  elleOnayliMaddeler, elleMaddeBul, elleMaddeEkle, elleMaddeOlayiEkle, elleMaddeler, atamaIcinDuraklat, payIcinMakineyiBirak,
 } from '../uretim-emirleri/disari.ts';
 import type { Emir, Katilim } from '../uretim-emirleri/disari.ts';
 import { planliDuruslarinHepsi, planliDurusSilArkon, planliDurusYaz } from '../vardiya/disari.ts';
@@ -60,7 +60,7 @@ import {
   ILETILER, ILETI_YENIDEN_YUKLE, cagriBildirimi, belgedenDurusa, durusBelgeKimligi, durusBelgeKimligindenId, durustenBelgeye, iletiBasi, iletiKacirildi, KONUMLU_DEPOLAR, KONUMLU_KAYITLAR, KONUMSUZ, arkonRoluSec, belgeBicimiHatasi, belgeKonumu, kayitBicimiHatasi, durusNedenleriniCevir,
   adimEmirDurumu, emirPaketKimligi, hazirlikEksigi, parcaPaketKimligi, paketParcasi, butunPaketSablonu, parcaYayini, parcaSayimReddi, parcaOlayKarari, emirdenTaslakPaket, isEmriPaketKimligi, isEmrindenTaslakPaket, depoArdiliVar, paketTuru, paketinEmri, paketIsEmri, PAKET_ADIM_SIRASI, ROTALI_EMIR_PAKETI,
   ADIMSIZ_YAYIN, ISTASYONSUZ_YAYIN, PLANSIZ, partiKomutu, planBaslatmaReddi, yayinDenetlenir, yayinlanmamis, cizimOnayiGecer, planDurumlari, planSiralayabilirMi, planSirasiReddi, planSirasiTasinacaklar, siraOnaylari, siraOnayiniYaz, kisiAdlariniYaz, kisiKaynaklari,
-  KUYRUK_ILETILERI, eksiAlaniniEkle, hataliAlaniniEkle, kuyrukAlanlariniEkle, kuyrukSirasiReddi, planSaatleri,
+  KUYRUK_ILETILERI, SAHA_ATAMASI_ILETILERI, eksiAlaniniEkle, hataliAlaniniEkle, kuyrukAlanlariniEkle, kuyrukSirasiReddi, planSaatleri,
   plansizKaynak, rotaAnahtari, sablonPaket, tabanCoz, tmiAlanlariniYaz, tmiBirlesikSurum, hurdaNedenleriniCevir, stokaBagliMi, stokDurumuyla, stokIstegiKaynagi, stokIstegiKarari, numuneTeslimGirdisi, numuneTesliminiKoru, numuneTeslimAlma, numuneTeslimAlindiDamgala, kaliteIstasyonuSec, tekKaliteIstasyonu, lotKarariGirdisi, lotKarariKoru, lotPaketi, lotKarariDamgala, KALITE_KARARI_ROLLERI,
   icerikSurumu, planYokDamgala, uyariBirlestir, baslatmaKaydiKarti, guvensizCizimleriAyikla, acikIstekMi, alanOku, istekKmPlani, istekKarari, kmKarariniAynala, periyodikNumuneler, periyodikRetAcik, numuneTeslimKaynagi, kmOlcumGruplari, kmUyarisiniYaz, KM_UYARILARI, ilkParcaGereksinimi, ilkParcaSecimiCoz, ilkParcaKuraliDegisti, ilkParcaKuraliOku, tmiAqlPlani, iletiKonumu, kapsamdaMiKisitli, konumBosMu, kayitKonumu, kayitSutunlari, konumKimlikleri, ikinciKontrolEksik, ilkParcaOlculeri, gizliYansimaTuru, gecikmeliSayimReddi, tmiRetIletisi, ilkParcaSayimiAsildi, kararBekleyenAdet, KARAR_BEKLIYOR_ALANI, yenidenIlkParcaTabani, ILK_PARCA_ADEDI, ilkParcaYenidenSorulur, yenidenIlkParcaAcik, yenidenKarariDamgala, yenidenKarariDegisti, kodlarAyir, konumCoz, okuyabilirMi, paketEmri, paketIstasyonuReddi, paketKonumu, paketMakinesi, tesisHaritasiKur, kayitGovdesi, kayitReddi, gunlukSatirlari, paketSuzgeciVar, silmeCakisiyorMu, sunucuIletisiMi, tesisKur, tmiAyariMi, yazimCakisiyorMu, arkonVardiyalari, arkonTatilleri, arkonAletleri, TMI_AYARLARI,
   BITMIS_BITIR, DOSYA_KOTASI, olcumAletleri, islemImzasi, yoklamaDenetimiGecerli, katilimYolu, tmidekiDurum, ZATEN_CALISIYOR, GIZLI_YANSIMA_TURLERI, ILETI_HIZI, ISTEK_KILIT_BUTCESI_MS, KILIT_BEKLEME_MS, KUYRUK_DEGISIKLIK_YOK, HAZIRLIK_DEGISIKLIK_YOK, arizaCagrisi, SAYIM_ERTELEME, yansimaNedeni, yansimaSirasi, YANSIYAN_KAYITLAR, yansimaKarari, yenidenDenemeReddi, YENIDEN_YALNIZ_HATALI, alanYetkisiReddi, belgeRoluReddi, onayEskidiMi, onayIcerigi, onayOzetiDamgala, bekletmeAlaniniEkle, sayimKaynagiAlaniniEkle, bitenEmirIsareti, bitmisIsReddi, onayZorunluMu, hizSiniriAsildi, iletiReddi, kayitRoluReddi, kisiAlanlariniDoldur, yazmaReddi, yayinEksigi, yerelPaketReddi, yeniSurum, yetkiMatrisi, yuklemeKotasiHatasi,
@@ -73,7 +73,7 @@ import {
   donemBaslangici, donemBasarisi, ekipOrtalamasi, fazlaMesaiSaati, mesaiGunleri, ozetOranlari, ozetRozetleri, tarihEkle,
   emekVerimi, mesaiSaniyesi,
 } from './kurallar.ts';
-import type { AdimGireni, DepoBaglami, AnomaliDonemi, YoklamaDenetimi, DonemSatiri, IsEmriPaketGirdisi, DonemToplami, RotaAnahtari, NetAralik, OzetGunu, TmiPlanDurumu } from './kurallar.ts';
+import type { AdimGireni, DepoBaglami, AnomaliDonemi, YoklamaDenetimi, DonemSatiri, IsEmriPaketGirdisi, DonemToplami, RotaAnahtari, NetAralik, OzetGunu, SahaAtamasiIzi, TmiPlanDurumu } from './kurallar.ts';
 import type { ArkonDurumu, BelgeEylemi, DurusKimlikleri, DurusKodlari, GunlukSatiri, KatilimDurumu, KatilimYolu, KayitSutunlari, Konum, KonumKimlikleri, NumuneTeslimGirdisi, StokIstegiGirdisi, TmiAyari, YansimaKarari } from './kurallar.ts';
 import * as sorgular from './sorgular.ts';
 
@@ -305,12 +305,20 @@ async function isEmriTaslaklari(
   const kuyruk = new Map((await sorgular.kuyrukSiralari(db)).map((k) => [k.parcaNo === 0 ? isEmriPaketKimligi(k.isEmriId) : parcaPaketKimligi(k.isEmriId, k.parcaNo), k]));
   const parcaPlanlari = new Map<string, TmiPlanDurumu>();
   const planlar = planDurumlari(yerlesimler, new Map(rotali.map((i) => [i.id, i.kaynak])), zorunlu, parcaPlanlari);
+  // 3784: saha ataması paketin yerini (makine) ve planın açıklığını ezer; plan durumu rozet için izi taşır.
+  const sahalar = await sahaIzleri(db, isEmirleri.map((i) => i.id));
   siraOnayiniYaz(planlar, siraOnaylari(await bekleyenSiralar(db, [...planlar.keys()])));
   const planKisileri = kisiKaynaklari([...planlar.values(), ...parcaPlanlari.values()]);
   if (planKisileri.length) kisiAdlariniYaz([...planlar.values(), ...parcaPlanlari.values()], await kisiAdlari(db, planKisileri));
   const bolmeler = new Map(yerlesimler.flatMap((y) => (y.parcalar?.length ? [[y.isEmriId, y.parcalar] as const] : [])));
   const taslakta = await taslaktakiler(db, rotali.filter((i) => !planlar.has(i.id)).map((i) => i.id));
   const makineler = new Map((await aktifMakineler(db)).map((m) => [m.id, m]));
+  // 3784: rozet planın yerini de söyler (iş emrinin makinesi ya da kişisi).
+  const sahaPlanKisileri = await kisiAdlari(db, isEmirleri.flatMap((i) => (sahalar.has(sahaAnahtari(i.id)) && i.kaynak?.tur === 'kisi' ? [i.kaynak.id] : [])));
+  for (const i of isEmirleri) {
+    const sa = sahalar.get(sahaAnahtari(i.id));
+    if (sa !== undefined && i.kaynak) sa.plan = (i.kaynak.tur === 'makine' ? makineler.get(i.kaynak.id)?.kod : sahaPlanKisileri.get(i.kaynak.id)) ?? null;
+  }
   // 2011 a: kalite istasyonunun alt görünümü adımın operasyon tipi kodundan seçilir; pasif tip de adı geçen adımda kalır.
   // 2166-2 a: grubu paketin iş türünü seçer (`paketTuru`).
   const tipler = new Map((await operasyonTipleri(db, { pasiflerDahil: true })).map((t) => [t.id, t] as const));
@@ -339,7 +347,8 @@ async function isEmriTaslaklari(
   const makinesizler = await isEmriOzetleri(db, isEmirleri.flatMap((ie) => (ie.kaynak?.tur === 'makine' && makineler.get(ie.kaynak.id)?.istasyonId != null ? [] : [ie.id])));
   for (const ie of isEmirleri) {
     const emir = emirler.get(ie.uretimEmriId);
-    const makine = ie.kaynak?.tur === 'makine' ? makineler.get(ie.kaynak.id) : undefined;
+    const saha = sahalar.get(sahaAnahtari(ie.id));
+    const makine = saha?.tur === 'makine' ? makineler.get(saha.id) : ie.kaynak?.tur === 'makine' ? makineler.get(ie.kaynak.id) : undefined;
     const istasyonId = makine?.istasyonId ?? makinesizler.get(ie.id)?.istasyonId ?? null;
     const istasyon = istasyonId === null ? null : istasyonlarById.get(istasyonId);
     if (emir === undefined || istasyon === undefined) continue;
@@ -354,7 +363,8 @@ async function isEmriTaslaklari(
     const girdi: IsEmriPaketGirdisi = {
       isEmri: ie, emir, proje: projeAdi(emir), istasyon, makineKodu: makine?.kod ?? null, revizyon,
       parcaRevizyonu: rota.malzemeNo === emir.malzemeNo ? parcaRevizyonlari.get(ie.uretimEmriId) ?? null : null, talimat: acilanTalimatlar.has(talimatAnahtari) ? talimatlar.get(talimatAnahtari) ?? null : null, sablon,
-      plan: revizyonId === null ? null : planlar.get(ie.id) ?? { ...PLANSIZ, zorunlu, ...(taslakta.has(ie.id) ? { taslakta: true as const } : {}) }, ekAciklama: ie.ekAciklama ?? null,
+      plan: sahaliPlan(revizyonId === null ? null : planlar.get(ie.id) ?? { ...PLANSIZ, zorunlu, ...(taslakta.has(ie.id) ? { taslakta: true as const } : {}) }, saha), ekAciklama: ie.ekAciklama ?? null,
+      yer: saha ? { tur: saha.tur, id: saha.id } : ie.kaynak ? { tur: ie.kaynak.tur, id: ie.kaynak.id } : null,
       rotaEksik: revizyonId === null || rota.revizyonId === null ? null : rotaEksik.get(rota.revizyonId) ?? null,
       fasonDonusu: fasonDonusuAdimlariKumesi.has(ie.id),
       opTipi: ie.operasyonTipiId === undefined ? null : tipler.get(ie.operasyonTipiId)?.kod ?? null,
@@ -367,13 +377,17 @@ async function isEmriTaslaklari(
     const butun = kayitliGovde.get(isEmriPaketKimligi(ie.id));
     for (const p of parcalar ?? []) {
       const kimlik = parcaPaketKimligi(ie.id, p.no);
-      const parcaMakinesi = p.kaynak.tur === 'makine' ? makineler.get(p.kaynak.id) : undefined;
+      // 3784: parçanın saha ataması parçanın yerini ezer; rozet parçanın plandaki yerini de söyler.
+      const ps = sahalar.get(sahaAnahtari(ie.id, p.no));
+      if (ps !== undefined) ps.plan = p.kaynak.tur === 'makine' ? makineler.get(p.kaynak.id)?.kod ?? null : (await kisiAdlari(db, [p.kaynak.id])).get(p.kaynak.id) ?? null;
+      const parcaMakinesi = ps?.tur === 'makine' ? makineler.get(ps.id) : ps === undefined && p.kaynak.tur === 'makine' ? makineler.get(p.kaynak.id) : undefined;
       const parcaIstasyonu = parcaMakinesi?.istasyonId == null ? istasyon : istasyonlarById.get(parcaMakinesi.istasyonId) ?? istasyon;
       const parcaSablonu = kayitliKimlik.has(kimlik) ? null : (butunPaketSablonu(butun) ?? sablon);
       girdiler.push({
         ...girdi, istasyon: parcaIstasyonu, makineKodu: parcaMakinesi?.kod ?? (p.kaynak.tur === 'makine' ? null : girdi.makineKodu),
         sablon: parcaSablonu, parca: { no: p.no, adet: p.adet, toplam: parcalar!.length },
-        plan: revizyonId === null ? null : parcaPlanlari.get(kimlik) ?? girdi.plan,
+        plan: sahaliPlan(revizyonId === null ? null : parcaPlanlari.get(kimlik) ?? girdi.plan, ps),
+        yer: ps ? { tur: ps.tur, id: ps.id } : { tur: p.kaynak.tur, id: p.kaynak.id },
       });
     }
   }
@@ -532,12 +546,18 @@ async function tmiyleOku<T extends KayitliPaket>(db: Db, b: T, taslak: Record<st
   return tmiIleBirlestir(b, kaynak, await bitmisAdimHatalilari(db, [b], kaynak));
 }
 
+// Rotasız işin plan durumu yoktur; saha ataması varsa yalnız izi taşıyan, zorunsuz durum olur (rozet için).
+const sahaliPlan = (plan: TmiPlanDurumu | null, saha: SahaAtamasiIzi | undefined): TmiPlanDurumu | null =>
+  (saha === undefined ? plan : { ...(plan ?? { ...PLANSIZ, zorunlu: false }), saha });
+
 // Açık iş emri paketinin yeri (taslaktaki gibi: makine kaynağında makinenin istasyonu, kişi kaynağında iş emrininki). Kayıt ve ileti kapsamı
 // kayıtlı satırın değil bunun üzerinden gider: plan iş emrini başka istasyona aldıysa kayıtlı makine eskidir. Bitmiş iş emrinde null (kayıtlı satır geçerli).
 async function isEmriYeri(db: Db, isEmriId: number): Promise<{ machine: string; mc: string } | null> {
   const ie = await isEmriOzeti(db, isEmriId);
   if (ie === null || ie.durum === 'tamam' || ie.kaynak === null || ie.kaynak.tur === 'fason') return null;
-  const makine = ie.kaynak.tur === 'makine' ? await makineGetir(db, ie.kaynak.id) : null;
+  const saha = (await sorgular.sahaAtamalari(db, [isEmriId])).find((a) => a.parcaNo === 0);
+  const kaynak = saha ?? ie.kaynak;
+  const makine = kaynak.tur === 'makine' ? await makineGetir(db, kaynak.id) : null;
   const istasyonId = makine?.istasyonId ?? ie.istasyonId;
   const istasyon = istasyonId === null ? null : await istasyonGetir(db, istasyonId);
   return istasyon === null ? null : { machine: istasyon.kod, mc: makine?.kod ?? '' };
@@ -1598,6 +1618,116 @@ export async function kuyrukPlanaDon(db: Db, kullanici: Kullanici, g: { istasyon
   return { silinen: silinen.length };
 }
 
+// Saha ataması (kart 3784, karar B): Hazırlık işi planı ezerek başka makineye (başka istasyondakine onayla) ya da (kişi kaynağında) başka
+// kişiye verir. Plan değişmez; atama bağlayıcıdır (başlatma ve devam yalnız hedefte, uretim-emirleri). Çalışan iş aynı işlemde duraklatılır,
+// duruştaki iş verilmez. Hedef türü işin kaynağıyla aynıdır. Bölünmüş işte parça verilir (dilim 2): yalnız aynı istasyona, başka parçanın
+// yerine değil; parçanın makinesindeki çalışma kapanır, iş öteki parçalarda sürer (pay sayımı atanana geçer, uretim-emirleri payları).
+export async function sahaAtamasiVer(db: Db, kullanici: Kullanici, g: SahaAtamasiGovdesi): Promise<SahaAtamasiCevabi> {
+  const { ie, istasyon, parcaNo, parcalar } = await atanacakIs(db, kullanici, g.isEmriId, g.parcaNo);
+  if (g.tur !== ie.kaynak.tur) throw dogrulama(SAHA_ATAMASI_ILETILERI.tur, 'tur');
+  const hedefId = await sahaHedefKimligi(db, g.tur, g.hedef);
+  if (hedefId === null) throw (g.tur === 'makine' ? cakisma(SAHA_ATAMASI_ILETILERI.makine) : dogrulama(SAHA_ATAMASI_ILETILERI.kisi, 'hedef'));
+  if (g.tur === 'makine') await hedefIstasyonuDenetle(db, kullanici, istasyon.id, hedefId, g.onay === true, parcaNo > 0);
+  await sorgular.sahaAtamasiKilitle(db, ie.id);
+  const atamalar = await sorgular.sahaAtamalari(db, [ie.id]);
+  const once = atamalar.find((a) => a.parcaNo === parcaNo) ?? null;
+  const simdiki = once === null ? ie.kaynak : { tur: once.tur, id: once.id };
+  if (simdiki.tur === g.tur && simdiki.id === hedefId) throw dogrulama(SAHA_ATAMASI_ILETILERI.ayni, 'hedef');
+  // Risk D4: başka parçanın bugünkü ya da planındaki yeri hedef olamaz (iki pay aynı kaynağın sayımını sayardı).
+  const otekiYerler = parcalar.filter((p) => p.no !== parcaNo).flatMap((p) => [p.kaynak, ...atamalar.filter((a) => a.parcaNo === p.no)]);
+  if (otekiYerler.some((y) => y.tur === g.tur && y.id === hedefId)) throw cakisma(SAHA_ATAMASI_ILETILERI.payVar);
+  if ((g.neden === 'diger') && g.aciklama === undefined) throw dogrulama(SAHA_ATAMASI_ILETILERI.aciklama, 'aciklama');
+  const durum = await eskiYeriBirak(db, kullanici, ie.id, parcaNo, simdiki);
+  const geri = g.tur === ie.kaynak.tur && hedefId === ie.kaynak.id;
+  await sorgular.sahaAtamasiEkle(db, ie.id, parcaNo, kullanici.id, geri ? null : { tur: g.tur, id: hedefId, neden: g.neden, aciklama: g.aciklama ?? null });
+  await sorgular.iletiEkle(db, g.kaynak, { type: '$db', store: 'pkgs', id: sahaPaketi(ie.id, parcaNo) });
+  const hedef = await sahaHedefAdi(db, g.tur, hedefId);
+  await gunlugeYaz(db, kullanici, g.kaynak, [{ area: 'plan', action: geri ? 'saha ataması kalktı' : 'saha ataması', target: sahaHedefi(ie, parcaNo), detail: `${hedef}${durum === 'duraklatildi' ? ' · duraklatıldı' : ''}` }]);
+  return { duraklatildi: durum === 'duraklatildi' };
+}
+
+const sahaPaketi = (isEmriId: number, parcaNo: number): string => (parcaNo === 0 ? isEmriPaketKimligi(isEmriId) : parcaPaketKimligi(isEmriId, parcaNo));
+const sahaHedefi = (ie: { emirNo: string; opNo: number }, parcaNo: number): string => `${ie.emirNo} OP${ie.opNo}${parcaNo === 0 ? '' : ` parça ${parcaNo}`}`;
+// Bütün iş duraklatılır; parçada yalnız parçanın makinesindeki çalışma kapanır (kişi parçasında çalışma kişinindir, dokunulmaz).
+async function eskiYeriBirak(db: Db, kullanici: Kullanici, isEmriId: number, parcaNo: number, simdiki: { tur: string; id: number }) {
+  if (parcaNo === 0) return atamaIcinDuraklat(db, kullanici, isEmriId);
+  return simdiki.tur === 'makine' ? payIcinMakineyiBirak(db, kullanici, isEmriId, simdiki.id) : 'yok';
+}
+
+// "Plana dön": atama kalkar, iş iş emrinin (planın) yerine döner. Çalışan iş duraklatılır; ataması olmayan iş CAKISMA.
+export async function sahaAtamasiPlanaDon(db: Db, kullanici: Kullanici, g: { isEmriId: number; parcaNo?: number | undefined; kaynak: string }): Promise<SahaAtamasiCevabi> {
+  const { ie, parcaNo } = await atanacakIs(db, kullanici, g.isEmriId, g.parcaNo);
+  await sorgular.sahaAtamasiKilitle(db, ie.id);
+  const once = (await sorgular.sahaAtamalari(db, [ie.id])).find((a) => a.parcaNo === parcaNo);
+  if (once === undefined) throw cakisma(SAHA_ATAMASI_ILETILERI.yok);
+  const durum = await eskiYeriBirak(db, kullanici, ie.id, parcaNo, once);
+  await sorgular.sahaAtamasiEkle(db, ie.id, parcaNo, kullanici.id, null);
+  await sorgular.iletiEkle(db, g.kaynak, { type: '$db', store: 'pkgs', id: sahaPaketi(ie.id, parcaNo) });
+  await gunlugeYaz(db, kullanici, g.kaynak, [{ area: 'plan', action: 'saha ataması kalktı', target: sahaHedefi(ie, parcaNo), detail: durum === 'duraklatildi' ? 'duraklatıldı' : '' }]);
+  return { duraklatildi: durum === 'duraklatildi' };
+}
+
+// Verilecek iş ya da (bölünmüş işte) parça: kaynağı planınki (parçada parçanınki), istasyonu o kaynağın istasyonu. parcaNo 0 bütün iştir.
+async function atanacakIs(db: Db, kullanici: Kullanici, isEmriId: number, istenenParca?: number) {
+  await rolGerekli(db, kullanici);
+  const ie = await isEmriOzeti(db, isEmriId);
+  if (ie === null) throw bulunamadi(SAHA_ATAMASI_ILETILERI.isYok);
+  if (ie.durum === 'tamam') throw cakisma(SAHA_ATAMASI_ILETILERI.bitti);
+  const { yerlesimler } = await canliSira(db, [ie.id]);
+  const parcalar = (yerlesimler.find((y) => y.isEmriId === ie.id)?.parcalar ?? [])
+    .flatMap((p) => (p.kaynak.tur === 'makine' || p.kaynak.tur === 'kisi' ? [{ no: p.no, kaynak: { tur: p.kaynak.tur, id: p.kaynak.id } }] : []));
+  const bolunmus = (yerlesimler.find((y) => y.isEmriId === ie.id)?.parcalar?.length ?? 0) > 0;
+  if (bolunmus && istenenParca === undefined) throw cakisma(SAHA_ATAMASI_ILETILERI.bolunmus);
+  const parca = istenenParca === undefined ? null : parcalar.find((p) => p.no === istenenParca) ?? null;
+  if (istenenParca !== undefined && parca === null) throw cakisma(SAHA_ATAMASI_ILETILERI.parcaYok);
+  const kaynak = parca?.kaynak ?? ie.kaynak;
+  if (kaynak === null || kaynak.tur === 'fason') throw cakisma(SAHA_ATAMASI_ILETILERI.kaynaksiz);
+  const istasyonId = kaynak.tur === 'makine' ? (await makineGetir(db, kaynak.id))?.istasyonId ?? null : ie.istasyonId;
+  const istasyon = istasyonId === null ? null : await istasyonGetir(db, istasyonId);
+  if (istasyon === null) throw cakisma(SAHA_ATAMASI_ILETILERI.kaynaksiz);
+  if (!kapsamdaMi(await kisininKapsami(db, kullanici.id, kisininIzinliIsMerkezleri), istasyon.isMerkeziId)) throw kapsamDisi();
+  return { ie: { ...ie, kaynak: kaynak as { tur: 'makine' | 'kisi'; id: number } }, istasyon, parcaNo: parca?.no ?? 0, parcalar };
+}
+
+// Hedef makine çalışır durumda olmalı; başka istasyondaysa ekranda onaylanmış olmalı ve o istasyon da kişinin kapsamında olmalı.
+// Bölünmüş işin parçası başka istasyona verilmez: payların komutları adımın istasyonundadır (dilim 2 varsayımı).
+async function hedefIstasyonuDenetle(db: Db, kullanici: Kullanici, istasyonId: number, makineId: number, onay: boolean, parca: boolean): Promise<void> {
+  const hedefIstasyon = (await makineGetir(db, makineId))?.istasyonId ?? null;
+  if (hedefIstasyon === null || !(await calisirMakineler(db, hedefIstasyon)).includes(makineId)) throw cakisma(SAHA_ATAMASI_ILETILERI.makine);
+  if (hedefIstasyon === istasyonId) return;
+  if (parca) throw cakisma(SAHA_ATAMASI_ILETILERI.parcaIstasyon);
+  if (!onay) throw cakisma(SAHA_ATAMASI_ILETILERI.baskaIstasyon);
+  const ist = await istasyonGetir(db, hedefIstasyon);
+  if (ist === null) throw cakisma(SAHA_ATAMASI_ILETILERI.makine);
+  if (!kapsamdaMi(await kisininKapsami(db, kullanici.id, kisininIzinliIsMerkezleri), ist.isMerkeziId)) throw kapsamDisi();
+}
+
+// İşlerin saha ataması izleri (rozet ve plan açıklığı için), anahtar "işEmri:parça" (bütün iş 0); hedef adları tek okumadır.
+const sahaAnahtari = (isEmriId: number, parcaNo = 0): string => `${isEmriId}:${parcaNo}`;
+async function sahaIzleri(db: Db, isEmriIdleri: readonly number[]): Promise<Map<string, SahaAtamasiIzi>> {
+  if (isEmriIdleri.length === 0) return new Map();
+  const satirlar = await sorgular.sahaAtamalari(db, isEmriIdleri);
+  if (satirlar.length === 0) return new Map();
+  const makineKodlari = new Map((await aktifMakineler(db)).map((m) => [m.id, m.kod]));
+  const kisiler = await kisiAdlari(db, satirlar.filter((a) => a.tur === 'kisi').map((a) => a.id));
+  return new Map(satirlar.map((a) => [sahaAnahtari(a.isEmriId, a.parcaNo), {
+    tur: a.tur, id: a.id, hedef: (a.tur === 'makine' ? makineKodlari.get(a.id) : kisiler.get(a.id)) ?? `#${a.id}`,
+    neden: a.neden, aciklama: a.aciklama, kisi: a.kisi, zaman: a.zaman,
+  }]));
+}
+
+// Ekranın verdiği hedef: makinede aktif makinenin kodu, kişide kişi kimliği; bulunamazsa null.
+async function sahaHedefKimligi(db: Db, tur: 'makine' | 'kisi', hedef: string): Promise<number | null> {
+  if (tur === 'makine') return (await aktifMakineler(db)).find((m) => m.kod === hedef)?.id ?? null;
+  const id = /^[1-9][0-9]{0,9}$/.test(hedef) ? Number(hedef) : null;
+  return id !== null && (await kisiAdlari(db, [id])).has(id) ? id : null;
+}
+
+async function sahaHedefAdi(db: Db, tur: 'makine' | 'kisi', id: number): Promise<string> {
+  return tur === 'makine' ? (await makineGetir(db, id))?.kod ?? `#${id}` : (await kisiAdlari(db, [id])).get(id) ?? `#${id}`;
+}
+
+
 async function kuyrukIstasyonu(db: Db, kullanici: Kullanici, kod: string): Promise<Istasyon> {
   await rolGerekli(db, kullanici);
   const istasyon = (await istasyonlar(db, { pasiflerDahil: false })).find((i) => i.kod === kod);
@@ -1622,6 +1752,12 @@ async function baslatilacaklarinPlani(
   const rotali = new Set((await planlanacakIsEmirleri(db)).map((i) => i.id));
   const planlar = planDurumlari((await canliSira(db, [...kaynaklar.keys()])).yerlesimler, kaynaklar, true, parcaPlanlari);
   for (const id of kaynaklar.keys()) if (!rotali.has(id)) planlar.set(id, { ...PLANSIZ, zorunlu: false });
+  // 3784: saha ataması plan yerine geçer; hedef dışındaki başlatmayı uretim-emirleri reddeder.
+  for (const [anahtar, saha] of await sahaIzleri(db, [...kaynaklar.keys()])) {
+    const [id, no] = anahtar.split(':').map(Number) as [number, number];
+    if (no === 0) planlar.set(id, { ...(planlar.get(id) ?? PLANSIZ), saha });
+    else parcaPlanlari.set(parcaPaketKimligi(id, no), { ...(parcaPlanlari.get(parcaPaketKimligi(id, no)) ?? PLANSIZ), saha });
+  }
   return { zorunlu: true, planlar, parcaPlanlari };
 }
 

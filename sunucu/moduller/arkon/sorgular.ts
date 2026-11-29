@@ -774,6 +774,43 @@ export function kuyrukSirasiSil(db: Db, istasyonId: number): Promise<{ isEmriId:
   return db.sorgu('DELETE FROM arkon_kuyruk_sirasi WHERE istasyon_id = $1 RETURNING is_emri_id AS "isEmriId", parca_no AS "parcaNo"', [istasyonId]);
 }
 
+// Saha ataması (kart 3784): işin bugünkü ataması son olayıdır; son olayı "plana-don" olan iş planın yerindedir. Tablo açık işler kadar küçüktür.
+// parcaNo 0 bütün iş emrinin, 0'dan büyükse bölünmüş işin o parçasının atamasıdır.
+export interface SahaAtamasiSatiri {
+  isEmriId: number; parcaNo: number; tur: 'makine' | 'kisi'; id: number; neden: string; aciklama: string | null; kisi: string; zaman: string;
+}
+export function sahaAtamalari(db: Db, isEmriIdleri?: readonly number[]): Promise<SahaAtamasiSatiri[]> {
+  return db.sorgu<SahaAtamasiSatiri>(
+    `SELECT s.is_emri_id AS "isEmriId", s.parca_no AS "parcaNo", s.kaynak_tur AS tur, s.kaynak_id AS id, s.neden, s.aciklama, k.ad AS kisi, ${zamanMetni('s.zaman')} AS zaman
+       FROM (SELECT DISTINCT ON (is_emri_id, parca_no) * FROM arkon_saha_atamasi
+              WHERE $1::int[] IS NULL OR is_emri_id = ANY($1::int[])
+              ORDER BY is_emri_id, parca_no, id DESC) s
+       JOIN kisi k ON k.id = s.kisi_id
+      WHERE s.olay = 'ver'`,
+    [isEmriIdleri === undefined ? null : [...isEmriIdleri]],
+  );
+}
+
+// Son olayı "plana-dön" olan iş: atama kaldırılmıştır, seçimsiz devam son kapanan makinede değil planın yerinde sürer (Risk D2).
+export async function sahaPlanaDondu(db: Db, isEmriId: number): Promise<boolean> {
+  const r = await db.tek<{ olay: string }>('SELECT olay FROM arkon_saha_atamasi WHERE is_emri_id = $1 AND parca_no = 0 ORDER BY id DESC LIMIT 1', [isEmriId]);
+  return r?.olay === 'plana-don';
+}
+
+// Aynı işin iki ataması sırayla yürür: ikincisi birincinin yazdığını görür.
+export async function sahaAtamasiKilitle(db: Db, isEmriId: number): Promise<void> {
+  await islemKilidiAl(db, 'arkon_saha_atamasi', isEmriId);
+}
+
+export async function sahaAtamasiEkle(
+  db: Db, isEmriId: number, parcaNo: number, kisiId: number, g: { tur: 'makine' | 'kisi'; id: number; neden: string; aciklama: string | null } | null,
+): Promise<void> {
+  await db.sorgu(
+    `INSERT INTO arkon_saha_atamasi (is_emri_id, parca_no, olay, kaynak_tur, kaynak_id, neden, aciklama, kisi_id) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+    [isEmriId, parcaNo, g === null ? 'plana-don' : 'ver', g?.tur ?? null, g?.id ?? null, g?.neden ?? null, g?.aciklama ?? null, kisiId],
+  );
+}
+
 // 3494-3 a: iş emrine özel madde emrin hazırlık listesindedir (uretim-emirleri disari.ts); eski tablolar salt okunur kalır.
 // Aynı iş emrine eşzamanlı ekleme ve işaretleme sırayla yürür (azami sayı ve son olay denetimi kilit altında).
 export async function hazirlikMaddesiKilitle(db: Db, isEmriId: number): Promise<void> {

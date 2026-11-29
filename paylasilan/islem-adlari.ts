@@ -14,6 +14,7 @@ export const ISLEM_ADLARI: Readonly<Record<VeriIslemi, string>> = {
   'arkon.yansima-yeniden': 'CORE aktarımını yeniden deneme',
   'arkon.anomali-kisi': 'Üretim anomalisinde kişi kırılımını görme',
   'arkon.kuyruk-sirala': 'Üretim kuyruğunun sırasını değiştirme',
+  'arkon.kuyruk-ata': 'Üretim kuyruğunda işi başka makineye ya da kişiye verme',
   'atolye.yaz': 'Eski toplu anahtar (etkisiz, ayrı kartla kalkacak)',
   'atolye.salon-yaz': 'Salon açma, yerleşim ve hücre atama',
   'atolye.fabrika-yaz': 'Fabrika yerleşimini kaydetme',

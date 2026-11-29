@@ -16,4 +16,6 @@ export const ARKON_ISLEMLERI = [
   'arkon.anomali-kisi',
   // Arkon rolü değildir: Üretim Hazırlık kuyruğunun istasyon sırasını yazar (kart 527; CAM ve planlama, rol satırı çekirdekte).
   'arkon.kuyruk-sirala',
+  // Kart 3784: Üretim Hazırlık işi planı ezerek aynı istasyonda başka makineye ya da kişiye verir (saha ataması); Arkon rolü değildir.
+  'arkon.kuyruk-ata',
 ] as const;

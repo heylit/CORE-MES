@@ -170,6 +170,9 @@ export const SMARTES_ISTASYONU_SAYIMI = 'Bu istasyonda sağlam adet SmartES’te
 // 3760: SmartES'ten üretilen makinede (ya da bütün makineleri SmartES'te olan istasyonda) iş hareketi, sayım, hurda ve duruş yalnız SmartES'ten gelir.
 export const SMARTES_URETIMI = 'Bu makinede üretim SmartES’ten gelir; başlat, bitir, sayım, hurda ve duruş SmartES’ten girilir.';
 export const CALISAN_DEGIL_DURAKLAT = 'Yalnız çalışan iş duraklatılır.';
+// 3784: Üretim Hazırlık'ın saha ataması bağlayıcıdır; hedef dışında başlatma ve devam reddedilir.
+export const atamaDisiMetni = (hedef: string): string => `Üretim Hazırlık bu işi ${hedef} için verdi; iş yalnız orada başlar ve sürer.`;
+export const ATAMA_DURUSTA = 'İş duruşta; başka yere vermeden önce duruşu kapatın.';
 export const DURMUS_DURDUR = 'İş zaten durmuş.';
 export const CALISAN_DEVAM = 'İş zaten çalışıyor; devam edilecek bir duruş yok.';
 export const SAGLAM_EKSIYE_INER = 'Sağlam adet sıfırın altına inemez.';
@@ -1996,13 +1999,39 @@ export function emirIlerlemesi(adet: number, adimlar: readonly IlerlemeAdimi[], 
 // karar bekleyen): kişi payında kişinin, makine payında makinenin (2009 b). fazla payı aşan adettir, iş engellenmez.
 export const PAYI_YOK_MAKINE = 'Bu makinenin bu adımda planda payı yok; çalışan adıma yalnız payı olan makine eklenir.';
 export const MAKINE_ZATEN_ADIMDA = 'Bu makine bu adımda zaten çalışıyor.';
-export interface PlanPayi { no: number; adet: number; makineId: number | null; kisiId: number | null }
+// 3784: Hazırlık payı başka makineye ya da kişiye verdiyse makineId/kisiId atananındır, plan planın kaynağını taşır (plana giden ilerleme
+// planın kaynağıyla eşleşir); hedef atamanın adıdır.
+export interface PlanPayi {
+  no: number; adet: number; makineId: number | null; kisiId: number | null;
+  plan?: { makineId: number | null; kisiId: number | null; hedef: string };
+}
 export const payiVarMi = (paylar: readonly PlanPayi[], k: { kisiId?: number; makineId?: number }): boolean =>
   paylar.some((p) => (k.kisiId !== undefined && p.kisiId === k.kisiId) || (k.makineId !== undefined && p.makineId === k.makineId));
+// 3784 (Risk D4): Hazırlık'ın verdiği payda sayılan, atananın ve planın kaynağının sayımıdır: eski yerde sayılan adet payda kalır.
+// Atama, başka payın planındaki ya da bugünkü yerine verilmez (arkon), iki pay aynı kaynağı saymaz.
 export function payIlerlemesi(paylar: readonly PlanPayi[], kisiSaglami: ReadonlyMap<number, number>, makineSaglami: ReadonlyMap<number, number>) {
-  return [...paylar].sort((a, b) => a.no - b.no).map((p) => {
-    const sayilan = p.makineId !== null ? (makineSaglami.get(p.makineId) ?? 0) : p.kisiId !== null ? (kisiSaglami.get(p.kisiId) ?? 0) : null;
-    return { ...p, sayilan, fazla: sayilan === null ? null : Math.max(0, sayilan - p.adet) };
+  const anahtar = (makineId: number | null, kisiId: number | null): string | null =>
+    (makineId !== null ? `m${makineId}` : kisiId !== null ? `k${kisiId}` : null);
+  const say = (a: string): number => (a[0] === 'm' ? makineSaglami : kisiSaglami).get(Number(a.slice(1))) ?? 0;
+  const sirali = [...paylar].sort((a, b) => a.no - b.no);
+  // Bir makine ya da kişinin sayımı en çok bir payda sayılır (Risk B1): önce onu atamayla alan pay, sonra kendi kaynağı olan pay,
+  // en son onu planda bırakan pay; eşitlikte küçük pay no. Kaynağı başka paya giden pay `cakisma` ile işaretlenir.
+  const sahip = new Map<string, { no: number; derece: number }>();
+  const aday = (a: string | null, no: number, derece: number) => {
+    if (a === null) return;
+    const s = sahip.get(a);
+    if (s === undefined || derece < s.derece || (derece === s.derece && no < s.no)) sahip.set(a, { no, derece });
+  };
+  for (const p of sirali) {
+    aday(anahtar(p.makineId, p.kisiId), p.no, p.plan ? 0 : 1);
+    if (p.plan) aday(anahtar(p.plan.makineId, p.plan.kisiId), p.no, 2);
+  }
+  return sirali.map((p) => {
+    const kaynaklar = [anahtar(p.makineId, p.kisiId), p.plan ? anahtar(p.plan.makineId, p.plan.kisiId) : null].filter((a): a is string => a !== null);
+    if (kaynaklar.length === 0) return { ...p, sayilan: null, fazla: null, cakisma: false };
+    const benim = [...new Set(kaynaklar)].filter((a) => sahip.get(a)?.no === p.no);
+    const sayilan = benim.reduce((t, a) => t + say(a), 0);
+    return { ...p, sayilan, fazla: Math.max(0, sayilan - p.adet), cakisma: benim.length < new Set(kaynaklar).size };
   });
 }
 

@@ -9,13 +9,19 @@ export interface PlanKaynagi { tur: 'makine' | 'kisi'; id: number; /** 3820: ki�
 // taslakta: canlıda yok, açık bir plan taslağında yerleşmiş; taslak canlıya alınınca iş canlıya geçer.
 // siraOnayi (147 a): canlı işin sırası bir plan taslağında değişmiş; ekrandaki ve operatördeki sıra, taslak onaylanıp canlıya alınana dek canlınınkidir.
 export type SiraOnayi = 'taslakta' | 'onayda';
-export interface TmiPlan { canli: boolean; sira: number | null; eslesiyor: boolean; kaynak?: PlanKaynagi | null; zorunlu?: boolean; taslakta?: boolean; siraOnayi?: SiraOnayi }
+// saha (kart 3784): Üretim Hazırlık işi planı ezerek başka makineye ya da kişiye verdi; atanmış iş plana bakılmadan operatöre açıktır.
+export interface SahaAtamasi { tur: 'makine' | 'kisi'; id: number; hedef: string; neden: string; aciklama: string | null; kisi: string; zaman: string; plan?: string | null }
+export interface TmiPlan { canli: boolean; sira: number | null; eslesiyor: boolean; kaynak?: PlanKaynagi | null; zorunlu?: boolean; taslakta?: boolean; siraOnayi?: SiraOnayi; saha?: SahaAtamasi; sabit?: 'kilitli' | 'dondurulmus' }
 // Kart 527: `kuyruk` Üretim Hazırlık'ın istasyon sırasıdır (yalnız işin bugünkü istasyonunda), `planSaati` canlı plandaki yeri. İkisini de sunucu yazar.
 export interface KuyrukSirasi { sira: number; kisi: string; zaman: string }
 export interface PlanSaati { baslangic: string; bitis: string }
 export interface PlanliPaket {
   id?: string; status?: string;
-  tmi?: { isEmriId?: number; plan?: TmiPlan | null; bolunmus?: boolean; parca?: object; kuyruk?: KuyrukSirasi | null; planSaati?: PlanSaati | null; bitti?: boolean } | null;
+  tmi?: {
+    isEmriId?: number; plan?: TmiPlan | null; bolunmus?: boolean; parca?: object; kuyruk?: KuyrukSirasi | null; planSaati?: PlanSaati | null; bitti?: boolean;
+    // 3784: işin bugünkü kaynağı (saha ataması ya da iş emrininki).
+    yer?: PlanKaynagi | null;
+  } | null;
 }
 
 // Sunucu açık iş emrinin paketine her okumada `tmi.plan` yazar; bitmiş (ya da plan dışı kalmış) iş emrinin paketinde plan yoktur ve
@@ -23,7 +29,12 @@ export interface PlanliPaket {
 export const tmiPlani = (p: PlanliPaket | null | undefined): TmiPlan | null =>
   p && p.tmi && typeof p.tmi.isEmriId === 'number' && p.tmi.plan ? p.tmi.plan : null;
 
-const planAcik = (d: TmiPlan | null): boolean => d === null || d.zorunlu === false || (d.canli && d.eslesiyor);
+const planAcik = (d: TmiPlan | null): boolean => d === null || d.zorunlu === false || d.saha !== undefined || (d.canli && d.eslesiyor);
+
+// 3784: işin saha ataması ve bugünkü kaynağı; atama yoksa null.
+export const sahaAtamasi = (p: PlanliPaket | null | undefined): SahaAtamasi | null => tmiPlani(p)?.saha ?? null;
+export const isinYeri = (p: PlanliPaket | null | undefined): PlanKaynagi | null =>
+  (p && p.tmi && typeof p.tmi.isEmriId === 'number' && p.tmi.yer ? p.tmi.yer : null);
 
 // Bölünmüş işin bütün paketi operatöre düşmez; parçaları düşer (data/parca.ts).
 export const operatoreAcik = (p: PlanliPaket | null | undefined): boolean => !!p && p.status !== 'draft' && !bolunmusMu(p) && planAcik(tmiPlani(p));
@@ -37,7 +48,8 @@ export function planEtiketi(p: PlanliPaket | null | undefined): PlanEtiketi | nu
   const d = tmiPlani(p);
   if (d === null) return null;
   if (!d.canli) return 'planlanmadi';
-  if (!d.eslesiyor) return 'kaynak-farkli';
+  // Saha ataması kaynak farkını bilerek yaratır: "Plan başka kaynakta" yerine kartta atamanın izi görünür.
+  if (!d.eslesiyor) return d.saha ? null : 'kaynak-farkli';
   return p!.status === 'draft' ? 'hazirlik-bekliyor' : null;
 }
 

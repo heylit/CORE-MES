@@ -604,6 +604,30 @@ export type KuyrukSiralaGovdesi = z.output<typeof kuyrukSiralaGovdesi>;
 export type KuyrukSiralaCevabi = z.output<typeof kuyrukSiralaCevabi>;
 export type KuyrukPlanaDonCevabi = z.output<typeof kuyrukPlanaDonCevabi>;
 
+// Saha ataması (kart 3784, karar B): Hazırlık işi planı ezerek aynı istasyonda başka makineye ya da kişiye verir; neden zorunlu, "Diğer"de
+// açıklama zorunlu. Plan değişmez. Cevap, çalışan işin duraklatılıp duraklatılmadığını söyler.
+export const SAHA_ATAMASI_NEDENLERI = ['ariza', 'operator-yok', 'aparat', 'oncelik', 'diger'] as const;
+export const SAHA_ATAMASI_NEDEN_ADLARI: Record<(typeof SAHA_ATAMASI_NEDENLERI)[number], string> = {
+  ariza: 'Makine arızalı', 'operator-yok': 'Operatör yok', aparat: 'Aparat ya da malzeme orada', oncelik: 'Öncelik', diger: 'Diğer',
+};
+export const sahaAtamasiGovdesi = z.object({
+  isEmriId: z.number().int().positive(),
+  tur: z.enum(['makine', 'kisi']),
+  // Makinede makine kodu (Arkon tesisindeki kimlik), kişide kişi kimliği.
+  hedef: z.string().trim().min(1).max(40),
+  neden: z.enum(SAHA_ATAMASI_NEDENLERI),
+  aciklama: z.string().trim().min(1).max(200).optional(),
+  // Başka istasyondaki makineye verme ekranda onaylanır; onaysız istek reddedilir.
+  onay: z.literal(true).optional(),
+  // Bölünmüş işte verilen parça (plandaki numarası); bölünmemiş işte yok.
+  parcaNo: z.number().int().positive().optional(),
+  kaynak,
+}).strict();
+export const sahaAtamasiPlanaDonGovdesi = z.object({ isEmriId: z.number().int().positive(), parcaNo: z.number().int().positive().optional(), kaynak }).strict();
+export const sahaAtamasiCevabi = z.object({ duraklatildi: z.boolean() });
+export type SahaAtamasiGovdesi = z.output<typeof sahaAtamasiGovdesi>;
+export type SahaAtamasiCevabi = z.output<typeof sahaAtamasiCevabi>;
+
 // Çizim Merkezi'nden dosya alma (kart #800): Arkon yalnız yayındaki belgeyi, yalnız okuyabildiği türde (PDF, 3B model) alır.
 // Alınan dosya Arkon'un kendi dosya deposuna kopyalanır (özetle tekil); paketin dosya kaydını ekran kurar.
 export const MERKEZ_DOSYA_TIPLERI = ['pdf', 'model'] as const;

@@ -80,6 +80,11 @@ export interface ArkonDeposu {
   };
   Plan: { sirala(g: { kaynak: { tur: string; id: number }; onceki: number[]; yeni: number[]; planSurumu: number }): Promise<unknown>; surum(): Promise<{ planSurumu: number }> };
   Kuyruk: { sirala(g: { istasyon: string; onceki: string[]; yeni: string[] }): Promise<{ surum: number }>; planaDon(istasyon: string): Promise<{ silinen: number }> };
+  Saha: {
+    ver(g: { isEmriId: number; tur: 'makine' | 'kisi'; hedef: string; neden: string; aciklama?: string; onay?: true; parcaNo?: number }): Promise<{ duraklatildi: boolean }>;
+    planaDon(isEmriId: number, parcaNo?: number | null): Promise<{ duraklatildi: boolean }>;
+    kisiler(): Promise<User[]>;
+  };
   Cache: { get(k: string): Promise<unknown>; put(k: string, v: unknown): Promise<void>; clear(): Promise<void> };
   Pkg: { toFile(p: unknown): string; fromFile(metin: string): unknown; fileName(p: { no?: string; rev?: string }): string };
   init(): Promise<ArkonDurumu>;

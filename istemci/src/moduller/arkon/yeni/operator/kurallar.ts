@@ -10,7 +10,7 @@ import type { MakineDurumu } from '../../../../ortak/arayuz/index.ts';
 import type { OpType } from '../hazirlik/tipler.ts';
 import { oeeHesapla, type DurumOlayi, type OeeOrtami, type OeeSonucu, type SayimKaydi } from '../cekirdek/oee.ts';
 import type { AnlikVardiya } from '../cekirdek/vardiya.ts';
-import { istasyonPaketleri, planOnce } from '../../../../../../arkon/web/src/data/tmi-plan.ts';
+import { istasyonPaketleri, planOnce, sahaAtamasi } from '../../../../../../arkon/web/src/data/tmi-plan.ts';
 import { SIMGELER, type SimgeAdi } from '../../../../ortak/tasarim/simgeler.ts';
 import { sayi, sure } from '../cekirdek/bicim.ts';
 import type { IstasyonSatiri } from '../cekirdek/tesis.ts';
@@ -417,6 +417,16 @@ export function cubukDugmeleri(durum: string, beklemede = false): SabitDugme[] {
 // Durum düğmesinin geri alınabilir iletisi ve simgesi (act içindeki sözlükler).
 // 3744: hazırlıkta, çalışan, duraklamış ya da duruştaki iş başlamıştır; refakat kartıyla açılması yeniden başlatma değildir.
 export const isBasladiMi = (durum: string): boolean => durum !== 'queued' && durum !== 'done';
+
+// 3784: Üretim Hazırlık işi planı ezerek başka makineye ya da kişiye verdiyse eski yerin terminali söyler; burada yapılan adet burada kalır,
+// operatör son sayımı girer. Burası: seçili (ya da cihaza bağlı) makine ve oturumdaki kişi; ikisi de hedefse ileti yoktur.
+export function sahaDevriIletisi(
+  pkg: Parameters<typeof sahaAtamasi>[0] | null | undefined, burasi: { makine: string | null; kisiId: string | null },
+): string | null {
+  const s = pkg ? sahaAtamasi(pkg) : null;
+  if (!s || (s.tur === 'makine' ? burasi.makine === s.hedef : burasi.kisiId === String(s.id))) return null;
+  return `Hazırlık bu işi başka yere verdi (${s.hedef}) · eski yerde yapılanın son sayımını girin`;
+}
 // 3744 Risk R1: başlamış işte kart okutmak yeniden başlatma değildir. Aynı kart ekrana getirir; başka kart sayımın kartını değiştirir
 // (kart doldu, sıradaki kart) ve bu açıkça söylenir ki operatör hangi kartla saydığını bilsin. Telefonda ileti eylem çubuğunu örter:
 // emir no bir kez yazılır, emir noyla başlayan kart etiketi yalnız son ekiyle (P2) gösterilir.

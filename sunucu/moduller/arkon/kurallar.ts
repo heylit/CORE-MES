@@ -285,6 +285,8 @@ export interface IsEmriPaketGirdisi {
     kaynakRotaRevizyonId?: number | null | undefined;
   };
   ekAciklama?: string | null | undefined;
+  // 3784: işin bugünkü kaynağı (saha ataması varsa o, yoksa iş emrininki); Plan Kuyruğu'nun Kişi görünümü buna göre dizer. Fason ve kaynaksızda yok.
+  yer?: { tur: 'makine' | 'kisi'; id: number } | null | undefined;
   // Emrin bitmemiş bir fason adımı var (3703): depo mal kabul adımı fason dönüşü sayılır; yoksa ara stoktur. Bilinmiyorsa (okunmadıysa) yazılmaz.
   fasonDonusu?: boolean | undefined;
   // Adımın operasyon tipi kodu (GKK, GM, KMM...); terminal kalite görünümünde alt görünümü seçer (2011 a). Yalnız iş türü kalite olan
@@ -414,7 +416,7 @@ export function isEmrindenTaslakPaket(g: IsEmriPaketGirdisi): Record<string, unk
     ...(g.ilkParcaSecimi === undefined ? {} : { rules: ilkParcaKurali(kopya['rules'], g.ilkParcaSecimi !== 'yok') }),
     ...(depo.otoKaynak === null ? {} : { otoKaynak: { depo: depo.otoKaynak } }),
     status: 'draft', version: 0, dirty: true, createdAt: acilma, updatedAt: acilma, by: emir.acan.ad, from: 'tmi',
-    tmi: { emirId: ie.uretimEmriId, isEmriId: ie.id, opNo: ie.opNo, plan: g.plan, ...adimTuruAlanlari(ie.tur, g.ekAciklama), ...(g.rotaEksik ? { rotaEksik: g.rotaEksik } : {}), ...(g.hazirlik ? { hazirlik: g.hazirlik } : {}), ...(g.ilkParca ? { ilkParca: { karar: g.ilkParca.karar, zaman: g.ilkParca.zaman } } : {}), ...(g.ilkParcaGerekli ? { ilkParcaGerekli: true } : {}), ...(g.aql ? { aql: g.aql } : {}), ...(g.fasonDonusu === undefined ? {} : { fasonDonusu: g.fasonDonusu }), ...(g.opTipi && opType === 'kalite' ? { opTipi: g.opTipi } : {}),
+    tmi: { emirId: ie.uretimEmriId, isEmriId: ie.id, opNo: ie.opNo, plan: g.plan, ...(g.yer ? { yer: g.yer } : {}), ...adimTuruAlanlari(ie.tur, g.ekAciklama), ...(g.rotaEksik ? { rotaEksik: g.rotaEksik } : {}), ...(g.hazirlik ? { hazirlik: g.hazirlik } : {}), ...(g.ilkParca ? { ilkParca: { karar: g.ilkParca.karar, zaman: g.ilkParca.zaman } } : {}), ...(g.ilkParcaGerekli ? { ilkParcaGerekli: true } : {}), ...(g.aql ? { aql: g.aql } : {}), ...(g.fasonDonusu === undefined ? {} : { fasonDonusu: g.fasonDonusu }), ...(g.opTipi && opType === 'kalite' ? { opTipi: g.opTipi } : {}),
       ...(g.parca ? { parca: { no: g.parca.no, adet: g.parca.adet, toplam: g.parca.toplam } } : {}), ...(g.bolunmus ? { bolunmus: true } : {}),
       ...(depo.oneri === null ? {} : { depoOnerisi: depo.oneri }) },
   };
@@ -485,8 +487,13 @@ export type AdliKaynak = PlanKaynagi & { ad?: string };
 // taslakta: canlıda yok ama açık bir plan taslağında yerleşmiş (uyarı "canlıya alınmadı" der).
 // siraOnayi (147 a): canlı işin sırası bir taslakta değişmiş; sıra canlıya ancak taslak onaylanıp canlıya alınınca geçer, ekran bunu gösterir.
 export type SiraOnayi = 'taslakta' | 'onayda';
+// saha (3784): Hazırlık işi planı ezerek başka makineye ya da kişiye verdi; hedef, neden ve iz ekranda rozettir. Atanmış iş plana bakılmadan açıktır.
+export interface SahaAtamasiIzi { tur: 'makine' | 'kisi'; id: number; hedef: string; neden: string; aciklama: string | null; kisi: string; zaman: string; plan?: string | null }
 export interface TmiPlanDurumu {
   canli: boolean; sira: number | null; eslesiyor: boolean; kaynak: AdliKaynak | null; zorunlu: boolean; taslakta?: true; siraOnayi?: SiraOnayi;
+  saha?: SahaAtamasiIzi;
+  // 3784: plan işi yerinde tutuyor; saha ataması yine verir, ekran bunu açıkça yazar (kullanıcı 27.11 04:58).
+  sabit?: 'kilitli' | 'dondurulmus';
 }
 // Kişi kaynaklı plan durumlarına kişinin adını yazar (yerinde); adı bulunamayan kişide alan yazılmaz.
 export function kisiAdlariniYaz(planlar: Iterable<TmiPlanDurumu>, adlar: ReadonlyMap<number, string>): void {
@@ -503,6 +510,7 @@ export const PLANSIZ: TmiPlanDurumu = { canli: false, sira: null, eslesiyor: fal
 export interface PlanYerlesimi {
   isEmriId: number; kaynak: PlanKaynagi; baslangic?: Date | undefined;
   parcalar?: readonly { no: number; kaynak: PlanKaynagi; baslangic: Date }[] | undefined;
+  kilitli?: boolean | undefined; dondurulmus?: boolean | undefined;
 }
 // Bölünmüş işin parçaları kendi kaynaklarının kuyruğunda ayrı iştir: sıra parçalarla birlikte, başlangıca göre sayılır. Parçanın durumu
 // `parcalar` haritasına (paket kimliğiyle) yazılır; parça kendi kaynağındadır, eşleşir. İşin kendisi zarfın (ilk parçanın) yerindedir.
@@ -530,7 +538,8 @@ export function planDurumlari(
     const ie = isEmriKaynaklari.get(b.y.isEmriId) ?? null;
     const zarf = b.y.kaynak;
     const eslesiyor = zarf.tur === 'kisi' ? ie !== null : ie !== null && ie.tur === zarf.tur && ie.id === zarf.id;
-    sonuc.set(b.y.isEmriId, { canli: true, sira, eslesiyor, kaynak: { tur: zarf.tur, id: zarf.id }, zorunlu });
+    const sabit = b.y.kilitli ? { sabit: 'kilitli' as const } : b.y.dondurulmus ? { sabit: 'dondurulmus' as const } : {};
+    sonuc.set(b.y.isEmriId, { canli: true, sira, eslesiyor, kaynak: { tur: zarf.tur, id: zarf.id }, zorunlu, ...sabit });
   }
   return sonuc;
 }
@@ -568,9 +577,27 @@ export function siraOnayiniYaz(planlar: Map<number, TmiPlanDurumu>, onaylar: Rea
   }
 }
 
+export const SAHA_ATAMASI_ILETILERI = {
+  isYok: 'İş bulunamadı.',
+  bitti: 'Bitmiş iş başka yere verilmez.',
+  kaynaksiz: 'Makinesi ya da kişisi olmayan (fason, kaynaksız) iş başka yere verilmez.',
+  bolunmus: 'Bölünmüş işte parça seçilir: her parça ayrı verilir.',
+  parcaYok: 'Bu parça planda yok (plan bölmeyi değiştirmiş olabilir).',
+  parcaIstasyon: 'Bölünmüş işin parçası yalnız aynı istasyonun makinesine verilir.',
+  payVar: 'Hedefte bu işin başka bir parçası var; iki parça aynı yerde sayılamaz.',
+  tur: 'Makine işi yalnız başka makineye, kişi işi yalnız başka kişiye verilir.',
+  makine: 'Hedef makine çalışır durumda değil (arıza, bakım, pasif) ya da istasyonu yok.',
+  // 3784 dilim 2 (kullanıcı 27.11 07:13 "tamamlanmadan birleşmesin"): başka istasyon ve başka tip istasyon onayla verilir.
+  baskaIstasyon: 'Hedef makine başka istasyonda; iş ancak onayla verilir.',
+  kisi: 'Hedef kişi bulunamadı.',
+  ayni: 'İş zaten orada.',
+  aciklama: 'Neden "Diğer" ise açıklama yazılır.',
+  yok: 'Bu iş başka yere verilmemiş; plandaki yerinde.',
+} as const;
+
 export const planSiralayabilirMi = (rol: ArkonRolu): boolean => rol === 'admin' || (yetkiMatrisi()[rol] ?? []).includes('plan.edit');
 
-export const planAcik = (d: TmiPlanDurumu | undefined): boolean => d !== undefined && (!d.zorunlu || (d.canli && d.eslesiyor));
+export const planAcik = (d: TmiPlanDurumu | undefined): boolean => d !== undefined && (!d.zorunlu || d.saha !== undefined || (d.canli && d.eslesiyor));
 
 // Ayar açıkken (`zorunlu`) iş emri paketinin ilk başlatması (iş emri bekliyor) canlı ve eşleşen plan ister; başlamış adımın devamı, öteki olaylar
 // ve rotasız emrin paketi serbesttir. Ayar kapalıyken başlatma plana bakılmadan işlenir.

@@ -275,10 +275,12 @@ describe('arkon (gerçek PostgreSQL)', () => {
     // Son olayları Fabrika Haritası da okur (#1122).
     assert.deepEqual(uclar.find((u) => u.yol === '/arkon/son-olaylar')?.yetki, { biri: ['sayfa.arkon', 'sayfa.uretim-terminali', 'sayfa.kuyruk', 'sayfa.atolye'] });
     for (const u of okuma) assert.deepEqual(u.yetki, { biri: ['sayfa.arkon', 'sayfa.uretim-terminali', 'sayfa.kuyruk'] }, u.yol);
-    const yazma = uclar.filter((u) => u.yontem === 'POST' && !u.yol.startsWith('/arkon/tmi-yansimalari') && !u.yol.startsWith('/arkon/kuyruk-sira/') && !u.yol.startsWith('/arkon/hazirlik-maddeleri'));
+    const yazma = uclar.filter((u) => u.yontem === 'POST' && !u.yol.startsWith('/arkon/tmi-yansimalari') && !u.yol.startsWith('/arkon/kuyruk-sira/') && !u.yol.startsWith('/arkon/saha-atamasi/') && !u.yol.startsWith('/arkon/hazirlik-maddeleri'));
     assert.equal(yazma.length, 13);
     // Kuyruk sırası (kart 527) Arkon rolüne değil ayrı işleme bağlıdır.
     for (const u of uclar.filter((x) => x.yol.startsWith('/arkon/kuyruk-sira/'))) assert.equal(u.yetki, 'arkon.kuyruk-sirala', u.yol);
+    // Saha ataması (3784) sıra değiştirmekten güçlüdür: kendi işlemi vardır.
+    for (const u of uclar.filter((x) => x.yol.startsWith('/arkon/saha-atamasi/'))) assert.equal(u.yetki, 'arkon.kuyruk-ata', u.yol);
     for (const u of yazma) assert.deepEqual(u.yetki, { biri: ['sayfa.arkon', 'sayfa.uretim-terminali', 'sayfa.kuyruk'] }, u.yol);
     const rol = await vt().tek<{ id: number }>("INSERT INTO rol (kod, ad) VALUES ('gecici_sayfasiz', 'Geçici Sayfasız') RETURNING id");
     await vt().sorgu("INSERT INTO rol_islemi (rol_id, islem) VALUES ($1, 'arkon.operator')", [rol?.id]);
@@ -946,6 +948,8 @@ describe('arkon (gerçek PostgreSQL)', () => {
     { yontem: 'POST', yol: '/arkon/numuneler/yok-1/olcum', govde: { olcumler: [{ balonId: 1, deger: '1' }], kaynak: 'c9' } },
     { yontem: 'POST', yol: '/arkon/kuyruk-sira/sirala', govde: { istasyon: 'YOK-ISTASYON', onceki: ['tmi-ie-999999999'], yeni: ['tmi-ie-999999999'], kaynak: 'c9' } },
     { yontem: 'POST', yol: '/arkon/kuyruk-sira/plana-don', govde: { istasyon: 'YOK-ISTASYON', kaynak: 'c9' } },
+    { yontem: 'POST', yol: '/arkon/saha-atamasi/ver', govde: { isEmriId: 999999999, tur: 'makine', hedef: 'YOK', neden: 'ariza', kaynak: 'c9' } },
+    { yontem: 'POST', yol: '/arkon/saha-atamasi/plana-don', govde: { isEmriId: 999999999, kaynak: 'c9' } },
     { yontem: 'GET', yol: '/arkon/is-emirleri/999999999/sahne' },
     { yontem: 'GET', yol: '/arkon/is-emirleri/999999999/sahne-modeli' },
   ];
@@ -1009,9 +1013,9 @@ describe('arkon (gerçek PostgreSQL)', () => {
       // canlı planda olmayan işin sıralaması 409'dur (yetkiden geçti).
       // Çizim Merkezi'nden alma paketi düzenleyen rolündür (operatörün değil). Kuyruk sırası ayrı işlemdir; bilinmeyen istasyon 404.
       // Cihaz bağı (3392 a) istasyon yönetimi ister; bilinmeyen istasyon 422'dir (yetkiden geçti).
-      const yoneticiyle = uc.yol.endsWith('/sil') || uc.yol.startsWith('/arkon/tmi-yansimalari') || uc.yol === '/arkon/plan-sira/sirala' || uc.yol.startsWith('/arkon/cizim-merkezi') || uc.yol === '/arkon/makine-devral' || uc.yol === '/arkon/calisma-devral' || uc.yol.startsWith('/arkon/kuyruk-sira/') || uc.yol === '/arkon/cihaz-bagi';
+      const yoneticiyle = uc.yol.endsWith('/sil') || uc.yol.startsWith('/arkon/tmi-yansimalari') || uc.yol === '/arkon/plan-sira/sirala' || uc.yol.startsWith('/arkon/cizim-merkezi') || uc.yol === '/arkon/makine-devral' || uc.yol === '/arkon/calisma-devral' || uc.yol.startsWith('/arkon/kuyruk-sira/') || uc.yol.startsWith('/arkon/saha-atamasi/') || uc.yol === '/arkon/cihaz-bagi';
       const kabul = await istek(yoneticiyle ? yonetici : operator, uc.yontem, uc.yol, uc.govde);
-      const bulunamaz = uc.yol.startsWith(`/arkon/dosyalar/${OZET}`) && uc.yontem === 'GET' || uc.yol.endsWith('/yeniden-dene') || uc.yol.endsWith('/999999999/ekle') || uc.yol === '/arkon/makine-devral' || uc.yol === '/arkon/calisma-devral' || uc.yol.startsWith('/arkon/refakat-kartlari') || uc.yol.startsWith('/arkon/kuyruk-sira/') || uc.yol.startsWith('/arkon/numuneler/') || uc.yol.startsWith('/arkon/is-emirleri/');
+      const bulunamaz = uc.yol.startsWith(`/arkon/dosyalar/${OZET}`) && uc.yontem === 'GET' || uc.yol.endsWith('/yeniden-dene') || uc.yol.endsWith('/999999999/ekle') || uc.yol === '/arkon/makine-devral' || uc.yol === '/arkon/calisma-devral' || uc.yol.startsWith('/arkon/refakat-kartlari') || uc.yol.startsWith('/arkon/kuyruk-sira/') || uc.yol.startsWith('/arkon/saha-atamasi/') || uc.yol.startsWith('/arkon/numuneler/') || uc.yol.startsWith('/arkon/is-emirleri/');
       assert.equal(kabul.durum, bulunamaz ? 404 : uc.yol === '/arkon/plan-sira/sirala' ? 409 : uc.yol === '/arkon/cihaz-bagi' ? 422 : 200, `${uc.yontem} ${uc.yol}: ${JSON.stringify(kabul.govde)}`);
     }
   });

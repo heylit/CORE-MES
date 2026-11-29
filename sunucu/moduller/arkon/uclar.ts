@@ -4,7 +4,7 @@ import {
   belgelerCevabi, depoParametresi, dosyaParametresi, dosyaParcasiCevabi, dosyaParcasiGovdesi,
   eksikDosyaCevabi, eksikDosyaGovdesi, iletiGovdesi, iletiSorgusu, iletilerCevabi, kayitEkleCevabi, kayitEkleGovdesi, makineDevralGovdesi, calismaDevralGovdesi,
   cihazBagiGovdesi, kayitParametresi, kayitSorgusu, kayitlarCevabi, islerimCevabi, makineAyrimlariCevabi, makineAyrimlariSorgusu, planSiralaCevabi, planSiraSurumuCevabi, arkonOzetiCevabi, planSiralaGovdesi, tamamCevabi, kendiSayimParametresi, yansimaParametresi, yansimaSorgusu, yansimaYenidenCevabi, yansimalarCevabi,
-  kuyrukPlanaDonCevabi, kuyrukPlanaDonGovdesi, kuyrukSiralaCevabi, kuyrukSiralaGovdesi,
+  kuyrukPlanaDonCevabi, kuyrukPlanaDonGovdesi, kuyrukSiralaCevabi, kuyrukSiralaGovdesi, sahaAtamasiCevabi, sahaAtamasiGovdesi, sahaAtamasiPlanaDonGovdesi,
   hazirlikMaddeleriCevabi, hazirlikMaddeleriSorgusu, hazirlikMaddesiEkleGovdesi, hazirlikMaddesiIsaretleGovdesi, hazirlikMaddesiParametresi,
   numuneOlcumuGovdesi, numuneParametresi, merkezBelgeParametresi, merkezBelgeSorgusu, refakatKartlariCevabi, refakatKartlariSorgusu, sonOlaylarCevabi, sonOlaylarSorgusu, merkezBelgelerCevabi, merkezEkleCevabi, merkezKontrolCevabi, merkezKontrolSorgusu,
 } from '#paylasilan/sozlesme/arkon.ts';
@@ -387,6 +387,23 @@ export const uclar = [
     govde: kuyrukPlanaDonGovdesi,
     cevap: kuyrukPlanaDonCevabi,
     isle: ({ db, kullanici, govde }) => servis.kuyrukPlanaDon(db, kullanici, govde),
+  }),
+  // Saha ataması (kart 3784): plan değişmez; ayrı işlem ister, sırayı değiştirme işleminden güçlüdür.
+  uc({
+    yontem: 'POST',
+    yol: '/arkon/saha-atamasi/ver',
+    yetki: 'arkon.kuyruk-ata',
+    govde: sahaAtamasiGovdesi,
+    cevap: sahaAtamasiCevabi,
+    isle: ({ db, kullanici, govde }) => servis.sahaAtamasiVer(db, kullanici, govde),
+  }),
+  uc({
+    yontem: 'POST',
+    yol: '/arkon/saha-atamasi/plana-don',
+    yetki: 'arkon.kuyruk-ata',
+    govde: sahaAtamasiPlanaDonGovdesi,
+    cevap: sahaAtamasiCevabi,
+    isle: ({ db, kullanici, govde }) => servis.sahaAtamasiPlanaDon(db, kullanici, govde),
   }),
   uc({
     yontem: 'GET',

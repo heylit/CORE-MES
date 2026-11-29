@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import {
+  planAcik,
   belgeBicimiHatasi, bitenIsBeklenen, onayEskidiMi, onayIcerigi, onayOzetiDamgala,
   arkonRoluBul, arkonRoluSec, ILETILER, durusNedenleriniCevir, hurdaNedenleriniCevir, icerikSurumu, kayitSutunlari, silmeCakisiyorMu, tesisKur, yazimCakisiyorMu, yazmaReddi, yerelPaketReddi, yeniSurum,
   guvensizCizimleriAyikla, hizSiniriAsildi, kayitZamani, yuklemeKotasiHatasi, yansimaSirasi, yansimaNedeni, SAYIM_ERTELEME, GECICI_BEKLEME,
@@ -1385,4 +1386,15 @@ test('kendi reddedilen sayımını yeniden deneme (3167 b): yalnız taze, redded
   assert.equal(kendiSayimYenidenReddi({ ...s, emirId: null }, false, simdi), KENDI_YENIDEN_EMIRSIZ);
   assert.equal(kendiSayimYenidenReddi({ ...s, zaman: simdi - KENDI_SAYIM_YAS_SINIRI_MS - 1 }, false, simdi), KENDI_YENIDEN_ESKI);
   assert.equal(kendiSayimYenidenReddi(s, true, simdi), KENDI_YENIDEN_SONRADAN_SAYILDI);
+});
+
+// 3784 (Test2 B2): ayar açıkken saha ataması olan iş plana bakılmadan açıktır; atamasız plansız ve eşleşmeyen iş kapalı kalır.
+test('planAcik: saha ataması planı ezer; atamasız plansız ve eşleşmeyen iş ayar açıkken kapalı', () => {
+  const saha = { tur: 'makine' as const, id: 2, hedef: 'ORN-T2', neden: 'ariza', aciklama: null, kisi: 'Deneme', zaman: '2026-11-27T05:00:00Z' };
+  assert.equal(planAcik(undefined), false);
+  assert.equal(planAcik(PLANSIZ), false);
+  assert.equal(planAcik({ ...PLANSIZ, saha }), true);
+  assert.equal(planAcik({ canli: true, sira: 1, eslesiyor: false, kaynak: { tur: 'makine', id: 1 }, zorunlu: true }), false);
+  assert.equal(planAcik({ canli: true, sira: 1, eslesiyor: false, kaynak: { tur: 'makine', id: 1 }, zorunlu: true, saha }), true);
+  assert.equal(planAcik({ ...PLANSIZ, zorunlu: false }), true);
 });
