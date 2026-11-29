@@ -496,6 +496,9 @@ const elleBolmeleri = (d: Nesne): Record<string, { adet: number; m: string }[]> 
 const elleBolImzasi = (d: Nesne): Record<string, string> => Object.fromEntries(Object.entries(elleBolmeleri(d)).map(([id, l]) => [id, l.map((x) => `${String(x.adet)}@${x.m}`).join(',')]));
 // 3681: başlamış adım da bölünür. Çalışan kaynak (gercek.m) 1. paydır; pay ilerlemesi gercek.paylar (tezgâh -> sayılan, sunucu pay ilerlemesi),
 // yoksa adımın sayılanı çalışan paydadır. Başlamış payın tezgâhı bölmede kalır, pay adedi sayılanın altına inmez (motor engine.js elleBolCoz aynı kural).
+// Başlamış adımda motor sayımı tezgâh anahtarıyla paylaştırır (engine.js elleBolCoz): iki pay aynı tezgâhı seçerse sayım ikisine birden yazılır, plan eksik kurulur.
+// Pencere (istemci ElleBol.tsx parcaDenetimi) aynı metni ve aynı kuralı taşır; taşıma yolu aynı gerekçeyle tasima.ts KARDES_TEZGAHI.
+export const ELLE_BOL_AYNI_TEZGAH = 'Başlamış adımda iki pay aynı tezgâhı seçemez (sayım iki paya yazılır, plan eksik kurulur); başka tezgâh seçin ya da payları birleştirin.';
 export interface CalisanBilgisi { m: string; paylar: Record<string, number> }
 const payHaritasi = (g: Nesne): Record<string, number> => {
   const h = nesne(g.paylar) ? Object.fromEntries(Object.entries(g.paylar).flatMap(([m, n]) => (typeof n === 'number' && Number.isFinite(n) && n > 0 ? [[m, n] as const] : []))) : null;
@@ -540,6 +543,7 @@ export function baslamisBolmeNedeni(
 ): string | null {
   const ek = ['', 'in', 'nin', 'ün', 'ün', 'in', 'nın'];
   if (paylar[0]?.tezgah !== calisan.m) return `Çalışan tezgâh (${tezgahAdi(deger, calisan.m)}) 1. pay olmalı.`;
+  if (new Set(paylar.map((p) => p.tezgah)).size < paylar.length) return ELLE_BOL_AYNI_TEZGAH;
   for (const [m, n] of Object.entries(calisan.paylar)) {
     if (n > 0 && !paylar.some((p) => p.tezgah === m)) return `Başlamış payın tezgâhı (${tezgahAdi(deger, m)}) bölmede kalmalı; sayımı olan pay silinemez.`;
   }

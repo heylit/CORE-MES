@@ -5,7 +5,7 @@ import { ornekCalisma } from '../motor/ornek.ts';
 import { planKurSifirla } from '../motor/coz.ts';
 import type { PlanlamaCalismasi } from '../tipler.ts';
 import {
-  ElleBol, bolunemezNedeni, esitParcalar, ilkParcalar, kalaniBirlestir, kalaniYenidenBol, kilitliPay, parcaDenetimi, secilenleriBirlestir, type Parca,
+  ELLE_BOL_AYNI_TEZGAH, ElleBol, bolunemezNedeni, esitParcalar, ilkParcalar, kalaniBirlestir, kalaniYenidenBol, kilitliPay, parcaDenetimi, secilenleriBirlestir, type Parca,
 } from './ElleBol.tsx';
 import {
   onizlemeBitisi, turAdaylari, adimBaglari, adimKimligi, adimPaylari, adimSonu, modelKur, payIlerlemeYazisi, payNedeni, payYazisi, payYonleri, tasinabilir, type KokpitModeli,
@@ -111,6 +111,20 @@ describe('Kokpit modeli: bölünmüş adımın payları (3681 A)', () => {
 
 const P = (adet: number, tezgah: string, sayilan?: number, ilk?: number): Parca => ({ adet: String(adet), tezgah, ...(sayilan !== undefined ? { sayilan, ilk: ilk ?? adet } : {}) });
 const toplam = (l: readonly Parca[]): number => l.reduce((t, p) => t + Number(p.adet), 0);
+
+describe('3801: aynı tezgâh iki pay', () => {
+  it('başlamış adımda iki payın aynı tezgâhı seçmesi hata verir ve paylar null olur', () => {
+    const d = parcaDenetimi([P(20, 'B', 8, 20), P(10, 'B', 0)], 30);
+    expect(d.paylar).toBeNull();
+    expect(d.hata).toBe(ELLE_BOL_AYNI_TEZGAH);
+    expect(ELLE_BOL_AYNI_TEZGAH).toBe('Başlamış adımda iki pay aynı tezgâhı seçemez (sayım iki paya yazılır, plan eksik kurulur); başka tezgâh seçin ya da payları birleştirin.');
+    expect(parcaDenetimi([P(20, 'B', 8, 20), P(10, 'A', 0)], 30).hata).toBeNull();
+  });
+
+  it('başlamamış adımda aynı tezgâhta iki pay serbest kalır', () => {
+    expect(parcaDenetimi([{ adet: '15', tezgah: 'A' }, { adet: '15', tezgah: 'A' }], 30).hata).toBeNull();
+  });
+});
 
 describe('Başlamış adımı bölme kuralları (3681 C)', () => {
   it('başlamış 30 adet, 8 sayılmış: Eşit 2 kalan 22\'yi paylaştırır, 1. pay 8+11 = 19, 2. pay 11; çalışan tezgâh 1. pay', () => {
@@ -218,6 +232,20 @@ describe('Bölme penceresi: başlamış adım (3681 C, B, D)', () => {
     fireEvent.click(within(panel).getByRole('button', { name: 'Etkisini gör' }));
     await screen.findByRole('region', { name: 'Bölmenin etkisi' });
     expect(yazilan).toEqual([{ tur: 'elle-bol', isId: 'ORN-1.20', paylar: [{ adet: 16, tezgah: 'ORN-F2' }, { adet: 14, tezgah: 'ORN-F1' }] }]);
+  });
+
+  it('3801: ikinci payın tezgâhı çalışan tezgâhla aynı seçilirse uyarı çıkar ve Etkisini gör kapanır; farklı tezgâh seçilince açılır', () => {
+    const { yazilan, panel } = ac(baslamisModel(), [{ adet: 19, m: 'ORN-F2' }, { adet: 11, m: 'ORN-F1' }]);
+    const dugme = (): HTMLButtonElement => within(panel).getByRole('button', { name: 'Etkisini gör' });
+    expect(dugme().disabled).toBe(false);
+    fireEvent.change(tezgahlar(panel)[1]!, { target: { value: 'ORN-F2' } });
+    expect(within(panel).getByRole('alert').textContent).toBe(ELLE_BOL_AYNI_TEZGAH);
+    expect(dugme().disabled).toBe(true);
+    fireEvent.click(dugme());
+    expect(yazilan).toEqual([]);
+    fireEvent.change(tezgahlar(panel)[1]!, { target: { value: 'ORN-F3' } });
+    expect(within(panel).queryByRole('alert')).toBeNull();
+    expect(dugme().disabled).toBe(false);
   });
 
   it('bölünmemiş başlamış adım: Eşit 2 kalan adedi paylaştırır (30 adet, 8 sayılmış: 19 + 11), 1. pay çalışan tezgâh', () => {

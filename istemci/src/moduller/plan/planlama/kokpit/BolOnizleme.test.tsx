@@ -22,6 +22,14 @@ const DEPO = { durum: null, planSurumu: null, senaryolar: null, calismaSurumu: 4
 const komutKur = (): CalismaKomutu => ({ degistir: () => false, geriAl: vi.fn(() => true), geriAlinabilir: () => false, geriAdimlari: () => [], geriDon: () => true, yinele: vi.fn(() => true), yinelenebilir: () => false, kaydet: () => Promise.resolve(4) });
 type Satir = { komut: Record<string, unknown>; ne: string; t: number; hata: null };
 
+// 2.20 başlamış adımdır; iki payın aynı tezgâhı seçmesi reddedildiği için (3801) rotasına ikinci bir uygun tezgâh eklenir.
+function ikiAdayli(): ReturnType<typeof ornekCalisma> {
+  const c = structuredClone(ornekCalisma());
+  const rota = c.D.urunler.flatMap((u) => u.rota).find((o) => o?.k === '20' && (o.tezgahlar ?? []).some((t) => String(t.id) === '3'));
+  rota?.tezgahlar?.push({ id: '2', ayar: 35, cevrim: 5 } as never);
+  return c;
+}
+
 // 2.20 iki paya bölünür (ikinci pay başka tezgâhta, aynı başlangıçta); sonraki 2.30 bir saat erkene çekilir.
 function bolunmusPlan(): Record<string, unknown> {
   const c = structuredClone(ornekCalisma());
@@ -38,7 +46,7 @@ function bolunmusPlan(): Record<string, unknown> {
 }
 
 function sunucuKur() {
-  const gorunum = () => { const { down: _, ...c } = { ...ornekCalisma(), bekleyen: [] }; return c; };
+  const gorunum = () => { const { down: _, ...c } = { ...ikiAdayli(), bekleyen: [] }; return c; };
   let satirlar: Satir[] = [];
   const cevap = () => ({ taslak: satirlar.length === 0 ? null : { surum: 10 + satirlar.length, tabanSurum: 4, satirlar }, calisma: gorunum(), surum: 4 });
   vi.spyOn(api, 'get').mockImplementation(((yol: string) => {
@@ -63,7 +71,7 @@ function ac() {
   render(
     <MemoryRouter initialEntries={['/?duzen=klasik']}><BildirimSaglayici>
       <Kokpit
-        depo={DEPO} calisma={ornekCalisma()} komut={komutKur()} git={vi.fn()} yenile={vi.fn()} yetki={yetkiKur([PLANLAMA_ISLEMI, 'plan.yaz'])}
+        depo={DEPO} calisma={ikiAdayli()} komut={komutKur()} git={vi.fn()} yenile={vi.fn()} yetki={yetkiKur([PLANLAMA_ISLEMI, 'plan.yaz'])}
         olcek={ACILIS_OLCEGI} olcekSec={vi.fn()} kaydir={vi.fn()} secim={BOS_SECIM} sec={vi.fn()}
       />
     </BildirimSaglayici></MemoryRouter>,
