@@ -148,7 +148,13 @@ test('Çoklu seçimde panel kapanır; seçili şerit ve sonuç şeridi aynı yer
   await page.getByRole('button', { name: 'Tümünü seç' }).click();
   await expect(page.getByText(/^\d+ seçili$/)).toBeVisible();
   await expect(page.getByRole('complementary', { name: 'Adım ayrıntısı' })).toBeHidden();
-  if (genislik >= 1024) expect((await page.getByRole('region', { name: 'Adım matrisi' }).boundingBox())?.width ?? 0).toBeGreaterThan(genislik * 0.6);
+  // Panel kapanınca matris sıkışmaz: kap içerik kadar (3886 madde 7), ama tablonun ya da sayfanın 0,6'sının altına inmez.
+  if (genislik >= 1024) {
+    const bolge = page.getByRole('region', { name: 'Adım matrisi' });
+    const kapEn = (await bolge.boundingBox())?.width ?? 0;
+    const tabloEn = (await bolge.locator('table').first().boundingBox())?.width ?? 0;
+    expect(kapEn).toBeGreaterThanOrEqual(Math.min(tabloEn, genislik * 0.6) - 1);
+  }
   await page.getByLabel('Elle statü').selectOption('cizim');
   await resim('2-coklu-secim-serit');
   await page.getByRole('button', { name: /adıma Çizim revizyonu bekleniyor yaz$/ }).click();
