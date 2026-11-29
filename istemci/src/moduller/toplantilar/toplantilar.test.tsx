@@ -142,6 +142,20 @@ describe('Şablonlu toplantı (3842 a)', () => {
     await waitFor(() => expect(gonderilen).toContain('/toplantilar/7/katilim {"kisiId":2,"katilim":null}'));
   });
 
+  it('tutanağı kapatma ve not silme onayla olur', async () => {
+    const gonderilen: string[] = [];
+    sunucu(gonderilen);
+    ac(<ToplantiGorunumu t={sablonlu()} eposta={false} />);
+    fireEvent.click(screen.getByRole('button', { name: /Tutanağı kapat/ }));
+    expect(gonderilen).toEqual([]);
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Tutanağı kapat' }));
+    await waitFor(() => expect(gonderilen).toEqual(['/toplantilar/7/yapildi {"surum":1}']));
+    fireEvent.click(screen.getByRole('button', { name: 'Notu sil' }));
+    expect(gonderilen).toHaveLength(1);
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Sil' }));
+    await waitFor(() => expect(gonderilen).toContain('/toplantilar/7/notlar/5/sil {"surum":1}'));
+  });
+
   it('kapanmış tutanakta not eklenmez, not değiştirilmez', () => {
     sunucu([]);
     ac(<ToplantiGorunumu t={sablonlu({ durum: 'yapildi', notlar: [{ ...sablonlu().notlar[0]!, degistirebilir: false }] })} eposta={false} />);

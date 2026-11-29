@@ -43,10 +43,23 @@ ol.tc-top-satirlar { list-style: decimal inside; }
 .tc-top-madde { display: flex; flex-direction: column; gap: var(--b-2); padding-bottom: var(--b-3); border-bottom: 1px solid var(--edge); min-width: 0; }
 .tc-top-madde-ust { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--b-2) var(--b-3); }
 .tc-top-madde-baslik { margin: 0; font-size: var(--yazi-m); font-weight: 700; overflow-wrap: anywhere; }
-.tc-top-girdiler > summary { cursor: pointer; color: var(--muted); font-size: var(--yazi-s); margin-bottom: var(--b-3); }
+.tc-top-girdiler > summary { cursor: pointer; color: var(--muted); font-size: var(--yazi-s); margin-bottom: var(--b-3); min-height: var(--dokunma); display: flex; align-items: center; }
 .tc-top-bloklar { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--b-3); }
 .tc-top-blok { display: flex; flex-direction: column; gap: var(--b-2); padding-bottom: var(--b-3); border-bottom: 1px solid var(--edge); }
 .tc-top-blok-ust { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-2) var(--b-3); font-weight: 700; }
 .tc-top-blok-satir { display: contents; }
 .tc-top-blok-satir[data-ton='kotu'] dd { color: var(--stop); font-weight: 700; }
 .tc-top-blok-satir[data-ton='uyari'] dd { color: var(--hold); }
+
+/* Şablonlu düzen (Arayüz 3842 dilim 1, ORTA 1): 1280 ve üstünde solda girdiler, katılımcılar, bilgiler, konu; sağda tutanak.
+   1279 ve altında tutanak en üstte, sonra katılımcılar, girdiler, bilgiler, konu. */
+.tc-top-sablonlu > .tc-top-sutun:not(.tc-top-a-tutanak) { display: contents; }
+.tc-top-sablonlu { grid-template-areas: 'girdiler tutanak' 'katilim tutanak' 'bilgi tutanak' 'konu tutanak'; grid-template-rows: auto auto auto 1fr; }
+.tc-top-a-tutanak { grid-area: tutanak; }
+.tc-top-a-girdiler { grid-area: girdiler; min-width: 0; }
+.tc-top-a-katilim { grid-area: katilim; min-width: 0; }
+.tc-top-a-bilgi { grid-area: bilgi; min-width: 0; }
+.tc-top-a-konu { grid-area: konu; min-width: 0; }
+@media (max-width: 1279px) {
+  .tc-top-sablonlu { grid-template-areas: 'tutanak' 'katilim' 'girdiler' 'bilgi' 'konu'; grid-template-rows: none; }
+}

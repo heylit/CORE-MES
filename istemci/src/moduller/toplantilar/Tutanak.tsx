@@ -2,7 +2,7 @@ import { useState, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import type { GirdilerCevabi, KatilimDurumu, Toplanti, ToplantiAksiyonu, ToplantiNotu } from '#paylasilan/sozlesme/toplantilar.ts';
 import { GIRDI_BLOK_ADLARI, KATILIM_DURUMLARI, KATILIM_DURUM_ADLARI } from '#paylasilan/sozlesme/toplanti-sabitleri.ts';
-import { CokSatir, Dugme, DurumKutusu, Kart, Pencere, Rozet } from '../../ortak/arayuz/index.ts';
+import { CokSatir, Dugme, DurumKutusu, Kart, OnayPenceresi, Pencere, Rozet } from '../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { yeniIstekKimligi } from '../../ortak/veri/istek-kimligi.ts';
 import { anahtarlar } from './anahtarlar.ts';
@@ -100,11 +100,20 @@ export function NotPenceresi({ t, sira, not, kapat }: { t: Toplanti; sira: numbe
 
 export function NotSilDugmesi({ t, not }: { t: Toplanti; not: ToplantiNotu }) {
   const komut = useToplantiKomutu(t.id);
+  const [soru, soruYaz] = useState(false);
   return (
-    <Dugme
-      simge="x" aria-label="Notu sil" yukleniyor={komut.yukleniyor}
-      onClick={() => komut.gonder(`/notlar/${String(not.id)}/sil`, { surum: not.surum })}
-    />
+    <>
+      <Dugme simge="trash" aria-label="Notu sil" onClick={() => soruYaz(true)} />
+      {soru && (
+        <OnayPenceresi
+          acik baslik="Notu sil" tehlikeli onayMetni="Sil" yukleniyor={komut.yukleniyor} vazgec={() => soruYaz(false)}
+          onayla={() => komut.gonder(`/notlar/${String(not.id)}/sil`, { surum: not.surum }, undefined, () => soruYaz(false))}
+        >
+          <p>"{not.metin}" silinsin mi? Silinen not geri gelmez.</p>
+          {komut.hata !== null && <p className="tc-top-hata" role="alert">{komut.hata}</p>}
+        </OnayPenceresi>
+      )}
+    </>
   );
 }
 

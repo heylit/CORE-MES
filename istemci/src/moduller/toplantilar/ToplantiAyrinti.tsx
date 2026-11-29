@@ -17,7 +17,7 @@ import { ToplantiFormu } from './ToplantiFormu.tsx';
 import './toplantilar.css';
 
 // Karar, aksiyon ve not şablonlu toplantıda gündem maddesine bağlanır; sira null "Genel"dir.
-type Acik = { tur: 'duzenle' | 'iptal' } | { tur: 'karar' | 'aksiyon' | 'not'; sira: number | null } | { tur: 'not-degistir'; not: ToplantiNotu } | null;
+type Acik = { tur: 'duzenle' | 'iptal' | 'kapat' } | { tur: 'karar' | 'aksiyon' | 'not'; sira: number | null } | { tur: 'not-degistir'; not: ToplantiNotu } | null;
 
 function IptalPenceresi({ t, kapat }: { t: Toplanti; kapat: () => void }) {
   const komut = useToplantiKomutu(t.id);
@@ -138,15 +138,16 @@ export function ToplantiGorunumu({ t, eposta }: { t: Toplanti; eposta: boolean }
         )}
         eylemler={eylemler}
         ek={yaz && planli && <Dugme simge="edit" onClick={() => acikYaz({ tur: 'duzenle' })}>Değiştir</Dugme>}
-        {...(yaz && planli && basladi ? { birincil: { etiket: kapatMetni, simge: 'check' as const, yukleniyor: yapildi.yukleniyor, yap: () => yapildi.gonder('/yapildi', { surum: t.surum }) } } : {})}
+        {...(yaz && planli && basladi ? { birincil: { etiket: kapatMetni, simge: 'check' as const, yukleniyor: yapildi.yukleniyor, yap: () => { if (sablonlu) acikYaz({ tur: 'kapat' }); else yapildi.gonder('/yapildi', { surum: t.surum }); } } } : {})}
       />
       {yapildi.hata !== null && <p className="tc-top-hata" role="alert">{yapildi.hata}</p>}
       {t.durum === 'iptal' && t.iptalNedeni !== null && <p className="tc-top-iptal">İptal nedeni: {t.iptalNedeni}</p>}
       {yaz && planli && !basladi && <p className="tc-top-ipucu">"{kapatMetni}" başlama saatinden sonra çıkar.</p>}
       {yaz && planli && basladi && sablonlu && <p className="tc-top-ipucu">Kapanınca girdiler o anki haliyle saklanır, katılımcılara tutanak özeti gider; notlar değişmez.</p>}
 
-      <div className="tc-top-iki">
+      <div className={sablonlu ? 'tc-top-iki tc-top-sablonlu' : 'tc-top-iki'}>
         <div className="tc-top-sutun">
+          <div className="tc-top-a-bilgi">
           <Kart baslik="Bilgiler" simge="calendar">
             <dl className="tc-top-bilgi">
               <dt>Zaman</dt><dd className="mono">{zamanMetni(t.baslangic, t.bitis)}</dd>
@@ -155,6 +156,8 @@ export function ToplantiGorunumu({ t, eposta }: { t: Toplanti; eposta: boolean }
               <dt>Düzenleyen</dt><dd>{t.duzenleyen.ad}</dd>
             </dl>
           </Kart>
+          </div>
+          <div className="tc-top-a-konu">
           <Kart baslik={`Konu: ${KONU_TUR_ADLARI[t.konuTuru]}`} simge="pin">
             {t.konu === null
               ? <p className="tc-top-ipucu">{t.konuTuru === 'serbest' ? 'Bağlı kayıt yok; konu başlıktır.' : 'Bağlı kayıt artık bulunamıyor.'}</p>
@@ -167,6 +170,8 @@ export function ToplantiGorunumu({ t, eposta }: { t: Toplanti; eposta: boolean }
                 </dl>
               )}
           </Kart>
+          </div>
+          <div className="tc-top-a-katilim">
           <Kart baslik={`Katılımcılar (${String(t.katilimcilar.length)})`} simge="users">
             <ul className="tc-top-satirlar">
               <li><span className="tc-top-ad">{t.duzenleyen.ad}</span><Rozet ton="bilgi">Düzenleyen</Rozet></li>
@@ -178,10 +183,11 @@ export function ToplantiGorunumu({ t, eposta }: { t: Toplanti; eposta: boolean }
               ))}
             </ul>
           </Kart>
-          {sablonlu && <GirdilerPaneli t={t} />}
+          </div>
+          {sablonlu && <div className="tc-top-a-girdiler"><GirdilerPaneli t={t} /></div>}
         </div>
         {sablonlu ? (
-          <div className="tc-top-sutun">
+          <div className="tc-top-sutun tc-top-a-tutanak">
             <TutanakKarti
               t={t} yaz={tutanakYaz} ekle={(tur, sira) => acikYaz({ tur, sira })} notDegistir={(not) => acikYaz({ tur: 'not-degistir', not })}
               aksiyonCiz={(a) => <AksiyonSatiri key={a.id} t={t} a={a} />}
@@ -212,6 +218,16 @@ export function ToplantiGorunumu({ t, eposta }: { t: Toplanti; eposta: boolean }
 
       {acik?.tur === 'duzenle' && <ToplantiFormu toplanti={t} eposta={eposta} kapat={kapat} kaydedildi={kapat} />}
       {acik?.tur === 'iptal' && <IptalPenceresi t={t} kapat={kapat} />}
+      {acik?.tur === 'kapat' && (
+        <OnayPenceresi
+          acik baslik="Tutanağı kapat" onayMetni="Tutanağı kapat" yukleniyor={yapildi.yukleniyor} vazgec={kapat}
+          onayla={() => yapildi.gonder('/yapildi', { surum: t.surum }, undefined, kapat)}
+        >
+          <p>Kapanınca sistemden girdiler o anki haliyle saklanır, notlar değiştirilemez ve katılımcılara tutanak özeti gider.</p>
+          <p className="tc-top-ipucu">{`${String(t.kararlar.length)} karar, ${String(t.aksiyonlar.length)} aksiyon, ${String(t.notlar.length)} not.`} Karar ve aksiyon kapandıktan sonra da yazılır.</p>
+          {yapildi.hata !== null && <p className="tc-top-hata" role="alert">{yapildi.hata}</p>}
+        </OnayPenceresi>
+      )}
       {acik?.tur === 'karar' && <KararPenceresi t={t} sira={acik.sira} kapat={kapat} />}
       {acik?.tur === 'aksiyon' && <AksiyonPenceresi t={t} sira={acik.sira} kapat={kapat} />}
       {acik?.tur === 'not' && <NotPenceresi t={t} sira={acik.sira} not={null} kapat={kapat} />}
