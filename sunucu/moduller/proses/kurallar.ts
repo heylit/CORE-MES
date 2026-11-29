@@ -1,3 +1,4 @@
+import type { ApKurali } from '#paylasilan/pfmea.ts';
 import type { NcDurumu, ProsesHalkasi, ProsesOperasyonu, ProsesRevizyonu } from '#paylasilan/sozlesme/proses.ts';
 
 // Halka durumu sahibin okumasından türer; Proses kendi "hazır" kuralını koymaz (3277 Kurgu 1): burada yalnız sahibin verdiği
@@ -192,3 +193,25 @@ export function operasyonlar(
 
 export const plansizOperasyonlar = (adimlar: readonly OperasyonGirdisi[], planli: ReadonlySet<number>): number[] =>
   adimlar.filter((a) => !a.fason && !planli.has(a.opNo)).map((a) => a.opNo);
+
+/* ---------------- PFMEA (3848-2) ---------------- */
+
+export { eylemOnceligi } from '#paylasilan/pfmea.ts';
+
+export function apKurallariReddi(kurallar: readonly ApKurali[]): string | null {
+  return kurallar.some((k) => k.siddet[0] > k.siddet[1] || k.olasilik[0] > k.olasilik[1] || k.tespit[0] > k.tespit[1])
+    ? 'Aralığın alt sınırı üst sınırından büyük olamaz.' : null;
+}
+
+// Satırların karakteristiği parçanın etkin resimlerindeki balondur; aksiyonsuz satırda sorumlu, son gün ve kapandı tutulmaz.
+export function pfmeaReddi(satirlar: readonly {
+  balonNo: number | null; aksiyon: string | null; aksiyonSorumlu: string | null; aksiyonSonGun: string | null; aksiyonKapandi: boolean;
+}[], balonNolari: ReadonlySet<number>): { ileti: string; alan: string } | null {
+  if (satirlar.some((x) => x.balonNo !== null && !balonNolari.has(x.balonNo))) {
+    return { ileti: 'Karakteristik (balon) parçanın Kalite Merkezi resimlerinde yok.', alan: 'satirlar' };
+  }
+  if (satirlar.some((x) => x.aksiyon === null && (x.aksiyonSorumlu !== null || x.aksiyonSonGun !== null || x.aksiyonKapandi))) {
+    return { ileti: 'Sorumlu, son gün ve kapanış yalnız aksiyonu olan satırda yazılır.', alan: 'satirlar' };
+  }
+  return null;
+}

@@ -175,7 +175,7 @@ export const ROL_MATRISI = {
       'sayfa.siparisler', 'sayfa.stok', 'sayfa.taleplerim', 'sayfa.terminal', 'sayfa.uretim-emirleri', 'sayfa.uretim-terminali',
       'sevkiyat.oku', 'siparisler.oku', 'stok.istek', 'terminal.uret', 'uretim-emirleri.kapanis-kalite', 'uretim-emirleri.kapanis-oku',
       'projeler.gorev-isle', 'sayfa.proje-gorevlerim', 'projeler.gorev-kontrol',
-      'proses.oku', 'sayfa.proses',
+      'proses.oku', 'proses.pfmea-yaz', 'sayfa.proses',
       // 3829: satış RFQ (Soru Merkezi A, 29.11).
       'siparisler.rfq-degerlendir',
     ],
@@ -324,7 +324,7 @@ export const ROL_MATRISI = {
     islemler: [
       'belge-merkezi.oku', 'cnc-kurulum.oku', 'cnc-kurulum.yaz', 'degisiklik-yonetimi.revizyon-hazirla',
       'degisiklik-yonetimi.talep-ac', 'geometri.hesapla', 'geometri.kalibrasyon', 'geometri.oku', 'idari-isler.arac-talebi-ac', 'idari-isler.talep-ac',
-      'ik.bordro-gordum', 'ik.izin-talep', 'kalite-merkezi.oku', 'mesaj.oku', 'mesaj.yaz', 'plan.oku', 'proses.oku',
+      'ik.bordro-gordum', 'ik.izin-talep', 'kalite-merkezi.oku', 'mesaj.oku', 'mesaj.yaz', 'plan.oku', 'proses.oku', 'proses.pfmea-yaz',
       'recete-rota.oku', 'rota.onaya-gonder', 'rota.revizyon-yaz', 'rota.sablon-yaz', 'rota.sartname-yaz', 'rota.sure-kabul',
       'rota.talimat-yaz', 'rota.taslak-ac', 'satin-alma.talep-ac', 'sayfa.adim-durumu', 'sayfa.cizimler', 'sayfa.cnc-kurulum',
       'sayfa.degisiklik-yonetimi', 'sayfa.geometri', 'sayfa.idari-isler', 'sayfa.ik-islemlerim', 'sayfa.kalite-merkezi',
@@ -416,7 +416,7 @@ export const ROL_MATRISI = {
       'uretim-emirleri.emir-ac', 'uretim-emirleri.duzenle', 'uretim-emirleri.adim-yaz', 'uretim-emirleri.bol-birlestir',
       'uretim-emirleri.plana-al', 'uretim-emirleri.beklet', 'uretim-emirleri.iptal', 'uretim-emirleri.rotasiz-ac',
       'projeler.gorev-isle', 'sayfa.proje-gorevlerim', 'projeler.gorev-kontrol', 'projeler.sablon-yaz',
-      'proses.oku', 'proses.nc-yaz', 'sayfa.proses',
+      'proses.oku', 'proses.pfmea-yaz', 'proses.nc-yaz', 'sayfa.proses',
       // 3337-2 a: refakat kartı okutulmadan gerekçeyle iş başlatma.
       'uretim-emirleri.kartsiz-baslat',
       'projeler.hazirlik-dagit', 'uretim-emirleri.hazirlik-ayar', 'projeler.oku', 'sayfa.projeler',

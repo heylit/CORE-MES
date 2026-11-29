@@ -1,8 +1,9 @@
 import { uc } from '#cekirdek/uc.ts';
 import {
-  ncProgramEkleGovdesi, ncProgramKaydetGovdesi, ncProgramParametresi, ncProgramYazmaCevabi, prosesParcaCevabi, prosesParcaSorgusu,
+  ncProgramEkleGovdesi, ncProgramKaydetGovdesi, ncProgramParametresi, ncProgramYazmaCevabi, pfmeaApCevabi, pfmeaApGovdesi, pfmeaCevabi, pfmeaKaydetGovdesi,
+  pfmeaParametresi, pfmeaSorgusu, pfmeaYazmaCevabi, prosesParcaCevabi, prosesParcaSorgusu,
 } from '#paylasilan/sozlesme/proses.ts';
-import { ncProgramEkle, ncProgramKaydet, parcaDosyasi } from './servis.ts';
+import { apKurallariKaydet, ncProgramEkle, ncProgramKaydet, parcaDosyasi, pfmeaGetir, pfmeaKaydet } from './servis.ts';
 
 export const uclar = [
   // Parça proses dosyası (3290): çizimden ilk parçaya halkaların durumu, rotanın operasyonları ve seçili teknik resim revizyonunun
@@ -34,5 +35,34 @@ export const uclar = [
     govde: ncProgramKaydetGovdesi,
     cevap: ncProgramYazmaCevabi,
     isle: ({ db, kullanici, parametre, govde }) => ncProgramKaydet(db, kullanici.id, parametre.id, govde),
+  }),
+  // PFMEA (3848-2): proses dosyasını okuyan okur; proses mühendisi, kalite ve üretim müdürü yazar (3848-2 a).
+  uc({
+    yontem: 'GET',
+    yol: '/proses/pfmea',
+    yetki: 'proses.oku',
+    sorgu: pfmeaSorgusu,
+    cevap: pfmeaCevabi,
+    isle: ({ db, sorgu }) => pfmeaGetir(db, sorgu.malzemeNo),
+  }),
+  uc({
+    yontem: 'POST',
+    yol: '/proses/pfmea/:malzemeNo/kaydet',
+    yetki: 'proses.pfmea-yaz',
+    tekrarKorumali: true,
+    parametre: pfmeaParametresi,
+    govde: pfmeaKaydetGovdesi,
+    cevap: pfmeaYazmaCevabi,
+    isle: ({ db, kullanici, parametre, govde }) => pfmeaKaydet(db, kullanici.id, parametre.malzemeNo, govde),
+  }),
+  // AP ayar tablosu yalnız yöneticide (3848-2 a): işlem hiçbir role verilmez, bayraklı rol alır.
+  uc({
+    yontem: 'POST',
+    yol: '/proses/pfmea-ap/kaydet',
+    yetki: 'proses.pfmea-ap-ayar',
+    tekrarKorumali: true,
+    govde: pfmeaApGovdesi,
+    cevap: pfmeaApCevabi,
+    isle: ({ db, kullanici, govde }) => apKurallariKaydet(db, kullanici.id, govde),
   }),
 ];
