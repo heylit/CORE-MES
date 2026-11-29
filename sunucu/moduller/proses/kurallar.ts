@@ -128,6 +128,19 @@ export function gecerliProgramlar<T extends ProgramKapsami>(programlar: readonly
   return [...sonuc.filter((p) => p.durum !== 'eski'), ...sonuc.filter((p) => p.durum === 'eski')];
 }
 
+// Onay ayrı adımdır (3923 a): yazma "onaylı" yazamaz; onaylı program kaydedilince onay düşer, program "doğrulandı"ya iner ve yeniden
+// onay ister (değişen program kanıtlanmış sayılmaz). mevcut null: yeni program.
+export function ncYazimDurumu(mevcut: NcDurumu | null, istenen: NcDurumu): { durum: NcDurumu } | { red: string } {
+  if (istenen !== 'onayli') return { durum: istenen };
+  if (mevcut === 'onayli') return { durum: 'dogrulandi' };
+  return { red: 'Onay ayrı adımdır: program doğrulandıktan sonra üretim müdürü onaylar.' };
+}
+
+// Yalnız doğrulanmış (ilk parçası denenmiş) program onaylanır.
+export function ncOnayReddi(durum: NcDurumu): string | null {
+  return durum === 'dogrulandi' ? null : 'Yalnız doğrulanmış program onaylanır.';
+}
+
 export interface NcHalkaGirdisi { ad: string; durum: NcDurumu; takimSayisi: number; aparatSayisi: number }
 
 // NC, takım ve bağlama halkası seçili revizyonda geçerli (eski olmayan) programlardan türer. Hangi operasyonun NC istediği bugün

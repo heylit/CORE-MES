@@ -2,7 +2,7 @@ import type { Db } from '#cekirdek/db.ts';
 import { bulunamadi, dogrulama, eskiSurum } from '#cekirdek/hata.ts';
 import { kisitKorumali } from '#cekirdek/kisit.ts';
 import type {
-  NcProgramYazmaCevabi, PfmeaApKurali, PfmeaCevabi, ProsesNcProgrami, ProsesPanoCevabi, ProsesPanoHalkalariCevabi, ProsesPanoSatiri, ProsesParcaCevabi, ProsesRevizyonu,
+  NcKutuphaneCevabi, NcProgramYazmaCevabi, PfmeaApKurali, PfmeaCevabi, ProsesNcProgrami, ProsesPanoCevabi, ProsesPanoHalkalariCevabi, ProsesPanoSatiri, ProsesParcaCevabi, ProsesRevizyonu,
 } from '#paylasilan/sozlesme/proses.ts';
 import type { ncProgramEkleGovdesi, ncProgramKaydetGovdesi, pfmeaApGovdesi, pfmeaKaydetGovdesi, pfmeaPlanlamaGovdesi, pfmeaYapiGovdesi } from '#paylasilan/sozlesme/proses.ts';
 import { VARSAYILAN_AP_KURALLARI } from '#paylasilan/pfmea.ts';
@@ -17,7 +17,7 @@ import {
 } from '../rota/disari.ts';
 import { acikEmirler, malzemelerinAcikEmirleri } from '../uretim-emirleri/disari.ts';
 import {
-  akisSayilari, apKurallariReddi, pfmeaPanoOzeti, pfmeaYapiReddi, zincirOgeReddi, ayniRevizyon, cizimHalkasi, eylemOnceligi, pfmeaReddi, gecerliProgramlar, ilkParcaHalkasi, kontrolHalkasi, ncHalkalari, operasyonlar, planKarakteristigi, plansizOperasyonlar, revizyonKoduGecerliMi,
+  akisSayilari, apKurallariReddi, ncOnayReddi, ncYazimDurumu, pfmeaPanoOzeti, pfmeaYapiReddi, zincirOgeReddi, ayniRevizyon, cizimHalkasi, eylemOnceligi, pfmeaReddi, gecerliProgramlar, ilkParcaHalkasi, kontrolHalkasi, ncHalkalari, operasyonlar, planKarakteristigi, plansizOperasyonlar, revizyonKoduGecerliMi,
   revizyonListesi, revizyonSec, rotaHalkasi, zincir,
 } from './kurallar.ts';
 import * as sorgular from './sorgular.ts';
@@ -47,6 +47,15 @@ async function parcaRevizyonlari(db: Db, malzemeNo: number): Promise<{ liste: Pr
 }
 
 // Seçili revizyonun NC programları; kart ve makine adları sahiplerinin okumasından.
+async function makineKodlari(db: Db, idler: readonly (number | null)[]): Promise<Map<number, string>> {
+  const makineler = new Map<number, string>();
+  for (const id of new Set(idler.filter((x): x is number => x !== null))) {
+    const m = await makineGetir(db, id);
+    if (m) makineler.set(id, m.kod);
+  }
+  return makineler;
+}
+
 async function ncProgramlari(db: Db, malzemeNo: number, secili: string | null): Promise<ProsesNcProgrami[]> {
   const programlar = gecerliProgramlar(await sorgular.parcaninProgramlari(db, malzemeNo), secili);
   const idler = programlar.map((p) => p.id);
@@ -56,16 +65,14 @@ async function ncProgramlari(db: Db, malzemeNo: number, secili: string | null): 
     const k = kartlar.get(id);
     return { id, kod: k?.kod ?? `#${String(id)}`, ad: k?.ad ?? null };
   };
-  const makineler = new Map<number, string>();
-  for (const id of new Set(programlar.flatMap((p) => (p.makineId === null ? [] : [p.makineId])))) {
-    const m = await makineGetir(db, id);
-    if (m) makineler.set(id, m.kod);
-  }
+  const makineler = await makineKodlari(db, programlar.map((p) => p.makineId));
+  const onaylayanlar = await kisiAdlari(db, programlar.flatMap((p) => (p.onaylayanId === null ? [] : [p.onaylayanId])));
   return programlar.map((p) => ({
     id: p.id, opNo: p.opNo, revizyonKodu: p.revizyonKodu, ad: p.ad, kontrol: p.kontrol,
     makine: p.makineId === null ? null : { id: p.makineId, kod: makineler.get(p.makineId) ?? `#${String(p.makineId)}` },
     camYazilimi: p.camYazilimi, camDosyasi: p.camDosyasi, sifirNoktasi: p.sifirNoktasi, cevrimSuresiDk: p.cevrimSuresiDk, durum: p.durum,
     aciklama: p.aciklama, surum: p.surum, guncelleme: p.guncelleme, genelYerine: p.genelYerine,
+    onay: p.onay, onaylayan: p.onaylayanId === null ? null : onaylayanlar.get(p.onaylayanId) ?? null,
     takimlar: takimlar.filter((t) => t.programId === p.id).map((t) => ({ tNo: t.tNo, kart: kart(t.malzemeId), tutucu: t.tutucu, cikintiMm: t.cikintiMm, islem: t.islem })),
     aparatlar: aparatlar.filter((a) => a.programId === p.id).map((a) => ({ kart: kart(a.malzemeId), aciklama: a.aciklama })),
   }));
@@ -170,9 +177,11 @@ const yazim = (g: ProgramGirdisi, rev: string | null): sorgular.ProgramYazimi =>
 
 export async function ncProgramEkle(db: Db, kisiId: number, govde: ReturnType<typeof ncProgramEkleGovdesi.parse>): Promise<NcProgramYazmaCevabi> {
   if ((await malzemeOzetleri(db, [govde.malzemeNo])).get(govde.malzemeNo) === undefined) throw bulunamadi('Malzeme kartı bulunamadı.');
+  const d = ncYazimDurumu(null, govde.durum);
+  if ('red' in d) throw dogrulama(d.red, 'durum');
   const rev = await girdiDenetle(db, govde.malzemeNo, govde);
   return kisitKorumali(KISITLAR, async () => {
-    const s = await sorgular.programEkle(db, govde.malzemeNo, govde.opNo, yazim(govde, rev), kisiId);
+    const s = await sorgular.programEkle(db, govde.malzemeNo, govde.opNo, { ...yazim(govde, rev), durum: d.durum }, kisiId);
     await sorgular.altlariYaz(db, s.id, govde.takimlar, govde.aparatlar);
     return s;
   });
@@ -183,13 +192,45 @@ export async function ncProgramKaydet(db: Db, kisiId: number, id: number, govde:
   const mevcut = await sorgular.programKilitle(db, id);
   if (mevcut === null) throw bulunamadi('NC programı bulunamadı.');
   if (mevcut.surum !== govde.surum) throw eskiSurum();
+  const d = ncYazimDurumu(mevcut.durum, govde.durum);
+  if ('red' in d) throw dogrulama(d.red, 'durum');
   const rev = await girdiDenetle(db, mevcut.malzemeId, govde, mevcut.revizyonKodu);
   return kisitKorumali(KISITLAR, async () => {
-    const s = await sorgular.programGuncelle(db, id, govde.surum, yazim(govde, rev), kisiId);
+    const s = await sorgular.programGuncelle(db, id, govde.surum, { ...yazim(govde, rev), durum: d.durum }, kisiId);
     if (s === null) throw eskiSurum();
     await sorgular.altlariYaz(db, id, govde.takimlar, govde.aparatlar);
     return s;
   });
+}
+
+// Onay (3923-5): okunan sürüm onaylanır; onaylayan ve zaman saklanır.
+export async function ncProgramOnayla(db: Db, kisiId: number, id: number, surum: number): Promise<NcProgramYazmaCevabi> {
+  const mevcut = await sorgular.programKilitle(db, id);
+  if (mevcut === null) throw bulunamadi('NC programı bulunamadı.');
+  if (mevcut.surum !== surum) throw eskiSurum();
+  const red = ncOnayReddi(mevcut.durum);
+  if (red !== null) throw dogrulama(red, 'durum');
+  const s = await sorgular.programOnayla(db, id, surum, kisiId);
+  if (s === null) throw eskiSurum();
+  return s;
+}
+
+// Program kütüphanesi (3923-5): bütün parçaların programları, parça ve tezgâh adıyla; takım ve aparat ayrıntısı parça görünümündedir.
+export async function ncKutuphanesi(db: Db): Promise<NcKutuphaneCevabi> {
+  const programlar = await sorgular.programKutuphanesi(db);
+  const kartlar = await malzemeOzetleri(db, programlar.map((p) => p.malzemeId));
+  const makineler = await makineKodlari(db, programlar.map((p) => p.makineId));
+  const adlar = await kisiAdlari(db, programlar.flatMap((p) => (p.onaylayanId === null ? [] : [p.onaylayanId])));
+  return {
+    programlar: programlar.map((p) => {
+      const k = kartlar.get(p.malzemeId);
+      return {
+        id: p.id, malzeme: { no: p.malzemeId, kod: k?.kod ?? `#${String(p.malzemeId)}`, ad: k?.ad ?? null }, opNo: p.opNo, revizyonKodu: p.revizyonKodu, ad: p.ad,
+        kontrol: p.kontrol, makine: p.makineId === null ? null : { id: p.makineId, kod: makineler.get(p.makineId) ?? `#${String(p.makineId)}` },
+        durum: p.durum, guncelleme: p.guncelleme, onay: p.onay, onaylayan: p.onaylayanId === null ? null : adlar.get(p.onaylayanId) ?? null,
+      };
+    }),
+  };
 }
 
 /* ---------------- PFMEA (3848-2) ---------------- */

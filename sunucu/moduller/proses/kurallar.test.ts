@@ -3,7 +3,7 @@ import { describe, test } from 'node:test';
 import { PROSES_HALKALARI } from '#paylasilan/sozlesme/proses.ts';
 import {
   akisSayilari, ayniRevizyon, cizimHalkasi, gecerliProgramlar, ilkParcaHalkasi, kontrolHalkasi, ncHalkalari, operasyonlar, planKarakteristigi, plansizOperasyonlar,
-  revizyonKoduGecerliMi, revizyonListesi, revizyonSec, rotaHalkasi, zincir,
+  ncOnayReddi, ncYazimDurumu, revizyonKoduGecerliMi, revizyonListesi, revizyonSec, rotaHalkasi, zincir,
 } from './kurallar.ts';
 
 describe('proses: halka durumları (3290)', () => {
@@ -131,5 +131,17 @@ describe('proses: akış şeması sayıları (3848-6)', () => {
     assert.deepEqual(r.map((x) => [x.olusan, x.kontrolEdilen]), [[null, null]], 'resimsiz parçada 0 uydurulmaz');
     const b = operasyonlar([adim(10)], new Set(), new Map(), akisSayilari([{ balonlar: [] }]), new Map([[10, 101]]));
     assert.deepEqual(b.map((x) => [x.olusan, x.kontrolEdilen]), [[0, 0]], 'resim var, balon yok: gerçek 0');
+  });
+});
+
+describe('NC onay kuralı (3923-5)', () => {
+  test('yazma onaylı yazamaz; onaylı program kaydedilince doğrulandıya iner; yalnız doğrulanmış onaylanır', () => {
+    assert.deepEqual(ncYazimDurumu(null, 'taslak'), { durum: 'taslak' });
+    assert.ok('red' in ncYazimDurumu(null, 'onayli'));
+    assert.ok('red' in ncYazimDurumu('dogrulandi', 'onayli'));
+    assert.deepEqual(ncYazimDurumu('onayli', 'onayli'), { durum: 'dogrulandi' });
+    assert.deepEqual(ncYazimDurumu('onayli', 'eski'), { durum: 'eski' });
+    assert.equal(ncOnayReddi('dogrulandi'), null);
+    for (const d of ['taslak', 'onayli', 'eski'] as const) assert.notEqual(ncOnayReddi(d), null, d);
   });
 });

@@ -1,8 +1,14 @@
-import { expect, kesilenBasliklar, tasmaOlc, test } from './ortak.ts';
+import type { Page } from '@playwright/test';
+import { expect, tasmaOlc, test } from './ortak.ts';
 
 // Proses parça dosyası (3290): adresteki parça seçimsiz açılır, zincir sekiz halkayı, tablo operasyonları gösterir; üç genişlikte
 // yatay taşma yok. Cevap sahte veridir: örnek veride rotalı, balonlu ve ölçümlü parça yoktur; biçim sunucu testiyle aynıdır.
 test.use({ hesap: 'ornek.yonetici' });
+
+// Kesilen başlık yalnız sayfa içeriğinde ölçülür: kabuğun üst çubuk başlığı 360'ta bildirim rozeti geç yüklenince daralır, bu modülün değildir.
+const kesilenIcerikBasliklari = (page: Page): Promise<string[]> => page.locator('main.tc-kabuk-icerik').evaluate((m) => [...m.querySelectorAll('h1, h2')]
+  .filter((e) => e instanceof HTMLElement && e.offsetParent !== null && e.scrollWidth > e.clientWidth)
+  .map((e) => (e.textContent ?? '').trim()));
 
 const halka = (anahtar: string, durum: string, ozet: string | null, sahip: string, yol: string | null) => ({ anahtar, durum, ozet, sahip, yol });
 const CEVAP = {
@@ -30,7 +36,7 @@ const CEVAP = {
     {
       id: 11, opNo: 10, revizyonKodu: null, ad: 'ORN1042_OP10', kontrol: 'iso', makine: { id: 1, kod: 'ORN-T01' },
       camYazilimi: 'ORN-CAM 2026', camDosyasi: 'ornek/1042/op10.cam', sifirNoktasi: 'Ön yüz merkezi', cevrimSuresiDk: '6.50', durum: 'onayli',
-      aciklama: null, surum: 3, guncelleme: '2026-11-20T08:00:00.000Z',
+      aciklama: null, surum: 3, guncelleme: '2026-11-20T08:00:00.000Z', onay: '2026-11-21T09:00:00.000Z', onaylayan: 'Deneme Müdür',
       takimlar: [
         { tNo: 'T1', kart: { id: 21, kod: 'ORN-TK-KABA', ad: 'Kaba tornalama ucu' }, tutucu: 'ORN-PCLNR', cikintiMm: '40.00', islem: 'Alın ve dış çap kaba' },
         { tNo: 'T3', kart: { id: 22, kod: 'ORN-TK-FIN', ad: 'Finiş ucu' }, tutucu: 'ORN-SVJBR', cikintiMm: '40.00', islem: 'Dış çap finiş' },
@@ -41,7 +47,7 @@ const CEVAP = {
     {
       id: 12, opNo: 30, revizyonKodu: 'C', ad: 'ORN1042_OP30_RC', kontrol: 'heidenhain', makine: { id: 2, kod: 'ORN-F02' },
       camYazilimi: 'ORN-CAM 2026', camDosyasi: 'ornek/1042/op30-revc.cam', sifirNoktasi: 'G54, üst yüzey merkezi (3B prob)', cevrimSuresiDk: '11.70', durum: 'taslak',
-      aciklama: 'Rev C: cep derinliği 12 mm oldu, T12 eklendi.', surum: 1, guncelleme: '2026-11-27T07:30:00.000Z',
+      aciklama: 'Rev C: cep derinliği 12 mm oldu, T12 eklendi.', surum: 1, guncelleme: '2026-11-27T07:30:00.000Z', onay: null, onaylayan: null,
       takimlar: [
         { tNo: 'T5', kart: { id: 23, kod: 'ORN-TK-D63', ad: 'Tarama freze Ø63' }, tutucu: 'SK40 kaba', cikintiMm: '55.00', islem: 'Üst yüzey' },
         { tNo: 'T8', kart: { id: 24, kod: 'ORN-TK-D10', ad: 'Parmak freze Ø10' }, tutucu: 'SK40 pens', cikintiMm: '35.00', islem: 'Cep kaba' },
@@ -67,7 +73,7 @@ test('adresteki parçanın proses dosyası açılır: başlıkta parça kodu, se
   await expect(tablo.getByText('ORN-T01')).toBeVisible();
   await expect(tablo.getByText('6,5 dk / 7,2 dk (4)')).toBeVisible();
   expect((await tasmaOlc(page)).belge, 'yatay taşma').toBeLessThanOrEqual(0);
-  expect(await kesilenBasliklar(page)).toEqual([]);
+  expect(await kesilenIcerikBasliklari(page)).toEqual([]);
   await page.screenshot({ path: bilgi.outputPath('proses-parca-dosyasi.png'), fullPage: true });
   expect(ag.hatalar).toEqual([]);
   expect(ag.yazmalar, 'dosya yalnız okur').toEqual([]);
@@ -84,7 +90,7 @@ test('Akış sekmesi: operasyon kutuları sırayla, tezgah ya da fason, oluştur
   await expect(akis.getByRole('listitem').nth(1)).toContainText('Fason');
   await expect(akis.getByRole('listitem').nth(2)).toContainText('Numune planı yok');
   expect((await tasmaOlc(page)).belge, 'yatay taşma').toBeLessThanOrEqual(0);
-  expect(await kesilenBasliklar(page)).toEqual([]);
+  expect(await kesilenIcerikBasliklari(page)).toEqual([]);
   await page.screenshot({ path: bilgi.outputPath('proses-akis.png'), fullPage: true });
   expect(ag.hatalar).toEqual([]);
   expect(ag.yazmalar, 'akış yalnız okur').toEqual([]);
@@ -98,10 +104,40 @@ test('parça seçilmemişken seçim ister ve sunucuya gitmez', async ({ page, ac
   expect(istendi).toBe(false);
 });
 
-test('NC/CAM sekmesi: revizyon seçili, operasyona göre programlar, program kartında takım ve aparat; yatay taşma yok', async ({ page, ag, ac }, bilgi) => {
+// 3923-5: NC/CAM kendi sayfasında; parçasız açılış kütüphanedir (onay bekleyen önce), parçada operasyona göre programlar ve müdür onayı.
+const kutuphaneSatiri = (p: (typeof CEVAP)['ncProgramlari'][number], durum: string) => ({
+  id: p.id, malzeme: CEVAP.malzeme, opNo: p.opNo, revizyonKodu: p.revizyonKodu, ad: p.ad, kontrol: p.kontrol, makine: p.makine, durum,
+  guncelleme: p.guncelleme, onay: durum === 'onayli' ? p.onay : null, onaylayan: durum === 'onayli' ? p.onaylayan : null,
+});
+const KUTUPHANE = { programlar: [kutuphaneSatiri(CEVAP.ncProgramlari[1]!, 'dogrulandi'), kutuphaneSatiri(CEVAP.ncProgramlari[0]!, 'onayli')] };
+const DOGRULANMIS = { ...CEVAP, ncProgramlari: CEVAP.ncProgramlari.map((p) => (p.id === 12 ? { ...p, durum: 'dogrulandi' } : p)) };
+
+test('NC/CAM kütüphanesi: onay bekleyen önce, süzgeç sayılı; satır parçanın NC sayfasını açar; parça dosyası buraya bağlanır; yatay taşma yok', async ({ page, ag, ac }, bilgi) => {
+  await page.route('**/api/proses/nc-programlari', (r) => r.fulfill({ json: KUTUPHANE }));
   await page.route('**/api/proses/parca?*', (r) => r.fulfill({ json: CEVAP }));
-  await ac('/proses?malzemeNo=1');
+  await ac('/proses/nc');
+  const tablo = page.getByRole('table', { name: 'NC program kütüphanesi' });
+  await expect(tablo.getByText('ORN1042_OP30_RC')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Onay bekleyen (1)' })).toHaveAttribute('aria-pressed', 'true');
+  await page.getByRole('button', { name: 'Hepsi (2)' }).click();
+  await expect(tablo.getByText('ORN1042_OP10')).toBeVisible();
+  expect((await tasmaOlc(page)).belge, 'yatay taşma').toBeLessThanOrEqual(0);
+  expect(await kesilenIcerikBasliklari(page)).toEqual([]);
+  await page.screenshot({ path: bilgi.outputPath('proses-nc-kutuphane.png'), fullPage: true });
+  await tablo.getByText('ORN1042_OP30_RC').click();
+  await expect(page).toHaveURL(/\/proses\/nc\?malzemeNo=1&rev=C$/);
+  await expect(page.getByRole('button', { name: /ORN1042_OP30_RC/ })).toBeVisible();
+  await ac('/proses/parca?malzemeNo=1');
   await page.getByRole('tab', { name: /NC\/CAM/ }).click();
+  await page.getByRole('link', { name: /NC\/CAM sayfasında aç/ }).click();
+  await expect(page).toHaveURL(/\/proses\/nc\?malzemeNo=1&rev=C$/);
+  expect(ag.hatalar).toEqual([]);
+  expect(ag.yazmalar, 'açıp bakmak yazmaz').toEqual([]);
+});
+
+test('NC/CAM sayfası: revizyon seçili, operasyona göre programlar, program kartında takım ve aparat; yatay taşma yok', async ({ page, ag, ac }, bilgi) => {
+  await page.route('**/api/proses/parca?*', (r) => r.fulfill({ json: CEVAP }));
+  await ac('/proses/nc?malzemeNo=1');
   await expect(page.getByRole('group', { name: 'Teknik resim revizyonu' }).getByRole('button', { name: /Rev C/ })).toHaveAttribute('aria-pressed', 'true');
   const liste = page.getByRole('button', { name: /ORN1042_OP30_RC/ });
   await expect(liste).toBeVisible();
@@ -112,7 +148,7 @@ test('NC/CAM sekmesi: revizyon seçili, operasyona göre programlar, program kar
   await expect(kart.getByRole('list', { name: 'Takım listesi' }).getByRole('listitem')).toHaveCount(5);
   await expect(kart.getByText('+0,7 dk')).toBeVisible();
   expect((await tasmaOlc(page)).belge, 'yatay taşma').toBeLessThanOrEqual(0);
-  expect(await kesilenBasliklar(page)).toEqual([]);
+  expect(await kesilenIcerikBasliklari(page)).toEqual([]);
   await page.screenshot({ path: bilgi.outputPath('proses-nc-cam.png'), fullPage: true });
   await kart.getByRole('button', { name: 'Düzenle' }).click();
   const form = page.getByRole('dialog', { name: /ORN1042_OP30_RC/ });
@@ -131,15 +167,41 @@ test.describe('NC/CAM yazma yetkisi olmayan hesap', () => {
   test.use({ hesap: 'ornek.planlama' });
   test('program kartı okunur; Düzenle, diğer işlemler ve Program ekle yok', async ({ page, ag, ac }) => {
     await page.route('**/api/proses/parca?*', (r) => r.fulfill({ json: CEVAP }));
-    await ac('/proses?malzemeNo=1');
-    await page.getByRole('tab', { name: /NC\/CAM/ }).click();
+    await page.route('**/api/proses/parca?*', (r) => r.fulfill({ json: DOGRULANMIS }));
+    await ac('/proses/nc?malzemeNo=1');
     await page.getByRole('button', { name: /ORN1042_OP30_RC/ }).click();
     const kart = page.getByRole('region', { name: 'ORN1042_OP30_RC programı' });
     await expect(kart.getByRole('list', { name: 'Takım listesi' })).toBeVisible();
     await expect(kart.getByRole('button', { name: 'Düzenle' })).toHaveCount(0);
     await expect(kart.getByRole('button', { name: /diğer işlemler/ })).toHaveCount(0);
     await expect(page.getByRole('button', { name: /Program ekle/ })).toHaveCount(0);
+    await expect(kart.getByRole('button', { name: 'Onayla' })).toHaveCount(0);
     expect(ag.hatalar).toEqual([]);
+  });
+});
+
+test.describe('NC/CAM onayı', () => {
+  // proses.nc-onayla üretim müdüründe ve yöneticidedir (3923 a); örnek veride üretim müdürü hesabı yok, yönetici dener. Rol ayrımı sunucu testinde.
+  test.use({ hesap: 'ornek.yonetici' });
+  test('doğrulanmış programda Onayla onay penceresini açar; onaylı programda onaylayan ve zaman yazar; yatay taşma yok', async ({ page, ag, ac }, bilgi) => {
+    await page.route('**/api/proses/parca?*', (r) => r.fulfill({ json: DOGRULANMIS }));
+    await ac('/proses/nc?malzemeNo=1');
+    await page.getByRole('button', { name: /ORN1042_OP30_RC/ }).click();
+    const kart = page.getByRole('region', { name: 'ORN1042_OP30_RC programı' });
+    await expect(kart.getByText('Üretim müdürü onayı bekliyor')).toBeVisible();
+    expect((await tasmaOlc(page)).belge, 'yatay taşma').toBeLessThanOrEqual(0);
+    expect(await kesilenIcerikBasliklari(page)).toEqual([]);
+    await page.screenshot({ path: bilgi.outputPath('proses-nc-onay.png'), fullPage: true });
+    await kart.getByRole('button', { name: 'Onayla' }).click();
+    const pencere = page.getByRole('dialog', { name: /ORN1042_OP30_RC onayla/ });
+    await expect(pencere).toBeVisible();
+    await pencere.getByRole('button', { name: 'Vazgeç' }).click();
+    await expect(pencere).toHaveCount(0);
+    if (await page.getByRole('button', { name: 'Liste' }).isVisible()) await page.getByRole('button', { name: 'Liste' }).click();
+    await page.getByRole('button', { name: /ORN1042_OP10/ }).click();
+    await expect(page.getByRole('region', { name: 'ORN1042_OP10 programı' }).getByText(/^Deneme Müdür · /)).toBeVisible();
+    expect(ag.hatalar).toEqual([]);
+    expect(ag.yazmalar, 'vazgeçmek yazmaz').toEqual([]);
   });
 });
 
@@ -202,7 +264,7 @@ test('PFMEA sayfası: zincir kartları Yüksek önce, uyarı kart içinde, form 
   const ilk = await kartlar.first().boundingBox();
   if (bilgi.project.name === 'g360') expect(ilk!.y, 'ilk kart ilk ekranda').toBeLessThan(560);
   expect((await tasmaOlc(page)).belge, 'yatay taşma').toBeLessThanOrEqual(0);
-  expect(await kesilenBasliklar(page)).toEqual([]);
+  expect(await kesilenIcerikBasliklari(page)).toEqual([]);
   await page.screenshot({ path: bilgi.outputPath('proses-pfmea.png'), fullPage: true });
   await kartlar.first().getByRole('button', { name: /düzenle/ }).click();
   const form = page.getByRole('dialog', { name: /Hata zinciri · Cep derinliği/ });
@@ -234,7 +296,7 @@ test('PFMEA sayfası: yedi adım şeridi, operasyon başına 4M yapı ağacı ve
   await expect(agac.getByText('OP 30 · Freze son işleme')).toBeVisible();
   await expect(agac.getByText('Takım boyunu ölçülü tut')).toBeVisible();
   expect((await tasmaOlc(page)).belge, 'yatay taşma').toBeLessThanOrEqual(0);
-  expect(await kesilenBasliklar(page)).toEqual([]);
+  expect(await kesilenIcerikBasliklari(page)).toEqual([]);
   await page.screenshot({ path: bilgi.outputPath('proses-pfmea-yapi.png'), fullPage: true });
   await agac.getByRole('button', { name: 'OP 30 yapısını düzenle' }).click();
   const form = page.getByRole('dialog', { name: /Yapı ve işlev · OP 30/ });

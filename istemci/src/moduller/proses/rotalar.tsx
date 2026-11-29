@@ -1,9 +1,10 @@
 import { Navigate, useLocation } from 'react-router-dom';
 import type { ModulRotasi } from '../../ortak/rota/kesif.ts';
+import { NcSayfasi } from './NcSayfasi.tsx';
 import { ParcaDosyasi } from './ParcaDosyasi.tsx';
 import { PfmeaSayfasi } from './PfmeaSayfasi.tsx';
 import { ProsesPanosu } from './ProsesPanosu.tsx';
-import { PANO_YOLU, PARCA_DOSYASI_YOLU, PFMEA_YOLU } from './yollar.ts';
+import { NC_YOLU, PANO_YOLU, PARCA_DOSYASI_YOLU, PFMEA_YOLU } from './yollar.ts';
 
 // Parça dosyası 3923-1'e kadar kökteydi: parçalı eski adres (yer imi) parça dosyasına düşer, parçasız kök panoyu açar.
 function Kok() {
@@ -15,4 +16,5 @@ export const rotalar: ModulRotasi[] = [
   { yol: PANO_YOLU, ekran: Kok },
   { yol: PARCA_DOSYASI_YOLU, ekran: ParcaDosyasi },
   { yol: PFMEA_YOLU, ekran: PfmeaSayfasi },
+  { yol: NC_YOLU, ekran: NcSayfasi },
 ];

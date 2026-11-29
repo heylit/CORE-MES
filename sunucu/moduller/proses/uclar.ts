@@ -1,9 +1,9 @@
 import { uc } from '#cekirdek/uc.ts';
 import {
-  ncProgramEkleGovdesi, ncProgramKaydetGovdesi, ncProgramParametresi, ncProgramYazmaCevabi, pfmeaApCevabi, pfmeaApGovdesi, pfmeaCevabi, pfmeaKaydetGovdesi,
+  ncKutuphaneCevabi, ncProgramEkleGovdesi, ncProgramKaydetGovdesi, ncProgramOnaylaGovdesi, ncProgramParametresi, ncProgramYazmaCevabi, pfmeaApCevabi, pfmeaApGovdesi, pfmeaCevabi, pfmeaKaydetGovdesi,
   pfmeaParametresi, pfmeaPlanlamaGovdesi, pfmeaSorgusu, pfmeaYapiGovdesi, pfmeaYazmaCevabi, prosesPanoCevabi, prosesPanoHalkalariCevabi, prosesParcaCevabi, prosesParcaSorgusu,
 } from '#paylasilan/sozlesme/proses.ts';
-import { apKurallariKaydet, ncProgramEkle, ncProgramKaydet, parcaDosyasi, pfmeaGetir, pfmeaKaydet, pfmeaPlanlamaKaydet, pfmeaYapiKaydet, prosesPanoHalkalari, prosesPanosu } from './servis.ts';
+import { apKurallariKaydet, ncKutuphanesi, ncProgramEkle, ncProgramKaydet, ncProgramOnayla, parcaDosyasi, pfmeaGetir, pfmeaKaydet, pfmeaPlanlamaKaydet, pfmeaYapiKaydet, prosesPanoHalkalari, prosesPanosu } from './servis.ts';
 
 export const uclar = [
   // Proses panosu (3923-1): kaydı ya da açık emri olan her parçanın rota, PFMEA ve NC özeti; yalnız okuma.
@@ -51,6 +51,25 @@ export const uclar = [
     govde: ncProgramKaydetGovdesi,
     cevap: ncProgramYazmaCevabi,
     isle: ({ db, kullanici, parametre, govde }) => ncProgramKaydet(db, kullanici.id, parametre.id, govde),
+  }),
+  // Onay (3923-5; 3923 a): yalnız üretim müdürü (yönetici bayrakla); onaylayan ve zaman saklanır.
+  uc({
+    yontem: 'POST',
+    yol: '/proses/nc-programlari/:id/onayla',
+    yetki: 'proses.nc-onayla',
+    tekrarKorumali: true,
+    parametre: ncProgramParametresi,
+    govde: ncProgramOnaylaGovdesi,
+    cevap: ncProgramYazmaCevabi,
+    isle: ({ db, kullanici, parametre, govde }) => ncProgramOnayla(db, kullanici.id, parametre.id, govde.surum),
+  }),
+  // Program kütüphanesi (3923-5): proses dosyasını okuyan okur.
+  uc({
+    yontem: 'GET',
+    yol: '/proses/nc-programlari',
+    yetki: 'proses.oku',
+    cevap: ncKutuphaneCevabi,
+    isle: ({ db }) => ncKutuphanesi(db),
   }),
   // PFMEA (3848-2): proses dosyasını okuyan okur; proses mühendisi, kalite ve üretim müdürü yazar (3848-2 a).
   uc({

@@ -84,6 +84,8 @@ export const ncProgramEkleGovdesi = z.object({ malzemeNo: kayitKimligi, opNo: z.
 export const ncProgramKaydetGovdesi = z.object({ surum: surumSemasi, ...ncProgramAlanlari });
 export const ncProgramParametresi = z.object({ id: z.coerce.number<number>().int().positive().max(2147483647) });
 export const ncProgramYazmaCevabi = z.object({ id: z.number().int(), surum: z.number().int() });
+// Onay (3923-5): okunan sürümle; yalnız doğrulanmış program.
+export const ncProgramOnaylaGovdesi = z.object({ surum: surumSemasi });
 
 const kartOzeti = z.object({ id: z.number().int(), kod: z.string(), ad: z.string().nullable() });
 
@@ -103,6 +105,9 @@ export const prosesNcProgrami = z.object({
   aciklama: z.string().nullable(),
   surum: z.number().int(),
   guncelleme: zamanSemasi,
+  // Onaylayan ve onay zamanı (3923-5); onaylı değilse ya da onay 3923-5'ten önceyse null.
+  onay: zamanSemasi.nullable(),
+  onaylayan: z.string().nullable(),
   takimlar: z.array(z.object({
     tNo: z.string(), kart: kartOzeti, tutucu: z.string().nullable(), cikintiMm: ondalikMetinSemasi.nullable(), islem: z.string().nullable(),
   })),
@@ -110,6 +115,18 @@ export const prosesNcProgrami = z.object({
   // Seçili revizyona özel kayıt olmadığı için gösterilen tüm revizyonlar kaydı.
   genelYerine: z.boolean(),
 });
+// NC/CAM program kütüphanesi (3923-5): bütün parçaların programları, takımsız özet.
+export const ncKutuphaneCevabi = z.object({
+  programlar: z.array(z.object({
+    id: z.number().int(), malzeme: z.object({ no: z.number().int(), kod: z.string(), ad: z.string().nullable() }), opNo: z.number().int(),
+    revizyonKodu: z.string().nullable(), ad: z.string(), kontrol: z.enum(NC_KONTROLLERI).nullable(),
+    makine: z.object({ id: z.number().int(), kod: z.string() }).nullable(), durum: z.enum(NC_DURUMLARI), guncelleme: zamanSemasi,
+    onay: zamanSemasi.nullable(), onaylayan: z.string().nullable(),
+  })),
+});
+export type NcKutuphaneCevabi = z.output<typeof ncKutuphaneCevabi>;
+export type NcProgramOnaylaGovdesi = z.input<typeof ncProgramOnaylaGovdesi>;
+
 
 export const prosesRevizyonu = z.object({
   kod: z.string(),

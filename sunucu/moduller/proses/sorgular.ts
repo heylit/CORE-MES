@@ -18,13 +18,15 @@ export interface NcProgramSatiri {
   aciklama: string | null;
   surum: number;
   guncelleme: string;
+  onaylayanId: number | null;
+  onay: string | null;
 }
 export interface NcTakimSatiri { programId: number; sira: number; tNo: string; malzemeId: number; tutucu: string | null; cikintiMm: string | null; islem: string | null }
 export interface NcAparatSatiri { programId: number; sira: number; malzemeId: number; aciklama: string | null }
 
 const PROGRAM_SUTUNLARI = `id, malzeme_id AS "malzemeId", op_no AS "opNo", cizim_revizyon_kodu AS "revizyonKodu", ad, kontrol, makine_id AS "makineId",
   cam_yazilimi AS "camYazilimi", cam_dosyasi AS "camDosyasi", sifir_noktasi AS "sifirNoktasi", cevrim_suresi_dk AS "cevrimSuresiDk", durum, aciklama,
-  surum, ${zamanMetni('guncelleme')} AS guncelleme`;
+  surum, ${zamanMetni('guncelleme')} AS guncelleme, onaylayan_kisi_id AS "onaylayanId", ${zamanMetni('onay')} AS onay`;
 
 export function parcaninProgramlari(db: Db, malzemeId: number): Promise<NcProgramSatiri[]> {
   return db.sorgu<NcProgramSatiri>(`SELECT ${PROGRAM_SUTUNLARI} FROM proses_nc_programi WHERE malzeme_id = $1 ORDER BY op_no, lower(ad), id`, [malzemeId]);
@@ -79,9 +81,23 @@ export async function programEkle(db: Db, malzemeId: number, opNo: number, y: Pr
 export function programGuncelle(db: Db, id: number, surum: number, y: ProgramYazimi, kisiId: number): Promise<{ id: number; surum: number } | null> {
   return db.tek<{ id: number; surum: number }>(
     `UPDATE proses_nc_programi SET cizim_revizyon_kodu = $1, ad = $2, kontrol = $3, makine_id = $4, cam_yazilimi = $5, cam_dosyasi = $6,
-       sifir_noktasi = $7, cevrim_suresi_dk = $8, durum = $9, aciklama = $10, guncelleyen_kisi_id = $13, guncelleme = now(), surum = surum + 1
+       sifir_noktasi = $7, cevrim_suresi_dk = $8, durum = $9, aciklama = $10, guncelleyen_kisi_id = $13, guncelleme = now(), surum = surum + 1,
+       onaylayan_kisi_id = NULL, onay = NULL
      WHERE id = $11 AND surum = $12 RETURNING id, surum`,
     [...YAZIM_DEGERLERI(y), id, surum, kisiId]);
+}
+
+// Onay (3923-5): yalnız doğrulanmış program, okunan sürümle; onaylayan ve zaman saklanır.
+export function programOnayla(db: Db, id: number, surum: number, kisiId: number): Promise<{ id: number; surum: number } | null> {
+  return db.tek<{ id: number; surum: number }>(
+    `UPDATE proses_nc_programi SET durum = 'onayli', onaylayan_kisi_id = $3, onay = now(), guncelleyen_kisi_id = $3, guncelleme = now(), surum = surum + 1
+      WHERE id = $1 AND surum = $2 RETURNING id, surum`,
+    [id, surum, kisiId]);
+}
+
+// Program kütüphanesi (3923-5): bütün parçaların programları; eski olanlar sonda.
+export function programKutuphanesi(db: Db): Promise<NcProgramSatiri[]> {
+  return db.sorgu<NcProgramSatiri>(`SELECT ${PROGRAM_SUTUNLARI} FROM proses_nc_programi ORDER BY durum = 'eski', guncelleme DESC, id DESC`);
 }
 
 export async function altlariYaz(

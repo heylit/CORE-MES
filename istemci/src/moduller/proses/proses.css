@@ -33,7 +33,7 @@
 .tc-proses-nc-kart { display: flex; flex-direction: column; gap: var(--b-3); padding: var(--b-4); border: 1px solid var(--edge); border-radius: var(--yari-2); background: var(--panel); min-width: 0; }
 .tc-proses-nc-kb { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-2); }
 .tc-proses-nc-ad { display: inline-flex; align-items: center; gap: var(--b-1); margin: 0; font-family: var(--font-mono); font-size: var(--yazi-m); overflow-wrap: anywhere; min-width: 0; }
-.tc-proses-nc-eylem { display: inline-flex; gap: var(--b-1); margin-left: auto; }
+.tc-proses-nc-eylem { display: inline-flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--b-1); margin-left: auto; min-width: 0; max-width: 100%; }
 .tc-proses-nc-baslik { display: flex; align-items: center; gap: var(--b-1); margin: 0; font-size: var(--yazi-s); }
 .tc-proses-geri { display: none; }
 .tc-proses-uyari { display: flex; align-items: flex-start; gap: var(--b-1); margin: 0; padding: var(--b-2) var(--b-3); border-radius: var(--yari-1); background: var(--panel2); font-size: var(--yazi-s); }
