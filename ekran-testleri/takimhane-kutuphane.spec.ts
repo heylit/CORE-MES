@@ -78,7 +78,11 @@ test.describe('Takımhane kütüphanesi (3762)', () => {
     const genislik = page.viewportSize()?.width ?? 0;
     const klasor = process.env['TMIV2_EKRAN_GORUNTU_KLASORU'];
     await ac('/takimhane');
-    await page.getByRole('button', { name: 'Tümü' }).filter({ visible: true }).first().click();
+    // Süzgeç listenin "Görünüm" grubundan seçilir: dar ekranda kabuğun alt gezinmesinde de "Tümü" düğmesi vardır ve liste
+    // çizilmeden aranırsa o tıklanır; süzgeç Kartlı kalır, kartsız kalem görünmez.
+    const tumu = page.getByRole('group', { name: 'Görünüm' }).filter({ visible: true }).first().getByRole('button', { name: 'Tümü', exact: true });
+    await tumu.click();
+    await expect(tumu).toHaveAttribute('aria-pressed', 'true');
     await page.getByLabel('Kalem ara').filter({ visible: true }).first().fill('Parmak Freze Ø20');
     const s = satir(page, 'Parmak Freze Ø20');
     // count() beklemez: satır çizilmeden sayılırsa 0 bulur ve yanlış dala girer.
