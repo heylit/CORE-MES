@@ -3,12 +3,13 @@
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import type { SahipsizStatuluCevabi } from '#paylasilan/sozlesme/stok.ts';
-import { DurumKutusu, Kart, Rozet, Tablo, type Sutun } from '../../ortak/arayuz/index.ts';
+import { DurumKutusu, Kart, Rozet, type Sutun } from '../../ortak/arayuz/index.ts';
 import { api } from '../../ortak/veri/api.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { miktarMetni } from './gorunum.ts';
 import { hataMetni, KaliteRozeti, SayfaBasi } from './ortak.tsx';
 import { useStatuAdi } from './statu.ts';
+import { StokIzgarasi } from './StokIzgarasi.tsx';
 import './stok.css';
 
 type Satir = SahipsizStatuluCevabi['satirlar'][number];
@@ -33,7 +34,7 @@ export function SahipsizStatulu() {
       <SayfaBasi baslik="Sahipsiz statülü stok" aciklama="Statüde duran ama açık hiçbir emre ayrılmamış malzeme. Aynı ürün ve OP'nin herhangi bir emri kullanabilir; bir emre ayırmak için malzeme ayrıntısında Rezerve et. Red stok burada görünmez; plan karar bekleyeni saymaz." />
       <Kart baslik={satirlar.length === 0 ? 'Sahipsiz statülü stok yok' : `${satirlar.length} satır sahipsiz`}>
         {satirlar.length > 0 && <Rozet ton="uyari">Plan bu stoğu bir emrin zincirinde görmez</Rozet>}
-        <Tablo etiket="Sahipsiz statülü stok" kip="kaydir" sutunlar={sutunlar} satirlar={satirlar} satirAnahtari={(s) => `${s.malzemeId}-${s.statuId}-${s.kaliteDurumu}`}
+        <StokIzgarasi anahtar="stok:sahipsiz-statulu" etiket="Sahipsiz statülü stok" sutunlar={sutunlar} satirlar={satirlar} satirAnahtari={(s) => `${s.malzemeId}-${s.statuId}-${s.kaliteDurumu}`}
           bosMesaj="Statüdeki bütün stok açık emirlere ayrılı." />
       </Kart>
     </section>

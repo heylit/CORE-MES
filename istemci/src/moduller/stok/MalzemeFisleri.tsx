@@ -3,13 +3,14 @@ import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import type { ListeFisiTuru, LogoFisBilgisi, MalzemeFisiListeSatiri, MalzemeFisleriCevabi } from '#paylasilan/sozlesme/stok.ts';
 import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
-import { Dugme, DurumKutusu, Girdi, Kart, Rozet, Sayfalama, Secim, Sekmeler, Simge, Tablo, type Sutun } from '../../ortak/arayuz/index.ts';
+import { Dugme, DurumKutusu, Kart, Rozet, Secim, Simge, type Sutun } from '../../ortak/arayuz/index.ts';
 import { api } from '../../ortak/veri/api.ts';
 import { sorguMetni, useListeDurumu } from '../../ortak/veri/liste-durumu.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { stokCsvAlani } from './csv-alani.ts';
 import { LISTE_FISI_ETIKETI, LISTE_FISI_SIMGESI, LISTE_FISI_TURLERI, LOGO_FIS_ETIKETI, LOGO_FIS_SUZGECLERI, LOGO_FIS_TONU, zamanMetni } from './gorunum.ts';
 import { SayfaBasi, hataMetni } from './ortak.tsx';
+import { StokIzgarasi } from './StokIzgarasi.tsx';
 import './stok.css';
 
 const SAAT = new Intl.DateTimeFormat('tr-TR', { hour: '2-digit', minute: '2-digit' });
@@ -78,31 +79,31 @@ export function MalzemeFisleri() {
     { anahtar: 'logo', baslik: 'Logo', hucre: (f) => <LogoDurumRozeti logo={f.logo} /> },
     { anahtar: 'deneme', baslik: 'Son deneme', hucre: (f) => zamanMetni(f.logo.sonDeneme) },
   ];
-  const gruplar: { anahtar: string; baslik: string; satirlar: MalzemeFisiListeSatiri[] }[] = [];
-  for (const f of l.data?.satirlar ?? []) {
-    const k = gunAnahtari(f.acilis), son = gruplar[gruplar.length - 1];
-    if (son && son.anahtar === k) son.satirlar.push(f); else gruplar.push({ anahtar: k, baslik: gunBasligi(f.acilis), satirlar: [f] });
-  }
+  const gunBasliklari = new Map((l.data?.satirlar ?? []).map((f) => [gunAnahtari(f.acilis), gunBasligi(f.acilis)] as const));
   return (
     <section className="tc-stok">
       <SayfaBasi baslik="Belgeler" aciklama="Stoğun bütün belgeleri tek listede: malzeme fişleri, mal kabul, teslim fişi ve toplama listesi; hareket fişleri kendi sekmesinde. Belge stok hareketinden oluşur; elle düzenlenmez."
         sag={<Dugme simge="download" disabled={!l.data?.satirlar.length} onClick={() => l.data && csvIndir(l.data.satirlar)}>CSV indir</Dugme>} />
-      <div className="tc-stok-arac">
-        <Girdi etiket="Ara" placeholder="Belge no" value={arama} onChange={(e) => setArama(e.target.value)} />
-        <Secim etiket="Logo durumu" value={liste.suzgecler.logoDurumu} bosSecenek="Tümü"
-          secenekler={LOGO_FIS_SUZGECLERI.map((d) => ({ deger: d, baslik: LOGO_FIS_ETIKETI[d] }))}
-          onChange={(e) => liste.suzgecDegistir({ logoDurumu: e.target.value as '' | (typeof LOGO_FIS_SUZGECLERI)[number] })} />
-      </div>
-      <Sekmeler etiket="Tür" sekmeler={sekmeler} secili={liste.suzgecler.tur} sec={(t) => liste.suzgecDegistir({ tur: t })} />
-      {l.isError && <DurumKutusu durum="hata" mesaj={hataMetni(l.error)} yenile={() => void l.refetch()} />}
-      {l.isPending && <DurumKutusu durum="yukleniyor" />}
-      {l.data && l.data.satirlar.length === 0 && <DurumKutusu durum="bos" mesaj="Bu süzgece uyan belge yok." />}
-      {gruplar.map((g) => (
-        <Kart key={g.anahtar} baslik={g.baslik}>
-          <Tablo etiket="Belgeler" kip="kaydir" sutunlar={sutunlar} satirlar={g.satirlar} satirAnahtari={(f) => `${ayriKaynak.has(f.tur) ? f.tur : 'fis'}-${f.id}`} bosMesaj="Belge yok." />
-        </Kart>
-      ))}
-      {l.data && l.data.satirlar.length > 0 && <Sayfalama sayfa={l.data.sayfa} sayfaBoyu={l.data.sayfaBoyu} toplam={l.data.toplam} degistir={liste.sayfaDegistir} satirSayisi={l.data.satirlar.length} />}
+      {/* 3911 b: tür sekmeleri görünüm sekmesidir; günler tek tablonun grup başlığıdır. */}
+      <Kart>
+        {l.isError ? <DurumKutusu durum="hata" mesaj={hataMetni(l.error)} yenile={() => void l.refetch()} /> : (
+          <StokIzgarasi anahtar="stok:belgeler" sayfali csvYok etiket="Belgeler" sutunlar={sutunlar} satirlar={l.data?.satirlar ?? []}
+            arac={{
+              arama: { deger: arama, degistir: setArama, etiket: 'Ara', yerTutucu: 'Belge no' },
+              sag: <Secim etiket="Logo durumu" value={liste.suzgecler.logoDurumu} bosSecenek="Tümü"
+                secenekler={LOGO_FIS_SUZGECLERI.map((d) => ({ deger: d, baslik: LOGO_FIS_ETIKETI[d] }))}
+                onChange={(e) => liste.suzgecDegistir({ logoDurumu: e.target.value as '' | (typeof LOGO_FIS_SUZGECLERI)[number] })} />,
+            }}
+            satirAnahtari={(f) => `${ayriKaynak.has(f.tur) ? f.tur : 'fis'}-${f.id}`} yukleniyor={l.isPending} bosMesaj="Bu süzgece uyan belge yok."
+            grup={{ yol: (f) => [gunAnahtari(f.acilis)], baslik: (yol) => gunBasliklari.get(yol[0] ?? '') ?? yol[0] }}
+            gorunumler={{
+              hazir: sekmeler.map((t) => ({ ad: t.baslik, deger: t.anahtar, etkin: liste.suzgecler.tur === t.anahtar })),
+              simdiki: () => liste.suzgecler.tur,
+              uygula: (d) => { if (d === '' || LISTE_FISI_TURLERI.includes(d as ListeFisiTuru)) liste.suzgecDegistir({ tur: d as '' | ListeFisiTuru }); },
+            }}
+            {...(l.data ? { sayfalama: { sayfa: l.data.sayfa, sayfaBoyu: l.data.sayfaBoyu, toplam: l.data.toplam, degistir: liste.sayfaDegistir } } : {})} />
+        )}
+      </Kart>
     </section>
   );
 }

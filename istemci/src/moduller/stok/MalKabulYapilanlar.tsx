@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import type { MalKabulSatirlariCevabi, MalKabulSatirOzeti } from '#paylasilan/sozlesme/stok-mal-kabul-satirlari.ts';
-import { DurumKutusu, Girdi, Kart, Rozet, Secim, Simge, Tablo, Yenile, type Sutun } from '../../ortak/arayuz/index.ts';
+import { DurumKutusu, Kart, Rozet, Secim, Simge, Yenile, type Sutun } from '../../ortak/arayuz/index.ts';
 import { api } from '../../ortak/veri/api.ts';
 import { sorguMetni, useListeDurumu } from '../../ortak/veri/liste-durumu.ts';
 import { anahtarlar } from './anahtarlar.ts';
@@ -11,6 +11,7 @@ import { irsaliyeAdresi } from './IrsaliyeBelgesi.tsx';
 import { KONUM_ETIKETI, LOGO_ESLESME_DURUMLARI, LOGO_ETIKETI, MAL_KABUL_TURLERI, MAL_KABUL_TURU, kabulSatiriDurumu, miktarMetni, zamanMetni } from './gorunum.ts';
 import { KaliteRozeti, hataMetni } from './ortak.tsx';
 import { PartiBelgeleri } from './PartiBelgeleri.tsx';
+import { StokIzgarasi } from './StokIzgarasi.tsx';
 import './stok.css';
 
 const birimli = (m: string, birim: string | null): string => `${miktarMetni(m)}${birim ? ` ${birim}` : ''}`;
@@ -77,17 +78,31 @@ export function MalKabulYapilanlar() {
   useEffect(() => { if (l.data) liste.sayfaEsitle(l.data.sayfa, liste.sorgu.sayfa); }, [l.data]);
   return (
     <Kart baslik="Mal kabulü yapılanlar">
-      <div className="tc-stok-iki">
-        <Girdi etiket="Ara" placeholder="Belge, irsaliye, lot ya da tedarikçi parti no" value={arama} onChange={(e) => setArama(e.target.value)} />
-        <Secim etiket="Tür" value={liste.suzgecler.tur} onChange={(e) => liste.suzgecDegistir({ tur: e.target.value as '' })}
-          secenekler={MAL_KABUL_TURLERI.map((t) => ({ deger: t, baslik: MAL_KABUL_TURU[t] }))} bosSecenek="Hepsi" />
-        <Secim etiket="Logo durumu" value={liste.suzgecler.logoDurumu} onChange={(e) => liste.suzgecDegistir({ logoDurumu: e.target.value as '' })}
-          secenekler={LOGO_ESLESME_DURUMLARI.map((d) => ({ deger: d, baslik: LOGO_ETIKETI[d].etiket }))} bosSecenek="Hepsi" />
-      </div>
       <Yenile sorgu={l} ad="Mal kabulü yapılanlar" />
       {l.isError && !l.data ? <DurumKutusu durum="hata" mesaj={hataMetni(l.error)} yenile={() => void l.refetch()} /> : (
-        <Tablo etiket="Mal kabulü yapılanlar" kip="kayit" serit={(s) => kabulSatiriDurumu(s).ton} sutunlar={SUTUNLAR} satirlar={l.data?.satirlar ?? []} satirAnahtari={(s) => s.id} mesgul={l.isPending}
-          bosMesaj="Henüz mal kabul yok." siralama={liste.siralama} siralamaDegistir={liste.siralamaDegistir}
+        <StokIzgarasi anahtar="stok:mal-kabul-yapilanlar" sayfali etiket="Mal kabulü yapılanlar" serit={(s) => kabulSatiriDurumu(s).ton} sutunlar={SUTUNLAR} satirlar={l.data?.satirlar ?? []} satirAnahtari={(s) => s.id} mesgul={l.isPending}
+          bosMesaj="Henüz mal kabul yok."
+          arac={{
+            arama: { deger: arama, degistir: setArama, etiket: 'Ara', yerTutucu: 'Belge, irsaliye, lot ya da tedarikçi parti no' },
+            sag: <>
+              <Secim etiket="Tür" value={liste.suzgecler.tur} onChange={(e) => liste.suzgecDegistir({ tur: e.target.value as '' })}
+                secenekler={MAL_KABUL_TURLERI.map((t) => ({ deger: t, baslik: MAL_KABUL_TURU[t] }))} bosSecenek="Hepsi" />
+              <Secim etiket="Logo durumu" value={liste.suzgecler.logoDurumu} onChange={(e) => liste.suzgecDegistir({ logoDurumu: e.target.value as '' })}
+                secenekler={LOGO_ESLESME_DURUMLARI.map((d) => ({ deger: d, baslik: LOGO_ETIKETI[d].etiket }))} bosSecenek="Hepsi" />
+            </>,
+          }}
+          gorunumler={{
+            hazir: [{ ad: 'Tümü', deger: { tur: '', logoDurumu: '' }, etkin: liste.suzgecler.tur === '' && liste.suzgecler.logoDurumu === '' }],
+            simdiki: () => ({ tur: liste.suzgecler.tur, logoDurumu: liste.suzgecler.logoDurumu }),
+            uygula: (d) => {
+              if (typeof d !== 'object' || d === null) return;
+              const { tur, logoDurumu } = d as { tur?: unknown; logoDurumu?: unknown };
+              liste.suzgecDegistir({
+                tur: MAL_KABUL_TURLERI.includes(tur as (typeof MAL_KABUL_TURLERI)[number]) ? tur as (typeof MAL_KABUL_TURLERI)[number] : '',
+                logoDurumu: LOGO_ESLESME_DURUMLARI.includes(logoDurumu as (typeof LOGO_ESLESME_DURUMLARI)[number]) ? logoDurumu as (typeof LOGO_ESLESME_DURUMLARI)[number] : '',
+              });
+            },
+          }} siralama={liste.siralama} siralamaDegistir={liste.siralamaDegistir}
           {...(l.data ? { sayfalama: { sayfa: l.data.sayfa, sayfaBoyu: l.data.sayfaBoyu, toplam: l.data.toplam, degistir: liste.sayfaDegistir } } : {})} />
       )}
     </Kart>

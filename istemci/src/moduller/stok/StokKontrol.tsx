@@ -10,13 +10,14 @@ import type {
   IhtiyaclarCevabi, IhtiyacSatiri, OlcuAdayi, OlcuAramaCevabi, StoktanKarsilaGovdesi,
 } from '#paylasilan/sozlesme/stok-kontrol.ts';
 import {
-  Dugme, DurumKutusu, Girdi, IsaretKutusu, Kart, MalzemeSecici, OnayPenceresi, Pencere, Rozet, Secim, Sekmeler, Tablo, useBildirim, type SeciliKayit, type Sutun,
+  Dugme, DurumKutusu, Girdi, IsaretKutusu, Kart, MalzemeSecici, OnayPenceresi, Pencere, Rozet, Secim, Sekmeler, useBildirim, type SeciliKayit, type Sutun,
 } from '../../ortak/arayuz/index.ts';
 import { api } from '../../ortak/veri/api.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { miktarMetni } from './gorunum.ts';
 import { KonumSecici, type KonumSecimi } from './KonumSecici.tsx';
 import { hataMetni, korumaliPost, SayfaBasi, useIslem } from './ortak.tsx';
+import { StokIzgarasi } from './StokIzgarasi.tsx';
 import './stok.css';
 
 type Sekme = 'ihtiyac' | 'ayirma' | 'ara' | 'artik';
@@ -130,7 +131,7 @@ function OlcuyleAra() {
                     <div><Rozet ton={s.karsilanan >= s.gereken ? 'tamam' : s.karsilanan > 0 ? 'uyari' : 'hata'}>{s.karsilanan >= s.gereken ? 'Stoktan karşılanır' : `${s.gereken - s.karsilanan} parça eksik`}</Rozet></div>
                   )}
                   {s.olcusuzKart > 0 && <p role="note">{`Bu formda ölçüsü girilmemiş ${s.olcusuzKart} kart aranamadı; Malzemeler'de ölçüsünü tamamlayın.`}</p>}
-                  <Tablo etiket="Uygun stok" kip="kaydir" sutunlar={sutunlar} satirlar={s.adaylar}
+                  <StokIzgarasi anahtar="stok:kontrol-uygun" etiket="Uygun stok" sutunlar={sutunlar} satirlar={s.adaylar}
                     satirAnahtari={(a) => `${a.kaynak}-${a.malzemeNo}-${a.artikId ?? 0}`} bosMesaj="Bu ölçü ve kalitede pay içinde stok yok." />
                 </div>
               </Kart>
@@ -214,7 +215,7 @@ function ArtikParcalar() {
     <Kart baslik="Artık parçalar" simge="box" sag={yazabilir ? <Dugme tur="birincil" simge="plus" onClick={() => pencereYaz(true)}>Kalan parça kaydet</Dugme> : undefined}>
       {liste.isPending ? <DurumKutusu durum="yukleniyor" />
         : liste.isError ? <DurumKutusu durum="hata" mesaj={hataMetni(liste.error)} yenile={() => void liste.refetch()} />
-          : <Tablo etiket="Artık parçalar" kip="kaydir" sutunlar={sutunlar} satirlar={liste.data.satirlar} satirAnahtari={(s) => s.id}
+          : <StokIzgarasi anahtar="stok:kontrol-artik" etiket="Artık parçalar" sutunlar={sutunlar} satirlar={liste.data.satirlar} satirAnahtari={(s) => s.id}
               bosMesaj="Kayıtlı artık parça yok. Boy keserken kalan parçayı buradan kaydedin." />}
       {yazabilir && <ArtikKaydiPenceresi acik={pencere} kapat={() => pencereYaz(false)} />}
       <OnayPenceresi acik={kapatilan !== null} baslik={kapatilan?.durum === 'hurda' ? 'Artığı hurdaya ayır' : 'Artık kullanıldı'}
@@ -293,7 +294,7 @@ function Ihtiyaclar() {
     <Kart baslik="Teklif öncesi talepler" simge="list">
       {liste.isPending ? <DurumKutusu durum="yukleniyor" />
         : liste.isError ? <DurumKutusu durum="hata" mesaj={hataMetni(liste.error)} yenile={() => void liste.refetch()} />
-          : <Tablo etiket="Teklif öncesi talepler" kip="kaydir" sutunlar={sutunlar} satirlar={liste.data.satirlar} satirAnahtari={(x) => `${x.talepId}-${x.kalemId}`}
+          : <StokIzgarasi anahtar="stok:kontrol-talepler" etiket="Teklif öncesi talepler" sutunlar={sutunlar} satirlar={liste.data.satirlar} satirAnahtari={(x) => `${x.talepId}-${x.kalemId}`}
               bosMesaj="Teklif istenmemiş talep kalemi yok." />}
       {karsilayabilir && <KarsilaPenceresi satir={secili} kapat={() => seciliYaz(null)} />}
     </Kart>
@@ -355,7 +356,7 @@ function AyirmaIstekleri() {
     <Kart baslik="Ayırma istekleri" simge="pallet" sag={<IsaretKutusu etiket="Kapananları göster" checked={kapali} onChange={(e) => kapaliYaz(e.target.checked)} />}>
       {liste.isPending ? <DurumKutusu durum="yukleniyor" />
         : liste.isError ? <DurumKutusu durum="hata" mesaj={hataMetni(liste.error)} yenile={() => void liste.refetch()} />
-          : <Tablo etiket="Ayırma istekleri" kip="kaydir" sutunlar={sutunlar} satirlar={liste.data.satirlar} satirAnahtari={(s) => s.id}
+          : <StokIzgarasi anahtar="stok:kontrol-ayirma" etiket="Ayırma istekleri" sutunlar={sutunlar} satirlar={liste.data.satirlar} satirAnahtari={(s) => s.id}
               bosMesaj={kapali ? 'Kapanmış ayırma isteği yok.' : 'Açık ayırma isteği yok. Talepler sekmesinde "Stoktan karşıla" ile ya da satış siparişinin "Stoktan" kalemi onaylanınca açılır.'} />}
       <OnayPenceresi acik={iptalEdilen !== null} baslik="Ayırma isteğini iptal et" onayMetni="İptal et" tehlikeli yukleniyor={iptal.isPending}
         onayla={() => { if (iptalEdilen !== null && neden.trim() !== '') iptal.mutate(iptalEdilen); }} vazgec={() => { iptalEdilenYaz(null); nedenYaz(''); }}>

@@ -2,12 +2,13 @@ import { useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import type { KonumMalzemeleriCevabi, KonumMalzemesi } from '#paylasilan/sozlesme/stok.ts';
-import { DurumKutusu, Girdi, Kart, Secim, Tablo, type Sutun } from '../../ortak/arayuz/index.ts';
+import { DurumKutusu, Kart, Secim, type Sutun } from '../../ortak/arayuz/index.ts';
 import { api } from '../../ortak/veri/api.ts';
 import { sorguMetni, useListeDurumu } from '../../ortak/veri/liste-durumu.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { beklemeMetni, KONUM_ETIKETI, KONUM_TURLERI, miktarMetni, zamanMetni } from './gorunum.ts';
 import { hataMetni } from './ortak.tsx';
+import { StokIzgarasi } from './StokIzgarasi.tsx';
 
 const SUTUNLAR: Sutun<KonumMalzemesi>[] = [
   { anahtar: 'konum', baslik: 'Konum', mono: true, sirala: true, sabit: 'sol', hucre: (b) => <Link to={`/stok/konumlar/${b.konumId}`}>{b.konumKod}</Link>, csv: (b) => b.konumKod },
@@ -30,14 +31,16 @@ export function KonumMalzemeleri() {
   const l = useQuery({ queryKey: anahtarlar.liste('konum-malzemeleri', liste.sorgu), queryFn: () => api.get<KonumMalzemeleriCevabi>(`/stok/konum-malzemeleri${sorguMetni(liste.sorgu)}`) });
   useEffect(() => { if (l.data) liste.sayfaEsitle(l.data.sayfa, liste.sorgu.sayfa); }, [l.data]);
   return (
-    <Kart sag={<>
-      <Girdi etiket="Konum ara" placeholder="Konum kodu ya da adı" value={arama} onChange={(e) => setArama(e.target.value)} />
-      <Secim etiket="Tür" value={liste.suzgecler.tur} onChange={(e) => liste.suzgecDegistir({ tur: e.target.value as '' })} secenekler={KONUM_TURLERI.map((t) => ({ deger: t, baslik: KONUM_ETIKETI[t] }))} bosSecenek="Hepsi" />
-    </>}>
+    <Kart>
       <p className="tc-stok-not">"Bu konumda" malzemenin bu konuma gelişinden sayılır. "Depoya ilk giriş" taşımada değişmez; ilk giren ilk çıkar sırası onunla kurulur.</p>
       {l.isError ? <DurumKutusu durum="hata" mesaj={hataMetni(l.error)} yenile={() => void l.refetch()} /> : (
-        <Tablo etiket="Konumdaki malzemeler" kip="kaydir" sutunlar={SUTUNLAR} satirlar={l.data?.satirlar ?? []} satirAnahtari={(b) => b.id} mesgul={l.isPending}
+        <StokIzgarasi anahtar="stok:konum-malzemeleri" sayfali etiket="Konumdaki malzemeler" sutunlar={SUTUNLAR} satirlar={l.data?.satirlar ?? []} satirAnahtari={(b) => b.id} mesgul={l.isPending}
+          arac={{
+            arama: { deger: arama, degistir: setArama, etiket: 'Konum ara', yerTutucu: 'Konum kodu ya da adı' },
+            sag: <Secim etiket="Tür" value={liste.suzgecler.tur} onChange={(e) => liste.suzgecDegistir({ tur: e.target.value as '' })} secenekler={KONUM_TURLERI.map((t) => ({ deger: t, baslik: KONUM_ETIKETI[t] }))} bosSecenek="Hepsi" />,
+          }}
           siralama={liste.siralama} siralamaDegistir={liste.siralamaDegistir} bosMesaj="Konumlarda stok yok."
+          gorunumler={{ hazir: [{ ad: 'Tümü', deger: '', etkin: liste.suzgecler.tur === '' }], simdiki: () => liste.suzgecler.tur, uygula: (d) => { if (d === '' || KONUM_TURLERI.includes(d as (typeof KONUM_TURLERI)[number])) liste.suzgecDegistir({ tur: d as '' }); } }}
           {...(l.data ? { sayfalama: { sayfa: l.data.sayfa, sayfaBoyu: l.data.sayfaBoyu, toplam: l.data.toplam, degistir: liste.sayfaDegistir } } : {})} />
       )}
     </Kart>

@@ -11,6 +11,7 @@ import { stokKodCozAnahtari } from './OkutmaSonucu.tsx';
 import { hataMetni, korumaliPost, SayfaBasi, useIslem } from './ortak.tsx';
 import { blokOnerisi, csvMetni, SERI_TURU_ADI, secilebilir, seriBloklari, seriTuru, sayimPlani, tasimaPlani, type Atlanan } from './seri-liste.ts';
 import { SERI_ANAHTARI, SERI_SIMGESI } from './SeriOkut.tsx';
+import { StokIzgarasi } from './StokIzgarasi.tsx';
 import './stok.css';
 
 // Seri listeler (1915): telefonda Seri modunda ya da okuyucu hafızasından toplanan okutmalar. Satır düzeltilir, silinir; seçilen
@@ -48,7 +49,7 @@ export function SeriListeler() {
             {listeler.isPending ? <DurumKutusu durum="yukleniyor" />
               : acik.length === 0 ? <p className="tc-stok-not">Açık liste yok. Okut panelinde Seri modunu seç ya da hafızadan aktar.</p>
               : (
-                <Tablo etiket="Açık listeler" kip="kayit" sutunlar={listeSutunlari(id, setSecili)} satirlar={acik} satirAnahtari={(l) => l.id} satirSec={(l) => setSecili(l.id)} />
+                <StokIzgarasi anahtar="stok:seri-listeler" etiket="Açık listeler" sutunlar={listeSutunlari(id, setSecili)} satirlar={acik} satirAnahtari={(l) => l.id} satirSec={(l) => setSecili(l.id)} />
               )}
           </Kart>
           {id !== null && <ListeAyrintisi key={id} id={id} />}

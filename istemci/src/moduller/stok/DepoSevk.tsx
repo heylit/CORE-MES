@@ -3,10 +3,11 @@
 import { useNavigate } from 'react-router-dom';
 import type { KalemKaynagi } from '#paylasilan/sozlesme/sevkiyat.ts';
 import type { DepoSevkSatiri } from '#paylasilan/sozlesme/stok.ts';
-import { Dugme, DurumKutusu, Kart, Rozet, Tablo, useBildirim, type Sutun } from '../../ortak/arayuz/index.ts';
+import { Dugme, DurumKutusu, Kart, Rozet, useBildirim, type Sutun } from '../../ortak/arayuz/index.ts';
 import { kabulYolu, useDepoCikisi, useDepoSevk } from './depo-sevk.ts';
 import { miktarMetni, zamanMetni } from './gorunum.ts';
 import { hataMetni, SayfaBasi, useIslem } from './ortak.tsx';
+import { StokIzgarasi } from './StokIzgarasi.tsx';
 import './stok.css';
 
 const KAYNAK_ADI: Record<KalemKaynagi, string> = { urun: 'Ürün', fason: 'Fason gidişi', 'fason-donus': 'Fason dönüşü', alim: 'Alım', elle: 'Elle iş', siparis: 'Satış kalemi' };
@@ -72,10 +73,10 @@ export function DepoSevk() {
     <section className="tc-stok">
       <SayfaBasi baslik="Depo sevk" aciklama="Sevkiyatın tetiklediği gidişler son çıkış, gelişler kabul bekler. Firma kendisi alıyor ya da getiriyorsa kalem serbest bırakılınca düşer." />
       <Kart baslik={`Son çıkış bekleyen · ${cikacak.length}`}>
-        <Tablo etiket="Son çıkış bekleyen" kip="kaydir" sutunlar={sutunlar('cikis')} satirlar={cikacak} satirAnahtari={(s) => s.kalemId} mesgul={liste.isPending} bosMesaj="Son çıkış bekleyen kalem yok." />
+        <StokIzgarasi anahtar="stok:sevk-cikis" etiket="Son çıkış bekleyen" sutunlar={sutunlar('cikis')} satirlar={cikacak} satirAnahtari={(s) => s.kalemId} mesgul={liste.isPending} bosMesaj="Son çıkış bekleyen kalem yok." />
       </Kart>
       <Kart baslik={`Kabul bekleyen · ${girecek.length}`}>
-        <Tablo etiket="Kabul bekleyen" kip="kaydir" sutunlar={sutunlar('kabul')} satirlar={girecek} satirAnahtari={(s) => s.kalemId} mesgul={liste.isPending} bosMesaj="Kabul bekleyen kalem yok." />
+        <StokIzgarasi anahtar="stok:sevk-kabul" etiket="Kabul bekleyen" sutunlar={sutunlar('kabul')} satirlar={girecek} satirAnahtari={(s) => s.kalemId} mesgul={liste.isPending} bosMesaj="Kabul bekleyen kalem yok." />
       </Kart>
     </section>
   );

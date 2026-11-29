@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useSearchParams } from 'react-router-dom';
 import type { KartAkisiCevabi, KartOzetleriCevabi } from '#paylasilan/sozlesme/akis.ts';
 import type { RefakatKartlariCevabi, RefakatKartlariSatiri } from '#paylasilan/sozlesme/stok.ts';
-import { Dugme, DurumKutusu, Qr, Rozet, Sekmeler, Simge, Tablo, type Sutun } from '../../ortak/arayuz/index.ts';
+import { Dugme, DurumKutusu, Qr, Rozet, Sekmeler, Simge, type Sutun } from '../../ortak/arayuz/index.ts';
 import { api } from '../../ortak/veri/api.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { SayfaBasi, hataMetni, useIslem } from './ortak.tsx';
@@ -13,6 +13,7 @@ import {
   type Asama, type DagilimTuru, type Ton,
 } from './refakat-akisi.ts';
 import { KartIslemleri, RefakatIzi, RefakatKartPenceresi } from './RefakatKarti.tsx';
+import { StokIzgarasi } from './StokIzgarasi.tsx';
 import './stok.css';
 
 export { sureMetni } from './refakat-akisi.ts';
@@ -74,7 +75,6 @@ function KartListesi({ kartlar, ozetler, secili, sec, durum, setDurum, kume, set
       <div className="tc-refakat-liste-bas">
         <b>{durum === 'acik' ? 'Açık kartlar' : 'Bütün kartlar'}</b>
         <span className="tc-refakat-liste-ek">
-          <button type="button" className="tc-refakat-baglanti" onClick={() => setDurum(durum === 'acik' ? 'tumu' : 'acik')}>{durum === 'acik' ? 'Tümü' : 'Açık'}</button>
           <span className="tc-refakat-soluk">Son an önce</span>
         </span>
       </div>
@@ -88,8 +88,13 @@ function KartListesi({ kartlar, ozetler, secili, sec, durum, setDurum, kume, set
           ))}
         </div>
       )}
-      {gorunen.length === 0 && <p className="tc-refakat-bos">Kart yok.</p>}
-      {gorunen.length > 0 && <Tablo etiket="Kart listesi" kip="kayit" sutunlar={sutunlar} satirlar={gorunen} satirAnahtari={(k) => k.refakat.id} satirSec={(k) => sec(k.refakat.id)} />}
+      {/* Görünüm sekmeleri boş listede de durur: Açık boşken Tümü'ne geçilebilsin. */}
+      <StokIzgarasi anahtar="stok:refakat-kartlari" etiket="Kart listesi" bosMesaj="Kart yok."
+        gorunumler={{
+          hazir: [{ ad: 'Açık', deger: 'acik', etkin: durum === 'acik' }, { ad: 'Tümü', deger: 'tumu', etkin: durum === 'tumu' }],
+          simdiki: () => durum,
+          uygula: (d) => { if (d === 'acik' || d === 'tumu') setDurum(d); },
+        }} sutunlar={sutunlar} satirlar={gorunen} satirAnahtari={(k) => k.refakat.id} satirSec={(k) => sec(k.refakat.id)} />
     </section>
   );
 }

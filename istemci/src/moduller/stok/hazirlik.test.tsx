@@ -204,7 +204,7 @@ describe('Hazırlık: malzeme istekleri', () => {
     ac('/stok/hazirlik');
     expect(await screen.findByText('MI-000031')).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Teslim et' })).toBeNull();
-    expect(screen.queryByRole('checkbox')).toBeNull();
+    expect(within(screen.getByRole('table', { name: 'Malzeme istekleri' })).queryByRole('checkbox')).toBeNull();
     expect(screen.queryByRole('button', { name: 'İsteksiz liste' })).toBeNull();
   });
 
@@ -402,10 +402,10 @@ describe('Malzeme istekleri sade düzen (3033)', () => {
   it('bekleyen sekmeler sayıyı söyler; sıfır sayı rozet çizmez', async () => {
     kur();
     ac('/stok/hazirlik');
-    const sekmeler = await screen.findByRole('tablist', { name: 'Durum' });
-    await waitFor(() => expect(within(sekmeler).getByRole('tab', { name: /^Açık/ }).textContent).toContain('3'));
-    expect(within(sekmeler).getByRole('tab', { name: /^Stokta yok/ }).textContent).toContain('2');
-    expect(within(sekmeler).getByRole('tab', { name: /^Hazırlanıyor/ }).querySelector('.tc-sekme-sayi')).toBeNull();
+    const sekmeler = await screen.findByRole('group', { name: 'Malzeme istekleri görünümleri' });
+    await waitFor(() => expect(within(sekmeler).getByRole('button', { name: /^Açık/ }).textContent).toContain('3'));
+    expect(within(sekmeler).getByRole('button', { name: /^Stokta yok/ }).textContent).toContain('2');
+    expect(within(sekmeler).getByRole('button', { name: /^Hazırlanıyor/ }).querySelector('.tc-stok-gorunum-sayi')).toBeNull();
   });
 
   it('"Nasıl çalışır" kapalı gelir, düğmeyle açılır', async () => {

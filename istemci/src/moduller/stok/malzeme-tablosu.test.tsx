@@ -65,7 +65,7 @@ describe('Malzeme tablosu (2905)', () => {
     const istekler = sunucuKur(OKUYUCU, { 'GET /stok/malzemeler': () => json(200, cevap([SATIR])), 'GET /stok/panel': () => json(200, PANEL) });
     ac('/stok/malzemeler');
     const tablo = await screen.findByRole('table', { name: 'Malzeme stokları' });
-    fireEvent.click(within(tablo).getByRole('button', { name: /Son hareket/ }));
+    fireEvent.click(tablo.querySelector<HTMLButtonElement>('[data-sutun="son"] .tc-tablo-sirala')!);
     await waitFor(() => expect(istekler.some((i) => i.yol.includes('sirala=son'))).toBe(true));
   });
 

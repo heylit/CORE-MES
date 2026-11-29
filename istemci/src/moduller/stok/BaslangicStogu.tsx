@@ -19,6 +19,7 @@ import { baslangicDosyasiOku, baslangicSablonuIndir, duzeltilmisDosyaIndir, type
 import { sonTaslak, taslakSil, taslakYaz, type BaslangicTaslagi } from './baslangic-taslak.ts';
 import { zamanMetni } from './gorunum.ts';
 import { SayfaBasi, hataMetni, korumaliPost, useIslem } from './ortak.tsx';
+import { StokIzgarasi } from './StokIzgarasi.tsx';
 import './stok.css';
 
 // Başlangıç stoğu (3129, 3134 a, 3132 a, 3144 a): Excel'le toplu giriş. Dosya tarayıcıda okunur, sütunlar alanlarla eşlenir, satırlar tabloda
@@ -366,7 +367,7 @@ export function BaslangicStogu() {
       )}
       {l.isError && <DurumKutusu durum="hata" mesaj={hataMetni(l.error)} yenile={() => void l.refetch()} />}
       {l.isPending && <DurumKutusu durum="yukleniyor" />}
-      {l.data && <Kart><Tablo etiket="Başlangıç stoğu belgeleri" kip="kaydir" sutunlar={LISTE_SUTUNLARI} satirlar={l.data.satirlar} satirAnahtari={(b) => b.id} bosMesaj="Henüz başlangıç stoğu yüklenmedi." /></Kart>}
+      {l.data && <Kart><StokIzgarasi anahtar="stok:baslangic-belgeleri" etiket="Başlangıç stoğu belgeleri" sutunlar={LISTE_SUTUNLARI} satirlar={l.data.satirlar} satirAnahtari={(b) => b.id} bosMesaj="Henüz başlangıç stoğu yüklenmedi." /></Kart>}
       <p className="tc-stok-not">Şablon sütunları: Malzeme kodu*, Miktar*, Konum kodu*, Lot no, Tedarikçi parti no, Döküm no, Sertifika no, Tedarikçi, Son kullanma, Not. (* zorunlu; son kullanma, son kullanma takipli kartta zorunlu.)</p>
       <EslemePenceresi dosya={okunan} esleme={esleme} setEsleme={setEsleme} devam={devam} kapat={() => setOkunan(null)} />
       <DuzenlemePenceresi d={duzenleme} kapat={duzenlemeyiKapat} yuklendi={yuklendi}

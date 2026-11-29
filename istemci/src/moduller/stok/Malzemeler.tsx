@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link, useNavigate } from 'react-router-dom';
 import type { MalzemeSiralamaAlani, MalzemelerCevabi, MalzemeStokSatiri, PanelCevabi } from '#paylasilan/sozlesme/stok.ts';
-import { Dugme, DurumKutusu, Kart, Secim, Tablo, tabloCsvSatirlari, useBildirim } from '../../ortak/arayuz/index.ts';
+import { Dugme, DurumKutusu, Kart, Secim, tabloCsvSatirlari, useBildirim } from '../../ortak/arayuz/index.ts';
 import { api } from '../../ortak/veri/api.ts';
 import { csvIndir } from '../../ortak/veri/csv.ts';
 import { sorguMetni, useListeDurumu } from '../../ortak/veri/liste-durumu.ts';
@@ -11,7 +11,8 @@ import { STOK_DURUMLARI } from './gorunum.ts';
 import { EtiketMerkeziDugmesi, etiketMerkeziAdresi, useEtiketMerkezi } from './Etiketler.tsx';
 import { CSV_AZAMI_SATIR, tumSatirlar } from './Hareketler.tsx';
 import { MalzemeSekmeleri } from './MalzemeSekmeleri.tsx';
-import { SutunSecici, malzemeSutunlari, useSutunSecimi } from './MalzemeTablosu.tsx';
+import { GIZLENEBILIR, SutunSecici, malzemeSutunlari, useSutunSecimi, type GizlenebilirSutun } from './MalzemeTablosu.tsx';
+import { StokIzgarasi } from './StokIzgarasi.tsx';
 import { HizliIslem, SatirEylemleri, type HizliIslemTuru } from './HizliIslem.tsx';
 import { SayfaBasi, hataMetni, useIslem } from './ortak.tsx';
 import './stok.css';
@@ -39,16 +40,19 @@ export function Malzemeler() {
   const l = useQuery({ queryKey: anahtarlar.liste('malzemeler', liste.sorgu), queryFn: () => api.get<MalzemelerCevabi>(`/stok/malzemeler${sorguMetni(liste.sorgu)}`) });
   const p = useQuery({ queryKey: [...anahtarlar.hepsi, 'panel'], queryFn: () => api.get<PanelCevabi>('/stok/panel') });
   useEffect(() => { if (l.data) liste.sayfaEsitle(l.data.sayfa, liste.sorgu.sayfa); }, [l.data]);
-  const say = (n: number | undefined) => (n === undefined ? '' : ` ${n}`);
-  // Durum süzgeci tablonun araç çubuğunda çip olarak durur: tür sekmeleriyle üst üste iki sekme satırı olmaz.
+  // Durum süzgeci görünüm sekmesidir (3911 b): seçim adreste kalır, sayısı paneldendir.
   const suzgecler = [
-    { deger: '', baslik: `Tümü${say(p.data?.malzemeCesidi)}` },
-    { deger: 'kritik', baslik: `Kritik${say(p.data?.kritik)}` },
-    { deger: 'eksi', baslik: `Eksi bakiye${say(p.data?.eksi)}` },
-    { deger: 'kabulde', baslik: `Rafa yerleşmemiş${say(p.data?.kabulde)}` },
-    { deger: 'statulu', baslik: 'Statülü' },
-    { deger: 'kartlar', baslik: 'Bütün kartlar' },
+    { deger: '', ad: 'Tümü', sayi: p.data?.malzemeCesidi },
+    { deger: 'kritik', ad: 'Kritik', sayi: p.data?.kritik },
+    { deger: 'eksi', ad: 'Eksi bakiye', sayi: p.data?.eksi },
+    { deger: 'kabulde', ad: 'Rafa yerleşmemiş', sayi: p.data?.kabulde },
+    { deger: 'statulu', ad: 'Statülü' },
+    { deger: 'kartlar', ad: 'Bütün kartlar' },
   ];
+  const durumSec = (d: unknown) => {
+    if (d === 'kartlar') liste.suzgecDegistir({ durum: '', kapsam: 'kartlar' });
+    else if (d === '' || STOK_DURUMLARI.includes(d as (typeof STOK_DURUMLARI)[number])) liste.suzgecDegistir({ durum: d as '' | (typeof STOK_DURUMLARI)[number], kapsam: '' });
+  };
   const kartlar = liste.suzgecler.kapsam === 'kartlar';
   const sutunlar = malzemeSutunlari<MalzemeStokSatiri>({ gizli: secim.gizli, eylem: (m) => <SatirEylemleri m={m} sec={(tur) => setHizli({ m, tur })} /> });
   const [indiriliyor, setIndiriliyor] = useState(false);
@@ -83,12 +87,17 @@ export function Malzemeler() {
       <MalzemeSekmeleri secili="malzemeler" metin={arama} />
       <Kart>
         {l.isError ? <DurumKutusu durum="hata" mesaj={hataMetni(l.error)} yenile={() => void l.refetch()} /> : (
-          <Tablo etiket="Malzeme stokları" kip="kayit" sutunlar={sutunlar} satirlar={l.data?.satirlar ?? []} satirAnahtari={(m) => m.malzemeId} mesgul={l.isPending}
+          <StokIzgarasi anahtar="stok:malzemeler" sayfali csvYok etiket="Malzeme stokları" sutunlar={sutunlar} satirlar={l.data?.satirlar ?? []} satirAnahtari={(m) => m.malzemeId} mesgul={l.isPending}
             satirSec={(m) => { void yonlendir(`/stok/malzemeler/${m.malzemeId}`); }} bosMesaj={kartlar ? 'Malzeme kartı yok; kartı Malzemeler sayfasında açın.' : 'Bu süzgece uyan malzeme yok. Stoğu olmayan kartlar Bütün kartlar süzgecinde.'}
             siralama={liste.siralama} siralamaDegistir={liste.siralamaDegistir} toplu={{ eylemler: topluEylemler }}
+            gizle={(a) => { if (GIZLENEBILIR.some((g) => g.anahtar === a) && !secim.gizli.has(a)) secim.degistir(a as GizlenebilirSutun); }}
+            gorunumler={{
+              hazir: suzgecler.map((g) => ({ ad: g.ad, deger: g.deger, sayi: g.sayi ?? null, etkin: (kartlar ? 'kartlar' : liste.suzgecler.durum) === g.deger })),
+              simdiki: () => (kartlar ? 'kartlar' : liste.suzgecler.durum),
+              uygula: durumSec,
+            }}
             arac={{
               arama: { deger: arama, degistir: setArama, etiket: 'Ara', yerTutucu: 'Ad, stok kodu, statü, konum kodu, parti no ya da kart numarası' },
-              suzgec: { etiket: 'Durum', secenekler: suzgecler, secili: kartlar ? 'kartlar' : liste.suzgecler.durum, sec: (d) => liste.suzgecDegistir(d === 'kartlar' ? { durum: '', kapsam: 'kartlar' } : { durum: d as '' | (typeof STOK_DURUMLARI)[number], kapsam: '' }) },
               sag: <>
                 <SutunSecici {...secim} />
                 <Dugme simge="expand" aria-pressed={rahat} onClick={() => rahatYaz(!rahat)}>Rahat</Dugme>

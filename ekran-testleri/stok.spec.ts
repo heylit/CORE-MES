@@ -3,39 +3,24 @@ import { expect, test } from './ortak.ts';
 // Kaynak: kayit/stok/ozellikler.md:71 (Durum ve teslim paneli sekmeleri kesilmez).
 test.use({ hesap: 'ornek.depo' });
 
-// 2905: Durum süzgeci tablonun araç çubuğunda çip grubudur (tür sekmeleriyle iki sekme satırı olmasın); çipler sarar, kesilmez.
-// Telefonda (2997 a) çipler tek satırda yana kayar: her çip kaydırınca görünür, hiçbiri solda kesik başlamaz.
-test('Malzemeler: Durum çiplerinin hepsi görünür', async ({ page, ag, ac }) => {
+// 3911 b: Durum süzgeci Stok Merkezi ızgarasının görünüm sekmesidir (sayısıyla); sekmeler tek satırda yana kayar, her sekme
+// kaydırınca görünür, hiçbiri kesik kalmaz.
+test('Malzemeler: Durum görünüm sekmelerinin hepsi görünür', async ({ page, ag, ac }) => {
   await ac('/stok/malzemeler');
-  const grup = page.getByRole('group', { name: 'Durum' });
+  const grup = page.getByRole('group', { name: 'Malzeme stokları görünümleri' });
   await expect(grup).toBeVisible();
   const genislik = page.viewportSize()?.width ?? 0;
-  if (genislik < 768) {
-    const cipler = grup.getByRole('button');
-    expect(await cipler.count()).toBeGreaterThan(1);
-    for (const c of await cipler.all()) {
-      await c.scrollIntoViewIfNeeded();
-      const k = await c.boundingBox();
-      expect(k, `${await c.innerText()} çipi çizilmedi`).not.toBeNull();
-      if (k === null) continue;
-      expect(k.x, `${await c.innerText()} çipi solda kesik`).toBeGreaterThanOrEqual(0);
-      expect(k.x + k.width, `${await c.innerText()} çipi kaydırınca da sağda kesik`).toBeLessThanOrEqual(genislik);
-    }
-    await expect(cipler.filter({ hasText: 'Tümü' })).toHaveAttribute('aria-pressed', 'true');
-    expect(ag.hatalar).toEqual([]);
-    return;
-  }
-  expect(await grup.evaluate((e) => e.scrollWidth - e.clientWidth), 'çip grubunda gizli kaydırma').toBeLessThanOrEqual(0);
-  const cipler = grup.getByRole('button');
-  expect(await cipler.count()).toBeGreaterThan(1);
-  for (const c of await cipler.all()) {
+  const sekmeler = grup.getByRole('button');
+  expect(await sekmeler.count()).toBeGreaterThan(1);
+  for (const c of await sekmeler.all()) {
+    await c.scrollIntoViewIfNeeded();
     const k = await c.boundingBox();
-    expect(k, `${await c.innerText()} çipi çizilmedi`).not.toBeNull();
+    expect(k, `${await c.innerText()} sekmesi çizilmedi`).not.toBeNull();
     if (k === null) continue;
-    expect(k.x, `${await c.innerText()} çipi solda kesik`).toBeGreaterThanOrEqual(0);
-    expect(k.x + k.width, `${await c.innerText()} çipi sağda kesik`).toBeLessThanOrEqual(genislik);
+    expect(k.x, `${await c.innerText()} sekmesi solda kesik`).toBeGreaterThanOrEqual(0);
+    expect(k.x + k.width, `${await c.innerText()} sekmesi kaydırınca da sağda kesik`).toBeLessThanOrEqual(genislik);
   }
-  await expect(cipler.filter({ hasText: 'Tümü' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(sekmeler.filter({ hasText: 'Tümü' })).toHaveAttribute('aria-pressed', 'true');
   expect(ag.hatalar).toEqual([]);
 });
 
