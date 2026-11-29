@@ -135,7 +135,7 @@ export function RfqFormSablonlari() {
   if (q.data === undefined) return <DurumKutusu durum="yukleniyor" mesaj="RFQ form şablonları yükleniyor" />;
   const s = q.data.sablonlar.find((x) => x.tur === tur);
   return (
-    <Kart baslik="RFQ formları">
+    <Kart>
       <div className="tc-sp-yigin">
         <Sekmeler
           etiket="RFQ form türleri" secili={tur} sec={turYaz}
