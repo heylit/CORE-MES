@@ -13,12 +13,15 @@ import { KOK, talepYolu } from '../gosterim.tsx';
 const PLANLAMA = 'planlama';
 type OnTip = Sinif | typeof PLANLAMA;
 
-export function YeniTalep({ kapat }: { kapat: () => void }) {
+// Konfigürasyon sayfasından açılınca parça seçili gelir (3832); arama listesinde görünmese de seçili satırı durur.
+export interface OnSeciliParca { malzemeId: number; etiket: string }
+
+export function YeniTalep({ kapat, parca }: { kapat: () => void; parca?: OnSeciliParca }) {
   const gezin = useNavigate();
   const { bildir } = useBildirim();
   const [baslik, baslikYaz] = useState('');
   const [ara, araYaz] = useState('');
-  const [secili, seciliYaz] = useState<readonly number[]>([]);
+  const [secili, seciliYaz] = useState<readonly number[]>(parca ? [parca.malzemeId] : []);
   const [onTip, onTipYaz] = useState<OnTip>('D1');
   const [aciliyet, aciliyetYaz] = useState<Aciliyet>('normal');
   const [aciklama, aciklamaYaz] = useState('');
@@ -66,6 +69,11 @@ export function YeniTalep({ kapat }: { kapat: () => void }) {
           {adaylar.isPending && <DurumKutusu durum="yukleniyor" />}
           {adaylar.data?.parcalar.length === 0 && <DurumKutusu durum="bos" mesaj="Parça bulunamadı." />}
           <ul className="tc-dy-secim-listesi">
+            {parca && !adaylar.data?.parcalar.some((p) => p.malzemeId === parca.malzemeId) && (
+              <li>
+                <IsaretKutusu etiket={parca.etiket} checked={secili.includes(parca.malzemeId)} onChange={(e) => { degistir(parca.malzemeId, e.target.checked); }} />
+              </li>
+            )}
             {adaylar.data?.parcalar.map((p) => (
               <li key={p.malzemeId}>
                 <IsaretKutusu

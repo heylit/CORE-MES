@@ -595,6 +595,7 @@ describe('degisiklik-yonetimi (gerçek PostgreSQL)', () => {
     const tam = await tamam<KonfigurasyonCevabi>(acan, 'GET', `${K}/konfigurasyon/${flans}`);
     assert.equal(tam.revizyonGecmisi[0]?.degisiklikNo, b.no);
     assert.equal(tam.revizyonGecmisi[0]?.parcaRevizyonu, 'C');
+    assert.equal(tam.revizyonGecmisi[0]?.emirId, b.id, 'geçmiş satırı ECO bağlantısı için emir kimliğini taşır');
     assert.ok(tam.revizyonGecmisi.length >= 3 && tam.revizyonGecmisi.every((g, i, l) => i === 0 || (l[i - 1]?.sira ?? 0) > g.sira));
     assert.ok(Array.isArray(tam.emirler));
     const gercekCozucu = ncProgramCozucusuKaydet(() => Promise.resolve([{ id: 910001, opNo: 10, ad: 'ORN_OP10.H', surum: 3 }]));
