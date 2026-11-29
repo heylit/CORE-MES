@@ -5,11 +5,12 @@ import type { KesDurumu } from './video-kes.ts';
 import { VideoDuzenleyici } from './VideoDuzenleyici.tsx';
 
 // Tarayıcı videosu ve MediaRecorder testte yoktur: video bilgisi, kopya kaydı ve tuval çizimi sahte.
-const durum = vi.hoisted(() => ({ destek: true, sure: 24, kayitlar: [] as KesDurumu[], iptal: (): void => {}, sonuc: null as Promise<Blob> | null }));
+const durum = vi.hoisted(() => ({ destek: true, ses: true, sure: 24, kayitlar: [] as KesDurumu[], sesler: [] as boolean[], iptal: (): void => {}, sonuc: null as Promise<Blob> | null }));
 vi.mock('./video.ts', () => ({
   videoDesteklenirMi: () => durum.destek,
+  sesDesteklenirMi: () => durum.ses,
   videoBilgisi: () => Promise.resolve({ sure: durum.sure, en: 1280, boy: 720 }),
-  kesimiKaydet: (_v: unknown, d: KesDurumu) => { durum.kayitlar.push(d); return { iptal: () => { durum.iptal(); }, sonuc: durum.sonuc ?? Promise.resolve(new Blob(['x'], { type: 'video/mp4' })) }; },
+  kesimiKaydet: (_v: unknown, d: KesDurumu, _g: unknown, _i: unknown, ses: boolean) => { durum.kayitlar.push(d); durum.sesler.push(ses); return { iptal: () => { durum.iptal(); }, sonuc: durum.sonuc ?? Promise.resolve(new Blob(['x'], { type: 'video/mp4' })) }; },
 }));
 vi.mock('./resim-tuval.ts', () => ({ gorunusOku: () => ({ isaret: 'a', zemin: 'b', perde: 'c', yazi: 'd' }), isaretleriCiz: () => {} }));
 
@@ -19,7 +20,7 @@ beforeEach(() => {
   Object.defineProperty(HTMLMediaElement.prototype, 'pause', { configurable: true, value: () => {} });
   vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
 });
-afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.restoreAllMocks(); Object.assign(durum, { destek: true, sure: 24, kayitlar: [], iptal: () => {}, sonuc: null }); });
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.restoreAllMocks(); Object.assign(durum, { destek: true, ses: true, sure: 24, kayitlar: [], sesler: [], iptal: () => {}, sonuc: null }); });
 
 // Uydurma veri (ORN-): ikinci adımda kayıtlı bir video.
 const medya = { ozet: 'c'.repeat(64), ad: 'ORN-mil.mp4', tur: 'video' as const, boyut: 100 };
@@ -110,5 +111,40 @@ describe('talimat videosu düzenleyicisi (3846 dilim 3)', () => {
     expect(durum.iptal).toHaveBeenCalledTimes(1);
     expect(await screen.findByText('Kopya iptal edildi.')).toBeTruthy();
     expect(zaman()).toBeTruthy();
+  });
+
+  it('ses varsayılan kapalı ve kopya sessiz; işaretlenince önizlemede duyulur ve kopyaya girer, tarayıcı desteklemiyorsa seçenek kapalı', async () => {
+    ac();
+    yukle();
+    await waitFor(() => { expect(zaman()).toBeTruthy(); });
+    const kutu = () => screen.getByRole('checkbox', { name: /Ses kopyaya girsin/ });
+    const oynatici = () => screen.getByLabelText(/Düzenlenen video/) as HTMLVideoElement;
+    expect(kutu()).toHaveProperty('checked', false);
+    expect(oynatici().muted).toBe(true);
+    expect(screen.getByText(/Ses kopyaya girmez\./)).toBeTruthy();
+    fireEvent.click(kutu());
+    expect(oynatici().muted).toBe(false);
+    expect(screen.getByText(/Ses kopyaya girer\./)).toBeTruthy();
+    git(10);
+    fireEvent.click(screen.getByRole('button', { name: /Bitiş burası/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Kopyayı adıma ekle/ }));
+    await screen.findByText('ORN-montaj-kesik.mp4 eklendi');
+    yukle();
+    await waitFor(() => { expect(zaman()).toBeTruthy(); });
+    // Seçim stüdyo açıkken sonraki videoda da kalır; kapatılınca kopya sessizdir.
+    expect(kutu()).toHaveProperty('checked', true);
+    fireEvent.click(kutu());
+    expect(oynatici().muted).toBe(true);
+    git(10);
+    fireEvent.click(screen.getByRole('button', { name: /Bitiş burası/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Kopyayı adıma ekle/ }));
+    await waitFor(() => { expect(durum.sesler).toEqual([true, false]); });
+    cleanup();
+    durum.ses = false;
+    ac();
+    yukle();
+    await waitFor(() => { expect(zaman()).toBeTruthy(); });
+    expect(screen.getByRole('checkbox', { name: /bu tarayıcı sesli MP4 kaydedemiyor/ })).toHaveProperty('disabled', true);
+    expect(oynatici().muted).toBe(true);
   });
 });

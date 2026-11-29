@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
-import { Dugme, Simge } from '../../../../ortak/arayuz/index.ts';
+import { Dugme, IsaretKutusu, Simge } from '../../../../ortak/arayuz/index.ts';
 import type { SimgeAdi } from '../../../../ortak/tasarim/simgeler.ts';
 import { AZAMI_ADIM_MEDYASI, MEDYA_SINIRI, medyaAdresi, type AdimTaslagi } from '../sartnameler/kurallar.ts';
 import { StudyoHatasi } from './kurallar.ts';
 import { enAzBoy, icerikKutusu, resimNoktasi, type Isaret, type Nokta } from './resim.ts';
 import { gorunusOku, isaretleriCiz } from './resim-tuval.ts';
-import { kesimiKaydet, videoBilgisi, videoDesteklenirMi, type KesimKaydi } from './video.ts';
+import { kesimiKaydet, sesDesteklenirMi, videoBilgisi, videoDesteklenirMi, type KesimKaydi } from './video.ts';
 import {
   anYazi, basYaz, bosKesim, degistiMi, gorunenIsaretler, kesimeSigdir, kesimHatasi, kesimSuresi, sonYaz, videoIsaretiEkle, videoIsaretiSil,
   type KesDurumu, type VideoIsaretTuru,
@@ -14,6 +14,7 @@ import { studyoHataIletisi } from './veri.ts';
 
 // Talimat videosu düzenleyicisi (3846 dilim 3, stüdyonun Video sekmesi): başlangıç ve bitişle kes, zamanlı ok, daire ve yazı koy.
 // Asıl video değişmez: kopya tarayıcıda yeniden oynatılıp MP4 kaydedilir ve taslağın adımına eklenir. Telefonda yalnız izlenir.
+// Ses isteğe bağlıdır ve varsayılan kapalıdır (atölye gürültüsü kopyaya girmesin); anlatımlı videoda işaretlenince videonun kendi sesi kopyaya girer.
 
 const ARACLAR: readonly { arac: VideoIsaretTuru; ad: string; simge: SimgeAdi }[] = [
   { arac: 'ok', ad: 'Ok', simge: 'next' },
@@ -50,6 +51,8 @@ export function VideoDuzenleyici({ adimlar, adimNo, adimSec, kapali, sahneVideos
   const [mesgul, mesgulYaz] = useState<'yok' | 'acma' | 'kayit' | 'ekleme'>('yok');
   const [gecen, gecenYaz] = useState(0);
   const [asil, asilYaz] = useState<{ ozet: string; ad: string } | null>(null);
+  const sesVar = sesDesteklenirMi();
+  const [ses, sesYaz] = useState(false);
   const video = useRef<HTMLVideoElement>(null);
   const ortu = useRef<HTMLCanvasElement>(null);
   const kayit = useRef<KesimKaydi | null>(null);
@@ -60,6 +63,9 @@ export function VideoDuzenleyici({ adimlar, adimNo, adimSec, kapali, sahneVideos
 
   // Yerel adres kaynak değişince ya da sekme kapanınca bırakılır.
   useEffect(() => () => { if (kaynak?.adres.startsWith('blob:')) URL.revokeObjectURL(kaynak.adres); }, [kaynak]);
+
+  // Önizleme seçilen kipte duyulur: ses kopyaya girecekse oynatırken de duyulur. Kayıttan sonra da bu kipe döner.
+  useEffect(() => { if (video.current !== null && mesgul === 'yok') video.current.muted = !(sesVar && ses); }, [kaynak, ses, sesVar, mesgul]);
 
   // Örtü tuvali o anda görünen işaretleri ve çizilmekte olanı çizer; video pikseliyle aynı boyuttadır.
   useEffect(() => {
@@ -172,7 +178,7 @@ export function VideoDuzenleyici({ adimlar, adimNo, adimSec, kapali, sahneVideos
     if (v === null || kaynak === null || ekleNedeni !== null) return;
     v.pause(); oynuyorYaz(false);
     mesgulYaz('kayit'); gecenYaz(0); iletiYaz(null);
-    const k = kesimiKaydet(v, kesim, gorunusOku(ortu.current ?? v), gecenYaz);
+    const k = kesimiKaydet(v, kesim, gorunusOku(ortu.current ?? v), gecenYaz, sesVar && ses);
     kayit.current = k;
     (async () => {
       const blob = await k.sonuc;
@@ -234,6 +240,10 @@ export function VideoDuzenleyici({ adimlar, adimNo, adimSec, kapali, sahneVideos
               <Dugme simge="last" disabled={kapali || !bos} onClick={() => { sonuc(sonYaz(kesim, an, kaynak.sure), `Bitiş ${anYazi(an)}.`); }}>Bitiş burası</Dugme>
             </span>
           </div>
+          <div className="tc-sh-duzen">
+            <IsaretKutusu etiket={sesVar ? 'Ses kopyaya girsin' : 'Ses kopyaya girsin (bu tarayıcı sesli MP4 kaydedemiyor)'}
+              checked={sesVar && ses} disabled={!sesVar || kapali || !bos} onChange={(e) => { sesYaz(e.target.checked); }} />
+          </div>
           <div className="tc-sh-duzen tc-rs-araclar" role="toolbar" aria-label="İşaret">
             {ARACLAR.map((a) => (
               <Dugme key={a.arac} simge={a.simge} aria-pressed={arac === a.arac} disabled={kapali || !bos} onClick={() => { aracYaz(a.arac); }}>{a.ad}</Dugme>
@@ -273,7 +283,7 @@ export function VideoDuzenleyici({ adimlar, adimNo, adimSec, kapali, sahneVideos
           <Dugme simge="trash" onClick={() => { asiliKaldir(asil.ozet); asilYaz(null); iletiYaz({ tamam: true, ileti: `${asil.ad} adımdan kaldırıldı; Taslağı kaydet ile kaydedilir.` }); }}>Asıl videoyu adımdan kaldır</Dugme>
         </div>
       )}
-      <p className="tc-sh-not tc-sh-duzen">{`Asıl video değişmez; kesilen ve işaretlenen kopya adıma eklenir (en çok ${anYazi(MEDYA_SINIRI.videoSaniye)} dk, 200 MB). Ses kopyaya girmez.`}</p>
+      <p className="tc-sh-not tc-sh-duzen">{`Asıl video değişmez; kesilen ve işaretlenen kopya adıma eklenir (en çok ${anYazi(MEDYA_SINIRI.videoSaniye)} dk, 200 MB). ${sesVar && ses ? 'Ses kopyaya girer.' : 'Ses kopyaya girmez.'}`}</p>
       <div className="tc-sh-araclar tc-rs-alt tc-sh-duzen">
         <Dugme disabled={kaynak === null || !bos} onClick={vazgec}>Vazgeç</Dugme>
         <Dugme simge="plus" disabled={ekleNedeni !== null || !bos} yukleniyor={mesgul === 'kayit' || mesgul === 'ekleme'} title={ekleNedeni ?? undefined}
