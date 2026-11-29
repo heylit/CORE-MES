@@ -6,6 +6,10 @@ import {
   BASLANGIC_TERMINDEN_SONRA, KAPALI_BAGLANMAZ, SIPARISSIZ_BAGLANMAZ, SIPARIS_ONAYSIZ, STATU_ETKIN_DEGIL, acilisBitisi, bitisBaglaReddi, STATU_YOK, TABAN_AYNI, aramaKalibi, butce, firmaReddi, gorevDurumuDuzelt, oncekiDonguVarMi,
   ADIM_EN_COK, hedefYerleri, projeAcikReddi, projeIlerlemesi, siparisFirmasiReddi, siparisReddi, statuReddi, tabanReddi, YENIDEN_ACMA_GEREKCESI, yenidenAcmaMi, yenidenAcmaReddi,
 } from './kurallar.ts';
+import {
+  APQP_DURDU, DUR_ACIKLAMA, GECISTE_SART_YOK, KAPI_KARARI_YOK, KAPI_VERILMIS, ONCEKI_KAPI_GECILMEDI, SARTLI_ACIKLAMA, SARTLI_SART, SONRAKI_KAPI_GECERLI,
+  gecilenFaz, kapiKarariReddi, kapiYenidenAcmaReddi,
+} from './kurallar.ts';
 
 describe('projeler kuralları (saf)', () => {
   test('PRJ-01 kod: küçük harf ve Türkçe i büyütülür; tire ve Türkçe harf reddedilir', () => {
@@ -149,5 +153,37 @@ describe('hedefYerleri (3611)', () => {
     // Emir düzeyindeki maddede operasyon süzgeci işlemez; iş emri tipi bilinmiyorsa süzgeç o iş emrini almaz.
     assert.equal(hedefYerleri(e, false, false, { operasyonTipleri: [99] }).length, 1);
     assert.deepEqual(hedefYerleri({ emirNo: 'X', isEmirleri: [{ id: 5, opNo: 10 }] }, true, false, { operasyonTipleri: [7] }), []);
+  });
+});
+
+describe('APQP kapı kuralları (3845 dilim 3, saf)', () => {
+  const g = (karar: 'gec' | 'sartli' | 'dur', aciklama: string | null = null, sartSayisi = 0) => ({ karar, aciklama, sartSayisi });
+
+  test('PRJ-31 geçilen faz: ardışık geç ya da şartlı; dur ve boşluk zinciri keser', () => {
+    assert.equal(gecilenFaz([]), 0);
+    assert.equal(gecilenFaz([{ faz: 1, karar: 'gec' }, { faz: 2, karar: 'sartli' }]), 2);
+    assert.equal(gecilenFaz([{ faz: 1, karar: 'gec' }, { faz: 2, karar: 'dur' }]), 1);
+    assert.equal(gecilenFaz([{ faz: 2, karar: 'gec' }]), 0);
+  });
+
+  test('PRJ-31, PRJ-32 kapı kararı: sıra, tek karar, şartlı ve dur gerekçesi, geçişte şart yok, durmuş APQP', () => {
+    const bir = [{ faz: 1, karar: 'gec' as const }];
+    assert.equal(kapiKarariReddi(false, [], 1, g('gec')), null);
+    assert.equal(kapiKarariReddi(false, [], 2, g('gec')), ONCEKI_KAPI_GECILMEDI);
+    assert.equal(kapiKarariReddi(false, bir, 1, g('gec')), KAPI_VERILMIS);
+    assert.equal(kapiKarariReddi(true, bir, 2, g('gec')), APQP_DURDU);
+    assert.equal(kapiKarariReddi(false, bir, 2, g('sartli', null, 1)), SARTLI_ACIKLAMA);
+    assert.equal(kapiKarariReddi(false, bir, 2, g('sartli', 'ORN- açık', 0)), SARTLI_SART);
+    assert.equal(kapiKarariReddi(false, bir, 2, g('sartli', 'ORN- açık', 1)), null);
+    assert.equal(kapiKarariReddi(false, bir, 2, g('dur')), DUR_ACIKLAMA);
+    assert.equal(kapiKarariReddi(false, bir, 2, g('dur', 'ORN- dur')), null);
+    assert.equal(kapiKarariReddi(false, bir, 2, g('gec', null, 1)), GECISTE_SART_YOK);
+  });
+
+  test('PRJ-33 yeniden açma: geçerli kararı olan son faz açılır; sonraki faz kararı varken önceki açılmaz', () => {
+    const iki = [{ faz: 1, karar: 'gec' as const }, { faz: 2, karar: 'dur' as const }];
+    assert.equal(kapiYenidenAcmaReddi(iki, 2), null);
+    assert.equal(kapiYenidenAcmaReddi(iki, 1), SONRAKI_KAPI_GECERLI);
+    assert.equal(kapiYenidenAcmaReddi(iki, 3), KAPI_KARARI_YOK);
   });
 });

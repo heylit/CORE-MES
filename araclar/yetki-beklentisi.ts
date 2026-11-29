@@ -178,6 +178,8 @@ export const ROL_MATRISI = {
       'proses.oku', 'proses.pfmea-yaz', 'sayfa.proses',
       // 3829: satış RFQ (Soru Merkezi A, 29.11).
       'siparisler.rfq-degerlendir',
+      // 3845 dilim 3 a: APQP (Soru Merkezi, 29.11).
+      'projeler.apqp-yaz', 'projeler.apqp-kapi',
     ],
   },
   markalama_gorevlisi: {
@@ -228,6 +230,8 @@ export const ROL_MATRISI = {
       'proses.oku', 'sayfa.proses',
       // 3829: satış RFQ (Soru Merkezi A, 29.11).
       'siparisler.rfq-yaz', 'siparisler.rfq-degerlendir', 'siparisler.rfq-karar',
+      // 3845 dilim 3 a: APQP (Soru Merkezi, 29.11).
+      'projeler.apqp-yaz', 'projeler.apqp-kapi',
     ],
   },
   muhasebe_finans: {
@@ -317,6 +321,8 @@ export const ROL_MATRISI = {
       'projeler.hazirlik-dagit',
       // 3829: satış RFQ (Soru Merkezi A, 29.11).
       'siparisler.rfq-yaz', 'siparisler.rfq-degerlendir',
+      // 3845 dilim 3 a: APQP (Soru Merkezi, 29.11).
+      'projeler.apqp-yaz',
     ],
   },
   proses_muhendisi: {
@@ -332,6 +338,8 @@ export const ROL_MATRISI = {
       'sayfa.taleplerim', 'sayfa.uretim-emirleri', 'stok.istek',
       'projeler.gorev-isle', 'projeler.gorev-kontrol', 'sayfa.proje-gorevlerim',
       'projeler.hazirlik-dagit', 'projeler.oku', 'sayfa.projeler',
+      // 3845 dilim 3 a: APQP (Soru Merkezi, 29.11).
+      'projeler.apqp-yaz',
     ],
   },
   satin_alma: {

@@ -947,3 +947,130 @@ export function hazirlikGoreviniGerekmezKapat(db: Db, id: number, kisiId: number
     [id, kisiId],
   );
 }
+
+// --- 3845 dilim 3: APQP kaydı ---
+export interface ApqpSatiri {
+  proje_id: number; seviye: number; durdu: boolean; psw_durumu: string | null; acan_id: number; acilis: string; surum: number;
+}
+const APQP_SECIMI = `SELECT proje_id, seviye, durdu, psw_durumu, acan_id, ${zamanMetni('acilis')} AS acilis, surum FROM projeler_apqp`;
+
+export function apqpGetir(db: Db, projeId: number): Promise<ApqpSatiri | null> {
+  return db.tek<ApqpSatiri>(`${APQP_SECIMI} WHERE proje_id = $1`, [projeId]);
+}
+
+export async function apqpEkle(db: Db, projeId: number, seviye: number, kisiId: number): Promise<boolean> {
+  const satir = await db.tek<{ proje_id: number }>(
+    'INSERT INTO projeler_apqp (proje_id, seviye, acan_id) VALUES ($1, $2, $3) ON CONFLICT (proje_id) DO NOTHING RETURNING proje_id',
+    [projeId, seviye, kisiId],
+  );
+  return satir !== null;
+}
+
+export function apqpSeviyeYaz(db: Db, projeId: number, seviye: number, surum: number, kisiId: number): Promise<{ surum: number } | null> {
+  return db.tek<{ surum: number }>(
+    `UPDATE projeler_apqp SET seviye = $2, guncelleyen_id = $4, guncelleme = now(), surum = surum + 1
+      WHERE proje_id = $1 AND surum = $3 RETURNING surum`,
+    [projeId, seviye, surum, kisiId],
+  );
+}
+
+export function apqpPswYaz(db: Db, projeId: number, durum: string | null, surum: number, kisiId: number): Promise<{ surum: number } | null> {
+  return db.tek<{ surum: number }>(
+    `UPDATE projeler_apqp SET psw_durumu = $2, guncelleyen_id = $4, guncelleme = now(), surum = surum + 1
+      WHERE proje_id = $1 AND surum = $3 RETURNING surum`,
+    [projeId, durum, surum, kisiId],
+  );
+}
+
+// Sürümü az önce artırılmış (satırı kilitli) kayıtta çağrılır; sürümü yeniden artırmaz.
+export async function apqpDurumYaz(db: Db, projeId: number, durdu: boolean): Promise<void> {
+  await db.sorgu('UPDATE projeler_apqp SET durdu = $2 WHERE proje_id = $1', [projeId, durdu]);
+}
+
+export async function apqpVarMi(db: Db, projeId: number): Promise<boolean> {
+  return (await db.tek<{ v: number }>('SELECT 1 AS v FROM projeler_apqp WHERE proje_id = $1', [projeId])) !== null;
+}
+
+export interface KapiSatiri {
+  id: number; faz: number; karar: 'gec' | 'sartli' | 'dur'; aciklama: string | null; karar_veren_id: number; karar_an: string;
+  yeniden_acan_id: number | null; yeniden_acma_gerekcesi: string | null; yeniden_acma_an: string | null;
+}
+export function kapilar(db: Db, projeId: number): Promise<KapiSatiri[]> {
+  return db.sorgu<KapiSatiri>(
+    `SELECT id, faz, karar, aciklama, karar_veren_id, ${zamanMetni('karar_an')} AS karar_an, yeniden_acan_id, yeniden_acma_gerekcesi,
+            ${zamanMetni('yeniden_acma_an')} AS yeniden_acma_an
+       FROM projeler_apqp_kapi WHERE proje_id = $1 ORDER BY faz, id`,
+    [projeId],
+  );
+}
+
+export async function kapiEkle(
+  db: Db, projeId: number, faz: number, karar: string, aciklama: string | null, kisiId: number,
+): Promise<number> {
+  const satir = await db.tek<{ id: number }>(
+    'INSERT INTO projeler_apqp_kapi (proje_id, faz, karar, aciklama, karar_veren_id) VALUES ($1, $2, $3, $4, $5) RETURNING id',
+    [projeId, faz, karar, aciklama, kisiId],
+  );
+  if (satir === null) throw new Error('Kapı kararı eklenemedi');
+  return satir.id;
+}
+
+export async function kapiSartlariEkle(
+  db: Db, kapiId: number, sartlar: readonly { metin: string; sorumluKisiId: number; sonGun: string }[],
+): Promise<void> {
+  if (sartlar.length === 0) return;
+  await db.sorgu(
+    `INSERT INTO projeler_apqp_kapi_sarti (kapi_id, sira, metin, sorumlu_id, son_gun)
+     SELECT $1, s.sira, s.metin, s.sorumlu, s.son_gun
+       FROM unnest($2::text[], $3::int[], $4::date[]) WITH ORDINALITY AS s (metin, sorumlu, son_gun, sira)`,
+    [kapiId, sartlar.map((s) => s.metin), sartlar.map((s) => s.sorumluKisiId), sartlar.map((s) => s.sonGun)],
+  );
+}
+
+export async function kapiYenidenAc(db: Db, projeId: number, faz: number, gerekce: string, kisiId: number): Promise<KapiSatiri['karar'] | null> {
+  const satir = await db.tek<{ karar: KapiSatiri['karar'] }>(
+    `UPDATE projeler_apqp_kapi SET yeniden_acan_id = $4, yeniden_acma_gerekcesi = $3, yeniden_acma_an = now()
+      WHERE proje_id = $1 AND faz = $2 AND yeniden_acma_an IS NULL RETURNING karar`,
+    [projeId, faz, gerekce, kisiId],
+  );
+  return satir?.karar ?? null;
+}
+
+export interface KapiSartiSatiri { kapi_id: number; sira: number; metin: string; sorumlu_id: number; son_gun: string }
+export function kapiSartlari(db: Db, projeId: number): Promise<KapiSartiSatiri[]> {
+  return db.sorgu<KapiSartiSatiri>(
+    `SELECT s.kapi_id, s.sira, s.metin, s.sorumlu_id, s.son_gun
+       FROM projeler_apqp_kapi_sarti s JOIN projeler_apqp_kapi k ON k.id = s.kapi_id
+      WHERE k.proje_id = $1 ORDER BY s.kapi_id, s.sira`,
+    [projeId],
+  );
+}
+
+export interface PpapOgeSatiri { oge: number; durum: 'bekliyor' | 'tamam' | 'gerekmez'; aciklama: string | null; guncelleyen_id: number; guncelleme: string }
+export function ppapOgeleri(db: Db, projeId: number): Promise<PpapOgeSatiri[]> {
+  return db.sorgu<PpapOgeSatiri>(
+    `SELECT oge, durum, aciklama, guncelleyen_id, ${zamanMetni('guncelleme')} AS guncelleme
+       FROM projeler_apqp_ppap_oge WHERE proje_id = $1 ORDER BY oge`,
+    [projeId],
+  );
+}
+
+export async function ppapOgeYaz(
+  db: Db, projeId: number, oge: number, g: { durum: string; aciklama: string | null }, kisiId: number,
+): Promise<void> {
+  await db.sorgu(
+    `INSERT INTO projeler_apqp_ppap_oge (proje_id, oge, durum, aciklama, guncelleyen_id) VALUES ($1, $2, $3, $4, $5)
+     ON CONFLICT (proje_id, oge) DO UPDATE SET durum = EXCLUDED.durum, aciklama = EXCLUDED.aciklama,
+       guncelleyen_id = EXCLUDED.guncelleyen_id, guncelleme = now()`,
+    [projeId, oge, g.durum, g.aciklama, kisiId],
+  );
+}
+
+// Öğe yazması APQP kaydının sürümünü artırır: iki kişi aynı dosyayı aynı anda yazarsa geç kalan 409 alır.
+export function apqpSurumArtir(db: Db, projeId: number, surum: number, kisiId: number): Promise<{ surum: number } | null> {
+  return db.tek<{ surum: number }>(
+    `UPDATE projeler_apqp SET guncelleyen_id = $3, guncelleme = now(), surum = surum + 1
+      WHERE proje_id = $1 AND surum = $2 RETURNING surum`,
+    [projeId, surum, kisiId],
+  );
+}
