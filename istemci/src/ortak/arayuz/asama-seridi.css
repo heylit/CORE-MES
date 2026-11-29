@@ -1,4 +1,4 @@
-/* Aşama şeridi (AsamaSeridi): biten, sıradaki, duran ve gerekmeyen aşamalar; 768-1199'da aşama sayısına göre üç ya da dört sütun, 768 altında alt alta. */
+/* Aşama şeridi (AsamaSeridi): biten, sıradaki, duran ve gerekmeyen aşamalar; 768-1279'da aşama sayısına göre üç ya da dört sütun, 768 altında alt alta. */
 .tc-asamalar {
   display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); margin: var(--b-3) 0 0; padding: 0; list-style: none;
   border: var(--cizgi-ince) solid var(--edge); border-radius: var(--yari-1); background: var(--panel-solid); overflow: hidden;
@@ -27,8 +27,8 @@
   .tc-asamalar:has(> .tc-asama:nth-child(6)) > .tc-asama:nth-child(3n) { border-right: none; }
   .tc-asamalar:has(> .tc-asama:nth-child(6)) > .tc-asama:nth-child(-n + 3) { border-bottom: var(--cizgi-ince) solid var(--edge); }
 }
-/* Yedi aşamalı şerit 1199'a kadar tek satırda kesilir (1024'te hücre 111 px). */
-@media (min-width: 768px) and (max-width: 1199px) {
+/* Yedi aşamalı şerit 1279'a kadar tek satırda kesilir (1024'te hücre 111 px, 1200'de 128 px). */
+@media (min-width: 768px) and (max-width: 1279px) {
   .tc-asamalar:has(> .tc-asama:nth-child(7)) { grid-auto-flow: row; grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .tc-asamalar:has(> .tc-asama:nth-child(7)) > .tc-asama:nth-child(n) { border-right: var(--cizgi-ince) solid var(--edge); }
   .tc-asamalar:has(> .tc-asama:nth-child(7)) > .tc-asama:nth-child(4n),
