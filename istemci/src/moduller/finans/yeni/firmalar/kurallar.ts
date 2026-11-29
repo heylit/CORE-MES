@@ -7,8 +7,8 @@ import { addDays, gross, real, sum, type FinansMotoru, type Islem } from '../mot
 
 export const FIRMA_TUR_ADI: Record<FirmaTuru, string> = { musteri: 'Müşteri', tedarikci: 'Tedarikçi', ikisi: 'Müşteri ve tedarikçi' };
 export const LOGO_DURUM_ADI = { bekliyor: 'Bekliyor', gonderildi: 'Logo\'ya bağlı', hata: 'Hata' } as const;
-// Cari hesabın tarafı: tedarikçi gider, müşteri ve "ikisi" gelir (prototipteki gibi).
-export const firmaTarafi = (tur: FirmaTuru): 'gelir' | 'gider' => (tur === 'tedarikci' ? 'gider' : 'gelir');
+// Cari hesabın tarafları: müşteri gelir, tedarikçi gider; "ikisi" iki hesabı da açar (satış ve alış ayrı ekstrede, bakiyeler karışmaz).
+export const firmaTaraflari = (tur: FirmaTuru): readonly ('gelir' | 'gider')[] => (tur === 'ikisi' ? ['gelir', 'gider'] : tur === 'tedarikci' ? ['gider'] : ['gelir']);
 
 // Listedeki "Açık alacak" ve "Açık borç": açık belgelerin kalanı, belgenin kuruyla TL.
 export function acikBakiye(V: HazirVeri, firmaId: number, yon: 'gelir' | 'gider'): number {
@@ -29,15 +29,27 @@ export function pasifOnKontrol(V: HazirVeri, firmaId: number): string | null {
 
 export interface EkstreSatiri { no: number; date: string; desc: string; d: number; c: number; o: number; bal: number }
 
+// Motor kısmen kapanan faturayı parçalara böler (b12-d3 dağıtım, b12-m4 mahsup, b12 kalan); ekstrede fatura tek satırdır.
+export const faturaAnahtari = (id: string): string => /^b\d+(?=-[dm]\d+$)/.exec(id)?.[0] ?? id;
+
 // Hesap ekstresi: faturalar borç, tahsilat/ödeme ve çekler alacak; karşılıksız çek borca geri eklenir. Çekle kapanan fatura
 // çek alındığı gün düşer. Sıra tarih, aynı günde önce fatura.
 export function ekstre(motor: FinansMotoru, party: string, side: 'gelir' | 'gider'): EkstreSatiri[] {
   const rows: Omit<EkstreSatiri, 'bal' | 'no'>[] = [];
+  const faturalar = new Map<string, Omit<EkstreSatiri, 'bal' | 'no'>>();
   const dirQ = side === 'gelir' ? 'alinan' : 'verilen';
   for (const t of motor.durum.tx) {
     if (t.party !== party || t.type !== side) continue;
     const adv = t.np && /Avans/.test(t.desc ?? '');
-    if (!adv) rows.push({ date: t.date, desc: (t.desc ?? '') + (t.desc === 'Açılış bakiyesi' ? '' : ` · ${t.cat}`), d: gross(t), c: 0, o: 0 });
+    if (!adv) {
+      const anahtar = faturaAnahtari(t.id), var_ = faturalar.get(anahtar);
+      if (var_) var_.d += gross(t);
+      else {
+        const satir = { date: t.date, desc: (t.desc ?? '') + (t.desc === 'Açılış bakiyesi' ? '' : ` · ${t.cat}`), d: gross(t), c: 0, o: 0 };
+        faturalar.set(anahtar, satir);
+        rows.push(satir);
+      }
+    }
     if (t.status === 'odendi' && t.paidDate) rows.push({ date: t.paidDate, desc: side === 'gelir' ? (adv ? 'Avans tahsilatı' : 'Tahsilat') : (adv ? 'Avans ödemesi' : 'Ödeme'), d: 0, c: gross(t), o: 1 });
   }
   for (const q of motor.durum.cheques) {
@@ -54,6 +66,12 @@ export function ekstre(motor: FinansMotoru, party: string, side: 'gelir' | 'gide
 export const EKSTRE_CSV_BASLIKLARI = ['Tarih', 'Açıklama', 'Borç', 'Alacak', 'Bakiye'] as const;
 export const ekstreCsvSatirlari = (rows: readonly EkstreSatiri[]): (string | number | null)[][] =>
   rows.map((r) => [r.date.split('-').reverse().join('.'), r.desc, r.d ? Math.round(r.d * 100) / 100 : null, r.c ? Math.round(r.c * 100) / 100 : null, Math.round(r.bal * 100) / 100]);
+
+// Risk notu ancak davranış görülünce yazılır: vadesi gelmiş bir faturanın ödemesi, açık gecikme ya da karşılıksız çek. Vadesi
+// gelmemiş faturayı erken ödeyen yeni firmada not 100 puandan "A" çıkar ama ödeme alışkanlığını göstermez.
+export function notIcinGecmisVar(c: { paid: readonly { delay: number; when: string }[]; bounced: number; maxOverdue: number }, bugun: string): boolean {
+  return c.bounced > 0 || c.maxOverdue > 0 || c.paid.some((p) => addDays(p.when, -p.delay) <= bugun);
+}
 
 export interface CariOzet {
   acik: Islem[];

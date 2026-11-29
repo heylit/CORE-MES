@@ -123,10 +123,15 @@ function FinansYeniIci() {
         {...(A && skor !== null ? {
           alt: (
             <span className="tc-fy-skor">
-              <Link to={yeniYol('durum')} title="Finansal sağlık skoru: ayrıntılar için tıklayın">
-                <Rozet ton={skorTonu(skor)}>Sağlık skoru {skor} · {A.grade}</Rozet>
-              </Link>
-              {A.yetersiz && <span title={`Puan ön bilgidir: ${A.yetersizNeden}`}><Rozet ton="uyari">Yetersiz veri</Rozet></span>}
+              {A.yetersiz ? (
+                <Link to={yeniYol('durum')} title={`Puan ön bilgidir (${String(skor)}): ${A.yetersizNeden}. Ayrıntılar için tıklayın.`}>
+                  <Rozet ton="uyari">Sağlık skoru · Yetersiz veri</Rozet>
+                </Link>
+              ) : (
+                <Link to={yeniYol('durum')} title="Finansal sağlık skoru: ayrıntılar için tıklayın">
+                  <Rozet ton={skorTonu(skor)}>Sağlık skoru {skor} · {A.grade}</Rozet>
+                </Link>
+              )}
             </span>
           ),
         } : {})}
