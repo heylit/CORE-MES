@@ -1,4 +1,5 @@
 import { MEDYA_SINIRI } from '../sartnameler/kurallar.ts';
+import { StudyoHatasi } from './kurallar.ts';
 import {
   ciktiBoyutu, cizgiKalinligi, donukBoyut, donusMatrisi, ikiNoktaKutusu, mozaikHucresi, okKanatlari, yaziBoyu, type Aci, type Dikdortgen, type Isaret,
 } from './resim.ts';
@@ -24,7 +25,7 @@ export function resimAc(blob: Blob): Promise<AcikResim> {
     const adres = URL.createObjectURL(blob);
     const r = new Image();
     r.onload = () => { URL.revokeObjectURL(adres); coz({ kaynak: r, en: r.naturalWidth, boy: r.naturalHeight }); };
-    r.onerror = () => { URL.revokeObjectURL(adres); reddet(new Error('Resim açılamadı; PNG, JPEG ya da WebP seçin.')); };
+    r.onerror = () => { URL.revokeObjectURL(adres); reddet(new StudyoHatasi('Resim açılamadı; PNG, JPEG ya da WebP seçin.')); };
     r.src = adres;
   });
 }
@@ -56,8 +57,11 @@ function isaretCiz(c: CanvasRenderingContext2D, i: Isaret, kalin: number, yazi: 
     c.beginPath(); c.moveTo(i.bas.x, i.bas.y); c.lineTo(i.son.x, i.son.y);
     c.moveTo(a.x, a.y); c.lineTo(i.son.x, i.son.y); c.lineTo(b.x, b.y); c.stroke();
   } else if (i.tur === 'daire') {
+    // Yatay ya da dikey sürüklenen daire çizgiye dönmesin: dar kenar geniş kenara eşitlenir.
     const k = ikiNoktaKutusu(i.bas, i.son);
-    c.beginPath(); c.ellipse(k.x + k.en / 2, k.y + k.boy / 2, k.en / 2, k.boy / 2, 0, 0, Math.PI * 2); c.stroke();
+    const en = k.en < kalin * 3 ? k.boy : k.en;
+    const boy = k.boy < kalin * 3 ? k.en : k.boy;
+    c.beginPath(); c.ellipse(k.x + k.en / 2, k.y + k.boy / 2, en / 2, boy / 2, 0, 0, Math.PI * 2); c.stroke();
   } else if (i.tur === 'kutu') {
     const k = ikiNoktaKutusu(i.bas, i.son);
     c.strokeRect(k.x, k.y, k.en, k.boy);
@@ -73,6 +77,17 @@ function isaretCiz(c: CanvasRenderingContext2D, i: Isaret, kalin: number, yazi: 
     c.fillText(i.metin, i.yer.x, i.yer.y);
     c.lineWidth = kalin; c.strokeStyle = g.isaret;
   }
+}
+
+// Ok, daire, kutu, numara ve yazı (mozaik hariç) geçerli dönüşümle çizilir; kalınlık ve yazı boyu resmin boyutuna göre.
+// Video kopyası da aynı işlevle her karede çizilir (3846 dilim 3).
+export function isaretleriCiz(c: CanvasRenderingContext2D, isaretler: readonly Isaret[], boyut: { en: number; boy: number }, g: Gorunus): void {
+  const kalin = cizgiKalinligi(boyut.en, boyut.boy);
+  const yazi = yaziBoyu(boyut.en, boyut.boy);
+  c.lineWidth = kalin; c.lineCap = 'round'; c.lineJoin = 'round';
+  c.strokeStyle = g.isaret; c.fillStyle = g.isaret;
+  c.font = `600 ${String(yazi)}px ${g.yazi}`;
+  for (const i of isaretler) if (i.tur !== 'mozaik') isaretCiz(c, i, kalin, yazi, g);
 }
 
 // alan: döndürülmüş resimde çizilecek bölge (kırpma ya da tamamı). taslak: henüz bırakılmamış sürükleme. kirpCercevesi: yalnız önizlemede.
@@ -92,14 +107,10 @@ export function resmiCiz(
   // Gizleme önce: üstteki ok ve yazı mozaikle bozulmaz.
   for (const i of isaretler) if (i.tur === 'mozaik') mozaikUygula(c, tuval, ikiNoktaKutusu(i.bas, i.son), alan, olcek, mozaikHucresi(tam.en, tam.boy));
   yerlestir();
-  const kalin = cizgiKalinligi(tam.en, tam.boy);
-  const yazi = yaziBoyu(tam.en, tam.boy);
-  c.lineWidth = kalin; c.lineCap = 'round'; c.lineJoin = 'round';
-  c.strokeStyle = g.isaret; c.fillStyle = g.isaret;
-  c.font = `600 ${String(yazi)}px ${g.yazi}`;
-  for (const i of isaretler) if (i.tur !== 'mozaik') isaretCiz(c, i, kalin, yazi, g);
+  isaretleriCiz(c, isaretler, tam, g);
   if (kirpCercevesi !== null) {
     const k = kirpCercevesi;
+    const kalin = cizgiKalinligi(tam.en, tam.boy);
     c.save();
     c.globalAlpha = 0.55; c.fillStyle = g.perde;
     c.beginPath(); c.rect(alan.x, alan.y, alan.en, alan.boy); c.rect(k.x, k.y, k.en, k.boy); c.fill('evenodd');
@@ -118,5 +129,5 @@ export async function tuvaldenDosya(tuval: HTMLCanvasElement): Promise<{ blob: B
   if (png && png.size <= MEDYA_SINIRI.resimBayt) return { blob: png, uzanti: 'png' };
   const jpg = await blobAl(tuval, 'image/jpeg', 0.9);
   if (jpg && jpg.size <= MEDYA_SINIRI.resimBayt) return { blob: jpg, uzanti: 'jpg' };
-  throw new Error('Düzenlenen resim 10 MB sınırını geçiyor; daha küçük bir bölge kırpın.');
+  throw new StudyoHatasi('Düzenlenen resim 10 MB sınırını geçiyor; daha küçük bir bölge kırpın.');
 }

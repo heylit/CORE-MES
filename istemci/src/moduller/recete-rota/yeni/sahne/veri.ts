@@ -1,7 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { GeometriModelListeCevabi, GeometriModelSatiri } from '#paylasilan/sozlesme/geometri.ts';
 import type { TalimatSahneleriCevabi, TalimatSahnesiKaydetGovdesi, UrunRevizyonlariCevabi } from '#paylasilan/sozlesme/rota.ts';
-import { api, ApiHatasi, OTURUM_BITTI } from '../../../../ortak/veri/api.ts';
+import { api, ApiHatasi, hataIletisi, OTURUM_BITTI } from '../../../../ortak/veri/api.ts';
+import { DosyaHatasi } from '../../../belge-merkezi/disari.ts';
+import { StudyoHatasi } from './kurallar.ts';
 import { yeniIstekKimligi } from '../../../../ortak/veri/istek-kimligi.ts';
 import { revizyonEki } from '../sartnameler/veri.ts';
 
@@ -58,3 +60,7 @@ export const useModelDosyasi = (revizyonId: number | null) => useQuery({
   staleTime: Infinity,
   retry: false,
 });
+
+// Stüdyo ve dosya yükleme hatalarının iletisi olduğu gibi; sunucu ve ağ hataları ortak iletiyle (hataIletisi düz Error iletisini göstermez).
+export const studyoHataIletisi = (h: unknown, yedek: string): string =>
+  (h instanceof StudyoHatasi || h instanceof DosyaHatasi ? h.message : hataIletisi(h, yedek));

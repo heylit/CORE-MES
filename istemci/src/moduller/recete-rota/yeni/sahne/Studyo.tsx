@@ -9,11 +9,12 @@ import { dosyaYukle, MontajOynatici as Sahne3B, type SahneDenetimi } from '../..
 import { AdimDuzenleyici } from '../sartnameler/AdimDuzenleyici.tsx';
 import { adimEksikleri, AZAMI_ADIM_MEDYASI, girdiyeCevir, taslagaCevir, type AdimTaslagi } from '../sartnameler/kurallar.ts';
 import { useSablon, useTalimatKomutu, useTalimatlar } from '../sartnameler/veri.ts';
-import type { ParcaKutusu } from './kurallar.ts';
+import { StudyoHatasi, type ParcaKutusu } from './kurallar.ts';
 import { adimlariYenidenSirala, donguSuresi, hareketYaz, kaydedilecekler, kaymaEkle, kaymaOzeti, kaymaYaz, parcaParcaMi, SAHNE_SINIRI, SAHNE_YONLERI, parcaDegistir, sablonHareketiUygula, type Eksen, type SablonUygulamaOzeti, sahneEksigi, sahneOner, tekYoneDon, VARSAYILAN_HAREKET } from './kurallar.ts';
 import { KOMUT_ORNEKLERI, kaymaSonucu, komutCoz, parcaAdlari, secimParcalari } from './komut.ts';
-import { anahtarlar as sahneAnahtarlari, useModelDosyasi, useSahneler, useUrunModelleri } from './veri.ts';
+import { anahtarlar as sahneAnahtarlari, studyoHataIletisi, useModelDosyasi, useSahneler, useUrunModelleri } from './veri.ts';
 import { ResimDuzenleyici } from './ResimDuzenleyici.tsx';
+import { VideoDuzenleyici } from './VideoDuzenleyici.tsx';
 import { medyaEkle, tuvalKaydet, tuvalResmi, videoDesteklenirMi } from './video.ts';
 import './sahne.css';
 
@@ -82,7 +83,7 @@ function StudyoGovdesi({
   const { bildir } = useBildirim();
   const [taslakAdimlari, taslakAdimlariYaz] = useState<AdimTaslagi[]>(() => ilkTalimatAdimlari.map(taslagaCevir));
   const [taslakSurum, taslakSurumYaz] = useState(ilkTaslakSurum);
-  const [sekme, sekmeYaz] = useState<'3b' | 'resim' | 'metin'>('3b');
+  const [sekme, sekmeYaz] = useState<'3b' | 'resim' | 'video' | 'metin'>('3b');
   const [kayitAni, kayitAniYaz] = useState<string | null>(null);
   const [metinUyari, metinUyariYaz] = useState<string | null>(null);
   const talimatSiralari = useMemo(() => taslakAdimlari.map((_, i) => i + 1), [taslakAdimlari]);
@@ -255,7 +256,7 @@ function StudyoGovdesi({
   const medyaKoy = async (blob: Blob, ad: string, tur: 'resim' | 'video'): Promise<string> => {
     const ozet = await dosyaYukle(new Uint8Array(await blob.arrayBuffer()), () => {});
     const r = medyaEkle(taslakAdimlari, adimNo, { ozet, ad, tur, boyut: blob.size });
-    if ('hata' in r) throw new Error(r.hata);
+    if ('hata' in r) throw new StudyoHatasi(r.hata);
     taslakAdimlariYaz(r);
     kirliYaz(true);
     return `${tur === 'resim' ? 'Resim' : 'Video'} ${String(adimNo + 1)}. adıma eklendi (${String(r[adimNo]?.medya.length ?? 0)} / ${String(AZAMI_ADIM_MEDYASI)}); Taslağı kaydet ile kaydedilir.`;
@@ -275,7 +276,7 @@ function StudyoGovdesi({
       const blob = await tuvalKaydet(tuval, donguSuresi(hareket) * 1000);
       videoYaz('yukleme');
       sonucYaz({ tamam: true, ileti: await medyaKoy(blob, `OP${String(opNo)}-adim${String(adimNo + 1)}-3b.mp4`, 'video') });
-    })().catch((h: unknown) => { hataYaz(hataIletisi(h, 'Video eklenemedi.')); }).finally(() => { videoYaz('yok'); });
+    })().catch((h: unknown) => { hataYaz(studyoHataIletisi(h, 'Video eklenemedi.')); }).finally(() => { videoYaz('yok'); });
   };
 
   // 3846: sahnenin o anki görüntüsü (patlatma ve açı dahil) PNG olarak talimat taslağının bu adımına eklenir; video ile aynı yol.
@@ -288,9 +289,22 @@ function StudyoGovdesi({
     (async () => {
       const blob = await tuvalResmi(tuval);
       sonucYaz({ tamam: true, ileti: await medyaKoy(blob, `OP${String(opNo)}-adim${String(adimNo + 1)}-3b.png`, 'resim') });
-    })().catch((h: unknown) => { sonucYaz({ tamam: false, ileti: hataIletisi(h, 'Resim eklenemedi.') }); }).finally(() => { resimYaz('yok'); });
+    })().catch((h: unknown) => { sonucYaz({ tamam: false, ileti: studyoHataIletisi(h, 'Resim eklenemedi.') }); }).finally(() => { resimYaz('yok'); });
   };
 
+  // Düzenleyiciden kopyası eklenen asıl medya taslağın adımından çıkarılır (kayıt Taslağı kaydet ile).
+  const asiliKaldir = (ozet: string) => {
+    taslakAdimlariYaz(taslakAdimlari.map((a, i) => (i === adimNo ? { ...a, medya: a.medya.filter((m) => m.ozet !== ozet) } : a)));
+    kirliYaz(true);
+  };
+  // Video sekmesinin "3B sahneden kaydet" kaynağı: adımın bir turu baştan oynatılıp kaydedilir (Video al ile aynı).
+  const sahneVideosu = (): Promise<Blob> => {
+    const tuval = denetim.current?.tuval;
+    if (tuval === undefined) return Promise.reject(new Error('Model açılınca video kaydedilir.'));
+    oynuyorYaz(true);
+    yenidenYaz((n) => n + 1);
+    return tuvalKaydet(tuval, donguSuresi(hareket) * 1000);
+  };
   const sahneResmi = (): Promise<Blob> => {
     const tuval = denetim.current?.tuval;
     return tuval === undefined ? Promise.reject(new Error('Model açılınca resim alınır.')) : tuvalResmi(tuval);
@@ -380,6 +394,9 @@ function StudyoGovdesi({
         <button type="button" role="tab" id="tc-sh-sekme-resim" aria-controls="tc-sh-bolum-resim" aria-selected={sekme === 'resim'} onClick={() => { sekmeYaz('resim'); }}>
           <Simge ad="camera" boyut="k" />Resim
         </button>
+        <button type="button" role="tab" id="tc-sh-sekme-video" aria-controls="tc-sh-bolum-video" aria-selected={sekme === 'video'} onClick={() => { sekmeYaz('video'); }}>
+          <Simge ad="play" boyut="k" />Video
+        </button>
         <button type="button" role="tab" id="tc-sh-sekme-metin" aria-controls="tc-sh-bolum-metin" aria-selected={sekme === 'metin'} onClick={() => { sekmeYaz('metin'); }}>
           <Simge ad="edit" boyut="k" />Metin<span className="tc-sh-uzun"> ve kontrol</span>{metinEksikleri.length > 0 ? ' (eksik var)' : ''}
         </button>
@@ -390,7 +407,15 @@ function StudyoGovdesi({
           <ResimDuzenleyici adimlar={taslakAdimlari} adimNo={adimNo} adimSec={(i) => { const s = talimatSiralari[i]; if (s !== undefined) aktifYaz(s); }} kapali={!yazabilir}
             sahneResmi={resimNedeni === null ? sahneResmi : null} sahneNedeni={resimNedeni}
             ekle={(blob, ad) => medyaKoy(blob, ad, 'resim')}
-            asiliKaldir={(ozet) => { taslakAdimlariYaz(taslakAdimlari.map((a, i) => (i === adimNo ? { ...a, medya: a.medya.filter((m) => m.ozet !== ozet) } : a))); kirliYaz(true); }} />
+            asiliKaldir={asiliKaldir} />
+        </div>
+      )}
+
+      {sekme === 'video' && (
+        <div className="tc-sh-metin" role="tabpanel" id="tc-sh-bolum-video" aria-labelledby="tc-sh-sekme-video">
+          <VideoDuzenleyici adimlar={taslakAdimlari} adimNo={adimNo} adimSec={(i) => { const s = talimatSiralari[i]; if (s !== undefined) aktifYaz(s); }} kapali={!yazabilir}
+            sahneVideosu={videoNedeni === null ? sahneVideosu : null} sahneNedeni={videoNedeni}
+            ekle={(blob, ad) => medyaKoy(blob, ad, 'video')} asiliKaldir={asiliKaldir} />
         </div>
       )}
 

@@ -24,12 +24,21 @@ vi.mock('./resim-tuval.ts', () => ({
   gorunusOku: () => ({ isaret: 'a', zemin: 'b', perde: 'c', yazi: 'd' }),
   resimAc: () => Promise.resolve({ kaynak: {}, en: 1000, boy: 800 }),
   resmiCiz: () => {},
+  isaretleriCiz: () => {},
   // jsdom Blob'unda arrayBuffer yok; yükleme baytları okur.
   tuvaldenDosya: () => Promise.resolve({ blob: Object.assign(new Blob(['x'], { type: 'image/png' }), { arrayBuffer: () => Promise.resolve(new ArrayBuffer(1)) }), uzanti: 'png' }),
 }));
+// 3846 dilim 3: tarayıcı videosu ve MediaRecorder testte yoktur; video bilgisi ve kopya kaydı sahte, destek varsayılan kapalı.
+const video = vi.hoisted(() => ({ destek: false }));
+vi.mock('./video.ts', async (asil) => ({
+  ...(await asil<object>()),
+  videoDesteklenirMi: () => video.destek,
+  videoBilgisi: () => Promise.resolve({ sure: 24, en: 1280, boy: 720 }),
+  kesimiKaydet: () => ({ iptal: () => {}, sonuc: Promise.resolve(Object.assign(new Blob(['x'], { type: 'video/mp4' }), { arrayBuffer: () => Promise.resolve(new ArrayBuffer(1)) })) }),
+}));
 vi.mock('../../../belge-merkezi/dosya-aktarimi.ts', async (asil) => ({ ...(await asil<object>()), dosyaYukle: () => Promise.resolve('b'.repeat(64)) }));
 
-afterEach(() => { cleanup(); vi.unstubAllGlobals(); try { localStorage.clear(); } catch { /* test ortamında depo yoksa */ } });
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.restoreAllMocks(); video.destek = false; try { localStorage.clear(); } catch { /* test ortamında depo yoksa */ } });
 
 // Uydurma veri (ORN-): yayında 2. sürüm iki adım; ürünün tek 3B modeli; 2. sürümün kayıtlı sahnesi (1. adımda 2. parça girer).
 const kisi = { id: 1, ad: 'Deneme 1' };
@@ -129,6 +138,52 @@ describe('3B adım stüdyosu (3209 a, A Adım şeridi)', () => {
     fireEvent.click(within(pencere).getByRole('button', { name: 'Taslağı kaydet' }));
     await waitFor(() => { expect(yazilan).toHaveLength(1); });
     expect((yazilan[0] as { adimlar: { medya: unknown[] }[] }).adimlar[0]?.medya).toEqual([{ ozet: 'b'.repeat(64), ad: 'ORN-foto-duzenli.png' }]);
+  });
+
+  it('Video sekmesi açılır; model tuvali yokken 3B kaynağı nedeniyle kapalı (3846 dilim 3)', async () => {
+    kur(YAZAN);
+    const pencere = await studyoAc('3B adım stüdyosu');
+    fireEvent.click(await within(pencere).findByRole('tab', { name: /Video/ }));
+    expect(within(pencere).getByRole('tabpanel', { name: /Video/ })).toBeTruthy();
+    expect((within(pencere).getByRole('button', { name: /3B sahneden kaydet/ }) as HTMLButtonElement).disabled).toBe(true);
+    expect(within(pencere).getByText(/^3B sahneden kaydet: /)).toBeTruthy();
+    expect((within(pencere).getByRole('button', { name: /Kopyayı adıma ekle/ }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it('kesilen kopya eklenince asıl video adımdan kaldırılır; adımdaki öteki medya kalır ve kaldırma kaydı açar (3846 dilim 3)', async () => {
+    video.destek = true;
+    vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: () => 'blob:orn', revokeObjectURL: () => {} }));
+    Object.defineProperty(HTMLMediaElement.prototype, 'play', { configurable: true, value: () => Promise.resolve() });
+    Object.defineProperty(HTMLMediaElement.prototype, 'pause', { configurable: true, value: () => {} });
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
+    const asilVideo = { ozet: 'c'.repeat(64), ad: 'ORN-mil.mp4', tur: 'video' as const, boyut: 100 };
+    const baska = { ozet: 'd'.repeat(64), ad: 'ORN-pim.png', tur: 'resim' as const, boyut: 100 };
+    const ilk = TALIMAT.surumler[0]!;
+    const yazilan = kur(YAZAN, { talimat: { ...TALIMAT, surumler: [{ ...ilk, adimlar: [{ ...ilk.adimlar[0]!, medya: [asilVideo, baska] }, ilk.adimlar[1]!] }] } });
+    const pencere = await studyoAc('3B adım stüdyosu');
+    fireEvent.click(await within(pencere).findByRole('tab', { name: /Video/ }));
+    vi.stubGlobal('fetch', ((f: typeof fetch) => (adres: string, o?: RequestInit) => (adres.includes('talimat-medyasi')
+      ? Promise.resolve(new Response(new Blob(['x'], { type: 'video/mp4' }))) : f(adres, o)))(globalThis.fetch));
+    fireEvent.click(within(pencere).getByRole('button', { name: /ORN-mil\.mp4/ }));
+    const zaman = await within(pencere).findByRole('slider');
+    fireEvent.change(zaman, { target: { value: '2' } });
+    fireEvent.click(within(pencere).getByRole('button', { name: /Başlangıç burası/ }));
+    fireEvent.click(within(pencere).getByRole('button', { name: /Kopyayı adıma ekle/ }));
+    const kaldir = await within(pencere).findByRole('button', { name: /Asıl videoyu adımdan kaldır/ });
+    const kaydet = within(pencere).getByRole('button', { name: 'Taslağı kaydet' }) as HTMLButtonElement;
+    const medyasi = (g: unknown) => (g as { adimlar: { medya: { ozet: string; ad: string }[] }[] }).adimlar[0]?.medya;
+    const kopya = { ozet: 'b'.repeat(64), ad: 'ORN-mil-kesik.mp4' };
+    fireEvent.click(kaydet);
+    await waitFor(() => { expect(yazilan).toHaveLength(1); });
+    expect(medyasi(yazilan[0])).toEqual([{ ozet: asilVideo.ozet, ad: asilVideo.ad }, { ozet: baska.ozet, ad: baska.ad }, kopya]);
+    await waitFor(() => { expect(kaydet.disabled).toBe(true); });
+    fireEvent.click(kaldir);
+    expect(within(pencere).getByText(/ORN-mil\.mp4 adımdan kaldırıldı/)).toBeTruthy();
+    expect(kaydet.disabled).toBe(false);
+    fireEvent.click(kaydet);
+    await waitFor(() => { expect(yazilan).toHaveLength(2); });
+    expect(medyasi(yazilan[1])).toEqual([{ ozet: baska.ozet, ad: baska.ad }, kopya]);
+    expect((yazilan[1] as { adimlar: { medya: unknown[] }[] }).adimlar[1]?.medya).toEqual([]);
   });
 
   it('parçayı çıkarınca hareketsiz kalan taslak sahnesiz kaydedilir (3846 1b)', async () => {

@@ -94,6 +94,8 @@
   .tc-sh-kart-yeri { flex-basis: calc(var(--b-6) * 4.5); }
   .tc-sh-sekmeler button { padding-inline: var(--b-2); }
   .tc-sh-uzun { display: none; }
+  .tc-sh-sekmeler { flex-wrap: wrap; }
+  .tc-rs .tc-sh-duzen { display: none; }
   /* Telefonda kaynak ve araç satırları tek satır kayar: tuval ilk görüntüde kalır. */
   .tc-rs .tc-rs-kaynaklar, .tc-rs .tc-rs-araclar { flex-wrap: nowrap; overflow-x: auto; }
   .tc-rs .tc-rs-kaynaklar > *, .tc-rs .tc-rs-araclar .tc-dugme { flex: 0 0 auto; }
@@ -121,3 +123,16 @@
   border-radius: var(--yari-1); background: var(--sahne-arka); touch-action: none; cursor: crosshair;
 }
 .tc-rs-tuval:focus-visible { outline: var(--cizgi) solid var(--hazard); outline-offset: var(--cizgi); }
+/* 3846 dilim 3: talimat videosu düzenleyicisi. İşaret örtüsü videoyla aynı kutuda ve aynı sığdırmayla durur. */
+.tc-rv-oynatici { position: relative; min-inline-size: 0; border-radius: var(--yari-1); overflow: hidden; background: var(--sahne-arka); }
+.tc-rv-oynatici video { display: block; inline-size: 100%; block-size: auto; max-block-size: var(--ekran-boy-40); object-fit: contain; }
+.tc-rv-ortu { position: absolute; inset: 0; inline-size: 100%; block-size: 100%; object-fit: contain; touch-action: none; cursor: crosshair; }
+.tc-rv-ortu:focus-visible { outline: var(--cizgi) solid var(--hazard); outline-offset: calc(var(--cizgi) * -1); }
+.tc-rv-isaretler { display: grid; gap: var(--b-1); margin: 0; padding: 0; list-style: none; }
+.tc-rv-isaretler li { display: flex; align-items: center; gap: var(--b-2); }
+.tc-rv-isaret {
+  flex: 1 1 auto; min-block-size: var(--dugme-boy); padding-inline: var(--b-2); text-align: start;
+  border: var(--cizgi-ince) solid var(--edge); border-radius: var(--yari-1); background: var(--panel2); color: var(--ink); font: inherit; cursor: pointer;
+}
+.tc-rv-isaret:focus-visible { outline: var(--cizgi) solid var(--hazard); outline-offset: var(--cizgi); }
+@media (pointer: coarse) { .tc-rv-isaret { min-block-size: var(--dokunma); } }

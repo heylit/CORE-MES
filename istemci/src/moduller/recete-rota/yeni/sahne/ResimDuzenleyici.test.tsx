@@ -84,6 +84,13 @@ describe('talimat resmi düzenleyicisi (3846 dilim 2)', () => {
     expect(adimSec).toHaveBeenCalledWith(0);
   });
 
+  it('adımdaki resim sunucudan okunamazsa nedeni olduğu gibi yazılır', async () => {
+    vi.stubGlobal('fetch', vi.fn(() => Promise.resolve({ ok: false, blob: () => Promise.reject(new Error('yok')) })));
+    ac({ adimNo: 1 });
+    fireEvent.click(screen.getByRole('button', { name: /ORN-kapak.png/ }));
+    expect(await screen.findByText('Resim sunucudan okunamadı; yeni yüklendiyse önce Taslağı kaydet.')).toBeTruthy();
+  });
+
   it('adımdaki resimden kopya eklenince asıl resmi adımdan kaldırmak önerilir (Risk N1)', async () => {
     vi.stubGlobal('fetch', vi.fn(() => Promise.resolve({ ok: true, blob: () => Promise.resolve(new Blob(['x'])) })));
     const { ekle, asiliKaldir } = ac({ adimNo: 1 });
