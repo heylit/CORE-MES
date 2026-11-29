@@ -1128,6 +1128,14 @@ export async function kararSayaclari(db: Db, idler: readonly number[]): Promise<
   return sonuc;
 }
 
+// 3894: adımın terminalde sayılan sağlamı (karar bekleyen dahil, düzeltmeler düşülmüş); sayımı olmayan adım 0 ile gelir.
+export async function adimSaglamlari(db: Db, isEmriIdleri: readonly number[]): Promise<Map<number, number>> {
+  const sonuc = new Map<number, number>(isEmriIdleri.map((id) => [id, 0]));
+  if (isEmriIdleri.length === 0) return sonuc;
+  for (const x of await sorgular.adimSayaclariGetir(db, isEmriIdleri)) sonuc.set(x.isEmriId, x.saglam + x.kararBekliyor);
+  return sonuc;
+}
+
 export interface AdimKararSayaci { isEmriId: number | null; opNo: number | null; kararBekliyor: number; red: number }
 export async function adimKararSayaclari(db: Db, idler: readonly number[]): Promise<Map<number, AdimKararSayaci[]>> {
   const sonuc = new Map<number, AdimKararSayaci[]>(idler.map((id) => [id, []]));

@@ -3309,6 +3309,14 @@ export function sayimKaynagiAlaniniEkle(govde: Record<string, unknown>, smartes:
   return { ...govde, tmi: { ...tmi, ...(smartes ? { sayimKaynagi: 'smartes', uretimKaynagi: 'smartes' } : {}), ...(smartesMakineleri.length > 0 ? { smartesMakineleri: [...smartesMakineleri] } : {}) } };
 }
 
+// 3894: adımın sunucudaki sağlam sayımı (karar bekleyen dahil) paketin `tmi.saglam` alanına yazılır; terminal açılışta yerel sonucu
+// bundan aşağıda kalmaz (cihaz değişti, yerel kayıt gitmeden sayfa kapandı). Alan gelmezse ekran yalnız yerel sonucu kullanır.
+export function saglamAlaniniEkle(govde: Record<string, unknown>, saglam: number | null | undefined): Record<string, unknown> {
+  if (typeof saglam !== 'number' || !Number.isSafeInteger(saglam) || saglam < 0) return govde;
+  const tmi = kayitMi(govde['tmi']) ? govde['tmi'] : {};
+  return { ...govde, tmi: { ...tmi, saglam } };
+}
+
 // 1188: adımda girilen hatalı parçaların toplamı (uretim-emirleri `hataliAdet`) paketin `tmi.hatali` alanına yazılır; terminal bunu hurda
 // yerine gösterir. Sıfır gerçek sıfırdır ve yazılır; alan gelmezse (eski veri) yazılmaz, ekran sayıyı bilmiyor sayar.
 export function hataliAlaniniEkle(govde: Record<string, unknown>, hataliAdet: number | null | undefined): Record<string, unknown> {

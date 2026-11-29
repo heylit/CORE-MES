@@ -2058,7 +2058,7 @@ describe('arkon sayım ve olayları CORE üretim emrine yansır (gerçek Postgre
     // İstasyon talaşlı ve emrin CNC kurulumunda onayı yok: hazırlık uyarısı (kilit değil). Adımın ilk parça seçimi varsayılan (her kurulumda): TMI ilk parça kapısı var.
     const planSaati = (p1['tmi'] as { planSaati?: unknown }).planSaati;
     assert.ok(planSaati, 'canlı plandaki işin plan saati');
-    assert.deepEqual(p1['tmi'], { emirId: r.emirId, isEmriId: ie1, opNo: 10, plan: { canli: true, sira: 1, eslesiyor: true, kaynak: await makinesi(ie1!), zorunlu: false }, hazirlik: 'yok', ilkParcaGerekli: true, fasonDonusu: false, planSaati, hatali: 0, yer: await makinesi(ie1!) });
+    assert.deepEqual(p1['tmi'], { emirId: r.emirId, isEmriId: ie1, opNo: 10, plan: { canli: true, sira: 1, eslesiyor: true, kaynak: await makinesi(ie1!), zorunlu: false }, hazirlik: 'yok', ilkParcaGerekli: true, fasonDonusu: false, planSaati, hatali: 0, saglam: 0, yer: await makinesi(ie1!) });
     assert.deepEqual(tmiPlani(p3), { canli: true, sira: 2, eslesiyor: true, kaynak: await makinesi(ie1!), zorunlu: false }, 'aynı makinede ikinci iş');
     const tek = await paketOku(ieKimligi(ie2!));
     assert.deepEqual(tek?.govde, p2);
@@ -2662,13 +2662,19 @@ describe('arkon sayım ve olayları CORE üretim emrine yansır (gerçek Postgre
     const eksi = async (ie: number) => ((await paketOku(ieKimligi(ie)))?.govde['tmi'] as { eksi?: number } | undefined)?.eksi;
     assert.equal(await eksi(ie2!), 2);
     assert.equal(await eksi(ie1!), undefined);
+    // 3894: paket adımın sunucudaki sağlamını taşır (karar bekleyen dahil); terminal açılışta sayacı bundan aşağıda tutmaz.
+    const saglam = async (ie: number) => ((await paketOku(ieKimligi(ie)))?.govde['tmi'] as { saglam?: number } | undefined)?.saglam;
+    assert.equal(await saglam(ie2!), 2);
+    assert.equal(await saglam(ie1!), 0, 'sayımı olmayan adımda sıfır gerçek sıfırdır');
     // İlk adım kendi paketiyle başlar ve sayar; ikinci adım ilk adım bitmeden bitmez (649 a).
     for (const [tur, satir] of [['events', ieOlay(ie1!, 'running', { machine: r.ilk })], ['counts', ieSayim(ie1!, 'good', 3, { machine: r.ilk })]] as const) {
       assert.equal((await ekle(operator, tur, satir)).durum, 200);
       assert.equal((await yansima(satir.cid))?.sonuc, 'yazildi', JSON.stringify(await yansima(satir.cid)));
     }
+    assert.equal(await saglam(ie1!), 3, 'ilk parça kararı beklenirken sayılan parça da sayaçtadır');
     await ilkParcaOnay(r.emirId);
     assert.equal(await eksi(ie2!), undefined, 'önceki adım teslim edince eksi bakiye kapanır');
+    assert.equal(await saglam(ie1!), 3, 'karar sağlamı değiştirmez');
     // İki açık adım: ilk adımın paketiyle duraklatma yalnız o adımı duraklatır, ikinci adım sürer; devam yine kendi adımına gider.
     const durak = ieOlay(ie1!, 'paused', { machine: r.ilk });
     assert.equal((await ekle(operator, 'events', durak)).durum, 200);

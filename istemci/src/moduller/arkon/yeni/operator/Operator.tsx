@@ -443,10 +443,17 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
     if (once) clearTimeout(once.t);
     b.set(anahtar, { t: setTimeout(() => { b.delete(anahtar); yap(); }, ms), yap });
   });
-  useEffect(() => () => {
-    const b = bekleyenKayit.current;
-    for (const x of b.values()) { clearTimeout(x.t); x.yap(); }
-    b.clear();
+  // 3894: sekme kapanırken ya da arka plana geçerken de gider; bekleyen kayıt sayfayla birlikte kaybolmasın.
+  useEffect(() => {
+    const bosalt = () => {
+      const b = bekleyenKayit.current;
+      for (const x of b.values()) { clearTimeout(x.t); x.yap(); }
+      b.clear();
+    };
+    const gizlenince = () => { if (document.visibilityState === 'hidden') bosalt(); };
+    window.addEventListener('pagehide', bosalt);
+    document.addEventListener('visibilitychange', gizlenince);
+    return () => { window.removeEventListener('pagehide', bosalt); document.removeEventListener('visibilitychange', gizlenince); bosalt(); };
   }, []);
   const kayitIzi = useRef(new Map<string, string>());
   const izOf = (x: Is) => JSON.stringify([x.state, x.good, x.scrap, x.acks || {}, x.toolsAt || {}, x.sr || {}, x.kart ?? null]);
