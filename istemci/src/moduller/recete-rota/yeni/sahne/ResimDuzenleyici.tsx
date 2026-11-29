@@ -225,7 +225,7 @@ export function ResimDuzenleyici({ adimlar, adimNo, adimSec, kapali, sahneResmi,
       <p className={ileti?.tamam === false ? 'tc-sh-hata' : 'tc-sh-not'} role="status">{ileti?.ileti ?? ''}</p>
       {asil !== null && adim?.medya.some((m) => m.ozet === asil.ozet) === true && (
         <div className="tc-rs-secenek">
-          <span className="tc-sh-not">{`Asıl resim (${asil.ad}) adımda duruyor; gizlemek için düzenlediyseniz kaldırın.`}</span>
+          <span className="tc-sh-not">{`Asıl resim (${asil.ad}) adımda duruyor; gizlemek için düzenlediyseniz kaldırın. Yayındaki sürüm onu yeni sürüm yayınlanana kadar gösterir.`}</span>
           <Dugme simge="trash" onClick={() => { asiliKaldir(asil.ozet); asilYaz(null); iletiYaz({ tamam: true, ileti: `${asil.ad} adımdan kaldırıldı; Taslağı kaydet ile kaydedilir.` }); }}>Asıl resmi adımdan kaldır</Dugme>
         </div>
       )}

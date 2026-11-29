@@ -95,8 +95,8 @@
   .tc-sh-sekmeler button { padding-inline: var(--b-2); }
   .tc-sh-uzun { display: none; }
   /* Telefonda kaynak ve araç satırları tek satır kayar: tuval ilk görüntüde kalır. */
-  .tc-rs-kaynaklar, .tc-rs-araclar { flex-wrap: nowrap; overflow-x: auto; }
-  .tc-rs-kaynaklar > *, .tc-rs-araclar .tc-dugme { flex: 0 0 auto; }
+  .tc-rs .tc-rs-kaynaklar, .tc-rs .tc-rs-araclar { flex-wrap: nowrap; overflow-x: auto; }
+  .tc-rs .tc-rs-kaynaklar > *, .tc-rs .tc-rs-araclar .tc-dugme { flex: 0 0 auto; }
 }
 /* 3846 dilim 2: talimat resmi düzenleyicisi. Tuval renkleri buradaki değişkenlerden okunur (resim-tuval.ts gorunusOku). */
 .tc-rs {
