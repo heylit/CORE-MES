@@ -194,7 +194,7 @@ export const ROL_MATRISI = {
   mudur: {
     ad: 'Müdür',
     islemler: [
-      'finans.onay',
+      'finans.onay', 'uretim-emirleri.kartsiz-baslat',
       'sayfa.toplantilar', 'toplantilar.yaz', 'toplantilar.oku',
       'arkon.amir', 'arkon.yansima-oku', 'arkon.yansima-yeniden', 'belge-merkezi.oku', 'cnc-kurulum.oku', 'cnc-kurulum.takim-degistir',
       'cnc-kurulum.yaz', 'denetim-hazirlik.oku', 'denetim-hazirlik.yaz', 'denetim.oku', 'durus-nedenleri.yaz', 'etiket-merkezi.bas',
