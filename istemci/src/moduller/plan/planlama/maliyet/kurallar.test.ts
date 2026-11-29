@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   beklemeHesabi, bitenAdimMaliyeti, birimMaliyet, calisilir, katkiPayi, fasonDurumu, genelGiderOrani, fasonIsleri, genelGiderHesabi, isTanimlari, maliyetBaglami, malzemeler, malzemeTutari, mesaiAtamasi,
-  mesaiBedeli, mesaiSistemi, planMaliyeti, sayiGirdisi, siparisMaliyeti, sonrakiKimlik, sureSapmasi, takvimKur, talasKredisi, kisaTl,
+  mesaiBedeli, mesaiSistemi, normalVardiyadaMi, planMaliyeti, sayiGirdisi, siparisMaliyeti, sonrakiKimlik, sureSapmasi, takvimKur, talasKredisi, kisaTl,
 } from './kurallar.ts';
 import { mesaiTutari } from './kurallar.ts';
 import { ornekCalisma } from './test-verisi.ts';
@@ -302,4 +302,32 @@ const MESAI_ORNEKLERI: [string, Parameters<typeof mesaiTutari>[0], number | null
 ];
 describe('mesaiTutari (2653 ortak örnekler)', () => {
   it.each(MESAI_ORNEKLERI)('%s', (_ad, girdi, beklenen) => { expect(mesaiTutari(girdi)).toBe(beklenen); });
+});
+
+describe('ek mesai normal vardiyaya yazılmaz (3920)', () => {
+  // 2026-01-05 pazartesidir; V1 hafta içi açık, V2 hiçbir gün açık değil.
+  const kur = (kapali: string[] = []) => {
+    const c = ornekCalisma({ D: {
+      vardiyalar: [{ id: 'V1', bas: '08:00', bit: '16:00', molalar: [] }, { id: 'V2', bas: '16:00', bit: '00:00', molalar: [] }],
+      tezgahlar: [{ id: 'T1', grup: 'TORNA', vardiyalar: ['V1'] }, { id: 'kisi-7', ad: 'ORN-Operatör 1', grup: 'kisi-7', vardiyalar: ['V1'] }],
+      tatiller: ['2026-01-07'],
+    } });
+    c.kapali = kapali;
+    return c;
+  };
+  it('kişinin el tezgâhı kendi vardiyasında çalışır; açık olmayan vardiya, tatil ve hafta sonu ek mesaidir', () => {
+    expect(normalVardiyadaMi(kur(), 'kisi-7', 1, 'V1')).toBe(true);
+    expect(normalVardiyadaMi(kur(), 'kisi-7', 1, 'V2')).toBe(false);
+    expect(normalVardiyadaMi(kur(), 'kisi-7', 2, 'V1')).toBe(false);
+    expect(normalVardiyadaMi(kur(), 'kisi-7', 5, 'V1')).toBe(false);
+  });
+  it('makine kendi vardiyası kısıtı kapalıyken günün açık vardiyalarında çalışır; tanımsız tezgâh false', () => {
+    expect(normalVardiyadaMi(kur(['tvardiya']), 'T1', 0, 'V1')).toBe(true);
+    expect(normalVardiyadaMi(kur(), 'T9', 0, 'V1')).toBe(false);
+  });
+  it('Risk R1: tatil kısıtı kapalıyken tatil, çalışma günü kısıtı kapalıyken hafta sonu normal gündür', () => {
+    expect(normalVardiyadaMi(kur(['tatil']), 'T1', 2, 'V1')).toBe(true);
+    expect(normalVardiyadaMi(kur(['calismaGunu']), 'T1', 5, 'V1')).toBe(true);
+    expect(normalVardiyadaMi(kur(['calismaGunu']), 'T1', 5, 'V2')).toBe(false);
+  });
 });

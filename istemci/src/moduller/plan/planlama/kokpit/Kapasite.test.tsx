@@ -129,6 +129,8 @@ describe('Kokpit ek mesai (3282 2a-2)', () => {
     const { rerender } = render(ciz(c));
     return { t, yazilan, yenile: (l: unknown[]) => { rerender(ciz({ ...c, ekMesai: l } as unknown as PlanlamaCalismasi)); }, panel: screen.getByRole('complementary', { name: 'Duruş ve mesai' }) };
   }
+  // 3920: ek mesai tezgâhın normal vardiyasına yazılmaz; örnekte salı iki vardiya da açıktır, tezgâhın kendi vardiyası ek mesaiyi kapalı vardiyaya bırakır.
+  const kendiVardiyasi = (v: string) => (c: PlanlamaCalismasi) => { c.D.tezgahlar = c.D.tezgahlar.map((t) => (t.id === '1' ? { ...t, vardiyalar: [v] } : t)); };
   const form = (panel: HTMLElement) => within(panel).getByRole('form', { name: 'Ek mesai ekle' });
   const secenekler = (panel: HTMLElement) => within(form(panel)).getAllByRole('option').filter((o) => o.parentElement?.id === 'tc-pyq-mesai-kisi').map((o) => o.textContent);
 
@@ -142,7 +144,7 @@ describe('Kokpit ek mesai (3282 2a-2)', () => {
   });
 
   it('ekle taslağa operatörlü ek mesai yazar, etkisini gösterir; Uygula sonrası odak yeni satırda', async () => {
-    const { t, yazilan, panel, yenile } = kurMesai();
+    const { t, yazilan, panel, yenile } = kurMesai([], true, kendiVardiyasi('1'));
     fireEvent.change(within(form(panel)).getByLabelText('Vardiya'), { target: { value: '2' } });
     fireEvent.change(within(form(panel)).getByLabelText('Operatör'), { target: { value: '4' } });
     fireEvent.click(within(panel).getByRole('button', { name: 'Ek mesai ekle, etkisini gör' }));
@@ -157,7 +159,7 @@ describe('Kokpit ek mesai (3282 2a-2)', () => {
   });
 
   it('satır adıyla silinir; bütçe dolunca ve aynı satır varken ekle kapalı, nedeni yazılı', async () => {
-    const { yazilan, panel } = kurMesai([{ m: '1', gun: 2, vardiya: '1' }]);
+    const { yazilan, panel } = kurMesai([{ m: '1', gun: 2, vardiya: '1' }], true, kendiVardiyasi('2'));
     expect(within(panel).getAllByRole('listitem').map((x) => x.textContent)).toEqual(['21.10 Çar 08:00–16:00 · operatör seçilmedi']);
     expect(within(panel).getByText('Bu hafta ek mesai: 7.5 / 8 saat.')).toBeTruthy();
     const ekle = within(panel).getByRole('button', { name: 'Ek mesai ekle, etkisini gör' });
@@ -169,12 +171,22 @@ describe('Kokpit ek mesai (3282 2a-2)', () => {
   });
 
   it('uygun operatör yoksa ekle kapalı ve nedeni yazılı; geçmiş gün eklenmez', () => {
-    const { panel } = kurMesai([], true, (c) => { c.D.personel = c.D.personel!.filter((p) => p.id === '4'); Object.assign(c, { param: { ...c.param, mesaiHafta: 0 } }); });
+    const { panel } = kurMesai([], true, (c) => { kendiVardiyasi('2')(c); c.D.personel = c.D.personel!.filter((p) => p.id === '4'); Object.assign(c, { param: { ...c.param, mesaiHafta: 0 } }); });
     expect(within(panel).getByText('Uygun operatör yok: ek vardiya operatörün kendi vardiyasıyla çakışıyor.')).toBeTruthy();
     expect(within(panel).getByRole('button', { name: 'Ek mesai ekle, etkisini gör' })).toHaveProperty('disabled', true);
     expect(within(panel).getByText('Bu hafta ek mesai: 0 saat (bütçe sınırsız).')).toBeTruthy();
     fireEvent.change(within(form(panel)).getByLabelText('Gün'), { target: { value: '2026-10-18' } });
     expect(within(panel).getByText('Geçmiş güne ek mesai eklenemez.')).toBeTruthy();
+  });
+
+  it('3920 (Test1 T1): tezgâhın o gün çalıştığı vardiyaya ek mesai eklenmez, nedeni yazılı; kapalı vardiya açılır', () => {
+    const { panel } = kurMesai([], true, kendiVardiyasi('1'));
+    const ekle = () => within(panel).getByRole('button', { name: 'Ek mesai ekle, etkisini gör' });
+    expect(within(panel).getByText('Tezgâh o gün bu vardiyada zaten çalışıyor; ek mesai yalnız kapalı vardiyaya açılır.')).toBeTruthy();
+    expect(ekle()).toHaveProperty('disabled', true);
+    fireEvent.change(within(form(panel)).getByLabelText('Vardiya'), { target: { value: '2' } });
+    expect(within(panel).queryByText('Tezgâh o gün bu vardiyada zaten çalışıyor; ek mesai yalnız kapalı vardiyaya açılır.')).toBeNull();
+    expect(ekle()).toHaveProperty('disabled', false);
   });
 
   it('yazamayan kişi ek mesaiyi görür, ekleyemez ve silemez', () => {

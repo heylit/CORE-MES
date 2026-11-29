@@ -485,6 +485,14 @@ describe('3282 2a-2: ek mesai komutu', () => {
   const mesai = (tezgah: string, gun: number, vardiya: string, personel: string | null = null): TaslakKomutu => ({ tur: 'ek-mesai', tezgah, gun, vardiya, personel });
   const hata = (x: ReturnType<typeof ekMesaiUygula>) => ('hata' in x ? x.hata.ileti : null);
 
+  test('3920 (Test1 T1): kokpitin taslak yolu da tezgâhın normal vardiyasına ek mesai yazmaz; kapalı vardiya ve hafta sonu açık; gevşetme izlenir', () => {
+    // 1. gün salıdır, V1 hafta içi açık; 5. gün cumartesi.
+    assert.equal(hata(ekMesaiUygula(c(), { tezgah: 'T1', gun: 1, vardiya: 'V1', personel: null }, kisi)), 'Tezgâh o gün bu vardiyada zaten çalışıyor; ek mesai yalnız kapalı vardiyaya açılır.');
+    assert.ok('deger' in ekMesaiUygula(c(), { tezgah: 'T1', gun: 1, vardiya: 'V2', personel: null }, kisi));
+    assert.ok('deger' in ekMesaiUygula(c(), { tezgah: 'T1', gun: 5, vardiya: 'V1', personel: null }, kisi));
+    assert.equal(hata(ekMesaiUygula(c([], { kapali: ['calismaGunu'] }), { tezgah: 'T1', gun: 5, vardiya: 'V1', personel: null }, kisi)), 'Tezgâh o gün bu vardiyada zaten çalışıyor; ek mesai yalnız kapalı vardiyaya açılır.');
+  });
+
   test('ekler (operatörle), geri yaması önceki listedir; aynı satır, geçmiş gün, ufuk dışı, çalışmada olmayan tezgâh ve vardiya eklenmez', () => {
     const r = ekMesaiUygula(c(), { tezgah: 'T1', gun: 5, vardiya: 'V1', personel: 'P1' }, kisi);
     assert.ok('deger' in r && r.degisti);
@@ -526,7 +534,7 @@ describe('3282 2a-2: ek mesai komutu', () => {
   test('haftalık bütçe (molası düşülmüş vardiya saati, hafta pazartesi başlar) aşılınca eklenmez; 0 sınırsızdır', () => {
     const dolu = [{ m: 'T2', gun: 5, vardiya: 'V1' }];
     assert.equal(hata(ekMesaiUygula(c(dolu), { tezgah: 'T1', gun: 6, vardiya: 'V1', personel: null }, kisi)), 'Haftalık ek mesai bütçesi doldu (8 / 8 saat).');
-    assert.equal(hata(ekMesaiUygula(c(dolu), { tezgah: 'T1', gun: 7, vardiya: 'V1', personel: null }, kisi)), null, 'ertesi hafta');
+    assert.equal(hata(ekMesaiUygula(c(dolu), { tezgah: 'T1', gun: 7, vardiya: 'V2', personel: null }, kisi)), null, 'ertesi hafta (pazartesi V1 normal vardiyadır, 3920)');
     assert.equal(hata(ekMesaiUygula(c(dolu, { param: { mesaiHafta: 16 } }), { tezgah: 'T1', gun: 6, vardiya: 'V1', personel: null }, kisi)), null);
     assert.equal(hata(ekMesaiUygula(c(dolu, { param: { mesaiHafta: 0 } }), { tezgah: 'T1', gun: 6, vardiya: 'V1', personel: null }, kisi)), null);
     assert.equal(hata(ekMesaiUygula(c([], { param: { mesaiHafta: 7.5 } }), { tezgah: 'T1', gun: 6, vardiya: 'V2', personel: null }, kisi)), null, 'V2 molayla 7,5 saat');

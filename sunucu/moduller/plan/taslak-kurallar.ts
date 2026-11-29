@@ -1,6 +1,6 @@
 import type { TaslakAyarlari, TaslakCatismaKaynagi, TaslakCatismasi, TaslakKomutu } from '#paylasilan/sozlesme/planlama.ts';
 import { ESKI_BEKLEYEN } from './degisiklik-defteri-kurallar.ts';
-import { IZ_SINIRI, isTasi, isle, planaAl, simdiSaati, durusunIsleri, type GeriYama, type KomutKisisi, type KomutSonucu } from './atolye-komutlari-kurallar.ts';
+import { IZ_SINIRI, NORMAL_VARDIYA, isTasi, isle, normalVardiyadaMi, planaAl, simdiSaati, durusunIsleri, type GeriYama, type KomutKisisi, type KomutSonucu } from './atolye-komutlari-kurallar.ts';
 
 // 3282 1d: kişinin taslağının saf kuralları. Taslak komut listesidir; görünüm ve Uygula komutları güncel ortak çalışmaya sırayla yeniden
 // oynatır (Risk K1: bekleyen satırı yalnız geri yama taşır, ileri farkı yoktur). Çatışma, taslak açıldığında alınan imzayla bugünkü
@@ -745,6 +745,7 @@ export function ekMesaiUygula(deger: unknown, k: { tezgah: string; gun: number; 
   if (k.gun * 24 >= ufukSaati(deger)) return { hata: { tur: 'dogrulama', ileti: 'Gün planın ufkunun dışında.', alan: 'gun' } };
   const l = ekMesailer(deger);
   if (l.some((x) => x.m === k.tezgah && x.gun === k.gun && x.vardiya === k.vardiya)) return { hata: { tur: 'dogrulama', ileti: 'Bu tezgâhta o gün ve vardiyada ek mesai zaten var.', alan: 'vardiya' } };
+  if (normalVardiyadaMi(deger, D, k)) return { hata: { tur: 'dogrulama', ileti: NORMAL_VARDIYA, alan: 'vardiya' } };
   const t = takvim(D);
   const param = nesne(deger.param) ? deger.param : {};
   // motorla aynı okuma (girdi.js stKur): girilmemişse 8 saat, 0 sınırsız.

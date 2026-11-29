@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import type { TaslakKomutu } from '#paylasilan/sozlesme/planlama.ts';
 import { Dugme, Simge } from '../../../../ortak/arayuz/index.ts';
 import { durusDenetle, girdiSaati, girdidenSaat, gunSirasi, gunTarihi } from '../ic/veri/kurallar.ts';
+import { normalVardiyadaMi } from '../maliyet/kurallar.ts';
 import type { PlanlamaCalismasi } from '../tipler.ts';
 import { EtkiBolumu, useEtki } from './etki.tsx';
 import { durusAdi, gunYazisi, kokpitEkMesaileri, mesaiButcesi, uygunOperatorler, vardiyaAdi, type KokpitEkMesaisi, type KokpitModeli } from './kurallar.ts';
@@ -71,6 +72,7 @@ export function Kapasite({ c, m, taslak, yazabilir, zaman, kapat, istenen = null
   const mesaiEngeli = gunNo === null || mVardiya === '' ? 'Gün ve vardiyayı seçin.'
     : gunNo < bugun ? 'Geçmiş güne ek mesai eklenemez.'
     : kokpitEkMesaileri(c).some((x) => x.m === tezgah && x.gun === gunNo && x.vardiya === mVardiya) ? 'Bu tezgâhta o gün ve vardiyada ek mesai zaten var.'
+    : normalVardiyadaMi(c, tezgah, gunNo, mVardiya) ? 'Tezgâh o gün bu vardiyada zaten çalışıyor; ek mesai yalnız kapalı vardiyaya açılır.'
     : butce !== null && butce.sinir !== null && butce.kullanilan + butce.vardiyaSaati(mVardiya) > butce.sinir + 1e-9 ? `Haftalık ek mesai bütçesi doldu (${saatYazisi(butce.kullanilan)} / ${saatYazisi(butce.sinir)} saat).`
     : uygun.neden;
   // Uygula'dan sonra odak ve kaydırma eklenen satıra gider (dar ekranda form listenin altındadır).

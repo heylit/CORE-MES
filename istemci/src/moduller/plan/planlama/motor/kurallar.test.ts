@@ -67,6 +67,16 @@ describe('planlama motoru hesapları', () => {
     expect(sw.slice(0, 2)).toEqual([[0, 6], [22, 30]]);
   });
 
+  it('3920: "Tezgâhın kendi vardiyası" kısıtı kapalıyken kişinin el tezgâhı kendi vardiyasını korur, makine tezgâhınınki kalkar', () => {
+    const { c } = kur();
+    const t0 = c.D.tezgahlar[0]!;
+    c.D.tezgahlar = [{ ...t0, vardiyalar: ['V-YOK'] }, { ...t0, id: 'kisi-7', ad: 'ORN-Operatör 1', vardiyalar: ['V-KISI'] }];
+    c.kapali = [...c.kapali.filter((k) => k !== 'tvardiya'), 'tvardiya'];
+    const D = girdiKur(c).D;
+    expect(D.tezgahlar.find((t) => t.id === 'kisi-7')?.vardiyalar).toEqual(['V-KISI']);
+    expect(D.tezgahlar.find((t) => t.id === t0.id)?.vardiyalar).toBeUndefined();
+  });
+
   it('nabız bu haftayı ölçer ve önceki sürümle karşılaştırır', () => {
     const { c, p, cx } = kur();
     const n = nabizDurumu(c, p, cx, 'hafta', 0);

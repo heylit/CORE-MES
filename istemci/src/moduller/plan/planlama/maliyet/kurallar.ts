@@ -274,6 +274,24 @@ export interface EkMesai { m: string; gun: number; vardiya: string }
 export function ekMesailer(c: Pick<PlanlamaCalismasi, 'ekMesai'>): EkMesai[] {
   return c.ekMesai.map((e) => ({ m: metin(e.m), gun: sayiOku(e.gun) ?? Number.NaN, vardiya: metin(e.vardiya) })).filter((e) => Number.isFinite(e.gun));
 }
+// 3920: tezgâh o gün o vardiyada zaten çalışıyorsa ek mesai normal vardiyaya yazılmış olur (sunucu atolye-komutlari-kurallar.ts
+// normalVardiyadaMi ile aynı kural). Gün tezgâhın iş merkezi haftasından, yoksa çalışma günlerinden; tatil kapalıdır. Kişinin el tezgâhı
+// (kisi-) yalnız kendi vardiyasında; makine "Tezgâhın kendi vardiyası" kısıtı açıksa yalnız kendi listesinde çalışır. Kapalı kısıt motorun
+// gevşetmesini izler: 'tatil' kapalıyken tatil çalışılır, 'calismaGunu' kapalıyken haftası olmayan tezgâh her gün bütün vardiyalarda.
+export function normalVardiyadaMi(c: Pick<PlanlamaCalismasi, 'D' | 'kapali'>, m: string, gun: number, vardiya: string): boolean {
+  const D = c.D;
+  const t = D.tezgahlar.find((x) => x.id === m);
+  if (!t) return false;
+  const tatil = new Set((D.tatiller ?? []).map((x) => saatOku(D, x)).filter((x): x is number => x !== null).map((x) => Math.floor(x / 24)));
+  if (!c.kapali.includes('tatil') && tatil.has(gun)) return false;
+  const wd = haftaGunu(D, gun);
+  const cg = D.calismaGunleri ?? {};
+  const acik: unknown = nesneMi(t['hafta']) ? t['hafta'][wd] : c.kapali.includes('calismaGunu') ? Object.values(cg).flatMap((x) => (Array.isArray(x) ? x : [])) : cg[wd];
+  if (!Array.isArray(acik) || !acik.map(metin).includes(vardiya)) return false;
+  const kendi = (t.vardiyalar ?? []).map(String);
+  if (m.startsWith('kisi-')) return kendi.includes(vardiya);
+  return c.kapali.includes('tvardiya') || kendi.length === 0 || kendi.includes(vardiya);
+}
 export interface TezgahTakvimi { tezgah: Tezgah; rw: Aralik[]; pay: number; verim: number; ucret: number | null; opOran: number }
 export interface Takvim { gunler: { wd: GunAnahtari; vard: string[] }[]; M: Record<string, TezgahTakvimi> }
 export function takvimKur(c: PlanlamaCalismasi, ek: EkMesai[] = ekMesailer(c)): Takvim {

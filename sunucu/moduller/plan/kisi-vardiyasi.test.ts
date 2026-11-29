@@ -100,4 +100,14 @@ describe('plan motoru: tek vardiyalı kişi (3601)', () => {
     const uyarilar = (m as unknown as { evaluate: (p: unknown, st: unknown, ref: unknown, fast: boolean) => { warn: { t: string; id?: string; txt: string }[] } }).evaluate(p, g.st, null, false).warn;
     assert.match(uyarilar.find((w) => w.id === 'O1.10' && w.t === 'kilit')?.txt ?? '', /kaynağın çalışma saati dışında/, 'kayma Kokpit uyarısında söylenir');
   });
+
+  test('KV-04 (3920): "Tezgâhın kendi vardiyası" kısıtı kapalıyken (varsayılan) kişinin el tezgâhı kendi vardiyasını korur', () => {
+    const g = girdi(['40'], ['personel', 'tvardiya'], undefined, ['7']);
+    const S = g.st as { D: D; kapali: Set<string> | string[] };
+    const p = motorYukle().schedule(S, 'yeni', null) as { ops: Record<string, { m: string; S: number; C: number }>; fail?: string[] };
+    const o1 = p.ops['O1.10'];
+    assert.ok(o1, 'kişinin işi yerleşti (vardiyasız sanılmadı)');
+    assert.equal(o1.m, 'kisi-7');
+    assert.ok(gunSaat(o1.S) >= 8 - 1e-9 && gunSaat(o1.S) < 16, `başlangıç kişinin gündüz vardiyasında: ${String(o1.S)}`);
+  });
 });
