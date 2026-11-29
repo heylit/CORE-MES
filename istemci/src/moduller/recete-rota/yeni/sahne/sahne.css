@@ -90,4 +90,5 @@
   .tc-sh-dar { display: block; }
   .tc-sh-alt-yazi .tc-dugme, .tc-sh-alt .tc-dugme { min-block-size: var(--dokunma); }
   .tc-sh-kart-yeri { flex-basis: calc(var(--b-6) * 4.5); }
+  .tc-sh-sekmeler button { padding-inline: var(--b-2); }
 }

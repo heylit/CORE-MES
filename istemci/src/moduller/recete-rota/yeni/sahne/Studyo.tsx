@@ -1,4 +1,5 @@
 import { Suspense, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { createPortal } from 'react-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import type { GeometriModelSatiri } from '#paylasilan/sozlesme/geometri.ts';
 import type { SahneAdimi, TalimatlarCevabi, TaslakSahnesi } from '#paylasilan/sozlesme/rota.ts';
@@ -46,13 +47,16 @@ export function Studyo({ urunId, opNo, revizyonId, talimat, yazabilir, kapat }: 
   const yukleniyor = sahneler.isPending || modeller.isPending || liste.isPending;
   const kirliRef = useRef(false);
   const [cikis, cikisYaz] = useState(false);
+  // Kaydet, Yayınla ve kaydedememe nedeni pencerenin sabit alt satırında: uzun gövde kaysa da görünür kalır.
+  const [altYeri, altYeriYaz] = useState<HTMLDivElement | null>(null);
   const kapatIste = () => { if (kirliRef.current) cikisYaz(true); else kapat(); };
   return (
-    <Pencere acik tur="tam" kapat={kapatIste} baslik={`OP ${String(opNo)} · Talimat stüdyosu · talimat sürüm ${String(talimat.surum)}`}>
+    <Pencere acik tur="tam" kapat={kapatIste} baslik={`OP ${String(opNo)} · Talimat stüdyosu · talimat sürüm ${String(talimat.surum)}`}
+      alt={<div ref={altYeriYaz} className="tc-sh-alt" />}>
       {yukleniyor ? <DurumKutusu durum="yukleniyor" mesaj="Talimat, sahne ve modeller okunuyor" />
         : sahneler.isError || liste.isError ? <DurumKutusu durum="hata" mesaj={hataIletisi(sahneler.error ?? liste.error, 'Sahne okunamadı.')} yenile={() => { void sahneler.refetch(); void liste.refetch(); }} />
           : (
-            <StudyoGovdesi key={String(talimat.surum)} yazabilir={yazabilir} urunId={urunId} opNo={opNo} revizyonId={revizyonId} talimat={talimat} kapat={kapat} kirliRef={kirliRef}
+            <StudyoGovdesi key={String(talimat.surum)} yazabilir={yazabilir} urunId={urunId} opNo={opNo} revizyonId={revizyonId} talimat={talimat} kapat={kapat} kirliRef={kirliRef} altYeri={altYeri}
               taslakSurum={taslakBuSurum?.surum ?? null} ilkTalimatAdimlari={(taslakBuSurum ?? talimat).adimlar}
               baskaTaslak={taslak !== null && taslakBuSurum === null ? taslak.tabanSurum : undefined}
               ilkAdimlar={baslangic?.adimlar ?? []} ilkModel={baslangic?.modelRevizyonId ?? null}
@@ -67,9 +71,9 @@ export function Studyo({ urunId, opNo, revizyonId, talimat, yazabilir, kapat }: 
 }
 
 function StudyoGovdesi({
-  yazabilir, urunId, opNo, revizyonId, talimat, kapat, kirliRef, taslakSurum: ilkTaslakSurum, ilkTalimatAdimlari, baskaTaslak, ilkAdimlar, ilkModel, oncekidenMi, modeller, modelHatasi,
+  yazabilir, urunId, opNo, revizyonId, talimat, kapat, kirliRef, altYeri, taslakSurum: ilkTaslakSurum, ilkTalimatAdimlari, baskaTaslak, ilkAdimlar, ilkModel, oncekidenMi, modeller, modelHatasi,
 }: {
-  yazabilir: boolean; urunId: number; opNo: number; revizyonId: number | null; talimat: Surum; kapat: () => void; kirliRef: { current: boolean };
+  yazabilir: boolean; urunId: number; opNo: number; revizyonId: number | null; talimat: Surum; kapat: () => void; kirliRef: { current: boolean }; altYeri: HTMLDivElement | null;
   taslakSurum: number | null; ilkTalimatAdimlari: Surum['adimlar']; baskaTaslak: number | null | undefined; ilkAdimlar: readonly SahneAdimi[];
   ilkModel: number | null; oncekidenMi: boolean; modeller: readonly GeometriModelSatiri[];
   modelHatasi: string | null;
@@ -102,7 +106,16 @@ function StudyoGovdesi({
   const dosya = useModelDosyasi(modelId);
   const seritRef = useRef<HTMLDivElement>(null);
   // Dar ekranda şerit yatay kayar; Önceki/Sonraki ile seçilen adım görünür kalsın.
-  useEffect(() => { seritRef.current?.querySelector('[aria-current="true"]')?.scrollIntoView?.({ inline: 'nearest', block: 'nearest' }); }, [aktif]);
+  // Yalnız şerit yatay kayar; scrollIntoView pencere gövdesini de dikey kaydırıp sekmeleri gizliyordu.
+  useEffect(() => {
+    const serit = seritRef.current;
+    const kart = serit?.querySelector('[aria-current="true"]');
+    if (!serit || !kart) return;
+    const s = serit.getBoundingClientRect();
+    const k = kart.getBoundingClientRect();
+    if (k.left < s.left) serit.scrollLeft -= s.left - k.left;
+    else if (k.right > s.right) serit.scrollLeft += k.right - s.right;
+  }, [aktif]);
   // 3646: talimat bir şablondan kopyalandıysa şablonun 3B hareketleri adımlara uygulanabilir; parçalar yine elle seçilir.
   const sablon = useSablon(talimat.koken?.sablon.id ?? null);
   const sablonAdimlari = sablon.data?.sablon.adimlar ?? [];
@@ -115,6 +128,7 @@ function StudyoGovdesi({
   const [sonuc, sonucYaz] = useState<{ tamam: boolean; ileti: string } | null>(null);
   const [resim, resimYaz] = useState<'yok' | 'yukleme'>('yok');
   const [parcaKipi, parcaKipiYaz] = useState(false);
+  const [eksenIleti, eksenIletiYaz] = useState<{ tamam: boolean; ileti: string } | null>(null);
 
   // Her değişiklik geri alınabilir (en çok GECMIS_SINIRI adım); geri al kaydedilmemiş sahneyi değiştirir, talimat taslağını değil.
   const degistir = (yeni: SahneAdimi[]) => { gecmisYaz((g) => [...g, adimlar].slice(-GECMIS_SINIRI)); adimlarYaz(yeni); kirliYaz(true); hataYaz(null); };
@@ -139,15 +153,20 @@ function StudyoGovdesi({
     seciliYaz(secili.includes(p) ? secili.filter((x) => x !== p) : [...secili, p]);
   };
   const adimdanCikar = (p: number) => { degistir(parcaDegistir(adimlar, aktif, p)); seciliYaz(secili.filter((x) => x !== p)); };
-  const eksenYaz = (e: Eksen, deger: string) => {
+  const eksenYaz = (e: Eksen, alan: HTMLInputElement) => {
+    const deger = alan.value;
     const mm = Number(deger.trim().replace(',', '.'));
     if (deger.trim() === '' || adimSecili.length === 0) return;
-    if (!Number.isFinite(mm)) { sonucYaz({ tamam: false, ileti: `${e.toUpperCase()} için sayı yazın (örnek 12,5); değer değişmedi.` }); return; }
+    if (!Number.isFinite(mm)) {
+      alan.value = ozet[e] === null ? '' : mmYazi(ozet[e]);
+      eksenIletiYaz({ tamam: false, ileti: `${e.toUpperCase()} için sayı yazın (örnek 12,5); değer değişmedi.` });
+      return;
+    }
     if (ozet[e] !== null && Math.abs((ozet[e] ?? 0) - mm) < 0.05) return;
     const yazilan = Math.round(Math.max(-SAHNE_SINIRI.mesafeMm, Math.min(SAHNE_SINIRI.mesafeMm, mm)) * 10) / 10;
     degistir(kaymaYaz(adimlar, aktif, adimSecili, e, mm));
     const kirpildi = Math.abs(yazilan - mm) >= 0.05 && Math.abs(mm) > SAHNE_SINIRI.mesafeMm;
-    sonucYaz({ tamam: true, ileti: `${parcaAdlari(adimSecili)}: ${e.toUpperCase()} = ${mmYazi(yazilan)} mm.${kirpildi ? ` En çok ${mmYazi(SAHNE_SINIRI.mesafeMm)} mm olur.` : ''}` });
+    eksenIletiYaz({ tamam: true, ileti: `${parcaAdlari(adimSecili)}: ${e.toUpperCase()} = ${mmYazi(yazilan)} mm.${kirpildi ? ` En çok ${mmYazi(SAHNE_SINIRI.mesafeMm)} mm olur.` : ''}` });
   };
   const kipSec = (parca: boolean) => {
     parcaKipiYaz(parca);
@@ -307,7 +326,8 @@ function StudyoGovdesi({
 
   const saat = (iso: string) => new Date(iso).toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' });
   const durum = [
-    taslakSurum === null ? `taslak yok, yayındaki ${String(talimat.surum)}. sürümden` : `taslak${kayitAni === null ? '' : ` ${saat(kayitAni)}`}`,
+    baskaTaslak !== undefined ? `başka taslak açık (${baskaTaslak === null ? 'ilk' : `${String(baskaTaslak)}.`} sürümden); yayındaki ${String(talimat.surum)}. sürüm gösteriliyor`
+      : taslakSurum === null ? `taslak yok, yayındaki ${String(talimat.surum)}. sürümden` : `taslak${kayitAni === null ? '' : ` ${saat(kayitAni)}`}`,
     kirli ? 'kaydedilmemiş değişiklik var' : null,
   ].filter(Boolean).join(' · ');
   return (
@@ -472,10 +492,11 @@ function StudyoGovdesi({
                     <span>{`${e.toUpperCase()} mm`}</span>
                     <input type="text" inputMode="decimal" disabled={adimSecili.length === 0} defaultValue={ozet[e] === null ? '' : mmYazi(ozet[e])}
                       placeholder={adimSecili.length > 1 && ozet[e] === null ? 'karışık' : ''}
-                      onBlur={(o) => { eksenYaz(e, o.target.value); }} onKeyDown={(o) => { if (o.key === 'Enter') eksenYaz(e, o.currentTarget.value); }} />
+                      onBlur={(o) => { eksenYaz(e, o.target); }} onKeyDown={(o) => { if (o.key === 'Enter') eksenYaz(e, o.currentTarget); }} />
                   </label>
                 ))}
               </div>
+              <p className={eksenIleti?.tamam === false ? 'tc-sh-hata' : 'tc-sh-not'} role="status">{eksenIleti?.ileti ?? ''}</p>
               <span className="tc-sh-not">Yazılan değer seçili bütün parçalara gider; "karışık" alana dokunulmazsa korunur. Parça yerinden bu noktaya gelir.</span>
             </div>
           )}
@@ -521,9 +542,12 @@ function StudyoGovdesi({
       </div>
 
       <div className="tc-sh-alt">
+        {yazabilir && <p className="tc-sh-not tc-sh-dar">3B hareket telefonda yalnız izlenir; metin, kontrol ve medya burada da düzenlenir.</p>}
+        {yazabilir && kayda.length === 0 && <p className="tc-sh-not tc-sh-duzen">3B hareketi olmayan taslak sahnesiz kaydedilir.</p>}
+      </div>
+      {altYeri && createPortal(<>
         {hata !== null && <p className="tc-sh-hata" role="alert">{hata}</p>}
         {yazabilir && kaydetNedeni !== null && <p className="tc-sh-hata" role="alert">{kaydetNedeni}</p>}
-        {yazabilir && <p className="tc-sh-not tc-sh-dar">3B hareket telefonda yalnız izlenir; metin, kontrol ve medya burada da düzenlenir.</p>}
         <div className="tc-sh-araclar tc-sh-sag">
           <Dugme onClick={() => { if (kirli) hataYaz('Kaydedilmemiş değişiklik var: önce Taslağı kaydet ya da pencerenin kapatma düğmesiyle kaydetmeden çıkın.'); else kapat(); }}>Kapat</Dugme>
           {yazabilir && (
@@ -538,8 +562,7 @@ function StudyoGovdesi({
             </>
           )}
         </div>
-        {yazabilir && kayda.length === 0 && <p className="tc-sh-not tc-sh-duzen">3B hareketi olmayan taslak sahnesiz kaydedilir.</p>}
-      </div>
+      </>, altYeri)}
     </div>
   );
 }

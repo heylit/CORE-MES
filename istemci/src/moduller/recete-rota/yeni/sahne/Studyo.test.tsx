@@ -177,6 +177,10 @@ describe('3B adım stüdyosu (3209 a, A Adım şeridi)', () => {
     expect(within(pencere).getAllByRole('status').some((d) => d.textContent === 'Parça 3: X = 12,5 mm.')).toBe(true);
     expect(x().value).toBe('12,5');
     expect(within(pencere).getByText('X 12,5 · Y 0 · Z 80 mm')).toBeTruthy();
+    fireEvent.change(x(), { target: { value: 'abc' } });
+    fireEvent.blur(x());
+    expect(x().value).toBe('12,5');
+    expect(within(pencere).getByText('X için sayı yazın (örnek 12,5); değer değişmedi.')).toBeTruthy();
     fireEvent.click(within(pencere).getByRole('button', { name: 'Hepsi tek yönden' }));
     expect(within(pencere).queryByRole('textbox', { name: 'X mm' })).toBeNull();
     expect(within(pencere).getByRole('button', { name: '+Z' }).getAttribute('aria-pressed')).toBe('true');
@@ -257,7 +261,9 @@ describe('3B adım stüdyosu (3209 a, A Adım şeridi)', () => {
     const baska: TalimatlarCevabi = { ...TALIMAT, taslak: { surum: 4, tabanSurum: 1, yazan: kisi, yazma: '2026-11-13T12:00:00.000Z', adimlar: TALIMAT.surumler[0]!.adimlar, koken: null } };
     kur(YAZAN, { talimat: baska });
     const pencere = await studyoAc('3B adım stüdyosu');
-    expect(await within(pencere).findByText(/Açık talimat taslağı 1\. sürümden açılmış/)).toBeTruthy();
+    const neden = await within(pencere).findByText(/Açık talimat taslağı 1\. sürümden açılmış/);
+    expect(neden.closest('footer')?.textContent).toContain('Taslağı kaydet');
+    expect(within(pencere).getByText(/başka taslak açık \(1\. sürümden\); yayındaki 2\. sürüm gösteriliyor/)).toBeTruthy();
     fireEvent.click(within(pencere).getByRole('button', { name: '-X' }));
     expect((within(pencere).getByRole('button', { name: 'Taslağı kaydet' }) as HTMLButtonElement).disabled).toBe(true);
     fireEvent.click(within(pencere).getAllByRole('button', { name: 'Kapat' }).find((d) => d.textContent === 'Kapat')!);
