@@ -1252,14 +1252,14 @@ export function topluIsaretle(db: Db, id: number, yuklemeId: number, logoBaglana
 // ---- Satış RFQ (3829) ----
 
 export interface RfqSatiri {
-  id: number; no: string; durum: RfqDurumu; firma_id: number; firma_kodu: string | null; konu: string; ilgili_kisi: string | null;
+  id: number; no: string; musteri_rfq_no: string | null; durum: RfqDurumu; firma_id: number; firma_kodu: string | null; konu: string; ilgili_kisi: string | null;
   istenen_tarih: string | null; son_tarih: string | null; para_birimi: string; aciklama: string | null; iptal_nedeni: string | null;
   onceki_durum: RfqDurumu | null; bekleme_notu: string | null; karar: 'go' | 'no-go' | null; karar_nedeni: NoGoNedeni | null;
   karar_aciklamasi: string | null; karar_veren_id: number | null; karar_zamani: string | null; yeniden_gerekcesi: string | null;
   kalem_sayisi: number; teklif_id: number | null; teklif_no: string | null; olusturan_id: number; olusturma: string; guncelleme: string | null; surum: number;
 }
 
-const RFQ_SECIMI = `SELECT r.id, r.no, r.durum, r.firma_id, r.firma_kodu, r.konu, r.ilgili_kisi, r.istenen_tarih, r.son_tarih, r.para_birimi, r.aciklama,
+const RFQ_SECIMI = `SELECT r.id, r.no, r.musteri_rfq_no, r.durum, r.firma_id, r.firma_kodu, r.konu, r.ilgili_kisi, r.istenen_tarih, r.son_tarih, r.para_birimi, r.aciklama,
                            r.iptal_nedeni, r.onceki_durum, r.bekleme_notu, r.karar, r.karar_nedeni, r.karar_aciklamasi, r.karar_veren_id,
                            ${zamanMetni('r.karar_zamani')} AS karar_zamani, r.yeniden_gerekcesi, (SELECT count(*) FROM siparisler_rfq_kalemi k WHERE k.rfq_id = r.id)::int AS kalem_sayisi,
                            t.id AS teklif_id, t.no AS teklif_no, r.olusturan_id, ${zamanMetni('r.olusturma')} AS olusturma,
@@ -1273,7 +1273,7 @@ export const RFQ_SIRALAMASI: SiralamaTanimi<RfqSiralamasi> = {
   varsayilan: { sutun: 'r.olusturma', yon: 'azalan' },
 };
 
-const RFQ_KOSULU = `WHERE ($1::text IS NULL OR r.no ILIKE $1 OR r.konu ILIKE $1) AND ($2::text IS NULL OR r.durum = $2)`;
+const RFQ_KOSULU = `WHERE ($1::text IS NULL OR r.no ILIKE $1 OR r.musteri_rfq_no ILIKE $1 OR r.konu ILIKE $1) AND ($2::text IS NULL OR r.durum = $2)`;
 export interface RfqSuzgeci { kalip: string | null; durum: RfqDurumu | null }
 
 export async function rfqSay(db: Db, s: RfqSuzgeci): Promise<number> {
@@ -1305,15 +1305,15 @@ export function rfqKilitle(db: Db, id: number): Promise<{ durum: RfqDurumu; firm
 }
 
 export interface RfqAlanlari {
-  firmaId: number; firmaKodu?: string | null; konu: string; ilgiliKisi: string | null; istenenTarih: string | null; sonTarih: string | null;
+  firmaId: number; firmaKodu?: string | null; musteriRfqNo: string; konu: string; ilgiliKisi: string | null; istenenTarih: string | null; sonTarih: string | null;
   paraBirimi: string; aciklama: string | null;
 }
 
 export async function rfqEkle(db: Db, no: string, a: RfqAlanlari, kisiId: number): Promise<number> {
   const satir = await db.tek<{ id: number }>(
-    `INSERT INTO siparisler_rfq (no, firma_id, firma_kodu, konu, ilgili_kisi, istenen_tarih, son_tarih, para_birimi, aciklama, olusturan_id)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING id`,
-    [no, a.firmaId, a.firmaKodu ?? null, a.konu, a.ilgiliKisi, a.istenenTarih, a.sonTarih, a.paraBirimi, a.aciklama, kisiId],
+    `INSERT INTO siparisler_rfq (no, firma_id, firma_kodu, konu, ilgili_kisi, istenen_tarih, son_tarih, para_birimi, aciklama, olusturan_id, musteri_rfq_no)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) RETURNING id`,
+    [no, a.firmaId, a.firmaKodu ?? null, a.konu, a.ilgiliKisi, a.istenenTarih, a.sonTarih, a.paraBirimi, a.aciklama, kisiId, a.musteriRfqNo],
   );
   if (satir === null) throw new Error('RFQ eklenemedi');
   return satir.id;
@@ -1323,9 +1323,9 @@ export function rfqGuncelle(db: Db, id: number, a: RfqAlanlari, surum: number, k
   return db.tek<{ id: number }>(
     `UPDATE siparisler_rfq
         SET firma_id = $2, konu = $3, ilgili_kisi = $4, istenen_tarih = $5, son_tarih = $6, para_birimi = $7, aciklama = $8,
-            guncelleyen_id = $9, guncelleme = now(), surum = surum + 1
+            guncelleyen_id = $9, guncelleme = now(), surum = surum + 1, musteri_rfq_no = $11
       WHERE id = $1 AND surum = $10 AND durum = 'taslak' RETURNING id`,
-    [id, a.firmaId, a.konu, a.ilgiliKisi, a.istenenTarih, a.sonTarih, a.paraBirimi, a.aciklama, kisiId, surum],
+    [id, a.firmaId, a.konu, a.ilgiliKisi, a.istenenTarih, a.sonTarih, a.paraBirimi, a.aciklama, kisiId, surum, a.musteriRfqNo],
   );
 }
 

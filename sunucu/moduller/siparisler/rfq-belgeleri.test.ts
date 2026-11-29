@@ -6,12 +6,14 @@ import { testVeritabaniKur } from '#cekirdek/test-vt.ts';
 import type { TestVeritabani } from '#cekirdek/test-vt.ts';
 import { uygulamaKur } from '#cekirdek/uygulama.ts';
 import type { RfqAyrintisi, RfqBelgeleriCevabi, TeklifBelgeleriCevabi } from '#paylasilan/sozlesme/siparisler-rfq.ts';
+import type { Kullanici } from '#paylasilan/kullanici.ts';
 import type { TeklifAyrintisi } from '#paylasilan/sozlesme/siparisler.ts';
 import { kablola } from '../../kablolama.ts';
 import { denetimYaz } from '../denetim/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
+import { rfqToplantiOzeti } from './disari.ts';
 
 const PAROLA = 'dogru-parola-1';
 const pdf = (): Buffer => Buffer.concat([Buffer.from('%PDF-1.7\n'), randomBytes(1200)]);
@@ -34,7 +36,7 @@ describe('siparisler satış RFQ belgeleri ve teklif sürümünün dayandığı 
     return ortam;
   };
 
-  async function girisYap(rolKodu: string): Promise<{ cerez: string; islemler: string[] }> {
+  async function girisYap(rolKodu: string): Promise<{ cerez: string; islemler: string[]; kullanici: Kullanici }> {
     const kullaniciAdi = `rfqb-${(sayac += 1)}`;
     await o().vt.tx(async (db) => {
       const yeni = await yoneticiOlustur(db, { ad: `Deneme ${kullaniciAdi}`, kullaniciAdi, parola: PAROLA });
@@ -45,7 +47,8 @@ describe('siparisler satış RFQ belgeleri ve teklif sürümünün dayandığı 
     });
     const c = await app.inject({ method: 'POST', url: '/api/oturum/giris', payload: { kullaniciAdi, parola: PAROLA } });
     assert.equal(c.statusCode, 200, c.body);
-    return { cerez: String(c.headers['set-cookie']).split(';')[0] ?? '', islemler: c.json().kullanici.islemler as string[] };
+    const kullanici = c.json<{ kullanici: Kullanici }>().kullanici;
+    return { cerez: String(c.headers['set-cookie']).split(';')[0] ?? '', islemler: kullanici.islemler, kullanici };
   }
 
   const gonder = (cerez: string, yol: string, govde: unknown): Promise<LightMyRequestResponse> =>
@@ -79,7 +82,7 @@ describe('siparisler satış RFQ belgeleri ve teklif sürümünün dayandığı 
   const etiketle = (cerez: string, rfqId: number, govde: unknown) => gonder(cerez, `/siparisler/rfq/${rfqId}/belge-etiketle`, govde);
 
   const rfqAc = (konu: string) => tamam(gonder(yonetici, '/siparisler/rfq/ekle', {
-    firmaId: musteriId, konu, paraBirimi: 'EUR', kalemler: [{ malzemeNo: null, tanim: 'Deneme parça A', miktar: '10' }],
+    musteriRfqNo: 'ORN-MRFQ-1', firmaId: musteriId, konu, paraBirimi: 'EUR', kalemler: [{ malzemeNo: null, tanim: 'Deneme parça A', miktar: '10' }],
   }));
 
   async function goVer(r: RfqAyrintisi): Promise<RfqAyrintisi> {
@@ -206,5 +209,27 @@ describe('siparisler satış RFQ belgeleri ve teklif sürümünün dayandığı 
       firmaId: musteriId, baslik: 'Deneme RFQ\'suz', satirlar: [{ tanim: 'Deneme', miktar: '1' }],
     }));
     assert.deepEqual(await tamam<TeklifBelgeleriCevabi>(oku(yonetici, `/siparisler/teklifler/${rfqsuz.id}/belgeler`)), { rfqId: null, surumler: null, sonradanEklenen: null });
+  });
+
+  test('SIP-RFQ-13 (3902, 3904-1): toplantı özeti RFQ\'yu okuyana belgeleri kendi düzeyiyle verir; okuyamayana ve olmayan RFQ\'da null', async () => {
+    const r = await goVer(await rfqAc('Deneme toplantı özeti'));
+    const k = await klasorler(r.id);
+    await yukle(yonetici, k.rfq, 'ORN-ozet-cizim.pdf');
+    await yukle(yonetici, k.anlasma, 'ORN-ozet-NDA.pdf');
+    const satis = await girisYap('satis');
+    const cam = await girisYap('cam');
+    const ozet = await o().vt.tx((db) => rfqToplantiOzeti(db, satis.kullanici, r.id));
+    assert.ok(ozet !== null);
+    assert.deepEqual([ozet.no, ozet.musteriRfqNo, ozet.konu, ozet.durum], [r.no, 'ORN-MRFQ-1', 'Deneme toplantı özeti', 'go']);
+    assert.deepEqual(ozet.kalemler, [{ tanim: 'Deneme parça A', miktar: '10.000', birim: null }]);
+    assert.deepEqual(ozet.belgeler?.map((b) => b.ad).sort(), ['ORN-ozet-NDA.pdf', 'ORN-ozet-cizim.pdf']);
+    assert.deepEqual(ozet.onTeknik, { uygun: 6, risk: 0, engel: 0, oneri: 'go' });
+    assert.equal(ozet.karar?.karar, 'go');
+    // CAM (rfq-degerlendir) okur ama Anlaşmalar'ı görmez.
+    const camOzet = await o().vt.tx((db) => rfqToplantiOzeti(db, cam.kullanici, r.id));
+    assert.deepEqual(camOzet?.belgeler?.map((b) => b.ad), ['ORN-ozet-cizim.pdf']);
+    const yetkisiz: Kullanici = { id: cam.kullanici.id, ad: 'Deneme yetkisiz', islemler: [] };
+    assert.equal(await o().vt.tx((db) => rfqToplantiOzeti(db, yetkisiz, r.id)), null);
+    assert.equal(await o().vt.tx((db) => rfqToplantiOzeti(db, satis.kullanici, 999_999)), null);
   });
 });

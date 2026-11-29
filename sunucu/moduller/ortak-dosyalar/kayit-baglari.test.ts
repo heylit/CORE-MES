@@ -149,36 +149,36 @@ describe('kayıt olayları klasör açar (kart 3288-2; gerçek PostgreSQL, gerç
   test('KB-5 (3829) RFQ klasörü müşterinin tek "Satış RFQ" klasörü altında; adı numara ve konudan, konuyla izler; iptalde arşive kalkar', async () => {
     const f = await firmaAc('musteri', `ORN-M95${sayac}`);
     const rfqAc = async (konu: string) => (await tamam('/siparisler/rfq/ekle', {
-      firmaId: f.id, konu, kalemler: [{ malzemeNo: null, tanim: 'ORN kalem', miktar: '5' }],
+      musteriRfqNo: 'ORN-MRFQ-1', firmaId: f.id, konu, kalemler: [{ malzemeNo: null, tanim: 'ORN kalem', miktar: '5' }],
     })).json<{ id: number; no: string; surum: number }>();
     const a = await rfqAc('ORN braket ailesi');
     const b = await rfqAc('ORN mil');
     const ka = await klasor('rfq', a.id);
     const kb = await klasor('rfq', b.id);
     const satis = await klasor('satis-rfq', f.id);
-    assert.equal(ka?.ad, `${a.no} · ORN braket ailesi`);
+    assert.equal(ka?.ad, `${a.no} · ORN-MRFQ-1 · ORN braket ailesi`);
     assert.equal(satis?.ad, 'Satış RFQ');
     assert.equal(satis?.ust_id, (await klasor('firma', f.id))?.id);
     assert.deepEqual([ka?.ust_id, kb?.ust_id], [satis?.id, satis?.id]);
     const bag = (await app.inject({ method: 'GET', url: `/api/ortak-dosyalar/kayit/rfq/${a.id}`, headers: { cookie: cerez } })).json<{ klasorId: number | null }>();
     assert.equal(bag.klasorId, ka?.id);
     const g = (await tamam(`/siparisler/rfq/${a.id}/guncelle`, {
-      firmaId: f.id, konu: 'ORN braket ailesi rev', kalemler: [{ malzemeNo: null, tanim: 'ORN kalem', miktar: '5' }], surum: a.surum,
+      musteriRfqNo: 'ORN-MRFQ-1', firmaId: f.id, konu: 'ORN braket ailesi rev', kalemler: [{ malzemeNo: null, tanim: 'ORN kalem', miktar: '5' }], surum: a.surum,
     })).json<{ surum: number }>();
-    assert.equal((await klasor('rfq', a.id))?.ad, `${a.no} · ORN braket ailesi rev`);
+    assert.equal((await klasor('rfq', a.id))?.ad, `${a.no} · ORN-MRFQ-1 · ORN braket ailesi rev`);
     await tamam(`/siparisler/rfq/${a.id}/iptal`, { neden: 'ORN vazgeçti', surum: g.surum });
     const iptal = await klasor('rfq', a.id);
     assert.deepEqual([iptal?.id, iptal?.arsiv], [ka?.id, true]);
     assert.equal((await klasor('rfq', b.id))?.arsiv, false);
     // Klasörü hiç açılmamış iptal RFQ (kök sonradan açıldı, yeniden dene): klasör ilk açılışta arşivde açılır.
-    const z = { tur: 'rfq' as const, firma: { id: f.id, kod: null, ad: 'ORN' }, rfq: { id: 999001, no: 'RFQ-ORN-9', konu: 'ORN iptal', iptal: true } };
+    const z = { tur: 'rfq' as const, firma: { id: f.id, kod: null, ad: 'ORN' }, rfq: { id: 999001, no: 'RFQ-ORN-9', musteriRfqNo: null, konu: 'ORN iptal', iptal: true } };
     await o().vt.tx((db) => kayitKlasoruAc(db, kisiId, z));
     assert.deepEqual([(await klasor('rfq', 999001))?.arsiv, (await klasor('rfq', 999001))?.ust_id], [true, satis?.id]);
   });
   test('KB-6 (3829) RFQ klasöründe "Anlaşmalar" özel düzeyle açılır: satış, müdür, genel müdür ve yardımcısı görür, CAM görmez', async () => {
     const f = await firmaAc('musteri', `ORN-M96${sayac}`);
     const r = (await tamam('/siparisler/rfq/ekle', {
-      firmaId: f.id, konu: 'ORN anlaşma', kalemler: [{ malzemeNo: null, tanim: 'ORN kalem', miktar: '5' }],
+      musteriRfqNo: 'ORN-MRFQ-1', firmaId: f.id, konu: 'ORN anlaşma', kalemler: [{ malzemeNo: null, tanim: 'ORN kalem', miktar: '5' }],
     })).json<{ id: number; surum: number }>();
     const rk = await klasor('rfq', r.id);
     const an = await o().vt.tek<{ id: number; ad: string; ust_id: number; ozel_yetki: boolean }>(
@@ -219,14 +219,14 @@ describe('kayıt olayları klasör açar (kart 3288-2; gerçek PostgreSQL, gerç
       [rk?.id ?? 0, 'anlaşmalar', kisiId],
     ));
     const g = (await tamam(`/siparisler/rfq/${r.id}/guncelle`, {
-      firmaId: f.id, konu: 'ORN anlaşma 2', kalemler: [{ malzemeNo: null, tanim: 'ORN kalem', miktar: '5' }], surum: r.surum,
+      musteriRfqNo: 'ORN-MRFQ-1', firmaId: f.id, konu: 'ORN anlaşma 2', kalemler: [{ malzemeNo: null, tanim: 'ORN kalem', miktar: '5' }], surum: r.surum,
     })).json<{ surum: number; konu: string }>();
     assert.equal(g.konu, 'ORN anlaşma 2');
     assert.equal(await klasor('rfq-anlasma', r.id), null);
     assert.ok(await acilamayan('rfq', r.id), 'açılamayan satırı yok');
     await o().sahip.sorgu("DELETE FROM ortak_dosyalar_klasor WHERE ust_id = $1 AND kaynak_tur IS NULL AND ad = 'Anlaşmalar'", [rk?.id ?? 0]);
     await tamam(`/siparisler/rfq/${r.id}/guncelle`, {
-      firmaId: f.id, konu: 'ORN anlaşma 3', kalemler: [{ malzemeNo: null, tanim: 'ORN kalem', miktar: '5' }], surum: g.surum,
+      musteriRfqNo: 'ORN-MRFQ-1', firmaId: f.id, konu: 'ORN anlaşma 3', kalemler: [{ malzemeNo: null, tanim: 'ORN kalem', miktar: '5' }], surum: g.surum,
     });
     assert.equal((await klasor('rfq-anlasma', r.id))?.ust_id, rk?.id);
   });
@@ -234,7 +234,7 @@ describe('kayıt olayları klasör açar (kart 3288-2; gerçek PostgreSQL, gerç
   test('KB-7 (3829) Anlaşmalar\'ı olmayan taslak RFQ düzenlenmeden değerlendirmeye gönderilince klasörü alır', async () => {
     const f = await firmaAc('musteri', `ORN-M97${sayac}`);
     const r = (await tamam('/siparisler/rfq/ekle', {
-      firmaId: f.id, konu: 'ORN gönder', kalemler: [{ malzemeNo: null, tanim: 'ORN kalem', miktar: '2' }],
+      musteriRfqNo: 'ORN-MRFQ-1', firmaId: f.id, konu: 'ORN gönder', kalemler: [{ malzemeNo: null, tanim: 'ORN kalem', miktar: '2' }],
     })).json<{ id: number; surum: number }>();
     const an = await klasor('rfq-anlasma', r.id);
     await o().sahip.sorgu('DELETE FROM ortak_dosyalar_yetki WHERE klasor_id = $1', [an?.id ?? 0]);

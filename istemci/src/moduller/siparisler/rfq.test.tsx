@@ -20,7 +20,7 @@ const DEGERLENDIRICI: Kullanici = { id: 4, ad: 'Deneme CAM', islemler: ['sayfa.s
 const KARARCI: Kullanici = { id: 5, ad: 'Deneme Mudur', islemler: [...KOK, 'siparisler.rfq-yaz', 'siparisler.rfq-degerlendir', 'siparisler.rfq-karar'] };
 
 const RFQ = {
-  id: 41, no: 'RFQ-2026-001', durum: 'taslak', firmaId: 7, firmaAd: 'Deneme Musteri A', firmaKodu: null, konu: 'Deneme braket ailesi', ilgiliKisi: 'Deneme Ilgili',
+  id: 41, no: 'RFQ-2026-001', musteriRfqNo: 'ORN-MRFQ-77', durum: 'taslak', firmaId: 7, firmaAd: 'Deneme Musteri A', firmaKodu: null, konu: 'Deneme braket ailesi', ilgiliKisi: 'Deneme Ilgili',
   istenenTarih: '2099-02-01', sonTarih: '2099-01-10', paraBirimi: 'TRY', aciklama: 'Deneme açıklama', iptalNedeni: null, kalemSayisi: 1, teklifId: null, teklifNo: null,
   oncekiDurum: null, beklemeNotu: null,
   olusturan: 'Deneme Yazar', olusturma: '2026-11-28T09:00:00+03:00', guncelleme: null, surum: 1,
@@ -101,19 +101,21 @@ describe('3829 Satış RFQ', () => {
     fireEvent.click(await screen.findByRole('button', { name: "RFQ'yu aç" }));
     expect(await screen.findAllByText('Müşteri seçin.')).not.toHaveLength(0);
     expect(screen.getAllByText('Konu zorunlu.')).not.toHaveLength(0);
+    expect(screen.getAllByText('Müşteri RFQ numarası zorunlu.')).not.toHaveLength(0);
     expect(screen.getAllByText('Miktar zorunlu.')).not.toHaveLength(0);
     expect(document.querySelector('.tc-sp-kademe-cubuk [role="alert"]')).toBeNull();
     expect(document.querySelector('.tc-sp-rfq-cubuk-hata')?.textContent).toMatch(/^\d+ alanda eksik$/);
     expect(yazmalar(istekler)).toHaveLength(0);
     await musteriSec();
     fireEvent.change(screen.getByLabelText(/^Konu/), { target: { value: 'Deneme braket ailesi' } });
+    fireEvent.change(screen.getByLabelText(/^Müşteri RFQ no/), { target: { value: ' ORN-MRFQ-77 ' } });
     fireEvent.change(screen.getByLabelText(/^Teklif son tarihi/), { target: { value: '2099-01-10' } });
     fireEvent.change(screen.getByLabelText(/^Kalem 1 tanım/), { target: { value: 'Deneme Mil 20mm' } });
     fireEvent.change(screen.getByLabelText(/^Kalem 1 miktar/), { target: { value: '40' } });
     fireEvent.click(screen.getByRole('button', { name: "RFQ'yu aç" }));
     await waitFor(() => expect(yazmalar(istekler)).toHaveLength(1));
     expect(yazmalar(istekler)[0]?.govde).toMatchObject({
-      firmaId: 7, konu: 'Deneme braket ailesi', sonTarih: '2099-01-10', istenenTarih: null,
+      firmaId: 7, musteriRfqNo: 'ORN-MRFQ-77', konu: 'Deneme braket ailesi', sonTarih: '2099-01-10', istenenTarih: null,
       kalemler: [{ malzemeNo: null, tanim: 'Deneme Mil 20mm', miktar: '40', birim: 'adet' }],
     });
     expect(await screen.findByRole('heading', { name: /RFQ-2026-001/ })).toBeTruthy();
@@ -188,13 +190,14 @@ describe('3829 Satış RFQ', () => {
     ac('/siparisler/rfq/41/duzenle');
     const konu = await screen.findByLabelText(/^Konu/);
     expect((konu as HTMLInputElement).value).toBe('Deneme braket ailesi');
-    const musteri = screen.getByLabelText(/^Müşteri/) as HTMLInputElement;
+    expect((screen.getByLabelText(/^Müşteri RFQ no/) as HTMLInputElement).value).toBe('ORN-MRFQ-77');
+    const musteri = screen.getByLabelText(/^Müşteri(?! RFQ)/) as HTMLInputElement;
     expect([musteri.value, musteri.readOnly]).toEqual(['Deneme Musteri A', true]);
     expect(screen.queryByRole('combobox', { name: /^Müşteri/ })).toBeNull();
     fireEvent.change(konu, { target: { value: 'Yeni konu' } });
     fireEvent.click(screen.getByRole('button', { name: 'Kaydet' }));
     await waitFor(() => expect(yazmalar(istekler)).toHaveLength(1));
-    expect(yazmalar(istekler)[0]?.govde).toMatchObject({ konu: 'Yeni konu', surum: 1, firmaId: 7 });
+    expect(yazmalar(istekler)[0]?.govde).toMatchObject({ konu: 'Yeni konu', musteriRfqNo: 'ORN-MRFQ-77', surum: 1, firmaId: 7 });
     cleanup();
     sunucuKur(YAZAR, (yontem, yol) => (yontem === 'GET' && yol === '/siparisler/rfq/41' ? json(200, { ...RFQ, durum: 'degerlendirmede' }) : undefined));
     ac('/siparisler/rfq/41/duzenle');
@@ -205,12 +208,18 @@ describe('3829 Satış RFQ', () => {
     const istekler = sunucuKur(YAZAR, (yontem, yol) => (yontem === 'POST' && yol === '/siparisler/rfq/41/degerlendirmeye-gonder'
       ? json(200, { ...RFQ, durum: 'degerlendirmede', surum: 2 } satisfies RfqAyrintisi) : undefined));
     ac('/siparisler/rfq/41');
+    // 3902: taslak RFQ sekmesinde açılır; sonraki aşamaların sekmesi kilitli olduğunu yazar.
+    expect((await screen.findByRole('tab', { name: 'RFQ' })).getAttribute('aria-selected')).toBe('true');
+    fireEvent.click(screen.getByRole('tab', { name: 'Ön teknik' }));
     expect(await screen.findByText('RFQ değerlendirmeye gönderilince açılır.')).toBeTruthy();
+    fireEvent.click(screen.getByRole('tab', { name: 'GO/NO-GO' }));
     expect(screen.getByText('Değerlendirme bitince açılır.')).toBeTruthy();
+    fireEvent.click(screen.getByRole('tab', { name: 'RFQ' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Değerlendirmeye gönder' }));
     fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Gönder' }));
     await waitFor(() => expect(yazmalar(istekler)).toHaveLength(1));
     expect(yazmalar(istekler)[0]).toMatchObject({ yol: '/siparisler/rfq/41/degerlendirmeye-gonder', govde: { surum: 1 } });
+    fireEvent.click(screen.getByRole('tab', { name: 'Ön teknik' }));
     expect(await screen.findByRole('table', { name: 'Kalem değerlendirmesi' })).toBeTruthy();
   });
 
@@ -269,9 +278,10 @@ describe('3829 Satış RFQ', () => {
     const istekler = sunucuKur(KARARCI, (yontem, yol) => (yontem === 'GET' && yol === '/siparisler/rfq/41' ? json(200, ENGELLI) : undefined));
     ac('/siparisler/rfq/41');
     fireEvent.click(await screen.findByRole('button', { name: 'Karar ver' }));
-    const kartlar = screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent);
-    expect(kartlar.indexOf('GO / NO-GO')).toBeLessThan(kartlar.indexOf('Ön teknik değerlendirme'));
-    expect(screen.getByText('5 uygun · 0 risk · 1 engel')).toBeTruthy();
+    // Karar bekleyen RFQ GO/NO-GO sekmesinde açılır; ön teknik sonucu karar kartında da yazılı.
+    expect(screen.getByRole('tab', { name: 'GO/NO-GO' }).getAttribute('aria-selected')).toBe('true');
+    expect(screen.queryByRole('heading', { name: 'Ön teknik değerlendirme' })).toBeNull();
+    expect(screen.getByText('Ön teknik: 5 uygun · 0 risk · 1 engel')).toBeTruthy();
     const pencere = await screen.findByRole('dialog');
     expect(within(pencere).getByText(/engel olan başlık var \(Fason ve özel işlem\)/)).toBeTruthy();
     fireEvent.click(within(pencere).getByRole('button', { name: /^GO/ }));
@@ -329,7 +339,7 @@ describe('3829 Satış RFQ', () => {
     for (const k of [KARARCI, OKUYUCU]) {
       sunucuKur(k, (yontem, yol) => (yontem === 'GET' && yol === '/siparisler/rfq/41' ? json(200, GO) : undefined));
       ac('/siparisler/rfq/41');
-      expect(await screen.findByText('RFQ bilgileri')).toBeTruthy();
+      expect(await screen.findByText("GO verildi; teklif bu RFQ'dan hazırlanır.")).toBeTruthy();
       expect(screen.queryByRole('button', { name: 'Teklif hazırla' })).toBeNull();
       cleanup();
     }
@@ -364,6 +374,7 @@ describe('3829 Satış RFQ', () => {
       return undefined;
     });
     ac('/siparisler/rfq/41');
+    fireEvent.click(await screen.findByRole('tab', { name: 'RFQ' }));
     const kart = within((await screen.findByRole('heading', { name: 'Belgeler' })).closest('.tc-kart')!);
     expect(await kart.findByText(/TK-2026-090 sürüm 1 verildikten sonra 2 belge değişti ya da eklendi/)).toBeTruthy();
     expect(kart.getAllByText('Çizim (PDF)').length).toBeGreaterThan(0);
@@ -385,7 +396,7 @@ describe('3829 Satış RFQ', () => {
       if (yontem === 'GET' && yol === '/siparisler/rfq/41/belgeler') return json(200, BELGELER);
       return undefined;
     });
-    ac('/siparisler/rfq/41');
+    ac('/siparisler/rfq/41?sekme=rfq');
     expect((await screen.findAllByText('ORN-cizim.pdf')).length).toBeGreaterThan(0);
     expect(screen.queryByRole('button', { name: /etiketle$/ })).toBeNull();
     cleanup();
@@ -394,7 +405,7 @@ describe('3829 Satış RFQ', () => {
       if (yontem === 'GET' && yol === '/siparisler/rfq/41/belgeler') return json(200, { belgeler: null, teklifNo: 'TK-2026-090', teklifSurumNo: 1 } satisfies RfqBelgeleriCevabi);
       return undefined;
     });
-    ac('/siparisler/rfq/41');
+    ac('/siparisler/rfq/41?sekme=rfq');
     expect(await screen.findByText(/RFQ klasörünü görenlere listelenir/)).toBeTruthy();
   });
 });

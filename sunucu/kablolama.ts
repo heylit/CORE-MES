@@ -241,7 +241,7 @@ async function projeZinciri(db: Db, id: number): Promise<Zincir | null> {
 async function rfqZinciri(db: Db, id: number): Promise<Zincir | null> {
   const r = await rfqKlasorOzeti(db, id);
   const f = r === null ? null : await firmaOzeti(db, r.firmaId);
-  return r === null || f === null || !musteriMi(f.tur) ? null : { tur: 'rfq', firma: firmaBilgisi(f), rfq: { id: r.id, no: r.no, konu: r.konu, iptal: r.iptal } };
+  return r === null || f === null || !musteriMi(f.tur) ? null : { tur: 'rfq', firma: firmaBilgisi(f), rfq: { id: r.id, no: r.no, musteriRfqNo: r.musteriRfqNo, konu: r.konu, iptal: r.iptal } };
 }
 const esitle = (oku: (db: Db, id: number) => Promise<Zincir | null>) => async (db: Db, kisiId: number, id: number) => {
   const z = await oku(db, id);
