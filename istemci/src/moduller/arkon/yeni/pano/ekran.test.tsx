@@ -36,18 +36,21 @@ describe('A3 sayfaları', () => {
     expect(yazmalar(istekler)).toEqual([]);
   }, 20000);
 
-  // 778 a: CNC ana sayfa düzeni. Grafik kartları çizilir; istasyon resimleri (TMI kimliğiyle) tek istekle Çizim Merkezi'nden okunur.
-  // Deneme tesisinin istasyonları sunucu kipindeki gibi TMI kimliklidir.
-  it('Pano grafik kartlarını çizer, istasyon resimlerini tek istekle okur ve kayıt yazmaz', async () => {
+  // 3885 B: istasyon tablosu (iş merkezine göre gruplu) ve sağda "Dikkat isteyenler"; istasyon resmi okunmaz, kayıt yazılmaz.
+  it('Pano istasyonları tabloda, dikkat isteyenleri panelde gösterir ve kayıt yazmaz', async () => {
     const istekler = sunucuKur(YONETICI, { belgeler });
     arkonAc('/arkon/pano');
     const b = await bolum('Pano');
-    await within(b).findByText('Torna', { exact: false }, { timeout: 10000 });
-    for (const ad of ['Vardiya OEE', 'İstasyon durumu', 'Vardiya üretimi', 'Açık çağrılar', 'Açık arızalar', 'Planlı duruşlar']) {
-      expect(within(b).getByRole('region', { name: ad })).toBeTruthy();
+    const tablo = await within(b).findByRole('table', { name: 'İstasyonlar' }, { timeout: 10000 });
+    expect(within(tablo).getAllByText('Torna', { exact: false }).length).toBeGreaterThan(0);
+    for (const ad of ['İstasyon', 'Durum', 'Üretim', 'OEE', 'Çağrı ve arıza']) expect(within(tablo).getByRole('columnheader', { name: new RegExp(ad) })).toBeTruthy();
+    const panel = within(b).getByRole('complementary', { name: 'Dikkat isteyenler' });
+    for (const ad of ['Plansız duruş', 'Açık çağrı', 'Açık arıza', 'Planlı duruş · 8 saat', 'En düşük OEE']) {
+      expect(within(panel).getByRole('region', { name: ad })).toBeTruthy();
     }
-    expect(within(b).getByRole('img', { name: /0 çalışıyor, 0 plansız duruş, 0 planlı duruş, 2 diğer/ })).toBeTruthy();
-    await waitFor(() => { expect(istekler.filter((i) => i.yol === '/cizimler/kucuk-resimler')).toHaveLength(1); }, { timeout: 5000 });
+    expect(within(panel).getByText('Plansız duruş yok')).toBeTruthy();
+    await bekle();
+    expect(istekler.filter((i) => i.yol === '/cizimler/kucuk-resimler')).toEqual([]);
     expect(yazmalar(istekler)).toEqual([]);
   }, 20000);
 
