@@ -17,5 +17,26 @@ export const AKSIYON_DURUM_ADLARI: Readonly<Record<AksiyonDurumu, string>> = { a
 export const TOPLANTI_KAPSAMLARI = ['yaklasan', 'gecmis'] as const;
 export type ToplantiKapsami = (typeof TOPLANTI_KAPSAMLARI)[number];
 
+// 3842 a: toplantı türü şablonu. Şablon kodda tanımlıdır; tür seçilince gündemi, süresi ve sistemden girdi blokları gelir.
+// Dilim 1 yalnız Günlük Üretim Gözden Geçirme; veritabanı kısıtı devir-teslim ve hazırlık şablonlarını da kabul eder (dilim 2-3).
+export const TOPLANTI_SABLONLARI = ['uretim-gg'] as const;
+export type ToplantiSablonu = (typeof TOPLANTI_SABLONLARI)[number];
+export const GIRDI_BLOKLARI = ['uretim', 'oee', 'durus', 'kalite', 'onceki-aksiyonlar'] as const;
+export type GirdiBlogu = (typeof GIRDI_BLOKLARI)[number];
+export interface SablonTanimi { ad: string; kisaAd: string; tur: ToplantiTuru; sureDk: number; gundem: readonly string[]; girdiler: readonly GirdiBlogu[] }
+export const SABLON_TANIMLARI: Readonly<Record<ToplantiSablonu, SablonTanimi>> = {
+  'uretim-gg': {
+    ad: 'Günlük Üretim Gözden Geçirme', kisaAd: 'Üretim GG', tur: 'uretim', sureDk: 15,
+    gundem: ['Güvenlik', 'Kalite', 'Teslim', 'Verim', 'İnsan'],
+    girdiler: ['onceki-aksiyonlar', 'uretim', 'oee', 'durus', 'kalite'],
+  },
+};
+export const GIRDI_BLOK_ADLARI: Readonly<Record<GirdiBlogu, string>> = {
+  uretim: 'Dün üretim', oee: 'OEE (dün)', durus: 'En uzun duruşlar (dün)', kalite: 'Kalite', 'onceki-aksiyonlar': 'Önceki toplantılardan açık aksiyonlar',
+};
+export const KATILIM_DURUMLARI = ['geldi', 'gelmedi', 'mazeretli'] as const;
+export type KatilimDurumu = (typeof KATILIM_DURUMLARI)[number];
+export const KATILIM_DURUM_ADLARI: Readonly<Record<KatilimDurumu, string>> = { geldi: 'Geldi', gelmedi: 'Gelmedi', mazeretli: 'Mazeretli' };
+
 export const KATILIMCI_EN_COK = 60;
 export const GUNDEM_EN_COK = 30;

@@ -1,20 +1,25 @@
 import { z } from 'zod';
 import { beklenenSurum, surumSemasi } from '../surum.ts';
 import { tarihSemasi, zamanSemasi } from '../zaman.ts';
-import { AKSIYON_DURUMLARI, GUNDEM_EN_COK, KATILIMCI_EN_COK, KONU_TURLERI, TOPLANTI_DURUMLARI, TOPLANTI_KAPSAMLARI, TOPLANTI_TURLERI } from './toplanti-sabitleri.ts';
+import {
+  AKSIYON_DURUMLARI, GIRDI_BLOKLARI, GUNDEM_EN_COK, KATILIM_DURUMLARI, KATILIMCI_EN_COK, KONU_TURLERI, TOPLANTI_DURUMLARI, TOPLANTI_KAPSAMLARI, TOPLANTI_SABLONLARI,
+  TOPLANTI_TURLERI,
+} from './toplanti-sabitleri.ts';
 
-// Toplantılar (3448, onay a): toplantı, katılımcılar, gündem, kararlar ve aksiyonlar. Açma ve değiştirme `toplantilar.yaz`;
+// Toplantılar (3448, onay a; 3842 a şablon ve tutanak): toplantı, katılımcılar, gündem, notlar, kararlar ve aksiyonlar. Açma ve değiştirme `toplantilar.yaz`;
 // düzenleyen ve katılımcı kendi toplantısını görür, bütün toplantıları `toplantilar.oku` görür (3448-2 a).
 
 export {
   TOPLANTI_TURLERI, TOPLANTI_TUR_ADLARI, TOPLANTI_DURUMLARI, TOPLANTI_DURUM_ADLARI, KONU_TURLERI, KONU_TUR_ADLARI, AKSIYON_DURUMLARI, AKSIYON_DURUM_ADLARI, TOPLANTI_KAPSAMLARI, KATILIMCI_EN_COK, GUNDEM_EN_COK,
+  TOPLANTI_SABLONLARI, SABLON_TANIMLARI, GIRDI_BLOKLARI, GIRDI_BLOK_ADLARI, KATILIM_DURUMLARI, KATILIM_DURUM_ADLARI,
 } from './toplanti-sabitleri.ts';
-export type { ToplantiTuru, ToplantiDurumu, KonuTuru, AksiyonDurumu, ToplantiKapsami } from './toplanti-sabitleri.ts';
+export type { ToplantiTuru, ToplantiDurumu, KonuTuru, AksiyonDurumu, ToplantiKapsami, ToplantiSablonu, GirdiBlogu, KatilimDurumu, SablonTanimi } from './toplanti-sabitleri.ts';
 
 const KIMLIK = z.number().int().positive().max(2147483647);
 const kimlikParametresi = z.coerce.number<number>().int().positive().max(2147483647);
 export const toplantiParametresi = z.object({ id: kimlikParametresi });
 export const aksiyonParametresi = z.object({ id: kimlikParametresi, aksiyonId: kimlikParametresi });
+export const notParametresi = z.object({ id: kimlikParametresi, notId: kimlikParametresi });
 
 const zorunluMetin = (en: number, bos: string) => z.string().trim().min(1, bos).max(en, `En çok ${String(en)} karakter olur.`);
 const istegeBagli = (en: number) => z.preprocess(
@@ -40,6 +45,8 @@ const toplantiAlanlari = {
   katilimcilar: z.array(katilimciGovdesi).max(KATILIMCI_EN_COK, `En çok ${String(KATILIMCI_EN_COK)} katılımcı olur.`)
     .refine((l) => new Set(l.map((k) => k.kisiId)).size === l.length, 'Aynı kişi iki kez eklenemez.'),
   gundem: z.array(zorunluMetin(300, 'Gündem maddesi boş olamaz.')).max(GUNDEM_EN_COK, `En çok ${String(GUNDEM_EN_COK)} gündem maddesi olur.`),
+  // 3842 a: tür şablonu; şablonsuz toplantıda null.
+  sablon: z.enum(TOPLANTI_SABLONLARI).nullable().prefault(null),
   // E-posta kanalı sistemde kapalıysa yok sayılır (ADR 0015 md 5).
   epostaGonder: z.boolean().prefault(true),
 };
@@ -49,8 +56,15 @@ export const toplantiAcGovdesi = z.object(toplantiAlanlari).refine(sureDogru, SU
 export const toplantiDegistirGovdesi = z.object({ ...toplantiAlanlari, ...beklenenSurum }).refine(sureDogru, SURE_HATASI);
 export const toplantiIptalGovdesi = z.object({ neden: zorunluMetin(300, 'İptal nedeni zorunlu.'), ...beklenenSurum });
 export const toplantiYapildiGovdesi = z.object({ ...beklenenSurum });
-export const kararEkleGovdesi = z.object({ metin: zorunluMetin(1000, 'Karar boş olamaz.') });
-export const aksiyonEkleGovdesi = z.object({ metin: zorunluMetin(200, 'Aksiyon boş olamaz.'), sorumluKisiId: KIMLIK, sonTarih: tarihSemasi });
+// Gündem maddesinin sırası (1'den); null: genel (maddeye bağlı değil).
+const gundemSirasi = z.number().int().min(1).max(GUNDEM_EN_COK).nullable().prefault(null);
+export const kararEkleGovdesi = z.object({ metin: zorunluMetin(1000, 'Karar boş olamaz.'), gundemSira: gundemSirasi });
+export const aksiyonEkleGovdesi = z.object({ metin: zorunluMetin(200, 'Aksiyon boş olamaz.'), sorumluKisiId: KIMLIK, sonTarih: tarihSemasi, gundemSira: gundemSirasi });
+export const notEkleGovdesi = z.object({ metin: zorunluMetin(1000, 'Not boş olamaz.'), gundemSira: gundemSirasi });
+export const notDegistirGovdesi = z.object({ metin: zorunluMetin(1000, 'Not boş olamaz.'), ...beklenenSurum });
+export const notSilGovdesi = z.object({ ...beklenenSurum });
+// Katılım durumu; null işareti kaldırır.
+export const katilimGovdesi = z.object({ kisiId: KIMLIK, katilim: z.enum(KATILIM_DURUMLARI).nullable() });
 export const aksiyonDurumGovdesi = z.object({ durum: z.enum(AKSIYON_DURUMLARI), ...beklenenSurum });
 export const aksiyonGorevGovdesi = z.object({ ...beklenenSurum });
 
@@ -77,6 +91,7 @@ export const toplantiOzetiSemasi = z.object({
   id: z.number().int(),
   baslik: z.string(),
   tur: z.enum(TOPLANTI_TURLERI),
+  sablon: z.enum(TOPLANTI_SABLONLARI).nullable(),
   baslangic: zamanSemasi,
   bitis: zamanSemasi,
   yer: z.string().nullable(),
@@ -99,6 +114,7 @@ export const aksiyonSemasi = z.object({
   metin: z.string(),
   sorumlu: kisiSemasi,
   sonTarih: tarihSemasi,
+  gundemSira: z.number().int().nullable(),
   durum: z.enum(AKSIYON_DURUMLARI),
   // Projeli toplantıda aksiyondan açılan proje görevi; yoksa null.
   gorev: z.object({ id: z.number().int(), durum: z.string() }).nullable(),
@@ -110,6 +126,7 @@ export const toplantiSemasi = z.object({
   id: z.number().int(),
   baslik: z.string(),
   tur: z.enum(TOPLANTI_TURLERI),
+  sablon: z.enum(TOPLANTI_SABLONLARI).nullable(),
   baslangic: zamanSemasi,
   bitis: zamanSemasi,
   yer: z.string().nullable(),
@@ -118,15 +135,42 @@ export const toplantiSemasi = z.object({
   duzenleyen: kisiSemasi,
   konuTuru: z.enum(KONU_TURLERI),
   konu: konuSemasi.nullable(),
-  katilimcilar: z.array(z.object({ kisiId: z.number().int(), ad: z.string(), zorunlu: z.boolean() })),
+  katilimcilar: z.array(z.object({ kisiId: z.number().int(), ad: z.string(), zorunlu: z.boolean(), katilim: z.enum(KATILIM_DURUMLARI).nullable() })),
   gundem: z.array(z.string()),
-  kararlar: z.array(z.object({ id: z.number().int(), metin: z.string(), yazan: kisiSemasi, yazildi: zamanSemasi })),
+  kararlar: z.array(z.object({ id: z.number().int(), metin: z.string(), gundemSira: z.number().int().nullable(), yazan: kisiSemasi, yazildi: zamanSemasi })),
+  // Tutanak notu; degistirebilir: okuyan yazarıdır ve toplantı kapanmamıştır.
+  notlar: z.array(z.object({
+    id: z.number().int(), metin: z.string(), gundemSira: z.number().int().nullable(), yazan: kisiSemasi, yazildi: zamanSemasi,
+    degistirebilir: z.boolean(), surum: surumSemasi,
+  })),
   aksiyonlar: z.array(aksiyonSemasi),
   // Okuyanın yapabildikleri (sunucu kararı; ekran düğmeyi buna göre gösterir). gorevAc: aksiyonu proje görevine çevirme (projeler.gorev-yaz).
   izinler: z.object({ yaz: z.boolean(), gorevAc: z.boolean() }),
   surum: surumSemasi,
 });
 export type Toplanti = z.output<typeof toplantiSemasi>;
+
+// 3842 a: sistemden girdiler. Açık toplantıda canlı okunur; kapanınca anlık görüntü döner. Blok okuyanın yetkisi yoksa
+// "yetkisiz", kaynak okunamazsa "okunamadi"; veri yoksa değer null (sıfır uydurulmaz).
+const TONLAR = ['iyi', 'uyari', 'kotu', 'notr'] as const;
+export const girdiBloguSemasi = z.object({
+  kod: z.enum(GIRDI_BLOKLARI),
+  durum: z.enum(['tamam', 'yetkisiz', 'okunamadi']),
+  // Başlıktaki tek değer (ör. "%67"); yoksa null.
+  ozet: z.string().nullable(),
+  ton: z.enum(TONLAR),
+  satirlar: z.array(z.object({ etiket: z.string(), deger: z.string().nullable(), ton: z.enum(TONLAR) })),
+});
+export type GirdiBloguVerisi = z.output<typeof girdiBloguSemasi>;
+export const girdilerCevabi = z.object({
+  kaynak: z.enum(['canli', 'goruntu', 'yok']),
+  // Okunan an (canlı) ya da kapanış anı (görüntü); şablonsuz toplantıda null.
+  alindi: zamanSemasi.nullable(),
+  // Verilerin ait olduğu gün (dün); şablonsuzda null.
+  gun: tarihSemasi.nullable(),
+  bloklar: z.array(girdiBloguSemasi),
+});
+export type GirdilerCevabi = z.output<typeof girdilerCevabi>;
 
 export const konuAramaCevabi = z.object({
   sonuclar: z.array(z.object({ id: z.number().int(), kod: z.string(), ad: z.string(), aktif: z.boolean(), ust: z.null() })),
@@ -141,3 +185,7 @@ export type ToplantiIptalGovdesi = z.input<typeof toplantiIptalGovdesi>;
 export type KararEkleGovdesi = z.input<typeof kararEkleGovdesi>;
 export type AksiyonEkleGovdesi = z.input<typeof aksiyonEkleGovdesi>;
 export type AksiyonDurumGovdesi = z.input<typeof aksiyonDurumGovdesi>;
+export type NotEkleGovdesi = z.input<typeof notEkleGovdesi>;
+export type NotDegistirGovdesi = z.input<typeof notDegistirGovdesi>;
+export type KatilimGovdesi = z.input<typeof katilimGovdesi>;
+export type ToplantiNotu = Toplanti['notlar'][number];

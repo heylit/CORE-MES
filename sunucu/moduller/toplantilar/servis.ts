@@ -5,25 +5,29 @@ import { surumluGuncelle } from '#cekirdek/surum.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
 import type { BildirimTuru } from '#paylasilan/sozlesme/bildirim.ts';
 import type { TakvimKaydi } from '#paylasilan/sozlesme/takvim.ts';
-import { TOPLANTI_DURUM_ADLARI } from '#paylasilan/sozlesme/toplantilar.ts';
+import { SABLON_TANIMLARI, TOPLANTI_DURUM_ADLARI } from '#paylasilan/sozlesme/toplantilar.ts';
 import type {
-  AksiyonDurumu, KonuTuru, Toplanti, ToplantiAcVerisi, ToplantiDegistirVerisi, ToplantiKapsami, ToplantiKonusu, ToplantiListesiCevabi,
+  AksiyonDurumu, GirdilerCevabi, KatilimDurumu, KonuTuru, Toplanti, ToplantiAcVerisi, ToplantiDegistirVerisi, ToplantiKapsami, ToplantiKonusu, ToplantiListesiCevabi,
 } from '#paylasilan/sozlesme/toplantilar.ts';
 import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
-import { bildirimGonder, epostaGiderMi } from '../bildirim/disari.ts';
+import { bildirimGonder, bildirimKapat, epostaGiderMi } from '../bildirim/disari.ts';
 import { kisiAdlari } from '../kisiler/disari.ts';
 import { firmaAra, firmaOzeti } from '../musteri-tedarikci/disari.ts';
 import { projeGetir, projeSecenekleri, toplantiAksiyonGorevleri, toplantiAksiyonundanGorevAc } from '../projeler/disari.ts';
 import { acikEmirler, uretimEmriOzeti } from '../uretim-emirleri/disari.ts';
+import { girdileriOku } from './girdiler.ts';
 import {
-  BASLAMADI, IPTAL_EDILDI, PLANLANMADI, PROJESIZ, TEK_GUN, baslamisMi, degisiklikOzeti, goreveCevirmeReddi, goruntulerMi, gorevTarihleri,
-  katilimciFarki, konuSutunlari, konuTuru, planlandiMi, tekGunMu, zamanAraligi,
+  BASKASININ_NOTU, BASLAMADI, GUNDEMDE_YOK, IPTAL_EDILDI, PLANLANMADI, PROJESIZ, TEK_GUN, TUTANAK_KAPALI, baslamisMi, degisiklikOzeti, goreveCevirmeReddi,
+  goruntulerMi, goruntuyuSuz, gorevTarihleri, gundemSirasiGecerliMi, hatirlatmaBasligi, katilimciFarki, konuSutunlari, konuTuru, notDegistirirMi,
+  notYazilirMi, oncekiGun, planlandiMi, tekGunMu, zamanAraligi,
 } from './kurallar.ts';
 import * as s from './sorgular.ts';
 import type { ToplantiSatiri } from './sorgular.ts';
 
 const TOPLANTI_YOK = 'Toplantı bulunamadı.';
 const AKSIYON_YOK = 'Aksiyon bulunamadı.';
+const NOT_YOK = 'Not bulunamadı.';
+const KATILIMCI_YOK = 'Bu kişi toplantının katılımcısı değil.';
 const KISITLAR = {
   toplantilar_toplanti_proje: { ileti: 'Proje bulunamadı.', alan: 'konu' },
   toplantilar_toplanti_uretim_emri: { ileti: 'Üretim emri bulunamadı.', alan: 'konu' },
@@ -82,7 +86,7 @@ export async function toplantiListesi(db: Db, k: Kullanici, kapsam: ToplantiKaps
   const adlar = await kisiAdlari(db, satirlar.map((r) => r.duzenleyenKisiId));
   return {
     toplantilar: satirlar.map((r) => ({
-      id: r.id, baslik: r.baslik, tur: r.tur, baslangic: r.baslangic, bitis: r.bitis, yer: r.yer, durum: r.durum,
+      id: r.id, baslik: r.baslik, tur: r.tur, sablon: r.sablon, baslangic: r.baslangic, bitis: r.bitis, yer: r.yer, durum: r.durum,
       duzenleyen: { id: r.duzenleyenKisiId, ad: adlar.get(r.duzenleyenKisiId) ?? '' },
       konuTuru: konuTuru(r), katilimciSayisi: r.katilimciSayisi, acikAksiyon: r.acikAksiyon,
     })),
@@ -91,22 +95,30 @@ export async function toplantiListesi(db: Db, k: Kullanici, kapsam: ToplantiKaps
 }
 
 async function ayrintiKur(db: Db, k: Kullanici, t: ToplantiSatiri): Promise<Toplanti> {
-  const [katilanlar, maddeler, kararlar, aksiyonlar, konu] = [
-    await s.katilimcilar(db, t.id), await s.gundem(db, t.id), await s.kararlar(db, t.id), await s.aksiyonlar(db, t.id), await konuOku(db, t),
+  const [katilanlar, maddeler, kararlar, aksiyonlar, notlar, konu] = [
+    await s.katilimcilar(db, t.id), await s.gundem(db, t.id), await s.kararlar(db, t.id), await s.aksiyonlar(db, t.id), await s.notlar(db, t.id),
+    await konuOku(db, t),
   ];
   const adlar = await kisiAdlari(db, [
     t.duzenleyenKisiId, ...katilanlar.map((x) => x.kisiId), ...kararlar.map((x) => x.yazanKisiId), ...aksiyonlar.map((x) => x.sorumluKisiId),
+    ...notlar.map((x) => x.yazanKisiId),
   ]);
   const ad = (id: number): string => adlar.get(id) ?? '';
   const gorevler = t.projeId === null ? new Map<number, { id: number; durum: string }>() : await toplantiAksiyonGorevleri(db, aksiyonlar.map((a) => a.id));
   return {
-    id: t.id, baslik: t.baslik, tur: t.tur, baslangic: t.baslangic, bitis: t.bitis, yer: t.yer, durum: t.durum, iptalNedeni: t.iptalNedeni,
+    id: t.id, baslik: t.baslik, tur: t.tur, sablon: t.sablon, baslangic: t.baslangic, bitis: t.bitis, yer: t.yer, durum: t.durum, iptalNedeni: t.iptalNedeni,
     duzenleyen: { id: t.duzenleyenKisiId, ad: ad(t.duzenleyenKisiId) }, konuTuru: konuTuru(t), konu,
-    katilimcilar: katilanlar.map((x) => ({ kisiId: x.kisiId, ad: ad(x.kisiId), zorunlu: x.zorunlu })),
+    katilimcilar: katilanlar.map((x) => ({ kisiId: x.kisiId, ad: ad(x.kisiId), zorunlu: x.zorunlu, katilim: x.katilim })),
     gundem: maddeler,
-    kararlar: kararlar.map((x) => ({ id: x.id, metin: x.metin, yazan: { id: x.yazanKisiId, ad: ad(x.yazanKisiId) }, yazildi: x.yazildi })),
+    kararlar: kararlar.map((x) => ({
+      id: x.id, metin: x.metin, gundemSira: x.gundemSira, yazan: { id: x.yazanKisiId, ad: ad(x.yazanKisiId) }, yazildi: x.yazildi,
+    })),
+    notlar: notlar.map((x) => ({
+      id: x.id, metin: x.metin, gundemSira: x.gundemSira, yazan: { id: x.yazanKisiId, ad: ad(x.yazanKisiId) }, yazildi: x.yazildi,
+      degistirebilir: yazarMi(k) && notDegistirirMi(t.durum, x.yazanKisiId, k.id), surum: x.surum,
+    })),
     aksiyonlar: aksiyonlar.map((x) => ({
-      id: x.id, metin: x.metin, sorumlu: { id: x.sorumluKisiId, ad: ad(x.sorumluKisiId) }, sonTarih: x.sonTarih, durum: x.durum,
+      id: x.id, metin: x.metin, sorumlu: { id: x.sorumluKisiId, ad: ad(x.sorumluKisiId) }, sonTarih: x.sonTarih, gundemSira: x.gundemSira, durum: x.durum,
       gorev: gorevler.get(x.id) ?? null, surum: x.surum,
     })),
     izinler: { yaz: yazarMi(k), gorevAc: gorevAcarMi(k) },
@@ -135,7 +147,9 @@ async function bildir(
 }
 
 function yaziya(g: ToplantiAcVerisi): s.ToplantiYazisi {
-  return { baslik: g.baslik, tur: g.tur, baslangic: g.baslangic, bitis: g.bitis, yer: g.yer, ...konuSutunlari(g.konu) };
+  // Şablon türü belirler (3842 a): şablonlu toplantının türü şablonunkidir.
+  const tur = g.sablon === null ? g.tur : SABLON_TANIMLARI[g.sablon].tur;
+  return { baslik: g.baslik, tur, sablon: g.sablon, baslangic: g.baslangic, bitis: g.bitis, yer: g.yer, ...konuSutunlari(g.konu) };
 }
 
 export async function toplantiAc(db: Db, k: Kullanici, g: ToplantiAcVerisi): Promise<Toplanti> {
@@ -184,7 +198,32 @@ export async function toplantiYapildiIsaretle(db: Db, k: Kullanici, id: number, 
   if (!planlandiMi(eski.durum)) throw cakisma(PLANLANMADI);
   if (!baslamisMi(eski.baslangic, await s.simdi(db))) throw dogrulama(BASLAMADI);
   await surumluGuncelle({ guncelle: () => s.toplantiYapildi(db, id, g.surum, k.id), varMi: () => s.toplantiVarMi(db, id), bulunamadiIletisi: TOPLANTI_YOK });
-  return ayrintiKur(db, k, await yeniden(db, id));
+  // 3842 a: tutanak kapanınca girdiler o anki haliyle saklanır (kapatanın yetkisiyle; okurken TOP-14 yeniden süzer) ve katılımcılara özet gider.
+  if (eski.sablon !== null) {
+    const { bloklar } = await girdileriOku(db, k, { id, sablon: eski.sablon, baslangic: eski.baslangic }, true);
+    await s.girdiGoruntusuYaz(db, id, bloklar);
+  }
+  const t = await yeniden(db, id);
+  const kararSayisi = (await s.kararlar(db, id)).length;
+  const aksiyonSayisi = (await s.aksiyonlar(db, id)).length;
+  await bildirimGonder(db, {
+    tur: 'toplantilar.tutanak', baslik: `${t.baslik}: ${String(kararSayisi)} karar, ${String(aksiyonSayisi)} aksiyon`,
+    yol: `/profil/toplantilarim/${String(id)}`, kaynakKimlik: String(id), kisiler: (await s.katilimcilar(db, id)).map((x) => x.kisiId), haric: k.id,
+  });
+  return ayrintiKur(db, k, t);
+}
+
+// 3842 a: sistemden girdiler. Açık toplantıda canlı, kapanmış toplantıda anlık görüntü; şablonsuz toplantıda boş.
+export async function toplantiGirdileri(db: Db, k: Kullanici, id: number): Promise<GirdilerCevabi> {
+  const t = await gorunurToplanti(db, k, id);
+  if (t.sablon === null) return { kaynak: 'yok', alindi: null, gun: null, bloklar: [] };
+  if (t.durum !== 'planlandi') {
+    const g = await s.girdiGoruntusu(db, id);
+    if (g === null) return { kaynak: 'yok', alindi: null, gun: null, bloklar: [] };
+    return { kaynak: 'goruntu', alindi: g.alindi, gun: oncekiGun(tesisGunu(Date.parse(t.baslangic))), bloklar: goruntuyuSuz(g.veri, k.islemler) };
+  }
+  const { gun, bloklar } = await girdileriOku(db, k, { id, sablon: t.sablon, baslangic: t.baslangic }, false);
+  return { kaynak: 'canli', alindi: await s.simdi(db), gun, bloklar };
 }
 
 async function yazilabilir(db: Db, k: Kullanici, id: number): Promise<ToplantiSatiri> {
@@ -193,15 +232,70 @@ async function yazilabilir(db: Db, k: Kullanici, id: number): Promise<ToplantiSa
   return t;
 }
 
-export async function kararYaz(db: Db, k: Kullanici, id: number, metin: string): Promise<Toplanti> {
+async function gundemSirasiDenetle(db: Db, id: number, sira: number | null): Promise<void> {
+  if (!gundemSirasiGecerliMi(sira, (await s.gundem(db, id)).length)) throw dogrulama(GUNDEMDE_YOK, 'gundemSira');
+}
+
+export async function kararYaz(db: Db, k: Kullanici, id: number, g: { metin: string; gundemSira: number | null }): Promise<Toplanti> {
   const t = await yazilabilir(db, k, id);
-  await s.kararEkle(db, id, metin, k.id);
+  await gundemSirasiDenetle(db, id, g.gundemSira);
+  await s.kararEkle(db, id, g.metin, g.gundemSira, k.id);
   return ayrintiKur(db, k, t);
 }
 
-export async function aksiyonYaz(db: Db, k: Kullanici, id: number, g: { metin: string; sorumluKisiId: number; sonTarih: string }): Promise<Toplanti> {
+// 3842 a: aksiyon sorumlusuna görev bildirimi gider (yazan kendisiyse gitmez); aksiyon bitince ya da iptal edilince kapanır.
+export async function aksiyonYaz(
+  db: Db, k: Kullanici, id: number, g: { metin: string; sorumluKisiId: number; sonTarih: string; gundemSira: number | null },
+): Promise<Toplanti> {
   const t = await yazilabilir(db, k, id);
-  await kisitKorumali(KISITLAR, () => s.aksiyonEkle(db, id, g, k.id));
+  await gundemSirasiDenetle(db, id, g.gundemSira);
+  const aksiyonId = await kisitKorumali(KISITLAR, () => s.aksiyonEkle(db, id, g, k.id));
+  await bildirimGonder(db, {
+    tur: 'toplantilar.aksiyon', baslik: hatirlatmaBasligi(g.metin, g.sonTarih), yol: `/profil/toplantilarim/${String(id)}`,
+    kaynakKimlik: String(aksiyonId), kisiler: [g.sorumluKisiId], haric: k.id,
+  });
+  return ayrintiKur(db, k, t);
+}
+
+// --- Tutanak notu ve katılım (3842 a, TOP-13)
+
+export async function notYaz(db: Db, k: Kullanici, id: number, g: { metin: string; gundemSira: number | null }): Promise<Toplanti> {
+  const t = await kilitli(db, k, id);
+  if (!notYazilirMi(t.durum)) throw cakisma(TUTANAK_KAPALI);
+  await gundemSirasiDenetle(db, id, g.gundemSira);
+  await s.notEkle(db, id, g.metin, g.gundemSira, k.id);
+  return ayrintiKur(db, k, t);
+}
+
+async function degisirNot(db: Db, k: Kullanici, id: number, notId: number): Promise<ToplantiSatiri> {
+  const t = await kilitli(db, k, id);
+  const n = await s.notKilitle(db, id, notId);
+  if (n === null) throw bulunamadi(NOT_YOK);
+  if (!notYazilirMi(t.durum)) throw cakisma(TUTANAK_KAPALI);
+  if (!notDegistirirMi(t.durum, n.yazanKisiId, k.id)) throw yetkiYok(BASKASININ_NOTU);
+  return t;
+}
+
+export async function notDegistir(db: Db, k: Kullanici, id: number, notId: number, g: { metin: string; surum: number }): Promise<Toplanti> {
+  const t = await degisirNot(db, k, id, notId);
+  await surumluGuncelle({
+    guncelle: () => s.notGuncelle(db, notId, g.metin, g.surum), varMi: async () => (await s.notKilitle(db, id, notId)) !== null, bulunamadiIletisi: NOT_YOK,
+  });
+  return ayrintiKur(db, k, t);
+}
+
+export async function notuSil(db: Db, k: Kullanici, id: number, notId: number, g: { surum: number }): Promise<Toplanti> {
+  const t = await degisirNot(db, k, id, notId);
+  await surumluGuncelle({
+    guncelle: () => s.notSil(db, notId, g.surum), varMi: async () => (await s.notKilitle(db, id, notId)) !== null, bulunamadiIletisi: NOT_YOK,
+  });
+  return ayrintiKur(db, k, t);
+}
+
+// Katılım toplantı sırasında ve kapandıktan sonra düzeltilebilir; iptal edilen toplantıda yazılmaz.
+export async function katilimYaz(db: Db, k: Kullanici, id: number, g: { kisiId: number; katilim: KatilimDurumu | null }): Promise<Toplanti> {
+  const t = await yazilabilir(db, k, id);
+  if ((await s.katilimYaz(db, id, g.kisiId, g.katilim)) === null) throw dogrulama(KATILIMCI_YOK, 'kisiId');
   return ayrintiKur(db, k, t);
 }
 
@@ -218,7 +312,27 @@ export async function aksiyonDurumuYaz(db: Db, k: Kullanici, id: number, aksiyon
     guncelle: () => s.aksiyonDurumYaz(db, aksiyonId, g.durum, g.surum),
     varMi: async () => (await s.aksiyonKilitle(db, id, aksiyonId)) !== null, bulunamadiIletisi: AKSIYON_YOK,
   });
+  if (g.durum !== 'acik') await aksiyonBildirimleriniKapat(db, aksiyonId);
   return ayrintiKur(db, k, t);
+}
+
+async function aksiyonBildirimleriniKapat(db: Db, aksiyonId: number): Promise<void> {
+  for (const tur of ['toplantilar.aksiyon', 'toplantilar.aksiyon-yaklasti', 'toplantilar.aksiyon-gecikti'] as const) {
+    await bildirimKapat(db, { tur, kaynakKimlik: String(aksiyonId) });
+  }
+}
+
+// Hatırlatma işi (isler.ts): yarın son tarihli ve gecikmiş açık aksiyonun sorumlusuna birer kez bildirim (3842 a).
+export async function aksiyonHatirlatmalari(db: Db, simdi: Date = new Date()): Promise<number> {
+  const satirlar = await s.hatirlatilacakAksiyonlar(db, tesisGunu(simdi));
+  for (const a of satirlar) {
+    await bildirimGonder(db, {
+      tur: a.tur === 'gecikti' ? 'toplantilar.aksiyon-gecikti' : 'toplantilar.aksiyon-yaklasti', baslik: hatirlatmaBasligi(a.metin, a.sonTarih),
+      yol: `/profil/toplantilarim/${String(a.toplantiId)}`, kaynakKimlik: String(a.id), kisiler: [a.sorumluKisiId],
+    });
+    await s.hatirlatmaIsaretle(db, a.id, a.tur);
+  }
+  return satirlar.length;
 }
 
 // TOP-5, TOP-11: görev projenin görevidir; sorumlusu ve son tarihi aksiyondan gelir.

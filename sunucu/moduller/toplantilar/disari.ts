@@ -1,2 +1,4 @@
 // Takvim (3448): toplantılar takvimde görünür; kişi kendi toplantısını, `toplantilar.oku` hepsini görür.
 export { takvimKayitlari } from './servis.ts';
+// 3842 a: girdi bloğu için Kalite Merkezi özeti ters yönde bağlanır (kablolama).
+export { kaliteOzetiCozucusuKaydet } from './girdiler.ts';
