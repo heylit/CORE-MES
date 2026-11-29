@@ -17,7 +17,7 @@ import { projeGetir, projeSecenekleri, toplantiAksiyonGorevleri, toplantiAksiyon
 import { acikEmirler, uretimEmriOzeti } from '../uretim-emirleri/disari.ts';
 import { girdileriOku } from './girdiler.ts';
 import {
-  BASKASININ_NOTU, BASLAMADI, GUNDEMDE_YOK, IPTAL_EDILDI, PLANLANMADI, PROJESIZ, TEK_GUN, TUTANAK_KAPALI, baslamisMi, degisiklikOzeti, goreveCevirmeReddi,
+  BASKASININ_NOTU, BASLAMADI, GUNDEMDE_YOK, IPTAL_EDILDI, PLANLANMADI, TEK_GUN, TUTANAK_KAPALI, baslamisMi, degisiklikOzeti, goreveCevirmeReddi,
   goruntulerMi, goruntuyuSuz, gorenKisi, oncekiKaynaklari, oncekiSatirlariniSuz, gorevTarihleri, gundemSirasiGecerliMi, hatirlatmaBasligi, katilimciFarki, konuSutunlari, konuTuru, notDegistirirMi,
   notYazilirMi, oncekiGun, planlandiMi, tekGunMu, zamanAraligi,
 } from './kurallar.ts';
@@ -104,7 +104,7 @@ async function ayrintiKur(db: Db, k: Kullanici, t: ToplantiSatiri): Promise<Topl
     ...notlar.map((x) => x.yazanKisiId),
   ]);
   const ad = (id: number): string => adlar.get(id) ?? '';
-  const gorevler = t.projeId === null ? new Map<number, { id: number; durum: string }>() : await toplantiAksiyonGorevleri(db, aksiyonlar.map((a) => a.id));
+  const gorevler = await toplantiAksiyonGorevleri(db, aksiyonlar.map((a) => a.id));
   return {
     id: t.id, baslik: t.baslik, tur: t.tur, sablon: t.sablon, baslangic: t.baslangic, bitis: t.bitis, yer: t.yer, durum: t.durum, iptalNedeni: t.iptalNedeni,
     duzenleyen: { id: t.duzenleyenKisiId, ad: ad(t.duzenleyenKisiId) }, konuTuru: konuTuru(t), konu,
@@ -342,9 +342,9 @@ export async function aksiyonuGorevYap(db: Db, k: Kullanici, id: number, aksiyon
   if (!gorevAcarMi(k)) throw yetkiYok();
   const t = await yazilabilir(db, k, id);
   const a = await aksiyonKilitli(db, id, aksiyonId);
-  const gorevVar = t.projeId !== null && (await toplantiAksiyonGorevleri(db, [aksiyonId])).has(aksiyonId);
-  const ret = goreveCevirmeReddi({ projeId: t.projeId, aksiyonDurumu: a.durum, gorevVar });
-  if (ret !== null || t.projeId === null) throw cakisma(ret ?? PROJESIZ);
+  const gorevVar = (await toplantiAksiyonGorevleri(db, [aksiyonId])).has(aksiyonId);
+  const ret = goreveCevirmeReddi({ aksiyonDurumu: a.durum, gorevVar });
+  if (ret !== null) throw cakisma(ret);
   await surumluGuncelle({
     guncelle: () => s.aksiyonSurumArtir(db, aksiyonId, g.surum),
     varMi: async () => (await s.aksiyonKilitle(db, id, aksiyonId)) !== null, bulunamadiIletisi: AKSIYON_YOK,

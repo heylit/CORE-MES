@@ -84,7 +84,7 @@ export function GorevSayfasi() {
     queryFn: () => api.get<GorevAyrintisiCevabi>(`/projeler/gorevler/${String(gorevId)}/ayrinti`),
     enabled: Number.isInteger(gorevId) && gorevId > 0,
   });
-  const projeId = a.data?.proje.id ?? 0;
+  const projeId = a.data?.proje?.id ?? 0;
   // Düzenleme formu projenin kilometre taşlarını ve öteki görevlerini ister; yalnız görev yazana ve form açılınca.
   const yonetim = useQuery({
     queryKey: anahtarlar.yonetim(projeId),
@@ -157,7 +157,7 @@ export function GorevSayfasi() {
     <section className="tc-kart tc-prj-gorev-bilgi" aria-label="Görev bilgisi">
       <dl className="tc-prj-bilgi">
         <dt>Durum</dt><dd><Rozet ton={GOREV_DURUM_TONU[g.durum]}>{gorevDurumMetni(g)}</Rozet></dd>
-        <dt>Proje</dt><dd className="tc-prj-mono">{proje.kod}</dd>
+        <dt>Proje</dt><dd className="tc-prj-mono">{proje?.kod ?? 'Toplantı görevi'}</dd>
         <dt>Yapan</dt>
         <dd>
           {g.yapanRolAd !== null ? atamaMetni(null, g.yapanRolAd) : atamaMetni(g.sorumluAd, null, 'Atanmadı')}
@@ -186,7 +186,7 @@ export function GorevSayfasi() {
           {izin.onaylayabilir && <Dugme tur="birincil" simge="check" yukleniyor={komut.isPending} onClick={() => { komut.mutate({ ad: 'onayla', govde: surum }); }}>Onayla</Dugme>}
           {izin.onaylayabilir && geri === null && <Dugme simge="back" onClick={() => { geriYaz(''); geriHatasiYaz(undefined); }}>Geri gönder</Dugme>}
           {izin.geriCevirebilir && <Dugme id="gorev-geri-cevir" simge="back" onClick={() => { cevirYaz(''); cevirHatasiYaz(undefined); }}>Geri çevir</Dugme>}
-          {yazar && <Dugme simge="edit" onClick={() => { duzenleYaz(true); }}>Düzenle</Dugme>}
+          {yazar && proje !== null && <Dugme simge="edit" onClick={() => { duzenleYaz(true); }}>Düzenle</Dugme>}
           {iptalAcik && !iptalSor && <Dugme simge="x" onClick={() => { iptalSorYaz(true); }}>İptal et</Dugme>}
         </div>
       )}
@@ -221,7 +221,7 @@ export function GorevSayfasi() {
       )}
       {iptalAcik && iptalSor && (
         <GorevIptalPenceresi
-          adaylar={[{ id: g.id, ad: g.ad, durum: g.durum, surum: g.surum, projeKod: proje.kod, hazirlik: g.hazirlikMaddesi !== null }]}
+          adaylar={[{ id: g.id, ad: g.ad, durum: g.durum, surum: g.surum, projeKod: proje?.kod ?? null, hazirlik: g.hazirlikMaddesi !== null }]}
           kapat={() => { iptalSorYaz(false); }}
           gonder={async (gorevler, gerekce) => {
             const govde: GorevIptalGovdesi = { gerekce, surum: gorevler[0]?.surum ?? g.surum };
@@ -239,11 +239,13 @@ export function GorevSayfasi() {
   return (
     <div className="tc-prj-icerik">
       <div className="tc-prj-bas">
-        <Dugme simge="chev-left" onClick={() => { void yonlendir(`/proje-gorevlerim?proje=${String(proje.id)}`); }}>{proje.kod} görevleri</Dugme>
+        {proje === null
+          ? <Dugme simge="chev-left" onClick={() => { void yonlendir('/proje-gorevlerim'); }}>Görevlerim</Dugme>
+          : <Dugme simge="chev-left" onClick={() => { void yonlendir(`/proje-gorevlerim?proje=${String(proje.id)}`); }}>{proje.kod} görevleri</Dugme>}
       </div>
       <div className="tc-prj-bas">
         <h2 className="tc-prj-gorev-ad">{g.ad}</h2>
-        <span className="tc-prj-soluk">{proje.kod} · {proje.ad}{g.asama !== null && ` · ${g.asama}`}</span>
+        <span className="tc-prj-soluk">{proje === null ? 'Toplantı görevi' : `${proje.kod} · ${proje.ad}`}{g.asama !== null && ` · ${g.asama}`}</span>
         {g.hazirlikMaddesi !== null && <Rozet ton="bilgi">Emir görevi</Rozet>}
       </div>
       <div className="tc-prj-gorev-sayfa">
@@ -345,7 +347,7 @@ export function GorevSayfasi() {
       >
         <p>{kaldirilacak?.ad} bu görevden kalkar. Kaldırma denetim kaydına yazılır.</p>
       </OnayPenceresi>
-      {duzenle && yonetim.data !== undefined && (
+      {duzenle && proje !== null && yonetim.data !== undefined && (
         <GorevFormu
           projeId={proje.id} yonetim={yonetim.data} gorev={yonetim.data.gorevler.find((x) => x.id === g.id) ?? null}
           kapat={() => { duzenleYaz(false); void a.refetch(); }}

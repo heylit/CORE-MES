@@ -60,10 +60,10 @@ export function ProjeGorevlerim() {
   const sade = grupluMu && hepsi.some((g) => hazirlikEmriNo(g) !== null);
   const sutunlar: Sutun<GorevlerimSatiri>[] = [
     { anahtar: 'ad', baslik: 'Görev', hucre: (g) => (
-      <span>{g.ad}{sade && hazirlikEmriNo(g) === null && <span className="tc-prj-soluk"> · {g.projeKod}</span>}<span className="tc-prj-soluk"> · {TUR_METNI[g.tur]}</span></span>
+      <span>{g.ad}{sade && hazirlikEmriNo(g) === null && <span className="tc-prj-soluk"> · {g.projeKod ?? 'Toplantı'}</span>}<span className="tc-prj-soluk"> · {TUR_METNI[g.tur]}</span></span>
     ), csv: (g) => g.ad },
     // Emre göre gruplu hazırlık listesinde proje başlıkta, yapan ve kontrol tek sütundadır: dar ekranda kart kısalır.
-    ...(sade ? [] : [{ anahtar: 'proje', baslik: 'Proje', mono: true, kirilmaz: true, hucre: (g: GorevlerimSatiri) => <Link to={`/projeler/${g.projeId}`}>{g.projeKod}</Link>, csv: (g: GorevlerimSatiri) => g.projeKod } satisfies Sutun<GorevlerimSatiri>]),
+    ...(sade ? [] : [{ anahtar: 'proje', baslik: 'Proje', mono: true, kirilmaz: true, hucre: (g: GorevlerimSatiri) => (g.projeId === null ? <span className="tc-prj-soluk">Toplantı</span> : <Link to={`/projeler/${String(g.projeId)}`}>{g.projeKod}</Link>), csv: (g: GorevlerimSatiri) => g.projeKod ?? 'Toplantı' } satisfies Sutun<GorevlerimSatiri>]),
     ...(sade
       ? [{ anahtar: 'yapan', baslik: 'Yapan · kontrol', hucre: (g: GorevlerimSatiri) => (
         <span><YapanMetni g={g} />{(g.kontrolKisiAd !== null || g.kontrolRolAd !== null) && <span className="tc-prj-soluk"> · kontrol {atamaMetni(g.kontrolKisiAd, g.kontrolRolAd)}</span>}</span>

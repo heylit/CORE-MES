@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
-  GOREVI_VAR, KAPALI_AKSIYON, PROJESIZ, baslamisMi, degisiklikOzeti, goreveCevirmeReddi, goruntulerMi, gorevTarihleri, katilimciFarki,
+  GOREVI_VAR, KAPALI_AKSIYON, baslamisMi, degisiklikOzeti, goreveCevirmeReddi, goruntulerMi, gorevTarihleri, katilimciFarki,
   konuSutunlari, konuTuru, planlandiMi, tekGunMu, zamanAraligi,
   blokGorurMu, goruntuyuSuz, oncekiKaynaklari, oncekiSatirlariniSuz, gundemSirasiGecerliMi, hatirlatmaBasligi, notDegistirirMi, notYazilirMi, oeeTonu, oncekiGun, sureMetni, yuzde,
 } from './kurallar.ts';
@@ -19,11 +19,10 @@ test('TOP-2, TOP-3: yalnız planlanan değişir; yapıldı başlangıçtan sonra
   assert.equal(baslamisMi('2026-11-21T06:30:00Z', '2026-11-21T06:30:00Z'), true);
 });
 
-test('TOP-5: aksiyon yalnız projeli toplantıda, açıkken ve görevi yokken göreve çevrilir', () => {
-  assert.equal(goreveCevirmeReddi({ projeId: null, aksiyonDurumu: 'acik', gorevVar: false }), PROJESIZ);
-  assert.equal(goreveCevirmeReddi({ projeId: 4, aksiyonDurumu: 'bitti', gorevVar: false }), KAPALI_AKSIYON);
-  assert.equal(goreveCevirmeReddi({ projeId: 4, aksiyonDurumu: 'acik', gorevVar: true }), GOREVI_VAR);
-  assert.equal(goreveCevirmeReddi({ projeId: 4, aksiyonDurumu: 'acik', gorevVar: false }), null);
+test('TOP-5: aksiyon açıkken ve görevi yokken göreve çevrilir', () => {
+  assert.equal(goreveCevirmeReddi({ aksiyonDurumu: 'bitti', gorevVar: false }), KAPALI_AKSIYON);
+  assert.equal(goreveCevirmeReddi({ aksiyonDurumu: 'acik', gorevVar: true }), GOREVI_VAR);
+  assert.equal(goreveCevirmeReddi({ aksiyonDurumu: 'acik', gorevVar: false }), null);
 });
 
 test('TOP-6: düzenleyen, katılımcı ve toplantilar.oku görür; başkası görmez', () => {

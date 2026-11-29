@@ -389,8 +389,11 @@ export async function gorevEkle(db: Db, kisiId: number, projeId: number, g: Gore
 }
 
 export async function gorevDuzenle(db: Db, kisiId: number, id: number, g: GorevGuncelleVerisi): Promise<ProjeYonetimiCevabi> {
-  const mevcut = await sorgular.gorevKilitli(db, id);
-  if (mevcut === null) throw bulunamadi(GOREV_YOK);
+  const kilitli = await sorgular.gorevKilitli(db, id);
+  if (kilitli === null) throw bulunamadi(GOREV_YOK);
+  // Projesiz toplantı görevi proje yönetiminde düzenlenmez; toplantıdaki aksiyondan izlenir (3842-1 b).
+  if (kilitli.proje_id === null) throw cakisma(PROJESIZ_DUZENLENMEZ);
+  const mevcut = { ...kilitli, proje_id: kilitli.proje_id };
   await projeKilitle(db, mevcut.proje_id, true);
   const d = gorevDurumuDuzelt(g);
   if ('ileti' in d) throw dogrulama(d.ileti, d.alan);
@@ -469,7 +472,7 @@ const projeyiOkur = (k: Kullanici): boolean => islemVarMi(k, 'sayfa.projeler') |
 async function akisaHazirla(db: Db, kullanici: Kullanici, gorevId: number): Promise<{ g: GorevSatiri; k: Isleyen }> {
   const g = await sorgular.gorevKilitli(db, gorevId);
   if (g === null) throw bulunamadi(GOREV_YOK);
-  await projeKilitle(db, g.proje_id, true);
+  if (g.proje_id !== null) await projeKilitle(db, g.proje_id, true);
   return { g, k: await isleyen(db, kullanici.id) };
 }
 
@@ -565,7 +568,7 @@ export async function gorevGeriCevir(db: Db, kullanici: Kullanici, gorevId: numb
   if (rol !== null) await atamaBildir(db, mevcut.proje_id, [{ sorumluKisiId: null, yapanRolId: rol }], k.kisiId, gorevId);
   const yazan = await sorgular.gorevOlusturani(db, gorevId);
   if (yazan !== null && yazan !== k.kisiId) {
-    const proje = await sorgular.projeGetir(db, mevcut.proje_id);
+    const proje = await projesi(db, mevcut.proje_id);
     await bildirimGonder(db, {
       tur: 'projeler.gorev-geri-cevrildi', baslik: 'Proje görevi geri çevrildi', metin: proje?.kod ?? null, yol: `/proje-gorevlerim/${String(gorevId)}`,
       kaynakKimlik: String(gorevId), kisiler: [yazan], yalnizKisiler: true, haric: k.kisiId,
@@ -629,8 +632,8 @@ const notYazar = (k: Kullanici): boolean => NOT_ISLEMLERI.some((i) => islemVarMi
 
 export async function gorevAyrintisi(db: Db, kullanici: Kullanici, gorevId: number): Promise<GorevAyrintisiCevabi> {
   const { g, k, olaylar } = await gorulenGorev(db, kullanici, gorevId);
-  const proje = await sorgular.projeGetir(db, g.proje_id);
-  if (proje === null) throw bulunamadi(PROJE_YOK);
+  const proje = await projesi(db, g.proje_id);
+  if (g.proje_id !== null && proje === null) throw bulunamadi(PROJE_YOK);
   const bitiren = (await sorgular.sonBitirenler(db, [gorevId])).get(gorevId) ?? null;
   const adimlar = await sorgular.adimlar(db, gorevId);
   const notlar = await sorgular.notlar(db, gorevId);
@@ -645,7 +648,7 @@ export async function gorevAyrintisi(db: Db, kullanici: Kullanici, gorevId: numb
   const yazar = gorevYazar(kullanici);
   return {
     gorev: gorevCevir(g, { kisiler: adlar, roller, adimlar: sayilar }),
-    proje: { id: proje.id, kod: proje.kod, ad: proje.ad },
+    proje: proje === null ? null : { id: proje.id, kod: proje.kod, ad: proje.ad },
     olaylar: olaylar.map((o): GorevOlayi => ({ olay: o.olay as GorevOlayi['olay'], kisiAd: adlar.get(o.kisi_id) ?? null, gerekce: o.gerekce, an: o.an })),
     izinler: gorevIzinleri(atamasi(g), k, akisIslemleri(kullanici), bitiren?.kisiId ?? null, bitiren?.gun ?? 0),
     adimlar: adimlar.map((a) => ({ id: a.id, ad: a.ad, yapildi: a.yapildi, yapanAd: ad(adlar, a.yapan_id), an: a.an })),
@@ -767,21 +770,25 @@ export async function gorevlerim(db: Db, kullanici: Kullanici): Promise<Gorevler
   return { gorevler: satirlar };
 }
 
+// 3842-1 b: projesiz toplantı görevinin projesi yoktur; bildirim metni ve ayrıntı projesiz kurulur.
+const projesi = (db: Db, id: number | null) => (id === null ? Promise.resolve(null) : sorgular.projeGetir(db, id));
+export const PROJESIZ_DUZENLENMEZ = 'Toplantı görevi proje yönetiminde düzenlenmez; toplantıdaki aksiyondan izlenir.';
+
 // Atama bildirimi: kişiye atanan görevde kişi, role açılan görevde roldeki kişiler. Metinde görev adı yoktur (3269 V10).
 // 3478: tek görevin ataması görevin kaynağıyla yazılır (iptalde kapanır, ikinci görev öncekinin altında kaybolmaz); toplu açılış
 // (şablon, dağıtım, hazırlık) projenin kaynağıyla tek zil olur.
 export const atamaKaynagi = (k: { gorevId: number } | { projeId: number }): string => ('gorevId' in k ? `gorev-${String(k.gorevId)}` : `proje-${String(k.projeId)}`);
 export async function atamaBildir(
-  db: Db, projeId: number, atamalar: readonly { sorumluKisiId: number | null; yapanRolId: number | null }[], haric: number, gorevId: number | null = null,
+  db: Db, projeId: number | null, atamalar: readonly { sorumluKisiId: number | null; yapanRolId: number | null }[], haric: number, gorevId: number | null = null,
 ): Promise<void> {
   const kisiler = atamalar.flatMap((a) => (a.sorumluKisiId === null ? [] : [a.sorumluKisiId]));
   const roller = [...new Set(atamalar.flatMap((a) => (a.yapanRolId === null ? [] : [a.yapanRolId])))];
   const alicilar = [...new Set([...kisiler, ...await rollerdekiKisiler(db, roller)])];
   if (alicilar.length === 0) return;
-  const proje = await sorgular.projeGetir(db, projeId);
+  const proje = await projesi(db, projeId);
   await bildirimGonder(db, {
     tur: 'projeler.gorev-atandi', baslik: 'Sana proje görevi var', metin: proje?.kod ?? null, yol: '/proje-gorevlerim',
-    kaynakKimlik: atamaKaynagi(gorevId === null ? { projeId } : { gorevId }), kisiler: alicilar, yalnizKisiler: true, haric, alanlar: olayAlanlari('projeler.gorev-atandi', { proje: proje?.kod ?? null }),
+    kaynakKimlik: atamaKaynagi(gorevId !== null ? { gorevId } : { projeId: projeId ?? 0 }), kisiler: alicilar, yalnizKisiler: true, haric, alanlar: olayAlanlari('projeler.gorev-atandi', { proje: proje?.kod ?? null }),
   });
 }
 export const atamaKapat = (db: Db, gorevId: number): Promise<number> => bildirimKapat(db, { tur: 'projeler.gorev-atandi', kaynakKimlik: atamaKaynagi({ gorevId }) });
@@ -793,7 +800,7 @@ async function kontrolBildir(db: Db, g: GorevSatiri, bitiren: number): Promise<v
   const roller = [g.kontrol_rol_id, ...(yedekGerekir ? [g.yedek_kontrol_rol_id] : [])].filter((x): x is number => x !== null);
   const alicilar = [...new Set([...kisiler, ...await rollerdekiKisiler(db, roller)])];
   if (alicilar.length === 0) return;
-  const proje = await sorgular.projeGetir(db, g.proje_id);
+  const proje = await projesi(db, g.proje_id);
   await bildirimGonder(db, {
     tur: 'projeler.gorev-kontrol-bekliyor', baslik: 'Proje görevi kontrolünü bekliyor', metin: proje?.kod ?? null, yol: '/proje-gorevlerim',
     kaynakKimlik: String(g.id), kisiler: alicilar, yalnizKisiler: true, haric: bitiren, alanlar: olayAlanlari('projeler.gorev-kontrol-bekliyor', { proje: proje?.kod ?? null }),

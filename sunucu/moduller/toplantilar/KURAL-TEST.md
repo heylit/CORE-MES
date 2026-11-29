@@ -6,7 +6,7 @@
 | TOP-2 | Yalnız planlanan toplantı değişir, iptal edilir, yapıldı işaretlenir | kurallar.test.ts "TOP-2, TOP-3"; toplantilar.test.ts "yapıldı ...", "iptal ..." |
 | TOP-3 | "Yapıldı" başlangıçtan sonra; sonra karar ve aksiyon yazılır | kurallar.test.ts "TOP-2, TOP-3"; toplantilar.test.ts "yapıldı başlamadan işaretlenmez" |
 | TOP-4 | İptal edilen toplantıya karar ve aksiyon yazılmaz | toplantilar.test.ts "iptal nedenle olur" |
-| TOP-5 | Aksiyon yalnız projeli toplantıda, açıkken, görevi yokken göreve çevrilir; eşzamanlı iki çevirmeden biri geçer | kurallar.test.ts "TOP-5"; toplantilar.test.ts "projeli toplantının aksiyonu ... eşzamanlı" |
+| TOP-5 | Aksiyon açıkken, görevi yokken göreve çevrilir (3842-1 b: projesiz toplantıda projesiz görev); eşzamanlı iki çevirmeden biri geçer | kurallar.test.ts "TOP-5"; toplantilar.test.ts "projeli toplantının aksiyonu ... eşzamanlı", "projesiz toplantının aksiyonu" |
 | TOP-6 | Düzenleyen ve katılımcı kendi toplantısını, `toplantilar.oku` hepsini görür; başkası 403; yazmada da (`toplantilar.yaz` göremediğine yazamaz) | kurallar.test.ts "TOP-6"; toplantilar.test.ts "açılan toplantıyı katılımcı görür", "toplantilar.yaz göremediği toplantıya yazamaz", "değişiklik ..." (çıkarılan kişi 403), "takvim ..." |
 | TOP-7 | Konu bağı tek sütundur | kurallar.test.ts "TOP-7" |
 | TOP-8, TOP-9 | E-posta zaman aralığı tesis saatiyle; saat değişince önceki aralık yazılır | kurallar.test.ts "TOP-8, TOP-9" |

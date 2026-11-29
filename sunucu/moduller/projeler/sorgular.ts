@@ -298,7 +298,7 @@ export function tabanGecmisi(db: Db, tasIdleri: readonly number[]): Promise<Taba
 }
 
 export interface GorevSatiri {
-  id: number; proje_id: number; kilometre_tasi_id: number | null; ad: string; aciklama: string | null; sorumlu_kisi_id: number | null;
+  id: number; proje_id: number | null; kilometre_tasi_id: number | null; ad: string; aciklama: string | null; sorumlu_kisi_id: number | null;
   plan_baslangic: string; plan_bitis: string; gercek_baslangic: string | null; gercek_bitis: string | null; ilerleme: number; durum: string;
   onceki_gorev_id: number | null; surum: number;
   asama: string | null; yapan_rol_id: number | null; kontrol_kisi_id: number | null; kontrol_rol_id: number | null;
@@ -504,14 +504,14 @@ export function gorevGetir(db: Db, id: number): Promise<GorevSatiri | null> {
   return db.tek<GorevSatiri>(`${GOREV_SECIMI} WHERE id = $1`, [id]);
 }
 
-// Proje görevlerim adayları: aktif projede kişiye ya da rolüne açık, kontrolü kişiye ya da rolüne düşen ve kişinin bitirip
+// Proje görevlerim adayları (3842-1 b: projesiz toplantı görevi de): aktif projede kişiye ya da rolüne açık, kontrolü kişiye ya da rolüne düşen ve kişinin bitirip
 // kontrolde bekleyen görevler. Kesin seçim kurallar.ts gorevlerimTuru'ndadır.
-export type GorevlerimSatiri = GorevSatiri & { proje_kod: string; proje_ad: string };
+export type GorevlerimSatiri = GorevSatiri & { proje_kod: string | null; proje_ad: string | null };
 export function gorevlerimAdaylari(db: Db, kisiId: number, rolIdleri: readonly number[]): Promise<GorevlerimSatiri[]> {
   return db.sorgu<GorevlerimSatiri>(
     `SELECT ${GOREV_SUTUNLARI.map((a) => `g.${a}`).join(', ')}, p.kod AS proje_kod, p.ad AS proje_ad
-       FROM projeler_gorev g JOIN projeler_proje p ON p.id = g.proje_id
-      WHERE p.durum = 'aktif' AND g.durum NOT IN ('bitti', 'iptal')
+       FROM projeler_gorev g LEFT JOIN projeler_proje p ON p.id = g.proje_id
+      WHERE (g.proje_id IS NULL OR p.durum = 'aktif') AND g.durum NOT IN ('bitti', 'iptal')
         AND (g.sorumlu_kisi_id = $1 OR g.yapan_rol_id = ANY($2::int[])
              OR (g.durum = 'kontrolde' AND (g.kontrol_kisi_id = $1 OR g.kontrol_rol_id = ANY($2::int[])
                                             OR g.yedek_kontrol_kisi_id = $1 OR g.yedek_kontrol_rol_id = ANY($2::int[])
@@ -811,7 +811,7 @@ export function takipGorevleri(db: Db): Promise<TakipGorevi[]> {
 
 // 3448: toplantı aksiyonundan açılan görev. Aksiyonu yalnız toplantılar tutar; burada yalnız bağ sütunu yazılır ve okunur.
 export async function toplantiGorevEkle(
-  db: Db, projeId: number, g: { aksiyonId: number; ad: string; sorumluKisiId: number; planBaslangic: string; planBitis: string }, kisiId: number,
+  db: Db, projeId: number | null, g: { aksiyonId: number; ad: string; sorumluKisiId: number; planBaslangic: string; planBitis: string }, kisiId: number,
 ): Promise<number> {
   const satir = await db.tek<{ id: number }>(
     `INSERT INTO projeler_gorev (proje_id, ad, sorumlu_kisi_id, plan_baslangic, plan_bitis, olusturan_id, toplanti_aksiyon_id)

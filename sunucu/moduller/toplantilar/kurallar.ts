@@ -16,12 +16,10 @@ export const baslamisMi = (baslangic: string, simdi: string): boolean => Date.pa
 // TOP-4: iptal edilen toplantıya karar ve aksiyon yazılmaz.
 export const IPTAL_EDILDI = 'İptal edilen toplantıya karar ya da aksiyon yazılmaz.';
 
-// TOP-5: aksiyon yalnız projeli toplantıda göreve çevrilir; açık olmalı ve görevi olmamalı.
-export const PROJESIZ = 'Projesi olmayan toplantının aksiyonu göreve çevrilmez; toplantıda izlenir.';
+// TOP-5 (3842-1 b): aksiyon açıkken ve görevi yokken göreve çevrilir; projesiz toplantının görevi projesiz proje görevidir.
 export const KAPALI_AKSIYON = 'Yalnız açık aksiyon göreve çevrilir.';
 export const GOREVI_VAR = 'Bu aksiyonun görevi zaten açık.';
-export function goreveCevirmeReddi(a: { projeId: number | null; aksiyonDurumu: AksiyonDurumu; gorevVar: boolean }): string | null {
-  if (a.projeId === null) return PROJESIZ;
+export function goreveCevirmeReddi(a: { aksiyonDurumu: AksiyonDurumu; gorevVar: boolean }): string | null {
   if (a.aksiyonDurumu !== 'acik') return KAPALI_AKSIYON;
   return a.gorevVar ? GOREVI_VAR : null;
 }
