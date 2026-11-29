@@ -1,9 +1,9 @@
-import type { SahneAdimi, SahneHareketi, SahneYonu } from '#paylasilan/sozlesme/rota.ts';
-import type { ParcaKutusu, Uc } from '../../../belge-merkezi/disari.ts';
+import type { SahneAdimi, SahneHareketi, SahneKaymasi, SahneYonu } from '#paylasilan/sozlesme/rota.ts';
+import { girisVektoru, type ParcaKutusu, type Uc } from '../../../belge-merkezi/disari.ts';
 
 // Talimatın 3B sahnesinin saf kuralları (3209 a): sıra ve yön önerisi, kayıt kuralları. Sunucu RT-90/RT-91'i ayrıca denetler.
 // Oynatma kuralları oynatıcıyla birlikte Belge Merkezi'ndedir (terminal de kullanır); stüdyo ve testleri buradan da alır.
-export { ADIM_BEKLEMESI_SN, YON_VEKTORU, donguSuresi, modelBicimiBul, parcaHali, parcaIlerleyisi, type ParcaHali, type ParcaKutusu, type Uc } from '../../../belge-merkezi/disari.ts';
+export { ADIM_BEKLEMESI_SN, YON_VEKTORU, donguSuresi, girisVektoru, modelBicimiBul, parcaHali, parcaIlerleyisi, type ParcaHali, type ParcaKutusu, type Uc } from '../../../belge-merkezi/disari.ts';
 
 const kisit = (x: number, alt: number, ust: number): number => Math.min(ust, Math.max(alt, x));
 
@@ -55,7 +55,14 @@ export function sahneOner(kutular: readonly ParcaKutusu[], adimSiralari: readonl
 
 // Kaydedilecek adımlar: hareketi boş (parçasız) adım yazılmaz; sıra artan.
 export const kaydedilecekler = (adimlar: readonly SahneAdimi[]): SahneAdimi[] =>
-  adimlar.filter((a) => a.hareket.parcalar.length > 0).sort((a, b) => a.sira - b.sira);
+  adimlar.filter((a) => a.hareket.parcalar.length > 0).map((a) => ({ ...a, hareket: kaymaTemizle(a.hareket) })).sort((a, b) => a.sira - b.sira);
+
+// Kayma yalnız adımda giren parçada kalır (sunucu RT-91); boş liste alan olarak yazılmaz, eski biçimdeki sahne aynen kalır.
+function kaymaTemizle(h: SahneHareketi): SahneHareketi {
+  const { kaymalar, ...kalan } = h;
+  const k = (kaymalar ?? []).filter((x) => h.parcalar.includes(x.parca));
+  return k.length > 0 ? { ...kalan, kaymalar: k } : kalan;
+}
 
 // Ekranda sunucuya gitmeden gösterilen eksik: parça iki adımda girerse (RT-91 ile aynı ileti).
 export function sahneEksigi(adimlar: readonly SahneAdimi[]): string | null {
@@ -73,7 +80,7 @@ export function sahneEksigi(adimlar: readonly SahneAdimi[]): string | null {
 // Parçayı adıma ekler ya da çıkarır; başka adımda giriyorsa oradan alınır (tek adımda girer).
 export function parcaDegistir(adimlar: readonly SahneAdimi[], sira: number, parca: number): SahneAdimi[] {
   const vardi = adimlar.find((a) => a.sira === sira)?.hareket.parcalar.includes(parca) ?? false;
-  const yeni = adimlar.map((a) => ({ ...a, hareket: { ...a.hareket, parcalar: a.hareket.parcalar.filter((p) => p !== parca) } }));
+  const yeni = adimlar.map((a) => ({ ...a, hareket: kaymaTemizle({ ...a.hareket, parcalar: a.hareket.parcalar.filter((p) => p !== parca) }) }));
   if (vardi) return yeni;
   const hedef = yeni.find((a) => a.sira === sira);
   if (hedef === undefined) return [...yeni, { sira, hareket: { ...VARSAYILAN_HAREKET, parcalar: [parca] } }];
@@ -130,3 +137,54 @@ export function onizlemeParcalari(kutular: readonly ParcaKutusu[], sayilar: read
   let basla = 0;
   return sayilar.map((n) => { const dilim = sirali.slice(basla, basla + n); basla += n; return dilim; });
 }
+
+/* ---------------- parça başına kayma (3846) ---------------- */
+
+const kaymaSiniri = (x: number): number => Math.round(kisit(x, -SAHNE_SINIRI.mesafeMm, SAHNE_SINIRI.mesafeMm) * 10) / 10;
+export type Eksen = 'x' | 'y' | 'z';
+
+// Adımdaki parçaların kaymasını değiştirir. Kayması olmayan parça önce adımın yön ve mesafesinden başlar; böylece "parça parça"ya
+// geçince sahne yerinden oynamaz. Adımda girmeyen parça yok sayılır.
+function kaymaDegistir(adimlar: readonly SahneAdimi[], sira: number, parcalar: readonly number[], f: (v: Uc) => Uc): SahneAdimi[] {
+  return adimlar.map((a) => {
+    if (a.sira !== sira) return a;
+    const h = a.hareket;
+    const hedef = parcalar.filter((p) => h.parcalar.includes(p));
+    if (hedef.length === 0) return a;
+    const kalan = (h.kaymalar ?? []).filter((k) => !hedef.includes(k.parca));
+    const yeni: SahneKaymasi[] = hedef.map((p) => {
+      const [x, y, z] = f(girisVektoru(h, p));
+      return { parca: p, x: kaymaSiniri(x), y: kaymaSiniri(y), z: kaymaSiniri(z) };
+    });
+    return { ...a, hareket: { ...h, kaymalar: [...kalan, ...yeni].sort((m, n) => m.parca - n.parca) } };
+  });
+}
+
+// Seçili parçaların bir eksenini aynı değere yazar (X/Y/Z alanı).
+export const kaymaYaz = (adimlar: readonly SahneAdimi[], sira: number, parcalar: readonly number[], eksen: Eksen, mm: number): SahneAdimi[] =>
+  kaymaDegistir(adimlar, sira, parcalar, (v) => [eksen === 'x' ? mm : v[0], eksen === 'y' ? mm : v[1], eksen === 'z' ? mm : v[2]]);
+
+// Seçili parçaların kaymasına vektör ekler (komut: "3 yukarı 20"). Adımda olmayan parça önce adıma alınır.
+export function kaymaEkle(adimlar: readonly SahneAdimi[], sira: number, parcalar: readonly number[], v: Uc): SahneAdimi[] {
+  let yeni: SahneAdimi[] = [...adimlar];
+  for (const p of parcalar) {
+    if (!(yeni.find((a) => a.sira === sira)?.hareket.parcalar.includes(p) ?? false)) yeni = parcaDegistir(yeni, sira, p);
+  }
+  return kaymaDegistir(yeni, sira, parcalar, (g) => [g[0] + v[0], g[1] + v[1], g[2] + v[2]]);
+}
+
+// "Hepsi tek yönden": adımın kaymaları silinir, parçalar yeniden yön ve mesafeyle girer.
+export const tekYoneDon = (adimlar: readonly SahneAdimi[], sira: number): SahneAdimi[] =>
+  adimlar.map((a) => (a.sira === sira ? { ...a, hareket: kaymaTemizle({ ...a.hareket, kaymalar: [] }) } : a));
+
+// X/Y/Z alanlarında gösterilen değer: seçili parçaların ortak değeri, farklıysa null ("karışık"); seçim yoksa null.
+export function kaymaOzeti(h: SahneHareketi, secili: readonly number[]): Record<Eksen, number | null> {
+  const vs = secili.filter((p) => h.parcalar.includes(p)).map((p) => girisVektoru(h, p));
+  const ortak = (i: number): number | null => {
+    const ilk = vs[0]?.[i];
+    return ilk !== undefined && vs.every((v) => Math.abs((v[i] ?? 0) - ilk) < 0.05) ? ilk : null;
+  };
+  return { x: ortak(0), y: ortak(1), z: ortak(2) };
+}
+
+export const parcaParcaMi = (h: SahneHareketi): boolean => (h.kaymalar?.length ?? 0) > 0;

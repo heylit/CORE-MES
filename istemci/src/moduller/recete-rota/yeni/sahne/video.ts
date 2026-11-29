@@ -27,24 +27,35 @@ export function tuvalKaydet(tuval: HTMLCanvasElement, sureMs: number): Promise<B
 
 // Videonun ekleneceği taslak: açık taslak yoksa yayındaki sürümden yeni taslak. Açık taslak bu sürümden açılmamışsa ya da adım sayısı
 // değiştiyse hangi adıma ekleneceği belli değildir: null döner, kullanıcı videoyu talimat düzenleyicisinden ekler.
-export function videoluTaslak(
+export const videoluTaslak = (
   liste: TalimatlarCevabi, talimatSurum: number, adimNo: number, opNo: number, medya: { ozet: string; ad: string },
+): { komut: TalimatKomutu } | { hata: string } => medyaliTaslak(liste, talimatSurum, adimNo, opNo, medya, 'video');
+
+// 3846: sahneden alınan resim de aynı yolla taslağın adımına eklenir.
+export function medyaliTaslak(
+  liste: TalimatlarCevabi, talimatSurum: number, adimNo: number, opNo: number, medya: { ozet: string; ad: string }, tur: 'resim' | 'video',
 ): { komut: TalimatKomutu } | { hata: string } {
   const son = liste.surumler[0] ?? null;
   if (son === null || son.surum !== talimatSurum) return { hata: 'Bu arada talimatın yeni sürümü yayınlandı; stüdyoyu kapatıp yeniden açın.' };
   const taslak = liste.taslak;
   if (taslak !== null && (taslak.tabanSurum !== talimatSurum || taslak.adimlar.length !== son.adimlar.length)) {
-    return { hata: 'Açık talimat taslağı bu sürümden farklı; videoyu talimat düzenleyicisinden ekleyin.' };
+    return { hata: `Açık talimat taslağı bu sürümden farklı; ${tur === 'video' ? 'videoyu' : 'resmi'} talimat düzenleyicisinden ekleyin.` };
   }
   const adimlar = (taslak ?? son).adimlar.map(taslagaCevir);
   const hedef = adimlar[adimNo];
   if (hedef === undefined) return { hata: 'Adım talimatta bulunamadı.' };
   if (hedef.medya.length >= AZAMI_ADIM_MEDYASI) return { hata: `Bu adımda en çok ${String(AZAMI_ADIM_MEDYASI)} resim ya da video olur; birini talimattan kaldırın.` };
-  if (!hedef.medya.some((m) => m.ozet === medya.ozet)) hedef.medya = [...hedef.medya, { ...medya, tur: 'video', boyut: 1 }];
+  if (!hedef.medya.some((m) => m.ozet === medya.ozet)) hedef.medya = [...hedef.medya, { ...medya, tur, boyut: 1 }];
   return {
     komut: {
       ad: 'talimat-taslak-kaydet',
       govde: { opNo, okunanSurum: son.surum, taslakSurum: taslak?.surum ?? null, adimlar: adimlar.map(girdiyeCevir) },
     },
   };
+}
+
+export function tuvalResmi(tuval: HTMLCanvasElement): Promise<Blob> {
+  return new Promise((coz, reddet) => {
+    tuval.toBlob((b) => { if (b) coz(b); else reddet(new Error('Sahnenin resmi alınamadı.')); }, 'image/png');
+  });
 }

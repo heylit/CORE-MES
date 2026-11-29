@@ -1427,7 +1427,9 @@ export function ekipmanHazirliklari(
 
 // Talimatın 3B sahnesi (3209 a). RT-90: adım sırası talimat sürümünün adımlarından biridir ve sahnede bir kez geçer.
 // RT-91: parça (model okumasındaki ağ sırası) adım içinde tekrarlanmaz ve bütün sahnede tek adımda girer (parça bir kez takılır).
-export function sahneHatasi(adimlar: readonly { sira: number; hareket: { parcalar: readonly number[] } }[], adimSayisi: number): string | null {
+export function sahneHatasi(
+  adimlar: readonly { sira: number; hareket: { parcalar: readonly number[]; kaymalar?: readonly { parca: number }[] | undefined } }[], adimSayisi: number,
+): string | null {
   const siralar = new Set<number>();
   for (const a of adimlar) {
     if (a.sira > adimSayisi) return `Talimatın ${String(adimSayisi)} adımı var; ${String(a.sira)}. adıma sahne yazılamaz.`;
@@ -1437,6 +1439,11 @@ export function sahneHatasi(adimlar: readonly { sira: number; hareket: { parcala
   const giren = new Map<number, number>();
   for (const a of adimlar) {
     if (new Set(a.hareket.parcalar).size !== a.hareket.parcalar.length) return `${String(a.sira)}. adımda aynı parça iki kez var.`;
+    // 3846: kayma yalnız adımda giren parçaya yazılır ve parça başına tektir; başka parçanın kayması terminalde sessizce yok sayılırdı.
+    const kaymalar = a.hareket.kaymalar ?? [];
+    if (new Set(kaymalar.map((k) => k.parca)).size !== kaymalar.length) return `${String(a.sira)}. adımda bir parçanın kayması iki kez var.`;
+    const disari = kaymalar.find((k) => !a.hareket.parcalar.includes(k.parca));
+    if (disari !== undefined) return `${String(disari.parca + 1)}. parça ${String(a.sira)}. adımda girmiyor; kayması yazılamaz.`;
     for (const p of a.hareket.parcalar) {
       const onceki = giren.get(p);
       if (onceki !== undefined) return `${String(p + 1)}. parça hem ${String(onceki)}. hem ${String(a.sira)}. adımda giriyor; parça tek adımda takılır.`;
