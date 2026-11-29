@@ -9,12 +9,12 @@ import { api } from '../../ortak/veri/api.ts';
 import { sorguMetni, useListeDurumu, type SuzgecDegeri } from '../../ortak/veri/liste-durumu.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { stokCsvAlani } from './csv-alani.ts';
-import { CIKIS_NEDENI, HAREKET_ETIKETI, HAREKET_KAYNAGI, HAREKET_KAYNAKLARI, HAREKET_TONU, HAREKET_TURLERI, hareketIsareti, miktarMetni, zamanMetni } from './gorunum.ts';
+import { CIKIS_NEDENI, HAREKET_ETIKETI, HAREKET_KAYNAGI, HAREKET_KAYNAKLARI, HAREKET_TONU, HAREKET_TURLERI, hareketEtiketi, hareketIsareti, hareketYeri, miktarMetni, zamanMetni } from './gorunum.ts';
 import { SayfaBasi, hataMetni, useIslem, useStokKomutu } from './ortak.tsx';
 import { hareketStatusu, useStatuAdi } from './statu.ts';
 import './stok.css';
 
-const yer = (h: Hareket): string => [h.kaynakKonumKod, h.hedefKonumKod].filter(Boolean).join(' → ');
+const yer = (h: Hareket): string => hareketYeri(h);
 const not = (h: Hareket): string => [
   // Başlangıç stoğunun açıklaması belge numarasıyla başlar ("Başlangıç stoğu MK-…"); ayrıca "Mal kabul" yazılmaz.
   h.girisKaynagi === 'uretim' ? 'Üretimden giriş' : h.girisKaynagi === 'mal_kabul' && !h.baslangicBelgeNo ? 'Mal kabul' : null,
@@ -38,7 +38,7 @@ export function HareketTablosu({ satirlar, geriAl, saatle }: { satirlar: Hareket
     { anahtar: 'malzeme', baslik: 'Malzeme', sabit: 'sol', kes: true, hucre: (h) => <strong>{h.malzemeAd ?? `Kart ${h.malzemeId}`}</strong>, csv: (h) => h.malzemeAd ?? `Kart ${h.malzemeId}` },
     { anahtar: 'zaman', baslik: saatle ? 'Saat' : 'Zaman', kirilmaz: true, hucre: (h) => (saatle ? SAAT.format(new Date(h.zaman)) : zamanMetni(h.zaman)) },
     { anahtar: 'tur', baslik: 'Tür', hucre: (h) => <>
-      <Rozet ton={HAREKET_TONU[h.tur]}>{HAREKET_ETIKETI[h.tur]}</Rozet>
+      <Rozet ton={HAREKET_TONU[h.tur]}>{hareketEtiketi(h)}</Rozet>
       {h.onayliEksi && <Rozet ton="hata">Onaylı eksi</Rozet>}{h.geriAlindi && <Rozet ton="pasif">Geri alındı</Rozet>}
     </> },
     { anahtar: 'miktar', baslik: 'Miktar', hizala: 'sag', hucre: (h) => { const y = hareketIsareti(h); return <strong className={y.eksi ? 'tc-stok-eksi' : ''}>{y.isaret === '⇄' ? '⇄ ' : y.isaret}{miktarMetni(h.miktar)}</strong>; } },
@@ -82,7 +82,7 @@ const ertesiGun = (gun: string): string => {
 function csvIndir(satirlar: Hareket[], statuAdi: (id: number | null) => string) {
   const alan = stokCsvAlani;
   const basliklar = ['Zaman', 'Tür', 'Malzeme', 'Kart no', 'Parti', 'Kaynak', 'Hedef', 'Statü', 'Miktar', 'Onaylı eksi', 'Açıklama', 'Kim'];
-  const govde = satirlar.map((h) => [h.zaman, HAREKET_ETIKETI[h.tur], h.malzemeAd, h.malzemeId, h.partiEtiketi, h.kaynakKonumKod, h.hedefKonumKod, hareketStatusu(h, statuAdi), h.miktar.replace('.', ','), h.onayliEksi ? 'evet' : '', not(h), h.kisiAd].map(alan).join(';'));
+  const govde = satirlar.map((h) => [h.zaman, hareketEtiketi(h), h.malzemeAd, h.malzemeId, h.partiEtiketi, h.kaynakKonumKod, h.hedefKonumKod, hareketStatusu(h, statuAdi), h.miktar.replace('.', ','), h.onayliEksi ? 'evet' : '', not(h), h.kisiAd].map(alan).join(';'));
   const blob = new Blob(['\ufeff' + [basliklar.map(alan).join(';'), ...govde].join('\r\n')], { type: 'text/csv;charset=utf-8' });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob); a.download = `stok-hareketleri-${tesisGunu(Date.now())}.csv`; a.click();
@@ -173,7 +173,7 @@ export function Hareketler() {
       {l.data && l.data.satirlar.length > 0 && <Sayfalama sayfa={l.data.sayfa} sayfaBoyu={l.data.sayfaBoyu} toplam={l.data.toplam} degistir={liste.sayfaDegistir} satirSayisi={l.data.satirlar.length} />}
       <OnayPenceresi acik={geriAlinan !== null} baslik="Hareketi geri al" onayMetni="Geri al" tehlikeli yukleniyor={komut.isPending}
         onayla={() => { if (geriAlinan && neden.trim()) { komut.mutate({ id: geriAlinan.id, aciklama: neden.trim() }); setGeriAlinan(null); } }} vazgec={() => setGeriAlinan(null)}>
-        <p>{geriAlinan ? `${HAREKET_ETIKETI[geriAlinan.tur]} · ${geriAlinan.malzemeAd ?? `Kart ${geriAlinan.malzemeId}`} · ${miktarMetni(geriAlinan.miktar)}` : ''}. Ters hareket yazılır; neden denetim kaydında görünür.</p>
+        <p>{geriAlinan ? `${hareketEtiketi(geriAlinan)} · ${geriAlinan.malzemeAd ?? `Kart ${geriAlinan.malzemeId}`} · ${miktarMetni(geriAlinan.miktar)}` : ''}. Ters hareket yazılır; neden denetim kaydında görünür.</p>
         <Girdi etiket="Neden" value={neden} maxLength={200} required onChange={(e) => setNeden(e.target.value)} {...(neden.trim() ? {} : { ipucu: 'Neden yazılmadan geri alınmaz.' })} />
       </OnayPenceresi>
       {onayPenceresi}

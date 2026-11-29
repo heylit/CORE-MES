@@ -5,7 +5,7 @@ import type { DegerlemeYontemi, HaritaOzetiCevabi, IsKutusuCevabi, PanelCevabi, 
 import { Dugme, DurumKutusu, Kart } from '../../ortak/arayuz/index.ts';
 import { api } from '../../ortak/veri/api.ts';
 import { anahtarlar } from './anahtarlar.ts';
-import { HAREKET_ETIKETI, bugunMetni, hareketIsareti, miktarMetni, paraMetni } from './gorunum.ts';
+import { bugunMetni, hareketEtiketi, hareketIsareti, hareketYeri, miktarMetni, paraMetni } from './gorunum.ts';
 import { SayfaBasi, hataMetni, useEsleyebilir, useIslem } from './ortak.tsx';
 import './stok.css';
 import { paneliAc, type PanelIstegi } from './panel-olayi.ts';
@@ -180,7 +180,7 @@ export function IsKutusu() {
           <Kart baslik="Son hareketler" sag={<Link to="/stok/hareketler">Tümü</Link>}>
             <ul className="tc-stok-satirlar">
               {d.sonHareketler.map((h) => (
-                <li key={h.id}><span><strong>{h.malzemeAd ?? `Kart ${h.malzemeId}`}</strong> <span className="tc-stok-not">{HAREKET_ETIKETI[h.tur]} · {[h.kaynakKonumKod, h.hedefKonumKod].filter(Boolean).join(' → ')}</span></span>
+                <li key={h.id}><span><strong>{h.malzemeAd ?? `Kart ${h.malzemeId}`}</strong> <span className="tc-stok-not">{hareketEtiketi(h)} · {hareketYeri(h)}</span></span>
                   <strong className={hareketIsareti(h).eksi ? 'tc-stok-eksi' : ''}>{hareketIsareti(h).isaret}{miktarMetni(h.miktar)}</strong></li>
               ))}
             </ul>

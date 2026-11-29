@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { belirsizMiktarVar, miktarGirdisi } from './gorunum.ts';
+import { belirsizMiktarVar, hareketEtiketi, hareketIsareti, hareketYeri, miktarGirdisi } from './gorunum.ts';
 import { eksikSatirlari } from './MalKabul.tsx';
 
 describe('miktar girdisi', () => {
@@ -24,5 +24,16 @@ describe('mal kabulde sunucudan dolan miktar', () => {
       bilesenler: [{ malzemeId: 901, malzemeAd: 'Deneme sac', hizmet: false, brut: '1250.000', verilen: '0', kalan: '1250.000', mevcut: '0', eksik: '1250.000' }],
     });
     expect(miktarGirdisi(satirlar[0]!.miktar)).toBe('1250');
+  });
+});
+
+describe('3875: yeri değişmeyen hareket', () => {
+  it('aynı yerde statü değişen taşıma "Statü değişikliği" diye, tek yerle ve yön işaretsiz görünür; gerçek taşıma ve giriş değişmez', () => {
+    const statu = { tur: 'transfer' as const, kaynakKonumKod: 'KABUL', hedefKonumKod: 'KABUL' };
+    expect([hareketEtiketi(statu), hareketYeri(statu), hareketIsareti(statu).isaret]).toEqual(['Statü değişti', 'KABUL', '']);
+    const tasima = { tur: 'transfer' as const, kaynakKonumKod: 'KABUL', hedefKonumKod: 'ALAN-3' };
+    expect([hareketEtiketi(tasima), hareketYeri(tasima), hareketIsareti(tasima).isaret]).toEqual(['Taşıma', 'KABUL → ALAN-3', '⇄']);
+    const giris = { tur: 'giris' as const, kaynakKonumKod: null, hedefKonumKod: 'KABUL' };
+    expect([hareketEtiketi(giris), hareketYeri(giris), hareketIsareti(giris).isaret]).toEqual(['Giriş', 'KABUL', '+']);
   });
 });
