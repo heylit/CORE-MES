@@ -266,10 +266,10 @@ export function doluKayitlar(db: Db, koleksiyon: string, kimlikler: readonly str
 
 export interface ResimSatiri {
   id: number; malzemeNo: number; tur: 'resim' | 'model'; merkezBelgeId: number; ozet: string; ad: string; revizyon: string | null;
-  aktif: boolean; surum: number; gruplarSurum: number; eklendi: string;
+  aktif: boolean; surum: number; gruplarSurum: number; karakteristikSurum: number; eklendi: string;
 }
 const RESIM_SUTUNLARI = `id, malzeme_no AS "malzemeNo", tur, merkez_belge_id AS "merkezBelgeId", ozet, ad, revizyon, aktif, surum, gruplar_surum AS "gruplarSurum",
-  ${zamanMetni('eklendi')} AS eklendi`;
+  karakteristik_surum AS "karakteristikSurum", ${zamanMetni('eklendi')} AS eklendi`;
 
 export function parcaResimleri(db: Db, malzemeNo: number): Promise<ResimSatiri[]> {
   return db.sorgu(`SELECT ${RESIM_SUTUNLARI} FROM kalite_merkezi_resim WHERE malzeme_no = $1 AND aktif ORDER BY id`, [malzemeNo]);
@@ -531,6 +531,57 @@ export async function balonlariKopyala(db: Db, kaynakResimId: number, hedefResim
     [kaynakResimId, hedefResimId, kisiId],
   );
   return r.length;
+}
+
+/* ---------------- karakteristik sınıfı ve oluşturan operasyon (3848-1) ---------------- */
+
+export interface KarakteristikSatiri { balonId: number; sinif: 'CC' | 'SC' | null; olusturanOperasyonId: number | null }
+
+export function balonKarakteristikleri(db: Db, balonIdleri: readonly number[]): Promise<KarakteristikSatiri[]> {
+  if (balonIdleri.length === 0) return Promise.resolve([]);
+  return db.sorgu(
+    `SELECT balon_id AS "balonId", sinif, olusturan_operasyon_id AS "olusturanOperasyonId"
+       FROM kalite_merkezi_karakteristik WHERE balon_id = ANY($1::int[])`,
+    [balonIdleri],
+  );
+}
+
+export async function karakteristikSurumuArtir(db: Db, resimId: number, surum: number, kisiId: number): Promise<boolean> {
+  const r = await db.tek<{ id: number }>(
+    `UPDATE kalite_merkezi_resim SET karakteristik_surum = karakteristik_surum + 1, guncelleyen_id = $3, guncellendi = now()
+      WHERE id = $1 AND karakteristik_surum = $2 RETURNING id`,
+    [resimId, surum, kisiId],
+  );
+  return r !== null;
+}
+
+// Resmin bütün tanımı yazılır: etkin balonların eski tanımı silinir, dolu olanlar eklenir (kaldırılmış balonun tanımı yerinde kalır).
+export async function karakteristikleriYaz(
+  db: Db, resimId: number, satirlar: readonly { no: number; sinif: 'CC' | 'SC' | null; olusturanOperasyonId: number | null }[], kisiId: number,
+): Promise<void> {
+  await db.sorgu(
+    `DELETE FROM kalite_merkezi_karakteristik k USING kalite_merkezi_balon b WHERE b.id = k.balon_id AND b.resim_id = $1 AND b.aktif`, [resimId],
+  );
+  const dolu = satirlar.filter((x) => x.sinif !== null || x.olusturanOperasyonId !== null);
+  if (dolu.length === 0) return;
+  await db.sorgu(
+    `INSERT INTO kalite_merkezi_karakteristik (balon_id, sinif, olusturan_operasyon_id, guncelleyen_id)
+     SELECT b.id, t.sinif, t.op, $5 FROM unnest($2::int[], $3::text[], $4::int[]) AS t(no, sinif, op)
+       JOIN kalite_merkezi_balon b ON b.resim_id = $1 AND b.aktif AND b.no = t.no`,
+    [resimId, dolu.map((x) => x.no), dolu.map((x) => x.sinif), dolu.map((x) => x.olusturanOperasyonId), kisiId],
+  );
+}
+
+// Revizyon geçişi: kaynak balonların tanımı hedefte aynı numaralı balona kopyalanır (hedef balonlar kopyadır).
+export async function karakteristikleriKopyala(db: Db, kaynakResimId: number, hedefResimId: number, kisiId: number): Promise<void> {
+  await db.sorgu(
+    `INSERT INTO kalite_merkezi_karakteristik (balon_id, sinif, olusturan_operasyon_id, guncelleyen_id)
+     SELECT hb.id, k.sinif, k.olusturan_operasyon_id, $3
+       FROM kalite_merkezi_karakteristik k
+       JOIN kalite_merkezi_balon kb ON kb.id = k.balon_id AND kb.resim_id = $1 AND kb.aktif
+       JOIN kalite_merkezi_balon hb ON hb.resim_id = $2 AND hb.aktif AND hb.no = kb.no`,
+    [kaynakResimId, hedefResimId, kisiId],
+  );
 }
 
 /* ---------------- balon grupları ve operasyon ataması (3693) ---------------- */

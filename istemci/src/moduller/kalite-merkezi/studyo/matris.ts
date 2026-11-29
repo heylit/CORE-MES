@@ -1,0 +1,62 @@
+import type { KmKarakteristiklerGovdesi, KmKarakteristikSinifi, KmResim } from '#paylasilan/sozlesme/kalite-merkezi-studyo.ts';
+import type { RotaOperasyonu } from './gruplar.ts';
+
+// 3848-1 karakteristik matrisi: satır balon (karakteristik), sütun rotanın operasyonu. Hücre: oluşturur (yeni alan), kontrol eder (bugünkü
+// grup ataması, 3693). Özel karakteristik = CC ya da SC sınıflı ya da kritik işaretli balon.
+// Hiçbir operasyona grup bağlı değilse (eski parça) kontrol bilinmez: "kontrol yok" uyarısı çıkmaz (grup panelindeki kuralla aynı).
+export type MatrisHucresi = 'olusturur' | 'kontrol' | 'ikisi' | null;
+export interface MatrisSatiri {
+  no: number; nominal: string; tolerans: string | null; sinif: KmKarakteristikSinifi | null; kritik: boolean; ozel: boolean;
+  olusturanOperasyonId: number | null; hucreler: Map<number, MatrisHucresi>; kontrolsuz: boolean;
+  // Oluşturan operasyon rotanın yürürlükteki revizyonunda yoksa (rota değişti) hücrede görünmez; satır uyarı taşır.
+  olusturanRotadaYok: boolean;
+}
+export interface Matris { satirlar: MatrisSatiri[]; atamaVar: boolean; ozelSayisi: number; kontrolsuzSayisi: number; eksikSayisi: number }
+
+export function matrisKur(resim: KmResim, rota: readonly RotaOperasyonu[]): Matris {
+  const kontrol = new Map<number, Set<number>>();
+  let atamaVar = false;
+  for (const g of resim.gruplar ?? []) {
+    for (const o of g.operasyonlar) {
+      atamaVar = true;
+      for (const no of g.balonlar) { const s = kontrol.get(no) ?? new Set<number>(); s.add(o.operasyonId); kontrol.set(no, s); }
+    }
+  }
+  const satirlar = [...resim.balonlar].sort((a, b) => a.no - b.no).map((b): MatrisSatiri => {
+    const sinif = b.sinif ?? null;
+    const olusturan = b.olusturanOperasyonId ?? null;
+    const kontrolEden = kontrol.get(b.no) ?? new Set<number>();
+    const hucreler = new Map<number, MatrisHucresi>(rota.map((o) => {
+      const k = kontrolEden.has(o.operasyonId), u = olusturan === o.operasyonId;
+      return [o.operasyonId, k && u ? 'ikisi' : k ? 'kontrol' : u ? 'olusturur' : null];
+    }));
+    const ozel = sinif !== null || b.kritik;
+    return {
+      no: b.no, nominal: b.nominal, tolerans: b.tolerans, sinif, kritik: b.kritik, ozel, olusturanOperasyonId: olusturan, hucreler,
+      kontrolsuz: ozel && atamaVar && kontrolEden.size === 0,
+      olusturanRotadaYok: olusturan !== null && !rota.some((o) => o.operasyonId === olusturan),
+    };
+  });
+  return {
+    satirlar, atamaVar, ozelSayisi: satirlar.filter((s) => s.ozel).length, kontrolsuzSayisi: satirlar.filter((s) => s.kontrolsuz).length,
+    eksikSayisi: satirlar.filter((s) => s.kontrolsuz || s.olusturanRotadaYok).length,
+  };
+}
+
+export type MatrisSuzgeci = 'eksik' | 'ozel' | 'hepsi';
+// Eksik: kontrolsüz özel karakteristik ya da oluşturan operasyonu rotada olmayan satır.
+export const sorunlu = (x: MatrisSatiri): boolean => x.kontrolsuz || x.olusturanRotadaYok;
+export function matrisSuz(m: Matris, s: MatrisSuzgeci): MatrisSatiri[] {
+  return s === 'hepsi' ? m.satirlar : m.satirlar.filter((x) => (s === 'ozel' ? x.ozel : sorunlu(x)));
+}
+
+// Düzenleme taslağı balon numarasıyla tutulur; kayıtlı hâlden farkı yoksa kaydetme kapalıdır.
+export interface KarakteristikTaslagi { no: number; sinif: KmKarakteristikSinifi | null; olusturanOperasyonId: number | null }
+export const taslakKur = (resim: KmResim): KarakteristikTaslagi[] =>
+  [...resim.balonlar].sort((a, b) => a.no - b.no).map((b) => ({ no: b.no, sinif: b.sinif ?? null, olusturanOperasyonId: b.olusturanOperasyonId ?? null }));
+export const taslakDegisti = (resim: KmResim, t: readonly KarakteristikTaslagi[]): boolean => JSON.stringify(taslakKur(resim)) !== JSON.stringify(t);
+
+// Gövde yalnız dolu satırları taşır: listede olmayanın tanımı sunucuda kalkar.
+export const karakteristikGovdesi = (surum: number, planSurum: number, t: readonly KarakteristikTaslagi[]): KmKarakteristiklerGovdesi => ({
+  surum, planSurum, karakteristikler: t.filter((x) => x.sinif !== null || x.olusturanOperasyonId !== null),
+});

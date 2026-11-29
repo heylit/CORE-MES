@@ -12,6 +12,8 @@ export const kmStudyoNumuneParametresi = z.object({ numuneId: kimlik });
 export const kmStudyoBalonParametresi = z.object({ balonId: kimlik });
 
 export const KM_RESIM_TURLERI = ['resim', 'model'] as const;
+// 3848-1: özel karakteristik sınıfı; CC müşterinin kritik (güvenlik, mevzuat), SC önemli (uyum, işlev) karakteristiğidir.
+export const KM_KARAKTERISTIK_SINIFLARI = ['CC', 'SC'] as const;
 export const KM_BALON_YONTEMLERI = ['cmm', 'elle'] as const;
 // Tek balon için istenen yerleşim (894 a): yazının yanı ya da kenar şeridi; yoksa ekran seçer.
 export const KM_BALON_YER_KIPLERI = ['yakin', 'serit'] as const;
@@ -46,6 +48,9 @@ export const kmBalon = z.object({
   yerKipi: z.enum(KM_BALON_YER_KIPLERI).nullable().optional(),
   // 1995 a: eski revizyondan kopyalanan balonun yeri yeni resimde kontrol bekler. Sunucu hep gönderir (isteğe bağlılık yukarıdaki gibi).
   yerKontrol: z.boolean().optional(),
+  // 3848-1: özel karakteristik sınıfı ve ölçüyü oluşturan operasyon (gizli kimliği). Sunucu hep gönderir (isteğe bağlılık yukarıdaki gibi).
+  sinif: z.enum(KM_KARAKTERISTIK_SINIFLARI).nullable().optional(),
+  olusturanOperasyonId: z.number().int().nullable().optional(),
   surum: z.number().int().positive(),
 });
 
@@ -76,6 +81,8 @@ export const kmResim = z.object({
   // 3693: sunucu hep gönderir; isteğe bağlılık bu alanları bilmeyen okuyucular içindir. Operasyona hiç grup bağlı değilse bütün balonlar geçerlidir.
   gruplar: z.array(kmBalonGrubu).optional(),
   gruplarSurum: z.number().int().positive().optional(),
+  // 3848-1: karakteristik sınıfı ve oluşturan operasyon resim başına bütün yazılır; sürümü kontrol planı ve gruplardan ayrıdır.
+  karakteristikSurum: z.number().int().positive().optional(),
 });
 
 // Numune kuralı: ne zaman (ilk parça, her n parça, n dakikada bir, vardiya başı, son parça), kim ölçer (kalite, operatör), hangi
@@ -187,6 +194,18 @@ export const kmGruplarGovdesi = z.object({
   gruplar: z.array(kmBalonGrubuGirdisi).max(100),
   atamalar: z.array(kmGrupAtamasi).max(200),
 });
+// 3848-1: matristen yazılan sınıf ve oluşturan operasyon. Liste resmin bütün tanımıdır: listede olmayan balonun tanımı kalkar.
+// Balon numarayla tanınır; planSurum, taslak açıldıktan sonra plan (numaralar) değiştiyse tanımın başka ölçüye yazılmasını önler.
+export const kmKarakteristikGirdisi = z.object({
+  no: z.number().int().positive().max(9999),
+  sinif: z.enum(KM_KARAKTERISTIK_SINIFLARI).nullable(),
+  olusturanOperasyonId: kimlik.nullable(),
+});
+export const kmKarakteristiklerGovdesi = z.object({
+  surum: z.number().int().positive().max(2147483647),
+  planSurum: z.number().int().positive().max(2147483647),
+  karakteristikler: z.array(kmKarakteristikGirdisi).max(500),
+});
 export const kmBalonlarGovdesi = z.object({ surum: z.number().int().positive().max(2147483647), balonlar: z.array(kmBalonGirdisi).max(500) });
 
 // Tek balonun yeri planı yeniden yazmadan değişir (913 a): ölçü ve numara aynı kalır, resmin (planın) sürümü artmaz; balonun kendi sürümü
@@ -267,6 +286,8 @@ export type KmNumunePlaniGecmisiCevabi = z.output<typeof kmNumunePlaniGecmisiCev
 export type KmStudyoParcaCevabi = z.output<typeof kmStudyoParcaCevabi>;
 export type KmStudyoEsitlemeCevabi = z.output<typeof kmStudyoEsitlemeCevabi>;
 export type KmPlanKopyalaGovdesi = z.input<typeof kmPlanKopyalaGovdesi>;
+export type KmKarakteristiklerGovdesi = z.input<typeof kmKarakteristiklerGovdesi>;
+export type KmKarakteristikSinifi = (typeof KM_KARAKTERISTIK_SINIFLARI)[number];
 export type KmStudyoOzeti = z.output<typeof kmStudyoOzeti>;
 export type KmStudyoOzetleriCevabi = z.output<typeof kmStudyoOzetleriCevabi>;
 export type KmResimEkleGovdesi = z.input<typeof kmResimEkleGovdesi>;

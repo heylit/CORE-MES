@@ -825,6 +825,9 @@ export const STUDYO_ILETILER = {
   grupOperasyonYok: 'Operasyon bu parçanın yürürlükteki rotasında yok.',
   grupKimlikGecersiz: 'Grup bu resmin grubu değil.',
   kuralBalonYok: 'Numune kuralındaki balon numarası parçanın etkin resimlerinde yok.',
+  karakteristikNoTekrar: 'Matriste aynı balon bir kez yazılır.',
+  karakteristikBalonYok: 'Matristeki balon numarası bu resmin etkin balonlarında yok.',
+  karakteristikOperasyonYok: 'Oluşturan operasyon bu parçanın yürürlükteki rotasında yok.',
 } as const;
 export type StudyoIletisi = keyof typeof STUDYO_ILETILER;
 
@@ -970,6 +973,16 @@ export function grupPlaniReddi(i: {
   if (new Set(ops).size !== ops.length) return 'grupAtamaTekrar';
   if (i.atamalar.some((a) => !adlar.includes(a.grup.toLowerCase()))) return 'grupAtamaGrupYok';
   return i.atamalar.some((a) => !i.operasyonlar.has(a.operasyonId)) ? 'grupOperasyonYok' : null;
+}
+
+// 3848-1: matris resmin etkin balonlarına yazılır; oluşturan operasyon parçanın yürürlükteki rotasındadır.
+export function karakteristikPlaniReddi(i: {
+  girdiler: readonly { no: number; olusturanOperasyonId: number | null }[]; balonNolari: ReadonlySet<number>; operasyonlar: ReadonlySet<number>;
+}): StudyoIletisi | null {
+  const nolar = i.girdiler.map((g) => g.no);
+  if (new Set(nolar).size !== nolar.length) return 'karakteristikNoTekrar';
+  if (nolar.some((no) => !i.balonNolari.has(no))) return 'karakteristikBalonYok';
+  return i.girdiler.some((g) => g.olusturanOperasyonId !== null && !i.operasyonlar.has(g.olusturanOperasyonId)) ? 'karakteristikOperasyonYok' : null;
 }
 
 // Balon yeri (894 a, 913 a): elle konan yer sabittir ve yerleşim isteğini anlamsız kılar; ikisi birlikte verilmez.
