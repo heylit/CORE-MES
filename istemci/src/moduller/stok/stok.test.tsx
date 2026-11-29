@@ -889,6 +889,16 @@ describe('Okut adresi (soru 90 a)', () => {
 describe('Taşı', () => {
   const SATIR_S = { id: 7, malzemeId: 901, malzemeAd: 'Eldiven', malzemeKod: 'SR-001', kaynakKonumId: null, kaynakKonumKod: null, partiId: null, partiEtiketi: null, miktar: '5', mevcut: '3', eklenme: '2026-10-07T10:00:00+03:00' };
   const FIS = { id: 12, no: 'TF-000012', zaman: '2026-10-07T10:00:00+03:00', hedefKonumId: 9, hedefKonumKod: 'D-C4', cikisNedeni: null, uretimEmriId: null, aciklama: null, kisiAd: 'Deneme', satirSayisi: 1 };
+  it('3921-6: istek hedefli satırın Nereye ipucu Teslim et yolunu söyler; hedefsiz satırda varsayılan ipucu', async () => {
+    const hedefli = { ...SATIR_S, id: 8, malzemeAd: 'Çubuk', hedef: { konumId: 21, kod: 'IST-2', ad: 'Örnek Torna 2', istasyonId: 2 } };
+    sunucuKur(DEPOCU, {
+      'GET /stok/sepet': () => json(200, { satirlar: [SATIR_S, hedefli] }),
+      'GET /stok/fisler': () => json(200, { satirlar: [], toplam: 0, sayfa: 1, sayfaBoyu: 8 }),
+    });
+    ac('/stok/sepet');
+    expect(await screen.findByText("Hedef: Örnek Torna 2 · Sepetim'den Teslim et")).toBeTruthy();
+    expect(screen.getAllByText('Konum kodunu ya da adını yazın; okutabilirsiniz.').length).toBeGreaterThan(0);
+  });
   it('yetersiz satırı işaretler; hepsi için seçilen yere taşırken onay ister, onayla yeniden gönderir ve fişe gider', async () => {
     let n = 0;
     const istekler = sunucuKur(DEPOCU, {

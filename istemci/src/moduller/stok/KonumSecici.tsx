@@ -15,7 +15,7 @@ export function KonumSecici({ etiket, deger, degistir, zorunlu, ipucu, hata }: {
   const a = useQuery({ queryKey: [...anahtarlar.hepsi, 'konum-ara', q], queryFn: () => api.get<AraCevabi>(`/stok/ara?q=${encodeURIComponent(q)}`), enabled: q.length >= 1 && deger === null });
   const konumlar = deger !== null || q === '' ? [] : (a.data?.sonuclar ?? []).flatMap((x) => (x.tur === 'konum' ? [x] : []));
   const bilgi = deger !== null ? (ipucu ?? 'Değiştirmek için yazın.')
-    : q === '' ? 'Konum kodunu ya da adını yazın; okutabilirsiniz.'
+    : q === '' ? (ipucu ?? 'Konum kodunu ya da adını yazın; okutabilirsiniz.')
       : a.isPending ? 'Aranıyor…' : konumlar.length === 0 ? 'Eşleşen konum yok.' : 'Listeden konumu seçin.';
   return (
     <AramaSecici etiket={etiket} deger={metin} zorunlu={zorunlu} hata={hata} ipucu={bilgi} yerTutucu="Örn. A12 ya da Kabul"
