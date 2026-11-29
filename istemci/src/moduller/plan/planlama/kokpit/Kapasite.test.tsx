@@ -10,7 +10,7 @@ import { sahteTaslak } from './taslak-test-yardim.ts';
 // 3282 2a-1: Kokpit'in kapasite bölümü. Çalışma uydurmadır (örnek başlangıç 2026-10-19); taslak sahtedir.
 afterEach(() => { cleanup(); vi.restoreAllMocks(); planKurSifirla(); });
 
-const TEZGAHLAR = [{ id: 'ORN-T1', kod: 'T1', ad: 'Torna', fason: false }, { id: 'ORN-T2', kod: 'T2', ad: '', fason: false }, { id: '~fason', kod: 'Fason', ad: 'dış atölye', fason: true }];
+const TEZGAHLAR = [{ id: 'ORN-T1', kod: 'T1', ad: 'Torna', fason: false }, { id: 'ORN-T2', kod: 'T2', ad: '', fason: false }, { id: '~fason', kod: 'Fason', ad: 'dış atölye', fason: true }, { id: 'kisi-7', kod: 'kisi-7', ad: 'ORN-Operatör 1', fason: false }];
 const OTO = { m: 'ORN-T1', from: 30, to: 40, neden: 'bakım', oto: 1 };
 const ELLE = { m: 'ORN-T1', from: 50, to: 58, neden: 'arıza' };
 const GECMIS = { m: 'ORN-T1', from: 0, to: 4 };
@@ -33,7 +33,7 @@ describe('Kokpit kapasite bölümü (3282 2a-1)', () => {
     expect(within(vs[0]!).queryByRole('button')).toBeNull();
   });
 
-  it('tezgâhın önümüzdeki duruşlarını gösterir; kendiliğinden geleni silinmez, elle gireni adıyla silinir; fason seçilmez', () => {
+  it('tezgâhın önümüzdeki duruşlarını gösterir; kendiliğinden geleni silinmez, elle gireni adıyla silinir; fason ve kişinin el tezgâhı (3921-10) seçilmez', () => {
     const { panel } = kur();
     expect(within(within(panel).getByLabelText('Tezgâh')).getAllByRole('option').map((o) => o.textContent)).toEqual(['T1 · Torna', 'T2']);
     const satirlar = within(panel).getAllByRole('listitem');

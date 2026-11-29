@@ -37,7 +37,7 @@ import { malzemeAra, malzemeOzetleri } from '../malzemeler/disari.ts';
 import { malzemeIstegiAc, malzemeIstekleri, numuneKarariYansit, numuneTeslimi, emrinRefakatKartlari, istasyonLotKarari, uretimGirdiUyarisi } from '../stok/disari.ts';
 import { bekleyenSiralar, canliSira, kuyruguSirala, taslaktakiler } from '../plan/disari.ts';
 import { adimEtkinSureleriToplu, adimIlkParcaSecimleri, gecerliTalimatlarToplu, girdisiEksikRevizyonlar, patlatmaDugumleri, revizyonGetir, revizyonOperasyonKimlikleri } from '../rota/disari.ts';
-import { basladigiGunTakvimi, basladigiGunTakvimleri, calismaTakvimi, calismaTakvimleri, takvimGunleri, vardiyaTanimlari } from '../vardiya/disari.ts';
+import { basladigiGunTakvimi, basladigiGunTakvimleri, calismaTakvimi, calismaTakvimleri, takvimGunleri, vardiyaMatrisi, vardiyaTanimlari } from '../vardiya/disari.ts';
 import { izinliKisiler, kisininFazlaMesaisi, kisininIzinleri, kisininKalanIzni } from '../ik/disari.ts';
 import { sistemAyariOku } from '../ayarlar/disari.ts';
 import { ekipCagrisiBildir } from '../bildirim/disari.ts';
@@ -227,7 +227,7 @@ export async function kisiler(db: Db, kullanici: Kullanici): Promise<ArkonKisi[]
 async function tmiAyari(db: Db, kimlik: TmiAyari): Promise<unknown> {
   // Yetkiler TMI'dedir (rol x işlem) ve sunucu tablolarından türer; kv/perms'e önceden yazılmış değer yok sayılır.
   if (kimlik === 'perms') return yetkiMatrisi();
-  if (kimlik === 'shifts') return arkonVardiyalari(await vardiyaTanimlari(db));
+  if (kimlik === 'shifts') return arkonVardiyalari(await vardiyaTanimlari(db), await vardiyaMatrisi(db));
   if (kimlik === 'holidays') return arkonTatilleri(await takvimGunleri(db));
   if (kimlik === 'plant') {
     return tesisKur(

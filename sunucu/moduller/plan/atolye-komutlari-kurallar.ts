@@ -234,6 +234,7 @@ export function olayEkle(deger: unknown, olay: AtolyeOlayi, k: KomutKisisi): Kom
 // izlenir (girdi.js GEVSEK): 'tatil' kapalıyken tatil çalışılır, 'calismaGunu' kapalıyken haftası olmayan tezgâh her gün bütün vardiyalarda.
 const HAFTA_GUNU = ['paz', 'pzt', 'sal', 'car', 'per', 'cum', 'cmt'] as const;
 // Kokpit'in taslak komutu (taslak-kurallar.ts ekMesaiUygula) ve atölye komutu (ekMesaiEkle) aynı kuralı buradan çağırır (Test1 T1).
+export const EK_MESAI_KISIYE_YOK = 'Ek mesai makine tezgâhına açılır; kişinin fazla mesaisi Vardiya\'dan girilir.';
 export const NORMAL_VARDIYA = 'Tezgâh o gün bu vardiyada zaten çalışıyor; ek mesai yalnız kapalı vardiyaya açılır.';
 export function normalVardiyadaMi(c: Nesne, D: Nesne, g: { tezgah: string; gun: number; vardiya: string }): boolean {
   const t = dizi(D.tezgahlar).find((x): x is Nesne => nesne(x) && String(x.id) === g.tezgah);
@@ -261,6 +262,8 @@ export function ekMesaiEkle(deger: unknown, g: Omit<EkMesaiEkleGovdesi, 'calisma
   const D = veriOf(deger);
   if (!kimligiVar(D.tezgahlar, 'id', g.tezgah)) return dogrulama('Tezgâh çalışmada yok.', 'tezgah');
   if (!kimligiVar(D.vardiyalar, 'id', g.vardiya)) return dogrulama('Vardiya çalışmada yok.', 'vardiya');
+  // 3921-10: kişinin el tezgâhı plan taslağına ek mesai olarak yazılamaz (planlama-kurallar.ts calismaEkMesaisi sayı kimlik ister).
+  if (g.tezgah.startsWith('kisi-')) return dogrulama(EK_MESAI_KISIYE_YOK, 'tezgah');
   const simdi = simdiSaati(deger, k.t);
   if (simdi === null) return cakisma(EKSENSIZ);
   if (g.gun < Math.floor(simdi / 24)) return dogrulama('Geçmiş güne ek mesai eklenemez.', 'gun');

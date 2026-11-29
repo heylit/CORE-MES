@@ -1,6 +1,6 @@
 import type { TaslakAyarlari, TaslakCatismaKaynagi, TaslakCatismasi, TaslakKomutu } from '#paylasilan/sozlesme/planlama.ts';
 import { ESKI_BEKLEYEN } from './degisiklik-defteri-kurallar.ts';
-import { IZ_SINIRI, NORMAL_VARDIYA, isTasi, isle, normalVardiyadaMi, planaAl, simdiSaati, durusunIsleri, type GeriYama, type KomutKisisi, type KomutSonucu } from './atolye-komutlari-kurallar.ts';
+import { EK_MESAI_KISIYE_YOK, IZ_SINIRI, NORMAL_VARDIYA, isTasi, isle, normalVardiyadaMi, planaAl, simdiSaati, durusunIsleri, type GeriYama, type KomutKisisi, type KomutSonucu } from './atolye-komutlari-kurallar.ts';
 
 // 3282 1d: kişinin taslağının saf kuralları. Taslak komut listesidir; görünüm ve Uygula komutları güncel ortak çalışmaya sırayla yeniden
 // oynatır (Risk K1: bekleyen satırı yalnız geri yama taşır, ileri farkı yoktur). Çatışma, taslak açıldığında alınan imzayla bugünkü
@@ -739,6 +739,7 @@ export function ekMesaiUygula(deger: unknown, k: { tezgah: string; gun: number; 
   const varMi = (l: unknown, id: string) => Array.isArray(l) && l.some((x) => nesne(x) && String(x.id) === id);
   if (!varMi(D.tezgahlar, k.tezgah)) return { hata: { tur: 'dogrulama', ileti: 'Tezgâh çalışmada yok.', alan: 'tezgah' } };
   if (!varMi(D.vardiyalar, k.vardiya)) return { hata: { tur: 'dogrulama', ileti: 'Vardiya çalışmada yok.', alan: 'vardiya' } };
+  if (k.tezgah.startsWith('kisi-')) return { hata: { tur: 'dogrulama', ileti: EK_MESAI_KISIYE_YOK, alan: 'tezgah' } };
   const simdi = simdiSaati(deger, kisi.t);
   if (simdi === null) return { hata: { tur: 'cakisma', ileti: 'Çalışmada başlangıç günü yok; sayfada planı kurup kaydedin.' } };
   if (k.gun < Math.floor(simdi / 24)) return { hata: { tur: 'dogrulama', ileti: 'Geçmiş güne ek mesai eklenemez.', alan: 'gun' } };

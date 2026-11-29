@@ -2588,15 +2588,21 @@ export function belgedenDurusa(govde: unknown, kimlikler: DurusKimlikleri, mevcu
 
 // A7-V1 (#517): TMI vardiyası Arkon'un vardiya biçimine çevrilir: aktifler, mola başlangıç saati ve dakikası (gece yarısını geçen mola dahil).
 // Aktif vardiya yoksa ayar yoktur (null); Arkon vardiya tanımsız açılır, varsayılan vardiya uydurmaz.
-export interface TmiVardiyasi { ad: string; baslangic: string; bitis: string; aktif: boolean; molalar: readonly { baslangic: string; bitis: string }[] }
+// 3921-2: vardiyanın günleri, iş merkezi matrisinde açık olduğu hafta günlerinin birleşimidir (1 pazartesi, 7 pazar); matrisi olmayan
+// vardiya gün taşımaz ve her gün açık sayılır (eski davranış). Terminal saat şeridi böylece kapalı günde vardiya adı yazmaz.
+export interface TmiVardiyasi { id?: number; ad: string; baslangic: string; bitis: string; aktif: boolean; molalar: readonly { baslangic: string; bitis: string }[] }
 const dakikasi = (saat: string): number => Number(saat.slice(0, 2)) * 60 + Number(saat.slice(3, 5));
-export function arkonVardiyalari(vardiyalar: readonly TmiVardiyasi[]): { name: string; start: string; end: string; breaks: { at: string; min: number }[] }[] | null {
+export function arkonVardiyalari(vardiyalar: readonly TmiVardiyasi[], matris: readonly { vardiyaId: number; gun: number }[] = []): { name: string; start: string; end: string; breaks: { at: string; min: number }[]; days?: number[] }[] | null {
   const aktif = vardiyalar.filter((v) => v.aktif);
   if (aktif.length === 0) return null;
-  return aktif.map((v) => ({
-    name: v.ad, start: v.baslangic.slice(0, 5), end: v.bitis.slice(0, 5),
-    breaks: v.molalar.map((m) => ({ at: m.baslangic.slice(0, 5), min: (dakikasi(m.bitis) - dakikasi(m.baslangic) + 1440) % 1440 })),
-  }));
+  return aktif.map((v) => {
+    const days = [...new Set(matris.filter((m) => v.id !== undefined && m.vardiyaId === v.id).map((m) => m.gun))].sort((a, b) => a - b);
+    return {
+      name: v.ad, start: v.baslangic.slice(0, 5), end: v.bitis.slice(0, 5),
+      breaks: v.molalar.map((m) => ({ at: m.baslangic.slice(0, 5), min: (dakikasi(m.bitis) - dakikasi(m.baslangic) + 1440) % 1440 })),
+      ...(days.length > 0 ? { days } : {}),
+    };
+  });
 }
 
 // Vardiya takvimindeki tatil ve kapalı günler Arkon'a tarih anahtarıyla gider: o gün vardiya penceresi yoktur (OEE planlı süresi, vardiya kilidi).

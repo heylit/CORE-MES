@@ -8,7 +8,7 @@ import { MOTOR_KAPALI } from './asil/girdi.tsx';
 import { ekMesaiFormu } from './formlar.ts';
 import { ekMesaiKaldirYaz } from './yazmalar.ts';
 import {
-  baslangicMs, calisilir, ekMesailer, gunYaz, isoGun, normalVardiyadaMi, planIsleri, saatYaz, simdiSaati, takvimKur, vardiyalar, zamanYaz, type Takvim,
+  baslangicMs, calisilir, ekMesailer, gunYaz, ekMesaiTezgahiMi, isoGun, normalVardiyadaMi, planIsleri, saatYaz, simdiSaati, takvimKur, vardiyalar, zamanYaz, type Takvim,
 } from './kurallar.ts';
 import { kaynakAdlariKur } from '../kaynak-kodu.tsx';
 import { hucreKoy, IsiSayfasi, kdOran, yazici, type Acilim, type Hucre, type IsiBos, type IsiSatiri, type IsiSutunu, type IsiVerisi } from './ortak.tsx';
@@ -31,7 +31,7 @@ export function mesaiIsisi(c: PlanlamaCalismasi, T: Takvim): IsiVerisi<Satir> | 
   const ops = planIsleri(c).filter((r) => !r.fas && Number.isFinite(r.S) && Number.isFinite(r.C));
   const EK = ekMesailer(c);
   const adlar = kaynakAdlariKur(c.D);
-  const satirlar: IsiSatiri<Satir>[] = c.D.tezgahlar.map((t) => {
+  const satirlar: IsiSatiri<Satir>[] = c.D.tezgahlar.filter((t) => ekMesaiTezgahiMi(t.id)).map((t) => {
     const M = T.M[t.id];
     const h: Record<string, Hucre> = {};
     const ekler: Record<string, number[]> = {};

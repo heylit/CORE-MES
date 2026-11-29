@@ -42,7 +42,8 @@ export interface KapasiteOzellikleri {
 }
 
 export function Kapasite({ c, m, taslak, yazabilir, zaman, kapat, istenen = null }: KapasiteOzellikleri) {
-  const tezgahlar = m.tezgahlar.filter((t) => !t.fason);
+  // 3921-10: duruş ve ek mesai makine tezgâhınındır; kişinin el tezgâhı (kisi-) listede yoktur (devamı vardiya ve devamdan gelir).
+  const tezgahlar = m.tezgahlar.filter((t) => !t.fason && !t.id.startsWith('kisi-'));
   const [tezgah, setTezgah] = useState(() => (istenen && tezgahlar.some((t) => t.id === istenen.tezgah) ? istenen.tezgah : tezgahlar[0]?.id ?? ''));
   const [neden, setNeden] = useState<'arıza' | 'bakım'>('arıza');
   const ilk = Math.ceil(m.simdi);
