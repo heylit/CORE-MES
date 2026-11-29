@@ -25,7 +25,7 @@ interface Ozellikler {
 }
 
 // Kabuk sayfa adını h1 olarak yazar; bu başlık sayfanın içindeki görünümün adıdır (h2).
-// Dar ekranda tek satırda kalır: başlık kısalır, eylemler yerinde durur; simgeli birincil düğmenin metni gizlenir (erişilebilir adda kalır).
+// Telefonda başlığa yer kalmazsa eylemler alt satıra iner, başlık iki satıra sarar; simgeli birincil düğmenin metni gizlenir (erişilebilir adda kalır).
 export function SayfaBasligi({ baslik, simge, alt, birincil, eylemler = [], ek }: Ozellikler) {
   return (
     <header className="tc-sbaslik">
