@@ -4,6 +4,7 @@ import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { kabuksuzArgv } from './paket-bin.ts';
+import { devirMetni, EKRAN_SINIRI, ekranAdimlari, ekranOrtami, ekranSecimiOku, korumaDenetimiKos, korumaSatirlari } from './teslim-ci-adimlari.ts';
 import { modulTestKomutlari } from './test-modul.ts';
 
 // Teslim kapısının veritabanlı denemesi (2329-1 b): yama güncel ana dala uygulanır, yazarın kendi veritabanlarından ayrı,
@@ -22,6 +23,8 @@ export interface VtSonuc {
   dayanak?: string[];
   // Küme ve göç adımı atlandıysa true (3221 a); PostgreSQL sürümü o zaman bilinmez.
   kisa?: boolean;
+  // Çekme isteği koruma denetimi bu denemede koştuysa true (3932 a); eski sonuç dosyasında yoktur.
+  koruma?: boolean;
 }
 
 export interface VtBulgu { duzey: 'kirmizi' | 'uyari'; etiket: string; mesaj: string }
@@ -33,6 +36,7 @@ export function sonucMetni(s: VtSonuc, ayrinti: readonly string[]): string {
     `yamalar: ${s.yamalar.join(', ')}`,
     ...(s.dayanak?.length ? [`dayanak: ${s.dayanak.join(', ')}`] : []),
     ...(s.kisa ? ['kisa: evet'] : []),
+    ...(s.koruma ? ['koruma: evet'] : []),
     `sonuc: ${s.gecti ? 'gecti' : 'kirmizi'}`,
     '-->',
     '',
@@ -55,6 +59,7 @@ export function sonucOku(metin: string): VtSonuc | null {
     gecti: alan('sonuc') === 'gecti',
     ...(dayanak.length ? { dayanak } : {}),
     ...(alan('kisa') === 'evet' ? { kisa: true } : {}),
+    ...(alan('koruma') === 'evet' ? { koruma: true } : {}),
   };
 }
 
@@ -108,6 +113,7 @@ export function vtDenetle(sonuc: VtSonuc | null, yamaShalari: readonly string[],
   if (eski.length !== dayanakShalari.length || dayanakShalari.some((s) => !eski.includes(s))) {
     b.push({ duzey: 'kirmizi', etiket: 'vt-dayanak', mesaj: `${SONUC_DOSYASI} dayanılan teslimin bugünkü yamalarıyla koşmamış; yeniden koşun (${kos})` });
   }
+  if (!sonuc.koruma) b.push({ duzey: 'uyari', etiket: 'vt-koruma', mesaj: `${SONUC_DOSYASI} koruma denetimi ve ekran testlerinden önceki araçla yazılmış; yeniden koşun (${kos})` });
   if (!sonuc.kisa && sonuc.pg !== HEDEF_PG) {
     b.push({ duzey: 'uyari', etiket: 'vt-pg', mesaj: `deneme PostgreSQL ${sonuc.pg === null ? '?' : String(sonuc.pg)} ile koştu; PG${String(HEDEF_PG)} farkı CI'da görülür` });
   }
@@ -363,19 +369,13 @@ export async function vtDenemesi(g: VtGirdisi): Promise<{ sonuc: VtSonuc; satirl
   const shalar = g.yamalar.map((y) => y.sha256);
   const dayanakShalari = (g.dayanaklar ?? []).flatMap((d) => d.yamalar.map((y) => y.sha256));
   const karar = kisaYolKarari(kararDosyalari(g), (modul) => istemciyeBakanSunucuTestleri(g.kok, g.dal, modul));
-  const kisa = karar.kisa;
+  let kisa = karar.kisa;
   if (karar.neden) yaz(`Tam deneme: ${karar.neden}.`);
-  const pg = kisa ? { ana: null, bin: '' } : pgBinBul();
-  if (!pg) {
-    yaz('KIRMIZI PostgreSQL ikilileri bulunamadı (initdb). TMIV2_TESLIM_PG_BIN ile bin klasörünü verin.');
-    return { sonuc: { pg: null, yamalar: shalar, gecti: false, dayanak: dayanakShalari }, satirlar };
-  }
-  yaz(kisa
-    ? `--vt atlandı: yalnız ${KISA_YOL_KOKU.replace(/\/$/, '')} (küme, göç denemesi ve sunucu testleri koşmaz, değişen modülün istemci testleri koşar; 3221 a)`
-    : `PostgreSQL ${String(pg.ana)} (${pg.bin})${pg.ana === HEDEF_PG ? '' : `; hedef ${String(HEDEF_PG)} değil, uyarı`}`);
+  // Küme kararı yama uygulandıktan sonra verilir: ekran testi seçildiyse kısa yol da kümeyi açar.
+  let pg: PgKurulumu | { ana: null; bin: string } = { ana: null, bin: '' };
   const exe = process.platform === 'win32' ? '.exe' : '';
   const pgAraci = (ad: string): string => join(pg.bin, `${ad}${exe}`);
-  const kullanici = kisa ? null : kullaniciAyari();
+  let kullanici: { uid: number; gid: number } | null = null;
   const pgKos = (ad: string, a: string[]): { kod: number; cikti: string } => {
     const [komut, argv] = kullanici ? ['runuser', ['-u', 'postgres', '--', pgAraci(ad), ...a]] : [pgAraci(ad), a];
     const r = spawnSync(komut, argv, { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
@@ -387,6 +387,8 @@ export async function vtDenemesi(g: VtGirdisi): Promise<{ sonuc: VtSonuc; satirl
   const kume = join(gecici, 'pg');
   let kumeAcik = false;
   let gecti = true;
+  let korumaKostu = false;
+  let ekranDosyalari: string[] = [];
   try {
     // Klon, git worktree değildir: ana ağacın .env'i bulunmaz ve deneme yazarın veritabanına bağlanamaz.
     const tabanSha = execFileSync('git', ['rev-parse', `${g.dal}^{commit}`], { cwd: g.kok, encoding: 'utf8' }).trim();
@@ -420,6 +422,34 @@ export async function vtDenemesi(g: VtGirdisi): Promise<{ sonuc: VtSonuc; satirl
     yaz(`Yama ${g.dal} (${tabanSha.slice(0, 7)}) üstüne uygulandı.`);
     // Birleşik ağaç denenir: dayanılan teslimin değişen yerlerinin testleri de koşar.
     const dosyalar = [...new Set([...dayanakDosyalari, ...g.yamalar.flatMap((y) => y.dosyalar)])];
+
+    const koruma = korumaDenetimiKos(agac, tabanSha, gecici, devirMetni(g.klasor), denemeOrtami(0));
+    korumaKostu = true;
+    const korumaSonucu = korumaSatirlari(koruma, tabanSha);
+    korumaSonucu.satirlar.forEach(yaz);
+    if (korumaSonucu.kirmizi) gecti = false;
+
+    const ekran = ekranSecimiOku(agac, dosyalar);
+    ekranDosyalari = ekran.dosyalar;
+    if (ekran.ortak.length > 0) yaz(`UYARI   ekran: modül dışı arayüz dosyası değişti (${ekran.ortak.slice(0, 3).join(', ')}${ekran.ortak.length > 3 ? ' …' : ''}); yerel ekran seçimi onu kapsamaz, CI'yı bekleyin`);
+    if (ekran.listeli > 0) yaz(`UYARI   ekran: CI'nın her çekme isteğinde koşturduğu ${String(ekran.listeli)} ekran testi (sayfası modüle bağlanamayan) yerelde koşmadı; CI'da koşar`);
+    if (ekran.atlanan > 0) yaz(`UYARI   ekran: ${String(ekran.atlanan)} bağlı test sınırı (${String(EKRAN_SINIRI)}) aştı ve koşmadı, yalnız değişen ekran testleri koşar; tam seçim CI'da`);
+    if (kisa && ekran.dosyalar.length > 0) {
+      kisa = false;
+      yaz('Tam deneme: ekran testi seçildi, örnek veri ve sunucu için küme açılır.');
+    }
+    if (!kisa) {
+      const bulunan = pgBinBul();
+      if (!bulunan) {
+        yaz('KIRMIZI PostgreSQL ikilileri bulunamadı (initdb). TMIV2_TESLIM_PG_BIN ile bin klasörünü verin.');
+        return { sonuc: { pg: null, yamalar: shalar, gecti: false, dayanak: dayanakShalari, koruma: true }, satirlar };
+      }
+      pg = bulunan;
+      kullanici = kullaniciAyari();
+    }
+    yaz(kisa
+      ? `--vt atlandı: yalnız ${KISA_YOL_KOKU.replace(/\/$/, '')} (küme, göç denemesi ve sunucu testleri koşmaz, değişen modülün istemci testleri koşar; 3221 a)`
+      : `PostgreSQL ${String(pg.ana)} (${pg.bin})${pg.ana === HEDEF_PG ? '' : `; hedef ${String(HEDEF_PG)} değil, uyarı`}`);
     if (dosyalar.some((f) => /^package(-lock)?\.json$/.test(f))) yaz('UYARI paket dosyası değişti; deneme ana ağacın node_modules klasörüyle koştu.');
     symlinkSync(join(g.kok, 'node_modules'), join(agac, 'node_modules'), 'junction');
     writeFileSync(join(agac, VT_ISTEMCI_YAPILANDIRMASI), istemciSarmalayicisi([agac, realpathSync(join(g.kok, 'node_modules'))]));
@@ -452,19 +482,23 @@ export async function vtDenemesi(g: VtGirdisi): Promise<{ sonuc: VtSonuc; satirl
       yaz(`Temiz küme açıldı (port ${String(port)}, yalnız tmiv2_test).`);
     }
 
-    const kos = (ad: string, argv: string[]): void => {
+    const kos = (ad: string, argv: string[], env: NodeJS.ProcessEnv = ortam): void => {
       const [komut = '', ...a] = kabuksuzArgv(sarmalayiciyaYonelt(argv), agac);
-      const r = spawnSync(komut, a, { cwd: agac, env: ortam, encoding: 'utf8', maxBuffer: 512 * 1024 * 1024 });
+      const r = spawnSync(komut, a, { cwd: agac, env, encoding: 'utf8', maxBuffer: 512 * 1024 * 1024 });
       const cikti = `${r.stdout ?? ''}${r.stderr ?? ''}${r.error ? String(r.error) : ''}`;
       // Node eşleşmeyen deseni hata saymaz, sıfır testle yeşil biter (test-modul.ts ile aynı gerekçe).
       const bos = argv.includes('--test') && /^\S*\s*tests 0$/m.test(cikti);
       const tamam = r.status === 0 && !bos;
       gecti &&= tamam;
       yaz(`${tamam ? 'GEÇTİ  ' : 'KIRMIZI'} ${ad}${bos ? ' (desen hiçbir test bulmadı)' : ''}`);
-      for (const s of sonSatirlar(cikti)) yaz(`    ${s}`);
+      // Playwright özeti tek satırda bütün testleri sayar; sonuç dosyası okunur kalsın diye satır kısaltılır.
+      for (const s of sonSatirlar(cikti)) yaz(`    ${s.length > 600 ? `${s.slice(0, 600)} …` : s}`);
+      if (!tamam && cikti.includes('is already used')) yaz('    Ekran kapısı dolu: açık 4100/4101 sunucusunu kapatıp yeniden koşun (deneme kendi sunucusunu açar).');
+      if (!tamam && cikti.includes("Executable doesn't exist")) yaz('    Tarayıcı bulunamadı: TMIV2_EKRAN_TARAYICI ile kurulu Chromium ya da Chrome yolunu verin (ekran-testleri/playwright.config.ts).');
     };
     const tipBetigi = (JSON.parse(readFileSync(join(agac, 'package.json'), 'utf8')) as { scripts?: Record<string, string> }).scripts?.tip ?? '';
-    const plan = [...tipPlani(dosyalar, tipProjeleri(tipBetigi)), ...testPlani(dosyalar, (y) => existsSync(join(agac, y)), kisa)];
+    // Küme yalnız ekran testi için açıldıysa test planı kısa yoldaki gibi kalır: modülün sunucu testleri istemci değişikliğinde koşmaz.
+    const plan = [...tipPlani(dosyalar, tipProjeleri(tipBetigi)), ...testPlani(dosyalar, (y) => existsSync(join(agac, y)), karar.kisa)];
     if (plan.length === 0) yaz(kisa ? 'Değişen modülde koşulacak istemci testi yok (modül klasörü kalmamış).' : 'Değişen yerde koşulacak test yok; yalnız göç denemesi.');
     for (const adim of plan) kos(adim.ad, adim.argv);
 
@@ -472,6 +506,13 @@ export async function vtDenemesi(g: VtGirdisi): Promise<{ sonuc: VtSonuc; satirl
       psql('postgres', ['-c', 'CREATE DATABASE tmiv2']);
       psql('tmiv2', ['-v', 'goc_parola=tmiv2-goc', '-v', 'uygulama_parola=tmiv2-uygulama', '-f', join(agac, 'araclar', 'vt', 'kurulum.sql')]);
       kos('boş veritabanına bütün göçler (npm run goc)', ['node', '--import', './araclar/ortam-yukle-goc.ts', 'sunucu/cekirdek/goc-calistir.ts']);
+      // Ekran testleri göçlü asıl veritabanına örnek veriyle koşar; önceki adım kırmızıysa koşmaz (CI'da da ayrı işte, göçten sonra).
+      if (ekranDosyalari.length > 0 && !gecti) yaz('Ekran testleri koşmadı: önceki adım kırmızı.');
+      else if (ekranDosyalari.length > 0) {
+        const ekranGecici = join(gecici, 'tmp');
+        mkdirSync(ekranGecici, { recursive: true });
+        for (const adim of ekranAdimlari(ekranDosyalari)) if (gecti) kos(adim.ad, adim.argv, ekranOrtami(ortam, ekranGecici));
+      }
     }
   } catch (hata) {
     gecti = false;
@@ -480,7 +521,7 @@ export async function vtDenemesi(g: VtGirdisi): Promise<{ sonuc: VtSonuc; satirl
     if (kumeAcik) pgKos('pg_ctl', ['-D', join(kume, 'veri'), '-m', 'immediate', '-w', 'stop']);
     rmSync(gecici, { recursive: true, force: true });
   }
-  return { sonuc: { pg: pg.ana, yamalar: shalar, gecti, ...(dayanakShalari.length ? { dayanak: dayanakShalari } : {}), ...(kisa ? { kisa: true } : {}) }, satirlar };
+  return { sonuc: { pg: pg.ana, yamalar: shalar, gecti, ...(dayanakShalari.length ? { dayanak: dayanakShalari } : {}), ...(kisa ? { kisa: true } : {}), ...(korumaKostu ? { koruma: true } : {}) }, satirlar };
 }
 
 export function sonucuKaydet(klasor: string, sonuc: VtSonuc, satirlar: readonly string[]): void {

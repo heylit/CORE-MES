@@ -30,7 +30,7 @@ function devir(ek: Partial<Devir> = {}): Devir {
 function girdi(ek: Partial<TeslimGirdisi> = {}, dosyalar = ['sunucu/moduller/stok/servis.ts']): TeslimGirdisi {
   return {
     klasor: '/x/2300', devir: devir(), yamalar: [{ ad: '0001.patch', sha256: SHA, dosyalar }], tabanGeride: 0,
-    enBuyukGoc: '20261106099600', anaDaldakiGocler: [], vtSonuc: { pg: 18, yamalar: [SHA], gecti: true }, ...ek,
+    enBuyukGoc: '20261106099600', anaDaldakiGocler: [], vtSonuc: { pg: 18, yamalar: [SHA], gecti: true, koruma: true }, ...ek,
   };
 }
 
@@ -186,10 +186,10 @@ test('klasorOku: gerçek git deposunda taban gerisi, sha ve göç listesi okunur
     writeFileSync(join(klasor, '0001.patch'), icerik);
     const sha = createHash('sha256').update(icerik).digest('hex');
     writeFileSync(join(klasor, 'DEVIR.md'), `<!-- teslim\ntaban: ${taban}\nkilit: stok/\nsade: evet\n-->\n${sha}\ntarama temiz\n# pass 3\n`);
-    writeFileSync(join(klasor, 'VT-SONUC.md'), sonucMetni({ pg: 18, yamalar: [sha], gecti: true }, []));
+    writeFileSync(join(klasor, 'VT-SONUC.md'), sonucMetni({ pg: 18, yamalar: [sha], gecti: true, koruma: true }, []));
     const g = klasorOku(kok, klasor, 'main');
     assert.equal(g.tabanGeride, 1);
-    assert.deepEqual(g.vtSonuc, { pg: 18, yamalar: [sha], gecti: true });
+    assert.deepEqual(g.vtSonuc, { pg: 18, yamalar: [sha], gecti: true, koruma: true });
     assert.equal(g.enBuyukGoc, '20261106099600');
     assert.deepEqual(etiketler(g), ['uyari:taban-geride']);
   } finally {
@@ -199,9 +199,9 @@ test('klasorOku: gerçek git deposunda taban gerisi, sha ve göç listesi okunur
 
 test('veritabanlı deneme: sonuç yoksa, sha tutmuyorsa ya da kırmızıysa kırmızı; PG18 dışı sürüm uyarı', () => {
   assert.deepEqual(etiketler(girdi({ vtSonuc: null })), ['kirmizi:vt']);
-  assert.deepEqual(etiketler(girdi({ vtSonuc: { pg: 18, yamalar: ['b'.repeat(64)], gecti: true } })), ['kirmizi:vt']);
-  assert.deepEqual(etiketler(girdi({ vtSonuc: { pg: 18, yamalar: [SHA], gecti: false } })), ['kirmizi:vt']);
-  assert.deepEqual(etiketler(girdi({ vtSonuc: { pg: 16, yamalar: [SHA], gecti: true } })), ['uyari:vt-pg']);
+  assert.deepEqual(etiketler(girdi({ vtSonuc: { pg: 18, yamalar: ['b'.repeat(64)], gecti: true, koruma: true } })), ['kirmizi:vt']);
+  assert.deepEqual(etiketler(girdi({ vtSonuc: { pg: 18, yamalar: [SHA], gecti: false, koruma: true } })), ['kirmizi:vt']);
+  assert.deepEqual(etiketler(girdi({ vtSonuc: { pg: 16, yamalar: [SHA], gecti: true, koruma: true } })), ['uyari:vt-pg']);
 });
 
 test('yamaSirasi: ilk yama ek yamalardan önce, ekler sayı sırasıyla', () => {
@@ -234,7 +234,7 @@ test('dayanakZinciri (3046 a): ustune zinciri en alttaki önce; eksik klasör, d
 test('denetle: dayanak zinciri okunamazsa kırmızı; deneme dayanılan teslimin eski hâliyle koştuysa kırmızı (3046 a)', () => {
   assert.deepEqual(etiketler(girdi({ dayanak: { shalar: [], hata: 'dayanılan teslim klasörü yok: x' } })), ['kirmizi:dayanak']);
   assert.deepEqual(etiketler(girdi({ dayanak: { shalar: ['b'.repeat(64)], hata: null } })), ['kirmizi:vt-dayanak']);
-  const zincirli = { dayanak: { shalar: ['b'.repeat(64)], hata: null }, vtSonuc: { pg: 18, yamalar: [SHA], gecti: true, dayanak: ['b'.repeat(64)] } };
+  const zincirli = { dayanak: { shalar: ['b'.repeat(64)], hata: null }, vtSonuc: { pg: 18, yamalar: [SHA], gecti: true, dayanak: ['b'.repeat(64)], koruma: true } };
   assert.deepEqual(etiketler(girdi(zincirli)), []);
   // Tabanı dayanılan teslimin commit'i olan zincirli teslim kırmızı değil, uyarı; zincirsizde kırmızı kalır.
   assert.deepEqual(etiketler(girdi({ ...zincirli, tabanGeride: -1 })), ['uyari:taban-dayanak']);

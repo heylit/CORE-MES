@@ -19,9 +19,9 @@ test('sonuç dosyası yazılan biçimle geri okunur; başlıksız metin null', (
 });
 
 test('vtDenetle: PG18 ve aynı yamalarla geçen deneme bulgu vermez', () => {
-  assert.deepEqual(vtDenetle({ pg: 18, yamalar: [SHA], gecti: true }, [SHA]), []);
-  assert.deepEqual(vtDenetle({ pg: 18, yamalar: [SHA, 'c'.repeat(64)], gecti: true }, [SHA]).map((b) => b.duzey), ['kirmizi']);
-  assert.deepEqual(vtDenetle({ pg: null, yamalar: [SHA], gecti: true }, [SHA]).map((b) => b.etiket), ['vt-pg']);
+  assert.deepEqual(vtDenetle({ pg: 18, yamalar: [SHA], gecti: true, koruma: true }, [SHA]), []);
+  assert.deepEqual(vtDenetle({ pg: 18, yamalar: [SHA, 'c'.repeat(64)], gecti: true, koruma: true }, [SHA]).map((b) => b.duzey), ['kirmizi']);
+  assert.deepEqual(vtDenetle({ pg: null, yamalar: [SHA], gecti: true, koruma: true }, [SHA]).map((b) => b.etiket), ['vt-pg']);
 });
 
 test('pgBinBul: verilen klasör önce; yoksa en yeni sürüm; initdb yoksa atlanır', () => {
@@ -152,11 +152,11 @@ test('initdbArgumanlari (2457): Linux ve macOS kümesi C.UTF-8 ile açılır, Wi
 });
 
 test('dayanak (3046 a): sonuç dosyasına yazılır ve okunur; dayanılan teslim değişince ya da deneme dayanaksız koştuysa kırmızı', () => {
-  const s = { pg: 18, yamalar: ['a'.repeat(64)], gecti: true, dayanak: ['b'.repeat(64)] };
+  const s = { pg: 18, yamalar: ['a'.repeat(64)], gecti: true, dayanak: ['b'.repeat(64)], koruma: true };
   assert.deepEqual(sonucOku(sonucMetni(s, [])), s);
   assert.deepEqual(vtDenetle(s, ['a'.repeat(64)], ['b'.repeat(64)]), []);
   assert.deepEqual(vtDenetle(s, ['a'.repeat(64)], ['c'.repeat(64)]).map((b) => b.etiket), ['vt-dayanak']);
-  const dayanaksiz = { pg: 18, yamalar: ['a'.repeat(64)], gecti: true };
+  const dayanaksiz = { pg: 18, yamalar: ['a'.repeat(64)], gecti: true, koruma: true };
   assert.deepEqual(vtDenetle(dayanaksiz, ['a'.repeat(64)], ['b'.repeat(64)]).map((b) => b.etiket), ['vt-dayanak']);
   assert.deepEqual(vtDenetle(dayanaksiz, ['a'.repeat(64)]), []);
   // Dayanılan teslimden yama çıkarıldıysa da yeniden koşulur.
@@ -217,7 +217,7 @@ test('veritabanisizMi (3221 a): yalnız her dosya istemci/src altındaysa; tanı
 });
 
 test('kısa deneme (3221 a): sonuç dosyasına yazılır ve okunur; PostgreSQL sürümü uyarısı verilmez, sha ve sonuç denetimi aynı kalır', () => {
-  const s = { pg: null, yamalar: [SHA], gecti: true, kisa: true };
+  const s = { pg: null, yamalar: [SHA], gecti: true, kisa: true, koruma: true };
   const metin = sonucMetni(s, ['--vt atlandı: yalnız istemci/src']);
   assert.match(metin, /^kisa: evet$/m);
   assert.deepEqual(sonucOku(metin), s);
