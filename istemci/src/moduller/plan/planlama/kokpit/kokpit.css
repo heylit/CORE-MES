@@ -1381,6 +1381,12 @@
 .tc-pyq-pano-sat > .tc-pyq-pano-dg { flex: none; }
 .tc-pyq-pano-dg { display: inline-flex; align-items: center; justify-content: center; gap: .3em; width: auto; height: auto; padding: 0; border: 0; border-radius: var(--yari-1); background: transparent; color: var(--muted); font: inherit; line-height: 1.3; cursor: pointer; }
 .tc-pyq-pano-dg:hover { background: var(--panel2); color: var(--ink); }
+/* Görünür ölçü aynı kalır; tıklanabilir alan ::after ile en az 24 px (fare), dokunmatikte 44 px olur. Kart yüksekliğini etkilemez. */
+.tc-pyq-pano-dg { position: relative; }
+.tc-pyq-pano-dg::after { content: ''; position: absolute; left: 50%; top: 50%; width: max(100%, var(--b-5)); height: max(100%, var(--b-5)); transform: translate(-50%, -50%); }
+/* Satırın sağ ucundaki kapat düğmesi alanı yalnız sola genişletir: satırda yatay taşma çıkmaz. */
+.tc-pyq-pano-dg.tc-pyq-simge-dugme::after { left: auto; right: 0; transform: translateY(-50%); }
+@media (pointer: coarse) { .tc-pyq-pano-dg::after { width: max(100%, var(--dokunma)); height: max(100%, var(--dokunma)); } }
 .tc-pyq-pano-dg.tc-pyq-pano-yaz { padding: 0 .55em; border: var(--cizgi-ince) solid var(--edge2); background: var(--panel2); color: var(--ink); }
 /* Çubuk ipucu: yarı saydam, tek satır, tıklanmaz; dokunmatikte yoktur. */
 .tc-pyq-bar-ipucu {

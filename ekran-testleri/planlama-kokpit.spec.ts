@@ -3269,6 +3269,12 @@ for (const buyukYazi of [false, true]) {
     await expect(ipucu).toHaveCount(0);
     await expect(pano.locator('dt')).toHaveCount(0);
     const kutu = await pano.boundingBox(), ekran = page.viewportSize();
+    // Küçük görünen düğmelerin tıklanabilir alanı en az 24x24 px'tir (::after); kart yüksekliği değişmez.
+    for (const ad of ['Adım bilgisini kapat', 'Ayrıntı']) {
+      const dg = pano.getByRole('button', { name: ad }), k = (await dg.boundingBox())!;
+      const vurus = await dg.evaluate((el, sagUc) => [[-11, 0], [sagUc ? 0 : 11, 0], [0, -11], [0, 11]].map(([dx = 0, dy = 0]) => { const r = el.getBoundingClientRect(), h = document.elementFromPoint(r.x + r.width / 2 + dx, r.y + r.height / 2 + dy); return h === el || el.contains(h); }), ad === 'Adım bilgisini kapat');
+      expect(vurus.filter((v) => !v).length, `${ad} ${JSON.stringify(k)}`).toBe(0);
+    }
     if (!kutu || !ekran) throw new Error('kart görünmüyor');
     expect(kutu.x).toBeGreaterThanOrEqual(0);
     expect(kutu.x + kutu.width).toBeLessThanOrEqual(ekran.width);
