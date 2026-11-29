@@ -470,6 +470,17 @@ describe('Malzeme · Teslim üst çubuk düğmesi', () => {
     satir = within(await screen.findByRole('list', { name: 'Bu işin malzemeleri' })).getAllByRole('listitem')[0]!;
     expect(within(satir).getByRole('button', { name: /T1 istasyonundan al · bu emrin/ })).toBeTruthy();
     expect(within(satir).queryByRole('button', { name: /Depodan iste/ })).toBeNull();
+    // 3919: fasondan dönen parça mal kabuldeyse oradan alınır; istek açılmaz, kaynak mal kabul yeridir.
+    cleanup();
+    const istekler = ciz({
+      'GET /stok/teslim-kutusu/is-malzemeleri': () => json(200, satiri([{ konum: 'KABUL', miktar: '4.000', konumId: 15, istasyonId: null, buEmrin: true }])),
+      'POST /stok/teslim-kutusu/is-malzemeleri/iste': () => json(200, { ...satiri([]), acilanKartlar: [] }),
+    }, { ...KUTU_ISTASYONLU, gelenler: [] });
+    window.dispatchEvent(new CustomEvent(MALZEME_TESLIM_AC, { detail: { istasyonId: 2, uretimEmriId: 70, malzemeId: 902 } }));
+    satir = within(await screen.findByRole('list', { name: 'Bu işin malzemeleri' })).getAllByRole('listitem')[0]!;
+    expect(within(satir).queryByRole('button', { name: /Depodan iste/ })).toBeNull();
+    fireEvent.click(within(satir).getByRole('button', { name: 'KABUL yerinden al' }));
+    await waitFor(() => expect(istekler.find((i) => i.yontem === 'POST')?.govde).toMatchObject({ malzemeId: 902, kaynakKonumId: 15, buEmrin: null }));
   });
 
   it('sepet: elle sarf yok, sarf yalniz sayimdan duser (896 a)', async () => {

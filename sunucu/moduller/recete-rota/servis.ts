@@ -27,7 +27,7 @@ import { emirlerinNetSarfi, emrinRezerveleri, malzemeStokDurumlari, sonHareketle
 import { takvimGunleri, vardiyaTanimlari } from '../vardiya/disari.ts';
 import {
   adimCiktisiBul, adimKimligi, araStokHavuzuKur, bagFarklari, emirMalzemeIhtiyaclari, bagiDegisenUrunler, jsondanSatirlar, degerBicimeUyarMi, emirleriCevir, adimAdetleriCevir, hareketleriCevir, isMerkeziCevir, maliyetCevir,
-  istasyonCevir, kisiCevir, makineCevir, malzemeCevir, degerCokBuyukMu, nulKarakteriVarMi, operasyonCevir, statuleriTuret, sunucuRevizyonlariyla, planAlanlariniKoru,
+  istasyonCevir, kisiCevir, makineCevir, malzemeCevir, degerCokBuyukMu, nulKarakteriVarMi, operasyonCevir, statuleriTuret, rotadaOlmayanAdiminOncesi, sunucuRevizyonlariyla, planAlanlariniKoru,
   bagliDilimleriAyikla, eskiCiktilariYerlestir, kayitMaliyetiniKoru, kayitMaliyetiniSuz, fasonSiparisiSorulacaklar, fasonSiparisleriniYaz, rotaDilimiCevir, sayimBelgesiTablodan, sayimKartKimlikleri, sunucuKaynaklariyla, surumUyarMi, tatilTarihleri, vardiyaCevir, type EmirKaydi,
 } from './kurallar.ts';
 import { DURUM_ANAHTARI } from './disari.ts';
@@ -459,7 +459,10 @@ export async function adimStatusu(db: Db, g: { malzemeNo: number; opNo: number; 
   if (belge === null) return null;
   const kimlik = adimKimligi(g.malzemeNo, g.opNo);
   const turetilen = statuleriTuret(belge);
-  if (!turetilen.some((x) => x.kaynakAdim === kimlik)) return null;
+  if (!turetilen.some((x) => x.kaynakAdim === kimlik)) {
+    const onceki = g.uretimEmriId === undefined || g.uretimEmriId === null ? null : rotadaOlmayanAdiminOncesi(belge, g.malzemeNo, g.opNo);
+    return onceki === null ? null : adimStatusu(db, { ...g, opNo: onceki });
+  }
   const revizyon = emirRevizyonu ?? await yururluktekiRevizyonId(db, g.malzemeNo);
   const id = await sorgular.statuKimligi(db, kimlik, revizyon);
   if (id !== null) return id;

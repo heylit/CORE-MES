@@ -428,8 +428,10 @@ export async function isMalzemesiIste(db: Db, k: Kullanici, g: IsMalzemesiIsteGo
   const tasinan = urun === null ? undefined : (await adimTasinanGirdileri(db, uretimEmriId, urun, is.opNo)).find((t) => t.malzemeId === malzemeId);
   const tasinanMi = tasinan !== undefined;
   const statuId = tasinanMi ? tasinan.statuId : null;
-  if (tasinanMi && (!kaynak || kaynak.istasyonId === null)) throw dogrulama('Önceki adımın parçası depodan istenmez; bulunduğu istasyondan alın.', 'kaynakKonumId');
-  if (!kaynak || kaynak.istasyonId === null) {
+  // 3919: fasondan dönen önceki adım parçası GKK'dan sonra mal kabuldedir; oradan statüsüyle alınır (depodan istek açılmaz).
+  const kabulden = tasinanMi && kaynak?.tur === 'kabul';
+  if (tasinanMi && !kabulden && (!kaynak || kaynak.istasyonId === null)) throw dogrulama('Önceki adımın parçası depodan istenmez; bulunduğu istasyondan ya da fason dönüşüyse mal kabulden alın.', 'kaynakKonumId');
+  if (!kaynak || (kaynak.istasyonId === null && !kabulden)) {
     const kok = uretimIstekKoku(uretimEmriId, is.opNo, malzemeId);
     const onceki = await sorgular.istekleriKoktan(db, kok);
     if (onceki.some((x) => ISTEK_GECIS_KAYNAKLARI.teslim.includes(x.durum))) throw cakisma('Bu malzeme için açık istek var.');
@@ -443,7 +445,7 @@ export async function isMalzemesiIste(db: Db, k: Kullanici, g: IsMalzemesiIsteGo
   }
   // Başka istasyondan alma yalnız emrin rotasındaki istasyondan ve yalnız bu emrin ya da emirsiz partisinden (K2); alma teslim kaydıdır.
   const rota = await adimliEmirAyrintisi(db, uretimEmriId);
-  if (kaynak.istasyonId === istasyonId || !rota.isEmirleri.some((i) => i.istasyon?.id === kaynak.istasyonId)) throw dogrulama('Yalnız bu emrin rotasındaki başka bir istasyondan alınır.', 'kaynakKonumId');
+  if (!kabulden && (kaynak.istasyonId === istasyonId || !rota.isEmirleri.some((i) => i.istasyon?.id === kaynak.istasyonId))) throw dogrulama('Yalnız bu emrin rotasındaki başka bir istasyondan alınır.', 'kaynakKonumId');
   const hedef = await istasyonKonumuBul(db, istasyonId, 'istasyonId');
   const buEmrin = g.buEmrin ?? null;
   const satirlar = (await sorgular.uretimGirdiKaynaklari(db, malzemeId, statuId, kaynak.konumId, uretimEmriId))

@@ -954,6 +954,19 @@ const zamanMs = (iso: string | null): number | null => {
 // değişmez (kullanıcı kararı 14.10.2026).
 export const adimKimligi = (malzemeId: number | string, opNo: number): string => `${String(malzemeId)}-o${String(opNo)}`;
 
+// 3919: emre sonradan eklenen adım (fason, otomatik GKK) emrin rotasında yoktur ve parçayı başka statüye çevirmez; parça rotadaki en yakın
+// önceki adımın statüsünde kalır, yoksa döndüğünde ham malzemeyle aynı görünür. Adım rotadaysa ya da önünde rota adımı yoksa null.
+export function rotadaOlmayanAdiminOncesi(belge: unknown, malzemeNo: number, opNo: number): number | null {
+  const ham = nesne(nesne(nesne(belge)?.['routes'])?.[String(malzemeNo)])?.['steps'];
+  if (!Array.isArray(ham)) return null;
+  const onek = `${String(malzemeNo)}-o`;
+  const oplar = ham.map(nesne).map((a) => a?.['id']).filter(metinMi)
+    .filter((id) => id.startsWith(onek) && /^\d+$/.test(id.slice(onek.length))).map((id) => Number(id.slice(onek.length)));
+  if (oplar.includes(opNo)) return null;
+  const onceki = oplar.filter((x) => x < opNo);
+  return onceki.length === 0 ? null : Math.max(...onceki);
+}
+
 function adimCevir(a: DurumRotaAdimi, sira: number, malzemeId: number, makineIstasyonu: ReadonlyMap<number, number>, seqOf: ReadonlyMap<number, number>): DurumRotaAdimiCikti {
   const k = a.kaynak;
   const makine = k?.tur === 'makine' ? k.id : null;
