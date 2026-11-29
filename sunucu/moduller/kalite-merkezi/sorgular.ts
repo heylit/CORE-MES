@@ -266,10 +266,12 @@ export function doluKayitlar(db: Db, koleksiyon: string, kimlikler: readonly str
 
 export interface ResimSatiri {
   id: number; malzemeNo: number; tur: 'resim' | 'model'; merkezBelgeId: number; ozet: string; ad: string; revizyon: string | null;
-  aktif: boolean; surum: number; gruplarSurum: number; karakteristikSurum: number; eklendi: string;
+  aktif: boolean; surum: number; gruplarSurum: number; karakteristikSurum: number; kontrolAsamasi: 'prototip' | 'on_seri' | 'seri' | null;
+  kontrolTablosuSurum: number; eklendi: string;
 }
 const RESIM_SUTUNLARI = `id, malzeme_no AS "malzemeNo", tur, merkez_belge_id AS "merkezBelgeId", ozet, ad, revizyon, aktif, surum, gruplar_surum AS "gruplarSurum",
-  karakteristik_surum AS "karakteristikSurum", ${zamanMetni('eklendi')} AS eklendi`;
+  karakteristik_surum AS "karakteristikSurum", kontrol_asamasi AS "kontrolAsamasi", kontrol_tablosu_surum AS "kontrolTablosuSurum",
+  ${zamanMetni('eklendi')} AS eklendi`;
 
 export function parcaResimleri(db: Db, malzemeNo: number): Promise<ResimSatiri[]> {
   return db.sorgu(`SELECT ${RESIM_SUTUNLARI} FROM kalite_merkezi_resim WHERE malzeme_no = $1 AND aktif ORDER BY id`, [malzemeNo]);
@@ -579,6 +581,53 @@ export async function karakteristikleriKopyala(db: Db, kaynakResimId: number, he
      SELECT hb.id, k.sinif, k.olusturan_operasyon_id, $3
        FROM kalite_merkezi_karakteristik k
        JOIN kalite_merkezi_balon kb ON kb.id = k.balon_id AND kb.resim_id = $1 AND kb.aktif
+       JOIN kalite_merkezi_balon hb ON hb.resim_id = $2 AND hb.aktif AND hb.no = kb.no`,
+    [kaynakResimId, hedefResimId, kisiId],
+  );
+}
+
+/* ---------------- kontrol planı aşaması ve tepki planı (3848-3) ---------------- */
+
+export function balonTepkileri(db: Db, balonIdleri: readonly number[]): Promise<{ balonId: number; tepki: string }[]> {
+  if (balonIdleri.length === 0) return Promise.resolve([]);
+  return db.sorgu(`SELECT balon_id AS "balonId", tepki FROM kalite_merkezi_tepki_plani WHERE balon_id = ANY($1::int[])`, [balonIdleri]);
+}
+
+// Sürüm artarken aşama da yazılır (tek satır güncellemesi resmi kilitler).
+export async function kontrolTablosuSurumuArtir(
+  db: Db, resimId: number, surum: number, asama: 'prototip' | 'on_seri' | 'seri' | null, kisiId: number,
+): Promise<boolean> {
+  const r = await db.tek<{ id: number }>(
+    `UPDATE kalite_merkezi_resim SET kontrol_tablosu_surum = kontrol_tablosu_surum + 1, kontrol_asamasi = $3, guncelleyen_id = $4, guncellendi = now()
+      WHERE id = $1 AND kontrol_tablosu_surum = $2 RETURNING id`,
+    [resimId, surum, asama, kisiId],
+  );
+  return r !== null;
+}
+
+// Resmin bütün tepki planı yazılır: etkin balonların eski tepkisi silinir, verilenler eklenir (kaldırılmış balonun tepkisi yerinde kalır).
+export async function tepkileriYaz(db: Db, resimId: number, satirlar: readonly { no: number; tepki: string }[], kisiId: number): Promise<void> {
+  await db.sorgu(`DELETE FROM kalite_merkezi_tepki_plani t USING kalite_merkezi_balon b WHERE b.id = t.balon_id AND b.resim_id = $1 AND b.aktif`, [resimId]);
+  if (satirlar.length === 0) return;
+  await db.sorgu(
+    `INSERT INTO kalite_merkezi_tepki_plani (balon_id, tepki, guncelleyen_id)
+     SELECT b.id, t.tepki, $4 FROM unnest($2::int[], $3::text[]) AS t(no, tepki)
+       JOIN kalite_merkezi_balon b ON b.resim_id = $1 AND b.aktif AND b.no = t.no`,
+    [resimId, satirlar.map((x) => x.no), satirlar.map((x) => x.tepki), kisiId],
+  );
+}
+
+// Revizyon geçişi: aşama ve tepki planı hedefte aynı numaralı balona kopyalanır.
+export async function kontrolTablosunuKopyala(db: Db, kaynakResimId: number, hedefResimId: number, kisiId: number): Promise<void> {
+  await db.sorgu(
+    `UPDATE kalite_merkezi_resim h SET kontrol_asamasi = k.kontrol_asamasi FROM kalite_merkezi_resim k WHERE k.id = $1 AND h.id = $2`,
+    [kaynakResimId, hedefResimId],
+  );
+  await db.sorgu(
+    `INSERT INTO kalite_merkezi_tepki_plani (balon_id, tepki, guncelleyen_id)
+     SELECT hb.id, t.tepki, $3
+       FROM kalite_merkezi_tepki_plani t
+       JOIN kalite_merkezi_balon kb ON kb.id = t.balon_id AND kb.resim_id = $1 AND kb.aktif
        JOIN kalite_merkezi_balon hb ON hb.resim_id = $2 AND hb.aktif AND hb.no = kb.no`,
     [kaynakResimId, hedefResimId, kisiId],
   );

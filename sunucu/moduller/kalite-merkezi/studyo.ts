@@ -4,7 +4,7 @@ import { bulunamadi, cakisma, dogrulama } from '#cekirdek/hata.ts';
 import type { IkiliCevap } from '#cekirdek/uc.ts';
 import { KM_MERKEZ_BICIMLERI, kmNumuneKurali } from '#paylasilan/sozlesme/kalite-merkezi-studyo.ts';
 import type {
-  KmBalon, KmBalonGirdisi, KmBalonGrubu, KmBalonYerKipi, KmGruplarGovdesi, KmKarakteristiklerGovdesi, KmMerkezBelgesi, KmNumune, KmNumunePlani, KmNumuneIstegi, KmNumuneKarari, KmOlcum, KmOlcumKaynagi, KmOlcumVerisi, KmResim, KmStudyoOzeti, KmStudyoParcaCevabi, KmIlkParcaKaynagiCevabi, KmNumunePlaniGecmisiCevabi,
+  KmBalon, KmBalonGirdisi, KmBalonGrubu, KmBalonYerKipi, KmGruplarGovdesi, KmKarakteristiklerGovdesi, KmKontrolTablosuGovdesi, KmMerkezBelgesi, KmNumune, KmNumunePlani, KmNumuneIstegi, KmNumuneKarari, KmOlcum, KmOlcumKaynagi, KmOlcumVerisi, KmResim, KmStudyoOzeti, KmStudyoParcaCevabi, KmIlkParcaKaynagiCevabi, KmNumunePlaniGecmisiCevabi,
 } from '#paylasilan/sozlesme/kalite-merkezi-studyo.ts';
 import {
   alinanRevizyonDosyasi, kaydaBagliBelgeler, kayitlaraBagliYayindakiBelgeler, revizyonKodlari, yayindakiBelgeDosyasi, yayindakiBelgeler,
@@ -15,7 +15,7 @@ import { malzemeOzeti } from '../malzemeler/disari.ts';
 import { yururlukteOperasyonlar } from '../rota/disari.ts';
 import { kapanisSonuclari, uretimEmriOzeti } from '../uretim-emirleri/disari.ts';
 import {
-  STUDYO_ILETILER, balonPlaniReddi, grupPlaniReddi, karakteristikPlaniReddi, kapanmisEmirReddi, eskiRevizyonlar, balonYeriReddi, numuneDurumu, numuneIstegiReddi, numuneKarariReddi, numunePlaniReddi, olcumIstegiReddi, plandanIlkParca, olcumSonucu, studyoResimTuru,
+  STUDYO_ILETILER, balonPlaniReddi, grupPlaniReddi, karakteristikPlaniReddi, tepkiPlaniReddi, kapanmisEmirReddi, eskiRevizyonlar, balonYeriReddi, numuneDurumu, numuneIstegiReddi, numuneKarariReddi, numunePlaniReddi, olcumIstegiReddi, plandanIlkParca, olcumSonucu, studyoResimTuru,
 } from './kurallar.ts';
 import type { StudyoIletisi } from './kurallar.ts';
 import * as sorgular from './sorgular.ts';
@@ -29,15 +29,19 @@ const kurallarSemasi = z.array(kmNumuneKurali);
 
 const ret = (anahtar: StudyoIletisi, alan?: string) => dogrulama(STUDYO_ILETILER[anahtar], alan);
 
-type Karakteristikler = ReadonlyMap<number, sorgular.KarakteristikSatiri>;
+interface Karakteristikler { kar: ReadonlyMap<number, sorgular.KarakteristikSatiri>; tepki: ReadonlyMap<number, string> }
 async function karakteristikHaritasi(db: Db, balonlar: readonly sorgular.BalonSatiri[]): Promise<Karakteristikler> {
-  return new Map((await sorgular.balonKarakteristikleri(db, balonlar.map((b) => b.id))).map((k) => [k.balonId, k]));
+  const idler = balonlar.map((b) => b.id);
+  return {
+    kar: new Map((await sorgular.balonKarakteristikleri(db, idler)).map((k) => [k.balonId, k])),
+    tepki: new Map((await sorgular.balonTepkileri(db, idler)).map((t) => [t.balonId, t.tepki])),
+  };
 }
 
 function balonCevabi(b: sorgular.BalonSatiri, k: Karakteristikler): KmBalon {
-  const kar = k.get(b.id);
+  const kar = k.kar.get(b.id);
   return {
-    sinif: kar?.sinif ?? null, olusturanOperasyonId: kar?.olusturanOperasyonId ?? null,
+    sinif: kar?.sinif ?? null, olusturanOperasyonId: kar?.olusturanOperasyonId ?? null, tepkiPlani: k.tepki.get(b.id) ?? null,
     id: b.id, no: b.no, nominal: b.nominal, tolerans: b.tolerans, alt: b.alt, ust: b.ust, alet: b.alet, siklik: b.siklik, kritik: b.kritik,
     yontem: b.yontem, olcuAletiGerekir: b.olcuAletiGerekir, tur: b.tur, sayfa: b.sayfa, x: b.x, y: b.y, yaziKutusu: b.yaziKutusu, yer: b.yer, yerKipi: b.yerKipi,
     yerKontrol: b.yerKontrol, surum: b.surum,
@@ -230,6 +234,7 @@ export async function planKopyala(db: Db, kisiId: number, hedefId: number, g: { 
   await sorgular.balonlariKopyala(db, kaynak.id, hedefId, kisiId);
   await sorgular.gruplariKopyala(db, kaynak.id, hedefId, kisiId);
   await sorgular.karakteristikleriKopyala(db, kaynak.id, hedefId, kisiId);
+  await sorgular.kontrolTablosunuKopyala(db, kaynak.id, hedefId, kisiId);
   return resimOku(db, hedefId);
 }
 
@@ -271,6 +276,22 @@ export async function karakteristikleriYaz(db: Db, kisiId: number, resimId: numb
   const red = karakteristikPlaniReddi({ girdiler: g.karakteristikler, balonNolari, operasyonlar });
   if (red !== null) throw ret(red, 'karakteristikler');
   await sorgular.karakteristikleriYaz(db, resimId, g.karakteristikler, kisiId);
+  return resimOku(db, resimId);
+}
+
+// 3848-3: kontrol planı aşaması ve tepki planı resim başına bütün yazılır; sürüm kontrolTablosuSurum'dur (plan, grup ve matris sürümü artmaz).
+// Öteki kontrol planı sütunları balon, grup ve numune planından okunur. Eski revizyonun tablosu değişmez; kopya yeni revizyona gider.
+export async function kontrolTablosunuYaz(db: Db, kisiId: number, resimId: number, g: KmKontrolTablosuGovdesi): Promise<KmResim> {
+  const r = await sorgular.resim(db, resimId);
+  if (r === null) throw bulunamadi(STUDYO_ILETILER.resimYok);
+  if (!r.aktif) throw ret('resimPasif');
+  if ((await parcaninEskiResimleri(db, r.malzemeNo)).has(resimId)) throw ret('resimEski');
+  const red = tepkiPlaniReddi({ girdiler: g.tepkiler, balonNolari: new Set((await sorgular.resimBalonlari(db, [resimId])).map((b) => b.no)) });
+  if (red !== null) throw ret(red, 'tepkiler');
+  if (!(await sorgular.kontrolTablosuSurumuArtir(db, resimId, g.surum, g.asama, kisiId))) throw cakisma(STUDYO_ILETILER.surumDegisti);
+  // Sürüm artırımı resim satırını kilitledi; plan sürümü artık okunurken değişmez.
+  if ((await sorgular.resim(db, resimId))!.surum !== g.planSurum) throw cakisma(STUDYO_ILETILER.surumDegisti);
+  await sorgular.tepkileriYaz(db, resimId, g.tepkiler, kisiId);
   return resimOku(db, resimId);
 }
 

@@ -2,7 +2,7 @@ import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/rea
 import type { HataGovdesi } from '#paylasilan/hata.ts';
 import type {
   KmBalon, KmBalonlarGovdesi, KmBalonYeriGovdesi, KmMerkezBelgeleriCevabi, KmMerkezBelgesi, KmNumunelerCevabi, KmOlcumGovdesi, KmOlcumlerCevabi, KmResim, KmResimEkleGovdesi,
-  KmPlanKopyalaGovdesi, KmGruplarGovdesi, KmKarakteristiklerGovdesi, KmStudyoEsitlemeCevabi, KmStudyoParcaCevabi,
+  KmPlanKopyalaGovdesi, KmGruplarGovdesi, KmKarakteristiklerGovdesi, KmKontrolTablosuGovdesi, KmStudyoEsitlemeCevabi, KmStudyoParcaCevabi,
   KmIlkParcaKaynagiCevabi, KmNumunePlani, KmNumunePlaniGecmisiCevabi, KmNumunePlaniGovdesi,
 } from '#paylasilan/sozlesme/kalite-merkezi-studyo.ts';
 import type {
@@ -203,6 +203,19 @@ export function useKarakteristikleriYaz() {
   return useMutation({
     mutationFn: ({ resim, govde }: { resim: KmResim; govde: KmKarakteristiklerGovdesi }) => tekrarKorumaliGonder((d) => api.post<{ resim: KmResim }>(
       `/kalite-merkezi/studyo/resimler/${String(resim.id)}/karakteristikler`, govde,
+      { istekKimligi: d.istekKimligi, zamanAsimiMs: d.zamanAsimiMs, ...(d.sinyal ? { sinyal: d.sinyal } : {}) },
+    )),
+    onSuccess: ({ resim }) => { parcayaKoy(istemci, resim); },
+    onError: (_h, { resim }) => { void istemci.invalidateQueries({ queryKey: studyoAnahtari.parca(resim.malzemeNo) }); },
+  });
+}
+
+// 3848-3: kontrol planı tablosunun aşaması ve tepki planı resim başına bütün yazılır.
+export function useKontrolTablosunuYaz() {
+  const istemci = useQueryClient();
+  return useMutation({
+    mutationFn: ({ resim, govde }: { resim: KmResim; govde: KmKontrolTablosuGovdesi }) => tekrarKorumaliGonder((d) => api.post<{ resim: KmResim }>(
+      `/kalite-merkezi/studyo/resimler/${String(resim.id)}/kontrol-tablosu`, govde,
       { istekKimligi: d.istekKimligi, zamanAsimiMs: d.zamanAsimiMs, ...(d.sinyal ? { sinyal: d.sinyal } : {}) },
     )),
     onSuccess: ({ resim }) => { parcayaKoy(istemci, resim); },

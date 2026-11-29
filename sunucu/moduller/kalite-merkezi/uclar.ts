@@ -10,7 +10,7 @@ import {
 import * as servis from './servis.ts';
 import * as fasonGiris from './fason-giris.ts';
 import {
-  kmBalonlarGovdesi, kmGruplarGovdesi, kmKarakteristiklerGovdesi, kmMerkezBelgeleriCevabi, kmMerkezBelgeSorgusu, kmIlkParcaKaynagiCevabi, kmNumuneCevabi, kmNumunePlaniGecmisiCevabi, kmNumuneIsteGovdesi, kmNumuneKarariGovdesi, kmNumunePlaniCevabi, kmNumunePlaniGovdesi, kmNumunelerCevabi,
+  kmBalonlarGovdesi, kmGruplarGovdesi, kmKarakteristiklerGovdesi, kmKontrolTablosuGovdesi, kmMerkezBelgeleriCevabi, kmMerkezBelgeSorgusu, kmIlkParcaKaynagiCevabi, kmNumuneCevabi, kmNumunePlaniGecmisiCevabi, kmNumuneIsteGovdesi, kmNumuneKarariGovdesi, kmNumunePlaniCevabi, kmNumunePlaniGovdesi, kmNumunelerCevabi,
   kmOlcumGovdesi, kmOlcumlerCevabi, kmResimCevabi, kmResimEkleGovdesi, kmStudyoEmirParametresi, kmStudyoNumuneParametresi, kmStudyoOzetleriCevabi, kmStudyoParcaCevabi, kmStudyoEsitlemeCevabi, kmPlanKopyalaGovdesi,
   kmStudyoParcaParametresi, kmStudyoPlanParametresi, kmStudyoResimParametresi, kmSurumGovdesi, kmBalonCevabi, kmBalonYeriGovdesi, kmStudyoBalonParametresi,
 } from '#paylasilan/sozlesme/kalite-merkezi-studyo.ts';
@@ -468,6 +468,17 @@ export const uclar: Uc[] = [
     govde: kmKarakteristiklerGovdesi,
     cevap: kmResimCevabi,
     isle: async ({ db, kullanici, parametre, govde }) => ({ resim: await studyo.karakteristikleriYaz(db, kullanici.id, parametre.resimId, govde) }),
+  }),
+  // 3848-3: kontrol planı tablosunun aşaması ve tepki planı; planı yazan işlemle aynı yetki.
+  uc({
+    yontem: 'POST',
+    yol: '/kalite-merkezi/studyo/resimler/:resimId/kontrol-tablosu',
+    yetki: 'kalite-merkezi.onayla',
+    tekrarKorumali: true,
+    parametre: kmStudyoResimParametresi,
+    govde: kmKontrolTablosuGovdesi,
+    cevap: kmResimCevabi,
+    isle: async ({ db, kullanici, parametre, govde }) => ({ resim: await studyo.kontrolTablosunuYaz(db, kullanici.id, parametre.resimId, govde) }),
   }),
   // Balonun yeri planı yeniden yazmadan değişir (913 a); planı yazan işlemle aynı yetki.
   uc({
