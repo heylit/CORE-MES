@@ -97,6 +97,21 @@ export const blokGorurMu = (kod: GirdiBlogu, islemler: readonly string[]): boole
 };
 export const yetkisizBlok = (kod: GirdiBlogu): GirdiBloguVerisi => ({ kod, durum: 'yetkisiz', ozet: null, ton: 'notr', satirlar: [] });
 export const okunamayanBlok = (kod: GirdiBlogu): GirdiBloguVerisi => ({ kod, durum: 'okunamadi', ozet: null, ton: 'notr', satirlar: [] });
+// TOP-6 girdide de geçer: önceki aksiyon satırı kaynak toplantısını taşır; okuyanın göremediği toplantının satırı çıkar.
+// Görüntüde kaynak kimliği saklanır, cevapta gönderilmez.
+export const gorenKisi = (k: { id: number; islemler: readonly string[] }): number | null => (k.islemler.includes('toplantilar.oku') ? null : k.id);
+export type OncekiSatir = GirdiBloguVerisi['satirlar'][number] & { kaynakToplantiId?: number };
+export function oncekiSatirlariniSuz(b: GirdiBloguVerisi, gorunur: ReadonlySet<number>): GirdiBloguVerisi {
+  if (b.kod !== 'onceki-aksiyonlar' || b.durum !== 'tamam') return b;
+  const satirlar = (b.satirlar as OncekiSatir[])
+    .filter((x) => x.kaynakToplantiId !== undefined && gorunur.has(x.kaynakToplantiId))
+    .map(({ etiket, deger, ton }) => ({ etiket, deger, ton }));
+  return { ...b, ozet: String(satirlar.length), satirlar };
+}
+export const oncekiKaynaklari = (bloklar: readonly GirdiBloguVerisi[]): number[] => [...new Set(bloklar
+  .filter((b) => b.kod === 'onceki-aksiyonlar')
+  .flatMap((b) => (b.satirlar as OncekiSatir[]).flatMap((x) => (x.kaynakToplantiId === undefined ? [] : [x.kaynakToplantiId]))))];
+
 export function goruntuyuSuz(bloklar: readonly GirdiBloguVerisi[], islemler: readonly string[]): GirdiBloguVerisi[] {
   return bloklar.map((b) => (blokGorurMu(b.kod, islemler) ? b : yetkisizBlok(b.kod)));
 }

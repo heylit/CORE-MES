@@ -6,7 +6,7 @@ import { tesisGunBasi, tesisGunu } from '#paylasilan/tesis-zamani.ts';
 import { kisiAdlari } from '../kisiler/disari.ts';
 import { istasyonOeeleri } from '../oee/disari.ts';
 import { istasyonDurusSureleri } from '../uretim-emirleri/disari.ts';
-import { adet, blokGorurMu, oeeTonu, okunamayanBlok, oncekiGun, sureMetni, yetkisizBlok, yuzde } from './kurallar.ts';
+import { adet, blokGorurMu, gorenKisi, oeeTonu, okunamayanBlok, oncekiGun, sureMetni, yetkisizBlok, yuzde, type OncekiSatir } from './kurallar.ts';
 import * as s from './sorgular.ts';
 
 // 3842 a: şablonun sistemden girdileri. Her blok kaynak modülün disari.ts'inden okunur; okuyanın kaynak işlemi yoksa blok "yetkisiz"
@@ -70,28 +70,29 @@ async function kaliteBlogu(b: Baglam): Promise<GirdiBloguVerisi> {
   };
 }
 
-async function oncekiBlogu(b: Baglam): Promise<GirdiBloguVerisi> {
-  const liste = await s.oncekiAcikAksiyonlar(b.db, b.toplantiId, b.sablon, b.baslangic);
+// Canlıda okuyanın göremediği toplantının aksiyonu gelmez. Görüntüde satır kaynak toplantısını taşır, okurken yeniden süzülür (servis).
+async function oncekiBlogu(b: Baglam, korumali: boolean): Promise<GirdiBloguVerisi> {
+  const liste = await s.oncekiAcikAksiyonlar(b.db, b.toplantiId, b.sablon, b.baslangic, gorenKisi(b.k));
   const bugun = tesisGunu(Date.now());
   const adlar = await kisiAdlari(b.db, liste.map((x) => x.sorumluKisiId));
   const geciken = liste.filter((x) => x.sonTarih < bugun).length;
   return {
     kod: 'onceki-aksiyonlar', durum: 'tamam', ozet: String(liste.length), ton: geciken > 0 ? 'kotu' : liste.length > 0 ? 'uyari' : 'iyi',
-    satirlar: liste.slice(0, 10).map((x) => ({
+    satirlar: liste.slice(0, 10).map((x): OncekiSatir => ({
       etiket: `${x.metin} · ${adlar.get(x.sorumluKisiId) ?? ''}`, deger: `${x.sonTarih.slice(8, 10)}.${x.sonTarih.slice(5, 7)}`,
-      ton: x.sonTarih < bugun ? 'kotu' : 'notr',
+      ton: x.sonTarih < bugun ? 'kotu' : 'notr', ...(korumali ? { kaynakToplantiId: x.toplantiId } : {}),
     })),
   };
 }
 
-async function blokOku(b: Baglam, kod: GirdiBlogu): Promise<GirdiBloguVerisi> {
+async function blokOku(b: Baglam, kod: GirdiBlogu, korumali: boolean): Promise<GirdiBloguVerisi> {
   if (!blokGorurMu(kod, b.k.islemler)) return yetkisizBlok(kod);
   switch (kod) {
     case 'uretim': return uretimBlogu(await b.oee());
     case 'oee': return oeeBlogu(await b.oee());
     case 'durus': return durusBlogu(b, await b.oee());
     case 'kalite': return kaliteBlogu(b);
-    case 'onceki-aksiyonlar': return oncekiBlogu(b);
+    case 'onceki-aksiyonlar': return oncekiBlogu(b, korumali);
   }
 }
 
@@ -108,9 +109,9 @@ export async function girdileriOku(
   };
   const bloklar: GirdiBloguVerisi[] = [];
   for (const kod of SABLON_TANIMLARI[t.sablon].girdiler) {
-    if (!korumali) { bloklar.push(await blokOku(b, kod)); continue; }
+    if (!korumali) { bloklar.push(await blokOku(b, kod, false)); continue; }
     try {
-      const r = await kayitNoktasi(db, () => blokOku(b, kod));
+      const r = await kayitNoktasi(db, () => blokOku(b, kod, true));
       if (!r.tamam) oeeOnbellek = null;
       bloklar.push(r.tamam ? r.deger : okunamayanBlok(kod));
     } catch {

@@ -331,13 +331,30 @@ describe('toplantılar (gerçek PostgreSQL)', () => {
     await assert.rejects(ortam.vt.tx((db) => db.sorgu('UPDATE toplantilar_girdi_goruntusu SET veri = $2 WHERE toplanti_id = $1', [t.id, '[]'])));
   });
 
-  test('önceki aksiyonlar: aynı şablonun önceki toplantısındaki açık aksiyon sonraki toplantıda görünür', async () => {
-    const once = await tamam<Toplanti>(c.yonetici, 'POST', '/toplantilar', sablonlu({ baslangic: an(gun(-3), '08:00'), bitis: an(gun(-3), '08:15') }));
+  test('önceki aksiyonlar: aynı şablonun önceki toplantısındaki açık aksiyon görünür; okuyanın göremediği toplantınınki gelmez, görüntüde de', async () => {
+    const once = await tamam<Toplanti>(c.yonetici, 'POST', '/toplantilar', sablonlu({
+      baslangic: an(gun(-3), '08:00'), bitis: an(gun(-3), '08:15'), katilimcilar: [{ kisiId: kisi.yabanci, zorunlu: true }],
+    }));
     await tamam(c.yonetici, 'POST', `/toplantilar/${String(once.id)}/aksiyonlar`, { metin: 'ORN önceki aksiyon', sorumluKisiId: kisi.katilimci, sonTarih: gun(2), gundemSira: null });
     const sonra = await tamam<Toplanti>(c.yonetici, 'POST', '/toplantilar', sablonlu());
     const g = await tamam<GirdilerCevabi>(c.yonetici, 'GET', `/toplantilar/${String(sonra.id)}/girdiler`);
     const blok = g.bloklar.find((b) => b.kod === 'onceki-aksiyonlar')!;
     assert.ok(blok.satirlar.some((x) => x.etiket.startsWith('ORN önceki aksiyon')), JSON.stringify(blok));
+    const onceki = (g2: GirdilerCevabi) => g2.bloklar.find((x) => x.kod === 'onceki-aksiyonlar')!.satirlar.some((x) => x.etiket.startsWith('ORN önceki aksiyon'));
+
+    // toplantilar.oku olmayan yazar kendi toplantısında, göremediği önceki toplantının aksiyonunu görmez (TOP-6).
+    const yazar = await rolluGiris({ giris: app, vt: ortam.vt, kisiOlustur: yoneticiOlustur })(['sayfa.toplantilar', 'toplantilar.yaz']);
+    const kendi = await tamam<Toplanti>(yazar, 'POST', '/toplantilar', sablonlu());
+    assert.equal(onceki(await tamam<GirdilerCevabi>(yazar, 'GET', `/toplantilar/${String(kendi.id)}/girdiler`)), false);
+
+    // Görüntü kapatanın gördüğüyle alınır; katılımcı önceki toplantıyı görmüyorsa satır ona gitmez, kaynak kimliği cevapta yoktur.
+    await tamam(c.yonetici, 'POST', `/toplantilar/${String(sonra.id)}/yapildi`, { surum: sonra.surum });
+    const yon = await tamam<GirdilerCevabi>(c.yonetici, 'GET', `/toplantilar/${String(sonra.id)}/girdiler`);
+    assert.equal(yon.kaynak, 'goruntu');
+    assert.equal(onceki(yon), true);
+    assert.ok(!JSON.stringify(yon).includes('kaynakToplantiId'));
+    const kat = await tamam<GirdilerCevabi>(c.katilimci, 'GET', `/toplantilar/${String(sonra.id)}/girdiler`);
+    assert.equal(onceki(kat), false);
   });
 
   test('kapanış katılımcılara tutanak özeti gönderir; aksiyon sorumlusuna görev bildirimi gider, bitince kapanır', async () => {

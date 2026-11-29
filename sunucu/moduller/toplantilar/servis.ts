@@ -18,7 +18,7 @@ import { acikEmirler, uretimEmriOzeti } from '../uretim-emirleri/disari.ts';
 import { girdileriOku } from './girdiler.ts';
 import {
   BASKASININ_NOTU, BASLAMADI, GUNDEMDE_YOK, IPTAL_EDILDI, PLANLANMADI, PROJESIZ, TEK_GUN, TUTANAK_KAPALI, baslamisMi, degisiklikOzeti, goreveCevirmeReddi,
-  goruntulerMi, goruntuyuSuz, gorevTarihleri, gundemSirasiGecerliMi, hatirlatmaBasligi, katilimciFarki, konuSutunlari, konuTuru, notDegistirirMi,
+  goruntulerMi, goruntuyuSuz, gorenKisi, oncekiKaynaklari, oncekiSatirlariniSuz, gorevTarihleri, gundemSirasiGecerliMi, hatirlatmaBasligi, katilimciFarki, konuSutunlari, konuTuru, notDegistirirMi,
   notYazilirMi, oncekiGun, planlandiMi, tekGunMu, zamanAraligi,
 } from './kurallar.ts';
 import * as s from './sorgular.ts';
@@ -220,7 +220,9 @@ export async function toplantiGirdileri(db: Db, k: Kullanici, id: number): Promi
   if (t.durum !== 'planlandi') {
     const g = await s.girdiGoruntusu(db, id);
     if (g === null) return { kaynak: 'yok', alindi: null, gun: null, bloklar: [] };
-    return { kaynak: 'goruntu', alindi: g.alindi, gun: oncekiGun(tesisGunu(Date.parse(t.baslangic))), bloklar: goruntuyuSuz(g.veri, k.islemler) };
+    const gorunur = await s.gorunurToplantilar(db, oncekiKaynaklari(g.veri), gorenKisi(k));
+    const bloklar = goruntuyuSuz(g.veri, k.islemler).map((b) => oncekiSatirlariniSuz(b, gorunur));
+    return { kaynak: 'goruntu', alindi: g.alindi, gun: oncekiGun(tesisGunu(Date.parse(t.baslangic))), bloklar };
   }
   const { gun, bloklar } = await girdileriOku(db, k, { id, sablon: t.sablon, baslangic: t.baslangic }, false);
   return { kaynak: 'canli', alindi: await s.simdi(db), gun, bloklar };

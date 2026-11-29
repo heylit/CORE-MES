@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import {
   GOREVI_VAR, KAPALI_AKSIYON, PROJESIZ, baslamisMi, degisiklikOzeti, goreveCevirmeReddi, goruntulerMi, gorevTarihleri, katilimciFarki,
   konuSutunlari, konuTuru, planlandiMi, tekGunMu, zamanAraligi,
-  blokGorurMu, goruntuyuSuz, gundemSirasiGecerliMi, hatirlatmaBasligi, notDegistirirMi, notYazilirMi, oeeTonu, oncekiGun, sureMetni, yuzde,
+  blokGorurMu, goruntuyuSuz, oncekiKaynaklari, oncekiSatirlariniSuz, gundemSirasiGecerliMi, hatirlatmaBasligi, notDegistirirMi, notYazilirMi, oeeTonu, oncekiGun, sureMetni, yuzde,
 } from './kurallar.ts';
 import type { GirdiBloguVerisi } from '#paylasilan/sozlesme/toplantilar.ts';
 
@@ -97,4 +97,14 @@ test('TOP-15: değer yazımı; veri yoksa null', () => {
   assert.equal(oncekiGun('2026-03-01'), '2026-02-28');
   assert.equal(oncekiGun('2026-01-01'), '2025-12-31');
   assert.equal(hatirlatmaBasligi('Fikstürü kontrol et', '2026-12-05'), 'Fikstürü kontrol et (son tarih 05.12.2026)');
+});
+
+test('TOP-6 girdide: önceki aksiyon satırı kaynak toplantısı görünmüyorsa çıkar; kaynak kimliği cevaba gitmez', () => {
+  const b = { kod: 'onceki-aksiyonlar', durum: 'tamam', ozet: '2', ton: 'uyari', satirlar: [
+    { etiket: 'ORN-a', deger: '01.12', ton: 'notr', kaynakToplantiId: 1 },
+    { etiket: 'ORN-b', deger: '02.12', ton: 'notr', kaynakToplantiId: 2 },
+    { etiket: 'ORN-c', deger: '03.12', ton: 'notr' },
+  ] } as GirdiBloguVerisi;
+  assert.deepEqual(oncekiKaynaklari([b]), [1, 2]);
+  assert.deepEqual(oncekiSatirlariniSuz(b, new Set([2])), { ...b, ozet: '1', satirlar: [{ etiket: 'ORN-b', deger: '02.12', ton: 'notr' }] });
 });

@@ -192,6 +192,19 @@ export function notSil(db: Db, notId: number, surum: number): Promise<{ id: numb
   return db.tek<{ id: number }>('DELETE FROM toplantilar_not WHERE id = $1 AND surum = $2 RETURNING id', [notId, surum]);
 }
 
+// Görüntüdeki önceki aksiyon satırlarının kaynak toplantılarından okuyanın gördükleri (TOP-6).
+export async function gorunurToplantilar(db: Db, idler: readonly number[], gorenKisi: number | null): Promise<Set<number>> {
+  if (idler.length === 0) return new Set();
+  const r = await db.sorgu<{ id: number }>(
+    `SELECT t.id FROM toplantilar_toplanti t
+      WHERE t.id = ANY($1::int[])
+        AND ($2::int IS NULL OR t.duzenleyen_kisi_id = $2
+             OR EXISTS (SELECT 1 FROM toplantilar_katilimci k WHERE k.toplanti_id = t.id AND k.kisi_id = $2))`,
+    [idler, gorenKisi],
+  );
+  return new Set(r.map((x) => x.id));
+}
+
 export async function girdiGoruntusu(db: Db, toplantiId: number): Promise<{ alindi: string; veri: GirdiBloguVerisi[] } | null> {
   return db.tek<{ alindi: string; veri: GirdiBloguVerisi[] }>(
     `SELECT ${zamanMetni('alindi')} AS alindi, veri FROM toplantilar_girdi_goruntusu WHERE toplanti_id = $1`,
@@ -207,14 +220,19 @@ export async function girdiGoruntusuYaz(db: Db, toplantiId: number, veri: readon
 
 // Aynı şablonun bu toplantıdan önce başlamış öteki toplantılarının açık aksiyonları (iptal edilen toplantılar dahil değil).
 export interface OncekiAksiyonSatiri { id: number; toplantiId: number; metin: string; sorumluKisiId: number; sonTarih: string }
-export function oncekiAcikAksiyonlar(db: Db, toplantiId: number, sablon: ToplantiSablonu, baslangic: string): Promise<OncekiAksiyonSatiri[]> {
+// Okuyanın göremediği toplantının aksiyonu gelmez (TOP-6): gorenKisi null ise toplantilar.oku (hepsi).
+export function oncekiAcikAksiyonlar(
+  db: Db, toplantiId: number, sablon: ToplantiSablonu, baslangic: string, gorenKisi: number | null,
+): Promise<OncekiAksiyonSatiri[]> {
   return db.sorgu<OncekiAksiyonSatiri>(
     `SELECT a.id, a.toplanti_id AS "toplantiId", a.metin, a.sorumlu_kisi_id AS "sorumluKisiId", a.son_tarih AS "sonTarih"
        FROM toplantilar_aksiyon a JOIN toplantilar_toplanti t ON t.id = a.toplanti_id
       WHERE a.durum = 'acik' AND t.sablon = $2 AND t.id <> $1 AND t.durum <> 'iptal' AND t.baslangic < $3::timestamptz
+        AND ($4::int IS NULL OR t.duzenleyen_kisi_id = $4
+             OR EXISTS (SELECT 1 FROM toplantilar_katilimci k WHERE k.toplanti_id = t.id AND k.kisi_id = $4))
       ORDER BY a.son_tarih, a.id
       LIMIT 50`,
-    [toplantiId, sablon, baslangic],
+    [toplantiId, sablon, baslangic, gorenKisi],
   );
 }
 
