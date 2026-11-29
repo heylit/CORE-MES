@@ -261,7 +261,7 @@
   font-size: var(--yazi-xs); padding: 0 var(--b-2); border: 1px solid var(--edge); border-radius: var(--yari-tam); background: var(--panel2);
   color: var(--muted); font-variant-numeric: tabular-nums;
 }
-.tc-rr1-sekme-uyari { width: var(--b-2); height: var(--b-2); border-radius: var(--yari-tam); background: var(--hold); }
+.tc-rr1-sekme-uyari { flex: none; width: var(--b-2); height: var(--b-2); border-radius: var(--yari-tam); background: var(--hold); }
 .tc-rr1-gezin { display: inline-flex; gap: var(--b-1); }
 .tc-rr1-altcubuk-ad { color: var(--muted); font-size: var(--yazi-xs); font-weight: 600; }
 .tc-rr1-ikili { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--b-2); }
@@ -741,8 +741,10 @@
   .tc-rr1-qtr .tc-rr1-qtn { grid-column: 1 / -1; }
   .tc-rr1-qtbas { display: none; }
   .tc-rr1-altcubuk { position: static; }
-  .tc-rr1-sekmeler { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); overflow: visible; }
-  .tc-rr1-sekme { justify-content: center; padding-inline: var(--b-1); }
+  /* Sekmeler kendi genişliğinde satıra dizilir, sığmayan alt satıra geçer: büyük yazıda da kesilmez, üst üste binmez. */
+  .tc-rr1-sekmeler { flex-wrap: wrap; overflow: visible; }
+  .tc-rr1-sekme { flex: 1 1 auto; justify-content: center; padding-inline: var(--b-2); }
+  .tc-rr1-gezin .tc-dugme { min-width: var(--dokunma); justify-content: center; }
   .tc-rr1-sekme > svg { display: none; }
   .tc-rr1-insp-hd:has(.tc-rr1-gezin) .tc-rr1-tag { display: none; }
   .tc-rr1-gezin-ad, .tc-rr1-altcubuk-ad { display: none; }

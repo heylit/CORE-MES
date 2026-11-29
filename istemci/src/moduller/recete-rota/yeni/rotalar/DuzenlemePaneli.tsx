@@ -245,6 +245,13 @@ function AdimDuzeni({ r, s, kapat }: { r: RotaEkrani; s: Extract<Secim, { tur: '
   const birlesmemis = birlesebilenDallar(liste, idx).filter((d) => !adimBirlesen(a).includes(d));
   const kart = son ? null : akisKarti(sahip.id, liste, idx, dz.malzemeVar);
   const opSecenek = operasyonSecenekleri(h, a.opId);
+  // Eksik uyarısının noktası eksiğin düzeltildiği sekmededir: giren Malzeme'de, dal Akış'ta, ayar süresi Operasyon'da.
+  const eksikSekmede = (k: 'op' | 'mz' | 'ak'): string | null => {
+    if (!eksik) return null;
+    const m = eksik.metin;
+    const yer = /giren/.test(m) ? 'mz' : /ayar süresi/.test(m) ? 'op' : 'ak';
+    return yer === k ? m : null;
+  };
   const adimAdi = (x: Adim) => { const o = h.op.get(x.opId); return `${o?.abbr ?? o?.code ?? 'OP'} ${String(x.seq)}`; };
   const girenEkle = (m: Malzeme, n: number) => {
     const varOlan = girenTekrari(a, m.id);
@@ -330,7 +337,7 @@ function AdimDuzeni({ r, s, kapat }: { r: RotaEkrani; s: Extract<Secim, { tur: '
       {!duzen && r.yetki.rotaYaz && <p className="tc-rr1-ipucu">Bu revizyon salt gösteriliyor; değiştirmek için açık taslağı seç.</p>}
       {eksik && <div className="tc-rr1-warnbox" role="alert">{eksik.metin}. Eksik rota onaya gönderilemez ve emri plana alınmaz.</div>}
       <AdimSekmeleri secili={sekme.sekme} sec={sekme.sec} sekmeler={[
-        { k: 'op', baslik: fason ? 'Operasyon ve firma' : 'Operasyon ve yer', kisa: 'Operasyon', simge: 'gear', ozet: ozetOp, uyari: eksik?.metin ?? null, icerik: (<>
+        { k: 'op', baslik: fason ? 'Operasyon ve firma' : 'Operasyon ve yer', kisa: 'Operasyon', simge: 'gear', ozet: ozetOp, uyari: eksikSekmede('op'), icerik: (<>
         <div className="tc-rr1-ikili">
           <div className="tc-rr1-ikili-k">
             <AramaliSecimAlani etiket="Operasyon" deger={a.opId} secenekler={opSecenek} kapali={!duzen} bos={op ? undefined : 'Operasyon seç…'}
@@ -421,7 +428,7 @@ function AdimDuzeni({ r, s, kapat }: { r: RotaEkrani; s: Extract<Secim, { tur: '
           </>
         )}
         </>) },
-        { k: 'mz', baslik: 'Malzeme', kisa: 'Malzeme', simge: 'box', ozet: ozetMz, sayi: a.ins.length, icerik: (<>
+        { k: 'mz', baslik: 'Malzeme', kisa: 'Malzeme', simge: 'box', ozet: ozetMz, sayi: a.ins.length, uyari: eksikSekmede('mz'), icerik: (<>
         <Bolme baslik={`Girenler (${String(a.ins.length)})`}>
           {a.ins.length > 0 ? (
             <div className={`tc-rr1-qt tc-rr1-girenler${duzen ? '' : ' tc-rr1-girenler-salt'}`}>
@@ -487,7 +494,7 @@ function AdimDuzeni({ r, s, kapat }: { r: RotaEkrani; s: Extract<Secim, { tur: '
         </Bolme>
         <p className="tc-rr1-ipucu">Miktarlar 1 {birim} {sahip.code} başınadır.</p>
         </>) },
-        { k: 'ak', baslik: 'Akış ve dal', kisa: 'Akış', simge: 'route', ozet: ozetAk, icerik: (<>
+        { k: 'ak', baslik: 'Akış ve dal', kisa: 'Akış', simge: 'route', ozet: ozetAk, uyari: eksikSekmede('ak'), icerik: (<>
         <Bolme baslik={idx === 0 || onculler?.length === 0 ? 'Önceki adımla ilişki'
           : onculler ? `Beklediği adımlarla ilişki (${onculler.map((o) => `OP ${String(o.seq)}`).join(', ')} → OP ${String(a.seq)})`
             : `Önceki adımla ilişki (OP ${String(liste[idx - 1]?.seq ?? '')} → OP ${String(a.seq)})`} ek="tc-rr1-depbox">

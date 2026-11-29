@@ -19,8 +19,8 @@ const surumu = {
   id: 21, surumNo: 1, durum: 'yururlukte', istenenBelgeler: [], terminalNotu: null, degisiklikNotu: null, acan: kisi, acilma: '2026-10-28T08:00:00.000Z',
   yayinlayan: kisi, yayin: '2026-10-28T09:00:00.000Z', atiflar: [], parametreler: [],
 };
-const kur = () => {
-  const d = rotaDurumu([revizyonOrnegi('72', 'B', 'taslak', 4, [adimOrnegi(), adimOrnegi({ id: 'o20', seq: 20, opNo: 20, ins: [] })])]);
+const kur = (ilk = adimOrnegi()) => {
+  const d = rotaDurumu([revizyonOrnegi('72', 'B', 'taslak', 4, [ilk, adimOrnegi({ id: 'o20', seq: 20, opNo: 20, ins: [] })])]);
   sunucuKur(YONETICI, {
     durum: { ...d, items: [...(d.items ?? []), { id: '14', kayitNo: 14, code: 'ORN-YM-0101', name: 'Deneme YM', type: 'yari', unit: 'adet', cost: null, stock: null, min: null, aktif: true, kategori: null, kategoriAdi: null, girdiOlabilir: true }] },
     yazmalar: {
@@ -85,6 +85,15 @@ describe('3844 a adım paneli sekmeli bölümler', () => {
     expect(within(panel).getByRole('button', { name: 'Önceki adım yok' })).toHaveProperty('disabled', true);
     fireEvent.click(within(panel).getByRole('button', { name: /^Sonraki adım: .* 20$/ }));
     await waitFor(() => { expect(within(panel).getByRole('button', { name: /^Önceki adım: .* 10$/ })).toBeTruthy(); });
+  });
+
+  it('gireni eksik ilk adımda uyarı noktası Malzeme sekmesindedir; öteki sekmelerde nokta yok', async () => {
+    kur(adimOrnegi({ ins: [] }));
+    rrAc('/recete-rota/schema');
+    const panel = await adimPaneli();
+    expect(sekme(panel, /^Malzeme/).getAttribute('aria-label')).toMatch(/^Malzeme, 0, dikkat: OP 10 .*giren/);
+    for (const ad of [/^Operasyon ve yer/, /^Akış ve dal/, /^Planlama/, /^Belgeler/]) expect(sekme(panel, ad).getAttribute('aria-label')).not.toMatch(/dikkat/);
+    expect(within(panel).getByRole('alert').textContent).toMatch(/giren/);
   });
 
   it('başlıktaki çıktı şeridi Malzeme sekmesini açar ve çıktı alanına götürür; seçici tek yerde', async () => {
