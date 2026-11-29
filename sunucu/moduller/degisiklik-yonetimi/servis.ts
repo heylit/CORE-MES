@@ -4,13 +4,14 @@ import { sayfaliListe } from '#cekirdek/liste.ts';
 import { surumluGuncelle } from '#cekirdek/surum.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
 import type { Islem } from '#paylasilan/islemler.ts';
-import { ACILIYET_ADLARI, ECN_BOLUMLERI, ECN_BOLUM_ADLARI, ECN_BOLUM_ISLEMLERI, IMZA_ANLAMLARI, ecnNo, KARAR_KODU_ADLARI, OGE_TURLERI, SINIF_ADLARI, TALEP_DURUM_ADLARI, KAPANIS_ENGELI, ecnAsilabilirMi, SINIF_GEREKCESI_ILETISI, onerilenSinif, sinifGerekcesiGerekir, geriCekilebilirMi } from '#paylasilan/sozlesme/degisiklik-yonetimi.ts';
+import { ACILIYET_ADLARI, ECN_BILDIRIM_TURLERI, ECN_BOLUMLERI, ECN_BOLUM_ADLARI, ECN_BOLUM_ISLEMLERI, IMZA_ANLAMLARI, ecnNo, KARAR_KODU_ADLARI, OGE_TURLERI, SINIF_ADLARI, TALEP_DURUM_ADLARI, KAPANIS_ENGELI, ecnAsilabilirMi, SINIF_GEREKCESI_ILETISI, onerilenSinif, sinifGerekcesiGerekir, geriCekilebilirMi } from '#paylasilan/sozlesme/degisiklik-yonetimi.ts';
 import type {
-  AcikDegisiklik, CcbGovdesi, EcnTeyitGovdesi, EmirCevabi, EmirListeCevabi, EmirlerSorgusu, FaiOnayGovdesi, Gecerlilik, GecmisOlayi, GecmisSatiri,
+  AcikDegisiklik, CcbGovdesi, EcnBolumu, EcnTeyitGovdesi, EmirCevabi, EmirListeCevabi, EmirlerSorgusu, FaiOnayGovdesi, Gecerlilik, GecmisOlayi, GecmisSatiri,
   GeriGonderGovdesi, GorevKapsami, GorevSatiri, GorevlerimCevabi, HatAsamasi, IzlenebilirlikCevabi, IzlenebilirlikSorgusu, KalemKaydetGovdesi, KapatGovdesi,
   KararGovdesi, KararHedefi, KonfigurasyonCevabi, MusteriOnayiGovdesi, OgeTuru, OlayListeCevabi, OlaylarSorgusu, ParcaAdaylariCevabi, RaporCevabi, GeriCekGovdesi,
   RaporSorgusu, SeriListeCevabi, SerilerSorgusu, SiniflandirGovdesi, SonUrunlerCevabi, TalepAcGovdesi, TalepCevabi, TalepListeCevabi, TaleplerSorgusu, YayinlaGovdesi,
 } from '#paylasilan/sozlesme/degisiklik-yonetimi.ts';
+import { bildirimGonder, bildirimKapat } from '../bildirim/disari.ts';
 import { kisiAdlari, kisininRolleri } from '../kisiler/disari.ts';
 import { malzemeAra, malzemeOzetleri } from '../malzemeler/disari.ts';
 import { malzemelerinParcaCizimleri } from '../belge-merkezi/disari.ts';
@@ -502,6 +503,7 @@ export async function yayinla(
   const secilen = g.ecnBolumleri ?? ecnBolumOnerisi({ ogeler: (await s.emirOgeleri(db, id)).map((o) => o.tur), kararHedefleri: hedefler });
   const ecnBolumleri = ECN_BOLUMLERI.filter((b) => secilen.includes(b) || zorunlu.includes(b));
   await s.ecnTeyitleriAc(db, id, ecnBolumleri);
+  await ecnBildirimleriAc(db, e, ecnBolumleri, kullanici.id);
   const durum = emirIlerler('karar', bekleyenKarar === 0, bekleyenFai === 0);
   await emirYaz(db, e, g.surum, {
     durum,
@@ -683,6 +685,8 @@ export async function kapat(db: Db, kullanici: Kullanici, id: number, g: KapatGo
   if (karar === 'yetkisiz') throw yetkiYok();
   const asma = karar === 'asarak_kapanir';
   await emirYaz(db, e, g.surum, { durum: 'kapandi', kapandi: true });
+  // Aşılan ECN'nin bekleyen görevi de kapanır: kapanmış ECO'da teyit verilmez (ECN_TEYIT_DURUMLARI).
+  for (const t of await s.emirEcnTeyitleri(db, id)) await ecnBildirimiKapat(db, id, t.bolum);
   await emirGecmisiYaz(db, id, kullanici.id, 'kapandi',
     asma ? `ECO kapandı; ${bekleyenEcnMetni(kosullar)} yönetici kararıyla aşıldı` : 'ECO kapandı', g.aciklama ?? null);
   await s.olayEkle(db, { tur: 'emir_kapandi', ilgili: null, kayitNo: e.no, alanlar: asma ? { ecnAsildi: 'evet' } : {} });
@@ -716,11 +720,26 @@ export async function ecnTeyit(db: Db, kullanici: Kullanici, id: number, g: EcnT
     : await s.ecnUygulandiYaz(db, id, g.bolum, kullanici.id, g.aciklama ?? null);
   if (yazildi === null) throw cakisma('Teyit başka biri tarafından verildi; sayfayı yenileyin.');
   await s.emirSurumArtir(db, id);
+  if (g.adim === 'uyguladim') await ecnBildirimiKapat(db, id, g.bolum);
   const ad = ECN_BOLUM_ADLARI[g.bolum];
   await emirGecmisiYaz(db, id, kullanici.id, g.adim === 'okudum' ? 'ecn_okundu' : 'ecn_uygulandi',
     `${ecnNo(e.no)}: ${ad} ${g.adim === 'okudum' ? 'okudu' : 'uyguladı'}`, g.aciklama ?? null);
   return emirCevabi(db, id, kullanici);
 }
+
+// 3856: ECN bölümün işini Görevlerim'den başka kişinin bildirimine de düşürür; alıcı bölümün teyit işlemini taşıyandır.
+// Okudum demek görevi kapatmaz: iş uygulamadır. Kimlik emrin kimliğidir; tür bölümü taşır.
+async function ecnBildirimleriAc(db: Db, e: EmirSatiri, bolumler: readonly EcnBolumu[], yayinlayan: number): Promise<void> {
+  for (const b of bolumler) {
+    await bildirimGonder(db, {
+      tur: ECN_BILDIRIM_TURLERI[b], baslik: `${ecnNo(e.no)}: ${e.baslik}`,
+      metin: `${ECN_BOLUM_ADLARI[b]} değişikliği okuyup uyguladığını teyit edecek.`,
+      yol: `/degisiklik-yonetimi/degisiklikler/emirler/${String(e.id)}?sekme=ecn`, kaynakKimlik: String(e.id), haric: yayinlayan,
+    });
+  }
+}
+const ecnBildirimiKapat = (db: Db, emirId: number, bolum: EcnBolumu): Promise<number> =>
+  bildirimKapat(db, { tur: ECN_BILDIRIM_TURLERI[bolum], kaynakKimlik: String(emirId) });
 
 /* ---------------- Görevlerim ---------------- */
 
