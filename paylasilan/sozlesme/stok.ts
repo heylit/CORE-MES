@@ -1028,6 +1028,7 @@ export const sepetSatiri = z.object({
   // Herkese sepet (Soru 133): satırın kartı ve hedefi (istasyon ya da konum); hedef sepete eklerken önerilir, Teslim et'te değişebilir.
   refakat: z.object({ id: z.number().int(), etiket: z.string() }).nullable().optional(),
   hedef: z.object({ konumId: z.number().int(), kod: z.string(), ad: z.string().nullable(), istasyonId: z.number().int().nullable() }).nullable().optional(),
+  istekId: z.number().int().nullable().optional(),
 });
 export type SepetSatiri = z.output<typeof sepetSatiri>;
 export const sepetCevabi = z.object({ satirlar: z.array(sepetSatiri) });
@@ -1035,6 +1036,8 @@ export type SepetCevabi = z.output<typeof sepetCevabi>;
 export const sepetEkleGovdesi = z.object({
   malzemeId: kimlik, miktar: miktarSemasi, kaynakKonumId: kimlik.optional(), partiId: buyukKimlik.nullable().optional(),
   statuId: kimlik.nullable().optional(), refakatPartisiId: kimlik.nullable().optional(), hedef: z.union([z.object({ istasyonId: kimlik }).strict(), z.object({ konumId: kimlik }).strict()]).nullable().optional(),
+  // 3924 a: teslim penceresinden sepete atılan satır isteği taşır; sepet isteğin istasyonuna teslim edilince istek o teslimle karşılanır.
+  istekId: kimlik.nullable().optional(),
 });
 export type SepetEkleGovdesi = z.input<typeof sepetEkleGovdesi>;
 export type SepetEkleKomutu = z.output<typeof sepetEkleGovdesi>;

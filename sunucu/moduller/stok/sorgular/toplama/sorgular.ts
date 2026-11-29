@@ -10,28 +10,30 @@ import type { HareketHam } from '../depo/sorgular.ts';
 // ---- Sepet ve fiş ----------------------------------------------------------------------------------------------------------
 export interface SepetHam {
   id: number; malzemeId: number; kaynakKonumId: number | null; kaynakKonumKod: string | null; partiId: number | null; lotNo: string | null; tedarikciPartiNo: string | null; dokumNo: string | null; partiEmirId: number | null; miktar: string; eklenme: string;
-  refakatPartisiId: number | null; hedefKonumId: number | null; hedefKonumKod: string | null; hedefKonumAd: string | null; hedefIstasyonId: number | null;
+  refakatPartisiId: number | null; hedefKonumId: number | null; hedefKonumKod: string | null; hedefKonumAd: string | null; hedefIstasyonId: number | null; istekId: number | null;
 }
 const SEPET_SECIMI = `SELECT s.id, s.malzeme_id AS "malzemeId", s.kaynak_konum_id AS "kaynakKonumId", k.kod AS "kaynakKonumKod", s.parti_id AS "partiId",
   p.lot_no AS "lotNo", p.tedarikci_parti_no AS "tedarikciPartiNo", p.dokum_no AS "dokumNo", p.uretim_emri_id AS "partiEmirId", s.miktar, ${zamanMetni('s.eklenme')} AS eklenme,
-  s.refakat_partisi_id AS "refakatPartisiId", s.hedef_konum_id AS "hedefKonumId", hk.kod AS "hedefKonumKod", hk.ad AS "hedefKonumAd", hk.istasyon_id AS "hedefIstasyonId"
+  s.refakat_partisi_id AS "refakatPartisiId", s.hedef_konum_id AS "hedefKonumId", hk.kod AS "hedefKonumKod", hk.ad AS "hedefKonumAd", hk.istasyon_id AS "hedefIstasyonId", s.istek_id AS "istekId"
   FROM stok_sepet_satiri s LEFT JOIN stok_konum k ON k.id = s.kaynak_konum_id LEFT JOIN stok_parti p ON p.id = s.parti_id LEFT JOIN stok_konum hk ON hk.id = s.hedef_konum_id`;
 export const sepetSatirlari = (db: Db, kisiId: number, kilit = false): Promise<SepetHam[]> =>
   db.sorgu(`${SEPET_SECIMI} WHERE s.kisi_id = $1 ORDER BY s.id${kilit ? ' FOR UPDATE OF s' : ''}`, [kisiId]);
 // Aynı satır yeniden eklenince miktar toplanır; yeni kart ve hedef verilmişse onlar geçer, verilmemişse eskisi kalır.
+// İstek (3924): satır zaten başka isteğe bağlıysa ya da bağsız miktar taşıyorsa bağ düşer (istek açık kalır, fazlası karşılanmış sayılmaz).
 // `tavan` (lotlu satır): lotun gözdeki serbest miktarı. Aynı etiket ikinci kez okutulunca toplam bunu aşmaz (lot iki kez sayılmaz);
 // satır zaten tavanın üstündeyse (stok sonradan azaldı) eski miktar kalır, bırakırken sunucu yeniden denetler. Boşsa sınır yok.
 export const sepeteEkle = async (db: Db, s: {
   kisiId: number; malzemeId: number; kaynakKonumId: number | null; partiId: number | null; miktar: string; refakatPartisiId?: number | null; hedefKonumId?: number | null;
-  tavan?: string | null;
+  tavan?: string | null; istekId?: number | null;
 }): Promise<number> =>
   (await db.tek<{ id: number }>(
-    `INSERT INTO stok_sepet_satiri (kisi_id, malzeme_id, kaynak_konum_id, parti_id, miktar, refakat_partisi_id, hedef_konum_id) VALUES ($1, $2, $3, $4, $5, $6, $7)
+    `INSERT INTO stok_sepet_satiri (kisi_id, malzeme_id, kaynak_konum_id, parti_id, miktar, refakat_partisi_id, hedef_konum_id, istek_id) VALUES ($1, $2, $3, $4, $5, $6, $7, $9)
      ON CONFLICT ON CONSTRAINT stok_sepet_satiri_tek DO UPDATE SET miktar = CASE WHEN $8::numeric IS NULL THEN stok_sepet_satiri.miktar + EXCLUDED.miktar
          ELSE GREATEST(stok_sepet_satiri.miktar, LEAST(stok_sepet_satiri.miktar + EXCLUDED.miktar, $8::numeric)) END,
        refakat_partisi_id = COALESCE(EXCLUDED.refakat_partisi_id, stok_sepet_satiri.refakat_partisi_id),
-       hedef_konum_id = COALESCE(EXCLUDED.hedef_konum_id, stok_sepet_satiri.hedef_konum_id) RETURNING id`,
-    [s.kisiId, s.malzemeId, s.kaynakKonumId, s.partiId, s.miktar, s.refakatPartisiId ?? null, s.hedefKonumId ?? null, s.tavan ?? null],
+       hedef_konum_id = COALESCE(EXCLUDED.hedef_konum_id, stok_sepet_satiri.hedef_konum_id),
+       istek_id = CASE WHEN stok_sepet_satiri.istek_id IS NOT DISTINCT FROM EXCLUDED.istek_id THEN EXCLUDED.istek_id ELSE NULL END RETURNING id`,
+    [s.kisiId, s.malzemeId, s.kaynakKonumId, s.partiId, s.miktar, s.refakatPartisiId ?? null, s.hedefKonumId ?? null, s.tavan ?? null, s.istekId ?? null],
   ))!.id;
 // 3088: lotun gözdeki serbest miktarı, bütün statülerin toplamı (sepet satırı statü taşımaz); yoldaki teslimler düşülür. Lot orada yoksa null.
 export const lotunGozdekiSerbesti = async (db: Db, malzemeId: number, konumId: number, partiId: number): Promise<string | null> =>

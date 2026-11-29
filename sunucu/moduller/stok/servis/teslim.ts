@@ -28,7 +28,7 @@ import { KOMUT_ISLEMI as URETIM_ISLEMI, acikIstasyon, adimliEmirAyrintisi, emirA
 import {
   binde, bindenMetin, cikisOnerisi, partiEtiketi, stoklanirMi, partiSec, ISTEK_GECIS_KAYNAKLARI, istekGecisEngeli, buradakiIstasyon, istekAcilisDurumu, istekKapsamindanMuafMi, istekListeEngeli, serbestMiktarEngeli,
   istekKalani, istenenFazlaNotu, yoldaSureSonu, sonrakiIstasyon, type SepetAdimi, kisiKoduAyristir, kisiKoduEngeli, kisiKoduGovdesi, KISI_KODU_SURESI_SN, katalogEtiketiStokKodu, geriDusmeKodlari,
-  istasyondanIstekEngeli, okutarakAlmaEngeli, itirazSonu, refakatEtiketi, refakatTeslimEngeli, refakatAnaEylemi, AYRILMIS_KONUM_TURLERI,
+  istasyondanIstekEngeli, okutarakAlmaEngeli, itirazSonu, refakatEtiketi, refakatTeslimEngeli, refakatAnaEylemi, AYRILMIS_KONUM_TURLERI, kartGerekir, KARTSIZ_TESLIM,
 } from '../kurallar.ts';
 import type { IstekGecisi } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
@@ -67,6 +67,7 @@ export async function sepet(db: Db, kisiId: number): Promise<SepetCevabi> {
       refakat: r === undefined ? null : { id: r.id, etiket: refakatEtiketi(emirNoDe(nolar, r.uretimEmriId), r.uretimEmriId, r.sira) },
       hedef: x.hedefKonumId === null ? null
         : { konumId: x.hedefKonumId, kod: x.hedefIstasyonId === null ? (x.hedefKonumKod ?? '') : (istKodlari.get(x.hedefIstasyonId) ?? x.hedefKonumKod ?? ''), ad: x.hedefKonumAd, istasyonId: x.hedefIstasyonId },
+      istekId: x.istekId,
     });
   }
   return { satirlar: cevap };
@@ -92,7 +93,7 @@ export async function sepeteEkle(db: Db, kisiId: number, g: SepetEkleKomutu): Pr
   } else if (g.partiId !== undefined && g.partiId !== null) throw dogrulama('Parti ancak kaynak gözle seçilir.', 'partiId');
   // Sepet satırı statü tutmaz (UYUM-BORCU): adım statüsündeki parça Teslim al ya da okutup Teslim et ile gider.
   if (g.statuId != null) throw dogrulama('Adım statüsündeki parça sepete eklenmez; okutup Teslim et ile gönderin.', 'statuId');
-  let refakatPartisiId: number | null = null, hedefKonumId: number | null = null;
+  let refakatPartisiId: number | null = null, hedefKonumId: number | null = null, kartEmriId: number | null = null;
   if (g.refakatPartisiId != null) {
     const r = await sorgular.etkinRefakatPartisiBul(db, g.refakatPartisiId);
     if (!r) throw dogrulama('Refakat kartı bulunamadı.', 'refakatPartisiId');
@@ -100,15 +101,36 @@ export async function sepeteEkle(db: Db, kisiId: number, g: SepetEkleKomutu): Pr
     const engel = refakatTeslimEngeli(r, { malzemeId: g.malzemeId, partiId, uretimEmriId: undefined });
     if (engel) throw dogrulama(engel, 'refakatPartisiId');
     refakatPartisiId = r.id;
+    kartEmriId = r.uretimEmriId;
     const oneri = g.hedef ? null : await sepetHedefOnerisi(db, g.malzemeId, g.kaynakKonumId, r);
     if (oneri !== null) hedefKonumId = await istasyonKonumuBul(db, oneri, 'hedef');
+  }
+  // 3924 a: istekten sepete atılan satır isteği taşır; hedef isteğin istasyonudur (verilmezse oradan gelir, başkası verilemez).
+  let istekId: number | null = null;
+  if (g.istekId != null) {
+    const istek = await sorgular.istekBul(db, g.istekId);
+    if (!istek) throw dogrulama('Malzeme isteği bulunamadı.', 'istekId');
+    if (!ISTEK_GECIS_KAYNAKLARI.teslim.includes(istek.durum)) throw dogrulama('İstek kapandı; sepete bağlanamaz.', 'istekId');
+    if (istek.malzemeId !== g.malzemeId) throw dogrulama('Sepete eklenen malzeme istenenle aynı değil.', 'istekId');
+    if (istek.istasyonId === null) throw dogrulama('İstasyonsuz istek kişiye teslim edilir; sepete bağlanmaz.', 'istekId');
+    if (g.hedef && !('istasyonId' in g.hedef && g.hedef.istasyonId === istek.istasyonId)) throw dogrulama('İsteğin sepet satırı isteğin istasyonuna gider.', 'hedef');
+    // Emre giden lotlu hammadde gönderimde kart ister (3337); sepette değil bırakırken reddedilmesin diye kart burada sorulur.
+    if (istek.uretimEmriId !== null) {
+      if (refakatPartisiId !== null && kartEmriId !== istek.uretimEmriId) throw dogrulama('Malzeme isteği refakat kartının emrine ait değil.', 'refakatPartisiId');
+      const kartsiz = refakatPartisiId === null && kartGerekir({
+        uretimEmriId: istek.uretimEmriId, partiId, statuId: null, malzemeTuru: (await malzemeOzeti(db, g.malzemeId))?.tur ?? null, kalite: 'serbest', emirDurumu: null, lot: null,
+      }).zorunlu;
+      if (kartsiz) throw dogrulama(KARTSIZ_TESLIM, 'refakatPartisiId', { kartsiz: { uretimEmriId: istek.uretimEmriId, partiId, malzemeId: g.malzemeId } });
+    }
+    istekId = istek.id;
+    hedefKonumId = await istasyonKonumuBul(db, istek.istasyonId, 'hedef');
   }
   if (g.hedef) hedefKonumId = 'istasyonId' in g.hedef ? await istasyonKonumuBul(db, g.hedef.istasyonId, 'hedef') : (await aktifKonum(db, g.hedef.konumId, 'hedef')).id;
   if (hedefKonumId !== null && hedefKonumId === g.kaynakKonumId) hedefKonumId = null;
   // 3088: lotlu satırda aynı etiketin ikinci okutması lotu iki kez saymaz; partisiz satır art arda sayılarak toplanır (1919 a).
   const tavan = g.kaynakKonumId === undefined || partiId === null ? null
     : await sorgular.lotunGozdekiSerbesti(db, g.malzemeId, g.kaynakKonumId, partiId);
-  await korumali(() => sorgular.sepeteEkle(db, { kisiId, malzemeId: g.malzemeId, kaynakKonumId: g.kaynakKonumId ?? null, partiId, miktar: bindenMetin(binde(g.miktar)), refakatPartisiId, hedefKonumId, tavan }));
+  await korumali(() => sorgular.sepeteEkle(db, { kisiId, malzemeId: g.malzemeId, kaynakKonumId: g.kaynakKonumId ?? null, partiId, miktar: bindenMetin(binde(g.miktar)), refakatPartisiId, hedefKonumId, tavan, istekId }));
   return sepet(db, kisiId);
 }
 // Herkese sepet (Soru 133): her satır kendi hedefine ayrı yoldaki teslim olur; bir satırın reddi ötekileri durdurmaz, satır sepette kalır ve nedeni döner.
@@ -126,11 +148,16 @@ export async function sepetGonder(db: Db, k: Kullanici, g: SepetTeslimEtKomutu):
     const miktar = istenen.miktar === undefined ? x.miktar : bindenMetin(binde(istenen.miktar));
     if (binde(miktar) <= 0n || binde(miktar) > binde(x.miktar)) { kalanlar.push({ satirId, neden: `Miktar sepetteki ${x.miktar} miktarını aşamaz.` }); continue; }
     const kalan = binde(x.miktar) - binde(miktar);
+    // 3924 a: satırın isteği hâlâ açıksa ve satır isteğin istasyonuna gidiyorsa teslim isteğe bağlanır; istasyon alınca istek karşılanır.
+    // Satırlar ayrı lotlardır: aynı isteğe giden önceki teslim yolda olsa da bu satır gider (lotlarla gönderimdeki bölünen parça gibi).
+    const istek = x.istekId === null ? null : await sorgular.istekBul(db, x.istekId);
+    const istekli = istek !== null && islemVarMi(k, 'stok.transfer') && ISTEK_GECIS_KAYNAKLARI.teslim.includes(istek.durum) && 'istasyonId' in hedef && Number(hedef.istasyonId) === istek.istasyonId;
     const sonuc = await kayitNoktasi(db, async () => {
       const t = await teslimGonder(db, k, {
         malzemeId: x.malzemeId, miktar, partiId: x.partiId, statuId: null, kaynak: { konumId: kaynakKonumId }, hedef, aliciKodu: g.aliciKodu ?? null, not: 'Sepet',
         kaynakKimligi: `sepet:${g.kaynakKimligi}:${satirId}`, ...(x.refakatPartisiId === null ? {} : { refakatPartisiId: x.refakatPartisiId }),
-      });
+        ...(istekli ? { istekId: istek.id } : {}),
+      }, istekli);
       if (kalan > 0n) await sorgular.sepetMiktari(db, satirId, k.id, bindenMetin(kalan));
       else await sorgular.sepettenSil(db, satirId, k.id);
       return t;
