@@ -104,6 +104,25 @@ describe('ECO detay', () => {
     await waitFor(() => expect(screen.getByRole('tab', { name: /Etki ve kararlar/ }).getAttribute('aria-selected')).toBe('true'));
   });
 
+  it('yayında ECN bölümleri kullanıcının seçimiyle gider; hiç bölüm seçilmezse istek gitmez (3832)', async () => {
+    const istekler = sunucuKur(EMIR);
+    ac();
+    fireEvent.click(await screen.findByRole('button', { name: 'Geçerlilik ve yayın' }));
+    const pencere = await screen.findByRole('dialog', { name: 'Geçerlilik ve yayın: ECO-0007' });
+    fireEvent.change(within(pencere).getByLabelText('İlk seri numarası'), { target: { value: '34' } });
+    const kutu = (ad: string) => within(pencere).getByRole('checkbox', { name: ad });
+    fireEvent.click(kutu('Üretim'));
+    fireEvent.click(kutu('Kalite'));
+    fireEvent.click(within(pencere).getByRole('button', { name: 'İmzala ve yayınla' }));
+    expect(await within(pencere).findByText('En az bir bölüm seçin.')).toBeTruthy();
+    expect(komutlar(istekler)).toHaveLength(0);
+    fireEvent.click(kutu('Depo'));
+    fireEvent.click(kutu('Kalite'));
+    fireEvent.click(within(pencere).getByRole('button', { name: 'İmzala ve yayınla' }));
+    await waitFor(() => expect(komutlar(istekler)).toHaveLength(1));
+    expect((komutlar(istekler)[0]?.govde as { ecnBolumleri: string[] }).ecnBolumleri).toEqual(['kalite', 'depo']);
+  });
+
   it('proses sınıfında seri geçerliliği sunulmaz', async () => {
     sunucuKur({ ...EMIR, sinif: 'P2' });
     ac();
@@ -267,6 +286,25 @@ describe('ECO detay', () => {
     ac();
     await screen.findAllByRole('button', { name: 'ECO’yu kapat' });
     expect(screen.queryByRole('button', { name: 'Gerekçeyle kapat' })).toBeNull();
+  });
+
+  it('ECN sekmesi: bekleyen bölümde Okudum, okunanda Uyguladım, uygulananda düğme yok (3832)', async () => {
+    const hepsi: Kullanici = { id: 1, ad: 'Deneme Yönetici', islemler: ['degisiklik-yonetimi.ecn-teyit-uretim', 'degisiklik-yonetimi.ecn-teyit-kalite', 'degisiklik-yonetimi.ecn-teyit-depo'] };
+    sunucuKur({
+      ...EMIR, durum: 'dogrulama',
+      ecn: { no: 'ECN-0007', teyitler: [
+        { bolum: 'uretim', hal: 'bekliyor', okuyan: null, uygulayan: null, aciklama: null },
+        { bolum: 'kalite', hal: 'okundu', okuyan: kisi, uygulayan: null, aciklama: null },
+        { bolum: 'depo', hal: 'uygulandi', okuyan: kisi, uygulayan: kisi, aciklama: null },
+      ] },
+    }, hepsi);
+    ac('/degisiklik-yonetimi/degisiklikler/emirler/7?sekme=ecn');
+    const tablo = await screen.findByRole('table', { name: 'ECN bölüm teyitleri' });
+    await within(tablo).findByRole('button', { name: 'Okudum' });
+    const satir = (ad: string) => within(tablo).getAllByRole('row').find((r) => within(r).queryByText(ad) !== null) as HTMLElement;
+    expect(within(satir('Üretim')).getAllByRole('button').map((d) => d.textContent)).toEqual(['Okudum']);
+    expect(within(satir('Kalite')).getAllByRole('button').map((d) => d.textContent)).toEqual(['Uyguladım']);
+    expect(within(satir('Depo')).queryAllByRole('button')).toHaveLength(0);
   });
 
   it('ECN yayından önce yoktur; doğrulamada eksik ECN kapanışı açıklar (3832)', async () => {
