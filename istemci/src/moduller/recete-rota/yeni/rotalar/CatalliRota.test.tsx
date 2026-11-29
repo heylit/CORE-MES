@@ -41,8 +41,8 @@ describe('2542 çatallı rota: izinli', () => {
     rrAc('/recete-rota/schema');
     const bolge = await bolumAc();
     const panel = await adimSec(bolge, 20);
-    const akis = within(panel).getByRole('button', { name: /^Akış ve dal/ });
-    if (akis.getAttribute('aria-expanded') === 'false') fireEvent.click(akis);
+    const akis = within(panel).getByRole('tab', { name: /^Akış ve dal/ });
+    if (akis.getAttribute('aria-selected') === 'false') fireEvent.click(akis);
     fireEvent.click(within(panel).getByRole('button', { name: 'Buradan kol aç' }));
     expect(within(bolge).getByText('Yeni Dal A: OP 20 ardından çatallanır. Listeden ilk adımını seç; ardına eklenen adımlar da bu dala düşer.')).toBeTruthy();
     const palet = within(bolge).getByRole('complementary', { name: 'Operasyon paleti' });
@@ -71,8 +71,8 @@ describe('2542 çatallı rota: izinli', () => {
     expect(within(panel).getByText('Dal A: OP 10 ardından başlar, birleşmiyor.')).toBeTruthy();
     expect(within(panel).getByText('Dal B: OP 10 ardından başlar, birleşmiyor.')).toBeTruthy();
     panel = await adimSec(bolge, 50);
-    const akis = within(panel).getByRole('button', { name: /^Akış ve dal/ });
-    if (akis.getAttribute('aria-expanded') === 'false') fireEvent.click(akis);
+    const akis = within(panel).getByRole('tab', { name: /^Akış ve dal/ });
+    if (akis.getAttribute('aria-selected') === 'false') fireEvent.click(akis);
     fireEvent.click(within(panel).getByRole('button', { name: 'Kolları burada birleştir (Dal A, Dal B)' }));
     expect(within(panel).queryByRole('button', { name: /Kolları burada birleştir/ })).toBeNull();
     panel = await adimSec(bolge, 20);
@@ -94,14 +94,14 @@ describe('2542 çatallı rota: izinli', () => {
     rrAc('/recete-rota/schema');
     const bolge = await bolumAc();
     const panel = await adimSec(bolge, 20);
-    fireEvent.click(within(panel).getByRole('button', { name: 'Yukarı' }));
+    fireEvent.click(within(panel).getByRole('button', { name: 'Yukarı taşı' }));
     const pencere = await screen.findByRole('dialog', { name: 'Dalın yeri değişsin mi?' });
     expect(within(pencere).getByText('Dal A: OP 20 ardından başlar, OP 40 adımında birleşir.')).toBeTruthy();
     fireEvent.click(within(pencere).getByRole('button', { name: 'Vazgeç' }));
     await new Promise((r) => { setTimeout(r, 1000); });
     expect(k.govde).toBeNull();
 
-    fireEvent.click(within(panel).getByRole('button', { name: 'Yukarı' }));
+    fireEvent.click(within(panel).getByRole('button', { name: 'Yukarı taşı' }));
     fireEvent.click(within(await screen.findByRole('dialog', { name: 'Dalın yeri değişsin mi?' })).getByRole('button', { name: 'Taşı' }));
     await waitFor(() => { expect(k.govde?.adimlar.map((a) => a.opNo)).toEqual([20, 10, 30, 40]); }, BEKLE);
   }, 30000);

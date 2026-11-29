@@ -9,7 +9,7 @@ test('rota adımında ilk parça salt okunur; Kalite Merkezi yetkisi olmayan st�
   const bolge = page.getByRole('region', { name: 'Ürün ve rotalar' });
   await bolge.getByRole('button', { name: /^OP 10/ }).first().click();
   const panel = bolge.getByRole('complementary', { name: 'Düzenleme paneli' });
-  await panel.getByRole('button', { name: /^Planlama ayarları/ }).click();
+  await panel.getByRole('tab', { name: /^Planlama/ }).click();
   const satir = panel.getByRole('group', { name: 'İlk parça onayı' });
   await expect(satir).toContainText('İlk parça:');
   await expect(satir.getByRole('button', { name: 'Stüdyoda aç' })).toBeDisabled();
