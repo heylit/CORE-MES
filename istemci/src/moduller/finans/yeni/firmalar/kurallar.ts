@@ -32,9 +32,13 @@ export interface EkstreSatiri { no: number; date: string; desc: string; d: numbe
 // Motor kısmen kapanan faturayı parçalara böler (b12-d3 dağıtım, b12-m4 mahsup, b12 kalan); ekstrede fatura tek satırdır.
 export const faturaAnahtari = (id: string): string => /^b\d+(?=-[dm]\d+$)/.exec(id)?.[0] ?? id;
 
-// Hesap ekstresi: faturalar borç, tahsilat/ödeme ve çekler alacak; karşılıksız çek borca geri eklenir. Çekle kapanan fatura
-// çek alındığı gün düşer. Sıra tarih, aynı günde önce fatura.
-export function ekstre(motor: FinansMotoru, party: string, side: 'gelir' | 'gider'): EkstreSatiri[] {
+// Mahsup kimliği parçadan okunur (b12-m4 -> 4); tarihi motorda yoktur, ham veriden gelir.
+export const mahsupKimligi = (id: string): number | null => { const m = /^b\d+-m(\d+)$/.exec(id); return m ? Number(m[1]) : null; };
+export const mahsupTarihleri = (V: Pick<HazirVeri, 'mahsuplar'>): Map<number, string> => new Map(V.mahsuplar.filter((m) => !m.iptal).map((m) => [m.id, m.tarih]));
+
+// Hesap ekstresi: faturalar borç, tahsilat/ödeme, mahsup ve çekler alacak; karşılıksız çek borca geri eklenir. Çekle kapanan
+// fatura çek alındığı gün, mahsupla kapanan kısım mahsup günü düşer. Sıra tarih, aynı günde önce fatura.
+export function ekstre(motor: FinansMotoru, party: string, side: 'gelir' | 'gider', mahsuplar: ReadonlyMap<number, string> = new Map()): EkstreSatiri[] {
   const rows: Omit<EkstreSatiri, 'bal' | 'no'>[] = [];
   const faturalar = new Map<string, Omit<EkstreSatiri, 'bal' | 'no'>>();
   const dirQ = side === 'gelir' ? 'alinan' : 'verilen';
@@ -51,6 +55,9 @@ export function ekstre(motor: FinansMotoru, party: string, side: 'gelir' | 'gide
       }
     }
     if (t.status === 'odendi' && t.paidDate) rows.push({ date: t.paidDate, desc: side === 'gelir' ? (adv ? 'Avans tahsilatı' : 'Tahsilat') : (adv ? 'Avans ödemesi' : 'Ödeme'), d: 0, c: gross(t), o: 1 });
+    const mId = mahsupKimligi(t.id);
+    // Tarihi bilinmeyen mahsup (ham veride yok) faturanın gününe yazılır: bakiye doğru kalır, satır kaybolmaz.
+    if (mId !== null) rows.push({ date: mahsuplar.get(mId) ?? t.date, desc: side === 'gelir' ? 'Mahsup (alış faturasıyla)' : 'Mahsup (satış faturasıyla)', d: 0, c: gross(t), o: 1 });
   }
   for (const q of motor.durum.cheques) {
     if (q.party !== party || q.dir !== dirQ) continue;

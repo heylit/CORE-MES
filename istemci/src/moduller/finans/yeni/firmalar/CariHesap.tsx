@@ -5,7 +5,7 @@ import { kisaTarih, sayiMetni, tl } from '../bicim.ts';
 import { diffDays, gross, pct, type Islem } from '../motor.ts';
 import type { EkranOzellikleri } from '../sekmeler.ts';
 import { KayitPenceresi } from '../kayitlar/BelgeDuzelt.tsx';
-import { CEK_DURUM_ADI, cariOzet, ekstre, EKSTRE_CSV_BASLIKLARI, ekstreCsvSatirlari, NOT_METNI, notIcinGecmisVar, type EkstreSatiri } from './kurallar.ts';
+import { CEK_DURUM_ADI, cariOzet, ekstre, EKSTRE_CSV_BASLIKLARI, ekstreCsvSatirlari, mahsupTarihleri, NOT_METNI, notIcinGecmisVar, type EkstreSatiri } from './kurallar.ts';
 
 // Firma kartının altındaki cari hesap (prototipte tam kipte firmad + VIEWS.carid): "Hesap" başlığı, mahsup düğmeleri, cari başlığı, özet,
 // açık faturalar, çekler, ekstre.
@@ -29,7 +29,7 @@ export function CariHesap({ finans, yetki, kayitGir, party, side, ikili = false 
   const isC = side === 'gelir';
   const c = isC ? motor.runAnalysis().cs.byParty[party] : undefined;
   const o = cariOzet(motor, party, side);
-  const rows = ekstre(motor, party, side);
+  const rows = ekstre(motor, party, side, mahsupTarihleri(finans.V));
   const gorunen = (tumu ? rows : rows.slice(-EKSTRE_KISA)).slice().reverse();
   const bugun = motor.bugun;
   const bolum = ikili ? (isC ? 'Müşteri hesabı' : 'Tedarikçi hesabı') : 'Hesap';
@@ -151,7 +151,7 @@ export function CariHesap({ finans, yetki, kayitGir, party, side, ikili = false 
             { anahtar: 'bakiye', baslik: 'Bakiye', hizala: 'sag', mono: true, hucre: (r) => <b>{tl(r.bal)}</b> },
           ]}
         />
-        <p className="tc-fk-not">Bakiye; faturalar eklenip tahsilat, ödeme ve çekler düşülerek hesaplanır. Çekle kapanan faturalar çek alındığı gün düşülür.</p>
+        <p className="tc-fk-not">Bakiye; faturalar eklenip tahsilat, ödeme, mahsup ve çekler düşülerek hesaplanır. Çekle kapanan faturalar çek alındığı gün, mahsup edilen kısım mahsup günü düşülür.</p>
       </Kart>
       {secili !== null && <KayitPenceresi key={secili} txId={secili} finans={finans} yetki={yetki} kapat={() => seciliYaz(null)} />}
     </section>

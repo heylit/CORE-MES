@@ -51,6 +51,15 @@ describe('Kayıtlar: süzgeç, arama, sıra', () => {
     expect(kategoriEtiketi(avans)).toBe('Avans');
   });
 
+  // 3910: mahsupla kapanan parça "Çek / senetle" değil; CSV'de de "mahsup".
+  it('mahsup parçası "Mahsup edildi", çek parçası "Çek / senetle" (3910)', () => {
+    const t = { id: 'b1-m9', type: 'gelir', cat: 'Satış', party: 'ORN', date: '2026-10-01', due: '2026-11-01', amount: 100, kdv: 20, status: 'cek', paidDate: null } as const;
+    expect(kayitDurumu(t, BUGUN)).toEqual({ metin: 'Mahsup edildi', ton: 'tamam' });
+    expect(kayitDurumu({ ...t, id: 'b1-d4' }, BUGUN)).toEqual({ metin: 'Çek / senetle', ton: 'pasif' });
+    expect(kayitCsvSatirlari([t])[0]![9]).toBe('mahsup');
+    expect(kayitCsvSatirlari([{ ...t, id: 'b1-d4' }])[0]![9]).toBe('çek');
+  });
+
   it('CSV bütün kayıtları prototipin sütunlarıyla verir', () => {
     const { motor } = kur();
     const satirlar = kayitCsvSatirlari(motor.durum.tx);

@@ -4,7 +4,7 @@ import { finansiKur } from '../veri.ts';
 import { firmaGovdesi, firmaIlkDegerleri } from './FirmaFormu.tsx';
 import { ornekFirma } from './test-veri.ts';
 import type { FinansMotoru, Islem } from '../motor.ts';
-import { acikBakiye, cariOzet, ekstre, ekstreCsvSatirlari, faturaAnahtari, firmaTaraflari, notIcinGecmisVar, pasifOnKontrol } from './kurallar.ts';
+import { acikBakiye, cariOzet, ekstre, ekstreCsvSatirlari, faturaAnahtari, firmaTaraflari, mahsupKimligi, mahsupTarihleri, notIcinGecmisVar, pasifOnKontrol } from './kurallar.ts';
 
 const BUGUN = '2026-10-15';
 const kur = () => finansiKur(ornekHamVeri(), BUGUN);
@@ -66,6 +66,26 @@ describe('Firmalar: cari hesap', () => {
     expect(satis.map((r) => [r.desc, r.d, r.c, r.bal])).toEqual([['ORN-F-0001 · Satış', 12000, 0, 12000], ['Tahsilat', 0, 6000, 6000]]);
     expect(ekstre(motor, 'ORN Firma', 'gider').map((r) => [r.desc, r.d, r.c, r.bal])).toEqual([['ORN-A-0001 · Kargo', 2400, 0, 2400], ['Ödeme', 0, 2400, 0]]);
     expect([faturaAnahtari('b12-d3'), faturaAnahtari('b12-m4'), faturaAnahtari('b12'), faturaAnahtari('o5'), faturaAnahtari('x-d1')]).toEqual(['b12', 'b12', 'b12', 'o5', 'x-d1']);
+  });
+
+  // 3909: mahsupla kapanan kısım motorda 'cek' durumunda tarihsiz parçadır; ekstrede mahsup gününde alacak, bakiye düşer (CSV dahil).
+  it('mahsupla kapanan kısım mahsup gününde alacak; satış ve alış tarafında ayrı (3909)', () => {
+    const p = (id: string, type: Islem['type'], amount: number, status: Islem['status'], desc: string): Islem => ({
+      id, type, cat: type === 'gelir' ? 'Satış' : 'Kargo', party: 'ORN Firma', date: '2026-11-01', due: '2026-12-01', amount, kdv: 20, status, paidDate: null, desc,
+    });
+    const motor = { durum: { tx: [p('b1-m9', 'gelir', 2000, 'cek', 'ORN-F-0001'), p('b1', 'gelir', 8000, 'acik', 'ORN-F-0001'), p('b2-m9', 'gider', 2000, 'cek', 'ORN-A-0001')], cheques: [] } } as unknown as FinansMotoru;
+    const tarihler = mahsupTarihleri({ mahsuplar: [{ id: 9, tarih: '2026-11-20', iptal: false }, { id: 10, tarih: '2026-11-21', iptal: true }] } as never);
+    expect([...tarihler]).toEqual([[9, '2026-11-20']]);
+    const satis = ekstre(motor, 'ORN Firma', 'gelir', tarihler);
+    expect(satis.map((r) => [r.date, r.desc, r.d, r.c, r.bal])).toEqual([
+      ['2026-11-01', 'ORN-F-0001 · Satış', 12000, 0, 12000], ['2026-11-20', 'Mahsup (alış faturasıyla)', 0, 2400, 9600],
+    ]);
+    expect(ekstre(motor, 'ORN Firma', 'gider', tarihler).map((r) => [r.date, r.desc, r.c, r.bal])).toEqual([
+      ['2026-11-01', 'ORN-A-0001 · Kargo', 0, 2400], ['2026-11-20', 'Mahsup (satış faturasıyla)', 2400, 0],
+    ]);
+    expect(ekstreCsvSatirlari(satis).at(-1)).toEqual(['20.11.2026', 'Mahsup (alış faturasıyla)', null, 2400, 9600]);
+    expect(ekstre(motor, 'ORN Firma', 'gider').at(-1)!.date).toBe('2026-11-01');
+    expect([mahsupKimligi('b2-m9'), mahsupKimligi('b2-d9'), mahsupKimligi('b2')]).toEqual([9, null, null]);
   });
 
   // 3899: vadesi gelmemiş faturayı erken ödeyen yeni firmada not yazılmaz; vadesi geçmiş ödeme, gecikme ya da karşılıksız çekte yazılır.
