@@ -16,8 +16,8 @@ vi.mock('../../ortak/veri/yetki.ts', async (asil) => ({
 const parca = {
   malzeme: { no: 7, kod: 'ORN-PRC-1042', ad: 'Gövde flanşı' },
   operasyonlar: [
-    { opNo: 10, ad: 'Torna', fason: false, tezgah: null, ayarSuresiDk: null, birimSureDk: null, gercek: null, karakteristik: null, talimat: false, numunePlani: false },
-    { opNo: 20, ad: 'Freze', fason: false, tezgah: null, ayarSuresiDk: null, birimSureDk: null, gercek: null, karakteristik: null, talimat: false, numunePlani: false },
+    { opNo: 10, ad: 'Torna', fason: false, tezgah: null, ayarSuresiDk: null, birimSureDk: null, gercek: null, karakteristik: null, talimat: false, numunePlani: false, olusan: 0, kontrolEdilen: 0 },
+    { opNo: 20, ad: 'Freze', fason: false, tezgah: null, ayarSuresiDk: null, birimSureDk: null, gercek: null, karakteristik: null, talimat: false, numunePlani: false, olusan: 0, kontrolEdilen: 0 },
   ],
 } as unknown as ProsesParcaCevabi;
 

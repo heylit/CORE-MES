@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import { PROSES_HALKALARI } from '#paylasilan/sozlesme/proses.ts';
 import {
-  ayniRevizyon, cizimHalkasi, gecerliProgramlar, ilkParcaHalkasi, kontrolHalkasi, ncHalkalari, operasyonlar, planKarakteristigi, plansizOperasyonlar,
+  akisSayilari, ayniRevizyon, cizimHalkasi, gecerliProgramlar, ilkParcaHalkasi, kontrolHalkasi, ncHalkalari, operasyonlar, planKarakteristigi, plansizOperasyonlar,
   revizyonKoduGecerliMi, revizyonListesi, revizyonSec, rotaHalkasi, zincir,
 } from './kurallar.ts';
 
@@ -111,5 +111,25 @@ describe('proses: NC/CAM programı ve teknik resim revizyonu (3800)', () => {
     assert.equal(ncHalkalari([{ ad: 'P1', durum: 'dogrulandi', takimSayisi: 3, aparatSayisi: 1 }]).nc.durum, 'eksik', 'doğrulandı henüz onaylı değil');
     const t = ncHalkalari([{ ad: 'P1', durum: 'onayli', takimSayisi: 3, aparatSayisi: 1 }]);
     assert.deepEqual([t.nc.durum, t.takim.ozet, t.baglama.ozet], ['tamam', '3 takım satırı', '1 aparat satırı']);
+  });
+});
+
+describe('proses: akış şeması sayıları (3848-6)', () => {
+  test('op kimliği başına oluşturulan ve kontrol edilen; balon numarası resim içinde; aynı balon iki grupta bir kez; olmayan balon sayılmaz; kimliksiz op null', () => {
+    const s = akisSayilari([
+      { balonlar: [{ no: 1, olusturanOperasyonId: 101 }, { no: 2, olusturanOperasyonId: 101 }, { no: 3, olusturanOperasyonId: null }],
+        gruplar: [{ balonlar: [1, 2, 9], operasyonlar: [{ operasyonId: 102 }] }, { balonlar: [2, 3], operasyonlar: [{ operasyonId: 102 }, { operasyonId: 101 }] }] },
+      { balonlar: [{ no: 1, olusturanOperasyonId: 102 }], gruplar: [{ balonlar: [1], operasyonlar: [{ operasyonId: 102 }] }] },
+    ]);
+    assert.notEqual(s, null);
+    assert.deepEqual(Object.fromEntries(s ?? []), { 101: { olusan: 2, kontrolEdilen: 2 }, 102: { olusan: 1, kontrolEdilen: 4 } });
+    const adim = (opNo: number) => ({ opNo, ad: `Op ${String(opNo)}`, fason: false, tezgah: null, ayarSuresiDk: null, birimSureDk: null, gercek: null });
+    const o = operasyonlar([adim(10), adim(20), adim(30)], new Set(), new Map(), s, new Map([[10, 101], [20, 103]]));
+    assert.deepEqual(o.map((x) => [x.opNo, x.olusan, x.kontrolEdilen]), [[10, 2, 2], [20, 0, 0], [30, null, null]]);
+    assert.equal(akisSayilari([]), null, 'etkin resim yoksa sayı bilinmez');
+    const r = operasyonlar([adim(10)], new Set(), new Map(), akisSayilari([]), new Map([[10, 101]]));
+    assert.deepEqual(r.map((x) => [x.olusan, x.kontrolEdilen]), [[null, null]], 'resimsiz parçada 0 uydurulmaz');
+    const b = operasyonlar([adim(10)], new Set(), new Map(), akisSayilari([{ balonlar: [] }]), new Map([[10, 101]]));
+    assert.deepEqual(b.map((x) => [x.olusan, x.kontrolEdilen]), [[0, 0]], 'resim var, balon yok: gerçek 0');
   });
 });

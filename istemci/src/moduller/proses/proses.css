@@ -103,3 +103,20 @@
   .tc-proses-pf-zincir { grid-template-columns: minmax(0, 1fr); }
   .tc-proses-pf-puanli { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* 3848-6 akış şeması: operasyon kutuları alt alta, aralarında akış çizgisi; geniş ekranda da tek sütun (sıra okunur). */
+.tc-proses-akis { display: flex; flex-direction: column; align-items: stretch; gap: var(--b-5); margin: 0; padding: 0; list-style: none; max-width: calc(var(--b-6) * 14); }
+.tc-proses-akis-kutu { position: relative; display: flex; flex-direction: column; gap: var(--b-2); padding: var(--b-3); border: 1px solid var(--edge); border-radius: var(--yari-2); background: var(--panel2); min-width: 0; }
+.tc-proses-akis-kutu[data-fason] { border-style: dashed; background: transparent; }
+.tc-proses-akis-kutu + .tc-proses-akis-kutu::before {
+  content: ""; position: absolute; left: calc(var(--b-6) * 1); bottom: 100%; height: var(--b-5); border-left: var(--cizgi-kalin) solid var(--edge2);
+}
+.tc-proses-akis-baslik { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--b-1) var(--b-2); min-width: 0; }
+.tc-proses-akis-no { font-weight: 700; font-variant-numeric: tabular-nums; }
+.tc-proses-akis-ad { font-weight: 700; overflow-wrap: anywhere; }
+.tc-proses-akis-tezgah { display: flex; align-items: center; gap: var(--b-1); color: var(--muted); font-size: var(--yazi-s); overflow-wrap: anywhere; }
+.tc-proses-akis-sayilar { display: flex; flex-wrap: wrap; gap: var(--b-1) var(--b-4); margin: 0; font-size: var(--yazi-s); }
+.tc-proses-akis-sayilar > div { display: flex; gap: var(--b-1); }
+.tc-proses-akis-sayilar dt { color: var(--muted); }
+.tc-proses-akis-sayilar dd { margin: 0; font-weight: 700; font-variant-numeric: tabular-nums; }
+.tc-proses-akis-rozetler { display: flex; flex-wrap: wrap; gap: var(--b-1); }
