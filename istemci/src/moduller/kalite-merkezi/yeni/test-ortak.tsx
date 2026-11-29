@@ -3,6 +3,7 @@ import { act, render, screen } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter, Route, Routes, useLocation, useNavigate, type NavigateFunction } from 'react-router-dom';
 import type { KmMsaCevabi } from '#paylasilan/sozlesme/kalite-merkezi-msa.ts';
+import type { KmYeterlilikCevabi } from '#paylasilan/sozlesme/kalite-merkezi-yeterlilik.ts';
 import type { Islem } from '#paylasilan/islemler.ts';
 import type { Kullanici } from '#paylasilan/kullanici.ts';
 import type {
@@ -32,7 +33,7 @@ export interface Yazma { yol: string; govde: unknown }
 
 // `emirler` sahiplerden gelen iş emri ve siparişler (null: uç hata verir), `parcalar` Malzemeler kartları (592); `ret` verilen yol 403 döner (izinsiz deneme).
 // `studyo`: Resim ve modeller uçları; parça malzeme kartı numarasıyla, ölçüm ve numune üretim emri kimliğiyle; `ozetler` parça listesi.
-export interface StudyoVerisi { msa?: KmMsaCevabi; ozetler?: KmStudyoOzeti[]; parcalar?: Record<number, KmStudyoParcaCevabi>; olcumler?: Record<number, KmOlcum[]>; numuneler?: Record<number, KmNumune[]> }
+export interface StudyoVerisi { msa?: KmMsaCevabi; yeterlilik?: KmYeterlilikCevabi; ozetler?: KmStudyoOzeti[]; parcalar?: Record<number, KmStudyoParcaCevabi>; olcumler?: Record<number, KmOlcum[]>; numuneler?: Record<number, KmNumune[]> }
 export interface SunucuSecenegi { ret?: (yol: string) => boolean; cakisma?: (yol: string) => boolean; planGecmisi?: KmNumunePlaniGecmisiCevabi['kayitlar']; emirler?: KmEmirKaynagi[] | null; parcalar?: KmParcaKaynagi[]; studyo?: StudyoVerisi }
 
 const json = (durum: number, govde: unknown) => new Response(JSON.stringify(govde), { status: durum });
@@ -89,6 +90,7 @@ export function sunucuKur(k: TestKullanicisi, kayitlar: TestKayitlari = {}, sece
       const parcalar = (secenek.parcalar ?? []).filter((p) => (idler ? idler.includes(p.malzemeNo) : `${p.kod} ${p.ad ?? ''}`.toLocaleLowerCase('tr').includes(ara)));
       return json(200, { parcalar } satisfies KmParcaKaynaklariCevabi);
     }
+    if (yol.startsWith('/kalite-merkezi/yeterlilik?')) return json(200, secenek.studyo?.yeterlilik ?? { balonlar: [], esikler: { ppkEnAz: null, enAzOlcum: 25 } });
     if (yol.startsWith('/kalite-merkezi/msa?')) return json(200, secenek.studyo?.msa ?? { calismalar: [], esikler: { yeterli: 10, sinir: 30, ndcEnAz: 5 } });
     if (yol === '/kalite-merkezi/studyo/parcalar') return json(200, { parcalar: secenek.studyo?.ozetler ?? [] });
     const st = /^\/kalite-merkezi\/studyo\/(parcalar|emirler)\/(\d+)(?:\/(olcumler|numuneler))?$/.exec(yol);

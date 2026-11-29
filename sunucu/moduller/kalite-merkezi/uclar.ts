@@ -27,6 +27,8 @@ import {
   kmMsaCalismaCevabi, kmMsaCevabi, kmMsaGovdesi, kmMsaKaldirCevabi, kmMsaKaldirGovdesi, kmMsaParametresi, kmMsaSorgusu,
 } from '#paylasilan/sozlesme/kalite-merkezi-msa.ts';
 import * as msa from './msa/servis.ts';
+import { kmYeterlilikCevabi, kmYeterlilikSorgusu } from '#paylasilan/sozlesme/kalite-merkezi-yeterlilik.ts';
+import * as yeterlilik from './yeterlilik/servis.ts';
 
 // Uygulamanın yerel sunucu sözleşmesinin (sunucu.py: sync, doc, files, restore) TMI karşılığı. Okuma tek akıştan, yazma
 // kayıt başına; kural sunucudadır (değişiklik izi yalnız eklenir), kaydın içeriği uygulamanındır.
@@ -472,6 +474,15 @@ export const uclar: Uc[] = [
     govde: kmKarakteristiklerGovdesi,
     cevap: kmResimCevabi,
     isle: async ({ db, kullanici, parametre, govde }) => ({ resim: await studyo.karakteristikleriYaz(db, kullanici.id, parametre.resimId, govde) }),
+  }),
+  // 3848-5: proses yeterliliği tablosu için resmin balon başına sayısal ölçümleri; hesap istemcide (SPC kuralı), yazma yok.
+  uc({
+    yontem: 'GET',
+    yol: '/kalite-merkezi/yeterlilik',
+    yetki: 'kalite-merkezi.oku',
+    sorgu: kmYeterlilikSorgusu,
+    cevap: kmYeterlilikCevabi,
+    isle: ({ db, sorgu }) => yeterlilik.resimYeterliligi(db, sorgu.resimId),
   }),
   // 3848-4: MSA (GRR) çalışmaları resim başına okunur; kontrol planını yazan onay yetkisi yazar (yeni işlem yok).
   uc({

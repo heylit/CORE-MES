@@ -17,6 +17,15 @@ export const KALITE_MERKEZI_AYARLARI = {
     aciklama: 'Giriş kontrolü (GKK) kaydedilince verilen numara. {TUR} alanı hammaddede HM, yarı mamulde YM olur. Var olan numaralar değişmez. Sayaç ay ya da yıl kalıpta varsa o dönemde sıfırlanır.',
   },
   // 3848-4: MSA (GRR) değerlendirme eşikleri. Boş eşik çalışmayı değerlendirmez (durum gösterilmez); hesap yine görünür.
+  // 3848-5: proses yeterliliği (Cp/Cpk) tablosu. Boş Ppk eşiği "Eşik yok" yazar; hesap yine görünür.
+  'kalite-merkezi.yeterlilik-ppk-en-az': {
+    modul: 'kalite-merkezi', tur: 'sayi', varsayilan: null, enAz: 0, enCok: 10, ondalik: 2, baslik: 'Yeterlilik: en az Ppk',
+    aciklama: 'Proses yeterliliği tablosunda Ppk bu değerden azsa karakteristik yetersiz görünür. Boş bırakılırsa değerlendirilmez ("Eşik yok").',
+  },
+  'kalite-merkezi.yeterlilik-en-az-olcum': {
+    modul: 'kalite-merkezi', tur: 'sayi', varsayilan: 25, enAz: 2, enCok: 1000, ondalik: 0, baslik: 'Yeterlilik: en az ölçüm sayısı',
+    aciklama: 'Bundan az ölçümü olan karakteristik "Veri az" görünür, yeterlilik değerlendirilmez. Boş bırakılırsa en az sayı aranmaz.',
+  },
   'kalite-merkezi.msa-grr-yeterli': {
     modul: 'kalite-merkezi', tur: 'sayi', varsayilan: 10, enAz: 0, enCok: 100, ondalik: 1, baslik: 'MSA: %GRR yeterli sınırı',
     aciklama: '%GRR (tolerans varsa toleransa, yoksa toplam değişkenliğe göre) bu değerin altındaysa ölçüm sistemi yeterlidir. Boş bırakılırsa çalışmalar değerlendirilmez.',
