@@ -41,8 +41,11 @@ test.describe('yönetici', () => {
     await ac('/kalite-merkezi/resimler?parca=900001');
     // Genişte araç çubuğu sol panelde, telefonda Parça sekmesindedir.
     const panel = page.getByRole('button', { name: 'Yan panelleri göster' });
+    // 3913: isVisible() beklemez; sayfa çizilmeden bakılırsa g768'de düğme sonradan gelir ve sekme yolu boşa bekler. Önce ikisinden biri görünür.
+    const parcaSekmesi = page.getByRole('tab', { name: 'Parça', exact: true });
+    await expect(panel.or(parcaSekmesi).first()).toBeVisible();
     if (await panel.isVisible()) await panel.click();
-    else await page.getByRole('tab', { name: 'Parça', exact: true }).click();
+    else await parcaSekmesi.click();
     await page.getByRole('button', { name: 'Kontrol planı' }).click();
     const p = page.getByRole('dialog', { name: 'Kontrol planı' });
     await expect(p.getByText(/Aşama: Ön seri/)).toBeVisible();
