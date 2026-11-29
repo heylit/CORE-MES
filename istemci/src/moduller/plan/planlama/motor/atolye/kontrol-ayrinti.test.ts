@@ -32,3 +32,14 @@ describe('motorun bildirdiği neden ve kişi tezgâhı (2516-2)', () => {
     expect(K[1]).toEqual(['uyari', '2 iş kişi tezgâhında; canlı planın makine kuyruğuna yazılmaz']);
   });
 });
+
+describe('emir no ile yazılır (3891)', () => {
+  it('adım, öncül ve plandışı sipariş çıplak kimlik yerine emir no ile yazılır', () => {
+    const no = (id: string) => (id === 'S1' ? 'ORN-MM-00001-26-11-004' : id === 'S3' ? 'ORN-MM-00001-26-11-005' : id);
+    expect(yerlesmeyenAyrintisi(cx, ['S1.20'], ['S3'], { 'S1.20': { kod: 'oncul', oncul: 'S1.10' } }, no))
+      .toBe('ORN-MM-00001-26-11-004.20 (önceki adım ORN-MM-00001-26-11-004.10 yerleşmedi), ORN-MM-00001-26-11-005 (sipariş planda bitmedi)');
+  });
+  it('numarası bilinmeyen kimlik olduğu gibi kalır', () => {
+    expect(yerlesmeyenAyrintisi(cx, ['S2.10'], [], undefined, (x) => x)).toBe('S2.10 (kaynak ya da ufuk yetmedi)');
+  });
+});

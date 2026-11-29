@@ -290,4 +290,11 @@ describe('zaman tanısı yazısı', () => {
     expect(t('ayarci', 15, 8)).toBe('hazırlık 15 sa, ORN-Torna 1 tezgâhında ayarcı en çok 8 sa kesintisiz bulunuyor. Ayarcı atayın ya da hazırlık süresini kontrol edin.');
     expect(zamanTanisiYazisi({ alt: 'kisi', m: null, ad: null, gerek: null, mevcut: null, ufukGun: null })).toBe('uygun tezgâh için vardiyada çalışacak yetkin kişi yok. Vardiyaya yetkin kişi atayın.');
   });
+  it('kişi tezgâhı kişi diye anılır, tezgâh denmez (3890)', () => {
+    const k = (alt: Parameters<typeof zamanTanisiYazisi>[0]['alt'], ad: string | null = 'ORN-Operatör 1') => zamanTanisiYazisi({ alt, m: 'kisi-7', ad, gerek: null, mevcut: 0, ufukGun: 120 });
+    expect(k('vardiya')).toBe('ORN-Operatör 1 120 günlük planlama süresi içinde hiç vardiyada değil. Kişiye vardiya atayın.');
+    expect(k('ayarci')).toBe('ORN-Operatör 1 adlı kişinin vardiyalarında ayarcı yok. Vardiyaya ayarcı atayın.');
+    expect(k('vardiya', null)).toBe('uygun kişi 120 günlük planlama süresi içinde hiç vardiyada değil. Kişiye vardiya atayın.');
+    for (const alt of ['sure', 'dolu', 'vardiya', 'hazirlik', 'ayarci'] as const) expect(k(alt)).not.toMatch(/tezgâh(ı|ında|ının)\b/);
+  });
 });

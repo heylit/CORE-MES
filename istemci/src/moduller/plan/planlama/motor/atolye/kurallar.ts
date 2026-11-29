@@ -3,7 +3,7 @@ import type { CanliFarkiCevabi, TabanVeCanliCevabi } from '#paylasilan/sozlesme/
 import { tesisSaati } from '#paylasilan/tesis-zamani.ts';
 import type { PlanlamaCalismasi, PlanVerisi } from '../../tipler.ts';
 import { acikSaat, elleSayilari, saatOku, tabanMs, zamanTanisiYazisi, type Derleme, type FailNedeni, type OkunanPlan, type PlanIslemi } from '../kurallar.ts';
-import { emirKuyrugu, type EmirNo } from '../../ortak/emir-no.ts';
+import { emirKuyrugu, isAdi, type EmirNo } from '../../ortak/emir-no.ts';
 import { ufukGunu } from '../../ufuk-olcegi.ts';
 import { gunBaslayanlar, gunDonuk, gunNumarasi } from '../cizelge/kurallar.ts';
 
@@ -622,10 +622,12 @@ export function ekMesaiFarki(a: PlanCevabi, b: PlanCevabi | null): ['clock' | 'm
 // Yerleşmeyen adımın nedeni (B-2499-7): motor bildirdiyse onunki (failNeden, 2516-2); eski kayıtta ekranda bulunabilen: adayı olmayan
 // ve öncülü yerleşmeyen adım derlemeden bilinir, öteki durumda kaynak ya da ufuk yetmemiştir.
 const NEDEN_METNI: Readonly<Record<FailNedeni['kod'], string>> = { aday: 'uygun tezgâh ya da fasoncu yok', oncul: 'önceki adım yerleşmedi', zaman: 'kaynak ya da ufuk yetmedi' };
-export function yerlesmemeNedeni(cx: Pick<Derleme, 'byId'>, fail: readonly string[], id: string, neden?: Readonly<Record<string, FailNedeni>>): string {
+// 3891: adım ve sipariş kimliği kişiye emir no ile yazılır (2693 a); numarası bilinmeyen kimlik olduğu gibi kalır.
+const adimEmirNo = (cx: Pick<Derleme, 'byId'>, emirNo: EmirNo, id: string): string => isAdi(emirNo, id, cx.byId[id]?.job ?? id.split('.')[0] ?? id);
+export function yerlesmemeNedeni(cx: Pick<Derleme, 'byId'>, fail: readonly string[], id: string, neden?: Readonly<Record<string, FailNedeni>>, emirNo: EmirNo = (x) => x): string {
   const m = neden?.[id];
   if (m?.tani) return zamanTanisiYazisi(m.tani);
-  if (m) return m.kod === 'oncul' && m.oncul ? `önceki adım ${m.oncul} yerleşmedi` : NEDEN_METNI[m.kod];
+  if (m) return m.kod === 'oncul' && m.oncul ? `önceki adım ${adimEmirNo(cx, emirNo, m.oncul)} yerleşmedi` : NEDEN_METNI[m.kod];
   const a = cx.byId[id];
   if (!a) return 'adım derlenmedi';
   if (a.c.length === 0) return 'uygun tezgâh ya da fasoncu yok';
@@ -633,8 +635,13 @@ export function yerlesmemeNedeni(cx: Pick<Derleme, 'byId'>, fail: readonly strin
   return 'kaynak ya da ufuk yetmedi';
 }
 const AYRINTI_EN_COK = 5;
-export function yerlesmeyenAyrintisi(cx: Pick<Derleme, 'byId'>, fail: readonly string[], siparisler: readonly string[], neden?: Readonly<Record<string, FailNedeni>>): string {
-  const l = [...fail.map((id) => `${id} (${yerlesmemeNedeni(cx, fail, id, neden)})`), ...siparisler.map((s) => `${s} (sipariş planda bitmedi)`)];
+export function yerlesmeyenAyrintisi(
+  cx: Pick<Derleme, 'byId'>, fail: readonly string[], siparisler: readonly string[], neden?: Readonly<Record<string, FailNedeni>>, emirNo: EmirNo = (x) => x,
+): string {
+  const l = [
+    ...fail.map((id) => `${adimEmirNo(cx, emirNo, id)} (${yerlesmemeNedeni(cx, fail, id, neden, emirNo)})`),
+    ...siparisler.map((s) => `${emirNo(s)} (sipariş planda bitmedi)`),
+  ];
   return l.length > AYRINTI_EN_COK ? `${l.slice(0, AYRINTI_EN_COK).join(', ')} ve ${String(l.length - AYRINTI_EN_COK)} tane daha` : l.join(', ');
 }
 
