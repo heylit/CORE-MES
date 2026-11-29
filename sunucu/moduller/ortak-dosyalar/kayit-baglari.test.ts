@@ -230,4 +230,20 @@ describe('kayıt olayları klasör açar (kart 3288-2; gerçek PostgreSQL, gerç
     });
     assert.equal((await klasor('rfq-anlasma', r.id))?.ust_id, rk?.id);
   });
+
+  test('KB-7 (3829) Anlaşmalar\'ı olmayan taslak RFQ düzenlenmeden değerlendirmeye gönderilince klasörü alır', async () => {
+    const f = await firmaAc('musteri', `ORN-M97${sayac}`);
+    const r = (await tamam('/siparisler/rfq/ekle', {
+      firmaId: f.id, konu: 'ORN gönder', kalemler: [{ malzemeNo: null, tanim: 'ORN kalem', miktar: '2' }],
+    })).json<{ id: number; surum: number }>();
+    const an = await klasor('rfq-anlasma', r.id);
+    await o().sahip.sorgu('DELETE FROM ortak_dosyalar_yetki WHERE klasor_id = $1', [an?.id ?? 0]);
+    await o().sahip.sorgu('DELETE FROM ortak_dosyalar_klasor WHERE id = $1', [an?.id ?? 0]);
+    assert.equal(await klasor('rfq-anlasma', r.id), null);
+    await tamam(`/siparisler/rfq/${r.id}/degerlendirmeye-gonder`, { surum: r.surum });
+    const yeni = await o().vt.tek<{ ozel_yetki: boolean; ust_id: number }>(
+      "SELECT ozel_yetki, ust_id FROM ortak_dosyalar_klasor WHERE kaynak_tur = 'rfq-anlasma' AND kaynak_id = $1", [r.id],
+    );
+    assert.deepEqual([yeni?.ozel_yetki, yeni?.ust_id], [true, (await klasor('rfq', r.id))?.id]);
+  });
 });

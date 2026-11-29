@@ -161,6 +161,8 @@ async function gecisDenetle(db: Db, id: number, gecis: RfqGecisi): Promise<void>
 export async function rfqDegerlendirmeyeGonder(db: Db, kullanici: Kullanici, id: number, g: { surum: number }): Promise<RfqAyrintisi> {
   await gecisDenetle(db, id, 'gonder');
   await surumluYaz(db, id, () => sorgular.rfqDurumYaz(db, id, { beklenen: RFQ_GECIS_KAYNAKLARI.gonder, yeni: 'degerlendirmede', surum: g.surum, kisiId: kullanici.id }));
+  // Dilim 2b'den kalan, hiç düzenlenmemiş RFQ'nun klasörü "Anlaşmalar"ı yalnız bu olayla alır; gizli belge değerlendirmeden önce yüklenebilmeli.
+  await rfqDegistiBildir(db, { rfqId: id, kullanici });
   return rfqAyrintisi(db, id);
 }
 

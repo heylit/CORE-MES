@@ -1323,7 +1323,8 @@ export function rfqGuncelle(db: Db, id: number, a: RfqAlanlari, surum: number, k
 
 export function rfqIptalEt(db: Db, id: number, neden: string, surum: number, kisiId: number): Promise<{ id: number } | null> {
   return db.tek<{ id: number }>(
-    `UPDATE siparisler_rfq SET onceki_durum = durum, bekleme_notu = NULL, durum = 'iptal', iptal_nedeni = $2, guncelleyen_id = $3, guncelleme = now(),
+    `UPDATE siparisler_rfq SET onceki_durum = CASE WHEN durum = 'beklemede' THEN onceki_durum ELSE durum END,
+            bekleme_notu = NULL, durum = 'iptal', iptal_nedeni = $2, guncelleyen_id = $3, guncelleme = now(),
             surum = surum + 1
       WHERE id = $1 AND surum = $4 AND durum NOT IN ('iptal', 'no-go', 'teklife-dondu') RETURNING id`,
     [id, neden, kisiId, surum],

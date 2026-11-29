@@ -198,7 +198,7 @@ describe('siparisler satış RFQ ön teknik değerlendirme ve GO / NO-GO (3829 d
     assert.equal((await tamam(gonder(yonetici, `/siparisler/rfq/${e.id}/karar`, { karar: 'go', surum: e.surum }))).durum, 'go');
   });
 
-  test('bekletme notla aşamayı tutar, devam aynı aşamaya döner; taslak bekletilmez; bekleyen iptal edilince not boşalır', async () => {
+  test('bekletme notla aşamayı tutar, devam aynı aşamaya döner; taslak bekletilmez; bekleyen iptal edilince not boşalır, şerit bekletilen aşamada kalır', async () => {
     const r = await gonderilmis();
     assert.equal((await gonder(yonetici, `/siparisler/rfq/${r.id}/beklet`, { not: ' ', surum: r.surum })).statusCode, 400);
     const b = await tamam(gonder(yonetici, `/siparisler/rfq/${r.id}/beklet`, { not: 'Müşteriden yeni çizim bekleniyor', surum: r.surum }));
@@ -211,7 +211,7 @@ describe('siparisler satış RFQ ön teknik değerlendirme ve GO / NO-GO (3829 d
     const kb = await tamam(gonder(yonetici, `/siparisler/rfq/${k.id}/beklet`, { not: 'Fiyat onayı bekleniyor', surum: k.surum }));
     assert.equal(kb.oncekiDurum, 'karar-bekliyor');
     const i = await tamam(gonder(yonetici, `/siparisler/rfq/${k.id}/iptal`, { neden: 'Müşteri vazgeçti', surum: kb.surum }));
-    assert.deepEqual([i.durum, i.oncekiDurum, i.beklemeNotu], ['iptal', 'beklemede', null]);
+    assert.deepEqual([i.durum, i.oncekiDurum, i.beklemeNotu], ['iptal', 'karar-bekliyor', null]);
 
     const t = await rfqAc();
     assert.equal((await gonder(yonetici, `/siparisler/rfq/${t.id}/beklet`, { not: 'Deneme', surum: t.surum })).statusCode, 422);
