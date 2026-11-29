@@ -9,7 +9,7 @@ test.describe('fare', () => {
   test('ortak düğme ve işaret satırı yoğun; data-dokunmatik kök 44 px’e döner', async ({ page, ag, ac }, bilgi) => {
     test.skip(bilgi.project.name !== 'g1280', 'fare ölçüsü masaüstünde sınanır');
     await ac('/malzemeler');
-    const dugme = page.getByRole('button', { name: /^Excel/ });
+    const dugme = page.getByRole('button', { name: 'Dışa aktar' });
     const isaret = page.locator('.tc-isaret').first();
     await expect(dugme).toBeVisible();
     expect(await boy(dugme)).toBe(32);
@@ -48,7 +48,7 @@ test.describe('dokunmatik', () => {
   test('parmakla kullanılan cihazda ortak düğme ve işaret satırı 44 px kalır', async ({ page, ac }) => {
     await ac('/malzemeler');
     expect(await page.evaluate(() => matchMedia('(pointer: coarse)').matches)).toBe(true);
-    const dugme = page.getByRole('button', { name: /^Excel/ });
+    const dugme = page.getByRole('button', { name: 'Dışa aktar' });
     await expect(dugme).toBeVisible();
     expect(await boy(dugme)).toBeGreaterThanOrEqual(44);
   });

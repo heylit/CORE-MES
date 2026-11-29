@@ -2,8 +2,10 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Navigate, useNavigate, useSearchParams } from 'react-router-dom';
 import { ONAY_EYLEMI_PARAMETRESI } from '#paylasilan/sozlesme/eposta-sabitleri.ts';
 import {
-  Dugme, DurumKutusu, LOGO_DURUM_ADI, LogoRozetHucresi, Rozet, Simge, Tablo, useBildirim, useLogoRozetleri, type LogoRozetBilgisi, type Sutun,
+  csvHucresi, Dugme, DurumKutusu, GorunumSekmeleri, LOGO_DURUM_ADI, LogoRozetHucresi, Menu, Rozet, Simge, sutunSuzgeciUygula, Tablo, useBildirim,
+  useLogoRozetleri, type LogoRozetBilgisi, type Sutun,
 } from '../../../../ortak/arayuz/index.ts';
+import { duzenCoz, useTabloDuzeni } from '../../../../ortak/veri/tablo-tercihi.ts';
 import { kgFmt, perM2Fmt, perMFmt, YOK } from '../bicim.ts';
 import { useKucukResimler } from '../../../cizimler/disari.ts';
 import { resimliTur, SatirResmi, type KucukResimler } from '../ortak/ResimAlani.tsx';
@@ -27,7 +29,7 @@ import {
   karsilastirilabilir, metinListesi, secimiBuda, suzulmus, topluOnaylanabilir, type FiltreSecimi,
 } from './liste.ts';
 import { useKatalogLogoAramasi } from './LogoAramasi.tsx';
-import { OnayRozeti } from './paneller.tsx';
+import { onayAdi, OnayRozeti } from './paneller.tsx';
 import { QrPenceresi, SahaGorunumu } from './Saha.tsx';
 import { AktifSuzgecler } from './Suzgecler.tsx';
 import { UstSuzgecler } from './UstSuzgecler.tsx';
@@ -45,8 +47,29 @@ type AcikPencere =
 
 // 465/3: liste 50 satırlık sayfalarla kalır (eski ekranda tek liste).
 const SAYFA_BOYU = 50;
-// Bu genişliğin altında tablo kartlara döner (ortak Tablo uyarlanır); üstünde yatay kayar, Malzeme sütunu yerinde kalır.
-const TELEFON = '(max-width: 719px)';
+// 3881 b: katalog veri ızgarasıdır; telefonda da tablo kalır, Malzeme sütunu solda sabit, öteki sütunlar yana kayar.
+const IZGARA = 'malzeme-katalogu';
+// Gruplama seçenekleri sütun başlığı menüsünden de seçilir.
+const SUTUN_GRUBU: Readonly<Record<string, string>> = { tur: 'Yalnız türe göre grupla', aile: 'Tür ve kategoriye göre grupla' };
+type SutunSuzgeci = Readonly<Record<string, string>>;
+const BOS_SUZGEC: SutunSuzgeci = {};
+
+// Hazır görünümler yalnız süzgeci değiştirir; sütun düzeni ve gruplama kullanıcının kalır.
+const HAZIR_GORUNUMLER = [
+  { ad: 'Tümü', deger: { ara: '', sec: {}, sutunSuzgeci: {} } },
+  { ad: 'Onay bekleyen', deger: { ara: '', sec: { onay: ['onayda'] }, sutunSuzgeci: {} } },
+  { ad: 'Taslaklar', deger: { ara: '', sec: { onay: ['taslak'] }, sutunSuzgeci: {} } },
+] as const;
+
+// Süzgeç metni yalnız CSV değerinden gelir; hücre çizimine giden seçim, resim ve Logo durumu burada boştur.
+const BOS_SECIM: ReadonlySet<string> = new Set();
+const BOS_GIZLI: ReadonlySet<string> = new Set();
+const BOS_RESIMLER: KucukResimler = new Map();
+const BOS_LOGO = { durum: () => null, hata: false };
+
+const nesneMi = (d: unknown): d is Record<string, unknown> => typeof d === 'object' && d !== null && !Array.isArray(d);
+const metinKaydi = (d: unknown): d is Record<string, string> => nesneMi(d) && Object.values(d).every((v) => typeof v === 'string');
+const siralamaMi = (d: unknown): d is Siralama => nesneMi(d) && typeof d.alan === 'string' && (d.yon === 'artan' || d.yon === 'azalan');
 
 function agirlikAlti(x: KartKaydi, b: KuralBaglami): string {
   const g = x.g ?? {};
@@ -115,6 +138,7 @@ function sutunlar(
     },
     {
       anahtar: 'kalite', baslik: 'Kalite · sınıf', sirala: true,
+      csv: (k) => { const m = kaliteMetni(k.kayit, b); return m ? [m.kalite, m.sinif].filter(Boolean).join(' ') : ''; },
       hucre: (k) => {
         const m = kaliteMetni(k.kayit, b);
         return m ? <span className="tc-mk-deger">{m.kalite}<small className="tc-mk-alt" title={m.sinif}>{m.sinif}</small></span> : YOK;
@@ -122,6 +146,7 @@ function sutunlar(
     },
     {
       anahtar: 'form', baslik: 'Form · ölçü', sirala: true,
+      csv: (k) => { const m = formMetni(k.kayit, b); return m ? [m.form, m.olcu].filter(Boolean).join(' ') : ''; },
       hucre: (k) => {
         const m = formMetni(k.kayit, b);
         if (!m) return YOK;
@@ -130,6 +155,7 @@ function sutunlar(
     },
     {
       anahtar: 'agirlik', baslik: 'Birim ağırlık', hizala: 'sag', sirala: true,
+      csv: (k) => { const w = K.weight(k.kayit, b); return [w ? kgFmt(w.kg, b.birim) : '', agirlikAlti(k.kayit, b)].filter(Boolean).join(' '); },
       hucre: (k) => {
         const w = K.weight(k.kayit, b);
         return <span className="tc-mk-deger">{w ? kgFmt(w.kg, b.birim) : YOK}<small className="tc-mk-alt" title={agirlikAlti(k.kayit, b)}>{agirlikAlti(k.kayit, b)}</small></span>;
@@ -137,16 +163,18 @@ function sutunlar(
     },
     {
       anahtar: 'birim', baslik: 'Stok birimi', sirala: true,
+      csv: (k) => [K.finalBirim(k.kayit, b), k.kayit.com.ted].filter(Boolean).join(' '),
       hucre: (k) => <span className="tc-mk-deger">{K.finalBirim(k.kayit, b) || YOK}<small className="tc-mk-alt" title={k.kayit.com.ted ?? ''}>{k.kayit.com.ted ?? ''}</small></span>,
     },
-    { anahtar: 'onay', baslik: 'Onay', sirala: true, hucre: (k) => <OnayRozeti x={k.kayit} b={b} /> },
+    { anahtar: 'onay', baslik: 'Onay', sirala: true, csv: (k) => onayAdi(k.kayit, b), hucre: (k) => <OnayRozeti x={k.kayit} b={b} /> },
     {
-      anahtar: 'logo', baslik: 'Logo', kirilmaz: true,
+      anahtar: 'logo', baslik: 'Logo', kirilmaz: true, suzgecsiz: true,
       hucre: (k) => <LogoRozetHucresi bilgi={logo.durum(k.no)} hata={logo.hata} />,
       csv: (k) => { const d = logo.durum(k.no); return d ? LOGO_DURUM_ADI[d.durum] : ''; },
     },
     {
       anahtar: 'guncelleme', baslik: 'Güncelleme', hizala: 'sag', kirilmaz: true, sirala: true,
+      csv: (k) => (k.kayit.updatedAt ? new Date(k.kayit.updatedAt).toLocaleDateString('tr-TR') : ''),
       hucre: (k) => {
         const x = k.kayit;
         return (
@@ -175,18 +203,6 @@ function GrupSecimi({ kartlar, secili, sec, etiket }: { kartlar: readonly Katalo
   );
 }
 
-function useGenisEkran(): boolean {
-  const [genis, genisYaz] = useState(() => !(window.matchMedia?.(TELEFON).matches ?? false));
-  useEffect(() => {
-    const m = window.matchMedia?.(TELEFON);
-    if (!m) return undefined;
-    const dinle = () => genisYaz(!m.matches);
-    m.addEventListener('change', dinle);
-    return () => m.removeEventListener('change', dinle);
-  }, []);
-  return genis;
-}
-
 export function Katalog({ ortam, yetki, git }: EkranOzellikleri) {
   const kartlarSorgusu = useKartlar();
   const oturum = useOturum();
@@ -205,8 +221,10 @@ export function Katalog({ ortam, yetki, git }: EkranOzellikleri) {
   const [sutunlarAcik, sutunlarAcikYaz] = useState(false);
   const [gizliListe, gizliYaz] = useGizliSutunlar();
   const [siralama, siralamaYaz] = useState<Siralama | null>(donus?.siralama ?? null);
-  const genis = useGenisEkran();
   const gizli = useMemo(() => new Set(gizliListe), [gizliListe]);
+  const [suzgecAcik, suzgecAcikYaz] = useState(false);
+  const [sutunSuzgeci, sutunSuzgeciYaz] = useState<SutunSuzgeci>(BOS_SUZGEC);
+  const [duzen, duzenYaz] = useTabloDuzeni(IZGARA);
 
   const kisiId = oturum.data?.id ?? 0;
   const kisiAd = oturum.data?.ad ?? '';
@@ -215,7 +233,12 @@ export function Katalog({ ortam, yetki, git }: EkranOzellikleri) {
   const kayitlar = useMemo(() => kartlar.map((k) => k.kayit), [kartlar]);
   const b = useKuralBaglami({ ortam, kartlar, kisi, birim, yetki });
   const islem = useKartIslemleri(b);
-  const liste = useMemo(() => tabloSirasi(suzulmus(kartlar, ara, sec, b), b, gruplama, siralama), [kartlar, ara, sec, b, gruplama, siralama]);
+  const anaListe = useMemo(() => tabloSirasi(suzulmus(kartlar, ara, sec, b), b, gruplama, siralama), [kartlar, ara, sec, b, gruplama, siralama]);
+  // Sütun süzgeci bütün listeye uygulanır (sayfadan önce); metin sütunun CSV değeridir, sayfaya bağlı Logo sütunu süzülmez.
+  const liste = useMemo(() => {
+    const metinSutunlari = sutunlar(b, BOS_SECIM, () => undefined, BOS_RESIMLER, BOS_GIZLI, BOS_LOGO);
+    return sutunSuzgeciUygula(metinSutunlari, anaListe, sutunSuzgeci, (s, k) => String(csvHucresi(s, k) ?? ''));
+  }, [anaListe, sutunSuzgeci, b]);
   const sayilar = useMemo(() => grupSayilari(liste, b, gruplama), [liste, b, gruplama]);
   const logo = useKatalogLogoAramasi({ metin: ara, yazabilir: yetki.yaz, kartAc: (kimlik) => git.katalog(kimlik) });
   const sayfaSatirlari = useMemo(() => liste.slice((sayfa - 1) * SAYFA_BOYU, sayfa * SAYFA_BOYU), [liste, sayfa]);
@@ -232,7 +255,7 @@ export function Katalog({ ortam, yetki, git }: EkranOzellikleri) {
   useEffect(() => {
     if (ilkCizim.current) { ilkCizim.current = false; return; }
     sayfaYaz(1);
-  }, [ara, sec, gruplama, siralama]);
+  }, [ara, sec, gruplama, siralama, sutunSuzgeci]);
   // Üst baştaki "QR okut" katalogu `?qr=1` ile açar; pencere açılınca adres temizlenir.
   const qrIstendi = adres.get('qr') !== null;
   useEffect(() => {
@@ -282,8 +305,33 @@ export function Katalog({ ortam, yetki, git }: EkranOzellikleri) {
   if (kartlarSorgusu.isError) return <DurumKutusu durum="hata" yenile={() => void kartlarSorgusu.refetch()} />;
 
   const gorunenKayitlar = liste.map((k) => k.kayit);
-  const onaylanabilir = topluOnaylanabilir(secili, kartlar, b).length;
   const bosKatalog = kartlar.length === 0;
+  const suzgecDegistir = (a: string, v: string) => { sutunSuzgeciYaz((o) => ({ ...o, [a]: v })); };
+  const suzgecSatiri = (acik: boolean) => { suzgecAcikYaz(acik); if (!acik) sutunSuzgeciYaz(BOS_SUZGEC); };
+  // Kayıtlı görünüm: arama, süzgeçler, gruplama, sıralama, gizli sütunlar ve sütun düzeni.
+  const simdikiGorunum = () => ({ ara, sec, gruplama, siralama, sutunSuzgeci, gizli: gizliListe, duzen });
+  const gorunumUygula = (d: unknown) => {
+    if (!nesneMi(d)) return;
+    if (typeof d.ara === 'string') araYaz(d.ara);
+    if (nesneMi(d.sec)) secYaz(d.sec as FiltreSecimi);
+    if (gruplamaMi(d.gruplama)) gruplamaYaz(d.gruplama);
+    if (d.siralama === null || siralamaMi(d.siralama)) siralamaYaz(d.siralama);
+    if (metinKaydi(d.sutunSuzgeci)) { sutunSuzgeciYaz(d.sutunSuzgeci); if (Object.values(d.sutunSuzgeci).some((v) => v.trim())) suzgecAcikYaz(true); }
+    if (Array.isArray(d.gizli)) gizliYaz(d.gizli.filter((a): a is string => typeof a === 'string'));
+    if (nesneMi(d.duzen)) duzenYaz(duzenCoz(JSON.stringify(d.duzen)));
+  };
+  const aktarmaOgeleri = [
+    { anahtar: 'excel', baslik: 'Excel: şablon, dışa ve içe aktar', simge: 'grid' as const, sec: () => pencereYaz({ tur: 'excel' }) },
+    {
+      anahtar: 'csv', baslik: 'CSV dışa aktar', simge: 'download' as const, pasif: bosKatalog, pasifNedeni: 'Katalog boş',
+      sec: () => dosyaIndir('malzeme-katalogu.csv', katalogCsvMetni(gorunenKayitlar, b)),
+    },
+    {
+      anahtar: 'json', baslik: 'JSON dışa aktar', simge: 'download' as const, pasif: bosKatalog, pasifNedeni: 'Katalog boş',
+      sec: () => dosyaIndir('malzeme-katalogu.json', katalogJsonMetni(gorunenKayitlar, b)),
+    },
+  ];
+  const onaylanabilir = topluOnaylanabilir(secili, kartlar, b).length;
 
   const pencereler = (() => {
     if (!pencere) return null;
@@ -309,6 +357,9 @@ export function Katalog({ ortam, yetki, git }: EkranOzellikleri) {
 
   return (
     <div className="tc-mk">
+      {!bosKatalog && (
+        <GorunumSekmeleri etiket="Kayıtlı görünümler" tablo={IZGARA} hazir={HAZIR_GORUNUMLER} simdiki={simdikiGorunum} uygula={gorunumUygula} />
+      )}
       <div className="tc-mk-araclar">
         <input
           className="tc-alan-kutu tc-mk-ara" type="search" value={ara} onChange={(o) => araYaz(o.target.value)}
@@ -317,13 +368,13 @@ export function Katalog({ ortam, yetki, git }: EkranOzellikleri) {
         {logo.dugme}
         <span className="tc-mk-ara-bosluk" />
         <label className="tc-mk-grupla">
-          <span>Grupla</span>
+          <span className="tc-mk-dar-gizli">Grupla</span>
           <select className="tc-alan-kutu" value={gruplama} onChange={(o) => { if (gruplamaMi(o.target.value)) gruplamaYaz(o.target.value); }}>
             {GRUPLAMALAR.map((g) => <option key={g.deger} value={g.deger}>{g.ad}</option>)}
           </select>
         </label>
         <details className="tc-mk-sutunlar" open={sutunlarAcik} onToggle={(o) => sutunlarAcikYaz(o.currentTarget.open)}>
-          <summary><Simge ad="grid" boyut="k" />Sütunlar</summary>
+          <summary title="Sütunlar"><Simge ad="grid" boyut="k" /><span className="tc-mk-dar-gizli">Sütunlar</span></summary>
           {/* Kapalıyken kutular çizilmez: sayfadaki ilk işaret satırı süzgeçlerinki kalır (ortak yoğunluk ölçüsü). */}
           {sutunlarAcik && <fieldset>
             <legend className="tc-gizli-etiket">Görünen sütunlar</legend>
@@ -336,12 +387,16 @@ export function Katalog({ ortam, yetki, git }: EkranOzellikleri) {
                 <span>{s.baslik}</span>
               </label>
             ))}
+            <button type="button" className="tc-mk-bag" onClick={() => { duzenYaz(null); gizliYaz(['guncelleme']); }}>Sütun düzenini sıfırla</button>
           </fieldset>}
         </details>
+        {!bosKatalog && (
+          <Dugme simge="search" title="Süzgeç satırı" aria-pressed={suzgecAcik} onClick={() => suzgecSatiri(!suzgecAcik)}>
+            <span className="tc-mk-dar-gizli">Süzgeç satırı</span>
+          </Dugme>
+        )}
         <div className="tc-mk-aktarma">
-          <Dugme onClick={() => pencereYaz({ tur: 'excel' })}>Excel: şablon, dışa ve içe aktar</Dugme>
-          <Dugme disabled={bosKatalog} onClick={() => dosyaIndir('malzeme-katalogu.csv', katalogCsvMetni(gorunenKayitlar, b))}>CSV dışa aktar</Dugme>
-          <Dugme disabled={bosKatalog} onClick={() => dosyaIndir('malzeme-katalogu.json', katalogJsonMetni(gorunenKayitlar, b))}>JSON dışa aktar</Dugme>
+          <Menu etiket="Dışa aktar" ipucu="Dışa aktar" metin={<span className="tc-mk-dar-gizli">Dışa aktar</span>} simge="download" ogeler={aktarmaOgeleri} />
         </div>
       </div>
       {logo.serit}
@@ -370,7 +425,13 @@ export function Katalog({ ortam, yetki, git }: EkranOzellikleri) {
             <Tablo
               etiket="Malzeme kataloğu"
               sutunlar={sutunlar(b, secili, (k, acik) => secimDegistir([k], acik), resimler, gizli, logoRozet)}
-              kip={genis ? 'kaydir' : 'uyarlanir'}
+              kip="kaydir"
+              izgara={{
+                anahtar: IZGARA,
+                gizle: (a) => gizliYaz([...gizliListe.filter((g) => g !== a), a]),
+                grupla: { secenekler: SUTUN_GRUBU, sec: (a) => gruplamaYaz(a === 'tur' ? 'tur' : 'tur-kategori') },
+                suzgec: suzgecAcik ? { degerler: sutunSuzgeci, degistir: suzgecDegistir } : undefined,
+              }}
               siralama={siralama}
               siralamaDegistir={siralamaYaz}
               grup={gruplama === 'yok' ? undefined : {

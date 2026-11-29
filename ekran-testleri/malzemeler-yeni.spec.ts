@@ -129,7 +129,7 @@ test.describe('M2 katalog', () => {
     // Telefonda (480 altı) açıklama gizlidir (MLZ-7 a).
     const aciklama = page.getByText(/Her kayıt kodlu bir katalog kalemine dönüşür/);
     if ((page.viewportSize()?.width ?? 0) < 480) await expect(aciklama).toBeHidden(); else await expect(aciklama).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Excel: şablon, dışa ve içe aktar' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Dışa aktar' })).toBeVisible();
     await page.getByRole('searchbox', { name: 'Katalogda ara' }).fill('ORNEK Yuvarlak');
     await expect(page.getByText('ORNEK Yuvarlak çubuk Ø50').first()).toBeVisible();
     await tasmaz(page);
@@ -275,9 +275,10 @@ test.describe('M2 katalog', () => {
     await tasmaz(page);
   });
 
-  test('üst satırdaki düğmeyle CSV indirilir', async ({ page, ac }) => {
+  test('Dışa aktar menüsüyle CSV indirilir', async ({ page, ac }) => {
     await ac('/malzemeler');
-    const [indirme] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'CSV dışa aktar' }).click()]);
+    await page.getByRole('button', { name: 'Dışa aktar' }).click();
+    const [indirme] = await Promise.all([page.waitForEvent('download'), page.getByRole('menuitem', { name: 'CSV dışa aktar' }).click()]);
     expect(indirme.suggestedFilename()).toBe('malzeme-katalogu.csv');
   });
 });
@@ -359,12 +360,12 @@ for (const hesap of HESAPLAR) {
 
 // Hiza (1937): düzen ve akış değişmez; yalnız kayan, oynayan ve dağılan parçalar sınanır.
 test.describe('1937 hiza', () => {
-  test('katalog: aktarma düğmeleri birlikte sarar; kart görünümünde değer ve alt yazı başlığın karşısında tek parça', async ({ page, ac }) => {
+  // 3881 b: Excel, CSV ve JSON tek "Dışa aktar" menüsündedir; menü üç öğeyi de taşır.
+  test('katalog: dışa aktarma tek menüde; değer ve alt yazı hücrede tek parça', async ({ page, ac }) => {
     await ac('/malzemeler');
-    const ust = async (ad: string) => (await page.getByRole('button', { name: ad }).boundingBox())?.y ?? -1;
-    await expect(page.getByRole('button', { name: 'JSON dışa aktar' })).toBeVisible();
-    expect(await ust('JSON dışa aktar'), 'CSV ve JSON aynı satırda').toBe(await ust('CSV dışa aktar'));
-    if ((page.viewportSize()?.width ?? 0) >= 720) expect(await ust('JSON dışa aktar'), 'üç düğme aynı satırda').toBe(await ust('Excel: şablon, dışa ve içe aktar'));
+    await page.getByRole('button', { name: 'Dışa aktar' }).click();
+    await expect(page.getByRole('menuitem')).toHaveText(['Excel: şablon, dışa ve içe aktar', 'CSV dışa aktar', 'JSON dışa aktar']);
+    await page.keyboard.press('Escape');
     await expect(page.locator('.tc-mk-ana tbody tr[data-satir]').first()).toBeVisible();
     const satir = page.locator('.tc-mk-ana tbody tr[data-satir]').first();
     // 3275 a: ağırlık ve birim her satırda değer + alt yazıdır, hammaddede kalite ve form da; Güncelleme varsayılan gizlidir.

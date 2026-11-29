@@ -31,6 +31,12 @@
   .tc-mk-ara { flex-basis: 100%; }
   .tc-mk-ara-bosluk { display: none; }
   .tc-mk-aktarma { margin-left: 0; justify-content: flex-start; }
+  /* 3881: telefonda Grupla, Sütunlar, Süzgeç satırı ve Dışa aktar tek satırda; düğmeler yalnız simge, ad ekran okuyucuda ve ipucunda. */
+  .tc-mk-dar-gizli {
+    position: absolute; inline-size: var(--cizgi-ince); block-size: var(--cizgi-ince); overflow: hidden; clip-path: inset(50%); white-space: nowrap;
+  }
+  .tc-mk-grupla { flex: 1 1 0; min-width: 0; }
+  .tc-mk-grupla > select { min-width: 0; inline-size: 100%; }
 }
 
 .tc-mk-fasetler { display: grid; gap: var(--b-3); }
@@ -234,3 +240,16 @@
 .tc-mk-alt-not { margin: 0; font-size: var(--yazi-s); }
 .tc-mk-alt-form { display: grid; gap: var(--b-2); min-width: 0; }
 .tc-mk-alt-form-dugmeler { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--b-2); }
+/* 3881: telefonda da tablo. Malzeme hücresi kabın yarısından biraz fazlasını alır, en dar ekranda kod sığacak kadar genişler
+   (komşuya taşmaz): kod tam görünür, ad iki satıra kadar kırılır, tamamı ipucunda. */
+@media (max-width: 767px) {
+  .tc-mk-ana .tc-tablo-kap[data-kaydir] .tc-tablo :is(th, td).tc-tablo-sabit-sol[data-sutun="malzeme"] { inline-size: 55cqi; max-inline-size: none; }
+  .tc-mk-ana .tc-tablo-kap[data-kaydir] .tc-mk-malzeme { min-width: 0; max-width: none; }
+  /* Tür simgesi ya da küçük resim telefonda yer tutar; tür kodun önekinde ve şeritte zaten görünür. */
+  .tc-mk-ana .tc-tablo-kap[data-kaydir] .tc-mk-malzeme > .tc-mk-serit + * { display: none; }
+  .tc-mk-ana .tc-tablo-kap[data-kaydir] .tc-mk-kod-satir { flex-wrap: wrap; }
+  .tc-mk-ana .tc-tablo-kap[data-kaydir] .tc-mk-malzeme > div:last-child { min-width: min-content; }
+  .tc-mk-ana .tc-tablo-kap[data-kaydir] .tc-mk-ad {
+    display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; white-space: normal; overflow-wrap: anywhere;
+  }
+}
