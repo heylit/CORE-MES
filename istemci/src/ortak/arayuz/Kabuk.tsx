@@ -11,7 +11,7 @@ import { CerceveSayacBaglami, type CerceveSayacYazici } from '../rota/cerceve-sa
 import { IKINCI_MENU_TANIMLARI, acikIkinciMenu, menuMaddeleri, type IkinciMenu as IkinciMenuTanimi } from '../rota/ikinci-menu.ts';
 import { gecmisiSil, sonYerler, useGezinmeGecmisi } from '../rota/gezinme-gecmisi.ts';
 import { gorunenHizliIsler, type HizliIs } from '../rota/hizli-isler.ts';
-import { IS_AKISLARI, akistaMi, gorunenAkislar, type GorunenAkis, type IsAkisi } from '../rota/is-akislari.ts';
+import { IS_AKISLARI, gorunenAkislar, type GorunenAkis, type IsAkisi } from '../rota/is-akislari.ts';
 import { gorunenKomutlar, type Komut } from '../rota/komutlar.ts';
 import { rehberMaddeleri, sayfaRehberleri, type SayfaRehberi } from '../rota/rehber.ts';
 import { GENEL_KONULAR } from '../rota/rehber-genel.ts';
@@ -200,12 +200,11 @@ function AkisSayacOkuyucu({ uc, adimlar, yaz }: { uc: string; adimlar: readonly 
   return null;
 }
 
-// sira: iş akışı adımının sırası (3831); bağlantının önünde küçük numara olarak durur, erişilebilir ada da girer.
-function Baglanti({ sayfa, kapat, tam = sayfa.yol === '/', sira }: { sayfa: BaglantiSayfasi; kapat?: () => void; tam?: boolean; sira?: number }) {
+function Baglanti({ sayfa, kapat, tam = sayfa.yol === '/' }: { sayfa: BaglantiSayfasi; kapat?: () => void; tam?: boolean }) {
   const yeni = yeniEkranEslesmesi(useLocation().pathname);
   const yalnizKendiYolu = tam || (yeni !== null && sayfa.yol !== yeni.yol);
   const sayi = useContext(AnaMenuSayacBaglami).get(sayfa.yol) ?? 0;
-  const ad = sira === undefined ? sayfa.baslik : `${String(sira)}. ${sayfa.baslik}`;
+  const ad = sayfa.baslik;
   return (
     <NavLink
       to={sayfa.yol}
@@ -215,7 +214,6 @@ function Baglanti({ sayfa, kapat, tam = sayfa.yol === '/', sira }: { sayfa: Bagl
       title={ad}
       onClick={kapat}
     >
-      {sira !== undefined && <span className="tc-kabuk-akis-sira mono" aria-hidden="true">{sira}</span>}
       <Simge ad={sayfa.simge} />
       <span className="tc-kabuk-bag-metin">{sayfa.baslik}</span>
       {sayi > 0 && <span className="tc-kabuk-bag-sayi mono" aria-hidden="true">{rozetMetni(sayi)}</span>}
@@ -314,7 +312,7 @@ export function Kabuk({
   const grubuAcKapa = useCallback((grup: string, acik: boolean) => {
     grupSecimleriYaz((o) => new Map(o).set(grup, !acik));
   }, []);
-  // İş akışları (3831 a): modül gruplarının üstünde, işin sırasıyla. Dokunulmamış akış, açık sayfa onun bir adımıysa açık gelir.
+  // İş akışları yalnız Akış haritası'nda çizilir (3874); sayaçları kabuk okur, harita ve menü bağlantıları aynı sayıyı gösterir.
   const akislar = useMemo(
     () => gorunenAkislar(isAkislari, { sayfalar, menuler: ikinciMenuler, islemler }),
     [isAkislari, sayfalar, ikinciMenuler, islemler],
@@ -328,8 +326,6 @@ export function Kabuk({
     }
     return [...uclar.entries()];
   }, [akislar]);
-  const akisAcikMi = (g: GorunenAkis): boolean => grupSecimleri.get(`akis:${g.akis.anahtar}`) ?? akistaMi(g, konum.pathname);
-  const bekleyenVarMi = (g: GorunenAkis): boolean => g.adimlar.some((a) => (anaMenuSayilari.get(a.yol) ?? 0) > 0);
   // Geçici (308 d): yeni ekran satırları yalnız yöneticide, ayrı grupta; bağlamada kalkar.
   const yeniEkranlar = useMemo(() => yeniEkranBaglantilari(menudekiler, islemler), [menudekiler, islemler]);
   const olayGruplari = useMemo(
@@ -549,26 +545,8 @@ export function Kabuk({
               <span className="tc-kabuk-bag-metin">Menüyü düzenle</span>
             </button>
           )}
-          {akislar.length > 0 && <p className="tc-kabuk-grup-ad">İş akışları</p>}
+          {/* Akışlar menüde açılmaz, yalnız haritada durur (3874): menüde tek bağlantı kalır. */}
           {akislar.length > 0 && <Baglanti sayfa={AKIS_HARITASI} tam />}
-          {akislar.map((g) => {
-            const anahtar = `akis:${g.akis.anahtar}`;
-            const acik = akisAcikMi(g);
-            const bekleyen = !acik && bekleyenVarMi(g);
-            const ad = `${g.akis.ad} akışı`;
-            return (
-              <div className="tc-kabuk-grup tc-kabuk-acilir tc-kabuk-akis" key={anahtar} data-acik={acik ? '' : undefined}>
-                <button type="button" className="tc-kabuk-bag tc-kabuk-acilir-bas" aria-expanded={acik} aria-label={bekleyen ? `${ad}, bekleyen iş var` : ad} title={ad} onClick={() => grubuAcKapa(anahtar, acik)}>
-                  <span className="tc-kabuk-acilir-simge"><Simge ad={g.akis.simge} /></span>
-                  <span className="tc-kabuk-bag-metin">{ad}</span>
-                  {/* Kapalı akışta sayı toplanmaz (talep, emir, fatura ayrı birimdir); bekleyen iş olduğu yalnız noktayla görünür. */}
-                  {bekleyen && <span className="tc-kabuk-akis-nokta" aria-hidden="true" />}
-                  <span className="tc-kabuk-ac-ok"><Simge ad="chev-right" boyut="k" /></span>
-                </button>
-                {g.adimlar.map((a) => <Baglanti key={a.yol} sayfa={{ yol: a.yol, baslik: a.ad, simge: a.simge }} sira={a.sira} tam={a.tam} />)}
-              </div>
-            );
-          })}
           {gruplar.map((g, i) => {
             const acik = grupSecimleri.get(g.grup) ?? g.sayfalar.some((s) => konum.pathname === s.yol || konum.pathname.startsWith(`${s.yol}/`));
             return (
@@ -774,32 +752,6 @@ export function Kabuk({
               </button>
             )}
             {akislar.length > 0 && <Baglanti sayfa={AKIS_HARITASI} tam kapat={() => tumuYaz(false)} />}
-            {akislar.map((g) => {
-              const anahtar = `akis:${g.akis.anahtar}`;
-              const ad = `${g.akis.ad} akışı`;
-              // Telefonda yalnız açık sayfanın akışı (ya da kişinin açtığı) kutularla açıktır; öbürleri tek satır.
-              if (!akisAcikMi(g)) {
-                const bekleyen = bekleyenVarMi(g);
-                return (
-                  <button type="button" key={anahtar} className="tc-kabuk-bag tc-kabuk-akis-kapali" aria-expanded={false} aria-label={bekleyen ? `${ad}, bekleyen iş var` : ad} onClick={() => grubuAcKapa(anahtar, false)}>
-                    <Simge ad={g.akis.simge} />
-                    <span className="tc-kabuk-bag-metin">{ad}</span>
-                    {bekleyen && <span className="tc-kabuk-akis-nokta" aria-hidden="true" />}
-                    <span className="tc-kabuk-ac-ok"><Simge ad="chev-right" boyut="k" /></span>
-                  </button>
-                );
-              }
-              return (
-                <div className="tc-kabuk-grup tc-kabuk-tum-izgara tc-kabuk-akis" role="group" aria-label={ad} key={anahtar}>
-                  {/* Açık akış da düğmedir: telefonda başka menü yok, kişi açtığını buradan kapatır. */}
-                  <button type="button" className="tc-kabuk-grup-ad tc-kabuk-akis-acik-bas" aria-expanded={true} onClick={() => grubuAcKapa(anahtar, true)}>
-                    <span>{ad}</span>
-                    <span className="tc-kabuk-ac-ok"><Simge ad="chev-right" boyut="k" /></span>
-                  </button>
-                  {g.adimlar.map((a) => <Baglanti key={a.yol} sayfa={{ yol: a.yol, baslik: a.ad, simge: a.simge }} sira={a.sira} tam={a.tam} kapat={() => tumuYaz(false)} />)}
-                </div>
-              );
-            })}
             {sikKullanilanlar.length > 0 && (
               <div className="tc-kabuk-grup tc-kabuk-tum-izgara" role="group" aria-label="Sık kullanılanlar">
                 <p className="tc-kabuk-grup-ad">Sık kullanılanlar</p>

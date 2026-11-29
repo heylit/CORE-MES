@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { IKINCI_MENULER, SAYFALAR, menudeGorunur } from '#paylasilan/sayfalar.ts';
 import { IKINCI_MENU_TANIMLARI, menuMaddeleri } from './ikinci-menu.ts';
 import { SIMGELER } from '../tasarim/simgeler.ts';
-import { IS_AKISLARI, akistaMi, gorunenAkislar, type IsAkisi } from './is-akislari.ts';
+import { IS_AKISLARI, gorunenAkislar, type IsAkisi } from './is-akislari.ts';
 import { maddeyiBul } from './hizli-isler.ts';
 
 const AKIS: IsAkisi = { anahtar: 'tedarik', ad: 'Tedarik', simge: 'download', adimlar: [
@@ -64,11 +64,5 @@ describe('gorunenAkislar', () => {
     expect(gorunenAkislar([AKIS], { sayfalar: [{ yol: '/satin-alma' }], menuler: MENU, islemler: ['satin-alma.oku'] })).toEqual([]);
     expect(gorunenAkislar([AKIS], { sayfalar: [{ yol: '/stok', menudeGizli: true }, { yol: '/satin-alma' }], menuler: MENU, islemler: HEPSI })[0]?.adimlar.map((a) => a.ad))
       .toEqual(['Talep', 'Onay']);
-  });
-
-  it('adres bir adimdaysa ya da altindaysa akis acik sayilir', () => {
-    const [g] = gorunenAkislar([AKIS], { sayfalar: SAYFA, menuler: MENU, islemler: HEPSI });
-    expect(g && akistaMi(g, '/stok/mal-kabul/12')).toBe(true);
-    expect(g && akistaMi(g, '/satin-alma/siparisler')).toBe(false);
   });
 });
