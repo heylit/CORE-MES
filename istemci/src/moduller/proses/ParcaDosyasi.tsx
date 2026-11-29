@@ -12,6 +12,7 @@ import { api } from '../../ortak/veri/api.ts';
 import { tekrarKorumaliGonder } from '../../ortak/veri/istek-kimligi.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { eskiGovdesi } from './NcFormu.tsx';
+import { AkisSekmesi } from './AkisSekmesi.tsx';
 import { NcSekmesi } from './NcSekmesi.tsx';
 import { PfmeaSekmesi } from './PfmeaSekmesi.tsx';
 import { dk } from './nc.ts';
@@ -64,7 +65,7 @@ const SUTUNLAR: Sutun<ProsesOperasyonu>[] = [
   { anahtar: 'numune', baslik: 'Numune planı', hucre: (o) => (o.fason ? '—' : var_(o.numunePlani)) },
 ];
 
-type SekmeAnahtari = 'ozet' | 'operasyonlar' | 'nc' | 'pfmea';
+type SekmeAnahtari = 'ozet' | 'operasyonlar' | 'akis' | 'nc' | 'pfmea';
 
 const REV_DURUM: Record<ProsesRevizyonu['durum'], string> = { yururlukte: 'yürürlükte', yayinda: 'yayında', eski: 'eski' };
 
@@ -124,6 +125,7 @@ function Dosya({ veri, sekme, sekmeYaz, revSec, eskiYap }: DosyaOzellikleri) {
       <Sekmeler etiket="Parça dosyası bölümleri" secili={sekme} sec={sekmeYaz} sekmeler={[
         { anahtar: 'ozet', baslik: 'Özet', simge: 'list' },
         { anahtar: 'operasyonlar', baslik: 'Operasyonlar', simge: 'route' },
+        { anahtar: 'akis', baslik: 'Akış', simge: 'layers' },
         { anahtar: 'nc', baslik: 'NC/CAM', simge: 'file' },
         { anahtar: 'pfmea', baslik: 'PFMEA', simge: 'alert' },
       ]} />
@@ -132,6 +134,7 @@ function Dosya({ veri, sekme, sekmeYaz, revSec, eskiYap }: DosyaOzellikleri) {
         <Tablo etiket="Operasyonlar" sutunlar={SUTUNLAR} satirlar={veri.operasyonlar} satirAnahtari={(o) => o.opNo}
           bosMesaj="Yürürlükte rota yok." />
       )}
+      {sekme === 'akis' && <AkisSekmesi veri={veri} />}
       {sekme === 'nc' && <NcSekmesi veri={veri} eskiYap={eskiYap} />}
       {sekme === 'pfmea' && <PfmeaSekmesi parca={veri} />}
     </>

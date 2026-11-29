@@ -20,9 +20,9 @@ const CEVAP = {
     halka('ilk-parca', 'eksik', '1/2 açık emirde karar yok', 'Kalite Merkezi', '/kalite-merkezi'),
   ],
   operasyonlar: [
-    { opNo: 10, ad: 'Torna ön işleme', fason: false, tezgah: 'ORN-T01', ayarSuresiDk: '30.00', birimSureDk: '6.5000', gercek: { ortancaDk: '7.2000', n: 4 }, karakteristik: 8, talimat: true, numunePlani: true },
-    { opNo: 20, ad: 'Isıl işlem', fason: true, tezgah: null, ayarSuresiDk: null, birimSureDk: null, gercek: null, karakteristik: null, talimat: false, numunePlani: false },
-    { opNo: 30, ad: 'Freze son işleme', fason: false, tezgah: 'ORN-F02', ayarSuresiDk: '45.00', birimSureDk: '11.0000', gercek: null, karakteristik: null, talimat: false, numunePlani: false },
+    { opNo: 10, ad: 'Torna ön işleme', fason: false, tezgah: 'ORN-T01', ayarSuresiDk: '30.00', birimSureDk: '6.5000', gercek: { ortancaDk: '7.2000', n: 4 }, karakteristik: 8, talimat: true, numunePlani: true, olusan: 5, kontrolEdilen: 6 },
+    { opNo: 20, ad: 'Isıl işlem', fason: true, tezgah: null, ayarSuresiDk: null, birimSureDk: null, gercek: null, karakteristik: null, talimat: false, numunePlani: false, olusan: 0, kontrolEdilen: 0 },
+    { opNo: 30, ad: 'Freze son işleme', fason: false, tezgah: 'ORN-F02', ayarSuresiDk: '45.00', birimSureDk: '11.0000', gercek: null, karakteristik: null, talimat: false, numunePlani: false, olusan: 3, kontrolEdilen: 2 },
   ],
   revizyonlar: [{ kod: 'C', durum: 'yururlukte' }, { kod: 'B', durum: 'eski' }, { kod: 'A', durum: 'eski' }],
   seciliRevizyon: 'C',
@@ -71,6 +71,23 @@ test('adresteki parçanın proses dosyası açılır: başlıkta parça kodu, se
   await page.screenshot({ path: bilgi.outputPath('proses-parca-dosyasi.png'), fullPage: true });
   expect(ag.hatalar).toEqual([]);
   expect(ag.yazmalar, 'dosya yalnız okur').toEqual([]);
+});
+
+// 3848-6: akış şeması sekmesi operasyonları sırayla kutu kutu gösterir; fason kutusu tezgahsızdır; salt okuma.
+test('Akış sekmesi: operasyon kutuları sırayla, tezgah ya da fason, oluşturulan ve kontrol edilen sayısı; yatay taşma yok', async ({ page, ag, ac }, bilgi) => {
+  await page.route('**/api/proses/parca?*', (r) => r.fulfill({ json: CEVAP }));
+  await ac('/proses?malzemeNo=1');
+  await page.getByRole('tab', { name: /Akış/ }).click();
+  const akis = page.getByRole('list', { name: 'Proses akış şeması' });
+  await expect(akis.getByRole('listitem')).toHaveCount(3);
+  await expect(akis.getByRole('listitem').nth(0)).toContainText('ORN-T01');
+  await expect(akis.getByRole('listitem').nth(1)).toContainText('Fason');
+  await expect(akis.getByRole('listitem').nth(2)).toContainText('Numune planı yok');
+  expect((await tasmaOlc(page)).belge, 'yatay taşma').toBeLessThanOrEqual(0);
+  expect(await kesilenBasliklar(page)).toEqual([]);
+  await page.screenshot({ path: bilgi.outputPath('proses-akis.png'), fullPage: true });
+  expect(ag.hatalar).toEqual([]);
+  expect(ag.yazmalar, 'akış yalnız okur').toEqual([]);
 });
 
 test('parça seçilmemişken seçim ister ve sunucuya gitmez', async ({ page, ac }) => {

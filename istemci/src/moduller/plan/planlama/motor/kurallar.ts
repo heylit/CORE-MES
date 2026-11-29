@@ -52,22 +52,28 @@ export interface ZamanTanisi { alt: (typeof ZAMAN_ALTLARI)[number]; m: string | 
 export interface FailNedeni { kod: 'aday' | 'oncul' | 'zaman'; oncul?: string; tani?: ZamanTanisi; ufukDisi?: true }
 // 3457: motor 'zaman' nedenini ölçtüyse kişiye ne olduğunu, sayısıyla nedenini ve ne yapacağını yazar (kod ve teknik ad yazılmaz).
 // Sayı bilinmiyorsa cümle sayısız kurulur; tezgâhın adı yoksa "uygun tezgâh" yazılır.
+const KISI_TEZGAHI_ONEKI = 'kisi-';
 const sa = (x: number): string => `${(Math.round(x * 10) / 10).toLocaleString('tr-TR')} sa`;
 export const NEDEN_OLCULEMEDI_YAZISI = 'nedeni ölçülemedi; Reçete ve Rota > Planlanabilirlik sayfasında adımın kontrollerine bakın.';
 // Tanının iki parçası: neden (ne oldu, sayısıyla) ve öneri (ne yapmalı). Kokpit'in Engeller paneli ikisini ayrı satırda yazar; plan
 // satırları ikisini tek cümlede okur (zamanTanisiYazisi). Neden küçük harfle başlar, sonunda nokta yoktur.
 export function zamanTanisiParcalari(t: ZamanTanisi): { neden: string; oneri: string } {
-  const ad = t.ad ?? t.m, tz = ad === null ? 'uygun tezgâh' : `${ad} tezgâhı`, tzda = ad === null ? 'uygun tezgâhta' : `${ad} tezgâhında`;
+  // Kişi tezgâhı (motorda 'kisi-<id>', 1888 b) bir kişidir: cümle onu tezgâh diye anmaz.
+  const kisi = t.m?.startsWith(KISI_TEZGAHI_ONEKI) === true;
+  const ad = t.ad ?? t.m;
+  const tz = kisi ? (t.ad ?? 'uygun kişi') : ad === null ? 'uygun tezgâh' : `${ad} tezgâhı`;
+  const tzda = kisi ? `${t.ad ?? 'uygun kişi'} için` : ad === null ? 'uygun tezgâhta' : `${ad} tezgâhında`;
+  const tzin = kisi ? (t.ad === null ? 'uygun kişinin' : `${t.ad} adlı kişinin`) : ad === null ? 'uygun tezgâhın' : `${ad} tezgâhının`;
   const ufuk = t.ufukGun === null ? 'planlama süresi' : `${String(t.ufukGun)} günlük planlama süresi`;
   const g = t.gerek, v = t.mevcut;
   switch (t.alt) {
     case 'sure': return { neden: g !== null && v !== null ? `iş ${sa(g)} sürüyor, ${tz} ${ufuk} içinde yalnız ${sa(v)} çalışıyor` : `iş ${tzda} ${ufuk} içine sığmıyor`, oneri: 'Çevrim süresini kontrol edin, başka tezgâh ekleyin ya da vardiyayı artırın.' };
     case 'dolu': return { neden: `${tz} dolu${g !== null && v !== null ? `: iş ${sa(g)} istiyor, ${ufuk} içinde boş ${sa(v)} kaldı` : ''}`, oneri: 'Başka tezgâh ekleyin, ek mesai açın ya da siparişe öncelik verin.' };
-    case 'vardiya': return { neden: `${tz} ${ufuk} içinde hiç vardiyada değil`, oneri: 'Tezgâha vardiya atayın.' };
+    case 'vardiya': return { neden: `${tz} ${ufuk} içinde hiç vardiyada değil`, oneri: kisi ? 'Kişiye vardiya atayın.' : 'Tezgâha vardiya atayın.' };
     case 'kisi': return { neden: `${tz} için vardiyada çalışacak yetkin kişi yok`, oneri: 'Vardiyaya yetkin kişi atayın.' };
     case 'hazirlik': return { neden: `${g !== null && v !== null ? `hazırlık ${sa(g)}, ${tz} en çok ${sa(v)} kesintisiz çalışıyor` : `hazırlık ${tzda} kesintisiz çalışma süresine sığmıyor`}; hazırlık bölünmez`, oneri: 'Hazırlık süresini kontrol edin ya da vardiyayı uzatın.' };
     case 'ayarci': return v === 0
-      ? { neden: `${ad === null ? 'uygun tezgâhın' : `${ad} tezgâhının`} vardiyalarında ayarcı yok`, oneri: 'Vardiyaya ayarcı atayın.' }
+      ? { neden: `${tzin} vardiyalarında ayarcı yok`, oneri: 'Vardiyaya ayarcı atayın.' }
       : { neden: g !== null && v !== null ? `hazırlık ${sa(g)}, ${tzda} ayarcı en çok ${sa(v)} kesintisiz bulunuyor` : `hazırlık ${tzda} ayarcının bulunduğu süreye sığmıyor`, oneri: 'Ayarcı atayın ya da hazırlık süresini kontrol edin.' };
     case 'malzeme': return { neden: `malzemesi ${ufuk} içinde karşılanmıyor (stok ve sipariş yetmiyor)`, oneri: 'Satın alma talebi açın.' };
     case 'bilinmiyor': return { neden: 'nedeni ölçülemedi', oneri: 'Reçete ve Rota > Planlanabilirlik sayfasında adımın kontrollerine bakın.' };

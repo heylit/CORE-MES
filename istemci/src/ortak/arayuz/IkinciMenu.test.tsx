@@ -370,7 +370,7 @@ describe('Kabuk: ana menü sayısı', () => {
     expect(anaMenuSayisi()).toBeNull();
   });
 
-  describe('is akislari (3831 a)', () => {
+  describe('is akislari (3831 a, 3874)', () => {
     const AKIS: IsAkisi = { anahtar: 'ornek', ad: 'Örnek', simge: 'play', adimlar: [
       { yol: '/stok/is', ad: 'İş', simge: 'box', sayac: 'is' },
       { yol: '/stok/tur', ad: 'Tür', simge: 'grid' },
@@ -383,33 +383,18 @@ describe('Kabuk: ana menü sayısı', () => {
     );
     const anaMenu = () => within(screen.getByRole('navigation', { name: 'Ana menü' }));
 
-    it('acik sayfa bir adimdaysa akis acik gelir; adimlar sirali, sayi yalniz sayacli adimda', async () => {
+    it('menude akis grubu ve adimi yoktur, yalniz harita baglantisi vardir (3874); acik sayfa adim olsa da', () => {
       sayacSunucusu(sayilar({ is: 4 }));
       akisCiz('/stok/tur');
-      expect(anaMenu().getByRole('button', { name: 'Örnek akışı' }).getAttribute('aria-expanded')).toBe('true');
-      await waitFor(() => expect(anaMenu().getByRole('link', { name: '1. İş, 4 bekleyen' }).getAttribute('href')).toBe('/stok/is'));
-      expect(anaMenu().getByRole('link', { name: '2. Tür' }).getAttribute('href')).toBe('/stok/tur');
-      expect(anaMenu().getByRole('link', { name: '3. Ayar' })).toBeTruthy();
-    });
-
-    it('kapali akista sayi toplanmaz; bekleyen is varsa yalniz isaret; acilinca adimlar gorunur', async () => {
-      sayacSunucusu(sayilar({ is: 4 }));
-      akisCiz('/');
-      const bas = await waitFor(() => anaMenu().getByRole('button', { name: 'Örnek akışı, bekleyen iş var' }));
-      expect(bas.getAttribute('aria-expanded')).toBe('false');
-      expect(bas.textContent).not.toContain('4');
-      fireEvent.click(bas);
-      expect(anaMenu().getByRole('button', { name: 'Örnek akışı' }).getAttribute('aria-expanded')).toBe('true');
-    });
-
-    it('maddesi kapali adim duser ve sira yeniden verilir; tek adim kalirsa akis hic cizilmez', () => {
-      sayacSunucusu(sayilar({}));
-      const { unmount } = akisCiz('/stok/tur', ['ornek.oku', 'ornek.tanim']);
-      expect(anaMenu().getByRole('link', { name: '2. Tür' })).toBeTruthy();
-      expect(anaMenu().queryByRole('link', { name: /Ayar$/ })).toBeNull();
-      unmount();
-      akisCiz('/', ['ornek.oku']);
+      expect(anaMenu().getByRole('link', { name: 'Akış haritası' }).getAttribute('href')).toBe('/is-akisi');
       expect(anaMenu().queryByRole('button', { name: /Örnek akışı/ })).toBeNull();
+      expect(anaMenu().queryByRole('link', { name: /^\d+\. / })).toBeNull();
+    });
+
+    it('acik adimi ikiden az kalan akis haritaya da baglantiya da girmez', () => {
+      sayacSunucusu(sayilar({}));
+      akisCiz('/', ['ornek.oku']);
+      expect(anaMenu().queryByRole('link', { name: 'Akış haritası' })).toBeNull();
     });
 
     it('akis haritasi menudeki ayni adimlari ve sayilari cizer; 99 ustu rozet 99+ yazar, tam sayi adda kalir', async () => {
@@ -426,7 +411,6 @@ describe('Kabuk: ana menü sayısı', () => {
       expect(is.getAttribute('href')).toBe('/stok/is');
       expect(is.textContent).toContain('99+');
       expect(harita.getByRole('link', { name: '3. Ayar' }).getAttribute('href')).toBe('/stok/ayar');
-      expect(anaMenu().getByRole('link', { name: '1. İş, 130 bekleyen' }).textContent).toContain('99+');
     });
 
     it('akisi olmayan kisiye harita bos durum yazar, menude harita baglantisi yoktur', () => {
@@ -440,16 +424,14 @@ describe('Kabuk: ana menü sayısı', () => {
       expect(anaMenu().queryByRole('link', { name: 'Akış haritası' })).toBeNull();
     });
 
-    it('telefonda Tumu icinde acik akis da dugmedir; dokununca kapanir', () => {
+    it('telefonda Tumu icinde de akis grubu yoktur, harita baglantisi vardir', () => {
       sayacSunucusu(sayilar({}));
       akisCiz('/stok/tur');
       fireEvent.click(screen.getByRole('button', { name: 'Tümü' }));
       const pencere = within(screen.getByRole('dialog', { name: 'Tüm sayfalar' }));
-      const bas = pencere.getByRole('button', { name: 'Örnek akışı' });
-      expect(bas.getAttribute('aria-expanded')).toBe('true');
-      fireEvent.click(bas);
-      expect(pencere.getByRole('button', { name: 'Örnek akışı' }).getAttribute('aria-expanded')).toBe('false');
-      expect(pencere.queryByRole('link', { name: '2. Tür' })).toBeNull();
+      expect(pencere.getByRole('link', { name: 'Akış haritası' }).getAttribute('href')).toBe('/is-akisi');
+      expect(pencere.queryByRole('button', { name: /Örnek akışı/ })).toBeNull();
+      expect(pencere.queryByRole('link', { name: /^\d+\. / })).toBeNull();
     });
   });
 });

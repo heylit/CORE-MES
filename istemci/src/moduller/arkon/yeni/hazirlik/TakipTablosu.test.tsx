@@ -149,6 +149,7 @@ describe('3111 Hazırlık takip tablosu', () => {
     const satir = t.querySelector('[data-paket="tmi-ie-P1"]')!;
     expect(within(satir as HTMLElement).getByText('ORN Kişi')).toBeTruthy();
     expect(within(satir as HTMLElement).getByText('Karar bekliyor')).toBeTruthy();
+    expect(within(t).getByText(/Termin 01\.12\.2026/)).toBeTruthy();
     expect(within(t).queryByRole('columnheader', { name: /Plan başlangıcı/ })).toBeNull();
     const ozet = screen.getByText(/^Sütunlar/).closest('summary')!;
     await waitFor(() => { expect(ozet.textContent).toMatch(/\d+ sütunda sorun/); }, { timeout: 10000 });

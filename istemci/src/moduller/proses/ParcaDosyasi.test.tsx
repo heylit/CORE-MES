@@ -28,8 +28,8 @@ const cevap: ProsesParcaCevabi = {
     { anahtar: 'ilk-parca', durum: 'gerekmez', ozet: 'Açık emir yok', sahip: 'Kalite Merkezi', yol: '/kalite-merkezi' },
   ],
   operasyonlar: [
-    { opNo: 10, ad: 'Torna', fason: false, tezgah: 'ORN-T1', ayarSuresiDk: '30.00', birimSureDk: '6.5000', gercek: { ortancaDk: '7.2', n: 4 }, karakteristik: 3, talimat: true, numunePlani: true },
-    { opNo: 20, ad: 'Freze', fason: false, tezgah: null, ayarSuresiDk: null, birimSureDk: '11.0000', gercek: null, karakteristik: null, talimat: false, numunePlani: false },
+    { opNo: 10, ad: 'Torna', fason: false, tezgah: 'ORN-T1', ayarSuresiDk: '30.00', birimSureDk: '6.5000', gercek: { ortancaDk: '7.2', n: 4 }, karakteristik: 3, talimat: true, numunePlani: true, olusan: 3, kontrolEdilen: 2 },
+    { opNo: 20, ad: 'Freze', fason: false, tezgah: null, ayarSuresiDk: null, birimSureDk: '11.0000', gercek: null, karakteristik: null, talimat: false, numunePlani: false, olusan: 0, kontrolEdilen: 1 },
   ],
   revizyonlar: [{ kod: 'C', durum: 'yururlukte' }, { kod: 'B', durum: 'eski' }],
   seciliRevizyon: 'C',
@@ -73,6 +73,20 @@ beforeEach(() => { islemler.liste = ['proses.oku']; });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 describe('Proses parça dosyası (3290)', () => {
+  it('Akış (3848-6): operasyonlar sırayla kutu; tezgah, oluşturulan ve kontrol edilen karakteristik, talimat ve numune planı', async () => {
+    sunucuKur();
+    cizdir('/proses?malzemeNo=7');
+    fireEvent.click(await screen.findByRole('tab', { name: /Akış/ }));
+    const akis = screen.getByRole('list', { name: 'Proses akış şeması' });
+    const kutular = within(akis).getAllByRole('listitem');
+    expect(kutular.map((k) => k.querySelector('.tc-proses-akis-baslik')?.textContent)).toEqual(['OP 10Torna', 'OP 20Freze']);
+    expect(kutular[0]!.textContent).toContain('ORN-T1');
+    expect(kutular[0]!.textContent).toMatch(/Oluşturur3.*Kontrol eder2/);
+    expect(kutular[0]!.textContent).toContain('Numune planı var');
+    expect(kutular[1]!.textContent).toContain('Tezgah atanmamış');
+    expect(kutular[1]!.textContent).toMatch(/Oluşturur0.*Kontrol eder1/);
+    expect(kutular[1]!.textContent).toContain('Numune planı yok');
+  });
   it('parça seçilmeden sunucuya gitmez ve seçim ister', () => {
     const yollar = sunucuKur();
     cizdir();

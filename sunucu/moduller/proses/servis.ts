@@ -12,7 +12,7 @@ import { malzemeOzetleri } from '../malzemeler/disari.ts';
 import { durumRevizyonlari, gecerliTalimatlarToplu, revizyonOperasyonKimlikleri, sureler, yururluktekiRevizyon } from '../rota/disari.ts';
 import { malzemelerinAcikEmirleri } from '../uretim-emirleri/disari.ts';
 import {
-  apKurallariReddi, ayniRevizyon, cizimHalkasi, eylemOnceligi, pfmeaReddi, gecerliProgramlar, ilkParcaHalkasi, kontrolHalkasi, ncHalkalari, operasyonlar, planKarakteristigi, plansizOperasyonlar, revizyonKoduGecerliMi,
+  akisSayilari, apKurallariReddi, ayniRevizyon, cizimHalkasi, eylemOnceligi, pfmeaReddi, gecerliProgramlar, ilkParcaHalkasi, kontrolHalkasi, ncHalkalari, operasyonlar, planKarakteristigi, plansizOperasyonlar, revizyonKoduGecerliMi,
   revizyonListesi, revizyonSec, rotaHalkasi, zincir,
 } from './kurallar.ts';
 import * as sorgular from './sorgular.ts';
@@ -120,7 +120,7 @@ export async function parcaDosyasi(db: Db, malzemeNo: number, istenenRev: string
         acikEmir: emirler.length, onay: kararListesi.filter((k) => k.karar === 'onay').length, ret: kararListesi.filter((k) => k.karar === 'ret').length,
       }),
     }),
-    operasyonlar: operasyonlar(adimlar, talimatli, opKarakteristigi),
+    operasyonlar: operasyonlar(adimlar, talimatli, opKarakteristigi, akisSayilari(studyo.resimler.filter((r) => r.aktif && r.eski !== true)), kimlikler),
     revizyonlar: revizyonlar.liste,
     seciliRevizyon,
     ncProgramlari: nc,

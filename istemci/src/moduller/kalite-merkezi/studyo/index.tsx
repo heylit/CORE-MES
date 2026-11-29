@@ -18,6 +18,7 @@ import { GrupPaneli } from './GrupPaneli.tsx';
 import { KarakteristikMatrisi } from './KarakteristikMatrisi.tsx';
 import { KontrolPlani } from './KontrolPlani.tsx';
 import { MsaPenceresi } from './MsaPenceresi.tsx';
+import { YeterlilikPenceresi } from './YeterlilikPenceresi.tsx';
 import { grupKodu } from './gruplar.ts';
 import { MerkezdenAl } from './MerkezdenAl.tsx';
 import { OkumaAyarlari, useOkumaAyari } from './OkumaAyarlari.tsx';
@@ -83,6 +84,7 @@ export function ResimVeModeller({ veri, yetki, gecis, gecisTamam }: EkranOzellik
   const [matrisAcik, matrisAcikYaz] = useState(false);
   const [kontrolAcik, kontrolAcikYaz] = useState(false);
   const [msaAcik, msaAcikYaz] = useState(false);
+  const [yeterlilikAcik, yeterlilikAcikYaz] = useState(false);
   const [secili, seciliYaz] = useState<readonly number[]>([]);
   const [secimAnahtari, secimAnahtariYaz] = useState(0);
   const [yanAcik, yanAcikYaz] = useState(yanPanelOku);
@@ -282,6 +284,7 @@ export function ResimVeModeller({ veri, yetki, gecis, gecisTamam }: EkranOzellik
                 <Dugme tur="ikincil" simge="grid" onClick={() => { matrisAcikYaz(true); }}>Karakteristik matrisi</Dugme>
                 <Dugme tur="ikincil" simge="clipboard-check" onClick={() => { kontrolAcikYaz(true); }}>Kontrol planı</Dugme>
                 <Dugme tur="ikincil" simge="gauge" onClick={() => { msaAcikYaz(true); }}>MSA / GRR</Dugme>
+                <Dugme tur="ikincil" simge="chart" onClick={() => { yeterlilikAcikYaz(true); }}>Cp / Cpk</Dugme>
               </>
             ) : null}
             {duzenler && kart ? <Dugme tur="ikincil" simge="plus" onClick={() => { merkezYaz(true); }}>Belge merkezinden al</Dugme> : null}
@@ -387,6 +390,7 @@ export function ResimVeModeller({ veri, yetki, gecis, gecisTamam }: EkranOzellik
           rota={parca.data?.operasyonlar ?? []} planlar={parca.data?.numunePlanlari ?? []} duzenler={duzenler} />
       ) : null}
       {resim && msaAcik ? <MsaPenceresi key={resim.id} acik kapat={() => { msaAcikYaz(false); }} resim={resim} duzenler={duzenler} /> : null}
+      {resim && yeterlilikAcik ? <YeterlilikPenceresi key={resim.id} acik kapat={() => { yeterlilikAcikYaz(false); }} resim={resim} /> : null}
       <MalzemeSecici acik={secici} kapat={() => { seciciYaz(false); }} sec={(k) => { seciciYaz(false); parcaSec(k.malzemeNo); }} />
     </div>
   );

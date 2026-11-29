@@ -227,12 +227,12 @@
 .km-st-kp-tepki { inline-size: 100%; min-inline-size: calc(var(--b-6) * 4); }
 /* Kayan tabloda hücreler tek satırdır; uzun metinli sütunlar (yöntem, numune, tepki) alt satıra iner ki asıl içerik kaydırmadan
    görünsün. Pencere bu tabloda daha geniştir. */
-@media (min-width: 768px) { .tc-pencere:has(.km-st-kp) { --cekmece-genis-l: min(calc(var(--pencere-genis) * 1.85), 90vw); } }
+@media (min-width: 768px) { .tc-pencere:has(.km-st-kp, .km-st-yt) { --cekmece-genis-l: min(calc(var(--pencere-genis) * 1.85), 90vw); } }
 .km-st-kp-uzun { display: block; white-space: normal; inline-size: calc(var(--b-6) * 5); }
 .km-st-kp-uzun.km-st-kp-genis { inline-size: calc(var(--b-6) * 6); }
 [data-kip="kart"] .km-st-kp-uzun { inline-size: auto; }
 /* Sağda kalan sütunlar olduğu kabın sağ kenarındaki solmadan anlaşılır; dolgu son sütunun solmanın altında kalmasını önler. */
-.km-st-kp .tc-tablo-kap[data-kaydir] { padding-inline-end: var(--b-5); mask-image: linear-gradient(to left, transparent, var(--ink) var(--b-5)); }
+:is(.km-st-kp, .km-st-yt) .tc-tablo-kap[data-kaydir] { padding-inline-end: var(--b-5); mask-image: linear-gradient(to left, transparent, var(--ink) var(--b-5)); }
 .km-st-kp textarea.km-st-kp-tepki { min-block-size: calc(var(--b-6) * 3); }
 /* Ortak kart kipi odak içeren satırı kaydırma eylemi varmış gibi sola iter; bu tabloda eylem yok, odaktaki alan yerinde kalır. */
 .km-st-cmm.km-st-kp [data-kip="kart"] .tc-tablo tr:not(:has(> .tc-tablo-eylem)) > td { transform: none; }

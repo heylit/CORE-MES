@@ -183,12 +183,49 @@ export function planKarakteristigi(kurallar: readonly { balonlar: PlanBalonlari 
   return nolar.size;
 }
 
+export interface AkisResmi {
+  balonlar: readonly { no: number; olusturanOperasyonId?: number | null | undefined }[];
+  gruplar?: readonly { balonlar: readonly number[]; operasyonlar: readonly { operasyonId: number }[] }[] | undefined;
+}
+export interface AkisSayisi { olusan: number; kontrolEdilen: number }
+
+// 3848-6: operasyon kimliği başına oluşturulan (karakteristik matrisi) ve kontrol edilen (grup ataması) karakteristik. Balon
+// numarası resim içindedir; aynı balon iki grupta aynı op'a bağlıysa bir kez sayılır. Resim yoksa sayı bilinmez: null.
+export function akisSayilari(resimler: readonly AkisResmi[]): Map<number, AkisSayisi> | null {
+  if (resimler.length === 0) return null;
+  const olusan = new Map<number, number>();
+  const kontrol = new Map<number, Set<string>>();
+  resimler.forEach((r, i) => {
+    const nolar = new Set(r.balonlar.map((b) => b.no));
+    for (const b of r.balonlar) {
+      if (b.olusturanOperasyonId != null) olusan.set(b.olusturanOperasyonId, (olusan.get(b.olusturanOperasyonId) ?? 0) + 1);
+    }
+    for (const g of r.gruplar ?? []) {
+      for (const o of g.operasyonlar) {
+        const k = kontrol.get(o.operasyonId) ?? new Set<string>();
+        for (const no of g.balonlar) if (nolar.has(no)) k.add(`${String(i)}:${String(no)}`);
+        kontrol.set(o.operasyonId, k);
+      }
+    }
+  });
+  const sonuc = new Map<number, AkisSayisi>();
+  for (const id of new Set([...olusan.keys(), ...kontrol.keys()])) sonuc.set(id, { olusan: olusan.get(id) ?? 0, kontrolEdilen: kontrol.get(id)?.size ?? 0 });
+  return sonuc;
+}
+
 export function operasyonlar(
   adimlar: readonly OperasyonGirdisi[], talimatli: ReadonlySet<number>, karakteristik: ReadonlyMap<number, number>,
+  akis: ReadonlyMap<number, AkisSayisi> | null = null, kimlikler: ReadonlyMap<number, number> = new Map(),
 ): ProsesOperasyonu[] {
-  return adimlar.map((a) => ({
-    ...a, karakteristik: karakteristik.get(a.opNo) ?? null, talimat: talimatli.has(a.opNo), numunePlani: karakteristik.has(a.opNo),
-  }));
+  return adimlar.map((a) => {
+    const id = kimlikler.get(a.opNo);
+    const bilinmez = id === undefined || akis === null;
+    const s = bilinmez ? undefined : akis.get(id);
+    return {
+      ...a, karakteristik: karakteristik.get(a.opNo) ?? null, talimat: talimatli.has(a.opNo), numunePlani: karakteristik.has(a.opNo),
+      olusan: bilinmez ? null : (s?.olusan ?? 0), kontrolEdilen: bilinmez ? null : (s?.kontrolEdilen ?? 0),
+    };
+  });
 }
 
 export const plansizOperasyonlar = (adimlar: readonly OperasyonGirdisi[], planli: ReadonlySet<number>): number[] =>

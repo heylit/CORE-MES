@@ -39,6 +39,10 @@ export const prosesOperasyonu = z.object({
   karakteristik: z.number().int().nullable(),
   talimat: z.boolean(),
   numunePlani: z.boolean(),
+  // 3848-6 akış şeması: parçanın güncel resimlerinde bu operasyonun oluşturduğu (karakteristik matrisi) ve kontrol ettiği
+  // (balon grubu ataması) karakteristik sayısı; operasyon kimliği okunamazsa null.
+  olusan: z.number().int().nullable(),
+  kontrolEdilen: z.number().int().nullable(),
 });
 
 /* ---------------- NC/CAM program kaydı (3800) ---------------- */

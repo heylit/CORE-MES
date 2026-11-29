@@ -5,6 +5,7 @@ import type { HazirlikCevabi, HazirlikMaddesi } from '#paylasilan/sozlesme/ureti
 import { ilkParcaKarari } from '../../../../../../arkon/web/src/data/ilk-parca.ts';
 import { paketleriGrupla, type GrupAdi, type PaketGrubu } from '../../../../../../arkon/web/src/data/paket-grup.ts';
 import { tmiEmirId } from '../../../../../../arkon/web/src/data/tmi-adim.ts';
+import { tarihMetni } from '../../../../ortak/veri/zaman-metni.ts';
 import { HAZIRLIK_MADDE_BILGISI } from '../../../uretim-emirleri/disari.ts';
 import { YOK, sayi } from '../cekirdek/bicim.ts';
 import { IS_DURUMLARI } from '../cekirdek/sabitler.ts';
@@ -391,7 +392,7 @@ export function TakipTablosu({
                   <BeklemeCipi neden={e.bekletme} />
                 </span>
                 <small className="tc-ay2-takip-emir-alt">
-                  {e.termin ? <span data-risk={riskli ? '' : undefined}>{riskli ? <Simge ad="clock" boyut="k" /> : null}Termin {e.termin}</span> : null}
+                  {e.termin ? <span data-risk={riskli ? '' : undefined}>{riskli ? <Simge ad="clock" boyut="k" /> : null}Termin {tarihMetni(e.termin)}</span> : null}
                   <span>{e.satirlar.length} operasyon</span>
                 </small>
               </th>
