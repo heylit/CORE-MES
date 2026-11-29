@@ -250,3 +250,36 @@
   .tc-sp-tutar-ozet dt { color: var(--muted); font-size: var(--yazi-xs); }
   .tc-sp-tutar-ozet dd { margin: 0; font-weight: 700; font-variant-numeric: tabular-nums; }
 }
+
+/* 3903-2: veri ızgarası aracı (süzgeç satırı, sayfa boyu); dar ekranda düğme yalnız simge. */
+.tc-sp-izgara-arac { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--b-2); }
+.tc-sp-izgara-arac .tc-alan { min-inline-size: calc(var(--b-6) * 2); }
+/* Sayfa boyu seçimi araç satırında düğme boyunda; etiket ekran okuyucuda kalır. */
+.tc-sp-izgara-arac .tc-alan-etiket { position: absolute; inline-size: var(--cizgi-ince); block-size: var(--cizgi-ince); overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.tc-sp-suzgec-notu { margin: 0 0 var(--b-2); font-size: var(--yazi-xs); }
+@media (max-width: 719px) {
+  .tc-sp-dar-gizli { position: absolute; inline-size: var(--cizgi-ince); block-size: var(--cizgi-ince); overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+}
+
+/* Liste süzgeçleri geniş ekranda tek satır (Ara, Firma ara, Firma); 768 ve altında Ara ile Firma düğmesi yan yana, firma alanları düğmeyle açılır. */
+.tc-sp-liste-arac { grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); }
+.tc-sp-liste-arac:has(> .tc-alan:only-child) { grid-template-columns: minmax(0, 1fr); }
+.tc-sp-liste-arac .tc-sp-firma-suzgec .tc-sp-secici { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: end; }
+.tc-sp-firma-ac { display: none; }
+@media (max-width: 768px) {
+  .tc-sp-liste-arac { grid-template-columns: minmax(0, 1fr) auto; }
+  .tc-sp-firma-ac { display: inline-flex; max-inline-size: calc(var(--b-6) * 4); }
+  .tc-sp-firma-suzgec { display: none; grid-column: 1 / -1; }
+  .tc-sp-firma-suzgec[data-acik] { display: block; }
+}
+@media (max-width: 599px) {
+  .tc-sp-liste-arac .tc-sp-firma-suzgec .tc-sp-secici { grid-template-columns: minmax(0, 1fr); }
+}
+/* Izgarada kod geniş ekranda bölünmez; telefonda sabit ilk sütun sınırlıdır, ortak kuralla kod sütun içinde kırılır (taşmaz).
+   Müşteri no tek satır, sığmayan üç noktayla kesilir (tam metin ipucunda). */
+@media (min-width: 768px) { .tc-sp-kod { white-space: nowrap; } }
+.tc-sp-tek { display: block; max-inline-size: min(100%, calc(var(--b-6) * 4)); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Hücrede ad bloğu sütun genişliğini alır: tek satırlık müşteri no sütundan geniş olamaz. */
+.tc-tablo td > .tc-sp-ad { display: flex; }
+/* Uzun teklif başlığı ve RFQ konusu ilk sütunu ekran genişliğine yaymasın; iki satıra kırılır. */
+.tc-sp-uzun { max-inline-size: calc(var(--b-6) * 8); white-space: normal; overflow-wrap: anywhere; }
