@@ -207,3 +207,29 @@ html.tc-ay-tv .tc-ay3-pano-ozet .tc-ay3-ozet-kutu b { font-size: var(--yazi-2xl)
 .tc-ay3-kart { min-width: 0; }
 .tc-ay3-saha-iz { min-width: 0; }
 .tc-ay3-saha-iz .tc-ay3-cip { max-width: 100%; min-width: 0; white-space: normal; overflow-wrap: anywhere; }
+
+/* 3885 B: pano gövdesi. Solda istasyon tablosu (veri ızgarası), sağda "Dikkat isteyenler"; 1023 ve altında panel tablonun altına iner. */
+.tc-ay3-pano-ana { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, calc(var(--b-6) * 10)); gap: var(--b-3); align-items: start; }
+.tc-ay3-pano-tablo { min-width: 0; }
+.tc-ay3-ist { display: grid; line-height: 1.2; }
+/* Kod bölünmez, sütunu kod belirler; ad sütun genişliğini büyütmez, sığmazsa "…" (tamamı ipucunda). */
+.tc-ay3-ist b { white-space: nowrap; }
+.tc-ay3-ist small { color: var(--muted); font-size: var(--yazi-xs); inline-size: 0; min-inline-size: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tc-ay3-uretim { display: inline-flex; align-items: center; gap: var(--b-2); font-variant-numeric: tabular-nums; }
+.tc-ay3-uretim .tc-ay3-karo-cubuk { flex: none; width: calc(var(--b-6) * 2.5); }
+.tc-ay3-cagrilar { display: inline-flex; flex-wrap: nowrap; gap: var(--b-1); min-width: 0; }
+.tc-ay3-cagrilar .tc-ay3-bayrak { display: inline-flex; }
+.tc-ay3-dikkat {
+  display: grid; gap: var(--b-3); align-content: start; min-width: 0; padding: var(--b-3) var(--b-4); border: 1px solid var(--edge);
+  border-radius: var(--yari-2); background: linear-gradient(var(--panel-solid), var(--bg2));
+}
+.tc-ay3-dikkat h3 { margin: 0; font-size: var(--yazi-m); }
+.tc-ay3-dikkat-bolum { display: grid; gap: var(--b-1); min-width: 0; }
+.tc-ay3-dikkat-bolum h4 {
+  display: flex; justify-content: space-between; gap: var(--b-2); margin: 0; color: var(--muted); font-size: var(--yazi-xs);
+  font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase;
+}
+.tc-ay3-dikkat-bolum h4 span { font-family: var(--font-mono); }
+@media (max-width: 1023px) {
+  .tc-ay3-pano-ana { grid-template-columns: minmax(0, 1fr); }
+}
