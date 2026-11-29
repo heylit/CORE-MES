@@ -148,7 +148,13 @@ test('Çoklu seçimde panel kapanır; seçili şerit ve sonuç şeridi aynı yer
   await page.getByRole('button', { name: 'Tümünü seç' }).click();
   await expect(page.getByText(/^\d+ seçili$/)).toBeVisible();
   await expect(page.getByRole('complementary', { name: 'Adım ayrıntısı' })).toBeHidden();
-  if (genislik >= 1024) expect((await page.getByRole('region', { name: 'Adım matrisi' }).boundingBox())?.width ?? 0).toBeGreaterThan(genislik * 0.6);
+  // Panel kapanınca matris sıkışmaz: kap içerik kadar (3886 madde 7), ama tablonun ya da sayfanın 0,6'sının altına inmez.
+  if (genislik >= 1024) {
+    const bolge = page.getByRole('region', { name: 'Adım matrisi' });
+    const kapEn = (await bolge.boundingBox())?.width ?? 0;
+    const tabloEn = (await bolge.locator('table').first().boundingBox())?.width ?? 0;
+    expect(kapEn).toBeGreaterThanOrEqual(Math.min(tabloEn, genislik * 0.6) - 1);
+  }
   await page.getByLabel('Elle statü').selectOption('cizim');
   await resim('2-coklu-secim-serit');
   await page.getByRole('button', { name: /adıma Çizim revizyonu bekleniyor yaz$/ }).click();
@@ -285,4 +291,44 @@ test('Telefon: süzgeç Filtre düğmesiyle katlanır; panel alttan açılır ve
   await page.getByRole('button', { name: 'Çoklu seç' }).click();
   await expect(panel).toBeHidden();
   await expect(page.getByText('1 seçili')).toBeVisible();
+});
+
+// 3886: hizalı matris. Bütün OP hücreleri aynı genişlik ve aynı yükseklikte; hücredeki statü adı tek satır, tam adı ipucunda.
+test('Matris: hücreler hizalı, statü adı tek satır ve tam adı ipucunda', async ({ page, ac }) => {
+  await ac('/adim-durumu');
+  const hucre = page.getByRole('table').getByRole('button', { name: /^\S+, OP \d+/ }).first();
+  await expect(hucre).toBeVisible();
+  const olcu = await page.locator('.tc-am-tablo tbody td').evaluateAll((es) => es.map((e) => {
+    const r = e.getBoundingClientRect();
+    return { en: Math.round(r.width), boy: Math.round(r.height) };
+  }));
+  expect(olcu.length).toBeGreaterThan(1);
+  expect(new Set(olcu.map((x) => x.en)).size, `OP sütun genişlikleri ${JSON.stringify(olcu.map((x) => x.en))}`).toBe(1);
+  expect(new Set(olcu.map((x) => x.boy)).size, `satır yükseklikleri ${JSON.stringify(olcu.map((x) => x.boy))}`).toBe(1);
+  const satirlar = await page.locator('.tc-am-hucre-ad').evaluateAll((es) => es.map((e) => {
+    const r = document.createRange(); r.selectNodeContents(e);
+    return new Set([...r.getClientRects()].map((x) => Math.round(x.top))).size;
+  }));
+  for (const s of satirlar) expect(s).toBe(1);
+  // Ürün ve termin satırı ezilmez (telefonda gizlidir).
+  if ((page.viewportSize()?.width ?? 0) >= 768) {
+    const urunler = await page.locator('.tc-am-tablo .tc-am-urun').evaluateAll((es) => es.map((e) => Math.round(e.getBoundingClientRect().height)));
+    for (const h of urunler) expect(h, 'ürün satırı yüksekliği').toBeGreaterThanOrEqual(12);
+  }
+  const ipucu = await hucre.getAttribute('title');
+  expect((await hucre.getAttribute('aria-label')) ?? '').toContain(ipucu?.replace(' (emir bitti, seçilemez)', '') ?? '-');
+  await sayfaTasmaz(page);
+});
+
+// 3886: dar hücrede kırpılan kare eksik maddeyi saklar; hücrede kare yok, sayı var, tam döküm panelde.
+test('Mercek: Hazırlık hücresi kare göstermez, sayıyı gösterir; kareler panelde', async ({ page, ac }) => {
+  await ac('/adim-durumu?mercek=hazirlik');
+  const hucre = page.locator('.tc-am-hucre-hz').first();
+  await expect(hucre).toBeVisible();
+  const gorunenKare = await page.locator('.tc-am-hucre-hz .tc-am-kare').evaluateAll((es) => es.filter((e) => e.getClientRects().length > 0).length);
+  expect(gorunenKare).toBe(0);
+  await expect(hucre.locator('.tc-am-hz-sayi')).toBeVisible();
+  await hucre.click();
+  await expect(page.locator('.tc-am-panel-hz .tc-am-kare').first()).toBeVisible();
+  await sayfaTasmaz(page);
 });
