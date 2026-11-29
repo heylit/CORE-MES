@@ -72,6 +72,9 @@ for (const buyukYazi of [false, true]) {
   test(`Kokpit 3751: bölünmüş adımın payları sürükle-bırak, sağ tık menüsü ve telefonda alt sayfa ile birleşir${buyukYazi ? ' (büyük yazı)' : ''}; yatay taşma yok`, async ({ page, ac, ag }, bilgi) => {
     const proje = bilgi.project.name;
     if (buyukYazi && proje !== 'g360') return;
+    // 3912: geniş görünümde üç birleştirme yolu ve 11 ekran görüntüsü tek testte; boşta 15-17 sn sürer, CI'da sekiz eşzamanlı koşuda
+    // 45 sn'lik genel sınırı aşabiliyordu. Sınır bu testte uzar; adımlar ve beklenenler değişmez.
+    test.setTimeout(120_000);
     if (buyukYazi) await page.addInitScript(() => { document.addEventListener('DOMContentLoaded', () => { const st = document.createElement('style'); st.textContent = ':root{--yazi-xs:15.6px;--yazi-s:18.2px;--yazi-m:20.8px;--yazi-l:23.4px}'; document.head.append(st); }); });
     const s = await sunucu(page);
     await page.clock.setSystemTime(new Date('2026-10-19T07:00:00+03:00'));
