@@ -1,0 +1,182 @@
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { adrestekiOnayEylemi, ONAY_EYLEMI_PARAMETRESI } from '#paylasilan/sozlesme/eposta-sabitleri.ts';
+import { DurumKutusu, OnayPenceresi, SayfaBasligi, Sekmeler, type MenuOgesi, type Sekme } from '../../../../ortak/arayuz/index.ts';
+import { useOturum } from '../../../../ortak/veri/oturum.ts';
+import { GecmisDugmesi } from '../../../denetim/disari.ts';
+import { MalzemeDegisiklikleri } from '../../../degisiklik-yonetimi/disari.ts';
+import { useYetki } from '../../../../ortak/veri/yetki.ts';
+import { Birlestir } from '../katalog/Birlestir.tsx';
+import { katalogaDonuluyor } from '../katalog/donus.ts';
+import { useKartIslemleri } from '../katalog/kart-islemleri.ts';
+import { KartBilgisi } from '../katalog/KartBilgisi.tsx';
+import { kategoriAdi, turAdi, turOf } from '../katalog/kategori.ts';
+import { kimlikOf } from '../katalog/liste.ts';
+import { SahaGorunumu } from '../katalog/Saha.tsx';
+import * as K from '../kurallar/index.ts';
+import { useKuralBaglami } from '../kurallar/index.ts';
+import { ONAY } from '../sabitler/index.ts';
+import { YENI_KOK, type EkranOzellikleri } from '../sekmeler.ts';
+import { useStokOkur } from '../stok-miktari.tsx';
+import { useBirimSistemi } from '../tercihler.ts';
+import type { KatalogKarti } from '../tipler.ts';
+import { useKartlar, useKgFiyatlari } from '../veri.ts';
+import { StokSekmesi } from './StokSekmesi.tsx';
+import { UretimSekmesi, useRotaOkur } from './UretimSekmesi.tsx';
+import './malzeme-sayfasi.css';
+
+// Malzeme sayfası (3839 a, sekmeli tam sayfa): künye, eylemler ve her biri kendi modülünün ucundan, seçilince okunan sekmeler.
+// Bu dilimde Kart, Stok, Üretim (rota) ve Değişiklikler; Özet, sayı şeridi, Satış, Satın alma ve Kalite sunucu uçlarıyla gelir.
+export type SayfaSekmesi = 'kart' | 'stok' | 'uretim' | 'degisiklik';
+
+export const malzemeSayfasiYolu = (kimlik: string, sekme?: SayfaSekmesi): string =>
+  `${YENI_KOK}/kart/${encodeURIComponent(kimlik)}${sekme && sekme !== 'kart' ? `?sekme=${sekme}` : ''}`;
+
+type Pencere = { tur: 'saha' } | { tur: 'birlestir'; kimlikler: string[] } | { tur: 'sil' };
+
+interface SekmeTanimi extends Sekme<SayfaSekmesi> {
+  gorur: boolean;
+  icerik: () => ReactNode;
+}
+
+export function MalzemeSayfasi({ ortam, yetki, git }: EkranOzellikleri) {
+  const { kimlik = '' } = useParams();
+  const kartlarSorgusu = useKartlar();
+  const oturum = useOturum();
+  const [birim] = useBirimSistemi();
+  const kisiId = oturum.data?.id ?? 0;
+  const kisiAd = oturum.data?.ad ?? '';
+  const kisi = useMemo(() => ({ id: kisiId, ad: kisiAd }), [kisiId, kisiAd]);
+  const kartlar = useMemo(() => kartlarSorgusu.data ?? [], [kartlarSorgusu.data]);
+  const b = useKuralBaglami({ ortam, kartlar, kisi, birim, yetki });
+  const kart = kartlar.find((k) => k.kimlik === kimlik);
+  const yonlendir = useNavigate();
+  const geri = { etiket: 'Malzeme Kataloğu', yap: () => { katalogaDonuluyor(); void yonlendir(YENI_KOK); } };
+
+  if (kartlarSorgusu.isPending) return <DurumKutusu durum="yukleniyor" />;
+  if (kartlarSorgusu.isError) return <DurumKutusu durum="hata" yenile={() => void kartlarSorgusu.refetch()} />;
+  if (!kart) {
+    return (
+      <section className="tc-ms" aria-label="Malzeme sayfası">
+        <SayfaBasligi baslik="Malzeme bulunamadı" geri={geri} />
+        <DurumKutusu durum="bos" mesaj="Bu malzeme katalogda yok. Silinmiş olabilir; silinen kartlar Arşiv'dedir." />
+      </section>
+    );
+  }
+  return <Sayfa key={kart.kimlik} kart={kart} kartlar={kartlar} b={b} yetki={yetki} git={git} geri={geri} />;
+}
+
+function Sayfa({ kart, kartlar, b, yetki, git, geri }: Pick<EkranOzellikleri, 'yetki' | 'git'> & {
+  kart: KatalogKarti; kartlar: readonly KatalogKarti[]; b: ReturnType<typeof useKuralBaglami>; geri: { etiket: string; yap: () => void };
+}) {
+  const yonlendir = useNavigate();
+  const [adres, adresYaz] = useSearchParams();
+  const [pencere, pencereYaz] = useState<Pencere | null>(null);
+  const islem = useKartIslemleri(b);
+  const kgFiyatlari = useKgFiyatlari(kartlar, yetki.kgFiyatiOkur);
+  const stokOkur = useStokOkur();
+  const rotaOkur = useRotaOkur();
+  const dy = useYetki().var('sayfa.degisiklik-yonetimi');
+  const x = kart.kayit;
+  const hizmet = x.tur === 'hizmet';
+  const kilitli = K.pasifKilitli(x, b);
+  const ac = (k: string) => { void yonlendir(malzemeSayfasiYolu(k)); };
+
+  const sekmeler: SekmeTanimi[] = [
+    {
+      anahtar: 'kart', baslik: 'Kart', simge: 'file', gorur: true,
+      icerik: () => (
+        <KartBilgisi
+          kart={kart} kartlar={kartlar} yetki={yetki} b={b} git={git} kgFiyati={kgFiyatlari ? kgFiyatlari.get(kart.kimlik) ?? null : undefined}
+          mesgul={islem.mesgul} ac={ac} onayIslemi={(k, i, n) => void islem.onayIslemi(k, i, n)} talepIslemi={(k, i, n) => void islem.talepIslemi(k, i, n)}
+          birlestir={(l) => pencereYaz({ tur: 'birlestir', kimlikler: l })}
+        />
+      ),
+    },
+    { anahtar: 'stok', baslik: 'Stok', simge: 'box', gorur: !hizmet && stokOkur, icerik: () => <StokSekmesi malzemeId={kart.no} /> },
+    { anahtar: 'uretim', baslik: 'Üretim', simge: 'route', gorur: !hizmet && rotaOkur, icerik: () => <UretimSekmesi urunId={kart.no} /> },
+    { anahtar: 'degisiklik', baslik: 'Değişiklikler', simge: 'layers', gorur: !hizmet && dy, icerik: () => <MalzemeDegisiklikleri malzemeId={kart.no} /> },
+  ];
+  const gorunen = sekmeler.filter((s) => s.gorur);
+  const istenen = adres.get('sekme');
+  const secili = gorunen.find((s) => s.anahtar === istenen) ?? gorunen[0]!;
+  // Görmediği ya da olmayan sekmenin adresi Kart'a döner ve nedenini tek satırda söyler.
+  const yonlenmeNedeni = istenen !== null && istenen !== secili.anahtar
+    ? (sekmeler.some((s) => s.anahtar === istenen) ? 'Bu sekmeyi görme yetkin yok; Kart açıldı.' : 'Böyle bir sekme yok; Kart açıldı.')
+    : null;
+  const sekmeSec = (s: SayfaSekmesi) => adresYaz((a) => {
+    const y = new URLSearchParams(a);
+    if (s === 'kart') y.delete('sekme'); else y.set('sekme', s);
+    return y;
+  }, { replace: true });
+
+  // E-postadaki Onayla / Reddet (3431 a): düğme görünür alana alınır; yalnız gerekçe penceresi açan Reddet odak alır (tek Enter onaylamasın).
+  const eylem = adrestekiOnayEylemi(adres);
+  useEffect(() => {
+    if (eylem === null) return;
+    const hedef = document.querySelector<HTMLElement>(`[data-onay-eylemi="${eylem}"]`);
+    if (eylem === 'reddet') hedef?.focus();
+    else if (hedef && typeof hedef.scrollIntoView === 'function') hedef.scrollIntoView({ block: 'center' });
+    adresYaz((a) => { const y = new URLSearchParams(a); y.delete(ONAY_EYLEMI_PARAMETRESI); return y; }, { replace: true });
+  }, [eylem, adresYaz]);
+
+  const eylemler: MenuOgesi[] = [
+    ...(yetki.yaz ? [
+      { anahtar: 'kopya', baslik: 'Kopyasını oluştur', simge: 'layers' as const, sec: () => git.yeniKart({ kopya: kart.kimlik }) },
+      { anahtar: 'sablon', baslik: 'Şablon yap', simge: 'file' as const, sec: () => git.yeniKart({ sablonYap: kart.kimlik }) },
+    ] : []),
+    ...(!hizmet && yetki.etiketMerkezi ? [{ anahtar: 'etiket', baslik: "Etiket Merkezi'nde bas", simge: 'printer' as const, sec: () => { git.etiketMerkezi([kart.no]); } }] : []),
+    { anahtar: 'saha', baslik: 'Saha görünümü', simge: 'scan', sec: () => pencereYaz({ tur: 'saha' }) },
+    // Kartın kullanılıp kullanılmadığını ve kimin silebileceğini sunucu bilir (2114-1 a); ret iletisi bildirimde görünür.
+    ...(yetki.yaz ? [{ anahtar: 'sil', baslik: 'Sil', simge: 'trash' as const, ton: 'tehlike' as const, sec: () => pencereYaz({ tur: 'sil' }) }] : []),
+  ];
+  const aile = kategoriAdi(x, b);
+  const alt = [x.com.kod, turAdi(turOf(x), b), aile, ONAY[K.onayDurum(x, b)].ad].filter(Boolean).join(' · ');
+
+  return (
+    <section className="tc-ms" aria-label="Malzeme sayfası">
+      <SayfaBasligi
+        baslik={x.com.ad || x.com.kod || 'Malzeme'} simge="cube" geri={geri} alt={alt}
+        {...(yetki.yaz && !kilitli ? { birincil: { etiket: 'Düzenle', simge: 'edit' as const, yap: () => git.yeniKart({ kart: kart.kimlik }) } } : {})}
+        eylemler={eylemler}
+        ek={(
+          <GecmisDugmesi kayitlar={[
+            { tablo: 'malzeme_katalog_karti', anahtar: { kimlik: kart.kimlik } },
+            // 3572 a: kartın alternatif setleri, set alanları ve elle seçilen kartlar.
+            { tablo: 'malzeme_alternatif_seti', anahtar: { ana_no: kart.no } },
+            { tablo: 'malzeme_alternatif_seti_niteligi', anahtar: { ana_no: kart.no } },
+            { tablo: 'malzeme_secili_alternatif', anahtar: { ana_no: kart.no } },
+          ]} />
+        )}
+      />
+      {gorunen.length > 1 && <Sekmeler etiket="Malzeme sayfası" sekmeler={gorunen} secili={secili.anahtar} sec={sekmeSec} />}
+      {yonlenmeNedeni && <p className="tc-ms-not" role="status">{yonlenmeNedeni}</p>}
+      <div className="tc-ms-govde" role="tabpanel" aria-label={secili.baslik}>{secili.icerik()}</div>
+      {pencere?.tur === 'saha' && (
+        <SahaGorunumu
+          kart={kart} b={b} yetki={yetki} kapat={() => pencereYaz(null)} ac={ac} tamFoy={() => { pencereYaz(null); sekmeSec('kart'); }}
+          qr={() => { void yonlendir(`${YENI_KOK}?qr=1`); }} etiketMerkezi={() => { git.etiketMerkezi([kart.no]); }}
+        />
+      )}
+      {pencere?.tur === 'birlestir' && (
+        <Birlestir
+          kartlar={pencere.kimlikler.map((k) => kartlar.find((c) => c.kimlik === k)).filter((k): k is KatalogKarti => !!k).map((k) => k.kayit)}
+          b={b} mesgul={islem.kaydet.isPending} kapat={() => pencereYaz(null)}
+          birlestir={(a, d, n) => { void islem.birlestir(a, d, n).then((ok) => { if (ok) { pencereYaz(null); ac(kimlikOf(a)); } }); }}
+        />
+      )}
+      <OnayPenceresi
+        acik={pencere?.tur === 'sil'}
+        baslik={`${x.com.kod} silinsin mi?`}
+        onayMetni="Sil"
+        tehlikeli
+        yukleniyor={islem.mesgul}
+        vazgec={() => pencereYaz(null)}
+        onayla={() => { void islem.sil(kart).then((ok) => { pencereYaz(null); if (ok) void yonlendir(YENI_KOK); }); }}
+      >
+        <p>Kart katalogdan ve seçimlerden kalkar. Başka kayıtlarda kullanılan kart silinmez; onu pasife alın.</p>
+        <p>Logo'ya gönderilmiş kart Logo'dan silinmez, Logo'da kullanım dışı bırakılır; o sürede TMI'de pasif bekler. Logo reddederse pasif kalır, nedeni Logo gönderimi sayfasında görünür. Logo bağlantısı ya da "Logo: silinen kartı Logo'da kullanım dışı bırakma" ayarı kapalıyken silinmez.</p>
+      </OnayPenceresi>
+    </section>
+  );
+}

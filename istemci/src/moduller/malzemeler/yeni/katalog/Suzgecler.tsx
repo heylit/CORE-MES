@@ -57,14 +57,16 @@ interface Ozellikler {
   sec: FiltreSecimi;
   degistir: (sec: FiltreSecimi) => void;
   b: KuralBaglami;
+  // 3840: üstteki düğmenin açtığı yalnız kendi fasetlerini çizer; verilmezse hepsi (telefondaki tek "Süzgeçler").
+  anahtarlar?: readonly string[];
 }
 
 // Faset içinde VEYA, fasetler arasında VE; sayılar öteki seçimlere göre (prototipin fasetHTML'i).
-export function Suzgecler({ liste, sec, degistir, b }: Ozellikler) {
+export function Suzgecler({ liste, sec, degistir, b, anahtarlar }: Ozellikler) {
   const [tumu, tumuYaz] = useState<ReadonlySet<string>>(new Set());
   const say = K.fasetSayilari(liste, sec, b);
   const olculer = K.filtreOlcuAnahtarlari(sec, b);
-  const fasetler = (FASETLER as readonly Faset[]).map((f) => {
+  const fasetler = (FASETLER as readonly Faset[]).filter((f) => !anahtarlar || anahtarlar.includes(f.k)).map((f) => {
     const vals = say[f.k] ?? [];
     if (!vals.length) return null;
     const secili = new Set(fasetDegerleri(sec, f.k));
@@ -100,7 +102,7 @@ export function Suzgecler({ liste, sec, degistir, b }: Ozellikler) {
   return (
     <div className="tc-mk-fasetler" aria-label="Süzgeçler" role="group">
       {fasetler}
-      {olculer && form && (
+      {olculer && form && (!anahtarlar || anahtarlar.includes('form')) && (
         <fieldset className="tc-mk-faset">
           <legend className="tc-mk-faset-bas">
             <span>Ölçü aralığı · {b.t.FORMS[form]?.ad ?? form}</span>
@@ -129,7 +131,7 @@ export function Suzgecler({ liste, sec, degistir, b }: Ozellikler) {
           })}
         </fieldset>
       )}
-      {fasetler.every((f) => f === null) && !olculer && <p className="tc-mk-ipucu">Süzülecek bir özellik yok.</p>}
+      {fasetler.every((f) => f === null) && (!olculer || anahtarlar) && <p className="tc-mk-ipucu">Süzülecek bir özellik yok.</p>}
     </div>
   );
 }

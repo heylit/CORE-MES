@@ -6,7 +6,7 @@ import type {
   AcikDegisiklik, BaselineSatiri, KonfigurasyonCevabi, KonfigurasyonEmri, KonfigurasyonGecmisSatiri, SonUrunlerCevabi,
 } from '#paylasilan/sozlesme/degisiklik-yonetimi.ts';
 import { EMIR_DURUMU } from '#paylasilan/sozlesme/emir-durumu.ts';
-import { AsamaSeridi, DurumKutusu, Dugme, Kart, Rozet, SayfaBasligi, Tablo, type Sutun } from '../../ortak/arayuz/index.ts';
+import { AsamaSeridi, DurumKutusu, Dugme, GitBaglantisi, Kart, Rozet, SayfaBasligi, Tablo, type Sutun } from '../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { useKurumAdi } from '../../ortak/veri/kurum.ts';
 import { useOturum } from '../../ortak/veri/oturum.ts';
@@ -282,6 +282,27 @@ export function Konfigurasyon() {
                 </Kart>
               </>
             )}
+    </div>
+  );
+}
+
+// Malzeme sayfasının Değişiklikler sekmesi (3839): bu ekranın aynı ucundan açık değişiklikler ve revizyon geçmişi; seri şeridi, iplik ve
+// baseline için tam ekrana bağlantı.
+export function MalzemeDegisiklikleri({ malzemeId }: { malzemeId: number }) {
+  const sorgu = useKonfigurasyon(malzemeId);
+  if (sorgu.isPending) return <DurumKutusu durum="yukleniyor" />;
+  if (sorgu.isError) return <DurumKutusu durum="hata" mesaj={hataIletisi(sorgu.error, 'Değişiklikler alınamadı')} yenile={() => { void sorgu.refetch(); }} />;
+  return (
+    <div className="tc-dy-malzeme">
+      <Kart baslik="Açık değişiklikler" simge="edit" sag={<GitBaglantisi to={konfigurasyonYolu(malzemeId)}>Konfigürasyonu aç</GitBaglantisi>}>
+        <AcikDegisiklikler liste={sorgu.data.acikDegisiklikler} />
+      </Kart>
+      <Kart baslik="Revizyon geçmişi" simge="clock">
+        <Tablo
+          etiket="Revizyon geçmişi" kip="kayit" sutunlar={gecmisSutunlari} satirlar={sorgu.data.revizyonGecmisi.map((g, i) => ({ ...g, yururlukte: i === 0 }))}
+          satirAnahtari={(g) => g.sira} bosMesaj="Bu parça henüz bir değişiklikle revize edilmedi."
+        />
+      </Kart>
     </div>
   );
 }

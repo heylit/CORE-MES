@@ -306,7 +306,7 @@ export const MODUL_ADLARI: Readonly<Record<string, string>> = {
   'kalite-merkezi': 'Kalite merkezi',
   kisiler: 'Personel',
   logo: 'Logo',
-  malzemeler: 'Malzemeler ve hizmetler',
+  malzemeler: 'Malzeme kataloğu',
   markalama: 'Markalama',
   mesaj: 'Mesaj',
   'musteri-tedarikci': 'Müşteriler ve tedarikçiler',

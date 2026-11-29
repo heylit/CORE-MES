@@ -9,12 +9,12 @@ import {
 } from './kurallar.ts';
 import { SahibindeDuzenle, SatirGirdisi, useR2Komutu } from './parcalar.tsx';
 
-// Malzemeler (envanter 2.6): kartlar Malzemeler ve Hizmetler'den okunur, burada yalnız okunur. Bu bölümde yazılanlar sahibinin
+// Malzemeler (envanter 2.6): kartlar Malzeme Kataloğu'ndan okunur, burada yalnız okunur. Bu bölümde yazılanlar sahibinin
 // komutlarıdır: birim maliyet (finans) ve elle tanımlanan statü (Reçete ve Rota'nın kendi tablosu). Hammadde, yarı mamul ve mamulün
 // altında statülü kartları yalnız okunur (eski ekranın satırı). Kayıt belgesindeki kartı olmayan eski kalemler yalnız okunur (204 a).
 type Malzeme = NonNullable<RrDurumu['items']>[number];
 
-export const MALZEMELER_ACIKLAMASI = 'Kalemler Malzemeler ve Hizmetler kartlarından okunur; kod, ad, birim ve kategori orada değişir. Stok miktarı salt '
+export const MALZEMELER_ACIKLAMASI = 'Kalemler Malzeme Kataloğu kartlarından okunur; kod, ad, birim ve kategori orada değişir. Stok miktarı salt '
   + 'okunurdur. Birim maliyet Finans\'ta tutulur: rotası olan yarı mamul ve mamullerin malzeme maliyeti adımlara giren malzemelerden toplanır.';
 
 export function Malzemeler({ veri, yetki, git }: EkranOzellikleri) {
@@ -60,7 +60,7 @@ export function Malzemeler({ veri, yetki, git }: EkranOzellikleri) {
         </div>
       )}
       {kartlar.length === 0 && (
-        <DurumKutusu durum="bos" mesaj="Henüz onaylı malzeme kartı yok. Kartı Malzemeler ve Hizmetler'de açın; onaylanınca burada görünür." />
+        <DurumKutusu durum="bos" mesaj="Henüz onaylı malzeme kartı yok. Kartı Malzeme Kataloğu'nda açın; onaylanınca burada görünür." />
       )}
       {kartlar.length > 0 && suzulen.length === 0 && !tur && <DurumKutusu durum="bos" mesaj="Aramaya uyan kart yok." />}
       {kartlar.length > 0 && turler.map(([t, ad]) => {

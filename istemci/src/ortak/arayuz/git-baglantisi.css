@@ -1,0 +1,10 @@
+.tc-git {
+  display: inline-flex; align-items: center; gap: var(--b-1); min-width: 0; min-height: var(--dugme-boy); padding-inline: var(--b-1);
+  font-weight: 700; color: var(--done); text-align: end;
+}
+.tc-git:hover { text-decoration: underline; }
+.tc-git:focus-visible { outline: 2px solid var(--hazard); outline-offset: 2px; }
+.tc-git > span { overflow-wrap: anywhere; }
+.tc-git > svg { flex: none; }
+/* Dar kartta baglanti basliga sigmazsa basligin altina iner; yazi buyutulunce sayfa yana kaymasin. */
+.tc-kart-ust:has(> .tc-kart-sag > .tc-git) { flex-wrap: wrap; }

@@ -73,7 +73,7 @@ export function UrunListesi({ duzen, ac }: { duzen: RotaDuzeni; ac: (id: string)
           </table>
         </div>
       ) : (
-        <p className="tc-rr1-ipucu">{hepsi.length ? 'Bu süzgeçte ürün yok.' : 'Henüz ürün yok. Ürün kartını Malzemeler ve Hizmetler\'de aç.'}</p>
+        <p className="tc-rr1-ipucu">{hepsi.length ? 'Bu süzgeçte ürün yok.' : 'Henüz ürün yok. Ürün kartını Malzeme Kataloğu\'nda aç.'}</p>
       )}
       {sonSayfa > 1 && <Sayfalama sayfa={gecerli} sayfaBoyu={SAYFA_BOYU} toplam={liste.length} degistir={setSayfa} etiket="Ürün listesi sayfaları" />}
     </section>

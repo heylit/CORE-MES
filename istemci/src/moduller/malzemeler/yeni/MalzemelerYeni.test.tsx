@@ -9,7 +9,7 @@ describe('MalzemelerYeni', () => {
   test('menü adresinde (572): yeni ekran kapısı olmayan malzeme yöneticisi de açar; eski çerçeve açılmaz', async () => {
     sunucuKur(KAPISIZ);
     yeniEkranAc('/malzemeler');
-    expect(await screen.findByRole('heading', { name: 'Malzemeler ve Hizmetler' })).toBeTruthy();
+    expect(await screen.findByRole('heading', { name: 'Malzeme Kataloğu' })).toBeTruthy();
     expect(screen.queryByText(YENI_EKRAN_ILETISI, { exact: false })).toBeNull();
     expect(screen.queryByTitle('Malzeme Kataloğu')).toBeNull();
   });
@@ -17,7 +17,7 @@ describe('MalzemelerYeni', () => {
   test('ekran kendi sekme şeridini çizmez; bölüm geçişi kabuğun şeridindedir (553 1 a)', async () => {
     sunucuKur(YONETICI);
     yeniEkranAc('/malzemeler');
-    await screen.findByRole('heading', { name: 'Malzemeler ve Hizmetler' });
+    await screen.findByRole('heading', { name: 'Malzeme Kataloğu' });
     expect(screen.queryByRole('tablist')).toBeNull();
   });
 
@@ -30,7 +30,7 @@ describe('MalzemelerYeni', () => {
   test('yazan Yeni kart bölümünü menü adresinden (/malzemeler/yeni) açar', async () => {
     sunucuKur(YAZAN);
     yeniEkranAc('/malzemeler/yeni');
-    await screen.findByRole('heading', { name: 'Malzemeler ve Hizmetler' });
+    await screen.findByRole('heading', { name: 'Malzeme Kataloğu' });
     expect(screen.queryByText('Bu bölümü görme yetkin yok.')).toBeNull();
   });
 

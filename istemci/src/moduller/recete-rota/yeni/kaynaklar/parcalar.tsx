@@ -85,7 +85,7 @@ export const SAHIP_SAYFASI = {
   vardiya: { yol: '/vardiya', ad: 'Vardiya', dugme: "Vardiya'da düzenle" },
   personel: { yol: '/istasyonlar/personel', ad: 'İstasyonlar', dugme: "İstasyonlar'da düzenle" },
   operasyon: { yol: '/istasyonlar/operasyon-tipleri', ad: 'İstasyonlar', dugme: "İstasyonlar'da düzenle" },
-  malzeme: { yol: '/malzemeler/yeni', ad: 'Malzemeler ve Hizmetler', dugme: "Malzemeler ve Hizmetler'de oluştur" },
+  malzeme: { yol: '/malzemeler/yeni', ad: 'Malzeme Kataloğu', dugme: "Malzeme Kataloğu'nda oluştur" },
 } as const;
 
 export function SahibindeDuzenle({ sahip, metin }: { sahip: keyof typeof SAHIP_SAYFASI; metin?: string }) {

@@ -19,11 +19,11 @@ export const anahtarlar = {
   kabulZarfi: (no: number) => ['satin-alma', 'kabul-zarfi', no] as const,
 };
 
-// Malzeme kartı yalnız Malzemeler ve Hizmetler'de oluşturulur; bağlantı oranın yeni kart formuna gider. Ad ve yol tanımdan okunur (yeniden adlanınca izler).
+// Malzeme kartı yalnız Malzeme Kataloğu'nda oluşturulur; bağlantı oranın yeni kart formuna gider. Ad ve yol tanımdan okunur (yeniden adlanınca izler).
 const kartSayfasi = SAYFALAR.find((s) => s.islem === 'sayfa.malzemeler');
 type Madde = (typeof MALZEMELER_IKINCI_MENU)['gruplar'][number]['maddeler'][number];
 const YENI_KART_YOLU: Extract<Madde, { anahtar: 'new' }>['yol'] = '/malzemeler/yeni';
-export const KART_SAYFASI = { yol: YENI_KART_YOLU, baslik: kartSayfasi?.baslik ?? 'Malzemeler ve Hizmetler' };
+export const KART_SAYFASI = { yol: YENI_KART_YOLU, baslik: kartSayfasi?.baslik ?? 'Malzeme Kataloğu' };
 // 3695: alternatif kartı Malzemeler'deki alternatifler sayfasında açılır; talepte yalnız var olan kartlar seçilir.
 export const ALTERNATIF_SAYFASI = { yol: '/malzemeler/alternatifler', baslik: 'İkame ve alternatifler' } as const;
 

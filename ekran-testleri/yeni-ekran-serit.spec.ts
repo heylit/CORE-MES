@@ -52,7 +52,7 @@ const SERITLI = [
   ['/arkon/pano', 'Üretim Hazırlık', 'Pano'], ['/arkon/kalite', 'Üretim Hazırlık', 'Kalite onayları'],
   ['/uretim-terminali', 'Üretim Terminali', 'Operatör'],
   ['/kuyruk', 'Kuyruk', 'Plan Kuyruğu'],
-  ['/malzemeler', 'Malzemeler ve Hizmetler', 'Katalog'], ['/malzemeler/ayarlar', 'Malzemeler ve Hizmetler', 'Malzeme ayarları'],
+  ['/malzemeler', 'Malzeme Kataloğu', 'Katalog'], ['/malzemeler/ayarlar', 'Malzeme Kataloğu', 'Malzeme ayarları'],
   ['/kalite-merkezi/dof', 'Kalite Merkezi', 'DÖF'],
 ] as const;
 const TEK_MADDELI = new Set<string>(['Üretim Terminali', 'Kuyruk']);

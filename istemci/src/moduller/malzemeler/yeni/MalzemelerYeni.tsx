@@ -3,6 +3,7 @@ import { Navigate, useNavigate, useParams, useSearchParams } from 'react-router-
 import { DurumKutusu } from '../../../ortak/arayuz/index.ts';
 import { DIS_SAYFALAR, malzemeEtiketiYolu } from '../gorunumler.ts';
 import { GenelAyarPenceresi, MalzemeAyarlari } from './ayarlar/index.tsx';
+import { MalzemeSayfasi } from './sayfa/MalzemeSayfasi.tsx';
 import { BOLUMLER, YENI_KOK, adrestekiBolum, bolumYolu, type Gezinti } from './sekmeler.ts';
 import { useBirimSistemi } from './tercihler.ts';
 import { useKatalogOrtami } from './veri.ts';
@@ -20,7 +21,7 @@ function useGezinti(): Gezinti {
   return useMemo<Gezinti>(() => {
     const gezin = (yol: string) => { void yonlendir(yol); };
     return {
-      katalog: (kimlik) => gezin(kimlik ? `${YENI_KOK}?${new URLSearchParams({ kart: kimlik }).toString()}` : YENI_KOK),
+      katalog: (kimlik) => gezin(kimlik ? `${YENI_KOK}/kart/${encodeURIComponent(kimlik)}` : YENI_KOK),
       yeniKart: (s = {}) => {
         const sorgu = new URLSearchParams(Object.entries(s).filter((x): x is [string, string] => typeof x[1] === 'string')).toString();
         gezin(sorgu ? `${bolumYolu('kart')}?${sorgu}` : bolumYolu('kart'));
@@ -38,7 +39,7 @@ function useGezinti(): Gezinti {
   }, [yonlendir]);
 }
 
-// Sistem Ayarları'ndaki "Malzemeler ve Hizmetler" bölümü: menünün "Malzeme ayarları" ekranının kendisi. Bölüm geçişi bulunduğu sayfanın
+// Sistem Ayarları'ndaki "Malzeme Kataloğu" bölümü: menünün "Malzeme ayarları" ekranının kendisi. Bölüm geçişi bulunduğu sayfanın
 // sorgusunda kalır, kişi Sistem Ayarları'ndan çıkmaz; öteki geçişler (karta dön, dış sayfa) modülün adresine gider.
 export function MalzemeAyarlariBolumu() {
   const ortam = useKatalogOrtami();
@@ -53,6 +54,17 @@ export function MalzemeAyarlariBolumu() {
   if (ortam.isPending) return <DurumKutusu durum="yukleniyor" />;
   if (ortam.isError) return <DurumKutusu durum="hata" mesaj="Malzeme ayarları okunamadı." yenile={() => void ortam.refetch()} />;
   return <div className="tc-myeni"><MalzemeAyarlari ortam={ortam.data} yetki={yetki} git={git} /></div>;
+}
+
+// 3839 a: malzemenin kendi sayfası (/malzemeler/kart/:kimlik). Katalogun büyük üst başı burada yoktur; sayfa kendi künyesini çizer.
+export function MalzemeSayfasiEkrani() {
+  const ortam = useKatalogOrtami();
+  const yetki = useMalzemeYetkisi(ortam.data);
+  const git = useGezinti();
+  if (ortam.isPending) return <DurumKutusu durum="yukleniyor" />;
+  if (ortam.isError) return <DurumKutusu durum="hata" mesaj="Malzeme ayarları okunamadı." yenile={() => void ortam.refetch()} />;
+  if (!yetki.oku) return <DurumKutusu durum="bos" mesaj="Malzeme kartlarını görme yetkin yok." />;
+  return <div className="tc-myeni"><MalzemeSayfasi ortam={ortam.data} yetki={yetki} git={git} /></div>;
 }
 
 function Icerik() {
@@ -88,7 +100,7 @@ function UstBas({ qrAc, ayarAc }: { qrAc: () => void; ayarAc: () => void }) {
   return (
     <header className="tc-myeni-ust">
       <div className="tc-myeni-ust-bas">
-        <h1>Malzemeler ve Hizmetler</h1>
+        <h1>Malzeme Kataloğu</h1>
         <p className="tc-myeni-ust-aciklama">
           Hammadde, yarı mamul, mamul, sarf malzemesi, demirbaş, ticari mal ve hizmetleri adım adım tanımla. Her kayıt kodlu bir katalog kalemine dönüşür.
         </p>

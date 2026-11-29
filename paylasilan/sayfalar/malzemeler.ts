@@ -1,14 +1,14 @@
 import type { IkinciMenuTanimi, SayfaTanimi } from '../sayfa-tanimi.ts';
 
 export const MALZEMELER_SAYFALARI = [
-  { yol: '/malzemeler', islem: 'sayfa.malzemeler', baslik: 'Malzemeler ve Hizmetler', simge: 'tag', grup: 'Stok', sira: 20 },
+  { yol: '/malzemeler', islem: 'sayfa.malzemeler', baslik: 'Malzeme Kataloğu', simge: 'tag', grup: 'Stok', sira: 20 },
 ] as const satisfies readonly SayfaTanimi[];
 
 // Maddeler (Logo gönderimi dışında) prototipin kendi görünüm şeridindeki bölümlerdir (sıra, ad ve grup aynı); şerit çerçevede gizlenir. Anahtar prototipin görünüm adıdır
 // (`setView`). Kök katalogdur: salt okuyan da açar. Madde işlemi yalnız görünürlüktür; yeni kartı yalnız yazabilen görür.
 export const MALZEMELER_IKINCI_MENU = {
   kok: '/malzemeler',
-  baslik: 'Malzemeler ve Hizmetler',
+  baslik: 'Malzeme Kataloğu',
   simge: 'tag',
   cerceveli: true,
   gruplar: [
