@@ -9,9 +9,11 @@ import { isiBirKezCalistir, modulIsleriniKesfet } from './cekirdek/zamanlayici.t
 import { ISTEK_KIMLIGI_BASLIGI } from '../paylasilan/istek-kimligi.ts';
 import { denetimYaz } from './moduller/denetim/disari.ts';
 import { tekrarDeposu } from './moduller/istek-kimligi/disari.ts';
-import { rolAl, rolAta, yoneticiOlustur } from './moduller/kisiler/disari.ts';
+import { kullaniciYukle, rolAl, rolAta, yoneticiOlustur } from './moduller/kisiler/disari.ts';
 import { kimlikCozucu } from './moduller/oturum/disari.ts';
 import { PLANLAMA_ANAHTARI } from './moduller/plan/disari.ts';
+import { emirBaslat, emirBitir, emirSayim, uretimEmriAc } from './moduller/uretim-emirleri/disari.ts';
+import type { IsEmriGirdisi } from './moduller/uretim-emirleri/disari.ts';
 
 // Modüller arası akış sağlığı (2026-10-19 bağımsız denetimi, bölüm 2): firma -> kart -> rota -> sipariş -> proje -> emir -> satın alma ve
 // stok -> plan -> Arkon -> kalite -> sevkiyat -> finans -> iz, göçün verdiği gerçek rollerle. Her rol ayrı kişidir; veriler uydurmadır.
@@ -24,7 +26,7 @@ interface Cevap<T> { durum: number; govde: T }
 interface Hata { kod?: string; mesaj?: string }
 interface Liste<T> { satirlar: T[] }
 interface Kart { kimlik: string; no: number; kayit: { onay: { durum: string } } }
-interface IsEmri { id: number; sira: number; opNo: number; durum: string; saglamAdet: number | null; kaynak: { tur: string } | null }
+interface IsEmri { id: number; sira: number; opNo: number; durum: string; ad: string; saglamAdet: number | null; kaynak: { tur: string } | null }
 interface AdimliEmir { emir: { emirNo: string; durum: string; projeId: number | null; siparisSatiriId: number | null; isEmirleri: IsEmri[] } }
 interface Parti { id: number; lotNo: string; tedarikciPartiNo: string | null; eldeki: string; uretimEmriId: number | null }
 interface Hareket {
@@ -657,5 +659,109 @@ describe('akış sağlığı: modüller arası uçtan uca senaryo, gerçek rolle
 
     tamam(await yaz('planlama', `/adimli-emirler/${e.uretimEmriId}/iptal`, { surum: em.surum }));
     assert.equal(tamam(await yaz<{ durum: string }>('mudur', `/siparisler/${s.id}/iptal`, { surum: sip.surum, neden: 'müşteri vazgeçti' })).durum, 'iptal');
+  });
+
+  // 3868 (C Tedarik kabulü B1): fason gidiş-dönüş zinciri tek senaryoda, gerçek rollerle. Ana zincirin sayıları (plan, maliyet, iz)
+  // değişmesin diye en sonda koşar ve kendi emrini açar. Fason adımlı emir rotadan değil doğrudan açılır (rotanın fason adımı
+  // recete-rota/fason-siparis-3330 testinde); terminal komutlarının HTTP ucu yok (238 H3), operatör onları uretim-emirleri/disari.ts ile verir.
+  // Hizmet siparişi satırı fikstürdür (satın almanın talep, teklif, onay ve sipariş yolu adım 7'de sınanır).
+  test('7b fason: emir fason adımına gelir, depo gönderir, sevkiyat teslim eder, dönüş karantinaya girer, GKK serbest bırakır, son adım biter, mamul emre girer', async () => {
+    const ADET = 6;
+    const sahip = (): TestVeritabani['sahip'] => { if (!ortam) throw new Error('Test veritabanı açılamadı.'); return ortam.sahip; };
+    const kullanici = async (ad: string) => {
+      const k = await vt().tx((db) => kullaniciYukle(db, kisiId.get(ad) ?? 0));
+      if (!k) throw new Error(`kullanıcı yok: ${ad}`);
+      return k;
+    };
+    const operator = await kullanici('operator');
+
+    // Fason firması ve noktası: firmayı satın alma açar, noktayı sevkiyat tanımlar; operatör firma açamaz.
+    yasak(await yaz('operator', '/musteri-tedarikci/firmalar/ekle', { ad: 'Deneme Fason X', tur: 'tedarikci', fason: true }));
+    const firma = tamam(await yaz<{ firma: { id: number; fason: boolean } }>('satinalma', '/musteri-tedarikci/firmalar/ekle', { ad: 'Deneme Fason Kaplama', tur: 'tedarikci', fason: true })).firma;
+    assert.equal(firma.fason, true);
+    tamam(await yaz('sevkiyat', '/sevkiyat/noktalar/ekle', { ad: 'Deneme fason noktasi', tur: 'fason', enlem: 40.1, boylam: 29.1, adres: null, durakSuresiDakika: 0, firmaId: firma.id }));
+
+    const sec = tamam(await oku<{ operasyonTipleri: { id: number; kod: string }[] }>('planlama', '/rota/secenekler'));
+    const tip = sec.operasyonTipleri.find((t) => t.kod === 'TRN')?.id ?? 0;
+    const adim = (sira: number, kaynak: IsEmriGirdisi['kaynak']): IsEmriGirdisi => ({
+      bilesenler: [], sira, opNo: sira * 10, ad: `Deneme adim ${sira}`, operasyonTipiId: tip, kaynak,
+      ayarSuresiDk: kaynak?.tur === 'fason' ? null : '10', birimSureDk: kaynak?.tur === 'fason' ? null : '1',
+      terminGun: kaynak?.tur === 'fason' ? 5 : null, bagimlilik: 'bekleyen', devirAdedi: null, talimatSurumu: null, kontrolListesi: [],
+    });
+    const planlama = await kullanici('planlama');
+    const { uretimEmriId: emir, isEmriIdleri } = await vt().tx((db) => uretimEmriAc(db, planlama, {
+      projeId: S.proje, malzemeNo: S.mm, adet: ADET, teslim: null, kaynakRotaRevizyonId: S.rev,
+      isEmirleri: [adim(1, { tur: 'makine', id: S.mak[0] ?? 0 }), adim(2, { tur: 'fason', id: firma.id }), adim(3, { tur: 'makine', id: S.mak[1] ?? 0 })],
+    }));
+    const [ie1, ieFason, ie3] = isEmriIdleri as [number, number, number];
+
+    // 1. adım: operatör yürütür, ilk parçayı kalite onaylar; girdisiz ara adımın sayımı stok yazmaz, parçayı depo istasyona girer.
+    await vt().tx((db) => emirBaslat(db, operator, emir, undefined, undefined, ie1));
+    await vt().tx((db) => emirSayim(db, operator, emir, { tur: 'saglam', adet: ADET }, { isEmriId: ie1 }));
+    tamam(await yaz('kalite', `/kalite-merkezi/ilk-parca/${emir}/karar`, { karar: 'onay', isEmriId: ie1 }));
+    await vt().tx((db) => emirBitir(db, operator, emir, undefined, undefined, ie1));
+    const istKonum = (await vt().tek<{ id: number }>("SELECT id FROM stok_konum WHERE tur = 'istasyon' AND istasyon_id = $1", [S.ist[0]?.id]))?.id;
+    assert.ok(istKonum, 'istasyon konumu');
+    tamam(await yaz('depo', '/stok/uretim-girisi', { uretimEmriId: emir, malzemeId: S.mm, miktar: String(ADET), konumId: istKonum }));
+    const bakiye = async (kosul: string, deger: string | number): Promise<number> => Number((await vt().tek<{ m: string }>(
+      `SELECT COALESCE(sum(b.miktar), 0)::text AS m FROM stok_bakiye b JOIN stok_konum k ON k.id = b.konum_id JOIN stok_parti p ON p.id = b.parti_id
+        WHERE ${kosul} = $1 AND p.uretim_emri_id = $2`, [deger, emir]))!.m);
+    assert.equal(await bakiye('k.id', istKonum), ADET);
+
+    // Gidiş: operatör gönderemez; depo gönderir, parça firmanın Yolda konumuna geçer; sevkiyat teslim edince firmaya.
+    const gidis = `/adimli-emirler/${emir}/is-emirleri/${ieFason}/fason-gidis`;
+    yasak(await yaz('operator', gidis, { adet: ADET }));
+    tamam(await yaz('depo', gidis, { adet: ADET }));
+    assert.deepEqual([await bakiye('k.id', istKonum), await bakiye('k.kod', `YLD-${firma.id}`)], [0, ADET]);
+    const isId = (await vt().tek<{ id: number }>("SELECT is_id AS id FROM sevkiyat_bekleyen WHERE kaynak = 'fason' AND uretim_emri_id = $1", [emir]))?.id;
+    assert.ok(isId, 'gönderim teslimat işi açar');
+    tamam(await yaz('sevkiyat', `/sevkiyat/isler/${isId}/durum`, { durum: 'tamamlandi', tarih: S.bugun, not: null }));
+    assert.deepEqual([await bakiye('k.kod', `YLD-${firma.id}`), await bakiye('k.kod', `FSN-${firma.id}`)], [0, ADET]);
+
+    // Dönüş: hizmet siparişi satırıyla mal kabul; dönen karantinaya karar bekliyor girer (1205), kabul konumuna girmez.
+    await sahip().sorgu("INSERT INTO malzeme_katalog_kod_sirasi (onek, son_sira) VALUES ('HZ-E2E-', 1) ON CONFLICT (onek) DO NOTHING");
+    const hizmet = (await sahip().tek<{ no: number }>(
+      `INSERT INTO malzeme_katalog_karti (kimlik, tur, onek, sira_no, onay_durumu, kayit, acan_kisi_id, guncelleyen_kisi_id, hizmet_yonu)
+       VALUES ('deneme-fason-h', 'hizmet', 'HZ-E2E-', 1, 'aktif', $1, $2, $2, 'alinan') RETURNING no`,
+      [JSON.stringify({ id: 'deneme-fason-h', com: { ad: 'Deneme kaplama' } }), yoneticiId]))!.no;
+    const [t, kl, tk, kat] = [randomUUID(), randomUUID(), randomUUID(), randomUUID()];
+    await sahip().sorgu("INSERT INTO satin_alma_talep (id, yil, sira, baslik, talep_eden_kisi_id, acan_kisi_id, durum) VALUES ($1, 2099, 1, 'Deneme fason talebi', $2, $2, 'siparis_verildi')", [t, yoneticiId]);
+    await sahip().sorgu('INSERT INTO satin_alma_katalog (id, malzeme_no) VALUES ($1, $2)', [kat, hizmet]);
+    await sahip().sorgu("INSERT INTO satin_alma_talep_kalemi (talep_id, id, sira, ad, katalog_id) VALUES ($1, $2, 1, 'Deneme kaplama', $3)", [t, kl, kat]);
+    await sahip().sorgu("INSERT INTO satin_alma_teklif (talep_id, id, firma_id, para_birimi, teklif_tarihi) VALUES ($1, $2, $3, 'TRY', current_date)", [t, tk, S.tedarikci]);
+    await sahip().sorgu("INSERT INTO satin_alma_karar (talep_id, mod, karar_tarihi) VALUES ($1, 'bolunmus', current_date)", [t]);
+    await sahip().sorgu('INSERT INTO satin_alma_siparis (talep_id, teklif_id) VALUES ($1, $2)', [t, tk]);
+    const sipSatir = (await sahip().tek<{ id: number }>(
+      "INSERT INTO satin_alma_siparis_satiri (talep_id, teklif_id, kalem_id, miktar, birim) VALUES ($1, $2, $3, $4, 'adet') RETURNING id", [t, tk, kl, ADET]))!.id;
+    const krn = (await vt().tek<{ id: number }>("SELECT id FROM stok_konum WHERE kod = 'KRN-E2E'"))!.id;
+    tamam(await yaz('depo', '/stok/mal-kabul', { tur: 'satin_alma', satirlar: [{ malzemeId: S.mm, miktar: String(ADET), siparisSatirId: sipSatir, fasonIsi: { isEmriId: ieFason } }] }));
+    assert.deepEqual([await bakiye('k.kod', `FSN-${firma.id}`), await bakiye('k.id', krn)], [0, ADET]);
+    const kalite = await vt().tek<{ m: string }>(
+      "SELECT COALESCE(sum(b.miktar), 0)::text AS m FROM stok_bakiye b JOIN stok_parti p ON p.id = b.parti_id WHERE b.konum_id = $1 AND p.uretim_emri_id = $2 AND b.kalite_durumu = 'karar_bekliyor'", [krn, emir]);
+    assert.equal(Number(kalite?.m), ADET, 'dönen karar bekliyor');
+
+    // Fasonu depo tamamlar (bütün parça döndü); GKK adımı Kalite Merkezi kararını bekler. Depo karar veremez; kalite serbest
+    // bırakınca otomatik GKK adımı kendiliğinden kapanır (3809).
+    tamam(await yaz('depo', `/adimli-emirler/${emir}/is-emirleri/${ieFason}/fason-tamamla`, {}));
+    const gkk = `/kalite-merkezi/giris/fason/${ieFason}/karar`;
+    yasak(await yaz('depo', gkk, { serbest: ADET }));
+    const karar = tamam(await yaz<{ bekleyenAdet: number; adimKapandi: boolean }>('kalite', gkk, { serbest: ADET }));
+    assert.deepEqual([karar.bekleyenAdet, karar.adimKapandi], [0, true]);
+
+    // Son adım: operatör yürütür, emir biter; mamul partisi emre bağlı girer.
+    await vt().tx((db) => emirBaslat(db, operator, emir, undefined, undefined, ie3));
+    await vt().tx((db) => emirSayim(db, operator, emir, { tur: 'saglam', adet: ADET }, { isEmriId: ie3 }));
+    tamam(await yaz('kalite', `/kalite-merkezi/ilk-parca/${emir}/karar`, { karar: 'onay', isEmriId: ie3 }));
+    await vt().tx((db) => emirBitir(db, operator, emir, undefined, undefined, ie3));
+    const em = tamam(await oku<AdimliEmir>('mudur', `/adimli-emirler/${emir}`)).emir;
+    assert.equal(em.durum, 'bitti');
+    const sirali = [...em.isEmirleri].sort((x, y) => x.sira - y.sira);
+    assert.deepEqual(sirali.map((x) => [x.durum, x.kaynak?.tur ?? x.ad]), [['tamam', 'makine'], ['tamam', 'fason'], ['tamam', 'GKK (otomatik)'], ['tamam', 'makine']]);
+    // Mamul girişi: son adımın sağlamı emrin partisine üretim girişi olarak yazılır (ilk giriş, fasona giden parçanın elle girişidir).
+    // Girdisiz rotada son adım dönen parçayı tüketmez; partinin eldeki toplamı bu yüzden burada ölçülmez (3868 DEVIR bulgusu).
+    const h = tamam(await oku<Liste<Hareket>>('depo', `/stok/hareketler?uretimEmriId=${emir}`)).satirlar.filter((x) => x.malzemeId === S.mm);
+    assert.equal(h.filter((x) => x.tur === 'giris' && x.girisKaynagi === 'uretim').length, 2, 'son adım mamul girişi yazar');
+    const partiler = tamam(await oku<Liste<Parti>>('depo', `/stok/partiler?malzemeId=${S.mm}`)).satirlar.filter((x) => x.uretimEmriId === emir);
+    assert.equal(partiler.length, 1, 'mamul partisi emre bağlı');
   });
 });
