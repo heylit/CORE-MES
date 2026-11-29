@@ -8,6 +8,8 @@ import { useOturum } from '../../ortak/veri/oturum.ts';
 import { ProjePlani } from '../plan/disari.ts';
 import { ProjeMaliyeti } from '../proje-maliyet/disari.ts';
 import { anahtarlar } from './anahtarlar.ts';
+import { ApqpAc, ProjeApqp, useApqp } from './ApqpSekmesi.tsx';
+import { APQP_YAZ } from './apqp-gorunum.ts';
 import { DURUM_METNI, DURUM_TONU, MALIYET_ISLEMI, STATU_ISLEMI, butceMetni, tarihMetni } from './gosterim.ts';
 import { KilometreTaslari } from './KilometreTaslari.tsx';
 import { useIslemVar } from './komut.ts';
@@ -21,7 +23,7 @@ import { ProjeLogoSatiri } from './ProjeLogoSatiri.tsx';
 import { BitisBagi, ProjeKalemleri } from './ProjeKalemleri.tsx';
 import './projeler.css';
 
-type SekmeAdi = 'ozet' | 'kalemler' | 'taslar' | 'plan' | 'emirler' | 'maliyet' | 'gecmis' | 'genel';
+type SekmeAdi = 'ozet' | 'apqp' | 'kalemler' | 'taslar' | 'plan' | 'emirler' | 'maliyet' | 'gecmis' | 'genel';
 
 const YONETIM_SEKMELERI: ReadonlySet<SekmeAdi> = new Set(['ozet', 'taslar', 'gecmis']);
 
@@ -38,6 +40,11 @@ export function ProjeAyrinti() {
   const [secili, sec] = useState<SekmeAdi>('ozet');
   const [duzenle, duzenleYaz] = useState(false);
   const [statuAcik, statuAcikYaz] = useState(false);
+  const [apqpAcik, apqpAcikYaz] = useState(false);
+  const apqpYazar = useIslemVar(APQP_YAZ);
+  // 3845 a: APQP isteğe bağlıdır; sekme yalnız APQP açılmış projede, Özet'in hemen yanında.
+  const apqp = useApqp(id, gecerli);
+  const apqpVar = apqp.data?.apqp != null;
   const sorgu = useQuery({ queryKey: anahtarlar.ayrinti(id), queryFn: () => api.get<Proje>(`/projeler/${id}`), enabled: gecerli });
   const yonetim = useQuery({
     queryKey: anahtarlar.yonetim(id),
@@ -49,6 +56,7 @@ export function ProjeAyrinti() {
   const siparisli = p !== undefined && p.siparisId !== null;
   const sekmeler: Sekme<SekmeAdi>[] = [
     { anahtar: 'ozet', baslik: 'Özet', simge: 'chart' },
+    ...(apqpVar ? [{ anahtar: 'apqp', baslik: 'APQP', simge: 'clipboard-check' } as const] : []),
     // 3244: siparişten gelen kalemler terminleri ve partileriyle; siparişsiz projede sekme yok.
     ...(siparisli ? [{ anahtar: 'kalemler', baslik: 'Sipariş kalemleri', simge: 'box' } as const] : []),
     { anahtar: 'taslar', baslik: 'Kilometre taşları', simge: 'flag' },
@@ -81,6 +89,7 @@ export function ProjeAyrinti() {
           <Dugme simge="check" onClick={() => { void yonlendir(`/proje-gorevlerim?proje=${String(p.id)}`); }}>
             {y ? `Görevler (${String(y.gorevler.length)})` : 'Görevler'}
           </Dugme>
+          {apqpYazar && apqp.data?.apqp === null && p.durum === 'aktif' && <Dugme simge="clipboard-check" onClick={() => { apqpAcikYaz(true); }}>APQP aç</Dugme>}
           {yazabilir && <Dugme simge="edit" onClick={() => { duzenleYaz(true); }}>Düzenle</Dugme>}
           {yazabilir && p.durum === 'aktif' && <ProjeIptal proje={p} />}
         </div>
@@ -92,6 +101,7 @@ export function ProjeAyrinti() {
       {y && sekme === 'ozet' && <ProjeOzeti projeId={p.id} yonetim={y} emirleriGorur={emirleriGorur} />}
       {y && sekme === 'taslar' && <KilometreTaslari projeId={p.id} yonetim={y} acik={p.durum === 'aktif'} />}
       {y && sekme === 'gecmis' && <StatuGecmisi gecmis={y.statuGecmisi} />}
+      {sekme === 'apqp' && <ProjeApqp projeId={p.id} acik={p.durum === 'aktif'} />}
       {sekme === 'genel' && <Kart baslik="Proje bilgisi">
         <dl className="tc-prj-bilgi">
           <dt>Proje no</dt><dd>{p.kod}</dd>
@@ -108,6 +118,7 @@ export function ProjeAyrinti() {
       {sekme === 'plan' && <ProjePlani projeId={p.id} />}
       {sekme === 'emirler' && <ProjeEmirleri projeId={p.id} />}
       {sekme === 'maliyet' && <ProjeMaliyeti projeId={p.id} />}
+      {apqpAcik && <ApqpAc projeId={p.id} kapat={() => { apqpAcikYaz(false); sec('apqp'); }} />}
       {duzenle && <ProjeFormu proje={p} kapat={() => { duzenleYaz(false); }} />}
       {statuAcik && y && <StatuPenceresi projeId={p.id} yonetim={y} kapat={() => { statuAcikYaz(false); }} />}
     </div>

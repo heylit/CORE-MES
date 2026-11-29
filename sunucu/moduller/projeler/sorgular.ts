@@ -1074,3 +1074,25 @@ export function apqpSurumArtir(db: Db, projeId: number, surum: number, kisiId: n
     [projeId, surum, kisiId],
   );
 }
+
+// Kapı kararı Kilometre taşlarındaki aynı kapının taşını kapatır (3845 a madde 9): taş adı "Kapı N" ya da "Kapı N · ...".
+const KAPI_TASI_KOSULU = `proje_id = $1 AND etkin AND gercek_tarih IS NULL AND (ad = 'Kapı ' || $2::int OR starts_with(ad, 'Kapı ' || $2::int || ' ·'))`;
+
+export async function acikKapiTaslari(db: Db, projeId: number): Promise<number[]> {
+  const satirlar = await db.sorgu<{ faz: number }>(
+    `SELECT f AS faz FROM generate_series(1, 5) AS f
+      WHERE EXISTS (SELECT 1 FROM projeler_kilometre_tasi
+                     WHERE proje_id = $1 AND etkin AND gercek_tarih IS NULL AND (ad = 'Kapı ' || f OR starts_with(ad, 'Kapı ' || f || ' ·')))
+      ORDER BY f`,
+    [projeId],
+  );
+  return satirlar.map((r) => r.faz);
+}
+
+export async function kapiTasiniKapat(db: Db, projeId: number, faz: number, kisiId: number): Promise<void> {
+  await db.sorgu(
+    `UPDATE projeler_kilometre_tasi SET gercek_tarih = current_date, guncelleyen_id = $3, guncelleme = now(), surum = surum + 1
+      WHERE ${KAPI_TASI_KOSULU}`,
+    [projeId, faz, kisiId],
+  );
+}

@@ -8,8 +8,9 @@ import {
 } from './kurallar.ts';
 import {
   APQP_DURDU, DUR_ACIKLAMA, GECISTE_SART_YOK, KAPI_KARARI_YOK, KAPI_VERILMIS, ONCEKI_KAPI_GECILMEDI, SARTLI_ACIKLAMA, SARTLI_SART, SONRAKI_KAPI_GECERLI,
-  gecilenFaz, kapiKarariReddi, kapiYenidenAcmaReddi,
+  gecilenFaz, kapiKarariReddi, kapiYenidenAcmaReddi, acikTeslimatlar, teslimatlar,
 } from './kurallar.ts';
+import type { HalkaDurumu, ParcaHalkasi } from './kurallar.ts';
 
 describe('projeler kuralları (saf)', () => {
   test('PRJ-01 kod: küçük harf ve Türkçe i büyütülür; tire ve Türkçe harf reddedilir', () => {
@@ -185,5 +186,40 @@ describe('APQP kapı kuralları (3845 dilim 3, saf)', () => {
     assert.equal(kapiYenidenAcmaReddi(iki, 2), null);
     assert.equal(kapiYenidenAcmaReddi(iki, 1), SONRAKI_KAPI_GECERLI);
     assert.equal(kapiYenidenAcmaReddi(iki, 3), KAPI_KARARI_YOK);
+  });
+});
+
+describe('APQP teslimatları (3845 dilim 2, saf)', () => {
+  const parca = (d: Partial<Record<string, HalkaDurumu>>): ParcaHalkasi[] =>
+    (['cizim', 'rota', 'nc', 'takim', 'baglama', 'kurulum', 'kontrol', 'ilk-parca'] as const)
+      .map((anahtar) => ({ anahtar, durum: d[anahtar] ?? 'tamam', ozet: null, yol: '/proses' }));
+  const bul = (l: ReturnType<typeof teslimatlar>, a: string) => l.find((t) => t.anahtar === a);
+
+  test('PRJ-35 halka parçalar üstünden toplanır; okuma yoksa bilinmez; kaynak-yok elle işaretlemeye düşer', () => {
+    const g = { siparisli: true, psw: null, elle: new Map<number, 'bekliyor' | 'tamam' | 'gerekmez'>() };
+    assert.equal(bul(teslimatlar({ ...g, parcaHalkalari: null }), 'ppap-5')?.durum, null);
+    assert.equal(bul(teslimatlar({ ...g, parcaHalkalari: [] }), 'ppap-5')?.durum, null);
+    assert.equal(bul(teslimatlar({ ...g, parcaHalkalari: [parca({}), parca({ rota: 'eksik' })] }), 'ppap-5')?.durum, 'eksik');
+    assert.equal(bul(teslimatlar({ ...g, parcaHalkalari: [parca({ rota: 'yok' }), parca({ rota: 'eksik' })] }), 'ppap-5')?.durum, 'bekliyor');
+    assert.equal(bul(teslimatlar({ ...g, parcaHalkalari: [parca({ rota: 'gerekmez' })] }), 'ppap-5')?.durum, 'gerekmez');
+    const kaynaksiz = bul(teslimatlar({ ...g, parcaHalkalari: [parca({ baglama: 'kaynak-yok' })], elle: new Map([[16, 'tamam']]) }), 'ppap-16');
+    assert.deepEqual([kaynaksiz?.kaynak, kaynaksiz?.durum], ['elle', 'tamam']);
+  });
+
+  test('PRJ-35 elle tamam kaynağı ezmez, gerekmez ezer; PSW ve sipariş kaynaktan', () => {
+    const elle = new Map<number, 'bekliyor' | 'tamam' | 'gerekmez'>([[5, 'tamam'], [7, 'gerekmez']]);
+    const l = teslimatlar({ siparisli: false, psw: 'sartli', parcaHalkalari: [parca({ rota: 'eksik', kontrol: 'eksik' })], elle });
+    assert.equal(bul(l, 'ppap-5')?.durum, 'eksik');
+    assert.equal(bul(l, 'ppap-7')?.durum, 'gerekmez');
+    assert.equal(bul(l, 'ppap-18')?.durum, 'eksik');
+    assert.equal(bul(l, 'siparis')?.durum, 'bekliyor');
+    assert.equal(bul(teslimatlar({ siparisli: true, psw: 'onaylandi', parcaHalkalari: [], elle }), 'ppap-18')?.durum, 'tamam');
+  });
+
+  test('PRJ-36 açık teslimat: tamam ve gerekmez dışındakiler, bilinmeyen dahil; faz 5 boş', () => {
+    const l = teslimatlar({ siparisli: true, psw: null, parcaHalkalari: [parca({})], elle: new Map([[2, 'tamam'], [3, 'gerekmez'], [4, 'bekliyor']]) });
+    assert.deepEqual(acikTeslimatlar(l, 2).map((t) => t.anahtar), ['ppap-4', 'ppap-17']);
+    assert.deepEqual(acikTeslimatlar(l, 1), []);
+    assert.deepEqual(acikTeslimatlar(l, 5), []);
   });
 });

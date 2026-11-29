@@ -9,7 +9,7 @@ import * as atolye from './moduller/atolye/disari.ts';
 import * as cncKurulum from './moduller/cnc-kurulum/disari.ts';
 import { gkkOzetiCozucusuKaydet } from './moduller/etiket-merkezi/disari.ts';
 import { malzemeKartiIzleri as degisiklikKartIzleri, ncProgramCozucusuKaydet as degisiklikNcProgramCozucusu, yururluktekiParcaRevizyonlari } from './moduller/degisiklik-yonetimi/disari.ts';
-import { parcaninNcProgramKunyeleri } from './moduller/proses/disari.ts';
+import { parcaDosyasi as prosesParcaDosyasi, parcaninNcProgramKunyeleri } from './moduller/proses/disari.ts';
 import { firmaPasifEngeli as finansFirmaPasifEngeli, malzemeKartiIzleri as finansKartIzleri } from './moduller/finans/disari.ts';
 import { aktifIstasyonlar, istasyondakiKisiler, malzemeKartiIzleri as istasyonKartIzleri } from './moduller/istasyonlar/disari.ts';
 import { istasyonAcildiDinle, istasyonSilinecekDinle } from './moduller/istasyonlar/disari.ts';
@@ -570,6 +570,8 @@ export function sunucununBaglari(): Bag[] {
     bag('emir iptal -> projeler hazırlık görevleri', uretimEmirleri.emirIptalDinle, projeler.emirIptalHazirlikKapat),
     // 3458 (dilim 2): Görevleri dağıt projeye bağlı açık emirlere hazırlık görevi açar.
     bag('proje emirleri -> projeler görev dağıtımı', projeler.hazirlikHedefCozucusuKaydet, uretimEmirleri.projeninHazirlikHedefleri),
+    // 3845 dilim 2: APQP teslimatları parçanın proses halkalarından okunur.
+    bag('proses parça dosyası -> projeler APQP teslimatları', projeler.apqpParcaCozucusuKaydet, prosesParcaDosyasi),
     // 3405 a: kademeli uyarı kaynakları açık kayıtlarını ortak motora verir; iş günü İK resmi tatilini düşer.
     bag('İK resmi tatil -> kademeli uyarı', bildirim.kademeTatilCozucusuKaydet, typeof ik.resmiTatilGunleri === 'function'
       ? async (db: Db, bas: string, bit: string) => (await ik.resmiTatilGunleri(db, bas, bit)).map((t) => t.tarih) : undefined),

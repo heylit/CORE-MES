@@ -21,4 +21,5 @@ export const anahtarlar = {
   sablonSecenekleri: ['projeler', 'sablon-secenekleri'] as const,
   dagitim: (projeId: number) => ['projeler', 'dagitim', projeId] as const,
   dagitilmamis: ['projeler', 'dagitilmamis'] as const,
+  apqp: (projeId: number) => ['projeler', 'apqp', projeId] as const,
 };

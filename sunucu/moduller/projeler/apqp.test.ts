@@ -6,10 +6,14 @@ import { testVeritabaniKur } from '#cekirdek/test-vt.ts';
 import type { TestVeritabani } from '#cekirdek/test-vt.ts';
 import { uygulamaKur } from '#cekirdek/uygulama.ts';
 import type { ApqpCevabi } from '#paylasilan/sozlesme/projeler-apqp.ts';
+import type { SiparisAyrintisi } from '#paylasilan/sozlesme/siparisler.ts';
+import { PROSES_HALKALARI } from '#paylasilan/sozlesme/proses.ts';
+import type { ProsesHalkaDurumu } from '#paylasilan/sozlesme/proses.ts';
 import { denetimYaz } from '../denetim/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
+import { apqpParcaCozucusuKaydet } from './disari.ts';
 
 const PAROLA = 'dogru-parola-1';
 
@@ -60,12 +64,49 @@ describe('APQP kaydı ve faz kapısı (3845 dilim 3; gerçek PostgreSQL, gerçek
   const surum = async (p: number): Promise<number> => (await apqp(p)).apqp?.surum ?? 0;
   const say = async (tablo: string): Promise<number> => (await vt().tek<{ n: number }>(`SELECT count(*)::int AS n FROM ${tablo}`))?.n ?? -1;
 
-  async function projeAc(durum = 'aktif'): Promise<number> {
+  // Teslimat okuması gerçek Proses yerine sahte halkalarla (bağ kablolamadadır); halka durumu test başına değişir.
+  let halkaDurumu: ProsesHalkaDurumu = 'tamam';
+  const sahteDosya = async (_db: unknown, no: number) => Promise.resolve({
+    malzeme: { no, kod: `ORN-P-${String(no)}`, ad: 'ORN- parça' }, parcaRevizyonu: 'C', rota: { revizyon: 'B' },
+    halkalar: PROSES_HALKALARI.map((anahtar) => ({ anahtar, durum: halkaDurumu, ozet: `ORN- ${anahtar}`, yol: '/proses' })),
+  });
+
+  // Sipariş Siparişler'in uçlarıyla açılır ve onaylanır; malzeme kartı doğrudan yazılır (projeler.test.ts ile aynı yol).
+  let siparisId = 0;
+  async function siparisHazirla(): Promise<void> {
+    if (!ortam) throw new Error('Test veritabanı yok');
+    const f = await gonder(yonetici, '/musteri-tedarikci/firmalar/ekle', { ad: 'ORN- APQP müşterisi', tur: 'musteri' });
+    assert.equal(f.statusCode, 200, f.body);
+    await ortam.sahip.sorgu("INSERT INTO malzeme_katalog_kod_sirasi (onek, son_sira) VALUES ('APQP-DNM-', 0) ON CONFLICT (onek) DO NOTHING");
+    const kart = await ortam.sahip.tek<{ no: number }>(
+      `INSERT INTO malzeme_katalog_karti (kimlik, tur, onek, sira_no, onay_durumu, kayit, acan_kisi_id, guncelleyen_kisi_id)
+       VALUES ('apqp-dnm-1', 'mamul', 'APQP-DNM-', 1, 'aktif', $1, $2, $2) RETURNING no`,
+      [JSON.stringify({ id: 'apqp-dnm-1', com: { ad: 'ORN- mamul' } }), yoneticiId],
+    );
+    const c = await gonder(yonetici, '/siparisler/ekle', {
+      firmaId: f.json<{ firma: { id: number } }>().firma.id, musteriSiparisNo: null, siparisTarihi: '2026-10-19', termin: '2026-11-15',
+      kdvOrani: '20', odemeKosulu: null, aciklama: null, satirlar: [{ malzemeNo: kart?.no ?? 0, miktar: '10', birimFiyat: '1', termin: null, aciklama: null }],
+    });
+    assert.equal(c.statusCode, 200, c.body);
+    const sp = c.json<SiparisAyrintisi>();
+    const o = await gonder(yonetici, `/siparisler/${sp.id}/onayla`, { surum: sp.surum });
+    assert.equal(o.statusCode, 200, o.body);
+    siparisId = sp.id;
+  }
+
+  async function projeAc(durum = 'aktif', siparisli = true): Promise<number> {
     const satir = await vt().tek<{ id: number }>(
-      'INSERT INTO projeler_proje (kod, ad, durum, olusturan_id) VALUES ($1, $2, $3, $4) RETURNING id',
-      [`APQP.${(sayac += 1)}`, 'ORN- APQP projesi', durum, yoneticiId],
+      'INSERT INTO projeler_proje (kod, ad, durum, olusturan_id, siparis_id) VALUES ($1, $2, $3, $4, $5) RETURNING id',
+      [`APQP.${(sayac += 1)}`, 'ORN- APQP projesi', durum, yoneticiId, siparisli ? siparisId : null],
     );
     return satir?.id ?? 0;
+  }
+  // Fazın elle kapanan PPAP öğelerini tamam yapar; kaynaklı teslimatlar sahte halkadan tamam gelir.
+  async function hazir(p: number, faz: number): Promise<void> {
+    for (const t of (await apqp(p)).teslimatlar.filter((x) => x.faz === faz && x.kaynak === 'elle' && x.ppapOge !== null)) {
+      const c = await gonder(yonetici, `/projeler/${p}/apqp/ogeler/${String(t.ppapOge)}`, { durum: 'tamam', surum: await surum(p) });
+      assert.equal(c.statusCode, 200, c.body);
+    }
   }
   async function apqpliProje(seviye = 3): Promise<number> {
     const p = await projeAc();
@@ -88,12 +129,14 @@ describe('APQP kaydı ve faz kapısı (3845 dilim 3; gerçek PostgreSQL, gerçek
     mudur = (await girisYap('mudur', y.id)).cerez;
     satinAlma = (await girisYap('satin_alma', y.id)).cerez;
     operator = (await girisYap('operator', y.id)).cerez;
+    apqpParcaCozucusuKaydet(sahteDosya);
+    await siparisHazirla();
   });
-  after(async () => { await app?.close(); await ortam?.kaldir(); });
+  after(async () => { apqpParcaCozucusuKaydet(null); await app?.close(); await ortam?.kaldir(); });
 
   test('PRJ-30 APQP açma: aktif projede bir kez, seviye 1-5; açılmamış projede kayıt null; kapanmış projede açılmaz; olmayan proje 404', async () => {
     const p = await projeAc();
-    assert.deepEqual(await apqp(p), { apqp: null, kapilar: [], ogeler: [] });
+    assert.deepEqual(await apqp(p), { apqp: null, kapilar: [], ogeler: [], parcalar: [], teslimatlar: [], acikKapiTaslari: [] });
     assert.equal((await gonder(yonetici, `/projeler/${p}/apqp/ac`, { seviye: 0 })).statusCode, 400);
     assert.equal((await gonder(yonetici, `/projeler/${p}/apqp/ac`, { seviye: 6 })).statusCode, 400);
     assert.equal((await gonder(yonetici, `/projeler/${p}/apqp/ac`, {})).statusCode, 400);
@@ -134,7 +177,11 @@ describe('APQP kaydı ve faz kapısı (3845 dilim 3; gerçek PostgreSQL, gerçek
     assert.equal(await say('projeler_apqp_kapi'), onceKapi);
     assert.equal((await apqp(p)).apqp?.pswDurumu, null);
     assert.equal((await karar(kalite, p, 1, { karar: 'gec' })).statusCode, 200);
+    await hazir(p, 2);
     assert.equal((await karar(mudur, p, 2, { karar: 'gec' })).statusCode, 200);
+    for (const kapisiz of [planlama, proses, satinAlma]) {
+      assert.equal((await gonder(kapisiz, `/projeler/${p}/apqp/kapilar/2/yeniden-ac`, { gerekce: 'ORN- deneme', surum: await surum(p) })).statusCode, 403);
+    }
     assert.equal((await gonder(kalite, `/projeler/${p}/apqp/psw`, { durum: 'hazirlaniyor', surum: await surum(p) })).statusCode, 200);
 
     assert.equal((await oku(operator, `/projeler/${p}/apqp`)).statusCode, 403);
@@ -161,6 +208,7 @@ describe('APQP kaydı ve faz kapısı (3845 dilim 3; gerçek PostgreSQL, gerçek
     assert.deepEqual(k?.sartlar.map((s) => [s.sira, s.metin, s.sorumluKisiId, s.sonGun]), [[1, sart.metin, yoneticiId, sart.sonGun]]);
     assert.ok(k?.kararVerenAd);
     assert.equal((await karar(kalite, p, 1, { karar: 'gec' })).statusCode, 400, 'fazda tek geçerli karar');
+    await hazir(p, 2);
     assert.equal((await karar(kalite, p, 2, { karar: 'gec' })).statusCode, 200);
     assert.equal((await apqp(p)).apqp?.gecilenFaz, 2);
   });
@@ -195,12 +243,100 @@ describe('APQP kaydı ve faz kapısı (3845 dilim 3; gerçek PostgreSQL, gerçek
     assert.equal(eski?.yenidenAcmaGerekcesi, 'ORN- müşteri onayladı');
     assert.ok(eski?.yenidenAcanAd);
     assert.ok(eski?.yenidenAcmaAn);
+    await hazir(p, 2);
     assert.equal((await karar(mudur, p, 2, { karar: 'gec' })).statusCode, 200);
     assert.equal((await apqp(p)).kapilar.filter((k) => k.faz === 2).length, 2, 'eski karar silinmez');
     // Veritabanı da korur: fazda ikinci geçerli karar ve şart satırı değişikliği reddedilir.
     await assert.rejects(vt().tek(
       "INSERT INTO projeler_apqp_kapi (proje_id, faz, karar, karar_veren_id) VALUES ($1, 2, 'gec', $2)", [p, yoneticiId],
     ), /projeler_apqp_kapi_gecerli_tek/);
+  });
+
+  test('PRJ-33 şart satırı değişmez ve silinmez (yalnız ekleme)', async () => {
+    const p = await apqpliProje();
+    const c = await karar(mudur, p, 1, { karar: 'sartli', aciklama: 'ORN- açık', sartlar: [{ metin: 'ORN- madde', sorumluKisiId: yoneticiId, sonGun: '2026-12-01' }] });
+    assert.equal(c.statusCode, 200, c.body);
+    const kapiId = c.json<ApqpCevabi>().kapilar[0]?.id ?? 0;
+    await assert.rejects(vt().tek("UPDATE projeler_apqp_kapi_sarti SET metin = 'ORN- değişti' WHERE kapi_id = $1", [kapiId]));
+    await assert.rejects(vt().tek('DELETE FROM projeler_apqp_kapi_sarti WHERE kapi_id = $1', [kapiId]));
+  });
+
+  test('PRJ-35 teslimatlar: kaynaklı olan sahibinden okunur, elle tamam kaynağı ezmez, gerekmez her öğede geçer; siparişsiz projede sipariş teslimatı bekliyor', async () => {
+    const p = await apqpliProje();
+    const t = async (anahtar: string) => (await apqp(p)).teslimatlar.find((x) => x.anahtar === anahtar);
+    assert.equal((await t('siparis'))?.durum, 'tamam');
+    assert.equal((await t('ppap-5'))?.durum, 'tamam');
+    assert.equal((await t('ppap-5'))?.yolAdi, 'Rotayı aç');
+    assert.equal((await t('ppap-6'))?.durum, null, 'elle işaretlenmemiş öğe bilinmez');
+    assert.equal((await apqp(p)).parcalar[0]?.parcaRevizyonu, 'C');
+    halkaDurumu = 'eksik';
+    try {
+      assert.equal((await t('ppap-5'))?.durum, 'eksik');
+      assert.equal((await gonder(kalite, `/projeler/${p}/apqp/ogeler/5`, { durum: 'tamam', surum: await surum(p) })).statusCode, 200);
+      assert.equal((await t('ppap-5'))?.durum, 'eksik', 'elle tamam kaynağı ezmez');
+      assert.equal((await gonder(kalite, `/projeler/${p}/apqp/ogeler/5`, { durum: 'gerekmez', surum: await surum(p) })).statusCode, 200);
+      assert.equal((await t('ppap-5'))?.durum, 'gerekmez');
+    } finally {
+      halkaDurumu = 'tamam';
+    }
+    const sp = await projeAc('aktif', false);
+    assert.equal((await gonder(yonetici, `/projeler/${sp}/apqp/ac`, { seviye: 3 })).statusCode, 200);
+    const a = await apqp(sp);
+    assert.equal(a.teslimatlar.find((x) => x.anahtar === 'siparis')?.durum, 'bekliyor');
+    assert.equal(a.teslimatlar.find((x) => x.anahtar === 'ppap-5')?.durum, null, 'parça yoksa bilinmez');
+  });
+
+  test('PRJ-36 "Geç" yalnız fazın teslimatları tamamken; açıkken şartlı geçilir; şart sorumlusu etkin kişi olmalı', async () => {
+    const p = await apqpliProje();
+    assert.equal((await karar(mudur, p, 1, { karar: 'gec' })).statusCode, 200);
+    const r = await karar(mudur, p, 2, { karar: 'gec' });
+    assert.equal(r.statusCode, 400, 'faz 2 elle öğeleri açık');
+    assert.match(r.body, /açık teslimat/);
+    const pasifId = await vt().tx(async (db) => {
+      const id = await yoneticiOlustur(db, { ad: 'ORN- ayrılan kişi', kullaniciAdi: `apqp-pasif-${(sayac += 1)}`, parola: PAROLA });
+      await db.sorgu('UPDATE kisi SET aktif = false WHERE id = $1', [id]);
+      return id;
+    });
+    const sart = (kisi: number) => [{ metin: 'ORN- MSA eksik', sorumluKisiId: kisi, sonGun: '2026-12-20' }];
+    assert.equal((await karar(mudur, p, 2, { karar: 'sartli', aciklama: 'ORN- açık', sartlar: sart(pasifId) })).statusCode, 400);
+    assert.equal((await karar(mudur, p, 2, { karar: 'sartli', aciklama: 'ORN- açık', sartlar: sart(yoneticiId) })).statusCode, 200);
+    await hazir(p, 3);
+    assert.equal((await karar(mudur, p, 3, { karar: 'gec' })).statusCode, 200, 'faz 3 hepsi tamam');
+  });
+
+  test('PRJ-35 proses okuması olmayan teslimat durumunu görür; proses özeti, bağlantısı ve parça revizyonları gizlenir', async () => {
+    const p = await apqpliProje();
+    const tam = await apqp(p);
+    const c = await oku(satinAlma, `/projeler/${p}/apqp`);
+    assert.equal(c.statusCode, 200, c.body);
+    const kisitli = c.json<ApqpCevabi>();
+    const proses = (a: ApqpCevabi) => a.teslimatlar.filter((t) => t.kaynak === 'proses');
+    assert.ok(proses(tam).some((t) => t.ozet !== null && t.yol !== null));
+    assert.deepEqual(proses(kisitli).map((t) => t.durum), proses(tam).map((t) => t.durum));
+    assert.ok(proses(kisitli).every((t) => t.ozet === null && t.yol === null && t.yolAdi === null));
+    assert.ok(kisitli.parcalar.length > 0 && kisitli.parcalar.every((x) => x.parcaRevizyonu === null && x.rotaRevizyonu === null));
+    assert.deepEqual(kisitli.teslimatlar.filter((t) => t.kaynak !== 'proses'), tam.teslimatlar.filter((t) => t.kaynak !== 'proses'));
+  });
+
+  test('PRJ-37 geçiş Kilometre taşlarındaki aynı kapının taşını kapatır; dur kapatmaz; başka ad eşleşmez', async () => {
+    const p = await apqpliProje();
+    const tas = async (ad: string): Promise<void> => {
+      assert.equal((await gonder(yonetici, `/projeler/${p}/kilometre-taslari`, { ad, sira: 1, tabanTarih: '2026-12-01' })).statusCode, 200);
+    };
+    await tas('Kapı 1 · Planlama gözden geçirme');
+    await tas('Kapı 2');
+    await tas('Kapı 12 ORN');
+    assert.deepEqual((await apqp(p)).acikKapiTaslari, [1, 2]);
+    assert.equal((await karar(mudur, p, 1, { karar: 'gec' })).statusCode, 200);
+    assert.deepEqual((await apqp(p)).acikKapiTaslari, [2]);
+    assert.equal((await karar(mudur, p, 2, { karar: 'dur', aciklama: 'ORN- dur' })).statusCode, 200);
+    const satirlar = await vt().sorgu<{ ad: string; kapali: boolean }>(
+      'SELECT ad, gercek_tarih IS NOT NULL AS kapali FROM projeler_kilometre_tasi WHERE proje_id = $1 ORDER BY id', [p],
+    );
+    // Ada göre sıralama veritabanının harmanlamasına bağlıdır; ekleme sırası (id) her ortamda aynıdır.
+    assert.deepEqual(satirlar, [
+      { ad: 'Kapı 1 · Planlama gözden geçirme', kapali: true }, { ad: 'Kapı 2', kapali: false }, { ad: 'Kapı 12 ORN', kapali: false },
+    ]);
   });
 
   test('PRJ-34 PPAP öğesi ve PSW: durum yazılır ve üstüne yazılır; seviye değişir öğe kalır; eski sürüm 409; geçersiz değer 400', async () => {

@@ -391,3 +391,95 @@ export function kapiYenidenAcmaReddi(kapilar: readonly GecerliKapi[], faz: numbe
   if (kapilar.some((k) => k.faz > faz)) return SONRAKI_KAPI_GECERLI;
   return null;
 }
+
+// --- 3845 dilim 2: faz teslimatları (PRJ-35, PRJ-36) ---
+export const GEC_ACIK_TESLIMAT = 'Fazın açık teslimatı var: "Geç" yalnız hepsi tamamken verilir; açık maddelerle şartlı geçin.';
+export const SORUMLU_ETKIN_DEGIL = 'Şart maddesinin sorumlusu etkin bir kişi olmalı.';
+
+export type HalkaAnahtari = 'cizim' | 'rota' | 'nc' | 'takim' | 'baglama' | 'kurulum' | 'kontrol' | 'ilk-parca';
+export type HalkaDurumu = 'tamam' | 'eksik' | 'yok' | 'gerekmez' | 'kaynak-yok';
+export type TeslimatDurumu = 'tamam' | 'eksik' | 'bekliyor' | 'gerekmez';
+export interface ParcaHalkasi { anahtar: HalkaAnahtari; durum: HalkaDurumu; ozet: string | null; yol: string | null }
+
+interface TeslimatTanimi {
+  anahtar: string; faz: number; ad: string; ppapOge: number | null;
+  kaynak: { tur: 'proses'; halka: HalkaAnahtari; yolAdi: string } | { tur: 'proje' } | { tur: 'psw' } | { tur: 'elle' };
+}
+const proses = (halka: HalkaAnahtari, yolAdi: string) => ({ tur: 'proses', halka, yolAdi }) as const;
+const ELLE = { tur: 'elle' } as const;
+
+// Faz -> teslimat eşlemesi (VARSAYIM, KURGU-3845 bölüm 2 ve 4): PPAP öğelerinin çoğu sahibinden okunur, gerisi elle kapanır.
+// Faz 5'in teslimatı yoktur: seri üretim ve geri bildirim kapı sonrası sürer.
+export const TESLIMAT_TANIMLARI: readonly TeslimatTanimi[] = [
+  { anahtar: 'siparis', faz: 1, ad: 'Müşteri siparişi', ppapOge: null, kaynak: { tur: 'proje' } },
+  { anahtar: 'ppap-1', faz: 2, ad: 'Tasarım kayıtları (teknik resim)', ppapOge: 1, kaynak: proses('cizim', 'Çizimi aç') },
+  { anahtar: 'ppap-2', faz: 2, ad: 'Mühendislik değişiklik belgeleri', ppapOge: 2, kaynak: ELLE },
+  { anahtar: 'ppap-3', faz: 2, ad: 'Müşteri mühendislik onayı', ppapOge: 3, kaynak: ELLE },
+  { anahtar: 'ppap-4', faz: 2, ad: 'DFMEA', ppapOge: 4, kaynak: ELLE },
+  { anahtar: 'ppap-17', faz: 2, ad: 'Müşteriye özel istekler', ppapOge: 17, kaynak: ELLE },
+  { anahtar: 'ppap-5', faz: 3, ad: 'Proses akış şeması (rota)', ppapOge: 5, kaynak: proses('rota', 'Rotayı aç') },
+  { anahtar: 'ppap-6', faz: 3, ad: 'PFMEA', ppapOge: 6, kaynak: ELLE },
+  { anahtar: 'ppap-7', faz: 3, ad: 'Kontrol planı', ppapOge: 7, kaynak: proses('kontrol', 'Kontrol planını aç') },
+  { anahtar: 'ppap-8', faz: 3, ad: 'Ölçüm sistemi analizi (MSA)', ppapOge: 8, kaynak: ELLE },
+  { anahtar: 'ppap-16', faz: 3, ad: 'Kontrol aparatları (bağlama)', ppapOge: 16, kaynak: proses('baglama', 'Bağlamayı aç') },
+  { anahtar: 'nc', faz: 3, ad: 'NC programları', ppapOge: null, kaynak: proses('nc', 'NC programlarını aç') },
+  { anahtar: 'takim', faz: 3, ad: 'Takım listesi', ppapOge: null, kaynak: proses('takim', 'Takımları aç') },
+  { anahtar: 'ppap-9', faz: 4, ad: 'Boyutsal sonuçlar (ilk parça)', ppapOge: 9, kaynak: proses('ilk-parca', 'İlk parçayı aç') },
+  { anahtar: 'ppap-10', faz: 4, ad: 'Malzeme ve performans test kayıtları', ppapOge: 10, kaynak: ELLE },
+  { anahtar: 'ppap-11', faz: 4, ad: 'İlk proses çalışmaları (Cpk)', ppapOge: 11, kaynak: ELLE },
+  { anahtar: 'ppap-12', faz: 4, ad: 'Yetkin laboratuvar belgesi', ppapOge: 12, kaynak: ELLE },
+  { anahtar: 'ppap-13', faz: 4, ad: 'Görünüş onay raporu', ppapOge: 13, kaynak: ELLE },
+  { anahtar: 'ppap-14', faz: 4, ad: 'Örnek parçalar', ppapOge: 14, kaynak: ELLE },
+  { anahtar: 'ppap-15', faz: 4, ad: 'Usta numune', ppapOge: 15, kaynak: ELLE },
+  { anahtar: 'ppap-18', faz: 4, ad: 'Parça sunum garantisi (PSW)', ppapOge: 18, kaynak: { tur: 'psw' } },
+];
+
+export interface TeslimatGirdisi {
+  siparisli: boolean;
+  psw: string | null;
+  // Parça başına halkalar; parça yoksa boş, okuma kapalıysa null (bilinmez).
+  parcaHalkalari: readonly (readonly ParcaHalkasi[])[] | null;
+  elle: ReadonlyMap<number, 'bekliyor' | 'tamam' | 'gerekmez'>;
+}
+export interface TeslimatSonucu {
+  anahtar: string; faz: number; ad: string; ppapOge: number | null; kaynak: 'proses' | 'proje' | 'psw' | 'elle';
+  durum: TeslimatDurumu | null; ozet: string | null; yol: string | null; yolAdi: string | null;
+}
+
+// PRJ-35: halka parçalar üstünden toplanır: hepsi tamam (ya da gerekmez) ise tamam, biri eksikse eksik, biri yoksa bekliyor.
+// Parça yoksa ya da okuma kapalıysa bilinmez (null). Parçada kaynağı olmayan halka elle işaretlemeye düşer.
+function halkaTopla(parcalar: readonly (readonly ParcaHalkasi[])[] | null, halka: HalkaAnahtari): { durum: TeslimatDurumu | null; ozet: string | null; yol: string | null; kaynakYok: boolean } {
+  if (parcalar === null || parcalar.length === 0) return { durum: null, ozet: null, yol: null, kaynakYok: false };
+  const h = parcalar.map((p) => p.find((x) => x.anahtar === halka) ?? null);
+  if (h.some((x) => x === null || x.durum === 'kaynak-yok')) return { durum: null, ozet: null, yol: null, kaynakYok: true };
+  const durumlar = h.map((x) => x?.durum);
+  const durum: TeslimatDurumu = durumlar.includes('yok') ? 'bekliyor' : durumlar.includes('eksik') ? 'eksik'
+    : durumlar.every((d) => d === 'gerekmez') ? 'gerekmez' : 'tamam';
+  const ozetler = [...new Set(h.flatMap((x) => (x?.ozet ? [x.ozet] : [])))];
+  return { durum, ozet: ozetler.length === 0 ? null : ozetler.join(' · '), yol: h[0]?.yol ?? null, kaynakYok: false };
+}
+
+const PSW_TESLIMAT: Readonly<Record<string, TeslimatDurumu>> = { onaylandi: 'tamam', sartli: 'eksik', ret: 'eksik', gonderildi: 'bekliyor', hazirlaniyor: 'bekliyor' };
+
+// PRJ-35: kaynaklı teslimat sahibinden okunur; elle "tamam" yazılsa da kaynak tamam değilse tamam gösterilmez. Elle "gerekmez"
+// her teslimatta geçerlidir (PPAP seviyesi istemiyor). Kaynağı olmayan öğe elle işaretlenir; işaretsizse null.
+export function teslimatlar(g: TeslimatGirdisi): TeslimatSonucu[] {
+  return TESLIMAT_TANIMLARI.map((t) => {
+    const elle = t.ppapOge === null ? undefined : g.elle.get(t.ppapOge);
+    const temel = { anahtar: t.anahtar, faz: t.faz, ad: t.ad, ppapOge: t.ppapOge, kaynak: t.kaynak.tur, ozet: null, yol: null, yolAdi: null };
+    if (elle === 'gerekmez') return { ...temel, durum: 'gerekmez' };
+    if (t.kaynak.tur === 'proje') return { ...temel, durum: g.siparisli ? 'tamam' : 'bekliyor', ozet: g.siparisli ? 'Proje siparişe bağlı' : 'Proje siparişe bağlı değil' };
+    if (t.kaynak.tur === 'psw') return { ...temel, durum: g.psw === null ? null : PSW_TESLIMAT[g.psw] ?? null };
+    if (t.kaynak.tur === 'proses') {
+      const h = halkaTopla(g.parcaHalkalari, t.kaynak.halka);
+      if (!h.kaynakYok) return { ...temel, durum: h.durum, ozet: h.ozet, yol: h.yol, yolAdi: h.yol === null ? null : t.kaynak.yolAdi };
+      return { ...temel, kaynak: 'elle', durum: elle ?? null };
+    }
+    return { ...temel, durum: elle ?? null };
+  });
+}
+
+// PRJ-36: "Geç" yalnız fazın bütün teslimatları tamam ya da gerekmezken verilir; bilinmeyen (null) teslimat açık sayılır.
+export function acikTeslimatlar(liste: readonly TeslimatSonucu[], faz: number): TeslimatSonucu[] {
+  return liste.filter((t) => t.faz === faz && t.durum !== 'tamam' && t.durum !== 'gerekmez');
+}

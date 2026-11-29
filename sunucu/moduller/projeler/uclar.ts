@@ -24,7 +24,8 @@ import {
   apqpAcGovdesi, apqpCevabi, apqpParametresi, kapiKarariGovdesi, kapiParametresi, kapiYenidenAcGovdesi, ogeGovdesi, ogeParametresi, pswGovdesi,
   seviyeGovdesi,
 } from '#paylasilan/sozlesme/projeler-apqp.ts';
-import { apqpAc, apqpOku, apqpSeviye, kapiKarariVer, kapiYenidenAc, ppapOgeYaz, pswYaz } from './apqp-servis.ts';
+import type { ApqpCevabi } from '#paylasilan/sozlesme/projeler-apqp.ts';
+import { apqpAc, apqpOku, prosesAyrintisiniGizle, apqpSeviye, kapiKarariVer, kapiYenidenAc, ppapOgeYaz, pswYaz } from './apqp-servis.ts';
 import { dagit, dagitilmamisProjeler, dagitimOnizleme } from './dagitim.ts';
 import { hazirlikGoreviAta } from './hazirlik-gorevleri.ts';
 import { kademeGecmisi } from './hazirlik-kademe.ts';
@@ -33,13 +34,16 @@ import { kademeGecmisi } from './hazirlik-kademe.ts';
 const OKUMA = { biri: ['sayfa.projeler', 'projeler.oku'] } as const;
 // Bütçe tutarı yalnız maliyet görene açılır (180); işlem uçta değil alan düzeyinde denetlenir.
 const maliyetGorur = (k: Kullanici): boolean => islemVarMi(k, 'finans.maliyet-oku');
+// APQP teslimatlarının proses özeti (revizyon, halka ayrıntısı, bağlantı) Proses'in okumasıdır: proses.oku olmayan durumu görür, ayrıntıyı görmez.
+const apqpGorunumu = async (cevap: Promise<ApqpCevabi>, k: Kullanici): Promise<ApqpCevabi> => prosesAyrintisiniGizle(await cevap, islemVarMi(k, 'proses.oku'));
 // 3269: görev işleyen ve kontrol eden yalnız kendisine düşen kaydı görür; kayıt düzeyi denetim serviste.
 const GOREVLERIM = { biri: ['sayfa.proje-gorevlerim', 'projeler.gorev-isle', 'projeler.gorev-kontrol'] } as const;
 const GOREV_OKUMA = { biri: ['sayfa.projeler', 'projeler.oku', 'projeler.gorev-isle', 'projeler.gorev-kontrol'] } as const;
 // 3458: adım listesini görev yazan da değiştirir; not görev işlemlerinden biri olanındır. Kayıt düzeyi denetim serviste.
 const ADIM_LISTESI = { biri: ['projeler.gorev-isle', 'projeler.gorev-yaz'] } as const;
 const NOT_YAZMA = { biri: ['projeler.gorev-isle', 'projeler.gorev-kontrol', 'projeler.gorev-yaz'] } as const;
-const ATAMA_SECICI = { biri: ['projeler.gorev-yaz', 'projeler.sablon-yaz', 'projeler.hazirlik-dagit', 'uretim-emirleri.hazirlik-ayar'] } as const;
+// 3845 dilim 2: şartlı geçişte madde sorumlusu seçilir; kapı kararı veren (apqp-kapi) de seçiciyi görür.
+const ATAMA_SECICI = { biri: ['projeler.gorev-yaz', 'projeler.sablon-yaz', 'projeler.hazirlik-dagit', 'uretim-emirleri.hazirlik-ayar', 'projeler.apqp-kapi'] } as const;
 const gorevKomutu = (
   yol: string, yetki: 'projeler.gorev-isle' | 'projeler.gorev-kontrol',
   is: typeof gorevUstlen,
@@ -445,36 +449,36 @@ export const uclar = [
   // 3845 dilim 3 a: APQP kaydı. Okuma projeyi görene; aç, seviye ve PPAP öğesi apqp-yaz; faz kapısı ve PSW apqp-kapi.
   uc({
     yontem: 'GET', yol: '/projeler/:id/apqp', yetki: OKUMA, parametre: apqpParametresi, cevap: apqpCevabi,
-    isle: ({ db, parametre }) => apqpOku(db, parametre.id),
+    isle: ({ db, kullanici, parametre }) => apqpGorunumu(apqpOku(db, parametre.id), kullanici),
   }),
   uc({
     yontem: 'POST', yol: '/projeler/:id/apqp/ac', yetki: 'projeler.apqp-yaz', tekrarKorumali: true,
     parametre: apqpParametresi, govde: apqpAcGovdesi, cevap: apqpCevabi,
-    isle: ({ db, kullanici, parametre, govde }) => apqpAc(db, kullanici.id, parametre.id, govde.seviye),
+    isle: ({ db, kullanici, parametre, govde }) => apqpGorunumu(apqpAc(db, kullanici.id, parametre.id, govde.seviye), kullanici),
   }),
   uc({
-    yontem: 'POST', yol: '/projeler/:id/apqp/seviye', yetki: 'projeler.apqp-yaz',
+    yontem: 'POST', yol: '/projeler/:id/apqp/seviye', yetki: 'projeler.apqp-yaz', tekrarKorumali: true,
     parametre: apqpParametresi, govde: seviyeGovdesi, cevap: apqpCevabi,
-    isle: ({ db, kullanici, parametre, govde }) => apqpSeviye(db, kullanici.id, parametre.id, govde),
+    isle: ({ db, kullanici, parametre, govde }) => apqpGorunumu(apqpSeviye(db, kullanici.id, parametre.id, govde), kullanici),
   }),
   uc({
-    yontem: 'POST', yol: '/projeler/:id/apqp/ogeler/:oge', yetki: 'projeler.apqp-yaz',
+    yontem: 'POST', yol: '/projeler/:id/apqp/ogeler/:oge', yetki: 'projeler.apqp-yaz', tekrarKorumali: true,
     parametre: ogeParametresi, govde: ogeGovdesi, cevap: apqpCevabi,
-    isle: ({ db, kullanici, parametre, govde }) => ppapOgeYaz(db, kullanici.id, parametre.id, parametre.oge, govde),
+    isle: ({ db, kullanici, parametre, govde }) => apqpGorunumu(ppapOgeYaz(db, kullanici.id, parametre.id, parametre.oge, govde), kullanici),
   }),
   uc({
-    yontem: 'POST', yol: '/projeler/:id/apqp/psw', yetki: 'projeler.apqp-kapi',
+    yontem: 'POST', yol: '/projeler/:id/apqp/psw', yetki: 'projeler.apqp-kapi', tekrarKorumali: true,
     parametre: apqpParametresi, govde: pswGovdesi, cevap: apqpCevabi,
-    isle: ({ db, kullanici, parametre, govde }) => pswYaz(db, kullanici.id, parametre.id, govde),
+    isle: ({ db, kullanici, parametre, govde }) => apqpGorunumu(pswYaz(db, kullanici.id, parametre.id, govde), kullanici),
   }),
   uc({
     yontem: 'POST', yol: '/projeler/:id/apqp/kapilar/:faz/karar', yetki: 'projeler.apqp-kapi', tekrarKorumali: true,
     parametre: kapiParametresi, govde: kapiKarariGovdesi, cevap: apqpCevabi,
-    isle: ({ db, kullanici, parametre, govde }) => kapiKarariVer(db, kullanici.id, parametre.id, parametre.faz, govde),
+    isle: ({ db, kullanici, parametre, govde }) => apqpGorunumu(kapiKarariVer(db, kullanici.id, parametre.id, parametre.faz, govde), kullanici),
   }),
   uc({
-    yontem: 'POST', yol: '/projeler/:id/apqp/kapilar/:faz/yeniden-ac', yetki: 'projeler.apqp-kapi',
+    yontem: 'POST', yol: '/projeler/:id/apqp/kapilar/:faz/yeniden-ac', yetki: 'projeler.apqp-kapi', tekrarKorumali: true,
     parametre: kapiParametresi, govde: kapiYenidenAcGovdesi, cevap: apqpCevabi,
-    isle: ({ db, kullanici, parametre, govde }) => kapiYenidenAc(db, kullanici.id, parametre.id, parametre.faz, govde),
+    isle: ({ db, kullanici, parametre, govde }) => apqpGorunumu(kapiYenidenAc(db, kullanici.id, parametre.id, parametre.faz, govde), kullanici),
   }),
 ];
