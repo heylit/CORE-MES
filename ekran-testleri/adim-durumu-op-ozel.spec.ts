@@ -5,22 +5,32 @@ import { expect, tasmaOlc, test } from './ortak.ts';
 // projeler.sablon-yaz ister; salt okuyan yalnız listeyi görür. Hücre etiketi "şablondan N fark" sayar. Akış yazdığını geri alır.
 // Projeler aynı veritabanında paralel koşar: her proje kendi hücresine yazar, salt okuyan testi hücrenin içeriğine bağlanmaz.
 const HUCRE = /^\S+, OP \d+ .*: hazırlık/;
-// Örnek veride sıra: 3/OP 10, 3/OP 20, 2/OP 10 (bitti; biten adımın listesi değişmez), 2/OP 20 (çalışıyor).
-const HUCRE_SIRASI: Record<string, number> = { g360: 0, g768: 1, g1280: 3 };
-const hucreSec = (page: Page, proje: string) => page.getByRole('table').getByRole('button', { name: HUCRE }).nth(HUCRE_SIRASI[proje] ?? 0);
+// Örnek veride açık iki emir var: 3 (OP 10, OP 20) ve 2 (OP 10 bitti, biten adımın listesi değişmez; OP 20 çalışıyor; OP 30-40).
+// Emirler yeniden eskiye sıralanır ve paralel koşan başka testlerin açtığı emirler tabloya üstten girer. Hücre bu yüzden baştan
+// sayılan sırayla değil, sondan sayılan emir satırı ve OP numarasıyla seçilir, sonra kendi anahtarına (data-am-k) bağlanır.
+const HUCRE_YERI: Record<string, { sondanSatir: number; op: number }> = { g360: { sondanSatir: 2, op: 10 }, g768: { sondanSatir: 2, op: 20 }, g1280: { sondanSatir: 1, op: 20 } };
+const hucreSec = async (page: Page, proje: string) => {
+  const tablo = page.getByRole('table');
+  const yer = HUCRE_YERI[proje] ?? { sondanSatir: 2, op: 10 };
+  const satir = tablo.getByRole('row').filter({ has: page.getByRole('button', { name: HUCRE }) }).nth(-yer.sondanSatir);
+  const anahtar = await satir.getByRole('button', { name: new RegExp(`^\\S+, OP ${String(yer.op)} .*: hazırlık`) }).getAttribute('data-am-k');
+  expect(anahtar).not.toBeNull();
+  return tablo.locator(`button[data-am-k="${anahtar ?? ''}"]`);
+};
 const bolumAc = async (page: Page, ac: (yol: string) => Promise<void>, proje: string) => {
   await ac('/adim-durumu?mercek=hazirlik');
-  await hucreSec(page, proje).click();
+  const hucre = await hucreSec(page, proje);
+  await hucre.click();
   const bolum = page.getByRole('complementary', { name: 'Adım ayrıntısı' }).getByRole('region', { name: "Bu OP'ye özel" });
   await expect(bolum).toBeVisible({ timeout: 15_000 });
   await expect(bolum.getByText('Yükleniyor…')).toHaveCount(0);
-  return bolum;
+  return { bolum, hucre };
 };
 
 test.describe('salt okuyan', () => {
   test.use({ hesap: 'ornek.kalite' });
   test('kalite yalnız listeyi görür, ekleme ve fark formu yok; taşmaz', async ({ page, ac, ag }, bilgi) => {
-    const bolum = await bolumAc(page, ac, bilgi.project.name);
+    const { bolum } = await bolumAc(page, ac, bilgi.project.name);
     await expect(bolum.getByRole('group', { name: 'Şablon dışı madde ekle' })).toHaveCount(0);
     await expect(bolum.getByRole('group', { name: "Şablon maddesini bu OP'de değiştir" })).toHaveCount(0);
     expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
@@ -31,8 +41,7 @@ test.describe('salt okuyan', () => {
 test.describe('planlama', () => {
   test.use({ hesap: 'ornek.planlama' });
   test('madde eklenir ve kaldırılır, şablon maddesi bu OP\'de gerekmez yapılır ve şablona dönülür; hücre farkı sayar; taşmaz', async ({ page, ac, ag }, bilgi) => {
-    const bolum = await bolumAc(page, ac, bilgi.project.name);
-    const hucre = hucreSec(page, bilgi.project.name);
+    const { bolum, hucre } = await bolumAc(page, ac, bilgi.project.name);
     const isim = `ORN-Deneme madde ${bilgi.project.name}`;
     const ekle = bolum.getByRole('group', { name: 'Şablon dışı madde ekle' });
     await ekle.getByLabel('Madde adı').fill(isim);
