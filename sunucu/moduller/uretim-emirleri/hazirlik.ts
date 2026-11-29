@@ -8,7 +8,7 @@ import { kisiAdlari } from '../kisiler/disari.ts';
 import { hazirlikGerekmezleri } from '../projeler/disari.ts';
 import type { BaslatmaOlayi } from './baslatma-denetimi.ts';
 import {
-  EMIR_YOK, MUAF_IS_EMRI_YOK, MUAF_KAPALI_EMIR, MUAF_MADDE_YOK, MUAF_TUTULUR, MUAF_ZATEN, hazirlikEngeli, hazirlikHali, acikElleEksikler, acikOnaylar, elleEksikNedeni,
+  EMIR_YOK, MUAF_IS_EMRI_YOK, MUAF_KAPALI_EMIR, MUAF_MADDE_YOK, MUAF_TUTULUR, MUAF_ZATEN, hazirlikEngeli, hazirlikHali, hazirlikUyarisi, acikElleEksikler, acikOnaylar, elleEksikNedeni,
   makineHazirligi, onayGecerliMi, talimatHazirligi,
 } from './kurallar.ts';
 import type { HazirlikBilgisi, HazirlikHali } from './kurallar.ts';
@@ -64,8 +64,11 @@ const hepsiOnayli = (o: Onaylar, madde: HazirlikMaddesi, isEmirleri: readonly nu
 const HAL_SIRASI: readonly HazirlikHali[] = ['eksik', 'bilinmiyor', 'muaf', 'tamam', 'gerekmez'];
 const enKotu = (l: readonly HazirlikHali[]): HazirlikHali => HAL_SIRASI.find((h) => l.includes(h)) ?? 'gerekmez';
 
-// isEmriId verilirse yalnız o iş emri ve yalnız durduran maddeler (başlatma), verilmezse emrin bitmemiş iş emirleri (görünüm) sorulur.
-async function maddeler(db: Db, uretimEmriId: number, isEmriId: number | null, muaf: readonly s.MuafiyetSatiri[]): Promise<Map<HazirlikMaddesi, HazirlikHali>> {
+// isEmriId verilirse yalnız o iş emri ve yalnız durduran (başlatma engeli) ya da yalnız uyaran (başlatma uyarısı, UE-B13) maddeler,
+// verilmezse emrin bitmemiş iş emirleri (görünüm) sorulur.
+async function maddeler(
+  db: Db, uretimEmriId: number, isEmriId: number | null, muaf: readonly s.MuafiyetSatiri[], baslatmada: 'durduran' | 'uyaran' = 'durduran',
+): Promise<Map<HazirlikMaddesi, HazirlikHali>> {
   const sonuc = new Map<HazirlikMaddesi, HazirlikHali>();
   const isEmirleri = isEmriId === null
     ? (await s.isEmirleriGetir(db, [uretimEmriId])).filter((i) => i.durum !== 'tamam').map((i) => i.id)
@@ -76,7 +79,7 @@ async function maddeler(db: Db, uretimEmriId: number, isEmriId: number | null, m
   // 3740: müdürün şablonda gerekçeyle kapattığı durduran madde o türün adımını başlatmayı engellemez (görünümle aynı kaynak).
   const sablonda = isEmriId === null ? undefined : (await sablonGerekmezMaddeleri(db, [isEmriId])).get(isEmriId);
   for (const m of HAZIRLIK_MADDELERI) {
-    if (isEmriId !== null && (hazirlikUyarirMi(m) || BASLATMADA_SORULMAZ.has(m) || sablonda?.has(m) === true)) continue;
+    if (isEmriId !== null && ((baslatmada === 'durduran') === hazirlikUyarirMi(m) || BASLATMADA_SORULMAZ.has(m) || sablonda?.has(m) === true)) continue;
     if (kapali.has(m)) { sonuc.set(m, 'gerekmez'); continue; }
     const c = cozuculer.get(m);
     if (!IS_EMRI_DUZEYI.has(m)) {
@@ -100,6 +103,13 @@ export async function hazirlikDenetimi(db: Db, olay: BaslatmaOlayi): Promise<str
   if (cozuculer.size === 0) return null;
   const durum = await maddeler(db, olay.uretimEmriId, olay.isEmriId, await s.muafiyetler(db, olay.uretimEmriId));
   return hazirlikEngeli([...durum].filter(([, h]) => h === 'eksik').map(([m]) => m));
+}
+
+// UE-B13 (3870): engel yoksa uyaran maddelerden eksik olanlar başlatma cevabına tek uyarı olarak girer; başlatma durmaz.
+export async function hazirlikUyarilari(db: Db, olay: BaslatmaOlayi): Promise<string | null> {
+  if (cozuculer.size === 0) return null;
+  const durum = await maddeler(db, olay.uretimEmriId, olay.isEmriId, await s.muafiyetler(db, olay.uretimEmriId), 'uyaran');
+  return hazirlikUyarisi([...durum].filter(([, h]) => h === 'eksik').map(([m]) => m));
 }
 
 // Başlatmada sorulan durduran maddeler (çizim, CNC): yayın kapısı Arkon'dadır ve elle değeri yalnız görünümdür (3322 V3).

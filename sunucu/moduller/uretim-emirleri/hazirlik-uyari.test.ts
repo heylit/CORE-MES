@@ -10,9 +10,10 @@ import { emirRotaHazirliklari } from '../rota/disari.ts';
 import { isEmriMalzemeHazirliklari } from '../stok/disari.ts';
 import { uretimEmriAc } from './disari.ts';
 import type { IsEmriGirdisi } from './disari.ts';
-import { hazirlik, hazirlikCozucusuKaydet, hazirlikDenetimi, muafiyetVer } from './hazirlik.ts';
+import { baslatmaDenetimi } from './baslatma-denetimi.ts';
+import { hazirlik, hazirlikCozucusuKaydet, hazirlikDenetimi, hazirlikUyarilari, muafiyetVer } from './hazirlik.ts';
 import type { HazirlikCozucusu } from './hazirlik.ts';
-import { MUAF_MADDE_YOK, MUAF_TUTULUR, hazirlikEngeli, makineHazirligi, talimatHazirligi } from './kurallar.ts';
+import { MUAF_MADDE_YOK, MUAF_TUTULUR, hazirlikEngeli, hazirlikUyarisi, makineHazirligi, talimatHazirligi } from './kurallar.ts';
 
 // 2146-1 a: matrise rota, malzeme, takım ömrü ve makine durumu girer, hepsi yalnız uyarır; özel proses çıkar. Başlatma
 // davranışı değişmez: uyaran madde eksikken de iş emri başlar.
@@ -35,6 +36,12 @@ describe('uretim-emirleri hazırlık kuralları, uyaran maddeler (2146-1 a)', ()
     assert.equal(hazirlikEngeli(['malzeme', 'makine', 'rota', 'takim-omru']), null);
     assert.equal(hazirlikEngeli(['malzeme', 'cnc']), 'Hazırlık eksik: CNC kurulumu (NC). Tamamlanınca ya da müdür gerekçeyle muaf tutunca başlar.');
     assert.equal(hazirlikEngeli(['cizim', 'makine']), 'Hazırlık eksik: Çizim revizyonu. Tamamlanmadan başlamaz.');
+  });
+
+  test('UE-B13 (3870): uyarı yalnız uyaran maddeden çıkar, durduran madde uyarıya girmez; eksik yoksa uyarı yok', () => {
+    assert.equal(hazirlikUyarisi([]), null);
+    assert.equal(hazirlikUyarisi(['cnc', 'cizim']), null);
+    assert.equal(hazirlikUyarisi(['takim-omru', 'cnc', 'makine']), 'Hazırlık uyarısı: Takım ömrü, Makine durumu eksik. İş başladı; eksik maddeyi tamamla.');
   });
 
   test('makine: seçili makinenin durumu, seçili yoksa istasyonda çalışır makine; makinesiz istasyonda gerekmez', () => {
@@ -123,6 +130,10 @@ describe('uretim-emirleri hazırlık, uyaran maddeler (2146-1 a, gerçek Postgre
       await makineDurumu('ariza');
       const olay = { uretimEmriId: id, isEmriId: ie1!, istasyonId, kisiId: yoneticiId };
       assert.equal(await o().vt.okumaTx((db) => hazirlikDenetimi(db, olay)), null, 'uyaran madde başlatmayı durdurmaz');
+      // UE-B13 (3870): başlatma cevabı eksik uyaran maddeleri tek uyarıda taşır (ek madde göçle kapalı, sayılmaz).
+      const uyari = 'Hazırlık uyarısı: Rota yürürlükte, Malzeme, Takım ömrü, Makine durumu eksik. İş başladı; eksik maddeyi tamamla.';
+      assert.equal(await o().vt.okumaTx((db) => hazirlikUyarilari(db, olay)), uyari);
+      assert.deepEqual(await o().vt.okumaTx((db) => baslatmaDenetimi(db, olay)), { engel: null, uyarilar: [uyari] });
       const v = hazirlikCevabi.parse(await o().vt.okumaTx((db) => hazirlik(db, id)));
       // Ek madde sütunu göçle kapalıdır (3494-3 a): çözücü eksik dese de sayılmaz.
       assert.deepEqual(v.maddeler.filter((m) => hazirlikUyarirMi(m.madde)).map((m) => [m.madde, m.durum, m.muafTutulur]), [
@@ -134,6 +145,8 @@ describe('uretim-emirleri hazırlık, uyaran maddeler (2146-1 a, gerçek Postgre
       hazirlikCozucusuKaydet('cnc', async (_db, idler) => new Map(idler.map((x) => [x, { durum: 'suruyor', secildi: true } as const])));
       assert.equal(await o().vt.okumaTx((db) => hazirlikDenetimi(db, olay)),
         'Hazırlık eksik: CNC kurulumu (NC). Tamamlanınca ya da müdür gerekçeyle muaf tutunca başlar.', 'engelde uyaran madde adı geçmez');
+      assert.deepEqual(await o().vt.okumaTx((db) => baslatmaDenetimi(db, olay)),
+        { engel: 'Hazırlık eksik: CNC kurulumu (NC). Tamamlanınca ya da müdür gerekçeyle muaf tutunca başlar.', uyarilar: [] }, 'engel varken uyarı gelmez');
 
       await assert.rejects(o().vt.tx((db) => muafiyetVer(db, mudur, id, { madde: 'ozel-proses', isEmriId: null, gerekce: 'Deneme' })),
         (h: Error) => h.message === MUAF_MADDE_YOK, 'özel proses artık muaf tutulmaz');

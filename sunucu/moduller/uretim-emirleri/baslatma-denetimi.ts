@@ -1,5 +1,5 @@
 import type { Db } from '#cekirdek/db.ts';
-import { hazirlikDenetimi } from './hazirlik.ts';
+import { hazirlikDenetimi, hazirlikUyarilari } from './hazirlik.ts';
 
 // Başlatma denetimi (kart #1289): iş emri başlamadan önce dinleyicilere sorulur. Stok bu modülü okur; bu modül stoku ithal etseydi
 // modüller döngüye girerdi, bu yüzden denetçi kendini kaydeder. Engel bütün işlemi geri alır; uyarı başlatmayı durdurmaz, başlatma
@@ -24,7 +24,7 @@ export function baslatmaDenetle(denetci: BaslatmaDenetcisi): () => void {
   };
 }
 
-// İlk engelde durur; uyarılar sırayla toplanır. Hazırlık durdurucuları (120 a) önce bakılır: eksik hazırlıkta stok denenmez.
+// İlk engelde durur; uyarılar sırayla toplanır, hazırlık uyarısı en sondadır. Hazırlık durdurucuları (120 a) önce bakılır: eksik hazırlıkta stok denenmez.
 export async function baslatmaDenetimi(db: Db, olay: BaslatmaOlayi): Promise<{ engel: string | null; uyarilar: string[] }> {
   const hazirlikEngeli = await hazirlikDenetimi(db, olay);
   if (hazirlikEngeli !== null) return { engel: hazirlikEngeli, uyarilar: [] };
@@ -35,5 +35,8 @@ export async function baslatmaDenetimi(db: Db, olay: BaslatmaOlayi): Promise<{ e
     if ('engel' in sonuc) return { engel: sonuc.engel, uyarilar };
     uyarilar.push(sonuc.uyari);
   }
+  // UE-B13 (3870): engel yoksa eksik uyaran hazırlık maddeleri en sona tek uyarı olarak eklenir.
+  const hazirlikUyarisi = await hazirlikUyarilari(db, olay);
+  if (hazirlikUyarisi !== null) uyarilar.push(hazirlikUyarisi);
   return { engel: null, uyarilar };
 }

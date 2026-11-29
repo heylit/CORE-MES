@@ -8,6 +8,8 @@ import type { Kullanici } from '#cekirdek/yetki.ts';
 import { kullaniciYukle, rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { emirBaslat, emirBitir, fasonDonusuKaydet, uretimEmriAc } from './disari.ts';
 import type { IsEmriGirdisi } from './disari.ts';
+import { hazirlikCozucusuKaydet } from './hazirlik.ts';
+import type { HazirlikCozucusu } from './hazirlik.ts';
 import { fasonGidis, fasonTamamla, siradakiFason } from './is-emri-servis.ts';
 import { FASON_SIRASI_DEGIL } from './kurallar.ts';
 
@@ -61,7 +63,10 @@ describe('uretim-emirleri fason ve dallı rota (1345, 1346; gerçek PostgreSQL)'
     await tx((db) => fasonTamamla(db, yonetici, id, ie));
   };
 
+  // Sabit eski rota revizyonunda; rota hazırlık uyarısı (UE-B13) bu dosyanın ölçtüğü sıra uyarısını örtmesin.
+  let rotaCozucusu: HazirlikCozucusu | null = null;
   before(async () => {
+    rotaCozucusu = hazirlikCozucusuKaydet('rota', null);
     ortam = await testVeritabaniKur('uretim_fason_dal');
     yoneticiId = await ortam.vt.tx((db) => yoneticiOlustur(db, { ad: 'Deneme Yönetici', kullaniciAdi: 'yonetici', parola: 'dogru-parola-1' }));
     yonetici = (await ortam.vt.tx((db) => kullaniciYukle(db, yoneticiId)))!;
@@ -91,7 +96,7 @@ describe('uretim-emirleri fason ve dallı rota (1345, 1346; gerçek PostgreSQL)'
       "INSERT INTO rota_revizyonu (malzeme_id, malzeme_turu, harf, durum, acan_kisi_id, iptal_eden_kisi_id, iptal_etme) VALUES ($1, 'mamul', 'ZZ', 'iptal', $2, $2, now()) RETURNING id",
       [urunNo, yoneticiId]))!.id;
   });
-  after(async () => { await ortam?.kaldir(); });
+  after(async () => { hazirlikCozucusuKaydet('rota', rotaCozucusu); await ortam?.kaldir(); });
 
   test('1345 tek hat: OP20 fasondayken OP30 adımı verilerek başlar, 500 değil; emir OP30 istasyonunda başlar', async () => {
     const a = await tezgah();
