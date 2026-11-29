@@ -63,3 +63,12 @@
 .dy-ecn-bolumler > p { flex: 1 1 100%; margin: 0; }
 .dy-ecn-tablo [data-kip='kart'] td[data-baslik='Teyit']:has(> .tc-tablo-yok) { display: none; }
 .dy-baglanti { text-decoration: underline; font-weight: 600; }
+/* 3908: dar ekranda "Ne değişiyor" satırı üst üste dizilir; seçim kutusu tam genişlikte okunur. */
+@media (max-width: 767px) {
+  .dy-fark thead { display: none; }
+  .dy-fark tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: var(--b-2); padding-block: var(--b-2); border-bottom: var(--cizgi) solid var(--edge); }
+  .dy-fark td { border: 0; padding: 0; }
+  .dy-fark td.dy-eski { background: none; font-size: var(--yazi-s); text-align: end; }
+  .dy-fark td.dy-eski::before { content: attr(data-baslik) " "; }
+  .dy-fark td.dy-yeni { grid-column: 1 / -1; border-left: 0; padding-top: var(--b-1); }
+}

@@ -688,3 +688,61 @@ export async function malzemeKartiIzleri(db: Db, kartlar: readonly MalzemeKartiA
     [...malzemeKartiIzParametreleri(kartlar), MALZEME_KARTI_IZ_YOLU],
   );
 }
+
+/* ---------------- Değişiklikler listesi (3908) ---------------- */
+
+const aramaKalibi = (ara: string | undefined): string | null => ara?.replace(/[\\%_]/g, '\\$&') ?? null;
+
+export interface ListeTalebi extends AcikTalepGorevi { acilisTarihi: string }
+
+// Emir açılmış talep listede emrin içindedir; burada yalnız emirsiz talepler gelir. Son adım yoksa açılış günü.
+export function listeTalepleri(db: Db, kapsam: ListeKapsami, ara: string | undefined): Promise<ListeTalebi[]> {
+  return db.sorgu<ListeTalebi>(
+    `SELECT t.id, t.no, t.baslik, t.sinif, t.aciliyet, t.durum, t.acan_kisi_id AS "acanKisiId", (t.acilis::date)::text AS "acilisTarihi",
+            coalesce((SELECT max(g.zaman)::date FROM degisiklik_yonetimi_gecmis g WHERE g.talep_id = t.id), t.acilis::date)::text AS "sonAdim"
+       FROM degisiklik_yonetimi_talep t
+      WHERE t.durum <> 'emir_acildi' AND ${kapsamKosulu(kapsam, TALEP_ACIK)}
+        AND ($1::text IS NULL OR t.no ILIKE '%' || $1 || '%' OR t.baslik ILIKE '%' || $1 || '%')`,
+    [aramaKalibi(ara)],
+  );
+}
+
+export interface ListeEmri extends AcikEmirGorevi, EmirSatiri { ecnVar: boolean }
+
+export function listeEmirleri(db: Db, kapsam: ListeKapsami, ara: string | undefined, mrbKodlari: readonly string[]): Promise<ListeEmri[]> {
+  return db.sorgu<ListeEmri>(
+    `SELECT ${EMIR_SECIMI},
+            coalesce((SELECT max(g.zaman)::date FROM degisiklik_yonetimi_gecmis g WHERE g.emir_id = e.id), e.acilis::date)::text AS "sonAdim",
+            (SELECT count(*)::int FROM degisiklik_yonetimi_karar k
+              WHERE k.emir_id = e.id AND k.verilen_kod IS NULL AND NOT (k.mod = 'mrb' OR k.onerilen_kod = ANY($2::text[]))) AS "bekleyenKarar",
+            (SELECT count(*)::int FROM degisiklik_yonetimi_karar k
+              WHERE k.emir_id = e.id AND k.verilen_kod IS NULL AND (k.mod = 'mrb' OR k.onerilen_kod = ANY($2::text[]))) AS "bekleyenMrb",
+            (SELECT count(*)::int FROM degisiklik_yonetimi_ilk_parca f WHERE f.emir_id = e.id AND f.durum = 'bekliyor') AS "bekleyenFai",
+            ARRAY(SELECT y.bolum FROM degisiklik_yonetimi_ecn_teyidi y WHERE y.emir_id = e.id AND y.uygulandi IS NULL ORDER BY y.id) AS "ecnBekleyen",
+            ARRAY(SELECT y.bolum FROM degisiklik_yonetimi_ecn_teyidi y
+                   WHERE y.emir_id = e.id AND y.uygulandi IS NULL AND y.okundu IS NOT NULL ORDER BY y.id) AS "ecnOkunan",
+            EXISTS (SELECT 1 FROM degisiklik_yonetimi_ecn_teyidi y WHERE y.emir_id = e.id) AS "ecnVar"
+       FROM ${EMIR_KAYNAGI}
+      WHERE ${kapsamKosulu(kapsam, EMIR_ACIK)}
+        AND ($1::text IS NULL OR e.no ILIKE '%' || $1 || '%' OR e.baslik ILIKE '%' || $1 || '%')`,
+    [aramaKalibi(ara), mrbKodlari],
+  );
+}
+
+export interface ListeOgesi extends OgeSatiri { emirId: number; malzemeId: number }
+
+export async function emirlerinKalemOgeleri(db: Db, emirIdleri: readonly number[]): Promise<{ kalemler: { emirId: number; malzemeId: number }[]; ogeler: ListeOgesi[] }> {
+  if (emirIdleri.length === 0) return { kalemler: [], ogeler: [] };
+  const kalemler = await db.sorgu<{ emirId: number; malzemeId: number }>(
+    `SELECT emir_id AS "emirId", malzeme_id AS "malzemeId" FROM degisiklik_yonetimi_emir_kalemi WHERE emir_id = ANY($1::int[]) ORDER BY emir_id, sira`,
+    [emirIdleri],
+  );
+  const ogeler = await db.sorgu<ListeOgesi>(
+    `SELECT k.emir_id AS "emirId", k.malzeme_id AS "malzemeId", o.kalem_id AS "kalemId", o.tur,
+            o.eski_revizyon_id AS "eskiRevizyonId", o.yeni_revizyon_id AS "yeniRevizyonId"
+       FROM degisiklik_yonetimi_emir_ogesi o JOIN degisiklik_yonetimi_emir_kalemi k ON k.id = o.kalem_id
+      WHERE k.emir_id = ANY($1::int[]) ORDER BY k.emir_id, k.sira, o.tur, o.id`,
+    [emirIdleri],
+  );
+  return { kalemler, ogeler };
+}

@@ -2,13 +2,13 @@ import { uc } from '#cekirdek/uc.ts';
 import { DEGISIKLIK_YONETIMI_ISLEMLERI } from '#paylasilan/islemler/degisiklik-yonetimi.ts';
 import { ECN_BOLUM_ISLEMLERI } from '#paylasilan/sozlesme/degisiklik-yonetimi.ts';
 import {
-  ccbGovdesi, ecnTeyitGovdesi, emirCevabi, geriCekGovdesi, emirListeCevabi, emirlerSorgusu, faiOnayGovdesi, geriGonderGovdesi, gorevlerimCevabi, gorevlerimSorgusu, idParametresi,
+  ccbGovdesi, degisiklikListeCevabi, degisikliklerSorgusu, etkiOnizlemeCevabi, etkiOnizlemeSorgusu, ogeAdaylariCevabi, ecnTeyitGovdesi, emirCevabi, geriCekGovdesi, emirListeCevabi, emirlerSorgusu, faiOnayGovdesi, geriGonderGovdesi, gorevlerimCevabi, gorevlerimSorgusu, idParametresi,
   izlenebilirlikCevabi, izlenebilirlikSorgusu, kalemKaydetGovdesi, kapatGovdesi, kararGovdesi, konfigurasyonCevabi, malzemeParametresi,
   musteriOnayiGovdesi, olayListeCevabi, olaylarSorgusu, parcaAdaylariCevabi, parcaAdaylariSorgusu, raporCevabi, raporSorgusu, seriListeCevabi, serilerSorgusu, siniflandirGovdesi,
   sonUrunlerCevabi, surumGovdesi, talepAcGovdesi, talepCevabi, talepListeCevabi, taleplerSorgusu, yayinlaGovdesi,
 } from '#paylasilan/sozlesme/degisiklik-yonetimi.ts';
 import {
-  ccbKarari, ecnTeyit, emirAc, emirCevabi as emirOku, emirleriListele, etkiAnalizi, faiOnayla, geriCek, geriGonder, gorevlerim, izlenebilirlik, kalemKaydet, kapat,
+  ccbKarari, degisiklikler, etkiOnizleme, ogeAdaylari, ecnTeyit, emirAc, emirCevabi as emirOku, emirleriListele, etkiAnalizi, faiOnayla, geriCek, geriGonder, gorevlerim, izlenebilirlik, kalemKaydet, kapat,
   kararVer, konfigurasyon, musteriOnayi, olaylar, parcaAdaylari, raporlar, seriler, siniflandir, sonUrunler, talepAc, talepCevabi as talepOku,
   talepleriListele, taslakAc, topluKarar, yayinaGonder, yayinla,
 } from './servis.ts';
@@ -120,6 +120,20 @@ export const uclar = [
   uc({
     yontem: 'POST', yol: `${KOK}/emirler/:id/ecn-teyit`, yetki: ECN_TEYIDI, parametre: idParametresi, govde: ecnTeyitGovdesi,
     cevap: emirCevabi, isle: ({ db, kullanici, parametre, govde }) => ecnTeyit(db, kullanici, parametre.id, govde),
+  }),
+  // 3908: talep, emir ve ECN tek listede; "benim" süzgeci oturumdaki kişinin işlemleriyle.
+  uc({
+    yontem: 'GET', yol: `${KOK}/degisiklikler`, yetki: OKUMA, sorgu: degisikliklerSorgusu, cevap: degisiklikListeCevabi,
+    isle: ({ db, kullanici, sorgu }) => degisiklikler(db, kullanici, sorgu),
+  }),
+  uc({
+    yontem: 'GET', yol: `${KOK}/etki-onizleme`, yetki: OKUMA, sorgu: etkiOnizlemeSorgusu, cevap: etkiOnizlemeCevabi,
+    isle: ({ db, sorgu }) => etkiOnizleme(db, sorgu.malzeme),
+  }),
+  // Seçici yalnız revizyonu hazırlayan içindir; adaylar sahibi modüllerin kayıtlarıdır, yetkiyi bu işlem verir.
+  uc({
+    yontem: 'GET', yol: `${KOK}/oge-adaylari/:malzemeId`, yetki: 'degisiklik-yonetimi.revizyon-hazirla', parametre: malzemeParametresi, cevap: ogeAdaylariCevabi,
+    isle: ({ db, parametre }) => ogeAdaylari(db, parametre.malzemeId),
   }),
   uc({ yontem: 'GET', yol: `${KOK}/son-urunler`, yetki: OKUMA, cevap: sonUrunlerCevabi, isle: ({ db }) => sonUrunler(db) }),
   uc({

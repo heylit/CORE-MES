@@ -1,5 +1,8 @@
-import type { EmirCevabi, EmirKalemi } from '#paylasilan/sozlesme/degisiklik-yonetimi.ts';
-import { CEVAPLAR, type Cevap } from '#paylasilan/sozlesme/degisiklik-yonetimi-sabitleri.ts';
+import { useQuery } from '@tanstack/react-query';
+import type { EmirCevabi, EmirKalemi, OgeAdaylariCevabi } from '#paylasilan/sozlesme/degisiklik-yonetimi.ts';
+import { CEVAPLAR, OGE_TURU_ADLARI, type Cevap, type OgeTuru } from '#paylasilan/sozlesme/degisiklik-yonetimi-sabitleri.ts';
+import { api } from '../../../ortak/veri/api.ts';
+import { KOK } from '../gosterim.tsx';
 import { CokSatir, DurumKutusu, Dugme, Girdi, Kart, Rozet, Secim, useBildirim } from '../../../ortak/arayuz/index.ts';
 import { useForm } from '../../../ortak/veri/form.ts';
 import { useYetki } from '../../../ortak/veri/yetki.ts';
@@ -38,6 +41,23 @@ interface KalemDegerleri {
   yeniParcaNo: string;
   yeniParcaAdi: string;
   ozet: string;
+  // 3908: "Ne değişiyor": teknik resim ve rota için seçilen yeni revizyon kimliği ('' değişmiyor).
+  yeniCizim: string;
+  yeniRota: string;
+}
+
+// Seçicide olan türler: revizyonu sahibi modülde ayrı kayıt olanlar. Öbür türler (NC, kontrol planı...) kalemde olduğu gibi kalır.
+const SECILEN_TURLER = ['cizim', 'rota'] as const satisfies readonly OgeTuru[];
+type SecilenTur = (typeof SECILEN_TURLER)[number];
+const ALAN: Readonly<Record<SecilenTur, 'yeniCizim' | 'yeniRota'>> = { cizim: 'yeniCizim', rota: 'yeniRota' };
+const kalemYenisi = (kalem: EmirKalemi, tur: OgeTuru): string => String(kalem.ogeler.find((o) => o.tur === tur)?.yeni?.id ?? '');
+
+function useOgeAdaylari(malzemeId: number, acik: boolean) {
+  return useQuery({
+    queryKey: ['degisiklik-yonetimi', 'oge-adaylari', malzemeId] as const,
+    queryFn: () => api.get<OgeAdaylariCevabi>(`${KOK}/oge-adaylari/${malzemeId}`),
+    enabled: acik,
+  });
 }
 
 function KalemKarti({ emir, kalem }: { emir: EmirCevabi; kalem: EmirKalemi }) {
@@ -46,14 +66,27 @@ function KalemKarti({ emir, kalem }: { emir: EmirCevabi; kalem: EmirKalemi }) {
   const kaydet = useEmirKomutu(emir.id, 'kalemKaydet');
   const duzenlenir = emir.durum === 'revizyon_hazirlaniyor' && yetki.var('degisiklik-yonetimi.revizyon-hazirla');
   const tasarim = emir.sinif === 'D1' || emir.sinif === 'D2';
+  const adaylar = useOgeAdaylari(kalem.malzeme.malzemeId, duzenlenir);
+  const turBilgisi = (t: SecilenTur) => adaylar.data?.turler.find((x) => x.tur === t) ?? null;
+  // Kalemin öğe listesi bütünüyle yazılır: seçicideki iki tür seçimden, öbür türler kalemde olduğu gibi.
+  const ogeListesi = (d: KalemDegerleri) => [
+    ...kalem.ogeler.filter((o) => !(SECILEN_TURLER as readonly OgeTuru[]).includes(o.tur))
+      .map((o) => ({ tur: o.tur, eskiRevizyonId: o.eski?.id ?? null, yeniRevizyonId: o.yeni?.id ?? null })),
+    ...SECILEN_TURLER.flatMap((t) => {
+      const yeni = d[ALAN[t]] === '' ? null : Number(d[ALAN[t]]);
+      const eski = kalem.ogeler.find((o) => o.tur === t)?.eski?.id ?? turBilgisi(t)?.yururlukte?.id ?? null;
+      return yeni === null || yeni === eski ? [] : [{ tur: t, eskiRevizyonId: eski, yeniRevizyonId: yeni }];
+    }),
+  ];
   const form = useForm<KalemDegerleri>({
     ilk: {
       eskiYeniyeUyar: kalem.eskiYeniyeUyar, yeniEskiyeUyar: kalem.yeniEskiyeUyar,
       yeniParcaNo: kalem.yeniParcaNo ?? '', yeniParcaAdi: kalem.yeniParcaAdi ?? '', ozet: kalem.ozet,
+      yeniCizim: kalemYenisi(kalem, 'cizim'), yeniRota: kalemYenisi(kalem, 'rota'),
     },
     hataIletisi: 'Kalem kaydedilemedi.',
     kaydet: (d) => kaydet.mutateAsync({
-      kalemId: kalem.id, yeniCizimRevizyonuId: kalem.yeniCizimRevizyonu?.id ?? null, yeniRotaRevizyonuId: kalem.yeniRotaRevizyonu?.id ?? null,
+      kalemId: kalem.id, yeniCizimRevizyonuId: null, yeniRotaRevizyonuId: null, ogeler: ogeListesi(d),
       eskiYeniyeUyar: d.eskiYeniyeUyar, yeniEskiyeUyar: d.yeniEskiyeUyar, yeniParcaNo: d.yeniParcaNo, yeniParcaAdi: d.yeniParcaAdi, ozet: d.ozet,
       surum: emir.surum,
     }),
@@ -106,16 +139,39 @@ function KalemKarti({ emir, kalem }: { emir: EmirCevabi; kalem: EmirKalemi }) {
           </div>
         )}
         <CokSatir etiket="Değişiklik özeti" rows={2} maxLength={1000} disabled={!duzenlenir} {...form.alan('ozet')} />
-        <h3 className="dy-ara-baslik">Revizyon bağları</h3>
+        <h3 className="dy-ara-baslik">Ne değişiyor</h3>
         <div className="tc-tablo-kap">
-          <table className="tc-tablo dy-fark" aria-label={`${malzemeMetni(kalem)} revizyon bağları`}>
-            <thead><tr><th scope="col">Kayıt</th><th scope="col">Yürürlükte</th><th scope="col">Yeni</th></tr></thead>
+          <table className="tc-tablo dy-fark" aria-label={`${malzemeMetni(kalem)} ne değişiyor`}>
+            <thead><tr><th scope="col">Öğe</th><th scope="col">Yürürlükte</th><th scope="col">Yeni</th></tr></thead>
             <tbody>
-              <tr><td>Çizim</td><td className="dy-eski">{etiket(kalem.eskiCizimRevizyonu) ?? '—'}</td><td className="dy-yeni">{etiket(kalem.yeniCizimRevizyonu) ?? 'Bağlanmadı'}</td></tr>
-              <tr><td>Rota</td><td className="dy-eski">{etiket(kalem.eskiRotaRevizyonu) ?? '—'}</td><td className="dy-yeni">{etiket(kalem.yeniRotaRevizyonu) ?? 'Bağlanmadı'}</td></tr>
+              {SECILEN_TURLER.map((t) => {
+                const bilgi = turBilgisi(t);
+                const kayitli = kalem.ogeler.find((o) => o.tur === t);
+                const eskiMetni = bilgi?.yururlukte?.etiket ?? etiket(kayitli?.eski ?? null) ?? '—';
+                const secenekler = (bilgi?.adaylar ?? []).filter((a) => a.id !== bilgi?.yururlukte?.id)
+                  .map((a) => ({ deger: String(a.id), baslik: a.durum === null ? a.etiket : `${a.etiket} (${a.durum})` }));
+                return (
+                  <tr key={t}>
+                    <td>{OGE_TURU_ADLARI[t]}</td>
+                    <td className="dy-eski" data-baslik="Yürürlükte">{eskiMetni}</td>
+                    <td className="dy-yeni">
+                      {duzenlenir ? (
+                        <Secim
+                          etiket={`Yeni ${OGE_TURU_ADLARI[t].toLocaleLowerCase('tr')} revizyonu`} secenekler={secenekler} bosSecenek="Değişmiyor"
+                          value={d[ALAN[t]]} hata={form.hata('ogeler')} onChange={(o) => { form.degistir({ [ALAN[t]]: o.target.value }); }}
+                        />
+                      ) : (etiket(kayitli?.yeni ?? null) ?? 'Değişmiyor')}
+                    </td>
+                  </tr>
+                );
+              })}
+              {kalem.ogeler.filter((o) => !(SECILEN_TURLER as readonly OgeTuru[]).includes(o.tur)).map((o, i) => (
+                <tr key={`${o.tur}-${i}`}><td>{OGE_TURU_ADLARI[o.tur]}</td><td className="dy-eski" data-baslik="Yürürlükte">{etiket(o.eski) ?? '—'}</td><td className="dy-yeni">{etiket(o.yeni) ?? '—'}</td></tr>
+              ))}
             </tbody>
           </table>
         </div>
+        {duzenlenir && <p className="dy-not">Yeni revizyon sahibi sayfada (Belge Merkezi, rota) taslak olarak açılır, burada seçilir. Yayında konfigürasyona yazılır.</p>}
         <h3 className="dy-ara-baslik">MBOM ve rota karşılaştırması</h3>
         <p className="dy-not">Bileşen ve operasyon farkları rota modülü bağlanınca burada gösterilir. Yeni çizim ve rota revizyonu sahibi modülde taslak olarak açılır ve bu kaleme bağlanır.</p>
         {duzenlenir && (
