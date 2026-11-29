@@ -220,6 +220,30 @@ jobs:
               process.exit(1);
             }
             console.log(`Başlık kart numarası taşıyor: ${baslik}`);'
+      # Kırmızı çizgiler araçta (3851 a): korumalı yol değiştiyse gövdede "Korumali-onay: <kart>" ve değişen yollar; eklenen
+      # satırda gerçek veri deseni yok. Bulut oturumu depo kancasını yüklemediği için kapı budur. Gövde API'den okunur:
+      # gövde düzeltilince işi yeniden koşturmak yeter. Denetim ve istisna listesi tabandan alınır: istek kendi denetimini
+      # gevşetemez; tabanda yoksa (ilk kurulum) istekteki koşar.
+      - name: Koruma denetimi (korumalı dosya onayı, gerçek veri deseni)
+        if: github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DEPO: ${{ github.repository }}
+          ISTEK: ${{ github.event.pull_request.number }}
+        run: |
+          BETIK=araclar/koruma-denetimi.ts
+          if git cat-file -e HEAD^1:araclar/koruma-denetimi.ts 2>/dev/null; then
+            mkdir -p "$RUNNER_TEMP/koruma/araclar"
+            for f in koruma.ts koruma-denetimi.ts koruma-izin.json; do git show "HEAD^1:araclar/$f" > "$RUNNER_TEMP/koruma/araclar/$f"; done
+            BETIK="$RUNNER_TEMP/koruma/araclar/koruma-denetimi.ts"
+          fi
+          GOVDE="$(gh api "repos/$DEPO/pulls/$ISTEK" --jq '.body // ""')" node "$BETIK" HEAD^1
+      # Ana dala zorla gönderme önlenemez (dal koruması depo ayarıdır); olursa koşu kırmızı olur ve görünür.
+      - name: Ana dala zorla gönderme
+        if: github.event_name == 'push' && github.event.forced
+        run: |
+          echo "::error::Ana dala zorla gönderildi (${{ github.event.before }} -> ${{ github.sha }}). CLAUDE.md kırmızı çizgi; Birleştirici ve koordinatöre bildir."
+          exit 1
       - run: npm run sinir
       # Modülsüz sınır denetimi göç damgasına bakmaz. Değişenler birleştirme commit'inin ilk ebeveyninden, son göç ana
       # dalın güncel ucundan alınır; eski damgalı göç birleşirse kurulu sistemde göç durur.

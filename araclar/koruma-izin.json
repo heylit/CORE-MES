@@ -1,0 +1,12 @@
+{
+  "satirlar": [
+    {"dosya": "sunucu/moduller/bildirim/posta.test.ts", "kural": "K4", "kart": "3851", "neden": "alici alan adi denetiminin testi; adresler uydurma"},
+    {"dosya": "sunucu/moduller/bildirim/eposta.test.ts", "kural": "K4", "kart": "3851", "neden": "alici alan adi denetiminin testi; adresler uydurma"},
+    {"dosya": "sunucu/moduller/bildirim/push.test.ts", "kural": "K4", "kart": "3851", "neden": "izin listesindeki push servis adresleri"},
+    {"dosya": "sunucu/cekirdek/kurum-ici.test.ts", "kural": "K4", "kart": "3851", "neden": "kurum ici adres sinirinin testi; dis adres ornekleri kasitli"},
+    {"dosya": "sunucu/moduller/etiket-merkezi/kurallar.test.ts", "kural": "K4", "kart": "3851", "neden": "yazici agi sinir testi; dis adres ornekleri kasitli"},
+    {"dosya": "sunucu/moduller/oturum/acik-oturumlar.test.ts", "kural": "K4", "kart": "3851", "neden": "ag maskesi ornekleri"},
+    {"dosya": "sunucu/moduller/smartes/soap.test.ts", "kural": "K4", "kart": "3851", "neden": "kurum ici adres sinir testi"},
+    {"dosya": "sunucu/moduller/saglik/saglik.test.ts", "kural": "K4", "kart": "3851", "neden": "test veritabani parola sabiti"}
+  ]
+}
