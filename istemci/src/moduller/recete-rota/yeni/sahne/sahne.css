@@ -94,3 +94,24 @@
   .tc-sh-kart-yeri { flex-basis: calc(var(--b-6) * 4.5); }
   .tc-sh-sekmeler button { padding-inline: var(--b-2); }
 }
+/* 3846 dilim 2: talimat resmi düzenleyicisi. Tuval renkleri buradaki değişkenlerden okunur (resim-tuval.ts gorunusOku). */
+.tc-rs {
+  --tc-rs-isaret: var(--stop); --tc-rs-zemin: var(--bayrak-beyaz); --tc-rs-perde: var(--bg); --tc-rs-yazi: var(--font-ana);
+  display: grid; gap: var(--b-3); min-inline-size: 0;
+}
+.tc-rs-ust, .tc-rs-kaynaklar, .tc-rs-araclar, .tc-rs-secenek, .tc-rs-alt { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-2); }
+.tc-rs-ust { justify-content: space-between; }
+.tc-rs-adim { flex: 1 1 calc(var(--b-6) * 6); }
+.tc-rs-adim select, .tc-rs-secenek input[type="text"] { min-block-size: var(--dokunma); font: inherit; }
+.tc-rs-alt { justify-content: flex-end; }
+.tc-rs-dosya {
+  position: relative; display: inline-flex; align-items: center; gap: var(--b-1); min-block-size: var(--dokunma); padding-inline: var(--b-3);
+  border: var(--cizgi-ince) solid var(--edge2); border-radius: var(--yari-1); background: var(--panel2); color: var(--ink); cursor: pointer;
+}
+.tc-rs-dosya:focus-within { outline: var(--cizgi) solid var(--hazard); outline-offset: var(--cizgi); }
+.tc-rs-dosya input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+.tc-rs-tuval {
+  display: block; inline-size: 100%; block-size: auto; max-block-size: var(--ekran-boy-40); object-fit: contain;
+  border-radius: var(--yari-1); background: var(--sahne-arka); touch-action: none; cursor: crosshair;
+}
+.tc-rs-tuval:focus-visible { outline: var(--cizgi) solid var(--hazard); outline-offset: var(--cizgi); }

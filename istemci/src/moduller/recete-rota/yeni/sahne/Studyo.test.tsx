@@ -19,6 +19,16 @@ vi.mock('../../../belge-merkezi/goruntu/montaj/Sahne3B.tsx', async () => {
   };
 });
 
+// 3846 dilim 2: tuval ve yükleme testte yoktur; resim düzenleyicisinin çizimi ve dosya yüklemesi sahte.
+vi.mock('./resim-tuval.ts', () => ({
+  gorunusOku: () => ({ isaret: 'a', zemin: 'b', perde: 'c', yazi: 'd' }),
+  resimAc: () => Promise.resolve({ kaynak: {}, en: 1000, boy: 800 }),
+  resmiCiz: () => {},
+  // jsdom Blob'unda arrayBuffer yok; yükleme baytları okur.
+  tuvaldenDosya: () => Promise.resolve({ blob: Object.assign(new Blob(['x'], { type: 'image/png' }), { arrayBuffer: () => Promise.resolve(new ArrayBuffer(1)) }), uzanti: 'png' }),
+}));
+vi.mock('../../../belge-merkezi/dosya-aktarimi.ts', async (asil) => ({ ...(await asil<object>()), dosyaYukle: () => Promise.resolve('b'.repeat(64)) }));
+
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); try { localStorage.clear(); } catch { /* test ortamında depo yoksa */ } });
 
 // Uydurma veri (ORN-): yayında 2. sürüm iki adım; ürünün tek 3B modeli; 2. sürümün kayıtlı sahnesi (1. adımda 2. parça girer).
@@ -103,6 +113,22 @@ describe('3B adım stüdyosu (3209 a, A Adım şeridi)', () => {
     await waitFor(() => { expect(yazilan).toHaveLength(2); });
     expect(yazilan[1]).toEqual({ yayin: { opNo: 10, revizyonId: 71, taslakSurum: 1 } });
     await waitFor(() => { expect(screen.queryByRole('dialog')).toBeNull(); });
+  });
+
+  it('Resim sekmesinde düzenlenen fotoğrafın kopyası adıma eklenir ve taslakla kaydedilir (3846 dilim 2)', async () => {
+    const yazilan = kur(YAZAN);
+    const pencere = await studyoAc('3B adım stüdyosu');
+    fireEvent.click(await within(pencere).findByRole('tab', { name: /Resim/ }));
+    const girdi1 = within(pencere).getByText('Fotoğraf çek').closest('label')?.querySelector('input');
+    fireEvent.change(girdi1!, { target: { files: [new File(['x'], 'ORN-foto.jpg', { type: 'image/jpeg' })] } });
+    const tuval = await within(pencere).findByLabelText(/Düzenlenen resim/);
+    fireEvent.click(within(pencere).getByRole('button', { name: /Numara/ }));
+    fireEvent.keyDown(tuval, { key: 'Enter' });
+    fireEvent.click(within(pencere).getByRole('button', { name: /Kopyayı adıma ekle/ }));
+    expect(await within(pencere).findByText(/Resim 1\. adıma eklendi \(1 \/ 5\)/)).toBeTruthy();
+    fireEvent.click(within(pencere).getByRole('button', { name: 'Taslağı kaydet' }));
+    await waitFor(() => { expect(yazilan).toHaveLength(1); });
+    expect((yazilan[0] as { adimlar: { medya: unknown[] }[] }).adimlar[0]?.medya).toEqual([{ ozet: 'b'.repeat(64), ad: 'ORN-foto-duzenli.png' }]);
   });
 
   it('parçayı çıkarınca hareketsiz kalan taslak sahnesiz kaydedilir (3846 1b)', async () => {

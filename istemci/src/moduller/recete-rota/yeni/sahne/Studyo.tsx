@@ -13,6 +13,7 @@ import type { ParcaKutusu } from './kurallar.ts';
 import { adimlariYenidenSirala, donguSuresi, hareketYaz, kaydedilecekler, kaymaEkle, kaymaOzeti, kaymaYaz, parcaParcaMi, SAHNE_SINIRI, SAHNE_YONLERI, parcaDegistir, sablonHareketiUygula, type Eksen, type SablonUygulamaOzeti, sahneEksigi, sahneOner, tekYoneDon, VARSAYILAN_HAREKET } from './kurallar.ts';
 import { KOMUT_ORNEKLERI, kaymaSonucu, komutCoz, parcaAdlari, secimParcalari } from './komut.ts';
 import { anahtarlar as sahneAnahtarlari, useModelDosyasi, useSahneler, useUrunModelleri } from './veri.ts';
+import { ResimDuzenleyici } from './ResimDuzenleyici.tsx';
 import { medyaEkle, tuvalKaydet, tuvalResmi, videoDesteklenirMi } from './video.ts';
 import './sahne.css';
 
@@ -81,7 +82,7 @@ function StudyoGovdesi({
   const { bildir } = useBildirim();
   const [taslakAdimlari, taslakAdimlariYaz] = useState<AdimTaslagi[]>(() => ilkTalimatAdimlari.map(taslagaCevir));
   const [taslakSurum, taslakSurumYaz] = useState(ilkTaslakSurum);
-  const [sekme, sekmeYaz] = useState<'3b' | 'metin'>('3b');
+  const [sekme, sekmeYaz] = useState<'3b' | 'resim' | 'metin'>('3b');
   const [kayitAni, kayitAniYaz] = useState<string | null>(null);
   const [metinUyari, metinUyariYaz] = useState<string | null>(null);
   const talimatSiralari = useMemo(() => taslakAdimlari.map((_, i) => i + 1), [taslakAdimlari]);
@@ -290,6 +291,11 @@ function StudyoGovdesi({
     })().catch((h: unknown) => { sonucYaz({ tamam: false, ileti: hataIletisi(h, 'Resim eklenemedi.') }); }).finally(() => { resimYaz('yok'); });
   };
 
+  const sahneResmi = (): Promise<Blob> => {
+    const tuval = denetim.current?.tuval;
+    return tuval === undefined ? Promise.reject(new Error('Model açılınca resim alınır.')) : tuvalResmi(tuval);
+  };
+
   const komutUygula = (e: FormEvent) => {
     e.preventDefault();
     const k = komutCoz(komut, parcaSayisi);
@@ -371,10 +377,21 @@ function StudyoGovdesi({
         <button type="button" role="tab" id="tc-sh-sekme-3b" aria-controls="tc-sh-bolum-3b" aria-selected={sekme === '3b'} onClick={() => { sekmeYaz('3b'); }}>
           <Simge ad="cube" boyut="k" />3B hareket
         </button>
+        <button type="button" role="tab" id="tc-sh-sekme-resim" aria-controls="tc-sh-bolum-resim" aria-selected={sekme === 'resim'} onClick={() => { sekmeYaz('resim'); }}>
+          <Simge ad="camera" boyut="k" />Resim
+        </button>
         <button type="button" role="tab" id="tc-sh-sekme-metin" aria-controls="tc-sh-bolum-metin" aria-selected={sekme === 'metin'} onClick={() => { sekmeYaz('metin'); }}>
           <Simge ad="edit" boyut="k" />{`Metin ve kontrol${metinEksikleri.length > 0 ? ' (eksik var)' : ''}`}
         </button>
       </div>
+
+      {sekme === 'resim' && (
+        <div className="tc-sh-metin" role="tabpanel" id="tc-sh-bolum-resim" aria-labelledby="tc-sh-sekme-resim">
+          <ResimDuzenleyici adimlar={taslakAdimlari} adimNo={adimNo} adimSec={(i) => { const s = talimatSiralari[i]; if (s !== undefined) aktifYaz(s); }} kapali={!yazabilir}
+            sahneResmi={resimNedeni === null ? sahneResmi : null} sahneNedeni={resimNedeni}
+            ekle={(blob, ad) => medyaKoy(blob, ad, 'resim')} />
+        </div>
+      )}
 
       {sekme === 'metin' && (
         <div className="tc-sh-metin" role="tabpanel" id="tc-sh-bolum-metin" aria-labelledby="tc-sh-sekme-metin">
