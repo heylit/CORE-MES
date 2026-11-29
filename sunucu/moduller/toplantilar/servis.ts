@@ -13,12 +13,12 @@ import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
 import { bildirimGonder, bildirimKapat, epostaGiderMi } from '../bildirim/disari.ts';
 import { kisiAdlari } from '../kisiler/disari.ts';
 import { firmaAra, firmaOzeti } from '../musteri-tedarikci/disari.ts';
-import { projeGetir, projeSecenekleri, toplantiAksiyonGorevleri, toplantiAksiyonundanGorevAc } from '../projeler/disari.ts';
+import { gorunenGorevIdleri, projeGetir, projeSecenekleri, toplantiAksiyonGorevleri, toplantiAksiyonundanGorevAc } from '../projeler/disari.ts';
 import { acikEmirler, uretimEmriOzeti } from '../uretim-emirleri/disari.ts';
 import { girdileriOku } from './girdiler.ts';
 import {
   BASKASININ_NOTU, BASLAMADI, GUNDEMDE_YOK, IPTAL_EDILDI, PLANLANMADI, TEK_GUN, TUTANAK_KAPALI, baslamisMi, degisiklikOzeti, goreveCevirmeReddi,
-  goruntulerMi, goruntuyuSuz, gorenKisi, oncekiKaynaklari, oncekiSatirlariniSuz, gorevTarihleri, gundemSirasiGecerliMi, hatirlatmaBasligi, katilimciFarki, konuSutunlari, konuTuru, notDegistirirMi,
+  goruntulerMi, goruntuyuSuz, hazirlikKaynaklari, hazirlikSatirlariniSuz, gorenKisi, oncekiKaynaklari, oncekiSatirlariniSuz, gorevTarihleri, gundemSirasiGecerliMi, hatirlatmaBasligi, katilimciFarki, konuSutunlari, konuTuru, notDegistirirMi,
   notYazilirMi, oncekiGun, planlandiMi, tekGunMu, zamanAraligi,
 } from './kurallar.ts';
 import * as s from './sorgular.ts';
@@ -200,7 +200,7 @@ export async function toplantiYapildiIsaretle(db: Db, k: Kullanici, id: number, 
   await surumluGuncelle({ guncelle: () => s.toplantiYapildi(db, id, g.surum, k.id), varMi: () => s.toplantiVarMi(db, id), bulunamadiIletisi: TOPLANTI_YOK });
   // 3842 a: tutanak kapanınca girdiler o anki haliyle saklanır (kapatanın yetkisiyle; okurken TOP-14 yeniden süzer) ve katılımcılara özet gider.
   if (eski.sablon !== null) {
-    const { bloklar } = await girdileriOku(db, k, { id, sablon: eski.sablon, baslangic: eski.baslangic }, true);
+    const { bloklar } = await girdileriOku(db, k, { id, sablon: eski.sablon, baslangic: eski.baslangic, projeId: eski.projeId }, true);
     await s.girdiGoruntusuYaz(db, id, bloklar);
   }
   const t = await yeniden(db, id);
@@ -221,10 +221,13 @@ export async function toplantiGirdileri(db: Db, k: Kullanici, id: number): Promi
     const g = await s.girdiGoruntusu(db, id);
     if (g === null) return { kaynak: 'yok', alindi: null, gun: null, bloklar: [] };
     const gorunur = await s.gorunurToplantilar(db, oncekiKaynaklari(g.veri), gorenKisi(k));
-    const bloklar = goruntuyuSuz(g.veri, k.islemler).map((b) => oncekiSatirlariniSuz(b, gorunur));
+    const suzulen = goruntuyuSuz(g.veri, k.islemler);
+    const gorevIdleri = hazirlikKaynaklari(suzulen);
+    const gorunenGorevler = gorevIdleri.length === 0 ? new Set<number>() : await gorunenGorevIdleri(db, k, gorevIdleri);
+    const bloklar = suzulen.map((b) => hazirlikSatirlariniSuz(oncekiSatirlariniSuz(b, gorunur), gorunenGorevler));
     return { kaynak: 'goruntu', alindi: g.alindi, gun: oncekiGun(tesisGunu(Date.parse(t.baslangic))), bloklar };
   }
-  const { gun, bloklar } = await girdileriOku(db, k, { id, sablon: t.sablon, baslangic: t.baslangic }, false);
+  const { gun, bloklar } = await girdileriOku(db, k, { id, sablon: t.sablon, baslangic: t.baslangic, projeId: t.projeId }, false);
   return { kaynak: 'canli', alindi: await s.simdi(db), gun, bloklar };
 }
 

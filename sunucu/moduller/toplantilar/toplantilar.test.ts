@@ -467,6 +467,49 @@ describe('toplantılar (gerçek PostgreSQL)', () => {
     }
   });
 
+  test('devreye alma (3904-2): proje konulu toplantı projenin hazırlık görevlerini okur; projesizde uydurulmaz; projeler.oku olmayana yetkisiz', async () => {
+    const t = await tamam<Toplanti>(c.yonetici, 'POST', '/toplantilar', govde({ baslik: 'Kick-off', tur: 'proje', sablon: 'devreye-alma', gundem: ['Üretime aktarma'], konu: { tur: 'proje', id: projeId }, baslangic: an(gun(-1), '08:00'), bitis: an(gun(-1), '09:00') }));
+    assert.deepEqual([t.sablon, t.tur], ['devreye-alma', 'proje']);
+    const yol = `/toplantilar/${String(t.id)}/girdiler`;
+    const blok = async (k: typeof c.yonetici, y = yol) => (await tamam<GirdilerCevabi>(k, 'GET', y)).bloklar.find((x) => x.kod === 'proje-hazirlik')!;
+    assert.deepEqual((await blok(c.yonetici)).satirlar.map((x) => x.etiket), ['Hazırlık görevi yok']);
+    await ortam!.vt.tx((db) => db.sorgu(
+      `INSERT INTO projeler_gorev (proje_id, ad, durum, hazirlik_maddesi, hazirlik_emri_id, sorumlu_kisi_id, plan_baslangic, plan_bitis, olusturan_id, gercek_baslangic, gercek_bitis, ilerleme)
+       VALUES ($1, 'ORN CNC programı', 'yapilacak', 'cnc', 900001, $2, $3, $3, $2, NULL, NULL, 0), ($1, 'ORN Malzeme', 'bitti', 'malzeme', 900001, $2, $4, $4, $2, $4, $4, 100),
+              ($1, 'ORN İptal', 'iptal', 'cizim', 900001, $2, $4, $4, $2, NULL, NULL, 0)`,
+      [projeId, kisi.yonetici, gun(-2), gun(-5)]));
+    const dolu = await blok(c.yonetici);
+    assert.deepEqual([dolu.durum, dolu.ozet, dolu.ton], ['tamam', '1/2 tamam', 'kotu']);
+    assert.deepEqual(dolu.satirlar.map((x) => [x.etiket, x.ton]), [['ORN CNC programı · Deneme Yönetici', 'kotu'], ['ORN Malzeme · Deneme Yönetici', 'iyi']]);
+
+    const projesiz = await tamam<Toplanti>(c.yonetici, 'POST', '/toplantilar', govde({ baslik: 'Kick-off serbest', tur: 'proje', sablon: 'devreye-alma', gundem: ['Üretime aktarma'] }));
+    assert.deepEqual((await blok(c.yonetici, `/toplantilar/${String(projesiz.id)}/girdiler`)).satirlar.map((x) => x.etiket), ['Konu proje değil; proje seçilince dolar']);
+
+    const yazar = await rolluGiris({ giris: app, vt: ortam!.vt, kisiOlustur: yoneticiOlustur })(['sayfa.toplantilar', 'toplantilar.yaz']);
+    const kendi = await tamam<Toplanti>(yazar, 'POST', '/toplantilar', govde({ baslik: 'Kick-off yazar', tur: 'proje', sablon: 'devreye-alma', gundem: ['Üretime aktarma'], konu: { tur: 'proje', id: projeId } }));
+    const kisitli = await tamam<GirdilerCevabi>(yazar, 'GET', `/toplantilar/${String(kendi.id)}/girdiler`);
+    assert.deepEqual(kisitli.bloklar.map((x) => [x.kod, x.durum]), [['onceki-aksiyonlar', 'tamam'], ['proje-hazirlik', 'yetkisiz']]);
+
+    // 3905 a: projeler.gorev-tumu olmayan okuyan yalnız kendi görevini görür; canlıda da kapanış görüntüsünde de. Görüntü kapatanın
+    // (yönetici) gördüğüyle alınır, okurken okuyana göre süzülür; özet kalan satırlardan kurulur, görev kimliği cevapta yoktur.
+    const planlamaci = await rolluGiris({ giris: app, vt: ortam!.vt, kisiOlustur: yoneticiOlustur })(['sayfa.toplantilar', 'toplantilar.oku', 'projeler.oku']);
+    const planlamaciId = (await ortam!.vt.tx((db) => db.tek<{ id: number }>('SELECT max(id) AS id FROM kisi')))!.id;
+    await ortam!.vt.tx((db) => db.sorgu(
+      `INSERT INTO projeler_gorev (proje_id, ad, durum, hazirlik_maddesi, hazirlik_emri_id, sorumlu_kisi_id, plan_baslangic, plan_bitis, olusturan_id, gercek_baslangic, gercek_bitis, ilerleme)
+       VALUES ($1, 'ORN Aparat', 'yapilacak', 'aparat', 900001, $2, $3, $3, $4, NULL, NULL, 0)`,
+      [projeId, planlamaciId, gun(3), kisi.yonetici]));
+    assert.equal((await blok(c.yonetici)).ozet, '1/3 tamam');
+    const kendiGorevi = await blok(planlamaci);
+    assert.deepEqual([kendiGorevi.ozet, kendiGorevi.ton, kendiGorevi.satirlar.map((x) => x.etiket)], ['0/1 tamam', 'uyari', [`ORN Aparat · ${kendiGorevi.satirlar[0]!.etiket.split(' · ')[1]!}`]]);
+    await tamam(c.yonetici, 'POST', `/toplantilar/${String(t.id)}/yapildi`, { surum: t.surum });
+    const yonGoruntu = await tamam<GirdilerCevabi>(c.yonetici, 'GET', yol);
+    assert.equal(yonGoruntu.kaynak, 'goruntu');
+    assert.equal(yonGoruntu.bloklar.find((x) => x.kod === 'proje-hazirlik')!.ozet, '1/3 tamam');
+    assert.ok(!JSON.stringify(yonGoruntu).includes('gorevId'));
+    const planGoruntu = (await tamam<GirdilerCevabi>(planlamaci, 'GET', yol)).bloklar.find((x) => x.kod === 'proje-hazirlik')!;
+    assert.deepEqual([planGoruntu.ozet, planGoruntu.satirlar.length, planGoruntu.satirlar[0]!.etiket.startsWith('ORN Aparat')], ['0/1 tamam', 1, true]);
+  });
+
   test('önceki aksiyonlar: aynı şablonun önceki toplantısındaki açık aksiyon görünür; okuyanın göremediği toplantınınki gelmez, görüntüde de', async () => {
     const once = await tamam<Toplanti>(c.yonetici, 'POST', '/toplantilar', sablonlu({
       baslangic: an(gun(-3), '08:00'), bitis: an(gun(-3), '08:15'), katilimcilar: [{ kisiId: kisi.yabanci, zorunlu: true }],

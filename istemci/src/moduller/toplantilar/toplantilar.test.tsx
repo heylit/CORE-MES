@@ -210,6 +210,19 @@ describe('Şablonlu toplantı (3842 a)', () => {
     expect((screen.getByLabelText(/^Başlık/) as HTMLInputElement).value).toBe('ORN-Sabah toplantısı');
   });
 
+  it('devreye alma şablonu konuyu Proje yapar; konusuz şablon konuyu değiştirmez (3904-2)', () => {
+    sunucu([]);
+    ac(<ToplantiFormu toplanti={null} eposta={false} kapat={() => {}} kaydedildi={() => {}} />);
+    const konu = () => (screen.getByLabelText(/^Konu$/) as HTMLSelectElement).value;
+    expect(konu()).toBe('serbest');
+    fireEvent.change(screen.getByLabelText(/^Şablon/), { target: { value: 'devreye-alma' } });
+    expect(konu()).toBe('proje');
+    expect((screen.getByLabelText(/^Tür/) as HTMLSelectElement).value).toBe('proje');
+    fireEvent.change(screen.getByLabelText(/^Konu$/), { target: { value: 'firma' } });
+    fireEvent.change(screen.getByLabelText(/^Şablon/), { target: { value: 'uretim-gg' } });
+    expect(konu()).toBe('firma');
+  });
+
   it('iptal toplantıda tutanak düğmeleri ve kapatma yoktur', () => {
     sunucu([]);
     // Notun değiştirilebilirliği sunucudan gelir (notDegistirirMi, iptalde false).
