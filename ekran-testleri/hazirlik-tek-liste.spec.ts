@@ -33,7 +33,16 @@ test.describe('3606-2 Hazırlık tek liste', () => {
     await ac('/arkon/hazirlik');
     const liste = page.getByRole('table', { name: 'Hazırlık listesi' });
     await expect(liste).toBeVisible({ timeout: 20_000 });
-    await expect(page.getByRole('group', { name: 'Görünüm' })).toHaveCount(0);
+    await expect(page.getByRole('group', { name: 'Görünüm', exact: true })).toHaveCount(0);
+    // 3884 Arayüz: ilk kayıt ilk ekranda (telefonda çipler tek kayan satır, araçlar simge); ilk sütun emirdir (dar ekranda sabit kalan).
+    const ilkKayit = await liste.locator('tbody tr[data-satir]').first().boundingBox();
+    expect(ilkKayit?.y ?? Infinity).toBeLessThan((page.viewportSize()?.height ?? 0) * 0.7);
+    expect(await liste.locator('tbody tr[data-satir]').first().locator('td').first().getAttribute('data-sutun')).toBe('ad');
+    // Arayüz 3884-2: emir no kendi hücresinden taşmaz (telefonda kırılır).
+    for (const td of await liste.locator('tbody td[data-sutun="ad"]').all()) {
+      const t = await td.evaluate((e) => { const b = e.querySelector('.tc-ay2-takip-acici > b'); return b ? { h: e.getBoundingClientRect().right, b: b.getBoundingClientRect().right } : null; });
+      if (t) expect(t.b, 'emir no hücre içinde').toBeLessThanOrEqual(t.h + 1);
+    }
     expect(await tasma(page)).toBeLessThanOrEqual(0);
     const klasor = process.env['TMIV2_EKRAN_GORUNTU']?.trim();
     const resim = async (ad: string, tam = false) => { if (klasor) await page.screenshot({ path: `${klasor}/${ad}-${bilgi.project.name}.png`, fullPage: tam }); };

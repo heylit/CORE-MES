@@ -78,7 +78,7 @@ describe('A2 Hazırlık ekranı', () => {
     arkonAc('/arkon/hazirlik');
     await ekran();
     const liste = screen.getByRole('complementary', { name: 'İş paketleri' });
-    const satir = await waitFor(() => { const r = liste.querySelector<HTMLElement>('tr[data-paket]'); expect(r).not.toBeNull(); return r!; }, { timeout: 10000 });
+    const satir = await waitFor(() => { const r = liste.querySelector<HTMLElement>('tr[data-satir^="p:"]'); expect(r).not.toBeNull(); return r!; }, { timeout: 10000 });
     fireEvent.click(satir);
     await waitFor(() => { expect(liste.hasAttribute('inert')).toBe(true); }, { timeout: 10000 });
     const geri = screen.getByRole('button', { name: 'Tabloya dön' });
@@ -602,7 +602,7 @@ describe('A2 Hazırlık ekranı', () => {
     expect(within(liste).getByRole('button', { name: /^IE-DENEME-73 Op 20 Çizim rev: Çizim revizyonu eksik/ })).toBeTruthy();
     expect(sorulan).toEqual(['73']);
     const d = await ekran();
-    fireEvent.click(within(liste).getAllByRole('row').find((r) => r.hasAttribute('data-paket'))!);
+    fireEvent.click(within(liste).getAllByRole('row').find((r) => (r.getAttribute('data-satir') ?? '').startsWith('p:'))!);
     fireEvent.click(within(d).getByRole('button', { name: /Terminale gönder/ }));
     const hz = await within(d).findByRole('region', { name: 'Hazırlık' }, { timeout: 10000 });
     expect(within(hz).getByText('Çizim revizyonu')).toBeTruthy();

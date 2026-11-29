@@ -36,7 +36,7 @@ const yazim = (l: Istek[], id: string) => l.filter((i) => i.yol === `/arkon/belg
 // Liste paketler okunmadan da çizilir: ilk paket satırı gelene kadar beklenir.
 const tablo = async () => {
   const t = await screen.findByRole('table', { name: 'Hazırlık listesi' }, { timeout: 10000 });
-  await waitFor(() => { expect(t.querySelector('[data-paket]')).not.toBeNull(); }, { timeout: 10000 });
+  await waitFor(() => { expect(t.querySelector('[data-satir^="p:"]')).not.toBeNull(); }, { timeout: 10000 });
   return t;
 };
 
@@ -146,7 +146,7 @@ describe('3111 Hazırlık takip tablosu', () => {
   it('3820: Kişi ve İlk parça sütunu paketten; gizli sütunda sorun varsa Sütunlar söyler; sütun açılınca hücre görünür, seçim saklanır', async () => {
     kur(YONETICI, 'P', undefined, undefined, { due: '2026-12-01', tmi: { emirId: 7, isEmriId: 1, opNo: 10, ilkParcaGerekli: true, plan: { canli: true, sira: 1, eslesiyor: true, kaynak: { tur: 'kisi', id: 4, ad: 'ORN Kişi' } }, planSaati: { baslangic: '2026-12-01T20:00:00', bitis: '2026-12-02T03:00:00' } } } as unknown as Partial<Pkg>);
     const t = await tablo();
-    const satir = t.querySelector('[data-paket="tmi-ie-P1"]')!;
+    const satir = t.querySelector('[data-satir="p:tmi-ie-P1"]')!;
     expect(within(satir as HTMLElement).getByText('ORN Kişi')).toBeTruthy();
     expect(within(satir as HTMLElement).getByText('Karar bekliyor')).toBeTruthy();
     expect(within(t).getByText(/Termin 01\.12\.2026/)).toBeTruthy();
@@ -160,19 +160,44 @@ describe('3111 Hazırlık takip tablosu', () => {
     expect(JSON.parse(window.localStorage.getItem('tmi.hazirlik.gizli-sutunlar') ?? '[]')).not.toContain('planBas');
   }, 40000);
 
+  it('3884: operasyon satırı emir satırıyla aynı sütunlarda; süzgeç satırı operasyonu süzer, emir kalır; görünüm kaydedilir', async () => {
+    kur(YONETICI, 'G');
+    const t = await tablo();
+    const sutunlar = (tr: Element | null) => [...(tr?.querySelectorAll('td[data-sutun]') ?? [])].map((td) => td.getAttribute('data-sutun'));
+    const emir = t.querySelector('tr[data-satir^="e:"]');
+    const op = t.querySelector('tr[data-satir="p:tmi-ie-G1"]');
+    expect(sutunlar(emir).length).toBeGreaterThan(5);
+    expect(sutunlar(op)).toEqual(sutunlar(emir));
+    expect(sutunlar(t.querySelector('thead tr'))).toEqual([]);
+    expect([...t.querySelectorAll('thead tr:first-child th[data-sutun]')].map((th) => th.getAttribute('data-sutun'))).toEqual(sutunlar(emir));
+    fireEvent.click(screen.getByRole('button', { name: 'Süzgeç satırı' }));
+    fireEvent.change(within(t).getByRole('searchbox', { name: 'Emir · adım süzgeci' }), { target: { value: 'op 20' } });
+    await waitFor(() => { expect(t.querySelector('tr[data-satir="p:tmi-ie-G1"]')).toBeNull(); });
+    expect(t.querySelector('tr[data-satir="p:tmi-ie-G2"]')).not.toBeNull();
+    expect(t.querySelector('tr[data-satir^="e:"]')).not.toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /Görünümü kaydet/ }));
+    fireEvent.change(screen.getByRole('textbox', { name: 'Görünüm adı' }), { target: { value: 'ORN görünüm' } });
+    fireEvent.submit(screen.getByRole('textbox', { name: 'Görünüm adı' }).closest('form')!);
+    expect(await screen.findByRole('button', { name: 'ORN görünüm' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Tümü' }));
+    await waitFor(() => { expect(t.querySelector('tr[data-satir="p:tmi-ie-G1"]')).not.toBeNull(); });
+    fireEvent.click(screen.getByRole('button', { name: 'ORN görünüm' }));
+    await waitFor(() => { expect(t.querySelector('tr[data-satir="p:tmi-ie-G1"]')).toBeNull(); });
+  }, 40000);
+
   // Depo dosya içinde paylaşılır: ikinci emri açan bu test en sonda durur (öncekiler tek emir görür).
   it('3816: birden çok emirde operasyonlar kapalı gelir; emir satırı açar, "Bütün operasyonları aç" hepsini açar', async () => {
     kur(YONETICI, 'C', undefined, undefined, { no: 'ORN-UE-C8', tmi: { emirId: 8, isEmriId: 1, opNo: 10 } } as Partial<Pkg>);
     const t = await screen.findByRole('table', { name: 'Hazırlık listesi' }, { timeout: 10000 });
     const ac = await within(t).findByRole('button', { name: 'ORN-UE-C8 operasyonlarını aç' }, { timeout: 10000 });
     expect(ac.getAttribute('aria-expanded')).toBe('false');
-    expect(t.querySelector('[data-paket="tmi-ie-C1"]')).toBeNull();
+    expect(t.querySelector('[data-satir="p:tmi-ie-C1"]')).toBeNull();
     fireEvent.click(ac);
-    expect(t.querySelector('[data-paket="tmi-ie-C1"]')).not.toBeNull();
+    expect(t.querySelector('[data-satir="p:tmi-ie-C1"]')).not.toBeNull();
     fireEvent.click(within(t).getByRole('button', { name: 'ORN-UE-C8 operasyonlarını kapat' }));
-    expect(t.querySelector('[data-paket="tmi-ie-C1"]')).toBeNull();
+    expect(t.querySelector('[data-satir="p:tmi-ie-C1"]')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Bütün operasyonları aç' }));
-    expect(t.querySelector('[data-paket="tmi-ie-C1"]')).not.toBeNull();
-    expect(t.querySelector('[data-paket="tmi-ie-C2"]')).not.toBeNull();
+    expect(t.querySelector('[data-satir="p:tmi-ie-C1"]')).not.toBeNull();
+    expect(t.querySelector('[data-satir="p:tmi-ie-C2"]')).not.toBeNull();
   }, 40000);
 });
