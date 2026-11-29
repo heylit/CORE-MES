@@ -228,6 +228,27 @@ export function olayEkle(deger: unknown, olay: AtolyeOlayi, k: KomutKisisi): Kom
   return { deger: isle(deger, yeni, { ne: OLAY_ADI[olay.tip], ayrinti: olay.tip, isler, geri: [{ yol: ['olaylar'], once: olaylar }] }, k), degisti: true };
 }
 
+// 3920: tezgâh o gün o vardiyada zaten çalışıyorsa (motorun takvimi, engine.js tezgâh penceresi) ek mesai normal vardiyaya yazılmış olur.
+// Gün tezgâhın iş merkezi haftasından (hafta), yoksa atölyenin çalışma günlerinden; tatil kapalıdır. Kişinin el tezgâhı (kisi-) yalnız kendi
+// vardiyasında, makine tezgâhı "Tezgâhın kendi vardiyası" kısıtı açıksa yalnız kendi listesinde çalışır.
+const HAFTA_GUNU = ['paz', 'pzt', 'sal', 'car', 'per', 'cum', 'cmt'] as const;
+function normalVardiyadaMi(c: Nesne, D: Nesne, g: { tezgah: string; gun: number; vardiya: string }): boolean {
+  const t = dizi(D.tezgahlar).find((x): x is Nesne => nesne(x) && String(x.id) === g.tezgah);
+  const meta = nesne(D.meta) ? D.meta : {};
+  const bas = typeof meta.baslangic === 'string' ? Date.parse(`${meta.baslangic.slice(0, 10)}T00:00:00Z`) : Number.NaN;
+  if (t === undefined || !Number.isFinite(bas)) return false;
+  const gun = new Date(bas + g.gun * 86_400_000);
+  if (dizi(D.tatiller).some((x) => typeof x === 'string' && x.slice(0, 10) === gun.toISOString().slice(0, 10))) return false;
+  const anahtar = HAFTA_GUNU[gun.getUTCDay()]!;
+  const kaynak = nesne(t.hafta) ? t.hafta : nesne(D.calismaGunleri) ? D.calismaGunleri : {};
+  if (!dizi(kaynak[anahtar]).map(String).includes(g.vardiya)) return false;
+  const kisi = g.tezgah.startsWith('kisi-');
+  const kendi = dizi(t.vardiyalar).map(String);
+  if (kisi) return kendi.includes(g.vardiya);
+  const kisitAcik = !dizi(c.kapali).map(String).includes('tvardiya');
+  return !kisitAcik || kendi.length === 0 || kendi.includes(g.vardiya);
+}
+
 // Ek mesai (2053): tezgâha gün ve vardiya eklenir; motor o vardiyayı tezgâhın açık saatine katar (girdi.betik ekMesai). Geçmiş gün ve aynı
 // satırın ikincisi eklenmez. Bekleyen satırı o tezgâhta planlı işlerin siparişlerini işaretler (istemci etkilenenIsler).
 export function ekMesaiEkle(deger: unknown, g: Omit<EkMesaiEkleGovdesi, 'calismaSurumu'>, k: KomutKisisi): KomutSonucu {
@@ -238,6 +259,7 @@ export function ekMesaiEkle(deger: unknown, g: Omit<EkMesaiEkleGovdesi, 'calisma
   const simdi = simdiSaati(deger, k.t);
   if (simdi === null) return cakisma(EKSENSIZ);
   if (g.gun < Math.floor(simdi / 24)) return dogrulama('Geçmiş güne ek mesai eklenemez.', 'gun');
+  if (normalVardiyadaMi(deger, D, g)) return dogrulama('Tezgâh o gün bu vardiyada zaten çalışıyor; ek mesai yalnız kapalı vardiyaya açılır.', 'vardiya');
   const satir = { m: g.tezgah, gun: g.gun, vardiya: g.vardiya };
   const eski = dizi(deger.ekMesai);
   if (eski.some((x) => nesne(x) && String(x.m) === g.tezgah && x.gun === g.gun && String(x.vardiya) === g.vardiya)) return { deger, degisti: false };

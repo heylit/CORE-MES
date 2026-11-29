@@ -177,6 +177,21 @@ describe('atölye komutlarının kuralı', () => {
     assert.equal((hata(ekMesaiEkle(c, { tezgah: 'T1', gun: 2, vardiya: 'V9' }, KISI)) as { alan: string }).alan, 'vardiya');
   });
 
+  test('ek mesai (3920): tezgâhın o gün zaten çalıştığı vardiyaya yazılmaz; kişinin el tezgâhı kendi vardiyasıyla, tatil ve kapalı vardiya açık kalır', () => {
+    // 2026-10-19 pazartesidir: 1. gün salı, 6. gün pazar. V1 hafta içi açık; kişi yalnız V1'de, makine kısıt kapalıyken bütün açık vardiyalarda.
+    const hafta = { pzt: ['V1', 'V2'], sal: ['V1', 'V2'], car: ['V1'], per: ['V1'], cum: ['V1'], cmt: [], paz: [] };
+    const D2 = { ...D, vardiyalar: [{ id: 'V1' }, { id: 'V2' }], calismaGunleri: hafta, tatiller: ['2026-10-21'],
+      tezgahlar: [{ id: 'T1', grup: 'TOR', vardiyalar: ['V1'] }, { id: 'kisi-7', grup: 'kisi-7', vardiyalar: ['V1'] }] };
+    const c = planli({ D: D2, kapali: ['tvardiya'] });
+    const alan = (g: { tezgah: string; gun: number; vardiya: string }) => (hata(ekMesaiEkle(c, g, KISI)) as { alan: string } | null)?.alan ?? null;
+    assert.equal(alan({ tezgah: 'kisi-7', gun: 1, vardiya: 'V1' }), 'vardiya', 'kişinin salı gündüzü normal vardiyasıdır');
+    assert.ok('deger' in ekMesaiEkle(c, { tezgah: 'kisi-7', gun: 1, vardiya: 'V2' }, KISI), 'kişinin vardiyası olmayan V2 ek mesaidir');
+    assert.equal(alan({ tezgah: 'T1', gun: 1, vardiya: 'V2' }), 'vardiya', 'kısıt kapalıyken makine günün bütün vardiyalarında çalışır');
+    assert.ok('deger' in ekMesaiEkle(planli({ D: D2 }), { tezgah: 'T1', gun: 1, vardiya: 'V2' }, KISI), 'kısıt açıkken makine yalnız kendi vardiyasında');
+    assert.ok('deger' in ekMesaiEkle(c, { tezgah: 'kisi-7', gun: 2, vardiya: 'V1' }, KISI), 'tatil günü ek mesaidir');
+    assert.ok('deger' in ekMesaiEkle(c, { tezgah: 'kisi-7', gun: 6, vardiya: 'V1' }, KISI), 'pazar kapalıdır');
+  });
+
   test('değişiklik izi sınırı korunur', () => {
     const iz = Array.from({ length: IZ_SINIRI }, (_, i) => ({ t: i, kim: '', rol: '', sayfa: '', ne: String(i), ayrinti: '' }));
     const y = deger(olayEkle(planli({ iz }), { tip: 'malzeme', kod: 'M1', gun: 1 }, KISI));

@@ -856,7 +856,9 @@ const GEVSEK = {
   calismaGunu: st => { const cg = st.D.calismaGunleri || {}; const hepsi = [...new Set(Object.values(cg).flat())]; st.D.calismaGunleri = Object.fromEntries(GUNLER.map(g => [g, hepsi.slice()])); },
   /* 3414: rota sırası kapatılınca adımlar birbirini beklemez (yalnız deneme; kisitlar.js rota) */
   rota: st => { for (const u of st.D.urunler) for (const o of u.rota) o.bag = []; },
-  tvardiya: st => { for (const m of st.D.tezgahlar) delete m.vardiyalar; },
+  /* 3920: kişinin el tezgâhı (kisi-) kişinin kendi vardiyasıdır (3601); kısıt yalnız makine tezgâhının vardiya listesini kaldırır, yoksa kişi
+     hiç vardiyada görünmezdi */
+  tvardiya: st => { for (const m of st.D.tezgahlar) if (!String(m.id).startsWith('kisi-')) delete m.vardiyalar; },
   tatil: st => { st.D.tatiller = []; },
   ariza: st => { st.down = []; },
   tampon: st => { st.w.tampon = false; },

@@ -179,7 +179,9 @@ describe('P3 Genel gider', () => {
 describe('P3 Ek mesai planı', () => {
   it('planlamacı (maliyetsiz, plan.yaz) ek vardiya açar; para sütunu gizlidir', async () => {
     const govdeler: unknown[] = [];
-    sunucuKur(PLANLAMACI, kayit(), { govdeler });
+    // 3920: pazartesi V1 tezgâhın normal vardiyasıdır; ek vardiya kapalı V2'ye açılır.
+    const V = [{ id: 'V1', bas: '08:00', bit: '16:00', molalar: [] }, { id: 'V2', bas: '16:00', bit: '00:00', molalar: [] }];
+    sunucuKur(PLANLAMACI, kayit({ D: { vardiyalar: V } }), { govdeler });
     ac('/plan/mesaiplan');
     expect(await screen.findByRole('group', { name: 'Tezgâh × gün, doluluk ve ek mesai' }, BEKLE)).toBeTruthy();
     tikla(/2 satır daha göster/);
@@ -191,11 +193,11 @@ describe('P3 Ek mesai planı', () => {
     expect(ust && within(ust as HTMLElement).getByRole('button', { name: 'Önerileri hesapla' }).hasAttribute('disabled')).toBe(true);
     fireEvent.click(within(ac_).getByRole('button', { name: 'İleri' }));
     fireEvent.click(within(ac_).getByRole('button', { name: 'Kaydet' }));
-    expect(await screen.findByText('T1 için 2026-01-05 V1 ek vardiyası eklendi')).toBeTruthy();
+    expect(await screen.findByText('T1 için 2026-01-05 V2 ek vardiyası eklendi')).toBeTruthy();
     await waitFor(() => { expect(govdeler).toHaveLength(1); }, { timeout: 5000 });
-    expect((govdeler[0] as Govde).deger.ekMesai).toEqual([{ m: 'T1', gun: 0, vardiya: 'V1' }]);
+    expect((govdeler[0] as Govde).deger.ekMesai).toEqual([{ m: 'T1', gun: 0, vardiya: 'V2' }]);
     fireEvent.click(screen.getByText('Tüm satırlar'));
-    expect(await screen.findByRole('button', { name: /^T1 .* V1 ek mesaisini kaldır$/ })).toBeTruthy();
+    expect(await screen.findByRole('button', { name: /^T1 .* V2 ek mesaisini kaldır$/ })).toBeTruthy();
     expect(screen.queryByRole('columnheader', { name: 'Maliyet' })).toBeNull();
   }, 30000);
 

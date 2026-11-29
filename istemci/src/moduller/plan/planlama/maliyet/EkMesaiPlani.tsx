@@ -8,7 +8,7 @@ import { MOTOR_KAPALI } from './asil/girdi.tsx';
 import { ekMesaiFormu } from './formlar.ts';
 import { ekMesaiKaldirYaz } from './yazmalar.ts';
 import {
-  baslangicMs, calisilir, ekMesailer, gunYaz, isoGun, planIsleri, saatYaz, simdiSaati, takvimKur, vardiyalar, zamanYaz, type Takvim,
+  baslangicMs, calisilir, ekMesailer, gunYaz, isoGun, normalVardiyadaMi, planIsleri, saatYaz, simdiSaati, takvimKur, vardiyalar, zamanYaz, type Takvim,
 } from './kurallar.ts';
 import { kaynakAdlariKur } from '../kaynak-kodu.tsx';
 import { hucreKoy, IsiSayfasi, kdOran, yazici, type Acilim, type Hucre, type IsiBos, type IsiSatiri, type IsiSutunu, type IsiVerisi } from './ortak.tsx';
@@ -84,7 +84,8 @@ export function EkMesaiPlani(o: PlanlamaEkranOzellikleri) {
     const gAd = gunYaz(D, g * 24);
     const EK = ekMesailer(c);
     const ekI = r.veri.ek[ck] ?? [];
-    const vard = vardiyalar(D).find((v) => !EK.some((e) => e.m === r.k && e.gun === g && e.vardiya === v.id))?.id;
+    // 3920: tezgâhın o gün zaten çalıştığı vardiya ek mesai olmaz; açılacak ilk vardiya kapalı olanlardandır.
+    const vard = vardiyalar(D).find((v) => !EK.some((e) => e.m === r.k && e.gun === g && e.vardiya === v.id) && !normalVardiyadaMi(c, r.k, g, v.id))?.id;
     const sec: NonNullable<Acilim['secenekler']> = [];
     const i = ekI[0];
     const ilkEk = i !== undefined ? EK[i] : undefined;

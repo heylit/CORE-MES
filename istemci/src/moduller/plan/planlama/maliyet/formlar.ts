@@ -1,6 +1,6 @@
 import type { PlanlamaCalismasi, PlanVerisi } from '../tipler.ts';
 import {
-  fasonTalasId, gunNo, isoGun, kalemTutari, kgFiyatlari, maliyetSistemi, malzemeler, ML_CINS, ML_FORM, MS_ANAHTAR, sayi, tl, vardiyalar, vardiyaSaati, ymAyar, ekMesailer,
+  fasonTalasId, gunNo, isoGun, kalemTutari, kgFiyatlari, maliyetSistemi, malzemeler, ML_CINS, ML_FORM, MS_ANAHTAR, sayi, tl, vardiyalar, vardiyaSaati, ymAyar, ekMesailer, normalVardiyadaMi,
   type FasonIsi, type IsTanimi, type TezgahGideri,
 } from './kurallar.ts';
 import { degisti, metinYaz, sayiAl, type Degerler, type FormTanimi } from './ortak.tsx';
@@ -298,7 +298,8 @@ export function ekMesaiFormu(c: PlanlamaCalismasi, yaz: Yaz, gun0: number): Form
       if (i === 0) return null;
       const g = gunNo(D, d.gun ?? '');
       if (g === null || g < 0 || g >= ufukGunu()) return 'Gün plan ufku içinde olmalı.';
-      return ekMesailer(c).some((e) => e.m === d.m && e.gun === g && e.vardiya === d.vardiya) ? 'Bu ek mesai zaten var.' : null;
+      if (ekMesailer(c).some((e) => e.m === d.m && e.gun === g && e.vardiya === d.vardiya)) return 'Bu ek mesai zaten var.';
+      return d.m && d.vardiya && normalVardiyadaMi(c, d.m, g, d.vardiya) ? 'Tezgâh o gün bu vardiyada zaten çalışıyor; ek mesai yalnız kapalı vardiyaya açılır.' : null;
     },
     sonuc: 'ek vardiya listeye "Elle girildi" olarak eklenir; plan yeniden kurulunca kullanılır.',
     kaydet: (d) => {

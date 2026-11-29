@@ -434,7 +434,8 @@ export interface Girdi {
 }
 const GUN_KODLARI = [...GUN];
 const GEVSEK: Record<string, (g: Girdi) => void> = {
-  tvardiya: (g) => { g.D.tezgahlar = g.D.tezgahlar.map(({ vardiyalar: _, ...m }) => m); },
+  // 3920: kişinin el tezgâhı kişinin kendi vardiyasıdır (3601); kısıt yalnız makine tezgâhının vardiya listesini kaldırır (motor/girdi.js GEVSEK).
+  tvardiya: (g) => { g.D.tezgahlar = g.D.tezgahlar.map((t) => { if (t.id.startsWith('kisi-')) return t; const { vardiyalar: _, ...m } = t; return m; }); },
   tatil: (g) => { g.D.tatiller = []; },
   ariza: (g) => { g.down = []; },
   personel: (g) => { g.D.tezgahlar = g.D.tezgahlar.map((m) => ({ ...m, opOran: 0 })); },
