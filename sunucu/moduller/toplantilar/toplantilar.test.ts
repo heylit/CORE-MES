@@ -224,6 +224,21 @@ describe('toplantılar (gerçek PostgreSQL)', () => {
     const ayr = await tamam<{ proje: unknown; izinler: { baslayabilir: boolean } }>(sorumlu, 'GET', `/projeler/gorevler/${String(gorev.id)}/ayrinti`);
     assert.equal(ayr.proje, null);
     assert.equal(ayr.izinler.baslayabilir, true);
+    // Proje yönetiminde düzenlenmez: geçerli gövde de 409 alır, satır değişmez.
+    type Ayr = { gorev: { surum: number; durum: string } };
+    const ayrYol = `/projeler/gorevler/${String(gorev.id)}/ayrinti`;
+    const ilk = (await tamam<Ayr>(sorumlu, 'GET', ayrYol)).gorev;
+    const duzenle = await istek<{ mesaj: string }>(c.yonetici, 'POST', `/projeler/gorevler/${String(gorev.id)}/guncelle`, {
+      ad: 'ORN değişti', planBaslangic: gun(0), planBitis: gun(4), sorumluKisiId: sorumluId, ilerleme: 0, durum: 'yapilacak', surum: ilk.surum,
+    });
+    assert.equal(duzenle.durum, 409);
+    assert.match(duzenle.govde.mesaj, /proje yönetiminde düzenlenmez/);
+    assert.equal((await tamam<Ayr>(sorumlu, 'GET', ayrYol)).gorev.surum, ilk.surum);
+    // Sorumlu projesiz görevi başlatır ve bitirir (proje kilidi atlanır).
+    const basladi = await tamam<Ayr>(sorumlu, 'POST', `/projeler/gorevler/${String(gorev.id)}/basla`, { surum: ilk.surum });
+    assert.equal(basladi.gorev.durum, 'suruyor');
+    const bitti = await tamam<Ayr>(sorumlu, 'POST', `/projeler/gorevler/${String(gorev.id)}/bitir`, { surum: basladi.gorev.surum });
+    assert.equal(bitti.gorev.durum, 'bitti');
     // Elle açılan görevde proje zorunlu kalır (kısıt).
     await assert.rejects(ortam.vt.tx((db) => db.sorgu(
       "INSERT INTO projeler_gorev (proje_id, ad, plan_baslangic, plan_bitis, olusturan_id) VALUES (NULL, 'ORN elle', $1, $1, $2)", [gun(0), kisi.yonetici])));

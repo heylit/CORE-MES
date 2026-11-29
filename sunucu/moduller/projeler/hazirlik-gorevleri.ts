@@ -172,7 +172,7 @@ export async function hazirlikSablonlari(db: Db): Promise<{ id: number; ad: stri
 const HAZIRLIK_GOREVI_YOK = 'Hazırlık görevi bulunamadı.';
 export async function hazirlikGoreviAta(db: Db, kullanici: Kullanici, gorevId: number, g: HazirlikAtaGovdesi): Promise<{ id: number; surum: number }> {
   const mevcut = await sorgular.hazirlikGoreviDurumu(db, gorevId);
-  if (mevcut === null || mevcut.hazirlik_maddesi === null) throw bulunamadi(HAZIRLIK_GOREVI_YOK);
+  if (mevcut === null || mevcut.hazirlik_maddesi === null || mevcut.proje_id === null) throw bulunamadi(HAZIRLIK_GOREVI_YOK);
   await projeKilitle(db, mevcut.proje_id, true);
   if (!['yapilacak', 'suruyor', 'bekliyor'].includes(mevcut.durum)) throw dogrulama('Kontrolde, bitmiş ya da iptal görev yeniden atanmaz.');
   const atama = { sorumluKisiId: g.sorumluKisiId ?? null, yapanRolId: g.yapanRolId ?? null };

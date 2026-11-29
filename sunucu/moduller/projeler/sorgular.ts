@@ -770,7 +770,7 @@ export function hazirlikGoreviAta(
     [id, g.sorumluKisiId, g.yapanRolId, kisiId, surum],
   );
 }
-export function hazirlikGoreviDurumu(db: Db, id: number): Promise<{ proje_id: number; durum: string; hazirlik_maddesi: string | null } | null> {
+export function hazirlikGoreviDurumu(db: Db, id: number): Promise<{ proje_id: number | null; durum: string; hazirlik_maddesi: string | null } | null> {
   return db.tek('SELECT proje_id, durum, hazirlik_maddesi FROM projeler_gorev WHERE id = $1', [id]);
 }
 
