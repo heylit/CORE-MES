@@ -170,9 +170,6 @@ describe('toplantılar (gerçek PostgreSQL)', () => {
     });
     assert.deepEqual(son.kararlar.map((k) => k.metin), ['Bakım cumartesi yapılır.']);
     assert.deepEqual(son.aksiyonlar.map((a) => [a.metin, a.durum, a.gorev]), [['Bakım planını yayınla', 'acik', null]]);
-    // Serbest konulu toplantının aksiyonu göreve çevrilmez.
-    const ret = await istek<{ hata: { mesaj: string } }>(c.yonetici, 'POST', `/toplantilar/${String(gecmis.id)}/aksiyonlar/${String(son.aksiyonlar[0]!.id)}/gorev`, { surum: son.aksiyonlar[0]!.surum });
-    assert.equal(ret.durum, 409);
     const bitti = await tamam<Toplanti>(c.yonetici, 'POST', `/toplantilar/${String(gecmis.id)}/aksiyonlar/${String(son.aksiyonlar[0]!.id)}/durum`, {
       durum: 'bitti', surum: son.aksiyonlar[0]!.surum,
     });
@@ -207,6 +204,46 @@ describe('toplantılar (gerçek PostgreSQL)', () => {
     assert.deepEqual(satir, { proje_id: projeId, ad: 'Fikstür çizimini hazırla', sorumlu_kisi_id: kisi.katilimci, plan_baslangic: gun(0), plan_bitis: gun(5) });
     // Görevi açık aksiyon yeniden çevrilmez.
     assert.equal((await istek(c.yonetici, 'POST', yol, { surum: sonra.aksiyonlar[0]!.surum })).durum, 409);
+  });
+
+  test('projesiz toplantının aksiyonu projesiz proje görevi olur; sorumlu Görevlerim\'de görür ve açar, proje yönetiminde düzenlenmez', async () => {
+    const sorumlu = await rolluGiris({ giris: app, vt: ortam.vt, kisiOlustur: yoneticiOlustur })(['sayfa.proje-gorevlerim', 'projeler.gorev-isle']);
+    const sorumluId = (await ortam.vt.tx((db) => db.tek<{ id: number }>('SELECT max(id) AS id FROM kisi')))!.id;
+    const t = await tamam<Toplanti>(c.yonetici, 'POST', '/toplantilar', govde({ katilimcilar: [{ kisiId: sorumluId, zorunlu: true }] }));
+    const a = (await tamam<Toplanti>(c.yonetici, 'POST', `/toplantilar/${String(t.id)}/aksiyonlar`, {
+      metin: 'ORN projesiz aksiyon', sorumluKisiId: sorumluId, sonTarih: gun(4),
+    })).aksiyonlar[0]!;
+    const sonra = await tamam<Toplanti>(c.yonetici, 'POST', `/toplantilar/${String(t.id)}/aksiyonlar/${String(a.id)}/gorev`, { surum: a.surum });
+    const gorev = sonra.aksiyonlar[0]!.gorev;
+    assert.ok(gorev !== null);
+    const satir = await ortam.vt.tx((db) => db.tek<{ proje_id: number | null; toplanti_aksiyon_id: number }>(
+      'SELECT proje_id, toplanti_aksiyon_id FROM projeler_gorev WHERE id = $1', [gorev.id]));
+    assert.deepEqual(satir, { proje_id: null, toplanti_aksiyon_id: a.id });
+    const liste = await tamam<{ gorevler: { id: number; projeId: number | null; projeKod: string | null }[] }>(sorumlu, 'GET', '/projeler/gorevlerim/liste');
+    assert.deepEqual(liste.gorevler.filter((x) => x.id === gorev.id).map((x) => [x.projeId, x.projeKod]), [[null, null]]);
+    const ayr = await tamam<{ proje: unknown; izinler: { baslayabilir: boolean } }>(sorumlu, 'GET', `/projeler/gorevler/${String(gorev.id)}/ayrinti`);
+    assert.equal(ayr.proje, null);
+    assert.equal(ayr.izinler.baslayabilir, true);
+    // Proje yönetiminde düzenlenmez: geçerli gövde de 409 alır, satır değişmez.
+    type Ayr = { gorev: { surum: number; durum: string } };
+    const ayrYol = `/projeler/gorevler/${String(gorev.id)}/ayrinti`;
+    const ilk = (await tamam<Ayr>(sorumlu, 'GET', ayrYol)).gorev;
+    const duzenle = await istek<{ mesaj: string }>(c.yonetici, 'POST', `/projeler/gorevler/${String(gorev.id)}/guncelle`, {
+      ad: 'ORN değişti', planBaslangic: gun(0), planBitis: gun(4), sorumluKisiId: sorumluId, ilerleme: 0, durum: 'yapilacak', surum: ilk.surum,
+    });
+    assert.equal(duzenle.durum, 409);
+    assert.match(duzenle.govde.mesaj, /proje yönetiminde düzenlenmez/);
+    assert.equal((await tamam<Ayr>(sorumlu, 'GET', ayrYol)).gorev.surum, ilk.surum);
+    // Sorumlu projesiz görevi başlatır ve bitirir (proje kilidi atlanır).
+    const basladi = await tamam<Ayr>(sorumlu, 'POST', `/projeler/gorevler/${String(gorev.id)}/basla`, { surum: ilk.surum });
+    assert.equal(basladi.gorev.durum, 'suruyor');
+    const bitti = await tamam<Ayr>(sorumlu, 'POST', `/projeler/gorevler/${String(gorev.id)}/bitir`, { surum: basladi.gorev.surum });
+    assert.equal(bitti.gorev.durum, 'bitti');
+    // Elle açılan görevde proje zorunlu kalır (kısıt).
+    await assert.rejects(ortam.vt.tx((db) => db.sorgu(
+      "INSERT INTO projeler_gorev (proje_id, ad, plan_baslangic, plan_bitis, olusturan_id) VALUES (NULL, 'ORN elle', $1, $1, $2)", [gun(0), kisi.yonetici])));
+    // İkinci kez çevrilmez.
+    assert.equal((await istek(c.yonetici, 'POST', `/toplantilar/${String(t.id)}/aksiyonlar/${String(a.id)}/gorev`, { surum: sonra.aksiyonlar[0]!.surum })).durum, 409);
   });
 
   test('göreve çevirme projeler.gorev-yaz da ister: yalnız toplantilar.yaz 403 alır, düğmesi kapalı gelir', async () => {

@@ -98,11 +98,10 @@ function AksiyonSatiri({ t, a }: { t: Toplanti; a: ToplantiAksiyonu }) {
         <span>{a.sorumlu.ad}</span>
         <span className="mono">{gunMetni(a.sonTarih)}</span>
         {a.gorev !== null && <Rozet ton="tamam">Görev açıldı</Rozet>}
-        {a.gorev === null && t.konuTuru !== 'proje' && <span className="tc-top-soluk">Toplantıda izlenir</span>}
       </div>
       {yaz && a.durum === 'acik' && (
         <div className="tc-top-grup">
-          {t.konuTuru === 'proje' && a.gorev === null && t.izinler.gorevAc && (
+          {a.gorev === null && t.izinler.gorevAc && (
             <Dugme simge="clipboard-check" yukleniyor={komut.yukleniyor} onClick={() => komut.gonder(`/aksiyonlar/${String(a.id)}/gorev`, { surum: a.surum })}>Göreve çevir</Dugme>
           )}
           <Dugme simge="check" disabled={komut.yukleniyor} onClick={() => durumYaz('bitti')}>Bitti</Dugme>
@@ -213,7 +212,7 @@ export function ToplantiGorunumu({ t, eposta }: { t: Toplanti; eposta: boolean }
               {t.aksiyonlar.length === 0 ? <p className="tc-top-ipucu">Henüz aksiyon yok.</p> : (
                 <ul className="tc-top-aksiyonlar">{t.aksiyonlar.map((a) => <AksiyonSatiri key={a.id} t={t} a={a} />)}</ul>
               )}
-              {t.konuTuru === 'proje' && t.konu !== null && <p className="tc-top-ipucu">Göreve çevrilen aksiyon {t.konu.no ?? 'proje'} altında Görevler'de görünür.</p>}
+              <p className="tc-top-ipucu">{t.konuTuru === 'proje' && t.konu !== null ? `Göreve çevrilen aksiyon ${t.konu.no ?? 'proje'} altında Görevler'de görünür.` : 'Göreve çevrilen aksiyon sorumlunun Görevlerim listesinde "Toplantı görevi" olarak görünür.'}</p>
             </Kart>
           </div>
         )}

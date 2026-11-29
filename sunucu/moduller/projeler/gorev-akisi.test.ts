@@ -251,7 +251,7 @@ describe('3269 görev akışı ve şablon (gerçek PostgreSQL, gerçek giriş)',
     const baska = await gorevAc(p, { sorumluKisiId: kalite1.id });
     assert.equal((await oku(operator1, `/projeler/${p}/yonetim`)).statusCode, 403);
     const a = await ayrinti(operator1, kendi.id);
-    assert.deepEqual([a.proje.id, a.izinler.baslayabilir, a.izinler.ustlenebilir], [p, true, false]);
+    assert.deepEqual([a.proje?.id, a.izinler.baslayabilir, a.izinler.ustlenebilir], [p, true, false]);
     assert.equal((await oku(operator1, `/projeler/gorevler/${baska.id}/ayrinti`)).statusCode, 404);
     assert.equal((await oku(guvenlik, `/projeler/gorevler/${kendi.id}/ayrinti`)).statusCode, 403);
     assert.equal((await ayrinti(kalite1, kendi.id)).izinler.baslayabilir, false, 'okuyan görür, işleyemez');

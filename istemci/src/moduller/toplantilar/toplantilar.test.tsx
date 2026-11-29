@@ -76,10 +76,10 @@ describe('Toplantılar (3448)', () => {
     expect(screen.getByRole('button', { name: /Bitti/ })).toBeTruthy();
   });
 
-  it('serbest konuda aksiyon toplantıda izlenir; başlamış toplantıda "Yapıldı işaretle" çıkar', () => {
+  it('serbest konuda da aksiyon göreve çevrilir (3842-1 b); başlamış toplantıda "Yapıldı işaretle" çıkar', () => {
     ac(<ToplantiGorunumu t={toplanti({ konuTuru: 'serbest', konu: null, baslangic: new Date(Date.now() - SAAT).toISOString() })} eposta={false} />);
-    expect(screen.queryByRole('button', { name: /Göreve çevir/ })).toBeNull();
-    expect(screen.getByText('Toplantıda izlenir')).toBeTruthy();
+    expect(screen.getByRole('button', { name: /Göreve çevir/ })).toBeTruthy();
+    expect(screen.getByText(/Görevlerim listesinde/)).toBeTruthy();
     expect(screen.getByRole('button', { name: /Yapıldı işaretle/ })).toBeTruthy();
   });
 

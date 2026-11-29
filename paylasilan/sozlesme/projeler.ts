@@ -421,7 +421,7 @@ export const gorevIcerikIzinleriSemasi = z.object({
 });
 export const gorevAyrintisiCevabi = z.object({
   gorev: gorevSemasi,
-  proje: z.object({ id: z.number().int(), kod: z.string(), ad: z.string() }),
+  proje: z.object({ id: z.number().int(), kod: z.string(), ad: z.string() }).nullable(),  // 3842-1 b: projesiz toplantı görevinde null
   olaylar: z.array(gorevOlayiSemasi),
   izinler: gorevIzinleriSemasi,
   adimlar: z.array(gorevAdimiSemasi),
@@ -447,9 +447,9 @@ export type GorevKaniti = z.output<typeof gorevKanitiSemasi>;
 export const GOREVLERIM_TURLERI = ['bana', 'rolume', 'kontrolumde', 'yaptim'] as const;
 export const gorevlerimSatiri = gorevSemasi.extend({
   tur: z.enum(GOREVLERIM_TURLERI),
-  projeId: z.number().int(),
-  projeKod: z.string(),
-  projeAd: z.string(),
+  projeId: z.number().int().nullable(),
+  projeKod: z.string().nullable(),
+  projeAd: z.string().nullable(),
   izinler: gorevIzinleriSemasi,
   // 3396 a: hazırlık görevinin ulaştığı en yüksek kademe (1-5); hazırlık görevi değilse ya da kademe yoksa null.
   kademe: z.number().int().nullable(),

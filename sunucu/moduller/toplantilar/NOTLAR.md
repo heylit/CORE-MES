@@ -16,5 +16,6 @@
 - Kalite Merkezi üst kattadır (ADR 0006): açık uygunsuzluk sayısı `kaliteOzetiCozucusuKaydet` ile kablolamadan gelir; bağlı değilse blok "okunamadi".
 - Hatırlatma işi saatte bir (`isler.ts`); iz `hatirlatma_oncesi`, `hatirlatma_gecikti`. Aksiyon bitince ya da iptal edilince üç aksiyon bildirimi kapanır.
 - "Yapıldı işaretle" şablonlu toplantıda "Tutanağı kapat" adını alır; şablonsuz toplantıda eski akış aynıdır.
-- Dilime girmeyen: termin riski ve plan/gerçek blokları, devir-teslim ve hazırlık şablonları (dilim 2-3), Yeni toplantı menüsünde şablon listesi (formda Şablon seçimi var), listede şablon süzgeci (satırda şablon adı var), projesiz aksiyonun Görevler'de görünmesi (3842-1 kartı).
+- Dilime girmeyen: termin riski ve plan/gerçek blokları, devir-teslim ve hazırlık şablonları (dilim 2-3), Yeni toplantı menüsünde şablon listesi (formda Şablon seçimi var), listede şablon süzgeci (satırda şablon adı var), projesiz aksiyon 3842-1 b ile ayrı dilimde (aşağıda).
+- 3842-1 b: projesiz toplantının aksiyonu da "Göreve çevir" ile proje görevi olur; görevin projesi boştur (projeler göçü 20261129061500). Sorumlu Görevlerim'de "Toplantı görevi" olarak görür.
 
