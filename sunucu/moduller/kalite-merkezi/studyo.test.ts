@@ -204,6 +204,18 @@ describe('Kalite Merkezi stüdyo (gerçek PostgreSQL, gerçek giriş)', () => {
     assert.deepEqual((await o().vt.tx((db) => studyoParcasi(db, flans))).resimler.map((x) => x.id), [resimId]);
   });
 
+  test('KM-S10 3895 a dar yol: Hazırlık\'ı açan planlama ve CAM parçanın planını okur; Kalite Merkezi\'nin geri kalanı kapalı kalır', async () => {
+    for (const rol of ['planlama_proje', 'planlama_muduru', 'cam']) {
+      const c = (await girisYap(`kms-${rol.replaceAll('_', '-')}`, rol)).cerez;
+      const r = await oku(c, `/kalite-merkezi/studyo/parcalar/${flans}`);
+      assert.equal(r.statusCode, 200, `${rol}: ${r.body}`);
+      assert.deepEqual((r.json() as KmStudyoParcaCevabi).resimler.map((x) => x.id), [resimId], rol);
+      for (const yol of ['/kalite-merkezi/degisiklikler?sonra=0', '/kalite-merkezi/studyo/parcalar']) {
+        assert.equal((await oku(c, yol)).statusCode, 403, `${rol} ${yol}`);
+      }
+    }
+  });
+
   test('KM-S24 resim listesi (799): parça başına resim, model, balon ve kuralı olan numune planı sayılır; operatör 403, oturumsuz 401', async () => {
     // Kuralı boş plan plan sayılmaz.
     await o().sahip.sorgu('INSERT INTO kalite_merkezi_numune_plani (malzeme_no, op_no, kurallar, guncelleyen_id) VALUES ($1, 99, $2, $3)', [mil, '[]', yonId]);

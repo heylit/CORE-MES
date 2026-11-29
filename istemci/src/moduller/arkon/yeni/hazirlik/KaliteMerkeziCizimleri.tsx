@@ -3,7 +3,7 @@ import type { KmResim } from '#paylasilan/sozlesme/kalite-merkezi-studyo.ts';
 import { Dugme, Simge } from '../../../../ortak/arayuz/index.ts';
 import { ApiHatasi } from '../../../../ortak/veri/api.ts';
 import { useYetki } from '../../../../ortak/veri/yetki.ts';
-import { useStudyoParcasi } from '../../../kalite-merkezi/disari.ts';
+import { kmParcaOkunur, useStudyoParcasi } from '../../../kalite-merkezi/disari.ts';
 import { Cip } from './denetimler.tsx';
 import { etkinResimler, kmResimDurumu } from './km-cizim.ts';
 import type { Pkg } from './tipler.ts';
@@ -30,7 +30,7 @@ function Cerceve({ children, gomulu = false }: { children: ReactNode; gomulu?: b
 export function KaliteMerkeziCizimleri(o: Ozellikler) {
   const yetki = useYetki();
   if (!yetki.hazir) return <Cerceve gomulu={o.gomulu}><p className="tc-ay2-soluk">Kalite Merkezi okunuyor…</p></Cerceve>;
-  if (!yetki.var('kalite-merkezi.oku')) return <Cerceve gomulu={o.gomulu}><p className="tc-ay2-soluk">{YETKISIZ}</p></Cerceve>;
+  if (!kmParcaOkunur(yetki)) return <Cerceve gomulu={o.gomulu}><p className="tc-ay2-soluk">{YETKISIZ}</p></Cerceve>;
   return <Cizimler {...o} />;
 }
 

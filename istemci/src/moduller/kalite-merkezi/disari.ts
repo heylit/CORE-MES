@@ -4,6 +4,9 @@
 export { cizimBalonu, cizimOlcumleri, sonOlcumler } from './studyo/kurallar.ts';
 export { useEmirNumuneleri, useEmirOlcumleri, useIlkParcaKaynagi, useResimDosyasi, useStudyoParcalari, useStudyoParcasi } from './studyo/veri.ts';
 // 3689-2: rota ekranındaki salt okunur ilk parça satırı stüdyoda parçanın planını açar.
+// 3895 a (dar yol): parçanın stüdyo kaydını (plan, balon, numune) Hazırlık'ı açan da okur; sunucuda aynı liste (kalite-merkezi uclar.ts).
+export const KM_PARCA_OKUMA = ['kalite-merkezi.oku', 'arkon.hazirlik', 'arkon.planlama', 'arkon.yonetici'] as const;
+export const kmParcaOkunur = (y: { var: (islem: (typeof KM_PARCA_OKUMA)[number]) => boolean }): boolean => KM_PARCA_OKUMA.some((i) => y.var(i));
 export const studyoParcaYolu = (malzemeNo: number): string => `/kalite-merkezi/resimler?parca=${String(malzemeNo)}`;
 // Kalite formu (798): Arkon terminali "Ölç" ile aynı formu açar; ölçüm tek kayıttır, yazımı açan verir.
 export { KaliteFormu, type OlcumYazici, type OlcumYazimi } from './studyo/KaliteFormu.tsx';

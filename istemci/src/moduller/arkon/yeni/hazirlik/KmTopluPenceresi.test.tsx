@@ -6,7 +6,7 @@ import type { Pkg } from './tipler.ts';
 // Toplu "Kalite Merkezi'nden doldur" penceresi: kurallar km-cizim.test.ts'te; burada pencere durumları (hazır, sonuç, kısmi hata, yetkisiz). Veri uydurmadır.
 const durum = vi.hoisted(() => ({ okuyabilir: true, sorgular: [] as unknown[] }));
 vi.mock('../../../../ortak/veri/yetki.ts', () => ({ useYetki: () => ({ hazir: true, var: () => durum.okuyabilir }) }));
-vi.mock('../../../kalite-merkezi/disari.ts', () => ({ useStudyoParcalari: () => durum.sorgular }));
+vi.mock('../../../kalite-merkezi/disari.ts', () => ({ useStudyoParcalari: () => durum.sorgular, kmParcaOkunur: (y: { var: (i: string) => boolean }) => y.var('kalite-merkezi.oku') }));
 
 afterEach(() => { cleanup(); durum.okuyabilir = true; durum.sorgular = []; });
 

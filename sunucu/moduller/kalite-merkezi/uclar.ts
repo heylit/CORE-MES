@@ -32,6 +32,9 @@ import * as yeterlilik from './yeterlilik/servis.ts';
 
 // Uygulamanın yerel sunucu sözleşmesinin (sunucu.py: sync, doc, files, restore) TMI karşılığı. Okuma tek akıştan, yazma
 // kayıt başına; kural sunucudadır (değişiklik izi yalnız eklenir), kaydın içeriği uygulamanındır.
+// Hazırlık'ı açan Arkon işlemleri (arkon uclar.ts HAZIRLIK_MADDESI_OKUMA ile aynı; istemcide kalite-merkezi/disari.ts KM_PARCA_OKUMA).
+const KM_PARCA_HAZIRLIK_ISLEMLERI = ['arkon.hazirlik', 'arkon.planlama', 'arkon.yonetici'] as const;
+
 export const uclar: Uc[] = [
   uc({
     yontem: 'GET',
@@ -349,7 +352,8 @@ export const uclar: Uc[] = [
   uc({
     yontem: 'GET',
     yol: '/kalite-merkezi/studyo/parcalar/:malzemeNo',
-    yetki: 'kalite-merkezi.oku',
+    // 3895 a (dar yol): son kontrol paketini Hazırlık'ta hazırlayan parçanın planını okur; Kalite Merkezi'nin geri kalanı açılmaz.
+    yetki: { biri: ['kalite-merkezi.oku', ...KM_PARCA_HAZIRLIK_ISLEMLERI] },
     parametre: kmStudyoParcaParametresi,
     cevap: kmStudyoParcaCevabi,
     isle: ({ db, parametre }) => studyo.studyoParcasi(db, parametre.malzemeNo),

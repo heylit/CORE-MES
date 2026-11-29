@@ -445,7 +445,8 @@ describe('A2 Hazırlık ekranı', () => {
     expect(yazmalar(istekler)).toEqual([]);
   }, 40000);
 
-  it('Kalite Merkezi okuma yetkisi olmayan rol için resimler istenmez; bölüm yetkisizliği söyler', async () => {
+  // 3895 a (dar yol): Kalite Merkezi okuma işlemi olmayan hazırlıkçı da parçanın planını okur; Kalite Merkezi'nin geri kalanı istenmez.
+  it('Kalite Merkezi okuma işlemi olmayan hazırlıkçı parçanın planını ister; yetkisizlik yazılmaz, başka Kalite Merkezi okuması yok', async () => {
     const OKUMAYAN = { ...KM_PAKETI, id: 'tmi-ue-11', no: 'IE-DENEME-5' };
     sunucuKur(HAZIRLIKCI, { belgeler: { pkgs: [{ kimlik: OKUMAYAN.id, surum: 1, govde: OKUMAYAN }], kv: [{ kimlik: 'plant', surum: 1, govde: { v: TESIS } }] } });
     const km: string[] = [];
@@ -459,8 +460,9 @@ describe('A2 Hazırlık ekranı', () => {
     const d = await ekran();
     fireEvent.click(within(d).getByRole('button', { name: /Dokümanlar/ }));
     const bolum = await within(d).findByRole('region', { name: 'Kalite Merkezi’nden' }, { timeout: 10000 });
-    expect(await within(bolum).findByText('Kalite Merkezi’ni okuma yetkin yok.', undefined, { timeout: 10000 })).toBeTruthy();
-    expect(km).toEqual([]);
+    await waitFor(() => { expect(km).toContain('/kalite-merkezi/studyo/parcalar/901'); }, { timeout: 10000 });
+    expect(within(bolum).queryByText('Kalite Merkezi’ni okuma yetkin yok.')).toBeNull();
+    expect(km.every((y) => y.startsWith('/kalite-merkezi/studyo/parcalar/'))).toBe(true);
   }, 40000);
 
   // 3689: numune planının sahibi Kalite Merkezi; taslak pakete kendiliğinden gelir, Numune sekmesi salt okunur, plan yoksa Kalite Merkezi'ne bağlanır.
