@@ -117,7 +117,7 @@ export function TedarikcilerSayfasi() {
   const sekme = adres.get('sekme') === 'onayli' ? 'onayli' : 'tedarikciler';
   const sec = (s: 'tedarikciler' | 'onayli') => adresYaz((a) => { const y = new URLSearchParams(a); if (s === 'onayli') y.set('sekme', s); else y.delete('sekme'); return y; });
   return (
-    <div className="sa-tedarikci-sekmeli">
+    <div className="sa-tedarikci-sekmeli sa-bolumlu" data-sekmeli="">
       <Sekmeler etiket="Tedarikçiler" sekmeler={TEDARIKCI_SEKMELERI} secili={sekme} sec={sec} />
       {sekme === 'onayli' ? <OnayliListe /> : <Merkez rol="buyer" sayfa="suppliers" yol="/satin-alma/tedarikciler" />}
     </div>

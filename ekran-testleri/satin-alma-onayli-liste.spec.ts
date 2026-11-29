@@ -54,6 +54,8 @@ test.describe('3279 Onaylı tedarikçi listesi', () => {
     // Rozet kart ya da tablo kenarının dışına taşmaz (360'ta kart kipinde başlığın yanına sıkışınca taşıyordu).
     const tasanRozet = await page.locator('.sa-ol .tc-rozet').evaluateAll((l) => l
       .filter((e) => e.getClientRects().length > 0)
+      // 3906 b: ızgara yatay kayar; kabın sağında kalan rozet taşmaz, kaydırınca görünür.
+      .filter((e) => { const k = e.closest('[data-kaydir]'); return !k || e.getBoundingClientRect().right <= k.getBoundingClientRect().right; })
       .filter((e) => e.getBoundingClientRect().right > document.documentElement.clientWidth - 16)
       .map((e) => e.textContent ?? ''));
     expect(tasanRozet).toEqual([]);

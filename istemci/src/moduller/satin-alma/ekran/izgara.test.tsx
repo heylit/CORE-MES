@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { anahtarlar } from '../../../ortak/veri/anahtarlar.ts';
 import { Tablo, type Sutun } from '../../../ortak/arayuz/index.ts';
-import { tabloTercihleriniSifirla } from '../../../ortak/veri/tablo-tercihi.ts';
+import { tabloTercihleriniSifirla, useGizliSutunlar, useTabloDuzeni } from '../../../ortak/veri/tablo-tercihi.ts';
 import { useSaIzgara } from './izgara.tsx';
 
 // Satırlar uydurmadır.
@@ -22,9 +22,14 @@ function Liste() {
     uygula: (d) => { if (typeof d.ara === 'string') araYaz(d.ara); },
   });
   const satirlar = izgara.suz(SATIRLAR.filter((s) => s.ad.includes(ara)));
+  const [, gizle] = useGizliSutunlar('deneme-3906');
+  const [, duzenYaz] = useTabloDuzeni('deneme-3906');
   return (
+    <>
+    <button type="button" onClick={() => { gizle('no', false); duzenYaz(null); }}>Tercihleri sıfırla</button>
     <Tablo kip="kaydir" izgara={izgara.izgara} etiket="Deneme" sutunlar={SUTUNLAR} satirlar={satirlar} satirAnahtari={(s) => s.no}
-      arac={{ arama: { deger: ara, degistir: araYaz }, sag: izgara.araclar }} />
+      arac={{ arama: { deger: ara, degistir: araYaz, etiket: 'Ara' }, sag: izgara.araclar }} />
+    </>
   );
 }
 // Kayıtlı görünümler oturumdaki kullanıcıya göredir (3927); oturumsuz kaydetme yoktur.
@@ -49,16 +54,34 @@ describe('3906 b: Satın Alma ızgarası (süzgeç satırı ve kayıtlı görün
     expect(gorunen()).toHaveLength(3);
   });
 
-  it('kayıtlı görünüm ekranın durumunu ve sütun süzgecini geri kurar', () => {
+  it('kayıtlı görünüm ekranın durumunu (arama) ve sütun süzgecini geri kurar', () => {
     render(<Kok />);
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Ara' }), { target: { value: 'ORN' } });
     fireEvent.click(screen.getByRole('button', { name: /Süzgeç satırı/ }));
     fireEvent.change(screen.getByRole('searchbox', { name: 'Ad süzgeci' }), { target: { value: 'boru' } });
     fireEvent.click(screen.getByRole('button', { name: /Görünümü kaydet/ }));
     fireEvent.change(screen.getByRole('textbox', { name: 'Görünüm adı' }), { target: { value: 'Borular' } });
     fireEvent.click(screen.getByRole('button', { name: 'Kaydet' }));
     fireEvent.click(screen.getByRole('button', { name: /Süzgeç satırı/ }));
-    expect(gorunen()).toHaveLength(3);
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Ara' }), { target: { value: 'Levha' } });
+    expect(gorunen()).toEqual([expect.stringContaining('ORN-2')]);
     fireEvent.click(screen.getByRole('button', { name: 'Borular' }));
+    expect((screen.getByRole('searchbox', { name: 'Ara' }) as HTMLInputElement).value).toBe('ORN');
     expect(gorunen()).toEqual([expect.stringContaining('ORN-3')]);
+  });
+
+  it('kayıtlı görünüm gizli sütunları ve sütun düzenini de geri kurar', () => {
+    localStorage.setItem('tmi:tablo:sutun:deneme-3906', 'no');
+    localStorage.setItem('tmi:tablo:duzen:deneme-3906', JSON.stringify({ sira: [], genislik: { ad: 240 }, sabit: {} }));
+    render(<Kok />);
+    fireEvent.click(screen.getByRole('button', { name: /Görünümü kaydet/ }));
+    fireEvent.change(screen.getByRole('textbox', { name: 'Görünüm adı' }), { target: { value: 'Dar' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Kaydet' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Tercihleri sıfırla' }));
+    expect(localStorage.getItem('tmi:tablo:sutun:deneme-3906')).toBeNull();
+    expect(localStorage.getItem('tmi:tablo:duzen:deneme-3906')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Dar' }));
+    expect(localStorage.getItem('tmi:tablo:sutun:deneme-3906')).toBe('no');
+    expect(JSON.parse(localStorage.getItem('tmi:tablo:duzen:deneme-3906') ?? 'null')).toMatchObject({ genislik: { ad: 240 } });
   });
 });
