@@ -55,7 +55,7 @@ const MODEL = {
   dosyaTuru: 'step', durum: 'hazir', hataMetni: null, yayinda: true,
 };
 
-function kur(kullanici: Kullanici, ek: { talimat?: TalimatlarCevabi; sablon?: TalimatSablonuCevabi } = {}) {
+function kur(kullanici: Kullanici, ek: { talimat?: TalimatlarCevabi; sablon?: TalimatSablonuCevabi; yazmalar?: Record<string, (g: unknown) => Response> } = {}) {
   const yazilan: unknown[] = [];
   sunucuKur(kullanici, {
     durum: () => json(200, rotaDurumu([revizyonOrnegi('71', 'A', 'yururlukte', 3)])),
@@ -68,6 +68,7 @@ function kur(kullanici: Kullanici, ek: { talimat?: TalimatlarCevabi; sablon?: Ta
       'GET /geometri/modeller': () => json(200, { satirlar: [MODEL], toplam: 1, sayfa: 1, sayfaBoyu: 100 }),
       'GET /geometri/modeller/41/dosya': () => new Response(new Uint8Array([0]), { status: 200 }),
       ...(ek.sablon ? { 'GET /rota/talimat-sablonlari/5': () => json(200, ek.sablon) } : {}),
+      ...ek.yazmalar,
       // 3846 1b: stüdyo taslağı kaydeder (metin + sahne) ve yayınlar; eski doğrudan sahne kaydı stüdyodan çağrılmaz.
       'POST /rota/urunler/11/talimat-taslak-kaydet': (g) => {
         yazilan.push(g);
@@ -138,6 +139,38 @@ describe('3B adım stüdyosu (3209 a, A Adım şeridi)', () => {
     fireEvent.click(within(pencere).getByRole('button', { name: 'Taslağı kaydet' }));
     await waitFor(() => { expect(yazilan).toHaveLength(1); });
     expect((yazilan[0] as { adimlar: { medya: unknown[] }[] }).adimlar[0]?.medya).toEqual([{ ozet: 'b'.repeat(64), ad: 'ORN-foto-duzenli.png' }]);
+  });
+
+  it('Teknik resim sekmesinde yayındaki teknik resim açılır; sayfa Resim sekmesine geçer, kopyası adıma eklenir (3846)', async () => {
+    const sahte = { drawImage: () => {}, fillRect: () => {}, clearRect: () => {}, strokeRect: () => {} };
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(sahte as unknown as CanvasRenderingContext2D);
+    const yazilan = kur(YAZAN, { yazmalar: {
+      'GET /cizimler/malzemeler/11/belgeler': () => json(200, {
+        belgeler: [{
+          id: 7, ad: 'ORN-mil', tur: 'teknik-resim', resimNo: 'ORN-TR-001', surum: 1, kapak: false, revizyonlar: [{
+            id: 12, sira: 1, harf: 'A', durum: 'yayinda', ozet: 'a'.repeat(64), dosyaAdi: 'ORN-TR-001.png', dosyaTuru: 'png', boyut: 100, not: null,
+            yukleyenAd: null, yuklendi: '2026-11-29T08:00:00.000Z', yayinlayanAd: null, yayinlandi: null, onizlemeKareSayisi: 0, antetRev: 'C',
+          }],
+        }],
+        oneriler: [], kucukResim: null,
+      }),
+      'GET /cizimler/7/revizyonlar/12/dosya': () => new Response(new Uint8Array([0]), { status: 200 }),
+    } });
+    const pencere = await studyoAc('3B adım stüdyosu');
+    fireEvent.click(await within(pencere).findByRole('tab', { name: /Teknik/ }));
+    fireEvent.click(await within(pencere).findByRole('button', { name: /ORN-mil \(ORN-TR-001\) · rev C/ }));
+    await within(pencere).findByLabelText(/^Teknik resim: ORN-mil/);
+    fireEvent.click(within(pencere).getByRole('button', { name: /Sayfanın tamamını aç/ }));
+    expect(within(pencere).getByRole('tab', { name: /^Resim/ }).getAttribute('aria-selected')).toBe('true');
+    expect(await within(pencere).findByLabelText(/Düzenlenen resim: ORN-mil-ORN-TR-001-revC-bolge\.png/)).toBeTruthy();
+    fireEvent.click(within(pencere).getByRole('button', { name: /Kopyayı adıma ekle/ }));
+    expect(await within(pencere).findByText(/Resim 1\. adıma eklendi/)).toBeTruthy();
+    fireEvent.click(within(pencere).getByRole('button', { name: 'Taslağı kaydet' }));
+    await waitFor(() => { expect(yazilan).toHaveLength(1); });
+    expect((yazilan[0] as { adimlar: { medya: unknown[] }[] }).adimlar[0]?.medya).toEqual([{ ozet: 'b'.repeat(64), ad: 'ORN-mil-ORN-TR-001-revC-bolge-duzenli.png' }]);
+    fireEvent.click(within(pencere).getByRole('tab', { name: /Teknik/ }));
+    fireEvent.click(within(pencere).getByRole('tab', { name: /^Resim/ }));
+    expect(within(pencere).queryByLabelText(/Düzenlenen resim/)).toBeNull();
   });
 
   it('Video sekmesi açılır; model tuvali yokken 3B kaynağı nedeniyle kapalı (3846 dilim 3)', async () => {

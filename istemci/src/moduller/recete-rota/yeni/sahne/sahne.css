@@ -136,3 +136,12 @@
 }
 .tc-rv-isaret:focus-visible { outline: var(--cizgi) solid var(--hazard); outline-offset: var(--cizgi); }
 @media (pointer: coarse) { .tc-rv-isaret { min-block-size: var(--dokunma); } }
+/* 3846 Teknik resim sekmesi: sayfa kaydırılan çerçevede durur; yakınlık sayfanın enini büyütür, bölge örtü tuvalinde seçilir. */
+.tc-tr-cerceve { min-inline-size: 0; max-block-size: var(--ekran-boy-60); overflow: auto; border-radius: var(--yari-1); background: var(--sahne-arka); }
+.tc-tr-sayfa { position: relative; }
+.tc-tr-sayfa canvas { display: block; inline-size: 100%; block-size: auto; }
+.tc-tr-y1 { inline-size: 100%; }
+.tc-tr-y2 { inline-size: 200%; }
+.tc-tr-y4 { inline-size: 400%; }
+.tc-tr-sayfa .tc-tr-ortu { position: absolute; inset: 0; block-size: 100%; touch-action: pan-x pan-y; }
+.tc-tr-secim .tc-tr-ortu { touch-action: none; cursor: crosshair; }
