@@ -81,6 +81,8 @@ test.describe('Takımhane kütüphanesi (3762)', () => {
     await page.getByRole('button', { name: 'Tümü' }).filter({ visible: true }).first().click();
     await page.getByLabel('Kalem ara').filter({ visible: true }).first().fill('Parmak Freze Ø20');
     const s = satir(page, 'Parmak Freze Ø20');
+    // count() beklemez: satır çizilmeden sayılırsa 0 bulur ve yanlış dala girer.
+    await expect(s).toBeVisible();
     const kartAc = s.getByRole('button', { name: 'Kart aç' });
     if (await kartAc.count() === 0) {
       await expect(page.getByText('Kart onay bekliyor').filter({ visible: true }).first()).toBeVisible();

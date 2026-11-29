@@ -200,6 +200,7 @@ export function MalzemeAyrinti() {
   if (m.isPending) return <DurumKutusu durum="yukleniyor" />;
   if (m.isError) return <DurumKutusu durum="hata" mesaj={hataMetni(m.error)} yenile={() => void m.refetch()} />;
   const s = m.data.satir;
+  // 3877: toplam kalite kararı bekleyen ve statülü stoğu da sayar; kullanılabilir (serbest) farklıysa yanında yazılır.
   // Statülü stok çıkışa, taşımaya ve sepete kapalıdır (STK-S3); işlemler yalnız serbest satırda görünür.
   const serbestBakiyeler = m.data.bakiyeler.filter((b) => b.statuId === null);
   // Rota tanımında açılmış ama stoğu olmayan statü salt okunur satırdır: miktar uydurulmaz, işlem yoktur.
@@ -227,7 +228,8 @@ export function MalzemeAyrinti() {
   const sutunlar: Sutun<BakiyeSatiri>[] = [
     { anahtar: 'konum', baslik: 'Konum', mono: true, sabit: 'sol', hucre: (b) => <Link to={`/stok/konumlar/${b.konumId}`}>{b.konumKod}</Link>, csv: (b) => b.konumKod },
     { anahtar: 'zemin', baslik: 'Zemin', mono: true, hucre: (b) => b.zemin ?? '—' },
-    ...(statuluVar ? [{ anahtar: 'statu', baslik: 'Statü', hucre: (b: BakiyeSatiri) => (b.statuId === null ? 'Serbest' : <Rozet>{statuAdi(b.statuId)}</Rozet>) }] : []),
+    // 3877: kalite kararı bekleyen ya da reddedilen statüsüz satır "Serbest" değildir; durumunu Kalite sütunu söyler.
+    ...(statuluVar ? [{ anahtar: 'statu', baslik: 'Statü', hucre: (b: BakiyeSatiri) => (b.statuId !== null ? <Rozet>{statuAdi(b.statuId)}</Rozet> : (b.kaliteDurumu ?? 'serbest') === 'serbest' ? 'Serbest' : '—') }] : []),
     { anahtar: 'parti', baslik: 'Parti', kes: true, hucre: (b) => (b.partiId === null ? 'Parti bilinmiyor' : <Link to={`/stok/hareketler?partiId=${b.partiId}`}>{b.partiEtiketi}</Link>), csv: (b) => (b.partiId === null ? 'Parti bilinmiyor' : b.partiEtiketi) },
     { anahtar: 'kalite', baslik: 'Kalite', hucre: (b) => <KaliteRozeti durum={b.kaliteDurumu} />, csv: false },
     { anahtar: 'giris', baslik: 'İlk giriş', kirilmaz: true, hucre: (b) => zamanMetni(b.ilkGiris) },
@@ -244,7 +246,7 @@ export function MalzemeAyrinti() {
   return (
     <section className="tc-stok">
       <SayfaBasi baslik={s.ad ?? `Kart ${s.malzemeId}`}
-        alt={<>{s.stokKodu ?? `no ${s.malzemeId}`} · {s.tur ? MALZEME_TURU[s.tur] : '—'} · <strong>{birimliMiktar(s.toplam, s.birim)}</strong> <Rozet ton={DURUM_ETIKETI[s.durum].ton}>{DURUM_ETIKETI[s.durum].etiket}</Rozet></>}
+        alt={<>{s.stokKodu ?? `no ${s.malzemeId}`} · {s.tur ? MALZEME_TURU[s.tur] : '—'} · <strong>{birimliMiktar(s.toplam, s.birim)}</strong>{Number(s.serbest) !== Number(s.toplam) && <> · kullanılabilir {birimliMiktar(s.serbest, s.birim)}</>} <Rozet ton={DURUM_ETIKETI[s.durum].ton}>{DURUM_ETIKETI[s.durum].etiket}</Rozet></>}
         sag={<>
           {girebilir && (s.tur === 'mamul' || s.tur === 'yarimamul') && <Dugme tur="birincil" onClick={() => setIslem({ tur: 'uretim' })}>Üretimden giriş</Dugme>}
           {sepetYetkisi && <Dugme simge="box" onClick={() => setIslem({ tur: 'sepet' })}>Sepete ekle</Dugme>}

@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import type { TalepKaydi as Talep, TalepYazimi } from '#paylasilan/sozlesme/satin-alma.ts';
 import {
   VARSAYILAN_ONAY_LIMITLERI, talebinAlimlari,
-  FIYAT_IZI_SINIRI, GECISLER, ISLEM, degisiklikReddi, degisiklikTuru, dortGozSonucu, fazlaTeslim, finanstanEklenenKurlar, fiyatIzleri, kullanilanParaBirimleri, gecisVarMi, gkkKalitesi, gorunenDurum, izi,
+  FIYAT_IZI_SINIRI, GECISLER, ISLEM, degisiklikReddi, degisiklikTuru, dortGozSonucu, fazlaTeslim, finanstanEklenenKurlar, fiyatIzleri, kullanilanParaBirimleri, gecisVarMi, gkkKalitesi, gkkSonucu, gorunenDurum, izi,
   ILETILER, askidakiTedarikciReddi, kaliteSiparisReddi, kartBirimiReddi, yeniSiparisFirmalari, gecikmeGunu, satinAlinabilirKartReddi, hizliBaslik, hizliKalemReddi, kararDegistiMi, kartsizSiparisReddi, talepKartiReddi, kararOnayliMi, talepFisiGiderMi, ondalikKiyas, ondalikTopla, siparisFaturaFirmasi, faturaEslesmeUyarilari, siparisReddi, terminsizSiparisReddi, terminDurumu, terminTakibi, type TerminKalemi, talepEdenGorunumu, birlesikTalep, tamGorurMu, teklifKuru, teslimDurumu,
 } from './kurallar.ts';
 import { birimFiyati, ondalikCarp, stokTutari, uygulananKgFiyati } from './kurallar.ts';
@@ -53,6 +53,9 @@ test('SAT-38: teslim durumu stoktaki kabul miktarından; kalite GKK sonucundan; 
   assert.equal(gkkKalitesi(['uygun', 'sartli_kabul']), 'kismi_sorun');
   assert.equal(gkkKalitesi(['uygun', 'ret']), 'kismi_sorun');
   assert.equal(gkkKalitesi(['ret', 'ret']), 'red_iade');
+  // 3876: hatalısız GKK kararsız kabuldür; hatalısı karar bekleyen sonuç vermez; karar varsa karardan.
+  assert.deepEqual([gkkSonucu({ karar: null, hataliMiktar: '0.000' }), gkkSonucu({ karar: null, hataliMiktar: null }), gkkSonucu({ karar: null, hataliMiktar: '0.5' })], ['uygun', 'uygun', null]);
+  assert.deepEqual([gkkSonucu({ karar: 'kabul', hataliMiktar: '2' }), gkkSonucu({ karar: 'sartli_kabul', hataliMiktar: '2' }), gkkSonucu({ karar: 'red', hataliMiktar: '2' })], ['uygun', 'sartli_kabul', 'ret']);
   assert.equal(gorunenDurum('siparis_verildi', ['tamam', 'tamam']), 'teslim_alindi');
   assert.equal(gorunenDurum('siparis_verildi', ['tamam', 'kismi']), 'siparis_verildi');
   assert.equal(gorunenDurum('siparis_verildi', []), 'siparis_verildi');

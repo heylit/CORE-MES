@@ -7,6 +7,7 @@ import type {
 import { Dugme, DurumKutusu, Girdi, Kart, OnayPenceresi, Rozet, SabitEylem, Secim, Sekmeler, Tablo, useTelefon, type Sutun } from '../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { useGonderimKilidi } from '../../ortak/veri/korumali-komut.ts';
+import { tarihMetni } from '../../ortak/veri/zaman-metni.ts';
 import { DosyaHatasi, dosyaYukle, KucukResimKutusu, useKucukResimler } from '../belge-merkezi/disari.ts';
 import { AMBALAJ_KATALOGU, olcuBul, olcuMetni, sigma } from './ambalaj.ts';
 import { AmbalajIkonu } from './AmbalajIkonu.tsx';
@@ -469,7 +470,8 @@ export { bosSatir, type Satir };
 
 // Satın alma kabulünde açık sipariş satırları: seçilen satır malzemeyi, kalan miktarı ve bağı doldurur; sayılan miktar
 // depoda düzeltilir (kalanı aşan teslim reddedilmez, satın almada fazla teslim görünür).
-// Tek arama kutusu malzeme, tedarikçi, emir ve projede birden arar; dördü ayrı sütundur. Hizmet satırı fason dönüşüdür.
+// Tek arama kutusu malzeme, tedarikçi, emir ve projede birden arar; dördü ayrı sütundur. Hizmet satırı fason dönüşüdür; malzeme
+// satırında Hizmet hücresi "—"dir, boş hücre "Girilmemiş" okunuyordu (3878).
 // Her satır tek satırdır (2940 a): tablo yana kayar, Sipariş solda ve Seç sağda kalır.
 // Arama kutusu formdadır: irsaliyeden okunan sipariş no "Siparişlerde ara" ile buraya yazılır (3063 dilim 3).
 function AcikSiparisler({ sec, ara, araYaz }: { sec: (x: AcikSiparisSatiri) => void; ara: string; araYaz: (s: string) => void }) {
@@ -477,7 +479,7 @@ function AcikSiparisler({ sec, ara, araYaz }: { sec: (x: AcikSiparisSatiri) => v
   const sutunlar: Sutun<AcikSiparisSatiri>[] = [
     { anahtar: 'siparis', baslik: 'Sipariş', mono: true, sabit: 'sol', hucre: (x) => x.siparisNo || x.talepNo },
     { anahtar: 'kalem', kartta: true, baslik: 'Malzeme', kes: true, hucre: (x) => x.kalemAdi },
-    { anahtar: 'hizmet', baslik: 'Hizmet', hucre: (x) => (x.malzemeTur === 'hizmet' ? hizmetRozeti(x) : null) },
+    { anahtar: 'hizmet', baslik: 'Hizmet', hucre: (x) => (x.malzemeTur === 'hizmet' ? hizmetRozeti(x) : '—') },
     { anahtar: 'islenen', kartta: true, baslik: 'İşlenen malzeme', kes: true, hucre: (x) => (x.uygulananMalzeme ? [x.uygulananMalzeme.kod, x.uygulananMalzeme.ad].filter(Boolean).join(' · ') : '—') },
     { anahtar: 'rev', baslik: 'Revizyon', hucre: (x) => (x.parcaRevizyonu ? <>Rev {x.parcaRevizyonu}{x.revizyonUyusmuyor === true && <> <Rozet ton="uyari">{`Yürürlükte ${x.yururlukRevizyonu ?? ''}`}</Rozet></>}</> : '—') },
     { anahtar: 'tedarikci', baslik: 'Tedarikçi', kes: true, hucre: (x) => x.tedarikciAdi },
@@ -485,7 +487,7 @@ function AcikSiparisler({ sec, ara, araYaz }: { sec: (x: AcikSiparisSatiri) => v
     { anahtar: 'proje', baslik: 'Proje', kes: true, hucre: (x) => x.projeAdi ?? '—' },
     { anahtar: 'miktar', baslik: 'Sipariş miktarı', hizala: 'sag', hucre: (x) => birimliMiktar(x.miktar, x.birim) },
     { anahtar: 'kalan', kartta: true, baslik: 'Kalan', hizala: 'sag', hucre: (x) => <KalanHucresi x={x} /> },
-    { anahtar: 'termin', kartta: true, baslik: 'Beklenen', hucre: (x) => x.beklenenTeslim ?? '—' },
+    { anahtar: 'termin', kartta: true, baslik: 'Beklenen', hucre: (x) => tarihMetni(x.beklenenTeslim) },
     { anahtar: 'sec', baslik: '', sabit: 'sag', hucre: (x) => <Dugme tur="ikincil" onClick={() => sec(x)}>Seç</Dugme> },
   ];
   if (a.isError) return <DurumKutusu durum="hata" mesaj={hataMetni(a.error)} yenile={() => void a.refetch()} />;

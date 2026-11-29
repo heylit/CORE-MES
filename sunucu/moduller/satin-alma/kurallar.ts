@@ -671,6 +671,13 @@ export function teslimDurumu(satirlar: readonly { miktar: string; teslimAlinan: 
 // SAT-38: kalite GKK sonucundan türetilir (mal kabulden önceki rota adımı; kullanıcı kararı). Satır başına GKK sonucu:
 // hepsi uygun → sorunsuz; hepsi ret → red/iade; karışık ya da şartlı kabul → kısmi sorun. Hiç sonuç yoksa boş.
 export type GkkSonucu = 'uygun' | 'sartli_kabul' | 'ret';
+// 3876: mal kabul satırının GKK sonucu. Kararı olan satır kararından; hatalısız GKK kararsız kabuldür (Kalite Merkezi girisDurumu ile aynı:
+// hatalısız GKK kapanır). Hatalısı olup kararı bekleyen satır henüz sonuç vermez (null).
+const KARARDAN_SONUC: Readonly<Record<'kabul' | 'sartli_kabul' | 'red', GkkSonucu>> = { kabul: 'uygun', sartli_kabul: 'sartli_kabul', red: 'ret' };
+export function gkkSonucu(o: { karar: 'kabul' | 'sartli_kabul' | 'red' | null; hataliMiktar: string | null }): GkkSonucu | null {
+  if (o.karar !== null) return KARARDAN_SONUC[o.karar];
+  return Number(o.hataliMiktar ?? '0') > 0 ? null : 'uygun';
+}
 export function gkkKalitesi(sonuclar: readonly GkkSonucu[]): Kalite | null {
   if (sonuclar.length === 0) return null;
   if (sonuclar.every((s) => s === 'uygun')) return 'sorunsuz';

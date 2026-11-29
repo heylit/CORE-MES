@@ -116,4 +116,24 @@ describe('Kalite Merkezi GKK özetleri (gerçek PostgreSQL)', () => {
     assert.deepEqual({ ...m.get(redli)!, gkkZaman: '' }, { gkkNo: redNo, gkkZaman: '', kabulMiktar: '1.000', hataliMiktar: '3.000', karar: 'red', ncrNo: 'NCR-GKO-1', not: 'ölçü dışı' });
     assert.equal((await o().vt.tx((db) => girisOzetleri(db, []))).size, 0);
   });
+
+  // 3876 (Test2 C1 yeniden koşusu): hatalısız GKK'nın kararı yoktur; satın alma Teslim Kalite'si onu "uygun" sayar. Gerçek mal kabul ve GKK ile.
+  test('3876: hatalısız GKK satın alma Kalite\'sinde uygun sayılır (sorunsuz); hatalısı karar bekleyen GKK sayılmaz', async () => {
+    const kalite = async (malKabulSatirId: number): Promise<string | null> => {
+      const s = await o().sahip.tek<{ talep: string; teklif: string }>(
+        `SELECT ss.talep_id AS talep, ss.teklif_id AS teklif FROM satin_alma_teslim t JOIN satin_alma_siparis_satiri ss ON ss.id = t.siparis_satiri_id
+          WHERE t.mal_kabul_satiri_id = $1 LIMIT 1`, [malKabulSatirId]);
+      assert.ok(s, 'mal kabul satın alma teslimini yazdı');
+      const r = await istek('yonetici', 'GET', '/satin-alma-acilis');
+      assert.equal(r.statusCode, 200, r.body);
+      const talep = (r.json() as { talepler: { id: string; karar: { siparisler: { teklifId: string; kalite: string | null }[] } | null }[] }).talepler.find((x) => x.id === s.talep);
+      return talep?.karar?.siparisler.find((x) => x.teklifId === s.teklif)?.kalite ?? null;
+    };
+    const temiz = await satir('2');
+    await gkk(temiz, { kabul: '2', hatali: '0' });
+    assert.equal(await kalite(temiz), 'sorunsuz');
+    const bekleyen = await satir('5');
+    await gkk(bekleyen, { kabul: '3', hatali: '2' });
+    assert.equal(await kalite(bekleyen), null, 'hatalısı karar bekleyen GKK sayılmaz');
+  });
 });

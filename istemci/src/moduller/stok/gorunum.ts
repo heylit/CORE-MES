@@ -42,7 +42,14 @@ export const HAREKET_ETIKETI: Record<HareketTuru, string> = {
   giris: 'Giriş', cikis: 'Çıkış', transfer: 'Taşıma', sayim_fazla: 'Sayım fazlası', sayim_eksik: 'Sayım eksiği', geri_alma: 'Geri alma',
 };
 // İşaret türden değil yönden çıkar: geri alma, geri aldığı hareketin tersi yöndedir (sayım fazlasının geri alınması çıkıştır).
-export function hareketIsareti(h: { kaynakKonumKod: string | null; hedefKonumKod: string | null }): { isaret: '+' | '−' | '⇄'; eksi: boolean } {
+// 3875: aynı yerde kalan "taşıma" yalnız statüyü değiştirir (GKK kararı gibi); "Statü değişti" yazılır, "A → A" diye gösterilmez. Metin kısadır: Tür sütunu genişlemez.
+type HareketYeri = { tur: HareketTuru; kaynakKonumKod: string | null; hedefKonumKod: string | null };
+export const yerDegismedi = (h: Omit<HareketYeri, 'tur'>): boolean => h.kaynakKonumKod !== null && h.kaynakKonumKod === h.hedefKonumKod;
+export const hareketEtiketi = (h: HareketYeri): string => (h.tur === 'transfer' && yerDegismedi(h) ? 'Statü değişti' : HAREKET_ETIKETI[h.tur]);
+export const hareketYeri = (h: Omit<HareketYeri, 'tur'>): string =>
+  yerDegismedi(h) ? h.kaynakKonumKod ?? '' : [h.kaynakKonumKod, h.hedefKonumKod].filter(Boolean).join(' → ');
+export function hareketIsareti(h: { kaynakKonumKod: string | null; hedefKonumKod: string | null }): { isaret: '+' | '−' | '⇄' | ''; eksi: boolean } {
+  if (yerDegismedi(h)) return { isaret: '', eksi: false };
   if (h.kaynakKonumKod !== null && h.hedefKonumKod !== null) return { isaret: '⇄', eksi: false };
   return h.kaynakKonumKod !== null ? { isaret: '−', eksi: true } : { isaret: '+', eksi: false };
 }
@@ -83,7 +90,8 @@ export const SAYIM_KAYNAGI: Record<'sayim' | 'sifirlama', string> = { sayim: 'Sa
 // Parti gereksinimi karttaki türe göredir (DEP-20); sunucu da denetler, ekran yalnız alanı gösterir.
 // Bu türlerde her mal kabul satırı lot alır; tedarikçi parti/döküm no isteğe bağlıdır (#1018).
 export const lotluMu = (tur: MalzemeTuru | null): boolean => tur !== null && tur !== 'demirbas' && tur !== 'hizmet';
-export const LOT_IPUCU = 'Boşsa lot no otomatik verilir; aynı tedarikçi partisi yeniden gelirse aynı lota eklenir.';
+// 3879: sunucu her teslimde yeni lot açar (partiBulVeyaAc yalnız üretim emrinin partisini yeniden kullanır); metin bunu söyler.
+export const LOT_IPUCU = 'Boşsa lot no otomatik verilir. Her teslim yeni lot açar; tedarikçi parti no lotun bilgisinde kalır.';
 export const partiAlinirMi = (tur: MalzemeTuru | null): boolean => tur !== 'demirbas';
 
 // İstemci sözleşmeden değer ithal etmez (zod pakete girmesin); listeler etiket tablosundan türer ve tip her değeri ister.
