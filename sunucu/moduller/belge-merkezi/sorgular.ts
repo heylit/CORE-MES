@@ -616,3 +616,16 @@ export function yayinlanmisRevizyonlar(db: Db, belgeIdler: readonly number[]): P
     [[...belgeIdler]],
   );
 }
+
+// 3908: malzemeye bağlı etkin teknik resim belgelerinin bütün revizyonları, taslak dahil; belge adına, sonra yeniden eskiye.
+export function malzemeninTeknikResimRevizyonlari(db: Db, malzemeId: number): Promise<{ belgeId: number; ad: string; revizyonId: number; sira: number; durum: RevizyonDurumu; antetRev: string | null }[]> {
+  return db.sorgu(
+    `SELECT b.id AS "belgeId", b.ad, r.id AS "revizyonId", r.sira, r.durum, r.antet_rev AS "antetRev"
+       FROM belge_merkezi_bag g
+       JOIN belge_merkezi_belge b ON b.id = g.belge_id AND b.aktif AND b.tur = 'teknik-resim'
+       JOIN belge_merkezi_revizyon r ON r.belge_id = b.id
+      WHERE g.hedef_modul = 'malzemeler' AND g.hedef_id = $1
+      ORDER BY b.ad, b.id, r.sira DESC`,
+    [malzemeId],
+  );
+}

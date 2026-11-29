@@ -152,7 +152,7 @@ export const ECN_ASMA_GEREKCESI = 'ECN teyidi eksikken kapatmak için gerekçe y
 export const OLAY_TURLERI = [
   'talep_gonderildi', 'etki_analizi', 'musteri_onayi_istendi', 'emir_acildi', 'revizyon_yayinlandi', 'gecerlilik', 'karar_onerildi',
   'emir_karari', 'stok_karari', 'emir_karantinada', 'rework_istendi', 'sapma_acildi', 'fai_onaylandi', 'emir_kapandi',
-  'talep_reddedildi', 'talep_geri_cekildi',
+  'talep_reddedildi', 'talep_geri_cekildi', 'kayitsiz_yururluk',
 ] as const;
 export const OLAY_ILGILILERI = ['uretim-emirleri', 'rota', 'belge-merkezi', 'malzemeler', 'stok', 'plan', 'kalite-merkezi', 'sevkiyat'] as const;
 

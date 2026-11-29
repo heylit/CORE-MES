@@ -746,3 +746,16 @@ export async function emirlerinKalemOgeleri(db: Db, emirIdleri: readonly number[
   );
   return { kalemler, ogeler };
 }
+
+// 3908: revizyon, yayına girmiş (karar ve sonrası) bir ECO kaleminde bu parçanın bu türdeki yeni revizyonu mu.
+export async function yayindakiEcoOgesiVarMi(db: Db, g: { tur: OgeTuru; malzemeId: number; revizyonId: number }): Promise<boolean> {
+  return (await db.tek<{ var: boolean }>(
+    `SELECT EXISTS (
+       SELECT 1 FROM degisiklik_yonetimi_emir_ogesi o
+         JOIN degisiklik_yonetimi_emir_kalemi k ON k.id = o.kalem_id
+         JOIN degisiklik_yonetimi_emir e ON e.id = k.emir_id
+        WHERE o.tur = $1 AND k.malzeme_id = $2 AND o.yeni_revizyon_id = $3 AND e.durum IN ('karar', 'uygulamada', 'dogrulama', 'kapandi')
+     ) AS var`,
+    [g.tur, g.malzemeId, g.revizyonId],
+  ))?.var ?? false;
+}

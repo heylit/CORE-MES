@@ -14,3 +14,5 @@ export async function yururluktekiParcaRevizyonlari(db: Db, malzemeIdleri: reado
 export { malzemeKartiIzleri } from './sorgular.ts';
 // 3827: konfigürasyon sayfasının NC program künyeleri; proses üst katta olduğundan bağı kablolama.ts kurar.
 export { ncProgramCozucusuKaydet, type NcProgramCozucusu, type NcProgramKunyesi } from './servis.ts';
+// 3908: rota ve teknik resim yürürlüğe girerken ECO kapısı; bağı kablolama.ts kurar.
+export { ecoKapisi, type EcoKapisi, type EcoKapisiGirdisi } from './servis.ts';

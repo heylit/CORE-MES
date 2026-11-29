@@ -348,9 +348,22 @@ export async function yururlugeAl(db: Db, kullanici: Kullanici, id: number, suru
   return yururlugeGir(db, kullanici, r);
 }
 
+// 3908: Değişiklik Yönetimi'nin ECO kapısı; o modül rotayı ithal ettiği için bağı kablolama.ts kurar. Kayıtsızsa kapı yoktur (testler).
+export type RotaEcoKapisi = (db: Db, g: { tur: 'rota'; malzemeId: number; revizyonId: number; etiket: string; ilk: boolean }) => Promise<void>;
+let ecoKapisi: RotaEcoKapisi | null = null;
+export function ecoKapisiKaydet(k: RotaEcoKapisi): () => void {
+  const onceki = ecoKapisi;
+  ecoKapisi = k;
+  return () => { ecoKapisi = onceki; };
+}
+
 // Yürürlük rota başınadır: aynı ürünün öteki rotalarının yürürlükteki revizyonu değişmez (3247 a).
 async function yururlugeGir(db: Db, kullanici: Kullanici, r: RevizyonSatiri): Promise<KomutCevabi> {
   const onceki = await s.rotadaYururluktekiRevizyonId(db, r.rotaId);
+  // ECO öğesi yalnız Standart rotayı bağlar; öbür rotalar kapıdan geçmez.
+  if (ecoKapisi !== null && r.rotaId === (await s.standartRotaId(db, r.malzemeId))) {
+    await ecoKapisi(db, { tur: 'rota', malzemeId: r.malzemeId, revizyonId: r.id, etiket: `Rota Rev ${r.harf}`, ilk: onceki === null });
+  }
   await s.yururluktekiniOnayliYap(db, r.rotaId);
   const surum = await s.yururlugeAlYaz(db, r.id, kullanici.id);
   await olcumleriBosalt(db, kullanici.id, r.malzemeId, onceki, r.id);

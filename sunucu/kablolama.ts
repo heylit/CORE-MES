@@ -4,11 +4,11 @@ import { ayarDegistiDinle, kurumLogosuOku, sistemAyariOku } from './moduller/aya
 import { dolayliPersonelCozucusu, emilmeyenDogrudanCozucusu, genelGiderOraniCozucusu, projeMasrafiCozucusu, satisSevkleriCozucusu, satisSiparisleriCozucusu, sevkIsiOzetiCozucusu, siparisOzetiCozucusu, stokCikisiCozucusu } from './moduller/finans/disari.ts';
 import * as akis from './moduller/akis/disari.ts';
 import * as arkon from './moduller/arkon/disari.ts';
-import { ayniDosyaKaynagiKaydet as cizimAyniDosyaKaynagiKaydet, cizimdekiYerler, kaydaBagliBelgeler } from './moduller/belge-merkezi/disari.ts';
+import { ayniDosyaKaynagiKaydet as cizimAyniDosyaKaynagiKaydet, cizimdekiYerler, ecoKapisiKaydet as cizimEcoKapisi, kaydaBagliBelgeler } from './moduller/belge-merkezi/disari.ts';
 import * as atolye from './moduller/atolye/disari.ts';
 import * as cncKurulum from './moduller/cnc-kurulum/disari.ts';
 import { gkkOzetiCozucusuKaydet } from './moduller/etiket-merkezi/disari.ts';
-import { malzemeKartiIzleri as degisiklikKartIzleri, ncProgramCozucusuKaydet as degisiklikNcProgramCozucusu, yururluktekiParcaRevizyonlari } from './moduller/degisiklik-yonetimi/disari.ts';
+import { ecoKapisi as degisiklikEcoKapisi, malzemeKartiIzleri as degisiklikKartIzleri, ncProgramCozucusuKaydet as degisiklikNcProgramCozucusu, yururluktekiParcaRevizyonlari } from './moduller/degisiklik-yonetimi/disari.ts';
 import { parcaDosyasi as prosesParcaDosyasi, parcaninNcProgramKunyeleri } from './moduller/proses/disari.ts';
 import { firmaPasifEngeli as finansFirmaPasifEngeli, malzemeKartiIzleri as finansKartIzleri } from './moduller/finans/disari.ts';
 import { aktifIstasyonlar, istasyondakiKisiler, malzemeKartiIzleri as istasyonKartIzleri } from './moduller/istasyonlar/disari.ts';
@@ -44,7 +44,7 @@ import {
 } from './moduller/malzemeler/disari.ts';
 import { firmaAra, firmaDegistiDinle, firmaOzeti, firmaOzetleri, firmaPasifEngeliKaydet, logoCariAynasiKaydet, logoCariCozuculeriKaydet, logoCrmCozucusuKaydet, tumFirmalar } from './moduller/musteri-tedarikci/disari.ts';
 import { ROTA_OKUMA_ISLEMLERI, talimatSurumuAdimlari as rotaTalimatSurumuAdimlari } from './moduller/rota/disari.ts';
-import { araHalCozucusuKaydet as rotaAraHalCozucusu, opNumaralariDizildiDinle as rotaOpNumaralariDizildiDinle, emreKopyala as rotaEmreKopyala, siparisAcilisiRotasi as rotaSiparisAcilisiRotasi, revizyonunRotasi as rotaRevizyonunRotasi, durumRevizyonlari, emreGelenSablonOzetleri, emreGelenSablonaAdimEkle, emirBittiYansit as rotaEmirBittiYansit, adimBittiYansit as rotaAdimBittiYansit, emirRotaHazirliklari, isEmriAparatHazirliklari, isEmriOperasyonKodlari, isEmriKopyalandiYansit, isEmriOlcuAletiHazirliklari, malzemeKartiIzleri as rotaKartIzleri, talasliAdimSureleri, yuzeyIslemiAdimlari, yururlukteOperasyonlar, revizyonYururlukleri as rotaRevizyonYururlukleri } from './moduller/rota/disari.ts';
+import { araHalCozucusuKaydet as rotaAraHalCozucusu, ecoKapisiKaydet as rotaEcoKapisi, opNumaralariDizildiDinle as rotaOpNumaralariDizildiDinle, emreKopyala as rotaEmreKopyala, siparisAcilisiRotasi as rotaSiparisAcilisiRotasi, revizyonunRotasi as rotaRevizyonunRotasi, durumRevizyonlari, emreGelenSablonOzetleri, emreGelenSablonaAdimEkle, emirBittiYansit as rotaEmirBittiYansit, adimBittiYansit as rotaAdimBittiYansit, emirRotaHazirliklari, isEmriAparatHazirliklari, isEmriOperasyonKodlari, isEmriKopyalandiYansit, isEmriOlcuAletiHazirliklari, malzemeKartiIzleri as rotaKartIzleri, talasliAdimSureleri, yuzeyIslemiAdimlari, yururlukteOperasyonlar, revizyonYururlukleri as rotaRevizyonYururlukleri } from './moduller/rota/disari.ts';
 import { talasliAdimCozucusu, yuzeyAdimlariCozucusu } from './moduller/geometri/disari.ts';
 import * as sevkiyat from './moduller/sevkiyat/disari.ts';
 import { kaliteOzetiCozucusuKaydet as toplantiKaliteOzetiCozucusu } from './moduller/toplantilar/disari.ts';
@@ -510,6 +510,8 @@ export function sunucununBaglari(): Bag[] {
     bag('istasyon silinecek -> kullanılmamış stok konumu', istasyonSilinecekDinle, stok.istasyonSilinecekYansit),
     bag('adım çıktısı çözücüsü -> stok', stok.adimCiktisiCozucusu, receteRota.adimCiktisi),
     bag('ara hal çözücüsü -> rota önizlemesi', rotaAraHalCozucusu, receteRota.adimAraHalleri),
+    bag('değişiklik ECO kapısı -> rota yürürlüğe alma', rotaEcoKapisi, degisiklikEcoKapisi),
+    bag('değişiklik ECO kapısı -> parça çizimi yayını', cizimEcoKapisi, degisiklikEcoKapisi),
     bag('rota OP numaraları dizildi -> reçete adım bağları', rotaOpNumaralariDizildiDinle, receteRota.opNumaralariDizildiYansit),
     bag('rota operasyon kodu -> plan iş emri satırı', uretimEmirleri.operasyonKoduCozucusu, isEmriOperasyonKodlari),
     bag('statü listesi -> stok', stok.statuListesiCozucusu, receteRota.receteRotaStatuleri),

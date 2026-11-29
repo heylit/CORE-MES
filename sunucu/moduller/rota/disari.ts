@@ -43,6 +43,8 @@ export { isEmriOperasyonKodlari } from './servis.ts';
 export { yuzeyIslemiAdimlari } from './servis.ts';
 // Patlamış rota önizlemesinde ara adımın statülü kartı ve stoğu (2610 a); bağı kablolama.ts kurar (Reçete ve Rota rotayı ithal eder).
 export { araHalCozucusuKaydet } from './servis.ts';
+// 3908: Değişiklik Yönetimi'nin ECO kapısı yürürlüğe almada sorulur; bağı kablolama.ts kurar.
+export { ecoKapisiKaydet, type RotaEcoKapisi } from './servis.ts';
 // OP numaraları revizyonda yeniden dizildi (3252 b); Reçete ve Rota'nın (revizyon, OP) bağları adımını izler. Bağı kablolama.ts kurar.
 export { opNumaralariDizildiDinle, type OpNumaralariDizildi } from './servis.ts';
 export type { AraHalCozucusu, AraHalCozumu } from './servis.ts';
