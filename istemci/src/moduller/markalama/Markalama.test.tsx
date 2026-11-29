@@ -13,6 +13,7 @@ import type {
   OperasyonlarCevabi, TanimlarCevabi,
 } from '#paylasilan/sozlesme/markalama.ts';
 import type { OturumCevabi } from '#paylasilan/sozlesme/oturum.ts';
+import type { MalzemeAraCevabi } from '#paylasilan/sozlesme/rota.ts';
 import { BildirimSaglayici } from '../../ortak/arayuz/index.ts';
 import { ISTEK_KIMLIGI_BASLIGI } from '../../ortak/veri/api.ts';
 import { Istasyon } from './Istasyon.tsx';
@@ -80,6 +81,10 @@ function sunucuKur(
     if (yol === '/markalama/tanimlar/7/aktiflik') return json(200, { ...TANIM, aktif: false, surum: 4 });
     if (yol.startsWith('/markalama/tanimlar/7/onizleme')) return json(200, { numaralar: ['ORN-A-00005', 'ORN-A-00006'] } satisfies OnizlemeCevabi);
     if (yol.startsWith('/markalama/emir-ara?')) return json(200, { emirler: [EMIR] } satisfies EmirAraCevabi);
+    if (yol.startsWith('/rota/malzeme-ara?')) {
+      return json(200, { satirlar: [{ id: 11, stokKodu: 'ORN-MLZ-11', ad: 'Deneme parça', tur: 'mamul', stokBirimi: 'adet', onayDurumu: 'onayli' }], toplam: 1, sayfaBoyu: 20 } satisfies MalzemeAraCevabi);
+    }
+    if (yol === '/markalama/malzemeler/11/operasyonlar') return json(200, secenek.operasyonlar ?? OPERASYONLAR);
     if (yol === '/markalama/emirler/5/operasyonlar') return json(200, secenek.operasyonlar ?? OPERASYONLAR);
     if (yol === '/markalama/emirler/5/tanim?opNo=40') return json(200, secenek.isTanimi ?? ({ durum: 'bulundu', tanim: TANIM, emir: EMIR } satisfies IsTanimiCevabi));
     if (yol === '/markalama/tanimlar/ekle') return json(200, { ...TANIM, id: 9, uretimEmriId: 5, emirNo: 'UE-DNM-1', cizimRevizyonKodu: 'B', surum: 1 });
@@ -151,7 +156,7 @@ describe('Markalama tanımları', () => {
     const cagrilar = sunucuKur(YONETICI);
     ac(<Tanimlar />);
     fireEvent.click(await screen.findByRole('button', { name: /Yeni tanım/ }));
-    await emirOkut('Üretim emri ara');
+    await emirOkut('Emir ya da malzeme ara');
     expect(await screen.findByText('Rev B · emrin çizimi')).toBeTruthy();
     expect(screen.queryByLabelText('Teknik resim revizyonu')).toBeNull();
     fireEvent.click(await screen.findByRole('option', { name: /OP40/ }));
@@ -172,13 +177,40 @@ describe('Markalama tanımları', () => {
     const cagrilar = sunucuKur(YONETICI);
     ac(<Tanimlar />);
     fireEvent.click(await screen.findByRole('button', { name: /Yeni tanım/ }));
-    await emirOkut('Üretim emri ara');
+    await emirOkut('Emir ya da malzeme ara');
     expect((await screen.findByRole('radio', { name: 'Bütün emirler' })).getAttribute('aria-checked')).toBe('true');
     fireEvent.click(await screen.findByRole('option', { name: /OP40/ }));
     fireEvent.click(screen.getByRole('button', { name: /Kaydet/ }));
     await waitFor(() => expect(cagrilar.some((c) => c.yol === '/markalama/tanimlar/ekle')).toBe(true));
     const govde = cagrilar.find((c) => c.yol === '/markalama/tanimlar/ekle')!.govde as { uretimEmriId: number | null; cizimRevizyonKodu: string | null };
     expect([govde.uretimEmriId, govde.cizimRevizyonKodu]).toEqual([null, 'B']);
+  });
+
+  it('3914: arama tek kutudur; sonuçlar altında listelenir, boş açılır liste ve "önce arayın" yoktur; malzemeden başlanır', async () => {
+    sunucuKur(YONETICI);
+    ac(<Tanimlar />);
+    fireEvent.click(await screen.findByRole('button', { name: /Yeni tanım/ }));
+    const girdi = await screen.findByLabelText('Emir ya da malzeme ara');
+    expect(screen.queryByText(/Önce arayın/)).toBeNull();
+    expect(screen.queryByRole('combobox', { name: 'Emir' })).toBeNull();
+    fireEvent.change(girdi, { target: { value: 'ORN' } });
+    expect(await screen.findByRole('button', { name: /UE-DNM-1/ })).toBeTruthy();
+    fireEvent.click(await screen.findByRole('button', { name: /ORN-MLZ-11/ }));
+    expect(await screen.findByLabelText('Teknik resim revizyonu')).toBeTruthy();
+    expect(await screen.findByRole('option', { name: /OP40/ })).toBeTruthy();
+    expect(screen.getByText(/Deneme parça/)).toBeTruthy();
+    expect(screen.getByRole('button', { name: /Seçimi değiştir/ })).toBeTruthy();
+  });
+
+  it('3914: düzenleyicide form önce, 3B önizleme altında gelir; markalar tabloda', async () => {
+    sunucuKur(YONETICI);
+    ac(<Tanimlar />);
+    fireEvent.click(await screen.findByText('{PARCA}-{SEQ:5}'));
+    const kaydet = await screen.findByRole('button', { name: /Kaydet/ });
+    const sahne = await screen.findByText('3B önizleme');
+    expect(kaydet.compareDocumentPosition(sahne) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.getByRole('heading', { name: /Markalar/ })).toBeTruthy();
+    expect(screen.getByRole('columnheader', { name: 'Yer' })).toBeTruthy();
   });
 
   it('3788: listede teknik resim revizyonu ve emir sütunu görünür', async () => {
@@ -249,7 +281,7 @@ describe('Markalama tanımları', () => {
     sunucuKur(IZLEYICI);
     ac(<Tanimlar />);
     fireEvent.click(await screen.findByText('{PARCA}-{SEQ:5}'));
-    expect(await screen.findByText('Markalar ve sırası')).toBeTruthy();
+    expect(await screen.findByRole('heading', { name: /Markalar/ })).toBeTruthy();
     expect(screen.queryByRole('button', { name: /Yeni tanım/ })).toBeNull();
     expect(screen.queryByRole('button', { name: /Kaydet/ })).toBeNull();
   });

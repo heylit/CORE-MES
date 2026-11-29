@@ -4,7 +4,6 @@ import type { Vector3 } from 'three';
 import type {
   AlanGovdesi, EmirSecimi, MarkalamaTanimi, OnizlemeCevabi, SayacKapsami, TanimAktiflikGovdesi, TanimEkleGovdesi, TanimKaydetGovdesi, TanimlarCevabi,
 } from '#paylasilan/sozlesme/markalama.ts';
-import type { MalzemeAraCevabi } from '#paylasilan/sozlesme/rota.ts';
 import {
   Dugme, DurumKutusu, Girdi, IsaretKutusu, Kart, Rozet, Secim, Tablo, useBildirim, type Sutun,
 } from '../../ortak/arayuz/index.ts';
@@ -26,6 +25,8 @@ interface Taslak {
   surum: number | null;
   malzemeId: number | null;
   malzemeKodu: string | null;
+  // Yalnız ekranda: malzemeden başlanan yeni tanımda seçimin adı.
+  malzemeAdi: string | null;
   opNo: string;
   // 3788: yeni tanımın çıktığı emir (malzeme ve revizyon ondan); emreOzel ise tanım yalnız bu emirde geçer.
   kaynakEmir: EmirSecimi | null;
@@ -48,12 +49,12 @@ const yeniAlan = (sira: number): AlanGovdesi => ({
 });
 
 const YENI: Taslak = {
-  id: null, surum: null, malzemeId: null, malzemeKodu: null, opNo: '', kaynakEmir: null, emreOzel: false, emirNo: null, cizimRevizyonKodu: '', seriSablonu: '{PARCA}-{YY}{WW}-{SEQ:5}', sayacKapsami: 'malzeme',
+  id: null, surum: null, malzemeId: null, malzemeKodu: null, malzemeAdi: null, opNo: '', kaynakEmir: null, emreOzel: false, emirNo: null, cizimRevizyonKodu: '', seriSablonu: '{PARCA}-{YY}{WW}-{SEQ:5}', sayacKapsami: 'malzeme',
   baslangicSirasi: '1', dogrulama: true, aktif: true, model: null, alanlar: [yeniAlan(0)],
 };
 
 const taslakYap = (t: MarkalamaTanimi): Taslak => ({
-  id: t.id, surum: t.surum, malzemeId: t.malzemeId, malzemeKodu: t.malzemeKodu, opNo: String(t.opNo), kaynakEmir: null, emreOzel: t.uretimEmriId !== null,
+  id: t.id, surum: t.surum, malzemeId: t.malzemeId, malzemeKodu: t.malzemeKodu, malzemeAdi: null, opNo: String(t.opNo), kaynakEmir: null, emreOzel: t.uretimEmriId !== null,
   emirNo: t.emirNo, cizimRevizyonKodu: t.cizimRevizyonKodu ?? '', seriSablonu: t.seriSablonu,
   sayacKapsami: t.sayacKapsami, baslangicSirasi: String(t.baslangicSirasi), dogrulama: t.dogrulama, aktif: t.aktif, model: t.model,
   alanlar: t.alanlar.map(({ sira: _sira, ...a }) => a),
@@ -73,32 +74,6 @@ const SUTUNLAR: readonly Sutun<MarkalamaTanimi>[] = [
   { anahtar: 'model', baslik: '3B', hucre: (t) => (t.model ? <Rozet ton="tamam">Model var</Rozet> : <Rozet ton="pasif">Yok</Rozet>) },
   { anahtar: 'aktif', baslik: 'Durum', hucre: (t) => (t.aktif ? <Rozet ton="tamam">Etkin</Rozet> : <Rozet ton="pasif">Pasif</Rozet>) },
 ];
-
-function MalzemeSecici({ sec }: { sec: (id: number, kod: string) => void }) {
-  const [metin, metinYaz] = useState('');
-  const aranan = metin.trim();
-  const sonuc = useQuery({
-    queryKey: anahtarlar.malzemeAra(aranan),
-    queryFn: () => api.get<MalzemeAraCevabi>(`/rota/malzeme-ara?metin=${encodeURIComponent(aranan)}`),
-    enabled: aranan.length >= 2,
-  });
-  const satirlar = sonuc.data?.satirlar ?? [];
-  return (
-    <div className="tc-mrk-satir">
-      <Girdi etiket="Malzeme ara" ipucu="Stok kodu ya da adından en az iki harf" value={metin} onChange={(o) => metinYaz(o.target.value)} />
-      <Secim
-        etiket="Malzeme"
-        secenekler={satirlar.map((s) => ({ deger: String(s.id), baslik: `${s.stokKodu ?? '—'} · ${s.ad}` }))}
-        bosSecenek={aranan.length < 2 ? 'Önce arayın' : sonuc.isPending ? 'Aranıyor' : `${satirlar.length} sonuç`}
-        value=""
-        onChange={(o) => {
-          const s = satirlar.find((x) => String(x.id) === o.target.value);
-          if (s) sec(s.id, s.stokKodu ?? s.ad);
-        }}
-      />
-    </div>
-  );
-}
 
 // Kutu yazılan metni tutar: "0," ya da "0,0" yazılırken değer 0'dır ve metin değerden yeniden yazılsaydı ondalık girilemezdi.
 // Değer dışarıdan değişirse (yer yeniden işaretlendi) metin değerden yazılır. Boş ya da sayı olmayan metin `bos` değerini verir.
@@ -122,11 +97,12 @@ function OlcuGirdi({ etiket, ipucu, deger, degistir, bos = null }: {
   );
 }
 
-function AlanFormu({ alan, degistir, yerKaldir }: { alan: AlanGovdesi; degistir: (a: Partial<AlanGovdesi>) => void; yerKaldir: () => void }) {
+function AlanFormu({ sira, alan, degistir, yerKaldir }: { sira: number; alan: AlanGovdesi; degistir: (a: Partial<AlanGovdesi>) => void; yerKaldir: () => void }) {
   const yer = alan.yer;
   return (
     <div className="tc-mrk-alan-formu">
-      <div className="tc-mrk-satir">
+      <h4 className="tc-mrk-alt-baslik">{sira}. marka · {alan.ad || 'Adsız'}</h4>
+      <div className="tc-mrk-izgara">
         <Girdi etiket="Marka adı" value={alan.ad} maxLength={60} onChange={(o) => degistir({ ad: o.target.value })} />
         <Secim
           etiket="İçerik"
@@ -140,22 +116,6 @@ function AlanFormu({ alan, degistir, yerKaldir }: { alan: AlanGovdesi; degistir:
         {alan.icerik === 'sabit' && (
           <Girdi etiket="Sabit metin" value={alan.sabitMetin ?? ''} maxLength={40} onChange={(o) => degistir({ sabitMetin: o.target.value })} />
         )}
-      </div>
-      <div className="tc-mrk-yontemler" role="radiogroup" aria-label="Markalama yöntemi">
-        {YONTEMLER.map((y) => (
-          <button
-            key={y}
-            type="button"
-            role="radio"
-            aria-checked={alan.yontem === y}
-            className={`tc-mrk-yontem${alan.yontem === y ? ' tc-mrk-yontem-secili' : ''}`}
-            onClick={() => degistir({ yontem: y })}
-          >
-            {YONTEM_ADLARI[y]}
-          </button>
-        ))}
-      </div>
-      <div className="tc-mrk-satir">
         <Secim etiket="Kod" secenekler={secenekler(KOD_TURLERI, KOD_TURU_ADLARI)} value={alan.kodTuru} onChange={(o) => degistir({ kodTuru: o.target.value as AlanGovdesi['kodTuru'] })} />
         <Secim
           etiket="Yazı tipi"
@@ -164,17 +124,32 @@ function AlanFormu({ alan, degistir, yerKaldir }: { alan: AlanGovdesi; degistir:
           value={alan.yaziTipi ?? ''}
           onChange={(o) => degistir({ yaziTipi: o.target.value === '' ? null : o.target.value as NonNullable<AlanGovdesi['yaziTipi']> })}
         />
-        <Girdi etiket="Program / şablon dosyası" value={alan.program ?? ''} maxLength={40} onChange={(o) => degistir({ program: bosOlur(o.target.value) })} />
-      </div>
-      <div className="tc-mrk-satir">
         <OlcuGirdi etiket="Yazı yüksekliği (mm)" ipucu="Boş bırakılabilir" deger={alan.yaziYuksekligiMm} degistir={(d) => degistir({ yaziYuksekligiMm: d })} />
         <OlcuGirdi etiket="Yazı derinliği (mm)" ipucu="Boş bırakılabilir; ör. 0,05" deger={alan.yaziDerinligiMm} degistir={(d) => degistir({ yaziDerinligiMm: d })} />
+        <Girdi etiket="Program / şablon dosyası" value={alan.program ?? ''} maxLength={40} onChange={(o) => degistir({ program: bosOlur(o.target.value) })} />
+        <Girdi etiket="Yüzey tarifi" ipucu="Operatörün okuyacağı kısa tarif" value={alan.yuzey ?? ''} maxLength={120} onChange={(o) => degistir({ yuzey: bosOlur(o.target.value) })} />
       </div>
-      <Girdi etiket="Yüzey tarifi" ipucu="Operatörün okuyacağı kısa tarif" value={alan.yuzey ?? ''} maxLength={120} onChange={(o) => degistir({ yuzey: bosOlur(o.target.value) })} />
+      <div className="tc-mrk-alan">
+        <span className="tc-mrk-ipucu" aria-hidden="true">Yöntem</span>
+        <div className="tc-mrk-yontemler" role="radiogroup" aria-label="Markalama yöntemi">
+          {YONTEMLER.map((y) => (
+            <button
+              key={y}
+              type="button"
+              role="radio"
+              aria-checked={alan.yontem === y}
+              className={`tc-mrk-yontem${alan.yontem === y ? ' tc-mrk-yontem-secili' : ''}`}
+              onClick={() => degistir({ yontem: y })}
+            >
+              {YONTEM_ADLARI[y]}
+            </button>
+          ))}
+        </div>
+      </div>
       {yer === null ? (
         <p className="tc-mrk-ipucu">Yer seçilmedi: modelin yüzeyine dokunarak işaretleyin.</p>
       ) : (
-        <div className="tc-mrk-satir">
+        <div className="tc-mrk-izgara">
           <OlcuGirdi etiket="En (mm)" bos={0} deger={yer.enMm} degistir={(d) => degistir({ yer: { ...yer, enMm: d ?? 0 } })} />
           <OlcuGirdi etiket="Boy (mm)" bos={0} deger={yer.boyMm} degistir={(d) => degistir({ yer: { ...yer, boyMm: d ?? 0 } })} />
           <OlcuGirdi etiket="Açı (°)" bos={0} deger={yer.aciDerece} degistir={(d) => degistir({ yer: { ...yer, aciDerece: d ?? 0 } })} />
@@ -203,6 +178,11 @@ function revizyonUyarisi(t: Taslak): string | null {
   return `3B model revizyonu (${t.model.revizyon}) teknik resim revizyonundan (${rev}) farklı; markanın yerini denetleyin.`;
 }
 
+// 3914: form üç numaralı bölümdür; numara doldurma sırasıdır.
+function Bolum({ no, children }: { no: number; children: string }) {
+  return <h3 className="tc-mrk-bolum"><span className="tc-mrk-sira" aria-hidden="true">{no}</span>{children}</h3>;
+}
+
 // 3788: yeni tanım emirden ya da malzemeden başlar. Emirden: malzeme ve teknik resim revizyonu emrinkidir (kilitli), operasyon emrin
 // adımlarından seçilir, tanım istenirse yalnız bu emre özel olur. Malzemeden: revizyon yazılır (boş: bütün revizyonlar), operasyon yürürlükteki rotadan.
 function YeniTanimSecimi({ t, degistir, tanimlar }: { t: Taslak; degistir: (d: Partial<Taslak>) => void; tanimlar: readonly MarkalamaTanimi[] }) {
@@ -211,26 +191,31 @@ function YeniTanimSecimi({ t, degistir, tanimlar }: { t: Taslak; degistir: (d: P
   const emirId = t.emreOzel && emir !== null ? emir.id : null;
   const tanimli = new Set(tanimlar.filter((d) => d.malzemeId === t.malzemeId && d.uretimEmriId === emirId
     && (d.cizimRevizyonKodu ?? '').trim().toUpperCase() === rev).map((d) => d.opNo));
-  const temizle = () => degistir({ kaynakEmir: null, emreOzel: false, emirNo: null, malzemeId: null, malzemeKodu: null, model: null, opNo: '', cizimRevizyonKodu: '' });
+  const temizle = () => degistir({ kaynakEmir: null, emreOzel: false, emirNo: null, malzemeId: null, malzemeKodu: null, malzemeAdi: null, model: null, opNo: '', cizimRevizyonKodu: '' });
   return (
     <div className="tc-mrk-form">
-      <h3 className="tc-mrk-bolum">Ne markalanacak?</h3>
+      <Bolum no={1}>Ne markalanacak?</Bolum>
       {emir === null && t.malzemeId === null && (
         <>
-          <EmirArama sec={(e) => degistir({
-            kaynakEmir: e, emirNo: e.emirNo, malzemeId: e.malzemeId, malzemeKodu: e.malzemeKodu, cizimRevizyonKodu: e.cizimRevizyonKodu ?? '', opNo: '', model: null,
-          })} />
-          <p className="tc-mrk-ipucu">Emir seçmeden malzemeyle de başlanabilir:</p>
-          <MalzemeSecici sec={(id, kod) => degistir({ malzemeId: id, malzemeKodu: kod })} />
+          <EmirArama
+            etiket="Emir ya da malzeme ara"
+            sec={(e) => degistir({
+              kaynakEmir: e, emirNo: e.emirNo, malzemeId: e.malzemeId, malzemeKodu: e.malzemeKodu, cizimRevizyonKodu: e.cizimRevizyonKodu ?? '', opNo: '', model: null,
+            })}
+            malzemeSec={(id, kod, ad) => degistir({ malzemeId: id, malzemeKodu: kod, malzemeAdi: ad })}
+          />
         </>
       )}
       {emir !== null && (
         <>
-          <dl className="tc-mrk-bilgi">
-            <dt>Emir</dt><dd className="mono">{emir.emirNo} · {emir.adet} adet</dd>
-            <dt>Malzeme</dt><dd className="mono">{emir.malzemeKodu ?? `#${emir.malzemeId}`}</dd>
-            <dt>Teknik resim</dt><dd>{emir.cizimRevizyonKodu === null ? 'Emre revizyon sabitlenmemiş' : <span className="mono">Rev {emir.cizimRevizyonKodu} · emrin çizimi</span>}</dd>
-          </dl>
+          <div className="tc-mrk-secim">
+            <dl className="tc-mrk-bilgi">
+              <dt>Emir</dt><dd className="mono">{emir.emirNo} · {emir.adet} adet</dd>
+              <dt>Malzeme</dt><dd className="mono">{emir.malzemeKodu ?? `#${emir.malzemeId}`}</dd>
+              <dt>Teknik resim</dt><dd>{emir.cizimRevizyonKodu === null ? 'Emre revizyon sabitlenmemiş' : <span className="mono">Rev {emir.cizimRevizyonKodu} · emrin çizimi</span>}</dd>
+            </dl>
+            <Dugme simge="x" onClick={temizle}>Seçimi değiştir</Dugme>
+          </div>
           <div className="tc-mrk-yontemler" role="radiogroup" aria-label="Tanım hangi emirlerde geçer">
             {([false, true] as const).map((ozel) => (
               <button key={String(ozel)} type="button" role="radio" aria-checked={t.emreOzel === ozel}
@@ -245,15 +230,19 @@ function YeniTanimSecimi({ t, degistir, tanimlar }: { t: Taslak; degistir: (d: P
       )}
       {emir === null && t.malzemeId !== null && (
         <>
-          <p className="tc-mrk-ipucu">Malzeme: <b className="mono">{t.malzemeKodu}</b></p>
+          <div className="tc-mrk-secim">
+            <dl className="tc-mrk-bilgi">
+              <dt>Malzeme</dt><dd><b className="mono">{t.malzemeKodu}</b>{t.malzemeAdi !== null && ` · ${t.malzemeAdi}`}</dd>
+            </dl>
+            <Dugme simge="x" onClick={temizle}>Seçimi değiştir</Dugme>
+          </div>
           <Girdi etiket="Teknik resim revizyonu" ipucu="Boş bırakılırsa bütün revizyonlarda geçer (ör. C)" maxLength={20}
             value={t.cizimRevizyonKodu} onChange={(o) => degistir({ cizimRevizyonKodu: o.target.value, opNo: '' })} />
         </>
       )}
       {(emir !== null || t.malzemeId !== null) && (
         <>
-          <Dugme simge="x" onClick={temizle}>Seçimi değiştir</Dugme>
-          <h3 className="tc-mrk-bolum">Operasyon</h3>
+          <h4 className="tc-mrk-alt-baslik">Operasyon</h4>
           <OperasyonListesi
             kaynak={emir !== null ? { emirId: emir.id } : { malzemeId: t.malzemeId ?? 0 }}
             secili={t.opNo === '' ? null : Number(t.opNo)}
@@ -331,6 +320,7 @@ function Duzenleyici({ ilk, yazabilir, kaydedildi, tanimlar }: {
       >
         <fieldset className="tc-mrk-form" disabled={!yazabilir}>
           {t.id === null && <YeniTanimSecimi t={t} degistir={degistir} tanimlar={tanimlar} />}
+          {t.id !== null && <Bolum no={1}>Ne markalanacak?</Bolum>}
           {t.id !== null && (
             <p className="tc-mrk-ipucu">
               {t.cizimRevizyonKodu === '' ? 'Bütün teknik resim revizyonlarında' : <>Teknik resim <b className="mono">Rev {t.cizimRevizyonKodu}</b> için</>}
@@ -338,8 +328,14 @@ function Duzenleyici({ ilk, yazabilir, kaydedildi, tanimlar }: {
             </p>
           )}
           {revizyonUyarisi(t) !== null && <p className="tc-mrk-ipucu" role="status">{revizyonUyarisi(t)}</p>}
-          <h3 className="tc-mrk-bolum">Seri numarası</h3>
-          <Girdi etiket="Şablon" className="mono" value={t.seriSablonu} maxLength={60} onChange={(o) => degistir({ seriSablonu: o.target.value })} />
+          <Bolum no={2}>Seri numarası</Bolum>
+          <div className="tc-mrk-izgara">
+            <div className="tc-mrk-tam-satir">
+              <Girdi etiket="Şablon" className="mono" value={t.seriSablonu} maxLength={60} onChange={(o) => degistir({ seriSablonu: o.target.value })} />
+            </div>
+            <Secim etiket="Sayaç" secenekler={secenekler(SAYAC_KAPSAMLARI, KAPSAM_ADLARI)} value={t.sayacKapsami} onChange={(o) => degistir({ sayacKapsami: o.target.value as SayacKapsami })} />
+            <Girdi etiket="Başlangıç sırası" inputMode="numeric" value={t.baslangicSirasi} onChange={(o) => degistir({ baslangicSirasi: o.target.value })} />
+          </div>
           <div className="tc-mrk-parcalar" aria-label="Şablon parçaları">
             {SABLON_PARCALARI.map((p) => (
               <button key={p} type="button" className="tc-mrk-parca" title={SABLON_ACIKLAMALARI[p]} onClick={() => degistir({ seriSablonu: t.seriSablonu + p })}>
@@ -347,36 +343,52 @@ function Duzenleyici({ ilk, yazabilir, kaydedildi, tanimlar }: {
               </button>
             ))}
           </div>
-          <div className="tc-mrk-satir">
-            <Secim etiket="Sayaç" secenekler={secenekler(SAYAC_KAPSAMLARI, KAPSAM_ADLARI)} value={t.sayacKapsami} onChange={(o) => degistir({ sayacKapsami: o.target.value as SayacKapsami })} />
-            <Girdi etiket="Başlangıç sırası" inputMode="numeric" value={t.baslangicSirasi} onChange={(o) => degistir({ baslangicSirasi: o.target.value })} />
-          </div>
           {t.id !== null && <Onizleme key={t.surum} tanimId={t.id} />}
           <IsaretKutusu etiket="Markadan sonra okutup doğrula" checked={t.dogrulama} onChange={(o) => degistir({ dogrulama: o.target.checked })} />
 
-          <h3 className="tc-mrk-bolum">Markalar ve sırası</h3>
-          <ol className="tc-mrk-markalar">
-            {t.alanlar.map((a, i) => (
-              <li key={i} className={i === secili ? 'tc-mrk-marka tc-mrk-marka-secili' : 'tc-mrk-marka'}>
-                <button type="button" className="tc-mrk-marka-sec" onClick={() => seciliYaz(i)} aria-pressed={i === secili}>
-                  <span className="tc-mrk-sira">{i + 1}</span>
-                  <span>{a.ad || 'Adsız'}</span>
-                  <span className="tc-mrk-ipucu">{YONTEM_ADLARI[a.yontem]}{a.yer === null ? ' · yer yok' : ''}</span>
-                </button>
-                {yazabilir && (
-                  <span className="tc-mrk-marka-arac">
-                    <Dugme simge="up" aria-label="Yukarı al" disabled={i === 0} onClick={() => { tYaz((o) => { const l = [...o.alanlar]; [l[i - 1], l[i]] = [l[i]!, l[i - 1]!]; return { ...o, alanlar: l }; }); seciliYaz(i - 1); }} />
-                    <Dugme simge="trash" aria-label="Markayı sil" disabled={t.alanlar.length === 1} onClick={() => { tYaz((o) => ({ ...o, alanlar: o.alanlar.filter((_, j) => j !== i) })); seciliYaz(0); }} />
-                  </span>
-                )}
-              </li>
-            ))}
-          </ol>
+          <Bolum no={3}>Markalar</Bolum>
+          <div className="tc-mrk-tablo-kap">
+            <table className="tc-mrk-tablo">
+              <thead>
+                <tr>
+                  <th scope="col" className="tc-mrk-genis">#</th><th scope="col">Marka</th><th scope="col" className="tc-mrk-genis">İçerik</th>
+                  <th scope="col" className="tc-mrk-genis">Yöntem</th><th scope="col" className="tc-mrk-genis">Kod</th>
+                  <th scope="col" className="tc-mrk-genis">Yükseklik</th><th scope="col">Yer</th>
+                  {yazabilir && <th scope="col"><span className="tc-gizli-etiket">İşlem</span></th>}
+                </tr>
+              </thead>
+              <tbody>
+                {t.alanlar.map((a, i) => (
+                  <tr key={i} className={i === secili ? 'tc-mrk-tablo-secili' : undefined} onClick={() => seciliYaz(i)}>
+                    <td className="tc-mrk-genis"><span className="tc-mrk-sira">{i + 1}</span></td>
+                    <td>
+                      <button type="button" className="tc-mrk-marka-sec" aria-pressed={i === secili} onClick={(o) => { o.stopPropagation(); seciliYaz(i); }}>
+                        {a.ad || 'Adsız'}
+                      </button>
+                    </td>
+                    <td className="tc-mrk-genis">{a.icerik === 'sabit' ? `Sabit${a.sabitMetin ? `: ${a.sabitMetin}` : ''}` : 'Seri no'}</td>
+                    <td className="tc-mrk-genis">{YONTEM_ADLARI[a.yontem]}</td>
+                    <td className="tc-mrk-genis">{KOD_TURU_ADLARI[a.kodTuru]}</td>
+                    <td className="tc-mrk-genis">{a.yaziYuksekligiMm === null ? '—' : `${olcuMetni(a.yaziYuksekligiMm)} mm`}</td>
+                    <td>{a.yer === null ? <Rozet ton="uyari">Yer yok</Rozet> : <Rozet ton="tamam">İşaretli</Rozet>}</td>
+                    {yazabilir && (
+                      <td>
+                        <span className="tc-mrk-marka-arac">
+                          <Dugme simge="up" aria-label="Yukarı al" disabled={i === 0} onClick={(o) => { o.stopPropagation(); tYaz((d) => { const l = [...d.alanlar]; [l[i - 1], l[i]] = [l[i]!, l[i - 1]!]; return { ...d, alanlar: l }; }); seciliYaz(i - 1); }} />
+                          <Dugme simge="trash" aria-label="Markayı sil" disabled={t.alanlar.length === 1} onClick={(o) => { o.stopPropagation(); tYaz((d) => ({ ...d, alanlar: d.alanlar.filter((_, j) => j !== i) })); seciliYaz(0); }} />
+                        </span>
+                      </td>
+                    )}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
           {yazabilir && t.alanlar.length < AZAMI_ALAN && (
             <Dugme simge="plus" onClick={() => { tYaz((o) => ({ ...o, alanlar: [...o.alanlar, yeniAlan(o.alanlar.length)] })); seciliYaz(t.alanlar.length); }}>Marka ekle</Dugme>
           )}
           {t.alanlar[secili] && (
-            <AlanFormu key={secili} alan={t.alanlar[secili]} degistir={(d) => alanDegistir(secili, d)} yerKaldir={() => alanDegistir(secili, { yer: null })} />
+            <AlanFormu key={secili} sira={secili + 1} alan={t.alanlar[secili]} degistir={(d) => alanDegistir(secili, d)} yerKaldir={() => alanDegistir(secili, { yer: null })} />
           )}
           {denetim !== null && <p className="tc-mrk-hata" role="alert">{denetim}</p>}
           {denetim === null && kaydet.isError && <p className="tc-mrk-hata" role="alert">{hataIletisi(kaydet.error, 'Tanım kaydedilemedi')}</p>}
