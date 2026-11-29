@@ -129,6 +129,30 @@ export const kapaliSayfalarGovdesi = z.object({ yol: z.string().max(200), kapali
 export type KapaliSayfalarCevabi = z.output<typeof kapaliSayfalarCevabi>;
 export type KapaliSayfalarGovdesi = z.input<typeof kapaliSayfalarGovdesi>;
 
+// İş akışları (3874 a): yöneticinin Akış haritası'nda düzenlediği akışlar. null: koddaki varsayılan akışlar geçer.
+// Tanım yetki vermez: kişi adımı yalnız sayfası kendisine açıksa görür. Simgeyi tanımayan istemci yedek simge çizer.
+const akisSimgesi = z.string().regex(/^[a-z][a-z0-9-]{0,29}$/, 'Simge adı geçersiz.');
+export const isAkisiAdimiSemasi = z.object({
+  yol: z.string().max(200).regex(/^\/[a-z0-9/-]*$/, 'Adım bir sayfa yolu olmalı.'),
+  ad: z.string().trim().min(1, 'Adım adı boş olamaz.').max(30, 'Adım adı en çok 30 karakter.'),
+  simge: akisSimgesi,
+});
+export const isAkisiSemasi = z.object({
+  anahtar: z.string().regex(/^[a-z0-9-]{1,40}$/),
+  ad: z.string().trim().min(1, 'Akış adı boş olamaz.').max(40, 'Akış adı en çok 40 karakter.'),
+  simge: akisSimgesi,
+  adimlar: z.array(isAkisiAdimiSemasi).min(2, 'Akışta en az iki adım olmalı.').max(12, 'Akışta en çok 12 adım olur.'),
+});
+export const isAkislariCevabi = z.object({ akislar: z.array(isAkisiSemasi).nullable() });
+// Tüm liste birlikte yazılır; beklenen, ekranın okuduğu listedir (başka yönetici arada kaydettiyse 409). null varsayılana döner.
+export const isAkislariGovdesi = z.object({
+  akislar: z.array(isAkisiSemasi).max(12, 'En çok 12 akış olur.').nullable(),
+  beklenen: z.array(isAkisiSemasi).nullable(),
+});
+export type IsAkisiTanimi = z.output<typeof isAkisiSemasi>;
+export type IsAkislariCevabi = z.output<typeof isAkislariCevabi>;
+export type IsAkislariGovdesi = z.input<typeof isAkislariGovdesi>;
+
 export type Ayar = z.output<typeof ayarSemasi>;
 
 // Girişten sonraki karşılama: her oturum okur, kabuk çizer. Kapalıyken metin yine gelir; çizilmez.

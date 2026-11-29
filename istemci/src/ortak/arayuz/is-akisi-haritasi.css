@@ -20,7 +20,41 @@
 .tc-akis-harita-ust > .tc-kabuk-bag-sayi { margin-inline-start: auto; }
 .tc-akis-harita-adim-ad { font-weight: 600; overflow-wrap: anywhere; }
 .tc-akis-harita-bilgi { color: var(--muted); font-size: var(--yazi-xs); }
+/* Düzenleme kipi (3874 a): şerit üstte, akış başlığı girdi; adım kutusu bağlantı değil, altında taşıma ve çıkarma. */
+.tc-akis-duzen-giris { display: flex; justify-content: flex-end; }
+.tc-akis-duzen-serit {
+  display: grid; gap: var(--b-2); padding: var(--b-3) var(--b-4); border: var(--cizgi-ince) solid var(--hazard); border-radius: var(--yari-2); background: var(--panel-solid);
+}
+.tc-akis-duzen-serit > p { margin: 0; }
+.tc-akis-duzen-eylemler { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--b-2); }
+.tc-akis-duzen-hata { margin: 0; color: var(--stop); font-weight: 600; }
+.tc-akis-duzen-akis { border-style: dashed; border-color: var(--edge2); }
+.tc-akis-duzen-bas { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-2); margin-block-end: var(--b-3); }
+.tc-akis-duzen-ad { flex: 1 1 12rem; min-inline-size: 0; font-size: var(--yazi-l); font-weight: 700; }
+.tc-akis-duzen-adim {
+  display: flex; flex-direction: column; gap: var(--b-1); block-size: 100%; padding: var(--b-3); border: var(--cizgi-ince) solid var(--edge); border-radius: var(--yari-1); background: var(--panel2);
+}
+.tc-akis-duzen-adim-eylem { display: flex; gap: var(--b-1); margin-block-start: auto; }
+/* Kare simge düğmesi: üçü dar adım kutusuna tek satırda sığar. */
+.tc-dugme.tc-akis-duzen-mini { flex: none; inline-size: var(--dugme-boy); padding: 0; }
+.tc-dugme.tc-akis-duzen-cikar { color: var(--stop); }
+.tc-akis-duzen-ekle {
+  display: grid; place-items: center; gap: var(--b-1); inline-size: 100%; block-size: 100%; min-block-size: var(--dokunma); padding: var(--b-3);
+  border: var(--cizgi) dashed var(--edge2); border-radius: var(--yari-1); background: none; color: var(--muted); font: inherit; font-weight: 600; cursor: pointer;
+}
+.tc-akis-duzen-ekle:focus-visible { outline: var(--cizgi-kalin) solid var(--hazard); outline-offset: var(--cizgi); }
+.tc-akis-duzen-secici { display: grid; gap: var(--b-2); margin-block-start: var(--b-3); padding: var(--b-3); border: var(--cizgi-ince) solid var(--edge); border-radius: var(--yari-1); background: var(--panel2); }
+.tc-akis-duzen-adaylar { display: grid; gap: var(--b-1); margin: 0; padding: 0; list-style: none; }
+.tc-akis-duzen-adaylar button {
+  display: flex; align-items: center; gap: var(--b-2); inline-size: 100%; min-block-size: var(--dokunma); padding: var(--b-1) var(--b-2);
+  border: var(--cizgi-ince) solid transparent; border-radius: var(--yari-1); background: none; color: inherit; font: inherit; text-align: start; cursor: pointer;
+}
+.tc-akis-duzen-adaylar button:hover, .tc-akis-duzen-adaylar button[aria-pressed="true"] { border-color: var(--edge2); background: var(--panel-solid); }
+.tc-akis-duzen-adaylar small { margin-inline-start: auto; color: var(--muted); font-size: var(--yazi-xs); }
 @media (max-width: 1023px) {
   .tc-akis-harita-adimlar { grid-auto-flow: row; grid-auto-columns: auto; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--b-2); }
   .tc-akis-harita-adim + .tc-akis-harita-adim::before { display: none; }
+}
+@media (max-width: 767px) {
+  .tc-akis-duzen-ad { flex-basis: 100%; }
 }

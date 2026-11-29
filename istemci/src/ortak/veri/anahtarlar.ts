@@ -2,6 +2,7 @@
 export const anahtarlar = {
   oturum: ['oturum'] as const,
   kapaliSayfalar: ['kapali-sayfalar'] as const,
+  isAkislari: ['is-akislari'] as const,
   kurumLogosu: ['kurum-logosu'] as const,
   karsilama: ['karsilama'] as const,
   kurum: ['kurum'] as const,

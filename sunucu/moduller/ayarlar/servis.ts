@@ -7,14 +7,15 @@ import { surumluGuncelle } from '#cekirdek/surum.ts';
 import { AYAR_ANAHTARLARI, AYAR_TANIMLARI, ayarAnahtariMi, ayarTanimi } from '#paylasilan/ayarlar.ts';
 import { donemAnahtari, numaraDonemi, numaraKur } from '#paylasilan/numara.ts';
 import type { AyarAnahtari, AyarDegeri, NumaraAnahtari } from '#paylasilan/ayarlar.ts';
-import { KAPATILABILIR_YOLLAR } from '#paylasilan/sayfalar.ts';
+import { IKINCI_MENULER, KAPATILABILIR_YOLLAR, SAYFALAR, menudeGorunur } from '#paylasilan/sayfalar.ts';
 import { tarihAraliginiCoz } from '#paylasilan/tarih-araligi.ts';
-import { ETKILER, gorunumCevabi, kurumLogosuSemasi, type Etki } from '#paylasilan/sozlesme/ayarlar.ts';
+import { ETKILER, gorunumCevabi, isAkisiSemasi, kurumLogosuSemasi, type Etki } from '#paylasilan/sozlesme/ayarlar.ts';
+import type { IsAkisiTanimi, IsAkislariCevabi } from '#paylasilan/sozlesme/ayarlar.ts';
 import type { FirmaKodlariCevabi, FirmaKodu, FirmaKoduDuzenleGovdesi, FirmaKoduEkleGovdesi } from '#paylasilan/sozlesme/ayarlar.ts';
 import type { Ayar, AyarlarCevabi, GirisSesiCevabi, NumaraSayaclariCevabi, GorunumCevabi, KapaliSayfalarCevabi, KarsilamaCevabi, KurumCevabi, KurumLogosuCevabi } from '#paylasilan/sozlesme/ayarlar.ts';
 import { denetimYaz } from '../denetim/disari.ts';
 import { ayarDegistiBildir } from './ayar-olaylari.ts';
-import { beklenenTutarMi, degeriDogrula, gecerliDeger, listeDegeri, numaraSayacGorunumu, oncekiDeger } from './kurallar.ts';
+import { beklenenTutarMi, degeriDogrula, gecerliDeger, isAkisiHatasi, listeDegeri, numaraSayacGorunumu, oncekiDeger } from './kurallar.ts';
 import {
   ayarDegeriniOku, ayarDegeriniSil, ayarDegeriniYaz, ayarDegerleriniOku, ayarGuncellemeleriniOku, ayarKilitle, firmaKoduEkle as firmaKoduSatiriEkle, firmaKoduGuncelle,
   firmaKoduIdIleOku, firmaKoduOku, firmaKodlariniKilitle, firmaKodlariniOku, numaraSayaclariniOku, sayacArtir, simdikiYilAy, varsayilanFirmaKoduOku, varsayilaniBirak,
@@ -185,6 +186,40 @@ export async function kapaliSayfalariDegistir(db: Db, kisiId: number, yol: strin
     kisiId, yontem: 'POST', yol: '/kapali-sayfalar/degistir', parametre: {}, govde: { eski, yeni }, modul: 'ayarlar', yetki: 'ayarlar.yaz',
   });
   return { kapali: yeni };
+}
+
+const IS_AKISLARI_ANAHTARI = 'kabuk.is-akislari';
+const IS_AKISLARI_YOLU = '/is-akislari/degistir';
+
+// Adım olabilecek yollar: menüde görünen sayfa kökleri ve ikinci menü maddeleri (parametresiz). İstemci seçiciyi aynı listeden kurar.
+const ADIM_YOLLARI: ReadonlySet<string> = new Set([
+  ...SAYFALAR.filter((s) => menudeGorunur(s)).map((s) => s.yol),
+  ...IKINCI_MENULER.flatMap((m) => m.gruplar.flatMap((g) => g.maddeler.map((x) => x.yol))).filter((y) => /^\/[a-z0-9/-]*$/.test(y)),
+]);
+
+// Saklanan liste bugünkü şemaya uymuyorsa (eski biçim) varsayılan geçer: bozuk tanım haritayı boşaltmaz.
+export async function isAkislariniOku(db: Db): Promise<IsAkislariCevabi> {
+  const saklanan = await ayarDegeriniOku(db, IS_AKISLARI_ANAHTARI);
+  const sonuc = isAkisiSemasi.array().safeParse(saklanan?.deger);
+  return { akislar: saklanan !== null && sonuc.success ? sonuc.data : null };
+}
+
+// Liste bütün yazılır; beklenen kilitten sonra saklananla karşılaştırılır: arada kaydeden yöneticinin işi ezilmez.
+export async function isAkislariniDegistir(db: Db, kisiId: number, govde: { akislar: IsAkisiTanimi[] | null; beklenen: IsAkisiTanimi[] | null }): Promise<IsAkislariCevabi> {
+  if (govde.akislar !== null) {
+    const hata = isAkisiHatasi(govde.akislar, ADIM_YOLLARI);
+    if (hata !== null) throw dogrulama(hata.hata, hata.alan);
+  }
+  await ayarKilitle(db, IS_AKISLARI_ANAHTARI);
+  const eski = (await isAkislariniOku(db)).akislar;
+  if (JSON.stringify(eski) !== JSON.stringify(govde.beklenen)) throw eskiSurum();
+  if (JSON.stringify(eski) === JSON.stringify(govde.akislar)) return { akislar: eski };
+  if (govde.akislar === null) await ayarDegeriniSil(db, IS_AKISLARI_ANAHTARI);
+  else await ayarDegeriniYaz(db, IS_AKISLARI_ANAHTARI, govde.akislar, kisiId);
+  await denetimYaz(db, {
+    kisiId, yontem: 'POST', yol: IS_AKISLARI_YOLU, parametre: {}, govde: { eski, yeni: govde.akislar }, modul: 'ayarlar', yetki: 'ayarlar.yaz',
+  });
+  return { akislar: govde.akislar };
 }
 
 // Ayarı kendi ekranından değiştiren modülün komutu (2122-5 a): değişiklik kaydı o modülün yolu ve yetkisiyle düşer.
