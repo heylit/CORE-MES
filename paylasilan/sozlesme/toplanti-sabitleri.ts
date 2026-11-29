@@ -1,4 +1,5 @@
 // Toplantılar (3448) sabitleri: zod taşımaz, istemci değer olarak ithal eder (eslint.config.js ZODSUZ).
+import type { Islem } from '../islemler.ts';
 export const TOPLANTI_TURLERI = ['uretim', 'musteri', 'proje', 'kalite', 'diger'] as const;
 export type ToplantiTuru = (typeof TOPLANTI_TURLERI)[number];
 export const TOPLANTI_TUR_ADLARI: Readonly<Record<ToplantiTuru, string>> = {
@@ -40,3 +41,6 @@ export const KATILIM_DURUM_ADLARI: Readonly<Record<KatilimDurumu, string>> = { g
 
 export const KATILIMCI_EN_COK = 60;
 export const GUNDEM_EN_COK = 30;
+// Girdiler ucu 'oturum' değildir (ADR 0007 madde 4 listesine girmez): toplantı sayfası, toplantı okuma ya da yazma, ya da bir girdi
+// bloğunun kaynak işlemi gerekir; toplantının görünürlüğü (TOP-6) ve blok başına süzme (TOP-14) serviste ayrıca geçer.
+export const GIRDI_OKUMA_ISLEMLERI: readonly [Islem, ...Islem[]] = ['sayfa.toplantilar', 'toplantilar.oku', 'toplantilar.yaz', 'oee.oku', 'kalite-merkezi.oku'];

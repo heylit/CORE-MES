@@ -4,6 +4,7 @@ import {
   konuAramaSorgusu, notDegistirGovdesi, notEkleGovdesi, notParametresi, notSilGovdesi, toplantiAcGovdesi, toplantiDegistirGovdesi, toplantiIptalGovdesi, toplantiListeSorgusu, toplantiListesiCevabi, toplantiParametresi,
   toplantiSemasi, toplantiYapildiGovdesi,
 } from '#paylasilan/sozlesme/toplantilar.ts';
+import { GIRDI_OKUMA_ISLEMLERI } from '#paylasilan/sozlesme/toplanti-sabitleri.ts';
 import {
   aksiyonDurumuYaz, aksiyonuGorevYap, aksiyonYaz, kararYaz, katilimYaz, konuAra, notDegistir, notuSil, notYaz, toplantiAc, toplantiAyrintisi,
   toplantiDegistir, toplantiGirdileri, toplantiIptalEt, toplantiListesi, toplantiYapildiIsaretle,
@@ -26,7 +27,7 @@ export const uclar = [
   }),
   // 3842 a: sistemden girdiler; blok başına kaynak işlemi serviste denetlenir (TOP-14).
   uc({
-    yontem: 'GET', yol: '/toplantilar/:id/girdiler', yetki: 'oturum', sahiplik: 'kendi', parametre: toplantiParametresi, cevap: girdilerCevabi,
+    yontem: 'GET', yol: '/toplantilar/:id/girdiler', yetki: { biri: GIRDI_OKUMA_ISLEMLERI }, parametre: toplantiParametresi, cevap: girdilerCevabi,
     isle: ({ db, kullanici, parametre }) => toplantiGirdileri(db, kullanici, parametre.id),
   }),
   uc({

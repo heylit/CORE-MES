@@ -107,10 +107,11 @@ describe('Şablonlu toplantı (3842 a)', () => {
       { kod: 'kalite', durum: 'yetkisiz', ozet: null, ton: 'notr', satirlar: [] },
     ],
   };
-  function sunucu(gonderilen: string[]) {
+  function sunucu(gonderilen: string[], islemler: string[] = ['sayfa.toplantilar', 'toplantilar.yaz'], girdiIstekleri: string[] = []) {
     vi.stubGlobal('fetch', vi.fn(async (adres: string, init?: RequestInit) => {
       const yol = new URL(adres, 'http://yerel').pathname.replace('/api', '');
-      if (yol.endsWith('/girdiler')) return json(200, girdiler);
+      if (yol === '/oturum') return json(200, { kullanici: { id: 1, ad: 'ORN-Düzenleyen', islemler } });
+      if (yol.endsWith('/girdiler')) { girdiIstekleri.push(yol); return json(200, girdiler); }
       if (init?.method === 'POST') gonderilen.push(`${yol} ${String(init.body)}`);
       return json(200, sablonlu());
     }));
@@ -154,6 +155,20 @@ describe('Şablonlu toplantı (3842 a)', () => {
     expect(gonderilen).toHaveLength(1);
     fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Sil' }));
     await waitFor(() => expect(gonderilen).toContain('/toplantilar/7/notlar/5/sil {"surum":1}'));
+  });
+
+  it('girdi işlemi olmayan katılımcı girdiler panelini görmez, istek atılmaz; kaynak işlemi yeter', async () => {
+    const girdiIstekleri: string[] = [];
+    sunucu([], [], girdiIstekleri);
+    ac(<ToplantiGorunumu t={sablonlu()} eposta={false} />);
+    await waitFor(() => expect(screen.getByRole('heading', { name: '2. Kalite' })).toBeTruthy());
+    await new Promise((r) => setTimeout(r, 40));
+    expect(screen.queryByText('Sistemden girdiler')).toBeNull();
+    expect(girdiIstekleri).toEqual([]);
+    cleanup();
+    sunucu([], ['oee.oku']);
+    ac(<ToplantiGorunumu t={sablonlu()} eposta={false} />);
+    expect(await screen.findByText('en düşük %58')).toBeTruthy();
   });
 
   it('kapanmış tutanakta not eklenmez, not değiştirilmez', () => {

@@ -343,7 +343,10 @@ describe('toplantılar (gerçek PostgreSQL)', () => {
     const baska = await tamam<Toplanti>(c.yonetici, 'POST', '/toplantilar', sablonlu({ baslangic: an(gun(-3), '10:00'), bitis: an(gun(-3), '10:15') }));
     await tamam(c.yonetici, 'POST', `/toplantilar/${String(baska.id)}/aksiyonlar`, { metin: 'ORN başka şablon aksiyonu', sorumluKisiId: kisi.katilimci, sonTarih: gun(2), gundemSira: null });
     await ortam.vt.tx((db) => db.sorgu("UPDATE toplantilar_toplanti SET sablon = 'devir-teslim' WHERE id = $1", [baska.id]));
-    const sonra = await tamam<Toplanti>(c.yonetici, 'POST', '/toplantilar', sablonlu());
+    // Girdiler işlem ister (GIRDI_OKUMA_ISLEMLERI); kaynak işlemi olan katılımcı yeter.
+    const okuyan = await rolluGiris({ giris: app, vt: ortam.vt, kisiOlustur: yoneticiOlustur })(['oee.oku']);
+    const okuyanId = (await ortam.vt.tx((db) => db.tek<{ id: number }>('SELECT max(id) AS id FROM kisi')))!.id;
+    const sonra = await tamam<Toplanti>(c.yonetici, 'POST', '/toplantilar', sablonlu({ katilimcilar: [{ kisiId: kisi.katilimci, zorunlu: true }, { kisiId: okuyanId, zorunlu: false }] }));
     const g = await tamam<GirdilerCevabi>(c.yonetici, 'GET', `/toplantilar/${String(sonra.id)}/girdiler`);
     const blok = g.bloklar.find((b) => b.kod === 'onceki-aksiyonlar')!;
     assert.ok(blok.satirlar.some((x) => x.etiket.startsWith('ORN önceki aksiyon')), JSON.stringify(blok));
@@ -361,8 +364,11 @@ describe('toplantılar (gerçek PostgreSQL)', () => {
     assert.equal(yon.kaynak, 'goruntu');
     assert.equal(onceki(yon), true);
     assert.ok(!JSON.stringify(yon).includes('kaynakToplantiId'));
-    const kat = await tamam<GirdilerCevabi>(c.katilimci, 'GET', `/toplantilar/${String(sonra.id)}/girdiler`);
+    const kat = await tamam<GirdilerCevabi>(okuyan, 'GET', `/toplantilar/${String(sonra.id)}/girdiler`);
     assert.equal(onceki(kat), false);
+    // İşlemsiz katılımcı toplantıyı görür, girdileri görmez.
+    assert.equal((await istek(c.katilimci, 'GET', `/toplantilar/${String(sonra.id)}`)).durum, 200);
+    assert.equal((await istek(c.katilimci, 'GET', `/toplantilar/${String(sonra.id)}/girdiler`)).durum, 403);
   });
 
   test('kapanış katılımcılara tutanak özeti gönderir; aksiyon sorumlusuna görev bildirimi gider, bitince kapanır', async () => {

@@ -11,6 +11,7 @@
 ## 3842 a dilim 1 (şablonlu canlı tutanak)
 - Şablon kodda (`paylasilan/sozlesme/toplanti-sabitleri.ts` SABLON_TANIMLARI); dilim 1 yalnız `uretim-gg`. Göç kısıtı devir-teslim ve hazırlık kodlarını da kabul eder.
 - Girdiler `GET /toplantilar/:id/girdiler`: açık toplantıda canlı (dün = toplantı gününden önceki tesis günü), kapanmışta `toplantilar_girdi_goruntusu`.
+  Uç 'oturum' değildir (ADR 0007 madde 4 listesi değişmez): GIRDI_OKUMA_ISLEMLERI'nden biri gerekir (sayfa.toplantilar, toplantilar.oku, toplantilar.yaz, oee.oku, kalite-merkezi.oku); işlemsiz katılımcı toplantıyı görür, girdileri görmez (istemci paneli gizler).
   Görüntü kapatanın yetkisiyle alınır; okurken TOP-14 yeniden süzer. Kapanışta her blok kendi kayıt noktasında okunur; okunamayan blok "okunamadi" saklanır, kapanış durmaz.
 - Kalite Merkezi üst kattadır (ADR 0006): açık uygunsuzluk sayısı `kaliteOzetiCozucusuKaydet` ile kablolamadan gelir; bağlı değilse blok "okunamadi".
 - Hatırlatma işi saatte bir (`isler.ts`); iz `hatirlatma_oncesi`, `hatirlatma_gecikti`. Aksiyon bitince ya da iptal edilince üç aksiyon bildirimi kapanır.

@@ -2,13 +2,14 @@ import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import type { AksiyonDurumu, Toplanti, ToplantiAksiyonu, ToplantiListesiCevabi, ToplantiNotu } from '#paylasilan/sozlesme/toplantilar.ts';
-import { AKSIYON_DURUM_ADLARI, KONU_TUR_ADLARI, SABLON_TANIMLARI, TOPLANTI_DURUM_ADLARI, TOPLANTI_TUR_ADLARI } from '#paylasilan/sozlesme/toplanti-sabitleri.ts';
+import { AKSIYON_DURUM_ADLARI, GIRDI_OKUMA_ISLEMLERI, KONU_TUR_ADLARI, SABLON_TANIMLARI, TOPLANTI_DURUM_ADLARI, TOPLANTI_TUR_ADLARI } from '#paylasilan/sozlesme/toplanti-sabitleri.ts';
 import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
 import {
   CokSatir, Dugme, DurumKutusu, Girdi, Kart, KisiSecici, OnayPenceresi, Pencere, Rozet, SayfaBasligi, type MenuOgesi, type SeciliKayit,
 } from '../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { yeniIstekKimligi } from '../../ortak/veri/istek-kimligi.ts';
+import { useYetki } from '../../ortak/veri/yetki.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { useToplantiKomutu } from './komut.ts';
 import { GirdilerPaneli, KatilimIsareti, NotPenceresi, TutanakKarti } from './Tutanak.tsx';
@@ -120,6 +121,8 @@ export function ToplantiGorunumu({ t, eposta }: { t: Toplanti; eposta: boolean }
   const basladi = Date.now() >= Date.parse(t.baslangic);
   const yaz = t.izinler.yaz;
   const sablonlu = t.sablon !== null;
+  // Girdiler işlem ister (sayfa, toplantı ya da kaynak işlemi); işlemsiz katılımcı paneli görmez, 403 isteği atılmaz.
+  const girdiGorur = useYetki().herhangi(...GIRDI_OKUMA_ISLEMLERI);
   const kapatMetni = sablonlu ? 'Tutanağı kapat' : 'Yapıldı işaretle';
   const eylemler: MenuOgesi[] = yaz && planli ? [{ anahtar: 'iptal', baslik: 'Toplantıyı iptal et', simge: 'x', ton: 'tehlike', sec: () => acikYaz({ tur: 'iptal' }) }] : [];
   const kapat = () => { acikYaz(null); };
@@ -184,7 +187,7 @@ export function ToplantiGorunumu({ t, eposta }: { t: Toplanti; eposta: boolean }
             </ul>
           </Kart>
           </div>
-          {sablonlu && <div className="tc-top-a-girdiler"><GirdilerPaneli t={t} /></div>}
+          {sablonlu && girdiGorur && <div className="tc-top-a-girdiler"><GirdilerPaneli t={t} /></div>}
         </div>
         {sablonlu ? (
           <div className="tc-top-sutun tc-top-a-tutanak">
