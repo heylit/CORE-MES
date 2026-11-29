@@ -213,7 +213,7 @@ export function Konfigurasyon() {
     <div className="tc-dy">
       <SayfaBasligi
         baslik="Konfigürasyon" simge="layers" alt={alt}
-        birincil={talepAcabilir && veri ? { etiket: 'Değişiklik talebi aç', simge: 'edit', yap: () => { yeniYaz(true); } } : undefined}
+        birincil={talepAcabilir && veri ? { etiket: 'Değişiklik talebi aç', simge: 'file', yap: () => { yeniYaz(true); } } : undefined}
       />
       {yeni && veri && <YeniTalep kapat={() => { yeniYaz(false); }} parca={{ malzemeId: veri.sonUrun.malzemeId, etiket: malzemeEtiketi(veri.sonUrun) }} />}
       {urunler.data && urunler.data.sonUrunler.length > 0 && (
