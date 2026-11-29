@@ -1844,6 +1844,29 @@ describe('uretim-emirleri iş emirli emir (gerçek PostgreSQL)', () => {
     assert.equal((await istek('operator', 'GET', `/adimli-emirler?projeId=${pa}`)).durum, 403);
   });
 
+  // 3855: malzeme sayfasının Üretim sekmesi ürünün emirlerini aynı uçtan, kart no süzgeciyle okur; kapsam süzgeçle birlikte işler.
+  test('adımlı liste malzemeNo ile yalnız o ürünün emirlerini verir; kapsam korunur, yetkisiz okuyamaz', async () => {
+    const mk = { tur: 'makine' as const, id: await makineKur(await istasyonKur()) };
+    const baskaUrun = await kartKur('mamul');
+    const [{ uretimEmriId: acik }, { uretimEmriId: biten }, { uretimEmriId: baska }] = [await ac([adim(1, mk)]), await ac([adim(1, mk)]), await ac([adim(1, mk)])];
+    await o().sahip.sorgu("UPDATE uretim_emri SET durum = 'bitti', baslama = now(), bitis = now(), saglam_adet = 10 WHERE id = $1", [biten]);
+    await o().sahip.sorgu('UPDATE uretim_emri SET malzeme_no = $2 WHERE id = $1', [baska, baskaUrun]);
+    const idler = async (yol: string) => {
+      const c = await istek<AdimliListeCevabi>('planlama_proje', 'GET', yol);
+      assert.equal(c.durum, 200, JSON.stringify(c.govde));
+      return c.govde.emirler.map((e) => e.id);
+    };
+    const acikIdler = await idler(`/adimli-emirler?malzemeNo=${urunNo}`);
+    assert.ok(acikIdler.includes(acik));
+    assert.ok(!acikIdler.includes(biten), 'varsayılan kapsam açık emirlerdir');
+    assert.ok(!acikIdler.includes(baska), 'başka ürünün emri gelmez');
+    const hepsi = await idler(`/adimli-emirler?malzemeNo=${urunNo}&kapsam=hepsi`);
+    assert.ok(hepsi.includes(acik) && hepsi.includes(biten) && !hepsi.includes(baska));
+    assert.deepEqual(await idler(`/adimli-emirler?malzemeNo=${baskaUrun}&kapsam=hepsi`), [baska]);
+    assert.equal((await istek('planlama_proje', 'GET', '/adimli-emirler?malzemeNo=0')).durum, 400);
+    assert.equal((await istek('operator', 'GET', `/adimli-emirler?malzemeNo=${urunNo}`)).durum, 403);
+  });
+
   test('adımlı liste: varsayılan açık emirler; bitenler ayrı, sayfalı ve süzgeçli (kart #1323)', async () => {
     const mk = { tur: 'makine' as const, id: await makineKur(await istasyonKur()) };
     const [{ uretimEmriId: acik }, { uretimEmriId: biten }, { uretimEmriId: iptal }] = [await ac([adim(1, mk)]), await ac([adim(1, mk)]), await ac([adim(1, mk)])];

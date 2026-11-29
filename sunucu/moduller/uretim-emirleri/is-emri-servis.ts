@@ -601,11 +601,11 @@ function ozet(e: UstEmirSatiri, kendi: readonly IsEmriSatiri[], ad: Adlar, altEm
 }
 
 export async function adimliListe(
-  db: Db, arsiv: boolean, projeId: number | null = null, hepsi = true,
+  db: Db, arsiv: boolean, projeId: number | null = null, hepsi = true, malzemeNo: number | null = null,
 ): Promise<{ emirler: AdimliEmirOzeti[] }> {
   // Deneme işaretli emir listede görünmez (3395 madde 2).
   const gizli = new Set(await denemeIsaretliKimlikler(db, 'uretim_emri'));
-  return { emirler: await ozetle(db, (await s.ustEmirler(db, arsiv, projeId, hepsi)).filter((e) => !gizli.has(e.id))) };
+  return { emirler: await ozetle(db, (await s.ustEmirler(db, arsiv, projeId, hepsi, malzemeNo)).filter((e) => !gizli.has(e.id))) };
 }
 
 // Gecikmenin günü tesis saatine göredir.
