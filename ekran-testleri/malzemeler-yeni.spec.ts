@@ -163,14 +163,13 @@ test.describe('M2 katalog', () => {
   test('fareyle eski yoğunluk: satır <= 64 px, süzgeç satırı <= 30 px, ad kalın, kod soluk', async ({ page, ac }, bilgi) => {
     test.skip(bilgi.project.name !== 'g1280', 'fare ölçüsü masaüstünde sınanır');
     await ac('/malzemeler');
-    // 3275: 1440 altında süzgeç kutusu kapalı açılır; süzgeç satırı ölçüsü için açılır.
-    const kutu = page.locator('details.tc-mk-yan');
-    if (!(await kutu.evaluate((d) => (d as HTMLDetailsElement).open))) await kutu.locator('summary').click();
+    // 3840 a: süzgeç satırı Tür düğmesinin açtığı panelde ölçülür.
+    await page.getByRole('group', { name: 'Süzgeçler' }).getByRole('button', { name: /^Tür/ }).click();
     const satir = page.locator('.tc-mk-ana .tc-tablo tbody tr[data-satir]').first();
     await expect(satir).toBeVisible();
     const olcu = await page.evaluate(() => {
       const tr = document.querySelector('.tc-mk-ana .tc-tablo tbody tr[data-satir]');
-      const isaret = document.querySelector('.tc-mk-yan .tc-isaret');
+      const isaret = document.querySelector('.tc-mk-suz-panel .tc-isaret');
       const ad = document.querySelector('.tc-mk-ad');
       const kod = document.querySelector('.tc-mk-ana .tc-tablo .tc-tk-metin');
       const rozet = document.querySelector('.tc-mk-ana .tc-tablo .tc-tk-ad');
@@ -208,9 +207,9 @@ test.describe('M2 katalog', () => {
 
   test('süzgeç seçilince liste daralır ve aktif süzgeç çipi çıkar', async ({ page, ac }) => {
     await ac('/malzemeler');
-    const kutu = page.locator('details', { has: page.locator('summary', { hasText: /^Süzgeçler/ }) });
-    if (!(await kutu.evaluate((d) => (d as HTMLDetailsElement).open))) await kutu.locator('summary').click();
-    const tur = page.getByRole('group', { name: /Tür/ });
+    // 3840 a: masaüstünde Tür düğmesi, telefonda tek "Süzgeçler" düğmesi aynı paneli açar.
+    await page.getByRole('group', { name: 'Süzgeçler' }).getByRole('button', { name: /^(Tür|Süzgeçler)/ }).click();
+    const tur = page.getByRole('dialog', { name: /süzgeci$/ }).getByRole('group', { name: /Tür/ });
     await tur.getByRole('checkbox', { name: /Hizmet/ }).check();
     await expect(page.getByRole('button', { name: /Hizmet.*kaldır/ })).toBeVisible();
     await expect(page.getByText('ORNEK Yuvarlak çubuk Ø50')).toHaveCount(0);

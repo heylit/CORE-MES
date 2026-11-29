@@ -68,18 +68,34 @@ describe('M2 Katalog: liste ve arama', () => {
     expect(screen.getAllByText('2 kart').length).toBeGreaterThan(0);
   });
 
-  test('eski düzen: katlanır süzgeç kutusu, üst baştaki birim düğmesi listeyi çevirir; liste 50 satırlık sayfalarla (465/3)', async () => {
+  test('süzgeçler üstte düğme (3840 a), üst baştaki birim düğmesi listeyi çevirir; liste 50 satırlık sayfalarla (465/3)', async () => {
     kur(YONETICI, kartlar(...Array.from({ length: 55 }, (_, i) => satir(`m${String(i)}`, i + 1, ornekKayit(`m${String(i)}`, `HM-T-${String(i)}`, `Çubuk ${String(i)}`)))));
     yeniEkranAc(KOK);
     expect(await screen.findAllByText(/^HM-T-\d+$/)).toHaveLength(50);
-    const kutu = screen.getByText('Süzgeçler').closest('details') as HTMLDetailsElement;
-    expect(kutu.open).toBe(true);
+    expect(screen.getByRole('group', { name: 'Süzgeçler' })).toBeTruthy();
+    expect(screen.queryByRole('dialog', { name: /süzgeci$/ })).toBeNull();
     expect(screen.getByRole('heading', { level: 1, name: 'Malzeme Kataloğu' })).toBeTruthy();
     const imp = screen.getByRole('button', { name: 'in, lb' });
     fireEvent.click(imp);
     expect(imp.getAttribute('aria-pressed')).toBe('true');
     expect(screen.getAllByText(/ lb$/).length).toBeGreaterThan(0);
     fireEvent.click(screen.getByRole('button', { name: 'mm, kg' }));
+  });
+
+  test('3840 a: Tür düğmesi paneli açar, seçim anında listeyi daraltır, çip çıkar; Esc paneli kapatır, sayı düğmede kalır', async () => {
+    kur(YONETICI);
+    yeniEkranAc(KOK);
+    await screen.findByText('HM-MET-C45-0001');
+    const grup = screen.getByRole('group', { name: 'Süzgeçler' });
+    fireEvent.click(within(grup).getByRole('button', { name: /^Tür/ }));
+    const panel = screen.getByRole('dialog', { name: 'Tür süzgeci' });
+    fireEvent.click(within(panel).getByRole('checkbox', { name: /Sarf/ }));
+    await waitFor(() => expect(screen.queryByText('HM-MET-C45-0001')).toBeNull());
+    expect(screen.getByText('SF-GEN-00001')).toBeTruthy();
+    expect(screen.getByRole('button', { name: /Sarf.*kaldır/ })).toBeTruthy();
+    fireEvent.keyDown(panel, { key: 'Escape' });
+    expect(screen.queryByRole('dialog', { name: 'Tür süzgeci' })).toBeNull();
+    expect(within(grup).getByRole('button', { name: /^Tür.*1 seçili/ })).toBeTruthy();
   });
 
   test('arama kod, ad ve tedarikçide arar; eşleşme yoksa ileti çıkar', async () => {

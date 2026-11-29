@@ -31,7 +31,8 @@ import { kimlikOf } from './liste.ts';
 import { useKatalogLogoAramasi } from './LogoAramasi.tsx';
 import { OnayRozeti, type OnayIslemi, type TalepIslemi } from './paneller.tsx';
 import { QrPenceresi, SahaGorunumu } from './Saha.tsx';
-import { AktifSuzgecler, Suzgecler } from './Suzgecler.tsx';
+import { AktifSuzgecler } from './Suzgecler.tsx';
+import { UstSuzgecler } from './UstSuzgecler.tsx';
 import {
   formMetni, GRUPLAMALAR, grupSayilari, grupYolu, gruplamaMi, kaliteMetni, kategoriAdi, KATEGORISIZ, tabloSirasi, turAdi, turKisa, turOf,
 } from './kategori.ts';
@@ -47,9 +48,6 @@ type AcikPencere =
 
 // 465/3: liste 50 satırlık sayfalarla kalır (eski ekranda tek liste).
 const SAYFA_BOYU = 50;
-// Süzgeç kutusu bu genişliğin altında kapalı açılır (prototip 980). 3275: tablo sütunları 1440 altında kutu açıkken sığmaz;
-// kutu kapalıyken liste tam genişliktir.
-const DAR_EKRAN = '(max-width: 1439px)';
 // Bu genişliğin altında tablo kartlara döner (ortak Tablo uyarlanır); üstünde yatay kayar, Malzeme sütunu yerinde kalır.
 const TELEFON = '(max-width: 719px)';
 
@@ -202,7 +200,6 @@ export function Katalog({ ortam, yetki, git }: EkranOzellikleri) {
   const [adres, adresYaz] = useSearchParams();
   const [ara, araYaz] = useState('');
   const [sec, secYaz] = useState<FiltreSecimi>({});
-  const [suzgecAcik, suzgecAcikYaz] = useState(() => !(window.matchMedia?.(DAR_EKRAN).matches ?? false));
   const [secili, seciliYaz] = useState<ReadonlySet<string>>(new Set());
   const [sayfa, sayfaYaz] = useState(1);
   const [pencere, pencereYaz] = useState<AcikPencere | null>(null);
@@ -327,7 +324,6 @@ export function Katalog({ ortam, yetki, git }: EkranOzellikleri) {
   const gorunenKayitlar = liste.map((k) => k.kayit);
   const onaylanabilir = topluOnaylanabilir(secili, kartlar, b).length;
   const bosKatalog = kartlar.length === 0;
-  const suzgecSayisi = K.filtreEtiketleri(sec, b).length;
 
   const pencereler = (() => {
     if (!pencere) return null;
@@ -396,11 +392,8 @@ export function Katalog({ ortam, yetki, git }: EkranOzellikleri) {
         </DurumKutusu>
       ) : (
         <div className="tc-mk-duzen">
-          <details className="tc-mk-yan" open={suzgecAcik} onToggle={(o) => suzgecAcikYaz(o.currentTarget.open)}>
-            <summary>Süzgeçler{suzgecSayisi ? ` (${suzgecSayisi})` : ''}</summary>
-            {suzgecAcik && <aside aria-label="Süzgeçler"><Suzgecler liste={metinTabani} sec={sec} degistir={secYaz} b={b} /></aside>}
-          </details>
           <div className="tc-mk-ana">
+            <UstSuzgecler liste={metinTabani} sec={sec} degistir={secYaz} b={b} />
             <AktifSuzgecler sec={sec} adet={liste.length} degistir={secYaz} b={b} />
             {secili.size > 0 && (
               <div className="tc-mk-secim" role="region" aria-label="Seçili kartlar">
