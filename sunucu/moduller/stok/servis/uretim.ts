@@ -31,7 +31,7 @@ import * as sorgular from '../sorgular.ts';
 import type { BakiyeHam, IstekHam, TeslimHam } from '../sorgular.ts';
 import { adimParcasi } from './dis-akis.ts';
 import { uretimGirisi } from './giris.ts';
-import { belgeNo, uretimPartisi, korumali, bakiyeDegistir, siraliKilitle, kilitliEksik, hareket, teslimYaz, sktBugun } from './ortak.ts';
+import { belgeNo, uretimPartisi, korumali, bakiyeDegistir, siraliKilitle, kilitliEksik, kilitliOlan, hareket, teslimYaz, sktBugun } from './ortak.ts';
 import { kartAdedi, refakatPartileriCevir, refakatKartlariniBirlestir } from './refakat.ts';
 import {
   kalaniAc, depodakiMiktar, kapsamOku, kapsamdakiIstasyonlar, istasyonKonumuBul, yerCoz, istasyonKodlari, teslimOku, istenebilirKart, banaGelen, serbestDenetle, kisiKoduCoz, birakmaItirazSuresi,
@@ -1116,14 +1116,16 @@ export async function uretimSayimiYansit(db: Db, g: UretimSayimiYansimasi): Prom
     if (fark > 0n) {
       const plan = sayimArtisPlani(fark, statuId, bakiyeler, kalite);
       for (const d of plan.donusumler) await statuCevir(db, g.kisiId, { malzemeId, konumId, ...d, aciklama, uretimEmriId: g.uretimEmriId });
-      if (plan.giris > 0n) {
+      // 3871 a: girdisiz rotada son adım önce emrin dönen parçasından düşer (fason dönüşü kabulde); yalnız kalanı yeni giriştir.
+      const giris = plan.giris - (plan.giris > 0n ? await donenParcayiAl(db, g.kisiId, { malzemeId, konumId, uretimEmriId: g.uretimEmriId, statuId, kalite, miktar: plan.giris, aciklama }) : 0n);
+      if (giris > 0n) {
         const partiId = await uretimPartisi(db, { malzemeId, uretimEmriId: g.uretimEmriId, refakatPartisiId: kart.id, kisiId: g.kisiId });
-        const miktar = bindenMetin(plan.giris);
+        const miktar = bindenMetin(giris);
         await sorgular.hareketYaz(db, hareket({
           tur: 'giris', malzemeId, miktar, kisiId: g.kisiId, partiId, partiSecimi: 'giris', hedefKonumId: konumId, hedefStatuId: statuId,
           hedefKaliteDurumu: kalite, girisKaynagi: 'uretim', uretimEmriId: g.uretimEmriId, aciklama,
         }));
-        await bakiyeDegistir(db, { malzemeId, konumId, partiId, statuId, kaliteDurumu: kalite, fark: plan.giris });
+        await bakiyeDegistir(db, { malzemeId, konumId, partiId, statuId, kaliteDurumu: kalite, fark: giris });
       }
       return;
     }
@@ -1753,6 +1755,37 @@ export async function emirBirlestiYansit(db: Db, olay: { uretimEmriId: number; h
   }
 }
 
+
+// 3871 a: girdisiz rotanın son adım sayımı, kabuldeki emir parçasını (fason dönüşü) istasyona alır ve adımın statüsüne, sayımın kalite
+// durumuna (daha kötüsü korunur) çevirir; alınan döner. Parça zaten fiziksel olarak vardır, yeniden girilirse emrin stoğu iki kez sayılır.
+async function donenParcayiAl(db: Db, kisiId: number, d: {
+  malzemeId: number; konumId: number; uretimEmriId: number; statuId: number | null; kalite: KaliteDurumu; miktar: bigint; aciklama: string;
+}): Promise<bigint> {
+  let kalan = d.miktar;
+  for (const b of await sorgular.kabuldekiEmirBakiyeleri(db, d.malzemeId, d.uretimEmriId)) {
+    if (kalan === 0n) break;
+    const serbestMiktar = binde(b.miktar) - binde(b.ayrilan);
+    if (serbestMiktar <= 0n) continue;
+    const anahtar = { malzemeId: d.malzemeId, partiId: b.partiId, statuId: b.statuId, kaliteDurumu: b.kaliteDurumu };
+    await siraliKilitle(db, { ...anahtar, konumId: b.konumId }, { ...anahtar, konumId: d.konumId });
+    const alinan = await kilitliOlan(db, { ...anahtar, konumId: b.konumId }, b.miktar, serbestMiktar < kalan ? serbestMiktar : kalan);
+    if (alinan <= 0n) continue;
+    await sorgular.hareketYaz(db, hareket({
+      tur: 'transfer', malzemeId: d.malzemeId, miktar: bindenMetin(alinan), kisiId, partiId: b.partiId, partiSecimi: 'kisi', kaynakKonumId: b.konumId, hedefKonumId: d.konumId,
+      kaynakStatuId: b.statuId, hedefStatuId: b.statuId, kaynakKaliteDurumu: b.kaliteDurumu, hedefKaliteDurumu: b.kaliteDurumu, uretimEmriId: d.uretimEmriId, aciklama: d.aciklama,
+    }));
+    await bakiyeDegistir(db, { ...anahtar, konumId: b.konumId, fark: -alinan });
+    await bakiyeDegistir(db, { ...anahtar, konumId: d.konumId, fark: alinan, ilkGiris: new Date().toISOString() });
+    const hedefKalite = enKotuKalite(d.kalite, b.kaliteDurumu);
+    if (b.statuId !== d.statuId || hedefKalite !== b.kaliteDurumu) {
+      await statuCevir(db, kisiId, {
+        malzemeId: d.malzemeId, konumId: d.konumId, partiId: b.partiId, kaynakStatuId: b.statuId, hedefStatuId: d.statuId, kaynakKalite: b.kaliteDurumu, hedefKalite, miktar: alinan, aciklama: d.aciklama, uretimEmriId: d.uretimEmriId,
+      });
+    }
+    kalan -= alinan;
+  }
+  return d.miktar - kalan;
+}
 
 // Aynı konumda statü dönüşümü (statuDegistir'in transaction içi hâli; konum ve miktar çağıranda denetlenmiştir).
 async function statuCevir(db: Db, kisiId: number, d: {
