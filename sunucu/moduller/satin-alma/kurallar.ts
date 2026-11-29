@@ -1487,13 +1487,13 @@ export function fasonGidisi(g: { planGidis: string | null; gerekenTarih: string 
   return { gidis: t.toISOString().slice(0, 10), kaynak: 'hesap' };
 }
 
-// 898 a: fason ön talep. Bitmemiş fason iş emirlerinden siparişe ya da açık talebe bağlanmamış, yoksayılmamış ve henüz firmaya gönderilmemiş
-// olanlar (gönderilmişse iş başlamıştır, ön talep geç kalmıştır). En erken gereken üstte; tarihsiz sonda.
+// 898 a: fason ön talep. Bitmemiş fason iş emirlerinden siparişe ya da açık talebe bağlanmamış ve yoksayılmamış olanlar. 3918 b: firmaya
+// siparişsiz gönderilen adım da siparişe bağlanana kadar kalır; yoksa sipariş adıma bağlanamaz, dönüş mal kabulde eşleşmez. En erken gereken üstte; tarihsiz sonda.
 export function fasonOnTalepAdaylari(
   adaylar: readonly FasonIsEmri[], bagli: ReadonlySet<number>, yoksayilan: ReadonlySet<number>,
 ): FasonIsEmri[] {
   return adaylar
-    .filter((x) => !bagli.has(x.isEmriId) && !yoksayilan.has(x.isEmriId) && (x.gonderilen ?? 0) === 0)
+    .filter((x) => !bagli.has(x.isEmriId) && !yoksayilan.has(x.isEmriId))
     .sort((a, b) => (a.teslim ?? '9999').localeCompare(b.teslim ?? '9999') || a.emirNo.localeCompare(b.emirNo) || a.opNo - b.opNo);
 }
 // 898 a, Dal 2: plan ön talebi. Planın stokla karşılanamayan eksiğinden açık siparişin kalanı ve sipariş verilmemiş açık talep (kartın stok

@@ -112,13 +112,13 @@ describe('satin-alma fason ön talep (898 a, gerçek PostgreSQL)', () => {
   });
   after(async () => { await ortam?.kaldir(); });
 
-  test('talep açabilen açık, gönderilmemiş fason adımları görür; satın almayı yalnız okuyan ve oturumsuz göremez', async () => {
+  test('talep açabilen açık, bağsız fason adımları görür (3918 b: siparişsiz gönderilmiş dahil); satın almayı yalnız okuyan ve oturumsuz göremez', async () => {
     const l = await onTalepler();
     const ilk = l.onTalepler.find((x) => x.isEmriId === acik);
     assert.deepEqual(ilk && [ilk.kaynak, ilk.uretimEmriId, ilk.opNo, ilk.adim, ilk.miktar, ilk.birim, ilk.gerekenTarih, ilk.terminGun, ilk.firmaAdi, ilk.parca?.kod],
       ['fason', acikEmir, 30, 'Deneme fason', 12, 'adet', '2026-11-03', 4, 'Deneme Fason A', 'HM-SAT-00001']);
-    assert.equal(l.onTalepler.some((x) => x.isEmriId === gonderilmis), false, 'firmaya gönderilmiş adım ön talep değildir');
-    assert.equal(l.onTalepler.filter((x) => x.gerekenTarih === null).length, 1, 'iptal ve taslak emrin adımı gelmez; teslimsiz emir sonda');
+    assert.equal(l.onTalepler.some((x) => x.isEmriId === gonderilmis), true, '3918 b: siparişsiz gönderilmiş adım siparişe bağlanana kadar ön talepte kalır');
+    assert.equal(l.onTalepler.filter((x) => x.gerekenTarih === null).length, 2, 'iptal ve taslak emrin adımı gelmez; teslimsiz emirler (gönderilmiş ve öteki) sonda');
     assert.equal(l.onTalepler.at(-1)?.gerekenTarih, null);
     assert.equal(l.onTalepler.some((x) => x.gerekenTarih === '2026-10-01'), false);
     assert.deepEqual(l.yoksayilanlar, []);
@@ -165,6 +165,14 @@ describe('satin-alma fason ön talep (898 a, gerçek PostgreSQL)', () => {
     assert.deepEqual(bulunan && [bulunan.kaynak, bulunan.kalemler[0]!.uygulanan], ['fason', 'HM-SAT-00001 · Deneme mil']);
     await ortam!.sahip.sorgu("UPDATE satin_alma_talep SET durum = 'iptal', iptal_nedeni = 'Deneme' WHERE id = $1", [t.id]);
     assert.equal((await onTalepler()).onTalepler.some((x) => x.isEmriId === acik), true, 'iptal talebin bağı ön talebi tutmaz');
+  });
+
+  test('3918 b: siparişsiz gönderilmiş fason adımına talep bağlanır, adım ön talepten düşer', async () => {
+    const { isEmriId, emirId } = await fasonIsEmri({ gonderilen: 2 });
+    assert.equal((await onTalepler()).onTalepler.some((x) => x.isEmriId === isEmriId), true);
+    const r = await istek(cerezTalep, 'POST', '/satin-alma-talepleri/hizli-ac', hizmetTalebi([fasonKalemi({ isEmriId })], emirId));
+    assert.equal(r.statusCode, 200, r.body);
+    assert.equal((await onTalepler()).onTalepler.some((x) => x.isEmriId === isEmriId), false, 'talebe bağlanan adım ön talepten düşer');
   });
 
   test('bağlar yalnız hizmette; uygulanan kart var olmalı; bağsız elle talep "elle" kalır', async () => {
