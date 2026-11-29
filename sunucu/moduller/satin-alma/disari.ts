@@ -135,6 +135,9 @@ export const emirKartKullanimiCozucusu = (cozucu: servis.EmirKartKullanimiCozucu
 export { tuketimSerisiCozucusuKaydet as tuketimSerisiCozucusu } from './analiz.ts';
 // E-13, 236 a: Kalite Merkezi'nin tedarikçi onay durumu, firma kimliğiyle (kablolama kalite-merkezi/disari tedarikciOnayDurumlari ile bağlar).
 export const kaliteDurumuCozucusu = (cozucu: servis.KaliteDurumuCozucusu): void => servis.kaliteDurumuCozucusuKaydet(cozucu);
+// 3876: teslim sekmesinin Kalite sütunu için mal kabul satırının GKK kararı (kablolama kalite-merkezi/disari girisOzetleri ile bağlar).
+export const gkkKarariCozucusu = (cozucu: servis.GkkKarariCozucusu | null): void => servis.gkkKarariCozucusuKaydet(cozucu);
+export type { GkkKarariCozucusu } from './servis.ts';
 // 3279 a: onaylı tedarikçi listesinin Kalite parçası (kablolama kalite-merkezi/disari onayliListe ile bağlar).
 export const onayliListeCozucusu = (cozucu: servis.OnayliListeCozucusu): void => servis.onayliListeCozucusuKaydet(cozucu);
 // 2424: dış operasyonlarda planlanan gidiş canlı plandan (plan satın almayı okuduğu için bağ kablolamada).

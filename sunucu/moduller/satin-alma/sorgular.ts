@@ -1166,6 +1166,15 @@ export function teslimHedefiKilitle(db: Db, siparisSatirId: number): Promise<{ t
     [siparisSatirId],
   );
 }
+// 3876: sipariş satırlarının net teslimi sıfır olmayan mal kabul satırları (geri alınan kabul düşer).
+export function siparisSatiriMalKabulleri(db: Db, siparisSatirIdleri: readonly number[]): Promise<{ siparisSatiriId: number; malKabulSatirId: number }[]> {
+  return db.sorgu<{ siparisSatiriId: number; malKabulSatirId: number }>(
+    `SELECT siparis_satiri_id AS "siparisSatiriId", mal_kabul_satiri_id::int AS "malKabulSatirId" FROM satin_alma_teslim
+      WHERE siparis_satiri_id = ANY($1::int[]) GROUP BY siparis_satiri_id, mal_kabul_satiri_id HAVING sum(miktar) <> 0
+      ORDER BY siparis_satiri_id, mal_kabul_satiri_id`,
+    [siparisSatirIdleri],
+  );
+}
 // Mal kabul satırı başına, sipariş satırına göre net teslim (sıfır olanlar düşer); stokNet stok birimindedir (3332-2).
 export function malKabulNetleri(db: Db, malKabulSatirId: number): Promise<{ siparisSatiriId: number; net: string; stokNet: string }[]> {
   return db.sorgu<{ siparisSatiriId: number; net: string; stokNet: string }>(

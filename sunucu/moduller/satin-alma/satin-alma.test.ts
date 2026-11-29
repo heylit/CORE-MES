@@ -1713,6 +1713,38 @@ describe('satin-alma sürüm 6 (gerçek PostgreSQL)', () => {
     assert.deepEqual(kisiler, [{ k: kisi.depo }]);
   });
 
+  test('3876 SAT-38: Kalite sütunu teslimin mal kabul satırlarının GKK kararından türer; kararsız satır sayılmaz, bağ yoksa boş', async () => {
+    const { s, a, b } = await bolunmusSiparis();
+    const satirA = siparisi(s, a).satirlar[0]!.id, satirB = siparisi(s, b).satirlar[0]!.id;
+    await teslimEt(satirA, '3', 8861);
+    await teslimEt(satirA, '1', 8862);
+    await teslimEt(satirB, '10', 8863);
+    await teslimEt(satirB, '1', 8864);
+    await geriAl(8864);
+    const kararlar = new Map<number, { karar: 'kabul' | 'sartli_kabul' | 'red' | null; hataliMiktar: string | null }>([[8861, { karar: 'kabul', hataliMiktar: '1.000' }], [8862, { karar: null, hataliMiktar: '1.000' }], [8863, { karar: 'red', hataliMiktar: '10.000' }], [8864, { karar: 'kabul', hataliMiktar: '0.000' }]]);
+    const istenen: number[][] = [];
+    const kalite = async () => {
+      const t = await acilistaki(s.id);
+      return [siparisi(t, a).kalite, siparisi(t, b).kalite];
+    };
+    assert.deepEqual(await kalite(), [null, null], 'bağ yokken boş');
+    servis.gkkKarariCozucusuKaydet(async (_db, idler) => { istenen.push([...idler].sort()); return new Map([...kararlar].filter(([id]) => idler.includes(id))); });
+    try {
+      // Geri alınan kabul (8864) sorulmaz; kararı verilmemiş 8862 sayılmaz: A sorunsuz, B ret.
+      assert.deepEqual(await kalite(), ['sorunsuz', 'red_iade']);
+      assert.equal(istenen.some((l) => l.includes(8864)), false);
+      // 3876: hatalısız GKK'nın kararı yoktur; kabul sayılır.
+      kararlar.set(8862, { karar: null, hataliMiktar: '0.000' });
+      assert.deepEqual((await kalite())[0], 'sorunsuz');
+      kararlar.set(8862, { karar: 'red', hataliMiktar: '1.000' });
+      assert.deepEqual(await kalite(), ['kismi_sorun', 'red_iade']);
+      kararlar.set(8863, { karar: 'sartli_kabul', hataliMiktar: '10.000' });
+      assert.deepEqual((await kalite())[1], 'kismi_sorun');
+    } finally {
+      servis.gkkKarariCozucusuKaydet(null);
+    }
+  });
+
   test('SH1 TS1: kalanı aşan teslim reddedilmez, sipariş satırında fazla teslim görünür; geri alma ters kayıt ekler, fazla kalkar', async () => {
     const { s, a } = await bolunmusSiparis();
     const satirA = siparisi(s, a).satirlar[0]!.id;
