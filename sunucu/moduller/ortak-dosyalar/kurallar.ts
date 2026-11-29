@@ -180,6 +180,7 @@ export const KAYIT_ILETILERI = {
 export const KOK_ADI = 'Müşteriler';
 export const FIRMASIZ_PROJELER_ADI = 'Firmasız projeler';
 export const SIPARISSIZ_PROJELER_ADI = 'Siparişsiz projeler';
+export const SATIS_RFQ_ADI = 'Satış RFQ';
 
 // Kullanıcı kararı 2067-5 a: "Müşteriler" kökünün rol düzeyleri; alt klasörler miras alır (ADR 0030, 4). Listede olmayan rol `yok`tur,
 // yönetici her klasörde `yonetir`dir. Kök açılırken bir kez yazılır; sonra Yetkiler sekmesinden değişir.
@@ -191,17 +192,20 @@ export const KOK_DUZEYLERI: Readonly<Record<string, VerilenDuzey>> = {
 
 export interface FirmaBilgisi { id: number; kod: string | null; ad: string }
 export interface SiparisBilgisi { id: number; no: string; musteriSiparisNo: string | null; iptal: boolean }
+export interface RfqBilgisi { id: number; no: string; konu: string; iptal: boolean }
 export interface ProjeBilgisi { id: number; kod: string; ad: string }
 
 // Klasörü açılacak kaydın üst zinciri; adlar kaydın kendisinden gelir (kaynak modül olayla verir).
 export type KayitZinciri =
   | { tur: 'firma'; firma: FirmaBilgisi }
   | { tur: 'siparis'; firma: FirmaBilgisi; siparis: SiparisBilgisi }
-  | { tur: 'proje'; firma: FirmaBilgisi | null; siparis: SiparisBilgisi | null; proje: ProjeBilgisi };
+  | { tur: 'proje'; firma: FirmaBilgisi | null; siparis: SiparisBilgisi | null; proje: ProjeBilgisi }
+  | { tur: 'rfq'; firma: FirmaBilgisi; rfq: RfqBilgisi };
 
 export const zincirKaynagi = (z: KayitZinciri): { tur: KayitZinciri['tur']; id: number } => {
   if (z.tur === 'firma') return { tur: 'firma', id: z.firma.id };
   if (z.tur === 'siparis') return { tur: 'siparis', id: z.siparis.id };
+  if (z.tur === 'rfq') return { tur: 'rfq', id: z.rfq.id };
   return { tur: 'proje', id: z.proje.id };
 };
 
@@ -223,6 +227,8 @@ export const siparisKlasorAdi = (s: SiparisBilgisi): string =>
   sistemAdi(s.musteriSiparisNo?.trim() ? `${s.no} (${s.musteriSiparisNo.trim()})` : s.no, `S-${s.id}`);
 // KK-4: proje klasörü "<kod> <ad>".
 export const projeKlasorAdi = (p: ProjeBilgisi): string => sistemAdi(`${p.kod} ${p.ad}`, p.kod.trim() || `P-${p.id}`);
+// 3829: RFQ klasörü "<RFQ no> · <konu>"; numara tekil olduğundan kardeş adı çakışmaz.
+export const rfqKlasorAdi = (r: RfqBilgisi): string => sistemAdi(r.konu.trim() ? `${r.no} · ${r.konu}` : r.no, `RFQ-${r.id}`);
 
 // KK-5: yükleme adı önerisi "<no>_<alt klasör>_r1.<uzantı>". Önerinin öneki en yakın sipariş ya da proje klasörünün ilk sözcüğüdür
 // (sipariş no, proje kodu); alt klasör adı boşluksuz yazılır. Zorunlu değildir (Kurgu 6).

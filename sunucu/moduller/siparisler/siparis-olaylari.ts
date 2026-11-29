@@ -57,5 +57,12 @@ export const siparisDegistiBildir = degisti.bildir;
 // 3427-4 a: onaylı sipariş yeni sürümle düzenlendi (SIP-40). Termin değişmiş olabilir: bağlı proje bitişi ve başlamamış emir teslimi
 // onaydaki dinleyicilerle kayar. Olay sürümle aynı işlemde verilir.
 const revizeEdildi = olay<SiparisDurumOlayi>();
+
+// 3829 dilim 2b: RFQ açıldı, düzenlendi ya da iptal edildi; Ortak Dosyalar RFQ'nun belge klasörünü açar, adını ve arşivini eşitler.
+// Olay yazmayla aynı işlemde verilir; dinleyici güncel kaydı kendisi okur.
+export interface RfqOlayi { rfqId: number; kullanici: Kullanici }
+const rfqDegisti = olay<RfqOlayi>();
+export const rfqDegistiDinle = rfqDegisti.dinle;
+export const rfqDegistiBildir = rfqDegisti.bildir;
 export const siparisRevizeEdildiDinle = revizeEdildi.dinle;
 export const siparisRevizeEdildiBildir = revizeEdildi.bildir;

@@ -10,7 +10,8 @@ import { firmaKoduSecimi, numaraAl } from '../ayarlar/disari.ts';
 import { kisiAdlari } from '../kisiler/disari.ts';
 import { malzemeOzetleri, satisBirimleri } from '../malzemeler/disari.ts';
 import { firmaAdlari } from '../musteri-tedarikci/disari.ts';
-import { BIRIM_LISTEDE_YOK, FIRMA_YOK, NUMARA_UZUN, RFQ_YOK, aramaKalibi, rfqDuzenlemeReddi, rfqIptalReddi } from './kurallar.ts';
+import { BIRIM_LISTEDE_YOK, FIRMA_YOK, NUMARA_UZUN, RFQ_YOK, aramaKalibi, rfqDuzenlemeReddi, rfqIptalReddi, rfqMusteriReddi } from './kurallar.ts';
+import { rfqDegistiBildir } from './siparis-olaylari.ts';
 import * as sorgular from './sorgular.ts';
 import type { RfqAlanlari, RfqSatiri } from './sorgular.ts';
 import { firmayiDenetle, kartlariDenetle } from './teklif-servis.ts';
@@ -40,6 +41,12 @@ export async function rfqListesi(db: Db, sorgu: RfqListesiSuzgeci): Promise<Sayf
     say: () => sorgular.rfqSay(db, suzgec),
     satirlar: async (dilim) => cevir(db, await sorgular.rfqSatirlari(db, suzgec, sorgu, dilim)),
   });
+}
+
+// 3829 dilim 2b: belge klasörünün adı ve arşivi için kaydın özeti (Ortak Dosyalar kablolamada okur); kayıt yoksa null.
+export async function rfqKlasorOzeti(db: Db, id: number): Promise<{ id: number; no: string; konu: string; firmaId: number; iptal: boolean } | null> {
+  const s = await sorgular.rfqGetir(db, id);
+  return s === null ? null : { id: s.id, no: s.no, konu: s.konu, firmaId: s.firma_id, iptal: s.durum === 'iptal' };
 }
 
 export async function rfqAyrintisi(db: Db, id: number): Promise<RfqAyrintisi> {
@@ -81,6 +88,7 @@ export async function rfqEkle(db: Db, kullanici: Kullanici, g: RfqEkleVerisi): P
   const no = await numaraAl(db, 'siparisler.rfq-no', { alanlar: { FIRMA: firmaKodu }, varMi: (n) => sorgular.rfqNoVarMi(db, n) });
   const id = await kisitKorumali(KISITLAR, () => sorgular.rfqEkle(db, no, { ...alanlar(g), firmaKodu }, kullanici.id));
   await kisitKorumali(KISITLAR, () => sorgular.rfqKalemleriniYaz(db, id, kalemler));
+  await rfqDegistiBildir(db, { rfqId: id, kullanici });
   return rfqAyrintisi(db, id);
 }
 
@@ -97,10 +105,13 @@ export async function rfqGuncelle(db: Db, kullanici: Kullanici, id: number, g: R
   const mevcut = await kilitle(db, id);
   const ret = rfqDuzenlemeReddi(mevcut.durum);
   if (ret !== null) throw gecersiz(ret);
+  const musteriRet = rfqMusteriReddi(mevcut.firma_id, g.firmaId);
+  if (musteriRet !== null) throw dogrulama(musteriRet, 'firmaId');
   await firmayiDenetle(db, g.firmaId, mevcut.firma_id);
   const kalemler = await kalemleriHazirla(db, g.kalemler);
   await surumluYaz(db, id, () => sorgular.rfqGuncelle(db, id, alanlar(g), g.surum, kullanici.id));
   await kisitKorumali(KISITLAR, () => sorgular.rfqKalemleriniYaz(db, id, kalemler));
+  await rfqDegistiBildir(db, { rfqId: id, kullanici });
   return rfqAyrintisi(db, id);
 }
 
@@ -109,5 +120,6 @@ export async function rfqIptal(db: Db, kullanici: Kullanici, id: number, g: RfqI
   const ret = rfqIptalReddi(mevcut.durum);
   if (ret !== null) throw gecersiz(ret);
   await surumluYaz(db, id, () => sorgular.rfqIptalEt(db, id, g.neden, g.surum, kullanici.id));
+  await rfqDegistiBildir(db, { rfqId: id, kullanici });
   return rfqAyrintisi(db, id);
 }

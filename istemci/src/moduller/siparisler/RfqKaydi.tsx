@@ -3,7 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import type { RfqAyrintisi, RfqEkleGovdesi } from '#paylasilan/sozlesme/siparisler-rfq.ts';
 import type { BirimSecenekleriCevabi } from '#paylasilan/sozlesme/siparisler.ts';
-import { AsamaSeridi, CokSatir, Dugme, DurumKutusu, FormPenceresi, Girdi, Kart, Rozet, Secim, Tablo, useBildirim, type Sutun } from '../../ortak/arayuz/index.ts';
+import { AsamaSeridi, CokSatir, Dugme, DurumKutusu, FormPenceresi, Girdi, Kart, KlasorBaglantisi, Rozet, Secim, Tablo, useBildirim, type Sutun } from '../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { FirmaKoduSecimi, kayitliKodIpucu, useFirmaKodlari } from '../../ortak/veri/firma-kodlari.tsx';
 import { useForm, useHataOdagi, type AlanHatalari } from '../../ortak/veri/form.ts';
@@ -152,7 +152,9 @@ function Form({ rfq }: { rfq: RfqAyrintisi | null }) {
       <form ref={kok} className="tc-sp-form" onSubmit={form.gonder} noValidate aria-label="RFQ">
         <Kart baslik="Müşteri ve konu">
           <div className="tc-sp-izgara">
-            <MusteriArama deger={d.firma} degistir={(f) => form.degistir({ firma: f })} {...(form.hata('firma') === undefined ? {} : { hata: form.hata('firma') })} />
+            {rfq === null
+              ? <MusteriArama deger={d.firma} degistir={(f) => form.degistir({ firma: f })} {...(form.hata('firma') === undefined ? {} : { hata: form.hata('firma') })} />
+              : <Girdi etiket="Müşteri" value={d.firma?.ad ?? ''} readOnly ipucu="Açılmış RFQ'nun müşterisi değişmez; yanlışsa iptal edip yeniden açın." />}
             <Girdi etiket="Konu" required autoComplete="off" placeholder="Örnek: braket ailesi yıllık ihtiyaç" {...form.alan('konu')} />
             <Girdi etiket="İlgili kişi" autoComplete="off" placeholder="Müşteride RFQ'yu gönderen" {...form.alan('ilgiliKisi')} />
             <Girdi etiket="İstenen teslim tarihi" type="date" {...form.alan('istenenTarih')} />
@@ -280,6 +282,7 @@ function Ayrinti({ rfq }: { rfq: RfqAyrintisi }) {
           <span className="tc-sp-islemler">
             {yazabilir && rfq.durum === 'taslak' && <Dugme simge="edit" onClick={() => { void gezin(`/siparisler/rfq/${String(rfq.id)}/duzenle`); }}>Düzenle</Dugme>}
             {iptalEdilir && <Dugme simge="x" onClick={() => iptalAcikYaz(true)}>İptal et</Dugme>}
+            <KlasorBaglantisi tur="rfq" id={rfq.id} />
           </span>
         )}
       >

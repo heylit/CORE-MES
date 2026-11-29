@@ -13,6 +13,7 @@ import { denetimYaz } from '../denetim/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
+import { kayitKlasoruAc } from './kayit-klasorleri.ts';
 
 // Kart 3288-2: kaynak modülün olayı klasörü kayıtla aynı işlemde açar (kablolama.ts). Gerçek uçlar, gerçek PostgreSQL; ORN- veri.
 const PAROLA = 'dogru-parola-1';
@@ -143,5 +144,35 @@ describe('kayıt olayları klasör açar (kart 3288-2; gerçek PostgreSQL, gerç
     }
     assert.deepEqual((await mevcut()).klasorsuz, { firma: 0, siparis: 0, proje: 0 });
     assert.equal((await klasor('proje', kokYokProje))?.ust_id, (await klasor('siparis', kokYokSiparis))?.id);
+  });
+
+  test('KB-5 (3829) RFQ klasörü müşterinin tek "Satış RFQ" klasörü altında; adı numara ve konudan, konuyla izler; iptalde arşive kalkar', async () => {
+    const f = await firmaAc('musteri', `ORN-M95${sayac}`);
+    const rfqAc = async (konu: string) => (await tamam('/siparisler/rfq/ekle', {
+      firmaId: f.id, konu, kalemler: [{ malzemeNo: null, tanim: 'ORN kalem', miktar: '5' }],
+    })).json<{ id: number; no: string; surum: number }>();
+    const a = await rfqAc('ORN braket ailesi');
+    const b = await rfqAc('ORN mil');
+    const ka = await klasor('rfq', a.id);
+    const kb = await klasor('rfq', b.id);
+    const satis = await klasor('satis-rfq', f.id);
+    assert.equal(ka?.ad, `${a.no} · ORN braket ailesi`);
+    assert.equal(satis?.ad, 'Satış RFQ');
+    assert.equal(satis?.ust_id, (await klasor('firma', f.id))?.id);
+    assert.deepEqual([ka?.ust_id, kb?.ust_id], [satis?.id, satis?.id]);
+    const bag = (await app.inject({ method: 'GET', url: `/api/ortak-dosyalar/kayit/rfq/${a.id}`, headers: { cookie: cerez } })).json<{ klasorId: number | null }>();
+    assert.equal(bag.klasorId, ka?.id);
+    const g = (await tamam(`/siparisler/rfq/${a.id}/guncelle`, {
+      firmaId: f.id, konu: 'ORN braket ailesi rev', kalemler: [{ malzemeNo: null, tanim: 'ORN kalem', miktar: '5' }], surum: a.surum,
+    })).json<{ surum: number }>();
+    assert.equal((await klasor('rfq', a.id))?.ad, `${a.no} · ORN braket ailesi rev`);
+    await tamam(`/siparisler/rfq/${a.id}/iptal`, { neden: 'ORN vazgeçti', surum: g.surum });
+    const iptal = await klasor('rfq', a.id);
+    assert.deepEqual([iptal?.id, iptal?.arsiv], [ka?.id, true]);
+    assert.equal((await klasor('rfq', b.id))?.arsiv, false);
+    // Klasörü hiç açılmamış iptal RFQ (kök sonradan açıldı, yeniden dene): klasör ilk açılışta arşivde açılır.
+    const z = { tur: 'rfq' as const, firma: { id: f.id, kod: null, ad: 'ORN' }, rfq: { id: 999001, no: 'RFQ-ORN-9', konu: 'ORN iptal', iptal: true } };
+    await o().vt.tx((db) => kayitKlasoruAc(db, kisiId, z));
+    assert.deepEqual([(await klasor('rfq', 999001))?.arsiv, (await klasor('rfq', 999001))?.ust_id], [true, satis?.id]);
   });
 });

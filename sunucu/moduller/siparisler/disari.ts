@@ -60,3 +60,7 @@ export type { SiparislerLogoBaglamaSirasi } from './logo-gonderim.ts';
 export { malzemeKartiIzleri } from './sorgular.ts';
 // teklif formunun anteti (kurum bilgisi); satın almanın teklif isteme formu okur.
 export { kurumBilgisi as teklifFormuKurumBilgisi } from './teklif-formu.ts';
+// 3829 dilim 2b: RFQ belge klasörü (Ortak Dosyalar kablolamada bağlanır).
+export { rfqKlasorOzeti } from './rfq-servis.ts';
+export { rfqDegistiDinle } from './siparis-olaylari.ts';
+export type { RfqOlayi } from './siparis-olaylari.ts';
