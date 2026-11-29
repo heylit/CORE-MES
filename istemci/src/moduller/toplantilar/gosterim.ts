@@ -38,5 +38,13 @@ export function saatEkle(saat: string, dakika: number): string {
   return `${String(Math.floor(toplam / 60)).padStart(2, '0')}:${String(toplam % 60).padStart(2, '0')}`;
 }
 
+// Başlangıç değişince süre korunur: bitiş aynı farkla kayar. Bitiş başlangıçtan önceyse ya da saat eksikse bitiş değişmez.
+export function bitisiKaydir(eskiBaslangic: string, eskiBitis: string, yeniBaslangic: string): string {
+  const dk = (x: string): number | null => (/^\d{2}:\d{2}$/.test(x) ? Number(x.slice(0, 2)) * 60 + Number(x.slice(3, 5)) : null);
+  const [b, e, y] = [dk(eskiBaslangic), dk(eskiBitis), dk(yeniBaslangic)];
+  if (b === null || e === null || y === null || e <= b) return eskiBitis;
+  return saatEkle(yeniBaslangic, e - b);
+}
+
 // Girdi bloğunun tonu rozete: iyi yeşil, uyarı sarı, kötü kırmızı; nötr bilgi.
 export const GIRDI_TONU: Readonly<Record<GirdiBloguVerisi['ton'], RozetTonu>> = { iyi: 'tamam', uyari: 'uyari', kotu: 'hata', notr: 'bilgi' };

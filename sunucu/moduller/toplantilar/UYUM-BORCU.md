@@ -9,4 +9,4 @@
 - Risk N1 kapandı (3448-5 K1): göreve çevirme `projeler.gorev-yaz` da ister; yoksa 403 ve düğme kapalı (`izinler.gorevAc`).
 - Risk N2: konu seçici (`konu-ara`) firma adlarını listeler; yalnız `toplantilar.yaz` görür.
 - Risk N3: iptal edilmiş toplantıda aksiyon durumu (bitti, iptal) yazılabilir; karar ve yeni aksiyon yazılamaz.
-- 3842 a dilim 2 kurgusu (3857): KURGU.md bu projeye taşınmadı; devir-teslim gündemi ve girdi blokları NOTLAR.md'deki dilim 1 kapsamından yazıldı (varsayım, Kurgu onayı bekler).
+- 3842 a dilim 2-3 kurgusu (3857, 3863): KURGU.md bu projeye taşınmadı; devir-teslim ve hazırlık gündemi ve girdi blokları NOTLAR.md'deki dilim 1 kapsamından yazıldı (varsayım, Kurgu onayı bekler).

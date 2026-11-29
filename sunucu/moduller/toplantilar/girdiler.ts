@@ -5,9 +5,9 @@ import type { GirdiBlogu, GirdiBloguVerisi, ToplantiSablonu } from '#paylasilan/
 import { tesisGunBasi, tesisGunu } from '#paylasilan/tesis-zamani.ts';
 import { kisiAdlari } from '../kisiler/disari.ts';
 import { istasyonOeeleri } from '../oee/disari.ts';
-import { istasyonDurusSureleri } from '../uretim-emirleri/disari.ts';
+import { acikDuruslar, acikIsEmirleri, istasyonDurusSureleri } from '../uretim-emirleri/disari.ts';
 import { vardiyaTanimlari } from '../vardiya/disari.ts';
-import { adet, blokGorurMu, devredenVardiya, gorenKisi, oeeTonu, okunamayanBlok, oncekiGun, sureMetni, yetkisizBlok, yuzde, type OncekiSatir } from './kurallar.ts';
+import { IS_SATIR_EN_COK, adet, blokGorurMu, devredenVardiya, gorenKisi, isEtiketi, isleriAyir, mesajSatiri, oeeTonu, okunamayanBlok, oncekiGun, sureMetni, yetkisizBlok, yuzde, type OncekiSatir } from './kurallar.ts';
 import * as s from './sorgular.ts';
 
 // 3842 a: şablonun sistemden girdileri. Her blok kaynak modülün disari.ts'inden okunur; okuyanın kaynak işlemi yoksa blok "yetkisiz"
@@ -16,10 +16,10 @@ const OEE_SATIR_EN_COK = 6;
 const DURUS_SATIR_EN_COK = 5;
 
 type IstasyonOeesi = Awaited<ReturnType<typeof istasyonOeeleri>>[number];
-interface Baglam { db: Db; k: Kullanici; toplantiId: number; sablon: ToplantiSablonu; baslangic: string; gun: string; oee: () => Promise<IstasyonOeesi[]> }
+interface Baglam { db: Db; k: Kullanici; toplantiId: number; sablon: ToplantiSablonu; baslangic: string; gun: string; oee: () => Promise<IstasyonOeesi[]>; isler: () => ReturnType<typeof acikIsEmirleri> }
 
 function uretimBlogu(liste: readonly IstasyonOeesi[]): GirdiBloguVerisi {
-  if (liste.length === 0) return { kod: 'uretim', durum: 'tamam', ozet: null, ton: 'notr', satirlar: [{ etiket: 'Sayım yok', deger: null, ton: 'notr' }] };
+  if (liste.length === 0) return { kod: 'uretim', durum: 'tamam', ozet: null, ton: 'notr', satirlar: [mesajSatiri('Sayım yok')] };
   const saglam = liste.reduce((t, x) => t + x.saglam, 0);
   const hurda = liste.reduce((t, x) => t + x.hurda + x.red, 0);
   const oran = saglam + hurda === 0 ? null : hurda / (saglam + hurda);
@@ -50,7 +50,7 @@ async function durusSatirlari(
   const sureler = await istasyonDurusSureleri(b.db, liste.map((x) => x.id), new Date(basMs).toISOString(), new Date(sonMs).toISOString());
   const adlar = new Map(liste.map((x) => [x.id, `${x.kod} · ${x.ad}`]));
   const sirali = [...sureler.entries()].filter(([, sn]) => sn > 0).sort((a, c) => c[1] - a[1]).slice(0, DURUS_SATIR_EN_COK);
-  if (sirali.length === 0) return { kod, durum: 'tamam', ozet: null, ton: 'iyi', satirlar: [...ust, { etiket: 'Duruş kaydı yok', deger: null, ton: 'notr' }] };
+  if (sirali.length === 0) return { kod, durum: 'tamam', ozet: null, ton: 'iyi', satirlar: [...ust, mesajSatiri('Duruş kaydı yok')] };
   return {
     kod, durum: 'tamam', ozet: sureMetni(sirali[0]![1]), ton: 'uyari',
     satirlar: [...ust, ...sirali.map(([id, sn]) => ({ etiket: adlar.get(id) ?? `#${String(id)}`, deger: sureMetni(sn), ton: 'notr' as const }))],
@@ -64,10 +64,39 @@ const durusBlogu = (b: Baglam, liste: readonly IstasyonOeesi[]): Promise<GirdiBl
 async function vardiyaDurusBlogu(b: Baglam): Promise<GirdiBloguVerisi> {
   const v = devredenVardiya(await vardiyaTanimlari(b.db), Date.parse(b.baslangic));
   if (v === null) {
-    return { kod: 'vardiya-durus', durum: 'tamam', ozet: null, ton: 'notr', satirlar: [{ etiket: 'Devreden vardiya bulunamadı', deger: null, ton: 'notr' }] };
+    return { kod: 'vardiya-durus', durum: 'tamam', ozet: null, ton: 'notr', satirlar: [mesajSatiri('Devreden vardiya bulunamadı')] };
   }
   const ust = [{ etiket: v.ad, deger: `${v.baslangic}-${v.bitis}`, ton: 'notr' as const }];
   return durusSatirlari(b, 'vardiya-durus', await b.oee(), v.bas, v.son, ust);
+}
+
+// Şu an süren duruşlar (3863): istasyon, neden ve ne kadardır durduğu; en uzun duran önce.
+async function duranBlogu(b: Baglam, liste: readonly IstasyonOeesi[]): Promise<GirdiBloguVerisi> {
+  const adlar = new Map(liste.map((x) => [x.id, `${x.kod} · ${x.ad}`]));
+  const acik = await acikDuruslar(b.db, liste.map((x) => x.id));
+  if (acik.length === 0) return { kod: 'duran-tezgahlar', durum: 'tamam', ozet: '0', ton: 'iyi', satirlar: [mesajSatiri('Duran tezgah yok')] };
+  const simdi = Date.now();
+  return {
+    kod: 'duran-tezgahlar', durum: 'tamam', ozet: String(acik.length), ton: 'kotu',
+    satirlar: acik.slice(0, DURUS_SATIR_EN_COK).map((x) => ({
+      etiket: [adlar.get(x.istasyonId) ?? `#${String(x.istasyonId)}`, x.neden].filter((y) => y !== null).join(' · '),
+      deger: sureMetni(Math.max(0, (simdi - Date.parse(x.baslangic)) / 1000)), ton: 'notr' as const,
+    })),
+  };
+}
+
+// Yarım kalan ve sıradaki işler (3863, TOP-17): görünür istasyonlardaki açık iş emirleri; değer istasyon kodu.
+async function isBlogu(b: Baglam, kod: 'yarim-isler' | 'siradaki-isler', liste: readonly IstasyonOeesi[]): Promise<GirdiBloguVerisi> {
+  const kodlar = new Map(liste.map((x) => [x.id, x.kod]));
+  const ayrik = isleriAyir(await b.isler(), new Set(kodlar.keys()));
+  const secilen = kod === 'yarim-isler' ? ayrik.yarim : ayrik.siradaki;
+  if (secilen.length === 0) {
+    return { kod, durum: 'tamam', ozet: '0', ton: 'notr', satirlar: [mesajSatiri(kod === 'yarim-isler' ? 'Yarım kalan iş yok' : 'Sırada iş yok')] };
+  }
+  return {
+    kod, durum: 'tamam', ozet: String(secilen.length), ton: kod === 'yarim-isler' ? 'uyari' : 'notr',
+    satirlar: secilen.slice(0, IS_SATIR_EN_COK).map((x) => ({ etiket: isEtiketi(x), deger: kodlar.get(x.istasyonId ?? 0) ?? null, ton: 'notr' as const })),
+  };
 }
 
 // Kalite Merkezi üst kattadır (ADR 0006); açık uygunsuzluk sayısı ters yönde, kablolamada kaydedilen çözücüyle okunur.
@@ -106,6 +135,9 @@ async function blokOku(b: Baglam, kod: GirdiBlogu, korumali: boolean): Promise<G
     case 'oee': return oeeBlogu(await b.oee());
     case 'durus': return durusBlogu(b, await b.oee());
     case 'vardiya-durus': return vardiyaDurusBlogu(b);
+    case 'duran-tezgahlar': return duranBlogu(b, await b.oee());
+    case 'yarim-isler':
+    case 'siradaki-isler': return isBlogu(b, kod, await b.oee());
     case 'kalite': return kaliteBlogu(b);
     case 'onceki-aksiyonlar': return oncekiBlogu(b, korumali);
   }
@@ -120,20 +152,23 @@ export async function girdileriOku(
   const toplantiGunu = tesisGunu(Date.parse(t.baslangic));
   const gun = t.sablon === 'devir-teslim' ? toplantiGunu : oncekiGun(toplantiGunu);
   let oeeOnbellek: Promise<IstasyonOeesi[]> | null = null;
+  let islerOnbellek: ReturnType<typeof acikIsEmirleri> | null = null;
   const b: Baglam = {
     db, k, toplantiId: t.id, sablon: t.sablon, baslangic: t.baslangic, gun,
     oee: () => (oeeOnbellek ??= istasyonOeeleri(db, k, { baslangic: gun, bitis: gun })),
+    isler: () => (islerOnbellek ??= acikIsEmirleri(db)),
   };
   const bloklar: GirdiBloguVerisi[] = [];
   for (const kod of SABLON_TANIMLARI[t.sablon].girdiler) {
     if (!korumali) { bloklar.push(await blokOku(b, kod, false)); continue; }
     try {
       const r = await kayitNoktasi(db, () => blokOku(b, kod, true));
-      if (!r.tamam) oeeOnbellek = null;
+      if (!r.tamam) { oeeOnbellek = null; islerOnbellek = null; }
       bloklar.push(r.tamam ? r.deger : okunamayanBlok(kod));
     } catch {
       // Kayıt noktasına dönüldü; transaction kullanılır durumda.
       oeeOnbellek = null;
+      islerOnbellek = null;
       bloklar.push(okunamayanBlok(kod));
     }
   }

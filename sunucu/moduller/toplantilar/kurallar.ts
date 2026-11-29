@@ -87,7 +87,8 @@ export const notDegistirirMi = (durum: ToplantiDurumu, yazanKisiId: number, kisi
 // TOP-14 (3842 a): girdi bloğunu görmek için kaynağın okuma işlemi gerekir; anlık görüntüde de aynı süzgeç geçer (görüntü kapatanın
 // yetkisiyle alınır, okuyan o işleme sahip değilse blok "yetkisiz" döner, içeriği gönderilmez).
 export const BLOK_ISLEMI: Readonly<Record<GirdiBlogu, string | null>> = {
-  uretim: 'oee.oku', oee: 'oee.oku', durus: 'oee.oku', 'vardiya-durus': 'oee.oku', kalite: 'kalite-merkezi.oku', 'onceki-aksiyonlar': null,
+  uretim: 'oee.oku', oee: 'oee.oku', durus: 'oee.oku', 'vardiya-durus': 'oee.oku',
+  'duran-tezgahlar': 'oee.oku', 'yarim-isler': 'oee.oku', 'siradaki-isler': 'oee.oku', kalite: 'kalite-merkezi.oku', 'onceki-aksiyonlar': null,
 };
 export const blokGorurMu = (kod: GirdiBlogu, islemler: readonly string[]): boolean => {
   const islem = BLOK_ISLEMI[kod];
@@ -171,4 +172,26 @@ export function devredenVardiya(vardiyalar: readonly VardiyaSaati[], baslangicMs
   adaylar.sort((a, b) => a.uzaklik - b.uzaklik || a.son - b.son);
   const s = adaylar[0];
   return s === undefined ? null : { ad: s.ad, baslangic: s.baslangic, bitis: s.bitis, bas: s.bas, son: s.son };
+}
+
+// Bilgi satırı (veri yok, bulunamadı): ekranda değer sütunu çizilmez.
+export const mesajSatiri = (etiket: string): GirdiBloguVerisi['satirlar'][number] => ({ etiket, deger: null, ton: 'notr', mesaj: true });
+// TOP-17 (3863): iş emri satırı "UE-000012 · Op 20 Freze"; istasyonu kodla. Sıradaki işler en çok 8, yarım işler en çok 8 satır.
+export const IS_SATIR_EN_COK = 8;
+export const isEtiketi = (x: { emirNo: string; opNo: number; ad: string }): string => `${x.emirNo} · Op ${String(x.opNo)} ${x.ad}`;
+export interface AcikIsSatiri { id: number; uretimEmriId: number; emirNo: string; opNo: number; ad: string; durum: 'bekliyor' | 'calisiyor'; istasyonId: number | null }
+// Yarım iş: çalışan iş emri. Sıradaki iş: emrin açık ilk adımı bekliyorsa o adım (sonraki adımlar sırada değildir). Yalnız görünür
+// istasyonlardaki adım sayılır; istasyonsuz adım (fason, kaynaksız) gelmez. Girdi emir ve sıra düzenindedir; çıktı da öyledir.
+export function isleriAyir(isler: readonly AcikIsSatiri[], gorunur: ReadonlySet<number>): { yarim: AcikIsSatiri[]; siradaki: AcikIsSatiri[] } {
+  const yarim: AcikIsSatiri[] = [];
+  const siradaki: AcikIsSatiri[] = [];
+  const ilkiGoruldu = new Set<number>();
+  for (const x of isler) {
+    const ilk = !ilkiGoruldu.has(x.uretimEmriId);
+    ilkiGoruldu.add(x.uretimEmriId);
+    if (x.istasyonId === null || !gorunur.has(x.istasyonId)) continue;
+    if (x.durum === 'calisiyor') yarim.push(x);
+    else if (ilk) siradaki.push(x);
+  }
+  return { yarim, siradaki };
 }

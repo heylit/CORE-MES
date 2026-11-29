@@ -159,7 +159,8 @@ export const girdiBloguSemasi = z.object({
   // Başlıktaki tek değer (ör. "%67"); yoksa null.
   ozet: z.string().nullable(),
   ton: z.enum(TONLAR),
-  satirlar: z.array(z.object({ etiket: z.string(), deger: z.string().nullable(), ton: z.enum(TONLAR) })),
+  // mesaj: satır bir bilgi cümlesidir ("Duruş kaydı yok"), değer sütunu yoktur. Eski görüntüde alan yoktur.
+  satirlar: z.array(z.object({ etiket: z.string(), deger: z.string().nullable(), ton: z.enum(TONLAR), mesaj: z.boolean().optional() })),
 });
 export type GirdiBloguVerisi = z.output<typeof girdiBloguSemasi>;
 export const girdilerCevabi = z.object({

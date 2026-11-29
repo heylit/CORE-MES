@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import {
   GOREVI_VAR, KAPALI_AKSIYON, baslamisMi, degisiklikOzeti, goreveCevirmeReddi, goruntulerMi, gorevTarihleri, katilimciFarki,
   konuSutunlari, konuTuru, planlandiMi, tekGunMu, zamanAraligi,
-  blokGorurMu, devredenVardiya, goruntuyuSuz, oncekiKaynaklari, oncekiSatirlariniSuz, gundemSirasiGecerliMi, hatirlatmaBasligi, notDegistirirMi, notYazilirMi, oeeTonu, oncekiGun, sureMetni, yuzde,
+  blokGorurMu, devredenVardiya, goruntuyuSuz, isEtiketi, isleriAyir, mesajSatiri, oncekiKaynaklari, oncekiSatirlariniSuz, gundemSirasiGecerliMi, hatirlatmaBasligi, notDegistirirMi, notYazilirMi, oeeTonu, oncekiGun, sureMetni, yuzde,
 } from './kurallar.ts';
 import type { GirdiBloguVerisi } from '#paylasilan/sozlesme/toplantilar.ts';
 
@@ -130,4 +130,21 @@ test('TOP-16: devreden vardiya toplantıya en yakın bitiştir (2 saat içinde);
   assert.equal(sec(uc, '2026-11-21T09:00:00Z'), null);
   assert.equal(sec(uc, '2026-11-21T15:00:00Z')![0], 'ORN-Sabah');
   assert.equal(sec(uc, '2026-11-21T15:00:01Z'), null);
+});
+
+test('TOP-17: yarım iş çalışan adım; sıradaki iş emrin açık ilk adımı bekliyorsa; görünmeyen ve istasyonsuz adım gelmez', () => {
+  const x = (id: number, emir: number, durum: 'bekliyor' | 'calisiyor', istasyonId: number | null = 1) => ({
+    id, uretimEmriId: emir, emirNo: `ORN-${String(emir)}`, opNo: id * 10, ad: 'Op', durum, istasyonId,
+  });
+  const liste = [
+    x(1, 1, 'calisiyor'), x(2, 1, 'bekliyor'), // emir 1: ilk adım çalışıyor, ikincisi sırada değil
+    x(3, 2, 'bekliyor'), x(4, 2, 'bekliyor'), // emir 2: yalnız ilk adım sırada
+    x(5, 3, 'bekliyor', 9), // görünmeyen istasyon
+    x(6, 4, 'bekliyor', null), x(7, 4, 'bekliyor'), // istasyonsuz ilk adım (fason): sonraki adım sırada değil
+  ];
+  const { yarim, siradaki } = isleriAyir(liste, new Set([1]));
+  assert.deepEqual(yarim.map((y) => y.id), [1]);
+  assert.deepEqual(siradaki.map((y) => y.id), [3]);
+  assert.equal(isEtiketi({ emirNo: 'ORN-UE-1', opNo: 20, ad: 'Freze' }), 'ORN-UE-1 · Op 20 Freze');
+  assert.deepEqual(mesajSatiri('Duran tezgah yok'), { etiket: 'Duran tezgah yok', deger: null, ton: 'notr', mesaj: true });
 });
