@@ -1419,6 +1419,8 @@ test('Kokpit 3330: kart seçilince siparişin işleri parlak, ötekiler soluk am
 
   // Esc, karta yeniden basma ve boş tahta alanı seçimi kaldırır.
   await page.keyboard.press('Escape');
+  // 3808: ilk Esc yalnız küçük kartı kapatır (açıksa); seçimi ikinci Esc bırakır.
+  await page.keyboard.press('Escape');
   await expect(tahta.locator('[data-yanan]')).toHaveCount(0);
   await expect(tahta.locator('[data-sonuk]')).toHaveCount(0);
   // İmleç işin üstünde kaldıkça o işin okları durur; çekilince kalkar.
@@ -3207,60 +3209,147 @@ test('Kokpit 3618: Emir sütunu uzun emir numarasını taşır, yer yoksa ortada
   }
 });
 
-test('Kokpit 3663: seçili adımın panosu çubuğun yanında ve görünen alanın içinde; sürüklerken sabit köşede ve fareyi tutmaz; yatay taşma yok', async ({ page, ac, ag }, bilgi) => {
-  const t = await taslakSunucusu(page);
-  await page.route('**/api/plan/planlama-calismasi/is-tasi-onizlemesi?*', (r) => {
-    const q = new URL(r.request().url()).searchParams;
-    const id = q.get('isId') ?? '', S = Number(q.get('baslangic')), x = t.gorunum().ops[id];
-    return json(r, { calismaSurumu: t.s.surum, gecerli: true, ileti: null, isler: x ? [{ isId: id, tezgah: q.get('tezgah'), S, C: S + (x.C - x.S), eskiTezgah: x.m, eskiS: x.S, tur: 'tasinan' }] : [] });
-  });
-  await page.clock.setSystemTime(new Date('2026-10-19T07:00:00+03:00'));
-  await ac('/plan/kokpit?duzen=klasik');
-  const kokpit = page.locator('.tc-pyq');
-  await expect(kokpit).toBeVisible({ timeout: 20_000 });
-  const karsilama = page.getByRole('button', { name: 'Başlayalım' });
-  if (await karsilama.isVisible()) await karsilama.click();
-  expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
-  // Telefonda tahta yok: pano alt sayfadır ve bu akışta (liste kapalı) görünmez.
-  if (bilgi.project.name === 'g360') { await expect(page.locator('.tc-pyq-pano[data-kip="secili"]')).toBeHidden(); expect(ag.hatalar).toEqual([]); return; }
+// 3808: kart ölçüsü. Kart seçili çubuğun satırını örtmez; satırdan sonra gelen satırlardan en çok ikisiyle kesişir (kart yüksekliği en çok iki satır); içerik 3 satırdır ve
+// satırlarda yatay taşma yoktur. Ölçü gerçek ekranda alınır (jsdom'da yerleşim yoktur).
+const kartOlc = (page: Page, isId: string) => page.evaluate((id) => {
+  const k = document.querySelector<HTMLElement>('.tc-pyq-pano[data-kip="kart"]'), c = document.querySelector(`.tc-pyq-tahta [data-is="${id}"]`);
+  const satir = c?.closest<HTMLElement>('.tc-pyq-satir');
+  if (!k || !c || !satir || k.hidden) return null;
+  const p = k.getBoundingClientRect(), s = satir.getBoundingClientRect(), b = c.getBoundingClientRect();
+  const satirlar = [...document.querySelectorAll<HTMLElement>('.tc-pyq-tahta .tc-pyq-satir')].filter((x) => x !== satir).map((x) => x.getBoundingClientRect());
+  const kesisen = satirlar.filter((r) => r.height > 0 && p.top < r.bottom - 1 && p.bottom > r.top + 1).length;
+  const siralar = [...k.querySelectorAll<HTMLElement>('.tc-pyq-pano-sat')].map((r) => ({ tasma: r.scrollWidth - r.clientWidth, ust: r.getBoundingClientRect().top }));
+  // Hiçbir yazı üç noktayla kesilmez (satırdaki her öğe kendi içeriğini sığdırır).
+  const kesik = [...k.querySelectorAll<HTMLElement>('.tc-pyq-pano-sat *')].filter((e) => e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).overflow !== 'visible').length;
+  return {
+    x: p.x, r: p.right, y: p.y, b: p.bottom, h: p.height, satirY: s.y, satirB: s.bottom, satirH: s.height, cubuk: { x: b.x, r: b.right, y: b.y, b: b.bottom },
+    satirOrter: p.top < s.bottom - 0.5 && p.bottom > s.top + 0.5, cubukOrter: p.left < b.right && p.right > b.left && p.top < b.bottom && p.bottom > b.top,
+    kesisen, kesik, satirSayisi: siralar.length, tasma: Math.max(...siralar.map((r) => r.tasma)), farkliSira: new Set(siralar.map((r) => Math.round(r.ust))).size,
+    en: innerWidth, boy: innerHeight, renk: getComputedStyle(k).backgroundColor, yazi: getComputedStyle(k).fontSize,
+    solTablo: (document.querySelector('.tc-pyq-tahta .tc-pyq-bas') as HTMLElement | null)?.getBoundingClientRect().right ?? 0,
+  };
+}, isId);
 
-  const tahta = kokpit.locator('.tc-pyq-tahta');
-  await tahta.evaluate((el) => { el.scrollTo({ left: 0 }); });
-  const is = tahta.locator('[data-is="S3.a1"]');
-  await is.scrollIntoViewIfNeeded();
-  await is.click();
-  const pano = page.locator('.tc-pyq-pano[data-kip="secili"]');
-  await expect(pano).toBeVisible();
-  await expect(pano.locator('dt')).toHaveText(['Zaman', 'Etki', 'İlerleme', 'Tezgâh']);
-  const kutu = await pano.boundingBox(), ekran = page.viewportSize();
-  if (!kutu || !ekran) throw new Error('pano görünmüyor');
-  expect(kutu.x).toBeGreaterThanOrEqual(0);
-  expect(kutu.x + kutu.width).toBeLessThanOrEqual(ekran.width);
-  const resim = async (ad: string): Promise<void> => { const klasor = process.env['TMIV2_EKRAN_GORUNTU']?.trim(); if (klasor) await page.screenshot({ path: `${klasor}/pano-${ad}-${bilgi.project.name}.png` }); };
-  await resim('secili');
-  // Sürüklerken seçili pano yerini köşedeki panoya bırakır; fareyi tutmaz.
-  const c = await is.boundingBox();
-  if (!c) throw new Error('iş görünmüyor');
-  const y = c.y + c.height / 2, x0 = c.x + 6;
-  await page.mouse.move(x0, y);
-  await page.mouse.down();
-  await page.mouse.move(x0 - 60, y, { steps: 6 });
-  const suruk = page.locator('.tc-pyq-pano[data-kip="surukle"]');
-  await expect(suruk).toBeVisible();
-  await expect(pano).toHaveCount(0);
-  expect(await suruk.evaluate((el) => getComputedStyle(el).pointerEvents)).toBe('none');
-  const k2 = await suruk.boundingBox(), gorunum = page.viewportSize();
-  if (!k2 || !gorunum) throw new Error('pano görünmüyor');
-  expect(k2.x + k2.width).toBeLessThanOrEqual(gorunum.width);
-  expect(k2.y + k2.height).toBeLessThanOrEqual(gorunum.height);
-  await expect(suruk.locator('[data-pano="etki"]')).toContainText(/tahmin|sunucu doğruladı/);
-  await resim('surukle');
-  await page.keyboard.press('Escape');
-  await page.mouse.up();
-  await expect(suruk).toHaveCount(0);
-  expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
-  expect(ag.hatalar).toEqual([]);
-});
+for (const buyukYazi of [false, true]) {
+  test(`Kokpit 3808: seçili adımın kartı çubuğun satırını örtmez, en çok 2 satırla kesişir, 3 satırdır; ipucu, Esc / boş tık kuralı, Ayrıntı kenarı, sürükleme${buyukYazi ? ' (%130 yazı)' : ''}; yatay taşma yok`, async ({ page, ac, ag }, bilgi) => {
+    const proje: string = bilgi.project.name;
+    if (buyukYazi && proje !== 'g1280') return;
+    if (buyukYazi) await page.addInitScript(() => { document.addEventListener('DOMContentLoaded', () => { const st = document.createElement('style'); st.textContent = ':root{--yazi-xs:15.6px;--yazi-s:18.2px;--yazi-m:20.8px;--yazi-l:23.4px}'; document.head.append(st); }); });
+    const t = await taslakSunucusu(page);
+    await page.route('**/api/plan/planlama-calismasi/is-tasi-onizlemesi?*', (r) => {
+      const q = new URL(r.request().url()).searchParams;
+      const id = q.get('isId') ?? '', S = Number(q.get('baslangic')), x = t.gorunum().ops[id];
+      return json(r, { calismaSurumu: t.s.surum, gecerli: true, ileti: null, isler: x ? [{ isId: id, tezgah: q.get('tezgah'), S, C: S + (x.C - x.S), eskiTezgah: x.m, eskiS: x.S, tur: 'tasinan' }] : [] });
+    });
+    await page.clock.setSystemTime(new Date('2026-10-19T07:00:00+03:00'));
+    await ac('/plan/kokpit?duzen=klasik');
+    const kokpit = page.locator('.tc-pyq');
+    await expect(kokpit).toBeVisible({ timeout: 20_000 });
+    const karsilama = page.getByRole('button', { name: 'Başlayalım' });
+    if (await karsilama.isVisible()) await karsilama.click();
+    expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
+    // Telefonda tahta yok: kart alt sayfadır (aşağıdaki 360 testi) ve bu akışta (liste kapalı) görünmez.
+    if (proje === 'g360') { await expect(page.locator('.tc-pyq-pano[data-kip="kart"]')).toBeHidden(); expect(ag.hatalar).toEqual([]); return; }
+
+    const tahta = kokpit.locator('.tc-pyq-tahta');
+    await tahta.evaluate((el) => { el.scrollTo({ left: 0 }); });
+    const is = tahta.locator('[data-is="S3.a1"]');
+    await is.scrollIntoViewIfNeeded();
+    // İpucu: fare gelince tek satır (çubuğun aria-label metniyle aynı), yarı saydam; kart açılınca çıkmaz; title yok.
+    await is.hover();
+    const ipucu = page.locator('.tc-pyq-bar-ipucu');
+    await expect(ipucu).toBeVisible();
+    expect(await ipucu.textContent()).toBe(await is.getAttribute('aria-label'));
+    expect(await is.getAttribute('title')).toBeNull();
+    expect(await ipucu.evaluate((el) => ({ renk: getComputedStyle(el).backgroundColor, olay: getComputedStyle(el).pointerEvents, satir: el.getBoundingClientRect().height < parseFloat(getComputedStyle(el).lineHeight) * 1.9 }))).toMatchObject({ olay: 'none', satir: true });
+    expect(await ipucu.evaluate((el) => /rgba|\//.test(getComputedStyle(el).backgroundColor))).toBe(true);
+    await is.click();
+    const pano = page.locator('.tc-pyq-pano[data-kip="kart"]');
+    await expect(pano).toBeVisible();
+    await expect(ipucu).toHaveCount(0);
+    await expect(pano.locator('dt')).toHaveCount(0);
+    const kutu = await pano.boundingBox(), ekran = page.viewportSize();
+    // Küçük görünen düğmelerin tıklanabilir alanı en az 24x24 px'tir (::after); kart yüksekliği değişmez.
+    for (const ad of ['Adım bilgisini kapat', 'Ayrıntı']) {
+      const dg = pano.getByRole('button', { name: ad }), k = (await dg.boundingBox())!;
+      const vurus = await dg.evaluate((el, sagUc) => [[-11, 0], [sagUc ? 0 : 11, 0], [0, -11], [0, 11]].map(([dx = 0, dy = 0]) => { const r = el.getBoundingClientRect(), h = document.elementFromPoint(r.x + r.width / 2 + dx, r.y + r.height / 2 + dy); return h === el || el.contains(h); }), ad === 'Adım bilgisini kapat');
+      expect(vurus.filter((v) => !v).length, `${ad} ${JSON.stringify(k)}`).toBe(0);
+    }
+    if (!kutu || !ekran) throw new Error('kart görünmüyor');
+    expect(kutu.x).toBeGreaterThanOrEqual(0);
+    expect(kutu.x + kutu.width).toBeLessThanOrEqual(ekran.width);
+    await expect.poll(async () => {
+      const o = await kartOlc(page, 'S3.a1');
+      if (!o) return 'yok';
+      if (/rgba|\//.test(o.renk)) return 'opak değil';
+      if (o.satirOrter || o.cubukOrter) return 'seçili satırı örtüyor';
+      if (o.kesisen > 2) return `${String(o.kesisen)} satırla kesişiyor`;
+      if (o.h > 2 * o.satirH + 1) return `kart ${String(o.h)} px, satır ${String(o.satirH)} px`;
+      if (o.satirSayisi !== 3 || o.farkliSira !== 3) return 'içerik 3 satır değil';
+      if (o.tasma > 0) return 'satırda yatay taşma';
+      if (o.kesik > 0) return 'satırda kesilmiş yazı';
+      if ((o.x < o.solTablo - 1 && o.r < o.en - 9) || o.r > o.en || o.b > o.boy || o.y < 0) return 'ekran dışı veya sol tabloyu örtüyor';
+      return 'tamam';
+    }, { timeout: 5_000 }).toBe('tamam');
+    const resim = async (ad: string): Promise<void> => { const klasor = process.env['TMIV2_EKRAN_GORUNTU']?.trim(); if (klasor) await page.screenshot({ path: `${klasor}/kart-${ad}-${proje}${buyukYazi ? '-yazi130' : ''}.png` }); };
+    await resim('kart');
+    // Tek kapatma kuralı: Esc yalnız kartı kapatır, seçim kalır; ikinci Esc seçimi bırakır. Çubuğa yeniden basmak kartı yeniden açar.
+    await page.keyboard.press('Escape');
+    await expect(pano).toHaveCount(0);
+    await expect(is).toHaveAttribute('aria-pressed', 'true');
+    await is.click();
+    await expect(pano).toBeVisible();
+    await expect(is).toHaveAttribute('aria-pressed', 'true');
+    // Boş yere basmak da yalnız kartı kapatır (sayfanın sol üst köşesi).
+    await page.locator('body').click({ position: { x: 2, y: 2 } });
+    await expect(pano).toHaveCount(0);
+    await expect(is).toHaveAttribute('aria-pressed', 'true');
+    await page.keyboard.press('Escape');
+    await expect(is).toHaveAttribute('aria-pressed', 'false');
+    // Ayrıntı: bugünkü tam içerik sağ kenarda sabit; ekranın içinde, tahtayı daraltmaz.
+    await is.click();
+    const tahtaEni = (await tahta.boundingBox())!.width;
+    await pano.getByRole('button', { name: 'Ayrıntı' }).click();
+    const kenar = page.locator('.tc-pyq-pano[data-kip="kenar"]');
+    await expect(kenar).toBeVisible();
+    await expect(pano).toHaveCount(0);
+    await expect(kenar.locator('dt')).toHaveText(['Zaman', 'Etki', 'İlerleme', 'Tezgâh']);
+    const kk = (await kenar.boundingBox())!;
+    expect(kk.x + kk.width).toBeLessThanOrEqual(ekran.width);
+    expect(kk.y).toBeGreaterThanOrEqual(0);
+    expect(kk.y + kk.height).toBeLessThanOrEqual(ekran.height);
+    expect(Math.abs((await tahta.boundingBox())!.width - tahtaEni)).toBeLessThanOrEqual(1);
+    await resim('kenar');
+    await kenar.getByRole('button', { name: 'Adım bilgisini kapat' }).click();
+    await expect(kenar).toHaveCount(0);
+    await expect(is).toHaveAttribute('aria-pressed', 'true');
+    // Sürüklerken kart kapanır, sabit köşedeki sürükleme panosu açılır (fareyi tutmaz); vazgeçince kart geri gelmez.
+    await is.click();
+    await expect(pano).toBeVisible();
+    const c = await is.boundingBox();
+    if (!c) throw new Error('iş görünmüyor');
+    const y = c.y + c.height / 2, x0 = c.x + 6;
+    await page.mouse.move(x0, y);
+    await page.mouse.down();
+    await page.mouse.move(x0 - 60, y, { steps: 6 });
+    const suruk = page.locator('.tc-pyq-pano[data-kip="surukle"]');
+    await expect(suruk).toBeVisible();
+    await expect(pano).toHaveCount(0);
+    expect(await suruk.evaluate((el) => getComputedStyle(el).pointerEvents)).toBe('none');
+    const k2 = await suruk.boundingBox(), gorunum = page.viewportSize();
+    if (!k2 || !gorunum) throw new Error('pano görünmüyor');
+    expect(k2.x + k2.width).toBeLessThanOrEqual(gorunum.width);
+    expect(k2.y + k2.height).toBeLessThanOrEqual(gorunum.height);
+    await expect(suruk.locator('[data-pano="etki"]')).toContainText(/tahmin|sunucu doğruladı/);
+    await resim('surukle');
+    await page.keyboard.press('Escape');
+    await page.mouse.up();
+    await expect(suruk).toHaveCount(0);
+    await expect(pano).toHaveCount(0);
+    expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
+    expect(ag.hatalar).toEqual([]);
+  });
+}
 
 // Erişilebilirlik: planlama çalışması açıkken Kokpit (tahta ve tablo) kritik ihlal vermez. erisilebilirlik.spec.ts çalışması olmayan
 // boş sayfayı tarar; tablo rolü Gantt düğmelerini ve sütun ayracını kapsarsa aria-required-children yalnız dolu planda çıkar.
@@ -3289,7 +3378,9 @@ test('Kokpit erişilebilirlik: çalışma açıkken tahta ve tablo kritik ihlal 
   }
 });
 
-test('Kokpit 3663: tablo kipinde adım satırına basınca pano çubuğun yanında, çubuğu ve sol tabloyu örtmeden ekranın içinde açılır; çubuk sol tablonun altında kalmaz', async ({ page, ac }, bilgi) => {
+// 3808: tablo kipinde (adım satırına basınca) kart çubuğun satırının altında ya da üstünde açılır; seçili çubuğu ve sol tabloyu örtmez, ekranın içindedir. Çubuk sol tablonun altına
+// kayarsa kart gizlenir (görünmeyen çubuğa bağlı kalmaz); çubuk dönünce geri gelir. Çubuk tahtanın kendi kaydırmasıyla yeniden yerleşirken kart satırı örtmez.
+async function tabloKartiniSina(page: Page, ac: (yol: string) => Promise<void>, bilgi: { project: { name: string } }, resimAdi: string, kayaninaBak: boolean): Promise<void> {
   await taslakSunucusu(page);
   await page.clock.setSystemTime(new Date('2026-10-19T07:00:00+03:00'));
   await ac('/plan/kokpit');
@@ -3297,111 +3388,71 @@ test('Kokpit 3663: tablo kipinde adım satırına basınca pano çubuğun yanın
   await expect(kokpit).toBeVisible({ timeout: 20_000 });
   const karsilama = page.getByRole('button', { name: 'Başlayalım' });
   if (await karsilama.isVisible()) await karsilama.click();
-  // Telefonda tahta yok (pano alt sayfa).
+  // Telefonda tahta yok (kart alt sayfa).
   if (bilgi.project.name === 'g360') return;
   let satir = kokpit.locator('[data-adim-satiri]').first();
   if (await satir.count() === 0) { await kokpit.locator('button[data-agac]').first().click(); satir = kokpit.locator('[data-adim-satiri]').first(); }
-  const id = await satir.getAttribute('data-adim-satiri');
+  const id = (await satir.getAttribute('data-adim-satiri'))!;
   await satir.click();
-  const pano = page.locator('.tc-pyq-pano[data-kip="secili"]');
+  const pano = page.locator('.tc-pyq-pano[data-kip="kart"]');
   await expect(pano).toBeVisible();
-  const olc = () => page.evaluate((isId) => {
-    const pe = document.querySelector('.tc-pyq-pano[data-kip="secili"]'), p = pe?.getBoundingClientRect(), c = document.querySelector(`.tc-pyq-tahta [data-is="${isId}"]`)?.getBoundingClientRect();
-    const bas = document.querySelector('.tc-pyq-tahta .tc-pyq-bas')?.getBoundingClientRect();
-    const sat = document.querySelector(`.tc-pyq-tablo-satir[data-adim-satiri="${isId}"]`)?.getBoundingClientRect();
-    return p && c && bas && sat && pe ? { alt: pe.hasAttribute('data-alt'), yan: pe.getAttribute('data-alt'), kt: document.querySelector('.tc-pyq-tahta')!.getBoundingClientRect().top, p: { x: p.x, r: p.right, y: p.y, b: p.bottom }, c: { x: c.x, r: c.right, y: c.y, b: c.bottom }, s: { y: sat.y, b: sat.bottom }, basSag: bas.right, en: innerWidth, boy: innerHeight, renk: getComputedStyle(pe).backgroundColor } : null;
-  }, id);
-  // Düzgün kaydırma bitince çubuk sol tablonun sağında görünür; pano opaktır, çubuğa bitişiktir ve çubuğu ve (genişte) tabloyu örtmez, ekranın içindedir.
-  // Gantt alanı dar kalırsa (768) pano yüzmez, alt sayfa olur: çubuğu ve seçili satırı örtmez.
+  // Düzgün kaydırma bitince çubuk sol tablonun sağında görünür; kart opaktır, çubuğa bitişiktir (satırın hemen altında ya da üstünde), çubuğu, satırı ve sol tabloyu örtmez, ekranın içindedir.
   await expect.poll(async () => {
-    const o = await olc();
-    if (!o) return false;
-    const yatay = o.p.x < o.c.r && o.p.r > o.c.x, dikey = o.p.y < o.c.b && o.p.b > o.c.y;
-    const opak = !/rgba|\//.test(o.renk);
-    if (o.alt) return opak && (o.yan !== 'ust' || o.p.y >= o.kt - 1) && o.c.x >= o.basSag - 1 && !(yatay && dikey) && !(o.p.y < o.s.b && o.p.b > o.s.y) && o.p.r <= o.en && o.p.b <= o.boy;
-    // Çubuğu örtmez ve ona bitişiktir (yanında ya da altında/üstünde); yanındaysa dikeyde çubukla hizalıdır.
-    const bitisik = !(yatay && dikey) && (yatay ? Math.min(Math.abs(o.p.y - o.c.b), Math.abs(o.c.y - o.p.b)) : Math.min(Math.abs(o.p.x - o.c.r), Math.abs(o.c.x - o.p.r))) <= 24;
-    return opak && bitisik && o.c.x >= o.basSag - 1 && o.p.x >= o.basSag - 1 && o.p.r <= o.en && o.p.b <= o.boy && o.p.y >= 0;
-  }, { timeout: 5_000 }).toBe(true);
-  // Çubuk sol tablonun altına kayarsa pano gizlenir (görünmeyen çubuğa bağlı kalmaz); çubuk dönünce geri gelir.
+    const o = await kartOlc(page, id);
+    if (!o) return 'yok';
+    const bitisik = Math.min(Math.abs(o.y - o.satirB), Math.abs(o.satirY - o.b)) <= 8;
+    if (/rgba|\//.test(o.renk)) return 'opak değil';
+    if (o.satirOrter || o.cubukOrter) return 'çubuğu ya da satırı örtüyor';
+    if (!bitisik) return `çubuğa bitişik değil ${JSON.stringify([o.y, o.b, o.satirY, o.satirB])}`;
+    // Kart Gantt alanına sığmazsa (768) ekranın sağ kenarına yaslanır ve tablonun sağ kenarına biner; sığıyorsa tabloyu örtmez.
+    if (o.cubuk.x < o.solTablo - 1 || (o.x < o.solTablo - 1 && o.r < o.en - 9)) return `sol tabloyu örtüyor ${JSON.stringify([o.cubuk.x, o.x, o.solTablo])}`;
+    if (o.r > o.en || o.b > o.boy || o.y < 0) return 'ekran dışı';
+    if (o.kesisen > 2 || o.satirSayisi !== 3 || o.tasma > 0 || o.kesik > 0) return `kesişen ${String(o.kesisen)}, satır ${String(o.satirSayisi)}, taşma ${String(o.tasma)}, kesik ${String(o.kesik)}`;
+    return 'tamam';
+  }, { timeout: 5_000 }).toBe('tamam');
+  // Çubuk sol tablonun altına kayarsa kart gizlenir; çubuk dönünce geri gelir.
   const tahtaKay = (d: number) => page.locator('.tc-pyq-tahta').evaluate((el, dx) => { el.scrollLeft += dx; }, d);
   await tahtaKay(2000);
   await expect(pano).toBeHidden();
   await tahtaKay(-2000);
   await expect(pano).toBeVisible();
+  if (kayaninaBak) {
+    // Kaydırma sırasında kart satırı hiç örtmez (kare kare ölçülür).
+    const orten = await page.evaluate(async (isId) => {
+      const k = document.querySelector('.tc-pyq-tahta') as HTMLElement;
+      let orten = 0, kare = 0;
+      k.scrollTo({ left: Math.max(0, k.scrollLeft - 480), behavior: 'smooth' });
+      const bit = performance.now() + 1500;
+      await new Promise<void>((coz) => { const olc = (): void => {
+        const e = document.querySelector<HTMLElement>('.tc-pyq-pano[data-kip="kart"]'), s = document.querySelector(`.tc-pyq-tahta [data-is="${isId}"]`)?.closest('.tc-pyq-satir')?.getBoundingClientRect();
+        const p = e?.getBoundingClientRect();
+        if (e && p && s && !e.hidden) { kare += 1; if (p.top < s.bottom - 0.5 && p.bottom > s.top + 0.5) orten += 1; }
+        if (performance.now() < bit) requestAnimationFrame(olc); else coz();
+      }; requestAnimationFrame(olc); });
+      return { orten, kare };
+    }, id);
+    expect(orten.orten).toBe(0);
+  }
   const klasor = process.env['TMIV2_EKRAN_GORUNTU']?.trim();
-  if (klasor) await page.screenshot({ path: `${klasor}/pano-tablo-${bilgi.project.name}.png` });
+  if (klasor) await page.screenshot({ path: `${klasor}/${resimAdi}-${bilgi.project.name}.png` });
   expect(await pano.getAttribute('aria-label')).toMatch(/bilgisi$/);
   await page.keyboard.press('Escape');
   await expect(pano).toHaveCount(0);
   expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
+}
+
+test('Kokpit 3808: tablo kipinde adım satırına basınca kart çubuğun satırının altında (yer yoksa üstünde) açılır, çubuğu ve sol tabloyu örtmez; çubuk sol tablonun altında kalırsa gizlenir', async ({ page, ac }, bilgi) => {
+  await tabloKartiniSina(page, ac, bilgi, 'kart-tablo', false);
 });
 
-test('Kokpit 3663: 1611 genişlikte de pano sol tabloyu örtmez', async ({ page, ac }, bilgi) => {
+test('Kokpit 3808: 1611 genişlikte de kart sol tabloyu ve seçili satırı örtmez; kaydırırken satırı hiç örtmez', async ({ page, ac }, bilgi) => {
   const proje: string = bilgi.project.name;
   if (proje !== 'g1280') return;
   await page.setViewportSize({ width: 1611, height: 853 });
-  await taslakSunucusu(page);
-  await page.clock.setSystemTime(new Date('2026-10-19T07:00:00+03:00'));
-  await ac('/plan/kokpit');
-  const kokpit = page.locator('.tc-pyq');
-  await expect(kokpit).toBeVisible({ timeout: 20_000 });
-  const karsilama = page.getByRole('button', { name: 'Başlayalım' });
-  if (await karsilama.isVisible()) await karsilama.click();
-  // Telefonda tahta yok (pano alt sayfa).
-  if (bilgi.project.name === 'g360') return;
-  let satir = kokpit.locator('[data-adim-satiri]').first();
-  if (await satir.count() === 0) { await kokpit.locator('button[data-agac]').first().click(); satir = kokpit.locator('[data-adim-satiri]').first(); }
-  const id = await satir.getAttribute('data-adim-satiri');
-  await satir.click();
-  const pano = page.locator('.tc-pyq-pano[data-kip="secili"]');
-  await expect(pano).toBeVisible();
-  const olc = () => page.evaluate((isId) => {
-    const pe = document.querySelector('.tc-pyq-pano[data-kip="secili"]'), p = pe?.getBoundingClientRect(), c = document.querySelector(`.tc-pyq-tahta [data-is="${isId}"]`)?.getBoundingClientRect();
-    const bas = document.querySelector('.tc-pyq-tahta .tc-pyq-bas')?.getBoundingClientRect();
-    const sat = document.querySelector(`.tc-pyq-tablo-satir[data-adim-satiri="${isId}"]`)?.getBoundingClientRect();
-    return p && c && bas && sat && pe ? { alt: pe.hasAttribute('data-alt'), yan: pe.getAttribute('data-alt'), kt: document.querySelector('.tc-pyq-tahta')!.getBoundingClientRect().top, p: { x: p.x, r: p.right, y: p.y, b: p.bottom }, c: { x: c.x, r: c.right, y: c.y, b: c.bottom }, s: { y: sat.y, b: sat.bottom }, basSag: bas.right, en: innerWidth, boy: innerHeight, renk: getComputedStyle(pe).backgroundColor } : null;
-  }, id);
-  // Düzgün kaydırma bitince çubuk sol tablonun sağında görünür; pano opaktır, çubuğa bitişiktir ve çubuğu ve (genişte) tabloyu örtmez, ekranın içindedir.
-  // Gantt alanı dar kalırsa (768) pano yüzmez, alt sayfa olur: çubuğu ve seçili satırı örtmez.
-  await expect.poll(async () => {
-    const o = await olc();
-    if (!o) return false;
-    const yatay = o.p.x < o.c.r && o.p.r > o.c.x, dikey = o.p.y < o.c.b && o.p.b > o.c.y;
-    const opak = !/rgba|\//.test(o.renk);
-    if (o.alt) return opak && (o.yan !== 'ust' || o.p.y >= o.kt - 1) && o.c.x >= o.basSag - 1 && !(yatay && dikey) && !(o.p.y < o.s.b && o.p.b > o.s.y) && o.p.r <= o.en && o.p.b <= o.boy;
-    // Çubuğu örtmez ve ona bitişiktir (yanında ya da altında/üstünde); yanındaysa dikeyde çubukla hizalıdır.
-    const bitisik = !(yatay && dikey) && (yatay ? Math.min(Math.abs(o.p.y - o.c.b), Math.abs(o.c.y - o.p.b)) : Math.min(Math.abs(o.p.x - o.c.r), Math.abs(o.c.x - o.p.r))) <= 24;
-    return opak && bitisik && o.c.x >= o.basSag - 1 && o.p.x >= o.basSag - 1 && o.p.r <= o.en && o.p.b <= o.boy && o.p.y >= 0;
-  }, { timeout: 5_000 }).toBe(true);
-  // Çubuk sol tablonun altına kayarsa pano gizlenir (görünmeyen çubuğa bağlı kalmaz); çubuk dönünce geri gelir.
-  const tahtaKay = (d: number) => page.locator('.tc-pyq-tahta').evaluate((el, dx) => { el.scrollLeft += dx; }, d);
-  await tahtaKay(2000);
-  await expect(pano).toBeHidden();
-  await tahtaKay(-2000);
-  await expect(pano).toBeVisible();
-  // Kaydırma sırasında pano çubuğun bir yanından öbür yanına geçmez (K1).
-  const yanlar = await page.evaluate(async (isId) => {
-    const k = document.querySelector('.tc-pyq-tahta') as HTMLElement, gorulen = new Set<string>();
-    k.scrollTo({ left: Math.max(0, k.scrollLeft - 480), behavior: 'smooth' });
-    const bit = performance.now() + 1500;
-    await new Promise<void>((coz) => { const kare = (): void => {
-      const p = document.querySelector('.tc-pyq-pano[data-kip="secili"]')?.getBoundingClientRect(), c = document.querySelector(`.tc-pyq-tahta [data-is="${isId}"]`)?.getBoundingClientRect();
-      if (p && c && !document.querySelector('.tc-pyq-pano[data-kip="secili"]')!.hasAttribute('hidden')) gorulen.add(p.x + p.width / 2 > c.x + c.width / 2 ? 'sag' : 'sol');
-      if (performance.now() < bit) requestAnimationFrame(kare); else coz();
-    }; requestAnimationFrame(kare); });
-    return [...gorulen];
-  }, id);
-  expect(yanlar.length).toBeLessThanOrEqual(1);
-  const klasor = process.env['TMIV2_EKRAN_GORUNTU']?.trim();
-  if (klasor) await page.screenshot({ path: `${klasor}/pano-tablo-g1611.png` });
-  expect(await pano.getAttribute('aria-label')).toMatch(/bilgisi$/);
-  await page.keyboard.press('Escape');
-  await expect(pano).toHaveCount(0);
-  expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
+  await tabloKartiniSina(page, ac, bilgi, 'kart-tablo-g1611', true);
 });
 
-test('Kokpit 3663: kısa ekranda kaydırma kabı kayınca üst sayfa üst çubuğu ve sekme şeridini örtmez', async ({ page, ac }, bilgi) => {
+test('Kokpit 3808: kısa ekranda kaydırma kabı kayınca kart üst çubuğu ve sekme şeridini örtmez', async ({ page, ac }, bilgi) => {
   const proje: string = bilgi.project.name;
   if (proje !== 'g768') return;
   await taslakSunucusu(page);
@@ -3412,17 +3463,17 @@ test('Kokpit 3663: kısa ekranda kaydırma kabı kayınca üst sayfa üst çubu�
   await expect(kokpit).toBeVisible({ timeout: 20_000 });
   const karsilama = page.getByRole('button', { name: 'Başlayalım' });
   if (await karsilama.isVisible()) await karsilama.click();
-  // Tüm emirler açılır; en alttaki adım satırı seçilir: çubuk tahtanın içinde aşağıdadır, sayfa üstte açılır.
+  // Tüm emirler açılır; en alttaki adım satırı seçilir: çubuk tahtanın içinde aşağıdadır, kart üstte açılır.
   for (const d of await kokpit.locator('button[data-agac]').all()) { if (await d.getAttribute('aria-expanded') === 'false') await d.click(); }
   const satirlar = kokpit.locator('[data-adim-satiri]');
   const satir = satirlar.nth(Math.min(await satirlar.count(), 4) - 1);
   await satir.click();
-  const pano = page.locator('.tc-pyq-pano[data-kip="secili"]');
+  const pano = page.locator('.tc-pyq-pano[data-kip="kart"]');
   await expect(pano).toBeVisible();
-  // Kaydırma kabı (tc-py-gorunum) aşağı kayar: pano hiçbir kaydırma kabının üstünün yukarısına çıkmaz.
+  // Kaydırma kabı (tc-py-gorunum) aşağı kayar: kart hiçbir kaydırma kabının üstünün yukarısına çıkmaz.
   const kapUst = () => page.evaluate(() => {
     let ust = 0;
-    for (let a = document.querySelector('.tc-pyq-pano[data-kip="secili"]') ? document.querySelector('.tc-pyq-tahta')!.parentElement : null; a && a !== document.body; a = a.parentElement) {
+    for (let a = document.querySelector('.tc-pyq-pano[data-kip="kart"]') ? document.querySelector('.tc-pyq-tahta')!.parentElement : null; a && a !== document.body; a = a.parentElement) {
       const oy = getComputedStyle(a).overflowY;
       if (oy === 'auto' || oy === 'scroll' || oy === 'hidden') ust = Math.max(ust, a.getBoundingClientRect().top);
     }

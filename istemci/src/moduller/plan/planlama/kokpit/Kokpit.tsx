@@ -36,7 +36,7 @@ import { useSatirEtkisi } from './satir-etkisi.ts';
 import { bekleyenDegisiklikleri, degisiklikler, gelenEmirleri, gelenler, gerideEmirleri, gorunumdeBekleyenler, guncellemeEtkisi, type Degisiklik } from './degisiklikler.ts';
 import { onayIstegiAl, onayIstegiVar } from './istek.ts';
 import {
-  OLCEKLER, SAAT_ENI, YAKIN_EN_AZ, adimBeklemeleri, agacNotlari, emirNotlari, ustBeklemeleri, kolNotlari, sigdirma, surguDegeri, surgudenEn, yakinOlcegi, yakinSinirla, adimEkleri, aramaUyar, firmaYazilari, kismiPlanli, modelKur, olcekKomsusu, onizlemeBitisi, sayim, sorunlular, suAndakiDurus, sureYaz, tasimaSaati, tasinabilir, fasonMu, uzakMi,
+  OLCEKLER, SAAT_ENI, YAKIN_EN_AZ, adimBeklemeleri, adimKimligi, agacNotlari, emirNotlari, ustBeklemeleri, kolNotlari, sigdirma, surguDegeri, surgudenEn, yakinOlcegi, yakinSinirla, adimEkleri, aramaUyar, firmaYazilari, kismiPlanli, modelKur, olcekKomsusu, onizlemeBitisi, sayim, sorunlular, suAndakiDurus, sureYaz, tasimaSaati, tasinabilir, fasonMu, uzakMi,
   type EmirDurumu, type KokpitEmri, type KokpitModeli, type KokpitOlcegi, type TurAdayi,
 } from './kurallar.ts';
 import { Matris, darEkran, type MatrisDuzeni } from './Matris.tsx';
@@ -1038,7 +1038,7 @@ function Sayfa(o: PlanlamaEkranOzellikleri & { c: PlanlamaCalismasi; taslak: Tas
         hucreAc={tur ? null : hucreAc} hucreSecili={hucre} pencereDeposu={pencereDeposu} ufukSonu={ufukSonu} satirBoyu={satirBoyu} kumeAc={(S) => { olcekSec('G', S); }} adimSayim={adimSayim} m={mTahta} cx={cx} goz="T" olcek={olcek} emirler={gorunen} tablo={tezgahTablosu ? tablo : null} uyar={uyar} secEmir={secEmir} secIs={secIs} sec={sec} zaman={zaman}
         tasi={yazabilir && !tur && !salt ? tasiDene : null} planaAl={yazabilir && !tur && !salt ? planaAlDene : null} once={once} gunAc={gunAc} uyari={uyarYaz} goster={goster} odak={odak} oneri={tur ? oneri : null}
         yerlestirme={tur ? null : yerHedefi} yanan={tur ? null : yananTahta} secimiKaldir={gelenYanan ? () => { setGelenYanan(null); } : listedeSecimKalir}
-        sorunBildir={null} bol={elleBolAc} birlestir={birlestirTahta} onizle={tur || salt ? null : onizle} okKipi={tur ? 'yok' : okKipi}
+        sorunBildir={null} bol={elleBolAc} birlestir={birlestirTahta} birlestirAc={birlestirAc} onizle={tur || salt ? null : onizle} okKipi={tur ? 'yok' : okKipi}
         coklu={coklu.size > 1 ? coklu : undefined} saatEni={saatEni} cokluSec={yazabilir && !tur && !salt ? cokluSec : null} grupKaydir={yazabilir && !tur && !salt ? grupKaydir : null} malzeme={malzeme} {...gelenOz}
       />, 'T')}
       <Liste m={m} cx={cx} goz="T" emirler={gorunen} secEmir={secEmir} secIs={secIs} zaman={zaman} sec={sec} yanan={tur ? null : yananTahta} sorunBildir={null} {...gelenListe} />
@@ -1280,7 +1280,7 @@ function Sayfa(o: PlanlamaEkranOzellikleri & { c: PlanlamaCalismasi; taslak: Tas
               <Tahta
                 siparisler={siparisler} kademeZorla={eKademe} kademeIn={tur ? null : kademeIn} pencereDeposu={pencereDeposu} ufukSonu={ufukSonu} satirBoyu={satirBoyu} kumeAc={(S) => { olcekSec('G', S); }} adimSayim={adimSayim} m={mTahta} cx={cx} goz="S" olcek={olcek} emirler={emirSirali} tablo={tablo} uyar={uyar} secEmir={secEmir} secIs={secIs} sec={sec} zaman={zaman}
                 tasi={yazabilir && !tur && !salt ? tasiDene : null} planaAl={null} once={once} gunAc={gunAc} uyari={uyarYaz} goster={goster} odak={odak} oneri={tur ? oneri : null}
-                yerlestirme={null} yanan={tur ? null : gelenYanan?.k ?? null} sorunBildir={null} bol={elleBolAc} birlestir={birlestirTahta} onizle={tur || salt ? null : onizle} okKipi={tur ? 'yok' : okKipi}
+                yerlestirme={null} yanan={tur ? null : gelenYanan?.k ?? null} sorunBildir={null} bol={elleBolAc} birlestir={birlestirTahta} birlestirAc={birlestirAc} onizle={tur || salt ? null : onizle} okKipi={tur ? 'yok' : okKipi}
                 saatEni={saatEni} malzeme={malzeme} agac={{ acik: agacAcik, ac: agacAc, notlar: agacNotu }} {...gelenOz}
                 {...(gelenYanan ? { secimiKaldir: () => { setGelenYanan(null); } } : {})}
               />
@@ -1303,7 +1303,7 @@ function Sayfa(o: PlanlamaEkranOzellikleri & { c: PlanlamaCalismasi; taslak: Tas
           )}
         </div>
         {secIs !== null && !tur && m.isler[secIs] && emir.get(m.isler[secIs]!.job) && (
-          <AdimPanosu kip="sayfa" m={m} e={emir.get(m.isler[secIs]!.job)!} x={m.isler[secIs]!} zaman={zaman} sayim={adimSayim?.[secIs]} bolAc={elleBolAc} birlestirAc={birlestirAc} kapat={() => { sec(null, null); }} />
+          <AdimPanosu kip="sayfa" key={adimKimligi(m.isler[secIs]!)} m={m} e={emir.get(m.isler[secIs]!.job)!} x={m.isler[secIs]!} zaman={zaman} sayim={adimSayim?.[secIs]} bolAc={elleBolAc} birlestirAc={birlestirAc} kapat={() => { sec(null, null); }} />
         )}
         {sorunAdimi !== null ? (
           <AdimSorunu key={sorunAdimi} c={c} m={m} isId={sorunAdimi} taslak={taslak} yazabilir={yazabilir} zaman={zaman} kapat={() => { setSorunAdimi(null); }}
@@ -1356,7 +1356,7 @@ function Sayfa(o: PlanlamaEkranOzellikleri & { c: PlanlamaCalismasi; taslak: Tas
                   siparisler={siparisler} kademeZorla={eKademe} kademeIn={tur ? null : kademeIn} hucreAc={tur ? null : hucreAc} hucreSecili={hucre} pencereDeposu={pencereDeposu} ufukSonu={ufukSonu} satirBoyu={satirBoyu} kumeAc={(S) => { olcekSec('G', S); }} adimSayim={adimSayim} m={mTahta} cx={cx} goz={goz} olcek={olcek} emirler={emirSirali} uyar={uyar} secEmir={secEmir} secIs={secIs} sec={sec} zaman={zaman}
                   tasi={yazabilir && !tur && !salt ? tasiDene : null} planaAl={yazabilir && !tur && !salt ? planaAlDene : null} once={once} gunAc={gunAc} uyari={uyarYaz} goster={goster} odak={odak} oneri={tur ? oneri : null}
                   yerlestirme={tur ? null : yerHedefi} yanan={tur ? null : yananTahta} secimiKaldir={secimiKaldir}
-                  sorunBildir={sorunBildir} bol={elleBolAc} birlestir={birlestirTahta} onizle={tur || salt ? null : onizle} okKipi={tur ? 'yok' : okKipi}
+                  sorunBildir={sorunBildir} bol={elleBolAc} birlestir={birlestirTahta} birlestirAc={birlestirAc} onizle={tur || salt ? null : onizle} okKipi={tur ? 'yok' : okKipi}
                   coklu={coklu.size > 1 ? coklu : undefined} saatEni={saatEni} cokluSec={yazabilir && !tur && !salt ? cokluSec : null} grupKaydir={yazabilir && !tur && !salt ? grupKaydir : null} malzeme={malzeme} {...gelenOz}
                 />, goz)}
                 <Liste m={m} cx={cx} goz={goz} emirler={emirSirali} secEmir={secEmir} secIs={secIs} zaman={zaman} sec={sec} yanan={tur ? null : yananTahta} sorunBildir={sorunBildir} {...gelenListe} />

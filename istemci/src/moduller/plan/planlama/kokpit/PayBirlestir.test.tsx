@@ -216,6 +216,10 @@ describe('Kokpit: pay birleştirme (3751)', () => {
 
   it('telefon: pay kartında Birleştir alt sayfası açılır; pay ve kardeş seçilir, onay bölümünde Uygula taslağa yazar ve sayfa kapanır; Esc önce onayı kapatır', async () => {
     const post = ac(3, { ...BOS_SECIM, siparis: '2', adim: '2.20' });
+    // 3808: telefon sayfası 3 satırla başlar; Birleştir "Ayrıntı" ile açılan tam içerikte durur.
+    const kucuk = document.querySelector<HTMLElement>('.tc-pyq-pano[data-kip="sayfa"]')!;
+    expect(within(kucuk).queryByRole('button', { name: 'Birleştir' })).toBeNull();
+    fireEvent.click(within(kucuk).getByRole('button', { name: 'Ayrıntı' }));
     const kart = document.querySelector<HTMLElement>('.tc-pyq-pano[data-kip="sayfa"]')!;
     fireEvent.click(within(kart).getByRole('button', { name: 'Birleştir' }));
     const sayfa = screen.getByRole('complementary', { name: 'Payları birleştir' });
@@ -229,6 +233,15 @@ describe('Kokpit: pay birleştirme (3751)', () => {
     fireEvent.click(within(liste).getByRole('button', { name: /Bütün payları birleştir/ }));
     fireEvent.click(within(within(sayfa).getByRole('group', { name: 'Birleştirmeyi onayla' })).getByRole('button', { name: 'Uygula' }));
     await waitFor(() => { expect(komutlar(post)).toEqual([{ tur: 'elle-bol-sil', isId: '2.20' }]); });
+  });
+
+  it('kenar panosunda Birleştir pay birleştirme sayfasını açar ve kenar kapanır (masaüstü, 3808)', () => {
+    ac(3, { ...BOS_SECIM, siparis: '2', adim: '2.20' });
+    fireEvent.click(document.querySelector<HTMLElement>('.tc-pyq-pano[data-kip="kart"] [data-pano-ayrinti]')!);
+    const kenar = document.querySelector<HTMLElement>('.tc-pyq-pano[data-kip="kenar"]')!;
+    fireEvent.click(within(kenar).getByRole('button', { name: 'Birleştir' }));
+    expect(screen.getByRole('complementary', { name: 'Payları birleştir' })).toBeTruthy();
+    expect(document.querySelector('.tc-pyq-pano[data-kip="kenar"]')).toBeNull();
   });
 
   // 3791: pay da taşınır; kardeşin üstüne değil kendi satırına bırakılınca normal taşıma gibi önizleme ve onay çubuğu açılır.

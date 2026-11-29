@@ -838,15 +838,6 @@ export function payYonleri(m: Pick<KokpitModeli, 'isler'>, adim: string | null, 
   return n;
 }
 
-// 3663/3681: dar Gantt alanında (768) pano alt sayfa olarak çubuğun üstünde ya da altında açılır. İki yanda da 200 px'ten az yer varsa ve pano
-// çubuğa basılarak açıldıysa pano kartın üstüne taşarak çubuğun üstünde açılır; satır tıklamasında (tablo kipi) kural değişmez: sol tabloyu ve satırı örtmez.
-export function darPanoYani(roomUst: number, roomAlt: number, ustGenis: number, eski: string | null, satirdan: boolean): { yan: 'ust' | 'alt'; genis: boolean } {
-  const tut = 160;
-  const ilk = eski === 'ust' && roomUst >= tut ? 'ust' : eski === 'alt' && roomAlt >= tut ? 'alt' : roomUst >= roomAlt ? 'ust' : 'alt';
-  const oda = ilk === 'ust' ? roomUst : roomAlt, genis = !satirdan && oda < 200 && ustGenis > oda;
-  return { yan: genis ? 'ust' : ilk, genis };
-}
-
 // --- 3751: bölünmüş adımın paylarını birleştirme (tahtada bırakma, sağ tık menüsü, telefonda alt sayfa) ---
 // Kural Planda böl panelindekiyle aynıdır (ElleBol secilenleriBirlestir): adetler toplanır, hedef pay kendi tezgâhında kalır, öteki paylar aynen
 // kalır; komutta saat yoktur, yeri sistem seçer (3488 c). Başlamış adımda çalışan pay (1. pay) ve sayımı olan pay yalnız hedef olabilir: böyle

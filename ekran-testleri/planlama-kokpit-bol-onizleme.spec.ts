@@ -81,7 +81,7 @@ for (const buyuk of [false, true]) test(`Kokpit 3792${buyuk ? ' (%130 yazı)' : 
   if (telefon) {
     await kokpit.getByRole('group', { name: 'Görünüm' }).getByRole('button', { name: 'Tezgâhlar' }).click();
     await kokpit.locator(`[data-liste-satir="${ADIM}~2"] button`).first().click();
-    await page.locator('.tc-pyq-pano[data-kip="sayfa"]').locator('[data-bol-yonet]').click();
+    await page.locator('.tc-pyq-pano[data-kip="sayfa"]').locator('[data-bol-kart]').click();
   } else {
     await kokpit.locator(`.tc-pyq-tahta .tc-pyq-is[data-is="${ADIM}"]`).click({ button: 'right' });
     await page.getByRole('menu').getByRole('menuitem', { name: /Planda böl/ }).click();

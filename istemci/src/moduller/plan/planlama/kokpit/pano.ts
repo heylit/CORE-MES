@@ -30,19 +30,21 @@ export interface IlerlemeOzeti {
   oran: number | null;
   // Ana yazı ("312 / 500 adet · %62", "Başlamadı", "Bitti").
   yazi: string;
+  // Küçük kartın tek satırlık yazısı ("312/500 · %62", "Başlamadı", "Bitti").
+  kisa: string;
   // Plana göre beklenen oran (yalnız süren adımda) ve sayımla farkı ("plana göre %67 · 5 puan geride").
   planOran: number | null;
   plan: string | null;
 }
 export function ilerlemeOzeti(x: KokpitIsi, adet: number, sayim: AdimSayimi | undefined, simdi: number): IlerlemeOzeti {
   const yuz = (o: number): number => Math.round(Math.min(1, Math.max(0, o)) * 100);
-  if (x.bitti === true) return { oran: 1, yazi: sayim?.bitti ? `Bitti · ${String(sayim.say)} / ${String(adet)} adet` : 'Bitti', planOran: null, plan: null };
-  if (!x.basladi) return { oran: null, yazi: 'Başlamadı', planOran: null, plan: null };
+  if (x.bitti === true) return { oran: 1, yazi: sayim?.bitti ? `Bitti · ${String(sayim.say)} / ${String(adet)} adet` : 'Bitti', kisa: sayim?.bitti ? `Bitti · ${String(sayim.say)}/${String(adet)}` : 'Bitti', planOran: null, plan: null };
+  if (!x.basladi) return { oran: null, yazi: 'Başlamadı', kisa: 'Başlamadı', planOran: null, plan: null };
   const plan = Math.min(1, Math.max(0, (simdi - x.S) / Math.max(0.01, x.C - x.S)));
-  if (sayim === undefined || adet <= 0) return { oran: null, yazi: 'Sürüyor · sayım bilgisi yok', planOran: plan, plan: `plana göre %${String(yuz(plan))}` };
+  if (sayim === undefined || adet <= 0) return { oran: null, yazi: 'Sürüyor · sayım bilgisi yok', kisa: 'Sürüyor · sayım yok', planOran: plan, plan: `plana göre %${String(yuz(plan))}` };
   const oran = sayim.say / adet, fark = yuz(plan) - yuz(oran);
   const yon = fark >= 1 ? `${String(fark)} puan geride` : fark <= -1 ? `${String(-fark)} puan önde` : 'plana uygun';
-  return { oran: Math.min(1, oran), yazi: `${String(sayim.say)} / ${String(adet)} adet · %${String(yuz(oran))}`, planOran: plan, plan: `plana göre %${String(yuz(plan))} · ${yon}` };
+  return { oran: Math.min(1, oran), yazi: `${String(sayim.say)} / ${String(adet)} adet · %${String(yuz(oran))}`, kisa: `${String(sayim.say)}/${String(adet)} · %${String(yuz(oran))}`, planOran: plan, plan: `plana göre %${String(yuz(plan))} · ${yon}` };
 }
 
 // Seçili adımın öncesi ve sonrası (rotadaki komşu adımlar) ve emrin termin payı.

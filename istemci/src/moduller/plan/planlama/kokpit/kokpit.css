@@ -1357,20 +1357,44 @@
 .tc-pyq-elle-bol form .tc-pyq-ayar-dugmeler { flex-wrap: wrap; }
 .tc-pyq-elle-bol form .tc-pyq-ayar-dugmeler > p { flex: 1 1 100%; margin: 0; }
 
-/* 3663: adım bilgi panosu. Seçili adımda çubuğun yanında (tahta içinde), sürüklerken sabit köşede (fareyi tutmaz, tahtayı kaydırmaz). Yalnız bilgi. */
+/* 3663, 3808: adım bilgi panosu. Seçili adımda çubuğun satırının altında 3 satırlık opak kart (kip kart); "Ayrıntı" tam içeriği sağ kenarda açar (kip kenar); sürüklerken sabit köşede (fareyi tutmaz, tahtayı kaydırmaz). */
 .tc-pyq-pano {
   display: flex; flex-direction: column; gap: var(--b-2); width: min(var(--kuyruk-genis), calc(100vw - var(--b-6))); padding: var(--b-3);
   border: var(--cizgi-ince) solid var(--edge2); border-radius: var(--yari-1); background: var(--panel-solid); color: var(--ink);
   box-shadow: var(--shadow); font-size: var(--yazi-s);
 }
-.tc-pyq-pano[data-kip="secili"] { max-height: var(--ekran-boy-70); overflow-y: auto; position: fixed; left: var(--x, 0); top: var(--y, 0); z-index: var(--z-ust); }
+.tc-pyq-pano[data-kip="kart"] { position: fixed; left: var(--x, 0); top: var(--y, 0); z-index: var(--z-ust); }
 .tc-pyq-pano[hidden] { display: none; }
-/* Gantt alanı dar (768): pano yüzmez, alt sayfa olur; sol menü şeridinin sağında durur, tablo örtülmez. */
-.tc-pyq-pano[data-kip="secili"][data-alt] { left: calc(var(--menu-serit) + var(--b-4)); right: var(--b-4); top: auto; bottom: var(--b-4); width: auto; max-height: var(--ekran-boy-50); }
-.tc-pyq-pano[data-kip="secili"][data-alt="ust"] { top: var(--y, var(--b-4)); bottom: auto; }
-.tc-pyq-pano[data-kayar]::after { content: ""; position: sticky; bottom: calc(-1 * var(--b-3)); flex: 0 0 auto; height: var(--b-5); margin: calc(-1 * var(--b-5)) calc(-1 * var(--b-3)) calc(-1 * var(--b-3)); background: linear-gradient(transparent, var(--panel-solid)); pointer-events: none; }
-/* 3681: pano kaydırılırken "Bölmeyi yönet" altta sabit kalır (uzun panoda kaydırmadan erişilir). */
-.tc-pyq-pano[data-kip="secili"] > [data-bol-yonet] { position: sticky; bottom: calc(-1 * var(--b-3)); flex: 0 0 auto; background: var(--panel-solid); box-shadow: 0 0 0 var(--b-2) var(--panel-solid); z-index: 1; }
+.tc-pyq-pano[data-kip="kenar"] { position: fixed; right: var(--b-4); bottom: var(--b-4); z-index: var(--z-ust); max-height: var(--ekran-boy-70); overflow-y: auto; }
+.tc-pyq-pano[data-kip="kenar"] > [data-bol-yonet] { position: sticky; bottom: calc(-1 * var(--b-3)); flex: 0 0 auto; background: var(--panel-solid); box-shadow: 0 0 0 var(--b-2) var(--panel-solid); z-index: 1; }
+/* Kart: en çok 3 satır; genişlik yazıyla birlikte ölçeklenir (em), satırlar sarılmaz. Durum çubuk ipucundadır, kartta yoktur. */
+.tc-pyq-pano[data-kart] { gap: .08em; width: 24em; max-width: calc(100vw - var(--b-4)); padding: .3em .8em; font-size: var(--yazi-xs); line-height: 1.42; outline-offset: calc(-1 * var(--cizgi)); }
+.tc-pyq-pano-sat { display: flex; align-items: center; gap: .5em; min-width: 0; white-space: nowrap; }
+.tc-pyq-pano-sat > b { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.tc-pyq-pano-sat > span { flex: none; }
+.tc-pyq-pano-sat > small { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--muted); font-size: inherit; }
+.tc-pyq-pano-sat > .tc-pyq-pano-pay { flex: none; padding: 0 .5em; border: var(--cizgi-ince) solid currentColor; border-radius: var(--yari-tam); color: var(--run); font-size: .9em; line-height: 1.3; }
+.tc-pyq-pano-pay[data-d="risk"] { color: var(--hold); }
+.tc-pyq-pano-pay[data-d="gec"] { color: var(--stop); }
+.tc-pyq-pano-sat > .tc-pyq-pano-cubuk { flex: 1 1 3em; min-width: 0; }
+.tc-pyq-pano-sat > [data-pano="ilerleme-yazi"] { flex: none; }
+.tc-pyq-pano-sat > .tc-pyq-pano-dg { flex: none; }
+.tc-pyq-pano-dg { display: inline-flex; align-items: center; justify-content: center; gap: .3em; width: auto; height: auto; padding: 0; border: 0; border-radius: var(--yari-1); background: transparent; color: var(--muted); font: inherit; line-height: 1.3; cursor: pointer; }
+.tc-pyq-pano-dg:hover { background: var(--panel2); color: var(--ink); }
+/* Görünür ölçü aynı kalır; tıklanabilir alan ::after ile en az 24 px (fare), dokunmatikte 44 px olur. Kart yüksekliğini etkilemez. */
+.tc-pyq-pano-dg { position: relative; }
+.tc-pyq-pano-dg::after { content: ''; position: absolute; left: 50%; top: 50%; width: max(100%, var(--b-5)); height: max(100%, var(--b-5)); transform: translate(-50%, -50%); }
+/* Satırın sağ ucundaki kapat düğmesi alanı yalnız sola genişletir: satırda yatay taşma çıkmaz. */
+.tc-pyq-pano-dg.tc-pyq-simge-dugme::after { left: auto; right: 0; transform: translateY(-50%); }
+@media (pointer: coarse) { .tc-pyq-pano-dg::after { width: max(100%, var(--dokunma)); height: max(100%, var(--dokunma)); } }
+.tc-pyq-pano-dg.tc-pyq-pano-yaz { padding: 0 .55em; border: var(--cizgi-ince) solid var(--edge2); background: var(--panel2); color: var(--ink); }
+/* Çubuk ipucu: yarı saydam, tek satır, tıklanmaz; dokunmatikte yoktur. */
+.tc-pyq-bar-ipucu {
+  position: fixed; left: var(--x, 0); top: var(--y, 0); z-index: var(--z-ust); max-width: calc(100vw - var(--b-4)); padding: var(--b-1) var(--b-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  border: var(--cizgi-ince) solid var(--edge2); border-radius: var(--yari-1); background: color-mix(in oklab, var(--panel-solid) 84%, transparent); color: var(--ink); box-shadow: var(--shadow);
+  backdrop-filter: blur(var(--pay-ince)); font-size: var(--yazi-xs); pointer-events: none;
+}
+@media (hover: none) { .tc-pyq-bar-ipucu { display: none; } }
 .tc-pyq-pano[data-kip="surukle"] { position: fixed; right: var(--b-4); bottom: var(--b-4); z-index: var(--z-ust); pointer-events: none; }
 .tc-pyq-pano[data-ihlal] { border-color: var(--stop); }
 .tc-pyq-pano header { display: flex; align-items: flex-start; gap: var(--b-2); }
@@ -1391,15 +1415,22 @@
 .tc-pyq-pano-cubuk { position: relative; display: block; height: var(--b-2); border-radius: var(--yari-tam); background: var(--panel2); overflow: hidden; }
 .tc-pyq-pano-cubuk i { position: absolute; inset: 0 auto 0 0; width: calc(var(--oran, 0) * 100%); background: var(--run); }
 .tc-pyq-pano-cubuk u { position: absolute; top: 0; bottom: 0; left: calc(var(--plan, 0) * 100%); width: var(--cizgi); background: var(--ink); text-decoration: none; }
-.tc-pyq-pano[data-kip="sayfa"] { display: none; }
+.tc-pyq-pano[data-kip="sayfa"], .tc-pyq-sayfa-bosluk { display: none; }
 @media (max-width: 767px) {
-  .tc-pyq-pano[data-kip="secili"] { display: none; }
-  /* Telefon: tahta yok; seçili adımın bilgisi alttan açılan küçük sayfadır, ayrıntı sayfası açıksa (tek alt sayfa) görünmez. */
+  .tc-pyq-pano[data-kip="kart"], .tc-pyq-pano[data-kip="kenar"], .tc-pyq-bar-ipucu { display: none; }
+  /* Telefon: tahta yok; seçili adımın bilgisi alttan açılan küçük sayfadır (3 satır), "Ayrıntı" bugünkü boya genişletir. Ayrıntı sayfası açıksa (tek alt sayfa) görünmez. */
   .tc-pyq-pano[data-kip="sayfa"] {
     position: fixed; left: var(--b-4); right: var(--b-4); bottom: var(--alt-cubuk); z-index: var(--z-ust); display: flex; width: auto; max-height: var(--ekran-boy-70); overflow: auto;
     border-radius: var(--yari-2) var(--yari-2) 0 0;
   }
   .tc-pyq-pano[data-kip="sayfa"]:has(~ .tc-pyq-ayrinti) { display: none; }
+  /* Sayfa listenin üstüne biner: sayfa kadar alt boşluk seçili satırın sayfanın üstüne kaydırılabilmesini sağlar. */
+  .tc-pyq-sayfa-bosluk { display: block; height: var(--sayfa-boy, 0); }
+  .tc-pyq-pano[data-kip="sayfa"][data-kart] { max-width: none; padding: var(--b-1) var(--b-3); }
+  .tc-pyq-pano[data-kip="sayfa"][data-kart] .tc-pyq-pano-sat { min-height: var(--dokunma); }
+  .tc-pyq-pano[data-kip="sayfa"][data-kart] .tc-pyq-pano-dg { min-width: var(--dokunma); min-height: var(--dokunma); }
+  .tc-pyq-pano[data-kip="sayfa"][data-kart] .tc-pyq-pano-dg.tc-pyq-pano-yaz { padding: 0 var(--b-2); }
+  .tc-pyq-pano[data-kip="sayfa"] .tc-pyq-pano-dugmeler > button, .tc-pyq-pano[data-kip="sayfa"] > [data-bol-yonet] { min-height: var(--dokunma); }
 }
 /* Tablo rolünü taşıyan boş sahip öğe: satırlara aria-owns ile bağlıdır, yer kaplamaz. */
 .tc-pyq-tablo-sahip { position: absolute; inline-size: 0; block-size: 0; overflow: hidden; }
