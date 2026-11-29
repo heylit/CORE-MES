@@ -61,11 +61,11 @@ describe('uretim-emirleri hazırlık görevi (3396, gerçek PostgreSQL)', () => 
     });
     return { durum: c.statusCode, govde: (c.body ? c.json() : undefined) as T };
   }
-  async function kisiEkle(kullaniciAdi: string, rolKodu: string, ekIslem: string | null = null): Promise<void> {
+  async function kisiEkle(kullaniciAdi: string, rolKodu: string, ...ekIslemler: string[]): Promise<void> {
     const rol = await o().vt.tek<{ id: number }>('SELECT id FROM rol WHERE kod = $1', [rolKodu]);
     const yoneticiRolu = await o().vt.tek<{ id: number }>("SELECT id FROM rol WHERE kod = 'yonetici'");
     if (!rol || !yoneticiRolu) throw new Error('rol yok');
-    if (ekIslem !== null) await o().sahip.sorgu('INSERT INTO rol_islemi (rol_id, islem) VALUES ($1, $2) ON CONFLICT DO NOTHING', [rol.id, ekIslem]);
+    for (const ekIslem of ekIslemler) await o().sahip.sorgu('INSERT INTO rol_islemi (rol_id, islem) VALUES ($1, $2) ON CONFLICT DO NOTHING', [rol.id, ekIslem]);
     const k = await o().vt.tx(async (db) => {
       const yeni = await yoneticiOlustur(db, { ad: `Deneme ${kullaniciAdi}`, kullaniciAdi, parola: PAROLA });
       await rolAta(db, yoneticiId, yeni, rol.id);
@@ -105,8 +105,9 @@ describe('uretim-emirleri hazırlık görevi (3396, gerçek PostgreSQL)', () => 
     // Hazırlık dağıtma işlemi olmayan rol (3396-4 a: planlama artık dağıtır).
     await kisiEkle('yetkisiz', 'cam');
     // Emrin sistem hâli yalnız adımlı emri okuyana gider; satış projeyi okur, emri okumaz (yetki matrisi).
-    await kisiEkle('okur', 'satis');
-    await kisiEkle('dagitici', 'kalite', 'projeler.hazirlik-dagit');
+    // 3905: başkasının görevini görmek ayrı işlemdir; okur ve dağıtıcının rolü onu taşır, CAM (yetkisiz) taşımaz.
+    await kisiEkle('okur', 'satis', 'projeler.gorev-tumu');
+    await kisiEkle('dagitici', 'kalite', 'projeler.hazirlik-dagit', 'projeler.gorev-tumu');
     // Görevleri dağıtan kişi atanan rolün üyesi olmasın: kişi kendine zil almaz.
     await kisiEkle('mudur', 'mudur');
     planlamaRolId = (await ortam.vt.tek<{ id: number }>("SELECT id FROM rol WHERE kod = 'planlama_proje'"))!.id;
@@ -288,6 +289,9 @@ describe('uretim-emirleri hazırlık görevi (3396, gerçek PostgreSQL)', () => 
       assert.equal(y.statusCode, 200, y.body);
       const tur = y.json<{ gorevler: { hazirlikMaddesi: string | null }[] }>().gorevler.map((g) => g.hazirlikMaddesi);
       assert.ok(tur.includes('cnc') && tur.includes('cizim'), 'proje görev listesinde hazırlık görevi maddesiyle gelir');
+      const yabanci = await app.inject({ method: 'GET', url: `/api/hazirlik-matrisi?projeId=${String(proje)}`, headers: { cookie: cerezler.get('yetkisiz') ?? '' } });
+      assert.equal(yabanci.statusCode, 200, yabanci.body);
+      assert.deepEqual(yabanci.json<{ gorevler: unknown[] }>().gorevler, [], '3905: kendi görevi olmayana matriste hücre gitmez');
     } finally {
       hazirlikCozucusuKaydet('cnc', onceki);
     }

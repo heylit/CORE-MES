@@ -28,7 +28,7 @@ import {
   YENIDEN_ACILDI, gorevDurumuDuzelt, oncekiDonguVarMi, projeAcikReddi, projeIlerlemesi, siparisFirmasiReddi, siparisReddi, statuReddi,
   tabanReddi, yenidenAcmaMi, yenidenAcmaReddi,
   BASKASI_USTLENDI, KENDI_ISIN, KONTROLUN_DEGIL, SABLON_KAPALI, SABLON_YOK, SANA_ATANMADI, USTLENILEMEZ, baslaReddi, bitirSonucu, duzenlemeDurumReddi,
-  cevirReddi, gorevIzinleri, gorevlerimTuru, iptalReddi, kontrolluMu, kontroldeAtamaReddi, kontrolReddi, sablonTarihleri, ustlenReddi,
+  cevirReddi, gorevIzinleri, gorevlerimTuru, iptalReddi, kendiGoreviMi, kontrolluMu, kontroldeAtamaReddi, kontrolReddi, sablonTarihleri, ustlenReddi,
   ADIM_EN_COK, ADIM_ISARETLI_SILINMEZ, HAZIRLIK_ADIMI_SILINMEZ, ADIM_SINIRI, ADIM_YOK, KANIT_AZAMI_BAYT, KANIT_TURLERI, KANIT_YOK, adimIlerlemesi, adimListesiReddi,
   icerikReddi, kanitKaydi, kanitReddi,
 } from './kurallar.ts';
@@ -296,11 +296,14 @@ export async function statuAyariDuzenle(db: Db, kisiId: number, g: { serbestStat
   return statuListesi(db);
 }
 
-export async function projeYonetimi(db: Db, projeId: number): Promise<ProjeYonetimiCevabi> {
+// 3905-4 a: görev listesi kişinin gördükleriyle süzülür; ilerleme proje bilgisidir, bütün görevlerden hesaplanır.
+export async function projeYonetimi(db: Db, kullanici: Kullanici, projeId: number): Promise<ProjeYonetimiCevabi> {
   if (!(await sorgular.projeVarMi(db, projeId))) throw bulunamadi(PROJE_YOK);
   const gecmis = await sorgular.statuGecmisi(db, projeId);
   const taslar = await sorgular.kilometreTaslari(db, projeId);
-  const gorevSatirlari = await sorgular.gorevler(db, projeId);
+  const butunGorevler = await sorgular.gorevler(db, projeId);
+  const gorunen = await gorunenler(db, kullanici, butunGorevler);
+  const gorevSatirlari = butunGorevler.filter((g) => gorunen.has(g.id));
   const etkinler = await sorgular.statuler(db, true);
   const ayar = await sorgular.ayarOku(db);
   const tabanlar = taslar.length === 0 ? [] : await sorgular.tabanGecmisi(db, taslar.map((t) => t.id));
@@ -318,9 +321,10 @@ export async function projeYonetimi(db: Db, projeId: number): Promise<ProjeYonet
   }));
   const adimlar = await sorgular.adimSayilari(db, gorevSatirlari.map((g) => g.id));
   const gorevler = gorevSatirlari.map((g) => gorevCevir(g, { kisiler: adlar, roller, adimlar }));
+  const ilerleme = projeIlerlemesi(butunGorevler.map((g) => ({ durum: g.durum, ilerleme: g.ilerleme, planBaslangic: g.plan_baslangic, planBitis: g.plan_bitis })));
   return {
     statu: gecmis[0] === undefined ? null : guncelStatu(gecmis[0]),
-    statuGecmisi, kilometreTaslari, gorevler, ilerleme: projeIlerlemesi(gorevler),
+    statuGecmisi, kilometreTaslari, gorevler, ilerleme,
     statuler: etkinler.map(statuCevir), serbestStatu: ayar.serbestStatu,
   };
 }
@@ -332,22 +336,23 @@ export async function projeKilitle(db: Db, projeId: number, acikOlmali: boolean)
   if (ret !== null) throw dogrulama(ret);
 }
 
-export async function statuYaz(db: Db, kisiId: number, projeId: number, g: StatuYazVerisi): Promise<ProjeYonetimiCevabi> {
+export async function statuYaz(db: Db, kullanici: Kullanici, projeId: number, g: StatuYazVerisi): Promise<ProjeYonetimiCevabi> {
+  const kisiId = kullanici.id;
   await projeKilitle(db, projeId, false);
   const statu = g.statuId === null ? null : await sorgular.statuGetir(db, g.statuId);
   const ayar = await sorgular.ayarOku(db);
   const ret = statuReddi(g, statu, ayar.serbestStatu);
   if (ret !== null) throw dogrulama(ret.ileti, ret.alan);
   await sorgular.statuKaydiEkle(db, projeId, g, kisiId);
-  return projeYonetimi(db, projeId);
+  return projeYonetimi(db, kullanici, projeId);
 }
 
 export async function kilometreTasiEkle(
-  db: Db, kisiId: number, projeId: number, g: { ad: string; sira: number; tabanTarih: string },
+  db: Db, kullanici: Kullanici, projeId: number, g: { ad: string; sira: number; tabanTarih: string },
 ): Promise<ProjeYonetimiCevabi> {
   await projeKilitle(db, projeId, true);
-  await sorgular.kilometreTasiEkle(db, projeId, g, kisiId);
-  return projeYonetimi(db, projeId);
+  await sorgular.kilometreTasiEkle(db, projeId, g, kullanici.id);
+  return projeYonetimi(db, kullanici, projeId);
 }
 
 async function tasKilitle(db: Db, id: number): Promise<{ proje_id: number; taban_tarih: string }> {
@@ -357,19 +362,21 @@ async function tasKilitle(db: Db, id: number): Promise<{ proje_id: number; taban
   return t;
 }
 
-export async function kilometreTasiDuzenle(db: Db, kisiId: number, id: number, g: KilometreTasiGuncelleVerisi): Promise<ProjeYonetimiCevabi> {
+export async function kilometreTasiDuzenle(db: Db, kullanici: Kullanici, id: number, g: KilometreTasiGuncelleVerisi): Promise<ProjeYonetimiCevabi> {
+  const kisiId = kullanici.id;
   const t = await tasKilitle(db, id);
   await surumluGuncelle({
     guncelle: () => sorgular.kilometreTasiGuncelle(db, id, g, g.surum, kisiId),
     varMi: () => sorgular.kilometreTasiVarMi(db, id),
     bulunamadiIletisi: KILOMETRE_TASI_YOK,
   });
-  return projeYonetimi(db, t.proje_id);
+  return projeYonetimi(db, kullanici, t.proje_id);
 }
 
 export async function tabanYenile(
-  db: Db, kisiId: number, id: number, g: { yeniTarih: string; gerekce: string; surum: number },
+  db: Db, kullanici: Kullanici, id: number, g: { yeniTarih: string; gerekce: string; surum: number },
 ): Promise<ProjeYonetimiCevabi> {
+  const kisiId = kullanici.id;
   const t = await tasKilitle(db, id);
   const ret = tabanReddi(t.taban_tarih, g.yeniTarih);
   if (ret !== null) throw dogrulama(ret, 'yeniTarih');
@@ -378,19 +385,21 @@ export async function tabanYenile(
     varMi: () => sorgular.kilometreTasiVarMi(db, id),
     bulunamadiIletisi: KILOMETRE_TASI_YOK,
   }));
-  return projeYonetimi(db, t.proje_id);
+  return projeYonetimi(db, kullanici, t.proje_id);
 }
 
-export async function gorevEkle(db: Db, kisiId: number, projeId: number, g: GorevEkleVerisi): Promise<ProjeYonetimiCevabi> {
+export async function gorevEkle(db: Db, kullanici: Kullanici, projeId: number, g: GorevEkleVerisi): Promise<ProjeYonetimiCevabi> {
+  const kisiId = kullanici.id;
   await projeKilitle(db, projeId, true);
   const id = await kisitKorumali(YONETIM_KISITLARI, () => sorgular.gorevEkle(db, projeId, g, kisiId));
   await atamaBildir(db, projeId, [{ sorumluKisiId: g.sorumluKisiId, yapanRolId: g.yapanRolId }], kisiId, id);
-  return projeYonetimi(db, projeId);
+  return projeYonetimi(db, kullanici, projeId);
 }
 
-export async function gorevDuzenle(db: Db, kisiId: number, id: number, g: GorevGuncelleVerisi): Promise<ProjeYonetimiCevabi> {
+export async function gorevDuzenle(db: Db, kullanici: Kullanici, id: number, g: GorevGuncelleVerisi): Promise<ProjeYonetimiCevabi> {
+  const kisiId = kullanici.id;
   const kilitli = await sorgular.gorevKilitli(db, id);
-  if (kilitli === null) throw bulunamadi(GOREV_YOK);
+  if (kilitli === null || !(await gorunenler(db, kullanici, [kilitli])).has(id)) throw bulunamadi(GOREV_YOK);
   // Projesiz toplantı görevi proje yönetiminde düzenlenmez; toplantıdaki aksiyondan izlenir (3842-1 b).
   if (kilitli.proje_id === null) throw cakisma(PROJESIZ_DUZENLENMEZ);
   const mevcut = { ...kilitli, proje_id: kilitli.proje_id };
@@ -440,7 +449,7 @@ export async function gorevDuzenle(db: Db, kisiId: number, id: number, g: GorevG
   } else if (yeniKisi || yeniRol) {
     await atamaBildir(db, mevcut.proje_id, [{ sorumluKisiId: yeniKisi ? g.sorumluKisiId : null, yapanRolId: yeniRol ? g.yapanRolId : null }], kisiId, id);
   }
-  return projeYonetimi(db, mevcut.proje_id);
+  return projeYonetimi(db, kullanici, mevcut.proje_id);
 }
 
 // Görev sorumlusu seçicisi: etkin kişiler adıyla.
@@ -466,7 +475,20 @@ async function isleyen(db: Db, kisiId: number): Promise<Isleyen> {
 const akisIslemleri = (k: Kullanici): { isle: boolean; kontrol: boolean } => ({
   isle: islemVarMi(k, 'projeler.gorev-isle'), kontrol: islemVarMi(k, 'projeler.gorev-kontrol'),
 });
-const projeyiOkur = (k: Kullanici): boolean => islemVarMi(k, 'sayfa.projeler') || islemVarMi(k, 'projeler.oku');
+const tumunuGorur = (k: Kullanici): boolean => islemVarMi(k, 'projeler.gorev-tumu');
+
+// 3905: satırlardan kişinin görebildiklerinin kimlikleri (yetkili hepsini, öteki kendi görevlerini).
+export async function gorunenler(db: Db, kullanici: Kullanici, satirlar: readonly GorevSatiri[]): Promise<Set<number>> {
+  if (tumunuGorur(kullanici)) return new Set(satirlar.map((g) => g.id));
+  const k = await isleyen(db, kullanici.id);
+  const isledigi = await sorgular.isledigiGorevler(db, k.kisiId, satirlar.map((g) => g.id));
+  return new Set(satirlar.filter((g) => kendiGoreviMi({ ...atamasi(g), olusturanId: g.olusturan_id }, k, isledigi.has(g.id))).map((g) => g.id));
+}
+
+// Başka modül (hazırlık matrisi) yalnız kimlik verir; görünürlük burada çözülür.
+export async function gorunenGorevIdleri(db: Db, kullanici: Kullanici, gorevIdleri: readonly number[]): Promise<Set<number>> {
+  return gorunenler(db, kullanici, await sorgular.gorevAtamalari(db, [...new Set(gorevIdleri)]));
+}
 
 // Görev önce, proje sonra kilitlenir (görev düzenlemeyle aynı sıra). Kapanmış projede görev işlenmez.
 async function akisaHazirla(db: Db, kullanici: Kullanici, gorevId: number): Promise<{ g: GorevSatiri; k: Isleyen }> {
@@ -582,6 +604,7 @@ export async function gorevGeriCevir(db: Db, kullanici: Kullanici, gorevId: numb
 // sistemin kapattığı hazırlık görevi (hazirlikGoreviniKapat) bu yoldan geçmez, olay yazmaz.
 async function gorevIptalYaz(db: Db, kullanici: Kullanici, gorevId: number, surum: number, gerekce: string): Promise<void> {
   const { g: mevcut } = await akisaHazirla(db, kullanici, gorevId);
+  if (!(await gorunenler(db, kullanici, [mevcut])).has(gorevId)) throw bulunamadi(GOREV_YOK);
   const ret = iptalReddi(mevcut.durum);
   if (ret !== null) throw dogrulama(ret);
   await akisYaz(db, gorevId, () => sorgular.gorevIptal(db, gorevId, kullanici.id, surum));
@@ -610,17 +633,16 @@ export async function gorevleriIptalEt(db: Db, kullanici: Kullanici, g: TopluGor
   return { sonuclar };
 }
 
-// Projeyi okuyamayan kişi yalnız kendisine, rolüne ya da kontrolüne düşen ya da işlediği görevi açar; ötekisi yok sayılır.
+// 3905: başkasının görevi yalnız `projeler.gorev-tumu` olana görünür; ötekisi "bulunamadı" alır, görevin varlığı sızmaz.
 async function gorulenGorev(db: Db, kullanici: Kullanici, gorevId: number): Promise<{ g: GorevSatiri; k: Isleyen; olaylar: sorgular.GorevOlayiSatiri[] }> {
   const g = await sorgular.gorevGetir(db, gorevId);
-  if (g === null) throw bulunamadi(GOREV_YOK);
-  const k = await isleyen(db, kullanici.id);
-  const olaylar = await sorgular.gorevOlaylari(db, gorevId);
-  const bitiren = (await sorgular.sonBitirenler(db, [gorevId])).get(gorevId) ?? null;
-  const ilgili = gorevlerimTuru(atamasi(g), k, bitiren?.kisiId ?? null, bitiren?.gun ?? 0) !== null
-    || olaylar.some((o) => o.kisi_id === k.kisiId);
-  if (!projeyiOkur(kullanici) && !ilgili) throw bulunamadi(GOREV_YOK);
-  return { g, k, olaylar };
+  if (g === null || !(await gorunenler(db, kullanici, [g])).has(gorevId)) throw bulunamadi(GOREV_YOK);
+  return { g, k: await isleyen(db, kullanici.id), olaylar: await sorgular.gorevOlaylari(db, gorevId) };
+}
+
+// Kademe geçmişi gibi görevin kendi ucu olmayan okumalar da aynı kapıdan geçer.
+export async function gorevGorunurOlmali(db: Db, kullanici: Kullanici, gorevId: number): Promise<void> {
+  await gorulenGorev(db, kullanici, gorevId);
 }
 
 // 3458: kanıt dosya modülünün bağındadır; modül adı tutamakta sabittir, kayıt "gorev:<id>".

@@ -8,4 +8,6 @@ export const PROJELER_ISLEMLERI = [
   'projeler.hazirlik-dagit',
   // 3845 dilim 3 a: APQP kaydı (aç, seviye, PPAP öğesi) yazmak ile faz kapısı kararı ve PSW ayrı işlemlerdir.
   'projeler.apqp-yaz', 'projeler.apqp-kapi',
+  // 3905-1 a: başkasının görevini görmek ayrı işlemdir; yönetici bayrağıyla kendiliğinden gelir, başka role matristen verilir.
+  'projeler.gorev-tumu',
 ] as const;

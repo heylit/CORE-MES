@@ -170,6 +170,7 @@ export const ISLEM_ADLARI: Readonly<Record<VeriIslemi, string>> = {
   'projeler.gorev-kontrol': 'Kendisine ya da rolüne atanan proje görevi kontrolünü onaylama ve geri gönderme',
   'projeler.sablon-yaz': 'Proje görev şablonlarını yazma',
   'projeler.hazirlik-dagit': 'Üretim emri için hazırlık projesi kurma ve hazırlık görevi dağıtma',
+  'projeler.gorev-tumu': 'Bütün proje görevlerini görme (yoksa yalnız kendi görevleri)',
   'rota.yaz': 'Eski toplu anahtar (etkisiz, ayrı kartla kalkacak)',
   'rota.revizyon-yaz': 'Revizyon düzenleme, kopyalama, iptal',
   'rota.onaya-gonder': 'Revizyonu onaya gönderme',

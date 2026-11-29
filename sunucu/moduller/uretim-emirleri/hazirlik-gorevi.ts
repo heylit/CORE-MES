@@ -105,7 +105,8 @@ async function atananCozucu(db: Db, kisiIdleri: readonly number[], rolIdleri: re
 export async function hazirlikMatrisi(db: Db, kullanici: Kullanici, projeId: number): Promise<HazirlikMatrisiCevabi> {
   const proje = await projeGetir(db, projeId);
   if (proje === null) throw bulunamadi(PROJE_YOK);
-  const gorevler = await projeninHazirlikGorevleri(db, projeId);
+  // 3905-4 a: matriste yalnız kişinin görebildiği görevler hücre olur.
+  const gorevler = await projeninHazirlikGorevleri(db, kullanici, projeId);
   const projeninEmirleri = await s.ustEmirler(db, false, projeId);
   const bilinen = new Set(projeninEmirleri.map((e) => e.id));
   const disaridan = [...new Set(gorevler.map((g) => g.emriId))].filter((id) => !bilinen.has(id));

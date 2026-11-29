@@ -104,7 +104,7 @@ describe('3458 görevin içi: adım, not, kanıt (gerçek PostgreSQL, gerçek gi
     assert.deepEqual([a1.adimlar.length, a1.gorev.adimToplam, a1.gorev.ilerleme], [1, 1, 0]);
     const a2 = await basarili(kalite1, `/projeler/gorevler/${g.id}/adimlar`, { ad: '  Ölçü listesi  ' });
     assert.equal(a2.adimlar[1]?.ad, 'Ölçü listesi', 'ad kırpılır');
-    assert.equal((await gonder(kalite2, `/projeler/gorevler/${g.id}/adimlar`, { ad: 'Başkası' })).statusCode, 403, 'atanmamış yapan adım ekleyemez');
+    assert.equal((await gonder(kalite2, `/projeler/gorevler/${g.id}/adimlar`, { ad: 'Başkası' })).statusCode, 404, 'atanmamış yapan görevi görmez (3905)');
 
     const ilkAdim = a2.adimlar[0]?.id ?? 0;
     const once = await surum(g.id);
@@ -117,7 +117,7 @@ describe('3458 görevin içi: adım, not, kanıt (gerçek PostgreSQL, gerçek gi
     assert.equal(sil.statusCode, 400, sil.body);
     // Test 3458-1 T2: atanmamış kişi adım silemez.
     const ikinci = a2.adimlar[1]?.id ?? 0;
-    assert.equal((await gonder(kalite2, `/projeler/gorevler/${g.id}/adimlar/${ikinci}/sil`)).statusCode, 403, 'atanmamış yapan adım silemez');
+    assert.equal((await gonder(kalite2, `/projeler/gorevler/${g.id}/adimlar/${ikinci}/sil`)).statusCode, 404, 'atanmamış yapan görevi görmez, adım silemez (3905)');
     const kalan = await basarili(planlama, `/projeler/gorevler/${g.id}/adimlar/${a2.adimlar[1]?.id ?? 0}/sil`);
     assert.deepEqual([kalan.adimlar.length, kalan.gorev.ilerleme], [1, 100]);
     const geri = await basarili(kalite1, `/projeler/gorevler/${g.id}/adimlar/${ilkAdim}/isaretle`, { yapildi: false });

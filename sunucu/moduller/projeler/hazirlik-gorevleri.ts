@@ -6,7 +6,7 @@ import type { HazirlikAtaGovdesi } from '#paylasilan/sozlesme/projeler.ts';
 import { ADIM_EN_COK, adimIlerlemesi, hedefYerleri, sablonTarihleri } from './kurallar.ts';
 import { operasyonTipiUyar } from './kurallar.ts';
 import type { HedefYeri, HedefIsEmri, KalemSuzgeci } from './kurallar.ts';
-import { YONETIM_KISITLARI, atamaBildir, projeKilitle, secilenSablon } from './servis.ts';
+import { YONETIM_KISITLARI, atamaBildir, gorunenGorevIdleri, projeKilitle, secilenSablon } from './servis.ts';
 import * as sorgular from './sorgular.ts';
 import type { HazirlikGoreviSatiri } from './sorgular.ts';
 
@@ -153,8 +153,11 @@ async function adimlariylaOku(db: Db, satirlar: HazirlikGoreviSatiri[]): Promise
 export async function hazirlikGorevleri(db: Db, emirIdleri: readonly number[]): Promise<HazirlikGorevi[]> {
   return adimlariylaOku(db, await sorgular.hazirlikGorevleri(db, emirIdleri));
 }
-export async function projeninHazirlikGorevleri(db: Db, projeId: number): Promise<HazirlikGorevi[]> {
-  return adimlariylaOku(db, await sorgular.projeninHazirlikGorevleri(db, projeId));
+// 3905: projenin hazırlık görevleri yalnız kişinin görebildikleriyle döner; başka modül süzgeci unutamasın diye kişi zorunludur.
+export async function projeninHazirlikGorevleri(db: Db, kullanici: Kullanici, projeId: number): Promise<HazirlikGorevi[]> {
+  const satirlar = await sorgular.projeninHazirlikGorevleri(db, projeId);
+  const gorunen = await gorunenGorevIdleri(db, kullanici, satirlar.map((g) => g.id));
+  return adimlariylaOku(db, satirlar.filter((g) => gorunen.has(g.id)));
 }
 
 // Etkin şablonlar ve her birinin hazırlık kalemlerinin maddeleri (emir penceresi kaç görev doğacağını hesaplar).
@@ -173,6 +176,7 @@ const HAZIRLIK_GOREVI_YOK = 'Hazırlık görevi bulunamadı.';
 export async function hazirlikGoreviAta(db: Db, kullanici: Kullanici, gorevId: number, g: HazirlikAtaGovdesi): Promise<{ id: number; surum: number }> {
   const mevcut = await sorgular.hazirlikGoreviDurumu(db, gorevId);
   if (mevcut === null || mevcut.hazirlik_maddesi === null || mevcut.proje_id === null) throw bulunamadi(HAZIRLIK_GOREVI_YOK);
+  if (!(await gorunenGorevIdleri(db, kullanici, [gorevId])).has(gorevId)) throw bulunamadi(HAZIRLIK_GOREVI_YOK);
   await projeKilitle(db, mevcut.proje_id, true);
   if (!['yapilacak', 'suruyor', 'bekliyor'].includes(mevcut.durum)) throw dogrulama('Kontrolde, bitmiş ya da iptal görev yeniden atanmaz.');
   const atama = { sorumluKisiId: g.sorumluKisiId ?? null, yapanRolId: g.yapanRolId ?? null };

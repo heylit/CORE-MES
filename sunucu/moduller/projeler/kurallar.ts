@@ -274,6 +274,14 @@ export function gorevlerimTuru(
   return g.sorumluKisiId === null && rolde(g.yapanRolId, k) ? 'rolume' : null;
 }
 
+// 3905-2 a, 3905-3 a: kişinin kendi görevi; başkasının görevini yalnız `projeler.gorev-tumu` görür. Durumdan bağımsızdır (biten ve iptal
+// edilen de kendisinindir). Role atanan görev, biri üstlense de o roldeki herkesindir.
+export function kendiGoreviMi(g: GorevAtamasi & { olusturanId: number }, k: Isleyen, isledi: boolean): boolean {
+  if (isledi || g.olusturanId === k.kisiId) return true;
+  if (g.sorumluKisiId === k.kisiId || g.kontrolKisiId === k.kisiId || g.yedekKontrolKisiId === k.kisiId) return true;
+  return rolde(g.yapanRolId, k) || rolde(g.kontrolRolId, k) || rolde(g.yedekKontrolRolId, k);
+}
+
 const GUN_MS = 864e5;
 const tarihEkle = (tarih: string, gun: number): string => new Date(Date.parse(`${tarih}T00:00:00Z`) + gun * GUN_MS).toISOString().slice(0, 10);
 

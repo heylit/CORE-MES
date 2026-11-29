@@ -303,12 +303,12 @@ export interface GorevSatiri {
   onceki_gorev_id: number | null; surum: number;
   asama: string | null; yapan_rol_id: number | null; kontrol_kisi_id: number | null; kontrol_rol_id: number | null;
   yedek_kontrol_kisi_id: number | null; yedek_kontrol_rol_id: number | null; onaylandi: boolean; hazirlik_maddesi: string | null;
-  kanit_zorunlu: boolean;
+  kanit_zorunlu: boolean; olusturan_id: number;
 }
 const GOREV_SUTUNLARI = [
   'id', 'proje_id', 'kilometre_tasi_id', 'ad', 'aciklama', 'sorumlu_kisi_id', 'plan_baslangic', 'plan_bitis', 'gercek_baslangic', 'gercek_bitis',
   'ilerleme', 'durum', 'onceki_gorev_id', 'surum', 'asama', 'yapan_rol_id', 'kontrol_kisi_id', 'kontrol_rol_id', 'yedek_kontrol_kisi_id',
-  'yedek_kontrol_rol_id', 'onaylandi', 'hazirlik_maddesi', 'kanit_zorunlu',
+  'yedek_kontrol_rol_id', 'onaylandi', 'hazirlik_maddesi', 'kanit_zorunlu', 'olusturan_id',
 ] as const;
 const GOREV_ALANLARI = GOREV_SUTUNLARI.join(', ');
 const GOREV_SECIMI = `SELECT ${GOREV_ALANLARI} FROM projeler_gorev`;
@@ -487,6 +487,20 @@ export function gorevOlaylari(db: Db, gorevId: number): Promise<GorevOlayiSatiri
   return db.sorgu<GorevOlayiSatiri>(
     `SELECT olay, kisi_id, gerekce, ${zamanMetni('an')} AS an FROM projeler_gorev_olayi WHERE gorev_id = $1 ORDER BY id DESC`, [gorevId],
   );
+}
+
+// 3905: kişinin üzerinde akış olayı (üstlen, başla, bitir, onay, geri, çevir, iptal) bulunan görevler.
+export async function isledigiGorevler(db: Db, kisiId: number, gorevIdleri: readonly number[]): Promise<Set<number>> {
+  if (gorevIdleri.length === 0) return new Set();
+  const s = await db.sorgu<{ gorev_id: number }>(
+    'SELECT DISTINCT gorev_id FROM projeler_gorev_olayi WHERE kisi_id = $1 AND gorev_id = ANY($2::int[])', [kisiId, gorevIdleri],
+  );
+  return new Set(s.map((x) => x.gorev_id));
+}
+
+// 3905: görünürlük süzgecinin okuduğu atama alanları (hazırlık matrisi gibi başka satır biçiminden gelen görev kimlikleri için).
+export function gorevAtamalari(db: Db, gorevIdleri: readonly number[]): Promise<GorevSatiri[]> {
+  return gorevIdleri.length === 0 ? Promise.resolve([]) : db.sorgu<GorevSatiri>(`${GOREV_SECIMI} WHERE id = ANY($1::int[])`, [gorevIdleri]);
 }
 
 // Görevi son bitiren kişi ve bu "bitti"den beri geçen tam gün: kontrol kuralı (yapan kontrol edemez, yedek süresi) bunu kullanır.
