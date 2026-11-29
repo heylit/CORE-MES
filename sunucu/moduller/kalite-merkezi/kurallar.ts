@@ -32,6 +32,7 @@ export const ILETILER = {
   izSilinmez: 'Değişiklik izi kayıtları silinemez.',
   dosyaYok: 'Dosya bulunamadı.',
   yalnizYonetici: 'Kalite Merkezi kullanıcı ve ayar kayıtlarını yalnız yönetici değiştirir.',
+  yalnizYoneticiOkur: 'Kalite Merkezi kullanıcı kayıtlarını yalnız yönetici görür.',
   arsivYonetici: 'Kayıtları yalnız yönetici arşive alır.',
   silmeYonetici: 'Bu Kalite Merkezi kaydını yalnız yönetici siler.',
   kaynakOnay: 'Tedarikçi ve form şablonu kayıtlarını onay yetkisi olan değiştirir.',
@@ -81,6 +82,12 @@ export const ILETILER = {
 // Uygulamanın rolleri ve ayarları bu kayıtlardadır; giriş TMI oturumu olduğu için onları yalnız yönetici değiştirir.
 const YONETICI_KOLEKSIYONLARI: readonly string[] = ['kullanici', 'settings'];
 export const yoneticiKoleksiyonuMu = (koleksiyon: string): boolean => YONETICI_KOLEKSIYONLARI.includes(koleksiyon);
+// 3926 a: kullanıcı ve rol kayıtları (kişi adı, rol) yalnız yöneticiye okunur; ayarlar herkese okunur (uygulama onları kullanır).
+// Eşitleme imleci süzülmeden önceki son sürümdür: süzülen satır sonraki çekişte yeniden istenmez.
+export const yoneticiyeOkunurMu = (koleksiyon: string): boolean => koleksiyon === 'kullanici';
+export function degisiklikleriSuz<T extends { koleksiyon: string }>(satirlar: readonly T[], yonetici: boolean): T[] {
+  return yonetici ? [...satirlar] : satirlar.filter((x) => !yoneticiyeOkunurMu(x.koleksiyon));
+}
 
 // Soru 229 a: uygulamanın ekranda rol seviyesiyle sınırladığı kaynak kayıtları (tedarikçi ve form şablonu; uygulamada Kalite
 // mühendisi) sunucuda onay işlemini ister. Silme ve arşivleme yöneticinindir (uygulamada Kalite yöneticisi).

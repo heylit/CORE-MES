@@ -82,11 +82,11 @@ describe('Kalite Merkezi PIN yok, TMI oturumu (gerçek PostgreSQL, gerçek giri�
     await ortam?.kaldir();
   });
 
+  // 3926 a: kullanıcı kaydı yalnız yöneticiye okunur; yönetici olmayan akışta onu hiç almaz.
   test('PIN yok: "kullanici" kaydının "pin" alanı saklanmaz; akış onu kimseye vermez', async () => {
     await yaz(c.yon, 'kullanici', 'u_okuma', { ad: 'Deneme Kullanıcı', rol: 'Muayeneci', pin: PIN_OZETI });
-    for (const cerez of [c.yon, c.kal, c.mud]) {
-      assert.deepEqual(govdesi(await akis(cerez), 'kullanici', 'u_okuma'), [{ ad: 'Deneme Kullanıcı', rol: 'Muayeneci' }]);
-    }
+    assert.deepEqual(govdesi(await akis(c.yon), 'kullanici', 'u_okuma'), [{ ad: 'Deneme Kullanıcı', rol: 'Muayeneci' }]);
+    for (const cerez of [c.kal, c.mud]) assert.deepEqual(govdesi(await akis(cerez), 'kullanici', 'u_okuma'), []);
     const satir = await vt().tek<{ govde: Record<string, unknown> }>("SELECT govde FROM kalite_merkezi_belge WHERE koleksiyon = 'kullanici' AND kimlik = 'u_okuma'");
     assert.equal(satir?.govde.pin, undefined);
     assert.equal((await istek(c.opr, 'GET', '/kalite-merkezi/degisiklikler')).statusCode, 403);
@@ -99,11 +99,12 @@ describe('Kalite Merkezi PIN yok, TMI oturumu (gerçek PostgreSQL, gerçek giri�
       const ilk = await yaz(c.yon, koleksiyon, kimlik, { a: 1 });
       assert.equal((await istek(c.kal, 'POST', `/kalite-merkezi/kayitlar/${koleksiyon}/${kimlik}/yaz`, { govde: { a: 2 }, surum: ilk.surum })).statusCode, 403);
       assert.equal((await istek(c.kal, 'POST', `/kalite-merkezi/kayitlar/${koleksiyon}/${kimlik}/sil`, { surum: ilk.surum })).statusCode, 403);
-      assert.deepEqual(govdesi(await akis(c.mud), koleksiyon, kimlik), [{ a: 1 }]);
+      const okuyan = koleksiyon === 'kullanici' ? c.yon : c.mud;
+      assert.deepEqual(govdesi(await akis(okuyan), koleksiyon, kimlik), [{ a: 1 }]);
       const ikinci = await yaz(c.yon, koleksiyon, kimlik, { a: 2 }, ilk.surum);
       const silinen = await tamam<KmSurumCevabi>(c.yon, 'POST', `/kalite-merkezi/kayitlar/${koleksiyon}/${kimlik}/sil`, { surum: ikinci.surum });
       assert.ok(silinen.surum > ikinci.surum);
-      assert.deepEqual(govdesi(await akis(c.mud, ikinci.surum), koleksiyon, kimlik), [null]);
+      assert.deepEqual(govdesi(await akis(okuyan, ikinci.surum), koleksiyon, kimlik), [null]);
     }
     await yaz(c.kal, 'ncr', 'n_yetki', { no: 'NCR-Y1' });
     assert.deepEqual(govdesi(await akis(c.mud), 'ncr', 'n_yetki'), [{ no: 'NCR-Y1' }]);
@@ -120,7 +121,8 @@ describe('Kalite Merkezi PIN yok, TMI oturumu (gerçek PostgreSQL, gerçek giri�
     assert.equal((await istek(c.kal, 'POST', '/kalite-merkezi/geri-yukle', yedek)).statusCode, 403);
     await tamam(c.yon, 'POST', '/kalite-merkezi/geri-yukle', yedek);
     const a = await akis(c.mud);
-    assert.deepEqual(govdesi(a, 'kullanici', 'u_gy'), [{ ad: 'Yedek Kullanıcı' }]);
+    assert.deepEqual(govdesi(await akis(c.yon), 'kullanici', 'u_gy'), [{ ad: 'Yedek Kullanıcı' }]);
+    assert.deepEqual(govdesi(a, 'kullanici', 'u_gy'), []);
     assert.deepEqual(govdesi(a, 'settings', 'ayar_gy'), [{ firma: 'Deneme' }]);
   });
 
@@ -131,7 +133,7 @@ describe('Kalite Merkezi PIN yok, TMI oturumu (gerçek PostgreSQL, gerçek giri�
     await tamam(c.yon, 'POST', '/kalite-merkezi/geri-yukle', { baslangic: null, son: true, belgeler: [{ koleksiyon: 'ncr', kimlik: 'n_pin', govde: { no: 'NCR-P1' } }] });
     const a = await akis(c.mud);
     assert.deepEqual(govdesi(a, 'ncr', 'n_pin'), [{ no: 'NCR-P1' }]);
-    assert.deepEqual(govdesi(a, 'kullanici', 'u_eski'), [null]);
+    assert.deepEqual(govdesi(await akis(c.yon), 'kullanici', 'u_eski'), [null]);
     assert.deepEqual(govdesi(a, 'settings', 'ayar_eski'), [null]);
     assert.deepEqual(govdesi(a, 'iz', 'iz_pin').map((g) => g?.['islem']), ['oluşturma']);
   });

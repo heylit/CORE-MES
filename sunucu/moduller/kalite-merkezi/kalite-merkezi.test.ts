@@ -124,6 +124,28 @@ describe('Kalite Merkezi (gerçek PostgreSQL, gerçek giriş)', () => {
     assert.equal((await akis(c.kal, silindi.surum)).surum, silindi.surum);
   });
 
+  // 3926 a: kullanıcı ve rol kayıtları yalnız yöneticiye gider; ayarlar ve geri kalanı herkese bugünkü gibi. İmleç süzülmeden önceki son sürümdür.
+  test('kullanıcı kayıtları yalnız yöneticiye: akışta ve geçmişte yönetici olmayana gelmez; ayar kaydı gelir; imleç süzülen satırı aşar', async () => {
+    const once = (await akis(c.kal)).surum;
+    const ayar = await yaz(c.yon, 'settings', 's_3926', { tesis: 'ORN-Tesis' });
+    const kul = await yaz(c.yon, 'kullanici', 'u_3926', { ad: 'ORN-Kişi', rol: 'Kalite mühendisi' });
+    const yon = await akis(c.yon, once);
+    assert.deepEqual(govdesi(yon, 'kullanici', 'u_3926'), [{ ad: 'ORN-Kişi', rol: 'Kalite mühendisi' }]);
+    for (const cerez of [c.kal, c.mud]) {
+      const a = await akis(cerez, once);
+      assert.deepEqual(govdesi(a, 'kullanici', 'u_3926'), []);
+      assert.ok(!a.degisiklikler.some((d) => d.koleksiyon === 'kullanici'));
+      assert.deepEqual(govdesi(a, 'settings', 's_3926'), [{ tesis: 'ORN-Tesis' }]);
+      assert.equal(a.surum, kul.surum);
+      // Son satır süzülse de imleç onu aşar: sonraki çekiş boş döner, aynı satır yeniden istenmez.
+      assert.deepEqual((await akis(cerez, ayar.surum)).degisiklikler, []);
+      assert.equal((await akis(cerez, ayar.surum)).surum, kul.surum);
+      await ret(403, 'YETKI_YOK', cerez, 'GET', '/kalite-merkezi/kayitlar/kullanici/u_3926/gecmis');
+      await tamam(cerez, 'GET', '/kalite-merkezi/kayitlar/settings/s_3926/gecmis');
+    }
+    await tamam(c.yon, 'GET', '/kalite-merkezi/kayitlar/kullanici/u_3926/gecmis');
+  });
+
   test('beklenen sürüm: zorunlu; arada yazılan ya da silinen kayıt 409 alır ve ezilmez; yok bilinen kayıt doluysa 409; olmayan sürümlü kayıt 404', async () => {
     await ret(400, 'DOGRULAMA', c.kal, 'POST', '/kalite-merkezi/kayitlar/ncr/ncr_s1/yaz', { govde: { no: 'NCR-S1' } });
     await ret(400, 'DOGRULAMA', c.kal, 'POST', '/kalite-merkezi/kayitlar/ncr/ncr_s1/sil');
