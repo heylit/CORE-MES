@@ -36,8 +36,9 @@ export const acikMi = (o: Pick<Emir, 'status'>): boolean => ACIK_DURUMLAR.has(o.
 export const plandaMi = (o: Pick<Emir, 'status'>): boolean => o.status === 'serbest' || o.status === 'uretimde';
 
 // Liste süzgeci (1101 a): tek bölümlü çubuk; serbest ve üretimdeki emir satırdaki durum etiketinden okunur, süzgeçte ayrıca yoktur.
+// kisa: dar ekranda (767 px altı) çubuk tek satıra sığsın diye; ekran okuyucu tam adı duyar.
 export const DURUM_SUZGECLERI = [
-  { deger: 'aktif', baslik: 'Aktif' }, { deger: 'taslak', baslik: 'Taslak' }, { deger: 'tamam', baslik: 'Üretimi biten' }, { deger: 'tum', baslik: 'Tümü' },
+  { deger: 'aktif', baslik: 'Aktif', kisa: 'Aktif' }, { deger: 'taslak', baslik: 'Taslak', kisa: 'Taslak' }, { deger: 'tamam', baslik: 'Üretimi biten', kisa: 'Biten' }, { deger: 'tum', baslik: 'Tümü', kisa: 'Tümü' },
 ] as const;
 export type DurumSuzgeci = (typeof DURUM_SUZGECLERI)[number]['deger'];
 export const durumUyar = (o: Emir, s: DurumSuzgeci): boolean =>

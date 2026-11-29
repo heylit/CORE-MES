@@ -8,8 +8,9 @@
 .tc-rr3-secici small { color: var(--muted); }
 /* Emir süzgeci: eski ekranın bölümlü çubuğu (497/2 a); geniş ekranda tek satır, darda gruplar alt alta iner. */
 .tc-rr3-suzgec { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-2); min-width: 0; }
+/* Tek satır (1101 a): sayı büyüyünce düğmeler daralır, çubuk alt satıra inmez (3850). */
 .tc-rr3-seg {
-  display: inline-flex; flex-wrap: wrap; max-width: 100%; overflow: hidden;
+  display: inline-flex; flex-wrap: nowrap; max-width: 100%; min-width: 0; overflow: hidden;
   border: var(--cizgi-ince) solid var(--edge); border-radius: var(--yari-1); background: var(--panel);
 }
 .tc-rr3-seg button {
@@ -18,7 +19,15 @@
 }
 .tc-rr3-seg button:first-child { border-left: 0; }
 .tc-rr3-seg button[aria-pressed="true"] { background: var(--ink); color: var(--bg); }
-.tc-rr3-seg small { opacity: .7; font-weight: 500; }
+.tc-rr3-seg small { opacity: .7; font-weight: 500; font-variant-numeric: tabular-nums; }
+.tc-rr3-seg-kisa { display: none; }
+@media (max-width: 767px) {
+  .tc-rr3-seg { display: flex; width: 100%; }
+  /* Büyük yazıda dört haneli sayı kesilmesin: sayı etiketin altına iner, çubuk tek satır kalır. */
+  .tc-rr3-seg button { flex: 1 1 auto; min-width: 0; padding: 0 var(--b-2); white-space: normal; text-align: center; line-height: 1.15; }
+  .tc-rr3-seg-uzun:has(+ .tc-rr3-seg-kisa) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .tc-rr3-seg-kisa { display: inline; }
+}
 .tc-rr3-panel {
   display: flex; flex-direction: column; gap: var(--b-3); min-width: 0; padding: var(--b-4);
   background: var(--panel); border: var(--cizgi-ince) solid var(--edge); border-radius: var(--yari-2);
