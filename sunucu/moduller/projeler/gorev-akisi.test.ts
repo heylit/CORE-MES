@@ -245,7 +245,7 @@ describe('3269 görev akışı ve şablon (gerçek PostgreSQL, gerçek giriş)',
     assert.deepEqual(son, { durum: 'kontrolde', kontrol_rol_id: rolId('operator'), kontrol_kisi_id: null });
   });
 
-  test('ayrıntı: projeyi okuyamayan yalnız kendisine düşen görevi açar; ötekisi 404; işlemsiz 403', async () => {
+  test('ayrıntı: yalnız kendisine düşen görevi açar, projeyi okusa da; ötekisi 404; işlemsiz 403; yönetici hepsini (3905)', async () => {
     const p = await projeAc();
     const kendi = await gorevAc(p, { sorumluKisiId: operator1.id });
     const baska = await gorevAc(p, { sorumluKisiId: kalite1.id });
@@ -254,7 +254,8 @@ describe('3269 görev akışı ve şablon (gerçek PostgreSQL, gerçek giriş)',
     assert.deepEqual([a.proje?.id, a.izinler.baslayabilir, a.izinler.ustlenebilir], [p, true, false]);
     assert.equal((await oku(operator1, `/projeler/gorevler/${baska.id}/ayrinti`)).statusCode, 404);
     assert.equal((await oku(guvenlik, `/projeler/gorevler/${kendi.id}/ayrinti`)).statusCode, 403);
-    assert.equal((await ayrinti(kalite1, kendi.id)).izinler.baslayabilir, false, 'okuyan görür, işleyemez');
+    assert.equal((await oku(kalite1, `/projeler/gorevler/${kendi.id}/ayrinti`)).statusCode, 404, 'projeyi okumak başkasının görevini göstermez');
+    assert.equal((await ayrinti(yonetici, kendi.id)).izinler.baslayabilir, false, 'yönetici görür, işleyemez');
   });
 
   test('şablon: yalnız şablon yazan yazar; projeye eklenince hazırlık kalemi dışındakiler görev olur, tarih ve sıra kalemden, hâl donar', async () => {

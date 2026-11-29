@@ -16,7 +16,7 @@ import {
   bitisBagla, firmaSecenekleri, gorevDuzenle, gorevEkle, kilometreTasiDuzenle, kilometreTasiEkle, projeAc, projeAyrintisi, projeDuzenle, projeListesi,
   projeSiparisKalemleri, projeYonetimi, siparisProjeleri, siparisSecenekleri, siparistenProjeAc, sorumluSecenekleri, statuAyariDuzenle, statuDuzenle, statuEkle,
   statuListesi, statuYaz, tabanYenile,
-  gorevAyrintisi, gorevBasla, gorevBitir, gorevGeriCevir, gorevGeriGonder, gorevIptal, gorevleriIptalEt, gorevlerim, gorevOnayla, gorevUstlen, rolSecenekleri, sablonDuzenle,
+  gorevAyrintisi, gorevBasla, gorevGorunurOlmali, gorevBitir, gorevGeriCevir, gorevGeriGonder, gorevIptal, gorevleriIptalEt, gorevlerim, gorevOnayla, gorevUstlen, rolSecenekleri, sablonDuzenle,
   sablonEkle, sablonListesi, sablonSecenekleri,
   adimEkle, adimIsaretle, adimSil, kanitBagla, kanitDosyasi, kanitKaldir, notEkle,
 } from './servis.ts';
@@ -60,7 +60,10 @@ export const uclar = [
     yetki: 'projeler.oku',
     parametre: gorevParametresi,
     cevap: kademeGecmisiCevabi,
-    isle: ({ db, parametre }) => kademeGecmisi(db, parametre.gorevId),
+    isle: async ({ db, kullanici, parametre }) => {
+      await gorevGorunurOlmali(db, kullanici, parametre.gorevId);
+      return kademeGecmisi(db, parametre.gorevId);
+    },
   }),
   // 3396 a: hazırlık görevinin yapanını değiştirmek dağıtma işlemidir (Proje > Hazırlık yan paneli).
   uc({
@@ -290,7 +293,7 @@ export const uclar = [
     parametre: kilometreTasiParametresi,
     govde: kilometreTasiGuncelleGovdesi,
     cevap: projeYonetimiCevabi,
-    isle: ({ db, kullanici, parametre, govde }) => kilometreTasiDuzenle(db, kullanici.id, parametre.tasId, govde),
+    isle: ({ db, kullanici, parametre, govde }) => kilometreTasiDuzenle(db, kullanici, parametre.tasId, govde),
   }),
   // PRJ-13: taban tarih yalnız bu komutla, gerekçeyle değişir; eski değer geçmişte kalır.
   uc({
@@ -300,7 +303,7 @@ export const uclar = [
     parametre: kilometreTasiParametresi,
     govde: tabanYenileGovdesi,
     cevap: projeYonetimiCevabi,
-    isle: ({ db, kullanici, parametre, govde }) => tabanYenile(db, kullanici.id, parametre.tasId, govde),
+    isle: ({ db, kullanici, parametre, govde }) => tabanYenile(db, kullanici, parametre.tasId, govde),
   }),
   uc({
     yontem: 'POST',
@@ -309,7 +312,7 @@ export const uclar = [
     parametre: gorevParametresi,
     govde: gorevGuncelleGovdesi,
     cevap: projeYonetimiCevabi,
-    isle: ({ db, kullanici, parametre, govde }) => gorevDuzenle(db, kullanici.id, parametre.gorevId, govde),
+    isle: ({ db, kullanici, parametre, govde }) => gorevDuzenle(db, kullanici, parametre.gorevId, govde),
   }),
   uc({
     yontem: 'GET',
@@ -371,7 +374,7 @@ export const uclar = [
     yetki: OKUMA,
     parametre: idParametresi,
     cevap: projeYonetimiCevabi,
-    isle: ({ db, parametre }) => projeYonetimi(db, parametre.id),
+    isle: ({ db, kullanici, parametre }) => projeYonetimi(db, kullanici, parametre.id),
   }),
   // PRJ-11: statü kaydı yalnız eklenir; kişi ve zaman sunucudan.
   uc({
@@ -382,7 +385,7 @@ export const uclar = [
     govde: statuYazGovdesi,
     cevap: projeYonetimiCevabi,
     tekrarKorumali: true,
-    isle: ({ db, kullanici, parametre, govde }) => statuYaz(db, kullanici.id, parametre.id, govde),
+    isle: ({ db, kullanici, parametre, govde }) => statuYaz(db, kullanici, parametre.id, govde),
   }),
   uc({
     yontem: 'POST',
@@ -392,7 +395,7 @@ export const uclar = [
     govde: kilometreTasiEkleGovdesi,
     cevap: projeYonetimiCevabi,
     tekrarKorumali: true,
-    isle: ({ db, kullanici, parametre, govde }) => kilometreTasiEkle(db, kullanici.id, parametre.id, govde),
+    isle: ({ db, kullanici, parametre, govde }) => kilometreTasiEkle(db, kullanici, parametre.id, govde),
   }),
   uc({
     yontem: 'POST',
@@ -402,7 +405,7 @@ export const uclar = [
     govde: gorevEkleGovdesi,
     cevap: projeYonetimiCevabi,
     tekrarKorumali: true,
-    isle: ({ db, kullanici, parametre, govde }) => gorevEkle(db, kullanici.id, parametre.id, govde),
+    isle: ({ db, kullanici, parametre, govde }) => gorevEkle(db, kullanici, parametre.id, govde),
   }),
   // 3269: seçilen şablonun görevleri açık projeye eklenir (şablonsuz açılan proje sonradan şablon alır).
   uc({
@@ -416,7 +419,7 @@ export const uclar = [
     // Eski "şablondan ekle" de Görevleri dağıt yolundan geçer: hazırlık satırları da açılır ve donar (Risk K2).
     isle: async ({ db, kullanici, parametre, govde }) => {
       await dagit(db, kullanici.id, parametre.id, { sablonId: govde.sablonId, ozel: [] });
-      return projeYonetimi(db, parametre.id);
+      return projeYonetimi(db, kullanici, parametre.id);
     },
   }),
   // 3458 (dilim 2, 3458-2 a): Görevleri dağıt. Önizleme yazmaz; dağıt proje görevlerini açar, hazırlık satırlarını açık emirlere açar ve dondurur.
