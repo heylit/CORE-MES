@@ -38,7 +38,7 @@ const emir = (id: number, emirNo: string, teslim: string): AdimliEmirOzeti => ({
   acilma: '2026-10-12T09:00:00+03:00', projeId: 1, siparisSatiriId: 41, emirTuru: 'fai',
 });
 const EMIRLER = { emirler: [emir(11, 'ORN-EMR-11', '2026-11-15'), emir(12, 'ORN-EMR-12', '2026-11-10')] } satisfies AdimliListeCevabi;
-const YONETIM = { statu: null, statuGecmisi: [], kilometreTaslari: [], gorevler: [], ilerleme: null, statuler: [], serbestStatu: true } satisfies ProjeYonetimiCevabi;
+const YONETIM = { statu: null, statuGecmisi: [], kilometreTaslari: [], gorevler: [], ilerleme: null, statuler: [], serbestStatu: true, gizliGorevVar: false } satisfies ProjeYonetimiCevabi;
 const SIPARISLER = { siparisler: [{ id: 21, no: 'SS-2026-0021', firmaAd: 'ORN Müşteri', termin: '2026-11-15' }] } satisfies SiparisSecenekleriCevabi;
 
 const json = (durum: number, govde: unknown) => new Response(JSON.stringify(govde), { status: durum });

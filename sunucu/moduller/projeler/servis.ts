@@ -324,7 +324,7 @@ export async function projeYonetimi(db: Db, kullanici: Kullanici, projeId: numbe
   const ilerleme = projeIlerlemesi(butunGorevler.map((g) => ({ durum: g.durum, ilerleme: g.ilerleme, planBaslangic: g.plan_baslangic, planBitis: g.plan_bitis })));
   return {
     statu: gecmis[0] === undefined ? null : guncelStatu(gecmis[0]),
-    statuGecmisi, kilometreTaslari, gorevler, ilerleme,
+    statuGecmisi, kilometreTaslari, gorevler, ilerleme, gizliGorevVar: gorevSatirlari.length < butunGorevler.length,
     statuler: etkinler.map(statuCevir), serbestStatu: ayar.serbestStatu,
   };
 }

@@ -51,7 +51,8 @@ export const STATU_ETKIN_DEGIL = 'Bu statü artık seçilemiyor.';
 export const SERBEST_STATU_KAPALI = 'Statü yalnız listeden seçilebilir.';
 export const PROJE_KAPALI = 'Tamamlanmış ya da iptal edilmiş projede görev ve kilometre taşı yazılmaz.';
 export const KILOMETRE_TASI_YOK = 'Kilometre taşı bulunamadı.';
-export const GOREV_YOK = 'Görev bulunamadı.';
+// 3905: başkasının görevi de bu iletiyi alır; görevin varlığı sızmaz.
+export const GOREV_YOK = 'Görev bulunamadı ya da sana görünmüyor.';
 export const TABAN_AYNI = 'Yeni taban tarih eskisiyle aynı.';
 export const BITTI_GERCEK_BITIS = 'Biten görevin gerçekleşen bitiş tarihi zorunlu.';
 export const GERCEK_BASLANGIC_GEREKLI = 'Gerçekleşen bitiş için gerçekleşen başlangıç da gerekli.';

@@ -143,6 +143,7 @@ describe('3905 görev görünürlüğü (gerçek PostgreSQL, gerçek giriş)', (
     assert.deepEqual(await gorulenler(kalite2, p), sirala(role.id, kontrolu.id), 'rolüne atanan ve kontrolü kendisine düşen');
     const ilerlemeler = await Promise.all([yonetici, planlama, kalite1, kalite2].map(async (k) => (await yonetimi(k, p)).ilerleme));
     assert.equal(new Set(ilerlemeler).size, 1, 'ilerleme bütün görevlerden (3905-4 a)');
+    assert.deepEqual([(await yonetimi(yonetici, p)).gizliGorevVar, (await yonetimi(kalite1, p)).gizliGorevVar], [false, true], 'gizli görev var bilgisi');
 
     const yeni = await gonder(planlama, `/projeler/${p}/gorevler`, { ad: 'Yazma cevabı', planBaslangic: '2026-12-01', planBitis: '2026-12-02', sorumluKisiId: operator.id });
     assert.equal(yeni.statusCode, 200, yeni.body);

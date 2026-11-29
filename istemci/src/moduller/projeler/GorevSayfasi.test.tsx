@@ -66,6 +66,18 @@ const postlar = (c: Cagri[]) => c.filter((x) => x.yontem === 'POST');
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 describe('3458 görev sayfası', () => {
+  it('3905: görünmeyen görev 404: ileti sunucudan, yeniden dene yok, Görevlerime dön var', async () => {
+    vi.stubGlobal('fetch', vi.fn(async (adres: string) => {
+      const yol = adres.replace('/api', '');
+      if (yol === '/oturum') return json(200, { kullanici: YAPAN } satisfies OturumCevabi);
+      return json(404, { kod: 'BULUNAMADI', mesaj: 'Görev bulunamadı ya da sana görünmüyor.' });
+    }));
+    ac();
+    expect(await screen.findByText('Görev bulunamadı ya da sana görünmüyor.')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Yeniden dene' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Görevlerime dön' })).toBeTruthy();
+  });
+
   it('adım işaretlenir ve eklenir; işaretli adımda kim ve ne zaman görünür, silme yalnız açık adımda', async () => {
     const cagrilar = sunucuKur(ayrinti(gorev({})));
     ac();

@@ -33,7 +33,7 @@ const EMIRLER = { emirler: [emir(11, 'EMR-11', 1), emir(12, 'EMR-12', 2), emir(1
 const FIRMALAR = { firmalar: [{ id: 8, ad: 'Başka Müşteri', kod: 'BM' }] } satisfies FirmaSecenekleriCevabi;
 const SIPARISLER = { siparisler: [{ id: 21, no: 'SIP-2026-0021', firmaAd: 'Deneme Müşteri', termin: '2026-11-15' }] } satisfies SiparisSecenekleriCevabi;
 
-const YONETIM = { statu: null, statuGecmisi: [], kilometreTaslari: [], gorevler: [], ilerleme: null, statuler: [], serbestStatu: true } satisfies ProjeYonetimiCevabi;
+const YONETIM = { statu: null, statuGecmisi: [], kilometreTaslari: [], gorevler: [], ilerleme: null, statuler: [], serbestStatu: true, gizliGorevVar: false } satisfies ProjeYonetimiCevabi;
 const STATULER = { statuler: [], serbestStatu: true, ayarSurum: 1 } satisfies StatuListesiCevabi;
 
 const json = (durum: number, govde: unknown) => new Response(JSON.stringify(govde), { status: durum });
