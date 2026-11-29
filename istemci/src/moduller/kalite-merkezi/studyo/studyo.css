@@ -244,3 +244,15 @@
   .km-st-kp-baski table { width: 100%; border-collapse: collapse; }
   .km-st-kp-baski th, .km-st-kp-baski td { border: var(--cizgi-ince) solid var(--qr-kare); padding: var(--b-1) var(--b-2); text-align: left; vertical-align: top; }
 }
+/* 3848-4 MSA: alanlar dar ekranda alt alta, genişte ızgara; ölçüm hücresi dar; sonuç tanım listesi. */
+.km-st-msa-form { display: grid; gap: var(--b-3); }
+.km-st-msa-alanlar { display: grid; gap: var(--b-2); grid-template-columns: repeat(auto-fit, minmax(calc(var(--b-6) * 4), 1fr)); }
+/* Uzun değerli alanlar (balon seçimi, alet adı) tam satır; sayı seçimleri dar ekranda iki sütun. */
+.km-st-msa-alanlar > .tc-alan:nth-child(-n + 2) { grid-column: 1 / -1; }
+/* Dört ondalıklı ölçü (10,0003) ve dolgu tam görünür; sığmayan tablo yatay kayar. */
+.km-st-msa-hucre { inline-size: 10ch; text-align: end; }
+.km-st-msa-sonuc { display: grid; gap: var(--b-1); margin: 0; }
+.km-st-msa-sonuc > div { display: flex; justify-content: space-between; gap: var(--b-2); border-block-end: var(--cizgi-ince) solid var(--cizgi); padding-block: var(--b-1); }
+.km-st-msa-sonuc dt { color: var(--muted); }
+.km-st-msa-sonuc dd { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 0 var(--b-2); margin: 0; text-align: end; }
+.km-st-msa-sonuc dd > span { white-space: nowrap; }

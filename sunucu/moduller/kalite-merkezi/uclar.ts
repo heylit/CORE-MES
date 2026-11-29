@@ -23,6 +23,10 @@ import {
   kmTedarikciOnaylariCevabi,
 } from '#paylasilan/sozlesme/kalite-merkezi-kategori-onayi.ts';
 import * as kategoriOnayi from './kategori-onayi/servis.ts';
+import {
+  kmMsaCalismaCevabi, kmMsaCevabi, kmMsaGovdesi, kmMsaKaldirCevabi, kmMsaKaldirGovdesi, kmMsaParametresi, kmMsaSorgusu,
+} from '#paylasilan/sozlesme/kalite-merkezi-msa.ts';
+import * as msa from './msa/servis.ts';
 
 // Uygulamanın yerel sunucu sözleşmesinin (sunucu.py: sync, doc, files, restore) TMI karşılığı. Okuma tek akıştan, yazma
 // kayıt başına; kural sunucudadır (değişiklik izi yalnız eklenir), kaydın içeriği uygulamanındır.
@@ -468,6 +472,44 @@ export const uclar: Uc[] = [
     govde: kmKarakteristiklerGovdesi,
     cevap: kmResimCevabi,
     isle: async ({ db, kullanici, parametre, govde }) => ({ resim: await studyo.karakteristikleriYaz(db, kullanici.id, parametre.resimId, govde) }),
+  }),
+  // 3848-4: MSA (GRR) çalışmaları resim başına okunur; kontrol planını yazan onay yetkisi yazar (yeni işlem yok).
+  uc({
+    yontem: 'GET',
+    yol: '/kalite-merkezi/msa',
+    yetki: 'kalite-merkezi.oku',
+    sorgu: kmMsaSorgusu,
+    cevap: kmMsaCevabi,
+    isle: ({ db, sorgu }) => msa.resimCalismalari(db, sorgu.resimId),
+  }),
+  uc({
+    yontem: 'POST',
+    yol: '/kalite-merkezi/msa/calismalar',
+    yetki: 'kalite-merkezi.onayla',
+    tekrarKorumali: true,
+    govde: kmMsaGovdesi,
+    cevap: kmMsaCalismaCevabi,
+    isle: async ({ db, kullanici, govde }) => ({ calisma: await msa.calismaKaydet(db, kullanici.id, govde, null) }),
+  }),
+  uc({
+    yontem: 'POST',
+    yol: '/kalite-merkezi/msa/calismalar/:calismaId/kaydet',
+    yetki: 'kalite-merkezi.onayla',
+    tekrarKorumali: true,
+    parametre: kmMsaParametresi,
+    govde: kmMsaGovdesi,
+    cevap: kmMsaCalismaCevabi,
+    isle: async ({ db, kullanici, parametre, govde }) => ({ calisma: await msa.calismaKaydet(db, kullanici.id, govde, parametre.calismaId) }),
+  }),
+  uc({
+    yontem: 'POST',
+    yol: '/kalite-merkezi/msa/calismalar/:calismaId/kaldir',
+    yetki: 'kalite-merkezi.onayla',
+    tekrarKorumali: true,
+    parametre: kmMsaParametresi,
+    govde: kmMsaKaldirGovdesi,
+    cevap: kmMsaKaldirCevabi,
+    isle: ({ db, kullanici, parametre, govde }) => msa.calismaKaldir(db, kullanici.id, parametre.calismaId, govde.surum),
   }),
   // 3848-3: kontrol planı tablosunun aşaması ve tepki planı; planı yazan işlemle aynı yetki.
   uc({

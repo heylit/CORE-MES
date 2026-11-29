@@ -16,4 +16,17 @@ export const KALITE_MERKEZI_AYARLARI = {
     modul: 'kalite-merkezi', tur: 'numara', varsayilan: 'GKK-{YYYY}-{SAYAC:4}', alanlar: ['TUR'], baslik: 'GKK numarası',
     aciklama: 'Giriş kontrolü (GKK) kaydedilince verilen numara. {TUR} alanı hammaddede HM, yarı mamulde YM olur. Var olan numaralar değişmez. Sayaç ay ya da yıl kalıpta varsa o dönemde sıfırlanır.',
   },
+  // 3848-4: MSA (GRR) değerlendirme eşikleri. Boş eşik çalışmayı değerlendirmez (durum gösterilmez); hesap yine görünür.
+  'kalite-merkezi.msa-grr-yeterli': {
+    modul: 'kalite-merkezi', tur: 'sayi', varsayilan: 10, enAz: 0, enCok: 100, ondalik: 1, baslik: 'MSA: %GRR yeterli sınırı',
+    aciklama: '%GRR (tolerans varsa toleransa, yoksa toplam değişkenliğe göre) bu değerin altındaysa ölçüm sistemi yeterlidir. Boş bırakılırsa çalışmalar değerlendirilmez.',
+  },
+  'kalite-merkezi.msa-grr-sinir': {
+    modul: 'kalite-merkezi', tur: 'sayi', varsayilan: 30, enAz: 0, enCok: 100, ondalik: 1, baslik: 'MSA: %GRR kabul edilmez sınırı',
+    aciklama: '%GRR bu değerin üstündeyse ölçüm sistemi yetersizdir; yeterli sınırı ile bu sınır arası şartlıdır. Boş bırakılırsa çalışmalar değerlendirilmez.',
+  },
+  'kalite-merkezi.msa-ndc-en-az': {
+    modul: 'kalite-merkezi', tur: 'sayi', varsayilan: 5, enAz: 1, enCok: 100, ondalik: 0, baslik: 'MSA: en az ayırt edilebilen kategori (ndc)',
+    aciklama: 'Ayırt edilebilen kategori sayısı (ndc) bundan azsa ölçüm sistemi yetersizdir. Boş bırakılırsa ndc değerlendirilmez.',
+  },
 } as const satisfies Record<string, AyarTanimi>;
