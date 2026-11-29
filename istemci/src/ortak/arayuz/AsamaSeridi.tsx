@@ -21,11 +21,13 @@ export function AsamaSeridi({ etiket, asamalar, sira, bilgi = [], atlanan = [], 
         const atlandi = atlanan.includes(i) || sonra;
         const hal = i === durdu ? 'durdu' : i < sira ? 'bitti' : i === sira && durdu === null ? 'sirada' : 'bekliyor';
         const alt = bilgi[i] ?? (sonra ? 'Yapılmadı' : atlandi ? 'Gerekmedi' : hal === 'sirada' ? 'Sırada' : null);
+        // Dar hücrede ad ya da bilgi kesilebilir; tamamı ipucunda okunur.
         return (
           <li key={ad} className={`tc-asama tc-asama-${hal}${atlandi ? ' tc-asama-atlandi' : ''}`}
-            aria-current={hal === 'sirada' || hal === 'durdu' ? 'step' : undefined}>
+            aria-current={hal === 'sirada' || hal === 'durdu' ? 'step' : undefined} title={alt === null ? ad : `${ad}: ${alt}`}>
             <span className="tc-asama-ad">{ad}</span>
-            <span className="tc-asama-bilgi">{alt ?? ' '}</span>
+            {/* Boş bilgi satırı yatay şeritte hücreleri hizalar; alt alta dizilişte yer kaplamasın diye işaretlenir. */}
+            <span className={`tc-asama-bilgi${alt === null ? ' tc-asama-bilgi-bos' : ''}`}>{alt ?? ' '}</span>
           </li>
         );
       })}
