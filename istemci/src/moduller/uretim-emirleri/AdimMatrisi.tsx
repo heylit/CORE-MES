@@ -255,12 +255,12 @@ export function AdimMatrisi() {
     return (
       <div className={`tc-am-hucre-kap${aktif === k.anahtar ? ' tc-am-aktif' : ''}`}>
         <button type="button" className={`tc-am-hucre tc-am-ton-${ton}${secildi ? ' tc-am-secili' : ''}${hazirlikMi ? ' tc-am-hucre-hz' : ''}`} data-am-k={k.anahtar}
-          aria-pressed={secildi} aria-label={ad} title={kisa && !hazirlikMi ? `${statuAdi(g)}${kapali ? ' (emir bitti, seçilemez)' : ''}` : undefined}
+          aria-pressed={secildi} aria-label={ad} title={hazirlikMi ? undefined : `${statuAdi(g)}${kapali ? ' (emir bitti, seçilemez)' : ''}`}
           onClick={(o) => { tikla(k, o); }}>
           {hazirlikMi ? <HazirlikCubugu adim={k.adim} /> : (
             <>
               <Simge ad={STATU[g].simge} boyut="k" />
-              {!kisa && <span className="tc-am-hucre-ad">{STATU[g].ad}</span>}
+              <span className="tc-am-hucre-ad">{STATU[g].kisa}</span>
               {k.adim.elle !== null && <span className="tc-am-e" aria-hidden="true">E</span>}
               <FarkRozeti adim={k.adim} />
             </>
@@ -281,7 +281,7 @@ export function AdimMatrisi() {
               <th scope="col" key={c.opNo}>
                 <button type="button" className="tc-am-baslik" disabled={!yazabilir} onClick={() => { topluSec(opKalemleri(gorunen, c.opNo)); }}
                   aria-label={`OP ${String(c.opNo)} ${c.ad}: bu sütundaki adımları seç`}>
-                  <b>OP {c.opNo}</b><span>{c.ad}</span>
+                  <b>OP {c.opNo}</b><span title={c.ad}>{c.ad}</span>
                 </button>
               </th>
             ))}
@@ -295,11 +295,15 @@ export function AdimMatrisi() {
                 <th scope="row" className="tc-am-sabit">
                   <button type="button" className="tc-am-satir" disabled={!yazabilir} onClick={() => { topluSec(emrinKalemleri(e)); }}
                     aria-label={`${e.emirNo}: bu emrin adımlarını seç`}>
-                    <span className="tc-emir-kod">{e.emirNo}</span>
-                    <span className="tc-am-urun">{e.urun.ad}</span>
-                    {emirKapali(e) && <span className="tc-am-etiket">Emir bitti</span>}
-                    <span className="tc-am-ilerleme"><progress max={e.adimlar.length} value={bitenSayi} aria-hidden="true" /><span>{bitenSayi}/{e.adimlar.length}</span></span>
-                    {e.teslim !== null && <span className="tc-am-termin">Termin {tarihMetni(e.teslim)}</span>}
+                    <span className="tc-am-satir-ust">
+                      <span className="tc-emir-kod" title={e.emirNo}>{e.emirNo}</span>
+                      <span className="tc-am-ilerleme">{bitenSayi}/{e.adimlar.length}</span>
+                    </span>
+                    <span className="tc-am-urun" title={e.urun.ad}>
+                      {emirKapali(e) && <span className="tc-am-etiket">Emir bitti</span>}
+                      {e.urun.ad}{e.teslim !== null && <span className="tc-am-termin"> · Termin {tarihMetni(e.teslim)}</span>}
+                    </span>
+                    <progress className="tc-am-cubuk" max={e.adimlar.length} value={bitenSayi} aria-hidden="true" />
                   </button>
                 </th>
                 {sutunlar.map((c) => {

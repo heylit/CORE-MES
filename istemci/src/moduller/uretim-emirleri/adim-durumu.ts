@@ -4,25 +4,26 @@ import type { SimgeAdi } from '../../ortak/tasarim/simgeler.ts';
 
 // Adım Durumu (2893): statünün ekrandaki adı, tonu ve simgesi. Terminal (D4) ve sayfa aynı tabloyu kullanır; metin her zaman yazılır,
 // renk tek başına anlam taşımaz. Sıra sunucudaki öncelik sırasıdır (ADIM_STATULERI).
-export interface StatuGorunumu { ad: string; ton: RozetTonu; simge: SimgeAdi }
+// kisa: matris hücresinde tek satıra sığan ad (3886); tam ad ipucunda ve ekran okuyucuda kalır.
+export interface StatuGorunumu { ad: string; kisa: string; ton: RozetTonu; simge: SimgeAdi }
 export const STATU: Readonly<Record<AdimStatusu, StatuGorunumu>> = {
-  bitti: { ad: 'Bitti', ton: 'tamam', simge: 'check' },
-  uretimde: { ad: 'Üretimde', ton: 'bilgi', simge: 'play' },
-  duraklatildi: { ad: 'Duraklatıldı', ton: 'uyari', simge: 'pause' },
-  durdu: { ad: 'Durdu', ton: 'hata', simge: 'stop' },
-  fasonda: { ad: 'Fasonda', ton: 'bilgi', simge: 'truck' },
-  beklemede: { ad: 'Beklemede', ton: 'uyari', simge: 'pause' },
-  program: { ad: 'Program hazır değil', ton: 'hata', simge: 'cpu' },
-  cizim: { ad: 'Çizim revizyonu bekleniyor', ton: 'hata', simge: 'ruler' },
-  yayin: { ad: 'Terminale gönderilmedi', ton: 'hata', simge: 'flag' },
-  makine: { ad: 'Makine hazır değil', ton: 'uyari', simge: 'wrench' },
-  talep: { ad: 'Talep bekliyor', ton: 'uyari', simge: 'list' },
-  siparis: { ad: 'Sipariş bekliyor', ton: 'uyari', simge: 'cart' },
-  malzeme: { ad: 'Malzeme bekliyor', ton: 'uyari', simge: 'box' },
-  firma: { ad: 'Fason firma bekleniyor', ton: 'uyari', simge: 'truck' },
-  baslayabilir: { ad: 'Başlayabilir', ton: 'tamam', simge: 'play' },
-  onceki: { ad: 'Önceki adımı bekliyor', ton: 'pasif', simge: 'clock' },
-  diger: { ad: 'Diğer', ton: 'pasif', simge: 'help' },
+  bitti: { ad: 'Bitti', kisa: 'Bitti', ton: 'tamam', simge: 'check' },
+  uretimde: { ad: 'Üretimde', kisa: 'Üretimde', ton: 'bilgi', simge: 'play' },
+  duraklatildi: { ad: 'Duraklatıldı', kisa: 'Duraklatıldı', ton: 'uyari', simge: 'pause' },
+  durdu: { ad: 'Durdu', kisa: 'Durdu', ton: 'hata', simge: 'stop' },
+  fasonda: { ad: 'Fasonda', kisa: 'Fasonda', ton: 'bilgi', simge: 'truck' },
+  beklemede: { ad: 'Beklemede', kisa: 'Beklemede', ton: 'uyari', simge: 'pause' },
+  program: { ad: 'Program hazır değil', kisa: 'Program', ton: 'hata', simge: 'cpu' },
+  cizim: { ad: 'Çizim revizyonu bekleniyor', kisa: 'Çizim rev.', ton: 'hata', simge: 'ruler' },
+  yayin: { ad: 'Terminale gönderilmedi', kisa: 'Gönderilmedi', ton: 'hata', simge: 'flag' },
+  makine: { ad: 'Makine hazır değil', kisa: 'Makine', ton: 'uyari', simge: 'wrench' },
+  talep: { ad: 'Talep bekliyor', kisa: 'Talep', ton: 'uyari', simge: 'list' },
+  siparis: { ad: 'Sipariş bekliyor', kisa: 'Sipariş', ton: 'uyari', simge: 'cart' },
+  malzeme: { ad: 'Malzeme bekliyor', kisa: 'Malzeme', ton: 'uyari', simge: 'box' },
+  firma: { ad: 'Fason firma bekleniyor', kisa: 'Fason firma', ton: 'uyari', simge: 'truck' },
+  baslayabilir: { ad: 'Başlayabilir', kisa: 'Başlayabilir', ton: 'tamam', simge: 'play' },
+  onceki: { ad: 'Önceki adımı bekliyor', kisa: 'Önceki adım', ton: 'pasif', simge: 'clock' },
+  diger: { ad: 'Diğer', kisa: 'Diğer', ton: 'pasif', simge: 'help' },
 };
 
 // 3322: statünün nereden geldiği (sahip modül ya da kayıt). Elle yazılmış statüde ekran "Elle" ve kişiyi yazar.

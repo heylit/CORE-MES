@@ -286,3 +286,41 @@ test('Telefon: süzgeç Filtre düğmesiyle katlanır; panel alttan açılır ve
   await expect(panel).toBeHidden();
   await expect(page.getByText('1 seçili')).toBeVisible();
 });
+
+// 3886: hizalı matris. Bütün OP hücreleri aynı genişlik ve aynı yükseklikte; hücredeki statü adı tek satır, tam adı ipucunda.
+test('Matris: hücreler hizalı, statü adı tek satır ve tam adı ipucunda', async ({ page, ac }) => {
+  await ac('/adim-durumu');
+  const hucre = page.getByRole('table').getByRole('button', { name: /^\S+, OP \d+/ }).first();
+  await expect(hucre).toBeVisible();
+  const olcu = await page.locator('.tc-am-tablo tbody td').evaluateAll((es) => es.map((e) => {
+    const r = e.getBoundingClientRect();
+    return { en: Math.round(r.width), boy: Math.round(r.height) };
+  }));
+  expect(olcu.length).toBeGreaterThan(1);
+  expect(new Set(olcu.map((x) => x.en)).size, `OP sütun genişlikleri ${JSON.stringify(olcu.map((x) => x.en))}`).toBe(1);
+  expect(new Set(olcu.map((x) => x.boy)).size, `satır yükseklikleri ${JSON.stringify(olcu.map((x) => x.boy))}`).toBe(1);
+  const satirlar = await page.locator('.tc-am-hucre-ad').evaluateAll((es) => es.map((e) => {
+    const r = document.createRange(); r.selectNodeContents(e);
+    return new Set([...r.getClientRects()].map((x) => Math.round(x.top))).size;
+  }));
+  for (const s of satirlar) expect(s).toBe(1);
+  // Ürün ve termin satırı ezilmez (telefonda gizlidir).
+  if ((page.viewportSize()?.width ?? 0) >= 768) {
+    const urunler = await page.locator('.tc-am-tablo .tc-am-urun').evaluateAll((es) => es.map((e) => Math.round(e.getBoundingClientRect().height)));
+    for (const h of urunler) expect(h, 'ürün satırı yüksekliği').toBeGreaterThanOrEqual(12);
+  }
+  const ipucu = await hucre.getAttribute('title');
+  expect((await hucre.getAttribute('aria-label')) ?? '').toContain(ipucu?.replace(' (emir bitti, seçilemez)', '') ?? '-');
+  await sayfaTasmaz(page);
+});
+
+// 3886: Hazırlık merceğinde kareler daralmaz (her kare tam boy); 1023 ve altında kareler gizli, sayı kalır.
+test('Mercek: Hazırlık hücresinde kareler tam boy', async ({ page, ac }) => {
+  await ac('/adim-durumu?mercek=hazirlik');
+  await expect(page.locator('.tc-am-hucre-hz').first()).toBeVisible();
+  const enler = await page.locator('.tc-am-hucre-hz .tc-am-kare').evaluateAll((es) => es.filter((e) => e.getClientRects().length > 0).map((e) => e.getBoundingClientRect().width));
+  if ((page.viewportSize()?.width ?? 0) < 1024) { expect(enler).toEqual([]); return; }
+  expect(enler.length).toBeGreaterThan(0);
+  for (const en of enler) expect(en).toBeGreaterThanOrEqual(7);
+  await sayfaTasmaz(page);
+});
