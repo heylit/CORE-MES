@@ -4,6 +4,7 @@ import type { Dilim, SiralamaIstegi, SiralamaTanimi } from '#cekirdek/liste.ts';
 import { zamanMetni } from '#cekirdek/zaman.ts';
 import type { KarsilamaYolu, SiparisDurumu, TeklifArsivNedeni, TeklifDurumu, TeklifFormuMetni, TerminYerlesimi } from '#paylasilan/sozlesme/siparisler.ts';
 import type { BaslikDurumu, NoGoNedeni, RfqDurumu } from '#paylasilan/sozlesme/siparisler-rfq.ts';
+import type { RfqFormTuru } from '#paylasilan/sozlesme/siparisler-rfq-formu.ts';
 import type { EmirTuru } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { MALZEME_KARTI_IZ_YOLU, malzemeKartiIzParametreleri, type MalzemeKartiAnahtari, type MalzemeKartiIzi } from '#paylasilan/malzeme-karti-izi.ts';
 
@@ -1341,12 +1342,14 @@ export function rfqIptalEt(db: Db, id: number, neden: string, surum: number, kis
 
 export interface RfqKalemSatiri {
   id: number; sira: number; malzeme_no: number | null; tanim: string; miktar: string; birim: string | null;
+  yillik_adet: string | null; parti_miktari: string | null;
   yapilabilirlik: 'yapilabilir' | 'sartli' | 'yapilamaz' | null; degerlendirme_notu: string | null;
 }
 
 export function rfqKalemleri(db: Db, rfqId: number): Promise<RfqKalemSatiri[]> {
   return db.sorgu<RfqKalemSatiri>(
-    'SELECT id, sira, malzeme_no, tanim, miktar, birim, yapilabilirlik, degerlendirme_notu FROM siparisler_rfq_kalemi WHERE rfq_id = $1 ORDER BY sira',
+    `SELECT id, sira, malzeme_no, tanim, miktar, birim, yillik_adet, parti_miktari, yapilabilirlik, degerlendirme_notu
+       FROM siparisler_rfq_kalemi WHERE rfq_id = $1 ORDER BY sira`,
     [rfqId],
   );
 }
@@ -1476,14 +1479,17 @@ export function rfqSurumArtir(db: Db, id: number, surum: number, kisiId: number)
 }
 
 export async function rfqKalemleriniYaz(
-  db: Db, rfqId: number, kalemler: readonly { malzemeNo: number | null; tanim: string; miktar: string; birim: string | null }[],
+  db: Db, rfqId: number,
+  kalemler: readonly { malzemeNo: number | null; tanim: string; miktar: string; birim: string | null; yillikAdet: string | null; partiMiktari: string | null }[],
 ): Promise<void> {
   await db.sorgu('DELETE FROM siparisler_rfq_kalemi WHERE rfq_id = $1', [rfqId]);
   await db.sorgu(
-    `INSERT INTO siparisler_rfq_kalemi (rfq_id, sira, malzeme_no, tanim, miktar, birim)
-     SELECT $1, k.sira, k.malzeme_no, k.tanim, k.miktar, k.birim
-       FROM unnest($2::int[], $3::int[], $4::text[], $5::numeric[], $6::text[]) AS k (sira, malzeme_no, tanim, miktar, birim)`,
-    [rfqId, kalemler.map((_, i) => i + 1), kalemler.map((k) => k.malzemeNo), kalemler.map((k) => k.tanim), kalemler.map((k) => k.miktar), kalemler.map((k) => k.birim)],
+    `INSERT INTO siparisler_rfq_kalemi (rfq_id, sira, malzeme_no, tanim, miktar, birim, yillik_adet, parti_miktari)
+     SELECT $1, k.sira, k.malzeme_no, k.tanim, k.miktar, k.birim, k.yillik_adet, k.parti_miktari
+       FROM unnest($2::int[], $3::int[], $4::text[], $5::numeric[], $6::text[], $7::numeric[], $8::numeric[])
+         AS k (sira, malzeme_no, tanim, miktar, birim, yillik_adet, parti_miktari)`,
+    [rfqId, kalemler.map((_, i) => i + 1), kalemler.map((k) => k.malzemeNo), kalemler.map((k) => k.tanim), kalemler.map((k) => k.miktar), kalemler.map((k) => k.birim),
+      kalemler.map((k) => k.yillikAdet), kalemler.map((k) => k.partiMiktari)],
   );
 }
 
@@ -1537,3 +1543,59 @@ export async function teklifSurumuBelgeleriniYaz(
 export function teklifSurumKimlikleri(db: Db, teklifId: number): Promise<{ id: number; surum_no: number }[]> {
   return db.sorgu('SELECT id, surum_no FROM siparisler_teklif_surumu WHERE teklif_id = $1 ORDER BY surum_no', [teklifId]);
 }
+
+// ---- 3902: RFQ form şablonları ve kayıtları ----
+export interface RfqFormSablonSatiri { tur: RfqFormTuru; icerik: unknown; guncelleyen_id: number | null; guncelleme: string | null; surum: number }
+
+export function rfqFormSablonlari(db: Db): Promise<RfqFormSablonSatiri[]> {
+  return db.sorgu<RfqFormSablonSatiri>(
+    `SELECT tur, icerik, guncelleyen_id, ${zamanMetni('guncelleme')} AS guncelleme, surum FROM siparisler_rfq_form_sablonu
+      ORDER BY array_position(ARRAY['rfq', 'on-teknik', 'go-no-go'], tur)`,
+  );
+}
+
+export function rfqFormSablonu(db: Db, tur: RfqFormTuru): Promise<RfqFormSablonSatiri | null> {
+  return db.tek<RfqFormSablonSatiri>(
+    `SELECT tur, icerik, guncelleyen_id, ${zamanMetni('guncelleme')} AS guncelleme, surum FROM siparisler_rfq_form_sablonu WHERE tur = $1`, [tur],
+  );
+}
+
+export function rfqFormSablonuGuncelle(db: Db, tur: RfqFormTuru, icerik: unknown, surum: number, kisiId: number): Promise<{ tur: string } | null> {
+  return db.tek<{ tur: string }>(
+    `UPDATE siparisler_rfq_form_sablonu SET icerik = $2::jsonb, guncelleyen_id = $3, guncelleme = now(), surum = surum + 1
+      WHERE tur = $1 AND surum = $4 RETURNING tur`,
+    [tur, JSON.stringify(icerik), kisiId, surum],
+  );
+}
+
+export async function rfqFormSablonuVarMi(db: Db, tur: RfqFormTuru): Promise<boolean> {
+  return (await db.tek('SELECT 1 AS var FROM siparisler_rfq_form_sablonu WHERE tur = $1', [tur])) !== null;
+}
+
+export interface RfqFormKayitSatiri { id: number; tur: RfqFormTuru; sablon_surum: number; icerik: unknown; yazan_id: number; zaman: string }
+
+// Her türün son kaydı RFQ'nun formudur.
+export function rfqSonFormKayitlari(db: Db, rfqId: number): Promise<RfqFormKayitSatiri[]> {
+  return db.sorgu<RfqFormKayitSatiri>(
+    `SELECT DISTINCT ON (tur) id, tur, sablon_surum, icerik, yazan_id, ${zamanMetni('zaman')} AS zaman
+       FROM siparisler_rfq_form_kaydi WHERE rfq_id = $1 ORDER BY tur, id DESC`,
+    [rfqId],
+  );
+}
+
+export async function rfqFormKaydiEkle(db: Db, k: { rfqId: number; tur: RfqFormTuru; sablonSurum: number; icerik: unknown; kisiId: number }): Promise<void> {
+  await db.sorgu(
+    'INSERT INTO siparisler_rfq_form_kaydi (rfq_id, tur, sablon_surum, icerik, yazan_id) VALUES ($1, $2, $3, $4::jsonb, $5)',
+    [k.rfqId, k.tur, k.sablonSurum, JSON.stringify(k.icerik), k.kisiId],
+  );
+}
+
+// Form kaydı RFQ'nun sürümünü artırır: aynı anda iki kişinin yazdığı form 409 alır. Durum kilit altında denetlenmiştir.
+export function rfqSurumuDurumdaArtir(db: Db, id: number, durum: RfqDurumu, surum: number, kisiId: number): Promise<{ id: number } | null> {
+  return db.tek<{ id: number }>(
+    `UPDATE siparisler_rfq SET guncelleyen_id = $2, guncelleme = now(), surum = surum + 1
+      WHERE id = $1 AND surum = $3 AND durum = $4 RETURNING id`,
+    [id, kisiId, surum, durum],
+  );
+}
+

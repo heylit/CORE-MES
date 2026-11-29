@@ -1,4 +1,5 @@
 import type { BaslikDurumu, DegerlendirmeBasligi, NoGoNedeni, RfqDurumu } from '#paylasilan/sozlesme/siparisler-rfq.ts';
+import type { FormSablonIcerigi, RfqFormTuru, SoruTipi } from '#paylasilan/sozlesme/siparisler-rfq-formu.ts';
 import type { RozetTonu, Sekme } from '../../ortak/arayuz/index.ts';
 
 // 3829: RFQ durumlarının ekran adı ve rengi; aşama şeridindeki yeri.
@@ -69,3 +70,77 @@ export const NO_GO_NEDENI: Record<NoGoNedeni, string> = {
   ticari: 'Ticari olarak uygun değil', 'musteri-riski': 'Müşteri riski', diger: 'Diğer',
 };
 export const NO_GO_NEDENLERI = Object.keys(NO_GO_NEDENI) as NoGoNedeni[];
+
+// ---- 3902: RFQ formları ----
+export const RFQ_FORMU: Record<RfqFormTuru, { baslik: string; ipucu: string }> = {
+  rfq: { baslik: 'RFQ gereksinimleri', ipucu: 'Müşterinin ticari, teknik, kalite ve teslim isterleri' },
+  'on-teknik': { baslik: 'Ön teknik kontrol listesi', ipucu: 'Başlıkların altındaki sorular; her soru Uygun, Risk, Engel ya da Uygulanmaz' },
+  'go-no-go': { baslik: 'GO/NO-GO kriterleri', ipucu: 'Ağırlıklı puan yalnız öneridir; kararı yetkili verir' },
+};
+export const RFQ_FORM_TURLERI = Object.keys(RFQ_FORMU) as RfqFormTuru[];
+// Bölümler türün sabit listesidir (sunucu sözleşmesiyle aynı sıra; sözleşme istemciye yalnız tip olarak girer).
+export const RFQ_FORM_BOLUMLERI: Record<RfqFormTuru, readonly { anahtar: string; baslik: string }[]> = {
+  rfq: [
+    { anahtar: 'ticari', baslik: 'Ticari şartlar' }, { anahtar: 'teknik', baslik: 'Teknik gereksinimler' },
+    { anahtar: 'kalite', baslik: 'Kalite ve belgeler' }, { anahtar: 'lojistik', baslik: 'Paketleme ve teslim' },
+  ],
+  'on-teknik': DEGERLENDIRME_BASLIKLARI.map((b) => ({ anahtar: b, baslik: BASLIK_ETIKETLERI[b].baslik })),
+  'go-no-go': [
+    { anahtar: 'stratejik', baslik: 'Stratejik uyum' }, { anahtar: 'teknik', baslik: 'Teknik' },
+    { anahtar: 'ticari', baslik: 'Ticari' }, { anahtar: 'risk', baslik: 'Risk' },
+  ],
+};
+export const bolumBasligi = (tur: RfqFormTuru, anahtar: string): string => RFQ_FORM_BOLUMLERI[tur].find((b) => b.anahtar === anahtar)?.baslik ?? anahtar;
+export const SORU_TIPI_ADI: Record<SoruTipi, string> = {
+  'evet-hayir': 'Evet / Hayır', metin: 'Metin', secim: 'Seçim', durum: 'Uygun / Risk / Engel', puan: 'Puan (1-5)',
+};
+export const RFQ_FORM_TIPLERI: Record<RfqFormTuru, readonly SoruTipi[]> = { rfq: ['evet-hayir', 'metin', 'secim'], 'on-teknik': ['durum'], 'go-no-go': ['puan'] };
+export const SORU_DURUMU: Record<'uygun' | 'risk' | 'engel' | 'yok', { etiket: string; ton: RozetTonu }> = {
+  uygun: { etiket: 'Uygun', ton: 'tamam' }, risk: { etiket: 'Risk', ton: 'uyari' }, engel: { etiket: 'Engel', ton: 'hata' }, yok: { etiket: 'Uygulanmaz', ton: 'pasif' },
+};
+export const EVET_HAYIR: Record<'evet' | 'hayir', string> = { evet: 'Evet', hayir: 'Hayır' };
+
+// Sunucudaki ağırlıklı puanla aynı hesap; pencerede yazarken canlı gösterilir (kayıtta sunucunun değeri esastır).
+export function agirlikliPuan(icerik: FormSablonIcerigi, cevaplar: Readonly<Record<string, { deger: string | null } | undefined>>): { puan: number | null; oneri: 'go' | 'no-go' | null } {
+  let toplam = 0;
+  let agirlik = 0;
+  for (const q of icerik.bolumler.flatMap((b) => b.sorular)) {
+    const p = cevaplar[q.anahtar]?.deger;
+    if (q.tip !== 'puan' || q.agirlik === null || p == null || !/^[1-5]$/.test(p)) continue;
+    toplam += q.agirlik * Number(p);
+    agirlik += q.agirlik;
+  }
+  if (agirlik === 0) return { puan: null, oneri: null };
+  const puan = Math.round((toplam / agirlik) * 100) / 100;
+  return { puan, oneri: icerik.esik === null ? null : puan >= Number(icerik.esik) ? 'go' : 'no-go' };
+}
+
+
+const DURUM_SIRASI: Readonly<Record<string, number>> = { uygun: 0, risk: 1, engel: 2 };
+
+// Değerlendirme bitirilirken kontrol listesinin uyarıları (karar 20:24Z c: yalnız uyarı, bitirmeyi engellemez): cevaplanmamış soru,
+// notsuz risk ve engel, sorusunda risk ya da engel varken daha iyi işaretlenmiş başlık.
+export function onTeknikUyarilari(
+  form: { icerik: FormSablonIcerigi; cevaplar: Readonly<Record<string, { deger: string | null; not: string | null } | undefined>> } | null,
+  sablonSoruVar: boolean,
+  basliklar: Readonly<Partial<Record<DegerlendirmeBasligi, { durum: BaslikDurumu | null }>>> | null,
+): string[] {
+  if (form === null) return sablonSoruVar ? ['Ön teknik kontrol listesi doldurulmadı.'] : [];
+  const uyari: string[] = [];
+  let cevapsiz = 0;
+  for (const b of form.icerik.bolumler) {
+    let enKotu = -1;
+    for (const q of b.sorular) {
+      const c = form.cevaplar[q.anahtar];
+      if (c?.deger == null) { cevapsiz += 1; continue; }
+      if ((c.deger === 'risk' || c.deger === 'engel') && c.not === null) uyari.push(`"${q.metin}" ${c.deger === 'risk' ? 'risk' : 'engel'} işaretli ama notu yok.`);
+      enKotu = Math.max(enKotu, DURUM_SIRASI[c.deger] ?? -1);
+    }
+    const baslik = basliklar?.[b.anahtar as DegerlendirmeBasligi]?.durum ?? null;
+    if (baslik !== null && enKotu > (DURUM_SIRASI[baslik] ?? 0)) {
+      uyari.push(`${BASLIK_ETIKETLERI[b.anahtar as DegerlendirmeBasligi].baslik}: kontrol listesinde ${enKotu === 2 ? 'engel' : 'risk'} var, başlık "${BASLIK_DURUMU[baslik].etiket}" işaretli.`);
+    }
+  }
+  if (cevapsiz > 0) uyari.unshift(`Kontrol listesinde ${String(cevapsiz)} soru cevaplanmadı.`);
+  return uyari;
+}

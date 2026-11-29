@@ -15,14 +15,15 @@ import { KalemTanimi } from './KalemTanimi.tsx';
 import { secilenKartMetni, type SecilenKart } from './MalzemeSecici.tsx';
 import { MusteriArama } from './MusteriArama.tsx';
 import { RfqBelgeleriKarti } from './RfqBelgeleri.tsx';
+import { RfqFormKarti } from './RfqFormlari.tsx';
 import { BekletPenceresi, DegerlendirmeKarti, GecisPenceresi, KararKarti } from './RfqDegerlendirme.tsx';
 import { RFQ_ASAMALARI, RFQ_ASAMA_SEKMELERI, RFQ_DURUMU, rfqAcilisSekmesi, rfqAsamaSekmesiMi, rfqSeridi, type RfqAsamaSekmesi } from './rfq-gorunum.ts';
 import { SayfaBasligi } from './SayfaBasligi.tsx';
-import { eskiyseYenile, surumCakismasiMi, useKorumaliGonderim, useRfqDegerlendirir, useRfqYazar, useYazabilir, yazmaIletisi } from './yazma.ts';
+import { eskiyseYenile, surumCakismasiMi, useKorumaliGonderim, useRfqDegerlendirir, useRfqKararVerir, useRfqYazar, useYazabilir, yazmaIletisi } from './yazma.ts';
 import './siparisler.css';
 import './rfq.css';
 
-interface KalemDegeri { anahtar: number; kart: SecilenKart | null; tanim: string; miktar: string; birim: string }
+interface KalemDegeri { anahtar: number; kart: SecilenKart | null; tanim: string; miktar: string; birim: string; yillikAdet: string; partiMiktari: string }
 interface Degerler {
   firma: SecilenFirma | null;
   musteriRfqNo: string;
@@ -36,7 +37,7 @@ interface Degerler {
 }
 
 let kalemSayaci = 0;
-const bosKalem = (): KalemDegeri => ({ anahtar: ++kalemSayaci, kart: null, tanim: '', miktar: '', birim: 'adet' });
+const bosKalem = (): KalemDegeri => ({ anahtar: ++kalemSayaci, kart: null, tanim: '', miktar: '', birim: 'adet', yillikAdet: '', partiMiktari: '' });
 
 function ilkDegerler(r: RfqAyrintisi | null): Degerler {
   if (r === null) return { firma: null, musteriRfqNo: '', konu: '', ilgiliKisi: '', istenenTarih: '', sonTarih: '', paraBirimi: 'TRY', aciklama: '', kalemler: [bosKalem()] };
@@ -55,6 +56,8 @@ function ilkDegerler(r: RfqAyrintisi | null): Degerler {
       tanim: k.tanim,
       miktar: girdiMetni(k.miktar),
       birim: k.malzemeNo === null ? (k.birim ?? '') : '',
+      yillikAdet: k.yillikAdet === null ? '' : girdiMetni(k.yillikAdet),
+      partiMiktari: k.partiMiktari === null ? '' : girdiMetni(k.partiMiktari),
     })),
   };
 }
@@ -68,6 +71,8 @@ function dogrula(d: Degerler): AlanHatalari {
     if (k.kart === null && k.tanim.trim() === '') hata[`kalemler.${i}.tanim`] = 'Malzeme seçin ya da tanımı yazın.';
     if (k.miktar.trim() === '') hata[`kalemler.${i}.miktar`] = 'Miktar zorunlu.';
     else if (belirsizSayi(k.miktar)) hata[`kalemler.${i}.miktar`] = BELIRSIZ_SAYI;
+    if (k.yillikAdet.trim() !== '' && belirsizSayi(k.yillikAdet)) hata[`kalemler.${i}.yillikAdet`] = BELIRSIZ_SAYI;
+    if (k.partiMiktari.trim() !== '' && belirsizSayi(k.partiMiktari)) hata[`kalemler.${i}.partiMiktari`] = BELIRSIZ_SAYI;
   });
   return hata;
 }
@@ -87,6 +92,8 @@ function govdeKur(d: Degerler) {
     aciklama: bosYap(d.aciklama),
     kalemler: d.kalemler.map((k) => ({
       malzemeNo: k.kart?.no ?? null, tanim: k.tanim.trim() || (k.kart?.ad ?? ''), miktar: sayiGirdisi(k.miktar), birim: k.kart === null ? bosYap(k.birim) : null,
+      yillikAdet: k.yillikAdet.trim() === '' ? null : sayiGirdisi(k.yillikAdet),
+      partiMiktari: k.partiMiktari.trim() === '' ? null : sayiGirdisi(k.partiMiktari),
     })),
   } satisfies RfqEkleGovdesi;
 }
@@ -179,7 +186,7 @@ function Form({ rfq }: { rfq: RfqAyrintisi | null }) {
                   <strong>{`Kalem ${i + 1}`}</strong>
                   {d.kalemler.length > 1 && <Dugme simge="trash" aria-label={`Kalem ${i + 1} sil`} onClick={() => form.degistir({ kalemler: d.kalemler.filter((_, j) => j !== i) })} />}
                 </div>
-                <div className="tc-sp-kalem-izgara">
+                <div className="tc-sp-kalem-izgara tc-sp-rfq-kalem-izgara">
                   <KalemTanimi
                     etiket={k.kart === null ? `Kalem ${i + 1} tanım` : `Kalem ${i + 1} tanım (isteğe bağlı)`}
                     tanim={k.tanim}
@@ -192,6 +199,16 @@ function Form({ rfq }: { rfq: RfqAyrintisi | null }) {
                     etiket={`Kalem ${i + 1} miktar`} required inputMode="decimal" autoComplete="off" value={k.miktar}
                     onChange={(o) => kalemDegistir(i, { miktar: o.target.value })}
                     {...(form.hata(`kalemler.${i}.miktar`) === undefined ? {} : { hata: form.hata(`kalemler.${i}.miktar`) })}
+                  />
+                  <Girdi
+                    etiket={`Kalem ${i + 1} yıllık adet`} inputMode="decimal" autoComplete="off" value={k.yillikAdet} placeholder="Bilinmiyorsa boş"
+                    onChange={(o) => kalemDegistir(i, { yillikAdet: o.target.value })}
+                    {...(form.hata(`kalemler.${i}.yillikAdet`) === undefined ? {} : { hata: form.hata(`kalemler.${i}.yillikAdet`) })}
+                  />
+                  <Girdi
+                    etiket={`Kalem ${i + 1} parti miktarı`} inputMode="decimal" autoComplete="off" value={k.partiMiktari} placeholder="Sipariş başına"
+                    onChange={(o) => kalemDegistir(i, { partiMiktari: o.target.value })}
+                    {...(form.hata(`kalemler.${i}.partiMiktari`) === undefined ? {} : { hata: form.hata(`kalemler.${i}.partiMiktari`) })}
                   />
                   {k.kart !== null
                     ? <Girdi etiket={`Kalem ${i + 1} birim`} readOnly value={k.kart.birim ?? '—'} ipucu="Kartın birimi" />
@@ -233,6 +250,8 @@ const KALEM_SUTUNLARI: Sutun<RfqAyrintisi['kalemler'][number]>[] = [
     csv: (k) => (k.malzemeKodu === null ? k.tanim : `${k.malzemeKodu} · ${k.tanim}`),
   },
   { anahtar: 'miktar', baslik: 'Miktar', kirilmaz: true, hucre: (k) => `${miktarMetni(k.miktar)}${k.birim === null ? '' : ` ${k.birim}`}` },
+  { anahtar: 'yillik', baslik: 'Yıllık adet', kirilmaz: true, hucre: (k) => (k.yillikAdet === null ? '—' : miktarMetni(k.yillikAdet)) },
+  { anahtar: 'parti', baslik: 'Parti', kirilmaz: true, hucre: (k) => (k.partiMiktari === null ? '—' : miktarMetni(k.partiMiktari)) },
 ];
 
 function IptalPenceresi({ rfq, kapat }: { rfq: RfqAyrintisi; kapat: () => void }) {
@@ -298,6 +317,7 @@ function Ayrinti({ rfq }: { rfq: RfqAyrintisi }) {
   const gezin = useNavigate();
   const yazar = useRfqYazar();
   const degerlendirir = useRfqDegerlendirir();
+  const kararVerir = useRfqKararVerir();
   const teklifAcar = useYazabilir();
   const [pencere, pencereYaz] = useState<Pencere | null>(null);
   // Sekme adreste durur (?sekme=): bağlantı ve geri tuşu aynı sekmeyi açar; adreste yoksa RFQ'nun bulunduğu aşama.
@@ -362,11 +382,22 @@ function Ayrinti({ rfq }: { rfq: RfqAyrintisi }) {
             <Kart baslik="Kalemler">
               <Tablo etiket="RFQ kalemleri" sutunlar={KALEM_SUTUNLARI} satirlar={rfq.kalemler} satirAnahtari={(k) => k.id} bosMesaj="Kalem yok." />
             </Kart>
+            <RfqFormKarti rfq={rfq} tur="rfq" yazilir={yazar && rfq.durum === 'taslak'} />
             <RfqBelgeleriKarti rfq={rfq} />
           </>
         )}
-        {sekme === 'on-teknik' && <DegerlendirmeKarti rfq={rfq} />}
-        {sekme === 'go-no-go' && <KararKarti rfq={rfq} />}
+        {sekme === 'on-teknik' && (
+          <>
+            <DegerlendirmeKarti rfq={rfq} />
+            {rfq.durum !== 'taslak' && <RfqFormKarti rfq={rfq} tur="on-teknik" yazilir={degerlendirir && rfq.durum === 'degerlendirmede'} />}
+          </>
+        )}
+        {sekme === 'go-no-go' && (
+          <>
+            <KararKarti rfq={rfq} />
+            {rfq.degerlendirme !== null && <RfqFormKarti rfq={rfq} tur="go-no-go" yazilir={kararVerir && rfq.durum === 'karar-bekliyor'} />}
+          </>
+        )}
         {sekme === 'teklif' && (
           <Kart
             baslik="Teklif"

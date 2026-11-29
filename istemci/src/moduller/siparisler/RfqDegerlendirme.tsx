@@ -7,7 +7,8 @@ import { useForm, type AlanHatalari } from '../../ortak/veri/form.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { GonderimHatasi } from './GonderimHatasi.tsx';
 import { bosYap, girdiMetni, miktarMetni, sayiGirdisi, zamanMetni } from './gorunum.ts';
-import { BASLIK_DURUMU, BASLIK_ETIKETLERI, DEGERLENDIRME_BASLIKLARI, NO_GO_NEDENI, NO_GO_NEDENLERI, ONERI, YAPILABILIRLIK } from './rfq-gorunum.ts';
+import { BASLIK_DURUMU, BASLIK_ETIKETLERI, DEGERLENDIRME_BASLIKLARI, NO_GO_NEDENI, NO_GO_NEDENLERI, ONERI, YAPILABILIRLIK, onTeknikUyarilari } from './rfq-gorunum.ts';
+import { PuanOzeti, useRfqFormSablonlari } from './RfqFormlari.tsx';
 import { eskiyseYenile, surumCakismasiMi, useRfqDegerlendirir, useRfqKararVerir, yazmaIletisi } from './yazma.ts';
 
 // 3829 dilim 3: ön teknik değerlendirme (altı başlık, kalem kalem yapılabilirlik, tahmini süre, öneri) ve GO / NO-GO kararı.
@@ -24,8 +25,9 @@ function useYerlestir(rfq: RfqAyrintisi) {
 }
 
 // Gövdesi yalnız sürüm olan geçiş (gönder, bitir, devam): onay penceresi, hata pencerede.
-export function GecisPenceresi({ rfq, ad, baslik, govde, dugme, basari, kapat }: {
+export function GecisPenceresi({ rfq, ad, baslik, govde, dugme, basari, kapat, uyarilar = [] }: {
   rfq: RfqAyrintisi; ad: 'degerlendirmeye-gonder' | 'degerlendirmeyi-bitir' | 'devam-et'; baslik: string; govde: string; dugme: string; basari: string; kapat: () => void;
+  uyarilar?: readonly string[];
 }) {
   const istemci = useQueryClient();
   const { bildir } = useBildirim();
@@ -43,6 +45,12 @@ export function GecisPenceresi({ rfq, ad, baslik, govde, dugme, basari, kapat }:
     <OnayPenceresi acik baslik={baslik} onayMetni={dugme} yukleniyor={gonder.isPending} vazgec={kapat} onayla={() => gonder.mutate()}>
       <div className="tc-sp-yigin">
         <p>{govde}</p>
+        {uyarilar.length > 0 && (
+          <div className="tc-sp-bildirim tc-sp-rfq-uyari" role="status">
+            <strong>Uyarı (bitirmeyi engellemez)</strong>
+            <ul>{uyarilar.map((u) => <li key={u}>{u}</li>)}</ul>
+          </div>
+        )}
         {hata !== null && <p className="tc-sp-hata" role="alert">{hata}</p>}
       </div>
     </OnayPenceresi>
@@ -222,6 +230,7 @@ const KALEM_SUTUNLARI: Sutun<Kalem>[] = [
 
 export function DegerlendirmeKarti({ rfq }: { rfq: RfqAyrintisi }) {
   const degerlendirir = useRfqDegerlendirir();
+  const onTeknikSablonu = useRfqFormSablonlari().data?.sablonlar.find((s) => s.tur === 'on-teknik');
   const [pencere, pencereYaz] = useState<'yaz' | 'bitir' | null>(null);
   const d = rfq.degerlendirme;
   const yazilir = degerlendirir && rfq.durum === 'degerlendirmede';
@@ -258,6 +267,7 @@ export function DegerlendirmeKarti({ rfq }: { rfq: RfqAyrintisi }) {
       {pencere === 'bitir' && (
         <GecisPenceresi
           rfq={rfq} ad="degerlendirmeyi-bitir" baslik="Değerlendirmeyi bitir" dugme="Bitir ve karara gönder" basari="değerlendirme bitti, karar bekliyor."
+          uyarilar={onTeknikUyarilari(rfq.formlar.onTeknik, onTeknikSablonu?.icerik.bolumler.some((b) => b.sorular.length > 0) ?? false, rfq.degerlendirme?.basliklar ?? null)}
           govde={`${rfq.no} karara gider; değerlendirme bundan sonra değişmez. Düzeltme gerekirse karar yetkilisi NO-GO verip yeniden değerlendirmeye açar.`} kapat={() => pencereYaz(null)}
         />
       )}
@@ -296,6 +306,7 @@ function KararPenceresi({ rfq, kapat }: { rfq: RfqAyrintisi; kapat: () => void }
   return (
     <FormPenceresi acik kapat={kapat} baslik={`${rfq.no} GO / NO-GO`} form={form} kaydetMetni={d.karar === 'no-go' ? 'NO-GO ver' : d.karar === 'go' ? 'GO ver' : 'Kararı ver'}>
       {engelVar && <p className="tc-sp-bildirim" role="status">{`Kural: engel olan başlık var (${engeller.join(', ')}); GO için gerekçe zorunlu.`}</p>}
+      {rfq.formlar.goNoGo !== null && <PuanOzeti icerik={rfq.formlar.goNoGo.icerik} cevaplar={rfq.formlar.goNoGo.cevaplar} />}
       {rfq.degerlendirme?.oneri != null && (
         <p className="tc-sp-ipucu">{`Değerlendirenin önerisi${rfq.degerlendirme.yazan === null ? '' : ` (${rfq.degerlendirme.yazan})`}: ${ONERI[rfq.degerlendirme.oneri]}`}</p>
       )}

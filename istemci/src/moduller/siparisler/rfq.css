@@ -36,6 +36,37 @@
   .tc-sp-rfq-sayfa .tc-asamalar { grid-auto-flow: column; }
   .tc-sp-rfq-sayfa .tc-asama { padding: var(--b-2); border-bottom: none; border-right: var(--cizgi-ince) solid var(--edge); }
   .tc-sp-rfq-sayfa .tc-asama:last-child { border-right: none; }
-  .tc-sp-rfq-sayfa .tc-asama-ad { font-size: var(--yazi-xs); }
+  .tc-sp-rfq-sayfa .tc-asama-ad { font-size: var(--yazi-xs); white-space: normal; overflow-wrap: anywhere; }
 }
 .tc-sp-rfq-baglanti { display: inline-flex; align-items: center; min-height: var(--dokunma); color: var(--done); text-decoration: underline; font-weight: 600; }
+/* aşama formları; soru solda, cevap sağda, 480 altında alt alta. */
+.tc-sp-rfq-form-bolum { display: grid; gap: var(--b-2); min-width: 0; }
+.tc-sp-rfq-form-bolum h3 { margin: 0; font-size: var(--yazi-s); }
+.tc-sp-rfq-form-liste { display: grid; gap: var(--b-2); margin: 0; }
+.tc-sp-rfq-form-liste div { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: var(--b-3); align-items: start; padding-block: var(--b-2); border-top: var(--cizgi-ince) solid var(--edge); }
+.tc-sp-rfq-form-liste dt { min-width: 0; overflow-wrap: anywhere; }
+.tc-sp-rfq-form-liste dd { margin: 0; display: grid; gap: var(--b-1); min-width: 0; overflow-wrap: anywhere; }
+.tc-sp-rfq-puan { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-2) var(--b-3); margin: 0; }
+@media (max-width: 479px) {
+  .tc-sp-rfq-form-liste div { grid-template-columns: minmax(0, 1fr); gap: var(--b-1); }
+}
+.tc-sp-rfq-form-not { white-space: pre-line; }
+/* şablon düzenleyici; soru alanları ızgarada, işlemler sağda; 768 altında işlemler alta iner. */
+.tc-sp-rfq-sablon-liste { display: grid; gap: var(--b-3); margin: 0; padding: 0; list-style: none; }
+.tc-sp-rfq-sablon-soru { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--b-3); align-items: end; padding-block: var(--b-3); border-top: var(--cizgi-ince) solid var(--edge); }
+.tc-sp-rfq-sablon-alanlar { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, calc(var(--dokunma) * 5)), 1fr)); gap: var(--b-3); min-width: 0; }
+@media (max-width: 767px) {
+  .tc-sp-rfq-sablon-soru { grid-template-columns: minmax(0, 1fr); }
+  .tc-sp-rfq-sablon-soru .tc-sp-islemler { justify-content: flex-start; }
+}
+/* RFQ kaleminde yıllık adet ve parti de var: beş alan 1280'de tek satır, ortada tanım üstte, 900 altında iki sütun. */
+.tc-sp-kalem-izgara.tc-sp-rfq-kalem-izgara { grid-template-columns: minmax(0, 3fr) repeat(4, minmax(0, 1fr)); }
+@media (max-width: 1199px) {
+  .tc-sp-kalem-izgara.tc-sp-rfq-kalem-izgara { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .tc-sp-kalem-izgara.tc-sp-rfq-kalem-izgara > :first-child { grid-column: 1 / -1; }
+}
+@media (max-width: 900px) {
+  .tc-sp-kalem-izgara.tc-sp-rfq-kalem-izgara { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+.tc-sp-rfq-uyari { display: grid; gap: var(--b-1); }
+.tc-sp-rfq-uyari ul { margin: 0; padding-inline-start: var(--b-5); }

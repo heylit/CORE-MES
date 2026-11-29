@@ -16,10 +16,12 @@ import {
 import type { DenemeKalemi, DenemeSonucu } from './kurallar.ts';
 import {
   RFQ_GECIS_KAYNAKLARI, RFQ_IPTAL_EDILEMEZ, RFQ_MUSTERI_DEGISMEZ, RFQ_YALNIZ_TASLAK, rfqDegerlendirmeEksikleri, rfqDuzenlemeReddi, rfqEngelVarMi, rfqGecisReddi, rfqTeklifAciklamasi, TEKLIF_ACIKLAMA_EN_COK,
-  rfqIptalReddi, rfqKalemTekrari, rfqKararReddi, rfqMusteriReddi, rfqBelgeDurumu, rfqBelgeEtiketReddi,
+  rfqIptalReddi, rfqKalemTekrari, rfqAgirlikliPuan, rfqFormCevapReddi, rfqFormSablonReddi, rfqKararReddi, rfqMusteriReddi, rfqBelgeDurumu, rfqBelgeEtiketReddi,
 } from './kurallar.ts';
 import type { RfqDegerlendirmeDurumu } from './kurallar.ts';
 import { RFQ_DURUMLARI } from '#paylasilan/sozlesme/siparisler-rfq.ts';
+import { RFQ_FORM_BOLUMLERI } from '#paylasilan/sozlesme/siparisler-rfq-formu.ts';
+import type { FormSablonIcerigi, FormSorusu, RfqFormTuru } from '#paylasilan/sozlesme/siparisler-rfq-formu.ts';
 
 describe('siparisler kuralları (saf)', () => {
   test('termin dağılımı (kart 1773): eksi gecikmiş, sınırlar kapalı; her aralık sırayla ve boşu sıfırla gelir', () => {
@@ -692,5 +694,41 @@ describe('3829 dilim 3: değerlendirme ve GO / NO-GO kuralları', () => {
     assert.equal(rfqKalemTekrari([1, 2, 3]), null);
     assert.equal(rfqKalemTekrari([1, 2, 1]), 2);
     assert.equal(rfqKalemTekrari([]), null);
+  });
+});
+
+describe('3902 RFQ formları (saf)', () => {
+  const soru = (anahtar: string, tip: FormSorusu['tip'], ek: Partial<FormSorusu> = {}): FormSorusu =>
+    ({ anahtar, metin: `Deneme ${anahtar}`, ipucu: null, tip, secenekler: [], agirlik: null, ...ek });
+  const bolumlu = (tur: RfqFormTuru, sorulari: Record<string, FormSorusu[]>, esik: string | null = null): FormSablonIcerigi =>
+    ({ bolumler: RFQ_FORM_BOLUMLERI[tur].map((anahtar) => ({ anahtar, sorular: sorulari[anahtar] ?? [] })), esik });
+
+  test('şablon: bölümler sabit, tip türe uyar, seçim iki seçenek, puan ağırlık, anahtar tekil, eşik yalnız GO/NO-GO', () => {
+    assert.equal(rfqFormSablonReddi('rfq', bolumlu('rfq', { ticari: [soru('a', 'metin')] })), null);
+    assert.equal(rfqFormSablonReddi('rfq', { bolumler: [{ anahtar: 'ticari', sorular: [] }], esik: null })?.alan, 'icerik.bolumler');
+    assert.equal(rfqFormSablonReddi('rfq', bolumlu('rfq', { ticari: [soru('a', 'puan', { agirlik: 2 })] }))?.alan, 'icerik.bolumler.0.sorular.0.tip');
+    assert.equal(rfqFormSablonReddi('rfq', bolumlu('rfq', { teknik: [soru('a', 'secim', { secenekler: ['X'] })] }))?.alan, 'icerik.bolumler.1.sorular.0.secenekler');
+    assert.equal(rfqFormSablonReddi('rfq', bolumlu('rfq', { ticari: [soru('a', 'metin')], kalite: [soru('a', 'metin')] }))?.alan, 'icerik.bolumler.2.sorular.0.anahtar');
+    assert.equal(rfqFormSablonReddi('rfq', bolumlu('rfq', {}, '3'))?.alan, 'icerik.esik');
+    assert.equal(rfqFormSablonReddi('go-no-go', bolumlu('go-no-go', { risk: [soru('a', 'puan')] }, '3'))?.alan, 'icerik.bolumler.3.sorular.0.agirlik');
+    assert.equal(rfqFormSablonReddi('go-no-go', bolumlu('go-no-go', { risk: [soru('a', 'puan', { agirlik: 2 })] }))?.alan, 'icerik.esik');
+    assert.equal(rfqFormSablonReddi('on-teknik', bolumlu('on-teknik', { tezgah: [soru('a', 'durum')] })), null);
+  });
+
+  test('cevap: şablonda olmayan soru ve tipine uymayan değer reddedilir; boş cevap kabul', () => {
+    const icerik = bolumlu('rfq', { ticari: [soru('e', 'evet-hayir'), soru('s', 'secim', { secenekler: ['X', 'Y'] })] });
+    assert.equal(rfqFormCevapReddi(icerik, { e: { deger: 'evet', not: null }, s: { deger: null, not: null } }), null);
+    assert.equal(rfqFormCevapReddi(icerik, { yok: { deger: 'evet', not: null } })?.alan, 'cevaplar.yok');
+    assert.equal(rfqFormCevapReddi(icerik, { e: { deger: 'belki', not: null } })?.alan, 'cevaplar.e.deger');
+    assert.equal(rfqFormCevapReddi(icerik, { s: { deger: 'Z', not: null } })?.alan, 'cevaplar.s.deger');
+    const puanli = bolumlu('go-no-go', { risk: [soru('p', 'puan', { agirlik: 1 })] }, '3');
+    assert.equal(rfqFormCevapReddi(puanli, { p: { deger: '6', not: null } })?.alan, 'cevaplar.p.deger');
+  });
+
+  test('ağırlıklı puan: Σ ağırlık × puan / Σ ağırlık, yalnız puanlananlar; eşikte GO, altında NO-GO; puan yoksa null', () => {
+    const icerik = bolumlu('go-no-go', { stratejik: [soru('a', 'puan', { agirlik: 3 })], risk: [soru('b', 'puan', { agirlik: 1 }), soru('c', 'puan', { agirlik: 5 })] }, '3.5');
+    assert.deepEqual(rfqAgirlikliPuan(icerik, { a: { deger: '4' }, b: { deger: '2' } }), { puan: '3.50', oneri: 'go' });
+    assert.deepEqual(rfqAgirlikliPuan(icerik, { a: { deger: '4' }, b: { deger: '2' }, c: { deger: '1' } }), { puan: '2.11', oneri: 'no-go' });
+    assert.deepEqual(rfqAgirlikliPuan(icerik, {}), { puan: null, oneri: null });
   });
 });
