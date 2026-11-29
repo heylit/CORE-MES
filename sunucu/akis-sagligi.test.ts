@@ -12,6 +12,7 @@ import { tekrarDeposu } from './moduller/istek-kimligi/disari.ts';
 import { kullaniciYukle, rolAl, rolAta, yoneticiOlustur } from './moduller/kisiler/disari.ts';
 import { kimlikCozucu } from './moduller/oturum/disari.ts';
 import { PLANLAMA_ANAHTARI } from './moduller/plan/disari.ts';
+import { uretimSayimiYansit } from './moduller/stok/disari.ts';
 import { emirBaslat, emirBitir, emirSayim, uretimEmriAc } from './moduller/uretim-emirleri/disari.ts';
 import type { IsEmriGirdisi } from './moduller/uretim-emirleri/disari.ts';
 
@@ -794,6 +795,14 @@ describe('akış sağlığı: modüller arası uçtan uca senaryo, gerçek rolle
     const karar = tamam(await yaz<{ bekleyenAdet: number; adimKapandi: boolean }>('kalite', gkk, { serbest: ADET }));
     assert.deepEqual([karar.bekleyenAdet, karar.adimKapandi], [0, true]);
 
+    // 3871-2: adımsız sayım (iş emri yok) kabuldeki dönen parçayı almaz; yalnız son adımın sayımı alır. Artı ve eksi sayım izi bırakmaz.
+    const sonIstasyon = (await vt().tek<{ id: number }>('SELECT istasyon_id AS id FROM makine WHERE id = $1', [S.mak[1]]))!.id;
+    const adimsiz = (fark: string) => vt().tx((db) => uretimSayimiYansit(db, { uretimEmriId: emir, isEmriId: null, istasyonId: sonIstasyon, kisiId: operator.id, fark }));
+    await adimsiz('1');
+    assert.deepEqual([await bakiye('k.tur', 'kabul'), await bakiye('k.tur', 'istasyon')], [ADET, 1], 'adımsız sayım kabule dokunmaz');
+    await adimsiz('-1');
+    assert.deepEqual([await bakiye('k.tur', 'kabul'), await bakiye('k.tur', 'istasyon')], [ADET, 0]);
+
     // Son adım: operatör yürütür, emir biter; mamul partisi emre bağlı girer.
     await vt().tx((db) => emirBaslat(db, operator, emir, undefined, undefined, ie3));
     await vt().tx((db) => emirSayim(db, operator, emir, { tur: 'saglam', adet: ADET }, { isEmriId: ie3 }));
@@ -806,7 +815,8 @@ describe('akış sağlığı: modüller arası uçtan uca senaryo, gerçek rolle
     // Mamul: girdisiz rotada son adım önce kabuldeki dönen parçadan düşer (3871 a); yeni üretim girişi yazılmaz, emrin partisinde
     // fiziksel adet kadar parça kalır ve kabul boşalır.
     const h = tamam(await oku<Liste<Hareket>>('depo', `/stok/hareketler?uretimEmriId=${emir}`)).satirlar.filter((x) => x.malzemeId === S.mm);
-    assert.equal(h.filter((x) => x.tur === 'giris' && x.girisKaynagi === 'uretim').length, 1, 'yalnız fasona giden parçanın girişi');
+    // Üretim girişleri: fasona giden parçanın girişi ve geri alınan adımsız deneme sayımı; son adım yeni giriş yazmaz.
+    assert.deepEqual(h.filter((x) => x.tur === 'giris' && x.girisKaynagi === 'uretim').map((x) => Number(x.miktar)).sort(), [1, ADET]);
     const partiler = tamam(await oku<Liste<Parti>>('depo', `/stok/partiler?malzemeId=${S.mm}`)).satirlar.filter((x) => x.uretimEmriId === emir);
     assert.deepEqual(partiler.map((p) => Number(p.eldeki)), [ADET], 'mamul partisi emre bağlı, çift sayım yok');
     assert.deepEqual([await bakiye('k.tur', 'kabul'), await bakiye('k.tur', 'istasyon')], [0, ADET]);
