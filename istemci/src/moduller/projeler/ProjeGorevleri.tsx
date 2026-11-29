@@ -75,7 +75,7 @@ export function ProjeGorevleri({ projeId, yonetim, acik, emirleriGorur }: {
   );
   const yonlendir = useNavigate();
   // Görevsiz projede şerit dağıt düğmesini taşır; araç çubuğunda ikincisi çıkmaz.
-  const seritVar = yazabilir && yonetim.gorevler.length === 0;
+  const seritVar = yazabilir && yonetim.gorevler.length === 0 && !yonetim.gizliGorevVar;
   const dagitaGit = () => { void yonlendir(`/projeler/${String(projeId)}/gorev-dagit`); };
   // 3444: dar ekranda yalnız "Görev ekle" açıkta; öteki işlem bu menüde.
   const digerleri: MenuOgesi[] = [
@@ -148,10 +148,10 @@ export function ProjeGorevleri({ projeId, yonetim, acik, emirleriGorur }: {
             satirAnahtari={(g) => g.id}
             satirSec={sec}
             {...(toplu === undefined ? {} : { toplu })}
-            bosMesaj={yonetim.gorevler.length > 0 ? 'Tüm görevler iptal edilmiş; “İptalleri göster” ile görün.' : 'Bu projede görev yok'}
+            bosMesaj={yonetim.gorevler.length > 0 ? 'Tüm görevler iptal edilmiş; “İptalleri göster” ile görün.' : bosMetni(yonetim.gizliGorevVar)}
           />
         )
-        : <GorevPanosu gorevler={yonetim.gorevler} gun={gun} sec={sec} />}
+        : <GorevPanosu gorevler={yonetim.gorevler} gun={gun} sec={sec} bos={bosMetni(yonetim.gizliGorevVar)} />}
       {yazabilir && gorunum !== 'tablo' && yonetim.gorevler.length > 0 && <p className="tc-prj-soluk">Toplu işlem için Liste görünümüne geçin.</p>}
       {iptalPenceresi}
       {form !== null && (
@@ -161,8 +161,11 @@ export function ProjeGorevleri({ projeId, yonetim, acik, emirleriGorur }: {
   );
 }
 
-function GorevPanosu({ gorevler, gun, sec }: { gorevler: readonly Gorev[]; gun: string; sec: (g: Gorev) => void }) {
-  if (gorevler.length === 0) return <p className="tc-prj-soluk">Bu projede görev yok</p>;
+// 3905: görev başkalarına atanmışsa liste boş görünür ama proje boş değildir.
+const bosMetni = (gizliVar: boolean): string => (gizliVar ? 'Bu projede sana görünen görev yok' : 'Bu projede görev yok');
+
+function GorevPanosu({ gorevler, gun, sec, bos }: { gorevler: readonly Gorev[]; gun: string; sec: (g: Gorev) => void; bos: string }) {
+  if (gorevler.length === 0) return <p className="tc-prj-soluk">{bos}</p>;
   return (
     <div className="tc-prj-pano">
       {GOREV_DURUMLARI.map((d) => {

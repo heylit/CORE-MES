@@ -37,7 +37,7 @@ const YONETIM: ProjeYonetimiCevabi = {
   gorevler: [gorev({})],
   ilerleme: 40,
   statuler: [{ id: 1, ad: 'Yolunda', ton: 'tamam', sira: 1, etkin: true, surum: 1 }, { id: 2, ad: 'Riskli', ton: 'uyari', sira: 2, etkin: true, surum: 1 }],
-  serbestStatu: true,
+  serbestStatu: true, gizliGorevVar: false,
 };
 const STATULER: StatuListesiCevabi = { statuler: YONETIM.statuler, serbestStatu: false, ayarSurum: 4 };
 

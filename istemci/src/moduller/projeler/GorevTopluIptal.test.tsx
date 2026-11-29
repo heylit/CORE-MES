@@ -37,7 +37,7 @@ function sunucuKur(kullanici: Kullanici, baslangic: Gorev[]) {
     if (yol.startsWith('/projeler?')) return json(200, { satirlar: [proje], toplam: 1, sayfa: 1, sayfaBoyu: 200 });
     if (yol === '/projeler/1') return json(200, proje);
     if (yol === '/projeler/1/yonetim') {
-      return json(200, { statu: null, statuGecmisi: [], kilometreTaslari: [], ilerleme: null, statuler: [], serbestStatu: false, gorevler } satisfies ProjeYonetimiCevabi);
+      return json(200, { statu: null, statuGecmisi: [], kilometreTaslari: [], ilerleme: null, statuler: [], serbestStatu: false, gizliGorevVar: false, gorevler } satisfies ProjeYonetimiCevabi);
     }
     if (yol === '/projeler/gorevler/toplu-iptal' && init?.method === 'POST') {
       const govde = JSON.parse(String(init.body)) as TopluGorevIptalGovdesi;

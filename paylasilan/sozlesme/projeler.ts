@@ -348,6 +348,8 @@ export const projeYonetimiCevabi = z.object({
   kilometreTaslari: z.array(kilometreTasiSemasi),
   gorevler: z.array(gorevSemasi),
   ilerleme: z.number().int().nullable(),
+  // 3905: projede kişinin göremediği görev var mı; boş liste "görev yok" ya da "dağıtılmadı" diye okunmasın.
+  gizliGorevVar: z.boolean(),
   // Statü penceresi için: yalnız etkin statüler ve serbest yazı izni.
   statuler: z.array(statuSemasi),
   serbestStatu: z.boolean(),

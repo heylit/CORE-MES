@@ -16,7 +16,7 @@ const proje = (id: number, kod: string, durum: Proje['durum'] = 'aktif'): Proje 
   aciklama: null, olusturma: '2026-10-12T09:00:00+03:00', guncelleme: null, surum: 1, statu: null, ilerleme: null,
 });
 const YONETIM: ProjeYonetimiCevabi = {
-  statu: null, statuGecmisi: [], kilometreTaslari: [], ilerleme: null, statuler: [], serbestStatu: false,
+  statu: null, statuGecmisi: [], kilometreTaslari: [], ilerleme: null, statuler: [], serbestStatu: false, gizliGorevVar: false,
   gorevler: [{
     id: 7, kilometreTasiId: null, ad: 'Fikstür tasarımı', aciklama: null, sorumluKisiId: null, sorumluAd: null,
     planBaslangic: '2026-10-01', planBitis: '2026-10-10', gercekBaslangic: null, gercekBitis: null, ilerleme: 0, durum: 'yapilacak',
@@ -29,7 +29,7 @@ const GOREVLERIM: GorevlerimCevabi = { gorevler: [] };
 
 const json = (durum: number, govde: unknown) => new Response(JSON.stringify(govde), { status: durum });
 
-function sunucuKur(kullanici: Kullanici) {
+function sunucuKur(kullanici: Kullanici, yonetim: ProjeYonetimiCevabi = YONETIM) {
   const yollar: string[] = [];
   vi.stubGlobal('fetch', vi.fn(async (adres: string) => {
     const yol = adres.replace('/api', '');
@@ -41,7 +41,7 @@ function sunucuKur(kullanici: Kullanici) {
     if (yol === '/projeler/1') return json(200, proje(1, 'PRJ.01'));
     if (yol === '/projeler/2') return json(200, proje(2, 'PRJ.02'));
     if (yol === '/projeler/9') return json(200, proje(9, 'PRJ.09', 'tamamlandi'));
-    if (/^\/projeler\/\d+\/yonetim$/.test(yol)) return json(200, YONETIM);
+    if (/^\/projeler\/\d+\/yonetim$/.test(yol)) return json(200, yonetim);
     if (yol.startsWith('/hazirlik-matrisi')) return json(200, { proje: { id: 1, kod: 'PRJ.01', ad: 'Deneme', durum: 'aktif' }, dagitir: false, gerekmezYazar: false, maddeler: [], emirler: [], gorevler: [], gerekmezler: [] });
     return json(404, { kod: 'BULUNAMADI', mesaj: 'Adres bulunamadı.' });
   }));
@@ -139,5 +139,12 @@ describe('Görevler sayfası (3444 a)', () => {
     await waitFor(() => { expect(yollar).toContain('/projeler/gorevlerim/liste'); });
     expect(yollar).not.toContain('/projeler/dagitim/bekleyenler');
     expect(screen.queryByRole('note', { name: 'Görevi dağıtılmamış projeler' })).toBeNull();
+  });
+
+  it('3905: görevleri başkalarına atanmış projede boş liste "görünen görev yok" der; dağıtılmadı şeridi çıkmaz', async () => {
+    sunucuKur(PLANLAMACI, { ...YONETIM, gorevler: [], gizliGorevVar: true });
+    ac('/proje-gorevlerim?proje=1');
+    expect(await screen.findByText('Bu projede sana görünen görev yok')).toBeTruthy();
+    expect(screen.queryByText(/Bu projeye henüz görev dağıtılmadı/)).toBeNull();
   });
 });

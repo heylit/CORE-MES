@@ -6,7 +6,7 @@ import type {
   NotEkleGovdesi, ProjeYonetimiCevabi,
 } from '#paylasilan/sozlesme/projeler.ts';
 import { CokSatir, Dugme, DurumKutusu, Girdi, Kart, OnayPenceresi, Rozet, Simge } from '../../ortak/arayuz/index.ts';
-import { api, hataIletisi } from '../../ortak/veri/api.ts';
+import { ApiHatasi, api, hataIletisi } from '../../ortak/veri/api.ts';
 import { DosyaHatasi, dosyaYukle } from '../belge-merkezi/disari.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { GOREV_DURUM_TONU, GOREV_ISLEMI, atamaMetni, gorevDurumMetni, tarihMetni } from './gosterim.ts';
@@ -108,6 +108,14 @@ export function GorevSayfasi() {
     onError: kimlik.hataSonrasi,
   });
 
+  // 3905: görünmeyen görev 404'tür; yeniden denemek anlamsızdır, kişi kendi görevlerine döner.
+  if (a.isError && a.error instanceof ApiHatasi && a.error.durum === 404) {
+    return (
+      <DurumKutusu durum="hata" mesaj={hataIletisi(a.error, 'Görev bulunamadı')}>
+        <Dugme simge="list" onClick={() => { void yonlendir('/proje-gorevlerim'); }}>Görevlerime dön</Dugme>
+      </DurumKutusu>
+    );
+  }
   if (a.isError) return <DurumKutusu durum="hata" mesaj={hataIletisi(a.error, 'Görev alınamadı')} yenile={() => { void a.refetch(); }} />;
   if (a.data === undefined) return <DurumKutusu durum="yukleniyor" />;
   const { gorev: g, izinler: izin, icerikIzinleri: ic, adimlar, kanitlar, notlar, olaylar, proje } = a.data;

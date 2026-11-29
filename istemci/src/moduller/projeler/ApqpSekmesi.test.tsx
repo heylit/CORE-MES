@@ -17,7 +17,7 @@ const PROJE: Proje = {
   id: 1, kod: 'ORN.APQP', ad: 'ORN- APQP projesi', durum: 'aktif', firmaId: null, firmaAd: null, firmaKodu: null, siparisId: 9, baslangic: null, bitis: null,
   bitisBagli: false, aciklama: null, olusturma: '2026-11-29T09:00:00+03:00', guncelleme: null, surum: 1, statu: null, ilerleme: null,
 };
-const YONETIM: ProjeYonetimiCevabi = { statu: null, statuGecmisi: [], kilometreTaslari: [], gorevler: [], ilerleme: null, statuler: [], serbestStatu: false };
+const YONETIM: ProjeYonetimiCevabi = { statu: null, statuGecmisi: [], kilometreTaslari: [], gorevler: [], ilerleme: null, statuler: [], serbestStatu: false, gizliGorevVar: false };
 const t = (anahtar: string, faz: number, ad: string, durum: Teslimat['durum'], ek: Partial<Teslimat> = {}): Teslimat => ({
   anahtar, faz, ad, ppapOge: null, kaynak: 'elle', durum, ozet: null, yol: null, yolAdi: null, ...ek,
 });
