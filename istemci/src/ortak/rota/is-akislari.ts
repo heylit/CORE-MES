@@ -24,8 +24,17 @@ export interface IsAkisi {
   adimlar: readonly AkisAdimi[];
 }
 
-// Proje hedefindeki bağlanacak akışlar (A üretim, C tedarik, D finans). Satış (3829) ekranları gelince eklenir.
+// Proje hedefindeki bağlanacak akışlar (A üretim, C tedarik, D finans) ve satış (3874): müşteriden faturaya.
 export const IS_AKISLARI: readonly IsAkisi[] = [
+  { anahtar: 'satis', ad: 'Satış', simge: 'target', adimlar: [
+    { yol: '/musteri-tedarikci/musteriler', ad: 'Müşteri', simge: 'user' },
+    { yol: '/siparisler/rfq', ad: 'RFQ', simge: 'mail' },
+    { yol: '/siparisler/teklifler', ad: 'Teklif', simge: 'edit' },
+    { yol: '/siparisler', ad: 'Sipariş', simge: 'list' },
+    { yol: '/uretim-emirleri', ad: 'Üretim emri', simge: 'file' },
+    { yol: '/sevkiyat', ad: 'Sevkiyat', simge: 'truck' },
+    { yol: '/finans/kayitlar', ad: 'Fatura', simge: 'lira' },
+  ] },
   { anahtar: 'uretim', ad: 'Üretim', simge: 'play', adimlar: [
     { yol: '/malzemeler', ad: 'Malzeme kartı', simge: 'tag' },
     { yol: '/recete-rota', ad: 'Rota', simge: 'route' },
@@ -97,7 +106,3 @@ export function gorunenAkislar(akislar: readonly IsAkisi[], { sayfalar, menuler,
     }];
   });
 }
-
-// Adres bu akışın bir adımındaysa akış kendiliğinden açık gelir.
-export const akistaMi = (akis: GorunenAkis, adres: string): boolean =>
-  akis.adimlar.some((a) => adres === a.yol || adres.startsWith(`${a.yol}/`));
