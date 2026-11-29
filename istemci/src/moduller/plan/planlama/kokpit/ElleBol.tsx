@@ -13,6 +13,8 @@ import type { TaslakYazici } from './taslak.ts';
 // silinemez). Eşit N ve "Kalanı yeniden böl" yalnız kalan adedi (adet - sayılan) paylaştırır.
 
 export const PARCA_EN_COK = 6;
+// Sunucu kuralıyla (taslak-kurallar.ts ELLE_BOL_AYNI_TEZGAH) aynı metin; istemci paylaşılan değer ithal etmez.
+export const ELLE_BOL_AYNI_TEZGAH = 'Başlamış adımda iki pay aynı tezgâhı seçemez (sayım iki paya yazılır, plan eksik kurulur); başka tezgâh seçin ya da payları birleştirin.';
 // sayilan: payın sayılmış adedi (başlamış adımda); ilk: payın kayıtlı adedi (fazla sayımdan sayılandan az kalmış payı kayıt aynen tutar).
 export interface Parca { adet: string; tezgah: string; sayilan?: number; ilk?: number }
 export interface BaslamisAdim { calisan: string; sayimlar: Readonly<Record<string, number>> }
@@ -48,6 +50,8 @@ export function parcaDenetimi(l: readonly Parca[], adet: number): { paylar: { ad
   if (l.length < 2) return { paylar: null, toplam, hata: 'En az iki parça girin.' };
   if (sayilar.some((n) => !Number.isInteger(n) || n < 1)) return { paylar: null, toplam, hata: 'Her parçanın adedi 1 ya da daha çok tam sayı olmalı.' };
   if (l.some((p) => p.tezgah === '')) return { paylar: null, toplam, hata: 'Her parçanın tezgâhını seçin.' };
+  // Sayılan bilgisi yalnız başlamış adımın paylarında vardır; başlamamış adımda aynı tezgâhta iki pay serbesttir.
+  if (l.some((p) => p.sayilan !== undefined) && new Set(l.map((p) => p.tezgah)).size < l.length) return { paylar: null, toplam, hata: ELLE_BOL_AYNI_TEZGAH };
   const az = l.findIndex((p, i) => sayilanDe(p) > sayilar[i]! && sayilar[i] !== p.ilk);
   if (az >= 0) return { paylar: null, toplam, hata: `Parça ${String(az + 1)} adedi sayılandan az (sayılan ${String(sayilanDe(l[az]!))}).` };
   if (toplam !== adet) return { paylar: null, toplam, hata: `Parçaların toplamı adımın adedi (${String(adet)}) olmalı.` };

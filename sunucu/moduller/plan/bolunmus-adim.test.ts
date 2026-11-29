@@ -197,3 +197,33 @@ describe('plan: sunucunun pay ilerlemesi gerçekleşen kayda geçer (3681)', () 
     assert.equal(g(calisan())?.paylar, undefined);
   });
 });
+
+describe('plan: başlamış adımda aynı tezgâhta iki pay (3801)', () => {
+  const ayni = [{ adet: 20, m: '100' }, { adet: 10, m: '100' }];
+  test('adım başlamadan kaydedilmiş [T,T] bölmesi adım başlayınca uygulanmaz: tek parça, sayım iki paya yazılmaz, neden cx.bolme\'de', () => {
+    const { cx, paylar, op } = planla({ gercek: { 'O1.10': yarim() }, elleBol: { 'O1.10': ayni } });
+    esit(paylar, ['O1.10']);
+    assert.equal(cx.bolme['O1.10']?.kod, 'ayni-tezgah');
+    assert.equal(cx.bolme['O1.10']?.metin, 'Başlamış adımda iki pay aynı tezgâhı seçemez (sayım iki paya yazılır, plan eksik kurulur); başka tezgâh seçin ya da payları birleştirin.');
+    assert.equal(op('O1.10')?.adet, 30);
+    assert.equal(op('O1.10')?.sayilan, 8, 'sayım tek payda');
+  });
+  test('B1 (Test2): adet 30, sayılan 10, kayıt [T1 10, T1 10]: bölme uygulanmaz, adım tek parça, kalan 20 (çift sayımla 10 çıkardı)', () => {
+    const { cx, paylar, op } = planla({ gercek: { 'O1.10': yarim({ n: 10 }) }, elleBol: { 'O1.10': [{ adet: 10, m: '100' }, { adet: 10, m: '100' }] } });
+    esit(paylar, ['O1.10']);
+    assert.equal(cx.bolme['O1.10']?.kod, 'ayni-tezgah');
+    assert.equal(op('O1.10')?.sayilan, 10);
+    assert.equal(op('O1.10')!.adet - (op('O1.10')!.sayilan ?? 0), 20, 'kalan adet = 30 - 10');
+  });
+  test('B2 (Test2): bitişik olmayan tekrar [T1, T2, T1] da uygulanmaz', () => {
+    const { cx, paylar, op } = planla({ gercek: { 'O1.10': yarim({ n: 10 }) }, elleBol: { 'O1.10': [{ adet: 10, m: '100' }, { adet: 10, m: '101' }, { adet: 10, m: '100' }] } });
+    esit(paylar, ['O1.10']);
+    assert.equal(cx.bolme['O1.10']?.kod, 'ayni-tezgah');
+    assert.equal(op('O1.10')!.adet - (op('O1.10')!.sayilan ?? 0), 20, 'kalan adet = 30 - 10');
+  });
+  test('başlamamış adımda aynı tezgâhta iki pay bugünkü gibi bölünür', () => {
+    const { cx, paylar } = planla({ elleBol: { 'O1.10': [{ adet: 15, m: '100' }, { adet: 15, m: '100' }] } });
+    esit(paylar, ['O1.10', 'O1.10~2']);
+    esit(cx.bolme, {});
+  });
+});

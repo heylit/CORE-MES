@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import { calismaIsleri } from './planlama-kurallar.ts';
-import { elleBolSilUygula, elleBolUygula } from './taslak-kurallar.ts';
+import { ELLE_BOL_AYNI_TEZGAH, elleBolSilUygula, elleBolUygula } from './taslak-kurallar.ts';
 
 // 3681 (C, D): başlamış adımın elle bölünmesi taslak kuralıdır. Çalışan tezgâh 1. paydır, sayımı olan payın tezgâhı bölmede kalır, pay adedi
 // sayılanın altına inmez; bitmiş adım bölünmez. Sunucu denetler; ekran yalnız nedeni gösterir. Veriler uydurmadır.
@@ -91,5 +91,33 @@ describe('3681: bölünmüş başlamış adım canlıya yazılır', () => {
     const elle = new Map([['O1.10', [{ adet: 15, m: '100' }, { adet: 15, m: '101' }]]]);
     assert.equal(calismaIsleri([op('O1.10', '101', true), op('O1.10~2', '100', true)], kimlik, planlanacak, elle, new Map([['E1|10', 30]])).dokunulmaz.size, 1);
     assert.equal(calismaIsleri([op('O1.10', '@7')], kimlik, planlanacak).dokunulmaz.size, 1);
+  });
+});
+
+describe('3801: başlamış adımda iki pay aynı tezgâhı seçemez', () => {
+  test('Risk örneği: çalışan tezgâh ikinci payda da seçilirse reddedilir (sayım iki paya yazılırdı)', () => {
+    assert.equal(ileti(elleBolUygula(calisma({ gercek: yarim() }), bol([['T1', 20], ['T1', 10]]), k)), ELLE_BOL_AYNI_TEZGAH);
+    assert.ok('deger' in elleBolUygula(calisma({ gercek: yarim() }), bol([['T1', 20], ['T2', 10]]), k), 'farklı tezgâh serbest');
+  });
+
+  test('sayımı olan ikinci payın tezgâhı üçüncü payda tekrarlanırsa da reddedilir', () => {
+    const g = yarim({ paylar: { T1: 5, T2: 3 }, n: 8 });
+    assert.equal(ileti(elleBolUygula(calisma({ gercek: g }), bol([['T1', 10], ['T2', 10], ['T2', 10]]), k)), ELLE_BOL_AYNI_TEZGAH);
+    assert.ok('deger' in elleBolUygula(calisma({ gercek: g }), bol([['T1', 10], ['T2', 10], ['T3', 10]]), k));
+  });
+
+  test('B2 (Test2): bitişik olmayan tekrar [T1, T2, T1] da reddedilir', () => {
+    assert.equal(ileti(elleBolUygula(calisma({ gercek: yarim() }), bol([['T1', 10], ['T2', 10], ['T1', 10]]), k)), ELLE_BOL_AYNI_TEZGAH);
+  });
+
+  test('ret iletisi anlaşılır ve tezgâh tekrarını anlatır', () => {
+    assert.equal(ELLE_BOL_AYNI_TEZGAH, 'Başlamış adımda iki pay aynı tezgâhı seçemez (sayım iki paya yazılır, plan eksik kurulur); başka tezgâh seçin ya da payları birleştirin.', 'istemci ElleBol.tsx ile aynı metin');
+    assert.match(ELLE_BOL_AYNI_TEZGAH, /aynı tezgâhı seçemez/);
+    assert.match(ELLE_BOL_AYNI_TEZGAH, /başka tezgâh seçin/);
+  });
+
+  test('başlamamış adımda aynı tezgâhta iki pay serbest kalır (bugünkü davranış)', () => {
+    const r = elleBolUygula(calisma(), bol([['T1', 15], ['T1', 15]]), k);
+    assert.ok('deger' in r && r.degisti, ileti(r));
   });
 });
