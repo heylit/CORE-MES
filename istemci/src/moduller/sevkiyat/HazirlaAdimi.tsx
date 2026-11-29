@@ -7,7 +7,7 @@ import type { Bekleyen, IsGovdesi, TumIsSatiri } from '#paylasilan/sozlesme/sevk
 import { Dugme, DurumKutusu, Rozet, Simge, useBildirim } from '../../ortak/arayuz/index.ts';
 import { hataIletisi } from '../../ortak/veri/api.ts';
 import { BeklemeListesi, bekleyenBasligi } from './BeklemeListesi.tsx';
-import { bugun, gunAdi, sayiMetni, tarihMetni } from './bicim.ts';
+import { bugun, gunAdi, miktarMetni, tarihMetni } from './bicim.ts';
 import { donemAraligi } from './tum-isler.ts';
 import { useBekleyenler, useIsKomutu, useKalemKomutu, useTumIsler } from './veri.ts';
 
@@ -18,7 +18,7 @@ export function hizliIsGovdesi(b: Bekleyen, tarih: string): IsGovdesi | null {
   return {
     tarih, tur: gidis ? 'teslimat' : 'alim', alisNoktasiId: gidis ? null : b.noktaId, birakisNoktasiId: gidis ? b.noktaId : null,
     agirlikKilogram: 0, paletSayisi: 1, durakSuresiDakika: null, alisEnErken: null, alisEnGec: null, birakisEnErken: null, birakisEnGec: null,
-    belgeNo: null, aciklama: [bekleyenBasligi(b), b.adet === null ? null : `${sayiMetni(b.adet)} adet`, b.emirNo ?? b.talepNo].filter(Boolean).join(' · ') || null, sabitAracId: null,
+    belgeNo: null, aciklama: [bekleyenBasligi(b), b.adet === null ? null : miktarMetni(b.adet, b.birim), b.emirNo ?? b.talepNo].filter(Boolean).join(' · ') || null, sabitAracId: null,
   };
 }
 
@@ -80,7 +80,7 @@ export function HazirlaAdimi({ tarih, isYazabilir, iseCevir }: { tarih: string; 
             {birakilmamis.map((r) => (
               <li key={r.anahtar} className="tc-sevkiyat-durak" data-tur={r.yon === 'gelis' ? 'alim' : 'teslimat'}>
                 <span className="tc-sevkiyat-durak-no">{r.yon === 'gelis' ? '↑' : '↓'}</span>
-                <span className="tc-sevkiyat-durak-adi">{kalemAdi(r)}<em>{[r.adet === null ? '' : `${sayiMetni(r.adet)} adet`, r.emirNo ?? r.siparisNo ?? '', r.firmaAd ?? ''].filter(Boolean).join(' · ')}</em></span>
+                <span className="tc-sevkiyat-durak-adi">{kalemAdi(r)}<em>{[r.adet === null ? '' : miktarMetni(r.adet, r.birim), r.emirNo ?? r.siparisNo ?? '', r.firmaAd ?? ''].filter(Boolean).join(' · ')}</em></span>
                 {isYazabilir && <Dugme simge="route" yukleniyor={kalemKomutu.isPending && kalemKomutu.variables?.tur === 'serbest-birak' && kalemKomutu.variables.govde.anahtarlar[0] === r.anahtar}
                   onClick={() => sevkiyataAl(r)} title="Bizim araçla gidecek; sevke hazır listesine düşer">Sevkiyata al</Dugme>}
               </li>
@@ -97,7 +97,7 @@ export function HazirlaAdimi({ tarih, isYazabilir, iseCevir }: { tarih: string; 
             {hazirOlunca.map((r) => (
               <li key={r.anahtar} className="tc-sevkiyat-durak" data-tur="bekliyor">
                 <span className="tc-sevkiyat-durak-no"><Simge ad="clock" boyut="k" /></span>
-                <span className="tc-sevkiyat-durak-adi">{kalemAdi(r)}<em>{[r.adet === null ? '' : `${sayiMetni(r.adet)} adet`, r.emirNo ?? '', r.firmaAd ?? '', r.istenenTarih ? `istenen ${tarihMetni(r.istenenTarih)}` : ''].filter(Boolean).join(' · ')}</em></span>
+                <span className="tc-sevkiyat-durak-adi">{kalemAdi(r)}<em>{[r.adet === null ? '' : miktarMetni(r.adet, r.birim), r.emirNo ?? '', r.firmaAd ?? '', r.istenenTarih ? `istenen ${tarihMetni(r.istenenTarih)}` : ''].filter(Boolean).join(' · ')}</em></span>
                 <Rozet ton="pasif">{r.ilerleme ?? 'Hazır değil'}</Rozet>
               </li>
             ))}

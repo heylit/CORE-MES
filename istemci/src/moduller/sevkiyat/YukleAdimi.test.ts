@@ -22,6 +22,12 @@ describe('Yükle adımı (3348 a)', () => {
 
   it('araç özeti çıkış bekleyen ve irsaliye no eksik durağı ayrı sayar; alımda irsaliye no istenmez', () => {
     const kalemler = new Map([[1, [kalem({})]], [2, [kalem({ asama: 'tamamlandi' })]]]);
-    expect(aracOzeti([is(1), is(2, { belgeNo: 'ORN-IRS-1' }), is(3, { tur: 'alim' })], kalemler)).toEqual({ cikis: 1, irsaliye: 1 });
+    expect(aracOzeti([is(1), is(2, { belgeNo: 'ORN-IRS-1' }), is(3, { tur: 'alim' })], kalemler)).toEqual({ cikis: 1, hazirDegil: 0, irsaliye: 1 });
+  });
+
+  it('3925: kalemi hazır olmayan durak sayılır; araç "Yola hazır" olmaz', () => {
+    const hazirDegil = kalem({ asama: 'yolda', ilerleme: 'OP 20', is: { id: 1, tarih: '2026-01-05', durum: 'yolda', tetiklendi: null } });
+    const kalemler = new Map([[1, [hazirDegil]]]);
+    expect(aracOzeti([is(1, { belgeNo: 'ORN-IRS-1' })], kalemler)).toEqual({ cikis: 0, hazirDegil: 1, irsaliye: 0 });
   });
 });

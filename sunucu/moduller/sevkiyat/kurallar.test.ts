@@ -5,6 +5,7 @@ import {
   aracIhlalleri, araDonusleriTemizle, bolmeIhlali, durumGecisiIhlali, ileriSonucIhlali, gunTipi, isDegistirilebilir, isDuzenlenebilir, isIhlalleri, onayEngelleri, planDegistirilebilir, yeniIsDurumu,
   planYapisiIhlalleri, rotalariTamamla, saattenDakika, tekRotaIhlalleri, yinelemeButcesi,
   depoGeriAlIhlali, elleKalemIhlalleri, kapanisSevki, serbestBirakmaIhlali, tasimaIhlali, tetikGeriAlIhlali, tetikIhlali, tumIsAsamasi,
+  teslimDepoIhlali, TESLIM_CIKISSIZ, TESLIM_DEPOSUZ, TESLIM_HAZIRSIZ,
 } from './kurallar.ts';
 import type { AracGirdisi, AsamaGirdisi, IsGirdisi } from './kurallar.ts';
 
@@ -308,4 +309,17 @@ test('2133: firma noktasının türü, kendiliğinden konum seçimi ve adres ara
   assert.deepEqual(adresAramaMetinleri('1234. Cadde No: 5', null, null), ['1234 cadde', '1234', 'cadde']);
   assert.deepEqual(adresAramaMetinleri(null, null, 'Ornek'), ['ornek']);
   assert.deepEqual(adresAramaMetinleri(null, null, null), []);
+});
+
+test('3925: tetiklenmiş işte teslim gidişin depo çıkışından sonra; tetiksiz eski yolda yalnız hazır olmayan kalem engeller; geliş ve diğer durumlar bakılmaz', () => {
+  const gidis = (depoYapildi: boolean, hazir = true, stogaYazmaz = false) => ({ yon: 'gidis' as const, depoYapildi, hazir, stogaYazmaz });
+  assert.equal(teslimDepoIhlali('tamamlandi', true, [gidis(false)]), TESLIM_CIKISSIZ);
+  assert.equal(teslimDepoIhlali('tamamlandi', true, [gidis(true)]), null);
+  assert.equal(teslimDepoIhlali('tamamlandi', true, [{ yon: 'gelis', depoYapildi: false, hazir: true, stogaYazmaz: false }]), null, 'geliş kabulü dönüşte');
+  assert.equal(teslimDepoIhlali('tamamlandi', false, [gidis(false, true, true)]), TESLIM_DEPOSUZ, 'Test hat 3: teslimin stoğa yazmadığı gidiş (bırakılan ürün, hareketsiz fason) depodan geçer');
+  assert.equal(teslimDepoIhlali('tamamlandi', false, [gidis(true, true, true)]), null, 'depodan geçmişse teslim yazılır');
+  assert.equal(teslimDepoIhlali('tamamlandi', false, [gidis(false)]), null, 'eski yolda teslim kalemi bitirir');
+  assert.equal(teslimDepoIhlali('tamamlandi', false, [gidis(false, false)]), TESLIM_HAZIRSIZ);
+  assert.equal(teslimDepoIhlali('yapilamadi', true, [gidis(false)]), null);
+  assert.equal(teslimDepoIhlali('tamamlandi', false, []), null, 'kalemsiz iş');
 });

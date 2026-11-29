@@ -16,15 +16,15 @@ const OKUYUCU: Kullanici = { id: 4, ad: 'Deneme Okuyucu', islemler: ['sayfa.sevk
 const BEKLEYENLER = {
   bekleyenler: [
     { id: 7, kaynak: 'urun', yon: 'gidis', uretimEmriId: 11, emirNo: 'DENEME-UE-11', talepId: null, talepNo: null, malzemeNo: 5, malzemeAd: 'Deneme mamul', firmaId: null, firmaAd: null, noktaId: null,
-      adet: '7.0000', istenenTarih: null, hazirZamani: '2026-10-08T09:00:00+03:00', aciklama: null },
+      adet: '7.0000', istenenTarih: null, hazirZamani: '2026-10-08T09:00:00+03:00', aciklama: null, birim: null },
     { id: 8, kaynak: 'fason', yon: 'gidis', uretimEmriId: 12, emirNo: 'DENEME-UE-12', talepId: null, talepNo: null, malzemeNo: 5, malzemeAd: 'Deneme mamul', firmaId: 9, firmaAd: 'Örnek Fason B', noktaId: 3,
-      adet: '3.0000', istenenTarih: null, hazirZamani: '2026-10-08T10:00:00+03:00', aciklama: null },
+      adet: '3.0000', istenenTarih: null, hazirZamani: '2026-10-08T10:00:00+03:00', aciklama: null, birim: null },
   ],
 } satisfies BekleyenlerCevabi;
 
 const satir = (s: Partial<TumIsSatiri> & Pick<TumIsSatiri, 'anahtar' | 'asama'>): TumIsSatiri => ({
   kalemId: null, kaynak: 'urun', yon: 'gidis', hazirTarihi: null, istenenTarih: null, uretimEmriId: null, emirNo: null, isEmriId: null, opNo: null, adim: null, ilerleme: null,
-  siparisNo: null, malzemeNo: 5, malzemeAd: null, adet: '4.0000', firmaId: 9, firmaAd: 'Örnek Firma B', noktaId: 3, tasima: null, elleTuru: null,
+  siparisNo: null, malzemeNo: 5, malzemeAd: null, adet: '4.0000', birim: null, firmaId: 9, firmaAd: 'Örnek Firma B', noktaId: 3, tasima: null, elleTuru: null,
   aciklama: null, is: null, depo: null, erken: null, sonYazan: null, bagliAnahtar: null, ...s,
 });
 const TUM_ISLER = {

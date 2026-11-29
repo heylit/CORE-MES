@@ -11,7 +11,7 @@ import type {
 } from '#paylasilan/sozlesme/sevkiyat.ts';
 import { sistemAyariOku } from '../ayarlar/disari.ts';
 import { kimlikCoz, kimlikGecerliMi, kimlikSifrele, KIMLIK_SAKLAMA_GUN } from './kimlik-sifre.ts';
-import { malzemeAdlari } from '../malzemeler/disari.ts';
+import { malzemeAdlari, malzemeOzetleri } from '../malzemeler/disari.ts';
 import { firmaAdlari, firmaAra, firmaKonumlari, firmaOzeti, firmaOzetleri, firmaVarMi, tumFirmalar } from '../musteri-tedarikci/disari.ts';
 import type { FirmaDegistiOlayi, FirmaKonumu } from '../musteri-tedarikci/disari.ts';
 import type { AyarDegistiOlayi } from '../ayarlar/disari.ts';
@@ -32,7 +32,7 @@ import {
 import type { Amac, AracTuru, IsDurumu, IsTuru, KuralIhlali, PlanRotasiGirdisi } from './kurallar.ts';
 import { fasonSevkiBildir, urunSevkiBildir } from './sevk-olaylari.ts';
 import * as sorgu from './sorgular.ts';
-import { onayKalkincaTetikGeriAl, onaydaTetikle, tasimaDegistir } from './tum-isler.ts';
+import { onayKalkincaTetikGeriAl, onaydaTetikle, tasimaDegistir, teslimOncesiIhlal } from './tum-isler.ts';
 import type { AracSatiri, IsSatiri, NoktaSatiri, PlanSatiri } from './sorgular.ts';
 import {
   ayakCizgisi, cikisTaramasi, googleBaglantisi, tekRotaPlani, trafikSeviyeleri, yandexBaglantisi, yolAgiKur, yolOzeti,
@@ -457,7 +457,8 @@ export async function isDurumuDegistir(db: Db, id: number, govde: IsDurumuGovdes
   const durak = await sorgu.isinSonOnayliDuragi(db, id);
   if (durak?.planId !== ilkDurak?.planId) throw cakisma(ARADA_DEGISTI);
   const yoldan = onceki.durum === 'yolda' && durak !== null;
-  const ihlal = durumGecisiIhlali(onceki.durum as IsDurumu, govde.durum, durak?.sonuc ?? null) ?? ileriSonucIhlali(govde.durum, yoldan && durak.ileri);
+  const ihlal = durumGecisiIhlali(onceki.durum as IsDurumu, govde.durum, durak?.sonuc ?? null) ?? ileriSonucIhlali(govde.durum, yoldan && durak.ileri)
+    ?? (govde.durum === 'tamamlandi' ? await teslimOncesiIhlal(db, id) : null);
   if (ihlal) throw gecersiz(ihlal);
   if (govde.durum === 'yapilamadi' || (govde.durum === 'tamamlandi' && yoldan)) await sorgu.durakSonucunuYaz(db, durak!.planId, id, govde.durum, govde.not);
   // Yeniden açılan ya da geri alınan işin onaylı plandaki sonucu silinir; durak geçmişte "havuza döndü" görünür.
@@ -593,6 +594,7 @@ export async function bekleyenleriListele(db: Db): Promise<Bekleyen[]> {
   const satirlar = await sorgu.acikBekleyenler(db);
   const emirler = await emirNolari(db, varolan(satirlar.map((b) => b.uretimEmriId)));
   const malzemeler = await malzemeAdlari(db, varolan(satirlar.map((b) => b.malzemeNo)));
+  const kartlar = await malzemeOzetleri(db, varolan(satirlar.map((b) => b.malzemeNo)));
   const firmaIdleri = varolan(satirlar.map((b) => b.firmaId));
   const firmalar = await firmaAdlari(db, firmaIdleri);
   const noktalar = await sorgu.firmaNoktalari(db, firmaIdleri);
@@ -602,7 +604,8 @@ export async function bekleyenleriListele(db: Db): Promise<Bekleyen[]> {
     talepId: b.talepId, talepNo: b.talepId === null ? null : talepler.get(b.talepId) ?? null, malzemeNo: b.malzemeNo, malzemeAd: b.malzemeNo === null ? null : malzemeler.get(b.malzemeNo) ?? null,
     firmaId: b.firmaId, firmaAd: b.firmaId === null ? null : firmalar.get(b.firmaId) ?? null,
     noktaId: b.firmaId === null ? null : noktalar.get(b.firmaId) ?? null,
-    adet: b.adet, istenenTarih: b.istenenTarih, hazirZamani: b.hazirZamani, aciklama: b.aciklama,
+    adet: b.adet, birim: b.malzemeNo === null ? null : kartlar.get(b.malzemeNo)?.birim ?? null,
+    istenenTarih: b.istenenTarih, hazirZamani: b.hazirZamani, aciklama: b.aciklama,
   }));
 }
 

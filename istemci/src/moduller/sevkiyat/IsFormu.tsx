@@ -3,7 +3,7 @@ import { useId, useState, type FormEvent } from 'react';
 import type { Arac, Bekleyen, Is, IsGovdesi, IsTuru, Nokta } from '#paylasilan/sozlesme/sevkiyat.ts';
 import { Dugme, Girdi, Pencere, Secim, useBildirim } from '../../ortak/arayuz/index.ts';
 import { hataIletisi } from '../../ortak/veri/api.ts';
-import { IS_TURLERI, IS_TURU_ACIKLAMASI, IS_TURU_ADI, NOKTA_TURLERI, NOKTA_TURU_ADI } from './bicim.ts';
+import { IS_TURLERI, IS_TURU_ACIKLAMASI, IS_TURU_ADI, miktarMetni, NOKTA_TURLERI, NOKTA_TURU_ADI } from './bicim.ts';
 import { useIsKomutu } from './veri.ts';
 
 interface Taslak {
@@ -18,11 +18,13 @@ const taslakOf = (is: Is | null, tarih: string): Taslak => ({
   belgeNo: is?.belgeNo ?? '', aciklama: is?.aciklama ?? '', sabitAracId: is?.sabitAracId?.toString() ?? '',
 });
 // Bekleme listesindeki kaydın işe çevrilirken ilk hâli: gidişte firmanın noktasına teslimat, gelişte firmadan alım; üründe noktayı
-// planlayıcı seçer. Yükü ve günü o verir.
-const bekleyenTaslagi = (b: Bekleyen, tarih: string): Taslak => {
+// planlayıcı seçer. Yükü ve günü o verir. Liste okunduktan sonra firmaya açılan nokta da seçili gelir (3925): kaydın noktası
+// boşsa firmanın aktif noktası nokta listesinden alınır.
+export const bekleyenTaslagi = (b: Bekleyen, tarih: string, noktalar: readonly Nokta[]): Taslak => {
   const t = taslakOf(null, b.istenenTarih !== null && b.istenenTarih > tarih ? b.istenenTarih : tarih);
-  const nokta = b.noktaId?.toString() ?? '';
-  const ne = [b.malzemeAd, b.adet === null ? null : `${Number(b.adet).toLocaleString('tr-TR')} adet`].filter(Boolean).join(' · ');
+  const firmaNoktasi = b.firmaId === null ? undefined : noktalar.find((n) => n.aktif && n.tur !== 'fabrika' && n.firmaId === b.firmaId);
+  const nokta = (b.noktaId ?? firmaNoktasi?.id)?.toString() ?? '';
+  const ne = [b.malzemeAd, b.adet === null ? null : miktarMetni(b.adet, b.birim)].filter(Boolean).join(' · ');
   return { ...t, tur: b.yon === 'gelis' ? 'alim' : 'teslimat', ...(b.yon === 'gelis' ? { alisNoktasiId: nokta } : { birakisNoktasiId: nokta }), belgeNo: b.emirNo ?? b.talepNo ?? '', aciklama: ne };
 };
 const sayiYaDaNull = (x: string) => (x.trim() === '' ? null : Number(x.replace(',', '.')));
@@ -60,7 +62,7 @@ export function sabitAracUyarisi(t: Pick<Taslak, 'sabitAracId' | 'agirlikKilogra
 export function IsFormu({ is, bekleyen = null, tarih, noktalar, araclar, kapat }: {
   is: Is | null; bekleyen?: Bekleyen | null; tarih: string; noktalar: readonly Nokta[]; araclar: readonly Arac[]; kapat: () => void;
 }) {
-  const [t, setT] = useState<Taslak>(() => (bekleyen ? bekleyenTaslagi(bekleyen, tarih) : taslakOf(is, tarih)));
+  const [t, setT] = useState<Taslak>(() => (bekleyen ? bekleyenTaslagi(bekleyen, tarih, noktalar) : taslakOf(is, tarih)));
   const komut = useIsKomutu();
   const { bildir } = useBildirim();
   const formKimligi = useId();
