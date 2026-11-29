@@ -106,7 +106,8 @@ export function oncekiSatirlariniSuz(b: GirdiBloguVerisi, gorunur: ReadonlySet<n
   const satirlar = (b.satirlar as OncekiSatir[])
     .filter((x) => x.kaynakToplantiId !== undefined && gorunur.has(x.kaynakToplantiId))
     .map(({ etiket, deger, ton }) => ({ etiket, deger, ton }));
-  return { ...b, ozet: String(satirlar.length), satirlar };
+  const ton = satirlar.some((x) => x.ton === 'kotu') ? 'kotu' : satirlar.length > 0 ? 'uyari' : 'iyi';
+  return { ...b, ozet: String(satirlar.length), ton, satirlar };
 }
 export const oncekiKaynaklari = (bloklar: readonly GirdiBloguVerisi[]): number[] => [...new Set(bloklar
   .filter((b) => b.kod === 'onceki-aksiyonlar')

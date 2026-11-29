@@ -336,10 +336,18 @@ describe('toplantılar (gerçek PostgreSQL)', () => {
       baslangic: an(gun(-3), '08:00'), bitis: an(gun(-3), '08:15'), katilimcilar: [{ kisiId: kisi.yabanci, zorunlu: true }],
     }));
     await tamam(c.yonetici, 'POST', `/toplantilar/${String(once.id)}/aksiyonlar`, { metin: 'ORN önceki aksiyon', sorumluKisiId: kisi.katilimci, sonTarih: gun(2), gundemSira: null });
+    // İptal edilen ve başka şablonlu toplantının açık aksiyonu gelmez.
+    const iptal = await tamam<Toplanti>(c.yonetici, 'POST', '/toplantilar', sablonlu({ baslangic: an(gun(-3), '09:00'), bitis: an(gun(-3), '09:15') }));
+    await tamam(c.yonetici, 'POST', `/toplantilar/${String(iptal.id)}/aksiyonlar`, { metin: 'ORN iptal aksiyonu', sorumluKisiId: kisi.katilimci, sonTarih: gun(2), gundemSira: null });
+    await tamam(c.yonetici, 'POST', `/toplantilar/${String(iptal.id)}/iptal`, { neden: 'Deneme', surum: iptal.surum });
+    const baska = await tamam<Toplanti>(c.yonetici, 'POST', '/toplantilar', sablonlu({ baslangic: an(gun(-3), '10:00'), bitis: an(gun(-3), '10:15') }));
+    await tamam(c.yonetici, 'POST', `/toplantilar/${String(baska.id)}/aksiyonlar`, { metin: 'ORN başka şablon aksiyonu', sorumluKisiId: kisi.katilimci, sonTarih: gun(2), gundemSira: null });
+    await ortam.vt.tx((db) => db.sorgu("UPDATE toplantilar_toplanti SET sablon = 'devir-teslim' WHERE id = $1", [baska.id]));
     const sonra = await tamam<Toplanti>(c.yonetici, 'POST', '/toplantilar', sablonlu());
     const g = await tamam<GirdilerCevabi>(c.yonetici, 'GET', `/toplantilar/${String(sonra.id)}/girdiler`);
     const blok = g.bloklar.find((b) => b.kod === 'onceki-aksiyonlar')!;
     assert.ok(blok.satirlar.some((x) => x.etiket.startsWith('ORN önceki aksiyon')), JSON.stringify(blok));
+    assert.ok(!blok.satirlar.some((x) => x.etiket.startsWith('ORN iptal aksiyonu') || x.etiket.startsWith('ORN başka şablon aksiyonu')), JSON.stringify(blok));
     const onceki = (g2: GirdilerCevabi) => g2.bloklar.find((x) => x.kod === 'onceki-aksiyonlar')!.satirlar.some((x) => x.etiket.startsWith('ORN önceki aksiyon'));
 
     // toplantilar.oku olmayan yazar kendi toplantısında, göremediği önceki toplantının aksiyonunu görmez (TOP-6).

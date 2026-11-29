@@ -106,5 +106,6 @@ test('TOP-6 girdide: önceki aksiyon satırı kaynak toplantısı görünmüyors
     { etiket: 'ORN-c', deger: '03.12', ton: 'notr' },
   ] } as GirdiBloguVerisi;
   assert.deepEqual(oncekiKaynaklari([b]), [1, 2]);
-  assert.deepEqual(oncekiSatirlariniSuz(b, new Set([2])), { ...b, ozet: '1', satirlar: [{ etiket: 'ORN-b', deger: '02.12', ton: 'notr' }] });
+  assert.deepEqual(oncekiSatirlariniSuz(b, new Set([2])), { ...b, ozet: '1', ton: 'uyari', satirlar: [{ etiket: 'ORN-b', deger: '02.12', ton: 'notr' }] });
+  assert.equal(oncekiSatirlariniSuz(b, new Set()).ton, 'iyi');
 });
