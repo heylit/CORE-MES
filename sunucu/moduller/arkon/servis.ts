@@ -314,10 +314,10 @@ async function isEmriTaslaklari(
   const taslakta = await taslaktakiler(db, rotali.filter((i) => !planlar.has(i.id)).map((i) => i.id));
   const makineler = new Map((await aktifMakineler(db)).map((m) => [m.id, m]));
   // 3784: rozet planın yerini de söyler (iş emrinin makinesi ya da kişisi).
-  const planKisileri = await kisiAdlari(db, isEmirleri.flatMap((i) => (sahalar.has(sahaAnahtari(i.id)) && i.kaynak?.tur === 'kisi' ? [i.kaynak.id] : [])));
+  const sahaPlanKisileri = await kisiAdlari(db, isEmirleri.flatMap((i) => (sahalar.has(sahaAnahtari(i.id)) && i.kaynak?.tur === 'kisi' ? [i.kaynak.id] : [])));
   for (const i of isEmirleri) {
     const sa = sahalar.get(sahaAnahtari(i.id));
-    if (sa !== undefined && i.kaynak) sa.plan = (i.kaynak.tur === 'makine' ? makineler.get(i.kaynak.id)?.kod : planKisileri.get(i.kaynak.id)) ?? null;
+    if (sa !== undefined && i.kaynak) sa.plan = (i.kaynak.tur === 'makine' ? makineler.get(i.kaynak.id)?.kod : sahaPlanKisileri.get(i.kaynak.id)) ?? null;
   }
   // 2011 a: kalite istasyonunun alt görünümü adımın operasyon tipi kodundan seçilir; pasif tip de adı geçen adımda kalır.
   // 2166-2 a: grubu paketin iş türünü seçer (`paketTuru`).
