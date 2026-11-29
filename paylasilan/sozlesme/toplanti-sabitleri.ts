@@ -19,13 +19,14 @@ export const TOPLANTI_KAPSAMLARI = ['yaklasan', 'gecmis'] as const;
 export type ToplantiKapsami = (typeof TOPLANTI_KAPSAMLARI)[number];
 
 // 3842 a: toplantı türü şablonu. Şablon kodda tanımlıdır; tür seçilince gündemi, süresi ve sistemden girdi blokları gelir.
-export const TOPLANTI_SABLONLARI = ['uretim-gg', 'devir-teslim', 'hazirlik-gg'] as const;
+export const TOPLANTI_SABLONLARI = ['uretim-gg', 'devir-teslim', 'hazirlik-gg', 'devreye-alma'] as const;
 export type ToplantiSablonu = (typeof TOPLANTI_SABLONLARI)[number];
 export const GIRDI_BLOKLARI = [
-  'uretim', 'oee', 'durus', 'vardiya-durus', 'duran-tezgahlar', 'yarim-isler', 'siradaki-isler', 'kalite', 'onceki-aksiyonlar',
+  'uretim', 'oee', 'durus', 'vardiya-durus', 'duran-tezgahlar', 'yarim-isler', 'siradaki-isler', 'kalite', 'onceki-aksiyonlar', 'proje-hazirlik',
 ] as const;
 export type GirdiBlogu = (typeof GIRDI_BLOKLARI)[number];
-export interface SablonTanimi { ad: string; kisaAd: string; tur: ToplantiTuru; sureDk: number; gundem: readonly string[]; girdiler: readonly GirdiBlogu[] }
+// konuTuru: şablon bir konu türü üzerine kuruluysa form şablon seçilince konuyu o türe çevirir (kullanıcı sonra değiştirebilir).
+export interface SablonTanimi { ad: string; kisaAd: string; tur: ToplantiTuru; sureDk: number; gundem: readonly string[]; girdiler: readonly GirdiBlogu[]; konuTuru?: KonuTuru }
 export const SABLON_TANIMLARI: Readonly<Record<ToplantiSablonu, SablonTanimi>> = {
   'uretim-gg': {
     ad: 'Günlük Üretim Gözden Geçirme', kisaAd: 'Üretim GG', tur: 'uretim', sureDk: 15,
@@ -44,10 +45,17 @@ export const SABLON_TANIMLARI: Readonly<Record<ToplantiSablonu, SablonTanimi>> =
     gundem: ['Güvenlik', 'Malzeme', 'Program ve çizim', 'Takım ve aparat', 'İlk parça onayı'],
     girdiler: ['onceki-aksiyonlar', 'siradaki-isler', 'duran-tezgahlar'],
   },
+  // 3904-2 a: teklif sonrası devreye alma; konu siparişten açılan projedir, girdi projenin hazırlık görevleridir. Üretime aktarma Hazırlık
+  // ekranında kalır; toplantı eksik maddeye aksiyon açar.
+  'devreye-alma': {
+    ad: 'Devreye Alma (Kick-off)', kisaAd: 'Kick-off', tur: 'proje', sureDk: 60,
+    gundem: ['Sipariş ve termin', 'Çizim ve revizyon', 'Rota ve proses', 'Malzeme ve tedarik', 'Takım ve aparat', 'Kalite planı ve ilk parça', 'Sorumlular ve tarihler', 'Üretime aktarma'],
+    girdiler: ['onceki-aksiyonlar', 'proje-hazirlik'], konuTuru: 'proje',
+  },
 };
 export const GIRDI_BLOK_ADLARI: Readonly<Record<GirdiBlogu, string>> = {
   uretim: 'Dün üretim', oee: 'OEE (dün)', durus: 'En uzun duruşlar (dün)', 'vardiya-durus': 'Devreden vardiyanın duruşları',
-  'duran-tezgahlar': 'Şu an duran tezgahlar', 'yarim-isler': 'Yarım kalan işler', 'siradaki-isler': 'Sıradaki işler', kalite: 'Kalite', 'onceki-aksiyonlar': 'Önceki toplantılardan açık aksiyonlar',
+  'duran-tezgahlar': 'Şu an duran tezgahlar', 'yarim-isler': 'Yarım kalan işler', 'siradaki-isler': 'Sıradaki işler', kalite: 'Kalite', 'onceki-aksiyonlar': 'Önceki toplantılardan açık aksiyonlar', 'proje-hazirlik': 'Projenin hazırlık görevleri',
 };
 export const KATILIM_DURUMLARI = ['geldi', 'gelmedi', 'mazeretli'] as const;
 export type KatilimDurumu = (typeof KATILIM_DURUMLARI)[number];

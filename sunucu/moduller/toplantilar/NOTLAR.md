@@ -36,3 +36,14 @@
 - Bilgi satırı (`mesaj: true`): "Duruş kaydı yok" gibi satırda değer sütunu çizilmez; eski görüntüde alan yoktur, tire görünür.
 - Formda başlangıç değişince bitiş süreyi koruyarak kayar (`bitisiKaydir`).
 - Dilime girmeyen: Yeni toplantı menüsünde şablon listesi, listede şablon süzgeci, hazırlık durumunu (CNC, çizim, malzeme) gösteren blok.
+
+## 3904 a dilim 2: Devreye Alma (kart 3904-2)
+- Şablon `devreye-alma` (Devreye Alma (Kick-off), tür proje, 60 dk); gündem sipariş ve terminden üretime aktarmaya sekiz madde.
+- Blok "Projenin hazırlık görevleri" (`projeler.oku`, `projeler` `projeninHazirlikGorevleri`, TOP-18): konu proje değilse satır
+  "Konu proje değil; proje seçilince dolar", veri uydurulmaz. Üretime aktarma Hazırlık ekranında kalır; toplantı eksik maddeye aksiyon açar.
+- 3905 a: blok okuyanın görebildiği görevlerdir (`projeninHazirlikGorevleri(db, kullanici, projeId)`). Kapanış görüntüsü kapatanın gördüğü bütün
+  satırları görev kimliğiyle saklar; okurken `gorunenGorevIdleri` ile okuyana göre süzülür, özet ve 12 satır sınırı ("+N görev daha") kalandan
+  kurulur; kimlik cevapta yoktur. Kapatanın göremediği görev görüntüde yoktur (yönetici kapatırsa hepsi).
+- Şablon `konuTuru: 'proje'` taşır: formda şablon seçilince Konu Proje olur.
+- Göç 20261129194500: şablon CHECK'i `devreye-alma` ve `uretilebilirlik-gg` (3904-1) ile genişler; satır değişmez.
+- Ön izlemedeki ikinci blok (emirlerin hazırlık eksikleri) girmedi: hazırlık görevi zaten emir ve madde başınadır, aynı eksiği iki kez gösterirdi.

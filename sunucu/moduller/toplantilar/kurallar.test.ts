@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import {
   GOREVI_VAR, KAPALI_AKSIYON, baslamisMi, degisiklikOzeti, goreveCevirmeReddi, goruntulerMi, gorevTarihleri, katilimciFarki,
   konuSutunlari, konuTuru, planlandiMi, tekGunMu, zamanAraligi,
-  blokGorurMu, devredenVardiya, goruntuyuSuz, isEtiketi, isleriAyir, mesajSatiri, oncekiKaynaklari, oncekiSatirlariniSuz, gundemSirasiGecerliMi, hatirlatmaBasligi, notDegistirirMi, notYazilirMi, oeeTonu, oncekiGun, sureMetni, yuzde,
+  blokGorurMu, devredenVardiya, goruntuyuSuz, isEtiketi, isleriAyir, mesajSatiri, oncekiKaynaklari, oncekiSatirlariniSuz, gundemSirasiGecerliMi, hatirlatmaBasligi, notDegistirirMi, notYazilirMi, oeeTonu, oncekiGun, sureMetni, yuzde, hazirlikGoruntuBlogu, hazirlikKaynaklari, hazirlikSatirlariniSuz, projeHazirlikBlogu, projesizHazirlikBlogu,
 } from './kurallar.ts';
 import type { GirdiBloguVerisi } from '#paylasilan/sozlesme/toplantilar.ts';
 
@@ -147,4 +147,50 @@ test('TOP-17: yarım iş çalışan adım; sıradaki iş emrin açık ilk adım�
   assert.deepEqual(siradaki.map((y) => y.id), [3]);
   assert.equal(isEtiketi({ emirNo: 'ORN-UE-1', opNo: 20, ad: 'Freze' }), 'ORN-UE-1 · Op 20 Freze');
   assert.deepEqual(mesajSatiri('Duran tezgah yok'), { etiket: 'Duran tezgah yok', deger: null, ton: 'notr', mesaj: true });
+});
+
+test('TOP-18: devreye alma hazırlık görevleri; iptal gelmez, açık önce plan bitişine göre, geciken kötü, özet biten/toplam', () => {
+  let sira = 0;
+  const g = (ad: string, durum: string, planBitis: string, sorumlu: string | null = 'ORN Kişi') => ({ id: ++sira, ad, durum, planBitis, sorumlu });
+  const b = projeHazirlikBlogu([
+    g('Biten', 'bitti', '2026-11-01'), g('Sonra', 'yapilacak', '2026-12-10'), g('İptal', 'iptal', '2026-11-01'),
+    g('Geciken', 'suruyor', '2026-11-20', null), g('Bugün', 'kontrolde', '2026-11-29'),
+  ], '2026-11-29');
+  assert.equal(b.ozet, '1/4 tamam');
+  assert.equal(b.ton, 'kotu');
+  assert.deepEqual(b.satirlar, [
+    { etiket: 'Geciken · Sorumlu yok', deger: '20.11', ton: 'kotu' },
+    { etiket: 'Bugün · ORN Kişi', deger: '29.11', ton: 'notr' },
+    { etiket: 'Sonra · ORN Kişi', deger: '10.12', ton: 'notr' },
+    { etiket: 'Biten · ORN Kişi', deger: 'Bitti', ton: 'iyi' },
+  ]);
+  assert.equal(projeHazirlikBlogu([g('A', 'yapilacak', '2026-12-01')], '2026-11-29').ton, 'uyari');
+  assert.equal(projeHazirlikBlogu([g('A', 'bitti', '2026-11-01')], '2026-11-29').ton, 'iyi');
+  const bos = projeHazirlikBlogu([g('İptal', 'iptal', '2026-11-01')], '2026-11-29');
+  assert.deepEqual([bos.ozet, bos.satirlar.map((x) => x.etiket)], [null, ['Hazırlık görevi yok']]);
+  assert.deepEqual(projesizHazirlikBlogu().satirlar.map((x) => [x.etiket, x.mesaj]), [['Konu proje değil; proje seçilince dolar', true]]);
+  const cok = projeHazirlikBlogu(Array.from({ length: 15 }, (_, i) => g(`G${String(i).padStart(2, '0')}`, 'yapilacak', '2026-12-01')), '2026-11-29');
+  assert.equal(cok.satirlar.length, 13);
+  assert.deepEqual(cok.satirlar[12], { etiket: '+3 görev daha', deger: null, ton: 'notr', mesaj: true });
+  assert.equal(cok.ozet, '0/15 tamam');
+});
+
+test('TOP-18 (3905 a): kapanış görüntüsü satırları kimlikle saklar; okurken okuyanın göremediği görev çıkar, özet ve sınır kalandan kurulur', () => {
+  const g = (id: number, durum: string, planBitis: string) => ({ id, ad: `G${String(id)}`, durum, planBitis, sorumlu: 'ORN Kişi' });
+  const goruntu = hazirlikGoruntuBlogu([g(1, 'bitti', '2026-11-01'), g(2, 'suruyor', '2026-11-20'), g(3, 'yapilacak', '2026-12-10')], '2026-11-29');
+  assert.deepEqual(hazirlikKaynaklari([goruntu]), [2, 3, 1]);
+  const herkes = hazirlikSatirlariniSuz(goruntu, new Set([1, 2, 3]));
+  assert.equal(herkes.ozet, '1/3 tamam');
+  assert.equal(herkes.ton, 'kotu');
+  assert.ok(herkes.satirlar.every((x) => !('gorevId' in x)), 'kimlik cevaba çıkmaz');
+  const kendi = hazirlikSatirlariniSuz(goruntu, new Set([3]));
+  assert.deepEqual([kendi.ozet, kendi.ton, kendi.satirlar], ['0/1 tamam', 'uyari', [{ etiket: 'G3 · ORN Kişi', deger: '10.12', ton: 'notr' }]]);
+  assert.deepEqual(hazirlikSatirlariniSuz(goruntu, new Set()).satirlar.map((x) => x.etiket), ['Hazırlık görevi yok']);
+  const projesiz = projesizHazirlikBlogu();
+  assert.deepEqual(hazirlikSatirlariniSuz(projesiz, new Set()), projesiz);
+  const yetkisiz = { kod: 'proje-hazirlik' as const, durum: 'yetkisiz' as const, ozet: null, ton: 'notr' as const, satirlar: [] };
+  assert.deepEqual(hazirlikSatirlariniSuz(yetkisiz, new Set()), yetkisiz);
+  const cok = hazirlikGoruntuBlogu(Array.from({ length: 14 }, (_, i) => g(i + 1, 'yapilacak', '2026-12-01')), '2026-11-29');
+  assert.equal(cok.satirlar.length, 14);
+  assert.equal(hazirlikSatirlariniSuz(cok, new Set(Array.from({ length: 13 }, (_, i) => i + 1))).satirlar.at(-1)?.etiket, '+1 görev daha');
 });

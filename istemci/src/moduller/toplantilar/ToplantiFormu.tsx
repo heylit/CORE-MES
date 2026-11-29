@@ -105,6 +105,7 @@ export function ToplantiFormu({ toplanti, eposta, kapat, kaydedildi }: {
     gundemYaz(liste);
   };
   // 3842 a: şablon seçilince tür, süre ve boşsa başlık ile gündem şablondan gelir; kullanıcı sonra değiştirebilir.
+  // 3904-2: konu türü olan şablon (devreye alma: proje) konuyu o türe çevirir; seçili kayıt yalnız tür değişince boşalır.
   const sablonSec = (deger: string) => {
     if (deger === '') { form.degistir({ sablon: '' }); return; }
     const sablon = deger as ToplantiSablonu;
@@ -112,6 +113,7 @@ export function ToplantiFormu({ toplanti, eposta, kapat, kaydedildi }: {
     form.degistir({
       sablon, tur: tanim.tur, bitis: saatEkle(d.baslangic, tanim.sureDk),
       baslik: d.baslik.trim() === '' ? tanim.ad : d.baslik, gundem: d.gundem.length === 0 ? [...tanim.gundem] : d.gundem,
+      ...(tanim.konuTuru !== undefined && tanim.konuTuru !== d.konuTuru ? { konuTuru: tanim.konuTuru, konu: null } : {}),
     });
   };
   const maddeEkle = () => {

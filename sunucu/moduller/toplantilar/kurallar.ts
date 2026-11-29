@@ -89,6 +89,7 @@ export const notDegistirirMi = (durum: ToplantiDurumu, yazanKisiId: number, kisi
 export const BLOK_ISLEMI: Readonly<Record<GirdiBlogu, string | null>> = {
   uretim: 'oee.oku', oee: 'oee.oku', durus: 'oee.oku', 'vardiya-durus': 'oee.oku',
   'duran-tezgahlar': 'oee.oku', 'yarim-isler': 'oee.oku', 'siradaki-isler': 'oee.oku', kalite: 'kalite-merkezi.oku', 'onceki-aksiyonlar': null,
+  'proje-hazirlik': 'projeler.oku',
 };
 export const blokGorurMu = (kod: GirdiBlogu, islemler: readonly string[]): boolean => {
   const islem = BLOK_ISLEMI[kod];
@@ -195,3 +196,58 @@ export function isleriAyir(isler: readonly AcikIsSatiri[], gorunur: ReadonlySet<
   }
   return { yarim, siradaki };
 }
+
+// TOP-18 (3904-2 a): devreye almada projenin hazırlık görevleri. İptal görev gelmez. Açık görev önce (plan bitişi erken olan önce), biten
+// sonra; satır "<görev> · <sorumlu>", değer açıkta plan bitişi (GG.AA), bitende "Bitti". Plan bitişi geçmiş açık görev kötü; özet biten/toplam.
+// 3905 a: liste okuyanın görebildiği görevlerdir. Görüntü bütün satırları görev kimliğiyle saklar; okurken okuyanın göremediği görev çıkar,
+// özet ve 12 satır sınırı (artan "+N görev daha") kalan satırlarla kurulur. Kimlik cevapta gönderilmez.
+export const HAZIRLIK_SATIR_EN_COK = 12;
+export interface ProjeHazirlikGorevi { id: number; ad: string; durum: string; planBitis: string; sorumlu: string | null }
+export type HazirlikSatiri = GirdiBloguVerisi['satirlar'][number] & { gorevId?: number };
+const BITTI = 'Bitti';
+const HAZIRLIK_YOK = 'Hazırlık görevi yok';
+export function hazirlikSatirlari(gorevler: readonly ProjeHazirlikGorevi[], bugun: string): HazirlikSatiri[] {
+  const bitti = (g: ProjeHazirlikGorevi) => g.durum === 'bitti';
+  return gorevler.filter((g) => g.durum !== 'iptal')
+    .sort((a, b) => Number(bitti(a)) - Number(bitti(b)) || a.planBitis.localeCompare(b.planBitis) || a.ad.localeCompare(b.ad, 'tr'))
+    .map((g) => ({
+      gorevId: g.id,
+      etiket: `${g.ad} · ${g.sorumlu ?? 'Sorumlu yok'}`,
+      deger: bitti(g) ? BITTI : `${g.planBitis.slice(8, 10)}.${g.planBitis.slice(5, 7)}`,
+      ton: bitti(g) ? 'iyi' : g.planBitis < bugun ? 'kotu' : 'notr',
+    }));
+}
+// Saklanan (kimlikli) satırlardan okuyanın bloğu. gorunur null ise süzülmez (canlı okuma zaten okuyanın listesidir).
+export function hazirlikBloguKur(satirlar: readonly HazirlikSatiri[], gorunur: ReadonlySet<number> | null): GirdiBloguVerisi {
+  const liste = satirlar.filter((x) => x.gorevId !== undefined && (gorunur === null || gorunur.has(x.gorevId)));
+  if (liste.length === 0) return { kod: 'proje-hazirlik', durum: 'tamam', ozet: null, ton: 'notr', satirlar: [mesajSatiri(HAZIRLIK_YOK)] };
+  const biten = liste.filter((x) => x.deger === BITTI).length;
+  const kalan = liste.length - HAZIRLIK_SATIR_EN_COK;
+  return {
+    kod: 'proje-hazirlik', durum: 'tamam', ozet: `${String(biten)}/${String(liste.length)} tamam`,
+    ton: liste.some((x) => x.ton === 'kotu') ? 'kotu' : biten < liste.length ? 'uyari' : 'iyi',
+    satirlar: [
+      ...liste.slice(0, HAZIRLIK_SATIR_EN_COK).map(({ etiket, deger, ton }) => ({ etiket, deger, ton })),
+      ...(kalan > 0 ? [mesajSatiri(`+${String(kalan)} görev daha`)] : []),
+    ],
+  };
+}
+export function projeHazirlikBlogu(gorevler: readonly ProjeHazirlikGorevi[], bugun: string): GirdiBloguVerisi {
+  return hazirlikBloguKur(hazirlikSatirlari(gorevler, bugun), null);
+}
+// Kapanış görüntüsü: bütün satırlar kimlikleriyle saklanır (süzme okurken).
+export const hazirlikGoruntuBlogu = (gorevler: readonly ProjeHazirlikGorevi[], bugun: string): GirdiBloguVerisi =>
+  ({ kod: 'proje-hazirlik', durum: 'tamam', ozet: null, ton: 'notr', satirlar: hazirlikSatirlari(gorevler, bugun) });
+export const hazirlikKaynaklari = (bloklar: readonly GirdiBloguVerisi[]): number[] => [...new Set(bloklar
+  .filter((b) => b.kod === 'proje-hazirlik' && b.durum === 'tamam')
+  .flatMap((b) => (b.satirlar as HazirlikSatiri[]).flatMap((x) => (x.gorevId === undefined ? [] : [x.gorevId]))))];
+// Görüntüdeki blok kimlikli satır taşımıyorsa (projesiz toplantı mesajı) olduğu gibi kalır.
+export function hazirlikSatirlariniSuz(b: GirdiBloguVerisi, gorunur: ReadonlySet<number>): GirdiBloguVerisi {
+  if (b.kod !== 'proje-hazirlik' || b.durum !== 'tamam') return b;
+  const satirlar = b.satirlar as HazirlikSatiri[];
+  const kimlikli = satirlar.some((x) => x.gorevId !== undefined);
+  if (!kimlikli && satirlar.some((x) => x.mesaj === true)) return b;
+  return hazirlikBloguKur(satirlar, gorunur);
+}
+export const projesizHazirlikBlogu = (): GirdiBloguVerisi =>
+  ({ kod: 'proje-hazirlik', durum: 'tamam', ozet: null, ton: 'notr', satirlar: [mesajSatiri('Konu proje değil; proje seçilince dolar')] });

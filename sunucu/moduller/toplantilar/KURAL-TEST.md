@@ -18,5 +18,6 @@
 | TOP-15 | Girdi değerleri: veri yoksa null; OEE eşiği %65/%75 | kurallar.test.ts "TOP-15"; toplantilar.test.ts "girdiler" (sayım yok) |
 | TOP-16 | Devir-teslimde devreden vardiya: başlangıca en yakın bitiş (en çok 2 saat), gece vardiyası ertesi gün biter, pasif sayılmaz, yoksa null | kurallar.test.ts "TOP-16"; toplantilar.test.ts "devir-teslim" |
 | TOP-17 | Yarım iş çalışan adım; sıradaki iş emrin açık ilk adımı bekliyorsa; görünmeyen ve istasyonsuz adım gelmez | kurallar.test.ts "TOP-17"; toplantilar.test.ts "devir-teslim" |
+| TOP-18 | Devreye almada projenin hazırlık görevleri: iptal gelmez, açık önce plan bitişine göre, geciken kötü, özet biten/toplam, 12 satırdan artan "+N görev daha"; konu proje değilse uydurulmaz; okuyan yalnız görebildiği görevi görür, kapanış görüntüsünde de (3905 a) | kurallar.test.ts "TOP-18", "TOP-18 (3905 a)"; toplantilar.test.ts "devreye alma"; istemci toplantilar.test.tsx "devreye alma şablonu" |
 | Bildirim (3842 a) | Aksiyon sorumlusuna görev bildirimi, bitince kapanır; kapanışta tutanak özeti; yarın ve gecikmiş aksiyona birer kez hatırlatma | toplantilar.test.ts "kapanış katılımcılara tutanak özeti", "hatırlatma" |
 | Yetki | Okuma oturum (süzme serviste), bütün yazma `toplantilar.yaz`; göreve çevirme ayrıca `projeler.gorev-yaz` | uc-yetkisi.test.ts; toplantilar.test.ts "göreve çevirme projeler.gorev-yaz da ister" |

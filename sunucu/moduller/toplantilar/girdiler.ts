@@ -4,10 +4,11 @@ import { SABLON_TANIMLARI } from '#paylasilan/sozlesme/toplanti-sabitleri.ts';
 import type { GirdiBlogu, GirdiBloguVerisi, ToplantiSablonu } from '#paylasilan/sozlesme/toplantilar.ts';
 import { tesisGunBasi, tesisGunu } from '#paylasilan/tesis-zamani.ts';
 import { kisiAdlari } from '../kisiler/disari.ts';
+import { projeninHazirlikGorevleri } from '../projeler/disari.ts';
 import { istasyonOeeleri } from '../oee/disari.ts';
 import { acikDuruslar, acikIsEmirleri, istasyonDurusSureleri } from '../uretim-emirleri/disari.ts';
 import { vardiyaTanimlari } from '../vardiya/disari.ts';
-import { IS_SATIR_EN_COK, adet, blokGorurMu, devredenVardiya, gorenKisi, isEtiketi, isleriAyir, mesajSatiri, oeeTonu, okunamayanBlok, oncekiGun, sureMetni, yetkisizBlok, yuzde, type OncekiSatir } from './kurallar.ts';
+import { IS_SATIR_EN_COK, adet, blokGorurMu, devredenVardiya, gorenKisi, isEtiketi, isleriAyir, mesajSatiri, oeeTonu, okunamayanBlok, oncekiGun, hazirlikGoruntuBlogu, projeHazirlikBlogu, projesizHazirlikBlogu, sureMetni, yetkisizBlok, yuzde, type OncekiSatir } from './kurallar.ts';
 import * as s from './sorgular.ts';
 
 // 3842 a: şablonun sistemden girdileri. Her blok kaynak modülün disari.ts'inden okunur; okuyanın kaynak işlemi yoksa blok "yetkisiz"
@@ -16,7 +17,7 @@ const OEE_SATIR_EN_COK = 6;
 const DURUS_SATIR_EN_COK = 5;
 
 type IstasyonOeesi = Awaited<ReturnType<typeof istasyonOeeleri>>[number];
-interface Baglam { db: Db; k: Kullanici; toplantiId: number; sablon: ToplantiSablonu; baslangic: string; gun: string; oee: () => Promise<IstasyonOeesi[]>; isler: () => ReturnType<typeof acikIsEmirleri> }
+interface Baglam { db: Db; k: Kullanici; toplantiId: number; sablon: ToplantiSablonu; baslangic: string; gun: string; projeId: number | null; oee: () => Promise<IstasyonOeesi[]>; isler: () => ReturnType<typeof acikIsEmirleri> }
 
 function uretimBlogu(liste: readonly IstasyonOeesi[]): GirdiBloguVerisi {
   if (liste.length === 0) return { kod: 'uretim', durum: 'tamam', ozet: null, ton: 'notr', satirlar: [mesajSatiri('Sayım yok')] };
@@ -128,6 +129,14 @@ async function oncekiBlogu(b: Baglam, korumali: boolean): Promise<GirdiBloguVeri
   };
 }
 
+async function projeHazirlikOku(b: Baglam, korumali: boolean): Promise<GirdiBloguVerisi> {
+  if (b.projeId === null) return projesizHazirlikBlogu();
+  const gorevler = await projeninHazirlikGorevleri(b.db, b.k, b.projeId);
+  const adlar = await kisiAdlari(b.db, gorevler.flatMap((g) => (g.sorumluKisiId === null ? [] : [g.sorumluKisiId])));
+  const satirlar = gorevler.map((g) => ({ id: g.id, ad: g.ad, durum: g.durum, planBitis: g.planBitis, sorumlu: g.sorumluKisiId === null ? null : adlar.get(g.sorumluKisiId) ?? null }));
+  return (korumali ? hazirlikGoruntuBlogu : projeHazirlikBlogu)(satirlar, tesisGunu(Date.now()));
+}
+
 async function blokOku(b: Baglam, kod: GirdiBlogu, korumali: boolean): Promise<GirdiBloguVerisi> {
   if (!blokGorurMu(kod, b.k.islemler)) return yetkisizBlok(kod);
   switch (kod) {
@@ -140,13 +149,14 @@ async function blokOku(b: Baglam, kod: GirdiBlogu, korumali: boolean): Promise<G
     case 'siradaki-isler': return isBlogu(b, kod, await b.oee());
     case 'kalite': return kaliteBlogu(b);
     case 'onceki-aksiyonlar': return oncekiBlogu(b, korumali);
+    case 'proje-hazirlik': return projeHazirlikOku(b, korumali);
   }
 }
 
 // Canlı okuma (GET, okuma transaction'ı): kaynak hatası isteği düşürür. Kapanışta (korumali) her blok kendi kayıt noktasında okunur:
 // okunamayan blok "okunamadi" diye saklanır, kapanış yine olur.
 export async function girdileriOku(
-  db: Db, k: Kullanici, t: { id: number; sablon: ToplantiSablonu; baslangic: string }, korumali: boolean,
+  db: Db, k: Kullanici, t: { id: number; sablon: ToplantiSablonu; baslangic: string; projeId: number | null }, korumali: boolean,
 ): Promise<{ gun: string; bloklar: GirdiBloguVerisi[] }> {
   // Üretim GG dünü, devir-teslim toplantı gününü okur (devreden vardiya gece yarısından önce başlamış olabilir: aralık TOP-16'da).
   const toplantiGunu = tesisGunu(Date.parse(t.baslangic));
@@ -154,7 +164,7 @@ export async function girdileriOku(
   let oeeOnbellek: Promise<IstasyonOeesi[]> | null = null;
   let islerOnbellek: ReturnType<typeof acikIsEmirleri> | null = null;
   const b: Baglam = {
-    db, k, toplantiId: t.id, sablon: t.sablon, baslangic: t.baslangic, gun,
+    db, k, toplantiId: t.id, sablon: t.sablon, baslangic: t.baslangic, gun, projeId: t.projeId,
     oee: () => (oeeOnbellek ??= istasyonOeeleri(db, k, { baslangic: gun, bitis: gun })),
     isler: () => (islerOnbellek ??= acikIsEmirleri(db)),
   };
