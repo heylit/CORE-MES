@@ -158,6 +158,39 @@ export function pgBinBul(
 
 export interface TestAdimi { ad: string; argv: string[] }
 
+// Tip denetimi (3864 a): `npm run tip`'in projeleri, yamanın dokunduğu yere göre. #2561 yerelde --vt ile yeşil, CI'da istemci
+// tipinde kırmızıydı: test planı tsc koşmuyordu. Proje listesi package.json "tip" betiğinden okunur ki yeni proje kaçmasın;
+// eşleme tablosunda olmayan proje her kodlu yamada koşar. Paylaşılan, paket ya da kökteki yapılandırma değişince hepsi koşar.
+const TSC = 'node_modules/typescript7/bin/tsc';
+const KOD = /\.(?:ts|tsx|mts|cts|js|mjs|cjs|json)$/;
+const HEPSI = (f: string): boolean => f.startsWith('paylasilan/') || !f.includes('/');
+// Projeler arası ithal de sayılır: sunucu testleri arkon/web'i, arkon istemci/src/ortak'ı, ekran testleri sunucu/cekirdek'i ve
+// araclar/karantina.ts'i ithal eder; bunlardan biri değişince ithal eden proje de koşar.
+const PROJE_ALANI: Readonly<Record<string, (f: string) => boolean>> = {
+  sunucu: (f) => f.startsWith('sunucu/') || f.startsWith('araclar/') || f.startsWith('arkon/') || f.startsWith('istemci/src/'),
+  'sunucu/moduller/plan/motor': (f) => f.startsWith('sunucu/moduller/plan/motor/'),
+  istemci: (f) => f.startsWith('istemci/') || f.startsWith('arkon/') || f === 'araclar/karantina.ts',
+  'arkon/web': (f) => f.startsWith('arkon/') || f.startsWith('istemci/src/ortak/'),
+  'arkon/web/tsconfig.core.json': (f) => f.startsWith('arkon/') || f.startsWith('istemci/src/ortak/'),
+  'ekran-testleri': (f) => f.startsWith('ekran-testleri/') || f.startsWith('sunucu/cekirdek/') || f === 'araclar/karantina.ts',
+};
+
+export function tipProjeleri(tipBetigi: string): string[] {
+  return [...tipBetigi.matchAll(/\btsc\s+-p\s+(\S+)/g)].map((m) => m[1] ?? '').filter((p) => p !== '');
+}
+
+export function tipPlani(dosyalar: readonly string[], projeler: readonly string[]): TestAdimi[] {
+  const kod = dosyalar.filter((f) => KOD.test(f));
+  if (kod.length === 0) return [];
+  const hepsi = kod.some(HEPSI);
+  return projeler
+    .filter((p) => {
+      const alan = PROJE_ALANI[p];
+      return hepsi || alan === undefined || kod.some(alan);
+    })
+    .map((p) => ({ ad: `tip denetimi (${p})`, argv: ['node', TSC, '-p', p, '--singleThreaded'] }));
+}
+
 const NODE_TEST = ['node', '--import', './araclar/ortam-yukle-goc.ts', '--import', './araclar/kablolama-yukle.ts', '--test'];
 
 // Değişen dosyalardan koşulacak testler: modül klasörü o modülün testleri (test:modul ile aynı tanım), çekirdek ve
@@ -428,7 +461,8 @@ export async function vtDenemesi(g: VtGirdisi): Promise<{ sonuc: VtSonuc; satirl
       yaz(`${tamam ? 'GEÇTİ  ' : 'KIRMIZI'} ${ad}${bos ? ' (desen hiçbir test bulmadı)' : ''}`);
       for (const s of sonSatirlar(cikti)) yaz(`    ${s}`);
     };
-    const plan = testPlani(dosyalar, (y) => existsSync(join(agac, y)), kisa);
+    const tipBetigi = (JSON.parse(readFileSync(join(agac, 'package.json'), 'utf8')) as { scripts?: Record<string, string> }).scripts?.tip ?? '';
+    const plan = [...tipPlani(dosyalar, tipProjeleri(tipBetigi)), ...testPlani(dosyalar, (y) => existsSync(join(agac, y)), kisa)];
     if (plan.length === 0) yaz(kisa ? 'Değişen modülde koşulacak istemci testi yok (modül klasörü kalmamış).' : 'Değişen yerde koşulacak test yok; yalnız göç denemesi.');
     for (const adim of plan) kos(adim.ad, adim.argv);
 

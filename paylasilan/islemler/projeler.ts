@@ -6,4 +6,6 @@ export const PROJELER_ISLEMLERI = [
   'projeler.sablon-yaz',
   // 3396 a: üretim emri için hazırlık projesi kurup hazırlık görevlerini dağıtmak.
   'projeler.hazirlik-dagit',
+  // 3845 dilim 3 a: APQP kaydı (aç, seviye, PPAP öğesi) yazmak ile faz kapısı kararı ve PSW ayrı işlemlerdir.
+  'projeler.apqp-yaz', 'projeler.apqp-kapi',
 ] as const;

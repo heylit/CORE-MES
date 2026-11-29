@@ -106,6 +106,11 @@ export const ECN_BOLUM_ISLEMLERI = {
   takimhane: 'degisiklik-yonetimi.ecn-teyit-takimhane', satin_alma: 'degisiklik-yonetimi.ecn-teyit-satin-alma',
   depo: 'degisiklik-yonetimi.ecn-teyit-depo',
 } as const satisfies Record<EcnBolumu, `degisiklik-yonetimi.ecn-teyit-${string}`>;
+// 3856: bölümün ECN görev bildirimi (paylasilan/sozlesme/bildirim.ts türleri).
+export const ECN_BILDIRIM_TURLERI = {
+  uretim: 'degisiklik-yonetimi.ecn-uretim', kalite: 'degisiklik-yonetimi.ecn-kalite', takimhane: 'degisiklik-yonetimi.ecn-takimhane',
+  satin_alma: 'degisiklik-yonetimi.ecn-satin-alma', depo: 'degisiklik-yonetimi.ecn-depo',
+} as const satisfies Record<EcnBolumu, `degisiklik-yonetimi.ecn-${string}`>;
 export const ECN_ADIMLARI = ['okudum', 'uyguladim'] as const;
 export const ECN_TEYIT_HALLERI = ['bekliyor', 'okundu', 'uygulandi'] as const;
 export const ECN_TEYIT_HALI_ADLARI: Readonly<Record<(typeof ECN_TEYIT_HALLERI)[number], string>> = {

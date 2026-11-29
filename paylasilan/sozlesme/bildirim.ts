@@ -288,6 +288,23 @@ const ELLE_TANIMLI_TURLER = {
     baslik: 'Geciken hazırlık görevleri günlük özeti', onem: 'uyari', alanIslemler: ['projeler.hazirlik-dagit'], yol: '/projeler',
     varsayilan: { mesaj: false, eposta: true },
   },
+  // 3856: yayınlanan ECN'nin her bölümüne görev; alıcı o bölümün teyit işlemini taşıyandır, yayınlayan almaz. Bölüm uyguladım deyince
+  // ve ECO kapanınca değişiklik yönetimi kapatır. Bölüm başına ayrı tür: alıcıyı işlem seçer, bir bölümün işi ötekine düşmez.
+  'degisiklik-yonetimi.ecn-uretim': {
+    baslik: 'ECN Üretim teyidini bekliyor', onem: 'bilgi', sinif: 'gorev', alanIslemler: ['degisiklik-yonetimi.ecn-teyit-uretim'], yol: '/degisiklik-yonetimi/degisiklikler', varsayilan: { mesaj: false, eposta: false },
+  },
+  'degisiklik-yonetimi.ecn-kalite': {
+    baslik: 'ECN Kalite teyidini bekliyor', onem: 'bilgi', sinif: 'gorev', alanIslemler: ['degisiklik-yonetimi.ecn-teyit-kalite'], yol: '/degisiklik-yonetimi/degisiklikler', varsayilan: { mesaj: false, eposta: false },
+  },
+  'degisiklik-yonetimi.ecn-takimhane': {
+    baslik: 'ECN Takımhane teyidini bekliyor', onem: 'bilgi', sinif: 'gorev', alanIslemler: ['degisiklik-yonetimi.ecn-teyit-takimhane'], yol: '/degisiklik-yonetimi/degisiklikler', varsayilan: { mesaj: false, eposta: false },
+  },
+  'degisiklik-yonetimi.ecn-satin-alma': {
+    baslik: 'ECN Satın alma teyidini bekliyor', onem: 'bilgi', sinif: 'gorev', alanIslemler: ['degisiklik-yonetimi.ecn-teyit-satin-alma'], yol: '/degisiklik-yonetimi/degisiklikler', varsayilan: { mesaj: false, eposta: false },
+  },
+  'degisiklik-yonetimi.ecn-depo': {
+    baslik: 'ECN Depo teyidini bekliyor', onem: 'bilgi', sinif: 'gorev', alanIslemler: ['degisiklik-yonetimi.ecn-teyit-depo'], yol: '/degisiklik-yonetimi/degisiklikler', varsayilan: { mesaj: false, eposta: false },
+  },
 } as const satisfies Record<string, BildirimTuruTanimi>;
 
 // 3405: kademeli uyarı türleri katalogdan türer (kaynak başına K2-K5). Alıcı kaynağın okuma işlemini taşıyandır (Risk K1); alıcı

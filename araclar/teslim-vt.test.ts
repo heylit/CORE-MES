@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
 import {
-  anaDalYamaKimlikleri, dayanakDurumu, denemeOrtami, initdbArgumanlari, istemciSarmalayicisi, pgBinBul, sarmalayiciyaYonelt, sonucMetni, sonucOku, testPlani, istemciyeBakanSunucuTestleri, kararDosyalari, kisaYolKarari, veritabanisizMi, VT_ISTEMCI_YAPILANDIRMASI, vtDenetle, yamaKimlikleri,
+  anaDalYamaKimlikleri, dayanakDurumu, denemeOrtami, initdbArgumanlari, istemciSarmalayicisi, pgBinBul, sarmalayiciyaYonelt, sonucMetni, sonucOku, testPlani, tipPlani, tipProjeleri, istemciyeBakanSunucuTestleri, kararDosyalari, kisaYolKarari, veritabanisizMi, VT_ISTEMCI_YAPILANDIRMASI, vtDenetle, yamaKimlikleri,
 } from './teslim-vt.ts';
 
 const SHA = 'a'.repeat(64);
@@ -50,6 +50,33 @@ test('testPlani: modül iki tarafı, çekirdek, paylaşılan ve aracın yanında
     'test:modul stok (sunucu)', 'test:modul stok (istemci)', 'çekirdek testleri', 'paylaşılan testleri', 'araclar/teslim-vt.test.ts',
   ]);
   assert.deepEqual(testPlani(['sunucu/gocler/20261108120000_x.sql'], () => true), []);
+});
+
+test('tipProjeleri: package.json tip betiğindeki altı proje okunur (3864)', () => {
+  const betik = (JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')) as { scripts: { tip: string } }).scripts.tip;
+  assert.deepEqual(tipProjeleri(betik), ['sunucu', 'sunucu/moduller/plan/motor', 'istemci', 'arkon/web', 'arkon/web/tsconfig.core.json', 'ekran-testleri']);
+});
+
+test('tipPlani: değişen yere göre tsc projesi; paylaşılan ve kök hepsini, belge ve göç hiçbirini koşturur (3864)', () => {
+  const projeler = ['sunucu', 'sunucu/moduller/plan/motor', 'istemci', 'arkon/web', 'arkon/web/tsconfig.core.json', 'ekran-testleri'];
+  const ad = (d: string[]) => tipPlani(d, projeler).map((a) => a.ad.replace(/^tip denetimi \((.*)\)$/, '$1'));
+  // #2561: yalnız istemci dosyası değişen yama istemci tipini koşturmalıydı; sunucu da istemci/src ithal eder (cekirdek/arayuz.ts, testler).
+  assert.deepEqual(ad(['istemci/src/moduller/stok/Sayfa.tsx']), ['sunucu', 'istemci']);
+  assert.deepEqual(ad(['istemci/src/ortak/pwa/https.ts']), ['sunucu', 'istemci', 'arkon/web', 'arkon/web/tsconfig.core.json']);
+  assert.deepEqual(ad(['istemci/vite.config.ts']), ['istemci']);
+  assert.deepEqual(ad(['sunucu/moduller/stok/servis.ts']), ['sunucu']);
+  assert.deepEqual(ad(['sunucu/moduller/plan/motor/motor.js']), ['sunucu', 'sunucu/moduller/plan/motor']);
+  // Projeler arası ithal (Test hat 3): sunucu testleri arkon'u, arkon istemci ortağını, ekran testleri çekirdeği ve karantinayı ithal eder.
+  assert.deepEqual(ad(['arkon/web/src/app/a.ts']), ['sunucu', 'istemci', 'arkon/web', 'arkon/web/tsconfig.core.json']);
+  assert.deepEqual(ad(['istemci/src/ortak/cizim/cekirdek/a.ts']), ['sunucu', 'istemci', 'arkon/web', 'arkon/web/tsconfig.core.json']);
+  assert.deepEqual(ad(['sunucu/cekirdek/db.ts']), ['sunucu', 'ekran-testleri']);
+  assert.deepEqual(ad(['araclar/karantina.ts']), ['sunucu', 'istemci', 'ekran-testleri']);
+  assert.deepEqual(ad(['ekran-testleri/stok.spec.ts']), ['ekran-testleri']);
+  assert.deepEqual(ad(['paylasilan/sozlesme/stok.ts']), projeler);
+  assert.deepEqual(ad(['package.json']), projeler);
+  assert.deepEqual(ad(['sunucu/gocler/20261108120000_x.sql', 'kurulum/devir.md', 'istemci/src/a.css']), []);
+  // Eşleme tablosunda olmayan yeni proje her kodlu yamada koşar.
+  assert.deepEqual(tipPlani(['sunucu/a.ts'], ['yeni-proje']).map((a) => a.argv), [['node', 'node_modules/typescript7/bin/tsc', '-p', 'yeni-proje', '--singleThreaded']]);
 });
 
 test('testPlani: değişen istemci CSS dosyalarında stylelint koşar; silinen, istemci dışı ve .css olmayan dosya eklemez', () => {

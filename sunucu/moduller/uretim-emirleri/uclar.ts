@@ -276,7 +276,7 @@ const adimliUclar = [
     yetki: ADIMLI_OKUMA,
     sorgu: adimliListeSorgusu,
     cevap: adimliListeCevabi,
-    isle: ({ db, sorgu }) => isEmri.adimliListe(db, sorgu.arsiv, sorgu.projeId ?? null, sorgu.kapsam === 'hepsi'),
+    isle: ({ db, sorgu }) => isEmri.adimliListe(db, sorgu.arsiv, sorgu.projeId ?? null, sorgu.kapsam === 'hepsi', sorgu.malzemeNo ?? null),
   }),
   // Ana sayfa kartları: listeyi okuyabilen ve planı gören sayılarını okur.
   uc({

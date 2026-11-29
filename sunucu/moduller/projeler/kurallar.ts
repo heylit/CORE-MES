@@ -344,3 +344,50 @@ export function hedefYerleri(
   if (!kalemAdimli && kalan.length <= ADIM_EN_COK) return [{ isEmriId: null, ek: h.emirNo, adimlar: kalan.map(adlandir) }];
   return kalan.map((ie) => ({ isEmriId: ie.id, ek: adlandir(ie).ad, adimlar: [] }));
 }
+
+// --- 3845 dilim 3: APQP kaydı ve faz kapısı (PRJ-30 ... PRJ-34) ---
+export const APQP_YOK = 'Bu projede APQP açılmamış.';
+export const APQP_VAR = 'Bu projede APQP zaten açık.';
+export const APQP_DURDU = 'APQP durdu: önce "Dur" kararını yeniden açın.';
+export const KAPI_VERILMIS = 'Bu fazın kapı kararı verilmiş; değiştirmek için kapıyı yeniden açın.';
+export const ONCEKI_KAPI_GECILMEDI = 'Önceki fazın kapısı geçilmeden bu kapıya karar verilmez.';
+export const SARTLI_ACIKLAMA = 'Şartlı geçişte açıklama zorunlu.';
+export const SARTLI_SART = 'Şartlı geçişte en az bir şart maddesi (sorumlu ve son gün) yazılır.';
+export const DUR_ACIKLAMA = 'Dur kararında açıklama zorunlu.';
+export const GECISTE_SART_YOK = 'Geç kararında şart maddesi olmaz; açık madde varsa şartlı geçin.';
+export const KAPI_KARARI_YOK = 'Bu fazın geçerli kapı kararı yok.';
+export const SONRAKI_KAPI_GECERLI = 'Sonraki fazın kararı geçerliyken bu kapı yeniden açılmaz.';
+
+export interface GecerliKapi { faz: number; karar: 'gec' | 'sartli' | 'dur' }
+
+// PRJ-31: geçerli kararı "geç" ya da "şartlı" olan ardışık son faz; hiç geçilmemişse 0.
+export function gecilenFaz(kapilar: readonly GecerliKapi[]): number {
+  let faz = 0;
+  while (kapilar.some((k) => k.faz === faz + 1 && k.karar !== 'dur')) faz += 1;
+  return faz;
+}
+
+// PRJ-31, PRJ-32: kapılar sırayla geçilir; durmuş APQP'de karar verilmez; fazda tek geçerli karar; şartlı geçiş açıklama ve en
+// az bir şart maddesi, dur açıklama ister; geç kararında şart maddesi olmaz.
+export function kapiKarariReddi(
+  durdu: boolean, kapilar: readonly GecerliKapi[], faz: number,
+  g: { karar: 'gec' | 'sartli' | 'dur'; aciklama: string | null; sartSayisi: number },
+): string | null {
+  if (durdu) return APQP_DURDU;
+  if (kapilar.some((k) => k.faz === faz)) return KAPI_VERILMIS;
+  if (gecilenFaz(kapilar) !== faz - 1) return ONCEKI_KAPI_GECILMEDI;
+  if (g.karar === 'sartli') {
+    if (g.aciklama === null) return SARTLI_ACIKLAMA;
+    if (g.sartSayisi === 0) return SARTLI_SART;
+  }
+  if (g.karar === 'dur' && g.aciklama === null) return DUR_ACIKLAMA;
+  if (g.karar === 'gec' && g.sartSayisi > 0) return GECISTE_SART_YOK;
+  return null;
+}
+
+// PRJ-33: yanlış karar silinmez; yeniden açılır (gerekçeli). Sonraki fazın geçerli kararı varken önceki kapı açılmaz.
+export function kapiYenidenAcmaReddi(kapilar: readonly GecerliKapi[], faz: number): string | null {
+  if (!kapilar.some((k) => k.faz === faz)) return KAPI_KARARI_YOK;
+  if (kapilar.some((k) => k.faz > faz)) return SONRAKI_KAPI_GECERLI;
+  return null;
+}

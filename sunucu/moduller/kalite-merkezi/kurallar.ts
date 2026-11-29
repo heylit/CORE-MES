@@ -828,6 +828,8 @@ export const STUDYO_ILETILER = {
   karakteristikNoTekrar: 'Matriste aynı balon bir kez yazılır.',
   karakteristikBalonYok: 'Matristeki balon numarası bu resmin etkin balonlarında yok.',
   karakteristikOperasyonYok: 'Oluşturan operasyon bu parçanın yürürlükteki rotasında yok.',
+  tepkiNoTekrar: 'Kontrol planında aynı balonun tepki planı bir kez yazılır.',
+  tepkiBalonYok: 'Tepki planındaki balon numarası bu resmin etkin balonlarında yok.',
 } as const;
 export type StudyoIletisi = keyof typeof STUDYO_ILETILER;
 
@@ -983,6 +985,13 @@ export function karakteristikPlaniReddi(i: {
   if (new Set(nolar).size !== nolar.length) return 'karakteristikNoTekrar';
   if (nolar.some((no) => !i.balonNolari.has(no))) return 'karakteristikBalonYok';
   return i.girdiler.some((g) => g.olusturanOperasyonId !== null && !i.operasyonlar.has(g.olusturanOperasyonId)) ? 'karakteristikOperasyonYok' : null;
+}
+
+// 3848-3: tepki planı resmin etkin balonlarına, balon başına bir kez yazılır.
+export function tepkiPlaniReddi(i: { girdiler: readonly { no: number }[]; balonNolari: ReadonlySet<number> }): StudyoIletisi | null {
+  const nolar = i.girdiler.map((g) => g.no);
+  if (new Set(nolar).size !== nolar.length) return 'tepkiNoTekrar';
+  return nolar.some((no) => !i.balonNolari.has(no)) ? 'tepkiBalonYok' : null;
 }
 
 // Balon yeri (894 a, 913 a): elle konan yer sabittir ve yerleşim isteğini anlamsız kılar; ikisi birlikte verilmez.

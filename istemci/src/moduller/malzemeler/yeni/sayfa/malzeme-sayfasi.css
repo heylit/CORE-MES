@@ -1,5 +1,6 @@
 /* 3839: malzeme sayfası. Başlık, sekmeler ve sekme gövdesi alt alta; gövde kendi kartlarını çizer. */
-.tc-ms { display: grid; gap: var(--b-3); min-width: 0; }
+/* Katalog boşluğunu .tc-myeni-govde verir; sayfa o sarmalayıcının dışında çizildiği için yan boşluğu kendisi taşır. */
+.tc-ms { display: grid; gap: var(--b-3); min-width: 0; padding-inline: var(--b-4); }
 .tc-ms > .tc-sbaslik { margin-bottom: 0; }
 .tc-ms-govde { display: grid; gap: var(--b-4); min-width: 0; }
 .tc-ms-not { margin: 0; font-size: var(--yazi-s); color: var(--muted); }

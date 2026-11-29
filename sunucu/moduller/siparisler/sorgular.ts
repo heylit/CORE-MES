@@ -68,12 +68,15 @@ export interface SiparisSuzgeci {
   gizli: readonly number[];
   // 3425 a: null süzmez; true yalnız arşivdekiler, false arşivdekiler hariç.
   arsiv: boolean | null;
+  // 3854: null süzmez; verilirse yalnız bu kartı kaleminde taşıyanlar.
+  malzemeNo: number | null;
 }
 
 const KOSUL = `WHERE ($1::text IS NULL OR s.no ILIKE $1 OR s.musteri_siparis_no ILIKE $1)
                  AND ($2::text IS NULL OR s.durum = $2) AND ($3::int IS NULL OR s.firma_id = $3) AND NOT (s.id = ANY($4::int[]))
-                 AND ($5::boolean IS NULL OR (s.arsiv_an IS NOT NULL) = $5)`;
-const kosulParametreleri = (s: SiparisSuzgeci): unknown[] => [s.kalip, s.durum, s.firmaId, [...s.gizli], s.arsiv];
+                 AND ($5::boolean IS NULL OR (s.arsiv_an IS NOT NULL) = $5)
+                 AND ($6::int IS NULL OR EXISTS (SELECT 1 FROM siparisler_siparis_satiri k WHERE k.siparis_id = s.id AND k.malzeme_no = $6))`;
+const kosulParametreleri = (s: SiparisSuzgeci): unknown[] => [s.kalip, s.durum, s.firmaId, [...s.gizli], s.arsiv, s.malzemeNo];
 
 export async function siparisSay(db: Db, s: SiparisSuzgeci): Promise<number> {
   const satir = await db.tek<{ toplam: number }>(`SELECT count(*)::int AS toplam FROM siparisler_siparis s ${KOSUL}`, kosulParametreleri(s));
@@ -82,7 +85,7 @@ export async function siparisSay(db: Db, s: SiparisSuzgeci): Promise<number> {
 
 export function siparisSatirlari(db: Db, s: SiparisSuzgeci, siralama: SiralamaIstegi<SiparisSiralamasi>, dilim: Dilim): Promise<SiparisSatiri[]> {
   return db.sorgu<SiparisSatiri>(
-    `${SECIM} ${KOSUL} ORDER BY ${siralamaSql(SIRALAMA, siralama)} LIMIT $6 OFFSET $7`,
+    `${SECIM} ${KOSUL} ORDER BY ${siralamaSql(SIRALAMA, siralama)} LIMIT $7 OFFSET $8`,
     [...kosulParametreleri(s), dilim.sinir, dilim.atla],
   );
 }
@@ -338,9 +341,11 @@ export const TEKLIF_SIRALAMASI: SiralamaTanimi<TeklifSiralamasi> = {
 
 const TEKLIF_KOSULU = `WHERE ($1::text IS NULL OR t.no ILIKE $1 OR t.baslik ILIKE $1)
                          AND ($2::text IS NULL OR t.durum = $2) AND ($3::int IS NULL OR t.firma_id = $3)
-                         AND (t.arsiv_an IS NOT NULL) = $4`;
-export interface TeklifSuzgeci { kalip: string | null; durum: TeklifDurumu | null; firmaId: number | null; arsiv: boolean }
-const teklifParametreleri = (s: TeklifSuzgeci): unknown[] => [s.kalip, s.durum, s.firmaId, s.arsiv];
+                         AND (t.arsiv_an IS NOT NULL) = $4
+                         AND ($5::int IS NULL OR EXISTS (SELECT 1 FROM siparisler_teklif_satiri k WHERE k.teklif_id = t.id AND k.malzeme_no = $5))`;
+// 3854: malzemeNo null süzmez; verilirse yalnız bu kartı talep satırında taşıyanlar.
+export interface TeklifSuzgeci { kalip: string | null; durum: TeklifDurumu | null; firmaId: number | null; arsiv: boolean; malzemeNo: number | null }
+const teklifParametreleri = (s: TeklifSuzgeci): unknown[] => [s.kalip, s.durum, s.firmaId, s.arsiv, s.malzemeNo];
 
 export async function teklifSay(db: Db, s: TeklifSuzgeci): Promise<number> {
   const satir = await db.tek<{ toplam: number }>(`SELECT count(*)::int AS toplam FROM siparisler_teklif t ${TEKLIF_KOSULU}`, teklifParametreleri(s));
@@ -349,7 +354,7 @@ export async function teklifSay(db: Db, s: TeklifSuzgeci): Promise<number> {
 
 export function teklifSatirlari(db: Db, s: TeklifSuzgeci, siralama: SiralamaIstegi<TeklifSiralamasi>, dilim: Dilim): Promise<TeklifBaslikSatiri[]> {
   return db.sorgu<TeklifBaslikSatiri>(
-    `${TEKLIF_SECIMI} ${TEKLIF_KOSULU} ORDER BY ${siralamaSql(TEKLIF_SIRALAMASI, siralama)} LIMIT $5 OFFSET $6`,
+    `${TEKLIF_SECIMI} ${TEKLIF_KOSULU} ORDER BY ${siralamaSql(TEKLIF_SIRALAMASI, siralama)} LIMIT $6 OFFSET $7`,
     [...teklifParametreleri(s), dilim.sinir, dilim.atla],
   );
 }

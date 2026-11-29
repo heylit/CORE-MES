@@ -20,6 +20,11 @@ import {
   sablonEkle, sablonListesi, sablonSecenekleri,
   adimEkle, adimIsaretle, adimSil, kanitBagla, kanitDosyasi, kanitKaldir, notEkle,
 } from './servis.ts';
+import {
+  apqpAcGovdesi, apqpCevabi, apqpParametresi, kapiKarariGovdesi, kapiParametresi, kapiYenidenAcGovdesi, ogeGovdesi, ogeParametresi, pswGovdesi,
+  seviyeGovdesi,
+} from '#paylasilan/sozlesme/projeler-apqp.ts';
+import { apqpAc, apqpOku, apqpSeviye, kapiKarariVer, kapiYenidenAc, ppapOgeYaz, pswYaz } from './apqp-servis.ts';
 import { dagit, dagitilmamisProjeler, dagitimOnizleme } from './dagitim.ts';
 import { hazirlikGoreviAta } from './hazirlik-gorevleri.ts';
 import { kademeGecmisi } from './hazirlik-kademe.ts';
@@ -436,5 +441,40 @@ export const uclar = [
     yetki: 'projeler.gorev-yaz',
     cevap: dagitilmamisCevabi,
     isle: ({ db }) => dagitilmamisProjeler(db),
+  }),
+  // 3845 dilim 3 a: APQP kaydı. Okuma projeyi görene; aç, seviye ve PPAP öğesi apqp-yaz; faz kapısı ve PSW apqp-kapi.
+  uc({
+    yontem: 'GET', yol: '/projeler/:id/apqp', yetki: OKUMA, parametre: apqpParametresi, cevap: apqpCevabi,
+    isle: ({ db, parametre }) => apqpOku(db, parametre.id),
+  }),
+  uc({
+    yontem: 'POST', yol: '/projeler/:id/apqp/ac', yetki: 'projeler.apqp-yaz', tekrarKorumali: true,
+    parametre: apqpParametresi, govde: apqpAcGovdesi, cevap: apqpCevabi,
+    isle: ({ db, kullanici, parametre, govde }) => apqpAc(db, kullanici.id, parametre.id, govde.seviye),
+  }),
+  uc({
+    yontem: 'POST', yol: '/projeler/:id/apqp/seviye', yetki: 'projeler.apqp-yaz',
+    parametre: apqpParametresi, govde: seviyeGovdesi, cevap: apqpCevabi,
+    isle: ({ db, kullanici, parametre, govde }) => apqpSeviye(db, kullanici.id, parametre.id, govde),
+  }),
+  uc({
+    yontem: 'POST', yol: '/projeler/:id/apqp/ogeler/:oge', yetki: 'projeler.apqp-yaz',
+    parametre: ogeParametresi, govde: ogeGovdesi, cevap: apqpCevabi,
+    isle: ({ db, kullanici, parametre, govde }) => ppapOgeYaz(db, kullanici.id, parametre.id, parametre.oge, govde),
+  }),
+  uc({
+    yontem: 'POST', yol: '/projeler/:id/apqp/psw', yetki: 'projeler.apqp-kapi',
+    parametre: apqpParametresi, govde: pswGovdesi, cevap: apqpCevabi,
+    isle: ({ db, kullanici, parametre, govde }) => pswYaz(db, kullanici.id, parametre.id, govde),
+  }),
+  uc({
+    yontem: 'POST', yol: '/projeler/:id/apqp/kapilar/:faz/karar', yetki: 'projeler.apqp-kapi', tekrarKorumali: true,
+    parametre: kapiParametresi, govde: kapiKarariGovdesi, cevap: apqpCevabi,
+    isle: ({ db, kullanici, parametre, govde }) => kapiKarariVer(db, kullanici.id, parametre.id, parametre.faz, govde),
+  }),
+  uc({
+    yontem: 'POST', yol: '/projeler/:id/apqp/kapilar/:faz/yeniden-ac', yetki: 'projeler.apqp-kapi',
+    parametre: kapiParametresi, govde: kapiYenidenAcGovdesi, cevap: apqpCevabi,
+    isle: ({ db, kullanici, parametre, govde }) => kapiYenidenAc(db, kullanici.id, parametre.id, parametre.faz, govde),
   }),
 ];
