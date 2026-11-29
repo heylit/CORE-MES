@@ -587,8 +587,10 @@ describe('planlama değerlendirmesi: arama (457 1-3 b)', () => {
 
   // Şimdi 10,5. saat: OA.10 (8-10) hiç başlamamış, saati geçmiş; şimdiden sonraya yeniden dizilir. Rota bitişik olduğu için her adım bir
   // sonrakini iter: ardılların hepsi eski yerinde tutulamaz. OA istenen emir değildir (istenen OB); OC'nin öncülü yerindedir.
-  const zincirUygula = async (n: number) => {
-    const kayit = zincirKayit(n), calisma = kuralPlanli(kayit);
+  // sure: çalışmanın arama bütçesi (sn, sabit adımlı saatle). Verilmezse motorun varsayılanı (10 sn).
+  const zincirUygula = async (n: number, sure?: number) => {
+    const kayit = zincirKayit(n), k = kuralPlanli(kayit);
+    const calisma = sure === undefined ? k : { ...k, w: { ...(k['w'] as Record<string, unknown>), sure } };
     const eski = (calisma['plan'] as { ops: Record<string, PlanIsi> }).ops;
     const simdi = 10.5, son = `OA.${String(n * 10)}`;
     assert.ok(eski['OA.10']!.C <= simdi && eski['OA.30']!.S > simdi, 'örnek plan değişmiş');
@@ -624,7 +626,9 @@ describe('planlama değerlendirmesi: arama (457 1-3 b)', () => {
     assert.deepEqual(planBozuklari(yeni), []);
   });
 
-  test('PD-35 (3498): değişikliği uygula: 140 adımlı bitişik rotada da plan geçerli döner; yalnız kayan emrin işleri serbest kalır, öteki emir yerinde', () => zincirUygula(140));
+  // Ölçülen, uzun zincirde yerinde tutma ve aramadan sonraki son onarımdır; arama yalnız iyileştirir. Varsayılan 10 sn'lik arama 150 işlik
+  // girdide, sekiz paralel test dosyası koşan çalıştırıcıda 60 sn sınırını aşabilir. 1 sn'lik bütçede arama yine koşar (iki tur), onarım onun planını görür.
+  test('PD-35 (3498): değişikliği uygula: 140 adımlı bitişik rotada da plan geçerli döner; yalnız kayan emrin işleri serbest kalır, öteki emir yerinde', () => zincirUygula(140, 1));
 
   test('PD-30 (3233 a): plana yeni giren emir tek başına dizilir, yerleşmiş öteki işler tezgâhı ve başlangıcıyla yerinde kalır; plan kur bütün işleri yeniden dizer', async () => {
     type Is = { job: string; m: string; S: number };
