@@ -6,7 +6,8 @@ import { tesisGunBasi, tesisGunu } from '#paylasilan/tesis-zamani.ts';
 import { kisiAdlari } from '../kisiler/disari.ts';
 import { istasyonOeeleri } from '../oee/disari.ts';
 import { istasyonDurusSureleri } from '../uretim-emirleri/disari.ts';
-import { adet, blokGorurMu, gorenKisi, oeeTonu, okunamayanBlok, oncekiGun, sureMetni, yetkisizBlok, yuzde, type OncekiSatir } from './kurallar.ts';
+import { vardiyaTanimlari } from '../vardiya/disari.ts';
+import { adet, blokGorurMu, devredenVardiya, gorenKisi, oeeTonu, okunamayanBlok, oncekiGun, sureMetni, yetkisizBlok, yuzde, type OncekiSatir } from './kurallar.ts';
 import * as s from './sorgular.ts';
 
 // 3842 a: şablonun sistemden girdileri. Her blok kaynak modülün disari.ts'inden okunur; okuyanın kaynak işlemi yoksa blok "yetkisiz"
@@ -43,17 +44,30 @@ function oeeBlogu(liste: readonly IstasyonOeesi[]): GirdiBloguVerisi {
   };
 }
 
-async function durusBlogu(b: Baglam, liste: readonly IstasyonOeesi[]): Promise<GirdiBloguVerisi> {
-  const bas = new Date(tesisGunBasi(b.gun)).toISOString();
-  const son = new Date(tesisGunBasi(b.gun) + 24 * 3_600_000).toISOString();
-  const sureler = await istasyonDurusSureleri(b.db, liste.map((x) => x.id), bas, son);
+async function durusSatirlari(
+  b: Baglam, kod: 'durus' | 'vardiya-durus', liste: readonly IstasyonOeesi[], basMs: number, sonMs: number, ust: GirdiBloguVerisi['satirlar'],
+): Promise<GirdiBloguVerisi> {
+  const sureler = await istasyonDurusSureleri(b.db, liste.map((x) => x.id), new Date(basMs).toISOString(), new Date(sonMs).toISOString());
   const adlar = new Map(liste.map((x) => [x.id, `${x.kod} · ${x.ad}`]));
   const sirali = [...sureler.entries()].filter(([, sn]) => sn > 0).sort((a, c) => c[1] - a[1]).slice(0, DURUS_SATIR_EN_COK);
-  if (sirali.length === 0) return { kod: 'durus', durum: 'tamam', ozet: null, ton: 'iyi', satirlar: [{ etiket: 'Duruş kaydı yok', deger: null, ton: 'notr' }] };
+  if (sirali.length === 0) return { kod, durum: 'tamam', ozet: null, ton: 'iyi', satirlar: [...ust, { etiket: 'Duruş kaydı yok', deger: null, ton: 'notr' }] };
   return {
-    kod: 'durus', durum: 'tamam', ozet: sureMetni(sirali[0]![1]), ton: 'uyari',
-    satirlar: sirali.map(([id, sn]) => ({ etiket: adlar.get(id) ?? `#${String(id)}`, deger: sureMetni(sn), ton: 'notr' })),
+    kod, durum: 'tamam', ozet: sureMetni(sirali[0]![1]), ton: 'uyari',
+    satirlar: [...ust, ...sirali.map(([id, sn]) => ({ etiket: adlar.get(id) ?? `#${String(id)}`, deger: sureMetni(sn), ton: 'notr' as const }))],
   };
+}
+
+const durusBlogu = (b: Baglam, liste: readonly IstasyonOeesi[]): Promise<GirdiBloguVerisi> =>
+  durusSatirlari(b, 'durus', liste, tesisGunBasi(b.gun), tesisGunBasi(b.gun) + 24 * 3_600_000, []);
+
+// Devir-teslim (TOP-16): devreden vardiyanın saat aralığındaki duruşlar; ilk satır vardiyanın adı ve saatidir.
+async function vardiyaDurusBlogu(b: Baglam): Promise<GirdiBloguVerisi> {
+  const v = devredenVardiya(await vardiyaTanimlari(b.db), Date.parse(b.baslangic));
+  if (v === null) {
+    return { kod: 'vardiya-durus', durum: 'tamam', ozet: null, ton: 'notr', satirlar: [{ etiket: 'Devreden vardiya bulunamadı', deger: null, ton: 'notr' }] };
+  }
+  const ust = [{ etiket: v.ad, deger: `${v.baslangic}-${v.bitis}`, ton: 'notr' as const }];
+  return durusSatirlari(b, 'vardiya-durus', await b.oee(), v.bas, v.son, ust);
 }
 
 // Kalite Merkezi üst kattadır (ADR 0006); açık uygunsuzluk sayısı ters yönde, kablolamada kaydedilen çözücüyle okunur.
@@ -91,6 +105,7 @@ async function blokOku(b: Baglam, kod: GirdiBlogu, korumali: boolean): Promise<G
     case 'uretim': return uretimBlogu(await b.oee());
     case 'oee': return oeeBlogu(await b.oee());
     case 'durus': return durusBlogu(b, await b.oee());
+    case 'vardiya-durus': return vardiyaDurusBlogu(b);
     case 'kalite': return kaliteBlogu(b);
     case 'onceki-aksiyonlar': return oncekiBlogu(b, korumali);
   }
@@ -101,7 +116,9 @@ async function blokOku(b: Baglam, kod: GirdiBlogu, korumali: boolean): Promise<G
 export async function girdileriOku(
   db: Db, k: Kullanici, t: { id: number; sablon: ToplantiSablonu; baslangic: string }, korumali: boolean,
 ): Promise<{ gun: string; bloklar: GirdiBloguVerisi[] }> {
-  const gun = oncekiGun(tesisGunu(Date.parse(t.baslangic)));
+  // Üretim GG dünü, devir-teslim toplantı gününü okur (devreden vardiya gece yarısından önce başlamış olabilir: aralık TOP-16'da).
+  const toplantiGunu = tesisGunu(Date.parse(t.baslangic));
+  const gun = t.sablon === 'devir-teslim' ? toplantiGunu : oncekiGun(toplantiGunu);
   let oeeOnbellek: Promise<IstasyonOeesi[]> | null = null;
   const b: Baglam = {
     db, k, toplantiId: t.id, sablon: t.sablon, baslangic: t.baslangic, gun,

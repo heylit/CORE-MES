@@ -19,10 +19,10 @@ export const TOPLANTI_KAPSAMLARI = ['yaklasan', 'gecmis'] as const;
 export type ToplantiKapsami = (typeof TOPLANTI_KAPSAMLARI)[number];
 
 // 3842 a: toplantı türü şablonu. Şablon kodda tanımlıdır; tür seçilince gündemi, süresi ve sistemden girdi blokları gelir.
-// Dilim 1 yalnız Günlük Üretim Gözden Geçirme; veritabanı kısıtı devir-teslim ve hazırlık şablonlarını da kabul eder (dilim 2-3).
-export const TOPLANTI_SABLONLARI = ['uretim-gg'] as const;
+// Veritabanı kısıtı hazırlık şablonunu da kabul eder; o şablon henüz tanımlı değildir.
+export const TOPLANTI_SABLONLARI = ['uretim-gg', 'devir-teslim'] as const;
 export type ToplantiSablonu = (typeof TOPLANTI_SABLONLARI)[number];
-export const GIRDI_BLOKLARI = ['uretim', 'oee', 'durus', 'kalite', 'onceki-aksiyonlar'] as const;
+export const GIRDI_BLOKLARI = ['uretim', 'oee', 'durus', 'vardiya-durus', 'kalite', 'onceki-aksiyonlar'] as const;
 export type GirdiBlogu = (typeof GIRDI_BLOKLARI)[number];
 export interface SablonTanimi { ad: string; kisaAd: string; tur: ToplantiTuru; sureDk: number; gundem: readonly string[]; girdiler: readonly GirdiBlogu[] }
 export const SABLON_TANIMLARI: Readonly<Record<ToplantiSablonu, SablonTanimi>> = {
@@ -31,9 +31,15 @@ export const SABLON_TANIMLARI: Readonly<Record<ToplantiSablonu, SablonTanimi>> =
     gundem: ['Güvenlik', 'Kalite', 'Teslim', 'Verim', 'İnsan'],
     girdiler: ['onceki-aksiyonlar', 'uretim', 'oee', 'durus', 'kalite'],
   },
+  // Vardiya değişiminde biten vardiya devreder; girdiler o vardiyanın saat aralığından okunur (TOP-16).
+  'devir-teslim': {
+    ad: 'Vardiya Devir-Teslim', kisaAd: 'Devir-Teslim', tur: 'uretim', sureDk: 10,
+    gundem: ['Güvenlik', 'Duran tezgahlar', 'Yarım kalan işler', 'Kalite', 'Devreden notlar'],
+    girdiler: ['onceki-aksiyonlar', 'vardiya-durus', 'kalite'],
+  },
 };
 export const GIRDI_BLOK_ADLARI: Readonly<Record<GirdiBlogu, string>> = {
-  uretim: 'Dün üretim', oee: 'OEE (dün)', durus: 'En uzun duruşlar (dün)', kalite: 'Kalite', 'onceki-aksiyonlar': 'Önceki toplantılardan açık aksiyonlar',
+  uretim: 'Dün üretim', oee: 'OEE (dün)', durus: 'En uzun duruşlar (dün)', 'vardiya-durus': 'Devreden vardiyanın duruşları', kalite: 'Kalite', 'onceki-aksiyonlar': 'Önceki toplantılardan açık aksiyonlar',
 };
 export const KATILIM_DURUMLARI = ['geldi', 'gelmedi', 'mazeretli'] as const;
 export type KatilimDurumu = (typeof KATILIM_DURUMLARI)[number];

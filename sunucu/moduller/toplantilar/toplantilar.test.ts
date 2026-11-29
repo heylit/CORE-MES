@@ -368,6 +368,59 @@ describe('toplantılar (gerçek PostgreSQL)', () => {
     await assert.rejects(ortam.vt.tx((db) => db.sorgu('UPDATE toplantilar_girdi_goruntusu SET veri = $2 WHERE toplanti_id = $1', [t.id, '[]'])));
   });
 
+  test('devir-teslim (dilim 2): devreden vardiyanın aralığı okunur; vardiya yoksa uydurulmaz; oee.oku olmayana yetkisiz', async () => {
+    const dt = (ek: Partial<ToplantiAcGovdesi> = {}): ToplantiAcGovdesi => govde({
+      baslik: 'Vardiya Devir-Teslim', sablon: 'devir-teslim', gundem: ['Güvenlik', 'Duran tezgahlar', 'Yarım kalan işler', 'Kalite', 'Devreden notlar'],
+      baslangic: an(gun(-1), '14:05'), bitis: an(gun(-1), '14:15'), ...ek,
+    });
+    const t = await tamam<Toplanti>(c.yonetici, 'POST', '/toplantilar', dt());
+    assert.equal(t.sablon, 'devir-teslim');
+    assert.equal(t.tur, 'uretim');
+    const yol = `/toplantilar/${String(t.id)}/girdiler`;
+    const bos = await tamam<GirdilerCevabi>(c.yonetici, 'GET', yol);
+    assert.equal(bos.gun, gun(-1));
+    assert.deepEqual(bos.bloklar.map((b) => [b.kod, b.durum]), [['onceki-aksiyonlar', 'tamam'], ['vardiya-durus', 'tamam'], ['kalite', 'tamam']]);
+    assert.deepEqual(bos.bloklar[1]!.satirlar, [{ etiket: 'Devreden vardiya bulunamadı', deger: null, ton: 'notr' }]);
+
+    await ortam.vt.tx((db) => db.sorgu("INSERT INTO vardiya (ad, baslangic, bitis) VALUES ('ORN-DT Sabah', '06:00', '14:00'), ('ORN-DT Öğle', '14:00', '22:00')"));
+    try {
+      const dolu = await tamam<GirdilerCevabi>(c.yonetici, 'GET', yol);
+      const b = dolu.bloklar.find((x) => x.kod === 'vardiya-durus')!;
+      assert.deepEqual(b.satirlar[0], { etiket: 'ORN-DT Sabah', deger: '06:00-14:00', ton: 'notr' });
+      assert.equal(b.ozet, null);
+
+      // Vardiya içinde 30 dk duruş (09:00-09:30) sayılır; vardiya dışındaki (15:00-16:00) sayılmaz.
+      const merkez = (await tamam<{ id: number }>(c.yonetici, 'POST', '/is-merkezleri', { kod: 'ORN-DT', ad: 'ORN-DT merkez', aciklama: null })).id;
+      const istasyon = (await tamam<{ id: number }>(c.yonetici, 'POST', '/istasyonlar', { kod: 'ORN-DT-I', ad: 'ORN-DT istasyon', isMerkeziId: merkez })).id;
+      await tamam(c.yonetici, 'POST', '/makineler', { kod: 'ORN-DT-M', ad: 'ORN-DT makine', istasyonId: istasyon });
+      await ortam.vt.tx(async (db) => {
+        const emir = (await db.tek<{ id: number }>(
+          "INSERT INTO uretim_emri (parca_no, parca_ad, adet, istasyon_id, durum, acan_id, baslama) VALUES ('ORN-DT-P', 'ORN-DT parça', 1, $1, 'basladi', $2, $3) RETURNING id",
+          [istasyon, kisi.yonetici, an(gun(-1), '07:00')]))!.id;
+        const olay = (ad: 'durdur' | 'devam', saat: string) => db.sorgu(
+          `INSERT INTO uretim_olayi (emir_id, kisi_id, istasyon_id, olay, durus_nedeni_id, zaman)
+           VALUES ($1, $2, $3, $4, CASE WHEN $4 = 'durdur' THEN (SELECT min(id) FROM durus_nedeni) END, $5)`, [emir, kisi.yonetici, istasyon, ad, an(gun(-1), saat)]);
+        await olay('durdur', '09:00');
+        await olay('devam', '09:30');
+        await olay('durdur', '15:00');
+        await olay('devam', '16:00');
+      });
+      const durus = (await tamam<GirdilerCevabi>(c.yonetici, 'GET', yol)).bloklar.find((x) => x.kod === 'vardiya-durus')!;
+      assert.equal(durus.ozet, '30 dk');
+      assert.deepEqual(durus.satirlar, [
+        { etiket: 'ORN-DT Sabah', deger: '06:00-14:00', ton: 'notr' },
+        { etiket: 'ORN-DT-I · ORN-DT istasyon', deger: '30 dk', ton: 'notr' },
+      ]);
+
+      const yazar = await rolluGiris({ giris: app, vt: ortam.vt, kisiOlustur: yoneticiOlustur })(['sayfa.toplantilar', 'toplantilar.yaz']);
+      const kendi = await tamam<Toplanti>(yazar, 'POST', '/toplantilar', dt());
+      const kisitli = await tamam<GirdilerCevabi>(yazar, 'GET', `/toplantilar/${String(kendi.id)}/girdiler`);
+      assert.deepEqual(kisitli.bloklar.map((x) => [x.kod, x.durum]), [['onceki-aksiyonlar', 'tamam'], ['vardiya-durus', 'yetkisiz'], ['kalite', 'yetkisiz']]);
+    } finally {
+      await ortam.vt.tx((db) => db.sorgu("UPDATE vardiya SET aktif = false WHERE ad LIKE 'ORN-DT %'"));
+    }
+  });
+
   test('önceki aksiyonlar: aynı şablonun önceki toplantısındaki açık aksiyon görünür; okuyanın göremediği toplantınınki gelmez, görüntüde de', async () => {
     const once = await tamam<Toplanti>(c.yonetici, 'POST', '/toplantilar', sablonlu({
       baslangic: an(gun(-3), '08:00'), bitis: an(gun(-3), '08:15'), katilimcilar: [{ kisiId: kisi.yabanci, zorunlu: true }],

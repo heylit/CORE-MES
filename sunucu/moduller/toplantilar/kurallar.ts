@@ -1,4 +1,4 @@
-import { tesisGunu, tesisSaati } from '#paylasilan/tesis-zamani.ts';
+import { tesisGunBasi, tesisGunu, tesisSaati } from '#paylasilan/tesis-zamani.ts';
 import type { AksiyonDurumu, GirdiBlogu, GirdiBloguVerisi, KonuGovdesi, KonuTuru, ToplantiDurumu } from '#paylasilan/sozlesme/toplantilar.ts';
 
 // TOP-1: toplantı tek günlüktür (başlangıç ve bitiş tesis saatiyle aynı gün); en çok 24 saat kısıtı veritabanındadır.
@@ -87,7 +87,7 @@ export const notDegistirirMi = (durum: ToplantiDurumu, yazanKisiId: number, kisi
 // TOP-14 (3842 a): girdi bloğunu görmek için kaynağın okuma işlemi gerekir; anlık görüntüde de aynı süzgeç geçer (görüntü kapatanın
 // yetkisiyle alınır, okuyan o işleme sahip değilse blok "yetkisiz" döner, içeriği gönderilmez).
 export const BLOK_ISLEMI: Readonly<Record<GirdiBlogu, string | null>> = {
-  uretim: 'oee.oku', oee: 'oee.oku', durus: 'oee.oku', kalite: 'kalite-merkezi.oku', 'onceki-aksiyonlar': null,
+  uretim: 'oee.oku', oee: 'oee.oku', durus: 'oee.oku', 'vardiya-durus': 'oee.oku', kalite: 'kalite-merkezi.oku', 'onceki-aksiyonlar': null,
 };
 export const blokGorurMu = (kod: GirdiBlogu, islemler: readonly string[]): boolean => {
   const islem = BLOK_ISLEMI[kod];
@@ -141,3 +141,34 @@ export function oncekiGun(gun: string): string {
 }
 // Hatırlatma bildirimi yarın son tarihli ve gecikmiş açık aksiyona birer kez gider; seçim SQL'dedir (hatirlatilacakAksiyonlar), metin burada.
 export const hatirlatmaBasligi = (metin: string, sonTarih: string): string => `${metin} (son tarih ${sonTarih.slice(8, 10)}.${sonTarih.slice(5, 7)}.${sonTarih.slice(0, 4)})`;
+
+// TOP-16 (3842 a dilim 2): devir-teslim toplantısında devreden vardiya, toplantı başlangıcına en yakın vardiya bitişidir (en çok 2 saat
+// önce ya da sonra). Vardiya toplantı gününde, bir önceki ya da sonraki günde başlamış olabilir; bitişi başlangıcından küçük
+// olan vardiya ertesi gün biter. Eşit uzaklıkta önce biten seçilir. Pasif vardiya sayılmaz. Bulunamazsa null (aralık uydurulmaz).
+export const DEVIR_PENCERESI_DK = 120;
+export interface VardiyaSaati { ad: string; baslangic: string; bitis: string; aktif: boolean }
+export interface DevredenVardiya { ad: string; baslangic: string; bitis: string; bas: number; son: number }
+const dakika = (saat: string): number => Number(saat.slice(0, 2)) * 60 + Number(saat.slice(3, 5));
+function sonrakiGun(gun: string): string {
+  const t = new Date(`${gun}T00:00:00Z`);
+  t.setUTCDate(t.getUTCDate() + 1);
+  return t.toISOString().slice(0, 10);
+}
+export function devredenVardiya(vardiyalar: readonly VardiyaSaati[], baslangicMs: number): DevredenVardiya | null {
+  const gun = tesisGunu(baslangicMs);
+  const adaylar: (DevredenVardiya & { uzaklik: number })[] = [];
+  for (const v of vardiyalar) {
+    if (!v.aktif) continue;
+    // Başlangıç ve bitiş eşit olamaz (vardiya_sure_var); bitiş küçükse vardiya gece yarısını geçer.
+    const sureDk = (dakika(v.bitis) - dakika(v.baslangic) + 1440) % 1440;
+    for (const d of [oncekiGun(gun), gun, sonrakiGun(gun)]) {
+      const bas = tesisGunBasi(d) + dakika(v.baslangic) * 60_000;
+      const son = bas + sureDk * 60_000;
+      const uzaklik = Math.abs(son - baslangicMs);
+      if (uzaklik <= DEVIR_PENCERESI_DK * 60_000) adaylar.push({ ad: v.ad, baslangic: v.baslangic, bitis: v.bitis, bas, son, uzaklik });
+    }
+  }
+  adaylar.sort((a, b) => a.uzaklik - b.uzaklik || a.son - b.son);
+  const s = adaylar[0];
+  return s === undefined ? null : { ad: s.ad, baslangic: s.baslangic, bitis: s.bitis, bas: s.bas, son: s.son };
+}

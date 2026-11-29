@@ -166,7 +166,7 @@ export const girdilerCevabi = z.object({
   kaynak: z.enum(['canli', 'goruntu', 'yok']),
   // Okunan an (canlı) ya da kapanış anı (görüntü); şablonsuz toplantıda null.
   alindi: zamanSemasi.nullable(),
-  // Verilerin ait olduğu gün (dün); şablonsuzda null.
+  // Verilerin ait olduğu gün: Üretim GG'de dün, devir-teslimde toplantı günü; şablonsuzda null.
   gun: tarihSemasi.nullable(),
   bloklar: z.array(girdiBloguSemasi),
 });
