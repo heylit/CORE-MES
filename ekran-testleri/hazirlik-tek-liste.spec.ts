@@ -33,7 +33,7 @@ test.describe('3606-2 Hazırlık tek liste', () => {
     await ac('/arkon/hazirlik');
     const liste = page.getByRole('table', { name: 'Hazırlık listesi' });
     await expect(liste).toBeVisible({ timeout: 20_000 });
-    await expect(page.getByRole('group', { name: 'Görünüm' })).toHaveCount(0);
+    await expect(page.getByRole('group', { name: 'Görünüm', exact: true })).toHaveCount(0);
     expect(await tasma(page)).toBeLessThanOrEqual(0);
     const klasor = process.env['TMIV2_EKRAN_GORUNTU']?.trim();
     const resim = async (ad: string, tam = false) => { if (klasor) await page.screenshot({ path: `${klasor}/${ad}-${bilgi.project.name}.png`, fullPage: tam }); };

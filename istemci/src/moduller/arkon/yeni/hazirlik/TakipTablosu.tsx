@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
-import { Dugme, Menu, OnayPenceresi, Simge, type MenuOgesi } from '../../../../ortak/arayuz/index.ts';
+import { Dugme, GorunumSekmeleri, Menu, OnayPenceresi, Simge, sutunSuzgeciUygula, Tablo, type MenuOgesi, type Sutun } from '../../../../ortak/arayuz/index.ts';
+import { duzenCoz, useTabloDuzeni } from '../../../../ortak/veri/tablo-tercihi.ts';
 import type { HazirlikCevabi, HazirlikMaddesi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { ilkParcaKarari } from '../../../../../../arkon/web/src/data/ilk-parca.ts';
 import { paketleriGrupla, type GrupAdi, type PaketGrubu } from '../../../../../../arkon/web/src/data/paket-grup.ts';
@@ -13,7 +14,7 @@ import { baslamaDurumu, BASLAMA_DURUMLARI, type BaslamaDurumu, type HazirlikSati
 import { BeklemeCipi, Cip } from './denetimler.tsx';
 import { MADDE_SIRASI, hazirlikBeklenir, paketHazirligi } from './HazirlikTakibi.tsx';
 import {
-  PAKET_DURUMLARI, TAKIP_SUZGECLERI, calisiyorMu, geriCekilebilir, topluGeriCekilebilir, takipEmirleri,
+  PAKET_DURUMLARI, TAKIP_SUZGECLERI, calisiyorMu, geriCekilebilir, takipSuzgeciOku, topluGeriCekilebilir, takipEmirleri,
   type AdimDilimi, type TakipSatiri, type TakipSuzgeci,
 } from './kurallar.ts';
 import { kmDoldurulabilir, kmPlanBagsiz } from './km-cizim.ts';
@@ -160,6 +161,24 @@ function SutunSecici({ gizli, gizliYaz, sorunluGizli }: { gizli: ReadonlySet<Sut
   );
 }
 
+// 3884 A: veri ızgarası (Malzeme Kataloğu ile aynı ortak Tablo). Emir satırı ve altında operasyon satırları aynı sütunlardadır;
+// Seç, Emir · adım ve Durum sabit, başlık tek satır; sütun genişliği, sırası ve sabitleme başlık menüsünden, düzen tarayıcıda.
+// Süzgeç satırına yazılan metin emir ya da operasyon satırında aranır; eşleşen operasyonu olan emir açık gelir.
+const IZGARA = 'arkon-hazirlik-takip';
+type SutunSuzgeci = Readonly<Record<string, string>>;
+const BOS_SUZGEC: SutunSuzgeci = {};
+const HAZIR_GORUNUMLER = [{ ad: 'Tümü', deger: { suz: 'acik', sutunSuzgeci: {} } }];
+const metinKaydi = (d: unknown): d is Record<string, string> => typeof d === 'object' && d !== null && !Array.isArray(d) && Object.values(d).every((v) => typeof v === 'string');
+
+type OpBilgisi = { s: TakipSatiri; h: ReturnType<typeof paketHazirligi>; hucreler: ReturnType<typeof hucreOzeti>[]; plan: ReturnType<typeof planBilgisi>; ilkParca: IlkParcaDurumu };
+interface EmirVerisi {
+  e: ReturnType<typeof takipEmirleri>[number];
+  emirde: string[]; secilen: number; hepsi: boolean; acikAdim: TakipSatiri[]; hazir: number; durur: number; uyarili: number;
+  oplar: OpBilgisi[]; acikOplar: OpBilgisi[]; bagsiz: number; calisan: TakipSatiri[]; kisiler: string[]; basla: number | null;
+  riskli: number; ilk: IlkParcaDurumu; fason: boolean;
+}
+type Satir = { tur: 'emir'; anahtar: string; v: EmirVerisi; acik: boolean } | { tur: 'op'; anahtar: string; v: EmirVerisi; x: OpBilgisi };
+
 export function TakipTablosu({
   paketler, sonuclar, hazirlik, hazirlikOkundu, suz, suzYaz, eksikMadde, grup, grupAdi, yayinlar, seciliId, ac, geriCekSor, duzenler, gonderSor, benzerSor, kmDoldurSor, kmYenileSor,
 }: Ozellikler) {
@@ -186,8 +205,11 @@ export function TakipTablosu({
   // 3820: görünen sütunlar ve operasyon satırının hücre verisi (hazırlık özeti, plan, ilk parça).
   const [gizli, gizliYaz] = useState<ReadonlySet<SutunAnahtari>>(gizliYukle);
   const gizliKaydet = (g: ReadonlySet<SutunAnahtari>) => { gizliYaz(g); try { window.localStorage.setItem(GIZLI_ANAHTARI, JSON.stringify([...g])); } catch { /* tarayıcı saklamıyorsa bu oturumda kalır */ } };
-  const sutunlar = SUTUNLAR.filter((k) => !gizli.has(k.anahtar));
-  const opBilgileri = (satirlar: readonly TakipSatiri[]) => satirlar.map((s) => {
+  const gorunenSecenekler = SUTUNLAR.filter((k) => !gizli.has(k.anahtar));
+  const [suzgecAcik, suzgecAcikYaz] = useState(false);
+  const [sutunSuzgeci, sutunSuzgeciYaz] = useState<SutunSuzgeci>(BOS_SUZGEC);
+  const [duzen, duzenYaz] = useTabloDuzeni(IZGARA);
+  const opBilgileri = (satirlar: readonly TakipSatiri[]): OpBilgisi[] => satirlar.map((s) => {
     const p = s.paket;
     const h = p ? paketHazirligi(hazirlik, p) : null;
     const okundu = !!p && hazirlikOkundu && hazirlikBeklenir(p);
@@ -196,33 +218,35 @@ export function TakipTablosu({
       plan: planBilgisi(p ?? {}), ilkParca: p && !s.bitti ? ilkParcaDurumu(p, ilkParcaKarari(p)) : null,
     };
   });
-  const sorunluGizli = SUTUNLAR.filter((k) => gizli.has(k.anahtar) && emirler.some((e) => opBilgileri(e.satirlar).some((x) => {
+  // Seçilebilir: yayındaki başlamamış iş (geri çekme) ya da gönderilebilir iş (3362-1). Başlamış iş tek tek çekilir.
+  const secilebilirMi = (p: Pkg, r: Result | null | undefined) => topluGeriCekilebilir(p, r) || topluGonderilebilir(p, r);
+  const secilebilir = useMemo(() => new Set(emirler.flatMap((e) => e.satirlar.flatMap((s) => (s.paket && secilebilirMi(s.paket, s.sonuc) ? [s.paket.id] : [])))), [emirler]);
+  const veriler: EmirVerisi[] = emirler.map((e) => {
+    const emirde = e.satirlar.flatMap((s) => (s.paket && secilebilir.has(s.paket.id) ? [s.paket.id] : []));
+    const secilen = emirde.filter((id) => secili.has(id)).length;
+    // "Hazır" sayısı açık adımların hazırlığıdır: paketsiz ve bitmiş adım paydadadır ama hazır sayılmaz (renk tek başına anlam taşımaz).
+    const acikAdim = e.satirlar.filter((s) => !s.bitti);
+    const oplar = opBilgileri(e.satirlar);
+    const acikOplar = oplar.filter((x) => !x.s.bitti && x.s.paket);
+    return {
+      e, emirde, secilen, hepsi: emirde.length > 0 && secilen === emirde.length, acikAdim,
+      hazir: acikAdim.filter((s) => durumu(s) === 'hazir').length, durur: acikAdim.filter((s) => durumu(s) === 'durur').length,
+      uyarili: acikAdim.filter((s) => durumu(s) === 'uyari').length, oplar, acikOplar,
+      bagsiz: e.satirlar.filter((s) => s.paket && kmPlanBagsiz(s.paket)).length,
+      calisan: e.satirlar.filter((s) => s.sonuc && IS_DURUMLARI[s.sonuc.state] && s.durum === 'production'),
+      kisiler: [...new Set(acikOplar.flatMap((x) => (x.plan.kisi ? [x.plan.kisi] : [])))],
+      basla: acikOplar.reduce<number | null>((a, x) => (x.plan.baslangic !== null && (a === null || x.plan.baslangic < a) ? x.plan.baslangic : a), null),
+      riskli: acikOplar.filter((x) => x.plan.terminRiski).length,
+      ilk: enKotuIlkParca(acikOplar.map((x) => x.ilkParca)),
+      fason: e.satirlar.some((s) => s.paket?.tmi?.fasonDonusu === true),
+    };
+  });
+  const sorunluGizli = SUTUNLAR.filter((k) => gizli.has(k.anahtar) && veriler.some((v) => v.oplar.some((x) => {
     if (x.s.bitti || !x.s.paket) return false;
     const i = MADDE_INDEKSI.get(k.anahtar);
     if (i !== undefined) return sorunluMu(x.hucreler[i]!.durum);
     return (k.anahtar === 'planBas' && x.plan.terminRiski) || (k.anahtar === 'ilkParca' && x.ilkParca === 'ret');
   }))).map((k) => k.baslik);
-  // Kaydırma ipucu: sabit Durum'un altında kalan sütun sayısı (Arayüz tur 2, 6). Yana kaymayan tabloda yok.
-  const kaydirRef = useRef<HTMLDivElement>(null);
-  const [sagda, sagdaYaz] = useState(0);
-  const sagdakiniOlc = useCallback(() => {
-    const kap = kaydirRef.current;
-    if (!kap || kap.scrollWidth <= kap.clientWidth + 1) { sagdaYaz(0); return; }
-    const durum = kap.querySelector('thead .tc-ay2-takip-durum');
-    const sinir = (durum && getComputedStyle(durum).position === 'sticky' ? durum.getBoundingClientRect().left : kap.getBoundingClientRect().right) - 4;
-    sagdaYaz([...kap.querySelectorAll('thead th[data-sutun]')].filter((th) => th.getBoundingClientRect().right > sinir).length);
-  }, []);
-  useEffect(() => {
-    sagdakiniOlc();
-    const kap = kaydirRef.current;
-    if (!kap || typeof ResizeObserver === 'undefined') return undefined;
-    const g = new ResizeObserver(sagdakiniOlc);
-    g.observe(kap);
-    return () => g.disconnect();
-  }, [sagdakiniOlc, gizli, emirler]);
-  // Seçilebilir: yayındaki başlamamış iş (geri çekme) ya da gönderilebilir iş (3362-1). Başlamış iş tek tek çekilir.
-  const secilebilirMi = (p: Pkg, r: Result | null | undefined) => topluGeriCekilebilir(p, r) || topluGonderilebilir(p, r);
-  const secilebilir = useMemo(() => new Set(emirler.flatMap((e) => e.satirlar.flatMap((s) => (s.paket && secilebilirMi(s.paket, s.sonuc) ? [s.paket.id] : [])))), [emirler]);
   const gecerli = [...secili].filter((id) => secilebilir.has(id));
   const isaretle = (ids: readonly string[], on: boolean) => seciliYaz((o) => { const y = new Set(o); for (const id of ids) { if (on) y.add(id); else y.delete(id); } return y; });
   const seciliPaketler = () => paketler.filter((p) => gecerli.includes(p.id));
@@ -249,6 +273,301 @@ export function TakipTablosu({
     { anahtar: 'kaldir', baslik: 'Seçimi kaldır', simge: 'x', sec: () => seciliYaz(new Set()) },
   ];
 
+  const opAdi = (p: Pkg, s: TakipSatiri) => `${p.no} Op ${String(s.opNo ?? '')}`;
+  const emirMaddesi = (v: EmirVerisi, i: number) => emirHucresi(v.acikOplar.map((x) => x.hucreler[i]!));
+
+  // Hücre içeriği ve süzgeç metni satır türüne göre; ikisi aynı yerden gelir ki süzgeç gördüğünü bulsun.
+  const maddeHucresi = (k: SutunSecenegi, i: number, r: Satir): ReactNode => {
+    if (r.tur === 'emir') {
+      const { v } = r;
+      const o = emirMaddesi(v, i);
+      const ilkOp = o.ilk === null ? null : v.acikOplar[o.ilk] ?? null;
+      return (
+        <OzetHucresi
+          durum={o.durum} ek={o.sorunlu > 1 ? `${String(o.sorunlu)} op` : undefined} bekliyor={!hazirlikOkundu && o.durum === 'yok' && v.acikAdim.length > 0}
+          etiket={`${v.e.no} ${k.baslik}`} madde={o.madde}
+          ac={ilkOp && ilkOp.s.paket && o.madde ? (el) => ac(ilkOp.s.paket!, o.madde === 'talimat' ? 'steps' : 'pub', el) : undefined}
+        />
+      );
+    }
+    const { s } = r.x;
+    const p = s.paket;
+    if (!p) return k.anahtar === 'paket' ? <Cip ton="stop">{s.bitti ? 'Paket yok · adım tamamlandı' : 'Paket yok'}</Cip> : <span className="tc-ay2-soluk">{YOK}</span>;
+    const o = r.x.hucreler[i]!;
+    if (o.emirDuzeyi && !sorunluMu(o.durum) && o.durum !== 'yok' && o.durum !== 'okunmadi') return <span className="tc-ay2-soluk" title="Bu madde emrin geneli için denetlenir">↑ emirle aynı</span>;
+    return (
+      <OzetHucresi
+        durum={o.durum} etiket={`${opAdi(p, s)} ${k.baslik}`} madde={o.madde} bekliyor={!hazirlikOkundu && hazirlikBeklenir(p) && !s.bitti}
+        yazi={k.anahtar === 'makine' ? p.machine || undefined : undefined}
+        ac={o.madde ? (el) => ac(p, o.madde === 'talimat' ? 'steps' : 'pub', el) : undefined}
+      />
+    );
+  };
+  const maddeMetni = (k: SutunSecenegi, i: number, r: Satir): string => {
+    if (r.tur === 'emir') return HUCRE_GORUNUMU[emirMaddesi(r.v, i).durum].metin;
+    const p = r.x.s.paket;
+    if (!p) return k.anahtar === 'paket' ? 'Paket yok' : '';
+    const o = r.x.hucreler[i]!;
+    return k.anahtar === 'makine' && p.machine ? p.machine : HUCRE_GORUNUMU[o.durum].metin;
+  };
+  const yok = <span className="tc-ay2-soluk">{YOK}</span>;
+  const digerHucre = (k: SutunSecenegi, r: Satir): ReactNode => {
+    if (r.tur === 'emir') {
+      const { v } = r;
+      switch (k.anahtar) {
+        case 'kisi': return v.kisiler.length ? <span className="tc-ay2-takip-tek" title={v.kisiler.join(', ')}><Simge ad="user" boyut="k" />{v.kisiler.length > 1 ? `${v.kisiler[0]!} +${String(v.kisiler.length - 1)}` : v.kisiler[0]}</span> : yok;
+        case 'planBas': return (
+          <span className="tc-ay2-takip-cip-satir">
+            {v.basla !== null ? <span className="tc-ay2-takip-tek">{saat(v.basla)}</span> : yok}
+            {v.riskli ? <TerminRiski ek={v.riskli > 1 ? `${String(v.riskli)} op` : undefined} /> : null}
+          </span>
+        );
+        case 'fason': return v.fason ? <span className="tc-ay2-takip-hal" data-ton="idle"><Simge ad="truck" boyut="k" />Fason adımı var</span> : yok;
+        case 'ilkParca': return <IlkParcaHucresi durum={v.ilk} />;
+        case 'kontrolPlani': return v.bagsiz ? (
+          <button
+            type="button" className="tc-ay2-takip-madde" data-ton="hold" title="Kontrol planı Kalite Merkezi’ne bağlı değil; bu paketleri listele"
+            aria-label={`${v.e.no}: ${String(v.bagsiz)} operasyonda kontrol planı Kalite Merkezi’ne bağlı değil, bağsız planlı paketleri listele`}
+            onClick={(o) => { o.stopPropagation(); suzYaz('kmBagsiz'); }}
+          ><Simge ad="target" boyut="k" />Bağsız{v.bagsiz > 1 ? ` · ${String(v.bagsiz)} op` : ''}</button>
+        ) : yok;
+        case 'paket': return (
+          <span className="tc-ay2-takip-uretim">
+            <span className="tc-ay2-takip-serit" role="img" aria-label={v.e.dilimler.map((d, j) => `${String(j + 1)}. adım ${DILIM_ADI[d]}`).join(', ')}>
+              {v.e.dilimler.map((d, j) => <i key={j} data-dilim={d} title={`${String(j + 1)}. adım · ${DILIM_ADI[d]}`} />)}
+            </span>
+            <small>{v.e.biten}/{v.e.dilimler.length} adım tamamlandı</small>
+          </span>
+        );
+        case 'uretim': return v.calisan.length ? <span className="tc-ay2-takip-tek">{v.calisan.map((s) => (s.opNo !== null ? `Op ${String(s.opNo)}` : s.ad)).join(', ')} üretimde</span> : yok;
+        case 'rota': case 'cizim': case 'makine': case 'malzeme': case 'nc': case 'takim': case 'aparat': case 'olcu': case 'talimat': return null;
+      }
+    }
+    const { s, plan, ilkParca } = r.x;
+    const p = s.paket;
+    if (!p) return k.anahtar === 'paket' ? <Cip ton="stop">{s.bitti ? 'Paket yok · adım tamamlandı' : 'Paket yok'}</Cip> : yok;
+    const rs = s.sonuc;
+    switch (k.anahtar) {
+      case 'kisi': return plan.kisi ? <span className="tc-ay2-takip-tek"><Simge ad="user" boyut="k" />{plan.kisi}</span> : <span className="tc-ay2-soluk">{plan.kisiPlani ? 'Okunmadı' : YOK}</span>;
+      case 'planBas': return (
+        <span className="tc-ay2-takip-cip-satir">
+          {plan.baslangic !== null ? <span className="tc-ay2-takip-tek" title={plan.bitis !== null ? `Bitiş ${saat(plan.bitis)}` : undefined}>{saat(plan.baslangic)}</span> : yok}
+          {plan.terminRiski ? <TerminRiski /> : null}
+        </span>
+      );
+      case 'fason': return <span className="tc-ay2-soluk">{p.tmi?.fasonDonusu ? '↑ emirle aynı' : YOK}</span>;
+      case 'ilkParca': return <IlkParcaHucresi durum={ilkParca} />;
+      case 'kontrolPlani': return kmPlanBagsiz(p) ? (
+        <button
+          type="button" className="tc-ay2-takip-madde" data-ton="hold" title="Kontrol planı Kalite Merkezi’ne bağlı değil; bu paketleri listele"
+          aria-label={`${opAdi(p, s)}: kontrol planı Kalite Merkezi’ne bağlı değil, bağsız planlı paketleri listele`}
+          onClick={(o) => { o.stopPropagation(); suzYaz('kmBagsiz'); }}
+        ><Simge ad="target" boyut="k" />Plan bağsız</button>
+      ) : (p.plan || []).length ? <span className="tc-ay2-takip-tek">{(p.plan || []).length} nokta</span> : yok;
+      case 'paket': {
+        const d = PAKET_DURUMLARI[s.durum];
+        const acikNot = rs ? (rs.pins || []).filter((z) => z.status !== 'done').length : 0;
+        return (
+          <span className="tc-ay2-takip-cip-satir">
+            <Cip ton={d.ton}>{d.l.replace('Paket: ', '')}</Cip>
+            {p.dirty && p.status !== 'draft' ? <Cip ton="hold">Değişiklik var</Cip> : null}
+            <PlanCipi paket={p} />
+            {acikNot ? <Cip ton="hazard">{acikNot} not</Cip> : null}
+          </span>
+        );
+      }
+      case 'uretim': {
+        const nOlcum = rs ? Object.keys(rs.meas || {}).length : 0;
+        const nRed = rs ? Object.values(rs.meas || {}).filter((m) => !m.ok).length : 0;
+        return (
+          <span className="tc-ay2-takip-uretim" title={rs ? `Son hareket ${saat(rs.at)}` : undefined}>
+            <b>{rs && IS_DURUMLARI[rs.state] ? IS_DURUMLARI[rs.state].etiket : 'Başlamadı'}</b>
+            <small>
+              <span className="tc-ay2-mono">{rs ? sayi(rs.good) : YOK} / {p.target ? sayi(p.target) : YOK}</span>
+              {rs && rs.scrap ? <span className="tc-ay2-kirmizi tc-ay2-takip-tek"> · {sayi(rs.scrap)} hurda</span> : null}
+              {nOlcum ? <span className="tc-ay2-takip-tek"> · {nOlcum}/{(p.plan || []).length} ölçüldü</span> : null}
+              {nRed ? <b className="tc-ay2-kirmizi tc-ay2-takip-tek"> · {nRed} red</b> : null}
+            </small>
+          </span>
+        );
+      }
+      case 'rota': case 'cizim': case 'makine': case 'malzeme': case 'nc': case 'takim': case 'aparat': case 'olcu': case 'talimat': return null;
+    }
+  };
+  const digerMetni = (k: SutunSecenegi, r: Satir): string => {
+    if (r.tur === 'emir') {
+      const { v } = r;
+      switch (k.anahtar) {
+        case 'kisi': return v.kisiler.join(', ');
+        case 'planBas': return `${v.basla !== null ? saat(v.basla) : ''}${v.riskli ? ' Termin sonrası bitiyor' : ''}`;
+        case 'fason': return v.fason ? 'Fason adımı var' : '';
+        case 'ilkParca': return v.ilk ? ILK_PARCA_GORUNUMU[v.ilk].metin : '';
+        case 'kontrolPlani': return v.bagsiz ? 'Bağsız' : '';
+        case 'paket': return `${String(v.e.biten)}/${String(v.e.dilimler.length)} adım tamamlandı`;
+        case 'uretim': return v.calisan.length ? 'üretimde' : '';
+        case 'rota': case 'cizim': case 'makine': case 'malzeme': case 'nc': case 'takim': case 'aparat': case 'olcu': case 'talimat': return '';
+      }
+    }
+    const { s, plan, ilkParca } = r.x;
+    const p = s.paket;
+    if (!p) return k.anahtar === 'paket' ? 'Paket yok' : '';
+    switch (k.anahtar) {
+      case 'kisi': return plan.kisi ?? '';
+      case 'planBas': return `${plan.baslangic !== null ? saat(plan.baslangic) : ''}${plan.terminRiski ? ' Termin sonrası bitiyor' : ''}`;
+      case 'fason': return '';
+      case 'ilkParca': return ilkParca ? ILK_PARCA_GORUNUMU[ilkParca].metin : '';
+      case 'kontrolPlani': return kmPlanBagsiz(p) ? 'Plan bağsız' : '';
+      case 'paket': return PAKET_DURUMLARI[s.durum].l.replace('Paket: ', '');
+      case 'uretim': return s.sonuc && IS_DURUMLARI[s.sonuc.state] ? IS_DURUMLARI[s.sonuc.state].etiket : 'Başlamadı';
+      case 'rota': case 'cizim': case 'makine': case 'malzeme': case 'nc': case 'takim': case 'aparat': case 'olcu': case 'talimat': return '';
+    }
+  };
+  const durumMetni = (r: Satir): string => {
+    if (r.tur === 'emir') {
+      const { v } = r;
+      if (!v.acikAdim.length) return 'Tamamlandı';
+      return v.durur ? 'Eksik' : v.uyarili ? 'Uyarılı' : 'Hazır';
+    }
+    const bd = r.x.h ? baslamaDurumu(r.x.h) : null;
+    return bd ? BASLAMA_DURUMLARI[bd] : '';
+  };
+  const adMetni = (r: Satir): string => (r.tur === 'emir'
+    ? [r.v.e.no, r.v.e.urun ?? '', r.v.e.rev ? `Rev ${r.v.e.rev}` : ''].join(' ')
+    : r.x.s.paket ? `${r.x.s.paket.op || (r.x.s.opNo !== null ? `Op ${String(r.x.s.opNo)}` : '')} ${r.x.s.paket.machine || ''}` : `${r.x.s.opNo !== null ? `Op ${String(r.x.s.opNo)}` : ''} ${r.x.s.ad}`);
+
+  const sutunlar: Sutun<Satir>[] = [
+    ...(yayinlar ? [{
+      anahtar: 'sec', baslik: 'Seç', sabit: 'sol' as const, suzgecsiz: true, csv: false as const,
+      hucre: (r: Satir) => {
+        if (r.tur === 'emir') {
+          const { v } = r;
+          return v.emirde.length ? (
+            <label className="tc-ay2-takip-kutu-alan" onClick={(o) => o.stopPropagation()}>
+              <input
+                type="checkbox" className="tc-ay2-takip-emir-kutu" aria-label={`${v.e.no} işlerinin hepsini seç`} checked={v.hepsi}
+                ref={(el) => { if (el) el.indeterminate = v.secilen > 0 && !v.hepsi; }} onChange={(o) => isaretle(v.emirde, o.target.checked)}
+              />
+            </label>
+          ) : <span />;
+        }
+        const p = r.x.s.paket;
+        if (!p) return <span />;
+        const toplu = secilebilir.has(p.id);
+        return (
+          <label className="tc-ay2-takip-kutu-alan" onClick={(o) => o.stopPropagation()}>
+            <input
+              type="checkbox" aria-label={`${opAdi(p, r.x.s)} seç`} checked={toplu && secili.has(p.id)} disabled={!toplu}
+              title={toplu ? undefined : geriCekilebilir(p) ? 'Başlamış iş tek tek geri çekilir' : 'İş bitti'}
+              onChange={(o) => isaretle([p.id], o.target.checked)}
+            />
+          </label>
+        );
+      },
+    }] : []),
+    {
+      anahtar: 'ad', baslik: 'Emir · adım', sabit: 'sol', csv: adMetni,
+      hucre: (r) => {
+        if (r.tur === 'emir') {
+          const { v, acik } = r;
+          return (
+            <span className="tc-ay2-takip-emir-ic">
+              <button
+                type="button" className="tc-ay2-takip-ac tc-ay2-takip-acici" aria-expanded={acik}
+                aria-label={`${v.e.no} operasyonlarını ${acik ? 'kapat' : 'aç'}`} onClick={(o) => { o.stopPropagation(); acKapa(v.e.anahtar, !acik); }}
+              ><Simge ad={acik ? 'down' : 'chev-right'} boyut="k" /><b className="tc-ay2-mono">{v.e.no}</b></button>
+              {v.e.urun ? <span className="tc-ay2-soluk">{v.e.urun}</span> : null}
+              {v.e.rev ? <span className="tc-ay2-rev">Rev {v.e.rev}</span> : null}
+              {v.e.acil ? <Cip ton="stop">Acil</Cip> : null}
+              <BeklemeCipi neden={v.e.bekletme} />
+              <small className="tc-ay2-takip-emir-alt">
+                {v.e.termin ? <span data-risk={v.riskli ? '' : undefined}>{v.riskli ? <Simge ad="clock" boyut="k" /> : null}Termin {tarihMetni(v.e.termin)}</span> : null}
+                <span>{v.e.satirlar.length} operasyon</span>
+              </small>
+            </span>
+          );
+        }
+        const { s } = r.x;
+        const p = s.paket;
+        if (!p) return <span className="tc-ay2-takip-op tc-ay2-soluk">{s.opNo !== null ? `Op ${String(s.opNo)} · ` : ''}{s.ad}</span>;
+        return (
+          <button type="button" className="tc-ay2-takip-ac tc-ay2-takip-op" aria-current={seciliId === p.id ? 'true' : undefined} onClick={(o) => { o.stopPropagation(); ac(p, undefined, o.currentTarget); }}>
+            <b>{p.op || (s.opNo !== null ? `Op ${String(s.opNo)}` : 'Operasyon girilmedi')}</b>
+            <small className="tc-ay2-mono">{p.machine || YOK}</small>
+          </button>
+        );
+      },
+    },
+    ...gorunenSecenekler.map((k): Sutun<Satir> => {
+      const i = MADDE_INDEKSI.get(k.anahtar);
+      return i !== undefined
+        ? { anahtar: k.anahtar, baslik: k.baslik, kirilmaz: true, csv: (r) => maddeMetni(k, i, r), hucre: (r) => maddeHucresi(k, i, r) }
+        : { anahtar: k.anahtar, baslik: k.baslik, kirilmaz: k.anahtar !== 'uretim', csv: (r) => digerMetni(k, r), hucre: (r) => digerHucre(k, r) };
+    }),
+    {
+      anahtar: 'durum', baslik: 'Durum', sabit: 'sag', kirilmaz: true, csv: durumMetni,
+      hucre: (r) => {
+        if (r.tur === 'emir') {
+          const { v } = r;
+          return !v.acikAdim.length ? <Cip ton="done">Tamamlandı</Cip>
+            : !hazirlikOkundu ? <span className="tc-ay2-takip-yer" aria-hidden="true" />
+            : v.durur ? <Cip ton="stop">Eksik · {v.durur}/{v.acikAdim.length}</Cip>
+            : v.uyarili ? <Cip ton="hold">Uyarılı · {v.uyarili}/{v.acikAdim.length}</Cip>
+            : <Cip ton="run">{v.hazir}/{v.acikAdim.length} hazır</Cip>;
+        }
+        const p = r.x.s.paket;
+        if (!p) return <span />;
+        const bd = r.x.h ? baslamaDurumu(r.x.h) : null;
+        const emir = tmiEmirId(p);
+        return (
+          <span className="tc-ay2-takip-cip-satir">
+            {bd ? (
+              <Link className="tc-ay2-takip-hazirlik" to={`/adim-durumu${emir === null ? '' : `?emir=${String(emir)}`}`} onClick={(o) => o.stopPropagation()} title="Adım Durumu'nda aç">
+                <Cip ton={BASLAMA_TONU[bd]}>{BASLAMA_DURUMLARI[bd]}</Cip>
+              </Link>
+            ) : !hazirlikOkundu && hazirlikBeklenir(p) ? <span className="tc-ay2-takip-yer" aria-hidden="true" /> : null}
+            {yayinlar && geriCekilebilir(p) ? (
+              <button
+                type="button" className="tc-ay2-arac" data-ton={calisiyorMu(r.x.s.sonuc) ? 'stop' : undefined} title="Operatörden geri çek" aria-label={`${opAdi(p, r.x.s)} operatörden geri çek`}
+                onClick={(o) => { o.stopPropagation(); geriCekSor([p], false); }}
+              ><Simge ad="rotate" /></button>
+            ) : null}
+          </span>
+        );
+      },
+    },
+  ];
+  const metin = (k: Sutun<Satir>, r: Satir) => { const c = k.csv; return typeof c === 'function' ? String(c(r) ?? '') : ''; };
+  const suzgecVar = Object.values(sutunSuzgeci).some((x) => x.trim());
+  const satirlar: Satir[] = veriler.flatMap((v) => {
+    const acik = acikMi(v.e.anahtar, v.e.satirlar);
+    const emirSatiri: Satir = { tur: 'emir', anahtar: `e:${v.e.anahtar}`, v, acik };
+    const opSatirlari: Satir[] = v.oplar.map((x) => ({ tur: 'op', anahtar: x.s.paket ? `p:${x.s.paket.id}` : `s:${x.s.anahtar}`, v, x }));
+    if (!suzgecVar) return acik ? [emirSatiri, ...opSatirlari] : [emirSatiri];
+    const emirTutar = sutunSuzgeciUygula(sutunlar, [emirSatiri], sutunSuzgeci, metin).length > 0;
+    const tutanOplar = sutunSuzgeciUygula(sutunlar, opSatirlari, sutunSuzgeci, metin);
+    if (!emirTutar && !tutanOplar.length) return [];
+    const emirAcik: Satir = { ...emirSatiri, acik: acilan.get(v.e.anahtar) ?? true };
+    return emirAcik.acik ? [emirAcik, ...(tutanOplar.length ? tutanOplar : opSatirlari)] : [emirAcik];
+  });
+  const satirSec = (r: Satir) => {
+    if (r.tur === 'emir') { acKapa(r.v.e.anahtar, !r.acik); return; }
+    const p = r.x.s.paket;
+    // Çekmece kapanınca odak satıra döner; Tablo satır öğesini vermez, anahtarından bulunur.
+    if (p) ac(p, undefined, [...document.querySelectorAll<HTMLElement>('tr[data-satir]')].find((el) => el.dataset.satir === r.anahtar));
+  };
+  const suzgecDegistir = (a: string, d: string) => { sutunSuzgeciYaz((o) => ({ ...o, [a]: d })); };
+  const suzgecSatiri = (on: boolean) => { suzgecAcikYaz(on); if (!on) sutunSuzgeciYaz(BOS_SUZGEC); };
+  // Kayıtlı görünüm: iş durumu, sütun süzgeci, gizli sütunlar ve sütun düzeni.
+  const simdikiGorunum = () => ({ suz, sutunSuzgeci, gizli: [...gizli], duzen });
+  const gorunumUygula = (d: unknown) => {
+    if (typeof d !== 'object' || d === null) return;
+    const g = d as Record<string, unknown>;
+    if (typeof g.suz === 'string') suzYaz(takipSuzgeciOku(g.suz));
+    if (metinKaydi(g.sutunSuzgeci)) { sutunSuzgeciYaz(g.sutunSuzgeci); suzgecAcikYaz(Object.values(g.sutunSuzgeci).some((x) => x.trim())); }
+    if (Array.isArray(g.gizli)) gizliKaydet(gizliOku(JSON.stringify(g.gizli)));
+    if (typeof g.duzen === 'object' && g.duzen !== null) duzenYaz(duzenCoz(JSON.stringify(g.duzen)));
+  };
+
   return (
     <div className="tc-ay2-takip">
       <div className="tc-ay2-takip-cipler" role="group" aria-label="İş durumu">
@@ -262,6 +581,7 @@ export function TakipTablosu({
           );
         })}
       </div>
+      <GorunumSekmeleri etiket="Kayıtlı görünümler" tablo={IZGARA} hazir={HAZIR_GORUNUMLER} simdiki={simdikiGorunum} uygula={gorunumUygula} />
       {yayinlar && gecerli.length ? (
         <div className="tc-ay2-takip-toplu" role="toolbar" aria-label="Seçilenler">
           <span role="status">{gecerli.length} iş seçili</span>
@@ -273,269 +593,31 @@ export function TakipTablosu({
       {emirler.length === 0 ? <p className="tc-ay2-soluk tc-ay2-bos-satir">{paketler.length ? 'Bu durumda iş yok.' : 'Paket yok.'}</p> : null}
       <div className="tc-ay2-takip-ust">
         <SutunSecici gizli={gizli} gizliYaz={gizliKaydet} sorunluGizli={sorunluGizli} />
-        {sagda > 0 ? <p className="tc-ay2-takip-sagda" aria-hidden="true"><Simge ad="chev-right" boyut="k" />Sağda {sagda} sütun daha · yana kaydır</p> : null}
+        <Dugme simge="search" title="Süzgeç satırı" aria-pressed={suzgecAcik} onClick={() => suzgecSatiri(!suzgecAcik)}>Süzgeç satırı</Dugme>
         {emirler.length > 1 ? (
           <button type="button" className="tc-ay2-takip-hepsi" aria-pressed={hepsiAcik} onClick={() => hepsiniAc(!hepsiAcik)}>
             <Simge ad={hepsiAcik ? 'up' : 'down'} boyut="k" />{hepsiAcik ? 'Operasyonları kapat' : 'Bütün operasyonları aç'}
           </button>
         ) : null}
       </div>
-      <div className="tc-ay2-takip-kaydir-kap" data-sagda={sagda > 0 ? '' : undefined}>
-      <div className="tc-ay2-takip-kaydir" role="region" aria-label="Hazırlık tablosu, yana kaydırılır" tabIndex={0} ref={kaydirRef} onScroll={sagdakiniOlc}>
-      <table className="tc-ay2-takip-tablo" aria-label="Hazırlık listesi" data-kutulu={yayinlar ? '' : undefined}>
-        <thead>
-          <tr>
-            {yayinlar ? <th scope="col" className="tc-ay2-takip-kutu tc-ay2-takip-sabit"><span className="tc-gizli-etiket">Seç</span></th> : null}
-            <th scope="col" className="tc-ay2-takip-ad tc-ay2-takip-sabit">Emir · adım</th>
-            {sutunlar.map((k) => <th key={k.anahtar} scope="col" data-sutun={k.anahtar}><small>{k.grup}</small>{k.baslik}</th>)}
-            <th scope="col" className="tc-ay2-takip-durum">Durum</th>
-          </tr>
-        </thead>
-        {emirler.map((e) => {
-          const emirde = e.satirlar.flatMap((s) => (s.paket && secilebilir.has(s.paket.id) ? [s.paket.id] : []));
-          const secilen = emirde.filter((id) => secili.has(id)).length;
-          const hepsi = emirde.length > 0 && secilen === emirde.length;
-          // "Hazır" sayısı açık adımların hazırlığıdır: paketsiz ve bitmiş adım paydadadır ama hazır sayılmaz (renk tek başına anlam taşımaz).
-          const acikAdim = e.satirlar.filter((s) => !s.bitti);
-          const hazir = acikAdim.filter((s) => durumu(s) === 'hazir').length;
-          const durur = acikAdim.filter((s) => durumu(s) === 'durur').length;
-          const uyarili = acikAdim.filter((s) => durumu(s) === 'uyari').length;
-          const oplar = opBilgileri(e.satirlar);
-          const acikOplar = oplar.filter((x) => !x.s.bitti && x.s.paket);
-          const acik = acikMi(e.anahtar, e.satirlar);
-          const bagsiz = e.satirlar.filter((s) => s.paket && kmPlanBagsiz(s.paket)).length;
-          const calisan = e.satirlar.filter((s) => s.sonuc && IS_DURUMLARI[s.sonuc.state] && s.durum === 'production');
-          const kisiler = [...new Set(acikOplar.flatMap((x) => (x.plan.kisi ? [x.plan.kisi] : [])))];
-          const basla = acikOplar.reduce<number | null>((a, x) => (x.plan.baslangic !== null && (a === null || x.plan.baslangic < a) ? x.plan.baslangic : a), null);
-          const riskli = acikOplar.filter((x) => x.plan.terminRiski).length;
-          const ilk = enKotuIlkParca(acikOplar.map((x) => x.ilkParca));
-          const fason = e.satirlar.some((s) => s.paket?.tmi?.fasonDonusu === true);
-          const govdeId = `takip-${e.anahtar}`;
-          const emirHucresiCiz = (k: SutunSecenegi) => {
-            const i = MADDE_INDEKSI.get(k.anahtar);
-            if (i !== undefined) {
-              const o = emirHucresi(acikOplar.map((x) => x.hucreler[i]!));
-              const ilkOp = o.ilk === null ? null : acikOplar[o.ilk] ?? null;
-              return (
-                <td key={k.anahtar} data-etiket={k.baslik} data-hal={o.durum}>
-                  <OzetHucresi
-                    durum={o.durum} ek={o.sorunlu > 1 ? `${String(o.sorunlu)} op` : undefined} bekliyor={!hazirlikOkundu && o.durum === 'yok' && acikAdim.length > 0}
-                    etiket={`${e.no} ${k.baslik}`} madde={o.madde}
-                    ac={ilkOp && ilkOp.s.paket && o.madde ? (el) => ac(ilkOp.s.paket!, o.madde === 'talimat' ? 'steps' : 'pub', el) : undefined}
-                  />
-                </td>
-              );
-            }
-            switch (k.anahtar) {
-              case 'kisi': return <td key={k.anahtar} data-etiket={k.baslik} data-hal={kisiler.length ? 'bilgi' : 'yok'}>{kisiler.length ? <span className="tc-ay2-takip-tek" title={kisiler.join(', ')}><Simge ad="user" boyut="k" />{kisiler.length > 1 ? `${kisiler[0]!} +${String(kisiler.length - 1)}` : kisiler[0]}</span> : <span className="tc-ay2-soluk">{YOK}</span>}</td>;
-              case 'planBas': return (
-                <td key={k.anahtar} data-etiket={k.baslik} data-hal={riskli ? 'uyari' : basla !== null ? 'bilgi' : 'yok'}>
-                  {basla !== null ? <span className="tc-ay2-takip-tek">{saat(basla)}</span> : <span className="tc-ay2-soluk">{YOK}</span>}
-                  {riskli ? <TerminRiski ek={riskli > 1 ? `${String(riskli)} op` : undefined} /> : null}
-                </td>
-              );
-              case 'fason': return <td key={k.anahtar} data-etiket={k.baslik} data-hal={fason ? 'bilgi' : 'yok'}>{fason ? <span className="tc-ay2-takip-hal" data-ton="idle"><Simge ad="truck" boyut="k" />Fason adımı var</span> : <span className="tc-ay2-soluk">{YOK}</span>}</td>;
-              case 'ilkParca': return <td key={k.anahtar} data-etiket={k.baslik} data-hal={ilk === 'ret' ? 'uyari' : ilk ?? 'yok'}><IlkParcaHucresi durum={ilk} /></td>;
-              case 'kontrolPlani': return (
-                <td key={k.anahtar} data-etiket={k.baslik} data-hal={bagsiz ? 'uyari' : 'tamam'}>
-                  {bagsiz ? (
-                    <button
-                      type="button" className="tc-ay2-takip-madde" data-ton="hold" title="Kontrol planı Kalite Merkezi’ne bağlı değil; bu paketleri listele"
-                      aria-label={`${e.no}: ${String(bagsiz)} operasyonda kontrol planı Kalite Merkezi’ne bağlı değil, bağsız planlı paketleri listele`}
-                      onClick={() => suzYaz('kmBagsiz')}
-                    ><Simge ad="target" boyut="k" />Bağsız{bagsiz > 1 ? ` · ${String(bagsiz)} op` : ''}</button>
-                  ) : <span className="tc-ay2-soluk">{YOK}</span>}
-                </td>
-              );
-              case 'paket': return (
-                <td key={k.anahtar} data-etiket={k.baslik}>
-                  <span className="tc-ay2-takip-uretim">
-                    <span className="tc-ay2-takip-serit" role="img" aria-label={e.dilimler.map((d, j) => `${String(j + 1)}. adım ${DILIM_ADI[d]}`).join(', ')}>
-                      {e.dilimler.map((d, j) => <i key={j} data-dilim={d} title={`${String(j + 1)}. adım · ${DILIM_ADI[d]}`} />)}
-                    </span>
-                    <small>{e.biten}/{e.dilimler.length} adım tamamlandı</small>
-                  </span>
-                </td>
-              );
-              case 'rota': case 'cizim': case 'makine': case 'malzeme': case 'nc': case 'takim': case 'aparat': case 'olcu': case 'talimat': return null;
-              case 'uretim': return (
-                <td key={k.anahtar} data-etiket={k.baslik}>
-                  {calisan.length ? <span className="tc-ay2-takip-tek">{calisan.map((s) => (s.opNo !== null ? `Op ${String(s.opNo)}` : s.ad)).join(', ')} üretimde</span> : <span className="tc-ay2-soluk">{YOK}</span>}
-                </td>
-              );
-            }
-          };
-          return (
-          <tbody key={e.anahtar} id={govdeId}>
-            <tr className="tc-ay2-takip-emir" data-acik={acik ? '' : undefined}>
-              {yayinlar ? (
-                <td className="tc-ay2-takip-kutu tc-ay2-takip-sabit">
-                  {emirde.length ? (
-                    <label className="tc-ay2-takip-kutu-alan">
-                      <input
-                        type="checkbox" className="tc-ay2-takip-emir-kutu" aria-label={`${e.no} işlerinin hepsini seç`} checked={hepsi}
-                        ref={(el) => { if (el) el.indeterminate = secilen > 0 && !hepsi; }} onChange={(o) => isaretle(emirde, o.target.checked)}
-                      />
-                    </label>
-                  ) : null}
-                </td>
-              ) : null}
-              <th scope="rowgroup" className="tc-ay2-takip-ad tc-ay2-takip-sabit" data-etiket="Emir">
-                <span className="tc-ay2-takip-emir-ic">
-                  <button
-                    type="button" className="tc-ay2-takip-ac tc-ay2-takip-acici" aria-expanded={acik} aria-controls={govdeId}
-                    aria-label={`${e.no} operasyonlarını ${acik ? 'kapat' : 'aç'}`} onClick={() => acKapa(e.anahtar, !acik)}
-                  ><Simge ad={acik ? 'down' : 'chev-right'} boyut="k" /><b className="tc-ay2-mono">{e.no}</b></button>
-                  {e.urun ? <span className="tc-ay2-soluk">{e.urun}</span> : null}
-                  {e.rev ? <span className="tc-ay2-rev">Rev {e.rev}</span> : null}
-                  {e.acil ? <Cip ton="stop">Acil</Cip> : null}
-                  <BeklemeCipi neden={e.bekletme} />
-                </span>
-                <small className="tc-ay2-takip-emir-alt">
-                  {e.termin ? <span data-risk={riskli ? '' : undefined}>{riskli ? <Simge ad="clock" boyut="k" /> : null}Termin {tarihMetni(e.termin)}</span> : null}
-                  <span>{e.satirlar.length} operasyon</span>
-                </small>
-              </th>
-              {sutunlar.map(emirHucresiCiz)}
-              <td className="tc-ay2-takip-durum" data-etiket="Durum">
-                {!acikAdim.length ? <Cip ton="done">Tamamlandı</Cip>
-                  : !hazirlikOkundu ? <span className="tc-ay2-takip-yer" aria-hidden="true" />
-                  : durur ? <Cip ton="stop">Eksik · {durur}/{acikAdim.length}</Cip>
-                  : uyarili ? <Cip ton="hold">Uyarılı · {uyarili}/{acikAdim.length}</Cip>
-                  : <Cip ton="run">{hazir}/{acikAdim.length} hazır</Cip>}
-              </td>
-            </tr>
-            {acik ? oplar.map(({ s, h, hucreler, plan, ilkParca }) => {
-              const p = s.paket;
-              if (!p) {
-                return (
-                  <tr key={s.anahtar} className="tc-ay2-takip-satir" data-paketsiz="">
-                    {yayinlar ? <td className="tc-ay2-takip-kutu tc-ay2-takip-sabit" /> : null}
-                    <td className="tc-ay2-takip-ad tc-ay2-takip-sabit" data-etiket="Adım">{s.opNo !== null ? `Op ${String(s.opNo)} · ` : ''}{s.ad}</td>
-                    {sutunlar.map((k) => (k.anahtar === 'paket'
-                      ? <td key={k.anahtar} data-etiket="Paket"><Cip ton="stop">{s.bitti ? 'Paket yok · adım tamamlandı' : 'Paket yok'}</Cip></td>
-                      : <td key={k.anahtar} data-hal="yok" />))}
-                    <td className="tc-ay2-takip-durum" />
-                  </tr>
-                );
-              }
-              const r = s.sonuc;
-              const d = PAKET_DURUMLARI[s.durum];
-              const bd = h ? baslamaDurumu(h) : null;
-              const emir = tmiEmirId(p);
-              const toplu = yayinlar && secilebilir.has(p.id);
-              const nOlcum = r ? Object.keys(r.meas || {}).length : 0;
-              const nRed = r ? Object.values(r.meas || {}).filter((m) => !m.ok).length : 0;
-              const acikNot = r ? (r.pins || []).filter((z) => z.status !== 'done').length : 0;
-              const adi = `${p.no} Op ${String(s.opNo ?? '')}`;
-              const opHucresiCiz = (k: SutunSecenegi) => {
-                const i = MADDE_INDEKSI.get(k.anahtar);
-                if (i !== undefined) {
-                  const o = hucreler[i]!;
-                  const ayni = o.emirDuzeyi && !sorunluMu(o.durum) && o.durum !== 'yok' && o.durum !== 'okunmadi';
-                  return (
-                    <td key={k.anahtar} data-etiket={k.baslik} data-hal={o.durum}>
-                      {ayni ? <span className="tc-ay2-soluk tc-ay2-takip-tek" title="Bu madde emrin geneli için denetlenir">↑ emirle aynı</span> : (
-                        <OzetHucresi
-                          durum={o.durum} etiket={`${adi} ${k.baslik}`} madde={o.madde} bekliyor={!hazirlikOkundu && hazirlikBeklenir(p) && !s.bitti}
-                          yazi={k.anahtar === 'makine' ? p.machine || undefined : undefined}
-                          ac={o.madde ? (el) => ac(p, o.madde === 'talimat' ? 'steps' : 'pub', el) : undefined}
-                        />
-                      )}
-                    </td>
-                  );
-                }
-                switch (k.anahtar) {
-                  case 'kisi': return <td key={k.anahtar} data-etiket={k.baslik} data-hal={plan.kisi ? 'bilgi' : 'yok'}>{plan.kisi ? <span className="tc-ay2-takip-tek"><Simge ad="user" boyut="k" />{plan.kisi}</span> : <span className="tc-ay2-soluk">{plan.kisiPlani ? 'Okunmadı' : YOK}</span>}</td>;
-                  case 'planBas': return (
-                    <td key={k.anahtar} data-etiket={k.baslik} data-hal={plan.terminRiski ? 'uyari' : plan.baslangic !== null ? 'bilgi' : 'yok'}>
-                      {plan.baslangic !== null ? <span className="tc-ay2-takip-tek" title={plan.bitis !== null ? `Bitiş ${saat(plan.bitis)}` : undefined}>{saat(plan.baslangic)}</span> : <span className="tc-ay2-soluk">{YOK}</span>}
-                      {plan.terminRiski ? <TerminRiski /> : null}
-                    </td>
-                  );
-                  case 'fason': return <td key={k.anahtar} data-etiket={k.baslik} data-hal="yok"><span className="tc-ay2-soluk">{p.tmi?.fasonDonusu ? '↑ emirle aynı' : YOK}</span></td>;
-                  case 'ilkParca': return <td key={k.anahtar} data-etiket={k.baslik} data-hal={ilkParca === 'ret' ? 'uyari' : ilkParca ?? 'yok'}><IlkParcaHucresi durum={ilkParca} /></td>;
-                  case 'kontrolPlani': return (
-                    <td key={k.anahtar} data-etiket={k.baslik} data-hal={kmPlanBagsiz(p) ? 'uyari' : 'tamam'}>
-                      {kmPlanBagsiz(p) ? (
-                        <button
-                          type="button" className="tc-ay2-takip-madde" data-ton="hold" title="Kontrol planı Kalite Merkezi’ne bağlı değil; bu paketleri listele"
-                          aria-label={`${adi}: kontrol planı Kalite Merkezi’ne bağlı değil, bağsız planlı paketleri listele`}
-                          onClick={(o) => { o.stopPropagation(); suzYaz('kmBagsiz'); }}
-                        ><Simge ad="target" boyut="k" />Plan bağsız</button>
-                      ) : (p.plan || []).length ? <span className="tc-ay2-takip-tek">{(p.plan || []).length} nokta</span> : <span className="tc-ay2-soluk">{YOK}</span>}
-                    </td>
-                  );
-                  case 'paket': return (
-                    <td key={k.anahtar} data-etiket={k.baslik}>
-                      <span className="tc-ay2-takip-cip-satir">
-                        <Cip ton={d.ton}>{d.l.replace('Paket: ', '')}</Cip>
-                        {p.dirty && p.status !== 'draft' ? <Cip ton="hold">Değişiklik var</Cip> : null}
-                        <PlanCipi paket={p} />
-                        {acikNot ? <Cip ton="hazard">{acikNot} not</Cip> : null}
-                      </span>
-                    </td>
-                  );
-                  case 'rota': case 'cizim': case 'makine': case 'malzeme': case 'nc': case 'takim': case 'aparat': case 'olcu': case 'talimat': return null;
-                  case 'uretim': return (
-                    <td key={k.anahtar} data-etiket={k.baslik} title={r ? `Son hareket ${saat(r.at)}` : undefined}>
-                      <span className="tc-ay2-takip-uretim">
-                        <b>{r && IS_DURUMLARI[r.state] ? IS_DURUMLARI[r.state].etiket : 'Başlamadı'}</b>
-                        <small>
-                          <span className="tc-ay2-mono">{r ? sayi(r.good) : YOK} / {p.target ? sayi(p.target) : YOK}</span>
-                          {r && r.scrap ? <span className="tc-ay2-kirmizi tc-ay2-takip-tek"> · {sayi(r.scrap)} hurda</span> : null}
-                          {nOlcum ? <span className="tc-ay2-takip-tek"> · {nOlcum}/{(p.plan || []).length} ölçüldü</span> : null}
-                          {nRed ? <b className="tc-ay2-kirmizi tc-ay2-takip-tek"> · {nRed} red</b> : null}
-                        </small>
-                      </span>
-                    </td>
-                  );
-                }
-              };
-              return (
-                <tr key={s.anahtar} className="tc-ay2-takip-satir" aria-selected={seciliId === p.id} data-paket={p.id} onClick={(o) => ac(p, undefined, o.currentTarget)}>
-                  {yayinlar ? (
-                    <td className="tc-ay2-takip-kutu tc-ay2-takip-sabit" onClick={(o) => o.stopPropagation()}>
-                      <label className="tc-ay2-takip-kutu-alan">
-                        <input
-                          type="checkbox" aria-label={`${adi} seç`} checked={toplu && secili.has(p.id)} disabled={!toplu}
-                          title={toplu ? undefined : geriCekilebilir(p) ? 'Başlamış iş tek tek geri çekilir' : 'İş bitti'}
-                          onChange={(o) => isaretle([p.id], o.target.checked)}
-                        />
-                      </label>
-                    </td>
-                  ) : null}
-                  <td className="tc-ay2-takip-ad tc-ay2-takip-sabit" data-etiket="Adım">
-                    <button type="button" className="tc-ay2-takip-ac" onClick={(o) => { o.stopPropagation(); ac(p, undefined, o.currentTarget); }}>
-                      <b>{p.op || (s.opNo !== null ? `Op ${String(s.opNo)}` : 'Operasyon girilmedi')}</b>
-                      <small className="tc-ay2-mono">{p.machine || YOK}</small>
-                    </button>
-                  </td>
-                  {sutunlar.map(opHucresiCiz)}
-                  <td className="tc-ay2-takip-durum tc-ay2-takip-islem" data-etiket="Durum">
-                    <span className="tc-ay2-takip-cip-satir">
-                      {bd ? (
-                        <Link className="tc-ay2-takip-hazirlik" to={`/adim-durumu${emir === null ? '' : `?emir=${String(emir)}`}`} onClick={(o) => o.stopPropagation()} title="Adım Durumu'nda aç">
-                          <Cip ton={BASLAMA_TONU[bd]}>{BASLAMA_DURUMLARI[bd]}</Cip>
-                        </Link>
-                      ) : !hazirlikOkundu && hazirlikBeklenir(p) ? <span className="tc-ay2-takip-yer" aria-hidden="true" /> : null}
-                      {yayinlar && geriCekilebilir(p) ? (
-                        <button
-                          type="button" className="tc-ay2-arac" data-ton={calisiyorMu(r) ? 'stop' : undefined} title="Operatörden geri çek" aria-label={`${adi} operatörden geri çek`}
-                          onClick={(o) => { o.stopPropagation(); geriCekSor([p], false); }}
-                        ><Simge ad="rotate" /></button>
-                      ) : null}
-                    </span>
-                  </td>
-                </tr>
-              );
-            }) : null}
-          </tbody>
-          );
-        })}
-      </table>
-      </div>
-      </div>
+      {emirler.length ? (
+        <div className="tc-ay2-takip-izgara" data-kutulu={yayinlar ? '' : undefined}>
+          <Tablo
+            etiket="Hazırlık listesi"
+            kip="kaydir"
+            sutunlar={sutunlar}
+            satirlar={satirlar}
+            satirAnahtari={(r) => r.anahtar}
+            satirSec={satirSec}
+            bosMesaj="Süzgece uyan iş yok."
+            izgara={{
+              anahtar: IZGARA,
+              gizle: (a) => { if (SUTUNLAR.some((k) => k.anahtar === a)) gizliKaydet(new Set([...gizli, a as SutunAnahtari])); },
+              suzgec: suzgecAcik ? { degerler: sutunSuzgeci, degistir: suzgecDegistir } : undefined,
+            }}
+          />
+        </div>
+      ) : null}
     </div>
   );
 }

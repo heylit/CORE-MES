@@ -32,7 +32,7 @@ const yazim = (l: Istek[], id: string) => l.filter((i) => i.yol === `/arkon/belg
 // Liste paketler okunmadan da çizilir: ilk paket satırı gelene kadar beklenir.
 const tablo = async () => {
   const t = await screen.findByRole('table', { name: 'Hazırlık listesi' }, { timeout: 10000 });
-  await waitFor(() => { expect(t.querySelector('[data-paket]')).not.toBeNull(); }, { timeout: 10000 });
+  await waitFor(() => { expect(t.querySelector('[data-satir^="p:"]')).not.toBeNull(); }, { timeout: 10000 });
   return t;
 };
 
