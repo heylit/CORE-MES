@@ -233,7 +233,9 @@ export function olayEkle(deger: unknown, olay: AtolyeOlayi, k: KomutKisisi): Kom
 // vardiyasında, makine tezgâhı "Tezgâhın kendi vardiyası" kısıtı açıksa yalnız kendi listesinde çalışır. Kısıt kapalıysa motorun gevşetmesi
 // izlenir (girdi.js GEVSEK): 'tatil' kapalıyken tatil çalışılır, 'calismaGunu' kapalıyken haftası olmayan tezgâh her gün bütün vardiyalarda.
 const HAFTA_GUNU = ['paz', 'pzt', 'sal', 'car', 'per', 'cum', 'cmt'] as const;
-function normalVardiyadaMi(c: Nesne, D: Nesne, g: { tezgah: string; gun: number; vardiya: string }): boolean {
+// Kokpit'in taslak komutu (taslak-kurallar.ts ekMesaiUygula) ve atölye komutu (ekMesaiEkle) aynı kuralı buradan çağırır (Test1 T1).
+export const NORMAL_VARDIYA = 'Tezgâh o gün bu vardiyada zaten çalışıyor; ek mesai yalnız kapalı vardiyaya açılır.';
+export function normalVardiyadaMi(c: Nesne, D: Nesne, g: { tezgah: string; gun: number; vardiya: string }): boolean {
   const t = dizi(D.tezgahlar).find((x): x is Nesne => nesne(x) && String(x.id) === g.tezgah);
   const meta = nesne(D.meta) ? D.meta : {};
   const bas = typeof meta.baslangic === 'string' ? Date.parse(`${meta.baslangic.slice(0, 10)}T00:00:00Z`) : Number.NaN;
@@ -262,7 +264,7 @@ export function ekMesaiEkle(deger: unknown, g: Omit<EkMesaiEkleGovdesi, 'calisma
   const simdi = simdiSaati(deger, k.t);
   if (simdi === null) return cakisma(EKSENSIZ);
   if (g.gun < Math.floor(simdi / 24)) return dogrulama('Geçmiş güne ek mesai eklenemez.', 'gun');
-  if (normalVardiyadaMi(deger, D, g)) return dogrulama('Tezgâh o gün bu vardiyada zaten çalışıyor; ek mesai yalnız kapalı vardiyaya açılır.', 'vardiya');
+  if (normalVardiyadaMi(deger, D, g)) return dogrulama(NORMAL_VARDIYA, 'vardiya');
   const satir = { m: g.tezgah, gun: g.gun, vardiya: g.vardiya };
   const eski = dizi(deger.ekMesai);
   if (eski.some((x) => nesne(x) && String(x.m) === g.tezgah && x.gun === g.gun && String(x.vardiya) === g.vardiya)) return { deger, degisti: false };
