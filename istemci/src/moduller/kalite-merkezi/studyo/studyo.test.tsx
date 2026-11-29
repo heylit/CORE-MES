@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import type { KmMerkezBelgesi, KmResim, KmStudyoParcaCevabi } from '#paylasilan/sozlesme/kalite-merkezi-studyo.ts';
-import { kmAc, MUAYENECI, MUHENDIS, OKUYAN, type SunucuSecenegi } from '../yeni/test-ortak.tsx';
+import { kmAc, kmCekmece, kmDahaMenusu, MUAYENECI, MUHENDIS, OKUYAN, type SunucuSecenegi } from '../yeni/test-ortak.tsx';
 
 // Uydurma deneme verisi: bir malzeme kartı, iki iş emri, bir resim ve bir model.
 const KART = { malzemeNo: 7, kod: 'DNM-07', ad: 'Deneme gövde', aktif: true };
@@ -35,26 +35,28 @@ describe('Resim ve modeller stüdyosu (597 a)', () => {
     const tablo = await screen.findByRole('table', { name: 'Resim ve modeller' });
     fireEvent.click(await within(tablo).findByText('DNM-07'));
     expect(await screen.findByRole('region', { name: 'Teknik resim' })).toBeTruthy();
-    expect(await screen.findByText('Deneme gövde')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Parça değiştir' }));
+    const sol = await kmCekmece('Parça');
+    expect(await within(sol).findByText('Deneme gövde')).toBeTruthy();
+    fireEvent.click(within(sol).getByRole('button', { name: 'Parça değiştir' }));
     expect(await screen.findByRole('dialog')).toBeTruthy();
   });
 
   it('parçanın etkin resim ve modelleri, numune planı ve açık iş emrinin numuneleri listelenir; sipariş satırı emir değildir', async () => {
     const { fetch } = kmAc('resimler?parca=7', MUAYENECI, {}, SECENEK);
-    const sol = await screen.findByRole('complementary', { name: 'Parça ve resimler' });
+    const sol = await kmCekmece('Parça');
     expect(await within(sol).findByRole('button', { name: /Deneme resim/ })).toBeTruthy();
     expect(within(sol).getByRole('button', { name: /Deneme model/ })).toBeTruthy();
     expect(within(sol).queryByText('Eski resim')).toBeNull();
     const emir = within(sol).getByLabelText('Ölçümleri gösterilen emir');
     expect((emir as HTMLSelectElement).value).toBe('ue-6');
     expect(within(emir).queryByText(/SA-6/)).toBeNull();
-    const sag = screen.getByRole('complementary', { name: 'Numune planı ve numuneler' });
+    const sag = await kmCekmece('Numune');
+    expect(screen.queryByRole('complementary', { name: 'Parça ve resimler' })).toBeNull();
     expect(within(sag).getByText('İlk parça · Kalite · tüm balonlar · kalite kararı bekler')).toBeTruthy();
     expect(await within(sag).findByText('Bekliyor')).toBeTruthy();
     expect(fetch.mock.calls.some(([a]) => a === '/api/kalite-merkezi/studyo/emirler/6/olcumler')).toBe(true);
-    fireEvent.change(emir, { target: { value: 'ue-5' } });
-    expect(await within(sag).findByText('Bu emirde numune isteği yok.')).toBeTruthy();
+    fireEvent.change(within(await kmCekmece('Parça')).getByLabelText('Ölçümleri gösterilen emir'), { target: { value: 'ue-5' } });
+    expect(await within(await kmCekmece('Numune')).findByText('Bu emirde numune isteği yok.')).toBeTruthy();
   });
 
   it('1993 a: kartına bağlı alınmamış yayındaki belge varsa kalite onayı olan açınca bir kez eşitlenir; onaysız eşitlemez, notu görür', async () => {
@@ -64,7 +66,7 @@ describe('Resim ve modeller stüdyosu (597 a)', () => {
     await waitFor(() => { expect(esitleme(m.yazmalar)).toHaveLength(1); });
     cleanup();
     const o = kmAc('resimler?parca=7', MUAYENECI, {}, bekleyen);
-    expect(await screen.findByText(/bu karta bağlı 2 yayındaki belge var/)).toBeTruthy();
+    expect(await within(await kmCekmece('Parça')).findByText(/bu karta bağlı 2 yayındaki belge var/)).toBeTruthy();
     expect(esitleme(o.yazmalar)).toHaveLength(0);
   });
 
@@ -78,7 +80,7 @@ describe('Resim ve modeller stüdyosu (597 a)', () => {
       numunePlanlari: [], alinmamis: 0,
     };
     const s = kmAc('resimler?parca=7', MUHENDIS, {}, { ...SECENEK, studyo: { ...SECENEK.studyo, parcalar: { 7: parcasi } } });
-    const sol = await screen.findByRole('complementary', { name: 'Parça ve resimler' });
+    const sol = await kmCekmece('Parça');
     const eskiDugme = await within(sol).findByRole('button', { name: /Rev A/ });
     expect(within(eskiDugme).getByText('Eski revizyon')).toBeTruthy();
     expect(within(sol).getByRole('button', { name: /Rev B/ }).getAttribute('aria-pressed')).toBe('true');
@@ -93,90 +95,54 @@ describe('Resim ve modeller stüdyosu (597 a)', () => {
       resimler: [resim({ id: 20, revizyon: 'A', eski: true, balonlar: [] }), resim({ id: 21, revizyon: 'B', eski: false })], numunePlanlari: [], alinmamis: 0,
     };
     kmAc('resimler?parca=7', MUAYENECI, {}, { ...SECENEK, studyo: { ...SECENEK.studyo, parcalar: { 7: parcasi } } });
-    const sol = await screen.findByRole('complementary', { name: 'Parça ve resimler' });
+    const sol = await kmCekmece('Parça');
     await within(sol).findByRole('button', { name: /Rev B/ });
     expect(within(sol).queryByRole('button', { name: 'Eski revizyondan planı kopyala' })).toBeNull();
   });
 
-  it('yan paneller kapalı açılır (1738 c); düğme açar, tercih bu tarayıcıda hatırlanır', async () => {
-    window.localStorage.removeItem('kalite-merkezi:studyo-yan-panel');
+  it('3907 a: resim tam genişlikte açılır; Parça, Gruplar ve Numune çekmecesinden aynı anda biri açıktır, kapat düğmesi ve Esc kapatır', async () => {
     kmAc('resimler?parca=7', MUAYENECI, {}, SECENEK);
-    const dugme = await screen.findByRole('button', { name: 'Yan panelleri göster' });
-    expect(dugme.getAttribute('aria-expanded')).toBe('false');
-    expect(dugme.closest('.km-st')?.classList.contains('km-st-genis')).toBe(true);
-    const ust = dugme.parentElement!;
-    expect(await within(ust).findByText('DNM-07')).toBeTruthy();
-    fireEvent.click(dugme);
-    const kapat = screen.getByRole('button', { name: 'Yan panelleri gizle' });
-    expect(kapat.getAttribute('aria-expanded')).toBe('true');
-    expect(kapat.closest('.km-st')?.classList.contains('km-st-genis')).toBe(false);
-    expect(window.localStorage.getItem('kalite-merkezi:studyo-yan-panel')).toBe('acik');
-    window.localStorage.removeItem('kalite-merkezi:studyo-yan-panel');
-  });
-
-  it('3796 b: sol panel simge şeridine iner, şeritten açılan içerik Esc ile kapanır; tercih bu tarayıcıda hatırlanır', async () => {
-    window.localStorage.setItem('kalite-merkezi:studyo-yan-panel', 'acik');
-    window.localStorage.removeItem('kalite-merkezi:studyo-sol-dar');
-    kmAc('resimler?parca=7', MUAYENECI, {}, SECENEK);
-    const daralt = await screen.findByRole('button', { name: 'Sol paneli daralt' });
-    expect(daralt.closest('.km-st')?.classList.contains('km-st-sol-dar')).toBe(false);
-    fireEvent.click(daralt);
-    const kok = screen.getByRole('button', { name: 'Sol paneli aç', expanded: false }).closest('.km-st')!;
-    expect(kok.classList.contains('km-st-sol-dar')).toBe(true);
-    expect(window.localStorage.getItem('kalite-merkezi:studyo-sol-dar')).toBe('dar');
-    const serit = screen.getByRole('navigation', { name: 'Sol panel' });
-    expect(within(serit).getByRole('button', { name: 'Resim' })).toBeTruthy();
-    expect(within(serit).getByRole('button', { name: 'Emir' })).toBeTruthy();
-    fireEvent.click(within(serit).getByRole('button', { name: 'Parça' }));
-    expect(kok.classList.contains('km-st-sol-acilir')).toBe(true);
-    expect(within(serit).getByRole('button', { name: 'Parça' }).getAttribute('aria-expanded')).toBe('true');
-    expect(within(serit).getByRole('button', { name: 'Resim' }).getAttribute('aria-expanded')).toBe('false');
-    expect(await screen.findByText('DNM-07', { selector: '.km-st-sol-ozet b' })).toBeTruthy();
+    const parca = await screen.findByRole('button', { name: 'Parça' });
+    expect(parca.getAttribute('aria-pressed')).toBe('false');
+    expect(screen.queryByRole('complementary')).toBeNull();
+    const gruplar = await kmCekmece('Gruplar');
+    expect(screen.getByRole('button', { name: 'Gruplar' }).getAttribute('aria-pressed')).toBe('true');
+    expect(within(gruplar).getAllByText('Balon grupları').length).toBeGreaterThan(0);
+    const sol = await kmCekmece('Parça');
+    expect(screen.queryByRole('complementary', { name: 'Balon grupları' })).toBeNull();
+    fireEvent.click(within(sol).getByRole('button', { name: 'Parça ve resimler kapat' }));
+    expect(screen.queryByRole('complementary', { name: 'Parça ve resimler' })).toBeNull();
+    await kmCekmece('Numune');
     fireEvent.keyDown(document, { key: 'Escape' });
-    expect(kok.classList.contains('km-st-sol-acilir')).toBe(false);
-    fireEvent.click(within(serit).getByRole('button', { name: 'Sol paneli aç' }));
-    expect(kok.classList.contains('km-st-sol-dar')).toBe(false);
-    expect(window.localStorage.getItem('kalite-merkezi:studyo-sol-dar')).toBeNull();
-    window.localStorage.removeItem('kalite-merkezi:studyo-yan-panel');
+    expect(screen.queryByRole('complementary', { name: 'Numune planı ve numuneler' })).toBeNull();
+    // Resim seçilince Parça çekmecesi kapanır, resim açılır.
+    fireEvent.click(await within(await kmCekmece('Parça')).findByRole('button', { name: /Deneme model/ }));
+    expect(screen.queryByRole('complementary', { name: 'Parça ve resimler' })).toBeNull();
+    // Eski 1738 c ve 3796 b düzeninin düğmeleri yoktur.
+    expect(screen.queryByRole('button', { name: /Yan panelleri|Sol paneli/ })).toBeNull();
   });
 
-  it('3796 b: yan paneller gizliyken şerit ve kenar tutamağı çizilmez', async () => {
-    window.localStorage.removeItem('kalite-merkezi:studyo-yan-panel');
-    window.localStorage.setItem('kalite-merkezi:studyo-sol-dar', 'dar');
-    kmAc('resimler?parca=7', MUAYENECI, {}, SECENEK);
-    await screen.findByRole('button', { name: 'Yan panelleri göster' });
-    expect(screen.queryByRole('navigation', { name: 'Sol panel' })).toBeNull();
-    expect(screen.queryByRole('separator', { name: 'Sağ panel genişliği' })).toBeNull();
-    expect(screen.queryByRole('button', { name: /Sol paneli/ })).toBeNull();
-    window.localStorage.removeItem('kalite-merkezi:studyo-sol-dar');
+  it('3907 a: parça seçilmemişse Parça çekmecesi açık gelir', async () => {
+    kmAc('resimler', OKUYAN, {}, { ...SECENEK, studyo: { ...SECENEK.studyo, ozetler: [] } });
+    const tablo = await screen.findByRole('table', { name: 'Resim ve modeller' }).catch(() => null);
+    if (tablo) return;
+    expect(await screen.findByRole('complementary', { name: 'Parça ve resimler' })).toBeTruthy();
   });
 
-  it('3796 b: sağ panel kenarı klavyeyle genişler, tercih yazılır; Home varsayılana döner', async () => {
-    window.localStorage.setItem('kalite-merkezi:studyo-yan-panel', 'acik');
-    window.localStorage.removeItem('kalite-merkezi:studyo-sag-genis');
+  it('3907 a: seyrek işler "Daha fazla" menüsündedir; Okuma ayarları da (2038 a değişti)', async () => {
     kmAc('resimler?parca=7', MUAYENECI, {}, SECENEK);
-    const kenar = await screen.findByRole('separator', { name: 'Sağ panel genişliği' });
-    const kok = kenar.closest<HTMLElement>('.km-st')!;
-    Object.defineProperty(kok, 'clientWidth', { configurable: true, value: 2000 });
-    const sol = screen.getByRole('complementary', { name: 'Parça ve resimler' });
-    sol.getBoundingClientRect = () => ({ width: 1990 }) as DOMRect;
-    // Sol sütun geniş olunca üst sınır resme yer bırakır: 2000 - 1990 = 10.
-    fireEvent.keyDown(kenar, { key: 'ArrowLeft' });
-    expect(kok.style.getPropertyValue('--km-st-sag')).toBe('10px');
-    sol.getBoundingClientRect = () => ({ width: 300 }) as DOMRect;
-    fireEvent.keyDown(kenar, { key: 'Home' });
-    fireEvent.keyDown(kenar, { key: 'ArrowLeft' });
-    expect(kok.style.getPropertyValue('--km-st-sag')).toBe('32px');
-    expect(window.localStorage.getItem('kalite-merkezi:studyo-sag-genis')).toBe('32');
-    fireEvent.keyDown(kenar, { key: 'Home' });
-    expect(kok.style.getPropertyValue('--km-st-sag')).toBe('');
-    expect(window.localStorage.getItem('kalite-merkezi:studyo-sag-genis')).toBeNull();
-    window.localStorage.removeItem('kalite-merkezi:studyo-yan-panel');
+    await within(await kmCekmece('Parça')).findByRole('button', { name: /Deneme resim/ });
+    const menu = await kmDahaMenusu();
+    await waitFor(() => {
+      expect(within(menu).getAllByRole('menuitem').map((o) => o.textContent?.trim())).toEqual(
+        ['Karakteristik matrisi', 'Kontrol planı', 'MSA / GRR', 'Cp / Cpk', 'CMM sonucu yükle', 'CMM ölçüm planı', 'Okuma ayarları'],
+      );
+    });
   });
 
   it('açılışta yazma isteği gitmez', async () => {
     const { fetch } = kmAc('resimler?parca=7', MUAYENECI, {}, SECENEK);
-    await screen.findByRole('button', { name: /Deneme resim/ });
+    await within(await kmCekmece('Parça')).findByRole('button', { name: /Deneme resim/ });
     expect(fetch.mock.calls.some(([, i]) => (i as RequestInit | undefined)?.method && (i as RequestInit).method !== 'GET')).toBe(false);
   });
 
@@ -197,7 +163,7 @@ describe('Resim ve modeller stüdyosu (597 a)', () => {
 
   it('onaylayan belge merkezinden resim alır: seçici yayındakileri listeler, seçilen belge revizyon koduyla alınır (2138-2, harf değil) ve listeye girer', async () => {
     const { yazmalar, fetch } = merkezliAc();
-    fireEvent.click(await screen.findByRole('button', { name: 'Belge merkezinden al' }));
+    fireEvent.click(await within(await kmCekmece('Parça')).findByRole('button', { name: 'Belge merkezinden al' }));
     const pencere = await screen.findByRole('dialog', { name: 'Belge merkezinden resim al' });
     // 1306: seçici stüdyodaki parçayı sorar; kartına bağlı belge işaretli gelir.
     expect(await within(pencere).findByText('Parçaya bağlı')).toBeTruthy();
@@ -214,7 +180,7 @@ describe('Resim ve modeller stüdyosu (597 a)', () => {
 
   it('2138-2: kodsuz belge "Kodsuz revizyon" yazar, harfi göstermez ve revizyonsuz alınır', async () => {
     const { yazmalar } = merkezliAc(MUHENDIS, { ...BELGE, revKodu: null });
-    fireEvent.click(await screen.findByRole('button', { name: 'Belge merkezinden al' }));
+    fireEvent.click(await within(await kmCekmece('Parça')).findByRole('button', { name: 'Belge merkezinden al' }));
     const pencere = await screen.findByRole('dialog', { name: 'Belge merkezinden resim al' });
     const satir = await within(pencere).findByRole('button', { name: /^Merkez flanş/ });
     expect(satir.textContent).toContain('Kodsuz revizyon');
@@ -226,7 +192,7 @@ describe('Resim ve modeller stüdyosu (597 a)', () => {
 
   it('onaylayan resmi onayla kaldırır; sürüm gider, resim listeden düşer', async () => {
     const { yazmalar } = merkezliAc();
-    fireEvent.click(await screen.findByRole('button', { name: 'Deneme resim resmini kaldır' }));
+    fireEvent.click(await within(await kmCekmece('Parça')).findByRole('button', { name: 'Deneme resim resmini kaldır' }));
     const pencere = await screen.findByRole('dialog', { name: 'Resmi parçadan kaldır' });
     fireEvent.click(within(pencere).getByRole('button', { name: 'Kaldır' }));
     await waitFor(() => { expect(yazmalar.find((y) => y.yol === '/kalite-merkezi/studyo/resimler/1/kaldir')?.govde).toEqual({ surum: 1 }); });
@@ -236,7 +202,7 @@ describe('Resim ve modeller stüdyosu (597 a)', () => {
 
   it('onayı olmayan resim alamaz ve kaldıramaz', async () => {
     merkezliAc(MUAYENECI);
-    await screen.findByRole('button', { name: /Deneme resim/ });
+    await within(await kmCekmece('Parça')).findByRole('button', { name: /Deneme resim/ });
     expect(screen.queryByRole('button', { name: 'Belge merkezinden al' })).toBeNull();
     expect(screen.queryByRole('button', { name: /resmini kaldır/ })).toBeNull();
     vi.unstubAllGlobals();

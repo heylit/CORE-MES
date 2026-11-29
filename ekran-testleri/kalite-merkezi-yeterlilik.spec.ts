@@ -49,13 +49,9 @@ test.use({ hesap: 'ornek.yonetici' });
 test('Proses yeterliliği tablosu açılır; yatay taşma yok; kesilen başlık yok; yazma yok', async ({ page, ag, ac }, bilgi) => {
   await sahte(page);
   await ac('/kalite-merkezi/resimler?parca=900001');
-  const panel = page.getByRole('button', { name: 'Yan panelleri göster' });
-  // 3913: isVisible() beklemez; sayfa çizilmeden bakılırsa g768'de düğme sonradan gelir ve sekme yolu boşa bekler. Önce ikisinden biri görünür.
-  const parcaSekmesi = page.getByRole('tab', { name: 'Parça', exact: true });
-  await expect(panel.or(parcaSekmesi).first()).toBeVisible();
-  if (await panel.isVisible()) await panel.click();
-  else await parcaSekmesi.click();
-  await page.getByRole('button', { name: 'Cp / Cpk' }).click();
+  // 3907 a: seyrek işler resmin araç şeridindeki "Daha fazla" menüsündedir (üç genişlikte aynı yol).
+  await page.getByRole('button', { name: 'Daha fazla' }).click();
+  await page.getByRole('menuitem', { name: 'Cp / Cpk' }).click();
   const p = page.getByRole('dialog', { name: 'Proses yeterliliği' });
   await expect(p.getByText(/Eşik: Ppk en az 1,67\. En az 25 ölçüm\./)).toBeVisible();
   await expect(p.getByText('Sınır yok').first()).toBeVisible();

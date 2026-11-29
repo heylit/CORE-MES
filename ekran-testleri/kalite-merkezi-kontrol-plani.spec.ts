@@ -39,14 +39,9 @@ test.describe('yönetici', () => {
   test('kontrol planı açılır: aşama, sütunlar, tepki planı; yatay taşma yok; düzenleme penceresi kaydetmeden kapanır', async ({ page, ag, ac }, bilgi) => {
     await sahte(page);
     await ac('/kalite-merkezi/resimler?parca=900001');
-    // Genişte araç çubuğu sol panelde, telefonda Parça sekmesindedir.
-    const panel = page.getByRole('button', { name: 'Yan panelleri göster' });
-    // 3913: isVisible() beklemez; sayfa çizilmeden bakılırsa g768'de düğme sonradan gelir ve sekme yolu boşa bekler. Önce ikisinden biri görünür.
-    const parcaSekmesi = page.getByRole('tab', { name: 'Parça', exact: true });
-    await expect(panel.or(parcaSekmesi).first()).toBeVisible();
-    if (await panel.isVisible()) await panel.click();
-    else await parcaSekmesi.click();
-    await page.getByRole('button', { name: 'Kontrol planı' }).click();
+    // 3907 a: seyrek işler resmin araç şeridindeki "Daha fazla" menüsündedir (üç genişlikte aynı yol).
+    await page.getByRole('button', { name: 'Daha fazla' }).click();
+    await page.getByRole('menuitem', { name: 'Kontrol planı' }).click();
     const p = page.getByRole('dialog', { name: 'Kontrol planı' });
     await expect(p.getByText(/Aşama: Ön seri/)).toBeVisible();
     await expect(p.getByText('ORN- tezgâhı durdur, son 50 parçayı ayır, kaliteye haber ver').first()).toBeVisible();

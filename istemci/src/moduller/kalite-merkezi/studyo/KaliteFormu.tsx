@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import type { KmOlcumGovdesi, KmResim } from '#paylasilan/sozlesme/kalite-merkezi-studyo.ts';
 import { DurumKutusu, Secim, useBildirim } from '../../../ortak/arayuz/index.ts';
@@ -25,8 +25,9 @@ type BalonYeri = Pick<Balon, 'yer' | 'yerKipi'>;
 // `yerYaz` verilince taşınan balonun yeri (913 a) hemen kendi ucuna yazılır; verilmezse yer, açanın balonlarYaz'ına (plan taslağına) gider.
 // Yazılan yer cevap gelene dek ekranda tutulur: yoksa balon bir an eski yerine sıçrar.
 // `okuma` verilince (Okuma ayarları, 2038 a) resim aynı dosyayla yeniden okunur; numara değişince bir kez, `taze` önbelleği atlar.
-export function Resim({ resim, kontrol, yerYaz = false, okuma = null }: {
-  resim: KmResim; kontrol: Omit<TeknikResimKontrolu, 'anahtar' | 'dosyalar' | 'anaResim' | 'ac'>; yerYaz?: boolean; okuma?: YenidenOkuma | null;
+// `ekAraclar`: resim açılana dek (yükleniyor, hata) sayfanın şerit düğmeleri durum kutusunun üstünde durur; çekmecelere erişim kesilmesin (3907).
+export function Resim({ resim, kontrol, yerYaz = false, okuma = null, ekAraclar = null }: {
+  resim: KmResim; kontrol: Omit<TeknikResimKontrolu, 'anahtar' | 'dosyalar' | 'anaResim' | 'ac'>; yerYaz?: boolean; okuma?: YenidenOkuma | null; ekAraclar?: ReactNode;
 }) {
   const dosya = useResimDosyasi(resim);
   const { bildir } = useBildirim();
@@ -46,8 +47,9 @@ export function Resim({ resim, kontrol, yerYaz = false, okuma = null }: {
       onError: (h) => { birak(); bildir('hata', hataIletisi(h, 'Balon yeri kaydedilemedi.')); },
     });
   }, [resim.balonlar, yeriYaz, bildir]);
-  if (dosya.isError) return <DurumKutusu durum="hata" mesaj={hataIletisi(dosya.error, 'Resim dosyası alınamadı')} yenile={() => { void dosya.refetch(); }} />;
-  if (!dosya.data) return <DurumKutusu durum="yukleniyor" />;
+  const yedek = (k: ReactNode) => (ekAraclar ? <><div className="km-st-cubuk" role="toolbar" aria-label="Resim araçları">{ekAraclar}</div>{k}</> : k);
+  if (dosya.isError) return yedek(<DurumKutusu durum="hata" mesaj={hataIletisi(dosya.error, 'Resim dosyası alınamadı')} yenile={() => { void dosya.refetch(); }} />);
+  if (!dosya.data) return yedek(<DurumKutusu durum="yukleniyor" />);
   const ad = dosya.data.ad ?? resim.ad;
   const tam: TeknikResimKontrolu = {
     ...kontrol,
@@ -57,7 +59,7 @@ export function Resim({ resim, kontrol, yerYaz = false, okuma = null }: {
     anaResim: ad,
     ...(okuma ? { ac: { bytes: dosya.data.bayt, ad, n: okuma.n, taze: okuma.taze } } : {}),
   };
-  return <Suspense fallback={<DurumKutusu durum="yukleniyor" />}><TeknikResim kontrol={tam} /></Suspense>;
+  return <Suspense fallback={yedek(<DurumKutusu durum="yukleniyor" />)}><TeknikResim kontrol={tam} /></Suspense>;
 }
 
 // Formun kaydı: emrin son ölçümleri, gönderilen ve cevabı beklenen ölçüler. Gönderilen ölçü kayıt yenilenene dek ekranda kalır; ret

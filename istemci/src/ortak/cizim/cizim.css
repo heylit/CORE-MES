@@ -11,7 +11,7 @@
   background-image: linear-gradient(var(--bp-dim2) var(--cizgi-ince), transparent var(--cizgi-ince)), linear-gradient(90deg, var(--bp-dim2) var(--cizgi-ince), transparent var(--cizgi-ince));
   background-size: var(--b-6) var(--b-6);
 }
-.tc-ay5-sahne { position: absolute; inset: 0; inset-inline-end: var(--tc-arac-pay, 0px); cursor: grab; touch-action: none; }
+.tc-ay5-sahne { position: absolute; inset: 0; inset-inline-end: var(--tc-arac-pay, 0px); inset-block-start: var(--tc-ust-pay, 0px); cursor: grab; touch-action: none; }
 .tc-ay5-surukle { cursor: grabbing; }
 .tc-ay5-ekliyor .tc-ay5-sahne { cursor: crosshair; }
 .tc-ay5-tuval { position: absolute; inset: 0; transform-origin: 0 0; transform: translate(var(--z-x, 0), var(--z-y, 0)) scale(var(--z-k, 1)); }
@@ -128,6 +128,27 @@
 .tc-ay5-besli > .tc-dugme:hover { background: var(--panel2); }
 .tc-ay5-besli > .tc-ay5-arac.tc-ay5-acik { background: var(--done); color: var(--on-sig); }
 .tc-ay5-besli > .tc-ay5-arac:disabled { color: var(--faint); cursor: default; background: none; }
+/* 3907: yatay şerit (aracYeri 'ust'). Başlık ve araçlar resmin üstünde tek satırdır, sahne şeridin altından başlar; dar kapta araç yazıları
+   gizlenir, yalnız simge kalır (ad aria-label'da). */
+.tc-ay5-yatay { container: tc-ay5-yatay / inline-size; }
+.tc-ay5-yatay .tc-ay5-ust {
+  inset-inline: 0; inset-block-start: 0; align-items: center; padding: var(--b-1) var(--b-2);
+  background: var(--panel-solid); border-block-end: var(--cizgi-ince) solid var(--edge);
+}
+.tc-ay5-yatay .tc-ay5-baslik { flex: 1 1 auto; gap: 0; padding: 0 var(--b-2); background: none; border: 0; backdrop-filter: none; }
+.tc-ay5-yatay .tc-ay5-baslik > b { flex-wrap: nowrap; min-width: 0; overflow: hidden; white-space: nowrap; font-size: var(--yazi-s); font-family: var(--font-mono); }
+.tc-ay5-yatay .tc-ay5-araclar {
+  flex: none; flex-direction: row; align-items: center; max-block-size: none; overflow: visible; padding: 0;
+  background: none; border: 0; backdrop-filter: none;
+}
+.tc-ay5-yatay .tc-ay5-araclar .tc-ay5-ayrac { inline-size: var(--cizgi-ince); block-size: var(--b-5); margin-inline: var(--b-1); }
+@container tc-ay5-yatay (max-width: 1099px) {
+  .tc-ay5-araclar .tc-ay5-yazi { display: none; }
+}
+@container tc-ay5-yatay (max-width: 699px) {
+  .tc-ay5-yatay .tc-ay5-ust { flex-wrap: wrap; }
+  .tc-ay5-yatay .tc-ay5-araclar { flex: 1 1 100%; flex-wrap: wrap; }
+}
 .tc-ay5-dilimler { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-1); }
 .tc-ay5-dilim {
   display: inline-flex; align-items: center; justify-content: center; gap: var(--b-1); min-block-size: var(--dokunma); padding: 0 var(--b-3);
