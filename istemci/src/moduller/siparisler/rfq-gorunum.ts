@@ -21,7 +21,8 @@ export const RFQ_SEKMELERI: readonly Sekme<RfqSekmesi>[] = [
     .map((d) => ({ anahtar: d, baslik: RFQ_DURUMU[d].etiket })),
 ];
 
-export const RFQ_ASAMALARI = ['RFQ', 'Ön teknik', 'GO/NO-GO', 'Teklif'] as const;
+// Şeritte dar ekranda "GO/" ve "NO-GO" diye kırılsın: eğik çizgiden sonra sıfır genişlikli boşluk, tire bölünmez.
+export const RFQ_ASAMALARI = ['RFQ', 'Ön teknik', 'GO/\u200bNO\u2011GO', 'Teklif'] as const;
 
 // Şeritte sıradaki aşama; NO-GO karar aşamasında durur. Bekleyen ve iptal edilen RFQ durduğu aşamada gösterilir (önceki durum);
 // önceki durumu bilinmeyen eski iptal kaydı ilk aşamada.

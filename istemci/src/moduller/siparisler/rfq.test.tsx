@@ -144,7 +144,7 @@ describe('3829 Satış RFQ', () => {
     sunucuKur(YAZAR);
     ac('/siparisler/rfq/41');
     const serit = await screen.findByRole('list', { name: 'RFQ aşamaları' });
-    expect(within(serit).getAllByRole('listitem').map((l) => l.querySelector('.tc-asama-ad')?.textContent)).toEqual(['RFQ', 'Ön teknik', 'GO/NO-GO', 'Teklif']);
+    expect(within(serit).getAllByRole('listitem').map((l) => l.querySelector('.tc-asama-ad')?.textContent)).toEqual(['RFQ', 'Ön teknik', 'GO/\u200bNO\u2011GO', 'Teklif']);
     expect(within(serit).getAllByRole('listitem')[0]?.getAttribute('aria-current')).toBe('step');
     expect(screen.getByText('Deneme Ilgili')).toBeTruthy();
     expect(within(screen.getByRole('table', { name: 'RFQ kalemleri' })).getByText('Deneme Mil 20mm')).toBeTruthy();

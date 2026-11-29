@@ -83,23 +83,23 @@ function SablonDuzenleyici({ tur, icerik, surum, guncelleyen, guncelleme }: {
               return (
                 <li key={q.anahtar} className="tc-sp-rfq-sablon-soru" aria-label={ad}>
                   <div className="tc-sp-rfq-sablon-alanlar">
-                    <Girdi etiket={`${ad}: soru`} required maxLength={200} autoComplete="off" value={q.metin} onChange={(o) => soruYaz(bi, si, { metin: o.target.value })} />
-                    <Girdi etiket={`${ad}: ipucu`} maxLength={200} autoComplete="off" value={q.ipucu ?? ''} onChange={(o) => soruYaz(bi, si, { ipucu: o.target.value })} />
+                    <Girdi etiket="Soru" aria-label={`${ad}: soru`} required maxLength={200} autoComplete="off" value={q.metin} onChange={(o) => soruYaz(bi, si, { metin: o.target.value })} />
+                    <Girdi etiket="İpucu" aria-label={`${ad}: ipucu`} maxLength={200} autoComplete="off" value={q.ipucu ?? ''} onChange={(o) => soruYaz(bi, si, { ipucu: o.target.value })} />
                     {tipler.length > 1 && (
                       <Secim
-                        etiket={`${ad}: tip`} secenekler={tipler.map((t) => ({ deger: t, baslik: SORU_TIPI_ADI[t] }))} value={q.tip}
+                        etiket="Tip" aria-label={`${ad}: tip`} secenekler={tipler.map((t) => ({ deger: t, baslik: SORU_TIPI_ADI[t] }))} value={q.tip}
                         onChange={(o) => { const tip = o.target.value as SoruTipi; soruYaz(bi, si, { tip, secenekler: tip === 'secim' ? q.secenekler : [] }); }}
                       />
                     )}
                     {q.tip === 'secim' && (
                       <Girdi
-                        etiket={`${ad}: seçenekler`} ipucu="Virgülle ayırın; en az iki." autoComplete="off" defaultValue={secenekMetni(q.secenekler)}
+                        etiket="Seçenekler" aria-label={`${ad}: seçenekler`} ipucu="Virgülle ayırın; en az iki." autoComplete="off" defaultValue={secenekMetni(q.secenekler)}
                         onBlur={(o) => soruYaz(bi, si, { secenekler: secenekOku(o.target.value) })}
                       />
                     )}
                     {q.tip === 'puan' && (
                       <Secim
-                        etiket={`${ad}: ağırlık`} secenekler={Array.from({ length: 10 }, (_, i) => ({ deger: String(i + 1), baslik: String(i + 1) }))}
+                        etiket="Ağırlık" aria-label={`${ad}: ağırlık`} secenekler={Array.from({ length: 10 }, (_, i) => ({ deger: String(i + 1), baslik: String(i + 1) }))}
                         value={String(q.agirlik ?? 1)} onChange={(o) => soruYaz(bi, si, { agirlik: Number(o.target.value) })}
                       />
                     )}
