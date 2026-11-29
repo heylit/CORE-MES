@@ -37,7 +37,7 @@ export async function istegeLotlarlaGonder(db: Db, k: Kullanici, istekId: number
   for (const [i, p] of g.parcalar.entries()) {
     const notlar = [p.okutuldu ? null : OKUTULMADI, i === g.parcalar.length - 1 ? toplamFazla : null].filter((x) => x !== null);
     const c = await teslimGonder(db, k, {
-      malzemeId: istek.malzemeId, miktar: p.miktar, partiId: p.partiId, statuId: null, kaynak: { konumId: p.konumId }, hedef: { istasyonId: istek.istasyonId },
+      malzemeId: istek.malzemeId, miktar: p.miktar, partiId: p.partiId, statuId: null, kaynak: { konumId: p.konumId }, hedef: { istasyonId: istek.istasyonId }, refakatPartisiId: p.refakatPartisiId ?? null,
       istekId, not: notlar.length === 0 ? null : notlar.join(' · '), kaynakKimligi: `${g.kaynakKimligi}:${String(i + 1)}`,
     }, i > 0 && !yineleme);
     teslimler.push(c.teslim);

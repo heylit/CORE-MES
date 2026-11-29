@@ -14,8 +14,9 @@ export function kartsizBilgisi(hata: unknown): KartsizBilgi | null {
   return k && typeof k.uretimEmriId === 'number' && typeof k.partiId === 'number' && typeof k.malzemeId === 'number' ? k : null;
 }
 
-export function KartaDonusturPenceresi({ bilgi, yukleniyor, gonder, vazgec }: {
-  bilgi: KartsizBilgi | null; yukleniyor: boolean; gonder: (refakatPartisiId: number, partiId: number) => void; vazgec: () => void;
+// lot: çağıran lotu adıyla biliyorsa (teslim penceresi birkaç kartsız lotu sırayla sorar) hangisi olduğu pencerede yazılır.
+export function KartaDonusturPenceresi({ bilgi, yukleniyor, gonder, vazgec, lot }: {
+  bilgi: KartsizBilgi | null; yukleniyor: boolean; gonder: (refakatPartisiId: number, partiId: number) => void; vazgec: () => void; lot?: string | null;
 }) {
   const basim = useDogrudanBasim('refakat-partisi');
   const { bildir } = useBildirim();
@@ -42,6 +43,7 @@ export function KartaDonusturPenceresi({ bilgi, yukleniyor, gonder, vazgec }: {
           <Dugme tur="birincil" simge="printer" onClick={() => { void donustur(); }} yukleniyor={aciliyor || yukleniyor}>Refakat kartına dönüştür</Dugme>
         </>
       )}>
+      {lot && <p><strong>{lot}</strong></p>}
       <p className="tc-stok-not">
         Lot etiketi depoda kalır; emre giden malzeme refakat kartıyla gider. Kart açılır, {basim.yazici !== null ? `${basim.yazici.yaziciAd} yazıcısına basılır` : 'Etiket Merkezi\'nde basılmayı bekler'} ve teslim kartla yapılır.
       </p>
