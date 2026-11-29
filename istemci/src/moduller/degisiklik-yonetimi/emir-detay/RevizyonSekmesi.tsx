@@ -153,7 +153,7 @@ function KalemKarti({ emir, kalem }: { emir: EmirCevabi; kalem: EmirKalemi }) {
                 return (
                   <tr key={t}>
                     <td>{OGE_TURU_ADLARI[t]}</td>
-                    <td className="dy-eski">{eskiMetni}</td>
+                    <td className="dy-eski" data-baslik="Yürürlükte">{eskiMetni}</td>
                     <td className="dy-yeni">
                       {duzenlenir ? (
                         <Secim
@@ -166,7 +166,7 @@ function KalemKarti({ emir, kalem }: { emir: EmirCevabi; kalem: EmirKalemi }) {
                 );
               })}
               {kalem.ogeler.filter((o) => !(SECILEN_TURLER as readonly OgeTuru[]).includes(o.tur)).map((o, i) => (
-                <tr key={`${o.tur}-${i}`}><td>{OGE_TURU_ADLARI[o.tur]}</td><td className="dy-eski">{etiket(o.eski) ?? '—'}</td><td className="dy-yeni">{etiket(o.yeni) ?? '—'}</td></tr>
+                <tr key={`${o.tur}-${i}`}><td>{OGE_TURU_ADLARI[o.tur]}</td><td className="dy-eski" data-baslik="Yürürlükte">{etiket(o.eski) ?? '—'}</td><td className="dy-yeni">{etiket(o.yeni) ?? '—'}</td></tr>
               ))}
             </tbody>
           </table>
