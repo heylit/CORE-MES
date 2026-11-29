@@ -6,6 +6,7 @@ import { MemoryRouter } from 'react-router-dom';
 import type { GirdilerCevabi, Toplanti, ToplantiListesiCevabi } from '#paylasilan/sozlesme/toplantilar.ts';
 import { BildirimSaglayici } from '../../ortak/arayuz/index.ts';
 import { ToplantiGorunumu } from './ToplantiAyrinti.tsx';
+import { ToplantiFormu } from './ToplantiFormu.tsx';
 import { Toplantilar } from './Toplantilar.tsx';
 import { anOlustur, zamanMetni } from './gosterim.ts';
 import { rotalar } from './rotalar.tsx';
@@ -177,5 +178,42 @@ describe('Şablonlu toplantı (3842 a)', () => {
     expect(screen.queryByRole('button', { name: /^Not$/ })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Notu değiştir' })).toBeNull();
     expect(screen.getAllByRole('button', { name: /Karar/ }).length).toBeGreaterThan(0);
+  });
+  it('şablon seçilince tür, bitiş, boş başlık ve gündem dolar; gövdede şablon gider', async () => {
+    const gonderilen: unknown[] = [];
+    vi.stubGlobal('fetch', vi.fn(async (_adres: string, init?: RequestInit) => {
+      if (init?.method === 'POST') gonderilen.push(JSON.parse(String(init.body)));
+      return json(200, sablonlu());
+    }));
+    ac(<ToplantiFormu toplanti={null} eposta={false} kapat={() => {}} kaydedildi={() => {}} />);
+    fireEvent.change(screen.getByLabelText(/^Tür/), { target: { value: 'kalite' } });
+    fireEvent.change(screen.getByLabelText(/^Başlangıç/), { target: { value: '10:00' } });
+    fireEvent.change(screen.getByLabelText(/^Şablon/), { target: { value: 'uretim-gg' } });
+    expect((screen.getByLabelText(/^Tür/) as HTMLSelectElement).value).toBe('uretim');
+    expect((screen.getByLabelText(/^Bitiş/) as HTMLInputElement).value).toBe('10:15');
+    expect((screen.getByLabelText(/^Başlık/) as HTMLInputElement).value).toBe('Günlük Üretim Gözden Geçirme');
+    fireEvent.click(screen.getByRole('button', { name: 'Kaydet ve davet et' }));
+    await waitFor(() => expect(gonderilen).toHaveLength(1));
+    expect(gonderilen[0]).toMatchObject({ sablon: 'uretim-gg', tur: 'uretim', baslik: 'Günlük Üretim Gözden Geçirme', gundem: ['Güvenlik', 'Kalite', 'Teslim', 'Verim', 'İnsan'] });
+  });
+
+  it('şablon dolu başlığı ve gündemi ezmez', () => {
+    sunucu([]);
+    ac(<ToplantiFormu toplanti={null} eposta={false} kapat={() => {}} kaydedildi={() => {}} />);
+    fireEvent.change(screen.getByLabelText(/^Başlık/), { target: { value: 'ORN-Sabah toplantısı' } });
+    fireEvent.change(screen.getByLabelText(/^Şablon/), { target: { value: 'uretim-gg' } });
+    expect((screen.getByLabelText(/^Başlık/) as HTMLInputElement).value).toBe('ORN-Sabah toplantısı');
+  });
+
+  it('iptal toplantıda tutanak düğmeleri ve kapatma yoktur', () => {
+    sunucu([]);
+    // Notun değiştirilebilirliği sunucudan gelir (notDegistirirMi, iptalde false).
+    ac(<ToplantiGorunumu t={sablonlu({ durum: 'iptal', iptalNedeni: 'ORN-vardiya değişti', notlar: [{ ...sablonlu().notlar[0]!, degistirebilir: false }] })} eposta={false} />);
+    expect(screen.queryByRole('button', { name: /^Not$/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Karar$/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Aksiyon$/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Tutanağı kapat/ })).toBeNull();
+    expect(screen.queryByRole('group', { name: 'ORN-Şef katılım' })).toBeNull();
+    expect(screen.getByText('İptal nedeni: ORN-vardiya değişti')).toBeTruthy();
   });
 });
