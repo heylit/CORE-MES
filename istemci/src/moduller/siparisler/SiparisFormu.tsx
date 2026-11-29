@@ -3,16 +3,18 @@ import { EMIR_TURU_ADLARI, type EMIR_TURLERI } from '#paylasilan/sozlesme/emir-t
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useParams } from 'react-router-dom';
 import type { KarsilamaYolu, SiparisAyrintisi, SiparisEkleGovdesi, SiparisGuncelleGovdesi, SiparisRevizyonGovdesi } from '#paylasilan/sozlesme/siparisler.ts';
-import { CokSatir, Dugme, DurumKutusu, Girdi, Kart, KilitliDeger, Rozet, Secim, YETKI_ADI, useBildirim, useLogoRozetleri } from '../../ortak/arayuz/index.ts';
+import { CokSatir, Dugme, DurumKutusu, Girdi, KilitliDeger, Rozet, Secim, YETKI_ADI, useBildirim, useLogoRozetleri } from '../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { FirmaKoduSecimi, kayitliKodIpucu, useFirmaKodlari } from '../../ortak/veri/firma-kodlari.tsx';
 import { useForm, type AlanHatalari } from '../../ortak/veri/form.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import type { SecilenFirma } from './FirmaSecici.tsx';
-import { BAGLI_METNI, BAGLI_ROZETI, BELIRSIZ_SAYI, KARSILAMA_YOLU_ADLARI, belirsizSayi, bosYap, bugun, girdiMetni, gunEkle, gunSayisi, paraBirimiSecenekleri, sayiGirdisi, sifirFiyat } from './gorunum.ts';
+import { BAGLI_METNI, BAGLI_ROZETI, BELIRSIZ_SAYI, KARSILAMA_YOLU_ADLARI, belirsizSayi, bosYap, bugun, girdiMetni, gunEkle, gunSayisi, paraBirimiSecenekleri, paraMetni, sayiGirdisi, sifirFiyat } from './gorunum.ts';
 import { KartArama } from './KartArama.tsx';
 import { secilenKartMetni, type SecilenKart } from './MalzemeSecici.tsx';
 import { MusteriArama } from './MusteriArama.tsx';
+import { eksikListesi, kalemTutari, siparisOzeti } from './siparis-ozeti.ts';
+import { SiparisFormuOzeti, SiparisKagidi, useBasim } from './SiparisFormuOzeti.tsx';
 import { SayfaBasligi } from './SayfaBasligi.tsx';
 import { eskiyseYenile, useFiyatGorur, useKorumaliGonderim } from './yazma.ts';
 import './siparisler.css';
@@ -188,6 +190,11 @@ function govdeKur(d: Degerler, ticariSartGorur: boolean) {
 const eskiRevizyonda = (k: SecilenKart | null): boolean => k?.revizyon?.yururlukte === false;
 const etiketli = (kod: string | null, etiket: string | null | undefined) => `${kod ?? ''}${etiket ? ` (${etiket})` : ''}`.trim();
 
+const ALAN_ADLARI: Record<string, string> = {
+  firma: 'Müşteri', siparisTarihi: 'Sipariş tarihi', termin: 'Termin', paraBirimi: 'Para birimi', kdvOrani: 'KDV oranı',
+  cezaOraniGun: 'Gecikme cezası', cezaTavaniOrani: 'Ceza tavanı', odemeVadesiGun: 'Ödeme vadesi', gerekce: 'Değişiklik nedeni',
+};
+
 interface FormOzellikleri {
   // null: yeni sipariş; dolu: taslak düzenleme ya da (yeniSurum) onaylı siparişin yeni sürümü.
   siparis: SiparisAyrintisi | null;
@@ -245,9 +252,13 @@ function Form({ siparis, yeniSurum = false }: FormOzellikleri) {
   };
   const tarihYaz = (termin: string) => form.degistir({ termin, terminGun: String(gunSayisi(d.siparisTarihi, termin) ?? '') });
   const siparisTarihiYaz = (siparisTarihi: string) => form.degistir({ siparisTarihi, terminGun: String(gunSayisi(siparisTarihi, d.termin) ?? '') });
+  const ozet = siparisOzeti(d.satirlar, d.kdvOrani);
+  const eksikler = eksikListesi(dogrula(yeniSurum)(d), (alan) => ALAN_ADLARI[alan] ?? null);
+  const pb = d.paraBirimi.trim().toUpperCase();
+  const yazdir = useBasim(siparis === null ? 'Satis-siparisi-taslak' : siparis.no);
 
   return (
-    <section className="tc-sp">
+    <section className="tc-sp tc-spf">
       <SayfaBasligi
         baslik={siparis === null ? 'Yeni satış siparişi' : yeniSurum ? `Yeni sürüm: ${siparis.no}` : `Düzenle: ${siparis.no}`}
         alt={siparis === null
@@ -261,7 +272,9 @@ function Form({ siparis, yeniSurum = false }: FormOzellikleri) {
           <p className="tc-sp-bildirim tc-sp-bildirim-uyari" role="status"><strong>Sipariş Logo'da</strong> Kaydedince Logo'daki kaydı elle güncellemeniz gerekir.</p>
         )}
         {form.genelHata !== null && <p className="tc-sp-hata" role="alert">{form.eskiSurum ? 'Kayıt başkası tarafından değişti, yeniden yükleyin.' : form.genelHata}</p>}
-        <Kart baslik="Sipariş bilgileri">
+        <div className="tc-spf-akis">
+        <section className="tc-spf-bolum" aria-labelledby="siparis-musteri">
+          <h2 id="siparis-musteri" className="tc-spf-baslik">Müşteri ve sipariş</h2>
           <div className="tc-sp-izgara">
             {yeniSurum
               ? <Girdi etiket="Müşteri" value={d.firma?.ad ?? ''} disabled readOnly />
@@ -275,6 +288,160 @@ function Form({ siparis, yeniSurum = false }: FormOzellikleri) {
             <Secim etiket="Para birimi" required={!yeniSurum} disabled={yeniSurum} secenekler={paraBirimiSecenekleri(d.paraBirimi)} {...form.alan('paraBirimi')} />
             <FirmaKoduSecimi deger={firmaKodu} degistir={firmaKoduYaz} kilitli={siparis !== null} {...(siparis === null ? {} : { ipucu: kayitliKodIpucu('Sipariş', siparis.no, siparis.firmaKodu) })} />
             <Girdi etiket="KDV oranı (%)" required inputMode="decimal" autoComplete="off" {...form.alan('kdvOrani')} />
+          </div>
+        </section>
+        <section className="tc-spf-bolum" aria-labelledby="siparis-kalemler">
+          <h2 id="siparis-kalemler" className="tc-spf-baslik">Kalemler <span className="tc-spf-soluk">{`${String(d.satirlar.length)} kalem`}</span></h2>
+          <div className="tc-spf-satir tc-spf-satir-baslik" data-fiyat={fiyatGorur ? '' : undefined} aria-hidden="true">
+            <span>#</span><span>Malzeme kartı</span><span>Miktar</span>{fiyatGorur && <span>Birim fiyat</span>}<span>Termin</span>{fiyatGorur && <span className="tc-spf-sag">Tutar</span>}<span />
+          </div>
+          <ol className="tc-spf-kalemler">
+            {d.satirlar.map((s, i) => {
+              const sabit = yeniSurum || s.kilitli;
+              const gerekceZorunlu = s.kart !== null && !d.satirlar.some((k) => k.kayitliKartNo === s.kart?.no);
+              const yalnizTermin = s.kilitli && !yeniSurum;
+              return (
+              <li key={s.anahtar} className="tc-spf-kalem" aria-label={`Kalem ${i + 1}`}>
+                <div className="tc-spf-satir" data-fiyat={fiyatGorur ? '' : undefined}>
+                  <span className="tc-spf-no">{i + 1}</span>
+                  <div className="tc-spf-kart">
+                    {sabit ? (
+                      <span className="tc-sp-secili">{s.kart === null ? 'Kart seçilmedi' : secilenKartMetni(s.kart)}</span>
+                    ) : (
+                      <KartArama
+                        etiket={`Kalem ${i + 1} malzeme kartı`}
+                        deger={s.kart}
+                        degistir={(kart, eski) => satirDegistir(i, {
+                          ...(uretilmezKart(kart) && s.karsilama === 'uret' ? { karsilama: 'stok', partiler: [] } : {}), kart, eskiOneri: eski ?? null,
+                        })}
+                        {...(form.hata(`satirlar.${i}.kart`) === undefined ? {} : { hata: form.hata(`satirlar.${i}.kart`) })}
+                      />
+                    )}
+                  </div>
+                  <div className="tc-spf-miktar">
+                    <Girdi
+                      etiket={`Kalem ${i + 1} miktar`}
+                      required
+                      inputMode="decimal"
+                      autoComplete="off"
+                      value={s.miktar}
+                      disabled={sabit}
+                      onChange={(o) => satirDegistir(i, { miktar: o.target.value })}
+                      {...(form.hata(`satirlar.${i}.miktar`) === undefined ? {} : { hata: form.hata(`satirlar.${i}.miktar`) })}
+                    />
+                    {/* Birim yeri boşken de ayrılır: kart seçilince alanlar kaymaz. */}
+                    <span className="tc-spf-birim">{s.kart?.birim ?? ''}</span>
+                  </div>
+                  {fiyatGorur && (
+                    <Girdi
+                      etiket={`Kalem ${i + 1} birim fiyat`}
+                      inputMode="decimal"
+                      autoComplete="off"
+                      {...(sifirFiyat(s.birimFiyat) ? { ipucu: 'Fiyat 0: kalem bedelsiz kaydedilir. Bedelsizse doğru; değilse fiyatı girin.' } : {})}
+                      value={s.birimFiyat}
+                      disabled={yalnizTermin}
+                      onChange={(o) => satirDegistir(i, { birimFiyat: o.target.value })}
+                      {...(form.hata(`satirlar.${i}.birimFiyat`) === undefined ? {} : { hata: form.hata(`satirlar.${i}.birimFiyat`) })}
+                    />
+                  )}
+                  <Girdi
+                    etiket={`Kalem ${i + 1} termin`}
+                    type="date"
+                    value={s.termin === '' ? d.termin : s.termin}
+                    onChange={(o) => satirDegistir(i, { termin: o.target.value === d.termin ? '' : o.target.value })}
+                    {...(form.hata(`satirlar.${i}.termin`) === undefined ? {} : { hata: form.hata(`satirlar.${i}.termin`) })}
+                  />
+                  {fiyatGorur && <span className="tc-spf-tutar" aria-label={`Kalem ${i + 1} tutar`}>{paraMetni(kalemTutari(s), pb)}</span>}
+                  <span className="tc-spf-sil">
+                    {d.satirlar.length > 1 && !sabit && (
+                      <Dugme simge="trash" aria-label={`Kalem ${i + 1} sil`} onClick={() => form.degistir({ satirlar: d.satirlar.filter((_, j) => j !== i) })} />
+                    )}
+                  </span>
+                </div>
+                <div className="tc-spf-alt">
+                  <Secim
+                    etiket={`Kalem ${i + 1} karşılama`}
+                    value={s.karsilama}
+                    disabled={sabit}
+                    secenekler={karsilamaSecenekleri(s.kart)}
+                    {...karsilamaIpucu(s.karsilama)}
+                    onChange={(o) => satirDegistir(i, { karsilama: o.target.value as KarsilamaYolu })}
+                  />
+                  <Girdi
+                    etiket={`Kalem ${i + 1} açıklama`}
+                    autoComplete="off"
+                    value={s.aciklama}
+                    disabled={yalnizTermin}
+                    onChange={(o) => satirDegistir(i, { aciklama: o.target.value })}
+                    {...(form.hata(`satirlar.${i}.aciklama`) === undefined ? {} : { hata: form.hata(`satirlar.${i}.aciklama`) })}
+                  />
+                  <div className="tc-spf-notlar">
+                    {s.termin === '' || s.termin === d.termin
+                      ? <Rozet ton="pasif" gorunum="cizgi">Sipariş termini</Rozet>
+                      : (
+                        <span className="tc-sp-kalem-elle">
+                          <Rozet ton="uyari" gorunum="cizgi">Elle</Rozet>
+                          <Dugme simge="route" onClick={() => satirDegistir(i, { termin: '' })}>Siparişe bağla</Dugme>
+                        </span>
+                      )}
+                    {s.kilitli && <Rozet ton="bilgi" gorunum="cizgi">{BAGLI_ROZETI[s.karsilama]}</Rozet>}
+                    {yalnizTermin && <span className="tc-sp-parti-bos">{BAGLI_METNI[s.karsilama]}</span>}
+                  </div>
+                  {s.karsilama === 'uret' && (
+                  <div className="tc-sp-kalem-cesit" aria-label={`Kalem ${i + 1} üretim çeşidi`}>
+                    <span className="tc-sp-parti-cipleri">
+                      {s.partiler.length === 0
+                        ? <Rozet ton="bilgi" gorunum="cizgi">{`${s.miktar === '' ? '' : `${s.miktar} `}Seri`}</Rozet>
+                        : s.partiler.map((p) => <Rozet key={p.anahtar} ton="bilgi" gorunum="cizgi">{`${p.adet} ${EMIR_TURU_ADLARI[p.emirTuru]}`}</Rozet>)}
+                    </span>
+                    {!sabit && (
+                      <span className="tc-sp-parti-bos">
+                        {s.partiler.length === 0 ? 'Onayda tek emir açılır; FAI, numune gibi partiler üretim emrinde bölünür.' : `Eski kayıt: partiler değişmeden kalır; yeni bölme üretim emrinde yapılır.${s.partiler.some((p) => p.rotaId !== null) ? ' Elle seçilmiş rota korunur.' : ''}`}
+                      </span>
+                    )}
+                    {!sabit && !yalnizTermin && s.partiler.length > 0 && (
+                      <span>
+                        <Dugme simge="trash" onClick={() => satirDegistir(i, { partiler: [] })}>Partileri kaldır</Dugme>
+                      </span>
+                    )}
+                    {form.hata(`satirlar.${i}.partiler`) !== undefined && <span className="tc-sp-hata" role="alert">{form.hata(`satirlar.${i}.partiler`)}</span>}
+                  </div>
+                  )}
+                  {!sabit && s.eskiOneri !== null && !eskiRevizyonda(s.kart) && (
+                    <p className="tc-sp-revizyon" role="status">
+                      <span>{`${etiketli(s.eskiOneri.kod, s.eskiOneri.revizyon?.etiket)} yürürlükte değil; yürürlükteki ${etiketli(s.kart?.kod ?? null, s.kart?.revizyon?.etiket)} seçildi.`}</span>
+                      <Dugme simge="back" onClick={() => satirDegistir(i, { kart: s.eskiOneri, eskiOneri: null })}>Eski revizyonu kullan</Dugme>
+                    </p>
+                  )}
+                  {eskiRevizyonda(s.kart) && (
+                    <div className="tc-sp-revizyon">
+                      <Rozet ton="uyari" gorunum="cizgi">{`${s.kart?.revizyon?.etiket ?? 'Revizyon'} yürürlükte değil`}</Rozet>
+                      <span className="tc-sp-ipucu">{`Yürürlükteki: ${etiketli(s.kart?.revizyon?.yururluktekiKodu ?? null, s.kart?.revizyon?.yururluktekiEtiketi)}`}</span>
+                      {!sabit && (
+                        <Girdi
+                          etiket={`Kalem ${i + 1} eski revizyon gerekçesi`}
+                          autoComplete="off"
+                          required={gerekceZorunlu}
+                          maxLength={300}
+                          placeholder="Örnek: Müşteri bu revizyonu istedi"
+                          value={s.eskiRevizyonGerekcesi}
+                          onChange={(o) => satirDegistir(i, { eskiRevizyonGerekcesi: o.target.value })}
+                          {...(form.hata(`satirlar.${i}.eskiRevizyonGerekcesi`) === undefined ? {} : { hata: form.hata(`satirlar.${i}.eskiRevizyonGerekcesi`) })}
+                        />
+                      )}
+                      {sabit && s.eskiRevizyonGerekcesi !== '' && <span className="tc-sp-ipucu">{`Gerekçe: ${s.eskiRevizyonGerekcesi}`}</span>}
+                    </div>
+                  )}
+                </div>
+              </li>
+              );
+            })}
+          </ol>
+          {!yeniSurum && <div><Dugme simge="plus" onClick={() => form.degistir({ satirlar: [...d.satirlar, bosSatir()] })}>Kalem ekle</Dugme></div>}
+        </section>
+        <section className="tc-spf-bolum" aria-labelledby="siparis-sozlesme">
+          <h2 id="siparis-sozlesme" className="tc-spf-baslik">Sözleşme ve ödeme <span className="tc-spf-soluk">boş bırakılabilir</span></h2>
+          <div className="tc-sp-izgara">
             {fiyatGorur ? (
               <>
                 <Girdi etiket="Gecikme cezası (%/gün)" inputMode="decimal" autoComplete="off" ipucu="Boş: sözleşmede ceza yok." {...form.alan('cezaOraniGun')} />
@@ -290,155 +457,39 @@ function Form({ siparis, yeniSurum = false }: FormOzellikleri) {
           </div>
           <Girdi etiket="Ödeme koşulu" autoComplete="off" placeholder="Örnek: 30 gün vadeli" {...form.alan('odemeKosulu')} />
           <CokSatir etiket="Açıklama" {...form.alan('aciklama')} />
-        </Kart>
+        </section>
 
-        <Kart baslik="Kalemler" {...(yeniSurum ? {} : { sag: <Dugme simge="plus" onClick={() => form.degistir({ satirlar: [...d.satirlar, bosSatir()] })}>Kalem ekle</Dugme> })}>
-          <ol className="tc-sp-kalemler">
-            {d.satirlar.map((s, i) => {
-              const sabit = yeniSurum || s.kilitli;
-              const gerekceZorunlu = s.kart !== null && !d.satirlar.some((k) => k.kayitliKartNo === s.kart?.no);
-              const yalnizTermin = s.kilitli && !yeniSurum;
-              return (
-              <li key={s.anahtar} className="tc-sp-kalem" aria-label={`Kalem ${i + 1}`}>
-                <div className="tc-sp-kalem-ust">
-                  <strong>{`Kalem ${i + 1}`}</strong>
-                  {s.kilitli && <Rozet ton="bilgi" gorunum="cizgi">{BAGLI_ROZETI[s.karsilama]}</Rozet>}
-                  {yalnizTermin && <span className="tc-sp-parti-bos">{BAGLI_METNI[s.karsilama]}</span>}
-                  {d.satirlar.length > 1 && !sabit && (
-                    <Dugme simge="trash" aria-label={`Kalem ${i + 1} sil`} onClick={() => form.degistir({ satirlar: d.satirlar.filter((_, j) => j !== i) })} />
-                  )}
-                </div>
-                {sabit ? (
-                  <span className="tc-sp-secili">{s.kart === null ? 'Kart seçilmedi' : secilenKartMetni(s.kart)}</span>
-                ) : (
-                  <KartArama
-                    etiket={`Kalem ${i + 1} malzeme kartı`}
-                    deger={s.kart}
-                    degistir={(kart, eski) => satirDegistir(i, {
-                      ...(uretilmezKart(kart) && s.karsilama === 'uret' ? { karsilama: 'stok', partiler: [] } : {}), kart, eskiOneri: eski ?? null,
-                    })}
-                    {...(form.hata(`satirlar.${i}.kart`) === undefined ? {} : { hata: form.hata(`satirlar.${i}.kart`) })}
-                  />
-                )}
-                {!sabit && s.eskiOneri !== null && !eskiRevizyonda(s.kart) && (
-                  <p className="tc-sp-revizyon" role="status">
-                    <span>{`${etiketli(s.eskiOneri.kod, s.eskiOneri.revizyon?.etiket)} yürürlükte değil; yürürlükteki ${etiketli(s.kart?.kod ?? null, s.kart?.revizyon?.etiket)} seçildi.`}</span>
-                    <Dugme simge="back" onClick={() => satirDegistir(i, { kart: s.eskiOneri, eskiOneri: null })}>Eski revizyonu kullan</Dugme>
-                  </p>
-                )}
-                {eskiRevizyonda(s.kart) && (
-                  <div className="tc-sp-revizyon">
-                    <Rozet ton="uyari" gorunum="cizgi">{`${s.kart?.revizyon?.etiket ?? 'Revizyon'} yürürlükte değil`}</Rozet>
-                    <span className="tc-sp-ipucu">{`Yürürlükteki: ${etiketli(s.kart?.revizyon?.yururluktekiKodu ?? null, s.kart?.revizyon?.yururluktekiEtiketi)}`}</span>
-                    {!sabit && (
-                      <Girdi
-                        etiket={`Kalem ${i + 1} eski revizyon gerekçesi`}
-                        autoComplete="off"
-                        required={gerekceZorunlu}
-                        maxLength={300}
-                        placeholder="Örnek: Müşteri bu revizyonu istedi"
-                        value={s.eskiRevizyonGerekcesi}
-                        onChange={(o) => satirDegistir(i, { eskiRevizyonGerekcesi: o.target.value })}
-                        {...(form.hata(`satirlar.${i}.eskiRevizyonGerekcesi`) === undefined ? {} : { hata: form.hata(`satirlar.${i}.eskiRevizyonGerekcesi`) })}
-                      />
-                    )}
-                    {sabit && s.eskiRevizyonGerekcesi !== '' && <span className="tc-sp-ipucu">{`Gerekçe: ${s.eskiRevizyonGerekcesi}`}</span>}
-                  </div>
-                )}
-                <div className="tc-sp-izgara">
-                  <Girdi
-                    etiket={`Kalem ${i + 1} miktar`}
-                    required
-                    inputMode="decimal"
-                    autoComplete="off"
-                    value={s.miktar}
-                    disabled={sabit}
-                    onChange={(o) => satirDegistir(i, { miktar: o.target.value })}
-                    {...(form.hata(`satirlar.${i}.miktar`) === undefined ? {} : { hata: form.hata(`satirlar.${i}.miktar`) })}
-                  />
-                  {fiyatGorur && (
-                    <Girdi
-                      etiket={`Kalem ${i + 1} birim fiyat`}
-                      inputMode="decimal"
-                      autoComplete="off"
-                      ipucu={sifirFiyat(s.birimFiyat) ? 'Fiyat 0: kalem bedelsiz kaydedilir. Bedelsizse doğru; değilse fiyatı girin.' : 'Boşsa fiyat sonra girilir; fiyatsız sipariş onaylanmaz.'}
-                      value={s.birimFiyat}
-                      disabled={yalnizTermin}
-                      onChange={(o) => satirDegistir(i, { birimFiyat: o.target.value })}
-                      {...(form.hata(`satirlar.${i}.birimFiyat`) === undefined ? {} : { hata: form.hata(`satirlar.${i}.birimFiyat`) })}
-                    />
-                  )}
-                  <div className="tc-sp-kalem-termin">
-                    <Girdi
-                      etiket={`Kalem ${i + 1} termin`}
-                      type="date"
-                      value={s.termin === '' ? d.termin : s.termin}
-                      onChange={(o) => satirDegistir(i, { termin: o.target.value === d.termin ? '' : o.target.value })}
-                      {...(form.hata(`satirlar.${i}.termin`) === undefined ? {} : { hata: form.hata(`satirlar.${i}.termin`) })}
-                    />
-                    {s.termin === '' || s.termin === d.termin
-                      ? <Rozet ton="pasif" gorunum="cizgi">Sipariş termini</Rozet>
-                      : (
-                        <span className="tc-sp-kalem-elle">
-                          <Rozet ton="uyari" gorunum="cizgi">Elle</Rozet>
-                          <Dugme simge="route" onClick={() => satirDegistir(i, { termin: '' })}>Siparişe bağla</Dugme>
-                        </span>
-                      )}
-                  </div>
-                </div>
-                <Secim
-                  etiket={`Kalem ${i + 1} karşılama`}
-                  value={s.karsilama}
-                  disabled={sabit}
-                  secenekler={karsilamaSecenekleri(s.kart)}
-                  {...karsilamaIpucu(s.karsilama)}
-                  onChange={(o) => satirDegistir(i, { karsilama: o.target.value as KarsilamaYolu })}
-                />
-                {s.karsilama === 'uret' && (
-                <div className="tc-sp-kalem-cesit" aria-label={`Kalem ${i + 1} üretim çeşidi`}>
-                  <span className="tc-sp-parti-cipleri">
-                    {s.partiler.length === 0
-                      ? <Rozet ton="bilgi" gorunum="cizgi">{`${s.miktar === '' ? '' : `${s.miktar} `}Seri`}</Rozet>
-                      : s.partiler.map((p) => <Rozet key={p.anahtar} ton="bilgi" gorunum="cizgi">{`${p.adet} ${EMIR_TURU_ADLARI[p.emirTuru]}`}</Rozet>)}
-                  </span>
-                  {!sabit && (
-                    <span className="tc-sp-parti-bos">
-                      {s.partiler.length === 0 ? 'Onayda tek emir açılır; FAI, numune gibi partiler üretim emrinde bölünür.' : `Eski kayıt: partiler değişmeden kalır; yeni bölme üretim emrinde yapılır.${s.partiler.some((p) => p.rotaId !== null) ? ' Elle seçilmiş rota korunur.' : ''}`}
-                    </span>
-                  )}
-                  {!sabit && !yalnizTermin && s.partiler.length > 0 && (
-                    <span>
-                      <Dugme simge="trash" onClick={() => satirDegistir(i, { partiler: [] })}>Partileri kaldır</Dugme>
-                    </span>
-                  )}
-                  {form.hata(`satirlar.${i}.partiler`) !== undefined && <span className="tc-sp-hata" role="alert">{form.hata(`satirlar.${i}.partiler`)}</span>}
-                </div>
-                )}
-                <Girdi
-                  etiket={`Kalem ${i + 1} açıklama`}
-                  autoComplete="off"
-                  value={s.aciklama}
-                  disabled={yalnizTermin}
-                  onChange={(o) => satirDegistir(i, { aciklama: o.target.value })}
-                  {...(form.hata(`satirlar.${i}.aciklama`) === undefined ? {} : { hata: form.hata(`satirlar.${i}.aciklama`) })}
-                />
-              </li>
-              );
-            })}
-          </ol>
-        </Kart>
 
         {yeniSurum && (
-          <Kart baslik="Değişiklik nedeni">
+          <section className="tc-spf-bolum" aria-labelledby="siparis-neden">
+            <h2 id="siparis-neden" className="tc-spf-baslik">Değişiklik nedeni</h2>
             <CokSatir etiket="Neden değişti" required placeholder="Örnek: Müşteri termini iki hafta öne aldı" ipucu="Sürüm geçmişinde kim ve ne zamanla birlikte görünür." {...form.alan('gerekce')} />
-          </Kart>
+          </section>
         )}
 
-        <div className="tc-sp-alt-cubuk">
-          <Dugme onClick={() => { void gezin(geri); }} disabled={form.gonderiliyor}>Vazgeç</Dugme>
-          <Dugme tur="birincil" type="submit" simge="check" yukleniyor={form.gonderiliyor}>{siparis === null ? 'Taslak aç' : yeniSurum ? 'Yeni sürümü kaydet' : 'Kaydet'}</Dugme>
+        <SiparisFormuOzeti
+          ozet={ozet}
+          paraBirimi={d.paraBirimi}
+          kdvOrani={d.kdvOrani}
+          fiyatGorur={fiyatGorur}
+          eksikler={eksikler}
+          kaydetMetni={siparis === null ? 'Taslak aç' : yeniSurum ? 'Yeni sürümü kaydet' : 'Kaydet'}
+          gonderiliyor={form.gonderiliyor}
+          vazgec={() => { void gezin(geri); }}
+          yazdir={yazdir}
+        />
         </div>
       </form>
+      <SiparisKagidi
+        veri={{
+          no: siparis?.no ?? null, firma: d.firma?.ad ?? null, musteriSiparisNo: d.musteriSiparisNo, siparisTarihi: d.siparisTarihi, termin: d.termin,
+          paraBirimi: d.paraBirimi, kdvOrani: d.kdvOrani, odemeKosulu: d.odemeKosulu, odemeVadesiGun: d.odemeVadesiGun, aciklama: d.aciklama, ozet, fiyatGorur,
+          kalemler: d.satirlar.map((s) => ({
+            kod: s.kart?.kod ?? null, ad: s.kart?.ad ?? 'Kart seçilmedi', miktar: s.miktar, birim: s.kart?.birim ?? null, birimFiyat: s.birimFiyat,
+            termin: s.termin === '' ? null : s.termin, aciklama: s.aciklama,
+          })),
+        }}
+      />
     </section>
   );
 }

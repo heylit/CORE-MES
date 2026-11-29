@@ -1,0 +1,66 @@
+/* 3903 (E Tek akış): kart, bölüm düğmesi ve aç/kapa yok; form tek yüzeyde yukarıdan aşağı akar, bölümler ince başlıkla ayrılır.
+   Kalem satır içinde yazılır (geniş ekranda tablo gibi, dar ekranda iki sütun); özet en altta. Yalnız tasarım değişkenleri. */
+.tc-spf-akis { display: grid; gap: var(--b-5); min-width: 0; padding: var(--b-5); background: var(--panel); border: var(--cizgi-ince) solid var(--edge); border-radius: var(--yari-2); }
+.tc-spf-bolum { display: grid; gap: var(--b-3); min-width: 0; }
+.tc-spf-bolum + .tc-spf-bolum { border-top: var(--cizgi-ince) solid var(--edge); padding-top: var(--b-4); }
+.tc-spf-baslik { display: flex; align-items: baseline; gap: var(--b-2); flex-wrap: wrap; margin: 0; font-size: var(--yazi-m); font-weight: 700; }
+.tc-spf-soluk { color: var(--muted); font-size: var(--yazi-xs); font-weight: 500; }
+.tc-spf-akis .tc-sp-izgara { margin-bottom: 0; }
+
+/* Kalem satırı: #, kart, miktar, birim fiyat, termin, tutar, sil. Fiyat görmeyende iki sütun düşer. Dar alanda iki sütun. */
+.tc-spf-kalemler { display: grid; gap: 0; margin: 0; padding: 0; list-style: none; min-width: 0; }
+.tc-spf-kalem { display: grid; gap: var(--b-2); min-width: 0; padding: var(--b-3) 0; border-bottom: var(--cizgi-ince) solid var(--edge); }
+.tc-spf-satir { display: grid; gap: var(--b-2) var(--b-3); align-items: start; min-width: 0; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+.tc-spf-satir > * { min-width: 0; }
+.tc-spf-no { display: none; }
+.tc-spf-kart { grid-column: 1 / -1; }
+.tc-spf-miktar { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: var(--b-2); }
+.tc-spf-birim { color: var(--muted); font-size: var(--yazi-s); min-width: var(--b-6); min-height: var(--alan-boy); display: flex; align-items: center; }
+.tc-spf-tutar { font-weight: 600; font-variant-numeric: tabular-nums; align-self: center; white-space: nowrap; }
+.tc-spf-sil { display: flex; justify-content: flex-end; align-self: center; }
+.tc-spf-satir-baslik { display: none; }
+.tc-spf-alt { display: grid; gap: var(--b-2) var(--b-3); grid-template-columns: repeat(auto-fit, minmax(min(100%, calc(var(--b-6) * 7)), 1fr)); min-width: 0; }
+.tc-spf-alt > .tc-spf-notlar, .tc-spf-alt > .tc-sp-kalem-cesit, .tc-spf-alt > .tc-sp-revizyon { grid-column: 1 / -1; }
+.tc-spf-notlar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-2); min-width: 0; }
+.tc-spf-sag { text-align: end; }
+/* Dar ekranda termin tam satır; tutar ile sil aynı satırda. */
+.tc-spf-satir > .tc-alan:has(input[type="date"]) { grid-column: 1 / -1; }
+
+/* Satır içi tablo düzeni yalnız geniş alanda: 768'de menü yanında sütunlar daralıp miktar ve tarih okunmuyordu. */
+@media (min-width: 1100px) {
+  /* Başlık ve satır aynı sütunları kullanır: sil sütunu sabit, tutar en büyük tutarı tek satırda taşır. */
+  .tc-spf-satir { grid-template-columns: var(--b-5) minmax(0, 3fr) minmax(0, 1.4fr) minmax(0, 1.4fr) var(--dugme-boy); align-items: start; }
+  .tc-spf-satir[data-fiyat] { grid-template-columns: var(--b-5) minmax(0, 3fr) minmax(0, 1.4fr) minmax(0, 1.2fr) minmax(0, 1.4fr) calc(var(--b-6) * 5.5) var(--dugme-boy); }
+  .tc-spf-no, .tc-spf-tutar { min-height: var(--alan-boy); display: flex; align-items: center; }
+  .tc-spf-no { color: var(--muted); font-variant-numeric: tabular-nums; }
+  .tc-spf-kart { grid-column: auto; }
+  .tc-spf-satir > .tc-alan:has(input[type="date"]) { grid-column: auto; }
+  .tc-spf-tutar { justify-content: flex-end; align-self: start; }
+  .tc-spf-sil { align-self: start; }
+  /* Simgeli düğme sütun genişliğini aşmasın; aşınca tutarın üstüne biner. */
+  .tc-spf-sil .tc-dugme { inline-size: var(--dugme-boy); min-inline-size: 0; padding-inline: 0; justify-content: center; }
+  .tc-spf-satir-baslik { display: grid; color: var(--muted); font-size: var(--yazi-xs); font-weight: 600; padding-bottom: var(--b-1); border-bottom: var(--cizgi-ince) solid var(--edge); }
+  /* Satırda sütun başlığı etiketin yerini tutar; etiket ekran okuyucu için kalır. */
+  .tc-spf-satir:not(.tc-spf-satir-baslik) .tc-alan-etiket { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .tc-spf-alt { padding-inline-start: calc(var(--b-5) + var(--b-3)); }
+}
+
+.tc-spf-ozet-bolum { border-top-width: calc(var(--cizgi-ince) * 2); border-top-color: var(--ink); }
+.tc-spf-ozet { display: grid; gap: var(--b-3); min-width: 0; }
+.tc-spf-tutarlar { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, calc(var(--b-6) * 5)), 1fr)); gap: var(--b-3); margin: 0; }
+.tc-spf-tutarlar > div { display: grid; gap: var(--b-1); min-width: 0; }
+.tc-spf-tutarlar dt { color: var(--muted); font-size: var(--yazi-xs); }
+.tc-spf-tutarlar dd { margin: 0; font-variant-numeric: tabular-nums; font-weight: 600; }
+.tc-spf-tutarlar .tc-spf-genel dd { font-size: var(--yazi-l); font-weight: 700; }
+.tc-spf-tamam { margin: 0; color: var(--done); font-weight: 600; }
+.tc-spf-eksik { display: grid; gap: var(--b-1); color: var(--stop); }
+.tc-spf-eksik ul { margin: 0; padding-inline-start: var(--b-5); }
+
+@media (min-width: 768px) {
+  .tc-spf .tc-sp-termin { grid-column: span 2; }
+}
+@media (max-width: 599px) {
+  .tc-spf-akis { padding: var(--b-3); }
+  /* Dar ekranda ve büyük yazıda termin günü ile tarihi alt alta: yan yana iken tarih kutusu kart kenarını aşıyordu. */
+  .tc-spf .tc-sp-termin { grid-template-columns: minmax(0, 1fr); }
+}
