@@ -35,6 +35,10 @@
   .tc-mk-dar-gizli {
     position: absolute; inline-size: var(--cizgi-ince); block-size: var(--cizgi-ince); overflow: hidden; clip-path: inset(50%); white-space: nowrap;
   }
+  .tc-mk-araclar > :is(.tc-mk-sutunlar > summary, .tc-dugme), .tc-mk-aktarma .tc-menu-dugme {
+    inline-size: var(--dokunma); min-inline-size: var(--dokunma); padding-inline: 0; justify-content: center; gap: 0;
+  }
+  .tc-mk-araclar > .tc-mk-sutunlar > summary { display: inline-flex; }
   .tc-mk-grupla { flex: 1 1 0; min-width: 0; }
   .tc-mk-grupla > select { min-width: 0; inline-size: 100%; }
 }

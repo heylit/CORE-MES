@@ -79,6 +79,10 @@ test('başlık menüsü sütunu sağa sabitler (dar ekranda öğe pasif); süzge
     // Dar ekranda sağa sabit hücre yapışmaz: öğe pasif ve nedenli.
     await expect(sag).toHaveAttribute('aria-disabled', 'true');
     await page.keyboard.press('Escape');
+    // İlk sütun da dar ekranda sağa alınamaz (3927).
+    await page.getByRole('button', { name: 'Malzeme sütunu' }).click();
+    await expect(page.getByRole('menuitem', { name: 'Sağa sabitle' })).toHaveAttribute('aria-disabled', 'true');
+    await page.keyboard.press('Escape');
   } else {
     await sag.click();
     await expect(page.locator(baslik('Onay'))).toHaveClass(/tc-tablo-sabit-sag/);
