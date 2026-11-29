@@ -20,7 +20,8 @@ export { Kabuk } from './Kabuk.tsx';
 export { PinPenceresi } from './PinPenceresi.tsx';
 export { Karsilama } from './Karsilama.tsx';
 export { AcilisGosterisi, AcilisOnizleme } from './Acilis.tsx';
-export { Tablo, tabloCsvSatirlari, type Sutun, type TabloAraci, type TabloGrupSecenegi, type TabloSuzgeci } from './Tablo.tsx';
+export { csvHucresi, Tablo, tabloCsvSatirlari, type Sutun, type TabloAraci, type TabloGrupSecenegi, type TabloSuzgeci } from './Tablo.tsx';
+export { sutunSuzgeciUygula, type TabloIzgarasi } from './tablo-izgara.tsx';
 export { SayfaBasligi, type BirincilEylem, type GeriBaglantisi } from './SayfaBasligi.tsx';
 export { Yenile, gecenMetni, type YenilenenSorgu } from './Yenile.tsx';
 export { Sayfalama, type SayfalamaOzellikleri } from './Sayfalama.tsx';
@@ -34,6 +35,7 @@ export { useOkutmaGecmisi, okutmaSesi, type OkutmaGecmisi, type OkutmaKaydi, typ
 export { KOMUT_YOK, TUS_ARASI_MS, useOkuyucuKomutu, type KomutIsleyici, type KomutSonucu } from './okuyucu-komutu.ts';
 export { ParolaPenceresi } from './ParolaPenceresi.tsx';
 export { Menu, type MenuOgesi } from './Menu.tsx';
+export { GorunumSekmeleri } from './GorunumSekmeleri.tsx';
 export { OnayPenceresi } from './OnayPenceresi.tsx';
 export { Sekmeler, type Sekme } from './Sekmeler.tsx';
 export {

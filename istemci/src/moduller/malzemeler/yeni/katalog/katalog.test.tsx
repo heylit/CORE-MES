@@ -4,6 +4,7 @@ import type { Kullanici } from '#paylasilan/kullanici.ts';
 import { YENI_EKRAN_ISLEMI } from '../../../../ortak/rota/yeni-ekran.tsx';
 import { ORNEK_AYAR, ORNEK_KARTLAR, ornekKayit } from '../ornek-veri.ts';
 import { OKUYAN, YAZAN, YONETICI, json, sunucuKur, yeniEkranAc, type Yanit } from '../test-ortak.tsx';
+import { tabloTercihleriniSifirla } from '../../../../ortak/veri/tablo-tercihi.ts';
 
 // Çizim merkezinin parçaları kendi testlerinde sınanır; burada hangi kart no'larıyla ve nerede çağrıldıkları ölçülür.
 const resimIstekleri = vi.hoisted(() => [] as number[][]);
@@ -61,6 +62,11 @@ function menudekiler(): string[] {
 }
 function menudenSec(ad: string) {
   fireEvent.click(screen.getByRole('button', { name: /diğer işlemler$/ }));
+  fireEvent.click(screen.getByRole('menuitem', { name: ad }));
+}
+// 3881: Excel, CSV ve JSON tek "Dışa aktar" menüsündedir.
+function disaAktar(ad: string) {
+  fireEvent.click(screen.getByRole('button', { name: 'Dışa aktar' }));
   fireEvent.click(screen.getByRole('menuitem', { name: ad }));
 }
 
@@ -147,12 +153,12 @@ describe('M2 Katalog: liste ve arama', () => {
     kur(YONETICI);
     yeniEkranAc(KOK);
     await screen.findByText('HM-MET-C45-0001');
-    fireEvent.click(screen.getByRole('button', { name: 'CSV dışa aktar' }));
+    disaAktar('CSV dışa aktar');
     const csv = await metni(indirilen[0]!);
     expect(csv.split('\r\n')[0]).toMatch(/^﻿?Tür;Kod;Ad;Aile;Sınıf;Kalite;Standart/);
     expect(csv).toContain('HM-MET-C45-0001');
     expect(csv).not.toMatch(/Fiyat;|Para birimi/);
-    fireEvent.click(screen.getByRole('button', { name: 'JSON dışa aktar' }));
+    disaAktar('JSON dışa aktar');
     // Hammadde `kod`, öteki türler `stok_kodu` taşır (prototipin JSON biçimi).
     const j = JSON.parse(await metni(indirilen[1]!)) as { kod?: string; stok_kodu?: string; onay_durumu: string }[];
     expect(j.map((x) => x.kod ?? x.stok_kodu).sort()).toEqual(['HM-MET-C45-0001', 'SF-GEN-00001']);
@@ -164,7 +170,7 @@ describe('M2 Katalog: liste ve arama', () => {
     kur(YONETICI, kartlar(satir('m9', 1, eksik)));
     yeniEkranAc(KOK);
     await screen.findByText('HM-EKSIK-1');
-    fireEvent.click(screen.getByRole('button', { name: 'CSV dışa aktar' }));
+    disaAktar('CSV dışa aktar');
     expect(await metni(indirilen[0]!)).toContain('HM-EKSIK-1');
     expect(await kartiAc('HM-EKSIK-1')).toBeTruthy();
   });
@@ -643,5 +649,68 @@ describe('3344 Katalog: Logo rozeti', () => {
     const d = await p.findByRole('button', { name: "CORE'dakini Logo'ya gönder" });
     expect((d as HTMLButtonElement).disabled).toBe(true);
     expect(p.getByText(/Logo bağlantısı" kapalı/)).toBeTruthy();
+  });
+});
+
+describe('3881 b: katalog veri ızgarası', () => {
+  beforeEach(() => { localStorage.clear(); tabloTercihleriniSifirla(); });
+  const liste = () => kartlar(
+    satir('m1', 1, ornekKayit('m1', 'HM-IZG-00001', 'Birinci çubuk')),
+    satir('m2', 2, onayda('m2', 'HM-IZG-00002', 3)),
+    satir('m3', 3, { ...ornekKayit('m3', 'HM-IZG-00003', 'Plastik çubuk'), fam: 'plastik' }),
+  );
+  const tablo = () => screen.getByRole('table', { name: 'Malzeme kataloğu' });
+  const kodlar = () => ['HM-IZG-00001', 'HM-IZG-00002', 'HM-IZG-00003'].filter((k) => within(tablo()).queryByText(k) !== null);
+
+  test('süzgeç satırı sütun metniyle bütün listeyi süzer; kapatınca süzgeç kalkar', async () => {
+    kur(OKUYAN, liste());
+    yeniEkranAc(KOK);
+    await screen.findByText('HM-IZG-00001');
+    fireEvent.click(screen.getByRole('button', { name: 'Süzgeç satırı' }));
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Aile süzgeci' }), { target: { value: 'plast' } });
+    expect(kodlar()).toEqual(['HM-IZG-00003']);
+    expect(screen.queryByRole('searchbox', { name: 'Logo süzgeci' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Süzgeç satırı' }));
+    expect(screen.queryByRole('searchbox', { name: 'Aile süzgeci' })).toBeNull();
+    expect(kodlar()).toHaveLength(3);
+  });
+
+  test('hazır "Onay bekleyen" görünümü onaydaki kartları, "Tümü" hepsini gösterir; kayıtlı görünüm süzgeci geri kurar', async () => {
+    kur(OKUYAN, liste());
+    yeniEkranAc(KOK);
+    await screen.findByText('HM-IZG-00001');
+    const gorunumler = screen.getByRole('group', { name: 'Kayıtlı görünümler' });
+    fireEvent.click(within(gorunumler).getByRole('button', { name: 'Onay bekleyen' }));
+    expect(kodlar()).toEqual(['HM-IZG-00002']);
+    fireEvent.click(within(gorunumler).getByRole('button', { name: 'Tümü' }));
+    expect(kodlar()).toHaveLength(3);
+    fireEvent.click(screen.getByRole('button', { name: 'Süzgeç satırı' }));
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Aile süzgeci' }), { target: { value: 'plast' } });
+    fireEvent.click(within(gorunumler).getByRole('button', { name: 'Görünümü kaydet' }));
+    fireEvent.change(screen.getByRole('textbox', { name: 'Görünüm adı' }), { target: { value: 'Plastikler' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Kaydet' }));
+    fireEvent.click(within(gorunumler).getByRole('button', { name: 'Tümü' }));
+    expect(kodlar()).toHaveLength(3);
+    fireEvent.click(within(gorunumler).getByRole('button', { name: 'Plastikler' }));
+    expect(kodlar()).toEqual(['HM-IZG-00003']);
+    expect((screen.getByRole('searchbox', { name: 'Aile süzgeci' }) as HTMLInputElement).value).toBe('plast');
+  });
+
+  test('başlık menüsünden gruplama değişir ve sütun gizlenir; "Sütun düzenini sıfırla" geri getirir', async () => {
+    kur(OKUYAN, liste());
+    yeniEkranAc(KOK);
+    await screen.findByText('HM-IZG-00001');
+    fireEvent.click(screen.getByRole('button', { name: 'Tür sütunu' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Yalnız türe göre grupla' }));
+    expect(localStorage.getItem('tmi-malzemeler-katalog-gruplama')).toBe('"tur"');
+    fireEvent.click(screen.getByRole('button', { name: 'Form · ölçü sütunu' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Sütunu gizle' }));
+    expect(within(tablo()).queryByRole('columnheader', { name: 'Form · ölçü' })).toBeNull();
+    const pencere = screen.getByText('Sütunlar').closest('details') as HTMLDetailsElement;
+    pencere.open = true;
+    fireEvent(pencere, new Event('toggle'));
+    fireEvent.click(screen.getByRole('button', { name: 'Sütun düzenini sıfırla' }));
+    expect(within(tablo()).getByRole('columnheader', { name: 'Form · ölçü' })).toBeTruthy();
+    expect(within(tablo()).queryByRole('columnheader', { name: 'Güncelleme' })).toBeNull();
   });
 });

@@ -1,0 +1,28 @@
+/* 3881: kayıtlı görünümler listenin üstünde sekme çizgisi gibi durur; seçili olanın altı vurgu çizgilidir. Telefonda tek satırda yana kayar. */
+.tc-gorunumler { display: flex; flex-direction: column; gap: var(--b-2); min-inline-size: 0; }
+.tc-gorunumler-liste {
+  display: flex; align-items: stretch; gap: var(--b-1); overflow-x: auto; scrollbar-width: none; overscroll-behavior-x: contain;
+  border-block-end: var(--cizgi-ince) solid var(--edge2);
+}
+.tc-gorunum {
+  display: inline-flex; align-items: center; gap: var(--b-1); flex: none; min-block-size: var(--dugme-boy); padding: 0 var(--b-3);
+  font: inherit; font-size: var(--yazi-s); font-weight: 600; color: var(--muted); white-space: nowrap;
+  background: none; border: 0; border-block-end: var(--cizgi-kalin) solid transparent; cursor: pointer;
+}
+.tc-gorunum:hover { color: var(--ink); }
+.tc-gorunum[aria-pressed="true"] { color: var(--ink); border-block-end-color: var(--hazard); }
+.tc-gorunum:focus-visible, .tc-gorunum-sil:focus-visible { outline: var(--cizgi) solid var(--hazard-ink); outline-offset: calc(var(--cizgi) * -1); }
+.tc-gorunum-ekle { color: var(--hazard-ink); }
+.tc-gorunum-kayitli { display: inline-flex; align-items: stretch; flex: none; }
+.tc-gorunum-kayitli .tc-gorunum { padding-inline-end: var(--b-1); }
+.tc-gorunum-sil {
+  display: inline-flex; align-items: center; justify-content: center; min-inline-size: var(--dugme-boy); padding: 0;
+  color: var(--muted); background: none; border: 0; cursor: pointer;
+}
+.tc-gorunum-sil:hover { color: var(--ink); }
+.tc-gorunum-form { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-2); }
+.tc-gorunum-form .tc-alan-kutu { inline-size: auto; flex: 1 1 calc(var(--menu-sabit) * 1.2); max-inline-size: var(--arama-genis); }
+.tc-gorunum-uyari { color: var(--hold); font-size: var(--yazi-s); }
+@media (max-width: 767px) {
+  .tc-gorunumler-liste { padding-inline-end: var(--b-6); mask-image: linear-gradient(to left, transparent, var(--ink) var(--b-6)); }
+}

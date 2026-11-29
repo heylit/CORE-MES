@@ -67,5 +67,78 @@ export function useGrupSecimi(tablo: string | null): [string | null, (secim: str
   return [deger, degistir];
 }
 
+// 3881: veri ızgarası düzeni (sütun sırası, genişlik, sabitleme), tabloya göre. Bozuk ya da eski biçimli değer yok sayılır.
+export type SutunSabiti = 'sol' | 'sag' | 'yok';
+export interface TabloDuzeni {
+  sira: readonly string[];
+  genislik: Readonly<Record<string, number>>;
+  sabit: Readonly<Record<string, SutunSabiti>>;
+}
+export const BOS_DUZEN: TabloDuzeni = { sira: [], genislik: {}, sabit: {} };
+const duzenAnahtari = (tablo: string): string => `tmi:tablo:duzen:${tablo}`;
+const duzenler = new Map<string, TabloDuzeni>();
+
+const nesneMi = (d: unknown): d is Record<string, unknown> => typeof d === 'object' && d !== null && !Array.isArray(d);
+
+export function duzenCoz(deger: string | null): TabloDuzeni {
+  if (!deger) return BOS_DUZEN;
+  const hazir = duzenler.get(deger);
+  if (hazir) return hazir;
+  let ham: unknown = null;
+  try { ham = JSON.parse(deger); } catch { /* bozuk değer */ }
+  if (!nesneMi(ham)) return BOS_DUZEN;
+  const sira = Array.isArray(ham.sira) ? ham.sira.filter((a): a is string => typeof a === 'string') : [];
+  const genislik: Record<string, number> = {};
+  if (nesneMi(ham.genislik)) {
+    for (const [a, g] of Object.entries(ham.genislik)) if (typeof g === 'number' && Number.isFinite(g) && g > 0) genislik[a] = Math.round(g);
+  }
+  const sabit: Record<string, SutunSabiti> = {};
+  if (nesneMi(ham.sabit)) {
+    for (const [a, y] of Object.entries(ham.sabit)) if (y === 'sol' || y === 'sag' || y === 'yok') sabit[a] = y;
+  }
+  const duzen = { sira, genislik, sabit };
+  duzenler.set(deger, duzen);
+  return duzen;
+}
+
+const duzenBos = (d: TabloDuzeni) => d.sira.length === 0 && Object.keys(d.genislik).length === 0 && Object.keys(d.sabit).length === 0;
+
+export function useTabloDuzeni(tablo: string | null): [TabloDuzeni, (duzen: TabloDuzeni | null) => void] {
+  const deger = useSyncExternalStore(abone, () => (tablo === null ? null : oku(duzenAnahtari(tablo))));
+  const duzen = duzenCoz(deger);
+  const degistir = useCallback((yeni: TabloDuzeni | null) => {
+    if (tablo !== null) yaz(duzenAnahtari(tablo), yeni === null || duzenBos(yeni) ? null : JSON.stringify(yeni));
+  }, [tablo]);
+  return [duzen, degistir];
+}
+
+// 3881: tabloya göre kayıtlı görünümler. Değer ekranındır (süzgeç, sıralama, düzen); burada yalnız ad ve JSON olarak saklanır.
+export interface KayitliGorunum { ad: string; deger: unknown }
+const gorunumAnahtari = (tablo: string): string => `tmi:tablo:gorunumler:${tablo}`;
+const gorunumListeleri = new Map<string, readonly KayitliGorunum[]>();
+const BOS_LISTE: readonly KayitliGorunum[] = [];
+
+function gorunumCoz(deger: string | null): readonly KayitliGorunum[] {
+  if (!deger) return BOS_LISTE;
+  const hazir = gorunumListeleri.get(deger);
+  if (hazir) return hazir;
+  let ham: unknown = null;
+  try { ham = JSON.parse(deger); } catch { /* bozuk değer */ }
+  const liste = Array.isArray(ham)
+    ? ham.filter((g): g is KayitliGorunum => nesneMi(g) && typeof g.ad === 'string' && g.ad.trim() !== '' && 'deger' in g)
+    : [];
+  gorunumListeleri.set(deger, liste);
+  return liste;
+}
+
+export function useKayitliGorunumler(tablo: string): [readonly KayitliGorunum[], (liste: readonly KayitliGorunum[]) => void] {
+  const deger = useSyncExternalStore(abone, () => oku(gorunumAnahtari(tablo)));
+  const liste = gorunumCoz(deger);
+  const degistir = useCallback((yeni: readonly KayitliGorunum[]) => {
+    yaz(gorunumAnahtari(tablo), yeni.length ? JSON.stringify(yeni) : null);
+  }, [tablo]);
+  return [liste, degistir];
+}
+
 // Testlerin birbirini etkilememesi için.
 export function tabloTercihleriniSifirla(): void { bellek.clear(); }

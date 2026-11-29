@@ -15,6 +15,8 @@ export type TalepIslemi = 'onayla' | 'reddet' | 'geri';
 
 const DURUM_TONU: Record<string, RozetTonu> = { taslak: 'pasif', onayda: 'uyari', aktif: 'tamam', pasif: 'pasif' };
 
+export const onayAdi = (x: KartKaydi, b: KuralBaglami): string => ONAY[K.onayDurum(x, b)].ad;
+
 export function OnayRozeti({ x, b }: { x: KartKaydi; b: KuralBaglami }) {
   const k = K.onayDurum(x, b);
   return <Rozet ton={DURUM_TONU[k] ?? 'bilgi'}>{ONAY[k].ad}</Rozet>;

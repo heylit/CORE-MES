@@ -2,7 +2,7 @@ import { useEffect, useId, useLayoutEffect, useRef, useState, type HTMLAttribute
 import type { SimgeAdi } from '../tasarim/simgeler.ts';
 import { csvIndir, type CsvDegeri } from '../veri/csv.ts';
 import { etkiAcik } from '../veri/etki.ts';
-import { useGizliSutunlar, useGrupSecimi, useYogunluk, type Yogunluk } from '../veri/tablo-tercihi.ts';
+import { useGizliSutunlar, useGrupSecimi, useTabloDuzeni, useYogunluk, type Yogunluk } from '../veri/tablo-tercihi.ts';
 import { sonrakiSiralama, type Siralama } from '../veri/liste-durumu.ts';
 import { Girdi } from './Alan.tsx';
 import { Dugme } from './Dugme.tsx';
@@ -10,6 +10,9 @@ import { DurumKutusu } from './DurumKutusu.tsx';
 import type { RozetTonu } from './Rozet.tsx';
 import { Sayfalama, type SayfalamaOzellikleri } from './Sayfalama.tsx';
 import { Simge } from './Simge.tsx';
+import {
+  BaslikMenusu, duzenGenislik, duzenSabit, GenislikTutamagi, izgaraSirasi, sutunTasi, useIzgaraOlcusu, useSutunSuruklemesi, type TabloIzgarasi,
+} from './tablo-izgara.tsx';
 import { useTelefon } from './telefon.ts';
 import './tablo.css';
 
@@ -40,6 +43,8 @@ export interface Sutun<S> {
   kartRozet?: boolean;
   // 3748: listedeki bütün satırlarda boşsa (null, undefined, '') sütun çizilmez; CSV'de kalır.
   bossaGizle?: boolean;
+  // 3881: ızgaranın sütun süzgeç satırında bu sütunun girdisi yoktur (metni sayfaya göre gelen sütun).
+  suzgecsiz?: boolean;
 }
 
 export interface TabloSuzgeci {
@@ -153,6 +158,8 @@ interface Ozellikler<S> {
   // 3797: verilince satırın solunda açma oku çıkar; açılan satırın altında tam genişlikte bu içerik durur (kalem alt tablosu gibi).
   // null dönen satırda ok yoktur. `satirSec` verilmemişse satıra basmak da açar ve kapatır.
   ayrinti?: (satir: S) => ReactNode;
+  // 3881: veri ızgarası (sütun genişliği, sırası, sabitleme, başlık menüsü, sütun süzgeç satırı); yalnız yana kayan tabloda etkilidir.
+  izgara?: TabloIzgarasi;
 }
 
 export interface TopluEylem<S> {
@@ -190,7 +197,7 @@ function kesIpucu<S>(s: Sutun<S>, satir: S, icerik: ReactNode): string | undefin
   return d === null || d === undefined || d === '' ? undefined : String(d);
 }
 
-function csvHucresi<S>(s: Sutun<S>, satir: S): CsvDegeri {
+export function csvHucresi<S>(s: Sutun<S>, satir: S): CsvDegeri {
   if (typeof s.csv === 'function') return s.csv(satir);
   const icerik = s.hucre(satir);
   return typeof icerik === 'string' || typeof icerik === 'number' ? icerik : null;
@@ -396,7 +403,7 @@ const bosDeger = (d: ReactNode) => d === null || d === undefined || d === '';
 
 export function Tablo<S>({
   etiket, sutunlar: tumSutunlar, satirlar, satirAnahtari, satirSec, bosMesaj, bosEylem, siralama = null, siralamaDegistir, sayfalama, mesgul = false, arac,
-  yukleniyor = false, satirEylemi, toplu, kip = 'uyarlanir', serit, grup: verilenGrup, ayrinti,
+  yukleniyor = false, satirEylemi, toplu, kip = 'uyarlanir', serit, grup: verilenGrup, ayrinti, izgara,
 }: Ozellikler<S>) {
   const [katli, katliYaz] = useState<ReadonlySet<string>>(() => new Set());
   const [gizliSutunlar, sutunGizle] = useGizliSutunlar(arac?.gorunum?.anahtar ?? null);
@@ -410,12 +417,19 @@ export function Tablo<S>({
     ? { yol: secilenGrup.yol, baslik: secilenGrup.grupBasligi ?? ((yol) => yol[yol.length - 1]) } : undefined);
   const [acikSatirlar, acikSatirlarYaz] = useState<ReadonlySet<string>>(() => new Set());
   // İlk sütun satırın kimliğidir: kullanıcı gizleyemez, boş olsa da çizilir.
-  const sutunlar = tumSutunlar.filter((s, i) => i === 0 || !(
+  const gorunenSutunlar = tumSutunlar.filter((s, i) => i === 0 || !(
     (arac?.gorunum && gizliSutunlar.has(s.anahtar)) || (s.bossaGizle && satirlar.length > 0 && satirlar.every((r) => bosDeger(s.hucre(r))))
   ));
   const telefon = useTelefon();
   const kayitKarti = kip === 'kayit' && telefon;
   const kaydir = kip === 'kaydir' || (kip === 'kayit' && !telefon);
+  const [duzen, duzenYaz] = useTabloDuzeni(izgara?.anahtar ?? null);
+  const izgaraEtkin = izgara !== undefined && kaydir;
+  const sutunlar = izgaraEtkin ? izgaraSirasi(gorunenSutunlar, duzen) : gorunenSutunlar;
+  // Taşıma sırası gizli sütunları da tutar: gizlenen sütun açılınca eski yerine döner.
+  const tamSira = izgaraSirasi(tumSutunlar.map((s) => ({ anahtar: s.anahtar })), { ...duzen, sabit: {} }).slice(1).map((s) => s.anahtar);
+  const sutunTasiyici = (tasinan: string, hedef: string) => { duzenYaz({ ...duzen, sira: sutunTasi(tamSira, tasinan, hedef) }); };
+  const surukleme = useSutunSuruklemesi(sutunTasiyici);
   const kartBasligi = sutunlar.find((s) => s.baslik !== '' && s.kartta !== false);
   const acikIsaretli = sutunlar.some((s) => s.kartta === true);
   const ilkUc = new Set(sutunlar.filter((s) => s.baslik !== '').slice(0, 3));
@@ -427,6 +441,7 @@ export function Tablo<S>({
   const kap = useRef<HTMLDivElement>(null);
   const [kart, kartYaz] = useState(false);
   const kaydirma = useSatirKaydirma(kart && satirEylemi !== undefined);
+  useIzgaraOlcusu(kap, izgaraEtkin && !kart, duzen, `${sutunlar.map((s) => s.anahtar).join(',')}|${String(izgara?.suzgec !== undefined)}|${yogunluk ?? ''}`, satirlar);
   const imzalar = useRef<Map<string, string | null> | null>(null);
   const topluAcik = toplu !== undefined && toplu.eylemler.length > 0 && etkiAcik('toplu-islem');
   const [secili, seciliYaz] = useState<ReadonlySet<string>>(() => new Set());
@@ -514,6 +529,30 @@ export function Tablo<S>({
     const y = yon(s);
     if (y) return <Simge ad={y === 'artan' ? 'up' : 'down'} boyut="k" />;
     return <span className="tc-tablo-sirasiz"><Simge ad="sort" boyut="k" /></span>;
+  };
+
+  const izgaraMenusu = (s: Sutun<S>, i: number) => {
+    if (!izgara) return null;
+    const komsu = (yon: -1 | 1) => {
+      const k = sutunlar[i + yon];
+      return k && k.anahtar !== tumSutunlar[0]?.anahtar && s.anahtar !== tumSutunlar[0]?.anahtar && k.sabit === s.sabit ? k : undefined;
+    };
+    const gizle = izgara.gizle ? () => { izgara.gizle?.(s.anahtar); }
+      : arac?.gorunum ? () => { sutunGizle(s.anahtar, true); } : undefined;
+    const grupMetni = izgara.grupla?.secenekler[s.anahtar];
+    return (
+      <BaslikMenusu
+        baslik={s.baslik} sutun={s.anahtar} ilk={s.anahtar === tumSutunlar[0]?.anahtar} sabit={s.sabit}
+        genislikli={duzen.genislik[s.anahtar] !== undefined} siralanir={siralanan.includes(s)}
+        siralama={siralama} siralamaDegistir={siralamaDegistir}
+        sola={komsu(-1) !== undefined} saga={komsu(1) !== undefined}
+        tasi={(yon) => { const k = komsu(yon); if (k) sutunTasiyici(s.anahtar, k.anahtar); }}
+        sabitle={(y) => { duzenYaz(duzenSabit(duzen, s.anahtar, y)); }}
+        sigdir={() => { duzenYaz(duzenGenislik(duzen, s.anahtar, null)); }}
+        gizle={gizle}
+        grupla={grupMetni !== undefined && izgara.grupla ? { metin: grupMetni, sec: () => { izgara.grupla?.sec(s.anahtar); } } : undefined}
+      />
+    );
   };
 
   const acilir = ayrinti !== undefined;
@@ -604,7 +643,7 @@ export function Tablo<S>({
                 const icerik = s.hucre(satir);
                 const sinif = [s.hizala === 'sag' && 'tc-tablo-sag', s.mono && 'mono', s.kirilmaz && 'tc-tablo-kirilmaz', s.kartTamSatir && 'tc-tablo-tam', kayitKarti && s === kartBasligi && 'tc-tablo-kart-baslik', sabitSinif(s)].filter(Boolean).join(' ');
                 return (
-                  <td key={s.anahtar} data-baslik={s.baslik} data-kart-gizli={kartGizli(s) ? '' : undefined} data-kart-rozet={kayitKarti && rozetMi(s) && s !== kartBasligi ? '' : undefined} className={sinif || undefined}>
+                  <td key={s.anahtar} data-sutun={s.anahtar} data-baslik={s.baslik} data-kart-gizli={kartGizli(s) ? '' : undefined} data-kart-rozet={kayitKarti && rozetMi(s) && s !== kartBasligi ? '' : undefined} className={sinif || undefined}>
                     {bosDeger(icerik) ? <BosHucre />
                       : kaydir && s.kes ? <span className="tc-tablo-kes" title={kesIpucu(s, satir, icerik)}>{icerik}</span> : icerik}
                   </td>
@@ -661,21 +700,55 @@ export function Tablo<S>({
                 </th>
               )}
               {acilir && <th scope="col" className="tc-tablo-ac"><span className="tc-gizli-etiket">Ayrıntı</span></th>}
-              {sutunlar.map((s) => {
+              {sutunlar.map((s, i) => {
                 const siralanir = siralanan.includes(s);
                 const y = yon(s);
+                const baslik = siralanir && !kart
+                  ? <button type="button" className="tc-tablo-sirala" onClick={() => sirala(s)}>{s.baslik}{ok(s)}</button>
+                  : s.baslik;
+                const ac = izgaraEtkin && !kart && s.baslik !== '';
                 return (
                   <th
-                    key={s.anahtar} scope="col" className={[s.hizala === 'sag' && 'tc-tablo-sag', sabitSinif(s)].filter(Boolean).join(' ') || undefined}
+                    key={s.anahtar} scope="col" data-sutun={s.anahtar}
+                    // Başlıktaki menü ve tutamak adları sütun adına karışmasın.
+                    aria-label={ac ? s.baslik : undefined}
+                    className={[s.hizala === 'sag' && 'tc-tablo-sag', sabitSinif(s)].filter(Boolean).join(' ') || undefined}
                     aria-sort={siralanir ? (y ? ARIA_SIRA[y] : 'none') : undefined}
+                    {...(ac ? surukleme(s.anahtar, s.anahtar !== tumSutunlar[0]?.anahtar && !s.sabit) : {})}
                   >
-                    {siralanir && !kart
-                      ? <button type="button" className="tc-tablo-sirala" onClick={() => sirala(s)}>{s.baslik}{ok(s)}</button>
-                      : s.baslik}
+                    {ac ? (
+                      <>
+                        <span className="tc-tablo-baslik-ic">
+                          {baslik}
+                          {izgaraMenusu(s, i)}
+                        </span>
+                        <GenislikTutamagi
+                          baslik={s.baslik} sutun={s.anahtar} genislik={duzen.genislik[s.anahtar]}
+                          degistir={(g) => { duzenYaz(duzenGenislik(duzen, s.anahtar, g)); }}
+                        />
+                      </>
+                    ) : baslik}
                   </th>
                 );
               })}
             </tr>
+            {izgaraEtkin && !kart && izgara.suzgec && (
+              <tr className="tc-tablo-suzgec">
+                {topluAcik && <th scope="col" className="tc-tablo-sec"><span className="tc-gizli-etiket">Süzgeç</span></th>}
+                {acilir && <th scope="col" className="tc-tablo-ac" />}
+                {sutunlar.map((s) => (
+                  <th key={s.anahtar} scope="col" data-sutun={s.anahtar} className={sabitSinif(s)}>
+                    {s.baslik !== '' && s.csv !== false && !s.suzgecsiz && (
+                      <input
+                        type="search" className="tc-tablo-suzgec-girdi" aria-label={`${s.baslik} süzgeci`} placeholder="Süz" size={1}
+                        value={izgara.suzgec?.degerler[s.anahtar] ?? ''}
+                        onChange={(o) => { izgara.suzgec?.degistir(s.anahtar, o.target.value); }}
+                      />
+                    )}
+                  </th>
+                ))}
+              </tr>
+            )}
           </thead>
           <tbody>
             {ogeler.map((o) => (o.tur === 'satir' ? satirCiz(o.satir) : grupCiz(o.yol, o.satirlar)))}
