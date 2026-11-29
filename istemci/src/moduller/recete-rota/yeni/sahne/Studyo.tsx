@@ -14,6 +14,7 @@ import { adimlariYenidenSirala, donguSuresi, hareketYaz, kaydedilecekler, kaymaE
 import { KOMUT_ORNEKLERI, kaymaSonucu, komutCoz, parcaAdlari, secimParcalari } from './komut.ts';
 import { anahtarlar as sahneAnahtarlari, studyoHataIletisi, useModelDosyasi, useSahneler, useUrunModelleri } from './veri.ts';
 import { ResimDuzenleyici } from './ResimDuzenleyici.tsx';
+import { VideoDuzenleyici } from './VideoDuzenleyici.tsx';
 import { medyaEkle, tuvalKaydet, tuvalResmi, videoDesteklenirMi } from './video.ts';
 import './sahne.css';
 
@@ -82,7 +83,7 @@ function StudyoGovdesi({
   const { bildir } = useBildirim();
   const [taslakAdimlari, taslakAdimlariYaz] = useState<AdimTaslagi[]>(() => ilkTalimatAdimlari.map(taslagaCevir));
   const [taslakSurum, taslakSurumYaz] = useState(ilkTaslakSurum);
-  const [sekme, sekmeYaz] = useState<'3b' | 'resim' | 'metin'>('3b');
+  const [sekme, sekmeYaz] = useState<'3b' | 'resim' | 'video' | 'metin'>('3b');
   const [kayitAni, kayitAniYaz] = useState<string | null>(null);
   const [metinUyari, metinUyariYaz] = useState<string | null>(null);
   const talimatSiralari = useMemo(() => taslakAdimlari.map((_, i) => i + 1), [taslakAdimlari]);
@@ -291,6 +292,14 @@ function StudyoGovdesi({
     })().catch((h: unknown) => { sonucYaz({ tamam: false, ileti: studyoHataIletisi(h, 'Resim eklenemedi.') }); }).finally(() => { resimYaz('yok'); });
   };
 
+  // Video sekmesinin "3B sahneden kaydet" kaynağı: adımın bir turu baştan oynatılıp kaydedilir (Video al ile aynı).
+  const sahneVideosu = (): Promise<Blob> => {
+    const tuval = denetim.current?.tuval;
+    if (tuval === undefined) return Promise.reject(new Error('Model açılınca video kaydedilir.'));
+    oynuyorYaz(true);
+    yenidenYaz((n) => n + 1);
+    return tuvalKaydet(tuval, donguSuresi(hareket) * 1000);
+  };
   const sahneResmi = (): Promise<Blob> => {
     const tuval = denetim.current?.tuval;
     return tuval === undefined ? Promise.reject(new Error('Model açılınca resim alınır.')) : tuvalResmi(tuval);
@@ -380,6 +389,9 @@ function StudyoGovdesi({
         <button type="button" role="tab" id="tc-sh-sekme-resim" aria-controls="tc-sh-bolum-resim" aria-selected={sekme === 'resim'} onClick={() => { sekmeYaz('resim'); }}>
           <Simge ad="camera" boyut="k" />Resim
         </button>
+        <button type="button" role="tab" id="tc-sh-sekme-video" aria-controls="tc-sh-bolum-video" aria-selected={sekme === 'video'} onClick={() => { sekmeYaz('video'); }}>
+          <Simge ad="play" boyut="k" />Video
+        </button>
         <button type="button" role="tab" id="tc-sh-sekme-metin" aria-controls="tc-sh-bolum-metin" aria-selected={sekme === 'metin'} onClick={() => { sekmeYaz('metin'); }}>
           <Simge ad="edit" boyut="k" />Metin<span className="tc-sh-uzun"> ve kontrol</span>{metinEksikleri.length > 0 ? ' (eksik var)' : ''}
         </button>
@@ -391,6 +403,14 @@ function StudyoGovdesi({
             sahneResmi={resimNedeni === null ? sahneResmi : null} sahneNedeni={resimNedeni}
             ekle={(blob, ad) => medyaKoy(blob, ad, 'resim')}
             asiliKaldir={(ozet) => { taslakAdimlariYaz(taslakAdimlari.map((a, i) => (i === adimNo ? { ...a, medya: a.medya.filter((m) => m.ozet !== ozet) } : a))); kirliYaz(true); }} />
+        </div>
+      )}
+
+      {sekme === 'video' && (
+        <div className="tc-sh-metin" role="tabpanel" id="tc-sh-bolum-video" aria-labelledby="tc-sh-sekme-video">
+          <VideoDuzenleyici adimlar={taslakAdimlari} adimNo={adimNo} adimSec={(i) => { const s = talimatSiralari[i]; if (s !== undefined) aktifYaz(s); }} kapali={!yazabilir}
+            sahneVideosu={videoNedeni === null ? sahneVideosu : null} sahneNedeni={videoNedeni}
+            ekle={(blob, ad) => medyaKoy(blob, ad, 'video')} />
         </div>
       )}
 

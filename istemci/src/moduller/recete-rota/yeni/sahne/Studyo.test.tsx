@@ -131,6 +131,16 @@ describe('3B adım stüdyosu (3209 a, A Adım şeridi)', () => {
     expect((yazilan[0] as { adimlar: { medya: unknown[] }[] }).adimlar[0]?.medya).toEqual([{ ozet: 'b'.repeat(64), ad: 'ORN-foto-duzenli.png' }]);
   });
 
+  it('Video sekmesi açılır; model tuvali yokken 3B kaynağı nedeniyle kapalı (3846 dilim 3)', async () => {
+    kur(YAZAN);
+    const pencere = await studyoAc('3B adım stüdyosu');
+    fireEvent.click(await within(pencere).findByRole('tab', { name: /Video/ }));
+    expect(within(pencere).getByRole('tabpanel', { name: /Video/ })).toBeTruthy();
+    expect((within(pencere).getByRole('button', { name: /3B sahneden kaydet/ }) as HTMLButtonElement).disabled).toBe(true);
+    expect(within(pencere).getByText(/^3B sahneden kaydet: /)).toBeTruthy();
+    expect((within(pencere).getByRole('button', { name: /Kopyayı adıma ekle/ }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
   it('parçayı çıkarınca hareketsiz kalan taslak sahnesiz kaydedilir (3846 1b)', async () => {
     const yazilan = kur(YAZAN);
     const pencere = await studyoAc('3B adım stüdyosu');
