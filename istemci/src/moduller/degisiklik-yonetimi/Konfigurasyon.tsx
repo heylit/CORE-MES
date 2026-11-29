@@ -6,13 +6,16 @@ import type {
   AcikDegisiklik, BaselineSatiri, KonfigurasyonCevabi, KonfigurasyonEmri, KonfigurasyonGecmisSatiri, SonUrunlerCevabi,
 } from '#paylasilan/sozlesme/degisiklik-yonetimi.ts';
 import { EMIR_DURUMU } from '#paylasilan/sozlesme/emir-durumu.ts';
-import { DurumKutusu, Dugme, Kart, Rozet, SayfaBasligi, Tablo, type Sutun } from '../../ortak/arayuz/index.ts';
+import { AsamaSeridi, DurumKutusu, Dugme, Kart, Rozet, SayfaBasligi, Tablo, type Sutun } from '../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { useKurumAdi } from '../../ortak/veri/kurum.ts';
+import { useOturum } from '../../ortak/veri/oturum.ts';
+import { AKIS_ASAMALARI, parcaAkisi } from './akis.ts';
 import { analizAnahtarlari } from './analiz-anahtarlari.ts';
 import { malzemeEtiketi, type AileDugumu } from './analiz.ts';
 import { AileIpligiGrafigi } from './DijitalIplik.tsx';
 import { SeriSeridi } from './SeriSeridi.tsx';
+import { YeniTalep } from './talep/YeniTalep.tsx';
 import './analiz.css';
 
 export const KOK = '/degisiklik-yonetimi';
@@ -57,7 +60,7 @@ export function SonUrunSecici({ liste, secili, sec }: { liste: readonly SonUrun[
   return (
     <div className="tc-dy-urunler" role="group" aria-label="Son ürün">
       {liste.map((u) => (
-        <Dugme key={u.malzemeId} tur={u.malzemeId === secili ? 'birincil' : 'ikincil'} aria-pressed={u.malzemeId === secili} onClick={() => sec(u.malzemeId)}>
+        <Dugme key={u.malzemeId} tur="ikincil" aria-pressed={u.malzemeId === secili} onClick={() => sec(u.malzemeId)}>
           {u.kod ?? malzemeEtiketi(u)}
         </Dugme>
       ))}
@@ -101,7 +104,10 @@ const baselineSutunlari = (firma: string): readonly Sutun<BaselineSatiri>[] => [
 type GecmisSatiri = KonfigurasyonGecmisSatiri & { yururlukte: boolean };
 const gecmisSutunlari: readonly Sutun<GecmisSatiri>[] = [
   { anahtar: 'rev', baslik: 'Parça rev', mono: true, kirilmaz: true, hucre: (g) => tire(g.parcaRevizyonu) },
-  { anahtar: 'no', baslik: 'Getiren değişiklik', mono: true, kartta: true, hucre: (g) => g.degisiklikNo },
+  {
+    anahtar: 'no', baslik: 'Getiren değişiklik', mono: true, kartta: true,
+    hucre: (g) => <Link to={`${KOK}/degisiklikler/emirler/${g.emirId}`} className="mono tc-dy-emir-baglantisi">{g.degisiklikNo}</Link>, csv: (g) => g.degisiklikNo,
+  },
   { anahtar: 'yururluk', baslik: 'Yürürlük', kirilmaz: true, kartta: true, hucre: (g) => anGunu(g.yururluk), csv: (g) => g.yururluk },
   {
     anahtar: 'durum', baslik: 'Durum',
@@ -164,6 +170,19 @@ function AcikDegisiklikler({ liste }: { liste: readonly AcikDegisiklik[] }) {
   );
 }
 
+// Parçanın en ileri açık değişikliği tek şeritte (3832); öbürleri Açık değişiklikler kartındadır.
+function DegisiklikAkisi({ liste }: { liste: readonly AcikDegisiklik[] }) {
+  const a = parcaAkisi(liste);
+  if (a === null) return null;
+  const d = a.degisiklik;
+  return (
+    <Kart baslik="Değişiklik akışı" simge="route" baslikEki={<Link to={degisiklikYolu(d)} className="mono tc-dy-emir-baglantisi">{d.no}</Link>}>
+      <p className="tc-dy-soluk">{d.baslik}{a.digerleri > 0 && ` · ${a.digerleri} açık değişiklik daha, aşağıda`}</p>
+      <AsamaSeridi etiket={`${d.no} aşamaları`} asamalar={AKIS_ASAMALARI} sira={a.sira} bilgi={a.bilgi} durdu={a.durdu} />
+    </Kart>
+  );
+}
+
 // Class I değişikliği yayınlanana kadar şeritte sınır çizilmez; açık olduğu şeridin üstünde söylenir.
 function YayinBekleyen({ liste }: { liste: readonly AcikDegisiklik[] }) {
   const d1 = liste.filter((d) => d.sinif === 'D1' && (d.tur === 'talep' || ['acik', 'revizyon_hazirlaniyor', 'yayina_hazir'].includes(d.durum)));
@@ -181,6 +200,9 @@ export function Konfigurasyon() {
   const kurumAdi = useKurumAdi();
   const adresteki = kimlikOku(useParams().malzemeId);
   const git = useNavigate();
+  const oturum = useOturum();
+  const talepAcabilir = oturum.data?.islemler.includes('degisiklik-yonetimi.talep-ac') === true;
+  const [yeni, yeniYaz] = useState(false);
   const urunler = useSonUrunler();
   const malzemeId = seciliUrun(adresteki, urunler.data?.sonUrunler);
   const sorgu = useKonfigurasyon(malzemeId);
@@ -189,7 +211,11 @@ export function Konfigurasyon() {
   const alt = veri ? malzemeEtiketi(veri.sonUrun) : 'Tasarlanan, planlanan ve üretilen konfigürasyon tek ekranda.';
   return (
     <div className="tc-dy">
-      <SayfaBasligi baslik="Konfigürasyon" simge="layers" alt={alt} />
+      <SayfaBasligi
+        baslik="Konfigürasyon" simge="layers" alt={alt}
+        birincil={talepAcabilir && veri ? { etiket: 'Değişiklik talebi aç', simge: 'plus', yap: () => { yeniYaz(true); } } : undefined}
+      />
+      {yeni && veri && <YeniTalep kapat={() => { yeniYaz(false); }} parca={{ malzemeId: veri.sonUrun.malzemeId, etiket: malzemeEtiketi(veri.sonUrun) }} />}
       {urunler.data && urunler.data.sonUrunler.length > 0 && (
         <SonUrunSecici liste={urunler.data.sonUrunler} secili={malzemeId} sec={(id) => { void git(konfigurasyonYolu(id)); }} />
       )}
@@ -198,6 +224,7 @@ export function Konfigurasyon() {
           : sorgu.isError ? <DurumKutusu durum="hata" mesaj={hataIletisi(sorgu.error, 'Konfigürasyon alınamadı')} yenile={() => { void sorgu.refetch(); }} />
             : (
               <>
+                <DegisiklikAkisi liste={sorgu.data.acikDegisiklikler} />
                 {sorgu.data.seriler === null
                   ? <p className="tc-dy-not">{malzemeEtiketi(sorgu.data.sonUrun)} seri numarasıyla izlenmiyor; konfigürasyon emir ve lot bazında izlenir.</p>
                   : (

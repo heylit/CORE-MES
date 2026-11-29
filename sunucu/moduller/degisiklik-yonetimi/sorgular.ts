@@ -304,9 +304,9 @@ export function sonKonfigurasyon(db: Db, malzemeId: number): Promise<Konfigurasy
   );
 }
 
-export function konfigurasyonGecmisi(db: Db, malzemeId: number): Promise<{ sira: number; parcaRevizyonu: string | null; degisiklikNo: string; yururluk: string }[]> {
+export function konfigurasyonGecmisi(db: Db, malzemeId: number): Promise<{ sira: number; parcaRevizyonu: string | null; emirId: number; degisiklikNo: string; yururluk: string }[]> {
   return db.sorgu(
-    `SELECT c.sira, c.parca_revizyonu AS "parcaRevizyonu", e.no AS "degisiklikNo", ${zamanMetni('c.zaman')} AS yururluk
+    `SELECT c.sira, c.parca_revizyonu AS "parcaRevizyonu", e.id AS "emirId", e.no AS "degisiklikNo", ${zamanMetni('c.zaman')} AS yururluk
        FROM degisiklik_yonetimi_konfigurasyon c JOIN degisiklik_yonetimi_emir e ON e.id = c.emir_id
       WHERE c.malzeme_id = $1
       ORDER BY c.sira DESC`,

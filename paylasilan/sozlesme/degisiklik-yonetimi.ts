@@ -299,7 +299,7 @@ export const baselineSatiri = z.object({
 });
 // Parçanın bu modülde yazılmış bütün konfigürasyonları (3827), son yayın üstte.
 export const konfigurasyonGecmisSatiri = z.object({
-  sira: z.number().int().positive(), parcaRevizyonu: z.string().nullable(), degisiklikNo: z.string(), yururluk: zamanSemasi,
+  sira: z.number().int().positive(), parcaRevizyonu: z.string().nullable(), emirId: KIMLIK, degisiklikNo: z.string(), yururluk: zamanSemasi,
 });
 // Parçanın son üretim emirleri ve emre sabitlenen revizyonlar (3827). Rota uyumu: emrin rotası yürürlükteki revizyon mu; rotasız emirde null.
 export const konfigurasyonEmri = z.object({

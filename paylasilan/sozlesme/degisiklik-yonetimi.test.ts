@@ -129,7 +129,7 @@ test('konfigürasyon ve rapor: bağlı olmayan bölümler null, açık değişik
     parcaRevizyonu: null, prosesSurumu: null, ogeler: [], degisiklikNo: null, yururluk: null,
   };
   assert.equal(gecer(konfigurasyonCevabi, { ...temel, acikDegisiklikler: [], baseline: [satir] }), true);
-  assert.equal(gecer(konfigurasyonCevabi, { ...temel, acikDegisiklikler: [], revizyonGecmisi: [{ sira: 1, parcaRevizyonu: null, degisiklikNo: null, yururluk: '2026-11-14T08:00:00.000Z' }] }), false);
+  assert.equal(gecer(konfigurasyonCevabi, { ...temel, acikDegisiklikler: [], revizyonGecmisi: [{ sira: 1, parcaRevizyonu: null, emirId: 1, degisiklikNo: null, yururluk: '2026-11-14T08:00:00.000Z' }] }), false);
   assert.equal(gecer(sonUrunlerCevabi, { sonUrunler: [{ ...urun, seriIzlenir: null }] }), true);
   const rapor = {
     cevrim: [], kararDagilimi: [{ emirNo: 'E-1', otomatik: 1, onayli: 2, mrb: 0 }], rotaOlgunlugu: [],

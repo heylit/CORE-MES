@@ -4,6 +4,7 @@ import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { HataGovdesi } from '#paylasilan/hata.ts';
 import type { KonfigurasyonCevabi, SonUrunlerCevabi } from '#paylasilan/sozlesme/degisiklik-yonetimi.ts';
+import { BildirimSaglayici } from '../../ortak/arayuz/index.ts';
 import { Konfigurasyon } from './Konfigurasyon.tsx';
 
 // Sentetik veri; biçim sözleşmenin cevap tipidir.
@@ -67,6 +68,7 @@ function cizdir(adres: string) {
   const istemci = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={istemci}>
+      <BildirimSaglayici>
       <MemoryRouter initialEntries={[adres]}>
         <Routes>
           <Route path="/degisiklik-yonetimi/konfigurasyon" element={<Konfigurasyon />} />
@@ -74,6 +76,7 @@ function cizdir(adres: string) {
           <Route path="*" element={<Adres />} />
         </Routes>
       </MemoryRouter>
+      </BildirimSaglayici>
     </QueryClientProvider>,
   );
 }
@@ -102,7 +105,7 @@ describe('Konfigürasyon', () => {
     const baseline = screen.getByRole('table', { name: 'Yürürlükteki baseline' });
     expect(within(baseline).getByText('DENEME-3 Deneme braket')).toBeTruthy();
     expect(within(baseline).getByText('Müşteri')).toBeTruthy();
-    expect(screen.getByRole('link', { name: /ECO-0003/ }).getAttribute('href')).toBe('/degisiklik-yonetimi/degisiklikler/emirler/3');
+    expect(screen.getAllByRole('link', { name: /ECO-0003/ }).every((l) => l.getAttribute('href') === '/degisiklik-yonetimi/degisiklikler/emirler/3')).toBe(true);
     // Class I talep yayınlanmadığı için şeridin üstünde uyarı olarak durur.
     expect(screen.getByText(/Yayınlandığında geçerlilik sınırı şeritte görünür/)).toBeTruthy();
   });
@@ -116,8 +119,8 @@ describe('Konfigürasyon', () => {
           { id: 40, emirNo: 'UE-40', durum: 'bitti', adet: 60, rotaRevizyonu: 'A', rotaYururlukte: false, cizimRevizyonu: null },
         ],
         revizyonGecmisi: [
-          { sira: 2, parcaRevizyonu: 'C', degisiklikNo: 'ECO-0042', yururluk: '2026-11-14T08:00:00.000Z' },
-          { sira: 1, parcaRevizyonu: 'B', degisiklikNo: 'ECO-0031', yururluk: '2026-10-02T08:00:00.000Z' },
+          { sira: 2, parcaRevizyonu: 'C', emirId: 42, degisiklikNo: 'ECO-0042', yururluk: '2026-11-14T08:00:00.000Z' },
+          { sira: 1, parcaRevizyonu: 'B', emirId: 31, degisiklikNo: 'ECO-0031', yururluk: '2026-10-02T08:00:00.000Z' },
         ],
       })),
     });
@@ -127,7 +130,7 @@ describe('Konfigürasyon', () => {
     expect(within(emirler).getAllByText('Eski rota')).toHaveLength(1);
     const gecmis = screen.getByRole('table', { name: 'Revizyon geçmişi' });
     expect(within(gecmis).getAllByText('Yürürlükte')).toHaveLength(1);
-    expect(within(gecmis).getByText('ECO-0031')).toBeTruthy();
+    expect(within(gecmis).getByRole('link', { name: 'ECO-0031' }).getAttribute('href')).toBe('/degisiklik-yonetimi/degisiklikler/emirler/31');
     // Yürürlükte rozeti son yayının (ilk satır) satırında; emrin çizim revizyonu emre sabitlenen koddur.
     const gecmisSatirlari = within(gecmis).getAllByRole('row').slice(1);
     expect(within(gecmisSatirlari[0] as HTMLElement).getByText('Yürürlükte')).toBeTruthy();
@@ -224,5 +227,33 @@ describe('Konfigürasyon', () => {
     cizdir('/degisiklik-yonetimi/konfigurasyon');
     expect(await screen.findByText('Henüz değişiklik kaydı olan son ürün yok.')).toBeTruthy();
     expect(yollar.some((y) => y.startsWith('/degisiklik-yonetimi/konfigurasyon'))).toBe(false);
+  });
+  it('3832: en ileri açık değişiklik tek şeritte; talep yetkisi olana parça seçili talep penceresi', async () => {
+    sunucuKur({
+      '/oturum': () => json(200, { kullanici: { id: 1, ad: 'Deneme', islemler: ['degisiklik-yonetimi.talep-ac'] } }),
+      '/degisiklik-yonetimi/son-urunler': () => json(200, urunler),
+      '/degisiklik-yonetimi/konfigurasyon/5': () => json(200, konfig()),
+      '/degisiklik-yonetimi/parca-adaylari': () => json(200, { parcalar: [] }),
+    });
+    cizdir('/degisiklik-yonetimi/konfigurasyon/5');
+    const serit = await screen.findByRole('list', { name: 'ECO-0003 aşamaları' });
+    expect(within(serit).getByText('Uygulama').closest('li')?.getAttribute('aria-current')).toBe('step');
+    expect(screen.getByText(/1 açık değişiklik daha/)).toBeTruthy();
+    // Parça seçici ikincil ve basılı; sayfadaki tek birincil düğme talep açar.
+    expect(screen.getByRole('button', { name: 'DENEME-1' }).getAttribute('aria-pressed')).toBe('true');
+    fireEvent.click(await screen.findByRole('button', { name: 'Değişiklik talebi aç' }));
+    const pencere = await screen.findByRole('dialog', { name: 'Yeni değişiklik talebi' });
+    expect((within(pencere).getByRole('checkbox', { name: /DENEME-1/ }) as HTMLInputElement).checked).toBe(true);
+  });
+
+  it('3832: talep yetkisi olmayan düğmeyi görmez', async () => {
+    sunucuKur({
+      '/oturum': () => json(200, { kullanici: { id: 2, ad: 'Okur', islemler: [] } }),
+      '/degisiklik-yonetimi/son-urunler': () => json(200, urunler),
+      '/degisiklik-yonetimi/konfigurasyon/5': () => json(200, konfig()),
+    });
+    cizdir('/degisiklik-yonetimi/konfigurasyon/5');
+    await screen.findByRole('list', { name: 'ECO-0003 aşamaları' });
+    expect(screen.queryByRole('button', { name: 'Değişiklik talebi aç' })).toBeNull();
   });
 });
