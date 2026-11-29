@@ -273,6 +273,7 @@ describe('arkon saha ataması (gerçek PostgreSQL)', () => {
     assert.deepEqual(paylar.govde.paylar.map((x) => [x.no, x.makine?.id]), [[1, m1!.id], [2, m3!.id]]);
     const ilerleme = (await vt().tx((db) => payIlerlemeleri(db, [ie]))).get(ie) ?? [];
     assert.deepEqual(ilerleme.map((x) => x.makineId).sort(), [m1!.id, m2!.id].sort(), 'plana giden ilerleme planın makinesiyle');
+    assert.equal((await ver(yonetici, ie, m3!.kod, { parcaNo: 1 })).durum, 409, 'hedef başka parçanın bugünkü (atanmış) yeri');
     const don = await istek(yonetici, 'POST', '/arkon/saha-atamasi/plana-don', { isEmriId: ie, parcaNo: 2, kaynak: 'test' });
     assert.equal(don.durum, 200, JSON.stringify(don.govde));
     const sonra = await sahip().sorgu<{ makine_id: number }>('SELECT makine_id FROM uretim_emirleri_makine_kullanimi WHERE emir_id = $1 AND bitis IS NULL ORDER BY makine_id', [emirId]);
