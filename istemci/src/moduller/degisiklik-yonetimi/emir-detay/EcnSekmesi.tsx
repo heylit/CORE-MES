@@ -44,28 +44,36 @@ function kisiMetni(t: Teyit): string {
 }
 
 function EcnTablosu({ emir, teyitler }: { emir: EmirCevabi; teyitler: readonly Teyit[] }) {
+  const yetki = useYetki();
+  // Teyit hücresi yalnız verilecek teyit varken dolar; boş hücre kartta satır çizmez (emir-detay.css).
+  const eylem = (t: Teyit) => {
+    if (t.hal === 'uygulandi' || emir.durum === 'kapandi') return null;
+    if (!yetki.var(ECN_BOLUM_ISLEMLERI[t.bolum])) return <span className="dy-silik">{`Bu bölümün teyidini ${ECN_BOLUM_ADLARI[t.bolum]} verir.`}</span>;
+    return <TeyitDugmesi emir={emir} teyit={t} />;
+  };
   const sutunlar: Sutun<Teyit>[] = [
     { anahtar: 'bolum', baslik: 'Bölüm', hucre: (t) => ECN_BOLUM_ADLARI[t.bolum] },
     {
       anahtar: 'durum', baslik: 'Durum', kirilmaz: true, csv: (t) => ECN_TEYIT_HALI_ADLARI[t.hal],
       hucre: (t) => <Rozet ton={t.hal === 'uygulandi' ? 'tamam' : t.hal === 'okundu' ? 'bilgi' : 'uyari'}>{ECN_TEYIT_HALI_ADLARI[t.hal]}</Rozet>,
     },
-    { anahtar: 'kisi', baslik: 'Kişi', kartta: true, hucre: kisiMetni },
+    { anahtar: 'kisi', baslik: 'Kişi', kartta: true, kirilmaz: true, hucre: kisiMetni },
     { anahtar: 'aciklama', baslik: 'Not', kartta: true, bossaGizle: true, hucre: (t) => t.aciklama ?? '' },
-    { anahtar: 'eylem', baslik: 'Teyit', sabit: 'sag', kartTamSatir: true, csv: false, hucre: (t) => <TeyitEylemi emir={emir} teyit={t} /> },
+    { anahtar: 'eylem', baslik: 'Teyit', kartta: true, kartTamSatir: true, bossaGizle: true, csv: false, hucre: eylem },
   ];
-  return <Tablo etiket="ECN bölüm teyitleri" kip="kayit" sutunlar={sutunlar} satirlar={teyitler} satirAnahtari={(t) => t.bolum} />;
+  // Uyarlanır: sığmayan genişlikte kart kipine geçer (kişi ve zaman kırılmaz, 768'de sığmaz); teyit düğmesi ekran dışında kalmaz.
+  return (
+    <div className="dy-ecn-tablo">
+      <Tablo etiket="ECN bölüm teyitleri" sutunlar={sutunlar} satirlar={teyitler} satirAnahtari={(t) => t.bolum} />
+    </div>
+  );
 }
 
-function TeyitEylemi({ emir, teyit }: { emir: EmirCevabi; teyit: Teyit }) {
-  const yetki = useYetki();
+function TeyitDugmesi({ emir, teyit }: { emir: EmirCevabi; teyit: Teyit }) {
   const { bildir } = useBildirim();
   const komut = useEmirKomutu(emir.id, 'ecnTeyit');
-  if (teyit.hal === 'uygulandi') return null;
   const bolum: EcnBolumu = teyit.bolum;
   const ad = ECN_BOLUM_ADLARI[bolum];
-  if (!yetki.var(ECN_BOLUM_ISLEMLERI[bolum])) return <span className="dy-silik">{`Bu bölümün teyidini ${ad} verir.`}</span>;
-  if (emir.durum === 'kapandi') return null;
   const adim = teyit.hal === 'bekliyor' ? 'okudum' : 'uyguladim';
   return (
     <Dugme tur="ikincil" simge={adim === 'okudum' ? 'eye' : 'check'} yukleniyor={komut.isPending}

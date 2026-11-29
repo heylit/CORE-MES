@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { kapatilabilirMi, sinifGerekcesiGerekir, geriCekilebilirMi } from '#paylasilan/sozlesme/degisiklik-yonetimi-sabitleri.ts';
+import { ecnAsilabilirMi, kapatilabilirMi, sinifGerekcesiGerekir, geriCekilebilirMi } from '#paylasilan/sozlesme/degisiklik-yonetimi-sabitleri.ts';
 import {
   benimGorevimMi, cevrimIsGunu, emirAdimiUygunMu, emirGorevleri, emirHatti, emirIlerler, emirKarariOner, etkiAnaliziKur, faiGereksinimi, gorevSuresi, ilkParcaTuru, isGunuFarki,
-  ecnBolumOnerisi, ecnTeyitHatasi, izinliKodlar, kapanisKosullari, kararBolumleri, kararIslemi, kendiTalebiMi, musteriOnayiIstenirMi, seriUyumu, siparisKarariOner, stokKarariOner, talepAdimiUygunMu,
+  ecnBolumOnerisi, ecnTeyitHatasi, izinliKodlar, kapanisKarari, kapanisKosullari, kararBolumleri, kararIslemi, kendiTalebiMi, musteriOnayiIstenirMi, seriUyumu, siparisKarariOner, stokKarariOner, talepAdimiUygunMu,
   talepGerekmezMi, talepGorevi, talepHatti, topluUygulanirMi, yayinaGonderimEksigi, yeniParcaNoGerekirMi, eskiRevizyonuBul, ogeEksigi, yeniKonfigurasyon, rotaOgesiEksigi,
 } from './kurallar.ts';
 import type { EtkilenenEmir, KalemTaslagi, Konfigurasyon } from './kurallar.ts';
@@ -181,7 +181,7 @@ describe('degisiklik-yonetimi kuralları', () => {
     assert.deepEqual(kararBolumleri([]), []);
     assert.deepEqual(kararBolumleri(['partisiz_stok', 'emir']), ['uretim', 'depo']);
     const ecn = (bekleyenEcn: number | null) => kapanisKosullari({ kaynakBagli: true, bekleyenKarar: 0, bekleyenFai: 0, bekleyenEcn }).find((k) => k.kosul === 'ecn');
-    assert.deepEqual([ecn(null)?.durum, ecn(2)?.durum, ecn(2)?.ayrinti, ecn(0)?.durum], ['bilinmiyor', 'eksik', '2 bölüm uyguladım demedi.', 'tamam']);
+    assert.deepEqual([ecn(null)?.durum, ecn(2)?.durum, ecn(2)?.ayrinti, ecn(0)?.durum], ['bilinmiyor', 'eksik', '2 bölüm uygulamayı teyit etmedi.', 'tamam']);
   });
 
   test('DY-28: ECN teyidi önce okudum, sonra uyguladım; verilen teyit yinelenmez', () => {
@@ -190,6 +190,23 @@ describe('degisiklik-yonetimi kuralları', () => {
     assert.match(ecnTeyitHatasi('uyguladim', { okundu: false, uygulandi: false }) ?? '', /Önce okudum/);
     assert.equal(ecnTeyitHatasi('uyguladim', { okundu: true, uygulandi: false }), null);
     assert.match(ecnTeyitHatasi('uyguladim', { okundu: true, uygulandi: true }) ?? '', /zaten/);
+  });
+
+  test('DY-29: kalan tek engel ECN ise yalnız aşmayı isteyen yönetici kapatır; başka engel aşılmaz', () => {
+    const t = (kosul: string) => ({ kosul, durum: 'tamam' as const });
+    const ecnEksik = [t('kararlar'), t('fai'), { kosul: 'ecn', durum: 'eksik' as const }, t('uyumsuz_seri')];
+    const ecnYok = [t('kararlar'), { kosul: 'ecn', durum: 'bilinmiyor' as const }];
+    const faiEksik = [t('kararlar'), { kosul: 'fai', durum: 'eksik' as const }, { kosul: 'ecn', durum: 'eksik' as const }];
+    const seriBilinmiyor = [{ kosul: 'ecn', durum: 'eksik' as const }, { kosul: 'uyumsuz_seri', durum: 'bilinmiyor' as const }];
+    assert.equal(kapanisKarari([t('kararlar'), t('ecn')], { ecnAsma: false, yonetici: false }), 'kapanir');
+    assert.equal(kapanisKarari([t('kararlar'), t('ecn')], { ecnAsma: true, yonetici: false }), 'kapanir', 'engel yoksa aşma isteği zararsız');
+    assert.equal(kapanisKarari(ecnEksik, { ecnAsma: false, yonetici: true }), 'engel', 'yönetici de istemeden aşmaz');
+    assert.equal(kapanisKarari(ecnEksik, { ecnAsma: true, yonetici: false }), 'yetkisiz');
+    assert.equal(kapanisKarari(ecnEksik, { ecnAsma: true, yonetici: true }), 'asarak_kapanir');
+    assert.equal(kapanisKarari(ecnYok, { ecnAsma: true, yonetici: true }), 'asarak_kapanir', '3832 öncesi ECO');
+    assert.equal(kapanisKarari(faiEksik, { ecnAsma: true, yonetici: true }), 'engel');
+    assert.equal(kapanisKarari(seriBilinmiyor, { ecnAsma: true, yonetici: true }), 'engel');
+    assert.deepEqual([ecnAsilabilirMi(ecnEksik), ecnAsilabilirMi(faiEksik), ecnAsilabilirMi([t('ecn')])], [true, false, false]);
   });
 
   test('DY-16: seri uyumu', () => {

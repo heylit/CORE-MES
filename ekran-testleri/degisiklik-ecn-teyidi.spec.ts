@@ -14,12 +14,12 @@ const EMIR = {
     yeniParcaAdi: null, yeniParcaRevizyonu: 'C', ogeler: ['cizim'], ozet: 'Pah eklendi.',
   }],
   gecerlilik: { tur: 'tum' }, kararlar: [], fai: [],
-  kapanisKosullari: [{ kosul: 'ecn', durum: 'eksik', ayrinti: '2 bölüm uyguladım demedi.' }],
+  kapanisKosullari: [{ kosul: 'ecn', durum: 'eksik', ayrinti: '2 bölüm uygulamayı teyit etmedi.' }],
   ecn: { no: 'ORN-ECN-9042', teyitler: [
     { bolum: 'uretim', hal: 'bekliyor', okuyan: null, uygulayan: null, aciklama: null },
     { bolum: 'kalite', hal: 'okundu', okuyan: kisi('ORNEK Kalite', '2026-11-28T11:30:00Z'), uygulayan: null, aciklama: null },
   ] },
-  ecnOnerisi: ['uretim', 'kalite'], hurdaMaliyeti: null, reworkMaliyeti: null, koordinator: kisi('ORNEK Proses', '2026-11-20T09:00:00Z'), kapanis: null,
+  ecnOnerisi: ['uretim', 'kalite'], ecnAsilabilir: false, hurdaMaliyeti: null, reworkMaliyeti: null, koordinator: kisi('ORNEK Proses', '2026-11-20T09:00:00Z'), kapanis: null,
   gecmis: [], surum: 9,
 };
 

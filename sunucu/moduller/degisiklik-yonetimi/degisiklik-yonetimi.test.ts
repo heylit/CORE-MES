@@ -388,8 +388,12 @@ describe('degisiklik-yonetimi (gerçek PostgreSQL)', () => {
     x = await tamam(onaylayan, 'POST', `${K}/emirler/${x.id}/yayinla`, { gecerlilik: { tur: 'tum' }, ecnBolumleri: ['takimhane', 'kalite'], surum: x.surum });
     assert.equal(x.ecn?.no, x.no.replace('ECO-', 'ECN-'));
     assert.deepEqual(x.ecn?.teyitler.map((t) => [t.bolum, t.hal, t.okuyan, t.uygulayan]), [['kalite', 'bekliyor', null, null], ['takimhane', 'bekliyor', null, null]]);
-    assert.deepEqual(x.kapanisKosullari.find((k) => k.kosul === 'ecn'), { kosul: 'ecn', durum: 'eksik', ayrinti: '2 bölüm uyguladım demedi.' });
+    assert.deepEqual(x.kapanisKosullari.find((k) => k.kosul === 'ecn'), { kosul: 'ecn', durum: 'eksik', ayrinti: '2 bölüm uygulamayı teyit etmedi.' });
     assert.match(x.gecmis.find((g) => g.olay === 'yayinlandi')?.ozet ?? '', /ECN-\d+: Kalite, Takımhane$/);
+    // DY-29: yönetici aşması yalnız kalan tek engel ECN iken; bugün bağlı olmayan koşullar da açık, aşılmaz. Gerekçesiz aşma isteği 400.
+    assert.deepEqual([x.durum, (await tamam<EmirCevabi>(acan, 'GET', `${K}/emirler/${x.id}`)).ecnAsilabilir], ['dogrulama', false]);
+    await kod(acan, `${K}/emirler/${x.id}/kapat`, { ecnAsma: true, surum: x.surum }, 400, /gerekçe/);
+    await kod(acan, `${K}/emirler/${x.id}/kapat`, { ecnAsma: true, aciklama: 'Bölümler toplantıda bilgilendirildi', surum: x.surum }, 409, new RegExp(KAPANIS_ENGELI.slice(0, 30)));
     const ilkSurum = x.surum;
     // Yetki bölümün işlemidir: başka bölümün işlemi, işlemsiz kişi ve listede olmayan bölüm geçmez.
     await kod(operator, `${K}/emirler/${x.id}/ecn-teyit`, { bolum: 'kalite', adim: 'okudum' }, 403);
@@ -407,10 +411,11 @@ describe('degisiklik-yonetimi (gerçek PostgreSQL)', () => {
     assert.ok(kt?.okuyan !== null && kt?.okuyan !== undefined && kt.okuyan.kisiId > 0);
     await kod(kalite, `${K}/emirler/${x.id}/ecn-teyit`, { bolum: 'kalite', adim: 'okudum' }, 409, /zaten/);
     assert.deepEqual((await tamam<GorevlerimCevabi>(kalite, 'GET', `${K}/gorevlerim`)).gorevler.filter((g) => g.id === x.id).map((g) => g.adim), ['ECN Kalite: uyguladım de']);
-    x = await tamam(kalite, 'POST', `${K}/emirler/${x.id}/ecn-teyit`, { bolum: 'kalite', adim: 'uyguladim' });
+    x = await tamam(kalite, 'POST', `${K}/emirler/${x.id}/ecn-teyit`, { bolum: 'kalite', adim: 'uyguladim', aciklama: 'Ölçümde kullanılıyor' });
+    assert.equal(x.ecn?.teyitler[0]?.aciklama, 'Plan s6 dağıtıldı / Ölçümde kullanılıyor', 'okuma notu ezilmez');
     await kod(kalite, `${K}/emirler/${x.id}/ecn-teyit`, { bolum: 'kalite', adim: 'uyguladim' }, 409, /zaten/);
     x = await tamam(takimhane, 'POST', `${K}/emirler/${x.id}/ecn-teyit`, { bolum: 'takimhane', adim: 'okudum' });
-    assert.equal(x.kapanisKosullari.find((k) => k.kosul === 'ecn')?.ayrinti, '1 bölüm uyguladım demedi.');
+    assert.equal(x.kapanisKosullari.find((k) => k.kosul === 'ecn')?.ayrinti, '1 bölüm uygulamayı teyit etmedi.');
     x = await tamam(takimhane, 'POST', `${K}/emirler/${x.id}/ecn-teyit`, { bolum: 'takimhane', adim: 'uyguladim' });
     assert.deepEqual(x.ecn?.teyitler.map((t) => t.hal), ['uygulandi', 'uygulandi']);
     assert.deepEqual(x.kapanisKosullari.find((k) => k.kosul === 'ecn'), { kosul: 'ecn', durum: 'tamam', ayrinti: null });

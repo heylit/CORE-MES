@@ -74,7 +74,7 @@ export const uclar = [
   }),
   uc({
     yontem: 'GET', yol: `${KOK}/emirler/:id`, yetki: OKUMA, parametre: idParametresi, cevap: emirCevabi,
-    isle: ({ db, parametre }) => emirOku(db, parametre.id),
+    isle: ({ db, kullanici, parametre }) => emirOku(db, parametre.id, kullanici),
   }),
   uc({
     yontem: 'POST', yol: `${KOK}/emirler/:id/taslak-ac`, yetki: 'degisiklik-yonetimi.revizyon-hazirla', parametre: idParametresi, govde: surumGovdesi,

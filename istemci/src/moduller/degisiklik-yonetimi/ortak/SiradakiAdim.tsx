@@ -4,7 +4,7 @@ import './ortak.css';
 
 interface Ozellikler {
   baslik: string;
-  aciklama?: string | null;
+  aciklama?: ReactNode;
   // sirada: kullanıcının işi; bekliyor: başka adımı bekliyor; bitti: süreç kapandı; durdu: süreç olumsuz bitti (ret).
   tur?: 'sirada' | 'bekliyor' | 'bitti' | 'durdu';
   children?: ReactNode;

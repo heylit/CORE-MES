@@ -1,4 +1,4 @@
-import { ECN_BOLUMLERI, HEDEF_IS_GUNU, KARAR_KODLARI, MRB_KODLARI, OGE_TURU_ADLARI, TEKIL_OGE_TURLERI, mrbKarariMi, onerilenSinif } from '#paylasilan/sozlesme/degisiklik-yonetimi.ts';
+import { ECN_BOLUMLERI, HEDEF_IS_GUNU, ecnAsilabilirMi, kapatilabilirMi, KARAR_KODLARI, MRB_KODLARI, OGE_TURU_ADLARI, TEKIL_OGE_TURLERI, mrbKarariMi, onerilenSinif } from '#paylasilan/sozlesme/degisiklik-yonetimi.ts';
 import type {
   Aciliyet, Cevap, EcnBolumu, EmirDurumu, GorevIslemi, HatAsamasi, EtkiAnalizi, FaiTuru, Gecerlilik, KapanisKosulu, KararHedefi, KararKodu, KararModu, KosulHali, OgeTuru, Sinif,
   SiniflandirmaSorusu, TalepDurumu, UyumHali,
@@ -222,11 +222,20 @@ export function kapanisKosullari(g: KapanisGirdisi): { kosul: KapanisKosulu; dur
     {
       kosul: 'ecn',
       durum: g.bekleyenEcn === null ? 'bilinmiyor' : g.bekleyenEcn > 0 ? 'eksik' : 'tamam',
-      ayrinti: g.bekleyenEcn === null ? 'ECN kaydı yok.' : g.bekleyenEcn > 0 ? `${g.bekleyenEcn} bölüm uyguladım demedi.` : null,
+      ayrinti: g.bekleyenEcn === null ? 'ECN kaydı yok.' : g.bekleyenEcn > 0 ? `${g.bekleyenEcn} bölüm uygulamayı teyit etmedi.` : null,
     },
     { kosul: 'uyumsuz_seri', durum: 'bilinmiyor', ayrinti: 'Seri kaydı bağlı değil.' },
     { kosul: 'yeni_revizyonla_uretim', durum: 'bilinmiyor', ayrinti: 'Rota ve üretim kaydı bağlı değil.' },
   ];
+}
+
+// DY-29 (3832, "Kapanmaz, yönetici aşar"): koşulların hepsi tamamsa kapanır; kalan tek engel ECN ise yalnız yönetici, aşmayı açıkça
+// isteyerek (gerekçe sözleşmede zorunlu) kapatır; başka engel aşılmaz.
+export type KapanisKarari = 'kapanir' | 'asarak_kapanir' | 'engel' | 'yetkisiz';
+export function kapanisKarari(kosullar: readonly { kosul: string; durum: KosulHali }[], g: { ecnAsma: boolean; yonetici: boolean }): KapanisKarari {
+  if (kapatilabilirMi(kosullar)) return 'kapanir';
+  if (!g.ecnAsma || !ecnAsilabilirMi(kosullar)) return 'engel';
+  return g.yonetici ? 'asarak_kapanir' : 'yetkisiz';
 }
 
 // DY-27 (3832): ECN'nin gideceği bölümler yayında değişen öğelerden ve karar hedeflerinden önerilir. Çizim tezgâhta ve ölçümde,

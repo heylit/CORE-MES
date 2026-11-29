@@ -51,9 +51,10 @@ export function FaiSekmesi({ emir, kapatAc }: { emir: EmirCevabi; kapatAc: () =>
       </Kart>
       <Kart baslik="Kapanış kontrolü" simge="check">
         {emir.kapanisKosullari.length === 0 || yayinOncesi(emir.durum) ? <p className="dy-not">Yayından sonra hesaplanır.</p> : <KosulListesi emir={emir} />}
+        {/* Birincil kapatma sayfa üstündeki sıradaki adımdadır; burada aynı düğme ikincildir (tek birincil). */}
         {emir.durum === 'dogrulama' && yetki.var('degisiklik-yonetimi.kapat') && (
           <div className="dy-satir-sonu">
-            <Dugme tur="birincil" simge="check" disabled={!kapatilabilir(emir)} onClick={kapatAc}>ECO’yu kapat</Dugme>
+            <Dugme tur="ikincil" simge="check" disabled={!kapatilabilir(emir)} onClick={kapatAc}>ECO’yu kapat</Dugme>
           </div>
         )}
       </Kart>

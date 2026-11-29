@@ -1,6 +1,6 @@
 import type { EmirCevabi, FaiSarti, KararSatiri, TalepCevabi } from '#paylasilan/sozlesme/degisiklik-yonetimi.ts';
 import {
-  ECN_BOLUMLERI, ECN_BOLUM_ADLARI, IMZA_ANLAMLARI, KARAR_HEDEFI_ADLARI, KARAR_KODU_ADLARI, KARAR_MODU_ADLARI, type EcnBolumu, type GecerlilikTuru, type KararKodu,
+  ECN_ASMA_GEREKCESI, ECN_BOLUMLERI, ECN_BOLUM_ADLARI, IMZA_ANLAMLARI, KARAR_HEDEFI_ADLARI, KARAR_KODU_ADLARI, KARAR_MODU_ADLARI, type EcnBolumu, type GecerlilikTuru, type KararKodu,
 } from '#paylasilan/sozlesme/degisiklik-yonetimi-sabitleri.ts';
 import { FormPenceresi, Girdi, IsaretKutusu, Rozet, Secim, useBildirim } from '../../../ortak/arayuz/index.ts';
 import { useForm } from '../../../ortak/veri/form.ts';
@@ -223,20 +223,28 @@ export function FaiPenceresi({ emir, kapat, fai }: Ortak & { fai: FaiSarti }) {
 export const kanitMetni = (kanit: boolean | null) =>
   kanit === null ? 'Bilinmiyor (rota ve üretim emirleri bağlı değil)' : kanit ? 'Yeni rota ile operasyon tamamlandı' : 'Yeni rota ile henüz üretim yok';
 
-export function KapatPenceresi({ emir, kapat }: Ortak) {
+// ecnAsma: ECN teyidi eksikken yöneticinin gerekçeyle kapatması (3832); gerekçe zorunlu, geçmişe "yönetici kararıyla aşıldı" yazılır.
+export function KapatPenceresi({ emir, kapat, ecnAsma = false }: Ortak & { ecnAsma?: boolean }) {
   const kapatKomutu = useEmirKomutu(emir.id, 'kapat');
   const { bildir } = useBildirim();
   const form = useForm<{ aciklama: string }>({
     ilk: { aciklama: '' },
+    dogrula: (d): Record<string, string> => (!ecnAsma || d.aciklama.trim() ? {} : { aciklama: ECN_ASMA_GEREKCESI }),
     hataIletisi: 'Değişiklik emri kapatılamadı.',
-    kaydet: (d) => kapatKomutu.mutateAsync({ aciklama: d.aciklama, surum: emir.surum }),
+    kaydet: (d) => kapatKomutu.mutateAsync({ aciklama: d.aciklama, ...(ecnAsma ? { ecnAsma: true } : {}), surum: emir.surum }),
     basarili: () => { bildir('tamam', `${emir.no} kapandı.`); kapat(); },
   });
   return (
-    <FormPenceresi acik kapat={kapat} baslik={`Kapanış: ${emir.no}`} form={form} kaydetMetni="İmzala ve kapat">
+    <FormPenceresi acik kapat={kapat} baslik={ecnAsma ? `ECN teyidi eksikken kapanış: ${emir.no}` : `Kapanış: ${emir.no}`} form={form}
+      kaydetMetni={ecnAsma ? 'Gerekçeyle imzala ve kapat' : 'İmzala ve kapat'}>
       <KosulListesi emir={emir} />
+      {ecnAsma && (
+        <p className="dy-not dy-not-uyari">
+          Teyit vermeyen bölümler değişikliği uyguladığını bildirmedi. Yönetici olarak kapatıyorsunuz; gerekçe ve adınız geçmişe yazılır, geri alınmaz.
+        </p>
+      )}
       <p className="dy-not">Hurda {tutarMetni(emir.hurdaMaliyeti)}, rework {tutarMetni(emir.reworkMaliyeti)}.</p>
-      <ImzaKutusu anlam={IMZA_ANLAMLARI.kapandi} aciklama={form.degerler.aciklama}
+      <ImzaKutusu anlam={IMZA_ANLAMLARI.kapandi} aciklama={form.degerler.aciklama} zorunlu={ecnAsma}
         degistir={(aciklama) => form.degistir({ aciklama })} hata={form.hata('aciklama')} />
     </FormPenceresi>
   );

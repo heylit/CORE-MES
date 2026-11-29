@@ -442,7 +442,9 @@ export function ecnOkunduYaz(db: Db, emirId: number, bolum: EcnBolumu, kisiId: n
 
 export function ecnUygulandiYaz(db: Db, emirId: number, bolum: EcnBolumu, kisiId: number, aciklama: string | null): Promise<{ id: number } | null> {
   return db.tek<{ id: number }>(
-    `UPDATE degisiklik_yonetimi_ecn_teyidi SET uygulayan_kisi_id = $3, uygulandi = now(), aciklama = coalesce($4, aciklama)
+    // Okuma notu ezilmez: uygulama notu arkasına eklenir (ikisi de geçmişte ayrıca durur).
+    `UPDATE degisiklik_yonetimi_ecn_teyidi SET uygulayan_kisi_id = $3, uygulandi = now(),
+       aciklama = CASE WHEN $4::text IS NULL THEN aciklama WHEN aciklama IS NULL THEN $4 ELSE left(aciklama || ' / ' || $4, 1000) END
       WHERE emir_id = $1 AND bolum = $2 AND okundu IS NOT NULL AND uygulandi IS NULL RETURNING id`,
     [emirId, bolum, kisiId, aciklama],
   );

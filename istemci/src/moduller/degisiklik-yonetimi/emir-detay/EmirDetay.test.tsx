@@ -33,7 +33,7 @@ const EMIR: EmirCevabi = {
     eskiCizimRevizyonu: { id: 5, etiket: 'B' }, yeniCizimRevizyonu: null, eskiRotaRevizyonu: { id: 6, etiket: 'R2' }, yeniRotaRevizyonu: null,
     eskiYeniyeUyar: 'evet', yeniEskiyeUyar: 'evet', yeniParcaNoGerekir: false, yeniParcaNo: null, yeniParcaAdi: null, yeniParcaRevizyonu: null, ogeler: [], ozet: 'Delik büyüdü.',
   }],
-  gecerlilik: null, kararlar: [], fai: [], kapanisKosullari: [], ecn: null, ecnOnerisi: ['uretim', 'kalite'], hurdaMaliyeti: null, reworkMaliyeti: null,
+  gecerlilik: null, kararlar: [], fai: [], kapanisKosullari: [], ecn: null, ecnOnerisi: ['uretim', 'kalite'], ecnAsilabilir: false, hurdaMaliyeti: null, reworkMaliyeti: null,
   koordinator: kisi, kapanis: null,
   gecmis: [{ ...kisi, olay: 'emir_acildi', imzaAnlami: null, aciklama: null, ozet: 'ECO açıldı' }],
   surum: 4,
@@ -224,7 +224,7 @@ describe('ECO detay', () => {
         { bolum: 'uretim', hal: 'bekliyor', okuyan: null, uygulayan: null, aciklama: null },
         { bolum: 'kalite', hal: 'okundu', okuyan: okuma, uygulayan: null, aciklama: null },
       ] },
-      kapanisKosullari: [{ kosul: 'ecn', durum: 'eksik', ayrinti: '2 bölüm uyguladım demedi.' }],
+      kapanisKosullari: [{ kosul: 'ecn', durum: 'eksik', ayrinti: '2 bölüm uygulamayı teyit etmedi.' }],
     };
     const kalite: Kullanici = { id: 4, ad: 'Deneme Kalite', islemler: ['degisiklik-yonetimi.ecn-teyit-kalite'] };
     const istekler = sunucuKur(ecnEmri, kalite);
@@ -240,13 +240,42 @@ describe('ECO detay', () => {
     ]));
   });
 
+  it('ECN eksikken kapat pasif; aşabilen yönetici gerekçesiz gönderemez, gerekçeyle ecnAsma gövdesi gider (3832, DY-29)', async () => {
+    const asilabilir: EmirCevabi = {
+      ...EMIR, durum: 'dogrulama', ecnAsilabilir: true,
+      kapanisKosullari: [{ kosul: 'kararlar', durum: 'tamam', ayrinti: null }, { kosul: 'ecn', durum: 'eksik', ayrinti: '1 bölüm uygulamayı teyit etmedi.' }],
+      ecn: { no: 'ECN-0007', teyitler: [{ bolum: 'uretim', hal: 'okundu', okuyan: kisi, uygulayan: null, aciklama: null }] },
+    };
+    const istekler = sunucuKur(asilabilir);
+    ac();
+    const [kapatDugmesi] = await screen.findAllByRole('button', { name: 'ECO’yu kapat' });
+    expect((kapatDugmesi as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(screen.getByRole('button', { name: 'Gerekçeyle kapat' }));
+    const pencere = await screen.findByRole('dialog', { name: 'ECN teyidi eksikken kapanış: ECO-0007' });
+    fireEvent.click(within(pencere).getByRole('button', { name: 'Gerekçeyle imzala ve kapat' }));
+    expect(await within(pencere).findByText('ECN teyidi eksikken kapatmak için gerekçe yazın.')).toBeTruthy();
+    expect(komutlar(istekler)).toEqual([]);
+    fireEvent.change(within(pencere).getByLabelText(/Gerekçe/), { target: { value: 'Bölüm toplantıda bilgilendirildi' } });
+    fireEvent.click(within(pencere).getByRole('button', { name: 'Gerekçeyle imzala ve kapat' }));
+    await waitFor(() => expect(komutlar(istekler)).toEqual([
+      { yol: '/degisiklik-yonetimi/emirler/7/kapat', yontem: 'POST', govde: { aciklama: 'Bölüm toplantıda bilgilendirildi', ecnAsma: true, surum: 4 } },
+    ]));
+    cleanup();
+
+    // Aşamayan (yönetici değil ya da başka engel var) düğmeyi görmez.
+    sunucuKur({ ...asilabilir, ecnAsilabilir: false });
+    ac();
+    await screen.findAllByRole('button', { name: 'ECO’yu kapat' });
+    expect(screen.queryByRole('button', { name: 'Gerekçeyle kapat' })).toBeNull();
+  });
+
   it('ECN yayından önce yoktur; doğrulamada eksik ECN kapanışı açıklar (3832)', async () => {
     sunucuKur(EMIR);
     ac('/degisiklik-yonetimi/degisiklikler/emirler/7?sekme=ecn');
     expect(await screen.findByText(/ECN yayında açılır/)).toBeTruthy();
     cleanup();
 
-    sunucuKur({ ...EMIR, durum: 'dogrulama', kapanisKosullari: [{ kosul: 'ecn', durum: 'eksik', ayrinti: '1 bölüm uyguladım demedi.' }],
+    sunucuKur({ ...EMIR, durum: 'dogrulama', kapanisKosullari: [{ kosul: 'ecn', durum: 'eksik', ayrinti: '1 bölüm uygulamayı teyit etmedi.' }],
       ecn: { no: 'ECN-0007', teyitler: [{ bolum: 'uretim', hal: 'bekliyor', okuyan: null, uygulayan: null, aciklama: null }] } });
     ac();
     expect(await screen.findByText(/1 bölüm ECN'yi uyguladığını teyit etmedi/)).toBeTruthy();

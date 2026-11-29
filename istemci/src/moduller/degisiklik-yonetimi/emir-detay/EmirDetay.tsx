@@ -25,7 +25,7 @@ import './emir-detay.css';
 export const DEGISIKLIKLER_YOLU = '/degisiklik-yonetimi/degisiklikler';
 export const talepYolu = (id: number) => `${DEGISIKLIKLER_YOLU}/talepler/${id}`;
 
-type Pencere = 'yayin' | 'geri' | 'kapat' | null;
+type Pencere = 'yayin' | 'geri' | 'kapat' | 'ecn-asma' | null;
 
 // Prototipin pEco ekranı: künye, aşama şeridi, sıradaki adım ve dört sekme.
 export function EmirDetay() {
@@ -85,6 +85,7 @@ function Emir({ emir }: { emir: EmirCevabi }) {
       {pencere === 'yayin' && <YayinPenceresi emir={emir} kapat={kapat} yayinlandi={() => { kapat(); sec('karar'); }} />}
       {pencere === 'geri' && <GeriGonderPenceresi emir={emir} kapat={kapat} />}
       {pencere === 'kapat' && <KapatPenceresi emir={emir} kapat={kapat} />}
+      {pencere === 'ecn-asma' && <KapatPenceresi emir={emir} kapat={kapat} ecnAsma />}
     </div>
   );
 }
@@ -156,11 +157,14 @@ function Siradaki({ emir, sec, ac }: { emir: EmirCevabi; sec: (s: EmirSekmesi) =
       return (
         <SiradakiAdim tur={hazir ? 'sirada' : 'bekliyor'} baslik={hazir ? 'Sıradaki adım: ECO’yu kapatın' : 'Doğrulama sürüyor'}
           aciklama={hazir ? 'Bütün kapanış koşulları tamam.' : ecnEksik > 0
-            ? `Kapatılamaz: ${ecnEksik} bölüm ECN'yi uyguladığını teyit etmedi. ECN sekmesine bakın.`
+            ? <>{`Kapatılamaz: ${ecnEksik} bölüm ECN'yi uyguladığını teyit etmedi. `}<Link className="dy-baglanti" to="?sekme=ecn" replace>ECN teyitlerine git</Link></>
             : bilinmeyenKosulVar(emir)
             ? 'Bağlı olmayan koşul var; değişiklik yönetimi bağlanana kadar ECO kapanmaz.'
             : 'Kapanış koşulları için İlk parça ve kapanış sekmesine bakın.'}>
           {yetki.var('degisiklik-yonetimi.kapat') && <Dugme tur="birincil" simge="check" disabled={!hazir} onClick={() => ac('kapat')}>ECO’yu kapat</Dugme>}
+          {!hazir && emir.ecnAsilabilir && yetki.var('degisiklik-yonetimi.kapat') && (
+            <Dugme tur="ikincil" simge="alert" onClick={() => ac('ecn-asma')}>Gerekçeyle kapat</Dugme>
+          )}
         </SiradakiAdim>
       );
     }

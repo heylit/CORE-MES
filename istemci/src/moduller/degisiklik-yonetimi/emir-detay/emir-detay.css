@@ -60,3 +60,5 @@
 .dy-ecn-bolumler { display: flex; flex-wrap: wrap; gap: var(--b-2) var(--b-4); margin: var(--b-3) 0 0; padding: var(--b-3); border: var(--cizgi-ince) solid var(--edge); border-radius: var(--yari-1); min-width: 0; }
 .dy-ecn-bolumler legend { padding: 0 var(--b-1); font-weight: 700; }
 .dy-ecn-bolumler > p { flex: 1 1 100%; margin: 0; }
+.dy-ecn-tablo [data-kip='kart'] td[data-baslik='Teyit']:has(> .tc-tablo-yok) { display: none; }
+.dy-baglanti { text-decoration: underline; font-weight: 600; }

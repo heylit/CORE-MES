@@ -137,6 +137,11 @@ export const IMZA_ANLAMLARI = {
 // yoksa imza sistemde kanıtı olmayan uygulamayı onaylamış olur. İstemci düğmesi ve sunucu aynı kuralı kullanır.
 export const kapatilabilirMi = (kosullar: readonly { durum: (typeof KOSUL_HALLERI)[number] }[]): boolean => kosullar.every((k) => k.durum === 'tamam');
 export const KAPANIS_ENGELI = 'Kapanış koşullarının hepsi tamam olmadan ECO kapanmaz. Bilinmeyen koşul, sahibi modül bağlanınca kapanır.';
+// Yönetici aşması (3832, "Kapanmaz, yönetici aşar"): kalan tek engel ECN teyidiyse (eksik teyit ya da 3832'den önce yayınlanmış ECO'da
+// ECN kaydı yok) yalnız yönetici gerekçeyle kapatır. Öteki koşullar aşılmaz.
+export const ecnAsilabilirMi = (kosullar: readonly { kosul: string; durum: (typeof KOSUL_HALLERI)[number] }[]): boolean =>
+  kosullar.some((k) => k.kosul === 'ecn' && k.durum !== 'tamam') && kosullar.every((k) => k.kosul === 'ecn' || k.durum === 'tamam');
+export const ECN_ASMA_GEREKCESI = 'ECN teyidi eksikken kapatmak için gerekçe yazın.';
 
 // İç olay günlüğü (1124 a): salt okunur, dışarı gönderilmez. `ilgili`, Aşama 2'de olayı işleyecek modüldür.
 export const OLAY_TURLERI = [
