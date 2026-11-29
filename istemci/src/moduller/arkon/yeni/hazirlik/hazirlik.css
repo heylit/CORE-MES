@@ -731,3 +731,10 @@ button.tc-ay2-esitleme { cursor: pointer; }
 .tc-ay2-takip-izgara .tc-ay2-takip-emir-ic > .tc-ay2-soluk { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-inline-size: calc(var(--b-6) * 6); }
 .tc-ay2-takip-izgara .tc-ay2-takip-emir-alt { flex-basis: 100%; }
 .tc-ay2-takip-izgara .tc-ay2-takip-acici > b { white-space: nowrap; }
+/* 3884 Arayüz: telefonda ilk kayıt ilk ekranda kalsın; durum çipleri tek yana kayan satır, araçlar tek satırda yalnız simge. */
+@media (max-width: 767px) {
+  .tc-ay2-takip-cipler { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+  .tc-ay2-takip-cipler > .tc-ay2-takip-cip { flex: none; }
+  .tc-ay2-takip-ust { flex-wrap: nowrap; align-items: center; }
+  .tc-ay2-takip-dar-gizli { display: none; }
+}

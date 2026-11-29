@@ -436,34 +436,7 @@ export function TakipTablosu({
     : r.x.s.paket ? `${r.x.s.paket.op || (r.x.s.opNo !== null ? `Op ${String(r.x.s.opNo)}` : '')} ${r.x.s.paket.machine || ''}` : `${r.x.s.opNo !== null ? `Op ${String(r.x.s.opNo)}` : ''} ${r.x.s.ad}`);
 
   const sutunlar: Sutun<Satir>[] = [
-    ...(yayinlar ? [{
-      anahtar: 'sec', baslik: 'Seç', sabit: 'sol' as const, suzgecsiz: true, csv: false as const,
-      hucre: (r: Satir) => {
-        if (r.tur === 'emir') {
-          const { v } = r;
-          return v.emirde.length ? (
-            <label className="tc-ay2-takip-kutu-alan" onClick={(o) => o.stopPropagation()}>
-              <input
-                type="checkbox" className="tc-ay2-takip-emir-kutu" aria-label={`${v.e.no} işlerinin hepsini seç`} checked={v.hepsi}
-                ref={(el) => { if (el) el.indeterminate = v.secilen > 0 && !v.hepsi; }} onChange={(o) => isaretle(v.emirde, o.target.checked)}
-              />
-            </label>
-          ) : <span />;
-        }
-        const p = r.x.s.paket;
-        if (!p) return <span />;
-        const toplu = secilebilir.has(p.id);
-        return (
-          <label className="tc-ay2-takip-kutu-alan" onClick={(o) => o.stopPropagation()}>
-            <input
-              type="checkbox" aria-label={`${opAdi(p, r.x.s)} seç`} checked={toplu && secili.has(p.id)} disabled={!toplu}
-              title={toplu ? undefined : geriCekilebilir(p) ? 'Başlamış iş tek tek geri çekilir' : 'İş bitti'}
-              onChange={(o) => isaretle([p.id], o.target.checked)}
-            />
-          </label>
-        );
-      },
-    }] : []),
+    // Emir ilk sütundur: dar ekranda yalnız ilk sütun sabit kalır, yana kayınca satırın hangi emir olduğu görünür.
     {
       anahtar: 'ad', baslik: 'Emir · adım', sabit: 'sol', csv: adMetni,
       hucre: (r) => {
@@ -497,6 +470,34 @@ export function TakipTablosu({
         );
       },
     },
+    ...(yayinlar ? [{
+      anahtar: 'sec', baslik: 'Seç', suzgecsiz: true, csv: false as const,
+      hucre: (r: Satir) => {
+        if (r.tur === 'emir') {
+          const { v } = r;
+          return v.emirde.length ? (
+            <label className="tc-ay2-takip-kutu-alan" onClick={(o) => o.stopPropagation()}>
+              <input
+                type="checkbox" className="tc-ay2-takip-emir-kutu" aria-label={`${v.e.no} işlerinin hepsini seç`} checked={v.hepsi}
+                ref={(el) => { if (el) el.indeterminate = v.secilen > 0 && !v.hepsi; }} onChange={(o) => isaretle(v.emirde, o.target.checked)}
+              />
+            </label>
+          ) : <span />;
+        }
+        const p = r.x.s.paket;
+        if (!p) return <span />;
+        const toplu = secilebilir.has(p.id);
+        return (
+          <label className="tc-ay2-takip-kutu-alan" onClick={(o) => o.stopPropagation()}>
+            <input
+              type="checkbox" aria-label={`${opAdi(p, r.x.s)} seç`} checked={toplu && secili.has(p.id)} disabled={!toplu}
+              title={toplu ? undefined : geriCekilebilir(p) ? 'Başlamış iş tek tek geri çekilir' : 'İş bitti'}
+              onChange={(o) => isaretle([p.id], o.target.checked)}
+            />
+          </label>
+        );
+      },
+    }] : []),
     ...gorunenSecenekler.map((k): Sutun<Satir> => {
       const i = MADDE_INDEKSI.get(k.anahtar);
       return i !== undefined
@@ -593,10 +594,13 @@ export function TakipTablosu({
       {emirler.length === 0 ? <p className="tc-ay2-soluk tc-ay2-bos-satir">{paketler.length ? 'Bu durumda iş yok.' : 'Paket yok.'}</p> : null}
       <div className="tc-ay2-takip-ust">
         <SutunSecici gizli={gizli} gizliYaz={gizliKaydet} sorunluGizli={sorunluGizli} />
-        <Dugme simge="search" title="Süzgeç satırı" aria-pressed={suzgecAcik} onClick={() => suzgecSatiri(!suzgecAcik)}>Süzgeç satırı</Dugme>
+        <Dugme simge="search" title="Süzgeç satırı" aria-label="Süzgeç satırı" aria-pressed={suzgecAcik} onClick={() => suzgecSatiri(!suzgecAcik)}><span className="tc-ay2-takip-dar-gizli">Süzgeç satırı</span></Dugme>
         {emirler.length > 1 ? (
-          <button type="button" className="tc-ay2-takip-hepsi" aria-pressed={hepsiAcik} onClick={() => hepsiniAc(!hepsiAcik)}>
-            <Simge ad={hepsiAcik ? 'up' : 'down'} boyut="k" />{hepsiAcik ? 'Operasyonları kapat' : 'Bütün operasyonları aç'}
+          <button
+            type="button" className="tc-ay2-takip-hepsi" aria-pressed={hepsiAcik} aria-label={hepsiAcik ? 'Operasyonları kapat' : 'Bütün operasyonları aç'}
+            title={hepsiAcik ? 'Operasyonları kapat' : 'Bütün operasyonları aç'} onClick={() => hepsiniAc(!hepsiAcik)}
+          >
+            <Simge ad={hepsiAcik ? 'up' : 'down'} boyut="k" /><span className="tc-ay2-takip-dar-gizli">{hepsiAcik ? 'Operasyonları kapat' : 'Bütün operasyonları aç'}</span>
           </button>
         ) : null}
       </div>
