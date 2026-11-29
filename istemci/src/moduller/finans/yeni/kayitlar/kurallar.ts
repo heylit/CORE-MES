@@ -1,6 +1,7 @@
 import type { RozetTonu } from '../../../../ortak/arayuz/index.ts';
 import { kisaTarih } from '../bicim.ts';
 import { diffDays, gross, ymLong, type Islem } from '../motor.ts';
+import { mahsupKimligi } from '../firmalar/kurallar.ts';
 
 // Kayıtlar ekranının saf kuralları (prototipte VIEWS.kayit ve exportCsv). Sıra, süzgeç ve durum metni prototipteki gibidir.
 
@@ -50,7 +51,8 @@ export function aylaraBol(satirlar: readonly Islem[]): AyGrubu[] {
 
 export function kayitDurumu(t: Islem, bugun: string): { metin: string; ton: RozetTonu } {
   if (t.status === 'odendi') return { metin: t.type === 'gelir' ? 'Tahsil edildi' : 'Ödendi', ton: 'tamam' };
-  if (t.status === 'cek') return { metin: 'Çek / senetle', ton: 'pasif' };
+  // Motor mahsup parçasını da 'cek' durumunda tutar (tarihsiz kapanış); kimliği ayırır.
+  if (t.status === 'cek') return mahsupKimligi(t.id) !== null ? { metin: 'Mahsup edildi', ton: 'tamam' } : { metin: 'Çek / senetle', ton: 'pasif' };
   if (t.due < bugun) return { metin: `${diffDays(bugun, t.due)} gün gecikti`, ton: 'hata' };
   return { metin: `Vade ${kisaTarih(t.due)}`, ton: 'uyari' };
 }
@@ -63,5 +65,5 @@ export const CSV_BASLIKLARI = ['Tarih', 'Tür', 'Kategori', 'Cari', 'Açıklama'
 const gun = (s: string | null | undefined): string => (s ? s.split('-').reverse().join('.') : '');
 const DURUM_CSV = { acik: 'açık', odendi: 'ödendi', cek: 'çek' } as const;
 export function kayitCsvSatirlari(tx: readonly Islem[]): (string | number)[][] {
-  return tx.map((t) => [gun(t.date), t.type, t.cat, t.party, t.desc ?? '', t.amount, t.kdv ?? 0, Math.round(gross(t) * 100) / 100, gun(t.due), DURUM_CSV[t.status], gun(t.paidDate)]);
+  return tx.map((t) => [gun(t.date), t.type, t.cat, t.party, t.desc ?? '', t.amount, t.kdv ?? 0, Math.round(gross(t) * 100) / 100, gun(t.due), mahsupKimligi(t.id) !== null ? 'mahsup' : DURUM_CSV[t.status], gun(t.paidDate)]);
 }
