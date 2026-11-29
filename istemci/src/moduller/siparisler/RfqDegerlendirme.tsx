@@ -164,13 +164,33 @@ function DegerlendirmePenceresi({ rfq, kapat }: { rfq: RfqAyrintisi; kapat: () =
   );
 }
 
-// Bitir düğmesinin pasif nedeni: işaretlenmemiş başlık, kalem ve öneri sayısı (notların denetimi sunucuda).
-export function degerlendirmeEksigi(rfq: RfqAyrintisi): number {
+// Bitir düğmesinin pasif nedeni: seçilmemiş başlık, kalem ve öneri ile eksik notlar, adlarıyla (sunucu aynı kuralı yeniden denetler).
+export function degerlendirmeEksikleri(rfq: RfqAyrintisi): string[] {
   const d = rfq.degerlendirme;
-  const baslik = DEGERLENDIRME_BASLIKLARI.filter((b) => d?.basliklar[b].durum == null).length;
-  const kalem = rfq.kalemler.filter((k) => k.yapilabilirlik === null).length;
-  return baslik + kalem + (d?.oneri == null ? 1 : 0);
+  const eksik: string[] = [];
+  for (const b of DEGERLENDIRME_BASLIKLARI) {
+    const x = d?.basliklar[b];
+    if (x?.durum == null) eksik.push(`${BASLIK_ETIKETLERI[b].baslik} seçilmedi`);
+    else if (x.durum !== 'uygun' && x.not == null) eksik.push(`${BASLIK_ETIKETLERI[b].baslik} notu`);
+  }
+  for (const k of rfq.kalemler) {
+    if (k.yapilabilirlik === null) eksik.push(`Kalem ${String(k.sira)} seçilmedi`);
+    else if (k.yapilabilirlik !== 'yapilabilir' && k.degerlendirmeNotu === null) eksik.push(`Kalem ${String(k.sira)} notu`);
+  }
+  if (d?.oneri == null) eksik.push('Öneri seçilmedi');
+  return eksik;
 }
+
+// Kart başlığının altındaki tek satır: kaç başlık uygun, riskli, engelli.
+export function degerlendirmeOzeti(rfq: RfqAyrintisi): string | null {
+  const d = rfq.degerlendirme;
+  if (d === null) return null;
+  const say = (x: 'uygun' | 'risk' | 'engel') => DEGERLENDIRME_BASLIKLARI.filter((b) => d.basliklar[b].durum === x).length;
+  return `${String(say('uygun'))} uygun · ${String(say('risk'))} risk · ${String(say('engel'))} engel`;
+}
+
+const engelliBasliklar = (rfq: RfqAyrintisi): string[] =>
+  DEGERLENDIRME_BASLIKLARI.filter((b) => rfq.degerlendirme?.basliklar[b].durum === 'engel').map((b) => BASLIK_ETIKETLERI[b].baslik);
 
 function baslikSutunlari(rfq: RfqAyrintisi): Sutun<DegerlendirmeBasligi>[] {
   return [
@@ -205,18 +225,20 @@ export function DegerlendirmeKarti({ rfq }: { rfq: RfqAyrintisi }) {
   const [pencere, pencereYaz] = useState<'yaz' | 'bitir' | null>(null);
   const d = rfq.degerlendirme;
   const yazilir = degerlendirir && rfq.durum === 'degerlendirmede';
-  const eksik = degerlendirmeEksigi(rfq);
+  const eksik = degerlendirmeEksikleri(rfq);
+  const ozet = degerlendirmeOzeti(rfq);
   return (
     <Kart
       baslik="Ön teknik değerlendirme"
       sag={yazilir && (
         <span className="tc-sp-islemler">
           <Dugme simge="edit" onClick={() => pencereYaz('yaz')}>{d === null ? 'Değerlendir' : 'Düzenle'}</Dugme>
-          <Dugme tur="birincil" simge="check" disabled={eksik > 0} onClick={() => pencereYaz('bitir')}>Değerlendirmeyi bitir</Dugme>
+          <Dugme tur="birincil" simge="check" disabled={eksik.length > 0} onClick={() => pencereYaz('bitir')}>Değerlendirmeyi bitir</Dugme>
         </span>
       )}
     >
-      {yazilir && eksik > 0 && <p className="tc-sp-ipucu">{`Bitirmek için ${String(eksik)} madde işaretlenmeli.`}</p>}
+      {ozet !== null && <p className="tc-sp-rfq-ozet">{ozet}</p>}
+      {yazilir && eksik.length > 0 && <p className="tc-sp-ipucu">{`Bitirmek için eksik: ${eksik.join(', ')}.`}</p>}
       {rfq.durum === 'taslak'
         ? <p className="tc-sp-ipucu">RFQ değerlendirmeye gönderilince açılır.</p>
         : (
@@ -236,7 +258,7 @@ export function DegerlendirmeKarti({ rfq }: { rfq: RfqAyrintisi }) {
       {pencere === 'bitir' && (
         <GecisPenceresi
           rfq={rfq} ad="degerlendirmeyi-bitir" baslik="Değerlendirmeyi bitir" dugme="Bitir ve karara gönder" basari="değerlendirme bitti, karar bekliyor."
-          govde={`${rfq.no} karara gider; değerlendirme yeniden açılmadan değişmez.`} kapat={() => pencereYaz(null)}
+          govde={`${rfq.no} karara gider; değerlendirme bundan sonra değişmez. Düzeltme gerekirse karar yetkilisi NO-GO verip yeniden değerlendirmeye açar.`} kapat={() => pencereYaz(null)}
         />
       )}
     </Kart>
@@ -251,13 +273,15 @@ function KararPenceresi({ rfq, kapat }: { rfq: RfqAyrintisi; kapat: () => void }
   const { bildir } = useBildirim();
   const istemci = useQueryClient();
   const yerlestir = useYerlestir(rfq);
-  const engelVar = DEGERLENDIRME_BASLIKLARI.some((b) => rfq.degerlendirme?.basliklar[b].durum === 'engel');
+  const engeller = engelliBasliklar(rfq);
+  const engelVar = engeller.length > 0;
   const form = useForm<KararDegerleri, RfqAyrintisi>({
     ilk: { karar: '', neden: '', aciklama: '' },
     dogrula: (d): AlanHatalari => {
       const h: AlanHatalari = {};
       if (d.karar === '') h['karar'] = 'GO ya da NO-GO seçin.';
       if (d.karar === 'no-go' && d.neden === '') h['neden'] = 'NO-GO nedeni seçin.';
+      if ((d.neden === 'diger' || (d.karar === 'go' && engelVar)) && d.aciklama.trim() === '') h['aciklama'] = 'Gerekçe zorunlu.';
       return h;
     },
     hataIletisi: 'Karar verilemedi.',
@@ -271,8 +295,10 @@ function KararPenceresi({ rfq, kapat }: { rfq: RfqAyrintisi; kapat: () => void }
   const aciklamaZorunlu = d.neden === 'diger' || (d.karar === 'go' && engelVar);
   return (
     <FormPenceresi acik kapat={kapat} baslik={`${rfq.no} GO / NO-GO`} form={form} kaydetMetni={d.karar === 'no-go' ? 'NO-GO ver' : d.karar === 'go' ? 'GO ver' : 'Kararı ver'}>
-      {engelVar && <p className="tc-sp-bildirim" role="status">Değerlendirmede engel var: NO-GO önerilir. GO için gerekçe zorunlu.</p>}
-      {rfq.degerlendirme?.oneri != null && <p className="tc-sp-ipucu">{`Değerlendirmenin önerisi: ${ONERI[rfq.degerlendirme.oneri]}`}</p>}
+      {engelVar && <p className="tc-sp-bildirim" role="status">{`Kural: engel olan başlık var (${engeller.join(', ')}); GO için gerekçe zorunlu.`}</p>}
+      {rfq.degerlendirme?.oneri != null && (
+        <p className="tc-sp-ipucu">{`Değerlendirenin önerisi${rfq.degerlendirme.yazan === null ? '' : ` (${rfq.degerlendirme.yazan})`}: ${ONERI[rfq.degerlendirme.oneri]}`}</p>
+      )}
       <GrupluSecim
         etiket="Karar"
         gruplar={[{ anahtar: 'karar', baslik: 'Karar', secenekler: [

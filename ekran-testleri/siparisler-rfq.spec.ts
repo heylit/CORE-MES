@@ -93,8 +93,10 @@ test('Dilim 3: değerlendirme penceresi ve GO / NO-GO penceresi taşmadan çizil
   const d = await rfqHazirla('degerlendirmede');
   test.skip(d === null, 'örnek veride müşteri firması yok');
   await ac(`/siparisler/rfq/${String(d?.id)}`);
-  await expect(page.getByText(/Bitirmek için \d+ madde işaretlenmeli\./)).toBeVisible();
+  await expect(page.getByText(/^Bitirmek için eksik: /)).toBeVisible();
   await expect(page.getByRole('button', { name: 'Değerlendirmeyi bitir' })).toBeDisabled();
+  // Arayüz dilim 3 ORTA 1: kart başlığı ve iki işlem 360'ta sarar, sayfa yatay taşmaz.
+  expect((await tasmaOlc(page)).belge, 'değerlendirmedeki kayıt yatay taşma').toBeLessThanOrEqual(0);
   await page.getByRole('button', { name: 'Değerlendir', exact: true }).click();
   const pencere = page.getByRole('dialog');
   await expect(pencere.getByLabel(/^Geometri ve tolerans$/)).toBeVisible();
@@ -108,7 +110,7 @@ test('Dilim 3: değerlendirme penceresi ve GO / NO-GO penceresi taşmadan çizil
   await ac(`/siparisler/rfq/${String(k?.id)}`);
   await page.getByRole('button', { name: 'Karar ver' }).click();
   const karar = page.getByRole('dialog');
-  await expect(karar.getByText(/engel var: NO-GO önerilir/)).toBeVisible();
+  await expect(karar.getByText(/engel olan başlık var/)).toBeVisible();
   await karar.getByRole('button', { name: /NO-GO/ }).first().click();
   await karar.getByRole('button', { name: /Kapasite yok/ }).click();
   expect((await tasmaOlc(page)).belge, 'karar penceresi yatay taşma').toBeLessThanOrEqual(0);
@@ -147,4 +149,26 @@ test.describe('RFQ yetkisi olmayan (operatör)', () => {
     const c = await page.request.post(`${ADRES}/api/siparisler/rfq/ekle`, { headers: { 'istek-kimligi': randomUUID() }, data: { firmaId: 1, konu: 'x', kalemler: [{ tanim: 'x', miktar: '1' }] } });
     expect(c.status()).toBe(403);
   });
+});
+
+test('Dilim 3: %130 yazıda değerlendirmedeki ve karar bekleyen kayıt yatay taşmaz, işlemler ekranda', async ({ page, ag, ac }) => {
+  await page.addInitScript(() => document.addEventListener('DOMContentLoaded', () => {
+    const st = document.createElement('style');
+    st.textContent = ':root { --yazi-xs: 15.6px; --yazi-s: 18.2px; --yazi-m: 20.8px; --yazi-l: 23.4px; --yazi-xl: 31.2px; }';
+    document.head.appendChild(st);
+  }));
+  const d = await rfqHazirla('degerlendirmede');
+  test.skip(d === null, 'örnek veride müşteri firması yok');
+  await ac(`/siparisler/rfq/${String(d?.id)}`);
+  await expect(page.getByRole('button', { name: 'Değerlendirmeyi bitir' })).toBeVisible();
+  expect((await tasmaOlc(page)).belge, '%130 değerlendirme yatay taşma').toBeLessThanOrEqual(0);
+  for (const ad of ['Değerlendir', 'Değerlendirmeyi bitir']) {
+    const k = await page.getByRole('button', { name: ad, exact: true }).boundingBox();
+    expect((k?.x ?? -1) >= 0 && (k?.x ?? 0) + (k?.width ?? 0) <= (page.viewportSize()?.width ?? 0), `${ad} ekranda`).toBe(true);
+  }
+  const k = await rfqHazirla('karar-bekliyor');
+  await ac(`/siparisler/rfq/${String(k?.id)}`);
+  await expect(page.getByRole('heading', { name: 'GO / NO-GO' })).toBeVisible();
+  expect((await tasmaOlc(page)).belge, '%130 karar bekleyen yatay taşma').toBeLessThanOrEqual(0);
+  expect(ag.hatalar).toEqual([]);
 });

@@ -265,9 +265,12 @@ function Ayrinti({ rfq }: { rfq: RfqAyrintisi }) {
   const serit = rfqSeridi(rfq.durum, rfq.oncekiDurum);
   const iptalEdilir = yazar && rfq.durum !== 'teklife-dondu' && rfq.durum !== 'no-go' && rfq.durum !== 'iptal';
   const bekletilir = degerlendirir && (rfq.durum === 'degerlendirmede' || rfq.durum === 'karar-bekliyor');
-  const bilgi = rfq.durum === 'iptal' ? ['İptal'] : rfq.durum === 'taslak' ? ['Taslak'] : rfq.durum === 'beklemede' ? ['Beklemede'] : [];
+  // Etiket durduğu ya da beklediği aşamanın altına yazılır (şerit aşama sırasına göre dizinlenir).
+  const etiket = rfq.durum === 'iptal' ? 'İptal edildi' : rfq.durum === 'taslak' ? 'Taslak' : rfq.durum === 'beklemede' ? 'Beklemede' : null;
+  const bilgi = etiket === null ? [] : [...Array<null>(serit.sira).fill(null), etiket];
+  const kararOnce = rfq.durum === 'karar-bekliyor' || (rfq.durum === 'beklemede' && rfq.oncekiDurum === 'karar-bekliyor');
   return (
-    <section className="tc-sp">
+    <section className="tc-sp tc-sp-rfq-sayfa">
       <SayfaBasligi
         baslik={`${rfq.no}: ${rfq.konu}`}
         alt={`${rfq.firmaAd ?? `Firma ${rfq.firmaId}`} · Açılış ${zamanMetni(rfq.olusturma)}${rfq.olusturan === null ? '' : ` · ${rfq.olusturan}`}`}
@@ -311,9 +314,10 @@ function Ayrinti({ rfq }: { rfq: RfqAyrintisi }) {
             <Tablo etiket="RFQ kalemleri" sutunlar={KALEM_SUTUNLARI} satirlar={rfq.kalemler} satirAnahtari={(k) => k.id} bosMesaj="Kalem yok." />
           </Kart>
         )
-        : <DegerlendirmeKarti rfq={rfq} />}
-      {rfq.durum === 'taslak' && <DegerlendirmeKarti rfq={rfq} />}
-      <KararKarti rfq={rfq} />
+        : null}
+      {kararOnce && <KararKarti rfq={rfq} />}
+      <DegerlendirmeKarti rfq={rfq} />
+      {!kararOnce && <KararKarti rfq={rfq} />}
       {pencere === 'iptal' && <IptalPenceresi rfq={rfq} kapat={kapat} />}
       {pencere === 'beklet' && <BekletPenceresi rfq={rfq} kapat={kapat} />}
       {pencere === 'gonder' && (

@@ -214,7 +214,7 @@ describe('3829 Satış RFQ', () => {
     expect(await screen.findByRole('table', { name: 'Kalem değerlendirmesi' })).toBeTruthy();
   });
 
-  it('dilim 3: değerlendirici (siparişleri okumaz) RFQ\'yu açar, değerlendirmeyi yazar; eksikken bitir pasif ve sayısı yazılı', async () => {
+  it('dilim 3: değerlendirici (siparişleri okumaz) RFQ\'yu açar, değerlendirmeyi yazar; eksikken bitir pasif ve eksikler adıyla yazılı', async () => {
     const DEG = { ...RFQ, durum: 'degerlendirmede' } satisfies RfqAyrintisi;
     const istekler = sunucuKur(DEGERLENDIRICI, (yontem, yol) => {
       if (yontem === 'GET' && yol === '/siparisler/rfq/41') return json(200, DEG);
@@ -222,7 +222,7 @@ describe('3829 Satış RFQ', () => {
       return undefined;
     });
     ac('/siparisler/rfq/41');
-    expect(await screen.findByText('Bitirmek için 8 madde işaretlenmeli.')).toBeTruthy();
+    expect(await screen.findByText(/^Bitirmek için eksik: Geometri ve tolerans seçilmedi, .*Kalem 1 seçilmedi, Öneri seçilmedi\.$/)).toBeTruthy();
     expect((screen.getByRole('button', { name: 'Değerlendirmeyi bitir' }) as HTMLButtonElement).disabled).toBe(true);
     expect(screen.queryByRole('button', { name: 'Düzenle' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'İptal et' })).toBeNull();
@@ -264,15 +264,21 @@ describe('3829 Satış RFQ', () => {
     expect(screen.getByRole('button', { name: 'Yeniden değerlendir' })).toBeTruthy();
   });
 
-  it('dilim 3: engel varken GO penceresi NO-GO önerir ve gerekçe ister; karar yetkisi olmayan "Karar ver" görmez', async () => {
+  it('dilim 3: engel varken GO penceresi engelli başlığı adıyla yazar, gerekçesiz GO göndermez; karar kartı değerlendirmenin üstünde; karar yetkisi olmayan "Karar ver" görmez', async () => {
     const ENGELLI = { ...KARAR_BEKLEYEN, degerlendirme: { ...DEGERLENDIRME, basliklar: { ...BASLIKLAR_UYGUN, fason: { durum: 'engel', not: 'Deneme kaplama yok' } } } } satisfies RfqAyrintisi;
-    sunucuKur(KARARCI, (yontem, yol) => (yontem === 'GET' && yol === '/siparisler/rfq/41' ? json(200, ENGELLI) : undefined));
+    const istekler = sunucuKur(KARARCI, (yontem, yol) => (yontem === 'GET' && yol === '/siparisler/rfq/41' ? json(200, ENGELLI) : undefined));
     ac('/siparisler/rfq/41');
     fireEvent.click(await screen.findByRole('button', { name: 'Karar ver' }));
+    const kartlar = screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent);
+    expect(kartlar.indexOf('GO / NO-GO')).toBeLessThan(kartlar.indexOf('Ön teknik değerlendirme'));
+    expect(screen.getByText('5 uygun · 0 risk · 1 engel')).toBeTruthy();
     const pencere = await screen.findByRole('dialog');
-    expect(within(pencere).getByText(/engel var: NO-GO önerilir/)).toBeTruthy();
+    expect(within(pencere).getByText(/engel olan başlık var \(Fason ve özel işlem\)/)).toBeTruthy();
     fireEvent.click(within(pencere).getByRole('button', { name: /^GO/ }));
     expect((within(pencere).getByLabelText(/^Gerekçe/) as HTMLTextAreaElement).required).toBe(true);
+    fireEvent.click(within(pencere).getByRole('button', { name: 'GO ver' }));
+    expect(await within(pencere).findAllByText('Gerekçe zorunlu.')).not.toHaveLength(0);
+    expect(yazmalar(istekler)).toHaveLength(0);
     cleanup();
     sunucuKur(YAZAR, (yontem, yol) => (yontem === 'GET' && yol === '/siparisler/rfq/41' ? json(200, KARAR_BEKLEYEN) : undefined));
     ac('/siparisler/rfq/41');
@@ -288,6 +294,7 @@ describe('3829 Satış RFQ', () => {
     expect(await screen.findByRole('button', { name: 'Devam et' })).toBeTruthy();
     const serit = screen.getByRole('list', { name: 'RFQ aşamaları' });
     expect(within(serit).getAllByRole('listitem')[2]?.getAttribute('aria-current')).toBe('step');
+    expect(within(serit).getAllByRole('listitem').map((l) => l.textContent.includes('Beklemede'))).toEqual([false, false, true, false]);
     cleanup();
     sunucuKur(OKUYUCU, (yontem, yol) => (yontem === 'GET' && yol === '/siparisler/rfq/41'
       ? json(200, { ...KARAR_BEKLEYEN, durum: 'iptal', oncekiDurum: 'karar-bekliyor', iptalNedeni: 'Deneme' } satisfies RfqAyrintisi) : undefined));
@@ -295,5 +302,6 @@ describe('3829 Satış RFQ', () => {
     const s2 = await screen.findByRole('list', { name: 'RFQ aşamaları' });
     const durdu = within(s2).getAllByRole('listitem').map((l) => l.className.includes('tc-asama-durdu'));
     expect(durdu).toEqual([false, false, true, false]);
+    expect(within(s2).getAllByRole('listitem')[2]?.textContent).toContain('İptal edildi');
   });
 });

@@ -20,3 +20,12 @@
 @media (max-width: 479px) {
   .tc-sp-rfq-satir { grid-template-columns: minmax(0, 1fr); }
 }
+/* Kart başlığı ve işlemleri dar ekranda sarar; 480 altında başlık üstte, işlemler altında soldan dizilir (360'ta yatay taşma olmaz). */
+.tc-sp-rfq-sayfa .tc-kart-ust { flex-wrap: wrap; }
+.tc-sp-rfq-sayfa .tc-kart-baslik { min-width: 0; overflow-wrap: anywhere; }
+.tc-sp-rfq-sayfa .tc-sp-islemler { min-width: 0; max-width: 100%; }
+.tc-sp-rfq-ozet { margin: 0 0 var(--b-3); color: var(--muted); font-weight: 700; }
+@media (max-width: 479px) {
+  .tc-sp-rfq-sayfa .tc-kart-ust { flex-direction: column; align-items: stretch; }
+  .tc-sp-rfq-sayfa .tc-sp-islemler { justify-content: flex-start; }
+}
