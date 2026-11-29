@@ -1,0 +1,105 @@
+import { z } from 'zod';
+import { beklenenSurum, surumSemasi } from '../surum.ts';
+import { tarihSemasi, zamanSemasi } from '../zaman.ts';
+
+// APQP kaydı (3845 a, dilim 3): proje başına isteğe bağlı; PPAP seviyesi, faz kapısı kararları, PPAP öğe durumu ve PSW.
+// Yazma `projeler.apqp-yaz`, kapı kararı ve PSW `projeler.apqp-kapi` (3845 dilim 3 a); okuma projeyi gören herkese.
+
+export const APQP_FAZ_SAYISI = 5;
+export const PPAP_OGE_SAYISI = 18;
+export const KAPI_KARARLARI = ['gec', 'sartli', 'dur'] as const;
+export const PSW_DURUMLARI = ['hazirlaniyor', 'gonderildi', 'onaylandi', 'sartli', 'ret'] as const;
+export const PPAP_OGE_DURUMLARI = ['bekliyor', 'tamam', 'gerekmez'] as const;
+export const KAPI_SARTI_EN_COK = 50;
+
+const zorunluMetin = (azami: number, ileti: string) => z.string().trim().min(1, ileti).max(azami, `En çok ${azami} karakter.`);
+const istegeMetin = (azami: number) =>
+  z.string().max(azami).nullish().transform((m) => {
+    const kirpik = m?.trim();
+    return kirpik ? kirpik : null;
+  });
+const kimlik = z.number().int().positive().max(2147483647);
+
+export const seviyeSemasi = z.number().int().min(1, 'Seviye 1-5 arasıdır.').max(5, 'Seviye 1-5 arasıdır.');
+export const fazSemasi = z.coerce.number<number>().int().min(1).max(APQP_FAZ_SAYISI);
+export const ogeSemasi = z.coerce.number<number>().int().min(1).max(PPAP_OGE_SAYISI);
+
+export const apqpParametresi = z.object({ id: z.coerce.number<number>().int().positive().max(2147483647) });
+export const kapiParametresi = apqpParametresi.extend({ faz: fazSemasi });
+export const ogeParametresi = apqpParametresi.extend({ oge: ogeSemasi });
+
+export const apqpAcGovdesi = z.object({ seviye: seviyeSemasi });
+export const seviyeGovdesi = z.object({ seviye: seviyeSemasi, ...beklenenSurum });
+export const pswGovdesi = z.object({ durum: z.enum(PSW_DURUMLARI).nullable(), ...beklenenSurum });
+export const ogeGovdesi = z.object({
+  durum: z.enum(PPAP_OGE_DURUMLARI),
+  aciklama: istegeMetin(500),
+  ...beklenenSurum,
+});
+
+export const kapiSartiGovdesi = z.object({
+  metin: zorunluMetin(300, 'Şart maddesi zorunlu.'),
+  sorumluKisiId: kimlik,
+  sonGun: tarihSemasi,
+});
+// Şartlı geçişte açıklama ve en az bir şart maddesi; dur kararında açıklama zorunlu; geçişte şart maddesi olmaz (sunucuda da).
+export const kapiKarariGovdesi = z.object({
+  karar: z.enum(KAPI_KARARLARI),
+  aciklama: istegeMetin(1000),
+  sartlar: z.array(kapiSartiGovdesi).max(KAPI_SARTI_EN_COK).default([]),
+  ...beklenenSurum,
+});
+export const kapiYenidenAcGovdesi = z.object({ gerekce: zorunluMetin(500, 'Gerekçe zorunlu.'), ...beklenenSurum });
+
+export const kapiSartiSemasi = z.object({
+  sira: z.number().int(),
+  metin: z.string(),
+  sorumluKisiId: z.number().int(),
+  sorumluAd: z.string().nullable(),
+  sonGun: tarihSemasi,
+});
+export const kapiKaydiSemasi = z.object({
+  id: z.number().int(),
+  faz: z.number().int(),
+  karar: z.enum(KAPI_KARARLARI),
+  aciklama: z.string().nullable(),
+  kararVerenAd: z.string().nullable(),
+  kararAn: zamanSemasi,
+  sartlar: z.array(kapiSartiSemasi),
+  // Yeniden açılmış kararın izi; geçerli kararda üçü de null.
+  yenidenAcanAd: z.string().nullable(),
+  yenidenAcmaGerekcesi: z.string().nullable(),
+  yenidenAcmaAn: zamanSemasi.nullable(),
+});
+export const ppapOgeSemasi = z.object({
+  oge: z.number().int(),
+  // Elle işaretlenmemiş öğe null: durum teslimattan türer ya da bilinmez (sıfır uydurulmaz).
+  durum: z.enum(PPAP_OGE_DURUMLARI).nullable(),
+  aciklama: z.string().nullable(),
+  guncelleyenAd: z.string().nullable(),
+  guncelleme: zamanSemasi.nullable(),
+});
+export const apqpKaydiSemasi = z.object({
+  seviye: z.number().int(),
+  durdu: z.boolean(),
+  pswDurumu: z.enum(PSW_DURUMLARI).nullable(),
+  // Geçerli kararı "geç" ya da "şartlı" olan son faz; hiç geçilmemişse 0.
+  gecilenFaz: z.number().int(),
+  acanAd: z.string().nullable(),
+  acilis: zamanSemasi,
+  surum: surumSemasi,
+});
+// APQP açılmamış projede `apqp` null; kapı ve öğe listeleri boştur.
+export const apqpCevabi = z.object({
+  apqp: apqpKaydiSemasi.nullable(),
+  kapilar: z.array(kapiKaydiSemasi),
+  ogeler: z.array(ppapOgeSemasi),
+});
+
+export type KapiKarari = (typeof KAPI_KARARLARI)[number];
+export type PswDurumu = (typeof PSW_DURUMLARI)[number];
+export type PpapOgeDurumu = (typeof PPAP_OGE_DURUMLARI)[number];
+export type KapiKarariVerisi = z.output<typeof kapiKarariGovdesi>;
+export type OgeVerisi = z.output<typeof ogeGovdesi>;
+export type ApqpCevabi = z.output<typeof apqpCevabi>;
+export type KapiKaydi = z.output<typeof kapiKaydiSemasi>;

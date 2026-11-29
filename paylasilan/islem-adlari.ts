@@ -164,6 +164,8 @@ export const ISLEM_ADLARI: Readonly<Record<VeriIslemi, string>> = {
   'projeler.gorev-yaz': 'Proje görevlerini ve kilometre taşlarını yazma',
   'projeler.statu-yaz': 'Proje statüsünü yazma',
   'projeler.statu-ayar': 'Proje statü listesini ve serbest statü iznini değiştirme',
+  'projeler.apqp-yaz': "Projede APQP açma, PPAP seviyesi ve PPAP öğesi durumu yazma",
+  'projeler.apqp-kapi': 'APQP faz kapısı kararı (Geç / Şartlı / Dur) ve PSW durumu verme',
   'projeler.gorev-isle': 'Kendisine ya da rolüne atanan proje görevini üstlenme, başlatma ve bitirme',
   'projeler.gorev-kontrol': 'Kendisine ya da rolüne atanan proje görevi kontrolünü onaylama ve geri gönderme',
   'projeler.sablon-yaz': 'Proje görev şablonlarını yazma',
