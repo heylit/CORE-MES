@@ -12,10 +12,10 @@ import type {
 import { firmaKoduSecimi, numaraAl } from '../ayarlar/disari.ts';
 import { kisiAdlari } from '../kisiler/disari.ts';
 import { malzemeOzetleri, satisBirimleri } from '../malzemeler/disari.ts';
-import { firmaAdlari } from '../musteri-tedarikci/disari.ts';
+import { firmaAdlari, firmaAra } from '../musteri-tedarikci/disari.ts';
 import {
   BIRIM_LISTEDE_YOK, FIRMA_YOK, NUMARA_UZUN, RFQ_GECIS_KAYNAKLARI, RFQ_YOK, aramaKalibi, rfqDegerlendirmeEksikleri, rfqDuzenlemeReddi, rfqEngelVarMi,
-  rfqGecisReddi, rfqIptalReddi, rfqKalemTekrari, rfqKararReddi, rfqMusteriReddi, rfqTeklifAciklamasi,
+  rfqAramaSiniri, rfqGecisReddi, rfqIptalReddi, rfqKalemTekrari, rfqKararReddi, rfqMusteriReddi, rfqTeklifAciklamasi,
 } from './kurallar.ts';
 import type { RfqDegerlendirmeDurumu, RfqGecisi } from './kurallar.ts';
 import { rfqBelgeleri } from './rfq-belgeleri.ts';
@@ -58,6 +58,8 @@ export async function rfqKlasorOzeti(db: Db, id: number): Promise<{ id: number; 
   return s === null ? null : { id: s.id, no: s.no, musteriRfqNo: s.musteri_rfq_no, konu: s.konu, firmaId: s.firma_id, iptal: s.durum === 'iptal' };
 }
 
+const rfqOkuyabilir = (k: Kullanici): boolean => islemVarMi(k, 'siparisler.oku') || islemVarMi(k, 'siparisler.rfq-degerlendir');
+
 // 3902 (3904-1 ile): toplantı modülü RFQ'yu yalnız okur; karar RFQ'da verilir. Kişi RFQ'yu okuyamıyorsa ya da RFQ yoksa null.
 // Belgeler kişinin Ortak Dosyalar düzeyiyle döner (ADR 0030); klasörü görmüyorsa null.
 export interface RfqToplantiOzeti {
@@ -69,7 +71,7 @@ export interface RfqToplantiOzeti {
 }
 
 export async function rfqToplantiOzeti(db: Db, kullanici: Kullanici, rfqId: number): Promise<RfqToplantiOzeti | null> {
-  if (!islemVarMi(kullanici, 'siparisler.oku') && !islemVarMi(kullanici, 'siparisler.rfq-degerlendir')) return null;
+  if (!rfqOkuyabilir(kullanici)) return null;
   if ((await sorgular.rfqGetir(db, rfqId)) === null) return null;
   const r = await rfqAyrintisi(db, rfqId);
   const b = await rfqBelgeleri(db, kullanici, rfqId);
@@ -82,6 +84,30 @@ export async function rfqToplantiOzeti(db: Db, kullanici: Kullanici, rfqId: numb
     onTeknik: d === null ? null : { uygun: say('uygun'), risk: say('risk'), engel: say('engel'), oneri: d.oneri },
     karar: r.karar === null ? null : { karar: r.karar.karar, zaman: r.karar.zaman },
   };
+}
+
+// 3902-4 (3904-1): toplantı konusu seçicisi RFQ'yu buradan arar. RFQ okuyamayana boş liste; metin boşsa en yeni RFQ'lar.
+// Arama no, müşteri RFQ no, konu (ILIKE; % ve _ düz metin) ve firma adında (musteri-tedarikci araması); iptal dahil.
+export interface RfqKonuOzeti { id: number; no: string; musteriRfqNo: string | null; konu: string; firmaAd: string | null; durum: Rfq['durum'] }
+
+async function konuOzetleri(db: Db, satirlar: sorgular.RfqAramaSatiri[]): Promise<RfqKonuOzeti[]> {
+  const firmalar = await firmaAdlari(db, satirlar.map((s) => s.firma_id));
+  return satirlar.map((s) => ({ id: s.id, no: s.no, musteriRfqNo: s.musteri_rfq_no, konu: s.konu, firmaAd: firmalar.get(s.firma_id) ?? null, durum: s.durum }));
+}
+
+export async function rfqAra(db: Db, kullanici: Kullanici, s: { metin: string; sinir: number }): Promise<RfqKonuOzeti[]> {
+  if (!rfqOkuyabilir(kullanici)) return [];
+  const kalip = aramaKalibi(s.metin);
+  const firmaIdler = kalip === null ? [] : (await firmaAra(db, { metin: s.metin, sinir: 50, yalnizAktif: false })).map((f) => f.id);
+  return konuOzetleri(db, await sorgular.rfqAramaSatirlari(db, { kalip, firmaIdler, sinir: rfqAramaSiniri(s.sinir) }));
+}
+
+export async function rfqKonuOzeti(db: Db, kullanici: Kullanici, rfqId: number): Promise<RfqKonuOzeti | null> {
+  if (!rfqOkuyabilir(kullanici)) return null;
+  const s = await sorgular.rfqGetir(db, rfqId);
+  if (s === null) return null;
+  const [o] = await konuOzetleri(db, [{ id: s.id, no: s.no, musteri_rfq_no: s.musteri_rfq_no, konu: s.konu, firma_id: s.firma_id, durum: s.durum }]);
+  return o ?? null;
 }
 
 export async function rfqAyrintisi(db: Db, id: number): Promise<RfqAyrintisi> {

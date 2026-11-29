@@ -1289,6 +1289,19 @@ export function rfqSatirlari(db: Db, s: RfqSuzgeci, siralama: SiralamaIstegi<Rfq
   );
 }
 
+// 3902-4: firma adı musteri-tedarikci'nin tablosundadır; eşleşen firma kimlikleri onun disari.ts'inden gelir.
+export interface RfqAramaSatiri { id: number; no: string; musteri_rfq_no: string | null; konu: string; firma_id: number; durum: RfqDurumu }
+export function rfqAramaSatirlari(db: Db, s: { kalip: string | null; firmaIdler: number[]; sinir: number }): Promise<RfqAramaSatiri[]> {
+  return db.sorgu<RfqAramaSatiri>(
+    `SELECT r.id, r.no, r.musteri_rfq_no, r.konu, r.firma_id, r.durum
+       FROM siparisler_rfq r
+      WHERE $1::text IS NULL OR r.no ILIKE $1 OR r.musteri_rfq_no ILIKE $1 OR r.konu ILIKE $1 OR r.firma_id = ANY($2::int[])
+      ORDER BY r.olusturma DESC, r.id DESC
+      LIMIT $3`,
+    [s.kalip, s.firmaIdler, s.sinir],
+  );
+}
+
 export function rfqGetir(db: Db, id: number): Promise<RfqSatiri | null> {
   return db.tek<RfqSatiri>(`${RFQ_SECIMI} WHERE r.id = $1`, [id]);
 }
