@@ -66,6 +66,22 @@ describe('Firma kartı', () => {
     expect(within(hesap).queryByRole('button', { name: /Tahsil edildi|Tahsilat gir|mahsup/ })).toBeNull();
   });
 
+  // 3900: müşteri ve tedarikçi firmada alış ve ödeme de görünür: iki hesap alt alta, mahsup düğmeleri bir kez.
+  it('müşteri ve tedarikçi firmada müşteri ve tedarikçi hesabı ayrı; ekstrede boş hücre "Girilmemiş" değil (3900, 3901)', async () => {
+    sunucuKur(YAZAN, { 'GET /musteri-tedarikci/firmalar/1': kartCevabi({ tur: 'ikisi' }) });
+    finansAc(`${LISTE}?firma=1`);
+    const musteri = await screen.findByRole('region', { name: 'Müşteri hesabı' });
+    const tedarikci = screen.getByRole('region', { name: 'Tedarikçi hesabı' });
+    expect(screen.queryByRole('region', { name: 'Hesap' })).toBeNull();
+    expect(within(musteri).getByRole('button', { name: 'Tahsilat gir' })).toBeTruthy();
+    expect(within(tedarikci).getByRole('button', { name: 'Ödeme gir' })).toBeTruthy();
+    expect(within(musteri).getAllByRole('button', { name: /mahsup/ })).toHaveLength(2);
+    expect(within(tedarikci).queryByRole('button', { name: /mahsup/ })).toBeNull();
+    const ekstre = within(tedarikci).getByRole('table', { name: 'Hesap ekstresi' });
+    expect(within(ekstre).getAllByRole('row').length).toBeGreaterThan(1);
+    expect(within(musteri).getByRole('table', { name: 'Hesap ekstresi' }).textContent).not.toContain('Girilmemiş');
+  });
+
   it('finans.yaz: "Tahsil edildi" o faturayı seçili getirerek tahsilat formunu açar', async () => {
     sunucuKur(YAZAN, { 'GET /musteri-tedarikci/firmalar/1': kartCevabi() });
     finansAc(`${LISTE}?firma=1`);

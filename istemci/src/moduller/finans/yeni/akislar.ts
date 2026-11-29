@@ -1,7 +1,8 @@
 import type { SimgeAdi } from '../../../ortak/tasarim/simgeler.ts';
 import { firmaEtiketi, KAT_KOD, sayi, tlKuru, yuvarla, type Belge, type Hesap, type HazirVeri, type SunucuCeki } from './donustur.ts';
 import { kdvDahildenNet } from '#paylasilan/finans-motor/kdv.ts';
-import { addDays, CATS, type FinansMotoru, type Islem } from './motor.ts';
+import { addDays, CATS, gross, type FinansMotoru, type Islem } from './motor.ts';
+import { tl } from './bicim.ts';
 
 // "Kayıt gir": olay seçici ve her olayın komutu (prototipte EVENTS, akisGonder, ekFormGonder). Burası saftır: form
 // değerleri ve sunucu verisinden gönderilecek komutu kurar; göndermez. Kural sunucudadır, burada yalnız ön denetim var.
@@ -159,6 +160,16 @@ export function planAlloc(motor: FinansMotoru, side: 'gelir' | 'gider', party: s
     if (rem >= g - 0.5) { full.push(t); rem -= g; } else { part.push({ t, paid: rem }); rem = 0; }
   }
   return { full, part, left: Math.max(0, rem) };
+}
+
+// Tahsilat/ödeme formunun özet cümlesi: parçalar yalnız varsa, virgülle.
+export function planOzeti(tutar: number, plan: ReturnType<typeof planAlloc>): string {
+  const parcalar = [
+    plan.full.length > 0 ? `${plan.full.length} fatura tamamen kapanacak` : '',
+    plan.part[0] ? `1 fatura kısmen kapanacak (kalan ${tl(gross(plan.part[0].t) - plan.part[0].paid)})` : '',
+    plan.left > 0.5 ? `${tl(plan.left)} hiçbir faturayla eşleşmedi, avans olarak kaydedilecek` : '',
+  ].filter(Boolean);
+  return `Toplam ${tl(tutar)}${parcalar.length ? `: ${parcalar.join(', ')}` : ''}.`;
 }
 
 // Ödemenin belgelere dağıtımı (sunucu satırları): kuruş tamsayısıyla; farklı para biriminde çapraz kur zorunlu.

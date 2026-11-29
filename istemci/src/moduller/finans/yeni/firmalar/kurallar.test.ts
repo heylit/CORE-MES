@@ -3,7 +3,8 @@ import { ornekHamVeri } from '../ornek-ham-veri.ts';
 import { finansiKur } from '../veri.ts';
 import { firmaGovdesi, firmaIlkDegerleri } from './FirmaFormu.tsx';
 import { ornekFirma } from './test-veri.ts';
-import { acikBakiye, cariOzet, ekstre, ekstreCsvSatirlari, firmaTarafi, pasifOnKontrol } from './kurallar.ts';
+import type { FinansMotoru, Islem } from '../motor.ts';
+import { acikBakiye, cariOzet, ekstre, ekstreCsvSatirlari, faturaAnahtari, firmaTaraflari, notIcinGecmisVar, pasifOnKontrol } from './kurallar.ts';
 
 const BUGUN = '2026-10-15';
 const kur = () => finansiKur(ornekHamVeri(), BUGUN);
@@ -18,10 +19,10 @@ describe('Firmalar: rakamlar', () => {
     expect(acikBakiye(V, 3, 'gelir')).toBeCloseTo(4260);
   });
 
-  it('cari tarafı: tedarikçi gider, müşteri ve ikisi gelir', () => {
-    expect(firmaTarafi('tedarikci')).toBe('gider');
-    expect(firmaTarafi('musteri')).toBe('gelir');
-    expect(firmaTarafi('ikisi')).toBe('gelir');
+  it('cari tarafı: tedarikçi gider, müşteri gelir; müşteri ve tedarikçi firmada iki hesap (3900)', () => {
+    expect(firmaTaraflari('tedarikci')).toEqual(['gider']);
+    expect(firmaTaraflari('musteri')).toEqual(['gelir']);
+    expect(firmaTaraflari('ikisi')).toEqual(['gelir', 'gider']);
   });
 });
 
@@ -52,6 +53,30 @@ describe('Firmalar: cari hesap', () => {
     expect(rows.some((r) => /^Çek verildi/.test(r.desc))).toBe(true);
     const csv = ekstreCsvSatirlari(rows);
     expect(csv[0]![0]).toMatch(/^\d{2}\.\d{2}\.\d{4}$/);
+  });
+
+  // 3900: kısmen tahsil edilen 12.000'lik fatura motorda iki parçadır (tahsil edilen 6.000 ve açık 6.000); ekstrede tek satır.
+  it('kısmen kapanan fatura ekstrede tek satır; bakiye 12.000, tahsilattan sonra 6.000 (3900)', () => {
+    const islem = (id: string, status: Islem['status'], paidDate: string | null): Islem => ({
+      id, type: 'gelir', cat: 'Satış', party: 'ORN Firma', date: '2026-11-29', due: '2026-12-29', amount: 5000, kdv: 20, status, paidDate, desc: 'ORN-F-0001',
+    });
+    const alis: Islem = { id: 'b2', type: 'gider', cat: 'Kargo', party: 'ORN Firma', date: '2026-11-29', due: '2026-11-29', amount: 2000, kdv: 20, status: 'odendi', paidDate: '2026-11-29', desc: 'ORN-A-0001' };
+    const motor = { durum: { tx: [islem('b1-d7', 'odendi', '2026-11-29'), islem('b1', 'acik', null), alis], cheques: [] } } as unknown as FinansMotoru;
+    const satis = ekstre(motor, 'ORN Firma', 'gelir');
+    expect(satis.map((r) => [r.desc, r.d, r.c, r.bal])).toEqual([['ORN-F-0001 · Satış', 12000, 0, 12000], ['Tahsilat', 0, 6000, 6000]]);
+    expect(ekstre(motor, 'ORN Firma', 'gider').map((r) => [r.desc, r.d, r.c, r.bal])).toEqual([['ORN-A-0001 · Kargo', 2400, 0, 2400], ['Ödeme', 0, 2400, 0]]);
+    expect([faturaAnahtari('b12-d3'), faturaAnahtari('b12-m4'), faturaAnahtari('b12'), faturaAnahtari('o5'), faturaAnahtari('x-d1')]).toEqual(['b12', 'b12', 'b12', 'o5', 'x-d1']);
+  });
+
+  // 3899: vadesi gelmemiş faturayı erken ödeyen yeni firmada not yazılmaz; vadesi geçmiş ödeme, gecikme ya da karşılıksız çekte yazılır.
+  it('risk notu için geçmiş: vadesi gelmiş ödeme, açık gecikme ya da karşılıksız çek (3899)', () => {
+    const bugun = '2026-11-29';
+    expect(notIcinGecmisVar({ paid: [{ delay: -30, when: '2026-11-29' }], bounced: 0, maxOverdue: 0 }, bugun)).toBe(false);
+    expect(notIcinGecmisVar({ paid: [], bounced: 0, maxOverdue: 0 }, bugun)).toBe(false);
+    expect(notIcinGecmisVar({ paid: [{ delay: -5, when: '2026-10-01' }], bounced: 0, maxOverdue: 0 }, bugun)).toBe(true);
+    expect(notIcinGecmisVar({ paid: [{ delay: 0, when: '2026-11-29' }], bounced: 0, maxOverdue: 0 }, bugun)).toBe(true);
+    expect(notIcinGecmisVar({ paid: [], bounced: 0, maxOverdue: 3 }, bugun)).toBe(true);
+    expect(notIcinGecmisVar({ paid: [], bounced: 1, maxOverdue: 0 }, bugun)).toBe(true);
   });
 
   it('özet: açık faturalar en eski vadeden, gecikmiş kısmı ayrı', () => {

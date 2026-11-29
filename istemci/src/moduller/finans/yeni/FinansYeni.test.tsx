@@ -273,8 +273,11 @@ describe('finans ekranı: skor ve kritik öneri rozeti', () => {
     const istekler = sunucuKur(OKUYAN);
     finansAc('/finans/kayitlar');
     await waitFor(() => expect(istekler.some((i) => i.yol === '/kurum')).toBe(true));
-    const bag = await screen.findByRole('link', { name: new RegExp(`Sağlık skoru ${A.score}`) });
-    expect(bag.textContent).toContain(A.grade);
+    // Örnek veri az kayıtlıdır: başlık puanı değil "Yetersiz veri"yi gösterir, puan yalnız ipucundadır (3897).
+    expect(A.yetersiz).toBe(true);
+    const bag = await screen.findByRole('link', { name: /Sağlık skoru · Yetersiz veri/ });
+    expect(bag.textContent).not.toMatch(/\d/);
+    expect(bag.getAttribute('title')).toContain(`Puan ön bilgidir (${String(A.score)})`);
     expect(kritik).toBeGreaterThan(0);
     const durum = screen.getByRole('tab', { name: new RegExp('Durum ve öneriler') });
     expect(durum.textContent).toContain(`(${kritik})`);

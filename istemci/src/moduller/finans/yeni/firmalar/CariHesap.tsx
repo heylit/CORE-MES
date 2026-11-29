@@ -5,7 +5,7 @@ import { kisaTarih, sayiMetni, tl } from '../bicim.ts';
 import { diffDays, gross, pct, type Islem } from '../motor.ts';
 import type { EkranOzellikleri } from '../sekmeler.ts';
 import { KayitPenceresi } from '../kayitlar/BelgeDuzelt.tsx';
-import { CEK_DURUM_ADI, cariOzet, ekstre, EKSTRE_CSV_BASLIKLARI, ekstreCsvSatirlari, NOT_METNI, type EkstreSatiri } from './kurallar.ts';
+import { CEK_DURUM_ADI, cariOzet, ekstre, EKSTRE_CSV_BASLIKLARI, ekstreCsvSatirlari, NOT_METNI, notIcinGecmisVar, type EkstreSatiri } from './kurallar.ts';
 
 // Firma kartının altındaki cari hesap (prototipte tam kipte firmad + VIEWS.carid): "Hesap" başlığı, mahsup düğmeleri, cari başlığı, özet,
 // açık faturalar, çekler, ekstre.
@@ -13,10 +13,15 @@ import { CEK_DURUM_ADI, cariOzet, ekstre, EKSTRE_CSV_BASLIKLARI, ekstreCsvSatirl
 
 const EKSTRE_KISA = 15;
 
-export function CariHesap({ finans, yetki, kayitGir, party, side }: Required<Pick<EkranOzellikleri, 'yetki' | 'kayitGir'>> & {
+// Satış satırında tahsilat sütunu girilmemiş değil, yoktur; ortak tablonun "Girilmemiş" boş hücresi burada yanlış okunur.
+const YOK = '—';
+
+export function CariHesap({ finans, yetki, kayitGir, party, side, ikili = false }: Required<Pick<EkranOzellikleri, 'yetki' | 'kayitGir'>> & {
   finans: NonNullable<EkranOzellikleri['finans']>;
   party: string;
   side: 'gelir' | 'gider';
+  // Müşteri ve tedarikçi firmada iki hesap alt alta açılır; başlık tarafı söyler, mahsup düğmeleri yalnız ilkinde.
+  ikili?: boolean;
 }) {
   const { motor } = finans;
   const [tumu, tumuYaz] = useState(false);
@@ -27,16 +32,17 @@ export function CariHesap({ finans, yetki, kayitGir, party, side }: Required<Pic
   const rows = ekstre(motor, party, side);
   const gorunen = (tumu ? rows : rows.slice(-EKSTRE_KISA)).slice().reverse();
   const bugun = motor.bugun;
+  const bolum = ikili ? (isC ? 'Müşteri hesabı' : 'Tedarikçi hesabı') : 'Hesap';
   const notSatiri = isC
-    ? (c && c.grade
+    ? (c && c.grade && notIcinGecmisVar(c, motor.bugun)
       ? `Risk notu ${c.grade} · ${NOT_METNI[c.grade] ?? ''}${c.avgDelay !== null ? ` · ağırlıklı ortalama gecikme ${sayiMetni(c.avgDelay)} gün` : ''}${c.term ? ` · olağan vade ${sayiMetni(c.term)} gün` : ''}`
       : 'Henüz ödeme geçmişi yok')
     : 'Tedarikçi hesabı';
 
   return (
-    <section className="tc-fk" aria-label="Hesap">
-      <h2 className="tc-fk-bolum">Hesap</h2>
-      {yetki.yaz && (
+    <section className="tc-fk" aria-label={bolum}>
+      <h2 className="tc-fk-bolum">{bolum}</h2>
+      {yetki.yaz && (!ikili || isC) && (
         <div className="tc-fk-dugmeler">
           <Dugme simge="sort" onClick={() => kayitGir('mahsup', { party })}>Alacak ve borcu mahsup et</Dugme>
           <Dugme simge="check" onClick={() => kayitGir('avans', { party })}>Avansı faturaya mahsup et</Dugme>
@@ -140,8 +146,8 @@ export function CariHesap({ finans, yetki, kayitGir, party, side }: Required<Pic
           sutunlar={[
             { anahtar: 'tarih', baslik: 'Tarih', kirilmaz: true, hucre: (r) => kisaTarih(r.date) },
             { anahtar: 'aciklama', baslik: 'Açıklama', hucre: (r) => r.desc },
-            { anahtar: 'borc', baslik: isC ? 'Satış' : 'Alış', hizala: 'sag', mono: true, hucre: (r) => (r.d ? tl(r.d) : '') },
-            { anahtar: 'alacak', baslik: isC ? 'Tahsilat' : 'Ödeme', hizala: 'sag', mono: true, hucre: (r) => (r.c ? <span className="tc-fk-arti">{tl(r.c)}</span> : '') },
+            { anahtar: 'borc', baslik: isC ? 'Satış' : 'Alış', hizala: 'sag', mono: true, hucre: (r) => (r.d ? tl(r.d) : YOK) },
+            { anahtar: 'alacak', baslik: isC ? 'Tahsilat' : 'Ödeme', hizala: 'sag', mono: true, hucre: (r) => (r.c ? <span className="tc-fk-arti">{tl(r.c)}</span> : YOK) },
             { anahtar: 'bakiye', baslik: 'Bakiye', hizala: 'sag', mono: true, hucre: (r) => <b>{tl(r.bal)}</b> },
           ]}
         />
