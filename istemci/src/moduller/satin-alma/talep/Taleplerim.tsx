@@ -20,6 +20,7 @@ const kabulOzeti = (k: NonNullable<Talebim['kalemler'][number]['kabul']>): strin
 import { ADIMLAR, ADIM_SIRASI, DURUM, KAYNAK, SURE, anahtarlar, cagri, gunYaz, karsilikYaz } from './ortak.ts';
 import { SartliAlternatifler, bekleyenSartli } from './SartliAlternatifler.tsx';
 import './talep.css';
+import { useSaIzgara } from '../ekran/izgara.tsx';
 
 const SON = 10;
 export const HEPSI = 500;
@@ -231,14 +232,23 @@ function TalepTablosu({ talepler, yukleniyor, arac, duzenle }: {
     { anahtar: 'emir', baslik: 'Üretim emri', mono: true, kirilmaz: true, sirala: true, bossaGizle: true, kartta: true, hucre: (t) => t.uretimEmriNo },
     { anahtar: 'tarih', baslik: 'Talep tarihi', kirilmaz: true, sirala: true, csv: (t) => t.olusturma.slice(0, 10), hucre: (t) => talepGunu(t.olusturma) },
   ];
+  // 3906 b: Malzeme Kataloğu ızgarası, telefonda da tablo; No sütunu solda yapışık kalır.
+  const izgara = useSaIzgara(TABLO, sutunlar, {
+    simdiki: () => ({ siralama }),
+    uygula: (d) => {
+      if (d.siralama === null) siralamaYaz(null);
+      else if (typeof d.siralama === 'object' && typeof (d.siralama as Siralama).alan === 'string') siralamaYaz(d.siralama as Siralama);
+    },
+  });
+  const gorunen = izgara.suz(satirlar);
   return (
     <div className="sa-taleplerim">
     <Tablo
-      etiket="Taleplerim" kip="kayit" sutunlar={sutunlar} satirlar={satirlar} satirAnahtari={(t) => t.id} yukleniyor={yukleniyor}
+      etiket="Taleplerim" kip="kaydir" izgara={izgara.izgara} sutunlar={sutunlar} satirlar={gorunen} satirAnahtari={(t) => t.id} yukleniyor={yukleniyor}
       siralama={siralama} siralamaDegistir={siralamaYaz} bosMesaj="Bu süzgeçle talep yok."
       serit={(t) => (t.durum === 'iptal' ? 'pasif' : (kalanGun(t) ?? 0) < 0 ? 'hata' : t.kalemler.some((k) => k.kartBekliyor) || bekleyenSartli(t) > 0 ? 'uyari' : null)}
       ayrinti={(t) => <TalepAyrintisi t={t} duzenle={duzenle} />}
-      arac={arac && { ...arac, gorunum: { anahtar: TABLO, gruplar: GRUPLAR, varsayilanGrup: 'durum' } }}
+      arac={arac && { ...arac, sag: <>{arac.sag}{izgara.araclar}</>, gorunum: { anahtar: TABLO, gruplar: GRUPLAR, varsayilanGrup: 'durum' } }}
     />
     </div>
   );

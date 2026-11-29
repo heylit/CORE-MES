@@ -12,6 +12,7 @@ import { SURE, anahtarlar, cagri } from '../talep/ortak.ts';
 import { FasonSureGrafikleri } from './FasonSureGrafikleri.tsx';
 import { GidisGecikti, gidisGeciktiMi } from '../gidis/gidis.tsx';
 import './dis-operasyonlar.css';
+import { useSaIzgara } from '../ekran/izgara.tsx';
 
 const gun = (t: string | null) => (t === null ? '—' : `${t.slice(8, 10)}.${t.slice(5, 7)}.${t.slice(0, 4)}`);
 const zaman = (z: string | null) => (z === null ? '—' : new Intl.DateTimeFormat('tr-TR', { dateStyle: 'short', timeStyle: 'short', timeZone: 'Europe/Istanbul' }).format(new Date(z)));
@@ -52,7 +53,7 @@ const teslimNotu = (x: DisOperasyon): string | null => {
 };
 const SUTUNLAR: Sutun<DisOperasyon>[] = [
   // Ürün ayrı sütun değil, emrin altında adımla birlikte: uzun ürün ve firma adıyla da 1280'de tablo kalır (Arayüz, 2449).
-  { anahtar: 'emir', baslik: 'Emir, ürün ve adım', sirala: true,
+  { anahtar: 'emir', baslik: 'Emir, ürün ve adım', sirala: true, sabit: 'sol',
     hucre: (x) => ikili(<span className="sa-mono sa-nowrap">{x.emirNo}</span>, [x.urun, `Op ${x.opNo}${x.adim ? ` ${x.adim}` : ''}`].filter(Boolean).join(' · ')),
     csv: (x) => [x.emirNo, x.urun, `Op ${x.opNo}`, x.adim].filter(Boolean).join(' / ') },
   { anahtar: 'firma', baslik: 'Firma', sirala: true, hucre: (x) => ikili(x.firmaBekleniyor === true ? 'Firma bekleniyor' : (x.firmaAdi ?? 'Seçilmedi'), teslimNotu(x)) },
@@ -171,23 +172,36 @@ export function DisOperasyonlar() {
       );
     },
   }];
+  // 3906 b: Malzeme Kataloğu ızgarası.
+  const izgara = useSaIzgara('satin-alma-dis-operasyonlar', sutunlar, {
+    simdiki: () => ({ metin, durum, siralama }),
+    uygula: (d) => {
+      if (typeof d.metin === 'string') metinYaz(d.metin);
+      if (typeof d.durum === 'string' && DURUMLAR.some((x) => x.deger === d.durum)) durumYaz(d.durum as Durum);
+      if (d.siralama === null) siralamaYaz(null);
+      else if (typeof d.siralama === 'object' && typeof (d.siralama as Siralama).alan === 'string') siralamaYaz(d.siralama as Siralama);
+    },
+  });
+  const gorunen = izgara.suz(satirlar);
   return (
     <Kart baslik="Dış operasyonlar">
-      <FasonSureGrafikleri />
       {l.isError ? <DurumKutusu durum="hata" yenile={() => void l.refetch()} />
         : l.data && !l.data.hazir ? <DurumKutusu durum="bos" mesaj="Fason iş emirleri üretim emirlerinden gelecek; bağlantı henüz kurulmadı." />
         : (
           <Tablo
-            etiket="Dış operasyonlar" sutunlar={sutunlar} satirlar={satirlar} satirAnahtari={(x) => x.isEmriId} mesgul={l.isPending}
+            kip="kaydir" izgara={izgara.izgara} etiket="Dış operasyonlar" sutunlar={sutunlar} satirlar={gorunen} satirAnahtari={(x) => x.isEmriId} mesgul={l.isPending}
             bosMesaj={(l.data?.operasyonlar ?? []).length ? 'Bu süzgece uyan iş yok.' : 'Dışarıda iş yok.'}
             siralama={siralama} siralamaDegistir={siralamaYaz}
             arac={{
               arama: { deger: metin, degistir: metinYaz, etiket: 'Dış operasyonlarda ara', yerTutucu: 'Emir, ürün, adım ya da firma' },
               suzgec: { etiket: 'Durum', secili: durum, sec: (d) => durumYaz(d as Durum), secenekler: DURUMLAR.map((d) => ({ deger: d.deger, baslik: d.baslik })) },
               csv: { ad: 'dis-operasyonlar' },
+              sag: izgara.araclar,
             }}
           />
         )}
+      {/* 3906 b: grafikler listenin altında; telefonda iki boş grafik kutusu listeyi ilk ekrandan itmesin. */}
+      <FasonSureGrafikleri />
       {acik && <IslemPenceresi key={`${acik.x.isEmriId}-${acik.islem}`} x={acik.x} islem={acik.islem} kapat={() => acikYaz(null)} />}
     </Kart>
   );

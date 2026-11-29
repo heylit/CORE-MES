@@ -9,7 +9,7 @@ import { DEFAULT_SETTINGS } from '../merkez/constants.ts';
 import { S, V, bump } from '../merkez/store.ts';
 import { Talepler } from './Talepler.tsx';
 
-// 3710 sade üst (karar D): dört sekme, süzgeçler ve CSV tek "Süz ve CSV" düğmesinin altında, alt yazı yok.
+// 3710 sade üst (karar D): dört sekme, süzgeçler ve CSV tek "Süzgeç ve CSV" düğmesinin altında, alt yazı yok.
 function talep(id: string, no: string, status: PurchaseRequest['status']): PurchaseRequest {
   return {
     id, no, title: `ORN talep ${no}`, department: '', requester: '', priority: 'normal', needDate: '', notes: '', status,
@@ -41,7 +41,7 @@ describe('3710 Talepler sade üst', () => {
     expect(sekmeler.map((s) => s.replace(/\d.*$/, ''))).toEqual(['Açık', 'Onayda', 'Siparişte', 'Tümü']);
     expect(screen.queryByRole('button', { name: /^CSV$/ })).toBeNull();
     expect(screen.queryByText(/Taleplerim'den açılır/)).toBeNull();
-    expect(screen.getByText('Süz ve CSV')).toBeTruthy();
+    expect(screen.getByText('Süzgeç ve CSV')).toBeTruthy();
   });
 
   it('Süz menüsünden seçilen öteki durum beşinci sekme olarak görünür ve süzer', () => {

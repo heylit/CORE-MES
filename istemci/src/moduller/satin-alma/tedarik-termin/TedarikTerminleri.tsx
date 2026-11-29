@@ -9,6 +9,7 @@ import { ApiHatasi } from '../../../ortak/veri/api.ts';
 import { useOturum } from '../../../ortak/veri/oturum.ts';
 import { SURE, cagri } from '../talep/ortak.ts';
 import './termin-takibi.css';
+import { useSaIzgara } from '../ekran/izgara.tsx';
 
 type Satir = TerminTakipSatiri;
 type Tur = Satir['tur'];
@@ -173,7 +174,7 @@ export function TedarikTerminleri() {
   };
 
   const sutunlar: Sutun<Satir>[] = [
-    { anahtar: 'kalem', baslik: 'Kalem', hucre: (x) => ikili(x.kod ? <span className="mono">{x.kod}</span> : x.ad, `${x.kod ? `${x.ad} · ` : ''}${TUR_ADI[x.tur]}`), csv: (x) => `${x.kod ?? ''} ${x.ad}`.trim() },
+    { anahtar: 'kalem', baslik: 'Kalem', sabit: 'sol', hucre: (x) => ikili(x.kod ? <span className="mono">{x.kod}</span> : x.ad, `${x.kod ? `${x.ad} · ` : ''}${TUR_ADI[x.tur]}`), csv: (x) => `${x.kod ?? ''} ${x.ad}`.trim() },
     { anahtar: 'ihtiyac', baslik: 'İhtiyaç', kirilmaz: true, hucre: (x) => ikili(
       `${miktar(x.ihtiyacMiktari, x.birim)}${x.gerekenTarih ? `, ${kisaGun(x.gerekenTarih)}` : ''}`,
       x.emirler.length === 0 ? null : x.emirler.length === 1 ? x.emirler[0] : `${x.emirler[0]} +${x.emirler.length - 1}`,
@@ -182,6 +183,16 @@ export function TedarikTerminleri() {
     { anahtar: 'durum', baslik: 'Durum', kirilmaz: true, hucre: durumRozeti, csv: (x) => DURUM[x.durum].ad },
     ...(yazar || talepAcar ? [{ anahtar: 'islem', baslik: 'İşlem', kirilmaz: true, hucre: islem, csv: false as const }] : []),
   ];
+  // 3906 b: Malzeme Kataloğu ızgarası; Kalem sütunu solda yapışık kalır.
+  const izgara = useSaIzgara('satin-alma-termin', sutunlar, {
+    simdiki: () => ({ bolum, tur, ara }),
+    uygula: (d) => {
+      if (typeof d.bolum === 'string' && BOLUMLER.some((b) => b.anahtar === d.bolum)) bolumYaz(d.bolum as Bolum);
+      if (d.tur === '' || (typeof d.tur === 'string' && d.tur in TUR_ADI)) turYaz(d.tur as Tur | '');
+      if (typeof d.ara === 'string') araYaz(d.ara);
+    },
+  });
+  const gorunen = izgara.suz(satirlar);
   const sekmeler = BOLUMLER.map((b) => {
     if (b.anahtar === 'hepsi') return { anahtar: b.anahtar, baslik: b.baslik };
     const n = turlu.filter((x) => b.uyar(x.durum)).length;
@@ -198,13 +209,16 @@ export function TedarikTerminleri() {
       </div>
       <Sekmeler<Bolum> etiket="Termin durumu" sekmeler={sekmeler} secili={bolum} sec={bolumYaz} />
       {l.isError ? <DurumKutusu durum="hata" yenile={() => void l.refetch()} />
-        : <Tablo etiket="Termin takibi" sutunlar={sutunlar} satirlar={satirlar} satirAnahtari={(x) => x.anahtar} mesgul={l.isPending}
+        : <Tablo kip="kaydir" izgara={izgara.izgara} etiket="Termin takibi" sutunlar={sutunlar} satirlar={gorunen} satirAnahtari={(x) => x.anahtar} mesgul={l.isPending}
           bosMesaj={ara ? 'Aramaya uyan kalem yok.' : bolum === 'sorunlu' ? 'Sorunlu termin yok.' : 'Bu bölümde kalem yok.'}
           arac={{
             arama: { deger: ara, degistir: araYaz, etiket: 'Terminlerde ara', yerTutucu: 'Kod, ad, sipariş, talep ya da emir no' },
             csv: { ad: 'termin-takibi' },
-            sag: <Secim etiket="Tür" value={tur} onChange={(e) => turYaz(e.target.value as Tur | '')} bosSecenek="Malzeme, hizmet, fason"
-              secenekler={(Object.keys(TUR_ADI) as Tur[]).map((t) => ({ deger: t, baslik: TUR_ADI[t] }))} />,
+            sag: <>
+              <Secim etiket="Tür" value={tur} onChange={(e) => turYaz(e.target.value as Tur | '')} bosSecenek="Malzeme, hizmet, fason"
+                secenekler={(Object.keys(TUR_ADI) as Tur[]).map((t) => ({ deger: t, baslik: TUR_ADI[t] }))} />
+              {izgara.araclar}
+            </>,
           }} />}
       {termin && <TerminPenceresi key={termin.anahtar} x={termin} kapat={() => terminYaz(null)} />}
       {emir && <EmirPenceresi x={emir} kapat={() => emirYaz(null)} />}

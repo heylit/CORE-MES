@@ -17,8 +17,6 @@
 .sa-ekran-suzgecler { display: inline-flex; gap: var(--b-2); flex-wrap: wrap; }
 /* Talepler sade üst: süzgeçler ve CSV tek düğmenin altında; panel düğmenin sağ kenarına hizalı açılır, dar ekranda kenara taşmaz. */
 .sa-ekran-suz { position: relative; }
-/* Arama ile düğme telefonda da aynı satırda; arama daralır, düğme kırılmaz. */
-.sa-ekran-talepler .tc-tablo-arac { flex-wrap: nowrap; }
 .sa-ekran-suz > summary { list-style: none; min-height: var(--dokunma); }
 .sa-ekran-suz > summary::-webkit-details-marker { display: none; }
 .sa-ekran-suz[open] > summary { border-color: var(--hazard-ink); }

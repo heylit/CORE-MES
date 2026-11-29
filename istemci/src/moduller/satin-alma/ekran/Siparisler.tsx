@@ -10,6 +10,7 @@ import { go } from '../merkez/ui.ts';
 import { CizimSayisi } from './KalemOzeti.tsx';
 import { SiparisKalemleri } from './SatirAyrintisi.tsx';
 import { fiyatKilitli, fmtDate, money, norm, todayStr } from '../merkez/util.ts';
+import { useSaIzgara } from './izgara.tsx';
 
 // Siparişler (2430): tedarikçiye verilen her sipariş bir satır; satıra basınca talebin Sipariş adımı açılır, geri tuşu buraya döner.
 // Veri merkezin açılış verisidir (ayrı uç yok); tanımlar iş kutusuyla aynı (2425).
@@ -161,6 +162,18 @@ export function Siparisler() {
   ];
   // 3401-1 a: fiyat görmeyen okuyucuda tutar sütunu ve açık sipariş tutarı çizilmez; üstte tek kilit notu durur.
   const sutunlar = kilit ? tumSutunlar.filter((x) => x.anahtar !== 'tutar') : tumSutunlar;
+  // 3906 b: her genişlikte ızgara (Malzeme Kataloğu gibi); Sipariş sütunu solda yapışık kalır.
+  const izgara = useSaIzgara('satin-alma-siparisler', sutunlar, {
+    simdiki: () => ({ bolum, tedarikci, ara, siralama }),
+    uygula: (d) => {
+      if (typeof d.bolum === 'string' && BOLUMLER.some(([k]) => k === d.bolum)) bolumYaz(d.bolum as Bolum);
+      if (typeof d.tedarikci === 'string') tedarikciYaz(d.tedarikci);
+      if (typeof d.ara === 'string') araYaz(d.ara);
+      if (d.siralama === null) siralamaYaz(null);
+      else if (typeof d.siralama === 'object' && typeof (d.siralama as Siralama).alan === 'string') siralamaYaz(d.siralama as Siralama);
+    },
+  });
+  const gorunen = izgara.suz(liste);
 
   return (
     <div className="sa-ekran sa-ekran-siparisler">
@@ -188,18 +201,21 @@ export function Siparisler() {
           const n = acik.filter(f).length;
           return sayim === 'rozet' ? { anahtar: k, baslik: l, sayi: n } : { anahtar: k, baslik: sayim === 'duz' && n > 0 ? `${l} · ${n}` : l };
         })} />
-      <Tablo kip="kayit" etiket="Siparişler" sutunlar={sutunlar} satirlar={liste} satirAnahtari={(s) => s.anahtar}
+      <Tablo kip="kaydir" izgara={izgara.izgara} etiket="Siparişler" sutunlar={sutunlar} satirlar={gorunen} satirAnahtari={(s) => s.anahtar}
         satirSec={(s) => { go('request', s.talepId, 'order'); }}
         ayrinti={(s) => <SiparisKalemleri talepId={s.talepId} anahtar={s.anahtar} />}
         siralama={siralama} siralamaDegistir={siralamaYaz}
         bosMesaj={hepsi.length === 0 ? 'Henüz verilmiş sipariş yok.' : 'Bu süzgece uyan sipariş yok.'}
         arac={{
           arama: { deger: ara, degistir: araYaz, etiket: 'Siparişlerde ara', yerTutucu: 'Sipariş no, tedarikçi, talep ya da kalem' },
-          csv: { ad: 'siparisler' },
+          csv: { ad: 'siparisler', satirlar: gorunen },
           gorunum: { anahtar: 'satin-alma-siparisler', gruplar: GRUPLAR, varsayilanGrup: 'yok' },
           sag: (
-            <Secim etiket="Tedarikçi" value={tedarikci} onChange={(e) => { tedarikciYaz(e.target.value); }} bosSecenek="Tüm tedarikçiler"
-              secenekler={tedarikciler.map(([deger, baslik]) => ({ deger, baslik }))} />
+            <>
+              <Secim etiket="Tedarikçi" value={tedarikci} onChange={(e) => { tedarikciYaz(e.target.value); }} bosSecenek="Tüm tedarikçiler"
+                secenekler={tedarikciler.map(([deger, baslik]) => ({ deger, baslik }))} />
+              {izgara.araclar}
+            </>
           ),
         }} />
       <p className="sa-ekran-not">{`${kilit ? '' : 'Tutarlar ₺, KDV hariç; '}bugün ${fmtDate(bugun)}. Geciken: teslimi bitmemiş ve beklenen teslimi geçmiş sipariş.`}{farkSekmesi

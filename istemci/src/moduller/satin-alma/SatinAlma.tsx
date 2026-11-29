@@ -76,7 +76,7 @@ function BolumluSayfa({ etiket, bolumler }: { etiket: string; bolumler: BolumSek
     return y;
   });
   return (
-    <div className="sa-tedarikci-sekmeli sa-bolumlu">
+    <div className="sa-tedarikci-sekmeli sa-bolumlu" data-sekmeli={gorunen.length > 1 ? '' : undefined}>
       {gorunen.length > 1 && <Sekmeler etiket={etiket} sekmeler={gorunen.map(({ anahtar, baslik, simge }) => ({ anahtar, baslik, simge }))} secili={secili.anahtar} sec={sec} />}
       {secili.ekran()}
     </div>

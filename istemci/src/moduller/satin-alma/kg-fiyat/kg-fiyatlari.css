@@ -25,5 +25,14 @@
 .sa-kg-yan { display: grid; gap: var(--b-3); grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); }
 @media (max-width: 767px) {
   .sa-kg-yan { grid-template-columns: minmax(0, 1fr); }
+  /* Telefonda özet kutuları tek satır (ad solda, değer sağda): tablo ilk ekrana girsin. Açıklama ekran okuyucuda kalır. */
+  /* Üç kutu alt alta tabloyu ilk ekrandan itiyordu: tek satırda yan yana, sığmayan yatay kayar. */
+  .sa-kg-deger { display: flex; gap: var(--b-2); overflow-x: auto; scrollbar-width: none; overscroll-behavior-x: contain; }
+  .sa-kg-deger > .tc-sayi-karti { flex: none; max-inline-size: 80%; }
+  .sa-kg-deger .tc-sayi-karti { flex-wrap: nowrap; min-height: 0; padding: var(--b-2) var(--b-3); }
+  .sa-kg-deger .tc-sayi-simge { display: none; }
+  .sa-kg-deger .tc-sayi-govde { flex-flow: row wrap; justify-content: space-between; align-items: baseline; min-width: 0; }
+  .sa-kg-deger .tc-sayi-deger[data-sayisal] { font-size: var(--yazi-l); }
+  .sa-kg-deger .tc-sayi-alt { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .sa-kg .tc-sbaslik-alt { white-space: normal; }
 }

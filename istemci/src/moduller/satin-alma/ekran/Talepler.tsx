@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { Dugme, LogoBelgeAramasi, KilitliSutunNotu, Rozet, SayfaBasligi, Secim, Sekmeler, Simge, Tablo, YETKI_ADI, tabloCsvSatirlari, useTelefon, type RozetTonu, type Sutun, type TabloGrupSecenegi } from '../../../ortak/arayuz/index.ts';
+import { Dugme, LogoBelgeAramasi, KilitliSutunNotu, Rozet, SayfaBasligi, Secim, Sekmeler, Simge, Tablo, YETKI_ADI, tabloCsvSatirlari, type RozetTonu, type Sutun, type TabloGrupSecenegi } from '../../../ortak/arayuz/index.ts';
 import { csvIndir } from '../../../ortak/veri/csv.ts';
 import type { SimgeAdi } from '../../../ortak/tasarim/simgeler.ts';
 import { durumEtiketi } from '../merkez/calc.ts';
@@ -13,6 +13,7 @@ import { dayDiff, fiyatKilitli, fmtDate, money, norm, todayStr } from '../merkez
 import { isSatirlari } from '../merkez/is-tablosu.ts';
 import { TalepKalemleri } from './SatirAyrintisi.tsx';
 import { TalepTarihi } from './TalepTarihi.tsx';
+import { useSaIzgara } from './izgara.tsx';
 import { gelisGunu } from '../merkez/kimlik.ts';
 import { STATUS_FILTERS, filteredRequests, gecikmisMi, kimde, render, reqValue } from '../merkez/views.ts';
 
@@ -74,7 +75,7 @@ function SuzMenusu({ birimler, satirlar, sutunlar }: { birimler: string[]; satir
   const etkin = [V.prio, V.dept, ANA_SEKMELER.includes(V.status) ? '' : V.status].filter(Boolean).length;
   return (
     <details ref={kutu} className="sa-ekran-suz">
-      <summary className="tc-dugme">Süz ve CSV{etkin > 0 && <span className="sa-ekran-suz-sayi" aria-label={`${etkin} süzgeç etkin`}>{etkin}</span>}</summary>
+      <summary className="tc-dugme">Süzgeç ve CSV{etkin > 0 && <span className="sa-ekran-suz-sayi" aria-label={`${etkin} süzgeç etkin`}>{etkin}</span>}</summary>
       <div className="sa-ekran-suz-panel">
         <Secim etiket="Durum" value={V.status} onChange={(e) => degistir(() => { V.status = e.target.value; })}
           secenekler={STATUS_FILTERS.map(([k, l]) => ({ deger: k, baslik: l }))} />
@@ -107,7 +108,6 @@ export function Talepler() {
   const pano = V.view === 'board';
   const birimler = [...new Set([...(settings().departments || []).map((d) => d.name), ...hepsi.map((r) => r.department).filter(Boolean)])] as string[];
   const kilit = fiyatKilitli();
-  const telefon = useTelefon();
   const isler = new Map(isSatirlari().map((s) => [s.r.id, s]));
   const tumSutunlar: Sutun<PurchaseRequest>[] = [
     { anahtar: 'no', baslik: 'No', hucre: (r) => r.no, mono: true, kirilmaz: true, sirala: true, sabit: 'sol' },
@@ -116,7 +116,7 @@ export function Talepler() {
       hucre: (r) => (
         <span className="sa-ekran-govde">
           <b>{r.priority === 'urgent' && <Rozet ton="hata">Acil</Rozet>} {r.title}</b>
-          <small>{[telefon ? r.no : '', r.department, `${(r.items || []).length} kalem`, r.uretimEmriNo ? `emir ${r.uretimEmriNo}` : ''].filter(Boolean).join(', ')}</small>
+          <small>{[r.department, `${(r.items || []).length} kalem`, r.uretimEmriNo ? `emir ${r.uretimEmriNo}` : ''].filter(Boolean).join(', ')}</small>
           {grupMetni(r) && <small><Simge ad="layers" boyut="k" /> {grupMetni(r)}</small>}
         </span>
       ),
@@ -138,9 +138,20 @@ export function Talepler() {
     { anahtar: 'need', baslik: 'İstenen termin', kirilmaz: true, sirala: true, kartta: true, hucre: (r) => ihtiyac(r, bugun), csv: (r) => r.needDate || '' },
   ];
   // 3401-1 a: fiyat görmeyen okuyucuda tutar sütunu çizilmez; üstte tek kilit notu durur.
-  // 3748-1: telefonda kayıt kartının başlığı talebin adıdır (ilk sütun); no adın altındaki satırda yazılır, sütunu kartta görünmez ama CSV'de kalır.
-  const fiyatli = tumSutunlar.filter((x) => !(kilit && x.anahtar === 'value'));
-  const sutunlar = telefon ? [...fiyatli.filter((x) => x.anahtar !== 'no'), ...fiyatli.filter((x) => x.anahtar === 'no').map((x) => ({ ...x, kartta: false }))] : fiyatli;
+  // 3906 b: her genişlikte ızgara (Malzeme Kataloğu gibi); No sütunu solda yapışık kalır, telefonda kart yoktur.
+  const sutunlar = tumSutunlar.filter((x) => !(kilit && x.anahtar === 'value'));
+  const izgara = useSaIzgara('satin-alma-talepler', sutunlar, {
+    simdiki: () => ({ status: V.status, q: V.q, prio: V.prio, dept: V.dept, sort: V.sort, dir: V.dir }),
+    uygula: (d) => degistir(() => {
+      if (typeof d.status === 'string' && STATUS_FILTERS.some(([k]) => k === d.status)) V.status = d.status;
+      if (typeof d.q === 'string') V.q = d.q;
+      if (typeof d.prio === 'string') V.prio = d.prio;
+      if (typeof d.dept === 'string') V.dept = d.dept;
+      if (typeof d.sort === 'string') V.sort = d.sort;
+      if (d.dir === 1 || d.dir === -1) V.dir = d.dir;
+    }),
+  });
+  const gorunen = izgara.suz(liste);
   return (
     <div className="sa-ekran sa-ekran-talepler">
       <SayfaBasligi
@@ -162,7 +173,7 @@ export function Talepler() {
         ? <p className="sa-ekran-not">Akış panosu: her durumun talepleri sütununda. Liste için sağ üstteki menü.</p>
         : (
           <Tablo
-            kip="kayit" etiket="Talepler" sutunlar={sutunlar} satirlar={liste} satirAnahtari={(r) => r.id}
+            kip="kaydir" izgara={izgara.izgara} etiket="Talepler" sutunlar={sutunlar} satirlar={gorunen} satirAnahtari={(r) => r.id}
             satirSec={(r) => { go('request', r.id, 'items'); }}
             ayrinti={(r) => <TalepKalemleri r={r} is={isler.get(r.id)} />}
             bosMesaj={hepsi.length ? 'Bu süzgece uyan talep yok.' : 'Henüz talep yok. Talepler Taleplerim sayfasından açılır.'}
@@ -171,7 +182,7 @@ export function Talepler() {
             arac={{
               arama: { deger: V.q, degistir: (q) => degistir(() => { V.q = q; }), etiket: 'Taleplerde ara', yerTutucu: 'No, talep, kalem, tedarikçi ya da emir no' },
               gorunum: { anahtar: 'satin-alma-talepler', gruplar: gruplar(bugun), varsayilanGrup: 'yok' },
-              sag: <SuzMenusu birimler={birimler} satirlar={liste} sutunlar={sutunlar} />,
+              sag: <>{izgara.araclar}<SuzMenusu birimler={birimler} satirlar={gorunen} sutunlar={sutunlar} /></>,
             }}
           />
         )}
