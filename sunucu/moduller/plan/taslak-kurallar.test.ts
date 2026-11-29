@@ -490,6 +490,9 @@ describe('3282 2a-2: ek mesai komutu', () => {
     assert.equal(hata(ekMesaiUygula(c(), { tezgah: 'T1', gun: 1, vardiya: 'V1', personel: null }, kisi)), 'Tezgâh o gün bu vardiyada zaten çalışıyor; ek mesai yalnız kapalı vardiyaya açılır.');
     assert.ok('deger' in ekMesaiUygula(c(), { tezgah: 'T1', gun: 1, vardiya: 'V2', personel: null }, kisi));
     assert.ok('deger' in ekMesaiUygula(c(), { tezgah: 'T1', gun: 5, vardiya: 'V1', personel: null }, kisi));
+    // 3921-10 (Risk N1): kişinin el tezgâhına taslak yolundan da ek mesai açılmaz.
+    const kisili = calisma({ D: { ...D, tezgahlar: [...D.tezgahlar, { id: 'kisi-7', grup: 'kisi-7' }] }, ekMesai: [] });
+    assert.equal(hata(ekMesaiUygula(kisili, { tezgah: 'kisi-7', gun: 5, vardiya: 'V2', personel: null }, kisi)), 'Ek mesai makine tezgâhına açılır; kişinin fazla mesaisi Vardiya\'dan girilir.');
     assert.equal(hata(ekMesaiUygula(c([], { kapali: ['calismaGunu'] }), { tezgah: 'T1', gun: 5, vardiya: 'V1', personel: null }, kisi)), 'Tezgâh o gün bu vardiyada zaten çalışıyor; ek mesai yalnız kapalı vardiyaya açılır.');
   });
 

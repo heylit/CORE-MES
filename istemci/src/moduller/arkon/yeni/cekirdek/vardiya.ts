@@ -18,6 +18,8 @@ export const saatDakika = (t: unknown): number => {
 };
 
 const vardiyaUzunlugu = (a: number, b: number): number => (((b - a + 1440) % 1440) || 1440) * 60e3;
+// 3921-2: vardiya gün taşıyorsa yalnız o hafta günlerinde başlar (1 pazartesi, 7 pazar); taşımıyorsa her gün.
+const gundeAcik = (v: Shift, gunBasi: number): boolean => !v.days?.length || v.days.includes(new Date(gunBasi).getDay() || 7);
 
 // Aktif vardiya tanımı yoksa varsayılan uydurulmaz: "Vardiya tanımsız" döner, OEE ve vardiya süresi hesaplanmaz.
 export function anlikVardiya(simdi: number, vardiyalar: readonly Shift[], tatiller: Tatiller): AnlikVardiya {
@@ -33,7 +35,7 @@ export function anlikVardiya(simdi: number, vardiyalar: readonly Shift[], tatill
     if (!icinde) continue;
     let s = gun0 + a * 60e3;
     if (gecer && dakika < b) s -= GUN;
-    if (kapaliGun(tatiller, s)) continue;
+    if (kapaliGun(tatiller, s) || !gundeAcik(v, new Date(s).setHours(0, 0, 0, 0))) continue;
     const e = s + vardiyaUzunlugu(a, b);
     const breaks = (v.breaks ?? []).map((x) => {
       let t = new Date(s).setHours(0, 0, 0, 0) + saatDakika(x.at) * 60e3;
@@ -50,7 +52,7 @@ export function anlikVardiya(simdi: number, vardiyalar: readonly Shift[], tatill
 export function vardiyaPencereleri(from: number, to: number, vardiyalar: readonly Shift[], tatiller: Tatiller): VardiyaPenceresi[] {
   const cikti: VardiyaPenceresi[] = [];
   for (let gun = new Date(from).setHours(0, 0, 0, 0) - GUN; gun < to; gun += GUN) {
-    for (const v of kapaliGun(tatiller, gun) ? [] : vardiyalar) {
+    for (const v of kapaliGun(tatiller, gun) ? [] : vardiyalar.filter((x) => gundeAcik(x, gun))) {
       const a = saatDakika(v.start);
       const b = saatDakika(v.end);
       const s0 = gun + a * 60e3;

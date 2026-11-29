@@ -1011,6 +1011,17 @@ test('A7-V1: CORE vardiyaları Arkon biçimine çevrilir; pasif atlanır, gece y
   assert.equal(arkonVardiyalari([]), null);
 });
 
+test('3921-2: vardiyanın günleri iş merkezi matrisinin birleşimidir; matrisi olmayan vardiya gün taşımaz', () => {
+  const V = [
+    { id: 1, ad: 'Gündüz', baslangic: '08:00:00', bitis: '16:00:00', aktif: true, molalar: [] },
+    { id: 2, ad: 'Akşam', baslangic: '16:00:00', bitis: '00:00:00', aktif: true, molalar: [] },
+    { id: 3, ad: 'Yeni', baslangic: '00:00:00', bitis: '08:00:00', aktif: true, molalar: [] },
+  ];
+  const matris = [{ isMerkeziId: 1, vardiyaId: 1, gun: 6 }, { isMerkeziId: 1, vardiyaId: 1, gun: 1 }, { isMerkeziId: 2, vardiyaId: 1, gun: 1 }, { isMerkeziId: 1, vardiyaId: 2, gun: 5 }];
+  assert.deepEqual(arkonVardiyalari(V, matris)?.map((v) => v.days), [[1, 6], [5], undefined]);
+  assert.deepEqual(arkonVardiyalari(V)?.map((v) => 'days' in v), [false, false, false]);
+});
+
 test('79: CORE tatil günleri Arkon biçimine tarih anahtarıyla çevrilir; kayıt yoksa ayar yok', () => {
   assert.deepEqual(arkonTatilleri([{ tarih: '2026-10-29', tur: 'tatil', ad: 'Bayram' }, { tarih: '2026-11-02', tur: 'kapali', ad: null }]),
     { '2026-10-29': { type: 'tatil', name: 'Bayram' }, '2026-11-02': { type: 'kapali', name: null } });

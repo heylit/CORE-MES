@@ -274,6 +274,11 @@ export interface EkMesai { m: string; gun: number; vardiya: string }
 export function ekMesailer(c: Pick<PlanlamaCalismasi, 'ekMesai'>): EkMesai[] {
   return c.ekMesai.map((e) => ({ m: metin(e.m), gun: sayiOku(e.gun) ?? Number.NaN, vardiya: metin(e.vardiya) })).filter((e) => Number.isFinite(e.gun));
 }
+// 3921-10: ek mesai makine tezgâhına açılır. Kişinin el tezgâhı (kisi-) plan taslağına yazılamaz (sunucu planlama-kurallar.ts
+// calismaEkMesaisi sayı olmayan kimliği atlar); kişinin fazla mesaisi vardiya ve devamdan gelir.
+export const ekMesaiTezgahiMi = (id: string): boolean => !id.startsWith('kisi-');
+export const EK_MESAI_KISIYE_YOK = 'Ek mesai makine tezgâhına açılır; kişinin fazla mesaisi Vardiya\'dan girilir.';
+
 // 3920: tezgâh o gün o vardiyada zaten çalışıyorsa ek mesai normal vardiyaya yazılmış olur (sunucu atolye-komutlari-kurallar.ts
 // normalVardiyadaMi ile aynı kural). Gün tezgâhın iş merkezi haftasından, yoksa çalışma günlerinden; tatil kapalıdır. Kişinin el tezgâhı
 // (kisi-) yalnız kendi vardiyasında; makine "Tezgâhın kendi vardiyası" kısıtı açıksa yalnız kendi listesinde çalışır. Kapalı kısıt motorun

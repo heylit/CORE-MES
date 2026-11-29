@@ -31,7 +31,8 @@ export interface Plant { wcs: WorkCenter[]; sts: Station[]; mcs: Machine[] }
 
 /* ── çalışma düzeni ── */
 export interface ShiftBreak { at: string; min: number }
-export interface Shift { name: string; start: string; end: string; breaks: ShiftBreak[] }
+/** days: vardiyanın açık olduğu hafta günleri (1 pazartesi, 7 pazar); yoksa her gün açık sayılır */
+export interface Shift { name: string; start: string; end: string; breaks: ShiftBreak[]; days?: number[] }
 export interface Policy { shiftLogout: boolean; idleLock: number; callEsc: number; approval: boolean; autoCall: boolean; scrapAsk: boolean; /** değişiklikte ara onay sor (Terminal kural 1/5) */ fpRestart?: boolean }
 export type CallTeam = 'bakim' | 'kalite' | 'malzeme' | 'amir' | 'ayarci';
 /** duruş nedeni · cat: 'u' plansız (OEE kaybı) · 'p' planlı (planlı süreden düşülür) */

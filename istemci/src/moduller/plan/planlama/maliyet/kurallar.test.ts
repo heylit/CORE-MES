@@ -4,6 +4,7 @@ import {
   mesaiBedeli, mesaiSistemi, normalVardiyadaMi, planMaliyeti, sayiGirdisi, siparisMaliyeti, sonrakiKimlik, sureSapmasi, takvimKur, talasKredisi, kisaTl,
 } from './kurallar.ts';
 import { mesaiTutari } from './kurallar.ts';
+import { ekMesaiFormu } from './formlar.ts';
 import { ornekCalisma } from './test-verisi.ts';
 
 import { saatiSabitle } from '../test-saati.ts';
@@ -329,5 +330,12 @@ describe('ek mesai normal vardiyaya yazılmaz (3920)', () => {
     expect(normalVardiyadaMi(kur(['tatil']), 'T1', 2, 'V1')).toBe(true);
     expect(normalVardiyadaMi(kur(['calismaGunu']), 'T1', 5, 'V1')).toBe(true);
     expect(normalVardiyadaMi(kur(['calismaGunu']), 'T1', 5, 'V2')).toBe(false);
+  });
+  it('3921-10: ek mesai formu kişinin el tezgâhını sunmaz ve reddeder', () => {
+    const f = ekMesaiFormu(kur(), () => true, 0);
+    const tez = f.alanlar({}).find((a) => a.k === 'm');
+    expect(tez?.secenek?.map((x) => x.deger)).toEqual(['T1']);
+    expect(f.kontrol?.({ m: 'kisi-7', gun: '2026-01-10', vardiya: 'V2' }, 1)).toMatch(/makine tezgâhına/);
+    expect(f.kontrol?.({ m: 'kisi-7' }, 0)).toMatch(/makine tezgâhına/);
   });
 });
