@@ -9,10 +9,10 @@ import { dosyaYukle, MontajOynatici as Sahne3B, type SahneDenetimi } from '../..
 import { AdimDuzenleyici } from '../sartnameler/AdimDuzenleyici.tsx';
 import { adimEksikleri, AZAMI_ADIM_MEDYASI, girdiyeCevir, taslagaCevir, type AdimTaslagi } from '../sartnameler/kurallar.ts';
 import { useSablon, useTalimatKomutu, useTalimatlar } from '../sartnameler/veri.ts';
-import type { ParcaKutusu } from './kurallar.ts';
+import { StudyoHatasi, type ParcaKutusu } from './kurallar.ts';
 import { adimlariYenidenSirala, donguSuresi, hareketYaz, kaydedilecekler, kaymaEkle, kaymaOzeti, kaymaYaz, parcaParcaMi, SAHNE_SINIRI, SAHNE_YONLERI, parcaDegistir, sablonHareketiUygula, type Eksen, type SablonUygulamaOzeti, sahneEksigi, sahneOner, tekYoneDon, VARSAYILAN_HAREKET } from './kurallar.ts';
 import { KOMUT_ORNEKLERI, kaymaSonucu, komutCoz, parcaAdlari, secimParcalari } from './komut.ts';
-import { anahtarlar as sahneAnahtarlari, useModelDosyasi, useSahneler, useUrunModelleri } from './veri.ts';
+import { anahtarlar as sahneAnahtarlari, studyoHataIletisi, useModelDosyasi, useSahneler, useUrunModelleri } from './veri.ts';
 import { ResimDuzenleyici } from './ResimDuzenleyici.tsx';
 import { medyaEkle, tuvalKaydet, tuvalResmi, videoDesteklenirMi } from './video.ts';
 import './sahne.css';
@@ -255,7 +255,7 @@ function StudyoGovdesi({
   const medyaKoy = async (blob: Blob, ad: string, tur: 'resim' | 'video'): Promise<string> => {
     const ozet = await dosyaYukle(new Uint8Array(await blob.arrayBuffer()), () => {});
     const r = medyaEkle(taslakAdimlari, adimNo, { ozet, ad, tur, boyut: blob.size });
-    if ('hata' in r) throw new Error(r.hata);
+    if ('hata' in r) throw new StudyoHatasi(r.hata);
     taslakAdimlariYaz(r);
     kirliYaz(true);
     return `${tur === 'resim' ? 'Resim' : 'Video'} ${String(adimNo + 1)}. adıma eklendi (${String(r[adimNo]?.medya.length ?? 0)} / ${String(AZAMI_ADIM_MEDYASI)}); Taslağı kaydet ile kaydedilir.`;
@@ -275,7 +275,7 @@ function StudyoGovdesi({
       const blob = await tuvalKaydet(tuval, donguSuresi(hareket) * 1000);
       videoYaz('yukleme');
       sonucYaz({ tamam: true, ileti: await medyaKoy(blob, `OP${String(opNo)}-adim${String(adimNo + 1)}-3b.mp4`, 'video') });
-    })().catch((h: unknown) => { hataYaz(hataIletisi(h, 'Video eklenemedi.')); }).finally(() => { videoYaz('yok'); });
+    })().catch((h: unknown) => { hataYaz(studyoHataIletisi(h, 'Video eklenemedi.')); }).finally(() => { videoYaz('yok'); });
   };
 
   // 3846: sahnenin o anki görüntüsü (patlatma ve açı dahil) PNG olarak talimat taslağının bu adımına eklenir; video ile aynı yol.
@@ -288,7 +288,7 @@ function StudyoGovdesi({
     (async () => {
       const blob = await tuvalResmi(tuval);
       sonucYaz({ tamam: true, ileti: await medyaKoy(blob, `OP${String(opNo)}-adim${String(adimNo + 1)}-3b.png`, 'resim') });
-    })().catch((h: unknown) => { sonucYaz({ tamam: false, ileti: hataIletisi(h, 'Resim eklenemedi.') }); }).finally(() => { resimYaz('yok'); });
+    })().catch((h: unknown) => { sonucYaz({ tamam: false, ileti: studyoHataIletisi(h, 'Resim eklenemedi.') }); }).finally(() => { resimYaz('yok'); });
   };
 
   const sahneResmi = (): Promise<Blob> => {
