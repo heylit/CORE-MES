@@ -7,10 +7,10 @@ import { expect, kesilenBasliklar, tasmaOlc, test } from './ortak.ts';
 test.describe('M0 iskelet', () => {
   test('menü adresi yeni ekranı açar; bölümler kabuğun şeridindedir, ekran kendi sekmesini çizmez, sayfa yatay taşmaz', async ({ page, ac }) => {
     await ac('/malzemeler');
-    const serit = page.getByRole('navigation', { name: 'Malzemeler ve Hizmetler menüsü' });
+    const serit = page.getByRole('navigation', { name: 'Malzeme Kataloğu menüsü' });
     await expect(serit).toBeVisible();
     await expect(serit.locator('[aria-current="page"]')).toHaveText(/^Katalog/);
-    await expect(page.getByRole('tablist', { name: 'Malzemeler ve Hizmetler' })).toHaveCount(0);
+    await expect(page.getByRole('tablist', { name: 'Malzeme Kataloğu' })).toHaveCount(0);
     await expect(page.locator('main iframe')).toHaveCount(0);
     expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
   });
@@ -173,7 +173,7 @@ test.describe('M2 katalog', () => {
       const isaret = document.querySelector('.tc-mk-yan .tc-isaret');
       const ad = document.querySelector('.tc-mk-ad');
       const kod = document.querySelector('.tc-mk-ana .tc-tablo .tc-tk-metin');
-      const rozet = document.querySelector('.tc-mk-ana .tc-tablo .tc-tk-kat');
+      const rozet = document.querySelector('.tc-mk-ana .tc-tablo .tc-tk-ad');
       return {
         satir: tr?.getBoundingClientRect().height ?? 0,
         isaret: isaret?.getBoundingClientRect().height ?? 0,
@@ -254,7 +254,7 @@ test.describe('M4 şablonlar ve kılavuz', () => {
 
   test('Logo gönderimi maddesi: kabuğun Logo sayfası yeni ekranda açılır, yazma yok, sayfa yatay taşmaz (497/6 a)', async ({ page, ac, ag }) => {
     await ac('/malzemeler');
-    const serit = page.getByRole('navigation', { name: 'Malzemeler ve Hizmetler menüsü' });
+    const serit = page.getByRole('navigation', { name: 'Malzeme Kataloğu menüsü' });
     await serit.getByRole('link', { name: /^Logo gönderimi/ }).click();
     await expect(page).toHaveURL(/\/malzemeler\/logo$/);
     await expect(serit.locator('[aria-current="page"]')).toHaveText(/^Logo gönderimi/);
@@ -279,7 +279,7 @@ const BOLUMLER = [['/malzemeler/yeni', 'Yeni kart'], ['/malzemeler', 'Katalog'],
   ['/malzemeler/ayarlar', 'Malzeme ayarları'], ['/malzemeler/logo', 'Logo gönderimi'], ['/malzemeler/kilavuz', 'Kılavuz']] as const;
 
 async function seritMaddeleri(page: Page): Promise<string[]> {
-  const serit = page.getByRole('navigation', { name: 'Malzemeler ve Hizmetler menüsü' });
+  const serit = page.getByRole('navigation', { name: 'Malzeme Kataloğu menüsü' });
   await expect(serit.or(page.getByRole('heading', { name: 'Yetkiniz yok' })).first()).toBeVisible({ timeout: 15_000 });
   if (await serit.count() === 0) return [];
   return serit.getByRole('link').evaluateAll((l) => l.map((a) => a.getAttribute('href') ?? ''));

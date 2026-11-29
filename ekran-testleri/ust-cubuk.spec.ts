@@ -36,7 +36,7 @@ test('360 genişlikte sayfa adı düğmelerle aynı satırda kesilmeden okunur',
   test.skip(bilgi.project.name !== 'g1280', 'genişliği test kurar');
   await page.setViewportSize({ width: 360, height: 800 });
   // Uzun adlar 360'ta tek satıra sığmaz; ad üç noktayla kesilmez, satıra bölünür (borç #322).
-  const uzun = [{ yol: '/malzemeler', baslik: 'Malzemeler ve Hizmetler' }, { yol: '/musteri-tedarikci', baslik: 'Müşteriler ve Tedarikçiler' }];
+  const uzun = [{ yol: '/malzemeler', baslik: 'Malzeme Kataloğu' }, { yol: '/musteri-tedarikci', baslik: 'Müşteriler ve Tedarikçiler' }];
   for (const s of [...SAYFALAR, ...uzun, { yol: '/stok', baslik: 'Stok Merkezi' }, { yol: '/uretim-terminali', baslik: 'Üretim Terminali' }]) {
     await ac(s.yol);
     const baslik = page.locator('h1.tc-kabuk-baslik');

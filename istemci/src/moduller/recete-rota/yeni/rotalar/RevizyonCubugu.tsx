@@ -313,7 +313,7 @@ export function RevizyonCubugu({ r, agac, urunId, urunSec, duzenleme = null }: {
             </select>
             <Dugme tur="birincil" onClick={() => { if (duzen.kopyala(urunId, hedef)) { setPanel(null); urunSec(hedef); r.kokSec(hedef); } }}>Kopyala ve aç</Dugme>
           </div>
-          <p className="tc-rr1-ipucu">Listede olmayan malzeme Malzemeler ve Hizmetler&apos;de açılır; kart onaylanınca burada seçilebilir.</p>
+          <p className="tc-rr1-ipucu">Listede olmayan malzeme Malzeme Kataloğu&apos;nda açılır; kart onaylanınca burada seçilebilir.</p>
         </div>
       )}
       <OnayPenceresi

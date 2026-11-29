@@ -24,7 +24,7 @@ import { YeniRotaFormu } from './YeniRotaFormu.tsx';
 import { SahibindeDuzenle } from '../kaynaklar/parcalar.tsx';
 
 const BAG_ACIKLAMA = { bagimli: 'Önceki adım tamamen bitince başlar.', ortulu: 'Önceki adımdan belirli adet çıkınca başlar, akarak devam eder.', bagimsiz: 'Önceki adımı beklemez, paralel yapılır.' } as const;
-const MALZEME_GIT_NOT = 'Listede olmayan malzeme Malzemeler ve Hizmetler\'de açılır; kart onaylanınca burada seçilebilir.';
+const MALZEME_GIT_NOT = 'Listede olmayan malzeme Malzeme Kataloğu\'nda açılır; kart onaylanınca burada seçilebilir.';
 
 function Baslik({ baslik, etiket, ek, kapat }: { baslik: string; etiket?: string; ek?: ReactNode; kapat: () => void }) {
   return (
@@ -42,14 +42,14 @@ function MalzemeGit() {
   return (
     <Bolme baslik="Listede yok mu?">
       <p className="tc-rr1-ipucu">{MALZEME_GIT_NOT}</p>
-      <Dugme tur="birincil" simge="plus" title="Yeni kart Malzemeler ve Hizmetler'de açılır" onClick={() => { void git('/malzemeler/yeni'); }}>
-        Malzemeler ve Hizmetler&apos;de oluştur
+      <Dugme tur="birincil" simge="plus" title="Yeni kart Malzeme Kataloğu'nda açılır" onClick={() => { void git('/malzemeler/yeni'); }}>
+        Malzeme Kataloğu&apos;nda oluştur
       </Dugme>
     </Bolme>
   );
 }
 
-// Malzeme kartı salt okunur: kartın sahibi Malzemeler ve Hizmetler'dir (bağlantı oraya).
+// Malzeme kartı salt okunur: kartın sahibi Malzeme Kataloğu'dir (bağlantı oraya).
 function KartBilgisi({ r, m }: { r: RotaEkrani; m: Malzeme }) {
   const { duzen } = r;
   const maliyet = duzen.durum.maliyet;

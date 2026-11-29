@@ -35,7 +35,7 @@ const gorunumMetni = (g: KalemGorunumu | null): string => {
 };
 
 // ATL-36: kod malzeme kartıyla eşleşmediyse ve üretim emri de bir karta bağlı değilse uyarı; kayıt engellenmez,
-// kartı Malzemeler ve Hizmetler'de açılır.
+// kartı Malzeme Kataloğu'nda açılır.
 function MalzemeKarti({ m, emirKartiNo }: { m: KalemMalzemesi | null; emirKartiNo: number | null }) {
   if (m) return <span className="mono">{m.stokKodu}</span>;
   return emirKartiNo !== null ? <Rozet ton="tamam">Emirde kartlı</Rozet> : <Rozet ton="uyari">Kartta yok</Rozet>;
@@ -126,7 +126,7 @@ export function ParcaListesi({ gozKalemleri, gorunumler, emirler, emirHatasi, go
               <h3><span className="mono">{s.kod}</span>{(s.malzeme?.ad ?? s.ad) ? ` · ${s.malzeme?.ad ?? s.ad}` : ''}</h3>
               {s.malzeme ? <p className="tc-atolye-ipucu">Malzeme kartı <span className="mono">{s.malzeme.stokKodu}</span></p>
                 : s.emirKartiNo !== null ? <p className="tc-atolye-ipucu">Malzeme kartı bu parçanın üretim emrine bağlı.</p>
-                : <p className="tc-atolye-ipucu"><Rozet ton="uyari">Kartta yok</Rozet> Bu kod Malzemeler ve Hizmetler'deki bir stok koduyla eşleşmiyor.</p>}
+                : <p className="tc-atolye-ipucu"><Rozet ton="uyari">Kartta yok</Rozet> Bu kod Malzeme Kataloğu'ndaki bir stok koduyla eşleşmiyor.</p>}
             </div>
             <Dugme simge="x" aria-label="Ayrıntıyı kapat" onClick={() => seciliYaz(null)} />
           </header>

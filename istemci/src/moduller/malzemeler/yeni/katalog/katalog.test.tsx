@@ -74,7 +74,7 @@ describe('M2 Katalog: liste ve arama', () => {
     expect(await screen.findAllByText(/^HM-T-\d+$/)).toHaveLength(50);
     const kutu = screen.getByText('Süzgeçler').closest('details') as HTMLDetailsElement;
     expect(kutu.open).toBe(true);
-    expect(screen.getByRole('heading', { level: 1, name: 'Malzemeler ve Hizmetler' })).toBeTruthy();
+    expect(screen.getByRole('heading', { level: 1, name: 'Malzeme Kataloğu' })).toBeTruthy();
     const imp = screen.getByRole('button', { name: 'in, lb' });
     fireEvent.click(imp);
     expect(imp.getAttribute('aria-pressed')).toBe('true');
@@ -97,7 +97,7 @@ describe('M2 Katalog: liste ve arama', () => {
   test('yazan "Yeni kart" adresinde sihirbazı açar; okuyan açamaz (reddedilen)', async () => {
     kur(YAZAN);
     yeniEkranAc(`${KOK}/yeni`);
-    expect(await screen.findByRole('heading', { name: 'Malzemeler ve Hizmetler' })).toBeTruthy();
+    expect(await screen.findByRole('heading', { name: 'Malzeme Kataloğu' })).toBeTruthy();
     expect(screen.queryByText('Bu bölümü görme yetkin yok.')).toBeNull();
     cleanup();
     kur(OKUYAN);

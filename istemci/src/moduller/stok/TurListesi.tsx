@@ -13,7 +13,7 @@ import { SutunSecici, malzemeSutunlari, useSutunSecimi } from './MalzemeTablosu.
 import { SayfaBasi, hataMetni, useIslem } from './ortak.tsx';
 import './stok.css';
 
-// 2099-6 a (teyit): Stok Merkezi'nin tür listeleri. Kart ve türe özel alanlar Malzemeler ve Hizmetler'dendir (yalnız okunur);
+// 2099-6 a (teyit): Stok Merkezi'nin tür listeleri. Kart ve türe özel alanlar Malzeme Kataloğu'ndandır (yalnız okunur);
 // miktar, konum ve son kullanma tarihi stoktandır. Alan anahtarları malzeme kartı ekranının kategori alan kodlarıdır.
 type AlanSutunu = { anahtar: string; baslik: string; birim?: string };
 const ALANLAR: Record<StokTurListesi, readonly AlanSutunu[]> = {
@@ -117,7 +117,7 @@ function TurListesi({ liste }: { liste: StokTurListesi }) {
   ];
   return (
     <section className="tc-stok">
-      <SayfaBasi baslik={baslik} aciklama={l.data ? `${l.data.satirlar.length} kart; kart ve alanlar Malzemeler ve Hizmetler'den, miktar stoktan.` : 'Türe göre stok.'}
+      <SayfaBasi baslik={baslik} aciklama={l.data ? `${l.data.satirlar.length} kart; kart ve alanlar Malzeme Kataloğu'ndan, miktar stoktan.` : 'Türe göre stok.'}
         sag={<>
           {malKabul && <Link to="/stok/mal-kabul"><Dugme tur="birincil" simge="truck">Mal kabul</Dugme></Link>}
           <Link to="/malzemeler/yeni"><Dugme simge="layers">Malzeme kartı aç</Dugme></Link>
@@ -127,7 +127,7 @@ function TurListesi({ liste }: { liste: StokTurListesi }) {
         {l.isError ? <DurumKutusu durum="hata" mesaj={hataMetni(l.error)} yenile={() => void l.refetch()} /> : (
           <Tablo etiket={baslik} kip="kaydir" sutunlar={sutunlar} satirlar={satirlar} satirAnahtari={(m) => m.malzemeId} mesgul={l.isPending}
             satirSec={(m) => { void yonlendir(`/stok/malzemeler/${m.malzemeId}`); }} siralama={siralama} siralamaDegistir={siralamaYaz}
-            bosMesaj={`Bu listede kart yok. Kartı Malzemeler ve Hizmetler'de "${KATEGORI_ADI[liste]}" kategorisiyle açın.`}
+            bosMesaj={`Bu listede kart yok. Kartı Malzeme Kataloğu'nda "${KATEGORI_ADI[liste]}" kategorisiyle açın.`}
             arac={{
               arama: { deger: arama, degistir: setArama, etiket: 'Ara', yerTutucu: 'Ad, stok kodu ya da alan değeri' },
               suzgec: { etiket: 'Süzgeç', secenekler: suzgecler, secili: sekme, sec: (s) => setSekme(s as Sekme) },

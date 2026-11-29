@@ -38,7 +38,7 @@ function useGezinti(): Gezinti {
   }, [yonlendir]);
 }
 
-// Sistem Ayarları'ndaki "Malzemeler ve Hizmetler" bölümü: menünün "Malzeme ayarları" ekranının kendisi. Bölüm geçişi bulunduğu sayfanın
+// Sistem Ayarları'ndaki "Malzeme Kataloğu" bölümü: menünün "Malzeme ayarları" ekranının kendisi. Bölüm geçişi bulunduğu sayfanın
 // sorgusunda kalır, kişi Sistem Ayarları'ndan çıkmaz; öteki geçişler (karta dön, dış sayfa) modülün adresine gider.
 export function MalzemeAyarlariBolumu() {
   const ortam = useKatalogOrtami();
@@ -88,7 +88,7 @@ function UstBas({ qrAc, ayarAc }: { qrAc: () => void; ayarAc: () => void }) {
   return (
     <header className="tc-myeni-ust">
       <div className="tc-myeni-ust-bas">
-        <h1>Malzemeler ve Hizmetler</h1>
+        <h1>Malzeme Kataloğu</h1>
         <p className="tc-myeni-ust-aciklama">
           Hammadde, yarı mamul, mamul, sarf malzemesi, demirbaş, ticari mal ve hizmetleri adım adım tanımla. Her kayıt kodlu bir katalog kalemine dönüşür.
         </p>

@@ -5,7 +5,7 @@ import type { MALZEMELER_IKINCI_MENU } from "#paylasilan/sayfalar/malzemeler.ts"
 // SA2: yeni malzeme kartı satın almada açılmaz; bağlantı yeni sekmede açılır ki yarım talep formu kaybolmasın.
 // Etiket malzemelerin sayfa tanımından okunur; sayfanın adı değişince burası kendiliğinden izler.
 // Malzeme kartı yalnız orada oluşturulur: bağlantı doğrudan yeni kart formunu açar.
-const kartSayfasi = SAYFALAR.find(s => s.islem === "sayfa.malzemeler") ?? { yol: "/malzemeler", baslik: "Malzemeler ve Hizmetler" };
+const kartSayfasi = SAYFALAR.find(s => s.islem === "sayfa.malzemeler") ?? { yol: "/malzemeler", baslik: "Malzeme Kataloğu" };
 type Madde = (typeof MALZEMELER_IKINCI_MENU)["gruplar"][number]["maddeler"][number];
 const YENI_KART_YOLU: Extract<Madde, { anahtar: "new" }>["yol"] = "/malzemeler/yeni";
 export const KART_SAYFASI = `<a href="${YENI_KART_YOLU}" target="_blank" rel="noopener">${kartSayfasi.baslik}</a>`;

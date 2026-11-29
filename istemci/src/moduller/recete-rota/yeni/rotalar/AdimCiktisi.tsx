@@ -71,8 +71,8 @@ export function AdimCiktisi({ liste, sahip, adimlar, a, duzen, statuluBaslik, ro
       {duzen && adaylar.length === 0 && a.ciktiId == null && (
         <>
           <p className="tc-rr1-ipucu">Uygun yarı mamul ya da mamul kartı yok; çıktı statülü kalır.</p>
-          <Dugme tur="ikincil" simge="plus" title="Yeni kart Malzemeler ve Hizmetler'de açılır" onClick={() => { void git('/malzemeler/yeni'); }}>
-            Malzemeler ve Hizmetler&apos;de oluştur
+          <Dugme tur="ikincil" simge="plus" title="Yeni kart Malzeme Kataloğu'nda açılır" onClick={() => { void git('/malzemeler/yeni'); }}>
+            Malzeme Kataloğu&apos;nda oluştur
           </Dugme>
         </>
       )}

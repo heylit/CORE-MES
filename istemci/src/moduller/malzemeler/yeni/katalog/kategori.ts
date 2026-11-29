@@ -77,11 +77,19 @@ type Karsilastir = (a: KatalogKarti, z: KatalogKarti) => number;
 const metin = (s: string | null | undefined) => tlc(s ?? '');
 const metinSira = (f: (k: KatalogKarti) => string | null | undefined): Karsilastir => (a, z) => metin(f(a)).localeCompare(metin(f(z)), 'tr');
 
-export type SiralamaAlani = 'malzeme' | 'kalite' | 'form' | 'agirlik' | 'birim' | 'onay' | 'guncelleme';
+export type SiralamaAlani = 'malzeme' | 'tur' | 'aile' | 'kalite' | 'form' | 'agirlik' | 'birim' | 'onay' | 'guncelleme';
 
 function alanSirasi(alan: string, b: KuralBaglami): Karsilastir | null {
   switch (alan) {
     case 'malzeme': return metinSira((k) => k.kayit.com.kod);
+    // Tür tanım sırasıyla (hammadde, yarı mamul ...), alfabeyle değil; ailesiz kart sonda.
+    case 'tur': { const s = Object.keys(b.t.TURLER); return (a, z) => s.indexOf(turOf(a.kayit)) - s.indexOf(turOf(z.kayit)); }
+    case 'aile': return (a, z) => {
+      const ka = kategoriAdi(a.kayit, b);
+      const kz = kategoriAdi(z.kayit, b);
+      if (ka === null || kz === null) return (ka === null ? 1 : 0) - (kz === null ? 1 : 0);
+      return metin(ka).localeCompare(metin(kz), 'tr');
+    };
     case 'kalite': return metinSira((k) => kaliteMetni(k.kayit, b)?.kalite);
     case 'form': return metinSira((k) => { const f = formMetni(k.kayit, b); return f ? `${f.form} ${f.olcu}` : null; });
     case 'agirlik': return (a, z) => {

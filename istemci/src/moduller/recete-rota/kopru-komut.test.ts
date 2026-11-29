@@ -225,7 +225,7 @@ describe('köprü komutları', () => {
     expect(await kopruKur()('kaynak-oku', {}).then(() => null, sorun)).toEqual({ hata: 'yok', durum: 403 });
   });
 
-  it('malzeme yalnız Malzemeler ve Hizmetler\'de açılır: taslak kart komutu köprüde yoktur, hiçbir istek atmadan reddedilir', async () => {
+  it('malzeme yalnız Malzeme Kataloğu\'nda açılır: taslak kart komutu köprüde yoktur, hiçbir istek atmadan reddedilir', async () => {
     const istekler = sunucuKur(() => json(200, DURUM));
     const hata = await kopruKur()('komut', { ad: 'malzeme-karti-taslak', govde: { tur: 'hammadde', ad: 'Sac', birim: 'kg' } }).then(() => null, (e: unknown) => kopruHatasi(e));
     expect(hata?.durum).toBe(400);

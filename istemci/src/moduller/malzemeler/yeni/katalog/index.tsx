@@ -7,7 +7,7 @@ import {
 import { kgFmt, perM2Fmt, perMFmt, YOK } from '../bicim.ts';
 import { useKucukResimler } from '../../../cizimler/disari.ts';
 import { resimliTur, SatirResmi, type KucukResimler } from '../ortak/ResimAlani.tsx';
-import { ONAY, TURLER } from '../sabitler/index.ts';
+import { ONAY } from '../sabitler/index.ts';
 import * as K from '../kurallar/index.ts';
 import { useKuralBaglami, type KuralBaglami } from '../kurallar/index.ts';
 import { useOturum } from '../../../../ortak/veri/oturum.ts';
@@ -61,12 +61,14 @@ function agirlikAlti(x: KartKaydi, b: KuralBaglami): string {
   const w = K.weight(x, b);
   if (typeof w?.perM === 'number') return perMFmt(w.perM, b.birim);
   if (typeof w?.perM2 === 'number') return perM2Fmt(w.perM2, b.birim);
-  return K.isGen(x, b) ? TURLER[x.tur as keyof typeof TURLER]?.ad ?? '' : (b.t.FAMS[x.fam ?? 'diger'] ?? b.t.FAMS.diger)?.ad ?? '';
+  return '';
 }
 
 // 3275 a: katalog düz tablodur; kategori grup başlığında, kalite, form ve onay kendi sütununda. Seçim kutusu Malzeme hücresindedir:
 // sütun yatay kayarken onunla yerinde kalır, telefonda kartın içinde görünür.
 export const GIZLENEBILIR_SUTUNLAR: readonly { anahtar: string; baslik: string }[] = [
+  { anahtar: 'tur', baslik: 'Tür' },
+  { anahtar: 'aile', baslik: 'Aile' },
   { anahtar: 'kalite', baslik: 'Kalite · sınıf' },
   { anahtar: 'form', baslik: 'Form · ölçü' },
   { anahtar: 'agirlik', baslik: 'Birim ağırlık' },
@@ -86,7 +88,6 @@ function sutunlar(
       hucre: (k) => {
         const x = k.kayit;
         const tur = turOf(x);
-        const kategori = kategoriAdi(x, b);
         return (
           <div className="tc-mk-malzeme" data-tur={tur} data-aile={x.fam}>
             <span onClick={(o) => o.stopPropagation()}>
@@ -100,7 +101,6 @@ function sutunlar(
             <div>
               <div className="tc-mk-kod-satir">
                 <TurluKod kod={x.com.kod} tur={tur} kisa={turKisa(tur, b)} ad={turAdi(tur, b)} />
-                {kategori && <span className="tc-tk-kat" title={kategori}>{kategori}</span>}
                 {K.talepVar(x, b) && <Rozet ton="uyari">Değişiklik talebi</Rozet>}
               </div>
               <div className="tc-mk-ad" title={x.com.ad}>{x.com.ad}</div>
@@ -108,6 +108,15 @@ function sutunlar(
           </div>
         );
       },
+    },
+    // 3839: tür ve aile kendi sütunlarında (aile: hammaddede aile, sarf, demirbaş ve hizmette kategori, yarı mamulde parça tipi).
+    {
+      anahtar: 'tur', baslik: 'Tür', sirala: true, kirilmaz: true, csv: (k) => turAdi(turOf(k.kayit), b),
+      hucre: (k) => { const t = turOf(k.kayit); return <TurKunyesi tur={t} kisa={turKisa(t, b)} ad={turAdi(t, b)} tamAd />; },
+    },
+    {
+      anahtar: 'aile', baslik: 'Aile', sirala: true, csv: (k) => kategoriAdi(k.kayit, b) ?? '',
+      hucre: (k) => { const a = kategoriAdi(k.kayit, b); return a ? <span title={a}>{a}</span> : YOK; },
     },
     {
       anahtar: 'kalite', baslik: 'Kalite · sınıf', sirala: true,
@@ -375,7 +384,7 @@ export function Katalog({ ortam, yetki, git }: EkranOzellikleri) {
           </fieldset>}
         </details>
         <div className="tc-mk-aktarma">
-          <Dugme tur="birincil" onClick={() => pencereYaz({ tur: 'excel' })}>Excel: şablon, dışa ve içe aktar</Dugme>
+          <Dugme onClick={() => pencereYaz({ tur: 'excel' })}>Excel: şablon, dışa ve içe aktar</Dugme>
           <Dugme disabled={bosKatalog} onClick={() => dosyaIndir('malzeme-katalogu.csv', katalogCsvMetni(gorunenKayitlar, b))}>CSV dışa aktar</Dugme>
           <Dugme disabled={bosKatalog} onClick={() => dosyaIndir('malzeme-katalogu.json', katalogJsonMetni(gorunenKayitlar, b))}>JSON dışa aktar</Dugme>
         </div>

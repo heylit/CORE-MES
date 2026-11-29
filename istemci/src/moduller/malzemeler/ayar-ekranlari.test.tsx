@@ -17,7 +17,7 @@ const LOGO = {
 
 describe('Sistem Ayarları: malzemeler bölümü', () => {
   it('tek bölüm, sayfayı gören herkese (yazma uçta); işlem menü maddesininki', () => {
-    expect(ayarEkranlari.map((e) => [e.anahtar, e.baslik, e.islem])).toEqual([['malzemeler', 'Malzemeler ve Hizmetler', 'sayfa.malzemeler']]);
+    expect(ayarEkranlari.map((e) => [e.anahtar, e.baslik, e.islem])).toEqual([['malzemeler', 'Malzeme Kataloğu', 'sayfa.malzemeler']]);
   });
 
   it('menünün Malzeme ayarları ekranı açılır; bölüm geçişi Sistem Ayarları adresinde kalır; Logo karşılıkları aynı uçtan altında', async () => {

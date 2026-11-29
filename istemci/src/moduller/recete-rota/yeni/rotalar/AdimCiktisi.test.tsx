@@ -100,14 +100,14 @@ describe('3320 a ara adımın çıktısı malzeme listesinden', () => {
     expect(within(panel).queryByRole('button', { name: 'Çıktıyı kaldır, statülü ara hâle dön' })).toBeNull();
   }, 30000);
 
-  it('uygun YM ya da MM kartı yoksa ileti ve "oluştur" düğmesi; düğme Malzemeler ve Hizmetler\'e götürür, arama kutusu yok', async () => {
+  it('uygun YM ya da MM kartı yoksa ileti ve "oluştur" düğmesi; düğme Malzeme Kataloğu\'na götürür, arama kutusu yok', async () => {
     const d = durum();
     kur({ ...d, items: (d.items ?? []).filter((m) => !['14', '15', '16'].includes(m.id)) });
     rrAc('/recete-rota/schema');
     const panel = await adimPaneli();
     expect(within(panel).getByText(/Uygun yarı mamul ya da mamul kartı yok/)).toBeTruthy();
     expect(within(panel).queryByLabelText('Çıktı malzemesi')).toBeNull();
-    fireEvent.click(within(panel).getByRole('button', { name: /Malzemeler ve Hizmetler'de oluştur/ }));
+    fireEvent.click(within(panel).getByRole('button', { name: /Malzeme Kataloğu'nda oluştur/ }));
     expect(await screen.findByText('Başka sayfa')).toBeTruthy();
   }, 30000);
 });
