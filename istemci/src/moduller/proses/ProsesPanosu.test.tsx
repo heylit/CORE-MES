@@ -13,7 +13,7 @@ const satir = (no: number, kod: string, ek: Partial<ProsesPanoSatiri> = {}): Pro
 const pfmea = (ek: Partial<NonNullable<ProsesPanoSatiri['pfmea']>> = {}) =>
   ({ zincir: 3, yuksek: 1, orta: 1, dusuk: 1, yuksekAcik: 0, oncelikYok: 0, acikAksiyon: 0, ...ek });
 const cevap: ProsesPanoCevabi = {
-  apTablosuBos: false,
+  apVarsayilan: false,
   satirlar: [
     satir(1, 'ORN-P-1042', { acikEmir: 2, pfmea: pfmea({ yuksekAcik: 1, acikAksiyon: 1 }), nc: { program: 2, onaysiz: 1 } }),
     satir(2, 'ORN-P-2210', { pfmea: pfmea(), nc: { program: 1, onaysiz: 0 } }),
@@ -76,7 +76,7 @@ describe('Proses panosu (3923-1)', () => {
     expect(within(tablo).getByText('1 Yüksek açık')).toBeTruthy();
     expect(within(tablo).getByText('1 / 2 onaysız')).toBeTruthy();
     expect(within(tablo).getByText('Yürürlükte yok')).toBeTruthy();
-    expect(screen.queryByText(/AP tablosu boş/)).toBeNull();
+    expect(screen.queryByText(/varsayılan AP tablosuyla/)).toBeNull();
     const zincir = await within(tablo).findByRole('img', { name: /^Çizim: Tamam \(Rev C alındı\)/ });
     expect([...zincir.querySelectorAll('i')].map((i) => i.dataset['durum'])).toEqual(['tamam', 'tamam', 'eksik', 'tamam', 'yok', 'kaynak-yok', 'eksik', 'gerekmez']);
     expect(zincir.getAttribute('aria-label')).toContain('Bağlama: Yok');
@@ -88,10 +88,10 @@ describe('Proses panosu (3923-1)', () => {
     expect((await screen.findByLabelText('adres')).textContent).toBe('/proses/parca?malzemeNo=2');
   });
 
-  it('AP tablosu boşsa uyarı görünür', async () => {
-    cizdir('/proses', { ...cevap, apTablosuBos: true });
+  it('AP varsayılan tablodansa not görünür', async () => {
+    cizdir('/proses', { ...cevap, apVarsayilan: true });
     await screen.findByRole('table', { name: 'Proses panosu' });
-    expect(screen.getByText(/AP tablosu boş/)).toBeTruthy();
+    expect(screen.getByText(/varsayılan AP tablosuyla/)).toBeTruthy();
   });
 
   it('eski parçalı adres parça dosyasına yönlenir', async () => {

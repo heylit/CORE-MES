@@ -1,9 +1,9 @@
 import { uc } from '#cekirdek/uc.ts';
 import {
   ncProgramEkleGovdesi, ncProgramKaydetGovdesi, ncProgramParametresi, ncProgramYazmaCevabi, pfmeaApCevabi, pfmeaApGovdesi, pfmeaCevabi, pfmeaKaydetGovdesi,
-  pfmeaParametresi, pfmeaSorgusu, pfmeaYazmaCevabi, prosesPanoCevabi, prosesPanoHalkalariCevabi, prosesParcaCevabi, prosesParcaSorgusu,
+  pfmeaParametresi, pfmeaPlanlamaGovdesi, pfmeaSorgusu, pfmeaYapiGovdesi, pfmeaYazmaCevabi, prosesPanoCevabi, prosesPanoHalkalariCevabi, prosesParcaCevabi, prosesParcaSorgusu,
 } from '#paylasilan/sozlesme/proses.ts';
-import { apKurallariKaydet, ncProgramEkle, ncProgramKaydet, parcaDosyasi, pfmeaGetir, pfmeaKaydet, prosesPanoHalkalari, prosesPanosu } from './servis.ts';
+import { apKurallariKaydet, ncProgramEkle, ncProgramKaydet, parcaDosyasi, pfmeaGetir, pfmeaKaydet, pfmeaPlanlamaKaydet, pfmeaYapiKaydet, prosesPanoHalkalari, prosesPanosu } from './servis.ts';
 
 export const uclar = [
   // Proses panosu (3923-1): kaydı ya da açık emri olan her parçanın rota, PFMEA ve NC özeti; yalnız okuma.
@@ -70,6 +70,27 @@ export const uclar = [
     govde: pfmeaKaydetGovdesi,
     cevap: pfmeaYazmaCevabi,
     isle: ({ db, kullanici, parametre, govde }) => pfmeaKaydet(db, kullanici.id, parametre.malzemeNo, govde),
+  }),
+  // PFMEA adım 1 planlama ve adım 2-3 yapı ve işlev (3923-2): PFMEA'yı yazan roller.
+  uc({
+    yontem: 'POST',
+    yol: '/proses/pfmea/:malzemeNo/planlama',
+    yetki: 'proses.pfmea-yaz',
+    tekrarKorumali: true,
+    parametre: pfmeaParametresi,
+    govde: pfmeaPlanlamaGovdesi,
+    cevap: pfmeaYazmaCevabi,
+    isle: ({ db, kullanici, parametre, govde }) => pfmeaPlanlamaKaydet(db, kullanici.id, parametre.malzemeNo, govde),
+  }),
+  uc({
+    yontem: 'POST',
+    yol: '/proses/pfmea/:malzemeNo/yapi',
+    yetki: 'proses.pfmea-yaz',
+    tekrarKorumali: true,
+    parametre: pfmeaParametresi,
+    govde: pfmeaYapiGovdesi,
+    cevap: pfmeaYazmaCevabi,
+    isle: ({ db, kullanici, parametre, govde }) => pfmeaYapiKaydet(db, kullanici.id, parametre.malzemeNo, govde),
   }),
   // AP ayar tablosu yalnız yöneticide (3848-2 a): işlem hiçbir role verilmez, bayraklı rol alır.
   uc({

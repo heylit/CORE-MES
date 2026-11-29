@@ -14,7 +14,7 @@ import { anahtarlar } from './anahtarlar.ts';
 import { eskiGovdesi } from './NcFormu.tsx';
 import { AkisSekmesi } from './AkisSekmesi.tsx';
 import { NcSekmesi } from './NcSekmesi.tsx';
-import { PfmeaSekmesi } from './PfmeaSekmesi.tsx';
+import { PFMEA_YOLU, adrestekiParca } from './yollar.ts';
 import { dk } from './nc.ts';
 import './proses.css';
 
@@ -136,16 +136,19 @@ function Dosya({ veri, sekme, sekmeYaz, revSec, eskiYap }: DosyaOzellikleri) {
       )}
       {sekme === 'akis' && <AkisSekmesi veri={veri} />}
       {sekme === 'nc' && <NcSekmesi veri={veri} eskiYap={eskiYap} />}
-      {sekme === 'pfmea' && <PfmeaSekmesi parca={veri} />}
+      {sekme === 'pfmea' && (
+        <div className="tc-proses-pf">
+          <p className="tc-proses-not">PFMEA yedi adımlı kendi sayfasındadır: planlama, yapı, işlev, hata, risk, optimizasyon ve sonuç.</p>
+          <div className="tc-proses-pf-arac">
+            <Link className="tc-dugme tc-dugme-birincil tc-dugme-normal" to={`${PFMEA_YOLU}?malzemeNo=${String(veri.malzeme.no)}`}>
+              <Simge ad="chev-right" />PFMEA sayfasında aç
+            </Link>
+          </div>
+        </div>
+      )}
     </>
   );
 }
-
-// Seçili parça adreste durur (?malzemeNo=): yenileme ve başka modülden gelen bağlantı aynı parçayı açar.
-const adrestekiParca = (deger: string | null): number | null => {
-  const n = Number(deger);
-  return Number.isInteger(n) && n > 0 ? n : null;
-};
 
 export function ParcaDosyasi() {
   const [arama, aramaYaz] = useSearchParams();

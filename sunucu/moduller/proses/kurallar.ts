@@ -270,3 +270,40 @@ export function pfmeaPanoOzeti(kurallar: readonly ApKurali[], zincirler: readonl
   }
   return o;
 }
+
+/* ---------------- PFMEA adım 1-3 (3923-2) ---------------- */
+
+type Red = { ileti: string; alan: string } | null;
+
+// Yapı: öğe sırası tekil; işlevin öğesi listede ve aynı operasyonda; balon parçanın resimlerinde; nedeni bir zincire bağlı öğe başka
+// operasyona taşınamaz (zincirin operasyonu boşsa her öğe uyar).
+export function pfmeaYapiReddi(
+  ogeler: readonly { sira: number; opNo: number }[], islevler: readonly { sira: number; opNo: number; isOgesiSira: number | null; balonNo: number | null }[],
+  balonNolari: ReadonlySet<number>, zincirler: readonly { opNo: number | null; nedenIsOgesiSira: number | null }[],
+): Red {
+  const oge = new Map(ogeler.map((o) => [o.sira, o.opNo]));
+  if (oge.size !== ogeler.length) return { ileti: 'Aynı iş öğesi sırası iki kez var.', alan: 'isOgeleri' };
+  if (new Set(islevler.map((i) => i.sira)).size !== islevler.length) return { ileti: 'Aynı işlev sırası iki kez var.', alan: 'islevler' };
+  if (islevler.some((i) => i.isOgesiSira !== null && oge.get(i.isOgesiSira) !== i.opNo)) {
+    return { ileti: 'İşlevin iş öğesi aynı operasyonda olmalı.', alan: 'islevler' };
+  }
+  if (islevler.some((i) => i.balonNo !== null && !balonNolari.has(i.balonNo))) {
+    return { ileti: 'Karakteristik (balon) parçanın Kalite Merkezi resimlerinde yok.', alan: 'islevler' };
+  }
+  if (zincirler.some((z) => z.nedenIsOgesiSira !== null && z.opNo !== null && oge.has(z.nedenIsOgesiSira) && oge.get(z.nedenIsOgesiSira) !== z.opNo)) {
+    return { ileti: 'Hata zincirinin nedeni olan iş öğesi başka operasyona taşınamaz.', alan: 'isOgeleri' };
+  }
+  return null;
+}
+
+// Zincirin nedeni yapıdaki bir öğedir ve zincirle aynı operasyondadır.
+export function zincirOgeReddi(zincirler: readonly { opNo: number | null; nedenIsOgesiSira: number | null }[], ogeler: readonly { sira: number; opNo: number }[]): Red {
+  const oge = new Map(ogeler.map((o) => [o.sira, o.opNo]));
+  for (const z of zincirler) {
+    if (z.nedenIsOgesiSira === null) continue;
+    const op = oge.get(z.nedenIsOgesiSira);
+    if (op === undefined) return { ileti: 'Nedenin iş öğesi yapıda yok.', alan: 'satirlar' };
+    if (z.opNo !== null && op !== z.opNo) return { ileti: 'Nedenin iş öğesi zincirle aynı operasyonda olmalı.', alan: 'satirlar' };
+  }
+  return null;
+}

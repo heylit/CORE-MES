@@ -4,7 +4,7 @@ import { listeKur, pfmeaSuz, pfmeaUyarilari, sayac } from './pfmea.ts';
 
 const satir = (sira: number, ek: Partial<PfmeaSatiri> = {}): PfmeaSatiri => ({
   sira, opNo: 10, islev: null, hataTuru: `Hata ${String(sira)}`, etki: null, siddet: null, neden: null, olasilik: null, onleme: null, tespit: null,
-  tespitPuani: null, balonNo: null, aksiyon: null, aksiyonSorumlu: null, aksiyonSonGun: null, aksiyonKapandi: false, oncelik: null, ...ek,
+  tespitPuani: null, balonNo: null, nedenIsOgesiSira: null, aksiyon: null, aksiyonSorumlu: null, aksiyonSonGun: null, aksiyonKapandi: false, oncelik: null, ...ek,
 });
 const op = { opNo: 10, ad: 'Torna', fason: false } as ProsesOperasyonu;
 

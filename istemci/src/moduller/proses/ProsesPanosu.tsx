@@ -96,9 +96,9 @@ function Pano({ veri }: { veri: ProsesPanoCevabi }) {
       <dl className="tc-proses-pano-ozet" aria-label="Proses özeti">
         {ozet.map((o) => <div key={o.ad} data-ton={o.sayi > 0 ? o.ton : 'bilgi'}><dt>{o.ad}</dt><dd>{o.sayi}</dd></div>)}
       </dl>
-      {veri.apTablosuBos && (
-        <p className="tc-proses-uyari" data-ton="uyari">
-          <Simge ad="alert" />AP tablosu boş: öncelikler hesaplanmıyor.
+      {veri.apVarsayilan && (
+        <p className="tc-proses-uyari" data-ton="bilgi">
+          <Simge ad="help" />Öncelikler el kitabı varsayılan AP tablosuyla hesaplanıyor.
         </p>
       )}
       <details className="tc-proses-pano-anahtar">

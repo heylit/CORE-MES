@@ -22,12 +22,12 @@ const parca = {
 } as unknown as ProsesParcaCevabi;
 
 const bos = {
-  opNo: 10, islev: null, etki: null, siddet: null, neden: null, olasilik: null, onleme: null, tespit: null, tespitPuani: null, balonNo: null,
+  opNo: 10, islev: null, etki: null, siddet: null, neden: null, olasilik: null, onleme: null, tespit: null, tespitPuani: null, balonNo: null, nedenIsOgesiSira: null,
   aksiyon: null, aksiyonSorumlu: null, aksiyonSonGun: null, aksiyonKapandi: false, oncelik: null,
 } as const;
 const dolu: PfmeaCevabi = {
   pfmea: {
-    surum: 3, guncelleme: '2026-11-28T08:00:00.000Z', guncelleyen: 'ORN Proses',
+    surum: 3, guncelleme: '2026-11-28T08:00:00.000Z', guncelleyen: 'ORN Proses', kapsam: null, baslangic: null, hedefTarih: null, ekip: [], isOgeleri: [], islevler: [],
     satirlar: [
       { ...bos, sira: 1, hataTuru: 'Çapak', siddet: 4, olasilik: 3, tespitPuani: 3, oncelik: 'dusuk' },
       { ...bos, sira: 2, opNo: 20, hataTuru: 'Çap büyük', etki: 'Montaj olmaz', siddet: 9, olasilik: 5, tespitPuani: 5, balonNo: 1, oncelik: 'yuksek' },
@@ -38,6 +38,7 @@ const dolu: PfmeaCevabi = {
     { siddet: [9, 10], olasilik: [1, 10], tespit: [1, 10], oncelik: 'yuksek' },
     { siddet: [1, 10], olasilik: [1, 10], tespit: [1, 10], oncelik: 'dusuk' },
   ],
+  apVarsayilan: false,
   balonlar: [{ no: 1, nominal: 'Ø42 H7', sinif: null, kritik: false }, { no: 2, nominal: 'Ra 0,8', sinif: 'SC', kritik: false }],
 };
 
@@ -66,13 +67,13 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 describe('PFMEA sekmesi (3848-2)', () => {
   it('başlatılmamış: zorunlu olmadığı söylenir; okuyan rol başlatamaz, yazan rol bos listeyle başlatır', async () => {
-    sunucuKur({ pfmea: null, apKurallari: [], balonlar: [] });
+    sunucuKur({ pfmea: null, apKurallari: [], apVarsayilan: false, balonlar: [] });
     cizdir();
     expect(await screen.findByText(/PFMEA zorunlu değildir/)).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'PFMEA başlat' })).toBeNull();
     cleanup();
     islemler.liste = ['proses.oku', 'proses.pfmea-yaz'];
-    const yollar = sunucuKur({ pfmea: null, apKurallari: [], balonlar: [] });
+    const yollar = sunucuKur({ pfmea: null, apKurallari: [], apVarsayilan: false, balonlar: [] });
     cizdir();
     fireEvent.click(await screen.findByRole('button', { name: 'PFMEA başlat' }));
     await vi.waitFor(() => { expect(yollar).toContain('/proses/pfmea/7/kaydet'); });

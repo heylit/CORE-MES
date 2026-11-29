@@ -150,8 +150,8 @@ export const prosesPanoSatiri = z.object({
 });
 export const prosesPanoCevabi = z.object({
   satirlar: z.array(prosesPanoSatiri),
-  // AP tablosu boşken hiçbir zincirin önceliği hesaplanmaz; ekran bunu ayrıca söyler.
-  apTablosuBos: z.boolean(),
+  // Yöneticinin AP tablosu boş: öncelikler el kitabı varsayılanıyla hesaplanır (3923 a); ekran bunu söyler.
+  apVarsayilan: z.boolean(),
 });
 
 // Panodaki parçaların proses zinciri halkaları (3923-1 b): parça dosyasıyla aynı hesap; ağır olduğu için pano listesinden ayrı okunur.
@@ -182,6 +182,8 @@ export const pfmeaSatirGirdisi = z.object({
   tespit: metin(200),
   tespitPuani: puan.nullable(),
   balonNo: z.number().int().positive().max(9999).nullable(),
+  // 3923-2: nedenin doğduğu iş öğesi (yapı analizi); eski zincirde ve yapısız PFMEA'da null.
+  nedenIsOgesiSira: z.number().int().positive().max(9999).nullable().default(null),
   aksiyon: metin(300),
   aksiyonSorumlu: metin(80),
   aksiyonSonGun: tarihSemasi.nullable(),
@@ -198,6 +200,24 @@ export const pfmeaApKurali = z.object({
   oncelik: z.enum(PFMEA_ONCELIKLERI),
 });
 
+/* PFMEA yedi adım, adım 1-3 (3923-2) */
+export const PFMEA_IS_OGESI_TURLERI = ['insan', 'makine', 'malzeme', 'ortam', 'metot', 'olcum'] as const;
+const sira = z.number().int().positive().max(9999);
+export const pfmeaEkipUyesi = z.object({ ad: z.string().trim().min(1, 'Ad yazılmalı.').max(80), gorev: metin(80) });
+export const pfmeaIsOgesi = z.object({
+  sira, opNo: z.number().int().positive().max(2147483647), tur: z.enum(PFMEA_IS_OGESI_TURLERI), ad: z.string().trim().min(1, 'İş öğesi adı yazılmalı.').max(120),
+});
+export const pfmeaIslev = z.object({
+  sira, opNo: z.number().int().positive().max(2147483647), isOgesiSira: sira.nullable(),
+  metin: z.string().trim().min(1, 'İşlev yazılmalı.').max(200), balonNo: z.number().int().positive().max(9999).nullable(),
+});
+// surum null: PFMEA'yı planlamayla başlatır (kayıt yoksa).
+export const pfmeaPlanlamaGovdesi = z.object({
+  surum: surumSemasi.nullable(), kapsam: metin(1000), baslangic: tarihSemasi.nullable(), hedefTarih: tarihSemasi.nullable(),
+  ekip: z.array(pfmeaEkipUyesi).max(30),
+});
+export const pfmeaYapiGovdesi = z.object({ surum: surumSemasi, isOgeleri: z.array(pfmeaIsOgesi).max(300), islevler: z.array(pfmeaIslev).max(500) });
+
 export const pfmeaSorgusu = z.object({ malzemeNo: kimlik });
 export const pfmeaParametresi = z.object({ malzemeNo: kimlik });
 // surum null: PFMEA'yı başlatır (kayıt yoksa); varsa kaydın okunan sürümü.
@@ -206,8 +226,14 @@ export const pfmeaApGovdesi = z.object({ kurallar: z.array(pfmeaApKurali).max(20
 
 export const pfmeaCevabi = z.object({
   // Kayıt yoksa null (PFMEA başlatılmamış).
-  pfmea: z.object({ surum: z.number().int(), guncelleme: zamanSemasi, guncelleyen: z.string().nullable(), satirlar: z.array(pfmeaSatiri) }).nullable(),
+  pfmea: z.object({
+    surum: z.number().int(), guncelleme: zamanSemasi, guncelleyen: z.string().nullable(), satirlar: z.array(pfmeaSatiri),
+    kapsam: z.string().nullable(), baslangic: tarihSemasi.nullable(), hedefTarih: tarihSemasi.nullable(),
+    ekip: z.array(pfmeaEkipUyesi), isOgeleri: z.array(pfmeaIsOgesi), islevler: z.array(pfmeaIslev),
+  }).nullable(),
+  // Geçerli AP kuralları: yöneticinin ayar tablosu, boşsa varsayılan (apVarsayilan true).
   apKurallari: z.array(pfmeaApKurali),
+  apVarsayilan: z.boolean(),
   // Parçanın etkin resimlerindeki balonlar (Kalite Merkezi): numara, ölçü ve özel karakteristik sınıfı.
   balonlar: z.array(z.object({ no: z.number().int(), nominal: z.string(), sinif: z.enum(['CC', 'SC']).nullable(), kritik: z.boolean() })),
 });
@@ -221,6 +247,12 @@ export type PfmeaApKurali = z.output<typeof pfmeaApKurali>;
 export type PfmeaCevabi = z.output<typeof pfmeaCevabi>;
 export type PfmeaKaydetGovdesi = z.input<typeof pfmeaKaydetGovdesi>;
 export type PfmeaApGovdesi = z.input<typeof pfmeaApGovdesi>;
+export type PfmeaIsOgesi = z.output<typeof pfmeaIsOgesi>;
+export type PfmeaIslev = z.output<typeof pfmeaIslev>;
+export type PfmeaEkipUyesi = z.output<typeof pfmeaEkipUyesi>;
+export type PfmeaIsOgesiTuru = (typeof PFMEA_IS_OGESI_TURLERI)[number];
+export type PfmeaPlanlamaGovdesi = z.input<typeof pfmeaPlanlamaGovdesi>;
+export type PfmeaYapiGovdesi = z.input<typeof pfmeaYapiGovdesi>;
 
 export type ProsesPanoSatiri = z.output<typeof prosesPanoSatiri>;
 export type ProsesPanoCevabi = z.output<typeof prosesPanoCevabi>;

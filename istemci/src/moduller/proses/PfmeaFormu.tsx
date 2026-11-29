@@ -9,7 +9,7 @@ import { api } from '../../ortak/veri/api.ts';
 import { useForm } from '../../ortak/veri/form.ts';
 import { tekrarKorumaliGonder, yeniIstekKimligi } from '../../ortak/veri/istek-kimligi.ts';
 import { anahtarlar } from './anahtarlar.ts';
-import { AP, bosKural, listeKur } from './pfmea.ts';
+import { AP, IS_OGESI_TURU, bosKural, listeKur } from './pfmea.ts';
 
 // Bütün liste tek istekle yazılır; aynı istek kimliği yeniden denemede çift yazımı önler.
 export async function pfmeaYaz(malzemeNo: number, govde: PfmeaKaydetGovdesi, istekKimligi?: string): Promise<{ surum: number }> {
@@ -21,7 +21,7 @@ export async function pfmeaYaz(malzemeNo: number, govde: PfmeaKaydetGovdesi, ist
 const PUANLAR = Array.from({ length: 10 }, (_, i) => ({ deger: String(i + 1), baslik: String(i + 1) }));
 
 interface Degerler {
-  opNo: string; balonNo: string; islev: string; hataTuru: string; etki: string; siddet: string; neden: string; olasilik: string;
+  opNo: string; balonNo: string; nedenIsOgesiSira: string; islev: string; hataTuru: string; etki: string; siddet: string; neden: string; olasilik: string;
   onleme: string; tespit: string; tespitPuani: string; aksiyon: string; aksiyonSorumlu: string; aksiyonSonGun: string; aksiyonKapandi: boolean;
 }
 
@@ -32,7 +32,7 @@ const sayi = (x: string): number | null => (x === '' ? null : Number(x));
 
 function ilkDegerler(s: PfmeaSatiri | null): Degerler {
   return {
-    opNo: n(s?.opNo ?? null), balonNo: n(s?.balonNo ?? null), islev: m(s?.islev ?? null), hataTuru: s?.hataTuru ?? '', etki: m(s?.etki ?? null),
+    opNo: n(s?.opNo ?? null), balonNo: n(s?.balonNo ?? null), nedenIsOgesiSira: n(s?.nedenIsOgesiSira ?? null), islev: m(s?.islev ?? null), hataTuru: s?.hataTuru ?? '', etki: m(s?.etki ?? null),
     siddet: n(s?.siddet ?? null), neden: m(s?.neden ?? null), olasilik: n(s?.olasilik ?? null), onleme: m(s?.onleme ?? null), tespit: m(s?.tespit ?? null),
     tespitPuani: n(s?.tespitPuani ?? null), aksiyon: m(s?.aksiyon ?? null), aksiyonSorumlu: m(s?.aksiyonSorumlu ?? null),
     aksiyonSonGun: m(s?.aksiyonSonGun ?? null), aksiyonKapandi: s?.aksiyonKapandi ?? false,
@@ -42,7 +42,7 @@ function ilkDegerler(s: PfmeaSatiri | null): Degerler {
 function girdiKur(d: Degerler): PfmeaSatirGirdisi {
   const aksiyon = bosMu(d.aksiyon);
   return {
-    opNo: sayi(d.opNo), balonNo: sayi(d.balonNo), islev: bosMu(d.islev), hataTuru: d.hataTuru.trim(), etki: bosMu(d.etki), siddet: sayi(d.siddet),
+    opNo: sayi(d.opNo), balonNo: sayi(d.balonNo), nedenIsOgesiSira: sayi(d.nedenIsOgesiSira), islev: bosMu(d.islev), hataTuru: d.hataTuru.trim(), etki: bosMu(d.etki), siddet: sayi(d.siddet),
     neden: bosMu(d.neden), olasilik: sayi(d.olasilik), onleme: bosMu(d.onleme), tespit: bosMu(d.tespit), tespitPuani: sayi(d.tespitPuani), aksiyon,
     // Aksiyon silinince sorumlu, son gün ve kapanış da düşer (sunucu aksiyonsuz satırda bunları reddeder).
     aksiyonSorumlu: aksiyon === null ? null : bosMu(d.aksiyonSorumlu),
@@ -100,6 +100,9 @@ export function PfmeaFormu({ malzemeNo, veri, operasyonlar, satir, kapat }: Ozel
   if (d.opNo !== '' && !opSecenekleri.some((o) => o.deger === d.opNo)) opSecenekleri.push({ deger: d.opNo, baslik: `OP ${d.opNo} · rotada yok` });
   const balonSecenekleri = veri.balonlar.map((b) => ({ deger: String(b.no), baslik: `${String(b.no)} · ${b.nominal}${b.sinif === null ? '' : ` · ${b.sinif}`}` }));
   if (d.balonNo !== '' && !balonSecenekleri.some((b) => b.deger === d.balonNo)) balonSecenekleri.push({ deger: d.balonNo, baslik: `${d.balonNo} · resimde yok` });
+  // Nedenin iş öğesi (adım 2 yapısı) zincirle aynı operasyondadır; operasyon değişince seçim düşer.
+  const ogeSecenekleri = (pfmea?.isOgeleri ?? []).filter((o) => String(o.opNo) === d.opNo)
+    .map((o) => ({ deger: String(o.sira), baslik: `${IS_OGESI_TURU[o.tur]} · ${o.ad}` }));
   const puan = (ad: 'siddet' | 'olasilik' | 'tespitPuani', etiket: string) => (
     <Secim etiket={etiket} value={d[ad]} onChange={(o) => { form.degistir({ [ad]: o.target.value }); }} bosSecenek="—" secenekler={PUANLAR} hata={form.hata(ad)} />
   );
@@ -109,7 +112,8 @@ export function PfmeaFormu({ malzemeNo, veri, operasyonlar, satir, kapat }: Ozel
     <FormPenceresi acik kapat={kapat} baslik={satir === null ? 'Hata zinciri ekle' : `Hata zinciri · ${satir.hataTuru}`} form={form}>
       <p className="tc-proses-not">Kayıt yeni PFMEA sürümü açar.</p>
       <div className="tc-proses-form-iki">
-        <Secim etiket="Operasyon" {...form.alan('opNo')} bosSecenek="Seçilmedi" secenekler={opSecenekleri} />
+        <Secim etiket="Operasyon" value={d.opNo} bosSecenek="Seçilmedi" secenekler={opSecenekleri} hata={form.hata('opNo')}
+          onChange={(o) => { form.degistir({ opNo: o.target.value, nedenIsOgesiSira: '' }); }} />
         <Secim etiket="Karakteristik (balon)" {...form.alan('balonNo')} bosSecenek="Seçilmedi" secenekler={balonSecenekleri}
           ipucu={veri.balonlar.length === 0 ? 'Parçanın Kalite Merkezi resminde balon yok.' : undefined} />
       </div>
@@ -123,7 +127,11 @@ export function PfmeaFormu({ malzemeNo, veri, operasyonlar, satir, kapat }: Ozel
         <Girdi etiket="Tespit kontrolü" maxLength={200} {...form.alan('tespit')} />
         {puan('tespitPuani', 'Tespit puanı (1-10)')}
       </div>
-      <Girdi etiket="Önleme kontrolü" maxLength={200} {...form.alan('onleme')} />
+      <div className="tc-proses-form-iki">
+        <Secim etiket="Nedenin iş öğesi (4M)" {...form.alan('nedenIsOgesiSira')} bosSecenek="Seçilmedi" secenekler={ogeSecenekleri}
+          ipucu={ogeSecenekleri.length === 0 ? 'Bu operasyonda yapı öğesi yok (adım 2).' : undefined} />
+        <Girdi etiket="Önleme kontrolü" maxLength={200} {...form.alan('onleme')} />
+      </div>
       <OncelikOnizleme oncelik={oncelik} kuralVar={veri.apKurallari.length > 0} />
       <fieldset className="tc-proses-form-liste">
         <legend>Aksiyon</legend>

@@ -1,4 +1,4 @@
-import type { PfmeaApKurali, PfmeaCevabi, PfmeaOnceligi, PfmeaSatirGirdisi, PfmeaSatiri, ProsesOperasyonu } from '#paylasilan/sozlesme/proses.ts';
+import type { PfmeaApKurali, PfmeaCevabi, PfmeaIsOgesiTuru, PfmeaOnceligi, PfmeaSatirGirdisi, PfmeaSatiri, ProsesOperasyonu } from '#paylasilan/sozlesme/proses.ts';
 import type { RozetTonu } from '../../ortak/arayuz/index.ts';
 
 // AP rozeti kelimedir (Arayüz tur 2 ORTA 3): kısaltma S/O/D ile karışmasın.
@@ -59,3 +59,33 @@ export const sayac = (satirlar: readonly PfmeaSatiri[]) => ({
 
 export const aralikMetni = (a: readonly [number, number]): string => (a[0] === a[1] ? String(a[0]) : `${String(a[0])}–${String(a[1])}`);
 export const bosKural = (): PfmeaApKurali => ({ siddet: [1, 10], olasilik: [1, 10], tespit: [1, 10], oncelik: 'dusuk' });
+
+/* ---------------- Yedi adım (3923-2) ---------------- */
+
+type Pfmea = NonNullable<PfmeaCevabi['pfmea']>;
+export const IS_OGESI_TURU: Record<PfmeaIsOgesiTuru, string> = {
+  insan: 'İnsan', makine: 'Makine', malzeme: 'Malzeme', ortam: 'Ortam', metot: 'Metot', olcum: 'Ölçüm',
+};
+export const ADIMLAR = ['Planlama', 'Yapı', 'İşlev', 'Hata', 'Risk', 'Optimizasyon', 'Sonuç'] as const;
+
+// Adım bitti sayılır: planlamada kapsam ve ekip; yapıda öğe; işlevde işlev; hatada zincir; riskte her zincirin önceliği;
+// optimizasyonda açık Yüksek kalmaması. Sonuç (yayın) sonraki dilimde gelir, hiçbir zaman bitmiş görünmez.
+export function adimDurumu(p: Pfmea | null): { sira: number; bilgi: (string | null)[] } {
+  if (p === null) return { sira: 0, bilgi: ['Başlatılmadı', null, null, null, null, null, null] };
+  const oncelikli = p.satirlar.filter((s) => s.oncelik !== null).length;
+  const yuksekAcik = p.satirlar.filter((s) => s.oncelik === 'yuksek' && (s.aksiyon === null || !s.aksiyonKapandi)).length;
+  const bitti = [
+    p.kapsam !== null && p.ekip.length > 0, p.isOgeleri.length > 0, p.islevler.length > 0, p.satirlar.length > 0,
+    p.satirlar.length > 0 && oncelikli === p.satirlar.length, p.satirlar.length > 0 && yuksekAcik === 0, false,
+  ];
+  const bilgi = [
+    p.ekip.length === 0 ? 'Ekip yok' : `Ekip ${String(p.ekip.length)}`, `${String(p.isOgeleri.length)} öğe`, `${String(p.islevler.length)} işlev`,
+    `${String(p.satirlar.length)} zincir`, `Öncelik ${String(oncelikli)}/${String(p.satirlar.length)}`,
+    yuksekAcik === 0 ? 'Yüksek açık yok' : `${String(yuksekAcik)} Yüksek açık`, 'Sonraki sürümde',
+  ];
+  const ilkEksik = bitti.indexOf(false);
+  return { sira: ilkEksik, bilgi };
+}
+
+// Yeni öğe ve işlev sırası bütün yapıda tekildir ve değişmez (zincir nedeni sıraya bağlıdır).
+export const yeniSira = (xs: readonly { sira: number }[]): number => xs.reduce((m, x) => Math.max(m, x.sira), 0) + 1;

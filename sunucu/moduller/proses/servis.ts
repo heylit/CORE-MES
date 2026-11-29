@@ -4,7 +4,8 @@ import { kisitKorumali } from '#cekirdek/kisit.ts';
 import type {
   NcProgramYazmaCevabi, PfmeaApKurali, PfmeaCevabi, ProsesNcProgrami, ProsesPanoCevabi, ProsesPanoHalkalariCevabi, ProsesPanoSatiri, ProsesParcaCevabi, ProsesRevizyonu,
 } from '#paylasilan/sozlesme/proses.ts';
-import type { ncProgramEkleGovdesi, ncProgramKaydetGovdesi, pfmeaApGovdesi, pfmeaKaydetGovdesi } from '#paylasilan/sozlesme/proses.ts';
+import type { ncProgramEkleGovdesi, ncProgramKaydetGovdesi, pfmeaApGovdesi, pfmeaKaydetGovdesi, pfmeaPlanlamaGovdesi, pfmeaYapiGovdesi } from '#paylasilan/sozlesme/proses.ts';
+import { VARSAYILAN_AP_KURALLARI } from '#paylasilan/pfmea.ts';
 import { malzemelerinParcaCizimleri } from '../belge-merkezi/disari.ts';
 import { yururluktekiParcaRevizyonlari } from '../degisiklik-yonetimi/disari.ts';
 import { ilkParcaKararlari, studyoParcasi } from '../kalite-merkezi/disari.ts';
@@ -16,7 +17,7 @@ import {
 } from '../rota/disari.ts';
 import { acikEmirler, malzemelerinAcikEmirleri } from '../uretim-emirleri/disari.ts';
 import {
-  akisSayilari, apKurallariReddi, pfmeaPanoOzeti, ayniRevizyon, cizimHalkasi, eylemOnceligi, pfmeaReddi, gecerliProgramlar, ilkParcaHalkasi, kontrolHalkasi, ncHalkalari, operasyonlar, planKarakteristigi, plansizOperasyonlar, revizyonKoduGecerliMi,
+  akisSayilari, apKurallariReddi, pfmeaPanoOzeti, pfmeaYapiReddi, zincirOgeReddi, ayniRevizyon, cizimHalkasi, eylemOnceligi, pfmeaReddi, gecerliProgramlar, ilkParcaHalkasi, kontrolHalkasi, ncHalkalari, operasyonlar, planKarakteristigi, plansizOperasyonlar, revizyonKoduGecerliMi,
   revizyonListesi, revizyonSec, rotaHalkasi, zincir,
 } from './kurallar.ts';
 import * as sorgular from './sorgular.ts';
@@ -207,31 +208,75 @@ async function parcaBalonlari(db: Db, malzemeNo: number): Promise<PfmeaCevabi['b
   return [...harita.values()].sort((a, b) => a.no - b.no);
 }
 
+// Geçerli AP kuralları (3923 a): yöneticinin ayar tablosu, boşsa el kitabı varsayılanı.
+async function etkinApKurallari(db: Db): Promise<{ kurallar: PfmeaApKurali[]; varsayilan: boolean }> {
+  const ayar = (await sorgular.apKurallari(db)).map(kuralCevabi);
+  return ayar.length > 0 ? { kurallar: ayar, varsayilan: false } : { kurallar: VARSAYILAN_AP_KURALLARI.map((k) => ({ siddet: [k.siddet[0], k.siddet[1]], olasilik: [k.olasilik[0], k.olasilik[1]], tespit: [k.tespit[0], k.tespit[1]], oncelik: k.oncelik })), varsayilan: true };
+}
+
 export async function pfmeaGetir(db: Db, malzemeNo: number): Promise<PfmeaCevabi> {
   if ((await malzemeOzetleri(db, [malzemeNo])).get(malzemeNo) === undefined) throw bulunamadi('Malzeme kartı bulunamadı.');
-  const kurallar = (await sorgular.apKurallari(db)).map(kuralCevabi);
+  const ap = await etkinApKurallari(db);
   const baslik = await sorgular.pfmeaBasligi(db, malzemeNo);
   const balonlar = await parcaBalonlari(db, malzemeNo);
-  if (baslik === null) return { pfmea: null, apKurallari: kurallar, balonlar };
-  const satirlar = (await sorgular.pfmeaSatirlari(db, malzemeNo)).map((x) => ({ ...x, oncelik: eylemOnceligi(kurallar, x.siddet, x.olasilik, x.tespitPuani) }));
+  const ortak = { apKurallari: ap.kurallar, apVarsayilan: ap.varsayilan, balonlar };
+  if (baslik === null) return { pfmea: null, ...ortak };
+  const satirlar = (await sorgular.pfmeaSatirlari(db, malzemeNo)).map((x) => ({ ...x, oncelik: eylemOnceligi(ap.kurallar, x.siddet, x.olasilik, x.tespitPuani) }));
   const guncelleyen = (await kisiAdlari(db, [baslik.guncelleyenId])).get(baslik.guncelleyenId) ?? null;
-  return { pfmea: { surum: baslik.surum, guncelleme: baslik.guncelleme, guncelleyen, satirlar }, apKurallari: kurallar, balonlar };
+  return {
+    pfmea: {
+      surum: baslik.surum, guncelleme: baslik.guncelleme, guncelleyen, satirlar,
+      kapsam: baslik.kapsam, baslangic: baslik.baslangic, hedefTarih: baslik.hedefTarih,
+      ekip: await sorgular.pfmeaEkibi(db, malzemeNo), isOgeleri: await sorgular.pfmeaIsOgeleri(db, malzemeNo), islevler: await sorgular.pfmeaIslevleri(db, malzemeNo),
+    },
+    ...ortak,
+  };
 }
 
 const PFMEA_KISITLARI = {
   proses_pfmea_satiri_operasyon: { ileti: 'Bu operasyon numarası parçanın rotasında hiç verilmemiş.', alan: 'satirlar' },
+  proses_pfmea_satiri_neden_is_ogesi: { ileti: 'Bu iş öğesi bir hata zincirinin nedeni; önce zinciri değiştirin.', alan: 'isOgeleri' },
+  proses_pfmea_is_ogesi_operasyon: { ileti: 'Bu operasyon numarası parçanın rotasında hiç verilmemiş.', alan: 'isOgeleri' },
+  proses_pfmea_islev_operasyon: { ileti: 'Bu operasyon numarası parçanın rotasında hiç verilmemiş.', alan: 'islevler' },
+  proses_pfmea_tarihler: { ileti: 'Hedef tarih başlangıçtan önce olamaz.', alan: 'hedefTarih' },
 } as const;
 
 // PFMEA bütün liste olarak yazılır. surum null ise kayıt başlatılır (zaten varsa 409); değilse okunan sürüm tutmalı. PFMEA zorunlu
 // değildir (3277-3 a): başlatmak kullanıcının işidir, sistem kendiliğinden açmaz.
 export async function pfmeaKaydet(db: Db, kisiId: number, malzemeNo: number, g: ReturnType<typeof pfmeaKaydetGovdesi.parse>): Promise<{ surum: number }> {
   if ((await malzemeOzetleri(db, [malzemeNo])).get(malzemeNo) === undefined) throw bulunamadi('Malzeme kartı bulunamadı.');
-  const red = pfmeaReddi(g.satirlar, new Set((await parcaBalonlari(db, malzemeNo)).map((b) => b.no)));
+  const red = pfmeaReddi(g.satirlar, new Set((await parcaBalonlari(db, malzemeNo)).map((b) => b.no)))
+    ?? zincirOgeReddi(g.satirlar, await sorgular.pfmeaIsOgeleri(db, malzemeNo));
   if (red !== null) throw dogrulama(red.ileti, red.alan);
   const surum = g.surum === null ? await sorgular.pfmeaBaslat(db, malzemeNo, kisiId) : await sorgular.pfmeaSurumuArtir(db, malzemeNo, g.surum, kisiId);
   if (surum === null) throw eskiSurum();
   return kisitKorumali(PFMEA_KISITLARI, async () => {
     await sorgular.pfmeaSatirlariYaz(db, malzemeNo, g.satirlar);
+    return { surum };
+  });
+}
+
+// Adım 1 planlama (3923-2): kapsam, tarihler ve ekip; surum null ise PFMEA'yı başlatır.
+export async function pfmeaPlanlamaKaydet(db: Db, kisiId: number, malzemeNo: number, g: ReturnType<typeof pfmeaPlanlamaGovdesi.parse>): Promise<{ surum: number }> {
+  if ((await malzemeOzetleri(db, [malzemeNo])).get(malzemeNo) === undefined) throw bulunamadi('Malzeme kartı bulunamadı.');
+  const surum = g.surum === null ? await sorgular.pfmeaBaslat(db, malzemeNo, kisiId) : await sorgular.pfmeaSurumuArtir(db, malzemeNo, g.surum, kisiId);
+  if (surum === null) throw eskiSurum();
+  return kisitKorumali(PFMEA_KISITLARI, async () => {
+    await sorgular.pfmeaPlanlamaYaz(db, malzemeNo, g, g.ekip);
+    return { surum };
+  });
+}
+
+// Adım 2-3 yapı ve işlev (3923-2): iş öğeleri ve işlevler birlikte yazılır; PFMEA başlatılmış olmalı.
+export async function pfmeaYapiKaydet(db: Db, kisiId: number, malzemeNo: number, g: ReturnType<typeof pfmeaYapiGovdesi.parse>): Promise<{ surum: number }> {
+  if ((await malzemeOzetleri(db, [malzemeNo])).get(malzemeNo) === undefined) throw bulunamadi('Malzeme kartı bulunamadı.');
+  if ((await sorgular.pfmeaBasligi(db, malzemeNo)) === null) throw bulunamadi('PFMEA başlatılmamış.');
+  const red = pfmeaYapiReddi(g.isOgeleri, g.islevler, new Set((await parcaBalonlari(db, malzemeNo)).map((b) => b.no)), await sorgular.pfmeaSatirlari(db, malzemeNo));
+  if (red !== null) throw dogrulama(red.ileti, red.alan);
+  const surum = await sorgular.pfmeaSurumuArtir(db, malzemeNo, g.surum, kisiId);
+  if (surum === null) throw eskiSurum();
+  return kisitKorumali(PFMEA_KISITLARI, async () => {
+    await sorgular.pfmeaYapiYaz(db, malzemeNo, g.isOgeleri, g.islevler);
     return { surum };
   });
 }
@@ -265,7 +310,8 @@ async function panoParcalari(db: Db) {
 
 // Bütün parçaların proses durumu: rota ve emir sahiplerinin toplu okumasıyla.
 export async function prosesPanosu(db: Db): Promise<ProsesPanoCevabi> {
-  const kurallar = (await sorgular.apKurallari(db)).map(kuralCevabi);
+  const ap = await etkinApKurallari(db);
+  const kurallar = ap.kurallar;
   const { pfmea, nc, emir, idler, kartlar } = await panoParcalari(db);
   const rotaIdleri = await yururluktekiRevizyonIdleri(db, idler);
   const harfler = await revizyonYururlukleri(db, [...rotaIdleri.values()]);
@@ -283,7 +329,7 @@ export async function prosesPanosu(db: Db): Promise<ProsesPanoCevabi> {
     }];
   });
   satirlar.sort((a, b) => a.malzeme.kod.localeCompare(b.malzeme.kod, 'tr'));
-  return { satirlar, apTablosuBos: kurallar.length === 0 };
+  return { satirlar, apVarsayilan: ap.varsayilan };
 }
 
 // Panodaki her parçanın sekiz halkası (3923-1 b): parça dosyasının hesabı, yürürlükteki revizyonla; parça başına sahiplerin okumaları.

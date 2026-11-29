@@ -182,7 +182,7 @@ export function PfmeaSekmesi({ parca }: { parca: ProsesParcaCevabi }) {
       )}
       {veri.apKurallari.length > 0 && (
         <details className="tc-proses-pf-kurallar">
-          <summary>Öncelik tablosu ({veri.apKurallari.length} kural)</summary>
+          <summary>Öncelik tablosu ({veri.apKurallari.length} kural{veri.apVarsayilan ? ', el kitabı varsayılanı' : ''})</summary>
           <ol>
             {veri.apKurallari.map((k, i) => (
               <li key={i}>Şiddet {aralikMetni(k.siddet)} · Olasılık {aralikMetni(k.olasilik)} · Tespit {aralikMetni(k.tespit)} → {AP[k.oncelik].metin}</li>
