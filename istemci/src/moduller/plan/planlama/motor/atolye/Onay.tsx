@@ -16,6 +16,7 @@ import { bitenler, derle, girdiKur, plandanBitenler, yerlesmeyenSiparisler, type
 import { degisken } from '../ortak.tsx';
 import { CanliOnizleme } from './CanliOnizleme.tsx';
 import { onizlemeEngeli, useGondermeOnizlemesi } from './canli-onizleme.ts';
+import { emirNoOkuyucu } from '../../ortak/emir-no.ts';
 import { MotorKurali } from './MotorKurali.tsx';
 import { acmaOzeti, calismayaAc, calismayiGeriAl, calismayiYolla, canliDegistiMi, canliDegistiOku, GonderHatasi, gonderHataIletisi, gonderIletisi, senaryoHataIletisi, soruEki, type GonderEki, type GonderHedefi } from './gonder.ts';
 import {
@@ -253,7 +254,8 @@ export function OnaySekmesi({ o: oGelen, c, p, cf: cfSunucu, sen, senYaz, planSe
   const bekleyen = c ? bekleyenListesi(c) : [];
   const emirler = o.depo.durum?.emirler ?? null;
   const planDisiL = c && p ? yerlesmeyenSiparisler(c, p, emirler ? bitenler(emirler, c.D) : plandanBitenler(c, p)) : [];
-  const ayrinti = c && p && (p.fail.length || planDisiL.length) ? yerlesmeyenAyrintisi(derle(girdiKur(c, emirler ? bitenler(emirler, c.D) : plandanBitenler(c, p), Date.now())), p.fail, planDisiL, p.failNeden) : '';
+  const emirNo = emirNoOkuyucu({ orders: (c?.D.siparisler ?? []).map((s) => ({ id: s.id, no: s['no'] })) }, emirler);
+  const ayrinti = c && p && (p.fail.length || planDisiL.length) ? yerlesmeyenAyrintisi(derle(girdiKur(c, emirler ? bitenler(emirler, c.D) : plandanBitenler(c, p), Date.now())), p.fail, planDisiL, p.failNeden, emirNo) : '';
   const calK = c && p ? [...paCalismaKontrol(planGuncel(c), p.fail.length, farkli, bekleyen.length, planDisiL.length, ayrinti, p.kisiTezgahIsleri?.length ?? 0), ...ekMesaiKontrol(calismaEkMesai(c))] : [];
   // Ayrı sayfada 4 saat kuralının gerekçesi pencereyle sorulmaz: karar alanı zorunlu gerekçeye döner, kontrol listesi nedeni yazar.
   const calGerekce = sade && gerekceSor && gerekceSor.s === null ? gerekceSor : null;
