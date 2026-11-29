@@ -4,3 +4,7 @@
 }
 .tc-git:hover { text-decoration: underline; }
 .tc-git:focus-visible { outline: 2px solid var(--hazard); outline-offset: 2px; }
+.tc-git > span { overflow-wrap: anywhere; }
+.tc-git > svg { flex: none; }
+/* Dar kartta baglanti basliga sigmazsa basligin altina iner; yazi buyutulunce sayfa yana kaymasin. */
+.tc-kart-ust:has(> .tc-kart-sag > .tc-git) { flex-wrap: wrap; }
