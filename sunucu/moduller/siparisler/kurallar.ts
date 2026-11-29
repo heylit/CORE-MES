@@ -4,7 +4,7 @@ import { ISKONTO_ONAY_ESIGI, TERMIN_ARALIKLARI, teklifFormuIcerikSemasi, teklifF
 import type { KarsilamaYolu, TeklifFormuDili, TeklifFormuIcerigi, TeklifFormuKurumu, TeklifFormuMetni } from '#paylasilan/sozlesme/siparisler.ts';
 import { BITEN_EMIR_DURUMLARI, type EmirDurumu } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { DEGERLENDIRME_BASLIKLARI } from '#paylasilan/sozlesme/siparisler-rfq.ts';
-import type { BaslikDurumu, DegerlendirmeBasligi, NoGoNedeni, RfqDurumu } from '#paylasilan/sozlesme/siparisler-rfq.ts';
+import type { BaslikDurumu, DegerlendirmeBasligi, NoGoNedeni, RfqBelgeDurumu, RfqDurumu } from '#paylasilan/sozlesme/siparisler-rfq.ts';
 import type {
   AdetCarpani, AdetDenemesiSatiri, MaliyetKalemi, PlanBloguTuru, PlanSeridi, Siparis, SiparisAyrintisi, SiparisDurumu, TeklifAyrintiCevabi, TeklifAyrintisi, TeklifDurumu, TeklifSatiri, TerminDenemesiCevabi,
   TerminDenemesiKalemi,
@@ -996,6 +996,19 @@ export function rfqTeklifAciklamasi(aciklama: string | null, acikSorular: string
   if (metin === '') return null;
   if (metin.length <= TEKLIF_ACIKLAMA_EN_COK) return metin;
   return `${metin.slice(0, TEKLIF_ACIKLAMA_EN_COK - 1).trimEnd()}…`;
+}
+
+// ---- Dilim 4b: belgeler (KURGU 8) ----
+export const RFQ_BELGESI_YOK = "Dosya bu RFQ'nun klasöründe yok ya da görmüyorsunuz.";
+
+export const rfqBelgeEtiketReddi = (durum: RfqDurumu): string | null =>
+  (durum === 'iptal' ? "İptal edilmiş RFQ'nun belgesi etiketlenmez." : null);
+
+// Son teklif sürümünün kaydına göre belgenin durumu. Sürüm verilmemişse karşılaştırılacak bir şey yoktur (null).
+export function rfqBelgeDurumu(teklifteki: number | null, guncel: number, surumVar: boolean): RfqBelgeDurumu | null {
+  if (!surumVar) return null;
+  if (teklifteki === null) return 'yeni';
+  return guncel > teklifteki ? 'degisti' : 'ayni';
 }
 
 // Aynı kalem iki kez gelirse sonuncusu yazılırdı; istek reddedilir.

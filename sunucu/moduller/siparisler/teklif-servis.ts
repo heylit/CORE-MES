@@ -24,6 +24,7 @@ import {
   formMetniReddi, kartBaglamaReddi, kartsizSatirReddi, malzemeReddi, miktarReddi, onayHedefi, talepDuzenlemeReddi, talepKalemi, dortGozReddi, surumHedefi, surumDurumu, kabulSonrasiPlanReddi, yenidenKabulReddi, siparisUygulaReddi, teklifGecisReddi, teklifHedefi,
 } from './kurallar.ts';
 import type { TeklifKomutu } from './kurallar.ts';
+import { teklifSurumuBelgeIzi } from './rfq-belgeleri.ts';
 import { siparisAyrintisi, siparisEkle, siparisRevizeEt } from './servis.ts';
 import * as sorgular from './sorgular.ts';
 import { satisTaslagiHazirla, satisTaslagiYaz, yerTutaniKaldir } from './teklif-deneme.ts';
@@ -199,6 +200,7 @@ export async function surumVer(db: Db, kullanici: Kullanici, id: number, g: Tekl
     await yerTutaniKaldir(db, id);
   }
   const t = await teklifAyrintisi(db, id);
+  if (t.rfqId !== null) await teklifSurumuBelgeIzi(db, kullanici, t.rfqId, surum.id);
   if (iskontoOnayiGerekir(g.iskontoOrani)) {
     await bildirimGonder(db, {
       tur: 'siparisler.iskonto-onay-bekliyor', baslik: `İskonto onayı bekleyen teklif: ${t.no}`, metin: `%${g.iskontoOrani} iskonto`,

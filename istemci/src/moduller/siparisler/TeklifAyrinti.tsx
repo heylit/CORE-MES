@@ -6,6 +6,7 @@ import { GitBaglantisi, LogoBagi, CokSatir, Dugme, DurumKutusu, Girdi, Kart, Kil
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { useOturum } from '../../ortak/veri/oturum.ts';
 import { anahtarlar } from './anahtarlar.ts';
+import { TeklifBelgeleri } from './RfqBelgeleri.tsx';
 import { ISKONTO_ONAY_ESIGI, PLAN_TASLAGI_GORUNUMU, TEKLIF_ARSIV_NEDENI, TEKLIF_DURUMU, belirsizSayi, bosYap, bugun, kdvDegeri, kdvKutuMetni, kdvSecimleri, miktarMetni, paraMetni, sayiGirdisi, tarihMetni, zamanMetni, BELIRSIZ_SAYI } from './gorunum.ts';
 import { KalemMetni, MalzemeSecici } from './MalzemeSecici.tsx';
 import { LogoCariHazirligi } from './LogoCariHazirligi.tsx';
@@ -217,7 +218,10 @@ export function TeklifAyrinti() {
       />
 
       {t.rfqId !== null && (
-        <p className="tc-sp-ipucu tc-sp-rfq-bagi">Dayandığı RFQ: <GitBaglantisi to={`/siparisler/rfq/${String(t.rfqId)}`}>{t.rfqNo ?? `RFQ ${String(t.rfqId)}`}</GitBaglantisi></p>
+        <>
+          <p className="tc-sp-ipucu tc-sp-rfq-bagi">Dayandığı RFQ: <GitBaglantisi to={`/siparisler/rfq/${String(t.rfqId)}`}>{t.rfqNo ?? `RFQ ${String(t.rfqId)}`}</GitBaglantisi></p>
+          <TeklifBelgeleri teklifId={t.id} />
+        </>
       )}
       {t.arsiv !== null && (
         <p className="tc-sp-bildirim" role="status">

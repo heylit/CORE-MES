@@ -10,7 +10,7 @@ import {
   topluSiparisDenetleCevabi, topluSiparisDenetleGovdesi, topluSiparisYukleCevabi, topluSiparisYukleGovdesi,
 } from '#paylasilan/sozlesme/siparisler.ts';
 import {
-  rfqAyrintiSemasi, rfqBekletGovdesi, rfqDegerlendirmeGovdesi, rfqEkleGovdesi, rfqGuncelleGovdesi, rfqIptalGovdesi, rfqKararGovdesi, rfqListesiCevabi,
+  rfqAyrintiSemasi, rfqBekletGovdesi, rfqBelgeEtiketGovdesi, rfqBelgeleriCevabi, teklifBelgeleriCevabi, rfqDegerlendirmeGovdesi, rfqEkleGovdesi, rfqGuncelleGovdesi, rfqIptalGovdesi, rfqKararGovdesi, rfqListesiCevabi,
   rfqListesiSorgusu, rfqSurumGovdesi, rfqYenidenDegerlendirGovdesi,
 } from '#paylasilan/sozlesme/siparisler-rfq.ts';
 import type { AdetDenemesiCevabi, AtolyeTaslagi, PlanTaslagi, SiparisAyrintisi, TeklifAyrintisi } from '#paylasilan/sozlesme/siparisler.ts';
@@ -21,6 +21,7 @@ import * as deneme from './teklif-deneme.ts';
 import * as form from './teklif-formu.ts';
 import * as teklif from './teklif-servis.ts';
 import * as rfq from './rfq-servis.ts';
+import * as belgeler from './rfq-belgeleri.ts';
 
 // 180: fiyatı ve maliyeti yalnız `siparisler.fiyat-oku` olan görür; bütün cevaplar buradan geçer, servis ve disari dolu kalır.
 const FIYAT_ISLEMI = 'siparisler.fiyat-oku';
@@ -347,6 +348,33 @@ export const uclar = [
     govde: rfqSurumGovdesi,
     cevap: rfqAyrintiSemasi,
     isle: ({ db, kullanici, parametre, govde }) => rfq.rfqTeklifHazirla(db, kullanici, parametre.id, govde),
+  }),
+  // 3829 dilim 4b: RFQ belgeleri Ortak Dosyalar'daki RFQ klasöründen kişinin kendi düzeyiyle okunur (Ortak Dosyalar sayfası olmayana
+  // belgeler null); etiketi RFQ'yu açan yazar (rfq-yaz). Teklifin dayandığı belgeler teklifi okuyana aynı süzgeçle gider.
+  uc({
+    yontem: 'GET',
+    yol: '/siparisler/rfq/:id/belgeler',
+    yetki: RFQ_OKUMA,
+    parametre: idParametresi,
+    cevap: rfqBelgeleriCevabi,
+    isle: ({ db, kullanici, parametre }) => belgeler.rfqBelgeleri(db, kullanici, parametre.id),
+  }),
+  uc({
+    yontem: 'POST',
+    yol: '/siparisler/rfq/:id/belge-etiketle',
+    yetki: 'siparisler.rfq-yaz',
+    parametre: idParametresi,
+    govde: rfqBelgeEtiketGovdesi,
+    cevap: rfqBelgeleriCevabi,
+    isle: ({ db, kullanici, parametre, govde }) => belgeler.rfqBelgeEtiketle(db, kullanici, parametre.id, govde),
+  }),
+  uc({
+    yontem: 'GET',
+    yol: '/siparisler/teklifler/:id/belgeler',
+    yetki: 'siparisler.oku',
+    parametre: idParametresi,
+    cevap: teklifBelgeleriCevabi,
+    isle: ({ db, kullanici, parametre }) => belgeler.teklifBelgeleri(db, kullanici, parametre.id),
   }),
   uc({
     yontem: 'GET',

@@ -11,6 +11,7 @@ import type { FirmaSecimCevabi } from '#paylasilan/sozlesme/musteri-tedarikci.ts
 import type { SiparisCarpaniCevabi } from '#paylasilan/sozlesme/plan.ts';
 import type { Proje, SiparisProjeleriCevabi } from '#paylasilan/sozlesme/projeler.ts';
 import type { SiparisAcilisiCevabi } from '#paylasilan/sozlesme/siparis-acilisi.ts';
+import type { TeklifBelgeleriCevabi } from '#paylasilan/sozlesme/siparisler-rfq.ts';
 import type { SiparisAkisiCevabi, SiparisAsamalariCevabi } from '#paylasilan/sozlesme/akis.ts';
 import type { OturumCevabi } from '#paylasilan/sozlesme/oturum.ts';
 import type {
@@ -1289,6 +1290,36 @@ describe('Teklifler', () => {
     ac('/siparisler/teklifler/21');
     await screen.findAllByText('Deneme Mil 20mm');
     expect(screen.queryByText(/Dayandığı RFQ/)).toBeNull();
+  });
+
+  it('3829 dilim 4b: teklifte son sürümün dayandığı belgeler ve sonradan değişen belge uyarısı görünür; açıklamanın satır sonları korunur', async () => {
+    const rfqli = { ...TEKLIF_VERILDI, rfqId: 41, rfqNo: 'RFQ-2026-041', aciklama: 'Deneme satir 1\n\nMüşteriye açık sorular:\nDeneme soru' } satisfies TeklifAyrintisi;
+    const belgeler = {
+      rfqId: 41, sonradanEklenen: 1,
+      surumler: [{ surumNo: 1, belgeler: [
+        { dosyaId: 5, ad: 'ORN-cizim.pdf', tur: 'cizim', musteriRev: 'Rev C', dosyaSurumu: 1, guncelSurum: 2, degisti: true },
+        { dosyaId: 6, ad: 'ORN-sartname.pdf', tur: 'sartname', musteriRev: null, dosyaSurumu: 1, guncelSurum: 1, degisti: false },
+      ] }],
+    } satisfies TeklifBelgeleriCevabi;
+    sunucuKur(FIYAT_OKUYUCU, (yontem, yol) => {
+      if (yontem === 'GET' && yol === '/siparisler/teklifler/21') return json(200, rfqli);
+      if (yontem === 'GET' && yol === '/siparisler/teklifler/21/belgeler') return json(200, belgeler);
+      return undefined;
+    });
+    ac('/siparisler/teklifler/21');
+    expect(await screen.findByText('Sürüm 1 dayandığı belgeler: ORN-cizim.pdf Rev C (s1), ORN-sartname.pdf (s1)')).toBeTruthy();
+    expect(screen.getByText('Belge değişti: ORN-cizim.pdf s1 → s2. RFQ klasörüne sonradan 1 belge eklendi')).toBeTruthy();
+    expect(screen.getByText(/Deneme satir 1/).className).toContain('tc-sp-not');
+    cleanup();
+    // Klasörü görmeyen ya da sürümü olmayan teklifte belge satırı hiç çizilmez.
+    sunucuKur(FIYAT_OKUYUCU, (yontem, yol) => {
+      if (yontem === 'GET' && yol === '/siparisler/teklifler/21') return json(200, rfqli);
+      if (yontem === 'GET' && yol === '/siparisler/teklifler/21/belgeler') return json(200, { rfqId: 41, surumler: null, sonradanEklenen: null } satisfies TeklifBelgeleriCevabi);
+      return undefined;
+    });
+    ac('/siparisler/teklifler/21');
+    await screen.findByRole('link', { name: 'RFQ-2026-041' });
+    expect(screen.queryByText(/dayandığı belgeler/)).toBeNull();
   });
 
   it('3635: sürüm geçmişinde her satır listedeki bir önceki sürümle karşılaştırılır (numara atlasa da); ilk sürümde fark yoktur', async () => {

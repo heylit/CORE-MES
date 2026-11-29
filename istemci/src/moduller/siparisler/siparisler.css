@@ -9,7 +9,7 @@
 .tc-sp-rfq-bagi { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-1); }
 .tc-sp-hata { margin: 0; color: var(--stop); font-weight: 700; }
 .tc-sp-yigin { display: grid; gap: var(--b-4); min-width: 0; }
-.tc-sp-not { margin: var(--b-4) 0 0; color: var(--muted); overflow-wrap: anywhere; }
+.tc-sp-not { margin: var(--b-4) 0 0; color: var(--muted); white-space: pre-line; overflow-wrap: anywhere; }
 
 .tc-sp-ust { display: grid; gap: var(--b-3); min-width: 0; }
 .tc-sp-geri { display: inline-flex; align-items: center; gap: var(--b-2); width: fit-content; min-height: var(--dokunma); color: var(--muted); font-weight: 700; text-decoration: none; }

@@ -17,5 +17,5 @@ export { silmeDortGozOkuyucuKaydet } from './kalici-silme.ts';
 export { ayniDosyaKaynagiKaydet, klasordekiYerler } from './ayni-dosya.ts';
 export type { AyniDosyaKaynagi } from './ayni-dosya.ts';
 // 3571 (ADR 0030 seçici eki): başka modülün seçicisi kişinin kendi düzeyiyle okur; yetki açılmaz, görünmeyen null döner.
-export { kisininGorebildigiDosya, kisininKlasorDosyalari, kisininSecebildigiKlasorler } from './secici.ts';
-export type { SecilebilirDosya, SecilebilirKlasor, SecilenOrtakDosya } from './secici.ts';
+export { kisininGorebildigiDosya, kisininKayitKlasoruDosyalari, kisininKlasorDosyalari, kisininSecebildigiKlasorler } from './secici.ts';
+export type { KayitKlasoruDosyasi, SecilebilirDosya, SecilebilirKlasor, SecilenOrtakDosya } from './secici.ts';
