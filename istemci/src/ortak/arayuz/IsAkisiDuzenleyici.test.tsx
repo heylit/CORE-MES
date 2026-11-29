@@ -64,9 +64,9 @@ describe('akis tanimi (3874 a)', () => {
     const [a] = akislariKur(TANIM);
     if (a === undefined) throw new Error('akis yok');
     expect(taslakHatasi([a])).toBeNull();
-    expect(taslakHatasi([{ ...a, ad: '  ' }])).toBe('Her akışın bir adı olmalı.');
-    expect(taslakHatasi([a, { ...a, anahtar: 'b', ad: 'orn-akış' }])).toContain('iki akış');
-    expect(taslakHatasi([{ ...a, adimlar: a.adimlar.slice(0, 1) }])).toContain('en az iki sayfa');
+    expect(taslakHatasi([{ ...a, ad: '  ' }])).toEqual({ ileti: 'Her akışın bir adı olmalı.', anahtar: 'orn' });
+    expect(taslakHatasi([a, { ...a, anahtar: 'b', ad: 'orn-akış' }])).toEqual({ ileti: '"orn-akış" adında iki akış var.', anahtar: 'b' });
+    expect(taslakHatasi([{ ...a, adimlar: a.adimlar.slice(0, 1) }])?.ileti).toContain('en az iki sayfa');
   });
 });
 
@@ -98,11 +98,11 @@ describe('akis haritasi duzenleme (3874 a)', () => {
       { yol: '/siparisler/teklifler', ad: 'Teklif', simge: 'edit' },
       { yol: '/sevkiyat', ad: 'Sevk', simge: 'list' },
     ] }] });
-    await screen.findByRole('button', { name: 'Akışları düzenle' });
+    expect(await screen.findByText('Akışlar kaydedildi. Herkesin haritası değişti.')).toBeTruthy();
     expect(istemci.getQueryData<IsAkislariCevabi>(anahtarlar.isAkislari)?.akislar?.[0]?.ad).toBe('ORN-Satış');
   });
 
-  it('tek sayfali akis kaydedilmez; sunucu reddederse ileti kalir ve kip kapanmaz; varsayilana don null yazar', async () => {
+  it('tek sayfali akis kaydedilmez ve ad girdisine odaklanir; varsayilana don yalniz taslagi degistirir, Kaydet null yazar; sunucu reddederse ileti kalir', async () => {
     const yazilanlar = sunucuKur(TANIM, 409);
     ac(['ayarlar.yaz']);
     fireEvent.click(await screen.findByRole('button', { name: 'Akışları düzenle' }));
@@ -111,7 +111,13 @@ describe('akis haritasi duzenleme (3874 a)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Kaydet' }));
     expect(screen.getByRole('alert').textContent).toContain('en az iki sayfa');
     expect(yazilanlar).toHaveLength(0);
+    expect(document.activeElement?.getAttribute('aria-label')).toBe('Akış adı');
     fireEvent.click(screen.getByRole('button', { name: 'Varsayılana dön' }));
+    expect(yazilanlar).toHaveLength(0);
+    expect(screen.getByRole('region', { name: 'Satış akışı' })).toBeTruthy();
+    expect(screen.queryByRole('region', { name: 'ORN-Akış akışı' })).toBeNull();
+    expect((screen.getByRole('button', { name: 'Varsayılana dön' }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(screen.getByRole('button', { name: 'Kaydet' }));
     await waitFor(() => expect(screen.getByRole('alert').textContent).toBe('Kayıt siz açtıktan sonra değişti.'));
     expect(yazilanlar).toEqual([{ akislar: null, beklenen: TANIM }]);
     expect(screen.getByRole('region', { name: 'Düzenleme' })).toBeTruthy();

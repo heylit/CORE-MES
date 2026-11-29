@@ -16,10 +16,12 @@ export function IsAkisiHaritasi() {
   const { akislar, sayilar } = useGorunenAkislar();
   const sorguVar = useContext(QueryClientContext) !== undefined;
   const [duzen, duzenYaz] = useState(false);
-  if (duzen) return <IsAkisiDuzenleyici kapat={() => { duzenYaz(false); }} />;
+  const [kaydedildi, kaydedildiYaz] = useState(false);
+  if (duzen) return <IsAkisiDuzenleyici kapat={(k) => { duzenYaz(false); kaydedildiYaz(k); }} />;
   return (
     <div className="tc-akis-haritasi">
-      {sorguVar && <DuzenleDugmesi ac={() => { duzenYaz(true); }} />}
+      {sorguVar && <DuzenleDugmesi ac={() => { kaydedildiYaz(false); duzenYaz(true); }} />}
+      {kaydedildi && <p className="tc-akis-duzen-tamam" role="status">Akışlar kaydedildi. Herkesin haritası değişti.</p>}
       {akislar.length === 0
         ? <DurumKutusu durum="bos" mesaj="Size açık bir iş akışı yok." />
         : akislar.map((g) => (

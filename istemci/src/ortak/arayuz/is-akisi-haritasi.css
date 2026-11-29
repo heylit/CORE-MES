@@ -23,18 +23,19 @@
 /* Düzenleme kipi (3874 a): şerit üstte, akış başlığı girdi; adım kutusu bağlantı değil, altında taşıma ve çıkarma. */
 .tc-akis-duzen-giris { display: flex; justify-content: flex-end; }
 .tc-akis-duzen-serit {
-  display: grid; gap: var(--b-2); padding: var(--b-3) var(--b-4); border: var(--cizgi-ince) solid var(--hazard); border-radius: var(--yari-2); background: var(--panel-solid);
+  position: sticky; inset-block-start: 0; z-index: 2; display: grid; gap: var(--b-2); padding: var(--b-3) var(--b-4); border: var(--cizgi-ince) solid var(--hazard); border-radius: var(--yari-2); background: var(--panel-solid);
 }
 .tc-akis-duzen-serit > p { margin: 0; }
 .tc-akis-duzen-eylemler { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--b-2); }
 .tc-akis-duzen-hata { margin: 0; color: var(--stop); font-weight: 600; }
+.tc-akis-duzen-tamam { margin: 0; color: var(--run); font-weight: 600; }
 .tc-akis-duzen-akis { border-style: dashed; border-color: var(--edge2); }
 .tc-akis-duzen-bas { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-2); margin-block-end: var(--b-3); }
 .tc-akis-duzen-ad { flex: 1 1 12rem; min-inline-size: 0; font-size: var(--yazi-l); font-weight: 700; }
 .tc-akis-duzen-adim {
   display: flex; flex-direction: column; gap: var(--b-1); block-size: 100%; padding: var(--b-3); border: var(--cizgi-ince) solid var(--edge); border-radius: var(--yari-1); background: var(--panel2);
 }
-.tc-akis-duzen-adim-eylem { display: flex; gap: var(--b-1); margin-block-start: auto; }
+.tc-akis-duzen-adim-eylem { display: flex; flex-wrap: wrap; gap: var(--b-1); margin-block-start: auto; }
 /* Kare simge düğmesi: üçü dar adım kutusuna tek satırda sığar. */
 .tc-dugme.tc-akis-duzen-mini { flex: none; inline-size: var(--dugme-boy); padding: 0; }
 .tc-dugme.tc-akis-duzen-cikar { color: var(--stop); }
@@ -57,4 +58,12 @@
 }
 @media (max-width: 767px) {
   .tc-akis-duzen-ad { flex-basis: 100%; }
+  /* Yapışkan şerit dar ekranda kısa kalır: açıklama gizlenir, dört düğme iki satır. */
+  .tc-akis-duzen-aciklama { display: none; }
+  .tc-akis-duzen-serit .tc-akis-duzen-eylemler { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .tc-akis-duzen-serit .tc-dugme { white-space: normal; }
+  /* Dar ekranda düzenlenen adım tam satırdır: üç düğme ve ad sığsın. */
+  .tc-akis-haritasi[data-duzenleniyor] .tc-akis-harita-adimlar { grid-template-columns: minmax(0, 1fr); }
+  .tc-akis-duzen-adim { flex-direction: row; flex-wrap: wrap; align-items: center; }
+  .tc-akis-duzen-adim-eylem { margin-block-start: 0; margin-inline-start: auto; }
 }

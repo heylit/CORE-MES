@@ -1,6 +1,6 @@
 import { useId, useMemo, useState } from 'react';
 import type { IsAkisiTanimi } from '#paylasilan/sozlesme/ayarlar.ts';
-import { adimAdaylari, adimKur, akislariKur, tanimaCevir, type AdimAdayi, type IsAkisi } from '../rota/is-akislari.ts';
+import { IS_AKISLARI, adimAdaylari, adimKur, akislariKur, tanimaCevir, type AdimAdayi, type IsAkisi } from '../rota/is-akislari.ts';
 import { hataIletisi } from '../veri/api.ts';
 import { useIsAkislariDegistir, useIsAkislariDurumu } from '../veri/is-akislari.ts';
 import { Girdi } from './Alan.tsx';
@@ -22,29 +22,32 @@ const tasi = <T,>(liste: readonly T[], i: number, yon: -1 | 1): T[] => {
 
 const aramaMetni = (s: string): string => s.toLocaleLowerCase('tr');
 
-// Kaydetmeden önce ekranda söylenen eksik; sunucu aynısını yine denetler.
-export function taslakHatasi(akislar: readonly IsAkisi[]): string | null {
+// Kaydetmeden önce ekranda söylenen eksik ve eksiğin akışı (ekran oraya götürür); sunucu aynısını yine denetler.
+export function taslakHatasi(akislar: readonly IsAkisi[]): { ileti: string; anahtar: string } | null {
   const adlar = new Set<string>();
   for (const a of akislar) {
     const ad = a.ad.trim();
-    if (ad === '') return 'Her akışın bir adı olmalı.';
-    if (adlar.has(aramaMetni(ad))) return `"${ad}" adında iki akış var.`;
+    if (ad === '') return { ileti: 'Her akışın bir adı olmalı.', anahtar: a.anahtar };
+    if (adlar.has(aramaMetni(ad))) return { ileti: `"${ad}" adında iki akış var.`, anahtar: a.anahtar };
     adlar.add(aramaMetni(ad));
-    if (a.adimlar.length < 2) return `"${ad}" akışında en az iki sayfa olmalı.`;
+    if (a.adimlar.length < 2) return { ileti: `"${ad}" akışında en az iki sayfa olmalı.`, anahtar: a.anahtar };
   }
   return null;
 }
 
+const ayniTanim = (a: readonly IsAkisi[], b: readonly IsAkisi[]): boolean => JSON.stringify(tanimaCevir(a)) === JSON.stringify(tanimaCevir(b));
+const adKimligi = (anahtar: string): string => `akis-ad-${anahtar}`;
+
 // Akış haritası düzenleme kipi (3874 a): yönetici akışları yerinde düzenler; liste bütün kaydedilir. Görünürlük değişmez:
 // kişi yine yalnız açabildiği sayfaları görür.
-export function IsAkisiDuzenleyici({ kapat }: { kapat: () => void }) {
+export function IsAkisiDuzenleyici({ kapat }: { kapat: (kaydedildi: boolean) => void }) {
   const durum = useIsAkislariDurumu();
   if (durum.hata) return <DurumKutusu durum="hata" mesaj="Akışlar okunamadı." />;
   if (!durum.hazir) return <DurumKutusu durum="yukleniyor" />;
   return <Duzenleyici tanim={durum.tanim} kapat={kapat} />;
 }
 
-function Duzenleyici({ tanim, kapat }: { tanim: IsAkisiTanimi[] | null; kapat: () => void }) {
+function Duzenleyici({ tanim, kapat }: { tanim: IsAkisiTanimi[] | null; kapat: (kaydedildi: boolean) => void }) {
   const [taslak, taslakYaz] = useState<readonly IsAkisi[]>(() => akislariKur(tanim));
   const [ekleyen, ekleyenYaz] = useState<string | null>(null);
   const [hata, hataYaz] = useState<string | null>(null);
@@ -55,14 +58,21 @@ function Duzenleyici({ tanim, kapat }: { tanim: IsAkisiTanimi[] | null; kapat: (
   const gonder = (akislar: IsAkisiTanimi[] | null) => {
     hataYaz(null);
     degistir.mutate({ akislar, beklenen: tanim }, {
-      onSuccess: kapat,
+      onSuccess: () => { kapat(true); },
       onError: (e) => { hataYaz(hataIletisi(e, 'Akışlar kaydedilemedi.')); },
     });
   };
   const kaydet = () => {
     const eksik = taslakHatasi(taslak);
-    if (eksik !== null) { hataYaz(eksik); return; }
-    gonder(tanimaCevir(taslak).map((a) => ({ ...a, ad: a.ad.trim() })));
+    if (eksik !== null) {
+      hataYaz(eksik.ileti);
+      const girdi = document.getElementById(adKimligi(eksik.anahtar));
+      girdi?.scrollIntoView?.({ block: 'center' });
+      girdi?.focus({ preventScroll: true });
+      return;
+    }
+    // Varsayılana dönülüp dokunulmadıysa tanım silinir (kod güncellenince harita da güncellenir).
+    gonder(ayniTanim(taslak, IS_AKISLARI) ? null : tanimaCevir(taslak).map((a) => ({ ...a, ad: a.ad.trim() })));
   };
   const yeniAkis = () => {
     const anahtar = `akis-${Date.now().toString(36)}`;
@@ -73,11 +83,12 @@ function Duzenleyici({ tanim, kapat }: { tanim: IsAkisiTanimi[] | null; kapat: (
   return (
     <div className="tc-akis-haritasi" data-duzenleniyor="">
       <div className="tc-akis-duzen-serit" role="region" aria-label="Düzenleme">
-        <p><strong>Düzenleme kipi.</strong> Kaydedince herkesin haritası değişir; kişi yine yalnız açabildiği sayfaları görür.</p>
+        <p><strong>Düzenleme kipi.</strong> <span className="tc-akis-duzen-aciklama">Kaydedince herkesin haritası değişir; kişi yine yalnız açabildiği sayfaları görür.</span></p>
         <div className="tc-akis-duzen-eylemler">
           <Dugme simge="plus" onClick={yeniAkis} disabled={taslak.length >= EN_COK_AKIS}>Yeni akış</Dugme>
-          <Dugme simge="rotate" onClick={() => { gonder(null); }} disabled={degistir.isPending || tanim === null}>Varsayılana dön</Dugme>
-          <Dugme onClick={kapat} disabled={degistir.isPending}>Vazgeç</Dugme>
+          {/* Yalnız taslağı değiştirir; yazmak Kaydet'in işidir. */}
+          <Dugme simge="rotate" onClick={() => { hataYaz(null); ekleyenYaz(null); taslakYaz(IS_AKISLARI); }} disabled={degistir.isPending || ayniTanim(taslak, IS_AKISLARI)}>Varsayılana dön</Dugme>
+          <Dugme onClick={() => { kapat(false); }} disabled={degistir.isPending}>Vazgeç</Dugme>
           <Dugme tur="birincil" simge="check" onClick={kaydet} yukleniyor={degistir.isPending}>Kaydet</Dugme>
         </div>
         {hata !== null && <p className="tc-akis-duzen-hata" role="alert">{hata}</p>}
@@ -87,7 +98,7 @@ function Duzenleyici({ tanim, kapat }: { tanim: IsAkisiTanimi[] | null; kapat: (
           <div className="tc-akis-duzen-bas">
             <Simge ad={a.simge} />
             <input
-              className="tc-alan-kutu tc-akis-duzen-ad" aria-label="Akış adı" value={a.ad} maxLength={40}
+              id={adKimligi(a.anahtar)} className="tc-alan-kutu tc-akis-duzen-ad" aria-label="Akış adı" value={a.ad} maxLength={40}
               onChange={(e) => { const ad = e.target.value; akisYaz(a.anahtar, (x) => ({ ...x, ad })); }}
             />
             <Dugme className="tc-akis-duzen-mini" simge="up" aria-label="Akışı yukarı al" disabled={i === 0} onClick={() => { taslakYaz((o) => tasi(o, i, -1)); }} />
