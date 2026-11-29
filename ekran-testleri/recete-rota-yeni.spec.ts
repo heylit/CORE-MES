@@ -138,8 +138,16 @@ test.describe('R3 Üretim emirleri ve Stok', () => {
     const emirler = page.getByRole('region', { name: 'Üretim emirleri' });
     await expect(emirler.locator('[data-parca="R3"]')).toBeVisible({ timeout: 15_000 });
     // Süzgeç (1101 a): durum tek satırlık bölümlü çubuk, tür açılır liste; emir no hiçbir genişlikte kırılmaz.
-    const ustler = await emirler.getByRole('group', { name: 'Durum' }).locator('button').evaluateAll((l) => l.map((d) => Math.round(d.getBoundingClientRect().top)));
-    expect(new Set(ustler).size).toBeLessThanOrEqual(1);
+    // Sayılar veri tabanındaki emirlere bağlıdır (tam koşudan sonra büyür, 3850): ölçüm en kötü sayıyla (dört hane) yapılır.
+    const cubuk = emirler.getByRole('group', { name: 'Durum' });
+    await expect(cubuk.locator('button')).toHaveCount(4);
+    const olcum = await cubuk.evaluate((g) => {
+      for (const s of g.querySelectorAll('small')) s.textContent = '9999';
+      const tepeler = [...g.querySelectorAll('button')].map((d) => Math.round(d.getBoundingClientRect().top));
+      const kesik = [...g.querySelectorAll('button')].filter((d) => d.scrollWidth > d.clientWidth + 1).length;
+      return { satir: new Set(tepeler).size, kesik, tasma: g.scrollWidth - g.clientWidth };
+    });
+    expect(olcum).toEqual({ satir: 1, kesik: 0, tasma: 0 });
     await expect(emirler.getByRole('combobox', { name: 'Tür' })).toBeVisible();
     const satirSayilari = await emirler.locator('.tc-rr3-emirno').evaluateAll((l) => l.map((b) => {
       const r = document.createRange(); r.selectNodeContents(b); return new Set([...r.getClientRects()].map((x) => Math.round(x.top))).size;

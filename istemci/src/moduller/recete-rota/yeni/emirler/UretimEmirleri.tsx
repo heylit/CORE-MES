@@ -92,7 +92,9 @@ export function UretimEmirleri({ veri, yetki: tamYetki, git, kimlik }: EkranOzel
         <span className="tc-rr3-seg" role="group" aria-label="Durum">
           {DURUM_SUZGECLERI.map((s) => (
             <button key={s.deger} type="button" aria-pressed={durumSuzgeci === s.deger} onClick={() => { setDurumSuzgeci(s.deger); }}>
-              {s.baslik} <small>{emirler.filter((o) => turUyar(o) && durumUyar(o, s.deger)).length}</small>
+              <span className="tc-rr3-seg-uzun">{s.baslik}</span>
+              {s.kisa !== s.baslik && <span className="tc-rr3-seg-kisa" aria-hidden="true">{s.kisa}</span>}
+              {' '}<small>{emirler.filter((o) => turUyar(o) && durumUyar(o, s.deger)).length}</small>
             </button>
           ))}
         </span>
