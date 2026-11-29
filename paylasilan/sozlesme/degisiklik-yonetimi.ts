@@ -4,7 +4,7 @@ import { ondalikMetinSemasi } from '../ondalik.ts';
 import { surumSemasi } from '../surum.ts';
 import { tarihSemasi, zamanSemasi } from '../zaman.ts';
 import {
-  ACILIYETLER, CEVAPLAR, EMIR_DURUMLARI, FAI_DURUMLARI, FAI_TURLERI, GECMIS_OLAYLARI, GOREV_ISLEMLERI, GOREV_KAPSAMLARI, HAT_ASAMALARI, IPLIK_HALLERI, IPLIK_KATMANLARI, KAPANIS_KOSULLARI, ECN_ADIMLARI, ECN_ASMA_GEREKCESI, ECN_BOLUMLERI, ECN_TEYIT_HALLERI,
+  ACILIYETLER, CEVAPLAR, DEGISIKLIK_SUZGECLERI, EMIR_DURUMLARI, FAI_DURUMLARI, FAI_TURLERI, GECMIS_OLAYLARI, GOREV_ISLEMLERI, GOREV_KAPSAMLARI, HAT_ASAMALARI, IPLIK_HALLERI, IPLIK_KATMANLARI, KAPANIS_KOSULLARI, ECN_ADIMLARI, ECN_ASMA_GEREKCESI, ECN_BOLUMLERI, ECN_TEYIT_HALLERI,
   KARAR_HEDEFLERI, KARAR_KODLARI, KARAR_MODLARI, KOSUL_HALLERI, LISTE_KAPSAMLARI, OGE_TURLERI, OLAY_ILGILILERI, OLAY_TURLERI, PARCA_HALLERI, SERI_DURUMLARI,
   SINIFLAR, STOK_HALLERI, TALEP_DURUMLARI, TASARIM_OTORITELERI, UYUM_HALLERI,
 } from './degisiklik-yonetimi-sabitleri.ts';
@@ -26,6 +26,9 @@ export * from './degisiklik-yonetimi-sabitleri.ts';
 //   POST /degisiklik-yonetimi/talepler/:id/ccb                 ccb-karar        ccbGovdesi
 //   POST /degisiklik-yonetimi/talepler/:id/musteri-onayi       musteri-onayi    musteriOnayiGovdesi
 //   POST /degisiklik-yonetimi/talepler/:id/emir-ac             emir-ac          surumGovdesi -> emirCevabi
+//   GET  /degisiklik-yonetimi/degisiklikler                    degisikliklerSorgusu -> degisiklikListeCevabi
+//   GET  /degisiklik-yonetimi/etki-onizleme                    etkiOnizlemeSorgusu -> etkiOnizlemeCevabi
+//   GET  /degisiklik-yonetimi/oge-adaylari/:malzemeId          ogeAdaylariCevabi
 //   GET  /degisiklik-yonetimi/emirler                          emirlerSorgusu -> emirListeCevabi
 //   GET  /degisiklik-yonetimi/emirler/:id                      emirCevabi
 //   POST /degisiklik-yonetimi/emirler/:id/taslak-ac            revizyon-hazirla surumGovdesi
@@ -272,6 +275,49 @@ export const emirListeSatiri = z.object({
 });
 export const emirListeCevabi = listeCevapSemasi(emirListeSatiri);
 
+// 3908: talep, emir ve ECN tek listede. Talepten açılmış emirde talep satırı ayrıca görünmez (emir onu taşır). Sıra son hareket, yenisi önce.
+export const degisikliklerSorgusu = z.object({
+  ...sayfaSorguAlanlari, kapsam: listeKapsami, suzgec: z.enum(DEGISIKLIK_SUZGECLERI).prefault('hepsi'), ara: aramaMetni,
+});
+const ogeEtiketi = z.object({ tur: ogeTuru, eski: z.string().nullable(), yeni: z.string().nullable() });
+export const degisiklikSatiri = z.object({
+  tur: z.enum(['talep', 'emir']), id: KIMLIK, no: z.string(),
+  // Yayınlanan emirde ECN numarası; yayından önce ve talepte null.
+  ecnNo: z.string().nullable(),
+  baslik: z.string(), sinif: sinif.nullable(), aciliyet, durum: z.string(), durumAdi: z.string(),
+  // Yedi aşamalı şeritteki yeri (0 Talep - 6 Kapanış, 7 kapandı); reddedilen ve geri çekilen talepte durdu doğrudur.
+  asama: z.number().int().min(0).max(7), durdu: z.boolean(),
+  malzemeler: z.array(malzemeOzeti),
+  // Emirde değişen öğeler; etiket sahibi modülden (rota harfi, çizim revizyon kodu), bilinmiyorsa null. Talepte boş.
+  ogeler: z.array(ogeEtiketi),
+  // Sıradaki ilk adım; kapanmış kayıtta null. benim: oturumdaki kişi bu adımı yapabilir.
+  siradaki: z.object({ adim: z.string(), islem: z.enum(GOREV_ISLEMLERI), benim: z.boolean() }).nullable(),
+  yasIsGunu: z.number().int().nonnegative(), hedefIsGunu: z.number().int().positive(), gecikti: z.boolean(),
+  gecerlilik: gecerlilikCevabi.nullable(),
+  bekleyenKarar: z.number().int().nonnegative(),
+  acilis: tarihSemasi,
+});
+export const degisiklikListeCevabi = listeCevapSemasi(degisiklikSatiri).extend({
+  // Süzgeç çiplerinin sayısı; kapsam ve aramayla, süzgeçten bağımsız.
+  sayilar: z.object({ hepsi: z.number().int().nonnegative(), benim: z.number().int().nonnegative(), geciken: z.number().int().nonnegative() }),
+});
+
+// 3908: talep aşamasında etki önizlemesi (salt okunur; yayında kararlar yine yeniden hesaplanır). Kaynak bağlı değilse null.
+export const etkiOnizlemeSorgusu = z.object({
+  malzeme: z.preprocess((d) => (typeof d === 'string' ? d.split(',').filter((x) => x !== '') : d), z.array(z.coerce.number<number>().pipe(KIMLIK)).min(1).max(50)),
+});
+export const etkiOnizlemeCevabi = z.object({
+  uretimEmri: z.number().int().nonnegative().nullable(), stokPartisi: z.number().int().nonnegative().nullable(),
+  siparisSatiri: z.number().int().nonnegative().nullable(),
+});
+
+// 3908: ECO "Ne değişiyor" tablosu için parçanın öğe adayları: revizyonu sahibi modülde ayrı kayıt olan türler (teknik resim, rota).
+// yururlukte: parçanın konfigürasyonundaki (yoksa sahibi modülde yürürlükteki) revizyon; yoksa null.
+export const ogeAdayi = z.object({ id: KIMLIK, etiket: z.string(), durum: z.string().nullable() });
+export const ogeAdaylariCevabi = z.object({
+  turler: z.array(z.object({ tur: ogeTuru, yururlukte: ogeAdayi.nullable(), adaylar: z.array(ogeAdayi) })),
+});
+
 // Görevlerim: oturumdaki kişinin işlemlerine göre bekleyen işler, en çok geciken önce.
 export const gorevSatiri = z.object({
   tur: z.enum(['talep', 'emir']), id: KIMLIK, no: z.string(), baslik: z.string(), sinif: sinif.nullable(), aciliyet,
@@ -446,6 +492,13 @@ export type EmirCevabi = z.output<typeof emirCevabi>;
 export type EmirlerSorgusu = z.output<typeof emirlerSorgusu>;
 export type EmirListeSatiri = z.output<typeof emirListeSatiri>;
 export type EmirListeCevabi = z.output<typeof emirListeCevabi>;
+export type DegisikliklerSorgusu = z.output<typeof degisikliklerSorgusu>;
+export type DegisiklikSatiri = z.output<typeof degisiklikSatiri>;
+export type DegisiklikListeCevabi = z.output<typeof degisiklikListeCevabi>;
+export type EtkiOnizlemeSorgusu = z.output<typeof etkiOnizlemeSorgusu>;
+export type EtkiOnizlemeCevabi = z.output<typeof etkiOnizlemeCevabi>;
+export type OgeAdayi = z.output<typeof ogeAdayi>;
+export type OgeAdaylariCevabi = z.output<typeof ogeAdaylariCevabi>;
 export type GorevSatiri = z.output<typeof gorevSatiri>;
 export type GorevlerimSorgusu = z.output<typeof gorevlerimSorgusu>;
 export type GorevlerimCevabi = z.output<typeof gorevlerimCevabi>;

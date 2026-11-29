@@ -4,9 +4,9 @@ import { sayfaliListe } from '#cekirdek/liste.ts';
 import { surumluGuncelle } from '#cekirdek/surum.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
 import type { Islem } from '#paylasilan/islemler.ts';
-import { ACILIYET_ADLARI, ECN_BILDIRIM_TURLERI, ECN_BOLUMLERI, ECN_BOLUM_ADLARI, ECN_BOLUM_ISLEMLERI, IMZA_ANLAMLARI, ecnNo, KARAR_KODU_ADLARI, OGE_TURLERI, SINIF_ADLARI, TALEP_DURUM_ADLARI, KAPANIS_ENGELI, ecnAsilabilirMi, SINIF_GEREKCESI_ILETISI, onerilenSinif, sinifGerekcesiGerekir, geriCekilebilirMi } from '#paylasilan/sozlesme/degisiklik-yonetimi.ts';
+import { ACILIYET_ADLARI, EMIR_ASAMASI, EMIR_DURUM_ADLARI, TALEP_ASAMASI, ECN_BILDIRIM_TURLERI, ECN_BOLUMLERI, ECN_BOLUM_ADLARI, ECN_BOLUM_ISLEMLERI, IMZA_ANLAMLARI, ecnNo, KARAR_KODU_ADLARI, OGE_TURLERI, SINIF_ADLARI, TALEP_DURUM_ADLARI, KAPANIS_ENGELI, ecnAsilabilirMi, SINIF_GEREKCESI_ILETISI, onerilenSinif, sinifGerekcesiGerekir, geriCekilebilirMi } from '#paylasilan/sozlesme/degisiklik-yonetimi.ts';
 import type {
-  AcikDegisiklik, CcbGovdesi, EcnBolumu, EcnTeyitGovdesi, EmirCevabi, EmirListeCevabi, EmirlerSorgusu, FaiOnayGovdesi, Gecerlilik, GecmisOlayi, GecmisSatiri,
+  AcikDegisiklik, CcbGovdesi, DegisiklikListeCevabi, DegisiklikSatiri, DegisikliklerSorgusu, EtkiOnizlemeCevabi, OgeAdayi, OgeAdaylariCevabi, EcnBolumu, EcnTeyitGovdesi, EmirCevabi, EmirListeCevabi, EmirlerSorgusu, FaiOnayGovdesi, Gecerlilik, GecmisOlayi, GecmisSatiri,
   GeriGonderGovdesi, GorevKapsami, GorevSatiri, GorevlerimCevabi, HatAsamasi, IzlenebilirlikCevabi, IzlenebilirlikSorgusu, KalemKaydetGovdesi, KapatGovdesi,
   KararGovdesi, KararHedefi, KonfigurasyonCevabi, MusteriOnayiGovdesi, OgeTuru, OlayListeCevabi, OlaylarSorgusu, ParcaAdaylariCevabi, RaporCevabi, GeriCekGovdesi,
   RaporSorgusu, SeriListeCevabi, SerilerSorgusu, SiniflandirGovdesi, SonUrunlerCevabi, TalepAcGovdesi, TalepCevabi, TalepListeCevabi, TaleplerSorgusu, YayinlaGovdesi,
@@ -15,7 +15,7 @@ import { bildirimGonder, bildirimKapat } from '../bildirim/disari.ts';
 import { kisiAdlari, kisininRolleri } from '../kisiler/disari.ts';
 import { malzemeAra, malzemeOzetleri } from '../malzemeler/disari.ts';
 import { malzemelerinParcaCizimleri } from '../belge-merkezi/disari.ts';
-import { revizyonKunyeleri as rotaRevizyonKunyeleri, yururluktekiRevizyonIdleri } from '../rota/disari.ts';
+import { durumRevizyonlari as rotaRevizyonlari, revizyonKunyeleri as rotaRevizyonKunyeleri, yururluktekiRevizyonIdleri } from '../rota/disari.ts';
 import { siparisSatirlari } from '../satin-alma/disari.ts';
 import { malzemePartiBakiyeleri, partiGirisZamanlari } from '../stok/disari.ts';
 import { emirNolari as uretimEmriNolari, malzemelerinAcikEmirleri, malzemeninSonEmirleri } from '../uretim-emirleri/disari.ts';
@@ -795,6 +795,112 @@ export async function gorevlerim(db: Db, kullanici: Kullanici, kapsam: GorevKaps
         ? { ...g, tur: 'talep' as const, id: ham.talepId, kayitNo: ham.kayitNo }
         : { ...g, tur: 'emir' as const, id: ham.emirId ?? 0, kayitNo: ham.kayitNo };
     }),
+  };
+}
+
+/* ---------------- Değişiklikler listesi, etki önizlemesi, öğe adayları (3908) ---------------- */
+
+// Öğe etiketleri sahibi modülden: rota harfi (rota), çizim revizyon kodu (Belge Merkezi), NC adı ve sürümü (proses çözücüsü). Bağlı olmayan
+// türde ve bulunamayan kimlikte null.
+async function ogeEtiketleri(db: Db, ogeler: readonly { malzemeId: number; tur: OgeTuru; revizyonId: number }[]): Promise<(o: { malzemeId: number; tur: OgeTuru; revizyonId: number | null }) => string | null> {
+  const rotaIdleri = [...new Set(ogeler.filter((o) => o.tur === 'rota').map((o) => o.revizyonId))];
+  const rota = new Map(rotaIdleri.length === 0 ? [] : (await rotaRevizyonKunyeleri(db, rotaIdleri)).revizyonlar.map((k) => [k.id, k.harf]));
+  const cizimMalzemeleri = [...new Set(ogeler.filter((o) => o.tur === 'cizim').map((o) => o.malzemeId))];
+  const cizimler = cizimMalzemeleri.length === 0 ? new Map() : await malzemelerinParcaCizimleri(db, cizimMalzemeleri);
+  const cizim = new Map<number, string>();
+  for (const c of cizimler.values()) for (const r of c.revizyonlar) if (r.revKodu !== null) cizim.set(r.revizyonId, r.revKodu);
+  const nc = new Map<number, string>();
+  if (ncProgramCozucusu !== null) {
+    for (const m of new Set(ogeler.filter((o) => o.tur === 'nc-programi').map((o) => o.malzemeId))) {
+      for (const p of await ncProgramCozucusu(db, m)) nc.set(p.id, `${p.ad} s${p.surum}`);
+    }
+  }
+  return (o) => {
+    if (o.revizyonId === null) return null;
+    if (o.tur === 'rota') return rota.get(o.revizyonId) ?? null;
+    if (o.tur === 'cizim') return cizim.get(o.revizyonId) ?? null;
+    if (o.tur === 'nc-programi') return nc.get(o.revizyonId) ?? null;
+    return null;
+  };
+}
+
+// Kayıt sayısı küçüktür (atölyede yılda yüzler); liste bellekte birleşir, sıralanır ve sayfalanır.
+export async function degisiklikler(db: Db, kullanici: Kullanici, q: DegisikliklerSorgusu): Promise<DegisiklikListeCevabi> {
+  const bugun = await s.bugun(db);
+  const talepler = await s.listeTalepleri(db, q.kapsam, q.ara);
+  const emirler = await s.listeEmirleri(db, q.kapsam, q.ara, MRB_KODU_LISTESI);
+  const talepKalemleri = await s.talepMalzemeleri(db, talepler.map((t) => t.id));
+  const { kalemler, ogeler } = await s.emirlerinKalemOgeleri(db, emirler.map((e) => e.id));
+  const ozet = await malzemeOzetHaritasi(db, [
+    ...talepKalemleri.map((k) => k.malzemeId), ...kalemler.map((k) => k.malzemeId), ...emirler.flatMap((e) => e.gecerlilikSonUrunId ?? []),
+  ]);
+  const etiket = await ogeEtiketleri(db, ogeler.flatMap((o) => [o.eskiRevizyonId, o.yeniRevizyonId].filter((x): x is number => x !== null)
+    .map((revizyonId) => ({ malzemeId: o.malzemeId, tur: o.tur, revizyonId }))));
+  const satirlar: (DegisiklikSatiri & { sonAdim: string })[] = [];
+  for (const t of talepler) {
+    const g = talepGorevi(t.durum);
+    satirlar.push({
+      tur: 'talep', id: t.id, no: t.no, ecnNo: null, baslik: t.baslik, sinif: t.sinif, aciliyet: t.aciliyet, durum: t.durum, durumAdi: TALEP_DURUM_ADLARI[t.durum],
+      asama: TALEP_ASAMASI[t.durum], durdu: t.durum === 'reddedildi' || t.durum === 'geri_cekildi',
+      malzemeler: talepKalemleri.filter((k) => k.talepId === t.id).map((k) => ozet(k.malzemeId)), ogeler: [],
+      siradaki: g === null ? null : { ...g, benim: benimGorevimMi(g, kullanici.islemler, kendiTalebiMi(t.acanKisiId, kullanici.id)) },
+      ...(g === null ? { yasIsGunu: 0, hedefIsGunu: 1, gecikti: false } : gorevSuresi(t.aciliyet, t.sonAdim, bugun)),
+      gecerlilik: null, bekleyenKarar: 0, acilis: t.acilisTarihi, sonAdim: t.sonAdim,
+    });
+  }
+  for (const e of emirler) {
+    const ecnAdimlari = e.ecnBekleyen.map((b) => ({ adim: `ECN ${ECN_BOLUM_ADLARI[b]}: ${e.ecnOkunan.includes(b) ? 'uyguladım de' : 'okudum de'}`, islem: ECN_BOLUM_ISLEMLERI[b] }));
+    const adimlar = [...emirGorevleri(e), ...ecnAdimlari];
+    const benimki = adimlar.find((g) => benimGorevimMi(g, kullanici.islemler, false));
+    const g = benimki ?? adimlar[0];
+    satirlar.push({
+      tur: 'emir', id: e.id, no: e.no, ecnNo: e.ecnVar ? ecnNo(e.no) : null, baslik: e.baslik, sinif: e.sinif, aciliyet: e.aciliyet,
+      durum: e.durum, durumAdi: EMIR_DURUM_ADLARI[e.durum], asama: EMIR_ASAMASI[e.durum], durdu: false,
+      malzemeler: kalemler.filter((k) => k.emirId === e.id).map((k) => ozet(k.malzemeId)),
+      ogeler: ogeler.filter((o) => o.emirId === e.id).map((o) => ({
+        tur: o.tur, eski: etiket({ ...o, revizyonId: o.eskiRevizyonId }), yeni: etiket({ ...o, revizyonId: o.yeniRevizyonId }),
+      })),
+      siradaki: g === undefined ? null : { ...g, benim: benimki !== undefined },
+      ...(g === undefined ? { yasIsGunu: 0, hedefIsGunu: 1, gecikti: false } : gorevSuresi(e.aciliyet, e.sonAdim, bugun)),
+      gecerlilik: gecerlilikCevabi(e, ozet), bekleyenKarar: e.bekleyenKarar + e.bekleyenMrb, acilis: e.acilisTarihi, sonAdim: e.sonAdim,
+    });
+  }
+  const sayilar = { hepsi: satirlar.length, benim: satirlar.filter((x) => x.siradaki?.benim === true).length, geciken: satirlar.filter((x) => x.gecikti).length };
+  const secilen = satirlar
+    .filter((x) => (q.suzgec === 'benim' ? x.siradaki?.benim === true : q.suzgec === 'geciken' ? x.gecikti : true))
+    .sort((a, b) => b.sonAdim.localeCompare(a.sonAdim) || b.no.localeCompare(a.no));
+  const liste = await sayfaliListe(q, { say: async () => secilen.length, satirlar: async (d) => secilen.slice(d.atla, d.atla + d.sinir) });
+  return { ...liste, satirlar: liste.satirlar.map(({ sonAdim: _, ...x }) => x), sayilar };
+}
+
+// Talep aşamasında etki önizlemesi: yayındaki kaynak okumasının sayıları (bütün açık emirler kapsamıyla). Karar yazılmaz.
+export async function etkiOnizleme(db: Db, malzemeIdleri: readonly number[], etkiCozucusu: EtkiCozucusu = KAYNAKLARDAN_ETKI): Promise<EtkiOnizlemeCevabi> {
+  const k = await etkiCozucusu(db, { malzemeIdleri: [...new Set(malzemeIdleri)], gecerlilik: { tur: 'tum' } });
+  if (k === null) return { uretimEmri: null, stokPartisi: null, siparisSatiri: null };
+  return { uretimEmri: k.emirler.length, stokPartisi: k.stok.length, siparisSatiri: k.siparisSatirlari.length };
+}
+
+// ECO "Ne değişiyor" seçicisi: revizyonu ayrı kayıt olan türlerin yürürlükteki ve seçilebilen revizyonları. Rota: iptal edilmemiş
+// revizyonlar (standart rota); teknik resim: parça çiziminin yayınlanmış revizyonları. NC programı sürümü aynı satırda tutulduğundan
+// (proses) eski ve yeni kimlik ayrışmaz; seçicide yoktur.
+export async function ogeAdaylari(db: Db, malzemeId: number): Promise<OgeAdaylariCevabi> {
+  // Eski revizyon parçanın konfigürasyonundan gelir (DY-23, ogeEksigi); konfigürasyon yoksa sahibi modülün yürürlükteki kaydı.
+  const konfig = (await s.sonKonfigurasyon(db, malzemeId))?.ogeler ?? null;
+  const yururlukte = (tur: OgeTuru, adaylar: readonly OgeAdayi[], sahibinki: OgeAdayi | null): OgeAdayi | null => {
+    if (konfig === null) return sahibinki;
+    const o = konfig.find((x) => x.tur === tur);
+    if (o === undefined) return null;
+    return adaylar.find((a) => a.id === o.revizyonId) ?? { id: o.revizyonId, etiket: `#${o.revizyonId}`, durum: null };
+  };
+  const rotalar = (await rotaRevizyonlari(db, malzemeId)).filter((r) => r.rotaStandart);
+  const rotaAdaylari = rotalar.map((r): OgeAdayi => ({ id: r.id, etiket: `Rev ${r.harf}`, durum: r.durum }));
+  const cizim = (await malzemelerinParcaCizimleri(db, [malzemeId])).get(malzemeId) ?? null;
+  const cizimAdaylari = (cizim?.revizyonlar ?? []).map((r): OgeAdayi => ({ id: r.revizyonId, etiket: `Rev ${r.revKodu ?? r.sira}`, durum: r.durum }));
+  return {
+    turler: [
+      { tur: 'cizim', yururlukte: yururlukte('cizim', cizimAdaylari, cizimAdaylari.find((a) => a.durum === 'yayinda') ?? null), adaylar: cizimAdaylari },
+      { tur: 'rota', yururlukte: yururlukte('rota', rotaAdaylari, rotaAdaylari.find((a) => a.durum === 'yururlukte') ?? null), adaylar: rotaAdaylari },
+    ],
   };
 }
 

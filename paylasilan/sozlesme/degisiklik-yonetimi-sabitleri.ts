@@ -171,6 +171,16 @@ export const LISTE_KAPSAMLARI = ['acik', 'kapali', 'tumu'] as const;
 export const HAT_ASAMALARI = ['talep', 'revizyon', 'yayin', 'karar', 'fai', 'kapanis'] as const;
 // Görevlerim kapsamı (1146 b): benim, oturumdaki kişinin işlemlerine göre; ekip, bütün bekleyen işler.
 export const GOREV_KAPSAMLARI = ['benim', 'ekip'] as const;
+// 3908: Değişiklikler listesinin hızlı süzgeci; 'benim' oturumdaki kişinin yapacağı adımı olanlar, 'geciken' hedef süresi geçenler.
+export const DEGISIKLIK_SUZGECLERI = ['hepsi', 'benim', 'geciken'] as const;
+// 3908: talep ve emir durumları değişikliğin yedi aşamalı şeridine eşlenir (AKIS_ASAMALARI: Talep, Değerlendirme, CCB, ECO, ECN, Uygulama, Kapanış).
+// Müşteri onayı CCB'den sonra, ECO'dan önce beklenir; ECO sırasındadır. Liste ucu ve istemci şeridi aynı eşlemeyi kullanır.
+export const TALEP_ASAMASI = {
+  gonderildi: 1, analizde: 1, ccb_bekliyor: 2, musteri_onayi_bekliyor: 3, onaylandi: 3, emir_acildi: 3, reddedildi: 2, geri_cekildi: 1,
+} as const satisfies Record<(typeof TALEP_DURUMLARI)[number], number>;
+export const EMIR_ASAMASI = {
+  acik: 3, revizyon_hazirlaniyor: 3, yayina_hazir: 4, karar: 5, uygulamada: 5, dogrulama: 6, kapandi: 7,
+} as const satisfies Record<(typeof EMIR_DURUMLARI)[number], number>;
 // Bekleyen adımı yapacak işlem; Sorumlu sütunu işlem adından yazılır. Talep açma bekleyen adım değildir.
 export const GOREV_ISLEMLERI = [
   'degisiklik-yonetimi.siniflandir', 'degisiklik-yonetimi.ccb-karar', 'degisiklik-yonetimi.musteri-onayi', 'degisiklik-yonetimi.emir-ac',
@@ -205,6 +215,7 @@ export type HatAsamasi = (typeof HAT_ASAMALARI)[number];
 export type GorevKapsami = (typeof GOREV_KAPSAMLARI)[number];
 export type GorevIslemi = (typeof GOREV_ISLEMLERI)[number];
 export type ListeKapsami = (typeof LISTE_KAPSAMLARI)[number];
+export type DegisiklikSuzgeci = (typeof DEGISIKLIK_SUZGECLERI)[number];
 export type TasarimOtoritesi = (typeof TASARIM_OTORITELERI)[number];
 export type ParcaHali = (typeof PARCA_HALLERI)[number];
 export type StokHali = (typeof STOK_HALLERI)[number];

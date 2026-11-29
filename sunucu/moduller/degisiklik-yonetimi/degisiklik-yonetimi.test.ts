@@ -11,7 +11,7 @@ import type { Islem } from '#paylasilan/islemler.ts';
 import { DEGISIKLIK_YONETIMI_ISLEMLERI } from '#paylasilan/islemler/degisiklik-yonetimi.ts';
 import { IMZA_ANLAMLARI, KAPANIS_ENGELI } from '#paylasilan/sozlesme/degisiklik-yonetimi.ts';
 import type {
-  EmirCevabi, EmirListeCevabi, GorevlerimCevabi, IzlenebilirlikCevabi, KonfigurasyonCevabi, OlayListeCevabi, ParcaAdaylariCevabi, RaporCevabi,
+  DegisiklikListeCevabi, EmirCevabi, EmirListeCevabi, EtkiOnizlemeCevabi, OgeAdaylariCevabi, GorevlerimCevabi, IzlenebilirlikCevabi, KonfigurasyonCevabi, OlayListeCevabi, ParcaAdaylariCevabi, RaporCevabi,
   KararHedefi, SeriListeCevabi, SonUrunlerCevabi, TalepCevabi, TalepListeCevabi,
 } from '#paylasilan/sozlesme/degisiklik-yonetimi.ts';
 import type { RollerCevabi } from '#paylasilan/sozlesme/kisiler.ts';
@@ -853,5 +853,37 @@ describe('degisiklik-yonetimi (gerçek PostgreSQL)', () => {
     // Kimliği sahibinde olmayan hedefin etiketi yok (uydurulmaz).
     assert.deepEqual([siparis?.hedefEtiketi, parti?.hedefEtiketi], [null, null]);
     await assert.rejects(vt().sorgu("UPDATE degisiklik_yonetimi_karar SET hedef = 'baska' WHERE id = $1", [siparis?.id]), /hedef_degeri/);
+  });
+
+  test('3908: değişiklikler tek liste; emri açılmış talep ayrıca yok; benim süzgeci kişinin işlemiyle; etki önizlemesi ve öğe adayları', async () => {
+    const t = await talepAc({ baslik: 'Tek liste talebi 3908' });
+    const e = await emreKadar('D2');
+    const liste = await tamam<DegisiklikListeCevabi>(acan, 'GET', `${K}/degisiklikler?ara=3908`);
+    assert.deepEqual(liste.satirlar.map((x) => [x.tur, x.id, x.asama, x.siradaki?.adim, x.siradaki?.benim]), [[ 'talep', t.id, 1, 'Talebi sınıflandır', true ]]);
+    const hepsi = await tamam<DegisiklikListeCevabi>(acan, 'GET', `${K}/degisiklikler?kapsam=tumu&sayfaBoyu=500`);
+    const emirSatiri = hepsi.satirlar.find((x) => x.tur === 'emir' && x.id === e.id);
+    assert.equal(emirSatiri?.durum, 'acik');
+    assert.equal(emirSatiri?.asama, 3);
+    assert.equal(emirSatiri?.ecnNo, null);
+    assert.deepEqual(emirSatiri?.malzemeler.map((m) => m.malzemeId), [mil]);
+    // Emri açılmış talep listede emrin içindedir.
+    assert.ok(e.talep !== null && !hepsi.satirlar.some((x) => x.tur === 'talep' && x.id === e.talep?.id));
+    assert.equal(hepsi.sayilar.hepsi, hepsi.toplam);
+    // Operatörün değişiklik işlemi yok: okuma da yok (403); yalnız sınıflandırma işlemi olan kişide "benim" sınıflandırma adımlarıdır.
+    assert.equal((await cagir(operator, 'GET', `${K}/degisiklikler`)).statusCode, 403);
+    const siniflandiran = tekIslemli.get('degisiklik-yonetimi.siniflandir') ?? '';
+    const benim = await tamam<DegisiklikListeCevabi>(siniflandiran, 'GET', `${K}/degisiklikler?suzgec=benim&sayfaBoyu=500`);
+    assert.ok(benim.satirlar.length > 0 && benim.satirlar.every((x) => x.siradaki?.islem === 'degisiklik-yonetimi.siniflandir' && x.siradaki.benim));
+    assert.equal(benim.sayilar.benim, benim.satirlar.length);
+    assert.equal((await cagir(acan, 'GET', `${K}/degisiklikler?suzgec=baska`)).statusCode, 400);
+
+    const etki = await tamam<EtkiOnizlemeCevabi>(acan, 'GET', `${K}/etki-onizleme?malzeme=${mil}`);
+    for (const n of [etki.uretimEmri, etki.stokPartisi, etki.siparisSatiri]) assert.ok(n === null || n >= 0);
+    assert.equal((await cagir(acan, 'GET', `${K}/etki-onizleme`)).statusCode, 400);
+
+    const adaylar = await tamam<OgeAdaylariCevabi>(acan, 'GET', `${K}/oge-adaylari/${mil}`);
+    assert.deepEqual(adaylar.turler.map((x) => x.tur), ['cizim', 'rota']);
+    // Okuma işlemi olan ama revizyon hazırlamayan kişi adayları göremez.
+    assert.equal((await cagir(siniflandiran, 'GET', `${K}/oge-adaylari/${mil}`)).statusCode, 403);
   });
 });

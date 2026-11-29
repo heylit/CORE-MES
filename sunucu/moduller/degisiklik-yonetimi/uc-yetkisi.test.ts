@@ -51,6 +51,9 @@ const BEKLENEN: BeklenenYetkiler = {
   'GET /degisiklik-yonetimi/izlenebilirlik': OKUMA,
   'GET /degisiklik-yonetimi/raporlar': OKUMA,
   'GET /degisiklik-yonetimi/olaylar': OKUMA,
+  'GET /degisiklik-yonetimi/degisiklikler': OKUMA,
+  'GET /degisiklik-yonetimi/etki-onizleme': OKUMA,
+  'GET /degisiklik-yonetimi/oge-adaylari/:malzemeId': 'degisiklik-yonetimi.revizyon-hazirla',
 };
 
 describe('degisiklik-yonetimi uç yetkileri (gerçek giriş, gerçek PostgreSQL)', () => {

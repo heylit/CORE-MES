@@ -58,3 +58,25 @@
 .tc-dy-cipler { display: inline-flex; flex-wrap: wrap; gap: var(--b-1); }
 .tc-dy-cip { padding: 0 var(--b-2); border: var(--cizgi-ince) solid var(--edge); border-radius: var(--yari-tam); font-family: var(--font-mono); font-size: var(--yazi-xs); }
 .tc-dy-bag-dugme { font-weight: 700; }
+
+/* 3908: Değişiklikler tek liste ve yan panel. Panel geniş ekranda sağda, dar ekranda listenin altında. */
+.tc-dy-liste-panel { display: grid; grid-template-columns: minmax(0, 1fr) minmax(16rem, 22rem); gap: var(--b-4); align-items: start; }
+@media (max-width: 1023px) { .tc-dy-liste-panel { grid-template-columns: minmax(0, 1fr); } }
+.tc-dy-panel { display: flex; flex-direction: column; gap: var(--b-3); min-width: 0; }
+.tc-dy-kayit { display: inline-flex; flex-direction: column; }
+.tc-dy-benim { font-weight: 700; }
+.tc-dy-ogeler { display: inline-flex; flex-wrap: wrap; gap: var(--b-1); }
+.tc-dy-oge {
+  padding: 0 var(--b-2); border-radius: var(--yari-1); background: var(--bp-dim2); color: var(--bp);
+  font-size: var(--yazi-xs); font-weight: 600; white-space: nowrap;
+}
+.tc-dy-mini { display: inline-flex; flex-direction: column; gap: var(--b-1); }
+.tc-dy-mini-serit { display: inline-flex; gap: var(--b-1); }
+.tc-dy-mini-serit span { width: var(--b-3); height: var(--b-1); border-radius: var(--yari-tam); background: var(--edge2); }
+.tc-dy-mini-serit .tc-dy-mini-gecti { background: var(--run); }
+.tc-dy-mini-serit .tc-dy-mini-burada { background: var(--hazard); }
+.tc-dy-mini-serit .tc-dy-mini-durdu { background: var(--stop); }
+.tc-dy-etki { display: grid; grid-template-columns: repeat(auto-fit, minmax(6rem, 1fr)); gap: var(--b-2); margin: 0; }
+.tc-dy-etki div { display: flex; flex-direction: column-reverse; gap: var(--b-1); padding: var(--b-2) var(--b-3); border: var(--cizgi-ince) solid var(--edge); border-radius: var(--yari-1); }
+.tc-dy-etki dt { font-size: var(--yazi-xs); color: var(--muted); }
+.tc-dy-etki dd { margin: 0; font-family: var(--font-mono); font-size: var(--yazi-xl); font-weight: 700; }

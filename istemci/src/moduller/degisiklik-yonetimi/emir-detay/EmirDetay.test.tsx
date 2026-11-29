@@ -332,7 +332,7 @@ describe('ECO detay', () => {
       yol: '/degisiklik-yonetimi/emirler/7/kalem-kaydet', yontem: 'POST',
       govde: {
         kalemId: 11, yeniCizimRevizyonuId: null, yeniRotaRevizyonuId: null, eskiYeniyeUyar: 'evet', yeniEskiyeUyar: 'hayir',
-        yeniParcaNo: 'PRC-002', yeniParcaAdi: '', ozet: 'Delik büyüdü.', surum: 4,
+        yeniParcaNo: 'PRC-002', yeniParcaAdi: '', ozet: 'Delik büyüdü.', surum: 4, ogeler: [],
       },
     });
   });
