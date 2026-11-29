@@ -28,6 +28,8 @@ const rfqAlanlari = {
   firmaId: z.number().int().positive(),
   // Kendi firma kodumuz (3399 a gibi): yalnız açılışta okunur, numara bu kodla verilir.
   firmaKodu: secilenFirmaKodu.optional(),
+  // Müşterinin kendi RFQ numarası (3902 madde 6 b): zorunlu; kendi numaramız kayıtta otomatik verilir.
+  musteriRfqNo: z.string().trim().min(1, 'Müşteri RFQ numarası zorunlu.').max(60, 'En çok 60 karakter.'),
   konu: z.string().trim().min(1, 'Konu zorunlu.').max(200, 'En çok 200 karakter.'),
   ilgiliKisi: istege(120),
   istenenTarih: tarihSemasi.nullish().transform((t) => t ?? null),
@@ -131,6 +133,8 @@ export const rfqKalemiSemasi = z.object({
 export const rfqSemasi = z.object({
   id: z.number().int(),
   no: z.string(),
+  // 3902 öncesi açılan RFQ'da yoktur.
+  musteriRfqNo: z.string().nullable(),
   durum: rfqDurumuSemasi,
   firmaId: z.number().int(),
   firmaAd: z.string().nullable(),

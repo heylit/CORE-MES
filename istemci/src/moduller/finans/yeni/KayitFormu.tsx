@@ -9,7 +9,7 @@ import { useForm } from '../../../ortak/veri/form.ts';
 import { yeniIstekKimligi } from '../../../ortak/veri/istek-kimligi.ts';
 import {
   acikKalemler, akisKomutu, aktifHesaplar, bosDegerler, cekDugmeleri, cekDurumKomutu, cekEkAlanIster, duzenliOdendiKomutu, firmaCoz,
-  firmaEtiketleri, gecerliKdvOranlari, OLAY_KATEGORILERI, OLAYLAR, olayTarafi, paraBirimleri, planAlloc, takiptekiCekler, vadeVarsayilani,
+  firmaEtiketleri, gecerliKdvOranlari, OLAY_KATEGORILERI, OLAYLAR, olayTarafi, paraBirimleri, planAlloc, planOzeti, takiptekiCekler, vadeVarsayilani,
   type AkisDegerleri, type CekDurumu, type KomutSonucu, type OdemeSekli, type OlayTuru,
 } from './akislar.ts';
 import { kisaTarih, paraMetni, tl } from './bicim.ts';
@@ -333,7 +333,7 @@ function OdemeAlanlari(p: GovdeOzellikleri) {
           return (
             <label key={t.id} className="tc-fy-fatura">
               <input type="checkbox" checked={d.secili.includes(t.id)} onChange={(e) => sec(t.id, e.target.checked)} />
-              <span><b>{t.desc}</b><small>{kisaTarih(t.date)} tarihli · vade {kisaTarih(t.due)}{gec > 0 && <> · <Rozet ton="hata">{gec} gün gecikti</Rozet></>}</small></span>
+              <span><b>{t.desc}</b> <small>{kisaTarih(t.date)} tarihli · vade {kisaTarih(t.due)}{gec > 0 && <> · <Rozet ton="hata">{gec} gün gecikti</Rozet></>}</small></span>
               <b className="tc-fy-tutar">{tl(gross(t))}</b>
             </label>
           );
@@ -341,10 +341,7 @@ function OdemeAlanlari(p: GovdeOzellikleri) {
       </fieldset>
       {plan && (
         <p className="tc-fy-not" role="status">
-          Toplam {tl(tutar)}:
-          {plan.full.length > 0 && ` ${plan.full.length} fatura tamamen kapanacak`}
-          {plan.part[0] && `, 1 fatura kısmen kapanacak (kalan ${tl(gross(plan.part[0].t) - plan.part[0].paid)})`}
-          {plan.left > 0.5 && `, ${tl(plan.left)} hiçbir faturayla eşleşmedi, avans olarak kaydedilecek`}.
+          {planOzeti(tutar, plan)}
         </p>
       )}
     </div>

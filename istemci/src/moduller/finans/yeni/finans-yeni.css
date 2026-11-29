@@ -32,6 +32,7 @@
 }
 .tc-fy-fatura { cursor: pointer; }
 .tc-fy-satir > :first-child, .tc-fy-fatura > span { min-width: 0; overflow-wrap: anywhere; }
+.tc-fy-fatura > span > small { display: block; }
 .tc-fy-tutar { font-variant-numeric: tabular-nums; white-space: nowrap; }
 .tc-fy-cek { display: flex; flex-direction: column; gap: var(--b-2); }
 

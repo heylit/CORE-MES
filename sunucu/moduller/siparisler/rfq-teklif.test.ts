@@ -64,7 +64,7 @@ describe('siparisler satış RFQ GO\'dan teklif hazırlama (3829 dilim 4a; gerç
   // GO verilmiş RFQ: iki kalem, açıklama ve açık sorular dolu.
   async function goVerilmis(acikSorular: string | null = 'Deneme: yüzey işareti hangi yüze?'): Promise<RfqAyrintisi> {
     const r = await tamam(gonder(yonetici, '/siparisler/rfq/ekle', {
-      firmaId: musteriId, konu: 'Deneme teklif aktarımı', istenenTarih: '2026-12-20', paraBirimi: 'EUR', ilgiliKisi: 'Deneme Kişi',
+      musteriRfqNo: 'ORN-MRFQ-1', firmaId: musteriId, konu: 'Deneme teklif aktarımı', istenenTarih: '2026-12-20', paraBirimi: 'EUR', ilgiliKisi: 'Deneme Kişi',
       aciklama: 'Deneme: müşteri yıllık 400 adet bekliyor.',
       kalemler: [{ malzemeNo: null, tanim: 'Deneme parça A', miktar: '10' }, { malzemeNo: null, tanim: 'Deneme parça B', miktar: '2.5' }],
     }));
@@ -130,7 +130,7 @@ describe('siparisler satış RFQ GO\'dan teklif hazırlama (3829 dilim 4a; gerç
     const t = await tamam<TeklifAyrintisi>(oku(yonetici, `/siparisler/teklifler/${s.teklifId}`));
     assert.equal(t.aciklama, 'Deneme: müşteri yıllık 400 adet bekliyor.');
 
-    const taslak = await tamam(gonder(yonetici, '/siparisler/rfq/ekle', { firmaId: musteriId, konu: 'Deneme taslak', kalemler: [{ tanim: 'Deneme', miktar: '1' }] }));
+    const taslak = await tamam(gonder(yonetici, '/siparisler/rfq/ekle', { musteriRfqNo: 'ORN-MRFQ-1', firmaId: musteriId, konu: 'Deneme taslak', kalemler: [{ tanim: 'Deneme', miktar: '1' }] }));
     const ret = await hazirla(taslak);
     assert.equal(ret.statusCode, 422, ret.body);
     assert.equal((await tamam(oku(yonetici, `/siparisler/rfq/${taslak.id}`))).durum, 'taslak');

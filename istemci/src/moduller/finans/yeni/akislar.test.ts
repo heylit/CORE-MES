@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
   akisKomutu, bosDegerler, cekDurumKomutu, duzenliOdendiKomutu, firmaEtiketleri, MOTOR_KATEGORILERI, OLAY_GRUPLARI, OLAY_KATEGORILERI, OLAYLAR,
-  takiptekiCekler, type AkisDegerleri, type CekDurumu, type Komut, type KomutSonucu, type OlayTuru,
+  planOzeti, takiptekiCekler, type AkisDegerleri, type CekDurumu, type Komut, type KomutSonucu, type OlayTuru,
 } from './akislar.ts';
 import { KAT_KOD } from './donustur.ts';
+import type { Islem } from './motor.ts';
 import { ornekHamVeri } from './ornek-ham-veri.ts';
 import { finansiKur } from './veri.ts';
 
@@ -113,5 +114,17 @@ describe('çekin durumu ve düzenli ödeme', () => {
     const [k] = komutlar(duzenliOdendiKomutu(V, motor, 1));
     expect(k!.uc).toBe('POST /finans/duzenli-odemeler/:id/odendi');
     expect(k!.govde).toMatchObject({ tarih: BUGUN, hesapId: 1, yontem: 'banka' });
+  });
+});
+
+// 3898: özet cümlesinde yalnız olan parçalar virgülle; tam kapanan yokken ":," kalmaz.
+describe('tahsilat özeti', () => {
+  const t: Islem = { id: 'b1', type: 'gelir', cat: 'Satış', party: 'ORN', date: '2026-11-29', due: '2026-12-29', amount: 10000, kdv: 20, status: 'acik' };
+  it('yalnız kısmen kapanan', () => {
+    expect(planOzeti(6000, { full: [], part: [{ t, paid: 6000 }], left: 0 })).toMatch(/^Toplam ₺?6\.000[^:]*: 1 fatura kısmen kapanacak \(kalan ₺?6\.000[^)]*\)\.$/);
+  });
+  it('tam, kısmi ve avans virgülle; hiçbiri yoksa yalnız toplam', () => {
+    expect(planOzeti(20000, { full: [t], part: [], left: 8000 })).toMatch(/: 1 fatura tamamen kapanacak, ₺?8\.000 hiçbir faturayla eşleşmedi, avans olarak kaydedilecek\.$/);
+    expect(planOzeti(0.2, { full: [], part: [], left: 0.2 })).not.toContain(':');
   });
 });

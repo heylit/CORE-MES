@@ -28,7 +28,7 @@ async function rfqHazirla(asama: 'degerlendirmede' | 'karar-bekliyor' | 'go'): P
       .firmalar.find((f) => f.tur !== 'tedarikci');
     if (firma === undefined) return null;
     let r = await yaz<Rfq>(istek, '/siparisler/rfq/ekle', {
-      firmaId: firma.id, konu: `Ekran testi değerlendirme ${randomUUID().slice(0, 8)}`,
+      firmaId: firma.id, musteriRfqNo: 'ORN-EKRAN-1', konu: `Ekran testi değerlendirme ${randomUUID().slice(0, 8)}`,
       kalemler: [{ tanim: 'Ekran testi kalemi A', miktar: '10' }, { tanim: 'Ekran testi kalemi B', miktar: '5' }],
     });
     r = await yaz<Rfq>(istek, `/siparisler/rfq/${String(r.id)}/degerlendirmeye-gonder`, { surum: r.surum });
@@ -55,7 +55,7 @@ test('Satış RFQ: liste, yeni form ve kayıt (aşama şeridi, kalemler) taşmad
   const konu = `Ekran testi RFQ ${randomUUID().slice(0, 8)}`;
   const c = await page.request.post(`${ADRES}/api/siparisler/rfq/ekle`, {
     headers: { 'istek-kimligi': randomUUID() },
-    data: { firmaId: firma?.id, konu, sonTarih: '2099-01-10', kalemler: [{ malzemeNo: null, tanim: 'Ekran testi kalemi', miktar: '40' }] },
+    data: { firmaId: firma?.id, musteriRfqNo: 'ORN-EKRAN-2', konu, sonTarih: '2099-01-10', kalemler: [{ malzemeNo: null, tanim: 'Ekran testi kalemi', miktar: '40' }] },
   });
   expect(c.status(), await c.text()).toBe(200);
   const r = await c.json() as { id: number; no: string };
@@ -68,6 +68,7 @@ test('Satış RFQ: liste, yeni form ve kayıt (aşama şeridi, kalemler) taşmad
   await ac('/siparisler/rfq/yeni');
   const form = page.getByRole('form', { name: 'RFQ' });
   await expect(form.getByLabel(/^Konu/)).toBeVisible();
+  await expect(form.getByLabel(/^Müşteri RFQ no/)).toBeVisible();
   await expect(form.getByLabel(/^Kalem 1 tanım/)).toBeVisible();
   await expect(form.getByRole('button', { name: "RFQ'yu aç" })).toBeVisible();
   expect((await tasmaOlc(page)).belge, 'form yatay taşma').toBeLessThanOrEqual(0);
@@ -90,7 +91,15 @@ test('Satış RFQ: liste, yeni form ve kayıt (aşama şeridi, kalemler) taşmad
   // Geniş ekranda yükseklik kırılmayı yakalamaz: kırılmama kuralının kendisi ölçülür.
   expect(await serit.getByText('GO/NO-GO').evaluate((o) => getComputedStyle(o).whiteSpace)).toBe('nowrap');
   await expect(page.getByText('Ekran testi kalemi')).toBeVisible();
+  // 3902: aşamalar üst sekmelerde; taslak RFQ sekmesinde açılır, müşteri RFQ numarası bilgilerde.
+  const sekmeler = page.getByRole('tablist', { name: 'RFQ aşamaları sekmeleri' });
+  await expect(sekmeler.getByRole('tab', { name: 'RFQ' })).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByText('ORN-EKRAN-2').first()).toBeVisible();
   expect((await tasmaOlc(page)).belge, 'kayıt yatay taşma').toBeLessThanOrEqual(0);
+  for (const ad of ['Ön teknik', 'GO/NO-GO', 'Teklif']) {
+    await sekmeler.getByRole('tab', { name: ad }).click();
+    expect((await tasmaOlc(page)).belge, `${ad} sekmesi yatay taşma`).toBeLessThanOrEqual(0);
+  }
   expect(ag.hatalar).toEqual([]);
 });
 
@@ -150,7 +159,7 @@ test('Dilim 4a: GO\'dan "Teklif hazırla" penceresi taşmaz; teklif sayfasına g
 test('Dilim 4b: RFQ ayrıntısında Belgeler kartı çizilir ve taşmaz', async ({ page, ag, ac }) => {
   const r = await rfqHazirla('degerlendirmede');
   test.skip(r === null, 'örnek veride müşteri firması yok');
-  await ac(`/siparisler/rfq/${String(r?.id)}`);
+  await ac(`/siparisler/rfq/${String(r?.id)}?sekme=rfq`);
   const kart = page.locator('.tc-kart').filter({ has: page.getByRole('heading', { name: 'Belgeler' }) });
   await expect(kart).toBeVisible();
   await expect(kart.getByText(/Henüz belge yok|RFQ klasörünü görenlere listelenir/)).toBeVisible();

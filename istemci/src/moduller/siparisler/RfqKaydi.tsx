@@ -1,9 +1,9 @@
 import { useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import type { RfqAyrintisi, RfqEkleGovdesi } from '#paylasilan/sozlesme/siparisler-rfq.ts';
 import type { BirimSecenekleriCevabi } from '#paylasilan/sozlesme/siparisler.ts';
-import { AsamaSeridi, CokSatir, Dugme, DurumKutusu, FormPenceresi, Girdi, Kart, KlasorBaglantisi, OnayPenceresi, Rozet, Secim, Tablo, useBildirim, type Sutun } from '../../ortak/arayuz/index.ts';
+import { AsamaSeridi, CokSatir, Dugme, DurumKutusu, FormPenceresi, Girdi, Kart, KlasorBaglantisi, OnayPenceresi, Rozet, Secim, Sekmeler, Tablo, useBildirim, type Sutun } from '../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { FirmaKoduSecimi, kayitliKodIpucu, useFirmaKodlari } from '../../ortak/veri/firma-kodlari.tsx';
 import { useForm, useHataOdagi, type AlanHatalari } from '../../ortak/veri/form.ts';
@@ -16,7 +16,7 @@ import { secilenKartMetni, type SecilenKart } from './MalzemeSecici.tsx';
 import { MusteriArama } from './MusteriArama.tsx';
 import { RfqBelgeleriKarti } from './RfqBelgeleri.tsx';
 import { BekletPenceresi, DegerlendirmeKarti, GecisPenceresi, KararKarti } from './RfqDegerlendirme.tsx';
-import { RFQ_ASAMALARI, RFQ_DURUMU, rfqSeridi } from './rfq-gorunum.ts';
+import { RFQ_ASAMALARI, RFQ_ASAMA_SEKMELERI, RFQ_DURUMU, rfqAcilisSekmesi, rfqAsamaSekmesiMi, rfqSeridi, type RfqAsamaSekmesi } from './rfq-gorunum.ts';
 import { SayfaBasligi } from './SayfaBasligi.tsx';
 import { eskiyseYenile, surumCakismasiMi, useKorumaliGonderim, useRfqDegerlendirir, useRfqYazar, useYazabilir, yazmaIletisi } from './yazma.ts';
 import './siparisler.css';
@@ -25,6 +25,7 @@ import './rfq.css';
 interface KalemDegeri { anahtar: number; kart: SecilenKart | null; tanim: string; miktar: string; birim: string }
 interface Degerler {
   firma: SecilenFirma | null;
+  musteriRfqNo: string;
   konu: string;
   ilgiliKisi: string;
   istenenTarih: string;
@@ -38,9 +39,10 @@ let kalemSayaci = 0;
 const bosKalem = (): KalemDegeri => ({ anahtar: ++kalemSayaci, kart: null, tanim: '', miktar: '', birim: 'adet' });
 
 function ilkDegerler(r: RfqAyrintisi | null): Degerler {
-  if (r === null) return { firma: null, konu: '', ilgiliKisi: '', istenenTarih: '', sonTarih: '', paraBirimi: 'TRY', aciklama: '', kalemler: [bosKalem()] };
+  if (r === null) return { firma: null, musteriRfqNo: '', konu: '', ilgiliKisi: '', istenenTarih: '', sonTarih: '', paraBirimi: 'TRY', aciklama: '', kalemler: [bosKalem()] };
   return {
     firma: { id: r.firmaId, ad: r.firmaAd ?? `Firma ${r.firmaId}` },
+    musteriRfqNo: r.musteriRfqNo ?? '',
     konu: r.konu,
     ilgiliKisi: r.ilgiliKisi ?? '',
     istenenTarih: r.istenenTarih ?? '',
@@ -60,6 +62,7 @@ function ilkDegerler(r: RfqAyrintisi | null): Degerler {
 function dogrula(d: Degerler): AlanHatalari {
   const hata: AlanHatalari = {};
   if (d.firma === null) hata['firma'] = 'Müşteri seçin.';
+  if (d.musteriRfqNo.trim() === '') hata['musteriRfqNo'] = 'Müşteri RFQ numarası zorunlu.';
   if (d.konu.trim() === '') hata['konu'] = 'Konu zorunlu.';
   d.kalemler.forEach((k, i) => {
     if (k.kart === null && k.tanim.trim() === '') hata[`kalemler.${i}.tanim`] = 'Malzeme seçin ya da tanımı yazın.';
@@ -75,6 +78,7 @@ const kalemAdi = (yol: string): string | null => { const i = /^kalemler\.(\d+)\.
 function govdeKur(d: Degerler) {
   return {
     firmaId: d.firma?.id ?? 0,
+    musteriRfqNo: d.musteriRfqNo.trim(),
     konu: d.konu.trim(),
     ilgiliKisi: bosYap(d.ilgiliKisi),
     istenenTarih: d.istenenTarih === '' ? null : d.istenenTarih,
@@ -147,7 +151,7 @@ function Form({ rfq }: { rfq: RfqAyrintisi | null }) {
     <section className="tc-sp">
       <SayfaBasligi
         baslik={rfq === null ? 'Yeni satış RFQ' : `RFQ düzenle: ${rfq.no}`}
-        alt="Müşterinin teklif isteği: müşteri, konu, tarihler ve kalemler. Numara kayıtta verilir."
+        alt="Müşterinin teklif isteği: müşteri, müşterinin RFQ numarası, konu, tarihler ve kalemler. Kendi RFQ numaramız kayıtta verilir."
         geriYol={geriYol}
         geriMetni={rfq === null ? 'RFQ listesine dön' : "RFQ'ya dön"}
       />
@@ -157,6 +161,7 @@ function Form({ rfq }: { rfq: RfqAyrintisi | null }) {
             {rfq === null
               ? <MusteriArama deger={d.firma} degistir={(f) => form.degistir({ firma: f })} {...(form.hata('firma') === undefined ? {} : { hata: form.hata('firma') })} />
               : <Girdi etiket="Müşteri" value={d.firma?.ad ?? ''} readOnly ipucu="Açılmış RFQ'nun müşterisi değişmez; yanlışsa iptal edip yeniden açın." />}
+            <Girdi etiket="Müşteri RFQ no" required autoComplete="off" placeholder="Müşterinin belgesindeki numara" ipucu="Belge klasörünün adında da görünür." {...form.alan('musteriRfqNo')} />
             <Girdi etiket="Konu" required autoComplete="off" placeholder="Örnek: braket ailesi yıllık ihtiyaç" {...form.alan('konu')} />
             <Girdi etiket="İlgili kişi" autoComplete="off" placeholder="Müşteride RFQ'yu gönderen" {...form.alan('ilgiliKisi')} />
             <Girdi etiket="İstenen teslim tarihi" type="date" {...form.alan('istenenTarih')} />
@@ -295,6 +300,11 @@ function Ayrinti({ rfq }: { rfq: RfqAyrintisi }) {
   const degerlendirir = useRfqDegerlendirir();
   const teklifAcar = useYazabilir();
   const [pencere, pencereYaz] = useState<Pencere | null>(null);
+  // Sekme adreste durur (?sekme=): bağlantı ve geri tuşu aynı sekmeyi açar; adreste yoksa RFQ'nun bulunduğu aşama.
+  const [adres, adresYaz] = useSearchParams();
+  const istenen = adres.get('sekme');
+  const sekme: RfqAsamaSekmesi = rfqAsamaSekmesiMi(istenen) ? istenen : rfqAcilisSekmesi(rfq.durum, rfq.oncekiDurum);
+  const sekmeSec = (s: RfqAsamaSekmesi) => { adresYaz((a) => { const y = new URLSearchParams(a); y.set('sekme', s); return y; }, { replace: true }); };
   const kapat = () => pencereYaz(null);
   const durum = RFQ_DURUMU[rfq.durum];
   const serit = rfqSeridi(rfq.durum, rfq.oncekiDurum);
@@ -303,12 +313,11 @@ function Ayrinti({ rfq }: { rfq: RfqAyrintisi }) {
   // Etiket durduğu ya da beklediği aşamanın altına yazılır (şerit aşama sırasına göre dizinlenir).
   const etiket = rfq.durum === 'iptal' ? 'İptal edildi' : rfq.durum === 'taslak' ? 'Taslak' : rfq.durum === 'beklemede' ? 'Beklemede' : null;
   const bilgi = etiket === null ? [] : [...Array<null>(serit.sira).fill(null), etiket];
-  const kararOnce = rfq.durum === 'karar-bekliyor' || (rfq.durum === 'beklemede' && rfq.oncekiDurum === 'karar-bekliyor');
   return (
     <section className="tc-sp tc-sp-rfq-sayfa">
       <SayfaBasligi
         baslik={`${rfq.no}: ${rfq.konu}`}
-        alt={`${rfq.firmaAd ?? `Firma ${rfq.firmaId}`} · Açılış ${zamanMetni(rfq.olusturma)}${rfq.olusturan === null ? '' : ` · ${rfq.olusturan}`}`}
+        alt={`${rfq.firmaAd ?? `Firma ${rfq.firmaId}`}${rfq.musteriRfqNo === null ? '' : ` · Müşteri RFQ ${rfq.musteriRfqNo}`} · Açılış ${zamanMetni(rfq.olusturma)}${rfq.olusturan === null ? '' : ` · ${rfq.olusturan}`}`}
         ek={<Rozet ton={durum.ton}>{durum.etiket}</Rozet>}
         geriYol="/siparisler/rfq"
         geriMetni="RFQ listesine dön"
@@ -321,40 +330,59 @@ function Ayrinti({ rfq }: { rfq: RfqAyrintisi }) {
           {degerlendirir && <Dugme simge="play" onClick={() => pencereYaz('devam')}>Devam et</Dugme>}
         </div>
       )}
-      <Kart
-        baslik="RFQ bilgileri"
-        sag={(
-          <span className="tc-sp-islemler">
-            {yazar && rfq.durum === 'taslak' && <Dugme simge="edit" onClick={() => { void gezin(`/siparisler/rfq/${String(rfq.id)}/duzenle`); }}>Düzenle</Dugme>}
-            {yazar && rfq.durum === 'taslak' && <Dugme tur="birincil" simge="upload" onClick={() => pencereYaz('gonder')}>Değerlendirmeye gönder</Dugme>}
-            {teklifAcar && rfq.durum === 'go' && <Dugme tur="birincil" simge="file" onClick={() => pencereYaz('teklif')}>Teklif hazırla</Dugme>}
-            {bekletilir && <Dugme simge="pause" onClick={() => pencereYaz('beklet')}>Beklet</Dugme>}
-            {iptalEdilir && <Dugme simge="x" onClick={() => pencereYaz('iptal')}>İptal et</Dugme>}
-            <KlasorBaglantisi tur="rfq" id={rfq.id} />
-          </span>
+      {/* Her aşamada geçerli işlemler sekmenin üstünde: değerlendirici ön teknik sekmesinden de bekletir. */}
+      <div className="tc-sp-islemler tc-sp-rfq-genel">
+        {bekletilir && <Dugme simge="pause" onClick={() => pencereYaz('beklet')}>Beklet</Dugme>}
+        {iptalEdilir && <Dugme simge="x" onClick={() => pencereYaz('iptal')}>İptal et</Dugme>}
+        <KlasorBaglantisi tur="rfq" id={rfq.id} />
+      </div>
+      <Sekmeler etiket="RFQ aşamaları sekmeleri" sekmeler={RFQ_ASAMA_SEKMELERI} secili={sekme} sec={sekmeSec} />
+      <div className="tc-sp-yigin" role="tabpanel" aria-label={RFQ_ASAMA_SEKMELERI.find((s) => s.anahtar === sekme)?.baslik}>
+        {sekme === 'rfq' && (
+          <>
+            <Kart
+              baslik="RFQ bilgileri"
+              sag={(
+                <span className="tc-sp-islemler">
+                  {yazar && rfq.durum === 'taslak' && <Dugme simge="edit" onClick={() => { void gezin(`/siparisler/rfq/${String(rfq.id)}/duzenle`); }}>Düzenle</Dugme>}
+                  {yazar && rfq.durum === 'taslak' && <Dugme tur="birincil" simge="upload" onClick={() => pencereYaz('gonder')}>Değerlendirmeye gönder</Dugme>}
+                </span>
+              )}
+            >
+              <dl className="tc-sp-rfq-bilgi">
+                <div><dt>Müşteri</dt><dd>{rfq.firmaAd ?? `Firma ${rfq.firmaId}`}</dd></div>
+                <div><dt>Müşteri RFQ no</dt><dd>{rfq.musteriRfqNo ?? '—'}</dd></div>
+                <div><dt>İlgili kişi</dt><dd>{rfq.ilgiliKisi ?? '—'}</dd></div>
+                <div><dt>İstenen teslim</dt><dd>{tarihMetni(rfq.istenenTarih)}</dd></div>
+                <div><dt>Teklif son tarihi</dt><dd>{tarihMetni(rfq.sonTarih)}</dd></div>
+                <div><dt>Para birimi</dt><dd>{rfq.paraBirimi}</dd></div>
+              </dl>
+              {rfq.aciklama !== null && <p className="tc-sp-rfq-aciklama">{rfq.aciklama}</p>}
+            </Kart>
+            <Kart baslik="Kalemler">
+              <Tablo etiket="RFQ kalemleri" sutunlar={KALEM_SUTUNLARI} satirlar={rfq.kalemler} satirAnahtari={(k) => k.id} bosMesaj="Kalem yok." />
+            </Kart>
+            <RfqBelgeleriKarti rfq={rfq} />
+          </>
         )}
-      >
-        <dl className="tc-sp-rfq-bilgi">
-          <div><dt>Müşteri</dt><dd>{rfq.firmaAd ?? `Firma ${rfq.firmaId}`}</dd></div>
-          <div><dt>İlgili kişi</dt><dd>{rfq.ilgiliKisi ?? '—'}</dd></div>
-          <div><dt>İstenen teslim</dt><dd>{tarihMetni(rfq.istenenTarih)}</dd></div>
-          <div><dt>Teklif son tarihi</dt><dd>{tarihMetni(rfq.sonTarih)}</dd></div>
-          <div><dt>Para birimi</dt><dd>{rfq.paraBirimi}</dd></div>
-          <div><dt>Teklif</dt><dd>{rfq.teklifId === null ? '—' : <Link to={`/siparisler/teklifler/${String(rfq.teklifId)}`}>{rfq.teklifNo}</Link>}</dd></div>
-        </dl>
-        {rfq.aciklama !== null && <p className="tc-sp-rfq-aciklama">{rfq.aciklama}</p>}
-      </Kart>
-      {rfq.durum === 'taslak'
-        ? (
-          <Kart baslik="Kalemler">
-            <Tablo etiket="RFQ kalemleri" sutunlar={KALEM_SUTUNLARI} satirlar={rfq.kalemler} satirAnahtari={(k) => k.id} bosMesaj="Kalem yok." />
+        {sekme === 'on-teknik' && <DegerlendirmeKarti rfq={rfq} />}
+        {sekme === 'go-no-go' && <KararKarti rfq={rfq} />}
+        {sekme === 'teklif' && (
+          <Kart
+            baslik="Teklif"
+            sag={teklifAcar && rfq.durum === 'go' && <Dugme tur="birincil" simge="file" onClick={() => pencereYaz('teklif')}>Teklif hazırla</Dugme>}
+          >
+            {rfq.teklifId === null
+              ? <p className="tc-sp-ipucu">{rfq.durum === 'go' ? 'GO verildi; teklif bu RFQ\'dan hazırlanır.' : 'GO kararından sonra açılır.'}</p>
+              : (
+                <dl className="tc-sp-rfq-bilgi">
+                  <div><dt>Teklif</dt><dd><Link to={`/siparisler/teklifler/${String(rfq.teklifId)}`}>{rfq.teklifNo}</Link></dd></div>
+                  <div><dt>Belge izi</dt><dd>Teklifin her sürümünde hangi belge sürümüne dayandığı teklif sayfasındadır.</dd></div>
+                </dl>
+              )}
           </Kart>
-        )
-        : null}
-      <RfqBelgeleriKarti rfq={rfq} />
-      {kararOnce && <KararKarti rfq={rfq} />}
-      <DegerlendirmeKarti rfq={rfq} />
-      {!kararOnce && <KararKarti rfq={rfq} />}
+        )}
+      </div>
       {pencere === 'iptal' && <IptalPenceresi rfq={rfq} kapat={kapat} />}
       {pencere === 'beklet' && <BekletPenceresi rfq={rfq} kapat={kapat} />}
       {pencere === 'teklif' && <TeklifHazirlaPenceresi rfq={rfq} kapat={kapat} />}

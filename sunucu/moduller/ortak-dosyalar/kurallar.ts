@@ -200,7 +200,7 @@ export const KOK_DUZEYLERI: Readonly<Record<string, VerilenDuzey>> = {
 
 export interface FirmaBilgisi { id: number; kod: string | null; ad: string }
 export interface SiparisBilgisi { id: number; no: string; musteriSiparisNo: string | null; iptal: boolean }
-export interface RfqBilgisi { id: number; no: string; konu: string; iptal: boolean }
+export interface RfqBilgisi { id: number; no: string; musteriRfqNo: string | null; konu: string; iptal: boolean }
 export interface ProjeBilgisi { id: number; kod: string; ad: string }
 
 // Klasörü açılacak kaydın üst zinciri; adlar kaydın kendisinden gelir (kaynak modül olayla verir).
@@ -236,7 +236,9 @@ export const siparisKlasorAdi = (s: SiparisBilgisi): string =>
 // KK-4: proje klasörü "<kod> <ad>".
 export const projeKlasorAdi = (p: ProjeBilgisi): string => sistemAdi(`${p.kod} ${p.ad}`, p.kod.trim() || `P-${p.id}`);
 // 3829: RFQ klasörü "<RFQ no> · <konu>"; numara tekil olduğundan kardeş adı çakışmaz.
-export const rfqKlasorAdi = (r: RfqBilgisi): string => sistemAdi(r.konu.trim() ? `${r.no} · ${r.konu}` : r.no, `RFQ-${r.id}`);
+// Müşterinin RFQ numarası varsa kendi numaramızdan sonra gelir: dosyalar müşterinin numarasıyla da bulunur (3902).
+export const rfqKlasorAdi = (r: RfqBilgisi): string =>
+  sistemAdi([r.no, r.musteriRfqNo ?? '', r.konu].map((p) => p.trim()).filter((p) => p !== '').join(' · '), `RFQ-${r.id}`);
 
 // KK-5: yükleme adı önerisi "<no>_<alt klasör>_r1.<uzantı>". Önerinin öneki en yakın sipariş ya da proje klasörünün ilk sözcüğüdür
 // (sipariş no, proje kodu); alt klasör adı boşluksuz yazılır. Zorunlu değildir (Kurgu 6).

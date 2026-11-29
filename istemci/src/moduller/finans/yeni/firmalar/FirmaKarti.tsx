@@ -8,7 +8,7 @@ import { YOK } from '../bicim.ts';
 import { firmaEtiketi } from '../donustur.ts';
 import type { EkranOzellikleri } from '../sekmeler.ts';
 import { CariHesap } from './CariHesap.tsx';
-import { FIRMA_TUR_ADI, firmaTarafi, LOGO_DURUM_ADI, pasifOnKontrol } from './kurallar.ts';
+import { FIRMA_TUR_ADI, firmaTaraflari, LOGO_DURUM_ADI, pasifOnKontrol } from './kurallar.ts';
 
 // Firma kartı (prototipte VIEWS.firmad; tam kipte altında cari hesap). Kart musteri-tedarikci'den okunur; aktiflik geçişi
 // finansın ucundadır (FNS-60: açık kayıt varken pasife alınmaz). Kartın ana yeri Müşteriler ve Tedarikçiler'dir: burada
@@ -122,7 +122,9 @@ export function FirmaKarti({ id, finans, yetki, kayitGir, geri }: EkranOzellikle
         </div>
       </div>
       <p className="tc-fk-not">Açılış {tarih(f.olusturma)}{f.guncelleme ? ` · son değişiklik ${tarih(f.guncelleme)}` : ''}</p>
-      {finans && etiket && <CariHesap finans={finans} yetki={yetki} kayitGir={kayitGir} party={etiket} side={firmaTarafi(f.tur)} />}
+      {finans && etiket && firmaTaraflari(f.tur).map((side, _, hepsi) => (
+        <CariHesap key={side} finans={finans} yetki={yetki} kayitGir={kayitGir} party={etiket} side={side} ikili={hepsi.length > 1} />
+      ))}
     </div>
   );
 }

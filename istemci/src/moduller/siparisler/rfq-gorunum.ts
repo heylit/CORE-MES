@@ -34,6 +34,19 @@ export function rfqSeridi(durum: RfqDurumu, oncekiDurum: RfqDurumu | null = null
   return { sira: ASAMA_SIRASI[durum], durdu: null };
 }
 
+// 3902 madde 1 a: RFQ ayrıntısı aşama başına bir sekme. Açılışta RFQ'nun bulunduğu aşamanın sekmesi seçilir (şeritle aynı sıra).
+export type RfqAsamaSekmesi = 'rfq' | 'on-teknik' | 'go-no-go' | 'teklif';
+export const RFQ_ASAMA_SEKMELERI: readonly Sekme<RfqAsamaSekmesi>[] = [
+  { anahtar: 'rfq', baslik: 'RFQ', simge: 'file' },
+  { anahtar: 'on-teknik', baslik: 'Ön teknik', simge: 'wrench' },
+  { anahtar: 'go-no-go', baslik: 'GO/NO-GO', simge: 'flag' },
+  { anahtar: 'teklif', baslik: 'Teklif', simge: 'lira' },
+];
+const SIRADAKI_SEKME: readonly RfqAsamaSekmesi[] = ['rfq', 'on-teknik', 'go-no-go', 'teklif', 'teklif'];
+export const rfqAcilisSekmesi = (durum: RfqDurumu, oncekiDurum: RfqDurumu | null = null): RfqAsamaSekmesi =>
+  SIRADAKI_SEKME[rfqSeridi(durum, oncekiDurum).sira] ?? 'rfq';
+export const rfqAsamaSekmesiMi = (s: string | null): s is RfqAsamaSekmesi => RFQ_ASAMA_SEKMELERI.some((k) => k.anahtar === s);
+
 export const BASLIK_ETIKETLERI: Record<DegerlendirmeBasligi, { baslik: string; ipucu: string }> = {
   geometri: { baslik: 'Geometri ve tolerans', ipucu: 'En dar tolerans, yüzey, özel ölçü' },
   tezgah: { baslik: 'Tezgah ve kapasite', ipucu: 'Hangi istasyon, eksen; kaba termin' },
