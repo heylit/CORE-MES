@@ -1399,6 +1399,12 @@ export function hazirlikHali(bilgi: HazirlikBilgisi | undefined, muaf: boolean):
   return muaf ? 'muaf' : 'eksik';
 }
 // Uyaran madde (2146-1 a) eksik olsa da engel değildir.
+// UE-B13 (3870): uyaran madde eksikken iş emri başlar, başlatma cevabı uyarıyı taşır (terminal gösterir). Yalnız uyaran maddeler sayılır.
+export function hazirlikUyarisi(tumEksikler: readonly HazirlikMaddesi[]): string | null {
+  const eksikler = tumEksikler.filter((m) => hazirlikUyarirMi(m));
+  if (eksikler.length === 0) return null;
+  return `Hazırlık uyarısı: ${eksikler.map((m) => HAZIRLIK_ADI[m]).join(', ')} eksik. İş başladı; eksik maddeyi tamamla.`;
+}
 export function hazirlikEngeli(tumEksikler: readonly HazirlikMaddesi[]): string | null {
   const eksikler = tumEksikler.filter((m) => !hazirlikUyarirMi(m));
   if (eksikler.length === 0) return null;

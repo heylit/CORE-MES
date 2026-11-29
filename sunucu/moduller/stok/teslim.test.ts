@@ -1398,7 +1398,10 @@ describe('stok: malzeme · teslim (gerçek PostgreSQL)', () => {
     assert.equal((await istek('operator', 'POST', `/stok/teslimler/${t.govde.teslim.id}/teslim-al`, { surum: t.govde.teslim.surum, alinan: '10' })).durum, 200);
     const { uretimEmriId: e2 } = await ac(await makineKur(c.id));
     const b2 = await uretim('operator', (db, k) => emirBaslat(db, k, e2));
-    assert.deepEqual([b2.durum, b2.govde.uyari, (await istekler(e2)).length], [200, null, 0], 'girdi istasyondaysa uyarı ve istek yok');
+    // Sabitin rotası yürürlükte değil; yalnız hazırlık uyarısı (UE-B13) gelebilir, malzeme uyarısı gelmez.
+    const u2 = b2.govde.uyari;
+    assert.ok(u2 === null || /^Hazırlık uyarısı: [^.]+ eksik\. İş başladı; eksik maddeyi tamamla\.$/.test(u2), `girdi istasyondaysa malzeme uyarısı yok: ${String(u2)}`);
+    assert.deepEqual([b2.durum, (await istekler(e2)).length], [200, 0], 'girdi istasyondaysa istek yok');
   });
 
   test('3337-2 a: terminalden iş adımı refakat kartı okutularak başlar; kartsızı yalnız yetkili gerekçeyle başlatır, ikisi de iz bırakır', async () => {
