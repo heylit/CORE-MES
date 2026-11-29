@@ -8,6 +8,8 @@
 }
 .tc-alan-kutu::placeholder { color: var(--faint); }
 .tc-alan-kutu:disabled { opacity: .5; cursor: not-allowed; }
+/* Salt okunur alan düzenlenebilirden ayrılır: zemin yok, kesik kenar; yazı okunur kalır (disabled gibi soluklaşmaz). */
+.tc-alan-kutu[readonly] { background: transparent; border-style: dashed; cursor: default; }
 .tc-alan-cok { padding: var(--b-2) var(--b-3); resize: vertical; }
 .tc-alan-alt { font-size: var(--yazi-xs); color: var(--muted); }
 .tc-alan-hatali .tc-alan-kutu { border-color: var(--stop); }
