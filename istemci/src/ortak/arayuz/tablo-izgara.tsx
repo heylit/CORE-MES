@@ -268,12 +268,13 @@ export function baslikMenusuOgeleri(m: BaslikMenusuSecenekleri): MenuOgesi[] {
 }
 
 // Sütun yapışık paya sığar mı: menü açılmadan önce o anki genişliklerle ölçülür.
-function sabitSigmaz(oge: HTMLElement): { sol: boolean; sag: boolean } | undefined {
+// Sütunun kendisi sayılmaz: zaten sabit olan (ilk sütun gibi) öbür yana alınırken de aynı pay geçerlidir.
+export function sabitSigmaz(oge: HTMLElement): { sol: boolean; sag: boolean } | undefined {
   const th = oge.closest('th');
   const kap = oge.closest<HTMLElement>('.tc-tablo-kap');
-  if (!th || !kap || kap.clientWidth === 0 || /tc-tablo-sabit-(sol|sag)/.test(th.className)) return undefined;
+  if (!th || !kap || kap.clientWidth === 0) return undefined;
   const yapisik = [...(th.parentElement?.children ?? [])]
-    .filter((h) => /tc-tablo-sabit-(sol|sag)/.test(h.className) && !h.hasAttribute('data-serbest'))
+    .filter((h) => h !== th && /tc-tablo-sabit-(sol|sag)/.test(h.className) && !h.hasAttribute('data-serbest'))
     .reduce((t, h) => t + h.getBoundingClientRect().width, 0);
   const sigmaz = yapisik + th.getBoundingClientRect().width > kap.clientWidth * SABIT_PAYI;
   // Dar ekranda sağa sabit hücre satırla akar (tablo.css, 1023 px altı).

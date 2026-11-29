@@ -1,4 +1,4 @@
-import { useCallback, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useSyncExternalStore } from 'react';
 
 // Tablo görünümü (3748): satır aralığı bütün tablolar için tek tercihtir, gizlenen sütunlar tabloya göre saklanır.
 // Tercih tarayıcıdadır; sunucuya yazılmaz. Depolama kapalıysa bellekte kalır ve sayfa yenilenince düşer.
@@ -114,7 +114,10 @@ export function useTabloDuzeni(tablo: string | null): [TabloDuzeni, (duzen: Tabl
 
 // 3881: tabloya göre kayıtlı görünümler. Değer ekranındır (süzgeç, sıralama, düzen); burada yalnız ad ve JSON olarak saklanır.
 export interface KayitliGorunum { ad: string; deger: unknown }
-const gorunumAnahtari = (tablo: string): string => `tmi:tablo:gorunumler:${tablo}`;
+// 3927: kayıtlı görünüm arama metni ve süzgeç taşır; aynı tarayıcıyı paylaşan kişiler birbirininkini görmesin diye kullanıcıya
+// göre saklanır. Kullanıcısız eski anahtar (3881) kimin olduğu bilinmediğinden kimseye taşınmaz, silinir.
+const gorunumAnahtari = (kullanici: number, tablo: string): string => `tmi:kullanici:${String(kullanici)}:tablo:gorunumler:${tablo}`;
+const eskiGorunumAnahtari = (tablo: string): string => `tmi:tablo:gorunumler:${tablo}`;
 const gorunumListeleri = new Map<string, readonly KayitliGorunum[]>();
 const BOS_LISTE: readonly KayitliGorunum[] = [];
 
@@ -131,12 +134,16 @@ function gorunumCoz(deger: string | null): readonly KayitliGorunum[] {
   return liste;
 }
 
-export function useKayitliGorunumler(tablo: string): [readonly KayitliGorunum[], (liste: readonly KayitliGorunum[]) => void] {
-  const deger = useSyncExternalStore(abone, () => oku(gorunumAnahtari(tablo)));
+// Kullanıcı bilinmiyorsa (oturum yok) liste boştur ve saklanmaz.
+export function useKayitliGorunumler(
+  tablo: string, kullanici: number | null,
+): [readonly KayitliGorunum[], (liste: readonly KayitliGorunum[]) => void] {
+  const deger = useSyncExternalStore(abone, () => (kullanici === null ? null : oku(gorunumAnahtari(kullanici, tablo))));
   const liste = gorunumCoz(deger);
+  useEffect(() => { if (oku(eskiGorunumAnahtari(tablo)) !== null) yaz(eskiGorunumAnahtari(tablo), null); }, [tablo]);
   const degistir = useCallback((yeni: readonly KayitliGorunum[]) => {
-    yaz(gorunumAnahtari(tablo), yeni.length ? JSON.stringify(yeni) : null);
-  }, [tablo]);
+    if (kullanici !== null) yaz(gorunumAnahtari(kullanici, tablo), yeni.length ? JSON.stringify(yeni) : null);
+  }, [tablo, kullanici]);
   return [liste, degistir];
 }
 

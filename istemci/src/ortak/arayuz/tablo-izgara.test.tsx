@@ -1,11 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { useState } from 'react';
 import { BOS_DUZEN, duzenCoz, tabloTercihleriniSifirla } from '../veri/tablo-tercihi.ts';
 import type { Siralama } from '../veri/liste-durumu.ts';
 import { GorunumSekmeleri } from './GorunumSekmeleri.tsx';
 import { Tablo, type Sutun } from './Tablo.tsx';
-import { baslikMenusuOgeleri, duzenGenislik, EN_DAR, EN_GENIS, izgaraSirasi, sutunSuzgeciUygula, sutunTasi } from './tablo-izgara.tsx';
+import { baslikMenusuOgeleri, duzenGenislik, sabitSigmaz, EN_DAR, EN_GENIS, izgaraSirasi, sutunSuzgeciUygula, sutunTasi } from './tablo-izgara.tsx';
 
 const s = (anahtar: string, sabit?: 'sol' | 'sag') => ({ anahtar, sabit });
 const adlar = (l: readonly { anahtar: string }[]) => l.map((x) => x.anahtar);
@@ -47,6 +48,32 @@ describe('ızgara düzeni (saf)', () => {
     const l = baslikMenusuOgeleri({ ...m, sigmaz: { sol: false, sag: true } });
     expect(oge(l, 'sol')?.pasif).toBeFalsy();
     expect(oge(l, 'sag')).toMatchObject({ pasif: true, pasifNedeni: 'Bu genişlikte ekrana sığmıyor' });
+  });
+  it('sığma ölçüsü: pay kabın %60ı, sütunun kendisi sayılmaz; 1023 px altında sağ hep pasif', () => {
+    const kap = document.createElement('div');
+    kap.className = 'tc-tablo-kap';
+    kap.innerHTML = '<table><thead><tr><th class="tc-tablo-sabit-sol"><span></span></th><th><span></span></th></tr></thead></table>';
+    document.body.append(kap);
+    Object.defineProperty(kap, 'clientWidth', { value: 1000 });
+    const [ilk, dar] = [...kap.querySelectorAll('th')];
+    const en = (h: Element, w: number) => { vi.spyOn(h, 'getBoundingClientRect').mockReturnValue({ width: w } as DOMRect); };
+    en(ilk!, 400);
+    en(dar!, 100);
+    const ekran = (genis: boolean) => {
+      vi.stubGlobal('matchMedia', (q: string) => ({ matches: !genis && q === '(max-width: 1023px)' }) as MediaQueryList);
+    };
+    ekran(true);
+    expect(sabitSigmaz(dar!.querySelector('span')!)).toEqual({ sol: false, sag: false });
+    expect(sabitSigmaz(ilk!.querySelector('span')!), 'ilk sütun öbür yana').toEqual({ sol: false, sag: false });
+    ekran(false);
+    expect(sabitSigmaz(dar!.querySelector('span')!), 'sığan dar sütun, dar ekran').toEqual({ sol: false, sag: true });
+    ekran(true);
+    en(dar!, 400);
+    expect(sabitSigmaz(dar!.querySelector('span')!), '400 + 400 > 600').toEqual({ sol: true, sag: true });
+    en(ilk!, 700);
+    expect(sabitSigmaz(ilk!.querySelector('span')!), 'ilk sütun payı aşıyor').toEqual({ sol: true, sag: true });
+    vi.unstubAllGlobals();
+    kap.remove();
   });
   it('sütun süzgeci her dolu süzgeci uygular; Türkçe büyük-küçük harf eşleşir', () => {
     const satirlar = [{ ad: 'İnce Mil', tur: 'Mamul' }, { ad: 'ince boru', tur: 'Hammadde' }, { ad: 'Kalın blok', tur: 'Hammadde' }];
@@ -200,13 +227,18 @@ describe('Tablo ızgarası', () => {
 });
 
 describe('Kayıtlı görünümler', () => {
-  function Ekran({ uygula }: { uygula: (d: unknown) => void }) {
+  function Ekran({ uygula, kullanici = 7 }: { uygula: (d: unknown) => void; kullanici?: number | null }) {
+    const istemci = new QueryClient();
+    if (kullanici !== null) istemci.setQueryData(['oturum'], { id: kullanici, ad: 'ORNEK Kişi', islemler: [] });
     return (
-      <GorunumSekmeleri
-        etiket="Görünümler" tablo="deneme" hazir={[{ ad: 'Tümü', deger: { ara: '' } }]} simdiki={() => ({ ara: 'mil' })} uygula={uygula}
-      />
+      <QueryClientProvider client={istemci}>
+        <GorunumSekmeleri
+          etiket="Görünümler" tablo="deneme" hazir={[{ ad: 'Tümü', deger: { ara: '' } }]} simdiki={() => ({ ara: 'mil' })} uygula={uygula}
+        />
+      </QueryClientProvider>
     );
   }
+  const ANAHTAR = 'tmi:kullanici:7:tablo:gorunumler:deneme';
   it('hazır görünüm uygulanır ve seçili görünür', () => {
     const uygula = vi.fn();
     render(<Ekran uygula={uygula} />);
@@ -221,7 +253,7 @@ describe('Kayıtlı görünümler', () => {
     fireEvent.change(screen.getByRole('textbox', { name: 'Görünüm adı' }), { target: { value: ad } });
     fireEvent.click(screen.getByRole('button', { name: 'Kaydet' }));
   };
-  const kayitliAdlar = () => (JSON.parse(localStorage.getItem('tmi:tablo:gorunumler:deneme') ?? '[]') as { ad: string }[]).map((g) => g.ad);
+  const kayitliAdlar = () => (JSON.parse(localStorage.getItem(ANAHTAR) ?? '[]') as { ad: string }[]).map((g) => g.ad);
   it('aynı adla saklamak eskisinin yerine geçer; en çok 12 görünüm kalır, en eskisi gider', () => {
     render(<Ekran uygula={vi.fn()} />);
     kaydet('A');
@@ -233,6 +265,22 @@ describe('Kayıtlı görünümler', () => {
     expect(adlar[0]).toBe('G1');
     expect(adlar).not.toContain('A');
   });
+  it('görünümler kullanıcıya göredir: başka kullanıcı görmez; oturumsuz kaydetme yok; kullanıcısız eski kayıt silinir', () => {
+    localStorage.setItem('tmi:tablo:gorunumler:deneme', JSON.stringify([{ ad: 'Eski', deger: { ara: 'x' } }]));
+    const { unmount } = render(<Ekran uygula={vi.fn()} />);
+    expect(screen.queryByRole('button', { name: 'Eski' })).toBeNull();
+    expect(localStorage.getItem('tmi:tablo:gorunumler:deneme')).toBeNull();
+    kaydet('Benim');
+    expect(screen.getByRole('button', { name: 'Benim' })).toBeTruthy();
+    unmount();
+    const ikinci = render(<Ekran uygula={vi.fn()} kullanici={8} />);
+    expect(screen.queryByRole('button', { name: 'Benim' })).toBeNull();
+    ikinci.unmount();
+    render(<Ekran uygula={vi.fn()} kullanici={null} />);
+    expect(screen.queryByRole('button', { name: 'Benim' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Görünümü kaydet' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Tümü' })).toBeTruthy();
+  });
   it('o anki görünüm adıyla saklanır, seçilince uygulanır, silinir; hazır adla saklanmaz', () => {
     const uygula = vi.fn();
     render(<Ekran uygula={uygula} />);
@@ -242,13 +290,13 @@ describe('Kayıtlı görünümler', () => {
     expect((screen.getByRole('button', { name: 'Kaydet' }) as HTMLButtonElement).disabled).toBe(true);
     fireEvent.change(ad, { target: { value: 'Miller' } });
     fireEvent.click(screen.getByRole('button', { name: 'Kaydet' }));
-    expect(JSON.parse(localStorage.getItem('tmi:tablo:gorunumler:deneme') ?? '[]')).toEqual([{ ad: 'Miller', deger: { ara: 'mil' } }]);
+    expect(JSON.parse(localStorage.getItem(ANAHTAR) ?? '[]')).toEqual([{ ad: 'Miller', deger: { ara: 'mil' } }]);
     expect(screen.getByRole('button', { name: 'Miller' }).getAttribute('aria-pressed')).toBe('true');
     fireEvent.click(screen.getByRole('button', { name: 'Tümü' }));
     fireEvent.click(screen.getByRole('button', { name: 'Miller' }));
     expect(uygula).toHaveBeenLastCalledWith({ ara: 'mil' });
     fireEvent.click(screen.getByRole('button', { name: 'Görünümü sil: Miller' }));
     expect(screen.queryByRole('button', { name: 'Miller' })).toBeNull();
-    expect(localStorage.getItem('tmi:tablo:gorunumler:deneme')).toBeNull();
+    expect(localStorage.getItem(ANAHTAR)).toBeNull();
   });
 });

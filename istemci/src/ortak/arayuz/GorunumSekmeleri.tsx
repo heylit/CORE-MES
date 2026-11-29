@@ -1,4 +1,7 @@
-import { useState, type FormEvent } from 'react';
+import { useContext, useState, type FormEvent } from 'react';
+import { QueryClientContext } from '@tanstack/react-query';
+import type { Kullanici } from '#paylasilan/kullanici.ts';
+import { anahtarlar } from '../veri/anahtarlar.ts';
 import { useKayitliGorunumler, type KayitliGorunum } from '../veri/tablo-tercihi.ts';
 import { Dugme } from './Dugme.tsx';
 import { Simge } from './Simge.tsx';
@@ -6,7 +9,8 @@ import './gorunum-sekmeleri.css';
 
 // 3881: listenin üstünde kayıtlı görünümler. Hazır görünümleri ekran verir; kullanıcı o anki görünümü (süzgeç, sıralama,
 // sütun düzeni; ne saklanacağını ekran `simdiki` ile söyler) adıyla saklar, seçince ekran `uygula` ile geri kurar.
-// Kayıtlar bu tarayıcıdadır (tablo tercihleri gibi); aynı adla saklamak eskisinin yerine geçer.
+// Kayıtlar bu tarayıcıda, oturumdaki kullanıcıya göredir (3927); aynı adla saklamak eskisinin yerine geçer. Oturum bilinmiyorsa
+// yalnız hazır görünümler çıkar, kaydetme yoktur.
 export const GORUNUM_SINIRI = 12;
 
 interface Ozellikler {
@@ -18,7 +22,9 @@ interface Ozellikler {
 }
 
 export function GorunumSekmeleri({ etiket, tablo, hazir, simdiki, uygula }: Ozellikler) {
-  const [kayitli, kayitliYaz] = useKayitliGorunumler(tablo);
+  const oturum = useContext(QueryClientContext)?.getQueryData<Kullanici | null>(anahtarlar.oturum);
+  const kullaniciNo = oturum?.id ?? null;
+  const [kayitli, kayitliYaz] = useKayitliGorunumler(tablo, kullaniciNo);
   // İlk hazır görünüm (Tümü) açılışta seçilidir: ekran süzgeçsiz açılır.
   const [secili, seciliYaz] = useState<string | null>(hazir[0]?.ad ?? null);
   const [yeniAd, yeniAdYaz] = useState<string | null>(null);
@@ -52,7 +58,7 @@ export function GorunumSekmeleri({ etiket, tablo, hazir, simdiki, uygula }: Ozel
             </button>
           </span>
         ))}
-        {yeniAd === null && (
+        {yeniAd === null && kullaniciNo !== null && (
           <button type="button" className="tc-gorunum tc-gorunum-ekle" onClick={() => { yeniAdYaz(''); }}>
             <Simge ad="plus" boyut="k" /> Görünümü kaydet
           </button>
