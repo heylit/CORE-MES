@@ -8,6 +8,16 @@ import { OKUYAN, json, sunucuKur, yeniEkranAc } from '../test-ortak.tsx';
 const STOKCU: Kullanici = { ...OKUYAN, id: 21, islemler: [...OKUYAN.islemler, 'sayfa.stok'] };
 const HEPSI: Kullanici = { ...OKUYAN, id: 22, islemler: [...OKUYAN.islemler, 'sayfa.stok', 'sayfa.recete-rota', 'sayfa.degisiklik-yonetimi'] };
 
+const SATISCI: Kullanici = { ...OKUYAN, id: 23, islemler: [...OKUYAN.islemler, 'siparisler.oku'] };
+const liste = (satirlar: unknown[], toplam = satirlar.length) => ({ satirlar, toplam, sayfa: 1, sayfaBoyu: 20 });
+const SIPARIS = {
+  id: 7, no: 'ORN-SS-0007', durum: 'onayli', firmaId: 3, firmaAd: 'ORN Müşteri A', firmaKodu: null, musteriSiparisNo: null, siparisTarihi: '2026-11-20', termin: '2026-12-15',
+  paraBirimi: 'TRY', kdvOrani: '20.00', odemeKosulu: null, aciklama: null, araToplam: null, kdvTutari: null, genelToplam: null,
+};
+const TEKLIF = {
+  id: 4, no: 'ORN-TK-0004', durum: 'verildi', firmaId: 3, firmaAd: 'ORN Müşteri A', firmaKodu: null, baslik: 'ORN flanş talebi', paraBirimi: 'TRY',
+  istenenTarih: null, olusturma: '2026-11-18T09:00:00.000Z',
+};
 const STOK = {
   satir: { malzemeId: 1, ad: 'Örnek çubuk', stokKodu: 'HM-MET-C45-0001', tur: 'hammadde', birim: 'kg', toplam: '12.5', serbest: '10', statude: '2.5', rezerve: '0', kritikSeviye: null, durum: 'yeterli', konumSayisi: 1, raflar: null },
   bakiyeler: [], statuKirilimi: [], tanimliStatuler: [], rezerveler: [], bekleyenler: [],
@@ -36,6 +46,41 @@ describe('3839 malzeme sayfası: sekmeler ve yetki', () => {
     fireEvent.click(screen.getByRole('tab', { name: 'Stok' }));
     expect(await screen.findByText('12,5 kg')).toBeTruthy();
     expect(screen.getByTestId('arama').textContent).toBe('?sekme=stok');
+  });
+
+  // 3854: Satış sekmesi siparisler ucunu kendi malzeme süzgeciyle okur; fiyatı görmeyene tutar boş çizgidir, sıfır yazılmaz.
+  test('sipariş okuyan Satış sekmesini görür; sekme seçilince teklif ve sipariş kart no ile süzülerek okunur', async () => {
+    const istekler = sunucuKur(SATISCI, {
+      'GET /siparisler': () => json(200, liste([SIPARIS], 45)),
+      'GET /siparisler/teklifler': () => json(200, liste([TEKLIF])),
+    });
+    yeniEkranAc('/malzemeler/kart/mornek1');
+    await sayfa();
+    expect(sekmeAdlari()).toEqual(['Kart', 'Satış']);
+    expect(istekler.some((i) => i.yol.startsWith('/siparisler'))).toBe(false);
+    fireEvent.click(screen.getByRole('tab', { name: 'Satış' }));
+    const siparisler = within(await screen.findByRole('table', { name: 'Satış siparişleri' }));
+    expect(siparisler.getByText('ORN-SS-0007')).toBeTruthy();
+    expect(siparisler.getByText('Onaylı')).toBeTruthy();
+    expect(siparisler.getByText('—')).toBeTruthy();
+    expect(screen.getByText('Son 1 kayıt; toplam 45.')).toBeTruthy();
+    const teklifler = within(await screen.findByRole('table', { name: 'Teklifler' }));
+    expect(teklifler.getByText('ORN-TK-0004')).toBeTruthy();
+    expect(teklifler.getByText('Müşteride')).toBeTruthy();
+    expect(istekler.map((i) => i.yol).filter((y) => y.startsWith('/siparisler')).sort()).toEqual([
+      '/siparisler/teklifler?malzemeNo=1&sayfaBoyu=20', '/siparisler?malzemeNo=1&sayfaBoyu=20',
+    ]);
+    expect(screen.getByTestId('arama').textContent).toBe('?sekme=satis');
+  });
+
+  test('Satış sekmesinde kayıt yoksa boş mesaj, uç hata verirse yeniden dene çıkar', async () => {
+    sunucuKur(SATISCI, {
+      'GET /siparisler': () => json(200, liste([])),
+      'GET /siparisler/teklifler': () => json(403, { kod: 'YETKI_YOK', mesaj: 'Bu işlem için yetkiniz yok.' }),
+    });
+    yeniEkranAc('/malzemeler/kart/mornek1?sekme=satis');
+    expect(await screen.findByText('Bu malzemenin satış siparişi yok.')).toBeTruthy();
+    expect(await screen.findByText('Bu işlem için yetkiniz yok.')).toBeTruthy();
   });
 
   test('Kart sekmesine dönünce adreste sekme kalmaz', async () => {

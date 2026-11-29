@@ -50,7 +50,7 @@ async function cevir(db: Db, satirlar: TeklifBaslikSatiri[]): Promise<Teklif[]> 
 }
 
 export async function teklifListesi(db: Db, sorgu: TeklifListesiSuzgeci): Promise<SayfaliListe<Teklif>> {
-  const suzgec = { kalip: aramaKalibi(sorgu.ara), durum: sorgu.durum ?? null, firmaId: sorgu.firmaId ?? null, arsiv: sorgu.arsiv === 'evet' };
+  const suzgec = { kalip: aramaKalibi(sorgu.ara), durum: sorgu.durum ?? null, firmaId: sorgu.firmaId ?? null, arsiv: sorgu.arsiv === 'evet', malzemeNo: sorgu.malzemeNo ?? null };
   return sayfaliListe(sorgu, {
     say: () => sorgular.teklifSay(db, suzgec),
     satirlar: async (dilim) => cevir(db, await sorgular.teklifSatirlari(db, suzgec, sorgu, dilim)),

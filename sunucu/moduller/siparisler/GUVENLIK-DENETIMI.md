@@ -4,6 +4,7 @@
 |---|---|---|---|---|
 | `GET /siparisler` | `siparisler.oku` | sayfalı, sıralama eşlemeden, arama joker kaçırılır | `yetki`, `numara ... liste` | `yetki` (operatör 403, girişsiz 401) |
 | `GET /siparisler/:id` | `siparisler.oku` | yoksa 404 | `yetki` | `yetki` |
+| `GET /siparisler?malzemeNo=`, `GET /siparisler/teklifler?malzemeNo=` (3854) | `siparisler.oku` | aynı uç, isteğe bağlı kart süzgeci; yalnız okumayı daraltır, fiyat gizleme aynı | `malzeme-suzgeci.test.ts` | geçersiz numara 400 (`malzeme-suzgeci.test.ts`), yetki uçla aynı |
 | `POST /siparisler/ekle` | `siparisler.yaz` | tekrar korumalı; SIP-01, 02, 07, 08, 09; açan ve zaman sunucudan | `SIP-01`, `SIP-02`, `tutarlar` | `yetki` (kayıt sayısı değişmez), `SIP-01`, `SIP-02`, `SIP-07`, `SIP-08` |
 | `POST /siparisler/:id/guncelle` | `siparisler.yaz` | satır kilidi, SIP-03, sürüm; güncelleyen ve zaman sunucudan | `SIP-03 ve sürüm` | `SIP-03 ve sürüm` (409, 422) |
 | `POST /siparisler/:id/onayla` | `siparisler.onayla` | SIP-04, sürüm; onaylayan ve zaman sunucudan | `SIP-03 ve sürüm` | `yetki`, `SIP-04` |
