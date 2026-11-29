@@ -18,6 +18,7 @@
 | `POST .../:id/kabul` | `siparisler.yaz` | TKL-05, sürüm var mı, sürüm | `TKL-05 ve TKL-06` | `TKL-05 ve TKL-06` (422, 400), `TKL-03 ve TKL-04` (409) |
 | `POST .../:id/satirlar/:satirId/kart-bagla` | `siparisler.yaz` | TKL-06, SIP-02, sürüm | `TKL-05 ve TKL-06` | `TKL-05 ve TKL-06` (400, 422) |
 | `POST .../:id/siparise-donustur` | `siparisler.yaz` | tekrar korumalı; TKL-05, TKL-06, TKL-07 ve sipariş kuralları; sipariş taslak açılır | `TKL-05 ve TKL-06` | `TKL-05 ve TKL-06` (422) |
+| `POST /siparisler/rfq/:id/teklif-hazirla` (3829 dilim 4a) | `siparisler.yaz` | RFQ satır kilidi, yalnız GO (SIP-RFQ-9), sürüm; teklif bugünkü teklif açma kurallarıyla (firma, kart, birim, numara) aynı transaction'da açılır ve bağlanır; fiyat yazılmaz | `rfq-teklif.test.ts` `SIP-RFQ-9` | `SIP-RFQ-9 yetki` (CAM, kalite 403), ikinci çağrı 422, eski sürüm 409, GO olmayan 422 |
 
 | Genel arama kaynağı (`disari.ts` `kayitAramaKaynaklari`, çekirdek `GET /arama`) | `siparisler.oku` (çekirdek denetler) | yalnız okuma; desen kaçırılmış, parametreli SQL; fiyat alanı yok | `arama.test.ts` `sipariş no ...` | `arama.test.ts` `tek kaynak: ...` (yetki listeyle aynı), `% ve _ ...` |
 

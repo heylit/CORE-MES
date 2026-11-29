@@ -42,7 +42,7 @@ async function cevir(db: Db, satirlar: TeklifBaslikSatiri[]): Promise<Teklif[]> 
     id: s.id, no: s.no, durum: s.durum, firmaId: s.firma_id, firmaAd: adlar.get(s.firma_id) ?? null, firmaKodu: s.firma_kodu, baslik: s.baslik,
     paraBirimi: s.para_birimi, istenenTarih: s.istenen_tarih, aciklama: s.aciklama, not: s.not_metni, kabulSurumu: s.kabul_surumu,
     siparisId: s.siparis_id, sonSurumNo: s.son_surum_no, olusturma: s.olusturma, guncelleme: s.guncelleme, surum: s.surum,
-    olusturanId: s.olusturan_id,
+    olusturanId: s.olusturan_id, rfqId: s.rfq_id, rfqNo: s.rfq_no,
     arsiv: s.arsiv_an === null || s.arsiv_nedeni === null ? null : {
       an: s.arsiv_an, kisi: s.arsivleyen_id === null ? null : (arsivleyenler.get(s.arsivleyen_id) ?? null), neden: s.arsiv_nedeni, not: s.arsiv_notu,
     },
@@ -402,9 +402,11 @@ export async function teklifSil(
   if (silme !== null) throw gecersiz(silme);
   const baslik = await sorgular.teklifGetir(db, id);
   const silinecek = await sorgular.teklifSilinecekleri(db, id);
+  // 3829 dilim 4a: RFQ'dan hazırlanmış teklif silinirse RFQ GO'ya döner; teklif yeniden hazırlanabilir.
+  const rfq = await sorgular.rfqTeklifSilinince(db, id, kullanici.id);
   if (!(await sorgular.teklifSil(db, id))) throw bulunamadi(TEKLIF_YOK);
   denetimEki([{
-    islem: 'teklif-sil', teklif: id, no: mevcut.no, firma: mevcut.firma_id, baslik: baslik?.baslik ?? null, kalem: silinecek.kalem, taslak: silinecek.taslak,
+    islem: 'teklif-sil', teklif: id, no: mevcut.no, firma: mevcut.firma_id, baslik: baslik?.baslik ?? null, kalem: silinecek.kalem, taslak: silinecek.taslak, rfq,
   }]);
   return { id, no: mevcut.no };
 }

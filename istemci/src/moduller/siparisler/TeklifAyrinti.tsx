@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import type { PlanTaslaklariCevabi, SiparisDonusumCevabi, TeklifArsivNedeni, TeklifAyrintiCevabi, TeklifDurumu, TeklifSilmeCevabi } from '#paylasilan/sozlesme/siparisler.ts';
-import { LogoBagi, CokSatir, Dugme, DurumKutusu, Girdi, Kart, KilitliSutunNotu, OnayPenceresi, Pencere, Rozet, Secim, Tablo, YETKI_ADI, useBildirim, type Sutun, LogoRozeti, useLogoRozetleri } from '../../ortak/arayuz/index.ts';
+import { GitBaglantisi, LogoBagi, CokSatir, Dugme, DurumKutusu, Girdi, Kart, KilitliSutunNotu, OnayPenceresi, Pencere, Rozet, Secim, Tablo, YETKI_ADI, useBildirim, type Sutun, LogoRozeti, useLogoRozetleri } from '../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { useOturum } from '../../ortak/veri/oturum.ts';
 import { anahtarlar } from './anahtarlar.ts';
@@ -216,6 +216,9 @@ export function TeklifAyrinti() {
         islemler={islemler || undefined}
       />
 
+      {t.rfqId !== null && (
+        <p className="tc-sp-ipucu tc-sp-rfq-bagi">Dayandığı RFQ: <GitBaglantisi to={`/siparisler/rfq/${String(t.rfqId)}`}>{t.rfqNo ?? `RFQ ${String(t.rfqId)}`}</GitBaglantisi></p>
+      )}
       {t.arsiv !== null && (
         <p className="tc-sp-bildirim" role="status">
           <strong>Teklif arşivde</strong>
@@ -383,6 +386,7 @@ export function TeklifAyrinti() {
           <p className="tc-sp-hata">Bu işlem geri alınamaz.</p>
           <p className="tc-sp-ipucu">{`Bu teklife hiç fiyat verilmedi; müşteriye ve Logo'ya gitmedi. Kimin, ne zaman sildiği denetim kaydında kalır. ${t.no} numarası yeniden kullanılmaz.`}</p>
           <p className="tc-sp-ipucu">Müşteri reddettiyse silmeyin, "Reddet" kullanın; silme yanlış ya da gereksiz açılan teklif içindir.</p>
+          {t.rfqNo !== null && <p className="tc-sp-ipucu">{`${t.rfqNo} GO aşamasına döner; teklif yeniden hazırlanabilir.`}</p>}
           {hata !== null && <p className="tc-sp-hata" role="alert">{hata}</p>}
         </div>
       </OnayPenceresi>

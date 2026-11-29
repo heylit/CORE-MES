@@ -6,6 +6,7 @@ import { oturumDosyasi } from './yollar.ts';
 
 // 3829 dilim 2a: Satış RFQ listesi, yeni RFQ formu ve kaydı 360, 768 ve 1280 genişlikte taşmadan çizilir.
 // Dilim 3: değerlendirme ve karar pencereleri taşmaz; değerlendirici (kalite) karar veremez, RFQ yetkisi olmayan (operatör) RFQ'yu göremez.
+// Dilim 4a: GO'dan "Teklif hazırla" penceresi taşmaz, teklif sayfasına geçer ve teklif dayandığı RFQ'yu gösterir.
 test.use({ hesap: 'ornek.yonetici' });
 
 const BASLIKLAR = ['geometri', 'tezgah', 'malzeme', 'fason', 'kalite', 'takim'] as const;
@@ -18,8 +19,8 @@ async function yaz<T>(istek: APIRequestContext, yol: string, govde: unknown): Pr
 
 interface Rfq { id: number; no: string; surum: number; kalemler: { id: number }[] }
 
-// Yöneticinin oturumuyla RFQ açar ve değerlendirmeye gönderir; istenirse değerlendirmeyi yazıp karara gönderir.
-async function rfqHazirla(asama: 'degerlendirmede' | 'karar-bekliyor'): Promise<Rfq | null> {
+// Yöneticinin oturumuyla RFQ açar ve değerlendirmeye gönderir; istenirse değerlendirmeyi yazıp karara gönderir ya da GO verir.
+async function rfqHazirla(asama: 'degerlendirmede' | 'karar-bekliyor' | 'go'): Promise<Rfq | null> {
   const istek = await request.newContext({ baseURL: ADRES, storageState: oturumDosyasi('ornek.yonetici') });
   try {
     const firma = (await (await istek.get(`${ADRES}/api/musteri-tedarikci/firmalar/secim`)).json() as { firmalar: { id: number; tur: string }[] })
@@ -30,12 +31,15 @@ async function rfqHazirla(asama: 'degerlendirmede' | 'karar-bekliyor'): Promise<
       kalemler: [{ tanim: 'Ekran testi kalemi A', miktar: '10' }, { tanim: 'Ekran testi kalemi B', miktar: '5' }],
     });
     r = await yaz<Rfq>(istek, `/siparisler/rfq/${String(r.id)}/degerlendirmeye-gonder`, { surum: r.surum });
-    if (asama === 'karar-bekliyor') {
+    if (asama !== 'degerlendirmede') {
+      const go = asama === 'go';
       r = await yaz<Rfq>(istek, `/siparisler/rfq/${String(r.id)}/degerlendirme-yaz`, {
-        basliklar: Object.fromEntries(BASLIKLAR.map((b) => [b, b === 'fason' ? { durum: 'engel', not: 'Ekran testi engel' } : { durum: 'uygun' }])),
-        kalemler: r.kalemler.map((k) => ({ id: k.id, yapilabilirlik: 'yapilabilir' })), oneri: 'no-go', surum: r.surum,
+        basliklar: Object.fromEntries(BASLIKLAR.map((b) => [b, b === 'fason' && !go ? { durum: 'engel', not: 'Ekran testi engel' } : { durum: 'uygun' }])),
+        kalemler: r.kalemler.map((k) => ({ id: k.id, yapilabilirlik: 'yapilabilir' })), oneri: go ? 'go' : 'no-go',
+        acikSorular: go ? 'Ekran testi: yüzey işareti hangi yüze?' : null, surum: r.surum,
       });
       r = await yaz<Rfq>(istek, `/siparisler/rfq/${String(r.id)}/degerlendirmeyi-bitir`, { surum: r.surum });
+      if (go) r = await yaz<Rfq>(istek, `/siparisler/rfq/${String(r.id)}/karar`, { karar: 'go', surum: r.surum });
     }
     return r;
   } finally {
@@ -121,6 +125,24 @@ test('Dilim 3: değerlendirme penceresi ve GO / NO-GO penceresi taşmadan çizil
   await expect(page.getByText('Kapasite yok')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Yeniden değerlendir' })).toBeVisible();
   expect((await tasmaOlc(page)).belge, 'NO-GO kaydı yatay taşma').toBeLessThanOrEqual(0);
+  expect(ag.hatalar).toEqual([]);
+});
+
+test('Dilim 4a: GO\'dan "Teklif hazırla" penceresi taşmaz; teklif sayfasına geçer, teklif dayandığı RFQ\'yu gösterir', async ({ page, ag, ac }) => {
+  const g = await rfqHazirla('go');
+  test.skip(g === null, 'örnek veride müşteri firması yok');
+  await ac(`/siparisler/rfq/${String(g?.id)}`);
+  await page.getByRole('button', { name: 'Teklif hazırla' }).click();
+  const pencere = page.getByRole('dialog');
+  await expect(pencere.getByText(/2 kalem gelir/)).toBeVisible();
+  expect((await tasmaOlc(page)).belge, 'teklif hazırla penceresi yatay taşma').toBeLessThanOrEqual(0);
+  await pencere.getByRole('button', { name: 'Teklifi aç' }).click();
+  await expect(page).toHaveURL(/\/siparisler\/teklifler\/\d+\/teklif-ver$/);
+  await expect(page.getByRole('link', { name: g?.no ?? '' })).toBeVisible();
+  expect((await tasmaOlc(page)).belge, 'RFQ\'dan açılan teklif yatay taşma').toBeLessThanOrEqual(0);
+  await ac(`/siparisler/rfq/${String(g?.id)}`);
+  await expect(page.getByText('Teklife döndü').first()).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Teklif hazırla' })).toHaveCount(0);
   expect(ag.hatalar).toEqual([]);
 });
 

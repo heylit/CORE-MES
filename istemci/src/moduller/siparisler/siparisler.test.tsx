@@ -48,7 +48,7 @@ const TEKLIF_SATIR = { id: 11, sira: 1, malzemeNo: null, malzemeKodu: null, malz
 const TEKLIF = {
   id: 21, no: 'TK-2026-0021', durum: 'verildi', firmaId: 7, firmaAd: 'Deneme Musteri A', firmaKodu: null, baslik: 'Deneme braket ihtiyacı', paraBirimi: 'TRY',
   istenenTarih: '2026-11-15', aciklama: 'Deneme açıklaması', not: null, kabulSurumu: null, siparisId: null, sonSurumNo: 1,
-  olusturma: '2026-10-01T09:00:00+03:00', guncelleme: null, surum: 4, olusturanId: 3, arsiv: null,
+  olusturma: '2026-10-01T09:00:00+03:00', guncelleme: null, surum: 4, olusturanId: 3, arsiv: null, rfqId: null, rfqNo: null,
 } satisfies Teklif;
 const SURUM_1 = {
   surumNo: 1, iskontoOrani: '10.00', teslimGun: 14, terminTarihi: null, odemeKosulu: '30 gün', gecerlilik: '2099-01-01', aciklama: 'Kaplama dahil',
@@ -1277,6 +1277,18 @@ describe('Teklifler', () => {
     expect(screen.getByText('Kaplama dahil')).toBeTruthy();
     expect(screen.getByText('Teklif müşteride')).toBeTruthy();
     expect(screen.getByRole('heading', { name: 'Sürüm geçmişi' })).toBeTruthy();
+  });
+
+  it('3829 dilim 4a: RFQ\'dan hazırlanan teklifte dayandığı RFQ bağlantısı görünür; RFQ\'suz teklifte görünmez', async () => {
+    const rfqli = { ...TEKLIF_VERILDI, rfqId: 41, rfqNo: 'RFQ-2026-041' } satisfies TeklifAyrintisi;
+    sunucuKur(FIYAT_OKUYUCU, (yontem, yol) => (yontem === 'GET' && yol === '/siparisler/teklifler/21' ? json(200, rfqli) : undefined));
+    ac('/siparisler/teklifler/21');
+    expect((await screen.findByRole('link', { name: 'RFQ-2026-041' })).getAttribute('href')).toBe('/siparisler/rfq/41');
+    cleanup();
+    sunucuKur(FIYAT_OKUYUCU);
+    ac('/siparisler/teklifler/21');
+    await screen.findAllByText('Deneme Mil 20mm');
+    expect(screen.queryByText(/Dayandığı RFQ/)).toBeNull();
   });
 
   it('3635: sürüm geçmişinde her satır listedeki bir önceki sürümle karşılaştırılır (numara atlasa da); ilk sürümde fark yoktur', async () => {

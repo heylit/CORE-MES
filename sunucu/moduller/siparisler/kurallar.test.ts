@@ -15,7 +15,7 @@ import {
 } from './kurallar.ts';
 import type { DenemeKalemi, DenemeSonucu } from './kurallar.ts';
 import {
-  RFQ_GECIS_KAYNAKLARI, RFQ_IPTAL_EDILEMEZ, RFQ_MUSTERI_DEGISMEZ, RFQ_YALNIZ_TASLAK, rfqDegerlendirmeEksikleri, rfqDuzenlemeReddi, rfqEngelVarMi, rfqGecisReddi,
+  RFQ_GECIS_KAYNAKLARI, RFQ_IPTAL_EDILEMEZ, RFQ_MUSTERI_DEGISMEZ, RFQ_YALNIZ_TASLAK, rfqDegerlendirmeEksikleri, rfqDuzenlemeReddi, rfqEngelVarMi, rfqGecisReddi, rfqTeklifAciklamasi, TEKLIF_ACIKLAMA_EN_COK,
   rfqIptalReddi, rfqKalemTekrari, rfqKararReddi, rfqMusteriReddi,
 } from './kurallar.ts';
 import type { RfqDegerlendirmeDurumu } from './kurallar.ts';
@@ -617,7 +617,7 @@ describe('3829 dilim 3: değerlendirme ve GO / NO-GO kuralları', () => {
   test('her geçiş yalnız kendi başlangıç durumlarında; öbür her durumda ret iletisi', () => {
     const beklenen = {
       gonder: ['taslak'], degerlendir: ['degerlendirmede'], bitir: ['degerlendirmede'], beklet: ['degerlendirmede', 'karar-bekliyor'],
-      devam: ['beklemede'], karar: ['karar-bekliyor'], yeniden: ['no-go'],
+      devam: ['beklemede'], karar: ['karar-bekliyor'], yeniden: ['no-go'], teklif: ['go'],
     };
     assert.deepEqual(RFQ_GECIS_KAYNAKLARI, beklenen);
     for (const [gecis, kaynaklar] of Object.entries(beklenen)) {
@@ -626,6 +626,20 @@ describe('3829 dilim 3: değerlendirme ve GO / NO-GO kuralları', () => {
         assert.equal(ret === null, kaynaklar.includes(d), `${gecis} ${d}`);
       }
     }
+  });
+
+  test('SIP-RFQ-9: teklif açıklaması RFQ açıklaması ve açık sorulardan; ikisi de boşsa null, 1000 karakteri aşan kesilir', () => {
+    assert.equal(rfqTeklifAciklamasi(null, null), null);
+    assert.equal(rfqTeklifAciklamasi('  ', ' '), null);
+    assert.equal(rfqTeklifAciklamasi('Deneme açıklama', null), 'Deneme açıklama');
+    assert.equal(rfqTeklifAciklamasi(null, 'Soru 1\nSoru 2'), 'Müşteriye açık sorular:\nSoru 1\nSoru 2');
+    assert.equal(rfqTeklifAciklamasi('A', 'B'), 'A\n\nMüşteriye açık sorular:\nB');
+    const uzun = rfqTeklifAciklamasi('x'.repeat(900), 'y'.repeat(2000));
+    assert.equal(uzun?.length, TEKLIF_ACIKLAMA_EN_COK);
+    assert.ok(uzun?.endsWith('…'));
+    assert.equal(rfqTeklifAciklamasi('x'.repeat(1000), null), 'x'.repeat(1000));
+    // Kesilen yerdeki boşluk atılır: veritabanı kısıtı baştaki ve sondaki boşluğu reddeder.
+    assert.ok(!/\s…$/.test(rfqTeklifAciklamasi('x'.repeat(998), 'y') ?? ''));
   });
 
   const tam: RfqDegerlendirmeDurumu = {

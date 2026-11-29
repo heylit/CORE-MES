@@ -318,12 +318,15 @@ export interface TeklifBaslikSatiri {
   arsivleyen_id: number | null;
   arsiv_nedeni: TeklifArsivNedeni | null;
   arsiv_notu: string | null;
+  rfq_id: number | null;
+  rfq_no: string | null;
 }
 
 const TEKLIF_SECIMI = `SELECT t.id, t.no, t.durum, t.firma_id, t.firma_kodu, t.baslik, t.para_birimi, t.istenen_tarih, t.aciklama, t.not_metni, t.kabul_surumu,
                               t.siparis_id, (SELECT max(v.surum_no) FROM siparisler_teklif_surumu v WHERE v.teklif_id = t.id)::int AS son_surum_no,
                               ${zamanMetni('t.olusturma')} AS olusturma, ${zamanMetni('t.guncelleme')} AS guncelleme, t.surum,
-                              t.olusturan_id, ${zamanMetni('t.arsiv_an')} AS arsiv_an, t.arsivleyen_id, t.arsiv_nedeni, t.arsiv_notu
+                              t.olusturan_id, ${zamanMetni('t.arsiv_an')} AS arsiv_an, t.arsivleyen_id, t.arsiv_nedeni, t.arsiv_notu,
+                              t.rfq_id, (SELECT r.no FROM siparisler_rfq r WHERE r.id = t.rfq_id) AS rfq_no
                          FROM siparisler_teklif t`;
 
 export type TeklifSiralamasi = 'no' | 'olusturma';
@@ -1354,6 +1357,22 @@ export function rfqDurumYaz(
       WHERE id = $1 AND surum = $4 AND durum = ANY($5::text[]) RETURNING id`,
     [id, g.yeni, g.kisiId, g.surum, g.beklenen],
   );
+}
+
+// 3829 dilim 4a: teklif GO'dan açılınca RFQ'ya bağlanır; bağlı teklifte ikinci bağ yazılmaz (siparisler_teklif_rfq_tek arka kilittir).
+export async function teklifRfqBagla(db: Db, teklifId: number, rfqId: number): Promise<boolean> {
+  return (await db.tek('UPDATE siparisler_teklif SET rfq_id = $2 WHERE id = $1 AND rfq_id IS NULL RETURNING id', [teklifId, rfqId])) !== null;
+}
+
+// Sürümsüz teklif silinince ona dönmüş RFQ GO'ya geri döner (yeniden teklif hazırlanabilir); teklif silinmeden önce çağrılır.
+export async function rfqTeklifSilinince(db: Db, teklifId: number, kisiId: number): Promise<number | null> {
+  const satir = await db.tek<{ id: number }>(
+    `UPDATE siparisler_rfq r SET durum = 'go', guncelleyen_id = $2, guncelleme = now(), surum = r.surum + 1
+       FROM siparisler_teklif t
+      WHERE t.id = $1 AND t.rfq_id = r.id AND r.durum = 'teklife-dondu' RETURNING r.id`,
+    [teklifId, kisiId],
+  );
+  return satir?.id ?? null;
 }
 
 export function rfqBeklet(db: Db, id: number, not: string, surum: number, kisiId: number): Promise<{ id: number } | null> {

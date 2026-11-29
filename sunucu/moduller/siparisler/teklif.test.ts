@@ -511,7 +511,7 @@ describe('siparisler teklif (gerçek PostgreSQL, gerçek giriş)', () => {
     const kayit = await o().sahip.tek<{ kisi_id: number; ek: unknown }>(
       "SELECT kisi_id, govde->'_ek' AS ek FROM denetim_kaydi WHERE yol = '/siparisler/teklifler/:id/sil' AND parametre->>'id' = $1", [String(t.id)]);
     assert.equal(kayit?.kisi_id, acan.id);
-    assert.deepEqual(kayit?.ek, [{ islem: 'teklif-sil', teklif: t.id, no: t.no, firma: musteriId, baslik: 'Deneme talebi', kalem: 2, taslak: 0 }]);
+    assert.deepEqual(kayit?.ek, [{ islem: 'teklif-sil', teklif: t.id, no: t.no, firma: musteriId, baslik: 'Deneme talebi', kalem: 2, taslak: 0, rfq: null }]);
     assert.notEqual((await teklifAc()).no, t.no);
 
     // Onay yetkilisi başkasının taslağını siler; fiyatı verilmiş teklif silinmez, kaydı değişmez.

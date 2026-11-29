@@ -91,7 +91,7 @@ const SURUM = {
 };
 const TEKLIF = {
   id: 21, no: 'TK-2026-0021', durum: 'verildi', firmaId: 7, firmaAd: 'ORN Müşteri', firmaKodu: null, baslik: 'ORN konu', paraBirimi: 'TRY',
-  istenenTarih: null, aciklama: null, not: null, kabulSurumu: null, siparisId: null, siparisteSurumNo: null, sonSurumNo: 1, olusturma: '2026-10-01T09:00:00+03:00', guncelleme: null, surum: 4, olusturanId: 3, arsiv: null,
+  istenenTarih: null, aciklama: null, not: null, kabulSurumu: null, siparisId: null, siparisteSurumNo: null, sonSurumNo: 1, olusturma: '2026-10-01T09:00:00+03:00', guncelleme: null, surum: 4, olusturanId: 3, arsiv: null, rfqId: null, rfqNo: null,
   satirlar: [{ id: 11, sira: 1, malzemeNo: null, malzemeKodu: null, malzemeAdi: null, aciklamalar: [], tanim: 'ORN kalem', birim: 'adet', miktar: '2.000', yerlilikOrani: null }],
   surumler: [SURUM], kdvSecenekleri: { oranlar: ['20.00'], genel: '20.00' },
 } satisfies TeklifAyrintiCevabi;
