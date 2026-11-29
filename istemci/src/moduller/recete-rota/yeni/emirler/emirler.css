@@ -23,7 +23,8 @@
 .tc-rr3-seg-kisa { display: none; }
 @media (max-width: 767px) {
   .tc-rr3-seg { display: flex; width: 100%; }
-  .tc-rr3-seg button { flex: 1 1 auto; min-width: 0; padding: 0 var(--b-2); }
+  /* Büyük yazıda dört haneli sayı kesilmesin: sayı etiketin altına iner, çubuk tek satır kalır. */
+  .tc-rr3-seg button { flex: 1 1 auto; min-width: 0; padding: 0 var(--b-2); white-space: normal; text-align: center; line-height: 1.15; }
   .tc-rr3-seg-uzun:has(+ .tc-rr3-seg-kisa) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .tc-rr3-seg-kisa { display: inline; }
 }
