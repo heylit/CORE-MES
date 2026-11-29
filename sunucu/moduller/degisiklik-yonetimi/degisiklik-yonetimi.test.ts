@@ -15,6 +15,7 @@ import type {
   KararHedefi, SeriListeCevabi, SonUrunlerCevabi, TalepCevabi, TalepListeCevabi,
 } from '#paylasilan/sozlesme/degisiklik-yonetimi.ts';
 import type { RollerCevabi } from '#paylasilan/sozlesme/kisiler.ts';
+import { butunOlaylariVeEskiKademeleriAc } from '../bildirim/disari.ts';
 import { denetimYaz } from '../denetim/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
@@ -435,6 +436,45 @@ describe('degisiklik-yonetimi (gerçek PostgreSQL)', () => {
     await assert.rejects(vt().sorgu(`UPDATE degisiklik_yonetimi_ecn_teyidi SET okundu = now() WHERE emir_id = $1`, [y.id]), /okuma_butun/);
     await assert.rejects(vt().sorgu(`INSERT INTO degisiklik_yonetimi_ecn_teyidi (emir_id, bolum) VALUES ($1, 'uretim')`, [y.id]), /ecn_teyidi_tek/);
     await assert.rejects(vt().sorgu(`INSERT INTO degisiklik_yonetimi_ecn_teyidi (emir_id, bolum) VALUES ($1, 'muhasebe')`, [y.id]), /bolum_degeri/);
+  });
+
+  test('3856: yayın her ECN bölümüne görev bildirimi açar; bölüm uyguladım deyince ve ECO kapanınca kapanır', async () => {
+    await vt().tx((db) => butunOlaylariVeEskiKademeleriAc(db, null));
+    const kisiId = async (kullaniciAdi: string): Promise<number> =>
+      (await vt().tek<{ id: number }>('SELECT id FROM kisi WHERE kullanici_adi = $1', [kullaniciAdi]))?.id ?? 0;
+    const acik = async (emirId: number): Promise<{ tur: string; kisiId: number; baslik: string; yol: string | null }[]> =>
+      vt().sorgu<{ tur: string; kisiId: number; baslik: string; yol: string | null }>(
+        `SELECT tur, kisi_id AS "kisiId", baslik, yol FROM bildirim_kaydi
+          WHERE tur LIKE 'degisiklik-yonetimi.ecn-%' AND tekil_anahtar = tur || ':' || $1 AND yapildi IS NULL ORDER BY tur, kisi_id`, [String(emirId)]);
+    const kalite = tekIslemli.get('degisiklik-yonetimi.ecn-teyit-kalite') ?? '';
+    const takimhane = tekIslemli.get('degisiklik-yonetimi.ecn-teyit-takimhane') ?? '';
+    const [kaliteId, takimhaneId, uretimId] = [await kisiId('dy-ecn-teyit-kalite'), await kisiId('dy-ecn-teyit-takimhane'), await kisiId('dy-ecn-teyit-uretim')];
+    let x = await yayinaHazir(await emreKadar('P2'));
+    x = await tamam(onaylayan, 'POST', `${K}/emirler/${x.id}/yayinla`, { gecerlilik: { tur: 'tum' }, ecnBolumleri: ['takimhane', 'kalite'], surum: x.surum });
+    const ilk = await acik(x.id);
+    // Alıcı yalnız bölümün işlemini taşıyandır (yönetici de taşır); yayınlayan almaz; seçilmeyen bölüm (üretim) almaz.
+    assert.ok(ilk.some((b) => b.tur === 'degisiklik-yonetimi.ecn-kalite' && b.kisiId === kaliteId));
+    assert.ok(ilk.some((b) => b.tur === 'degisiklik-yonetimi.ecn-takimhane' && b.kisiId === takimhaneId));
+    assert.equal(ilk.some((b) => b.kisiId === uretimId), false, 'seçilmeyen bölüm almaz');
+    assert.equal(ilk.some((b) => b.tur === 'degisiklik-yonetimi.ecn-kalite' && b.kisiId === takimhaneId), false, 'başka bölümün işi düşmez');
+    assert.equal(ilk.some((b) => b.kisiId === onaylayanId), false, 'yayınlayan almaz');
+    const kb = ilk.find((b) => b.kisiId === kaliteId);
+    assert.deepEqual([kb?.baslik, kb?.yol], [`${x.ecn?.no ?? ''}: ${x.baslik}`, `/degisiklik-yonetimi/degisiklikler/emirler/${String(x.id)}?sekme=ecn`]);
+    // Okudum görevi kapatmaz; uyguladım yalnız o bölümünkini bütün alıcılarda kapatır.
+    x = await tamam(kalite, 'POST', `${K}/emirler/${x.id}/ecn-teyit`, { bolum: 'kalite', adim: 'okudum' });
+    assert.ok((await acik(x.id)).some((b) => b.kisiId === kaliteId));
+    x = await tamam(kalite, 'POST', `${K}/emirler/${x.id}/ecn-teyit`, { bolum: 'kalite', adim: 'uyguladim' });
+    const sonra = await acik(x.id);
+    assert.equal(sonra.some((b) => b.tur === 'degisiklik-yonetimi.ecn-kalite'), false);
+    assert.ok(sonra.some((b) => b.tur === 'degisiklik-yonetimi.ecn-takimhane' && b.kisiId === takimhaneId));
+    x = await tamam(takimhane, 'POST', `${K}/emirler/${x.id}/ecn-teyit`, { bolum: 'takimhane', adim: 'okudum' });
+    x = await tamam(takimhane, 'POST', `${K}/emirler/${x.id}/ecn-teyit`, { bolum: 'takimhane', adim: 'uyguladim' });
+    assert.deepEqual(await acik(x.id), []);
+    // Seçilmeyen yayında önerilen bölüm (rota: üretim) alır.
+    let y = await yayinaHazir(await emreKadar('P2'));
+    y = await tamam(onaylayan, 'POST', `${K}/emirler/${y.id}/yayinla`, { gecerlilik: { tur: 'tum' }, surum: y.surum });
+    assert.deepEqual([...new Set((await acik(y.id)).map((b) => b.tur))], ['degisiklik-yonetimi.ecn-uretim']);
+    assert.ok((await acik(y.id)).some((b) => b.kisiId === uretimId));
   });
 
   test('DY-27: karar hedefinin bölümü seçime her durumda eklenir; stok kararı Depo, sipariş satırı Satın alma getirir (3832)', async () => {
