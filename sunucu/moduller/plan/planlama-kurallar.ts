@@ -391,6 +391,10 @@ export function taslaktanCalismaya(deger: unknown, yerler: readonly TaslakYeri[]
   for (const y of yerler) {
     const r = ops[y.k];
     if (!r || r.done) { atlanan.push(y.anahtar); continue; }
+    // 3801: başlamış adımda aynı tezgâhta iki pay sayımı ikisine birden yazar (motor elleBolCoz da bölmeyi uygulamaz); yer ve bölme birlikte atlanır.
+    const gercek = (S as { gercek?: Record<string, { S?: unknown } | null> }).gercek?.[y.k];
+    const parcaTezgahlari = (y.parcalar ?? []).map((x) => calismaKimligi(x.kaynak));
+    if (gercek != null && gercek.S != null && parcaTezgahlari.length >= 2 && new Set(parcaTezgahlari).size < parcaTezgahlari.length) { atlanan.push(y.anahtar); continue; }
     const S0 = planSaati(eksen, y.baslangic);
     const C = planSaati(eksen, y.bitis);
     const kay = typeof r.S === 'number' && Number.isFinite(r.S) ? S0 - r.S : 0;

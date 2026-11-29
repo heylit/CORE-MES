@@ -121,6 +121,16 @@ describe('3801: aynı tezgâh iki pay', () => {
     expect(parcaDenetimi([P(20, 'B', 8, 20), P(10, 'A', 0)], 30).hata).toBeNull();
   });
 
+  it('üç paylı tekrar: sayımlı A, sayımlı B ve sayımsız B reddedilir (yalnız 1. ve 2. payı karşılaştıran kural yetmez)', () => {
+    expect(parcaDenetimi([P(10, 'A', 5, 10), P(10, 'B', 3, 10), P(10, 'B', 0)], 30).hata).toBe(ELLE_BOL_AYNI_TEZGAH);
+    expect(parcaDenetimi([P(10, 'A', 5, 10), P(10, 'B', 3, 10), P(10, 'C', 0)], 30).hata).toBeNull();
+  });
+
+  it('bitişik olmayan tekrar [B, A, B] da reddedilir', () => {
+    expect(parcaDenetimi([P(10, 'B', 8, 10), P(10, 'A', 0), P(10, 'B', 0)], 30).hata).toBe(ELLE_BOL_AYNI_TEZGAH);
+    expect(parcaDenetimi([P(10, 'B', 8, 10), P(10, 'A', 0), P(10, 'C', 0)], 30).hata).toBeNull();
+  });
+
   it('başlamamış adımda aynı tezgâhta iki pay serbest kalır', () => {
     expect(parcaDenetimi([{ adet: '15', tezgah: 'A' }, { adet: '15', tezgah: 'A' }], 30).hata).toBeNull();
   });

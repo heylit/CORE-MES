@@ -440,6 +440,9 @@ function elleBolCoz(l,ad0,adaylar,g,ad){
     for(let i=0;k!==0&&i<a.length*ad0;i++){const j=i%a.length;if(k>0){a[j]++;k--;}else if(a[j]>1){a[j]--;k++;}}}
   const paylar=l.map((x,i)=>({adet:a[i],m:x.m,sayilan:0,kalan:a[i],basladi:false,calisan:false}));
   if(!g||g.S==null)return {paylar};
+  /* 3801: sayım tezgâh anahtarıyla dağıtılır; aynı tezgâhta iki pay sayımı ikisine birden yazar ve plan eksik kurulur. Kaydı yazan yoldan bağımsız:
+     adım başlamadan kaydedilmiş ya da eski bölme de bölünmemiş yerleşir, neden cx.bolme'de görünür (metin sunucu taslak-kurallar.ts ELLE_BOL_AYNI_TEZGAH ile aynı). */
+  if(new Set(paylar.map(x=>x.m)).size<paylar.length)return red('ayni-tezgah','Başlamış adımda iki pay aynı tezgâhı seçemez (sayım iki paya yazılır, plan eksik kurulur); başka tezgâh seçin ya da payları birleştirin.');
   const j=paylar.findIndex(x=>x.m===g.m);
   if(j<0)return red('calisan',`Çalışan tezgâhın (${adi(g.m)}) payı yok`);
   if(j>0)paylar.unshift(...paylar.splice(j,1));

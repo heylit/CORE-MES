@@ -95,6 +95,21 @@ describe('planlama kuralları: çalışma planı ve canlı plan', () => {
     assert.deepEqual(r, { satirlar: [{ makineId: 5, gun: '2026-11-01', vardiyaId: 3, personelId: null }], yazilamaz: 2 });
   });
 
+  test('3801: başlamış adımda taslaktaki aynı tezgâhlı bölme çalışmaya yazılmaz (yer ve bölme atlanır); başlamamış adımda ya da farklı tezgâhta yazılır', () => {
+    const b = '2026-10-19';
+    const deger = {
+      D: { meta: { baslangic: b } }, gercek: { x: { m: '5', S: 3, n: 4 } },
+      plan: { dataVer: 3, ops: { x: { S: 10, C: 12, m: '5' }, y: { S: 20, C: 21, m: '5' }, w: { S: 30, C: 31, m: '5' } } },
+    };
+    const parca = (k: string, ...tz: number[]) => ({ k, anahtar: `E|${k}`, kaynak: { tur: 'makine' as const, id: 5 }, baslangic: planAni(b, 40), bitis: planAni(b, 41), kilitli: false, parcalar: tz.map((id) => ({ adet: 5, kaynak: { tur: 'makine' as const, id }, motorBolmesi: false })) });
+    const r = taslaktanCalismaya(deger, [parca('x', 5, 5), parca('y', 5, 5), parca('w', 5, 6)])!;
+    assert.deepEqual(r.atlanan, ['E|x']);
+    assert.equal(r.yazilan, 2);
+    const d = r.deger as { elleBol: Record<string, unknown>; plan: { ops: Record<string, Record<string, unknown>> } };
+    assert.deepEqual(Object.keys(d.elleBol).sort(), ['w', 'y'], 'x için bölme yazılmaz');
+    assert.equal(d.plan.ops.x!.S, 10, 'atlanan işin yeri de dokunulmaz');
+  });
+
   test('RR-507-3: taslağın yeri çalışmanın ekseninde yazılır, ayar başlangıcı ve ilk parti aynı kayar; kilit taslağınki; biten ve olmayan işlem atlanır', () => {
     const b = '2026-10-19';
     const deger = {

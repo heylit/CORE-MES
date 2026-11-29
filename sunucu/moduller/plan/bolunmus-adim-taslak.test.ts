@@ -106,6 +106,10 @@ describe('3801: başlamış adımda iki pay aynı tezgâhı seçemez', () => {
     assert.ok('deger' in elleBolUygula(calisma({ gercek: g }), bol([['T1', 10], ['T2', 10], ['T3', 10]]), k));
   });
 
+  test('B2 (Test2): bitişik olmayan tekrar [T1, T2, T1] da reddedilir', () => {
+    assert.equal(ileti(elleBolUygula(calisma({ gercek: yarim() }), bol([['T1', 10], ['T2', 10], ['T1', 10]]), k)), ELLE_BOL_AYNI_TEZGAH);
+  });
+
   test('ret iletisi anlaşılır ve tezgâh tekrarını anlatır', () => {
     assert.equal(ELLE_BOL_AYNI_TEZGAH, 'Başlamış adımda iki pay aynı tezgâhı seçemez (sayım iki paya yazılır, plan eksik kurulur); başka tezgâh seçin ya da payları birleştirin.', 'istemci ElleBol.tsx ile aynı metin');
     assert.match(ELLE_BOL_AYNI_TEZGAH, /aynı tezgâhı seçemez/);
