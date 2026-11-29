@@ -8,7 +8,7 @@ import type {
 } from '#paylasilan/sozlesme/ortak-dosyalar.ts';
 import { rollerVeBayraklari } from '../kisiler/disari.ts';
 import {
-  FIRMASIZ_PROJELER_ADI, KAYIT_ILETILERI, KOK_ADI, KOK_DUZEYLERI, SATIS_RFQ_ADI, SIPARISSIZ_PROJELER_ADI, adAnahtari, firmaKlasorAdi, projeKlasorAdi,
+  FIRMASIZ_PROJELER_ADI, KAYIT_ILETILERI, KOK_ADI, KOK_DUZEYLERI, RFQ_ANLASMA_ADI, RFQ_ANLASMA_DUZEYLERI, SATIS_RFQ_ADI, SIPARISSIZ_PROJELER_ADI, adAnahtari, firmaKlasorAdi, projeKlasorAdi,
   rfqKlasorAdi, sablonDenetle, siparisKlasorAdi, zincirKaynagi,
 } from './kurallar.ts';
 import type { FirmaBilgisi, KayitZinciri, SiparisBilgisi } from './kurallar.ts';
@@ -84,8 +84,24 @@ async function rfqKlasoru(db: Db, kisiId: number, topluIs: string | null, z: Ext
   const firmaId = await firmaKlasoru(db, kisiId, topluIs, z.firma);
   const ustId = (await klasorGarantile(db, kisiId, topluIs, { kaynakTur: 'satis-rfq', kaynakId: z.firma.id, ustId: firmaId, ad: SATIS_RFQ_ADI })).id;
   const g = await klasorGarantile(db, kisiId, z.rfq.iptal ? null : topluIs, { kaynakTur: 'rfq', kaynakId: z.rfq.id, ustId, ad: rfqKlasorAdi(z.rfq) });
+  await anlasmaKlasoru(db, kisiId, g.id, z.rfq.id);
   if (g.yeni && z.rfq.iptal) await s.klasorArsivYaz(db, [g.id], true, kisiId);
   return g.id;
+}
+
+// Anlaşmalar alt klasörü özel düzeyle açılır (miras almaz) ve satırları aynı transaction'da yazılır: düzeysiz bir an görünür olmaz.
+// Dilim 2b'de açılmış RFQ klasörü olayda eşitlenirken alır. Yerel olarak bulunmayan rol atlanır.
+async function anlasmaKlasoru(db: Db, kisiId: number, rfqKlasorId: number, rfqId: number): Promise<void> {
+  if ((await s.kaynakKlasoru(db, 'rfq-anlasma', rfqId)) !== null) return;
+  await s.klasorKilitle(db, rfqKlasorId);
+  const id = await kisitKorumali(KLASOR_KISITLARI, () => s.klasorEkle(db, {
+    ustId: rfqKlasorId, ad: RFQ_ANLASMA_ADI, adAnahtari: adAnahtari(RFQ_ANLASMA_ADI), ozelYetki: true, kisiId, kaynakTur: 'rfq-anlasma', kaynakId: rfqId,
+  }));
+  const roller = await rollerVeBayraklari(db);
+  await s.yetkiSatirlariniYaz(db, id, roller.flatMap((r) => {
+    const d = RFQ_ANLASMA_DUZEYLERI[r.kod];
+    return d === undefined || r.yonetici ? [] : [{ rolId: r.id, duzey: d }];
+  }));
 }
 
 function zincirAc(db: Db, kisiId: number, topluIs: string | null, z: KayitZinciri): Promise<number> {
@@ -137,6 +153,11 @@ export async function kayitEsitle(db: Db, kisiId: number, zincir: KayitZinciri):
   await kayitKlasoruAdiniGuncelle(db, kisiId, zincir);
   if (zincir.tur === 'siparis' && k.arsiv !== zincir.siparis.iptal) await s.klasorArsivYaz(db, [k.id], zincir.siparis.iptal, kisiId);
   if (zincir.tur === 'rfq' && k.arsiv !== zincir.rfq.iptal) await s.klasorArsivYaz(db, [k.id], zincir.rfq.iptal, kisiId);
+  if (zincir.tur === 'rfq') {
+    // Dilim 2b'den kalan klasörde kişinin açtığı aynı adlı klasör olabilir: kayıt yazılır, satır "Açılamayan klasörler"e düşer.
+    const sonuc = await kayitNoktasi(db, () => anlasmaKlasoru(db, kisiId, k.id, zincir.rfq.id));
+    if (!sonuc.tamam) await s.acilamayanYaz(db, { tur: kaynak.tur, id: kaynak.id, neden: sonuc.hata.message, zincir, kisiId });
+  }
 }
 
 // Mevcut kayıtların kaynağı (toplu komut): kablolama.ts kaynak modüllerin `disari.ts`'inden kurar. Bağlı değilse sayım "bağlı değil" döner.

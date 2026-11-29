@@ -8,7 +8,7 @@ import { sorguMetni, useListeDurumu } from '../../ortak/veri/liste-durumu.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { RFQ_DURUMU, RFQ_SEKMELERI, type RfqSekmesi } from './rfq-gorunum.ts';
 import { tarihMetni } from './gorunum.ts';
-import { useYazabilir } from './yazma.ts';
+import { useRfqYazar } from './yazma.ts';
 import './siparisler.css';
 import './rfq.css';
 
@@ -39,7 +39,7 @@ const SUTUNLAR: Sutun<Rfq>[] = [
 // 3829: Satış RFQ listesi (müşterinin teklif istekleri); satır RFQ kaydına gider. Satın almadaki tedarikçi teklif isteği ayrı ekrandır.
 export function RfqListesi() {
   const gezin = useNavigate();
-  const yazabilir = useYazabilir();
+  const yazabilir = useRfqYazar();
   const liste = useListeDurumu({
     suzgecler: { ara: '', durum: '' as string },
     suzgecDegerleri: { durum: [...DURUMLAR] },

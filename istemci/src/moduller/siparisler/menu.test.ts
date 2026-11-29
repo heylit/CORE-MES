@@ -30,13 +30,18 @@ describe('Siparişler sayfası ve ikinci menü', () => {
 
   it('okuyan üç listeyi görür (3829: Satış RFQ); yeni kayıt maddeleri yalnız yazabilene açılır', () => {
     expect(gorunen(OKUYUCU)).toEqual(['siparisler', 'rfq', 'teklifler']);
-    expect(gorunen(YAZAR)).toEqual(['siparisler', 'rfq', 'teklifler', 'yeni-rfq', 'yeni-teklif', 'yeni-siparis']);
-    expect(gorunen(ONAYLAYAN)).toEqual(['siparisler', 'rfq', 'teklifler', 'yeni-rfq', 'yeni-teklif', 'yeni-siparis']);
+    expect(gorunen(YAZAR)).toEqual(['siparisler', 'rfq', 'teklifler', 'yeni-teklif', 'yeni-siparis']);
+    expect(gorunen([...YAZAR, 'siparisler.rfq-yaz'])).toEqual(['siparisler', 'rfq', 'teklifler', 'yeni-rfq', 'yeni-teklif', 'yeni-siparis']);
+  });
+
+  it('3829 dilim 3: Yeni RFQ yalnız rfq-yaz ile; siparişleri okumayan değerlendirici (CAM) yalnız Satış RFQ maddesini görür', () => {
+    expect(gorunen(['sayfa.siparisler', 'siparisler.rfq-degerlendir'])).toEqual(['rfq']);
+    expect(gorunen(['sayfa.siparisler', 'siparisler.rfq-yaz'])).toEqual(['yeni-rfq']);
   });
 
   it('3455-3: toplu yükleme yalnız siparisler.toplu-yukle işlemi olana görünür', () => {
     expect(gorunen(ONAYLAYAN)).not.toContain('toplu-yukleme');
-    expect(gorunen([...ONAYLAYAN, 'siparisler.toplu-yukle'])).toEqual(['siparisler', 'rfq', 'teklifler', 'yeni-rfq', 'yeni-teklif', 'yeni-siparis', 'toplu-yukleme']);
+    expect(gorunen([...ONAYLAYAN, 'siparisler.toplu-yukle'])).toEqual(['siparisler', 'rfq', 'teklifler', 'yeni-teklif', 'yeni-siparis', 'toplu-yukleme']);
   });
 
   it('işlemi olmayan menüyü görmez', () => {

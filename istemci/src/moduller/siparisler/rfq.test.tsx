@@ -14,13 +14,25 @@ import { rotalar } from './rotalar.tsx';
 
 const KOK: Islem[] = ['sayfa.siparisler', 'siparisler.oku'];
 const OKUYUCU: Kullanici = { id: 2, ad: 'Deneme Okuyucu', islemler: KOK };
-const YAZAR: Kullanici = { id: 3, ad: 'Deneme Yazar', islemler: [...KOK, 'siparisler.yaz'] };
+const YAZAR: Kullanici = { id: 3, ad: 'Deneme Yazar', islemler: [...KOK, 'siparisler.yaz', 'siparisler.rfq-yaz'] };
+// CAM gibi: siparişleri okumaz, RFQ'yu değerlendirir (3829 dilim 3).
+const DEGERLENDIRICI: Kullanici = { id: 4, ad: 'Deneme CAM', islemler: ['sayfa.siparisler', 'siparisler.rfq-degerlendir'] };
+const KARARCI: Kullanici = { id: 5, ad: 'Deneme Mudur', islemler: [...KOK, 'siparisler.rfq-yaz', 'siparisler.rfq-degerlendir', 'siparisler.rfq-karar'] };
 
 const RFQ = {
   id: 41, no: 'RFQ-2026-001', durum: 'taslak', firmaId: 7, firmaAd: 'Deneme Musteri A', firmaKodu: null, konu: 'Deneme braket ailesi', ilgiliKisi: 'Deneme Ilgili',
   istenenTarih: '2099-02-01', sonTarih: '2099-01-10', paraBirimi: 'TRY', aciklama: 'Deneme açıklama', iptalNedeni: null, kalemSayisi: 1, teklifId: null, teklifNo: null,
+  oncekiDurum: null, beklemeNotu: null,
   olusturan: 'Deneme Yazar', olusturma: '2026-11-28T09:00:00+03:00', guncelleme: null, surum: 1,
-  kalemler: [{ id: 1, sira: 1, malzemeNo: null, malzemeKodu: null, tanim: 'Deneme Mil 20mm', birim: 'adet', miktar: '40.000' }],
+  kalemler: [{ id: 1, sira: 1, malzemeNo: null, malzemeKodu: null, tanim: 'Deneme Mil 20mm', birim: 'adet', miktar: '40.000', yapilabilirlik: null, degerlendirmeNotu: null }],
+  degerlendirme: null, karar: null, yenidenGerekcesi: null,
+} satisfies RfqAyrintisi;
+const BASLIKLAR_UYGUN = Object.fromEntries(['geometri', 'tezgah', 'malzeme', 'fason', 'kalite', 'takim'].map((b) => [b, { durum: 'uygun', not: null }])) as NonNullable<RfqAyrintisi['degerlendirme']>['basliklar'];
+const DEGERLENDIRME = {
+  basliklar: BASLIKLAR_UYGUN, cevrimDk: '12.50', hazirlikDk: '90.00', oneri: 'go', acikSorular: null, yazan: 'Deneme CAM', guncelleme: '2026-11-29T09:00:00+03:00',
+} satisfies RfqAyrintisi['degerlendirme'];
+const KARAR_BEKLEYEN = {
+  ...RFQ, durum: 'karar-bekliyor', degerlendirme: DEGERLENDIRME, kalemler: RFQ.kalemler.map((k) => ({ ...k, yapilabilirlik: 'yapilabilir' as const })),
 } satisfies RfqAyrintisi;
 const LISTE = { satirlar: [RFQ], toplam: 1, sayfa: 1, sayfaBoyu: 50 } satisfies RfqListesiCevabi;
 const FIRMALAR = { firmalar: [{ id: 7, kod: 'M-7', ad: 'Deneme Musteri A', tur: 'musteri', paraBirimi: 'TRY', vadeGunu: 30 }] } satisfies FirmaSecimCevabi;
@@ -187,5 +199,101 @@ describe('3829 Satış RFQ', () => {
     sunucuKur(YAZAR, (yontem, yol) => (yontem === 'GET' && yol === '/siparisler/rfq/41' ? json(200, { ...RFQ, durum: 'degerlendirmede' }) : undefined));
     ac('/siparisler/rfq/41/duzenle');
     expect(await screen.findByText('RFQ yalnız taslakken düzenlenir.')).toBeTruthy();
+  });
+
+  it('dilim 3: taslakta yazan "Değerlendirmeye gönder" der, onayla komut sürümle gider; değerlendirme ve karar kilitli görünür', async () => {
+    const istekler = sunucuKur(YAZAR, (yontem, yol) => (yontem === 'POST' && yol === '/siparisler/rfq/41/degerlendirmeye-gonder'
+      ? json(200, { ...RFQ, durum: 'degerlendirmede', surum: 2 } satisfies RfqAyrintisi) : undefined));
+    ac('/siparisler/rfq/41');
+    expect(await screen.findByText('RFQ değerlendirmeye gönderilince açılır.')).toBeTruthy();
+    expect(screen.getByText('Değerlendirme bitince açılır.')).toBeTruthy();
+    fireEvent.click(await screen.findByRole('button', { name: 'Değerlendirmeye gönder' }));
+    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Gönder' }));
+    await waitFor(() => expect(yazmalar(istekler)).toHaveLength(1));
+    expect(yazmalar(istekler)[0]).toMatchObject({ yol: '/siparisler/rfq/41/degerlendirmeye-gonder', govde: { surum: 1 } });
+    expect(await screen.findByRole('table', { name: 'Kalem değerlendirmesi' })).toBeTruthy();
+  });
+
+  it('dilim 3: değerlendirici (siparişleri okumaz) RFQ\'yu açar, değerlendirmeyi yazar; eksikken bitir pasif ve sayısı yazılı', async () => {
+    const DEG = { ...RFQ, durum: 'degerlendirmede' } satisfies RfqAyrintisi;
+    const istekler = sunucuKur(DEGERLENDIRICI, (yontem, yol) => {
+      if (yontem === 'GET' && yol === '/siparisler/rfq/41') return json(200, DEG);
+      if (yontem === 'POST' && yol === '/siparisler/rfq/41/degerlendirme-yaz') return json(200, { ...DEG, degerlendirme: DEGERLENDIRME, surum: 2 } satisfies RfqAyrintisi);
+      return undefined;
+    });
+    ac('/siparisler/rfq/41');
+    expect(await screen.findByText('Bitirmek için 8 madde işaretlenmeli.')).toBeTruthy();
+    expect((screen.getByRole('button', { name: 'Değerlendirmeyi bitir' }) as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.queryByRole('button', { name: 'Düzenle' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'İptal et' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Beklet' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Değerlendir' }));
+    const pencere = await screen.findByRole('dialog');
+    fireEvent.change(within(pencere).getByLabelText(/^Malzeme ve temin$/), { target: { value: 'risk' } });
+    fireEvent.change(within(pencere).getByLabelText(/^Malzeme ve temin notu/), { target: { value: 'Deneme temin uzun' } });
+    fireEvent.change(within(pencere).getByLabelText(/^Kalem 1: Deneme Mil 20mm/), { target: { value: 'sartli' } });
+    fireEvent.change(within(pencere).getByLabelText(/^Tahmini çevrim/), { target: { value: '12,5' } });
+    fireEvent.click(within(pencere).getByRole('button', { name: 'Değerlendirmeyi kaydet' }));
+    await waitFor(() => expect(yazmalar(istekler)).toHaveLength(1));
+    expect(yazmalar(istekler)[0]?.govde).toMatchObject({
+      basliklar: { malzeme: { durum: 'risk', not: 'Deneme temin uzun' }, geometri: { durum: null, not: null } },
+      kalemler: [{ id: 1, yapilabilirlik: 'sartli', not: null }], cevrimDk: '12.5', hazirlikDk: null, oneri: null, surum: 1,
+    });
+  });
+
+  it('dilim 3: karar yetkilisi NO-GO\'da neden seçmeden gönderemez; nedenle karar gövdesi doğru gider', async () => {
+    const istekler = sunucuKur(KARARCI, (yontem, yol) => {
+      if (yontem === 'GET' && yol === '/siparisler/rfq/41') return json(200, KARAR_BEKLEYEN);
+      if (yontem === 'POST' && yol === '/siparisler/rfq/41/karar') {
+        return json(200, { ...KARAR_BEKLEYEN, durum: 'no-go', karar: { karar: 'no-go', neden: 'kapasite', aciklama: null, veren: 'Deneme Mudur', zaman: '2026-11-29T10:00:00+03:00' }, surum: 2 } satisfies RfqAyrintisi);
+      }
+      return undefined;
+    });
+    ac('/siparisler/rfq/41');
+    fireEvent.click(await screen.findByRole('button', { name: 'Karar ver' }));
+    const pencere = await screen.findByRole('dialog');
+    fireEvent.click(within(pencere).getByRole('button', { name: /NO-GO/ }));
+    fireEvent.click(within(pencere).getByRole('button', { name: 'NO-GO ver' }));
+    expect(await within(pencere).findAllByText('NO-GO nedeni seçin.')).not.toHaveLength(0);
+    expect(yazmalar(istekler)).toHaveLength(0);
+    fireEvent.click(within(pencere).getByRole('button', { name: /Kapasite yok/ }));
+    fireEvent.click(within(pencere).getByRole('button', { name: 'NO-GO ver' }));
+    await waitFor(() => expect(yazmalar(istekler)).toHaveLength(1));
+    expect(yazmalar(istekler)[0]?.govde).toEqual({ karar: 'no-go', neden: 'kapasite', aciklama: null, surum: 1 });
+    expect(await screen.findByText('Kapasite yok')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Yeniden değerlendir' })).toBeTruthy();
+  });
+
+  it('dilim 3: engel varken GO penceresi NO-GO önerir ve gerekçe ister; karar yetkisi olmayan "Karar ver" görmez', async () => {
+    const ENGELLI = { ...KARAR_BEKLEYEN, degerlendirme: { ...DEGERLENDIRME, basliklar: { ...BASLIKLAR_UYGUN, fason: { durum: 'engel', not: 'Deneme kaplama yok' } } } } satisfies RfqAyrintisi;
+    sunucuKur(KARARCI, (yontem, yol) => (yontem === 'GET' && yol === '/siparisler/rfq/41' ? json(200, ENGELLI) : undefined));
+    ac('/siparisler/rfq/41');
+    fireEvent.click(await screen.findByRole('button', { name: 'Karar ver' }));
+    const pencere = await screen.findByRole('dialog');
+    expect(within(pencere).getByText(/engel var: NO-GO önerilir/)).toBeTruthy();
+    fireEvent.click(within(pencere).getByRole('button', { name: /^GO/ }));
+    expect((within(pencere).getByLabelText(/^Gerekçe/) as HTMLTextAreaElement).required).toBe(true);
+    cleanup();
+    sunucuKur(YAZAR, (yontem, yol) => (yontem === 'GET' && yol === '/siparisler/rfq/41' ? json(200, KARAR_BEKLEYEN) : undefined));
+    ac('/siparisler/rfq/41');
+    expect(await screen.findByText('Değerlendirme bitti; karar yetkilisinde.')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Karar ver' })).toBeNull();
+  });
+
+  it('dilim 3: bekleyen RFQ notla görünür, şerit beklediği aşamada; iptal edilen durduğu aşamada durdu', async () => {
+    sunucuKur(DEGERLENDIRICI, (yontem, yol) => (yontem === 'GET' && yol === '/siparisler/rfq/41'
+      ? json(200, { ...KARAR_BEKLEYEN, durum: 'beklemede', oncekiDurum: 'karar-bekliyor', beklemeNotu: 'Deneme çizim bekleniyor' } satisfies RfqAyrintisi) : undefined));
+    ac('/siparisler/rfq/41');
+    expect(await screen.findByText('Beklemede: Deneme çizim bekleniyor')).toBeTruthy();
+    expect(await screen.findByRole('button', { name: 'Devam et' })).toBeTruthy();
+    const serit = screen.getByRole('list', { name: 'RFQ aşamaları' });
+    expect(within(serit).getAllByRole('listitem')[2]?.getAttribute('aria-current')).toBe('step');
+    cleanup();
+    sunucuKur(OKUYUCU, (yontem, yol) => (yontem === 'GET' && yol === '/siparisler/rfq/41'
+      ? json(200, { ...KARAR_BEKLEYEN, durum: 'iptal', oncekiDurum: 'karar-bekliyor', iptalNedeni: 'Deneme' } satisfies RfqAyrintisi) : undefined));
+    ac('/siparisler/rfq/41');
+    const s2 = await screen.findByRole('list', { name: 'RFQ aşamaları' });
+    const durdu = within(s2).getAllByRole('listitem').map((l) => l.className.includes('tc-asama-durdu'));
+    expect(durdu).toEqual([false, false, true, false]);
   });
 });

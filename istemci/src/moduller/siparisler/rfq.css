@@ -11,3 +11,12 @@
   .tc-sp-rfq-bilgi { grid-template-columns: minmax(0, 1fr); }
 }
 .tc-sp-rfq-cubuk-hata { margin: 0 auto 0 0; color: var(--stop); font-weight: 700; }
+/* 3829 dilim 3: değerlendirme penceresi (başlık + not yan yana, 480 altında alt alta) ve bekleme şeridi. */
+.tc-sp-rfq-grup { display: grid; gap: var(--b-3); margin: 0 0 var(--b-4); padding: 0; border: 0; min-width: 0; }
+.tc-sp-rfq-grup legend { padding: 0; margin-bottom: var(--b-2); font-weight: 700; }
+.tc-sp-rfq-satir { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--b-3); align-items: start; }
+.tc-sp-rfq-bekleme { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--b-2); }
+.tc-sp-rfq-bekleme span { min-width: 0; overflow-wrap: anywhere; }
+@media (max-width: 479px) {
+  .tc-sp-rfq-satir { grid-template-columns: minmax(0, 1fr); }
+}

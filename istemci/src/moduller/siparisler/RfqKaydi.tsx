@@ -14,9 +14,10 @@ import { BELIRSIZ_SAYI, belirsizSayi, bosYap, girdiMetni, miktarMetni, paraBirim
 import { KalemTanimi } from './KalemTanimi.tsx';
 import { secilenKartMetni, type SecilenKart } from './MalzemeSecici.tsx';
 import { MusteriArama } from './MusteriArama.tsx';
+import { BekletPenceresi, DegerlendirmeKarti, GecisPenceresi, KararKarti } from './RfqDegerlendirme.tsx';
 import { RFQ_ASAMALARI, RFQ_DURUMU, rfqSeridi } from './rfq-gorunum.ts';
 import { SayfaBasligi } from './SayfaBasligi.tsx';
-import { eskiyseYenile, useKorumaliGonderim, useYazabilir } from './yazma.ts';
+import { eskiyseYenile, useKorumaliGonderim, useRfqDegerlendirir, useRfqYazar } from './yazma.ts';
 import './siparisler.css';
 import './rfq.css';
 
@@ -94,7 +95,7 @@ function useRfq(id: number | null) {
 }
 const idOku = (ham: string | undefined): number | null => (ham === undefined ? null : Number(ham));
 
-// 3829 dilim 2a: RFQ girişi (müşteri, konu, tarihler, kalemler). Belgeler dilim 2b'de, değerlendirme dilim 3'te gelir.
+// 3829 dilim 2a: RFQ girişi (müşteri, konu, tarihler, kalemler). Belgeler RFQ klasöründedir (dilim 2b).
 function Form({ rfq }: { rfq: RfqAyrintisi | null }) {
   const gezin = useNavigate();
   const istemci = useQueryClient();
@@ -252,13 +253,19 @@ function IptalPenceresi({ rfq, kapat }: { rfq: RfqAyrintisi; kapat: () => void }
   );
 }
 
+type Pencere = 'iptal' | 'gonder' | 'beklet' | 'devam';
+
 function Ayrinti({ rfq }: { rfq: RfqAyrintisi }) {
   const gezin = useNavigate();
-  const yazabilir = useYazabilir();
-  const [iptalAcik, iptalAcikYaz] = useState(false);
+  const yazar = useRfqYazar();
+  const degerlendirir = useRfqDegerlendirir();
+  const [pencere, pencereYaz] = useState<Pencere | null>(null);
+  const kapat = () => pencereYaz(null);
   const durum = RFQ_DURUMU[rfq.durum];
-  const serit = rfqSeridi(rfq.durum);
-  const iptalEdilir = yazabilir && rfq.durum !== 'teklife-dondu' && rfq.durum !== 'no-go' && rfq.durum !== 'iptal';
+  const serit = rfqSeridi(rfq.durum, rfq.oncekiDurum);
+  const iptalEdilir = yazar && rfq.durum !== 'teklife-dondu' && rfq.durum !== 'no-go' && rfq.durum !== 'iptal';
+  const bekletilir = degerlendirir && (rfq.durum === 'degerlendirmede' || rfq.durum === 'karar-bekliyor');
+  const bilgi = rfq.durum === 'iptal' ? ['İptal'] : rfq.durum === 'taslak' ? ['Taslak'] : rfq.durum === 'beklemede' ? ['Beklemede'] : [];
   return (
     <section className="tc-sp">
       <SayfaBasligi
@@ -268,20 +275,22 @@ function Ayrinti({ rfq }: { rfq: RfqAyrintisi }) {
         geriYol="/siparisler/rfq"
         geriMetni="RFQ listesine dön"
       />
-      <AsamaSeridi
-        etiket="RFQ aşamaları"
-        asamalar={RFQ_ASAMALARI}
-        sira={serit.sira}
-        durdu={serit.durdu}
-        bilgi={rfq.durum === 'iptal' ? ['İptal'] : rfq.durum === 'taslak' ? ['Taslak'] : []}
-      />
+      <AsamaSeridi etiket="RFQ aşamaları" asamalar={RFQ_ASAMALARI} sira={serit.sira} durdu={serit.durdu} bilgi={bilgi} />
       {rfq.durum === 'iptal' && rfq.iptalNedeni !== null && <p className="tc-sp-bildirim" role="status">{`İptal nedeni: ${rfq.iptalNedeni}`}</p>}
+      {rfq.durum === 'beklemede' && (
+        <div className="tc-sp-bildirim tc-sp-rfq-bekleme" role="status">
+          <span>{`Beklemede: ${rfq.beklemeNotu ?? ''}`}</span>
+          {degerlendirir && <Dugme simge="play" onClick={() => pencereYaz('devam')}>Devam et</Dugme>}
+        </div>
+      )}
       <Kart
         baslik="RFQ bilgileri"
         sag={(
           <span className="tc-sp-islemler">
-            {yazabilir && rfq.durum === 'taslak' && <Dugme simge="edit" onClick={() => { void gezin(`/siparisler/rfq/${String(rfq.id)}/duzenle`); }}>Düzenle</Dugme>}
-            {iptalEdilir && <Dugme simge="x" onClick={() => iptalAcikYaz(true)}>İptal et</Dugme>}
+            {yazar && rfq.durum === 'taslak' && <Dugme simge="edit" onClick={() => { void gezin(`/siparisler/rfq/${String(rfq.id)}/duzenle`); }}>Düzenle</Dugme>}
+            {yazar && rfq.durum === 'taslak' && <Dugme tur="birincil" simge="upload" onClick={() => pencereYaz('gonder')}>Değerlendirmeye gönder</Dugme>}
+            {bekletilir && <Dugme simge="pause" onClick={() => pencereYaz('beklet')}>Beklet</Dugme>}
+            {iptalEdilir && <Dugme simge="x" onClick={() => pencereYaz('iptal')}>İptal et</Dugme>}
             <KlasorBaglantisi tur="rfq" id={rfq.id} />
           </span>
         )}
@@ -296,10 +305,29 @@ function Ayrinti({ rfq }: { rfq: RfqAyrintisi }) {
         </dl>
         {rfq.aciklama !== null && <p className="tc-sp-rfq-aciklama">{rfq.aciklama}</p>}
       </Kart>
-      <Kart baslik="Kalemler">
-        <Tablo etiket="RFQ kalemleri" sutunlar={KALEM_SUTUNLARI} satirlar={rfq.kalemler} satirAnahtari={(k) => k.id} bosMesaj="Kalem yok." />
-      </Kart>
-      {iptalAcik && <IptalPenceresi rfq={rfq} kapat={() => iptalAcikYaz(false)} />}
+      {rfq.durum === 'taslak'
+        ? (
+          <Kart baslik="Kalemler">
+            <Tablo etiket="RFQ kalemleri" sutunlar={KALEM_SUTUNLARI} satirlar={rfq.kalemler} satirAnahtari={(k) => k.id} bosMesaj="Kalem yok." />
+          </Kart>
+        )
+        : <DegerlendirmeKarti rfq={rfq} />}
+      {rfq.durum === 'taslak' && <DegerlendirmeKarti rfq={rfq} />}
+      <KararKarti rfq={rfq} />
+      {pencere === 'iptal' && <IptalPenceresi rfq={rfq} kapat={kapat} />}
+      {pencere === 'beklet' && <BekletPenceresi rfq={rfq} kapat={kapat} />}
+      {pencere === 'gonder' && (
+        <GecisPenceresi
+          rfq={rfq} ad="degerlendirmeye-gonder" baslik="Değerlendirmeye gönder" dugme="Gönder" basari="değerlendirmeye gönderildi." kapat={kapat}
+          govde={`${rfq.no} teknik ekibe gider; gönderildikten sonra RFQ bilgileri ve kalemleri düzenlenmez.`}
+        />
+      )}
+      {pencere === 'devam' && (
+        <GecisPenceresi
+          rfq={rfq} ad="devam-et" baslik="Beklemeden çık" dugme="Devam et" basari="beklemeden çıktı." kapat={kapat}
+          govde={`${rfq.no} beklemeye alındığı aşamaya döner.`}
+        />
+      )}
     </section>
   );
 }

@@ -35,6 +35,8 @@ export const ROL_MATRISI = {
       'sayfa.projeler', 'sayfa.recete-rota', 'sayfa.rota', 'sayfa.sevkiyat', 'sayfa.taleplerim', 'sayfa.uretim-emirleri', 'sevkiyat.oku',
       'stok.istek',
       'projeler.gorev-isle', 'sayfa.proje-gorevlerim',
+      // 3829: satış RFQ (Soru Merkezi A, 29.11).
+      'siparisler.rfq-degerlendir', 'sayfa.siparisler',
     ],
   },
   depo: {
@@ -86,6 +88,8 @@ export const ROL_MATRISI = {
       'uretim-emirleri.emir-ac', 'uretim-emirleri.duzenle', 'uretim-emirleri.adim-yaz', 'uretim-emirleri.bol-birlestir',
       'uretim-emirleri.plana-al', 'uretim-emirleri.beklet', 'uretim-emirleri.iptal', 'uretim-emirleri.rotasiz-ac',
       'projeler.gorev-isle', 'sayfa.proje-gorevlerim', 'projeler.gorev-kontrol',
+      // 3829: satış RFQ (Soru Merkezi A, 29.11).
+      'siparisler.rfq-yaz', 'siparisler.rfq-degerlendir', 'siparisler.rfq-karar',
     ],
   },
   genel_mudur_yardimcisi: {
@@ -122,6 +126,8 @@ export const ROL_MATRISI = {
       'uretim-emirleri.emir-ac', 'uretim-emirleri.duzenle', 'uretim-emirleri.adim-yaz', 'uretim-emirleri.bol-birlestir',
       'uretim-emirleri.plana-al', 'uretim-emirleri.beklet', 'uretim-emirleri.iptal', 'uretim-emirleri.rotasiz-ac',
       'projeler.gorev-isle', 'sayfa.proje-gorevlerim', 'projeler.gorev-kontrol',
+      // 3829: satış RFQ (Soru Merkezi A, 29.11).
+      'siparisler.rfq-yaz', 'siparisler.rfq-degerlendir', 'siparisler.rfq-karar',
     ],
   },
   guvenlik_gorevlisi: {
@@ -170,6 +176,8 @@ export const ROL_MATRISI = {
       'sevkiyat.oku', 'siparisler.oku', 'stok.istek', 'terminal.uret', 'uretim-emirleri.kapanis-kalite', 'uretim-emirleri.kapanis-oku',
       'projeler.gorev-isle', 'sayfa.proje-gorevlerim', 'projeler.gorev-kontrol',
       'proses.oku', 'sayfa.proses',
+      // 3829: satış RFQ (Soru Merkezi A, 29.11).
+      'siparisler.rfq-degerlendir',
     ],
   },
   markalama_gorevlisi: {
@@ -218,6 +226,8 @@ export const ROL_MATRISI = {
       'uretim-emirleri.plana-al', 'uretim-emirleri.beklet', 'uretim-emirleri.iptal', 'uretim-emirleri.rotasiz-ac',
       'projeler.gorev-isle', 'sayfa.proje-gorevlerim', 'projeler.gorev-kontrol', 'projeler.sablon-yaz',
       'proses.oku', 'sayfa.proses',
+      // 3829: satış RFQ (Soru Merkezi A, 29.11).
+      'siparisler.rfq-yaz', 'siparisler.rfq-degerlendir', 'siparisler.rfq-karar',
     ],
   },
   muhasebe_finans: {
@@ -305,6 +315,8 @@ export const ROL_MATRISI = {
       'projeler.gorev-isle', 'sayfa.proje-gorevlerim', 'projeler.gorev-kontrol', 'projeler.sablon-yaz',
       'proses.oku', 'sayfa.proses',
       'projeler.hazirlik-dagit',
+      // 3829: satış RFQ (Soru Merkezi A, 29.11).
+      'siparisler.rfq-yaz', 'siparisler.rfq-degerlendir',
     ],
   },
   proses_muhendisi: {
@@ -359,6 +371,8 @@ export const ROL_MATRISI = {
       'sayfa.siparisler', 'sevkiyat.oku', 'siparisler.fiyat-oku', 'siparisler.oku', 'siparisler.termin-dene', 'siparisler.termin-onayla',
       'siparisler.yaz', 'stok.istek',
       'projeler.gorev-isle', 'sayfa.proje-gorevlerim',
+      // 3829: satış RFQ (Soru Merkezi A, 29.11).
+      'siparisler.rfq-yaz',
     ],
   },
   sevkiyat: {

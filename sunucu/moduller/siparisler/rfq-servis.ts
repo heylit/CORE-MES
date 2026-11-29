@@ -5,18 +5,24 @@ import { sayfaliListe } from '#cekirdek/liste.ts';
 import { surumluGuncelle } from '#cekirdek/surum.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
 import type { SayfaliListe } from '#paylasilan/liste.ts';
-import type { Rfq, RfqAyrintisi, RfqEkleVerisi, RfqGuncelleVerisi, RfqIptalVerisi, RfqListesiSuzgeci } from '#paylasilan/sozlesme/siparisler-rfq.ts';
+import type {
+  Rfq, RfqAyrintisi, RfqDegerlendirmeVerisi, RfqDegerlendirmesi, RfqEkleVerisi, RfqGuncelleVerisi, RfqIptalVerisi, RfqKararVerisi, RfqListesiSuzgeci,
+} from '#paylasilan/sozlesme/siparisler-rfq.ts';
 import { firmaKoduSecimi, numaraAl } from '../ayarlar/disari.ts';
 import { kisiAdlari } from '../kisiler/disari.ts';
 import { malzemeOzetleri, satisBirimleri } from '../malzemeler/disari.ts';
 import { firmaAdlari } from '../musteri-tedarikci/disari.ts';
-import { BIRIM_LISTEDE_YOK, FIRMA_YOK, NUMARA_UZUN, RFQ_YOK, aramaKalibi, rfqDuzenlemeReddi, rfqIptalReddi, rfqMusteriReddi } from './kurallar.ts';
+import {
+  BIRIM_LISTEDE_YOK, FIRMA_YOK, NUMARA_UZUN, RFQ_GECIS_KAYNAKLARI, RFQ_YOK, aramaKalibi, rfqDegerlendirmeEksikleri, rfqDuzenlemeReddi, rfqEngelVarMi,
+  rfqGecisReddi, rfqIptalReddi, rfqKalemTekrari, rfqKararReddi, rfqMusteriReddi,
+} from './kurallar.ts';
+import type { RfqDegerlendirmeDurumu, RfqGecisi } from './kurallar.ts';
 import { rfqDegistiBildir } from './siparis-olaylari.ts';
 import * as sorgular from './sorgular.ts';
-import type { RfqAlanlari, RfqSatiri } from './sorgular.ts';
+import type { RfqAlanlari, RfqDegerlendirmeSatiri, RfqSatiri } from './sorgular.ts';
 import { firmayiDenetle, kartlariDenetle } from './teklif-servis.ts';
 
-// 3829 dilim 2a: satış RFQ kaydı (müşterinin teklif isteği). Değerlendirme, GO/NO-GO ve teklife aktarım sonraki dilimlerdedir.
+// 3829: satış RFQ kaydı (müşterinin teklif isteği; dilim 2a), ön teknik değerlendirme ve GO / NO-GO (dilim 3). Teklife aktarım dilim 4'tedir.
 
 const KISITLAR = {
   siparisler_rfq_firma: { ileti: FIRMA_YOK, alan: 'firmaId' },
@@ -30,7 +36,7 @@ async function cevir(db: Db, satirlar: RfqSatiri[]): Promise<Rfq[]> {
   return satirlar.map((s) => ({
     id: s.id, no: s.no, durum: s.durum, firmaId: s.firma_id, firmaAd: firmalar.get(s.firma_id) ?? null, firmaKodu: s.firma_kodu, konu: s.konu,
     ilgiliKisi: s.ilgili_kisi, istenenTarih: s.istenen_tarih, sonTarih: s.son_tarih, paraBirimi: s.para_birimi, aciklama: s.aciklama,
-    iptalNedeni: s.iptal_nedeni, kalemSayisi: s.kalem_sayisi, teklifId: s.teklif_id, teklifNo: s.teklif_no,
+    iptalNedeni: s.iptal_nedeni, oncekiDurum: s.onceki_durum, beklemeNotu: s.bekleme_notu, kalemSayisi: s.kalem_sayisi, teklifId: s.teklif_id, teklifNo: s.teklif_no,
     olusturan: kisiler.get(s.olusturan_id) ?? null, olusturma: s.olusturma, guncelleme: s.guncelleme, surum: s.surum,
   }));
 }
@@ -56,14 +62,34 @@ export async function rfqAyrintisi(db: Db, id: number): Promise<RfqAyrintisi> {
   if (rfq === undefined) throw new Error('RFQ çevrilemedi');
   const kalemler = await sorgular.rfqKalemleri(db, id);
   const kartlar = await malzemeOzetleri(db, kalemler.flatMap((k) => (k.malzeme_no === null ? [] : [k.malzeme_no])));
+  const d = await sorgular.rfqDegerlendirmesi(db, id);
+  const kisiler = await kisiAdlari(db, [...(d === null ? [] : [d.yazan_id]), ...(satir.karar_veren_id === null ? [] : [satir.karar_veren_id])]);
   return {
     ...rfq,
     kalemler: kalemler.map((k) => {
       const kart = k.malzeme_no === null ? undefined : kartlar.get(k.malzeme_no);
-      return { id: k.id, sira: k.sira, malzemeNo: k.malzeme_no, malzemeKodu: kart?.kod ?? null, tanim: k.tanim, birim: k.birim ?? kart?.birim ?? null, miktar: k.miktar };
+      return {
+        id: k.id, sira: k.sira, malzemeNo: k.malzeme_no, malzemeKodu: kart?.kod ?? null, tanim: k.tanim, birim: k.birim ?? kart?.birim ?? null, miktar: k.miktar,
+        yapilabilirlik: k.yapilabilirlik, degerlendirmeNotu: k.degerlendirme_notu,
+      };
     }),
+    degerlendirme: d === null ? null : { ...degerlendirmeCevabi(d), yazan: kisiler.get(d.yazan_id) ?? null, guncelleme: d.guncelleme },
+    karar: satir.karar === null || satir.karar_zamani === null ? null : {
+      karar: satir.karar, neden: satir.karar_nedeni, aciklama: satir.karar_aciklamasi,
+      veren: satir.karar_veren_id === null ? null : kisiler.get(satir.karar_veren_id) ?? null, zaman: satir.karar_zamani,
+    },
+    yenidenGerekcesi: satir.yeniden_gerekcesi,
   };
 }
+
+const degerlendirmeCevabi = (d: RfqDegerlendirmeSatiri): Omit<RfqDegerlendirmesi, 'yazan' | 'guncelleme'> => ({
+  basliklar: {
+    geometri: { durum: d.geometri, not: d.geometri_notu }, tezgah: { durum: d.tezgah, not: d.tezgah_notu },
+    malzeme: { durum: d.malzeme, not: d.malzeme_notu }, fason: { durum: d.fason, not: d.fason_notu },
+    kalite: { durum: d.kalite, not: d.kalite_notu }, takim: { durum: d.takim, not: d.takim_notu },
+  },
+  cevrimDk: d.cevrim_dk, hazirlikDk: d.hazirlik_dk, oneri: d.oneri, acikSorular: d.acik_sorular,
+});
 
 // Kartlı kalemde birim kartındır (yazılmaz); kartsız kalemin birimi aktif satış birimlerinde olmalı (teklif talep satırı gibi).
 async function kalemleriHazirla(db: Db, kalemler: RfqEkleVerisi['kalemler']): Promise<RfqEkleVerisi['kalemler']> {
@@ -92,7 +118,7 @@ export async function rfqEkle(db: Db, kullanici: Kullanici, g: RfqEkleVerisi): P
   return rfqAyrintisi(db, id);
 }
 
-async function kilitle(db: Db, id: number): Promise<{ durum: Rfq['durum']; firma_id: number }> {
+async function kilitle(db: Db, id: number): Promise<{ durum: Rfq['durum']; firma_id: number; surum: number }> {
   const mevcut = await sorgular.rfqKilitle(db, id);
   if (mevcut === null) throw bulunamadi(RFQ_YOK);
   return mevcut;
@@ -121,5 +147,83 @@ export async function rfqIptal(db: Db, kullanici: Kullanici, id: number, g: RfqI
   if (ret !== null) throw gecersiz(ret);
   await surumluYaz(db, id, () => sorgular.rfqIptalEt(db, id, g.neden, g.surum, kullanici.id));
   await rfqDegistiBildir(db, { rfqId: id, kullanici });
+  return rfqAyrintisi(db, id);
+}
+
+// ---- Dilim 3: durum geçişleri ----
+// Kilit altında durum denetlenir (anlamlı 422); sürüm koşullu yazım arada değişeni 409'a çevirir.
+async function gecisDenetle(db: Db, id: number, gecis: RfqGecisi): Promise<void> {
+  const mevcut = await kilitle(db, id);
+  const ret = rfqGecisReddi(gecis, mevcut.durum);
+  if (ret !== null) throw gecersiz(ret);
+}
+
+export async function rfqDegerlendirmeyeGonder(db: Db, kullanici: Kullanici, id: number, g: { surum: number }): Promise<RfqAyrintisi> {
+  await gecisDenetle(db, id, 'gonder');
+  await surumluYaz(db, id, () => sorgular.rfqDurumYaz(db, id, { beklenen: RFQ_GECIS_KAYNAKLARI.gonder, yeni: 'degerlendirmede', surum: g.surum, kisiId: kullanici.id }));
+  return rfqAyrintisi(db, id);
+}
+
+// Değerlendirme taslak gibi parça parça kaydedilir; kalem notları kalemin kendisine yazılır (kimlik değişmez).
+export async function rfqDegerlendirmeYaz(db: Db, kullanici: Kullanici, id: number, g: RfqDegerlendirmeVerisi): Promise<RfqAyrintisi> {
+  await gecisDenetle(db, id, 'degerlendir');
+  const tekrar = rfqKalemTekrari(g.kalemler.map((k) => k.id));
+  if (tekrar !== null) throw dogrulama('Aynı kalem iki kez gönderildi.', `kalemler.${tekrar}.id`);
+  await surumluYaz(db, id, () => sorgular.rfqSurumArtir(db, id, g.surum, kullanici.id));
+  const b = g.basliklar;
+  await sorgular.rfqDegerlendirmeYaz(db, id, {
+    geometri: b.geometri.durum, geometri_notu: b.geometri.not, tezgah: b.tezgah.durum, tezgah_notu: b.tezgah.not,
+    malzeme: b.malzeme.durum, malzeme_notu: b.malzeme.not, fason: b.fason.durum, fason_notu: b.fason.not,
+    kalite: b.kalite.durum, kalite_notu: b.kalite.not, takim: b.takim.durum, takim_notu: b.takim.not,
+    cevrim_dk: g.cevrimDk, hazirlik_dk: g.hazirlikDk, oneri: g.oneri, acik_sorular: g.acikSorular,
+  }, kullanici.id);
+  const yazilan = await sorgular.rfqKalemDegerlendirmeYaz(db, id, g.kalemler);
+  if (yazilan !== g.kalemler.length) throw dogrulama("Kalem bu RFQ'da yok; sayfayı yenileyin.", 'kalemler');
+  return rfqAyrintisi(db, id);
+}
+
+async function degerlendirmeDurumu(db: Db, id: number): Promise<RfqDegerlendirmeDurumu> {
+  const d = await sorgular.rfqDegerlendirmesi(db, id);
+  const kalemler = await sorgular.rfqKalemleri(db, id);
+  return {
+    basliklar: d === null ? null : degerlendirmeCevabi(d).basliklar,
+    oneri: d?.oneri ?? null,
+    kalemler: kalemler.map((k) => ({ sira: k.sira, yapilabilirlik: k.yapilabilirlik, not: k.degerlendirme_notu })),
+  };
+}
+
+export async function rfqDegerlendirmeyiBitir(db: Db, kullanici: Kullanici, id: number, g: { surum: number }): Promise<RfqAyrintisi> {
+  await gecisDenetle(db, id, 'bitir');
+  const eksik = rfqDegerlendirmeEksikleri(await degerlendirmeDurumu(db, id));
+  const ilk = eksik[0];
+  if (ilk !== undefined) throw dogrulama(eksik.length === 1 ? ilk.ileti : `${ilk.ileti} (${eksik.length} eksik)`, ilk.alan);
+  await surumluYaz(db, id, () => sorgular.rfqDurumYaz(db, id, { beklenen: RFQ_GECIS_KAYNAKLARI.bitir, yeni: 'karar-bekliyor', surum: g.surum, kisiId: kullanici.id }));
+  return rfqAyrintisi(db, id);
+}
+
+export async function rfqBeklet(db: Db, kullanici: Kullanici, id: number, g: { not: string; surum: number }): Promise<RfqAyrintisi> {
+  await gecisDenetle(db, id, 'beklet');
+  await surumluYaz(db, id, () => sorgular.rfqBeklet(db, id, g.not, g.surum, kullanici.id));
+  return rfqAyrintisi(db, id);
+}
+
+export async function rfqDevamEt(db: Db, kullanici: Kullanici, id: number, g: { surum: number }): Promise<RfqAyrintisi> {
+  await gecisDenetle(db, id, 'devam');
+  await surumluYaz(db, id, () => sorgular.rfqDevamEt(db, id, g.surum, kullanici.id));
+  return rfqAyrintisi(db, id);
+}
+
+export async function rfqKararVer(db: Db, kullanici: Kullanici, id: number, g: RfqKararVerisi): Promise<RfqAyrintisi> {
+  await gecisDenetle(db, id, 'karar');
+  const d = await sorgular.rfqDegerlendirmesi(db, id);
+  const ret = rfqKararReddi(g, rfqEngelVarMi(d === null ? null : degerlendirmeCevabi(d).basliklar));
+  if (ret !== null) throw dogrulama(ret.ileti, ret.alan);
+  await surumluYaz(db, id, () => sorgular.rfqKararYaz(db, id, g, g.surum, kullanici.id));
+  return rfqAyrintisi(db, id);
+}
+
+export async function rfqYenidenDegerlendir(db: Db, kullanici: Kullanici, id: number, g: { gerekce: string; surum: number }): Promise<RfqAyrintisi> {
+  await gecisDenetle(db, id, 'yeniden');
+  await surumluYaz(db, id, () => sorgular.rfqYenidenDegerlendir(db, id, g.gerekce, g.surum, kullanici.id));
   return rfqAyrintisi(db, id);
 }

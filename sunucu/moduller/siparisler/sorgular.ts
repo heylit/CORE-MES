@@ -3,7 +3,7 @@ import { siralamaSql } from '#cekirdek/liste.ts';
 import type { Dilim, SiralamaIstegi, SiralamaTanimi } from '#cekirdek/liste.ts';
 import { zamanMetni } from '#cekirdek/zaman.ts';
 import type { KarsilamaYolu, SiparisDurumu, TeklifArsivNedeni, TeklifDurumu, TeklifFormuMetni, TerminYerlesimi } from '#paylasilan/sozlesme/siparisler.ts';
-import type { RfqDurumu } from '#paylasilan/sozlesme/siparisler-rfq.ts';
+import type { BaslikDurumu, NoGoNedeni, RfqDurumu } from '#paylasilan/sozlesme/siparisler-rfq.ts';
 import type { EmirTuru } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { MALZEME_KARTI_IZ_YOLU, malzemeKartiIzParametreleri, type MalzemeKartiAnahtari, type MalzemeKartiIzi } from '#paylasilan/malzeme-karti-izi.ts';
 
@@ -1246,11 +1246,14 @@ export function topluIsaretle(db: Db, id: number, yuklemeId: number, logoBaglana
 export interface RfqSatiri {
   id: number; no: string; durum: RfqDurumu; firma_id: number; firma_kodu: string | null; konu: string; ilgili_kisi: string | null;
   istenen_tarih: string | null; son_tarih: string | null; para_birimi: string; aciklama: string | null; iptal_nedeni: string | null;
+  onceki_durum: RfqDurumu | null; bekleme_notu: string | null; karar: 'go' | 'no-go' | null; karar_nedeni: NoGoNedeni | null;
+  karar_aciklamasi: string | null; karar_veren_id: number | null; karar_zamani: string | null; yeniden_gerekcesi: string | null;
   kalem_sayisi: number; teklif_id: number | null; teklif_no: string | null; olusturan_id: number; olusturma: string; guncelleme: string | null; surum: number;
 }
 
 const RFQ_SECIMI = `SELECT r.id, r.no, r.durum, r.firma_id, r.firma_kodu, r.konu, r.ilgili_kisi, r.istenen_tarih, r.son_tarih, r.para_birimi, r.aciklama,
-                           r.iptal_nedeni, (SELECT count(*) FROM siparisler_rfq_kalemi k WHERE k.rfq_id = r.id)::int AS kalem_sayisi,
+                           r.iptal_nedeni, r.onceki_durum, r.bekleme_notu, r.karar, r.karar_nedeni, r.karar_aciklamasi, r.karar_veren_id,
+                           ${zamanMetni('r.karar_zamani')} AS karar_zamani, r.yeniden_gerekcesi, (SELECT count(*) FROM siparisler_rfq_kalemi k WHERE k.rfq_id = r.id)::int AS kalem_sayisi,
                            t.id AS teklif_id, t.no AS teklif_no, r.olusturan_id, ${zamanMetni('r.olusturma')} AS olusturma,
                            ${zamanMetni('r.guncelleme')} AS guncelleme, r.surum
                       FROM siparisler_rfq r LEFT JOIN siparisler_teklif t ON t.rfq_id = r.id`;
@@ -1320,16 +1323,131 @@ export function rfqGuncelle(db: Db, id: number, a: RfqAlanlari, surum: number, k
 
 export function rfqIptalEt(db: Db, id: number, neden: string, surum: number, kisiId: number): Promise<{ id: number } | null> {
   return db.tek<{ id: number }>(
-    `UPDATE siparisler_rfq SET durum = 'iptal', iptal_nedeni = $2, guncelleyen_id = $3, guncelleme = now(), surum = surum + 1
-      WHERE id = $1 AND surum = $4 RETURNING id`,
+    `UPDATE siparisler_rfq SET onceki_durum = durum, bekleme_notu = NULL, durum = 'iptal', iptal_nedeni = $2, guncelleyen_id = $3, guncelleme = now(),
+            surum = surum + 1
+      WHERE id = $1 AND surum = $4 AND durum NOT IN ('iptal', 'no-go', 'teklife-dondu') RETURNING id`,
     [id, neden, kisiId, surum],
   );
 }
 
-export interface RfqKalemSatiri { id: number; sira: number; malzeme_no: number | null; tanim: string; miktar: string; birim: string | null }
+export interface RfqKalemSatiri {
+  id: number; sira: number; malzeme_no: number | null; tanim: string; miktar: string; birim: string | null;
+  yapilabilirlik: 'yapilabilir' | 'sartli' | 'yapilamaz' | null; degerlendirme_notu: string | null;
+}
 
 export function rfqKalemleri(db: Db, rfqId: number): Promise<RfqKalemSatiri[]> {
-  return db.sorgu<RfqKalemSatiri>('SELECT id, sira, malzeme_no, tanim, miktar, birim FROM siparisler_rfq_kalemi WHERE rfq_id = $1 ORDER BY sira', [rfqId]);
+  return db.sorgu<RfqKalemSatiri>(
+    'SELECT id, sira, malzeme_no, tanim, miktar, birim, yapilabilirlik, degerlendirme_notu FROM siparisler_rfq_kalemi WHERE rfq_id = $1 ORDER BY sira',
+    [rfqId],
+  );
+}
+
+// ---- RFQ dilim 3: durum geçişleri, değerlendirme, karar ----
+// Her geçiş beklenen durumu ve sürümü koşul yapar: arada değişen RFQ satır döndürmez, servis 409 ya da 404 verir.
+
+export function rfqDurumYaz(
+  db: Db, id: number, g: { beklenen: readonly RfqDurumu[]; yeni: RfqDurumu; surum: number; kisiId: number },
+): Promise<{ id: number } | null> {
+  return db.tek<{ id: number }>(
+    `UPDATE siparisler_rfq SET durum = $2, guncelleyen_id = $3, guncelleme = now(), surum = surum + 1
+      WHERE id = $1 AND surum = $4 AND durum = ANY($5::text[]) RETURNING id`,
+    [id, g.yeni, g.kisiId, g.surum, g.beklenen],
+  );
+}
+
+export function rfqBeklet(db: Db, id: number, not: string, surum: number, kisiId: number): Promise<{ id: number } | null> {
+  return db.tek<{ id: number }>(
+    `UPDATE siparisler_rfq SET onceki_durum = durum, durum = 'beklemede', bekleme_notu = $2, guncelleyen_id = $3, guncelleme = now(), surum = surum + 1
+      WHERE id = $1 AND surum = $4 AND durum IN ('degerlendirmede', 'karar-bekliyor') RETURNING id`,
+    [id, not, kisiId, surum],
+  );
+}
+
+export function rfqDevamEt(db: Db, id: number, surum: number, kisiId: number): Promise<{ id: number } | null> {
+  return db.tek<{ id: number }>(
+    `UPDATE siparisler_rfq SET durum = onceki_durum, onceki_durum = NULL, bekleme_notu = NULL, guncelleyen_id = $2, guncelleme = now(), surum = surum + 1
+      WHERE id = $1 AND surum = $3 AND durum = 'beklemede' RETURNING id`,
+    [id, kisiId, surum],
+  );
+}
+
+export function rfqKararYaz(
+  db: Db, id: number, k: { karar: 'go' | 'no-go'; neden: NoGoNedeni | null; aciklama: string | null }, surum: number, kisiId: number,
+): Promise<{ id: number } | null> {
+  return db.tek<{ id: number }>(
+    `UPDATE siparisler_rfq SET durum = $2, karar = $2, karar_nedeni = $3, karar_aciklamasi = $4, karar_veren_id = $5, karar_zamani = now(),
+            yeniden_gerekcesi = NULL, guncelleyen_id = $5, guncelleme = now(), surum = surum + 1
+      WHERE id = $1 AND surum = $6 AND durum = 'karar-bekliyor' RETURNING id`,
+    [id, k.karar, k.neden, k.aciklama, kisiId, surum],
+  );
+}
+
+// NO-GO geri alınır: karar alanları boşalır (eski değer değişiklik defterinde kalır), gerekçe RFQ'da durur.
+export function rfqYenidenDegerlendir(db: Db, id: number, gerekce: string, surum: number, kisiId: number): Promise<{ id: number } | null> {
+  return db.tek<{ id: number }>(
+    `UPDATE siparisler_rfq SET durum = 'degerlendirmede', karar = NULL, karar_nedeni = NULL, karar_aciklamasi = NULL, karar_veren_id = NULL,
+            karar_zamani = NULL, yeniden_gerekcesi = $2, guncelleyen_id = $3, guncelleme = now(), surum = surum + 1
+      WHERE id = $1 AND surum = $4 AND durum = 'no-go' RETURNING id`,
+    [id, gerekce, kisiId, surum],
+  );
+}
+
+export interface RfqDegerlendirmeSatiri {
+  geometri: BaslikDurumu | null; geometri_notu: string | null; tezgah: BaslikDurumu | null; tezgah_notu: string | null;
+  malzeme: BaslikDurumu | null; malzeme_notu: string | null; fason: BaslikDurumu | null; fason_notu: string | null;
+  kalite: BaslikDurumu | null; kalite_notu: string | null; takim: BaslikDurumu | null; takim_notu: string | null;
+  cevrim_dk: string | null; hazirlik_dk: string | null; oneri: 'go' | 'sartli' | 'no-go' | null; acik_sorular: string | null;
+  yazan_id: number; guncelleme: string;
+}
+
+export function rfqDegerlendirmesi(db: Db, rfqId: number): Promise<RfqDegerlendirmeSatiri | null> {
+  return db.tek<RfqDegerlendirmeSatiri>(
+    `SELECT geometri, geometri_notu, tezgah, tezgah_notu, malzeme, malzeme_notu, fason, fason_notu, kalite, kalite_notu, takim, takim_notu,
+            cevrim_dk::text AS cevrim_dk, hazirlik_dk::text AS hazirlik_dk, oneri, acik_sorular, yazan_id, ${zamanMetni('guncelleme')} AS guncelleme
+       FROM siparisler_rfq_degerlendirme WHERE rfq_id = $1`,
+    [rfqId],
+  );
+}
+
+export type RfqDegerlendirmeAlanlari = Omit<RfqDegerlendirmeSatiri, 'yazan_id' | 'guncelleme'>;
+
+export async function rfqDegerlendirmeYaz(db: Db, rfqId: number, d: RfqDegerlendirmeAlanlari, kisiId: number): Promise<void> {
+  await db.sorgu(
+    `INSERT INTO siparisler_rfq_degerlendirme (rfq_id, geometri, geometri_notu, tezgah, tezgah_notu, malzeme, malzeme_notu, fason, fason_notu,
+                                               kalite, kalite_notu, takim, takim_notu, cevrim_dk, hazirlik_dk, oneri, acik_sorular, yazan_id)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18)
+     ON CONFLICT (rfq_id) DO UPDATE SET geometri = EXCLUDED.geometri, geometri_notu = EXCLUDED.geometri_notu, tezgah = EXCLUDED.tezgah,
+       tezgah_notu = EXCLUDED.tezgah_notu, malzeme = EXCLUDED.malzeme, malzeme_notu = EXCLUDED.malzeme_notu, fason = EXCLUDED.fason,
+       fason_notu = EXCLUDED.fason_notu, kalite = EXCLUDED.kalite, kalite_notu = EXCLUDED.kalite_notu, takim = EXCLUDED.takim,
+       takim_notu = EXCLUDED.takim_notu, cevrim_dk = EXCLUDED.cevrim_dk, hazirlik_dk = EXCLUDED.hazirlik_dk, oneri = EXCLUDED.oneri,
+       acik_sorular = EXCLUDED.acik_sorular, yazan_id = EXCLUDED.yazan_id, guncelleme = now()`,
+    [rfqId, d.geometri, d.geometri_notu, d.tezgah, d.tezgah_notu, d.malzeme, d.malzeme_notu, d.fason, d.fason_notu, d.kalite, d.kalite_notu,
+      d.takim, d.takim_notu, d.cevrim_dk, d.hazirlik_dk, d.oneri, d.acik_sorular, kisiId],
+  );
+}
+
+// Kalemler yerinde güncellenir (Risk 2a N2): değerlendirme kalem kimliğine bağlıdır, sil-yeniden-yaz kimliği değiştirirdi.
+// Başka RFQ'nun kalem kimliği satır güncellemez; servis sayıyı denetler.
+export async function rfqKalemDegerlendirmeYaz(
+  db: Db, rfqId: number, kalemler: readonly { id: number; yapilabilirlik: string | null; not: string | null }[],
+): Promise<number> {
+  if (kalemler.length === 0) return 0;
+  const satirlar = await db.sorgu<{ id: number }>(
+    `UPDATE siparisler_rfq_kalemi k SET yapilabilirlik = x.yapilabilirlik, degerlendirme_notu = x.notu
+       FROM unnest($2::int[], $3::text[], $4::text[]) AS x (id, yapilabilirlik, notu)
+      WHERE k.id = x.id AND k.rfq_id = $1 RETURNING k.id`,
+    [rfqId, kalemler.map((k) => k.id), kalemler.map((k) => k.yapilabilirlik), kalemler.map((k) => k.not)],
+  );
+  return satirlar.length;
+}
+
+// Değerlendirme yazımı RFQ'nun sürümünü artırır: iki kişi aynı anda yazarsa ikincisi 409 alır.
+export function rfqSurumArtir(db: Db, id: number, surum: number, kisiId: number): Promise<{ id: number } | null> {
+  return db.tek<{ id: number }>(
+    `UPDATE siparisler_rfq SET guncelleyen_id = $2, guncelleme = now(), surum = surum + 1
+      WHERE id = $1 AND surum = $3 AND durum = 'degerlendirmede' RETURNING id`,
+    [id, kisiId, surum],
+  );
 }
 
 export async function rfqKalemleriniYaz(

@@ -11,7 +11,7 @@ import type { SiparisAyrintisi } from '#paylasilan/sozlesme/siparisler.ts';
 import { kablola } from '../../kablolama.ts';
 import { denetimYaz } from '../denetim/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
-import { yoneticiOlustur } from '../kisiler/disari.ts';
+import { rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
 import { kayitKlasoruAc } from './kayit-klasorleri.ts';
 
@@ -174,5 +174,60 @@ describe('kayıt olayları klasör açar (kart 3288-2; gerçek PostgreSQL, gerç
     const z = { tur: 'rfq' as const, firma: { id: f.id, kod: null, ad: 'ORN' }, rfq: { id: 999001, no: 'RFQ-ORN-9', konu: 'ORN iptal', iptal: true } };
     await o().vt.tx((db) => kayitKlasoruAc(db, kisiId, z));
     assert.deepEqual([(await klasor('rfq', 999001))?.arsiv, (await klasor('rfq', 999001))?.ust_id], [true, satis?.id]);
+  });
+  test('KB-6 (3829) RFQ klasöründe "Anlaşmalar" özel düzeyle açılır: satış, müdür, genel müdür ve yardımcısı görür, CAM görmez', async () => {
+    const f = await firmaAc('musteri', `ORN-M96${sayac}`);
+    const r = (await tamam('/siparisler/rfq/ekle', {
+      firmaId: f.id, konu: 'ORN anlaşma', kalemler: [{ malzemeNo: null, tanim: 'ORN kalem', miktar: '5' }],
+    })).json<{ id: number; surum: number }>();
+    const rk = await klasor('rfq', r.id);
+    const an = await o().vt.tek<{ id: number; ad: string; ust_id: number; ozel_yetki: boolean }>(
+      "SELECT id, ad, ust_id, ozel_yetki FROM ortak_dosyalar_klasor WHERE kaynak_tur = 'rfq-anlasma' AND kaynak_id = $1", [r.id],
+    );
+    assert.deepEqual([an?.ad, an?.ust_id, an?.ozel_yetki], ['Anlaşmalar', rk?.id, true]);
+    const satirlar = await o().vt.sorgu<{ kod: string; duzey: string }>(
+      'SELECT r.kod, y.duzey FROM ortak_dosyalar_yetki y JOIN rol r ON r.id = y.rol_id WHERE y.klasor_id = $1 ORDER BY r.kod', [an?.id ?? 0],
+    );
+    assert.deepEqual(satirlar.map((x) => `${x.kod}:${x.duzey}`), ['genel_mudur:yonetir', 'genel_mudur_yardimcisi:yonetir', 'mudur:yonetir', 'satis:yonetir']);
+
+    const gorulen = async (rolKodu: string): Promise<number[]> => {
+      const kullaniciAdi = `kb6-${rolKodu.replaceAll('_', '-')}-${(sayac += 1)}`;
+      await o().vt.tx(async (db) => {
+        const yeni = await yoneticiOlustur(db, { ad: `Deneme ${kullaniciAdi}`, kullaniciAdi, parola: PAROLA });
+        const rol = await db.tek<{ id: number }>('SELECT id FROM rol WHERE kod = $1', [rolKodu]);
+        const yon = await db.tek<{ id: number }>("SELECT id FROM rol WHERE kod = 'yonetici'");
+        await rolAta(db, kisiId, yeni, rol?.id ?? 0);
+        await rolAl(db, kisiId, yeni, yon?.id ?? 0);
+      });
+      const g = await app.inject({ method: 'POST', url: '/api/oturum/giris', payload: { kullaniciAdi, parola: PAROLA } });
+      const c = String(g.headers['set-cookie']).split(';')[0] ?? '';
+      const l = await app.inject({ method: 'GET', url: '/api/ortak-dosyalar/klasorler', headers: { cookie: c } });
+      assert.equal(l.statusCode, 200, l.body);
+      return l.json<{ klasorler: { id: number }[] }>().klasorler.map((k) => k.id);
+    };
+    for (const rol of ['satis', 'mudur', 'genel_mudur']) assert.ok((await gorulen(rol)).includes(an?.id ?? 0), `${rol} Anlaşmalar'ı görmeli`);
+    const cam = await gorulen('cam');
+    assert.ok(cam.includes(rk?.id ?? 0), 'CAM RFQ klasörünü görür');
+    assert.equal(cam.includes(an?.id ?? 0), false, 'CAM Anlaşmalar\'ı görmez');
+
+    // Dilim 2b'den kalan (Anlaşmalar'ı olmayan) klasör ilk olayda alır; kişinin açtığı aynı adlı klasör varsa RFQ yine yazılır,
+    // satır "Açılamayan klasörler"e düşer.
+    await o().sahip.sorgu("DELETE FROM ortak_dosyalar_yetki WHERE klasor_id = $1", [an?.id ?? 0]);
+    await o().sahip.sorgu("DELETE FROM ortak_dosyalar_klasor WHERE id = $1", [an?.id ?? 0]);
+    await o().vt.tx((db) => db.sorgu(
+      "INSERT INTO ortak_dosyalar_klasor (ust_id, ad, ad_anahtari, ozel_yetki, olusturan_kisi_id) VALUES ($1, 'Anlaşmalar', $2, false, $3)",
+      [rk?.id ?? 0, 'anlaşmalar', kisiId],
+    ));
+    const g = (await tamam(`/siparisler/rfq/${r.id}/guncelle`, {
+      firmaId: f.id, konu: 'ORN anlaşma 2', kalemler: [{ malzemeNo: null, tanim: 'ORN kalem', miktar: '5' }], surum: r.surum,
+    })).json<{ surum: number; konu: string }>();
+    assert.equal(g.konu, 'ORN anlaşma 2');
+    assert.equal(await klasor('rfq-anlasma', r.id), null);
+    assert.ok(await acilamayan('rfq', r.id), 'açılamayan satırı yok');
+    await o().sahip.sorgu("DELETE FROM ortak_dosyalar_klasor WHERE ust_id = $1 AND kaynak_tur IS NULL AND ad = 'Anlaşmalar'", [rk?.id ?? 0]);
+    await tamam(`/siparisler/rfq/${r.id}/guncelle`, {
+      firmaId: f.id, konu: 'ORN anlaşma 3', kalemler: [{ malzemeNo: null, tanim: 'ORN kalem', miktar: '5' }], surum: g.surum,
+    });
+    assert.equal((await klasor('rfq-anlasma', r.id))?.ust_id, rk?.id);
   });
 });

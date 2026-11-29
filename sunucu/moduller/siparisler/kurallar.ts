@@ -3,7 +3,8 @@ import type { FirmaTuru } from '#paylasilan/sozlesme/musteri-tedarikci.ts';
 import { ISKONTO_ONAY_ESIGI, TERMIN_ARALIKLARI, teklifFormuIcerikSemasi, teklifFormuKurumSemasi, teklifFormuMetniSemasi, terminYerlesimi, type TerminAraligi, type TerminYerlesimi } from '#paylasilan/sozlesme/siparisler.ts';
 import type { KarsilamaYolu, TeklifFormuDili, TeklifFormuIcerigi, TeklifFormuKurumu, TeklifFormuMetni } from '#paylasilan/sozlesme/siparisler.ts';
 import { BITEN_EMIR_DURUMLARI, type EmirDurumu } from '#paylasilan/sozlesme/uretim-emirleri.ts';
-import type { RfqDurumu } from '#paylasilan/sozlesme/siparisler-rfq.ts';
+import { DEGERLENDIRME_BASLIKLARI } from '#paylasilan/sozlesme/siparisler-rfq.ts';
+import type { BaslikDurumu, DegerlendirmeBasligi, NoGoNedeni, RfqDurumu } from '#paylasilan/sozlesme/siparisler-rfq.ts';
 import type {
   AdetCarpani, AdetDenemesiSatiri, MaliyetKalemi, PlanBloguTuru, PlanSeridi, Siparis, SiparisAyrintisi, SiparisDurumu, TeklifAyrintiCevabi, TeklifAyrintisi, TeklifDurumu, TeklifSatiri, TerminDenemesiCevabi,
   TerminDenemesiKalemi,
@@ -913,4 +914,83 @@ export function rfqMusteriReddi(mevcutFirmaId: number, yeniFirmaId: number): str
 }
 export function rfqIptalReddi(durum: RfqDurumu): string | null {
   return durum === 'teklife-dondu' || durum === 'no-go' || durum === 'iptal' ? RFQ_IPTAL_EDILEMEZ : null;
+}
+
+// ---- Satış RFQ dilim 3: durum geçişleri, değerlendirme bütünlüğü, GO / NO-GO (3829 KURGU 2, 4, 5) ----
+export type RfqGecisi = 'gonder' | 'degerlendir' | 'bitir' | 'beklet' | 'devam' | 'karar' | 'yeniden';
+
+// Her geçişin başladığı durumlar; sorgu da aynı koşulu yazar (arada değişen RFQ satır döndürmez).
+export const RFQ_GECIS_KAYNAKLARI: Readonly<Record<RfqGecisi, readonly RfqDurumu[]>> = {
+  gonder: ['taslak'],
+  degerlendir: ['degerlendirmede'],
+  bitir: ['degerlendirmede'],
+  beklet: ['degerlendirmede', 'karar-bekliyor'],
+  devam: ['beklemede'],
+  karar: ['karar-bekliyor'],
+  yeniden: ['no-go'],
+};
+
+const RFQ_GECIS_ILETILERI: Readonly<Record<RfqGecisi, string>> = {
+  gonder: 'Yalnız taslak RFQ değerlendirmeye gönderilir.',
+  degerlendir: 'Değerlendirme yalnız RFQ değerlendirmedeyken yazılır.',
+  bitir: 'Değerlendirme yalnız RFQ değerlendirmedeyken bitirilir.',
+  beklet: 'RFQ yalnız değerlendirmede ya da kararda bekletilir.',
+  devam: 'Yalnız bekleyen RFQ devam ettirilir.',
+  karar: 'GO / NO-GO yalnız karar bekleyen RFQ\'ya verilir.',
+  yeniden: 'Yalnız NO-GO verilmiş RFQ yeniden değerlendirilir.',
+};
+
+export function rfqGecisReddi(gecis: RfqGecisi, durum: RfqDurumu): string | null {
+  return RFQ_GECIS_KAYNAKLARI[gecis].includes(durum) ? null : RFQ_GECIS_ILETILERI[gecis];
+}
+
+export const RFQ_BASLIK_ADLARI: Readonly<Record<DegerlendirmeBasligi, string>> = {
+  geometri: 'Geometri ve tolerans', tezgah: 'Tezgah ve kapasite', malzeme: 'Malzeme ve temin', fason: 'Fason ve özel işlem',
+  kalite: 'Kalite isterleri', takim: 'Takım ve aparat',
+};
+
+export interface RfqDegerlendirmeDurumu {
+  basliklar: Readonly<Record<DegerlendirmeBasligi, { durum: BaslikDurumu | null; not: string | null }>> | null;
+  oneri: string | null;
+  kalemler: readonly { sira: number; yapilabilirlik: string | null; not: string | null }[];
+}
+
+// Bitirmek için: altı başlığın hepsi işaretli, Risk ve Engel notlu; her kalemin yapılabilirliği seçili, şartlı ve yapılamaz notlu;
+// öneri seçili. Süreler ve açık sorular isteğe bağlıdır (tahmin her RFQ'da çıkmaz). Eksikler alan alan döner, boşsa bitirilir.
+export function rfqDegerlendirmeEksikleri(d: RfqDegerlendirmeDurumu): { alan: string; ileti: string }[] {
+  const eksik: { alan: string; ileti: string }[] = [];
+  for (const b of DEGERLENDIRME_BASLIKLARI) {
+    const x = d.basliklar?.[b];
+    if (x?.durum == null) eksik.push({ alan: `basliklar.${b}.durum`, ileti: `${RFQ_BASLIK_ADLARI[b]}: Uygun, Risk ya da Engel seçin.` });
+    else if (x.durum !== 'uygun' && x.not === null) eksik.push({ alan: `basliklar.${b}.not`, ileti: `${RFQ_BASLIK_ADLARI[b]}: risk ve engel not ister.` });
+  }
+  d.kalemler.forEach((k, i) => {
+    if (k.yapilabilirlik === null) eksik.push({ alan: `kalemler.${i}.yapilabilirlik`, ileti: `Kalem ${k.sira}: yapılabilirlik seçin.` });
+    else if (k.yapilabilirlik !== 'yapilabilir' && k.not === null) eksik.push({ alan: `kalemler.${i}.not`, ileti: `Kalem ${k.sira}: şartlı ve yapılamaz not ister.` });
+  });
+  if (d.oneri === null) eksik.push({ alan: 'oneri', ileti: 'Öneri seçin (GO, şartlı ya da NO-GO).' });
+  return eksik;
+}
+
+export const rfqEngelVarMi = (basliklar: RfqDegerlendirmeDurumu['basliklar']): boolean =>
+  basliklar !== null && DEGERLENDIRME_BASLIKLARI.some((b) => basliklar[b].durum === 'engel');
+
+// KURGU 5: NO-GO'da neden zorunlu, "diğer" açıklama ister; neden yalnız NO-GO'dadır. Engel varken GO verilebilir, gerekçe zorunlu.
+export function rfqKararReddi(k: { karar: 'go' | 'no-go'; neden: NoGoNedeni | null; aciklama: string | null }, engelVar: boolean): { alan: string; ileti: string } | null {
+  if (k.karar === 'no-go' && k.neden === null) return { alan: 'neden', ileti: 'NO-GO nedeni seçin.' };
+  if (k.karar === 'go' && k.neden !== null) return { alan: 'neden', ileti: 'Neden yalnız NO-GO kararında seçilir.' };
+  if (k.neden === 'diger' && k.aciklama === null) return { alan: 'aciklama', ileti: '"Diğer" nedeninde açıklama zorunlu.' };
+  if (k.karar === 'go' && engelVar && k.aciklama === null) return { alan: 'aciklama', ileti: 'Değerlendirmede engel var: GO için gerekçe yazın.' };
+  return null;
+}
+
+// Aynı kalem iki kez gelirse sonuncusu yazılırdı; istek reddedilir.
+export function rfqKalemTekrari(ids: readonly number[]): number | null {
+  const gorulen = new Set<number>();
+  for (let i = 0; i < ids.length; i += 1) {
+    const id = ids[i] as number;
+    if (gorulen.has(id)) return i;
+    gorulen.add(id);
+  }
+  return null;
 }
