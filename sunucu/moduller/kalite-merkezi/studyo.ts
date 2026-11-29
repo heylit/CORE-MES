@@ -48,7 +48,7 @@ function balonCevabi(b: sorgular.BalonSatiri, k: Karakteristikler): KmBalon {
   };
 }
 
-async function parcaninEskiResimleri(db: Db, malzemeNo: number): Promise<Set<number>> {
+export async function parcaninEskiResimleri(db: Db, malzemeNo: number): Promise<Set<number>> {
   return eskiRevizyonlar(await sorgular.parcaResimleri(db, malzemeNo));
 }
 

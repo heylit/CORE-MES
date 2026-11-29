@@ -8,6 +8,7 @@ import type {
 import type {
   KmCmmOnizlemeCevabi, KmCmmOnizleGovdesi, KmCmmPlaniCevabi, KmCmmYazCevabi, KmCmmYazGovdesi,
 } from '#paylasilan/sozlesme/kalite-merkezi-cmm.ts';
+import type { KmMsaCalismasi, KmMsaCevabi, KmMsaGovdesi } from '#paylasilan/sozlesme/kalite-merkezi-msa.ts';
 import { api, ApiHatasi, OTURUM_BITTI } from '../../../ortak/veri/api.ts';
 import { tekrarKorumaliGonder } from '../../../ortak/veri/istek-kimligi.ts';
 
@@ -220,6 +221,32 @@ export function useKontrolTablosunuYaz() {
     )),
     onSuccess: ({ resim }) => { parcayaKoy(istemci, resim); },
     onError: (_h, { resim }) => { void istemci.invalidateQueries({ queryKey: studyoAnahtari.parca(resim.malzemeNo) }); },
+  });
+}
+
+// 3848-4: resmin MSA (GRR) çalışmaları. Sonuç sunucuda hesaplanır; yazınca liste yeniden okunur.
+export const msaAnahtari = (resimId: number) => ['kalite-merkezi', 'studyo', 'msa', resimId] as const;
+export function useMsaCalismalari(resimId: number) {
+  return useQuery({ queryKey: msaAnahtari(resimId), queryFn: () => api.get<KmMsaCevabi>(`/kalite-merkezi/msa?resimId=${String(resimId)}`) });
+}
+export function useMsaKaydet(resimId: number) {
+  const istemci = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, govde }: { id: number | null; govde: KmMsaGovdesi }) => tekrarKorumaliGonder((d) => api.post<{ calisma: KmMsaCalismasi }>(
+      id === null ? '/kalite-merkezi/msa/calismalar' : `/kalite-merkezi/msa/calismalar/${String(id)}/kaydet`, govde,
+      { istekKimligi: d.istekKimligi, zamanAsimiMs: d.zamanAsimiMs, ...(d.sinyal ? { sinyal: d.sinyal } : {}) },
+    )),
+    onSettled: () => { void istemci.invalidateQueries({ queryKey: msaAnahtari(resimId) }); },
+  });
+}
+export function useMsaKaldir(resimId: number) {
+  const istemci = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, surum }: { id: number; surum: number }) => tekrarKorumaliGonder((d) => api.post<{ kaldirildi: true }>(
+      `/kalite-merkezi/msa/calismalar/${String(id)}/kaldir`, { surum },
+      { istekKimligi: d.istekKimligi, zamanAsimiMs: d.zamanAsimiMs, ...(d.sinyal ? { sinyal: d.sinyal } : {}) },
+    )),
+    onSettled: () => { void istemci.invalidateQueries({ queryKey: msaAnahtari(resimId) }); },
   });
 }
 
