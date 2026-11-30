@@ -118,6 +118,15 @@ describe('siparisler satış RFQ ön teknik değerlendirme ve GO / NO-GO (3829 d
     const yanlis = await gonder(yonetici, `/siparisler/rfq/${r.id}/guncelle`, { musteriRfqNo: 'ORN-MRFQ-1', firmaId: musteriId, konu: 'x', kalemler: [{ id: 999_999, tanim: 'x', miktar: '1' }], surum: g.surum });
     assert.equal(yanlis.statusCode, 400, yanlis.body);
     assert.equal((await tamam(oku(yonetici, `/siparisler/rfq/${r.id}`))).surum, g.surum);
+    // Var olan ama başka RFQ'ya ait kalem: ret; o kalem de bu RFQ da değişmez.
+    const obur = await rfqAc();
+    const oKalem = obur.kalemler[0]!;
+    const capraz = await gonder(yonetici, `/siparisler/rfq/${r.id}/guncelle`, { musteriRfqNo: 'ORN-MRFQ-1', firmaId: musteriId, konu: 'x', kalemler: [{ id: oKalem.id, tanim: 'Deneme capraz', miktar: '1' }], surum: g.surum });
+    assert.equal(capraz.statusCode, 400, capraz.body);
+    const oSonra = await tamam(oku(yonetici, `/siparisler/rfq/${obur.id}`));
+    assert.deepEqual(oSonra.kalemler.map((k) => [k.id, k.tanim]), obur.kalemler.map((k) => [k.id, k.tanim]));
+    assert.equal(oSonra.surum, obur.surum);
+    assert.deepEqual((await tamam(oku(yonetici, `/siparisler/rfq/${r.id}`))).kalemler, g.kalemler);
 
     const d = await tamam(gonder(yonetici, `/siparisler/rfq/${r.id}/degerlendirme-yaz`, degerlendirme(g)));
     assert.equal(d.surum, g.surum + 1);
