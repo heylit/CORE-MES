@@ -13,6 +13,8 @@ export interface ProjeSatiri {
   firma_id: number | null;
   firma_kodu: string | null;
   siparis_id: number | null;
+  // 4020 c: ana sipariş önde, sonra ekleniş sırasıyla bütün bağlı siparişler.
+  siparis_idleri: number[];
   butce_tutari: string | null;
   butce_para_birimi: string | null;
   baslangic: string | null;
@@ -24,7 +26,10 @@ export interface ProjeSatiri {
   surum: number;
 }
 
-const SECIM = `SELECT p.id, p.kod, p.ad, p.durum, p.firma_id, p.firma_kodu, p.siparis_id, p.butce_tutari, p.butce_para_birimi, p.baslangic, p.bitis, p.bitis_bagli,
+const SECIM = `SELECT p.id, p.kod, p.ad, p.durum, p.firma_id, p.firma_kodu, p.siparis_id,
+                      ARRAY(SELECT ps.siparis_id FROM projeler_proje_siparis ps WHERE ps.proje_id = p.id
+                             ORDER BY ps.ana DESC, ps.eklenme, ps.siparis_id) AS siparis_idleri,
+                      p.butce_tutari, p.butce_para_birimi, p.baslangic, p.bitis, p.bitis_bagli,
                       p.aciklama, ${zamanMetni('p.olusturma')} AS olusturma, ${zamanMetni('p.guncelleme')} AS guncelleme, p.surum
                  FROM projeler_proje p`;
 
@@ -78,7 +83,9 @@ export function projeAdlari(db: Db, idler: number[]): Promise<{ id: number; ad: 
 }
 
 export function siparisProjeleri(db: Db, siparisId: number): Promise<ProjeSatiri[]> {
-  return db.sorgu<ProjeSatiri>(`${SECIM} WHERE p.siparis_id = $1 ORDER BY p.id`, [siparisId]);
+  return db.sorgu<ProjeSatiri>(
+    `${SECIM} WHERE EXISTS (SELECT 1 FROM projeler_proje_siparis ps WHERE ps.proje_id = p.id AND ps.siparis_id = $1) ORDER BY p.id`, [siparisId],
+  );
 }
 
 export interface KilitliProje {
@@ -136,16 +143,50 @@ export function projeBitisBagla(db: Db, id: number, termin: string, surum: numbe
   );
 }
 
-// 3244 b, 3254 a: siparişin termini değişip yeniden onaylanınca bağlı ve aktif projelerin bitişi yeni termine kayar. Başlangıcı yeni
-// terminden sonra olan proje değişmez (PRJ-04). Değişen projeler döner.
-export function bagliBitisleriKaydir(db: Db, siparisId: number, termin: string, kisiId: number): Promise<{ id: number }[]> {
-  return db.sorgu<{ id: number }>(
+// 3244 b, 3254 a, 4020 c: bağlı ve aktif projenin bitişi siparişlerinin en geç terminine kayar. Başlangıcı terminden sonra olan proje
+// değişmez (PRJ-04). Değişmediyse satır dönmez.
+export function bagliBitisiKaydir(db: Db, projeId: number, termin: string, kisiId: number): Promise<{ id: number } | null> {
+  return db.tek<{ id: number }>(
     `UPDATE projeler_proje SET bitis = $2::date, guncelleyen_id = $3, guncelleme = now(), surum = surum + 1
-      WHERE siparis_id = $1 AND bitis_bagli AND durum = 'aktif' AND bitis IS DISTINCT FROM $2::date
+      WHERE id = $1 AND bitis_bagli AND durum = 'aktif' AND bitis IS DISTINCT FROM $2::date
         AND (baslangic IS NULL OR baslangic <= $2::date)
       RETURNING id`,
-    [siparisId, termin, kisiId],
+    [projeId, termin, kisiId],
   );
+}
+
+// --- 4020 c: projenin siparişleri ---
+
+// Proje satırı kilitlenir: eşzamanlı iki ekleme ve çıkarma sırayla yürür; sürüm artar.
+export function projeSiparisEkle(db: Db, projeId: number, siparisId: number, kisiId: number): Promise<{ id: number } | null> {
+  return db.tek<{ id: number }>(
+    `WITH ek AS (INSERT INTO projeler_proje_siparis (proje_id, siparis_id, ekleyen_id) VALUES ($1, $2, $3) RETURNING proje_id)
+     UPDATE projeler_proje SET siparis_id = COALESCE(siparis_id, $2), guncelleyen_id = $3, guncelleme = now(), surum = surum + 1
+      WHERE id = (SELECT proje_id FROM ek) RETURNING id`,
+    [projeId, siparisId, kisiId],
+  );
+}
+
+export function projeSiparisCikar(db: Db, projeId: number, siparisId: number, kisiId: number): Promise<{ id: number } | null> {
+  return db.tek<{ id: number }>(
+    `WITH cik AS (DELETE FROM projeler_proje_siparis WHERE proje_id = $1 AND siparis_id = $2 AND NOT ana RETURNING proje_id)
+     UPDATE projeler_proje SET guncelleyen_id = $3, guncelleme = now(), surum = surum + 1
+      WHERE id = (SELECT proje_id FROM cik) RETURNING id`,
+    [projeId, siparisId, kisiId],
+  );
+}
+
+// 4020-2: aktif bir projeye bağlı siparişler (projeye eklerken seçiciden düşer).
+export async function aktifProjeliSiparisler(db: Db, siparisIdleri: readonly number[]): Promise<Set<number>> {
+  const satirlar = await db.sorgu<{ siparis_id: number }>(
+    `SELECT DISTINCT ps.siparis_id FROM projeler_proje_siparis ps JOIN projeler_proje p ON p.id = ps.proje_id
+      WHERE ps.siparis_id = ANY($1::int[]) AND p.durum = 'aktif'`, [[...siparisIdleri]],
+  );
+  return new Set(satirlar.map((s) => s.siparis_id));
+}
+
+export function projeyiKilitle(db: Db, projeId: number): Promise<{ id: number; durum: string; firma_id: number | null; surum: number } | null> {
+  return db.tek(`SELECT id, durum, firma_id, surum FROM projeler_proje WHERE id = $1 FOR UPDATE`, [projeId]);
 }
 
 export async function projeVarMi(db: Db, id: number): Promise<boolean> {

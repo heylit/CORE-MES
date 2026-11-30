@@ -14,7 +14,7 @@ import { denetimYaz } from '../denetim/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
-import { projeAdlari, projeGetir, projeKoduIleBul, projeNo, projeSecenekleri, siparisinProjeleri, siparistenProjeAc } from './disari.ts';
+import { projeAdlari, projeGetir, projeKoduIleBul, projeNo, projeSecenekleri, siparisEmirCozucusuKaydet, siparisinProjeleri, siparistenProjeAc } from './disari.ts';
 
 const PAROLA = 'dogru-parola-1';
 
@@ -99,9 +99,9 @@ describe('projeler (gerçek PostgreSQL, gerçek giriş)', () => {
     );
     return satir?.no ?? 0;
   }
-  async function siparisAc(firmaId: number, onayla: boolean): Promise<SiparisAyrintisi> {
+  async function siparisAc(firmaId: number, onayla: boolean, termin = '2026-11-15'): Promise<SiparisAyrintisi> {
     const c = await gonder(yonetici, '/siparisler/ekle', {
-      firmaId, musteriSiparisNo: null, siparisTarihi: '2026-10-19', termin: '2026-11-15', kdvOrani: '20', odemeKosulu: null, aciklama: null,
+      firmaId, musteriSiparisNo: null, siparisTarihi: '2026-10-19', termin, kdvOrani: '20', odemeKosulu: null, aciklama: null,
       satirlar: [{ malzemeNo: await mamulAc(), miktar: '10', birimFiyat: '1', termin: null, aciklama: null }],
     });
     assert.equal(c.statusCode, 200, c.body);
@@ -268,7 +268,7 @@ describe('projeler (gerçek PostgreSQL, gerçek giriş)', () => {
       assert.equal(await projeNo(db, a.id), 'DIS.A');
       assert.equal(await projeNo(db, 999999), null);
       assert.deepEqual(await projeGetir(db, b.id), {
-        id: b.id, kod: 'DIS.B', ad: 'Dış B', durum: 'iptal', firmaId: null, siparisId: null, butceTutari: null, butceParaBirimi: null, firmaKodu: null,
+        id: b.id, kod: 'DIS.B', ad: 'Dış B', durum: 'iptal', firmaId: null, siparisId: null, siparisIdleri: [], butceTutari: null, butceParaBirimi: null, firmaKodu: null,
       });
       assert.equal(await projeGetir(db, 999999), null);
       assert.equal((await projeKoduIleBul(db, ' dis.a '))?.id, a.id);
@@ -354,7 +354,11 @@ describe('projeler (gerçek PostgreSQL, gerçek giriş)', () => {
     await assert.rejects(vt().tx((db) => db.sorgu('UPDATE projeler_proje SET siparis_id = NULL WHERE id = $1', [p.id])), /sipariş değişmez/);
     const elle = await eskiProjeAc('SBT.ELLE', 'Elle');
     assert.equal((await guncelle(elle, { firmaId: baska })).statusCode, 200, 'siparişsiz projede firma serbest');
-    await assert.rejects(vt().tx((db) => db.sorgu('UPDATE projeler_proje SET siparis_id = $2 WHERE id = $1', [elle.id, s.id])), /sipariş değişmez/);
+    // 4020 c: siparişsiz projenin ana siparişi boştan dolabilir (ara tabloya ana yazılır); dolduktan sonra değişmez.
+    await vt().tx((db) => db.sorgu('UPDATE projeler_proje SET siparis_id = $2 WHERE id = $1', [elle.id, s.id]));
+    assert.deepEqual(await vt().sorgu('SELECT siparis_id, ana FROM projeler_proje_siparis WHERE proje_id = $1', [elle.id]), [{ siparis_id: s.id, ana: true }]);
+    const ikinci = await siparisAc(firma, true);
+    await assert.rejects(vt().tx((db) => db.sorgu('UPDATE projeler_proje SET siparis_id = $2 WHERE id = $1', [elle.id, ikinci.id])), /sipariş değişmez/);
   });
 
   test('PRJ-18 bitiş sipariş terminine bağlı: boş ya da termine eşit bitiş bağlı açılır; elle değişen bitiş bağı koparır, Bağla geri bağlar', async () => {
@@ -394,15 +398,93 @@ describe('projeler (gerçek PostgreSQL, gerçek giriş)', () => {
     const c = await oku(yonetici, `/projeler/${p.id}/siparis-kalemleri`);
     assert.equal(c.statusCode, 200, c.body);
     const k = c.json<ProjeSiparisKalemleriCevabi>();
-    assert.deepEqual([k.siparisNo, k.siparisTermini, k.kalemler.length], [s.no, s.termin, 1]);
-    const [kalem] = k.kalemler;
+    assert.deepEqual([k.siparisler.map((x) => [x.no, x.ana, x.emirli]), k.enGecTermin, k.siparisler[0]?.kalemler.length], [[[s.no, true, false]], s.termin, 1]);
+    const [kalem] = k.siparisler[0]?.kalemler ?? [];
     assert.deepEqual([kalem?.termin, kalem?.terminElle, kalem?.partiler, kalem?.miktar], [s.termin, false, [], '10.000']);
     assert.equal(kalem !== undefined && 'birimFiyat' in kalem, false, 'fiyat taşınmaz');
     const elle = await eskiProjeAc('KLM.ELLE', 'Siparişsiz');
     const bos = await oku(yonetici, `/projeler/${elle.id}/siparis-kalemleri`);
-    assert.deepEqual(bos.json(), { siparisNo: null, siparisTermini: null, kalemler: [] });
+    assert.deepEqual(bos.json(), { enGecTermin: null, siparisler: [] });
     assert.equal((await oku(operator, `/projeler/${p.id}/siparis-kalemleri`)).statusCode, 403);
     assert.equal((await oku(yonetici, '/projeler/999999/siparis-kalemleri')).statusCode, 404);
+  });
+
+  test('4020 c projeye birden çok sipariş: ekleme, en geç termin, kalemler sipariş başına, çıkarma kuralları, yetki', async () => {
+    const firma = await firmaAc('Deneme Müşteri Çoklu');
+    const ana = await siparisAc(firma, true, '2026-11-15');
+    const ek = await siparisAc(firma, true, '2026-12-20');
+    const p = (await siparistenAc(yonetici, ana.id, { kod: 'COK.1', ad: 'Çoklu' })).json<Proje>();
+    assert.deepEqual([p.siparisId, p.bitis, p.bitisBagli], [ana.id, '2026-11-15', true]);
+    const emirli = new Set<number>();
+    siparisEmirCozucusuKaydet(async (_db, idler) => new Set(idler.filter((i) => emirli.has(i))));
+    try {
+      const ekle = (siparisId: number, surum: number) => gonder(yonetici, `/projeler/${p.id}/siparisler/ekle`, { siparisId, surum });
+      assert.equal((await ekle(ek.id, p.surum + 5)).statusCode, 409, 'eski sürüm');
+      const e = await ekle(ek.id, p.surum);
+      assert.equal(e.statusCode, 200, e.body);
+      const sonra = e.json<Proje>();
+      // Ana değişmez; bitiş termine bağlı olduğundan en geç termine kayar.
+      assert.deepEqual([sonra.siparisId, sonra.bitis, sonra.bitisBagli, sonra.surum > p.surum], [ana.id, '2026-12-20', true, true]);
+      const k = (await oku(yonetici, `/projeler/${p.id}/siparis-kalemleri`)).json<ProjeSiparisKalemleriCevabi>();
+      assert.deepEqual(k.siparisler.map((x) => [x.id, x.ana, x.kalemler.length]), [[ana.id, true, 1], [ek.id, false, 1]]);
+      assert.equal(k.enGecTermin, '2026-12-20');
+      assert.deepEqual((await siparisinProjeleri(vt(), ek.id)).map((x) => x.id), [p.id]);
+      assert.deepEqual((await projeGetir(vt(), p.id))?.siparisIdleri, [ana.id, ek.id]);
+      // Ret: aynı sipariş, başka firma, onaysız, başka aktif projedeki sipariş.
+      const ret = async (siparisId: number) => { const c = await ekle(siparisId, (await oku(yonetici, `/projeler/${p.id}`)).json<Proje>().surum); return [c.statusCode, c.json<{ mesaj: string }>().mesaj]; };
+      assert.deepEqual(await ret(ek.id), [400, 'Sipariş bu projeye zaten bağlı.']);
+      assert.deepEqual(await ret((await siparisAc(await firmaAc('Deneme Başka Firma'), true)).id), [400, 'Sipariş projenin firmasına ait değil.']);
+      assert.deepEqual(await ret((await siparisAc(firma, false)).id), [400, 'Projeye yalnız onaylı sipariş eklenir.']);
+      const baskaninki = await siparisAc(firma, true);
+      assert.equal((await siparistenAc(yonetici, baskaninki.id, { kod: 'COK.2', ad: 'Başka' })).statusCode, 200);
+      assert.deepEqual(await ret(baskaninki.id), [400, 'Sipariş başka bir aktif projeye bağlı.']);
+      // Çıkarma: ana çıkmaz, emirli çıkmaz; emirsiz ek çıkar ve bitiş kalan siparişe döner.
+      const cikar = async (siparisId: number) => gonder(yonetici, `/projeler/${p.id}/siparisler/${siparisId}/cikar`, { surum: (await oku(yonetici, `/projeler/${p.id}`)).json<Proje>().surum });
+      const anaCik = await cikar(ana.id);
+      assert.deepEqual([anaCik.statusCode, anaCik.json<{ mesaj: string }>().mesaj], [409, 'Projenin ana siparişi çıkarılamaz.']);
+      emirli.add(ek.satirlar[0]?.id ?? 0);
+      assert.equal((await oku(yonetici, `/projeler/${p.id}/siparis-kalemleri`)).json<ProjeSiparisKalemleriCevabi>().siparisler[1]?.emirli, true);
+      const emirliCik = await cikar(ek.id);
+      assert.deepEqual([emirliCik.statusCode, emirliCik.json<{ mesaj: string }>().mesaj], [409, 'Bu siparişin kalemlerine bağlı üretim emri var; sipariş çıkarılamaz.']);
+      emirli.clear();
+      assert.equal((await gonder(operator, `/projeler/${p.id}/siparisler/${ek.id}/cikar`, { surum: 1 })).statusCode, 403);
+      const c = await cikar(ek.id);
+      assert.equal(c.statusCode, 200, c.body);
+      assert.deepEqual([c.json<Proje>().bitis, (await projeGetir(vt(), p.id))?.siparisIdleri], ['2026-11-15', [ana.id]]);
+      assert.deepEqual((await cikar(ek.id)).statusCode, 400, 'bağlı olmayan sipariş');
+      assert.equal((await gonder(operator, `/projeler/${p.id}/siparisler/ekle`, { siparisId: ek.id, surum: 1 })).statusCode, 403);
+      // Ana bağ veritabanında da çıkmaz.
+      await assert.rejects(vt().tx((db) => db.sorgu('DELETE FROM projeler_proje_siparis WHERE proje_id = $1', [p.id])), /ana siparişi çıkarılamaz/);
+      // Ana işaret elle kaldırılamaz, bağ başka projeye taşınamaz (4020-2, Risk N3).
+      await assert.rejects(vt().tx((db) => db.sorgu('UPDATE projeler_proje_siparis SET ana = false WHERE proje_id = $1', [p.id])), /bağı değişmez/);
+      await assert.rejects(vt().tx((db) => db.sorgu('UPDATE projeler_proje_siparis SET siparis_id = $2 WHERE proje_id = $1', [p.id, ek.id])), /bağı değişmez/);
+    } finally {
+      siparisEmirCozucusuKaydet(null);
+    }
+  });
+
+  test('4020 c siparişsiz eski projeye eklenen ilk sipariş ana olur; firma eşleşmeli; sipariş seçici firmaya süzülür', async () => {
+    const firma = await firmaAc('Deneme Müşteri Eski');
+    const eski = await eskiProjeAc('COK.ESKI', 'Eski', firma);
+    const s = await siparisAc(firma, true);
+    const sec = (await oku(yonetici, `/projeler/siparis-secenekleri?firmaId=${firma}`)).json<{ siparisler: { id: number }[] }>();
+    assert.deepEqual(sec.siparisler.map((x) => x.id), [s.id]);
+    const c = await gonder(yonetici, `/projeler/${eski.id}/siparisler/ekle`, { siparisId: s.id, surum: eski.surum });
+    assert.equal(c.statusCode, 200, c.body);
+    // 4020-2: aktif projeye bağlı sipariş "bagsiz" seçicide yok; yeni proje formunun seçicisinde (süzgeçsiz) var.
+    assert.deepEqual((await oku(yonetici, `/projeler/siparis-secenekleri?firmaId=${firma}&bagsiz=1`)).json<{ siparisler: unknown[] }>().siparisler, []);
+    assert.equal((await oku(yonetici, `/projeler/siparis-secenekleri?firmaId=${firma}`)).json<{ siparisler: unknown[] }>().siparisler.length, 1);
+    assert.equal(c.json<Proje>().siparisId, s.id);
+    const k = (await oku(yonetici, `/projeler/${eski.id}/siparis-kalemleri`)).json<ProjeSiparisKalemleriCevabi>();
+    assert.deepEqual(k.siparisler.map((x) => x.ana), [true]);
+    // Kapanmış projeye sipariş eklenmez (Test1 M1).
+    const kapali = await eskiProjeAc('COK.KPL', 'Kapalı', firma);
+    await vt().sorgu("UPDATE projeler_proje SET durum = 'tamamlandi' WHERE id = $1", [kapali.id]);
+    const kr = await gonder(yonetici, `/projeler/${kapali.id}/siparisler/ekle`, { siparisId: (await siparisAc(firma, true)).id, surum: kapali.surum });
+    assert.deepEqual([kr.statusCode, kr.json<{ mesaj: string }>().mesaj], [400, 'Kapanmış projenin siparişleri değişmez.']);
+    const firmasiz = await eskiProjeAc('COK.FRMSZ', 'Firmasız');
+    const r = await gonder(yonetici, `/projeler/${firmasiz.id}/siparisler/ekle`, { siparisId: (await siparisAc(firma, true)).id, surum: firmasiz.surum });
+    assert.deepEqual([r.statusCode, r.json<{ mesaj: string }>().mesaj], [400, 'Sipariş projenin firmasına ait değil.']);
   });
 
   test('PRJ-09 bütçe: maliyet gören girer ve görür; para birimi verilmezse TRY; biçimsiz ve eksi tutar reddedilir', async () => {

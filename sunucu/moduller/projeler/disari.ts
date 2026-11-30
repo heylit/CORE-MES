@@ -2,7 +2,7 @@
 // kullanır, transaction açmaz, yetki denetlemez (denetim çağıran modülün ucundadır).
 export {
   projeAdlari, projeKoduIleBul, projeNo, projeOzeti as projeGetir, projeSecenekleri, siparisinProjeleri, siparisTerminiYansit as projeBitisiniSiparisTermineKaydir,
-  siparistenProjeAcDisari as siparistenProjeAc,
+  siparistenProjeAcDisari as siparistenProjeAc, projeyeSiparisEkleDisari as projeyeSiparisEkle,
 } from './servis.ts';
 export type { ProjeAyrintiOzeti, ProjeOzeti } from './servis.ts';
 // 3905: hazırlık matrisi görev hücrelerini kişinin görebildikleriyle süzer.
@@ -28,3 +28,5 @@ export type { ToplantiGoreviVerisi } from './toplanti-gorevleri.ts';
 // APQP teslimatları parçanın proses halkalarını okur; bağ kablolamadadır.
 export { apqpParcaCozucusuKaydet } from './apqp-servis.ts';
 export type { ApqpParcaCozucusu, ApqpParcaDosyasi } from './apqp-servis.ts';
+// 4020 c: projeden sipariş çıkarılırken kalemlere bağlı emirler; üretim emirleri verir, kablolama.ts kaydeder (ADR 0006).
+export { siparisEmirCozucusuKaydet } from './siparis-baglari.ts';

@@ -242,7 +242,7 @@ export async function siparisGuncelle(
 }
 
 export async function durumDegistir(
-  db: Db, kullanici: Kullanici, id: number, komut: DurumKomutu, g: { surum: number; neden?: string; projeKodu?: string | undefined },
+  db: Db, kullanici: Kullanici, id: number, komut: DurumKomutu, g: { surum: number; neden?: string; projeKodu?: string | undefined; projeId?: number | undefined },
 ): Promise<SiparisAyrintisi> {
   const mevcut = await kilitle(db, id);
   const ret = gecisReddi(mevcut.durum, komut);
@@ -270,7 +270,7 @@ export async function durumDegistir(
   }));
   // 3478: onay ya da iptalden sonra "onay bekleyen sipariş" işi Gelenler'de ve zilde kalmaz.
   if (komut === 'onayla' || komut === 'iptal') await bildirimKapat(db, { tur: 'siparisler.onay-bekliyor', kaynakKimlik: String(id) });
-  if (komut === 'onayla') await siparisOnaylandiBildir(db, { siparisId: id, kullanici, projeKodu: g.projeKodu });
+  if (komut === 'onayla') await siparisOnaylandiBildir(db, { siparisId: id, kullanici, projeKodu: g.projeKodu, projeId: g.projeId });
   if (komut === 'geri-al') await siparisOnayiGeriAlindiBildir(db, { siparisId: id, kullanici });
   if (komut === 'iptal') await siparisIptalEdildiBildir(db, { siparisId: id, kullanici });
   await siparisDegistiBildir(db, { siparisId: id, kullanici });

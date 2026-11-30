@@ -4,7 +4,7 @@ import type { Kullanici } from '#cekirdek/yetki.ts';
 import {
   bitisBaglaGovdesi, firmaSecenekleriCevabi, firmaSecenekleriSorgusu, gorevEkleGovdesi, gorevGuncelleGovdesi, gorevParametresi, hazirlikAtaCevabi, hazirlikAtaGovdesi, idParametresi, kademeGecmisiCevabi,
   kilometreTasiEkleGovdesi, kilometreTasiGuncelleGovdesi, kilometreTasiParametresi, kisiSecenekleriCevabi, projeGuncelleGovdesi,
-  projeListesiCevabi, projeListesiSorgusu, projeOlusturGovdesi, projeSemasi, projeSiparisKalemleriCevabi, projeYonetimiCevabi, siparisParametresi, siparisProjeleriCevabi,
+  projeListesiCevabi, projeListesiSorgusu, projeOlusturGovdesi, projeSemasi, projeSiparisCikarGovdesi, projeSiparisEkleGovdesi, projeSiparisKalemleriCevabi, projeSiparisParametresi, projeYonetimiCevabi, siparisParametresi, siparisProjeleriCevabi,
   siparisSecenekleriCevabi, siparisSecenekleriSorgusu, siparistenProjeGovdesi, statuAyariGovdesi, statuEkleGovdesi, statuGuncelleGovdesi,
   statuListesiCevabi, statuYazGovdesi, tabanYenileGovdesi,
   geriCevirGovdesi, geriGonderGovdesi, gorevAyrintisiCevabi, gorevIptalGovdesi, gorevKomutuGovdesi, gorevlerimCevabi, topluGorevIptalCevabi, topluGorevIptalGovdesi, rolSecenekleriCevabi, sablondanEkleGovdesi, sablonEkleGovdesi,
@@ -14,7 +14,7 @@ import {
 } from '#paylasilan/sozlesme/projeler.ts';
 import {
   bitisBagla, firmaSecenekleri, gorevDuzenle, gorevEkle, kilometreTasiDuzenle, kilometreTasiEkle, projeAc, projeAyrintisi, projeDuzenle, projeListesi,
-  projeSiparisKalemleri, projeYonetimi, siparisProjeleri, siparisSecenekleri, siparistenProjeAc, sorumluSecenekleri, statuAyariDuzenle, statuDuzenle, statuEkle,
+  projeSiparisKalemleri, projedenSiparisCikar, projeyeSiparisEkle, projeYonetimi, siparisProjeleri, siparisSecenekleri, siparistenProjeAc, sorumluSecenekleri, statuAyariDuzenle, statuDuzenle, statuEkle,
   statuListesi, statuYaz, tabanYenile,
   gorevAyrintisi, gorevBasla, gorevGorunurOlmali, gorevBitir, gorevGeriCevir, gorevGeriGonder, gorevIptal, gorevleriIptalEt, gorevlerim, gorevOnayla, gorevUstlen, rolSecenekleri, sablonDuzenle,
   sablonEkle, sablonListesi, sablonSecenekleri,
@@ -99,7 +99,7 @@ export const uclar = [
     yetki: 'projeler.yaz',
     sorgu: siparisSecenekleriSorgusu,
     cevap: siparisSecenekleriCevabi,
-    isle: async ({ db, sorgu }) => ({ siparisler: await siparisSecenekleri(db, sorgu.ara) }),
+    isle: async ({ db, sorgu }) => ({ siparisler: await siparisSecenekleri(db, sorgu.ara, sorgu.firmaId, sorgu.bagsiz === '1') }),
   }),
   uc({
     yontem: 'GET',
@@ -330,6 +330,25 @@ export const uclar = [
     parametre: idParametresi,
     cevap: projeSiparisKalemleriCevabi,
     isle: ({ db, parametre }) => projeSiparisKalemleri(db, parametre.id),
+  }),
+  // 4020 c: projeye sipariş eklenir ve çıkarılır; yazma işlemi proje düzenlemeyle aynıdır. Sipariş okuması bu ucun işlemiyle yapılır.
+  uc({
+    yontem: 'POST',
+    yol: '/projeler/:id/siparisler/ekle',
+    yetki: 'projeler.yaz',
+    parametre: idParametresi,
+    govde: projeSiparisEkleGovdesi,
+    cevap: projeSemasi,
+    isle: ({ db, kullanici, parametre, govde }) => projeyeSiparisEkle(db, kullanici.id, parametre.id, govde, maliyetGorur(kullanici)),
+  }),
+  uc({
+    yontem: 'POST',
+    yol: '/projeler/:id/siparisler/:siparisId/cikar',
+    yetki: 'projeler.yaz',
+    parametre: projeSiparisParametresi,
+    govde: projeSiparisCikarGovdesi,
+    cevap: projeSemasi,
+    isle: ({ db, kullanici, parametre, govde }) => projedenSiparisCikar(db, kullanici.id, parametre.id, parametre.siparisId, govde.surum, maliyetGorur(kullanici)),
   }),
   // PRJ-18 (3244 b): bitiş siparişin terminine yeniden bağlanır; yazma işlemi proje düzenlemeyle aynıdır.
   uc({

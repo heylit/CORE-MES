@@ -57,8 +57,8 @@ export function ProjeAyrinti() {
   const sekmeler: Sekme<SekmeAdi>[] = [
     { anahtar: 'ozet', baslik: 'Özet', simge: 'chart' },
     ...(apqpVar ? [{ anahtar: 'apqp', baslik: 'APQP', simge: 'clipboard-check' } as const] : []),
-    // 3244: siparişten gelen kalemler terminleri ve partileriyle; siparişsiz projede sekme yok.
-    ...(siparisli ? [{ anahtar: 'kalemler', baslik: 'Sipariş kalemleri', simge: 'box' } as const] : []),
+    // 3244, 4020 c: projenin siparişleri ve kalemleri; siparişsiz projede sekme yalnız sipariş ekleyebilene (aktif proje, yazan).
+    ...(siparisli || (yazabilir && p?.durum === 'aktif') ? [{ anahtar: 'kalemler', baslik: 'Siparişler', simge: 'box' } as const] : []),
     { anahtar: 'taslar', baslik: 'Kilometre taşları', simge: 'flag' },
     { anahtar: 'plan', baslik: 'Plan', simge: 'clock' },
     ...(emirleriGorur ? [{ anahtar: 'emirler', baslik: 'Üretim emirleri', simge: 'list' } as const] : []),

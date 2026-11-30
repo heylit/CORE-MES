@@ -345,20 +345,23 @@ async function basligiDenetle(db: Db, g: EmirBasligi): Promise<DenetlenmisBaslik
   if (projeId === null && projeZorunluMu(emirTuru)) throw dogrulama(PROJE_ZORUNLU, 'projeId');
   if (projeId !== null && proje?.durum !== 'aktif') throw dogrulama(PROJE_GECERSIZ, 'projeId');
   let siparisSatiriId = g.siparisSatiriId ?? null;
-  // 2217 (2103-3 a): projenin siparişi emir eklenene dek kilitli okunur; eşzamanlı sipariş iptali bekler, sonra bu emri görüp 409 alır.
-  // Kilit olmasaydı iptal henüz yazılmamış emri görmez, emir de iptalden önceki onaylı durumu okurdu; ikisi birden geçerdi.
-  const siparis = proje?.siparisId == null ? null : await siparisKilitliAyrinti(db, proje.siparisId);
-  // SIP-19 (3254 a): onayı geri alınmış siparişin projesinde yeniden onaylanana dek emir açılmaz.
-  if (siparis?.durum === 'taslak') throw cakisma(SIPARIS_ONAYI_GERI_ALINDI);
-  if (siparisSatiriId === null && siparis !== null) {
-    const secim = kendiligindenSatir(siparis, g.malzemeNo);
+  // 2217 (2103-3 a): projenin siparişleri emir eklenene dek kilitli okunur (kimlik sırasıyla); eşzamanlı sipariş iptali bekler, sonra bu
+  // emri görüp 409 alır. Kilit olmasaydı iptal henüz yazılmamış emri görmez, emir de iptalden önceki onaylı durumu okurdu.
+  const siparisler = [];
+  for (const id of [...(proje?.siparisIdleri ?? [])].sort((a, b) => a - b)) siparisler.push(await siparisKilitliAyrinti(db, id));
+  if (siparisSatiriId === null && siparisler.length > 0) {
+    const secim = kendiligindenSatir(siparisler, g.malzemeNo);
     if ('ihlal' in secim) throw dogrulama(secim.ihlal, 'siparisSatiriId');
     siparisSatiriId = secim.satirId;
   } else if (siparisSatiriId !== null) {
     const satir = (await siparisSatiriOzetleri(db, [siparisSatiriId])).get(siparisSatiriId) ?? null;
-    const ihlal = siparisSatiriIhlali(satir, proje?.siparisId, g.malzemeNo);
+    // SIP-19 (3254 a): onayı geri alınmış siparişin kalemine yeniden onaylanana dek emir açılmaz.
+    if (satir !== null && siparisler.some((x) => x.id === satir.siparisId && x.durum === 'taslak')) throw cakisma(SIPARIS_ONAYI_GERI_ALINDI);
+    const ihlal = siparisSatiriIhlali(satir, proje?.siparisIdleri, g.malzemeNo);
     if (ihlal !== null) throw cakisma(ihlal);
   }
+  // SIP-19: kalemsiz emir, projenin siparişlerinden biri onayı geri alınmışken açılmaz (hangi siparişin işi olduğu bilinmez).
+  if (siparisSatiriId === null && siparisler.some((x) => x.durum === 'taslak')) throw cakisma(SIPARIS_ONAYI_GERI_ALINDI);
   // 3244 b: kalemin termini ve partileri; teslim termine bağlanır, parti kalemin olmalı ve emrin türünü verir.
   const satir = siparisSatiriId === null ? null : (await siparisSatiriOzetleri(db, [siparisSatiriId])).get(siparisSatiriId) ?? null;
   const siparisPartiId = g.siparisPartiId ?? null;
@@ -416,25 +419,20 @@ export async function acilisSecenekleri(db: Db, kullanici: Kullanici, malzemeNo:
   islemDenetle(kullanici, ['uretim-emirleri.emir-ac', 'uretim-emirleri.rotasiz-ac', 'rota.emre-kopyala']);
   const projeler = await projeSecenekleri(db);
   const siparisler = new Map<number, Awaited<ReturnType<typeof siparisAyrintisi>>>();
-  for (const id of new Set(projeler.flatMap((p) => (p.siparisId === null ? [] : [p.siparisId])))) siparisler.set(id, await siparisAyrintisi(db, id));
-  const satirIdleri = projeler.flatMap((p) => {
-    const siparis = p.siparisId === null ? null : siparisler.get(p.siparisId) ?? null;
-    return adaySatirlar(siparis, malzemeNo).map((x) => x.id);
-  });
+  for (const id of new Set(projeler.flatMap((p) => p.siparisIdleri))) siparisler.set(id, await siparisAyrintisi(db, id));
+  const projeninSiparisleri = (p: { siparisIdleri: readonly number[] }) => p.siparisIdleri.flatMap((id) => { const x = siparisler.get(id); return x === undefined ? [] : [x]; });
+  const satirIdleri = projeler.flatMap((p) => projeninSiparisleri(p).flatMap((sp) => adaySatirlar(sp, malzemeNo).map((x) => x.id)));
   const acikAdet = new Map((satirIdleri.length === 0 ? [] : await s.satirlarinAcikAdetleri(db, satirIdleri)).map((x) => [x.satirId, x.adet]));
   return {
     projeZorunlu: projeZorunluMu(emirTuru),
     rotasizAcik: await sistemAyariOku(db, 'uretim-emirleri.rotasiz-emir'),
     revizyon: await emirRevizyonu(db, malzemeNo),
-    projeler: projeler.map((p) => {
-      const siparis = p.siparisId === null ? null : siparisler.get(p.siparisId) ?? null;
-      return {
-        id: p.id, kod: p.kod, ad: p.ad,
-        satirlar: adaySatirlar(siparis, malzemeNo).map((x) => ({
-          id: x.id, siparisNo: siparis!.no, satirNo: x.sira, adet: x.miktar, termin: x.termin ?? siparis!.termin, acikEmirAdedi: acikAdet.get(x.id) ?? '0', partiler: x.partiler,
-        })),
-      };
-    }),
+    projeler: projeler.map((p) => ({
+      id: p.id, kod: p.kod, ad: p.ad,
+      satirlar: projeninSiparisleri(p).flatMap((siparis) => adaySatirlar(siparis, malzemeNo).map((x) => ({
+        id: x.id, siparisNo: siparis.no, satirNo: x.sira, adet: x.miktar, termin: x.termin ?? siparis.termin, acikEmirAdedi: acikAdet.get(x.id) ?? '0', partiler: x.partiler,
+      }))),
+    })),
   };
 }
 

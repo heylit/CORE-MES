@@ -13,6 +13,8 @@ const satir = (kalemId: number, sira: number, kod: string, ad: string, ek: Recor
   rota: { ad: 'Standart', harf: 'C' }, emir: null, atlama: null, ...ek,
 });
 const ACILIS = {
+  // 4020 c: aynı firmanın açık projesi seçilebilir; varsayılan yeni proje.
+  adayProjeler: [{ id: 9901, kod: 'ORN_PRJ_118', ad: 'ORN-Müşteri A çerçeve projesi' }],
   acik: true, proje: { id: null, kod: 'ORN_SS_2099_014', ad: 'ORN-Müşteri A ORN-SS-2099-014', bitis: '2099-07-14' },
   satirlar: [
     satir(901, 1, 'ORN-MIL-100', 'Örnek mil uzun adlı kalem', { partiId: 1, emirTuru: 'fai', adet: 10, rota: { ad: 'FAI', harf: 'C' } }),
@@ -63,6 +65,7 @@ test('Sipariş onayı: açılacak proje, emir sayıları ve rota bekleyen kalem 
   await page.getByRole('button', { name: 'Onayla', exact: true }).click();
   const pencere = page.getByRole('dialog', { name: 'Siparişi onayla' });
   await expect(pencere.getByLabel(/Proje no/)).toHaveValue('ORN_SS_2099_014');
+  await expect(pencere.getByRole('combobox', { name: /^Proje/ })).toHaveValue('');
   await expect(pencere.getByText('1 emir rota bekliyor')).toBeVisible();
   await expect(pencere.getByText('Onaylayınca açılacak emirler')).toHaveCount(0);
   await expect(pencere.getByText('Üretilmez, emir açılmaz')).toHaveCount(0);

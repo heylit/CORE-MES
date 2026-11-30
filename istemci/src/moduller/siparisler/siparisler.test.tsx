@@ -96,7 +96,7 @@ const ACILIS_SATIRI = {
   teslim: '2026-10-30', rota: { ad: 'Standart', harf: 'B' }, emir: null, atlama: null,
 } satisfies SiparisAcilisiCevabi['satirlar'][number];
 const ACILIS = {
-  acik: true, proje: { id: null, kod: 'SS_2026_0005', ad: 'Deneme Musteri A SS-2026-0005', bitis: '2026-10-30' },
+  acik: true, adayProjeler: [], proje: { id: null, kod: 'SS_2026_0005', ad: 'Deneme Musteri A SS-2026-0005', bitis: '2026-10-30' },
   satirlar: [
     ACILIS_SATIRI,
     { ...ACILIS_SATIRI, kalemId: 51, kalemSira: 2, malzemeNo: 32, malzemeKodu: 'DNM-002', malzemeAdi: 'Deneme Mil', adet: 5, rota: null },

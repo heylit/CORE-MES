@@ -26,11 +26,11 @@ export const apqpParcaCozucusuKaydet = (c: ApqpParcaCozucusu | null): void => { 
 
 async function parcaDosyalari(db: Db, projeId: number): Promise<{ siparisli: boolean; dosyalar: ApqpParcaDosyasi[] | null }> {
   const k = await projeSiparisKalemleri(db, projeId);
-  const siparisli = k.siparisNo !== null;
+  const siparisli = k.siparisler.length > 0;
   if (parcaCozucusu === null) return { siparisli, dosyalar: null };
   const cozucu = parcaCozucusu;
   const dosyalar: ApqpParcaDosyasi[] = [];
-  for (const no of [...new Set(k.kalemler.map((x) => x.malzemeNo))]) dosyalar.push(await cozucu(db, no));
+  for (const no of [...new Set(k.siparisler.flatMap((sp) => sp.kalemler.map((x) => x.malzemeNo)))]) dosyalar.push(await cozucu(db, no));
   return { siparisli, dosyalar };
 }
 

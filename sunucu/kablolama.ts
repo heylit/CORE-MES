@@ -576,6 +576,8 @@ export function sunucununBaglari(): Bag[] {
     bag('emir durumu -> projeler hazırlık kademesi', projeler.kapaliEmirCozucusuKaydet, uretimEmirleri.hazirligiKapananEmirler),
     // 3576: iptal olayı aynı işlemde emrin açık hazırlık görevlerini kapatır; 15 dakikalık iş yedek kalır.
     bag('emir iptal -> projeler hazırlık görevleri', uretimEmirleri.emirIptalDinle, projeler.emirIptalHazirlikKapat),
+    // 4020 c: projeden sipariş çıkarılırken kalemlerine bağlı emir aranır.
+    bag('emre bağlı sipariş kalemleri -> projeden sipariş çıkarma', projeler.siparisEmirCozucusuKaydet, uretimEmirleri.emreBagliSiparisSatirlari),
     // 3458 (dilim 2): Görevleri dağıt projeye bağlı açık emirlere hazırlık görevi açar.
     bag('proje emirleri -> projeler görev dağıtımı', projeler.hazirlikHedefCozucusuKaydet, uretimEmirleri.projeninHazirlikHedefleri),
     // 3845 dilim 2: APQP teslimatları parçanın proses halkalarından okunur.

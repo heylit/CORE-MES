@@ -30,15 +30,18 @@ interface Hata { kod: string; mesaj: string }
 describe('UE-SS kuralı (saf)', () => {
   const satir = { siparisId: 7, siparisDurumu: 'onayli', malzemeNo: 3 };
   test('izinli: satır projenin siparişinde, sipariş onaylı, malzeme aynı', () => {
-    assert.equal(siparisSatiriIhlali(satir, 7, 3), null);
+    assert.equal(siparisSatiriIhlali(satir, [7], 3), null);
+    // 4020 c: satır projenin ek siparişindeyse de geçer.
+    assert.equal(siparisSatiriIhlali(satir, [5, 7], 3), null);
   });
   test('reddedilen: satır yok, proje yok ya da siparişsiz, başka sipariş, onaysız sipariş, başka malzeme', () => {
-    assert.equal(siparisSatiriIhlali(null, 7, 3), SIPARIS_SATIRI_YOK);
+    assert.equal(siparisSatiriIhlali(null, [7], 3), SIPARIS_SATIRI_YOK);
     assert.equal(siparisSatiriIhlali(satir, undefined, 3), SIPARIS_SATIRI_PROJESIZ);
     assert.equal(siparisSatiriIhlali(satir, null, 3), SIPARIS_SATIRI_PROJESIZ);
-    assert.equal(siparisSatiriIhlali(satir, 8, 3), SIPARIS_SATIRI_PROJE_DISI);
-    for (const d of ['taslak', 'kapandi', 'iptal']) assert.equal(siparisSatiriIhlali({ ...satir, siparisDurumu: d }, 7, 3), SIPARIS_SATIRI_ONAYSIZ, d);
-    assert.equal(siparisSatiriIhlali(satir, 7, 4), SIPARIS_SATIRI_MALZEME);
+    assert.equal(siparisSatiriIhlali(satir, [], 3), SIPARIS_SATIRI_PROJESIZ);
+    assert.equal(siparisSatiriIhlali(satir, [8, 9], 3), SIPARIS_SATIRI_PROJE_DISI);
+    for (const d of ['taslak', 'kapandi', 'iptal']) assert.equal(siparisSatiriIhlali({ ...satir, siparisDurumu: d }, [7], 3), SIPARIS_SATIRI_ONAYSIZ, d);
+    assert.equal(siparisSatiriIhlali(satir, [7], 4), SIPARIS_SATIRI_MALZEME);
   });
   test('224: proje stoğa üretim, rework ve bakım-deneme dışında zorunlu', () => {
     assert.deepEqual(['seri', 'fai', 'numune', 'prototip', 'fason'].map(projeZorunluMu), [true, true, true, true, true]);
@@ -46,11 +49,16 @@ describe('UE-SS kuralı (saf)', () => {
   });
   test('224: onaylı siparişteki aynı malzemeli tek satır seçilir; birden çoksa seçim istenir; satır yoksa ya da sipariş onaysızsa satırsız', () => {
     const siparis = { durum: 'onayli', satirlar: [{ id: 1, malzemeNo: 3 }, { id: 2, malzemeNo: 4 }, { id: 5, malzemeNo: 4 }] };
-    assert.deepEqual(kendiligindenSatir(siparis, 3), { satirId: 1 });
-    assert.deepEqual(kendiligindenSatir(siparis, 4), { ihlal: SIPARIS_SATIRI_SECILMELI });
-    assert.deepEqual(kendiligindenSatir(siparis, 9), { satirId: null });
-    assert.deepEqual(kendiligindenSatir({ ...siparis, durum: 'taslak' }, 3), { satirId: null });
-    assert.deepEqual(kendiligindenSatir(null, 3), { satirId: null });
+    assert.deepEqual(kendiligindenSatir([siparis], 3), { satirId: 1 });
+    assert.deepEqual(kendiligindenSatir([siparis], 4), { ihlal: SIPARIS_SATIRI_SECILMELI });
+    assert.deepEqual(kendiligindenSatir([siparis], 9), { satirId: null });
+    assert.deepEqual(kendiligindenSatir([{ ...siparis, durum: 'taslak' }], 3), { satirId: null });
+    assert.deepEqual(kendiligindenSatir([], 3), { satirId: null });
+    // 4020 c: adaylar projenin bütün onaylı siparişlerinden; iki siparişte aynı malzeme varsa seçim istenir.
+    const ek = { durum: 'onayli', satirlar: [{ id: 9, malzemeNo: 3 }, { id: 10, malzemeNo: 6 }] };
+    assert.deepEqual(kendiligindenSatir([siparis, ek], 6), { satirId: 10 });
+    assert.deepEqual(kendiligindenSatir([siparis, ek], 3), { ihlal: SIPARIS_SATIRI_SECILMELI });
+    assert.deepEqual(kendiligindenSatir([siparis, { ...ek, durum: 'taslak' }], 3), { satirId: 1 });
   });
 });
 

@@ -112,7 +112,8 @@ export const projeSemasi = z.object({
   firmaAd: z.string().nullable(),
   // 3399 a: kendi firma kodumuz (Firma kodları); eski projede null.
   firmaKodu: z.string().nullable(),
-  // Proje siparişten açıldıysa o sipariş (176 a); elle açılan projede null.
+  // Proje siparişten açıldıysa o sipariş (176 a), "ana sipariş"; elle açılan projede null. 4020 c: sonradan eklenen siparişler
+  // siparis-kalemleri okumasındadır.
   siparisId: z.number().int().nullable(),
   // Bütçe yalnız `finans.maliyet-oku` olana gelir (180); işlemi olmayana alan hiç gelmez. Girilmediyse null:
   // hedef o zaman plan maliyetidir (198 a).
@@ -153,15 +154,40 @@ export const projeSiparisKalemiSemasi = z.object({
   terminElle: z.boolean(),
   partiler: z.array(z.object({ id: z.number().int(), emirTuru: z.enum(EMIR_TURLERI), adet: z.string() })),
 });
-export const projeSiparisKalemleriCevabi = z.object({
-  siparisNo: z.string().nullable(),
-  siparisTermini: tarihSemasi.nullable(),
+// 4020 c: proje birden çok siparişe bağlanır; ana sipariş önde. emirli: kalemlerine bağlı emir var, sipariş projeden çıkmaz.
+export const projeSiparisiSemasi = z.object({
+  id: z.number().int(),
+  no: z.string(),
+  termin: tarihSemasi,
+  durum: z.string(),
+  ana: z.boolean(),
+  emirli: z.boolean(),
   kalemler: z.array(projeSiparisKalemiSemasi),
+});
+export const projeSiparisKalemleriCevabi = z.object({
+  // Bütün siparişlerin en geç termini; termine bağlı bitiş budur. Siparişsiz projede null.
+  enGecTermin: tarihSemasi.nullable(),
+  siparisler: z.array(projeSiparisiSemasi),
+});
+export const projeSiparisEkleGovdesi = z.object({
+  ...beklenenSurum,
+  siparisId: z.number({ error: 'Sipariş seçimi zorunlu.' }).int().positive().max(2147483647),
+});
+export const projeSiparisCikarGovdesi = z.object({ ...beklenenSurum });
+export const projeSiparisParametresi = z.object({
+  id: z.coerce.number<number>().int().positive(),
+  siparisId: z.coerce.number<number>().int().positive().max(2147483647),
 });
 export const siparisProjeleriCevabi = z.object({ projeler: z.array(projeSemasi) });
 
 // Proje açarken sipariş seçici: yalnız onaylı siparişler, sipariş no ya da müşteri sipariş no ile aranır.
-export const siparisSecenekleriSorgusu = z.object({ ara: z.string().trim().max(80).prefault('') });
+// 4020 c: firmaId verilirse yalnız o firmanın siparişleri (projeye sipariş eklerken).
+export const siparisSecenekleriSorgusu = z.object({
+  ara: z.string().trim().max(80).prefault(''),
+  firmaId: z.coerce.number<number>().int().positive().max(2147483647).optional(),
+  // 4020-2: projeye eklerken başka aktif projeye bağlı sipariş listelenmez.
+  bagsiz: z.enum(['1']).optional(),
+});
 export const siparisSecenekleriCevabi = z.object({
   siparisler: z.array(z.object({ id: z.number().int(), no: z.string(), firmaAd: z.string().nullable(), termin: tarihSemasi })),
 });
@@ -631,6 +657,9 @@ export type ProjeGuncelleGovdesi = z.input<typeof projeGuncelleGovdesi>;
 export type BitisBaglaGovdesi = z.input<typeof bitisBaglaGovdesi>;
 export type ProjeSiparisKalemi = z.output<typeof projeSiparisKalemiSemasi>;
 export type ProjeSiparisKalemleriCevabi = z.output<typeof projeSiparisKalemleriCevabi>;
+export type ProjeSiparisi = z.output<typeof projeSiparisiSemasi>;
+export type ProjeSiparisEkleGovdesi = z.output<typeof projeSiparisEkleGovdesi>;
+export type ProjeSiparisCikarGovdesi = z.output<typeof projeSiparisCikarGovdesi>;
 export type ProjeGuncelleVerisi = z.output<typeof projeGuncelleGovdesi>;
 export type ProjeListesiSorgusu = z.input<typeof projeListesiSorgusu>;
 export type ProjeListesiSuzgeci = z.output<typeof projeListesiSorgusu>;
