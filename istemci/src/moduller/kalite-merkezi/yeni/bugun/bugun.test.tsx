@@ -21,7 +21,7 @@ const BEKLEYEN: KmIlkParcaBekleyenCevabi = { emirler: [{ uretimEmriId: 7, isEmri
 const HATALI: KmHataliBekleyenCevabi['kayitlar'][number] = {
   id: 5, uretimEmri: { id: 7, emirNo: 'UE-0007', parcaNo: 'DNM-01', parcaAd: 'Deneme mili' }, isEmri: { id: 70, opNo: 20, ad: 'Tornalama' },
   hedefEmir: { id: 8, emirNo: 'UE-0007-K1' }, kaliteIsEmriId: 80, reworkIsEmriId: 81, hurdaNedeni: { id: 3, kod: 'TK', ad: 'Takım kırılması' },
-  adet: 2, aciklama: null, kisi: { id: 9, ad: 'Deneme Operatör' }, makine: null, zaman: '2026-10-28T08:00:00.000Z',
+  adet: 2, aciklama: null, kisi: { id: 9, ad: 'Deneme Operatör' }, makine: { id: 4, kod: 'CNC-04', ad: 'Torna' }, zaman: '2026-10-28T08:00:00.000Z',
   karar: null, kararKisi: null, kararZamani: null, kararNotu: null, ncrKimlik: null, arsivde: false,
 };
 
@@ -202,12 +202,21 @@ describe('İlk parça kararı', () => {
 });
 
 describe('Hatalı parça kararı', () => {
+  it('4019: makinesi bilinmeyen (eski) kayıtta makine "—"', async () => {
+    ac(MUHENDIS, {}, { emirler: [] }, { kayitlar: [{ ...HATALI, makine: null }] });
+    const bolum = await screen.findByRole('region', { name: 'Hatalı parça kararı' });
+    expect(within(bolum).getByText(/^Makine: — \|/)).toBeTruthy();
+  });
+
   it('onaylayabilen kararı pencereden verir; NCR sıradaki numarayla ve tekrar korumalı gider', async () => {
     const s = ac(MUHENDIS, { ncr: [{ no: `NCR-${String(new Date().getFullYear())}-0004` }] }, { emirler: [] }, { kayitlar: [HATALI] });
     const bolum = await screen.findByRole('region', { name: 'Hatalı parça kararı' });
     expect(within(bolum).getByText('UE-0007 | Op 20 | DNM-01')).toBeTruthy();
     fireEvent.click(within(bolum).getByRole('button', { name: 'Karar ver' }));
     const pencere = screen.getByRole('dialog', { name: 'Hatalı parça kararı' });
+    // 4019: parçanın çıktığı makine listede ve pencerede.
+    expect(within(bolum).getByText(/^Makine: CNC-04 Torna \|/)).toBeTruthy();
+    expect(within(pencere).getByText(/makine CNC-04 Torna:/)).toBeTruthy();
     fireEvent.change(within(pencere).getByLabelText(/^Karar/), { target: { value: 'hurda' } });
     fireEvent.change(within(pencere).getByLabelText(/^Ciddiyet/), { target: { value: 'Majör' } });
     fireEvent.change(within(pencere).getByLabelText('Gerekçe'), { target: { value: 'Kurtarılamaz' } });
