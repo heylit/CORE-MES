@@ -337,16 +337,21 @@ describe('ECO detay', () => {
     });
   });
 
-  it('NC programı onaylı sürümü kilittekinden farklıysa satır gelir; seçilen sürüm aynı kimlikle sürüm geçişi olarak gider (3998)', async () => {
+  it('NC programı onaylı sürümü kilittekinden farklıysa ya da onaya hazırsa satır gelir; seçilen sürüm aynı kimlikle sürüm geçişi olarak gider; 3B model belgesi kendi satırında (3998)', async () => {
     const istekler = sunucuKur({ ...EMIR, sinif: 'P2', durum: 'revizyon_hazirlaniyor' });
     const fetchOnceki = globalThis.fetch;
     vi.stubGlobal('fetch', vi.fn(async (adres: string, secenek?: RequestInit) => (adres.endsWith('/oge-adaylari/41')
       ? json(200, {
         turler: [],
         nc: [
-          { programId: 70, ad: 'ORN_P10.H', kilitteMi: true, kilitli: 4, onayli: 5 },
-          { programId: 71, ad: 'ORN_P20.H', kilitteMi: true, kilitli: 2, onayli: 2 },
+          { programId: 70, ad: 'ORN_P10.H', kilitteMi: true, kilitli: 4, onayli: 5, dogrulanan: null },
+          { programId: 71, ad: 'ORN_P20.H', kilitteMi: true, kilitli: 2, onayli: 2, dogrulanan: null },
+          { programId: 72, ad: 'ORN_P30.H', kilitteMi: true, kilitli: 3, onayli: null, dogrulanan: 4 },
         ],
+        modeller: [{
+          belgeId: 90, ad: 'ORN-1042.step', kilitli: { id: 901, etiket: 'Rev B', durum: 'yayinda' },
+          adaylar: [{ id: 901, etiket: 'Rev B', durum: 'yayinda' }, { id: 902, etiket: 'Taslak C', durum: 'taslak' }],
+        }],
       })
       : fetchOnceki(adres, secenek))));
     ac();
@@ -356,10 +361,18 @@ describe('ECO detay', () => {
     expect(within(satir).getByText('s4')).toBeTruthy();
     expect(within(tablo).queryByRole('row', { name: /ORN_P20\.H/ })).toBeNull();
     fireEvent.change(within(satir).getByLabelText('ORN_P10.H yeni sürümü'), { target: { value: '5' } });
+    const onayda = within(tablo).getByRole('row', { name: /ORN_P30\.H/ });
+    expect(within(onayda).getByRole('option', { name: 's4 (onayda)' })).toBeTruthy();
+    fireEvent.change(within(onayda).getByLabelText('ORN_P30.H yeni sürümü'), { target: { value: '4' } });
+    const model = within(tablo).getByRole('row', { name: /3B model ORN-1042\.step/ });
+    expect(within(model).getByText('Rev B')).toBeTruthy();
+    fireEvent.change(within(model).getByLabelText('ORN-1042.step yeni revizyonu'), { target: { value: '902' } });
     fireEvent.click(within(kalem).getByRole('button', { name: 'Kalemi kaydet' }));
     await waitFor(() => expect(komutlar(istekler)).toHaveLength(1));
     expect((komutlar(istekler)[0]?.govde as { ogeler: unknown[] }).ogeler).toEqual([
       { tur: 'nc-programi', eskiRevizyonId: 70, yeniRevizyonId: 70, yeniSurum: 5 },
+      { tur: 'nc-programi', eskiRevizyonId: 72, yeniRevizyonId: 72, yeniSurum: 4 },
+      { tur: 'model-3b', eskiRevizyonId: 901, yeniRevizyonId: 902 },
     ]);
   });
 

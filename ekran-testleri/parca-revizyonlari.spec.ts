@@ -27,14 +27,18 @@ const REVIZYONLAR = {
     satir({ anahtar: 'rota', tur: 'rota', ad: 'Rota ve reçete', kaynakModul: 'Rota', kilitli: 'Rev B', yururlukte: 'Rev B', bekleyenler: ['Rev C taslak'] }),
     satir({ anahtar: 'nc-programi:7', tur: 'nc-programi', ad: 'NC OP10 ORN_P1042_10.H', kaynakModul: 'Proses', kilitli: 's4', yururlukte: 's5', durum: 'sapma' }),
     satir({ anahtar: 'nc-programi:8', tur: 'nc-programi', ad: 'NC OP20 ORN_P1042_20.H', kaynakModul: 'Proses', kilitli: 's2', yururlukte: 's2', bekleyenler: ['s3 taslak'] }),
-    bagsiz('model-3b', '3B model', 'Belge Merkezi'), bagsiz('islem-sartnamesi', 'İşlem şartnamesi', 'Rota'), bagsiz('pfmea', 'PFMEA', 'Proses'),
+    satir({ anahtar: 'model-3b:31', tur: 'model-3b', ad: '3B model ORN-1042.step', kilitli: 'Rev C', yururlukte: 'Rev C', bekleyenler: ['Taslak D'] }),
+    satir({ anahtar: 'pfmea', tur: 'pfmea', ad: 'PFMEA', kaynakModul: 'Proses', kilitli: 'Rev 2', yururlukte: 'Rev 2' }),
+    bagsiz('islem-sartnamesi', 'İşlem şartnamesi', 'Rota'),
     bagsiz('kontrol-plani', 'Kontrol planı', 'Kalite Merkezi'), bagsiz('markalama-tanimi', 'Markalama tanımı', 'Markalama'),
   ],
   gecmis: [
     { sira: 2, kaynak: 'ecn', emirId: 36, degisiklikNo: 'ECO-0036', zaman: '2026-11-21T08:00:00.000Z',
-      ogeler: [{ anahtar: 'cizim', etiket: 'Rev C' }, { anahtar: 'rota', etiket: 'Rev B' }, { anahtar: 'nc-programi:7', etiket: 's4' }, { anahtar: 'nc-programi:8', etiket: 's2' }] },
+      ogeler: [{ anahtar: 'cizim', etiket: 'Rev C' }, { anahtar: 'rota', etiket: 'Rev B' }, { anahtar: 'nc-programi:7', etiket: 's4' }, { anahtar: 'nc-programi:8', etiket: 's2' },
+        { anahtar: 'model-3b:31', etiket: 'Rev C' }, { anahtar: 'pfmea', etiket: 'Rev 2' }] },
     { sira: 1, kaynak: 'ilk_kilit', emirId: null, degisiklikNo: null, zaman: '2026-10-12T08:00:00.000Z',
-      ogeler: [{ anahtar: 'cizim', etiket: 'Rev B' }, { anahtar: 'rota', etiket: 'Rev A' }, { anahtar: 'nc-programi:7', etiket: 's3' }, { anahtar: 'nc-programi:8', etiket: 's2' }] },
+      ogeler: [{ anahtar: 'cizim', etiket: 'Rev B' }, { anahtar: 'rota', etiket: 'Rev A' }, { anahtar: 'nc-programi:7', etiket: 's3' }, { anahtar: 'nc-programi:8', etiket: 's2' },
+        { anahtar: 'model-3b:31', etiket: 'Rev B' }, { anahtar: 'pfmea', etiket: 'Rev 1' }] },
   ],
 };
 
