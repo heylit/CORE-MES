@@ -33,7 +33,7 @@
 .tc-proses-nc-kart { display: flex; flex-direction: column; gap: var(--b-3); padding: var(--b-4); border: 1px solid var(--edge); border-radius: var(--yari-2); background: var(--panel); min-width: 0; }
 .tc-proses-nc-kb { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-2); }
 .tc-proses-nc-ad { display: inline-flex; align-items: center; gap: var(--b-1); margin: 0; font-family: var(--font-mono); font-size: var(--yazi-m); overflow-wrap: anywhere; min-width: 0; }
-.tc-proses-nc-eylem { display: inline-flex; gap: var(--b-1); margin-left: auto; }
+.tc-proses-nc-eylem { display: inline-flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--b-1); margin-left: auto; min-width: 0; max-width: 100%; }
 .tc-proses-nc-baslik { display: flex; align-items: center; gap: var(--b-1); margin: 0; font-size: var(--yazi-s); }
 .tc-proses-geri { display: none; }
 .tc-proses-uyari { display: flex; align-items: flex-start; gap: var(--b-1); margin: 0; padding: var(--b-2) var(--b-3); border-radius: var(--yari-1); background: var(--panel2); font-size: var(--yazi-s); }
@@ -90,16 +90,30 @@
 .tc-proses-pf-puanlar { display: flex; flex-wrap: wrap; gap: var(--b-3); margin: 0; font-size: var(--yazi-s); color: var(--muted); }
 .tc-proses-pf-puanlar b { color: var(--ink); font-family: var(--font-mono); }
 .tc-proses-pf-aksiyon { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-1) var(--b-2); padding-top: var(--b-2); border-top: 1px solid var(--edge); font-size: var(--yazi-s); }
-.tc-proses-pf-aksiyon small { flex-basis: 100%; color: var(--muted); font-size: var(--yazi-xs); }
+.tc-proses-pf-aksiyonlar { display: flex; flex-direction: column; gap: var(--b-2); flex-basis: 100%; margin: 0; padding: 0; list-style: none; }
+.tc-proses-pf-aksiyonlar li { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-1) var(--b-2); overflow-wrap: anywhere; }
+.tc-proses-pf-aksiyonlar li[data-durum="iptal"] > span { text-decoration: line-through; color: var(--muted); }
+.tc-proses-pf-aksiyonlar small { flex-basis: 100%; color: var(--muted); font-size: var(--yazi-xs); }
+.tc-proses-pf-sonra { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-2); flex-basis: 100%; margin: 0; }
 .tc-proses-pf-puanli { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 1fr); gap: var(--b-3); align-items: start; }
 .tc-proses-pf-onizleme { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-2); }
 .tc-proses-pf-onizleme small { color: var(--muted); font-size: var(--yazi-s); }
 .tc-proses-pf-kural { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, calc(var(--b-6) * 6)), 1fr)); gap: var(--b-2); align-items: end; }
 .tc-proses-pf-aralik { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--b-2); }
 .tc-proses-pf-kural-eylem { display: flex; gap: var(--b-1); justify-content: flex-end; }
+.tc-proses-pf-aksiyon-satir { display: flex; flex-direction: column; gap: var(--b-2); padding-bottom: var(--b-3); border-bottom: 1px solid var(--edge); min-width: 0; }
+.tc-proses-pf-aksiyon-bas { display: flex; align-items: center; justify-content: space-between; gap: var(--b-2); }
+.tc-proses-pf-aksiyon-cift, .tc-proses-pf-aksiyon-tarih { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--b-2); }
 
 @media (max-width: 767px) {
-  .tc-proses-pf-sag { margin-left: 0; }
+  /* Dar ekranda araç düğmeleri tek satır; ikincil düğmeler yalnız simge (ilk zincir kartı ilk ekranda kalsın). */
+  .tc-proses-pf-sag { margin-left: 0; flex-wrap: nowrap; inline-size: 100%; }
+  .tc-proses-pf-sag > :last-child { flex: 1 1 0; min-width: 0; }
+  .tc-proses-pf-suzgecler { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+  .tc-proses-pf-suzgecler > * { flex: none; }
+  .tc-proses-pf-dar-gizle { display: none; }
+  .tc-proses-pf-arac > .tc-proses-not { flex: 1 1 100%; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .tc-proses-pf-aksiyon-tarih { grid-template-columns: minmax(0, 1fr); }
   .tc-proses-pf-zincir { grid-template-columns: minmax(0, 1fr); }
   .tc-proses-pf-puanli { grid-template-columns: minmax(0, 1fr); }
 }
@@ -120,3 +134,41 @@
 .tc-proses-akis-sayilar dt { color: var(--muted); }
 .tc-proses-akis-sayilar dd { margin: 0; font-weight: 700; font-variant-numeric: tabular-nums; }
 .tc-proses-akis-rozetler { display: flex; flex-wrap: wrap; gap: var(--b-1); }
+
+/* Proses panosu (3923-1) */
+.tc-proses-pano-parca { display: grid; gap: 2px; }
+.tc-proses-pano-parca small { color: var(--muted); font-size: var(--yazi-xs); }
+.tc-proses-pano-hucre { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-1); }
+.tc-proses-pano-ozet { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--b-2); margin: 0; }
+.tc-proses-pano-ozet div { padding: var(--b-2) var(--b-3); border: 1px solid var(--edge); border-radius: var(--yari-1); background: var(--panel2); }
+.tc-proses-pano-ozet dt { color: var(--muted); font-size: var(--yazi-xs); }
+.tc-proses-pano-ozet dd { margin: 0; font-size: var(--yazi-xl); font-weight: 700; }
+.tc-proses-pano-ozet [data-ton="uyari"] dd { color: var(--hold); }
+.tc-proses-pano-ozet [data-ton="hata"] dd { color: var(--stop); }
+@media (max-width: 767px) {
+  .tc-proses-pano-ozet { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--b-1); }
+  .tc-proses-pano-ozet div { display: flex; align-items: baseline; gap: var(--b-2); padding: var(--b-1) var(--b-2); }
+  .tc-proses-pano-ozet dd { order: -1; font-size: var(--yazi-l); }
+}
+.tc-proses-pano-zincir { display: inline-flex; align-items: center; gap: var(--b-1); }
+.tc-proses-pano-zincir small { color: var(--muted); font-size: var(--yazi-xs); font-variant-numeric: tabular-nums; }
+.tc-proses-pano-anahtar summary { cursor: pointer; color: var(--muted); font-size: var(--yazi-s); }
+.tc-proses-pano-halkalar { display: inline-flex; gap: 2px; }
+.tc-proses-pano-halkalar i { width: var(--b-3); height: var(--b-3); border-radius: 2px; background: var(--edge2); }
+.tc-proses-pano-halkalar i[data-durum="tamam"] { background: var(--run); }
+.tc-proses-pano-halkalar i[data-durum="eksik"] { background: var(--hold); }
+.tc-proses-pano-halkalar i[data-durum="yok"] { background: var(--stop); }
+
+/* PFMEA sayfası (3923-2): operasyon başına 4M öğeleri ve işlevler ağacı. */
+.tc-proses-pf-agac { display: flex; flex-direction: column; gap: var(--b-3); margin: 0; padding: 0; list-style: none; }
+.tc-proses-pf-agac-op { padding: var(--b-3); border: 1px solid var(--edge); border-radius: var(--yari-2); min-width: 0; }
+.tc-proses-pf-agac-baslik { display: flex; align-items: center; justify-content: space-between; gap: var(--b-2); }
+.tc-proses-pf-agac-baslik h4 { margin: 0; font-size: var(--yazi-m); overflow-wrap: anywhere; }
+.tc-proses-pf-agac ul { display: flex; flex-direction: column; gap: var(--b-1); margin: var(--b-2) 0 0; padding-left: var(--b-4); }
+.tc-proses-pf-agac-oge { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--b-2); overflow-wrap: anywhere; }
+.tc-proses-pf-agac-islev { color: var(--muted); font-size: var(--yazi-s); overflow-wrap: anywhere; }
+.tc-proses-pf-adim-ozet { display: none; flex-wrap: wrap; gap: var(--b-2); margin: 0; font-size: var(--yazi-s); }
+@media (max-width: 767px) {
+  .tc-proses-pf-serit { display: none; }
+  .tc-proses-pf-adim-ozet { display: flex; }
+}

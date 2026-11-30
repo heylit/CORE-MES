@@ -330,7 +330,7 @@ export const ROL_MATRISI = {
     islemler: [
       'belge-merkezi.oku', 'cnc-kurulum.oku', 'cnc-kurulum.yaz', 'degisiklik-yonetimi.revizyon-hazirla',
       'degisiklik-yonetimi.talep-ac', 'geometri.hesapla', 'geometri.kalibrasyon', 'geometri.oku', 'idari-isler.arac-talebi-ac', 'idari-isler.talep-ac',
-      'ik.bordro-gordum', 'ik.izin-talep', 'kalite-merkezi.oku', 'mesaj.oku', 'mesaj.yaz', 'plan.oku', 'proses.oku', 'proses.pfmea-yaz',
+      'ik.bordro-gordum', 'ik.izin-talep', 'kalite-merkezi.oku', 'mesaj.oku', 'mesaj.yaz', 'plan.oku', 'proses.oku', 'proses.nc-yaz', 'proses.pfmea-yaz',
       'recete-rota.oku', 'rota.onaya-gonder', 'rota.revizyon-yaz', 'rota.sablon-yaz', 'rota.sartname-yaz', 'rota.sure-kabul',
       'rota.talimat-yaz', 'rota.taslak-ac', 'satin-alma.talep-ac', 'sayfa.adim-durumu', 'sayfa.cizimler', 'sayfa.cnc-kurulum',
       'sayfa.degisiklik-yonetimi', 'sayfa.geometri', 'sayfa.idari-isler', 'sayfa.ik-islemlerim', 'sayfa.kalite-merkezi',
@@ -424,7 +424,7 @@ export const ROL_MATRISI = {
       'uretim-emirleri.emir-ac', 'uretim-emirleri.duzenle', 'uretim-emirleri.adim-yaz', 'uretim-emirleri.bol-birlestir',
       'uretim-emirleri.plana-al', 'uretim-emirleri.beklet', 'uretim-emirleri.iptal', 'uretim-emirleri.rotasiz-ac',
       'projeler.gorev-isle', 'sayfa.proje-gorevlerim', 'projeler.gorev-kontrol', 'projeler.sablon-yaz',
-      'proses.oku', 'proses.pfmea-yaz', 'proses.nc-yaz', 'sayfa.proses',
+      'proses.oku', 'proses.pfmea-yaz', 'proses.nc-yaz', 'proses.nc-onayla', 'sayfa.proses',
       // 3337-2 a: refakat kartı okutulmadan gerekçeyle iş başlatma.
       'uretim-emirleri.kartsiz-baslat',
       'projeler.hazirlik-dagit', 'uretim-emirleri.hazirlik-ayar', 'projeler.oku', 'sayfa.projeler',

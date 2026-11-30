@@ -1,4 +1,4 @@
-import type { ApKurali } from '#paylasilan/pfmea.ts';
+import { eylemOnceligi, type ApKurali } from '#paylasilan/pfmea.ts';
 import type { NcDurumu, ProsesHalkasi, ProsesOperasyonu, ProsesRevizyonu } from '#paylasilan/sozlesme/proses.ts';
 
 // Halka durumu sahibin okumasından türer; Proses kendi "hazır" kuralını koymaz (3277 Kurgu 1): burada yalnız sahibin verdiği
@@ -128,6 +128,19 @@ export function gecerliProgramlar<T extends ProgramKapsami>(programlar: readonly
   return [...sonuc.filter((p) => p.durum !== 'eski'), ...sonuc.filter((p) => p.durum === 'eski')];
 }
 
+// Onay ayrı adımdır (3923 a): yazma "onaylı" yazamaz; onaylı program kaydedilince onay düşer, program "doğrulandı"ya iner ve yeniden
+// onay ister (değişen program kanıtlanmış sayılmaz). mevcut null: yeni program.
+export function ncYazimDurumu(mevcut: NcDurumu | null, istenen: NcDurumu): { durum: NcDurumu } | { red: string } {
+  if (istenen !== 'onayli') return { durum: istenen };
+  if (mevcut === 'onayli') return { durum: 'dogrulandi' };
+  return { red: 'Onay ayrı adımdır: program doğrulandıktan sonra üretim müdürü onaylar.' };
+}
+
+// Yalnız doğrulanmış (ilk parçası denenmiş) program onaylanır.
+export function ncOnayReddi(durum: NcDurumu): string | null {
+  return durum === 'dogrulandi' ? null : 'Yalnız doğrulanmış program onaylanır.';
+}
+
 export interface NcHalkaGirdisi { ad: string; durum: NcDurumu; takimSayisi: number; aparatSayisi: number }
 
 // NC, takım ve bağlama halkası seçili revizyonda geçerli (eski olmayan) programlardan türer. Hangi operasyonun NC istediği bugün
@@ -240,15 +253,79 @@ export function apKurallariReddi(kurallar: readonly ApKurali[]): string | null {
     ? 'Aralığın alt sınırı üst sınırından büyük olamaz.' : null;
 }
 
-// Satırların karakteristiği parçanın etkin resimlerindeki balondur; aksiyonsuz satırda sorumlu, son gün ve kapandı tutulmaz.
+// Satırların karakteristiği parçanın etkin resimlerindeki balondur. Adım 6 (3923-3): tamamlanma tarihi yalnız tamamlanmış aksiyonda;
+// aksiyon sonrası puanlar (yeniden değerlendirme) yalnız en az bir aksiyonu tamamlanmış zincirde ve üçü birlikte yazılır.
 export function pfmeaReddi(satirlar: readonly {
-  balonNo: number | null; aksiyon: string | null; aksiyonSorumlu: string | null; aksiyonSonGun: string | null; aksiyonKapandi: boolean;
+  balonNo: number | null; aksiyonlar: readonly { durum: string; tamamlanma: string | null }[];
+  sonraSiddet: number | null; sonraOlasilik: number | null; sonraTespit: number | null;
 }[], balonNolari: ReadonlySet<number>): { ileti: string; alan: string } | null {
-  if (satirlar.some((x) => x.balonNo !== null && !balonNolari.has(x.balonNo))) {
-    return { ileti: 'Karakteristik (balon) parçanın Kalite Merkezi resimlerinde yok.', alan: 'satirlar' };
+  for (const [i, x] of satirlar.entries()) {
+    const alan = `satirlar.${String(i)}`;
+    if (x.balonNo !== null && !balonNolari.has(x.balonNo)) return { ileti: 'Karakteristik (balon) parçanın Kalite Merkezi resimlerinde yok.', alan: `${alan}.balonNo` };
+    const j = x.aksiyonlar.findIndex((a) => a.durum !== 'tamam' && a.tamamlanma !== null);
+    if (j >= 0) return { ileti: 'Tamamlanma tarihi yalnız tamamlanmış aksiyonda yazılır.', alan: `${alan}.aksiyonlar.${String(j)}.tamamlanma` };
+    const sonra = [x.sonraSiddet, x.sonraOlasilik, x.sonraTespit];
+    if (sonra.some((p) => p !== null)) {
+      if (!x.aksiyonlar.some((a) => a.durum === 'tamam')) return { ileti: 'Aksiyon sonrası puan, en az bir aksiyon tamamlanınca verilir.', alan: `${alan}.sonraSiddet` };
+      if (sonra.some((p) => p === null)) return { ileti: 'Aksiyon sonrası şiddet, olasılık ve tespit birlikte verilir.', alan: `${alan}.sonraSiddet` };
+    }
   }
-  if (satirlar.some((x) => x.aksiyon === null && (x.aksiyonSorumlu !== null || x.aksiyonSonGun !== null || x.aksiyonKapandi))) {
-    return { ileti: 'Sorumlu, son gün ve kapanış yalnız aksiyonu olan satırda yazılır.', alan: 'satirlar' };
+  return null;
+}
+
+/* ---------------- Proses panosu (3923-1) ---------------- */
+
+// aksiyon: iptal olmayan aksiyon sayısı; acik: açık aksiyon sayısı.
+export interface PanoPfmeaGirdisi { siddet: number | null; olasilik: number | null; tespitPuani: number | null; aksiyon: number; acik: number }
+export interface PanoPfmeaOzeti { zincir: number; yuksek: number; orta: number; dusuk: number; yuksekAcik: number; oncelikYok: number; acikAksiyon: number }
+
+// Yüksek AP'li zincir aksiyonu yazılıp hepsi kapanana kadar "açık" sayılır (El Kitabı: Yüksek AP aksiyon ister); öncelik uydurulmaz.
+// Açık aksiyon sayısı aksiyon başınadır (zincir başına değil).
+export function pfmeaPanoOzeti(kurallar: readonly ApKurali[], zincirler: readonly PanoPfmeaGirdisi[]): PanoPfmeaOzeti {
+  const o: PanoPfmeaOzeti = { zincir: zincirler.length, yuksek: 0, orta: 0, dusuk: 0, yuksekAcik: 0, oncelikYok: 0, acikAksiyon: 0 };
+  for (const z of zincirler) {
+    const ap = eylemOnceligi(kurallar, z.siddet, z.olasilik, z.tespitPuani);
+    if (ap === null) o.oncelikYok += 1;
+    else o[ap] += 1;
+    if (ap === 'yuksek' && (z.aksiyon === 0 || z.acik > 0)) o.yuksekAcik += 1;
+    o.acikAksiyon += z.acik;
+  }
+  return o;
+}
+
+/* ---------------- PFMEA adım 1-3 (3923-2) ---------------- */
+
+type Red = { ileti: string; alan: string } | null;
+
+// Yapı: öğe sırası tekil; işlevin öğesi listede ve aynı operasyonda; balon parçanın resimlerinde; nedeni bir zincire bağlı öğe başka
+// operasyona taşınamaz (zincirin operasyonu boşsa her öğe uyar).
+export function pfmeaYapiReddi(
+  ogeler: readonly { sira: number; opNo: number }[], islevler: readonly { sira: number; opNo: number; isOgesiSira: number | null; balonNo: number | null }[],
+  balonNolari: ReadonlySet<number>, zincirler: readonly { opNo: number | null; nedenIsOgesiSira: number | null }[],
+): Red {
+  const oge = new Map(ogeler.map((o) => [o.sira, o.opNo]));
+  if (oge.size !== ogeler.length) return { ileti: 'Aynı iş öğesi sırası iki kez var.', alan: 'isOgeleri' };
+  if (new Set(islevler.map((i) => i.sira)).size !== islevler.length) return { ileti: 'Aynı işlev sırası iki kez var.', alan: 'islevler' };
+  if (islevler.some((i) => i.isOgesiSira !== null && oge.get(i.isOgesiSira) !== i.opNo)) {
+    return { ileti: 'İşlevin iş öğesi aynı operasyonda olmalı.', alan: 'islevler' };
+  }
+  if (islevler.some((i) => i.balonNo !== null && !balonNolari.has(i.balonNo))) {
+    return { ileti: 'Karakteristik (balon) parçanın Kalite Merkezi resimlerinde yok.', alan: 'islevler' };
+  }
+  if (zincirler.some((z) => z.nedenIsOgesiSira !== null && z.opNo !== null && oge.has(z.nedenIsOgesiSira) && oge.get(z.nedenIsOgesiSira) !== z.opNo)) {
+    return { ileti: 'Hata zincirinin nedeni olan iş öğesi başka operasyona taşınamaz.', alan: 'isOgeleri' };
+  }
+  return null;
+}
+
+// Zincirin nedeni yapıdaki bir öğedir ve zincirle aynı operasyondadır.
+export function zincirOgeReddi(zincirler: readonly { opNo: number | null; nedenIsOgesiSira: number | null }[], ogeler: readonly { sira: number; opNo: number }[]): Red {
+  const oge = new Map(ogeler.map((o) => [o.sira, o.opNo]));
+  for (const z of zincirler) {
+    if (z.nedenIsOgesiSira === null) continue;
+    const op = oge.get(z.nedenIsOgesiSira);
+    if (op === undefined) return { ileti: 'Nedenin iş öğesi yapıda yok.', alan: 'satirlar' };
+    if (z.opNo !== null && op !== z.opNo) return { ileti: 'Nedenin iş öğesi zincirle aynı operasyonda olmalı.', alan: 'satirlar' };
   }
   return null;
 }

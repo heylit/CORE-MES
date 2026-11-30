@@ -11,9 +11,11 @@ const kapsam = (p: ProsesNcProgrami) => (p.revizyonKodu === null
   ? <Rozet ton="pasif" gorunum="cizgi"><Simge ad="layers" />{TUM_REVIZYONLAR}</Rozet>
   : <Rozet ton="bilgi" gorunum="cizgi">Yalnız Rev {p.revizyonKodu}</Rozet>);
 
-function ProgramKarti({ p, op, seciliRevizyon, yazabilir, geri, duzenle, eskiYap }: {
-  p: ProsesNcProgrami; op: ProsesOperasyonu | null; seciliRevizyon: string | null; yazabilir: boolean;
-  geri: () => void; duzenle: () => void; eskiYap: () => void;
+const zaman = (t: string): string => new Date(t).toLocaleString('tr-TR', { dateStyle: 'short', timeStyle: 'short' });
+
+function ProgramKarti({ p, op, seciliRevizyon, yazabilir, onaylayabilir, geri, duzenle, eskiYap, onayla }: {
+  p: ProsesNcProgrami; op: ProsesOperasyonu | null; seciliRevizyon: string | null; yazabilir: boolean; onaylayabilir: boolean;
+  geri: () => void; duzenle: () => void; eskiYap: () => void; onayla: () => void;
 }) {
   const fark = sureFarki(p.cevrimSuresiDk, op?.birimSureDk ?? null);
   return (
@@ -23,11 +25,14 @@ function ProgramKarti({ p, op, seciliRevizyon, yazabilir, geri, duzenle, eskiYap
         <h3 className="tc-proses-nc-ad"><Simge ad="file" /><span>{p.ad}</span></h3>
         <Rozet ton={NC_DURUM[p.durum].ton} gorunum="cizgi">{NC_DURUM[p.durum].metin}</Rozet>
         {kapsam(p)}
-        {yazabilir && (
+        {(yazabilir || (onaylayabilir && p.durum === 'dogrulandi')) && (
           <span className="tc-proses-nc-eylem">
-            <Dugme simge="edit" onClick={duzenle}>Düzenle</Dugme>
-            <Menu etiket={`${p.ad} için diğer işlemler`} simge="more"
-              ogeler={[{ anahtar: 'eski', baslik: 'Eski olarak işaretle', simge: 'x', sec: eskiYap, pasif: p.durum === 'eski', pasifNedeni: 'Program zaten eski.' }]} />
+            {onaylayabilir && p.durum === 'dogrulandi' && <Dugme tur="birincil" simge="check" onClick={onayla}>Onayla</Dugme>}
+            {yazabilir && <Dugme simge="edit" onClick={duzenle}>Düzenle</Dugme>}
+            {yazabilir && (
+              <Menu etiket={`${p.ad} için diğer işlemler`} simge="more"
+                ogeler={[{ anahtar: 'eski', baslik: 'Eski olarak işaretle', simge: 'x', sec: eskiYap, pasif: p.durum === 'eski', pasifNedeni: 'Program zaten eski.' }]} />
+            )}
           </span>
         )}
       </div>
@@ -35,6 +40,8 @@ function ProgramKarti({ p, op, seciliRevizyon, yazabilir, geri, duzenle, eskiYap
         <p className="tc-proses-uyari" data-ton="bilgi"><Simge ad="help" />Rev {seciliRevizyon}'ye özel OP {p.opNo} kaydı yok; tüm revizyonlar için yazılan kayıt gösteriliyor.</p>
       )}
       <dl className="tc-proses-alanlar">
+        {p.durum === 'onayli' && <div><dt>Onay</dt><dd>{p.onay === null ? 'Onaylayan kayıtlı değil' : `${p.onaylayan ?? '—'} · ${zaman(p.onay)}`}</dd></div>}
+        {p.durum === 'dogrulandi' && <div><dt>Onay</dt><dd>Üretim müdürü onayı bekliyor</dd></div>}
         <div><dt>Operasyon</dt><dd>OP {p.opNo}{op === null ? ' · rotada yok' : ` · ${op.ad}`}</dd></div>
         <div><dt>Tezgâh · kontrol</dt><dd>{p.makine?.kod ?? '—'} · {p.kontrol === null ? '—' : NC_KONTROL[p.kontrol]}</dd></div>
         <div><dt>CAM</dt><dd>{p.camYazilimi ?? '—'}{p.camDosyasi !== null && <><br /><span className="tc-proses-mono">{p.camDosyasi}</span></>}</dd></div>
@@ -71,10 +78,11 @@ function ProgramKarti({ p, op, seciliRevizyon, yazabilir, geri, duzenle, eskiYap
   );
 }
 
-// NC/CAM sekmesi (3800 A): solda operasyona göre programlar, sağda seçili programın kartı; telefonda önce liste, dokununca kart.
-export function NcSekmesi({ veri, eskiYap }: { veri: ProsesParcaCevabi; eskiYap: (p: ProsesNcProgrami) => void }) {
+// NC/CAM (3800 A; 3923-5 kendi sayfasında): solda operasyona göre programlar, sağda seçili programın kartı; telefonda önce liste, dokununca kart.
+export function NcSekmesi({ veri, eskiYap, onayla }: { veri: ProsesParcaCevabi; eskiYap: (p: ProsesNcProgrami) => void; onayla: (p: ProsesNcProgrami) => void }) {
   const yetki = useYetki();
   const yazabilir = yetki.var('proses.nc-yaz');
+  const onaylayabilir = yetki.var('proses.nc-onayla');
   const gruplar = operasyonGruplari(veri.operasyonlar, veri.ncProgramlari);
   const [secilen, secilenYaz] = useState<number | null>(null);
   const [ayrinti, ayrintiYaz] = useState(false);
@@ -114,7 +122,8 @@ export function NcSekmesi({ veri, eskiYap }: { veri: ProsesParcaCevabi; eskiYap:
         {secili === null
           ? <p className="tc-proses-not">{veri.seciliRevizyon === null ? 'Bu parçada kayıtlı NC programı yok.' : `Rev ${veri.seciliRevizyon} için kayıtlı NC programı yok.`}</p>
           : (
-            <ProgramKarti p={secili} op={opBul(secili.opNo)} seciliRevizyon={veri.seciliRevizyon} yazabilir={yazabilir}
+            <ProgramKarti p={secili} op={opBul(secili.opNo)} seciliRevizyon={veri.seciliRevizyon} yazabilir={yazabilir} onaylayabilir={onaylayabilir}
+              onayla={() => { onayla(secili); }}
               geri={() => { ayrintiYaz(false); }} duzenle={() => { pencereYaz({ opNo: secili.opNo, opAdi: opBul(secili.opNo)?.ad ?? '', program: secili }); }}
               eskiYap={() => { eskiYap(secili); }} />
           )}

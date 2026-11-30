@@ -6,7 +6,7 @@ import { testVeritabaniKur } from '#cekirdek/test-vt.ts';
 import type { TestVeritabani } from '#cekirdek/test-vt.ts';
 import { uygulamaKur } from '#cekirdek/uygulama.ts';
 import { ISTEK_KIMLIGI_BASLIGI } from '#paylasilan/istek-kimligi.ts';
-import { prosesParcaCevabi, type NcProgramEkleGovdesi, type ProsesParcaCevabi } from '#paylasilan/sozlesme/proses.ts';
+import { ncKutuphaneCevabi, prosesParcaCevabi, type NcProgramEkleGovdesi, type ProsesParcaCevabi } from '#paylasilan/sozlesme/proses.ts';
 import { denetimYaz } from '../denetim/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
@@ -78,7 +78,7 @@ describe('proses: NC/CAM programı (gerçek PostgreSQL)', () => {
     prosesParcaCevabi.parse(await tamam(kim, 'GET', `/proses/parca?malzemeNo=${String(parca)}${rev === undefined ? '' : `&rev=${rev}`}`));
   const program = (ek: Partial<NcProgramEkleGovdesi> = {}): NcProgramEkleGovdesi => ({
     malzemeNo: parca, opNo: 10, revizyonKodu: null, ad: 'ORN1042_OP10.H', kontrol: 'heidenhain', makineId: makine, camYazilimi: 'ORN-CAM',
-    camDosyasi: 'ORN-1042.cam', sifirNoktasi: 'Preset 1 üst yüzey', cevrimSuresiDk: 14.2, durum: 'onayli', aciklama: null,
+    camDosyasi: 'ORN-1042.cam', sifirNoktasi: 'Preset 1 üst yüzey', cevrimSuresiDk: 14.2, durum: 'dogrulandi', aciklama: null,
     takimlar: [{ tNo: '4', malzemeId: takim, tutucu: 'ORN-TUT-SK40', cikintiMm: 32, islem: 'Finiş' }],
     aparatlar: [{ malzemeId: aparat, aciklama: 'Dişli çene' }],
     ...ek,
@@ -112,20 +112,31 @@ describe('proses: NC/CAM programı (gerçek PostgreSQL)', () => {
   });
   after(async () => { await app?.close(); await ortam?.kaldir(); });
 
-  test('yetki: proses mühendisi okur ama yazamaz (403); üretim müdürü yazar; program halkaları ve kartlarıyla okunur', async () => {
-    const red = await istek('proses', 'POST', '/proses/nc-programlari/ekle', program());
-    assert.equal(red.durum, 403, JSON.stringify(red.govde));
+  test('yetki (3923 a): proses mühendisi yazar ama onaylı yazamaz (400) ve onaylayamaz (403); üretim müdürü onaylar, onaylayan okunur; halkalar', async () => {
+    const red = await istek('proses', 'POST', '/proses/nc-programlari/ekle', program({ durum: 'onayli' }));
+    assert.equal(red.durum, 400, `onay ayrı adımdır: ${JSON.stringify(red.govde)}`);
     const bos = await oku('proses');
     assert.deepEqual([bos.revizyonlar.map((r) => [r.kod, r.durum]), bos.seciliRevizyon, bos.ncProgramlari], [[['C', 'yayinda'], ['B', 'eski']], 'C', []]);
     assert.equal(bos.halkalar.find((h) => h.anahtar === 'nc')?.durum, 'yok');
 
-    const e = await tamam<{ id: number; surum: number }>('mudur', 'POST', '/proses/nc-programlari/ekle', program());
+    const e = await tamam<{ id: number; surum: number }>('proses', 'POST', '/proses/nc-programlari/ekle', program());
+    assert.equal((await oku('proses')).halkalar.find((h) => h.anahtar === 'nc')?.durum, 'eksik', 'onaysız program');
+    const onayla = `/proses/nc-programlari/${String(e.id)}/onayla`;
+    assert.equal((await istek('proses', 'POST', onayla, { surum: e.surum })).durum, 403);
+    assert.equal((await istek('mudur', 'POST', onayla, { surum: e.surum + 1 })).durum, 409, 'eski sürüm');
+    assert.equal((await tamam<{ surum: number }>('mudur', 'POST', onayla, { surum: e.surum })).surum, e.surum + 1);
+    assert.equal((await istek('mudur', 'POST', onayla, { surum: e.surum + 1 })).durum, 400, 'onaylı program yeniden onaylanmaz');
     const d = await oku('proses');
     assert.equal(d.ncProgramlari.length, 1);
     const p = d.ncProgramlari[0]!;
     assert.deepEqual([p.id, p.revizyonKodu, p.makine?.kod, p.cevrimSuresiDk, p.genelYerine], [e.id, null, 'ORN-5X-01', '14.20', false]);
     assert.deepEqual(p.takimlar.map((t) => [t.tNo, t.kart.id, t.cikintiMm]), [['T4', takim, '32.00']]);
     assert.deepEqual(p.aparatlar.map((a) => [a.kart.id, a.aciklama]), [[aparat, 'Dişli çene']]);
+    assert.deepEqual([p.durum, p.onaylayan, p.onay !== null], ['onayli', 'Deneme mudur', true]);
+    const k = ncKutuphaneCevabi.parse(await tamam('proses', 'GET', '/proses/nc-programlari')).programlar;
+    assert.deepEqual(k.map((x) => [x.id, x.malzeme.no, x.malzeme.kod, x.opNo, x.makine?.kod, x.durum, x.onaylayan]),
+      [[e.id, parca, 'ORN-NC-00001', 10, 'ORN-5X-01', 'onayli', 'Deneme mudur']]);
+    assert.equal((await istek('yok', 'GET', '/proses/nc-programlari')).durum, 401);
     assert.deepEqual(Object.fromEntries(d.halkalar.filter((h) => ['nc', 'takim', 'baglama'].includes(h.anahtar)).map((h) => [h.anahtar, h.durum])),
       { nc: 'tamam', takim: 'tamam', baglama: 'tamam' });
   });
@@ -143,15 +154,18 @@ describe('proses: NC/CAM programı (gerçek PostgreSQL)', () => {
   });
 
   test('kaydetme sürümle: eski sürüm 409; takım listesi yeniden yazılır; eski yapılan program halkayı boşaltır', async () => {
-    const id = (await oku('yonetici', 'C')).ncProgramlari[0]!.id;
+    const { id, surum } = (await oku('yonetici', 'C')).ncProgramlari[0]!;
     const g = { ...program({ takimlar: [{ tNo: 'T1', malzemeId: takim, tutucu: null, cikintiMm: null, islem: 'Kaba' }, { tNo: 'T7', malzemeId: takim, tutucu: null, cikintiMm: 40, islem: null }] }) };
     const { malzemeNo: _m, opNo: _o, ...govde } = g;
-    const k = await tamam<{ surum: number }>('mudur', 'POST', `/proses/nc-programlari/${String(id)}/kaydet`, { ...govde, surum: 1 });
-    assert.equal(k.surum, 2);
-    const eski = await istek('mudur', 'POST', `/proses/nc-programlari/${String(id)}/kaydet`, { ...govde, surum: 1 });
+    // Onaylı program kaydedilince onay düşer (3923-5): istenen "onaylı" doğrulandıya iner, onaylayan silinir.
+    const k = await tamam<{ surum: number }>('mudur', 'POST', `/proses/nc-programlari/${String(id)}/kaydet`, { ...govde, durum: 'onayli', surum });
+    assert.equal(k.surum, surum + 1);
+    const dustu = (await oku('yonetici', 'C')).ncProgramlari[0]!;
+    assert.deepEqual([dustu.durum, dustu.onaylayan, dustu.onay], ['dogrulandi', null, null]);
+    const eski = await istek('mudur', 'POST', `/proses/nc-programlari/${String(id)}/kaydet`, { ...govde, surum });
     assert.equal(eski.durum, 409, JSON.stringify(eski.govde));
     assert.deepEqual((await oku('yonetici', 'C')).ncProgramlari[0]!.takimlar.map((t) => t.tNo), ['T1', 'T7']);
-    await tamam('mudur', 'POST', `/proses/nc-programlari/${String(id)}/kaydet`, { ...govde, durum: 'eski', surum: 2 });
+    await tamam('mudur', 'POST', `/proses/nc-programlari/${String(id)}/kaydet`, { ...govde, durum: 'eski', surum: k.surum });
     const c = await oku('yonetici', 'C');
     assert.deepEqual([c.ncProgramlari.map((p) => p.durum), c.halkalar.find((h) => h.anahtar === 'nc')?.durum], [['eski'], 'yok']);
   });

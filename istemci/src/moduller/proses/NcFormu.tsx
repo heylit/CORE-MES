@@ -9,6 +9,7 @@ import {
 import { api } from '../../ortak/veri/api.ts';
 import { useForm } from '../../ortak/veri/form.ts';
 import { tekrarKorumaliGonder, yeniIstekKimligi } from '../../ortak/veri/istek-kimligi.ts';
+import { anahtarlar } from './anahtarlar.ts';
 import { NC_DURUM, NC_KONTROL, TUM_REVIZYONLAR } from './nc.ts';
 
 interface TakimSatiri { tNo: string; kart: SeciliKayit | null; tutucu: string; cikintiMm: string; islem: string }
@@ -117,7 +118,8 @@ export function NcFormu({ malzemeNo, opNo, opAdi, program, revizyonlar, seciliRe
           ? api.post<NcProgramYazmaCevabi>('/proses/nc-programlari/ekle', { malzemeNo, opNo, ...govde } satisfies NcProgramEkleGovdesi, secenek)
           : api.post<NcProgramYazmaCevabi>(`/proses/nc-programlari/${String(program.id)}/kaydet`, { surum: program.surum, ...govde } satisfies NcProgramKaydetGovdesi, secenek);
       }, { istekKimligi });
-      await istemci.invalidateQueries({ queryKey: ['proses', 'parca', malzemeNo] });
+      await istemci.invalidateQueries({ queryKey: anahtarlar.parca(malzemeNo) });
+      void istemci.invalidateQueries({ queryKey: anahtarlar.ncKutuphanesi() });
       return cevap;
     },
     basarili: () => { bildirim.bildir('tamam', 'NC programı kaydedildi.'); kapat(); },
@@ -134,8 +136,11 @@ export function NcFormu({ malzemeNo, opNo, opAdi, program, revizyonlar, seciliRe
         <Girdi etiket="Program adı" ipucu="Tezgâhtaki dosya adı" required {...form.alan('ad')} />
         <Secim etiket="Teknik resim revizyonu" {...form.alan('revizyonKodu')}
           secenekler={[{ deger: '', baslik: TUM_REVIZYONLAR }, ...revizyonlar.map((r) => ({ deger: r.kod, baslik: `Rev ${r.kod}` }))]} />
+        {/* Onay ayrı adımdır (3923 a): "Onaylı" yalnız onaylı programda seçenekte kalır; kaydedince onay düşer, program yeniden onay ister. */}
         <Secim etiket="Durum" value={d.durum} onChange={(o) => { form.degistir({ durum: o.target.value as NcDurumu }); }}
-          secenekler={(Object.keys(NC_DURUM) as NcDurumu[]).map((k) => ({ deger: k, baslik: NC_DURUM[k].metin }))} />
+          ipucu={program?.durum === 'onayli' ? 'Kaydedince onay düşer; program yeniden onaylanır.' : undefined}
+          secenekler={(Object.keys(NC_DURUM) as NcDurumu[]).filter((k) => k !== 'onayli' || program?.durum === 'onayli')
+            .map((k) => ({ deger: k, baslik: NC_DURUM[k].metin }))} />
         <Secim etiket="Kontrol" {...form.alan('kontrol')} bosSecenek="Seçilmedi"
           secenekler={(Object.keys(NC_KONTROL) as NcKontrolu[]).map((k) => ({ deger: k, baslik: NC_KONTROL[k] }))} />
         <Alan etiket="Tezgâh" secili={null}>

@@ -1,18 +1,23 @@
 import type { Db } from '#cekirdek/db.ts';
 import { bulunamadi, dogrulama, eskiSurum } from '#cekirdek/hata.ts';
 import { kisitKorumali } from '#cekirdek/kisit.ts';
-import type { NcProgramYazmaCevabi, PfmeaApKurali, PfmeaCevabi, ProsesNcProgrami, ProsesParcaCevabi, ProsesRevizyonu } from '#paylasilan/sozlesme/proses.ts';
-import type { ncProgramEkleGovdesi, ncProgramKaydetGovdesi, pfmeaApGovdesi, pfmeaKaydetGovdesi } from '#paylasilan/sozlesme/proses.ts';
+import type {
+  NcKutuphaneCevabi, NcProgramYazmaCevabi, PfmeaApKurali, PfmeaCevabi, ProsesNcProgrami, ProsesPanoCevabi, ProsesPanoHalkalariCevabi, ProsesPanoSatiri, ProsesParcaCevabi, ProsesRevizyonu,
+} from '#paylasilan/sozlesme/proses.ts';
+import type { ncProgramEkleGovdesi, ncProgramKaydetGovdesi, pfmeaApGovdesi, pfmeaKaydetGovdesi, pfmeaPlanlamaGovdesi, pfmeaYapiGovdesi } from '#paylasilan/sozlesme/proses.ts';
+import { VARSAYILAN_AP_KURALLARI } from '#paylasilan/pfmea.ts';
 import { malzemelerinParcaCizimleri } from '../belge-merkezi/disari.ts';
 import { yururluktekiParcaRevizyonlari } from '../degisiklik-yonetimi/disari.ts';
 import { ilkParcaKararlari, studyoParcasi } from '../kalite-merkezi/disari.ts';
 import { istasyonAdlari, makineGetir } from '../istasyonlar/disari.ts';
 import { kisiAdlari } from '../kisiler/disari.ts';
 import { malzemeOzetleri } from '../malzemeler/disari.ts';
-import { durumRevizyonlari, gecerliTalimatlarToplu, revizyonOperasyonKimlikleri, sureler, yururluktekiRevizyon } from '../rota/disari.ts';
-import { malzemelerinAcikEmirleri } from '../uretim-emirleri/disari.ts';
 import {
-  akisSayilari, apKurallariReddi, ayniRevizyon, cizimHalkasi, eylemOnceligi, pfmeaReddi, gecerliProgramlar, ilkParcaHalkasi, kontrolHalkasi, ncHalkalari, operasyonlar, planKarakteristigi, plansizOperasyonlar, revizyonKoduGecerliMi,
+  durumRevizyonlari, gecerliTalimatlarToplu, revizyonOperasyonKimlikleri, revizyonYururlukleri, sureler, yururluktekiRevizyon, yururluktekiRevizyonIdleri,
+} from '../rota/disari.ts';
+import { acikEmirler, malzemelerinAcikEmirleri } from '../uretim-emirleri/disari.ts';
+import {
+  akisSayilari, apKurallariReddi, ncOnayReddi, ncYazimDurumu, pfmeaPanoOzeti, pfmeaYapiReddi, zincirOgeReddi, ayniRevizyon, cizimHalkasi, eylemOnceligi, pfmeaReddi, gecerliProgramlar, ilkParcaHalkasi, kontrolHalkasi, ncHalkalari, operasyonlar, planKarakteristigi, plansizOperasyonlar, revizyonKoduGecerliMi,
   revizyonListesi, revizyonSec, rotaHalkasi, zincir,
 } from './kurallar.ts';
 import * as sorgular from './sorgular.ts';
@@ -42,6 +47,15 @@ async function parcaRevizyonlari(db: Db, malzemeNo: number): Promise<{ liste: Pr
 }
 
 // Seçili revizyonun NC programları; kart ve makine adları sahiplerinin okumasından.
+async function makineKodlari(db: Db, idler: readonly (number | null)[]): Promise<Map<number, string>> {
+  const makineler = new Map<number, string>();
+  for (const id of new Set(idler.filter((x): x is number => x !== null))) {
+    const m = await makineGetir(db, id);
+    if (m) makineler.set(id, m.kod);
+  }
+  return makineler;
+}
+
 async function ncProgramlari(db: Db, malzemeNo: number, secili: string | null): Promise<ProsesNcProgrami[]> {
   const programlar = gecerliProgramlar(await sorgular.parcaninProgramlari(db, malzemeNo), secili);
   const idler = programlar.map((p) => p.id);
@@ -51,16 +65,14 @@ async function ncProgramlari(db: Db, malzemeNo: number, secili: string | null): 
     const k = kartlar.get(id);
     return { id, kod: k?.kod ?? `#${String(id)}`, ad: k?.ad ?? null };
   };
-  const makineler = new Map<number, string>();
-  for (const id of new Set(programlar.flatMap((p) => (p.makineId === null ? [] : [p.makineId])))) {
-    const m = await makineGetir(db, id);
-    if (m) makineler.set(id, m.kod);
-  }
+  const makineler = await makineKodlari(db, programlar.map((p) => p.makineId));
+  const onaylayanlar = await kisiAdlari(db, programlar.flatMap((p) => (p.onaylayanId === null ? [] : [p.onaylayanId])));
   return programlar.map((p) => ({
     id: p.id, opNo: p.opNo, revizyonKodu: p.revizyonKodu, ad: p.ad, kontrol: p.kontrol,
     makine: p.makineId === null ? null : { id: p.makineId, kod: makineler.get(p.makineId) ?? `#${String(p.makineId)}` },
     camYazilimi: p.camYazilimi, camDosyasi: p.camDosyasi, sifirNoktasi: p.sifirNoktasi, cevrimSuresiDk: p.cevrimSuresiDk, durum: p.durum,
     aciklama: p.aciklama, surum: p.surum, guncelleme: p.guncelleme, genelYerine: p.genelYerine,
+    onay: p.onay, onaylayan: p.onaylayanId === null ? null : onaylayanlar.get(p.onaylayanId) ?? null,
     takimlar: takimlar.filter((t) => t.programId === p.id).map((t) => ({ tNo: t.tNo, kart: kart(t.malzemeId), tutucu: t.tutucu, cikintiMm: t.cikintiMm, islem: t.islem })),
     aparatlar: aparatlar.filter((a) => a.programId === p.id).map((a) => ({ kart: kart(a.malzemeId), aciklama: a.aciklama })),
   }));
@@ -165,9 +177,11 @@ const yazim = (g: ProgramGirdisi, rev: string | null): sorgular.ProgramYazimi =>
 
 export async function ncProgramEkle(db: Db, kisiId: number, govde: ReturnType<typeof ncProgramEkleGovdesi.parse>): Promise<NcProgramYazmaCevabi> {
   if ((await malzemeOzetleri(db, [govde.malzemeNo])).get(govde.malzemeNo) === undefined) throw bulunamadi('Malzeme kartı bulunamadı.');
+  const d = ncYazimDurumu(null, govde.durum);
+  if ('red' in d) throw dogrulama(d.red, 'durum');
   const rev = await girdiDenetle(db, govde.malzemeNo, govde);
   return kisitKorumali(KISITLAR, async () => {
-    const s = await sorgular.programEkle(db, govde.malzemeNo, govde.opNo, yazim(govde, rev), kisiId);
+    const s = await sorgular.programEkle(db, govde.malzemeNo, govde.opNo, { ...yazim(govde, rev), durum: d.durum }, kisiId);
     await sorgular.altlariYaz(db, s.id, govde.takimlar, govde.aparatlar);
     return s;
   });
@@ -178,13 +192,45 @@ export async function ncProgramKaydet(db: Db, kisiId: number, id: number, govde:
   const mevcut = await sorgular.programKilitle(db, id);
   if (mevcut === null) throw bulunamadi('NC programı bulunamadı.');
   if (mevcut.surum !== govde.surum) throw eskiSurum();
+  const d = ncYazimDurumu(mevcut.durum, govde.durum);
+  if ('red' in d) throw dogrulama(d.red, 'durum');
   const rev = await girdiDenetle(db, mevcut.malzemeId, govde, mevcut.revizyonKodu);
   return kisitKorumali(KISITLAR, async () => {
-    const s = await sorgular.programGuncelle(db, id, govde.surum, yazim(govde, rev), kisiId);
+    const s = await sorgular.programGuncelle(db, id, govde.surum, { ...yazim(govde, rev), durum: d.durum }, kisiId);
     if (s === null) throw eskiSurum();
     await sorgular.altlariYaz(db, id, govde.takimlar, govde.aparatlar);
     return s;
   });
+}
+
+// Onay (3923-5): okunan sürüm onaylanır; onaylayan ve zaman saklanır.
+export async function ncProgramOnayla(db: Db, kisiId: number, id: number, surum: number): Promise<NcProgramYazmaCevabi> {
+  const mevcut = await sorgular.programKilitle(db, id);
+  if (mevcut === null) throw bulunamadi('NC programı bulunamadı.');
+  if (mevcut.surum !== surum) throw eskiSurum();
+  const red = ncOnayReddi(mevcut.durum);
+  if (red !== null) throw dogrulama(red, 'durum');
+  const s = await sorgular.programOnayla(db, id, surum, kisiId);
+  if (s === null) throw eskiSurum();
+  return s;
+}
+
+// Program kütüphanesi (3923-5): bütün parçaların programları, parça ve tezgâh adıyla; takım ve aparat ayrıntısı parça görünümündedir.
+export async function ncKutuphanesi(db: Db): Promise<NcKutuphaneCevabi> {
+  const programlar = await sorgular.programKutuphanesi(db);
+  const kartlar = await malzemeOzetleri(db, programlar.map((p) => p.malzemeId));
+  const makineler = await makineKodlari(db, programlar.map((p) => p.makineId));
+  const adlar = await kisiAdlari(db, programlar.flatMap((p) => (p.onaylayanId === null ? [] : [p.onaylayanId])));
+  return {
+    programlar: programlar.map((p) => {
+      const k = kartlar.get(p.malzemeId);
+      return {
+        id: p.id, malzeme: { no: p.malzemeId, kod: k?.kod ?? `#${String(p.malzemeId)}`, ad: k?.ad ?? null }, opNo: p.opNo, revizyonKodu: p.revizyonKodu, ad: p.ad,
+        kontrol: p.kontrol, makine: p.makineId === null ? null : { id: p.makineId, kod: makineler.get(p.makineId) ?? `#${String(p.makineId)}` },
+        durum: p.durum, guncelleme: p.guncelleme, onay: p.onay, onaylayan: p.onaylayanId === null ? null : adlar.get(p.onaylayanId) ?? null,
+      };
+    }),
+  };
 }
 
 /* ---------------- PFMEA (3848-2) ---------------- */
@@ -203,31 +249,82 @@ async function parcaBalonlari(db: Db, malzemeNo: number): Promise<PfmeaCevabi['b
   return [...harita.values()].sort((a, b) => a.no - b.no);
 }
 
+// Geçerli AP kuralları (3923 a): yöneticinin ayar tablosu, boşsa el kitabı varsayılanı.
+async function etkinApKurallari(db: Db): Promise<{ kurallar: PfmeaApKurali[]; varsayilan: boolean }> {
+  const ayar = (await sorgular.apKurallari(db)).map(kuralCevabi);
+  return ayar.length > 0 ? { kurallar: ayar, varsayilan: false } : { kurallar: VARSAYILAN_AP_KURALLARI.map((k) => ({ siddet: [k.siddet[0], k.siddet[1]], olasilik: [k.olasilik[0], k.olasilik[1]], tespit: [k.tespit[0], k.tespit[1]], oncelik: k.oncelik })), varsayilan: true };
+}
+
 export async function pfmeaGetir(db: Db, malzemeNo: number): Promise<PfmeaCevabi> {
   if ((await malzemeOzetleri(db, [malzemeNo])).get(malzemeNo) === undefined) throw bulunamadi('Malzeme kartı bulunamadı.');
-  const kurallar = (await sorgular.apKurallari(db)).map(kuralCevabi);
+  const ap = await etkinApKurallari(db);
   const baslik = await sorgular.pfmeaBasligi(db, malzemeNo);
   const balonlar = await parcaBalonlari(db, malzemeNo);
-  if (baslik === null) return { pfmea: null, apKurallari: kurallar, balonlar };
-  const satirlar = (await sorgular.pfmeaSatirlari(db, malzemeNo)).map((x) => ({ ...x, oncelik: eylemOnceligi(kurallar, x.siddet, x.olasilik, x.tespitPuani) }));
+  const ortak = { apKurallari: ap.kurallar, apVarsayilan: ap.varsayilan, balonlar };
+  if (baslik === null) return { pfmea: null, ...ortak };
+  const aksiyonlar = new Map<number, sorgular.AksiyonKaydi[]>();
+  for (const { satirSira, ...a } of await sorgular.pfmeaAksiyonlari(db, malzemeNo)) aksiyonlar.set(satirSira, [...(aksiyonlar.get(satirSira) ?? []), a]);
+  const satirlar = (await sorgular.pfmeaSatirlari(db, malzemeNo)).map((x) => ({
+    ...x, aksiyonlar: aksiyonlar.get(x.sira) ?? [],
+    oncelik: eylemOnceligi(ap.kurallar, x.siddet, x.olasilik, x.tespitPuani),
+    sonraOncelik: eylemOnceligi(ap.kurallar, x.sonraSiddet, x.sonraOlasilik, x.sonraTespit),
+  }));
   const guncelleyen = (await kisiAdlari(db, [baslik.guncelleyenId])).get(baslik.guncelleyenId) ?? null;
-  return { pfmea: { surum: baslik.surum, guncelleme: baslik.guncelleme, guncelleyen, satirlar }, apKurallari: kurallar, balonlar };
+  return {
+    pfmea: {
+      surum: baslik.surum, guncelleme: baslik.guncelleme, guncelleyen, satirlar,
+      kapsam: baslik.kapsam, baslangic: baslik.baslangic, hedefTarih: baslik.hedefTarih,
+      ekip: await sorgular.pfmeaEkibi(db, malzemeNo), isOgeleri: await sorgular.pfmeaIsOgeleri(db, malzemeNo), islevler: await sorgular.pfmeaIslevleri(db, malzemeNo),
+    },
+    ...ortak,
+  };
 }
 
 const PFMEA_KISITLARI = {
   proses_pfmea_satiri_operasyon: { ileti: 'Bu operasyon numarası parçanın rotasında hiç verilmemiş.', alan: 'satirlar' },
+  proses_pfmea_satiri_neden_is_ogesi: { ileti: 'Bu iş öğesi bir hata zincirinin nedeni; önce zinciri değiştirin.', alan: 'isOgeleri' },
+  proses_pfmea_is_ogesi_operasyon: { ileti: 'Bu operasyon numarası parçanın rotasında hiç verilmemiş.', alan: 'isOgeleri' },
+  proses_pfmea_islev_operasyon: { ileti: 'Bu operasyon numarası parçanın rotasında hiç verilmemiş.', alan: 'islevler' },
+  proses_pfmea_tarihler: { ileti: 'Hedef tarih başlangıçtan önce olamaz.', alan: 'hedefTarih' },
+  proses_pfmea_aksiyon_tamamlanma: { ileti: 'Tamamlanma tarihi yalnız tamamlanmış aksiyonda yazılır.', alan: 'satirlar' },
 } as const;
 
 // PFMEA bütün liste olarak yazılır. surum null ise kayıt başlatılır (zaten varsa 409); değilse okunan sürüm tutmalı. PFMEA zorunlu
 // değildir (3277-3 a): başlatmak kullanıcının işidir, sistem kendiliğinden açmaz.
 export async function pfmeaKaydet(db: Db, kisiId: number, malzemeNo: number, g: ReturnType<typeof pfmeaKaydetGovdesi.parse>): Promise<{ surum: number }> {
   if ((await malzemeOzetleri(db, [malzemeNo])).get(malzemeNo) === undefined) throw bulunamadi('Malzeme kartı bulunamadı.');
-  const red = pfmeaReddi(g.satirlar, new Set((await parcaBalonlari(db, malzemeNo)).map((b) => b.no)));
+  const red = pfmeaReddi(g.satirlar, new Set((await parcaBalonlari(db, malzemeNo)).map((b) => b.no)))
+    ?? zincirOgeReddi(g.satirlar, await sorgular.pfmeaIsOgeleri(db, malzemeNo));
   if (red !== null) throw dogrulama(red.ileti, red.alan);
   const surum = g.surum === null ? await sorgular.pfmeaBaslat(db, malzemeNo, kisiId) : await sorgular.pfmeaSurumuArtir(db, malzemeNo, g.surum, kisiId);
   if (surum === null) throw eskiSurum();
   return kisitKorumali(PFMEA_KISITLARI, async () => {
     await sorgular.pfmeaSatirlariYaz(db, malzemeNo, g.satirlar);
+    return { surum };
+  });
+}
+
+// Adım 1 planlama (3923-2): kapsam, tarihler ve ekip; surum null ise PFMEA'yı başlatır.
+export async function pfmeaPlanlamaKaydet(db: Db, kisiId: number, malzemeNo: number, g: ReturnType<typeof pfmeaPlanlamaGovdesi.parse>): Promise<{ surum: number }> {
+  if ((await malzemeOzetleri(db, [malzemeNo])).get(malzemeNo) === undefined) throw bulunamadi('Malzeme kartı bulunamadı.');
+  const surum = g.surum === null ? await sorgular.pfmeaBaslat(db, malzemeNo, kisiId) : await sorgular.pfmeaSurumuArtir(db, malzemeNo, g.surum, kisiId);
+  if (surum === null) throw eskiSurum();
+  return kisitKorumali(PFMEA_KISITLARI, async () => {
+    await sorgular.pfmeaPlanlamaYaz(db, malzemeNo, g, g.ekip);
+    return { surum };
+  });
+}
+
+// Adım 2-3 yapı ve işlev (3923-2): iş öğeleri ve işlevler birlikte yazılır; PFMEA başlatılmış olmalı.
+export async function pfmeaYapiKaydet(db: Db, kisiId: number, malzemeNo: number, g: ReturnType<typeof pfmeaYapiGovdesi.parse>): Promise<{ surum: number }> {
+  if ((await malzemeOzetleri(db, [malzemeNo])).get(malzemeNo) === undefined) throw bulunamadi('Malzeme kartı bulunamadı.');
+  if ((await sorgular.pfmeaBasligi(db, malzemeNo)) === null) throw bulunamadi('PFMEA başlatılmamış.');
+  const red = pfmeaYapiReddi(g.isOgeleri, g.islevler, new Set((await parcaBalonlari(db, malzemeNo)).map((b) => b.no)), await sorgular.pfmeaSatirlari(db, malzemeNo));
+  if (red !== null) throw dogrulama(red.ileti, red.alan);
+  const surum = await sorgular.pfmeaSurumuArtir(db, malzemeNo, g.surum, kisiId);
+  if (surum === null) throw eskiSurum();
+  return kisitKorumali(PFMEA_KISITLARI, async () => {
+    await sorgular.pfmeaYapiYaz(db, malzemeNo, g.isOgeleri, g.islevler);
     return { surum };
   });
 }
@@ -240,4 +337,57 @@ export async function apKurallariKaydet(db: Db, kisiId: number, g: ReturnType<ty
     siddetAlt: k.siddet[0], siddetUst: k.siddet[1], olasilikAlt: k.olasilik[0], olasilikUst: k.olasilik[1], tespitAlt: k.tespit[0], tespitUst: k.tespit[1], oncelik: k.oncelik,
   })), kisiId);
   return { kurallar: (await sorgular.apKurallari(db)).map(kuralCevabi) };
+}
+
+/* ---------------- Proses panosu (3923-1) ---------------- */
+
+// Panodaki parçalar: Proses'in kendi kaydı (PFMEA, NC) ve açık emri olan parçalar.
+async function panoParcalari(db: Db) {
+  const pfmea = new Map<number, Parameters<typeof pfmeaPanoOzeti>[1][number][]>();
+  for (const r of await sorgular.pfmeaPanoSatirlari(db)) {
+    const liste = pfmea.get(r.malzemeId) ?? [];
+    if (!r.bos) liste.push(r);
+    pfmea.set(r.malzemeId, liste);
+  }
+  const nc = new Map((await sorgular.ncPanoSatirlari(db)).map((r) => [r.malzemeId, { program: r.program, onaysiz: r.onaysiz }]));
+  const emir = new Map<number, number>();
+  for (const e of await acikEmirler(db)) if (e.malzemeNo != null) emir.set(e.malzemeNo, (emir.get(e.malzemeNo) ?? 0) + 1);
+  const idler = [...new Set([...pfmea.keys(), ...nc.keys(), ...emir.keys()])];
+  return { pfmea, nc, emir, idler, kartlar: await malzemeOzetleri(db, idler) };
+}
+
+// Bütün parçaların proses durumu: rota ve emir sahiplerinin toplu okumasıyla.
+export async function prosesPanosu(db: Db): Promise<ProsesPanoCevabi> {
+  const ap = await etkinApKurallari(db);
+  const kurallar = ap.kurallar;
+  const { pfmea, nc, emir, idler, kartlar } = await panoParcalari(db);
+  const rotaIdleri = await yururluktekiRevizyonIdleri(db, idler);
+  const harfler = await revizyonYururlukleri(db, [...rotaIdleri.values()]);
+  const satirlar: ProsesPanoSatiri[] = idler.flatMap((no) => {
+    const k = kartlar.get(no);
+    if (k === undefined) return [];
+    const rotaId = rotaIdleri.get(no);
+    const zincirler = pfmea.get(no);
+    return [{
+      malzeme: { no, kod: k.kod, ad: k.ad },
+      rotaRevizyonu: rotaId === undefined ? null : (harfler.get(rotaId)?.harf ?? null),
+      acikEmir: emir.get(no) ?? 0,
+      pfmea: zincirler === undefined ? null : pfmeaPanoOzeti(kurallar, zincirler),
+      nc: nc.get(no) ?? null,
+    }];
+  });
+  satirlar.sort((a, b) => a.malzeme.kod.localeCompare(b.malzeme.kod, 'tr'));
+  return { satirlar, apVarsayilan: ap.varsayilan };
+}
+
+// Panodaki her parçanın sekiz halkası (3923-1 b): parça dosyasının hesabı, yürürlükteki revizyonla; parça başına sahiplerin okumaları.
+export async function prosesPanoHalkalari(db: Db): Promise<ProsesPanoHalkalariCevabi> {
+  const { idler, kartlar } = await panoParcalari(db);
+  const parcalar: ProsesPanoHalkalariCevabi['parcalar'] = [];
+  for (const no of idler) {
+    if (!kartlar.has(no)) continue;
+    const d = await parcaDosyasi(db, no);
+    parcalar.push({ malzemeNo: no, halkalar: d.halkalar.map(({ anahtar, durum, ozet }) => ({ anahtar, durum, ozet })) });
+  }
+  return { parcalar };
 }

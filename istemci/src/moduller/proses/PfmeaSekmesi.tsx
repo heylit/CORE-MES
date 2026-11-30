@@ -8,7 +8,7 @@ import { csvIndir } from '../../ortak/veri/csv.ts';
 import { useYetki } from '../../ortak/veri/yetki.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { ApTablosuFormu, PfmeaFormu, pfmeaYaz } from './PfmeaFormu.tsx';
-import { AP, UYARI_METNI, aralikMetni, listeKur, pfmeaSuz, pfmeaUyarilari, puanMetni, sayac, type PfmeaSuzgeci } from './pfmea.ts';
+import { AKSIYON_DURUMU, AKSIYON_TURU, AP, UYARI_METNI, aksiyonVar, aralikMetni, listeKur, pfmeaSuz, pfmeaUyarilari, puanMetni, sayac, type PfmeaSuzgeci } from './pfmea.ts';
 
 const tarih = (z: string): string => new Date(z).toLocaleDateString('tr-TR');
 const gun = (t: string): string => new Date(`${t}T00:00:00`).toLocaleDateString('tr-TR');
@@ -65,14 +65,25 @@ function ZincirKarti({ s, veri, parca, yazabilir, duzenle, sil }: {
           )}
         </div>
       ))}
-      {(s.aksiyon !== null || uyarilar.length === 0) && (
+      {(aksiyonVar(s) || uyarilar.length === 0) && (
         <footer className="tc-proses-pf-aksiyon">
-          {s.aksiyon === null ? <span className="tc-proses-not">Aksiyon yok</span> : (
-            <>
-              <Rozet ton={s.aksiyonKapandi ? 'tamam' : 'bilgi'} gorunum="cizgi">{s.aksiyonKapandi ? 'Tamamlandı' : 'Açık'}</Rozet>
-              <span>{s.aksiyon}</span>
-              <small>{[s.aksiyonSorumlu, s.aksiyonSonGun === null ? null : gun(s.aksiyonSonGun)].filter(Boolean).join(' · ') || 'Sorumlu ve son gün yok'}</small>
-            </>
+          {s.aksiyonlar.length === 0 ? <span className="tc-proses-not">Aksiyon yok</span> : (
+            <ul className="tc-proses-pf-aksiyonlar" aria-label="Aksiyonlar">
+              {s.aksiyonlar.map((a, i) => (
+                <li key={i} data-durum={a.durum}>
+                  <Rozet ton={AKSIYON_DURUMU[a.durum].ton} gorunum="cizgi">{AKSIYON_DURUMU[a.durum].metin}</Rozet>
+                  <span>{AKSIYON_TURU[a.tur]}: {a.metin}</span>
+                  <small>{[a.sorumlu, a.sonGun === null ? null : `son gün ${gun(a.sonGun)}`, a.tamamlanma === null ? null : `tamamlandı ${gun(a.tamamlanma)}`, a.kanit]
+                    .filter(Boolean).join(' · ') || 'Sorumlu ve son gün yok'}</small>
+                </li>
+              ))}
+            </ul>
+          )}
+          {s.sonraSiddet !== null && (
+            <p className="tc-proses-pf-sonra">
+              <span>Aksiyon sonrası S {puanMetni(s.sonraSiddet)} · O {puanMetni(s.sonraOlasilik)} · D {puanMetni(s.sonraTespit)}</span>
+              {s.sonraOncelik !== null && <Rozet ton={AP[s.sonraOncelik].ton}>{`Sonra ${AP[s.sonraOncelik].metin}`}</Rozet>}
+            </p>
           )}
         </footer>
       )}
@@ -80,14 +91,17 @@ function ZincirKarti({ s, veri, parca, yazabilir, duzenle, sil }: {
   );
 }
 
+const aksiyonMetni = (s: PfmeaSatiri): string | null => (s.aksiyonlar.length === 0 ? null : s.aksiyonlar.map((a) =>
+  `${AKSIYON_TURU[a.tur]}: ${a.metin} (${[a.sorumlu, a.sonGun, AKSIYON_DURUMU[a.durum].metin, a.tamamlanma, a.kanit].filter(Boolean).join(', ')})`).join('; '));
+
 function csv(veri: PfmeaCevabi, parca: ProsesParcaCevabi, satirlar: readonly PfmeaSatiri[]) {
   const basliklar = ['Sıra', 'Op', 'İşlem', 'İşlev', 'Hata türü', 'Etki', 'Şiddet', 'Neden', 'Olasılık', 'Önleme', 'Tespit', 'Tespit puanı', 'Öncelik',
-    'Karakteristik', 'Sınıf', 'Aksiyon', 'Sorumlu', 'Son gün', 'Aksiyon durumu'];
+    'Karakteristik', 'Sınıf', 'Aksiyonlar', 'Sonra şiddet', 'Sonra olasılık', 'Sonra tespit', 'Sonra öncelik'];
   csvIndir(`pfmea-${parca.malzeme.kod}`, basliklar, satirlar.map((s) => {
     const b = veri.balonlar.find((x) => x.no === s.balonNo);
     return [s.sira, s.opNo, parca.operasyonlar.find((o) => o.opNo === s.opNo)?.ad ?? null, s.islev, s.hataTuru, s.etki, s.siddet, s.neden, s.olasilik,
-      s.onleme, s.tespit, s.tespitPuani, s.oncelik === null ? null : AP[s.oncelik].metin, s.balonNo, b?.sinif ?? null, s.aksiyon, s.aksiyonSorumlu,
-      s.aksiyonSonGun, s.aksiyon === null ? null : s.aksiyonKapandi ? 'Tamamlandı' : 'Açık'];
+      s.onleme, s.tespit, s.tespitPuani, s.oncelik === null ? null : AP[s.oncelik].metin, s.balonNo, b?.sinif ?? null, aksiyonMetni(s),
+      s.sonraSiddet, s.sonraOlasilik, s.sonraTespit, s.sonraOncelik === null ? null : AP[s.sonraOncelik].metin];
   }));
 }
 
@@ -129,7 +143,7 @@ export function PfmeaSekmesi({ parca }: { parca: ProsesParcaCevabi }) {
     }
   };
   const apDugmesi = yetki.var('proses.pfmea-ap-ayar') && (
-    <Dugme simge="gear" onClick={() => { pencereYaz({ tur: 'ap' }); }}>Öncelik tablosu</Dugme>
+    <Dugme simge="gear" aria-label="Öncelik tablosu" onClick={() => { pencereYaz({ tur: 'ap' }); }}><span className="tc-proses-pf-dar-gizle">Öncelik tablosu</span></Dugme>
   );
   const pencereler = (
     <>
@@ -165,13 +179,17 @@ export function PfmeaSekmesi({ parca }: { parca: ProsesParcaCevabi }) {
     { s: 'oncelik', metin: 'Yüksek önce' }, { s: 'yuksek', metin: `Yalnız Yüksek (${String(say.yuksek)})` },
     { s: 'acik', metin: `Aksiyon açık (${String(say.acik)})` }, { s: 'hepsi', metin: `Hepsi (${String(say.hepsi)})` },
   ];
+  // Dar ekranda tek satıra kısalır; tamamı başlıkta.
+  const surumMetni = `PFMEA sürüm ${String(pfmea.surum)} · ${tarih(pfmea.guncelleme)}${pfmea.guncelleyen === null ? '' : ` · ${pfmea.guncelleyen}`}`;
   return (
     <div className="tc-proses-pf">
       <div className="tc-proses-pf-arac">
-        <span className="tc-proses-not">PFMEA sürüm {pfmea.surum} · {tarih(pfmea.guncelleme)}{pfmea.guncelleyen === null ? '' : ` · ${pfmea.guncelleyen}`}</span>
+        <span className="tc-proses-not" title={surumMetni}>{surumMetni}</span>
         <span className="tc-proses-pf-sag">
           {apDugmesi}
-          <Dugme simge="download" disabled={pfmea.satirlar.length === 0} onClick={() => { csv(veri, parca, gorunen); }}>CSV</Dugme>
+          <Dugme simge="download" aria-label="CSV indir" disabled={pfmea.satirlar.length === 0} onClick={() => { csv(veri, parca, gorunen); }}>
+            <span className="tc-proses-pf-dar-gizle">CSV</span>
+          </Dugme>
           {yazabilir && <Dugme tur="birincil" simge="plus" onClick={() => { pencereYaz({ tur: 'satir', satir: null }); }}>Hata zinciri ekle</Dugme>}
         </span>
       </div>
@@ -182,7 +200,7 @@ export function PfmeaSekmesi({ parca }: { parca: ProsesParcaCevabi }) {
       )}
       {veri.apKurallari.length > 0 && (
         <details className="tc-proses-pf-kurallar">
-          <summary>Öncelik tablosu ({veri.apKurallari.length} kural)</summary>
+          <summary>Öncelik tablosu ({veri.apKurallari.length} kural{veri.apVarsayilan ? ', el kitabı varsayılanı' : ''})</summary>
           <ol>
             {veri.apKurallari.map((k, i) => (
               <li key={i}>Şiddet {aralikMetni(k.siddet)} · Olasılık {aralikMetni(k.olasilik)} · Tespit {aralikMetni(k.tespit)} → {AP[k.oncelik].metin}</li>
@@ -191,7 +209,7 @@ export function PfmeaSekmesi({ parca }: { parca: ProsesParcaCevabi }) {
         </details>
       )}
       {pfmea.satirlar.length > 0 && (
-        <div className="tc-proses-rev" role="group" aria-label="Göster">
+        <div className="tc-proses-rev tc-proses-pf-suzgecler" role="group" aria-label="Göster">
           {secenekler.map((x) => (
             <button key={x.s} type="button" className="tc-proses-rev-dugme tc-proses-pf-suzgec" aria-pressed={suzgec === x.s} onClick={() => { suzgecYaz(x.s); }}>{x.metin}</button>
           ))}

@@ -1,20 +1,17 @@
 import { useState } from 'react';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import { Link, useSearchParams } from 'react-router-dom';
 import type {
-  NcProgramYazmaCevabi, ProsesHalkaAnahtari, ProsesHalkaDurumu, ProsesHalkasi, ProsesNcProgrami, ProsesOperasyonu, ProsesParcaCevabi, ProsesRevizyonu,
+  ProsesHalkaAnahtari, ProsesHalkaDurumu, ProsesHalkasi, ProsesOperasyonu, ProsesParcaCevabi, ProsesRevizyonu,
 } from '#paylasilan/sozlesme/proses.ts';
 import {
-  DurumKutusu, Kart, MalzemeSecici, Rozet, Secim, Sekmeler, Simge, Tablo, useBildirim, type RozetTonu, type SeciliKayit, type Sutun,
+  DurumKutusu, Kart, MalzemeSecici, Rozet, Secim, Sekmeler, Simge, Tablo, type RozetTonu, type SeciliKayit, type Sutun,
 } from '../../ortak/arayuz/index.ts';
 import type { SimgeAdi } from '../../ortak/tasarim/simgeler.ts';
 import { api } from '../../ortak/veri/api.ts';
-import { tekrarKorumaliGonder } from '../../ortak/veri/istek-kimligi.ts';
 import { anahtarlar } from './anahtarlar.ts';
-import { eskiGovdesi } from './NcFormu.tsx';
 import { AkisSekmesi } from './AkisSekmesi.tsx';
-import { NcSekmesi } from './NcSekmesi.tsx';
-import { PfmeaSekmesi } from './PfmeaSekmesi.tsx';
+import { PFMEA_YOLU, adrestekiParca, ncAdresi } from './yollar.ts';
 import { dk } from './nc.ts';
 import './proses.css';
 
@@ -70,7 +67,7 @@ type SekmeAnahtari = 'ozet' | 'operasyonlar' | 'akis' | 'nc' | 'pfmea';
 const REV_DURUM: Record<ProsesRevizyonu['durum'], string> = { yururlukte: 'yürürlükte', yayinda: 'yayında', eski: 'eski' };
 
 // Revizyon seçici: az revizyonda düğme dizisi (tek dokunuş), çokta açılır liste. Revizyonsuz parçada çizilmez.
-function RevizyonSecici({ veri, sec }: { veri: ProsesParcaCevabi; sec: (kod: string) => void }) {
+export function RevizyonSecici({ veri, sec }: { veri: ProsesParcaCevabi; sec: (kod: string) => void }) {
   if (veri.revizyonlar.length === 0 || veri.seciliRevizyon === null) return null;
   if (veri.revizyonlar.length > 5) {
     return (
@@ -109,10 +106,10 @@ function Ozet({ veri }: { veri: ProsesParcaCevabi }) {
 
 interface DosyaOzellikleri {
   veri: ProsesParcaCevabi; sekme: SekmeAnahtari; sekmeYaz: (s: SekmeAnahtari) => void;
-  revSec: (kod: string) => void; eskiYap: (p: ProsesNcProgrami) => void;
+  revSec: (kod: string) => void;
 }
 
-function Dosya({ veri, sekme, sekmeYaz, revSec, eskiYap }: DosyaOzellikleri) {
+function Dosya({ veri, sekme, sekmeYaz, revSec }: DosyaOzellikleri) {
   const eksik = veri.halkalar.filter((h) => h.durum === 'eksik' || h.durum === 'yok').length;
   return (
     <>
@@ -135,17 +132,32 @@ function Dosya({ veri, sekme, sekmeYaz, revSec, eskiYap }: DosyaOzellikleri) {
           bosMesaj="Yürürlükte rota yok." />
       )}
       {sekme === 'akis' && <AkisSekmesi veri={veri} />}
-      {sekme === 'nc' && <NcSekmesi veri={veri} eskiYap={eskiYap} />}
-      {sekme === 'pfmea' && <PfmeaSekmesi parca={veri} />}
+      {sekme === 'nc' && (
+        <div className="tc-proses-pf">
+          <p className="tc-proses-not">
+            NC/CAM kendi sayfasındadır: operasyona göre programlar, takım listesi, bağlama ve üretim müdürü onayı.
+            {veri.ncProgramlari.length > 0 && ` Bu revizyonda ${String(veri.ncProgramlari.length)} program var.`}
+          </p>
+          <div className="tc-proses-pf-arac">
+            <Link className="tc-dugme tc-dugme-birincil tc-dugme-normal" to={ncAdresi(veri.malzeme.no, veri.seciliRevizyon)}>
+              <Simge ad="chev-right" />NC/CAM sayfasında aç
+            </Link>
+          </div>
+        </div>
+      )}
+      {sekme === 'pfmea' && (
+        <div className="tc-proses-pf">
+          <p className="tc-proses-not">PFMEA yedi adımlı kendi sayfasındadır: planlama, yapı, işlev, hata, risk, optimizasyon ve sonuç.</p>
+          <div className="tc-proses-pf-arac">
+            <Link className="tc-dugme tc-dugme-birincil tc-dugme-normal" to={`${PFMEA_YOLU}?malzemeNo=${String(veri.malzeme.no)}`}>
+              <Simge ad="chev-right" />PFMEA sayfasında aç
+            </Link>
+          </div>
+        </div>
+      )}
     </>
   );
 }
-
-// Seçili parça adreste durur (?malzemeNo=): yenileme ve başka modülden gelen bağlantı aynı parçayı açar.
-const adrestekiParca = (deger: string | null): number | null => {
-  const n = Number(deger);
-  return Number.isInteger(n) && n > 0 ? n : null;
-};
 
 export function ParcaDosyasi() {
   const [arama, aramaYaz] = useSearchParams();
@@ -154,22 +166,12 @@ export function ParcaDosyasi() {
   const [secilen, secilenYaz] = useState<SeciliKayit | null>(null);
   // Sekme revizyon değişince (yeni sorgu, yükleniyor) kaybolmasın diye dosyanın dışında tutulur.
   const [sekme, sekmeYaz] = useState<SekmeAnahtari>('ozet');
-  const istemci = useQueryClient();
-  const bildirim = useBildirim();
   const sorgu = useQuery({
     queryKey: anahtarlar.parca(no ?? 0, rev),
     queryFn: () => api.get<ProsesParcaCevabi>(`/proses/parca?${new URLSearchParams({ malzemeNo: String(no ?? 0), ...(rev === null ? {} : { rev }) }).toString()}`),
     enabled: no !== null,
   });
   const revSec = (kod: string) => { if (no !== null) aramaYaz({ malzemeNo: String(no), rev: kod }); };
-  const eskiYap = (p: ProsesNcProgrami) => {
-    if (no === null) return;
-    void tekrarKorumaliGonder((deneme) => api.post<NcProgramYazmaCevabi>(`/proses/nc-programlari/${String(p.id)}/kaydet`, eskiGovdesi(p), {
-      istekKimligi: deneme.istekKimligi, zamanAsimiMs: deneme.zamanAsimiMs, ...(deneme.sinyal ? { sinyal: deneme.sinyal } : {}),
-    }))
-      .then(async () => { await istemci.invalidateQueries({ queryKey: anahtarlar.parca(no) }); bildirim.bildir('tamam', `${p.ad} eski olarak işaretlendi.`); })
-      .catch((e: unknown) => { bildirim.bildir('hata', e instanceof Error ? e.message : 'Program güncellenemedi.'); });
-  };
   const m = sorgu.data?.malzeme;
   const parca: SeciliKayit | null = no === null ? null
     : secilen?.id === no ? secilen : m !== undefined ? { id: m.no, kod: m.kod, ad: m.ad ?? '' } : null;
@@ -187,7 +189,7 @@ export function ParcaDosyasi() {
         {no === null ? <DurumKutusu durum="bos" mesaj="Proses zincirini görmek için parça seçin." />
           : sorgu.isPending ? <DurumKutusu durum="yukleniyor" />
           : sorgu.isError ? <DurumKutusu durum="hata" hata={sorgu.error} yenile={() => { void sorgu.refetch(); }} />
-          : <Dosya veri={sorgu.data} sekme={sekme} sekmeYaz={sekmeYaz} revSec={revSec} eskiYap={eskiYap} />}
+          : <Dosya veri={sorgu.data} sekme={sekme} sekmeYaz={sekmeYaz} revSec={revSec} />}
       </div>
     </Kart>
   );
