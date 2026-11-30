@@ -22,6 +22,12 @@ const MENU = [
 const HEPSI = ['satin-alma.oku', 'satin-alma.onayla', 'stok.giris'];
 
 describe('IS_AKISLARI', () => {
+  it('uretim akisinda Rota adimi urun ve rota sayfasina gider (3889)', () => {
+    const rota = IS_AKISLARI.find((a) => a.anahtar === 'uretim')?.adimlar.find((d) => d.ad === 'Rota');
+    const madde = IKINCI_MENU_TANIMLARI.flatMap(menuMaddeleri).find((m) => m.yol === rota?.yol);
+    expect(madde?.baslik).toBe('Ürün ve rotalar');
+  });
+
   it('her adim var olan bir sayfa ya da ikinci menu maddesidir, simgesi settedir, sayaci o sayfanin maddesidir', () => {
     for (const akis of IS_AKISLARI) {
       expect(akis.simge in SIMGELER, akis.anahtar).toBe(true);

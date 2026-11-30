@@ -37,7 +37,7 @@ export const IS_AKISLARI: readonly IsAkisi[] = [
   ] },
   { anahtar: 'uretim', ad: 'Üretim', simge: 'play', adimlar: [
     { yol: '/malzemeler', ad: 'Malzeme kartı', simge: 'tag' },
-    { yol: '/recete-rota', ad: 'Rota', simge: 'route' },
+    { yol: '/recete-rota/schema', ad: 'Rota', simge: 'route' },
     { yol: '/uretim-emirleri', ad: 'Üretim emri', simge: 'file' },
     { yol: '/arkon', ad: 'İş emirleri', simge: 'gantt' },
     { yol: '/uretim-terminali', ad: 'Terminal', simge: 'laptop' },
