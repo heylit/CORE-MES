@@ -36,4 +36,14 @@ describe('BaglantiDurumu', () => {
     ac(sahteDepo({ mode: 'local', pending: 3 }).depo);
     expect(baglantiDurumu().kuyrukta).toBe(0);
   });
+
+  it('yalnizSorunda: bağlıyken çizilmez ama kuyruğu bildirir; kopukken rozet görünür (Hazırlık, üst bant yok)', () => {
+    const s = sahteDepo({ online: true, pending: 0 });
+    const ekran = render(<ArkonBaglamiKaynagi.Provider value={{ depo: s.depo } as unknown as ArkonBaglami}><BaglantiDurumu yalnizSorunda /></ArkonBaglamiKaynagi.Provider>);
+    expect(ekran.queryByRole('status')).toBeNull();
+    act(() => { s.yaz({ online: false, pending: 3 }); });
+    expect(ekran.getByRole('status').textContent).toContain('Kopuk');
+    expect(baglantiDurumu().kuyrukta).toBe(3);
+    ekran.unmount();
+  });
 });

@@ -35,9 +35,11 @@ function useKuyruguBildir(d: Pick<ArkonDurumu, 'mode' | 'pending'>): void {
   useEffect(() => { kaynak.current?.bildir(bekleyen); }, [bekleyen]);
 }
 
-export function BaglantiDurumu() {
+// `yalnizSorunda`: bant olmayan sayfada (Hazırlık) bağlıyken çizilmez; kuyruk bildirimi yine çalışır ki kabuk bekleyeni görsün.
+export function BaglantiDurumu({ yalnizSorunda = false }: { yalnizSorunda?: boolean } = {}) {
   const d = useArkonDurumu();
   useKuyruguBildir(d);
   const o = baglantiOzeti(d);
+  if (yalnizSorunda && o.ton === 'tamam') return null;
   return <span className="tc-ay-baglanti" title={o.aciklama} role="status" aria-label={o.aciklama}><Rozet ton={o.ton}>{o.metin}</Rozet></span>;
 }
