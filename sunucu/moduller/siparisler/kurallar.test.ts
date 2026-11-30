@@ -15,7 +15,7 @@ import {
 } from './kurallar.ts';
 import type { DenemeKalemi, DenemeSonucu } from './kurallar.ts';
 import {
-  RFQ_GECIS_KAYNAKLARI, RFQ_IPTAL_EDILEMEZ, RFQ_MUSTERI_DEGISMEZ, RFQ_YALNIZ_TASLAK, rfqDegerlendirmeEksikleri, rfqDuzenlemeReddi, rfqEngelVarMi, rfqGecisReddi, rfqTeklifAciklamasi, TEKLIF_ACIKLAMA_EN_COK,
+  RFQ_GECIS_KAYNAKLARI, RFQ_IPTAL_EDILEMEZ, RFQ_DUZENLENMEZ, RFQ_MUSTERI_DEGISMEZ, rfqDegerlendirmeEksikleri, rfqDuzenlemeReddi, rfqEngelVarMi, rfqGecisReddi, rfqTeklifAciklamasi, TEKLIF_ACIKLAMA_EN_COK,
   rfqIptalReddi, rfqKalemTekrari, rfqAgirlikliPuan, rfqFormCevapReddi, rfqFormSablonReddi, rfqKararReddi, rfqMusteriReddi, rfqBelgeDurumu, rfqBelgeEtiketReddi, rfqAramaSiniri,
 } from './kurallar.ts';
 import type { RfqDegerlendirmeDurumu } from './kurallar.ts';
@@ -605,9 +605,17 @@ test('3637: Siparişe uygula yalnız siparişe dönmüş teklifte, kabul edilen 
 });
 
 describe('3829 satış RFQ geçişleri', () => {
-  test('yalnız taslak düzenlenir; teklife dönmüş, NO-GO ve iptal edilmiş RFQ iptal edilmez', () => {
+  test('4001-8 a: her alan kendi aşamasından sonra da düzenlenir, teklife dönmüş ve iptal edilmişte düzenlenmez; teklife dönmüş, NO-GO ve iptal edilmiş RFQ iptal edilmez', () => {
+    const beklenen = {
+      rfq: ['taslak', 'degerlendirmede', 'karar-bekliyor', 'beklemede', 'go', 'no-go'],
+      'on-teknik': ['degerlendirmede', 'karar-bekliyor', 'beklemede', 'go', 'no-go'],
+      'go-no-go': ['karar-bekliyor', 'go', 'no-go'],
+    } as const;
     for (const d of RFQ_DURUMLARI) {
-      assert.equal(rfqDuzenlemeReddi(d), d === 'taslak' ? null : RFQ_YALNIZ_TASLAK, d);
+      for (const [alan, durumlar] of Object.entries(beklenen) as [keyof typeof beklenen, readonly string[]][]) {
+        assert.equal(rfqDuzenlemeReddi(d, alan), durumlar.includes(d) ? null : RFQ_DUZENLENMEZ[alan], `${alan} ${d}`);
+      }
+      assert.equal(rfqDuzenlemeReddi(d), rfqDuzenlemeReddi(d, 'rfq'), d);
       assert.equal(rfqIptalReddi(d), ['teklife-dondu', 'no-go', 'iptal'].includes(d) ? RFQ_IPTAL_EDILEMEZ : null, d);
     }
   });
@@ -620,7 +628,7 @@ describe('3829 satış RFQ geçişleri', () => {
 describe('3829 dilim 3: değerlendirme ve GO / NO-GO kuralları', () => {
   test('her geçiş yalnız kendi başlangıç durumlarında; öbür her durumda ret iletisi', () => {
     const beklenen = {
-      gonder: ['taslak'], degerlendir: ['degerlendirmede'], bitir: ['degerlendirmede'], beklet: ['degerlendirmede', 'karar-bekliyor'],
+      gonder: ['taslak'], bitir: ['degerlendirmede'], beklet: ['degerlendirmede', 'karar-bekliyor'],
       devam: ['beklemede'], karar: ['karar-bekliyor'], yeniden: ['no-go'], teklif: ['go'],
     };
     assert.deepEqual(RFQ_GECIS_KAYNAKLARI, beklenen);

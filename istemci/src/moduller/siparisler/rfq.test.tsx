@@ -210,7 +210,7 @@ describe('3829 Satış RFQ', () => {
     expect(await screen.findByText('İptal nedeni: Deneme neden')).toBeTruthy();
   });
 
-  it('düzenle: taslak kayıtlı değerlerle açılır, güncelle sürümle gider; taslak olmayan düzenlenmez', async () => {
+  it('düzenle: taslak kayıtlı değerlerle açılır, güncelle sürümle gider; 4001-8: geçmiş aşama uyarıyla, kalem kimliğiyle düzenlenir; teklife dönmüş düzenlenmez', async () => {
     const istekler = sunucuKur(YAZAR, (yontem, yol) => (yontem === 'POST' && yol === '/siparisler/rfq/41/guncelle' ? json(200, { ...RFQ, konu: 'Yeni konu', surum: 2 }) : undefined));
     ac('/siparisler/rfq/41/duzenle');
     const konu = await screen.findByLabelText(/^Konu/);
@@ -222,11 +222,25 @@ describe('3829 Satış RFQ', () => {
     fireEvent.change(konu, { target: { value: 'Yeni konu' } });
     fireEvent.click(screen.getByRole('button', { name: 'Kaydet' }));
     await waitFor(() => expect(yazmalar(istekler)).toHaveLength(1));
-    expect(yazmalar(istekler)[0]?.govde).toMatchObject({ konu: 'Yeni konu', musteriRfqNo: 'ORN-MRFQ-77', surum: 1, firmaId: 7 });
+    expect(yazmalar(istekler)[0]?.govde).toMatchObject({ konu: 'Yeni konu', musteriRfqNo: 'ORN-MRFQ-77', surum: 1, firmaId: 7, kalemler: [{ id: 1, tanim: 'Deneme Mil 20mm' }] });
+    expect(screen.queryByText(/Bu aşama geçti/)).toBeNull();
     cleanup();
-    sunucuKur(YAZAR, (yontem, yol) => (yontem === 'GET' && yol === '/siparisler/rfq/41' ? json(200, { ...RFQ, durum: 'degerlendirmede' }) : undefined));
+    const geride = sunucuKur(YAZAR, (yontem, yol) => {
+      if (yontem === 'GET' && yol === '/siparisler/rfq/41') return json(200, KARAR_BEKLEYEN);
+      if (yontem === 'POST' && yol === '/siparisler/rfq/41/guncelle') return json(200, { ...KARAR_BEKLEYEN, surum: 2 });
+      return undefined;
+    });
+    ac('/siparisler/rfq/41?sekme=rfq');
+    fireEvent.click(await screen.findByRole('button', { name: 'Düzenle' }));
+    const alan = await screen.findByRole('form', { name: 'RFQ bilgileri' });
+    expect(within(alan).getByText(/^Bu aşama geçti; RFQ şu an "Karar bekliyor"\. Kaydederseniz RFQ'nun aşaması değişmez/)).toBeTruthy();
+    fireEvent.click(within(alan).getByRole('button', { name: 'Kaydet' }));
+    await waitFor(() => expect(yazmalar(geride)).toHaveLength(1));
+    expect(yazmalar(geride)[0]?.govde).toMatchObject({ kalemler: [{ id: 1 }], surum: 1 });
+    cleanup();
+    sunucuKur(YAZAR, (yontem, yol) => (yontem === 'GET' && yol === '/siparisler/rfq/41' ? json(200, { ...KARAR_BEKLEYEN, durum: 'teklife-dondu', teklifId: 90, teklifNo: 'TK-2026-090', karar: { karar: 'go', neden: null, aciklama: null, veren: null, zaman: '2026-11-29T10:00:00+03:00' } } satisfies RfqAyrintisi) : undefined));
     ac('/siparisler/rfq/41/duzenle');
-    expect(await screen.findByText('RFQ yalnız taslakken düzenlenir.')).toBeTruthy();
+    expect(await screen.findByText('Teklife dönmüş ya da iptal edilmiş RFQ düzenlenmez.')).toBeTruthy();
   });
 
   it('dilim 3: taslakta yazan "Değerlendirmeye gönder" der, onayla komut sürümle gider; değerlendirme ve karar kilitli görünür', async () => {
@@ -294,7 +308,9 @@ describe('3829 Satış RFQ', () => {
       return undefined;
     });
     ac('/siparisler/rfq/41');
-    fireEvent.click(await screen.findByRole('button', { name: 'Karar ver' }));
+    expect(await screen.findByRole('button', { name: 'Karar ver' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Kriterleri düzenle' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Karar ver' }));
     // 4001-3 a: kriterler ve karar tek kartta, yerinde; karar onay penceresiyle verilir.
     const alan = await screen.findByRole('form', { name: 'GO / NO-GO' });
     expect(screen.queryByRole('dialog')).toBeNull();
@@ -733,15 +749,74 @@ describe('4001 yerinde düzenleme', () => {
     const kart = within((await screen.findByRole('heading', { name: 'Toplantılar' })).closest('.tc-kart')!);
     expect((await kart.findAllByRole('link', { name: 'Deneme GG' }))[0]!.getAttribute('href')).toBe('/toplantilar/12');
     expect(kart.getAllByText('Planlandı').length).toBeGreaterThan(0);
-    cleanup();
-    sunucuKur(TOPLANTICI, (yontem, yol) => (yontem === 'GET' && yol === '/siparisler/rfq/41' ? json(200, { ...RFQ, durum: 'iptal', iptalNedeni: 'Deneme' } satisfies RfqAyrintisi) : undefined));
-    ac('/siparisler/rfq/41?sekme=rfq');
-    expect(await screen.findByText(/İptal nedeni: Deneme/)).toBeTruthy();
-    expect(screen.queryByRole('link', { name: 'Toplantı aç' })).toBeNull();
+    // Oturum yüklenince çizilen toplantı bağlantısı beklenir; yokluk ancak ondan sonra anlamlıdır (Test2 4001-b N1).
+    const yokMu = async (k: Kullanici, rfq: RfqAyrintisi) => {
+      cleanup();
+      sunucuKur(k, (yontem, yol) => {
+        if (yontem === 'GET' && yol === '/siparisler/rfq/41') return json(200, rfq);
+        if (yontem === 'GET' && yol === '/siparisler/rfq/41/toplantilar') return json(200, { toplantilar: [{ id: 12, baslik: 'Deneme GG', baslangic: '2099-03-05T10:00:00+03:00', durum: 'planlandi' }] } satisfies RfqToplantilariCevabi);
+        return undefined;
+      });
+      ac('/siparisler/rfq/41?sekme=rfq');
+      expect((await screen.findAllByRole('link', { name: 'Deneme GG' })).length).toBeGreaterThan(0);
+      return screen.queryByRole('link', { name: 'Toplantı aç' }) === null;
+    };
+    expect(await yokMu(TOPLANTICI, { ...RFQ, durum: 'iptal', iptalNedeni: 'Deneme' })).toBe(true);
+    expect(await yokMu(TOPLANTICI, RFQ)).toBe(false);
+    expect(await yokMu({ ...YAZAR, islemler: [...YAZAR.islemler, 'sayfa.toplantilar'] }, RFQ)).toBe(true);
     cleanup();
     sunucuKur(YAZAR);
     ac('/siparisler/rfq/41?sekme=rfq');
-    expect(await screen.findByText("Bu RFQ'ya bağlı toplantı yok.")).toBeTruthy();
+    expect(await screen.findByText('Görebildiğiniz toplantı yok.')).toBeTruthy();
     expect(screen.queryByRole('link', { name: 'Toplantı aç' })).toBeNull();
+  });
+
+  it('4001-8 a: değerlendirme bittikten sonra ön teknik uyarıyla düzeltilir, bitir düğmesi yoktur', async () => {
+    const istekler = sunucuKur(DEGERLENDIRICI, (yontem, yol) => {
+      if (yontem === 'GET' && yol === '/siparisler/rfq/41') return json(200, KARAR_BEKLEYEN);
+      if (yontem === 'POST' && yol === '/siparisler/rfq/41/on-teknik-yaz') return json(200, { ...KARAR_BEKLEYEN, surum: 3 });
+      return undefined;
+    });
+    ac('/siparisler/rfq/41?sekme=on-teknik');
+    expect(await screen.findByRole('button', { name: 'Düzenle' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Değerlendirmeyi bitir' })).toBeNull();
+    expect(screen.queryByText(/^Bitirmek için eksik/)).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Düzenle' }));
+    const alan = await screen.findByRole('form', { name: 'Ön teknik değerlendirme' });
+    expect(within(alan).getByText(/^Bu aşama geçti; RFQ şu an "Karar bekliyor"/)).toBeTruthy();
+    fireEvent.change(within(alan).getByLabelText(/^Tahmini çevrim/), { target: { value: '14' } });
+    fireEvent.click(within(alan).getByRole('button', { name: 'Ön tekniği kaydet' }));
+    await waitFor(() => expect(yazmalar(istekler)).toHaveLength(1));
+    expect(yazmalar(istekler)[0]).toMatchObject({ yol: '/siparisler/rfq/41/on-teknik-yaz', govde: { degerlendirme: { cevrimDk: '14' }, surum: 1 } });
+  });
+
+  it('4001-8 a: GO verilmiş RFQ\'da kriterler uyarıyla düzeltilir; karar alanı ve karar düğmesi yoktur', async () => {
+    const GO = { ...KARAR_BEKLEYEN, durum: 'go', surum: 4, karar: { karar: 'go', neden: null, aciklama: null, veren: 'Deneme Mudur', zaman: '2026-11-29T10:00:00+03:00' } } satisfies RfqAyrintisi;
+    const istekler = sunucuKur(KARARCI, (yontem, yol) => {
+      if (yontem === 'GET' && yol === '/siparisler/rfq/41') return json(200, GO);
+      if (yontem === 'POST' && yol === '/siparisler/rfq/41/go-no-go-formu-yaz') return json(200, { ...GO, surum: 5 });
+      return undefined;
+    });
+    ac('/siparisler/rfq/41?sekme=go-no-go');
+    fireEvent.click(await screen.findByRole('button', { name: 'Kriterleri düzenle' }));
+    const alan = await screen.findByRole('form', { name: 'GO / NO-GO' });
+    expect(within(alan).getByText(/^Bu aşama geçti; RFQ şu an "GO"/)).toBeTruthy();
+    expect(within(alan).queryByRole('button', { name: /^NO-GO/ })).toBeNull();
+    expect(within(alan).queryByRole('button', { name: /ver$/ })).toBeNull();
+    fireEvent.change(within(alan).getByLabelText(/^Termin riski$/), { target: { value: '2' } });
+    fireEvent.click(within(alan).getByRole('button', { name: 'Puanları kaydet' }));
+    await waitFor(() => expect(yazmalar(istekler)).toHaveLength(1));
+    expect(yazmalar(istekler)[0]).toMatchObject({ yol: '/siparisler/rfq/41/go-no-go-formu-yaz', govde: { cevaplar: { 'termin-riski': { deger: '2' } }, surum: 4 } });
+
+    cleanup();
+    const SORUSUZ = { sablonlar: SABLONLAR.sablonlar.map((t) => (t.tur === 'go-no-go' ? { ...t, icerik: { ...t.icerik, bolumler: t.icerik.bolumler.map((b) => ({ ...b, sorular: [] })) } } : t)) };
+    sunucuKur(KARARCI, (yontem, yol) => {
+      if (yontem === 'GET' && yol === '/siparisler/rfq/41') return json(200, GO);
+      if (yontem === 'GET' && yol === '/siparisler/rfq-form-sablonlari') return json(200, SORUSUZ);
+      return undefined;
+    });
+    ac('/siparisler/rfq/41?sekme=go-no-go');
+    expect(await screen.findByRole('button', { name: 'İptal et' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Kriterleri düzenle' })).toBeNull();
   });
 });

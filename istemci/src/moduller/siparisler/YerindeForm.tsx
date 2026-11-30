@@ -11,6 +11,8 @@ interface Ozellikler<D extends object> {
   // Kaydetin yanındaki ek düğmeler (ör. GO/NO-GO'da "Kararı ver"); ek birincil düğme taşıyorsa kaydet ikincil çizilir.
   ek?: ReactNode;
   kaydetIkincil?: boolean;
+  // 4001-8 a: geçmiş aşamayı düzenlerken formun üstündeki uyarı.
+  uyari?: string | null;
   children: ReactNode;
 }
 
@@ -18,7 +20,7 @@ const ayni = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
 
 // 4001-1 a: RFQ kartları pencere açmadan yerinde düzenlenir. Kart forma döner; Kaydet ve Vazgeç kartın altındadır ve uzun formda ekranın altına yapışır. Kaydedilmemiş
 // değişiklikle vazgeçmek önce sorar; gönderim sürerken vazgeçilmez. Sunucu hatası formun üstünde, alan hataları alanda görünür.
-export function YerindeForm<D extends object>({ baslik, form, vazgec, kaydetMetni = 'Kaydet', ek, kaydetIkincil = false, children }: Ozellikler<D>) {
+export function YerindeForm<D extends object>({ baslik, form, vazgec, kaydetMetni = 'Kaydet', ek, kaydetIkincil = false, uyari = null, children }: Ozellikler<D>) {
   const kok = useRef<HTMLFormElement>(null);
   const [acilis] = useState(() => form.degerler);
   const [soruyor, soruyorYaz] = useState(false);
@@ -31,6 +33,7 @@ export function YerindeForm<D extends object>({ baslik, form, vazgec, kaydetMetn
   return (
     <>
     <form ref={kok} className="tc-sp-yerinde" aria-label={baslik} noValidate onSubmit={form.gonder}>
+      {uyari !== null && <p className="tc-sp-bildirim" role="status">{uyari}</p>}
       {form.genelHata !== null && <p className="tc-sp-yerinde-hata" role="alert">{form.genelHata}</p>}
       {children}
       <div className="tc-sp-yerinde-alt">

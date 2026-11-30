@@ -128,7 +128,6 @@ describe('siparisler RFQ formları (3902; gerçek PostgreSQL, gerçek giriş)', 
     assert.equal((await gonder(yonetici, `/siparisler/rfq/${r.id}/on-teknik-formu-yaz`, { cevaplar: {}, surum: yazildi.surum })).statusCode, 422, 'taslakta ön teknik yazılmaz');
 
     const g = await tamam(gonder(yonetici, `/siparisler/rfq/${r.id}/degerlendirmeye-gonder`, { surum: yazildi.surum }));
-    assert.equal((await gonder(yonetici, `/siparisler/rfq/${r.id}/rfq-formu-yaz`, { cevaplar: {}, surum: g.surum })).statusCode, 422, 'gönderilen RFQ gereksinimi değişmez');
     const on = await sablon('on-teknik');
     const satis = await girisYap('satis');
     assert.equal((await gonder(satis.cerez, `/siparisler/rfq/${r.id}/on-teknik-formu-yaz`, { cevaplar: {}, surum: g.surum })).statusCode, 403);
@@ -150,10 +149,12 @@ describe('siparisler RFQ formları (3902; gerçek PostgreSQL, gerçek giriş)', 
     const d = await degerlendir(riskli);
     const b = await tamam(gonder(yonetici, `/siparisler/rfq/${r.id}/degerlendirmeyi-bitir`, { surum: d.surum }));
     assert.equal(b.durum, 'karar-bekliyor', 'eksik liste ve çelişen başlık bitirmeyi durdurmaz');
-    assert.equal((await gonder(yonetici, `/siparisler/rfq/${r.id}/on-teknik-formu-yaz`, { cevaplar: {}, surum: b.surum })).statusCode, 422, 'karar aşamasında liste değişmez');
+    // 4001-8 a: karar beklerken liste sonradan düzeltilir; aşama değişmez.
+    const duzeltilen = await tamam(gonder(yonetici, `/siparisler/rfq/${r.id}/on-teknik-formu-yaz`, { cevaplar: { [tezgah]: { deger: 'uygun' } }, surum: b.surum }));
+    assert.deepEqual([duzeltilen.durum, duzeltilen.formlar.onTeknik?.cevaplar[tezgah]?.deger], ['karar-bekliyor', 'uygun']);
 
     const gng = await sablon('go-no-go');
-    const k = await tamam(gonder(yonetici, `/siparisler/rfq/${r.id}/go-no-go-formu-yaz`, { cevaplar: hepsi(gng, '4'), surum: b.surum }));
+    const k = await tamam(gonder(yonetici, `/siparisler/rfq/${r.id}/go-no-go-formu-yaz`, { cevaplar: hepsi(gng, '4'), surum: duzeltilen.surum }));
     assert.deepEqual([k.formlar.goNoGo?.puan, k.formlar.goNoGo?.oneri], ['4.00', 'go']);
     const dusuk = await tamam(gonder(yonetici, `/siparisler/rfq/${r.id}/go-no-go-formu-yaz`, { cevaplar: hepsi(gng, '2'), surum: k.surum }));
     assert.deepEqual([dusuk.formlar.goNoGo?.puan, dusuk.formlar.goNoGo?.oneri], ['2.00', 'no-go']);

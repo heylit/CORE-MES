@@ -2,6 +2,16 @@ import type { BaslikDurumu, DegerlendirmeBasligi, NoGoNedeni, RfqAyrintisi, RfqD
 import type { FormSablonIcerigi, FormSorusu, RfqFormTuru, SoruTipi } from '#paylasilan/sozlesme/siparisler-rfq-formu.ts';
 import type { RozetTonu, Sekme } from '../../ortak/arayuz/index.ts';
 
+// 4001-8 a: aşamalar sonradan uyarıyla düzenlenir. Sunucudaki eşi siparisler/kurallar.ts RFQ_DUZENLEME_DURUMLARI'dır
+// (istemci paylasilan'ı yalnız tip olarak ithal eder); sunucu yine reddeder, bu liste yalnız düğmeyi gösterir.
+type RfqDuzenlemeAlani = 'rfq' | 'on-teknik' | 'go-no-go';
+const RFQ_DUZENLEME_DURUMLARI: Readonly<Record<RfqDuzenlemeAlani, readonly RfqDurumu[]>> = {
+  rfq: ['taslak', 'degerlendirmede', 'karar-bekliyor', 'beklemede', 'go', 'no-go'],
+  'on-teknik': ['degerlendirmede', 'karar-bekliyor', 'beklemede', 'go', 'no-go'],
+  'go-no-go': ['karar-bekliyor', 'go', 'no-go'],
+};
+const RFQ_ALAN_ASAMASI: Readonly<Record<RfqDuzenlemeAlani, RfqDurumu>> = { rfq: 'taslak', 'on-teknik': 'degerlendirmede', 'go-no-go': 'karar-bekliyor' };
+
 // 3829: RFQ durumlarının ekran adı ve rengi; aşama şeridindeki yeri.
 export const RFQ_DURUMU: Record<RfqDurumu, { etiket: string; ton: RozetTonu }> = {
   taslak: { etiket: 'Taslak', ton: 'pasif' },
@@ -194,4 +204,12 @@ export function goNoGoOnerileri(rfq: RfqAyrintisi, icerik: FormSablonIcerigi): R
   const tekrar = yillikTekrar(rfq.kalemler);
   if (puanSorusu.has('hacim') && tekrar !== null) o['hacim'] = tekrarPuani(tekrar);
   return Object.fromEntries(Object.entries(o).filter(([, p]) => p !== ''));
+}
+
+// 4001-8 a: alan kendi aşamasından sonra da düzenlenir (sunucu aynı listeyle denetler); aşama geçmişse form uyarır.
+export const rfqDuzenlenir = (rfq: Pick<RfqAyrintisi, 'durum'>, alan: RfqDuzenlemeAlani): boolean => RFQ_DUZENLEME_DURUMLARI[alan].includes(rfq.durum);
+
+export function gecmisAsamaUyarisi(rfq: Pick<RfqAyrintisi, 'durum'>, alan: RfqDuzenlemeAlani): string | null {
+  if (!rfqDuzenlenir(rfq, alan) || rfq.durum === RFQ_ALAN_ASAMASI[alan]) return null;
+  return `Bu aşama geçti; RFQ şu an "${RFQ_DURUMU[rfq.durum].etiket}". Kaydederseniz RFQ'nun aşaması değişmez, değişiklik geçmişe yazılır.`;
 }

@@ -14,8 +14,9 @@ import { kisiAdlari } from '../kisiler/disari.ts';
 import { malzemeOzetleri, satisBirimleri } from '../malzemeler/disari.ts';
 import { firmaAdlari, firmaAra } from '../musteri-tedarikci/disari.ts';
 import {
-  BIRIM_LISTEDE_YOK, FIRMA_YOK, NUMARA_UZUN, RFQ_GECIS_KAYNAKLARI, RFQ_YOK, aramaKalibi, rfqDegerlendirmeEksikleri, rfqDuzenlemeReddi, rfqEngelVarMi,
+  BIRIM_LISTEDE_YOK, FIRMA_YOK, NUMARA_UZUN, RFQ_GECIS_KAYNAKLARI, RFQ_KALEMI_YOK, RFQ_YOK, aramaKalibi, rfqDegerlendirmeEksikleri, rfqDuzenlemeReddi, rfqEngelVarMi,
   rfqAramaSiniri, rfqGecisReddi, rfqIptalReddi, rfqKalemTekrari, rfqKararReddi, rfqMusteriReddi, rfqTeklifAciklamasi,
+  RFQ_DUZENLEME_DURUMLARI,
 } from './kurallar.ts';
 import type { RfqDegerlendirmeDurumu, RfqGecisi } from './kurallar.ts';
 import { rfqBelgeleri } from './rfq-belgeleri.ts';
@@ -199,7 +200,7 @@ export async function rfqEkle(db: Db, kullanici: Kullanici, g: RfqEkleVerisi): P
   const firmaKodu = await firmaKoduSecimi(db, g.firmaKodu, 'firmaKodu');
   const no = await numaraAl(db, 'siparisler.rfq-no', { alanlar: { FIRMA: firmaKodu }, varMi: (n) => sorgular.rfqNoVarMi(db, n) });
   const id = await kisitKorumali(KISITLAR, () => sorgular.rfqEkle(db, no, { ...alanlar(g), firmaKodu }, kullanici.id));
-  await kisitKorumali(KISITLAR, () => sorgular.rfqKalemleriniYaz(db, id, kalemler));
+  await kisitKorumali(KISITLAR, () => sorgular.rfqKalemleriniYaz(db, id, kalemler.map((k) => ({ ...k, id: null }))));
   await rfqDegistiBildir(db, { rfqId: id, kullanici });
   return rfqAyrintisi(db, id);
 }
@@ -221,8 +222,10 @@ export async function rfqGuncelle(db: Db, kullanici: Kullanici, id: number, g: R
   if (musteriRet !== null) throw dogrulama(musteriRet, 'firmaId');
   await firmayiDenetle(db, g.firmaId, mevcut.firma_id);
   const kalemler = await kalemleriHazirla(db, g.kalemler);
-  await surumluYaz(db, id, () => sorgular.rfqGuncelle(db, id, alanlar(g), g.surum, kullanici.id));
-  await kisitKorumali(KISITLAR, () => sorgular.rfqKalemleriniYaz(db, id, kalemler));
+  await surumluYaz(db, id, () => sorgular.rfqGuncelle(db, id, alanlar(g), g.surum, kullanici.id, RFQ_DUZENLEME_DURUMLARI.rfq));
+  const kimlikli = kalemler.filter((k) => k.id !== null).length;
+  const guncellenen = await kisitKorumali(KISITLAR, () => sorgular.rfqKalemleriniYaz(db, id, kalemler));
+  if (guncellenen !== kimlikli) throw dogrulama(RFQ_KALEMI_YOK, 'kalemler');
   await rfqDegistiBildir(db, { rfqId: id, kullanici });
   return rfqAyrintisi(db, id);
 }
@@ -254,10 +257,11 @@ export async function rfqDegerlendirmeyeGonder(db: Db, kullanici: Kullanici, id:
 
 // Değerlendirme taslak gibi parça parça kaydedilir; kalem notları kalemin kendisine yazılır (kimlik değişmez).
 export async function rfqDegerlendirmeYaz(db: Db, kullanici: Kullanici, id: number, g: RfqDegerlendirmeVerisi): Promise<RfqAyrintisi> {
-  await gecisDenetle(db, id, 'degerlendir');
+  const ret = rfqDuzenlemeReddi((await kilitle(db, id)).durum, 'on-teknik');
+  if (ret !== null) throw gecersiz(ret);
   const tekrar = rfqKalemTekrari(g.kalemler.map((k) => k.id));
   if (tekrar !== null) throw dogrulama('Aynı kalem iki kez gönderildi.', `kalemler.${tekrar}.id`);
-  await surumluYaz(db, id, () => sorgular.rfqSurumArtir(db, id, g.surum, kullanici.id));
+  await surumluYaz(db, id, () => sorgular.rfqSurumuDurumdaArtir(db, id, RFQ_DUZENLEME_DURUMLARI['on-teknik'], g.surum, kullanici.id));
   const b = g.basliklar;
   await sorgular.rfqDegerlendirmeYaz(db, id, {
     geometri: b.geometri.durum, geometri_notu: b.geometri.not, tezgah: b.tezgah.durum, tezgah_notu: b.tezgah.not,
@@ -266,7 +270,7 @@ export async function rfqDegerlendirmeYaz(db: Db, kullanici: Kullanici, id: numb
     cevrim_dk: g.cevrimDk, hazirlik_dk: g.hazirlikDk, oneri: g.oneri, acik_sorular: g.acikSorular,
   }, kullanici.id);
   const yazilan = await sorgular.rfqKalemDegerlendirmeYaz(db, id, g.kalemler);
-  if (yazilan !== g.kalemler.length) throw dogrulama("Kalem bu RFQ'da yok; sayfayı yenileyin.", 'kalemler');
+  if (yazilan !== g.kalemler.length) throw dogrulama(RFQ_KALEMI_YOK, 'kalemler');
   return rfqAyrintisi(db, id);
 }
 

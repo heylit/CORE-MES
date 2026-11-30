@@ -114,8 +114,10 @@ describe('siparisler satış RFQ ön teknik değerlendirme ve GO / NO-GO (3829 d
     const g = await tamam(gonder(yonetici, `/siparisler/rfq/${r.id}/degerlendirmeye-gonder`, { surum: r.surum }));
     assert.equal(g.durum, 'degerlendirmede');
     assert.equal(g.degerlendirme, null);
-    // Taslak artık düzenlenmez.
-    assert.equal((await gonder(yonetici, `/siparisler/rfq/${r.id}/guncelle`, { musteriRfqNo: 'ORN-MRFQ-1', firmaId: musteriId, konu: 'x', kalemler: [{ tanim: 'x', miktar: '1' }], surum: g.surum })).statusCode, 422);
+    // 4001-8 a: gönderilmiş RFQ düzenlenir, ama başka RFQ'nun kalem kimliğiyle değil (ret, hiçbir şey yazılmaz).
+    const yanlis = await gonder(yonetici, `/siparisler/rfq/${r.id}/guncelle`, { musteriRfqNo: 'ORN-MRFQ-1', firmaId: musteriId, konu: 'x', kalemler: [{ id: 999_999, tanim: 'x', miktar: '1' }], surum: g.surum });
+    assert.equal(yanlis.statusCode, 400, yanlis.body);
+    assert.equal((await tamam(oku(yonetici, `/siparisler/rfq/${r.id}`))).surum, g.surum);
 
     const d = await tamam(gonder(yonetici, `/siparisler/rfq/${r.id}/degerlendirme-yaz`, degerlendirme(g)));
     assert.equal(d.surum, g.surum + 1);
@@ -129,7 +131,6 @@ describe('siparisler satış RFQ ön teknik değerlendirme ve GO / NO-GO (3829 d
 
     const b = await tamam(gonder(yonetici, `/siparisler/rfq/${r.id}/degerlendirmeyi-bitir`, { surum: d.surum }));
     assert.equal(b.durum, 'karar-bekliyor');
-    assert.equal((await gonder(yonetici, `/siparisler/rfq/${r.id}/degerlendirme-yaz`, degerlendirme(b))).statusCode, 422);
 
     const nedensiz = await gonder(yonetici, `/siparisler/rfq/${r.id}/karar`, { karar: 'no-go', surum: b.surum });
     assert.equal(nedensiz.statusCode, 400, nedensiz.body);
@@ -203,7 +204,6 @@ describe('siparisler satış RFQ ön teknik değerlendirme ve GO / NO-GO (3829 d
     assert.equal((await gonder(yonetici, `/siparisler/rfq/${r.id}/beklet`, { not: ' ', surum: r.surum })).statusCode, 400);
     const b = await tamam(gonder(yonetici, `/siparisler/rfq/${r.id}/beklet`, { not: 'Müşteriden yeni çizim bekleniyor', surum: r.surum }));
     assert.deepEqual([b.durum, b.oncekiDurum, b.beklemeNotu], ['beklemede', 'degerlendirmede', 'Müşteriden yeni çizim bekleniyor']);
-    assert.equal((await gonder(yonetici, `/siparisler/rfq/${r.id}/degerlendirme-yaz`, degerlendirme(b))).statusCode, 422);
     const d = await tamam(gonder(yonetici, `/siparisler/rfq/${r.id}/devam-et`, { surum: b.surum }));
     assert.deepEqual([d.durum, d.oncekiDurum, d.beklemeNotu], ['degerlendirmede', null, null]);
 
@@ -277,5 +277,43 @@ describe('siparisler satış RFQ ön teknik değerlendirme ve GO / NO-GO (3829 d
     await assert.rejects(s.sorgu("UPDATE siparisler_rfq SET karar_aciklamasi = 'x' WHERE id = $1", [r.id]), /siparisler_rfq_karar_butun/);
     await assert.rejects(s.sorgu("UPDATE siparisler_rfq SET karar_nedeni = 'teknik' WHERE id = $1", [r.id]), /siparisler_rfq_karar_butun/);
     await assert.rejects(s.sorgu("UPDATE siparisler_rfq SET durum = 'beklemede', bekleme_notu = 'x' WHERE id = $1", [r.id]), /siparisler_rfq_beklemede_nereden/);
+  });
+
+  test('4001-8 a: geçmiş aşama sonradan düzenlenir, aşama değişmez; kalem yerinde güncellenir, değişiklik defterine düşer; teklife dönmüşte düzenlenmez', async () => {
+    const k = await kararBekleyen();
+    const [a, b] = k.kalemler;
+    assert.ok(a && b);
+    const govde = (r: RfqAyrintisi, kalemler: unknown[]) => ({ musteriRfqNo: 'ORN-MRFQ-1', firmaId: musteriId, konu: 'Deneme sonradan', kalemler, surum: r.surum });
+    // Karar beklerken RFQ bilgisi ve kalemleri: kimlikli kalem yerinde (değerlendirmesi kalır), yeni kalem eklenir, sıra yer değiştirir.
+    const g = await tamam(gonder(yonetici, `/siparisler/rfq/${k.id}/guncelle`, govde(k, [
+      { id: b.id, tanim: 'Deneme parça B2', miktar: '6' }, { id: a.id, tanim: a.tanim, miktar: a.miktar }, { tanim: 'Deneme parça C', miktar: '1' },
+    ])));
+    assert.equal(g.durum, 'karar-bekliyor');
+    assert.equal(g.konu, 'Deneme sonradan');
+    assert.deepEqual(g.kalemler.map((x) => [x.sira, x.tanim, x.yapilabilirlik]), [[1, 'Deneme parça B2', 'yapilabilir'], [2, a.tanim, 'yapilabilir'], [3, 'Deneme parça C', null]]);
+    assert.deepEqual(g.kalemler.slice(0, 2).map((x) => x.id), [b.id, a.id]);
+    // Gönderilmeyen kalem silinir.
+    const s = await tamam(gonder(yonetici, `/siparisler/rfq/${k.id}/guncelle`, govde(g, [{ id: a.id, tanim: a.tanim, miktar: a.miktar }])));
+    assert.deepEqual(s.kalemler.map((x) => [x.id, x.sira]), [[a.id, 1]]);
+    const defter = await o().sahip.sorgu<{ islem: string; alanlar: Record<string, unknown> }>(
+      "SELECT islem, alanlar FROM denetim_degisiklik WHERE tablo = 'siparisler_rfq_kalemi' AND anahtar = $1::jsonb ORDER BY id", [JSON.stringify({ id: b.id })],
+    );
+    // Önceki satır değerlendirmenin yapılabilirlik yazımıdır; son ikisi bu düzenlemeler.
+    assert.deepEqual(defter.slice(-2).map((x) => x.islem), ['guncelle', 'sil']);
+    assert.ok('tanim' in (defter.at(-2)?.alanlar ?? {}));
+    // Ön teknik karar beklerken ve GO'dan sonra da yazılır; aşama yerinde kalır.
+    const d = await tamam(gonder(yonetici, `/siparisler/rfq/${k.id}/degerlendirme-yaz`, degerlendirme(s, { cevrimDk: '15' })));
+    assert.deepEqual([d.durum, d.degerlendirme?.cevrimDk], ['karar-bekliyor', '15.00']);
+    const go = await tamam(gonder(yonetici, `/siparisler/rfq/${k.id}/karar`, { karar: 'go', surum: d.surum }));
+    const d2 = await tamam(gonder(yonetici, `/siparisler/rfq/${k.id}/degerlendirme-yaz`, degerlendirme(go, { hazirlikDk: '60' })));
+    assert.deepEqual([d2.durum, d2.karar?.karar, d2.degerlendirme?.hazirlikDk], ['go', 'go', '60.00']);
+    // Teklife dönen RFQ'da hiçbir alan düzenlenmez.
+    const t = await tamam(gonder(yonetici, `/siparisler/rfq/${k.id}/teklif-hazirla`, { surum: d2.surum }));
+    assert.equal(t.durum, 'teklife-dondu');
+    assert.equal((await gonder(yonetici, `/siparisler/rfq/${k.id}/guncelle`, govde(t, [{ id: a.id, tanim: a.tanim, miktar: a.miktar }]))).statusCode, 422);
+    assert.equal((await gonder(yonetici, `/siparisler/rfq/${k.id}/degerlendirme-yaz`, degerlendirme(t))).statusCode, 422);
+    // Taslakta değerlendirme hâlâ yazılmaz.
+    const taslak = await rfqAc();
+    assert.equal((await gonder(yonetici, `/siparisler/rfq/${taslak.id}/degerlendirme-yaz`, degerlendirme(taslak))).statusCode, 422);
   });
 });
