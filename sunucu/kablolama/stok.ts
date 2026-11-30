@@ -1,0 +1,21 @@
+import { yururluktekiParcaRevizyonlari } from '../moduller/degisiklik-yonetimi/disari.ts';
+import * as kaliteMerkezi from '../moduller/kalite-merkezi/disari.ts';
+import * as logo from '../moduller/logo/disari.ts';
+import * as receteRota from '../moduller/recete-rota/disari.ts';
+import * as stok from '../moduller/stok/disari.ts';
+import * as uretimEmirleri from '../moduller/uretim-emirleri/disari.ts';
+import type { Bag } from './bag.ts';
+import { bag } from './bag.ts';
+
+// `stok` modülünün kancalarına bağlananlar (olayını dinleyenler, istediği çözücüler). Sıra aynı olayın dinleyici sırasıdır.
+export function stokBaglari(): Bag[] {
+  return [
+    bag('depo çıkışı fason gidişi -> üretim emirleri', stok.fasonGidisYaziciKaydet, uretimEmirleri.fasonGidisYaz),
+    bag('açık NCR partileri -> stok sevki', stok.acikNcrPartiCozucusu, kaliteMerkezi.acikNcrPartileri),
+    bag('adım statüsü çözücüsü -> stok', stok.adimStatusuCozucusu, receteRota.adimStatusu),
+    bag('adım çıktısı çözücüsü -> stok', stok.adimCiktisiCozucusu, receteRota.adimCiktisi),
+    bag('statü listesi -> stok', stok.statuListesiCozucusu, receteRota.receteRotaStatuleri),
+    bag('parça revizyonu -> stok partisi', stok.parcaRevizyonuCozucusu, yururluktekiParcaRevizyonlari),
+    bag('logo durumu -> stok malzeme fişi', stok.malzemeFisiLogoCozucusu, logo.malzemeFisiLogoDurumlari),
+  ];
+}

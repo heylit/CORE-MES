@@ -2,7 +2,7 @@ import { existsSync, globSync, mkdirSync, readFileSync, writeFileSync } from 'no
 import { join, posix, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { KAPALI_MODULLER } from '#paylasilan/kapali-moduller.ts';
-import { etkiHesapla, KABLOLAMA, kablolamaOku, kaynaklariOku, tersIthaller } from './etki.ts';
+import { etkiHesapla, kablolamaOku, kablolamaParcasiMi, kaynaklariOku, tersIthaller } from './etki.ts';
 import type { Etki } from './etki.ts';
 import { SUNUCU_TEST_DESENLERI } from './test-sunucu.ts';
 
@@ -80,7 +80,7 @@ export function onYuklemeyeUlasir(degisenler: readonly string[], ters: ReadonlyM
   for (let d = kuyruk.pop(); d !== undefined; d = kuyruk.pop()) {
     if (hedef.has(d)) return true;
     // Kablolama bütün modülleri ithal eder; ondan geçen yol her dosyayı ön yüklemeye bağlardı. Onun etkisini kablolama bağları taşır.
-    if (gorulen.has(d) || d === KABLOLAMA) continue;
+    if (gorulen.has(d) || kablolamaParcasiMi(d)) continue;
     gorulen.add(d);
     kuyruk.push(...(ters.get(d) ?? []));
   }

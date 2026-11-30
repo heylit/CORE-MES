@@ -221,6 +221,8 @@ export function testPlani(dosyalar: readonly string[], varMi: (yol: string) => b
   // modül klasöründe olmadığı için modül adımına girmez (3872). Kök sunucu testi veritabanı ister, kısa yola girmez.
   const aracTestleri = new Set(dosyalar.filter((f) => /^araclar\/[^/]+\.ts$/.test(f) || (!yalnizIstemci && /^sunucu\/[^/]+\.ts$/.test(f)))
     .map((f) => (f.endsWith('.test.ts') ? f : f.replace(/\.ts$/, '.test.ts'))).filter(varMi));
+  // Modül başına bağ dosyası (sunucu/kablolama/<modül>.ts) kablolamanın parçasıdır; onun testi koşar.
+  if (!yalnizIstemci && dosyalar.some((f) => /^sunucu\/kablolama\/[^/]+\.ts$/.test(f)) && varMi('sunucu/kablolama.test.ts')) aracTestleri.add('sunucu/kablolama.test.ts');
   for (const t of [...aracTestleri].sort()) adimlar.push({ ad: t, argv: [...NODE_TEST, t] });
   // CI'daki `npm run lint:css` (istemci/**/*.css) yalnız değişen dosyalarda yerelde de koşar: kapanmamış blok gibi sözdizimi
   // hataları testlerden ve derlemeden geçebilir, yalnız CI'da yakalanırdı (3699). Silinen dosya varMi ile ayıklanır.

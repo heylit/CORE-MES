@@ -1,0 +1,53 @@
+import { dolayliPersonelCozucusu, emilmeyenDogrudanCozucusu, genelGiderOraniCozucusu, projeMasrafiCozucusu, satisSevkleriCozucusu, satisSiparisleriCozucusu, sevkIsiOzetiCozucusu, siparisOzetiCozucusu, stokCikisiCozucusu } from '../moduller/finans/disari.ts';
+import * as ik from '../moduller/ik/disari.ts';
+import { projedeSayilanBelgeler } from '../moduller/proje-maliyet/disari.ts';
+import { belgeGenelGiderOranlari } from '../moduller/satin-alma/disari.ts';
+import * as sevkiyat from '../moduller/sevkiyat/disari.ts';
+import { siparisAyrintisi, siparisListesi } from '../moduller/siparisler/disari.ts';
+import * as stok from '../moduller/stok/disari.ts';
+import * as uretimEmirleri from '../moduller/uretim-emirleri/disari.ts';
+import type { Db } from '#cekirdek/db.ts';
+import { UygulamaHatasi } from '#cekirdek/hata.ts';
+import { siparisListesiSorgusu } from '#paylasilan/sozlesme/siparisler.ts';
+import type { Bag } from './bag.ts';
+import { bag } from './bag.ts';
+
+// `finans` modülünün kancalarına bağlananlar (olayını dinleyenler, istediği çözücüler). Sıra aynı olayın dinleyici sırasıdır.
+export function finansBaglari(): Bag[] {
+  return [
+    bag('projede sayılan belgeler -> finans genel gider', projeMasrafiCozucusu, projedeSayilanBelgeler),
+    bag('emirsiz stok çıkışı -> finans genel gider', stokCikisiCozucusu, stok.emirsizCikisTutari),
+    // Siparişler bulunmayan siparişte 404 atar; finans bunu "yok" (null) olarak alır.
+    bag('sipariş özeti -> finans satış faturası', siparisOzetiCozucusu, siparisAyrintisi && (async (db: Db, id: number) => {
+      try {
+        const s = await siparisAyrintisi(db, id);
+        return { durum: s.durum, firmaId: s.firmaId };
+      } catch (h) {
+        if (h instanceof UygulamaHatasi && h.durum === 404) return null;
+        throw h;
+      }
+    })),
+    bag('sevk işi özeti -> finans satış faturası', sevkIsiOzetiCozucusu, sevkiyat.sevkIsiOzeti),
+    // 2642 b, 2646 a: siparişli faturanın genel gider oranı satın almanın satır yolundan (Mimar K1, çekme modeli).
+    bag('fatura genel gider oranı -> finans genel gider önerisi', genelGiderOraniCozucusu, belgeGenelGiderOranlari),
+    bag('sipariş sevkleri -> finans satış formu', satisSevkleriCozucusu, sevkiyat.siparisinSevkleri),
+    // Satış formu firmanın onaylı ve kapanmış son 200 siparişini gösterir (iki durum ayrı sorgulanır, birlikte tarihe dizilir).
+    bag('satış siparişleri -> finans satış formu', satisSiparisleriCozucusu, siparisListesi && (async (db: Db, firmaId: number) => {
+      const satirlar = [];
+      for (const durum of ['onayli', 'kapandi'] as const) {
+        const sorgu = siparisListesiSorgusu.parse({ firmaId, durum, sayfaBoyu: 200, sirala: 'siparisTarihi', yon: 'azalan' });
+        for (const s of (await siparisListesi(db, sorgu)).satirlar) {
+          if (s.durum === 'onayli' || s.durum === 'kapandi') satirlar.push({ id: s.id, no: s.no, durum: s.durum, siparisTarihi: s.siparisTarihi, musteriSiparisNo: s.musteriSiparisNo });
+        }
+      }
+      return satirlar.sort((a, b) => (a.siparisTarihi < b.siparisTarihi ? 1 : a.siparisTarihi > b.siparisTarihi ? -1 : b.id - a.id)).slice(0, 200);
+    })),
+    // 2647 a, 2659: genel gider personel bileşenleri İK'dan; yalnız toplam, gerçek değerle (gizleme Finans'ta, 2652 a). Emilmeyen için
+    // katılım üretim emirlerinden (İK onu ithal etmez).
+    bag('İK dolaylı personel -> finans genel gider', dolayliPersonelCozucusu, typeof ik.dolayliPersonelToplamiYalnizHesapIcin === 'function'
+      ? (db: Db, ay: string) => ik.dolayliPersonelToplamiYalnizHesapIcin(db, ay) : undefined),
+    bag('İK emilmeyen doğrudan işçilik -> finans genel gider', emilmeyenDogrudanCozucusu,
+      [ik.dogrudanEmilmeyenToplamiYalnizHesapIcin, uretimEmirleri.katilimSureleri].every((f) => typeof f === 'function')
+        ? (db: Db, ay: string) => ik.dogrudanEmilmeyenToplamiYalnizHesapIcin(db, ay, uretimEmirleri.katilimSureleri) : undefined),
+  ];
+}

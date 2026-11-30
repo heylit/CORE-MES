@@ -1,0 +1,34 @@
+import { yururluktekiParcaRevizyonlari } from '../moduller/degisiklik-yonetimi/disari.ts';
+import * as kaliteMerkezi from '../moduller/kalite-merkezi/disari.ts';
+import { bayatSatinAlmaTerminiYansit, canliPlan } from '../moduller/plan/disari.ts';
+import { satisSiparisiKalemCozucusu, alimDinle, terminDinle as satinAlmaTerminDinle, gkkKarariCozucusu, kaliteDurumuCozucusu, onayliListeCozucusu, parcaRevizyonuCozucusu as siparisParcaRevizyonuCozucusu, fasonKonumuCozucusu, fasonDonenKartCozucusu, planlananGidisCozucusu, emirKartKullanimiCozucusu, stokMiktariCozucusu, stokYokCozucusu, tuketimSerisiCozucusu } from '../moduller/satin-alma/disari.ts';
+import * as sevkiyat from '../moduller/sevkiyat/disari.ts';
+import { satinAlinacakKalemler } from '../moduller/siparisler/disari.ts';
+import * as stok from '../moduller/stok/disari.ts';
+import type { Db } from '#cekirdek/db.ts';
+import type { Bag } from './bag.ts';
+import { bag } from './bag.ts';
+
+// `satin-alma` modülünün kancalarına bağlananlar (olayını dinleyenler, istediği çözücüler). Sıra aynı olayın dinleyici sırasıdır.
+export function satinAlmaBaglari(): Bag[] {
+  return [
+    bag('parça revizyonu -> sipariş satırı', siparisParcaRevizyonuCozucusu, yururluktekiParcaRevizyonlari),
+    bag('stok yok istekleri -> satın alma', stokYokCozucusu, stok.stokYokIstekleri),
+    bag('sipariş "Satın al" kalemleri -> satın alma ön talebi', satisSiparisiKalemCozucusu, satinAlinacakKalemler),
+    bag('satın alma termini -> plan bayat işareti', satinAlmaTerminDinle, bayatSatinAlmaTerminiYansit),
+    bag('stok değer grupları -> satın alma kg stok değeri', stokMiktariCozucusu, stok.degerGrubuToplamlari),
+    bag('stok tüketim serisi -> satın alma analizi', tuketimSerisiCozucusu, stok.tuketimSerisi),
+    // 3437-3b-3b: alternatifli sipariş emrin bileşenini ikame etmeden önce emirde istenen karttan sarf ve ayırma olmadığını sorar.
+    bag('stok emir kart kullanımı -> satın alma alternatif ikamesi', emirKartKullanimiCozucusu, async (db: Db, emirId: number, malzemeNo: number) => ({
+      netSarf: (await stok.emirlerinNetSarfi(db, [emirId])).find((x) => x.malzemeId === malzemeNo)?.miktar ?? '0',
+      rezerve: (await stok.emrinRezerveleri(db, emirId)).get(malzemeNo) ?? '0',
+    })),
+    bag('alım -> sevkiyat', alimDinle, sevkiyat.alimYansit),
+    bag('kalite onay durumu -> satın alma siparişi', kaliteDurumuCozucusu, kaliteMerkezi.tedarikciOnayDurumlari),
+    bag('GKK kararı -> satın alma teslim kalitesi', gkkKarariCozucusu, kaliteMerkezi.girisOzetleri),
+    bag('kalite onaylı liste -> satın alma onaylı liste ve teklif rehberi', onayliListeCozucusu, kaliteMerkezi.onayliListe),
+    bag('canlı plan -> dış operasyonlarda planlanan gidiş', planlananGidisCozucusu, canliPlan),
+    bag('stok fason kutusu -> dış operasyondan mal kabul', fasonKonumuCozucusu, stok.firmaFasonKonumlari),
+    bag('fason adımından dönen kart -> satın alma fason ön talebi', fasonDonenKartCozucusu, stok.fasonDonenKartlari),
+  ];
+}

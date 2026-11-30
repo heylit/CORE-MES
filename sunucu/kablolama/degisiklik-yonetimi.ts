@@ -1,0 +1,14 @@
+import { kontrolPlaniCozucusuKaydet as degisiklikKontrolPlaniCozucusu, ncProgramCozucusuKaydet as degisiklikNcProgramCozucusu, pfmeaYayinCozucusuKaydet as degisiklikPfmeaYayinCozucusu } from '../moduller/degisiklik-yonetimi/disari.ts';
+import * as kaliteMerkezi from '../moduller/kalite-merkezi/disari.ts';
+import { parcaninNcProgramKunyeleri, parcaninPfmeaYayinlari } from '../moduller/proses/disari.ts';
+import type { Bag } from './bag.ts';
+import { bag } from './bag.ts';
+
+// `degisiklik-yonetimi` modülünün kancalarına bağlananlar (olayını dinleyenler, istediği çözücüler). Sıra aynı olayın dinleyici sırasıdır.
+export function degisiklikYonetimiBaglari(): Bag[] {
+  return [
+    bag('proses NC programları -> değişiklik konfigürasyonu', degisiklikNcProgramCozucusu, parcaninNcProgramKunyeleri),
+    bag('proses PFMEA yayınları -> değişiklik konfigürasyonu', degisiklikPfmeaYayinCozucusu, parcaninPfmeaYayinlari),
+    bag('kalite kontrol planı yayınları -> değişiklik konfigürasyonu', degisiklikKontrolPlaniCozucusu, kaliteMerkezi.parcaninKontrolPlaniSurumleri),
+  ];
+}

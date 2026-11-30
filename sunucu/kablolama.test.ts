@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
+import { readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { pathToFileURL } from 'node:url';
@@ -20,6 +21,20 @@ function sayanDb(): { db: Db; sayi: () => number } {
 }
 
 const OLAY = { uretimEmriId: 1, kisiId: 1 };
+
+// Bağ dosyası eklenip birleşime yazılmazsa o modülün bağları sessizce kurulmazdı.
+test('sunucununBaglari: sunucu/kablolama/ altındaki her *Baglari() birleşimdedir', async () => {
+  const klasor = join(import.meta.dirname, 'kablolama');
+  const parcalar: string[] = [];
+  for (const dosya of readdirSync(klasor).filter((d) => d.endsWith('.ts')).sort()) {
+    const modul = await import(pathToFileURL(join(klasor, dosya)).href) as Record<string, unknown>;
+    for (const [ad, deger] of Object.entries(modul)) {
+      if (ad.endsWith('Baglari') && typeof deger === 'function') parcalar.push(...(deger as () => { ad: string }[])().map((b) => b.ad));
+    }
+  }
+  assert.ok(parcalar.length > 0, 'bağ dosyası bulunamadı');
+  assert.deepEqual(sunucununBaglari().map((b) => b.ad).sort(), parcalar.sort());
+});
 
 test('kablola: emir iptali stoğa ulaşır; ikinci çağrı dinleyiciyi ikiler değil', async () => {
   kablola();

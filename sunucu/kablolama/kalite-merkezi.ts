@@ -1,0 +1,14 @@
+import { kontrolPlaniKapisi as degisiklikKontrolPlaniKapisi } from '../moduller/degisiklik-yonetimi/disari.ts';
+import * as kaliteMerkezi from '../moduller/kalite-merkezi/disari.ts';
+import { parcaDosyasi as prosesParcaDosyasi, pfmeaKontrolKaynagi as prosesPfmeaKontrolKaynagi } from '../moduller/proses/disari.ts';
+import type { Bag } from './bag.ts';
+import { bag } from './bag.ts';
+
+// `kalite-merkezi` modülünün kancalarına bağlananlar (olayını dinleyenler, istediği çözücüler). Sıra aynı olayın dinleyici sırasıdır.
+export function kaliteMerkeziBaglari(): Bag[] {
+  return [
+    bag('değişiklik ECO kapısı -> kontrol planı yayını', kaliteMerkezi.kontrolPlaniKapisiKaydet, degisiklikKontrolPlaniKapisi),
+    bag('proses PFMEA -> kalite kontrol planı', kaliteMerkezi.pfmeaKaynagiCozucusu, prosesPfmeaKontrolKaynagi),
+    bag('proses parça dosyası -> kalite PPAP dosyası', kaliteMerkezi.ppapProsesCozucusuKaydet, prosesParcaDosyasi),
+  ];
+}

@@ -491,7 +491,7 @@ function ayrintiMetni(m: ModulHaritasi, harita: Harita, ayrinti: ModulAyrintisi)
     // İthal grafiğinde görünmeyen ters yönlü bağlar (ADR 0006): olayı ya da çözücüyü tutan ve ona işlev veren modül.
     if (ayrinti.baglar !== null) {
       satirlar.push(...sayili('Olay ve çözücü bağları', ayrinti.baglar.map((b) =>
-        `${b.kanca.modul}.${b.kanca.ad} <- ${b.karsilik.modul}.${b.karsilik.ad}  '${b.ad}' (${KABLOLAMA}:${String(b.satir)})`), []));
+        `${b.kanca.modul}.${b.kanca.ad} <- ${b.karsilik.modul}.${b.karsilik.ad}  '${b.ad}' (${b.dosya ?? KABLOLAMA}:${String(b.satir)})`), []));
     }
   }
   if (m.istemci) {

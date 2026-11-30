@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
-import { readFile } from 'node:fs/promises';
+import { readdir, readFile } from 'node:fs/promises';
 import { join, posix } from 'node:path';
 import { dosyalariTopla, modulYeri, testDosyasiMi } from './sinir-denetimi.ts';
 import type { KaynakDosya } from './sinir-denetimi.ts';
@@ -12,9 +12,14 @@ export interface KablolamaBagi {
   kanca: { modul: string; ad: string };
   karsilik: { modul: string; ad: string };
   satir: number;
+  // Bağın durduğu dosya (modül başına bağ dosyası); yoksa KABLOLAMA.
+  dosya?: string;
 }
 
 export const KABLOLAMA = 'sunucu/kablolama.ts';
+// Bağlar modül başına dosyalardadır (4028); KABLOLAMA onları birleştirir.
+export const KABLOLAMA_PARCALARI = 'sunucu/kablolama';
+export const kablolamaParcasiMi = (yol: string): boolean => yol === KABLOLAMA || (yol.startsWith(`${KABLOLAMA_PARCALARI}/`) && yol.endsWith('.ts') && !yol.endsWith('.test.ts'));
 
 const MODUL_DISARISI = /\.\/moduller\/([a-z][a-z0-9-]*)\/disari\.ts$/;
 
@@ -51,8 +56,15 @@ export function kablolamaBaglari(icerik: string): KablolamaBagi[] {
 }
 
 export async function kablolamaOku(kok: string): Promise<KablolamaBagi[]> {
-  const dosya = join(kok, KABLOLAMA);
-  return existsSync(dosya) ? kablolamaBaglari(await readFile(dosya, 'utf8')) : [];
+  const parcalar = existsSync(join(kok, KABLOLAMA_PARCALARI))
+    ? (await readdir(join(kok, KABLOLAMA_PARCALARI))).filter((d) => d.endsWith('.ts') && !d.endsWith('.test.ts')).sort().map((d) => `${KABLOLAMA_PARCALARI}/${d}`)
+    : [];
+  const baglar: KablolamaBagi[] = [];
+  for (const yol of [KABLOLAMA, ...parcalar]) {
+    const dosya = join(kok, yol);
+    if (existsSync(dosya)) baglar.push(...kablolamaBaglari(await readFile(dosya, 'utf8')).map((b) => (yol === KABLOLAMA ? b : { ...b, dosya: yol })));
+  }
+  return baglar;
 }
 
 // Sınır aracıyla aynı ithal biçimleri ve takma adlar; burada her ithal (modül içi dahil) gerekir.
@@ -225,7 +237,7 @@ export function etkiHesapla(
     const yonler = b.kanca.ad.endsWith('Dinle') ? [[b.kanca, b.karsilik], [b.karsilik, b.kanca]] as const : [[b.karsilik, b.kanca]] as const;
     for (const [bu, karsi] of yonler) {
       if (!degisenModuller.has(bu.modul) || bu.modul === karsi.modul) continue;
-      modulEkle('sunucu', karsi.modul, `bağ '${b.ad}' (${KABLOLAMA}:${String(b.satir)}): ${b.kanca.modul}.${b.kanca.ad} <- ${b.karsilik.modul}.${b.karsilik.ad}`, true);
+      modulEkle('sunucu', karsi.modul, `bağ '${b.ad}' (${b.dosya ?? KABLOLAMA}:${String(b.satir)}): ${b.kanca.modul}.${b.kanca.ad} <- ${b.karsilik.modul}.${b.karsilik.ad}`, true);
       tumModulTestleri.add(modulAnahtari('sunucu', karsi.modul));
     }
   }
