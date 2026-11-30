@@ -771,6 +771,18 @@ describe('4001 yerinde düzenleme', () => {
     expect(screen.queryByRole('link', { name: 'Toplantı aç' })).toBeNull();
   });
 
+  it('4001-8 a: gönderilmiş RFQ\'da RFQ gereksinimleri formu uyarıyla doldurulur; teklife dönmüşte düğme yok', async () => {
+    sunucuKur(YAZAR, (yontem, yol) => (yontem === 'GET' && yol === '/siparisler/rfq/41' ? json(200, KARAR_BEKLEYEN) : undefined));
+    ac('/siparisler/rfq/41?sekme=rfq');
+    fireEvent.click(await screen.findByRole('button', { name: 'Formu doldur' }));
+    expect(await screen.findByText(/^Bu aşama geçti; RFQ şu an "Karar bekliyor"/)).toBeTruthy();
+    cleanup();
+    sunucuKur(YAZAR, (yontem, yol) => (yontem === 'GET' && yol === '/siparisler/rfq/41' ? json(200, { ...KARAR_BEKLEYEN, durum: 'teklife-dondu' }) : undefined));
+    ac('/siparisler/rfq/41?sekme=rfq');
+    expect(await screen.findByText('Görebildiğiniz toplantı yok.')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Formu doldur' })).toBeNull();
+  });
+
   it('4001-8 a: değerlendirme bittikten sonra ön teknik uyarıyla düzeltilir, bitir düğmesi yoktur', async () => {
     const istekler = sunucuKur(DEGERLENDIRICI, (yontem, yol) => {
       if (yontem === 'GET' && yol === '/siparisler/rfq/41') return json(200, KARAR_BEKLEYEN);
