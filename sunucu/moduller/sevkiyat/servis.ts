@@ -16,8 +16,8 @@ import { firmaAdlari, firmaAra, firmaKonumlari, firmaOzeti, firmaOzetleri, firma
 import type { FirmaDegistiOlayi, FirmaKonumu } from '../musteri-tedarikci/disari.ts';
 import type { AyarDegistiOlayi } from '../ayarlar/disari.ts';
 import { sevkEdilecekKalemler, siparisinSatirOzetleri, siparisSatiriOzetleri } from '../siparisler/disari.ts';
-import { emirNolari, fasonHareketiOzeti, siparisSatirlarininEmirleri, uretimEmriOzeti } from '../uretim-emirleri/disari.ts';
-import type { EmirBittiOlayi, FasonHareketiOlayi } from '../uretim-emirleri/disari.ts';
+import { donmusFasonGidisleri, emirNolari, fasonHareketiOzeti, siparisSatirlarininEmirleri, uretimEmriOzeti } from '../uretim-emirleri/disari.ts';
+import type { EmirBittiOlayi, FasonHareketiOlayi, FasonTamamlandiOlayi } from '../uretim-emirleri/disari.ts';
 import { talepNolari } from '../satin-alma/disari.ts';
 import type { AlimOlayi } from '../satin-alma/disari.ts';
 import { ara, ARAMA_SINIRI, aramaDiziniKur, konumCoz } from './arama.ts';
@@ -26,7 +26,7 @@ import { filoPlani, YOL_BAGLANTISI_NEDENLERI } from './cozucu.ts';
 import type { CozucuAraci, CozucuIsi, CozucuNoktasi, CozumKipi, FiloPlani, FiloRotasi, Matris } from './cozucu.ts';
 import {
   AKTIF_FABRIKA_KALDIRILAMAZ, FABRIKA_KONUMU_AYARDA, AMACLAR, bolmeIhlali, kapanisSevki, DUZENLENEMEZ_IS, durumGecisiIhlali, firmaBaglanabilir, ileriSonucIhlali, isDuzenlenebilir, yeniIsDurumu, VARSAYILAN_MALIYET, fabrikaKaldirilir, onayliPlanIletisi, aracIhlalleri, araDonusleriTemizle, cozucuOgeleri, fabrikayaCevrilemez, gunTipi, ikinciFabrikaMi, isDegistirilebilir, isIhlalleri,
-  ADRES_FIRMADA_YOK, ADRES_FIRMASIZ, NOKTA_FIRMASI_GEREKIR, FABRIKA_NOKTASI_ADI, OTOMATIK_DURAK_SURESI, adresAramaMetinleri, firmaNoktaTuru, otomatikKonumSec, otomatikNoktaAdi, isNoktasiIhlali, noktaFirmasizMi, noktaKonumuSec, onayEngelleri, plandanCikarilmali, surumGuncel,
+  ADRES_FIRMADA_YOK, ADRES_FIRMASIZ, fasonDonmusUyarisi, NOKTA_FIRMASI_GEREKIR, FABRIKA_NOKTASI_ADI, OTOMATIK_DURAK_SURESI, adresAramaMetinleri, firmaNoktaTuru, otomatikKonumSec, otomatikNoktaAdi, isNoktasiIhlali, noktaFirmasizMi, noktaKonumuSec, onayEngelleri, plandanCikarilmali, surumGuncel,
   planDegistirilebilir, planYapisiIhlalleri, rotalariTamamla, saattenDakika, tekRotaIhlalleri, yinelemeButcesi, korunanOranlar, COZUCU_SURE_SINIRI_MS,
 } from './kurallar.ts';
 import type { Amac, AracTuru, IsDurumu, IsTuru, KuralIhlali, PlanRotasiGirdisi } from './kurallar.ts';
@@ -472,7 +472,14 @@ export async function isDurumuDegistir(db: Db, id: number, govde: IsDurumuGovdes
   if (teslimDegisti) await fasonSevkiBildir(db, { fasonHareketIdleri: await sorgu.isinFasonHareketleri(db, id), teslim: yeni.durum === 'tamamlandi', kisiId });
   if (yeni.durum !== onceki.durum && (yeni.durum === 'yolda' || yeni.durum === 'tamamlandi')) await sorgu.urunFirmalariniYaz(db, [id]);
   const uyarilar = await urunSevkiBildir(db, { satirlar: await sorgu.islerinUrunSatirlari(db, [id]), onceki: onceki.durum as IsDurumu, yeni: yeni.durum as IsDurumu, kisiId });
+  if (yeni.durum !== onceki.durum && (yeni.durum === 'yolda' || yeni.durum === 'tamamlandi')) uyarilar.push(...await donmusFasonUyarilari(db, id));
   return uyarili({ is: isCevabi(yeni) }, uyarilar);
+}
+async function donmusFasonUyarilari(db: Db, isId: number): Promise<string[]> {
+  const gidisler = await sorgu.isinFasonGidisleri(db, isId);
+  const donmus = await donmusFasonGidisleri(db, gidisler.map((g) => g.hareketId));
+  const emirler = await emirNolari(db, varolan(gidisler.filter((g) => donmus.has(g.hareketId)).map((g) => g.uretimEmriId)));
+  return [...new Set(gidisler.filter((g) => donmus.has(g.hareketId)).map((g) => fasonDonmusUyarisi(g.uretimEmriId === null ? null : emirler.get(g.uretimEmriId) ?? null)))];
 }
 
 // Faturanın bağlanacağı iş (260 a): siparişi, taşıdığı ürünün emrinin sipariş satırından okunur; ürünsüz işte ya da siparişsiz emirde null.
@@ -537,6 +544,10 @@ export async function emirBittiYansit(db: Db, olay: EmirBittiOlayi): Promise<voi
 // dönüş, mal geldikten sonra girilir. Dış operasyonlardan yazılan gidiş kendiliğinden serbest bırakılmış sayılır.
 export async function fasonHareketiYansit(db: Db, olay: FasonHareketiOlayi): Promise<void> {
   const h = await fasonHareketiOzeti(db, olay.hareketId);
+  if (h?.yon === 'donus') {
+    await sorgu.fasonKalemleriniKapat(db, h.isEmriId, olay.kisiId, 'gonderilen');
+    return;
+  }
   if (h === null || h.yon !== 'gidis' || h.adet <= 0) return;
   // Depo çıkışının yazdığı gidiş: kalem zaten var (Tüm işlerden bırakıldı, tetiklendi); yalnız hareketi bağlanır.
   if (olay.sevkKalemiId !== null) {
@@ -556,6 +567,10 @@ export async function fasonHareketiYansit(db: Db, olay: FasonHareketiOlayi): Pro
     kaynak: 'fason', yon: 'gidis', uretimEmriId: h.uretimEmriId, fasonHareketId: h.id, talepId: null, firmaId: h.firmaId, malzemeNo: emir?.malzemeNo ?? null,
     adet: String(h.adet), istenenTarih: null, isId, isEmriId: h.isEmriId, serbest: { tasima: 'biz', yer: 'otomatik', kisiId: olay.kisiId, erken: null },
   });
+}
+// 4037: fason adımı tamamlandı; adımın işe çevrilmemiş sevkiyat kalemleri kapanır.
+export async function fasonTamamlandiYansit(db: Db, olay: FasonTamamlandiOlayi): Promise<void> {
+  await sorgu.fasonKalemleriniKapat(db, olay.isEmriId, olay.kisiId, 'hepsi');
 }
 const FASON_ISI = {
   tur: 'teslimat', alisNoktasiId: null, agirlikKilogram: 0, paletSayisi: 1, durakSuresiDakika: null,

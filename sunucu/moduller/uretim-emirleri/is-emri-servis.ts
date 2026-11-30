@@ -2451,6 +2451,24 @@ export async function fasonIsEmriBelgesi(db: Db, isEmriId: number): Promise<Faso
 export const fasonGecmisi = (db: Db, secim: { firmaId?: number; malzemeNo?: number; sonGun?: number } = {}): Promise<s.FasonGecmisSatiri[]> =>
   s.fasonGecmisiGetir(db, { firmaId: secim.firmaId ?? null, malzemeNo: secim.malzemeNo ?? null, sonGun: secim.sonGun ?? null });
 
+// 4037: verilen gidiş hareketlerinden parçası firmaya ulaşmış sayılanlar: adımına gidişten sonra dönüş (ya da aktarım) yazıldı ya da adım
+// tamamlandı. Sevkiyat, araç beklemeden kapanmış gönderimin işi yola çıkarken uyarır. Okuma; yetki denetlemez.
+export async function donmusFasonGidisleri(db: Db, gidisIdleri: readonly number[]): Promise<Set<number>> {
+  const sonuc = new Set<number>();
+  if (gidisIdleri.length === 0) return sonuc;
+  const gidisler: FasonHareketiSatiri[] = [];
+  for (const id of new Set(gidisIdleri)) {
+    const h = await s.fasonHareketiBul(db, id);
+    if (h?.yon === 'gidis') gidisler.push(h);
+  }
+  const isEmriIdleri = [...new Set(gidisler.map((h) => h.isEmriId))];
+  const hareketler = await s.fasonHareketleriGetir(db, isEmriIdleri);
+  const biten = new Set((await s.isEmirleriBul(db, isEmriIdleri)).filter((i) => i.durum === 'tamam').map((i) => i.id));
+  for (const h of gidisler) {
+    if (biten.has(h.isEmriId) || hareketler.some((x) => x.isEmriId === h.isEmriId && x.yon === 'donus' && (x.kaynak === 'hareket' ? x.id > h.id : x.zaman >= h.zaman))) sonuc.add(h.id);
+  }
+  return sonuc;
+}
 // Stok (K-080) fason transferini bu satırın kimliğine bağlar.
 export async function fasonHareketiOzeti(db: Db, id: number): Promise<FasonHareketiOzeti | null> {
   const h = await s.fasonHareketiBul(db, id);
