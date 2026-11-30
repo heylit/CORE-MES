@@ -12,7 +12,11 @@ import type { FormSablonlariCevabi } from '#paylasilan/sozlesme/siparisler-rfq-f
 import type { BirimSecenekleriCevabi } from '#paylasilan/sozlesme/siparisler.ts';
 import { BildirimSaglayici } from '../../ortak/arayuz/index.ts';
 import { RfqFormSablonlari } from './RfqFormSablonlari.tsx';
+import { rfqFormBelgesi } from './rfq-pdf.ts';
 import { rotalar } from './rotalar.tsx';
+
+// Testte PDF yerleşik yazı tipiyle basılır (tarayıcıda uygulamayla gelen TTF indirilir).
+vi.mock('../../ortak/pdf/yazi-tipi.ts', () => ({ yaziTipleriniYukle: () => Promise.resolve('yerlesik') }));
 
 const KOK: Islem[] = ['sayfa.siparisler', 'siparisler.oku'];
 const OKUYUCU: Kullanici = { id: 2, ad: 'Deneme Okuyucu', islemler: KOK };
@@ -493,5 +497,51 @@ describe('3902 RFQ formları', () => {
     expect(liste).toEqual(['"Uygun tezgah var mı?" engel işaretli ama notu yok.', 'Tezgah ve kapasite: kontrol listesinde engel var, başlık "Uygun" işaretli.']);
     fireEvent.click(within(pencere).getByRole('button', { name: 'Bitir ve karara gönder' }));
     await waitFor(() => expect(yazmalar(istekler).map((i) => i.yol)).toEqual(['/siparisler/rfq/41/degerlendirmeyi-bitir']));
+  });
+
+  it('form kaydında PDF RFQ klasörüne kişinin hakkıyla yüklenir; dosya adı RFQ no ve form adı', async () => {
+    const DOSYACI: Kullanici = { ...YAZAR, islemler: [...YAZAR.islemler, 'sayfa.ortak-dosyalar'] };
+    const rfqSablon = SABLONLAR.sablonlar[0]!;
+    const kayitli = { ...RFQ, surum: 2, formlar: { onTeknik: null, goNoGo: null, rfq: {
+      kayitId: 3, sablonSurum: 2, icerik: rfqSablon.icerik, cevaplar: { 'teslim-sekli': { deger: 'DAP', not: null } }, yazan: 'Deneme Yazar', zaman: '2026-11-29T10:00:00+03:00', puan: null, oneri: null,
+    } } } satisfies RfqAyrintisi;
+    const istekler = sunucuKur(DOSYACI, (yontem, yol) => {
+      if (yontem === 'POST' && yol === '/siparisler/rfq/41/rfq-formu-yaz') return json(200, kayitli);
+      if (yol === '/ortak-dosyalar/kayit/rfq/41') return json(200, { klasorId: 5 });
+      if (yol === '/dosyalar/eksikler') return json(200, { eksikler: [] });
+      if (yol === '/ortak-dosyalar/klasorler/5/yukle') return json(200, {});
+      return undefined;
+    });
+    ac('/siparisler/rfq/41?sekme=rfq');
+    const kart = (await screen.findByRole('heading', { name: 'RFQ gereksinimleri' })).closest('.tc-kart') as HTMLElement;
+    fireEvent.click(await within(kart).findByRole('button', { name: 'Formu doldur' }));
+    const pencere = await screen.findByRole('dialog');
+    fireEvent.change(within(pencere).getByLabelText(/^Teslim şekli/), { target: { value: 'DAP' } });
+    fireEvent.click(within(pencere).getByRole('button', { name: 'Formu kaydet' }));
+    await waitFor(() => expect(istekler.some((i) => i.yol === '/ortak-dosyalar/klasorler/5/yukle')).toBe(true), { timeout: 5000 });
+    const yukleme = istekler.find((i) => i.yol === '/ortak-dosyalar/klasorler/5/yukle');
+    expect(yukleme?.govde).toMatchObject({ ad: 'RFQ-2026-001 RFQ gereksinimleri.pdf' });
+    expect((yukleme?.govde as { ozet: string }).ozet).toMatch(/^[0-9a-f]{64}$/);
+    expect(await screen.findByText(/PDF RFQ klasörüne eklendi/)).toBeTruthy();
+    // Arayüz 3902-3 bulgu 1: Belgeler kartı yüklemeden sonra yeniden okunur, yeni PDF sayfa yenilenmeden görünür.
+    const sira = istekler.indexOf(yukleme!);
+    await waitFor(() => expect(istekler.slice(sira).some((i) => i.yontem === 'GET' && i.yol === '/siparisler/rfq/41/belgeler')).toBe(true));
+  });
+
+  it('PDF belgesi kaydın kendi sorularıyla: bölüm başlıkları, cevap metinleri, notlar; RFQ formunda kalemler tablosu', () => {
+    const icerik = SABLONLAR.sablonlar[0]!.icerik;
+    const m = rfqFormBelgesi(RFQ, 'rfq', { icerik, cevaplar: { 'teslim-sekli': { deger: 'DAP', not: 'Deneme not' }, 'isil-islem': { deger: 'hayir', not: null } }, yazan: 'Deneme Yazar', zaman: '2026-11-29T10:00:00+03:00', sablonSurum: 2 });
+    expect(m.baslik).toBe('RFQ gereksinimleri');
+    expect(m.altBaslik).toBe('RFQ-2026-001 · Deneme Musteri A · Deneme braket ailesi');
+    expect(m.bilgiler?.find((b) => b.etiket === 'Müşteri RFQ no')?.deger).toBe('ORN-MRFQ-77');
+    expect(m.bolumler.filter((b) => b.tur === 'baslik').map((b) => b.metin)).toEqual(['Kalemler', 'Ticari şartlar', 'Teknik gereksinimler']);
+    const ticari = m.bolumler.find((b) => b.tur === 'liste');
+    expect(ticari?.tur === 'liste' && ticari.satirlar).toEqual([
+      { etiket: 'Teslim şekli', deger: 'DAP', not: 'Deneme not' }, { etiket: 'Ödeme şartı', deger: 'Cevaplanmadı', not: null },
+    ]);
+    const gng = SABLONLAR.sablonlar[2]!.icerik;
+    const k = rfqFormBelgesi(KARAR_BEKLEYEN, 'go-no-go', { icerik: gng, cevaplar: { 'termin-riski': { deger: '3', not: null } }, yazan: null, zaman: '2026-11-29T10:00:00+03:00', sablonSurum: 1 });
+    expect(k.bolumler.at(-1)).toEqual({ tur: 'paragraf', metin: 'Ağırlıklı puan 3,00 / 5 · eşik 3,50 · öneri NO-GO. Öneri bağlamaz; kararı yetkili verir.' });
+    expect(k.imzalar).toEqual(['Karar veren']);
   });
 });

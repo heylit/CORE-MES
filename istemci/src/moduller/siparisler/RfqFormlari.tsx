@@ -1,20 +1,20 @@
 import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import type { FormSablonIcerigi, FormSablonlariCevabi, FormSorusu, RfqFormTuru, RfqFormlari } from '#paylasilan/sozlesme/siparisler-rfq-formu.ts';
+import type { FormSablonIcerigi, FormSablonlariCevabi, FormSorusu, RfqFormTuru } from '#paylasilan/sozlesme/siparisler-rfq-formu.ts';
 import type { RfqAyrintisi } from '#paylasilan/sozlesme/siparisler-rfq.ts';
 import { Dugme, FormPenceresi, Girdi, Kart, Rozet, Secim, useBildirim } from '../../ortak/arayuz/index.ts';
-import { api } from '../../ortak/veri/api.ts';
+import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { useForm, type AlanHatalari } from '../../ortak/veri/form.ts';
+import { useYetki } from '../../ortak/veri/yetki.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { GonderimHatasi } from './GonderimHatasi.tsx';
 import { bosYap, zamanMetni } from './gorunum.ts';
 import { EVET_HAYIR, ONERI, RFQ_FORMU, SORU_DURUMU, agirlikliPuan, bolumBasligi } from './rfq-gorunum.ts';
+import { FORM_ANAHTARI, rfqFormPdfIndir, rfqFormPdfKaydet } from './rfq-pdf-kaydet.ts';
 import { eskiyseYenile } from './yazma.ts';
 
 // 3902: RFQ'nun aşama formları. Sorular Sistem Ayarları > Formlar'daki şablondandır; doldurulmuş form kaydedildiği günkü sorularıyla
 // görünür. Yazarken güncel şablon açılır, eski cevaplar aynı anahtarlı soruya taşınır.
-
-const FORM_ANAHTARI: Record<RfqFormTuru, keyof RfqFormlari> = { rfq: 'rfq', 'on-teknik': 'onTeknik', 'go-no-go': 'goNoGo' };
 
 export function useRfqFormSablonlari() {
   return useQuery({
@@ -68,6 +68,7 @@ function secenekleri(q: FormSorusu): { deger: string; baslik: string }[] {
 function FormYazPenceresi({ rfq, tur, icerik, kapat }: { rfq: RfqAyrintisi; tur: RfqFormTuru; icerik: FormSablonIcerigi; kapat: () => void }) {
   const istemci = useQueryClient();
   const { bildir } = useBildirim();
+  const ortakDosyalarVar = useYetki().var('sayfa.ortak-dosyalar');
   const eski = rfq.formlar[FORM_ANAHTARI[tur]]?.cevaplar ?? {};
   const form = useForm<Degerler, RfqAyrintisi>({
     ilk: ilkDegerler(icerik, eski),
@@ -79,8 +80,18 @@ function FormYazPenceresi({ rfq, tur, icerik, kapat }: { rfq: RfqAyrintisi; tur:
     }),
     basarili: (cevap) => {
       istemci.setQueryData(anahtarlar.rfq(rfq.id), cevap);
-      bildir('tamam', `${RFQ_FORMU[tur].baslik} kaydedildi.`);
       kapat();
+      // PDF form kaydından sonra yazılır; yüklenemese de form kayıtlıdır.
+      rfqFormPdfKaydet(cevap, tur, ortakDosyalarVar).then(
+        (s) => {
+          if (s === 'kaydedildi') {
+            void istemci.invalidateQueries({ queryKey: anahtarlar.rfqBelgeleri(rfq.id) });
+            bildir('tamam', `${RFQ_FORMU[tur].baslik} kaydedildi; PDF RFQ klasörüne eklendi.`);
+          }
+          else bildir('bilgi', `${RFQ_FORMU[tur].baslik} kaydedildi. PDF ${s === 'yetki-yok' ? 'klasöre yazma hakkınız olmadığı için' : 'RFQ klasörü bulunamadığı için'} eklenmedi; karttan indirebilirsiniz.`);
+        },
+        (h: unknown) => { bildir('hata', `${RFQ_FORMU[tur].baslik} kaydedildi ama PDF eklenemedi: ${hataIletisi(h, 'bilinmeyen hata')}`); },
+      );
     },
     hatada: (h) => eskiyseYenile(istemci, anahtarlar.rfq(rfq.id), h),
   });
@@ -130,6 +141,14 @@ function FormYazPenceresi({ rfq, tur, icerik, kapat }: { rfq: RfqAyrintisi; tur:
 export function RfqFormKarti({ rfq, tur, yazilir }: { rfq: RfqAyrintisi; tur: RfqFormTuru; yazilir: boolean }) {
   const sablonlar = useRfqFormSablonlari();
   const [acik, acikYaz] = useState(false);
+  const [pdfHazirlaniyor, pdfHazirlaniyorYaz] = useState(false);
+  const { bildir } = useBildirim();
+  const pdfIndir = () => {
+    pdfHazirlaniyorYaz(true);
+    rfqFormPdfIndir(rfq, tur)
+      .catch((h: unknown) => { bildir('hata', `PDF hazırlanamadı: ${hataIletisi(h, 'bilinmeyen hata')}`); })
+      .finally(() => { pdfHazirlaniyorYaz(false); });
+  };
   const kayit = rfq.formlar[FORM_ANAHTARI[tur]];
   const sablon = sablonlar.data?.sablonlar.find((s) => s.tur === tur) ?? null;
   const icerik = kayit?.icerik ?? sablon?.icerik ?? null;
@@ -140,9 +159,10 @@ export function RfqFormKarti({ rfq, tur, yazilir }: { rfq: RfqAyrintisi; tur: Rf
   return (
     <Kart
       baslik={RFQ_FORMU[tur].baslik}
-      sag={yazilir && sablon !== null && (
+      sag={(kayit !== null || (yazilir && sablon !== null)) && (
         <span className="tc-sp-islemler">
-          <Dugme simge="edit" onClick={() => acikYaz(true)}>{kayit === null ? 'Formu doldur' : 'Formu düzenle'}</Dugme>
+          {kayit !== null && <Dugme simge="download" yukleniyor={pdfHazirlaniyor} onClick={pdfIndir}>PDF indir</Dugme>}
+          {yazilir && sablon !== null && <Dugme simge="edit" onClick={() => acikYaz(true)}>{kayit === null ? 'Formu doldur' : 'Formu düzenle'}</Dugme>}
         </span>
       )}
     >

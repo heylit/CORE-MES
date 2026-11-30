@@ -190,6 +190,17 @@ test.describe('değerlendirici (kalite)', () => {
     await expect(page.getByRole('button', { name: 'Yeni RFQ' })).toHaveCount(0);
     expect(ag.hatalar).toEqual([]);
   });
+
+  // 3902-3: değerlendirici ön teknik formunu doldurabilir; kayıt yokken PDF düğmesi çıkmaz (PDF yalnız kaydedilmiş formdan).
+  test('ön teknik formu: doldurma düğmesi görünür, kayıt yokken PDF indir yok', async ({ page, ag, ac }) => {
+    const k = await rfqHazirla('degerlendirmede');
+    test.skip(k === null, 'örnek veride müşteri firması yok');
+    await ac(`/siparisler/rfq/${String(k?.id)}`);
+    await page.getByRole('tablist', { name: 'RFQ aşamaları sekmeleri' }).getByRole('tab', { name: 'Ön teknik' }).click();
+    await expect(page.getByRole('button', { name: 'Formu doldur' }).first()).toBeVisible();
+    await expect(page.getByRole('button', { name: 'PDF indir' })).toHaveCount(0);
+    expect(ag.hatalar).toEqual([]);
+  });
 });
 
 test.describe('RFQ yetkisi olmayan (operatör)', () => {
