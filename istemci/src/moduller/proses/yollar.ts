@@ -5,6 +5,7 @@ export const PFMEA_YOLU = '/proses/pfmea';
 // Yayınlanmış PFMEA revizyonunun yazdırılabilir görünümü (3923-4); ikinci menüde PFMEA maddesi etkin kalır.
 export const PFMEA_YAZDIR_YOLU = '/proses/pfmea/yazdir';
 export const NC_YOLU = '/proses/nc';
+export const ON_ROTA_YOLU = '/proses/on-rota';
 
 // Seçili parça adreste durur (?malzemeNo=): yenileme ve başka modülden gelen bağlantı aynı parçayı açar.
 export const adrestekiParca = (deger: string | null): number | null => {

@@ -1,6 +1,9 @@
 import type { Db } from '#cekirdek/db.ts';
 import { zamanMetni } from '#cekirdek/zaman.ts';
 import type { NcDurumu, NcKontrolu } from '#paylasilan/sozlesme/proses.ts';
+import type {
+  OnRotaAparati, OnRotaDisTuru, OnRotaDurumu, OnRotaOlcumAleti, OnRotaSertifikasi, OnRotaSinifi, OnRotaTakimi, OnRotaTeminTipi,
+} from '#paylasilan/sozlesme/proses-on-rota.ts';
 
 export interface NcProgramSatiri {
   id: number;
@@ -382,4 +385,157 @@ export function ncPanoSatirlari(db: Db): Promise<{ malzemeId: number; program: n
     `SELECT malzeme_id AS "malzemeId", count(*)::int AS program, count(*) FILTER (WHERE durum IN ('taslak', 'dogrulandi'))::int AS onaysiz
        FROM proses_nc_programi WHERE durum <> 'eski' GROUP BY malzeme_id`,
   );
+}
+
+/* ---------------- Ön rota (3958) ---------------- */
+
+export interface OnRotaSatiri {
+  id: number;
+  tanim: string;
+  malzemeNo: number | null;
+  hamMalzeme: string | null;
+  hamOlcu: string | null;
+  sartnameNotu: string | null;
+  ustId: number | null;
+  balonNo: number | null;
+  miktar: string | null;
+  teminTipi: OnRotaTeminTipi;
+  sertifikalar: OnRotaSertifikasi[];
+  notlar: string | null;
+  durum: OnRotaDurumu;
+  surum: number;
+  guncelleme: string;
+  guncelleyenId: number;
+  onay: string | null;
+  onaylayanId: number | null;
+}
+
+export interface OnRotaOperasyonSatiri {
+  onRotaId: number;
+  opNo: number;
+  sinif: OnRotaSinifi;
+  operasyonTipiId: number | null;
+  tanim: string | null;
+  disIslem: string | null;
+  disTur: OnRotaDisTuru | null;
+  standart: string | null;
+  istasyonId: number | null;
+  aparat: OnRotaAparati | null;
+  takim: OnRotaTakimi | null;
+  takimNotu: string | null;
+  olcumAleti: OnRotaOlcumAleti | null;
+  ayarDk: string | null;
+  birimDk: string | null;
+}
+
+const ON_ROTA_SUTUNLARI = `id, tanim, malzeme_no AS "malzemeNo", ham_malzeme AS "hamMalzeme", ham_olcu AS "hamOlcu", sartname_notu AS "sartnameNotu",
+  ust_id AS "ustId", balon_no AS "balonNo", miktar, temin_tipi AS "teminTipi", sertifikalar, notlar, durum, surum, ${zamanMetni('guncelleme')} AS guncelleme, guncelleyen_kisi_id AS "guncelleyenId", ${zamanMetni('onay')} AS onay,
+  onaylayan_kisi_id AS "onaylayanId"`;
+
+export function onRotalar(db: Db): Promise<OnRotaSatiri[]> {
+  return db.sorgu<OnRotaSatiri>(`SELECT ${ON_ROTA_SUTUNLARI} FROM proses_on_rota ORDER BY guncelleme DESC, id DESC`);
+}
+
+export function onRotaBul(db: Db, id: number, kilitle = false): Promise<OnRotaSatiri | null> {
+  return db.tek<OnRotaSatiri>(`SELECT ${ON_ROTA_SUTUNLARI} FROM proses_on_rota WHERE id = $1${kilitle ? ' FOR UPDATE' : ''}`, [id]);
+}
+
+export function onRotaOperasyonlari(db: Db, onRotaIdleri: readonly number[]): Promise<OnRotaOperasyonSatiri[]> {
+  if (onRotaIdleri.length === 0) return Promise.resolve([]);
+  return db.sorgu<OnRotaOperasyonSatiri>(
+    `SELECT on_rota_id AS "onRotaId", op_no AS "opNo", sinif, operasyon_tipi_id AS "operasyonTipiId", tanim, dis_islem AS "disIslem", dis_tur AS "disTur", standart,
+            istasyon_id AS "istasyonId", aparat, takim, takim_notu AS "takimNotu", olcum_aleti AS "olcumAleti", ayar_dk AS "ayarDk", birim_dk AS "birimDk"
+       FROM proses_on_rota_operasyonu WHERE on_rota_id = ANY($1::int[]) ORDER BY on_rota_id, op_no`, [onRotaIdleri]);
+}
+
+export function onRotaMakineleri(db: Db, onRotaIdleri: readonly number[]): Promise<{ onRotaId: number; opNo: number; makineId: number }[]> {
+  if (onRotaIdleri.length === 0) return Promise.resolve([]);
+  return db.sorgu<{ onRotaId: number; opNo: number; makineId: number }>(
+    `SELECT on_rota_id AS "onRotaId", op_no AS "opNo", makine_id AS "makineId" FROM proses_on_rota_makinesi
+      WHERE on_rota_id = ANY($1::int[]) ORDER BY on_rota_id, op_no, makine_id`, [onRotaIdleri]);
+}
+
+// Kartı olan parçaların onaylı NC programı bulunan operasyonları (eski olmayan, onaylı); "yeni NC gerekli" sayımı için.
+export function onayliNcOperasyonlari(db: Db, malzemeIdleri: readonly number[]): Promise<{ malzemeId: number; opNo: number }[]> {
+  if (malzemeIdleri.length === 0) return Promise.resolve([]);
+  return db.sorgu<{ malzemeId: number; opNo: number }>(
+    `SELECT DISTINCT malzeme_id AS "malzemeId", op_no AS "opNo" FROM proses_nc_programi WHERE durum = 'onayli' AND malzeme_id = ANY($1::int[])`,
+    [malzemeIdleri]);
+}
+
+export interface OnRotaYazimi {
+  tanim: string; malzemeNo: number | null; hamMalzeme: string | null; hamOlcu: string | null; sartnameNotu: string | null;
+  ustId: number | null; balonNo: number | null; miktar: number | null; teminTipi: OnRotaTeminTipi; sertifikalar: readonly OnRotaSertifikasi[]; notlar: string | null;
+}
+const YAZIM = (y: OnRotaYazimi) => [y.tanim, y.malzemeNo, y.hamMalzeme, y.hamOlcu, y.sartnameNotu, y.ustId, y.balonNo, y.miktar, y.teminTipi, y.sertifikalar, y.notlar];
+
+// Seçilen üstten köke kimlikler (üstün kendisi ilk); döngülü veride sınırda durur.
+export async function ustZinciri(db: Db, ustId: number): Promise<number[]> {
+  return (await db.sorgu<{ id: number }>(
+    `WITH RECURSIVE z (id, ust_id, derinlik) AS (
+       SELECT id, ust_id, 1 FROM proses_on_rota WHERE id = $1
+       UNION ALL SELECT r.id, r.ust_id, z.derinlik + 1 FROM proses_on_rota r JOIN z ON r.id = z.ust_id WHERE z.derinlik < 20)
+     SELECT id FROM z ORDER BY derinlik`, [ustId])).map((x) => x.id);
+}
+
+// Kaydın altındaki en derin dal (altı yoksa 0).
+export async function altDerinlik(db: Db, id: number): Promise<number> {
+  const s = await db.tek<{ derinlik: number }>(
+    `WITH RECURSIVE a (id, derinlik) AS (
+       SELECT id, 1 FROM proses_on_rota WHERE ust_id = $1
+       UNION ALL SELECT r.id, a.derinlik + 1 FROM proses_on_rota r JOIN a ON r.ust_id = a.id WHERE a.derinlik < 20)
+     SELECT coalesce(max(derinlik), 0)::int AS derinlik FROM a`, [id]);
+  return s?.derinlik ?? 0;
+}
+
+export async function onRotaEkle(db: Db, y: OnRotaYazimi, kisiId: number): Promise<{ id: number; surum: number }> {
+  const s = await db.tek<{ id: number; surum: number }>(
+    `INSERT INTO proses_on_rota (tanim, malzeme_no, ham_malzeme, ham_olcu, sartname_notu, ust_id, balon_no, miktar, temin_tipi, sertifikalar, notlar,
+       olusturan_kisi_id, guncelleyen_kisi_id)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $12) RETURNING id, surum`,
+    [...YAZIM(y), kisiId]);
+  if (!s) throw new Error('Ön rota eklenemedi.');
+  return s;
+}
+
+// Sürüm koşullu yazma; onaylı ön rota düzenlenince taslağa döner (onay düşer).
+export function onRotaGuncelle(db: Db, id: number, surum: number, y: OnRotaYazimi, kisiId: number): Promise<{ id: number; surum: number } | null> {
+  return db.tek<{ id: number; surum: number }>(
+    `UPDATE proses_on_rota SET tanim = $1, malzeme_no = $2, ham_malzeme = $3, ham_olcu = $4, sartname_notu = $5, ust_id = $6, balon_no = $7, miktar = $8,
+       temin_tipi = $9, sertifikalar = $10, notlar = $11, guncelleyen_kisi_id = $14,
+       guncelleme = now(), surum = surum + 1, durum = 'taslak', onaylayan_kisi_id = NULL, onay = NULL
+     WHERE id = $12 AND surum = $13 AND durum <> 'aktarildi' RETURNING id, surum`,
+    [...YAZIM(y), id, surum, kisiId]);
+}
+
+export function onRotaOnayla(db: Db, id: number, surum: number, kisiId: number): Promise<{ id: number; surum: number } | null> {
+  return db.tek<{ id: number; surum: number }>(
+    `UPDATE proses_on_rota SET durum = 'onayli', onaylayan_kisi_id = $3, onay = now(), guncelleyen_kisi_id = $3, guncelleme = now(), surum = surum + 1
+      WHERE id = $1 AND surum = $2 AND durum = 'taslak' RETURNING id, surum`, [id, surum, kisiId]);
+}
+
+export interface OnRotaOperasyonYazimi {
+  opNo: number; sinif: OnRotaSinifi; operasyonTipiId: number | null; tanim: string | null; disIslem: string | null; disTur: OnRotaDisTuru | null; standart: string | null;
+  istasyonId: number | null; makineIdleri: readonly number[]; aparat: OnRotaAparati | null; takim: OnRotaTakimi | null; takimNotu: string | null;
+  olcumAleti: OnRotaOlcumAleti | null; ayarDk: number | null; birimDk: number | null;
+}
+
+// Operasyonlar ve makineleri bütün yazılır (sürüm ana satırdadır); makine satırları operasyonla birlikte silinir.
+export async function onRotaOperasyonlariYaz(db: Db, onRotaId: number, o: readonly OnRotaOperasyonYazimi[]): Promise<void> {
+  await db.sorgu('DELETE FROM proses_on_rota_operasyonu WHERE on_rota_id = $1', [onRotaId]);
+  if (o.length === 0) return;
+  await db.sorgu(
+    `INSERT INTO proses_on_rota_operasyonu (on_rota_id, op_no, sinif, operasyon_tipi_id, tanim, dis_islem, standart, istasyon_id, aparat, takim,
+       takim_notu, olcum_aleti, ayar_dk, birim_dk, dis_tur)
+     SELECT $1, x.* FROM unnest($2::int[], $3::text[], $4::int[], $5::text[], $6::text[], $7::text[], $8::int[], $9::text[], $10::text[], $11::text[],
+       $12::text[], $13::numeric[], $14::numeric[], $15::text[])
+       AS x (op_no, sinif, operasyon_tipi_id, tanim, dis_islem, standart, istasyon_id, aparat, takim, takim_notu, olcum_aleti, ayar_dk, birim_dk, dis_tur)`,
+    [onRotaId, o.map((x) => x.opNo), o.map((x) => x.sinif), o.map((x) => x.operasyonTipiId), o.map((x) => x.tanim), o.map((x) => x.disIslem),
+      o.map((x) => x.standart), o.map((x) => x.istasyonId), o.map((x) => x.aparat), o.map((x) => x.takim), o.map((x) => x.takimNotu),
+      o.map((x) => x.olcumAleti), o.map((x) => x.ayarDk), o.map((x) => x.birimDk), o.map((x) => x.disTur)]);
+  const makineler = o.flatMap((x) => x.makineIdleri.map((m) => ({ opNo: x.opNo, m })));
+  if (makineler.length === 0) return;
+  await db.sorgu(
+    `INSERT INTO proses_on_rota_makinesi (on_rota_id, op_no, makine_id) SELECT $1, x.op_no, x.makine_id FROM unnest($2::int[], $3::int[]) AS x (op_no, makine_id)`,
+    [onRotaId, makineler.map((x) => x.opNo), makineler.map((x) => x.m)]);
 }

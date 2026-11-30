@@ -1,5 +1,9 @@
 import { eylemOnceligi, type ApKurali } from '#paylasilan/pfmea.ts';
 import type { NcDurumu, ProsesHalkasi, ProsesOperasyonu, ProsesRevizyonu } from '#paylasilan/sozlesme/proses.ts';
+import type {
+  OnRotaAparati, OnRotaDisTuru, OnRotaDurumu, OnRotaOlcumAleti, OnRotaOperasyonGirdisi, OnRotaOzeti, OnRotaSinifi, OnRotaTakimi, OnRotaTeminTipi,
+} from '#paylasilan/sozlesme/proses-on-rota.ts';
+import { AZAMI_AGAC_SEVIYESI } from '#paylasilan/sozlesme/proses-on-rota.ts';
 
 // Halka durumu sahibin okumasından türer; Proses kendi "hazır" kuralını koymaz (3277 Kurgu 1): burada yalnız sahibin verdiği
 // yürürlük, onay ve kayıt varlığı halkaya çevrilir. Parça düzeyinde okunacak yeri olmayan halka "kaynak-yok" kalır (3291).
@@ -367,4 +371,136 @@ export function zincirNolariVer<T extends { zincirNo: number | null }>(satirlar:
   }
   let n = son;
   return { tamam: true, satirlar: satirlar.map((s) => ({ ...s, zincirNo: s.zincirNo ?? ++n })), son: n };
+}
+
+/* ---------------- Ön rota (3958) ---------------- */
+
+export interface OnRotaOperasyonKaydi {
+  opNo: number;
+  sinif: OnRotaSinifi;
+  disIslem: string | null;
+  disTur: OnRotaDisTuru | null;
+  standart: string | null;
+  makineler: readonly { id: number; kod: string }[];
+  aparat: OnRotaAparati | null;
+  takim: OnRotaTakimi | null;
+  olcumAleti: OnRotaOlcumAleti | null;
+  ayarDk: string | null;
+  birimDk: string | null;
+  // Kartı olan parçada bu OP için onaylı NC programı var mı; kartsız parçada null.
+  onayliNc: boolean | null;
+}
+
+// Ondalık metinler kuruş hassasiyetiyle toplanır (numeric(10,2)); kayan nokta artığı metne geçmez.
+function ondalikTopla(degerler: readonly string[]): string | null {
+  if (degerler.length === 0) return null;
+  const yuzde = degerler.reduce((t, d) => t + Math.round(Number(d) * 100), 0);
+  return (yuzde / 100).toFixed(2);
+}
+
+// Parça satırının sayıları (3958-4 a): operasyon satırında bir kez girilen detaydan hesaplanır. Dış operasyon NC, aparat ve takım
+// saymaz; "bilinmiyor" seçilmiş alanlar ayrıca sayılır (boş alan sayılmaz: girilmemiştir).
+export function onRotaOzeti(operasyonlar: readonly OnRotaOperasyonKaydi[], kartli: boolean): OnRotaOzeti {
+  const ic = operasyonlar.filter((o) => o.sinif !== 'dis');
+  const dis = operasyonlar.filter((o) => o.sinif === 'dis');
+  const say = (f: (o: OnRotaOperasyonKaydi) => boolean) => operasyonlar.filter(f).length;
+  const makineler = new Map<number, string>();
+  for (const o of operasyonlar) for (const m of o.makineler) makineler.set(m.id, m.kod);
+  const benzersiz = (liste: readonly (string | null)[]) => [...new Set(liste.filter((x): x is string => x !== null))];
+  return {
+    operasyon: operasyonlar.length,
+    torna: say((o) => o.sinif === 'torna'),
+    freze: say((o) => o.sinif === 'freze'),
+    besEksen: say((o) => o.sinif === 'bes-eksen'),
+    dis: { sayi: dis.length, islemler: benzersiz(dis.map((o) => o.disIslem)) },
+    isilIslem: benzersiz(dis.filter((o) => o.disTur === 'isil-islem').map((o) => o.disIslem)),
+    yuzeyKaplama: benzersiz(dis.filter((o) => o.disTur === 'yuzey-kaplama').map((o) => o.disIslem)),
+    yeniAparat: ic.filter((o) => o.aparat === 'yeni').length,
+    yeniTakim: ic.filter((o) => o.takim === 'yeni').length,
+    yeniNc: kartli ? ic.filter((o) => o.onayliNc !== true).length : null,
+    olcumAleti: say((o) => o.olcumAleti === 'gerekli'),
+    bilinmiyor: operasyonlar.reduce((t, o) => t + [o.aparat, o.takim, o.olcumAleti].filter((x) => x === 'bilinmiyor').length, 0),
+    ayarDk: ondalikTopla(operasyonlar.flatMap((o) => (o.ayarDk === null ? [] : [o.ayarDk]))),
+    birimDk: ondalikTopla(operasyonlar.flatMap((o) => (o.birimDk === null ? [] : [o.birimDk]))),
+    sureEksik: say((o) => o.ayarDk === null || o.birimDk === null),
+    makineler: [...makineler].map(([id, kod]) => ({ id, kod })).sort((a, b) => a.kod.localeCompare(b.kod, 'tr')),
+    standartlar: benzersiz(operasyonlar.map((o) => o.standart)),
+  };
+}
+
+export interface OnRotaDenetimGirdisi {
+  operasyonlar: readonly Pick<OnRotaOperasyonGirdisi, 'opNo' | 'sinif' | 'disIslem' | 'disTur' | 'istasyonId' | 'makineIdleri' | 'takim' | 'takimNotu'>[];
+  teminTipi: OnRotaTeminTipi;
+  // Katalogda aktif istasyon kimlikleri ve aktif makinelerin istasyonu (istasyonsuz makinede null).
+  istasyonlar: ReadonlySet<number>;
+  makineler: ReadonlyMap<number, number | null>;
+}
+
+// Ön rota yazımının reddi; alan adıyla döner. Dış operasyonun istasyonu olmaz (fason), iç operasyonun dış işlemi olmaz;
+// seçilen makine istasyonunda olmalıdır. Makinesi seçilip istasyonu boş bırakılan operasyonun istasyonu makineden dolar (ayrı adım).
+export function onRotaReddi(g: OnRotaDenetimGirdisi): { ileti: string; alan: string } | null {
+  if (g.teminTipi === 'alim' && g.operasyonlar.length > 0) return { ileti: 'Alım parçasının operasyonu olmaz.', alan: 'operasyonlar' };
+  const goruldu = new Set<number>();
+  for (const [i, o] of g.operasyonlar.entries()) {
+    const alan = `operasyonlar.${String(i)}`;
+    if (goruldu.has(o.opNo)) return { ileti: `OP ${String(o.opNo)} iki kez yazılmış.`, alan: `${alan}.opNo` };
+    goruldu.add(o.opNo);
+    if (o.sinif === 'dis' && o.istasyonId !== null) return { ileti: 'Dış operasyonun istasyonu olmaz.', alan: `${alan}.istasyonId` };
+    if (o.sinif !== 'dis' && (o.disIslem !== null || o.disTur !== null)) return { ileti: 'Dış işlem yalnız dış operasyonda yazılır.', alan: `${alan}.disIslem` };
+    if (o.takimNotu !== null && o.takim === null) return { ileti: 'Takım notu için takım durumu seçin.', alan: `${alan}.takim` };
+    if (o.istasyonId !== null && !g.istasyonlar.has(o.istasyonId)) return { ileti: 'İstasyon bulunamadı ya da pasif.', alan: `${alan}.istasyonId` };
+    if (new Set(o.makineIdleri).size !== o.makineIdleri.length) return { ileti: 'Aynı makine iki kez seçilmiş.', alan: `${alan}.makineIdleri` };
+    for (const m of o.makineIdleri) {
+      if (!g.makineler.has(m)) return { ileti: 'Makine bulunamadı ya da pasif.', alan: `${alan}.makineIdleri` };
+      if (o.istasyonId !== null && g.makineler.get(m) !== o.istasyonId) return { ileti: 'Seçilen makine bu istasyonda değil.', alan: `${alan}.makineIdleri` };
+    }
+  }
+  return null;
+}
+
+// İstasyonu boş, makinesi seçili iç operasyonun istasyonu makineden dolar: makinelerin tek ortak istasyonu varsa o, yoksa boş kalır.
+export function onRotaIstasyonu(istasyonId: number | null, makineIdleri: readonly number[], makineler: ReadonlyMap<number, number | null>, sinif: OnRotaSinifi): number | null {
+  if (istasyonId !== null || sinif === 'dis' || makineIdleri.length === 0) return istasyonId;
+  const istasyonlar = new Set(makineIdleri.map((m) => makineler.get(m) ?? null));
+  const [tek] = istasyonlar;
+  return istasyonlar.size === 1 && tek !== undefined ? tek : null;
+}
+
+// Onaylı ya da rotaya aktarılmış ön rota düzenlenince: onaylı taslağa döner (onay düşer), aktarılmış düzenlenmez.
+export function onRotaYazimReddi(durum: OnRotaDurumu): string | null {
+  return durum === 'aktarildi' ? 'Rotaya aktarılmış ön rota düzenlenmez.' : null;
+}
+
+export function onRotaOnayReddi(durum: OnRotaDurumu, operasyonSayisi: number): string | null {
+  if (durum !== 'taslak') return 'Yalnız taslak ön rota onaylanır.';
+  if (operasyonSayisi === 0) return 'Operasyonu olmayan ön rota onaylanmaz.';
+  return null;
+}
+
+// Ağaç (3958-5 b): üst parça kendisi ya da kendi altı olamaz (döngü), derinlik sınırı aşılmaz, kök miktar taşımaz.
+// ustZinciri: seçilen üstten köke kadar kimlikler (üstün kendisi ilk). id: düzenlenen kayıt, yeni kayıtta null.
+// altDerinlik: düzenlenen kaydın altındaki en derin dal (yeni kayıtta 0).
+export function agacReddi(g: { id: number | null; ustId: number | null; miktar: number | null; ustZinciri: readonly number[]; altDerinlik: number }): { ileti: string; alan: string } | null {
+  if (g.ustId === null) return g.miktar === null ? null : { ileti: 'Kök parçanın miktarı olmaz.', alan: 'miktar' };
+  if (g.miktar === null) return { ileti: 'Alt parçanın üst başına miktarı yazılmalı.', alan: 'miktar' };
+  if (g.ustZinciri.length === 0) return { ileti: 'Üst parça bulunamadı.', alan: 'ustId' };
+  if (g.id !== null && g.ustZinciri.includes(g.id)) return { ileti: 'Parça kendi altına bağlanamaz.', alan: 'ustId' };
+  // Kök seviye 0: en derin düğümün seviyesi zincir uzunluğu + alt derinliktir; seviye sayısı bir fazlasıdır.
+  if (g.ustZinciri.length + g.altDerinlik + 1 > AZAMI_AGAC_SEVIYESI) return { ileti: `Ağaç en çok ${String(AZAMI_AGAC_SEVIYESI)} seviye olur.`, alan: 'ustId' };
+  return null;
+}
+
+// Liste ağaç sırasında: her kökün ardından altları (balon, sonra kimlik). Üstü listede olmayan düğüm kök sayılır.
+export function agacSirasi<T extends { id: number; ustId: number | null; balonNo: number | null }>(satirlar: readonly T[], kokSirasi: (a: T, b: T) => number): (T & { seviye: number })[] {
+  const idler = new Set(satirlar.map((s) => s.id));
+  const altlar = new Map<number, T[]>();
+  for (const s of satirlar) if (s.ustId !== null && idler.has(s.ustId)) altlar.set(s.ustId, [...(altlar.get(s.ustId) ?? []), s]);
+  const altSirasi = (a: T, b: T) => (a.balonNo ?? Number.MAX_SAFE_INTEGER) - (b.balonNo ?? Number.MAX_SAFE_INTEGER) || a.id - b.id;
+  const sonuc: (T & { seviye: number })[] = [];
+  const gez = (s: T, seviye: number) => {
+    sonuc.push({ ...s, seviye });
+    for (const a of [...(altlar.get(s.id) ?? [])].sort(altSirasi)) gez(a, seviye + 1);
+  };
+  for (const k of satirlar.filter((s) => s.ustId === null || !idler.has(s.ustId)).sort(kokSirasi)) gez(k, 0);
+  return sonuc;
 }

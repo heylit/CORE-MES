@@ -4,7 +4,7 @@ export const PROSES_SAYFALARI = [
   { yol: '/proses', islem: 'sayfa.proses', baslik: 'Proses', simge: 'next', grup: 'Üretim', sira: 45 },
 ] as const satisfies readonly SayfaTanimi[];
 
-// 3923: pano girişte; PFMEA yedi adımlı kendi sayfasında (3923-2); NC/CAM program kütüphanesi ve onayıyla kendi sayfasında (3923-5).
+// 3923: pano girişte; PFMEA yedi adımlı kendi sayfasında (3923-2); NC/CAM program kütüphanesi ve onayıyla kendi sayfasında (3923-5); ön rota (eBOM taslağı) rotadan önce gelir (3958).
 export const PROSES_IKINCI_MENU = {
   kok: '/proses',
   baslik: 'Proses',
@@ -13,6 +13,7 @@ export const PROSES_IKINCI_MENU = {
     { maddeler: [
       { anahtar: 'pano', baslik: 'Proses panosu', yol: '/proses', simge: 'grid', islem: 'proses.oku' },
       { anahtar: 'parca', baslik: 'Parça dosyası', yol: '/proses/parca', simge: 'file', islem: 'proses.oku' },
+      { anahtar: 'on-rota', baslik: 'Ön rota', yol: '/proses/on-rota', simge: 'box', islem: 'proses.oku' },
       { anahtar: 'pfmea', baslik: 'PFMEA', yol: '/proses/pfmea', simge: 'alert', islem: 'proses.oku' },
       { anahtar: 'nc', baslik: 'NC/CAM', yol: '/proses/nc', simge: 'list', islem: 'proses.oku' },
     ] },

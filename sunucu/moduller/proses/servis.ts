@@ -7,10 +7,11 @@ import type {
 import { pfmeaYayinCevabi } from '#paylasilan/sozlesme/proses.ts';
 import type { ncProgramEkleGovdesi, ncProgramKaydetGovdesi, pfmeaApGovdesi, pfmeaKaydetGovdesi, pfmeaPlanlamaGovdesi, pfmeaYapiGovdesi } from '#paylasilan/sozlesme/proses.ts';
 import { VARSAYILAN_AP_KURALLARI } from '#paylasilan/pfmea.ts';
+import type { OnRotaCevabi, OnRotaListeCevabi, OnRotaSecenekleriCevabi, OnRotaYazmaCevabi, onRotaEkleGovdesi, onRotaKaydetGovdesi } from '#paylasilan/sozlesme/proses-on-rota.ts';
 import { malzemelerinParcaCizimleri } from '../belge-merkezi/disari.ts';
 import { yururluktekiParcaRevizyonlari } from '../degisiklik-yonetimi/disari.ts';
 import { ilkParcaKararlari, studyoParcasi } from '../kalite-merkezi/disari.ts';
-import { istasyonAdlari, makineGetir } from '../istasyonlar/disari.ts';
+import { aktifIstasyonlar, aktifMakineler, istasyonAdlari, istasyonlar as istasyonlarListesi, makineGetir, operasyonTipleri } from '../istasyonlar/disari.ts';
 import { kisiAdlari } from '../kisiler/disari.ts';
 import { malzemeOzetleri } from '../malzemeler/disari.ts';
 import {
@@ -19,7 +20,7 @@ import {
 import { acikEmirler, malzemelerinAcikEmirleri } from '../uretim-emirleri/disari.ts';
 import {
   akisSayilari, apKurallariReddi, ncOnayReddi, ncYazimDurumu, pfmeaPanoOzeti, yayinEksikleri, YAYIN_EKSIK_ILETISI, pfmeaYapiReddi, zincirOgeReddi, ayniRevizyon, cizimHalkasi, eylemOnceligi, pfmeaReddi, gecerliProgramlar, ilkParcaHalkasi, kontrolHalkasi, ncHalkalari, operasyonlar, planKarakteristigi, plansizOperasyonlar, revizyonKoduGecerliMi,
-  revizyonListesi, revizyonSec, rotaHalkasi, zincir, zincirNolariVer,
+  revizyonListesi, revizyonSec, rotaHalkasi, zincir, zincirNolariVer, agacReddi, agacSirasi, onRotaIstasyonu, onRotaOnayReddi, onRotaOzeti, onRotaReddi, onRotaYazimReddi,
 } from './kurallar.ts';
 import * as sorgular from './sorgular.ts';
 import type { OperasyonGirdisi } from './kurallar.ts';
@@ -489,4 +490,155 @@ export interface PfmeaKontrolKaynagi {
     zincirNo: number; opNo: number | null; balonNo: number | null; hataTuru: string; etki: string | null; siddet: number | null; neden: string | null;
     onleme: string | null; tespit: string | null; oncelik: 'yuksek' | 'orta' | 'dusuk' | null;
   }[];
+}
+
+/* ---------------- Ön rota (3958) ---------------- */
+
+const ON_ROTA_KISITLARI = {
+  proses_on_rota_malzeme_no_fkey: { ileti: 'Malzeme kartı bulunamadı.', alan: 'malzemeNo' },
+  proses_on_rota_operasyonu_operasyon_tipi_id_fkey: { ileti: 'Operasyon tipi bulunamadı.', alan: 'operasyonlar' },
+  proses_on_rota_ust: { ileti: 'Üst parça bulunamadı.', alan: 'ustId' },
+} as const;
+
+// Katalog seçimleri istasyonlar modülünden; ön rota yeni kayıt tanımlamaz. Pasif kayıt seçilemez, eski kaydın adı yine görünür.
+export async function onRotaSecenekleri(db: Db): Promise<OnRotaSecenekleriCevabi> {
+  const [istasyonlar, makineler, tipler] = [await aktifIstasyonlar(db), await aktifMakineler(db), await operasyonTipleri(db)];
+  return {
+    istasyonlar: istasyonlar.map((i) => ({ id: i.id, kod: i.kod, ad: i.ad })),
+    makineler: makineler.map((m) => ({ id: m.id, kod: m.kod, ad: m.ad, istasyonId: m.istasyonId })),
+    operasyonTipleri: tipler.map((t) => ({ id: t.id, kod: t.kod, ad: t.ad })),
+  };
+}
+
+interface OnRotaKunyeleri {
+  kartlar: Map<number, { kod: string; ad: string | null }>;
+  kisiler: Map<number, string>;
+  istasyonlar: Map<number, { kod: string; ad: string }>;
+  makineler: Map<number, string>;
+  tipler: Map<number, { kod: string; ad: string }>;
+  onayliNc: Set<string>;
+}
+
+async function onRotaKunyeleri(db: Db, satirlar: readonly sorgular.OnRotaSatiri[], operasyonlar: readonly sorgular.OnRotaOperasyonSatiri[],
+  makineSatirlari: readonly { makineId: number }[]): Promise<OnRotaKunyeleri> {
+  const malzemeler = satirlar.flatMap((s) => (s.malzemeNo === null ? [] : [s.malzemeNo]));
+  const kartlar = new Map([...(await malzemeOzetleri(db, malzemeler))].map(([id, k]) => [id, { kod: k.kod, ad: k.ad }]));
+  const kisiler = await kisiAdlari(db, satirlar.flatMap((s) => (s.onaylayanId === null ? [s.guncelleyenId] : [s.guncelleyenId, s.onaylayanId])));
+  const istasyonIdleri = new Set(operasyonlar.flatMap((o) => (o.istasyonId === null ? [] : [o.istasyonId])));
+  const istasyonlar = new Map((await istasyonlarListesi(db, { pasiflerDahil: true })).filter((i) => istasyonIdleri.has(i.id)).map((i) => [i.id, { kod: i.kod, ad: i.ad }]));
+  const makineler = await makineKodlari(db, makineSatirlari.map((m) => m.makineId));
+  const tipIdleri = new Set(operasyonlar.flatMap((o) => (o.operasyonTipiId === null ? [] : [o.operasyonTipiId])));
+  const tipler = tipIdleri.size === 0 ? new Map<number, { kod: string; ad: string }>()
+    : new Map((await operasyonTipleri(db, { pasiflerDahil: true })).filter((t) => tipIdleri.has(t.id)).map((t) => [t.id, { kod: t.kod, ad: t.ad }]));
+  const onayliNc = new Set((await sorgular.onayliNcOperasyonlari(db, [...new Set(malzemeler)])).map((x) => `${String(x.malzemeId)}:${String(x.opNo)}`));
+  return { kartlar, kisiler, istasyonlar, makineler, tipler, onayliNc };
+}
+
+function onRotaKur(s: sorgular.OnRotaSatiri & { seviye: number }, ops: readonly sorgular.OnRotaOperasyonSatiri[], makineSatirlari: readonly { onRotaId: number; opNo: number; makineId: number }[], k: OnRotaKunyeleri) {
+  const kart = s.malzemeNo === null ? undefined : k.kartlar.get(s.malzemeNo);
+  const operasyonlar = ops.filter((o) => o.onRotaId === s.id).map((o) => {
+    const makineler = makineSatirlari.filter((m) => m.onRotaId === s.id && m.opNo === o.opNo)
+      .map((m) => ({ id: m.makineId, kod: k.makineler.get(m.makineId) ?? `#${String(m.makineId)}` }));
+    const tip = o.operasyonTipiId === null ? undefined : k.tipler.get(o.operasyonTipiId);
+    const istasyon = o.istasyonId === null ? undefined : k.istasyonlar.get(o.istasyonId);
+    return {
+      opNo: o.opNo, sinif: o.sinif,
+      operasyonTipi: o.operasyonTipiId === null ? null : { id: o.operasyonTipiId, kod: tip?.kod ?? `#${String(o.operasyonTipiId)}`, ad: tip?.ad ?? null },
+      tanim: o.tanim, disIslem: o.disIslem, disTur: o.disTur, standart: o.standart,
+      istasyon: o.istasyonId === null ? null : { id: o.istasyonId, kod: istasyon?.kod ?? `#${String(o.istasyonId)}`, ad: istasyon?.ad ?? null },
+      makineler, aparat: o.aparat, takim: o.takim, takimNotu: o.takimNotu, olcumAleti: o.olcumAleti, ayarDk: o.ayarDk, birimDk: o.birimDk,
+      onayliNc: s.malzemeNo === null || o.sinif === 'dis' ? null : k.onayliNc.has(`${String(s.malzemeNo)}:${String(o.opNo)}`),
+    };
+  });
+  return {
+    id: s.id, tanim: s.tanim,
+    malzeme: s.malzemeNo === null ? null : { id: s.malzemeNo, kod: kart?.kod ?? `#${String(s.malzemeNo)}`, ad: kart?.ad ?? null },
+    hamMalzeme: s.hamMalzeme, hamOlcu: s.hamOlcu, sartnameNotu: s.sartnameNotu, ustId: s.ustId, seviye: s.seviye, balonNo: s.balonNo, miktar: s.miktar,
+    teminTipi: s.teminTipi, sertifikalar: s.sertifikalar, notlar: s.notlar, durum: s.durum, surum: s.surum,
+    guncelleme: s.guncelleme, guncelleyen: k.kisiler.get(s.guncelleyenId) ?? null,
+    onay: s.onay, onaylayan: s.onaylayanId === null ? null : k.kisiler.get(s.onaylayanId) ?? null,
+    ozet: onRotaOzeti(operasyonlar, s.malzemeNo !== null),
+    operasyonlar,
+  };
+}
+
+async function onRotalariKur(db: Db, satirlar: (sorgular.OnRotaSatiri & { seviye: number })[]) {
+  const idler = satirlar.map((s) => s.id);
+  const [ops, makineler] = [await sorgular.onRotaOperasyonlari(db, idler), await sorgular.onRotaMakineleri(db, idler)];
+  const k = await onRotaKunyeleri(db, satirlar, ops, makineler);
+  return satirlar.map((s) => onRotaKur(s, ops, makineler, k));
+}
+
+export async function onRotaListesi(db: Db): Promise<OnRotaListeCevabi> {
+  const sirali = agacSirasi(await sorgular.onRotalar(db), (a, b) => b.guncelleme.localeCompare(a.guncelleme) || b.id - a.id);
+  return { onRotalar: (await onRotalariKur(db, sirali)).map(({ operasyonlar: _, ...o }) => o) };
+}
+
+export async function onRotaGetir(db: Db, id: number): Promise<OnRotaCevabi> {
+  const s = await sorgular.onRotaBul(db, id);
+  if (s === null) throw bulunamadi('Ön rota bulunamadı.');
+  const seviye = s.ustId === null ? 0 : (await sorgular.ustZinciri(db, s.ustId)).length;
+  const [onRota] = await onRotalariKur(db, [{ ...s, seviye }]);
+  if (!onRota) throw bulunamadi('Ön rota bulunamadı.');
+  return { onRota };
+}
+
+type OnRotaGovdesi = ReturnType<typeof onRotaEkleGovdesi.parse>;
+
+// Katalog denetimi kurallardadır; istasyonu boş, makinesi seçili operasyonun istasyonu makineden dolar.
+async function onRotaOperasyonlariHazirla(db: Db, govde: OnRotaGovdesi): Promise<sorgular.OnRotaOperasyonYazimi[]> {
+  const istasyonlar = new Set((await aktifIstasyonlar(db)).map((i) => i.id));
+  const makineler = new Map((await aktifMakineler(db)).map((m) => [m.id, m.istasyonId]));
+  const red = onRotaReddi({ operasyonlar: govde.operasyonlar, teminTipi: govde.teminTipi, istasyonlar, makineler });
+  if (red !== null) throw dogrulama(red.ileti, red.alan);
+  return govde.operasyonlar.map((o) => ({ ...o, istasyonId: onRotaIstasyonu(o.istasyonId, o.makineIdleri, makineler, o.sinif) }));
+}
+
+const onRotaYazimi = (g: OnRotaGovdesi): sorgular.OnRotaYazimi => ({
+  tanim: g.tanim, malzemeNo: g.malzemeNo, hamMalzeme: g.hamMalzeme, hamOlcu: g.hamOlcu, sartnameNotu: g.sartnameNotu, ustId: g.ustId,
+  balonNo: g.ustId === null ? null : g.balonNo, miktar: g.miktar, teminTipi: g.teminTipi, sertifikalar: [...new Set(g.sertifikalar)], notlar: g.notlar,
+});
+
+async function agacDenetle(db: Db, id: number | null, g: OnRotaGovdesi): Promise<void> {
+  const ustZinciri = g.ustId === null ? [] : await sorgular.ustZinciri(db, g.ustId);
+  const red = agacReddi({ id, ustId: g.ustId, miktar: g.miktar, ustZinciri, altDerinlik: id === null ? 0 : await sorgular.altDerinlik(db, id) });
+  if (red !== null) throw dogrulama(red.ileti, red.alan);
+}
+
+export async function onRotaEkle(db: Db, kisiId: number, govde: OnRotaGovdesi): Promise<OnRotaYazmaCevabi> {
+  await agacDenetle(db, null, govde);
+  const ops = await onRotaOperasyonlariHazirla(db, govde);
+  return kisitKorumali(ON_ROTA_KISITLARI, async () => {
+    const s = await sorgular.onRotaEkle(db, onRotaYazimi(govde), kisiId);
+    await sorgular.onRotaOperasyonlariYaz(db, s.id, ops);
+    return s;
+  });
+}
+
+// Bütün yazılır; arada başkası kaydettiyse 409. Onaylı ön rota düzenlenince taslağa döner, aktarılmış düzenlenmez.
+export async function onRotaKaydet(db: Db, kisiId: number, id: number, govde: ReturnType<typeof onRotaKaydetGovdesi.parse>): Promise<OnRotaYazmaCevabi> {
+  const mevcut = await sorgular.onRotaBul(db, id, true);
+  if (mevcut === null) throw bulunamadi('Ön rota bulunamadı.');
+  if (mevcut.surum !== govde.surum) throw eskiSurum();
+  const red = onRotaYazimReddi(mevcut.durum);
+  if (red !== null) throw dogrulama(red, 'durum');
+  await agacDenetle(db, id, govde);
+  const ops = await onRotaOperasyonlariHazirla(db, govde);
+  return kisitKorumali(ON_ROTA_KISITLARI, async () => {
+    const s = await sorgular.onRotaGuncelle(db, id, govde.surum, onRotaYazimi(govde), kisiId);
+    if (s === null) throw eskiSurum();
+    await sorgular.onRotaOperasyonlariYaz(db, id, ops);
+    return s;
+  });
+}
+
+export async function onRotaOnayla(db: Db, kisiId: number, id: number, surum: number): Promise<OnRotaYazmaCevabi> {
+  const mevcut = await sorgular.onRotaBul(db, id, true);
+  if (mevcut === null) throw bulunamadi('Ön rota bulunamadı.');
+  if (mevcut.surum !== surum) throw eskiSurum();
+  const red = onRotaOnayReddi(mevcut.durum, (await sorgular.onRotaOperasyonlari(db, [id])).length);
+  if (red !== null) throw dogrulama(red, 'durum');
+  const s = await sorgular.onRotaOnayla(db, id, surum, kisiId);
+  if (s === null) throw eskiSurum();
+  return s;
 }
