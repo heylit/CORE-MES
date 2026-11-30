@@ -3,7 +3,7 @@ import * as cncKurulum from '../moduller/cnc-kurulum/disari.ts';
 import * as kaliteMerkezi from '../moduller/kalite-merkezi/disari.ts';
 import { isEmriTakimHazirlaDurumlari, bayatAdimBittiYansit, bayatEmirBittiYansit, bayatEmirIptalYansit, bayatFasonHareketiYansit, bayatIsEmirleriDegistiYansit, canliMakineAyrimlari, canliPaylar } from '../moduller/plan/disari.ts';
 import * as projeler from '../moduller/projeler/disari.ts';
-import { emreKopyala as rotaEmreKopyala, siparisAcilisiRotasi as rotaSiparisAcilisiRotasi, revizyonunRotasi as rotaRevizyonunRotasi, emreGelenSablonOzetleri, emreGelenSablonaAdimEkle, emirBittiYansit as rotaEmirBittiYansit, adimBittiYansit as rotaAdimBittiYansit, emirRotaHazirliklari, isEmriAparatHazirliklari, isEmriOperasyonKodlari, isEmriKopyalandiYansit, isEmriOlcuAletiHazirliklari, revizyonYururlukleri as rotaRevizyonYururlukleri, talimatOkumaDurumlari as rotaTalimatOkumaDurumlari, talimatOkunduYaz as rotaTalimatOkunduYaz, type TalimatKunyesi as RotaTalimatKunyesi } from '../moduller/rota/disari.ts';
+import { emreKopyala as rotaEmreKopyala, siparisAcilisiRotasi as rotaSiparisAcilisiRotasi, revizyonunRotasi as rotaRevizyonunRotasi, emreGelenSablonOzetleri, emreGelenSablonaAdimEkle, emirBittiYansit as rotaEmirBittiYansit, adimBittiYansit as rotaAdimBittiYansit, emirRotaHazirliklari, isEmriAparatHazirliklari, isEmriOperasyonKodlari, isEmriKopyalandiYansit, isEmriOlcuAletiHazirliklari, revizyonYururlukleri as rotaRevizyonYururlukleri, isEmriSartnameleri as rotaIsEmriSartnameleri, talimatOkumaDurumlari as rotaTalimatOkumaDurumlari, talimatOkunduYaz as rotaTalimatOkunduYaz, type TalimatKunyesi as RotaTalimatKunyesi } from '../moduller/rota/disari.ts';
 import { emirTedarikDurumlari } from '../moduller/satin-alma/disari.ts';
 import * as sevkiyat from '../moduller/sevkiyat/disari.ts';
 import * as stok from '../moduller/stok/disari.ts';
@@ -71,6 +71,7 @@ export function uretimEmirleriBaglari(): Bag[] {
     // 3968 a: "Okudum, anladım" kaydı Reçete ve Rota'nın okuma defterindedir; madde hâli ve terminal onayı oradan okunur ve yazılır.
     bag('talimat okuma defteri -> talimat okundu maddesi', uretimEmirleri.talimatOkumaOkuyucusuKaydet, rotaTalimatOkumaDurumlari),
     bag('terminal onayı -> talimat okuma defteri', uretimEmirleri.talimatOkumaYazicisiKaydet, (db: Db, k: Kullanici, g: { isEmriId: number; talimat: RotaTalimatKunyesi }) => rotaTalimatOkunduYaz(db, k.id, g)),
+    bag('emre sabitlenen şartname -> terminal şartname kartı', uretimEmirleri.sartnameOkuyucusuKaydet, rotaIsEmriSartnameleri),
     // 3755: rotanın yürürlüğe alındığı andaki çizim; emir açılışında parça revizyonu farkı uyarısı.
     bag('rota yürürlük anı -> parça revizyonu uyarısı', uretimEmirleri.rotaYururlukCozucusuKaydet, rotaRevizyonYururlukleri),
     bag('aparat (rota adımı, stok) -> hazırlık uyarısı', uretimEmirleri.aparatHazirlikCozucusu, (db: Db, idler: readonly number[]) => isEmriAparatHazirliklari(db, idler, stok.malzemeStokDurumlari)),

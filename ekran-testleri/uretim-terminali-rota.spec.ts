@@ -44,10 +44,14 @@ async function kur(page: Page): Promise<void> {
   }] } }));
   await page.route('**/api/uretim-emirleri/9902', (r) => r.fulfill({ json: { adimlar: TALIMATLAR } }));
   await page.route('**/api/arkon/is-emirleri/*/sahne', (r) => r.fulfill({ json: { sahne: null } }));
+  await page.route('**/api/uretim-emirleri/9902/is-emirleri/*/sartnameler', (r) => r.fulfill({ json: { isEmriId: 0, sartnameler: [] } }));
 }
 
 // 3883 A3: geniş düzende bilgi paneli. Satırda yalnız bu adım ortada; komşular fareyle üstüne gelince açılır; ok satırı kaydırır.
 // Sıradaki işlerde ekrandaki iş ortada; sayfa yatay taşmaz; sayacın iki yanındaki göstergeler üst üste binmez.
+// 3986 a: Elde hapı geniş sayaçta kadranın solunda, dar sayaçta altındadır; ikisinde de kadrana binmez.
+const ayri = (a: { x: number; y: number; width: number; height: number }, b: typeof a) => a.x + a.width <= b.x + 1 || a.y >= b.y + b.height - 1;
+
 async function genisPanel(page: Page, proje: string): Promise<void> {
   const rota = page.getByRole('region', { name: 'Rota', exact: true });
   const bu = rota.locator('li[data-yer="bu"]');
@@ -74,7 +78,7 @@ async function genisPanel(page: Page, proje: string): Promise<void> {
   const sira = page.getByRole('region', { name: 'Sıradaki işler' });
   await expect(sira.getByRole('button', { name: /· ekranda$/ })).toBeVisible();
   const [malzeme, kadran] = await Promise.all([page.getByRole('meter', { name: 'Elde %90' }).boundingBox(), page.locator('.tc-ay1-kadran').first().boundingBox()]);
-  expect(malzeme && kadran ? malzeme.x + malzeme.width <= kadran.x + 1 : false).toBe(true);
+  expect(malzeme && kadran ? ayri(malzeme, kadran) : false, 'Elde hapı kadrana biniyor').toBe(true);
   await expect(page.getByRole('meter', { name: /^Üretilen %/ })).toBeVisible();
   const klasor = process.env['TMIV2_EKRAN_GORUNTU']?.trim();
   if (klasor) await page.screenshot({ path: `${klasor}/rota-${proje}.png` });
@@ -134,8 +138,8 @@ test.describe('rota şeridi elle kayar', () => {
     })).toBeLessThan(3);
     await expect(ekranda).toBeVisible();
     const [malzeme, kadran] = await Promise.all([page.getByRole('meter', { name: 'Elde %90' }).boundingBox(), page.locator('.tc-ay1-kadran').first().boundingBox()]);
-    expect(malzeme && kadran ? malzeme.x + malzeme.width <= kadran.x + 1 : false).toBe(true);
-    // Sayacın iki yanında Elde (malzeme, 9 / 10 adetlik) ve üretilen göstergesi.
+    expect(malzeme && kadran ? ayri(malzeme, kadran) : false, 'Elde hapı kadrana biniyor').toBe(true);
+    // Sayacın çevresinde Elde (malzeme, 9 / 10 adetlik) ve üretilen göstergesi.
     await expect(page.getByRole('meter', { name: 'Elde %90' })).toBeVisible();
     await expect(page.getByRole('meter', { name: /^Üretilen %/ })).toBeVisible();
     const klasor = process.env['TMIV2_EKRAN_GORUNTU']?.trim();

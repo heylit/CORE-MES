@@ -649,3 +649,8 @@ const UZAK_MODSUZ_TURLER: ReadonlySet<OpType> = new Set<OpType>(['kalite', 'depo
 export function uzakKendiligindenAcilir(d: { onizleme: boolean; rol: string | null | undefined; istasyonTuru: OpType }): boolean {
   return !d.onizleme && d.rol === 'operator' && !UZAK_MODSUZ_TURLER.has(d.istasyonTuru);
 }
+
+// Numune kalitedeyken iş sürer; durum üstteki Bildirimler satırında da yazar (yalnız etkin kartta kalınca gözden kaçıyordu). Bekleme
+// süresi kartta akar; bildirim metni sabit ve kısadır ki satır her saniye değişmesin, telefonda kesilmesin (kartın başlığıyla aynı).
+export const numuneBildirimi = (o: { pendingReq?: unknown; pendingItems?: readonly unknown[] | null }): string | null =>
+  o.pendingReq ? `Numune kalitede · ${String((o.pendingItems ?? []).length)} ölçü` : null;

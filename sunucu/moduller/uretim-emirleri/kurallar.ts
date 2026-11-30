@@ -2373,3 +2373,39 @@ export function kartinYeniParcaRevizyonu(sabitRevizyonId: number | null, s: read
   const yayinda = varsayilanParcaRevizyonu(s);
   return yayinda === null || yayinda.revizyonId === sabitRevizyonId ? null : revMetni(yayinda.revKodu);
 }
+
+// 3983: emre sabitlenen şartnamenin terminal görünümü. Rota'nın sabit kaydı yapısal olarak alınır (rota bu modülü okur; tersi kablolamadan).
+// Parametre sırası sürümdeki sıradır; değeri boş olan parametre null kalır (terminal "—" yazar).
+export interface SabitSartname {
+  sira: number;
+  sartname: { kod: string; ad: string };
+  surum: { surumNo: number; terminalNotu: string | null; istenenBelgeler: readonly string[]; parametreler: readonly { anahtar: string; ad: string; tur: string; birim: string | null }[] };
+  degerler: Readonly<Record<string, unknown>>;
+  sabitleyen: { ad: string | null };
+  sabitlenme: string;
+}
+export interface TerminalSartnameGorunumu {
+  sira: number; kod: string; ad: string; surumNo: number; terminalNotu: string | null; istenenBelgeler: string[];
+  degerler: { ad: string; deger: string | null; birim: string | null }[]; sabitleyen: string | null; sabitlenme: string;
+}
+const sayiMetni = (n: number): string => String(n).replace('.', ',');
+export function sartnameDegerMetni(d: unknown): string | null {
+  if (d === null || d === undefined) return null;
+  if (typeof d === 'boolean') return d ? 'Evet' : 'Hayır';
+  if (typeof d === 'number') return sayiMetni(d);
+  if (typeof d === 'string') return d.trim() === '' ? null : d;
+  if (Array.isArray(d)) {
+    if (d.length === 2 && typeof d[0] === 'number' && typeof d[1] === 'number') return `${sayiMetni(d[0])}–${sayiMetni(d[1])}`;
+    const l = d.filter((x): x is string => typeof x === 'string' && x.trim() !== '');
+    return l.length === 0 ? null : l.join(', ');
+  }
+  return null;
+}
+export function terminalSartnamesi(s: SabitSartname): TerminalSartnameGorunumu {
+  return {
+    sira: s.sira, kod: s.sartname.kod, ad: s.sartname.ad, surumNo: s.surum.surumNo,
+    terminalNotu: s.surum.terminalNotu, istenenBelgeler: [...s.surum.istenenBelgeler],
+    degerler: s.surum.parametreler.map((p) => ({ ad: p.ad, deger: sartnameDegerMetni(s.degerler[p.anahtar]), birim: p.birim })),
+    sabitleyen: s.sabitleyen.ad, sabitlenme: s.sabitlenme,
+  };
+}

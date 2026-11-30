@@ -161,6 +161,17 @@ export const talimatAtlamaCevabi = z.object({ kayitId: KIMLIK });
 export const talimatOkunduGovdesi = z.object({ isEmriId: KIMLIK }).strict();
 export const talimatOkunduCevabi = z.object({ isEmriId: KIMLIK, surum: z.number().int().positive() });
 export type TalimatOkunduCevabi = z.infer<typeof talimatOkunduCevabi>;
+// 3983: emre sabitlenen işlem şartnamesi terminalde salt okunur görünür. Değerler sunucuda okunur metne çevrilir (terminal parametre
+// türlerini bilmez); boş değer null kalır.
+export const terminalSartnamesi = z.object({
+  sira: KIMLIK, kod: z.string(), ad: z.string(), surumNo: KIMLIK,
+  terminalNotu: z.string().nullable(), istenenBelgeler: z.array(z.string()),
+  degerler: z.array(z.object({ ad: z.string(), deger: z.string().nullable(), birim: z.string().nullable() })),
+  sabitleyen: z.string().nullable(), sabitlenme: zamanSemasi,
+});
+export const terminalSartnameleriCevabi = z.object({ isEmriId: KIMLIK, sartnameler: z.array(terminalSartnamesi) });
+export type TerminalSartnamesi = z.infer<typeof terminalSartnamesi>;
+export type TerminalSartnameleriCevabi = z.infer<typeof terminalSartnameleriCevabi>;
 
 const adliKayit = z.object({ id: KIMLIK, ad: z.string() });
 const adimNotuSemasi = z.object({ metin: z.string(), yazan: adliKayit, zaman, emirId: KIMLIK });

@@ -6,6 +6,7 @@ import {
   cagriTonu, cubukDugmeleri, durumDugmeleri, sabitDugmeler, numuneAraligi, durusOnerileri, hurdaUyarisi, kalanSure, kaliteIstasyonuNumuneleri, kontrolTakvimi, lotKarariEksigi, lotKarariOku, lotSayisi, tonDurumu, vardiyaHesabi, vardiyaOzeti, type VardiyaOzetGirdisi,
   uzakKendiligindenAcilir, sekmeKarari,
   isBasladiMi, basladiIletisi, sahaDevriIletisi,
+  numuneBildirimi,
 } from './kurallar.ts';
 import type { Is, KontrolTakvimi } from './tipler.ts';
 
@@ -306,5 +307,13 @@ describe('3718 a: numune yolu ve okutma', () => {
     expect(basladiIletisi('ORN-UE-1', null, p2)).toBe('Sayım kartı: P2 · ORN-UE-1 zaten başlamıştı');
     expect(basladiIletisi('ORN-UE-1', null, null)).toBe('İş zaten başladı: ORN-UE-1 · ekrana getirildi');
     expect(basladiIletisi('ORN-UE-1', p1, { id: 9, etiket: 'ORN-K-9' })).toBe('Sayım kartı P1 → ORN-K-9 · ORN-UE-1 zaten başlamıştı');
+  });
+});
+
+describe('Numune kalitede bildirimi (Bildirimler satırı)', () => {
+  it('numune kalitedeyken ölçü sayısıyla yazar; numune yokken bildirim yok', () => {
+    expect(numuneBildirimi({ pendingReq: { id: 1 }, pendingItems: [1, 2, 3, 4] })).toBe('Numune kalitede · 4 ölçü');
+    expect(numuneBildirimi({ pendingReq: { id: 1 }, pendingItems: null })).toBe('Numune kalitede · 0 ölçü');
+    expect(numuneBildirimi({ pendingReq: null, pendingItems: [1] })).toBeNull();
   });
 });
