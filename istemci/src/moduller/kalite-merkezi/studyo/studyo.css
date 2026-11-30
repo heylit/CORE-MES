@@ -196,3 +196,11 @@
 @container tc-ay5-yatay (max-width: 899px) {
   .km-st-yazi { display: none; }
 }
+/* 3970 a: proses karakteristiği satırı düzenlemede alan ızgarasıdır; dar ekranda tek sütuna iner. */
+.km-st-kp-alt-baslik { font-size: var(--yazi-m); margin: var(--b-4) 0 var(--b-2); }
+.km-st-kp-proses { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, calc(var(--b-6) * 3)), 1fr)); gap: var(--b-2) var(--b-3); align-items: end; margin: 0 0 var(--b-3); padding: var(--b-3); border: var(--cizgi-ince) solid var(--edge); border-radius: var(--yari-3); }
+.km-st-kp-proses legend { font-weight: 600; padding: 0 var(--b-1); }
+.km-st-kp-proses > :is(.tc-alan:has(textarea), .km-st-kp-tam) { grid-column: 1 / -1; }
+/* Spesifikasyon ve ölçüm 120, numune ve sıklık 60 karakterliktir: geniş ekranda pay 2:2:1:1. */
+@media (min-width: 768px) { .km-st-kp-proses { grid-template-columns: 2fr 2fr 1fr 1fr; } }
+.km-st-kp-eksik { display: block; white-space: normal; margin-block-start: var(--b-1); }

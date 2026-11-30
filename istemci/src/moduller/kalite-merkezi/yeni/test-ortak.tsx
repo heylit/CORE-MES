@@ -9,7 +9,7 @@ import type { Kullanici } from '#paylasilan/kullanici.ts';
 import type {
   KmDegisiklikCevabi, KmEmirKaynagi, KmEmirKaynaklariCevabi, KmKimlikCevabi, KmOlcuAletleriCevabi, KmParcaKaynagi, KmParcaKaynaklariCevabi,
 } from '#paylasilan/sozlesme/kalite-merkezi.ts';
-import type { KmNumune, KmNumunePlaniGecmisiCevabi, KmOlcum, KmStudyoOzeti, KmStudyoParcaCevabi } from '#paylasilan/sozlesme/kalite-merkezi-studyo.ts';
+import type { KmNumune, KmNumunePlaniGecmisiCevabi, KmOlcum, KmPfmeaCevabi, KmStudyoOzeti, KmStudyoParcaCevabi } from '#paylasilan/sozlesme/kalite-merkezi-studyo.ts';
 import { BildirimSaglayici } from '../../../ortak/arayuz/Bildirim.tsx';
 import { KaliteMerkeziYeni } from './KaliteMerkeziYeni.tsx';
 import type { KmKoleksiyonu } from './tipler.ts';
@@ -33,7 +33,7 @@ export interface Yazma { yol: string; govde: unknown }
 
 // `emirler` sahiplerden gelen iş emri ve siparişler (null: uç hata verir), `parcalar` Malzemeler kartları (592); `ret` verilen yol 403 döner (izinsiz deneme).
 // `studyo`: Resim ve modeller uçları; parça malzeme kartı numarasıyla, ölçüm ve numune üretim emri kimliğiyle; `ozetler` parça listesi.
-export interface StudyoVerisi { msa?: KmMsaCevabi; yeterlilik?: KmYeterlilikCevabi; ozetler?: KmStudyoOzeti[]; parcalar?: Record<number, KmStudyoParcaCevabi>; olcumler?: Record<number, KmOlcum[]>; numuneler?: Record<number, KmNumune[]> }
+export interface StudyoVerisi { msa?: KmMsaCevabi; yeterlilik?: KmYeterlilikCevabi; ozetler?: KmStudyoOzeti[]; parcalar?: Record<number, KmStudyoParcaCevabi>; olcumler?: Record<number, KmOlcum[]>; numuneler?: Record<number, KmNumune[]>; pfmea?: Record<number, KmPfmeaCevabi> }
 export interface SunucuSecenegi { ret?: (yol: string) => boolean; cakisma?: (yol: string) => boolean; planGecmisi?: KmNumunePlaniGecmisiCevabi['kayitlar']; emirler?: KmEmirKaynagi[] | null; parcalar?: KmParcaKaynagi[]; studyo?: StudyoVerisi }
 
 const json = (durum: number, govde: unknown) => new Response(JSON.stringify(govde), { status: durum });
@@ -93,6 +93,8 @@ export function sunucuKur(k: TestKullanicisi, kayitlar: TestKayitlari = {}, sece
     if (yol.startsWith('/kalite-merkezi/yeterlilik?')) return json(200, secenek.studyo?.yeterlilik ?? { balonlar: [], esikler: { ppkEnAz: null, enAzOlcum: 25 } });
     if (yol.startsWith('/kalite-merkezi/msa?')) return json(200, secenek.studyo?.msa ?? { calismalar: [], esikler: { yeterli: 10, sinir: 30, ndcEnAz: 5 } });
     if (yol === '/kalite-merkezi/studyo/parcalar') return json(200, { parcalar: secenek.studyo?.ozetler ?? [] });
+    const pf = /^\/kalite-merkezi\/studyo\/parcalar\/(\d+)\/pfmea$/.exec(yol);
+    if (pf) return json(200, secenek.studyo?.pfmea?.[Number(pf[1])] ?? { pfmea: null, bagli: false });
     const st = /^\/kalite-merkezi\/studyo\/(parcalar|emirler)\/(\d+)(?:\/(olcumler|numuneler))?$/.exec(yol);
     if (st) {
       const n = Number(st[2]);

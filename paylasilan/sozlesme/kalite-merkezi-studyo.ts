@@ -67,6 +67,19 @@ export const kmBalonGrubu = z.object({
   operasyonlar: z.array(z.object({ operasyonId: z.number().int(), opNo: z.number().int().nullable() })),
 });
 
+// 3970 a: kontrol planının proses karakteristiği satırı (balonsuz proses parametresi). Bağ PFMEA zincirinin parça içindeki kararlı
+// numarasıyladır (zincirNo); zincir PFMEA'dan silinmişse satır kalır.
+export const kmProsesKarakteristigi = z.object({
+  opNo: z.number().int().positive().max(9999),
+  karakteristik: z.string().trim().min(1).max(120),
+  spesifikasyon: z.string().trim().min(1).max(120).nullable(),
+  olcum: z.string().trim().min(1).max(120).nullable(),
+  numune: z.string().trim().min(1).max(60).nullable(),
+  siklik: z.string().trim().min(1).max(60).nullable(),
+  tepki: z.string().trim().min(1).max(300).nullable(),
+  zincirNo: z.number().int().positive().max(2147483647).nullable(),
+});
+
 export const kmResim = z.object({
   id: z.number().int(),
   malzemeNo: z.number().int(),
@@ -90,6 +103,8 @@ export const kmResim = z.object({
   // 3848-3: kontrol planı aşaması ve tepki planı resim başına bütün yazılır; sürümü kontrol planı (balonlar) sürümünden ayrıdır.
   kontrolAsamasi: z.enum(KM_KONTROL_ASAMALARI).nullable().optional(),
   kontrolTablosuSurum: z.number().int().positive().optional(),
+  // 3970 a: sunucu hep gönderir (sıra listedeki sıradır).
+  prosesKarakteristikleri: z.array(kmProsesKarakteristigi).optional(),
 });
 
 // Numune kuralı: ne zaman (ilk parça, her n parça, n dakikada bir, vardiya başı, son parça), kim ölçer (kalite, operatör), hangi
@@ -221,7 +236,30 @@ export const kmKontrolTablosuGovdesi = z.object({
   planSurum: z.number().int().positive().max(2147483647),
   asama: z.enum(KM_KONTROL_ASAMALARI).nullable(),
   tepkiler: z.array(kmTepkiGirdisi).max(500),
+  // 3970 a: verilirse resmin bütün proses karakteristiği listesidir; verilmezse satırlar değişmez.
+  prosesKarakteristikleri: z.array(kmProsesKarakteristigi).max(500).optional(),
 });
+
+// 3970 a: parçanın PFMEA zincirleri kontrol planına canlı okunur (proses modülünden; yazılmaz). PFMEA yoksa ya da bağ kurulmamışsa null.
+export const KM_PFMEA_ONCELIKLERI = ['yuksek', 'orta', 'dusuk'] as const;
+export const kmPfmeaZinciri = z.object({
+  zincirNo: z.number().int().positive(),
+  opNo: z.number().int().nullable(),
+  balonNo: z.number().int().positive().nullable(),
+  hataTuru: z.string(),
+  etki: z.string().nullable(),
+  siddet: z.number().int().nullable(),
+  neden: z.string().nullable(),
+  onleme: z.string().nullable(),
+  tespit: z.string().nullable(),
+  oncelik: z.enum(KM_PFMEA_ONCELIKLERI).nullable(),
+});
+export const kmPfmeaKaynagi = z.object({
+  surum: z.number().int(),
+  yayinliRevizyon: z.number().int().nullable(),
+  zincirler: z.array(kmPfmeaZinciri),
+});
+export const kmPfmeaCevabi = z.object({ pfmea: kmPfmeaKaynagi.nullable(), bagli: z.boolean() });
 export const kmBalonlarGovdesi = z.object({ surum: z.number().int().positive().max(2147483647), balonlar: z.array(kmBalonGirdisi).max(500) });
 
 // Tek balonun yeri planı yeniden yazmadan değişir (913 a): ölçü ve numara aynı kalır, resmin (planın) sürümü artmaz; balonun kendi sürümü
@@ -305,6 +343,10 @@ export type KmPlanKopyalaGovdesi = z.input<typeof kmPlanKopyalaGovdesi>;
 export type KmKarakteristiklerGovdesi = z.input<typeof kmKarakteristiklerGovdesi>;
 export type KmKarakteristikSinifi = (typeof KM_KARAKTERISTIK_SINIFLARI)[number];
 export type KmKontrolTablosuGovdesi = z.input<typeof kmKontrolTablosuGovdesi>;
+export type KmProsesKarakteristigi = z.output<typeof kmProsesKarakteristigi>;
+export type KmPfmeaZinciri = z.output<typeof kmPfmeaZinciri>;
+export type KmPfmeaKaynagi = z.output<typeof kmPfmeaKaynagi>;
+export type KmPfmeaCevabi = z.output<typeof kmPfmeaCevabi>;
 export type KmKontrolAsamasi = (typeof KM_KONTROL_ASAMALARI)[number];
 export type KmStudyoOzeti = z.output<typeof kmStudyoOzeti>;
 export type KmStudyoOzetleriCevabi = z.output<typeof kmStudyoOzetleriCevabi>;

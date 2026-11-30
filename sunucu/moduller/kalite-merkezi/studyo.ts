@@ -4,7 +4,7 @@ import { bulunamadi, cakisma, dogrulama } from '#cekirdek/hata.ts';
 import type { IkiliCevap } from '#cekirdek/uc.ts';
 import { KM_MERKEZ_BICIMLERI, kmNumuneKurali } from '#paylasilan/sozlesme/kalite-merkezi-studyo.ts';
 import type {
-  KmBalon, KmBalonGirdisi, KmBalonGrubu, KmBalonYerKipi, KmGruplarGovdesi, KmKarakteristiklerGovdesi, KmKontrolTablosuGovdesi, KmMerkezBelgesi, KmNumune, KmNumunePlani, KmNumuneIstegi, KmNumuneKarari, KmOlcum, KmOlcumKaynagi, KmOlcumVerisi, KmResim, KmStudyoOzeti, KmStudyoParcaCevabi, KmIlkParcaKaynagiCevabi, KmNumunePlaniGecmisiCevabi,
+  KmBalon, KmBalonGirdisi, KmBalonGrubu, KmBalonYerKipi, KmGruplarGovdesi, KmKarakteristiklerGovdesi, KmKontrolTablosuGovdesi, KmMerkezBelgesi, KmNumune, KmNumunePlani, KmNumuneIstegi, KmNumuneKarari, KmOlcum, KmOlcumKaynagi, KmOlcumVerisi, KmResim, KmStudyoOzeti, KmStudyoParcaCevabi, KmIlkParcaKaynagiCevabi, KmNumunePlaniGecmisiCevabi, KmPfmeaCevabi, KmPfmeaKaynagi,
 } from '#paylasilan/sozlesme/kalite-merkezi-studyo.ts';
 import {
   alinanRevizyonDosyasi, kaydaBagliBelgeler, kayitlaraBagliYayindakiBelgeler, revizyonKodlari, yayindakiBelgeDosyasi, yayindakiBelgeler,
@@ -15,7 +15,7 @@ import { malzemeOzeti } from '../malzemeler/disari.ts';
 import { yururlukteOperasyonlar } from '../rota/disari.ts';
 import { kapanisSonuclari, uretimEmriOzeti } from '../uretim-emirleri/disari.ts';
 import {
-  STUDYO_ILETILER, balonPlaniReddi, grupPlaniReddi, karakteristikPlaniReddi, tepkiPlaniReddi, kapanmisEmirReddi, eskiRevizyonlar, balonYeriReddi, numuneDurumu, numuneIstegiReddi, numuneKarariReddi, numunePlaniReddi, olcumIstegiReddi, plandanIlkParca, olcumSonucu, studyoResimTuru,
+  STUDYO_ILETILER, balonPlaniReddi, grupPlaniReddi, karakteristikPlaniReddi, tepkiPlaniReddi, kapanmisEmirReddi, eskiRevizyonlar, balonYeriReddi, numuneDurumu, numuneIstegiReddi, numuneKarariReddi, numunePlaniReddi, olcumIstegiReddi, plandanIlkParca, olcumSonucu, prosesKarakteristigiReddi, studyoResimTuru,
 } from './kurallar.ts';
 import type { StudyoIletisi } from './kurallar.ts';
 import * as sorgular from './sorgular.ts';
@@ -66,11 +66,13 @@ async function resimlerCevabi(db: Db, satirlar: readonly sorgular.ResimSatiri[])
   for (const no of new Set(satirlar.map((r) => r.malzemeNo))) for (const id of await parcaninEskiResimleri(db, no)) eski.add(id);
   const revizyonlar = await gosterilenRevizyonlar(db, satirlar);
   const gruplar = await sorgular.resimGruplari(db, satirlar.map((r) => r.id));
+  const proses = await sorgular.prosesKarakteristikleri(db, satirlar.map((r) => r.id));
   const opNolari = new Map<number, number>();
   for (const no of new Set(satirlar.map((r) => r.malzemeNo))) for (const o of await yururlukteOperasyonlar(db, [no])) opNolari.set(o.operasyonId, o.opNo);
   return satirlar.map(({ gruplarSurum, ...r }) => ({
     ...r, revizyon: revizyonlar.get(r.id) ?? null, eski: eski.has(r.id), balonlar: balonlar.filter((b) => b.resimId === r.id).map((b) => balonCevabi(b, karakteristikler)),
     gruplarSurum,
+    prosesKarakteristikleri: proses.filter((p) => p.resimId === r.id).map(({ resimId: _r, ...p }) => p),
     gruplar: gruplar.filter((g) => g.resimId === r.id).map((g): KmBalonGrubu => ({
       id: g.id, ad: g.ad, balonlar: g.balonlar, operasyonlar: g.operasyonlar.map((operasyonId) => ({ operasyonId, opNo: opNolari.get(operasyonId) ?? null })),
     })),
@@ -288,10 +290,16 @@ export async function kontrolTablosunuYaz(db: Db, kisiId: number, resimId: numbe
   if ((await parcaninEskiResimleri(db, r.malzemeNo)).has(resimId)) throw ret('resimEski');
   const red = tepkiPlaniReddi({ girdiler: g.tepkiler, balonNolari: new Set((await sorgular.resimBalonlari(db, [resimId])).map((b) => b.no)) });
   if (red !== null) throw ret(red, 'tepkiler');
+  if (g.prosesKarakteristikleri !== undefined) {
+    const opNolari = new Set((await yururlukteOperasyonlar(db, [r.malzemeNo])).map((o) => o.opNo));
+    const prosesRed = prosesKarakteristigiReddi(g.prosesKarakteristikleri, opNolari);
+    if (prosesRed !== null) throw ret(prosesRed, 'prosesKarakteristikleri');
+  }
   if (!(await sorgular.kontrolTablosuSurumuArtir(db, resimId, g.surum, g.asama, kisiId))) throw cakisma(STUDYO_ILETILER.surumDegisti);
   // Sürüm artırımı resim satırını kilitledi; plan sürümü artık okunurken değişmez.
   if ((await sorgular.resim(db, resimId))!.surum !== g.planSurum) throw cakisma(STUDYO_ILETILER.surumDegisti);
   await sorgular.tepkileriYaz(db, resimId, g.tepkiler, kisiId);
+  if (g.prosesKarakteristikleri !== undefined) await sorgular.prosesKarakteristikleriniYaz(db, resimId, g.prosesKarakteristikleri, kisiId);
   return resimOku(db, resimId);
 }
 
@@ -496,4 +504,15 @@ export async function numuneKarari(db: Db, kisiId: number, numuneId: number, kar
   if (red !== null) throw ret(red, red === 'redGerekcesiz' ? 'not' : 'karar');
   if (!(await sorgular.numuneKarariYaz(db, { numuneId, karar, not, kisiId }))) throw cakisma(STUDYO_ILETILER.kararVar);
   return numuneOku(db, numuneId);
+}
+
+// 3970 a: parçanın PFMEA zincirleri proses modülündedir; okuyucu kablolamada bağlanır (proses kalite-merkezi'ni ithal ettiği için doğrudan
+// ithal döngü olur). Bağ yoksa kontrol planı bugünkü gibi çalışır ve ekran "PFMEA bağlı değil" der. Okuyucu yetki denetlemez.
+export type PfmeaKaynagiCozucusu = (db: Db, malzemeNo: number) => Promise<KmPfmeaKaynagi | null>;
+let pfmeaCozucu: PfmeaKaynagiCozucusu | null = null;
+export const pfmeaKaynagiCozucusuKaydet = (c: PfmeaKaynagiCozucusu | null): void => { pfmeaCozucu = c; };
+
+export async function parcaPfmeasi(db: Db, malzemeNo: number): Promise<KmPfmeaCevabi> {
+  if (pfmeaCozucu === null) return { pfmea: null, bagli: false };
+  return { pfmea: await pfmeaCozucu(db, malzemeNo), bagli: true };
 }

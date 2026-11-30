@@ -28,9 +28,18 @@ const PARCA = {
   ],
 };
 
-async function sahte(page: Page): Promise<void> {
+// 3970 a: PFMEA bağlı görünüm; Z1 balon 1'e, Z3 proses satırına bağlı, Z4 karşılıksız yüksek AP (eksik satırı).
+const PFMEA = { bagli: true, pfmea: { surum: 2, yayinliRevizyon: 2, zincirler: [
+  { zincirNo: 1, opNo: 10, balonNo: 1, hataTuru: 'ORN- çap büyük', etki: null, siddet: 8, neden: 'ORN- takım aşınması', onleme: 'ORN- takım ömrü sayacı', tespit: 'ORN- ilk parça ölçümü', oncelik: 'yuksek' },
+  { zincirNo: 3, opNo: 20, balonNo: null, hataTuru: 'ORN- sertlik düşük', etki: null, siddet: 7, neden: 'ORN- fırın sıcaklığı sapması', onleme: 'ORN- fırın kaydı', tespit: null, oncelik: 'orta' },
+  { zincirNo: 4, opNo: 20, balonNo: null, hataTuru: 'ORN- çapak', etki: null, siddet: 6, neden: 'ORN- soğutma basıncı düşük', onleme: null, tespit: 'ORN- gözle kontrol', oncelik: 'yuksek' },
+] } };
+const PROSES = [{ opNo: 20, karakteristik: 'ORN- fırın sıcaklığı', spesifikasyon: 'ORN-STD-1', olcum: 'Fırın kaydı', numune: '1', siklik: 'Her parti', tepki: 'ORN- partiyi ayır', zincirNo: 3 }];
+
+async function sahte(page: Page, pfmea: unknown = { pfmea: null, bagli: false }, parca: unknown = PARCA): Promise<void> {
+  await page.route('**/api/kalite-merkezi/studyo/parcalar/900001/pfmea', (r) => r.fulfill({ json: pfmea }));
   await page.route('**/api/kalite-merkezi/parca-kaynaklari*', (r) => r.fulfill({ json: { parcalar: [{ malzemeNo: 900001, kod: 'ORN-PRC-1042', ad: 'Deneme gövde flanşı', aktif: true }] } }));
-  await page.route('**/api/kalite-merkezi/studyo/parcalar/900001', (r) => r.fulfill({ json: PARCA }));
+  await page.route('**/api/kalite-merkezi/studyo/parcalar/900001', (r) => r.fulfill({ json: parca }));
   await page.route('**/api/kalite-merkezi/studyo/resimler/1/dosya*', (r) => r.fulfill({ body: PDF, contentType: 'application/pdf' }));
 }
 
@@ -60,6 +69,52 @@ test.describe('yönetici', () => {
     await page.screenshot({ path: bilgi.outputPath('kontrol-plani-duzenle.png'), fullPage: true });
     await p.getByRole('button', { name: 'Vazgeç' }).click();
     await expect(p.getByRole('button', { name: 'Aşama ve tepki planını düzenle' })).toBeVisible();
+    expect(ag.hatalar).toEqual([]);
+    expect(ag.yazmalar.filter((y) => y.includes('kontrol-tablosu')), 'vazgeçince yazılmaz').toEqual([]);
+  });
+
+  test('3970 a: PFMEA bağlı plan: yöntem ve zincir sütunu, proses satırı, eksik satırı; proses satırı düzenlemesi taşmaz', async ({ page, ag, ac }, bilgi) => {
+    await sahte(page, PFMEA, { ...PARCA, resimler: [{ ...RESIM, prosesKarakteristikleri: PROSES }] });
+    await ac('/kalite-merkezi/resimler?parca=900001');
+    await page.getByRole('button', { name: 'Daha fazla' }).click();
+    await page.getByRole('menuitem', { name: 'Kontrol planı' }).click();
+    const p = page.getByRole('dialog', { name: 'Kontrol planı' });
+    await expect(p.getByText(/PFMEA Rev 2 ile bağlı · 1 eksik/)).toBeVisible();
+    await expect(p.getByText('Önleme: ORN- takım ömrü sayacı · Tespit: ORN- ilk parça ölçümü').first()).toBeVisible();
+    await expect(p.getByText(/^ORN- fırın sıcaklığı/).first()).toBeVisible();
+    await expect(p.getByText('ORN- soğutma basıncı düşük').first()).toBeVisible();
+    await expect(p.getByText(/Proses satırı yok$/).first()).toBeVisible();
+    // Eksik yazısı hücresinden taşmaz (komşu Zincir sütununa binmez).
+    const tasan = await p.locator('.km-st-kp-eksik').evaluateAll((l) => l.filter((e) => {
+      const h = e.closest('td'); return h !== null && e.getBoundingClientRect().right > h.getBoundingClientRect().right + 1;
+    }).length);
+    expect(tasan, 'eksik yazısı hücrede').toBe(0);
+    if (bilgi.project.name === 'g1280') {
+      // PFMEA sütunları Sınıf'ın arkasında, kaydırmadan görünür.
+      const baslik = await p.getByRole('columnheader', { name: 'Zincir' }).boundingBox();
+      const pencere = await p.boundingBox();
+      expect(baslik && pencere ? baslik.x + baslik.width <= pencere.x + pencere.width : false, 'Zincir ilk ekranda').toBe(true);
+    }
+    expect((await tasmaOlc(page)).belge, 'yatay taşma').toBeLessThanOrEqual(0);
+    expect(await kesilenBasliklar(page)).toEqual([]);
+    await page.screenshot({ path: bilgi.outputPath('kontrol-plani-pfmea.png'), fullPage: true });
+    await p.getByRole('button', { name: 'Aşama ve tepki planını düzenle' }).click();
+    await p.getByRole('button', { name: 'Proses satırı ekle' }).click();
+    const satir = p.getByRole('group', { name: 'Proses satırı 2' });
+    await satir.getByLabel('PFMEA zinciri').selectOption('4');
+    await expect(satir.getByLabel('Karakteristik')).toHaveValue('ORN- soğutma basıncı düşük');
+    await expect(satir.getByLabel('Operasyon')).toHaveValue('20');
+    // Seçilen zincir ve ad okunur: alan tam satırdır, seçili metin kesilmez.
+    const kesik = await satir.locator('select, input').evaluateAll((l) => l.filter((e) => (e as HTMLElement).scrollWidth > (e as HTMLElement).clientWidth + 1 && e.tagName === 'INPUT').length);
+    expect(kesik, 'proses alanları kesilmez').toBe(0);
+    const genislik = async (etiket: string) => (await satir.getByLabel(etiket).boundingBox())?.width ?? 0;
+    expect(await genislik('PFMEA zinciri'), 'zincir seçimi tam satır').toBeGreaterThan((await genislik('Numune')) * 1.5);
+    if (bilgi.project.name !== 'g360') {
+      expect(await genislik('Spesifikasyon'), 'spesifikasyon numunenin iki katı').toBeGreaterThan((await genislik('Numune')) * 1.6);
+    }
+    expect((await tasmaOlc(page)).belge, 'yatay taşma (proses düzenleme)').toBeLessThanOrEqual(0);
+    await page.screenshot({ path: bilgi.outputPath('kontrol-plani-proses-duzenle.png'), fullPage: true });
+    await p.getByRole('button', { name: 'Vazgeç' }).click();
     expect(ag.hatalar).toEqual([]);
     expect(ag.yazmalar.filter((y) => y.includes('kontrol-tablosu')), 'vazgeçince yazılmaz').toEqual([]);
   });

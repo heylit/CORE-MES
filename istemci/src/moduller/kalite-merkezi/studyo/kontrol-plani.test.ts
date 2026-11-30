@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import type { KmNumunePlani, KmResim } from '#paylasilan/sozlesme/kalite-merkezi-studyo.ts';
-import { kontrolGovdesi, kontrolPlaniKur, kontrolTaslagiDegisti, kontrolTaslagiKur } from './kontrol-plani.ts';
+import type { KmNumunePlani, KmPfmeaKaynagi, KmPfmeaZinciri, KmResim } from '#paylasilan/sozlesme/kalite-merkezi-studyo.ts';
+import { kontrolGovdesi, kontrolPlaniKur, kontrolTaslagiDegisti, kontrolTaslagiKur, pfmeaPlaniKur, prosesGovdesi, prosesTaslagi, prosesZincirleri } from './kontrol-plani.ts';
 
 // Uydurma deneme verisi: üç balon; grup A (1, 3) Op 10'a bağlı; Op 10 numune planı ilk parça kalite (hepsi) ve her 50 operatör (kritik).
 const balon = (no: number, o: Partial<KmResim['balonlar'][number]> = {}) => ({
@@ -44,10 +44,82 @@ describe('Kontrol planı satırları (3848-3)', () => {
   it('gövde aşama ve yalnız dolu tepkileri taşır; metin kırpılır; değişmeyen taslak kaydettirmez', () => {
     const r = resim();
     const t = kontrolTaslagiKur(r);
-    expect(t).toEqual({ asama: 'on_seri', tepkiler: { 1: 'ORN- durdur', 2: '', 3: '' } });
+    expect(t).toEqual({ asama: 'on_seri', tepkiler: { 1: 'ORN- durdur', 2: '', 3: '' }, proses: [] });
     expect(kontrolTaslagiDegisti(r, t)).toBe(false);
-    const yeni = { asama: 'seri' as const, tepkiler: { ...t.tepkiler, 1: '', 3: '  ORN- ayır  ' } };
+    const yeni = { ...t, asama: 'seri' as const, tepkiler: { ...t.tepkiler, 1: '', 3: '  ORN- ayır  ' } };
     expect(kontrolTaslagiDegisti(r, yeni)).toBe(true);
     expect(kontrolGovdesi(r, yeni)).toEqual({ surum: 2, planSurum: 4, asama: 'seri', tepkiler: [{ no: 3, tepki: 'ORN- ayır' }] });
+  });
+});
+
+// 3970 a: uydurma PFMEA. Z1 balon 1 (orta, balonu CC), Z2 balon 3 (yüksek), Z3 balonu olmayan yüksek (proses satırı var), Z4 balonu
+// olmayan yüksek (karşılıksız), Z5 balon 9 yüksek (resimde yok), Z6 düşük ve karşılıksız (eksik sayılmaz).
+const zincir = (zincirNo: number, o: Partial<KmPfmeaZinciri> = {}): KmPfmeaZinciri => ({
+  zincirNo, opNo: 10, balonNo: null, hataTuru: `ORN- hata ${String(zincirNo)}`, etki: null, siddet: null, neden: `ORN- neden ${String(zincirNo)}`,
+  onleme: null, tespit: null, oncelik: 'yuksek', ...o,
+});
+const pfmea: KmPfmeaKaynagi = {
+  surum: 3, yayinliRevizyon: 2,
+  zincirler: [
+    zincir(1, { balonNo: 1, oncelik: 'orta', onleme: 'ORN- takım ömrü sayacı', tespit: 'ORN- ilk parça' }),
+    zincir(2, { balonNo: 3, tespit: 'ORN- %100 mastar' }),
+    zincir(3, { onleme: 'ORN- fırın kaydı' }), zincir(4), zincir(5, { balonNo: 9 }), zincir(6, { oncelik: 'dusuk' }),
+  ],
+};
+const proses = [
+  { opNo: 10, karakteristik: 'ORN- fırın sıcaklığı', spesifikasyon: null, olcum: null, numune: '1', siklik: null, tepki: null, zincirNo: 3 },
+  { opNo: 20, karakteristik: 'ORN- basınç', spesifikasyon: null, olcum: null, numune: null, siklik: null, tepki: null, zincirNo: 77 },
+];
+
+describe('Kontrol planı PFMEA bağı (3970 a)', () => {
+  it('PFMEA yoksa satırlar bugünkü gibidir; bağ ve eksik yoktur', () => {
+    const satirlar = kontrolPlaniKur(resim(), rota, planlar);
+    const plan = pfmeaPlaniKur(satirlar, [], null);
+    expect(plan.map((s) => [s.cesit, s.urun?.no, s.pfmeaYontemi, s.eksik])).toEqual([['urun', 1, null, null], ['urun', 2, null, null], ['urun', 3, null, null]]);
+  });
+
+  it('ürün satırı balon numarasıyla zincire bağlanır; yöntem önleme ve tespitten; riskli ve tepkisiz satır eksik', () => {
+    const plan = pfmeaPlaniKur(kontrolPlaniKur(resim(), rota, planlar), [], pfmea);
+    const [b1, b2, b3] = plan;
+    expect([b1?.zincirler, b1?.oncelik, b1?.pfmeaYontemi, b1?.eksik]).toEqual([[1], 'orta', 'Önleme: ORN- takım ömrü sayacı · Tespit: ORN- ilk parça', null]);
+    expect([b2?.zincirler, b2?.pfmeaYontemi, b2?.eksik]).toEqual([[], null, null]);
+    expect([b3?.zincirler, b3?.oncelik, b3?.pfmeaYontemi, b3?.eksik]).toEqual([[2], 'yuksek', 'Tespit: ORN- %100 mastar', 'Tepki planı yok']);
+    // Balon 1 CC ve tepkisi var: eksik değil. Tepkisi kalkınca orta AP'li olsa da CC olduğu için eksik olur.
+    const tepkisiz = resim({ balonlar: resim().balonlar.map((b) => ({ ...b, tepkiPlani: null })) });
+    expect(pfmeaPlaniKur(kontrolPlaniKur(tepkisiz, rota, planlar), [], pfmea)[0]?.eksik).toBe('Tepki planı yok');
+  });
+
+  it('proses satırı zincir numarasıyla bağlanır; riskli zincirde numune ve tepki istenir; PFMEA\'da olmayan zincir işaretlenir', () => {
+    const plan = pfmeaPlaniKur(kontrolPlaniKur(resim(), rota, planlar), proses, pfmea);
+    const pr = plan.filter((s) => s.cesit === 'proses');
+    expect(pr.map((s) => [s.proses?.karakteristik, s.zincirler, s.pfmeaYontemi, s.pfmeadaYok, s.eksik])).toEqual([
+      ['ORN- fırın sıcaklığı', [3], 'Önleme: ORN- fırın kaydı', false, 'Tepki planı yok'],
+      ['ORN- basınç', [77], null, true, null],
+    ]);
+    const tam = pfmeaPlaniKur([], [{ ...proses[0]!, numune: null }], pfmea).find((s) => s.cesit === 'proses');
+    expect(tam?.eksik).toBe('Numune ve tepki yazılmadı');
+    expect(pfmeaPlaniKur([], [{ ...proses[0]!, tepki: 'ORN- durdur' }], pfmea).find((s) => s.cesit === 'proses')?.eksik).toBeNull();
+    // PFMEA okunmadıysa (bağ yok) zincir "yok" sayılmaz.
+    expect(pfmeaPlaniKur([], proses, null).map((s) => s.pfmeadaYok)).toEqual([false, false]);
+  });
+
+  it('karşılıksız yüksek AP zinciri eksik satırı olur; düşük AP olmaz; proses satırına yalnız balonsuz zincir bağlanır', () => {
+    const plan = pfmeaPlaniKur(kontrolPlaniKur(resim(), rota, planlar), proses, pfmea);
+    expect(plan.filter((s) => s.cesit === 'eksik').map((s) => [s.zincir?.zincirNo, s.eksik])).toEqual([[4, 'Proses satırı yok'], [5, 'Balon 9 resimde yok']]);
+    expect(plan.filter((s) => s.eksik !== null)).toHaveLength(4);
+    expect(prosesZincirleri(pfmea).map((z) => z.zincirNo)).toEqual([3, 4, 6]);
+  });
+
+  it('proses taslağı kırpılır; boş metin null; adı boş satır gitmez; gövde yalnız alan bilinen resimde ya da satır varsa taşır', () => {
+    const t = [prosesTaslagi({ opNo: 10, karakteristik: '  ORN- tork ', numune: ' ', zincirNo: 3 }, 1), prosesTaslagi({ opNo: 20 }, 2)];
+    expect(prosesGovdesi(t)).toEqual([{ opNo: 10, karakteristik: 'ORN- tork', spesifikasyon: null, olcum: null, numune: null, siklik: null, tepki: null, zincirNo: 3 }]);
+    const eski = resim();
+    expect(kontrolGovdesi(eski, kontrolTaslagiKur(eski))).not.toHaveProperty('prosesKarakteristikleri');
+    const yeni = resim({ prosesKarakteristikleri: proses });
+    const taslak = kontrolTaslagiKur(yeni);
+    expect(kontrolGovdesi(yeni, taslak).prosesKarakteristikleri).toEqual(proses);
+    expect(kontrolTaslagiDegisti(yeni, taslak)).toBe(false);
+    expect(kontrolGovdesi(yeni, { ...taslak, proses: [] }).prosesKarakteristikleri).toEqual([]);
+    expect(kontrolTaslagiDegisti(yeni, { ...taslak, proses: [] })).toBe(true);
   });
 });
