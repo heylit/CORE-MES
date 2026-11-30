@@ -484,9 +484,12 @@ const backend: Backend = {
     }), kimlik);
     return { id: String(c.firma.id), ad: c.firma.ad };
   },
+  // Katalog hizmet kartını da taşır: fason ve hizmet talebinin kalemi ancak kataloğa bağlı hizmet kartıyla siparişe gider. Uç
+  // tür başına süzer (talep formu için); burada iki tür birlikte aranır.
   async malzemeAra(metin) {
-    const c = await uc.get('/satin-alma-malzeme-secenekleri', { sorgu: { ara: metin }, ...sure });
-    return c.malzemeler;
+    const [malzeme, hizmet] = await Promise.all((['malzeme', 'hizmet'] as const).map((tur) => uc.get('/satin-alma-malzeme-secenekleri', { sorgu: { ara: metin, tur }, ...sure })));
+    const gorulen = new Set<number>();
+    return [...malzeme!.malzemeler, ...hizmet!.malzemeler].filter((m) => !gorulen.has(m.no) && gorulen.add(m.no));
   },
   async siparisVer(id, govde) {
     const sun = talepSunucu.get(id);

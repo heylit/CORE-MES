@@ -12,7 +12,7 @@ import {
   type Page, type ViewState,
 } from "./store.ts";
 import {
-  awardOrders, awardTotals, birimReddi, siparisEtiketi, kataloglaEslesenleriBagla, evaluate, matIndex, orderDue, planCost, matOf, matStats, nextNo, payText, perfDesc, perfScore, priceHistory, puanDegeri, supRating, quoteCalc,
+  awardOrders, awardTotals, birimReddi, birimUyusmaz, siparisEtiketi, kataloglaEslesenleriBagla, evaluate, matIndex, orderDue, planCost, matOf, matStats, nextNo, payText, perfDesc, perfScore, priceHistory, puanDegeri, supRating, quoteCalc,
   supName, supplierStats, terminGunu, terminTabani, terminTarihi, vsLast, fiyatUyarisi, EMPTY_STATS, fixedRates, pasifEki, birimUyarisi, miktarIn, miktarSayisi, yapistirilanKalemler, kaydedilecekKur, kurIstenir, otomatikKur, KUR_ILETISI, kurKilitli, liveRate,
 } from "./calc.ts";
 import {
@@ -632,14 +632,14 @@ function kartSonuclari(liste: MalzemeSecenegi[], bilgi = ""): void {
     ? liste.map(k => k.katalogId
       ? `<button class="btn ghost sm" disabled>${esc(k.kod)} ${esc(k.ad)} <small>— zaten katalogda</small></button>`
       : `<button class="btn ghost sm" role="option" data-act="pick-kart" data-no="${k.no}" aria-selected="${draftM.malzemeNo === k.no}">${esc(k.kod)} ${esc(k.ad)}${k.birim ? ` <small>${esc(k.birim)}</small>` : ""}</button>`).join("")
-    : `<p class="mk-hint">Bu adla malzeme kartı yok. Yeni kart ${KART_SAYFASI} sayfasında açılır.</p>`;
+    : `<p class="mk-hint">Bu adla malzeme ya da hizmet kartı yok. Yeni kart ${KART_SAYFASI} sayfasında açılır.</p>`;
 }
 function kartAra(metin: string): void {
   clearTimeout(kartAramaT);
   const m = metin.trim();
   if (m.length < 2) { kartSonuclari([], ""); return; }
   kartAramaT = setTimeout(() => {
-    backend.malzemeAra(m).then(l => { if ($("#m-kart-ara")?.value.trim() === m) kartSonuclari(l); }).catch(() => kartSonuclari([], "Malzeme kartları okunamadı."));
+    backend.malzemeAra(m).then(l => { if ($("#m-kart-ara")?.value.trim() === m) kartSonuclari(l); }).catch(() => kartSonuclari([], "Kartlar okunamadı."));
   }, 250);
 }
 // SA2: katalog kalemi bir malzeme kartına bağlanır; kod, ad, kategori ve birim karttan gelir ve burada değişmez.
@@ -651,8 +651,8 @@ function materialModal(m: Material | null | undefined): void {
       <label class="f span2"><span>Ad <small>— malzeme kartında düzenlenir</small></span><input type="text" id="m-name" value="${esc(draftM.name)}" disabled></label>
       <label class="f span2"><span>Kategori</span><input type="text" id="m-cat" value="${esc(draftM.category || "")}" disabled></label>
       <label class="f"><span>Birim</span><input type="text" id="m-unit" value="${esc(draftM.unit || "")}" disabled></label>`
-    : `<label class="f spanall"><span>Malzeme kartı <small>— kod ya da adla arayın; yeni kart ${KART_SAYFASI} sayfasında açılır</small></span><input type="search" id="m-kart-ara" autocomplete="off" placeholder="En az 2 harf"></label>
-      <div class="spanall" id="m-kart-sonuc" role="listbox" aria-label="Bulunan malzeme kartları"></div>`;
+    : `<label class="f spanall"><span>Malzeme ya da hizmet kartı <small>— kod ya da adla arayın; yeni kart ${KART_SAYFASI} sayfasında açılır</small></span><input type="search" id="m-kart-ara" autocomplete="off" placeholder="En az 2 harf"></label>
+      <div class="spanall" id="m-kart-sonuc" role="listbox" aria-label="Bulunan malzeme ve hizmet kartları"></div>`;
   openModal(`<div class="mh"><h2>${m ? "Katalog kalemini düzenle" : "Kataloğa ekle"}</h2></div><div class="mb">
     <div class="grid g3">
       ${kartAlani}
@@ -662,6 +662,8 @@ function materialModal(m: Material | null | undefined): void {
     <label class="f"><span>Not</span><textarea id="m-notes" placeholder="Onaylı markalar, kalite şartı, stok seviyesi">${esc(draftM.notes || "")}</textarea></label>
   </div><div class="mf"><button class="btn primary" data-act="save-material">Kaydet</button><button class="btn ghost" data-act="close">Vazgeç</button>${m ? '<span class="spacer"></span><button class="btn ghost danger" data-act="del-material">Sil</button>' : ""}</div>`, true);
 }
+// 3984: kalem kartın biriminde yazılmadıysa sunucu bağlamayı reddeder (sipariş kart biriminde verilir); seçenek baştan kapalıdır,
+// yoksa ekran "bağlandı" der, kayıt sonra reddedilirdi.
 function linkItemsModal(): void {
   const groups: Record<string, { name: string; unit: string; n: number }> = {};
   unlinkedItems().forEach(({ it }) => { const k = norm(it.name); (groups[k] = groups[k] || { name: it.name, unit: it.unit, n: 0 }).n++; });
@@ -669,7 +671,7 @@ function linkItemsModal(): void {
   openModal(`<div class="mh"><h2>Talep kalemlerini kataloğa bağla</h2></div><div class="mb">
     <p class="small muted">Aynı malzeme farklı yazılmışsa katalogdaki kayda bağlayın; böylece fiyat geçmişi tek yerde toplanır. Katalogda olmayan kalem için önce kart ${KART_SAYFASI} sayfasında açılır, sonra "Kataloğa ekle" ile buraya gelir.</p>
     <div class="tw"><table class="itbl rt"><thead><tr><th>Talepteki ad</th><th class="r">Geçtiği yer</th><th>Bağla</th></tr></thead><tbody>
-    ${Object.entries(groups).map(([k, g]) => `<tr><td><b>${esc(g.name)}</b></td><td class="r num">${g.n}</td><td><select data-link="${esc(k)}"><option value="">Şimdilik bağlama</option>${mats.map(m => `<option value="${m.id}">${esc(m.code)} ${esc(m.name)}</option>`).join("")}</select></td></tr>`).join("")}
+    ${Object.entries(groups).map(([k, g]) => `<tr><td><b>${esc(g.name)}</b></td><td class="r num">${g.n}</td><td class="sa-bagla"><select data-link="${esc(k)}"><option value="">Şimdilik bağlama</option>${mats.map(m => birimUyusmaz(g.unit, m.unit) ? `<option value="${m.id}" disabled>${esc(m.code)} ${esc(m.name)} (birim ${esc(m.unit)}, kalem ${esc(g.unit)})</option>` : `<option value="${m.id}">${esc(m.code)} ${esc(m.name)}</option>`).join("")}</select>${mats.length > 0 && mats.every(m => birimUyusmaz(g.unit, m.unit)) ? `<span class="hint">Bu birimde kart yok: talebi iptal edip kalemi "Karttan seç" ile yeniden açın.</span>` : ""}</td></tr>`).join("")}
     </tbody></table></div></div><div class="mf"><button class="btn primary" data-act="apply-link">Bağla</button><button class="btn ghost" data-act="close">Vazgeç</button></div>`);
 }
 

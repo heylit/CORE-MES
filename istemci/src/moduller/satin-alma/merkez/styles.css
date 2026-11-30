@@ -1066,3 +1066,8 @@
   .sa-kok table.sp-onizleme td.lead { grid-column: 1 / -1; font-weight: 600; }
   .sa-kok table.sp-onizleme td.lead::before { display: none; }
 }
+
+/* dar ve büyütülmüş ekranda kart sonucunun birimi kesilmesin; bağla seçimi kart satırında tam genişlikte okunsun */
+.sa-kok #m-kart-sonuc .btn{ white-space:normal; max-inline-size:100%; text-align:start; }
+.sa-kok table.rt td.sa-bagla{ grid-column:1 / -1; }
+.sa-kok table.rt td.sa-bagla select{ inline-size:100%; }

@@ -17,7 +17,8 @@ import { CURRENCIES as CURS } from "./tipler.ts";
 /* ================= malzemeler ================= */
 export function unlinkedItems(): { r: PurchaseRequest; it: RequestItem }[] {
   const out: { r: PurchaseRequest; it: RequestItem }[] = [];
-  Object.values(S.requests).forEach(r => (r.items || []).forEach(it => { if (!matOf(it) && it.name) out.push({ r, it }); }));
+  // İptal talebin kalemi bağlanmaz: kayıt reddedilir, liste boşuna uzar (3984).
+  Object.values(S.requests).filter(r => r.status !== "cancelled").forEach(r => (r.items || []).forEach(it => { if (!matOf(it) && it.name) out.push({ r, it }); }));
   return out;
 }
 export function viewMaterials(): string {

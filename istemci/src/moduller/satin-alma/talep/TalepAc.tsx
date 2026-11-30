@@ -292,7 +292,9 @@ function KalemSatiri({ tur, sira, k, emirSecenekleri, emirDegisir, degistir, kal
           ) : k.serbest ? (
             <span className="sa-talep-serbest">
               <input className="tc-alan-kutu" aria-label="Kalem adı" value={k.ad} maxLength={160} required placeholder="Kalem adı" onChange={(e) => degistir({ ad: e.target.value })} />
-              <span className="sa-talep-not"><Rozet ton="uyari">kart bekliyor</Rozet> <button type="button" className="sa-talep-bag" onClick={() => degistir({ serbest: false })}>Karttan seç</button></span>
+              <span className="sa-talep-not"><Rozet ton="uyari">kart bekliyor</Rozet> <button type="button" className="sa-talep-bag" onClick={() => degistir({ serbest: false })}>Karttan seç</button>
+                {/* 3984: kartsız fason kalemi teklif ve onaydan sonra siparişte reddedilir; kart birimi adetten farklı olabilir, sonradan bağlanamaz. */}
+                {k.isEmriId !== null && <> · Siparişe gitmesi için hizmet kartını şimdi seçin; miktar kartın biriminde yazılır.</>}</span>
             </span>
           ) : (
             <KartArama tur={tur} tabloda={`Kalem ${String(sira)}`} sec={(kart) => degistir({ kart })} serbesteGec={() => degistir({ serbest: true })} />

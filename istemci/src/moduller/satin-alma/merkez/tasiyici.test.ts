@@ -165,6 +165,21 @@ describe('TMI taşıyıcısı', () => {
     }
   });
 
+  it('3984: kataloğa ekle araması malzeme ve hizmet kartlarını birlikte getirir; iki listede geçen kart bir kez gelir', async () => {
+    const kart = (no: number, kod: string) => ({ no, kod, ad: `Deneme ${kod}`, birim: 'adet', kategori: null, katalogId: null, stokBirimi: null, birimKg: null, hammadde: false, ayrinti: [] });
+    const json = (d: number, g: unknown) => new Response(JSON.stringify(g), { status: d, headers: { 'content-type': 'application/json' } });
+    const fetchSahte = vi.fn(async (adres: string) => json(200, {
+      malzemeler: new URL(adres, 'http://x').searchParams.get('tur') === 'hizmet' ? [kart(9, 'HZ-ORN-00001'), kart(1, 'HM-ORN-00001')] : [kart(1, 'HM-ORN-00001')],
+    }));
+    vi.stubGlobal('fetch', fetchSahte);
+    try {
+      const l = await backend.malzemeAra('ORN');
+      expect(l.map((m) => m.kod)).toEqual(['HM-ORN-00001', 'HZ-ORN-00001']);
+      const turler = fetchSahte.mock.calls.map((c) => new URL(String(c[0]), 'http://x').searchParams.get('tur')).sort();
+      expect(turler).toEqual(['hizmet', 'malzeme']);
+    } finally { vi.unstubAllGlobals(); }
+  });
+
   it('S-03: düz http bağlamında (randomUUID yok) ekran kimliği yine üretilir, v4 biçiminde', () => {
     vi.stubGlobal('crypto', { getRandomValues: (b: Uint8Array) => b.fill(7) });
     try {

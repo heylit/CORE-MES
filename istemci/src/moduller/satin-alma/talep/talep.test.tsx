@@ -468,6 +468,7 @@ describe('Planlama menüsünde Taleplerim sayfası (12.10.2026)', () => {
     expect((screen.getByRole('button', { name: 'Malzeme' }) as HTMLButtonElement).disabled).toBe(true);
     expect(screen.getByText('Deneme flanş')).toBeTruthy();
     expect((screen.getByLabelText(/Kalem adı/) as HTMLInputElement).value).toBe('Deneme ısıl işlem');
+    expect(screen.getByText(/Siparişe gitmesi için hizmet kartını şimdi seçin/), '3984: kartsız fason kalemi uyarısı').toBeTruthy();
     expect((screen.getByLabelText('İstenen tarih') as HTMLInputElement).value).toBe('2026-11-03');
     await waitFor(() => expect((screen.getByLabelText(/Üretim emri/) as HTMLSelectElement).value).toBe('31'));
     fireEvent.click(screen.getByRole('button', { name: 'Talebi gönder' }));

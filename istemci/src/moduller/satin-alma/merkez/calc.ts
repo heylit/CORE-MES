@@ -175,9 +175,13 @@ export function matIndex(): Record<string, string> {
     return o;
   });
 }
-export function matOf(it: Pick<RequestItem, "materialId" | "name">): string | null {
+/** Kalem ve kart birimi ikisi de yazılı ve farklıysa uyuşmaz; sunucu bu bağı birimden reddeder (3984). */
+export const birimUyusmaz = (kalem: string | null | undefined, kart: string | null | undefined): boolean => !!kalem && !!kart && norm(kalem) !== norm(kart);
+// Adla eşleşme birimi tutmayan karta bağlanmaz: kalem bağsız kalır, Kataloğa bağla listesinde nedeniyle görünür.
+export function matOf(it: Pick<RequestItem, "materialId" | "name"> & { unit?: string | null }): string | null {
   if (it.materialId && S.materials[it.materialId]) return it.materialId;
-  return matIndex()[norm(it.name)] ?? null;
+  const id = matIndex()[norm(it.name)] ?? null;
+  return id !== null && birimUyusmaz(it.unit, S.materials[id]?.unit) ? null : id;
 }
 // Ekran adı katalogla eşleşen kalemi bağlı gösterir; talep kataloğa sonradan eklenen kalemden önce açıldıysa bağ kayıtta yoktur
 // ve sunucu siparişi "kart bekliyor" diye reddeder. Siparişte eşleşen kalem bağlanır; elle verilmiş bağ değişmez.
