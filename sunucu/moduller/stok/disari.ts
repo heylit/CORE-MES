@@ -369,10 +369,11 @@ export const malzemeFisiLogoCozucusu = (cozucu: malzemeFisi.MalzemeFisiLogoCozuc
 export { fasonGidisYaziciKaydet } from './servis.ts';
 export type { FasonGidisYazici } from './servis.ts';
 
-// Onaylı kapanış (1074 a): 'izlenebilirlik' ve 'stok' maddelerinin çözücüleri (sözleşmedeki KapanisMaddeBilgisi); Üretim Emirleri'ne
+// Onaylı kapanış (1074 a, 3982): 'izlenebilirlik', 'stok' ve 'fason' maddelerinin çözücüleri (sözleşmedeki KapanisMaddeBilgisi); Üretim Emirleri'ne
 // kaydı `sunucu/kablolama.ts` yapar. Tanınmayan emirde null.
 export const kapanisIzlenebilirlikDurumu = (db: Db, uretimEmriId: number): Promise<KapanisMaddeBilgisi | null> => kapanis.izlenebilirlikDurumu(db, uretimEmriId);
 export const kapanisStokDurumu = (db: Db, uretimEmriId: number): Promise<KapanisMaddeBilgisi | null> => kapanis.stokDurumu(db, uretimEmriId);
+export const kapanisFasonDurumu = (db: Db, uretimEmriId: number): Promise<KapanisMaddeBilgisi | null> => kapanis.fasonDurumu(db, uretimEmriId);
 
 // Genel arama (Ctrl K, kart 1234): parti/lot ve depo konumu kaynakları; çekirdek bu adla bulur.
 export { kayitAramaKaynaklari } from './kayit-aramasi.ts';

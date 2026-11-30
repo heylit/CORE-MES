@@ -13,7 +13,7 @@ import { kullaniciYukle, rolAl, rolAta, yoneticiOlustur } from '../kisiler/disar
 import { kimlikCozucu } from '../oturum/disari.ts';
 import { uretimEmriAc } from '../uretim-emirleri/disari.ts';
 import { kapanisIzlenebilirlikDurumu, kapanisStokDurumu } from './disari.ts';
-import { kapanisIzlenebilirligi, kapanisStoguIslendi } from './kurallar.ts';
+import { kapanisFasonu, kapanisIzlenebilirligi, kapanisStoguIslendi } from './kurallar.ts';
 
 // Onaylı kapanışın stok maddeleri (1074 a): izlenebilirlik (refakat kartında lot ve sertifika no) ve stoğa işlendi.
 test('izlenebilirlik kuralı: her kartta lot ve sertifika no dolu tamam; lot bekleyen ya da sertifikasız kart eksik; kartsız emir ihtiyaca göre', () => {
@@ -44,6 +44,14 @@ test('stoğa işlendi kuralı: sağlam adet girdi, istasyonda eksi ve kalan art�
     { durum: 'eksik', ayrinti: '8 / 8 stoğa girdi; istasyonda kalan: IST-1 HM-1 2.5 (depoya taşıyın ya da fire çıkışı yapın)' });
   assert.deepEqual(kapanisStoguIslendi({ adet: 10, saglamAdet: 0, girilen: 0n, istasyonEksileri: [], istasyonArtilari: [{ ...arti, statulu: true }] }),
     { durum: 'eksik', ayrinti: 'Sağlam parça yok; istasyonda kalan: IST-1 HM-1 2.5 (statülü) (statülüyü önce Stok > malzeme ayrıntısında Serbeste çevir ile Serbest\'e çevirin, sonra depoya taşıyın ya da fire çıkışı yapın)' });
+});
+
+test('3982 fason kuralı: firmada ya da karantinada GKK kararı bekleyen parça varsa eksik (kod ve kartın birimiyle), yoksa tamam', () => {
+  const p = (malzeme: string, birim: string | null, firmada: bigint, kararBekliyor: bigint) => ({ malzeme, birim, firmada, kararBekliyor });
+  assert.deepEqual(kapanisFasonu([]), { durum: 'tamam', ayrinti: 'Firmada ve karar bekleyen parça yok' });
+  assert.deepEqual(kapanisFasonu([p('MM-1', 'adet', 3000n, 0n)]), { durum: 'eksik', ayrinti: 'firmada: MM-1 3 adet' });
+  assert.deepEqual(kapanisFasonu([p('MM-1', null, 2000n, 4000n), p('HM-1', 'kg', 0n, 7500n)]),
+    { durum: 'eksik', ayrinti: 'firmada: MM-1 2; karantinada GKK kararı bekleyen: MM-1 4, HM-1 7.5 kg' });
 });
 
 const PAROLA = 'dogru-parola-1';

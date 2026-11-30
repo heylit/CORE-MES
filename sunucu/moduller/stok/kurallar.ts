@@ -1655,6 +1655,19 @@ export function kapanisStoguIslendi(g: {
   ].join('; ') };
 }
 
+// Fason (3982): emrin parçası firmada (yolda ya da fason konumunda) ya da dönüşü karantinada GKK kararı bekliyorsa madde eksiktir.
+// Fason adımı olmayan emirde madde Üretim Emirleri'nde gerekmez olur; çözücü yalnız fasonlu emirde çağrılır. Miktar kartın biriminde
+// (statülü hammadde kg olabilir), binde; malzeme kodu birlikte yazılır.
+export interface FasonParcasi { malzeme: string; birim: string | null; firmada: bigint; kararBekliyor: bigint }
+export function kapanisFasonu(parcalar: readonly FasonParcasi[]): KapanisMaddeBilgisi {
+  const yaz = (l: readonly FasonParcasi[], al: (p: FasonParcasi) => bigint): string =>
+    l.filter((p) => al(p) > 0n).map((p) => `${p.malzeme} ${bindenMetin(al(p))}${p.birim === null ? '' : ` ${p.birim}`}`).join(', ');
+  const firmada = yaz(parcalar, (p) => p.firmada);
+  const bekleyen = yaz(parcalar, (p) => p.kararBekliyor);
+  const eksikler = [...(firmada === '' ? [] : [`firmada: ${firmada}`]), ...(bekleyen === '' ? [] : [`karantinada GKK kararı bekleyen: ${bekleyen}`])];
+  return eksikler.length === 0 ? { durum: 'tamam', ayrinti: 'Firmada ve karar bekleyen parça yok' } : { durum: 'eksik', ayrinti: eksikler.join('; ') };
+}
+
 // Sayım düşünce geri çevrilen parçanın kalitesi (1214 O-1): parça ileri çevrilirken sayımın kalitesini almış olabilir (138 a); geri
 // dönen, ileri çevirmenin kaynak kalitesine döner. İleri çevirmeler en yenisi önce gelir; daha önce geri çevrilen kadarı en yenilerden
 // düşülür (geri çevirme en yeniden başlar). Kaydı yetmeyen kısım (eski kayıt) varsayılan kaliteyle döner. Miktarlar binde.
