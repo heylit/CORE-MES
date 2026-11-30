@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { after, before, describe, test } from 'node:test';
 import type { FastifyInstance } from 'fastify';
 import { testVeritabaniKur } from '#cekirdek/test-vt.ts';
@@ -12,6 +12,7 @@ import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
 import { sevkIsiOzeti, siparisinSevkleri } from './disari.ts';
+import { TESLIM_DEPOSUZ } from './kurallar.ts';
 
 // 3429-3 F4: onaylı siparişin emirsiz kalemi ("Stoktan", "Satın al") Tüm işlerde sipariş kalemi adayıdır; bırakılan kalem işe girer,
 // sevki siparişin akışında kaleme sayılır, kapanış eksiğinden düşer. Sipariş onaylı değilse işe girmemiş kalem kaldırılır; işe girmiş
@@ -64,6 +65,16 @@ describe('sevkiyat sipariş kalemi (3429-3 F4, gerçek PostgreSQL)', () => {
   const surum = async (id: number): Promise<number> => (await o().sahip.tek<{ surum: number }>('SELECT surum FROM siparisler_siparis WHERE id = $1', [id]))!.surum;
   const komut = async (id: number, k: 'onayla' | 'onay-geri-al' | 'iptal') =>
     istek<Hata>('POST', `/siparisler/${id}/${k}`, { surum: await surum(id), ...(k === 'onayla' ? {} : { neden: 'Deneme' }) });
+  // Depo çıkışı stoktan düşer (3925 karar a): sayım yüklemesiyle depoya serbest stok konur.
+  const stokKoy = async (malzemeNo: number, miktar: number): Promise<void> => {
+    const kod = (await o().sahip.tek<{ kod: string }>('SELECT stok_kodu AS kod FROM malzeme_katalog_karti WHERE no = $1', [malzemeNo]))!.kod;
+    const konum = `ORN-SVK-${String(malzemeNo)}`;
+    await o().sahip.sorgu("INSERT INTO stok_konum (depo_id, kod, tur) SELECT depo_id, $1, 'depo_zemini' FROM stok_konum WHERE kod = 'KABUL'", [konum]);
+    const satirlar = [{ sira: 2, malzemeKodu: kod, konumKodu: konum, miktar: String(miktar) }];
+    const ozet = createHash('sha256').update(randomUUID()).digest('hex');
+    const r = await istek('POST', '/stok/baslangic-stogu', { dosyaOzeti: ozet, dosyaAdi: 'ORN-sayim.xlsx', satirlar, duzeltmeler: [] });
+    assert.equal(r.durum, 200, JSON.stringify(r.govde));
+  };
   const gun = (ek: number): string => new Date(Date.now() + ek * 86_400_000).toISOString().slice(0, 10);
   const tumIsler = async (): Promise<TumIsSatiri[]> => {
     const r = await istek<{ satirlar: TumIsSatiri[] }>('GET', `/sevkiyat/tum-isler?baslangic=${gun(-1)}&bitis=${gun(10)}`);
@@ -125,6 +136,14 @@ describe('sevkiyat sipariş kalemi (3429-3 F4, gerçek PostgreSQL)', () => {
 
     const isId = await iseCevir(kalemId);
     assert.deepEqual(sevk(await akis(s.id), stoktan), [0, 0], 'havuzdaki iş sevk sayılmaz');
+    // 3925 karar a: emirsiz satış kalemi depodan çıkmadan teslim yazılmaz (stoktan yalnız depo çıkışı düşer).
+    const erken = await istek<Hata>('POST', `/sevkiyat/isler/${isId}/durum`, { durum: 'tamamlandi', tarih: gun(1), not: null });
+    assert.deepEqual([erken.durum, erken.govde.mesaj], [422, TESLIM_DEPOSUZ]);
+    assert.deepEqual(sevk(await akis(s.id), stoktan), [0, 0], 'reddedilen teslim sevk sayılmaz');
+    assert.equal((await istek('POST', `/sevkiyat/isler/${isId}/tetikle`)).durum, 200);
+    await stokKoy(m, 5);
+    const cikis = await istek<Hata>('POST', `/stok/depo-sevk/${kalemId}/cikis`);
+    assert.equal(cikis.durum, 200, JSON.stringify(cikis.govde));
     assert.equal((await istek('POST', `/sevkiyat/isler/${isId}/durum`, { durum: 'tamamlandi', tarih: gun(1), not: null })).durum, 200);
     const sonra = await akis(s.id);
     assert.deepEqual(sevk(sonra, stoktan), [5, 0]);

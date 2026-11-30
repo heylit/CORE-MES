@@ -331,10 +331,11 @@ export async function isTetiginiGeriAl(db: Db, isId: number): Promise<TumIsSatir
   return kalemSatirlari(db, await sorgu.kalemlerGetir(db, kalemler.map((k) => k.id)));
 }
 
-// Tetiksiz teslimin stoğa yazmadığı kalem (3925): hareketi açılmamış fason gidişi (isinFasonHareketleri yalnız hareketi olanı bildirir)
-// ve Tüm işler'den bırakılmış ürün (islerinUrunSatirlari yalnız kendiliğinden açılan eski ürün kalemini bildirir).
+// Tetiksiz teslimin stoğa yazmadığı kalem (3925): hareketi açılmamış fason gidişi (isinFasonHareketleri yalnız hareketi olanı bildirir),
+// Tüm işler'den bırakılmış ürün (islerinUrunSatirlari yalnız kendiliğinden açılan eski ürün kalemini bildirir) ve emirsiz satış
+// kalemi (stoktan yalnız depo çıkışı düşer; 3925 karar a).
 const stogaYazmayanKalem = (k: KalemSatiri): boolean =>
-  (k.kaynak === 'fason' && k.fasonHareketId === null) || (k.kaynak === 'urun' && k.sonYazanYer !== 'otomatik');
+  (k.kaynak === 'fason' && k.fasonHareketId === null) || (k.kaynak === 'urun' && k.sonYazanYer !== 'otomatik') || k.kaynak === 'siparis';
 // Teslim yazılmadan önce işin kalemleri (3925): kurallar.teslimDepoIhlali. Kaldırılmış kalem sayılmaz.
 export async function teslimOncesiIhlal(db: Db, isId: number): Promise<string | null> {
   const kalemler = (await sorgu.isinKalemleri(db, isId)).filter((k) => k.kaldirildi === null);
