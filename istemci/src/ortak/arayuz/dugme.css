@@ -5,6 +5,10 @@
   background: var(--panel2); color: var(--ink);
   font-weight: 700; cursor: pointer; white-space: nowrap;
 }
+/* Dar ekranda sığmayan metin alt satıra iner; tek satırda kalan düğme kartın ve ekranın dışına taşar, %130 yazıda en uzun etiketler bile sığmaz. */
+@media (max-width: 767px) {
+  .tc-dugme { white-space: normal; text-align: center; max-inline-size: 100%; }
+}
 .tc-dugme:active { transform: scale(var(--hareket-kucul)); }
 .tc-dugme:disabled { opacity: .4; cursor: not-allowed; }
 /* Engel nedeni okunsun diye odak alan pasif düğme `disabled` yerine aria-disabled taşır (neden aria-describedby ile bağlanır); görünüşü aynıdır. */
