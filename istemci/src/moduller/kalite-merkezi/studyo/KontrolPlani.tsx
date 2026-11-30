@@ -1,14 +1,15 @@
 import { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { KmKontrolAsamasi, KmNumunePlani, KmResim } from '#paylasilan/sozlesme/kalite-merkezi-studyo.ts';
-import { CokSatir, Dugme, Girdi, Pencere, Rozet, Secim, Tablo, useBildirim, type RozetTonu, type Sutun } from '../../../ortak/arayuz/index.ts';
+import { CokSatir, Dugme, Girdi, OnayPenceresi, Pencere, Rozet, Secim, Tablo, useBildirim, type RozetTonu, type Sutun } from '../../../ortak/arayuz/index.ts';
 import { hataIletisi } from '../../../ortak/veri/api.ts';
 import { operasyonMetni, type RotaOperasyonu } from './gruplar.ts';
 import {
   ASAMALAR, ONCELIK_ADI, asamaAdi, kontrolGovdesi, kontrolPlaniKur, kontrolTaslagiDegisti, kontrolTaslagiKur, pfmeaPlaniKur, prosesTaslagi, prosesZincirleri,
   type KontrolSatiri, type KontrolTaslagi, type PfmeaOnceligi, type PlanSatiri, type ProsesTaslagi,
 } from './kontrol-plani.ts';
-import { useKontrolTablosunuYaz, useParcaPfmeasi } from './veri.ts';
+import { useKontrolPlaniniYayinla, useKontrolTablosunuYaz, useParcaPfmeasi } from './veri.ts';
+import { tarihSaatMetni } from '../../../ortak/veri/zaman-metni.ts';
 
 // Kontrol planı (3848-3, APQP alt aracı): balon, grup ataması, matris ve numune planından AIAG biçimli tablo. Burada yazılan yalnız
 // aşama (prototip, ön seri, seri) ve balon başına tepki planıdır; kalite onayı olan yazar. Yazdır yalnız tabloyu basar.
@@ -47,6 +48,7 @@ export function KontrolPlani({ acik, kapat, resim, rota, planlar, duzenler }: {
 }) {
   const { bildir } = useBildirim();
   const yaz = useKontrolTablosunuYaz();
+  const yayinla = useKontrolPlaniniYayinla();
   const satirlar = useMemo(() => kontrolPlaniKur(resim, rota, planlar), [resim, rota, planlar]);
   const pfmeaSorgusu = useParcaPfmeasi(resim.malzemeNo);
   const pfmea = pfmeaSorgusu.data?.pfmea ?? null;
@@ -152,11 +154,26 @@ export function KontrolPlani({ acik, kapat, resim, rota, planlar, duzenler }: {
   };
   const prosesKaldir = (anahtar: number) => { taslakYaz((t) => (t === null ? t : { ...t, proses: t.proses.filter((p) => p.anahtar !== anahtar) })); };
   const degisen = taslak !== null && kontrolTaslagiDegisti(resim, taslak);
+  // 3998-4: yayın donmuş revizyondur; değişmemiş plan yeniden yayınlanmaz.
+  const yayin = resim.kontrolPlaniYayini ?? null;
+  const yayinlanabilir = duzenlenebilir && resim.balonlar.length > 0 && yayin?.guncel !== true;
+  const yayinDurumu = yayin === null ? 'Kontrol planı yayınlanmadı.'
+    : `Yayında: Rev ${String(yayin.revizyon)} (${tarihSaatMetni(yayin.yayin)}).`;
+  // Yayın geri alınmaz (defter yalnız eklenir); yanlış dokunuş yeni revizyon açmasın diye onay sorulur.
+  const [yayinOnayi, yayinOnayiYaz] = useState(false);
+  const yayinYap = () => {
+    yayinla.mutate({ resim, govde: { kontrolTablosuSurum: resim.kontrolTablosuSurum ?? 1, planSurum: resim.surum } }, {
+      onSettled: () => { yayinOnayiYaz(false); },
+      onSuccess: ({ resim: r }) => { bildir('tamam', `Kontrol planı Rev ${String(r.kontrolPlaniYayini?.revizyon ?? '')} yayınlandı.`); },
+      onError: (h) => { bildir('hata', hataIletisi(h, 'Kontrol planı yayınlanamadı.')); },
+    });
+  };
   const alt = taslak !== null
     ? <><Dugme tur="ikincil" simge="x" disabled={yaz.isPending} onClick={() => { taslakYaz(null); }}>Vazgeç</Dugme>
       <Dugme simge="check" disabled={!degisen || yaz.isPending} onClick={kaydet}>Kaydet</Dugme></>
     : <><Dugme tur="ikincil" simge="printer" onClick={yazdir}>Yazdır</Dugme>
-      {duzenlenebilir ? <Dugme simge="edit" onClick={() => { taslakYaz(kontrolTaslagiKur(resim)); }}>Aşama ve tepki planını düzenle</Dugme> : null}</>;
+      {duzenlenebilir ? <Dugme simge="edit" disabled={yayinla.isPending} onClick={() => { taslakYaz(kontrolTaslagiKur(resim)); }}>Aşama ve tepki planını düzenle</Dugme> : null}
+      {yayinlanabilir ? <Dugme tur="birincil" simge="lock" disabled={yayinla.isPending} onClick={() => { yayinOnayiYaz(true); }}>Yayınla</Dugme> : null}</>;
   const pfmeaDurumu = pfmeaSorgusu.isPending ? 'PFMEA okunuyor.'
     : pfmeaSorgusu.isError ? 'PFMEA okunamadı; plan PFMEA bağı olmadan gösteriliyor.'
       : pfmeaSorgusu.data?.bagli !== true ? 'PFMEA bağlı değil.'
@@ -173,6 +190,7 @@ export function KontrolPlani({ acik, kapat, resim, rota, planlar, duzenler }: {
           {' '}Ölçü, alet ve sıklık balondan; kontrol eden op grup atamasından; numune op’un numune planından gelir.
         </p>
         <p className="km-st-soluk" role="status">{pfmeaDurumu}</p>
+        <p className="km-st-soluk">{yayinDurumu}{yayin !== null && !yayin.guncel ? <> <Rozet ton="uyari">Yayınlanmamış değişiklik</Rozet></> : null}</p>
         {resim.eski ? <p className="km-st-soluk">Eski revizyon salt okunur; güncel revizyonda düzenlenir.</p> : null}
         {taslak !== null ? (
           <>
@@ -212,6 +230,10 @@ export function KontrolPlani({ acik, kapat, resim, rota, planlar, duzenler }: {
             serit={(s) => (s.eksik !== null ? 'uyari' : null)} arac={{ csv: { ad: `kontrol-plani-${String(resim.id)}`, satirlar: plan } }} />
         )}
       </div>
+      <OnayPenceresi acik={yayinOnayi} baslik="Kontrol planı yayınlansın mı?" onayMetni="Yayınla" yukleniyor={yayinla.isPending}
+        onayla={yayinYap} vazgec={() => { yayinOnayiYaz(false); }}>
+        <p>Bugünkü plan yeni bir revizyon olarak yayınlanır. Yayınlanan revizyon değiştirilemez ve silinmez.</p>
+      </OnayPenceresi>
       {createPortal(
         <div className="km-st-kp-baski" aria-hidden="true">
           <h1>Kontrol planı · {baslik} · {asamaAdi(resim.kontrolAsamasi)}</h1>

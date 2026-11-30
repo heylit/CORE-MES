@@ -977,3 +977,49 @@ export async function malzemeKartiIzleri(db: Db, kartlar: readonly MalzemeKartiA
     [...malzemeKartiIzParametreleri(kartlar), MALZEME_KARTI_IZ_YOLU],
   );
 }
+
+// 3998-4: kontrol planı yayın defteri. Revizyon parça başına artar; ekleme parçanın en son revizyonunu okuyup bir artırır (eşzamanlı
+// yayında birincil anahtar ikinciyi reddeder, ikinci kayıt sessizce üstüne yazılmaz).
+export interface KontrolPlaniYayinSatiri {
+  malzemeNo: number; revizyon: number; resimId: number; kontrolTablosuSurum: number; yayinlayanKisiId: number; yayin: string; icerik: unknown;
+}
+const YAYIN_SUTUNLARI = `malzeme_no AS "malzemeNo", revizyon, resim_id AS "resimId", kontrol_tablosu_surum AS "kontrolTablosuSurum",
+  yayinlayan_kisi_id AS "yayinlayanKisiId", ${zamanMetni('yayin')} AS yayin, icerik`;
+
+export function resimlerinSonYayinlari(db: Db, resimIdleri: readonly number[]): Promise<KontrolPlaniYayinSatiri[]> {
+  if (resimIdleri.length === 0) return Promise.resolve([]);
+  return db.sorgu(
+    `SELECT DISTINCT ON (resim_id) ${YAYIN_SUTUNLARI} FROM kalite_merkezi_kontrol_plani_yayin
+      WHERE resim_id = ANY($1::int[]) ORDER BY resim_id, revizyon DESC`,
+    [resimIdleri],
+  );
+}
+
+export function parcaninKontrolPlaniYayinlari(db: Db, malzemeNo: number): Promise<Omit<KontrolPlaniYayinSatiri, 'icerik'>[]> {
+  return db.sorgu(
+    `SELECT malzeme_no AS "malzemeNo", revizyon, resim_id AS "resimId", kontrol_tablosu_surum AS "kontrolTablosuSurum",
+            yayinlayan_kisi_id AS "yayinlayanKisiId", ${zamanMetni('yayin')} AS yayin
+       FROM kalite_merkezi_kontrol_plani_yayin WHERE malzeme_no = $1 ORDER BY revizyon DESC`,
+    [malzemeNo],
+  );
+}
+
+export async function sonrakiYayinRevizyonu(db: Db, malzemeNo: number): Promise<number> {
+  const r = await db.tek<{ n: number }>('SELECT coalesce(max(revizyon), 0)::int + 1 AS n FROM kalite_merkezi_kontrol_plani_yayin WHERE malzeme_no = $1', [malzemeNo]);
+  return r!.n;
+}
+
+export async function kontrolPlaniYayinEkle(
+  db: Db, y: { malzemeNo: number; revizyon: number; resimId: number; kontrolTablosuSurum: number; kisiId: number; icerik: unknown },
+): Promise<void> {
+  await db.sorgu(
+    `INSERT INTO kalite_merkezi_kontrol_plani_yayin (malzeme_no, revizyon, resim_id, kontrol_tablosu_surum, yayinlayan_kisi_id, icerik)
+     VALUES ($1, $2, $3, $4, $5, $6::jsonb)`,
+    [y.malzemeNo, y.revizyon, y.resimId, y.kontrolTablosuSurum, y.kisiId, JSON.stringify(y.icerik)],
+  );
+}
+
+// Yayın resim satırını kilitler: aynı resmin eşzamanlı tablo yazımı yayından sonra sırasını bekler.
+export function resmiKilitle(db: Db, resimId: number): Promise<{ id: number } | null> {
+  return db.tek('SELECT id FROM kalite_merkezi_resim WHERE id = $1 FOR UPDATE', [resimId]);
+}

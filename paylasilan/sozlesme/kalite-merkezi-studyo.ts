@@ -105,6 +105,8 @@ export const kmResim = z.object({
   kontrolTablosuSurum: z.number().int().positive().optional(),
   // 3970 a: sunucu hep gönderir (sıra listedeki sıradır).
   prosesKarakteristikleri: z.array(kmProsesKarakteristigi).optional(),
+  // 3998-4: resmin son kontrol planı yayını (yoksa null); `guncel` bugünkü plan yayındakiyle aynıysa true. Sunucu hep gönderir.
+  kontrolPlaniYayini: z.object({ revizyon: z.number().int().positive(), yayin: zamanSemasi, guncel: z.boolean() }).nullable().optional(),
 });
 
 // Numune kuralı: ne zaman (ilk parça, her n parça, n dakikada bir, vardiya başı, son parça), kim ölçer (kalite, operatör), hangi
@@ -239,6 +241,13 @@ export const kmKontrolTablosuGovdesi = z.object({
   // 3970 a: verilirse resmin bütün proses karakteristiği listesidir; verilmezse satırlar değişmez.
   prosesKarakteristikleri: z.array(kmProsesKarakteristigi).max(500).optional(),
 });
+
+// 3998-4: kontrol planını yayınla; ekranda görülen tablo ve plan sürümüyle (arada değiştiyse 409).
+export const kmKontrolPlaniYayinlaGovdesi = z.object({
+  kontrolTablosuSurum: z.number().int().positive().max(2147483647),
+  planSurum: z.number().int().positive().max(2147483647),
+});
+export type KmKontrolPlaniYayinlaGovdesi = z.output<typeof kmKontrolPlaniYayinlaGovdesi>;
 
 // 3970 a: parçanın PFMEA zincirleri kontrol planına canlı okunur (proses modülünden; yazılmaz). PFMEA yoksa ya da bağ kurulmamışsa null.
 export const KM_PFMEA_ONCELIKLERI = ['yuksek', 'orta', 'dusuk'] as const;

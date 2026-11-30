@@ -4,7 +4,7 @@ import { bulunamadi, cakisma, dogrulama } from '#cekirdek/hata.ts';
 import type { IkiliCevap } from '#cekirdek/uc.ts';
 import { KM_MERKEZ_BICIMLERI, kmNumuneKurali } from '#paylasilan/sozlesme/kalite-merkezi-studyo.ts';
 import type {
-  KmBalon, KmBalonGirdisi, KmBalonGrubu, KmBalonYerKipi, KmGruplarGovdesi, KmKarakteristiklerGovdesi, KmKontrolTablosuGovdesi, KmMerkezBelgesi, KmNumune, KmNumunePlani, KmNumuneIstegi, KmNumuneKarari, KmOlcum, KmOlcumKaynagi, KmOlcumVerisi, KmResim, KmStudyoOzeti, KmStudyoParcaCevabi, KmIlkParcaKaynagiCevabi, KmNumunePlaniGecmisiCevabi, KmPfmeaCevabi, KmPfmeaKaynagi,
+  KmBalon, KmBalonGirdisi, KmBalonGrubu, KmBalonYerKipi, KmGruplarGovdesi, KmKarakteristiklerGovdesi, KmKontrolTablosuGovdesi, KmMerkezBelgesi, KmNumune, KmNumunePlani, KmNumuneIstegi, KmNumuneKarari, KmOlcum, KmOlcumKaynagi, KmOlcumVerisi, KmResim, KmStudyoOzeti, KmStudyoParcaCevabi, KmIlkParcaKaynagiCevabi, KmNumunePlaniGecmisiCevabi, KmPfmeaCevabi, KmPfmeaKaynagi, KmKontrolPlaniYayinlaGovdesi,
 } from '#paylasilan/sozlesme/kalite-merkezi-studyo.ts';
 import {
   alinanRevizyonDosyasi, kaydaBagliBelgeler, kayitlaraBagliYayindakiBelgeler, revizyonKodlari, yayindakiBelgeDosyasi, yayindakiBelgeler,
@@ -15,7 +15,7 @@ import { malzemeOzeti } from '../malzemeler/disari.ts';
 import { yururlukteOperasyonlar } from '../rota/disari.ts';
 import { kapanisSonuclari, uretimEmriOzeti } from '../uretim-emirleri/disari.ts';
 import {
-  STUDYO_ILETILER, balonPlaniReddi, grupPlaniReddi, karakteristikPlaniReddi, tepkiPlaniReddi, kapanmisEmirReddi, eskiRevizyonlar, balonYeriReddi, numuneDurumu, numuneIstegiReddi, numuneKarariReddi, numunePlaniReddi, olcumIstegiReddi, plandanIlkParca, olcumSonucu, prosesKarakteristigiReddi, studyoResimTuru,
+  STUDYO_ILETILER, balonPlaniReddi, grupPlaniReddi, karakteristikPlaniReddi, tepkiPlaniReddi, kapanmisEmirReddi, eskiRevizyonlar, balonYeriReddi, numuneDurumu, numuneIstegiReddi, numuneKarariReddi, numunePlaniReddi, olcumIstegiReddi, plandanIlkParca, olcumSonucu, prosesKarakteristigiReddi, studyoResimTuru, kontrolPlaniIcerigi, icerikMetni,
 } from './kurallar.ts';
 import type { StudyoIletisi } from './kurallar.ts';
 import * as sorgular from './sorgular.ts';
@@ -68,8 +68,14 @@ async function resimlerCevabi(db: Db, satirlar: readonly sorgular.ResimSatiri[])
   const gruplar = await sorgular.resimGruplari(db, satirlar.map((r) => r.id));
   const proses = await sorgular.prosesKarakteristikleri(db, satirlar.map((r) => r.id));
   const opNolari = new Map<number, number>();
-  for (const no of new Set(satirlar.map((r) => r.malzemeNo))) for (const o of await yururlukteOperasyonlar(db, [no])) opNolari.set(o.operasyonId, o.opNo);
-  return satirlar.map(({ gruplarSurum, ...r }) => ({
+  const parcaKaynagi = new Map<number, { planlar: Awaited<ReturnType<typeof parcaNumunePlanlari>>; operasyonlar: Awaited<ReturnType<typeof yururlukteOperasyonlar>> }>();
+  for (const no of new Set(satirlar.map((r) => r.malzemeNo))) {
+    const operasyonlar = await yururlukteOperasyonlar(db, [no]);
+    for (const o of operasyonlar) opNolari.set(o.operasyonId, o.opNo);
+    parcaKaynagi.set(no, { operasyonlar, planlar: await parcaNumunePlanlari(db, no, operasyonlar) });
+  }
+  const yayinlar = new Map((await sorgular.resimlerinSonYayinlari(db, satirlar.map((r) => r.id))).map((y) => [y.resimId, y]));
+  const cevaplar = satirlar.map(({ gruplarSurum, ...r }) => ({
     ...r, revizyon: revizyonlar.get(r.id) ?? null, eski: eski.has(r.id), balonlar: balonlar.filter((b) => b.resimId === r.id).map((b) => balonCevabi(b, karakteristikler)),
     gruplarSurum,
     prosesKarakteristikleri: proses.filter((p) => p.resimId === r.id).map(({ resimId: _r, ...p }) => p),
@@ -77,6 +83,14 @@ async function resimlerCevabi(db: Db, satirlar: readonly sorgular.ResimSatiri[])
       id: g.id, ad: g.ad, balonlar: g.balonlar, operasyonlar: g.operasyonlar.map((operasyonId) => ({ operasyonId, opNo: opNolari.get(operasyonId) ?? null })),
     })),
   }));
+  // 3998-4: son yayın ve bugünkü planın ona eşitliği (yayınlanmamış değişiklik var mı).
+  return cevaplar.map((r): KmResim => {
+    const y = yayinlar.get(r.id);
+    if (y === undefined) return { ...r, kontrolPlaniYayini: null };
+    const k = parcaKaynagi.get(r.malzemeNo)!;
+    const guncel = icerikMetni(kontrolPlaniIcerigi(r, k.planlar, k.operasyonlar)) === icerikMetni(y.icerik);
+    return { ...r, kontrolPlaniYayini: { revizyon: y.revizyon, yayin: y.yayin, guncel } };
+  });
 }
 
 // Malzeme kartına Çizim Merkezi'nde bağlı, yayındaki revizyonu olan PDF ve 3B modeller (alma süzgeciyle aynı).
@@ -90,15 +104,19 @@ async function kartinYayindakiBelgeleri(db: Db, malzemeNo: number) {
 
 const resimAnahtari = (merkezBelgeId: number, ozet: string) => `${String(merkezBelgeId)}:${ozet}`;
 
-export async function studyoParcasi(db: Db, malzemeNo: number): Promise<KmStudyoParcaCevabi> {
-  const resimler = await resimlerCevabi(db, await sorgular.parcaResimleri(db, malzemeNo));
-  // Plan yalnız Kalite Merkezi'nin kuralıyla yazılır; okunamayan plan sessizce boş sayılmaz (hata olarak görünür).
-  // Plan operasyona bağlıdır; gösterilen numara rotanın bugünkü numarasıdır (3250 b), rotada olmayan operasyonda yazıldığı numara.
-  const rotaOperasyonlari = await yururlukteOperasyonlar(db, [malzemeNo]);
+// Plan yalnız Kalite Merkezi'nin kuralıyla yazılır; okunamayan plan sessizce boş sayılmaz (hata olarak görünür).
+// Plan operasyona bağlıdır; gösterilen numara rotanın bugünkü numarasıdır (3250 b), rotada olmayan operasyonda yazıldığı numara.
+async function parcaNumunePlanlari(db: Db, malzemeNo: number, rotaOperasyonlari: readonly { operasyonId: number; opNo: number }[]) {
   const guncel = new Map(rotaOperasyonlari.map((o): [number, number] => [o.operasyonId, o.opNo]));
-  const numunePlanlari = (await sorgular.numunePlanlari(db, malzemeNo))
+  return (await sorgular.numunePlanlari(db, malzemeNo))
     .map((p) => ({ opNo: (p.operasyonId === null ? undefined : guncel.get(p.operasyonId)) ?? p.opNo, kurallar: kurallarSemasi.parse(p.kurallar), surum: p.surum }))
     .sort((a, b) => a.opNo - b.opNo);
+}
+
+export async function studyoParcasi(db: Db, malzemeNo: number): Promise<KmStudyoParcaCevabi> {
+  const resimler = await resimlerCevabi(db, await sorgular.parcaResimleri(db, malzemeNo));
+  const rotaOperasyonlari = await yururlukteOperasyonlar(db, [malzemeNo]);
+  const numunePlanlari = await parcaNumunePlanlari(db, malzemeNo, rotaOperasyonlari);
   const alinan = new Set((await sorgular.parcaResimKaynaklari(db, malzemeNo)).map((r) => resimAnahtari(r.merkezBelgeId, r.ozet)));
   const alinmamis = (await kartinYayindakiBelgeleri(db, malzemeNo)).filter((b) => !alinan.has(resimAnahtari(b.id, b.ozet))).length;
   return { resimler, numunePlanlari, alinmamis, operasyonlar: rotaOperasyonlari.map((o) => ({ operasyonId: o.operasyonId, opNo: o.opNo, ad: o.ad })) };
@@ -515,4 +533,56 @@ export const pfmeaKaynagiCozucusuKaydet = (c: PfmeaKaynagiCozucusu | null): void
 export async function parcaPfmeasi(db: Db, malzemeNo: number): Promise<KmPfmeaCevabi> {
   if (pfmeaCozucu === null) return { pfmea: null, bagli: false };
   return { pfmea: await pfmeaCozucu(db, malzemeNo), bagli: true };
+}
+
+// 3998-4: kontrol planı yayını. Ekranda görülen tablo ve plan sürümü bugünküyse plan içeriği donmuş revizyon olarak deftere yazılır.
+// Değişmemiş plan ikinci kez yayınlanmaz. Değişiklik Yönetimi kapısı kablolamada bağlanır (DY tarafı ECO öğesini tanıyınca); bağ yoksa
+// yayın serbesttir. Kapı ilk yayını (parçanın hiç yayını yokken) serbest bırakır, rota ve çizimle aynı (3908).
+export interface KontrolPlaniKapisiGirdisi { malzemeId: number; resimId: number; revizyon: number; etiket: string; ilk: boolean }
+export type KontrolPlaniKapisi = (db: Db, g: KontrolPlaniKapisiGirdisi) => Promise<boolean>;
+let kontrolPlaniKapisi: KontrolPlaniKapisi | null = null;
+export const kontrolPlaniKapisiKaydet = (k: KontrolPlaniKapisi | null): void => { kontrolPlaniKapisi = k; };
+
+export async function kontrolPlaniniYayinla(db: Db, kisiId: number, resimId: number, g: KmKontrolPlaniYayinlaGovdesi): Promise<KmResim> {
+  if ((await sorgular.resmiKilitle(db, resimId)) === null) throw bulunamadi(STUDYO_ILETILER.resimYok);
+  const r = (await sorgular.resim(db, resimId))!;
+  if (!r.aktif) throw ret('resimPasif');
+  if ((await parcaninEskiResimleri(db, r.malzemeNo)).has(resimId)) throw ret('resimEski');
+  if (r.kontrolTablosuSurum !== g.kontrolTablosuSurum || r.surum !== g.planSurum) throw cakisma(STUDYO_ILETILER.surumDegisti);
+  const [cevap] = await resimlerCevabi(db, [r]);
+  if (cevap!.kontrolPlaniYayini?.guncel === true) throw ret('kontrolPlaniDegismedi');
+  const operasyonlar = await yururlukteOperasyonlar(db, [r.malzemeNo]);
+  const icerik = kontrolPlaniIcerigi(cevap!, await parcaNumunePlanlari(db, r.malzemeNo, operasyonlar), operasyonlar);
+  const revizyon = await sorgular.sonrakiYayinRevizyonu(db, r.malzemeNo);
+  if (kontrolPlaniKapisi !== null) {
+    const gecti = await kontrolPlaniKapisi(db, { malzemeId: r.malzemeNo, resimId, revizyon, etiket: `Kontrol planı Rev ${String(revizyon)}`, ilk: revizyon === 1 });
+    if (!gecti) throw ret('kontrolPlaniKapisi');
+  }
+  await sorgular.kontrolPlaniYayinEkle(db, { malzemeNo: r.malzemeNo, revizyon, resimId, kontrolTablosuSurum: r.kontrolTablosuSurum, kisiId, icerik });
+  return resimOku(db, resimId);
+}
+
+// 3998-4: Değişiklik Yönetimi'nin parça revizyonları ekranı için yayın listesi (yeni önce). Okuyucu yetki denetlemez.
+export interface KontrolPlaniSurumu {
+  revizyon: number; resimId: number; resimAdi: string; cizimRevizyonu: string | null; kontrolTablosuSurum: number; yayinlayanKisiId: number; yayin: string;
+}
+export async function parcaninKontrolPlaniSurumleri(db: Db, malzemeId: number): Promise<{ surumler: KontrolPlaniSurumu[]; yayinlanmamisDegisiklik: boolean }> {
+  const yayinlar = await sorgular.parcaninKontrolPlaniYayinlari(db, malzemeId);
+  const resimler = await resimlerCevabi(db, await sorgular.parcaResimleri(db, malzemeId));
+  // Parçadan kaldırılmış resmin yayını da listede kalır; adı ve revizyonu resim satırından okunur.
+  const adlar = new Map(resimler.map((x): [number, { ad: string; revizyon: string | null }] => [x.id, { ad: x.ad, revizyon: x.revizyon }]));
+  for (const id of new Set(yayinlar.map((y) => y.resimId))) {
+    if (adlar.has(id)) continue;
+    const x = await sorgular.resim(db, id);
+    if (x !== null) adlar.set(id, { ad: x.ad, revizyon: (await gosterilenRevizyonlar(db, [x])).get(id) ?? null });
+  }
+  // Yayınlanmamış değişiklik: güncel (eski olmayan) resimlerden biri balonluysa ve yayını yoksa ya da yayındakinden farklıysa.
+  const yayinlanmamisDegisiklik = resimler.some((x) => x.eski !== true && x.balonlar.length > 0 && x.kontrolPlaniYayini?.guncel !== true);
+  return {
+    surumler: yayinlar.map((y) => ({
+      revizyon: y.revizyon, resimId: y.resimId, resimAdi: adlar.get(y.resimId)?.ad ?? '', cizimRevizyonu: adlar.get(y.resimId)?.revizyon ?? null,
+      kontrolTablosuSurum: y.kontrolTablosuSurum, yayinlayanKisiId: y.yayinlayanKisiId, yayin: y.yayin,
+    })),
+    yayinlanmamisDegisiklik,
+  };
 }

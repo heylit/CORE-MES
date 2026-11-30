@@ -11,7 +11,7 @@ import * as servis from './servis.ts';
 import * as fasonGiris from './fason-giris.ts';
 import {
   kmBalonlarGovdesi, kmGruplarGovdesi, kmKarakteristiklerGovdesi, kmKontrolTablosuGovdesi, kmMerkezBelgeleriCevabi, kmMerkezBelgeSorgusu, kmIlkParcaKaynagiCevabi, kmNumuneCevabi, kmNumunePlaniGecmisiCevabi, kmNumuneIsteGovdesi, kmNumuneKarariGovdesi, kmNumunePlaniCevabi, kmNumunePlaniGovdesi, kmNumunelerCevabi,
-  kmOlcumGovdesi, kmOlcumlerCevabi, kmResimCevabi, kmResimEkleGovdesi, kmStudyoEmirParametresi, kmStudyoNumuneParametresi, kmStudyoOzetleriCevabi, kmStudyoParcaCevabi, kmPfmeaCevabi, kmStudyoEsitlemeCevabi, kmPlanKopyalaGovdesi,
+  kmOlcumGovdesi, kmOlcumlerCevabi, kmResimCevabi, kmResimEkleGovdesi, kmStudyoEmirParametresi, kmStudyoNumuneParametresi, kmStudyoOzetleriCevabi, kmStudyoParcaCevabi, kmPfmeaCevabi, kmKontrolPlaniYayinlaGovdesi, kmStudyoEsitlemeCevabi, kmPlanKopyalaGovdesi,
   kmStudyoParcaParametresi, kmStudyoPlanParametresi, kmStudyoResimParametresi, kmSurumGovdesi, kmBalonCevabi, kmBalonYeriGovdesi, kmStudyoBalonParametresi,
 } from '#paylasilan/sozlesme/kalite-merkezi-studyo.ts';
 import * as studyo from './studyo.ts';
@@ -545,6 +545,17 @@ export const uclar: Uc[] = [
     govde: kmKontrolTablosuGovdesi,
     cevap: kmResimCevabi,
     isle: async ({ db, kullanici, parametre, govde }) => ({ resim: await studyo.kontrolTablosunuYaz(db, kullanici.id, parametre.resimId, govde) }),
+  }),
+  // 3998-4: kontrol planı yayını (donmuş revizyon); tabloyu yazan işlemle aynı yetki.
+  uc({
+    yontem: 'POST',
+    yol: '/kalite-merkezi/studyo/resimler/:resimId/kontrol-plani/yayinla',
+    yetki: 'kalite-merkezi.onayla',
+    tekrarKorumali: true,
+    parametre: kmStudyoResimParametresi,
+    govde: kmKontrolPlaniYayinlaGovdesi,
+    cevap: kmResimCevabi,
+    isle: async ({ db, kullanici, parametre, govde }) => ({ resim: await studyo.kontrolPlaniniYayinla(db, kullanici.id, parametre.resimId, govde) }),
   }),
   // Balonun yeri planı yeniden yazmadan değişir (913 a); planı yazan işlemle aynı yetki.
   uc({
