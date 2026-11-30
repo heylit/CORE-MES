@@ -1,0 +1,91 @@
+import * as akis from '../moduller/akis/disari.ts';
+import { firmaOzeti } from '../moduller/musteri-tedarikci/disari.ts';
+import { acilSiparisOnaylandi, teklifDene } from '../moduller/plan/disari.ts';
+import * as projeler from '../moduller/projeler/disari.ts';
+import { satisSatiriAcikTalepleriKilitle, satisSatiriBagliKalemler } from '../moduller/satin-alma/disari.ts';
+import * as sevkiyat from '../moduller/sevkiyat/disari.ts';
+import { bagliTalepCozucusu, rfqDegistiDinle, rfqKlasorOzeti, bagliEmirCozucusu, kalemEmirCozucusu, kapanisEksigiCozucusu, siparisAyrintisi, siparisDegistiDinle, siparisIptalEdildiDinle, siparisOnayiGeriAlindiDinle, siparisOnaylandiDinle, siparisRevizeEdildiDinle, teklifDenemeCozucusu, rfqToplantiCozucusu } from '../moduller/siparisler/disari.ts';
+import * as stok from '../moduller/stok/disari.ts';
+import { rfqToplantilari as toplantiRfqToplantilari } from '../moduller/toplantilar/disari.ts';
+import * as uretimEmirleri from '../moduller/uretim-emirleri/disari.ts';
+import type { Db } from '#cekirdek/db.ts';
+import type { Bag } from './bag.ts';
+import { bag } from './bag.ts';
+import { type Zincir, musteriMi, firmaBilgisi, siparisBilgisi, siparisOku, esitle } from './ortak.ts';
+
+// Tip denetimi derlemede yakalar; işlevin çalışma anında yokluğu (ihraç adı değişti, modül yarım yüklendi) burada yakalanır.
+// 3429-3 F2: stok ile siparişler birbirini ithal etmez; sipariş kalemleri stoka buradan verilir.
+const siparisStokAyirmasi = siparisAyrintisi && stok.siparisAyirmalariniEsitle && (async (db: Db, olay: { siparisId: number; kullanici: { id: number } }) => {
+  const sp = await siparisAyrintisi(db, olay.siparisId);
+  await stok.siparisAyirmalariniEsitle(db, olay.kullanici.id, {
+    siparisId: sp.id, siparisNo: sp.no, onayli: sp.durum === 'onayli',
+    kalemler: sp.satirlar.map((k) => ({
+      id: k.id, malzemeNo: k.malzemeNo, ad: k.malzemeAdi ?? k.malzemeKodu ?? `Kart ${String(k.malzemeNo)}`, miktar: k.miktar, birim: k.birim, stoktan: k.karsilama === 'stok',
+    })),
+  });
+});
+async function siparisZinciri(db: Db, id: number): Promise<Zincir | null> {
+  const sp = await siparisOku(db, id);
+  const f = sp === null ? null : await firmaOzeti(db, sp.firmaId);
+  return sp === null || f === null ? null : { tur: 'siparis', firma: firmaBilgisi(f), siparis: siparisBilgisi(sp) };
+}
+// 3829 dilim 2b: RFQ belge klasörü müşterinin "Satış RFQ" klasörü altında; RFQ yalnız müşteri firmasına açılır (SIP-RFQ).
+async function rfqZinciri(db: Db, id: number): Promise<Zincir | null> {
+  const r = await rfqKlasorOzeti(db, id);
+  const f = r === null ? null : await firmaOzeti(db, r.firmaId);
+  return r === null || f === null || !musteriMi(f.tur) ? null : { tur: 'rfq', firma: firmaBilgisi(f), rfq: { id: r.id, no: r.no, musteriRfqNo: r.musteriRfqNo, konu: r.konu, iptal: r.iptal } };
+}
+const siparisEsitle = esitle(siparisZinciri);
+const rfqEsitle = esitle(rfqZinciri);
+
+// `siparisler` modülünün kancalarına bağlananlar (olayını dinleyenler, istediği çözücüler). Sıra aynı olayın dinleyici sırasıdır.
+export function siparislerBaglari(): Bag[] {
+  return [
+    bag('sipariş onaylandı -> plan acil sipariş', siparisOnaylandiDinle, acilSiparisOnaylandi),
+    // 3272: onayda proje ve emirler kendiliğinden açılır (acil siparişin emri açıldıktan sonra: o kalem yeniden açılmaz). Onay geri alınınca
+    // dokunulmamış emir kalemden çözülür, iptalde iptal olur (3272-3 a). Rota, satın alma ve stok uretim-emirlerini ithal eder; çözücüyle gelir.
+    bag('sipariş onaylandı -> proje ve emir açılışı', siparisOnaylandiDinle, uretimEmirleri.siparisOnaylandiAc),
+    bag('sipariş onayı geri alındı -> emirler kalemden çözülür', siparisOnayiGeriAlindiDinle, uretimEmirleri.siparisOnayiGeriAlindiCoz),
+    bag('sipariş iptal edildi -> dokunulmamış emirler iptal', siparisIptalEdildiDinle, uretimEmirleri.siparisIptalEdildiIptal),
+    // 3429-3 F2: "Stoktan" kalemin depoya ayırma isteği siparişin her değişikliğinde (açılış, düzenleme, her durum geçişi) eşitlenir: onayda açılır,
+    // onay geri alınınca, iptalde ve kapanışta kapanır. Yeni sürüm (SIP-40) kalem, miktar ve yolu değiştirmez. Eşitleme tekrarlanabilir.
+    bag('sipariş değişti -> stok ayırma isteği', siparisDegistiDinle, siparisStokAyirmasi),
+    // 3244 b, 3254 a: yeniden onaylanan siparişin termini bağlı proje bitişine ve başlamamış emir teslimine kayar; elle değişen bağsızdır.
+    bag('sipariş onaylandı -> proje bitişi', siparisOnaylandiDinle, projeler.projeBitisiniSiparisTermineKaydir),
+    bag('sipariş onaylandı -> emir teslimi', siparisOnaylandiDinle, uretimEmirleri.emirTeslimleriniSiparisTermineKaydir),
+    // 3427-4 a: onaylı siparişin yeni sürümünde termin değişmiş olabilir; proje bitişi ve başlamamış emir teslimi onaydaki gibi kayar.
+    bag('sipariş yeni sürüm -> proje bitişi', siparisRevizeEdildiDinle, projeler.projeBitisiniSiparisTermineKaydir),
+    bag('sipariş yeni sürüm -> emir teslimi', siparisRevizeEdildiDinle, uretimEmirleri.emirTeslimleriniSiparisTermineKaydir),
+    // 3429-3 F3: satın alma talebine bağlı "Satın al" kalemi de emre bağlı kalem gibi kilitlidir (SIP-19).
+    // 3429-3 F4: işe girmiş emirsiz sevk kalemi de aynı kilidi verir.
+    bag('emre, talebe ya da sevk işine bağlı kalemler -> sipariş düzenleme', kalemEmirCozucusu,
+      uretimEmirleri.emreBagliSiparisSatirlari && satisSatiriBagliKalemler && sevkiyat.sevkeBagliSiparisSatirlari && (async (db: Db, satirIdleri: readonly number[]) => new Set([
+        ...await uretimEmirleri.emreBagliSiparisSatirlari(db, satirIdleri), ...await satisSatiriBagliKalemler(db, satirIdleri),
+        ...await sevkiyat.sevkeBagliSiparisSatirlari(db, satirIdleri),
+      ]))),
+    bag('sipariş değişti -> sevkiyat sipariş kalemi', siparisDegistiDinle, sevkiyat.siparisDegistiYansit),
+    bag('talebe bağlı kalemler -> sipariş iptali', bagliTalepCozucusu, satisSatiriAcikTalepleriKilitle),
+    bag('sipariş akışı eksikleri -> sipariş kapatma', kapanisEksigiCozucusu, akis.siparisKapanisEksikleri),
+    bag('teklif denemesi -> siparişler (planlama motoru)', teklifDenemeCozucusu, teklifDene),
+    bag('RFQ toplantıları -> siparişler (4001-7)', rfqToplantiCozucusu, toplantiRfqToplantilari),
+    // 2103-2 b: satıra bağlı emirlere siparişten açılan projelerin emirleri eklenir (iş emri olmayan emir proje okumasında yoktur).
+    bag('bağlı emirler -> sipariş iptali', bagliEmirCozucusu, uretimEmirleri.siparisSatirlarininEmirleri && projeler.siparisinProjeleri && uretimEmirleri.dokunulmamisEmirIdleri && (async (
+      db: Db, g: { siparisId: number; satirIdleri: readonly number[] },
+    ) => {
+      const idler = [...(await uretimEmirleri.siparisSatirlarininEmirleri(db, g.satirIdleri)).values()].flat();
+      const durumlar = await uretimEmirleri.emirDurumlari(db, idler);
+      const nolar = await uretimEmirleri.emirNolari(db, idler);
+      const emirler = new Map(idler.flatMap((id) => { const durum = durumlar.get(id); return durum === undefined ? [] : [[id, { emirNo: nolar.get(id) ?? String(id), durum }] as const]; }));
+      for (const p of await projeler.siparisinProjeleri(db, g.siparisId)) {
+        for (const ie of await uretimEmirleri.projeninIsEmirleri(db, p.id)) {
+          if (!emirler.has(ie.uretimEmriId)) emirler.set(ie.uretimEmriId, { emirNo: ie.emirNo, durum: ie.emirDurumu });
+        }
+      }
+      // 3272-3 a: siparişten açılmış, dokunulmamış emir iptali kilitlemez; sipariş iptalinde o emir de iptal olur.
+      const dokunulmamis = await uretimEmirleri.dokunulmamisEmirIdleri(db, [...emirler.keys()]);
+      return [...emirler].flatMap(([id, e]) => (dokunulmamis.has(id) ? [] : [e]));
+    })),
+    bag('sipariş değişti -> ortak dosyalar sipariş klasörü', siparisDegistiDinle, (db: Db, o: { siparisId: number; kullanici: { id: number } }) => siparisEsitle(db, o.kullanici.id, o.siparisId)),
+    bag('RFQ değişti -> ortak dosyalar RFQ belge klasörü', rfqDegistiDinle, (db: Db, o: { rfqId: number; kullanici: { id: number } }) => rfqEsitle(db, o.kullanici.id, o.rfqId)),
+  ];
+}
