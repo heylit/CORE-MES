@@ -15,7 +15,7 @@ import { rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { ornekMalzemeNo } from '../malzemeler/disari.ts';
 import { yururlukteOperasyonlar } from '../rota/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
-import { STUDYO_ILETILER, icerikMetni, kontrolPlaniIcerigi, prosesKarakteristigiReddi, tepkiPlaniReddi } from './kurallar.ts';
+import { STUDYO_ILETILER, type KontrolPlaniKaynagi, icerikMetni, kontrolPlaniIcerigi, prosesKarakteristigiReddi, tepkiPlaniReddi } from './kurallar.ts';
 import { kontrolPlaniKapisiKaydet, parcaninKontrolPlaniSurumleri, pfmeaKaynagiCozucusuKaydet, resimMerkezdenEkle } from './studyo.ts';
 import type { KontrolPlaniKapisiGirdisi } from './studyo.ts';
 
@@ -74,6 +74,19 @@ describe('Kontrol planı yayın içeriği (saf, 3998-4)', () => {
       kontrolPlaniIcerigi(r, [{ opNo: 10, kurallar: [{ kimlik: 'b' }] }], [{ operasyonId: 1, opNo: 10, ad: 'ORN- torna' }]),
       kontrolPlaniIcerigi({ ...r, prosesKarakteristikleri: [{ opNo: 10 }] }, [{ opNo: 10, kurallar: [{ kimlik: 'a' }] }], [{ operasyonId: 1, opNo: 10, ad: 'ORN- torna' }]),
     ]) assert.notEqual(icerikMetni(degisen), icerikMetni(ic));
+    // Plan tablosunda görünen her balon alanı, grup, resim adı ve revizyonu, rota operasyonunun adı içeriktir.
+    const ic2 = (rr: KontrolPlaniKaynagi, ops = [{ operasyonId: 1, opNo: 10, ad: 'ORN- torna' }]) => icerikMetni(kontrolPlaniIcerigi(rr, [{ opNo: 10, kurallar: [{ kimlik: 'a' }] }], ops));
+    const alanlar: [string, unknown][] = [['nominal', 'Ø9'], ['tolerans', '±0.1'], ['alt', '9.8'], ['alet', 'ORN- mikrometre'], ['siklik', 'ORN- 5 parçada 1'],
+      ['kritik', true], ['yontem', 'cmm'], ['tur', 'cap'], ['sinif', 'CC'], ['olusturanOperasyonId', 1]];
+    for (const [alan, deger] of alanlar) {
+      assert.notEqual(ic2({ ...r, balonlar: [b(2, { [alan]: deger }), b(1, { tepkiPlani: 'ORN- durdur' })] }), icerikMetni(ic), alan);
+    }
+    for (const [ad, rr] of [
+      ['gruplar', { ...r, gruplar: [{ ad: 'ORN- grup', balonlar: [1], operasyonlar: [{ opNo: 10 }] }] }],
+      ['resim adı', { ...r, ad: 'ORN- başka resim' }],
+      ['resim revizyonu', { ...r, revizyon: 'C' }],
+    ] as const) assert.notEqual(ic2(rr), icerikMetni(ic), ad);
+    assert.notEqual(ic2(r, [{ operasyonId: 1, opNo: 10, ad: 'ORN- freze' }]), icerikMetni(ic), 'operasyon adı');
   });
 });
 
@@ -122,16 +135,16 @@ describe('Kontrol planı tablosu (gerçek PostgreSQL, gerçek giriş)', () => {
     await merkez(`/cizimler/${b.id}/revizyonlar/${b.revizyonlar[0]?.id}/yayinla`, { surum: b.surum });
     return b.id;
   }
-  async function resimAc(ad: string): Promise<KmResim> {
-    const id = (await o().vt.tx(async (db) => resimMerkezdenEkle(db, yonId, { malzemeNo: flans, merkezBelgeId: await belgeAc(ad) }))).id;
+  async function resimAc(ad: string, malzemeNo = flans): Promise<KmResim> {
+    const id = (await o().vt.tx(async (db) => resimMerkezdenEkle(db, yonId, { malzemeNo, merkezBelgeId: await belgeAc(ad) }))).id;
     for (const no of [1, 2]) {
       await o().sahip.sorgu('INSERT INTO kalite_merkezi_balon (resim_id, no, nominal, alt, ust, guncelleyen_id) VALUES ($1, $2, $3, $4, $5, $6)',
         [id, no, `Ø${String(no)}0`, '9.9', '10.1', yonId]);
     }
-    return resimOku(id);
+    return resimOku(id, malzemeNo);
   }
-  async function resimOku(id: number): Promise<KmResim> {
-    const r = await oku(kalite, `/kalite-merkezi/studyo/parcalar/${String(flans)}`);
+  async function resimOku(id: number, malzemeNo = flans): Promise<KmResim> {
+    const r = await oku(kalite, `/kalite-merkezi/studyo/parcalar/${String(malzemeNo)}`);
     assert.equal(r.statusCode, 200, r.body);
     return (r.json() as KmStudyoParcaCevabi).resimler.find((x) => x.id === id)!;
   }
@@ -379,5 +392,36 @@ describe('Kontrol planı tablosu (gerçek PostgreSQL, gerçek giriş)', () => {
     }
     assert.equal((await o().vt.tx((db) => parcaninKontrolPlaniSurumleri(db, flans))).yayinlanmamisDegisiklik, false);
     assert.deepEqual(await o().vt.tx((db) => parcaninKontrolPlaniSurumleri(db, 999999999)), { surumler: [], yayinlanmamisDegisiklik: false });
+  });
+
+  test('KM-S57 (3998-4) yayınsız parçada ilk yayın kapıya ilk diye sorulur; eski revizyon ve kaldırılmış resim yayınlanmaz; eski resmin farkı bekleyen değişiklik sayılmaz', async () => {
+    const burc = (await o().vt.tx((db) => ornekMalzemeNo(db, 'burc')))!;
+    const a = await resimAc('Burc resmi', burc);
+    const sorulan: KontrolPlaniKapisiGirdisi[] = [];
+    kontrolPlaniKapisiKaydet(async (_db, g) => { sorulan.push(g); return true; });
+    try {
+      assert.equal((await yaz(kalite, yayinYolu(a.id), { kontrolTablosuSurum: a.kontrolTablosuSurum, planSurum: a.surum })).statusCode, 200);
+    } finally {
+      kontrolPlaniKapisiKaydet(null);
+    }
+    assert.deepEqual(sorulan.map((g) => [g.malzemeId, g.revizyon, g.ilk]), [[burc, 1, true]]);
+    const surumler = () => o().vt.tx((db) => parcaninKontrolPlaniSurumleri(db, burc));
+    await o().sahip.sorgu("UPDATE kalite_merkezi_balon SET nominal = 'Ø99' WHERE resim_id = $1 AND no = 1", [a.id]);
+    assert.equal((await surumler()).yayinlanmamisDegisiklik, true, 'güncel resmin farkı bekler');
+    // Aynı çizimin yeni revizyonu gelince eski resmin farkı beklemez, eski resim yayınlanmaz.
+    const icerik = Buffer.from('%PDF-1.4\n% ORN- burc B\n%%EOF\n'), ozet = createHash('sha256').update(icerik).digest('hex');
+    await merkez(`/dosyalar/${ozet}/parca`, { sira: 0, toplam: 1, veri: icerik.toString('base64') });
+    await o().sahip.sorgu(`INSERT INTO kalite_merkezi_resim (malzeme_no, tur, merkez_belge_id, ozet, ad, ekleyen_id, guncelleyen_id)
+      SELECT malzeme_no, tur, merkez_belge_id, $2, ad, ekleyen_id, guncelleyen_id FROM kalite_merkezi_resim WHERE id = $1`, [a.id, ozet]);
+    const eski = await resimOku(a.id, burc);
+    assert.equal(eski.eski, true);
+    assert.equal((await surumler()).yayinlanmamisDegisiklik, false, 'eski resmin farkı beklemez');
+    const g = { kontrolTablosuSurum: eski.kontrolTablosuSurum, planSurum: eski.surum };
+    const red = await yaz(kalite, yayinYolu(a.id), g);
+    assert.deepEqual([red.statusCode, ileti(red)], [400, STUDYO_ILETILER.resimEski]);
+    await o().sahip.sorgu('UPDATE kalite_merkezi_resim SET aktif = false WHERE id = $1', [a.id]);
+    const pasif = await yaz(kalite, yayinYolu(a.id), g);
+    assert.deepEqual([pasif.statusCode, ileti(pasif)], [400, STUDYO_ILETILER.resimPasif]);
+    assert.deepEqual((await surumler()).surumler.map((x) => x.revizyon), [1], 'reddedilen yayın defter yazmaz');
   });
 });
