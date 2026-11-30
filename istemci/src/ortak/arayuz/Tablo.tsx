@@ -506,6 +506,37 @@ export function Tablo<S>({
     return () => { canli = false; izleyen.disconnect(); };
   }, [bos, kaydir, kayitKarti]);
 
+  // Kayan tabloda yapışık kimlik sütunu ile son sütun kaba birlikte sığmazsa kimlik sütunu satırla akar: yoksa sona kaydırınca
+  // son sütundaki eylem düğmesi kimliğin altında kalır (4015). Ölçü yapışıklıktan bağımsızdır (genişlik değişmez), döngü olmaz.
+  useLayoutEffect(() => {
+    const el = kap.current;
+    if (!kaydir || !el || typeof ResizeObserver === 'undefined') return undefined;
+    const olc = () => {
+      const ornekler = [...el.querySelectorAll<HTMLTableRowElement>('tbody tr[data-satir]')].slice(0, 30);
+      let akar = false;
+      for (const tr of ornekler) {
+        const son = tr.lastElementChild;
+        const kimlik = tr.querySelector(':scope > td.tc-tablo-sabit-sol')
+          ?? (window.matchMedia?.('(max-width: 767px)').matches ? tr.querySelector(':scope > td:not(.tc-tablo-sec)') : null);
+        if (!kimlik || !son || kimlik === son) continue;
+        // Konum değil genişlik toplanır: yapışık hücrenin konumu kaydırma payını içerir, sağdayken ölçüm yanılırdı.
+        let solu = 0;
+        for (let h: Element | null = tr.firstElementChild; h; h = h.nextElementSibling) {
+          solu += h.getBoundingClientRect().width;
+          if (h === kimlik) break;
+        }
+        if (solu + son.getBoundingClientRect().width > el.clientWidth + 1) { akar = true; break; }
+      }
+      if (akar) el.setAttribute('data-sabit-akar', ''); else el.removeAttribute('data-sabit-akar');
+    };
+    const izleyen = new ResizeObserver(olc);
+    izleyen.observe(el);
+    const tablo = el.querySelector('table');
+    if (tablo) izleyen.observe(tablo);
+    olc();
+    return () => { izleyen.disconnect(); };
+  }, [bos, kaydir, satirlar]);
+
   const sayfaDegistir = (sayfa: number) => {
     sayfalama?.degistir(sayfa);
     // Sayfalama listenin altındadır: yeni sayfa baştan okunsun diye liste başı görünür yere alınır.
