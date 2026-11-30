@@ -88,13 +88,13 @@ test.describe('F4 ana sayfa ve ayarlar', () => {
     expect(ag.hatalar).toEqual([]);
   });
 
-  test('ayarlar: dokuz sekmenin her biri açılır, yatay taşma yok, yazma gitmez', async ({ page, ag, ac }) => {
+  test('ayarlar: on sekmenin (3972 a: Onay eşikleri dahil) her biri açılır, yatay taşma yok, yazma gitmez', async ({ page, ag, ac }) => {
     await ac('/finans/ayarlar');
     const serit = page.getByRole('tablist', { name: 'Ayar bölümleri' });
     await expect(serit).toBeVisible({ timeout: 15_000 });
     const sekmeler = serit.getByRole('tab');
-    await expect(sekmeler).toHaveCount(9);
-    for (let i = 0; i < 9; i++) {
+    await expect(sekmeler).toHaveCount(10);
+    for (let i = 0; i < 10; i++) {
       await sekmeler.nth(i).click();
       await expect(sekmeler.nth(i)).toHaveAttribute('aria-selected', 'true');
       await expect(page.locator('.tc-fa-ayar-govde > *').first()).toBeVisible();
@@ -297,6 +297,33 @@ test.describe('3971 onaylar', () => {
       const ekran = page.locator('.tc-fy');
       await expect(ekran.getByRole('heading', { name: 'Onay talepleri' })).toBeVisible({ timeout: 15_000 });
       await expect(ekran.getByRole('button', { name: /talebini (onayla|reddet)$/ })).toHaveCount(0);
+      expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
+      expect(ag.hatalar).toEqual([]);
+    });
+  });
+});
+
+// 3972 a: onay eşikleri Ayarlar'da; yazma yalnız finans.onay-ayar (yönetici), muhasebe salt okur.
+test.describe('3972 onay eşikleri', () => {
+  test('yönetici eşik formunu ve Kaydet düğmesini görür; yatay taşma yok', async ({ page, ag, ac }) => {
+    await ac('/finans/ayarlar?sekme=onay');
+    const form = page.getByRole('form', { name: 'Onay eşikleri' });
+    await expect(form).toBeVisible({ timeout: 15_000 });
+    await expect(form.getByRole('button', { name: 'Kaydet' })).toBeVisible();
+    await expect(form.getByLabel('Ödeme eşiği (TL)')).toBeEditable();
+    expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
+    expect(ag.yazmalar.filter((y) => y.includes('onay-ayari'))).toEqual([]);
+    expect(ag.hatalar).toEqual([]);
+  });
+
+  test.describe('eşik yetkisi yok', () => {
+    test.use({ hesap: 'ornek.muhasebe' });
+    test('muhasebe eşikleri salt okur; Kaydet yoktur', async ({ page, ag, ac }) => {
+      await ac('/finans/ayarlar?sekme=onay');
+      const form = page.getByRole('form', { name: 'Onay eşikleri' });
+      await expect(form).toBeVisible({ timeout: 15_000 });
+      await expect(form.getByRole('button', { name: 'Kaydet' })).toHaveCount(0);
+      await expect(form.getByLabel('Ödeme eşiği (TL)')).not.toBeEditable();
       expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
       expect(ag.hatalar).toEqual([]);
     });
