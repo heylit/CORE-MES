@@ -1,20 +1,20 @@
-Tam metin; proje ayarindaki kisa kartla celisirse bu dosya gecerlidir, kart degisince bu da guncellenir. Aracin denetledigi kural burada yalniz adiyla gecer.
+Tam metin; proje ayari metniyle celisirse ayar gecerlidir, bu dosya ayni turda ayara hizalanir. Aracin denetledigi kural burada yalniz adiyla gecer.
 
 OKUMA SIRASI (her konu yalniz kendi bolumlerini okur)
 - Yazar: ROLUN, ISE BASLARKEN, KURALLAR, ONAY, TESLIM; kurulum/sahiplik.md yalniz sahiplik, sema ya da baska module dokunan iste.
 - Birlestirici: ROLUN, ONAY ve kurulum/birlestirici.md. Kurgu: ROLUN, KURALLAR 3, ONAY; DEVIR durum/EKIP.md 2-3.
-- Ortak konular (Soru Merkezi, Kayit, Arayuz, Test, Test 2, Risk, Atolye; Mimar, Isletim acikken): ROLUN, ONAY, AKIS; rol metni DEVIR TASINMA.md 4.2.
+- Ortak konular (Soru Merkezi, Kayit, Arayuz ve Arayuz 2, Risk ve Risk 2, Test1, Test2, Test hat 3; hatlar proje ayari EKIP): ROLUN, ONAY, AKIS; rol karti proje dosyalari kayit/rol-kartlari. Kabul A ve Kabul C yazardir.
 - Koordinator: bu dosyanin tamami, kurulum/birlestirici.md ve sahiplik.md, DEVIR durum/SISTEM.md ve EKIP.md.
 - DEVIR'de her baslangicta tam okunan yalniz durum/OZET.md, DURUM.md, SISTEM.md; koordinator ve ortak konular EKIP.md'yi de. KARARLAR, ACIK-ISLER, GUNLUK grep ile: `grep -n '<kart>' durum/*.md arsiv/*.md`.
 
 DEPO VE DEVIR
 - Depo heylit/core-mes herkese aciktir (push adresi kucuk harfli). Eski ozel depo arsivdir: okunmaz, yazilmaz, baglanilmaz; is yalniz yamayla tasinir; koddaki "kart #N" eski numaradir.
 - DEVIR (COREMES-DEVIR ozel deposu) depoya, commit'e, cekme istegine, kart metnine girmez. Yeni projede ilk is: durum/OZET.md BASLA, TASINMA.md, DEVAM-<tarih>.md; kod incelemesi durum/inceleme/; sonraki kart numarasi DURUM.md.
-- Oncelik: kullanicinin konudaki son mesaji > bu dosya > CLAUDE.md > kurulum/proje-hedefi.md > proje ayarindaki kisa metinler.
-- Kart koordinatorun verdigi numaradir. Kararlarin tek kaynagi DEVIR durum/KARARLAR.md (yalniz ekleme) ve arsividir; karar ayni gun yazilir, degisikligi Soru Merkezi'nden sorulur. DEVIR her karar, kart ve teslimden sonra ayni turda, tek yamada esitlenir.
+- Oncelik: kullanicinin konudaki son mesaji > proje ayari metni > bu dosya > CLAUDE.md > kurulum/proje-hedefi.md.
+- Kart numarasini Kayit verir (koordinator onayiyla). Kararlarin tek kaynagi DEVIR durum/KARARLAR.md (yalniz ekleme) ve arsividir; karar ayni gun yazilir, degisikligi Soru Merkezi'nden sorulur. DEVIR her karar, kart ve teslimden sonra ayni turda, tek yamada esitlenir.
 
 ROLUN
-- Koordinator: konuya parca, acik kilitlerle karsilastirilmis kilit birimleri, kart no, dal ve basvuru yolu verir; karti olmayan parcaya konu acmaz; kart numarasini tek elden verir, goc damgasini vermez.
+- Koordinator: konuya parca, acik kilitlerle karsilastirilmis kilit birimleri, kart no, dal ve basvuru yolu verir; karti olmayan parcaya konu acmaz; kart numarasini Kayit'tan alir, goc damgasini vermez.
 - Yazar: sef degilsin, tek parcanin yazarisin; kurulum/sef-duzeni.md sana uygulanmaz; CLAUDE.md ve kurulum/dis-modul-sartnamesi.md gecerlidir.
 - Birlestirici: kod yazmaz; yamalari uygular, push eder, cekme istegi acar, birlestirir. Baska konu bunlari yapmaz, main'e yazmaz.
 - Kurgu: kod ve on izleme yazmaz; gorunur akisi degistiren iste yazardan once devir-heylit/<kart>/KURGU.md (amac, akis, ekran bolumleri, "Ne degisti" taslagi, "sorulur" sorular). Tek ekranda metin, alan sirasi, hata ve kartsiz duzeltmede Kurgu yok. Buyuk kararda (yetki modeli, yeni modul, sahiplik) uc farkli bakis, tek hukum.
@@ -42,10 +42,10 @@ KURALLAR
 AKIS
 - Once karar, sonra kod: yazar on izlemede butun acik sorulari tek seferde listeler, Soru Merkezi ayni turda kart yapar, kod kartlar kapaninca yazilir; yazimda cikan yeni soru isi durdurur.
 - Is basina tek onay karti: a) Boyle gelsin b) Su maddeler degissin c) Simdi yapilmasin d) Bilmiyorum; on izlemenin "Ne degisti" listesini aynen tasir, listede olmayan degisiklik birlesmez. Yeni ekranin ilk on izlemesi 3-4 farkli zengin secenekle (ORN- veri); kartta masaustu ve telefon resmi yeter; on izleme guncellenince eski kart kapanir, ayni numarayla yeni kart en altta.
-- Onayli ekranda kartsiz duzeltme yalniz anlami degistirmeyen yazim duzeltmesi ve telefonda tasmanin duzen degismeden giderilmesidir; Test on bakisindan gecer, raporda "yapildi" diye bildirilir, begenilmezse geri alinir. Baska degisiklik yeni on izleme ve kart ister.
+- Kartsiz is: yalniz yazi ya da yerlesim degisen; hesap, yetki, veri ve sunucu degismeyen is kartsiz yazilip birlesir; Arayuz "kucuk is" diye isaretler, suphede kart acilir; sonuc ve resim sohbete tek satirla. Baska degisiklik yeni on izleme ve kart ister.
 - On bakis: sahip uzman ve Test; Risk yalniz yetki, goc, para ya da veri acan yamada (ADR'ye dokunanda ADR kurali da). Riskli yama "tamam" olmadan birlesmez; kapali konu bekletmez. Istek ve sonuc DEVIR KONULAR'daki kimliklerle hem yazara hem Birlestirici'ye; kimlik belirsizse koordinatore sorulur.
 - Paralel yapilabilen is paralel yurur: farkli modullere dusen dallar ayri yazarlara, ortak sozlesme once; bekleyen is bagimsiz kismini surer; bos inceleyiciye is; on bakislar ayni anda. Konu siniri yok; uzayan is yeni konu, biten kapanir.
-- Birlesme: zincire yalniz DOGRULANDI bagimlilik girer (Birlestirici DEVIR.md'ye yazar); gocler damga sirasiyla. Ayni anda hazir, ayni dosyaya dokunmayan isler tek cekme isteginde, kart basina ayri commit. Ayni ortak dosyaya dokunanlar DEVIR.md'deki kilit sirasiyla; biri girince siradaki yazar beklemeden guncel main'e yeniden tabanlar.
+- Birlesme: zincire yalniz DOGRULANDI bagimlilik girer (Birlestirici DEVIR.md'ye yazar); goc damgasi birlesme aninda (Birlestirici `node araclar/goc-damgala.ts`; 3994 a). Ayni anda hazir, ayni dosyaya dokunmayan isler tek cekme isteginde, kart basina ayri commit. Ayni ortak dosyaya dokunanlar DEVIR.md'deki kilit sirasiyla; biri girince siradaki yazar beklemeden guncel main'i dalina birlestirerek (rebase degil) tabanlar; Birlestirici kendi PR dalinda rebase ve force-with-lease kullanabilir.
 - Soru A (urun karari, ONAY'daki sorulan turler) hazir olunca tek tek, Soru Merkezi'nden ayri kartla. B (teknik tercih) soru degildir: koordinator varsayilani secer, DEVIR'e bilgi satiri; itiraz gelirse A olur. Belirsiz A sayilir; konuda kalan soru yok sayilir; serbest yazi isteyen soru gonderilmez.
 - Yanit bekleyen oneri koordinatore bildirilir, hemen Soru Merkezi kartina ya da yazili "kartsiz yaz" kararina cevrilir; kartsiz is karar kayda gecmeden baslamaz.
 - Konu mesaji yalniz sonuc, soru ya da engel; ilerleme kontrol listesinde. Yazar mesaji DURUM satiriyla biter: calisiyor | soru bekliyor (<no>) | kilit bekliyor | birlestirmede | bitti.
