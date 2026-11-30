@@ -75,11 +75,13 @@ export function FormOgeleri({ ogeler }: { ogeler: readonly Oge[] }) {
   );
 }
 
-export function ImzaBlogu() {
+// Şablonda boş satır; kayıtta ad ve zaman (onay sonraki adımda yazılır).
+export function ImzaBlogu({ hazirlayan, onaylayan }: { hazirlayan?: string | null; onaylayan?: string | null }) {
+  const satir = (d: string | null | undefined) => (d ? <strong className="tc-frm-imza-dolu">{d}</strong> : <strong>Ad soyad · tarih</strong>);
   return (
     <div className="tc-frm-imza">
-      <div><span>Hazırlayan</span><strong>Ad soyad · tarih</strong></div>
-      <div><span>Onaylayan</span><strong>Ad soyad · tarih</strong></div>
+      <div><span>Hazırlayan</span>{satir(hazirlayan)}</div>
+      <div><span>Onaylayan</span>{satir(onaylayan)}</div>
     </div>
   );
 }

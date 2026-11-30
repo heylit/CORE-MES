@@ -1,6 +1,7 @@
 import type { SimgeAdi } from '../../ortak/tasarim/simgeler.ts';
 import type { Oge, OgeTuru } from '#paylasilan/sozlesme/formlar.ts';
-import type { ALAN_TIPLERI, BAGLI_KAYNAKLAR, SUTUN_TURLERI } from '#paylasilan/sozlesme/formlar-sabitleri.ts';
+import type { ALAN_TIPLERI, BAGLI_KAYNAKLAR, KAYIT_DURUMLARI, SUTUN_TURLERI } from '#paylasilan/sozlesme/formlar-sabitleri.ts';
+import type { RozetTonu } from '../../ortak/arayuz/index.ts';
 
 // Tasarlayıcının sekiz öğesi: palet sırası ve adı.
 export const OGE_BILGISI: Record<OgeTuru, { ad: string; ipucu: string; simge: SimgeAdi }> = {
@@ -67,3 +68,13 @@ export const tarihMetni = (iso: string | null): string => {
   const [y, a, g] = iso.slice(0, 10).split('-');
   return `${g ?? ''}.${a ?? ''}.${y ?? ''}`;
 };
+
+export const KAYIT_DURUMU: Record<(typeof KAYIT_DURUMLARI)[number], { ad: string; ton: RozetTonu }> = {
+  taslak: { ad: 'Taslak', ton: 'pasif' },
+  'onay-bekliyor': { ad: 'Onay bekliyor', ton: 'uyari' },
+  'geri-gonderildi': { ad: 'Geri gönderildi', ton: 'hata' },
+  onaylandi: { ad: 'Onaylandı', ton: 'tamam' },
+};
+
+// Zaman damgasını gün.ay.yıl saat:dakika yazar (tesis saati sunucudan metin olarak gelir).
+export const zamanMetni = (iso: string | null): string => (iso === null ? '—' : `${tarihMetni(iso)} ${iso.slice(11, 16)}`);

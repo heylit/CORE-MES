@@ -13,6 +13,7 @@ export const FORMLAR_IKINCI_MENU = {
   gruplar: [
     { maddeler: [
       { anahtar: 'sablonlar', baslik: 'Formlar', yol: '/formlar', simge: 'grid', islem: 'sayfa.formlar' },
+      { anahtar: 'kayitlar', baslik: 'Kayıtlar', yol: '/formlar/kayitlar', simge: 'list', islem: 'sayfa.formlar' },
     ] },
   ],
 } as const satisfies IkinciMenuTanimi;
