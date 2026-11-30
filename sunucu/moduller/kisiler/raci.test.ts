@@ -61,9 +61,9 @@ describe('sorumluluk matrisi (RACI; gerçek PostgreSQL, gerçek giriş)', () => 
   });
   after(async () => { await app?.close(); await ortam?.kaldir(); });
 
-  test('üç yazma ucu yalnız raci-yaz ile: üretim müdürü yazar, operatör ve kalite her birinde reddedilir; personeli gören okur', async () => {
+  test('üç yazma ucu yalnız raci-yaz ile: üretim müdürü yazar; personeli okuyan ama raci-yaz\'ı olmayan müdür her birinde reddedilir, okur', async () => {
     const yuk = { surec: 'uretim', ad: 'Yetki deneme faaliyeti' };
-    for (const rol of ['operator', 'kalite']) {
+    for (const rol of ['mudur', 'operator', 'kalite']) {
       const red = await istek(await cerez(rol), 'POST', '/raci/faaliyetler', yuk);
       assert.equal(red.statusCode, 403, `${rol}: ${red.body}`);
     }
@@ -73,12 +73,14 @@ describe('sorumluluk matrisi (RACI; gerçek PostgreSQL, gerçek giriş)', () => 
     const kalite = await rolId('kalite');
     const kaydet = { degisiklikler: [{ faaliyetId: f.id, rolId: kalite, harf: 'A' }] };
     const guncelle = { surec: 'uretim', ad: 'Yetki deneme faaliyeti', aktif: true, surum: f.surum };
-    for (const rol of ['operator', 'kalite']) {
+    for (const rol of ['mudur', 'operator', 'kalite']) {
       assert.equal((await istek(await cerez(rol), 'POST', '/raci/kaydet', kaydet)).statusCode, 403, `${rol} kaydet`);
       assert.equal((await istek(await cerez(rol), 'POST', `/raci/faaliyetler/${f.id}/guncelle`, guncelle)).statusCode, 403, `${rol} güncelle`);
     }
     assert.equal((await istek(await cerez('uretim_muduru'), 'POST', '/raci/kaydet', kaydet)).statusCode, 200);
     assert.equal((await istek(await cerez('uretim_muduru'), 'POST', `/raci/faaliyetler/${f.id}/guncelle`, guncelle)).statusCode, 200);
+    // müdürde kisiler.oku var: yazma uçlarındaki 403 yalnız raci-yaz eksikliğinden gelir.
+    assert.equal((await istek(await cerez('mudur'), 'GET', '/raci')).statusCode, 200);
     const okuma = await istek(await cerez('uretim_muduru'), 'GET', '/raci');
     assert.equal(okuma.statusCode, 200, okuma.body);
     assert.ok((okuma.json() as RaciCevabi).faaliyetler.some((f) => f.ad === 'Yetki deneme faaliyeti'));

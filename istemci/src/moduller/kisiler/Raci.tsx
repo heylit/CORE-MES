@@ -167,7 +167,12 @@ export function Raci() {
           {(['R', 'A', 'C', 'I'] as const).map((h) => <span key={h}><HarfKutusu harf={h} ozel={false} etiket={h} /> {HARF_ADI[h]}{h === 'A' ? ' (tek)' : ''}</span>)}
           {kapsamli && <span><HarfKutusu harf="R" ozel etiket="Özel" /> Bu kapsama özel</span>}
         </p>
-        {yazabilir && <p className="tc-raci-ipucu">Hücreye dokununca R, A, C, I ve boş sırayla döner; değişiklikler Kaydet ile yazılır.{kapsamli ? ' Kapsamda yalnız tesisten farklı hücre saklanır.' : ''}</p>}
+        {yazabilir && (
+          <p className="tc-raci-ipucu">
+            <span className="tc-raci-uzun">Hücreye dokununca R, A, C, I ve boş sırayla döner; değişiklikler Kaydet ile yazılır.{kapsamli ? ' Kapsamda yalnız tesisten farklı hücre saklanır.' : ''}</span>
+            <span className="tc-raci-kisa" aria-hidden="true">Dokunun: harf döner, Kaydet ile yazılır.</span>
+          </p>
+        )}
 
         {m.faaliyetler.length > 0 && roller.length === 0 && yazabilir && (
           <p className="tc-raci-ipucu" role="status">Henüz rol sütunu yok. "Rol sütunu ekle" ile rolleri seçin; sonra hücrelere harf verin.</p>
