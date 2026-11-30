@@ -23,7 +23,7 @@ import {
   ADIM_ACIK_DEGIL, ADIM_BASLAMIS, ADIM_SECILMELI, KATILIM_TEK_ACIK_IS_EMIRSIZ, adimEksigi, adimEksikleri, adimTuketimi, baslatilabilirAdimlar, eksiyleBitirmeUyarisi, kararBekleyenBitisIhlali,
   emirEksiUyarisi, adimOnculleri, oncekiBitmediIhlali, oncekiParalelAdim, sayimAsimiUyarisi, onculdenGelen, siraDisiBaslatmalar, siraDisiBaslatmaUyarisi, uyarilariBirlestir, varsayilanAdim,
   KAPANIS_KILITLI, kapanisSonucu, ISTASYONSUZ_KISI, baslatanIstasyonuGerekirMi, kisininIstasyonu, emirIlerlemesi,
-  MAKINE_ZATEN_ADIMDA, PAYI_YOK_MAKINE, payIlerlemesi, payiVarMi, sayimMakinesi,
+  MAKINE_ZATEN_ADIMDA, PAYI_YOK_MAKINE, hataliMakinesi, payIlerlemesi, payiVarMi, sayimMakinesi,
   bekletmeBaslatmaIhlali, bekletmeIhlali, bekletmeKaldirmaIhlali, listeKontrolu, atlamaIhlali,
 } from './kurallar.ts';
 import { ATAMA_DURUSTA, KARTSIZ_BASLATMA_ISLEMI, KONTROL_ADIMI_KALITEDEN, atamaDisiMetni, kartsizBaslatmaIhlali, otomatikKontrolMu } from './kurallar.ts';
@@ -1009,6 +1009,18 @@ async function saglamYaz(
   return saglamSayimiBildir(db, {
     uretimEmriId: emir.id, isEmriId, istasyonId, kisiId, fark: adet, kaliteDurumu: kararBekliyor ? 'karar_bekliyor' : 'serbest', refakatPartisiId,
   });
+}
+
+// 4019: hatalı girişin yeri. Kapsam sayımınkiyle aynıdır (komutBaglami: adımın saha istasyonu); sayım kabul edilen yerde hatalı da kabul
+// edilir. Makine kurallar.hataliMakinesi ile seçilir.
+export async function hataliYeri(db: Db, kisiId: number, adim: IsEmriSatiri, payNo: number | null): Promise<{ makineId: number | null }> {
+  if (adim.istasyonId === null) throw cakisma(ISTASYONSUZ_ADIM);
+  await kapsaminda(db, kisiId, yetkiIstasyonu(await sahaIstasyonunda(db, adim), adim.istasyonId));
+  const makineId = hataliMakinesi({
+    paylar: await adiminPaylari(db, adim.id), payNo, atanan: atananMakine(await adiminAtamasi(db, adim.id), adim),
+    acik: await sorgular.adiminAcikMakineleri(db, adim.id), kisiId,
+  });
+  return { makineId };
 }
 
 // 2009 b: sayımın makinesi adımın açık kullanımlarından seçilir (kurallar.sayimMakinesi); adımsız eski emirde makine istenemez.

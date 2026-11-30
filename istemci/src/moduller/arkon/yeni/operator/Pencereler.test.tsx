@@ -110,6 +110,19 @@ describe('Hatalı parça (1034)', () => {
     expect(hataliIstegi({ id: 'tmi-ue-7' }, { ...g, adet: 0 })).toBeNull();
   });
 
+  it('istek: bölünmüş adımın payı pay numarasını taşır (4019), bölünmemiş ve geçersiz pay numarasız', () => {
+    const g = { kod: 'TK', adet: 1, aciklama: null };
+    const pay = (id: string, no: unknown) => ({ id, tmi: { emirId: 7, isEmriId: 70, parca: { no, adet: 5, toplam: 2 } } });
+    expect(hataliIstegi(pay('tmi-ie-70-p1', 1), g)?.govde).toEqual({ isEmriId: 70, payNo: 1, hurdaNedeniKodu: 'TK', adet: 1, aciklama: null });
+    expect(hataliIstegi(pay('tmi-ie-70-p2', 2), g)?.govde.payNo).toBe(2);
+    expect(hataliIstegi(pay('tmi-ie-70-p2', '2'), g)?.govde).not.toHaveProperty('payNo');
+    expect(hataliIstegi(pay('tmi-ie-70-p2', 0), g)?.govde).not.toHaveProperty('payNo');
+    const butun = { id: 'tmi-ie-70', tmi: { emirId: 7, isEmriId: 70 } };
+    const emirPaketi = { id: 'tmi-ue-7', tmi: { emirId: 7, parca: { no: 1 } } };
+    expect(hataliIstegi(butun, g)?.govde).not.toHaveProperty('payNo');
+    expect(hataliIstegi(emirPaketi, g)?.govde).not.toHaveProperty('payNo');
+  });
+
   it('toplu girişte CORE işinde ikinci alan Hatalı adını taşır (1044 a); öteki işte Hurda kalır', () => {
     const { unmount } = render(<TopluGiris kalan={10} kapali={false} nedenler={nedenler} hurdaEtiketi="Hatalı" kaydet={() => true} />);
     expect(screen.getByLabelText('Toplu hatalı')).toBeTruthy();

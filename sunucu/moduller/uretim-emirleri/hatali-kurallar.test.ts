@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import {
   ACIK_DEGIL, ADIM_ACIK_DEGIL, FASON_VARSAYILAN_GUN, HATALI_ADET, HATALI_AYRILAMAZ, HATALI_KALITE_BASLAMIS, HATALI_KARAR_VERILMIS, HATALI_ROTASIZ,
-  REWORK_BASLAMIS, REWORK_KARARSIZ, araOpNolari, hataliDurduMu, hataliIhlali, hataliKarariIhlali, hataliYolu, kaliteIstasyonuSec, kaliteTipiSec, reworkAdimiIhlali,
+  REWORK_BASLAMIS, REWORK_KARARSIZ, araOpNolari, hataliDurduMu, hataliIhlali, hataliMakinesi, hataliKarariIhlali, hataliYolu, kaliteIstasyonuSec, kaliteTipiSec, reworkAdimiIhlali,
   reworkTermini,
 } from './kurallar.ts';
 import type { BolmeDurumu } from './kurallar.ts';
@@ -93,5 +93,18 @@ describe('hatalı parça kuralları (1034, 1036 a, 4 a)', () => {
     assert.equal(hataliDurduMu(adimlar, [kayit(null)]), false);
     assert.equal(hataliDurduMu(adimlar, [kayit('red', 8)]), false, 'kolda karar ana emri durdurmaz');
     assert.equal(hataliDurduMu([...adimlar.slice(0, 2), { id: 3, sira: 3, durum: 'calisiyor', saglamAdet: null }], [kayit('red')]), false);
+  });
+
+  test('4019 hataliMakinesi: pay verilirse payın makinesi, yoksa adımın ataması; kişi payında kişinin açık makinesi, başkasınınki değil', () => {
+    const paylar = [{ no: 1, adet: 5, makineId: 11, kisiId: null }, { no: 2, adet: 5, makineId: null, kisiId: 7 }];
+    const acik = [{ makineId: 21, kisiId: 7 }, { makineId: 22, kisiId: 8 }];
+    const g = { paylar, atanan: 30, acik, kisiId: 7 };
+    assert.equal(hataliMakinesi({ ...g, payNo: 1 }), 11);
+    assert.equal(hataliMakinesi({ ...g, payNo: null }), 30);
+    assert.equal(hataliMakinesi({ ...g, payNo: 2 }), 21, 'kişi payı: kişinin açık makinesi');
+    assert.equal(hataliMakinesi({ ...g, payNo: 2, acik: [{ makineId: 22, kisiId: 8 }] }), null, 'kişinin makinesi yoksa başkasınınki yazılmaz');
+    assert.equal(hataliMakinesi({ ...g, payNo: null, atanan: null, acik: [{ makineId: 22, kisiId: 8 }], paylar: [] }), 22, 'paysız adımda tek açık makine');
+    assert.equal(hataliMakinesi({ ...g, payNo: 9 }), 30, 'adımda olmayan pay: adımın ataması');
+    assert.equal(hataliMakinesi({ ...g, payNo: 1, paylar: [] }), 30, 'bölünmemiş adımda pay numarası: adımın ataması');
   });
 });

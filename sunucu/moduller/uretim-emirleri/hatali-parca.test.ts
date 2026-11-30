@@ -15,12 +15,12 @@ import { denetimYaz } from '../denetim/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { kullaniciYukle, rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
-import { acikEmir, emirBaslat, emirBitir, emirSayim, kararliSayimiSonuclandir, uretimEmriAc } from './disari.ts';
+import { acikEmir, emirBaslat, emirBitir, emirSayim, kararliSayimiSonuclandir, planPaylariCozucusu, sahaAtamasiCozucusu, uretimEmriAc } from './disari.ts';
 import type { IsEmriGirdisi } from './disari.ts';
 import { hataliKarariVer } from './hatali-parca.ts';
 import { reworkAdimiYaz } from './is-emri-servis.ts';
 import {
-  ADIM_ACIK_DEGIL, HATALI_ADET, HATALI_EMIR_DURDU, HATALI_KALITE_ADIMI, HATALI_KARAR_VERILMIS, HATALI_NEDEN_YOK, REWORK_KARARSIZ, SARTLI_KABUL_NOTSUZ,
+  ADIM_ACIK_DEGIL, HATALI_ADET, HATALI_EMIR_DURDU, HATALI_KALITE_ADIMI, HATALI_KARAR_VERILMIS, HATALI_NEDEN_YOK, KAPSAM_DISI, REWORK_KARARSIZ, SARTLI_KABUL_NOTSUZ,
 } from './kurallar.ts';
 
 const PAROLA = 'dogru-parola-1';
@@ -143,7 +143,7 @@ describe('uretim-emirleri hatalı parça (1034, 1036 a, 4 a; gerçek PostgreSQL)
       [urunNo, yoneticiId]))!.id;
     kaliteIst = (await istasyon('kalite')).ist;
   });
-  after(async () => { await ortam?.kaldir(); });
+  after(async () => { planPaylariCozucusu(null); sahaAtamasiCozucusu(null); await ortam?.kaldir(); });
 
   test('kol: hatalı adet kola ayrılır, kalite adımı terminalden başlamaz, rework kararıyla planlama ikinci adımı doldurur', async () => {
     const [a, b, c] = [await istasyon(), await istasyon(), await istasyon()];
@@ -330,5 +330,86 @@ describe('uretim-emirleri hatalı parça (1034, 1036 a, 4 a; gerçek PostgreSQL)
     assert.equal(ilk.statusCode, 200, ilk.body);
     assert.deepEqual(ikinci.json(), ilk.json(), 'aynı istek kimliği ikinci kolu açmaz');
     assert.equal((await o().sahip.tek<{ n: number }>('SELECT count(*)::int AS n FROM uretim_emri WHERE ust_emir_id = $1', [id]))?.n, 1);
+  });
+
+  /* ---------------- 4019: hatalı kaydının makinesi ve kapsamı ---------------- */
+
+  const kaydinMakinesi = async (kayitId: number): Promise<number | null> =>
+    (await o().sahip.tek<{ m: number | null }>('SELECT makine_id AS m FROM uretim_emirleri_hatali_kaydi WHERE id = $1', [kayitId]))?.m ?? null;
+  const isMerkezi = async (ist: number): Promise<number> =>
+    (await o().sahip.tek<{ id: number }>('SELECT is_merkezi_id AS id FROM istasyon WHERE id = $1', [ist]))!.id;
+  const kapsamla = async (isMerkezleri: number[]): Promise<void> => {
+    await o().sahip.sorgu('DELETE FROM kisi_is_merkezi WHERE kisi_id = $1', [op().id]);
+    for (const m of isMerkezleri) await o().sahip.sorgu('INSERT INTO kisi_is_merkezi (kisi_id, is_merkezi_id) VALUES ($1, $2)', [op().id, m]);
+  };
+
+  test('4019: bölünmemiş adımda kayıt adımın makinesini taşır; listede makine görünür, eski (makinesiz) satır null okunur, karar makineyi değiştiremez', async () => {
+    const [a, b, c] = [await istasyon(), await istasyon(), await istasyon()];
+    const { id, adimlar: [, ie2] } = await ikinciAdimda(6, [a.makine, b.makine, c.makine]);
+    await tx((db) => emirSayim(db, op(), id, { tur: 'saglam', adet: 3 }, { isEmriId: ie2 }));
+    const cevap = await hatali(id, { isEmriId: ie2, hurdaNedeniKodu: 'HP-TK', adet: 1 });
+    assert.equal(cevap.durum, 200, JSON.stringify(cevap.govde));
+    const { kayitId } = hataliCevabi.parse(cevap.govde);
+    assert.equal(await kaydinMakinesi(kayitId), b.makine);
+    const okunan = async () => hataliListeCevabi.parse((await istek('planlama_proje', 'GET', `/hatali-parcalar?emirId=${id}`)).govde).kayitlar.find((k) => k.id === kayitId);
+    assert.deepEqual((await okunan())?.makine, { id: b.makine, kod: (await o().sahip.tek<{ kod: string }>('SELECT kod FROM makine WHERE id = $1', [b.makine]))!.kod, ad: 'Tezgah' });
+
+    await assert.rejects(o().sahip.sorgu(
+      "UPDATE uretim_emirleri_hatali_kaydi SET karar = 'hurda', karar_kisi_id = $2, karar_zamani = now(), rework_is_emri_id = NULL, tekrar_is_emri_id = NULL, makine_id = $3 WHERE id = $1",
+      [kayitId, yoneticiId, a.makine]), /bir kez karar/);
+    // Göç öncesi satır: makine sütunu boştur (göç değer uydurmaz); okuma null döner, ekran "—" yazar.
+    await o().sahip.sorgu('ALTER TABLE uretim_emirleri_hatali_kaydi DISABLE TRIGGER uretim_emirleri_hatali_kaydi_karar_bir_kez');
+    try {
+      await o().sahip.sorgu('UPDATE uretim_emirleri_hatali_kaydi SET makine_id = NULL WHERE id = $1', [kayitId]);
+    } finally {
+      await o().sahip.sorgu('ALTER TABLE uretim_emirleri_hatali_kaydi ENABLE TRIGGER uretim_emirleri_hatali_kaydi_karar_bir_kez');
+    }
+    assert.equal((await okunan())?.makine, null);
+  });
+
+  test('4019: bölünmüş adımda iki payın hatalısı kendi makinesine yazılır; pay bilgisi yoksa adımın ataması', async () => {
+    const [a, b, c, d] = [await istasyon(), await istasyon(), await istasyon(), await istasyon()];
+    const { id, adimlar: [, ie2] } = await ikinciAdimda(10, [a.makine, b.makine]);
+    await tx((db) => emirSayim(db, op(), id, { tur: 'saglam', adet: 6 }, { isEmriId: ie2 }));
+    planPaylariCozucusu(async (_db, isEmriId) => (isEmriId === ie2
+      ? [{ no: 1, adet: 5, makineId: c.makine, kisiId: null }, { no: 2, adet: 5, makineId: d.makine, kisiId: null }] : []));
+    try {
+      const yaz = async (govde: Record<string, unknown>): Promise<number | null> => {
+        const r = await hatali(id, { isEmriId: ie2, hurdaNedeniKodu: 'HP-TK', adet: 1, ...govde });
+        assert.equal(r.durum, 200, JSON.stringify(r.govde));
+        return kaydinMakinesi(hataliCevabi.parse(r.govde).kayitId);
+      };
+      assert.equal(await yaz({ payNo: 1 }), c.makine);
+      assert.equal(await yaz({ payNo: 2 }), d.makine);
+      assert.equal(await yaz({}), b.makine, 'pay bilgisi yoksa adımın ataması');
+    } finally {
+      planPaylariCozucusu(null);
+    }
+  });
+
+  test('4019: kapsam sayımınkiyle aynı: sayım kabul edilen yerde hatalı da kabul, sayımın reddedildiği yerde hatalı da reddedilir', async () => {
+    const [a, b, c] = [await istasyon(), await istasyon(), await istasyon()];
+    const { id, adimlar: [, ie2] } = await ikinciAdimda(10, [a.makine, b.makine]);
+    await tx((db) => emirSayim(db, op(), id, { tur: 'saglam', adet: 6 }, { isEmriId: ie2 }));
+    // Adım başka iş merkezindeki makineye (c) verilmiş: sayım da hatalı da o makinenin iş merkezinin kapsamını ister (3784).
+    sahaAtamasiCozucusu(async (_db, isEmriId) => (isEmriId === ie2 ? { tur: 'makine', id: c.makine, hedef: 'HPMK', istasyonId: c.ist } : null));
+    // Yetkin olunan istasyonun iş merkezi kısıta eklenir (istasyonlar izinliIsMerkezleri); kısıt yalnız kisi_is_merkezi ile ölçülsün.
+    await o().sahip.sorgu('DELETE FROM istasyonlar_yetkinlik WHERE kisi_id = $1 AND istasyon_id = ANY($2::int[])', [op().id, [b.ist, c.ist]]);
+    try {
+      await kapsamla([await isMerkezi(b.ist)]);
+      await red(tx((db) => emirSayim(db, op(), id, { tur: 'saglam', adet: 1 }, { isEmriId: ie2 })), KAPSAM_DISI);
+      const r = await hatali(id, { isEmriId: ie2, hurdaNedeniKodu: 'HP-TK', adet: 1 });
+      assert.deepEqual([r.durum, (r.govde as { mesaj?: string }).mesaj], [403, KAPSAM_DISI], 'adımın kayıtlı istasyonunun kapsamı yetmez');
+
+      await kapsamla([await isMerkezi(c.ist)]);
+      await tx((db) => emirSayim(db, op(), id, { tur: 'saglam', adet: 1 }, { isEmriId: ie2 }));
+      const k = await hatali(id, { isEmriId: ie2, hurdaNedeniKodu: 'HP-TK', adet: 1 });
+      assert.equal(k.durum, 200, JSON.stringify(k.govde));
+      assert.equal(await kaydinMakinesi(hataliCevabi.parse(k.govde).kayitId), c.makine, 'saha ataması makineyse o makine');
+    } finally {
+      sahaAtamasiCozucusu(null);
+      await kapsamla([]);
+      await o().sahip.sorgu('INSERT INTO istasyonlar_yetkinlik (kisi_id, istasyon_id) VALUES ($1, $2), ($1, $3)', [op().id, b.ist, c.ist]);
+    }
   });
 });

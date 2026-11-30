@@ -2057,6 +2057,19 @@ export function sayimMakinesi(
   return { makineId: makineler.length === 1 ? makineler[0]! : null };
 }
 
+// 4019: hatalı parça kaydının makinesi. Adımın payı verilirse payın makinesi; verilmezse ya da pay adımda yoksa adımın saha makinesi (atama
+// makineyse o, değilse adımın makinesi). İkisi de yoksa (kişi payı, makinesiz adım) sayımın kuralı: kişinin adımda açık makinesi, kişinin
+// payı varsa başkasınınki değil.
+export function hataliMakinesi(g: {
+  paylar: readonly PlanPayi[]; payNo: number | null; atanan: number | null; acik: readonly { makineId: number; kisiId: number }[]; kisiId: number;
+}): number | null {
+  const pay = g.payNo === null ? undefined : g.paylar.find((p) => p.no === g.payNo);
+  const birincil = pay === undefined ? g.atanan : pay.makineId;
+  if (birincil !== null) return birincil;
+  const secim = sayimMakinesi(g.acik, g.kisiId, null, pay !== undefined || payiVarMi(g.paylar, { kisiId: g.kisiId }));
+  return 'makineId' in secim ? secim.makineId : null;
+}
+
 // Adım Durumu (2893). Sistem statüsü öncelik sırasıyla seçilir: bitmiş, çalışan (duruş ve duraklama dahil) ve fasondaki adım kendi
 // hâlini söyler; bekleyen adımda önce durduran eksikler (program, çizim, yayın), sonra uyaranlar (makine, malzeme), sonra önceki adım.
 // Muaf ya da elle onaylı madde eksik sayılmaz. Malzeme eksikse adımın girdisine açık talep varsa "talep", yalnız sipariş bekleniyorsa
