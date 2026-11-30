@@ -36,14 +36,14 @@ export const EMIR_DURUM_ADLARI: Readonly<Record<(typeof EMIR_DURUMLARI)[number],
 };
 
 // Değişiklik emrinin etkilenebilen öğe türleri (1642, 1607 a): ürün tanımına giren ve revizyonu sahibi modülde tutulan nesneler.
-// Rota reçeteyi de taşır (reçete rota adımının bileşenidir). Parçanın tek rotası ve tek PFMEA'sı vardır (TEKIL_OGE_TURLERI).
-// PFMEA revizyonu Proses'in yayın numarasıdır (3998-3); öğe kimliği o numaradır.
+// Rota reçeteyi de taşır (reçete rota adımının bileşenidir). Parçanın tek rotası, tek PFMEA'sı ve tek kontrol planı vardır (TEKIL_OGE_TURLERI).
+// PFMEA revizyonu Proses'in, kontrol planı revizyonu Kalite Merkezi'nin parça başına yayın numarasıdır (3998-3, 3998-4); öğe kimliği o numaradır.
 export const OGE_TURLERI = ['cizim', 'model-3b', 'rota', 'islem-sartnamesi', 'kontrol-plani', 'nc-programi', 'markalama-tanimi', 'pfmea'] as const;
 export const OGE_TURU_ADLARI: Readonly<Record<(typeof OGE_TURLERI)[number], string>> = {
   cizim: 'Teknik resim', 'model-3b': '3B model', rota: 'Rota ve reçete', 'islem-sartnamesi': 'İşlem şartnamesi',
   'kontrol-plani': 'Kontrol planı', 'nc-programi': 'NC programı', 'markalama-tanimi': 'Markalama tanımı', pfmea: 'PFMEA',
 };
-export const TEKIL_OGE_TURLERI = ['rota', 'pfmea'] as const satisfies readonly (typeof OGE_TURLERI)[number][];
+export const TEKIL_OGE_TURLERI = ['rota', 'pfmea', 'kontrol-plani'] as const satisfies readonly (typeof OGE_TURLERI)[number][];
 // 3998: parça revizyonları ekranının satır türleri öğe türleridir.
 export const BELGE_SATIR_TURLERI = OGE_TURLERI;
 export const BELGE_SATIR_ADLARI = OGE_TURU_ADLARI;

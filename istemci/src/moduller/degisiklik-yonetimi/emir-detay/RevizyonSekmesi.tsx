@@ -45,6 +45,7 @@ interface KalemDegerleri {
   yeniCizim: string;
   yeniRota: string;
   yeniPfmea: string;
+  yeniKontrolPlani: string;
   // 3998: NC programı kimliğine göre seçilen onaylı sürüm ('' değişmiyor).
   nc: Readonly<Record<string, string>>;
   // 3998-5: 3B model belgesine göre seçilen yeni revizyon ('' değişmiyor; anahtar yoksa kalemde kayıtlı seçim).
@@ -53,9 +54,13 @@ interface KalemDegerleri {
 
 // Seçicide olan türler: revizyonu sahibi modülde ayrı kayıt olanlar. Öbür türler (NC, kontrol planı...) kalemde olduğu gibi kalır.
 // PFMEA'nın yeni revizyonu Proses'in sıradaki yayın numarasıdır (3998-3); Proses bağlı değilse satır yoktur.
-const SECILEN_TURLER = ['cizim', 'rota', 'pfmea'] as const satisfies readonly OgeTuru[];
+const SECILEN_TURLER = ['cizim', 'rota', 'pfmea', 'kontrol-plani'] as const satisfies readonly OgeTuru[];
 type SecilenTur = (typeof SECILEN_TURLER)[number];
-const ALAN: Readonly<Record<SecilenTur, 'yeniCizim' | 'yeniRota' | 'yeniPfmea'>> = { cizim: 'yeniCizim', rota: 'yeniRota', pfmea: 'yeniPfmea' };
+const ALAN: Readonly<Record<SecilenTur, 'yeniCizim' | 'yeniRota' | 'yeniPfmea' | 'yeniKontrolPlani'>> = {
+  cizim: 'yeniCizim', rota: 'yeniRota', pfmea: 'yeniPfmea', 'kontrol-plani': 'yeniKontrolPlani',
+};
+// Sahibi bağlamadıysa (aday yok) satır yalnız kayıtlı öğe varsa görünür.
+const BAGLANABILIR = new Set<SecilenTur>(['pfmea', 'kontrol-plani']);
 const kalemYenisi = (kalem: EmirKalemi, tur: OgeTuru): string => String(kalem.ogeler.find((o) => o.tur === tur)?.yeni?.id ?? '');
 const ncOgeleri = (kalem: EmirKalemi) => kalem.ogeler.filter((o) => o.tur === 'nc-programi' && o.yeni !== null && o.yeniSurum !== null);
 // Kalemde kayıtlı model öğesi, yeni revizyonu bu model belgesinin adaylarındandır.
@@ -114,7 +119,7 @@ function KalemKarti({ emir, kalem }: { emir: EmirCevabi; kalem: EmirKalemi }) {
     ilk: {
       eskiYeniyeUyar: kalem.eskiYeniyeUyar, yeniEskiyeUyar: kalem.yeniEskiyeUyar,
       yeniParcaNo: kalem.yeniParcaNo ?? '', yeniParcaAdi: kalem.yeniParcaAdi ?? '', ozet: kalem.ozet,
-      yeniCizim: kalemYenisi(kalem, 'cizim'), yeniRota: kalemYenisi(kalem, 'rota'), yeniPfmea: kalemYenisi(kalem, 'pfmea'),
+      yeniCizim: kalemYenisi(kalem, 'cizim'), yeniRota: kalemYenisi(kalem, 'rota'), yeniPfmea: kalemYenisi(kalem, 'pfmea'), yeniKontrolPlani: kalemYenisi(kalem, 'kontrol-plani'),
       nc: Object.fromEntries(ncOgeleri(kalem).map((o) => [String(o.yeni?.id), String(o.yeniSurum)])),
       model: {},
     },
@@ -178,12 +183,16 @@ function KalemKarti({ emir, kalem }: { emir: EmirCevabi; kalem: EmirKalemi }) {
           <table className="tc-tablo dy-fark" aria-label={`${malzemeMetni(kalem)} ne değişiyor`}>
             <thead><tr><th scope="col">Öğe</th><th scope="col">Yürürlükte</th><th scope="col">Yeni</th></tr></thead>
             <tbody>
-              {SECILEN_TURLER.filter((t) => t !== 'pfmea' || turBilgisi(t) !== null || kalem.ogeler.some((o) => o.tur === t)).map((t) => {
+              {SECILEN_TURLER.filter((t) => !BAGLANABILIR.has(t) || turBilgisi(t) !== null || kalem.ogeler.some((o) => o.tur === t)).map((t) => {
                 const bilgi = turBilgisi(t);
                 const kayitli = kalem.ogeler.find((o) => o.tur === t);
                 const eskiMetni = bilgi?.yururlukte?.etiket ?? etiket(kayitli?.eski ?? null) ?? '—';
-                const secenekler = (bilgi?.adaylar ?? []).filter((a) => a.id !== bilgi?.yururlukte?.id)
+                const adaySecenekleri = (bilgi?.adaylar ?? []).filter((a) => a.id !== bilgi?.yururlukte?.id)
                   .map((a) => ({ deger: String(a.id), baslik: a.durum === null ? a.etiket : `${a.etiket} (${a.durum})` }));
+                // Kayıtlı yeni revizyon aday listesinde yoksa (sahibi bağlı değil ya da liste değişti) seçenek olarak kalır; seçim boş görünmez.
+                const kayitliYeni = kayitli?.yeni ?? null;
+                const secenekler = kayitliYeni === null || adaySecenekleri.some((x) => x.deger === String(kayitliYeni.id)) ? adaySecenekleri
+                  : [...adaySecenekleri, { deger: String(kayitliYeni.id), baslik: etiket(kayitliYeni) ?? `#${kayitliYeni.id}` }];
                 return (
                   <tr key={t}>
                     <td>{OGE_TURU_ADLARI[t]}</td>

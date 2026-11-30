@@ -853,6 +853,7 @@ async function ogeEtiketleri(
     if (o.tur === 'rota') return rota.get(o.revizyonId) ?? null;
     if (o.tur === 'cizim') return cizim.get(o.revizyonId) ?? null;
     if (o.tur === 'pfmea') return `PFMEA Rev ${o.revizyonId}`;
+    if (o.tur === 'kontrol-plani') return `Kontrol planı Rev ${o.revizyonId}`;
     if (o.tur === 'model-3b') { const r = model.get(o.revizyonId); return r === undefined ? null : `${r.ad} ${r.etiket}`; }
     // Öğenin kayıtlı sürümü varsa o (geçişin iki ucu ayrı görünür), yoksa programın bugünkü sürümü.
     if (o.tur === 'nc-programi') { const p = nc.get(o.revizyonId); return p === undefined ? null : `${p.ad} s${o.surum ?? p.surum}`; }
@@ -952,15 +953,16 @@ export async function ogeAdaylari(db: Db, malzemeId: number): Promise<OgeAdaylar
   });
   // PFMEA revizyonu Proses'in yayın numarasıdır: yayınlanmışlar ve sıradaki (yayını ECO kapısından geçer, 3998-3).
   const pfmea = pfmeaYayinCozucusu === null ? null : await pfmeaYayinCozucusu(db, malzemeId);
-  const pfmeaAdaylari = pfmea === null ? null : [
-    ...pfmea.map((y, i): OgeAdayi => ({ id: y.revizyon, etiket: `Rev ${y.revizyon}`, durum: i === 0 ? 'yayinda' : 'eski' })),
-    { id: (pfmea[0]?.revizyon ?? 0) + 1, etiket: `Rev ${(pfmea[0]?.revizyon ?? 0) + 1}`, durum: 'yayın bekliyor' },
-  ];
+  const pfmeaAdaylari = pfmea === null ? null : yayinAdaylari(pfmea);
+  // Kontrol planı da Kalite Merkezi'nin parça başına yayın numarasıyla (3998-4); yayını ECO kapısından geçer.
+  const kp = kontrolPlaniCozucusu === null ? null : await kontrolPlaniCozucusu(db, malzemeId);
+  const kpAdaylari = kp === null ? null : yayinAdaylari(kp.surumler);
   return {
     turler: [
       { tur: 'cizim', yururlukte: yururlukte('cizim', cizimAdaylari, cizimAdaylari.find((a) => a.durum === 'yayinda') ?? null), adaylar: cizimAdaylari },
       { tur: 'rota', yururlukte: yururlukte('rota', rotaAdaylari, rotaAdaylari.find((a) => a.durum === 'yururlukte') ?? null), adaylar: rotaAdaylari },
       ...(pfmeaAdaylari === null ? [] : [{ tur: 'pfmea' as const, yururlukte: yururlukte('pfmea', pfmeaAdaylari, pfmeaAdaylari.find((a) => a.durum === 'yayinda') ?? null), adaylar: pfmeaAdaylari }]),
+      ...(kpAdaylari === null ? [] : [{ tur: 'kontrol-plani' as const, yururlukte: yururlukte('kontrol-plani', kpAdaylari, kpAdaylari.find((a) => a.durum === 'yayinda') ?? null), adaylar: kpAdaylari }]),
     ],
     nc,
     modeller,
@@ -1001,6 +1003,29 @@ export function pfmeaYayinCozucusuKaydet(c: PfmeaYayinCozucusu | null): PfmeaYay
   const onceki = pfmeaYayinCozucusu;
   pfmeaYayinCozucusu = c;
   return onceki;
+}
+
+// Kalite Merkezi'nin kontrol planı yayınları (3998-4; yeni önce) ve yayınlanmamış değişiklik bilgisi. Kayıt yoksa null (bağlı değil).
+// Okuyucu yetki denetlemez; çağıran uç kendi okuma yetkisini denetler.
+export interface KontrolPlaniYayinlari {
+  surumler: readonly { revizyon: number; resimAdi: string; cizimRevizyonu: string | null; yayin: string }[];
+  yayinlanmamisDegisiklik: boolean;
+}
+export type KontrolPlaniCozucusu = (db: Db, malzemeId: number) => Promise<KontrolPlaniYayinlari>;
+let kontrolPlaniCozucusu: KontrolPlaniCozucusu | null = null;
+export function kontrolPlaniCozucusuKaydet(c: KontrolPlaniCozucusu | null): KontrolPlaniCozucusu | null {
+  const onceki = kontrolPlaniCozucusu;
+  kontrolPlaniCozucusu = c;
+  return onceki;
+}
+
+// Yayın numaralı öğenin adayları: yayınlanmışlar (yeni önce, ilki yürürlükte) ve sıradaki (yayın bekliyor).
+function yayinAdaylari(yayinlar: readonly { revizyon: number }[]): OgeAdayi[] {
+  const sonraki = (yayinlar[0]?.revizyon ?? 0) + 1;
+  return [
+    ...yayinlar.map((y, i): OgeAdayi => ({ id: y.revizyon, etiket: `Rev ${y.revizyon}`, durum: i === 0 ? 'yayinda' : 'eski' })),
+    { id: sonraki, etiket: `Rev ${sonraki}`, durum: 'yayın bekliyor' },
+  ];
 }
 
 // Konfigürasyon kaydı bu modülündür (1642); etiketler sahibi modüllerden okunur (3827): çizim Belge Merkezi'nden, rota rotadan, NC programı
@@ -1060,10 +1085,10 @@ export async function konfigurasyon(db: Db, malzemeId: number): Promise<Konfigur
 }
 
 // 3998: parçanın belge revizyonları tek tabloda. Kaynaklar sahibi modüllerin disari'sından: teknik resim Belge Merkezi, rota (Standart)
-// Rota, 3B model Belge Merkezi (model başına satır), NC programı ve PFMEA yayınları Proses çözücüleri. Öteki türler sahibi bağlayana dek "bağlı değil" (null; sıfır ya da uydurma revizyon yok).
+// Rota, 3B model Belge Merkezi (model başına satır), NC programı ve PFMEA yayınları Proses çözücüleri, kontrol planı yayınları Kalite Merkezi
+// çözücüsü. Öteki türler sahibi bağlayana dek "bağlı değil" (null; sıfır ya da uydurma revizyon yok).
 const BAGLI_OLMAYAN_BELGELER: readonly { tur: BelgeSatiri['tur']; kaynak: string }[] = [
-  { tur: 'islem-sartnamesi', kaynak: 'Rota' },
-  { tur: 'kontrol-plani', kaynak: 'Kalite Merkezi' }, { tur: 'markalama-tanimi', kaynak: 'Markalama' },
+  { tur: 'islem-sartnamesi', kaynak: 'Rota' }, { tur: 'markalama-tanimi', kaynak: 'Markalama' },
 ];
 const ROTA_BEKLEYEN = new Set(['taslak', 'onay_bekliyor', 'onayli']);
 const NC_BEKLEYEN: Readonly<Record<string, string>> = { taslak: 'taslak', dogrulandi: 'doğrulandı' };
@@ -1074,6 +1099,7 @@ interface BelgeKaynaklari {
   rota: { id: number; harf: string; durum: string }[];
   nc: NcProgramKunyesi[] | null;
   pfmea: readonly { revizyon: number; yayin: string }[] | null;
+  kontrolPlani: KontrolPlaniYayinlari | null;
 }
 async function belgeKaynaklari(db: Db, malzemeId: number): Promise<BelgeKaynaklari> {
   return {
@@ -1082,6 +1108,7 @@ async function belgeKaynaklari(db: Db, malzemeId: number): Promise<BelgeKaynakla
     rota: (await rotaRevizyonlari(db, malzemeId)).filter((r) => r.rotaStandart).map((r) => ({ id: r.id, harf: r.harf, durum: r.durum })),
     nc: ncProgramCozucusu === null ? null : await ncProgramCozucusu(db, malzemeId),
     pfmea: pfmeaYayinCozucusu === null ? null : await pfmeaYayinCozucusu(db, malzemeId),
+    kontrolPlani: kontrolPlaniCozucusu === null ? null : await kontrolPlaniCozucusu(db, malzemeId),
   };
 }
 
@@ -1096,6 +1123,7 @@ function ogeEtiketi(k: BelgeKaynaklari, o: s.KonfigurasyonOgesiSatiri): { anahta
   }
   if (o.tur === 'nc-programi') return { anahtar: `nc-programi:${o.revizyonId}`, etiket: surumEtiketi(o.surum) };
   if (o.tur === 'pfmea') return { anahtar: 'pfmea', etiket: `Rev ${o.revizyonId}` };
+  if (o.tur === 'kontrol-plani') return { anahtar: 'kontrol-plani', etiket: `Rev ${o.revizyonId}` };
   if (o.tur === 'model-3b') {
     const r = k.model.find((x) => x.revizyonId === o.revizyonId);
     return r === undefined ? { anahtar: `model-3b:#${o.revizyonId}`, etiket: `#${o.revizyonId}` } : { anahtar: `model-3b:${r.belgeId}`, etiket: r.etiket };
@@ -1176,6 +1204,19 @@ function belgeSatirlari(k: BelgeKaynaklari, kilit: s.KonfigurasyonSatiri | null)
       durum: belgeUyumu({ bagli: true, kilitVar, surumlu: false, kilitli: pfmeaKilit, yururlukte: son === undefined ? [] : [{ revizyonId: son.revizyon, surum: null }] }),
     });
   }
+  if (k.kontrolPlani === null) {
+    satirlar.push({ anahtar: 'kontrol-plani', tur: 'kontrol-plani', ad: BELGE_SATIR_ADLARI['kontrol-plani'], kaynakModul: 'Kalite Merkezi', bagli: false, kilitli: null, yururlukte: null, bekleyenler: [], durum: 'bagli_degil' });
+  } else {
+    const kpKilit = kilitli('kontrol-plani');
+    const son = k.kontrolPlani.surumler[0];
+    // Kalite Merkezi'nde yayınlanmamış plan değişikliği bekleyen sayılır (yayını ECO kapısından geçer).
+    satirlar.push({
+      anahtar: 'kontrol-plani', tur: 'kontrol-plani', ad: BELGE_SATIR_ADLARI['kontrol-plani'], kaynakModul: 'Kalite Merkezi', bagli: true,
+      kilitli: birlesik(kpKilit.map((o) => ogeEtiketi(k, o).etiket)), yururlukte: son === undefined ? null : `Rev ${son.revizyon}`,
+      bekleyenler: k.kontrolPlani.yayinlanmamisDegisiklik ? ['yayınlanmamış değişiklik'] : [],
+      durum: belgeUyumu({ bagli: true, kilitVar, surumlu: false, kilitli: kpKilit, yururlukte: son === undefined ? [] : [{ revizyonId: son.revizyon, surum: null }] }),
+    });
+  }
   for (const b of BAGLI_OLMAYAN_BELGELER) {
     satirlar.push({ anahtar: b.tur, tur: b.tur, ad: BELGE_SATIR_ADLARI[b.tur], kaynakModul: b.kaynak, bagli: false, kilitli: null, yururlukte: null, bekleyenler: [], durum: 'bagli_degil' });
   }
@@ -1190,6 +1231,7 @@ function yururluktekiOgeler(k: BelgeKaynaklari): s.KonfigurasyonOgesiSatiri[] {
     ...k.model.filter((r) => r.durum === 'yayinda').map((r) => ({ tur: 'model-3b' as const, revizyonId: r.revizyonId, surum: null })),
     ...(k.nc ?? []).filter((p) => p.durum === 'onayli').map((p) => ({ tur: 'nc-programi' as const, revizyonId: p.id, surum: p.surum })),
     ...(k.pfmea ?? []).slice(0, 1).map((y) => ({ tur: 'pfmea' as const, revizyonId: y.revizyon, surum: null })),
+    ...(k.kontrolPlani?.surumler ?? []).slice(0, 1).map((y) => ({ tur: 'kontrol-plani' as const, revizyonId: y.revizyon, surum: null })),
   ];
 }
 
@@ -1307,6 +1349,24 @@ export const prosesKapisiKur = (rollerVerildi: (db: Db) => Promise<boolean>): Pr
   return true;
 };
 export const prosesKapisi: ProsesKapisi = prosesKapisiKur(ecoAdimiRoldeMi);
+
+// 3998-4: Kalite Merkezi'nin kontrol planı yayını. Proses kapısıyla aynı karar: parçanın kilidinde kontrol planı yoksa serbest (sonra ECO ile
+// girer); varsa yayına alınmış bir ECO bu yayın numarasını getirmelidir. Kalite'nin 'ilk' bilgisine bakılmaz (Risk N1).
+// Girdi Kalite Merkezi'nin KontrolPlaniKapisiGirdisi'yle yapıca aynıdır (resimId burada kullanılmaz: revizyon parça başınadır).
+export interface KontrolPlaniKapisiGirdisi { malzemeId: number; resimId: number; revizyon: number; etiket: string; ilk: boolean }
+export type KontrolPlaniKapisi = (db: Db, g: KontrolPlaniKapisiGirdisi) => Promise<boolean>;
+export const kontrolPlaniKapisiKur = (rollerVerildi: (db: Db) => Promise<boolean>): KontrolPlaniKapisi => async (db, g) => {
+  const kilit = await s.sonKonfigurasyon(db, g.malzemeId);
+  if (kilit === null || !kilit.ogeler.some((o) => o.tur === 'kontrol-plani')) return true;
+  if (await s.yayindakiEcoOgesiVarMi(db, { tur: 'kontrol-plani', malzemeId: g.malzemeId, revizyonId: g.revizyon })) return true;
+  if (await rollerVerildi(db)) return false;
+  await s.olayEkle(db, {
+    tur: 'kayitsiz_yururluk', ilgili: 'kalite-merkezi', kayitNo: g.etiket,
+    alanlar: { malzemeId: String(g.malzemeId), revizyonId: String(g.revizyon), resimId: String(g.resimId) },
+  });
+  return true;
+};
+export const kontrolPlaniKapisi: KontrolPlaniKapisi = kontrolPlaniKapisiKur(ecoAdimiRoldeMi);
 
 // Yönetici rolü dışında bir rol ECO yayın adımını taşıyorsa roller verilmiş sayılır. Hem yönetici hem başka rolü olan kişi sayılmaz.
 async function ecoAdimiRoldeMi(db: Db): Promise<boolean> {

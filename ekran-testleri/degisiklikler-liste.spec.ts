@@ -116,7 +116,8 @@ test('ECO revizyon hazırlığında "Ne değişiyor" teknik resim ve rotanın ye
   await ac('/degisiklik-yonetimi/degisiklikler/emirler/44?sekme=rev');
   const tablo = page.getByRole('table', { name: 'ORN-3305 ne değişiyor' });
   await expect(tablo.getByLabel('Yeni rota ve reçete revizyonu')).toHaveValue('32');
-  await expect(tablo.getByText('Kontrol planı')).toBeVisible();
+  await expect(tablo.getByRole('cell', { name: 'Kontrol planı', exact: true })).toBeVisible();
+  await expect(tablo.getByLabel('Yeni kontrol planı revizyonu'), 'kayıtlı kontrol planı öğesi aday yokken de seçili kalır').toHaveValue('5');
   await tablo.scrollIntoViewIfNeeded();
   await cek(page, 'ne-degisiyor', bilgi);
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), 'sayfa yatay taşmaz').toBeLessThanOrEqual(0);
