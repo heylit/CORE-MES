@@ -16,11 +16,13 @@ export interface TmiPlan { canli: boolean; sira: number | null; eslesiyor: boole
 export interface KuyrukSirasi { sira: number; kisi: string; zaman: string }
 export interface PlanSaati { baslangic: string; bitis: string }
 export interface PlanliPaket {
-  id?: string; status?: string;
+  id?: string; status?: string; version?: number; publishedAt?: number | null;
   tmi?: {
     isEmriId?: number; plan?: TmiPlan | null; bolunmus?: boolean; parca?: object; kuyruk?: KuyrukSirasi | null; planSaati?: PlanSaati | null; bitti?: boolean;
     // 3784: işin bugünkü kaynağı (saha ataması ya da iş emrininki).
     yer?: PlanKaynagi | null;
+    // 3991: yayın maddesi elle onaylı (2893-2 b); taslak paket de operatöre açıktır (sunucu başlatmayı aynı kuralla kabul eder).
+    yayinElle?: boolean;
   } | null;
 }
 
@@ -37,7 +39,11 @@ export const isinYeri = (p: PlanliPaket | null | undefined): PlanKaynagi | null 
   (p && p.tmi && typeof p.tmi.isEmriId === 'number' && p.tmi.yer ? p.tmi.yer : null);
 
 // Bölünmüş işin bütün paketi operatöre düşmez; parçaları düşer (data/parca.ts).
-export const operatoreAcik = (p: PlanliPaket | null | undefined): boolean => !!p && p.status !== 'draft' && !bolunmusMu(p) && planAcik(tmiPlani(p));
+// Elle yayın onayı yalnız hiç yayınlanmamış TMI taslağını açar; Hazırlık'ta "Operatörden geri çek" ile geri çekilen paket
+// (sürümü ya da yayın anı olan taslak) bilerek kapatılmıştır, operatöre düşmez.
+const hicYayinlanmadi = (p: PlanliPaket): boolean => !((p.version ?? 0) > 0) && p.publishedAt == null;
+export const yayinda = (p: PlanliPaket): boolean => p.status !== 'draft' || (p.tmi?.yayinElle === true && hicYayinlanmadi(p));
+export const operatoreAcik = (p: PlanliPaket | null | undefined): boolean => !!p && yayinda(p) && !bolunmusMu(p) && planAcik(tmiPlani(p));
 
 export type PlanEtiketi = 'planlanmadi' | 'kaynak-farkli' | 'hazirlik-bekliyor';
 export const PLAN_ETIKETI: Record<PlanEtiketi, string> = {
@@ -50,7 +56,7 @@ export function planEtiketi(p: PlanliPaket | null | undefined): PlanEtiketi | nu
   if (!d.canli) return 'planlanmadi';
   // Saha ataması kaynak farkını bilerek yaratır: "Plan başka kaynakta" yerine kartta atamanın izi görünür.
   if (!d.eslesiyor) return d.saha ? null : 'kaynak-farkli';
-  return p!.status === 'draft' ? 'hazirlik-bekliyor' : null;
+  return yayinda(p!) ? null : 'hazirlik-bekliyor';
 }
 
 // Taslaktaki sıra değişikliğinin etiketi: onaya gönderilmemiş taslak ile onay bekleyen ayrı söylenir; ikisinde de sıra henüz canlı değildir.

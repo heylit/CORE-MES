@@ -186,3 +186,20 @@ describe('Arkon Hazırlık kuyruk sırası ve plan referansı', () => {
     expect(planaOneriIstekleri([tp(4, null)])).toEqual([]);
   });
 });
+
+describe('3991: yayını elle onaylı taslak (2893-2 b)', () => {
+  it('elle onaylı taslak operatöre açıktır, "hazırlık bekliyor" etiketi almaz; elle onay yoksa taslak gizli kalır', () => {
+    const elle = { id: 'tmi-ie-91', status: 'draft', tmi: { isEmriId: 91, plan: CANLI, yayinElle: true } };
+    expect(operatoreAcik(elle)).toBe(true);
+    expect(planEtiketi(elle)).toBe(null);
+    expect(operatoreAcik({ ...elle, tmi: { ...elle.tmi, yayinElle: false } })).toBe(false);
+    // Risk 3991 B1: Hazırlık'ta geri çekilen paket elle yayın onayıyla yeniden açılmaz.
+    expect(operatoreAcik({ ...elle, version: 2, publishedAt: 1764500000000 })).toBe(false);
+    expect(operatoreAcik({ ...elle, version: 1 })).toBe(false);
+    expect(operatoreAcik({ ...elle, version: 0, publishedAt: null })).toBe(true);
+    expect(planEtiketi({ ...elle, tmi: { ...elle.tmi, yayinElle: false } })).toBe('hazirlik-bekliyor');
+  });
+  it('elle onay plan kuralını açmaz: zorunlu ayarda canlı planda olmayan iş yine gizli', () => {
+    expect(operatoreAcik({ id: 'tmi-ie-92', status: 'draft', tmi: { isEmriId: 92, plan: { canli: false, sira: null, eslesiyor: false, zorunlu: true }, yayinElle: true } })).toBe(false);
+  });
+});

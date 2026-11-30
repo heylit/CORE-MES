@@ -344,6 +344,8 @@ async function isEmriTaslaklari(
   const girdiler: IsEmriPaketGirdisi[] = [];
   // Makinesiz iş emrinin istasyonu iş emri başına okunmaz: hepsi tek toplu okumayla.
   const fasonDonusuAdimlariKumesi = await fasonDonusuAdimlari(db, isEmirleri);
+  // 3991: yayını elle onaylı iş emri (2893-2 b) taslak paketiyle de operatöre düşer; elle onaylar tek okumadır.
+  const elleOnaylar = await elleOnayliMaddeler(db, isEmirleri.map((ie) => ie.id));
   const makinesizler = await isEmriOzetleri(db, isEmirleri.flatMap((ie) => (ie.kaynak?.tur === 'makine' && makineler.get(ie.kaynak.id)?.istasyonId != null ? [] : [ie.id])));
   for (const ie of isEmirleri) {
     const emir = emirler.get(ie.uretimEmriId);
@@ -367,6 +369,7 @@ async function isEmriTaslaklari(
       yer: saha ? { tur: saha.tur, id: saha.id } : ie.kaynak ? { tur: ie.kaynak.tur, id: ie.kaynak.id } : null,
       rotaEksik: revizyonId === null || rota.revizyonId === null ? null : rotaEksik.get(rota.revizyonId) ?? null,
       fasonDonusu: fasonDonusuAdimlariKumesi.has(ie.id),
+      yayinElle: elleOnaylar.get(ie.id)?.has('yayin') === true,
       opTipi: ie.operasyonTipiId === undefined ? null : tipler.get(ie.operasyonTipiId)?.kod ?? null,
       opGrubu: ie.operasyonTipiId === undefined ? null : tipler.get(ie.operasyonTipiId)?.grup ?? null,
     };
