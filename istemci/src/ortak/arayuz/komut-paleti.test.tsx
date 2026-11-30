@@ -69,7 +69,7 @@ describe('Ctrl K komutları', () => {
     ciz(<KomutluSayfa komutlar={[sayfaKomutu('gun-ozeti', 'Gün özeti', gunOzeti), sayfaKomutu('geri-al', 'Geri al', () => undefined)]} />);
     ac();
     expect(secenekler()).toEqual(['Gün özeti Bu sayfa', 'Geri al Bu sayfa']);
-    expect(kutu().getAttribute('aria-label')).toBe('Sayfa ya da komut ara');
+    expect(kutu().getAttribute('aria-label')).toBe('Sayfa, kayıt ya da komut ara');
     fireEvent.keyDown(kutu(), { key: 'Enter' });
     expect(gunOzeti).toHaveBeenCalledTimes(1);
     expect(screen.queryAllByRole('option')).toHaveLength(0);

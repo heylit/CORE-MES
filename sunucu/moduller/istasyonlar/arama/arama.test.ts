@@ -61,6 +61,14 @@ describe('istasyonlar genel arama ucu (kart #1221, gerçek PostgreSQL)', () => {
   });
   after(async () => { await app?.close(); await ortam?.kaldir(); });
 
+  test('Türkçe harf ve büyük-küçük farkı yok sayılır; genel arama istasyonu çekirdekten "i:" önekiyle de bulur', async () => {
+    const c = await istek(yonetici, 'GET', `/istasyonlar/ara?q=${encodeURIComponent('MAKİNESİ')}`);
+    assert.deepEqual((c.govde as KayitAramaCevabi).sonuclar.map((s) => s.baslik), ['ARM-1 Arama Makinesi']);
+    const genel = await istek(yonetici, 'GET', `/arama?q=${encodeURIComponent('i:arama torna')}`);
+    assert.equal(genel.durum, 200, JSON.stringify(genel.govde));
+    assert.deepEqual((genel.govde as { sonuclar: { tur: string; baslik: string }[] }).sonuclar.map((s) => [s.tur, s.baslik]), [['istasyon', 'ARS-1 Arama Torna']]);
+  });
+
   test('istasyon ve makine kodda ya da adda aranır; kodu tam tutan önce, sonuç kaydın bölümünü açar', async () => {
     const c = await istek(yonetici, 'GET', '/istasyonlar/ara?q=ARS-2');
     assert.equal(c.durum, 200, JSON.stringify(c.govde));

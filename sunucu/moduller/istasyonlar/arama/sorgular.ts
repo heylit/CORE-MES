@@ -1,4 +1,5 @@
 import type { Db } from '#cekirdek/db.ts';
+import { aramaSade, basDeseni, icindeDeseni } from '#paylasilan/kayit-aramasi.ts';
 
 export interface TesisAramaSatiri {
   tur: 'istasyon' | 'makine';
@@ -8,17 +9,17 @@ export interface TesisAramaSatiri {
   aktif: boolean;
 }
 
-// Metin istasyonun ya da makinenin kodunda veya adında geçer. Kodu tam tutan önce, sonra aktifler, sonra koda göre.
+// Metin istasyonun ya da makinenin kodunda veya adında geçer; eşleşme çekirdeğin sadeleştirme kuralıyladır (`arama_sade`; büyük-küçük
+// ve Türkçe harf farkı yok). Kodu tam tutan önce, baştan tutan sonra, sonra aktifler, sonra koda göre.
 export function tesisAra(db: Db, metin: string, sinir: number): Promise<TesisAramaSatiri[]> {
-  const desen = `%${metin.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
   return db.sorgu<TesisAramaSatiri>(
     `SELECT * FROM (
-        SELECT 'istasyon' AS tur, id, kod, ad, aktif FROM istasyon WHERE kod ILIKE $1 OR ad ILIKE $1
+        SELECT 'istasyon' AS tur, id, kod, ad, aktif FROM istasyon WHERE public.arama_sade(kod) LIKE $1 OR public.arama_sade(ad) LIKE $1
         UNION ALL
-        SELECT 'makine' AS tur, id, kod, ad, aktif FROM makine WHERE kod ILIKE $1 OR ad ILIKE $1
+        SELECT 'makine' AS tur, id, kod, ad, aktif FROM makine WHERE public.arama_sade(kod) LIKE $1 OR public.arama_sade(ad) LIKE $1
       ) t
-      ORDER BY (upper(t.kod) = upper($2)) DESC, t.aktif DESC, t.kod, t.tur LIMIT $3`,
-    [desen, metin, sinir],
+      ORDER BY (public.arama_sade(t.kod) = $2) DESC, (public.arama_sade(t.kod) LIKE $4) DESC, t.aktif DESC, t.kod, t.tur LIMIT $3`,
+    [icindeDeseni(metin), aramaSade(metin), sinir, basDeseni(metin)],
   );
 }
 

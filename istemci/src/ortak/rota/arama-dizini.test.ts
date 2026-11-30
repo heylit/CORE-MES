@@ -53,6 +53,16 @@ describe('ara', () => {
     expect(yollar(ara(dizin, 'stok ayar'))).toEqual(['/stok/ayar']);
   });
 
+  it('ikinci menüdeki grup ve ana menü grubu adıyla da bulunur; adıyla eşleşenler önde', () => {
+    expect(yollar(ara(dizin, 'sistem'))).toEqual(['/stok/ayar']);
+    const rota = STOK.find((s) => s.yol === '/recete-rota')!;
+    expect(yollar(ara(dizin, rota.grup))).toContain('/recete-rota');
+    const ayarDahil = aramaDizini(STOK, [{ ...MENU, gruplar: [...MENU.gruplar, { baslik: 'Stok raporu', maddeler: [
+      { anahtar: 'rapor', baslik: 'Hareket listesi', yol: '/stok/rapor', simge: 'list', islem: 'ornek.oku' },
+    ] }] }], ['ornek.oku', 'ornek.yonet']);
+    expect(yollar(ara(ayarDahil, 'rapor'))).toEqual(['/stok/rapor']);
+  });
+
   it('reddedilen: boş sorgu ve eşleşmeyen sözcük sonuç vermez', () => {
     expect(ara(dizin, '   ')).toEqual([]);
     expect(ara(dizin, 'cek fatura')).toEqual([]);

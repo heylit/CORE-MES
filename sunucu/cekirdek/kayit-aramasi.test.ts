@@ -9,7 +9,8 @@ import type { FastifyInstance } from 'fastify';
 import { SADE_KAYNAK, aramaSade, icindeDeseni, type KayitAramaIstegi } from '#paylasilan/kayit-aramasi.ts';
 import type { KayitAramaSonucu } from '#paylasilan/sayfa-tanimi.ts';
 import type { Db, Veritabani } from './db.ts';
-import { genelAramaUcu, kaynakHatalari, kaynaklariKesfet, type ModulKaynagi } from './kayit-aramasi.ts';
+import { GENEL_ARAMA_EN_COK_SONUC, type GenelAramaSonucu, type KayitTuru } from '#paylasilan/kayit-aramasi.ts';
+import { genelAramaUcu, kaynakHatalari, kaynaklariKesfet, sonuclariDiz, type ModulKaynagi } from './kayit-aramasi.ts';
 import { testVeritabaniKur } from './test-vt.ts';
 import { uclariKaydet } from './uc.ts';
 import { hataYonetiminiKur } from './uygulama.ts';
@@ -114,6 +115,26 @@ describe('genel arama ucu', () => {
     assert.deepEqual((await ara(kur(), 'hepsi', 'a')).json(), { sonuclar: [], eksik: [] });
     assert.equal(sorulanlar.length, 0);
     assert.equal((await ara(kur(), 'hepsi', 'x'.repeat(70))).statusCode, 400);
+  });
+});
+
+describe('sonuçların dizilişi', () => {
+  const grup = (tur: KayitTuru, n: number, baslik = 'X'): GenelAramaSonucu[] =>
+    Array.from({ length: n }, (_, i) => ({ tur, anahtar: `${tur}#${i}`, baslik: `${baslik}${i}`, aciklama: null, yol: '/x' as const }));
+
+  test('önde dizilen türler toplam sınırı doldursa da sonucu olan her tür ilk iki satırıyla görünür', () => {
+    const turler: KayitTuru[] = ['emir', 'malzeme', 'parti', 'firma', 'kisi', 'talep', 'cizim', 'olcuAleti'];
+    const sonuc = sonuclariDiz('zzz', new Map(turler.map((t) => [t, grup(t, 5)])));
+    assert.equal(sonuc.length, GENEL_ARAMA_EN_COK_SONUC);
+    for (const t of turler) assert.ok(sonuc.filter((s) => s.tur === t).length >= 2, t);
+    assert.deepEqual([...new Set(sonuc.map((s) => s.tur))], turler);
+  });
+
+  test('yer artarsa önde dizilen tür doldurur; tam eşleşen tür en önde', () => {
+    const sonuc = sonuclariDiz('UE-0', new Map<KayitTuru, GenelAramaSonucu[]>([['malzeme', grup('malzeme', 30)], ['emir', grup('emir', 30, 'UE-')]]));
+    assert.equal(sonuc.length, GENEL_ARAMA_EN_COK_SONUC);
+    assert.equal(sonuc[0]!.tur, 'emir');
+    assert.equal(sonuc.filter((s) => s.tur === 'malzeme').length, 2);
   });
 });
 

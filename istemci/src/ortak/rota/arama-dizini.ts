@@ -13,6 +13,8 @@ export interface AramaSonucu {
   grup: string | null;
   // Sayfanın kök maddesinin adı ("İş kutusu"): sayfa bu adla da bulunur, ayrı sonuç olarak çıkmaz.
   kokAdi: string | null;
+  // Ana menüdeki grup adı ("Üretim"): sayfa ve maddeleri bu adla da bulunur, adıyla eşleşenlerin arkasında.
+  menuGrubu: string | null;
   yol: string;
   simge: SimgeAdi;
 }
@@ -24,10 +26,11 @@ export function aramaDizini(sayfalar: readonly Sayfa[], menuler: readonly Ikinci
     const menu = tanim === undefined ? null : ikinciMenuyuSuz(tanim, islemler);
     const maddeler = menu === null ? [] : menu.gruplar.flatMap((g) => g.maddeler.map((m) => ({ m, grup: g.baslik ?? null })));
     const kok = maddeler.find(({ m }) => m.yol === s.yol)?.m.baslik ?? null;
-    dizin.push({ anahtar: s.yol, baslik: s.baslik, ust: null, grup: null, kokAdi: kok, yol: s.yol, simge: s.simge });
+    const menuGrubu: string = s.grup;
+    dizin.push({ anahtar: s.yol, baslik: s.baslik, ust: null, grup: null, kokAdi: kok, menuGrubu, yol: s.yol, simge: s.simge });
     for (const { m, grup } of maddeler) {
       if (m.yol === s.yol) continue;
-      dizin.push({ anahtar: `${s.yol}#${m.anahtar}`, baslik: m.baslik, ust: s.baslik, grup, kokAdi: null, yol: m.yol, simge: m.simge });
+      dizin.push({ anahtar: `${s.yol}#${m.anahtar}`, baslik: m.baslik, ust: s.baslik, grup, kokAdi: null, menuGrubu, yol: m.yol, simge: m.simge });
     }
   }
   return dizin;
@@ -38,18 +41,24 @@ const HARF: Record<string, string> = { ç: 'c', ğ: 'g', ı: 'i', ö: 'o', ş: '
 export const sadelestir = (metin: string): string =>
   metin.toLocaleLowerCase('tr').replace(/[çğıöşüâîû]/g, (h) => HARF[h] ?? h).replace(/\s+/g, ' ').trim();
 
-const EN_COK_SONUC = 8;
+// Liste kendi içinde kayar; sınır yalnız kayıtları aşağıya itmesin diyedir.
+const EN_COK_SONUC = 15;
 
-// Her sözcük adda ya da sayfa adında geçmeli. Önce adı sözcükle başlayanlar, sonra sayfalar, sonra dizin sırası.
+// Her sözcük adda, sayfa adında ya da menü grubunda (ana menü grubu, ikinci menüdeki grup) geçmeli. Önce adla eşleşenler (adı
+// sözcükle başlayan önde, sonra sayfalar), en sonda yalnız grup adıyla bulunanlar; eşitlikte dizin sırası.
 export function ara(dizin: readonly AramaSonucu[], sorgu: string): AramaSonucu[] {
   const sozcukler = sadelestir(sorgu).split(' ').filter((s) => s !== '');
   if (sozcukler.length === 0) return [];
+  const birlestir = (parcalar: readonly (string | null)[]): string =>
+    parcalar.filter((p): p is string => p !== null).map(sadelestir).join(' ');
   const puanli = dizin.flatMap((d, sira) => {
     const ad = sadelestir(d.baslik);
-    const tum = [ad, d.ust, d.kokAdi].filter((p): p is string => p !== null).map(sadelestir).join(' ');
+    const adla = birlestir([d.baslik, d.ust, d.kokAdi]);
+    const tum = `${adla} ${birlestir([d.grup, d.menuGrubu])}`;
     if (!sozcukler.every((s) => tum.includes(s))) return [];
+    const grupla = sozcukler.every((s) => adla.includes(s)) ? 0 : 1;
     const basta = ad.split(' ').some((p) => p.startsWith(sozcukler[0] ?? '')) ? 0 : 1;
-    return [{ d, puan: basta * 2 + (d.ust === null ? 0 : 1), sira }];
+    return [{ d, puan: grupla * 4 + basta * 2 + (d.ust === null ? 0 : 1), sira }];
   });
   return puanli.sort((a, b) => a.puan - b.puan || a.sira - b.sira).slice(0, EN_COK_SONUC).map((p) => p.d);
 }

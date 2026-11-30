@@ -65,8 +65,10 @@ describe('Genel aramada kayıtlar', () => {
     expect(screen.getByTestId('adres').textContent).toBe('/stok/kart/7');
   });
 
-  it('sayfayı görmeyen ama arama işlemi olan kişi (operatör) o sayfanın arama ucunu kullanır; sayfa listede çıkmaz', async () => {
-    const cagri = sunucu(() => ({ sonuclar: [{ anahtar: '5', baslik: 'UE-0005', aciklama: 'P-1 Flanş · Planlı', yol: '/uretim-terminali?emir=5' }] }));
+  it('sayfayı görmeyen operatör emri çekirdeğin ucundan bulur (eski uca sorulmaz); sayfa listede çıkmaz', async () => {
+    const cagri = sunucu(() => BOS_GENEL, {
+      sonuclar: [{ tur: 'emir', anahtar: 'emir#5', baslik: 'UE-0005', aciklama: 'P-1 Flanş · Planlı', yol: '/uretim-terminali?emir=5' }], eksik: [],
+    });
     render(
       <MemoryRouter initialEntries={['/']}>
         <Kabuk sayfalar={[]} kullaniciAdi="Deneme Kişi" cikis={() => undefined} islemler={['uretim-emirleri.ara-istasyon']} ikinciMenuler={[]}>
@@ -77,9 +79,9 @@ describe('Genel aramada kayıtlar', () => {
     expect(ust().getByRole('combobox', { name: 'Sayfa ya da kayıt ara' })).toBeTruthy();
     yaz('üretim');
     const kayit = await screen.findByRole('option', { name: /UE-0005/ });
-    expect(kayit.textContent).toContain('Üretim Emirleri');
+    expect(kayit.textContent).toContain('Üretim emri');
     expect(screen.getAllByRole('option')).toHaveLength(1);
-    expect(cagri.mock.calls.map((c) => c[0])).toEqual(['/api/arama?q=%C3%BCretim', '/api/uretim-emirleri/ara?q=%C3%BCretim']);
+    expect(cagri.mock.calls.map((c) => c[0])).toEqual(['/api/arama?q=%C3%BCretim']);
     fireEvent.click(kayit);
     expect(screen.getByTestId('adres').textContent).toBe('/uretim-terminali?emir=5');
   });
@@ -93,7 +95,7 @@ describe('Genel aramada kayıtlar', () => {
         </Kabuk>
       </MemoryRouter>,
     );
-    expect(ust().getByRole('combobox', { name: 'Sayfa ya da menü ara' })).toBeTruthy();
+    expect(ust().getByRole('combobox', { name: 'Sayfa ya da kayıt ara' })).toBeTruthy();
     yaz('emir');
     await new Promise((r) => { setTimeout(r, 400); });
     expect(cagri.mock.calls.map((c) => c[0])).toEqual(['/api/arama?q=emir']);
@@ -102,7 +104,7 @@ describe('Genel aramada kayıtlar', () => {
   it('reddedilen: sayfayı görmeyen kişi için eski uca sorulmaz (çekirdek kişinin işlemlerine göre süzer); tek harf sunucuya gitmez', async () => {
     const cagri = sunucu(() => ({ sonuclar: [] }));
     ciz(SAYFALAR_ARAMALI.filter((s) => s.yol !== '/stok'));
-    expect(ust().getByRole('combobox', { name: 'Sayfa ya da menü ara' })).toBeTruthy();
+    expect(ust().getByRole('combobox', { name: 'Sayfa ya da kayıt ara' })).toBeTruthy();
     yaz('mil');
     await new Promise((r) => { setTimeout(r, 400); });
     expect(cagri.mock.calls.map((c) => c[0])).toEqual(['/api/arama?q=mil']);
