@@ -283,3 +283,6 @@
 .tc-tablo td > .tc-sp-ad { display: flex; }
 /* Uzun teklif başlığı ve RFQ konusu ilk sütunu ekran genişliğine yaymasın; iki satıra kırılır. */
 .tc-sp-uzun { max-inline-size: calc(var(--b-6) * 8); white-space: normal; overflow-wrap: anywhere; }
+
+/* 3996 a: sipariş birimli kalemde miktar iki satır: girilen birim, altında kartın birimindeki karşılığı. */
+.tc-sp-birimli { display: inline-grid; justify-items: end; gap: var(--b-1); }

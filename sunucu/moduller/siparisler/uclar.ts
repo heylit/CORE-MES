@@ -8,6 +8,7 @@ import {
   teklifSurumuGovdesi, teklifArsivGovdesi, teklifSilGovdesi, teklifSilmeCevabi, teklifFormuCevabi, teklifFormuKurumKaydetGovdesi, teklifFormuMetniGovdesi, teklifFormuSorgusu, teklifFormuVerisiCevabi, teklifFormuSablonKaydetGovdesi,
   teklifFormuSablonKopyalaGovdesi, teklifFormuVarsayilanGovdesi,
   topluSiparisDenetleCevabi, topluSiparisDenetleGovdesi, topluSiparisYukleCevabi, topluSiparisYukleGovdesi,
+  siparisBirimleriCevabi, siparisBirimiEkleGovdesi, siparisBirimiGuncelleGovdesi,
 } from '#paylasilan/sozlesme/siparisler.ts';
 import {
   rfqAyrintiSemasi, rfqBekletGovdesi, rfqBelgeEtiketGovdesi, rfqBelgeleriCevabi, teklifBelgeleriCevabi, rfqDegerlendirmeGovdesi, rfqEkleGovdesi, rfqOnTeknikYazGovdesi, rfqGuncelleGovdesi, rfqIptalGovdesi, rfqKararGovdesi, rfqListesiCevabi,
@@ -16,6 +17,7 @@ import {
 import type { AdetDenemesiCevabi, AtolyeTaslagi, PlanTaslagi, SiparisAyrintisi, TeklifAyrintisi } from '#paylasilan/sozlesme/siparisler.ts';
 import { FIYAT_YETKISI_YOK, denemeSuzgeci, siparisAyrintisiFiyatsiz, siparisFiyatsiz, teklifFiyatsiz } from './kurallar.ts';
 import * as servis from './servis.ts';
+import * as birimler from './birim-servis.ts';
 import * as toplu from './toplu-yukleme.ts';
 import * as deneme from './teklif-deneme.ts';
 import * as form from './teklif-formu.ts';
@@ -113,6 +115,31 @@ export const uclar = [
     yetki: 'siparisler.yaz',
     cevap: birimSecenekleriCevabi,
     isle: ({ db }) => servis.birimSecenekleri(db),
+  }),
+  // 3996 a: sipariş birimleri. Kalem yazan seçer, ayarı yalnız yönetici (ayarlar.yaz) yazar; ayar ekranı da okur.
+  uc({
+    yontem: 'GET',
+    yol: '/siparisler/siparis-birimleri',
+    yetki: { biri: ['siparisler.oku', 'ayarlar.yaz'] },
+    cevap: siparisBirimleriCevabi,
+    isle: ({ db }) => birimler.siparisBirimleri(db),
+  }),
+  uc({
+    yontem: 'POST',
+    yol: '/siparisler/siparis-birimleri/ekle',
+    yetki: 'ayarlar.yaz',
+    govde: siparisBirimiEkleGovdesi,
+    cevap: siparisBirimleriCevabi,
+    isle: ({ db, kullanici, govde }) => birimler.siparisBirimiEkle(db, kullanici, govde),
+  }),
+  uc({
+    yontem: 'POST',
+    yol: '/siparisler/siparis-birimleri/:id/guncelle',
+    yetki: 'ayarlar.yaz',
+    parametre: idParametresi,
+    govde: siparisBirimiGuncelleGovdesi,
+    cevap: siparisBirimleriCevabi,
+    isle: ({ db, kullanici, parametre, govde }) => birimler.siparisBirimiGuncelle(db, kullanici, parametre.id, govde),
   }),
   uc({
     yontem: 'GET',

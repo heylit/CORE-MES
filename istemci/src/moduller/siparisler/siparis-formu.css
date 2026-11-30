@@ -16,6 +16,10 @@
 .tc-spf-kart { grid-column: 1 / -1; }
 .tc-spf-miktar { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: var(--b-2); }
 .tc-spf-birim { color: var(--muted); font-size: var(--yazi-s); min-width: var(--b-6); min-height: var(--alan-boy); display: flex; align-items: center; }
+.tc-spf-birim-secim { display: block; color: inherit; min-width: 0; }
+/* 3996 a: birim seçimi varken dar alanda miktar satırı tam genişlik, miktar ve seçim yan yana, seçime fazla pay (büyük yazıda birim adı kesilmez); karşılık altta. */
+.tc-spf-satir > .tc-spf-miktar:has(.tc-spf-birim-secim) { grid-column: 1 / -1; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); align-items: start; }
+.tc-spf-karsilik { grid-column: 1 / -1; color: var(--muted); font-size: var(--yazi-xs); font-variant-numeric: tabular-nums; }
 .tc-spf-tutar { font-weight: 600; font-variant-numeric: tabular-nums; align-self: center; white-space: nowrap; }
 .tc-spf-sil { display: flex; justify-content: flex-end; align-self: center; }
 .tc-spf-satir-baslik { display: none; }
@@ -34,6 +38,8 @@
   .tc-spf-no, .tc-spf-tutar { min-height: var(--alan-boy); display: flex; align-items: center; }
   .tc-spf-no { color: var(--muted); font-variant-numeric: tabular-nums; }
   .tc-spf-kart { grid-column: auto; }
+  /* Geniş alanda miktar sütunu dar: seçim miktarın altına iner. */
+  .tc-spf-satir > .tc-spf-miktar:has(.tc-spf-birim-secim) { grid-column: auto; grid-template-columns: minmax(0, 1fr); }
   .tc-spf-satir > .tc-alan:has(input[type="date"]) { grid-column: auto; }
   .tc-spf-tutar { justify-content: flex-end; align-self: start; }
   .tc-spf-sil { align-self: start; }

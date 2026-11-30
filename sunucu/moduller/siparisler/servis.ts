@@ -26,6 +26,7 @@ import {
 import { bagliEmirler, bagliTalepler, kapanisEksikleri, emreBagliKalemler, emreBagliKalemlerOku } from './bagli-emirler.ts';
 import type { DurumKomutu, RevizyonDegisikligi, RevizyonHali } from './kurallar.ts';
 import { siparisDegistiBildir, siparisIptalEdildiBildir, siparisRevizeEdildiBildir, siparisOnaylandiBildir, siparisOnayiGeriAlindiBildir } from './siparis-olaylari.ts';
+import { kalemBirimleriniUygula, kalemSiparisBirimi, korunanBirimFiyatlari, revizyonBirimleriniUygula } from './birim-servis.ts';
 import * as sorgular from './sorgular.ts';
 import type { BaslikAlanlari, SiparisKilidi, KalemSatiri, SiparisSatiri as BaslikSatiri } from './sorgular.ts';
 
@@ -73,6 +74,7 @@ async function kalemleriCevir(db: Db, kalemler: KalemSatiri[]): Promise<SiparisS
       emreBagli: bagli.has(k.id),
       revizyon: kalemRevizyonu(k.malzeme_no, revizyonlar.get(k.malzeme_no)),
       eskiRevizyonGerekcesi: k.eski_revizyon_gerekcesi,
+      siparisBirimi: kalemSiparisBirimi(k),
     };
   });
 }
@@ -158,7 +160,7 @@ export async function siparisEkle(
   const fiyatRet = fiyatYazmaReddi(fiyatYazar, g.satirlar) ?? ticariSartReddi(fiyatYazar, g);
   if (fiyatRet !== null) throw yetkiYok(fiyatRet);
   await firmayiDenetle(db, g.firmaId, null);
-  const satirlar = await kalemleriDenetle(db, g);
+  const satirlar = await kalemleriDenetle(db, { ...g, satirlar: await kalemBirimleriniUygula(db, g.satirlar) });
   // 3399 a: seçilmediyse varsayılan kod; numara bu kodla verilir.
   const firmaKodu = await firmaKoduSecimi(db, g.firmaKodu, 'firmaKodu', devralinanFirmaKodu);
   const no = await numaraAl(db, 'siparisler.siparis-no', { alanlar: { FIRMA: firmaKodu }, varMi: (n) => sorgular.siparisNoVarMi(db, n) });
@@ -214,7 +216,8 @@ export async function siparisGuncelle(
   const onceki = kayitlilar.map((k) => ({
     malzemeNo: k.malzeme_no, miktar: k.miktar, birimFiyat: k.birim_fiyat, termin: k.termin, aciklama: k.aciklama,
   }));
-  const satirlar = fiyatYazar ? g.satirlar : fiyatlariKoru(onceki, g.satirlar);
+  const birimli = await kalemBirimleriniUygula(db, g.satirlar, new Set(kayitlilar.flatMap((k) => (k.siparis_birimi_id === null ? [] : [k.siparis_birimi_id]))));
+  const satirlar = fiyatYazar ? birimli : korunanBirimFiyatlari(kayitlilar, fiyatlariKoru(onceki, birimli));
   // SIP-19 (3254 a): onayı geri alınmış siparişte emre bağlı kalem kilitlidir; yalnız termini değişir.
   const kilitli = await emreBagliKalemler(db, kayitlilar.map((k) => k.id));
   if (kilitli.size > 0) {
@@ -315,7 +318,9 @@ export async function siparisRevizeEt(
   const once = await siparisAyrintisi(db, id);
   const onceki = revizyonHali(once);
   const kayitliFiyat = new Map(onceki.kalemler.map((k) => [k.id, k.birimFiyat]));
-  const satirlar = fiyatYazar ? g.satirlar : g.satirlar.map((s) => ({ ...s, birimFiyat: s.id === undefined ? null : (kayitliFiyat.get(s.id) ?? null) }));
+  // 3996 a: sipariş birimli kalemin miktarı ve fiyatı kayıtlı katsayıyla kartın birimine çevrilir; birim değişmez.
+  const birimli = revizyonBirimleriniUygula(await sorgular.kalemler(db, id), g.satirlar, fiyatYazar);
+  const satirlar = fiyatYazar ? birimli : birimli.map((s) => ({ ...s, birimFiyat: s.id === undefined ? null : (kayitliFiyat.get(s.id) ?? null) }));
   const baslikYeni = fiyatYazar ? baslik(g) : { ...baslik(g), ...kayitliTicariSart(mevcut) };
   const girdi = { baslik: baslikYeni, kalemler: satirlar };
   const girdiRet = revizyonGirdiReddi(onceki, girdi);
@@ -335,7 +340,7 @@ export async function siparisRevizeEt(
   }));
   await sorgular.revizyonKalemleriYaz(db, id, onceki.kalemler.map((k, i) => {
     const s = satirlar[i];
-    return { id: k.id, birimFiyat: s?.birimFiyat ?? null, termin: s?.termin ?? null, aciklama: s?.aciklama ?? null };
+    return { id: k.id, birimFiyat: s?.birimFiyat ?? null, birimFiyati: s?.birimFiyati ?? null, termin: s?.termin ?? null, aciklama: s?.aciklama ?? null };
   }));
   await sorgular.revizyonEkle(db, { siparisId: id, gerekce: g.gerekce, kisiId: kullanici.id, onceki: once, degisiklikler, kaynakSurumNo });
   await siparisRevizeEdildiBildir(db, { siparisId: id, kullanici });
