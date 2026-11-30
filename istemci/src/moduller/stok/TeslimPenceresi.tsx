@@ -64,6 +64,9 @@ function useTeslim(istek: MalzemeIstegi) {
   // o lotun kartıyla yineler. Birkaç lot kartsızsa her biri sırayla sorulur; reddedilen gönderim hiçbir parçayı yazmamıştır.
   const [kartsiz, setKartsiz] = useState<KartsizBilgi | null>(null);
   const lotKartlari = useRef(new Map<number, number>());
+  // Sepete at da emre bağlı istekte kartsız lotu reddeder (3924); kart açılınca yinelenen iş sepete atmadır, eklenmiş lotlar yeniden eklenmez.
+  const kartsizYolu = useRef<'gonder' | 'sepet'>('gonder');
+  const sepeteEklenen = useRef(new Set<number>());
   // Plan lot listesi ilk geldiğinde ve sıra değişip henüz hiçbir lot onaylanmamışken öneriden kurulur; onaydan sonra sıra yalnız listeyi sıralar.
   const kurulan = useRef<TeslimLotlariCevabi | null>(null);
   useEffect(() => {
@@ -146,27 +149,40 @@ function useTeslim(istek: MalzemeIstegi) {
     onSuccess: async (s) => { setSonuc(s); setKamera(false); await istemci.invalidateQueries({ queryKey: anahtarlar.hepsi }); },
     onError: (hata) => {
       const bilgi = kartsizBilgisi(hata);
-      if (bilgi !== null && !lotKartlari.current.has(bilgi.partiId)) { setKartsiz(bilgi); return; }
+      if (bilgi !== null && !lotKartlari.current.has(bilgi.partiId)) { kartsizYolu.current = 'gonder'; setKartsiz(bilgi); return; }
       setIleti({ ton: 'hata', metin: hataMetni(hata) });
     },
   });
   const kartsizLot = kartsiz === null ? null : lotlar.find((x) => x.partiId === kartsiz.partiId);
   const kartsizLotAdi = kartsizLot === undefined || kartsizLot === null ? null
     : `Lot ${lotAdi(kartsizLot)}${lotKartlari.current.size > 0 ? ` · ${String(lotKartlari.current.size + 1)}. kartsız lot` : ''}`;
-  const kartlaGonder = (refakatPartisiId: number, partiId: number) => { lotKartlari.current.set(partiId, refakatPartisiId); setKartsiz(null); gonder.mutate(); };
-  // Sepete at: lotlar kişinin sepetine istasyon hedefiyle girer; istek açık kalır, sepet istasyonda bırakılınca teslim olur.
+  const kartlaGonder = (refakatPartisiId: number, partiId: number) => {
+    lotKartlari.current.set(partiId, refakatPartisiId); setKartsiz(null);
+    if (kartsizYolu.current === 'sepet') sepet.mutate(); else gonder.mutate();
+  };
+  // Sepete at: lotlar kişinin sepetine isteğe bağlı ve isteğin istasyonu hedefiyle girer (3924 a); sepet oraya teslim edilip alınınca istek kapanır.
   const sepet = useMutation({
     mutationFn: async (): Promise<Sonuc> => {
       const dolu = satirlar.flatMap((s) => { const x = lot(s.bakiyeId); return x ? [{ lot: x, miktar: s.miktar, onay: s.onay }] : []; });
       if (dolu.length === 0) throw new Error('Verilecek lot seçilmedi.');
       for (const s of dolu) {
-        const g: SepetEkleGovdesi = { malzemeId: istek.malzemeId, miktar: bindenMetin(s.miktar), kaynakKonumId: s.lot.konumId, partiId: s.lot.partiId, ...(istek.istasyonId === null ? {} : { hedef: { istasyonId: istek.istasyonId } }) };
+        if (sepeteEklenen.current.has(s.lot.bakiyeId)) continue;
+        const kart = s.lot.partiId === null ? undefined : lotKartlari.current.get(s.lot.partiId);
+        const g: SepetEkleGovdesi = {
+          malzemeId: istek.malzemeId, miktar: bindenMetin(s.miktar), kaynakKonumId: s.lot.konumId, partiId: s.lot.partiId,
+          ...(istek.istasyonId === null ? {} : { hedef: { istasyonId: istek.istasyonId }, istekId: istek.id }), ...(kart === undefined ? {} : { refakatPartisiId: kart }),
+        };
         await korumaliPost('/stok/sepet/satir-ekle', g);
+        sepeteEklenen.current.add(s.lot.bakiyeId);
       }
       return { tur: 'sepet', teslimler: [], satirlar: dolu, kartlar: [] };
     },
-    onSuccess: async (s) => { setSonuc(s); setKamera(false); await istemci.invalidateQueries({ queryKey: anahtarlar.hepsi }); },
-    onError: (hata) => setIleti({ ton: 'hata', metin: hataMetni(hata) }),
+    onSuccess: async (s) => { sepeteEklenen.current.clear(); setSonuc(s); setKamera(false); await istemci.invalidateQueries({ queryKey: anahtarlar.hepsi }); },
+    onError: (hata) => {
+      const bilgi = kartsizBilgisi(hata);
+      if (bilgi !== null && !lotKartlari.current.has(bilgi.partiId)) { kartsizYolu.current = 'sepet'; setKartsiz(bilgi); return; }
+      setIleti({ ton: 'hata', metin: hataMetni(hata) });
+    },
   });
   return {
     istek, l, birim: ozet.data?.ozet.birim ?? null, kod: ozet.data?.ozet.kod ?? null, lotlar, sktVar, sira, setSira, satirlar, lot, istenen, toplam, kalan, bekleyen, neden,
@@ -297,7 +313,7 @@ function Sonucu({ t, s }: { t: T; s: Sonuc }) {
         </ul>
         <p className="tc-stok-not">{s.tur === 'teslim'
           ? `${t.istek.istasyonAd ?? 'İstasyon'} "Teslim al" deyince stok taşınır ve istek kapanır.${s.kartlar.length > 0 ? ` Malzemeyle giden refakat kartı: ${s.kartlar.map((k) => k.etiket).join(', ')}.` : ''}`
-          : 'Sepeti istasyonda bırakınca malzeme teslim olur. İstek bu teslimle kapanmaz; açık kalır.'}</p>
+          : `Sepetteki satırlar bu istekle ilişkilendirildi. ${t.istek.istasyonAd ? `Sepeti şu istasyona teslim edin: ${t.istek.istasyonAd}` : 'Sepeti istasyona teslim edin'}; istasyon alınca istek kapanır.`}</p>
       </div>
     </div>
   );
@@ -352,7 +368,7 @@ export function TeslimPenceresi({ istek, kapat, elle }: { istek: MalzemeIstegi; 
   const diger = t.lotlar.filter((l) => !t.satirlar.some((s) => s.bakiyeId === l.bakiyeId));
   return (
     <>
-    <KartaDonusturPenceresi bilgi={t.kartsiz} yukleniyor={t.gonder.isPending} gonder={t.kartlaGonder} vazgec={() => t.setKartsiz(null)} lot={t.kartsizLotAdi} />
+    <KartaDonusturPenceresi bilgi={t.kartsiz} yukleniyor={t.gonder.isPending || t.sepet.isPending} gonder={t.kartlaGonder} vazgec={() => t.setKartsiz(null)} lot={t.kartsizLotAdi} />
     <Pencere {...pencere} alt={(
       <>
         <Dugme simge="cart" aria-label="Sepete at" title="Sepete at" disabled={!hazir} yukleniyor={t.sepet.isPending} onClick={() => t.sepet.mutate()}><span className="tc-stok-tp-yalniz-telefon">Sepete at</span></Dugme>

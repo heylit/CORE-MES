@@ -97,16 +97,17 @@ describe('teslim penceresi (3187 a, 3191 a)', () => {
     expect(istekler.length).toBeGreaterThan(0);
   });
 
-  it('sepete at: lotlar istasyon hedefiyle sepete girer, teslim komutu gitmez', async () => {
+  it('sepete at (3924 a): lotlar istekle ve istasyon hedefiyle sepete girer, teslim komutu gitmez', async () => {
     const { istekler } = kur({ 'POST /stok/sepet/satir-ekle': () => json(200, { satirlar: [] }) });
     await waitFor(() => expect(within(screen.getByRole('list', { name: 'Teslim önerisi' })).getAllByRole('listitem')).toHaveLength(2));
     fireEvent.click(screen.getByRole('button', { name: 'Sepete at' }));
     expect(await screen.findByText('Sepetinize eklendi')).toBeTruthy();
     await waitFor(() => expect(istekler.filter((i) => i.yol === '/stok/sepet/satir-ekle')).toHaveLength(2));
     expect(istekler.filter((i) => i.yol === '/stok/sepet/satir-ekle').map((i) => i.govde)).toEqual([
-      { malzemeId: 12, miktar: '4.000', kaynakKonumId: 101, partiId: 501, hedef: { istasyonId: 4 } },
-      { malzemeId: 12, miktar: '2.000', kaynakKonumId: 102, partiId: 502, hedef: { istasyonId: 4 } },
+      { malzemeId: 12, miktar: '4.000', kaynakKonumId: 101, partiId: 501, hedef: { istasyonId: 4 }, istekId: 31 },
+      { malzemeId: 12, miktar: '2.000', kaynakKonumId: 102, partiId: 502, hedef: { istasyonId: 4 }, istekId: 31 },
     ]);
+    expect(await screen.findByText(/bu istekle ilişkilendirildi\. Sepeti şu istasyona teslim edin: .+; istasyon alınca istek kapanır/)).toBeTruthy();
     expect(istekler.some((i) => i.yol.includes('lotlarla-gonder'))).toBe(false);
   });
 
@@ -130,6 +131,23 @@ describe('teslim penceresi (3187 a, 3191 a)', () => {
     expect(istekler.filter((i) => i.yol === '/stok/refakat-partileri/ac').map((i) => i.govde)).toEqual([{ uretimEmriId: 7, partiId: 501 }, { uretimEmriId: 7, partiId: 502 }]);
     const son = istekler.filter((i) => i.yol === '/stok/malzeme-istekleri/31/lotlarla-gonder').at(-1)!.govde as { parcalar: { partiId: number; refakatPartisiId?: number }[] };
     expect(son.parcalar.map((x) => [x.partiId, x.refakatPartisiId])).toEqual([[501, 61], [502, 62]]);
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('3924: emre bagli istekte sepete at kartsiz lotta karti donusturur; eklenmis lot yeniden eklenmez, kartli lot kartla eklenir', async () => {
+    const kartsiz = json(400, { kod: 'DOGRULAMA', mesaj: 'Lot etiketiyle emre teslim edilmez.', alan: 'refakatPartisiId', ayrinti: { kartsiz: { uretimEmriId: 7, partiId: 502, malzemeId: 12 } } });
+    let deneme = 0;
+    const { istekler } = kur({
+      'POST /stok/sepet/satir-ekle': () => { deneme += 1; return deneme === 2 ? kartsiz : json(200, { satirlar: [] }); },
+      'POST /stok/refakat-partileri/ac': () => json(200, { refakat: { id: 61, etiket: 'ORN-UE-7-P61' } }),
+    });
+    await waitFor(() => expect(within(screen.getByRole('list', { name: 'Teslim önerisi' })).getAllByRole('listitem')).toHaveLength(2));
+    fireEvent.click(screen.getByRole('button', { name: 'Sepete at' }));
+    expect(await screen.findByText('Lot ORN-L-0002')).toBeTruthy();
+    fireEvent.click(await screen.findByRole('button', { name: 'Refakat kartına dönüştür' }));
+    expect(await screen.findByText('Sepetinize eklendi')).toBeTruthy();
+    expect(istekler.filter((i) => i.yol === '/stok/sepet/satir-ekle').map((i) => (i.govde as { partiId: number; refakatPartisiId?: number }))
+      .map((g) => [g.partiId, g.refakatPartisiId])).toEqual([[501, undefined], [502, undefined], [502, 61]]);
     expect(screen.queryByRole('alert')).toBeNull();
   });
 
