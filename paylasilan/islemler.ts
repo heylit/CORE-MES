@@ -44,6 +44,7 @@ import { STOK_ESKI_ISLEMLERI, STOK_FIS_ISLEMLERI, STOK_ISLEMLERI, STOK_ISTEK_ISL
 import { STOK_SAYIM_ONAY_ISLEMLERI } from './islemler/stok.ts';
 import { TAKVIM_ISLEMLERI } from './islemler/takvim.ts';
 import { TAKIMHANE_ISLEMLERI } from './islemler/takimhane.ts';
+import { FORMLAR_ISLEMLERI } from './islemler/formlar.ts';
 import { TOPLANTILAR_ISLEMLERI } from './islemler/toplantilar.ts';
 import { TERMINAL_ISLEMLERI } from './islemler/terminal.ts';
 import { URETIM_EMIRLERI_ISLEMLERI } from './islemler/uretim-emirleri.ts';
@@ -106,6 +107,7 @@ export const VERI_ISLEMLERI = [
   ...TAKVIM_ISLEMLERI,
   ...TAKIMHANE_ISLEMLERI,
   ...TOPLANTILAR_ISLEMLERI,
+  ...FORMLAR_ISLEMLERI,
   ...TERMINAL_ISLEMLERI,
   ...URETIM_EMIRLERI_ISLEMLERI,
   ...VARDIYA_ISLEMLERI,

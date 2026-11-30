@@ -1,0 +1,142 @@
+// Saf iş kuralları; veritabanı ve saat yok.
+import type { Oge, OgeCevabi, SablonIcerigi } from '#paylasilan/sozlesme/formlar.ts';
+
+export const SABLON_YOK = 'Form şablonu bulunamadı.';
+export const KAYIT_YOK = 'Form kaydı bulunamadı.';
+
+export type OlcumSonucu = 'KABUL' | 'RED';
+
+// Ondalık virgül kabul edilir; sayı değilse null (sıfır uydurulmaz).
+export function sayiOku(ham: string | null | undefined): number | null {
+  if (ham === null || ham === undefined) return null;
+  const temiz = ham.trim().replace(',', '.');
+  if (temiz === '' || !/^[-+]?\d+(\.\d+)?$/.test(temiz)) return null;
+  return Number(temiz);
+}
+
+// Tolerans dışı değer RED'dir. Alt ve üst tolerans nominale eklenen işaretli farktır (ör. -0,1 / +0,1); biri boşsa o yön sınırsızdır.
+// Nominal ya da ölçülen yoksa sonuç yoktur.
+export function olcumSonucu(nominal: string | null, alt: string | null, ust: string | null, olculen: string | null): OlcumSonucu | null {
+  const n = sayiOku(nominal);
+  const o = sayiOku(olculen);
+  if (n === null || o === null) return null;
+  const a = sayiOku(alt);
+  const u = sayiOku(ust);
+  if (a === null && u === null) return null;
+  // Kayan nokta artığı sınırdaki değeri RED yapmasın.
+  const pay = 1e-9;
+  if (a !== null && o < n + a - pay) return 'RED';
+  if (u !== null && o > n + u + pay) return 'RED';
+  return 'KABUL';
+}
+
+// Ağırlıklı ortalama, ölçeğin içinde. Boş puan varsa null.
+export function puanOrtalamasi(agirliklar: readonly number[], puanlar: readonly (number | null)[]): number | null {
+  if (agirliklar.length === 0 || puanlar.length !== agirliklar.length || puanlar.some((p) => p === null)) return null;
+  const toplamAgirlik = agirliklar.reduce((t, a) => t + a, 0);
+  const toplam = agirliklar.reduce((t, a, i) => t + a * (puanlar[i] as number), 0);
+  return Math.round((toplam / toplamAgirlik) * 100) / 100;
+}
+
+export interface CevapHatasi { anahtar: string; mesaj: string }
+
+const bosMu = (c: OgeCevabi | undefined) =>
+  c === undefined || ('deger' in c && (c.deger === null || c.deger.trim() === '')) || ('bagli' in c && c.bagli === null);
+
+// Onaya gönderirken bütün kurallar; taslak kaydederken yalnız biçim (tam = false).
+export function cevapHatalari(icerik: SablonIcerigi, cevaplar: Record<string, OgeCevabi>, tam: boolean): CevapHatasi[] {
+  const hatalar: CevapHatasi[] = [];
+  const ogeler = new Map<string, Oge>(icerik.ogeler.map((o) => [o.anahtar, o]));
+  for (const anahtar of Object.keys(cevaplar)) {
+    const oge = ogeler.get(anahtar);
+    if (oge === undefined) { hatalar.push({ anahtar, mesaj: 'Şablonda olmayan öğe.' }); continue; }
+    const c = cevaplar[anahtar] as OgeCevabi;
+    if (!cevapTuruUyar(oge, c)) hatalar.push({ anahtar, mesaj: 'Cevap öğenin türüne uymuyor.' });
+    else if (oge.tur === 'alan' && 'deger' in c && c.deger !== null) {
+      if (oge.tip === 'sayi' && c.deger.trim() !== '' && sayiOku(c.deger) === null) hatalar.push({ anahtar, mesaj: `${oge.baslik}: sayı girin.` });
+      if (oge.tip === 'secim' && c.deger !== '' && !oge.secenekler.includes(c.deger)) hatalar.push({ anahtar, mesaj: `${oge.baslik}: listede olmayan seçenek.` });
+    } else if (oge.tur === 'kontrol-maddeleri' && 'maddeler' in c && c.maddeler.length > oge.maddeler.length) {
+      hatalar.push({ anahtar, mesaj: 'Madde sayısı şablondan fazla.' });
+    } else if (oge.tur === 'kontrol-maddeleri' && 'maddeler' in c && !oge.udVar && c.maddeler.some((m) => m.cevap === 'ud')) {
+      hatalar.push({ anahtar, mesaj: `${oge.baslik}: bu listede UD seçilemez.` });
+    } else if (oge.tur === 'puan-tablosu' && 'puanlar' in c && c.puanlar.some((p) => p !== null && (p < 1 || p > oge.olcek))) {
+      hatalar.push({ anahtar, mesaj: `${oge.baslik}: puan 1-${oge.olcek} arası.` });
+    } else if (oge.tur === 'tablo' && 'satirlar' in c && (c.satirlar.length > oge.satirEnCok || c.satirlar.some((s) => s.length !== oge.sutunlar.length))) {
+      hatalar.push({ anahtar, mesaj: `${oge.baslik}: satır ya da sütun sayısı uymuyor.` });
+    }
+  }
+  if (!tam) return hatalar;
+  for (const oge of icerik.ogeler) {
+    const c = cevaplar[oge.anahtar];
+    if ((oge.tur === 'alan' || oge.tur === 'bagli-alan') && oge.zorunlu && bosMu(c)) hatalar.push({ anahtar: oge.anahtar, mesaj: `${oge.baslik} zorunlu.` });
+    if (oge.tur === 'kontrol-maddeleri') {
+      const m = c !== undefined && 'maddeler' in c ? c.maddeler : [];
+      oge.maddeler.forEach((madde, i) => {
+        const cevap = m[i];
+        if (cevap?.cevap == null) hatalar.push({ anahtar: oge.anahtar, mesaj: `"${madde}" cevaplanmadı.` });
+        else if (cevap.cevap === 'uygun-degil' && cevap.aciklama === null) hatalar.push({ anahtar: oge.anahtar, mesaj: `"${madde}" uygun değil: açıklama zorunlu.` });
+      });
+    }
+    if (oge.tur === 'puan-tablosu') {
+      const p = c !== undefined && 'puanlar' in c ? c.puanlar : [];
+      if (p.length !== oge.olcutler.length || p.some((x) => x === null)) hatalar.push({ anahtar: oge.anahtar, mesaj: `${oge.baslik}: bütün ölçütleri puanlayın.` });
+    }
+  }
+  return hatalar;
+}
+
+function cevapTuruUyar(oge: Oge, c: OgeCevabi): boolean {
+  switch (oge.tur) {
+    case 'alan': return 'deger' in c;
+    case 'bagli-alan': return 'bagli' in c;
+    case 'kontrol-maddeleri': return 'maddeler' in c;
+    case 'puan-tablosu': return 'puanlar' in c;
+    case 'tablo': return 'satirlar' in c;
+    case 'faaliyet-tablosu': return 'faaliyetler' in c;
+    case 'ek': return 'ekler' in c;
+    case 'sabit-metin': return false;
+  }
+}
+
+export type KayitDurumu = 'taslak' | 'onay-bekliyor' | 'geri-gonderildi' | 'onaylandi';
+
+// Onaylanan kayıt kilitlidir; düzeltme yeni kayıttır.
+export function yazmaReddi(durum: KayitDurumu, hazirlayanId: number, kisiId: number): string | null {
+  if (durum === 'onaylandi') return 'Onaylanan form değiştirilemez; düzeltme için yeni kayıt açın.';
+  if (durum === 'onay-bekliyor') return 'Onay bekleyen form değiştirilemez; önce geri gönderilmeli.';
+  if (hazirlayanId !== kisiId) return 'Formu yalnız hazırlayan değiştirebilir.';
+  return null;
+}
+
+// Rol listesi boşsa işlemi olan herkes; doluysa yalnız listedeki roller. Kendi hazırladığını onaylayamaz.
+export function onayReddi(durum: KayitDurumu, hazirlayanId: number, kisiId: number, kisiRolleri: readonly number[], onaylayanRoller: readonly number[]): string | null {
+  if (durum !== 'onay-bekliyor') return 'Form onay beklemiyor.';
+  if (hazirlayanId === kisiId) return 'Kendi hazırladığınız formu onaylayamazsınız.';
+  if (onaylayanRoller.length > 0 && !kisiRolleri.some((r) => onaylayanRoller.includes(r))) return 'Bu formu onaylama yetkiniz yok.';
+  return null;
+}
+
+export function doldurmaReddi(sablonDurumu: 'taslak' | 'yayinda' | 'arsiv', kisiRolleri: readonly number[], dolduranRoller: readonly number[]): string | null {
+  if (sablonDurumu !== 'yayinda') return 'Yalnız yayındaki şablon doldurulur.';
+  if (dolduranRoller.length > 0 && !kisiRolleri.some((r) => dolduranRoller.includes(r))) return 'Bu formu doldurma yetkiniz yok.';
+  return null;
+}
+
+// Aynı anahtar iki öğede olamaz; ölçüm tablosunda nominal ve ölçülen birlikte bulunur.
+export function sablonHatalari(icerik: SablonIcerigi): string[] {
+  const hatalar: string[] = [];
+  const gorulen = new Set<string>();
+  for (const oge of icerik.ogeler) {
+    if (gorulen.has(oge.anahtar)) hatalar.push(`"${oge.anahtar}" anahtarı iki kez kullanılmış.`);
+    gorulen.add(oge.anahtar);
+    if (oge.tur === 'alan' && (oge.tip === 'secim' || oge.tip === 'coklu') && oge.secenekler.length === 0) hatalar.push(`${oge.baslik}: seçenek girin.`);
+    if (oge.tur === 'tablo') {
+      const turler = oge.sutunlar.map((s) => s.tur);
+      const olcum = turler.includes('olculen') || turler.includes('nominal');
+      if (olcum && !(turler.includes('olculen') && turler.includes('nominal') && (turler.includes('alt-tolerans') || turler.includes('ust-tolerans')))) {
+        hatalar.push(`${oge.baslik}: ölçüm tablosunda nominal, ölçülen ve en az bir tolerans sütunu olmalı.`);
+      }
+    }
+  }
+  return hatalar;
+}

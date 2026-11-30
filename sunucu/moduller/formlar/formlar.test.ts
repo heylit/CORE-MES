@@ -1,0 +1,155 @@
+// Şablon akışı gerçek PostgreSQL ve gerçek girişle: taslak, kaydet, yayınla, arşivle; onaylanan kaydın veritabanı kilidi.
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import { after, before, describe, test } from 'node:test';
+import type { FastifyInstance } from 'fastify';
+import { rolluGiris, uclarinYetkisiniDene } from '#cekirdek/test-yetki.ts';
+import type { BeklenenYetkiler } from '#cekirdek/test-yetki.ts';
+import { testVeritabaniKur } from '#cekirdek/test-vt.ts';
+import type { TestVeritabani } from '#cekirdek/test-vt.ts';
+import { uygulamaKur } from '#cekirdek/uygulama.ts';
+import { FORMLAR_ISLEMLERI } from '#paylasilan/islemler/formlar.ts';
+import { ISTEK_KIMLIGI_BASLIGI } from '#paylasilan/istek-kimligi.ts';
+import { denetimYaz } from '../denetim/disari.ts';
+import { tekrarDeposu } from '../istek-kimligi/disari.ts';
+import { yoneticiOlustur } from '../kisiler/disari.ts';
+import { kimlikCozucu } from '../oturum/disari.ts';
+import { uclar } from './uclar.ts';
+
+// 4016 (Soru Merkezi, 30.11): okuma formlar.oku; tasarım uçlarının hepsi formlar.sablon-yaz (yalnız yönetici).
+const BEKLENEN: BeklenenYetkiler = {
+  'GET /formlar/sablonlar': 'formlar.oku',
+  'GET /formlar/sablonlar/:id': 'formlar.oku',
+  'GET /formlar/tasarim': 'formlar.sablon-yaz',
+  'GET /formlar/tasarim/:id': 'formlar.sablon-yaz',
+  'POST /formlar/tasarim/ekle': 'formlar.sablon-yaz',
+  'POST /formlar/tasarim/:id/kaydet': 'formlar.sablon-yaz',
+  'POST /formlar/tasarim/:id/yayinla': 'formlar.sablon-yaz',
+  'POST /formlar/tasarim/:id/arsivle': 'formlar.sablon-yaz',
+};
+
+const BILGI = { kod: 'ORN-FR-021', ad: 'ORN-Giriş Kontrol Formu', kategori: 'Kalite', yon: 'dikey', dolduranRoller: [], onaylayanRoller: [] };
+const ICERIK = { ogeler: [
+  { anahtar: 'tedarikci', baslik: 'Tedarikçi', tur: 'bagli-alan', kaynak: 'firma', zorunlu: true },
+  { anahtar: 'kontrol', baslik: 'Kontrol maddeleri', tur: 'kontrol-maddeleri', maddeler: ['ORN-Ambalaj hasarsız'] },
+  { anahtar: 'olcum', baslik: 'Ölçüm sonuçları', tur: 'tablo', sutunlar: [
+    { ad: 'Ölçü', tur: 'metin' }, { ad: 'Nominal', tur: 'nominal' }, { ad: 'Alt', tur: 'alt-tolerans' }, { ad: 'Üst', tur: 'ust-tolerans' }, { ad: 'Ölçülen', tur: 'olculen' },
+  ] },
+] };
+
+describe('formlar (gerçek giriş, gerçek PostgreSQL)', () => {
+  let ortam: TestVeritabani;
+  let app: FastifyInstance;
+  let tasarimci = '';
+  let okuyucu = '';
+
+  before(async () => {
+    ortam = await testVeritabaniKur('formlar');
+    app = await uygulamaKur({ vt: ortam.vt, ayar: ortam.ayar, kimlik: kimlikCozucu(ortam.vt), denetle: denetimYaz, tekrar: tekrarDeposu });
+    const cerez = rolluGiris({ giris: app, vt: ortam.vt, kisiOlustur: yoneticiOlustur });
+    tasarimci = await cerez(['formlar.sablon-yaz', 'formlar.oku']);
+    okuyucu = await cerez(['formlar.oku', 'formlar.doldur']);
+  });
+
+  after(async () => {
+    await app.close();
+    await ortam.kaldir();
+  });
+
+  const istek = (cerez: string, method: 'GET' | 'POST', url: string, payload?: Record<string, unknown>) => {
+    const headers = { cookie: cerez, [ISTEK_KIMLIGI_BASLIGI]: randomUUID() };
+    return payload === undefined ? app.inject({ method, url: `/api${url}`, headers }) : app.inject({ method, url: `/api${url}`, headers, payload });
+  };
+
+  test('her uç tablodaki işlemi ister; kimliksiz 401, başka işlem 403, doğru işlem geçer', async () => {
+    const sapmalar = await uclarinYetkisiniDene({
+      uygulama: app, uclar, beklenen: BEKLENEN, islemler: ['sayfa.formlar', ...FORMLAR_ISLEMLERI],
+      cerezAl: rolluGiris({ giris: app, vt: ortam.vt, kisiOlustur: yoneticiOlustur }),
+    });
+    assert.deepEqual(sapmalar, []);
+  });
+
+  test('taslak doldurmaya görünmez; yayınlanınca son revizyonla açılır, taslak değişse de revizyon değişmez', async () => {
+    const ekle = await istek(tasarimci, 'POST', '/formlar/tasarim/ekle', { bilgi: BILGI });
+    assert.equal(ekle.statusCode, 200, ekle.body);
+    const { id, surum } = ekle.json() as { id: number; surum: number };
+    assert.deepEqual((await istek(okuyucu, 'GET', '/formlar/sablonlar')).json(), { sablonlar: [] });
+    assert.equal((await istek(okuyucu, 'GET', `/formlar/sablonlar/${id}`)).statusCode, 404);
+
+    // Boş şablon yayınlanmaz.
+    const bos = await istek(tasarimci, 'POST', `/formlar/tasarim/${id}/yayinla`, { revNo: '01', revTarihi: '2026-11-30', surum });
+    assert.equal(bos.statusCode, 400, bos.body);
+
+    const kaydet = await istek(tasarimci, 'POST', `/formlar/tasarim/${id}/kaydet`, { bilgi: BILGI, icerik: ICERIK, surum });
+    assert.equal(kaydet.statusCode, 200, kaydet.body);
+    const s2 = (kaydet.json() as { surum: number }).surum;
+    // Eski sürümle yazma çakışır.
+    assert.equal((await istek(tasarimci, 'POST', `/formlar/tasarim/${id}/kaydet`, { bilgi: BILGI, icerik: ICERIK, surum })).statusCode, 409);
+
+    const yayin = await istek(tasarimci, 'POST', `/formlar/tasarim/${id}/yayinla`, { revNo: '01', revTarihi: '2026-11-30', surum: s2 });
+    assert.equal(yayin.statusCode, 200, yayin.body);
+    const yayinlanan = yayin.json() as { durum: string; revizyonlar: { revNo: string }[]; surum: number };
+    assert.equal(yayinlanan.durum, 'yayinda');
+    assert.deepEqual(yayinlanan.revizyonlar.map((r) => r.revNo), ['01']);
+
+    const liste = (await istek(okuyucu, 'GET', '/formlar/sablonlar')).json() as { sablonlar: { id: number; revNo: string }[] };
+    assert.deepEqual(liste.sablonlar.map((s) => [s.id, s.revNo]), [[id, '01']]);
+
+    // Taslak değişir, doldurulan form hâlâ rev 01'in üç öğesiyle açılır.
+    const degisen = { ogeler: [...ICERIK.ogeler, { anahtar: 'not', baslik: 'Not', tur: 'alan', tip: 'cok-satir' }] };
+    const k2 = await istek(tasarimci, 'POST', `/formlar/tasarim/${id}/kaydet`, { bilgi: BILGI, icerik: degisen, surum: yayinlanan.surum });
+    assert.equal(k2.statusCode, 200, k2.body);
+    const acilan = (await istek(okuyucu, 'GET', `/formlar/sablonlar/${id}`)).json() as { revNo: string; icerik: { ogeler: unknown[] }; kod: string };
+    assert.equal(acilan.revNo, '01');
+    assert.equal(acilan.kod, 'ORN-FR-021');
+    assert.equal(acilan.icerik.ogeler.length, 3);
+
+    // Aynı rev no ikinci kez yayınlanmaz.
+    const s3 = (k2.json() as { surum: number }).surum;
+    const ayniRev = await istek(tasarimci, 'POST', `/formlar/tasarim/${id}/yayinla`, { revNo: '01', revTarihi: '2026-12-01', surum: s3 });
+    assert.equal(ayniRev.statusCode, 409, ayniRev.body);
+
+    // Arşivlenen şablon doldurmaya kapanır.
+    const ars = await istek(tasarimci, 'POST', `/formlar/tasarim/${id}/arsivle`, { surum: s3 });
+    assert.equal(ars.statusCode, 200, ars.body);
+    assert.deepEqual((await istek(okuyucu, 'GET', '/formlar/sablonlar')).json(), { sablonlar: [] });
+    assert.equal((await istek(okuyucu, 'GET', `/formlar/sablonlar/${id}`)).statusCode, 422);
+  });
+
+  test('aynı doküman no iki şablonda olamaz; ölçüm sütunu eksik şablon yayınlanmaz', async () => {
+    const bilgi = { ...BILGI, kod: 'ORN-FR-030' };
+    const ilk = await istek(tasarimci, 'POST', '/formlar/tasarim/ekle', { bilgi });
+    assert.equal(ilk.statusCode, 200, ilk.body);
+    const ikinci = await istek(tasarimci, 'POST', '/formlar/tasarim/ekle', { bilgi });
+    assert.equal(ikinci.statusCode, 409, ikinci.body);
+
+    const { id, surum } = ilk.json() as { id: number; surum: number };
+    const eksik = { ogeler: [{ anahtar: 'olcum', baslik: 'Ölçüm', tur: 'tablo', sutunlar: [{ ad: 'Ölçülen', tur: 'olculen' }] }] };
+    const k = await istek(tasarimci, 'POST', `/formlar/tasarim/${id}/kaydet`, { bilgi, icerik: eksik, surum });
+    const y = await istek(tasarimci, 'POST', `/formlar/tasarim/${id}/yayinla`, { revNo: '00', revTarihi: '2026-11-30', surum: (k.json() as { surum: number }).surum });
+    assert.equal(y.statusCode, 400, y.body);
+  });
+
+  test('onaylanan kayıt veritabanında da kilitlidir; kişi kendi kaydını onaylayamaz', async () => {
+    await ortam.vt.tx(async (db) => {
+      const kisi = await db.tek<{ id: number }>('SELECT id FROM kisi ORDER BY id LIMIT 1');
+      const k = (kisi as { id: number }).id;
+      const s = await db.tek<{ id: number }>(`INSERT INTO formlar_sablon (kod, ad, kategori, olusturan_id) VALUES ('ORN-FR-099', 'ORN', 'Kalite', $1) RETURNING id`, [k]);
+      const v = await db.tek<{ id: number }>(
+        `INSERT INTO formlar_sablon_surumu (sablon_id, rev_no, rev_tarihi, kod, ad, yon, icerik, yayinlayan_id)
+         VALUES ($1, '00', '2026-11-30', 'ORN-FR-099', 'ORN', 'dikey', '{"ogeler":[]}', $2) RETURNING id`, [s?.id, k],
+      );
+      await db.sorgu(`INSERT INTO formlar_kayit (no, sablon_surumu_id, hazirlayan_id) VALUES ('ORN-K-1', $1, $2)`, [v?.id, k]);
+    });
+    const kisiler = await ortam.vt.tx((db) => db.sorgu<{ id: number }>('SELECT id FROM kisi ORDER BY id LIMIT 2'));
+    const [a, b] = kisiler.map((x) => x.id);
+    await assert.rejects(
+      ortam.vt.tx((db) => db.sorgu(`UPDATE formlar_kayit SET durum = 'onaylandi', onaylayan_id = hazirlayan_id, onay_zamani = now() WHERE no = 'ORN-K-1'`)),
+      /formlar_kayit_kendi_onayi/,
+    );
+    assert.notEqual(a, b);
+    await ortam.vt.tx((db) => db.sorgu(`UPDATE formlar_kayit SET durum = 'onaylandi', onaylayan_id = $1, onay_zamani = now() WHERE no = 'ORN-K-1'`, [b]));
+    await assert.rejects(ortam.vt.tx((db) => db.sorgu(`UPDATE formlar_kayit SET cevaplar = '{"x":1}' WHERE no = 'ORN-K-1'`)), /Onaylanan form değiştirilemez/);
+    await assert.rejects(ortam.vt.tx((db) => db.sorgu(`DELETE FROM formlar_kayit WHERE no = 'ORN-K-1'`)), /Onaylanan form değiştirilemez/);
+  });
+});
