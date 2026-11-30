@@ -87,7 +87,7 @@ describe('Kontrol planı penceresi (3848-3)', () => {
     expect(within(p).getAllByText('ORN- fırın sıcaklığı').length).toBeGreaterThan(0);
     expect(within(p).getAllByText('1 · Her parti').length).toBeGreaterThan(0);
     expect(within(p).getAllByText('ORN- takım aşınması').length).toBeGreaterThan(0);
-    expect(within(p).getAllByText('Eksik: Proses satırı yok').length).toBeGreaterThan(0);
+    expect(within(p).getAllByText(/Proses satırı yok$/).length).toBeGreaterThan(0);
   });
 
   it('3970 a: proses satırı eklenir, zincir seçilince ad dolar; gövde bütün listeyi taşır', async () => {

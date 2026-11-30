@@ -83,7 +83,18 @@ test.describe('yönetici', () => {
     await expect(p.getByText('Önleme: ORN- takım ömrü sayacı · Tespit: ORN- ilk parça ölçümü').first()).toBeVisible();
     await expect(p.getByText(/^ORN- fırın sıcaklığı/).first()).toBeVisible();
     await expect(p.getByText('ORN- soğutma basıncı düşük').first()).toBeVisible();
-    await expect(p.getByText('Eksik: Proses satırı yok').first()).toBeVisible();
+    await expect(p.getByText(/Proses satırı yok$/).first()).toBeVisible();
+    // Eksik yazısı hücresinden taşmaz (komşu Zincir sütununa binmez).
+    const tasan = await p.locator('.km-st-kp-eksik').evaluateAll((l) => l.filter((e) => {
+      const h = e.closest('td'); return h !== null && e.getBoundingClientRect().right > h.getBoundingClientRect().right + 1;
+    }).length);
+    expect(tasan, 'eksik yazısı hücrede').toBe(0);
+    if (bilgi.project.name === 'g1280') {
+      // PFMEA sütunları Sınıf'ın arkasında, kaydırmadan görünür.
+      const baslik = await p.getByRole('columnheader', { name: 'Zincir' }).boundingBox();
+      const pencere = await p.boundingBox();
+      expect(baslik && pencere ? baslik.x + baslik.width <= pencere.x + pencere.width : false, 'Zincir ilk ekranda').toBe(true);
+    }
     expect((await tasmaOlc(page)).belge, 'yatay taşma').toBeLessThanOrEqual(0);
     expect(await kesilenBasliklar(page)).toEqual([]);
     await page.screenshot({ path: bilgi.outputPath('kontrol-plani-pfmea.png'), fullPage: true });
@@ -93,6 +104,11 @@ test.describe('yönetici', () => {
     await satir.getByLabel('PFMEA zinciri').selectOption('4');
     await expect(satir.getByLabel('Karakteristik')).toHaveValue('ORN- soğutma basıncı düşük');
     await expect(satir.getByLabel('Operasyon')).toHaveValue('20');
+    // Seçilen zincir ve ad okunur: alan tam satırdır, seçili metin kesilmez.
+    const kesik = await satir.locator('select, input').evaluateAll((l) => l.filter((e) => (e as HTMLElement).scrollWidth > (e as HTMLElement).clientWidth + 1 && e.tagName === 'INPUT').length);
+    expect(kesik, 'proses alanları kesilmez').toBe(0);
+    const genislik = async (etiket: string) => (await satir.getByLabel(etiket).boundingBox())?.width ?? 0;
+    expect(await genislik('PFMEA zinciri'), 'zincir seçimi tam satır').toBeGreaterThan((await genislik('Numune')) * 1.5);
     expect((await tasmaOlc(page)).belge, 'yatay taşma (proses düzenleme)').toBeLessThanOrEqual(0);
     await page.screenshot({ path: bilgi.outputPath('kontrol-plani-proses-duzenle.png'), fullPage: true });
     await p.getByRole('button', { name: 'Vazgeç' }).click();

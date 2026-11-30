@@ -78,6 +78,18 @@ export function KontrolPlani({ acik, kapat, resim, rota, planlar, duzenler }: {
       hucre: (s) => (s.urun ? karakteristikMetni(s) : <>{karakteristikMetni(s)} <Rozet ton={s.cesit === 'eksik' ? 'uyari' : 'bilgi'}>{s.cesit === 'eksik' ? 'PFMEA' : 'Proses'}</Rozet></>),
     },
     { anahtar: 'sinif', baslik: 'Sınıf', kartta: true, hucre: (s) => (s.urun ? sinifRozeti(s.urun) : '—'), csv: (s) => s.urun?.sinif ?? '' },
+    ...(pfmeaVar ? [{
+      anahtar: 'pfmea', baslik: 'Kontrol yöntemi (PFMEA)', kartta: true, kartTamSatir: true, csv: (s: PlanSatiri) => s.pfmeaYontemi ?? '',
+      hucre: (s: PlanSatiri) => <span className="km-st-kp-uzun km-st-kp-genis">{s.pfmeaYontemi ?? '—'}</span>,
+    }] : []),
+    ...(pfmeaVar ? [{
+      anahtar: 'zincir', baslik: 'Zincir', kartta: true, csv: (s: PlanSatiri) => [s.oncelik ? ONCELIK_ADI[s.oncelik] : '', zincirMetni(s), s.pfmeadaYok ? "PFMEA'da yok" : ''].filter(Boolean).join(' '),
+      hucre: (s: PlanSatiri) => {
+        if (s.pfmeadaYok) return <Rozet ton="pasif">{`${zincirMetni(s)} PFMEA'da yok`}</Rozet>;
+        if (s.zincirler.length === 0) return '—';
+        return <>{s.oncelik ? <Rozet ton={ONCELIK_TONU[s.oncelik]}>{`AP ${ONCELIK_ADI[s.oncelik]}`}</Rozet> : null} {zincirMetni(s)}</>;
+      },
+    }] : []),
     { anahtar: 'tolerans', baslik: 'Tolerans', kartta: true, hucre: (s) => toleransi(s) || '—', csv: toleransi },
     { anahtar: 'olusturan', baslik: 'Oluşturan op', kartta: true, hucre: (s) => olusturani(s) ?? '—', csv: (s) => olusturani(s) ?? '' },
     {
@@ -95,25 +107,13 @@ export function KontrolPlani({ acik, kapat, resim, rota, planlar, duzenler }: {
         return <span className={v ? 'km-st-kp-uzun' : 'km-st-kp-uzun km-st-soluk'}>{v ?? (s.urun ? OLCUM_YOK : '—')}</span>;
       },
     },
-    ...(pfmeaVar ? [{
-      anahtar: 'pfmea', baslik: 'Kontrol yöntemi (PFMEA)', kartta: true, kartTamSatir: true, csv: (s: PlanSatiri) => s.pfmeaYontemi ?? '',
-      hucre: (s: PlanSatiri) => <span className="km-st-kp-uzun km-st-kp-genis">{s.pfmeaYontemi ?? '—'}</span>,
-    }] : []),
     { anahtar: 'numune', baslik: 'Numune (adet · sıklık)', kartta: true, kartTamSatir: true, hucre: (s) => <span className="km-st-kp-uzun km-st-kp-genis">{numuneMetinleri(s).length ? satirMetni(numuneMetinleri(s)) : '—'}</span>, csv: (s) => satirMetni(numuneMetinleri(s)) },
     {
       anahtar: 'tepki', baslik: 'Tepki planı', kartta: true, kartTamSatir: true, csv: (s) => [tepkiMetni(s), s.eksik].filter(Boolean).join(' · '),
       hucre: (s) => (
-        <span className="km-st-kp-uzun km-st-kp-genis">{tepkiMetni(s) ?? '—'}{s.eksik !== null ? <> <Rozet ton="uyari">{`Eksik: ${s.eksik}`}</Rozet></> : null}</span>
+        <span className="km-st-kp-uzun km-st-kp-genis">{tepkiMetni(s) ?? '—'}{s.eksik !== null ? <span className="km-st-kp-eksik"><Rozet ton="uyari">Eksik</Rozet> {s.eksik}</span> : null}</span>
       ),
     },
-    ...(pfmeaVar ? [{
-      anahtar: 'zincir', baslik: 'Zincir', kartta: true, csv: (s: PlanSatiri) => [s.oncelik ? ONCELIK_ADI[s.oncelik] : '', zincirMetni(s), s.pfmeadaYok ? "PFMEA'da yok" : ''].filter(Boolean).join(' '),
-      hucre: (s: PlanSatiri) => {
-        if (s.pfmeadaYok) return <Rozet ton="pasif">{`${zincirMetni(s)} PFMEA'da yok`}</Rozet>;
-        if (s.zincirler.length === 0) return '—';
-        return <>{s.oncelik ? <Rozet ton={ONCELIK_TONU[s.oncelik]}>{`AP ${ONCELIK_ADI[s.oncelik]}`}</Rozet> : null} {zincirMetni(s)}</>;
-      },
-    }] : []),
   ];
   const taslakSutunlari: Sutun<KontrolSatiri>[] = [
     { anahtar: 'no', baslik: 'Karakteristik', hucre: (s) => `${String(s.no)} · ${s.olcu}` },
@@ -162,7 +162,7 @@ export function KontrolPlani({ acik, kapat, resim, rota, planlar, duzenler }: {
       : pfmeaSorgusu.data?.bagli !== true ? 'PFMEA bağlı değil.'
         : pfmea === null ? 'Bu parçanın PFMEA’sı yok.'
           : `PFMEA ${pfmea.yayinliRevizyon === null ? 'taslağı' : `Rev ${String(pfmea.yayinliRevizyon)}`} ile bağlı · ${eksikSayisi === 0 ? 'eksik yok' : `${String(eksikSayisi)} eksik`}. Kontrol yöntemi PFMEA’nın önleme ve tespitinden okunur.`;
-  const baskiBasliklari = ['Karakteristik', 'Sınıf', 'Tolerans', 'Oluşturan op', 'Kontrol eden op', 'Ölçüm yöntemi', ...(pfmeaVar ? ['Kontrol yöntemi (PFMEA)'] : []), 'Numune', 'Tepki planı', ...(pfmeaVar ? ['Zincir'] : [])];
+  const baskiBasliklari = sutunlar.map((c) => c.baslik);
   const baslik = `${resim.ad}${resim.revizyon ? ` · Rev ${resim.revizyon}` : ''}`;
 
   return (
@@ -190,11 +190,11 @@ export function KontrolPlani({ acik, kapat, resim, rota, planlar, duzenler }: {
               return (
                 <fieldset key={p.anahtar} className="km-st-kp-proses" aria-label={ad}>
                   <legend>{ad}</legend>
-                  <Secim etiket="Operasyon" secenekler={opSecenekleri} {...alan('opNo')} />
-                  <Girdi etiket="Karakteristik" maxLength={120} {...alan('karakteristik')} />
+                  <div className="km-st-kp-tam"><Secim etiket="Operasyon" secenekler={opSecenekleri} {...alan('opNo')} /></div>
+                  <div className="km-st-kp-tam"><Girdi etiket="Karakteristik" maxLength={120} {...alan('karakteristik')} /></div>
                   {zincirSecenekleri.length > 0 || p.zincirNo !== '' ? (
-                    <Secim etiket="PFMEA zinciri" bosSecenek="Bağsız" {...alan('zincirNo')}
-                      secenekler={zincirSecenekleri.some((z) => z.deger === p.zincirNo) || p.zincirNo === '' ? zincirSecenekleri : [...zincirSecenekleri, { deger: p.zincirNo, baslik: `Z${p.zincirNo} · PFMEA'da yok` }]} />
+                    <div className="km-st-kp-tam"><Secim etiket="PFMEA zinciri" bosSecenek="Bağsız" {...alan('zincirNo')}
+                      secenekler={zincirSecenekleri.some((z) => z.deger === p.zincirNo) || p.zincirNo === '' ? zincirSecenekleri : [...zincirSecenekleri, { deger: p.zincirNo, baslik: `Z${p.zincirNo} · PFMEA'da yok` }]} /></div>
                   ) : null}
                   <Girdi etiket="Spesifikasyon" maxLength={120} {...alan('spesifikasyon')} />
                   <Girdi etiket="Ölçüm" maxLength={120} {...alan('olcum')} />
