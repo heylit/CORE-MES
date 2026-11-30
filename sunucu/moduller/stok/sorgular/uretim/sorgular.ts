@@ -26,6 +26,44 @@ export const kabuldekiEmirBakiyeleri = (db: Db, malzemeId: number, uretimEmriId:
        FROM stok_bakiye b JOIN stok_parti p ON p.id = b.parti_id JOIN stok_konum k ON k.id = b.konum_id
       WHERE k.tur = 'kabul' AND b.malzeme_id = $1 AND p.uretim_emri_id = $2 AND b.miktar > 0 AND b.kalite_durumu IN ('serbest', 'sartli')
       ORDER BY b.ilk_giris, b.parti_id`, [malzemeId, uretimEmriId]);
+// 3888 a: emrin partisinden karantina konumunda GKK kararı bekleyen miktar (fason dönüşü yalnız karantinaya girer); yoksa 0. İstasyonda
+// ilk parça kararı bekleyen sayım bu değildir.
+export const emrinKararBekleyeni = async (db: Db, malzemeId: number, uretimEmriId: number): Promise<string> =>
+  (await db.tek<{ m: string }>(
+    `SELECT COALESCE(sum(b.miktar), 0)::text AS m FROM stok_bakiye b JOIN stok_parti p ON p.id = b.parti_id JOIN stok_konum k ON k.id = b.konum_id
+      WHERE k.tur = 'karantina' AND b.malzeme_id = $1 AND p.uretim_emri_id = $2 AND b.miktar > 0 AND b.kalite_durumu = 'karar_bekliyor'`, [malzemeId, uretimEmriId]))?.m ?? '0';
+// 3888 a: son adımın kabulden aldığı ve geri taşıdığı fason dönüşü hareketlerinin açıklama ekleri (sayım açıklamasının sonunda).
+export const DONEN_ALINDI = ' · fason dönüşü alındı';
+export const DONEN_GERI = ' · fason dönüşü geri';
+const GKK_KARARI = 'Fason GKK kararı';
+// 3888 a: kabul konumunda anahtar (konum, parti, statü, kalite) başına son adımın alabileceği fason dönüşü: GKK kararının kabule
+// bıraktığı, eksi son adımın aldığı, artı geri taşıdığı. Kabuldeki başka parça (iade, elle giriş) burada yoktur, alınmaz.
+export const alinabilirDonenler = (db: Db, malzemeId: number, uretimEmriId: number): Promise<{ konumId: number; partiId: number; statuId: number | null; kaliteDurumu: KaliteDurumu; miktar: string }[]> =>
+  db.sorgu(
+    `WITH h AS (
+       SELECT h.hedef_konum_id AS konum, h.parti_id AS parti, h.hedef_statu_id AS statu, h.hedef_kalite_durumu AS kalite, h.miktar AS m
+         FROM stok_hareketi h JOIN stok_konum k ON k.id = h.hedef_konum_id
+        WHERE h.uretim_emri_id = $2 AND h.malzeme_id = $1 AND h.tur = 'transfer' AND k.tur = 'kabul' AND NOT EXISTS (SELECT 1 FROM stok_hareketi g WHERE g.geri_alinan_id = h.id)
+          AND (h.aciklama LIKE '${GKK_KARARI}%' OR h.aciklama LIKE '%${DONEN_GERI}')
+       UNION ALL
+       SELECT h.kaynak_konum_id, h.parti_id, h.kaynak_statu_id, h.kaynak_kalite_durumu, -h.miktar
+         FROM stok_hareketi h JOIN stok_konum k ON k.id = h.kaynak_konum_id
+        WHERE h.uretim_emri_id = $2 AND h.malzeme_id = $1 AND h.tur = 'transfer' AND k.tur = 'kabul' AND NOT EXISTS (SELECT 1 FROM stok_hareketi g WHERE g.geri_alinan_id = h.id) AND h.aciklama LIKE '%${DONEN_ALINDI}'
+     )
+     SELECT konum AS "konumId", parti AS "partiId", statu AS "statuId", kalite AS "kaliteDurumu", sum(m)::text AS miktar
+       FROM h WHERE kalite IN ('serbest', 'sartli') GROUP BY 1, 2, 3, 4 HAVING sum(m) > 0`, [malzemeId, uretimEmriId]);
+// 3888 a: son adımın kabulden alıp henüz geri taşımadığı fason dönüşü, kabuldeki anahtarıyla (en son alınan önce).
+export const alinmisDonenler = (db: Db, malzemeId: number, uretimEmriId: number): Promise<{ konumId: number; partiId: number; statuId: number | null; kaliteDurumu: KaliteDurumu; miktar: string }[]> =>
+  db.sorgu(
+    `WITH h AS (
+       SELECT h.kaynak_konum_id AS konum, h.parti_id AS parti, h.kaynak_statu_id AS statu, h.kaynak_kalite_durumu AS kalite, h.miktar AS m, h.id
+         FROM stok_hareketi h WHERE h.uretim_emri_id = $2 AND h.malzeme_id = $1 AND h.tur = 'transfer' AND NOT EXISTS (SELECT 1 FROM stok_hareketi g WHERE g.geri_alinan_id = h.id) AND h.aciklama LIKE '%${DONEN_ALINDI}'
+       UNION ALL
+       SELECT h.hedef_konum_id, h.parti_id, h.hedef_statu_id, h.hedef_kalite_durumu, -h.miktar, NULL
+         FROM stok_hareketi h WHERE h.uretim_emri_id = $2 AND h.malzeme_id = $1 AND h.tur = 'transfer' AND NOT EXISTS (SELECT 1 FROM stok_hareketi g WHERE g.geri_alinan_id = h.id) AND h.aciklama LIKE '%${DONEN_GERI}'
+     )
+     SELECT konum AS "konumId", parti AS "partiId", statu AS "statuId", kalite AS "kaliteDurumu", sum(m)::text AS miktar
+       FROM h GROUP BY 1, 2, 3, 4 HAVING sum(m) > 0 ORDER BY max(id) DESC NULLS LAST`, [malzemeId, uretimEmriId]);
 export const konumFirmasi = async (db: Db, konumId: number): Promise<number | null> =>
   (await db.tek<{ f: number | null }>('SELECT firma_id AS f FROM stok_konum WHERE id = $1', [konumId]))?.f ?? null;
 // Konumda bir malzemenin tek statüdeki bakiyeleri (en eski önce); emir verilirse yalnız emrin partisi. Yolda teslime ayrılan ayrıca döner.

@@ -1681,6 +1681,11 @@ export function geriCevirmeKaliteleri(
 // Üretim eksiye yazmaz (kart 3340): adımın girdisi istasyonda yetmiyorsa sayım yazılmaz. İlk adımda eksik olan hammaddedir, sonraki
 // adımda önceki adımın parçası (1214 D-1). İstasyondaki girdi başka emre ayrılı olduğu için kullanılamadıysa (rezerve konumdan bağımsızdır)
 // bu söylenir (1214 D-7); yoksa teslim istenir. Miktarlar binde.
+// 3888 a: girdisiz rotada son adım, emrin GKK kararı bekleyen dönüşü varken sayılmaz; yoksa yeni giriş yazılır ve karar sonrası parça iki kez sayılır.
+export function gkkBekleyenDonusEngeli(miktar: bigint): string {
+  return `Fasondan dönen ${bindenMetin(miktar)} parça GKK kararı bekliyor; karar verilince son adımı sayın.`;
+}
+
 export function eksikGirdiEngeli(g: { ilkAdim: boolean; kod: string; eksik: bigint; baskaEmreAyrili: bigint }): string {
   const ne = g.ilkAdim ? 'Hammadde' : 'Önceki adımın parçası';
   const neyi = g.ilkAdim ? 'Hammaddeyi' : 'Parçayı';
