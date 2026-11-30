@@ -261,6 +261,7 @@ describe('Kontrol planı tablosu (gerçek PostgreSQL, gerçek giriş)', () => {
 
   test('KM-S53 (3970 a) parça PFMEA kaynağı: bağ yoksa bagli false; bağ varsa okuyucunun cevabı; okuma yetkisi ister', async () => {
     const url = `/kalite-merkezi/studyo/parcalar/${String(flans)}/pfmea`;
+    pfmeaKaynagiCozucusuKaydet(null);
     const bagsiz = await oku(kalite, url);
     assert.equal(bagsiz.statusCode, 200, bagsiz.body);
     assert.deepEqual(bagsiz.json(), { pfmea: null, bagli: false });

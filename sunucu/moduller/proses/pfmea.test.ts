@@ -333,7 +333,7 @@ describe('PFMEA (gerçek PostgreSQL, gerçek giriş)', () => {
     await assert.rejects(o().vt.tx((db) => db.sorgu("UPDATE proses_pfmea_yayin SET icerik = '{}'::jsonb")), 'yayın defteri değişmez');
     await assert.rejects(o().vt.tx((db) => db.sorgu('DELETE FROM proses_pfmea_yayin')), 'yayın defteri silinmez');
   });
-  test('PF-10 zincir no (3966): yeni zincir sayaçtan numara alır, düzenlemede korunur, silinen numara yeniden verilmez; verilmemiş ya da yinelenen numara 400, alanı göndermeyen eski istemci 400; kontrol planı kaynağı numarayla', async () => {
+  test('PF-10 zincir no (3966): yeni zincir sayaçtan numara alır, düzenlemede korunur, silinen numara yeniden verilmez; verilmemiş ya da yinelenen numara 400, alanı göndermeyen eski istemci 400; kontrol planı kaynağı numarayla ve yalnız son yayından', async () => {
     const ilk = (await oku('proses')).pfmea!;
     const z = async (satirlar: unknown[]) => (await istek<{ surum: number }>('proses', 'POST', yol(), { surum: (await oku('proses')).pfmea!.surum, satirlar }));
     assert.equal((await z([satir({ hataTuru: 'ORN A' }), satir({ hataTuru: 'ORN B' })])).durum, 200);
@@ -347,9 +347,17 @@ describe('PFMEA (gerçek PostgreSQL, gerçek giriş)', () => {
     assert.equal((await z([satir({ zincirNo: b.zincirNo }), satir({ zincirNo: b.zincirNo })])).durum, 400, 'yinelenen numara');
     const { zincirNo: _z, ...eski } = satir();
     assert.equal((await z([eski])).durum, 400, 'zincir numarası göndermeyen eski istemci');
+    const once = await o().vt.tx((db) => pfmeaKontrolKaynagi(db, parca));
+    assert.ok(once !== null && !once.zincirler.some((x) => x.hataTuru === 'ORN C'), 'kontrol planına taslak verilmez, son yayın verilir');
+    const gerekceli = s.map((x) => satir({ hataTuru: x.hataTuru, zincirNo: x.zincirNo, gerekce: 'ORN gerekçe' }));
+    const yeni = (await tamam<{ surum: number }>('proses', 'POST', yol(), { surum: (await oku('proses')).pfmea!.surum, satirlar: gerekceli })).surum;
+    const { revizyon } = await tamam<{ revizyon: number }>('proses', 'POST', `/proses/pfmea/${String(parca)}/yayinla`, { surum: yeni });
     const kaynak = await o().vt.tx((db) => pfmeaKontrolKaynagi(db, parca));
+    assert.deepEqual([kaynak?.yayinliRevizyon, kaynak?.surum], [revizyon, yeni]);
     assert.deepEqual(kaynak?.zincirler.map((x) => [x.zincirNo, x.hataTuru, x.balonNo, x.oncelik]),
       [[b.zincirNo, 'ORN B düzeltildi', 1, 'yuksek'], [b.zincirNo + 1, 'ORN C', 1, 'yuksek']]);
+    const km = await tamam<{ bagli: boolean; pfmea: { zincirler: { zincirNo: number }[] } | null }>('yonetici', 'GET', `/kalite-merkezi/studyo/parcalar/${String(parca)}/pfmea`);
+    assert.deepEqual([km.bagli, km.pfmea?.zincirler.map((x) => x.zincirNo)], [true, [b.zincirNo, b.zincirNo + 1]], 'kablolama: kontrol planı yayınlı zincirleri okur');
     assert.equal(await o().vt.tx((db) => pfmeaKontrolKaynagi(db, 2147483000)), null, 'PFMEA olmayan parça');
   });
 });

@@ -444,25 +444,27 @@ export async function prosesPanoHalkalari(db: Db): Promise<ProsesPanoHalkalariCe
   return { parcalar };
 }
 
-// Kontrol planı kaynağı (3970 a): Kalite Merkezi planı PFMEA zincirlerini (malzeme, zincir no) ile bağlar; öncelik bugünkü AP
-// tablosuyla hesaplanır. PFMEA yoksa null. Yetki denetlemez, çağıran korur.
+// Kontrol planı kaynağı (3970 a): Kalite Merkezi planı PFMEA zincirlerini (malzeme, zincir no) ile bağlar. Yalnız son yayınlı
+// revizyon verilir: plan onaylı PFMEA'ya dayanır ve kalite-merkezi.oku sahibi proses.oku olmadan taslağı görmemelidir (3970 Risk N1).
+// Öncelik yayın anında donan değerdir. Yayın yoksa null. Yetki denetlemez, çağıran korur.
 export async function pfmeaKontrolKaynagi(db: Db, malzemeId: number): Promise<PfmeaKontrolKaynagi | null> {
-  const baslik = await sorgular.pfmeaBasligi(db, malzemeId);
-  if (baslik === null) return null;
-  const ap = await etkinApKurallari(db);
-  const yayinlar = await sorgular.pfmeaYayinlari(db, malzemeId);
+  const son = (await sorgular.pfmeaYayinlari(db, malzemeId))[0];
+  if (son === undefined) return null;
+  const y = await sorgular.pfmeaYayini(db, malzemeId, son.revizyon);
+  if (y === null) return null;
+  const icerik = yayinIceriginiOku(y.icerik);
   return {
-    surum: baslik.surum,
-    yayinliRevizyon: yayinlar.reduce<number | null>((en, y) => (en === null || y.revizyon > en ? y.revizyon : en), null),
-    zincirler: (await sorgular.pfmeaSatirlari(db, malzemeId)).map((x) => ({
+    surum: y.pfmeaSurum,
+    yayinliRevizyon: y.revizyon,
+    zincirler: icerik.pfmea.satirlar.map((x) => ({
       zincirNo: x.zincirNo, opNo: x.opNo, balonNo: x.balonNo, hataTuru: x.hataTuru, etki: x.etki, siddet: x.siddet, neden: x.neden,
-      onleme: x.onleme, tespit: x.tespit, oncelik: eylemOnceligi(ap.kurallar, x.siddet, x.olasilik, x.tespitPuani),
+      onleme: x.onleme, tespit: x.tespit, oncelik: x.oncelik,
     })),
   };
 }
 export interface PfmeaKontrolKaynagi {
   surum: number;
-  yayinliRevizyon: number | null;
+  yayinliRevizyon: number;
   zincirler: {
     zincirNo: number; opNo: number | null; balonNo: number | null; hataTuru: string; etki: string | null; siddet: number | null; neden: string | null;
     onleme: string | null; tespit: string | null; oncelik: 'yuksek' | 'orta' | 'dusuk' | null;
