@@ -95,6 +95,38 @@ export function programOnayla(db: Db, id: number, surum: number, kisiId: number)
     [id, surum, kisiId]);
 }
 
+// Onaylanan sürümün değişmez kaydı (3998-3): onaydan hemen sonra satırın bugünkü hâli, takım ve aparat listesiyle donar.
+// İçerik biçimi göç 20261130115631'deki doldurmayla aynıdır.
+export async function ncSurumuYaz(db: Db, programId: number): Promise<void> {
+  await db.sorgu(
+    `INSERT INTO proses_nc_programi_surumu (program_id, surum, op_no, ad, onaylayan_kisi_id, onay, icerik)
+     SELECT p.id, p.surum, p.op_no, p.ad, p.onaylayan_kisi_id, p.onay, jsonb_build_object(
+         'bicim', 1,
+         'program', jsonb_build_object('cizimRevizyonKodu', p.cizim_revizyon_kodu, 'kontrol', p.kontrol, 'makineId', p.makine_id, 'camYazilimi', p.cam_yazilimi,
+           'camDosyasi', p.cam_dosyasi, 'sifirNoktasi', p.sifir_noktasi, 'cevrimSuresiDk', p.cevrim_suresi_dk::text, 'aciklama', p.aciklama),
+         'takimlar', coalesce((SELECT jsonb_agg(jsonb_build_object('tNo', t.t_no, 'malzemeId', t.malzeme_id, 'tutucu', t.tutucu, 'cikintiMm', t.cikinti_mm::text, 'islem', t.islem) ORDER BY t.sira)
+           FROM proses_nc_takimi t WHERE t.program_id = p.id), '[]'::jsonb),
+         'aparatlar', coalesce((SELECT jsonb_agg(jsonb_build_object('malzemeId', a.malzeme_id, 'aciklama', a.aciklama) ORDER BY a.sira)
+           FROM proses_nc_aparati a WHERE a.program_id = p.id), '[]'::jsonb))
+       FROM proses_nc_programi p WHERE p.id = $1`,
+    [programId]);
+}
+
+export async function ncSurumuVarMi(db: Db, programId: number): Promise<boolean> {
+  return (await db.tek('SELECT 1 FROM proses_nc_programi_surumu WHERE program_id = $1 LIMIT 1', [programId])) !== null;
+}
+
+export interface NcSurumKaydi { programId: number; opNo: number; ad: string; surum: number; onaylayanId: number | null; onay: string | null; takimSayisi: number }
+
+export function parcaninNcSurumleri(db: Db, malzemeId: number): Promise<NcSurumKaydi[]> {
+  return db.sorgu<NcSurumKaydi>(
+    `SELECT s.program_id AS "programId", s.op_no AS "opNo", s.ad, s.surum, s.onaylayan_kisi_id AS "onaylayanId", ${zamanMetni('s.onay')} AS onay,
+            jsonb_array_length(s.icerik -> 'takimlar') AS "takimSayisi"
+       FROM proses_nc_programi_surumu s JOIN proses_nc_programi p ON p.id = s.program_id
+      WHERE p.malzeme_id = $1 ORDER BY s.op_no, s.program_id, s.surum DESC`,
+    [malzemeId]);
+}
+
 // Program kütüphanesi (3923-5): bütün parçaların programları; eski olanlar sonda.
 export function programKutuphanesi(db: Db): Promise<NcProgramSatiri[]> {
   return db.sorgu<NcProgramSatiri>(`SELECT ${PROGRAM_SUTUNLARI} FROM proses_nc_programi ORDER BY durum = 'eski', guncelleme DESC, id DESC`);

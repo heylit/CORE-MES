@@ -16,3 +16,9 @@ export { parcaDosyasi } from './servis.ts';
 
 // Kontrol planı (3970 a): Kalite Merkezi'ne kablolama ile bağlanır (kalite-merkezi bu modülü ithal edemez); yetki denetlemez.
 export { pfmeaKontrolKaynagi, type PfmeaKontrolKaynagi } from './servis.ts';
+
+// Değişiklik Yönetimi konfigürasyon kilidi (3998-3; 3998 b): onaylanmış NC sürümleri ve PFMEA yayınları (yeni önce); yetki denetlemez.
+export { parcaninNcSurumleri, type NcSurumKaydi } from './sorgular.ts';
+export { pfmeaYayinlari as parcaninPfmeaYayinlari, type YayinOzetKaydi as PfmeaYayinKaydi } from './sorgular.ts';
+// ECO kapısı (3908): Değişiklik Yönetimi kablolamada bağlar.
+export { prosesEcoKapisiKaydet, type ProsesEcoKapisi, type ProsesEcoKapisiGirdisi } from './servis.ts';
