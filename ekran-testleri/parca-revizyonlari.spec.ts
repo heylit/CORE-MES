@@ -30,15 +30,16 @@ const REVIZYONLAR = {
     satir({ anahtar: 'model-3b:31', tur: 'model-3b', ad: '3B model ORN-1042.step', kilitli: 'Rev C', yururlukte: 'Rev C', bekleyenler: ['Taslak D'] }),
     satir({ anahtar: 'pfmea', tur: 'pfmea', ad: 'PFMEA', kaynakModul: 'Proses', kilitli: 'Rev 2', yururlukte: 'Rev 2' }),
     bagsiz('islem-sartnamesi', 'İşlem şartnamesi', 'Rota'),
-    bagsiz('kontrol-plani', 'Kontrol planı', 'Kalite Merkezi'), bagsiz('markalama-tanimi', 'Markalama tanımı', 'Markalama'),
+    satir({ anahtar: 'kontrol-plani', tur: 'kontrol-plani', ad: 'Kontrol planı', kaynakModul: 'Kalite Merkezi', kilitli: 'Rev 3', yururlukte: 'Rev 3', bekleyenler: ['yayınlanmamış değişiklik'] }),
+    bagsiz('markalama-tanimi', 'Markalama tanımı', 'Markalama'),
   ],
   gecmis: [
     { sira: 2, kaynak: 'ecn', emirId: 36, degisiklikNo: 'ECO-0036', zaman: '2026-11-21T08:00:00.000Z',
       ogeler: [{ anahtar: 'cizim', etiket: 'Rev C' }, { anahtar: 'rota', etiket: 'Rev B' }, { anahtar: 'nc-programi:7', etiket: 's4' }, { anahtar: 'nc-programi:8', etiket: 's2' },
-        { anahtar: 'model-3b:31', etiket: 'Rev C' }, { anahtar: 'pfmea', etiket: 'Rev 2' }] },
+        { anahtar: 'model-3b:31', etiket: 'Rev C' }, { anahtar: 'pfmea', etiket: 'Rev 2' }, { anahtar: 'kontrol-plani', etiket: 'Rev 3' }] },
     { sira: 1, kaynak: 'ilk_kilit', emirId: null, degisiklikNo: null, zaman: '2026-10-12T08:00:00.000Z',
       ogeler: [{ anahtar: 'cizim', etiket: 'Rev B' }, { anahtar: 'rota', etiket: 'Rev A' }, { anahtar: 'nc-programi:7', etiket: 's3' }, { anahtar: 'nc-programi:8', etiket: 's2' },
-        { anahtar: 'model-3b:31', etiket: 'Rev B' }, { anahtar: 'pfmea', etiket: 'Rev 1' }] },
+        { anahtar: 'model-3b:31', etiket: 'Rev B' }, { anahtar: 'pfmea', etiket: 'Rev 1' }, { anahtar: 'kontrol-plani', etiket: 'Rev 2' }] },
   ],
 };
 
@@ -68,6 +69,7 @@ test('belgeler kilitli, yürürlükte ve bekleyen revizyonla tek tabloda; sapma 
   await expect(page.getByText('1 sapma')).toBeVisible();
   await expect(page.getByText('NC OP10 ORN_P1042_10.H').first()).toBeVisible();
   await expect(page.getByText('Bağlı değil').first()).toBeVisible();
+  await expect(page.getByText('yayınlanmamış değişiklik')).toBeVisible();
   expect(await tasma(page), 'sayfa yatay taşmaz').toBeLessThanOrEqual(0);
   await cek(page, 'parca-revizyonlari', bilgi);
   await page.getByRole('tab', { name: /Geçmiş/ }).click();

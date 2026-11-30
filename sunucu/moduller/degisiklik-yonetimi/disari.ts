@@ -17,3 +17,6 @@ export { ncProgramCozucusuKaydet, type NcProgramCozucusu, type NcProgramKunyesi 
 // 3908: rota ve teknik resim yürürlüğe girerken ECO kapısı; bağı kablolama.ts kurar.
 export { ecoKapisi, type EcoKapisi, type EcoKapisiGirdisi } from './servis.ts';
 export { prosesKapisi, prosesKapisiKur, pfmeaYayinCozucusuKaydet, type PfmeaYayinCozucusu, type ProsesKapisi, type ProsesKapisiGirdisi } from './servis.ts';
+export {
+  kontrolPlaniCozucusuKaydet, kontrolPlaniKapisi, kontrolPlaniKapisiKur, type KontrolPlaniCozucusu, type KontrolPlaniKapisi, type KontrolPlaniKapisiGirdisi, type KontrolPlaniYayinlari,
+} from './servis.ts';

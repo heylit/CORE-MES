@@ -21,7 +21,9 @@ import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { ornekMalzemeNo } from '../malzemeler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
-import { ecoKapisi, ecoKapisiKur, ncProgramCozucusuKaydet, olaylar, pfmeaYayinCozucusuKaydet, prosesKapisiKur, yayinla } from './servis.ts';
+import { ecoKapisi, ecoKapisiKur, kontrolPlaniCozucusuKaydet, kontrolPlaniKapisiKur, ncProgramCozucusuKaydet, olaylar, pfmeaYayinCozucusuKaydet, prosesKapisiKur, yayinla } from './servis.ts';
+import type { KontrolPlaniYayinlari } from './servis.ts';
+import { sonKonfigurasyon } from './sorgular.ts';
 import type { EtkiCozucusu } from './servis.ts';
 
 const PAROLA = 'dogru-parola-1';
@@ -888,7 +890,7 @@ describe('degisiklik-yonetimi (gerçek PostgreSQL)', () => {
     assert.equal((await cagir(acan, 'GET', `${K}/etki-onizleme`)).statusCode, 400);
 
     const adaylar = await tamam<OgeAdaylariCevabi>(acan, 'GET', `${K}/oge-adaylari/${mil}`);
-    assert.deepEqual(adaylar.turler.map((x) => x.tur), ['cizim', 'rota', 'pfmea'], 'PFMEA Proses bağlıyken aday türüdür (3998-3)');
+    assert.deepEqual(adaylar.turler.map((x) => x.tur), ['cizim', 'rota', 'pfmea', 'kontrol-plani'], 'PFMEA ve kontrol planı sahibi bağlıyken aday türüdür (3998-3, 3998-4)');
     // Okuma işlemi olan ama revizyon hazırlamayan kişi adayları göremez.
     assert.equal((await cagir(siniflandiran, 'GET', `${K}/oge-adaylari/${mil}`)).statusCode, 403);
   });
@@ -928,7 +930,7 @@ describe('degisiklik-yonetimi (gerçek PostgreSQL)', () => {
     // Hiçbir sahibi modülde kayıt yok: kilit yok, kilitlenemez; bağlı olmayan türler null değerli.
     const bos = await tamam<ParcaRevizyonlariCevabi>(acan, 'GET', yol);
     assert.deepEqual([bos.kilit, bos.ilkKilitYapilabilir, bos.gecmis], [null, false, []]);
-    assert.deepEqual([satir(bos, 'cizim')?.durum, satir(bos, 'kontrol-plani')?.durum, satir(bos, 'kontrol-plani')?.yururlukte, satir(bos, 'pfmea')?.bagli, satir(bos, 'model-3b')?.bagli], ['kilitsiz', 'bagli_degil', null, true, true]);
+    assert.deepEqual([satir(bos, 'cizim')?.durum, satir(bos, 'islem-sartnamesi')?.durum, satir(bos, 'islem-sartnamesi')?.yururlukte, satir(bos, 'pfmea')?.bagli, satir(bos, 'model-3b')?.bagli], ['kilitsiz', 'bagli_degil', null, true, true]);
     assert.equal((await cagir(kilitleyen, 'POST', `${yol}/ilk-kilit`)).statusCode, 409);
 
     // Yayında çizim, taslak çizim, yürürlükte rota, onaylı NC s2.
@@ -1107,6 +1109,67 @@ describe('degisiklik-yonetimi (gerçek PostgreSQL)', () => {
     } finally {
       ncProgramCozucusuKaydet(oncekiNc);
       pfmeaYayinCozucusuKaydet(oncekiPfmea);
+    }
+  });
+
+  test('3998-4: kontrol planı yayını kilitte ve ECO öğesi; kapı kilide bakar; yayınlanmamış değişiklik bekleyen; bağsız null', async () => {
+    if (!ortam) throw new Error('Test veritabanı açılamadı.');
+    const { sahip } = ortam;
+    await sahip.sorgu("INSERT INTO malzeme_katalog_kod_sirasi (onek, son_sira) VALUES ('DYC-', 0) ON CONFLICT (onek) DO NOTHING");
+    const parca = (await sahip.tek<{ no: number }>(
+      `INSERT INTO malzeme_katalog_karti (kimlik, tur, onek, sira_no, onay_durumu, kayit, acan_kisi_id, guncelleyen_kisi_id)
+       VALUES ('dyc-1', 'mamul', 'DYC-', 1, 'aktif', $1, $2, $2) RETURNING no`, [JSON.stringify({ id: 'dyc-1', com: { ad: 'Deneme kontrol planı' } }), acanId]))!.no;
+    const yol = `${K}/parca-revizyonlari/${parca}`;
+    const satir = (c: ParcaRevizyonlariCevabi) => c.satirlar.find((x) => x.anahtar === 'kontrol-plani');
+    const kilitleyen = tekIslemli.get('degisiklik-yonetimi.konfigurasyon-kilitle') ?? '';
+    // Kalite Merkezi'nin yayın yolu bu dosyanın dışındadır: yayınlar sahte çözücüden.
+    let kp: KontrolPlaniYayinlari = {
+      surumler: [{ revizyon: 1, resimAdi: 'ORN-DYK resim', cizimRevizyonu: 'A', yayin: '2026-11-01T08:00:00.000Z' }], yayinlanmamisDegisiklik: false,
+    };
+    const onceki = kontrolPlaniCozucusuKaydet(() => Promise.resolve(kp));
+    const kapi = (rol: boolean) => kontrolPlaniKapisiKur(async () => rol);
+    const girdi = (revizyon: number) => ({ malzemeId: parca, resimId: 940001, revizyon, etiket: `ORN-DYK kontrol planı Rev ${revizyon}`, ilk: false });
+    try {
+      // Kilitsiz parçada kapı serbest; ilk kilit son yayını alır.
+      assert.equal(await vt().tx((db) => kapi(true)(db, girdi(2))), true);
+      // Kilitli ama kilidinde kontrol planı olmayan parça (3998-3/5 testinin parçası) da serbest, roller verilmiş olsa da.
+      const kpsizKilitli = (await sahip.tek<{ no: number }>("SELECT no FROM malzeme_katalog_karti WHERE kimlik = 'dyp-1'"))!.no;
+      assert.ok((await vt().tx((db) => sonKonfigurasyon(db, kpsizKilitli)))?.ogeler.every((x) => x.tur !== 'kontrol-plani'));
+      assert.equal(await vt().tx((db) => kapi(true)(db, { ...girdi(2), malzemeId: kpsizKilitli })), true, 'kilitte kontrol planı yoksa serbest');
+      const k1 = await tamam<ParcaRevizyonlariCevabi>(kilitleyen, 'POST', `${yol}/ilk-kilit`);
+      assert.deepEqual([satir(k1)?.bagli, satir(k1)?.kaynakModul, satir(k1)?.kilitli, satir(k1)?.yururlukte, satir(k1)?.durum], [true, 'Kalite Merkezi', 'Rev 1', 'Rev 1', 'uyumlu']);
+      // Kilitteyse ECO ister ('ilk' true olsa da); roller verilmemişse geçer ve günlüğe Kalite Merkezi adına yazar.
+      assert.equal(await vt().tx((db) => kapi(true)(db, { ...girdi(2), ilk: true })), false);
+      assert.equal(await vt().tx((db) => kapi(false)(db, girdi(2))), true);
+      const o = await vt().tx((db) => olaylar(db, { tur: 'kayitsiz_yururluk', ara: 'ORN-DYK', sayfa: 1, sayfaBoyu: 50 } as Parameters<typeof olaylar>[1]));
+      assert.deepEqual(o.satirlar.map((x) => [x.ilgili, x.alanlar['revizyonId']]), [['kalite-merkezi', '2']]);
+      // Yayınlanmamış plan değişikliği bekleyen; sıradaki yayın Rev 2 aday.
+      kp = { ...kp, yayinlanmamisDegisiklik: true };
+      assert.deepEqual(satir(await tamam<ParcaRevizyonlariCevabi>(acan, 'GET', yol))?.bekleyenler, ['yayınlanmamış değişiklik']);
+      const adaylar = await tamam<OgeAdaylariCevabi>(acan, 'GET', `${K}/oge-adaylari/${parca}`);
+      assert.deepEqual(adaylar.turler.find((t) => t.tur === 'kontrol-plani')?.adaylar.map((a) => [a.id, a.durum]), [[1, 'yayinda'], [2, 'yayın bekliyor']]);
+      const a = await emreKadar('P2', [parca]);
+      let e = await tamam<EmirCevabi>(acan, 'POST', `${K}/emirler/${a.id}/taslak-ac`, { surum: a.surum });
+      e = await tamam(acan, 'POST', `${K}/emirler/${e.id}/kalem-kaydet`, {
+        kalemId: e.kalemler[0]?.id, yeniCizimRevizyonuId: null, yeniRotaRevizyonuId: null, eskiYeniyeUyar: null, yeniEskiyeUyar: null, ozet: 'Kontrol planı 3998-4',
+        surum: e.surum, ogeler: [{ tur: 'kontrol-plani', eskiRevizyonId: 1, yeniRevizyonId: 2 }],
+      });
+      assert.equal(await vt().tx((db) => kapi(true)(db, girdi(2))), false, 'ECO yayına alınmadan kapı açılmaz');
+      const y = await tamam<EmirCevabi>(acan, 'POST', `${K}/emirler/${e.id}/yayina-gonder`, { surum: e.surum });
+      await tamam<EmirCevabi>(onaylayan, 'POST', `${K}/emirler/${e.id}/yayinla`, { gecerlilik: { tur: 'tum' }, surum: y.surum });
+      assert.equal(await vt().tx((db) => kapi(true)(db, girdi(2))), true, 'yayındaki ECO bu yayın numarasını getirir');
+      assert.equal(await vt().tx((db) => kapi(true)(db, girdi(3))), false, 'başka yayın numarası ECO\'da yok');
+      // Yayından sonra kilit ile bugün uyumlu; kilitteki Rev 1 iken yeni yayın gelirse sapma olurdu (ECO bunu kapattı).
+      kp = { surumler: [{ revizyon: 2, resimAdi: 'ORN-DYK resim', cizimRevizyonu: 'A', yayin: '2026-12-01T08:00:00.000Z' }, ...kp.surumler], yayinlanmamisDegisiklik: false };
+      const k2 = await tamam<ParcaRevizyonlariCevabi>(acan, 'GET', yol);
+      assert.deepEqual([satir(k2)?.kilitli, satir(k2)?.durum, satir(k2)?.bekleyenler], ['Rev 2', 'uyumlu', []]);
+      kp = { ...kp, surumler: [{ ...kp.surumler[0]!, revizyon: 3 }, ...kp.surumler] };
+      assert.equal(satir(await tamam<ParcaRevizyonlariCevabi>(acan, 'GET', yol))?.durum, 'sapma', 'ECO\'suz yeni yayın sapma');
+      // Bağ yoksa satır bağlı değil (null; uydurma revizyon yok).
+      kontrolPlaniCozucusuKaydet(null);
+      assert.deepEqual([satir(await tamam<ParcaRevizyonlariCevabi>(acan, 'GET', yol))?.bagli, satir(await tamam<ParcaRevizyonlariCevabi>(acan, 'GET', yol))?.yururlukte], [false, null]);
+    } finally {
+      kontrolPlaniCozucusuKaydet(onceki);
     }
   });
 });

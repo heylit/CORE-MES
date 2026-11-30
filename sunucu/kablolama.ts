@@ -8,7 +8,7 @@ import { ayniDosyaKaynagiKaydet as cizimAyniDosyaKaynagiKaydet, cizimdekiYerler,
 import * as atolye from './moduller/atolye/disari.ts';
 import * as cncKurulum from './moduller/cnc-kurulum/disari.ts';
 import { gkkOzetiCozucusuKaydet } from './moduller/etiket-merkezi/disari.ts';
-import { ecoKapisi as degisiklikEcoKapisi, malzemeKartiIzleri as degisiklikKartIzleri, ncProgramCozucusuKaydet as degisiklikNcProgramCozucusu, pfmeaYayinCozucusuKaydet as degisiklikPfmeaYayinCozucusu, prosesKapisi as degisiklikProsesKapisi, yururluktekiParcaRevizyonlari } from './moduller/degisiklik-yonetimi/disari.ts';
+import { ecoKapisi as degisiklikEcoKapisi, kontrolPlaniCozucusuKaydet as degisiklikKontrolPlaniCozucusu, kontrolPlaniKapisi as degisiklikKontrolPlaniKapisi, malzemeKartiIzleri as degisiklikKartIzleri, ncProgramCozucusuKaydet as degisiklikNcProgramCozucusu, pfmeaYayinCozucusuKaydet as degisiklikPfmeaYayinCozucusu, prosesKapisi as degisiklikProsesKapisi, yururluktekiParcaRevizyonlari } from './moduller/degisiklik-yonetimi/disari.ts';
 import { parcaDosyasi as prosesParcaDosyasi, parcaninNcProgramKunyeleri, parcaninPfmeaYayinlari, pfmeaKontrolKaynagi as prosesPfmeaKontrolKaynagi, prosesEcoKapisiKaydet } from './moduller/proses/disari.ts';
 import { firmaPasifEngeli as finansFirmaPasifEngeli, malzemeKartiIzleri as finansKartIzleri } from './moduller/finans/disari.ts';
 import { aktifIstasyonlar, istasyondakiKisiler, malzemeKartiIzleri as istasyonKartIzleri } from './moduller/istasyonlar/disari.ts';
@@ -520,6 +520,8 @@ export function sunucununBaglari(): Bag[] {
     bag('proses NC programları -> değişiklik konfigürasyonu', degisiklikNcProgramCozucusu, parcaninNcProgramKunyeleri),
     bag('proses PFMEA yayınları -> değişiklik konfigürasyonu', degisiklikPfmeaYayinCozucusu, parcaninPfmeaYayinlari),
     bag('değişiklik ECO kapısı -> NC onayı ve PFMEA yayını', prosesEcoKapisiKaydet, degisiklikProsesKapisi),
+    bag('kalite kontrol planı yayınları -> değişiklik konfigürasyonu', degisiklikKontrolPlaniCozucusu, kaliteMerkezi.parcaninKontrolPlaniSurumleri),
+    bag('değişiklik ECO kapısı -> kontrol planı yayını', kaliteMerkezi.kontrolPlaniKapisiKaydet, degisiklikKontrolPlaniKapisi),
     bag('proses PFMEA -> kalite kontrol planı', kaliteMerkezi.pfmeaKaynagiCozucusu, prosesPfmeaKontrolKaynagi),
     bag('rota revizyonları -> malzemeler', rotaRevizyonlariCozucusu, durumRevizyonlari),
     bag('rota yüzey adımları -> geometri yüzey işaretleri', yuzeyAdimlariCozucusu, yuzeyIslemiAdimlari),

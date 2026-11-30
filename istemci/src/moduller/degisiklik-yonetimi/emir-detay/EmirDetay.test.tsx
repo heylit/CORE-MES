@@ -337,12 +337,15 @@ describe('ECO detay', () => {
     });
   });
 
-  it('NC programı onaylı sürümü kilittekinden farklıysa ya da onaya hazırsa satır gelir; seçilen sürüm aynı kimlikle sürüm geçişi olarak gider; 3B model belgesi kendi satırında (3998)', async () => {
+  it('NC programı onaylı sürümü kilittekinden farklıysa ya da onaya hazırsa satır gelir; seçilen sürüm aynı kimlikle sürüm geçişi olarak gider; 3B model belgesi kendi satırında (3998); kontrol planı yayın numarasıyla (3998-4)', async () => {
     const istekler = sunucuKur({ ...EMIR, sinif: 'P2', durum: 'revizyon_hazirlaniyor' });
     const fetchOnceki = globalThis.fetch;
     vi.stubGlobal('fetch', vi.fn(async (adres: string, secenek?: RequestInit) => (adres.endsWith('/oge-adaylari/41')
       ? json(200, {
-        turler: [],
+        turler: [{
+          tur: 'kontrol-plani', yururlukte: { id: 1, etiket: 'Rev 1', durum: 'yayinda' },
+          adaylar: [{ id: 1, etiket: 'Rev 1', durum: 'yayinda' }, { id: 2, etiket: 'Rev 2', durum: 'yayın bekliyor' }],
+        }],
         nc: [
           { programId: 70, ad: 'ORN_P10.H', kilitteMi: true, kilitli: 4, onayli: 5, dogrulanan: null },
           { programId: 71, ad: 'ORN_P20.H', kilitteMi: true, kilitli: 2, onayli: 2, dogrulanan: null },
@@ -367,12 +370,18 @@ describe('ECO detay', () => {
     const model = within(tablo).getByRole('row', { name: /3B model ORN-1042\.step/ });
     expect(within(model).getByText('Rev B')).toBeTruthy();
     fireEvent.change(within(model).getByLabelText('ORN-1042.step yeni revizyonu'), { target: { value: '902' } });
+    const kp = within(tablo).getByRole('row', { name: /Kontrol planı/ });
+    expect(within(kp).getByText('Rev 1')).toBeTruthy();
+    expect(within(kp).getByRole('option', { name: 'Rev 2 (yayın bekliyor)' })).toBeTruthy();
+    fireEvent.change(within(kp).getByLabelText('Yeni kontrol planı revizyonu'), { target: { value: '2' } });
+    expect(within(tablo).queryByRole('row', { name: /PFMEA/ })).toBeNull();
     fireEvent.click(within(kalem).getByRole('button', { name: 'Kalemi kaydet' }));
     await waitFor(() => expect(komutlar(istekler)).toHaveLength(1));
     expect((komutlar(istekler)[0]?.govde as { ogeler: unknown[] }).ogeler).toEqual([
       { tur: 'nc-programi', eskiRevizyonId: 70, yeniRevizyonId: 70, yeniSurum: 5 },
       { tur: 'nc-programi', eskiRevizyonId: 72, yeniRevizyonId: 72, yeniSurum: 4 },
       { tur: 'model-3b', eskiRevizyonId: 901, yeniRevizyonId: 902 },
+      { tur: 'kontrol-plani', eskiRevizyonId: 1, yeniRevizyonId: 2 },
     ]);
   });
 
