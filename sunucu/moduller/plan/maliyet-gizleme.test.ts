@@ -39,7 +39,7 @@ const ornek = (): Nesne => ({
     tezgahlar: [{ id: 'm1', ucret: 450, ucretIst: 450, verim: 0.9 }],
     malzemeler: [{ kod: '7', birimFiyat: 12, kgRef: { kgFiyati: 3 }, stok: 5 }],
     siparisler: [{ id: 'e1', gelir: 9000, cezaGun: 40, cezaOran: 0.5, cezaTavan: 8, adet: 3 }],
-    mesaiSis: { gunlukSinir: 11, ucret: { 1: { brut: 50000 } } },
+    mesaiSis: { gunlukSinir: 11, kisiEk: 120, ucret: { 1: { brut: 50000 } } },
     planTL: { amac: 'tl', operatorUcret: 200, genelGider: null, genelGiderGizli: true, risk: 0.25 },
     ayarlar: { ayarciUcret: 300, mesaiUcret: 250, tasimaSaat: 0.5 },
     fasoncular: [{ id: 'f1', ad: 'Fasoncu', fiyat: 5, saatFiyat: 6, tasima: 7, sureGun: 2 }],
@@ -173,4 +173,15 @@ test('gelir kümesi: aynı planın TL\'si kayıttakidir, yeni planınki boş kal
   yeni['plan'] = { ...(yeni['plan'] as Nesne), zaman: 11, ozet: { tl: 1, wT: 1 } };
   const y = maliyetiGeriKoy(yeni, planli(), g) as Nesne;
   assert.deepEqual((y['plan'] as Nesne)['ozet'], { wT: 1 });
+});
+
+// 3973: yemek ve servis bedeli (mesaiSis.kisiEk, TL/kişi) maliyet okumayana gitmez; geri yazmada kayıttaki değer korunur.
+test('3973: yemek ve servis bedeli süzülür ve geri yazmada korunur', () => {
+  const S = ornek();
+  (S['iz'] as Nesne[]).push({ t: 4, kim: 'Deneme', rol: '', sayfa: 'Maliyet', ne: 'Yemek ve servis bedeli', ayrinti: '120 → 150 TL/kişi' });
+  const y = maliyetsizCalisma(S) as Nesne;
+  assert.equal(JSON.stringify(y).includes('120'), false);
+  const geri = maliyetiGeriKoy(y, S) as Nesne;
+  assert.equal(((geri['D'] as Nesne)['mesaiSis'] as Nesne)['kisiEk'], 120);
+  assert.equal((geri['iz'] as Nesne[])[3]!['ayrinti'], '120 → 150 TL/kişi');
 });

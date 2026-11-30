@@ -63,9 +63,6 @@ const YAZMALAR: Record<string, (y: Y.Yaz, D: PlanlamaCalismasi['D']) => void> = 
   fasonKararKaldirYaz: (y) => { Y.fasonKararKaldirYaz(y, 'S1'); },
   fasonTerminYaz: (y) => { Y.fasonTerminYaz(y, 'S1', '2026-01-05', null); Y.fasonTerminYaz(y, 'S1', '', null); },
 };
-// Tutar yazan ama listede olmayan olay: 'Mesai kuralı' kisiEk'i (yemek ve servis TL/kişi) yazar. Alanın kendisi de süzülmez
-// (IC_PARA_ALANLARI mesaiSis yalnız ucret); süzülüp süzülmeyeceği ayrı karardır. Liste ya da alan değişince bu satır düşer.
-const BILINEN = new Set(['Mesai kuralı']);
 // Çalışmanın içini yazan yardımcılar; değişiklik açmaz.
 const YARDIMCI = new Set(['dYaz', 'msYaz', 'mesYaz']);
 
@@ -88,7 +85,6 @@ test('3967: maliyet yazmalarının hepsi denenir', () => {
 test('3967: ayrıntısında tutar görünen her olay para olayları listesindedir', () => {
   const l = kosu();
   assert.ok(l.some((x) => TUTAR.test(x.ayrinti)), 'tutar ayrıntısı hiç görülmedi');
-  const eksik = l.filter((x) => TUTAR.test(x.ayrinti) && !IZ_PARA_OLAYLARI.includes(x.ne) && !BILINEN.has(x.ne)).map((x) => `${x.ad}: ${x.ne} (${x.ayrinti})`);
+  const eksik = l.filter((x) => TUTAR.test(x.ayrinti) && !IZ_PARA_OLAYLARI.includes(x.ne)).map((x) => `${x.ad}: ${x.ne} (${x.ayrinti})`);
   assert.deepEqual(eksik, []);
-  for (const ne of BILINEN) assert.ok(!IZ_PARA_OLAYLARI.includes(ne) && l.some((x) => x.ne === ne && TUTAR.test(x.ayrinti)), `${ne} artık bilinen boşluk değil; BILINEN'den çıkar`);
 });
