@@ -44,6 +44,7 @@ button.tc-raci-harf { cursor: pointer; }
 @media (max-width: 768px) {
   .tc-raci-harf { inline-size: var(--dokunma); block-size: var(--dokunma); }
   .tc-raci-ad { min-block-size: var(--dokunma); }
+  .tc-raci-lejant .tc-raci-harf { inline-size: var(--dokunma-yogun); block-size: var(--dokunma-yogun); }
 }
 
 @media (max-width: 479px) {
