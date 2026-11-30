@@ -262,6 +262,12 @@ test('PFMEA sayfası: tek matris operasyon grubunda, satır geniş ekranda yan p
   if (bilgi.project.name === 'g360') expect(ilk!.y, 'matris ilk ekranda').toBeLessThan(560);
   expect((await tasmaOlc(page)).belge, 'yatay taşma').toBeLessThanOrEqual(0);
   expect(await kesilenIcerikBasliklari(page)).toEqual([]);
+  // Arayüz bakışı 3966: süzgeç düğmeleri sarar, iç kaydırıcıya taşmaz.
+  const genislik = page.viewportSize()!.width;
+  for (const d of await page.getByRole('group', { name: 'Göster' }).getByRole('button').all()) {
+    const k = await d.boundingBox();
+    expect(k!.x + k!.width, 'süzgeç düğmesi ekranda').toBeLessThanOrEqual(genislik);
+  }
   await page.screenshot({ path: bilgi.outputPath('proses-pfmea.png'), fullPage: true });
   await matris.getByText('Cep derinliği üst sınır dışı').click();
   const form = bilgi.project.name === 'g360'
@@ -273,6 +279,14 @@ test('PFMEA sayfası: tek matris operasyon grubunda, satır geniş ekranda yan p
     await expect(matris, 'panel açıkken matris görünür').toBeVisible();
   }
   await expect(form.getByRole('button', { name: 'Şiddet (1-10): 9' })).toHaveAttribute('aria-pressed', 'true');
+  // Arayüz bakışı 3966: puan düğmeleri tam satır, ezilmez; 768'de form görünür alana gelir; 1280'de yan panelle AP sütunu görünür.
+  const puan = await form.getByRole('button', { name: 'Şiddet (1-10): 9' }).boundingBox();
+  expect(puan!.width, 'puan düğmesi genişliği').toBeGreaterThanOrEqual(24);
+  if (bilgi.project.name === 'g768') expect((await form.boundingBox())!.y, 'form görünür alanda').toBeLessThan(page.viewportSize()!.height / 2);
+  if (bilgi.project.name === 'g1280') {
+    const ap = await matris.getByRole('columnheader', { name: 'AP' }).boundingBox();
+    expect(ap!.x + ap!.width, 'AP sütunu kaydırmadan görünür').toBeLessThanOrEqual((await form.boundingBox())!.x);
+  }
   await form.getByRole('button', { name: 'Aksiyon ekle' }).click();
   await expect(form.getByRole('group', { name: 'Aksiyon 1' })).toBeVisible();
   // Aksiyon alanları kesilmez: tarih alanı en az 140 piksel (gg.aa.yyyy okunur).

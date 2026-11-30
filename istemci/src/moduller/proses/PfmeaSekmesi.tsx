@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type { PfmeaCevabi, PfmeaSatiri, ProsesParcaCevabi } from '#paylasilan/sozlesme/proses.ts';
 import { DurumKutusu, Dugme, Menu, OnayPenceresi, Rozet, Simge, Tablo, useBildirim, type Sutun } from '../../ortak/arayuz/index.ts';
@@ -16,22 +16,25 @@ const metin = (x: string | null) => x ?? '—';
 const puanHucresi = (x: number | null) => puanMetni(x);
 const apRozeti = (o: PfmeaSatiri['oncelik']) => (o === null ? '—' : <Rozet ton={AP[o].ton}>{AP[o].metin}</Rozet>);
 
-// Dar ekranda panel yer bulmaz: zincir yan pencerede açılır (3966 a). jsdom gibi matchMedia'sız ortam geniş sayılır.
-function useDarEkran(): boolean {
-  const sorgu = '(max-width: 767px)';
-  const [dar, darYaz] = useState(() => typeof window.matchMedia === 'function' && window.matchMedia(sorgu).matches);
+// Dar ekranda panel yer bulmaz: zincir yan pencerede açılır (3966 a). Geniş ekranda panel matrisin yanındadır. jsdom gibi matchMedia'sız
+// ortamda sorgu tutmaz.
+function useMedya(sorgu: string): boolean {
+  const [tutar, tutarYaz] = useState(() => typeof window.matchMedia === 'function' && window.matchMedia(sorgu).matches);
   useEffect(() => {
     if (typeof window.matchMedia !== 'function') return undefined;
     const m = window.matchMedia(sorgu);
-    const dinle = () => { darYaz(m.matches); };
+    const dinle = () => { tutarYaz(m.matches); };
     m.addEventListener('change', dinle);
     return () => { m.removeEventListener('change', dinle); };
-  }, []);
-  return dar;
+  }, [sorgu]);
+  return tutar;
 }
 
 // Matris sütunları AIAG-VDA PFMEA formunun sırasıdır; operasyon grup başlığındadır. Uyarı hata türü hücresinde simgeyle, tam metni panelde.
-function sutunlar(veri: PfmeaCevabi, parca: ProsesParcaCevabi, secili: number | null, yazabilir: boolean, sil: (s: PfmeaSatiri) => void): Kolon[] {
+// Panel yanda açıkken (1280 ve üstü) matris dar kalır: yalnız hata türü ve puanlar görünür; gizlenen alanlar paneldedir.
+const YAN_PANELDE_GIZLI = new Set(['islev', 'etki', 'neden', 'onleme', 'tespit', 'aksiyon', 'sonra']);
+
+function sutunlar(veri: PfmeaCevabi, parca: ProsesParcaCevabi, secili: number | null, yanPanel: boolean, yazabilir: boolean, sil: (s: PfmeaSatiri) => void): Kolon[] {
   const k: Kolon[] = [
     {
       anahtar: 'islev', baslik: 'İşlev / karakteristik', hucre: (s) => {
@@ -70,14 +73,15 @@ function sutunlar(veri: PfmeaCevabi, parca: ProsesParcaCevabi, secili: number | 
     },
     { anahtar: 'sonra', baslik: 'Sonra', kirilmaz: true, hucre: (s) => apRozeti(s.sonraOncelik) },
   ];
+  const gorunen = !yanPanel ? k : k.filter((x) => !YAN_PANELDE_GIZLI.has(x.anahtar));
   if (yazabilir) {
-    k.push({
+    gorunen.push({
       anahtar: 'islem', baslik: '', kirilmaz: true, csv: false, hucre: (s) => (
         <Menu etiket={`${s.hataTuru} için diğer işlemler`} simge="more" ogeler={[{ anahtar: 'sil', baslik: 'Zinciri sil', simge: 'trash', sec: () => { sil(s); } }]} />
       ),
     });
   }
-  return k;
+  return gorunen;
 }
 
 const aksiyonMetni = (s: PfmeaSatiri): string | null => (s.aksiyonlar.length === 0 ? null : s.aksiyonlar.map((a) =>
@@ -108,7 +112,15 @@ export function PfmeaSekmesi({ parca }: { parca: ProsesParcaCevabi }) {
   const [pencere, pencereYaz] = useState<Pencere>(null);
   const [mesgul, mesgulYaz] = useState(false);
   const [secili, seciliYaz] = useState<number | null>(null);
-  const dar = useDarEkran();
+  const dar = useMedya('(max-width: 767px)');
+  const genis = useMedya('(min-width: 1280px)');
+  const matrisKok = useRef<HTMLDivElement>(null);
+  // 1280 altında panel matrisin altındadır: seçilen zincirin formu görünür alana gelir.
+  useEffect(() => {
+    if (secili === null || genis) return;
+    const panel = matrisKok.current?.querySelector('.tc-proses-pf-panel');
+    if (panel instanceof HTMLElement && typeof panel.scrollIntoView === 'function') panel.scrollIntoView({ block: 'start' });
+  }, [secili, genis]);
   const sorgu = useQuery({
     queryKey: anahtarlar.pfmea(no),
     queryFn: () => api.get<PfmeaCevabi>(`/proses/pfmea?malzemeNo=${String(no)}`),
@@ -233,8 +245,8 @@ export function PfmeaSekmesi({ parca }: { parca: ProsesParcaCevabi }) {
       {pfmea.satirlar.length === 0 ? <DurumKutusu durum="bos" mesaj="PFMEA'da henüz hata zinciri yok." />
         : gorunen.length === 0 ? <p className="tc-proses-not">{suzgec === 'yuksek' ? 'Öncelik Yüksek zincir yok.' : 'Açık aksiyon yok.'}</p>
         : (
-          <div className="tc-proses-pf-matris" data-panel={seciliSatir !== null && !dar ? '' : undefined}>
-            <Tablo etiket="PFMEA matrisi" kip="kaydir" sutunlar={sutunlar(veri, parca, seciliSatir?.sira ?? null, yazabilir, (x) => { pencereYaz({ tur: 'sil', satir: x }); })}
+          <div ref={matrisKok} className="tc-proses-pf-matris" data-panel={seciliSatir !== null && !dar ? '' : undefined}>
+            <Tablo etiket="PFMEA matrisi" kip="kaydir" sutunlar={sutunlar(veri, parca, seciliSatir?.sira ?? null, seciliSatir !== null && genis, yazabilir, (x) => { pencereYaz({ tur: 'sil', satir: x }); })}
               satirlar={matris} satirAnahtari={(x) => x.sira} {...(yazabilir ? { satirSec: sec } : {})}
               grup={{ yol: (x) => [opAnahtari(x.opNo)], baslik: (y) => grupBasligi(y[0] ?? '') }} />
             {seciliSatir !== null && !dar && (

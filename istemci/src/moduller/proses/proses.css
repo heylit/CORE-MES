@@ -95,7 +95,8 @@
 .tc-proses-pf-aksiyonlar li[data-durum="iptal"] > span { text-decoration: line-through; color: var(--muted); }
 .tc-proses-pf-aksiyonlar small { flex-basis: 100%; color: var(--muted); font-size: var(--yazi-xs); }
 .tc-proses-pf-sonra { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-2); flex-basis: 100%; margin: 0; }
-.tc-proses-pf-puanli { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 1fr); gap: var(--b-3); align-items: start; }
+/* Puan düğmeleri tam satırdır: on düğme dar sütuna sığmaz (formda ve panelde). */
+.tc-proses-pf-puanli { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--b-3); align-items: start; }
 .tc-proses-pf-onizleme { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-2); }
 .tc-proses-pf-onizleme small { color: var(--muted); font-size: var(--yazi-s); }
 .tc-proses-pf-kural { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, calc(var(--b-6) * 6)), 1fr)); gap: var(--b-2); align-items: end; }
@@ -109,13 +110,13 @@
   /* Dar ekranda araç düğmeleri tek satır; ikincil düğmeler yalnız simge (ilk zincir kartı ilk ekranda kalsın). */
   .tc-proses-pf-sag { margin-left: 0; flex-wrap: nowrap; inline-size: 100%; }
   .tc-proses-pf-sag > :last-child { flex: 1 1 0; min-width: 0; }
-  .tc-proses-pf-suzgecler { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
-  .tc-proses-pf-suzgecler > * { flex: none; }
   .tc-proses-pf-dar-gizle { display: none; }
+  /* Süzgeç düğmeleri tek satırda dört eşit sütun; uzun ad düğme içinde sarar (matris ilk ekranda kalsın, taşma olmasın). */
+  .tc-proses-pf-suzgecler { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .tc-proses-pf-suzgec { justify-content: center; padding: 0 var(--b-1); text-align: center; line-height: 1.15; overflow-wrap: anywhere; }
   .tc-proses-pf-arac > .tc-proses-not { flex: 1 1 100%; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .tc-proses-pf-aksiyon-tarih { grid-template-columns: minmax(0, 1fr); }
   .tc-proses-pf-zincir { grid-template-columns: minmax(0, 1fr); }
-  .tc-proses-pf-puanli { grid-template-columns: minmax(0, 1fr); }
 }
 
 /* 3848-6 akış şeması: operasyon kutuları alt alta, aralarında akış çizgisi; geniş ekranda da tek sütun (sıra okunur). */
