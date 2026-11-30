@@ -15,7 +15,7 @@ import type {
   TurevGirdisi, TurevKaynagi,
 } from '#paylasilan/sozlesme/belge-merkezi.ts';
 import { BELGE_TURLERI, ONIZLEME_SINIRLARI } from '#paylasilan/sozlesme/belge-merkezi.ts';
-import type { BagliDosya } from '#paylasilan/sozlesme/dosya.ts';
+import type { BagliDosya, DosyaTuru } from '#paylasilan/sozlesme/dosya.ts';
 import { denetimSatiri, dosyaTutamagi } from '../dosya/disari.ts';
 import { istasyonAdlari, istasyonGetir } from '../istasyonlar/disari.ts';
 import { kisiAdlari } from '../kisiler/disari.ts';
@@ -637,6 +637,23 @@ export async function malzemeninTeknikResimleri(db: Db, malzemeId: number): Prom
   return satirlar.map((x) => {
     const kod = x.durum === 'taslak' ? `Taslak ${revizyonHarfi(x.sira)}` : `Rev ${revizyonKodu(x.antetRev, kart?.revizyon) ?? revizyonHarfi(x.sira)}`;
     return { revizyonId: x.revizyonId, durum: x.durum, etiket: cokBelge ? `${x.ad}: ${kod}` : kod };
+  });
+}
+
+// 3998-5: malzemeye bağlı 3B modellerin (STEP/STL/IGES) bütün revizyonları, taslak dahil; Değişiklik Yönetimi konfigürasyonda gösterir
+// ve kilitler. Parçada birden çok model olabildiği için belge kimliği ve adı ayrı gelir; etiket yalnız revizyon kodudur. Kod antetten;
+// antet yoksa kartın revizyonu yalnız yayındaki revizyona yazılır (eski revizyon bugünkü kart koduyla görünmesin), öbürleri sıradan harf.
+// Modeli olmayan kartta boş. Yetki denetlemez.
+export interface ModelRevizyonu {
+  belgeId: number; ad: string; revizyonId: number; durum: 'taslak' | 'yayinda' | 'eski'; dosyaTuru: DosyaTuru; etiket: string;
+}
+export async function malzemeninModelRevizyonlari(db: Db, malzemeId: number): Promise<ModelRevizyonu[]> {
+  const satirlar = await sorgular.malzemeninBelgeRevizyonlari(db, malzemeId, '3b-model');
+  if (satirlar.length === 0) return [];
+  const kartRev = (await malzemeResimAnahtarlari(db, [malzemeId])).get(malzemeId)?.revizyon;
+  return satirlar.map((x) => {
+    const kod = revizyonKodu(x.antetRev, x.durum === 'yayinda' ? kartRev : null) ?? revizyonHarfi(x.sira);
+    return { belgeId: x.belgeId, ad: x.ad, revizyonId: x.revizyonId, durum: x.durum, dosyaTuru: x.dosyaTuru, etiket: x.durum === 'taslak' ? `Taslak ${kod}` : `Rev ${kod}` };
   });
 }
 

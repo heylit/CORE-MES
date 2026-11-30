@@ -17,6 +17,8 @@ export { yayindaOzetMi } from './servis.ts';
 export { kayitlarinKucukResimleri } from './servis.ts';
 // 3755: emre sabitlenen parça revizyonunun seçenekleri (kartın çizimi ve yayına girmiş revizyonları); yetki denetlemez.
 export { malzemelerinParcaCizimleri, malzemeninTeknikResimleri, type TeknikResimRevizyonu } from './servis.ts';
+// 3998-5: Değişiklik Yönetimi'nin parça revizyonları ve konfigürasyon kilidi için 3B model revizyonları; yetki denetlemez.
+export { malzemeninModelRevizyonlari, type ModelRevizyonu } from './servis.ts';
 // 3908: Değişiklik Yönetimi'nin ECO kapısı parça çizimi yayınlanırken sorulur; bağı kablolama.ts kurar.
 export { ecoKapisiKaydet, type CizimEcoKapisi } from './servis.ts';
 export type { ParcaCizimi, ParcaCizimRevizyonu } from './servis.ts';

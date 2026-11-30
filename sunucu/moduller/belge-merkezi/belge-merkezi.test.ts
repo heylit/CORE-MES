@@ -18,7 +18,7 @@ import {
 } from './disari.ts';
 import { ILETILER } from './kurallar.ts';
 import { dogrulama } from '#cekirdek/hata.ts';
-import { ecoKapisiKaydet, revizyonDosyasiIndir } from './servis.ts';
+import { ecoKapisiKaydet, malzemeninModelRevizyonlari, revizyonDosyasiIndir } from './servis.ts';
 
 const PAROLA = 'dogru-parola-1';
 
@@ -1046,6 +1046,33 @@ describe('çizim merkezi (gerçek PostgreSQL, gerçek giriş)', () => {
       assert.equal(c.statusCode, 200, c.body);
       model = c.json<MalzemeBelgeleriCevabi>().belgeler.find((b) => b.id === model?.id);
       assert.deepEqual(model?.revizyonlar.map((r) => r.durum), ['taslak', 'taslak']);
+    });
+
+    test('3998-5: malzemenin 3B model revizyonları model başına, taslak dahil; eski revizyon kartın bugünkü koduyla etiketlenmez; teknik resim girmez', async () => {
+      const no = await kartAc({ rev: 'C' });
+      assert.deepEqual(await malzemeninModelRevizyonlari(vt(), no), [], 'modeli olmayan kartta boş');
+      await malzemeBelgesiEkle(malzemeci, no, 'teknik-resim', pdf());
+      let model = (await malzemeBelgesiEkle(malzemeci, no, '3b-model', step())).json<MalzemeBelgeleriCevabi>().belgeler.find((b) => b.tur === '3b-model');
+      assert.ok(model);
+      const ilkRev = model.revizyonlar[0]?.id;
+      let c = await gonder(yonetici, `/cizimler/${model.id}/revizyonlar/${ilkRev}/yayinla`, { surum: model.surum });
+      assert.equal(c.statusCode, 200, c.body);
+      c = await gonder(malzemeci, `/cizimler/malzemeler/${no}/belgeler/${model.id}/revizyon-ekle`, { ozet: await yukle(malzemeci, step()), dosyaAdi: 'b.step', surum: c.json<BelgeAyrintisi>().surum });
+      model = c.json<MalzemeBelgeleriCevabi>().belgeler.find((b) => b.id === model?.id);
+      const ikinci = model?.revizyonlar.find((r) => r.durum === 'taslak')?.id;
+      c = await gonder(yonetici, `/cizimler/${model?.id}/revizyonlar/${ikinci}/yayinla`, { surum: model?.surum });
+      assert.equal(c.statusCode, 200, c.body);
+      c = await gonder(malzemeci, `/cizimler/malzemeler/${no}/belgeler/${model?.id}/revizyon-ekle`, { ozet: await yukle(malzemeci, step()), dosyaAdi: 'c.step', antetRev: 'D', surum: c.json<BelgeAyrintisi>().surum });
+      assert.equal(c.statusCode, 200, c.body);
+      const stl = Buffer.alloc(84 + 50); stl.writeUInt32LE(1, 80);
+      const ikinciModel = (await malzemeBelgesiEkle(malzemeci, no, '3b-model', stl)).json<MalzemeBelgeleriCevabi>().belgeler.find((b) => b.tur === '3b-model' && b.id !== model?.id);
+      assert.ok(ikinciModel);
+
+      const r = await malzemeninModelRevizyonlari(vt(), no);
+      assert.deepEqual(r.filter((x) => x.belgeId === model?.id).map((x) => [x.durum, x.dosyaTuru, x.etiket]),
+        [['taslak', 'step', 'Taslak D'], ['yayinda', 'step', 'Rev C'], ['eski', 'step', 'Rev A']]);
+      assert.deepEqual(r.filter((x) => x.belgeId === ikinciModel.id).map((x) => [x.durum, x.dosyaTuru, x.etiket]), [['taslak', 'stl', 'Taslak A']]);
+      assert.equal(new Set(r.map((x) => x.belgeId)).size, 2, 'teknik resim 3B listesine girmez');
     });
 
     test('3908: kart ekranında teknik resim ECO kapısına sorulur (ilk resim ilk sayılır, sonrakiler ve ikinci belge sayılmaz); foto sorulmaz; engelde revizyon taslak kalır (3937-1 a), bağlama 400', async () => {
