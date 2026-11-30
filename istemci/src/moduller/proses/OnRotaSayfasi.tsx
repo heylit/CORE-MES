@@ -96,7 +96,7 @@ function Ayrinti({ id, liste: tumu, yazabilir, duzenle, altEkle, kapat }: {
     { anahtar: 'takim', baslik: 'Takım', hucre: (o) => (o.takim === null ? '—' : `${TAKIM_ADI[o.takim]}${o.takimNotu === null ? '' : ` · ${o.takimNotu}`}`) },
     { anahtar: 'olcum', baslik: 'Ölçüm aleti', kartta: false, hucre: (o) => (o.olcumAleti === null ? '—' : OLCUM_ADI[o.olcumAleti]) },
     { anahtar: 'standart', baslik: 'Standart', kartta: false, hucre: (o) => o.standart ?? '—' },
-    { anahtar: 'sure', baslik: 'Ayar + birim', kirilmaz: true, hucre: (o) => `${dk(o.ayarDk)} + ${dk(o.birimDk)} dk` },
+    { anahtar: 'sure', baslik: 'Ayar + birim', kirilmaz: true, hucre: (o) => (o.ayarDk === null && o.birimDk === null ? '—' : `${dk(o.ayarDk)} + ${dk(o.birimDk)} dk`) },
     { anahtar: 'nc', baslik: 'NC', kirilmaz: true, hucre: (o) => (o.onayliNc === null ? '—' : o.onayliNc ? 'Onaylı var' : 'Yeni gerekli') },
   ];
   return (
@@ -171,7 +171,7 @@ export function OnRotaSayfasi() {
                 <Ayrinti key={secili} id={secili} liste={tumu} yazabilir={yazabilir} kapat={() => { sec(null); }}
                   duzenle={(r) => { formYaz({ onRota: r, ustId: null }); }} altEkle={(ustId) => { formYaz({ onRota: null, ustId }); }} />
               )}
-              <Tablo etiket="Ön rota matrisi" sutunlar={SUTUNLAR} satirlar={satirlar} satirAnahtari={(r) => r.id} arac={arac}
+              <Tablo etiket="Ön rota matrisi" kip="kayit" sutunlar={SUTUNLAR} satirlar={satirlar} satirAnahtari={(r) => r.id} arac={arac}
                 satirSec={(r) => { sec(r.id); }}
                 bosMesaj={tumu.length === 0 ? 'Henüz ön rota yazılmadı.' : 'Bu süzgece uyan ön rota yok.'} />
               <p className="tc-proses-not">

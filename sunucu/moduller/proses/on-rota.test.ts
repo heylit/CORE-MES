@@ -97,10 +97,12 @@ describe('proses: ön rota (gerçek PostgreSQL)', () => {
   });
   after(async () => { await app?.close(); await ortam?.kaldir(); });
 
-  test('yetki (3958-3 a): proses mühendisi ve planlama yazar; kalite okur ama yazamaz (403); oturumsuz 401', async () => {
+  test('yetki (3958-3 a): proses mühendisi ve planlama yazar; kalite okur ama ekleyemez ve kaydedemez (403); oturumsuz 401', async () => {
     assert.equal((await istek('kalite', 'POST', '/proses/on-rotalar/ekle', govde())).durum, 403);
     assert.equal((await istek('yok', 'GET', '/proses/on-rotalar')).durum, 401);
     const p = await tamam<{ id: number }>('planlama', 'POST', '/proses/on-rotalar/ekle', govde({ tanim: 'ORN planlama parçası' }));
+    const kalitedenKaydet = await istek('kalite', 'POST', `/proses/on-rotalar/${String(p.id)}/kaydet`, { surum: 1, ...govde({ tanim: 'ORN kalite' }) });
+    assert.equal(kalitedenKaydet.durum, 403, 'kaydet yazma yetkisi ister');
     const l = onRotaListeCevabi.parse(await tamam('kalite', 'GET', '/proses/on-rotalar')).onRotalar;
     assert.deepEqual(l.map((x) => [x.id, x.tanim, x.durum, x.guncelleyen]), [[p.id, 'ORN planlama parçası', 'taslak', 'Deneme planlama']]);
     const s = onRotaSecenekleriCevabi.parse(await tamam('kalite', 'GET', '/proses/on-rota-secenekleri'));

@@ -385,6 +385,11 @@ test('Ön rota: matris ağaç sırasında, satır ayrıntıyı ve operasyon sır
   const tablo = page.getByRole('table', { name: 'Ön rota matrisi' });
   await expect(tablo.getByText('2 · Deneme pim')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Yeni ön rota' })).toBeVisible();
+  // Arayüz bakışı 3958-1: 768 ve üstünde matris tablodur (sütun başlıklı), telefonda kart; parça kodu ad altında ayrı satır.
+  if (bilgi.project.name !== 'g360') await expect(tablo.getByRole('columnheader', { name: 'Parça' })).toBeVisible();
+  const ad = await tablo.getByText('Deneme gövde', { exact: true }).boundingBox();
+  const kod = await tablo.getByText(/^ORN-PRC-1042 · seviye 0/).boundingBox();
+  expect(kod!.y, 'kod satırı adın altında').toBeGreaterThanOrEqual(ad!.y + ad!.height - 1);
   expect((await tasmaOlc(page)).belge, 'yatay taşma').toBeLessThanOrEqual(0);
   expect(await kesilenIcerikBasliklari(page)).toEqual([]);
   await page.screenshot({ path: bilgi.outputPath('proses-on-rota.png'), fullPage: true });
