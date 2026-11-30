@@ -17,6 +17,7 @@ import { TeknikKutuphane, TeknikKutuphaneSayaci } from './kutuphane/index.tsx';
 import { LotKabul, LotKabulSayaci } from './lot/index.tsx';
 import { Muayeneler, MuayenelerSayaci } from './muayene/index.tsx';
 import { Uygunsuzluklar, UygunsuzluklarSayaci } from './ncr/index.tsx';
+import { VirListesi, VirSayaci } from './vir/index.tsx';
 import { Parcalar, ParcalarSayaci } from './parcalar/index.tsx';
 import { ResimVeModellerSayaci } from '../studyo/index.tsx';
 import { ResimVeModellerSayfasi } from '../studyo/ResimListesi.tsx';
@@ -84,6 +85,7 @@ export const GORUNUMLER: readonly KmGorunumTanimi[] = [
   { anahtar: 'is-emirleri', baslik: 'İş emirleri', bolum: 'muayene', ekran: IsEmirleri, sayac: IsEmirleriSayaci },
   { anahtar: 'olcum-analizi', baslik: 'Ölçüm analizi', bolum: 'muayene', ekran: OlcumAnalizi, sayac: OlcumAnaliziSayaci },
   { anahtar: 'uygunsuzluklar', baslik: 'Uygunsuzluklar (NCR)', bolum: 'uyg', ekran: Uygunsuzluklar, sayac: UygunsuzluklarSayaci },
+  { anahtar: 'vir', baslik: 'VIR (müşteri onayı)', bolum: 'uyg', ekran: VirListesi, sayac: VirSayaci },
   { anahtar: 'dof', baslik: 'DÖF / 8D', bolum: 'uyg', ekran: Dof, sayac: DofSayaci },
   { anahtar: 'cihazlar', baslik: 'Ölçüm cihazları', bolum: 'kaynak', ekran: Cihazlar, sayac: CihazlarSayaci },
   { anahtar: 'tedarikciler', baslik: 'Tedarikçiler', bolum: 'kaynak', ekran: Tedarikciler, sayac: TedarikcilerSayaci },

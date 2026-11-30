@@ -27,6 +27,18 @@ export interface Karakteristik {
   olcumler?: (string | number | null)[]; cihaz?: string; sonuc?: string; [alan: string]: unknown;
 }
 
+// 4024: müşteriden taviz (olduğu gibi kullan) ya da tamir onayı talebi. NCR'nin ürün bilgisi kopyalanarak başlar; ölçüm satırları
+// seri no başınadır, kök neden bağlı DÖF'ten okunur. Müşteri alanları onay işlemiyle yazılır.
+export interface VirOlcumu { seri?: string; olcum?: string | number }
+export interface Vir extends KmKayit {
+  no?: string; tarih?: string; durum?: string; ncrRef?: string; po?: string; proje?: string; parcaNo?: string; parcaAdi?: string; rev?: string;
+  hazirlayan?: string; iletisim?: string; siparisAdet?: number | null; etkilenen?: number | null; lot?: string; seriler?: string; heat?: string;
+  karantina?: boolean; referans?: string; nominal?: string; birim?: string; alt?: string | number; ust?: string | number; olcumler?: VirOlcumu[]; tespit?: string;
+  talep?: string; tamirAdimlari?: string; gerekce?: string; dofRef?: string; anlikOnlem?: string; kokNeden?: string; kaliciOnlem?: string;
+  onlemTermini?: string; gonderim?: string; musteriKarari?: string; ozelSartlar?: string; musteriYetkili?: string; musteriUnvan?: string;
+  musteriOnayTarihi?: string;
+}
+
 export interface Muayene extends KmKayit {
   no?: string; tur?: string; tarih?: string; muayeneci?: string; parcaNo?: string; parcaAdi?: string; rev?: string; lot?: string;
   emir?: string; miktar?: number | null; numune?: number | null; tedarikci?: string; sonuc?: string; adimli?: boolean;
@@ -119,12 +131,12 @@ export interface KmAyarlari {
 
 export interface KmKoleksiyonTipleri {
   ncr: Ncr; capa: Dof; insp: Muayene; dev: Cihaz; sup: Tedarikci; frm: FormKaydi; lot: Lot; tpl: Sablon; spc: OlcumSerisi;
-  cizim: Resim; parca: ParcaKarti; iz: IzKaydi; belge: BelgeKaydi; emir: Emir; bayrak: Bayrak;
+  cizim: Resim; parca: ParcaKarti; iz: IzKaydi; belge: BelgeKaydi; emir: Emir; bayrak: Bayrak; vir: Vir;
 }
 
 // Görünüm anahtarı eski ikinci menü yolunun son parçasıdır (paylasilan/sayfalar/kalite-merkezi.ts); Bugün köktür.
 export const KM_GORUNUMLERI = [
-  'bugun', 'parcalar', 'resimler', 'kutuphane', 'muayeneler', 'giris-kontrolu', 'lot-kabul', 'is-emirleri', 'olcum-analizi', 'uygunsuzluklar', 'dof',
+  'bugun', 'parcalar', 'resimler', 'kutuphane', 'muayeneler', 'giris-kontrolu', 'lot-kabul', 'is-emirleri', 'olcum-analizi', 'uygunsuzluklar', 'vir', 'dof',
   'cihazlar', 'tedarikciler', 'belgeler', 'formlar', 'kullanicilar', 'terimler', 'gostergeler', 'degisiklik-izi', 'arsiv', 'ayarlar',
 ] as const;
 export type KmGorunum = (typeof KM_GORUNUMLERI)[number];

@@ -18,6 +18,7 @@ import { YENI_KAYIT, type Ncr } from '../tipler.ts';
 import { useKmKomutu } from '../veri.ts';
 import { NcrBelgesi } from './NcrBelgesi.tsx';
 import { NcrFormu } from './NcrFormu.tsx';
+import { virOnDegerleri } from '../vir/vir-kurallari.ts';
 import { dofOnDegerleri, hataParetosu, KILIT_ILETISI, ncrSayisi, tespitYerleri } from './ncr-kurallari.ts';
 import './ncr.css';
 
@@ -94,6 +95,9 @@ export function Uygunsuzluklar({ veri, yetki, gecis, gecisTamam, git }: EkranOze
         <Dugme simge="printer" onClick={() => rapor(n)}>Rapor</Dugme>
         {yetki.yaz && !kilitliMi('ncr', n) && <Dugme simge="edit" onClick={() => ac(n)}>Düzenle</Dugme>}
         {yetki.yaz && !veri.capa.some((c) => c.ncrRef === n._id) && <Dugme simge="wrench" onClick={() => git('dof', { ac: YENI_KAYIT, on: dofOnDegerleri(n) })}>DÖF aç</Dugme>}
+        {yetki.yaz && !kilitliMi('ncr', n) && !veri.vir.some((v) => v.ncrRef === n._id) && (
+          <Dugme simge="mail" onClick={() => git('vir', { ac: YENI_KAYIT, on: virOnDegerleri(n, veri.capa, veri.kisi) })}>VIR hazırla</Dugme>
+        )}
         {yetki.silebilir('ncr') && <Dugme tur="tehlike" simge="trash" onClick={() => silinecekYaz(n)}>Sil</Dugme>}
       </span>
     ) },

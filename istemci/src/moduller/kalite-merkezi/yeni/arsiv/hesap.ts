@@ -10,6 +10,7 @@ type Kayit = KmKayit & { durum?: string; sonuc?: string; tip?: string; karar?: s
 export const ARSIV_KOLLARI: readonly { kol: KmKoleksiyonu; ad: string; uygun: (r: Kayit) => boolean }[] = [
   { kol: 'ncr', ad: 'NCR', uygun: (r) => r.durum === KAPALI },
   { kol: 'capa', ad: 'DÖF', uygun: (r) => r.durum === KAPALI },
+  { kol: 'vir', ad: 'VIR', uygun: (r) => r.durum === KAPALI },
   { kol: 'insp', ad: 'Muayene', uygun: (r) => ['Kabul', 'Ret', 'Beklemede'].includes(r.sonuc ?? '') },
   { kol: 'lot', ad: 'Lot kabul', uygun: (r) => r.tip !== 'reset' && !!r.karar },
   { kol: 'frm', ad: 'Form', uygun: (r) => r.durum === 'Onaylandı' },

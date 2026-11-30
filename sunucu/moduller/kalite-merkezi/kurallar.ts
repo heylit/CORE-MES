@@ -1,5 +1,7 @@
 import { createHash } from 'node:crypto';
-import { KALITE_MERKEZI_KOLEKSIYONLARI, KM_EMIR_KIMLIGI, KM_TEDARIKCI_DURUMLARI } from '#paylasilan/sozlesme/kalite-merkezi.ts';
+import {
+  KALITE_MERKEZI_KOLEKSIYONLARI, KM_EMIR_KIMLIGI, KM_TEDARIKCI_DURUMLARI, KM_VIR_DURUMLARI, KM_VIR_KAPALI, KM_VIR_KARARLARI, KM_VIR_TASLAK,
+} from '#paylasilan/sozlesme/kalite-merkezi.ts';
 import type { KaliteMerkeziKoleksiyonu, KmEmirKaynagi, KmEmirTipi, KmGkkKontrolu, KmOnayReddiAlani, KmTedarikciDurumu } from '#paylasilan/sozlesme/kalite-merkezi.ts';
 import type { DosyaTuru } from '#paylasilan/sozlesme/dosya.ts';
 import type { LotKarari } from '#paylasilan/sozlesme/musteri-tedarikci.ts';
@@ -77,6 +79,10 @@ export const ILETILER = {
   dofTermini: 'DÖF termini açılış gününden önce olamaz.',
   ncrMrbKarari: 'MRB kararı verilmeden NCR kapatılamaz.',
   ncrOnayReferansi: 'Müşteri onaylı kararda onay referansı gerekli.',
+  virTalebi: 'Müşteriye göndermek için talep edilen karar ve teknik gerekçe gerekli; tamirde tamir adımları da.',
+  virKarari: 'Müşteri kararı işlenmeden VIR "Karar geldi" ya da "Kapalı" olamaz.',
+  virMusteriBilgisi: 'Müşteri kararında müşteri yetkilisi ve onay tarihi gerekli.',
+  virGonderildi: 'Müşteriye gönderilmiş VIR\'in içeriği değişmez; değiştirmek için önce Taslak\'a alın.',
 } as const;
 
 // Uygulamanın rolleri ve ayarları bu kayıtlardadır; giriş TMI oturumu olduğu için onları yalnız yönetici değiştirir.
@@ -130,6 +136,10 @@ const FORM_SERBEST: readonly Deger[] = [undefined, 'Taslak', 'Onay bekliyor'];
 // MRB kararı da karardır (195 a, B18): kararsız hâl ("Karar bekliyor" ya da boş) kaydı dolduranındır, karar onay ucundan girer.
 // Değer serbest metin kalır: eski kayıtlar kısa adla ("Tamir") durur ve KM-K90 kararı baş eşleşmeyle okur.
 const MRB_KARARSIZ: readonly Deger[] = [undefined, null, '', 'Karar bekliyor'];
+// 4024 a (M2): VIR taslağı yazma işlemiyle yürür; müşteriye gönderme ve müşteri dönüşünü işleme onay işlemidir (yeni işlem yok).
+const VIR_TASLAK: readonly Deger[] = [undefined, null, '', KM_VIR_TASLAK];
+const BOS: readonly Deger[] = [undefined, null, ''];
+const ikisiBos = (o: Deger, y: Deger): boolean => BOS.includes(o) && BOS.includes(y);
 // Genel yazmanın onay alanı reddi bu alan adıyla döner: köprü aynı kaydı onay ucuna gönderir.
 export const ONAY_ALANI_HATASI: KmOnayReddiAlani = 'onay';
 export const FORM_ONAYLANDI = 'Onaylandı';
@@ -150,6 +160,14 @@ export const ONAY_ALANLARI: Readonly<Partial<Record<KaliteMerkeziKoleksiyonu, Re
     mrb: { degerler: null, serbest: (o, y) => MRB_KARARSIZ.includes(o) && MRB_KARARSIZ.includes(y) },
   },
   capa: { durum: { degerler: ['Açık', 'Kapalı'], serbest: kapanmamis('Kapalı') } },
+  vir: {
+    durum: { degerler: KM_VIR_DURUMLARI, serbest: (o, y) => VIR_TASLAK.includes(o) && VIR_TASLAK.includes(y) },
+    musteriKarari: { degerler: KM_VIR_KARARLARI, serbest: ikisiBos },
+    ozelSartlar: { degerler: null, serbest: ikisiBos },
+    musteriYetkili: { degerler: null, serbest: ikisiBos },
+    musteriUnvan: { degerler: null, serbest: ikisiBos },
+    musteriOnayTarihi: { degerler: null, serbest: ikisiBos },
+  },
   sup: { onay: { degerler: KM_TEDARIKCI_DURUMLARI } },
 };
 
@@ -226,10 +244,12 @@ export function onayliFormReddi(koleksiyon: string, onceki: Record<string, unkno
 // kuralı). Lot kararı formun hesabıdır; "yeniden başlat" (`tip: reset`) kaydı muayene değildir, kilitlenmez.
 const SONUCLU_MUAYENE: readonly string[] = ['Kabul', 'Ret'];
 export const DOF_KOLEKSIYONU: KaliteMerkeziKoleksiyonu = 'capa';
+export const VIR_KOLEKSIYONU: KaliteMerkeziKoleksiyonu = 'vir';
 export const LOT_KOLEKSIYONU: KaliteMerkeziKoleksiyonu = 'lot';
 export function kapanmisKayitMi(koleksiyon: string, govde: Record<string, unknown> | null): boolean {
   const alan = (a: string): string => (typeof govde?.[a] === 'string' ? (govde[a] as string).trim() : '');
   if (koleksiyon === UYGUNSUZLUK_KOLEKSIYONU || koleksiyon === DOF_KOLEKSIYONU) return alan('durum') === UYGUNSUZLUK_KAPALI;
+  if (koleksiyon === VIR_KOLEKSIYONU) return alan('durum') === KM_VIR_KAPALI;
   if (koleksiyon === 'insp') return SONUCLU_MUAYENE.includes(alan('sonuc'));
   if (koleksiyon === LOT_KOLEKSIYONU) return alan('karar') !== '' && alan('tip') !== 'reset';
   return false;
@@ -1492,21 +1512,46 @@ function ncrReddi(onceki: G | null, g: G): IcerikReddi | null {
   return null;
 }
 
+// 4024: gönderilen VIR müşteri mühendisliğinin karar verebileceği kadar doludur; karar ancak kim ve ne zaman onayladığıyla işlenir.
+// Boş alan (yok, null, boş metin, boş liste) içerik sayılmaz: form kaydı boş alanı farklı biçimde yazabilir.
+// Gönderilmiş belge müşteridekiyle aynı kalır: içerik yalnız Taslak'a dönüşle (onay işlemi) değişir; müşteri dönüşü ve durum yazılır.
+const VIR_ICERIK_DISI = new Set(['durum', 'gonderim', 'musteriKarari', 'ozelSartlar', 'musteriYetkili', 'musteriUnvan', 'musteriOnayTarihi', ARSIV_ALANI, 'guncelleme']);
+export function virIcerikDegisti(onceki: G, g: G): boolean {
+  const icerik = (x: G): string => JSON.stringify(sirali(Object.fromEntries(Object.entries(x).filter(([k, d]) => !VIR_ICERIK_DISI.has(k) && doluMu(d) && !(Array.isArray(d) && d.length === 0)))));
+  return icerik(onceki) !== icerik(g);
+}
+function virReddi(onceki: G | null, g: G): IcerikReddi | null {
+  const durum = metin(g.durum);
+  const oncekiDurum = metin(onceki?.durum);
+  if (onceki && oncekiDurum !== '' && oncekiDurum !== KM_VIR_TASLAK && durum !== KM_VIR_TASLAK && virIcerikDegisti(onceki, g)) {
+    return { ileti: 'virGonderildi', alan: 'durum' };
+  }
+  if (durum !== '' && durum !== KM_VIR_TASLAK) {
+    if (!doluMu(g.talep) || !doluMu(g.gerekce)) return { ileti: 'virTalebi', alan: doluMu(g.talep) ? 'gerekce' : 'talep' };
+    if (g.talep === 'Tamir' && !doluMu(g.tamirAdimlari)) return { ileti: 'virTalebi', alan: 'tamirAdimlari' };
+  }
+  if ((durum === 'Karar geldi' || durum === KM_VIR_KAPALI) && !doluMu(g.musteriKarari)) return { ileti: 'virKarari', alan: 'musteriKarari' };
+  if (doluMu(g.musteriKarari) && !doluMu(g.musteriYetkili)) return { ileti: 'virMusteriBilgisi', alan: 'musteriYetkili' };
+  if (doluMu(g.musteriKarari) && !doluMu(g.musteriOnayTarihi)) return { ileti: 'virMusteriBilgisi', alan: 'musteriOnayTarihi' };
+  return null;
+}
+
 // Durumsuz içerik kuralları; veritabanına bakanlar (sıkılık, çift numara, parça, muayeneci) servistedir. Yalnız arşiv bayrağı değişen
 // yazma içeriğe dokunmaz, denetlenmez. Kayıt tarihi yalnız değiştiğinde bugünle karşılaştırılır (eski kayıt düzenlenebilsin).
 export function icerikReddi(koleksiyon: string, onceki: G | null, g: G, bugun: string): IcerikReddi | null {
   if (yalnizArsivDegisiyor(onceki, g)) return null;
-  if ((koleksiyon === MUAYENE_KOLEKSIYONU || koleksiyon === LOT_KOLEKSIYONU || koleksiyon === UYGUNSUZLUK_KOLEKSIYONU)
+  if ((koleksiyon === MUAYENE_KOLEKSIYONU || koleksiyon === LOT_KOLEKSIYONU || koleksiyon === UYGUNSUZLUK_KOLEKSIYONU || koleksiyon === VIR_KOLEKSIYONU)
     && degisti(onceki, g, 'tarih') && doluMu(g.tarih) && metin(g.tarih).slice(0, 10) > bugun) return { ileti: 'ileriTarih', alan: 'tarih' };
   if (koleksiyon === LOT_KOLEKSIYONU) return lotReddi(g);
   if (koleksiyon === MUAYENE_KOLEKSIYONU) return muayeneReddi(g);
   if (koleksiyon === DOF_KOLEKSIYONU) return dofReddi(onceki, g);
   if (koleksiyon === UYGUNSUZLUK_KOLEKSIYONU) return ncrReddi(onceki, g);
+  if (koleksiyon === VIR_KOLEKSIYONU) return virReddi(onceki, g);
   return null;
 }
 
 // Numarası tek olması gereken kayıtlar; numara yeni ya da değiştiyse aynı koleksiyonda başka kimlikte aranır.
-export const NUMARALI_KOLEKSIYONLAR: readonly string[] = [MUAYENE_KOLEKSIYONU, LOT_KOLEKSIYONU, UYGUNSUZLUK_KOLEKSIYONU, DOF_KOLEKSIYONU];
+export const NUMARALI_KOLEKSIYONLAR: readonly string[] = [MUAYENE_KOLEKSIYONU, LOT_KOLEKSIYONU, UYGUNSUZLUK_KOLEKSIYONU, DOF_KOLEKSIYONU, VIR_KOLEKSIYONU];
 export const numaraDenetlenirMi = (koleksiyon: string, onceki: G | null, g: G): boolean =>
   NUMARALI_KOLEKSIYONLAR.includes(koleksiyon) && g.tip !== 'reset' && doluMu(g.no) && degisti(onceki, g, 'no') && !yalnizArsivDegisiyor(onceki, g);
 // Muayene ve lot kabulünde parça Malzemeler'de, muayeneci oturumdaki kişidir (yönetici başkası adına yazabilir); yalnız alan yeni
