@@ -86,3 +86,28 @@ describe('yetki matrisi: rol göçleri, beklenen matris ve belge aynıdır (ger�
     assert.deepEqual(sirali(kodlar(bolum).filter((k) => !verilenler.has(k))), sirali(YALNIZ_YONETICIDE));
   });
 });
+
+// Rol satırı belgede yanlış modülün bölümüne yazılırsa birleşim yine tutar; bu yüzden bölüm başına ayrıca ölçülür. Veritabanı istemez.
+test('belgede her modül bölümü o modülün parçasıdır: bölümdeki rol satırları parçadaki sayfa ve işlemlerle birebir', async () => {
+  const belge = await readFile(new URL('../kurulum/yetki-matrisi.md', import.meta.url), 'utf8');
+  const kodlar = (metin: string): string[] => [...metin.matchAll(/`([^`]+)`/g)].map((m) => m[1] ?? '');
+  const bolumler = new Map<string, Map<string, string[]>>();
+  for (const parca of belge.split(/^### /m).slice(1)) {
+    const modul = /^[^\n]*\(`([a-z][a-z0-9-]*)`\)\s*$/m.exec(parca.split('\n')[0] ?? '')?.[1];
+    assert.ok(modul !== undefined, `modül adı okunamayan bölüm: ${parca.split('\n')[0] ?? ''}`);
+    assert.equal(bolumler.has(modul), false, `${modul} iki bölümde`);
+    const satirlar = new Map<string, string[]>();
+    for (const s of parca.split(/\r?\n/).filter((x) => /^\| `[a-z_]+` \|/.test(x))) {
+      const h = s.split('|').map((x) => x.trim());
+      const rol = kodlar(h[1] ?? '')[0] ?? '';
+      assert.equal(satirlar.has(rol), false, `${modul}: ${rol} iki satırda`);
+      satirlar.set(rol, [...kodlar(h[3] ?? ''), ...kodlar(h[4] ?? '')].sort());
+    }
+    bolumler.set(modul, satirlar);
+  }
+  const beklenen = new Map(Object.entries(ROL_PARCALARI)
+    .map(([modul, parca]) => [modul, new Map(Object.entries(parca).filter(([, i]) => (i ?? []).length > 0).map(([rol, i]) => [rol, [...(i ?? [])].sort()]))] as const)
+    .filter(([, satirlar]) => satirlar.size > 0));
+  assert.deepEqual([...bolumler.keys()].sort(), [...beklenen.keys()].sort());
+  for (const [modul, satirlar] of beklenen) assert.deepEqual(bolumler.get(modul), satirlar, modul);
+});
