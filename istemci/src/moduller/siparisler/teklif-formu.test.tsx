@@ -13,6 +13,8 @@ import { TeklifFormuPenceresi } from './TeklifFormuPenceresi.tsx';
 import { anahtarlar } from './anahtarlar.ts';
 import { alanlariDoldur, formSayisi, formTarihi, hitap, kdvOraniOku } from './teklif-formu.ts';
 
+vi.mock('../../ortak/pdf/yazi-tipi.ts', () => ({ yaziTipleriniYukle: () => Promise.resolve('yerlesik') }));
+
 const KURUM = { unvan: 'Deneme Kurum A.Ş.', adres: 'Deneme adres', telefon: '0000', eposta: 'deneme@ornek.invalid', vergi: 'Deneme VD 1' };
 const ICERIK = {
   baslik: 'TEKLİF FORMU', giris: 'Sayın {YETKILI},\n{TEKLIF_NO} teklifimiz {GECERLILIK} tarihine kadar geçerlidir.',
@@ -249,6 +251,49 @@ describe('Teklif formu penceresi', () => {
     expect(istekler.filter((i) => i.yontem === 'POST')).toEqual([]);
     // Teklifi yazamayan metni düzenleyemez.
     expect(within(pencere).queryByLabelText(/^Form başlığı/)).toBeNull();
+  });
+
+  it('4026 basınca PDF teklifin RFQ klasörüne, RFQ\'suz teklifte müşteri klasörüne kişinin hakkıyla eklenir', async () => {
+    vi.stubGlobal('print', vi.fn());
+    const DOSYACI: Kullanici = { ...YONETICI, islemler: [...YONETICI.islemler, 'sayfa.ortak-dosyalar'] };
+    const kur = () => sunucuKur(DOSYACI, (_yontem, yol) => {
+      if (yol === '/ortak-dosyalar/kayit/firma/7') return json(200, { klasorId: 8 });
+      if (yol === '/ortak-dosyalar/kayit/rfq/41') return json(200, { klasorId: 9 });
+      if (yol === '/dosyalar/eksikler') return json(200, { eksikler: [] });
+      if (/^\/ortak-dosyalar\/klasorler\/\d+\/yukle$/.test(yol)) return json(200, {});
+      return undefined;
+    });
+    const bas = async (teklif: TeklifAyrintiCevabi) => {
+      sar(<TeklifFormuPenceresi acik kapat={() => undefined} teklif={teklif} surum={SURUM} />);
+      const pencere = await screen.findByRole('dialog', { name: /Teklif formu/ });
+      await waitFor(() => expect((within(pencere).getByRole('button', { name: 'Yazdır / PDF' }) as HTMLButtonElement).disabled).toBe(false));
+      fireEvent.click(within(pencere).getByRole('button', { name: 'Yazdır / PDF' }));
+    };
+    const istekler = kur();
+    await bas(TEKLIF);
+    await waitFor(() => expect(istekler.some((i) => i.yol === '/ortak-dosyalar/klasorler/8/yukle')).toBe(true), { timeout: 5000 });
+    const yukleme = istekler.find((i) => i.yol === '/ortak-dosyalar/klasorler/8/yukle');
+    expect(yukleme?.govde).toMatchObject({ ad: 'Teklif TK-2026-0021 S1.pdf' });
+    expect((yukleme?.govde as { ozet: string }).ozet).toMatch(/^[0-9a-f]{64}$/);
+    expect(await screen.findByText("Teklif formunun PDF'i müşteri klasörüne eklendi.")).toBeTruthy();
+    cleanup();
+    const istekler2 = kur();
+    await bas({ ...TEKLIF, rfqId: 41, rfqNo: 'RFQ-2026-001' });
+    await waitFor(() => expect(istekler2.some((i) => i.yol === '/ortak-dosyalar/klasorler/9/yukle')).toBe(true), { timeout: 5000 });
+    expect(istekler2.some((i) => i.yol.startsWith('/ortak-dosyalar/kayit/firma'))).toBe(false);
+  });
+
+  it('4026 Ortak Dosyalar hakkı olmayanda basım olur, yükleme denenmez', async () => {
+    const yazdir = vi.fn();
+    vi.stubGlobal('print', yazdir);
+    const istekler = sunucuKur(YONETICI);
+    sar(<TeklifFormuPenceresi acik kapat={() => undefined} teklif={TEKLIF} surum={SURUM} />);
+    const pencere = await screen.findByRole('dialog', { name: /Teklif formu/ });
+    await waitFor(() => expect((within(pencere).getByRole('button', { name: 'Yazdır / PDF' }) as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.click(within(pencere).getByRole('button', { name: 'Yazdır / PDF' }));
+    expect(yazdir).toHaveBeenCalledOnce();
+    expect(await screen.findByText("Hakkınız olmadığı için PDF Ortak Dosyalar'a eklenmedi.")).toBeTruthy();
+    expect(istekler.some((i) => i.yol.startsWith('/ortak-dosyalar') || i.yol.startsWith('/dosyalar'))).toBe(false);
   });
 
   it('3328 teklifi yazan metni düzenler: kâğıt hemen yansır, kaydetmeden basılır; "Bu teklif için kaydet" metni sürümle yazar', async () => {

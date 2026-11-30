@@ -7,11 +7,14 @@ import type {
 import { DurumKutusu, Dugme, Girdi, Kart, OnayPenceresi, Pencere, Rozet, Secim, Sekmeler, useBildirim } from '../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { useKurumLogosu } from '../../ortak/veri/kurum-logosu.ts';
+import { useYetki } from '../../ortak/veri/yetki.ts';
 import { AlanPaneli } from './AlanPaneli.tsx';
 import { anahtarlar } from './anahtarlar.ts';
+import { formPdfIletisi, kayitKlasorunePdfYukle } from './form-pdf-kaydet.ts';
 import { FormMetniAlanlari, SartAlanlari } from './FormMetniAlanlari.tsx';
 import { TeklifFormuKagidi, type FormVerisi } from './TeklifFormuKagidi.tsx';
 import { FORM_SOZLERI, alanBasilir, alanEtiketi, kdvOraniOku, useKagitOlcegi } from './teklif-formu.ts';
+import { teklifDosyaAdi, teklifPdf } from './teklif-pdf.ts';
 import { eskiyseYenile, useKorumaliGonderim, useYazabilir, yazmaIletisi } from './yazma.ts';
 import './teklif-formu.css';
 
@@ -29,6 +32,8 @@ const SEKMELER = [{ anahtar: 'duzen', baslik: 'Düzenle', simge: 'edit' }, { ana
 // 3328: teklifi yazan, formun metnini (başlık, giriş, şartlar, imzalar, alt bilgi) yanındaki canlı kâğıtla bu teklif için değiştirir;
 // "Bu teklif için kaydet" metni teklife yazar, "Şablona dön" kaydı kaldırır. Kaydetmeden de basılır: basım ekrandaki metinle olur.
 // "Yazdır / PDF" tarayıcının basım penceresini açar; PDF orada "PDF olarak kaydet" ile alınır (yeni paket yok, Türkçe harf sorunsuz).
+// 4026: basımla birlikte aynı içerik ortak belge parçasıyla PDF olur ve teklifin RFQ klasörüne (RFQ'suz teklifte müşteri klasörüne) kişinin
+// kendi Ortak Dosyalar hakkıyla eklenir; hakkı yoksa basım yine olur.
 export function TeklifFormuPenceresi({ acik, kapat, teklif, surum }: Ozellikler) {
   const ayar = useQuery({ queryKey: anahtarlar.teklifFormuAyari, queryFn: () => api.get<TeklifFormuCevabi>('/siparisler/teklif-formu'), enabled: acik });
   const logo = useKurumLogosu(acik);
@@ -121,9 +126,24 @@ export function TeklifFormuPenceresi({ acik, kapat, teklif, surum }: Ozellikler)
     window.addEventListener('afterprint', bitti);
     return () => { window.removeEventListener('afterprint', bitti); bitti(); };
   }, []);
+  const ortakDosyalarVar = useYetki().var('sayfa.ortak-dosyalar');
+  const pdfKaydet = () => {
+    if (ayar.data === undefined || metin === null || formVerisi === null) return;
+    const girdi = { dil: metin.dil, icerik: metin.icerik, kurum: ayar.data.kurum, veri: formVerisi };
+    const [tur, id, klasor] = teklif.rfqId === null ? ['firma', teklif.firmaId, 'müşteri'] as const : ['rfq', teklif.rfqId, 'RFQ'] as const;
+    kayitKlasorunePdfYukle(tur, id, teklifDosyaAdi(formVerisi), () => teklifPdf(girdi), ortakDosyalarVar).then(
+      (s) => {
+        if (s === 'kaydedildi' && teklif.rfqId !== null) void istemci.invalidateQueries({ queryKey: anahtarlar.rfqBelgeleri(teklif.rfqId) });
+        const { ton, metin: ileti } = formPdfIletisi('Teklif formunun', klasor, s);
+        bildir(ton, ileti);
+      },
+      (h: unknown) => { bildir('hata', `Teklif formunun PDF'i Ortak Dosyalar'a eklenemedi: ${hataIletisi(h, 'bilinmeyen hata')}`); },
+    );
+  };
   const yazdir = () => {
     document.title = `${teklif.no}-S${String(surum.surumNo)}`;
     window.print();
+    pdfKaydet();
   };
 
   const hazir = metin !== null && formVerisi !== null && ayar.data !== undefined;
@@ -212,7 +232,7 @@ export function TeklifFormuPenceresi({ acik, kapat, teklif, surum }: Ozellikler)
                 <TeklifFormuKagidi ref={kagit} {...kagitOzellikleri} />
               </div>
               {gizliAna.length > 0 && <p className="tc-tf-sessiz-not" role="status">{`Gizli: ${gizliAna.join(', ')}. Form müşteriye bu hâliyle gider.`}</p>}
-              <p className="tc-tf-ipucu">PDF için basım penceresinde hedef olarak “PDF olarak kaydet” seçilir.</p>
+              <p className="tc-tf-ipucu">{`PDF için basım penceresinde hedef olarak “PDF olarak kaydet” seçilir.${ortakDosyalarVar ? ' Basınca formun PDF’i Ortak Dosyalar’a da eklenir.' : ''}`}</p>
             </div>
           </div>
         )}
