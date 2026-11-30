@@ -5,7 +5,7 @@ import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
 import { testVeritabaniKur } from '#cekirdek/test-vt.ts';
 import type { TestVeritabani } from '#cekirdek/test-vt.ts';
 import { uygulamaKur } from '#cekirdek/uygulama.ts';
-import type { RfqAyrintisi, RfqBelgeleriCevabi, TeklifBelgeleriCevabi } from '#paylasilan/sozlesme/siparisler-rfq.ts';
+import type { RfqAyrintisi, RfqBelgeleriCevabi, RfqToplantilariCevabi, TeklifBelgeleriCevabi } from '#paylasilan/sozlesme/siparisler-rfq.ts';
 import type { Kullanici } from '#paylasilan/kullanici.ts';
 import type { TeklifAyrintisi } from '#paylasilan/sozlesme/siparisler.ts';
 import { kablola } from '../../kablolama.ts';
@@ -290,5 +290,27 @@ describe('siparisler satış RFQ belgeleri ve teklif sürümünün dayandığı 
     const kunye = await o().vt.tx((db) => rfqKalemKunyeleri(db, [kalemId, kalemId, 999_999]));
     assert.deepEqual([...kunye.entries()], [[kalemId, { rfqId: r.id, rfqNo: r.no, sira: 1, tanim: 'Deneme parça A', malzemeNo: null }]]);
     assert.equal((await o().vt.tx((db) => rfqKalemKunyeleri(db, []))).size, 0);
+  });
+
+  test('4001-7: RFQ\'nun toplantıları RFQ okuma kapısının arkasında, toplantı modülünden en yenisi önce; yok RFQ 404', async () => {
+    const r = await rfqAc('Deneme toplantılı RFQ');
+    const toplantilar = (cerez: string) => oku(cerez, `/siparisler/rfq/${r.id}/toplantilar`);
+    assert.deepEqual(await tamam<RfqToplantilariCevabi>(toplantilar(yonetici)), { toplantilar: [] });
+    const an = (gun: string) => `${gun}T10:00:00+03:00`;
+    const ac = (baslik: string, gun: string) => tamam<{ id: number }>(gonder(yonetici, '/toplantilar', {
+      baslik, tur: 'musteri', baslangic: an(gun), bitis: `${gun}T10:45:00+03:00`, yer: null, sablon: 'uretilebilirlik-gg',
+      konu: { tur: 'rfq', id: r.id }, katilimcilar: [], gundem: ['Riskler'], epostaGonder: false,
+    }));
+    const eski = await ac('Deneme GG eski', '2099-03-01');
+    const yeni = await ac('Deneme GG yeni', '2099-03-05');
+    const liste = await tamam<RfqToplantilariCevabi>(toplantilar(yonetici));
+    assert.deepEqual(liste.toplantilar.map((t) => [t.id, t.baslik, t.durum]), [[yeni.id, 'Deneme GG yeni', 'planlandi'], [eski.id, 'Deneme GG eski', 'planlandi']]);
+    // Değerlendirici (CAM) RFQ'yu okur; toplantıları toplantı modülünün kuralıyla görür (davetli olmadığı için boş).
+    const cam = await girisYap('cam');
+    assert.equal((await toplantilar(cam.cerez)).statusCode, 200);
+    // RFQ okuyamayan (operatör) listeye ulaşamaz.
+    const operator = await girisYap('operator');
+    assert.equal((await toplantilar(operator.cerez)).statusCode, 403);
+    assert.equal((await oku(yonetici, '/siparisler/rfq/999999/toplantilar')).statusCode, 404);
   });
 });

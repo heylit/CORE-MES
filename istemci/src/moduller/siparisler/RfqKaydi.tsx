@@ -15,11 +15,13 @@ import { KalemTanimi } from './KalemTanimi.tsx';
 import { secilenKartMetni, type SecilenKart } from './MalzemeSecici.tsx';
 import { MusteriArama } from './MusteriArama.tsx';
 import { RfqBelgeleriKarti } from './RfqBelgeleri.tsx';
+import { RfqToplantilariKarti, ToplantiAcBaglantisi } from './RfqToplantilari.tsx';
 import { RfqFormKarti } from './RfqFormlari.tsx';
-import { BekletPenceresi, DegerlendirmeKarti, GecisPenceresi, KararKarti } from './RfqDegerlendirme.tsx';
+import { BekletPenceresi, DegerlendirmeKarti, GecisPenceresi, KararKarti, type Duzenleme } from './RfqDegerlendirme.tsx';
 import { RFQ_ASAMALARI, RFQ_ASAMA_SEKMELERI, RFQ_DURUMU, rfqAcilisSekmesi, rfqAsamaSekmesiMi, rfqSeridi, type RfqAsamaSekmesi } from './rfq-gorunum.ts';
 import { SayfaBasligi } from './SayfaBasligi.tsx';
-import { eskiyseYenile, surumCakismasiMi, useKorumaliGonderim, useRfqDegerlendirir, useRfqKararVerir, useRfqYazar, useYazabilir, yazmaIletisi } from './yazma.ts';
+import { YerindeForm } from './YerindeForm.tsx';
+import { eskiyseYenile, surumCakismasiMi, useKorumaliGonderim, useRfqDegerlendirir, useRfqYazar, useYazabilir, yazmaIletisi } from './yazma.ts';
 import './siparisler.css';
 import './rfq.css';
 
@@ -108,7 +110,8 @@ function useRfq(id: number | null) {
 const idOku = (ham: string | undefined): number | null => (ham === undefined ? null : Number(ham));
 
 // 3829 dilim 2a: RFQ girişi (müşteri, konu, tarihler, kalemler). Belgeler RFQ klasöründedir (dilim 2b).
-function Form({ rfq }: { rfq: RfqAyrintisi | null }) {
+// Yeni RFQ kendi sayfasında açılır; kayıtlı RFQ'nun bilgileri ve kalemleri RFQ sekmesinde yerinde düzenlenir (4001-1 a, `kapat` verilir).
+function Form({ rfq, kapat }: { rfq: RfqAyrintisi | null; kapat?: () => void }) {
   const gezin = useNavigate();
   const istemci = useQueryClient();
   const { bildir } = useBildirim();
@@ -137,7 +140,8 @@ function Form({ rfq }: { rfq: RfqAyrintisi | null }) {
       istemci.setQueryData(anahtarlar.rfq(cevap.id), cevap);
       void istemci.invalidateQueries({ queryKey: anahtarlar.rfqListeleri });
       bildir('tamam', rfq === null ? `${cevap.no} açıldı.` : `${cevap.no} güncellendi.`);
-      void gezin(`/siparisler/rfq/${String(cevap.id)}`, { replace: true });
+      if (kapat === undefined) void gezin(`/siparisler/rfq/${String(cevap.id)}`, { replace: true });
+      else kapat();
     },
     hatada: (hata) => { if (rfq !== null) eskiyseYenile(istemci, anahtarlar.rfq(rfq.id), hata); },
   });
@@ -154,15 +158,8 @@ function Form({ rfq }: { rfq: RfqAyrintisi | null }) {
   };
   const geriYol = rfq === null ? '/siparisler/rfq' : `/siparisler/rfq/${String(rfq.id)}`;
 
-  return (
-    <section className="tc-sp">
-      <SayfaBasligi
-        baslik={rfq === null ? 'Yeni satış RFQ' : `RFQ düzenle: ${rfq.no}`}
-        alt="Müşterinin teklif isteği: müşteri, müşterinin RFQ numarası, konu, tarihler ve kalemler. Kendi RFQ numaramız kayıtta verilir."
-        geriYol={geriYol}
-        geriMetni={rfq === null ? 'RFQ listesine dön' : "RFQ'ya dön"}
-      />
-      <form ref={kok} className="tc-sp-form" onSubmit={form.gonder} noValidate aria-label="RFQ">
+  const kartlar = (
+    <>
         <Kart baslik="Müşteri ve konu">
           <div className="tc-sp-izgara">
             {rfq === null
@@ -230,6 +227,26 @@ function Form({ rfq }: { rfq: RfqAyrintisi | null }) {
             ))}
           </ol>
         </Kart>
+    </>
+  );
+  if (kapat !== undefined && rfq !== null) {
+    return (
+      <YerindeForm baslik="RFQ bilgileri" form={form} vazgec={kapat}>
+        {kartlar}
+        <GonderimHatasi form={form} etiket={kalemAdi} />
+      </YerindeForm>
+    );
+  }
+  return (
+    <section className="tc-sp">
+      <SayfaBasligi
+        baslik="Yeni satış RFQ"
+        alt="Müşterinin teklif isteği: müşteri, müşterinin RFQ numarası, konu, tarihler ve kalemler. Kendi RFQ numaramız kayıtta verilir."
+        geriYol={geriYol}
+        geriMetni="RFQ listesine dön"
+      />
+      <form ref={kok} className="tc-sp-form" onSubmit={form.gonder} noValidate aria-label="RFQ">
+        {kartlar}
         <GonderimHatasi form={form} etiket={kalemAdi} />
         <div className="tc-sp-kademe-cubuk tc-sp-rfq-cubuk">
           <div className="tc-sp-alt-cubuk">
@@ -313,13 +330,24 @@ function TeklifHazirlaPenceresi({ rfq, kapat }: { rfq: RfqAyrintisi; kapat: () =
 
 type Pencere = 'iptal' | 'gonder' | 'beklet' | 'devam' | 'teklif';
 
-function Ayrinti({ rfq }: { rfq: RfqAyrintisi }) {
+type DuzenlenenKart = 'bilgi' | 'rfq-formu' | 'on-teknik' | 'go-no-go';
+
+function Ayrinti({ rfq, bilgiDuzenle = false }: { rfq: RfqAyrintisi; bilgiDuzenle?: boolean }) {
   const gezin = useNavigate();
   const yazar = useRfqYazar();
   const degerlendirir = useRfqDegerlendirir();
-  const kararVerir = useRfqKararVerir();
   const teklifAcar = useYazabilir();
   const [pencere, pencereYaz] = useState<Pencere | null>(null);
+  // 4001-1 a: kartlar yerinde düzenlenir; aynı anda tek kart (öteki kartların düzenle düğmesi bu sürede pasiftir).
+  const [duzenlenen, duzenlenenYaz] = useState<DuzenlenenKart | null>(bilgiDuzenle && rfq.durum === 'taslak' ? 'bilgi' : null);
+  const duzenleme = (ad: DuzenlenenKart): Duzenleme => ({
+    acik: duzenlenen === ad,
+    ac: duzenlenen === null ? () => duzenlenenYaz(ad) : null,
+    kapat: () => {
+      duzenlenenYaz(null);
+      if (bilgiDuzenle) void gezin(`/siparisler/rfq/${String(rfq.id)}`, { replace: true });
+    },
+  });
   // Sekme adreste durur (?sekme=): bağlantı ve geri tuşu aynı sekmeyi açar; adreste yoksa RFQ'nun bulunduğu aşama.
   const [adres, adresYaz] = useSearchParams();
   const istenen = adres.get('sekme');
@@ -354,48 +382,54 @@ function Ayrinti({ rfq }: { rfq: RfqAyrintisi }) {
       <div className="tc-sp-islemler tc-sp-rfq-genel">
         {bekletilir && <Dugme simge="pause" onClick={() => pencereYaz('beklet')}>Beklet</Dugme>}
         {iptalEdilir && <Dugme simge="x" onClick={() => pencereYaz('iptal')}>İptal et</Dugme>}
+        <ToplantiAcBaglantisi rfq={rfq} />
         <KlasorBaglantisi tur="rfq" id={rfq.id} />
       </div>
       <Sekmeler etiket="RFQ aşamaları sekmeleri" sekmeler={RFQ_ASAMA_SEKMELERI} secili={sekme} sec={sekmeSec} kimlik="tc-sp-rfq" />
       <div className="tc-sp-yigin" role="tabpanel" id={panelKimligi('tc-sp-rfq', sekme)} aria-labelledby={sekmeKimligi('tc-sp-rfq', sekme)}>
         {sekme === 'rfq' && (
           <>
-            <Kart
-              baslik="RFQ bilgileri"
-              sag={(
-                <span className="tc-sp-islemler">
-                  {yazar && rfq.durum === 'taslak' && <Dugme simge="edit" onClick={() => { void gezin(`/siparisler/rfq/${String(rfq.id)}/duzenle`); }}>Düzenle</Dugme>}
-                  {yazar && rfq.durum === 'taslak' && <Dugme tur="birincil" simge="upload" onClick={() => pencereYaz('gonder')}>Değerlendirmeye gönder</Dugme>}
-                </span>
+            {duzenlenen === 'bilgi'
+              ? <Form key={rfq.surum} rfq={rfq} kapat={duzenleme('bilgi').kapat} />
+              : (
+                <>
+                  <Kart
+                    baslik="RFQ bilgileri"
+                    sag={(
+                      <span className="tc-sp-islemler">
+                        {yazar && rfq.durum === 'taslak' && <Dugme simge="edit" disabled={duzenlenen !== null} onClick={() => duzenlenenYaz('bilgi')}>Düzenle</Dugme>}
+                        {yazar && rfq.durum === 'taslak' && <Dugme tur="birincil" simge="upload" disabled={duzenlenen !== null} onClick={() => pencereYaz('gonder')}>Değerlendirmeye gönder</Dugme>}
+                      </span>
+                    )}
+                  >
+                    <dl className="tc-sp-rfq-bilgi">
+                      <div><dt>Müşteri</dt><dd>{rfq.firmaAd ?? `Firma ${rfq.firmaId}`}</dd></div>
+                      <div><dt>Müşteri RFQ no</dt><dd>{rfq.musteriRfqNo ?? '—'}</dd></div>
+                      <div><dt>İlgili kişi</dt><dd>{rfq.ilgiliKisi ?? '—'}</dd></div>
+                      <div><dt>İstenen teslim</dt><dd>{tarihMetni(rfq.istenenTarih)}</dd></div>
+                      <div><dt>Teklif son tarihi</dt><dd>{tarihMetni(rfq.sonTarih)}</dd></div>
+                      <div><dt>Para birimi</dt><dd>{rfq.paraBirimi}</dd></div>
+                    </dl>
+                    {rfq.aciklama !== null && <p className="tc-sp-rfq-aciklama">{rfq.aciklama}</p>}
+                  </Kart>
+                  <Kart baslik="Kalemler">
+                    <Tablo etiket="RFQ kalemleri" sutunlar={KALEM_SUTUNLARI} satirlar={rfq.kalemler} satirAnahtari={(k) => k.id} bosMesaj="Kalem yok." />
+                  </Kart>
+                </>
               )}
-            >
-              <dl className="tc-sp-rfq-bilgi">
-                <div><dt>Müşteri</dt><dd>{rfq.firmaAd ?? `Firma ${rfq.firmaId}`}</dd></div>
-                <div><dt>Müşteri RFQ no</dt><dd>{rfq.musteriRfqNo ?? '—'}</dd></div>
-                <div><dt>İlgili kişi</dt><dd>{rfq.ilgiliKisi ?? '—'}</dd></div>
-                <div><dt>İstenen teslim</dt><dd>{tarihMetni(rfq.istenenTarih)}</dd></div>
-                <div><dt>Teklif son tarihi</dt><dd>{tarihMetni(rfq.sonTarih)}</dd></div>
-                <div><dt>Para birimi</dt><dd>{rfq.paraBirimi}</dd></div>
-              </dl>
-              {rfq.aciklama !== null && <p className="tc-sp-rfq-aciklama">{rfq.aciklama}</p>}
-            </Kart>
-            <Kart baslik="Kalemler">
-              <Tablo etiket="RFQ kalemleri" sutunlar={KALEM_SUTUNLARI} satirlar={rfq.kalemler} satirAnahtari={(k) => k.id} bosMesaj="Kalem yok." />
-            </Kart>
-            <RfqFormKarti rfq={rfq} tur="rfq" yazilir={yazar && rfq.durum === 'taslak'} />
+            <RfqFormKarti rfq={rfq} tur="rfq" yazilir={yazar && rfq.durum === 'taslak'} duzenle={duzenleme('rfq-formu')} />
             <RfqBelgeleriKarti rfq={rfq} />
+            <RfqToplantilariKarti rfq={rfq} />
           </>
         )}
         {sekme === 'on-teknik' && (
           <>
-            <DegerlendirmeKarti rfq={rfq} />
-            {rfq.durum !== 'taslak' && <RfqFormKarti rfq={rfq} tur="on-teknik" yazilir={degerlendirir && rfq.durum === 'degerlendirmede'} />}
+            <DegerlendirmeKarti rfq={rfq} duzenle={duzenleme('on-teknik')} />
           </>
         )}
         {sekme === 'go-no-go' && (
           <>
-            <KararKarti rfq={rfq} />
-            {rfq.degerlendirme !== null && <RfqFormKarti rfq={rfq} tur="go-no-go" yazilir={kararVerir && rfq.durum === 'karar-bekliyor'} />}
+            <KararKarti rfq={rfq} duzenle={duzenleme('go-no-go')} />
           </>
         )}
         {sekme === 'teklif' && (
@@ -440,9 +474,7 @@ export function RfqKaydi({ duzenle = false }: { duzenle?: boolean }) {
   if (id === null) return <Form rfq={null} />;
   if (q.isError) return <DurumKutusu durum="hata" mesaj={hataIletisi(q.error, 'RFQ alınamadı')} yenile={() => { void q.refetch(); }} />;
   if (q.data === undefined) return <DurumKutusu durum="yukleniyor" mesaj="RFQ yükleniyor" />;
-  if (duzenle) {
-    if (q.data.durum !== 'taslak') return <DurumKutusu durum="bos" mesaj="RFQ yalnız taslakken düzenlenir." />;
-    return <Form key={q.data.surum} rfq={q.data} />;
-  }
-  return <Ayrinti rfq={q.data} />;
+  // Eski düzenle adresi RFQ sekmesinde bilgileri yerinde açar (4001-1 a).
+  if (duzenle && q.data.durum !== 'taslak') return <DurumKutusu durum="bos" mesaj="RFQ yalnız taslakken düzenlenir." />;
+  return <Ayrinti rfq={q.data} bilgiDuzenle={duzenle} />;
 }

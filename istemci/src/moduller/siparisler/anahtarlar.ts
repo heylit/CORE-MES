@@ -17,6 +17,7 @@ export const anahtarlar = {
   rfqListe: (sorgu: object) => ['siparisler', 'rfq', 'liste', sorgu] as const,
   rfq: (id: number) => ['siparisler', 'rfq', 'ayrinti', id] as const,
   rfqBelgeleri: (id: number) => ['siparisler', 'rfq', 'belgeler', id] as const,
+  rfqToplantilari: (id: number) => ['siparisler', 'rfq', 'toplantilar', id] as const,
   // 3902: RFQ form şablonları; Sistem Ayarları > Formlar yazınca yerine konur.
   rfqFormSablonlari: ['siparisler', 'rfq', 'form-sablonlari'] as const,
   teklifBelgeleri: (id: number) => ['siparisler', 'teklif', 'belgeler', id] as const,

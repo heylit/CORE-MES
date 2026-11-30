@@ -10,8 +10,8 @@ import {
   topluSiparisDenetleCevabi, topluSiparisDenetleGovdesi, topluSiparisYukleCevabi, topluSiparisYukleGovdesi,
 } from '#paylasilan/sozlesme/siparisler.ts';
 import {
-  rfqAyrintiSemasi, rfqBekletGovdesi, rfqBelgeEtiketGovdesi, rfqBelgeleriCevabi, teklifBelgeleriCevabi, rfqDegerlendirmeGovdesi, rfqEkleGovdesi, rfqGuncelleGovdesi, rfqIptalGovdesi, rfqKararGovdesi, rfqListesiCevabi,
-  rfqListesiSorgusu, rfqSurumGovdesi, rfqYenidenDegerlendirGovdesi,
+  rfqAyrintiSemasi, rfqBekletGovdesi, rfqBelgeEtiketGovdesi, rfqBelgeleriCevabi, teklifBelgeleriCevabi, rfqDegerlendirmeGovdesi, rfqEkleGovdesi, rfqOnTeknikYazGovdesi, rfqGuncelleGovdesi, rfqIptalGovdesi, rfqKararGovdesi, rfqListesiCevabi,
+  rfqListesiSorgusu, rfqSurumGovdesi, rfqToplantilariCevabi, rfqYenidenDegerlendirGovdesi,
 } from '#paylasilan/sozlesme/siparisler-rfq.ts';
 import type { AdetDenemesiCevabi, AtolyeTaslagi, PlanTaslagi, SiparisAyrintisi, TeklifAyrintisi } from '#paylasilan/sozlesme/siparisler.ts';
 import { FIYAT_YETKISI_YOK, denemeSuzgeci, siparisAyrintisiFiyatsiz, siparisFiyatsiz, teklifFiyatsiz } from './kurallar.ts';
@@ -23,8 +23,9 @@ import * as teklif from './teklif-servis.ts';
 import * as rfq from './rfq-servis.ts';
 import * as belgeler from './rfq-belgeleri.ts';
 import * as formlar from './rfq-formlari.ts';
+import * as toplantilar from './rfq-toplantilari.ts';
 import { formSablonKaydetGovdesi, formSablonlariCevabi, formYazGovdesi, rfqFormTuruSemasi, type FormYazVerisi, type RfqFormTuru } from '#paylasilan/sozlesme/siparisler-rfq-formu.ts';
-import type { RfqAyrintisi } from '#paylasilan/sozlesme/siparisler-rfq.ts';
+import type { RfqAyrintisi, RfqOnTeknikYazVerisi } from '#paylasilan/sozlesme/siparisler-rfq.ts';
 import type { Db } from '#cekirdek/db.ts';
 import { z } from 'zod';
 
@@ -35,6 +36,11 @@ const RFQ_OKUMA = { biri: ['siparisler.oku', 'siparisler.rfq-degerlendir'] } as 
 const formYazVeOku = async (db: Db, k: Kullanici, id: number, tur: RfqFormTuru, g: FormYazVerisi): Promise<RfqAyrintisi> => {
   await formlar.rfqFormYaz(db, k, id, tur, g);
   return rfq.rfqAyrintisi(db, id);
+};
+// 4001-2 a: ön teknik kartı değerlendirmeyi ve ön teknik formunu tek kayıtta yazar; uç tek işlemdir, form reddedilirse değerlendirme de geri alınır.
+const onTeknikYazVeOku = async (db: Db, k: Kullanici, id: number, g: RfqOnTeknikYazVerisi): Promise<RfqAyrintisi> => {
+  const d = await rfq.rfqDegerlendirmeYaz(db, k, id, { ...g.degerlendirme, surum: g.surum });
+  return formYazVeOku(db, k, id, 'on-teknik', { cevaplar: g.cevaplar, surum: d.surum });
 };
 const fiyatGorur = (k: Kullanici): boolean => islemVarMi(k, FIYAT_ISLEMI);
 const siparisCevabi = (k: Kullanici) => async (s: Promise<SiparisAyrintisi>) => (fiyatGorur(k) ? s : siparisAyrintisiFiyatsiz(await s));
@@ -304,6 +310,15 @@ export const uclar = [
   }),
   uc({
     yontem: 'POST',
+    yol: '/siparisler/rfq/:id/on-teknik-yaz',
+    yetki: 'siparisler.rfq-degerlendir',
+    parametre: idParametresi,
+    govde: rfqOnTeknikYazGovdesi,
+    cevap: rfqAyrintiSemasi,
+    isle: ({ db, kullanici, parametre, govde }) => onTeknikYazVeOku(db, kullanici, parametre.id, govde),
+  }),
+  uc({
+    yontem: 'POST',
     yol: '/siparisler/rfq/:id/degerlendirmeyi-bitir',
     yetki: 'siparisler.rfq-degerlendir',
     parametre: idParametresi,
@@ -368,6 +383,14 @@ export const uclar = [
     parametre: idParametresi,
     cevap: rfqBelgeleriCevabi,
     isle: ({ db, kullanici, parametre }) => belgeler.rfqBelgeleri(db, kullanici, parametre.id),
+  }),
+  uc({
+    yontem: 'GET',
+    yol: '/siparisler/rfq/:id/toplantilar',
+    yetki: RFQ_OKUMA,
+    parametre: idParametresi,
+    cevap: rfqToplantilariCevabi,
+    isle: ({ db, kullanici, parametre }) => toplantilar.rfqToplantilari(db, kullanici, parametre.id),
   }),
   uc({
     yontem: 'POST',

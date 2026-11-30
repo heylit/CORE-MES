@@ -163,6 +163,30 @@ describe('siparisler RFQ formları (3902; gerçek PostgreSQL, gerçek giriş)', 
     assert.equal(kayitlar[0]?.n, '2', 'her kayıt yeni satır');
   });
 
+  test('4001-2 a: ön teknik tek kayıtta yazılır; form reddedilirse değerlendirme de yazılmaz; yetki ve aşama ayrı uçlarla aynı', async () => {
+    const r = await gonderilmis();
+    const on = await sablon('on-teknik');
+    const ilkSoru = on.icerik.bolumler[0]?.sorular[0]?.anahtar ?? '';
+    const govde = (x: RfqAyrintisi, cevaplar: Record<string, unknown>) => ({
+      degerlendirme: { basliklar: BASLIKLAR, kalemler: x.kalemler.map((k) => ({ id: k.id, yapilabilirlik: 'yapilabilir' })), cevrimDk: '12', hazirlikDk: '30', oneri: 'go', acikSorular: null },
+      cevaplar, surum: x.surum,
+    });
+    const red = await gonder(yonetici, `/siparisler/rfq/${r.id}/on-teknik-yaz`, govde(r, { [ilkSoru]: { deger: 'belki' } }));
+    assert.equal(red.statusCode, 400, red.body);
+    const sonra = await tamam(oku(yonetici, `/siparisler/rfq/${r.id}`));
+    assert.equal(sonra.degerlendirme, null, 'form reddedilince değerlendirme de geri alınır');
+    assert.equal(sonra.surum, r.surum);
+    assert.equal((await gonder((await girisYap('satis')).cerez, `/siparisler/rfq/${r.id}/on-teknik-yaz`, govde(r, {}))).statusCode, 403);
+    assert.equal((await gonder(yonetici, `/siparisler/rfq/${r.id}/on-teknik-yaz`, govde({ ...r, surum: r.surum - 1 }, {}))).statusCode, 409);
+    const cam = await girisYap('cam');
+    const y = await tamam(gonder(cam.cerez, `/siparisler/rfq/${r.id}/on-teknik-yaz`, govde(r, hepsi(on, 'risk'))));
+    assert.equal(y.degerlendirme?.oneri, 'go');
+    assert.equal(y.formlar.onTeknik?.cevaplar[ilkSoru]?.deger, 'risk');
+    assert.equal(y.surum, r.surum + 2, 'iki yazma, her biri sürümü bir artırır');
+    const taslak = await rfqAc();
+    assert.equal((await gonder(yonetici, `/siparisler/rfq/${taslak.id}/on-teknik-yaz`, govde(taslak, {}))).statusCode, 422, 'taslakta ön teknik yazılmaz');
+  });
+
   test('şablonu yalnız yönetici kaydeder; bölümler değişmez; doldurulmuş form kendi sorularıyla kalır, yeni form yeni şablonla', async () => {
     const r = await rfqAc();
     const eski = await sablon('rfq');

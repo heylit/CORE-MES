@@ -27,6 +27,8 @@ export { bagliEmirCozucusuKaydet as bagliEmirCozucusu } from './bagli-emirler.ts
 export type { BagliEmir, BagliEmirCozucusu } from './bagli-emirler.ts';
 // SIP-19 (3254 a): onayı geri alınmış siparişte emre bağlı kalemler kilitlidir; emirleri üretim emirleri verir, kablolama.ts kaydeder.
 export { kalemEmirCozucusuKaydet as kalemEmirCozucusu } from './bagli-emirler.ts';
+// 4001-7: RFQ'nun toplantıları toplantı modülünden; kablolama.ts kaydeder.
+export { rfqToplantiCozucusuKaydet as rfqToplantiCozucusu } from './rfq-toplantilari.ts';
 export type { KalemEmirCozucusu } from './bagli-emirler.ts';
 // 3429-1: kapatma kapısının eksikleri (sevk, fatura) siparişin akışından gelir.
 export { kapanisEksigiCozucusuKaydet as kapanisEksigiCozucusu } from './bagli-emirler.ts';

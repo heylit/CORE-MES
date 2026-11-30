@@ -110,7 +110,7 @@ test('Satış RFQ: liste, yeni form ve kayıt (aşama şeridi, kalemler) taşmad
   expect(ag.hatalar).toEqual([]);
 });
 
-test('Dilim 3: değerlendirme penceresi ve GO / NO-GO penceresi taşmadan çizilir; NO-GO nedenle verilir', async ({ page, ag, ac }) => {
+test('Dilim 3 ve 4001-1: değerlendirme ve GO / NO-GO kartta yerinde açılır, taşmadan çizilir; NO-GO onayla verilir', async ({ page, ag, ac }) => {
   const d = await rfqHazirla('degerlendirmede');
   test.skip(d === null, 'örnek veride müşteri firması yok');
   await ac(`/siparisler/rfq/${String(d?.id)}`);
@@ -119,26 +119,31 @@ test('Dilim 3: değerlendirme penceresi ve GO / NO-GO penceresi taşmadan çizil
   // Arayüz dilim 3 ORTA 1: kart başlığı ve iki işlem 360'ta sarar, sayfa yatay taşmaz.
   expect((await tasmaOlc(page)).belge, 'değerlendirmedeki kayıt yatay taşma').toBeLessThanOrEqual(0);
   await page.getByRole('button', { name: 'Değerlendir', exact: true }).click();
-  const pencere = page.getByRole('dialog');
-  await expect(pencere.getByLabel(/^Geometri ve tolerans$/)).toBeVisible();
+  const pencere = page.getByRole('form', { name: 'Ön teknik değerlendirme' });
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(pencere.getByLabel(/^Geometri ve tolerans sonucu/)).toBeVisible();
   await expect(pencere.getByLabel(/^Kalem 2: Ekran testi kalemi B/)).toBeAttached();
-  expect((await tasmaOlc(page)).belge, 'değerlendirme penceresi yatay taşma').toBeLessThanOrEqual(0);
+  expect((await tasmaOlc(page)).belge, 'yerinde değerlendirme yatay taşma').toBeLessThanOrEqual(0);
   const pencereTasma = await pencere.evaluate((o) => o.scrollWidth - o.clientWidth);
-  expect(pencereTasma, 'pencere içi yatay taşma').toBeLessThanOrEqual(0);
+  expect(pencereTasma, 'form içi yatay taşma').toBeLessThanOrEqual(0);
   await pencere.getByRole('button', { name: 'Vazgeç' }).click();
+  await expect(pencere).toHaveCount(0);
 
   const k = await rfqHazirla('karar-bekliyor');
   await ac(`/siparisler/rfq/${String(k?.id)}`);
   await page.getByRole('button', { name: 'Karar ver' }).click();
-  const karar = page.getByRole('dialog');
+  const karar = page.getByRole('form', { name: 'GO / NO-GO' });
   await expect(karar.getByText(/engel olan başlık var/)).toBeVisible();
   await karar.getByRole('button', { name: /NO-GO/ }).first().click();
   await karar.getByRole('button', { name: /Kapasite yok/ }).click();
-  expect((await tasmaOlc(page)).belge, 'karar penceresi yatay taşma').toBeLessThanOrEqual(0);
+  expect((await tasmaOlc(page)).belge, 'yerinde karar yatay taşma').toBeLessThanOrEqual(0);
   const cip = await karar.getByRole('button', { name: /Kapasite yok/ }).evaluate((o) => o.getBoundingClientRect().height);
   expect(cip, 'NO-GO nedeni dokunma hedefi').toBeGreaterThanOrEqual(44);
   await karar.getByRole('button', { name: 'NO-GO ver' }).click();
+  // Karar geri dönüşsüz geçiş: onay penceresi kalır (4001-1 a).
+  await page.getByRole('dialog').getByRole('button', { name: 'NO-GO ver' }).click();
   await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(karar).toHaveCount(0);
   await expect(page.getByText('Kapasite yok')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Yeniden değerlendir' })).toBeVisible();
   expect((await tasmaOlc(page)).belge, 'NO-GO kaydı yatay taşma').toBeLessThanOrEqual(0);
@@ -171,6 +176,21 @@ test('Dilim 4b: RFQ ayrıntısında Belgeler kartı çizilir ve taşmaz', async 
   await expect(kart).toBeVisible();
   await expect(kart.getByText(/Henüz belge yok|RFQ klasörünü görenlere listelenir/)).toBeVisible();
   expect((await tasmaOlc(page)).belge, 'RFQ belgeler kartı yatay taşma').toBeLessThanOrEqual(0);
+  // 4001-6 a: dosya kartın içinden eklenir; tür ve revizyon alanları dar ekranda taşmaz.
+  const ekle = kart.getByRole('button', { name: 'Dosya ekle' });
+  if (await ekle.count() > 0) {
+    await ekle.click();
+    const alan = page.getByRole('form', { name: 'Dosya ekle' });
+    await expect(alan.getByRole('combobox', { name: /^Tür/ })).toBeVisible();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    expect((await tasmaOlc(page)).belge, 'dosya ekle yatay taşma').toBeLessThanOrEqual(0);
+    await alan.getByRole('button', { name: 'Vazgeç' }).click();
+  }
+  // 4001-7: RFQ'dan toplantı açılır; RFQ'nun toplantıları listelenir.
+  await expect(page.locator('.tc-kart').filter({ has: page.getByRole('heading', { name: 'Toplantılar', exact: true }) })).toBeVisible();
+  await page.getByRole('link', { name: 'Toplantı aç' }).click();
+  await expect(page).toHaveURL(new RegExp(`/toplantilar/yeni\\?rfq=${String(r?.id)}$`));
+  expect((await tasmaOlc(page)).belge, 'RFQ\'dan açılan toplantı formu yatay taşma').toBeLessThanOrEqual(0);
   expect(ag.hatalar).toEqual([]);
 });
 
@@ -191,13 +211,13 @@ test.describe('değerlendirici (kalite)', () => {
     expect(ag.hatalar).toEqual([]);
   });
 
-  // 3902-3: değerlendirici ön teknik formunu doldurabilir; kayıt yokken PDF düğmesi çıkmaz (PDF yalnız kaydedilmiş formdan).
-  test('ön teknik formu: doldurma düğmesi görünür, kayıt yokken PDF indir yok', async ({ page, ag, ac }) => {
+  // 3902-3 ve 4001-2 a: değerlendirici ön tekniği tek kartta doldurur; kayıt yokken PDF düğmesi çıkmaz (PDF yalnız kaydedilmiş formdan).
+  test('ön teknik: değerlendir düğmesi görünür, kayıt yokken PDF indir yok', async ({ page, ag, ac }) => {
     const k = await rfqHazirla('degerlendirmede');
     test.skip(k === null, 'örnek veride müşteri firması yok');
     await ac(`/siparisler/rfq/${String(k?.id)}`);
     await page.getByRole('tablist', { name: 'RFQ aşamaları sekmeleri' }).getByRole('tab', { name: 'Ön teknik' }).click();
-    await expect(page.getByRole('button', { name: 'Formu doldur' }).first()).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Değerlendir', exact: true })).toBeVisible();
     await expect(page.getByRole('button', { name: 'PDF indir' })).toHaveCount(0);
     expect(ag.hatalar).toEqual([]);
   });
@@ -227,6 +247,19 @@ test('Dilim 3: %130 yazıda değerlendirmedeki ve karar bekleyen kayıt yatay ta
     const k = await page.getByRole('button', { name: ad, exact: true }).boundingBox();
     expect((k?.x ?? -1) >= 0 && (k?.x ?? 0) + (k?.width ?? 0) <= (page.viewportSize()?.width ?? 0), `${ad} ekranda`).toBe(true);
   }
+  await page.getByRole('button', { name: 'Değerlendir', exact: true }).click();
+  const yerinde = page.getByRole('form', { name: 'Ön teknik değerlendirme' });
+  await expect(yerinde.getByRole('button', { name: 'Ön tekniği kaydet' })).toBeVisible();
+  // Arayüz 4001-a A: uzun formda Kaydet kaydırmadan ekranda (alt çubuk yapışık).
+  const kaydet = await yerinde.getByRole('button', { name: 'Ön tekniği kaydet' }).boundingBox();
+  expect((kaydet?.y ?? -1) >= 0 && (kaydet?.y ?? 0) + (kaydet?.height ?? 0) <= (page.viewportSize()?.height ?? 0), 'Ön tekniği kaydet ekranda').toBe(true);
+  // Arayüz 4001-a-2 bulgu 2: düğmenin ortası alt menü çubuğunun altında kalmaz, tıklama düğmeye gider.
+  const ortada = await yerinde.getByRole('button', { name: 'Ön tekniği kaydet' }).evaluate((d) => {
+    const k = d.getBoundingClientRect();
+    return d.contains(document.elementFromPoint(k.x + k.width / 2, k.y + k.height / 2));
+  });
+  expect(ortada, 'Ön tekniği kaydet tıklanır').toBe(true);
+  expect((await tasmaOlc(page)).belge, '%130 yerinde değerlendirme yatay taşma').toBeLessThanOrEqual(0);
   const k = await rfqHazirla('karar-bekliyor');
   await ac(`/siparisler/rfq/${String(k?.id)}`);
   await expect(page.getByRole('heading', { name: 'GO / NO-GO' })).toBeVisible();
