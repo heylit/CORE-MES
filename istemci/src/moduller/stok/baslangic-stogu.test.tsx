@@ -170,8 +170,8 @@ describe('Hareketlerde kaynak süzgeci', () => {
   it('"Başlangıç stoğu" kaynağı sunucuya süzgeç olarak gider', async () => {
     const istekler = sunucuKur(DEPOCU, { 'GET /stok/hareketler': () => json(200, { satirlar: [], toplam: 0, sayfa: 1, sayfaBoyu: 50 }), 'GET /uretim-emirleri': () => json(200, { emirler: [] }) });
     ac('/stok/hareketler');
-    const kaynak = within(await screen.findByRole('tablist', { name: 'Kaynak' }));
-    fireEvent.click(kaynak.getByRole('tab', { name: 'Başlangıç stoğu' }));
+    // 3911-2: kaynak süzgeci tablonun araç çubuğunda seçimdir.
+    fireEvent.change(await screen.findByRole('combobox', { name: 'Kaynak' }), { target: { value: 'baslangic' } });
     await waitFor(() => expect(istekler.some((i) => i.yol.startsWith('/stok/hareketler') && i.yol.includes('kaynak=baslangic'))).toBe(true));
   });
 });

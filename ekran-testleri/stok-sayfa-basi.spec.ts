@@ -55,9 +55,9 @@ test('Ayarlar: telefonda ve %130 genişlikte sayfa, içerik alanı ve kartlar ya
       kartlar: [...document.querySelectorAll('.tc-kart')].filter((k) => k.scrollWidth > k.clientWidth).map((k) => k.querySelector('.tc-kart-baslik')?.textContent ?? '?'),
     }));
     expect(olcum, `${String(en)} px`).toEqual({ belge: 0, icerik: 0, kartlar: [] });
-    // 4023: kayan düğme satırında hiçbir düğme satırdan geniş değildir; geniş yazı kırılır, kesik görünmez.
+    // 4023: kayan düğme satırında hiçbir düğme satırdan geniş değildir ve yazısı düğmeden taşmaz; geniş yazı kırılır, kesik görünmez.
     const satir = await page.locator('.tc-stok-bas > .tc-stok-eylem').evaluate((e) => ({
-      en: e.clientWidth, genis: [...e.querySelectorAll('button')].filter((b) => b.getBoundingClientRect().width > e.clientWidth).map((b) => (b.textContent ?? '').trim()),
+      en: e.clientWidth, genis: [...e.querySelectorAll('button')].filter((b) => b.getBoundingClientRect().width > e.clientWidth || b.scrollWidth > b.clientWidth).map((b) => (b.textContent ?? '').trim()),
     }));
     expect(satir.genis, `${String(en)} px, satır ${String(satir.en)} px`).toEqual([]);
   }
