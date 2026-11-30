@@ -7,7 +7,7 @@ import type { Islem } from '#paylasilan/islemler.ts';
 import type { Kullanici } from '#paylasilan/kullanici.ts';
 import type { FirmaSecimCevabi } from '#paylasilan/sozlesme/musteri-tedarikci.ts';
 import type { OturumCevabi } from '#paylasilan/sozlesme/oturum.ts';
-import type { RfqAyrintisi, RfqBelgeleriCevabi, RfqListesiCevabi } from '#paylasilan/sozlesme/siparisler-rfq.ts';
+import type { RfqAyrintisi, RfqBelgeleriCevabi, RfqListesiCevabi, RfqToplantilariCevabi } from '#paylasilan/sozlesme/siparisler-rfq.ts';
 import type { FormSablonlariCevabi } from '#paylasilan/sozlesme/siparisler-rfq-formu.ts';
 import type { BirimSecenekleriCevabi } from '#paylasilan/sozlesme/siparisler.ts';
 import { BildirimSaglayici } from '../../ortak/arayuz/index.ts';
@@ -76,6 +76,7 @@ function sunucuKur(kullanici: Kullanici, ozel: Ozel = () => undefined) {
       if (yol.startsWith('/musteri-tedarikci/firmalar/secim')) return json(200, FIRMALAR);
       if (yol === '/siparisler/birim-secenekleri') return json(200, BIRIMLER);
       if (yol === '/siparisler/rfq-form-sablonlari') return json(200, SABLONLAR);
+      if (yol === '/siparisler/rfq/41/toplantilar') return json(200, { toplantilar: [] } satisfies RfqToplantilariCevabi);
     }
     return json(404, { kod: 'BULUNAMADI', mesaj: 'Adres bulunamadı.' } satisfies HataGovdesi);
   }));
@@ -721,5 +722,26 @@ describe('4001 yerinde düzenleme', () => {
     expect(goNoGoOnerileri(formlu, icerik)).toEqual({ 'teknik-yeterlilik': '3', kapasite: '1' });
     // Puan sorusu olmayan anahtar önerilmez.
     expect(goNoGoOnerileri(rfq, { esik: null, bolumler: [{ anahtar: 'teknik', sorular: [soru('kapasite', 'Kapasite', 'metin')] }] })).toEqual({});
+  });
+
+  it('4001-7: toplantı yazabilen RFQ\'dan "Toplantı aç" ile RFQ\'lu toplantı formuna gider; iptal RFQ\'da ve yetkisizde yok; RFQ\'nun toplantıları listelenir', async () => {
+    const TOPLANTICI: Kullanici = { ...YAZAR, islemler: [...YAZAR.islemler, 'sayfa.toplantilar', 'toplantilar.yaz'] };
+    sunucuKur(TOPLANTICI, (yontem, yol) => (yontem === 'GET' && yol === '/siparisler/rfq/41/toplantilar'
+      ? json(200, { toplantilar: [{ id: 12, baslik: 'Deneme GG', baslangic: '2099-03-05T10:00:00+03:00', durum: 'planlandi' }] } satisfies RfqToplantilariCevabi) : undefined));
+    ac('/siparisler/rfq/41?sekme=rfq');
+    expect((await screen.findByRole('link', { name: 'Toplantı aç' })).getAttribute('href')).toBe('/toplantilar/yeni?rfq=41');
+    const kart = within((await screen.findByRole('heading', { name: 'Toplantılar' })).closest('.tc-kart')!);
+    expect((await kart.findAllByRole('link', { name: 'Deneme GG' }))[0]!.getAttribute('href')).toBe('/toplantilar/12');
+    expect(kart.getAllByText('Planlandı').length).toBeGreaterThan(0);
+    cleanup();
+    sunucuKur(TOPLANTICI, (yontem, yol) => (yontem === 'GET' && yol === '/siparisler/rfq/41' ? json(200, { ...RFQ, durum: 'iptal', iptalNedeni: 'Deneme' } satisfies RfqAyrintisi) : undefined));
+    ac('/siparisler/rfq/41?sekme=rfq');
+    expect(await screen.findByText(/İptal nedeni: Deneme/)).toBeTruthy();
+    expect(screen.queryByRole('link', { name: 'Toplantı aç' })).toBeNull();
+    cleanup();
+    sunucuKur(YAZAR);
+    ac('/siparisler/rfq/41?sekme=rfq');
+    expect(await screen.findByText("Bu RFQ'ya bağlı toplantı yok.")).toBeTruthy();
+    expect(screen.queryByRole('link', { name: 'Toplantı aç' })).toBeNull();
   });
 });

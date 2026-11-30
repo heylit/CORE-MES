@@ -47,9 +47,9 @@ import { ROTA_OKUMA_ISLEMLERI, talimatSurumuAdimlari as rotaTalimatSurumuAdimlar
 import { araHalCozucusuKaydet as rotaAraHalCozucusu, ecoKapisiKaydet as rotaEcoKapisi, opNumaralariDizildiDinle as rotaOpNumaralariDizildiDinle, emreKopyala as rotaEmreKopyala, siparisAcilisiRotasi as rotaSiparisAcilisiRotasi, revizyonunRotasi as rotaRevizyonunRotasi, durumRevizyonlari, emreGelenSablonOzetleri, emreGelenSablonaAdimEkle, emirBittiYansit as rotaEmirBittiYansit, adimBittiYansit as rotaAdimBittiYansit, emirRotaHazirliklari, isEmriAparatHazirliklari, isEmriOperasyonKodlari, isEmriKopyalandiYansit, isEmriOlcuAletiHazirliklari, malzemeKartiIzleri as rotaKartIzleri, talasliAdimSureleri, yuzeyIslemiAdimlari, yururlukteOperasyonlar, revizyonYururlukleri as rotaRevizyonYururlukleri } from './moduller/rota/disari.ts';
 import { talasliAdimCozucusu, yuzeyAdimlariCozucusu } from './moduller/geometri/disari.ts';
 import * as sevkiyat from './moduller/sevkiyat/disari.ts';
-import { kaliteOzetiCozucusuKaydet as toplantiKaliteOzetiCozucusu } from './moduller/toplantilar/disari.ts';
+import { kaliteOzetiCozucusuKaydet as toplantiKaliteOzetiCozucusu, rfqToplantilari as toplantiRfqToplantilari } from './moduller/toplantilar/disari.ts';
 import { bagliTalepCozucusu, rfqDegistiDinle, rfqKlasorOzeti, satinAlinacakKalemler } from './moduller/siparisler/disari.ts';
-import { bagliEmirCozucusu, kalemEmirCozucusu, kapanisEksigiCozucusu, malzemeKartiIzleri as siparisKartIzleri, siparisAyrintisi, siparisDegistiDinle, siparisIptalEdildiDinle, siparisListesi, onayBekleyenSiparisler, siparisAcanlari, siparisSatiriOzetleri, siparisOnayiGeriAlindiDinle, siparisOnaylandiDinle, siparisRevizeEdildiDinle, takvimKayitlari as siparisTakvimi, teklifDenemeCozucusu } from './moduller/siparisler/disari.ts';
+import { bagliEmirCozucusu, kalemEmirCozucusu, kapanisEksigiCozucusu, malzemeKartiIzleri as siparisKartIzleri, siparisAyrintisi, siparisDegistiDinle, siparisIptalEdildiDinle, siparisListesi, onayBekleyenSiparisler, siparisAcanlari, siparisSatiriOzetleri, siparisOnayiGeriAlindiDinle, siparisOnaylandiDinle, siparisRevizeEdildiDinle, takvimKayitlari as siparisTakvimi, teklifDenemeCozucusu, rfqToplantiCozucusu } from './moduller/siparisler/disari.ts';
 import { siparisListesiSorgusu } from '#paylasilan/sozlesme/siparisler.ts';
 import { STOK_ISLEMLERI } from '#paylasilan/islemler/stok.ts';
 import type { Islem } from '#paylasilan/islemler.ts';
@@ -618,6 +618,7 @@ export function sunucununBaglari(): Bag[] {
     bag('satın alma termini -> plan bayat işareti', satinAlmaTerminDinle, bayatSatinAlmaTerminiYansit),
     bag('periyodik bakım -> plan girdisi', planBakimCozucusu, arkon.periyodikBakimlar),
     bag('teklif denemesi -> siparişler (planlama motoru)', teklifDenemeCozucusu, teklifDene),
+    bag('RFQ toplantıları -> siparişler (4001-7)', rfqToplantiCozucusu, toplantiRfqToplantilari),
     // 2103-2 b: satıra bağlı emirlere siparişten açılan projelerin emirleri eklenir (iş emri olmayan emir proje okumasında yoktur).
     bag('bağlı emirler -> sipariş iptali', bagliEmirCozucusu, uretimEmirleri.siparisSatirlarininEmirleri && projeler.siparisinProjeleri && uretimEmirleri.dokunulmamisEmirIdleri && (async (
       db: Db, g: { siparisId: number; satirIdleri: readonly number[] },

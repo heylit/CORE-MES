@@ -15,6 +15,7 @@ import { KalemTanimi } from './KalemTanimi.tsx';
 import { secilenKartMetni, type SecilenKart } from './MalzemeSecici.tsx';
 import { MusteriArama } from './MusteriArama.tsx';
 import { RfqBelgeleriKarti } from './RfqBelgeleri.tsx';
+import { RfqToplantilariKarti, ToplantiAcBaglantisi } from './RfqToplantilari.tsx';
 import { RfqFormKarti } from './RfqFormlari.tsx';
 import { BekletPenceresi, DegerlendirmeKarti, GecisPenceresi, KararKarti, type Duzenleme } from './RfqDegerlendirme.tsx';
 import { RFQ_ASAMALARI, RFQ_ASAMA_SEKMELERI, RFQ_DURUMU, rfqAcilisSekmesi, rfqAsamaSekmesiMi, rfqSeridi, type RfqAsamaSekmesi } from './rfq-gorunum.ts';
@@ -381,6 +382,7 @@ function Ayrinti({ rfq, bilgiDuzenle = false }: { rfq: RfqAyrintisi; bilgiDuzenl
       <div className="tc-sp-islemler tc-sp-rfq-genel">
         {bekletilir && <Dugme simge="pause" onClick={() => pencereYaz('beklet')}>Beklet</Dugme>}
         {iptalEdilir && <Dugme simge="x" onClick={() => pencereYaz('iptal')}>İptal et</Dugme>}
+        <ToplantiAcBaglantisi rfq={rfq} />
         <KlasorBaglantisi tur="rfq" id={rfq.id} />
       </div>
       <Sekmeler etiket="RFQ aşamaları sekmeleri" sekmeler={RFQ_ASAMA_SEKMELERI} secili={sekme} sec={sekmeSec} kimlik="tc-sp-rfq" />
@@ -417,6 +419,7 @@ function Ayrinti({ rfq, bilgiDuzenle = false }: { rfq: RfqAyrintisi; bilgiDuzenl
               )}
             <RfqFormKarti rfq={rfq} tur="rfq" yazilir={yazar && rfq.durum === 'taslak'} duzenle={duzenleme('rfq-formu')} />
             <RfqBelgeleriKarti rfq={rfq} />
+            <RfqToplantilariKarti rfq={rfq} />
           </>
         )}
         {sekme === 'on-teknik' && (

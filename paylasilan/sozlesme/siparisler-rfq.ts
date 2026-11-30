@@ -5,6 +5,7 @@ import { ondalikMetinSemasi } from '../ondalik.ts';
 import { beklenenSurum, surumSemasi } from '../surum.ts';
 import { tarihSemasi, zamanSemasi } from '../zaman.ts';
 import { formCevabiSemasi, rfqFormlariSemasi } from './siparisler-rfq-formu.ts';
+import { TOPLANTI_DURUMLARI } from './toplanti-sabitleri.ts';
 import { SATIR_EN_COK, miktarSemasi, paraBirimiSemasi } from './siparisler.ts';
 
 // ---- Satış RFQ (3829): müşterinin teklif isteği; ön teknik değerlendirme ve GO/NO-GO'dan sonra teklife döner ----
@@ -220,6 +221,11 @@ export const rfqBelgeleriCevabi = z.object({
   teklifSurumNo: z.number().int().nullable(),
 });
 
+// 4001-7: RFQ'ya bağlı toplantılar (toplantı modülü kişinin görebildiğini verir); en yeni önce.
+export const rfqToplantilariCevabi = z.object({
+  toplantilar: z.array(z.object({ id: z.number().int(), baslik: z.string(), baslangic: zamanSemasi, durum: z.enum(TOPLANTI_DURUMLARI) })),
+});
+
 export const teklifBelgesiSemasi = z.object({
   dosyaId: z.number().int(),
   ad: z.string(),
@@ -259,5 +265,6 @@ export type RfqBelgeEtiketVerisi = z.output<typeof rfqBelgeEtiketGovdesi>;
 export type RfqBelgeEtiketGovdesi = z.input<typeof rfqBelgeEtiketGovdesi>;
 export type RfqBelgesi = z.output<typeof rfqBelgesiSemasi>;
 export type RfqBelgeleriCevabi = z.output<typeof rfqBelgeleriCevabi>;
+export type RfqToplantilariCevabi = z.output<typeof rfqToplantilariCevabi>;
 export type TeklifBelgesi = z.output<typeof teklifBelgesiSemasi>;
 export type TeklifBelgeleriCevabi = z.output<typeof teklifBelgeleriCevabi>;

@@ -11,7 +11,7 @@ import {
 } from '#paylasilan/sozlesme/siparisler.ts';
 import {
   rfqAyrintiSemasi, rfqBekletGovdesi, rfqBelgeEtiketGovdesi, rfqBelgeleriCevabi, teklifBelgeleriCevabi, rfqDegerlendirmeGovdesi, rfqEkleGovdesi, rfqOnTeknikYazGovdesi, rfqGuncelleGovdesi, rfqIptalGovdesi, rfqKararGovdesi, rfqListesiCevabi,
-  rfqListesiSorgusu, rfqSurumGovdesi, rfqYenidenDegerlendirGovdesi,
+  rfqListesiSorgusu, rfqSurumGovdesi, rfqToplantilariCevabi, rfqYenidenDegerlendirGovdesi,
 } from '#paylasilan/sozlesme/siparisler-rfq.ts';
 import type { AdetDenemesiCevabi, AtolyeTaslagi, PlanTaslagi, SiparisAyrintisi, TeklifAyrintisi } from '#paylasilan/sozlesme/siparisler.ts';
 import { FIYAT_YETKISI_YOK, denemeSuzgeci, siparisAyrintisiFiyatsiz, siparisFiyatsiz, teklifFiyatsiz } from './kurallar.ts';
@@ -23,6 +23,7 @@ import * as teklif from './teklif-servis.ts';
 import * as rfq from './rfq-servis.ts';
 import * as belgeler from './rfq-belgeleri.ts';
 import * as formlar from './rfq-formlari.ts';
+import * as toplantilar from './rfq-toplantilari.ts';
 import { formSablonKaydetGovdesi, formSablonlariCevabi, formYazGovdesi, rfqFormTuruSemasi, type FormYazVerisi, type RfqFormTuru } from '#paylasilan/sozlesme/siparisler-rfq-formu.ts';
 import type { RfqAyrintisi, RfqOnTeknikYazVerisi } from '#paylasilan/sozlesme/siparisler-rfq.ts';
 import type { Db } from '#cekirdek/db.ts';
@@ -382,6 +383,14 @@ export const uclar = [
     parametre: idParametresi,
     cevap: rfqBelgeleriCevabi,
     isle: ({ db, kullanici, parametre }) => belgeler.rfqBelgeleri(db, kullanici, parametre.id),
+  }),
+  uc({
+    yontem: 'GET',
+    yol: '/siparisler/rfq/:id/toplantilar',
+    yetki: RFQ_OKUMA,
+    parametre: idParametresi,
+    cevap: rfqToplantilariCevabi,
+    isle: ({ db, kullanici, parametre }) => toplantilar.rfqToplantilari(db, kullanici, parametre.id),
   }),
   uc({
     yontem: 'POST',

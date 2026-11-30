@@ -186,6 +186,11 @@ test('Dilim 4b: RFQ ayrıntısında Belgeler kartı çizilir ve taşmaz', async 
     expect((await tasmaOlc(page)).belge, 'dosya ekle yatay taşma').toBeLessThanOrEqual(0);
     await alan.getByRole('button', { name: 'Vazgeç' }).click();
   }
+  // 4001-7: RFQ'dan toplantı açılır; RFQ'nun toplantıları listelenir.
+  await expect(page.locator('.tc-kart').filter({ has: page.getByRole('heading', { name: 'Toplantılar', exact: true }) })).toBeVisible();
+  await page.getByRole('link', { name: 'Toplantı aç' }).click();
+  await expect(page).toHaveURL(new RegExp(`/toplantilar/yeni\\?rfq=${String(r?.id)}$`));
+  expect((await tasmaOlc(page)).belge, 'RFQ\'dan açılan toplantı formu yatay taşma').toBeLessThanOrEqual(0);
   expect(ag.hatalar).toEqual([]);
 });
 
