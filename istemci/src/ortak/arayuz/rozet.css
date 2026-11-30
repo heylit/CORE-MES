@@ -6,6 +6,10 @@
   white-space: nowrap; overflow-wrap: normal; min-width: 0;
   color: var(--c); background: color-mix(in srgb, var(--c) 14%, transparent);
 }
+/* Dar ekranda uzun rozet (ör. kaynak açıklaması) kutusunu aşıp ana içeriği yatay kaydırmasın diye sarar. */
+@media (max-width: 767px) {
+  .tc-rozet { white-space: normal; max-inline-size: 100%; }
+}
 .tc-rozet i { flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--c); }
 .tc-rozet-tamam { --c: var(--run); }
 .tc-rozet-uyari { --c: var(--hold); }

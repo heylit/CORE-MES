@@ -5,7 +5,8 @@ import { expect, test } from './ortak.ts';
 // taşması ölçü geçmişine bağlıdır, taze test sunucusunda görünmez.
 test.use({ hesap: 'ornek.yonetici' });
 
-const SAYFALAR = ['/kalibrasyon', '/proje-gorevlerim/sablonlar', '/musteri-tedarikci'];
+// /ortak-dosyalar/ayarlar: "Onay kurallarında değiştir" düğmesi tek satırda sığmaz; dar ekranda ortak düğme metni sarar.
+const SAYFALAR = ['/kalibrasyon', '/proje-gorevlerim/sablonlar', '/musteri-tedarikci', '/ortak-dosyalar/ayarlar'];
 
 for (const yol of SAYFALAR) {
   test(`${yol} dar ekranda ana içeriği yatay taşırmaz (360 px %130 yazı dahil)`, async ({ page, ag, ac }) => {
