@@ -149,7 +149,6 @@ export function Raci() {
       <div className="tc-raci" role="region" aria-label="Sorumluluk matrisi">
         <div className="tc-raci-ust">
           <span className="tc-raci-not"><Simge ad="help" boyut="k" /> Bilgi amaçlıdır; kimsenin yetkisini değiştirmez.</span>
-          {yazabilir && <Dugme simge="plus" onClick={() => pencereYaz('yeni')}>Faaliyet ekle</Dugme>}
         </div>
         <div className="tc-raci-arac">
           <Secim etiket="Kapsam" value={kapsamDegeri(kapsam, false)} secenekler={kapsamSecenekleri}
@@ -160,23 +159,23 @@ export function Raci() {
             <Secim etiket="Rol sütunu ekle" value="" bosSecenek="Rol seçin" secenekler={eklenebilir.map((r) => ({ deger: String(r.id), baslik: r.ad }))}
               onChange={(o) => { if (o.target.value) ekRollerYaz((l) => [...l, Number(o.target.value)]); }} />
           )}
-          <IsaretKutusu etiket="Kullanımda olmayanlar" checked={pasifler} onChange={(o) => pasiflerYaz(o.target.checked)} />
+          <IsaretKutusu etiket="Pasifler" checked={pasifler} onChange={(o) => pasiflerYaz(o.target.checked)} />
+          {yazabilir && <Dugme simge="plus" onClick={() => pencereYaz('yeni')}>Faaliyet ekle</Dugme>}
           {kapsamli && ozelSayisi > 0 && <Rozet ton="pasif">{ozelSayisi} hücre tesisten farklı</Rozet>}
         </div>
         <p className="tc-raci-lejant">
           {(['R', 'A', 'C', 'I'] as const).map((h) => <span key={h}><HarfKutusu harf={h} ozel={false} etiket={h} /> {HARF_ADI[h]}{h === 'A' ? ' (tek)' : ''}</span>)}
           {kapsamli && <span><HarfKutusu harf="R" ozel etiket="Özel" /> Bu kapsama özel</span>}
         </p>
-        {yazabilir && (
+        {yazabilir && m.faaliyetler.length > 0 && roller.length === 0 ? (
+          <p className="tc-raci-ipucu" role="status">Henüz rol sütunu yok. "Rol sütunu ekle" ile rolleri seçin; sonra hücrelere harf verin.</p>
+        ) : yazabilir && (
           <p className="tc-raci-ipucu">
             <span className="tc-raci-uzun">Hücreye dokununca R, A, C, I ve boş sırayla döner; değişiklikler Kaydet ile yazılır.{kapsamli ? ' Kapsamda yalnız tesisten farklı hücre saklanır.' : ''}</span>
             <span className="tc-raci-kisa" aria-hidden="true">Dokunun: harf döner, Kaydet ile yazılır.</span>
           </p>
         )}
 
-        {m.faaliyetler.length > 0 && roller.length === 0 && yazabilir && (
-          <p className="tc-raci-ipucu" role="status">Henüz rol sütunu yok. "Rol sütunu ekle" ile rolleri seçin; sonra hücrelere harf verin.</p>
-        )}
         {m.faaliyetler.length === 0 ? (
           <DurumKutusu durum="bos" mesaj="Henüz faaliyet yok. Faaliyetler süreçlere göre bir kez yazılır; harfler rollere verilir.">
             {yazabilir && <Dugme tur="birincil" simge="list" yukleniyor={ekle.isPending} onClick={() => ekle.mutate()}>Önerilen listeyi ekle ({RACI_ONERILEN.length})</Dugme>}
