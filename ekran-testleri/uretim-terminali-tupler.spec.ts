@@ -114,17 +114,18 @@ test.describe('sayaç tüpleri ve teslim düğmeleri', () => {
       }));
       await kur(page, true);
       await ac('/uretim-terminali');
-      const sira = page.locator('.tc-ay1-genis .tc-ay1-sira');
-      await expect(sira.locator('.tc-ay1-sk-parca').first()).toContainText('ORN gövde', { timeout: 15_000 });
+      // 3883 A3: sıradaki iş bilgi panelinin bir satırıdır; kart resim, ad ve Rev, emir ve op, etiket taşır.
+      const sira = page.getByRole('region', { name: 'Sıradaki işler' });
+      await expect(sira.locator('li[data-yer="bu"]')).toContainText('ORN gövde', { timeout: 15_000 });
       await expect(async () => {
-        const satirlar = await sira.locator('.tc-ay1-sk').first().evaluate((k) => {
+        const satirlar = await sira.locator('li[data-yer="bu"]').evaluate((k) => {
           const c = k.getBoundingClientRect();
-          return [...k.querySelectorAll(':scope .tc-ay1-sk-ic > *, :scope .tc-ay1-sk-ayrinti > div > *')].filter((e) => e.clientHeight > 0).map((e) => {
+          return [...k.querySelectorAll(':scope .tc-ay1-bp-resim, :scope .tc-ay1-bp-is-yazi > *, :scope .tc-ay1-etiket')].filter((e) => e.clientHeight > 0).map((e) => {
             const r = e.getBoundingClientRect();
             return { ad: e.className || e.tagName, fark: e.scrollHeight - e.clientHeight, ust: c.top - r.top, alt: r.bottom - c.bottom };
           });
         });
-        expect(satirlar.length).toBeGreaterThanOrEqual(4);
+        expect(satirlar.length).toBeGreaterThanOrEqual(3);
         for (const s of satirlar) {
           expect(s.fark, `${s.ad} satırı kesiliyor`).toBeLessThanOrEqual(1);
           expect(Math.max(s.ust, s.alt), `${s.ad} kartın dışına taşıyor`).toBeLessThanOrEqual(1);

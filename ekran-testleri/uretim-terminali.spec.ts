@@ -40,7 +40,8 @@ test.describe('operatör', () => {
   // 3298: üst şeritte tema, Menü ve vardiya kişi düğmesi yok; Vardiya özeti ve devir kabuğun Hesap menüsünden açılır.
   test('3298: Vardiya özeti ve devir Hesap menüsünden açılır; şeritte tema ve Menü yok', async ({ page, ag, ac }) => {
     await ac('/uretim-terminali');
-    await expect(page.getByRole('button', { name: 'İş kartı okut' }).first()).toBeVisible();
+    // 3883: iş kartı okutma genişte Okut'un içindedir; şeritte yalnız telefonda ayrı düğme.
+    await expect(page.getByRole('button', { name: 'Hesap' })).toBeVisible({ timeout: 15_000 });
     for (const ad of ['Tema değiştir', 'Menü']) await expect(page.getByRole('button', { name: ad, exact: true })).toHaveCount(0);
     await page.getByRole('button', { name: 'Hesap' }).click();
     await page.getByRole('menuitem', { name: 'Vardiya özeti ve devir' }).click();

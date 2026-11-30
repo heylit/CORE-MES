@@ -1,7 +1,7 @@
 import { expect, test } from './ortak.ts';
 import type { Locator, Page } from '@playwright/test';
 
-// Geniş düzende iş şeridinde uzun değer kesilmez: yazı kendiliğinden küçülür, iki satıra iner; yine sığmazsa şerit ikinci sıraya
+// Geniş düzende proje bilgileri satırında (3883 A3; önceki iş şeridi) uzun değer kesilmez: yazı kendiliğinden küçülür, iki satıra iner; yine sığmazsa şerit ikinci sıraya
 // geçer. Etiketler (Proje, Op, Rev...) ve kodlar (emir no, malzeme kodu) kesilmez, bölünmez. Şeride dokununca tam değer açılır.
 // Paket ve adım durumu tarayıcıda uydurulur (ORN- sentetik); yazma gitmez.
 type Veri = 'olagan' | 'uzun';
@@ -35,7 +35,7 @@ async function seritAc(page: Page, genislik: number, veri: Veri, buyuk: boolean,
     document.head.appendChild(st);
   }));
   await ac('/uretim-terminali');
-  const serit = page.locator('.tc-ay1-genis > .tc-ay1-aktif .tc-ay1-is-alanlari').first();
+  const serit = page.getByRole('region', { name: 'Proje bilgileri' }).locator('.tc-ay1-is-alanlari');
   await expect(serit).toContainText('Tornalama', { timeout: 15_000 });
   return serit;
 }
@@ -81,6 +81,17 @@ test.describe('iş şeridi', () => {
       const satir = await emir.evaluate((v) => { const r = document.createRange(); r.selectNodeContents(v); return new Set([...r.getClientRects()].map((k) => Math.round(k.top))).size; });
       expect(satir, 'emir no bölünüyor').toBe(1);
       if (d.veri === 'uzun') await expect(serit).toContainText('Rev 01');
+      // 3883 Arayüz bakışı: sıra kartında uzun adda Rev rozeti kesilmez, kartın içinde kalır; kesilen yer adın sonudur.
+      if (d.veri === 'uzun') {
+        const kart = page.getByRole('region', { name: 'Sıradaki işler' }).locator('li[data-yer="bu"]');
+        const rev = await kart.evaluate((k) => {
+          const e = k.querySelector('.tc-ay1-bp-is-ust em') as HTMLElement; const r = e.getBoundingClientRect(); const c = k.getBoundingClientRect();
+          return { kesik: e.scrollWidth - e.clientWidth, disari: Math.ceil(r.right - c.right), yazi: e.textContent };
+        });
+        expect(rev.yazi).toContain('01');
+        expect(rev.kesik, JSON.stringify(rev)).toBeLessThanOrEqual(0);
+        expect(rev.disari, JSON.stringify(rev)).toBeLessThanOrEqual(0);
+      }
     });
   }
 
