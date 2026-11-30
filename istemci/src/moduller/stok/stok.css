@@ -677,6 +677,9 @@ a.tc-stok-kpi:hover, a.tc-stok-kpi:focus-visible { background: var(--panel2); }
     padding-inline-end: var(--b-6); mask-image: linear-gradient(to left, transparent, var(--ink) var(--b-6));
   }
   .tc-stok-bas > .tc-stok-eylem > * { flex: none; }
+  /* Kayan satırda tek düğme satırdan geniş olursa kesik görünürdü; yazısı iki satıra kırılır. */
+  .tc-stok-bas > .tc-stok-eylem > * { max-inline-size: calc(100% - var(--b-6)); }
+  .tc-stok-bas > .tc-stok-eylem > a > .tc-dugme { max-inline-size: 100%; block-size: auto; white-space: normal; text-align: start; }
   .tc-stok-bas > .tc-stok-eylem > .tc-refakat-okut { flex: 1 0 calc(var(--b-6) * 7); }
 }
 
