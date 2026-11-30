@@ -191,6 +191,13 @@
   .tc-tablo-kap[data-kaydir]:not(:has(.tc-tablo-sabit-sol)) .tc-tablo thead tr > th:first-child:not(.tc-tablo-sec) { z-index: 3; }
 }
 
+/* Yapışık kimlik sütunu ile son sütun kaba birlikte sığmıyorsa (Tablo ölçer, data-sabit-akar) kimlik sütunu satırla akar: yoksa
+   sona kaydırınca son sütundaki eylem düğmesini örter. Başlığı yalnız üstte yapışık kalır. */
+.tc-tablo-kap[data-kaydir][data-sabit-akar] .tc-tablo td.tc-tablo-sabit-sol,
+.tc-tablo-kap[data-kaydir][data-sabit-akar] .tc-tablo tbody tr > td:first-child:not(.tc-tablo-sec) { position: static; border-right: 0; }
+.tc-tablo-kap[data-kaydir][data-sabit-akar] .tc-tablo thead th.tc-tablo-sabit-sol,
+.tc-tablo-kap[data-kaydir][data-sabit-akar] .tc-tablo thead tr > th:first-child:not(.tc-tablo-sec) { left: auto; z-index: 2; }
+
 /* Grup başlıkları (kart 3284): tablonun tam genişliğinde katlanır satır; ikinci düzey içeri girer. Kart kipinde kartların üstünde başlık. */
 .tc-tablo tr.tc-tablo-grup > th {
   padding: var(--b-1) var(--b-3); font-size: var(--yazi-s); font-weight: 700; color: var(--ink); text-align: left;
