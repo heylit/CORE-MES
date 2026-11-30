@@ -78,7 +78,7 @@ export function PanoSayfasi() {
         <div className="tc-ay3-ozet tc-ay3-pano-ozet" role="group" aria-label="Vardiya özeti" tabIndex={0}>
           {d?.sh.tanimsiz
             ? <VardiyaTanimsiz />
-            : <OzetKutu ust={`OEE · Vardiya ${d ? d.sh.name : ''}`} renk="hazard" deger={yuzdeMetni(o?.oee)} alt={`K ${yuzdeMetni(o?.A)} · P ${yuzdeMetni(o?.P)} · Q ${yuzdeMetni(o?.Q)}`} />}
+            : <OzetKutu ust={`OEE · Vardiya ${d ? d.sh.name : ''}`} renk="hazard" deger={yuzdeMetni(o?.oee)} alt={`K\u00a0${yuzdeMetni(o?.A)} · P\u00a0${yuzdeMetni(o?.P)} · Q\u00a0${yuzdeMetni(o?.Q)}`} />}
           <OzetKutu ust="Çalışıyor" renk="run" deger={String(o?.calisan ?? 0)} alt={`/ ${o?.karolar.length ?? 0} istasyon`} />
           <OzetKutu ust="Plansız duruş" renk="stop" deger={String(o?.plansiz ?? 0)} alt={`${dakikaMetni(o?.toplam.stop)} bu vardiya`} />
           <OzetKutu ust="Planlı duruş" renk="done" deger={String(o?.planli ?? 0)} alt="takvim + planlı neden" />

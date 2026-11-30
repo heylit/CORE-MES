@@ -41,3 +41,44 @@ for (const oran of [1, 1.3]) {
     expect(tasma).toBeLessThanOrEqual(0);
   });
 }
+
+// 3959 (Arayüz 3944-1 bakışı): özet başlığı kesilmez, tablette 3+3; bantta tema düğmesi saatle aynı satırda.
+test('Pano özet başlığı kesilmez; 768-1279 arası kutular 3+3; tema düğmesi saatle aynı satır', async ({ page, ac }) => {
+  const en = page.viewportSize()?.width ?? 0;
+  await ac('/arkon/pano');
+  await expect(page.getByRole('table', { name: 'İstasyonlar' })).toBeVisible({ timeout: 20_000 });
+  const serit = page.getByRole('group', { name: 'Vardiya özeti' });
+  const kesik = await serit.locator('.tc-ay3-ozet-ust').evaluateAll((es) => es.filter((e) => e.scrollWidth > e.clientWidth).length);
+  expect(kesik, 'kesik özet başlığı').toBe(0);
+  if (en >= 768 && en < 1280) {
+    const ustler = await serit.evaluate((e) => [...e.children].map((c) => Math.round(c.getBoundingClientRect().top)));
+    const satir = new Map<number, number>();
+    for (const u of ustler) satir.set(u, (satir.get(u) ?? 0) + 1);
+    expect([...satir.values()], 'satır başına kutu').toEqual([3, 3]);
+  }
+  if (en >= 768) {
+    const bant = page.locator('.tc-ay-bant');
+    const tema = await bant.getByRole('button', { name: 'Tema değiştir' }).boundingBox();
+    const saat = await bant.locator('.tc-ay-saat').boundingBox();
+    expect(tema && saat && Math.abs((tema.y + tema.height / 2) - (saat.y + saat.height / 2)) < saat.height).toBe(true);
+  }
+});
+
+test('Hazırlık sütun düğmesindeki gizli sayısı okunur boyutta', async ({ page, ac }) => {
+  await ac('/arkon/hazirlik');
+  await expect(page.locator('.tc-ay2-takip-sutunlar > summary')).toBeVisible({ timeout: 20_000 });
+  const ozet = page.locator('.tc-ay2-takip-sutunlar > summary small');
+  test.skip(await ozet.count() === 0, 'gizli sütun yok');
+  const px = await ozet.first().evaluate((e) => parseFloat(getComputedStyle(e).fontSize));
+  expect(px).toBeGreaterThanOrEqual(12);
+});
+
+test('Kalite notundaki Kalite Merkezi bağlantısı dokunmatik genişlikte 44 px', async ({ page, ac }) => {
+  const en = page.viewportSize()?.width ?? 0;
+  test.skip(en >= 1024, 'yalnız dokunmatik genişlik');
+  await ac('/arkon/kalite');
+  const bag = page.getByRole('link', { name: "Kalite Merkezi'ni aç" });
+  await expect(bag).toBeVisible({ timeout: 20_000 });
+  const boy = (await bag.boundingBox())?.height ?? 0;
+  expect(boy).toBeGreaterThanOrEqual(44);
+});

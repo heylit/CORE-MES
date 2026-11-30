@@ -42,6 +42,10 @@
 .tc-ay-bant-kisayol, .tc-ay-bant > .tc-ay-baglanti, .tc-ay-bant > .tc-ay-saat { order: 2; }
 .tc-ay-bant-tema { order: 3; }
 .tc-ay-diger { display: none; }
+/* 3959: tablette bağlantı adı dar bantta yalnız nokta (adı kapının aria-label'ında); tema düğmesi tek başına alt satıra düşmez. */
+@media (min-width: 768px) and (max-width: 1023px) {
+  .tc-ay-bant > .tc-ay-baglanti .tc-rozet { font-size: 0; gap: 0; padding: var(--b-2); }
+}
 @media (max-width: 767px) {
   .tc-ay-bant { gap: var(--b-2); }
   .tc-ay-bant-ek { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-2); order: 4; flex: 1 1 100%; min-width: 0; }
