@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import type { KucukResimlerCevabi } from '#paylasilan/sozlesme/belge-merkezi.ts';
-import type { AcikSiparisSatiri, AcikSiparisSatirlariCevabi, KonumlarCevabi, MalKabullerCevabi, MalzemeOzetiCevabi } from '#paylasilan/sozlesme/stok.ts';
+import type { AcikSiparisSatiri, AcikSiparisSatirlariCevabi, FasonIsleriCevabi, KonumlarCevabi, MalKabullerCevabi, MalzemeOzetiCevabi } from '#paylasilan/sozlesme/stok.ts';
 import { render } from '@testing-library/react';
 import { DEPOCU, ac, json, sunucuKur } from './test-ortak.tsx';
 import { EslesmeDurumu, bosSatir, siparistenSatir } from './MalKabul.tsx';
@@ -31,6 +31,9 @@ function kur() {
     'GET /stok/acik-siparis-satirlari': () => json(200, { satirlar: SATIRLAR } satisfies AcikSiparisSatirlariCevabi),
     'GET /stok/malzemeler/41/ozet': () => json(200, ozet(41, 'Deneme braket')),
     'GET /stok/malzemeler/42/ozet': () => json(200, ozet(42, 'Deneme flanş')),
+    // 3990: fason iş emirli hizmet satırında iş emriyle okunur ve kendiliğinden seçilir; dönen kart rotadaki çıktıdır.
+    'GET /stok/fason-isleri': () => json(200, { isler: [{ isEmriId: 7, emirNo: 'UE-DNM-1', opNo: 30, adim: 'Kaplama', gonderilen: 4, donen: 0, hurda: 0,
+      donenKart: { malzemeId: 42, kod: 'YM-DNM-42', ad: 'Deneme flanş', birim: 'adet' }, statulu: false, donusYolu: 'gkk' }] } satisfies FasonIsleriCevabi),
     'GET /cizimler/kucuk-resimler': () => json(200, { resimler: [{ hedefId: 41, belgeId: 3, revizyonId: 9, harf: 'B', kareSayisi: 1, revUyumu: true }] } satisfies KucukResimlerCevabi),
   });
 }
@@ -93,7 +96,7 @@ describe('mal kabulde sipariş revizyonu, fason rozeti ve malzeme resmi (2872, 2
     expect(blok.textContent).toBe('İşlenen malzemeYM-DNM-42 · Deneme flanşRev BKalan 4 adetEmir UE-DNM-1');
     expect(within(alan).queryByRole('alert')).toBeNull();
     expect(within(alan).getByRole('status').textContent).toContain('eşleşiyor');
-    expect((screen.getByRole('button', { name: 'Kabul et' }) as HTMLButtonElement).disabled).toBe(false);
+    await waitFor(() => expect((screen.getByRole('button', { name: 'Kabul et' }) as HTMLButtonElement).disabled).toBe(false));
   });
 });
 

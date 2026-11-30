@@ -10,7 +10,7 @@ import type { Kullanici } from '#cekirdek/yetki.ts';
 import { ISTEK_KIMLIGI_BASLIGI } from '#paylasilan/istek-kimligi.ts';
 import type { KmGirisBekleyenCevabi, KmGirisKayitlariCevabi } from '#paylasilan/sozlesme/kalite-merkezi.ts';
 import type { OnTalepleriCevabi } from '#paylasilan/sozlesme/satin-alma.ts';
-import type { FasonIsleriCevabi, IsMalzemeleriCevabi } from '#paylasilan/sozlesme/stok.ts';
+import type { AcikSiparisSatirlariCevabi, FasonIsleriCevabi, IsMalzemeleriCevabi } from '#paylasilan/sozlesme/stok.ts';
 import { sayimGovdesi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { denetimYaz } from '../denetim/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
@@ -19,7 +19,7 @@ import { kimlikCozucu } from '../oturum/disari.ts';
 import { emirBaslat, emirBitir, emirSayim, kararliSayimiSonuclandir, uretimEmriAc } from '../uretim-emirleri/disari.ts';
 import type { IsEmriGirdisi } from '../uretim-emirleri/disari.ts';
 import { adimCiktisiCozucusuKaydet, adimStatusuCozucusuKaydet, fasonEksikGonderimSayisi, uretimGirisi } from './servis.ts';
-import { FASON_DONUS_KARANTINA } from './kurallar.ts';
+import { FASON_DONUS_KARANTINA, FASON_ISI_SIPARISTEN_FARKLI } from './kurallar.ts';
 
 const PAROLA = 'dogru-parola-1';
 interface Cevap<T = unknown> { durum: number; govde: T }
@@ -200,12 +200,31 @@ describe('stok fason iki adım (gerçek PostgreSQL)', () => {
     const kabuleRed = await fasonKabulu(sip.siparisSatirId, urunNo, 4, e.fasonIsEmriId, undefined, kabulKonumu);
     assert.equal(kabuleRed.durum, 400, 'fason dönüşü kabul konumuna girmez');
     assert.equal(kabuleRed.govde.mesaj, FASON_DONUS_KARANTINA);
+    // 3990: işe bağlı hizmet sipariş satırına başka işin dönüşü yazılmaz; kendi işiyle yazılır.
+    await o().sahip.sorgu('UPDATE satin_alma_siparis_satiri SET is_emri_id = (SELECT id FROM uretim_emirleri_is_emri WHERE id <> $2 ORDER BY id LIMIT 1) WHERE id = $1', [sip.siparisSatirId, e.fasonIsEmriId]);
+    const baskaIs = await fasonKabulu(sip.siparisSatirId, urunNo, 4, e.fasonIsEmriId, undefined, krn);
+    assert.deepEqual([baskaIs.durum, baskaIs.govde.mesaj], [400, FASON_ISI_SIPARISTEN_FARKLI]);
+    // 3990: bağ yalnız talep kaleminde olsa da açık sipariş satırı işini taşır; denetim de onunla yapılır.
+    await o().sahip.sorgu('UPDATE satin_alma_siparis_satiri SET is_emri_id = NULL WHERE id = $1', [sip.siparisSatirId]);
+    await o().sahip.sorgu('UPDATE satin_alma_talep_kalemi k SET is_emri_id = $2 FROM satin_alma_siparis_satiri s WHERE s.id = $1 AND k.talep_id = s.talep_id AND k.id = s.kalem_id', [sip.siparisSatirId, e.fasonIsEmriId]);
+    const acik = (await istek<AcikSiparisSatirlariCevabi>('depo', 'GET', '/stok/acik-siparis-satirlari')).govde.satirlar.find((x) => x.id === sip.siparisSatirId);
+    assert.equal(acik?.isEmriId, e.fasonIsEmriId, 'kalemdeki bağ satıra düşer');
     const d = await fasonKabulu(sip.siparisSatirId, urunNo, 4, e.fasonIsEmriId);
     assert.equal(d.durum, 200, JSON.stringify(d.govde));
     assert.deepEqual([await bakiye('k.kod', `FSN-${String(f.firmaId)}`, e.id), await bakiye('k.id', krn, e.id), await bakiye('k.kod', 'KABUL', e.id)], [2, 4, 0]);
     assert.equal(await kaliteli(krn, e.id, 'karar_bekliyor'), 4, 'karantinada karar bekliyor');
     const kayit = (await istek<FasonIsleriCevabi>('depo', 'GET', `/stok/fason-isleri?konumId=${String(sip.kutu)}`)).govde.isler.find((x) => x.isEmriId === e.fasonIsEmriId);
     assert.deepEqual([kayit?.donen, kayit?.hurda, kayit?.statulu], [4, 0, false]);
+    // 3990: sipariş satırının fason işi kutu beklemeden emriyle okunur; kutu ya da iş verilmezse ya da ikisi birden verilirse 400.
+    // Aynı firmada ikinci fason işi: kutu ikisini, iş yalnız kendini verir.
+    const e2 = await fasonluEmir(f.firmaId);
+    assert.equal((await fason(e2.id, e2.fasonIsEmriId, 'fason-gidis', { adet: 2 })).durum, 200);
+    const kutuyla = (await istek<FasonIsleriCevabi>('depo', 'GET', `/stok/fason-isleri?konumId=${String(sip.kutu)}`)).govde.isler.map((x) => x.isEmriId);
+    assert.deepEqual([kutuyla.includes(e.fasonIsEmriId), kutuyla.includes(e2.fasonIsEmriId)], [true, true]);
+    const emirle = (await istek<FasonIsleriCevabi>('depo', 'GET', `/stok/fason-isleri?isEmriId=${String(e.fasonIsEmriId)}`)).govde.isler;
+    assert.deepEqual(emirle.map((x) => [x.isEmriId, x.donen]), [[e.fasonIsEmriId, 4]]);
+    assert.equal((await istek('depo', 'GET', '/stok/fason-isleri')).durum, 400);
+    assert.equal((await istek('depo', 'GET', `/stok/fason-isleri?konumId=${String(sip.kutu)}&isEmriId=${String(e.fasonIsEmriId)}`)).durum, 400);
     const fire = await o().sahip.tek<{ m: string | null }>("SELECT sum(miktar)::text AS m FROM stok_hareketi WHERE cikis_nedeni = 'fire' AND uretim_emri_id = $1", [e.id]);
     assert.equal(fire?.m ?? null, null, 'firmadan fire düşülmez');
     // Açık emrin firmadaki parçası eksik sayılmaz.

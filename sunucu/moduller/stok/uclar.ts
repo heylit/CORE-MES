@@ -118,7 +118,7 @@ export const uclar = [
   uc({ yontem: 'POST', kilitlenmedeYinele: true, tekrarKorumali: true, yol: '/stok/partiler/:id/son-kullanma', yetki: 'stok.skt-onayla', parametre: kimlikParametresi, govde: sktDuzeltGovdesi, cevap: sktDuzeltCevabi, isle: ({ db, kullanici, parametre, govde }) => s.sktDuzelt(db, kullanici.id, parametre.id, govde) }),
   uc({ yontem: 'GET', yol: '/stok/partiler/:id/iz', yetki: OKUMA, parametre: kimlikParametresi, cevap: partiIziCevabi, isle: ({ db, parametre }) => s.partiIzi(db, parametre.id) }),
 
-  uc({ yontem: 'GET', yol: '/stok/fason-isleri', yetki: 'stok.giris', sorgu: fasonIsleriSorgusu, cevap: fasonIsleriCevabi, isle: ({ db, sorgu }) => s.fasonIsleri(db, sorgu.konumId) }),
+  uc({ yontem: 'GET', yol: '/stok/fason-isleri', yetki: 'stok.giris', sorgu: fasonIsleriSorgusu, cevap: fasonIsleriCevabi, isle: ({ db, sorgu }) => s.fasonIsleri(db, sorgu) }),
   // 3708: kaynağında muayene (sonraki adım fason) ve kontrolsüz geçişte fason adımı aktarımla kapanır; yetki fason dönüşünü yazanla aynıdır.
   uc({ yontem: 'POST', kilitlenmedeYinele: true, tekrarKorumali: true, yol: '/stok/fason-aktarimi', yetki: 'stok.giris', govde: fasonAktarimGovdesi, cevap: fasonAktarimCevabi, isle: ({ db, kullanici, govde }) => s.fasonAktar(db, kullanici.id, govde) }),
   uc({ yontem: 'GET', yol: '/stok/acik-siparis-satirlari', yetki: ACIK_SIPARIS_OKUMA, cevap: acikSiparisSatirlariCevabi, isle: ({ db }) => s.acikSiparisSatirlari(db) }),

@@ -516,12 +516,19 @@ async function fasonAktarimiYansit(db: Db, kisiId: number, uretimEmriId: number,
   }
 }
 // Mal kabulün fason kutusu: firmanın açık emirlerindeki fason işleri, rotaya göre dönecek kartla (girdili emirde).
-export async function fasonIsleri(db: Db, konumId: number): Promise<FasonIsleriCevabi> {
-  const konum = await sorgular.konumBul(db, konumId);
-  if (!konum || konum.tur !== 'fason') throw dogrulama('Fason kutusu bulunamadı.', 'konumId');
-  const firmaId = await sorgular.konumFirmasi(db, konumId);
-  if (firmaId === null) return { isler: [] };
-  const isler = (await fasonIsEmirleri(db)).filter((x) => x.firmaId === firmaId && (x.gonderilen ?? 0) > 0);
+export async function fasonIsleri(db: Db, g: { konumId?: number | undefined; isEmriId?: number | undefined }): Promise<FasonIsleriCevabi> {
+  let uygun: (x: { isEmriId: number; firmaId: number | null }) => boolean;
+  if (g.isEmriId !== undefined) {
+    const isEmriId = g.isEmriId;
+    uygun = (x) => x.isEmriId === isEmriId;
+  } else {
+    const konum = await sorgular.konumBul(db, g.konumId ?? 0);
+    if (!konum || konum.tur !== 'fason') throw dogrulama('Fason kutusu bulunamadı.', 'konumId');
+    const firmaId = await sorgular.konumFirmasi(db, konum.id);
+    if (firmaId === null) return { isler: [] };
+    uygun = (x) => x.firmaId === firmaId;
+  }
+  const isler = (await fasonIsEmirleri(db)).filter((x) => uygun(x) && (x.gonderilen ?? 0) > 0);
   const durumlar = await emirDurumlari(db, isler.map((x) => x.uretimEmriId));
   const sonuc: FasonIsleriCevabi['isler'] = [];
   for (const x of isler) {
