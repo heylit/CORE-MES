@@ -1355,7 +1355,10 @@ export async function talimatOkunduKomutu(db: Db, kullanici: Kullanici, emirId: 
 export async function terminalSartnameleri(db: Db, kullanici: Kullanici, emirId: number, isEmriId: number): Promise<TerminalSartnameleriCevabi> {
   const ie = (await sorgular.isEmirleriGetir(db, [emirId])).find((x) => x.id === isEmriId);
   if (ie === undefined) throw bulunamadi(IS_EMRI_YOK);
-  if (ie.istasyonId !== null) await kapsaminda(db, kullanici.id, ie.istasyonId);
+  // Okuma yolu kilitlemez: istasyonsuz iş emrinde kapsam emrin istasyonundan denetlenir, o da yoksa okuma komutlar gibi reddedilir.
+  const istasyonId = ie.istasyonId ?? (await sorgular.emirBul(db, emirId))?.istasyonId ?? null;
+  if (istasyonId === null) throw cakisma(ISTASYONSUZ_ADIM);
+  await kapsaminda(db, kullanici.id, istasyonId);
   return { isEmriId, sartnameler: await isEmriTerminalSartnameleri(db, isEmriId) };
 }
 

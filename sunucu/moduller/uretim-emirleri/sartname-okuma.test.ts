@@ -6,7 +6,7 @@ import type { Kullanici } from '#cekirdek/yetki.ts';
 import { kullaniciYukle, rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { uretimEmriAc } from './disari.ts';
 import type { IsEmriGirdisi } from './disari.ts';
-import { sartnameDegerMetni, terminalSartnamesi } from './kurallar.ts';
+import { ISTASYONSUZ_ADIM, KAPSAM_DISI, sartnameDegerMetni, terminalSartnamesi } from './kurallar.ts';
 import type { SabitSartname } from './kurallar.ts';
 import { sartnameOkuyucusuKaydet } from './sartname-okuma.ts';
 import { terminalSartnameleri } from './servis.ts';
@@ -125,6 +125,20 @@ describe('3983 terminal şartnameleri (gerçek PostgreSQL)', () => {
     const a = await emirAc([adim(1, null)]);
     const b = await emirAc([adim(1, null)]);
     await assert.rejects(o().vt.okumaTx((db) => terminalSartnameleri(db, operator, a.uretimEmriId, b.isEmriIdleri[0]!)), /İş emri|bulunamadı/i);
+  });
+
+  test('istasyonsuz iş emrinde kapsam emrin istasyonundan denetlenir; ikisi de yoksa reddedilir', async () => {
+    const { uretimEmriId: id, isEmriIdleri: [ie] } = await emirAc([adim(1, null)]);
+    kayit.set(ie!, [sabit(1, 'ORN-SP-12', {})]);
+    await o().sahip.sorgu('UPDATE uretim_emirleri_is_emri SET istasyon_id = NULL WHERE id = $1', [ie]);
+    await o().sahip.sorgu('UPDATE uretim_emri SET istasyon_id = NULL WHERE id = $1', [id]);
+    await assert.rejects(o().vt.okumaTx((db) => terminalSartnameleri(db, operator, id, ie!)), (e: Error) => e.message === ISTASYONSUZ_ADIM);
+    await o().sahip.sorgu('UPDATE uretim_emri SET istasyon_id = $2 WHERE id = $1', [id, istasyonId]);
+    const kisitli = await kisiEkle('operator_kisitli', 'operator');
+    const baska = await o().sahip.tek<{ id: number }>("INSERT INTO is_merkezi (kod, ad) VALUES ('TSAB', 'Başka Merkez') RETURNING id");
+    await o().sahip.sorgu('INSERT INTO kisi_is_merkezi (kisi_id, is_merkezi_id) VALUES ($1, $2)', [kisitli.id, baska?.id]);
+    await assert.rejects(o().vt.okumaTx((db) => terminalSartnameleri(db, kisitli, id, ie!)), (e: Error & { kod?: string }) => e.message === KAPSAM_DISI && e.kod === 'YETKI_YOK');
+    assert.deepEqual((await o().vt.okumaTx((db) => terminalSartnameleri(db, operator, id, ie!))).sartnameler.map((x) => x.kod), ['ORN-SP-12']);
   });
 
   test('okuyucu bağlı değilse terminal şartname görmez (uydurulmaz)', async () => {
