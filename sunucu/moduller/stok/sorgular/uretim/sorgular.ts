@@ -160,11 +160,16 @@ export const geriAlinmamisSevkHareketleri = async (db: Db, uretimEmriId: number,
 // Kart #1413 (kullanıcı kararları K2 "Hayır", K3 "Uyarıyla izin"): başka emrin partisi hiç düşülmez; statülü girdi yalnız bu istasyonda
 // (teslim edilmiş) ya da fasondan dönüp mal kabulde (#1407) aranır; statüsüz girdi önce istasyonda, yetmezse depoda. Başka istasyon yalnız "bulunduğu yer" gösteriminde listelenir.
 // tumKalite: istasyondaki karar bekleyen ve red parça da girdidir (135, 138 a); depodaki yalnız serbest alınır.
+// 3942: kabuldeki emre bağlı olmayan partinin (tedarikçi partisi ya da partisiz) parçası, emrin fason GKK kararıyla o kabule girdiyse bu emrindir.
+const DONEN_SQL = (emir: string): string =>
+  `(k.tur = 'kabul' AND p.uretim_emri_id IS NULL AND EXISTS (SELECT 1 FROM stok_hareketi h WHERE h.uretim_emri_id = ${emir} AND h.malzeme_id = b.malzeme_id
+     AND h.hedef_konum_id = b.konum_id AND h.hedef_statu_id IS NOT DISTINCT FROM b.statu_id AND h.tur = 'transfer' AND h.aciklama LIKE '${GKK_KARARI}%'
+     AND NOT EXISTS (SELECT 1 FROM stok_hareketi g WHERE g.geri_alinan_id = h.id)))`;
 export const uretimGirdiKaynaklari = (
   db: Db, malzemeId: number, statuId: number | null, istasyonKonumId: number, uretimEmriId: number | null, digerIstasyonlar = false, tumKalite = false,
-): Promise<{ konumId: number; partiId: number | null; partiEmriId: number | null; kaliteDurumu: KaliteDurumu; serbest: string }[]> =>
+): Promise<{ konumId: number; partiId: number | null; partiEmriId: number | null; donen: boolean; kaliteDurumu: KaliteDurumu; serbest: string }[]> =>
   db.sorgu(
-    `SELECT b.konum_id AS "konumId", b.parti_id AS "partiId", p.uretim_emri_id AS "partiEmriId", b.kalite_durumu AS "kaliteDurumu",
+    `SELECT b.konum_id AS "konumId", b.parti_id AS "partiId", p.uretim_emri_id AS "partiEmriId", ${DONEN_SQL('$5::int')} AS donen, b.kalite_durumu AS "kaliteDurumu",
             (b.miktar - COALESCE((SELECT sum(t.miktar) FROM stok_teslim t WHERE t.durum = 'yolda' AND t.kaynak_konum_id = b.konum_id AND t.malzeme_id = b.malzeme_id
                                   AND t.parti_id IS NOT DISTINCT FROM b.parti_id AND t.statu_id IS NOT DISTINCT FROM b.statu_id AND t.kalite_durumu = b.kalite_durumu), 0))::text AS serbest
        FROM stok_bakiye b JOIN stok_konum k ON k.id = b.konum_id LEFT JOIN stok_parti p ON p.id = b.parti_id
@@ -358,12 +363,12 @@ export const fasonaTasinan = async (db: Db, uretimEmriId: number, malzemeId: num
 export interface GirdiKaynagiAnahtari { malzemeId: number; statuId: number | null; uretimEmriId: number | null }
 export const uretimGirdiKaynaklariToplu = async (
   db: Db, anahtarlar: readonly GirdiKaynagiAnahtari[], istasyonKonumId: number, digerIstasyonlar = false,
-): Promise<{ konumId: number; partiId: number | null; partiEmriId: number | null; kaliteDurumu: KaliteDurumu; serbest: string }[][]> => {
+): Promise<{ konumId: number; partiId: number | null; partiEmriId: number | null; donen: boolean; kaliteDurumu: KaliteDurumu; serbest: string }[][]> => {
   if (anahtarlar.length === 0) return [];
-  const satirlar = await db.sorgu<{ sira: number; konumId: number; partiId: number | null; partiEmriId: number | null; kaliteDurumu: KaliteDurumu; serbest: string }>(
+  const satirlar = await db.sorgu<{ sira: number; konumId: number; partiId: number | null; partiEmriId: number | null; donen: boolean; kaliteDurumu: KaliteDurumu; serbest: string }>(
     `SELECT c.sira::int AS sira, x.* FROM unnest($1::int[], $2::int[], $3::int[]) WITH ORDINALITY AS c(malzeme_id, statu_id, emir_id, sira)
        CROSS JOIN LATERAL (
-         SELECT b.konum_id AS "konumId", b.parti_id AS "partiId", p.uretim_emri_id AS "partiEmriId", b.kalite_durumu AS "kaliteDurumu",
+         SELECT b.konum_id AS "konumId", b.parti_id AS "partiId", p.uretim_emri_id AS "partiEmriId", ${DONEN_SQL('c.emir_id')} AS donen, b.kalite_durumu AS "kaliteDurumu",
                 (b.miktar - COALESCE((SELECT sum(t.miktar) FROM stok_teslim t WHERE t.durum = 'yolda' AND t.kaynak_konum_id = b.konum_id AND t.malzeme_id = b.malzeme_id
                                       AND t.parti_id IS NOT DISTINCT FROM b.parti_id AND t.statu_id IS NOT DISTINCT FROM b.statu_id AND t.kalite_durumu = b.kalite_durumu), 0))::text AS serbest
            FROM stok_bakiye b JOIN stok_konum k ON k.id = b.konum_id LEFT JOIN stok_parti p ON p.id = b.parti_id
@@ -374,7 +379,7 @@ export const uretimGirdiKaynaklariToplu = async (
           ORDER BY (b.konum_id = $4) DESC, (p.uretim_emri_id IS NOT NULL AND p.uretim_emri_id = c.emir_id) DESC, b.ilk_giris, b.id) x
       ORDER BY c.sira`,
     [anahtarlar.map((a) => a.malzemeId), anahtarlar.map((a) => a.statuId), anahtarlar.map((a) => a.uretimEmriId), istasyonKonumId, digerIstasyonlar]);
-  const l = anahtarlar.map((): { konumId: number; partiId: number | null; partiEmriId: number | null; kaliteDurumu: KaliteDurumu; serbest: string }[] => []);
+  const l = anahtarlar.map((): { konumId: number; partiId: number | null; partiEmriId: number | null; donen: boolean; kaliteDurumu: KaliteDurumu; serbest: string }[] => []);
   for (const { sira, ...x } of satirlar) l[sira - 1]!.push(x);
   return l;
 };

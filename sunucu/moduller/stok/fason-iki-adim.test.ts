@@ -9,7 +9,7 @@ import { UygulamaHatasi } from '#cekirdek/hata.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
 import { ISTEK_KIMLIGI_BASLIGI } from '#paylasilan/istek-kimligi.ts';
 import type { KmGirisBekleyenCevabi, KmGirisKayitlariCevabi } from '#paylasilan/sozlesme/kalite-merkezi.ts';
-import type { FasonIsleriCevabi } from '#paylasilan/sozlesme/stok.ts';
+import type { FasonIsleriCevabi, IsMalzemeleriCevabi } from '#paylasilan/sozlesme/stok.ts';
 import { sayimGovdesi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { denetimYaz } from '../denetim/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
@@ -486,6 +486,12 @@ describe('stok fason iki adım (gerçek PostgreSQL)', () => {
       assert.match((red.govde as { mesaj?: string }).mesaj ?? '', /^Önceki adımın parçası .* bu istasyonda yetmiyor; 10 eksik\./, 'ham malzeme değil önceki adımın parçası istenir');
       // Statülü dönen parça mal kabulden sonraki adımın istasyonuna statüsüyle alınır (depodan istek açılmaz), sonra sayılır.
       const ist3 = (await o().sahip.tek<{ id: number }>('SELECT istasyon_id AS id FROM makine WHERE id = $1', [m3]))!.id;
+      // 3941, 3942: mal kabul yeri türüyle gelir; partisiz parça emrin fason dönüşüyle girdiği için bu emrindir.
+      const liste = await istek<IsMalzemeleriCevabi>('operator', 'GET', `/stok/teslim-kutusu/is-malzemeleri?istasyonId=${String(ist3)}`);
+      assert.equal(liste.durum, 200, JSON.stringify(liste.govde));
+      const hmYerleri = liste.govde.isler.find((x) => x.uretimEmriId === id && x.opNo === 30)?.malzemeler.find((m) => m.malzemeId === hm)?.yerler ?? [];
+      const kabulYeri = await yer('KABUL');
+      assert.deepEqual(hmYerleri.filter((y) => y.konumId === kabulYeri).map((y) => [y.tur, y.buEmrin, y.miktar]), [['kabul', true, '10']], JSON.stringify(hmYerleri));
       const al = await istek('operator', 'POST', '/stok/teslim-kutusu/is-malzemeleri/iste', {
         istasyonId: ist3, uretimEmriId: id, opNo: 30, malzemeId: hm, kaynakKonumId: await yer('KABUL'), kaynakKimligi: 'al-3919-1',
       });

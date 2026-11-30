@@ -324,11 +324,13 @@ async function girdiYerleri(
   return (await yerleriAdlandir(db, [toplam]))[0]!;
 }
 type YerToplami = { konumId: number; buEmrin: boolean; m: bigint }[];
-function yerToplamlari(kaynaklar: readonly { konumId: number; partiEmriId: number | null; serbest: string }[], istasyonKonumu: number | null, uretimEmriId: number): YerToplami {
+// Bu emrin parçası: partisi emre bağlı ya da emrin fason dönüşüyle kabule girmiş (3942).
+const emrinMi = (x: { partiEmriId: number | null; donen: boolean }, uretimEmriId: number): boolean => x.partiEmriId === uretimEmriId || x.donen;
+function yerToplamlari(kaynaklar: readonly { konumId: number; partiEmriId: number | null; donen: boolean; serbest: string }[], istasyonKonumu: number | null, uretimEmriId: number): YerToplami {
   const toplam = new Map<string, { konumId: number; buEmrin: boolean; m: bigint }>();
   for (const x of kaynaklar) {
     if (x.konumId === istasyonKonumu || binde(x.serbest) <= 0n) continue;
-    const buEmrin = x.partiEmriId === uretimEmriId;
+    const buEmrin = emrinMi(x, uretimEmriId);
     const a = `${x.konumId}:${buEmrin}`;
     toplam.set(a, { konumId: x.konumId, buEmrin, m: (toplam.get(a)?.m ?? 0n) + binde(x.serbest) });
   }
@@ -339,7 +341,9 @@ async function yerleriAdlandir(db: Db, listeler: readonly YerToplami[]): Promise
   const uclar = new Map((await sorgular.teslimUclari(db, [...new Set(listeler.flatMap((l) => l.map((x) => x.konumId)))])).map((u) => [u.konumId, u]));
   const istKodlari = await istasyonKodlari(db, [...uclar.values()].map((u) => u.istasyonId));
   const yerKodu = (konumId: number): string => { const u = uclar.get(konumId); return (u?.istasyonId == null ? undefined : istKodlari.get(u.istasyonId)) ?? u?.kod ?? `#${konumId}`; };
-  return listeler.map((l) => l.map(({ konumId, buEmrin, m }) => ({ konum: yerKodu(konumId), miktar: bindenMetin(m), konumId, istasyonId: uclar.get(konumId)?.istasyonId ?? null, buEmrin })));
+  return listeler.map((l) => l.map(({ konumId, buEmrin, m }) => ({
+    konum: yerKodu(konumId), miktar: bindenMetin(m), konumId, istasyonId: uclar.get(konumId)?.istasyonId ?? null, tur: uclar.get(konumId)?.tur ?? null, buEmrin,
+  })));
 }
 // Teslim al'daki iş malzemeleri (kart #1289): istasyonda bitmemiş her adımın stoklanan girdileri, adım bitene kadar; bulunduğu yer ve
 // açık istekle. Kalan adet, çalışan adımda sayılan sağlam düşülerek hesaplanır; çok katmanlı emrin alt düğümünde gereken kök başına adetle
@@ -449,7 +453,7 @@ export async function isMalzemesiIste(db: Db, k: Kullanici, g: IsMalzemesiIsteGo
   const hedef = await istasyonKonumuBul(db, istasyonId, 'istasyonId');
   const buEmrin = g.buEmrin ?? null;
   const satirlar = (await sorgular.uretimGirdiKaynaklari(db, malzemeId, statuId, kaynak.konumId, uretimEmriId))
-    .filter((x) => x.konumId === kaynak.konumId && (buEmrin === null || (x.partiEmriId === uretimEmriId) === buEmrin));
+    .filter((x) => x.konumId === kaynak.konumId && (buEmrin === null || emrinMi(x, uretimEmriId) === buEmrin));
   const alinacaklar = kaynaklardanAl(satirlar, eksik);
   if (alinacaklar.length === 0) throw dogrulama(`${kaynak.kod} yerinde serbest malzeme yok.`, 'kaynakKonumId');
   const acilanKartlar: AcilanKart[] = [];
