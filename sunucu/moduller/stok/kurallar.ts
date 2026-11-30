@@ -1636,7 +1636,9 @@ export interface IstasyonArtisi { malzeme: string; konum: string; miktar: bigint
 export function kapanisStoguIslendi(g: {
   adet: number; saglamAdet: number | null; girilen: bigint; istasyonEksileri: readonly IstasyonEksisi[]; istasyonArtilari: readonly IstasyonArtisi[];
 }): KapanisMaddeBilgisi {
-  const artilar = g.istasyonArtilari.length === 0 ? [] : [`istasyonda kalan: ${g.istasyonArtilari.map((x) => `${x.konum} ${x.malzeme} ${bindenMetin(x.miktar)}${x.statulu ? ' (statülü)' : ''}`).join(', ')} (depoya taşıyın ya da fire çıkışı yapın)`];
+  // 3992: statülü stok taşımaya ve çıkışa kapalıdır (STK-S3); kapatmanın ilk adımı statüyü serbeste çevirmektir, metin bunu söyler.
+  const yol = g.istasyonArtilari.some((x) => x.statulu) ? 'statülüyü önce Reçete ve Rota > Stok sayfasında Statü atlat ile Serbest\'e çevirin, sonra depoya taşıyın ya da fire çıkışı yapın' : 'depoya taşıyın ya da fire çıkışı yapın';
+  const artilar = g.istasyonArtilari.length === 0 ? [] : [`istasyonda kalan: ${g.istasyonArtilari.map((x) => `${x.konum} ${x.malzeme} ${bindenMetin(x.miktar)}${x.statulu ? ' (statülü)' : ''}`).join(', ')} (${yol})`];
   if (g.saglamAdet === 0) return artilar.length === 0 ? { durum: 'gerekmez', ayrinti: 'Sağlam parça yok' } : { durum: 'eksik', ayrinti: ['Sağlam parça yok', ...artilar].join('; ') };
   const hedef = BigInt(g.saglamAdet ?? g.adet) * 1000n;
   const giris = `${bindenMetin(g.girilen)} / ${bindenMetin(hedef)} stoğa girdi`;
