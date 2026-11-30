@@ -153,6 +153,20 @@ describe('İK kuralları', () => {
     assert.equal(ucretDenetle(e, { ...e, brutMaas: 45000 }, ['ik.personel-yaz', 'ik.ucret-yaz']), null);
   });
 
+  test('3965: yan hak, yemek, yol, teşvik ve prim de ücret yetkisi ister; formun boş halleri değer sayılmaz', () => {
+    const e = { id: 'emp_1', brutMaas: 40000, yemekYontem: 'Genel ayar' };
+    const degisimler: Record<string, unknown>[] = [
+      { yanHakTutar: 2000 }, { yemekYontem: 'Nakit' }, { yemekHesap: 'Aylık sabit' }, { yemekDeger: 300 }, { yolYontem: 'Nakit' },
+      { yolHesap: 'Aylık sabit' }, { yolDeger: 50 }, { tesvikId: 'ORN-5510' }, { primler: { ORN_PRIM: { aktif: true, deger: 1000 } } },
+    ];
+    for (const d of degisimler) {
+      assert.equal(kod(ucretDenetle(e, { ...e, ...d }, ['ik.personel-yaz'])), 'YETKI_YOK', JSON.stringify(d));
+      assert.equal(ucretDenetle(e, { ...e, ...d }, ['ik.personel-yaz', 'ik.ucret-yaz']), null, JSON.stringify(d));
+    }
+    assert.equal(ucretDenetle(null, { id: 'emp_2', yemekYontem: 'Genel ayar', yolYontem: 'Genel ayar', yemekHesap: '', primler: {}, tesvikId: '' }, ['ik.personel-yaz']), null, 'boş yeni kayıt');
+    assert.equal(ucretDenetle({ ...e, yanHaklar: 'ORNEK servis' }, { ...e, yanHaklar: 'ORNEK servis ve yemek' }, ['ik.personel-yaz']), null, 'açıklama metni para değil');
+  });
+
   test('IK-14: yalnız kendi personel kaydının iletişim bilgisi', () => {
     assert.equal(iletisimDenetle('emp_1', 'emp_1'), null);
     assert.equal(kod(iletisimDenetle('emp_2', 'emp_1')), 'YETKI_YOK');

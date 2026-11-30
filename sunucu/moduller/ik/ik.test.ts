@@ -158,6 +158,16 @@ describe('İnsan Kaynakları (gerçek PostgreSQL, gerçek giriş)', () => {
     await kaydet(c.uzm, 'personel', { ...a.govde, telefon: '0555' });
   });
 
+  test('3965: ücret yetkisi olmayan yan hak, yemek, yol, teşvik ve prim değiştiremez; boş formla yeni kayıt açar', async () => {
+    await kaydet(c.uzm, 'personel', personel('emp_u2', { yemekYontem: 'Genel ayar', yolYontem: 'Genel ayar' }));
+    await ret(403, 'YETKI_YOK', c.uzm, 'POST', '/ik/personel/emp_u3/kaydet', { govde: personel('emp_u3', { yemekDeger: 500 }), surum: null });
+    const a = (await tamam<IkVeriCevabi>(c.uzm, 'GET', '/ik/veri')).kayitlar.find((k) => k.kimlik === 'emp_a')!;
+    surumler.set('emp_a', a.surum);
+    for (const d of [{ yanHakTutar: 9999 }, { yolDeger: 9999 }, { tesvikId: 'ORN-5510' }, { primler: { ORN_PRIM: { aktif: true, deger: 9999 } } }]) {
+      await ret(403, 'YETKI_YOK', c.uzm, 'POST', '/ik/personel/emp_a/kaydet', kaydetGovdesi({ ...a.govde, ...d }));
+    }
+  });
+
   test('IK-19, IK-23: sürüm denetimi; kayıt zamanı sunucudan', async () => {
     const r = await kaydet(c.uzm, 'departmanlar', { id: 'dept_1', kind: 'dept', ad: 'Üretim', createdAt: '2000-01-01T00:00:00Z' });
     assert.notEqual(r.kayit.govde['createdAt'], '2000-01-01T00:00:00Z');
