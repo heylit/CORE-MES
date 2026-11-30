@@ -178,11 +178,16 @@ const kumeler = (g: Gorunum): Kume[] => [...(g.maliyet ? [] : [MALIYET]), ...(g.
 
 // 3947 (3853-K3): aynı olay adı bekleyen değişikliğe ve değişiklik defterine de ayrıntısıyla yazılır (istemci kayit.ts bekleyeneYaz,
 // degisiklik-defteri-kurallar.ts defterSatirlari). Okuyan o kümeyi göremiyorsa satır kalır (ne, kim, ne zaman), tutar taşıyan ayrıntı boşalır.
-export function paraAyrintisiGizliMi(ne: unknown, g: Gorunum = HICBIRI): boolean {
-  return typeof ne === 'string' && kumeler(g).some((k) => k.iz.includes(ne));
+// 3973: yemek ve servis bedeli önceden 'Mesai kuralı' adıyla "kisiEk: ..." ayrıntısında yazılırdı; eski kayıttaki o satır da maliyettir.
+const ESKI_KISI_EK = (ne: string, ayrinti: unknown): boolean => ne === 'Mesai kuralı' && typeof ayrinti === 'string' && ayrinti.startsWith('kisiEk:');
+function olayGizliMi(ne: unknown, ayrinti: unknown, ks: readonly Kume[]): boolean {
+  return typeof ne === 'string' && ks.some((k) => k.iz.includes(ne) || (k === MALIYET && ESKI_KISI_EK(ne, ayrinti)));
+}
+export function paraAyrintisiGizliMi(ne: unknown, g: Gorunum = HICBIRI, ayrinti: unknown = null): boolean {
+  return olayGizliMi(ne, ayrinti, kumeler(g));
 }
 export function ayrintiyiSuz<T extends { ne: string; ayrinti: string | null }>(x: T, g: Gorunum = HICBIRI): T {
-  return paraAyrintisiGizliMi(x.ne, g) ? { ...x, ayrinti: x.ayrinti === null ? null : '' } : x;
+  return paraAyrintisiGizliMi(x.ne, g, x.ayrinti) ? { ...x, ayrinti: x.ayrinti === null ? null : '' } : x;
 }
 
 // Okuma: çalışmanın (S) okuyanın göremediği para alanları düşmüş kopyası. Çalışma biçimi tanınmıyorsa (D yok) olduğu gibi döner.
@@ -191,7 +196,7 @@ export function maliyetsizCalisma(S: unknown, g: Gorunum = HICBIRI): unknown {
   const ks = kumeler(g);
   if (ks.length === 0) return S;
   const suz = (D: Nesne): Nesne => ks.reduce((d, k) => veriyiSuz(d, k), D);
-  const izMi = (x: unknown): boolean => nesneMi(x) && typeof x['ne'] === 'string' && ks.some((k) => k.iz.includes(x['ne'] as string));
+  const izMi = (x: unknown): boolean => nesneMi(x) && olayGizliMi(x['ne'], x['ayrinti'], ks);
   const geriMi = (yol: unknown): boolean => ks.some((k) => kumeAlaniMi(yol, k));
   const y: Nesne = { ...S };
   if (nesneMi(S['D'])) y['D'] = suz(S['D']);
@@ -224,7 +229,7 @@ export function maliyetiGeriKoy(yeni: unknown, eski: unknown, g: Gorunum = HICBI
   if (ks.length === 0) return yeni;
   const e = nesneMi(eski) ? eski : {};
   const birlestir = (D: Nesne, ed: Nesne): Nesne => ks.reduce((d, k) => veriyiBirlestir(d, ed, k), D);
-  const izMi = (x: unknown): x is Nesne => nesneMi(x) && typeof x['ne'] === 'string' && ks.some((k) => k.iz.includes(x['ne'] as string));
+  const izMi = (x: unknown): x is Nesne => nesneMi(x) && olayGizliMi(x['ne'], x['ayrinti'], ks);
   const geriMi = (yol: unknown): boolean => ks.some((k) => kumeAlaniMi(yol, k));
   const y: Nesne = { ...yeni };
   if (nesneMi(yeni['D'])) y['D'] = birlestir(yeni['D'], nesneMi(e['D']) ? e['D'] : {});
@@ -247,7 +252,8 @@ export function maliyetiGeriKoy(yeni: unknown, eski: unknown, g: Gorunum = HICBI
       if (!nesneMi(b)) return b;
       const eb = eskiBekleyen.get(String(b['id']));
       // Okuyanın boş gördüğü ayrıntı kayıttakiyle geri konur; yeni satırın ayrıntısı kişinin kendi yazdığıdır, kalır.
-      const ayr: Nesne = izMi(b) && eb !== undefined && izMi(eb) && eb['ne'] === b['ne'] ? { ayrinti: eb['ayrinti'] } : {};
+      // Gizlilik kayıttaki satırdan okunur: okuyanın boş gördüğü ayrıntıdan içerik (3973 eski kisiEk) anlaşılmaz.
+      const ayr: Nesne = eb !== undefined && izMi(eb) && eb['ne'] === b['ne'] ? { ayrinti: eb['ayrinti'] } : {};
       if (!Array.isArray(b['geri'])) return { ...b, ...ayr };
       const eskiGeri = eb !== undefined && Array.isArray(eb['geri']) ? (eb['geri'] as unknown[]).filter(nesneMi) : [];
       return {
@@ -265,9 +271,9 @@ export function maliyetiGeriKoy(yeni: unknown, eski: unknown, g: Gorunum = HICBI
   if (Array.isArray(yeni['iz'])) {
     const eskiIz = new Map((Array.isArray(e['iz']) ? (e['iz'] as unknown[]).filter(izMi) : []).map((x) => [izAnahtari(x), x]));
     y['iz'] = (yeni['iz'] as unknown[]).map((x) => {
-      if (!izMi(x)) return x;
-      const ex = eskiIz.get(izAnahtari(x));
-      return { ...x, ayrinti: ex !== undefined ? ex['ayrinti'] : '' };
+      const ex = nesneMi(x) ? eskiIz.get(izAnahtari(x)) : undefined;
+      if (!izMi(x) && ex === undefined) return x;
+      return { ...(x as Nesne), ayrinti: ex !== undefined ? ex['ayrinti'] : '' };
     });
   }
   return y;
