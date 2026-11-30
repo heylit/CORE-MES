@@ -12,6 +12,7 @@ import { yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
 import { faturaEslesmeleri } from './kurallar.ts';
 import type { EslesmeFinansFaturasi, EslesmeLogoFaturasi } from './kurallar.ts';
+import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
 
 const PAROLA = 'dogru-parola-1';
 
@@ -105,7 +106,7 @@ describe('Logo fatura eşleşmesi: uç (gerçek PostgreSQL)', () => {
   test('salt okuma: finans belgesi ve Logo aynası eşleşir, fark ve eksikler listelenir; hiçbir şey yazılmaz; yetki finans.oku', async () => {
     const f = (await yaz('/musteri-tedarikci/firmalar/ekle', { ad: 'Deneme Tedarikçi', tur: 'tedarikci' })).json<{ firma: { id: number } }>().firma.id;
     await o().sahip.sorgu("UPDATE musteri_tedarikci_firma SET logo_cari_kodu = 'ORN-C-1' WHERE id = $1", [f]);
-    const bugun = new Date().toISOString().slice(0, 10);
+    const bugun = tesisGunu(new Date());
     const belge = (no: string, tutar: number) => yaz('/finans/belgeler/ekle', { yon: 'gider', kategori: 'mal_alimi', firmaId: f, belgeTarihi: bugun, vade: bugun, belgeNo: no, tutar, kdvOrani: 20 });
     assert.equal((await belge('ORN-F-1', 1000)).statusCode, 200);
     assert.equal((await belge('ORN-F-2', 500)).statusCode, 200);
@@ -139,7 +140,7 @@ describe('Logo fatura eşleşmesi: uç (gerçek PostgreSQL)', () => {
   });
 
   test('N1: tür süzgeci dört türü doğru eşler (iadeler yer değiştirmez): her tür yalnız kendi faturasını getirir', async () => {
-    const bugun = new Date().toISOString().slice(0, 10);
+    const bugun = tesisGunu(new Date());
     const turler = [['satis', 'ORN-T-1'], ['satis-iade', 'ORN-T-2'], ['alis', 'ORN-T-3'], ['alis-iade', 'ORN-T-4']] as const;
     for (const [i, [tur, no]] of turler.entries()) {
       await o().sahip.sorgu(
@@ -176,7 +177,7 @@ describe('Logo fatura eşleşmesi: uç (gerçek PostgreSQL)', () => {
   test('S1: finans iade uçundan gerçekten girilen alış iadesi (yön gelir) Logo alış iadesiyle eşleşir', async () => {
     const f = (await yaz('/musteri-tedarikci/firmalar/ekle', { ad: 'Deneme İade Tedarikçi', tur: 'tedarikci' })).json<{ firma: { id: number } }>().firma.id;
     await o().sahip.sorgu("UPDATE musteri_tedarikci_firma SET logo_cari_kodu = 'ORN-C-9' WHERE id = $1", [f]);
-    const bugun = new Date().toISOString().slice(0, 10);
+    const bugun = tesisGunu(new Date());
     const asil = await yaz('/finans/belgeler/ekle', { yon: 'gider', kategori: 'mal_alimi', firmaId: f, belgeTarihi: bugun, vade: bugun, belgeNo: 'ORN-I-1', tutar: 1000, kdvOrani: 20 });
     assert.equal(asil.statusCode, 200, asil.body);
     const iade = await yaz('/finans/belgeler/ekle', { yon: 'gelir', tur: 'iade', kategori: 'alis_iadesi', iadeBelgeId: asil.json<{ belge: { id: number } }>().belge.id, firmaId: f, belgeTarihi: bugun, vade: bugun, belgeNo: 'ORN-II-1', tutar: 200, kdvOrani: 20 });

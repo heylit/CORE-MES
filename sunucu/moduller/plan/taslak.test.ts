@@ -19,6 +19,7 @@ import { PLANLAMA_ANAHTARI } from './disari.ts';
 import * as sorgular from './sorgular.ts';
 import { taslakDegerlendirmesi } from './taslak.ts';
 import { DIZ_BAYAT } from './taslak-kurallar.ts';
+import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
 
 // 3282 1d: kişinin taslağı uçtan uca (gerçek PostgreSQL). İki planlayıcı aynı ortak çalışmada; biri taslağını uygularken öteki etkilenmez,
 // çatışan ayar seçim ister. Veriler uydurmadır.
@@ -330,7 +331,7 @@ describe('kişinin taslağı (gerçek PostgreSQL)', () => {
     const merkez = await istek<{ id: number }>(a, 'POST', '/is-merkezleri', { kod: 'TS-IM', ad: 'Deneme merkez', aciklama: null });
     const istasyonId = (await istek<{ id: number }>(a, 'POST', '/istasyonlar', { kod: 'TS-I', ad: 'Deneme istasyon', isMerkeziId: merkez.id })).id;
     const T1 = String((await istek<{ id: number }>(a, 'POST', '/makineler', { kod: 'TS-M1', ad: 'Deneme makine', istasyonId })).id);
-    const bugun = new Date().toISOString().slice(0, 10);
+    const bugun = tesisGunu(new Date());
     const oto = { m: T1, from: 200, to: 210, neden: 'bakım', oto: 1, bakim: 'ORN-b1' };
     const deger = { ...(await ortak()) } as Record<string, unknown> & { D: Record<string, unknown> };
     deger.D = { ...deger.D, meta: { ad: 'Ornek', baslangic: bugun } };
@@ -364,7 +365,7 @@ describe('kişinin taslağı (gerçek PostgreSQL)', () => {
     assert.equal(Object.hasOwn(td.taslak!.satirlar[0]!, 'eksen'), false);
     const satir = await vt().tek<{ komutlar: { eksen?: unknown }[] }>('SELECT komutlar FROM plan_taslagi WHERE kisi_id = $1', [yoneticiId]);
     assert.equal(satir?.komutlar[0]?.eksen, bugun);
-    const yarin = new Date(Date.now() + 86_400_000).toISOString().slice(0, 10);
+    const yarin = tesisGunu(Date.now() + 86_400_000);
     const kaydi = (await ortak()) as Record<string, unknown> & { D: Record<string, unknown> };
     await vt().sorgu('UPDATE plan_planlama_kaydi SET deger = $2::jsonb WHERE anahtar = $1', [PLANLAMA_ANAHTARI, JSON.stringify({ ...kaydi, D: { ...kaydi.D, meta: { ad: 'Ornek', baslangic: yarin } } })]);
     const once = (await ortak())['down'];
@@ -375,7 +376,7 @@ describe('kişinin taslağı (gerçek PostgreSQL)', () => {
   test('TS-12: ek mesai taslakta; olmayan operatör 400; aynı tezgâha başkasının ek mesaisi seçim ister; silinen satır yoksa 409', async () => {
     const T1 = String((await vt().tek<{ id: number }>("SELECT id FROM makine WHERE kod = 'TS-M1'"))!.id);
     const V = String((await vt().tek<{ id: number }>("INSERT INTO vardiya (ad, baslangic, bitis) VALUES ('Deneme ek', '16:00', '24:00') RETURNING id"))!.id);
-    const bugun = new Date().toISOString().slice(0, 10);
+    const bugun = tesisGunu(new Date());
     const kaydi = (await ortak()) as Record<string, unknown> & { D: Record<string, unknown> };
     await vt().sorgu('UPDATE plan_planlama_kaydi SET deger = $2::jsonb WHERE anahtar = $1', [PLANLAMA_ANAHTARI, JSON.stringify({ ...kaydi, ekMesai: [], D: { ...kaydi.D, meta: { ad: 'Ornek', baslangic: bugun } } })]);
     // TS-11'in sonunda eksen kaydığı için reddedilen taslak kalır; bu test kendi taslağıyla başlar.
@@ -400,7 +401,7 @@ describe('kişinin taslağı (gerçek PostgreSQL)', () => {
   });
 
   test('TS-14 (3335-3b): adım uzadı taslağa yazılır, bildirildiği andaki bitiş satırda saklanır ve dışarı verilmez; bitiş sonradan değişse de hedef kaymaz; Uygula ortak çalışmaya yazar, sil kaldırır', async () => {
-    const bugun = new Date().toISOString().slice(0, 10);
+    const bugun = tesisGunu(new Date());
     const planla = async (C: number): Promise<void> => {
       const kaydi = (await ortak()) as Record<string, unknown> & { D: Record<string, unknown> };
       await vt().sorgu('UPDATE plan_planlama_kaydi SET deger = $2::jsonb WHERE anahtar = $1', [PLANLAMA_ANAHTARI,
@@ -439,7 +440,7 @@ describe('kişinin taslağı (gerçek PostgreSQL)', () => {
   });
 
   test('TS-15 (3335-3c): adım bekliyor taslağa yazılır, ekseni satırda saklanır; an sunucuda doğrulanır; Uygula ortak çalışmaya yazar, sil kaldırır', async () => {
-    const bugun = new Date().toISOString().slice(0, 10);
+    const bugun = tesisGunu(new Date());
     const kaydi0 = (await ortak()) as Record<string, unknown> & { D: Record<string, unknown> };
     await vt().sorgu('DELETE FROM plan_taslagi WHERE kisi_id = $1', [yoneticiId]);
     await vt().sorgu('UPDATE plan_planlama_kaydi SET deger = $2::jsonb WHERE anahtar = $1', [PLANLAMA_ANAHTARI,

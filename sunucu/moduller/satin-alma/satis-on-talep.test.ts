@@ -14,6 +14,7 @@ import { kimlikCozucu } from '../oturum/disari.ts';
 import { ILETILER } from './kurallar.ts';
 import { malzemeGelisTarihleri, onayliTalepGelisleri } from './disari.ts';
 import { acikTalepMiktarlari } from './sorgular.ts';
+import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
 
 // 3429-3 F3: satış siparişinin "Satın al" kalemi onayda satın almanın ön talebidir; talebe çevrilen kalem siparişte kilitli, açık talep
 // siparişin iptalini durdurur. Bağlar kablolamadadır (uygulamaKur kurar). Veriler uydurmadır (ORN- kodlu).
@@ -120,7 +121,7 @@ describe('satış siparişi ön talebi (3429-3 F3, gerçek PostgreSQL)', () => {
     const ayrinti = await istek<{ surum: number; satirlar: { id: number; emreBagli: boolean }[] }>('GET', `/siparisler/${s.id}`);
     assert.deepEqual(ayrinti.govde.satirlar.map((k) => k.emreBagli), [true]);
     const g = await istek<Hata>('POST', `/siparisler/${s.id}/guncelle`, {
-      firmaId, musteriSiparisNo: null, siparisTarihi: new Date().toISOString().slice(0, 10), termin: new Date(Date.now() + 30 * 86_400_000).toISOString().slice(0, 10),
+      firmaId, musteriSiparisNo: null, siparisTarihi: tesisGunu(new Date()), termin: tesisGunu(Date.now() + 30 * 86_400_000),
       kdvOrani: '20', odemeKosulu: 'Peşin', aciklama: null, surum: ayrinti.govde.surum,
       satirlar: [{ id: s.satirlar[0], malzemeNo: m, miktar: '3', birimFiyat: '5', termin: null, aciklama: null, karsilama: 'uret' }],
     });
@@ -149,7 +150,7 @@ describe('satış siparişi ön talebi (3429-3 F3, gerçek PostgreSQL)', () => {
     await o().sahip.sorgu("INSERT INTO satin_alma_karar (talep_id, mod, teklif_id, karar_tarihi) VALUES ($1, 'tek', $2, current_date)", [t.govde.id, teklif]);
     await o().sahip.sorgu("INSERT INTO satin_alma_onay (id, talep_id, kisi_id, sonuc, notlar) VALUES ($1, $2, $3, 'onay', '')", [randomUUID(), t.govde.id, yoneticiId]);
     await o().sahip.sorgu("UPDATE satin_alma_talep SET durum = 'onayda' WHERE id = $1", [t.govde.id]);
-    const bugun = new Date().toISOString().slice(0, 10);
+    const bugun = tesisGunu(new Date());
     const bagla = (satir: number | null) => o().sahip.sorgu('UPDATE satin_alma_talep_kalemi SET satis_siparis_satiri_id = $2 WHERE talep_id = $1', [t.govde.id, satir]);
     assert.equal((await onayliTalepGelisleri(o().vt, [m], bugun)).size, 0);
     await bagla(null);
