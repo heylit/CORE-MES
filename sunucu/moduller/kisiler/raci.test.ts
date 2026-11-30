@@ -61,7 +61,7 @@ describe('sorumluluk matrisi (RACI; gerçek PostgreSQL, gerçek giriş)', () => 
   });
   after(async () => { await app?.close(); await ortam?.kaldir(); });
 
-  test('yazma yalnız raci-yaz ile: üretim müdürü ve yönetici yazar, operatör ve kalite reddedilir; personeli gören okur', async () => {
+  test('üç yazma ucu yalnız raci-yaz ile: üretim müdürü yazar, operatör ve kalite her birinde reddedilir; personeli gören okur', async () => {
     const yuk = { surec: 'uretim', ad: 'Yetki deneme faaliyeti' };
     for (const rol of ['operator', 'kalite']) {
       const red = await istek(await cerez(rol), 'POST', '/raci/faaliyetler', yuk);
@@ -69,6 +69,16 @@ describe('sorumluluk matrisi (RACI; gerçek PostgreSQL, gerçek giriş)', () => 
     }
     const kabul = await istek(await cerez('uretim_muduru'), 'POST', '/raci/faaliyetler', yuk);
     assert.equal(kabul.statusCode, 200, kabul.body);
+    const f = kabul.json() as { id: number; surum: number };
+    const kalite = await rolId('kalite');
+    const kaydet = { degisiklikler: [{ faaliyetId: f.id, rolId: kalite, harf: 'A' }] };
+    const guncelle = { surec: 'uretim', ad: 'Yetki deneme faaliyeti', aktif: true, surum: f.surum };
+    for (const rol of ['operator', 'kalite']) {
+      assert.equal((await istek(await cerez(rol), 'POST', '/raci/kaydet', kaydet)).statusCode, 403, `${rol} kaydet`);
+      assert.equal((await istek(await cerez(rol), 'POST', `/raci/faaliyetler/${f.id}/guncelle`, guncelle)).statusCode, 403, `${rol} güncelle`);
+    }
+    assert.equal((await istek(await cerez('uretim_muduru'), 'POST', '/raci/kaydet', kaydet)).statusCode, 200);
+    assert.equal((await istek(await cerez('uretim_muduru'), 'POST', `/raci/faaliyetler/${f.id}/guncelle`, guncelle)).statusCode, 200);
     const okuma = await istek(await cerez('uretim_muduru'), 'GET', '/raci');
     assert.equal(okuma.statusCode, 200, okuma.body);
     assert.ok((okuma.json() as RaciCevabi).faaliyetler.some((f) => f.ad === 'Yetki deneme faaliyeti'));

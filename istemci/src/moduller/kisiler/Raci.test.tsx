@@ -8,7 +8,7 @@ import type { RaciCevabi } from '#paylasilan/sozlesme/kisiler.ts';
 import type { IsMerkezleriCevabi, IstasyonlarCevabi } from '#paylasilan/sozlesme/istasyonlar.ts';
 import { BildirimSaglayici } from '../../ortak/arayuz/index.ts';
 import { Raci } from './Raci.tsx';
-import { raciEksikleri, sonrakiHarf } from './raci.ts';
+import { ayniMi, eksikMetni, raciEksikleri, sonrakiHarf } from './raci.ts';
 
 const YAZAR: Kullanici = { id: 1, ad: 'Deneme Müdür', islemler: ['kisiler.oku', 'kisiler.raci-yaz', 'sayfa.personel'] };
 const OKUYUCU: Kullanici = { id: 2, ad: 'Deneme Okuyucu', islemler: ['kisiler.oku', 'sayfa.personel'] };
@@ -89,6 +89,15 @@ describe('Sorumluluk matrisi (RACI)', () => {
     expect(istekler.find((i) => i.yol === '/raci/kaydet')?.govde).toEqual({ isMerkeziId: null, istasyonId: null, degisiklikler: [{ faaliyetId: 1, rolId: 5, harf: 'A' }] });
   });
 
+  it('hücre kayıtlı harfine dönünce değişiklik sayılmaz, Kaydet kaybolur', async () => {
+    sunucuKur(YAZAR);
+    ac();
+    await screen.findByRole('button', { name: 'İlk parça onayı, Operatör: Yapan' });
+    for (let i = 0; i < 5; i += 1) fireEvent.click(screen.getByRole('button', { name: /^İlk parça onayı, Operatör:/ }));
+    expect(screen.getByRole('button', { name: 'İlk parça onayı, Operatör: Yapan' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /^Kaydet/ })).toBeNull();
+  });
+
   it('boş matriste yazan önerilen listeyi tek dokunuşla ekler', async () => {
     const istekler = sunucuKur(YAZAR, { faaliyetler: [], roller: TESIS.roller, hucreler: [] });
     ac();
@@ -109,5 +118,12 @@ describe('RACI ekran kuralları', () => {
     expect([...raciEksikleri([
       { ad: 'tamam', harfler: ['R', 'A', null] }, { ad: 'iki A', harfler: ['R', 'A', 'A'] }, { ad: 'R yok', harfler: ['A', 'C'] }, { ad: 'boş', harfler: [] },
     ])]).toEqual(['iki A', 'R yok', 'boş']);
+  });
+  it('eksik uyarısı ilk üç adı ve kalan sayıyı yazar; kayıtlı hâline eşit taslak aynıdır', () => {
+    expect(eksikMetni(['a', 'b', 'c', 'd', 'e'])).toBe('5 faaliyette Onaylayan (A) tek değil ya da Yapan (R) yok: a, b, c ve 2 faaliyet daha.');
+    expect(ayniMi({ faaliyetId: 1, rolId: 1, harf: 'R', kaynak: 'tesis' }, null, true)).toBe(true);
+    expect(ayniMi({ faaliyetId: 1, rolId: 1, harf: null, kaynak: 'kapsam' }, '-', true)).toBe(true);
+    expect(ayniMi(undefined, null, false)).toBe(true);
+    expect(ayniMi({ faaliyetId: 1, rolId: 1, harf: 'R', kaynak: 'tesis' }, 'A', true)).toBe(false);
   });
 });

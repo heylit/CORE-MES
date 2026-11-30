@@ -10,7 +10,7 @@ import {
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { useOturum } from '../../ortak/veri/oturum.ts';
 import { anahtarlar } from './anahtarlar.ts';
-import { RACI_ONERILEN, RACI_SIRASI, SUREC_ADLARI, kapsamAyristir, kapsamDegeri, raciEksikleri, sonrakiHarf, type Kapsam, type TaslakHarf } from './raci.ts';
+import { RACI_ONERILEN, RACI_SIRASI, SUREC_ADLARI, ayniMi, eksikMetni, kapsamAyristir, kapsamDegeri, raciEksikleri, sonrakiHarf, type Kapsam, type TaslakHarf } from './raci.ts';
 import './raci.css';
 
 const HARF_ADI: Record<RaciHarfi, string> = { R: 'Yapan', A: 'Onaylayan', C: 'Danışılan', I: 'Bilgilendirilen' };
@@ -109,7 +109,7 @@ export function Raci() {
   const etkin = (anahtar: string): { harf: RaciHarfi | null; ozel: boolean } => {
     const t = taslak.get(anahtar);
     if (t !== undefined) {
-      if (t === null) return { harf: tesisHarfi.get(anahtar) ?? null, ozel: false };
+      if (t === null) return { harf: kapsamli ? tesisHarfi.get(anahtar) ?? null : null, ozel: false };
       return t === '-' ? { harf: null, ozel: true } : { harf: t, ozel: kapsamli };
     }
     const h = hucre.get(anahtar);
@@ -120,13 +120,18 @@ export function Raci() {
   const roller = m.roller.filter((r) => doluRoller.has(r.id) || ekRoller.includes(r.id));
   const eklenebilir = m.roller.filter((r) => !roller.includes(r));
   const satirHarfleri = (f: RaciFaaliyeti) => roller.map((r) => etkin(`${f.id}:${r.id}`).harf);
-  const eksikler = raciEksikleri(faaliyetler.filter((f) => f.aktif).map((f) => ({ ad: f.ad, harfler: satirHarfleri(f) })));
+  const eksikler = roller.length === 0 ? new Set<string>() : raciEksikleri(faaliyetler.filter((f) => f.aktif).map((f) => ({ ad: f.ad, harfler: satirHarfleri(f) })));
   const ozelSayisi = m.hucreler.filter((h) => h.kaynak === 'kapsam').length;
   const tikla = (f: RaciFaaliyeti, rolId: number) => () => {
     const anahtar = `${f.id}:${rolId}`;
     const simdi = etkin(anahtar);
     const yeni = sonrakiHarf(simdi.harf, kapsamli, tesisHarfi.get(anahtar) ?? null);
-    taslakYaz((o) => new Map(o).set(anahtar, yeni));
+    taslakYaz((o) => {
+      const s = new Map(o);
+      // Kayıtlı hâline dönen hücre değişiklik sayılmaz; sayaç ve istek yalnız gerçek farkı taşır.
+      if (ayniMi(hucre.get(anahtar), yeni, kapsamli)) s.delete(anahtar); else s.set(anahtar, yeni);
+      return s;
+    });
   };
   const taslakGonder = () => kaydet.mutate([...taslak].map(([k, harf]) => {
     const [faaliyetId, rolId] = k.split(':').map(Number) as [number, number];
@@ -164,6 +169,9 @@ export function Raci() {
         </p>
         {yazabilir && <p className="tc-raci-ipucu">Hücreye dokununca R, A, C, I ve boş sırayla döner; değişiklikler Kaydet ile yazılır.{kapsamli ? ' Kapsamda yalnız tesisten farklı hücre saklanır.' : ''}</p>}
 
+        {m.faaliyetler.length > 0 && roller.length === 0 && yazabilir && (
+          <p className="tc-raci-ipucu" role="status">Henüz rol sütunu yok. "Rol sütunu ekle" ile rolleri seçin; sonra hücrelere harf verin.</p>
+        )}
         {m.faaliyetler.length === 0 ? (
           <DurumKutusu durum="bos" mesaj="Henüz faaliyet yok. Faaliyetler süreçlere göre bir kez yazılır; harfler rollere verilir.">
             {yazabilir && <Dugme tur="birincil" simge="list" yukleniyor={ekle.isPending} onClick={() => ekle.mutate()}>Önerilen listeyi ekle ({RACI_ONERILEN.length})</Dugme>}
@@ -219,7 +227,7 @@ export function Raci() {
         )}
         {eksikler.size > 0 && (
           <p className="tc-raci-uyari" role="status"><Simge ad="alert" boyut="k" />
-            <span>Her faaliyette tam bir Onaylayan (A) ve en az bir Yapan (R) olmalı. Eksik: {[...eksikler].join(', ')}.</span>
+            <span>{eksikMetni([...eksikler])}</span>
           </p>
         )}
         {kaydet.isError && <p role="alert" className="tc-raci-hata">{hataIletisi(kaydet.error, 'Kaydedilemedi.')}</p>}

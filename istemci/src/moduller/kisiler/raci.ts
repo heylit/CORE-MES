@@ -1,4 +1,4 @@
-import type { RaciFaaliyetGovdesi, RaciHarfi, RaciSureci } from '#paylasilan/sozlesme/kisiler.ts';
+import type { RaciFaaliyetGovdesi, RaciHarfi, RaciHucresi, RaciSureci } from '#paylasilan/sozlesme/kisiler.ts';
 
 // Sorumluluk matrisi (RACI, 3974 b) ekran kuralları; sunucu yalnız saklar ve kapsamı birleştirir.
 export type Kapsam = { isMerkeziId: number | null; istasyonId: number | null };
@@ -55,4 +55,19 @@ export function kapsamAyristir(deger: string): Kapsam {
   if (deger.startsWith('m') && no > 0) return { isMerkeziId: no, istasyonId: null };
   if (deger.startsWith('i') && no > 0) return { isMerkeziId: null, istasyonId: no };
   return { isMerkeziId: null, istasyonId: null };
+}
+
+// Taslak hücre kayıtlı hâline eşitse değişiklik değildir. Kapsamda null "tesise dön" demektir: hücre zaten tesisten geliyorsa aynıdır.
+export function ayniMi(kayitli: RaciHucresi | undefined, taslak: TaslakHarf, kapsamli: boolean): boolean {
+  if (!kapsamli) return (kayitli?.harf ?? null) === taslak;
+  if (taslak === null) return kayitli === undefined || kayitli.kaynak === 'tesis';
+  if (kayitli?.kaynak !== 'kapsam') return false;
+  return taslak === '-' ? kayitli.harf === null : kayitli.harf === taslak;
+}
+
+const EKSIK_GOSTER = 3;
+export function eksikMetni(adlar: readonly string[]): string {
+  const ilk = adlar.slice(0, EKSIK_GOSTER).join(', ');
+  const kalan = adlar.length - EKSIK_GOSTER;
+  return `${adlar.length} faaliyette Onaylayan (A) tek değil ya da Yapan (R) yok: ${ilk}${kalan > 0 ? ` ve ${kalan} faaliyet daha` : ''}.`;
 }
