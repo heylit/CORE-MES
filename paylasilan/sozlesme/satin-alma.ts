@@ -1036,6 +1036,9 @@ const fasonOnTalepSemasi = z.object({
   // 3709: gidiş planın başlangıcıdır (kaynak plan); plana girmemişse gereken tarih - termin günü (hesap, en geç). Saklanmaz; yoksa null.
   gidis: tarih.nullable().optional(),
   gidisKaynagi: z.enum(['plan', 'hesap']).nullable().optional(),
+  // 3979: siparişsiz fasona gönderilmiş adım da listede kalır (3918 b); firmadaki adet (gönderilen - dönen - hurda) gidiş tarihinin yerine yazılır.
+  // Stok mal kabulünün fason işi kolu siparişsiz dönüş yazabildiği için gönderilen toplamı değil kalan yazılır.
+  firmada: z.number().int().nullable().optional(),
 });
 // Plan ihtiyacı (898 a, Dal 2): canlı planın stokla karşılanamayan malzemesinden açık sipariş, açık talep ve yoksayılan düşülmüş kalan.
 // Hesap satırı ekranda gösterilir; miktarlar kartın stok birimindedir.

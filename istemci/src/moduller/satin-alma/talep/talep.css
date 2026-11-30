@@ -49,6 +49,9 @@
 .sa-ot-govde { display: grid; gap: var(--b-1); min-width: 0; }
 .sa-ot-bilgi { display: flex; flex-wrap: wrap; gap: var(--pay-ince) var(--b-3); color: var(--muted); font-size: var(--yazi-s); }
 .sa-ot-bilgi > span { display: inline-flex; align-items: center; gap: var(--b-1); }
+/* 3979: dar ekranda rozet ezilip metnin üstüne binmesin; metin rozetin altına sarar. */
+.sa-ot-bilgi > .sa-ot-gonderildi { flex-wrap: wrap; }
+.sa-ot-gonderildi > .tc-rozet { flex: none; }
 .sa-ot-eylem { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: var(--b-2); justify-content: flex-end; }
 .sa-ot-grup { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-2); margin: var(--b-3) 0 var(--b-2); font-size: var(--yazi-m); }
 .sa-ot-serit {

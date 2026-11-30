@@ -1074,6 +1074,7 @@ export async function onTalepleri(db: Db): Promise<OnTalepleriCevabi> {
           miktar: x.adet, birim: 'adet', gerekenTarih: x.teslim, terminGun: x.terminGun,
           ...(() => { const g = fasonGidisi({ planGidis: planGidisleri.get(x.isEmriId) ?? null, gerekenTarih: x.teslim, terminGun: x.terminGun }); return { gidis: g.gidis, gidisKaynagi: g.kaynak }; })(),
           firmaAdi: x.firmaId === null ? null : (firmalar.get(x.firmaId)?.ad ?? null), ...(x.firmaId === null ? { firmaBekleniyor: true } : {}),
+          firmada: x.gonderilen !== null && x.gonderilen > 0 ? Math.max(0, x.gonderilen - (x.donen ?? 0) - (x.hurda ?? 0)) : null,
         };
       }),
       ...plan.onTalepler,

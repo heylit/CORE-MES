@@ -68,7 +68,7 @@ describe('satin-alma fason ön talep (898 a, gerçek PostgreSQL)', () => {
   const fasonKalemi = (ek: object = {}) => ({ ad: 'Deneme ısıl işlem', birim: 'adet', miktar: '12', ...ek });
 
   // Fason iş emri doğrudan yazılır: emir ve rota akışı bu testin konusu değildir (fason-sure.test.ts ile aynı kalıp).
-  async function fasonIsEmri(g: { durum?: string; teslim?: string | null; gonderilen?: number }): Promise<{ isEmriId: number; emirId: number }> {
+  async function fasonIsEmri(g: { durum?: string; teslim?: string | null; gonderilen?: number; donen?: number }): Promise<{ isEmriId: number; emirId: number }> {
     const sahip = ortam!.sahip;
     const e = (await sahip.tek<{ id: number }>(
       `INSERT INTO uretim_emri (parca_no, parca_ad, adet, istasyon_id, acan_id, durum, malzeme_no, teslim, iptal)
@@ -79,6 +79,9 @@ describe('satin-alma fason ön talep (898 a, gerçek PostgreSQL)', () => {
       [e.id, tipId, firmaId]))!;
     if (g.gonderilen) {
       await sahip.sorgu("INSERT INTO uretim_emirleri_fason_hareketi (is_emri_id, yon, adet, kisi_id, zaman) VALUES ($1, 'gidis', $2, $3, now())", [ie.id, g.gonderilen, yoneticiId]);
+    }
+    if (g.donen) {
+      await sahip.sorgu("INSERT INTO uretim_emirleri_fason_hareketi (is_emri_id, yon, adet, hurda_adet, kisi_id, zaman) VALUES ($1, 'donus', $2, 0, $3, now())", [ie.id, g.donen, yoneticiId]);
     }
     return { isEmriId: ie.id, emirId: e.id };
   }
@@ -105,7 +108,7 @@ describe('satin-alma fason ön talep (898 a, gerçek PostgreSQL)', () => {
     const im = await ortam.sahip.tek<{ id: number }>("INSERT INTO is_merkezi (kod, ad) VALUES ('OTM', 'Deneme Merkezi') RETURNING id");
     istasyonId = (await ortam.sahip.tek<{ id: number }>("INSERT INTO istasyon (kod, ad, is_merkezi_id, aktif) VALUES ('OTI', 'Deneme istasyon', $1, true) RETURNING id", [im!.id]))!.id;
     ({ isEmriId: acik, emirId: acikEmir } = await fasonIsEmri({ teslim: '2026-11-03' }));
-    gonderilmis = (await fasonIsEmri({ gonderilen: 3 })).isEmriId;
+    gonderilmis = (await fasonIsEmri({ gonderilen: 3, donen: 1 })).isEmriId;
     await fasonIsEmri({ durum: 'iptal' });
     await fasonIsEmri({ durum: 'taslak', teslim: '2026-10-01' });
     digerEmir = (await fasonIsEmri({})).emirId;
@@ -117,7 +120,10 @@ describe('satin-alma fason ön talep (898 a, gerçek PostgreSQL)', () => {
     const ilk = l.onTalepler.find((x) => x.isEmriId === acik);
     assert.deepEqual(ilk && [ilk.kaynak, ilk.uretimEmriId, ilk.opNo, ilk.adim, ilk.miktar, ilk.birim, ilk.gerekenTarih, ilk.terminGun, ilk.firmaAdi, ilk.parca?.kod],
       ['fason', acikEmir, 30, 'Deneme fason', 12, 'adet', '2026-11-03', 4, 'Deneme Fason A', 'HM-SAT-00001']);
-    assert.equal(l.onTalepler.some((x) => x.isEmriId === gonderilmis), true, '3918 b: siparişsiz gönderilmiş adım siparişe bağlanana kadar ön talepte kalır');
+    const gonderilen = l.onTalepler.find((x) => x.isEmriId === gonderilmis);
+    assert.ok(gonderilen?.kaynak === 'fason', '3918 b: siparişsiz gönderilmiş adım siparişe bağlanana kadar ön talepte kalır');
+    assert.equal(gonderilen.firmada, 2, '3979: firmadaki adet gönderilen eksi siparişsiz dönen (stok mal kabulü fason işi kolu)');
+    assert.equal(ilk?.kaynak === 'fason' ? ilk.firmada : undefined, null, '3979: gönderilmemiş adımda firmada boş');
     assert.equal(l.onTalepler.filter((x) => x.gerekenTarih === null).length, 2, 'iptal ve taslak emrin adımı gelmez; teslimsiz emirler (gönderilmiş ve öteki) sonda');
     assert.equal(l.onTalepler.at(-1)?.gerekenTarih, null);
     assert.equal(l.onTalepler.some((x) => x.gerekenTarih === '2026-10-01'), false);

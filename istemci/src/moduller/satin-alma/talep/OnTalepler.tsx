@@ -116,7 +116,8 @@ function SiparisSatiri({ o, secili, sec, cevir, bugun }: {
 function Satir({ o, secili, sec, cevir, yoksay, bugun }: {
   o: FasonOnTalep; secili: boolean; sec: (v: boolean) => void; cevir: () => void; yoksay: () => void; bugun: Date;
 }) {
-  const a = aciliyet(o.gerekenTarih, o.terminGun, bugun);
+  // Aciliyet firmaya gidişin zamanıdır; adım siparişsiz gönderilmişse gidiş geçmiştir, rozet yanıltır.
+  const a = o.firmada != null ? null : aciliyet(o.gerekenTarih, o.terminGun, bugun);
   return (
     <li className={`sa-ot${secili ? ' sa-ot-secili' : ''}`}>
       <IsaretKutusu etiket={`${o.emirNo} ${adimAdi(o)} seç`} checked={secili} onChange={(e) => sec(e.target.checked)} className="sa-ot-sec" />
@@ -133,7 +134,9 @@ function Satir({ o, secili, sec, cevir, yoksay, bugun }: {
           <span>Uygulanacak malzeme: {o.parca ? `${o.parca.kod} ${o.parca.ad}` : (o.urun ?? '—')}</span>
           <span>Firma: {o.firmaBekleniyor === true ? 'bekleniyor (siparişte seçilir)' : (o.firmaAdi ?? 'rotada yok')}</span>
           {o.terminGun !== null && <span>Firma süresi ~{o.terminGun} gün</span>}
-          <GidisSatiri gidis={o.gidis} kaynak={o.gidisKaynagi} gerekenTarih={o.gerekenTarih} terminGun={o.terminGun} />
+          {o.firmada != null
+            ? <span className="sa-ot-gonderildi"><Rozet ton="bilgi" gorunum="cizgi">Siparişsiz gönderildi</Rozet> {o.firmada.toLocaleString('tr-TR')} {o.birim} firmada; dönüş için talebe çevirin</span>
+            : <GidisSatiri gidis={o.gidis} kaynak={o.gidisKaynagi} gerekenTarih={o.gerekenTarih} terminGun={o.terminGun} />}
         </div>
       </div>
       <Eylemler cevir={cevir} yoksay={yoksay} />
@@ -198,7 +201,7 @@ export function OnTalepler({ cevir, talepler = [], talepteGit = () => undefined 
         : liste.isError ? <DurumKutusu durum="hata" mesaj="Ön talepler okunamadı." yenile={() => void liste.refetch()} />
           : (
             <>
-              <h3 className="sa-ot-grup"><Simge ad="wrench" boyut="k" /> Rotadaki fason adımlar <span className="sa-talep-not">siparişi ve talebi olmayan, firmaya gönderilmemiş</span></h3>
+              <h3 className="sa-ot-grup"><Simge ad="wrench" boyut="k" /> Rotadaki fason adımlar <span className="sa-talep-not">siparişi ve talebi olmayan; siparişsiz gönderilmiş adım da burada</span></h3>
               {fasonlar.length === 0 ? <DurumKutusu durum="bos" mesaj="Bekleyen fason ön talep yok." />
                 : <ul className="sa-talep-liste">{fasonlar.map((o) => <Satir key={anahtar(o)} o={o} {...satirOzellikleri(o)} />)}</ul>}
               <h3 className="sa-ot-grup"><Simge ad="box" boyut="k" /> Plan ihtiyacı <span className="sa-talep-not">canlı planın stokla, açık sipariş ve taleple karşılanmayan malzemesi</span></h3>
