@@ -1,6 +1,6 @@
 import { kayitNoktasi, type Db } from '#cekirdek/db.ts';
 import type { DenetimSecimi, IkiliCevap } from '#cekirdek/uc.ts';
-import { bulunamadi, cakisma, dogrulama, yetkiYok } from '#cekirdek/hata.ts';
+import { bulunamadi, cakisma, dogrulama, eskiSurum, yetkiYok } from '#cekirdek/hata.ts';
 import type { UygulamaHatasi } from '#cekirdek/hata.ts';
 import { kisitKorumali } from '#cekirdek/kisit.ts';
 import { sayfaliListe } from '#cekirdek/liste.ts';
@@ -11,7 +11,7 @@ import type { SayfaliListe } from '#paylasilan/liste.ts';
 import type {
   BitisBaglaGovdesi, GeriCevirGovdesi, GeriGonderGovdesi, Gorev, GorevAyrintisiCevabi, GorevIptalGovdesi, GorevKomutuGovdesi, GorevlerimCevabi, GorevlerimSatiri, GorevOlayi,
   Sablon, SablonEkleVerisi, SablonGuncelleVerisi, SablonListesiCevabi, SablonSecenekleriCevabi, GorevEkleVerisi, GorevGuncelleVerisi, GuncelStatu, KilometreTasi, KilometreTasiGuncelleVerisi, Proje, ProjeDurumu, ProjeGuncelleVerisi,
-  ProjeListesiSuzgeci, ProjeOlusturVerisi, ProjeSiparisKalemleriCevabi, ProjeYonetimiCevabi, SiparistenProjeVerisi, Statu, StatuKaydi, StatuListesiCevabi, StatuTonu,
+  ProjeListesiSuzgeci, ProjeOlusturVerisi, ProjeSiparisEkleGovdesi, ProjeSiparisKalemleriCevabi, ProjeYonetimiCevabi, SiparistenProjeVerisi, Statu, StatuKaydi, StatuListesiCevabi, StatuTonu,
   StatuYazVerisi, TopluGorevIptalCevabi, TopluGorevIptalGovdesi, AdimEkleGovdesi, AdimIsaretleGovdesi, NotEkleGovdesi, KanitBaglaGovdesi, GorevKaniti,
 } from '#paylasilan/sozlesme/projeler.ts';
 import { PROJE_KODU_BICIMI } from '#paylasilan/sozlesme/projeler.ts';
@@ -30,10 +30,11 @@ import {
   BASKASI_USTLENDI, KENDI_ISIN, KONTROLUN_DEGIL, SABLON_KAPALI, SABLON_YOK, SANA_ATANMADI, USTLENILEMEZ, baslaReddi, bitirSonucu, duzenlemeDurumReddi,
   cevirReddi, gorevIzinleri, gorevlerimTuru, iptalReddi, kendiGoreviMi, kontrolluMu, kontroldeAtamaReddi, kontrolReddi, sablonTarihleri, ustlenReddi,
   ADIM_EN_COK, ADIM_ISARETLI_SILINMEZ, HAZIRLIK_ADIMI_SILINMEZ, ADIM_SINIRI, ADIM_YOK, KANIT_AZAMI_BAYT, KANIT_TURLERI, KANIT_YOK, adimIlerlemesi, adimListesiReddi,
-  icerikReddi, kanitKaydi, kanitReddi,
+  icerikReddi, kanitKaydi, kanitReddi, enGecTermin, siparisCikarReddi, siparisEkleReddi,
 } from './kurallar.ts';
 import type { GorevAtamasi, Isleyen } from './kurallar.ts';
 import { kademeBildirimleriniKapat } from './hazirlik-kademe.ts';
+import { bagliBitisiYansit, emreBagliSatirlar, emreBagliSatirlarOku } from './siparis-baglari.ts';
 import { projeAcildiBildir, projeDegistiBildir } from './proje-olaylari.ts';
 import * as sorgular from './sorgular.ts';
 import type { GorevSatiri, ProjeSatiri, SablonKalemiSatiri, SablonSatiri, StatuKaydiSatiri, StatuSatiri } from './sorgular.ts';
@@ -153,7 +154,11 @@ export async function siparistenProjeAc(
 // PRJ-18 (3244 b): bitiş siparişin güncel terminine yeniden bağlanır. Sipariş kilitli okunur; kişi ve zaman sunucudan, sürüm denetimli.
 export async function bitisBagla(db: Db, kisiId: number, id: number, g: BitisBaglaGovdesi, maliyetGorur: boolean): Promise<Proje> {
   const proje = await projeAyrintisi(db, id, maliyetGorur);
-  const termin = proje.siparisId === null ? null : (await siparisKilitliAyrinti(db, proje.siparisId)).termin;
+  const satir = await sorgular.projeGetir(db, id);
+  // 4020 c: birden çok siparişte bitiş en geç termindir.
+  const terminler: string[] = [];
+  for (const sid of satir?.siparis_idleri ?? []) terminler.push((await siparisKilitliAyrinti(db, sid)).termin);
+  const termin = proje.siparisId === null ? null : enGecTermin(terminler);
   const ret = bitisBaglaReddi(proje, termin);
   if (ret !== null || termin === null) throw dogrulama(ret ?? SIPARISSIZ_BAGLANMAZ, 'bitis');
   await surumluGuncelle({
@@ -167,26 +172,78 @@ export async function bitisBagla(db: Db, kisiId: number, id: number, g: BitisBag
 // 3244 b, 3254 a: sipariş onaylandı olayı (ilk onay ve geri alınmış onayın yenilenmesi). Bağlı projelerin bitişi siparişin güncel
 // terminine kayar; elle değişmiş (bağsız) bitişe dokunulmaz. Onayla aynı işlemde çalışır; kişi onaylayandır.
 export async function siparisTerminiYansit(db: Db, olay: { siparisId: number; kullanici: Kullanici }): Promise<void> {
-  const s = await siparisAyrintisi(db, olay.siparisId);
-  await sorgular.bagliBitisleriKaydir(db, s.id, s.termin, olay.kullanici.id);
+  for (const p of await sorgular.siparisProjeleri(db, olay.siparisId)) {
+    if (p.durum === 'aktif' && p.bitis_bagli) await bagliBitisiYansit(db, p.id, p.siparis_idleri, olay.kullanici.id);
+  }
 }
-
-// 3244 b: projenin siparişinden gelen kalemler; fiyat taşınmaz (proje okuyan fiyat görmeyebilir). Siparişsiz projede boş.
+// 3244 b, 4020 c: projenin siparişlerinden gelen kalemler, sipariş başına (ana önde); fiyat taşınmaz (proje okuyan fiyat görmeyebilir).
+// Siparişsiz projede boş. "emirli": kalemlerine bağlı emir var, sipariş projeden çıkarılamaz.
 export async function projeSiparisKalemleri(db: Db, id: number): Promise<ProjeSiparisKalemleriCevabi> {
   const proje = await sorgular.projeGetir(db, id);
   if (proje === null) throw bulunamadi(PROJE_YOK);
-  if (proje.siparis_id === null) return { siparisNo: null, siparisTermini: null, kalemler: [] };
-  const s = await siparisAyrintisi(db, proje.siparis_id);
-  return {
-    siparisNo: s.no,
-    siparisTermini: s.termin,
-    kalemler: s.satirlar.map((k) => ({
-      id: k.id, sira: k.sira, malzemeNo: k.malzemeNo, malzemeKodu: k.malzemeKodu, malzemeAdi: k.malzemeAdi, birim: k.birim, miktar: k.miktar,
-      termin: k.termin ?? s.termin, terminElle: k.termin !== null, partiler: k.partiler,
-    })),
-  };
+  const siparisler = [];
+  for (const sid of proje.siparis_idleri) {
+    const s = await siparisAyrintisi(db, sid);
+    const emirli = (await emreBagliSatirlarOku(db, s.satirlar.map((k) => k.id))).size > 0;
+    siparisler.push({
+      id: s.id, no: s.no, termin: s.termin, durum: s.durum, ana: s.id === proje.siparis_id, emirli,
+      kalemler: s.satirlar.map((k) => ({
+        id: k.id, sira: k.sira, malzemeNo: k.malzemeNo, malzemeKodu: k.malzemeKodu, malzemeAdi: k.malzemeAdi, birim: k.birim, miktar: k.miktar,
+        termin: k.termin ?? s.termin, terminElle: k.termin !== null, partiler: k.partiler,
+      })),
+    });
+  }
+  return { enGecTermin: enGecTermin(siparisler.map((x) => x.termin)), siparisler };
 }
 
+// 4020 c: projeye sipariş eklenir. Proje ve sipariş kilitli okunur; siparişsiz projede eklenen sipariş ana olur (sütun boştan dolar).
+// Bitiş termine bağlıysa en geç termine kayar. surum verilmezse (sipariş onayından ekleme) sürüm denetlenmez.
+async function siparisEkle(db: Db, kisiId: number, projeId: number, siparisId: number, surum: number | null): Promise<void> {
+  // Kilit sırası sipariş, sonra proje: sipariş onayı (onaydan ekleme) aynı sırayla kilitler, eşzamanlı iki yol kilitlenmede beklemez.
+  const s = await siparisKilitliAyrinti(db, siparisId);
+  const kilit = await sorgular.projeyiKilitle(db, projeId);
+  if (kilit === null) throw bulunamadi(PROJE_YOK);
+  if (surum !== null && kilit.surum !== surum) throw eskiSurum();
+  const p = await sorgular.projeGetir(db, projeId);
+  if (p === null) throw bulunamadi(PROJE_YOK);
+  const baska = (await sorgular.siparisProjeleri(db, siparisId)).some((x) => x.id !== projeId && x.durum === 'aktif');
+  const ret = siparisEkleReddi({ durum: p.durum, firmaId: p.firma_id, siparisIdleri: p.siparis_idleri }, { id: s.id, durum: s.durum, firmaId: s.firmaId }, baska);
+  if (ret !== null) throw dogrulama(ret, 'siparisId');
+  await sorgular.projeSiparisEkle(db, projeId, siparisId, kisiId);
+  await bagliBitisiYansit(db, projeId, [...p.siparis_idleri, siparisId], kisiId);
+  await projeDegistiBildir(db, { projeId, kisiId });
+}
+
+export async function projeyeSiparisEkle(db: Db, kisiId: number, projeId: number, g: ProjeSiparisEkleGovdesi, maliyetGorur: boolean): Promise<Proje> {
+  await siparisEkle(db, kisiId, projeId, g.siparisId, g.surum);
+  return projeAyrintisi(db, projeId, maliyetGorur);
+}
+
+// 4020 c (B): sipariş onayında "var olan projeye ekle"; yetki çağıran uçtadır.
+export async function projeyeSiparisEkleDisari(db: Db, kullanici: Kullanici, projeId: number, siparisId: number): Promise<{ projeId: number }> {
+  await siparisEkle(db, kullanici.id, projeId, siparisId, null);
+  return { projeId };
+}
+
+// 4020 c: sonradan eklenen sipariş, kalemlerine bağlı emir yoksa çıkarılır; ana sipariş çıkmaz. Bitiş kalan siparişlere göre kayar.
+export async function projedenSiparisCikar(
+  db: Db, kisiId: number, projeId: number, siparisId: number, surum: number, maliyetGorur: boolean,
+): Promise<Proje> {
+  const kilit = await sorgular.projeyiKilitle(db, projeId);
+  if (kilit === null) throw bulunamadi(PROJE_YOK);
+  if (kilit.surum !== surum) throw eskiSurum();
+  const p = await sorgular.projeGetir(db, projeId);
+  if (p === null) throw bulunamadi(PROJE_YOK);
+  const bagli = p.siparis_idleri.includes(siparisId);
+  const s = bagli ? await siparisKilitliAyrinti(db, siparisId) : null;
+  const emirli = s !== null && (await emreBagliSatirlar(db, s.satirlar.map((k) => k.id))).size > 0;
+  const ret = siparisCikarReddi({ durum: p.durum, siparisId: p.siparis_id, siparisIdleri: p.siparis_idleri }, siparisId, emirli);
+  if (ret !== null) throw (bagli ? cakisma(ret) : dogrulama(ret, 'siparisId'));
+  await sorgular.projeSiparisCikar(db, projeId, siparisId, kisiId);
+  await bagliBitisiYansit(db, projeId, p.siparis_idleri.filter((x) => x !== siparisId), kisiId);
+  await projeDegistiBildir(db, { projeId, kisiId });
+  return projeAyrintisi(db, projeId, maliyetGorur);
+}
 // 281: plan stüdyosundaki acil sipariş canlıya geçerken üretim emirleri projeyi buradan açar. Yetki çağıran uçtadır;
 // bütçe yalnız finans.maliyet-oku taşıyanın gövdesinden yazılır.
 export async function siparistenProjeAcDisari(
@@ -200,9 +257,12 @@ export async function siparisProjeleri(db: Db, siparisId: number, maliyetGorur: 
   return cevir(db, await sorgular.siparisProjeleri(db, siparisId), maliyetGorur);
 }
 
-export async function siparisSecenekleri(db: Db, ara: string): Promise<{ id: number; no: string; firmaAd: string | null; termin: string }[]> {
-  const liste = await siparisListesi(db, siparisListesiSorgusu.parse({ ara: ara === '' ? undefined : ara, durum: 'onayli', sayfaBoyu: 20 }));
-  return liste.satirlar.map((s) => ({ id: s.id, no: s.no, firmaAd: s.firmaAd, termin: s.termin }));
+export async function siparisSecenekleri(
+  db: Db, ara: string, firmaId?: number, bagsiz = false,
+): Promise<{ id: number; no: string; firmaAd: string | null; termin: string }[]> {
+  const liste = await siparisListesi(db, siparisListesiSorgusu.parse({ ara: ara === '' ? undefined : ara, durum: 'onayli', sayfaBoyu: 20, firmaId }));
+  const bagli = bagsiz && liste.satirlar.length > 0 ? await sorgular.aktifProjeliSiparisler(db, liste.satirlar.map((s) => s.id)) : new Set<number>();
+  return liste.satirlar.filter((s) => !bagli.has(s.id)).map((s) => ({ id: s.id, no: s.no, firmaAd: s.firmaAd, termin: s.termin }));
 }
 
 export async function firmaSecenekleri(db: Db, ara: string): Promise<{ id: number; ad: string; kod: string | null }[]> {
@@ -984,9 +1044,12 @@ async function acilisSablonu(db: Db, sablonId: number | null | undefined): Promi
 
 // --- Başka modüllere (disari.ts) ---
 
-export interface ProjeOzeti { id: number; kod: string; ad: string; durum: ProjeDurumu; firmaId: number | null; firmaKodu: string | null; siparisId: number | null }
+// siparisId ana (açılış) siparişidir; siparisIdleri ana önde bütün bağlı siparişler (4020 c).
+export interface ProjeOzeti {
+  id: number; kod: string; ad: string; durum: ProjeDurumu; firmaId: number | null; firmaKodu: string | null; siparisId: number | null; siparisIdleri: number[];
+}
 const ozetle = (s: ProjeSatiri): ProjeOzeti => ({
-  id: s.id, kod: s.kod, ad: s.ad, durum: s.durum, firmaId: s.firma_id, firmaKodu: s.firma_kodu, siparisId: s.siparis_id,
+  id: s.id, kod: s.kod, ad: s.ad, durum: s.durum, firmaId: s.firma_id, firmaKodu: s.firma_kodu, siparisId: s.siparis_id, siparisIdleri: s.siparis_idleri,
 });
 
 // Bütçe (198 a) yalnız tek proje okumasında gelir; yetki çağıran uçtadır ve tutarı gösteren uç `finans.maliyet-oku` ister (180).

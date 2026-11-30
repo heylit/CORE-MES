@@ -112,7 +112,10 @@ export const durumGovdesi = z.object({ ...beklenenSurum });
 // SIP-41 (3429-1 a): sevk ya da fatura eksikken kapatma gerekçe ister; gerekçe uç denetim kaydına gövdeyle düşer.
 export const kapatGovdesi = z.object({ ...beklenenSurum, neden: z.string().trim().max(500, 'En çok 500 karakter.').optional() }).strict();
 // 3272: onayda kendiliğinden açılan projenin numarası; verilmezse sipariş numarasından türetilir. Biçimi Projeler denetler (PRJ-01).
-export const onayGovdesi = z.object({ ...beklenenSurum, projeKodu: z.string().trim().min(1).max(24).optional() });
+// 4020 c: projeId verilirse yeni proje açılmaz, sipariş o projeye eklenir (aynı firma, aktif proje).
+export const onayGovdesi = z.object({
+  ...beklenenSurum, projeKodu: z.string().trim().min(1).max(24).optional(), projeId: z.number().int().positive().max(2147483647).optional(),
+});
 // SIP-19 (3254 a): onay gerekçeyle geri alınır; gerekçe uç denetim kaydına gövdeyle düşer.
 export const onayGeriAlGovdesi = z.object({
   ...beklenenSurum,

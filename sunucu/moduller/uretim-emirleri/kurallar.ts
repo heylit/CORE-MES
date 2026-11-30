@@ -514,13 +514,13 @@ export function turDegisimIhlali(e: { durum: EmirDurumu; arsiv: boolean; ustEmir
   return e.projeId === null && projeZorunluMu(yeniTur) ? TUR_PROJESIZ : null;
 }
 
-// 176 a: sipariş, proje, emir zinciri. Satır emrin projesinin siparişindendir, sipariş onaylıdır, malzeme aynıdır.
+// 176 a, 4020 c: sipariş, proje, emir zinciri. Satır emrin projesinin siparişlerinden birindendir, sipariş onaylıdır, malzeme aynıdır.
 export function siparisSatiriIhlali(
-  satir: { siparisId: number; siparisDurumu: string; malzemeNo: number } | null, projeSiparisId: number | null | undefined, malzemeNo: number,
+  satir: { siparisId: number; siparisDurumu: string; malzemeNo: number } | null, projeSiparisIdleri: readonly number[] | null | undefined, malzemeNo: number,
 ): string | null {
   if (satir === null) return SIPARIS_SATIRI_YOK;
-  if (projeSiparisId === undefined || projeSiparisId === null) return SIPARIS_SATIRI_PROJESIZ;
-  if (satir.siparisId !== projeSiparisId) return SIPARIS_SATIRI_PROJE_DISI;
+  if (projeSiparisIdleri === undefined || projeSiparisIdleri === null || projeSiparisIdleri.length === 0) return SIPARIS_SATIRI_PROJESIZ;
+  if (!projeSiparisIdleri.includes(satir.siparisId)) return SIPARIS_SATIRI_PROJE_DISI;
   if (satir.siparisDurumu !== 'onayli') return SIPARIS_SATIRI_ONAYSIZ;
   return satir.malzemeNo === malzemeNo ? null : SIPARIS_SATIRI_MALZEME;
 }
@@ -574,12 +574,12 @@ export function adaySatirlar<S extends { malzemeNo: number }>(siparis: { durum: 
   return siparis === null || siparis.durum !== 'onayli' ? [] : siparis.satirlar.filter((x) => x.malzemeNo === malzemeNo);
 }
 
-// 224: satırı verilmeyen emir, projenin onaylı siparişinde aynı malzemeli tek satır varsa ona bağlanır; birden çoksa seçilmesi istenir;
-// hiç yoksa (yarımamul, onaysız sipariş) satırsız açılır.
+// 224, 4020 c: satırı verilmeyen emir, projenin onaylı siparişlerinde aynı malzemeli tek satır varsa ona bağlanır; birden çoksa
+// seçilmesi istenir; hiç yoksa (yarımamul, onaysız sipariş) satırsız açılır.
 export function kendiligindenSatir(
-  siparis: { durum: string; satirlar: readonly { id: number; malzemeNo: number }[] } | null, malzemeNo: number,
+  siparisler: readonly { durum: string; satirlar: readonly { id: number; malzemeNo: number }[] }[], malzemeNo: number,
 ): { satirId: number | null } | { ihlal: string } {
-  const adaylar = adaySatirlar(siparis, malzemeNo);
+  const adaylar = siparisler.flatMap((s) => adaySatirlar(s, malzemeNo));
   if (adaylar.length > 1) return { ihlal: SIPARIS_SATIRI_SECILMELI };
   return { satirId: adaylar[0]?.id ?? null };
 }

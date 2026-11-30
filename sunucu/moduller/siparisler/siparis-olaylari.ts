@@ -9,6 +9,8 @@ export interface SiparisOnaylandiOlayi {
   kullanici: Kullanici;
   // 3272: onay penceresinde değiştirilen proje numarası; verilmezse proje sipariş numarasından açılır.
   projeKodu?: string | undefined;
+  // 4020 c: onay penceresinde seçilen var olan proje; verilirse yeni proje açılmaz.
+  projeId?: number | undefined;
 }
 
 // 3272-3 a: onayı geri alınan ve iptal edilen sipariş. Üretim emirleri kendiliğinden açılmış, işi başlamamış emri bu olaylarla

@@ -40,6 +40,8 @@ export const siparisAcilisiCevabi = z.object({
   acik: z.boolean(),
   // Var olan proje (id dolu) ya da açılacak projenin önerilen numarası ve adı.
   proje: z.object({ id: KIMLIK.nullable(), kod: z.string(), ad: z.string(), bitis: tarihSemasi.nullable() }),
+  // 4020 c: proje henüz yoksa siparişin eklenebileceği var olan projeler (aynı firmanın aktif projeleri); proje varsa boş.
+  adayProjeler: z.array(z.object({ id: KIMLIK, kod: z.string(), ad: z.string() })),
   satirlar: z.array(siparisAcilisiSatiri),
   // Okuyan kişide onayla birlikte açmak için eksik olan işlemler (3272-1 b: eksikse onay reddedilir).
   eksikIslemler: z.array(z.string()),
@@ -47,7 +49,9 @@ export const siparisAcilisiCevabi = z.object({
   geriAlmaUyarilari: z.array(z.object({ emirId: KIMLIK, emirNo: z.string(), nedenler: z.array(z.enum(SIPARIS_ACILISI_UYARILARI)).min(1) })),
 });
 
-export const siparisAcilisiGovdesi = z.object({ projeKodu: z.string().trim().min(1).max(24).optional() });
+export const siparisAcilisiGovdesi = z.object({
+  projeKodu: z.string().trim().min(1).max(24).optional(), projeId: KIMLIK.max(2147483647).optional(),
+});
 export const siparisAcilisiSonucu = z.object({ projeId: KIMLIK.nullable(), acilan: z.number().int(), baglanan: z.number().int() });
 
 export type SiparisAcilisiCevabi = z.output<typeof siparisAcilisiCevabi>;

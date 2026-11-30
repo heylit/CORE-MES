@@ -7,7 +7,7 @@ import type { SiparisAcilisiCevabi, SiparisAcilisiSonucu } from '#paylasilan/soz
 import type { EmirTuru } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { sistemAyariOku } from '../ayarlar/disari.ts';
 import { malzemeOzeti } from '../malzemeler/disari.ts';
-import { projeKoduIleBul, siparisinProjeleri, siparistenProjeAc } from '../projeler/disari.ts';
+import { projeKoduIleBul, projeSecenekleri, projeyeSiparisEkle, siparisinProjeleri, siparistenProjeAc } from '../projeler/disari.ts';
 import { siparisAyrintisi, siparisKilitliAyrinti } from '../siparisler/disari.ts';
 import type { SiparisDurumOlayi, SiparisOnaylandiOlayi } from '../siparisler/disari.ts';
 import { emirIptalBildir } from './emir-olaylari.ts';
@@ -108,6 +108,8 @@ export async function siparisAcilisiDurumu(db: Db, kullanici: Kullanici, siparis
     proje: d.proje === null
       ? { id: null, kod: await onerilenKod(db, d.siparis.no), ad: projeAdi(d), bitis: d.siparis.termin }
       : { id: d.proje.id, kod: d.proje.kod, ad: d.proje.ad, bitis: null },
+    adayProjeler: d.proje !== null || d.siparis.firmaId === null
+      ? [] : (await projeSecenekleri(db, { firmaId: d.siparis.firmaId })).map((p) => ({ id: p.id, kod: p.kod, ad: p.ad })),
     satirlar,
     eksikIslemler: eksikAcmaIslemleri((i) => islemVarMi(kullanici, i as Islem)),
     geriAlmaUyarilari: await geriAlmaUyarilari(db, d.emirler),
@@ -129,7 +131,8 @@ async function geriAlmaUyarilari(db: Db, emirler: readonly s.SiparisEmriSatiri[]
 
 // UE-SA-02, UE-SA-05, UE-SA-06: projesi yoksa açılır, eksik partilerin emri açılır ya da çözülmüş emir yeniden bağlanır. Onayla aynı
 // işlemdedir: bir emir açılamazsa onay da yazılmaz. Var olan proje ve emir ikinci kez açılmaz.
-async function ac(db: Db, kullanici: Kullanici, siparisId: number, projeKodu: string | undefined): Promise<SiparisAcilisiSonucu> {
+interface ProjeSecimi { projeKodu?: string | undefined; projeId?: number | undefined }
+async function ac(db: Db, kullanici: Kullanici, siparisId: number, { projeKodu, projeId: secilen }: ProjeSecimi): Promise<SiparisAcilisiSonucu> {
   const d = await durumOku(db, siparisId);
   const eksikler = d.partiler.filter((p): p is AcilisPartisi & { adet: number } => p.atlama === null && p.adet !== null && partininEmri(d, p) === null);
   if (d.proje !== null && eksikler.length === 0) return { projeId: d.proje.id, acilan: 0, baglanan: 0 };
@@ -137,6 +140,8 @@ async function ac(db: Db, kullanici: Kullanici, siparisId: number, projeKodu: st
   if (eksik.length > 0) throw yetkiYok(yetkiEksikIletisi(eksik));
   const r = cozuculer();
   let projeId = d.proje?.id ?? null;
+  // 4020 c: seçilen var olan projeye sipariş eklenir (kurallar Projeler'de: aynı firma, aktif proje, onaylı sipariş).
+  if (projeId === null && secilen !== undefined) projeId = (await projeyeSiparisEkle(db, kullanici, secilen, siparisId)).projeId;
   if (projeId === null) {
     const kod = projeKodu === undefined ? await onerilenKod(db, d.siparis.no) : projeKodu.toLocaleUpperCase('tr').replaceAll('İ', 'I');
     if (!projeKoduGecerliMi(kod)) throw dogrulama(PROJE_KODU_GECERSIZ, 'projeKodu');
@@ -167,18 +172,18 @@ async function ac(db: Db, kullanici: Kullanici, siparisId: number, projeKodu: st
 // Sipariş onaylandı olayı (kablolama.ts bağlar). Ayar kapalıysa hiçbir şey açılmaz.
 export async function siparisOnaylandiAc(db: Db, olay: SiparisOnaylandiOlayi): Promise<void> {
   if (!(await ayarAcik(db))) return;
-  await ac(db, olay.kullanici, olay.siparisId, olay.projeKodu);
+  await ac(db, olay.kullanici, olay.siparisId, { projeKodu: olay.projeKodu, projeId: olay.projeId });
 }
 
 // Ayar kapalıyken ya da ayar açılmadan önce onaylanmış sipariş için aynı açılış; yalnız onaylı siparişte.
 export const SIPARIS_ONAYLI_DEGIL = 'Proje ve emirler yalnız onaylı siparişte açılır.';
-export async function siparisAcilisiYap(db: Db, kullanici: Kullanici, siparisId: number, projeKodu: string | undefined): Promise<SiparisAcilisiSonucu> {
+export async function siparisAcilisiYap(db: Db, kullanici: Kullanici, siparisId: number, secim: ProjeSecimi): Promise<SiparisAcilisiSonucu> {
   // Sipariş satırı işlem sonuna dek kilitli: eşzamanlı iki açma ya da açmayla yarışan "onayı geri al" sırayla yürür, emir çiftlenmez
   // (uretim_emri.siparis_parti_id tekil değildir; tekrar engeli bu kilit ve partininEmri okumasıdır).
   const sp = await siparisKilitliAyrinti(db, siparisId).catch(() => null);
   if (sp === null) throw bulunamadi('Sipariş bulunamadı.');
   if (sp.durum !== 'onayli') throw cakisma(SIPARIS_ONAYLI_DEGIL);
-  return ac(db, kullanici, siparisId, projeKodu);
+  return ac(db, kullanici, siparisId, secim);
 }
 
 // Satın alma ve stok bağı çözücüden; dokunulmamış (UE-SA-03) olanlar döner.

@@ -4,7 +4,7 @@ import type { SiparisAcilisiCevabi, SiparisAcilisiSatiri, SiparisAcilisiSonucu, 
 import type { SiparisAyrintisi } from '#paylasilan/sozlesme/siparisler.ts';
 import { EMIR_TURU_ADLARI } from '#paylasilan/sozlesme/emir-turleri.ts';
 import { EMIR_DURUMU } from '#paylasilan/sozlesme/emir-durumu.ts';
-import { Dugme, DurumKutusu, Girdi, Pencere, Rozet, Tablo, useBildirim, type Sutun } from '../../ortak/arayuz/index.ts';
+import { Dugme, DurumKutusu, Girdi, Pencere, Secim, Rozet, Tablo, useBildirim, type Sutun } from '../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { yeniIstekKimligi } from '../../ortak/veri/istek-kimligi.ts';
 import { anahtarlar } from './anahtarlar.ts';
@@ -72,18 +72,23 @@ export function SiparisOnayPenceresi({ siparis, kapat }: { siparis: SiparisAyrin
   const { bildir } = useBildirim();
   const acilis = useSiparisAcilisi(siparis.id);
   const [kod, kodYaz] = useState<string | null>(null);
+  // 4020 c: proje yoksa yeni proje açılır ya da sipariş aynı firmanın var olan aktif projesine eklenir.
+  const [hedef, hedefYaz] = useState('');
   const c = acilis.data;
-  const yeniProje = c !== undefined && c.acik && c.proje.id === null;
+  const projesiz = c !== undefined && c.acik && c.proje.id === null;
+  const varOlan = projesiz && hedef !== '' ? c.adayProjeler.find((p) => String(p.id) === hedef) ?? null : null;
+  const yeniProje = projesiz && varOlan === null;
   const gonder = useMutation({
     mutationFn: () => api.post<SiparisAyrintisi>(`/siparisler/${String(siparis.id)}/onayla`, {
-      surum: siparis.surum, ...(yeniProje && kod !== null && kod.trim() !== '' ? { projeKodu: kod.trim() } : {}),
+      surum: siparis.surum,
+      ...(varOlan !== null ? { projeId: varOlan.id } : yeniProje && kod !== null && kod.trim() !== '' ? { projeKodu: kod.trim() } : {}),
     }),
     onSuccess: (cevap) => {
       istemci.setQueryData(anahtarlar.siparis(siparis.id), cevap);
       void istemci.invalidateQueries({ queryKey: anahtarlar.siparisListeleri });
       void istemci.invalidateQueries({ queryKey: anahtarlar.siparisAcilisi(siparis.id) });
       void istemci.invalidateQueries({ queryKey: anahtarlar.siparisProjeleri(siparis.id) });
-      bildir('tamam', c?.acik === true ? 'Sipariş onaylandı; proje ve emirler açıldı.' : 'Sipariş onaylandı.');
+      bildir('tamam', c?.acik !== true ? 'Sipariş onaylandı.' : varOlan !== null ? `Sipariş onaylandı; ${varOlan.kod} projesine eklendi.` : 'Sipariş onaylandı; proje ve emirler açıldı.');
       kapat();
     },
     onError: (h) => { if (surumCakismasiMi(h)) void istemci.invalidateQueries({ queryKey: anahtarlar.siparis(siparis.id) }); },
@@ -115,11 +120,19 @@ export function SiparisOnayPenceresi({ siparis, kapat }: { siparis: SiparisAyrin
         {c !== undefined && c.acik && (
           <>
             <div className="tc-sp-acilis-ozet">
-              <Rozet ton="bilgi">{yeniProje ? '1 proje açılır' : `Proje ${c.proje.kod}`}</Rozet>
+              <Rozet ton="bilgi">{yeniProje ? '1 proje açılır' : `Proje ${varOlan?.kod ?? c.proje.kod}`}</Rozet>
               <Rozet ton="tamam">{`${String(sayi - bekleyen.length)} emir dolu`}</Rozet>
               {bekleyen.length > 0 && <Rozet ton="uyari">{`${String(bekleyen.length)} emir rota bekliyor`}</Rozet>}
               {seriye > 0 && <Rozet ton="uyari">{`${String(seriye)} emir Seri rotasıyla açılır`}</Rozet>}
             </div>
+            {projesiz && c.adayProjeler.length > 0 && (
+              <Secim
+                etiket="Proje" value={hedef} bosSecenek="Yeni proje aç"
+                secenekler={c.adayProjeler.map((p) => ({ deger: String(p.id), baslik: `${p.kod} · ${p.ad}` }))}
+                ipucu="Sipariş aynı müşterinin açık projesine eklenebilir; emirler o projeye açılır."
+                onChange={(e) => { hedefYaz(e.target.value); }}
+              />
+            )}
             {yeniProje && (
               <div className="tc-form">
                 <Girdi

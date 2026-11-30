@@ -306,6 +306,23 @@ describe('UE-SA sipariş onayında proje ve emir (gerçek PostgreSQL)', () => {
     assert.equal(await siparisDurumu(b.id), 'taslak');
   });
 
+  test('4020 c: onayda seçilen var olan projeye sipariş eklenir; yeni proje açılmaz, emirler o projeye açılır; aday projeler aynı firmanın aktif projeleri', async () => {
+    const a = await siparis([{ malzemeNo: await malzeme(), miktar: 1 }]);
+    assert.equal((await onayla('yonetici', a.id)).durum, 200);
+    const p = await projesi(a.id);
+    const b = await siparis([{ malzemeNo: await malzeme(), miktar: 2 }]);
+    const once = await acilis(b.id);
+    assert.equal(once.govde.proje.id, null);
+    assert.ok(once.govde.adayProjeler.some((x) => x.id === p?.id), JSON.stringify(once.govde.adayProjeler));
+    const c = await onayla('yonetici', b.id, { projeId: p?.id });
+    assert.equal(c.durum, 200, JSON.stringify(c.govde));
+    assert.equal(await projesi(b.id), null, 'yeni proje açılmadı');
+    assert.deepEqual(await o().sahip.sorgu('SELECT proje_id, ana FROM projeler_proje_siparis WHERE siparis_id = $1', [b.id]), [{ proje_id: p?.id, ana: false }]);
+    assert.deepEqual((await emirler(b.satirlar)).map((x) => [x.satir, x.proje]), [[b.satirlar[0], p?.id]]);
+    const sonra = await acilis(b.id);
+    assert.deepEqual([sonra.govde.proje.id, sonra.govde.adayProjeler], [p?.id, []]);
+  });
+
   test('3272-3 a: onay geri alınınca dokunulmamış emir kalemden çözülür, kalem değişebilir; yeniden onayda eşine bağlanır, yeni emir açılmaz, adet kaleme uyar', async () => {
     const m = await malzeme();
     const s = await siparis([{ malzemeNo: m, miktar: 5 }]);
