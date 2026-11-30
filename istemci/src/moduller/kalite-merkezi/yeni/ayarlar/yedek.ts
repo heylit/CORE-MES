@@ -4,7 +4,7 @@ import type { KmVerisi, KmYedek } from '../veri.ts';
 export const YEDEK_BICIMI = 'kalite-merkezi-yedek';
 export const SON_YEDEK_ANAHTARI = 'kym-son-yedek';
 // Ölçü aletleri Kalibrasyonun kaydıdır (329 a): yedeğe girmez, geri yüklemede de yazılmaz.
-const YEDEK_KOLLARI: readonly KmKoleksiyonu[] = ['ncr', 'capa', 'insp', 'sup', 'frm', 'lot', 'tpl', 'spc', 'cizim', 'parca', 'iz', 'belge', 'emir', 'bayrak'];
+const YEDEK_KOLLARI: readonly KmKoleksiyonu[] = ['ncr', 'capa', 'insp', 'sup', 'frm', 'lot', 'tpl', 'spc', 'cizim', 'parca', 'iz', 'belge', 'emir', 'bayrak', 'vir'];
 
 export interface YedekDosyasi extends KmYedek { format: string; surum: number; tarih: string; files?: Record<string, { type?: string; b64?: string }> }
 

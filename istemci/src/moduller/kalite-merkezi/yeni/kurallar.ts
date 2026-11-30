@@ -121,7 +121,7 @@ export function karakteristikSonucu(c: Karakteristik): 'OK' | 'NOK' | '' {
 export function kilitliMi(kol: KmKoleksiyonu, r: KmKayit | null | undefined): boolean {
   if (!r) return false;
   if (kol === 'insp') return ['Kabul', 'Ret'].includes(String(r.sonuc ?? ''));
-  if (kol === 'ncr' || kol === 'capa') return r.durum === KAPALI;
+  if (kol === 'ncr' || kol === 'capa' || kol === 'vir') return r.durum === KAPALI;
   if (kol === 'lot') return !!r.karar && r.tip !== 'reset';
   if (kol === 'frm') return r.durum === 'Onaylandı';
   return false;

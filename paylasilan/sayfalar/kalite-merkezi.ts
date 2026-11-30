@@ -31,6 +31,7 @@ export const KALITE_MERKEZI_IKINCI_MENU = {
     ] },
     { baslik: 'Uygunsuzluk', maddeler: [
       { anahtar: 'ncr', baslik: 'Uygunsuzluklar (NCR)', yol: '/kalite-merkezi/uygunsuzluklar', simge: 'alert', islem: 'kalite-merkezi.oku' },
+      { anahtar: 'vir', baslik: 'VIR (müşteri onayı)', yol: '/kalite-merkezi/vir', simge: 'mail', islem: 'kalite-merkezi.oku' },
       { anahtar: 'capa', baslik: 'DÖF / 8D', yol: '/kalite-merkezi/dof', simge: 'wrench', islem: 'kalite-merkezi.oku' },
     ] },
     { baslik: 'Kaynaklar', maddeler: [

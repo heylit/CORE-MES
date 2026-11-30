@@ -11,7 +11,7 @@ import { aylikIlkGecis, gostergeleriHesapla, oranTonu, pareto, ppmTonu } from '.
 
 const BUGUN = '2026-06-15';
 const bos: KmVerisi = {
-  ncr: [], capa: [], insp: [], dev: [], sup: [], frm: [], lot: [], tpl: [], spc: [], cizim: [], parca: [], iz: [], belge: [], emir: [], bayrak: [],
+  ncr: [], capa: [], insp: [], dev: [], sup: [], frm: [], lot: [], tpl: [], spc: [], cizim: [], parca: [], iz: [], belge: [], emir: [], bayrak: [], vir: [],
   ayarlar: {}, kisi: 'Deneme',
 };
 const v = (o: Partial<KmVerisi>): KmVerisi => ({ ...bos, ...o });

@@ -11,7 +11,7 @@ import { bugunGorevleri, gruplara } from './gorevler.ts';
 // Kayıtlar ve adlar sentetiktir.
 const gunSonra = (n: number): string => { const t = new Date(); t.setDate(t.getDate() + n); return isoGun(t); };
 const veriKur = (ek: Partial<KmVerisi> = {}): KmVerisi => ({
-  ncr: [], capa: [], insp: [], dev: [], sup: [], frm: [], lot: [], tpl: [], spc: [], cizim: [], parca: [], iz: [], belge: [], emir: [], bayrak: [],
+  ncr: [], capa: [], insp: [], dev: [], sup: [], frm: [], lot: [], tpl: [], spc: [], cizim: [], parca: [], iz: [], belge: [], emir: [], bayrak: [], vir: [],
   ayarlar: {}, kisi: 'Deneme Kişi', ...ek,
 });
 const json = (durum: number, govde: unknown) => new Response(JSON.stringify(govde), { status: durum });

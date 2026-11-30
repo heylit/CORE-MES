@@ -9,9 +9,19 @@ import { HATALI_KARARLARI, KALITE_KARARLARI, hataliKaydiSemasi } from './uretim-
 // olduğu gibi döner (Arkon kalıbı). Koleksiyon adları uygulamanındır (COLS ve ayarlar).
 export const KALITE_MERKEZI_KOLEKSIYONLARI = [
   'ncr', 'capa', 'insp', 'dev', 'sup', 'frm', 'lot', 'tpl', 'spc', 'cizim', 'parca', 'kullanici', 'iz', 'belge', 'emir', 'bayrak',
-  'settings',
+  'settings', 'vir',
 ] as const;
 export type KaliteMerkeziKoleksiyonu = (typeof KALITE_MERKEZI_KOLEKSIYONLARI)[number];
+
+// 4024: VIR (müşteriden taviz ya da tamir onay talebi). Taslak kaydı dolduranındır; gönderme, müşteri kararı ve kapanış onay işlemidir.
+export const KM_VIR_TASLAK = 'Taslak';
+export const KM_VIR_KAPALI = 'Kapalı';
+export const KM_VIR_DURUMLARI = [KM_VIR_TASLAK, 'Müşteride', 'Karar geldi', KM_VIR_KAPALI] as const;
+export const KM_VIR_TALEPLERI = ['Olduğu gibi kullan', 'Tamir'] as const;
+export const KM_VIR_KARARLARI = ['Onaylandı (olduğu gibi kullan)', 'Tamir onaylandı', 'Reddedildi (hurda)'] as const;
+export type KmVirDurumu = (typeof KM_VIR_DURUMLARI)[number];
+export type KmVirTalebi = (typeof KM_VIR_TALEPLERI)[number];
+export type KmVirKarari = (typeof KM_VIR_KARARLARI)[number];
 
 // Kimlik biçimi uygulamanın yerel sunucusundakiyle aynıdır (sunucu.py SAFE): kayıt ve dosya kimliği.
 export const KM_KIMLIK_BICIMI = /^[A-Za-z0-9_\-.:@+~|]{1,200}$/;
