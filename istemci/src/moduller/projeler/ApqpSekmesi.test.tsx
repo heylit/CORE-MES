@@ -8,6 +8,7 @@ import type { Proje, ProjeYonetimiCevabi } from '#paylasilan/sozlesme/projeler.t
 import type { ApqpCevabi, Teslimat } from '#paylasilan/sozlesme/projeler-apqp.ts';
 import { BildirimSaglayici } from '../../ortak/arayuz/index.ts';
 import { ProjeAyrinti } from './ProjeAyrinti.tsx';
+import { oncekiAcikSartlar } from './apqp-gorunum.ts';
 
 const KALITE: Kullanici = { id: 4, ad: 'ORN- Kalite', islemler: ['sayfa.projeler', 'projeler.apqp-yaz', 'projeler.apqp-kapi'] };
 const PLANLAMA: Kullanici = { id: 3, ad: 'ORN- Planlama', islemler: ['sayfa.projeler', 'projeler.yaz', 'projeler.apqp-yaz'] };
@@ -24,7 +25,7 @@ const t = (anahtar: string, faz: number, ad: string, durum: Teslimat['durum'], e
 const apqp = (ek: Partial<ApqpCevabi> = {}): ApqpCevabi => ({
   apqp: { seviye: 3, durdu: false, pswDurumu: null, gecilenFaz: 1, acanAd: 'ORN- Kalite', acilis: '2026-11-29T09:00:00+03:00', surum: 4 },
   kapilar: [{
-    id: 1, faz: 1, karar: 'gec', aciklama: null, kararVerenAd: 'ORN- Müdür', kararAn: '2026-11-29T10:00:00+03:00', sartlar: [],
+    id: 1, faz: 1, karar: 'gec', aciklama: null, kararVerenAd: 'ORN- Müdür', kararAn: '2026-11-29T10:00:00+03:00', sartlar: [], acikSartlaGecildi: false,
     yenidenAcanAd: null, yenidenAcmaGerekcesi: null, yenidenAcmaAn: null,
   }],
   ogeler: Array.from({ length: 18 }, (_, i) => ({ oge: i + 1, durum: null, aciklama: null, guncelleyenAd: null, guncelleme: null })),
@@ -122,5 +123,94 @@ describe('APQP sekmesi (3845 dilim 2)', () => {
     expect(screen.queryByLabelText(/durumu$/)).toBeNull();
     expect(screen.getAllByText('—').length).toBeGreaterThan(0);
     expect(screen.queryByRole('button', { name: 'APQP aç' })).toBeNull();
+  });
+});
+
+// 4025: şart takibi. Geçmiş son gün gecikmiştir; uzak son gün açıktır (test günü sabitlenmez).
+const SARTLI_KAPI: ApqpCevabi['kapilar'][number] = {
+  id: 1, faz: 1, karar: 'sartli', aciklama: 'ORN- şartlı', kararVerenAd: 'ORN- Müdür', kararAn: '2026-11-29T10:00:00+03:00', acikSartlaGecildi: false,
+  sartlar: [
+    { sira: 1, metin: 'ORN- PSW gönder', sorumluKisiId: 2, sorumluAd: 'ORN- Okur', sonGun: '2026-01-05', durum: 'acik', kapatanAd: null, kapanisAn: null, kapanisAciklama: null },
+    { sira: 2, metin: 'ORN- ölçü raporu', sorumluKisiId: 9, sorumluAd: 'ORN- Başka', sonGun: '2099-12-31', durum: 'acik', kapatanAd: null, kapanisAn: null, kapanisAciklama: null },
+    { sira: 3, metin: 'ORN- numune', sorumluKisiId: 9, sorumluAd: 'ORN- Başka', sonGun: '2026-01-10', durum: 'tamam', kapatanAd: 'ORN- Kalite', kapanisAn: '2026-01-09T10:00:00+03:00', kapanisAciklama: 'ORN- gönderildi' },
+  ],
+  yenidenAcanAd: null, yenidenAcmaGerekcesi: null, yenidenAcmaAn: null,
+};
+
+describe('APQP kapı şartları (4025)', () => {
+  it('kapı geçmişinde şart durumu (gecikti, açık, tamam) ve kapatan görünür; sorumlu yalnız kendi şartını kapatır', async () => {
+    const cagrilar = sunucuKur(OKUR, apqp({ kapilar: [SARTLI_KAPI] }));
+    ac();
+    fireEvent.click(await screen.findByRole('tab', { name: /APQP/ }));
+    const liste = await screen.findByRole('list', { name: 'Kapı 1 şartları' });
+    const satirlar = within(liste).getAllByRole('listitem');
+    expect(within(satirlar[0] as HTMLElement).getByText(/^Gecikti · \d+ g$/)).toBeTruthy();
+    expect(within(satirlar[1] as HTMLElement).getByText('Açık')).toBeTruthy();
+    expect(within(satirlar[2] as HTMLElement).getByText('Tamam')).toBeTruthy();
+    expect(within(satirlar[2] as HTMLElement).getByText(/Kapatan ORN- Kalite · .* · ORN- gönderildi/)).toBeTruthy();
+    expect(within(liste).getAllByRole('button', { name: /^Şartı kapat: / })).toHaveLength(1);
+    expect(within(liste).queryByRole('button', { name: /^Şartı geri aç: / })).toBeNull();
+    fireEvent.click(within(satirlar[0] as HTMLElement).getByRole('button', { name: /^Şartı kapat: / }));
+    const pencere = await screen.findByRole('dialog');
+    fireEvent.click(within(pencere).getByRole('button', { name: 'Şartı kapat' }));
+    await waitFor(() => { expect(cagrilar.some((c) => c.yontem === 'POST')).toBe(true); });
+    expect(cagrilar.find((c) => c.yontem === 'POST')).toMatchObject({ yol: '/projeler/1/apqp/kapilar/1/sartlar/1/kapat', govde: { aciklama: null } });
+  });
+
+  it('kapı yetkilisi kapalı şartı yalnız gerekçeyle geri açar', async () => {
+    const cagrilar = sunucuKur(KALITE, apqp({ kapilar: [SARTLI_KAPI] }));
+    ac();
+    fireEvent.click(await screen.findByRole('tab', { name: /APQP/ }));
+    const liste = await screen.findByRole('list', { name: 'Kapı 1 şartları' });
+    expect(within(liste).getAllByRole('button', { name: /^Şartı kapat: / })).toHaveLength(2);
+    fireEvent.click(within(liste).getByRole('button', { name: /^Şartı geri aç: / }));
+    const pencere = await screen.findByRole('dialog');
+    fireEvent.click(within(pencere).getByRole('button', { name: 'Geri aç' }));
+    expect(await within(pencere).findByText('Gerekçe yazın.')).toBeTruthy();
+    expect(cagrilar.some((c) => c.yontem === 'POST')).toBe(false);
+    fireEvent.change(within(pencere).getByLabelText(/Gerekçe/), { target: { value: 'ORN- numune reddedildi' } });
+    fireEvent.click(within(pencere).getByRole('button', { name: 'Geri aç' }));
+    await waitFor(() => { expect(cagrilar.some((c) => c.yontem === 'POST')).toBe(true); });
+    expect(cagrilar.find((c) => c.yontem === 'POST')).toMatchObject({ yol: '/projeler/1/apqp/kapilar/1/sartlar/3/geri-ac', govde: { gerekce: 'ORN- numune reddedildi' } });
+  });
+
+  it('önceki kapıda açık şart varken karar açık şartları listeler ve onaysız gitmez; onayla "acikSartlaGec" gider', async () => {
+    const cagrilar = sunucuKur(KALITE, apqp({ kapilar: [SARTLI_KAPI] }));
+    ac();
+    fireEvent.click(await screen.findByRole('tab', { name: /APQP/ }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Karar ver' }));
+    const pencere = await screen.findByRole('dialog');
+    fireEvent.change(within(pencere).getByLabelText(/^Karar/), { target: { value: 'dur' } });
+    expect(within(pencere).queryByText(/Önceki kapılarda/)).toBeNull();
+    fireEvent.change(within(pencere).getByLabelText(/^Karar/), { target: { value: 'sartli' } });
+    expect(within(pencere).getByText('Önceki kapılarda 2 açık şart var')).toBeTruthy();
+    fireEvent.change(within(pencere).getByLabelText(/Açıklama/), { target: { value: 'ORN- devam' } });
+    await within(pencere).findByRole('option', { name: 'ORN- Proses' });
+    fireEvent.change(within(pencere).getByLabelText(/Sorumlu/), { target: { value: '7' } });
+    fireEvent.change(within(pencere).getByLabelText(/Son gün/), { target: { value: '2026-12-15' } });
+    fireEvent.click(within(pencere).getByRole('button', { name: 'Kararı kaydet' }));
+    expect(await within(pencere).findByText('Önceki kapıların açık şartlarıyla geçmeyi onaylayın.')).toBeTruthy();
+    expect(cagrilar.some((c) => c.yontem === 'POST')).toBe(false);
+    fireEvent.click(within(pencere).getByRole('checkbox', { name: /Açık şartlarla geçmeyi onaylıyorum/ }));
+    fireEvent.click(within(pencere).getByRole('button', { name: 'Kararı kaydet' }));
+    await waitFor(() => { expect(cagrilar.some((c) => c.yontem === 'POST')).toBe(true); });
+    expect(cagrilar.find((c) => c.yontem === 'POST')).toMatchObject({ yol: '/projeler/1/apqp/kapilar/2/karar', govde: { karar: 'sartli', acikSartlaGec: true } });
+  });
+
+  it('açık şartla geçilmiş karar geçmişte işaretli görünür', async () => {
+    sunucuKur(OKUR, apqp({ kapilar: [{ ...SARTLI_KAPI, acikSartlaGecildi: true }] }));
+    ac();
+    fireEvent.click(await screen.findByRole('tab', { name: /APQP/ }));
+    expect(await screen.findByText('Açık şartla geçildi')).toBeTruthy();
+  });
+});
+
+describe('oncekiAcikSartlar (4025 A6)', () => {
+  it('yalnız önceki fazların geçerli kapılarındaki açık şartları verir; yeniden açılmış kapının şartı uyarı vermez', () => {
+    const yenidenAcilmis = { ...SARTLI_KAPI, id: 2, yenidenAcanAd: 'ORN- Müdür', yenidenAcmaGerekcesi: 'ORN- yanlış', yenidenAcmaAn: '2026-11-29T11:00:00+03:00' };
+    const gecerli = { ...SARTLI_KAPI, id: 3 };
+    expect(oncekiAcikSartlar(apqp({ kapilar: [yenidenAcilmis] }), 2)).toEqual([]);
+    expect(oncekiAcikSartlar(apqp({ kapilar: [yenidenAcilmis, gecerli] }), 2).map((s) => [s.faz, s.sira])).toEqual([[1, 1], [1, 2]]);
+    expect(oncekiAcikSartlar(apqp({ kapilar: [gecerli] }), 1)).toEqual([]);
   });
 });

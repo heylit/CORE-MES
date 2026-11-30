@@ -22,10 +22,12 @@ import {
 } from './servis.ts';
 import {
   apqpAcGovdesi, apqpCevabi, apqpParametresi, kapiKarariGovdesi, kapiParametresi, kapiYenidenAcGovdesi, ogeGovdesi, ogeParametresi, pswGovdesi,
-  seviyeGovdesi,
+  sartGeriAcGovdesi, sartKapatGovdesi, sartKomutuCevabi, sartlarimCevabi, sartParametresi, seviyeGovdesi,
 } from '#paylasilan/sozlesme/projeler-apqp.ts';
 import type { ApqpCevabi } from '#paylasilan/sozlesme/projeler-apqp.ts';
-import { apqpAc, apqpOku, prosesAyrintisiniGizle, apqpSeviye, kapiKarariVer, kapiYenidenAc, ppapOgeYaz, pswYaz } from './apqp-servis.ts';
+import {
+  apqpAc, apqpOku, prosesAyrintisiniGizle, apqpSeviye, kapiKarariVer, kapiYenidenAc, ppapOgeYaz, pswYaz, sartDurumuDegistir, sartlarim,
+} from './apqp-servis.ts';
 import { dagit, dagitilmamisProjeler, dagitimOnizleme } from './dagitim.ts';
 import { hazirlikGoreviAta } from './hazirlik-gorevleri.ts';
 import { kademeGecmisi } from './hazirlik-kademe.ts';
@@ -38,6 +40,11 @@ const maliyetGorur = (k: Kullanici): boolean => islemVarMi(k, 'finans.maliyet-ok
 const apqpGorunumu = async (cevap: Promise<ApqpCevabi>, k: Kullanici): Promise<ApqpCevabi> => prosesAyrintisiniGizle(await cevap, islemVarMi(k, 'proses.oku'));
 // 3269: görev işleyen ve kontrol eden yalnız kendisine düşen kaydı görür; kayıt düzeyi denetim serviste.
 const GOREVLERIM = { biri: ['sayfa.proje-gorevlerim', 'projeler.gorev-isle', 'projeler.gorev-kontrol'] } as const;
+// 4025 A2: şartı sorumlusu (Görevlerim'den ya da projeden) ya da kapı yetkilisi kapatır; kişi denetimi serviste (sorumlu mu, apqp-kapi mi).
+const SART_ISLEMI = {
+  biri: ['sayfa.projeler', 'projeler.oku', 'sayfa.proje-gorevlerim', 'projeler.gorev-isle', 'projeler.gorev-kontrol', 'projeler.apqp-kapi'],
+} as const;
+const sartKisisi = (k: Kullanici) => ({ id: k.id, kapiYetkisi: islemVarMi(k, 'projeler.apqp-kapi') });
 const GOREV_OKUMA = { biri: ['sayfa.projeler', 'projeler.oku', 'projeler.gorev-isle', 'projeler.gorev-kontrol'] } as const;
 // 3458: adım listesini görev yazan da değiştirir; not görev işlemlerinden biri olanındır. Kayıt düzeyi denetim serviste.
 const ADIM_LISTESI = { biri: ['projeler.gorev-isle', 'projeler.gorev-yaz'] } as const;
@@ -165,6 +172,11 @@ export const uclar = [
     yetki: GOREVLERIM,
     cevap: gorevlerimCevabi,
     isle: ({ db, kullanici }) => gorevlerim(db, kullanici),
+  }),
+  // 4025 A4: kişinin sorumlu olduğu açık kapı şartları (Görevlerim'de ayrı grup).
+  uc({
+    yontem: 'GET', yol: '/projeler/gorevlerim/sartlar', yetki: GOREVLERIM, cevap: sartlarimCevabi,
+    isle: ({ db, kullanici }) => sartlarim(db, kullanici.id),
   }),
   uc({
     yontem: 'GET',
@@ -502,5 +514,18 @@ export const uclar = [
     yontem: 'POST', yol: '/projeler/:id/apqp/kapilar/:faz/yeniden-ac', yetki: 'projeler.apqp-kapi', tekrarKorumali: true,
     parametre: kapiParametresi, govde: kapiYenidenAcGovdesi, cevap: apqpCevabi,
     isle: ({ db, kullanici, parametre, govde }) => apqpGorunumu(kapiYenidenAc(db, kullanici.id, parametre.id, parametre.faz, govde), kullanici),
+  }),
+  // 4025 A2: kapı şartını kapatma ve gerekçeyle geri açma.
+  uc({
+    yontem: 'POST', yol: '/projeler/:id/apqp/kapilar/:faz/sartlar/:sira/kapat', yetki: SART_ISLEMI, tekrarKorumali: true,
+    parametre: sartParametresi, govde: sartKapatGovdesi, cevap: sartKomutuCevabi,
+    isle: ({ db, kullanici, parametre, govde }) =>
+      sartDurumuDegistir(db, sartKisisi(kullanici), parametre.id, parametre.faz, parametre.sira, 'kapat', govde.aciklama),
+  }),
+  uc({
+    yontem: 'POST', yol: '/projeler/:id/apqp/kapilar/:faz/sartlar/:sira/geri-ac', yetki: SART_ISLEMI, tekrarKorumali: true,
+    parametre: sartParametresi, govde: sartGeriAcGovdesi, cevap: sartKomutuCevabi,
+    isle: ({ db, kullanici, parametre, govde }) =>
+      sartDurumuDegistir(db, sartKisisi(kullanici), parametre.id, parametre.faz, parametre.sira, 'geri-ac', govde.gerekce),
   }),
 ];

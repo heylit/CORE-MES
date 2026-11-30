@@ -50,13 +50,13 @@ describe('APQP Gantt verisi (3976)', () => {
     const v = ganttVerisi(apqp({
       kapilar: [{
         id: 1, faz: 1, karar: 'sartli', aciklama: 'x', kararVerenAd: null, kararAn: '2026-11-14T10:00:00Z',
-        sartlar: [{ sira: 1, metin: 'ORN- şart', sorumluKisiId: 1, sorumluAd: null, sonGun: '2026-12-04' }],
-        yenidenAcanAd: null, yenidenAcmaGerekcesi: null, yenidenAcmaAn: null,
+        sartlar: [{ sira: 1, metin: 'ORN- şart', sorumluKisiId: 1, sorumluAd: null, sonGun: '2026-12-04', durum: 'acik', kapatanAd: null, kapanisAn: null, kapanisAciklama: null }],
+        acikSartlaGecildi: false, yenidenAcanAd: null, yenidenAcmaGerekcesi: null, yenidenAcmaAn: null,
       }],
     }), gorevler, [], BUGUN);
     expect(v.fazlar.map((f) => f.faz)).toEqual([1, 2, 3, 4, 5, null]);
     const f1 = v.fazlar[0];
-    expect(f1?.kapi).toEqual({ gun: '2026-11-14', karar: 'sartli', sartSonGunleri: ['2026-12-04'] });
+    expect(f1?.kapi).toEqual({ gun: '2026-11-14', karar: 'sartli', sartlar: [{ gun: '2026-12-04', durum: 'acik', metin: 'ORN- şart' }] });
     expect(f1?.gorevler.find((g) => g.id === 2)?.kapi).toEqual(f1?.kapi);
     expect(f1?.gorevler.find((g) => g.id === 1)?.gecikmeGun).toBeNull();
     const f3 = v.fazlar[2];
@@ -76,7 +76,7 @@ describe('APQP Gantt verisi (3976)', () => {
   it('kararsız fazın kapısı kapı görevinden, görev yoksa "Kapı N" kilometre taşından tarih alır', () => {
     const tas = { id: 1, ad: 'Kapı 4', sira: 1, tabanTarih: '2026-12-10', gercekTarih: null, etkin: true, tabanGecmisi: [], surum: 1 } as Tas;
     const v = ganttVerisi(apqp(), [gorev(1, 'Deneme', 'Faz 4 · Doğrulama', '2026-12-01', '2026-12-05')], [tas], BUGUN);
-    expect(v.fazlar[3]?.kapi).toEqual({ gun: '2026-12-10', karar: null, sartSonGunleri: [] });
+    expect(v.fazlar[3]?.kapi).toEqual({ gun: '2026-12-10', karar: null, sartlar: [] });
     expect(v.fazlar[0]?.kapi).toBeNull();
   });
 
@@ -100,8 +100,8 @@ describe('APQP Gantt verisi (3976)', () => {
 describe('APQP Gantt sınırları (3976, Test2 N2-N3)', () => {
   const kapi = (faz: number, karar: 'gec' | 'sartli' | 'dur', sonGun: string | null = null) => ({
     id: faz, faz, karar, aciklama: null, kararVerenAd: null, kararAn: '2026-11-14T10:00:00Z',
-    sartlar: sonGun === null ? [] : [{ sira: 1, metin: 'ORN- şart', sorumluKisiId: 1, sorumluAd: null, sonGun }],
-    yenidenAcanAd: null, yenidenAcmaGerekcesi: null, yenidenAcmaAn: null,
+    sartlar: sonGun === null ? [] : [{ sira: 1, metin: 'ORN- şart', sorumluKisiId: 1, sorumluAd: null, sonGun, durum: 'acik' as const, kapatanAd: null, kapanisAn: null, kapanisAciklama: null }],
+    acikSartlaGecildi: false, yenidenAcanAd: null, yenidenAcmaGerekcesi: null, yenidenAcmaAn: null,
   });
 
   it('faz ilerlemesi plan gününe göre ağırlıklı; son kapı geçilince sıradaki faz 5 kalır', () => {
@@ -128,8 +128,41 @@ describe('APQP Gantt sınırları (3976, Test2 N2-N3)', () => {
   it('şart günleri yalnız şartlı kararda; dur kararında boş', () => {
     const sartli = ganttVerisi(apqp({ kapilar: [kapi(1, 'sartli', '2026-12-04')] }), [], [], BUGUN).fazlar[0]?.kapi;
     const dur = ganttVerisi(apqp({ kapilar: [kapi(1, 'dur', '2026-12-04')] }), [], [], BUGUN).fazlar[0]?.kapi;
-    expect(sartli?.sartSonGunleri).toEqual(['2026-12-04']);
-    expect(dur?.sartSonGunleri).toEqual([]);
+    expect(sartli?.sartlar).toEqual([{ gun: '2026-12-04', durum: 'acik', metin: 'ORN- şart' }]);
+    expect(dur?.sartlar).toEqual([]);
     expect(dur?.karar).toBe('dur');
+  });
+});
+
+describe('APQP Gantt görevsiz kapı ve şart çizimi (4025 B)', () => {
+  const sart = (sira: number, sonGun: string, durum: 'acik' | 'tamam' = 'acik') => ({
+    sira, metin: `ORN- şart ${String(sira)}`, sorumluKisiId: 1, sorumluAd: null, sonGun, durum,
+    kapatanAd: durum === 'tamam' ? 'ORN- Kalite' : null, kapanisAn: durum === 'tamam' ? '2026-11-20T10:00:00Z' : null, kapanisAciklama: null,
+  });
+  const kapi = (faz: number, karar: 'gec' | 'sartli', kararAn: string, sartlar: ReturnType<typeof sart>[] = []) => ({
+    id: faz, faz, karar, aciklama: karar === 'sartli' ? 'x' : null, kararVerenAd: null, kararAn, sartlar, acikSartlaGecildi: false,
+    yenidenAcanAd: null, yenidenAcmaGerekcesi: null, yenidenAcmaAn: null,
+  });
+
+  it('görevlerin tümü iptal, iki kapısı şartlı projede eksen kapı ve şart günleriyle bugünden kurulur; şart durumu doğru', () => {
+    const v = ganttVerisi(apqp({
+      kapilar: [
+        kapi(1, 'sartli', '2026-11-05T09:00:00Z', [sart(1, '2026-11-20', 'tamam'), sart(2, '2026-11-25')]),
+        kapi(2, 'sartli', '2026-11-12T09:00:00Z', [sart(1, '2026-12-10'), sart(2, BUGUN)]),
+      ],
+    }), [gorev(1, 'İptal', 'Mühendislik', '2026-11-01', '2026-11-03', { durum: 'iptal' })], [], BUGUN);
+    expect(v.aralik).toEqual({ bas: '2026-11-05', bit: '2026-12-10' });
+    expect(v.fazlar[0]?.kapi?.sartlar.map((s) => [s.gun, s.durum])).toEqual([['2026-11-20', 'tamam'], ['2026-11-25', 'gecikti']]);
+    // Son gün bugünse henüz gecikmemiştir.
+    expect(v.fazlar[1]?.kapi?.sartlar.map((s) => [s.gun, s.durum])).toEqual([['2026-12-10', 'acik'], [BUGUN, 'acik']]);
+    expect(v.gorevSayisi).toBe(1);
+    expect(v.iptalSayisi).toBe(1);
+  });
+
+  it('yalnız kapı kararı (şartsız) olan projede de eksen kurulur; hiç tarih yoksa aralık null kalır', () => {
+    expect(ganttVerisi(apqp({ kapilar: [kapi(1, 'gec', '2026-11-20T09:00:00Z')] }), [], [], BUGUN).aralik).toEqual({ bas: '2026-11-20', bit: BUGUN });
+    const bos = ganttVerisi(apqp(), [gorev(1, 'a', null, '2026-11-01', '2026-11-02', { durum: 'iptal' }), gorev(2, 'b', null, '2026-11-01', '2026-11-02', { durum: 'iptal' })], [], BUGUN);
+    expect(bos.aralik).toBeNull();
+    expect([bos.gorevSayisi, bos.iptalSayisi]).toEqual([2, 2]);
   });
 });

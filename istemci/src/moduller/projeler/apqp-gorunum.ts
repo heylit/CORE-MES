@@ -1,5 +1,5 @@
 import type { RozetTonu } from '../../ortak/arayuz/index.ts';
-import type { ApqpCevabi, KapiKarari, KapiKaydi, PpapOgeDurumu, PswDurumu, Teslimat, TeslimatDurumu } from '#paylasilan/sozlesme/projeler-apqp.ts';
+import type { ApqpCevabi, KapiKarari, KapiKaydi, KapiSarti, PpapOgeDurumu, PswDurumu, SartDurumu, Teslimat, TeslimatDurumu } from '#paylasilan/sozlesme/projeler-apqp.ts';
 
 // 3845 a: beş faz; faz 2 "Resim ve gereksinim" (resme göre imalat, kurgu Arayüz tur 1 madde 7).
 export const FAZ_ADLARI = ['Planlama', 'Resim ve gereksinim', 'Proses tasarımı', 'Ürün ve proses doğrulama', 'Üretim ve geri bildirim'] as const;
@@ -35,4 +35,18 @@ export function kararSonucu(faz: number, karar: KapiKarari, acikSayisi: number, 
   const basla = `${tas === '' ? '' : `${tas} ve `}Faz ${String(faz + 1)} başlar`;
   if (karar === 'sartli') return `Kaydedince ${basla}; ${String(acikSayisi)} açık madde sorumlusu ve son günüyle sonraki faza taşınır.`;
   return `Kaydedince ${basla}.`;
+}
+
+// 4025: şartın ekrandaki durumu. "Gecikti" saklanmaz: açık ve son günü bugünden önce (son gün bugünse henüz gecikmemiştir).
+export type SartGorunumu = 'acik' | 'tamam' | 'gecikti';
+export const sartGorunumu = (s: { durum: SartDurumu; sonGun: string }, bugun: string): SartGorunumu =>
+  s.durum === 'tamam' ? 'tamam' : s.sonGun < bugun ? 'gecikti' : 'acik';
+export const SART_METNI: Readonly<Record<SartGorunumu, string>> = { acik: 'Açık', tamam: 'Tamam', gecikti: 'Gecikti' };
+export const SART_TONU: Readonly<Record<SartGorunumu, RozetTonu>> = { acik: 'bilgi', tamam: 'tamam', gecikti: 'hata' };
+
+// 4025 A6: önceki fazların geçerli kapılarındaki açık şartlar; sunucu da aynı listeyle onay ister.
+export function oncekiAcikSartlar(a: ApqpCevabi, faz: number): (KapiSarti & { faz: number })[] {
+  return a.kapilar
+    .filter((k) => k.yenidenAcmaAn === null && k.faz < faz)
+    .flatMap((k) => k.sartlar.filter((s) => s.durum === 'acik').map((s) => ({ ...s, faz: k.faz })));
 }

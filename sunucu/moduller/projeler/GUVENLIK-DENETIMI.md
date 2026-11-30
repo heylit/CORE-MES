@@ -30,3 +30,14 @@ Denetim kaydı: bütün yazmalar `uc()` üzerinden, tam gövdeyle.
 
 3244 b: `GET /projeler/:id/siparis-kalemleri` proje okuma yetkisiyle siparişin kalemlerini verir; birim fiyat ve tutar cevaba hiç konmaz (proje okuyan fiyat görmeyebilir, 180). `POST /projeler/:id/bitis-bagla` `projeler.yaz` ister, gövdesi yalnız sürümdür; termin sunucuda siparişten kilitli okunur, kişi ve zaman sunucudan.
 4020 c: `POST /projeler/:id/siparisler/ekle` ve `POST /projeler/:id/siparisler/:siparisId/cikar` `projeler.yaz` ister, gövde sürüm (ve eklemede sipariş kimliği); proje ve sipariş kilitli okunur. Eklenen sipariş onaylı, projeyle aynı firmanın ve başka aktif projeye bağsız olmalı; ana sipariş ve kalemine emir bağlı sipariş çıkmaz (emirler kablolanmış çözücüden; kayıtsızsa yazma reddedilir). Ana bağ veritabanında da silinmez (`projeler_proje_siparis_ana_silinmez`). Sipariş onayında `projeId` ile var olan projeye ekleme aynı kuralla Projeler'de yapılır; onaylayanın proje yazma yetkisi (3272-1 b) aranır.
+
+## 4025: APQP kapı şartı takibi
+
+| Uç | İşlem | Sunucudaki kurallar | İzinli test | Reddeden test |
+|---|---|---|---|---|
+| `POST /projeler/:id/apqp/kapilar/:faz/sartlar/:sira/kapat` | proje okuma, Görevlerim ya da `projeler.apqp-kapi` işlemlerinden biri | kişi şartın sorumlusu ya da `projeler.apqp-kapi` sahibi (serviste, değilse 403); yalnız aktif proje ve geçerli (yeniden açılmamış) kapının şartı (404); kapalı şart yeniden kapanmaz (409); satır kilitli; kapatan ve an sunucudan; hareket defterine yazılır (yalnız ekleme); tekrar korumalı | `PRJ-40 ...` | `PRJ-40 ...` (satın alma, operatör, başkasının şartı 403; olmayan 404; kapalı 409), `PRJ-41 ...` (yeniden açılmış kapı 404) |
+| `POST /projeler/:id/apqp/kapilar/:faz/sartlar/:sira/geri-ac` | aynı | aynı kişi kuralı; gerekçe zorunlu (400; hareket tablosunda kısıt); açık şart geri açılmaz (409) | `PRJ-40 ...` | `PRJ-40 ...` (gerekçesiz 400, satın alma 403) |
+| `GET /projeler/gorevlerim/sartlar` | Görevlerim işlemleri | yalnız kişinin sorumlu olduğu, aktif projede geçerli kapının açık şartları; proje kodu ve şart metni döner, başka proje alanı dönmez | `PRJ-41 ...` | `PRJ-41 ...` (girişsiz 401, başkasının şartı listede yok) |
+| `POST /projeler/:id/apqp/kapilar/:faz/karar` (ek) | `projeler.apqp-kapi` | önceki geçerli kapılarda açık şart varken geç/şartlı karar `acikSartlaGec` onayı ister (409 ONAY_GEREKLI); onaylı kayıt `acik_sartla_gecildi` taşır; dur kararı sormaz | `PRJ-42 ...` | `PRJ-42 ...` |
+
+Şart satırının kendisi (metin, sorumlu, son gün, kapı) tetikleyiciyle değişmez ve silinmez; yalnız kapanış sütunları değişir (`projeler_apqp_kapi_sarti_degismez`). Kademeli uyarıda kayıt numarası proje kodu, kapı ve sıradır; şart metni e-postaya girmez.

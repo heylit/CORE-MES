@@ -1,6 +1,6 @@
 import type { ApqpCevabi, KapiKarari } from '#paylasilan/sozlesme/projeler-apqp.ts';
 import type { ProjeYonetimiCevabi } from '#paylasilan/sozlesme/projeler.ts';
-import { FAZ_ADLARI, gecerliKapi } from './apqp-gorunum.ts';
+import { FAZ_ADLARI, gecerliKapi, sartGorunumu, type SartGorunumu } from './apqp-gorunum.ts';
 import { gunFarki } from './gosterim.ts';
 
 type Gorev = ProjeYonetimiCevabi['gorevler'][number];
@@ -9,7 +9,9 @@ type Tas = ProjeYonetimiCevabi['kilometreTaslari'][number];
 // 3976 a: APQP Gantt'ı salt okunur; veri proje görevleri (aşama = faz), "Kapı N" görevi ya da kilometre taşı ve kapı kararlarıdır.
 // Faz, görevin aşama adının başındaki "Faz N"den okunur (APQP şablonu böyle yazar); faz okunamayan görev "Diğer görevler"e düşer.
 export interface GanttCubugu { bas: string; bit: string }
-export interface GanttKapisi { gun: string; karar: KapiKarari | null; sartSonGunleri: string[] }
+// 4025: şart noktası son gününde, durumuyla (açık, tamam, gecikti) çizilir.
+export interface GanttSarti { gun: string; durum: SartGorunumu; metin: string }
+export interface GanttKapisi { gun: string; karar: KapiKarari | null; sartlar: GanttSarti[] }
 export interface GanttGorevi {
   id: number; ad: string; sorumlu: string | null; cubuk: GanttCubugu; ilerleme: number; bitti: boolean;
   gecikmeGun: number | null; kapi: GanttKapisi | null;
@@ -21,6 +23,8 @@ export interface GanttFazi {
 export interface GanttVerisi {
   fazlar: GanttFazi[]; aralik: GanttCubugu | null; planBitis: string | null; tahminiBitis: string | null; enBuyukGecikme: number;
   geciken: number; siradakiFaz: number;
+  // 4025 B3: çizelge boşken iletinin nedeni (görev hiç yok ya da hepsi iptal).
+  gorevSayisi: number; iptalSayisi: number;
 }
 
 const FAZ_DESENI = /^\s*Faz\s*(\d+)/i;
@@ -43,12 +47,13 @@ export function gorevCubugu(g: Gorev, bugun: string): GanttCubugu {
   return { bas, bit: g.planBitis };
 }
 
-function fazKapisi(apqp: ApqpCevabi, faz: number, gorev: Gorev | undefined, taslar: Tas[]): GanttKapisi | null {
+function fazKapisi(apqp: ApqpCevabi, faz: number, gorev: Gorev | undefined, taslar: Tas[], bugun: string): GanttKapisi | null {
   const karar = gecerliKapi(apqp, faz);
   const tas = taslar.find((t) => t.etkin && sayiOku(KAPI_DESENI, t.ad) === faz);
   const gun = karar?.kararAn.slice(0, 10) ?? gorev?.gercekBitis ?? gorev?.planBitis ?? tas?.gercekTarih ?? tas?.tabanTarih ?? null;
   if (gun === null) return null;
-  return { gun, karar: karar?.karar ?? null, sartSonGunleri: karar?.karar === 'sartli' ? karar.sartlar.map((s) => s.sonGun) : [] };
+  const sartlar = karar?.karar === 'sartli' ? karar.sartlar.map((s) => ({ gun: s.sonGun, durum: sartGorunumu(s, bugun), metin: s.metin })) : [];
+  return { gun, karar: karar?.karar ?? null, sartlar };
 }
 
 export function ganttVerisi(apqp: ApqpCevabi, gorevler: Gorev[], taslar: Tas[], bugun: string): GanttVerisi {
@@ -78,7 +83,7 @@ export function ganttVerisi(apqp: ApqpCevabi, gorevler: Gorev[], taslar: Tas[], 
     const faz = i + 1;
     const hamlar = etkin.filter((g) => gorevFazi(g) === faz);
     const kapiGorevi = hamlar.find((g) => sayiOku(KAPI_DESENI, g.ad) === faz);
-    const kapi = fazKapisi(apqp, faz, kapiGorevi, taslar);
+    const kapi = fazKapisi(apqp, faz, kapiGorevi, taslar, bugun);
     const gs = hamlar.map((g) => satir(g, g === kapiGorevi ? kapi : null));
     return { faz, ad: `Faz ${String(faz)} · ${ad}`, ...ozet(gs, hamlar), kapi, gorevler: gs };
   });
@@ -88,7 +93,7 @@ export function ganttVerisi(apqp: ApqpCevabi, gorevler: Gorev[], taslar: Tas[], 
     fazlar.push({ faz: null, ad: 'Diğer görevler', ...ozet(gs, digerHam), kapi: null, gorevler: gs });
   }
   const tumGorevler = fazlar.flatMap((f) => f.gorevler);
-  const kapiGunleri = fazlar.flatMap((f) => (f.kapi === null ? [] : [f.kapi.gun, ...f.kapi.sartSonGunleri]));
+  const kapiGunleri = fazlar.flatMap((f) => (f.kapi === null ? [] : [f.kapi.gun, ...f.kapi.sartlar.map((s) => s.gun)]));
   const bas = enKucuk([...tumGorevler.map((g) => g.cubuk.bas), ...kapiGunleri]);
   const bit = enBuyuk([...tumGorevler.map((g) => g.cubuk.bit), ...kapiGunleri]);
   const planBitis = enBuyuk(etkin.map((g) => g.planBitis));
@@ -97,11 +102,12 @@ export function ganttVerisi(apqp: ApqpCevabi, gorevler: Gorev[], taslar: Tas[], 
   const tahminiBitis = planBitis === null ? null : gunEkle(planBitis, enBuyukGecikme);
   return {
     fazlar,
-    // Görevsiz projede çizelge yok: yalnız kapı tarihiyle eksen kurulmaz.
-    aralik: tumGorevler.length === 0 || bas === null || bit === null ? null : { bas: enKucuk([bas, bugun]) ?? bas, bit: enBuyuk([bit, bugun]) ?? bit },
+    // 4025 B1: etkin görev yoksa da kapı ve şart günleri ekseni kurar (bugünle birlikte); hiç tarih yoksa çizelge yok.
+    aralik: bas === null || bit === null ? null : { bas: enKucuk([bas, bugun]) ?? bas, bit: enBuyuk([bit, bugun]) ?? bit },
     planBitis, tahminiBitis, enBuyukGecikme,
     geciken: tumGorevler.filter((g) => g.gecikmeGun !== null).length,
     siradakiFaz: Math.min((apqp.apqp?.gecilenFaz ?? 0) + 1, FAZ_ADLARI.length),
+    gorevSayisi: gorevler.length, iptalSayisi: gorevler.length - etkin.length,
   };
 }
 

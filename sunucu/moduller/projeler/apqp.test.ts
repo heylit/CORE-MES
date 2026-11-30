@@ -13,7 +13,7 @@ import { denetimYaz } from '../denetim/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
-import { apqpParcaCozucusuKaydet } from './disari.ts';
+import { apqpParcaCozucusuKaydet, projeGoreviKademeKayitlari } from './disari.ts';
 
 const PAROLA = 'dogru-parola-1';
 
@@ -23,6 +23,7 @@ describe('APQP kaydı ve faz kapısı (3845 dilim 3; gerçek PostgreSQL, gerçek
   let yonetici = '';
   let yoneticiId = 0;
   let planlama = '';
+  let planlamaId = 0;
   let proses = '';
   let kalite = '';
   let mudur = '';
@@ -123,7 +124,9 @@ describe('APQP kaydı ve faz kapısı (3845 dilim 3; gerçek PostgreSQL, gerçek
     const y = await girisYap(null, null);
     yonetici = y.cerez;
     yoneticiId = y.id;
-    planlama = (await girisYap('planlama_proje', y.id)).cerez;
+    const pl = await girisYap('planlama_proje', y.id);
+    planlama = pl.cerez;
+    planlamaId = pl.id;
     proses = (await girisYap('proses_muhendisi', y.id)).cerez;
     kalite = (await girisYap('kalite', y.id)).cerez;
     mudur = (await girisYap('mudur', y.id)).cerez;
@@ -209,7 +212,8 @@ describe('APQP kaydı ve faz kapısı (3845 dilim 3; gerçek PostgreSQL, gerçek
     assert.ok(k?.kararVerenAd);
     assert.equal((await karar(kalite, p, 1, { karar: 'gec' })).statusCode, 400, 'fazda tek geçerli karar');
     await hazir(p, 2);
-    assert.equal((await karar(kalite, p, 2, { karar: 'gec' })).statusCode, 200);
+    // 4025 A6: kapı 1'in şartı açık; geçiş onayla verilir.
+    assert.equal((await karar(kalite, p, 2, { karar: 'gec', acikSartlaGec: true })).statusCode, 200);
     assert.equal((await apqp(p)).apqp?.gecilenFaz, 2);
   });
 
@@ -301,7 +305,7 @@ describe('APQP kaydı ve faz kapısı (3845 dilim 3; gerçek PostgreSQL, gerçek
     assert.equal((await karar(mudur, p, 2, { karar: 'sartli', aciklama: 'ORN- açık', sartlar: sart(pasifId) })).statusCode, 400);
     assert.equal((await karar(mudur, p, 2, { karar: 'sartli', aciklama: 'ORN- açık', sartlar: sart(yoneticiId) })).statusCode, 200);
     await hazir(p, 3);
-    assert.equal((await karar(mudur, p, 3, { karar: 'gec' })).statusCode, 200, 'faz 3 hepsi tamam');
+    assert.equal((await karar(mudur, p, 3, { karar: 'gec', acikSartlaGec: true })).statusCode, 200, 'faz 3 hepsi tamam (kapı 2 şartı açık, onaylı)');
   });
 
   test('PRJ-35 proses okuması olmayan teslimat durumunu görür; proses özeti, bağlantısı ve parça revizyonları gizlenir', async () => {
@@ -362,5 +366,122 @@ describe('APQP kaydı ve faz kapısı (3845 dilim 3; gerçek PostgreSQL, gerçek
 
     const acilmamis = await projeAc();
     assert.equal((await gonder(kalite, `/projeler/${acilmamis}/apqp/ogeler/1`, { durum: 'tamam', surum: 1 })).statusCode, 404);
+  });
+
+  // 4025: kapı şartı takip edilen iştir (kullanıcı kartı 30.11; A2 ve A6 kartın varsayımları).
+  const sartYolu = (p: number, faz: number, sira: number, eylem: 'kapat' | 'geri-ac') => `/projeler/${p}/apqp/kapilar/${faz}/sartlar/${sira}/${eylem}`;
+  async function sartliProje(): Promise<number> {
+    const p = await apqpliProje();
+    const c = await karar(mudur, p, 1, { karar: 'sartli', aciklama: 'ORN- açık madde', sartlar: [
+      { metin: 'ORN- PSW gönder', sorumluKisiId: planlamaId, sonGun: '2026-01-05' },
+      { metin: 'ORN- ölçü raporu', sorumluKisiId: yoneticiId, sonGun: '2099-12-31' },
+    ] });
+    assert.equal(c.statusCode, 200, c.body);
+    return p;
+  }
+
+  test('PRJ-40 şartı sorumlusu kapatır, yetkisiz 403; kapanan tamam ve kapatanı okunur; geri açma gerekçesiz reddedilir, kapı yetkilisi açar', async () => {
+    const p = await sartliProje();
+    const ilk = (await apqp(p)).kapilar[0]?.sartlar ?? [];
+    assert.deepEqual(ilk.map((x) => [x.durum, x.kapatanAd, x.kapanisAn]), [['acik', null, null], ['acik', null, null]]);
+    assert.equal((await gonder(satinAlma, sartYolu(p, 1, 2, 'kapat'), {})).statusCode, 403, 'sorumlu değil, kapı yetkisi yok');
+    assert.equal((await gonder(operator, sartYolu(p, 1, 1, 'kapat'), {})).statusCode, 403);
+    assert.equal((await gonder(planlama, sartYolu(p, 1, 2, 'kapat'), {})).statusCode, 403, 'başkasının şartı');
+    assert.equal((await gonder(planlama, sartYolu(p, 1, 9, 'kapat'), {})).statusCode, 404);
+    const c = await gonder(planlama, sartYolu(p, 1, 1, 'kapat'), { aciklama: ' ORN- gönderildi ' });
+    assert.equal(c.statusCode, 200, c.body);
+    const s1 = (await apqp(p)).kapilar[0]?.sartlar[0];
+    assert.equal(s1?.durum, 'tamam');
+    assert.ok(s1?.kapatanAd);
+    assert.ok(s1?.kapanisAn);
+    assert.equal(s1?.kapanisAciklama, 'ORN- gönderildi');
+    assert.equal((await gonder(planlama, sartYolu(p, 1, 1, 'kapat'), {})).statusCode, 409, 'zaten kapalı');
+    assert.equal((await gonder(planlama, sartYolu(p, 1, 1, 'geri-ac'), {})).statusCode, 400, 'gerekçesiz');
+    assert.equal((await gonder(planlama, sartYolu(p, 1, 1, 'geri-ac'), { gerekce: '  ' })).statusCode, 400);
+    assert.equal((await gonder(satinAlma, sartYolu(p, 1, 1, 'geri-ac'), { gerekce: 'ORN- eksik' })).statusCode, 403);
+    assert.equal((await gonder(kalite, sartYolu(p, 1, 1, 'geri-ac'), { gerekce: 'ORN- müşteri reddetti' })).statusCode, 200);
+    const s1b = (await apqp(p)).kapilar[0]?.sartlar[0];
+    assert.deepEqual([s1b?.durum, s1b?.kapatanAd, s1b?.kapanisAn, s1b?.kapanisAciklama], ['acik', null, null, null]);
+    assert.equal((await gonder(kalite, sartYolu(p, 1, 2, 'kapat'), {})).statusCode, 200, 'kapı yetkilisi başkasının şartını kapatır');
+    const hareket = await vt().sorgu<{ eylem: string; aciklama: string | null }>(
+      `SELECT h.eylem, h.aciklama FROM projeler_apqp_kapi_sarti_hareketi h JOIN projeler_apqp_kapi_sarti s ON s.id = h.sart_id
+         JOIN projeler_apqp_kapi k ON k.id = s.kapi_id WHERE k.proje_id = $1 ORDER BY h.id`, [p],
+    );
+    assert.deepEqual(hareket.map((h) => [h.eylem, h.aciklama]), [['kapat', 'ORN- gönderildi'], ['geri-ac', 'ORN- müşteri reddetti'], ['kapat', null]]);
+    // Şartın kendisi değişmez, silinmez; hareket defteri yalnız eklenir.
+    await assert.rejects(vt().tek("UPDATE projeler_apqp_kapi_sarti SET son_gun = '2099-01-01' WHERE sorumlu_id = $1", [planlamaId]));
+    await assert.rejects(vt().tek('UPDATE projeler_apqp_kapi_sarti_hareketi SET aciklama = NULL'));
+    await assert.rejects(vt().tek("UPDATE projeler_apqp_kapi_sarti SET durum = 'tamam' WHERE durum = 'acik'"), /projeler_apqp_kapi_sarti_kapanis_butun/);
+  });
+
+  test('PRJ-41 açık şart Görevlerim\'de sorumluya ve kademeli uyarıya düşer; kapanınca ya da kapı yeniden açılınca düşmez', async () => {
+    const p = await sartliProje();
+    const benim = async () => {
+      const c = await oku(yonetici, '/projeler/gorevlerim/sartlar');
+      assert.equal(c.statusCode, 200, c.body);
+      return c.json<{ sartlar: { projeId: number; faz: number; sira: number; sonGun: string }[] }>().sartlar.filter((x) => x.projeId === p);
+    };
+    assert.deepEqual((await benim()).map((x) => [x.faz, x.sira, x.sonGun]), [[1, 2, '2099-12-31']], 'yalnız kendi şartı');
+    assert.equal((await app.inject({ method: 'GET', url: '/api/projeler/gorevlerim/sartlar' })).statusCode, 401);
+    const kod = (await vt().tek<{ kod: string }>('SELECT kod FROM projeler_proje WHERE id = $1', [p]))?.kod ?? '';
+    const kademe = async () => (await projeGoreviKademeKayitlari(vt())).filter((k) => k.kayit.startsWith('s') && k.no.startsWith(`${kod} `));
+    const kayit = (await kademe()).find((k) => k.sahip === planlamaId && k.sonGun === '2026-01-05');
+    assert.ok(kayit, 'gecikmiş açık şart kademede');
+    assert.deepEqual(kayit.yapanlar, [planlamaId]);
+    assert.ok(!kayit.no.includes('ORN-'), 'şart metni e-postaya giden numaraya girmez');
+    assert.equal((await gonder(planlama, sartYolu(p, 1, 1, 'kapat'), {})).statusCode, 200);
+    assert.equal((await kademe()).some((k) => k.kayit === kayit.kayit), false, 'kapanan şart kademeden çıkar');
+    assert.equal((await gonder(mudur, `/projeler/${p}/apqp/kapilar/1/yeniden-ac`, { gerekce: 'ORN- yanlış karar', surum: await surum(p) })).statusCode, 200);
+    assert.deepEqual(await benim(), [], 'yeniden açılan kapının şartı listede yok');
+    assert.equal((await gonder(yonetici, sartYolu(p, 1, 2, 'kapat'), {})).statusCode, 404, 'yeniden açılmış kapının şartı kapanmaz');
+  });
+
+  test('PRJ-42 önceki kapıda açık şart varken geç/şartlı karar onay ister (409); onayla kaydedilir ve işaretlenir; dur sormaz', async () => {
+    const p = await sartliProje();
+    await hazir(p, 2);
+    const once = await say('projeler_apqp_kapi');
+    const r = await karar(mudur, p, 2, { karar: 'gec' });
+    assert.equal(r.statusCode, 409, r.body);
+    assert.equal(r.json<{ kod: string; ayrinti: { acikSartlar: unknown[] } }>().kod, 'ONAY_GEREKLI');
+    assert.equal(r.json<{ ayrinti: { acikSartlar: unknown[] } }>().ayrinti.acikSartlar.length, 2);
+    assert.equal(await say('projeler_apqp_kapi'), once);
+    const c = await karar(mudur, p, 2, { karar: 'gec', acikSartlaGec: true });
+    assert.equal(c.statusCode, 200, c.body);
+    assert.equal(c.json<ApqpCevabi>().kapilar.find((k) => k.faz === 2)?.acikSartlaGecildi, true);
+    assert.equal(c.json<ApqpCevabi>().kapilar.find((k) => k.faz === 1)?.acikSartlaGecildi, false);
+    // Şartlar kapanınca sonraki kapı sormaz ve işaret konmaz; "dur" hiç sormaz.
+    const q = await sartliProje();
+    for (const [cerez, sira] of [[planlama, 1], [yonetici, 2]] as const) assert.equal((await gonder(cerez, sartYolu(q, 1, sira, 'kapat'), {})).statusCode, 200);
+    await hazir(q, 2);
+    const d = await karar(mudur, q, 2, { karar: 'gec', acikSartlaGec: true });
+    assert.equal(d.statusCode, 200, d.body);
+    assert.equal(d.json<ApqpCevabi>().kapilar.find((k) => k.faz === 2)?.acikSartlaGecildi, false);
+    const z = await sartliProje();
+    assert.equal((await karar(mudur, z, 2, { karar: 'dur', aciklama: 'ORN- dur' })).statusCode, 200);
+  });
+
+  test('PRJ-43 kapanmış projenin açık şartı kapanmaz, Görevlerim\'e ve kademeye düşmez; veritabanı gerekçesiz geri açmayı ve dur kararında işareti reddeder', async () => {
+    const p = await sartliProje();
+    const kod = (await vt().tek<{ kod: string }>('SELECT kod FROM projeler_proje WHERE id = $1', [p]))?.kod ?? '';
+    await vt().sorgu("UPDATE projeler_proje SET durum = 'tamamlandi' WHERE id = $1", [p]);
+    assert.equal((await gonder(planlama, sartYolu(p, 1, 1, 'kapat'), {})).statusCode, 400, 'kapanmış proje');
+    assert.equal((await apqp(p)).kapilar[0]?.sartlar[0]?.durum, 'acik');
+    const benim = (await oku(yonetici, '/projeler/gorevlerim/sartlar')).json<{ sartlar: { projeId: number }[] }>().sartlar;
+    assert.equal(benim.some((x) => x.projeId === p), false, 'kapanmış projenin şartı Görevlerim\'de yok');
+    assert.equal((await projeGoreviKademeKayitlari(vt())).some((k) => k.kayit.startsWith('s') && k.no.startsWith(`${kod} `)), false);
+    const sart = await vt().tek<{ id: number }>(
+      'SELECT s.id FROM projeler_apqp_kapi_sarti s JOIN projeler_apqp_kapi k ON k.id = s.kapi_id WHERE k.proje_id = $1 ORDER BY s.sira LIMIT 1', [p],
+    );
+    await assert.rejects(
+      vt().tek("INSERT INTO projeler_apqp_kapi_sarti_hareketi (sart_id, eylem, kisi_id) VALUES ($1, 'geri-ac', $2)", [sart?.id, planlamaId]),
+      /projeler_apqp_kapi_sarti_hareketi_gerekce/,
+    );
+    await assert.rejects(
+      vt().tek(
+        "INSERT INTO projeler_apqp_kapi (proje_id, faz, karar, aciklama, karar_veren_id, acik_sartla_gecildi) VALUES ($1, 2, 'dur', 'ORN- dur', $2, true)",
+        [p, planlamaId],
+      ),
+      /projeler_apqp_kapi_acik_sart_gecis/,
+    );
   });
 });

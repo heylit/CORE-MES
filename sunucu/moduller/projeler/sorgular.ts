@@ -1048,23 +1048,24 @@ export async function apqpVarMi(db: Db, projeId: number): Promise<boolean> {
 
 export interface KapiSatiri {
   id: number; faz: number; karar: 'gec' | 'sartli' | 'dur'; aciklama: string | null; karar_veren_id: number; karar_an: string;
-  yeniden_acan_id: number | null; yeniden_acma_gerekcesi: string | null; yeniden_acma_an: string | null;
+  yeniden_acan_id: number | null; yeniden_acma_gerekcesi: string | null; yeniden_acma_an: string | null; acik_sartla_gecildi: boolean;
 }
 export function kapilar(db: Db, projeId: number): Promise<KapiSatiri[]> {
   return db.sorgu<KapiSatiri>(
     `SELECT id, faz, karar, aciklama, karar_veren_id, ${zamanMetni('karar_an')} AS karar_an, yeniden_acan_id, yeniden_acma_gerekcesi,
-            ${zamanMetni('yeniden_acma_an')} AS yeniden_acma_an
+            ${zamanMetni('yeniden_acma_an')} AS yeniden_acma_an, acik_sartla_gecildi
        FROM projeler_apqp_kapi WHERE proje_id = $1 ORDER BY faz, id`,
     [projeId],
   );
 }
 
 export async function kapiEkle(
-  db: Db, projeId: number, faz: number, karar: string, aciklama: string | null, kisiId: number,
+  db: Db, projeId: number, faz: number, karar: string, aciklama: string | null, kisiId: number, acikSartlaGecildi = false,
 ): Promise<number> {
   const satir = await db.tek<{ id: number }>(
-    'INSERT INTO projeler_apqp_kapi (proje_id, faz, karar, aciklama, karar_veren_id) VALUES ($1, $2, $3, $4, $5) RETURNING id',
-    [projeId, faz, karar, aciklama, kisiId],
+    `INSERT INTO projeler_apqp_kapi (proje_id, faz, karar, aciklama, karar_veren_id, acik_sartla_gecildi)
+     VALUES ($1, $2, $3, $4, $5, $6) RETURNING id`,
+    [projeId, faz, karar, aciklama, kisiId, acikSartlaGecildi],
   );
   if (satir === null) throw new Error('Kapı kararı eklenemedi');
   return satir.id;
@@ -1091,13 +1092,65 @@ export async function kapiYenidenAc(db: Db, projeId: number, faz: number, gerekc
   return satir?.karar ?? null;
 }
 
-export interface KapiSartiSatiri { kapi_id: number; sira: number; metin: string; sorumlu_id: number; son_gun: string }
+export interface KapiSartiSatiri {
+  id: number; kapi_id: number; sira: number; metin: string; sorumlu_id: number; son_gun: string; durum: 'acik' | 'tamam';
+  kapatan_id: number | null; kapanis_an: string | null; kapanis_aciklama: string | null;
+}
+const SART_SUTUNLARI = `s.id, s.kapi_id, s.sira, s.metin, s.sorumlu_id, s.son_gun::text AS son_gun, s.durum, s.kapatan_id,
+            ${zamanMetni('s.kapanis_an')} AS kapanis_an, s.kapanis_aciklama`;
 export function kapiSartlari(db: Db, projeId: number): Promise<KapiSartiSatiri[]> {
   return db.sorgu<KapiSartiSatiri>(
-    `SELECT s.kapi_id, s.sira, s.metin, s.sorumlu_id, s.son_gun
+    `SELECT ${SART_SUTUNLARI}
        FROM projeler_apqp_kapi_sarti s JOIN projeler_apqp_kapi k ON k.id = s.kapi_id
       WHERE k.proje_id = $1 ORDER BY s.kapi_id, s.sira`,
     [projeId],
+  );
+}
+
+// 4025: geçerli (yeniden açılmamış) kapının şartı, satır kilitli okunur: aynı şarta eşzamanlı ikinci kapatma bekler ve durumu görür.
+export function gecerliKapiSarti(db: Db, projeId: number, faz: number, sira: number): Promise<KapiSartiSatiri | null> {
+  return db.tek<KapiSartiSatiri>(
+    `SELECT ${SART_SUTUNLARI}
+       FROM projeler_apqp_kapi_sarti s JOIN projeler_apqp_kapi k ON k.id = s.kapi_id
+      WHERE k.proje_id = $1 AND k.faz = $2 AND k.yeniden_acma_an IS NULL AND s.sira = $3
+        FOR UPDATE OF s`,
+    [projeId, faz, sira],
+  );
+}
+
+export async function sartDurumYaz(
+  db: Db, sartId: number, eylem: 'kapat' | 'geri-ac', aciklama: string | null, kisiId: number,
+): Promise<void> {
+  await (eylem === 'kapat'
+    ? db.sorgu(
+      `UPDATE projeler_apqp_kapi_sarti SET durum = 'tamam', kapatan_id = $2, kapanis_an = now(), kapanis_aciklama = $3
+        WHERE id = $1 AND durum = 'acik'`,
+      [sartId, kisiId, aciklama],
+    )
+    : db.sorgu(
+      `UPDATE projeler_apqp_kapi_sarti SET durum = 'acik', kapatan_id = NULL, kapanis_an = NULL, kapanis_aciklama = NULL
+        WHERE id = $1 AND durum = 'tamam'`,
+      [sartId],
+    ));
+  await db.sorgu(
+    'INSERT INTO projeler_apqp_kapi_sarti_hareketi (sart_id, eylem, aciklama, kisi_id) VALUES ($1, $2, $3, $4)',
+    [sartId, eylem, aciklama, kisiId],
+  );
+}
+
+// 4025 A4, A5: aktif projelerde geçerli kapının açık şartları; kişi verilirse yalnız onun sorumlu olduğu şartlar.
+export interface AcikSartSatiri {
+  id: number; proje_id: number; proje_kod: string; faz: number; sira: number; metin: string; sorumlu_id: number; son_gun: string;
+}
+export function acikKapiSartlari(db: Db, sorumluId: number | null): Promise<AcikSartSatiri[]> {
+  return db.sorgu<AcikSartSatiri>(
+    `SELECT s.id, k.proje_id, p.kod AS proje_kod, k.faz, s.sira, s.metin, s.sorumlu_id, s.son_gun::text AS son_gun
+       FROM projeler_apqp_kapi_sarti s
+       JOIN projeler_apqp_kapi k ON k.id = s.kapi_id AND k.yeniden_acma_an IS NULL
+       JOIN projeler_proje p ON p.id = k.proje_id AND p.durum = 'aktif'
+      WHERE s.durum = 'acik' AND ($1::int IS NULL OR s.sorumlu_id = $1)
+      ORDER BY s.son_gun, s.id`,
+    [sorumluId],
   );
 }
 

@@ -2,7 +2,8 @@ import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link, useNavigate } from 'react-router-dom';
 import type { GorevlerimCevabi, GorevlerimSatiri, GorevlerimTuru } from '#paylasilan/sozlesme/projeler.ts';
-import { DurumKutusu, KademeRozeti, Kart, Rozet, SayiKarti, Sekmeler, Tablo, kademeMetni, type Sekme, type Sutun } from '../../ortak/arayuz/index.ts';
+import type { SartlarimCevabi } from '#paylasilan/sozlesme/projeler-apqp.ts';
+import { DurumKutusu, Dugme, KademeRozeti, Kart, Rozet, SayiKarti, Sekmeler, Tablo, kademeMetni, type Sekme, type Sutun } from '../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { GOREV_DURUM_TONU, atamaMetni, bugun, gorevDurumMetni, hazirlikEmriNo, tarihMetni } from './gosterim.ts';
@@ -10,7 +11,37 @@ import { useTopluIptal } from './GorevIptalPenceresi.tsx';
 import { GorevIlerlemesi, YapanMetni, gorevGecikiyor } from './ProjeGorevleri.tsx';
 import { useIslemVar } from './komut.ts';
 import { GOREV_ISLEMI } from './gosterim.ts';
+import { SartPenceresi, SartRozeti, type SartHedefi } from './SartSatiri.tsx';
 import './projeler.css';
+
+type Sart = SartlarimCevabi['sartlar'][number];
+
+// 4025 A4: kişinin sorumlu olduğu açık kapı şartları görevlerden ayrı grupta; kendisi buradan kapatır. Şart yoksa grup çizilmez.
+function KapiSartlarim({ gun }: { gun: string }) {
+  const l = useQuery({ queryKey: [...anahtarlar.gorevlerim, 'sartlar'], queryFn: () => api.get<SartlarimCevabi>('/projeler/gorevlerim/sartlar') });
+  const [hedef, hedefYaz] = useState<SartHedefi | null>(null);
+  if (l.isError) return <DurumKutusu durum="hata" mesaj={hataIletisi(l.error, 'Kapı şartları alınamadı')} yenile={() => { void l.refetch(); }} />;
+  const sartlar = l.data?.sartlar ?? [];
+  if (sartlar.length === 0) return null;
+  const sutunlar: Sutun<Sart>[] = [
+    { anahtar: 'metin', baslik: 'Şart', kartTamSatir: true, hucre: (s) => <span>{s.metin}</span>, csv: (s) => s.metin },
+    { anahtar: 'proje', baslik: 'Proje', mono: true, kirilmaz: true, hucre: (s) => <Link to={`/projeler/${String(s.projeId)}`}>{s.projeKod}</Link>, csv: (s) => s.projeKod },
+    { anahtar: 'faz', baslik: 'Kapı', kirilmaz: true, hucre: (s) => `Kapı ${String(s.faz)}`, csv: (s) => String(s.faz) },
+    { anahtar: 'sonGun', baslik: 'Son gün', mono: true, kirilmaz: true, hucre: (s) => tarihMetni(s.sonGun), csv: (s) => s.sonGun },
+    { anahtar: 'durum', baslik: 'Durum', hucre: (s) => <SartRozeti s={{ durum: 'acik', sonGun: s.sonGun }} bugun={gun} /> },
+    { anahtar: 'eylem', baslik: '', hucre: (s) => (
+      <Dugme simge="check" aria-label={`Şartı kapat: ${s.metin}`} onClick={() => { hedefYaz({ projeId: s.projeId, faz: s.faz, sira: s.sira, metin: s.metin }); }}>Kapat</Dugme>
+    ) },
+  ];
+  return (
+    <Kart baslik="Kapı şartlarım" simge="flag">
+      <Tablo etiket="Kapı şartlarım" sutunlar={sutunlar} satirlar={sartlar} satirAnahtari={(s) => `${String(s.projeId)}-${String(s.faz)}-${String(s.sira)}`}
+        bosMesaj="Sana düşen açık kapı şartı yok" />
+      <p className="tc-prj-soluk">APQP kapısı şartlı geçilince şart sorumlusuna düşer; son gün yaklaşınca ve geçince hatırlatma gelir.</p>
+      {hedef !== null && <SartPenceresi hedef={hedef} eylem="kapat" kapat={() => { hedefYaz(null); }} />}
+    </Kart>
+  );
+}
 
 const GRUP_ANAHTARI = 'tmi.gorevlerim.emre-grupla';
 const grupTercihi = (): boolean => {
@@ -132,6 +163,7 @@ export function ProjeGorevlerim() {
           {iptalPenceresi}
         </div>
       </Kart>
+      <KapiSartlarim gun={gun} />
     </div>
   );
 }

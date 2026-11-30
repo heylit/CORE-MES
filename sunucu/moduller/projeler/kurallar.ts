@@ -437,6 +437,29 @@ export function kapiYenidenAcmaReddi(kapilar: readonly GecerliKapi[], faz: numbe
   return null;
 }
 
+// --- 4025: kapı şartlarının takibi ---
+export const SART_YOK = 'Bu kapının geçerli kararında bu sırada şart yok.';
+export const SART_KAPALI = 'Şart zaten kapalı.';
+export const SART_ACIK = 'Şart zaten açık.';
+export const ACIK_SART_ONAY = 'Önceki kapılarda açık şart var. Açık şartlarla geçmek için onaylayın; karar "açık şartla geçildi" diye işaretlenir.';
+
+// A2 (VARSAYIM, kullanıcı kartı): şartı sorumlusu ya da kapı yetkilisi kapatır ve geri açar; sorumlu kapatınca ayrıca onay istenmez.
+export const sartYetkilisiMi = (kisiId: number, sorumluId: number, kapiYetkisi: boolean): boolean => kapiYetkisi || kisiId === sorumluId;
+
+export function sartDurumReddi(durum: 'acik' | 'tamam', eylem: 'kapat' | 'geri-ac'): string | null {
+  if (eylem === 'kapat' && durum === 'tamam') return SART_KAPALI;
+  if (eylem === 'geri-ac' && durum === 'acik') return SART_ACIK;
+  return null;
+}
+
+// A6 (VARSAYIM, kullanıcı kartı): önceki fazların geçerli kapılarındaki açık şartlar; "dur" kararında sorulmaz. Uyarıdır, engel değildir.
+export function oncekiAcikSartlar<S extends { durum: 'acik' | 'tamam' }>(
+  kapilar: readonly { faz: number; gecerli: boolean; sartlar: readonly S[] }[], faz: number, karar: 'gec' | 'sartli' | 'dur',
+): S[] {
+  if (karar === 'dur') return [];
+  return kapilar.filter((k) => k.gecerli && k.faz < faz).flatMap((k) => k.sartlar.filter((s) => s.durum === 'acik'));
+}
+
 // --- 3845 dilim 2: faz teslimatları (PRJ-35, PRJ-36) ---
 export const GEC_ACIK_TESLIMAT = 'Fazın açık teslimatı var: "Geç" yalnız hepsi tamamken verilir; açık maddelerle şartlı geçin.';
 export const SORUMLU_ETKIN_DEGIL = 'Şart maddesinin sorumlusu etkin bir kişi olmalı.';
