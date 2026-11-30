@@ -452,6 +452,13 @@ export async function fasonDonusMiktari(db: Db, isEmriId: number, adet: bigint):
   if (p === null) return adetMiktari(adet, plan.yari.birim);
   return p.giris !== null ? p.giris.miktar : (p.cevirme?.miktar ?? adetMiktari(adet, plan.yari.birim));
 }
+// 3980: fason adımından dönen kartın numarası (satın almanın ön talebinde uygulanan parça; mal kabul "farklı kart" onayı istemez).
+// Emir ya da iş emri yoksa null.
+export async function fasonDonenKarti(db: Db, isEmriId: number): Promise<number | null> {
+  const is = await isEmriOzeti(db, isEmriId);
+  if (!is) return null;
+  return (await fasonDonusPlani(db, is.uretimEmriId, isEmriId, 1n))?.donenKart ?? null;
+}
 // Fason adımının dönüş planı: yarı parça, adımın sayım planı ve dönen kart. Emrin ürünü gidiyorsa (girdisiz rota) plan yoktur, ürün döner.
 async function fasonDonusPlani(db: Db, uretimEmriId: number, isEmriId: number, adet: bigint) {
   const emir = await uretimEmriOzeti(db, uretimEmriId);

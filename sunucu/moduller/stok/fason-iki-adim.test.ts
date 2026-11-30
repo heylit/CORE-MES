@@ -9,6 +9,7 @@ import { UygulamaHatasi } from '#cekirdek/hata.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
 import { ISTEK_KIMLIGI_BASLIGI } from '#paylasilan/istek-kimligi.ts';
 import type { KmGirisBekleyenCevabi, KmGirisKayitlariCevabi } from '#paylasilan/sozlesme/kalite-merkezi.ts';
+import type { OnTalepleriCevabi } from '#paylasilan/sozlesme/satin-alma.ts';
 import type { FasonIsleriCevabi, IsMalzemeleriCevabi } from '#paylasilan/sozlesme/stok.ts';
 import { sayimGovdesi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { denetimYaz } from '../denetim/disari.ts';
@@ -133,7 +134,7 @@ describe('stok fason iki adım (gerçek PostgreSQL)', () => {
     yoneticiId = await ortam.vt.tx((db) => yoneticiOlustur(db, { ad: 'Deneme Yönetici', kullaniciAdi: 'yonetici', parola: PAROLA }));
     denemeProjeId = (await ortam.sahip.tek<{ id: number }>(
       "INSERT INTO projeler_proje (kod, ad, olusturan_id) VALUES ('STOK.FASON', 'Deneme proje', $1) RETURNING id", [yoneticiId]))!.id;
-    for (const [ad, rol] of [['planlama_proje', 'planlama_proje'], ['operator', 'operator'], ['depo', 'depo'], ['kalite', 'kalite']] as const) await kisiEkle(ad, rol);
+    for (const [ad, rol] of [['planlama_proje', 'planlama_proje'], ['operator', 'operator'], ['depo', 'depo'], ['kalite', 'kalite'], ['satinalma', 'satin_alma']] as const) await kisiEkle(ad, rol);
     tipId = (await ortam.sahip.tek<{ id: number }>("INSERT INTO istasyonlar_operasyon_tipi (kod, ad, grup) VALUES ('SF-T', 'Deneme tipi', 'TAL') RETURNING id"))!.id;
     await ortam.sahip.sorgu("INSERT INTO malzeme_katalog_kod_sirasi (onek, son_sira) VALUES ('SF-DNM-', 0) ON CONFLICT (onek) DO NOTHING");
     urunNo = (await ortam.sahip.tek<{ no: number }>(
@@ -463,6 +464,11 @@ describe('stok fason iki adım (gerçek PostgreSQL)', () => {
       await ilkParcaOnay(id);
       assert.equal((await terminal(id, 'bitir', {})).durum, 200);
       assert.equal(await hmBakiye(k1, s10), 10, '4 adet x 2,5: OP 10 statüsü');
+      // 3980: fason ön talebinin parçası adımdan dönen kart (önceki adımın parçası), emrin ürünü değil; talepte uygulanan parça bu olur.
+      const onTalep = await istek<OnTalepleriCevabi>('satinalma', 'GET', '/satin-alma-on-talepleri');
+      assert.equal(onTalep.durum, 200, JSON.stringify(onTalep.govde));
+      const fasonOnTalebi = onTalep.govde.onTalepler.find((x) => x.kaynak === 'fason' && x.isEmriId === isEmriIdleri[1]);
+      assert.equal(fasonOnTalebi?.kaynak === 'fason' ? fasonOnTalebi.parca?.no : undefined, hm, JSON.stringify(fasonOnTalebi));
 
       assert.equal((await fason(id, isEmriIdleri[1]!, 'fason-gidis', { adet: 4 })).durum, 200);
       const yolda = await yer(`YLD-${String(f.firmaId)}`);
