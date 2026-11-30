@@ -32,7 +32,7 @@ function MalzemeEkle() {
   const id = /^\d{1,9}$/.test(kart) ? Number(kart) : null;
   const a = useQuery({ queryKey: anahtarlar.ayrinti('malzeme', id ?? 0), queryFn: () => api.get<MalzemeAyrintiCevabi>(`/stok/malzemeler/${id}`), enabled: acik && id !== null });
   return (
-    <div className="tc-stok-iki">
+    <div className="tc-stok-iki tc-stok-ekle-satir">
       <MalzemeSecici etiket="Malzeme ekle" deger={kart} degistir={setKart} />
       <div className="tc-stok-eylem"><Dugme tur="ikincil" simge="plus" disabled={id === null} yukleniyor={acik && a.isPending} onClick={() => setAcik(true)}>Ekle</Dugme></div>
       {acik && a.isError && <DurumKutusu durum="hata" mesaj={hataMetni(a.error)} />}
