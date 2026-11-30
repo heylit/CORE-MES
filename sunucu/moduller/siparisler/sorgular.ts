@@ -111,9 +111,17 @@ export interface KalemSatiri {
   aciklama: string | null;
   karsilama: KarsilamaYolu;
   eski_revizyon_gerekcesi: string | null;
+  // 3996 a: sipariş biriminde girilen kalem; değilse dördü de null.
+  siparis_birimi_id: number | null;
+  siparis_birimi_adi: string | null;
+  birim_miktari: string | null;
+  birim_katsayisi: string | null;
+  birim_fiyati: string | null;
 }
 
-const KALEM_SECIMI = `SELECT id, siparis_id, sira, malzeme_no, miktar, birim_fiyat, round(miktar * birim_fiyat, 2) AS tutar, termin, aciklama, karsilama, eski_revizyon_gerekcesi
+const KALEM_SECIMI = `SELECT id, siparis_id, sira, malzeme_no, miktar, birim_fiyat, round(miktar * birim_fiyat, 2) AS tutar, termin, aciklama, karsilama, eski_revizyon_gerekcesi,
+                             siparis_birimi_id, (SELECT b.ad FROM siparisler_siparis_birimi b WHERE b.id = siparis_birimi_id) AS siparis_birimi_adi,
+                             birim_miktari, birim_katsayisi, birim_fiyati
                         FROM siparisler_siparis_satiri`;
 
 export function kalemler(db: Db, siparisId: number): Promise<KalemSatiri[]> {
@@ -215,6 +223,8 @@ export interface KalemAlanlari {
   eskiRevizyonGerekcesi?: string | null | undefined;
   partiler?: readonly { emirTuru: string; adet: string; rotaId?: number | null | undefined }[];
   karsilama?: KarsilamaYolu | undefined;
+  // 3996 a: kalem sipariş biriminde girildiyse girilen hal; miktar ve birimFiyat yukarıda kartın birimindedir.
+  birimGirdisi?: { siparisBirimiId: number; miktar: string; katsayi: string; birimFiyat: string | null } | null | undefined;
 }
 
 // Satırlar taslakta bütün olarak yeniden yazılır; sıra gövdedeki sıradır.
@@ -232,10 +242,12 @@ export async function kalemleriYaz(
   }
   if (yazilacak.length === 0) return;
   await db.sorgu(
-    `INSERT INTO siparisler_siparis_satiri (siparis_id, sira, malzeme_no, miktar, birim_fiyat, termin, aciklama, karsilama, eski_revizyon_gerekcesi)
-     SELECT $1, k.sira, k.malzeme_no, k.miktar, k.birim_fiyat, k.termin, k.aciklama, k.karsilama, k.gerekce
-       FROM unnest($2::int[], $3::int[], $4::numeric[], $5::numeric[], $6::date[], $7::text[], $8::text[], $9::text[])
-         AS k (sira, malzeme_no, miktar, birim_fiyat, termin, aciklama, karsilama, gerekce)`,
+    `INSERT INTO siparisler_siparis_satiri (siparis_id, sira, malzeme_no, miktar, birim_fiyat, termin, aciklama, karsilama, eski_revizyon_gerekcesi,
+                                           siparis_birimi_id, birim_miktari, birim_katsayisi, birim_fiyati)
+     SELECT $1, k.sira, k.malzeme_no, k.miktar, k.birim_fiyat, k.termin, k.aciklama, k.karsilama, k.gerekce, k.birim_id, k.birim_miktari, k.katsayi, k.birim_fiyati
+       FROM unnest($2::int[], $3::int[], $4::numeric[], $5::numeric[], $6::date[], $7::text[], $8::text[], $9::text[],
+                   $10::int[], $11::numeric[], $12::numeric[], $13::numeric[])
+         AS k (sira, malzeme_no, miktar, birim_fiyat, termin, aciklama, karsilama, gerekce, birim_id, birim_miktari, katsayi, birim_fiyati)`,
     [
       siparisId,
       yazilacak.map((k) => k.sira),
@@ -246,6 +258,10 @@ export async function kalemleriYaz(
       yazilacak.map((k) => k.aciklama),
       yazilacak.map((k) => k.karsilama ?? 'uret'),
       yazilacak.map((k) => k.eskiRevizyonGerekcesi ?? null),
+      yazilacak.map((k) => k.birimGirdisi?.siparisBirimiId ?? null),
+      yazilacak.map((k) => k.birimGirdisi?.miktar ?? null),
+      yazilacak.map((k) => k.birimGirdisi?.katsayi ?? null),
+      yazilacak.map((k) => k.birimGirdisi?.birimFiyat ?? null),
     ],
   );
   // 3244 b: partiler kalemin sırasıyla bağlanır; boş liste yazılmaz (kalem tek seri partidir).
@@ -1169,16 +1185,20 @@ export function revizyonBasligiYaz(db: Db, id: number, a: BaslikAlanlari, surum:
 }
 
 // Kalem yerinde kalır (emir ve parti bağı kimliğe bağlıdır); yalnız fiyat, termin ve açıklama yazılır.
+// 3996 a: sipariş birimli kalemde girilen fiyat (birimFiyati) da yazılır; öteki kalemde null.
 export async function revizyonKalemleriYaz(
-  db: Db, siparisId: number, kalemler: readonly { id: number; birimFiyat: string | null; termin: string | null; aciklama: string | null }[],
+  db: Db, siparisId: number,
+  kalemler: readonly { id: number; birimFiyat: string | null; birimFiyati: string | null; termin: string | null; aciklama: string | null }[],
 ): Promise<void> {
   if (kalemler.length === 0) return;
   await db.sorgu(
-    `UPDATE siparisler_siparis_satiri r SET birim_fiyat = k.birim_fiyat, termin = k.termin, aciklama = k.aciklama
-       FROM unnest($2::int[], $3::numeric[], $4::date[], $5::text[]) AS k (id, birim_fiyat, termin, aciklama)
+    `UPDATE siparisler_siparis_satiri r SET birim_fiyat = k.birim_fiyat, birim_fiyati = k.birim_fiyati, termin = k.termin, aciklama = k.aciklama
+       FROM unnest($2::int[], $3::numeric[], $4::date[], $5::text[], $6::numeric[]) AS k (id, birim_fiyat, termin, aciklama, birim_fiyati)
       WHERE r.id = k.id AND r.siparis_id = $1
-        AND (r.birim_fiyat IS DISTINCT FROM k.birim_fiyat OR r.termin IS DISTINCT FROM k.termin OR r.aciklama IS DISTINCT FROM k.aciklama)`,
-    [siparisId, kalemler.map((k) => k.id), kalemler.map((k) => k.birimFiyat), kalemler.map((k) => k.termin), kalemler.map((k) => k.aciklama)],
+        AND (r.birim_fiyat IS DISTINCT FROM k.birim_fiyat OR r.birim_fiyati IS DISTINCT FROM k.birim_fiyati
+             OR r.termin IS DISTINCT FROM k.termin OR r.aciklama IS DISTINCT FROM k.aciklama)`,
+    [siparisId, kalemler.map((k) => k.id), kalemler.map((k) => k.birimFiyat), kalemler.map((k) => k.termin), kalemler.map((k) => k.aciklama),
+     kalemler.map((k) => k.birimFiyati)],
   );
 }
 
@@ -1621,3 +1641,48 @@ export function rfqSurumuDurumdaArtir(db: Db, id: number, durum: RfqDurumu, suru
   );
 }
 
+
+// ---- 3996 a: sipariş birimi tanımları ----
+
+export interface SiparisBirimiSatiri { id: number; ad: string; katsayi: string; temel_birim: string; aktif: boolean; kalem_sayisi: number; surum: number }
+
+const BIRIM_SECIMI = `SELECT b.id, b.ad, b.katsayi::text AS katsayi, b.temel_birim, b.aktif, b.surum,
+                             (SELECT count(*)::int FROM siparisler_siparis_satiri r WHERE r.siparis_birimi_id = b.id) AS kalem_sayisi
+                        FROM siparisler_siparis_birimi b`;
+
+export function siparisBirimleri(db: Db): Promise<SiparisBirimiSatiri[]> {
+  return db.sorgu<SiparisBirimiSatiri>(`${BIRIM_SECIMI} ORDER BY b.aktif DESC, lower(b.ad), b.id`);
+}
+
+export function siparisBirimiGetir(db: Db, id: number): Promise<SiparisBirimiSatiri | null> {
+  return db.tek<SiparisBirimiSatiri>(`${BIRIM_SECIMI} WHERE b.id = $1`, [id]);
+}
+
+export function siparisBirimleriGetir(db: Db, idler: readonly number[]): Promise<SiparisBirimiSatiri[]> {
+  if (idler.length === 0) return Promise.resolve([]);
+  return db.sorgu<SiparisBirimiSatiri>(`${BIRIM_SECIMI} WHERE b.id = ANY($1::int[])`, [[...idler]]);
+}
+
+export async function siparisBirimiEkle(db: Db, a: { ad: string; katsayi: string; temelBirim: string }, kisiId: number): Promise<number> {
+  const r = await db.tek<{ id: number }>(
+    `INSERT INTO siparisler_siparis_birimi (ad, katsayi, temel_birim, olusturan_id) VALUES ($1, $2, $3, $4) RETURNING id`,
+    [a.ad, a.katsayi, a.temelBirim, kisiId],
+  );
+  if (r === null) throw new Error('Sipariş birimi eklenemedi');
+  return r.id;
+}
+
+export function siparisBirimiGuncelle(
+  db: Db, id: number, a: { ad: string; katsayi: string; temelBirim: string; aktif: boolean }, surum: number, kisiId: number,
+): Promise<{ id: number } | null> {
+  return db.tek<{ id: number }>(
+    `UPDATE siparisler_siparis_birimi
+        SET ad = $2, katsayi = $3, temel_birim = $4, aktif = $5, guncelleyen_id = $6, guncelleme = now(), surum = surum + 1
+      WHERE id = $1 AND surum = $7 RETURNING id`,
+    [id, a.ad, a.katsayi, a.temelBirim, a.aktif, kisiId, surum],
+  );
+}
+
+export async function siparisBirimiVarMi(db: Db, id: number): Promise<boolean> {
+  return (await db.tek<{ id: number }>('SELECT id FROM siparisler_siparis_birimi WHERE id = $1', [id])) !== null;
+}

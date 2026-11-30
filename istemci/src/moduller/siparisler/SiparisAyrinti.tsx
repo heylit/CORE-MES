@@ -162,8 +162,19 @@ export function SiparisAyrinti() {
         </span>
       ) : <KalemMetni ad={m.malzemeAdi} aciklamalar={m.aciklamalar} />),
     },
-    { anahtar: 'miktar', baslik: 'Miktar', hizala: 'sag', kirilmaz: true, hucre: (m) => `${miktarMetni(m.miktar)}${m.birim ? ` ${m.birim}` : ''}` },
-    { anahtar: 'fiyat', baslik: 'Birim fiyat', hizala: 'sag', kirilmaz: true, hucre: (m) => fiyatMetni(m.birimFiyat, s.paraBirimi) },
+    // 3996 a: sipariş biriminde girilen kalem o birimle ve fiyatıyla yazılır; kartın birimindeki karşılığı altında.
+    {
+      anahtar: 'miktar', baslik: 'Miktar', hizala: 'sag', kirilmaz: true,
+      hucre: (m) => (m.siparisBirimi === null ? `${miktarMetni(m.miktar)}${m.birim ? ` ${m.birim}` : ''}` : (
+        <span className="tc-sp-birimli">
+          <span>{`${miktarMetni(m.siparisBirimi.miktar)} ${m.siparisBirimi.ad}`}</span>
+          <span className="tc-sp-ipucu">{`${miktarMetni(m.miktar)}${m.birim ? ` ${m.birim}` : ''}`}</span>
+        </span>
+      )),
+    },
+    { anahtar: 'fiyat', baslik: 'Birim fiyat', hizala: 'sag', kirilmaz: true, hucre: (m) => (m.siparisBirimi === null || m.siparisBirimi.birimFiyat === null
+        ? fiyatMetni(m.siparisBirimi === null ? m.birimFiyat : null, s.paraBirimi)
+        : `${fiyatMetni(m.siparisBirimi.birimFiyat, s.paraBirimi)} / ${m.siparisBirimi.ad}`) },
     // 3244 b: kalem termini hep tarihle görünür; siparişten geliyorsa işaretlidir, elle verildiyse "Elle".
     {
       anahtar: 'termin', baslik: 'Termin', kirilmaz: true,

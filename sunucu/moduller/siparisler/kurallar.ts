@@ -486,7 +486,10 @@ export function siparisFiyatsiz(s: Siparis): Siparis {
   return { ...s, araToplam: null, kdvTutari: null, genelToplam: null, cezaOraniGun: null, cezaTavaniOrani: null, odemeVadesiGun: null };
 }
 export function siparisAyrintisiFiyatsiz(s: SiparisAyrintisi): SiparisAyrintisi {
-  return { ...siparisFiyatsiz(s), satirlar: s.satirlar.map((m) => ({ ...m, birimFiyat: null, tutar: null })) };
+  return {
+    ...siparisFiyatsiz(s),
+    satirlar: s.satirlar.map((m) => ({ ...m, birimFiyat: null, tutar: null, siparisBirimi: m.siparisBirimi === null ? null : { ...m.siparisBirimi, birimFiyat: null } })),
+  };
 }
 export function teklifFiyatsiz(t: TeklifAyrintisi): TeklifAyrintiCevabi {
   return {
@@ -1101,3 +1104,89 @@ export function rfqAgirlikliPuan(icerik: FormSablonIcerigi, cevaplar: Readonly<R
   return { puan: puan.toFixed(2), oneri: icerik.esik === null ? null : puan >= Number(icerik.esik) ? 'go' : 'no-go' };
 }
 
+
+// ---- 3996 a: sipariş birimi ----
+// Kalem tanımlı sipariş biriminde girilirse (örnek 5 "Set (10)") miktar ve fiyat kartın birimine çevrilir: 5 x 10 = 50 adet,
+// 1250 / 10 = 125 birim fiyat. Stok, emir, sevk ve Logo kartın birimini okur; girilen hal ve katsayı kalemde ayrıca kalır.
+// Hesap tam sayıda (miktar binde, fiyat on binde, katsayı milyonda bir) yapılır; kayan nokta yuvarlaması saklanmaz.
+export const SIPARIS_BIRIMI_YOK = 'Sipariş birimi bulunamadı ya da pasif; listeden bir birim seçin.';
+export const siparisBirimiKartUyusmaz = (ad: string, temel: string, kart: string | null): string =>
+  `"${ad}" ${temel} birimli kartlar içindir; bu kartın birimi ${kart ?? 'tanımsız'}.`;
+export const BIRIM_MIKTARI_ONDALIK = 'Sipariş birimindeki miktar kartın biriminde en çok üç ondalığa çevrilebilmeli.';
+export const BIRIM_MIKTARI_BUYUK = 'Kartın birimindeki miktar çok büyük.';
+export const KATSAYI_DEGISMEZ = 'Kalemde kullanılmış birimin katsayısı ve temel birimi değişmez; birimi pasife alıp yenisini açın.';
+export const SIPARIS_BIRIMI_ADI_VAR = 'Bu adda bir sipariş birimi var.';
+export const TEMEL_BIRIM_YOK = 'Temel birim malzeme birim listesinde yok ya da kapalı.';
+
+const olcekli = (m: string, hane: number): bigint => {
+  const [tam = '0', kesir = ''] = m.trim().split('.');
+  return BigInt(tam) * 10n ** BigInt(hane) + BigInt((kesir + '0'.repeat(hane)).slice(0, hane));
+};
+const olcekMetni = (b: bigint, hane: number): string => {
+  const bolen = 10n ** BigInt(hane);
+  const kesir = (b % bolen).toString().padStart(hane, '0').replace(/0+$/, '');
+  return kesir === '' ? `${b / bolen}` : `${b / bolen}.${kesir}`;
+};
+// numeric(14,3) üst sınırı.
+const MIKTAR_UST = 10n ** 14n;
+
+export interface SiparisBirimiTanimi { id: number; ad: string; katsayi: string; temelBirim: string; aktif: boolean }
+
+// Kalemin seçtiği birim: tanım yoksa ya da pasifse (kalemde zaten kayıtlı değilse) red; temel birim kartın biriminden farklıysa red.
+export function siparisBirimiReddi(birim: SiparisBirimiTanimi | undefined, kartBirimi: string | null, kayitli: boolean): string | null {
+  if (birim === undefined || (!birim.aktif && !kayitli)) return SIPARIS_BIRIMI_YOK;
+  const kucuk = (b: string | null) => b?.trim().toLocaleLowerCase('tr') ?? null;
+  return kucuk(birim.temelBirim) === kucuk(kartBirimi) ? null : siparisBirimiKartUyusmaz(birim.ad, birim.temelBirim, kartBirimi);
+}
+
+// Girilen miktar ve fiyattan kartın birimindeki miktar ve fiyat. Fiyat dört ondalığa yarım yukarı yuvarlanır (örnek 1250 / 12 = 104.1667).
+export function siparisBirimiCevir(
+  miktar: string, birimFiyat: string | null, katsayi: string,
+): { miktar: string; birimFiyat: string | null } | { ret: string; alan: 'miktar' | 'birimFiyat' } {
+  const k = olcekli(katsayi, 6);
+  const carpim = olcekli(miktar, 3) * k;
+  if (carpim % 1_000_000n !== 0n) return { ret: BIRIM_MIKTARI_ONDALIK, alan: 'miktar' };
+  const temel = carpim / 1_000_000n;
+  if (temel >= MIKTAR_UST) return { ret: BIRIM_MIKTARI_BUYUK, alan: 'miktar' };
+  const fiyat = birimFiyat === null ? null : olcekMetni((olcekli(birimFiyat, 4) * 1_000_000n * 2n + k) / (2n * k), 4);
+  if (birimFiyat !== null && fiyat !== null) {
+    const sapma = birimTutarSapmasi(olcekMetni(temel, 3), fiyat, miktar, birimFiyat);
+    if (sapma !== null) return { ret: birimFiyatiBolunmez(katsayi, sapma.girilen, sapma.yazilan), alan: 'birimFiyat' };
+  }
+  return { miktar: olcekMetni(temel, 3), birimFiyat: fiyat };
+}
+
+// Kalem tutarı, ara toplam, Logo ve fatura kartın birimindeki miktar x fiyattan hesaplanır (iki ondalık). Dört ondalığa yuvarlanan
+// temel fiyat büyük miktarda kuruş saptırır (1000 Set (12) x 1250: 12000 x 104.1667 = 1250000.40); tutar girilenle aynı değilse
+// sapma döner. Ondalık yuvarlama yarım yukarı (PostgreSQL round ile aynı, pozitif değerler).
+const tutar2 = (miktar: string, fiyat: string): bigint => (olcekli(miktar, 3) * olcekli(fiyat, 4) * 2n + 100_000n) / 200_000n;
+export function birimTutarSapmasi(
+  temelMiktar: string, temelFiyat: string, birimMiktari: string, birimFiyati: string,
+): { girilen: string; yazilan: string } | null {
+  const girilen = tutar2(birimMiktari, birimFiyati);
+  const yazilan = tutar2(temelMiktar, temelFiyat);
+  return girilen === yazilan ? null : { girilen: kurusMetni(girilen), yazilan: kurusMetni(yazilan) };
+}
+const kurusMetni = (b: bigint): string => `${b / 100n}.${(b % 100n).toString().padStart(2, '0')}`;
+export const birimFiyatiBolunmez = (katsayi: string, girilen: string, yazilan: string): string =>
+  `Birim fiyat katsayıya (${olcekMetni(olcekli(katsayi, 6), 6)}) tam bölünmüyor: kalem tutarı ${girilen} yerine ${yazilan} olur `
+  + '(stok, Logo ve fatura kartın birimiyle hesaplar). Fiyatı değiştirin ya da kalemi kartın birimiyle girin.';
+export const BIRIM_TUTARI_SAPAR = 'Bu miktarda kayıtlı birim fiyat kartın birimine tam bölünmediği için kalem tutarı sapar; '
+  + 'fiyatı görebilen biri kalemi düzenlemeli.';
+
+// Girilen fiyatı bilinmeyen kalemde (fiyatı görmeyen düzenledi, kayıtlı fiyat korundu) kartın birimindeki fiyattan geri hesap:
+// 125 x 10 = 1250; yuvarlanmış temel fiyatta 104.1667 x 12 = 1250.0004 -> 1250 (iki ondalık).
+export function siparisBirimiFiyati(birimFiyat: string, katsayi: string): string {
+  const carpim = olcekli(birimFiyat, 4) * olcekli(katsayi, 6);
+  return olcekMetni((carpim * 2n + 10n ** 8n) / (2n * 10n ** 8n), 2);
+}
+
+// Tanım değişikliği: kullanılmış birimde katsayı ve temel birim aynı kalır (sayı olarak karşılaştırılır: "10" = "10.000").
+export function siparisBirimiDegisiklikReddi(
+  mevcut: { katsayi: string; temelBirim: string }, yeni: { katsayi: string; temelBirim: string }, kalemSayisi: number,
+): string | null {
+  if (kalemSayisi === 0) return null;
+  return olcekli(mevcut.katsayi, 6) === olcekli(yeni.katsayi, 6) && mevcut.temelBirim === yeni.temelBirim ? null : KATSAYI_DEGISMEZ;
+}
+export const REVIZYONDA_BIRIM_DEGISMEZ = 'Onaylı siparişte kalemin sipariş birimi değişmez.';
+export const REVIZYONDA_YENI_KALEM_BIRIMSIZ = 'Onaylı siparişin yeni sürümünde eklenen kalem kartın birimiyle girilir.';

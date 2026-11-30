@@ -1,0 +1,10 @@
+/* 3996 a: Sistem Ayarları > Siparişler > Sipariş birimleri. Liste ve form yan yana; dar ekranda alt alta. Yalnız tasarım değişkenleri. */
+.tc-sb { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: var(--b-4); align-items: start; }
+.tc-sb-esit { font-family: var(--font-mono); white-space: nowrap; }
+.tc-sb-form { display: grid; gap: var(--b-3); }
+.tc-sb-karsilik { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--b-3); }
+.tc-sb-dugmeler { display: flex; gap: var(--b-2); justify-content: flex-end; flex-wrap: wrap; }
+
+@media (max-width: 1023px) {
+  .tc-sb { grid-template-columns: minmax(0, 1fr); }
+}

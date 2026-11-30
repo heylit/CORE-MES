@@ -1,12 +1,12 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { EMIR_TURU_ADLARI, type EMIR_TURLERI } from '#paylasilan/sozlesme/emir-turleri.ts';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useParams } from 'react-router-dom';
-import type { KarsilamaYolu, SiparisAyrintisi, SiparisEkleGovdesi, SiparisGuncelleGovdesi, SiparisRevizyonGovdesi } from '#paylasilan/sozlesme/siparisler.ts';
+import type { KarsilamaYolu, SiparisAyrintisi, SiparisBirimi, SiparisBirimleriCevabi, SiparisEkleGovdesi, SiparisGuncelleGovdesi, SiparisRevizyonGovdesi } from '#paylasilan/sozlesme/siparisler.ts';
 import { CokSatir, Dugme, DurumKutusu, Girdi, KilitliDeger, Rozet, Secim, YETKI_ADI, useBildirim, useLogoRozetleri } from '../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { FirmaKoduSecimi, kayitliKodIpucu, useFirmaKodlari } from '../../ortak/veri/firma-kodlari.tsx';
-import { useForm, type AlanHatalari } from '../../ortak/veri/form.ts';
+import { useForm, useHataOdagi, type AlanHatalari } from '../../ortak/veri/form.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import type { SecilenFirma } from './FirmaSecici.tsx';
 import { BAGLI_METNI, BAGLI_ROZETI, BELIRSIZ_SAYI, KARSILAMA_YOLU_ADLARI, belirsizSayi, bosYap, bugun, girdiMetni, gunEkle, gunSayisi, paraBirimiSecenekleri, paraMetni, sayiGirdisi, sifirFiyat } from './gorunum.ts';
@@ -46,6 +46,8 @@ interface SatirDegeri {
   eskiOneri: SecilenKart | null;
   // Kayıtlı sürümdeki kartı; sunucu siparişte zaten kayıtlı karta gerekçe sormaz, alan da zorunlu görünmez.
   kayitliKartNo: number | null;
+  // 3996 a: seçilen sipariş birimi (miktar ve fiyat o birimde girilir); null: kartın birimi.
+  siparisBirimiId: number | null;
 }
 
 interface Degerler {
@@ -70,7 +72,7 @@ interface Degerler {
 let satirSayaci = 0;
 const bosSatir = (): SatirDegeri => ({
   anahtar: ++satirSayaci, id: null, kilitli: false, kart: null, miktar: '', birimFiyat: '', termin: '', aciklama: '', partiler: [], karsilama: 'uret',
-  eskiRevizyonGerekcesi: '', eskiOneri: null, kayitliKartNo: null,
+  eskiRevizyonGerekcesi: '', eskiOneri: null, kayitliKartNo: null, siparisBirimiId: null,
 });
 
 function ilkDegerler(s: SiparisAyrintisi | null): Degerler {
@@ -95,8 +97,9 @@ function ilkDegerler(s: SiparisAyrintisi | null): Degerler {
       id: m.id,
       kilitli: m.emreBagli,
       kart: { no: m.malzemeNo, kod: m.malzemeKodu, ad: m.malzemeAdi ?? m.malzemeKodu ?? `Kart ${m.malzemeNo}`, birim: m.birim, aciklamalar: m.aciklamalar, yerlilikOrani: null, revizyon: m.revizyon },
-      miktar: girdiMetni(m.miktar),
-      birimFiyat: m.birimFiyat === null ? '' : girdiMetni(m.birimFiyat),
+      // 3996 a: sipariş biriminde girilmiş kalem o birimle açılır.
+      miktar: girdiMetni(m.siparisBirimi?.miktar ?? m.miktar),
+      birimFiyat: m.siparisBirimi !== null ? (m.siparisBirimi.birimFiyat === null ? '' : girdiMetni(m.siparisBirimi.birimFiyat)) : m.birimFiyat === null ? '' : girdiMetni(m.birimFiyat),
       termin: m.termin === null || m.termin === s.termin ? '' : m.termin,
       aciklama: m.aciklama ?? '',
       partiler: m.partiler.map((p) => ({ anahtar: partiAnahtari(), emirTuru: p.emirTuru, adet: girdiMetni(p.adet), rotaId: p.rotaId })),
@@ -104,6 +107,7 @@ function ilkDegerler(s: SiparisAyrintisi | null): Degerler {
       eskiRevizyonGerekcesi: m.eskiRevizyonGerekcesi ?? '',
       eskiOneri: null,
       kayitliKartNo: m.malzemeNo,
+      siparisBirimiId: m.siparisBirimi?.id ?? null,
     })),
     gerekce: '',
   };
@@ -113,7 +117,7 @@ function ilkDegerler(s: SiparisAyrintisi | null): Degerler {
 // Birim fiyat zorunlu değildir (201 a): fiyatsız kalem açılır, sipariş fiyatlar girilmeden onaylanamaz.
 // Sunucu en az REVIZYON_GEREKCESI_EN_AZ (3) harf ister; istemci sözleşmeyi değerle ithal etmez (zod).
 const GEREKCE_EN_AZ = 3;
-const dogrula = (yeniSurum: boolean) => (d: Degerler): AlanHatalari => {
+const dogrula = (yeniSurum: boolean, katsayi: (s: SatirDegeri) => number = () => 1) => (d: Degerler): AlanHatalari => {
   const hata: AlanHatalari = {};
   if (yeniSurum && d.gerekce.trim().length < GEREKCE_EN_AZ) hata['gerekce'] = 'Neden değiştiğini yazın (en az 3 harf).';
   if (d.firma === null) hata['firma'] = 'Firma seçin.';
@@ -131,7 +135,7 @@ const dogrula = (yeniSurum: boolean) => (d: Degerler): AlanHatalari => {
     if (s.karsilama !== 'uret') return;
     if (s.partiler.some((p) => p.adet.trim() === '')) hata[`satirlar.${i}.partiler`] = 'Parti adedini girin ya da partiyi silin.';
     else if (s.partiler.some((p) => belirsizSayi(p.adet))) hata[`satirlar.${i}.partiler`] = BELIRSIZ_SAYI;
-    else if (s.partiler.length > 0 && s.miktar.trim() !== '' && !belirsizSayi(s.miktar) && binde(s.miktar) !== s.partiler.reduce((t, p) => t + binde(p.adet), 0)) {
+    else if (s.partiler.length > 0 && s.miktar.trim() !== '' && !belirsizSayi(s.miktar) && Math.round(binde(s.miktar) * katsayi(s)) !== s.partiler.reduce((t, p) => t + binde(p.adet), 0)) {
       hata[`satirlar.${i}.partiler`] = 'Miktar eski partilerle tutmuyor; "Partileri kaldır" ile kalemi tek seri emre çevirin.';
     }
   });
@@ -184,12 +188,23 @@ function govdeKur(d: Degerler, ticariSartGorur: boolean) {
       partiler: s.karsilama === 'uret' ? s.partiler.map((p) => ({ emirTuru: p.emirTuru, adet: sayiGirdisi(p.adet), rotaId: p.rotaId })) : [],
       karsilama: s.karsilama,
       ...(eskiRevizyonda(s.kart) ? { eskiRevizyonGerekcesi: bosYap(s.eskiRevizyonGerekcesi) } : {}),
+      ...(s.siparisBirimiId === null ? {} : { siparisBirimiId: s.siparisBirimiId }),
     })),
   } satisfies SiparisEkleGovdesi;
 }
 
 const eskiRevizyonda = (k: SecilenKart | null): boolean => k?.revizyon?.yururlukte === false;
 const etiketli = (kod: string | null, etiket: string | null | undefined) => `${kod ?? ''}${etiket ? ` (${etiket})` : ''}`.trim();
+
+// 3996 a: kalemde seçilebilen sipariş birimleri: temel birimi kartın birimi olan aktifler; kalemde kayıtlı olan pasifse de kalır.
+const kucuk = (b: string | null | undefined): string => (b ?? '').trim().toLocaleLowerCase('tr');
+const kartBirimleri = (birimler: readonly SiparisBirimi[], s: SatirDegeri): SiparisBirimi[] =>
+  s.kart?.birim == null ? [] : birimler.filter((b) => kucuk(b.temelBirim) === kucuk(s.kart?.birim) && (b.aktif || b.id === s.siparisBirimiId));
+const temelKarsilik = (miktar: string, katsayi: string): string | null => {
+  if (miktar.trim() === '' || belirsizSayi(miktar)) return null;
+  const n = Number(sayiGirdisi(miktar)) * Number(katsayi);
+  return Number.isFinite(n) ? n.toLocaleString('tr-TR', { maximumFractionDigits: 3 }) : null;
+};
 
 const ALAN_ADLARI: Record<string, string> = {
   firma: 'Müşteri', siparisTarihi: 'Sipariş tarihi', termin: 'Termin', paraBirimi: 'Para birimi', kdvOrani: 'KDV oranı',
@@ -216,9 +231,14 @@ function Form({ siparis, yeniSurum = false }: FormOzellikleri) {
   const [secilenFirmaKodu, firmaKoduYaz] = useState<string | null>(null);
   const firmaKodu = siparis === null ? (secilenFirmaKodu ?? varsayilanFirmaKodu) : siparis.firmaKodu;
 
+  const birimSorgusu = useQuery({ queryKey: anahtarlar.siparisBirimleri, queryFn: () => api.get<SiparisBirimleriCevabi>('/siparisler/siparis-birimleri') });
+  const birimler = birimSorgusu.data?.birimler ?? [];
+  const birimBul = (id: number | null): SiparisBirimi | undefined => (id === null ? undefined : birimler.find((b) => b.id === id));
+  const katsayi = (s: SatirDegeri): number => Number(birimBul(s.siparisBirimiId)?.katsayi ?? 1);
+
   const form = useForm<Degerler, SiparisAyrintisi>({
     ilk: ilkDegerler(siparis),
-    dogrula: dogrula(yeniSurum),
+    dogrula: dogrula(yeniSurum, katsayi),
     alanEsle,
     hataIletisi: 'Sipariş kaydedilemedi.',
     kaydet: (d) => {
@@ -238,6 +258,9 @@ function Form({ siparis, yeniSurum = false }: FormOzellikleri) {
     },
     hatada: (hata) => { if (siparis !== null) eskiyseYenile(istemci, anahtarlar.siparis(siparis.id), hata); },
   });
+  // Sunucunun alan hatası (ör. tutarı saptıran birim fiyat) ekranın dışında kalmasın: ilk hatalı alana kaydırılır ve odaklanılır.
+  const kok = useRef<HTMLFormElement>(null);
+  useHataOdagi(form.hataNo, kok);
   const d = form.degerler;
   // Logo'ya gitmiş siparişte yeni sürüm Logo'ya gitmez; kaydetmeden önce söylenir (sürüm geçmişinde de işaretlenir).
   const logo = useLogoRozetleri('satis-siparisi', siparis === null ? [] : [siparis.id], yeniSurum);
@@ -254,14 +277,14 @@ function Form({ siparis, yeniSurum = false }: FormOzellikleri) {
   const tarihYaz = (termin: string) => form.degistir({ termin, terminGun: String(gunSayisi(d.siparisTarihi, termin) ?? '') });
   const siparisTarihiYaz = (siparisTarihi: string) => form.degistir({ siparisTarihi, terminGun: String(gunSayisi(siparisTarihi, d.termin) ?? '') });
   const ozet = siparisOzeti(d.satirlar, d.kdvOrani);
-  const eksikler = eksikListesi(dogrula(yeniSurum)(d), (alan) => ALAN_ADLARI[alan] ?? null);
+  const eksikler = eksikListesi(dogrula(yeniSurum, katsayi)(d), (alan) => ALAN_ADLARI[alan] ?? null);
   const pb = d.paraBirimi.trim().toUpperCase();
   const [pdfHazirlaniyor, pdfHazirlaniyorYaz] = useState(false);
   const kagit = (): KagitVerisi => ({
     no: siparis?.no ?? null, firma: d.firma?.ad ?? null, musteriSiparisNo: d.musteriSiparisNo, siparisTarihi: d.siparisTarihi, termin: d.termin,
     paraBirimi: d.paraBirimi, kdvOrani: d.kdvOrani, odemeKosulu: d.odemeKosulu, odemeVadesiGun: d.odemeVadesiGun, aciklama: d.aciklama, ozet, fiyatGorur,
     kalemler: d.satirlar.map((s) => ({
-      kod: s.kart?.kod ?? null, ad: s.kart?.ad ?? 'Kart seçilmedi', miktar: s.miktar, birim: s.kart?.birim ?? null, birimFiyat: s.birimFiyat,
+      kod: s.kart?.kod ?? null, ad: s.kart?.ad ?? 'Kart seçilmedi', miktar: s.miktar, birim: birimBul(s.siparisBirimiId)?.ad ?? s.kart?.birim ?? null, birimFiyat: s.birimFiyat,
       termin: s.termin === '' ? null : s.termin, aciklama: s.aciklama,
     })),
   });
@@ -282,7 +305,7 @@ function Form({ siparis, yeniSurum = false }: FormOzellikleri) {
         geriYol={geri}
         geriMetni={siparis === null ? 'Siparişlere dön' : 'Siparişe dön'}
       />
-      <form className="tc-sp-form" onSubmit={form.gonder} noValidate>
+      <form ref={kok} className="tc-sp-form" onSubmit={form.gonder} noValidate>
         {yeniSurum && logoda && (
           <p className="tc-sp-bildirim tc-sp-bildirim-uyari" role="status"><strong>Sipariş Logo'da</strong> Kaydedince Logo'daki kaydı elle güncellemeniz gerekir.</p>
         )}
@@ -344,8 +367,27 @@ function Form({ siparis, yeniSurum = false }: FormOzellikleri) {
                       onChange={(o) => satirDegistir(i, { miktar: o.target.value })}
                       {...(form.hata(`satirlar.${i}.miktar`) === undefined ? {} : { hata: form.hata(`satirlar.${i}.miktar`) })}
                     />
-                    {/* Birim yeri boşken de ayrılır: kart seçilince alanlar kaymaz. */}
-                    <span className="tc-spf-birim">{s.kart?.birim ?? ''}</span>
+                    {/* Birim yeri boşken de ayrılır: kart seçilince alanlar kaymaz. 3996 a: karta uyan sipariş birimi varsa seçilir. */}
+                    {kartBirimleri(birimler, s).length === 0 ? (
+                      <span className="tc-spf-birim">{s.kart?.birim ?? ''}</span>
+                    ) : (
+                      <span className="tc-spf-birim tc-spf-birim-secim">
+                        <Secim
+                          etiket={`Kalem ${i + 1} birim`}
+                          value={s.siparisBirimiId === null ? '' : String(s.siparisBirimiId)}
+                          disabled={sabit}
+                          secenekler={[{ deger: '', baslik: s.kart?.birim ?? '' }, ...kartBirimleri(birimler, s).map((b) => ({ deger: String(b.id), baslik: b.ad }))]}
+                          onChange={(o) => satirDegistir(i, { siparisBirimiId: o.target.value === '' ? null : Number(o.target.value) })}
+                          {...(form.hata(`satirlar.${i}.siparisBirimiId`) === undefined ? {} : { hata: form.hata(`satirlar.${i}.siparisBirimiId`) })}
+                        />
+                      </span>
+                    )}
+                    {(() => {
+                      const b = birimBul(s.siparisBirimiId);
+                      const temel = b === undefined ? null : temelKarsilik(s.miktar, b.katsayi);
+                      return b === undefined || temel === null ? null
+                        : <span className="tc-spf-karsilik">{`${s.miktar.trim()} ${b.ad} = ${temel} ${b.temelBirim}`}</span>;
+                    })()}
                   </div>
                   {fiyatGorur && (
                     <Girdi

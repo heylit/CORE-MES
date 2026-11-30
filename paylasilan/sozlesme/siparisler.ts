@@ -69,6 +69,9 @@ export const siparisSatiriGovdesi = z.object({
   eskiRevizyonGerekcesi: istege(300).optional(),
   partiler: partiListesiSemasi.optional(),
   karsilama: z.enum(KARSILAMA_YOLLARI).optional(),
+  // 3996 a: tanımlı sipariş birimi seçildiyse miktar ve birim fiyat o birimdedir; sunucu kartın birimine çevirir (partiler kartın
+  // birimindedir). Boşsa miktar ve fiyat kartın birimindedir (bugünkü davranış).
+  siparisBirimiId: z.number().int().positive().max(2147483647).nullable().optional(),
 });
 
 const siparisAlanlari = {
@@ -166,6 +169,12 @@ export const siparisSatiriSemasi = z.object({
   // 3438 a: kartın revizyonu; kart revizyon ailesinde değilse null.
   revizyon: kalemRevizyonuSemasi.nullable(),
   eskiRevizyonGerekcesi: z.string().nullable(),
+  // 3996 a: kalem sipariş biriminde girildiyse girilen hali (miktar ve fiyat o birimde; katsayı kayıt anındaki). `miktar` ve
+  // `birimFiyat` yukarıda kartın birimindedir. Fiyatı görmeyene birimFiyat null.
+  // Alanı taşımayan eski sabit cevaplar (ekran testleri) birimsiz kalem sayılır.
+  siparisBirimi: z.object({
+    id: z.number().int(), ad: z.string(), katsayi: ondalikMetinSemasi, miktar: ondalikMetinSemasi, birimFiyat: ondalikMetinSemasi.nullable(),
+  }).nullable().default(null),
 });
 
 export const siparisSemasi = z.object({
@@ -877,3 +886,31 @@ export type TopluSiparisSatiri = z.output<typeof topluSiparisSatiri>;
 export type TopluSiparisDenetleCevabi = z.output<typeof topluSiparisDenetleCevabi>;
 export type TopluSiparisYukleCevabi = z.output<typeof topluSiparisYukleCevabi>;
 export type TopluSiparisSatirDenetimi = z.output<typeof topluSiparisSatirDenetimi>;
+
+// 3996 a: sipariş birimi tanımı (Sistem Ayarları > Siparişler). 1 birim = katsayı kadar temel birim; temel birim malzeme birim listesindendir.
+// Kalemde kullanılmış birimin katsayısı ve temel birimi değişmez (pasife alınır, yenisi açılır); adı değişebilir.
+const KATSAYI = /^\d{1,8}(\.\d{1,6})?$/;
+export const katsayiSemasi = z.string().trim().regex(KATSAYI, 'Katsayı en çok altı ondalıklı bir sayı olmalı (örnek: 10).')
+  .refine((v) => /[1-9]/.test(v), 'Katsayı sıfırdan büyük olmalı.');
+const birimAdiSemasi = z.string().trim().min(1, 'Birim adı zorunlu.').max(40, 'En çok 40 karakter.');
+export const siparisBirimiSemasi = z.object({
+  id: z.number().int(),
+  ad: z.string(),
+  katsayi: ondalikMetinSemasi,
+  temelBirim: z.string(),
+  aktif: z.boolean(),
+  // Bu birimle girilmiş kalem sayısı; sıfırdan büyükse katsayı ve temel birim değişmez.
+  kalemSayisi: z.number().int(),
+  surum: surumSemasi,
+});
+export type SiparisBirimi = z.output<typeof siparisBirimiSemasi>;
+export const siparisBirimleriCevabi = z.object({ birimler: z.array(siparisBirimiSemasi), temelBirimler: z.array(z.string()) });
+export type SiparisBirimleriCevabi = z.output<typeof siparisBirimleriCevabi>;
+export const siparisBirimiEkleGovdesi = z.object({ ad: birimAdiSemasi, katsayi: katsayiSemasi, temelBirim: z.string().trim().min(1, 'Temel birim zorunlu.') }).strict();
+export type SiparisBirimiEkleGovdesi = z.input<typeof siparisBirimiEkleGovdesi>;
+export type SiparisBirimiEkleVerisi = z.output<typeof siparisBirimiEkleGovdesi>;
+export const siparisBirimiGuncelleGovdesi = z.object({
+  ad: birimAdiSemasi, katsayi: katsayiSemasi, temelBirim: z.string().trim().min(1, 'Temel birim zorunlu.'), aktif: z.boolean(), ...beklenenSurum,
+}).strict();
+export type SiparisBirimiGuncelleGovdesi = z.input<typeof siparisBirimiGuncelleGovdesi>;
+export type SiparisBirimiGuncelleVerisi = z.output<typeof siparisBirimiGuncelleGovdesi>;

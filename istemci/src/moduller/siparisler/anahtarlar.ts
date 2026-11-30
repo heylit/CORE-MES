@@ -43,4 +43,5 @@ export const anahtarlar = {
   firmaSecimi: (ara: string) => ['siparisler', 'firma-secimi', ara] as const,
   malzemeArama: (metin: string) => ['siparisler', 'malzeme-arama', metin] as const,
   birimSecenekleri: ['siparisler', 'birim-secenekleri'] as const,
+  siparisBirimleri: ['siparisler', 'siparis-birimleri'] as const,
 };
