@@ -92,3 +92,75 @@ export function sonYayin(db: Db, sablonId: number): Promise<YayinSatiri | null> 
     [sablonId],
   );
 }
+
+export function yayinSurumu(db: Db, surumId: number): Promise<YayinSatiri | null> {
+  return db.tek<YayinSatiri>(
+    `SELECT v.sablon_id, v.id AS surum_id, v.kod, v.ad, s.kategori, v.yon, v.rev_no, v.rev_tarihi::text AS rev_tarihi, v.icerik, s.durum
+       FROM formlar_sablon_surumu v JOIN formlar_sablon s ON s.id = v.sablon_id WHERE v.id = $1`,
+    [surumId],
+  );
+}
+
+// Doldurma izni şablonun güncel rol listesinden okunur; kilit aynı anda yayınla ya da arşivle ile yarışmasın diye.
+export function doldurmaBilgisi(db: Db, sablonId: number): Promise<{ durum: 'taslak' | 'yayinda' | 'arsiv'; dolduran_roller: number[] } | null> {
+  return db.tek(`SELECT durum, dolduran_roller FROM formlar_sablon WHERE id = $1 FOR SHARE`, [sablonId]);
+}
+
+export async function kayitNoVarMi(db: Db, no: string): Promise<boolean> {
+  return (await db.tek('SELECT 1 AS var FROM formlar_kayit WHERE no = $1', [no])) !== null;
+}
+
+export async function kayitEkle(db: Db, no: string, surumId: number, kisiId: number): Promise<number> {
+  const satir = await db.tek<{ id: number }>(
+    `INSERT INTO formlar_kayit (no, sablon_surumu_id, hazirlayan_id) VALUES ($1, $2, $3) RETURNING id`,
+    [no, surumId, kisiId],
+  );
+  return (satir as { id: number }).id;
+}
+
+export type KayitDurumu = 'taslak' | 'onay-bekliyor' | 'geri-gonderildi' | 'onaylandi';
+export interface KayitSatiri {
+  id: number; no: string; sablon_surumu_id: number; durum: KayitDurumu; cevaplar: unknown; hazirlayan_id: number;
+  olusturma: string; guncelleme: string | null; onaylayan_id: number | null; onay_zamani: string | null; surum: number;
+}
+const KAYIT_SUTUNLARI = `id, no, sablon_surumu_id, durum, cevaplar, hazirlayan_id, ${zamanMetni('olusturma')} AS olusturma,
+  ${zamanMetni('guncelleme')} AS guncelleme, onaylayan_id, ${zamanMetni('onay_zamani')} AS onay_zamani, surum`;
+
+export function kayit(db: Db, id: number): Promise<KayitSatiri | null> {
+  return db.tek<KayitSatiri>(`SELECT ${KAYIT_SUTUNLARI} FROM formlar_kayit WHERE id = $1`, [id]);
+}
+
+export function kayitKilitle(db: Db, id: number): Promise<KayitSatiri | null> {
+  return db.tek<KayitSatiri>(`SELECT ${KAYIT_SUTUNLARI} FROM formlar_kayit WHERE id = $1 FOR UPDATE`, [id]);
+}
+
+export function cevaplariYaz(db: Db, id: number, cevaplar: unknown, surum: number): Promise<{ id: number } | null> {
+  return db.tek<{ id: number }>(
+    `UPDATE formlar_kayit SET cevaplar = $2::jsonb, guncelleme = now(), surum = surum + 1 WHERE id = $1 AND surum = $3 RETURNING id`,
+    [id, JSON.stringify(cevaplar), surum],
+  );
+}
+
+export async function kayitVarMi(db: Db, id: number): Promise<boolean> {
+  return (await db.tek('SELECT 1 AS var FROM formlar_kayit WHERE id = $1', [id])) !== null;
+}
+
+export async function olayYaz(db: Db, kayitId: number, olay: 'olusturdu' | 'kaydetti', kisiId: number): Promise<void> {
+  await db.sorgu(`INSERT INTO formlar_kayit_olayi (kayit_id, olay, kisi_id) VALUES ($1, $2, $3)`, [kayitId, olay, kisiId]);
+}
+
+export interface KayitListeSatiri {
+  id: number; no: string; sablon_id: number; kod: string; ad: string; rev_no: string; durum: KayitDurumu; hazirlayan_id: number;
+  olusturma: string; guncelleme: string | null;
+}
+export const KAYIT_LISTE_EN_COK = 200;
+export function kayitlar(db: Db, s: { sablonId: number | null; durum: KayitDurumu | null }): Promise<KayitListeSatiri[]> {
+  return db.sorgu<KayitListeSatiri>(
+    `SELECT k.id, k.no, v.sablon_id, v.kod, v.ad, v.rev_no, k.durum, k.hazirlayan_id,
+            ${zamanMetni('k.olusturma')} AS olusturma, ${zamanMetni('k.guncelleme')} AS guncelleme
+       FROM formlar_kayit k JOIN formlar_sablon_surumu v ON v.id = k.sablon_surumu_id
+      WHERE ($1::int IS NULL OR v.sablon_id = $1) AND ($2::text IS NULL OR k.durum = $2)
+      ORDER BY k.olusturma DESC, k.id DESC LIMIT $3`,
+    [s.sablonId, s.durum, KAYIT_LISTE_EN_COK + 1],
+  );
+}

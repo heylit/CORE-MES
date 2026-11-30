@@ -151,6 +151,51 @@ export const yayinlanmisSablonCevabi = z.object({
 });
 export type YayinlanmisSablonCevabi = z.output<typeof yayinlanmisSablonCevabi>;
 
+// ---- Kayıt cevapları ----
+const kisiAdi = z.object({ id: z.number().int(), ad: z.string() }).nullable();
+
+export const kayitOzetiSemasi = z.object({
+  id: z.number().int(),
+  no: z.string(),
+  sablonId: z.number().int(),
+  kod: z.string(),
+  ad: z.string(),
+  revNo: z.string(),
+  durum: z.enum(KAYIT_DURUMLARI),
+  hazirlayan: kisiAdi,
+  olusturma: zamanSemasi,
+  guncelleme: zamanSemasi.nullable(),
+});
+export type KayitOzeti = z.output<typeof kayitOzetiSemasi>;
+export const kayitListesiCevabi = z.object({ kayitlar: z.array(kayitOzetiSemasi), dahaVar: z.boolean() });
+export type KayitListesiCevabi = z.output<typeof kayitListesiCevabi>;
+export const kayitListesiSorgusu = z.object({
+  sablonId: z.coerce.number<number>().int().positive().max(2147483647).optional(),
+  durum: z.enum(KAYIT_DURUMLARI).optional(),
+});
+
+// Kayıt hangi revizyonla açıldıysa o revizyonun içeriğiyle gelir; şablon sonra değişse de form aynı kalır.
+export const kayitCevabi = z.object({
+  id: z.number().int(),
+  no: z.string(),
+  durum: z.enum(KAYIT_DURUMLARI),
+  sablon: yayinlanmisSablonCevabi,
+  cevaplar: z.record(z.string(), ogeCevabiSemasi),
+  // Ölçüm tablosunun satır sonuçları sunucuda hesaplanır (tablo anahtarı -> satır başına KABUL/RED/boş).
+  olcumSonuclari: z.record(z.string(), z.array(z.enum(['KABUL', 'RED']).nullable())),
+  hazirlayan: kisiAdi,
+  olusturma: zamanSemasi,
+  guncelleme: zamanSemasi.nullable(),
+  onaylayan: kisiAdi,
+  onayZamani: zamanSemasi.nullable(),
+  // Bu kişi şimdi yazabilir mi; ekran düğmeleri buna göre, sunucu yine kendisi denetler.
+  yazabilir: z.boolean(),
+  surum: surumSemasi,
+});
+export type KayitCevabi = z.output<typeof kayitCevabi>;
+export const kayitAcGovdesi = z.object({});
+export type KayitYazVerisi = z.output<typeof kayitYazGovdesi>;
+
 export const sablonEkleGovdesi = z.object({ bilgi: sablonBilgisiSemasi });
 export const sablonArsivleGovdesi = z.object({ ...beklenenSurum });
 export const idParametresi = z.object({ id: z.coerce.number<number>().int().positive().max(2147483647) });

@@ -1,42 +1,15 @@
 // Saf iş kuralları; veritabanı ve saat yok.
+import { cokluAyir, sayiOku } from '#paylasilan/sozlesme/formlar-olcum.ts';
 import type { Oge, OgeCevabi, SablonIcerigi } from '#paylasilan/sozlesme/formlar.ts';
 
 export const SABLON_YOK = 'Form şablonu bulunamadı.';
 export const KAYIT_YOK = 'Form kaydı bulunamadı.';
 
-export type OlcumSonucu = 'KABUL' | 'RED';
+export { olcumSonucu, puanOrtalamasi, sayiOku, satirSonuclari } from '#paylasilan/sozlesme/formlar-olcum.ts';
+export type { OlcumSonucu } from '#paylasilan/sozlesme/formlar-olcum.ts';
 
-// Ondalık virgül kabul edilir; sayı değilse null (sıfır uydurulmaz).
-export function sayiOku(ham: string | null | undefined): number | null {
-  if (ham === null || ham === undefined) return null;
-  const temiz = ham.trim().replace(',', '.');
-  if (temiz === '' || !/^[-+]?\d+(\.\d+)?$/.test(temiz)) return null;
-  return Number(temiz);
-}
-
-// Tolerans dışı değer RED'dir. Alt ve üst tolerans nominale eklenen işaretli farktır (ör. -0,1 / +0,1); biri boşsa o yön sınırsızdır.
-// Nominal ya da ölçülen yoksa sonuç yoktur.
-export function olcumSonucu(nominal: string | null, alt: string | null, ust: string | null, olculen: string | null): OlcumSonucu | null {
-  const n = sayiOku(nominal);
-  const o = sayiOku(olculen);
-  if (n === null || o === null) return null;
-  const a = sayiOku(alt);
-  const u = sayiOku(ust);
-  if (a === null && u === null) return null;
-  // Kayan nokta artığı sınırdaki değeri RED yapmasın.
-  const pay = 1e-9;
-  if (a !== null && o < n + a - pay) return 'RED';
-  if (u !== null && o > n + u + pay) return 'RED';
-  return 'KABUL';
-}
-
-// Ağırlıklı ortalama, ölçeğin içinde. Boş puan varsa null.
-export function puanOrtalamasi(agirliklar: readonly number[], puanlar: readonly (number | null)[]): number | null {
-  if (agirliklar.length === 0 || puanlar.length !== agirliklar.length || puanlar.some((p) => p === null)) return null;
-  const toplamAgirlik = agirliklar.reduce((t, a) => t + a, 0);
-  const toplam = agirliklar.reduce((t, a, i) => t + a * (puanlar[i] as number), 0);
-  return Math.round((toplam / toplamAgirlik) * 100) / 100;
-}
+const TARIH = /^\d{4}-\d{2}-\d{2}$/;
+const SAAT = /^([01]\d|2[0-3]):[0-5]\d$/;
 
 export interface CevapHatasi { anahtar: string; mesaj: string }
 
@@ -55,6 +28,10 @@ export function cevapHatalari(icerik: SablonIcerigi, cevaplar: Record<string, Og
     else if (oge.tur === 'alan' && 'deger' in c && c.deger !== null) {
       if (oge.tip === 'sayi' && c.deger.trim() !== '' && sayiOku(c.deger) === null) hatalar.push({ anahtar, mesaj: `${oge.baslik}: sayı girin.` });
       if (oge.tip === 'secim' && c.deger !== '' && !oge.secenekler.includes(c.deger)) hatalar.push({ anahtar, mesaj: `${oge.baslik}: listede olmayan seçenek.` });
+      if (oge.tip === 'coklu' && cokluAyir(c.deger).some((d) => !oge.secenekler.includes(d))) hatalar.push({ anahtar, mesaj: `${oge.baslik}: listede olmayan seçenek.` });
+      if (oge.tip === 'evet-hayir' && c.deger !== '' && c.deger !== 'evet' && c.deger !== 'hayir') hatalar.push({ anahtar, mesaj: `${oge.baslik}: Evet ya da Hayır.` });
+      if (oge.tip === 'tarih' && c.deger !== '' && !TARIH.test(c.deger)) hatalar.push({ anahtar, mesaj: `${oge.baslik}: tarih girin.` });
+      if (oge.tip === 'saat' && c.deger !== '' && !SAAT.test(c.deger)) hatalar.push({ anahtar, mesaj: `${oge.baslik}: saat girin (SS:DD).` });
     } else if (oge.tur === 'kontrol-maddeleri' && 'maddeler' in c && c.maddeler.length > oge.maddeler.length) {
       hatalar.push({ anahtar, mesaj: 'Madde sayısı şablondan fazla.' });
     } else if (oge.tur === 'kontrol-maddeleri' && 'maddeler' in c && !oge.udVar && c.maddeler.some((m) => m.cevap === 'ud')) {
@@ -116,9 +93,12 @@ export function onayReddi(durum: KayitDurumu, hazirlayanId: number, kisiId: numb
   return null;
 }
 
-export function doldurmaReddi(sablonDurumu: 'taslak' | 'yayinda' | 'arsiv', kisiRolleri: readonly number[], dolduranRoller: readonly number[]): string | null {
+// Uç formlar.doldur işlemini ayrıca ister; liste yalnız daraltır, kendi başına yetki vermez. Yönetici rolü bayraklıdır, listeye takılmaz.
+export function doldurmaReddi(
+  sablonDurumu: 'taslak' | 'yayinda' | 'arsiv', kisiRolleri: readonly number[], dolduranRoller: readonly number[], yonetici = false,
+): string | null {
   if (sablonDurumu !== 'yayinda') return 'Yalnız yayındaki şablon doldurulur.';
-  if (dolduranRoller.length > 0 && !kisiRolleri.some((r) => dolduranRoller.includes(r))) return 'Bu formu doldurma yetkiniz yok.';
+  if (!yonetici && dolduranRoller.length > 0 && !kisiRolleri.some((r) => dolduranRoller.includes(r))) return 'Bu formu doldurma yetkiniz yok.';
   return null;
 }
 

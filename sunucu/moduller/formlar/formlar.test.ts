@@ -1,4 +1,4 @@
-// Şablon akışı gerçek PostgreSQL ve gerçek girişle: taslak, kaydet, yayınla, arşivle; onaylanan kaydın veritabanı kilidi.
+// Şablon ve kayıt akışı gerçek PostgreSQL ve gerçek girişle: taslak, kaydet, yayınla, arşivle; kayıt aç ve doldur; veritabanı kilitleri.
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { after, before, describe, test } from 'node:test';
@@ -20,6 +20,10 @@ import { uclar } from './uclar.ts';
 const BEKLENEN: BeklenenYetkiler = {
   'GET /formlar/sablonlar': 'formlar.oku',
   'GET /formlar/sablonlar/:id': 'formlar.oku',
+  'POST /formlar/sablonlar/:id/kayit-ac': 'formlar.doldur',
+  'GET /formlar/kayitlar': 'formlar.oku',
+  'GET /formlar/kayitlar/:id': 'formlar.oku',
+  'POST /formlar/kayitlar/:id/kaydet': 'formlar.doldur',
   'GET /formlar/tasarim': 'formlar.sablon-yaz',
   'GET /formlar/tasarim/:id': 'formlar.sablon-yaz',
   'POST /formlar/tasarim/ekle': 'formlar.sablon-yaz',
@@ -42,6 +46,8 @@ describe('formlar (gerçek giriş, gerçek PostgreSQL)', () => {
   let app: FastifyInstance;
   let tasarimci = '';
   let okuyucu = '';
+  let ikinci = '';
+  let salt = '';
 
   before(async () => {
     ortam = await testVeritabaniKur('formlar');
@@ -49,6 +55,8 @@ describe('formlar (gerçek giriş, gerçek PostgreSQL)', () => {
     const cerez = rolluGiris({ giris: app, vt: ortam.vt, kisiOlustur: yoneticiOlustur });
     tasarimci = await cerez(['formlar.sablon-yaz', 'formlar.oku']);
     okuyucu = await cerez(['formlar.oku', 'formlar.doldur']);
+    ikinci = await cerez(['formlar.oku', 'formlar.doldur']);
+    salt = await cerez(['formlar.oku']);
   });
 
   after(async () => {
@@ -151,5 +159,82 @@ describe('formlar (gerçek giriş, gerçek PostgreSQL)', () => {
     await ortam.vt.tx((db) => db.sorgu(`UPDATE formlar_kayit SET durum = 'onaylandi', onaylayan_id = $1, onay_zamani = now() WHERE no = 'ORN-K-1'`, [b]));
     await assert.rejects(ortam.vt.tx((db) => db.sorgu(`UPDATE formlar_kayit SET cevaplar = '{"x":1}' WHERE no = 'ORN-K-1'`)), /Onaylanan form değiştirilemez/);
     await assert.rejects(ortam.vt.tx((db) => db.sorgu(`DELETE FROM formlar_kayit WHERE no = 'ORN-K-1'`)), /Onaylanan form değiştirilemez/);
+  });
+  const yayinda = async (kod: string, icerik: unknown, dolduranRoller: number[] = []) => {
+    const bilgi = { ...BILGI, kod, dolduranRoller };
+    const e = await istek(tasarimci, 'POST', '/formlar/tasarim/ekle', { bilgi });
+    assert.equal(e.statusCode, 200, e.body);
+    const { id, surum } = e.json() as { id: number; surum: number };
+    const k = await istek(tasarimci, 'POST', `/formlar/tasarim/${id}/kaydet`, { bilgi, icerik, surum });
+    assert.equal(k.statusCode, 200, k.body);
+    const y = await istek(tasarimci, 'POST', `/formlar/tasarim/${id}/yayinla`, { revNo: '01', revTarihi: '2026-11-30', surum: (k.json() as { surum: number }).surum });
+    assert.equal(y.statusCode, 200, y.body);
+    return { id, surum: (y.json() as { surum: number }).surum, bilgi };
+  };
+
+  test('kayıt son revizyonla numaralı açılır; hazırlayan taslağı kaydeder, ölçüm sonucu sunucuda hesaplanır', async () => {
+    const { id: sablonId } = await yayinda('ORN-FR-040', ICERIK);
+    const ac = await istek(okuyucu, 'POST', `/formlar/sablonlar/${sablonId}/kayit-ac`, {});
+    assert.equal(ac.statusCode, 200, ac.body);
+    const kayit = ac.json() as { id: number; no: string; durum: string; surum: number; yazabilir: boolean; sablon: { revNo: string; icerik: { ogeler: unknown[] } } };
+    assert.match(kayit.no, /^FK-\d{4}-\d{4}$/);
+    assert.equal(kayit.durum, 'taslak');
+    assert.equal(kayit.yazabilir, true);
+    assert.equal(kayit.sablon.revNo, '01');
+    assert.equal(kayit.sablon.icerik.ogeler.length, 3);
+
+    const cevaplar = {
+      kontrol: { maddeler: [{ cevap: 'uygun-degil', aciklama: null }] },
+      olcum: { satirlar: [['Çap', '40', '-0,1', '+0,1', '40,04'], ['Boy', '12', '0', '0,2', '12,5']] },
+    };
+    const yaz = await istek(okuyucu, 'POST', `/formlar/kayitlar/${kayit.id}/kaydet`, { cevaplar, surum: kayit.surum });
+    assert.equal(yaz.statusCode, 200, yaz.body);
+    const yazilan = yaz.json() as { surum: number; olcumSonuclari: Record<string, unknown[]>; cevaplar: Record<string, unknown> };
+    // Taslakta açıklamasız "uygun değil" kabul edilir; onaya gönderirken istenir.
+    assert.deepEqual(yazilan.olcumSonuclari, { olcum: ['KABUL', 'RED'] });
+    assert.deepEqual(yazilan.cevaplar['olcum'], cevaplar.olcum);
+    // Eski sürüm çakışır; şablonda olmayan öğe ve sütun sayısı tutmayan satır reddedilir.
+    assert.equal((await istek(okuyucu, 'POST', `/formlar/kayitlar/${kayit.id}/kaydet`, { cevaplar, surum: kayit.surum })).statusCode, 409);
+    assert.equal((await istek(okuyucu, 'POST', `/formlar/kayitlar/${kayit.id}/kaydet`, { cevaplar: { yok: { deger: 'x' } }, surum: yazilan.surum })).statusCode, 400);
+    assert.equal((await istek(okuyucu, 'POST', `/formlar/kayitlar/${kayit.id}/kaydet`, { cevaplar: { olcum: { satirlar: [['a']] } }, surum: yazilan.surum })).statusCode, 400);
+
+    // Başkası okur ama yazamaz; yalnız okuyabilen kayıt açamaz.
+    const baskasi = (await istek(ikinci, 'GET', `/formlar/kayitlar/${kayit.id}`)).json() as { yazabilir: boolean; hazirlayan: { ad: string } };
+    assert.equal(baskasi.yazabilir, false);
+    assert.equal((await istek(ikinci, 'POST', `/formlar/kayitlar/${kayit.id}/kaydet`, { cevaplar, surum: yazilan.surum })).statusCode, 403);
+    assert.equal((await istek(salt, 'POST', `/formlar/sablonlar/${sablonId}/kayit-ac`, {})).statusCode, 403);
+
+    // Liste şablona göre süzülür; olay defteri açılış ve kaydı tutar.
+    const liste = (await istek(salt, 'GET', `/formlar/kayitlar?sablonId=${sablonId}`)).json() as { kayitlar: { no: string; revNo: string; durum: string }[]; dahaVar: boolean };
+    assert.deepEqual(liste.kayitlar.map((x) => [x.no, x.revNo, x.durum]), [[kayit.no, '01', 'taslak']]);
+    assert.equal(liste.dahaVar, false);
+    const olaylar = await ortam.vt.tx((db) => db.sorgu<{ olay: string }>('SELECT olay FROM formlar_kayit_olayi WHERE kayit_id = $1 ORDER BY id', [kayit.id]));
+    assert.deepEqual(olaylar.map((o) => o.olay), ['olusturdu', 'kaydetti']);
+
+    // İkinci kayıt ayrı numara alır.
+    const ac2 = (await istek(ikinci, 'POST', `/formlar/sablonlar/${sablonId}/kayit-ac`, {})).json() as { no: string };
+    assert.notEqual(ac2.no, kayit.no);
+  });
+
+  test('şablonun dolduran rol listesi işlemi olanı da daraltır; arşivdeki şablon doldurulmaz', async () => {
+    const kalite = await ortam.vt.tx((db) => db.tek<{ id: number }>(`SELECT id FROM rol WHERE kod = 'kalite'`));
+    const { id, surum } = await yayinda('ORN-FR-041', ICERIK, [(kalite as { id: number }).id]);
+    const red = await istek(okuyucu, 'POST', `/formlar/sablonlar/${id}/kayit-ac`, {});
+    assert.equal(red.statusCode, 403, red.body);
+    assert.match(red.body, /doldurma yetkiniz yok/);
+    assert.equal((await istek(tasarimci, 'POST', `/formlar/tasarim/${id}/arsivle`, { surum })).statusCode, 200);
+    const { id: id2, surum: s2 } = await yayinda('ORN-FR-042', ICERIK);
+    assert.equal((await istek(tasarimci, 'POST', `/formlar/tasarim/${id2}/arsivle`, { surum: s2 })).statusCode, 200);
+    assert.equal((await istek(okuyucu, 'POST', `/formlar/sablonlar/${id2}/kayit-ac`, {})).statusCode, 422);
+  });
+
+  test('revizyon ve olay defteri değişmez; revizyon, olay ve kayıt tabloları toptan boşaltılamaz', async () => {
+    await assert.rejects(ortam.vt.tx((db) => db.sorgu(`UPDATE formlar_sablon_surumu SET rev_no = 'X' WHERE id = (SELECT min(id) FROM formlar_sablon_surumu)`)), /yalnız ekleme/);
+    await assert.rejects(ortam.vt.tx((db) => db.sorgu(`DELETE FROM formlar_kayit_olayi WHERE id = (SELECT min(id) FROM formlar_kayit_olayi)`)), /yalnız ekleme/);
+    for (const tablo of ['formlar_sablon_surumu', 'formlar_kayit_olayi', 'formlar_kayit']) {
+      await assert.rejects(ortam.sahip.sorgu(`TRUNCATE ${tablo} CASCADE`), /yalnız ekleme/, tablo);
+    }
+    const sayi = await ortam.vt.tx((db) => db.tek<{ n: number }>('SELECT count(*)::int AS n FROM formlar_kayit_olayi'));
+    assert.ok((sayi as { n: number }).n > 0);
   });
 });

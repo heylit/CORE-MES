@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import { sablonIcerigiSemasi } from '#paylasilan/sozlesme/formlar.ts';
-import { cevapHatalari, doldurmaReddi, olcumSonucu, onayReddi, puanOrtalamasi, sablonHatalari, sayiOku, yazmaReddi } from './kurallar.ts';
+import { cevapHatalari, doldurmaReddi, olcumSonucu, onayReddi, puanOrtalamasi, sablonHatalari, satirSonuclari, sayiOku, yazmaReddi } from './kurallar.ts';
 
 const icerik = sablonIcerigiSemasi.parse({ ogeler: [
   { anahtar: 'tedarikci', baslik: 'Tedarikçi', tur: 'bagli-alan', kaynak: 'firma', zorunlu: true },
@@ -66,6 +66,27 @@ describe('formlar kuralları', () => {
     assert.match(doldurmaReddi('taslak', [10], []) ?? '', /yayındaki/);
     assert.match(doldurmaReddi('yayinda', [11], [10]) ?? '', /yetkiniz/);
     assert.equal(doldurmaReddi('yayinda', [11], []), null);
+    // Yönetici bayraklı roldür; liste onu daraltmaz, ama yayında olmayan şablonu o da dolduramaz.
+    assert.equal(doldurmaReddi('yayinda', [1], [10], true), null);
+    assert.match(doldurmaReddi('arsiv', [1], [], true) ?? '', /yayındaki/);
+  });
+
+  test('ölçüm tablosu satır sonuçları sütun türünden; ölçüm sütunu yoksa hepsi boş', () => {
+    const turler = ['metin', 'nominal', 'alt-tolerans', 'ust-tolerans', 'olculen'];
+    assert.deepEqual(satirSonuclari(turler, [['Çap', '40', '-0,1', '+0,1', '40,04'], ['Boy', '12', '0', '0,2', '12,3'], ['Delik', '8', '', '', '8']]), ['KABUL', 'RED', null]);
+    assert.deepEqual(satirSonuclari(['metin'], [['a']]), [null]);
+  });
+
+  test('alan biçimi: çoklu seçim listeden, evet/hayır, tarih ve saat biçimi', () => {
+    const alanlar = sablonIcerigiSemasi.parse({ ogeler: [
+      { anahtar: 'c', baslik: 'Çoklu', tur: 'alan', tip: 'coklu', secenekler: ['A', 'B'] },
+      { anahtar: 'e', baslik: 'Evet', tur: 'alan', tip: 'evet-hayir' },
+      { anahtar: 't', baslik: 'Tarih', tur: 'alan', tip: 'tarih' },
+      { anahtar: 's', baslik: 'Saat', tur: 'alan', tip: 'saat' },
+    ] });
+    assert.deepEqual(cevapHatalari(alanlar, { c: { deger: 'A\nB' }, e: { deger: 'evet' }, t: { deger: '2026-11-30' }, s: { deger: '08:30' } }, false), []);
+    const h = cevapHatalari(alanlar, { c: { deger: 'A\nZ' }, e: { deger: 'belki' }, t: { deger: '30.11.2026' }, s: { deger: '25:00' } }, false);
+    assert.deepEqual(h.map((x) => x.anahtar), ['c', 'e', 't', 's']);
   });
 
   test('şablon: tekrarlanan anahtar ve eksik ölçüm sütunu', () => {
