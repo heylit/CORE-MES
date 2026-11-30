@@ -245,9 +245,15 @@ describe('SevkiyatPlani', () => {
 
     const tamam = sunucuKur(PLANCI, undefined, { ...GUN_PLANI, bekleyen: [], yerlesemeyen: [] });
     ac();
-    fireEvent.click(await screen.findByRole('button', { name: 'Planı onayla' }));
+    const onayDugmesi = await screen.findByRole('button', { name: 'Planı onayla' });
+    // G7: onay kalemleri depoya düşürür; Yükle adımının okuduğu Tüm işler yeniden okunur.
+    await waitFor(() => expect(tamam.some((i) => i.yol.startsWith('/sevkiyat/tum-isler'))).toBe(true));
+    const tumIsler = () => tamam.filter((i) => i.yontem === 'GET' && i.yol.startsWith('/sevkiyat/tum-isler')).length;
+    const once = tumIsler();
+    fireEvent.click(onayDugmesi);
     expect(screen.queryByRole('dialog')).toBeNull();
     await waitFor(() => expect(yazmalar(tamam)).toHaveLength(1));
+    await waitFor(() => expect(tumIsler()).toBeGreaterThan(once));
   });
 
   it('onay engeli varsa onay düğmesi kapalıdır ve engel listelenir', async () => {

@@ -295,7 +295,7 @@ export const planDegistirilebilir = (onaylandi: unknown): boolean => onaylandi =
 // Kural ihlali (geç kalma, kapasite, al-bırak sırası, müsaitlik, sefer sınırı) olan plan onaylanamaz; bekleyen iş kalabilir.
 export function onayEngelleri(
   rotalar: readonly { aracAdi: string; kurallaraUygun: boolean }[], haritaVar: boolean, fabrikaVar: boolean, pasifNoktaliIs = 0,
-  atanmisIsVar = rotalar.length > 0,
+  atanmisIsVar = rotalar.length > 0, yolsuzNedenleri: readonly string[] = [],
 ): string[] {
   const engel: string[] = [];
   if (!fabrikaVar) engel.push('Aktif fabrika noktası tanımlı değil.');
@@ -304,6 +304,10 @@ export function onayEngelleri(
   if (!atanmisIsVar) engel.push('Planda araca atanmış iş yok.');
   for (const r of rotalar) if (!r.kurallaraUygun) engel.push(`${r.aracAdi} rotasında kural ihlali var.`);
   if (pasifNoktaliIs > 0) engel.push(`Planda noktası pasifleştirilmiş ${pasifNoktaliIs} iş var.`);
+  // G6: yol ağına bağlanamayan iş pasif noktalı sayılmaz; her neden kendi adıyla ve iş sayısıyla yazılır.
+  const sayi = new Map<string, number>();
+  for (const n of yolsuzNedenleri) sayi.set(n, (sayi.get(n) ?? 0) + 1);
+  for (const [n, k] of sayi) engel.push(`${n}: planda ${k} iş.`);
   return engel;
 }
 
@@ -363,7 +367,7 @@ export function ileriSonucIhlali(hedef: IstenenDurum, yoldakiPlanIleri: boolean)
 // yazmadığı gidiş kalemi (Tüm işler'den bırakılan ürün, hareketi açılmamış fason): onun malını yalnız depo çıkışı taşır (Test hat 3).
 // Yalnız gidiş kalemi bakılır; geliş kabulü araç dönünce yapılır.
 export const TESLIM_CIKISSIZ = 'İşin gidiş kalemi depodan çıkmadı; teslim, Yükle adımında "Çıkış yap"tan sonra yazılır.';
-export const TESLIM_DEPOSUZ = 'İşin gidiş kalemi depodan geçmedi; teslim, plan onayı ya da "Sevk et" ile depoya düşüp "Çıkış yap"tan sonra yazılır.';
+export const TESLIM_DEPOSUZ = 'İşin gidiş kalemi depodan geçmedi; teslim, kalem plan onayıyla depoya düşüp "Çıkış yap"tan sonra yazılır.';
 export const TESLIM_HAZIRSIZ = 'İşin kalemi hazır değil; hazır olunca ya da sevkiyat sorumlusunun erken çıkışıyla teslim yazılır.';
 export function teslimDepoIhlali(
   hedef: IstenenDurum, tetiklendi: boolean,
@@ -489,11 +493,13 @@ export function emirIlerlemesi(tamam: number, toplam: number, siradakiOp: number
   return siradakiOp === null ? `${String(tamam)}/${String(toplam)} adım` : `${String(tamam)}/${String(toplam)} adım · OP ${String(siradakiOp)} sırada`;
 }
 
+// G8: ayrı "Sevk et" / "Al" düğmesi yoktur (3348 a); kalem bizim taşımamızda plan onayıyla, firma taşımasında serbest bırakılınca depoya düşer.
+export const KALEM_DEPODA_DEGIL = 'Kalem henüz depoya düşmedi: bizim taşımamızda sevkiyat planı onaylanınca, firma taşımasında serbest bırakılınca depoya düşer.';
 // Depo (944, 966 b): gidiş son çıkış, geliş kabul bekler; yalnız tetiklenmiş (firma taşımasında serbest bırakılmış) kalem depodadır.
 export function depoIhlali(k: { yon: KalemYonu; asama: TumIsAsamasi }, is: 'cikis' | 'kabul'): string | null {
   if (k.asama === 'tamamlandi') return is === 'cikis' ? 'Bu kalemin son çıkışı yapılmış.' : 'Bu kalemin kabulü tamamlanmış.';
   if ((k.yon === 'gidis') !== (is === 'cikis')) return is === 'cikis' ? 'Geliş kalemi çıkış yapmaz; mal kabulle girer.' : 'Gidiş kalemi kabul edilmez; son çıkışı yapılır.';
-  if (k.asama !== 'depoda') return 'Kalem sevkiyatta tetiklenmedi; depo yalnız "Sevk et" ya da "Al" sonrası yapar.';
+  if (k.asama !== 'depoda') return KALEM_DEPODA_DEGIL;
   return null;
 }
 // Depo çıkışının geri alınması (943 a, teslim geri almanın yerine): yalnız gidiş; dönüşü kabul edilmişse geri alınmaz.
