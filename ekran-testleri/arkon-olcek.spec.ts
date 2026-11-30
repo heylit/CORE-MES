@@ -58,9 +58,13 @@ test('Pano özet başlığı kesilmez; 768-1279 arası kutular 3+3; tema düğme
   }
   if (en >= 768) {
     const bant = page.locator('.tc-ay-bant');
+    // Örnek veri vardiya dışıdır ("—"); uzun vardiya adı Arayüz ölçümündeki gibi elle yazılır.
+    await bant.locator('.tc-ay-saat small').evaluate((e) => { e.textContent = 'Vardiya Örnek Gündüz · 07:00-15:00'; });
     const tema = await bant.getByRole('button', { name: 'Tema değiştir' }).boundingBox();
     const saat = await bant.locator('.tc-ay-saat').boundingBox();
     expect(tema && saat && Math.abs((tema.y + tema.height / 2) - (saat.y + saat.height / 2)) < saat.height).toBe(true);
+    // Tablette saat bloğu vardiya adıyla genişlemez (Arayüz 768 ölçümünde temayı alt satıra itiyordu).
+    if (en < 1024) expect(saat?.width ?? 0).toBeLessThanOrEqual(140);
   }
 });
 

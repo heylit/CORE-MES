@@ -45,6 +45,8 @@
 /* 3959: tablette bağlantı adı dar bantta yalnız nokta (adı kapının aria-label'ında); tema düğmesi tek başına alt satıra düşmez. */
 @media (min-width: 768px) and (max-width: 1023px) {
   .tc-ay-bant > .tc-ay-baglanti .tc-rozet { font-size: 0; gap: 0; padding: var(--b-2); }
+  /* Vardiya adı uzunsa saatin altında iki satıra iner; saat bloğu genişleyip temayı alt satıra itmez. */
+  .tc-ay-bant > .tc-ay-saat small { max-inline-size: calc(var(--b-6) * 4); text-align: end; }
 }
 @media (max-width: 767px) {
   .tc-ay-bant { gap: var(--b-2); }
