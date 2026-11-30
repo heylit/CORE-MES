@@ -60,7 +60,7 @@ Baska parca yalniz sahibinin `index.tsx` dosyasindan ithal eder. Imzayi sahibi i
 - Tarayicidaki hesap saf TS islevidir (parcanin `kurallar.ts` dosyasi, birim testli); eski islevle esitlik testi yazilir (ornegi `cekirdek/esitlik.test.ts`).
   Kopyala-yapistir ve `@ts-nocheck` yok; `htm` yok, TSX.
 - Kapali ozellikler (tanitim verisi, PLANT_DEMO, giris ve kilit ekrani, Arkon'un kendi temasi) yeni ekrana girmez (208 a benzeri). Ekran olcegi
-  (eski useFit) TASARIM KORUMA geregi geri geldi: kok `cekirdek/olcek.ts` ile 1600x900 tasarim alanina gore yakinlasir (A0.1, O8).
+  (eski useFit) kalkti (3934 b, kullanici karari): Arkon sayfalari gercek boyutta cizilir; `cekirdek/olcek.ts` yalniz mobil kararini verir.
 - Uc, sema, tablo eklenmez; gerekiyorsa A0 uzerinden koordinatore istek.
 
 Kabul (parca basina): eski sayfadaki her alan ve islem DEVIR'de isaretli liste; yazma dugmeleri yetkiye gore gizli, izinli ve reddedilen test;
