@@ -30,7 +30,7 @@ export const uclar = [
     parametre: idParametresi,
     govde: kayitAcGovdesi,
     cevap: kayitCevabi,
-    isle: ({ db, kullanici, parametre }) => servis.kayitAc(db, kullanici, parametre.id),
+    isle: ({ db, kullanici, parametre, govde }) => servis.kayitAc(db, kullanici, parametre.id, govde.baglam ?? null),
   }),
   uc({
     yontem: 'GET',

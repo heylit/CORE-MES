@@ -4,13 +4,13 @@ import { kisitKorumali } from '#cekirdek/kisit.ts';
 import { surumluGuncelle } from '#cekirdek/surum.ts';
 import { islemVarMi } from '#cekirdek/yetki.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
-import { ogeCevabiSemasi, sablonIcerigiSemasi } from '#paylasilan/sozlesme/formlar.ts';
+import { baglamSemasi, ogeCevabiSemasi, sablonIcerigiSemasi } from '#paylasilan/sozlesme/formlar.ts';
 import type {
-  KayitCevabi, KayitListesiCevabi, KayitYazVerisi, OgeCevabi, SablonIcerigi, SablonBilgisi, SablonKaydetVerisi, SablonListesiCevabi, SablonTasarimCevabi, SablonYayinlaVerisi, YayinlanmisSablonCevabi,
+  KayitBaglami, KayitCevabi, KayitListesiCevabi, KayitYazVerisi, OgeCevabi, SablonIcerigi, SablonBilgisi, SablonKaydetVerisi, SablonListesiCevabi, SablonTasarimCevabi, SablonYayinlaVerisi, YayinlanmisSablonCevabi,
 } from '#paylasilan/sozlesme/formlar.ts';
 import { numaraAl } from '../ayarlar/disari.ts';
 import { kisiAdlari, kisininRolleri } from '../kisiler/disari.ts';
-import { KAYIT_YOK, SABLON_YOK, cevapHatalari, doldurmaReddi, sablonHatalari, satirSonuclari, yazmaReddi } from './kurallar.ts';
+import { KAYIT_YOK, SABLON_YOK, baglamCevaplari, cevapHatalari, doldurmaReddi, sablonHatalari, satirSonuclari, yazmaReddi } from './kurallar.ts';
 import * as sorgular from './sorgular.ts';
 
 const KISITLAR = {
@@ -119,6 +119,13 @@ function olcumSonuclari(icerik: SablonIcerigi, cevaplar: Record<string, OgeCevab
   return sonuc;
 }
 
+// Tür sözleşmeden geçer; tanınmayan tür (kaldırılmış arama türü) bağsız sayılır, kayıt yine açılır.
+function baglamOku(r: { baglam_tur: string | null; baglam_id: number | null; baglam_ad: string | null }): KayitBaglami | null {
+  if (r.baglam_tur === null || r.baglam_id === null || r.baglam_ad === null) return null;
+  const b = baglamSemasi.safeParse({ tur: r.baglam_tur, id: r.baglam_id, ad: r.baglam_ad });
+  return b.success ? b.data : null;
+}
+
 export async function kayitGetir(db: Db, k: Kullanici, id: number): Promise<KayitCevabi> {
   const r = await sorgular.kayit(db, id);
   if (r === null) throw bulunamadi(KAYIT_YOK);
@@ -134,25 +141,30 @@ export async function kayitGetir(db: Db, k: Kullanici, id: number): Promise<Kayi
     cevaplar, olcumSonuclari: olcumSonuclari(icerik, cevaplar),
     hazirlayan: kisi(r.hazirlayan_id), olusturma: r.olusturma, guncelleme: r.guncelleme, onaylayan: kisi(r.onaylayan_id), onayZamani: r.onay_zamani,
     yazabilir: islemVarMi(k, 'formlar.doldur') && yazmaReddi(r.durum, r.hazirlayan_id, k.id) === null,
+    baglam: baglamOku(r),
     surum: r.surum,
   };
 }
 
-export async function kayitListesi(db: Db, s: { sablonId?: number | undefined; durum?: sorgular.KayitDurumu | undefined }): Promise<KayitListesiCevabi> {
-  const satirlar = await sorgular.kayitlar(db, { sablonId: s.sablonId ?? null, durum: s.durum ?? null });
+export interface KayitListesiSuzgeci {
+  sablonId?: number | undefined; durum?: sorgular.KayitDurumu | undefined; baglamTur?: string | undefined; baglamId?: number | undefined;
+}
+export async function kayitListesi(db: Db, s: KayitListesiSuzgeci): Promise<KayitListesiCevabi> {
+  const satirlar = await sorgular.kayitlar(db, { sablonId: s.sablonId ?? null, durum: s.durum ?? null, baglamTur: s.baglamTur ?? null, baglamId: s.baglamId ?? null });
   const gorunen = satirlar.slice(0, sorgular.KAYIT_LISTE_EN_COK);
   const adlar = await kisiAdlari(db, [...new Set(gorunen.map((r) => r.hazirlayan_id))]);
   return {
     kayitlar: gorunen.map((r) => ({
       id: r.id, no: r.no, sablonId: r.sablon_id, kod: r.kod, ad: r.ad, revNo: r.rev_no, durum: r.durum,
       hazirlayan: { id: r.hazirlayan_id, ad: adlar.get(r.hazirlayan_id) ?? '—' }, olusturma: r.olusturma, guncelleme: r.guncelleme,
+      baglam: baglamOku(r),
     })),
     dahaVar: satirlar.length > sorgular.KAYIT_LISTE_EN_COK,
   };
 }
 
 // Kayıt şablonun son yayınlanan revizyonuyla açılır ve o revizyona bağlı kalır. Uç formlar.doldur ister; şablonun rol listesi ayrıca daraltır.
-export async function kayitAc(db: Db, k: Kullanici, sablonId: number): Promise<KayitCevabi> {
+export async function kayitAc(db: Db, k: Kullanici, sablonId: number, baglam: KayitBaglami | null = null): Promise<KayitCevabi> {
   const izin = await sorgular.doldurmaBilgisi(db, sablonId);
   if (izin === null) throw bulunamadi(SABLON_YOK);
   const roller = await kisininRolleri(db, k.id);
@@ -161,7 +173,7 @@ export async function kayitAc(db: Db, k: Kullanici, sablonId: number): Promise<K
   const v = await sorgular.sonYayin(db, sablonId);
   if (v === null) throw gecersiz('Bu şablon yayında değil.');
   const no = await numaraAl(db, 'formlar.kayit-no', { varMi: (n) => sorgular.kayitNoVarMi(db, n) });
-  const id = await sorgular.kayitEkle(db, no, v.surum_id, k.id);
+  const id = await sorgular.kayitEkle(db, no, v.surum_id, k.id, baglam, baglamCevaplari(icerikOku(v.icerik), baglam));
   await sorgular.olayYaz(db, id, 'olusturdu', k.id);
   return kayitGetir(db, k, id);
 }

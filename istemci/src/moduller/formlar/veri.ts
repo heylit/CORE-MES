@@ -1,11 +1,11 @@
 import { useQuery } from '@tanstack/react-query';
-import type { KayitCevabi, KayitListesiCevabi, SablonListesiCevabi, SablonTasarimCevabi, YayinlanmisSablonCevabi } from '#paylasilan/sozlesme/formlar.ts';
+import type { KayitBaglami, KayitCevabi, KayitListesiCevabi, SablonListesiCevabi, SablonTasarimCevabi, YayinlanmisSablonCevabi } from '#paylasilan/sozlesme/formlar.ts';
 import type { rollerCevabi } from '#paylasilan/sozlesme/kisiler.ts';
 import type { z } from 'zod';
 import { api } from '../../ortak/veri/api.ts';
 import { anahtarlar } from './anahtarlar.ts';
 
-export const useSablonlar = () => useQuery({ queryKey: anahtarlar.sablonlar, queryFn: () => api.get<SablonListesiCevabi>('/formlar/sablonlar') });
+export const useSablonlar = (etkin = true) => useQuery({ queryKey: anahtarlar.sablonlar, queryFn: () => api.get<SablonListesiCevabi>('/formlar/sablonlar'), enabled: etkin });
 export const useYayinlanmisSablon = (id: number) =>
   useQuery({ queryKey: anahtarlar.sablon(id), queryFn: () => api.get<YayinlanmisSablonCevabi>(`/formlar/sablonlar/${String(id)}`) });
 export const useTasarimListesi = () => useQuery({ queryKey: anahtarlar.tasarimListesi, queryFn: () => api.get<SablonListesiCevabi>('/formlar/tasarim') });
@@ -27,3 +27,9 @@ export const useKayitlar = (sablonId: number | null, durum: string | null) => us
   },
 });
 export const useKayit = (id: number) => useQuery({ queryKey: anahtarlar.kayit(id), queryFn: () => api.get<KayitCevabi>(`/formlar/kayitlar/${String(id)}`) });
+// Kayda bağlı formlar: başka modülün kaydından açılmış formlar, en yeni önce.
+export const useBaglamKayitlari = (b: Pick<KayitBaglami, 'tur' | 'id'>, etkin = true) => useQuery({
+  queryKey: anahtarlar.baglamKayitlari(b.tur, b.id),
+  enabled: etkin,
+  queryFn: () => api.get<KayitListesiCevabi>(`/formlar/kayitlar?${new URLSearchParams({ baglamTur: b.tur, baglamId: String(b.id) }).toString()}`),
+});

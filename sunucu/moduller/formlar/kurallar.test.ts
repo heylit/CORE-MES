@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import { sablonIcerigiSemasi } from '#paylasilan/sozlesme/formlar.ts';
-import { cevapHatalari, doldurmaReddi, olcumSonucu, onayReddi, puanOrtalamasi, sablonHatalari, satirSonuclari, sayiOku, yazmaReddi } from './kurallar.ts';
+import { baglamCevaplari, cevapHatalari, doldurmaReddi, olcumSonucu, onayReddi, puanOrtalamasi, sablonHatalari, satirSonuclari, sayiOku, yazmaReddi } from './kurallar.ts';
 
 const icerik = sablonIcerigiSemasi.parse({ ogeler: [
   { anahtar: 'tedarikci', baslik: 'Tedarikçi', tur: 'bagli-alan', kaynak: 'firma', zorunlu: true },
@@ -45,6 +45,41 @@ describe('formlar kuralları', () => {
   test('şablonda olmayan öğe, yanlış tür, listede olmayan seçenek ve sayı olmayan değer reddedilir', () => {
     const h = cevapHatalari(icerik, { yok: { deger: 'x' }, tedarikci: { deger: 'x' }, sonuc: { deger: 'Belki' }, miktar: { deger: 'on iki' } }, false).map((x) => x.anahtar);
     assert.deepEqual(h.sort(), ['miktar', 'sonuc', 'tedarikci', 'yok']);
+  });
+
+  test('madde sayısı şablondan fazla, UD kapalıyken UD ve ölçek dışı puan taslakta da reddedilir', () => {
+    const ic = sablonIcerigiSemasi.parse({ ogeler: [
+      { anahtar: 'kontrol', baslik: 'Kontrol', tur: 'kontrol-maddeleri', maddeler: ['ORN-Ambalaj hasarsız'], udVar: false },
+      { anahtar: 'puan', baslik: 'Puan', tur: 'puan-tablosu', olcutler: [{ ad: 'ORN-Kalite', agirlik: 1 }], olcek: 5, esik: null },
+    ] });
+    const madde = (cevap: 'uygun' | 'ud') => ({ cevap, aciklama: null });
+    assert.deepEqual(cevapHatalari(ic, { kontrol: { maddeler: [madde('uygun'), madde('uygun')] } }, false).map((h) => h.mesaj), ['Madde sayısı şablondan fazla.']);
+    assert.deepEqual(cevapHatalari(ic, { kontrol: { maddeler: [madde('ud')] } }, false).map((h) => h.mesaj), ['Kontrol: bu listede UD seçilemez.']);
+    assert.deepEqual(cevapHatalari(ic, { puan: { puanlar: [6] } }, false).map((h) => h.mesaj), ['Puan: puan 1-5 arası.']);
+    assert.deepEqual(cevapHatalari(ic, { puan: { puanlar: [0] } }, false).map((h) => h.mesaj), ['Puan: puan 1-5 arası.']);
+    assert.deepEqual(cevapHatalari(ic, { kontrol: { maddeler: [madde('uygun')] }, puan: { puanlar: [5] } }, false), []);
+  });
+
+  test('tam tolerans sınırındaki ölçüm KABUL, sınırın hemen dışı RED (ondalık toplama hatası sonucu çevirmez)', () => {
+    assert.equal(olcumSonucu('40', '-0,1', '+0,1', '40,1'), 'KABUL');
+    assert.equal(olcumSonucu('40', '-0,1', '+0,1', '39,9'), 'KABUL');
+    assert.equal(olcumSonucu('0,3', '-0,1', '0,1', '0,4'), 'KABUL');
+    assert.equal(olcumSonucu('0,3', '-0,1', '0,1', '0,2'), 'KABUL');
+    // 0.7 + 0.1 kayan noktada 0.7999...; pay olmasa sınırdaki 0,8 RED olurdu.
+    assert.equal(olcumSonucu('0,7', '-0,1', '+0,1', '0,8'), 'KABUL');
+    assert.equal(olcumSonucu('40', '-0,1', '+0,1', '40,101'), 'RED');
+    assert.equal(olcumSonucu('40', '-0,1', '+0,1', '39,899'), 'RED');
+  });
+
+  test('kayda bağlı açılan formda yalnız kaynağı o kaydın türü olan bağlı alanlar dolar', () => {
+    const ic = sablonIcerigiSemasi.parse({ ogeler: [
+      { anahtar: 'emir', baslik: 'İş emri', tur: 'bagli-alan', kaynak: 'is-emri' },
+      { anahtar: 'firma', baslik: 'Firma', tur: 'bagli-alan', kaynak: 'firma' },
+      { anahtar: 'not', baslik: 'Not', tur: 'alan', tip: 'metin' },
+    ] });
+    assert.deepEqual(baglamCevaplari(ic, { tur: 'emir', id: 55, ad: 'ORN-E-0055' }), { emir: { bagli: { id: 55, ad: 'ORN-E-0055' } } });
+    assert.deepEqual(baglamCevaplari(ic, { tur: 'ncr', id: 7, ad: 'ORN-NCR-7' }), {});
+    assert.deepEqual(baglamCevaplari(ic, null), {});
   });
 
   test('onaylanan ve onay bekleyen kayıt yazılmaz; yalnız hazırlayan yazar', () => {
