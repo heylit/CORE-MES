@@ -11,6 +11,7 @@ import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
 import { butunOlaylariVeEskiKademeleriAc } from '../bildirim/disari.ts';
+import { KABUL_ONAYSIZ_ESKI_SURUM } from './kurallar.ts';
 
 const PAROLA = 'dogru-parola-1';
 
@@ -164,6 +165,20 @@ describe('3637 kabul edilmiş teklife yeni sürüm (gerçek PostgreSQL, gerçek 
     assert.deepEqual(await logoSirasi(t.id), [1, 2]);
     t = await komut(t, 'kabul', { surumNo: 2 });
     assert.equal(t.kabulSurumu, 2);
+  });
+
+  test('3946: ilk kabulde de kabul edilen sürümün iskontosu onaylı olmalı; onay bekleyen eski sürüm kabul edilemez, sonraki onaylı sürüm edilir', async () => {
+    let t = await teklifAc();
+    t = await komut(t, 'surum-ver', { fiyatlar: fiyatlar(t, '10', '20'), kdvOrani: '20', iskontoOrani: '15' });
+    assert.equal(t.durum, 'onay-bekliyor');
+    t = await komut(t, 'surum-ver', { fiyatlar: fiyatlar(t, '10', '20'), kdvOrani: '20', iskontoOrani: '5' });
+    assert.equal(t.durum, 'verildi');
+    const r = await gonder(yonetici, `/siparisler/teklifler/${t.id}/kabul`, { surum: t.surum, surumNo: 1 });
+    assert.deepEqual([r.statusCode, r.json<{ mesaj: string }>().mesaj], [422, KABUL_ONAYSIZ_ESKI_SURUM]);
+    t = (await oku(yonetici, `/siparisler/teklifler/${t.id}`)).json<TeklifAyrintiCevabi>();
+    assert.deepEqual([t.durum, t.kabulSurumu], ['verildi', null]);
+    t = await komut(t, 'kabul', { surumNo: 2 });
+    assert.deepEqual([t.durum, t.kabulSurumu], ['kabul', 2]);
   });
 
   test('Siparişe uygula iskontolu sürümün iskontolu birim fiyatını yazar; kalem eşleşmiyorsa 422 ve sipariş değişmez', async () => {

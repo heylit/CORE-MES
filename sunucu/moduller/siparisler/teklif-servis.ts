@@ -297,7 +297,7 @@ export async function kabulEt(db: Db, kullanici: Kullanici, id: number, g: { sur
   const surumler = await sorgular.teklifSurumleri(db, id);
   const kabulEdilen = surumler.find((v) => v.surum_no === g.surumNo);
   if (kabulEdilen === undefined) throw dogrulama(SURUM_YOK, 'surumNo');
-  // 3637: kabuldeki ya da siparişteki teklifte yeni kabul, kabul edilenden sonraki ve iskontosu onaylı sürüme olur.
+  // Kabul edilen sürümün iskontosu onaylı olmalı (3946); kabuldeki ya da siparişteki teklifte yeni kabul kabul edilenden sonraki sürüme olur (3637).
   const yeniden = yenidenKabulReddi(mevcut.durum, mevcut.kabul_surumu, g.surumNo, iskontoOnayiGerekir(kabulEdilen.iskonto_orani) && kabulEdilen.onaylayan_id === null);
   if (yeniden !== null) throw gecersiz(yeniden);
   await surumluYaz(db, id, () => sorgular.teklifDurumYaz(db, id, {
