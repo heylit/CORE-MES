@@ -71,3 +71,18 @@
 }
 .tc-sp-rfq-uyari { display: grid; gap: var(--b-1); }
 .tc-sp-rfq-uyari ul { margin: 0; padding-inline-start: var(--b-5); }
+/* 4001-1 a: kart yerinde forma döner; Kaydet ve Vazgeç kartın altında. */
+.tc-sp-yerinde { display: grid; gap: var(--b-4); min-width: 0; }
+.tc-sp-yerinde-hata { margin: 0; padding: var(--b-3); border: 1px solid var(--stop); border-radius: var(--yari-2); font-weight: 600; overflow-wrap: anywhere; background: color-mix(in srgb, var(--stop) 10%, var(--panel2)); }
+.tc-sp-yerinde-alt {
+  position: sticky; bottom: 0; z-index: 1; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--b-2);
+  padding-block: var(--b-3); border-top: 1px solid var(--edge); background: var(--panel-solid);
+}
+/* Telefonda kabuğun alt menü çubuğu içeriğin üstündedir; yapışık çubuk onun üstünde durur. */
+@media (max-width: 767px) {
+  .tc-sp-yerinde-alt { bottom: calc(var(--alt-cubuk) + env(safe-area-inset-bottom, 0px)); }
+}
+@media (max-width: 479px) {
+  .tc-sp-yerinde-alt > * { flex: 1 1 100%; }
+}
+.tc-sp-rfq-alt-baslik { margin: 0; font-size: var(--yazi-m); }

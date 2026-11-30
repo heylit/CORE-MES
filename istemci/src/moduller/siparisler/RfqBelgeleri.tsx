@@ -1,12 +1,15 @@
 import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type { RfqAyrintisi, RfqBelgeTuru, RfqBelgeleriCevabi, RfqBelgesi, TeklifBelgeleriCevabi } from '#paylasilan/sozlesme/siparisler-rfq.ts';
-import { Dugme, DurumKutusu, FormPenceresi, Girdi, Kart, Rozet, Secim, Tablo, useBildirim, type Sutun } from '../../ortak/arayuz/index.ts';
+import { Dugme, DurumKutusu, Girdi, Kart, Rozet, Secim, Tablo, useBildirim, type Sutun } from '../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
+import { AZAMI_BAYT } from '../../ortak/veri/dosya-aktarimi.ts';
 import { useForm, type AlanHatalari } from '../../ortak/veri/form.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { zamanMetni } from './gorunum.ts';
+import { rfqKlasoruneYukle } from './rfq-pdf-kaydet.ts';
 import { useRfqYazar } from './yazma.ts';
+import { YerindeForm } from './YerindeForm.tsx';
 
 // 3829 dilim 4b (KURGU 8): belgeler Ortak Dosyalar'daki RFQ klasöründedir; burada satışın etiketi ve son teklif sürümüne göre durumu.
 export const BELGE_TURU: Record<RfqBelgeTuru, string> = {
@@ -45,7 +48,8 @@ function sutunlar(etiketle: ((b: RfqBelgesi) => void) | null, karsilastirma: boo
   ];
 }
 
-function EtiketPenceresi({ rfqId, belge, kapat }: { rfqId: number; belge: RfqBelgesi; kapat: () => void }) {
+// 4001-1 a: etiket kartın içinde yerinde verilir.
+function EtiketAlani({ rfqId, belge, kapat }: { rfqId: number; belge: RfqBelgesi; kapat: () => void }) {
   const istemci = useQueryClient();
   const { bildir } = useBildirim();
   const form = useForm<{ tur: string; musteriRev: string }, RfqBelgeleriCevabi>({
@@ -60,17 +64,80 @@ function EtiketPenceresi({ rfqId, belge, kapat }: { rfqId: number; belge: RfqBel
     },
   });
   return (
-    <FormPenceresi acik kapat={kapat} baslik={`${belge.ad}: etiket`} form={form} kaydetMetni="Kaydet">
-      <Secim etiket="Tür" required secenekler={TUR_SECENEKLERI} {...form.alan('tur')} />
-      <Girdi etiket="Müşteri revizyonu" autoComplete="off" maxLength={20} placeholder="Örnek: Rev C" {...form.alan('musteriRev')} />
+    <YerindeForm baslik={`${belge.ad}: etiket`} form={form} vazgec={kapat}>
+      <h3 className="tc-sp-rfq-alt-baslik">{`${belge.ad}: etiket`}</h3>
+      <div className="tc-sp-rfq-satir">
+        <Secim etiket="Tür" required secenekler={TUR_SECENEKLERI} {...form.alan('tur')} />
+        <Girdi etiket="Müşteri revizyonu" autoComplete="off" maxLength={20} placeholder="Örnek: Rev C" {...form.alan('musteriRev')} />
+      </div>
       <p className="tc-sp-ipucu">Etiket yalnız satış notudur; dosyanın kendisi Ortak Dosyalar'da değişmez.</p>
-    </FormPenceresi>
+    </YerindeForm>
+  );
+}
+
+interface EkleDegerleri { dosya: File | null; tur: string; musteriRev: string }
+
+// 4001-6 a: dosya RFQ'nun içinden eklenir; tür ve müşteri revizyonu yüklerken seçilir. Dosya RFQ klasörüne kişinin Ortak Dosyalar
+// hakkıyla yüklenir (aynı adlı dosya yeni sürüm olur), sonra etiketlenir. Yükleme olur da etiket düşerse dosya klasörde kalır ve söylenir.
+function DosyaEkleAlani({ rfqId, kapat }: { rfqId: number; kapat: () => void }) {
+  const istemci = useQueryClient();
+  const { bildir } = useBildirim();
+  const [ilerleme, ilerlemeYaz] = useState<number | null>(null);
+  // Sunucu cevabı olmayan ret (hak yok, klasör yok, etiket düştü) genel iletiyle kaybolmasın diye ayrıca yazılır.
+  const [ayrinti, ayrintiYaz] = useState<string | null>(null);
+  const red = (ileti: string): never => { ayrintiYaz(ileti); throw new Error(ileti); };
+  const form = useForm<EkleDegerleri, RfqBelgeleriCevabi>({
+    ilk: { dosya: null, tur: 'cizim', musteriRev: '' },
+    dogrula: (d): AlanHatalari => {
+      const h: AlanHatalari = {};
+      if (d.dosya === null) h['dosya'] = 'Dosya seçin.';
+      else if (d.dosya.size > AZAMI_BAYT) h['dosya'] = 'Dosya en çok 200 MB olabilir.';
+      if (d.musteriRev.trim().length > 20) h['musteriRev'] = 'En çok 20 karakter.';
+      return h;
+    },
+    hataIletisi: 'Dosya eklenemedi.',
+    kaydet: async (d) => {
+      ayrintiYaz(null);
+      if (d.dosya === null) return red('Dosya seçin.');
+      const veri = new Uint8Array(await d.dosya.arrayBuffer());
+      const yuklenen = await rfqKlasoruneYukle(rfqId, d.dosya.name, veri, ilerlemeYaz);
+      if (yuklenen === 'yetki-yok') return red('RFQ klasörüne yazma hakkınız yok; Ortak Dosyalar yöneticisine başvurun.');
+      if (yuklenen === 'klasor-yok') return red('RFQ klasörü bulunamadı.');
+      try {
+        return await api.post<RfqBelgeleriCevabi>(`/siparisler/rfq/${String(rfqId)}/belge-etiketle`, { dosyaId: yuklenen.id, tur: d.tur, musteriRev: d.musteriRev.trim() || null });
+      } catch (h) {
+        void istemci.invalidateQueries({ queryKey: anahtarlar.rfqBelgeleri(rfqId) });
+        return red(`${yuklenen.ad} klasöre eklendi ama etiketlenemedi: ${hataIletisi(h, 'bilinmeyen hata').replace(/\.$/, '')}. Tablodan etiketleyin.`);
+      }
+    },
+    basarili: (cevap) => {
+      istemci.setQueryData(anahtarlar.rfqBelgeleri(rfqId), cevap);
+      bildir('tamam', `${form.degerler.dosya?.name ?? 'Dosya'} eklendi.`);
+      kapat();
+    },
+    hatada: () => ilerlemeYaz(null),
+  });
+  const hata = form.hata('dosya');
+  return (
+    <YerindeForm baslik="Dosya ekle" form={form} vazgec={kapat} kaydetMetni="Dosyayı ekle">
+      <h3 className="tc-sp-rfq-alt-baslik">Dosya ekle</h3>
+      <Girdi
+        etiket="Dosya" type="file" required onChange={(o) => form.degistir({ dosya: o.target.files?.[0] ?? null })}
+        ipucu="Aynı adla yükleme yeni sürüm olur." {...(hata === undefined ? {} : { hata })}
+      />
+      <div className="tc-sp-rfq-satir">
+        <Secim etiket="Tür" required secenekler={TUR_SECENEKLERI} {...form.alan('tur')} />
+        <Girdi etiket="Müşteri revizyonu" autoComplete="off" maxLength={20} placeholder="Örnek: Rev C" {...form.alan('musteriRev')} />
+      </div>
+      {ayrinti !== null && <p className="tc-sp-hata" role="alert">{ayrinti}</p>}
+      {ilerleme !== null && form.gonderiliyor && <p className="tc-sp-ipucu" role="status">{`Yükleniyor: %${String(Math.round(ilerleme * 100))}`}</p>}
+    </YerindeForm>
   );
 }
 
 export function RfqBelgeleriKarti({ rfq }: { rfq: RfqAyrintisi }) {
   const yazar = useRfqYazar();
-  const [secili, seciliYaz] = useState<RfqBelgesi | null>(null);
+  const [duzenleme, duzenlemeYaz] = useState<{ tur: 'etiket'; belge: RfqBelgesi } | { tur: 'ekle' } | null>(null);
   const q = useQuery({
     queryKey: anahtarlar.rfqBelgeleri(rfq.id),
     queryFn: () => api.get<RfqBelgeleriCevabi>(`/siparisler/rfq/${String(rfq.id)}/belgeler`),
@@ -78,7 +145,12 @@ export function RfqBelgeleriKarti({ rfq }: { rfq: RfqAyrintisi }) {
   const c = q.data;
   const degisen = c?.belgeler?.filter((b) => b.durum === 'degisti' || b.durum === 'yeni') ?? [];
   return (
-    <Kart baslik="Belgeler">
+    <Kart
+      baslik="Belgeler"
+      sag={yazar && rfq.durum !== 'iptal' && c?.belgeler != null && duzenleme === null && (
+        <Dugme simge="upload" onClick={() => duzenlemeYaz({ tur: 'ekle' })}>Dosya ekle</Dugme>
+      )}
+    >
       {q.isError && <DurumKutusu durum="hata" mesaj={hataIletisi(q.error, 'Belgeler alınamadı')} yenile={() => { void q.refetch(); }} />}
       {c === undefined && !q.isError && <DurumKutusu durum="yukleniyor" mesaj="Belgeler yükleniyor" />}
       {c !== undefined && c.belgeler === null && <p className="tc-sp-ipucu">Belgeler Ortak Dosyalar'daki RFQ klasörünü görenlere listelenir.</p>}
@@ -91,14 +163,15 @@ export function RfqBelgeleriKarti({ rfq }: { rfq: RfqAyrintisi }) {
           )}
           <Tablo
             etiket="RFQ belgeleri"
-            sutunlar={sutunlar(yazar && rfq.durum !== 'iptal' ? seciliYaz : null, c.teklifSurumNo !== null)}
+            sutunlar={sutunlar(yazar && rfq.durum !== 'iptal' && duzenleme === null ? (b) => duzenlemeYaz({ tur: 'etiket', belge: b }) : null, c.teklifSurumNo !== null)}
             satirlar={c.belgeler}
             satirAnahtari={(b) => b.dosyaId}
-            bosMesaj="Henüz belge yok. Belgeler RFQ klasörüne yüklenir; aynı adla yükleme yeni sürümdür."
+            bosMesaj="Henüz belge yok. Dosya ekle ile RFQ klasörüne yüklenir; aynı adla yükleme yeni sürümdür."
           />
+          {duzenleme?.tur === 'etiket' && <EtiketAlani rfqId={rfq.id} belge={duzenleme.belge} kapat={() => duzenlemeYaz(null)} />}
+          {duzenleme?.tur === 'ekle' && <DosyaEkleAlani rfqId={rfq.id} kapat={() => duzenlemeYaz(null)} />}
         </div>
       )}
-      {secili !== null && <EtiketPenceresi rfqId={rfq.id} belge={secili} kapat={() => seciliYaz(null)} />}
     </Kart>
   );
 }

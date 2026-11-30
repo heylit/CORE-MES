@@ -4,7 +4,7 @@ import { listeCevapSemasi, listeSorguAlanlari } from '../liste.ts';
 import { ondalikMetinSemasi } from '../ondalik.ts';
 import { beklenenSurum, surumSemasi } from '../surum.ts';
 import { tarihSemasi, zamanSemasi } from '../zaman.ts';
-import { rfqFormlariSemasi } from './siparisler-rfq-formu.ts';
+import { formCevabiSemasi, rfqFormlariSemasi } from './siparisler-rfq-formu.ts';
 import { SATIR_EN_COK, miktarSemasi, paraBirimiSemasi } from './siparisler.ts';
 
 // ---- Satış RFQ (3829): müşterinin teklif isteği; ön teknik değerlendirme ve GO/NO-GO'dan sonra teklife döner ----
@@ -89,6 +89,12 @@ export const rfqDegerlendirmeGovdesi = z.object({
   ...beklenenSurum,
 });
 export const rfqSurumGovdesi = z.object({ ...beklenenSurum });
+// 4001-2 a: ön teknik değerlendirme ve ön teknik formu tek kartta, tek kayıtla yazılır (ikisi aynı işlemde; biri kalıp öteki düşmez).
+export const rfqOnTeknikYazGovdesi = z.object({
+  degerlendirme: rfqDegerlendirmeGovdesi.omit({ surum: true }),
+  cevaplar: z.record(z.string().max(40), formCevabiSemasi),
+  ...beklenenSurum,
+});
 export const rfqBekletGovdesi = z.object({
   not: z.string().trim().min(1, 'Neyin beklendiğini yazın.').max(500, 'En çok 500 karakter.'),
   ...beklenenSurum,
@@ -242,6 +248,8 @@ export type Rfq = z.output<typeof rfqSemasi>;
 export type RfqAyrintisi = z.output<typeof rfqAyrintiSemasi>;
 export type RfqDegerlendirmeGovdesi = z.input<typeof rfqDegerlendirmeGovdesi>;
 export type RfqDegerlendirmeVerisi = z.output<typeof rfqDegerlendirmeGovdesi>;
+export type RfqOnTeknikYazGovdesi = z.input<typeof rfqOnTeknikYazGovdesi>;
+export type RfqOnTeknikYazVerisi = z.output<typeof rfqOnTeknikYazGovdesi>;
 export type RfqDegerlendirmesi = z.output<typeof rfqDegerlendirmeSemasi>;
 export type RfqKararVerisi = z.output<typeof rfqKararGovdesi>;
 export type RfqKarari = z.output<typeof rfqKararSemasi>;

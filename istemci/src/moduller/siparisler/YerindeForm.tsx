@@ -1,0 +1,50 @@
+import { useRef, useState, type ReactNode } from 'react';
+import { Dugme, OnayPenceresi } from '../../ortak/arayuz/index.ts';
+import { useHataOdagi, type FormDurumu } from '../../ortak/veri/form.ts';
+
+interface Ozellikler<D extends object> {
+  // Formun ekran okuyucu adı (kartın başlığıyla aynı).
+  baslik: string;
+  form: FormDurumu<D>;
+  vazgec: () => void;
+  kaydetMetni?: string;
+  // Kaydetin yanındaki ek düğmeler (ör. GO/NO-GO'da "Kararı ver"); ek birincil düğme taşıyorsa kaydet ikincil çizilir.
+  ek?: ReactNode;
+  kaydetIkincil?: boolean;
+  children: ReactNode;
+}
+
+const ayni = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+
+// 4001-1 a: RFQ kartları pencere açmadan yerinde düzenlenir. Kart forma döner; Kaydet ve Vazgeç kartın altındadır ve uzun formda ekranın altına yapışır. Kaydedilmemiş
+// değişiklikle vazgeçmek önce sorar; gönderim sürerken vazgeçilmez. Sunucu hatası formun üstünde, alan hataları alanda görünür.
+export function YerindeForm<D extends object>({ baslik, form, vazgec, kaydetMetni = 'Kaydet', ek, kaydetIkincil = false, children }: Ozellikler<D>) {
+  const kok = useRef<HTMLFormElement>(null);
+  const [acilis] = useState(() => form.degerler);
+  const [soruyor, soruyorYaz] = useState(false);
+  useHataOdagi(form.hataNo, kok);
+  const vazgecIste = () => {
+    if (form.gonderiliyor) return;
+    if (ayni(acilis, form.degerler)) vazgec();
+    else soruyorYaz(true);
+  };
+  return (
+    <>
+    <form ref={kok} className="tc-sp-yerinde" aria-label={baslik} noValidate onSubmit={form.gonder}>
+      {form.genelHata !== null && <p className="tc-sp-yerinde-hata" role="alert">{form.genelHata}</p>}
+      {children}
+      <div className="tc-sp-yerinde-alt">
+        <Dugme onClick={vazgecIste} disabled={form.gonderiliyor}>Vazgeç</Dugme>
+        <Dugme {...(kaydetIkincil ? {} : { tur: 'birincil' as const })} type="submit" simge="check" yukleniyor={form.gonderiliyor}>{kaydetMetni}</Dugme>
+        {ek}
+      </div>
+    </form>
+    <OnayPenceresi
+        acik={soruyor} baslik="Kaydedilmemiş değişiklikler" onayMetni="Kaydetmeden çık" tehlikeli
+        onayla={() => { soruyorYaz(false); vazgec(); }} vazgec={() => { soruyorYaz(false); }}
+      >
+        <p>Yaptığınız değişiklikler kaydedilmedi. Çıkarsanız silinir.</p>
+    </OnayPenceresi>
+    </>
+  );
+}

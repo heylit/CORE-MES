@@ -1,4 +1,4 @@
-import type { BaslikDurumu, DegerlendirmeBasligi, NoGoNedeni, RfqDurumu } from '#paylasilan/sozlesme/siparisler-rfq.ts';
+import type { BaslikDurumu, DegerlendirmeBasligi, NoGoNedeni, RfqAyrintisi, RfqDurumu } from '#paylasilan/sozlesme/siparisler-rfq.ts';
 import type { FormSablonIcerigi, FormSorusu, RfqFormTuru, SoruTipi } from '#paylasilan/sozlesme/siparisler-rfq-formu.ts';
 import type { RozetTonu, Sekme } from '../../ortak/arayuz/index.ts';
 
@@ -152,4 +152,46 @@ export function eskiSecenekCevabi(q: FormSorusu, deger: string | null): string {
   if (deger === null) return '';
   if (q.tip !== 'secim' || q.secenekler.includes(deger)) return deger;
   return q.secenekler.find((s) => s.endsWith(`(${deger})`)) ?? deger;
+}
+
+const AGIRLIK_SIRASI: Record<string, number> = { uygun: 1, risk: 2, engel: 3 };
+
+// 4001-2 a: başlığın sonucu altındaki soruların en kötüsünden önerilir (Engel > Risk > Uygun; "Yok" ve boş sayılmaz). Kişi değiştirebilir.
+export function baslikDurumOnerisi(degerler: readonly string[]): BaslikDurumu | null {
+  let en: BaslikDurumu | null = null;
+  for (const d of degerler) {
+    if (!(d in AGIRLIK_SIRASI)) continue;
+    if (en === null || (AGIRLIK_SIRASI[d] ?? 0) > (AGIRLIK_SIRASI[en] ?? 0)) en = d as BaslikDurumu;
+  }
+  return en;
+}
+
+const DURUM_PUANI: Record<string, string> = { uygun: '5', risk: '3', engel: '1' };
+const ONERI_PUANI: Record<string, string> = { go: '5', sartli: '3', 'no-go': '1' };
+
+// Yılda kaç kez sipariş gelir: yıllık adet / parti (parti yoksa RFQ miktarı); kalemlerin en büyüğü. Yıllık adet yoksa bilinmez.
+export function yillikTekrar(kalemler: RfqAyrintisi['kalemler']): number | null {
+  const oranlar = kalemler.flatMap((k) => {
+    const yillik = k.yillikAdet === null ? NaN : Number(k.yillikAdet);
+    const parti = Number(k.partiMiktari ?? k.miktar);
+    return Number.isFinite(yillik) && yillik > 0 && parti > 0 ? [yillik / parti] : [];
+  });
+  return oranlar.length === 0 ? null : Math.max(...oranlar);
+}
+
+const tekrarPuani = (t: number): string => (t >= 12 ? '5' : t >= 6 ? '4' : t >= 3 ? '3' : t > 1 ? '2' : '1');
+
+// 4001-4 a: GO/NO-GO'da başka yerde cevaplanmış kriterler önerilen puanla açılır: teknik yeterlilik ön teknik önerisinden,
+// kapasite ön teknik formunun kapasite sorusundan (yoksa tezgah başlığından), yıllık hacim kalemlerin yıllık tekrarından.
+// Yalnız şablonda o anahtarla puan sorusu varsa önerilir; öneri bağlamaz, kişi değiştirir.
+export function goNoGoOnerileri(rfq: RfqAyrintisi, icerik: FormSablonIcerigi): Record<string, string> {
+  const puanSorusu = new Set(icerik.bolumler.flatMap((b) => b.sorular).filter((q) => q.tip === 'puan').map((q) => q.anahtar));
+  const o: Record<string, string> = {};
+  const oneri = rfq.degerlendirme?.oneri ?? null;
+  if (puanSorusu.has('teknik-yeterlilik') && oneri !== null) o['teknik-yeterlilik'] = ONERI_PUANI[oneri] ?? '';
+  const kapasite = rfq.formlar.onTeknik?.cevaplar['kapasite']?.deger ?? rfq.degerlendirme?.basliklar.tezgah.durum ?? null;
+  if (puanSorusu.has('kapasite') && kapasite !== null && DURUM_PUANI[kapasite] !== undefined) o['kapasite'] = DURUM_PUANI[kapasite];
+  const tekrar = yillikTekrar(rfq.kalemler);
+  if (puanSorusu.has('hacim') && tekrar !== null) o['hacim'] = tekrarPuani(tekrar);
+  return Object.fromEntries(Object.entries(o).filter(([, p]) => p !== ''));
 }
