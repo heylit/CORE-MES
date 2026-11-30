@@ -44,6 +44,7 @@ async function kur(page: Page): Promise<void> {
   }] } }));
   await page.route('**/api/uretim-emirleri/9902', (r) => r.fulfill({ json: { adimlar: TALIMATLAR } }));
   await page.route('**/api/arkon/is-emirleri/*/sahne', (r) => r.fulfill({ json: { sahne: null } }));
+  await page.route('**/api/uretim-emirleri/9902/is-emirleri/*/sartnameler', (r) => r.fulfill({ json: { isEmriId: 0, sartnameler: [] } }));
 }
 
 // 3883 A3: geniş düzende bilgi paneli. Satırda yalnız bu adım ortada; komşular fareyle üstüne gelince açılır; ok satırı kaydırır.

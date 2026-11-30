@@ -563,6 +563,10 @@ export const takimHazirlikCozucusu = (c: HazirlikCozucusu | null): void => { haz
 // ipucudur (kim, ne zaman); talimatsız iş emri haritada yoktur. Yetki denetlemez.
 export { talimatOkumalari, talimatOkumaOkuyucusuKaydet, talimatOkumaYazicisiKaydet } from './talimat-okuma.ts';
 export type { TalimatKunyesi, TalimatOkumaIstegi, TalimatOkumasi, TalimatOkumaOkuyucusu, TalimatOkumaYazicisi } from './talimat-okuma.ts';
+// 3983: emre sabitlenen şartnameyi terminal gösterir; okuyucu Reçete ve Rota'dan kablolama.ts'te bağlanır.
+export { sartnameOkuyucusuKaydet } from './sartname-okuma.ts';
+export type { SartnameOkuyucusu } from './sartname-okuma.ts';
+export type { SabitSartname } from './kurallar.ts';
 // 3199 (D): plan işin içine özel takım değişimi koyduysa; çözücüsü plan.
 export const takimHazirlaCozucusu = (c: HazirlikCozucusu | null): void => { hazirlikCozucusuKaydet('takim-hazirla', c); };
 export type { HazirlikCozucusu };
