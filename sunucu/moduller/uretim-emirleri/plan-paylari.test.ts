@@ -177,4 +177,39 @@ describe('uretim-emirleri plan payları terminalde (gerçek PostgreSQL)', () => 
     const satirlar = await o().sahip.sorgu<{ makineId: number | null }>('SELECT makine_id AS "makineId" FROM uretim_sayimi WHERE is_emri_id = $1', [ie]);
     assert.ok(satirlar.length >= 3 && satirlar.every((x) => x.makineId === makineId));
   });
+
+  test('4027 a: payı başka iş merkezindeki makinede olan operatörün kapsamı payın makinesinin istasyonudur (ekleme, sayım); adımı durduran komutlar sahada', async () => {
+    const { id, ie, makineId, istasyonId } = await calisanIs();
+    const baska = await makine();
+    paylar = [{ no: 1, adet: 5, makineId, kisiId: null }, { no: 2, adet: 5, makineId: baska.makineId, kisiId: null }];
+    const isMerkezi = async (ist: number) => (await o().sahip.tek<{ id: number }>('SELECT is_merkezi_id AS id FROM istasyon WHERE id = $1', [ist]))!.id;
+    const kapsam = async (im: number[]) => {
+      await o().sahip.sorgu('DELETE FROM kisi_is_merkezi WHERE kisi_id = $1', [veli.id]);
+      for (const m of im) await o().sahip.sorgu('INSERT INTO kisi_is_merkezi (kisi_id, is_merkezi_id) VALUES ($1, $2)', [veli.id, m]);
+    };
+    // Yetkin olunan istasyonun iş merkezi kısıta eklenir; kısıt yalnız kisi_is_merkezi ile ölçülsün diye adımın istasyonundaki yetkinlik kalkar.
+    await o().sahip.sorgu('DELETE FROM istasyonlar_yetkinlik WHERE kisi_id = $1 AND istasyon_id = $2', [veli.id, istasyonId]);
+    try {
+      await kapsam([await isMerkezi(baska.istasyonId)]);
+      await tx((db) => servis.makineEkle(db, veli.id, id, ie, baska.makineId));
+      await tx((db) => servis.emirSayim(db, veli.id, id, { tur: 'saglam', adet: 2 }, { isEmriId: ie }));
+      assert.deepEqual((await tx((db) => servis.adimPaylari(db, id, ie))).paylar.map((x) => [x.no, x.sayilan]), [[1, 0], [2, 2]]);
+      // Adımın bütün kullanım ve katılımlarını kapatan komutlar adımın sahasında kalır (Risk B1): yalnız payın merkezinde kapsamı olan reddedilir.
+      const saha = /iş merkezinde çalışma yetkiniz yok/;
+      await reddeder(tx((db) => servis.emirDuraklat(db, veli.id, id, ie)), saha);
+      await reddeder(tx((db) => servis.emirDurdur(db, veli.id, id, 1, ie)), saha);
+      await reddeder(tx((db) => servis.calismaDevral(db, veli.id, id, ie)), saha);
+      await reddeder(tx((db) => servis.emirBitir(db, veli.id, id, undefined, null, undefined, ie)), saha);
+      assert.equal((await acikKullanim(id)).length, 2, 'öteki payın kullanımı açık kalır');
+      // Payın makinesinin iş merkezi kapsamda değilse (yetkinlik de kısıtı genişletmesin), adımın kendi iş merkezi kapsamda olsa da sayım reddedilir.
+      await kapsam([await isMerkezi(istasyonId)]);
+      await o().sahip.sorgu('DELETE FROM istasyonlar_yetkinlik WHERE kisi_id = $1 AND istasyon_id = $2', [veli.id, baska.istasyonId]);
+      await reddeder(tx((db) => servis.emirSayim(db, veli.id, id, { tur: 'saglam', adet: 1 }, { isEmriId: ie })), /iş merkezinde çalışma yetkiniz yok/);
+      // Kişinin açık makinesi olmayan komut adımın sahasında kalır: ali (kısıtsız) payın makinesine dokunmadan sayar.
+      await tx((db) => servis.emirSayim(db, ali.id, id, { tur: 'saglam', adet: 1 }, { isEmriId: ie }));
+    } finally {
+      await kapsam([]);
+      await o().sahip.sorgu('INSERT INTO istasyonlar_yetkinlik (kisi_id, istasyon_id) VALUES ($1, $2)', [veli.id, istasyonId]);
+    }
+  });
 });

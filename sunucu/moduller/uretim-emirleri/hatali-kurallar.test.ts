@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import {
   ACIK_DEGIL, ADIM_ACIK_DEGIL, FASON_VARSAYILAN_GUN, HATALI_ADET, HATALI_AYRILAMAZ, HATALI_KALITE_BASLAMIS, HATALI_KARAR_VERILMIS, HATALI_ROTASIZ,
-  REWORK_BASLAMIS, REWORK_KARARSIZ, araOpNolari, hataliDurduMu, hataliIhlali, hataliMakinesi, hataliKarariIhlali, hataliYolu, kaliteIstasyonuSec, kaliteTipiSec, reworkAdimiIhlali,
+  REWORK_BASLAMIS, REWORK_KARARSIZ, araOpNolari, hataliDurduMu, hataliIhlali, hataliMakinesi, payIstasyonu, hataliKarariIhlali, hataliYolu, kaliteIstasyonuSec, kaliteTipiSec, reworkAdimiIhlali,
   reworkTermini,
 } from './kurallar.ts';
 import type { BolmeDurumu } from './kurallar.ts';
@@ -106,5 +106,16 @@ describe('hatalı parça kuralları (1034, 1036 a, 4 a)', () => {
     assert.equal(hataliMakinesi({ ...g, payNo: null, atanan: null, acik: [{ makineId: 22, kisiId: 8 }], paylar: [] }), 22, 'paysız adımda tek açık makine');
     assert.equal(hataliMakinesi({ ...g, payNo: 9 }), 30, 'adımda olmayan pay: adımın ataması');
     assert.equal(hataliMakinesi({ ...g, payNo: 1, paylar: [] }), 30, 'bölünmemiş adımda pay numarası: adımın ataması');
+  });
+
+  test('4027 payIstasyonu: komutun makineleri payın makinesiyse ve tek istasyondaysa o istasyon; pay dışı, karışık ya da paysızda null', () => {
+    const paylar = [{ no: 1, adet: 5, makineId: 11, kisiId: null }, { no: 2, adet: 5, makineId: 12, kisiId: null }, { no: 3, adet: 5, makineId: null, kisiId: 7 }];
+    const ist = new Map<number, number | null>([[11, 100], [12, 200], [13, 200], [14, null]]);
+    assert.equal(payIstasyonu(paylar, [12], ist), 200);
+    assert.equal(payIstasyonu(paylar, [11, 12], ist), null, 'iki istasyon');
+    assert.equal(payIstasyonu(paylar, [12, 13], ist), null, 'pay dışı makine karışınca');
+    assert.equal(payIstasyonu(paylar, [], ist), null);
+    assert.equal(payIstasyonu([], [12], ist), null, 'bölünmemiş adım');
+    assert.equal(payIstasyonu([{ no: 1, adet: 5, makineId: 14, kisiId: null }], [14], ist), null, 'istasyonsuz makine');
   });
 });

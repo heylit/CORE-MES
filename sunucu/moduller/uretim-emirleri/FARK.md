@@ -295,3 +295,9 @@ Taban main 6d14403. Başvuru: DEVAM-paketi-rota-plan/ilk-sistem-kodu (adımlı �
 - Kapsam (`servis.hataliYeri`): sayımınkiyle aynı, adımın saha istasyonunun iş merkezi (`yetkiIstasyonu`, 3784). Eskiden adımın kayıtlı istasyonuydu. Payın makinesi başka iş merkezindeyse kapsam yine adımın sahasıdır, çünkü sayım da öyledir; "sayım kabul edilen yerde hatalı da kabul" eşliği korunur.
 - Sözleşme: `hataliGovdesi.payNo` (isteğe bağlı), `hataliKaydiSemasi.makine` (`{ id, kod, ad }` ya da null; Kalite Merkezi'nin bekleyen listesi aynı şemayı döner). Terminal bölünmüş payda `tmi.parca.no`'yu gönderir.
 - İşlem ve rol değişmedi.
+
+## Payın kapsamı payın makinesinin istasyonunda (4027, karar a; 2026-11-30)
+- 3784'ün "başka istasyonun makinesine verilen adımda kapsam o makinenin istasyonunda" ilkesi bölünmüş adımın payına uygulanır (`servis.komutYetkiIstasyonu`, kural `kurallar.payIstasyonu`). Komutun makineleri (başlat ve devamda seçilen, makine eklemede eklenen; verilmezse kişinin adımdaki açık makineleri) bir payın makinesiyse ve hepsi tek istasyondaysa kapsam, yetkinlik ve makine seçimi o istasyondadır; değilse adımın sahası (`yetkiIstasyonu`) kalır.
+- Kapsayan komutlar yalnız kişinin kendi payına dokunanlardır: sayım, devam, katıl, katılım duraklat ve ayrıl, makine ekle (`komutBaglami` `payKapsami`), emirBaslat ve hatalı giriş (`payNo` verilirse payın makinesi). Adımın bütün kullanım ve katılımlarını kapatan komutlar (duraklat, durdur, çalışma devral, bitir) adımın sahasında kalır (Risk B1): yalnız bir payın merkezinde kapsamı olan, öteki payların işini durduramaz. Ayar (`emirAyar`) ve makine devralma da sahada kalır.
+- Makine eklemede SmartES denetimi artık eklenen makinededir (başlatmadaki seçilen makine gibi); eskiden adımın makinelerindeydi.
+- Kayıtlar (olay, sayım, kullanım) adımın kayıtlı istasyonunda kalır. Şema, işlem ve rol değişmedi.
