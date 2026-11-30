@@ -1,8 +1,8 @@
 import { expect, test } from './ortak.ts';
 import type { Page } from '@playwright/test';
 
-// 3742 A: sayacın iki yanında ikişer tüp (solda Elde ve Gelen, sağda Üretilen ve Teslim), altlarında Teslim al ve Teslim et.
-// Tüpler ve düğmeler kadranın üstüne binmez, sayfa yatay taşmaz; telefonda ileti İyi +1 ve Hatalı düğmelerini örtmez.
+// 3742 A, 3986 a: sayacın iki yanında ikişer yatay tüp (solda Elde ve Gelecek, sağda Üretilen ve Teslim edilecek); Gelecek ve Teslim
+// edilecek tüpün kendisi düğmedir (Teslim al, Teslim et). Adlar her düzende görünür, kesilmez. Tüpler kadranın üstüne binmez, sayfa yatay taşmaz; telefonda ileti İyi +1 ve Hatalı düğmelerini örtmez.
 // Paket, adım durumu ve sepet sayıları tarayıcıda uydurulur (ORN- sentetik); yazma gitmez.
 const paket = (isEmriId: number, op: string) => ({
   id: `ekran-tup-${String(isEmriId)}`, no: 'UE-ORN-TUP', opType: 'cnc', st: {}, partNo: 'ORN-PRC-1', part: 'ORN gövde', rev: 'A', op,
@@ -41,24 +41,26 @@ const kesisir = (a: Kutu, b: Kutu) => a.x < b.x + b.width - 1 && b.x < a.x + a.w
 
 async function olc(page: Page): Promise<void> {
   const terminal = page.getByRole('region', { name: 'Üretim Terminali' });
-  const al = terminal.getByRole('button', { name: /^Teslim al: gelen 6 adet$/ });
-  const et = terminal.getByRole('button', { name: /^Teslim et: 4 adet$/ });
+  const al = terminal.getByRole('button', { name: /^Teslim al: gelecek 6 adet$/ });
+  const et = terminal.getByRole('button', { name: /^Teslim et: teslim edilecek 4 adet$/ });
   await expect(al).toBeVisible({ timeout: 15_000 });
   await expect(et).toBeVisible();
-  await expect(terminal.getByRole('meter', { name: 'Gelen 6 adet' })).toBeVisible();
-  await expect(terminal.getByRole('meter', { name: 'Teslim 4 adet' })).toBeVisible();
+  await expect(al).toContainText('Gelecek');
+  await expect(al).toContainText('6');
+  await expect(et).toContainText('4');
   const kadran = await terminal.locator('.tc-ay1-kadran').first().boundingBox();
   expect(kadran).not.toBeNull();
-  const parcalar = await terminal.locator('.tc-ay1-kanat-cift > .tc-ay1-gosterge:not([data-bos]), .tc-ay1-kanat-cift > .tc-ay1-tup-dugme').evaluateAll(
+  const parcalar = await terminal.locator('.tc-ay1-kanat-cift > .tc-ay1-gosterge:not([data-bos])').evaluateAll(
     (l) => l.map((e) => { const r = e.getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height }; }),
   );
-  expect(parcalar.length).toBeGreaterThanOrEqual(5);
+  expect(parcalar.length).toBeGreaterThanOrEqual(3);
   for (const p of parcalar) expect(kadran !== null && kesisir(p, kadran), 'tüp ya da düğme kadranın üstüne biniyor').toBe(false);
   for (const d of [al, et]) expect((await d.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44);
-  // Tüp adları birbirine bitişmez, kesilmez.
+  // Tüp adları her düzende görünür (3986 a), birbirine bitişmez, kesilmez.
   const adlar = await terminal.locator('.tc-ay1-kanat-cift .tc-ay1-gosterge-ad:visible').evaluateAll(
     (l) => l.map((e) => { const r = e.getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height, tasma: e.scrollWidth - e.clientWidth }; }),
   );
+  expect(adlar.length, 'tüp adları görünür').toBeGreaterThanOrEqual(3);
   for (const [i, a] of adlar.entries()) {
     expect(a.tasma, 'tüp adı kesiliyor').toBeLessThanOrEqual(0);
     for (const b of adlar.slice(i + 1)) expect(kesisir(a, b), 'tüp adları bitişiyor').toBe(false);
@@ -70,10 +72,12 @@ test.describe('sayaç tüpleri ve teslim düğmeleri', () => {
   test.use({ hesap: 'ornek.operator1' });
 
   for (const malzemeli of [true, false]) {
-    test(`ikişer tüp, Teslim al ve Teslim et kadrana binmez (${malzemeli ? 'malzemeli' : 'malzemesiz'})`, async ({ page, ag, ac }) => {
+    test(`ikişer tüp, Teslim al ve Teslim et kadrana binmez (${malzemeli ? 'malzemeli' : 'malzemesiz'})`, async ({ page, ag, ac }, bilgi) => {
       await kur(page, malzemeli);
       await ac('/uretim-terminali');
       await olc(page);
+      const klasor = process.env['TMIV2_EKRAN_GORUNTU']?.trim();
+      if (klasor && malzemeli) await page.getByRole('region', { name: 'Üretim Terminali' }).locator('.tc-ay1-sayac').first().screenshot({ path: `${klasor}/tupler-${bilgi.project.name}.png` });
       if (malzemeli) await expect(page.getByRole('region', { name: 'Üretim Terminali' }).getByRole('meter', { name: /^Elde %/ })).toBeVisible();
       // Hatalı etiketi kadranın altındadır; telefonda tüplerin üstüne binmez.
       const terminal = page.getByRole('region', { name: 'Üretim Terminali' });
@@ -86,7 +90,7 @@ test.describe('sayaç tüpleri ve teslim düğmeleri', () => {
     });
   }
 
-  // Düzeltme tuşlu sayaçta (yönetici) 1600x1000'de yanlar küçük düzendedir: tüp adları ipucundadır, birbirine binmez.
+  // Düzeltme tuşlu sayaçta (yönetici) 1600x1000'de sayaç sütunu dardır: kadran üstte, haplar altta; adlar görünür, birbirine binmez.
   test.describe('düzeltme tuşlarıyla', () => {
     test.use({ hesap: 'ornek.yonetici' });
     test('1600x1000: tüp adları ve altyazıları birbirine binmez', async ({ page, ac }, bilgi) => {
