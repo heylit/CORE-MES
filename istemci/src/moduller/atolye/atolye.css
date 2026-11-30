@@ -514,7 +514,8 @@
 @media (max-width: 1023px) {
   .tc-atolye-depo { grid-template-columns: minmax(0, 1fr); }
   .tc-atolye-depo-raflar { display: flex; max-height: none; overflow-x: auto; padding-bottom: var(--b-1); }
-  .tc-dugme.tc-atolye-depo-raf { flex: none; min-width: var(--cekmece-genis); }
+  /* Raf düğmesi şeridin genişliğini aşmaz; yanındaki raf kenardan görünür, şeridin kaydığı anlaşılır. */
+  .tc-dugme.tc-atolye-depo-raf { flex: none; min-width: min(var(--cekmece-genis), 85%); }
   .tc-atolye-depo-govde { grid-template-columns: minmax(0, 1fr); }
   .tc-atolye-parca-bloklar { grid-template-columns: minmax(0, 1fr); }
 }

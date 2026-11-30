@@ -32,3 +32,14 @@ for (const [yol, hazir] of SAYFALAR) {
     expect(ag.hatalar).toEqual([]);
   });
 }
+
+// 4035: telefonda raf şeridindeki raf düğmesi şeritten geniş değildir; kenarlığı görünür, yanındaki raf kenardan görünür.
+test('/atolye/depo raf düğmesi telefonda raf şeridine sığar', async ({ page, ag, ac }) => {
+  test.skip(page.viewportSize()!.width > 1023, 'şerit yalnız 1023 px altında yatay');
+  await ac('/atolye/depo');
+  const serit = page.locator('main.tc-kabuk-icerik .tc-atolye-depo-raflar');
+  await expect(serit.locator('.tc-atolye-depo-raf').first()).toBeVisible();
+  const [s, d] = await Promise.all([serit.boundingBox(), serit.locator('.tc-atolye-depo-raf').first().boundingBox()]);
+  expect(d!.width, 'raf düğmesi şeritten geniş').toBeLessThan(s!.width);
+  expect(ag.hatalar).toEqual([]);
+});
