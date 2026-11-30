@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { PDFDocument, StandardFonts } from 'pdf-lib';
+import { PDFArray, PDFDocument, PDFRawStream, StandardFonts, decodePDFRawStream } from 'pdf-lib';
 import { belgePdf, pdfDosyaAdi, satirlaraBol, type BelgeModeli } from './index.ts';
 
 // Testte yerleşik Helvetica ölçülür (test dosya okumaz); Türkçe harfli gömülü TTF basımı DEVIR'de pdftoppm ile doğrulandı.
@@ -51,6 +51,23 @@ describe('ortak PDF parçası (3902-3)', () => {
     expect([Math.round(g), Math.round(y)]).toEqual([595, 842]);
     const metin = new TextDecoder('latin1').decode(veri);
     expect(metin).not.toMatch(/https?:\/\//);
+  });
+
+  // Arayüz 3902-3 bulgu 2: imza kutuları son satırla aynı sayfada kalır; son sayfada yalnız imza ve sayfa numarası olmaz.
+  it('imza kutuları sayfaya tek başına düşmez', async () => {
+    const sonSayfaYazisi = async (n: number): Promise<number> => {
+      const pdf = await PDFDocument.load(await belgePdf({
+        baslik: 'Deneme', imzalar: ['A', 'B'],
+        bolumler: [{ tur: 'liste', satirlar: Array.from({ length: n }, (_, i) => ({ etiket: `Deneme soru ${String(i)}`, deger: 'Uygun', not: 'Deneme not' })) }],
+      }, 'yerlesik'));
+      const sayfa = pdf.getPage(pdf.getPageCount() - 1);
+      const akis = sayfa.node.Contents();
+      const akislar = akis instanceof PDFArray ? akis.asArray().map((r) => pdf.context.lookup(r)) : [akis];
+      const metin = akislar.map((a) => (a instanceof PDFRawStream ? new TextDecoder('latin1').decode(decodePDFRawStream(a).decode()) : '')).join('');
+      return (metin.match(/Tj/g) ?? []).length;
+    };
+    // İmza adları (2) ve sayfa numarası (1) dışında en az bir satırın etiketi ve değeri son sayfadadır.
+    for (let n = 20; n <= 40; n += 1) expect(await sonSayfaYazisi(n), `${String(n)} satır`).toBeGreaterThan(3);
   });
 
   it('dosya adı Windows için temizlenir', () => {

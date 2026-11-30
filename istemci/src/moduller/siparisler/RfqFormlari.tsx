@@ -84,7 +84,10 @@ function FormYazPenceresi({ rfq, tur, icerik, kapat }: { rfq: RfqAyrintisi; tur:
       // PDF form kaydından sonra yazılır; yüklenemese de form kayıtlıdır.
       rfqFormPdfKaydet(cevap, tur, ortakDosyalarVar).then(
         (s) => {
-          if (s === 'kaydedildi') bildir('tamam', `${RFQ_FORMU[tur].baslik} kaydedildi; PDF RFQ klasörüne eklendi.`);
+          if (s === 'kaydedildi') {
+            void istemci.invalidateQueries({ queryKey: anahtarlar.rfqBelgeleri(rfq.id) });
+            bildir('tamam', `${RFQ_FORMU[tur].baslik} kaydedildi; PDF RFQ klasörüne eklendi.`);
+          }
           else bildir('bilgi', `${RFQ_FORMU[tur].baslik} kaydedildi. PDF ${s === 'yetki-yok' ? 'klasöre yazma hakkınız olmadığı için' : 'RFQ klasörü bulunamadığı için'} eklenmedi; karttan indirebilirsiniz.`);
         },
         (h: unknown) => { bildir('hata', `${RFQ_FORMU[tur].baslik} kaydedildi ama PDF eklenemedi: ${hataIletisi(h, 'bilinmeyen hata')}`); },

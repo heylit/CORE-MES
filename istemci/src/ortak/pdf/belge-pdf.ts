@@ -28,7 +28,8 @@ const BOYUT = { baslik: 16, altBaslik: 10, bolum: 12, metin: 9.5, kucuk: 8 } as 
 const SATIR = 1.3;
 const HUCRE = 4;
 const MUREKKEP = rgb(0.1, 0.1, 0.12);
-const SOLUK = rgb(0.4, 0.42, 0.46);
+// Baskıda okunsun diye ikincil metin de koyu gridir.
+const SOLUK = rgb(0.3, 0.32, 0.35);
 const CIZGI = rgb(0.78, 0.8, 0.83);
 const ZEMIN = rgb(0.94, 0.95, 0.96);
 
@@ -91,9 +92,11 @@ class Kagit {
   yaz(metin: string, x: number, boyut: number, yazi: PDFFont = this.normal, renk = MUREKKEP): void {
     this.sayfa.drawText(metin, { x, y: this.y - boyut, size: boyut, font: yazi, color: renk });
   }
-  paragraf(metin: string, boyut: number, yazi: PDFFont = this.normal, renk = MUREKKEP, x = KENAR, genislik = GENISLIK): void {
-    for (const s of satirlaraBol(metin, yazi, boyut, genislik)) {
-      this.yer(boyut * SATIR);
+  // ek: son satırla aynı sayfada kalması gereken yükseklik (imza kutuları).
+  paragraf(metin: string, boyut: number, yazi: PDFFont = this.normal, renk = MUREKKEP, x = KENAR, genislik = GENISLIK, ek = 0): void {
+    const satirlar = satirlaraBol(metin, yazi, boyut, genislik);
+    for (const [i, s] of satirlar.entries()) {
+      this.yer(boyut * SATIR + (i === satirlar.length - 1 ? ek : 0));
       this.yaz(s, x, boyut, yazi, renk);
       this.y -= boyut * SATIR;
     }
@@ -116,14 +119,14 @@ function bilgiIzgarasi(k: Kagit, bilgiler: readonly BelgeBilgisi[]): void {
   }
 }
 
-function tablo(k: Kagit, b: Extract<BelgeBolumu, { tur: 'tablo' }>): void {
+function tablo(k: Kagit, b: Extract<BelgeBolumu, { tur: 'tablo' }>, ek = 0): void {
   const toplamOran = b.sutunlar.reduce((t, s) => t + (s.oran ?? 1), 0);
   const genislikler = b.sutunlar.map((s) => (GENISLIK * (s.oran ?? 1)) / toplamOran);
   const xler = genislikler.map((_, i) => KENAR + genislikler.slice(0, i).reduce((t, g) => t + g, 0));
-  const satirCiz = (hucreler: readonly string[], yazi: PDFFont, zemin: boolean): void => {
+  const satirCiz = (hucreler: readonly string[], yazi: PDFFont, zemin: boolean, sonaEk = 0): void => {
     const satirlar = hucreler.map((h, i) => satirlaraBol(h, yazi, BOYUT.metin, (genislikler[i] ?? 0) - HUCRE * 2));
     const yukseklik = Math.max(1, ...satirlar.map((s) => s.length)) * BOYUT.metin * SATIR + HUCRE * 2;
-    if (k.yer(yukseklik) && !zemin) satirCiz(b.sutunlar.map((s) => s.baslik), k.kalin, true);
+    if (k.yer(yukseklik + sonaEk) && !zemin) satirCiz(b.sutunlar.map((s) => s.baslik), k.kalin, true);
     if (zemin) k.sayfa.drawRectangle({ x: KENAR, y: k.y - yukseklik, width: GENISLIK, height: yukseklik, color: ZEMIN });
     satirlar.forEach((s, i) => s.forEach((metin, n) => {
       const sag = b.sutunlar[i]?.hiza === 'sag';
@@ -134,25 +137,26 @@ function tablo(k: Kagit, b: Extract<BelgeBolumu, { tur: 'tablo' }>): void {
     k.sayfa.drawLine({ start: { x: KENAR, y: k.y }, end: { x: KENAR + GENISLIK, y: k.y }, thickness: 0.5, color: CIZGI });
   };
   satirCiz(b.sutunlar.map((s) => s.baslik), k.kalin, true);
-  for (const s of b.satirlar) satirCiz(s, k.normal, false);
-  for (const t of b.toplamlar ?? []) {
-    k.yer(BOYUT.metin * SATIR + HUCRE);
+  const toplamlar = b.toplamlar ?? [];
+  b.satirlar.forEach((s, i) => satirCiz(s, k.normal, false, i === b.satirlar.length - 1 && toplamlar.length === 0 ? ek : 0));
+  toplamlar.forEach((t, i) => {
+    k.yer(BOYUT.metin * SATIR + HUCRE + (i === toplamlar.length - 1 ? ek : 0));
     const deger = temizle(t.deger, k.kalin);
     k.sayfa.drawText(deger, { x: KENAR + GENISLIK - HUCRE - k.kalin.widthOfTextAtSize(deger, BOYUT.metin), y: k.y - HUCRE - BOYUT.metin, size: BOYUT.metin, font: k.kalin, color: MUREKKEP });
     const etiket = temizle(t.etiket, k.normal);
     k.sayfa.drawText(etiket, { x: KENAR + GENISLIK * 0.6, y: k.y - HUCRE - BOYUT.metin, size: BOYUT.metin, font: k.normal, color: SOLUK });
     k.y -= BOYUT.metin * SATIR + HUCRE;
-  }
+  });
 }
 
-function liste(k: Kagit, b: Extract<BelgeBolumu, { tur: 'liste' }>): void {
+function liste(k: Kagit, b: Extract<BelgeBolumu, { tur: 'liste' }>, ek = 0): void {
   const etiketG = GENISLIK * 0.55;
-  for (const s of b.satirlar) {
+  for (const [i, s] of b.satirlar.entries()) {
     const etiket = satirlaraBol(s.etiket, k.normal, BOYUT.metin, etiketG - HUCRE * 2);
     const deger = satirlaraBol(s.deger, k.kalin, BOYUT.metin, GENISLIK - etiketG - HUCRE);
     const not = s.not == null || s.not === '' ? [] : satirlaraBol(s.not, k.normal, BOYUT.kucuk, GENISLIK - etiketG - HUCRE);
     const yukseklik = Math.max(etiket.length, deger.length + not.length) * BOYUT.metin * SATIR + HUCRE * 2;
-    k.yer(yukseklik);
+    k.yer(yukseklik + (i === b.satirlar.length - 1 ? ek : 0));
     etiket.forEach((m, n) => k.sayfa.drawText(m, { x: KENAR + HUCRE, y: k.y - HUCRE - BOYUT.metin - n * BOYUT.metin * SATIR, size: BOYUT.metin, font: k.normal, color: MUREKKEP }));
     deger.forEach((m, n) => k.sayfa.drawText(m, { x: KENAR + etiketG, y: k.y - HUCRE - BOYUT.metin - n * BOYUT.metin * SATIR, size: BOYUT.metin, font: k.kalin, color: MUREKKEP }));
     not.forEach((m, n) => k.sayfa.drawText(m, { x: KENAR + etiketG, y: k.y - HUCRE - BOYUT.metin - (deger.length + n) * BOYUT.metin * SATIR, size: BOYUT.kucuk, font: k.normal, color: SOLUK }));
@@ -161,9 +165,11 @@ function liste(k: Kagit, b: Extract<BelgeBolumu, { tur: 'liste' }>): void {
   }
 }
 
+const IMZA_YUKSEKLIGI = 60;
+const IMZA_BOSLUGU = 12;
 function imzalar(k: Kagit, adlar: readonly string[]): void {
-  const yukseklik = 60;
-  k.y -= 12;
+  const yukseklik = IMZA_YUKSEKLIGI;
+  k.y -= IMZA_BOSLUGU;
   k.yer(yukseklik);
   const g = (GENISLIK - (adlar.length - 1) * 16) / adlar.length;
   adlar.forEach((ad, i) => {
@@ -192,17 +198,20 @@ export async function belgePdf(model: BelgeModeli, yaziTipleri?: YaziTipleri | '
   k.sayfa.drawLine({ start: { x: KENAR, y: k.y }, end: { x: KENAR + GENISLIK, y: k.y }, thickness: 1, color: MUREKKEP });
   k.y -= 8;
   if (model.bilgiler && model.bilgiler.length > 0) { bilgiIzgarasi(k, model.bilgiler); k.y -= 6; }
-  for (const b of model.bolumler) {
+  // İmza kutuları son içerik satırıyla aynı sayfada kalır; sayfaya tek başına düşmez.
+  const imzaEki = model.imzalar && model.imzalar.length > 0 ? IMZA_YUKSEKLIGI + IMZA_BOSLUGU : 0;
+  for (const [i, b] of model.bolumler.entries()) {
+    const ek = i === model.bolumler.length - 1 ? imzaEki : 0;
     if (b.tur === 'baslik') {
       k.y -= 8;
       k.yer(BOYUT.bolum * SATIR * 3);
       k.paragraf(b.metin, BOYUT.bolum, kalin);
       k.y -= 2;
     } else if (b.tur === 'paragraf') {
-      k.paragraf(b.metin, BOYUT.metin);
+      k.paragraf(b.metin, BOYUT.metin, k.normal, MUREKKEP, KENAR, GENISLIK, ek + 4);
       k.y -= 4;
-    } else if (b.tur === 'liste') liste(k, b);
-    else tablo(k, b);
+    } else if (b.tur === 'liste') liste(k, b, ek);
+    else tablo(k, b, ek);
   }
   if (model.imzalar && model.imzalar.length > 0) imzalar(k, model.imzalar);
 

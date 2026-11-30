@@ -523,6 +523,9 @@ describe('3902 RFQ formları', () => {
     expect(yukleme?.govde).toMatchObject({ ad: 'RFQ-2026-001 RFQ gereksinimleri.pdf' });
     expect((yukleme?.govde as { ozet: string }).ozet).toMatch(/^[0-9a-f]{64}$/);
     expect(await screen.findByText(/PDF RFQ klasörüne eklendi/)).toBeTruthy();
+    // Arayüz 3902-3 bulgu 1: Belgeler kartı yüklemeden sonra yeniden okunur, yeni PDF sayfa yenilenmeden görünür.
+    const sira = istekler.indexOf(yukleme!);
+    await waitFor(() => expect(istekler.slice(sira).some((i) => i.yontem === 'GET' && i.yol === '/siparisler/rfq/41/belgeler')).toBe(true));
   });
 
   it('PDF belgesi kaydın kendi sorularıyla: bölüm başlıkları, cevap metinleri, notlar; RFQ formunda kalemler tablosu', () => {
