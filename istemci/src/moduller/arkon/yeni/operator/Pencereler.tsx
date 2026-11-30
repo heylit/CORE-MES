@@ -43,13 +43,19 @@ export function HurdaPenceresi({ nedenler, kapat, sec }: { nedenler: readonly Sc
 
 export interface HataliGirdisi { kod: string; adet: number; aciklama: string | null }
 
-// 1034: TMI işinde "Hatalı" parçayı kaliteye ayırır; iş emri paketinde (tmi-ie-<n>) adım paketin kendisidir, emir paketinde adımı TMI
-// seçer (çalışan adım). TMI'den gelmeyen işte istek yoktur (eski hurda sayımı kalır).
+// 1034: TMI işinde "Hatalı" parçayı kaliteye ayırır; iş emri paketinde adım paketin `tmi.isEmriId` alanıdır (bölünmüş adımın payı
+// tmi-ie-<n>-p<no> da dahil; 4018), alanı olmayan eski pakette kimlikten (tmi-ie-<n>) okunur. Emir paketinde adımı TMI seçer (çalışan
+// adım). TMI'den gelmeyen işte istek yoktur (eski hurda sayımı kalır).
+const paketAdimi = (pkg: TmiPaketi | null | undefined): number | null => {
+  const alan: unknown = pkg?.tmi && typeof pkg.tmi === 'object' ? (pkg.tmi as { isEmriId?: unknown }).isEmriId : undefined;
+  if (typeof alan === 'number' && Number.isSafeInteger(alan) && alan > 0) return alan;
+  const m = typeof pkg?.id === 'string' ? /^tmi-ie-([1-9]\d*)$/.exec(pkg.id) : null;
+  return m ? Number(m[1]) : null;
+};
 export function hataliIstegi(pkg: TmiPaketi | null | undefined, g: HataliGirdisi): { emirId: number; govde: HataliGovdesi } | null {
   const emirId = tmiEmirId(pkg);
   if (emirId === null || !Number.isSafeInteger(g.adet) || g.adet < 1) return null;
-  const m = typeof pkg?.id === 'string' ? /^tmi-ie-([1-9]\d*)$/.exec(pkg.id) : null;
-  const isEmriId = m ? Number(m[1]) : null;
+  const isEmriId = paketAdimi(pkg);
   const aciklama = g.aciklama?.trim() || null;
   return {
     emirId,

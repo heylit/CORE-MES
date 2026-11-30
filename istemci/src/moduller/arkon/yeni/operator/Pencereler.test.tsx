@@ -99,6 +99,14 @@ describe('Hatalı parça (1034)', () => {
     expect(hataliIstegi({ id: 'tmi-ie-70', tmi: { emirId: 7 } }, g)).toEqual({ emirId: 7, govde: { isEmriId: 70, hurdaNedeniKodu: 'TK', adet: 2, aciklama: null } });
     expect(hataliIstegi({ id: 'tmi-ue-7' }, g)).toEqual({ emirId: 7, govde: { hurdaNedeniKodu: 'TK', adet: 2, aciklama: null } });
     expect(hataliIstegi({ id: 'yerel-1' }, g)).toBeNull();
+    const pay = (id: string, isEmriId: unknown) => ({ id, tmi: { emirId: 7, isEmriId } });
+    // 4018: bölünmüş adımın payı (tmi-ie-<n>-p<no>) adımı paketin tmi.isEmriId alanından taşır; iki pay aynı adıma yazar.
+    expect(hataliIstegi(pay('tmi-ie-70-p1', 70), g)).toEqual({ emirId: 7, govde: { isEmriId: 70, hurdaNedeniKodu: 'TK', adet: 2, aciklama: null } });
+    expect(hataliIstegi(pay('tmi-ie-70-p2', 70), g)?.govde.isEmriId).toBe(70);
+    // Alan varsa bölünmemiş pakette gövde değişmez; alan geçersizse (eski paket) kimlikten okunur, payda adımsız gider.
+    expect(hataliIstegi(pay('tmi-ie-70', 70), g)).toEqual(hataliIstegi({ id: 'tmi-ie-70', tmi: { emirId: 7 } }, g));
+    expect(hataliIstegi(pay('tmi-ie-70', '70'), g)?.govde.isEmriId).toBe(70);
+    expect(hataliIstegi(pay('tmi-ie-70-p1', 0), g)?.govde).toEqual({ hurdaNedeniKodu: 'TK', adet: 2, aciklama: null });
     expect(hataliIstegi({ id: 'tmi-ue-7' }, { ...g, adet: 0 })).toBeNull();
   });
 
