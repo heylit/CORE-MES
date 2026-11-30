@@ -403,7 +403,7 @@ describe('Malzeme · Teslim üst çubuk düğmesi', () => {
       uretimEmriId: 70, emirNo: 'UE-70', opNo: 10, adimAd: 'Tornalama', calisiyor: false, kalanAdet: 10,
       malzemeler: [
         { malzemeId: 902, kod: 'HM-2', ad: 'Deneme cubuk', birim: 'kg', birAdet: '2.500', gereken: '25.000', istasyonda: '0.000', eksik: true, tasinan: false,
-          yerler: [{ konum: 'R-01', miktar: '40.000', konumId: 11, istasyonId: null, buEmrin: false }, { konum: 'T1', miktar: '5.000', konumId: 12, istasyonId: 1, buEmrin: false }], istek: { id: 3, no: 'IST-3', durum: 'acik' } },
+          yerler: [{ konum: 'R-01', miktar: '40.000', konumId: 11, istasyonId: null, tur: 'raf_gozu', buEmrin: false }, { konum: 'T1', miktar: '5.000', konumId: 12, istasyonId: 1, tur: 'istasyon', buEmrin: false }], istek: { id: 3, no: 'IST-3', durum: 'acik' } },
         { malzemeId: 904, kod: 'HM-4', ad: 'Deneme boru', birim: null, birAdet: '1.000', gereken: '10.000', istasyonda: '0.000', eksik: true, tasinan: false, yerler: [],
           istek: { id: 4, no: 'IST-4', durum: 'acik', yoldaTeslim: { id: 8, no: 'TS-000008' } } },
         { malzemeId: 903, kod: 'HM-3', ad: 'Deneme pul', birim: null, birAdet: '1.000', gereken: '10.000', istasyonda: '12.000', eksik: false, tasinan: false, yerler: [], istek: null },
@@ -436,8 +436,8 @@ describe('Malzeme · Teslim üst çubuk düğmesi', () => {
     const liste: IsMalzemeleriCevabi = { isler: [{
       uretimEmriId: 70, emirNo: 'UE-70', opNo: 20, adimAd: 'Frezeleme', calisiyor: false, kalanAdet: 10,
       malzemeler: [{ malzemeId: 902, kod: 'HM-2', ad: 'Deneme cubuk', birim: null, birAdet: '1.000', gereken: '10.000', istasyonda: '0.000', eksik: true, tasinan: false,
-        yerler: [{ konum: 'R-01', miktar: '40.000', konumId: 11, istasyonId: null, buEmrin: false }, { konum: 'T1', miktar: '5.000', konumId: 12, istasyonId: 1, buEmrin: true },
-          { konum: 'T1', miktar: '2.000', konumId: 12, istasyonId: 1, buEmrin: false }], istek: null }],
+        yerler: [{ konum: 'R-01', miktar: '40.000', konumId: 11, istasyonId: null, tur: 'raf_gozu', buEmrin: false }, { konum: 'T1', miktar: '5.000', konumId: 12, istasyonId: 1, tur: 'istasyon', buEmrin: true },
+          { konum: 'T1', miktar: '2.000', konumId: 12, istasyonId: 1, tur: 'istasyon', buEmrin: false }], istek: null }],
     }] };
     const istekler = ciz({ 'GET /stok/teslim-kutusu/is-malzemeleri': () => json(200, liste), 'POST /stok/teslim-kutusu/is-malzemeleri/iste': () => json(200, { ...liste, acilanKartlar: [{ id: 81, etiket: 'UE-70-P1' }] }) }, { ...KUTU_ISTASYONLU, gelenler: [] });
     window.dispatchEvent(new CustomEvent(MALZEME_TESLIM_AC, { detail: { istasyonId: 2, uretimEmriId: 70, malzemeId: 902 } }));
@@ -465,7 +465,7 @@ describe('Malzeme · Teslim üst çubuk düğmesi', () => {
     expect(within(satir).queryByText('Başka yerde yok')).toBeNull();
     expect(within(satir).queryByRole('button', { name: /Depodan iste/ })).toBeNull();
     cleanup();
-    ciz({ 'GET /stok/teslim-kutusu/is-malzemeleri': () => json(200, satiri([{ konum: 'T1', miktar: '5.000', konumId: 12, istasyonId: 1, buEmrin: true }])) }, { ...KUTU_ISTASYONLU, gelenler: [] });
+    ciz({ 'GET /stok/teslim-kutusu/is-malzemeleri': () => json(200, satiri([{ konum: 'T1', miktar: '5.000', konumId: 12, istasyonId: 1, tur: 'istasyon', buEmrin: true }])) }, { ...KUTU_ISTASYONLU, gelenler: [] });
     window.dispatchEvent(new CustomEvent(MALZEME_TESLIM_AC, { detail: { istasyonId: 2, uretimEmriId: 70, malzemeId: 902 } }));
     satir = within(await screen.findByRole('list', { name: 'Bu işin malzemeleri' })).getAllByRole('listitem')[0]!;
     expect(within(satir).getByRole('button', { name: /T1 istasyonundan al · bu emrin/ })).toBeTruthy();
@@ -473,7 +473,7 @@ describe('Malzeme · Teslim üst çubuk düğmesi', () => {
     // 3919: fasondan dönen parça mal kabuldeyse oradan alınır; istek açılmaz, kaynak mal kabul yeridir.
     cleanup();
     const istekler = ciz({
-      'GET /stok/teslim-kutusu/is-malzemeleri': () => json(200, satiri([{ konum: 'KABUL', miktar: '4.000', konumId: 15, istasyonId: null, buEmrin: true }])),
+      'GET /stok/teslim-kutusu/is-malzemeleri': () => json(200, satiri([{ konum: 'KABUL', miktar: '4.000', konumId: 15, istasyonId: null, tur: 'kabul', buEmrin: true }])),
       'POST /stok/teslim-kutusu/is-malzemeleri/iste': () => json(200, { ...satiri([]), acilanKartlar: [] }),
     }, { ...KUTU_ISTASYONLU, gelenler: [] });
     window.dispatchEvent(new CustomEvent(MALZEME_TESLIM_AC, { detail: { istasyonId: 2, uretimEmriId: 70, malzemeId: 902 } }));
@@ -481,6 +481,13 @@ describe('Malzeme · Teslim üst çubuk düğmesi', () => {
     expect(within(satir).queryByRole('button', { name: /Depodan iste/ })).toBeNull();
     fireEvent.click(within(satir).getByRole('button', { name: 'KABUL yerinden al' }));
     await waitFor(() => expect(istekler.find((i) => i.yontem === 'POST')?.govde).toMatchObject({ malzemeId: 902, kaynakKonumId: 15, buEmrin: null }));
+    // 3941: raftaki önceki adım parçası için alma düğmesi yok (sunucu yalnız mal kabulden alır); yer metinde görünür.
+    cleanup();
+    ciz({ 'GET /stok/teslim-kutusu/is-malzemeleri': () => json(200, satiri([{ konum: 'R-01', miktar: '4.000', konumId: 11, istasyonId: null, tur: 'raf_gozu', buEmrin: true }])) }, { ...KUTU_ISTASYONLU, gelenler: [] });
+    window.dispatchEvent(new CustomEvent(MALZEME_TESLIM_AC, { detail: { istasyonId: 2, uretimEmriId: 70, malzemeId: 902 } }));
+    satir = within(await screen.findByRole('list', { name: 'Bu işin malzemeleri' })).getAllByRole('listitem')[0]!;
+    expect(within(satir).getByText(/Bulunduğu yer: R-01 depo/)).toBeTruthy();
+    expect(within(satir).queryByRole('button', { name: /yerinden al|Depodan iste/ })).toBeNull();
   });
 
   it('sepet: elle sarf yok, sarf yalniz sayimdan duser (896 a)', async () => {

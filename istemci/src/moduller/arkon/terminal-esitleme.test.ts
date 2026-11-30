@@ -25,7 +25,7 @@ const ADIM = (id: number, tamam: boolean) => ({ id, sira: id, ad: `Adım ${id}`,
 const SECIM = { gruplar: [{ isMerkeziId: 1, isMerkeziKod: 'TAL', isMerkeziAd: 'Talaşlı', istasyonlar: [{ id: 9, kod: 'TZG-04', ad: 'Torna', isMerkeziId: 1 }] }] };
 const EKSIK: UretimHazirligiCevabi = {
   hazir: false,
-  eksikler: [{ malzemeId: 31, kod: 'HM-1', ad: null, gereken: '1', istasyonda: '0', yerler: [{ konum: 'A-01', miktar: '5', konumId: 4, istasyonId: null, buEmrin: false }], istek: { id: 2, no: 'MI-7', durum: 'acik' } }],
+  eksikler: [{ malzemeId: 31, kod: 'HM-1', ad: null, gereken: '1', istasyonda: '0', yerler: [{ konum: 'A-01', miktar: '5', konumId: 4, istasyonId: null, tur: 'raf_gozu', buEmrin: false }], istek: { id: 2, no: 'MI-7', durum: 'acik' } }],
 };
 
 afterEach(() => { vi.restoreAllMocks(); });

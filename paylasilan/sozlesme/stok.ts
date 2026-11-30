@@ -1658,8 +1658,11 @@ export const uretimHazirligiCevabi = z.object({
     // Bir adet için gereken ve istasyondaki serbest miktar.
     gereken: ondalikMetinSemasi, istasyonda: ondalikMetinSemasi,
     // Bulunduğu yerler (en eskisi önce); hiçbir yerde yoksa boş. istasyonId: yer bir istasyonsa (kart #1418, "Oradan al").
-    // buEmrin: bu emre ayrılmış parti mi, emirsiz mi; aynı yerde ikisi ayrı satırdır.
-    yerler: z.array(z.object({ konum: z.string(), miktar: ondalikMetinSemasi, konumId: z.number().int(), istasyonId: z.number().int().nullable(), buEmrin: z.boolean() })),
+    // buEmrin: bu emre ayrılmış parti mi, emirsiz mi; aynı yerde ikisi ayrı satırdır. Emrin fason dönüşüyle kabule giren parça da bu emrindir (3942).
+    // tur: yerin konum türü (3941: önceki adımın parçası depo tarafında yalnız mal kabulden alınır); konum okunamazsa null.
+    yerler: z.array(z.object({
+      konum: z.string(), miktar: ondalikMetinSemasi, konumId: z.number().int(), istasyonId: z.number().int().nullable(), tur: z.enum(KONUM_TURLERI).nullable(), buEmrin: z.boolean(),
+    })),
     istek: z.object({ id: z.number().int(), no: z.string(), durum: z.enum(MALZEME_ISTEGI_DURUMLARI), yoldaTeslim: malzemeIstegi.shape.yoldaTeslim }).nullable(),
   })),
 });

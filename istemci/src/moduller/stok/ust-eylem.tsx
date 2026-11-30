@@ -524,6 +524,8 @@ function IsMalzemesiIste({ istasyonId, is, m }: { istasyonId: number; is: IsMalz
   if (Number(m.gereken) <= Number(m.istasyonda)) return null;
   const istekAcik = m.istek !== null && m.istek.durum !== 'teslim' && m.istek.durum !== 'iptal';
   const depo = m.yerler.find((y) => y.istasyonId === null) ?? null;
+  // 3941: önceki adımın parçası depo tarafında yalnız mal kabulden (fason dönüşü) alınır; raf ya da üretim çıkışı sunucuda reddedilir.
+  const kabul = m.yerler.find((y) => y.tur === 'kabul') ?? null;
   const istasyonlar = m.yerler.filter((y) => y.istasyonId !== null).slice(0, 4);
   const gonder = (kaynakKonumId: number | null, buEmrin: boolean | null) =>
     iste.komut.mutate({ istasyonId, uretimEmriId: is.uretimEmriId, opNo: is.opNo, malzemeId: m.malzemeId, kaynakKonumId, buEmrin, kaynakKimligi: kimlik });
@@ -531,7 +533,7 @@ function IsMalzemesiIste({ istasyonId, is, m }: { istasyonId: number; is: IsMalz
     <span className="tc-stok-eylem" role="group" aria-label="Malzemeyi iste">
       {!istekAcik && !m.tasinan && <Dugme tur="birincil" simge="download" yukleniyor={iste.komut.isPending} onClick={() => gonder(depo?.konumId ?? null, null)}>Depodan iste</Dugme>}
       {/* 3919: fasondan dönen önceki adım parçası GKK'dan sonra mal kabuldedir; oradan statüsüyle alınır (sunucu yalnız mal kabulü kabul eder). */}
-      {m.tasinan && depo !== null && <Dugme tur="birincil" simge="download" yukleniyor={iste.komut.isPending} onClick={() => gonder(depo.konumId, null)}>{depo.konum} yerinden al</Dugme>}
+      {m.tasinan && kabul !== null && <Dugme tur="birincil" simge="download" yukleniyor={iste.komut.isPending} onClick={() => gonder(kabul.konumId, null)}>{kabul.konum} yerinden al</Dugme>}
       {istasyonlar.map((y) => (
         <Dugme key={`${y.konumId}-${y.buEmrin}`} tur="ikincil" simge="download" yukleniyor={iste.komut.isPending} onClick={() => gonder(y.konumId, y.buEmrin)}>
           {y.konum} istasyonundan al · {y.buEmrin ? 'bu emrin' : 'emirsiz'}
