@@ -1,0 +1,10 @@
+/* İlk yüklemede iskelet satırlar (kart 2090, karar 2081-16): sütun başlıkları gerçek, hücreler yer tutucudur. */
+.tc-iskelet {
+  display: block; height: var(--b-3); border-radius: var(--yari-1);
+  background: linear-gradient(90deg, var(--panel2) 25%, var(--edge) 50%, var(--panel2) 75%); background-size: 200% 100%;
+}
+.tc-tablo-iskelet tr:nth-child(2n) .tc-iskelet { width: 70%; }
+@media (prefers-reduced-motion: no-preference) {
+  .tc-iskelet { animation: tc-iskelet-parilti 1.2s linear infinite; }
+}
+@keyframes tc-iskelet-parilti { to { background-position: -200% 0; } }

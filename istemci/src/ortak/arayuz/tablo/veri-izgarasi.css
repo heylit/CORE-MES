@@ -1,0 +1,31 @@
+/* 3881 veri ızgarası: genişliği verilmiş tablo sabit düzendedir, sığmayan yazı "…" ile kesilir. Tutamak başlığın sağ
+   kenarındadır; dokunmatikte geniş tutulur. Başlık menüsü sade simgedir; süzgeç satırı başlığın altına yapışır. */
+.tc-tablo-kap[data-kaydir] .tc-tablo[data-genislikli] { table-layout: fixed; }
+.tc-tablo-kap[data-kaydir] .tc-tablo[data-genislikli] :is(th, td) { overflow: hidden; text-overflow: ellipsis; }
+.tc-tablo-baslik-ic { display: inline-flex; align-items: center; gap: var(--b-1); max-inline-size: 100%; min-inline-size: 0; }
+.tc-tablo th.tc-tablo-sag .tc-tablo-baslik-ic { flex-direction: row-reverse; }
+.tc-tablo-sutun-menu { display: inline-flex; flex: none; }
+.tc-tablo-sutun-menu .tc-dugme.tc-menu-dugme-simge {
+  inline-size: var(--dugme-boy); block-size: var(--dugme-boy); min-block-size: 0; border-color: transparent; background: none; color: var(--muted);
+}
+.tc-tablo-sutun-menu .tc-dugme.tc-menu-dugme-simge:is(:hover, [aria-expanded="true"]) { color: var(--ink); border-color: var(--edge2); }
+.tc-tablo-genislik {
+  position: absolute; inset-block: 0; inset-inline-end: 0; inline-size: var(--b-2); cursor: col-resize; touch-action: none; z-index: 1;
+}
+.tc-tablo-genislik::after {
+  content: ""; position: absolute; inset-block: var(--b-2); inset-inline-end: 0; border-inline-end: var(--cizgi) solid var(--edge2);
+}
+.tc-tablo-genislik:is(:hover, :focus-visible)::after, th[data-boyutlaniyor] > .tc-tablo-genislik::after { inset-block: 0; border-inline-end-color: var(--hazard-ink); }
+@media (pointer: coarse) { .tc-tablo-genislik { inline-size: var(--b-5); } }
+.tc-tablo-kap[data-kaydir] .tc-tablo thead th[draggable="true"] { cursor: grab; }
+.tc-tablo-kap[data-kaydir] .tc-tablo thead th[data-suruklenen] { opacity: .5; }
+.tc-tablo-kap[data-kaydir] .tc-tablo thead th[data-birak] { box-shadow: inset var(--cizgi-kalin) 0 0 var(--hazard-ink); }
+.tc-tablo tr.tc-tablo-suzgec > th { padding: var(--b-1); background: var(--panel-solid); border-block-end: var(--cizgi-ince) solid var(--edge2); }
+.tc-tablo-suzgec-girdi {
+  inline-size: 100%; min-inline-size: 0; block-size: var(--alan-boy); padding: 0 var(--b-2); font: inherit; font-size: var(--yazi-s); font-weight: 400;
+  color: var(--ink); background: var(--bg2); border: var(--cizgi-ince) solid var(--edge2); border-radius: var(--yari-1);
+}
+.tc-tablo-suzgec-girdi:focus-visible { outline: var(--cizgi) solid var(--hazard-ink); outline-offset: 0; }
+/* Yapışık pay dolunca (kabın %60'ı) sonraki sabit sütun yerinde durmaz, satırla kayar; başlığı yalnız üstte yapışık kalır. */
+.tc-tablo-kap[data-kaydir] .tc-tablo td[data-serbest] { position: static; }
+.tc-tablo-kap[data-kaydir] .tc-tablo thead th[data-serbest] { left: auto; right: auto; z-index: 2; }

@@ -1,0 +1,5 @@
+/* Canlı değişiklik vurgusu (kart 2092, karar 2081-21): içeriği değişen satır bir an sarıya döner ve söner. */
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-etki-kapali~="canli-vurgu"]) .tc-tablo tr[data-degisti] > td { animation: tc-tablo-vurgu 1.4s var(--hareket-egri); }
+}
+@keyframes tc-tablo-vurgu { 0%, 30% { background: color-mix(in srgb, var(--hazard) 26%, transparent); } }

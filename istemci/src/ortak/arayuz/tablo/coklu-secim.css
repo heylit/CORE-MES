@@ -1,0 +1,21 @@
+/* Çoklu seçim ve toplu işlem çubuğu (kart 2092, karar 2081-24). */
+.tc-tablo .tc-tablo-sec { width: var(--dokunma); padding-right: 0; }
+.tc-tablo-sec input { width: var(--b-5); height: var(--b-5); accent-color: var(--hazard); cursor: pointer; }
+@media (max-width: 767px) {
+  .tc-tablo-kap[data-buyuk-secim] .tc-tablo-sec input { width: var(--dokunma); height: var(--dokunma); }
+}
+.tc-tablo tr[data-secili] > td { background: color-mix(in srgb, var(--hazard) 10%, transparent); }
+[data-kip="kart"] .tc-tablo td.tc-tablo-sec { width: auto; }
+.tc-tablo-toplu {
+  position: sticky; bottom: var(--b-3); z-index: 2; display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-2);
+  margin-top: var(--b-3); padding: var(--b-2) var(--b-3); border-radius: var(--yari-2);
+  background: var(--panel-solid); border: 1px solid var(--edge2); box-shadow: var(--shadow);
+}
+.tc-tablo-toplu-sayi { font-weight: 700; margin-right: auto; }
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-etki-kapali~="toplu-islem"]) .tc-tablo-toplu { animation: tc-tablo-toplu-gir var(--hareket-panel) var(--hareket-egri-panel); }
+}
+@keyframes tc-tablo-toplu-gir { from { opacity: 0; transform: translateY(var(--b-2)); } }
+@media (max-width: 767px) {
+  .tc-tablo-toplu { bottom: calc(var(--alt-cubuk) + var(--b-3)); }
+}
