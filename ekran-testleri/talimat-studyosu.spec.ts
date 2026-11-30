@@ -1,7 +1,7 @@
 import type { Page, Route } from '@playwright/test';
 import { expect, tasmaOlc, test } from './ortak.ts';
 
-// Talimat Stüdyosu (3846, 3860): resim ve video düzenleyicisi gerçek tarayıcıda (tuval, MediaRecorder, video öğesi) sınanır.
+// Talimat Stüdyosu (3846, 3860): resim, teknik resim (PDF çizimi) ve video düzenleyicisi gerçek tarayıcıda (tuval, pdf.js, MediaRecorder, video öğesi) sınanır.
 // Örnek veride yayında talimat yoktur: stüdyonun okuduğu talimat, sahne ve model uçları bu testte uydurma (ORN-) cevaplarla
 // karşılanır, taslak kaydı yakalanır ve sunucuya yazılmaz. Dosya yüklemesi (medya) gerçek uçlara gider.
 
@@ -41,6 +41,48 @@ async function studyoyuAc(page: Page, ac: (yol: string) => Promise<void>) {
   const pencere = page.getByRole('dialog');
   await expect(pencere.getByRole('tablist', { name: 'Stüdyo bölümleri' })).toBeVisible({ timeout: 15_000 });
   return pencere;
+}
+
+// Teknik resim sekmesi (3860 dilim 2): ürünün yayındaki tek teknik resmi (uydurma iki sayfalı PDF) Belge Merkezi uçlarından okunur.
+// PDF metin olarak bu dosyadadır (çizgi ve dikdörtgen); gerçek çizim depoya girmez.
+const TEKNIK_PDF = (() => {
+  const sayfa = (icerik: string) => `<</Length ${String(icerik.length)}>>stream\n${icerik}\nendstream`;
+  const nesneler = [
+    '<</Type/Catalog/Pages 2 0 R>>',
+    '<</Type/Pages/Kids[3 0 R 5 0 R]/Count 2>>',
+    '<</Type/Page/Parent 2 0 R/MediaBox[0 0 600 400]/Contents 4 0 R>>',
+    sayfa('2 w 50 50 500 300 re S 100 100 m 500 300 l S 0 0 1 rg 250 150 100 100 re f'),
+    '<</Type/Page/Parent 2 0 R/MediaBox[0 0 600 400]/Contents 6 0 R>>',
+    sayfa('1 0 0 rg 100 100 400 200 re f'),
+  ];
+  let govde = '%PDF-1.4\n';
+  const yerler: number[] = [];
+  nesneler.forEach((n, i) => { yerler.push(govde.length); govde += `${String(i + 1)} 0 obj${n}endobj\n`; });
+  const xref = govde.length;
+  govde += `xref\n0 ${String(nesneler.length + 1)}\n0000000000 65535 f \n${yerler.map((y) => `${String(y).padStart(10, '0')} 00000 n \n`).join('')}`;
+  govde += `trailer<</Size ${String(nesneler.length + 1)}/Root 1 0 R>>\nstartxref\n${String(xref)}\n%%EOF\n`;
+  return Buffer.from(govde, 'latin1');
+})();
+const TEKNIK_BELGELER = {
+  belgeler: [{
+    id: 71, tur: 'teknik-resim', ad: 'ORN govde', resimNo: null,
+    // Eskimiş revizyon listede öndedir: yalnız yayındaki seçilmelidir, sıra değil.
+    revizyonlar: [
+      { id: 701, durum: 'eskimis', dosyaTuru: 'pdf', revKodu: 'A', antetRev: null, harf: 'A', dosyaAdi: 'ORN-govde-A.pdf' },
+      { id: 702, durum: 'yayinda', dosyaTuru: 'pdf', revKodu: 'B', antetRev: null, harf: 'B', dosyaAdi: 'ORN-govde-B.pdf' },
+    ],
+  }],
+  oneriler: [], kucukResim: null,
+};
+
+async function teknikResimUclari(page: Page): Promise<string[]> {
+  const okunan: string[] = [];
+  await page.route(/\/api\/cizimler\/malzemeler\/\d+\/belgeler(\?.*)?$/, (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(TEKNIK_BELGELER) }));
+  await page.route(/\/api\/cizimler\/\d+\/revizyonlar\/\d+\/dosya(\?.*)?$/, (r) => {
+    okunan.push(new URL(r.request().url()).pathname);
+    return r.fulfill({ status: 200, contentType: 'application/pdf', body: TEKNIK_PDF });
+  });
+  return okunan;
 }
 
 // Uydurma resim ve video tarayıcıda üretilir: depoya dosya girmez.
@@ -114,6 +156,59 @@ test.describe('Talimat Stüdyosu gerçek tarayıcıda (3860)', () => {
     await pencere.getByRole('button', { name: 'Taslağı kaydet' }).click();
     await expect.poll(() => kayitlar.length).toBe(1);
     expect(kayitlar[0]?.adimlar[0]?.medya).toEqual([{ ozet: expect.stringMatching(/^[0-9a-f]{64}$/), ad: 'ORN-foto-duzenli.png' }]);
+    expect(ag.hatalar).toEqual([]);
+  });
+
+  test('Teknik resim: yayındaki PDF açılır, ikinci sayfadan bölge seçilir, Resim sekmesinde işaretlenip kopya adıma eklenir; yatay taşma yok', async ({ page, ag, ac }) => {
+    const kayitlar = await uydurmaUclar(page);
+    const okunan = await teknikResimUclari(page);
+    const pencere = await studyoyuAc(page, ac);
+    // Telefonda sekmenin adı kısalır ("Teknik").
+    await pencere.getByRole('tab', { name: /^Teknik/ }).click();
+    // Yayında tek teknik resim vardır: sekme onu kendiliğinden açar; eskimiş revizyon (A) okunmaz.
+    const sayfa = pencere.getByLabel(/^Teknik resim: ORN govde, rev B, sayfa 1\./);
+    await expect(sayfa).toBeVisible({ timeout: 20_000 });
+    expect(okunan).toEqual(['/api/cizimler/71/revizyonlar/702/dosya']);
+    await pencere.getByLabel('Sayfa', { exact: true }).selectOption('2');
+    const ikinci = pencere.getByLabel(/^Teknik resim: ORN govde, rev B, sayfa 2\. Bölge seçilmedi\./);
+    await expect(ikinci).toBeVisible({ timeout: 15_000 });
+    await expect(pencere.getByRole('button', { name: 'Bölgeyi Resim sekmesinde aç' })).toBeDisabled();
+    expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
+    await ikinci.scrollIntoViewIfNeeded();
+    const k = await ikinci.boundingBox();
+    if (k === null) throw new Error('teknik resim kutusu yok');
+    await page.mouse.move(k.x + k.width * 0.2, k.y + k.height * 0.2);
+    await page.mouse.down();
+    await page.mouse.move(k.x + k.width * 0.7, k.y + k.height * 0.8, { steps: 6 });
+    await page.mouse.up();
+    await expect(pencere.getByText('Bölge seçildi. Resim sekmesinde açıp işaretleyin.')).toBeVisible();
+    await expect(pencere.getByLabel(/^Teknik resim: .* Bölge seçildi\./)).toBeVisible();
+    await pencere.getByRole('button', { name: 'Bölgeyi Resim sekmesinde aç' }).click();
+    // Bölge Resim sekmesinde ayrı bir PNG olarak açılır; ad belge, revizyon ve sayfadan gelir.
+    await expect(pencere.getByRole('tab', { name: /^Resim/ })).toHaveAttribute('aria-selected', 'true');
+    const tuval = pencere.getByLabel(/^Düzenlenen resim: ORN-govde-revB-s2-bolge\.png/);
+    await expect(tuval).toBeVisible({ timeout: 15_000 });
+    // Açılan resim seçilen bölgedir: ortası 2. sayfanın kırmızısıdır (1. sayfada orası mavidir) ve en-boy oranı sayfanınki (1,5) değildir.
+    const acilan = await tuval.evaluate((t: HTMLCanvasElement) => {
+      const c = t.getContext('2d');
+      const p = c?.getImageData(Math.floor(t.width / 2), Math.floor(t.height / 2), 1, 1).data;
+      return { oran: t.width / t.height, r: p?.[0] ?? 0, g: p?.[1] ?? 0, b: p?.[2] ?? 0 };
+    });
+    expect(acilan.r, 'bölgenin ortası kırmızı (2. sayfa)').toBeGreaterThan(200);
+    expect(acilan.b, 'bölgenin ortası mavi değil').toBeLessThan(80);
+    expect(acilan.oran, 'bölge kesildi, sayfanın tamamı değil').toBeLessThan(1.4);
+    await pencere.getByRole('button', { name: 'Numara', exact: true }).click();
+    await tuval.focus();
+    await page.keyboard.press('Enter');
+    await expect(tuval).toHaveAttribute('aria-label', /1 işaret/);
+    expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
+    await pencere.getByRole('button', { name: /Kopyayı adıma ekle/ }).click();
+    await expect(pencere.getByText(/Resim 1\. adıma eklendi \(1 \/ 5\)/)).toBeVisible({ timeout: 20_000 });
+    await pencere.getByRole('button', { name: 'Taslağı kaydet' }).click();
+    await expect.poll(() => kayitlar.length).toBe(1);
+    expect(kayitlar[0]?.adimlar[0]?.medya).toEqual([{ ozet: expect.stringMatching(/^[0-9a-f]{64}$/), ad: 'ORN-govde-revB-s2-bolge-duzenli.png' }]);
+    // Teknik resim değişmez: Belge Merkezi'ne yazma gitmez, yalnız okunur.
+    expect(ag.yazmalar.filter((y) => y.includes('/cizimler/'))).toEqual([]);
     expect(ag.hatalar).toEqual([]);
   });
 
