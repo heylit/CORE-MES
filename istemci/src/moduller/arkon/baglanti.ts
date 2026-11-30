@@ -8,7 +8,7 @@ import type {
 import type { CagriEkiplerimCevabi } from '#paylasilan/sozlesme/bildirim.ts';
 import type { IstasyonSecimiCevabi } from '#paylasilan/sozlesme/istasyonlar.ts';
 import type { UretimHazirligiCevabi } from '#paylasilan/sozlesme/stok.ts';
-import type { AdimCevabi, EmirAyrintiCevabi, TalimatAtlamaCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
+import type { AdimCevabi, EmirAyrintiCevabi, TalimatAtlamaCevabi, TalimatOkunduCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import type { HataGovdesi } from '#paylasilan/hata.ts';
 import { AgHatasi, ApiHatasi, OTURUM_BITTI, api, istekKimligiMi } from '../../ortak/veri/api.ts';
 import { tekrarKorumaliGonder, yeniIstekKimligi } from '../../ortak/veri/istek-kimligi.ts';
@@ -300,6 +300,13 @@ export async function cevir(istemci: Istemci, g: IstekGirdisi, cikis?: () => voi
     if (!Number.isSafeInteger(emirId) || emirId <= 0) return ret(400, 'Geçersiz emir');
     const govde = govdeyiOku(g.govde) as { eylem?: unknown; adimIdler?: unknown } | undefined;
     return tamam(await istemci.post<TalimatAtlamaCevabi>(`/uretim-emirleri/${emirId}/talimat-atlama`, { eylem: govde?.eylem, adimIdler: govde?.adimIdler }, { istekKimligi: yeniIstekKimligi() }));
+  }
+  // 3968 a: "Okudum, anladım"; iş emrini ve sürümü TMI ucu denetler.
+  if (ilk === 'tmi-talimat-okundu' && ikinci !== undefined && g.yontem === 'POST') {
+    const emirId = Number(ikinci);
+    if (!Number.isSafeInteger(emirId) || emirId <= 0) return ret(400, 'Geçersiz emir');
+    const govde = govdeyiOku(g.govde) as { isEmriId?: unknown } | undefined;
+    return tamam(await istemci.post<TalimatOkunduCevabi>(`/uretim-emirleri/${emirId}/talimat-okundu`, { isEmriId: govde?.isEmriId }, { istekKimligi: yeniIstekKimligi() }));
   }
   // Başlatmadan önce girdiler istasyonda mı (kart #1289): eksikse istek açılır, Malzeme · Teslim paneli o malzemeyle açılır, iş uyarıyla başlar (110 b).
   // İstasyon kişinin seçebildikleri arasında yoksa denetlenmez; son sözü sunucunun başlat denetimi söyler.

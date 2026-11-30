@@ -127,8 +127,9 @@ describe('uretim-emirleri hazırlık maddeleri (3396, gerçek PostgreSQL)', () =
     assert.deepEqual(v.maddeler.map((m) => m.kod), [...HAZIRLIK_MADDELERI]);
     // Ek madde sütunu göçle kapalıdır (3494-3 a: maddeler emrin listesinde, Talimat sütununda sayılır); öteki tohumlar açıktır.
     assert.ok(v.maddeler.every((m) => m.sistem));
-    assert.deepEqual(v.maddeler.filter((m) => !m.acik).map((m) => m.kod), ['ek-madde']);
-    assert.deepEqual(v.maddeler.filter((m) => m.durduran).map((m) => m.kod), HAZIRLIK_MADDELERI.filter((m) => !hazirlikUyarirMi(m)));
+    // 3968 a: "Talimat okundu" varsayılan kapalıdır; açılınca durdurur ama kapatılabilir (tablodaki durduran bayrağı kapatılamayan üç madde içindir).
+    assert.deepEqual(v.maddeler.filter((m) => !m.acik).map((m) => m.kod), ['ek-madde', 'talimat-okundu']);
+    assert.deepEqual(v.maddeler.filter((m) => m.durduran).map((m) => m.kod), HAZIRLIK_MADDELERI.filter((m) => !hazirlikUyarirMi(m) && m !== 'talimat-okundu'));
     assert.equal(v.yazabilir, false, 'planlama ayar yazamaz');
     assert.equal((await liste('ayarci')).yazabilir, true);
   });

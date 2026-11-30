@@ -64,6 +64,38 @@ describe('A6 Ayarlar', () => {
     }, { timeout: 10000 });
   }, 30000);
 
+  // 3968 a: Üretim Terminali ayarı "Talimat okundu" maddesinin açık/kapalısıdır; varsayılan kapalı, yazan hazırlık ayarı yetkisidir.
+  it('Üretim › Üretim Terminali: talimat onayı anahtarı kapalı gelir, açınca madde açık yazılır; yetkisizde kilitli', async () => {
+    sunucuKur(YONETICI);
+    const asil = globalThis.fetch;
+    const yazilan: unknown[] = [];
+    let yazabilir = true;
+    let acik = false;
+    const madde = (acik: boolean, surum: number) => ({ kod: 'talimat-okundu', ad: 'Talimat okundu', kisa: 'Talimat okundu', sira: 280, acik, sistem: true, durduran: false, sahip: 'Terminal', isEmriDuzeyi: true, surum, elle: false });
+    vi.stubGlobal('fetch', async (adres: string, istek?: RequestInit) => {
+      if (String(adres).endsWith('/hazirlik-maddeleri')) return new Response(JSON.stringify({ maddeler: [acik ? madde(true, 2) : madde(false, 1)], yazabilir }), { status: 200 });
+      if (String(adres).endsWith('/hazirlik-maddeleri/talimat-okundu/degistir')) { yazilan.push(JSON.parse(String(istek?.body))); acik = true; return new Response(JSON.stringify({ maddeler: [madde(true, 2)], yazabilir }), { status: 200 }); }
+      return asil(adres, istek);
+    });
+    window.localStorage.setItem('arkon:setTab', JSON.stringify('uretim'));
+    arkonAc('/arkon/ayarlar');
+    const b = await bolum();
+    await altSekmeler(b);
+    const anahtar = await within(b).findByRole('switch', { name: 'Başlatmadan önce talimat onayı iste' });
+    await waitFor(() => { expect(anahtar.hasAttribute('disabled')).toBe(false); }, { timeout: 10000 });
+    expect(anahtar.getAttribute('aria-checked')).toBe('false');
+    fireEvent.click(anahtar);
+    await waitFor(() => { expect(yazilan).toEqual([{ ad: 'Talimat okundu', kisa: 'Talimat okundu', sira: 280, acik: true, surum: 1 }]); }, { timeout: 10000 });
+    await waitFor(() => { expect(anahtar.getAttribute('aria-checked')).toBe('true'); }, { timeout: 10000 });
+    cleanup();
+    yazabilir = false;
+    arkonAc('/arkon/ayarlar');
+    const b2 = await bolum();
+    await altSekmeler(b2);
+    expect(await within(b2).findByText('Değiştirmek için hazırlık ayarı yetkisi gerekir.')).toBeTruthy();
+    expect(within(b2).getByRole('switch', { name: 'Başlatmadan önce talimat onayı iste' }).hasAttribute('disabled')).toBe(true);
+  }, 30000);
+
   it('operatör yalnız Genel\'i görür; kural, yetki ve günlük kartı yoktur (reddedilen)', async () => {
     window.localStorage.setItem('arkon:setTab', JSON.stringify('uretim'));
     const istekler = sunucuKur(OPERATOR);

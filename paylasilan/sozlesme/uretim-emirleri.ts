@@ -157,6 +157,10 @@ export const talimatAtlamaGovdesi = z.object({
   adimIdler: z.array(KIMLIK).min(1).max(50),
 }).strict();
 export const talimatAtlamaCevabi = z.object({ kayitId: KIMLIK });
+// 3968 a: terminaldeki "Okudum, anladım"; talimat sürümü iş emrinden okunur (istemci göndermez).
+export const talimatOkunduGovdesi = z.object({ isEmriId: KIMLIK }).strict();
+export const talimatOkunduCevabi = z.object({ isEmriId: KIMLIK, surum: z.number().int().positive() });
+export type TalimatOkunduCevabi = z.infer<typeof talimatOkunduCevabi>;
 
 const adliKayit = z.object({ id: KIMLIK, ad: z.string() });
 const adimNotuSemasi = z.object({ metin: z.string(), yazan: adliKayit, zaman, emirId: KIMLIK });
@@ -929,8 +933,13 @@ export const OPERASYONA_OZGU_MADDE_ADI: Readonly<Record<(typeof OPERASYONA_OZGU_
   ambalaj: { ad: 'Ambalaj malzemesi hazır', kisa: 'Ambalaj' },
   'paket-etiketi': { ad: 'Etiket ve paketleme talimatı hazır', kisa: 'Paket etiketi' },
 };
+// 3968 a: "Talimat okundu" ayarla açılan durduran maddedir (varsayılan kapalı): iş emrinin sabitlenen talimat sürümünü başlatan operatör
+// terminalde "Okudum, anladım" demeden iş başlamaz. Durumu Reçete ve Rota'nın okuma defterinden gelir; elle onaylanmaz, emirde kapatılmaz.
+export const TALIMAT_OKUNDU = 'talimat-okundu';
+export const ACILIR_DURDURAN_MADDELER = [TALIMAT_OKUNDU] as const;
+export const ELLE_DEGISMEZ_MADDELER: readonly string[] = ACILIR_DURDURAN_MADDELER;
 export const UYARAN_HAZIRLIK_MADDELERI = ['rota', 'malzeme', 'takim-omru', 'takim-hazirla', 'makine', 'talimat', 'ek-madde', 'aparat', 'olcu-aleti', ...OPERASYONA_OZGU_MADDELER] as const;
-export const HAZIRLIK_MADDELERI = [...DURDURAN_HAZIRLIK_MADDELERI, ...UYARAN_HAZIRLIK_MADDELERI] as const;
+export const HAZIRLIK_MADDELERI = [...DURDURAN_HAZIRLIK_MADDELERI, ...UYARAN_HAZIRLIK_MADDELERI, ...ACILIR_DURDURAN_MADDELER] as const;
 export const hazirlikUyarirMi = (m: string): boolean => (UYARAN_HAZIRLIK_MADDELERI as readonly string[]).includes(m);
 // Başlatma kancasında sorulmayan durduran madde: kuralı sahibi kendi uygular (yayın: Arkon kayıt kapısı); emirden başka yoldan başlatma değişmez.
 export const YALNIZ_GORUNUM_MADDELERI = ['yayin'] as const;
@@ -948,6 +957,8 @@ export const hazirlikMaddeTanimi = z.object({
   // 3948: madde yalnız bu operasyon gruplarında gerekli (grup dışında ve türü olmayan adımda "Gerekmez"); null her türde gerekli demektir.
   // İsteğe bağlı: sunucu her zaman yazar; yokluğu null sayılır.
   operasyonGruplari: z.array(z.string()).nullable().optional(),
+  // 3968: false ise madde Adım Durumu'nda elle onaylanmaz ya da "hazır değil" yazılmaz (durumu yalnız kaynağı verir). Yokluğu true sayılır.
+  elle: z.boolean().optional(),
 });
 export type HazirlikMaddeTanimi = z.infer<typeof hazirlikMaddeTanimi>;
 export const hazirlikMaddeleriCevabi = z.object({ maddeler: z.array(hazirlikMaddeTanimi), yazabilir: z.boolean() });

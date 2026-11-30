@@ -559,6 +559,10 @@ export type { EmirTedarikSatiri, TedarikCozucusu } from './adim-durumu.ts';
 export const rotaHazirlikCozucusu = (c: HazirlikCozucusu | null): void => { hazirlikCozucusuKaydet('rota', c); };
 export const malzemeHazirlikCozucusu = (c: HazirlikCozucusu | null): void => { hazirlikCozucusuKaydet('malzeme', c); };
 export const takimHazirlikCozucusu = (c: HazirlikCozucusu | null): void => { hazirlikCozucusuKaydet('takim-omru', c); };
+// 3968 a: talimat okuma defteri Reçete ve Rota'dadır; okuyucu ve yazıcı kablolama.ts'te bağlanır. talimatOkumalari takip tablosunun
+// ipucudur (kim, ne zaman); talimatsız iş emri haritada yoktur. Yetki denetlemez.
+export { talimatOkumalari, talimatOkumaOkuyucusuKaydet, talimatOkumaYazicisiKaydet } from './talimat-okuma.ts';
+export type { TalimatKunyesi, TalimatOkumaIstegi, TalimatOkumasi, TalimatOkumaOkuyucusu, TalimatOkumaYazicisi } from './talimat-okuma.ts';
 // 3199 (D): plan işin içine özel takım değişimi koyduysa; çözücüsü plan.
 export const takimHazirlaCozucusu = (c: HazirlikCozucusu | null): void => { hazirlikCozucusuKaydet('takim-hazirla', c); };
 export type { HazirlikCozucusu };

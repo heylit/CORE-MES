@@ -89,6 +89,7 @@ export const HAZIRLIK_METNI: Record<(typeof HAZIRLIK_MADDELERI)[number], string>
   'depo-yeri': 'Depo yeri / raf ayrıldı',
   ambalaj: 'Ambalaj malzemesi hazır',
   'paket-etiketi': 'Etiket ve paketleme talimatı hazır',
+  'talimat-okundu': 'Talimat okundu',
 };
 
 

@@ -2,7 +2,7 @@ import { KONTROL_TIPI_KODU, fasonYolu, kontrolTipiEksikIletisi } from '#paylasil
 import type { FasonKontrol, FasonYolu } from '#paylasilan/fason-kontrol.ts';
 import { KOD_ONEKI } from '#paylasilan/kod-sozlugu.ts';
 import { KARTSIZ_IZIN_SURE_DK } from '#paylasilan/sozlesme/kartsiz-izin.ts';
-import { ADIMLI_OKUMA_ISLEMLERI, AZAMI_LISTE_MADDESI, BEKLEME_NEDENI_ADLARI, HAZIRLIK_MADDELERI, MUAF_TUTULABILEN_MADDELER, OPERASYONA_OZGU_MADDELER, OPERASYONA_OZGU_MADDE_ADI, YALNIZ_GORUNUM_MADDELERI, hazirlikUyarirMi, listeKontrolSemasi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
+import { ADIMLI_OKUMA_ISLEMLERI, ELLE_DEGISMEZ_MADDELER, TALIMAT_OKUNDU, AZAMI_LISTE_MADDESI, BEKLEME_NEDENI_ADLARI, HAZIRLIK_MADDELERI, MUAF_TUTULABILEN_MADDELER, OPERASYONA_OZGU_MADDELER, OPERASYONA_OZGU_MADDE_ADI, YALNIZ_GORUNUM_MADDELERI, hazirlikUyarirMi, listeKontrolSemasi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import type { ListeKanitiGirdisi, ListeKontrolu } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import type {
   AdimStatusu, BeklemeNedeni, AdimTedariki, CalismaDurumu, EmirDurumu, EmirIlerlemesi, EmirTuru, HataliKarari, HazirlikCevabi, HazirlikMaddesi, IlerlemeEsasi, KapanisAsamasi, KapanisMaddeBilgisi, KapanisMaddeHali, KapanisMaddesi, KapanisOnayi,
@@ -1371,7 +1371,7 @@ export function fasonBeklemesi(
 // başlamaz. Çizim muaf tutulamaz (121 a).
 export const HAZIRLIK_ADI: Readonly<Record<HazirlikMaddesi, string>> = {
   cnc: 'CNC kurulumu (NC)', cizim: 'Çizim revizyonu', rota: 'Rota yürürlükte', malzeme: 'Malzeme', 'takim-omru': 'Takım ömrü', 'takim-hazirla': 'Takım hazırla', makine: 'Makine durumu', yayin: 'Terminale gönderildi',
-  talimat: 'Hazırlık talimatı', 'ek-madde': 'Ek hazırlık maddesi', aparat: 'Aparat', 'olcu-aleti': 'Ölçü aleti',
+  talimat: 'Hazırlık talimatı', 'ek-madde': 'Ek hazırlık maddesi', aparat: 'Aparat', 'olcu-aleti': 'Ölçü aleti', [TALIMAT_OKUNDU]: 'Talimat okundu',
   ...Object.fromEntries(OPERASYONA_OZGU_MADDELER.map((m) => [m, OPERASYONA_OZGU_MADDE_ADI[m].ad])) as Record<(typeof OPERASYONA_OZGU_MADDELER)[number], string>,
 };
 // Muafiyet yalnız matristeki durduran maddeye verilir; özel proses matristen çıktı (2146-1 a), uyaran madde zaten durdurmaz.
@@ -1406,9 +1406,19 @@ export function hazirlikUyarisi(tumEksikler: readonly HazirlikMaddesi[]): string
   if (eksikler.length === 0) return null;
   return `Hazırlık uyarısı: ${eksikler.map((m) => HAZIRLIK_ADI[m]).join(', ')} eksik. İş başladı; eksik maddeyi tamamla.`;
 }
+// 3968 a: talimat okumasının madde hâli. Talimatı sabitlenmemiş iş emrinde okuma yoktur: madde gerekmez.
+export const TALIMAT_YOK = 'Bu iş emrinde sabitlenmiş talimat yok.';
+export const TALIMAT_DEFTERI_YOK = 'Talimat okuma defteri bağlı değil.';
+export function talimatOkumaHazirligi(o: { tamam: boolean } | undefined): HazirlikBilgisi {
+  if (o === undefined) return { durum: 'yok', secildi: false };
+  return { durum: o.tamam ? 'tamam' : 'yok', secildi: true };
+}
+// 3968: yalnız talimat okuması eksikse terminal bu iletiyi tanır ve talimatı tam sayfa açar.
+export const TALIMAT_OKUNMADI = 'Talimat okunmadı: talimatı açıp "Okudum, anladım" deyin; onaysız iş başlamaz.';
 export function hazirlikEngeli(tumEksikler: readonly HazirlikMaddesi[]): string | null {
   const eksikler = tumEksikler.filter((m) => !hazirlikUyarirMi(m));
   if (eksikler.length === 0) return null;
+  if (eksikler.length === 1 && eksikler[0] === TALIMAT_OKUNDU) return TALIMAT_OKUNMADI;
   const adlar = eksikler.map((m) => HAZIRLIK_ADI[m]).join(', ');
   return eksikler.every((m) => MUAF_TUTULUR.has(m))
     ? `Hazırlık eksik: ${adlar}. Tamamlanınca ya da müdür gerekçeyle muaf tutunca başlar.`
@@ -2243,8 +2253,11 @@ export function kanitMetni(k: { olcum: number | null; secim: string | null; foto
   return k.foto === null ? null : 'Fotoğraf';
 }
 
+// 3968: talimat okuması yalnız operatörün terminaldeki onayıyla yazılır; Adım Durumu'nda elle onaylanmaz ve "hazır değil" yazılmaz.
+export const ELLE_DEGISMEZ = 'Bu madde elle değiştirilmez: operatör talimatı terminalde onaylar.';
 // 2893-2 b: elle onay durduran maddede başlatmayı açar; bu yüzden gerekçe zorunludur. Tamam, muaf ya da gerekmeyen madde onaylanmaz.
 export function hazirlikOnayiReddi(madde: HazirlikMaddesi, hal: HazirlikHali, gerekce: string | null): string | null {
+  if (ELLE_DEGISMEZ_MADDELER.includes(madde)) return ELLE_DEGISMEZ;
   if (hal === 'tamam' || hal === 'gerekmez' || hal === 'muaf') return ONAY_GEREKSIZ;
   if (!hazirlikUyarirMi(madde) && (gerekce?.trim().length ?? 0) < GEREKCE_EN_AZ) return GEREKCE_GEREK;
   return null;

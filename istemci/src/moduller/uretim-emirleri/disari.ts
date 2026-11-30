@@ -22,3 +22,5 @@ export { KartEmirOzeti, useEmirAdimlari } from './KartEmirOzeti.tsx';
 // Adım tablosu (3581): Reçete ve Rota emrin adım satırlarını (alt emir, ek adım, plan saati) verir, tabloyu bu modül çizer.
 export type { AdimTablosuYuvasi, EklemeYuvasi, TabloSatiri } from './AdimTablosu.tsx';
 export { MuayeneBelgeleri, useMuayeneBelgeleri } from './MuayeneBelgeleri.tsx';
+// 3968 a: Üretim Terminali ayarı (Arkon Ayarlar) ve terminalin başlatmadan önceki talimat onayı.
+export { TALIMAT_OKUNDU_MADDESI, TALIMAT_ONAYI_ACIKLAMASI, TALIMAT_ONAYI_ETIKETI, useTalimatOnayAyari } from './talimat-onayi.ts';

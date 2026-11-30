@@ -1,0 +1,15 @@
+/* 3968 a: talimat tam sayfa ve başlatmadan önceki büyük "Okudum, anladım" onayı. */
+.tc-ay1-tts { display: grid; gap: var(--b-3); max-inline-size: 100%; padding: var(--b-2) var(--b-3); font-size: var(--yazi-m); }
+.tc-ay1-tts-ust { margin: 0; color: var(--muted); font-size: var(--yazi-s); }
+.tc-ay1-tts-not { display: flex; gap: var(--b-2); align-items: center; margin: 0; padding: var(--b-2) var(--b-3); border-radius: var(--yari-2); background: var(--panel2); font-weight: 700; }
+.tc-ay1-tts .tc-ay1-tl-madde { font-size: var(--yazi-l); }
+.tc-ay1-tts-alt { display: flex; flex-wrap: wrap; gap: var(--b-2) var(--b-3); align-items: center; inline-size: 100%; }
+.tc-ay1-tts-alt .tc-ay1-hata { flex: 1 1 100%; margin: 0; }
+.tc-ay1-tts-okudum {
+  display: inline-flex; flex: 1 1 18rem; gap: var(--b-2); align-items: center; justify-content: center; min-block-size: var(--dokunma-ana);
+  padding: var(--b-3) var(--b-4); border: 0; border-radius: var(--yari-3); background: var(--run); color: var(--on-sig);
+  font-size: var(--yazi-xl); font-weight: 800; text-align: center; white-space: normal; cursor: pointer;
+}
+.tc-ay1-tts-okudum:disabled { opacity: .6; cursor: progress; }
+.tc-ay1-tl-tamsayfa { justify-self: start; }
+.tc-ay1-tts-alt .tc-dugme { min-block-size: var(--dokunma); }
