@@ -51,6 +51,15 @@ const sonucAlanlari = (r: Result) => ({
   acks: r.acks || {}, toolsAt: r.toolsAt || {}, sr: r.sr || {}, kart: (r['kart'] as number | null | undefined) ?? null,
 });
 
+// 3894: sunucunun saydığı sağlam (karar bekleyen dahil, `tmi.saglam`). Yerel sonuç gecikmeli yazılır ve yalnız bu cihazdadır; açılışta
+// sayaç bundan aşağıda kalmaz. Alan yoksa null: yalnız yerel sonuç geçerlidir.
+export function sunucuSaglami(p: Pkg | null | undefined): number | null {
+  const tmi = p ? (p as { tmi?: unknown }).tmi : undefined;
+  const n = tmi && typeof tmi === 'object' ? (tmi as { saglam?: unknown }).saglam : undefined;
+  return typeof n === 'number' && Number.isSafeInteger(n) && n >= 0 ? n : null;
+}
+const acilisIyisi = (yerel: number | undefined, p: Pkg): number => Math.max(yerel || 0, sunucuSaglami(p) ?? 0);
+
 // İstasyonun paketleri ekrandaki işlerle birleşir (operator.ts mergePkgs). Önizlemede yalnız önizlenen paket görünür, sonuç okunmaz.
 export function paketleriBirlestir(liste: readonly Is[], paketler: readonly Pkg[], sonuclar: Readonly<Record<string, Result>> | null, istasyon: string, onizleme: string | null): Is[] {
   const benim = onizleme ? paketler.filter((p) => p.id === onizleme) : istasyonPaketleri(paketler, istasyon);
@@ -65,11 +74,13 @@ export function paketleriBirlestir(liste: readonly Is[], paketler: readonly Pkg[
         ...once, ...taban,
         fresh: onizleme ? false : once.pkg ? (once.pkg.version !== p.version || !!once.fresh) : true,
         baseGood: once.pkg ? once.baseGood : once.good,
-        ...(r && !once.pkg ? { ...sonucAlanlari(r), state: r.state || once.state, good: r.good, scrap: r.scrap } : null),
+        ...(r && !once.pkg ? { ...sonucAlanlari(r), state: r.state || once.state, good: acilisIyisi(r.good, p), scrap: r.scrap } : null),
+        ...(!r && !once.pkg && !onizleme ? { good: acilisIyisi(once.good, p) } : null),
         ...(r && once.pkg ? { pins: r.pins || once.pins || [] } : null),
       } as Is;
     } else {
-      cikti = [{ state: 'queued', good: 0, scrap: 0, meas: {}, pins: [], fresh: !r && !onizleme, baseGood: 0, ...(r ? sonucAlanlari(r) : null), ...taban } as Is, ...cikti];
+      const yeni = { state: 'queued', good: 0, scrap: 0, meas: {}, pins: [], fresh: !r && !onizleme, baseGood: 0, ...(r ? sonucAlanlari(r) : null), ...taban } as Is;
+      cikti = [onizleme ? yeni : { ...yeni, good: acilisIyisi(yeni.good, p) }, ...cikti];
     }
   }
   // TMI'de biten emrin işi terminalde de biter (kart #1194): sayaç kapanır, iş biten işlere geçer.
