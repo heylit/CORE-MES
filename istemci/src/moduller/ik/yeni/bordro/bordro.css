@@ -16,8 +16,9 @@
 .tc-ikb-baslik-eylem, .tc-ikb-arac { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-2); }
 
 /* bölüm ve kutu */
+/* Tek sütun ekran genişliğinde kalır; geniş hesap tablosu kendi kabında kayar, kutuyu ve sayfayı genişletmez. */
 .tc-ikb-bolum, .tc-ikb-kutu {
-  display: grid; gap: var(--b-3); min-width: 0; padding: var(--b-4);
+  display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--b-3); min-width: 0; padding: var(--b-4);
   border: 1px solid var(--edge); border-radius: var(--yari-2); background: var(--panel); color: var(--ink);
 }
 .tc-ikb-kutu h3, .tc-ikb-bolum-ust h3 { margin: 0; font-size: var(--yazi-m); }
