@@ -15,12 +15,13 @@ import { DURUM_ANAHTARI } from '../recete-rota/disari.ts';
 import { PLANLAMA_ANAHTARI } from './disari.ts';
 import * as sorgular from './sorgular.ts';
 import { SIZ_BASKA_PENCERE } from './taslak-kurallar.ts';
+import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
 
 // 3733: Canlıya al'da araya giren değişiklik kaynağına göre ayrılır (gerçek PostgreSQL). Veri yenilemesi (bekleyen kimliği 'dis-') çatışma
 // sayılmaz; kişinin başka penceredeki değişikliği yalnız aynı emirde "Siz (başka pencerede)" diye, başkasınınki adıyla, plan ayarı yapanın
 // adıyla bütün planda sorulur. Veriler uydurmadır.
 const PAROLA = 'dogru-parola-1';
-const BUGUN = new Date().toISOString().slice(0, 10);
+const BUGUN = tesisGunu(new Date());
 const receteRotaKaydiEkle = (db: Db, deger: unknown, kisiId: number) => db.sorgu(
   `INSERT INTO recete_rota_kayit (anahtar, bicim, deger, surum, guncelleyen_kisi_id) VALUES ($1, 'json', $2::jsonb, nextval('recete_rota_surum'), $3)`,
   [DURUM_ANAHTARI, JSON.stringify(deger), kisiId]);

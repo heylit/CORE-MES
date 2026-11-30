@@ -14,6 +14,7 @@ import { logoAynaOzetiCozucusu, logoEslemeYaziciCozucusu, logoKartAynasiCozucusu
 import type { LogoAynaKarti } from './disari.ts';
 import { logoGecisAdayligi, logoKullanimEsigi, logoKullanimNedenleri } from './kurallar.ts';
 import { tamGovde } from './test-kart.ts';
+import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
 
 const PAROLA = 'dogru-parola-1';
 
@@ -413,7 +414,7 @@ describe('Logo geçişi: liste, toplu bağla ve al, geri al (3068 a; gerçek Pos
 
   test('LGG-7 Kullanılanlar (3079 a): iz okununca açılış süzgeci; stok, son 12 ayda hareket ya da açık sipariş; neden satırda; 12 aydan eski hareket saymaz', async () => {
     ayna.length = 0;
-    const bugun = new Date().toISOString().slice(0, 10);
+    const bugun = tesisGunu(new Date());
     const yil = Number(bugun.slice(0, 4));
     const yeni = `${yil}-01-01` > bugun ? `${yil - 1}-12-31` : `${yil}-01-01`;
     ayna.push(

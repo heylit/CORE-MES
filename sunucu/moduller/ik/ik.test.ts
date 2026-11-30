@@ -83,14 +83,14 @@ describe('İnsan Kaynakları (gerçek PostgreSQL, gerçek giriş)', () => {
   // üç iş günüdür. Sabit tarih o gün geçince talebi 422'ye düşürürdü.
   const gunSonra = (tarih: string, gun: number): string => new Date(Date.parse(`${tarih}T00:00:00Z`) + gun * 86_400_000).toISOString().slice(0, 10);
   const izinBasi = ((): string => {
-    const t = new Date(Date.now() + 30 * 86_400_000).toISOString().slice(0, 10);
+    const t = tesisGunu(Date.now() + 30 * 86_400_000);
     return gunSonra(t, (8 - new Date(`${t}T00:00:00Z`).getUTCDay()) % 7);
   })();
   const izinSonu = gunSonra(izinBasi, 2);
   const izin = (id: string, empId: string, durum: string, ek: Govde = {}): Govde =>
     ({ id, kind: 'leave', empId, tur: 'Yıllık izin', baslangic: izinBasi, bitis: izinSonu, gun: 3, durum, ...ek });
-  const buAy = (): string => new Date().toISOString().slice(0, 7);
-  const sonrakiAyBasi = (): string => { const d = new Date(); return new Date(Date.UTC(d.getFullYear(), d.getMonth() + 1, 1)).toISOString().slice(0, 10); };
+  const buAy = (): string => tesisGunu(new Date()).slice(0, 7);
+  const sonrakiAyBasi = (): string => { const [y, a] = tesisGunu(new Date()).split('-').map(Number); return new Date(Date.UTC(y!, a!, 1)).toISOString().slice(0, 10); };
 
   before(async () => {
     ortam = await testVeritabaniKur('ik');
