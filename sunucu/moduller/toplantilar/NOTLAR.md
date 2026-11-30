@@ -47,3 +47,11 @@
 - Şablon `konuTuru: 'proje'` taşır: formda şablon seçilince Konu Proje olur.
 - Göç 20261129194500: şablon CHECK'i `devreye-alma` ve `uretilebilirlik-gg` (3904-1) ile genişler; satır değişmez.
 - Ön izlemedeki ikinci blok (emirlerin hazırlık eksikleri) girmedi: hazırlık görevi zaten emir ve madde başınadır, aynı eksiği iki kez gösterirdi.
+
+## 3904 a dilim 1: Üretilebilirlik Gözden Geçirme (kart 3904-1)
+- Şablon `uretilebilirlik-gg` (tür yeni `muhendislik`, 45 dk, konu RFQ); gündem parça ve talepten sonuç önerisine yedi madde. Go/No-Go kararı RFQ'nun kendi sekmesinde verilir; toplantı yalnız okur.
+- Konu türü `rfq` (sütun `rfq_id`, `siparisler_rfq`'ya FK). Konu, arama ve bağlama okuyana göre: `siparisler/disari` `rfqKonuOzeti`, `rfqAra`; RFQ'yu okuyamayan bağlayamaz (400 "RFQ bulunamadı", olmayanla aynı cevap), aramada görmez, katıldığı toplantıda konu ayrıntısı null. Değiştirmede konu aynı RFQ kalıyorsa denetlenmez. İptal RFQ aramaya gelmez.
+- Bloklar (TOP-19, `siparisler.oku` ya da `siparisler.rfq-degerlendir`): RFQ özeti, RFQ dosyaları (okuyanın Ortak Dosyalar düzeyi; klasörü görmüyorsa yetkisiz), ön teknik ve Go/No-Go. Kaynak `rfqToplantiOzeti(db, kullanici, rfqId)`.
+- RFQ başkasına kopyalanmaz (RFQ yazarıyla uzlaşı): kapanış görüntüsü RFQ bloklarının yerine boş işaret saklar, kapanmış toplantıda bu bloklar okuyan için canlı okunur (RFQ'daki sonraki değişiklik görünür).
+- Göç 20261130073700: `rfq_id` sütunu, tek konu kısıtı ve tür kısıtı genişler; satır değişmez.
+

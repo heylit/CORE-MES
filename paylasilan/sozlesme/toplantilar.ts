@@ -29,7 +29,7 @@ const istegeBagli = (en: number) => z.preprocess(
 
 const konuGovdesi = z.discriminatedUnion('tur', [
   z.object({ tur: z.literal('serbest') }),
-  z.object({ tur: z.enum(['proje', 'uretim-emri', 'firma']), id: KIMLIK }),
+  z.object({ tur: z.enum(['proje', 'uretim-emri', 'firma', 'rfq']), id: KIMLIK }),
 ]);
 export type KonuGovdesi = z.output<typeof konuGovdesi>;
 
@@ -70,15 +70,15 @@ export const aksiyonGorevGovdesi = z.object({ ...beklenenSurum });
 
 export const toplantiListeSorgusu = z.object({ kapsam: z.enum(TOPLANTI_KAPSAMLARI).prefault('yaklasan') });
 export const konuAramaSorgusu = z.object({
-  tur: z.enum(['proje', 'uretim-emri', 'firma']),
+  tur: z.enum(['proje', 'uretim-emri', 'firma', 'rfq']),
   q: z.string().trim().max(60).prefault(''),
 });
 
 const kisiSemasi = z.object({ id: z.number().int(), ad: z.string() });
 export const konuSemasi = z.object({
-  tur: z.enum(['proje', 'uretim-emri', 'firma']),
+  tur: z.enum(['proje', 'uretim-emri', 'firma', 'rfq']),
   id: z.number().int(),
-  // Belge numarası ya da kodu (proje kodu, emir no, firma kodu); kodu olmayan firmada null.
+  // Belge numarası ya da kodu (proje kodu, emir no, firma kodu, RFQ no); kodu olmayan firmada null.
   no: z.string().nullable(),
   ad: z.string().nullable(),
   durum: z.string().nullable(),

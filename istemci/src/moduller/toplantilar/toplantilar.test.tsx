@@ -109,11 +109,11 @@ describe('Şablonlu toplantı (3842 a)', () => {
       { kod: 'duran-tezgahlar', durum: 'tamam', ozet: '0', ton: 'iyi', satirlar: [{ etiket: 'Duran tezgah yok', deger: null, ton: 'notr', mesaj: true }] },
     ],
   };
-  function sunucu(gonderilen: string[], islemler: string[] = ['sayfa.toplantilar', 'toplantilar.yaz'], girdiIstekleri: string[] = []) {
+  function sunucu(gonderilen: string[], islemler: string[] = ['sayfa.toplantilar', 'toplantilar.yaz'], girdiIstekleri: string[] = [], girdiCevabi: GirdilerCevabi = girdiler) {
     vi.stubGlobal('fetch', vi.fn(async (adres: string, init?: RequestInit) => {
       const yol = new URL(adres, 'http://yerel').pathname.replace('/api', '');
       if (yol === '/oturum') return json(200, { kullanici: { id: 1, ad: 'ORN-Düzenleyen', islemler } });
-      if (yol.endsWith('/girdiler')) { girdiIstekleri.push(yol); return json(200, girdiler); }
+      if (yol.endsWith('/girdiler')) { girdiIstekleri.push(yol); return json(200, girdiCevabi); }
       if (init?.method === 'POST') gonderilen.push(`${yol} ${String(init.body)}`);
       return json(200, sablonlu());
     }));
@@ -173,6 +173,24 @@ describe('Şablonlu toplantı (3842 a)', () => {
     expect(await screen.findByText('en düşük %58')).toBeTruthy();
   });
 
+  it('kapanmışta canlı okunan RFQ blokları "Güncel" taşır, saklananlar taşımaz; uzun değer tam satırda sarılır (3904-1)', async () => {
+    sunucu([], undefined, [], {
+      kaynak: 'goruntu', alindi: '2026-11-29T05:00:00Z', gun: null,
+      bloklar: [
+        { kod: 'onceki-aksiyonlar', durum: 'tamam', ozet: '0', ton: 'iyi', satirlar: [{ etiket: 'Açık aksiyon yok', deger: null, ton: 'notr', mesaj: true }] },
+        { kod: 'rfq-ozet', durum: 'tamam', ozet: 'ORN-RFQ-1', ton: 'notr', satirlar: [
+          { etiket: 'Konu', deger: 'ORN Uzun konu metni flanş ve mil', ton: 'notr' }, { etiket: 'Durum', deger: 'Taslak', ton: 'notr' },
+        ] },
+      ],
+    });
+    ac(<ToplantiGorunumu t={sablonlu({ durum: 'yapildi', sablon: 'uretilebilirlik-gg' })} eposta={false} />);
+    const ozet = (await screen.findByText('RFQ özeti')).closest('li')!;
+    expect(within(ozet).getByText('Güncel')).toBeTruthy();
+    expect(within(screen.getByText('Önceki toplantılardan açık aksiyonlar').closest('li')!).queryByText('Güncel')).toBeNull();
+    expect(within(ozet).getByText('ORN Uzun konu metni flanş ve mil').parentElement!.hasAttribute('data-uzun')).toBe(true);
+    expect(within(ozet).getByText('Taslak').parentElement!.hasAttribute('data-uzun')).toBe(false);
+  });
+
   it('kapanmış tutanakta not eklenmez, not değiştirilmez', () => {
     sunucu([]);
     ac(<ToplantiGorunumu t={sablonlu({ durum: 'yapildi', notlar: [{ ...sablonlu().notlar[0]!, degistirebilir: false }] })} eposta={false} />);
@@ -218,6 +236,10 @@ describe('Şablonlu toplantı (3842 a)', () => {
     fireEvent.change(screen.getByLabelText(/^Şablon/), { target: { value: 'devreye-alma' } });
     expect(konu()).toBe('proje');
     expect((screen.getByLabelText(/^Tür/) as HTMLSelectElement).value).toBe('proje');
+    // 3904-1: üretilebilirlik GG konuyu RFQ, türü Mühendislik yapar.
+    fireEvent.change(screen.getByLabelText(/^Şablon/), { target: { value: 'uretilebilirlik-gg' } });
+    expect(konu()).toBe('rfq');
+    expect((screen.getByLabelText(/^Tür/) as HTMLSelectElement).value).toBe('muhendislik');
     fireEvent.change(screen.getByLabelText(/^Konu$/), { target: { value: 'firma' } });
     fireEvent.change(screen.getByLabelText(/^Şablon/), { target: { value: 'uretim-gg' } });
     expect(konu()).toBe('firma');

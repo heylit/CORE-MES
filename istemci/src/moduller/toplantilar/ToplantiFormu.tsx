@@ -148,7 +148,7 @@ export function ToplantiFormu({ toplanti, eposta, kapat, kaydedildi }: {
       {d.konuTuru !== 'serbest' ? (
         <KayitSecici
           etiket={KONU_TUR_ADLARI[d.konuTuru]} deger={d.konu} yol="/toplantilar/konu-ara" suzgec={{ tur: d.konuTuru }}
-          simge={d.konuTuru === 'proje' ? 'kanban' : d.konuTuru === 'firma' ? 'building' : 'file'}
+          simge={d.konuTuru === 'proje' ? 'kanban' : d.konuTuru === 'firma' ? 'building' : d.konuTuru === 'rfq' ? 'clipboard-check' : 'file'}
           sec={(k) => form.degistir({ konu: k === null ? null : { id: k.id, kod: k.kod, ad: k.ad } })}
         />
       ) : <p className="tc-top-ipucu">Serbest konuda bağlı kayıt yoktur; konu başlıktır.</p>}

@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import type { GirdilerCevabi, KatilimDurumu, Toplanti, ToplantiAksiyonu, ToplantiNotu } from '#paylasilan/sozlesme/toplantilar.ts';
-import { GIRDI_BLOK_ADLARI, KATILIM_DURUMLARI, KATILIM_DURUM_ADLARI } from '#paylasilan/sozlesme/toplanti-sabitleri.ts';
+import { GIRDI_BLOK_ADLARI, KAPANISTA_CANLI_BLOKLAR, KATILIM_DURUMLARI, KATILIM_DURUM_ADLARI } from '#paylasilan/sozlesme/toplanti-sabitleri.ts';
 import { CokSatir, Dugme, DurumKutusu, Kart, OnayPenceresi, Pencere, Rozet } from '../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { yeniIstekKimligi } from '../../ortak/veri/istek-kimligi.ts';
@@ -10,6 +10,10 @@ import { GIRDI_TONU, gunMetni, saati, tarihi } from './gosterim.ts';
 import { useToplantiKomutu } from './komut.ts';
 
 // 3842 a: şablonlu toplantının canlı tutanağı. Not, karar ve aksiyon gündem maddesine bağlanır; "Genel" maddesizdir.
+
+// Bu uzunluktan uzun değer (RFQ konusu, müşteri adı) tek satırda sütunu genişletip dar ekranda yatay kaydırırdı;
+// etiket üstte, değer altta tam genişlikte sarılır. Kısa değer ("08:00-16:00") sağda tek satır kalır.
+const UZUN_DEGER = 14;
 
 const genisEkran = (): boolean => typeof window.matchMedia !== 'function' || window.matchMedia('(min-width: 1280px)').matches;
 
@@ -35,13 +39,14 @@ export function GirdilerPaneli({ t }: { t: Toplanti }) {
                 <div className="tc-top-blok-ust">
                   <span className="tc-top-ad">{GIRDI_BLOK_ADLARI[b.kod]}</span>
                   {b.durum === 'tamam' && b.ozet !== null && <Rozet ton={GIRDI_TONU[b.ton]}>{b.ozet}</Rozet>}
+                  {g.kaynak === 'goruntu' && KAPANISTA_CANLI_BLOKLAR.includes(b.kod) && <Rozet ton="bilgi" gorunum="cizgi">Güncel</Rozet>}
                 </div>
                 {b.durum === 'yetkisiz' && <p className="tc-top-ipucu">Bu bilgiyi görme yetkin yok.</p>}
                 {b.durum === 'okunamadi' && <p className="tc-top-ipucu">Kaynak okunamadı.</p>}
                 {b.durum === 'tamam' && b.satirlar.length > 0 && (
                   <dl className="tc-top-bilgi tc-top-blok-bilgi">
                     {b.satirlar.map((x, i) => (
-                      <div key={`${String(i)}-${x.etiket}`} className="tc-top-blok-satir" data-ton={x.ton} data-mesaj={x.mesaj === true ? '' : undefined}>
+                      <div key={`${String(i)}-${x.etiket}`} className="tc-top-blok-satir" data-ton={x.ton} data-mesaj={x.mesaj === true ? '' : undefined} data-uzun={(x.deger?.length ?? 0) > UZUN_DEGER ? '' : undefined}>
                         <dt>{x.etiket}</dt>{x.mesaj !== true && <dd className="mono">{x.deger ?? '-'}</dd>}
                       </div>
                     ))}

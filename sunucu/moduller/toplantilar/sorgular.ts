@@ -16,18 +16,19 @@ export interface ToplantiSatiri {
   projeId: number | null;
   uretimEmriId: number | null;
   firmaId: number | null;
+  rfqId: number | null;
   duzenleyenKisiId: number;
   durum: ToplantiDurumu;
   iptalNedeni: string | null;
   surum: number;
 }
 const TOPLANTI_SUTUNLARI = `t.id, t.baslik, t.tur, t.sablon, ${zamanMetni('t.baslangic')} AS baslangic, ${zamanMetni('t.bitis')} AS bitis, t.yer,
-  t.proje_id AS "projeId", t.uretim_emri_id AS "uretimEmriId", t.firma_id AS "firmaId", t.duzenleyen_kisi_id AS "duzenleyenKisiId",
+  t.proje_id AS "projeId", t.uretim_emri_id AS "uretimEmriId", t.firma_id AS "firmaId", t.rfq_id AS "rfqId", t.duzenleyen_kisi_id AS "duzenleyenKisiId",
   t.durum, t.iptal_nedeni AS "iptalNedeni", t.surum`;
 
 export interface ToplantiYazisi {
   baslik: string; tur: ToplantiTuru; sablon: ToplantiSablonu | null; baslangic: string; bitis: string; yer: string | null;
-  projeId: number | null; uretimEmriId: number | null; firmaId: number | null;
+  projeId: number | null; uretimEmriId: number | null; firmaId: number | null; rfqId: number | null;
 }
 
 export async function simdi(db: Db): Promise<string> {
@@ -77,9 +78,9 @@ export async function katiliyorMu(db: Db, toplantiId: number, kisiId: number): P
 
 export async function toplantiEkle(db: Db, t: ToplantiYazisi, kisiId: number): Promise<number> {
   const satir = await db.tek<{ id: number }>(
-    `INSERT INTO toplantilar_toplanti (baslik, tur, baslangic, bitis, yer, proje_id, uretim_emri_id, firma_id, duzenleyen_kisi_id, sablon)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING id`,
-    [t.baslik, t.tur, t.baslangic, t.bitis, t.yer, t.projeId, t.uretimEmriId, t.firmaId, kisiId, t.sablon],
+    `INSERT INTO toplantilar_toplanti (baslik, tur, baslangic, bitis, yer, proje_id, uretim_emri_id, firma_id, duzenleyen_kisi_id, sablon, rfq_id)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) RETURNING id`,
+    [t.baslik, t.tur, t.baslangic, t.bitis, t.yer, t.projeId, t.uretimEmriId, t.firmaId, kisiId, t.sablon, t.rfqId],
   );
   if (satir === null) throw new Error('Toplantı eklenemedi');
   return satir.id;
@@ -89,9 +90,9 @@ export function toplantiGuncelle(db: Db, id: number, t: ToplantiYazisi, surum: n
   return db.tek<{ id: number }>(
     `UPDATE toplantilar_toplanti
         SET baslik = $2, tur = $3, baslangic = $4, bitis = $5, yer = $6, proje_id = $7, uretim_emri_id = $8, firma_id = $9,
-            guncelleyen_kisi_id = $10, guncelleme = now(), surum = surum + 1, sablon = $12
+            guncelleyen_kisi_id = $10, guncelleme = now(), surum = surum + 1, sablon = $12, rfq_id = $13
       WHERE id = $1 AND surum = $11 AND durum = 'planlandi' RETURNING id`,
-    [id, t.baslik, t.tur, t.baslangic, t.bitis, t.yer, t.projeId, t.uretimEmriId, t.firmaId, kisiId, surum, t.sablon],
+    [id, t.baslik, t.tur, t.baslangic, t.bitis, t.yer, t.projeId, t.uretimEmriId, t.firmaId, kisiId, surum, t.sablon, t.rfqId],
   );
 }
 

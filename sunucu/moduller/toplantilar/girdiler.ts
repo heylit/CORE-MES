@@ -5,10 +5,11 @@ import type { GirdiBlogu, GirdiBloguVerisi, ToplantiSablonu } from '#paylasilan/
 import { tesisGunBasi, tesisGunu } from '#paylasilan/tesis-zamani.ts';
 import { kisiAdlari } from '../kisiler/disari.ts';
 import { projeninHazirlikGorevleri } from '../projeler/disari.ts';
+import { rfqToplantiOzeti, type RfqToplantiOzeti } from '../siparisler/disari.ts';
 import { istasyonOeeleri } from '../oee/disari.ts';
 import { acikDuruslar, acikIsEmirleri, istasyonDurusSureleri } from '../uretim-emirleri/disari.ts';
 import { vardiyaTanimlari } from '../vardiya/disari.ts';
-import { IS_SATIR_EN_COK, adet, blokGorurMu, devredenVardiya, gorenKisi, isEtiketi, isleriAyir, mesajSatiri, oeeTonu, okunamayanBlok, oncekiGun, hazirlikGoruntuBlogu, projeHazirlikBlogu, projesizHazirlikBlogu, sureMetni, yetkisizBlok, yuzde, type OncekiSatir } from './kurallar.ts';
+import { IS_SATIR_EN_COK, adet, blokGorurMu, devredenVardiya, gorenKisi, isEtiketi, isleriAyir, mesajSatiri, oeeTonu, okunamayanBlok, oncekiGun, hazirlikGoruntuBlogu, projeHazirlikBlogu, projesizHazirlikBlogu, rfqBloguMu, rfqDosyaBlogu, rfqGoruntuIsareti, rfqOnTeknikBlogu, rfqOzetBlogu, rfqsizBlok, rfqYokBlok, sureMetni, yetkisizBlok, yuzde, type OncekiSatir } from './kurallar.ts';
 import * as s from './sorgular.ts';
 
 // 3842 a: şablonun sistemden girdileri. Her blok kaynak modülün disari.ts'inden okunur; okuyanın kaynak işlemi yoksa blok "yetkisiz"
@@ -17,7 +18,7 @@ const OEE_SATIR_EN_COK = 6;
 const DURUS_SATIR_EN_COK = 5;
 
 type IstasyonOeesi = Awaited<ReturnType<typeof istasyonOeeleri>>[number];
-interface Baglam { db: Db; k: Kullanici; toplantiId: number; sablon: ToplantiSablonu; baslangic: string; gun: string; projeId: number | null; oee: () => Promise<IstasyonOeesi[]>; isler: () => ReturnType<typeof acikIsEmirleri> }
+interface Baglam { db: Db; k: Kullanici; toplantiId: number; sablon: ToplantiSablonu; baslangic: string; gun: string; projeId: number | null; rfqId: number | null; rfq: () => Promise<RfqToplantiOzeti | null>; oee: () => Promise<IstasyonOeesi[]>; isler: () => ReturnType<typeof acikIsEmirleri> }
 
 function uretimBlogu(liste: readonly IstasyonOeesi[]): GirdiBloguVerisi {
   if (liste.length === 0) return { kod: 'uretim', durum: 'tamam', ozet: null, ton: 'notr', satirlar: [mesajSatiri('Sayım yok')] };
@@ -137,6 +138,16 @@ async function projeHazirlikOku(b: Baglam, korumali: boolean): Promise<GirdiBlog
   return (korumali ? hazirlikGoruntuBlogu : projeHazirlikBlogu)(satirlar, tesisGunu(Date.now()));
 }
 
+type RfqBlogu = 'rfq-ozet' | 'rfq-dosyalar' | 'rfq-on-teknik';
+async function rfqOku(b: Pick<Baglam, 'rfqId' | 'rfq'>, kod: RfqBlogu): Promise<GirdiBloguVerisi> {
+  if (b.rfqId === null) return rfqsizBlok(kod);
+  const r = await b.rfq();
+  if (r === null) return rfqYokBlok(kod);
+  if (kod === 'rfq-ozet') return rfqOzetBlogu(r);
+  if (kod === 'rfq-dosyalar') return rfqDosyaBlogu(r.belgeler);
+  return rfqOnTeknikBlogu(r.onTeknik, r.karar);
+}
+
 async function blokOku(b: Baglam, kod: GirdiBlogu, korumali: boolean): Promise<GirdiBloguVerisi> {
   if (!blokGorurMu(kod, b.k.islemler)) return yetkisizBlok(kod);
   switch (kod) {
@@ -150,21 +161,26 @@ async function blokOku(b: Baglam, kod: GirdiBlogu, korumali: boolean): Promise<G
     case 'kalite': return kaliteBlogu(b);
     case 'onceki-aksiyonlar': return oncekiBlogu(b, korumali);
     case 'proje-hazirlik': return projeHazirlikOku(b, korumali);
+    case 'rfq-ozet':
+    case 'rfq-dosyalar':
+    case 'rfq-on-teknik': return korumali ? rfqGoruntuIsareti(kod) : rfqOku(b, kod);
   }
 }
 
 // Canlı okuma (GET, okuma transaction'ı): kaynak hatası isteği düşürür. Kapanışta (korumali) her blok kendi kayıt noktasında okunur:
 // okunamayan blok "okunamadi" diye saklanır, kapanış yine olur.
 export async function girdileriOku(
-  db: Db, k: Kullanici, t: { id: number; sablon: ToplantiSablonu; baslangic: string; projeId: number | null }, korumali: boolean,
+  db: Db, k: Kullanici, t: { id: number; sablon: ToplantiSablonu; baslangic: string; projeId: number | null; rfqId: number | null }, korumali: boolean,
 ): Promise<{ gun: string; bloklar: GirdiBloguVerisi[] }> {
   // Üretim GG dünü, devir-teslim toplantı gününü okur (devreden vardiya gece yarısından önce başlamış olabilir: aralık TOP-16'da).
   const toplantiGunu = tesisGunu(Date.parse(t.baslangic));
   const gun = t.sablon === 'devir-teslim' ? toplantiGunu : oncekiGun(toplantiGunu);
   let oeeOnbellek: Promise<IstasyonOeesi[]> | null = null;
   let islerOnbellek: ReturnType<typeof acikIsEmirleri> | null = null;
+  let rfqOnbellek: Promise<RfqToplantiOzeti | null> | null = null;
   const b: Baglam = {
-    db, k, toplantiId: t.id, sablon: t.sablon, baslangic: t.baslangic, gun, projeId: t.projeId,
+    db, k, toplantiId: t.id, sablon: t.sablon, baslangic: t.baslangic, gun, projeId: t.projeId, rfqId: t.rfqId,
+    rfq: () => (rfqOnbellek ??= t.rfqId === null ? Promise.resolve(null) : rfqToplantiOzeti(db, k, t.rfqId)),
     oee: () => (oeeOnbellek ??= istasyonOeeleri(db, k, { baslangic: gun, bitis: gun })),
     isler: () => (islerOnbellek ??= acikIsEmirleri(db)),
   };
@@ -183,4 +199,14 @@ export async function girdileriOku(
     }
   }
   return { gun, bloklar };
+}
+
+// TOP-19: kapanmış toplantıda RFQ blokları görüntüden değil, okuyan için canlı okunur (RFQ başkasına kopyalanmaz).
+export async function rfqBloklariniCanliOku(db: Db, k: Kullanici, rfqId: number | null, bloklar: readonly GirdiBloguVerisi[]): Promise<GirdiBloguVerisi[]> {
+  if (!bloklar.some((x) => rfqBloguMu(x.kod))) return [...bloklar];
+  let onbellek: Promise<RfqToplantiOzeti | null> | null = null;
+  const b = { rfqId, rfq: () => (onbellek ??= rfqId === null ? Promise.resolve(null) : rfqToplantiOzeti(db, k, rfqId)) };
+  const sonuc: GirdiBloguVerisi[] = [];
+  for (const x of bloklar) sonuc.push(rfqBloguMu(x.kod) && x.durum === 'tamam' ? await rfqOku(b, x.kod as RfqBlogu) : x);
+  return sonuc;
 }

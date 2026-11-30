@@ -162,11 +162,11 @@ export function ToplantiGorunumu({ t, eposta }: { t: Toplanti; eposta: boolean }
           <div className="tc-top-a-konu">
           <Kart baslik={`Konu: ${KONU_TUR_ADLARI[t.konuTuru]}`} simge="pin">
             {t.konu === null
-              ? <p className="tc-top-ipucu">{t.konuTuru === 'serbest' ? 'Bağlı kayıt yok; konu başlıktır.' : 'Bağlı kayıt artık bulunamıyor.'}</p>
+              ? <p className="tc-top-ipucu">{t.konuTuru === 'serbest' ? 'Bağlı kayıt yok; konu başlıktır.' : t.konuTuru === 'rfq' ? 'RFQ’yu görme yetkin yok ya da kayıt artık bulunamıyor.' : 'Bağlı kayıt artık bulunamıyor.'}</p>
               : (
                 <dl className="tc-top-bilgi">
                   <dt>Kayıt</dt>
-                  <dd><Link to={konuYolu(t.konu.tur, t.konu.id)} className="mono">{t.konu.no ?? t.konu.ad}</Link>{t.konu.ad !== null && t.konu.no !== null ? ` · ${t.konu.ad}` : ''}</dd>
+                  <dd><Link to={konuYolu(t.konu.tur, t.konu.id)} className="mono tc-top-konu-bag">{t.konu.no ?? t.konu.ad}</Link>{t.konu.ad !== null && t.konu.no !== null ? ` · ${t.konu.ad}` : ''}</dd>
                   {t.konu.durum !== null && (<><dt>Durum</dt><dd>{t.konu.durum}</dd></>)}
                   {t.konu.tarih !== null && (<><dt>Teslim</dt><dd className="mono">{gunMetni(t.konu.tarih)}</dd></>)}
                 </dl>
