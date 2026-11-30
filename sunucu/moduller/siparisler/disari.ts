@@ -67,5 +67,7 @@ export { rfqToplantiOzeti } from './rfq-servis.ts';
 export type { RfqToplantiOzeti } from './rfq-servis.ts';
 export { rfqAra, rfqKonuOzeti } from './rfq-servis.ts';
 export type { RfqKonuOzeti } from './rfq-servis.ts';
+export { rfqKalemKunyeleri, rfqOnRotaKaynagi } from './rfq-servis.ts';
+export type { RfqOnRotaKaynagi } from './rfq-servis.ts';
 export { rfqDegistiDinle } from './siparis-olaylari.ts';
 export type { RfqOlayi } from './siparis-olaylari.ts';

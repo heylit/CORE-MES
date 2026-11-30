@@ -110,6 +110,36 @@ export async function rfqKonuOzeti(db: Db, kullanici: Kullanici, rfqId: number):
   return o ?? null;
 }
 
+// 3902-5 (3958): proses ön rotası RFQ kalemlerinden dolar, ön teknik başlıklar satırda salt okunur görünür. Okuyamayana ya da yoksa null.
+export interface RfqOnRotaKaynagi {
+  rfqId: number; no: string; konu: string; durum: Rfq['durum'];
+  kalemler: { id: number; sira: number; malzemeNo: number | null; tanim: string; miktar: string; birim: string | null }[];
+  onTeknik: RfqDegerlendirmesi['basliklar'] | null;
+}
+
+export async function rfqOnRotaKaynagi(db: Db, kullanici: Kullanici, rfqId: number): Promise<RfqOnRotaKaynagi | null> {
+  if (!rfqOkuyabilir(kullanici)) return null;
+  const s = await sorgular.rfqGetir(db, rfqId);
+  if (s === null) return null;
+  const kalemler = await sorgular.rfqKalemleri(db, rfqId);
+  const kartlar = await malzemeOzetleri(db, kalemler.flatMap((k) => (k.malzeme_no === null ? [] : [k.malzeme_no])));
+  const d = await sorgular.rfqDegerlendirmesi(db, rfqId);
+  return {
+    rfqId: s.id, no: s.no, konu: s.konu, durum: s.durum,
+    kalemler: kalemler.map((k) => ({
+      id: k.id, sira: k.sira, malzemeNo: k.malzeme_no, tanim: k.tanim, miktar: k.miktar,
+      birim: k.birim ?? (k.malzeme_no === null ? undefined : kartlar.get(k.malzeme_no)?.birim) ?? null,
+    })),
+    onTeknik: d === null ? null : degerlendirmeCevabi(d).basliklar,
+  };
+}
+
+// Ön rota listesinde RFQ numarası için kalem künyesi. Yetki denetlemez (çağıran proses.oku ile korur); olmayan kimlik haritada yoktur.
+export async function rfqKalemKunyeleri(db: Db, kalemIdler: number[]): Promise<Map<number, { rfqId: number; rfqNo: string; sira: number; tanim: string; malzemeNo: number | null }>> {
+  const satirlar = kalemIdler.length === 0 ? [] : await sorgular.rfqKalemKunyeleri(db, [...new Set(kalemIdler)]);
+  return new Map(satirlar.map((k) => [k.id, { rfqId: k.rfq_id, rfqNo: k.rfq_no, sira: k.sira, tanim: k.tanim, malzemeNo: k.malzeme_no }]));
+}
+
 export async function rfqAyrintisi(db: Db, id: number): Promise<RfqAyrintisi> {
   const satir = await sorgular.rfqGetir(db, id);
   if (satir === null) throw bulunamadi(RFQ_YOK);

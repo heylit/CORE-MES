@@ -13,7 +13,7 @@ import { denetimYaz } from '../denetim/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
-import { rfqAra, rfqKonuOzeti, rfqToplantiOzeti } from './disari.ts';
+import { rfqAra, rfqKalemKunyeleri, rfqKonuOzeti, rfqOnRotaKaynagi, rfqToplantiOzeti } from './disari.ts';
 
 const PAROLA = 'dogru-parola-1';
 const pdf = (): Buffer => Buffer.concat([Buffer.from('%PDF-1.7\n'), randomBytes(1200)]);
@@ -266,5 +266,29 @@ describe('siparisler satış RFQ belgeleri ve teklif sürümünün dayandığı 
     assert.deepEqual(await o().vt.tx((db) => rfqKonuOzeti(db, cam.kullanici, c.id)), {
       id: c.id, no: c.no, musteriRfqNo: 'ORN-MRFQ-1', konu: 'Deneme iptal araxx', firmaAd: 'Deneme Firma RFQ Belge', durum: 'iptal',
     });
+  });
+
+  test('SIP-RFQ-20 (3902-5, 3958): ön rota kaynağı kalemleri sırayla ve ön teknik başlıkları verir; künye kalem kimliğinden RFQ numarasını bulur', async () => {
+    const taslak = await rfqAc('Deneme ön rota taslak');
+    const satis = await girisYap('satis');
+    const t = await o().vt.tx((db) => rfqOnRotaKaynagi(db, satis.kullanici, taslak.id));
+    assert.ok(t !== null);
+    assert.deepEqual([t.no, t.konu, t.durum, t.onTeknik], [taslak.no, 'Deneme ön rota taslak', 'taslak', null]);
+    assert.deepEqual(t.kalemler.map((k) => [k.sira, k.malzemeNo, k.tanim, k.miktar, k.birim]), [[1, null, 'Deneme parça A', '10.000', null]]);
+
+    const r = await goVer(await rfqAc('Deneme ön rota GO'));
+    const g = await o().vt.tx((db) => rfqOnRotaKaynagi(db, satis.kullanici, r.id));
+    assert.equal(g?.durum, 'go');
+    assert.deepEqual(g?.onTeknik?.geometri, { durum: 'uygun', not: null });
+    assert.deepEqual(Object.keys(g?.onTeknik ?? {}).sort(), ['fason', 'geometri', 'kalite', 'malzeme', 'takim', 'tezgah']);
+
+    const yetkisiz: Kullanici = { id: satis.kullanici.id, ad: 'Deneme yetkisiz', islemler: [] };
+    assert.equal(await o().vt.tx((db) => rfqOnRotaKaynagi(db, yetkisiz, r.id)), null);
+    assert.equal(await o().vt.tx((db) => rfqOnRotaKaynagi(db, satis.kullanici, 999_999)), null);
+
+    const kalemId = g?.kalemler[0]?.id ?? 0;
+    const kunye = await o().vt.tx((db) => rfqKalemKunyeleri(db, [kalemId, kalemId, 999_999]));
+    assert.deepEqual([...kunye.entries()], [[kalemId, { rfqId: r.id, rfqNo: r.no, sira: 1, tanim: 'Deneme parça A', malzemeNo: null }]]);
+    assert.equal((await o().vt.tx((db) => rfqKalemKunyeleri(db, []))).size, 0);
   });
 });
