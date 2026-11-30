@@ -25,12 +25,12 @@ const ac = async (kullanici: Kullanici, sekme: string, yazmalar: Record<string, 
 };
 
 describe('F4 ayarlar', () => {
-  it('dokuz sekme prototipteki sırayla; kurulum yapılmışsa Şirket açılır', async () => {
+  it('on sekme prototipteki sırayla (3972 a: Onay eşikleri Sabit kıymetlerden sonra); kurulum yapılmışsa Şirket açılır', async () => {
     sunucuKur(YONETICI);
     finansAc('/finans/ayarlar');
     const serit = await screen.findByRole('tablist', { name: 'Ayar bölümleri' });
     expect(within(serit).getAllByRole('tab').map((s) => s.textContent)).toEqual([
-      'Şirket', 'Nakit ve düzenli ödemeler', 'Analiz ayarları', 'Veri aktarımı', 'Hesaplar', 'KDV oranları', 'Kurlar ve faiz', 'Sabit kıymetler', 'İlk kurulum',
+      'Şirket', 'Nakit ve düzenli ödemeler', 'Analiz ayarları', 'Veri aktarımı', 'Hesaplar', 'KDV oranları', 'Kurlar ve faiz', 'Sabit kıymetler', 'Onay eşikleri', 'İlk kurulum',
     ]);
     expect(within(serit).getByRole('tab', { selected: true }).textContent).toBe('Şirket');
     // Şirket adının esası satın almadır: alan salt okunur.
@@ -120,5 +120,41 @@ describe('F4 ayarlar', () => {
       belgeTarihi: '2026-10-01', yon: 'gelir', kategori: 'urun_satisi', firma: 'Deneme Musteri · M1', aciklama: 'Satış', tutar: 1000, kdvOrani: 20, vade: '2026-10-01',
     }] });
     expect((await screen.findAllByText('1 belge aktarıldı.')).length).toBeGreaterThan(0);
+  });
+});
+
+// 3972 a: onay eşikleri. Ayar örnekleri uydurmadır.
+describe('3972 onay eşikleri', () => {
+  const ESIK_YAZAN = kisi(12, ['sayfa.finans', 'finans.oku', 'finans.ayar', 'finans.onay-ayar']);
+  const ayar = { esikOdeme: '1500.00', esikIptal: null, esikEsitleme: '250.50', surum: 4, guncelleyenAdi: 'Deneme 12', guncelleme: '2026-10-19T07:00:00.000Z' };
+  const okuma = { 'GET /finans/onay-ayari': () => json(200, { ayar }) };
+
+  it('yönetici eşikleri değiştirir: Türkçe yazım sunucu biçimiyle, boş alan null olarak sürümle gider', async () => {
+    const istekler = await ac(ESIK_YAZAN, 'onay', { ...okuma, 'POST /finans/onay-ayari': () => json(200, { ayar: { ...ayar, surum: 5 } }) });
+    const form = await screen.findByRole('form', { name: 'Onay eşikleri' });
+    expect((within(form).getByLabelText('Ödeme eşiği (TL)') as HTMLInputElement).value).toBe('1500');
+    expect((within(form).getByLabelText('İptal eşiği (TL)') as HTMLInputElement).value).toBe('');
+    fireEvent.change(within(form).getByLabelText('İptal eşiği (TL)'), { target: { value: '2.000,50' } });
+    fireEvent.change(within(form).getByLabelText('Bakiye eşitleme eşiği (TL)'), { target: { value: '' } });
+    fireEvent.click(within(form).getByRole('button', { name: 'Kaydet' }));
+    await waitFor(() => expect(postlar(istekler).find((i) => i.yol === '/finans/onay-ayari')?.govde).toEqual({ surum: 4, esikOdeme: '1500', esikIptal: '2000.50', esikEsitleme: null }));
+  });
+
+  it('geçersiz eşik gitmez, alanın altında hata görünür', async () => {
+    const istekler = await ac(ESIK_YAZAN, 'onay', okuma);
+    const form = await screen.findByRole('form', { name: 'Onay eşikleri' });
+    fireEvent.change(within(form).getByLabelText('Ödeme eşiği (TL)'), { target: { value: '0' } });
+    fireEvent.click(within(form).getByRole('button', { name: 'Kaydet' }));
+    expect(await within(form).findByText(/Eşik sıfırdan büyük bir tutardır/)).toBeTruthy();
+    expect(postlar(istekler).some((i) => i.yol === '/finans/onay-ayari')).toBe(false);
+  });
+
+  it('finans.onay-ayar yoksa eşikler salt okunur, Kaydet yok; son değişikliği yapan görünür', async () => {
+    await ac(YONETICI, 'onay', okuma);
+    const form = await screen.findByRole('form', { name: 'Onay eşikleri' });
+    expect((within(form).getByLabelText('Ödeme eşiği (TL)') as HTMLInputElement).readOnly).toBe(true);
+    expect(within(form).queryByRole('button', { name: 'Kaydet' })).toBeNull();
+    expect(within(form).getByText(/Eşikleri yalnız yönetici değiştirir/)).toBeTruthy();
+    expect(within(form).getByText(/Son değişiklik: Deneme 12/)).toBeTruthy();
   });
 });

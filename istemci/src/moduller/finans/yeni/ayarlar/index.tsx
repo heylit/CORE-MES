@@ -12,13 +12,14 @@ import { onerilenEsik, type AyarDegisikligi } from './ayar-govdesi.ts';
 import { csvdenBelgeler, SABLON_BASLIKLARI, SABLON_SATIRLARI, type CsvSonucu } from './csv.ts';
 import { useAyarGonder } from './gonder.ts';
 import { ayarKomutu, duzenliEkleKomutu, duzenliGuncelleKomutu, duzenliKaldirKomutu, kurulumKomutlari, topluAktarKomutu, type DuzenliAlani } from './komutlar.ts';
+import { OnayEsikleriSekmesi } from './onay-esikleri.tsx';
 import { HesaplarSekmesi, KdvSekmesi, KurFaizSekmesi, SabitKiymetSekmesi } from './tablolar.tsx';
 import './ayarlar.css';
 
 // Finans ayarları (prototip ayar + tam kip sekmeleri). Ayar alanı değişince prototipteki gibi kısa bir bekleyişten sonra
 // kaydedilir; sunucu sürümü denetler. Yazma düğmeleri yetkiye göre gizlenir, asıl denetim uçtadır.
 
-export type AyarSekmesi = 'sirket' | 'nakit' | 'danisman' | 'veri' | 'hesaplar' | 'kdv' | 'kurlar' | 'sabit' | 'kurulum';
+export type AyarSekmesi = 'sirket' | 'nakit' | 'danisman' | 'veri' | 'hesaplar' | 'kdv' | 'kurlar' | 'sabit' | 'onay' | 'kurulum';
 export const AYAR_SEKMELERI: readonly Sekme<AyarSekmesi>[] = [
   { anahtar: 'sirket', baslik: 'Şirket', simge: 'building' },
   { anahtar: 'nakit', baslik: 'Nakit ve düzenli ödemeler', simge: 'lira' },
@@ -28,6 +29,7 @@ export const AYAR_SEKMELERI: readonly Sekme<AyarSekmesi>[] = [
   { anahtar: 'kdv', baslik: 'KDV oranları', simge: 'file' },
   { anahtar: 'kurlar', baslik: 'Kurlar ve faiz', simge: 'chart' },
   { anahtar: 'sabit', baslik: 'Sabit kıymetler', simge: 'cpu' },
+  { anahtar: 'onay', baslik: 'Onay eşikleri', simge: 'clipboard-check' },
   { anahtar: 'kurulum', baslik: 'İlk kurulum', simge: 'check' },
 ];
 const sekmeMi = (s: string | null): s is AyarSekmesi => AYAR_SEKMELERI.some((x) => x.anahtar === s);
@@ -53,6 +55,7 @@ export function Ayarlar({ finans, yetki, kayitGir }: EkranOzellikleri) {
         {secili === 'kdv' && <KdvSekmesi finans={finans} yetki={yetki} />}
         {secili === 'kurlar' && <KurFaizSekmesi finans={finans} yetki={yetki} />}
         {secili === 'sabit' && <SabitKiymetSekmesi finans={finans} yetki={yetki} />}
+        {secili === 'onay' && <OnayEsikleriSekmesi />}
         {secili === 'kurulum' && <IlkKurulumSekmesi {...ozellik} sec={sec} />}
       </div>
     </div>

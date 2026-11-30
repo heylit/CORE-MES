@@ -23,3 +23,6 @@
   display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr)); gap: var(--b-2); align-items: end;
   padding: var(--b-3) 0; border-bottom: 1px solid var(--edge);
 }
+.tc-fa-esik { display: grid; gap: var(--b-3); grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); align-items: start; }
+.tc-fa-esik-alt { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: var(--b-3); align-items: center; justify-content: space-between; }
+.tc-fa-esik > .tc-durum { grid-column: 1 / -1; }
