@@ -4,7 +4,7 @@ import { after, before, describe, test } from 'node:test';
 import { ISLEMLER } from '#paylasilan/islemler.ts';
 import { testVeritabaniKur } from '#cekirdek/test-vt.ts';
 import type { TestVeritabani } from '#cekirdek/test-vt.ts';
-import { ROL_MATRISI, YALNIZ_YONETICIDE, YONETICI_ROLU } from './yetki-beklentisi.ts';
+import { ROL_MATRISI, ROL_PARCALARI, YALNIZ_YONETICIDE, YONETICI_ROLU } from './yetki-beklentisi.ts';
 
 // Beklenen matris (`araclar/yetki-beklentisi.ts`) testlerin tek beklentisidir. Burada üç yerin aynı olduğu ölçülür: rol göçlerinin
 // kurduğu veritabanı, beklenen matris ve okunur belge (`kurulum/yetki-matrisi.md`). Sunucu testleri dosya okumaz, belge karşılaştırması
@@ -49,9 +49,28 @@ describe('yetki matrisi: rol göçleri, beklenen matris ve belge aynıdır (ger�
     assert.deepEqual(satirlar, beklenenRoller().flatMap((r) => r.islemler.map((i) => `${r.kod}:${i}`)).sort());
   });
 
+  test('her parça yalnız kendi modülünün sayfa ve işlemlerini taşır (veri işleminin ön eki, sayfanın tanımlandığı dosya)', async () => {
+    for (const [modul, parca] of Object.entries(ROL_PARCALARI)) {
+      const sayfalar = await readFile(new URL(`../paylasilan/sayfalar/${modul}.ts`, import.meta.url), 'utf8').catch(() => '');
+      for (const [rol, islemler] of Object.entries(parca)) {
+        for (const islem of islemler ?? []) {
+          if (islem.startsWith('sayfa.')) assert.match(sayfalar, new RegExp(`\\{ yol: '[^']*', islem: '${islem.replace(/\./g, '\\.')}'`), `${modul}/${rol}: ${islem} bu modülün sayfası değil`);
+          else assert.equal(islem.split('.')[0], modul, `${modul}/${rol}: ${islem} başka modülün işlemi`);
+        }
+      }
+    }
+  });
+
   test('belge beklenen matrisin okunur hâlidir: rol başına ad, sayfa ve işlem kümeleri; yalnız yöneticide listesi', () => {
+    // Rol satırları modül bölümlerine dağılır; bir rolün kümesi bütün satırlarının birleşimidir.
     const hucreler = belge.split(/\r?\n/).filter((s) => /^\| `[a-z_]+` \|/.test(s)).map((s) => s.split('|').map((h) => h.trim()));
-    const belgedeki = new Map(hucreler.map((h) => [kodlar(h[1] ?? '')[0] ?? '', { ad: h[2], sayfalar: kodlar(h[3] ?? ''), islemler: kodlar(h[4] ?? '') }]));
+    const belgedeki = new Map<string, { ad: string | undefined; sayfalar: string[]; islemler: string[] }>();
+    for (const h of hucreler) {
+      const kod = kodlar(h[1] ?? '')[0] ?? '';
+      const onceki = belgedeki.get(kod);
+      assert.equal(onceki === undefined || onceki.ad === h[2], true, `${kod} iki satırda farklı adla`);
+      belgedeki.set(kod, { ad: h[2], sayfalar: [...(onceki?.sayfalar ?? []), ...kodlar(h[3] ?? '')], islemler: [...(onceki?.islemler ?? []), ...kodlar(h[4] ?? '')] });
+    }
     assert.deepEqual(sirali([...belgedeki.keys()]), sirali([YONETICI_ROLU.kod, ...Object.keys(ROL_MATRISI)]));
     // Bayraklı rol belgede işlem saymaz: yeni işlem eklenince belge eskimesin.
     assert.deepEqual(belgedeki.get(YONETICI_ROLU.kod), { ad: YONETICI_ROLU.ad, sayfalar: [], islemler: [] });
