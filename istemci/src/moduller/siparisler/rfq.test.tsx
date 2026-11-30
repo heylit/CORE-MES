@@ -12,6 +12,7 @@ import type { FormSablonlariCevabi } from '#paylasilan/sozlesme/siparisler-rfq-f
 import type { BirimSecenekleriCevabi } from '#paylasilan/sozlesme/siparisler.ts';
 import { BildirimSaglayici } from '../../ortak/arayuz/index.ts';
 import { RfqFormSablonlari } from './RfqFormSablonlari.tsx';
+import { eskiSecenekCevabi } from './rfq-gorunum.ts';
 import { rfqFormBelgesi } from './rfq-pdf.ts';
 import { rotalar } from './rotalar.tsx';
 
@@ -434,6 +435,15 @@ describe('3829 Satış RFQ', () => {
 });
 
 describe('3902 RFQ formları', () => {
+  it('4001-5: eski kısaltma cevabı yeni "Ad (KISALTMA)" seçeneğine eşlenir; eşleşmeyen, seçim olmayan ve boş cevap olduğu gibi kalır', () => {
+    const soru = { anahtar: 'teslim-sekli', metin: 'Teslim şekli', ipucu: null, tip: 'secim' as const, secenekler: ['İşyerinde teslim (EXW)', 'Belirlenen yerde teslim (DAP)'], agirlik: null };
+    expect(eskiSecenekCevabi(soru, 'EXW')).toBe('İşyerinde teslim (EXW)');
+    expect(eskiSecenekCevabi(soru, 'Belirlenen yerde teslim (DAP)')).toBe('Belirlenen yerde teslim (DAP)');
+    expect(eskiSecenekCevabi(soru, 'DDP')).toBe('DDP');
+    expect(eskiSecenekCevabi(soru, null)).toBe('');
+    expect(eskiSecenekCevabi({ ...soru, tip: 'metin' as const, secenekler: [] }, 'EXW')).toBe('EXW');
+  });
+
   it('RFQ sekmesinde şablonun soruları "Cevaplanmadı" görünür; yazar formu doldurur ve cevaplar anahtarla gider', async () => {
     const istekler = sunucuKur(YAZAR, (yontem, yol) => (yontem === 'POST' && yol === '/siparisler/rfq/41/rfq-formu-yaz' ? json(200, RFQ) : undefined));
     ac('/siparisler/rfq/41?sekme=rfq');

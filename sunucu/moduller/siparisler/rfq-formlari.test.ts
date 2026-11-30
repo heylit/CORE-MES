@@ -94,6 +94,13 @@ describe('siparisler RFQ formları (3902; gerçek PostgreSQL, gerçek giriş)', 
     const on = s.sablonlar.find((x) => x.tur === 'on-teknik');
     assert.deepEqual(on?.icerik.bolumler.map((b) => b.anahtar), ['geometri', 'tezgah', 'malzeme', 'fason', 'kalite', 'takim']);
     assert.equal(s.sablonlar.find((x) => x.tur === 'go-no-go')?.icerik.esik, '3.5');
+    // 4001-5 a: teslim şekli Türkçe adıyla, kısaltma parantezde; şablon sürümü göçle bir arttı, öteki sorular yerinde.
+    const rfqSablonu = s.sablonlar.find((x) => x.tur === 'rfq');
+    const ticari = rfqSablonu?.icerik.bolumler.find((b) => b.anahtar === 'ticari');
+    assert.deepEqual(ticari?.sorular.find((q) => q.anahtar === 'teslim-sekli')?.secenekler,
+      ['İşyerinde teslim (EXW)', 'Taşıyıcıya teslim (FCA)', 'Belirlenen yerde teslim (DAP)', 'Gümrük vergisi ödenmiş teslim (DDP)']);
+    assert.deepEqual(ticari?.sorular.map((q) => q.anahtar), ['teslim-sekli', 'odeme', 'cerceve', 'fiyat-gecerlilik']);
+    assert.equal(rfqSablonu?.surum, 2);
     assert.equal((await oku((await girisYap('satis')).cerez, '/siparisler/rfq-form-sablonlari')).statusCode, 200);
     assert.equal((await oku((await girisYap('operator')).cerez, '/siparisler/rfq-form-sablonlari')).statusCode, 403);
   });

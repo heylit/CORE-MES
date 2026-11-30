@@ -9,7 +9,7 @@ import { useYetki } from '../../ortak/veri/yetki.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { GonderimHatasi } from './GonderimHatasi.tsx';
 import { bosYap, zamanMetni } from './gorunum.ts';
-import { EVET_HAYIR, ONERI, RFQ_FORMU, SORU_DURUMU, agirlikliPuan, bolumBasligi } from './rfq-gorunum.ts';
+import { EVET_HAYIR, ONERI, RFQ_FORMU, SORU_DURUMU, agirlikliPuan, bolumBasligi, eskiSecenekCevabi } from './rfq-gorunum.ts';
 import { FORM_ANAHTARI, rfqFormPdfIndir, rfqFormPdfKaydet } from './rfq-pdf-kaydet.ts';
 import { eskiyseYenile } from './yazma.ts';
 
@@ -55,7 +55,7 @@ export function PuanOzeti({ icerik, cevaplar }: { icerik: FormSablonIcerigi; cev
 type Degerler = Record<string, { deger: string; not: string }>;
 
 function ilkDegerler(icerik: FormSablonIcerigi, eski: Readonly<Record<string, { deger: string | null; not: string | null }>>): Degerler {
-  return Object.fromEntries(icerik.bolumler.flatMap((b) => b.sorular).map((q) => [q.anahtar, { deger: eski[q.anahtar]?.deger ?? '', not: eski[q.anahtar]?.not ?? '' }]));
+  return Object.fromEntries(icerik.bolumler.flatMap((b) => b.sorular).map((q) => [q.anahtar, { deger: eskiSecenekCevabi(q, eski[q.anahtar]?.deger ?? null), not: eski[q.anahtar]?.not ?? '' }]));
 }
 
 function secenekleri(q: FormSorusu): { deger: string; baslik: string }[] {
