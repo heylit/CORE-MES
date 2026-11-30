@@ -8,7 +8,7 @@ import type {
 } from '#paylasilan/sozlesme/ortak-dosyalar.ts';
 import { rollerVeBayraklari } from '../kisiler/disari.ts';
 import {
-  FIRMASIZ_PROJELER_ADI, KAYIT_ILETILERI, KOK_ADI, KOK_DUZEYLERI, RFQ_ANLASMA_ADI, RFQ_ANLASMA_DUZEYLERI, SATIS_RFQ_ADI, SIPARISSIZ_PROJELER_ADI, adAnahtari, firmaKlasorAdi, projeKlasorAdi,
+  FIRMASIZ_PROJELER_ADI, FIYATLI_FORMLAR_ADI, FIYATLI_FORMLAR_DUZEYLERI, KAYIT_ILETILERI, duzeySirasi, KOK_ADI, KOK_DUZEYLERI, RFQ_ANLASMA_ADI, RFQ_ANLASMA_DUZEYLERI, SATIS_RFQ_ADI, SIPARISSIZ_PROJELER_ADI, adAnahtari, firmaKlasorAdi, projeKlasorAdi,
   rfqKlasorAdi, sablonDenetle, siparisKlasorAdi, zincirKaynagi,
 } from './kurallar.ts';
 import type { FirmaBilgisi, KayitZinciri, SiparisBilgisi } from './kurallar.ts';
@@ -102,6 +102,25 @@ async function anlasmaKlasoru(db: Db, kisiId: number, rfqKlasorId: number, rfqId
     const d = RFQ_ANLASMA_DUZEYLERI[r.kod];
     return d === undefined || r.yonetici ? [] : [{ rolId: r.id, duzey: d }];
   }));
+}
+
+// 4026 a: "Fiyatlı formlar" kayıt klasörünün özel düzeyli alt klasörüdür; ilk fiyatlı PDF yüklenirken açılır (eski kayıtlarda da).
+// Açılış ve düzey satırları aynı transaction'dadır: düzeysiz bir an görünür olmaz. Yerel olarak bulunmayan rol atlanır.
+async function fiyatliFormlarKlasoru(db: Db, kisiId: number, ustId: number): Promise<number> {
+  const var_ = await s.kaynakKlasoru(db, 'fiyatli-formlar', ustId);
+  if (var_ !== null) return var_.id;
+  await s.klasorKilitle(db, ustId);
+  const yeniden = await s.kaynakKlasoru(db, 'fiyatli-formlar', ustId);
+  if (yeniden !== null) return yeniden.id;
+  const id = await kisitKorumali(KLASOR_KISITLARI, () => s.klasorEkle(db, {
+    ustId, ad: FIYATLI_FORMLAR_ADI, adAnahtari: adAnahtari(FIYATLI_FORMLAR_ADI), ozelYetki: true, kisiId, kaynakTur: 'fiyatli-formlar', kaynakId: ustId,
+  }));
+  const roller = await rollerVeBayraklari(db);
+  await s.yetkiSatirlariniYaz(db, id, roller.flatMap((r) => {
+    const d = FIYATLI_FORMLAR_DUZEYLERI[r.kod];
+    return d === undefined || r.yonetici ? [] : [{ rolId: r.id, duzey: d }];
+  }));
+  return id;
 }
 
 function zincirAc(db: Db, kisiId: number, topluIs: string | null, z: KayitZinciri): Promise<number> {
@@ -276,6 +295,16 @@ export async function topluArsiv(db: Db, kullanici: Kullanici, topluIs: string, 
 }
 
 // Kayıt ekranındaki "Klasör" bağlantısı: klasör kişiye görünmüyorsa 404 (ADR 0030, 5); bağlantı sunucunun cevabına dayanır.
+// 4026 a: kaydın "Fiyatlı formlar" klasörü (yoksa açılır). Kişi kayıt klasörünü görmüyorsa ya da alt klasöre ekleyemiyorsa null:
+// istemci yüklemeyi hiç başlatmaz (dosya baytı yetkisiz gönderilmez), alt klasörün varlığı fiyat görmeyene sızmaz.
+export async function fiyatliFormlarKlasoruBul(db: Db, kullanici: Kullanici, tur: KayitTuru, id: number): Promise<KaynakKlasoruCevabi> {
+  const k = await s.kaynakKlasoru(db, tur, id);
+  if (k === null || !(await gorunumKur(db, kullanici)).gorunur(k.id)) return { klasorId: null };
+  const altId = await fiyatliFormlarKlasoru(db, kullanici.id, k.id);
+  const g = await gorunumKur(db, kullanici);
+  return { klasorId: g.gorunur(altId) && duzeySirasi(g.duzey(altId)) >= duzeySirasi('ekler') ? altId : null };
+}
+
 export async function kaynakKlasoruBul(db: Db, kullanici: Kullanici, tur: KayitTuru, id: number): Promise<KaynakKlasoruCevabi> {
   const k = await s.kaynakKlasoru(db, tur, id);
   if (k === null) return { klasorId: null };

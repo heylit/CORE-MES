@@ -292,9 +292,12 @@ for (const kullanim of [{ hesap: 'ornek.yonetici' }, { hesap: 'ornek.satis' }] a
       if (klasor.status() === 403) expect(metin).toBe("Hakkınız olmadığı için PDF Ortak Dosyalar'a eklenmedi.");
       else if (klasorId === null) expect(metin).toBe("Müşteri klasörü bulunamadığı için PDF Ortak Dosyalar'a eklenmedi.");
       else {
-        const dosyalar = await (await page.request.get(`${ADRES}/api/ortak-dosyalar/klasorler/${String(klasorId)}/dosyalar`)).json() as { dosyalar?: { ad: string }[] };
+        // 4026 a: PDF kayıt klasörünün "Fiyatlı formlar" alt klasöründedir; kişi ekleyemiyorsa alt klasör null döner.
+        const alt = await page.request.post(`${ADRES}/api/ortak-dosyalar/kayit/firma/${String(firma?.id)}/fiyatli-formlar-ac`);
+        const altId = alt.status() === 200 ? (await alt.json() as { klasorId: number | null }).klasorId : null;
+        const dosyalar = altId === null ? {} : await (await page.request.get(`${ADRES}/api/ortak-dosyalar/klasorler/${String(altId)}/dosyalar`)).json() as { dosyalar?: { ad: string }[] };
         const eklendi = (dosyalar.dosyalar ?? []).some((d) => d.ad === `Teklif ${t.no} S1.pdf`);
-        expect(metin).toBe(eklendi ? "Teklif formunun PDF'i müşteri klasörüne eklendi." : "Hakkınız olmadığı için PDF Ortak Dosyalar'a eklenmedi.");
+        expect(metin).toBe(eklendi ? "Teklif formunun PDF'i müşteri klasöründe Fiyatlı formlar'a eklendi." : "Hakkınız olmadığı için PDF Ortak Dosyalar'a eklenmedi.");
       }
       // Hakkı olmayan kişide klasör sorgusunun 403'ü tarayıcı konsoluna düşer; beklenen durumdur.
       expect(ag.hatalar.filter((h) => !/status of 403/.test(h))).toEqual([]);

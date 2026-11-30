@@ -990,7 +990,8 @@ describe('Yeni satış siparişi', () => {
     const DOSYACI: Kullanici = { ...FIYATCI, islemler: [...FIYATCI.islemler, 'sayfa.ortak-dosyalar'] };
     const istekler = sunucuKur(DOSYACI, (yontem, yol) => {
       if (yontem === 'POST' && yol === '/siparisler/ekle') return json(200, AYRINTI_TASLAK);
-      if (yol === `/ortak-dosyalar/kayit/siparis/${String(AYRINTI_TASLAK.id)}`) return json(200, { klasorId: 12 });
+      if (yol === `/ortak-dosyalar/kayit/siparis/${String(AYRINTI_TASLAK.id)}`) return json(200, { klasorId: 11 });
+      if (yol === `/ortak-dosyalar/kayit/siparis/${String(AYRINTI_TASLAK.id)}/fiyatli-formlar-ac`) return json(200, { klasorId: 12 });
       if (yol === '/dosyalar/eksikler') return json(200, { eksikler: [] });
       if (yol === '/ortak-dosyalar/klasorler/12/yukle') return json(200, {});
       return undefined;
@@ -1004,10 +1005,18 @@ describe('Yeni satış siparişi', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Taslak aç' }));
     await waitFor(() => expect(istekler.some((i) => i.yol === '/ortak-dosyalar/klasorler/12/yukle')).toBe(true), { timeout: 5000 });
     expect(istekler.find((i) => i.yol === '/ortak-dosyalar/klasorler/12/yukle')?.govde).toMatchObject({ ad: `Satış siparişi ${AYRINTI_TASLAK.no}.pdf` });
-    expect(await screen.findByText("Sipariş formunun PDF'i sipariş klasörüne eklendi.")).toBeTruthy();
+    expect(await screen.findByText("Sipariş formunun PDF'i sipariş klasöründe Fiyatlı formlar'a eklendi.")).toBeTruthy();
 
     cleanup();
-    const istekler2 = sunucuKur({ ...YAZAR, islemler: [...YAZAR.islemler, 'sayfa.ortak-dosyalar'] }, (yontem, yol) => (yontem === 'POST' && yol === '/siparisler/ekle' ? json(200, AYRINTI_FIYATSIZ) : undefined));
+    // Test2 N1: klasörler açık ve yazılabilir olsa da fiyat görmeyen (planlama rolleri gibi) fiyatsız PDF'i yüklemez.
+    const istekler2 = sunucuKur({ ...YAZAR, islemler: [...YAZAR.islemler, 'sayfa.ortak-dosyalar'] }, (yontem, yol) => {
+      if (yontem === 'POST' && yol === '/siparisler/ekle') return json(200, AYRINTI_FIYATSIZ);
+      if (yol === `/ortak-dosyalar/kayit/siparis/${String(AYRINTI_FIYATSIZ.id)}`) return json(200, { klasorId: 11 });
+      if (yol.endsWith('/fiyatli-formlar-ac')) return json(200, { klasorId: 12 });
+      if (yol === '/dosyalar/eksikler') return json(200, { eksikler: [] });
+      if (yol.endsWith('/yukle')) return json(200, {});
+      return undefined;
+    });
     ac('/siparisler/yeni');
     await musteriSec();
     fireEvent.change(screen.getByLabelText(/^Termin( \*)?$/), { target: { value: '2026-12-31' } });
@@ -1017,7 +1026,39 @@ describe('Yeni satış siparişi', () => {
     await waitFor(() => expect(yazmalar(istekler2)).toHaveLength(1));
     await screen.findByText('Taslak sipariş');
     // Ayrıntı sayfası kendi dosya kartı için klasörü okuyabilir; yükleme yapılmaz.
-    expect(istekler2.some((i) => i.yol.endsWith('/yukle') || i.yol.startsWith('/dosyalar'))).toBe(false);
+    expect(istekler2.some((i) => i.yol.endsWith('/yukle') || i.yol.endsWith('/fiyatli-formlar-ac') || i.yol.startsWith('/dosyalar'))).toBe(false);
+    expect(screen.queryByText(/PDF/)).toBeNull();
+  });
+
+  it('4026 yükleme hata verirse sipariş kayıtlı kalır, "eklenemedi" denir (Test2 N2); Ortak Dosyalar hakkı yoksa hiç sorulmaz (N3)', async () => {
+    const istekler = sunucuKur({ ...FIYATCI, islemler: [...FIYATCI.islemler, 'sayfa.ortak-dosyalar'] }, (yontem, yol) => {
+      if (yontem === 'POST' && yol === '/siparisler/ekle') return json(200, AYRINTI_TASLAK);
+      if (yol === `/ortak-dosyalar/kayit/siparis/${String(AYRINTI_TASLAK.id)}`) return json(200, { klasorId: 11 });
+      if (yol.endsWith('/fiyatli-formlar-ac')) return json(200, { klasorId: 12 });
+      if (yol === '/dosyalar/eksikler') return json(200, { eksikler: [] });
+      if (yol.endsWith('/yukle')) return json(500, { kod: 'SUNUCU', mesaj: 'Deneme sunucu hatası.' } satisfies HataGovdesi);
+      return undefined;
+    });
+    const doldurVeAc = async () => {
+      ac('/siparisler/yeni');
+      await musteriSec();
+      fireEvent.change(screen.getByLabelText(/^Termin( \*)?$/), { target: { value: '2026-12-31' } });
+      await kartSec();
+      fireEvent.change(screen.getByLabelText(/^Kalem 1 miktar/), { target: { value: '2' } });
+      fireEvent.change(screen.getByLabelText(/^Kalem 1 birim fiyat/), { target: { value: '10' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Taslak aç' }));
+    };
+    await doldurVeAc();
+    expect(await screen.findByText(/^Sipariş formunun PDF'i Ortak Dosyalar'a eklenemedi: Deneme sunucu hatası/, {}, { timeout: 5000 })).toBeTruthy();
+    expect(await screen.findByText('Taslak sipariş')).toBeTruthy();
+    expect(istekler.some((i) => i.yol.endsWith('/yukle'))).toBe(true);
+
+    cleanup();
+    const istekler2 = sunucuKur(FIYATCI, (yontem, yol) => (yontem === 'POST' && yol === '/siparisler/ekle' ? json(200, AYRINTI_TASLAK) : undefined));
+    await doldurVeAc();
+    await screen.findByText('Taslak sipariş');
+    expect(await screen.findByText("Hakkınız olmadığı için PDF Ortak Dosyalar'a eklenmedi.")).toBeTruthy();
+    expect(istekler2.some((i) => i.yol.startsWith('/ortak-dosyalar') || i.yol.startsWith('/dosyalar'))).toBe(false);
   });
 
   it('fiyat yetkisi olmayan fiyat alanını görmez; kalem fiyatsız gider (201 a)', async () => {
