@@ -6,13 +6,25 @@ import { expect, test } from './ortak.ts';
 test.use({ hesap: 'ornek.yonetici' });
 
 // /ortak-dosyalar/ayarlar: "Onay kurallarında değiştir" düğmesi tek satırda sığmaz; dar ekranda ortak düğme metni sarar.
-const SAYFALAR = ['/kalibrasyon', '/proje-gorevlerim/sablonlar', '/musteri-tedarikci', '/ortak-dosyalar/ayarlar'];
+// /atolye/depo (4031): raf başlığı kabı daralmıyordu.
+// /ik/hesaplamalar (4032): hesap kutusu geniş tabloyla genişliyordu (1280'de de).
+// /smartes/hazirlik (4033): açıklamadaki uzun servis adı bölünmüyordu.
+// Her sayfa, ölçmeden önce içeriğin çizildiğini gösteren seçiciyle gelir.
+const SAYFALAR: [string, string][] = [
+  ['/kalibrasyon', '.tc-kart-ust'],
+  ['/proje-gorevlerim/sablonlar', '.tc-kart-ust'],
+  ['/musteri-tedarikci', '.tc-kart-ust'],
+  ['/ortak-dosyalar/ayarlar', '.tc-kart-ust'],
+  ['/atolye/depo', '.tc-atolye-depo-ust'],
+  ['/ik/hesaplamalar', '.tc-ikb-tablo-kap'],
+  ['/smartes/hazirlik', '.tc-hazirlik-akis'],
+];
 
-for (const yol of SAYFALAR) {
+for (const [yol, hazir] of SAYFALAR) {
   test(`${yol} dar ekranda ana içeriği yatay taşırmaz (360 px %130 yazı dahil)`, async ({ page, ag, ac }) => {
     const ilk = page.viewportSize()!;
     await ac(yol);
-    await expect(page.locator('main.tc-kabuk-icerik .tc-kart-ust').first()).toBeVisible();
+    await expect(page.locator(`main.tc-kabuk-icerik ${hazir}`).first()).toBeVisible();
     for (const g of ilk.width === 360 ? [360, 277] : [ilk.width]) {
       await page.setViewportSize({ width: g, height: ilk.height });
       await expect.poll(() => page.locator('main.tc-kabuk-icerik').evaluate((m) => m.scrollWidth - m.clientWidth), { message: `${String(g)} px'te ana içerik yatay taşıyor` }).toBeLessThanOrEqual(0);
