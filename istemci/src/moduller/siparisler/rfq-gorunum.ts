@@ -1,5 +1,5 @@
 import type { BaslikDurumu, DegerlendirmeBasligi, NoGoNedeni, RfqDurumu } from '#paylasilan/sozlesme/siparisler-rfq.ts';
-import type { FormSablonIcerigi, RfqFormTuru, SoruTipi } from '#paylasilan/sozlesme/siparisler-rfq-formu.ts';
+import type { FormSablonIcerigi, FormSorusu, RfqFormTuru, SoruTipi } from '#paylasilan/sozlesme/siparisler-rfq-formu.ts';
 import type { RozetTonu, Sekme } from '../../ortak/arayuz/index.ts';
 
 // 3829: RFQ durumlarının ekran adı ve rengi; aşama şeridindeki yeri.
@@ -144,4 +144,12 @@ export function onTeknikUyarilari(
   }
   if (cevapsiz > 0) uyari.unshift(`Kontrol listesinde ${String(cevapsiz)} soru cevaplanmadı.`);
   return uyari;
+}
+
+// Şablonda seçeneğin adı değişip kısaltması parantezde kaldıysa (4001-5: "EXW" -> "İşyerinde teslim (EXW)") eski cevap yeni adına
+// eşlenir; eşleşmeyen eski değer olduğu gibi kalır ve sunucu kaydederken reddeder.
+export function eskiSecenekCevabi(q: FormSorusu, deger: string | null): string {
+  if (deger === null) return '';
+  if (q.tip !== 'secim' || q.secenekler.includes(deger)) return deger;
+  return q.secenekler.find((s) => s.endsWith(`(${deger})`)) ?? deger;
 }
