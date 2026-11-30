@@ -5,7 +5,7 @@ import { AZAMI_ADIM_MEDYASI, MEDYA_SINIRI, medyaAdresi, type AdimTaslagi } from 
 import { StudyoHatasi } from './kurallar.ts';
 import { enAzBoy, icerikKutusu, resimNoktasi, type Isaret, type Nokta } from './resim.ts';
 import { gorunusOku, isaretleriCiz } from './resim-tuval.ts';
-import { kesimiKaydet, sesDesteklenirMi, videoBilgisi, videoDesteklenirMi, type KesimKaydi } from './video.ts';
+import { kesimiKaydet, sesBaglantisiniKapat, sesDesteklenirMi, videoBilgisi, videoDesteklenirMi, type KesimKaydi } from './video.ts';
 import {
   anYazi, basYaz, bosKesim, degistiMi, gorunenIsaretler, kesimeSigdir, kesimHatasi, kesimSuresi, sonYaz, videoIsaretiEkle, videoIsaretiSil,
   type KesDurumu, type VideoIsaretTuru,
@@ -64,6 +64,12 @@ export function VideoDuzenleyici({ adimlar, adimNo, adimSec, kapali, sahneVideos
   // Yerel adres kaynak değişince ya da sekme kapanınca bırakılır.
   useEffect(() => () => { if (kaynak?.adres.startsWith('blob:')) URL.revokeObjectURL(kaynak.adres); }, [kaynak]);
 
+  // Video öğesi yalnız kaynak varken durur; öğe kalkınca ses bağlamı kapatılır (kaynak değişince öğe aynı kalır, bağlam da).
+  const acikKaynak = kaynak !== null;
+  useEffect(() => {
+    const v = video.current;
+    return () => { if (v !== null) sesBaglantisiniKapat(v); };
+  }, [acikKaynak]);
   // Önizleme seçilen kipte duyulur: ses kopyaya girecekse oynatırken de duyulur. Kayıttan sonra da bu kipe döner.
   useEffect(() => { if (video.current !== null && mesgul === 'yok') video.current.muted = !(sesVar && ses); }, [kaynak, ses, sesVar, mesgul]);
 

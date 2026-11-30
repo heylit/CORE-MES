@@ -86,6 +86,14 @@ function sesIzi(video: HTMLVideoElement): MediaStreamTrack | null {
   return b.hedef.stream.getAudioTracks()[0]?.clone() ?? null;
 }
 
+// Video öğesi kalkınca (kaynak kapanınca ya da sekme kapanınca) ses bağlamı bırakılır; tarayıcı açık bağlam sayısını sınırlar.
+export function sesBaglantisiniKapat(video: HTMLVideoElement): void {
+  const b = sesBaglari.get(video);
+  if (b === undefined) return;
+  sesBaglari.delete(video);
+  void b.baglam.close().catch(() => undefined);
+}
+
 function bekle(video: HTMLVideoElement, olay: 'seeked'): Promise<void> {
   return new Promise((coz) => { video.addEventListener(olay, () => { coz(); }, { once: true }); });
 }
