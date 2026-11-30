@@ -1,0 +1,26 @@
+[data-kip="kart"] .tc-tablo, [data-kip="kart"] .tc-tablo tbody, [data-kip="kart"] .tc-tablo tr, [data-kip="kart"] .tc-tablo th, [data-kip="kart"] .tc-tablo td { display: block; }
+[data-kip="kart"] .tc-tablo thead {
+  position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%);
+}
+[data-kip="kart"] .tc-tablo th { padding: 0; }
+[data-kip="kart"] .tc-tablo tbody { display: flex; flex-direction: column; gap: var(--b-3); }
+[data-kip="kart"] .tc-tablo tr {
+  padding: var(--b-2) var(--b-4); border: 1px solid var(--edge); border-radius: var(--yari-2);
+  background: var(--panel);
+}
+[data-kip="kart"] .tc-tablo td, [data-kip="kart"] .tc-tablo td.tc-tablo-sag {
+  display: flex; align-items: center; justify-content: space-between; gap: var(--b-4);
+  min-height: var(--dokunma); padding: var(--b-1) 0; text-align: right;
+  white-space: normal; overflow-wrap: anywhere;
+}
+/* Değer, başlıktan kalan yere sığar: daralabilir, rozet sözcük arasından alt satıra iner. */
+[data-kip="kart"] .tc-tablo td > * { min-width: 0; }
+[data-kip="kart"] .tc-tablo .tc-rozet { white-space: normal; text-align: left; }
+[data-kip="kart"] .tc-tablo tr td:last-child { border-bottom: 0; }
+[data-kip="kart"] .tc-tablo td::before {
+  content: attr(data-baslik); flex: none; text-align: left;
+  font-size: var(--yazi-xs); font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: var(--muted);
+}
+/* Çok parçalı hücre (`kartTamSatir`): değer başlığın altında, kartın tam genişliğinde durur. */
+[data-kip="kart"] .tc-tablo td.tc-tablo-tam { flex-wrap: wrap; row-gap: var(--b-1); }
+[data-kip="kart"] .tc-tablo td.tc-tablo-tam > * { flex: 1 1 100%; text-align: left; }

@@ -1,0 +1,66 @@
+/* Kayan tablo: sığmayan tablo kart kipine geçmez, kendi kabında kayar. Başlık kabın üstünde; seçim ve 'sol' sütun
+   solda, 'sag' sütun sağda kalır. Yapışık hücre, altından geçen hücreyi örtsün diye dolu zemin alır. */
+/* Kap konumlu: hücredeki mutlak konumlu öğe (gizli etiket) kabın dışındaki ataya göre yerleşip kabı aşarak sayfayı yatay kaydırmasın. */
+.tc-tablo-kap[data-kaydir] { position: relative; overflow: auto; max-height: var(--ekran-boy-70); overscroll-behavior-x: contain; }
+.tc-tablo-kap[data-kaydir] .tc-tablo { width: max-content; min-width: 100%; border-collapse: separate; border-spacing: 0; }
+.tc-tablo-kap[data-kaydir] .tc-tablo th, .tc-tablo-kap[data-kaydir] .tc-tablo td { white-space: nowrap; background: var(--panel-solid); }
+.tc-tablo-kap[data-kaydir] .tc-tablo thead th { position: sticky; top: 0; z-index: 2; }
+.tc-tablo-kap[data-kaydir] .tc-tablo .tc-tablo-sec {
+  position: sticky; left: 0; z-index: 1; box-sizing: border-box; width: var(--dokunma); min-width: var(--dokunma); max-width: var(--dokunma);
+  padding-inline: 0; text-align: center;
+}
+.tc-tablo-kap[data-kaydir] .tc-tablo-sabit-sol { position: sticky; left: 0; z-index: 1; border-right: var(--cizgi-ince) solid var(--edge2); }
+.tc-tablo-kap[data-kaydir] .tc-tablo-sec ~ .tc-tablo-sabit-sol { left: var(--dokunma); }
+.tc-tablo-kap[data-kaydir] .tc-tablo-sabit-sag { position: sticky; right: 0; z-index: 1; border-left: var(--cizgi-ince) solid var(--edge2); }
+.tc-tablo-kap[data-kaydir] .tc-tablo thead th:is(.tc-tablo-sec, .tc-tablo-sabit-sol, .tc-tablo-sabit-sag) { z-index: 3; }
+.tc-tablo-kap[data-kaydir] .tc-tablo-secilir:hover > td { background: color-mix(in srgb, var(--panel-solid) 94%, var(--ink)); }
+.tc-tablo-kap[data-kaydir] .tc-tablo tr[data-secili] > td { background: color-mix(in srgb, var(--panel-solid) 90%, var(--hazard)); }
+/* Tek satır: uzun yazı sütun genişliğinde "…" ile biter. */
+.tc-tablo-kap[data-kaydir] .tc-tablo-kes { display: block; max-inline-size: var(--menu-genis); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Yapışık sütunlar kabın çoğunu tutunca aradaki sütunlar hiç tam görünmez: orta ekranda sağdaki sütun satırla birlikte akar
+   ve kaydırarak ulaşılır. Başlığı yalnız üstte yapışık kalır. */
+@media (max-width: 1023px) {
+  .tc-tablo-kap[data-kaydir] .tc-tablo td.tc-tablo-sabit-sag { position: static; }
+  .tc-tablo-kap[data-kaydir] .tc-tablo thead th.tc-tablo-sabit-sag { right: auto; z-index: 2; }
+}
+/* Dar ekranda seçim kutusu satırla akar; kimlik ('sol') sütunu yapışık kalır ki yana kayarken satırın ne olduğu görünsün.
+   Kesilen yazı daralır, kimlik sütunu kabın yarısını geçmez. */
+@media (max-width: 767px) {
+  .tc-tablo-kap[data-kaydir] .tc-tablo td.tc-tablo-sec { position: static; }
+  .tc-tablo-kap[data-kaydir] .tc-tablo thead th.tc-tablo-sec { left: auto; z-index: 2; }
+  .tc-tablo-kap[data-kaydir] .tc-tablo-sec ~ .tc-tablo-sabit-sol { left: 0; }
+  .tc-tablo-kap[data-kaydir] .tc-tablo-kes { max-inline-size: calc(var(--menu-sabit) * .5); }
+  /* Sınıra sığmayan kimlik tek satırda kalırsa yandaki hücrelerin üstüne taşar. "…" ile kesilmez: aynı emrin kartları gibi
+     yalnız sonu ayrılan kodlar ayırt edilemez olur; kod sütun içinde alt satıra kırılır, tamamı görünür. Sınır, dokuz karakterlik
+     belge no (MK-000001) tek satırda kalacak kadardır. Kimlik yerine rozet duruyorsa o da kırılır. */
+  .tc-tablo-kap[data-kaydir] .tc-tablo td.tc-tablo-sabit-sol {
+    max-inline-size: calc(var(--menu-sabit) * .6); white-space: normal; overflow-wrap: anywhere;
+  }
+  .tc-tablo-kap[data-kaydir] .tc-tablo td.tc-tablo-sabit-sol .tc-rozet { max-inline-size: 100%; white-space: normal; overflow-wrap: anywhere; }
+}
+
+/* Telefon: süzgeç çipleri alt alta dizilip listeyi ekranın altına itiyordu; tek satırda yana kayar. Yana kayan
+   tabloda modül sabit sütun vermediyse ilk sütun yerinde kalır: satırın hangi kayda ait olduğu kayarken görünür. */
+@media (max-width: 767px) {
+  .tc-tablo-cipler, .tc-tablo-siralar {
+    flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; overscroll-behavior-x: contain;
+    padding-inline-end: var(--b-6); mask-image: linear-gradient(to left, transparent, var(--ink) var(--b-6));
+  }
+  .tc-tablo-cipler > *, .tc-tablo-siralar > * { flex: none; }
+  .tc-tablo-arama { flex-basis: 100%; }
+  .tc-tablo-kap[data-kaydir]:not(:has(.tc-tablo-sabit-sol)) .tc-tablo tr > :is(th, td):first-child:not(.tc-tablo-sec) {
+    position: sticky; left: 0; z-index: 1; border-right: var(--cizgi-ince) solid var(--edge2);
+  }
+  /* Uzun ad yapışık kalınca öteki sütunlar altından geçer ve okunmaz; modül sabitinde olduğu gibi yarım menü genişliğinde "…". */
+  .tc-tablo-kap[data-kaydir]:not(:has(.tc-tablo-sabit-sol)) .tc-tablo tbody tr > td:first-child:not(.tc-tablo-sec) {
+    max-inline-size: calc(var(--menu-sabit) * .5); overflow: hidden; text-overflow: ellipsis;
+  }
+  .tc-tablo-kap[data-kaydir]:not(:has(.tc-tablo-sabit-sol)) .tc-tablo thead tr > th:first-child:not(.tc-tablo-sec) { z-index: 3; }
+}
+
+/* Yapışık kimlik sütunu ile son sütun kaba birlikte sığmıyorsa (Tablo ölçer, data-sabit-akar) kimlik sütunu satırla akar: yoksa
+   sona kaydırınca son sütundaki eylem düğmesini örter. Başlığı yalnız üstte yapışık kalır. */
+.tc-tablo-kap[data-kaydir][data-sabit-akar] .tc-tablo td.tc-tablo-sabit-sol,
+.tc-tablo-kap[data-kaydir][data-sabit-akar] .tc-tablo tbody tr > td:first-child:not(.tc-tablo-sec) { position: static; border-right: 0; }
+.tc-tablo-kap[data-kaydir][data-sabit-akar] .tc-tablo thead th.tc-tablo-sabit-sol,
+.tc-tablo-kap[data-kaydir][data-sabit-akar] .tc-tablo thead tr > th:first-child:not(.tc-tablo-sec) { left: auto; z-index: 2; }
