@@ -140,3 +140,26 @@
   .tc-frm-tablo-madde .tc-frm-isaret-sutun { text-align: left; white-space: normal; }
   .tc-frm-dar-etiket { display: inline; }
 }
+
+/* Bağlı alan: seçili kayıt kutuda, arama ve sonuç listesi formun akışında (açılır katman yok; dar ekranda kâğıt taşmaz). */
+.tc-frm-bagli { display: flex; flex-direction: column; gap: var(--b-2); min-inline-size: 0; }
+.tc-frm-bagli-deger { color: var(--ink); }
+.tc-frm-bagli-ara { display: flex; flex-wrap: nowrap; }
+.tc-frm-bagli-ara input { flex: 1; min-inline-size: 0; }
+.tc-frm-bagli-liste { list-style: none; margin: 0; padding: 0; max-block-size: calc(var(--b-6) * 6); overflow-y: auto; }
+.tc-frm-bagli-liste:empty { display: none; }
+.tc-frm-bagli-secenek { display: flex; flex-direction: column; gap: var(--pay-ince); padding: var(--b-2); min-block-size: var(--dokunma); border-block-end: var(--cizgi-ince) solid var(--edge); cursor: pointer; overflow-wrap: anywhere; }
+.tc-frm-bagli-secenek[data-etkin='true'], .tc-frm-bagli-secenek:hover { background: var(--panel2); }
+.tc-frm-bagli-secenek[aria-selected='true'] .tc-frm-bagli-kod { font-weight: 700; }
+.tc-frm-bagli-kod { font-family: var(--font-mono); }
+
+/* Kayda bağlı formlar bölümünde form seçimi ve düğme aynı tabanda; dar ekranda alt alta sarar. */
+.tc-frm-baglam-ac { align-items: flex-end; }
+
+/* Faaliyet tablosu: metin sütunu payını alır, sorumlu dar kalır; seçili kişi ve simge düğmeleri tek satırda. */
+.tc-frm-faaliyet-sutun { inline-size: 38%; }
+.tc-frm-sorumlu-sutun { inline-size: 14rem; }
+.tc-frm-bagli-sikisik { flex-direction: row; align-items: center; }
+.tc-frm-bagli-sikisik .tc-frm-bagli-deger { flex: 1; min-inline-size: 0; }
+.tc-frm-bagli-ac { font: inherit; text-align: start; cursor: pointer; overflow-wrap: break-word; }
+.tc-frm-bagli-ac:hover { border-color: var(--edge2); }

@@ -1,13 +1,14 @@
 import type { Page } from '@playwright/test';
 import { expect, test } from './ortak.ts';
 
-// 4016-2: yönetici olmayan hesap (operatör; formlar.doldur bütün rollerde) yayındaki formu açar ve kâğıt düzeninde doldurur.
+// 4016-2, 4016-3: yönetici olmayan hesap (operatör; formlar.doldur bütün rollerde) yayındaki formu açar ve kâğıt düzeninde doldurur.
 // Şablon ve kayıt uçları sahte cevapla gelir: ekran testi veriyi değiştirmez. 360, 768 ve 1280'de sayfa yatay taşmaz.
 test.use({ hesap: 'ornek.operator1' });
 
 const SABLON = {
   sablonId: 905, surumId: 77, kod: 'ORN-FR-021', ad: 'ORN-Giriş Kontrol Formu', kategori: 'Kalite', yon: 'dikey', revNo: '03', revTarihi: '2026-09-12',
   icerik: { ogeler: [
+    { anahtar: 'tedarikci', baslik: 'Tedarikçi', ipucu: null, tur: 'bagli-alan', kaynak: 'firma', zorunlu: true },
     { anahtar: 'miktar', baslik: 'Miktar', ipucu: null, tur: 'alan', tip: 'sayi', zorunlu: true, birim: 'adet', secenekler: [] },
     { anahtar: 'kontrol', baslik: 'Kontrol maddeleri', ipucu: null, tur: 'kontrol-maddeleri', maddeler: ['ORN-Ambalaj hasarsız'], udVar: true },
     { anahtar: 'olcum', baslik: 'Ölçüm sonuçları', ipucu: null, tur: 'tablo', satirEnCok: 50, sutunlar: [
@@ -17,7 +18,7 @@ const SABLON = {
 };
 const kayit = (yazabilir: boolean) => ({
   id: 9051, no: 'FK-2026-9051', durum: yazabilir ? 'taslak' : 'onay-bekliyor', sablon: SABLON, cevaplar: {}, olcumSonuclari: {},
-  hazirlayan: { id: 1, ad: 'ORN-Operatör' }, olusturma: '2026-11-30T09:15:00+03:00', guncelleme: null, onaylayan: null, onayZamani: null, yazabilir, surum: 1,
+  hazirlayan: { id: 1, ad: 'ORN-Operatör' }, olusturma: '2026-11-30T09:15:00+03:00', guncelleme: null, onaylayan: null, onayZamani: null, yazabilir, baglam: null, surum: 1,
 });
 
 async function sahteUclar(page: Page, yazabilir: boolean): Promise<string[]> {
@@ -25,6 +26,10 @@ async function sahteUclar(page: Page, yazabilir: boolean): Promise<string[]> {
   await page.route('**/api/formlar/sablonlar/905', (r) => r.fulfill({ json: SABLON }));
   await page.route('**/api/formlar/sablonlar/905/kayit-ac', (r) => { yazilan.push('kayit-ac'); return r.fulfill({ json: kayit(yazabilir) }); });
   await page.route('**/api/formlar/kayitlar/9051', (r) => r.fulfill({ json: kayit(yazabilir) }));
+  // Bağlı alan genel aramanın "f:" önekiyle yalnız firmalarda arar.
+  await page.route('**/api/arama?q=f%3A*', (r) => r.fulfill({ json: { eksik: [], sonuclar: [
+    { tur: 'firma', anahtar: 'firma#9', baslik: 'ORN-TED-01', aciklama: 'ORN-Tedarikçi A · Tedarikçi', yol: '/musteri-tedarikci?firma=9' },
+  ] } }));
   return yazilan;
 }
 
@@ -36,6 +41,10 @@ test('operatör formu açar; ölçülen tolerans dışıysa RED anında görün�
   await expect(page).toHaveURL(/\/formlar\/kayitlar\/9051$/);
   expect(yazilan).toEqual(['kayit-ac']);
   await expect(page.getByText('Kayıt no FK-2026-9051')).toBeVisible();
+  await page.getByRole('button', { name: 'Tedarikçi: seç' }).click();
+  await page.getByRole('combobox', { name: 'Tedarikçi ara' }).fill('ORN');
+  await page.getByRole('option', { name: /ORN-TED-01/ }).click();
+  await expect(page.getByRole('group', { name: 'Tedarikçi' })).toContainText('ORN-TED-01 ORN-Tedarikçi A');
   const hucre = (ad: string) => page.getByRole('textbox', { name: `1. satır ${ad}` });
   await hucre('Nominal').fill('40');
   await hucre('Alt tol.').fill('-0,1');

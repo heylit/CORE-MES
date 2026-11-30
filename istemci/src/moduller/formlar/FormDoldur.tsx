@@ -2,13 +2,15 @@ import { Fragment, useId, useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useParams } from 'react-router-dom';
 import { cokluAyir, cokluBirlestir, puanOrtalamasi, satirSonuclari } from '#paylasilan/sozlesme/formlar-olcum.ts';
+import { KAYIT_TURLERI } from '#paylasilan/kayit-aramasi.ts';
 import type { KayitCevabi, Oge, OgeCevabi } from '#paylasilan/sozlesme/formlar.ts';
 import { Dugme, DurumKutusu, Kart, Rozet, SabitEylem, SayfaBasligi, Simge, useBildirim } from '../../ortak/arayuz/index.ts';
 import { ApiHatasi, api, hataIletisi } from '../../ortak/veri/api.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { FormBasligi } from './FormBasligi.tsx';
 import { ImzaBlogu } from './FormOnizleme.tsx';
-import { KAYIT_DURUMU, KAYNAK_ADI, zamanMetni } from './gorunum.ts';
+import { BagliSecici } from './BagliSecici.tsx';
+import { KAYIT_DURUMU, zamanMetni } from './gorunum.ts';
 import { useKayit } from './veri.ts';
 import './formlar.css';
 
@@ -202,20 +204,25 @@ function OlcumTablosu({ oge, cevap, yaz, kapali, baslikId }: OgeOz<'tablo'>) {
   );
 }
 
-type Faaliyet = { faaliyet: string; sorumluId: number | null; termin: string | null; durum: 'acik' | 'tamam' };
+type Faaliyet = { faaliyet: string; sorumluId: number | null; sorumluAd?: string | null; termin: string | null; durum: 'acik' | 'tamam' };
 function FaaliyetTablosu({ cevap, yaz, kapali, baslikId }: OgeOz<'faaliyet-tablosu'>) {
-  const bos: Faaliyet = { faaliyet: '', sorumluId: null, termin: null, durum: 'acik' };
+  const bos: Faaliyet = { faaliyet: '', sorumluId: null, sorumluAd: null, termin: null, durum: 'acik' };
   const satirlar: Faaliyet[] = cevap !== undefined && 'faaliyetler' in cevap && cevap.faaliyetler.length > 0 ? cevap.faaliyetler : [bos];
   const yazSatir = (i: number, f: Faaliyet) => yaz({ faaliyetler: satirlar.map((s, a) => (a === i ? f : s)) });
   return (
     <div className="tc-frm-yigin">
       <div className="tc-frm-tablo-sar">
         <table className="tc-frm-tablo tc-frm-tablo-girdi tc-frm-yigilir" aria-labelledby={baslikId}>
-          <thead><tr><th scope="col">Faaliyet</th><th scope="col">Termin</th><th scope="col">Durum</th>{!kapali && <th scope="col"><span className="tc-gizli-etiket">Sil</span></th>}</tr></thead>
+          <thead><tr><th scope="col" className="tc-frm-faaliyet-sutun">Faaliyet</th><th scope="col" className="tc-frm-sorumlu-sutun">Sorumlu</th><th scope="col">Termin</th><th scope="col">Durum</th>{!kapali && <th scope="col"><span className="tc-gizli-etiket">Sil</span></th>}</tr></thead>
           <tbody>
             {satirlar.map((s, i) => (
               <tr key={i}>
                 <td data-baslik="Faaliyet" className="tc-frm-genis-hucre"><input className="tc-alan-kutu" aria-label={`${String(i + 1)}. faaliyet`} maxLength={300} disabled={kapali} value={s.faaliyet} onChange={(e) => yazSatir(i, { ...s, faaliyet: e.target.value })} /></td>
+                <td data-baslik="Sorumlu" className="tc-frm-genis-hucre tc-frm-sorumlu-hucre">
+                  <BagliSecici kaynak="kisi" kapali={kapali} sikisik etiket={`${String(i + 1)}. faaliyet sorumlusu`}
+                    deger={s.sorumluId === null ? null : { id: s.sorumluId, ad: s.sorumluAd ?? `Kişi ${String(s.sorumluId)}` }}
+                    sec={(d) => yazSatir(i, { ...s, sorumluId: d?.id ?? null, sorumluAd: d?.ad ?? null })} />
+                </td>
                 <td data-baslik="Termin" className="tc-frm-genis-hucre"><input className="tc-alan-kutu" type="date" aria-label={`${String(i + 1)}. faaliyet termini`} disabled={kapali} value={s.termin ?? ''} onChange={(e) => yazSatir(i, { ...s, termin: metinVeyaBos(e.target.value) })} /></td>
                 <td data-baslik="Durum">
                   <select className="tc-alan-kutu" aria-label={`${String(i + 1)}. faaliyet durumu`} disabled={kapali} value={s.durum}
@@ -241,7 +248,7 @@ function OgeGirdisi(p: { oge: Oge; cevap: OgeCevabi | undefined; yaz: (c: OgeCev
     case 'alan': return <AlanGirdisi {...p} oge={oge} />;
     case 'bagli-alan': {
       const b = p.cevap !== undefined && 'bagli' in p.cevap ? p.cevap.bagli : null;
-      return <div className="tc-frm-kutu"><Simge ad="route" boyut="k" /> {b === null ? `${KAYNAK_ADI[oge.kaynak]} sistemden seçilir; seçim bir sonraki sürümde açılır.` : b.ad}</div>;
+      return <BagliSecici kaynak={oge.kaynak} deger={b} sec={(d) => p.yaz({ bagli: d })} kapali={p.kapali} etiket={oge.baslik} />;
     }
     case 'kontrol-maddeleri': return <KontrolMaddeleri {...p} oge={oge} />;
     case 'puan-tablosu': return <PuanTablosu {...p} oge={oge} />;
@@ -311,6 +318,7 @@ function KayitFormu({ kayit }: { kayit: KayitCevabi }) {
           <p className="tc-frm-kayit-bilgi">
             <span>{`Kayıt no ${kayit.no}`}</span>
             <Rozet ton={KAYIT_DURUMU[kayit.durum].ton}>{KAYIT_DURUMU[kayit.durum].ad}</Rozet>
+            {kayit.baglam !== null && <span>{`${KAYIT_TURLERI[kayit.baglam.tur].ad}: ${kayit.baglam.ad}`}</span>}
           </p>
           <DoldurmaOgeleri ogeler={s.icerik.ogeler} cevaplar={cevaplar} kapali={kapali} yaz={(a, c) => cevaplarYaz((onceki) => ({ ...onceki, [a]: c }))} />
           <ImzaBlogu
