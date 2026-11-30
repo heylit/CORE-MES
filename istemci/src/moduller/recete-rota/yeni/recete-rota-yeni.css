@@ -49,5 +49,6 @@
   .tc-rry-plan:not([data-acik]) .tc-rry-plan-motor,
   .tc-rry-plan:not([data-acik]) .tc-rry-plan-uyari,
   .tc-rry-plan:not([data-acik]) .tc-rry-plan-son,
-  .tc-rry-plan:not([data-acik]) .tc-rry-plan-bosluk { display: none; }
+  .tc-rry-plan:not([data-acik]) .tc-rry-plan-bosluk,
+  .tc-rry-plan:not([data-acik]) .tc-rry-plan-metin { display: none; }
 }
