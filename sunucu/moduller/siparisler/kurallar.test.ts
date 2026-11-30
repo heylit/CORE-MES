@@ -5,7 +5,7 @@ import {
   MIKTAR_TAM_SAYI, PARTI_TOPLAMI_TUTMUYOR, partiReddi, SIPARIS_TARIHI_ARALIK_DISI, TERMIN_COK_UZAK, TUTAR_COK_BUYUK, miktarReddi, tarihAraligiReddi, tutarTasmaReddi,
   BAGLI_ACIK_EMIR, KALEM_BASKA_SIPARISIN, KILITLI_KALEM_DEGISMEZ, KILITLI_KALEM_SILINMEZ, KILITLI_KALEM_SIRASI, PARTI_YALNIZ_URETILENDE, kalemKarsilamasi, karsilamaPartiReddi, kilitliKalemReddi, bagliEmirReddi, duzenlemeReddi, firmaReddi, fiyatlariKoru, gecisHedefi, gecisReddi, malzemeReddi,
   FIYAT_EKSIK, KARTSIZ_SATIR, KART_BAGLANAMAZ, YALNIZ_YENI_TEKLIF, fiyatReddi, kartBaglamaReddi, kartsizSatirReddi, talepDuzenlemeReddi,
-  KABUL_ONAYSIZ_ISKONTO, KABUL_SONRASI_PLAN, KABUL_ZATEN, UYGULA_KABULSUZ, UYGULA_SIPARIS_YOK, UYGULA_ZATEN, kabulSonrasiMi, kabulSonrasiPlanReddi, siparisUygulaReddi, surumDurumu, yenidenKabulReddi,
+  KABUL_ONAYSIZ_ESKI_SURUM, KABUL_ONAYSIZ_ISKONTO, KABUL_SONRASI_PLAN, KABUL_ZATEN, UYGULA_KABULSUZ, UYGULA_SIPARIS_YOK, UYGULA_ZATEN, kabulSonrasiMi, kabulSonrasiPlanReddi, siparisUygulaReddi, surumDurumu, yenidenKabulReddi,
   dortGozReddi, surumHedefi, teklifGecisReddi, teklifHedefi, terminAraligi, terminDagilimi,
   GENEL_GIDER_YOK, denemeCevabi, denemeSuzgeci, gunFarki, adetSatirlari, carpilmisAdet, kalemMaliyeti, kilitler, motorSonucu, motorTaslaklari, planSeridi, onayHedefi, yenidenYerlesirMi,
   SIPARIS_ARSIVDE, SIPARIS_ARSIVDE_DEGIL, SIPARIS_ARSIVLENEMEZ, siparisArsivReddi,
@@ -585,7 +585,9 @@ test('3637: kabulden sonra plan taslağı reddedilir; yeni kabul kabul edilenden
   assert.equal(kabulSonrasiPlanReddi('siparis', true), KABUL_SONRASI_PLAN);
   assert.equal(kabulSonrasiPlanReddi('kabul', false), null);
   assert.equal(kabulSonrasiPlanReddi('verildi', true), null);
-  assert.equal(yenidenKabulReddi('verildi', null, 1, true), null);
+  // 3946: ilk kabulde de onaysız iskontolu sürüm kabul edilmez.
+  assert.equal(yenidenKabulReddi('verildi', null, 1, true), KABUL_ONAYSIZ_ESKI_SURUM);
+  assert.equal(yenidenKabulReddi('verildi', null, 1, false), null);
   assert.equal(yenidenKabulReddi('kabul', 2, 2, false), KABUL_ZATEN);
   assert.equal(yenidenKabulReddi('siparis', 2, 1, false), KABUL_ZATEN);
   assert.equal(yenidenKabulReddi('kabul', 2, 3, true), KABUL_ONAYSIZ_ISKONTO);

@@ -402,13 +402,16 @@ export function kabulSonrasiPlanReddi(durum: TeklifDurumu, planTaslagiVar: boole
 }
 export const KABUL_ZATEN = 'Bu sürüm zaten kabul edilmiş; kabul edilen sürümden yenisi kaydedilir.';
 export const KABUL_ONAYSIZ_ISKONTO = 'Bu sürümün iskontosu onay bekliyor; önce müdür onaylamalı.';
-// Kabul edilmiş teklifte yeni kabul yalnız kabul edilenden sonra verilen, iskontosu onaylı sürüme olur.
+// İlk kabulde onaysız eski sürümün onayı artık verilemez (sonraki sürüm teklifi "verildi"ye geçirdi); onaylı sürüm kabul edilir.
+export const KABUL_ONAYSIZ_ESKI_SURUM = 'Bu sürümün iskontosu onaylanmadı; iskontosu onaylı ya da eşik altındaki bir sürümü kabul edin.';
+// Kabul edilen sürümün iskontosu onaylı olmalı, ilk kabulde de (3946: onay bekleyen eski sürüm, sonraki sürüm verilince
+// teklif "verildi"ye geçse de kabul edilemez). Kabul edilmiş teklifte yeni kabul yalnız kabul edilenden sonra verilen sürüme olur.
 export function yenidenKabulReddi(
   durum: TeklifDurumu, kabulSurumu: number | null, yeniNo: number, iskontoOnaysiz: boolean,
 ): string | null {
-  if (!kabulSonrasiMi(durum)) return null;
-  if (kabulSurumu !== null && yeniNo <= kabulSurumu) return KABUL_ZATEN;
-  return iskontoOnaysiz ? KABUL_ONAYSIZ_ISKONTO : null;
+  if (kabulSonrasiMi(durum) && kabulSurumu !== null && yeniNo <= kabulSurumu) return KABUL_ZATEN;
+  if (!iskontoOnaysiz) return null;
+  return kabulSonrasiMi(durum) ? KABUL_ONAYSIZ_ISKONTO : KABUL_ONAYSIZ_ESKI_SURUM;
 }
 
 // 3637: "Siparişe uygula": teklif siparişe dönmüş olmalı, uygulanacak sürüm müşterinin kabul ettiği sürüm olmalı ve siparişte olmamalı.
