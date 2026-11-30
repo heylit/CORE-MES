@@ -9,7 +9,8 @@ import { uretimEmriAc } from './disari.ts';
 import type { IsEmriGirdisi } from './disari.ts';
 import { hazirlikCozucusuKaydet, hazirlikDenetimi, isEmriHazirliklari, operasyonaOzguCozuculeriKaldir } from './hazirlik.ts';
 import { durduranMaddeKodlari, hazirlikMaddeTanimlari, hazirlikMaddesiDegistir, kapaliSistemMaddeleri } from './hazirlik-maddeleri.ts';
-import { ELLE_DEGISMEZ, TALIMAT_OKUNMADI, hazirlikEngeli, hazirlikOnayiReddi, talimatOkumaHazirligi } from './kurallar.ts';
+import { ELLE_DEGISMEZ, ISTASYONSUZ_ADIM, KAPSAM_DISI, TALIMAT_OKUNMADI, hazirlikEngeli, hazirlikOnayiReddi, talimatOkumaHazirligi } from './kurallar.ts';
+import { hazirlikElleEksik } from './adim-durumu.ts';
 import { talimatOkunduKomutu } from './servis.ts';
 import { talimatOkumalari, talimatOkumaOkuyucusuKaydet, talimatOkumaYazicisiKaydet, talimatOkunduYaz } from './talimat-okuma.ts';
 import type { TalimatOkumaIstegi, TalimatOkumaOkuyucusu, TalimatOkumaYazicisi } from './talimat-okuma.ts';
@@ -155,6 +156,36 @@ describe('3968 talimat okundu (gerçek PostgreSQL)', () => {
     const once = defter.length;
     assert.deepEqual(await o().vt.tx((db) => talimatOkunduKomutu(db, operator, a.uretimEmriId, a.isEmriIdleri[0]!)), { isEmriId: a.isEmriIdleri[0], surum: 2 });
     assert.equal(defter.length, once + 1);
+  });
+
+  test('komut: istasyonsuz iş emrinde kapsam emrin istasyonundan denetlenir; ikisi de yoksa reddedilir', async () => {
+    const { uretimEmriId: id, isEmriIdleri: [ie] } = await emirAc([adim(1, 2)]);
+    await o().sahip.sorgu('UPDATE uretim_emirleri_is_emri SET istasyon_id = NULL WHERE id = $1', [ie]);
+    await o().sahip.sorgu('UPDATE uretim_emri SET istasyon_id = NULL WHERE id = $1', [id]);
+    const once = defter.length;
+    await assert.rejects(o().vt.tx((db) => talimatOkunduKomutu(db, operator, id, ie!)), (e: Error) => e.message === ISTASYONSUZ_ADIM);
+    await o().sahip.sorgu('UPDATE uretim_emri SET istasyon_id = $2 WHERE id = $1', [id, istasyonId]);
+    const kisitli = await kisiEkle('operator_kisitli', 'operator');
+    const baska = await o().sahip.tek<{ id: number }>("INSERT INTO is_merkezi (kod, ad) VALUES ('TOKB', 'Başka Merkez') RETURNING id");
+    await o().sahip.sorgu('INSERT INTO kisi_is_merkezi (kisi_id, is_merkezi_id) VALUES ($1, $2)', [kisitli.id, baska?.id]);
+    await assert.rejects(o().vt.tx((db) => talimatOkunduKomutu(db, kisitli, id, ie!)), (e: Error & { kod?: string }) => e.message === KAPSAM_DISI && e.kod === 'YETKI_YOK');
+    assert.equal(defter.length, once, 'reddedilen onay deftere yazılmaz');
+    await o().vt.tx((db) => talimatOkunduKomutu(db, operator, id, ie!));
+    assert.equal(defter.length, once + 1);
+  });
+
+  test('komut: okunmuş talimat elle "hazır değil" yapılamaz (madde elle değişmez)', async () => {
+    await ayar(true);
+    try {
+      const { uretimEmriId: id, isEmriIdleri: [ie] } = await emirAc([adim(1, 3)]);
+      await o().vt.tx((db) => talimatOkunduKomutu(db, operator, id, ie!));
+      assert.equal(await hal(id, ie!), 'tamam');
+      await assert.rejects(
+        o().vt.tx((db) => hazirlikElleEksik(db, planlamaci, id, ie!, { madde: TALIMAT_OKUNDU, sistemHali: 'tamam', gerekce: 'elle eksik denemesi' })),
+        (e: Error) => e.message === ELLE_DEGISMEZ,
+      );
+      assert.equal(await hal(id, ie!), 'tamam');
+    } finally { await ayar(false); }
   });
 
   test('ayar açık: talimatı sabitlenmemiş iş emrinde madde gerekmez ve onay yazılamaz', async () => {

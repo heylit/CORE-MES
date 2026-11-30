@@ -1345,7 +1345,8 @@ export async function talimatAtlamaYaz(
 export async function talimatOkunduKomutu(db: Db, kullanici: Kullanici, emirId: number, isEmriId: number): Promise<TalimatOkunduCevabi> {
   const ie = (await sorgular.isEmirleriGetir(db, [emirId])).find((x) => x.id === isEmriId);
   if (ie === undefined) throw bulunamadi(IS_EMRI_YOK);
-  if (ie.istasyonId !== null) await kapsaminda(db, kullanici.id, ie.istasyonId);
+  // Okuma iş emri başına sayılır: istasyonsuz iş emrinde kapsam emrin istasyonundan denetlenir, o da yoksa komşu komutlar gibi reddedilir.
+  await kapsaminda(db, kullanici.id, ie.istasyonId ?? istasyonu(await kilitliEmir(db, emirId)));
   return talimatOkunduYaz(db, kullanici, isEmriId);
 }
 
