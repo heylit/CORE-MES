@@ -41,6 +41,9 @@
 .tc-frm-tablo th, .tc-frm-tablo td { border: var(--cizgi-ince) solid var(--edge2); padding: var(--b-1) var(--b-2); text-align: left; }
 .tc-frm-tablo th { background: var(--panel2); }
 .tc-frm-tablo td { block-size: var(--dokunma); }
+/* Madde metni okunur genişlikte kalır; dar ekranda tablo kendi içinde kayar. */
+.tc-frm-tablo-madde { min-inline-size: 26rem; }
+.tc-frm-tablo-madde th:first-child { inline-size: 60%; }
 .tc-frm-imza { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); border: var(--cizgi-orta) solid var(--ink); }
 .tc-frm-imza div { display: flex; flex-direction: column; gap: var(--b-1); padding: var(--b-2) var(--b-3); min-block-size: var(--dokunma-x24); }
 .tc-frm-imza div + div { border-left: var(--cizgi-orta) solid var(--ink); }
@@ -64,6 +67,8 @@
 @container (min-width: 52rem) {
   .tc-frm-tasarim { grid-template-columns: minmax(0, 1fr) minmax(0, 20rem); }
   .tc-frm-palet { grid-column: 1 / -1; }
+  /* Uzun formda son öğe seçilince ayar paneli ekranda kalır. */
+  .tc-frm-ozellik { position: sticky; inset-block-start: var(--b-3); max-block-size: calc(100dvh - 2 * var(--b-6)); overflow-y: auto; }
 }
 @container (min-width: 84rem) {
   .tc-frm-tasarim { grid-template-columns: minmax(0, 14rem) minmax(0, 1fr) minmax(0, 22rem); }
@@ -80,6 +85,7 @@
 .tc-frm-tuval-oge { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-2); }
 .tc-frm-tuval-oge .tc-frm-tuval-sec { flex: 1 1 14rem; min-width: 0; }
 .tc-frm-secili .tc-frm-tuval-sec { outline: var(--cizgi) solid var(--done); outline-offset: calc(-1 * var(--cizgi)); }
+.tc-frm-ozellik-sec { scroll-margin-block: var(--b-4); }
 .tc-frm-ozellik { display: flex; flex-direction: column; gap: var(--b-4); min-width: 0; }
 .tc-frm-kume { border: 0; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--b-2); min-width: 0; }
 .tc-frm-kume legend { font-weight: 700; margin-bottom: var(--b-1); }

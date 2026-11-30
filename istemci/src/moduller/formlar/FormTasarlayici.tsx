@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import type { Oge, OgeTuru, SablonBilgisi, SablonIcerigi, SablonTasarimCevabi } from '#paylasilan/sozlesme/formlar.ts';
 import { ALAN_TIPLERI, BAGLI_KAYNAKLAR, SUTUN_TURLERI } from '#paylasilan/sozlesme/formlar-sabitleri.ts';
@@ -160,7 +160,7 @@ function Tasarlayici({ veri }: { veri: SablonTasarimCevabi }) {
 
   const ogeler = icerik.ogeler;
   const ogeYaz = (o: Oge) => icerikYaz({ ogeler: ogeler.map((x) => (x.anahtar === o.anahtar ? o : x)) });
-  const ekle = (tur: OgeTuru) => { const o = bosOge(tur); icerikYaz({ ogeler: [...ogeler, o] }); seciliYaz(o.anahtar); };
+  const ekle = (tur: OgeTuru) => { const o = bosOge(tur); icerikYaz({ ogeler: [...ogeler, o] }); secVeGoster(o.anahtar); };
   const tasi = (i: number, yon: -1 | 1) => {
     const liste = [...ogeler];
     const a = liste[i];
@@ -171,6 +171,15 @@ function Tasarlayici({ veri }: { veri: SablonTasarimCevabi }) {
     icerikYaz({ ogeler: liste });
   };
   const sec = ogeler.find((o) => o.anahtar === secili) ?? null;
+  // Dar ekranda özellikler formun altında kalır; seçilen öğenin ayarı görünmeden seçim yapılmış sayılmaz.
+  const ozellikKarti = useRef<HTMLDivElement>(null);
+  const secimYapildi = useRef(false);
+  useEffect(() => {
+    if (!secimYapildi.current) return;
+    secimYapildi.current = false;
+    ozellikKarti.current?.scrollIntoView?.({ block: 'nearest' });
+  }, [secili]);
+  const secVeGoster = (anahtar: string) => { secimYapildi.current = true; seciliYaz(anahtar); };
   const sonRev = veri.revizyonlar[0] ?? null;
   const bekliyor = kaydet.isPending || yayinla.isPending || arsivle.isPending;
 
@@ -179,9 +188,8 @@ function Tasarlayici({ veri }: { veri: SablonTasarimCevabi }) {
     <div className="tc-frm-tasarim">
       <section className="tc-frm-palet" aria-label="Öğe ekle">
         <h3 className="tc-frm-alt-baslik">Öğe ekle</h3>
-        {OGE_SIRASI.map((t, i) => (
+        {OGE_SIRASI.map((t) => (
           <button key={t} type="button" className="tc-frm-palet-oge" onClick={() => ekle(t)}>
-            <span className="tc-frm-no" aria-hidden="true">{i + 1}</span>
             <Simge ad={OGE_BILGISI[t].simge} boyut="k" />
             <span><strong>{OGE_BILGISI[t].ad}</strong><small>{OGE_BILGISI[t].ipucu}</small></span>
           </button>
@@ -194,7 +202,7 @@ function Tasarlayici({ veri }: { veri: SablonTasarimCevabi }) {
         <ol className="tc-frm-ogeler">
           {ogeler.map((o, i) => (
             <li key={o.anahtar} className={`tc-frm-tuval-oge${o.anahtar === secili ? ' tc-frm-secili' : ''}`}>
-              <button type="button" className="tc-frm-tuval-sec" aria-pressed={o.anahtar === secili} onClick={() => seciliYaz(o.anahtar)}>
+              <button type="button" className="tc-frm-tuval-sec" aria-pressed={o.anahtar === secili} onClick={() => secVeGoster(o.anahtar)}>
                 <Simge ad={OGE_BILGISI[o.tur].simge} boyut="k" />
                 <span><strong>{o.baslik}</strong><small>{ogeOzeti(o)}</small></span>
               </button>
@@ -211,21 +219,12 @@ function Tasarlayici({ veri }: { veri: SablonTasarimCevabi }) {
 
       <section className="tc-frm-ozellik" aria-label="Özellikler">
         {sec !== null && (
-          <Kart baslik={`Seçili öğe: ${OGE_BILGISI[sec.tur].ad}`}>
-            <OgeOzellikleri key={sec.anahtar} oge={sec} yaz={ogeYaz} />
-          </Kart>
-        )}
-        <Kart baslik="Şablon">
-          <div className="tc-frm-yigin">
-            <Girdi etiket="Doküman no" required maxLength={40} value={bilgi.kod} onChange={(e) => bilgiYaz({ ...bilgi, kod: e.target.value })} />
-            <Girdi etiket="Form adı" required maxLength={120} value={bilgi.ad} onChange={(e) => bilgiYaz({ ...bilgi, ad: e.target.value })} />
-            <Girdi etiket="Kategori" required maxLength={60} value={bilgi.kategori} onChange={(e) => bilgiYaz({ ...bilgi, kategori: e.target.value })} />
-            <Secim etiket="Sayfa" secenekler={[{ deger: 'dikey', baslik: 'A4 dikey' }, { deger: 'yatay', baslik: 'A4 yatay' }]} value={bilgi.yon}
-              onChange={(e) => bilgiYaz({ ...bilgi, yon: e.target.value === 'yatay' ? 'yatay' : 'dikey' })} />
-            <RolSecimi etiket="Kim doldurur" secili={bilgi.dolduranRoller} yaz={(r) => bilgiYaz({ ...bilgi, dolduranRoller: r })} />
-            <RolSecimi etiket="Kim onaylar" secili={bilgi.onaylayanRoller} yaz={(r) => bilgiYaz({ ...bilgi, onaylayanRoller: r })} />
+          <div ref={ozellikKarti} className="tc-frm-ozellik-sec">
+            <Kart baslik={`Seçili öğe: ${OGE_BILGISI[sec.tur].ad}`}>
+              <OgeOzellikleri key={sec.anahtar} oge={sec} yaz={ogeYaz} />
+            </Kart>
           </div>
-        </Kart>
+        )}
         <Kart baslik="Yayın" baslikEki={<span className={`tc-frm-durum tc-frm-durum-${veri.durum}`}>{DURUM_ADI[veri.durum]}</span>}>
           <div className="tc-frm-yigin">
             {hata !== null && <p className="tc-frm-hata" role="alert">{hata}</p>}
@@ -247,6 +246,17 @@ function Tasarlayici({ veri }: { veri: SablonTasarimCevabi }) {
                 {veri.revizyonlar.map((r) => <li key={r.id}>{`Rev ${r.revNo} · ${tarihMetni(r.revTarihi)} · ${r.yayinlayan ?? '—'}`}</li>)}
               </ul>
             )}
+          </div>
+        </Kart>
+        <Kart baslik="Şablon">
+          <div className="tc-frm-yigin">
+            <Girdi etiket="Doküman no" required maxLength={40} value={bilgi.kod} onChange={(e) => bilgiYaz({ ...bilgi, kod: e.target.value })} />
+            <Girdi etiket="Form adı" required maxLength={120} value={bilgi.ad} onChange={(e) => bilgiYaz({ ...bilgi, ad: e.target.value })} />
+            <Girdi etiket="Kategori" required maxLength={60} value={bilgi.kategori} onChange={(e) => bilgiYaz({ ...bilgi, kategori: e.target.value })} />
+            <Secim etiket="Sayfa" secenekler={[{ deger: 'dikey', baslik: 'A4 dikey' }, { deger: 'yatay', baslik: 'A4 yatay' }]} value={bilgi.yon}
+              onChange={(e) => bilgiYaz({ ...bilgi, yon: e.target.value === 'yatay' ? 'yatay' : 'dikey' })} />
+            <RolSecimi etiket="Kim doldurur" secili={bilgi.dolduranRoller} yaz={(r) => bilgiYaz({ ...bilgi, dolduranRoller: r })} />
+            <RolSecimi etiket="Kim onaylar" secili={bilgi.onaylayanRoller} yaz={(r) => bilgiYaz({ ...bilgi, onaylayanRoller: r })} />
           </div>
         </Kart>
       </section>

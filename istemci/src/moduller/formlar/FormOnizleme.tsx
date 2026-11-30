@@ -12,7 +12,7 @@ function OgeGovdesi({ oge }: { oge: Oge }) {
     case 'kontrol-maddeleri':
       return (
         <div className="tc-frm-tablo-sar">
-          <table className="tc-frm-tablo">
+          <table className="tc-frm-tablo tc-frm-tablo-madde">
             <thead><tr><th scope="col">Madde</th><th scope="col">Uygun</th><th scope="col">Uygun değil</th>{oge.udVar && <th scope="col">UD</th>}</tr></thead>
             <tbody>{oge.maddeler.map((m, i) => <tr key={`${String(i)}-${m}`}><td>{m}</td><td /><td />{oge.udVar && <td />}</tr>)}</tbody>
           </table>
