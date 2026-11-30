@@ -20,7 +20,7 @@ import {
   karantinaYokIletisi, gkkGirisKonumuEngeli, malKabulKonumuEngeli, girisKontroluDuzeltmeEngeli, uretimGirisiEngeli, uretimGirisiDurumEngeli, uretimGirisiHedefi,
   uretimGirisiKartEngeli, uretimGirisiKesirEngeli, sktGirisEngeli, revizyonUyusmuyor,
 } from '../kurallar.ts';
-import { malKabulDonusumu, siparisBirimineCevir, type KartDonusumBilgisi, type MalzemeTuru } from '../kurallar.ts';
+import { FASON_ISI_SIPARISTEN_FARKLI, malKabulDonusumu, siparisBirimineCevir, type KartDonusumBilgisi, type MalzemeTuru } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
 import { fasonIsindenDonus, sevkKalemiKabulu } from './dis-akis.ts';
 import { kaynakPartisi, dusumDenetle, kaliteDegistir, partiKaliteDurumuYap, karantinadanBirak, tersCevir } from './hareket.ts';
@@ -85,6 +85,8 @@ async function malKabulSatirlariniYaz(
     if (s.fasonIsi !== undefined) {
       if (s.fason !== undefined) throw dogrulama('Fason işinden dönüşte giden kart ayrıca seçilmez; giden, işin parçasıdır.', `${alan}.fason`);
       if (s.partiId !== undefined || s.parti || s.ambalaj || s.sertifika) throw dogrulama('Fason işinden dönen parça emrin parçasıdır; parti, ambalaj ve sertifika girilmez.', `${alan}.parti`);
+      // 3990: dönüş, işe bağlı hizmet sipariş satırına yalnız kendi işiyle yazılır; başka işin dönüşü bu siparişe teslim sayılmaz.
+      if (ss?.isEmriId != null && ss.isEmriId !== Number(s.fasonIsi.isEmriId)) throw dogrulama(FASON_ISI_SIPARISTEN_FARKLI, `${alan}.fasonIsi.isEmriId`);
       // 3708: kaynağında muayeneli fasonda dönüş karantinasız girer (yalnız adet ve hasar kontrolü); konum verilmezse Kabul konumudur.
       const isOzeti = await isEmriOzeti(db, Number(s.fasonIsi.isEmriId));
       const yol = isOzeti ? await fasonYoluOku(db, isOzeti.uretimEmriId, Number(s.fasonIsi.isEmriId)) : null;

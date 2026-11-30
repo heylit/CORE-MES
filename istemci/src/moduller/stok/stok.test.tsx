@@ -625,6 +625,45 @@ describe('Mal kabul', () => {
     await waitFor(() => expect(postlar()).toHaveLength(2));
     expect(postlar()[1]).toEqual({ malzemeId: 903, miktar: '20', siparisSatirId: 51 });
   });
+  it('3990: fason iş emirli hizmet siparişi seçilince fason işi kutu beklemeden emriyle gelir; kutusuz ve işsiz dönüş gönderilmez', async () => {
+    const ozet = (id: number, tur: 'yarimamul' | 'hizmet', ad: string) => ({ ozet: { id, tur, kod: `K-${id}`, ad, onayDurumu: 'aktif', kullanilabilir: true, birim: 'adet' } } satisfies MalzemeOzetiCevabi);
+    const satir = { id: 51, siparisNo: 'SA-F', talepNo: 'ST-2026-009', tedarikciAdi: 'Deneme Kaplama', malzemeId: 903, malzemeTur: 'hizmet', kalemAdi: 'Kaplama', miktar: '20', kalanMiktar: '20', birim: 'adet', beklenenTeslim: null } as const;
+    let acik: AcikSiparisSatirlariCevabi = { satirlar: [{ ...satir, isEmriId: 5 }] };
+    const isler = { isler: [{ isEmriId: 5, emirNo: 'UE-2026-001', opNo: 30, adim: 'Kaplama', gonderilen: 20, donen: 0, hurda: 0, donenKart: { malzemeId: 904, kod: 'K-904', ad: 'Deneme mil kaplamalı', birim: 'adet' }, statulu: true, donusYolu: 'gkk' as const }] } satisfies FasonIsleriCevabi;
+    const belge = { belge: { id: 3, no: 'MK-000003', tur: 'satin_alma', irsaliyeNo: null, zaman: '2026-10-09T09:00:00+03:00', kisiAd: 'Deneme Depocu', satirSayisi: 1, farkSayisi: 0, duzeltilenId: null, duzeltenId: null }, hareketIdler: [] };
+    const istekler = sunucuKur(DEPOCU, {
+      'GET /stok/konumlar': () => json(200, { satirlar: [], toplam: 0, sayfa: 1, sayfaBoyu: 200 } satisfies KonumlarCevabi),
+      'GET /stok/fason-isleri': () => json(200, isler),
+      'GET /stok/mal-kabuller': () => json(200, bosListe satisfies MalKabullerCevabi),
+      'GET /stok/acik-siparis-satirlari': () => json(200, acik),
+      'GET /stok/malzemeler/903/ozet': () => json(200, ozet(903, 'hizmet', 'Deneme kaplama hizmeti')),
+      'GET /stok/malzemeler/904/ozet': () => json(200, ozet(904, 'yarimamul', 'Deneme mil kaplamalı')),
+      'GET /stok/malzemeler/904': () => json(200, AYRINTI),
+      'GET /stok/malzemeler/904/goz-onerisi': () => json(200, { oneri: null }),
+      'POST /stok/mal-kabul': () => json(200, belge),
+    });
+    ac('/stok/mal-kabul');
+    fireEvent.click(await screen.findByRole('button', { name: 'Seç' }));
+    expect(await screen.findByText(/K-904 · Deneme mil kaplamalı \(OP 30 statüsünde\)/)).toBeTruthy();
+    expect((screen.getByLabelText('Fason işi') as HTMLSelectElement).value).toBe('5');
+    expect(screen.queryByLabelText('Fason kutusu')).toBeNull();
+    expect(screen.queryByText(/Fason kutusu yok/)).toBeNull();
+    expect(istekler.some((i) => i.yol.includes('/stok/fason-isleri') && i.yol.includes('isEmriId=5'))).toBe(true);
+    fireEvent.click(screen.getByRole('button', { name: 'Kabul et' }));
+    await waitFor(() => expect(istekler.some((i) => i.yontem === 'POST')).toBe(true));
+    const govde = (istekler.find((i) => i.yontem === 'POST')!.govde as { satirlar: Record<string, unknown>[] }).satirlar[0]!;
+    expect(govde).toMatchObject({ malzemeId: 904, miktar: '20', siparisSatirId: 51, fasonIsi: { isEmriId: 5 } });
+    expect(govde.fason).toBeUndefined();
+
+    cleanup();
+    acik = { satirlar: [{ ...satir, isEmriId: null }] };
+    ac('/stok/mal-kabul');
+    fireEvent.click(await screen.findByRole('button', { name: 'Seç' }));
+    await screen.findByLabelText('Fason kutusu');
+    const kabul = screen.getByRole('button', { name: 'Kabul et' }) as HTMLButtonElement;
+    expect(kabul.disabled).toBe(true);
+    expect(document.getElementById(kabul.getAttribute('aria-describedby') ?? '')?.textContent).toBe('Fasondan dönüşte fason işini ya da fason kutusunu seçin.');
+  });
   it('2426: dış operasyonlardan gelince hizmet siparişi, fason kutusu ve fason işi bir kez dolar; dönen adet firmada kalandır', async () => {
     const ozet = (id: number, tur: 'yarimamul' | 'hizmet', ad: string) => ({ ozet: { id, tur, kod: `K-${id}`, ad, onayDurumu: 'aktif', kullanilabilir: true, birim: 'adet' } } satisfies MalzemeOzetiCevabi);
     const acik = { satirlar: [{ id: 51, siparisNo: 'SA-F', talepNo: 'ST-2026-009', tedarikciAdi: 'Deneme Kaplama', malzemeId: 903, malzemeTur: 'hizmet', kalemAdi: 'Kaplama', miktar: '20', kalanMiktar: '20', birim: 'adet', beklenenTeslim: null }] } satisfies AcikSiparisSatirlariCevabi;

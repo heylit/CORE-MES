@@ -640,7 +640,10 @@ const malKabulSatirGirdisi = z.object({
 });
 export type MalKabulSatirGirdisi = z.input<typeof malKabulSatirGirdisi>;
 // Mal kabulün fason kutusundaki açık fason işleri (kart #1289): rotaya göre dönecek kart; statülüyse yarı parça adımın statüsüne geçer.
-export const fasonIsleriSorgusu = z.object({ konumId: kimlik });
+// Hizmet sipariş satırı fason iş emrini taşıdığında iş, kutu beklemeden emriyle okunur: firmanın fason kutusu ancak sevkiyat teslimiyle
+// açılır, dönüş ise kutusuz da yazılır (fasonIsi). İkisinden biri verilir.
+export const fasonIsleriSorgusu = z.object({ konumId: kimlik.optional(), isEmriId: kimlik.optional() })
+  .refine((x) => (x.konumId === undefined) !== (x.isEmriId === undefined), { message: 'Fason kutusu ya da fason işi verilmeli.', path: ['konumId'] });
 export const fasonIsleriCevabi = z.object({
   isler: z.array(z.object({
     isEmriId: z.number().int(), emirNo: z.string(), opNo: z.number().int(), adim: z.string().nullable(),
