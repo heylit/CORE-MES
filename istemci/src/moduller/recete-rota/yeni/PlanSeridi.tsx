@@ -29,14 +29,16 @@ export function PlanSeridi({ durum, yerlesimOkunamadi }: { durum: RrDurumu; yerl
   const s = seritDurumu(canli, yerlesimOkunamadi ? null : durum.planYerlesim, surum.data ?? null, durum.planMotoru);
   const yenile = () => { void istemci.invalidateQueries({ queryKey: anahtarlar.veri }); void surum.refetch(); };
 
-  const ekSayisi = (s.motorFarki > 0 ? 1 : 0) + s.uyarilar.length + ((canli.yersizBolmeler ?? []).length > 0 ? 1 : 0);
+  // Bekleyen değişiklik sayısı görünürken açıklama metni de dar ekranda "Ayrıntı"ya girer; tablo ilk ekrana yaklaşır.
+  const metinGizlenir = s.tur === 'bekliyor' && s.degisiklik > 0;
+  const ekSayisi = (metinGizlenir ? 1 : 0) + (s.motorFarki > 0 ? 1 : 0) + s.uyarilar.length + ((canli.yersizBolmeler ?? []).length > 0 ? 1 : 0);
 
   // Telefonda şerit ilk ekranın yarısını kaplıyordu: dar ekranda motor farkı, uyarılar ve son canlıya alma "Ayrıntı" ile açılır.
   return (
     <div className="tc-rry-plan" data-tur={s.tur} data-acik={acik ? '' : undefined} role="status" aria-label="Plan durumu">
       <span className="tc-rry-plan-rozet"><Simge ad="gantt" boyut="k" />{s.rozet}</span>
       {s.degisiklik > 0 && <b>{s.degisiklik} değişiklik bekliyor</b>}
-      <span>{s.parca && s.tur === 'bekliyor' ? `${s.parca}. ${s.metin}` : s.metin}</span>
+      <span className={metinGizlenir ? 'tc-rry-plan-metin' : undefined}>{s.parca && s.tur === 'bekliyor' ? `${s.parca}. ${s.metin}` : s.metin}</span>
       {s.motorFarki > 0 && <span className="tc-rry-plan-motor">{`Motor önerisi canlıdan ${String(s.motorFarki)} iş farklı (${s.parca}).`}</span>}
       {s.uyarilar.map((u) => <span key={u} className="tc-rry-plan-uyari">{u}</span>)}
       {(canli.yersizBolmeler ?? []).length > 0 && (

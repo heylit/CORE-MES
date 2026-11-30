@@ -76,8 +76,8 @@
 .tc-rr1-rotalar .tc-rr1-rotasekme:not(.tc-rr1-rotayeni) { flex: 1 1 calc(var(--b-6) * 5); max-width: calc(var(--b-6) * 8); min-width: 0; }
 .tc-rr1-rotalar .tc-rr1-rotayeni { flex: 0 0 auto; }
 @media (max-width: 767px) {
-  .tc-rr1-rotalar .tc-rr1-rotasekme:not(.tc-rr1-rotayeni) { max-width: none; flex-basis: 100%; }
-  .tc-rr1-rotalar .tc-rr1-rotayeni { flex: 1 1 100%; }
+  /* Telefonda rota sekmeleri ve "+ Rota" aynı satırı paylaşır; sığmayan sekme alt satıra iner. */
+  .tc-rr1-rotalar .tc-rr1-rotasekme:not(.tc-rr1-rotayeni) { max-width: none; flex-basis: calc(var(--b-6) * 4); }
 }
 .tc-rr1-rvtab {
   display: inline-flex; flex-direction: column; align-items: flex-start; min-height: var(--dokunma); justify-content: center; font: inherit; line-height: 1.1;
