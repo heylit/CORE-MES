@@ -45,7 +45,7 @@ export const ILETILER = {
   onayliDegil: 'Form onaylı değil; geri alınacak onay yok.',
   formYok: 'Form bulunamadı.',
   gecersizCihaz: 'Kalibrasyonu geçersiz cihazla ölçüm kaydedilemez.',
-  kapanmisKayit: 'Kapanmış uygunsuzluk ve DÖF, sonuçlanmış muayene ve lot kabul kaydı değiştirilemez ve silinemez; düzeltme yeni kayıtla yapılır.',
+  kapanmisKayit: 'Kapanmış uygunsuzluk, DÖF ve VIR, sonuçlanmış muayene ve lot kabul kaydı değiştirilemez ve silinemez; düzeltme yeni kayıtla yapılır.',
   karantinadaNcrDisiRed: 'Parti karantinada kaldı: NCR dışı red var.',
   serbestMiktarParti: 'Serbest bırakılan miktar bu NCR\'nin bırakabileceği bir partiye ait değil.',
   serbestMiktarSifir: 'Serbest bırakılan miktar sıfırdan büyük olmalı.',
@@ -1517,7 +1517,7 @@ function ncrReddi(onceki: G | null, g: G): IcerikReddi | null {
 // Gönderilmiş belge müşteridekiyle aynı kalır: içerik yalnız Taslak'a dönüşle (onay işlemi) değişir; müşteri dönüşü ve durum yazılır.
 const VIR_ICERIK_DISI = new Set(['durum', 'gonderim', 'musteriKarari', 'ozelSartlar', 'musteriYetkili', 'musteriUnvan', 'musteriOnayTarihi', ARSIV_ALANI, 'guncelleme']);
 export function virIcerikDegisti(onceki: G, g: G): boolean {
-  const icerik = (x: G): string => JSON.stringify(sirali(Object.fromEntries(Object.entries(x).filter(([k, d]) => !VIR_ICERIK_DISI.has(k) && doluMu(d) && !(Array.isArray(d) && d.length === 0)))));
+  const icerik = (x: G): string => JSON.stringify(sirali(Object.fromEntries(Object.entries(x).filter(([k, d]) => !VIR_ICERIK_DISI.has(k) && doluMu(d)))));
   return icerik(onceki) !== icerik(g);
 }
 function virReddi(onceki: G | null, g: G): IcerikReddi | null {
