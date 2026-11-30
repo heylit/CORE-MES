@@ -7,7 +7,7 @@ import {
 import { degerCokBuyukMu } from '../recete-rota/disari.ts';
 import { DEGERLENDIRME_SURESI_MS, degerlendirmeBaslat, degerlendirmeYap } from './degerlendirme.ts';
 import { planaAlmaHesabi } from './plana-al.ts';
-import { PLANLAMA_ANAHTARI, planlamaCalismasi, planlamaCalismasiVeGirdisi, planlamaYaz, planlamaYazmaDenetimi } from './planlama-servis.ts';
+import { gorunum as okuyanGorunumu, PLANLAMA_ANAHTARI, planlamaCalismasi, planlamaCalismasiVeGirdisi, planlamaYaz, planlamaYazmaDenetimi } from './planlama-servis.ts';
 import * as sorgular from './sorgular.ts';
 import {
   adimEkBitisi, araDegisiklikleri, dataVerOf, digerDegisiklikleri, dizImzasi, eksenOf, imza, kapasiteKomutuMu, kilitKaydi, komutAdi, komutUygula, oynat, uygulaKarari, veriYenilemesiMi,
@@ -15,6 +15,7 @@ import {
 } from './taslak-kurallar.ts';
 import { tasimaHesabi } from './tasima.ts';
 import { kisiAdlari } from '../kisiler/disari.ts';
+import { ayrintiyiSuz } from './maliyet-gizleme.ts';
 
 // 3282 1d: kişinin taslağı. Akış: yetki (plan.yaz, uçta ve burada; satır yalnız çağıranın kimliğiyle okunur ve yazılır), taslak sürümü,
 // komutlar güncel ortak çalışmaya sırayla oynatılır (taslak-kurallar.ts; taşıma ve plana alma hesapları burada verilir).
@@ -173,7 +174,10 @@ async function araOku(db: Db, kullanici: Kullanici, t: sorgular.TaslakSatiri, ta
     }
   }
   const ek: AraYazma[] = ekKisiler.map((x) => ({ kisiId: x.kisiId, kim: ad(x.kisiId), zaman: x.zaman, defter: [{ bekleyenId: 'defter', ne: x.ne, ayrinti: x.ayrinti }], once: null, sonra: null }));
-  return araDegisiklikleri(taban, simdi, [...ek, ...yazmalar], kullanici.id, eksik);
+  // 3947 (3853-K3): defter ve iz ayrıntısı ham geçmişten okunur; okuyanın göremediği para ayrıntısı burada düşer.
+  const g = okuyanGorunumu(kullanici);
+  const suzulmus = [...ek, ...yazmalar].map((y) => ({ ...y, defter: y.defter.map((d) => ayrintiyiSuz(d, g)), ...(y.iz ? { iz: ayrintiyiSuz(y.iz, g) } : {}) }));
+  return araDegisiklikleri(taban, simdi, suzulmus, kullanici.id, eksik);
 }
 
 // Uygula (Risk K2): ortak çalışma bugünkü yazma işlemiyle (plan.yaz) ve kilitle yazılır. Çatışmanın seçimi eksikse yazılmaz, çatışmalar

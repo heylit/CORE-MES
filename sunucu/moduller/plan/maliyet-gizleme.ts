@@ -176,6 +176,15 @@ const kumeAlaniMi = (yol: unknown, k: Kume): boolean => {
 
 const kumeler = (g: Gorunum): Kume[] => [...(g.maliyet ? [] : [MALIYET]), ...(g.gelir ? [] : [GELIR])];
 
+// 3947 (3853-K3): aynı olay adı bekleyen değişikliğe ve değişiklik defterine de ayrıntısıyla yazılır (istemci kayit.ts bekleyeneYaz,
+// degisiklik-defteri-kurallar.ts defterSatirlari). Okuyan o kümeyi göremiyorsa satır kalır (ne, kim, ne zaman), tutar taşıyan ayrıntı boşalır.
+export function paraAyrintisiGizliMi(ne: unknown, g: Gorunum = HICBIRI): boolean {
+  return typeof ne === 'string' && kumeler(g).some((k) => k.iz.includes(ne));
+}
+export function ayrintiyiSuz<T extends { ne: string; ayrinti: string | null }>(x: T, g: Gorunum = HICBIRI): T {
+  return paraAyrintisiGizliMi(x.ne, g) ? { ...x, ayrinti: x.ayrinti === null ? null : '' } : x;
+}
+
 // Okuma: çalışmanın (S) okuyanın göremediği para alanları düşmüş kopyası. Çalışma biçimi tanınmıyorsa (D yok) olduğu gibi döner.
 export function maliyetsizCalisma(S: unknown, g: Gorunum = HICBIRI): unknown {
   if (!nesneMi(S)) return S;
@@ -197,8 +206,10 @@ export function maliyetsizCalisma(S: unknown, g: Gorunum = HICBIRI): unknown {
   }
   if (Array.isArray(S['bekleyen'])) {
     y['bekleyen'] = (S['bekleyen'] as unknown[]).map((x: unknown) => {
-      if (!nesneMi(x) || !Array.isArray(x['geri'])) return x;
-      return { ...x, geri: (x['geri'] as unknown[]).map((r) => (nesneMi(r) && geriMi(r['yol']) ? { ...r, once: null } : r)) };
+      if (!nesneMi(x)) return x;
+      const z: Nesne = izMi(x) ? { ...x, ayrinti: '' } : { ...x };
+      if (Array.isArray(x['geri'])) z['geri'] = (x['geri'] as unknown[]).map((r) => (nesneMi(r) && geriMi(r['yol']) ? { ...r, once: null } : r));
+      return z;
     });
   }
   if (Array.isArray(S['iz'])) y['iz'] = (S['iz'] as unknown[]).map((x) => (izMi(x) ? { ...(x as Nesne), ayrinti: '' } : x));
@@ -233,11 +244,15 @@ export function maliyetiGeriKoy(yeni: unknown, eski: unknown, g: Gorunum = HICBI
   if (Array.isArray(yeni['bekleyen'])) {
     const eskiBekleyen = new Map((Array.isArray(e['bekleyen']) ? (e['bekleyen'] as unknown[]).filter(nesneMi) : []).map((b) => [String(b['id']), b]));
     y['bekleyen'] = (yeni['bekleyen'] as unknown[]).map((b) => {
-      if (!nesneMi(b) || !Array.isArray(b['geri'])) return b;
+      if (!nesneMi(b)) return b;
       const eb = eskiBekleyen.get(String(b['id']));
+      // Okuyanın boş gördüğü ayrıntı kayıttakiyle geri konur; yeni satırın ayrıntısı kişinin kendi yazdığıdır, kalır.
+      const ayr: Nesne = izMi(b) && eb !== undefined && izMi(eb) && eb['ne'] === b['ne'] ? { ayrinti: eb['ayrinti'] } : {};
+      if (!Array.isArray(b['geri'])) return { ...b, ...ayr };
       const eskiGeri = eb !== undefined && Array.isArray(eb['geri']) ? (eb['geri'] as unknown[]).filter(nesneMi) : [];
       return {
         ...b,
+        ...ayr,
         geri: (b['geri'] as unknown[]).map((r) => {
           if (!nesneMi(r) || !geriMi(r['yol'])) return r;
           const anahtar = JSON.stringify([r['yol'], r['id'] ?? null]);

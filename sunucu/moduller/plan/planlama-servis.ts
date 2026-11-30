@@ -36,7 +36,7 @@ import {
   acikSiparisSatirlari, adimAdetleriMotora, motorAnahtarlari, type AcikSiparisGelisi, ayarCevir, gelisleriBirlestir, bitisAkisiEkle, calisanAdimlariCevir, durusOkumaSonuYaz, gerekenTarihler, planAni, planGunu,
   kaldirilanKilitler, planSaati,
 } from './planlama-kurallar.ts';
-import { type Gorunum, maliyetiGeriKoy, maliyetsizCalisma } from './maliyet-gizleme.ts';
+import { type Gorunum, ayrintiyiSuz, maliyetiGeriKoy, maliyetsizCalisma } from './maliyet-gizleme.ts';
 import { satinAlmaCalismasi } from './satin-alma-gorunumu.ts';
 import { emirTutari, satirKuru } from './kurallar.ts';
 import { calisanAdimlar, canliOzeti, istekBellegi, okumaBellegiyle, motorNumaralariOku, planFinansmanOrani, planGenelGiderSaatBasi, planlanacakIsler, TAKVIM_GUN, type PlanGenelGideri } from './servis.ts';
@@ -67,7 +67,7 @@ export function planlamaYazmaDenetimi(kullanici: Kullanici, anahtar: string): vo
 // 2897: sipariş geliri ve gelirden türeyen TL ayrıca sipariş fiyatını okuma yetkisini ister (siparisler 180).
 const MALIYET_OKUMA = 'finans.maliyet-oku';
 const FIYAT_OKUMA = 'siparisler.fiyat-oku';
-const gorunum = (kullanici: Kullanici): Gorunum => {
+export const gorunum = (kullanici: Kullanici): Gorunum => {
   const maliyet = islemVarMi(kullanici, MALIYET_OKUMA);
   return { maliyet, gelir: maliyet && islemVarMi(kullanici, FIYAT_OKUMA) };
 };
@@ -131,12 +131,14 @@ export async function planlamaYaz(db: Db, kullanici: Kullanici, g: PlanlamaYazGo
 }
 
 // 2129-2 b: değişiklik defteri, en yeni önde; kişi adı kisiler modülünden.
-export async function degisiklikDefteri(db: Db, once: number | null): Promise<DegisiklikDefteriCevabi> {
+// 3947: para olayının ayrıntısı (tutar) okuyan o kümeyi göremiyorsa boş gider (maliyet-gizleme.ts ayrintiyiSuz).
+export async function degisiklikDefteri(db: Db, kullanici: Kullanici, once: number | null): Promise<DegisiklikDefteriCevabi> {
   const l = await sorgular.defterOku(db, once, DEFTER_SAYFASI + 1);
   const sayfa = l.slice(0, DEFTER_SAYFASI);
   const adlar = await kisiAdlari(db, [...new Set(sayfa.map((x) => x.kisiId))]);
+  const g = gorunum(kullanici);
   return {
-    satirlar: sayfa.map(({ kisiId, zaman, ...x }) => ({ ...x, kisi: adlar.get(kisiId) ?? null, zaman: zaman.toISOString() })),
+    satirlar: sayfa.map(({ kisiId, zaman, ...x }) => ayrintiyiSuz({ ...x, kisi: adlar.get(kisiId) ?? null, zaman: zaman.toISOString() }, g)),
     dahaVar: l.length > DEFTER_SAYFASI,
   };
 }
