@@ -1,6 +1,7 @@
 // Saf iş kuralları; veritabanı ve saat yok.
 import { cokluAyir, sayiOku } from '#paylasilan/sozlesme/formlar-olcum.ts';
-import type { Oge, OgeCevabi, SablonIcerigi } from '#paylasilan/sozlesme/formlar.ts';
+import { BAGLI_TUR } from '#paylasilan/sozlesme/formlar-sabitleri.ts';
+import type { KayitBaglami, Oge, OgeCevabi, SablonIcerigi } from '#paylasilan/sozlesme/formlar.ts';
 
 export const SABLON_YOK = 'Form şablonu bulunamadı.';
 export const KAYIT_YOK = 'Form kaydı bulunamadı.';
@@ -78,6 +79,16 @@ function cevapTuruUyar(oge: Oge, c: OgeCevabi): boolean {
 export type KayitDurumu = 'taslak' | 'onay-bekliyor' | 'geri-gonderildi' | 'onaylandi';
 
 // Onaylanan kayıt kilitlidir; düzeltme yeni kayıttır.
+// Kayda bağlı açılan formda kaynağı o kaydın türü olan bağlı alanlar o kayıtla dolu gelir (iş emrinden açılan formda "İş emri").
+export function baglamCevaplari(icerik: SablonIcerigi, baglam: KayitBaglami | null): Record<string, OgeCevabi> {
+  const sonuc: Record<string, OgeCevabi> = {};
+  if (baglam === null) return sonuc;
+  for (const o of icerik.ogeler) {
+    if (o.tur === 'bagli-alan' && BAGLI_TUR[o.kaynak] === baglam.tur) sonuc[o.anahtar] = { bagli: { id: baglam.id, ad: baglam.ad } };
+  }
+  return sonuc;
+}
+
 export function yazmaReddi(durum: KayitDurumu, hazirlayanId: number, kisiId: number): string | null {
   if (durum === 'onaylandi') return 'Onaylanan form değiştirilemez; düzeltme için yeni kayıt açın.';
   if (durum === 'onay-bekliyor') return 'Onay bekleyen form değiştirilemez; önce geri gönderilmeli.';

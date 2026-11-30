@@ -228,6 +228,45 @@ describe('formlar (gerçek giriş, gerçek PostgreSQL)', () => {
     assert.equal((await istek(okuyucu, 'POST', `/formlar/sablonlar/${id2}/kayit-ac`, {})).statusCode, 422);
   });
 
+  test('kayda bağlı açılan form o kaydı anar, aynı türdeki bağlı alan dolu gelir; liste kayda göre süzülür', async () => {
+    const icerik = { ogeler: [
+      { anahtar: 'emir', baslik: 'İş emri', tur: 'bagli-alan', kaynak: 'is-emri', zorunlu: true },
+      { anahtar: 'tedarikci', baslik: 'Tedarikçi', tur: 'bagli-alan', kaynak: 'firma', zorunlu: false },
+      { anahtar: 'dof', baslik: 'Faaliyetler', tur: 'faaliyet-tablosu' },
+    ] };
+    const { id: sablonId } = await yayinda('ORN-FR-043', icerik);
+    const baglam = { tur: 'emir', id: 55, ad: 'ORN-E-0055' };
+    const ac = await istek(okuyucu, 'POST', `/formlar/sablonlar/${sablonId}/kayit-ac`, { baglam });
+    assert.equal(ac.statusCode, 200, ac.body);
+    const kayit = ac.json() as { id: number; surum: number; baglam: unknown; cevaplar: Record<string, unknown> };
+    assert.deepEqual(kayit.baglam, baglam);
+    assert.deepEqual(kayit.cevaplar, { emir: { bagli: { id: 55, ad: 'ORN-E-0055' } } });
+    const bagsiz = (await istek(okuyucu, 'POST', `/formlar/sablonlar/${sablonId}/kayit-ac`, {})).json() as { baglam: unknown; cevaplar: unknown };
+    assert.equal(bagsiz.baglam, null);
+    assert.deepEqual(bagsiz.cevaplar, {});
+
+    // Seçilen bağlı alan ve faaliyet sorumlusu adıyla saklanır (seçim anındaki kopya).
+    const cevaplar = {
+      emir: { bagli: { id: 55, ad: 'ORN-E-0055' } },
+      tedarikci: { bagli: { id: 9, ad: 'ORN-TED-01 Ornek Tedarikci A' } },
+      dof: { faaliyetler: [{ faaliyet: 'ORN-Ambalaj talimatı güncellenecek', sorumluId: 3, sorumluAd: 'ORN-Kalite Teknikeri', termin: '2026-12-15', durum: 'acik' }] },
+    };
+    const yaz = await istek(okuyucu, 'POST', `/formlar/kayitlar/${kayit.id}/kaydet`, { cevaplar, surum: kayit.surum });
+    assert.equal(yaz.statusCode, 200, yaz.body);
+    assert.deepEqual((yaz.json() as { cevaplar: unknown }).cevaplar, cevaplar);
+
+    const liste = (await istek(salt, 'GET', '/formlar/kayitlar?baglamTur=emir&baglamId=55')).json() as { kayitlar: { id: number; baglam: unknown }[] };
+    assert.deepEqual(liste.kayitlar.map((x) => [x.id, x.baglam]), [[kayit.id, baglam]]);
+    assert.equal((await istek(salt, 'GET', '/formlar/kayitlar?baglamTur=emir&baglamId=56')).json().kayitlar.length, 0);
+    // Tür ve kimlik birlikte verilir; tanınmayan tür ve boş ad reddedilir.
+    assert.equal((await istek(salt, 'GET', '/formlar/kayitlar?baglamTur=emir')).statusCode, 400);
+    assert.equal((await istek(okuyucu, 'POST', `/formlar/sablonlar/${sablonId}/kayit-ac`, { baglam: { tur: 'yok', id: 1, ad: 'x' } })).statusCode, 400);
+    assert.equal((await istek(okuyucu, 'POST', `/formlar/sablonlar/${sablonId}/kayit-ac`, { baglam: { tur: 'emir', id: 1, ad: ' ' } })).statusCode, 400);
+    // Veritabanı yarım bağı reddeder.
+    await assert.rejects(ortam.vt.tx((db) => db.sorgu(`UPDATE formlar_kayit SET baglam_ad = NULL WHERE id = $1`, [kayit.id])), /formlar_kayit_baglam_butun/);
+    await assert.rejects(ortam.vt.tx((db) => db.sorgu(`UPDATE formlar_kayit SET baglam_ad = ' ' WHERE id = $1`, [kayit.id])), /formlar_kayit_baglam_ad_dolu/);
+  });
+
   test('revizyon ve olay defteri değişmez; revizyon, olay ve kayıt tabloları toptan boşaltılamaz', async () => {
     await assert.rejects(ortam.vt.tx((db) => db.sorgu(`UPDATE formlar_sablon_surumu SET rev_no = 'X' WHERE id = (SELECT min(id) FROM formlar_sablon_surumu)`)), /yalnız ekleme/);
     await assert.rejects(ortam.vt.tx((db) => db.sorgu(`DELETE FROM formlar_kayit_olayi WHERE id = (SELECT min(id) FROM formlar_kayit_olayi)`)), /yalnız ekleme/);

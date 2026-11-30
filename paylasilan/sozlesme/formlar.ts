@@ -1,14 +1,15 @@
 import { z } from 'zod';
 import { beklenenSurum, surumSemasi } from '../surum.ts';
 import { zamanSemasi } from '../zaman.ts';
+import { KAYIT_TURU_SIRASI, type KayitTuru } from '../kayit-aramasi.ts';
 
 // ---- 4016: Ortak Formlar ----
 // Şirket formlarının tek şablon kütüphanesi. Başlık (kurum logosu, form adı, doküman no, rev no, rev tarihi, sayfa) ve imza bloğu
 // her şablonda sabittir; şablon yalnız aradaki öğeleri tanımlar. Yayınlanan sürüm değişmez; kayıt hangi sürümle doldurulduysa onu anar.
 
-import { ALAN_TIPLERI, BAGLI_KAYNAKLAR, KAYIT_DURUMLARI, MADDE_CEVAPLARI, OGE_TURLERI, SABLON_DURUMLARI, SAYFA_YONLERI, SUTUN_TURLERI } from './formlar-sabitleri.ts';
+import { ALAN_TIPLERI, BAGLI_KAYNAKLAR, BAGLI_TUR, KAYIT_DURUMLARI, MADDE_CEVAPLARI, OGE_TURLERI, SABLON_DURUMLARI, SAYFA_YONLERI, SUTUN_TURLERI } from './formlar-sabitleri.ts';
 
-export { ALAN_TIPLERI, BAGLI_KAYNAKLAR, KAYIT_DURUMLARI, MADDE_CEVAPLARI, OGE_TURLERI, SABLON_DURUMLARI, SAYFA_YONLERI, SUTUN_TURLERI };
+export { ALAN_TIPLERI, BAGLI_KAYNAKLAR, BAGLI_TUR, KAYIT_DURUMLARI, MADDE_CEVAPLARI, OGE_TURLERI, SABLON_DURUMLARI, SAYFA_YONLERI, SUTUN_TURLERI };
 
 export const OGE_EN_COK = 60;
 export const MADDE_EN_COK = 60;
@@ -103,7 +104,11 @@ export const ogeCevabiSemasi = z.union([
   z.object({ maddeler: z.array(z.object({ cevap: z.enum(MADDE_CEVAPLARI).nullable(), aciklama: istege(500) })) }),
   z.object({ puanlar: z.array(z.number().int().nullable()) }),
   z.object({ satirlar: z.array(z.array(z.string().max(200))) }),
-  z.object({ faaliyetler: z.array(z.object({ faaliyet: metin(300), sorumluId: z.number().int().nullable(), termin: z.iso.date().nullable(), durum: z.enum(['acik', 'tamam']) })) }),
+  // Sorumlunun adı seçim anındaki kopyadır (bağlı alan gibi); kâğıtta ve PDF'te kişi listesi okunmadan görünür.
+  z.object({ faaliyetler: z.array(z.object({
+    faaliyet: metin(300), sorumluId: z.number().int().nullable(), sorumluAd: z.string().max(200).nullable().optional(),
+    termin: z.iso.date().nullable(), durum: z.enum(['acik', 'tamam']),
+  })) }),
   z.object({ ekler: z.array(z.number().int()) }),
 ]);
 export type OgeCevabi = z.output<typeof ogeCevabiSemasi>;
@@ -154,6 +159,17 @@ export type YayinlanmisSablonCevabi = z.output<typeof yayinlanmisSablonCevabi>;
 // ---- Kayıt cevapları ----
 const kisiAdi = z.object({ id: z.number().int(), ad: z.string() }).nullable();
 
+// Genel aramanın kayıt türleri enum olarak: denetim defterinin gizli alan maskesi z.custom'u tanımaz.
+const kayitTuruSemasi = z.enum(KAYIT_TURU_SIRASI as readonly KayitTuru[] as [KayitTuru, ...KayitTuru[]], { error: 'Kayıt türü tanınmıyor.' });
+
+// Kayda bağlı form: başka modülün kaydından açılan form o kaydı anar. Tür genel aramanın kayıt türü, ad o anki kopya.
+export const baglamSemasi = z.object({
+  tur: kayitTuruSemasi,
+  id: z.number().int().positive().max(2147483647),
+  ad: metin(200),
+});
+export type KayitBaglami = z.output<typeof baglamSemasi>;
+
 export const kayitOzetiSemasi = z.object({
   id: z.number().int(),
   no: z.string(),
@@ -165,6 +181,7 @@ export const kayitOzetiSemasi = z.object({
   hazirlayan: kisiAdi,
   olusturma: zamanSemasi,
   guncelleme: zamanSemasi.nullable(),
+  baglam: baglamSemasi.nullable(),
 });
 export type KayitOzeti = z.output<typeof kayitOzetiSemasi>;
 export const kayitListesiCevabi = z.object({ kayitlar: z.array(kayitOzetiSemasi), dahaVar: z.boolean() });
@@ -172,7 +189,9 @@ export type KayitListesiCevabi = z.output<typeof kayitListesiCevabi>;
 export const kayitListesiSorgusu = z.object({
   sablonId: z.coerce.number<number>().int().positive().max(2147483647).optional(),
   durum: z.enum(KAYIT_DURUMLARI).optional(),
-});
+  baglamTur: kayitTuruSemasi.optional(),
+  baglamId: z.coerce.number<number>().int().positive().max(2147483647).optional(),
+}).refine((s) => (s.baglamTur === undefined) === (s.baglamId === undefined), { message: 'Bağlam türü ve kimliği birlikte verilir.', path: ['baglamId'] });
 
 // Kayıt hangi revizyonla açıldıysa o revizyonun içeriğiyle gelir; şablon sonra değişse de form aynı kalır.
 export const kayitCevabi = z.object({
@@ -190,10 +209,12 @@ export const kayitCevabi = z.object({
   onayZamani: zamanSemasi.nullable(),
   // Bu kişi şimdi yazabilir mi; ekran düğmeleri buna göre, sunucu yine kendisi denetler.
   yazabilir: z.boolean(),
+  baglam: baglamSemasi.nullable(),
   surum: surumSemasi,
 });
 export type KayitCevabi = z.output<typeof kayitCevabi>;
-export const kayitAcGovdesi = z.object({});
+export const kayitAcGovdesi = z.object({ baglam: baglamSemasi.optional() });
+export type KayitAcVerisi = z.output<typeof kayitAcGovdesi>;
 export type KayitYazVerisi = z.output<typeof kayitYazGovdesi>;
 
 export const sablonEkleGovdesi = z.object({ bilgi: sablonBilgisiSemasi });
