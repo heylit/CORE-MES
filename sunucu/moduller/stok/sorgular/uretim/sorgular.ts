@@ -2,6 +2,7 @@ import type { Db } from '#cekirdek/db.ts';
 import { islemKilidiAl } from '#cekirdek/kilit.ts';
 import type { KaliteDurumu } from '#paylasilan/sozlesme/stok.ts';
 import type { SevkBakiyesi } from '../../kurallar.ts';
+import { FASON_GKK_ACIKLAMASI } from '../fason-gkk/sorgular.ts';
 import { AYRILMIS_SQL, KULLANILABILIR_SQL } from '../ortak/sorgular.ts';
 
 // ---- Üretim sayımının stoğa yansıması (kart #1289) ----------------------------------------------------------------------------
@@ -35,7 +36,6 @@ export const emrinKararBekleyeni = async (db: Db, malzemeId: number, uretimEmriI
 // 3888 a: son adımın kabulden aldığı ve geri taşıdığı fason dönüşü hareketlerinin açıklama ekleri (sayım açıklamasının sonunda).
 export const DONEN_ALINDI = ' · fason dönüşü alındı';
 export const DONEN_GERI = ' · fason dönüşü geri';
-const GKK_KARARI = 'Fason GKK kararı';
 // 3888 a: kabul konumunda anahtar (konum, parti, statü, kalite) başına son adımın alabileceği fason dönüşü: GKK kararının kabule
 // bıraktığı, eksi son adımın aldığı, artı geri taşıdığı. Kabuldeki başka parça (iade, elle giriş) burada yoktur, alınmaz.
 export const alinabilirDonenler = (db: Db, malzemeId: number, uretimEmriId: number): Promise<{ konumId: number; partiId: number; statuId: number | null; kaliteDurumu: KaliteDurumu; miktar: string }[]> =>
@@ -44,7 +44,7 @@ export const alinabilirDonenler = (db: Db, malzemeId: number, uretimEmriId: numb
        SELECT h.hedef_konum_id AS konum, h.parti_id AS parti, h.hedef_statu_id AS statu, h.hedef_kalite_durumu AS kalite, h.miktar AS m
          FROM stok_hareketi h JOIN stok_konum k ON k.id = h.hedef_konum_id
         WHERE h.uretim_emri_id = $2 AND h.malzeme_id = $1 AND h.tur = 'transfer' AND k.tur = 'kabul' AND NOT EXISTS (SELECT 1 FROM stok_hareketi g WHERE g.geri_alinan_id = h.id)
-          AND (h.aciklama LIKE '${GKK_KARARI}%' OR h.aciklama LIKE '%${DONEN_GERI}')
+          AND (h.aciklama LIKE '${FASON_GKK_ACIKLAMASI}%' OR h.aciklama LIKE '%${DONEN_GERI}')
        UNION ALL
        SELECT h.kaynak_konum_id, h.parti_id, h.kaynak_statu_id, h.kaynak_kalite_durumu, -h.miktar
          FROM stok_hareketi h JOIN stok_konum k ON k.id = h.kaynak_konum_id
@@ -160,10 +160,11 @@ export const geriAlinmamisSevkHareketleri = async (db: Db, uretimEmriId: number,
 // Kart #1413 (kullanıcı kararları K2 "Hayır", K3 "Uyarıyla izin"): başka emrin partisi hiç düşülmez; statülü girdi yalnız bu istasyonda
 // (teslim edilmiş) ya da fasondan dönüp mal kabulde (#1407) aranır; statüsüz girdi önce istasyonda, yetmezse depoda. Başka istasyon yalnız "bulunduğu yer" gösteriminde listelenir.
 // tumKalite: istasyondaki karar bekleyen ve red parça da girdidir (135, 138 a); depodaki yalnız serbest alınır.
-// 3942: kabuldeki emre bağlı olmayan partinin (tedarikçi partisi ya da partisiz) parçası, emrin fason GKK kararıyla o kabule girdiyse bu emrindir.
+// 3942: kabuldeki emre bağlı olmayan partinin (tedarikçi partisi ya da partisiz) parçası, emrin fason GKK kararıyla aynı partiyle o kabule
+// girdiyse bu emrindir.
 const DONEN_SQL = (emir: string): string =>
   `(k.tur = 'kabul' AND p.uretim_emri_id IS NULL AND EXISTS (SELECT 1 FROM stok_hareketi h WHERE h.uretim_emri_id = ${emir} AND h.malzeme_id = b.malzeme_id
-     AND h.hedef_konum_id = b.konum_id AND h.hedef_statu_id IS NOT DISTINCT FROM b.statu_id AND h.tur = 'transfer' AND h.aciklama LIKE '${GKK_KARARI}%'
+     AND h.hedef_konum_id = b.konum_id AND h.parti_id IS NOT DISTINCT FROM b.parti_id AND h.hedef_statu_id IS NOT DISTINCT FROM b.statu_id AND h.tur = 'transfer' AND h.aciklama LIKE '${FASON_GKK_ACIKLAMASI}%'
      AND NOT EXISTS (SELECT 1 FROM stok_hareketi g WHERE g.geri_alinan_id = h.id)))`;
 export const uretimGirdiKaynaklari = (
   db: Db, malzemeId: number, statuId: number | null, istasyonKonumId: number, uretimEmriId: number | null, digerIstasyonlar = false, tumKalite = false,
