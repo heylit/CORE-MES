@@ -6,7 +6,7 @@ import { test } from 'node:test';
 import type { TestContext } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { disariImzalari } from './harita-ayrinti.ts';
-import { haritaKos, haritaMetni, haritaTopla, modulAyrintisi, ozetMetni } from './harita.ts';
+import { KISA_LISTE, haritaKos, haritaMetni, haritaTopla, kisaMetni, modulAyrintisi, ozetMetni } from './harita.ts';
 import type { Harita, ModulHaritasi } from './harita.ts';
 
 // Geçici ağaçta `#cekirdek` takma adı çözülmez; uç dosyası `uc()` çağırmadan uç özetini düz nesne olarak verir.
@@ -207,6 +207,43 @@ test('harita: --modul yalnız o modülün bölümünü basar; bilinmeyen modül 
     assert.equal(sonuc.kod, 1, argumanlar.join(' '));
     assert.match(sonuc.cikti, /Kullanım: npm run harita/);
   }
+});
+
+test('harita --modul <ad> --kisa (3981 a): koddan kısa özet; dosyada tutulmadığını, ayrıntı komutunu ve tuzak dosyasını söyler', async (t) => {
+  const kok = agacKur(t);
+  const { kod, cikti } = await haritaKos(['--modul', 'alfa', '--kisa'], kok);
+  assert.equal(kod, 0);
+  const satirlar = cikti.split('\n');
+  assert.equal(satirlar[0], 'alfa (koddan üretildi; dosyada tutulmaz)');
+  assert.match(cikti, /\n {2}Uçlar: 2 \(okuma \d+, komut \d+\); yol grupları: /);
+  assert.match(cikti, /\n {2}İşlemler \(2\): /);
+  assert.match(cikti, /\n {2}Ortak bağımlılıklar: bağımlı olduğu beta; ona bağımlı yok; /);
+  assert.match(cikti, /Ayrıntı: npm run harita -- --modul alfa; bilinen tuzaklar: DEVIR durum\/modul-haritasi\/alfa\.md$/);
+  assert.equal(cikti.includes('Uçlar ('), false, 'uç listesi basılmaz');
+  // Yanlış sırada ya da tek başına --kisa kullanım hatasıdır.
+  for (const argumanlar of [['--kisa'], ['--kisa', '--modul', 'alfa'], ['--modul', 'alfa', '--kisa', '--fazla'], ['--ozet', '--kisa']]) {
+    assert.equal((await haritaKos(argumanlar, kok)).kod, 1, argumanlar.join(' '));
+  }
+  assert.equal((await haritaKos(['--modul', 'yokboyle', '--kisa'], kok)).kod, 1);
+});
+
+test('kisaMetni: uzun liste kısaltılır ve kalan sayı yazılır; uçlar yol grubuna göre sayılır, son göçler yeniden eskiye', async (t) => {
+  const harita = await haritaTopla(agacKur(t));
+  const alfa = harita.moduller.find((m) => m.ad === 'alfa');
+  assert.ok(alfa);
+  const m = {
+    ...alfa,
+    uclar: [...alfa.uclar, ...alfa.uclar.map((u) => ({ ...u, yol: '/alfa/kalem/:id' })), { ...alfa.uclar[0]!, yol: '/alfa/:id' }],
+    gocler: ['20270101000001_a.sql', '20270101000003_c.sql', '20270101000002_b.sql', '20270101000000_z.sql'].map((ad) => ({ ad, kurar: [], degistirir: [], siler: [], adlandirir: [] })),
+  };
+  const dosyalar = Array.from({ length: KISA_LISTE + 3 }, (_, i) => `d${String(i).padStart(2, '0')}.ts`);
+  const metin = kisaMetni(m, { sunucu: dosyalar, istemci: [] });
+  assert.match(metin, new RegExp(`sunucu/moduller/alfa/ \\(${String(KISA_LISTE + 3)}\\): d00\\.ts, .* … \\+3\\n`));
+  assert.match(metin, /istemci\/src\/moduller\/alfa\/ \(0\): yok/);
+  // Eşit sayıda ad sırası: '(' harften önce gelir.
+  assert.match(metin, /yol grupları: \(kök\) 2, kalem 2, kur 1\n/);
+  assert.match(metin, /Göçler: 4; son: 20270101000003_c\.sql, 20270101000002_b\.sql, 20270101000001_a\.sql\n/);
+  assert.ok(metin.length < 2500, `kısa özet ${String(metin.length)} karakter`);
 });
 
 test('harita --ozet: modül başına tek satır, son göç ve ayrıntının nereden alınacağı; fazla argüman kullanım hatasıdır', async (t) => {

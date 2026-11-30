@@ -589,9 +589,45 @@ export function ozetMetni(harita: Harita, katmanlar: Katmanlar = KATMANLAR): str
   ].join('\n');
 }
 
-const KULLANIM = 'Kullanım: npm run harita -- [--modul <modul_adi> | --ozet | --etki [<dosya> ...]]';
+// Modül haritasının kısa hâli (3981 a): koddan o an üretilir, dosyada tutulmaz; elle tutulan kopya eskiyordu. Yeni konu
+// kodu okumadan önce bunu okur; elle yazılan yalnız "Bilinen tuzaklar"dır (DEVIR durum/modul-haritasi/<modül>.md).
+// 1-2 KB hedeflenir: uçlar yol grubuna göre sayılır, uzun listeler kısaltılır ve kalan sayı yazılır.
+export const KISA_LISTE = 12;
 
-export type HaritaKipi = { tur: 'tam' } | { tur: 'ozet' } | { tur: 'modul'; modul: string } | { tur: 'etki'; dosyalar: string[] };
+function kisalt(liste: readonly string[], enCok = KISA_LISTE): string {
+  if (liste.length === 0) return 'yok';
+  return liste.length > enCok ? `${liste.slice(0, enCok).join(', ')} … +${String(liste.length - enCok)}` : liste.join(', ');
+}
+
+// `/stok/konumlar/:id` -> `konumlar`; modülün kök yolu `/stok` -> `(kök)`.
+function ucGrubu(yol: string): string {
+  const parca = yol.split('/').filter(Boolean)[1];
+  return parca === undefined || parca.startsWith(':') ? '(kök)' : parca;
+}
+
+export function kisaMetni(m: ModulHaritasi, dosyalar: { sunucu: string[]; istemci: string[] }): string {
+  const sayac = new Map<string, number>();
+  for (const u of m.uclar) sayac.set(ucGrubu(u.yol), (sayac.get(ucGrubu(u.yol)) ?? 0) + 1);
+  const gruplar = [...sayac].sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1)).map(([g, n]) => `${g} ${String(n)}`);
+  const okuma = m.uclar.filter((u) => u.yontem === 'GET').length;
+  const satirlar = [
+    `${m.ad} (koddan üretildi; dosyada tutulmaz)`,
+    `  Taraflar: sunucu ${m.sunucu ? 'var' : 'yok'}, istemci ${m.istemci ? 'var' : 'yok'}, sözleşme ${m.sozlesme ? `paylasilan/sozlesme/${m.ad}.ts` : 'yok'}`,
+    `  Önemli dosyalar: sunucu/moduller/${m.ad}/ (${String(dosyalar.sunucu.length)}): ${kisalt(dosyalar.sunucu)}`,
+    `    istemci/src/moduller/${m.ad}/ (${String(dosyalar.istemci.length)}): ${kisalt(dosyalar.istemci)}`,
+    `  Uçlar: ${String(m.uclar.length)} (okuma ${String(okuma)}, komut ${String(m.uclar.length - okuma)}); yol grupları: ${kisalt(gruplar)}`,
+    `  İşlemler (${String(m.islemler.length)}): ${kisalt(m.islemler)}`,
+    `  Tablolar (${String(m.tablolar.length)}): ${kisalt(m.tablolar.map((t) => t.ad), 20)}`,
+    `  Göçler: ${String(m.gocler.length)}; son: ${kisalt(m.gocler.map((g) => g.ad).sort().slice(-3).reverse(), 3)}`,
+    `  Ortak bağımlılıklar: bağımlı olduğu ${kisalt(m.bagimli)}; ona bağımlı ${kisalt(m.bagimlilar)}; dışa açtığı ${String(m.disaAciklar.length)} ad`,
+    `  Ayrıntı: npm run harita -- --modul ${m.ad}; bilinen tuzaklar: DEVIR durum/modul-haritasi/${m.ad}.md`,
+  ];
+  return satirlar.join('\n');
+}
+
+const KULLANIM = 'Kullanım: npm run harita -- [--modul <modul_adi> [--kisa] | --ozet | --etki [<dosya> ...]]';
+
+export type HaritaKipi = { tur: 'tam' } | { tur: 'ozet' } | { tur: 'modul'; modul: string; kisa?: true } | { tur: 'etki'; dosyalar: string[] };
 
 // Yanlış yazılmış bayrak yok sayılırsa tek modül isteyen bütün haritayı alır; araç yalnız bildiğini kabul eder.
 export function kipSec(argumanlar: readonly string[]): HaritaKipi {
@@ -609,9 +645,11 @@ export function kipSec(argumanlar: readonly string[]): HaritaKipi {
     return { tur: 'ozet' };
   }
   if (bayrak !== '--modul') throw new Error(`Tanınmayan argüman: ${bayrak ?? ''}. ${KULLANIM}`);
-  if (fazla.length > 0) throw new Error(`Tanınmayan argüman: ${fazla[0] ?? ''}. ${KULLANIM}`);
+  const kisa = fazla[0] === '--kisa';
+  const kalan = kisa ? fazla.slice(1) : fazla;
+  if (kalan.length > 0) throw new Error(`Tanınmayan argüman: ${kalan[0] ?? ''}. ${KULLANIM}`);
   if (!modul || !/^[a-z][a-z0-9-]*$/.test(modul)) throw new Error(KULLANIM);
-  return { tur: 'modul', modul };
+  return kisa ? { tur: 'modul', modul, kisa: true } : { tur: 'modul', modul };
 }
 
 export async function haritaKos(argumanlar: readonly string[], kok: string = KOK): Promise<{ kod: 0 | 1; cikti: string }> {
@@ -635,6 +673,13 @@ export async function haritaKos(argumanlar: readonly string[], kok: string = KOK
   const { modul } = kip;
   if (!harita.moduller.some((m) => m.ad === modul)) {
     return { kod: 1, cikti: `Bilinmeyen modül: ${modul}. Modüller: ${harita.moduller.map((m) => m.ad).join(', ')}. ${KULLANIM}` };
+  }
+  const secilen = harita.moduller.find((m) => m.ad === modul);
+  if (kip.kisa && secilen) {
+    const yerel = async (klasor: string): Promise<string[]> => [
+      ...(await dosyaAdlari(join(kok, klasor, modul), '.ts')), ...(await dosyaAdlari(join(kok, klasor, modul), '.tsx')),
+    ].sort();
+    return { kod: 0, cikti: kisaMetni(secilen, { sunucu: await yerel('sunucu/moduller'), istemci: await yerel('istemci/src/moduller') }) };
   }
   return { kod: 0, cikti: haritaMetni(harita, modul, await modulAyrintisi(harita, modul, kok)) };
 }
