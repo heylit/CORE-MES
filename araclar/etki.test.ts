@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import type { TestContext } from 'node:test';
-import { etkiHesapla, kablolamaBaglari, kablolamaOku, kaynaklariOku } from './etki.ts';
+import { etkiHesapla, kablolamaBaglari, kablolamaOku, kablolamaParcasiMi, kaynaklariOku } from './etki.ts';
 import type { Etki } from './etki.ts';
 import { haritaKos } from './harita.ts';
 
@@ -86,6 +86,26 @@ test('etki: ithal geçişlidir; olay bağı iki yöne, çözücü bağı yalnız
   ]);
   assert.deepEqual(e.digerDosyalar, ['sunucu/kablolama.ts']);
   assert.deepEqual(e.vitestTestleri, []);
+});
+
+test('etki: modül başına bağ dosyası (sunucu/kablolama/<modül>.ts) okunur; neden parçanın yolunu yazar (4028)', async (t) => {
+  const kok = agacKur(t);
+  writeFileSync(join(kok, 'sunucu/moduller/delta/disari.ts'), 'export const deltaCozucusu = () => 1;\nexport const deltaDinle = () => 1;\n');
+  mkdirSync(join(kok, 'sunucu/kablolama'), { recursive: true });
+  writeFileSync(join(kok, 'sunucu/kablolama/delta.ts'), [
+    "import { deltaDinle } from '../moduller/delta/disari.ts';",
+    "import { gamaVer } from '../moduller/gama/disari.ts';",
+    "export const deltaBaglari = () => [bag('delta olayı -> gama', deltaDinle, gamaVer)];",
+  ].join('\n'));
+  writeFileSync(join(kok, 'sunucu/kablolama/delta.test.ts'), "bag('test bağı', alfa.alfaDinle, betaYansit);\n");
+  const baglar = await kablolamaOku(kok);
+  assert.deepEqual(baglar.filter((b) => b.dosya !== undefined).map((b) => [b.ad, b.dosya]), [['delta olayı -> gama', 'sunucu/kablolama/delta.ts']]);
+  const e = etkiHesapla(await kaynaklariOku(kok), baglar, ['sunucu/moduller/delta/disari.ts']);
+  assert.match(e.moduller.find((m) => m.ad === 'gama')?.nedenler[0] ?? '', /^bağ 'delta olayı -> gama' \(sunucu\/kablolama\/delta\.ts:3\): delta\.deltaDinle <- gama\.gamaVer$/);
+  assert.equal(kablolamaParcasiMi('sunucu/kablolama.ts'), true);
+  assert.equal(kablolamaParcasiMi('sunucu/kablolama/delta.ts'), true);
+  assert.equal(kablolamaParcasiMi('sunucu/kablolama/delta.test.ts'), false);
+  assert.equal(kablolamaParcasiMi('sunucu/kablolama.test.ts'), false);
 });
 
 test('etki: dinleyen değişince olayı veren etkilenir; işlev veren değişince çözücüyü kullanan etkilenir', async (t) => {

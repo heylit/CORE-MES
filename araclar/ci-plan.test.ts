@@ -104,6 +104,9 @@ test('ci-plan: her sunucu testine --import ile giren ön yüklemeye ulaşan değ
   const kablolu = new Map([...ters, ['sunucu/moduller/plan/servis.ts', new Set(['sunucu/kablolama.ts'])]]);
   assert.equal(onYuklemeyeUlasir(['sunucu/moduller/plan/servis.ts'], kablolu), false);
   assert.equal(onYuklemeyeUlasir(['sunucu/kablolama.ts'], kablolu), false);
+  // Modül başına bağ dosyası da kablolamadır (4028): ondan geçen yol da sayılmaz.
+  const parcali = new Map([...ters, ['sunucu/moduller/plan/servis.ts', new Set(['sunucu/kablolama/plan.ts'])], ['sunucu/kablolama/plan.ts', new Set(['araclar/kablolama-yukle.ts'])]]);
+  assert.equal(onYuklemeyeUlasir(['sunucu/moduller/plan/servis.ts'], parcali), false);
   const s = secimHesapla({ degisenler: ['araclar/ortam-yukle-goc.ts'], etki: etki({}), tum: TUM, ekranIcerikleri: ICERIK,
     istemciModulleri: MODULLER, sunucuIcerikleri: SUNUCU_ICERIK, onYuklemeDegisti: true });
   assert.deepEqual([s.sunucu, s.windows], [TUM.sunucu, TUM.windows]);

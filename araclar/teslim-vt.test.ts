@@ -85,6 +85,9 @@ test('testPlani: sunucu kökünde değişen test kendisi, kaynak yanındaki test
   // 3868: akis-sagligi.test.ts değişince --vt "koşulacak test yok" diyordu.
   assert.deepEqual(ad(['sunucu/akis-sagligi.test.ts']), ['sunucu/akis-sagligi.test.ts']);
   assert.deepEqual(ad(['sunucu/kablolama.ts', 'sunucu/ana.ts']), ['sunucu/kablolama.test.ts']);
+  // Modül başına bağ dosyası değişince kablolamanın testi koşar (4028).
+  assert.deepEqual(ad(['sunucu/kablolama/stok.ts']), ['sunucu/kablolama.test.ts']);
+  assert.deepEqual(ad(['sunucu/kablolama/stok.ts', 'sunucu/kablolama.ts']), ['sunucu/kablolama.test.ts']);
   assert.deepEqual(ad(['sunucu/akis-sagligi.test.ts'], true), []);
   assert.deepEqual(ad(['sunucu/gocler/x.ts', 'sunucu/tsconfig.json']), []);
   assert.deepEqual(testPlani(['sunucu/akis-sagligi.test.ts'], (y) => var_.has(y))[0]?.argv.slice(-1), ['sunucu/akis-sagligi.test.ts']);
