@@ -74,7 +74,8 @@ function Siradakiler({ isler, ekranda, bakilan, siradakiMi, sec, onizleme }: {
   const kart = (i: number, yer: 'yan' | 'bu') => {
     const x = isler[i];
     if (!x) return <li key={`${yer}${String(i)}`} className="tc-ay1-bp-oge" data-yer={yer} data-bos="" aria-hidden="true" />;
-    const rev = x.pkg?.rev ? `Rev ${x.pkg.rev}` : null;
+    // Paketteki değer "Rev 01" gibi önekli gelebilir; önek iki kez yazılmaz (3940).
+    const rev = x.pkg?.rev ? (/^rev\b/i.test(x.pkg.rev.trim()) ? x.pkg.rev.trim() : `Rev ${x.pkg.rev}`) : null;
     const siradaki = i !== ekranda && siradakiMi(i);
     return (
       <li key={`${x.no}:${String(i)}`} className="tc-ay1-bp-oge tc-ay1-bp-is" data-yer={yer} data-durum={durumRengi(x.state)} data-bitti={x.state === 'done' || undefined}
