@@ -840,6 +840,8 @@ export const STUDYO_ILETILER = {
   prosesOpRotadaYok: 'Proses karakteristiğinin operasyonu parçanın yürürlükteki rotasında yok.',
   prosesTekrar: 'Aynı operasyonda aynı proses karakteristiği bir kez yazılır.',
   prosesZincirTekrar: 'Bir PFMEA zinciri kontrol planında tek proses karakteristiğine bağlanır.',
+  kontrolPlaniDegismedi: 'Kontrol planı son yayından bu yana değişmedi; yeni revizyon açılmaz.',
+  kontrolPlaniKapisi: 'Kontrol planı yayını Değişiklik Yönetimi kapısından geçmedi.',
 } as const;
 export type StudyoIletisi = keyof typeof STUDYO_ILETILER;
 
@@ -1014,6 +1016,41 @@ export function prosesKarakteristigiReddi(
   if (new Set(adlar).size !== adlar.length) return 'prosesTekrar';
   const zincirler = satirlar.flatMap((s) => (s.zincirNo === null ? [] : [s.zincirNo]));
   return new Set(zincirler).size !== zincirler.length ? 'prosesZincirTekrar' : null;
+}
+
+// 3998-4: kontrol planının yayınlanan içeriği. Plan tablosunu kuran veridir (balon ölçü ve sınıfı, grup ataması, numune planı, aşama,
+// tepki ve proses satırları); balonun resim üstündeki yeri ve sürüm sayaçları içerik değildir, değişmeleri yeni revizyon açmaz.
+export interface KontrolPlaniKaynagi {
+  ad: string; revizyon: string | null; kontrolAsamasi?: string | null;
+  balonlar: readonly {
+    no: number; nominal: string; tolerans: string | null; alt: string | number | null; ust: string | number | null; alet: string | null; siklik: string | null;
+    kritik: boolean; yontem: string | null; tur: string | null; sinif?: string | null; olusturanOperasyonId?: number | null; tepkiPlani?: string | null;
+  }[];
+  gruplar?: readonly { ad: string; balonlar: readonly number[]; operasyonlar: readonly { opNo: number | null }[] }[];
+  prosesKarakteristikleri?: readonly unknown[];
+}
+export function kontrolPlaniIcerigi(
+  r: KontrolPlaniKaynagi, numunePlanlari: readonly { opNo: number; kurallar: unknown }[], operasyonlar: readonly { operasyonId: number; opNo: number; ad: string }[],
+) {
+  return {
+    resim: { ad: r.ad, revizyon: r.revizyon }, asama: r.kontrolAsamasi ?? null,
+    balonlar: [...r.balonlar].sort((a, b) => a.no - b.no).map((b) => ({
+      no: b.no, nominal: b.nominal, tolerans: b.tolerans, alt: b.alt === null ? null : String(b.alt), ust: b.ust === null ? null : String(b.ust), alet: b.alet,
+      siklik: b.siklik, kritik: b.kritik, yontem: b.yontem, tur: b.tur, sinif: b.sinif ?? null, olusturanOperasyonId: b.olusturanOperasyonId ?? null,
+      tepki: b.tepkiPlani ?? null,
+    })),
+    gruplar: (r.gruplar ?? []).map((g) => ({ ad: g.ad, balonlar: [...g.balonlar].sort((a, b) => a - b), opNolari: g.operasyonlar.map((o) => o.opNo).sort((a, b) => (a ?? 0) - (b ?? 0)) })),
+    proses: r.prosesKarakteristikleri ?? [],
+    numunePlanlari: [...numunePlanlari].sort((a, b) => a.opNo - b.opNo).map((p) => ({ opNo: p.opNo, kurallar: p.kurallar })),
+    operasyonlar: [...operasyonlar].sort((a, b) => a.opNo - b.opNo).map((o) => ({ operasyonId: o.operasyonId, opNo: o.opNo, ad: o.ad })),
+  };
+}
+export type KontrolPlaniIcerigi = ReturnType<typeof kontrolPlaniIcerigi>;
+
+// jsonb anahtar sırasını korumaz; karşılaştırma anahtarları sıralı metinle yapılır.
+export function icerikMetni(v: unknown): string {
+  return JSON.stringify(v, (_k, d: unknown) => (d !== null && typeof d === 'object' && !Array.isArray(d)
+    ? Object.fromEntries(Object.entries(d as Record<string, unknown>).sort(([a], [b]) => a.localeCompare(b))) : d));
 }
 
 // Balon yeri (894 a, 913 a): elle konan yer sabittir ve yerleşim isteğini anlamsız kılar; ikisi birlikte verilmez.

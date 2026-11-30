@@ -64,3 +64,5 @@ export { fasonTamamlandiYansit } from './fason-giris.ts';
 // 3970 a: kontrol planının PFMEA sütununun okuyucusu proses modülündedir; kablolama bağlar (doğrudan ithal döngü olur). Yetki denetlemez.
 export { pfmeaKaynagiCozucusuKaydet as pfmeaKaynagiCozucusu } from './studyo.ts';
 export type { PfmeaKaynagiCozucusu } from './studyo.ts';
+export { kontrolPlaniKapisiKaydet, parcaninKontrolPlaniSurumleri } from './studyo.ts';
+export type { KontrolPlaniKapisi, KontrolPlaniKapisiGirdisi, KontrolPlaniSurumu } from './studyo.ts';

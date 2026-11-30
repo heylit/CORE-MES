@@ -15,8 +15,9 @@ import { rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { ornekMalzemeNo } from '../malzemeler/disari.ts';
 import { yururlukteOperasyonlar } from '../rota/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
-import { STUDYO_ILETILER, prosesKarakteristigiReddi, tepkiPlaniReddi } from './kurallar.ts';
-import { pfmeaKaynagiCozucusuKaydet, resimMerkezdenEkle } from './studyo.ts';
+import { STUDYO_ILETILER, icerikMetni, kontrolPlaniIcerigi, prosesKarakteristigiReddi, tepkiPlaniReddi } from './kurallar.ts';
+import { kontrolPlaniKapisiKaydet, parcaninKontrolPlaniSurumleri, pfmeaKaynagiCozucusuKaydet, resimMerkezdenEkle } from './studyo.ts';
+import type { KontrolPlaniKapisiGirdisi } from './studyo.ts';
 
 // Kontrol planı tablosu (3848-3): resmin aşaması (prototip, ön seri, seri) ve balon başına tepki planı resim başına bütün yazılır;
 // öteki sütunlar balon, grup ve numune planından okunur.
@@ -53,6 +54,26 @@ describe('Tepki planı kuralı (saf)', () => {
     assert.equal(prosesKarakteristigiReddi([s(10, 'Takım ömrü'), s(10, '  TAKIM   ömrü ')], rota), 'prosesTekrar');
     assert.equal(prosesKarakteristigiReddi([s(10, 'İç çap'), s(10, 'iç çap')], rota), 'prosesTekrar', 'Türkçe büyük İ');
     assert.equal(prosesKarakteristigiReddi([s(10, 'Takım ömrü', 3), s(20, 'Basınç', 3)], rota), 'prosesZincirTekrar');
+  });
+});
+
+describe('Kontrol planı yayın içeriği (saf, 3998-4)', () => {
+  const b = (no: number, o: Record<string, unknown> = {}) => ({
+    no, nominal: `Ø${String(no)}`, tolerans: null, alt: '9.9', ust: '10.1', alet: null, siklik: null, kritik: false, yontem: null, tur: null, x: 10, y: 20, surum: 1, ...o,
+  });
+  const r = { ad: 'ORN- resim', revizyon: 'B', kontrolAsamasi: 'seri', balonlar: [b(2), b(1, { tepkiPlani: 'ORN- durdur' })], gruplar: [], prosesKarakteristikleri: [] };
+  test('KM-S54 içerik plan verisidir; balon yeri, sürüm sayaçları ve anahtar sırası farkı içerik farkı değildir', () => {
+    const ic = kontrolPlaniIcerigi(r, [{ opNo: 10, kurallar: [{ kimlik: 'a' }] }], [{ operasyonId: 1, opNo: 10, ad: 'ORN- torna' }]);
+    assert.deepEqual(ic.balonlar.map((x) => [x.no, x.tepki]), [[1, 'ORN- durdur'], [2, null]]);
+    const yerDegisti = kontrolPlaniIcerigi({ ...r, balonlar: [b(2, { x: 99, surum: 5 }), b(1, { tepkiPlani: 'ORN- durdur', y: 1 })] }, [{ opNo: 10, kurallar: [{ kimlik: 'a' }] }], [{ operasyonId: 1, opNo: 10, ad: 'ORN- torna' }]);
+    assert.equal(icerikMetni(yerDegisti), icerikMetni(ic));
+    assert.equal(icerikMetni({ b: 1, a: { d: 2, c: [3, { f: 1, e: 2 }] } }), icerikMetni({ a: { c: [3, { e: 2, f: 1 }], d: 2 }, b: 1 }));
+    for (const degisen of [
+      kontrolPlaniIcerigi({ ...r, kontrolAsamasi: 'on_seri' }, [{ opNo: 10, kurallar: [{ kimlik: 'a' }] }], [{ operasyonId: 1, opNo: 10, ad: 'ORN- torna' }]),
+      kontrolPlaniIcerigi({ ...r, balonlar: [b(2, { ust: '10.2' }), b(1, { tepkiPlani: 'ORN- durdur' })] }, [{ opNo: 10, kurallar: [{ kimlik: 'a' }] }], [{ operasyonId: 1, opNo: 10, ad: 'ORN- torna' }]),
+      kontrolPlaniIcerigi(r, [{ opNo: 10, kurallar: [{ kimlik: 'b' }] }], [{ operasyonId: 1, opNo: 10, ad: 'ORN- torna' }]),
+      kontrolPlaniIcerigi({ ...r, prosesKarakteristikleri: [{ opNo: 10 }] }, [{ opNo: 10, kurallar: [{ kimlik: 'a' }] }], [{ operasyonId: 1, opNo: 10, ad: 'ORN- torna' }]),
+    ]) assert.notEqual(icerikMetni(degisen), icerikMetni(ic));
   });
 });
 
@@ -286,5 +307,77 @@ describe('Kontrol planı tablosu (gerçek PostgreSQL, gerçek giriş)', () => {
     } finally {
       pfmeaKaynagiCozucusuKaydet(null);
     }
+  });
+
+  const yayinYolu = (id: number): string => `/kalite-merkezi/studyo/resimler/${String(id)}/kontrol-plani/yayinla`;
+
+  test('KM-S55 (3998-4) kontrol planı yayınlanır: parça başına revizyon, donmuş içerik; değişmeyen plan ikinci kez yayınlanmaz; değişince güncel değil; 409, 403, 401', async () => {
+    const r0 = await resimAc('Yayin resmi');
+    assert.equal(r0.kontrolPlaniYayini, null, 'yeni resim yayınsız');
+    const g = { kontrolTablosuSurum: r0.kontrolTablosuSurum, planSurum: r0.surum };
+    assert.equal((await yaz(yazar, yayinYolu(r0.id), g)).statusCode, 403);
+    assert.equal((await yaz(operator, yayinYolu(r0.id), g)).statusCode, 403);
+    assert.equal((await yaz(null, yayinYolu(r0.id), g)).statusCode, 401);
+    const eski = await yaz(kalite, yayinYolu(r0.id), { ...g, kontrolTablosuSurum: g.kontrolTablosuSurum! + 1 });
+    assert.deepEqual([eski.statusCode, ileti(eski)], [409, STUDYO_ILETILER.surumDegisti]);
+    const bas = await o().sahip.tek<{ n: number }>('SELECT coalesce(max(revizyon), 0)::int AS n FROM kalite_merkezi_kontrol_plani_yayin WHERE malzeme_no = $1', [flans]);
+    const c = await yaz(kalite, yayinYolu(r0.id), g);
+    assert.equal(c.statusCode, 200, c.body);
+    const r1 = (c.json() as { resim: KmResim }).resim;
+    assert.equal(r1.kontrolPlaniYayini?.revizyon, bas!.n + 1);
+    assert.equal(r1.kontrolPlaniYayini?.guncel, true);
+    assert.equal(r1.kontrolTablosuSurum, r0.kontrolTablosuSurum, 'yayın tablo sürümünü artırmaz');
+    const ikinci = await yaz(kalite, yayinYolu(r0.id), g);
+    assert.deepEqual([ikinci.statusCode, ileti(ikinci)], [400, STUDYO_ILETILER.kontrolPlaniDegismedi]);
+    // Tepki yazılınca plan yayındakinden ayrılır; yeniden yayın yeni revizyon açar, eski revizyon yerinde kalır.
+    const t = await yaz(kalite, yol(r0.id), { surum: r0.kontrolTablosuSurum, planSurum: r0.surum, asama: 'seri', tepkiler: [{ no: 1, tepki: TEPKI }] });
+    assert.equal(t.statusCode, 200, t.body);
+    const r2 = (t.json() as { resim: KmResim }).resim;
+    assert.deepEqual([r2.kontrolPlaniYayini?.revizyon, r2.kontrolPlaniYayini?.guncel], [bas!.n + 1, false]);
+    const c2 = await yaz(kalite, yayinYolu(r0.id), { kontrolTablosuSurum: r2.kontrolTablosuSurum, planSurum: r2.surum });
+    assert.equal(c2.statusCode, 200, c2.body);
+    assert.deepEqual((c2.json() as { resim: KmResim }).resim.kontrolPlaniYayini?.revizyon, bas!.n + 2);
+    const defter = await o().sahip.sorgu<{ revizyon: number; asama: string | null; tepki: string | null; yayinlayan_kisi_id: number }>(
+      `SELECT revizyon, icerik->>'asama' AS asama, icerik->'balonlar'->0->>'tepki' AS tepki, yayinlayan_kisi_id FROM kalite_merkezi_kontrol_plani_yayin
+        WHERE resim_id = $1 ORDER BY revizyon`, [r0.id]);
+    assert.deepEqual(defter.map((d) => [d.revizyon - bas!.n, d.asama, d.tepki]), [[1, null, null], [2, 'seri', TEPKI]], 'eski revizyon donmuş kalır');
+    // Balonun yalnız yeri değişirse plan güncel kalır.
+    await o().sahip.sorgu('UPDATE kalite_merkezi_balon SET x = x + 5 WHERE resim_id = $1', [r0.id]);
+    assert.equal((await resimOku(r0.id)).kontrolPlaniYayini?.guncel, true);
+    // Defter yalnız eklenir.
+    await assert.rejects(o().sahip.sorgu('UPDATE kalite_merkezi_kontrol_plani_yayin SET icerik = \'{}\' WHERE resim_id = $1', [r0.id]));
+    await assert.rejects(o().sahip.sorgu('DELETE FROM kalite_merkezi_kontrol_plani_yayin WHERE resim_id = $1', [r0.id]));
+  });
+
+  test('KM-S56 (3998-4) kapı: bağlıysa yayından önce sorulur (ilk yayın işaretli), reddederse defter yazılmaz; dışarı okuma yayınları ve bekleyen değişikliği verir', async () => {
+    const r0 = await resimAc('Kapi resmi');
+    const sorulan: KontrolPlaniKapisiGirdisi[] = [];
+    let izin = false;
+    kontrolPlaniKapisiKaydet(async (_db, g) => { sorulan.push(g); return izin; });
+    try {
+      const g = { kontrolTablosuSurum: r0.kontrolTablosuSurum, planSurum: r0.surum };
+      const red = await yaz(kalite, yayinYolu(r0.id), g);
+      assert.deepEqual([red.statusCode, ileti(red)], [400, STUDYO_ILETILER.kontrolPlaniKapisi]);
+      assert.equal((await resimOku(r0.id)).kontrolPlaniYayini, null, 'red defter yazmaz');
+      izin = true;
+      assert.equal((await yaz(kalite, yayinYolu(r0.id), g)).statusCode, 200);
+      const son = sorulan.at(-1)!;
+      assert.deepEqual([son.malzemeId, son.resimId, son.ilk, son.etiket], [flans, r0.id, son.revizyon === 1, `Kontrol planı Rev ${String(son.revizyon)}`]);
+    } finally {
+      kontrolPlaniKapisiKaydet(null);
+    }
+    const okuma = await o().vt.tx((db) => parcaninKontrolPlaniSurumleri(db, flans));
+    const bu = okuma.surumler.find((x) => x.resimId === r0.id);
+    assert.equal(bu?.resimAdi, 'Kapi resmi');
+    assert.deepEqual(okuma.surumler.map((x) => x.revizyon), [...okuma.surumler.map((x) => x.revizyon)].sort((a, b) => b - a), 'yeni önce');
+    // Öteki testlerin resimlerinden yayınsız balonlu olan varsa bekleyen değişiklik vardır; hepsi yayınlanınca yoktur.
+    for (const r of (await oku(kalite, `/kalite-merkezi/studyo/parcalar/${String(flans)}`)).json().resimler as KmResim[]) {
+      if (r.eski !== true && r.balonlar.length > 0 && r.kontrolPlaniYayini?.guncel !== true) {
+        assert.equal(okuma.yayinlanmamisDegisiklik, true);
+        assert.equal((await yaz(kalite, yayinYolu(r.id), { kontrolTablosuSurum: r.kontrolTablosuSurum, planSurum: r.surum })).statusCode, 200);
+      }
+    }
+    assert.equal((await o().vt.tx((db) => parcaninKontrolPlaniSurumleri(db, flans))).yayinlanmamisDegisiklik, false);
+    assert.deepEqual(await o().vt.tx((db) => parcaninKontrolPlaniSurumleri(db, 999999999)), { surumler: [], yayinlanmamisDegisiklik: false });
   });
 });

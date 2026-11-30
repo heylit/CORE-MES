@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import type { KmResim, KmStudyoParcaCevabi } from '#paylasilan/sozlesme/kalite-merkezi-studyo.ts';
 import { kmAc, MUAYENECI, MUHENDIS, type SunucuSecenegi, kmDaha } from '../yeni/test-ortak.tsx';
 
@@ -113,5 +113,32 @@ describe('Kontrol planı penceresi (3848-3)', () => {
         prosesKarakteristikleri: [{ opNo: 10, karakteristik: 'ORN- takım aşınması', spesifikasyon: null, olcum: null, numune: '5', siklik: null, tepki: 'ORN- takımı değiştir', zincirNo: 4 }],
       });
     });
+  });
+
+  it('3998-4: yayınlanmamış plan Yayınla ile tablo ve plan sürümüyle yayınlanır; yayındaki güncel planda düğme yok; değişiklik rozetle görünür', async () => {
+    const s = kmAc('resimler?parca=7', MUHENDIS, {}, secenek(resim({ kontrolPlaniYayini: null })));
+    const p = await ac();
+    expect(within(p).getByText('Kontrol planı yayınlanmadı.')).toBeTruthy();
+    fireEvent.click(within(p).getByRole('button', { name: 'Yayınla' }));
+    await waitFor(() => {
+      expect(s.yazmalar.find((y) => y.yol === '/kalite-merkezi/studyo/resimler/1/kontrol-plani/yayinla')?.govde).toEqual({ kontrolTablosuSurum: 5, planSurum: 3 });
+    });
+  });
+
+  it('3998-4: güncel yayında Yayınla yok; yayından sonra değişen planda rozet ve Yayınla; okuyucu yayınlayamaz', async () => {
+    kmAc('resimler?parca=7', MUHENDIS, {}, secenek(resim({ kontrolPlaniYayini: { revizyon: 2, yayin: '2026-11-30T09:00:00.000Z', guncel: true } })));
+    let p = await ac();
+    expect(within(p).getByText(/^Yayında: Rev 2/)).toBeTruthy();
+    expect(within(p).queryByRole('button', { name: 'Yayınla' })).toBeNull();
+    expect(within(p).queryByText('Yayınlanmamış değişiklik')).toBeNull();
+    cleanup();
+    kmAc('resimler?parca=7', MUHENDIS, {}, secenek(resim({ kontrolPlaniYayini: { revizyon: 2, yayin: '2026-11-30T09:00:00.000Z', guncel: false } })));
+    p = await ac();
+    expect(within(p).getByText('Yayınlanmamış değişiklik')).toBeTruthy();
+    expect(within(p).getByRole('button', { name: 'Yayınla' })).toBeTruthy();
+    cleanup();
+    kmAc('resimler?parca=7', MUAYENECI, {}, secenek(resim({ kontrolPlaniYayini: null })));
+    p = await ac();
+    expect(within(p).queryByRole('button', { name: 'Yayınla' })).toBeNull();
   });
 });

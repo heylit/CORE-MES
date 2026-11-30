@@ -8,7 +8,8 @@ import {
   ASAMALAR, ONCELIK_ADI, asamaAdi, kontrolGovdesi, kontrolPlaniKur, kontrolTaslagiDegisti, kontrolTaslagiKur, pfmeaPlaniKur, prosesTaslagi, prosesZincirleri,
   type KontrolSatiri, type KontrolTaslagi, type PfmeaOnceligi, type PlanSatiri, type ProsesTaslagi,
 } from './kontrol-plani.ts';
-import { useKontrolTablosunuYaz, useParcaPfmeasi } from './veri.ts';
+import { useKontrolPlaniniYayinla, useKontrolTablosunuYaz, useParcaPfmeasi } from './veri.ts';
+import { tarihSaatMetni } from '../../../ortak/veri/zaman-metni.ts';
 
 // Kontrol planı (3848-3, APQP alt aracı): balon, grup ataması, matris ve numune planından AIAG biçimli tablo. Burada yazılan yalnız
 // aşama (prototip, ön seri, seri) ve balon başına tepki planıdır; kalite onayı olan yazar. Yazdır yalnız tabloyu basar.
@@ -47,6 +48,7 @@ export function KontrolPlani({ acik, kapat, resim, rota, planlar, duzenler }: {
 }) {
   const { bildir } = useBildirim();
   const yaz = useKontrolTablosunuYaz();
+  const yayinla = useKontrolPlaniniYayinla();
   const satirlar = useMemo(() => kontrolPlaniKur(resim, rota, planlar), [resim, rota, planlar]);
   const pfmeaSorgusu = useParcaPfmeasi(resim.malzemeNo);
   const pfmea = pfmeaSorgusu.data?.pfmea ?? null;
@@ -152,11 +154,24 @@ export function KontrolPlani({ acik, kapat, resim, rota, planlar, duzenler }: {
   };
   const prosesKaldir = (anahtar: number) => { taslakYaz((t) => (t === null ? t : { ...t, proses: t.proses.filter((p) => p.anahtar !== anahtar) })); };
   const degisen = taslak !== null && kontrolTaslagiDegisti(resim, taslak);
+  // 3998-4: yayın donmuş revizyondur; değişmemiş plan yeniden yayınlanmaz.
+  const yayin = resim.kontrolPlaniYayini ?? null;
+  const yayinlanabilir = duzenlenebilir && resim.balonlar.length > 0 && yayin?.guncel !== true;
+  const yayinDurumu = yayin === null ? 'Kontrol planı yayınlanmadı.'
+    : yayin.guncel ? `Yayında: Rev ${String(yayin.revizyon)} (${tarihSaatMetni(yayin.yayin)}).`
+      : `Yayında: Rev ${String(yayin.revizyon)} (${tarihSaatMetni(yayin.yayin)}).`;
+  const yayinYap = () => {
+    yayinla.mutate({ resim, govde: { kontrolTablosuSurum: resim.kontrolTablosuSurum ?? 1, planSurum: resim.surum } }, {
+      onSuccess: ({ resim: r }) => { bildir('tamam', `Kontrol planı Rev ${String(r.kontrolPlaniYayini?.revizyon ?? '')} yayınlandı.`); },
+      onError: (h) => { bildir('hata', hataIletisi(h, 'Kontrol planı yayınlanamadı.')); },
+    });
+  };
   const alt = taslak !== null
     ? <><Dugme tur="ikincil" simge="x" disabled={yaz.isPending} onClick={() => { taslakYaz(null); }}>Vazgeç</Dugme>
       <Dugme simge="check" disabled={!degisen || yaz.isPending} onClick={kaydet}>Kaydet</Dugme></>
     : <><Dugme tur="ikincil" simge="printer" onClick={yazdir}>Yazdır</Dugme>
-      {duzenlenebilir ? <Dugme simge="edit" onClick={() => { taslakYaz(kontrolTaslagiKur(resim)); }}>Aşama ve tepki planını düzenle</Dugme> : null}</>;
+      {duzenlenebilir ? <Dugme simge="edit" disabled={yayinla.isPending} onClick={() => { taslakYaz(kontrolTaslagiKur(resim)); }}>Aşama ve tepki planını düzenle</Dugme> : null}
+      {yayinlanabilir ? <Dugme tur="birincil" simge="lock" disabled={yayinla.isPending} onClick={yayinYap}>Yayınla</Dugme> : null}</>;
   const pfmeaDurumu = pfmeaSorgusu.isPending ? 'PFMEA okunuyor.'
     : pfmeaSorgusu.isError ? 'PFMEA okunamadı; plan PFMEA bağı olmadan gösteriliyor.'
       : pfmeaSorgusu.data?.bagli !== true ? 'PFMEA bağlı değil.'
@@ -173,6 +188,7 @@ export function KontrolPlani({ acik, kapat, resim, rota, planlar, duzenler }: {
           {' '}Ölçü, alet ve sıklık balondan; kontrol eden op grup atamasından; numune op’un numune planından gelir.
         </p>
         <p className="km-st-soluk" role="status">{pfmeaDurumu}</p>
+        <p className="km-st-soluk">{yayinDurumu}{yayin !== null && !yayin.guncel ? <> <Rozet ton="uyari">Yayınlanmamış değişiklik</Rozet></> : null}</p>
         {resim.eski ? <p className="km-st-soluk">Eski revizyon salt okunur; güncel revizyonda düzenlenir.</p> : null}
         {taslak !== null ? (
           <>

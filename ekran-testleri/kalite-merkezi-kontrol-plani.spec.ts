@@ -55,6 +55,9 @@ test.describe('yönetici', () => {
     await expect(p.getByText(/Aşama: Ön seri/)).toBeVisible();
     await expect(p.getByText('ORN- tezgâhı durdur, son 50 parçayı ayır, kaliteye haber ver').first()).toBeVisible();
     await expect(p.getByText('Ölçüm tanımlı değil').first()).toBeVisible();
+    // 3998-4: yayınsız plan durumu ve Yayınla düğmesi alt şeritte (üç genişlikte).
+    await expect(p.getByText('Kontrol planı yayınlanmadı.')).toBeVisible();
+    await expect(p.getByRole('button', { name: 'Yayınla' })).toBeVisible();
     expect((await tasmaOlc(page)).belge, 'yatay taşma').toBeLessThanOrEqual(0);
     expect(await kesilenBasliklar(page)).toEqual([]);
     await page.screenshot({ path: bilgi.outputPath('kontrol-plani.png'), fullPage: true });
