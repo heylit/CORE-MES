@@ -233,8 +233,9 @@ export function cekDurumYaz(db: Db, id: number, surum: number, durum: string, so
   return db.tek<{ id: number }>(`UPDATE finans_cek SET durum = $3, sonuc_tarihi = $4, sonuc_hesap_id = $5, guncelleyen_id = $6, guncelleme = now(), surum = surum + 1
     WHERE id = $1 AND surum = $2 RETURNING id`, [id, surum, durum, sonucTarihi, hesapId, kisi]);
 }
-export const cekOdemeleri = (db: Db, cekId: number) => db.sorgu<{ id: number; yontem: string }>(
-  'SELECT id, yontem FROM finans_odeme WHERE cek_id = $1 AND iptal_zamani IS NULL FOR UPDATE', [cekId]);
+export const cekOdemeleri = (db: Db, cekId: number) => db.sorgu<{ id: number; yontem: string; paraBirimi: string; kur: string; tutar: string; tarih: string }>(
+  `SELECT id, yontem, rtrim(para_birimi) AS "paraBirimi", kur::text AS kur, tutar::text AS tutar, ${tarihMetni('tarih')} AS tarih
+     FROM finans_odeme WHERE cek_id = $1 AND iptal_zamani IS NULL ORDER BY id FOR UPDATE`, [cekId]);
 export async function hesapEkle(db: Db, h: { ad: string; tur: string; paraBirimi: string; acilisBakiyesi: string; acilisTarihi: string; bankaAdi: string | null; logoKodu: string | null }, kisi: number): Promise<number> {
   const s = await db.tek<{ id: number }>(`INSERT INTO finans_hesap (ad, tur, para_birimi, acilis_bakiyesi, acilis_tarihi, banka_adi, logo_kodu, olusturan_id)
     VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id`, [h.ad, h.tur, h.paraBirimi, h.acilisBakiyesi, h.acilisTarihi, h.bankaAdi, h.logoKodu, kisi]);
