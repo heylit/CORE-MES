@@ -196,7 +196,8 @@ export function denetle(g: TeslimGirdisi): Bulgu[] {
   for (const f of goc) {
     const damga = GOC_YOLU.exec(f)?.[1] ?? '';
     if (g.anaDaldakiGocler.includes(f)) u('zaten-ana-dalda', `${f} ana dalda var; yama birleşmiş olabilir`);
-    else if (g.enBuyukGoc && damga <= g.enBuyukGoc) k('goc-damgasi', `${f}: damga ana daldaki en büyük göçten (${g.enBuyukGoc}) küçük ya da eşit; yazar yeniden damgalar`);
+    // Damga birleşme anında verilir (3994 a): Birleştirici `node araclar/goc-damgala.ts` ile yeniden damgalar, teslim beklemez.
+    else if (g.enBuyukGoc && damga <= g.enBuyukGoc) u('goc-damgasi', `${f}: damga ana daldaki en büyük göçten (${g.enBuyukGoc}) küçük ya da eşit; Birleştirici birleşmede yeniden damgalar (node araclar/goc-damgala.ts)`);
   }
 
   if (!d.taramaSatiri) k('tarama', 'açık depo taraması satırı yok');

@@ -14,7 +14,8 @@ description: Veritabanı şemasını değiştiren yeni bir göç dosyası yazark
 - Uygulanmış göç değişmez (özeti denetlenir). Düzeltme her zaman YENİ dosyadır.
 - Dosya adı: `<YYYYAAGGSSDDSS>_<modul>_<konu>.sql`. Zaman damgası yazdığın andır; modül adı
   adda durur. İki dal aynı anda göç eklese de adlar çakışmaz. Uygulanmış son göçten eski damgalı
-  yeni göç reddedilir: birleştirmeden önce dosyayı şimdiki damgayla yeniden adlandır.
+  yeni göç reddedilir; yazar yeniden damgalamaz, Birleştirici birleşme anında
+  `node araclar/goc-damgala.ts` ile yeniden adlandırır (3994 a).
 - Göç yalnız sahibi modülün tablolarına dokunur. Başka modülün tablosuna yalnız yabancı
   anahtarla bağlanılır.
 - Tablo düşüren göç, düşürdüğü HER tablonun boş olduğunu denetler; boş değilse açık iletiyle durur (`RAISE EXCEPTION`).
