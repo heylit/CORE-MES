@@ -282,6 +282,8 @@ test('PFMEA sayfası: tek matris operasyon grubunda, satır geniş ekranda yan p
   // Arayüz bakışı 3966: puan düğmeleri tam satır, ezilmez; 768'de form görünür alana gelir; 1280'de yan panelle AP sütunu görünür.
   const puan = await form.getByRole('button', { name: 'Şiddet (1-10): 9' }).boundingBox();
   expect(puan!.width, 'puan düğmesi genişliği').toBeGreaterThanOrEqual(24);
+  const sonraPuan = await form.getByRole('button', { name: 'Sonra şiddet: 10' }).boundingBox();
+  expect(sonraPuan!.width, 'sonraki puan düğmesi genişliği').toBeGreaterThanOrEqual(24);
   if (bilgi.project.name === 'g768') expect((await form.boundingBox())!.y, 'form görünür alanda').toBeLessThan(page.viewportSize()!.height / 2);
   if (bilgi.project.name === 'g1280') {
     const ap = await matris.getByRole('columnheader', { name: 'AP' }).boundingBox();

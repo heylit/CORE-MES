@@ -210,7 +210,7 @@ function usePfmeaFormu({ malzemeNo, veri, operasyonlar, satir, kapat }: Ozellikl
       <fieldset className="tc-proses-form-liste" disabled={!sonraAcik}>
         <legend>Aksiyon sonrası değerlendirme</legend>
         {!sonraAcik && <p className="tc-proses-not">En az bir aksiyon tamamlanınca yeniden puanlanır.</p>}
-        <div className="tc-proses-form-iki">
+        <div className="tc-proses-pf-puanli">
           {puan('sonraSiddet', 'Sonra şiddet')}
           {puan('sonraOlasilik', 'Sonra olasılık')}
           {puan('sonraTespit', 'Sonra tespit')}
