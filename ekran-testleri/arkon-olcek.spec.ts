@@ -105,3 +105,33 @@ test('Hazırlık sütun seçicisi açılınca tamamı görünür', async ({ page
     return k ? Math.round(k.y + k.height - alt) : 999;
   }).toBeLessThanOrEqual(1);
 });
+
+// 4007: 360 px ve %130 yazı (277 px CSS genişliği) Hazırlık içeriği yana taşmaz. Belge değil kabuğun kendi kaydıran içeriği ölçülür.
+test('Hazırlık 277 px (360 ve %130 yazı) içerik yatay taşmaz', async ({ page, ac }) => {
+  test.skip((page.viewportSize()?.width ?? 0) >= 768, 'yalnız telefon genişliği');
+  await page.setViewportSize({ width: 277, height: 780 });
+  await ac('/arkon/hazirlik');
+  await expect(page.locator('.tc-ay2-takip-sutunlar > summary')).toBeVisible({ timeout: 20_000 });
+  const icerik = page.locator('.tc-kabuk-icerik');
+  await expect.poll(() => icerik.evaluate((e) => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(0);
+  // Sütunlar düğmesi araç satırında tam görünür (sola taşıp kesilmez).
+  const k = await page.locator('.tc-ay2-takip-sutunlar > summary').boundingBox();
+  expect(k && k.x >= 0).toBe(true);
+});
+
+// 4007 (Arayüz 4007-1 notu): 360 px ve büyük yazıda (tasarım değişkenleri x1,3) araç satırı alta sarar; Sütunlar düğmesi sola taşıp kesilmez.
+test('Hazırlık 360 px büyük yazıda Sütunlar düğmesi tam görünür', async ({ page, ac }) => {
+  test.skip((page.viewportSize()?.width ?? 0) >= 768, 'yalnız telefon genişliği');
+  await page.setViewportSize({ width: 360, height: 780 });
+  await ac('/arkon/hazirlik');
+  const ozet = page.locator('.tc-ay2-takip-sutunlar > summary');
+  await expect(ozet).toBeVisible({ timeout: 20_000 });
+  await page.evaluate(() => {
+    const k = document.documentElement.style;
+    for (const [ad, px] of [['--yazi-xs', 12], ['--yazi-s', 14], ['--yazi-m', 16], ['--yazi-l', 18]] as const) k.setProperty(ad, `${String(px * 1.3)}px`);
+  });
+  const icerik = page.locator('.tc-kabuk-icerik');
+  await expect.poll(() => icerik.evaluate((e) => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(0);
+  const k = await ozet.boundingBox();
+  expect(k && k.x >= 0 && k.x + k.width <= 360).toBe(true);
+});

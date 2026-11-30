@@ -726,6 +726,9 @@
 .tc-ay2-takip-izgara .tc-ay2-takip-emir-ic > .tc-ay2-soluk { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-inline-size: calc(var(--b-6) * 6); }
 .tc-ay2-takip-izgara .tc-ay2-takip-emir-alt { flex-basis: 100%; }
 .tc-ay2-takip-izgara .tc-ay2-takip-acici > b { white-space: nowrap; }
+/* 4007: dar alanda (360 genişlik, büyük yazı ya da %130 yakınlaştırma) sütun dizisinde çocuklar içerik genişliğine itilmesin; araç satırı sığmazsa alta sarar, sağa yaslı düğme sola taşıp kesilmez. */
+.tc-ay2-takip > * { min-inline-size: 0; }
+@container (max-width: 360px) { .tc-ay2-takip > .tc-ay2-takip-ust { flex-wrap: wrap; justify-content: safe flex-end; } }
 /* 3884 Arayüz: telefonda ilk kayıt ilk ekranda kalsın; durum çipleri tek yana kayan satır, araçlar tek satırda yalnız simge. */
 @media (max-width: 767px) {
   .tc-ay2-takip-cipler { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
