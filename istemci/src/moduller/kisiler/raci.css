@@ -56,4 +56,5 @@ button.tc-raci-harf { cursor: pointer; }
   .tc-raci-lejant { flex-wrap: nowrap; overflow-x: auto; gap: var(--b-2); white-space: nowrap; }
   .tc-raci-uzun { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .tc-raci-kisa { display: inline; }
+  .tc-raci-arac > .tc-dugme { max-width: 100%; white-space: normal; text-align: center; padding-block: calc((var(--dugme-boy) - 1lh) / 2 - 1px); }
 }
