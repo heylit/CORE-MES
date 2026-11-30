@@ -84,8 +84,8 @@ describe('yüklemede müşteri ve proje (kart 3443)', () => {
     dosyaSec([dosyaAc('ORN-resim.pdf')]);
     const pencere = await screen.findByRole('dialog', { name: /Dosya yükle · 1 dosya/ });
     expect((within(pencere).getByLabelText(/Dosya adı/) as HTMLInputElement).value).toBe('ORN-resim.pdf');
-    await secimYap(/^Müşteri \(isteğe bağlı\)$/, /ORN-Musteri A/);
-    await secimYap(/^Proje \(isteğe bağlı\)$/, /ORN-PRJ-014/);
+    await secimYap(/^Müşteri \(isteğe bağlı\)(: |$)/, /ORN-Musteri A/);
+    await secimYap(/^Proje \(isteğe bağlı\)(: |$)/, /ORN-PRJ-014/);
     expect(cagrilar.some((c) => c.yol === '/ortak-dosyalar/secim/projeler?firmaId=7&sayfa=1')).toBe(true);
     fireEvent.click(within(pencere).getByRole('button', { name: /^Yükle$/ }));
     await waitFor(() => expect(cagrilar.some((c) => c.yontem === 'POST')).toBe(true));
@@ -98,11 +98,11 @@ describe('yüklemede müşteri ve proje (kart 3443)', () => {
     await screen.findByRole('button', { name: /Dosya yükle/ });
     dosyaSec([dosyaAc('ORN-resim.pdf')]);
     await screen.findByRole('dialog');
-    await secimYap(/^Proje \(isteğe bağlı\)$/, /ORN-PRJ-014/);
-    expect(screen.getByRole('button', { name: /^Müşteri \(isteğe bağlı\)$/ }).textContent).toContain('ORN-Musteri A');
-    await secimYap(/^Müşteri \(isteğe bağlı\)$/, /ORN-Musteri B/);
+    await secimYap(/^Proje \(isteğe bağlı\)(: |$)/, /ORN-PRJ-014/);
+    expect(screen.getByRole('button', { name: /^Müşteri \(isteğe bağlı\)(: |$)/ }).textContent).toContain('ORN-Musteri A');
+    await secimYap(/^Müşteri \(isteğe bağlı\)(: |$)/, /ORN-Musteri B/);
     expect(screen.getByText(/Proje temizlendi/)).toBeTruthy();
-    expect(screen.getByRole('button', { name: /^Proje \(isteğe bağlı\)$/ }).textContent).toContain('Seçilmedi');
+    expect(screen.getByRole('button', { name: /^Proje \(isteğe bağlı\)(: |$)/ }).textContent).toContain('Seçilmedi');
   });
 
   it('birden çok dosyada pencere ad sormaz; seçim her dosyaya uygulanır, dosyalar kendi adlarıyla gider', async () => {
@@ -112,7 +112,7 @@ describe('yüklemede müşteri ve proje (kart 3443)', () => {
     dosyaSec([dosyaAc('ORN-a.pdf'), dosyaAc('ORN-b.pdf')]);
     const pencere = await screen.findByRole('dialog', { name: /Dosya yükle · 2 dosya/ });
     expect(within(pencere).queryByLabelText(/Dosya adı/)).toBeNull();
-    await secimYap(/^Müşteri \(isteğe bağlı\)$/, /ORN-Musteri A/);
+    await secimYap(/^Müşteri \(isteğe bağlı\)(: |$)/, /ORN-Musteri A/);
     fireEvent.click(within(pencere).getByRole('button', { name: /^Yükle$/ }));
     await waitFor(() => expect(cagrilar.filter((c) => c.yontem === 'POST')).toHaveLength(2));
     expect(cagrilar.filter((c) => c.yontem === 'POST').map((c) => c.govde)).toEqual([

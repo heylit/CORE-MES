@@ -83,14 +83,17 @@ export function KayitSecici({ etiket, deger, sec, disabled, bosaltilabilir, pasi
     if ((k?.id ?? null) !== (deger?.id ?? null)) sec(k);
   };
 
+  // Uzun seçim dar alanda kesilebilir; tam metin ipucunda ve erişilebilir adda kalır.
+  const seciliMetin = deger ? `${deger.kod} ${deger.ad}` : null;
   return (
     <div className="tc-ksecici" ref={kok}>
       <button
-        ref={capa} type="button" className="tc-alan-kutu tc-ksecici-dugme" aria-label={etiket} aria-haspopup="listbox" aria-expanded={acik}
+        ref={capa} type="button" className="tc-alan-kutu tc-ksecici-dugme" aria-label={seciliMetin === null ? etiket : `${etiket}: ${seciliMetin}`}
+        title={seciliMetin ?? undefined} aria-haspopup="listbox" aria-expanded={acik}
         disabled={disabled} onClick={() => (acik ? kapat() : acikYaz(true))}
       >
         <Simge ad={simge} boyut="k" />
-        <span className="tc-ksecici-metin">{deger ? `${deger.kod} ${deger.ad}` : yerTutucu}</span>
+        <span className="tc-ksecici-metin">{seciliMetin ?? yerTutucu}</span>
         <Simge ad="down" boyut="k" />
       </button>
       {acik && createPortal(
