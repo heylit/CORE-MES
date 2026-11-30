@@ -145,8 +145,15 @@ function baslikKodla(s: string): string {
   if (parca !== '') parcalar.push(parca);
   return parcalar.map((p) => `=?UTF-8?B?${Buffer.from(p).toString('base64')}?=`).join('\r\n ');
 }
+// RFC 5322: ASCII görünen ad tırnaklı yazılır; tırnaksız addaki virgül, @ ya da ; başlığa ikinci adres katardı ("tümünü yanıtla"
+// onu da alırdı). ASCII dışı ad kodlanmış sözcüktür (base64), içindeki işaretler adres sayılmaz.
+function gorunenAd(ad: string): string {
+  const t = temiz(ad.replace(/["<>]/g, ''));
+  if (!/^[\x20-\x7e]*$/.test(t)) return baslikKodla(t);
+  return `"${t.replace(/\\/g, '\\\\')}"`;
+}
 const adresBasligi = (ad: string | null, adres: string): string =>
-  (ad === null || temiz(ad) === '' ? `<${adres}>` : `${baslikKodla(ad.replace(/["<>]/g, ''))} <${adres}>`);
+  (ad === null || temiz(ad.replace(/["<>]/g, '')) === '' ? `<${adres}>` : `${gorunenAd(ad)} <${adres}>`);
 
 export function iletiKur(gonderen: string, i: Ileti, simdi: Date, sinir: string): string {
   const alanAdi = gonderen.slice(gonderen.indexOf('@') + 1);
