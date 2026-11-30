@@ -634,10 +634,12 @@ export function lotKarariOku(sonuc: unknown): LotKarari | null {
 }
 
 // Eksik adette bitirme: hedefe varmadan Bitir basılı tutulunca iş sorulmadan "tamamlandı" oluyor, kalan adet sonraki adımda kayıp
-// sayılıyordu. Kalan varsa onay istenir; hatalıya ayrılanlar kalana girmez (kaliteye gitti, adımda üretimdir). Yalnız talaşlı işte: kalite,
-// depo ve öteki istasyonların bitişi lot kararı ya da toplama listesiyle gelir, adet hedefi orada aynı anlamı taşımaz.
+// sayılıyordu. Kalan varsa onay istenir; hatalıya ayrılanlar kalana girmez (kaliteye gitti, adımda üretimdir). Talaşlı ve kalite işinde:
+// kalite adımında lot kararı parça saymaz, stoğa yalnız kaydedilen parça girer; kabul edilen lotta kayıtsız parça sessiz kayboluyordu (3988).
+// Depo ve öteki istasyonların bitişi toplama listesiyle gelir, adet hedefi orada aynı anlamı taşımaz.
+const ADET_SORULAN_TURLER: ReadonlySet<OpType> = new Set<OpType>(['cnc', 'kalite']);
 export function bitirmeEksigi(o: Pick<Is, 'target' | 'good' | 'pkg'>, hatali: number | null | undefined): number {
-  if (!o.pkg || isTuru(o.pkg) !== 'cnc') return 0;
+  if (!o.pkg || !ADET_SORULAN_TURLER.has(isTuru(o.pkg))) return 0;
   return Math.max(0, kalanAdet(o.target, o.good) - (hatali ?? 0));
 }
 

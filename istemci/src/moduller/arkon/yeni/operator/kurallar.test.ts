@@ -193,11 +193,13 @@ describe('CORE ilk parça kapısı ve eksik adette bitirme', () => {
     expect(bitisOzeti({ good: 3, scrap: 0 }, 0, sayi, 3)[0]).toEqual({ etiket: 'İyi parça', deger: '3 (3 karar bekliyor)' });
     expect(bitisOzeti({ good: 3, scrap: 0 }, 0, sayi)[0]).toEqual({ etiket: 'İyi parça', deger: '3' });
   });
-  it('talaşlı işte hedefe varmadan bitirmenin eksiği hatalıyı düşerek hesaplanır; başka iş türünde sorulmaz', () => {
+  it('talaşlı ve kalite işinde hedefe varmadan bitirmenin eksiği hatalıyı düşerek hesaplanır; başka iş türünde sorulmaz (3988)', () => {
     expect(bitirmeEksigi(is({ pkg: cnc, target: 30, good: 3 }), 1)).toBe(26);
     expect(bitirmeEksigi(is({ pkg: cnc, target: 30, good: 30 }), 0)).toBe(0);
     expect(bitirmeEksigi(is({ pkg: cnc, target: 30, good: 3 }), null)).toBe(27);
-    expect(bitirmeEksigi(is({ pkg: { opType: 'kalite' } as unknown as Is['pkg'], target: 30, good: 3 }), 0)).toBe(0);
+    expect(bitirmeEksigi(is({ pkg: { opType: 'kalite' } as unknown as Is['pkg'], target: 10, good: 9 }), 0)).toBe(1);
+    expect(bitirmeEksigi(is({ pkg: { opType: 'kalite' } as unknown as Is['pkg'], target: 10, good: 9 }), 1)).toBe(0);
+    expect(bitirmeEksigi(is({ pkg: { opType: 'depo' } as unknown as Is['pkg'], target: 30, good: 3 }), 0)).toBe(0);
     expect(bitirmeEksigi(is({ pkg: null as unknown as Is['pkg'], target: 30, good: 3 }), 0)).toBe(0);
   });
 });
