@@ -1,7 +1,7 @@
 import type { Db } from '#cekirdek/db.ts';
 import { bulunamadi, cakisma, dogrulama } from '#cekirdek/hata.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
-import { HAZIRLIK_MADDELERI, YALNIZ_GORUNUM_MADDELERI, hazirlikUyarirMi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
+import { HAZIRLIK_MADDELERI, OPERASYONA_OZGU_MADDELER, YALNIZ_GORUNUM_MADDELERI, hazirlikUyarirMi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { makineDurumlari, makineler } from '../istasyonlar/disari.ts';
 import type { HazirlikCevabi, HazirlikMaddesi, HazirlikMuafiyetiGovdesi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { kisiAdlari } from '../kisiler/disari.ts';
@@ -226,6 +226,18 @@ export async function talimatHazirlikDurumlari(db: Db, isEmriIdleri: readonly nu
   return new Map(idler.map((i) => [i, talimatHazirligi(sayilar.get(i))]));
 }
 hazirlikCozucusuKaydet('talimat', talimatHazirlikDurumlari);
+
+// 3948: operasyona özgü madde (ayna, WPS, kontrol planı...) elle işaretlenir: kaynağı yoktur, her iş emrinde "hazır değil" der; Adım Durumu'ndaki
+// elle onay (uyaran madde, gerekçesiz) geçirir. Grubu dışındaki türde şablon "gerekmez" sayar (sablonGerekmezMaddeleri).
+export async function elleMaddeDurumlari(_db: Db, isEmriIdleri: readonly number[]): Promise<Map<number, HazirlikBilgisi>> {
+  return new Map([...new Set(isEmriIdleri)].map((i) => [i, { durum: 'yok', secildi: true }]));
+}
+for (const m of OPERASYONA_OZGU_MADDELER) hazirlikCozucusuKaydet(m, elleMaddeDurumlari);
+// Başka konuyu ölçen test, operasyona özgü maddelerin her başlatmadaki uyarısını kapatır; dönen işlev geri yükler.
+export function operasyonaOzguCozuculeriKaldir(): () => void {
+  const onceki = OPERASYONA_OZGU_MADDELER.map((m) => [m, hazirlikCozucusuKaydet(m, null)] as const);
+  return () => { for (const [m, c] of onceki) hazirlikCozucusuKaydet(m, c); };
+}
 
 // Adım Durumu (2893): her iş emri için madde hâli. Emir düzeyindeki madde (çizim, rota) emrin bilgisini, onayı iş emrinin kaydını
 // alır. "ham" elle değersiz hâldir (onay da elle eksik de yok): elle değerin neyi değiştirdiğini ve kaynağın şimdi ne dediğini göstermek için.

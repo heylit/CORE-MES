@@ -2,7 +2,7 @@ import type { Db } from '#cekirdek/db.ts';
 import { bulunamadi, cakisma, dogrulama } from '#cekirdek/hata.ts';
 import { islemVarMi } from '#cekirdek/yetki.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
-import { HAZIRLIK_MADDELERI } from '#paylasilan/sozlesme/uretim-emirleri.ts';
+import { HAZIRLIK_MADDELERI, OPERASYONA_OZGU_MADDELER } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import type {
   HazirlikMaddeleriCevabi, HazirlikMaddeTanimi, HazirlikMaddesiDegistirGovdesi, HazirlikMaddesiEkleGovdesi,
 } from '#paylasilan/sozlesme/uretim-emirleri.ts';
@@ -11,13 +11,14 @@ import * as s from './sorgular.ts';
 
 // 3396 a: hazırlık maddesi listesi veridedir. Çözücüler (hazirlik.ts) yine kodla kayıtlıdır; tablo yalnız ad, sıra ve açık/kapalı verir.
 // İş emri düzeyi kod bilgisidir (hangi kimlikle sorulduğu); özel madde iş emri başınadır (görev iş emri başına doğar).
-export const IS_EMRI_DUZEYI: ReadonlySet<string> = new Set(['cnc', 'malzeme', 'takim-omru', 'takim-hazirla', 'makine', 'yayin', 'talimat', 'ek-madde', 'aparat', 'olcu-aleti']);
+export const IS_EMRI_DUZEYI: ReadonlySet<string> = new Set(['cnc', 'malzeme', 'takim-omru', 'takim-hazirla', 'makine', 'yayin', 'talimat', 'ek-madde', 'aparat', 'olcu-aleti', ...OPERASYONA_OZGU_MADDELER]);
 export const MADDE_YOK = 'Hazırlık maddesi bulunamadı.';
 
 // Çözücünün kayıtlı olduğu modül (kablolama); kullanıcıya "durumu veren" olarak gösterilir.
 const SAHIP: Readonly<Record<string, string>> = {
   cnc: 'CNC Kurulum', cizim: 'Kalite Merkezi', yayin: 'Üretim Hazırlık', rota: 'Reçete ve Rota', malzeme: 'Stok Merkezi', 'takim-omru': 'CNC Kurulum',
   'takim-hazirla': 'Planlama', makine: 'İstasyonlar', talimat: 'Terminal', 'ek-madde': 'Üretim Hazırlık', aparat: 'Takımhane', 'olcu-aleti': 'Ölçü Aletleri',
+  ...Object.fromEntries(OPERASYONA_OZGU_MADDELER.map((m) => [m, 'Elle onay'])),
 };
 const tanim = (x: s.HazirlikMaddeSatiri): HazirlikMaddeTanimi => ({
   ...x, sahip: x.sistem ? SAHIP[x.kod] ?? 'Sistem' : 'Hazırlık görevi', isEmriDuzeyi: !x.sistem || IS_EMRI_DUZEYI.has(x.kod),
