@@ -1,3 +1,4 @@
+import { KAPANISTA_CANLI_BLOKLAR } from '#paylasilan/sozlesme/toplanti-sabitleri.ts';
 import { tesisGunBasi, tesisGunu, tesisSaati } from '#paylasilan/tesis-zamani.ts';
 import type { AksiyonDurumu, GirdiBlogu, GirdiBloguVerisi, KonuGovdesi, KonuTuru, ToplantiDurumu } from '#paylasilan/sozlesme/toplantilar.ts';
 
@@ -29,16 +30,19 @@ export const goruntulerMi = (k: { id: number; islemler: readonly string[] }, duz
   k.islemler.includes('toplantilar.oku') || k.id === duzenleyenId || katilimci;
 
 // TOP-7: konu bağı tek sütundur; serbest konuda hepsi boş.
-export function konuSutunlari(k: KonuGovdesi): { projeId: number | null; uretimEmriId: number | null; firmaId: number | null } {
+export interface KonuSutunlari { projeId: number | null; uretimEmriId: number | null; firmaId: number | null; rfqId: number | null }
+export function konuSutunlari(k: KonuGovdesi): KonuSutunlari {
   return {
     projeId: k.tur === 'proje' ? k.id : null,
     uretimEmriId: k.tur === 'uretim-emri' ? k.id : null,
     firmaId: k.tur === 'firma' ? k.id : null,
+    rfqId: k.tur === 'rfq' ? k.id : null,
   };
 }
-export function konuTuru(s: { projeId: number | null; uretimEmriId: number | null; firmaId: number | null }): KonuTuru {
+export function konuTuru(s: KonuSutunlari): KonuTuru {
   if (s.projeId !== null) return 'proje';
   if (s.uretimEmriId !== null) return 'uretim-emri';
+  if (s.rfqId !== null) return 'rfq';
   return s.firmaId !== null ? 'firma' : 'serbest';
 }
 
@@ -86,14 +90,17 @@ export const notDegistirirMi = (durum: ToplantiDurumu, yazanKisiId: number, kisi
 
 // TOP-14 (3842 a): girdi bloğunu görmek için kaynağın okuma işlemi gerekir; anlık görüntüde de aynı süzgeç geçer (görüntü kapatanın
 // yetkisiyle alınır, okuyan o işleme sahip değilse blok "yetkisiz" döner, içeriği gönderilmez).
-export const BLOK_ISLEMI: Readonly<Record<GirdiBlogu, string | null>> = {
+// Dizi verilen blokta işlemlerden biri yeter (RFQ: okuma ya da ön teknik değerlendirme; siparisler/disari rfqToplantiOzeti ile aynı).
+const RFQ_OKUMA = ['siparisler.oku', 'siparisler.rfq-degerlendir'] as const;
+export const BLOK_ISLEMI: Readonly<Record<GirdiBlogu, string | readonly string[] | null>> = {
   uretim: 'oee.oku', oee: 'oee.oku', durus: 'oee.oku', 'vardiya-durus': 'oee.oku',
   'duran-tezgahlar': 'oee.oku', 'yarim-isler': 'oee.oku', 'siradaki-isler': 'oee.oku', kalite: 'kalite-merkezi.oku', 'onceki-aksiyonlar': null,
-  'proje-hazirlik': 'projeler.oku',
+  'proje-hazirlik': 'projeler.oku', 'rfq-ozet': RFQ_OKUMA, 'rfq-dosyalar': RFQ_OKUMA, 'rfq-on-teknik': RFQ_OKUMA,
 };
 export const blokGorurMu = (kod: GirdiBlogu, islemler: readonly string[]): boolean => {
   const islem = BLOK_ISLEMI[kod];
-  return islem === null || islemler.includes(islem);
+  if (islem === null) return true;
+  return typeof islem === 'string' ? islemler.includes(islem) : islem.some((i) => islemler.includes(i));
 };
 export const yetkisizBlok = (kod: GirdiBlogu): GirdiBloguVerisi => ({ kod, durum: 'yetkisiz', ozet: null, ton: 'notr', satirlar: [] });
 export const okunamayanBlok = (kod: GirdiBlogu): GirdiBloguVerisi => ({ kod, durum: 'okunamadi', ozet: null, ton: 'notr', satirlar: [] });
@@ -251,3 +258,75 @@ export function hazirlikSatirlariniSuz(b: GirdiBloguVerisi, gorunur: ReadonlySet
 }
 export const projesizHazirlikBlogu = (): GirdiBloguVerisi =>
   ({ kod: 'proje-hazirlik', durum: 'tamam', ozet: null, ton: 'notr', satirlar: [mesajSatiri('Konu proje değil; proje seçilince dolar')] });
+
+// TOP-19 (3904-1 a): üretilebilirlik gözden geçirmede RFQ blokları. RFQ okuyana göre okunur (siparisler/disari rfqToplantiOzeti) ve
+// başkasına kopyalanmaz: kapanış görüntüsü bu blokları saklamaz, kapanmış toplantıda da okuyan için canlı okunur. Karar RFQ'da verilir.
+export const RFQ_BLOKLARI: readonly GirdiBlogu[] = KAPANISTA_CANLI_BLOKLAR;
+export const rfqBloguMu = (kod: GirdiBlogu): boolean => RFQ_BLOKLARI.includes(kod);
+export const KALEM_SATIR_EN_COK = 12;
+export interface RfqOzetGirdisi {
+  no: string; musteriRfqNo: string | null; konu: string; durum: string; firmaAd: string | null;
+  kalemler: readonly { tanim: string; miktar: string; birim: string | null }[];
+  belgeler: readonly { ad: string; tur: string }[] | null;
+  onTeknik: { uygun: number; risk: number; engel: number; oneri: 'go' | 'sartli' | 'no-go' | null } | null;
+  karar: { karar: 'go' | 'no-go'; zaman: string } | null;
+}
+type RfqBlogu = 'rfq-ozet' | 'rfq-dosyalar' | 'rfq-on-teknik';
+const tekMesaj = (kod: RfqBlogu, metin: string): GirdiBloguVerisi => ({ kod, durum: 'tamam', ozet: null, ton: 'notr', satirlar: [mesajSatiri(metin)] });
+export const rfqsizBlok = (kod: RfqBlogu): GirdiBloguVerisi => tekMesaj(kod, 'Konu RFQ değil; RFQ seçilince dolar');
+export const rfqYokBlok = (kod: RfqBlogu): GirdiBloguVerisi => tekMesaj(kod, 'RFQ bulunamadı');
+// Kapanış görüntüsünde RFQ bloğunun yerine konan işaret; okurken canlı okumayla değişir.
+export const rfqGoruntuIsareti = (kod: RfqBlogu): GirdiBloguVerisi => ({ kod, durum: 'tamam', ozet: null, ton: 'notr', satirlar: [] });
+// RFQ durumunun ekran adı (siparisler istemcisindeki RFQ_DURUMU ile aynı yazım).
+export const RFQ_DURUM_ADI: Readonly<Record<string, string>> = {
+  taslak: 'Taslak', degerlendirmede: 'Değerlendirmede', 'karar-bekliyor': 'Karar bekliyor', go: 'GO', 'teklife-dondu': 'Teklife döndü',
+  'no-go': 'NO-GO', beklemede: 'Beklemede', iptal: 'İptal',
+};
+const ONERI_ADI = { go: 'Go', sartli: 'Şartlı', 'no-go': 'No-Go' } as const;
+const tarihGosterimi = (an: string): string => { const g = tesisGunu(Date.parse(an)); return `${g.slice(8, 10)}.${g.slice(5, 7)}.${g.slice(0, 4)}`; };
+// RFQ kalemi miktarı numeric metin gelir ("10.000"); ekranda RFQ ekranı gibi binlik nokta, ondalık virgül, sondaki sıfırsız.
+export const miktarGosterimi = (m: string): string => { const n = Number(m); return Number.isFinite(n) ? n.toLocaleString('tr-TR', { maximumFractionDigits: 4 }) : m; };
+// RFQ belge türünün ekran adı (siparisler istemcisindeki BELGE_TURU ile aynı yazım).
+export const RFQ_BELGE_TURU_ADI: Readonly<Record<string, string>> = {
+  cizim: 'Çizim (PDF)', step: '3B model (STEP)', sartname: 'Teknik şartname', anlasma: 'Anlaşma / NDA', diger: 'Diğer',
+};
+const fazlasi = (kalan: number, ad: string) => (kalan > 0 ? [mesajSatiri(`+${String(kalan)} ${ad} daha`)] : []);
+export function rfqOzetBlogu(r: RfqOzetGirdisi): GirdiBloguVerisi {
+  const kalemler = r.kalemler.slice(0, KALEM_SATIR_EN_COK).map((k) => ({ etiket: k.tanim, deger: [miktarGosterimi(k.miktar), k.birim].filter((x) => x !== null && x !== '').join(' '), ton: 'notr' as const }));
+  return {
+    kod: 'rfq-ozet', durum: 'tamam', ozet: r.no, ton: 'notr',
+    satirlar: [
+      { etiket: 'Konu', deger: r.konu, ton: 'notr' },
+      { etiket: 'Durum', deger: RFQ_DURUM_ADI[r.durum] ?? r.durum, ton: 'notr' },
+      { etiket: 'Müşteri', deger: r.firmaAd, ton: 'notr' },
+      { etiket: 'Müşteri RFQ no', deger: r.musteriRfqNo, ton: 'notr' },
+      ...(r.kalemler.length === 0 ? [mesajSatiri('Kalem yok')] : kalemler),
+      ...fazlasi(r.kalemler.length - KALEM_SATIR_EN_COK, 'kalem'),
+    ],
+  };
+}
+// Belgeler null: okuyan RFQ klasörünü Ortak Dosyalar'da görmüyor (ADR 0030); blok yetkisizdir.
+export function rfqDosyaBlogu(belgeler: RfqOzetGirdisi['belgeler']): GirdiBloguVerisi {
+  if (belgeler === null) return yetkisizBlok('rfq-dosyalar');
+  if (belgeler.length === 0) return tekMesaj('rfq-dosyalar', 'Dosya yok');
+  return {
+    kod: 'rfq-dosyalar', durum: 'tamam', ozet: String(belgeler.length), ton: 'notr',
+    satirlar: [...belgeler.slice(0, KALEM_SATIR_EN_COK).map((b) => ({ etiket: b.ad, deger: RFQ_BELGE_TURU_ADI[b.tur] ?? b.tur, ton: 'notr' as const })), ...fazlasi(belgeler.length - KALEM_SATIR_EN_COK, 'dosya')],
+  };
+}
+// Engel varsa kötü, risk varsa uyarı, değerlendirme hepsi uygunsa iyi. Karar yoksa "Karar bekliyor"; karar RFQ'nun kendi sekmesinde yazılır.
+export function rfqOnTeknikBlogu(o: RfqOzetGirdisi['onTeknik'], karar: RfqOzetGirdisi['karar']): GirdiBloguVerisi {
+  const kararSatiri = { etiket: 'Go/No-Go', deger: karar === null ? 'Karar bekliyor' : `${ONERI_ADI[karar.karar]} · ${tarihGosterimi(karar.zaman)}`, ton: karar === null ? 'notr' as const : karar.karar === 'go' ? 'iyi' as const : 'kotu' as const };
+  if (o === null) return { kod: 'rfq-on-teknik', durum: 'tamam', ozet: null, ton: 'notr', satirlar: [mesajSatiri('Ön teknik değerlendirme yapılmadı'), kararSatiri] };
+  return {
+    kod: 'rfq-on-teknik', durum: 'tamam', ozet: o.oneri === null ? null : ONERI_ADI[o.oneri],
+    ton: o.engel > 0 ? 'kotu' : o.risk > 0 ? 'uyari' : 'iyi',
+    satirlar: [
+      { etiket: 'Uygun', deger: String(o.uygun), ton: 'notr' },
+      { etiket: 'Riskli', deger: String(o.risk), ton: o.risk > 0 ? 'uyari' : 'notr' },
+      { etiket: 'Engel', deger: String(o.engel), ton: o.engel > 0 ? 'kotu' : 'notr' },
+      { etiket: 'Öneri', deger: o.oneri === null ? null : ONERI_ADI[o.oneri], ton: 'notr' },
+      kararSatiri,
+    ],
+  };
+}

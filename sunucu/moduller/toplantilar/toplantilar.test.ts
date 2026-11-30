@@ -510,6 +510,55 @@ describe('toplantılar (gerçek PostgreSQL)', () => {
     assert.deepEqual([planGoruntu.ozet, planGoruntu.satirlar.length, planGoruntu.satirlar[0]!.etiket.startsWith('ORN Aparat')], ['0/1 tamam', 1, true]);
   });
 
+  test('üretilebilirlik GG (3904-1): RFQ konulu toplantı RFQ özetini okuyana göre okur; kapanışta saklanmaz, kapanmışta canlıdır; RFQ okuyamayan bağlayamaz', async () => {
+    const rfqId = (await ortam!.vt.tx(async (db) => {
+      const firma = (await db.tek<{ id: number }>("INSERT INTO musteri_tedarikci_firma (ad, tur, olusturan_id) VALUES ('ORN Müşteri', 'musteri', $1) RETURNING id", [kisi.yonetici]))!.id;
+      return db.tek<{ id: number }>("INSERT INTO siparisler_rfq (no, firma_id, konu, olusturan_id) VALUES ('ORN-RFQ-1', $1, 'ORN Flanş', $2) RETURNING id", [firma, kisi.yonetici]);
+    }))!.id;
+    const ara = await tamam<{ sonuclar: { id: number; kod: string; ad: string }[] }>(c.yonetici, 'GET', '/toplantilar/konu-ara?tur=rfq&q=ORN-RFQ');
+    assert.deepEqual(ara.sonuclar.map((x) => [x.id, x.kod, x.ad]), [[rfqId, 'ORN-RFQ-1', 'ORN Flanş · ORN Müşteri']]);
+    const t = await tamam<Toplanti>(c.yonetici, 'POST', '/toplantilar', govde({
+      baslik: 'Üretilebilirlik', tur: 'diger', sablon: 'uretilebilirlik-gg', gundem: ['Riskler'], konu: { tur: 'rfq', id: rfqId },
+      baslangic: an(gun(-1), '10:00'), bitis: an(gun(-1), '10:45'), katilimcilar: [{ kisiId: kisi.katilimci, zorunlu: true }],
+    }));
+    assert.deepEqual([t.tur, t.konuTuru, t.konu?.no, t.konu?.durum], ['muhendislik', 'rfq', 'ORN-RFQ-1', 'Taslak']);
+    const yol = `/toplantilar/${String(t.id)}/girdiler`;
+    const bloklar = async (k: string) => (await tamam<GirdilerCevabi>(k, 'GET', yol));
+    const canli = await bloklar(c.yonetici);
+    assert.equal(canli.kaynak, 'canli');
+    const ozet = canli.bloklar.find((x) => x.kod === 'rfq-ozet')!;
+    assert.deepEqual([ozet.durum, ozet.ozet, ozet.satirlar.map((x) => [x.etiket, x.deger])],
+      ['tamam', 'ORN-RFQ-1', [['Konu', 'ORN Flanş'], ['Durum', 'Taslak'], ['Müşteri', 'ORN Müşteri'], ['Müşteri RFQ no', null], ['Kalem yok', null]]]);
+    assert.deepEqual(canli.bloklar.find((x) => x.kod === 'rfq-on-teknik')!.satirlar.map((x) => [x.etiket, x.deger]),
+      [['Ön teknik değerlendirme yapılmadı', null], ['Go/No-Go', 'Karar bekliyor']]);
+    assert.notEqual(canli.bloklar.find((x) => x.kod === 'rfq-dosyalar')!.durum, 'okunamadi');
+
+    // RFQ okuyamayan (siparisler işlemi yok) bağlayamaz, aramada görmez; katıldığı toplantıda konu ve RFQ blokları ona kapalıdır.
+    const yazar = await rolluGiris({ giris: app, vt: ortam!.vt, kisiOlustur: yoneticiOlustur })(['sayfa.toplantilar', 'toplantilar.yaz', 'toplantilar.oku']);
+    assert.deepEqual((await tamam<{ sonuclar: unknown[] }>(yazar, 'GET', '/toplantilar/konu-ara?tur=rfq&q=ORN')).sonuclar, []);
+    const red = await istek(yazar, 'POST', '/toplantilar', govde({ sablon: 'uretilebilirlik-gg', gundem: ['Riskler'], konu: { tur: 'rfq', id: rfqId } }));
+    assert.equal(red.durum, 400);
+    assert.equal((await istek(yazar, 'POST', '/toplantilar', govde({ sablon: 'uretilebilirlik-gg', gundem: ['Riskler'], konu: { tur: 'rfq', id: 999_999 } }))).durum, 400);
+    const gorunen = await tamam<Toplanti>(yazar, 'GET', `/toplantilar/${String(t.id)}`);
+    assert.deepEqual([gorunen.konuTuru, gorunen.konu], ['rfq', null]);
+    assert.deepEqual((await bloklar(yazar)).bloklar.filter((x) => x.kod.startsWith('rfq-')).map((x) => x.durum), ['yetkisiz', 'yetkisiz', 'yetkisiz']);
+
+    // Kapanış görüntüsü RFQ verisini saklamaz; kapanmış toplantıda RFQ blokları okuyan için canlıdır (RFQ'daki değişiklik görünür).
+    await tamam(c.yonetici, 'POST', `/toplantilar/${String(t.id)}/yapildi`, { surum: t.surum });
+    const saklanan = await ortam!.vt.tx((db) => db.tek<{ veri: string }>('SELECT veri::text AS veri FROM toplantilar_girdi_goruntusu WHERE toplanti_id = $1', [t.id]));
+    assert.ok(saklanan !== null && !saklanan.veri.includes('ORN-RFQ-1') && !saklanan.veri.includes('ORN Flanş'), saklanan?.veri);
+    await ortam!.vt.tx((db) => db.sorgu("UPDATE siparisler_rfq SET durum = 'degerlendirmede' WHERE id = $1", [rfqId]));
+    const kapali = await bloklar(c.yonetici);
+    assert.equal(kapali.kaynak, 'goruntu');
+    assert.deepEqual(kapali.bloklar.find((x) => x.kod === 'rfq-ozet')!.satirlar[1], { etiket: 'Durum', deger: 'Değerlendirmede', ton: 'notr' });
+    assert.deepEqual((await bloklar(yazar)).bloklar.filter((x) => x.kod.startsWith('rfq-')).map((x) => x.durum), ['yetkisiz', 'yetkisiz', 'yetkisiz']);
+
+    // Konu RFQ değilse veri uydurulmaz.
+    const serbest = await tamam<Toplanti>(c.yonetici, 'POST', '/toplantilar', govde({ sablon: 'uretilebilirlik-gg', gundem: ['Riskler'] }));
+    const bos = await tamam<GirdilerCevabi>(c.yonetici, 'GET', `/toplantilar/${String(serbest.id)}/girdiler`);
+    assert.deepEqual(bos.bloklar.find((x) => x.kod === 'rfq-ozet')!.satirlar.map((x) => x.etiket), ['Konu RFQ değil; RFQ seçilince dolar']);
+  });
+
   test('önceki aksiyonlar: aynı şablonun önceki toplantısındaki açık aksiyon görünür; okuyanın göremediği toplantınınki gelmez, görüntüde de', async () => {
     const once = await tamam<Toplanti>(c.yonetici, 'POST', '/toplantilar', sablonlu({
       baslangic: an(gun(-3), '08:00'), bitis: an(gun(-3), '08:15'), katilimcilar: [{ kisiId: kisi.yabanci, zorunlu: true }],

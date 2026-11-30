@@ -25,8 +25,9 @@ export function anOlustur(tarih: string, saat: string): string {
 }
 
 // Bağlı kaydın kendi ekranı; görmeye yetkisi olmayan kişiyi o ekran durdurur.
-export function konuYolu(tur: 'proje' | 'uretim-emri' | 'firma', id: number): string {
+export function konuYolu(tur: 'proje' | 'uretim-emri' | 'firma' | 'rfq', id: number): string {
   if (tur === 'proje') return `/projeler/${String(id)}`;
+  if (tur === 'rfq') return `/siparisler/rfq/${String(id)}`;
   if (tur === 'uretim-emri') return `/uretim-emirleri/${String(id)}`;
   return `/musteri-tedarikci?firma=${String(id)}`;
 }

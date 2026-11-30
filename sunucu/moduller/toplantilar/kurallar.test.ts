@@ -4,6 +4,7 @@ import {
   GOREVI_VAR, KAPALI_AKSIYON, baslamisMi, degisiklikOzeti, goreveCevirmeReddi, goruntulerMi, gorevTarihleri, katilimciFarki,
   konuSutunlari, konuTuru, planlandiMi, tekGunMu, zamanAraligi,
   blokGorurMu, devredenVardiya, goruntuyuSuz, isEtiketi, isleriAyir, mesajSatiri, oncekiKaynaklari, oncekiSatirlariniSuz, gundemSirasiGecerliMi, hatirlatmaBasligi, notDegistirirMi, notYazilirMi, oeeTonu, oncekiGun, sureMetni, yuzde, hazirlikGoruntuBlogu, hazirlikKaynaklari, hazirlikSatirlariniSuz, projeHazirlikBlogu, projesizHazirlikBlogu,
+  rfqDosyaBlogu, rfqOnTeknikBlogu, rfqOzetBlogu, rfqsizBlok,
 } from './kurallar.ts';
 import type { GirdiBloguVerisi } from '#paylasilan/sozlesme/toplantilar.ts';
 
@@ -193,4 +194,31 @@ test('TOP-18 (3905 a): kapanış görüntüsü satırları kimlikle saklar; okur
   const cok = hazirlikGoruntuBlogu(Array.from({ length: 14 }, (_, i) => g(i + 1, 'yapilacak', '2026-12-01')), '2026-11-29');
   assert.equal(cok.satirlar.length, 14);
   assert.equal(hazirlikSatirlariniSuz(cok, new Set(Array.from({ length: 13 }, (_, i) => i + 1))).satirlar.at(-1)?.etiket, '+1 görev daha');
+});
+
+test('TOP-19 (3904-1 a): RFQ blokları; özet, dosya ve ön teknik satırları; okuma blokta işlemlerden biriyle; konu RFQ değilse uydurulmaz', () => {
+  const r = {
+    no: 'ORN-RFQ-1', musteriRfqNo: 'ORN-M-7', konu: 'ORN Flanş', durum: 'karar-bekliyor', firmaAd: 'ORN Müşteri',
+    kalemler: Array.from({ length: 14 }, (_, i) => ({ tanim: `ORN Parça ${String(i)}`, miktar: i === 1 ? '12500.500' : '10.000', birim: i === 0 ? null : 'adet' })),
+    belgeler: [{ ad: 'ORN-cizim.pdf', tur: 'cizim' }, { ad: 'ORN-model.stp', tur: 'step' }, { ad: 'ORN-not', tur: 'bilinmeyen' }],
+    onTeknik: { uygun: 5, risk: 2, engel: 0, oneri: 'sartli' as const },
+    karar: { karar: 'go' as const, zaman: '2026-11-28T09:00:00Z' },
+  };
+  const o = rfqOzetBlogu(r);
+  assert.deepEqual([o.ozet, o.satirlar[0], o.satirlar[1], o.satirlar[2]?.deger, o.satirlar[3]?.deger],
+    ['ORN-RFQ-1', { etiket: 'Konu', deger: 'ORN Flanş', ton: 'notr' }, { etiket: 'Durum', deger: 'Karar bekliyor', ton: 'notr' }, 'ORN Müşteri', 'ORN-M-7']);
+  assert.deepEqual([o.satirlar[4]?.deger, o.satirlar[5]?.deger, o.satirlar[6]?.deger, o.satirlar.length, o.satirlar.at(-1)?.etiket], ['10', '12.500,5 adet', '10 adet', 4 + 12 + 1, '+2 kalem daha']);
+  assert.deepEqual(rfqDosyaBlogu(r.belgeler).satirlar.map((x) => x.deger), ['Çizim (PDF)', '3B model (STEP)', 'bilinmeyen']);
+  assert.equal(rfqDosyaBlogu(null).durum, 'yetkisiz');
+  assert.deepEqual(rfqDosyaBlogu([]).satirlar.map((x) => x.etiket), ['Dosya yok']);
+  const t = rfqOnTeknikBlogu(r.onTeknik, r.karar);
+  assert.deepEqual([t.ozet, t.ton, t.satirlar.at(-1)], ['Şartlı', 'uyari', { etiket: 'Go/No-Go', deger: 'Go · 28.11.2026', ton: 'iyi' }]);
+  assert.equal(rfqOnTeknikBlogu({ ...r.onTeknik, engel: 1 }, null).ton, 'kotu');
+  assert.equal(rfqOnTeknikBlogu({ ...r.onTeknik, risk: 0 }, null).ton, 'iyi');
+  assert.deepEqual(rfqOnTeknikBlogu(null, null).satirlar.map((x) => [x.etiket, x.deger]), [['Ön teknik değerlendirme yapılmadı', null], ['Go/No-Go', 'Karar bekliyor']]);
+  assert.equal(rfqOnTeknikBlogu(null, { karar: 'no-go', zaman: '2026-11-28T09:00:00Z' }).satirlar.at(-1)?.ton, 'kotu');
+  assert.deepEqual(rfqsizBlok('rfq-ozet').satirlar.map((x) => x.etiket), ['Konu RFQ değil; RFQ seçilince dolar']);
+  assert.deepEqual([blokGorurMu('rfq-ozet', ['siparisler.oku']), blokGorurMu('rfq-ozet', ['siparisler.rfq-degerlendir']), blokGorurMu('rfq-ozet', ['projeler.oku'])], [true, true, false]);
+  assert.deepEqual(konuSutunlari({ tur: 'rfq', id: 7 }), { projeId: null, uretimEmriId: null, firmaId: null, rfqId: 7 });
+  assert.equal(konuTuru({ projeId: null, uretimEmriId: null, firmaId: null, rfqId: 7 }), 'rfq');
 });
