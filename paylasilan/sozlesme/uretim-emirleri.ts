@@ -1142,10 +1142,12 @@ export type AdimKaynagiGovdesi = z.input<typeof adimKaynagiGovdesi>;
 // Hatalı parça (1033 a, 1034, 1036 a): operatör nedeni ve adedi verir, sonucu seçmez. Parça kola geçer (bölünemeyen emirde emrin kendi
 // adımlarına, 4 a); kolun ilk adımı kalite kararı, ikincisi kalite kararıyla planlamanın dolduracağı rework adımıdır.
 // Neden terminalin bildiği hurda nedeni kodudur; iş emri verilmezse emrin terminaldeki çalışan adımıdır.
+// 4019: payNo bölünmüş adımda operatörün payıdır; kayıt payın makinesini taşır. Verilmezse adımın saha makinesi yazılır.
 // 1211: kabul ve şartlı kabulde parça olduğu gibi ana partiye katılır; şartlı kabulde stok şartlı olur, not (şart) zorunludur.
 export const HATALI_KARARLARI = ['rework', 'hurda', 'red', 'kabul', 'sartli_kabul'] as const;
 export const hataliGovdesi = z.object({
   isEmriId: KIMLIK.optional(),
+  payNo: KIMLIK.optional(),
   hurdaNedeniKodu: z.string().regex(NEDEN_KODU, 'Hatalı nedeni seçin.'),
   adet: z.number().int('Adet tam sayı olmalı.').min(1, 'Adet sıfırdan büyük olmalı.').max(AZAMI_SAYIM, `Tek seferde en çok ${AZAMI_SAYIM} adet girilir.`),
   aciklama: z.string().trim().max(300, 'Not en çok 300 karakter olur.').nullish().transform((d) => (d ? d : null)),
@@ -1165,6 +1167,8 @@ export const hataliKaydiSemasi = z.object({
   adet: z.number().int().positive(),
   aciklama: z.string().nullable(),
   kisi: z.object({ id: KIMLIK, ad: z.string().nullable() }),
+  // 4019: parçanın çıktığı makine; 4019 öncesi kayıtta ve makinesi bilinmeyen adımda null.
+  makine: z.object({ id: KIMLIK, kod: z.string(), ad: z.string() }).nullable(),
   zaman,
   karar: z.enum(HATALI_KARARLARI).nullable(),
   kararKisi: z.object({ id: KIMLIK, ad: z.string().nullable() }).nullable(),

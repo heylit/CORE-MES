@@ -4,7 +4,7 @@ import { islemVarMi } from '#cekirdek/yetki.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
 import type { HataliCevabi, HataliKaydi, HataliKaydiOzeti, HataliKarari } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { SABIT_HURDA_KODLARI, hurdaNedenleriniListele } from '../durus-nedenleri/disari.ts';
-import { aktifIstasyonlar, isMerkeziIzinliMi, istasyonGetir, kisininIzinliIsMerkezleri, operasyonTipleri } from '../istasyonlar/disari.ts';
+import { aktifIstasyonlar, makineler, operasyonTipleri } from '../istasyonlar/disari.ts';
 import { kisiAdlari } from '../kisiler/disari.ts';
 import { baslatmaDenetle } from './baslatma-denetimi.ts';
 import { emirBittiBildir } from './emir-olaylari.ts';
@@ -14,11 +14,11 @@ import {
 import type { EklenenAdim } from './is-emri-servis.ts';
 import {
   ADIM_ACIK_DEGIL, ADIM_SECILMELI, EMIR_YOK, FIRMA_HATALISI_GKK_DISI, firmaHatalisiIhlali, HATALI_ADET, HATALI_ADIMSIZ, HATALI_EMIR_DURDU, HATALI_KALITE_ADIMI, HATALI_KALITE_TIPI_YOK, HATALI_KAYIT_YOK,
-  HATALI_NEDEN_YOK, HATALI_OP_YERI, IS_EMRI_YOK, ISTASYONSUZ_ADIM, KAPSAM_DISI, TERMINAL_FASON, adetOnculleri, fasonMu, araOpNolari, calismaDurumu, hataliDurduMu, hataliIhlali,
+  HATALI_NEDEN_YOK, HATALI_OP_YERI, IS_EMRI_YOK, ISTASYONSUZ_ADIM, TERMINAL_FASON, adetOnculleri, fasonMu, araOpNolari, calismaDurumu, hataliDurduMu, hataliIhlali,
   hataliArsivdeMi, hataliKarariIhlali, hataliKararNotuIhlali, hataliYolu, kabulKarariMi, kaliteIstasyonuSec, kaliteTipiSec, sayimIhlali, siradakiIsEmri,
 } from './kurallar.ts';
 import { hurdaSayimiBildir, saglamSayimiBildir } from './sayim-olayi.ts';
-import { emirBitir, smartesDenetimsiz } from './servis.ts';
+import { emirBitir, hataliYeri, smartesDenetimsiz } from './servis.ts';
 import * as s from './sorgular.ts';
 import { HATALI_LISTE_SINIRI, hataliAdimAdetleri, hataliKayitSayilari } from './sorgular/kapanis/sorgular.ts';
 import type { HataliKaydiSatiri, IsEmriSatiri } from './sorgular.ts';
@@ -51,11 +51,6 @@ function hataliAdim(hepsi: readonly IsEmriSatiri[], isEmriId: number | undefined
   return calisan[0];
 }
 
-async function kapsamDenetle(db: Db, kisiId: number, istasyonId: number): Promise<void> {
-  const istasyon = await istasyonGetir(db, istasyonId);
-  if (istasyon !== null && !isMerkeziIzinliMi(await kisininIzinliIsMerkezleri(db, kisiId), istasyon.isMerkeziId)) throw yetkiYok(KAPSAM_DISI);
-}
-
 // 1034, 1036 a, 4 a: operatör hatalı nedeni ve adedi verir. Adet çalışan adımdan kola ayrılır (kalite kararı, rework, adımın tekrarı;
 // kol sonraki adımda ana partiye katılır). Adımdaki bütün parça hatalıysa emir bölünemez: aynı adımlar ve tekrar hatalı adımın arkasına
 // girer, hatalı adım sağlamsız biter. 1188: hatalı giriş adımda üretimdir ve adımın girdisini tüketir (adimTuketimi); sağlam sayılmaz,
@@ -69,7 +64,7 @@ export async function hataliKaydet(db: Db, kisiId: number, emirId: number, g: Ha
   const adim = hataliAdim(hepsi, g.isEmriId);
   if (fasonMu(adim)) throw cakisma(TERMINAL_FASON);
   if (adim.istasyonId === null) throw cakisma(ISTASYONSUZ_ADIM);
-  await kapsamDenetle(db, kisiId, adim.istasyonId);
+  const { makineId } = await hataliYeri(db, kisiId, adim, g.payNo ?? null);
   const calisma = adim.durum === 'calisiyor' ? sayimIhlali(e.durum, calismaDurumu((await s.adimSonOlayi(db, emirId, adim.id))?.olay ?? null)) : null;
   if (calisma !== null) throw cakisma(calisma);
   const neden = (await hurdaNedenleriniListele(db, { yalnizAktif: true })).find((n) => n.kod === g.hurdaNedeniKodu) ?? null;
@@ -122,7 +117,7 @@ export async function hataliKaydet(db: Db, kisiId: number, emirId: number, g: Ha
   if (kaliteId === undefined || reworkId === undefined) throw new Error('Hatalı parça adımları eklenemedi.');
   const kayitId = await s.hataliKaydiEkle(db, {
     uretimEmriId: emirId, isEmriId: adim.id, hedefEmirId, kaliteIsEmriId: kaliteId, reworkIsEmriId: reworkId, tekrarIsEmriId: tekrarId ?? null,
-    hurdaNedeniId: neden.id, adet: g.adet, aciklama: g.aciklama, kisiId, an: await s.anAl(db),
+    hurdaNedeniId: neden.id, adet: g.adet, aciklama: g.aciklama, kisiId, makineId, an: await s.anAl(db),
   });
   const hedef = await s.ustEmirBul(db, hedefEmirId);
   return { kayitId, hedefEmir: { id: hedefEmirId, emirNo: hedef?.emirNo ?? e.emirNo }, kolAcildi: yol === 'kol', uyari };
@@ -205,9 +200,18 @@ async function ayrilaniKapat(db: Db, kayit: HataliKaydiSatiri, hedefId: number, 
   return kolda || !durur ? null : HATALI_EMIR_DURDU;
 }
 
+// Silinmiş ya da okunamayan makinede kimlik kalır; kayıt makinesizmiş gibi görünmez.
+const makineOzeti = (id: number | null, makine: ReadonlyMap<number, { kod: string; ad: string }>): HataliKaydiOzeti['makine'] => {
+  if (id === null) return null;
+  const m = makine.get(id);
+  return { id, kod: m?.kod ?? `#${id}`, ad: m?.ad ?? `#${id}` };
+};
+
 async function ozetle(db: Db, satirlar: readonly HataliKaydiSatiri[]): Promise<HataliKaydiOzeti[]> {
   const nedenler = new Map((await hurdaNedenleriniListele(db, { yalnizAktif: false })).map((n) => [n.id, n]));
   const kisiler = await kisiAdlari(db, [...new Set(satirlar.flatMap((r) => (r.kararKisiId === null ? [r.kisiId] : [r.kisiId, r.kararKisiId])))]);
+  const makineIdleri = new Set(satirlar.flatMap((r) => (r.makineId === null ? [] : [r.makineId])));
+  const makine = new Map(makineIdleri.size === 0 ? [] : (await makineler(db, { pasiflerDahil: true })).filter((m) => makineIdleri.has(m.id)).map((m) => [m.id, m]));
   return satirlar.map((r) => {
     const neden = nedenler.get(r.hurdaNedeniId);
     return {
@@ -215,7 +219,7 @@ async function ozetle(db: Db, satirlar: readonly HataliKaydiSatiri[]): Promise<H
       isEmri: { id: r.isEmriId, opNo: r.opNo, ad: r.isEmriAd }, hedefEmir: { id: r.hedefEmirId, emirNo: r.hedefEmirNo },
       kaliteIsEmriId: r.kaliteIsEmriId, reworkIsEmriId: r.reworkIsEmriId,
       hurdaNedeni: { id: r.hurdaNedeniId, kod: neden?.kod ?? `#${r.hurdaNedeniId}`, ad: neden?.ad ?? `#${r.hurdaNedeniId}` },
-      adet: r.adet, aciklama: r.aciklama, kisi: { id: r.kisiId, ad: kisiler.get(r.kisiId) ?? null }, zaman: r.zaman, karar: r.karar,
+      adet: r.adet, aciklama: r.aciklama, kisi: { id: r.kisiId, ad: kisiler.get(r.kisiId) ?? null }, makine: makineOzeti(r.makineId, makine), zaman: r.zaman, karar: r.karar,
       kararKisi: r.kararKisiId === null ? null : { id: r.kararKisiId, ad: kisiler.get(r.kararKisiId) ?? null },
       kararZamani: r.kararZamani, kararNotu: r.kararNotu, ncrKimlik: r.ncrKimlik,
       arsivde: hataliArsivdeMi({ durum: r.hedefDurum, arsiv: r.hedefArsiv }, { durum: r.kokDurum, arsiv: r.kokArsiv }, r.kokKapanisVar),

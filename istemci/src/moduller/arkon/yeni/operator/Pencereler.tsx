@@ -52,14 +52,23 @@ const paketAdimi = (pkg: TmiPaketi | null | undefined): number | null => {
   const m = typeof pkg?.id === 'string' ? /^tmi-ie-([1-9]\d*)$/.exec(pkg.id) : null;
   return m ? Number(m[1]) : null;
 };
+// 4019: bölünmüş adımın payında payın numarası (`tmi.parca.no`); sunucu kaydı payın makinesine yazar. Bölünmemiş pakette yoktur.
+const paketPayi = (pkg: TmiPaketi | null | undefined): number | null => {
+  const parca: unknown = pkg?.tmi && typeof pkg.tmi === 'object' ? (pkg.tmi as { parca?: unknown }).parca : undefined;
+  const no: unknown = parca && typeof parca === 'object' ? (parca as { no?: unknown }).no : undefined;
+  return typeof no === 'number' && Number.isSafeInteger(no) && no > 0 ? no : null;
+};
 export function hataliIstegi(pkg: TmiPaketi | null | undefined, g: HataliGirdisi): { emirId: number; govde: HataliGovdesi } | null {
   const emirId = tmiEmirId(pkg);
   if (emirId === null || !Number.isSafeInteger(g.adet) || g.adet < 1) return null;
   const isEmriId = paketAdimi(pkg);
+  const payNo = isEmriId === null ? null : paketPayi(pkg);
   const aciklama = g.aciklama?.trim() || null;
   return {
     emirId,
-    govde: { ...(isEmriId !== null && Number.isSafeInteger(isEmriId) ? { isEmriId } : {}), hurdaNedeniKodu: g.kod, adet: g.adet, aciklama },
+    govde: {
+      ...(isEmriId !== null && Number.isSafeInteger(isEmriId) ? { isEmriId } : {}), ...(payNo === null ? {} : { payNo }), hurdaNedeniKodu: g.kod, adet: g.adet, aciklama,
+    },
   };
 }
 
