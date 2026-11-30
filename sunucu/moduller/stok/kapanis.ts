@@ -2,7 +2,7 @@ import type { Db } from '#cekirdek/db.ts';
 import type { KapanisMaddeBilgisi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { malzemeOzetleri } from '../malzemeler/disari.ts';
 import { emirlerinMalzemeIhtiyaci, uretimEmriOzeti } from '../uretim-emirleri/disari.ts';
-import { binde, ihtiyacToplami, kapanisIzlenebilirligi, kapanisStoguIslendi, stoklanirMi } from './kurallar.ts';
+import { binde, ihtiyacToplami, kapanisFasonu, kapanisIzlenebilirligi, kapanisStoguIslendi, stoklanirMi } from './kurallar.ts';
 import * as sorgular from './sorgular.ts';
 
 // Onaylı kapanışın stok maddeleri (1074 a): Üretim Emirleri bu çözücüleri madde başına kaydeder (bağı kablolama kurar; stok onu
@@ -44,4 +44,15 @@ export async function stokDurumu(db: Db, uretimEmriId: number): Promise<KapanisM
   }));
   const istasyonArtilari = artilar.map((x) => ({ malzeme: kod(x.malzemeId), konum: x.konumKod, miktar: binde(x.miktar), statulu: x.statuId !== null }));
   return kapanisStoguIslendi({ adet: emir.adet, saglamAdet: emir.saglamAdet, girilen, istasyonEksileri, istasyonArtilari });
+}
+
+// Fason (3982): emrin firmada kalan ve karantinada GKK kararı bekleyen parçası (yarı parça dahil). Tanınmayan emirde null.
+export async function fasonDurumu(db: Db, uretimEmriId: number): Promise<KapanisMaddeBilgisi | null> {
+  if ((await uretimEmriOzeti(db, uretimEmriId)) === null) return null;
+  const satirlar = await sorgular.emrinFasonParcalari(db, uretimEmriId);
+  const kartlar = await malzemeOzetleri(db, satirlar.map((x) => x.malzemeId));
+  return kapanisFasonu(satirlar.map((x) => ({
+    malzeme: kartlar.get(x.malzemeId)?.kod ?? `#${String(x.malzemeId)}`, birim: kartlar.get(x.malzemeId)?.birim ?? null,
+    firmada: binde(x.firmada), kararBekliyor: binde(x.kararBekliyor),
+  })));
 }

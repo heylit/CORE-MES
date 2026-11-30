@@ -33,6 +33,30 @@ export const emrinKararBekleyeni = async (db: Db, malzemeId: number, uretimEmriI
   (await db.tek<{ m: string }>(
     `SELECT COALESCE(sum(b.miktar), 0)::text AS m FROM stok_bakiye b JOIN stok_parti p ON p.id = b.parti_id JOIN stok_konum k ON k.id = b.konum_id
       WHERE k.tur = 'karantina' AND b.malzeme_id = $1 AND p.uretim_emri_id = $2 AND b.miktar > 0 AND b.kalite_durumu = 'karar_bekliyor'`, [malzemeId, uretimEmriId]))?.m ?? '0';
+// 3982: emrin firma konumlarında (yolda, fason) duran ve karantinada GKK kararı bekleyen parçası, malzeme başına (binde metin). Emrin
+// partisindeki parça bakiyeden okunur; girdili emirde fasona giden yarı parça tedarikçi partisindedir (partide emir yok), o kısım emre
+// yazılmış hareketlerin net toplamıdır (giren eksi çıkan, eksi sıfıra kırpılır). İkisi ayrık: hareket tarafı emir partisini saymaz.
+export const emrinFasonParcalari = (db: Db, uretimEmriId: number): Promise<{ malzemeId: number; firmada: string; kararBekliyor: string }[]> =>
+  db.sorgu(
+    `WITH partili AS (
+       SELECT b.malzeme_id AS m,
+              COALESCE(sum(b.miktar) FILTER (WHERE k.firma_id IS NOT NULL), 0) AS firmada,
+              COALESCE(sum(b.miktar) FILTER (WHERE k.tur = 'karantina' AND b.kalite_durumu = 'karar_bekliyor'), 0) AS bekleyen
+         FROM stok_bakiye b JOIN stok_parti p ON p.id = b.parti_id JOIN stok_konum k ON k.id = b.konum_id
+        WHERE p.uretim_emri_id = $1 AND b.miktar > 0
+        GROUP BY b.malzeme_id),
+     yari AS (
+       SELECT h.malzeme_id AS m,
+              GREATEST(COALESCE(sum(h.miktar) FILTER (WHERE hk.firma_id IS NOT NULL), 0) - COALESCE(sum(h.miktar) FILTER (WHERE kk.firma_id IS NOT NULL), 0), 0) AS firmada,
+              GREATEST(COALESCE(sum(h.miktar) FILTER (WHERE hk.tur = 'karantina' AND h.hedef_kalite_durumu = 'karar_bekliyor'), 0)
+                     - COALESCE(sum(h.miktar) FILTER (WHERE kk.tur = 'karantina' AND h.kaynak_kalite_durumu = 'karar_bekliyor'), 0), 0) AS bekleyen
+         FROM stok_hareketi h LEFT JOIN stok_parti p ON p.id = h.parti_id
+              LEFT JOIN stok_konum hk ON hk.id = h.hedef_konum_id LEFT JOIN stok_konum kk ON kk.id = h.kaynak_konum_id
+        WHERE h.uretim_emri_id = $1 AND p.uretim_emri_id IS DISTINCT FROM $1
+        GROUP BY h.malzeme_id),
+     hepsi AS (SELECT * FROM partili UNION ALL SELECT * FROM yari)
+     SELECT m AS "malzemeId", sum(firmada)::text AS firmada, sum(bekleyen)::text AS "kararBekliyor"
+       FROM hepsi GROUP BY m HAVING sum(firmada) > 0 OR sum(bekleyen) > 0 ORDER BY m`, [uretimEmriId]);
 // 3888 a: son adımın kabulden aldığı ve geri taşıdığı fason dönüşü hareketlerinin açıklama ekleri (sayım açıklamasının sonunda).
 export const DONEN_ALINDI = ' · fason dönüşü alındı';
 export const DONEN_GERI = ' · fason dönüşü geri';

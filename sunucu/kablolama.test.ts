@@ -64,7 +64,7 @@ test('kablola: müşteri-tedarikçinin Logo cari araması logo modülüne ulaş�
 });
 
 // Çözücüsü henüz yazılmamış maddeler (1214 G1 d). Çözücü gelince bağı eklenir ve buradan çıkar; çıkmazsa test kırılır.
-const KAPANIS_BEKLEYEN = ['fason'];
+const KAPANIS_BEKLEYEN: readonly string[] = [];
 
 test('kablola: çözücüsü olan her dış kapanış maddesi kayıtlı, bekleyenler kayıtsız (1214 Y-1)', () => {
   kablola();

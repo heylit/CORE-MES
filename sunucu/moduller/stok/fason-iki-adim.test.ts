@@ -11,7 +11,7 @@ import { ISTEK_KIMLIGI_BASLIGI } from '#paylasilan/istek-kimligi.ts';
 import type { KmGirisBekleyenCevabi, KmGirisKayitlariCevabi } from '#paylasilan/sozlesme/kalite-merkezi.ts';
 import type { OnTalepleriCevabi } from '#paylasilan/sozlesme/satin-alma.ts';
 import type { AcikSiparisSatirlariCevabi, FasonIsleriCevabi, IsMalzemeleriCevabi } from '#paylasilan/sozlesme/stok.ts';
-import { sayimGovdesi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
+import { sayimGovdesi, type KapanisCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { denetimYaz } from '../denetim/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { kullaniciYukle, rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
@@ -378,6 +378,14 @@ describe('stok fason iki adım (gerçek PostgreSQL)', () => {
         projeId: denemeProjeId, malzemeNo: urunNo, adet: 10, teslim: null, kaynakRotaRevizyonId: await revizyon(urunNo),
         isEmirleri: [adim(1, { tur: 'makine', id: m1 }, [{ malzemeNo: hm, miktar: '2.5' }]), adim(2, { tur: 'fason', id: f.firmaId }), adim(3, { tur: 'makine', id: m3 })],
       }));
+      // 3982: kapanışın fason maddesi tedarikçi partisindeki yarı parçayı da görür (partide emir yok); kayıt elle açılır (stok.test.ts kalıbı).
+      await o().sahip.sorgu('INSERT INTO uretim_emirleri_kapanis (uretim_emri_id) VALUES ($1)', [id]);
+      const fasonMaddesi = async () => {
+        const c = await istek<KapanisCevabi>('kalite', 'GET', `/adimli-emirler/${String(id)}/kapanis`);
+        assert.equal(c.durum, 200, JSON.stringify(c.govde));
+        const m = c.govde.maddeler.find((x) => x.madde === 'fason');
+        return `${m?.durum ?? '-'} | ${m?.ayrinti ?? '-'}`;
+      };
       const konum = async (m: number) => (await o().sahip.tek<{ id: number }>('SELECT k.id FROM stok_konum k JOIN makine m ON m.istasyon_id = k.istasyon_id WHERE m.id = $1', [m]))?.id;
       const yer = async (kod: string) => (await o().sahip.tek<{ id: number }>('SELECT id FROM stok_konum WHERE kod = $1', [kod]))?.id ?? 0;
       const hmBakiye = async (konumId: number | undefined, st: number | null) => Number((await o().sahip.tek<{ m: string }>(
@@ -398,6 +406,7 @@ describe('stok fason iki adım (gerçek PostgreSQL)', () => {
       assert.equal((await fason(id, isEmriIdleri[1]!, 'fason-gidis', { adet: 4 })).durum, 200);
       const yolda = await yer(`YLD-${String(f.firmaId)}`);
       assert.deepEqual([await hmBakiye(k1, s10), await hmBakiye(yolda, s10)], [0, 10], 'yarı parça statüsüyle Yolda');
+      assert.match(await fasonMaddesi(), /^eksik \| firmada: SF-DNM-\d+ 10$/, '3982: tedarikçi partisindeki yarı parça firmada');
 
       const krn = await karantina();
       const sip = await hizmetSiparisi(f.firmaId);
@@ -410,6 +419,7 @@ describe('stok fason iki adım (gerçek PostgreSQL)', () => {
         'firmada 4 adet: 5 yazılsa da 4 adet karantinaya gelir ve OP 20 (fason) statüsüne çevrilir');
       const krnKalite = await o().sahip.tek<{ k: string }>('SELECT string_agg(DISTINCT kalite_durumu, \',\') AS k FROM stok_bakiye WHERE malzeme_id = $1 AND konum_id = $2 AND miktar <> 0', [hm, krn]);
       assert.equal(krnKalite?.k, 'karar_bekliyor', 'çevrilen parça karar bekliyor');
+      assert.match(await fasonMaddesi(), /^eksik \| karantinada GKK kararı bekleyen: SF-DNM-\d+ 10$/, '3982: dönen yarı parça karar bekliyor');
       const kayit = (await istek<FasonIsleriCevabi>('depo', 'GET', `/stok/fason-isleri?konumId=${String(sip.kutu)}`)).govde.isler[0];
       assert.deepEqual([kayit?.donen, kayit?.hurda], [4, 0], 'dönüş kaydı emre mal kabulden yazılır');
       const duzelt = await istek<{ mesaj?: string }>('depo', 'POST', `/stok/mal-kabuller/${String((fazla.govde as { belge?: { id: number } }).belge?.id)}/duzelt`, { satirlar: [] });
@@ -427,9 +437,11 @@ describe('stok fason iki adım (gerçek PostgreSQL)', () => {
       const ilk = await karar(3, 'serbest');
       assert.equal(ilk.durum, 200, JSON.stringify(ilk.govde));
       assert.deepEqual(ilk.govde, { bekleyenAdet: 1, adimKapandi: false });
+      assert.match(await fasonMaddesi(), /^eksik \| karantinada GKK kararı bekleyen: SF-DNM-\d+ 2\.5$/);
       assert.equal((await karar(2, 'red')).durum, 400, 'bekleyeni aşan karar verilmez');
       const son = await karar(1, 'red');
       assert.deepEqual(son.govde, { bekleyenAdet: 0, adimKapandi: true });
+      assert.equal(await fasonMaddesi(), 'tamam | Firmada ve karar bekleyen parça yok', '3982: karar verilince madde kapanır');
       assert.deepEqual([await hmBakiye(krn, s20), await hmBakiye(await yer('KABUL'), s20)], [2.5, 7.5], 'serbest mal kabul alanına, red karantinada');
       const gkkAdimi = await o().sahip.tek<{ durum: string; s: number }>(
         "SELECT durum, saglam_adet AS s FROM uretim_emirleri_is_emri WHERE uretim_emri_id = $1 AND ek_aciklama = 'Otomatik GKK'", [id]);
@@ -760,6 +772,33 @@ describe('stok fason iki adım (gerçek PostgreSQL)', () => {
     assert.equal(yapilan.durum, 200, JSON.stringify(yapilan.govde));
     assert.deepEqual(yapilan.govde.fason.filter((x) => x.uretimEmriId === e.id).map((x) => [x.opNo, x.sonuc, x.miktar]).sort(),
       [[20, 'red', '2.000'], [20, 'serbest', '3.000'], [20, 'serbest', '4.000']]);
+  });
+
+  test('3982: kapanışın fason maddesi firmadaki ve GKK kararı bekleyen parçada eksik, karar verilince tamam', async () => {
+    const f = await fasonFirmaKur(true);
+    const e = await fasonluEmir(f.firmaId);
+    // Kapanış kaydı emir bitince açılır; açık emrin madde hesabı aynıdır, kayıt burada elle açılır (stok.test.ts kalıbı).
+    await o().sahip.sorgu('INSERT INTO uretim_emirleri_kapanis (uretim_emri_id) VALUES ($1)', [e.id]);
+    const madde = async () => {
+      const c = await istek<KapanisCevabi>('kalite', 'GET', `/adimli-emirler/${String(e.id)}/kapanis`);
+      assert.equal(c.durum, 200, JSON.stringify(c.govde));
+      const m = c.govde.maddeler.find((x) => x.madde === 'fason');
+      return [m?.durum, m?.ayrinti];
+    };
+    assert.deepEqual(await madde(), ['tamam', 'Firmada ve karar bekleyen parça yok'], 'gönderilmemiş emirde firmada parça yok');
+    assert.equal((await fason(e.id, e.fasonIsEmriId, 'fason-gidis', { adet: 9 })).durum, 200);
+    assert.deepEqual(await madde(), ['eksik', 'firmada: SF-DNM-00001 9'], 'Yolda konumu da firmanındır');
+    const sip = await hizmetSiparisi(f.firmaId);
+    await karantina();
+    const kabul = await fasonKabulu(sip.siparisSatirId, urunNo, 6, e.fasonIsEmriId);
+    assert.equal(kabul.durum, 200, JSON.stringify(kabul.govde));
+    assert.deepEqual(await madde(), ['eksik', 'firmada: SF-DNM-00001 3; karantinada GKK kararı bekleyen: SF-DNM-00001 6']);
+    assert.equal((await fasonKabulu(sip.siparisSatirId, urunNo, 3, e.fasonIsEmriId)).durum, 200);
+    const karar = (adet: number, sonuc: string) => istek('kalite', 'POST', `/kalite-merkezi/giris/fason/${String(e.fasonIsEmriId)}/karar`, { [sonuc]: adet });
+    assert.equal((await karar(8, 'serbest')).durum, 200);
+    assert.deepEqual(await madde(), ['eksik', 'karantinada GKK kararı bekleyen: SF-DNM-00001 1']);
+    assert.equal((await karar(1, 'red')).durum, 200);
+    assert.deepEqual(await madde(), ['tamam', 'Firmada ve karar bekleyen parça yok'], 'kararlı red karantinada kalır ama karar beklemez');
   });
 
   test('3809 ters sıra: kalite bütün dönüşe önce karar verir, sonra "Fasonu tamamla" GKK adımını kapatır ve emir sonraki adıma geçer', async () => {
