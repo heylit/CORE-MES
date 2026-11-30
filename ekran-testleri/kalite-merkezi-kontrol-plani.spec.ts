@@ -109,6 +109,9 @@ test.describe('yönetici', () => {
     expect(kesik, 'proses alanları kesilmez').toBe(0);
     const genislik = async (etiket: string) => (await satir.getByLabel(etiket).boundingBox())?.width ?? 0;
     expect(await genislik('PFMEA zinciri'), 'zincir seçimi tam satır').toBeGreaterThan((await genislik('Numune')) * 1.5);
+    if (bilgi.project.name !== 'g360') {
+      expect(await genislik('Spesifikasyon'), 'spesifikasyon numunenin iki katı').toBeGreaterThan((await genislik('Numune')) * 1.6);
+    }
     expect((await tasmaOlc(page)).belge, 'yatay taşma (proses düzenleme)').toBeLessThanOrEqual(0);
     await page.screenshot({ path: bilgi.outputPath('kontrol-plani-proses-duzenle.png'), fullPage: true });
     await p.getByRole('button', { name: 'Vazgeç' }).click();
