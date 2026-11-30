@@ -181,6 +181,25 @@ describe('2634: önizlemenin ara hâl kartı stok sayımıyla aynı (gerçek Pos
     ], { 10: hm1, 15: hm1, 20: hm2, 30: urun });
   });
 
+  test('3919: emre eklenen adım (fason, GKK) rotada yoktur; parça önceki rota adımının statüsünde kalır, ham malzemeye dönmez', async () => {
+    const [urun, hm] = [await kart('mamul'), await yeniKart('hammadde')];
+    const rota = [{ op: 10, girdi: hm }, { op: 20 }] as const;
+    const rev = await kur(urun, rota, kartlarOf(rota));
+    const em = await emirAc(urun, rev, [{ op: 10, girdi: hm }, { op: 15 }, { op: 18 }, { op: 20 }]);
+    const op10 = await stoktakiKart(em, urun, 10, hm);
+    assert.ok(op10.statu !== null, 'OP 10 statülü');
+    for (const op of [15, 18]) {
+      assert.equal(await o().vt.tx((db) => adimStatusu(db, { malzemeNo: urun, opNo: op, uretimEmriId: em.e })), op10.statu, `OP ${String(op)}: önceki rota adımının statüsü`);
+    }
+    assert.equal(await o().vt.tx((db) => adimStatusu(db, { malzemeNo: urun, opNo: 15 })), null, 'emirsiz okumada rotada olmayan adım statüsüzdür');
+    await o().vt.tx((db) => uretimSayimiYansitUyarili(db, { uretimEmriId: em.e, isEmriId: em.ie.get(15)!, istasyonId: em.istasyon, kisiId: operatorId, fark: '1' }));
+    const bakiye = (statu: number | null) => o().vt.tek<{ m: string }>(
+      'SELECT coalesce(sum(miktar), 0)::text AS m FROM stok_bakiye WHERE malzeme_id = $1 AND statu_id IS NOT DISTINCT FROM $2::int', [hm, statu]).then((r) => Number(r!.m));
+    assert.deepEqual([await bakiye(op10.statu), await bakiye(null)], [1, 0], 'OP 15 sayımı parçayı ham görünüme çevirmez');
+    await o().vt.tx((db) => uretimSayimiYansitUyarili(db, { uretimEmriId: em.e, isEmriId: em.ie.get(20)!, istasyonId: em.istasyon, kisiId: operatorId, fark: '1' }));
+    assert.deepEqual([await bakiye(op10.statu), await bakiye(null)], [0, 0], 'son adım önceki adımın parçasını tüketir');
+  });
+
   test('revizyondan sonra açık kalan emir: stok emrin eski revizyonuyla sayar, önizleme yeniyi gösterir; ayrışma beklenir (Mimar T2)', async () => {
     const [urun, hm1, hm2] = [await kart('mamul'), await yeniKart('hammadde'), await yeniKart('hammadde')];
     const eski = [{ op: 10, girdi: hm1 }, { op: 20 }] as const;

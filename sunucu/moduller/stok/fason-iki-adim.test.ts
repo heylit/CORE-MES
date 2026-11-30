@@ -429,6 +429,77 @@ describe('stok fason iki adım (gerçek PostgreSQL)', () => {
     }
   });
 
+  test('3919: emre eklenen fason adımı statü açmaz; parça önceki adımın statüsüyle döner, ham görünmez; sonraki adım önceki adımın parçasını ister', async () => {
+    const f = await fasonFirmaKur(false);
+    const hm = (await o().sahip.tek<{ no: number }>(
+      `INSERT INTO malzeme_katalog_karti (kimlik, tur, onek, sira_no, onay_durumu, kayit, acan_kisi_id, guncelleyen_kisi_id)
+       VALUES ('sf-ekf-hm', 'hammadde', 'SF-DNM-', 91, 'aktif', $1, $2, $2) RETURNING no`,
+      [JSON.stringify({ id: 'sf-ekf-hm', com: { ad: 'Deneme çubuk' } }), yoneticiId]))!.no;
+    const statu = async (op: number) => (await o().sahip.tek<{ id: number }>(
+      "INSERT INTO recete_rota_statu (malzeme_no, ad, kaynak_adim, renk, tur) VALUES ('SF-HM', $1, $2, '#2F6FDE', 'HM') RETURNING id", [`OP ${op}`, `sf-ekf-${op}`]))!.id;
+    const s10 = await statu(10);
+    // Reçete ve Rota çözücüsü (3919): rotada olmayan adım (emre eklenen fason ve otomatik GKK) önceki rota adımının statüsünü verir.
+    adimStatusuCozucusuKaydet(async (_db, g) => (g.malzemeNo !== urunNo ? null : g.opNo < 30 ? s10 : null));
+    adimCiktisiCozucusuKaydet(async () => null);
+    try {
+      const [m1, m3] = [await makineKur(), await makineKur()];
+      const { uretimEmriId: id, isEmriIdleri } = await o().vt.tx(async (db) => uretimEmriAc(db, kullanici('planlama_proje'), {
+        projeId: denemeProjeId, malzemeNo: urunNo, adet: 10, teslim: null, kaynakRotaRevizyonId: await revizyon(urunNo),
+        isEmirleri: [adim(1, { tur: 'makine', id: m1 }, [{ malzemeNo: hm, miktar: '2.5' }]), adim(2, { tur: 'fason', id: f.firmaId }), adim(3, { tur: 'makine', id: m3 })],
+      }));
+      const konum = async (m: number) => (await o().sahip.tek<{ id: number }>('SELECT k.id FROM stok_konum k JOIN makine m ON m.istasyon_id = k.istasyon_id WHERE m.id = $1', [m]))?.id;
+      const yer = async (kod: string) => (await o().sahip.tek<{ id: number }>('SELECT id FROM stok_konum WHERE kod = $1', [kod]))?.id ?? 0;
+      const hmBakiye = async (konumId: number | undefined, st: number | null) => Number((await o().sahip.tek<{ m: string }>(
+        'SELECT COALESCE(sum(miktar), 0)::text AS m FROM stok_bakiye WHERE malzeme_id = $1 AND konum_id = $2 AND statu_id IS NOT DISTINCT FROM $3', [hm, konumId ?? 0, st]))!.m);
+      // HM istasyona doğrudan kabul edilir (hazırlık akışı teslim testlerinde).
+      await o().sahip.sorgu(`INSERT INTO stok_konum (depo_id, kod, tur, istasyon_id)
+        SELECT d.id, 'IST-' || m.istasyon_id, 'istasyon', m.istasyon_id FROM stok_depo d, makine m WHERE d.kod = 'ANA' AND m.id = $1`, [m1]);
+      const k1 = await konum(m1);
+      const kabul = await istek('depo', 'POST', '/stok/mal-kabul', { tur: 'diger', satirlar: [{ malzemeId: hm, miktar: '30', konumId: k1 }] });
+      assert.equal(kabul.durum, 200, JSON.stringify(kabul.govde));
+      const b1 = await terminal(id, 'baslat');
+      assert.equal(b1.durum, 200, JSON.stringify(b1.govde));
+      assert.equal((await terminal(id, 'sayim', { tur: 'saglam', adet: 4 })).durum, 200);
+      await ilkParcaOnay(id);
+      assert.equal((await terminal(id, 'bitir', {})).durum, 200);
+      assert.equal(await hmBakiye(k1, s10), 10, '4 adet x 2,5: OP 10 statüsü');
+
+      assert.equal((await fason(id, isEmriIdleri[1]!, 'fason-gidis', { adet: 4 })).durum, 200);
+      const yolda = await yer(`YLD-${String(f.firmaId)}`);
+      assert.deepEqual([await hmBakiye(k1, s10), await hmBakiye(yolda, s10)], [0, 10], 'yarı parça statüsüyle Yolda');
+
+      const krn = await karantina();
+      const sip = await hizmetSiparisi(f.firmaId);
+      const isler = await istek<FasonIsleriCevabi>('depo', 'GET', `/stok/fason-isleri?konumId=${String(sip.kutu)}`);
+      assert.equal(isler.durum, 200, JSON.stringify(isler.govde));
+      assert.deepEqual(isler.govde.isler.map((x) => [x.isEmriId, x.donenKart.malzemeId, x.statulu, x.gonderilen]), [[isEmriIdleri[1], hm, true, 4]], 'fason kutusunda açık iş ve dönecek kart');
+      const donus = await fasonKabulu(sip.siparisSatirId, hm, 4, isEmriIdleri[1]!);
+      assert.equal(donus.durum, 200, JSON.stringify(donus.govde));
+      assert.deepEqual([await hmBakiye(yolda, s10), await hmBakiye(krn, s10), await hmBakiye(krn, null)], [0, 10, 0], 'parça OP 10 statüsüyle karantinaya döner, ham görünmez');
+      assert.equal((await fason(id, isEmriIdleri[1]!, 'fason-tamamla', {})).durum, 200);
+      const karar = await istek<{ bekleyenAdet: number; adimKapandi: boolean }>('kalite', 'POST', `/kalite-merkezi/giris/fason/${String(isEmriIdleri[1])}/karar`, { serbest: 4 });
+      assert.deepEqual(karar.govde, { bekleyenAdet: 0, adimKapandi: true }, JSON.stringify(karar.govde));
+      assert.deepEqual([await hmBakiye(await yer('KABUL'), s10), await hmBakiye(await yer('KABUL'), null)], [10, 0], 'serbest bırakılan parça statüsünü korur');
+      assert.equal((await terminal(id, 'baslat')).durum, 200);
+      const red = await terminal(id, 'sayim', { tur: 'saglam', adet: 4 });
+      assert.equal(red.durum, 400, JSON.stringify(red.govde));
+      assert.match((red.govde as { mesaj?: string }).mesaj ?? '', /^Önceki adımın parçası .* bu istasyonda yetmiyor; 10 eksik\./, 'ham malzeme değil önceki adımın parçası istenir');
+      // Statülü dönen parça mal kabulden sonraki adımın istasyonuna statüsüyle alınır (depodan istek açılmaz), sonra sayılır.
+      const ist3 = (await o().sahip.tek<{ id: number }>('SELECT istasyon_id AS id FROM makine WHERE id = $1', [m3]))!.id;
+      const al = await istek('operator', 'POST', '/stok/teslim-kutusu/is-malzemeleri/iste', {
+        istasyonId: ist3, uretimEmriId: id, opNo: 30, malzemeId: hm, kaynakKonumId: await yer('KABUL'), kaynakKimligi: 'al-3919-1',
+      });
+      assert.equal(al.durum, 200, JSON.stringify(al.govde));
+      assert.deepEqual([await hmBakiye(await yer('KABUL'), s10), await hmBakiye(await konum(m3), s10)], [0, 10], 'parça statüsüyle istasyonda');
+      const sayim = await terminal(id, 'sayim', { tur: 'saglam', adet: 4 });
+      assert.equal(sayim.durum, 200, JSON.stringify(sayim.govde));
+      assert.equal(await hmBakiye(await konum(m3), s10), 0, 'son adım önceki adımın parçasını tüketir');
+    } finally {
+      adimStatusuCozucusuKaydet(async () => null);
+      adimCiktisiCozucusuKaydet(async () => null);
+    }
+  });
+
   test('girdili emir: fason adımının çıkanı YM ise dönüşte YM mal kabule girer, giden statülü HM tükenir', async () => {
     const f = await fasonFirmaKur(false);
     const kart = async (sira: number, tur: string) => (await o().sahip.tek<{ no: number }>(

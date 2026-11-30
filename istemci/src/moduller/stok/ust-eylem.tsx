@@ -511,7 +511,7 @@ function IsMalzemesiSatiri({ istasyonId, is, m, secili }: { istasyonId: number; 
 }
 
 // Eksik malzemeyi tek dokunuşla iste (kart #1418): depodaysa eksik miktarla istek açılır, emrin rotasındaki başka istasyondaysa oradan alınır.
-// Önceki adımın parçası depodan istenmez (sunucu reddeder): onda yalnız bulunduğu istasyondan alma düğmeleri çizilir.
+// Önceki adımın parçası depodan istenmez (sunucu reddeder): onda bulunduğu istasyondan, fason dönüşüyse mal kabulden alma düğmeleri çizilir.
 function IsMalzemesiIste({ istasyonId, is, m }: { istasyonId: number; is: IsMalzemeleriCevabi['isler'][number]; m: IsMalzemeleriCevabi['isler'][number]['malzemeler'][number] }) {
   const [kimlik, setKimlik] = useState(yeniKimlik);
   const kartiSoyle = useAcilanKartBildirimi('geliyor');
@@ -530,6 +530,8 @@ function IsMalzemesiIste({ istasyonId, is, m }: { istasyonId: number; is: IsMalz
   return (
     <span className="tc-stok-eylem" role="group" aria-label="Malzemeyi iste">
       {!istekAcik && !m.tasinan && <Dugme tur="birincil" simge="download" yukleniyor={iste.komut.isPending} onClick={() => gonder(depo?.konumId ?? null, null)}>Depodan iste</Dugme>}
+      {/* 3919: fasondan dönen önceki adım parçası GKK'dan sonra mal kabuldedir; oradan statüsüyle alınır (sunucu yalnız mal kabulü kabul eder). */}
+      {m.tasinan && depo !== null && <Dugme tur="birincil" simge="download" yukleniyor={iste.komut.isPending} onClick={() => gonder(depo.konumId, null)}>{depo.konum} yerinden al</Dugme>}
       {istasyonlar.map((y) => (
         <Dugme key={`${y.konumId}-${y.buEmrin}`} tur="ikincil" simge="download" yukleniyor={iste.komut.isPending} onClick={() => gonder(y.konumId, y.buEmrin)}>
           {y.konum} istasyonundan al · {y.buEmrin ? 'bu emrin' : 'emirsiz'}
