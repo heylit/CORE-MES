@@ -1,0 +1,160 @@
+import { z } from 'zod';
+import { beklenenSurum, surumSemasi } from '../surum.ts';
+import { zamanSemasi } from '../zaman.ts';
+
+// ---- 4016: Ortak Formlar ----
+// Şirket formlarının tek şablon kütüphanesi. Başlık (kurum logosu, form adı, doküman no, rev no, rev tarihi, sayfa) ve imza bloğu
+// her şablonda sabittir; şablon yalnız aradaki öğeleri tanımlar. Yayınlanan sürüm değişmez; kayıt hangi sürümle doldurulduysa onu anar.
+
+import { ALAN_TIPLERI, BAGLI_KAYNAKLAR, KAYIT_DURUMLARI, MADDE_CEVAPLARI, OGE_TURLERI, SABLON_DURUMLARI, SAYFA_YONLERI, SUTUN_TURLERI } from './formlar-sabitleri.ts';
+
+export { ALAN_TIPLERI, BAGLI_KAYNAKLAR, KAYIT_DURUMLARI, MADDE_CEVAPLARI, OGE_TURLERI, SABLON_DURUMLARI, SAYFA_YONLERI, SUTUN_TURLERI };
+
+export const OGE_EN_COK = 60;
+export const MADDE_EN_COK = 60;
+export const SECENEK_EN_COK = 20;
+export const SUTUN_EN_COK = 10;
+
+const metin = (azami: number) => z.string().trim().min(1, 'Boş olamaz.').max(azami, `En çok ${azami} karakter.`);
+const istege = (azami: number) => z.string().trim().max(azami, `En çok ${azami} karakter.`).nullish().transform((m) => (m ? m : null));
+const anahtar = z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, 'Anahtar küçük harf, rakam ve tire.').max(40, 'En çok 40 karakter.');
+
+const ortak = { anahtar, baslik: metin(120), ipucu: istege(200) };
+
+const alanOgesi = z.object({
+  ...ortak,
+  tur: z.literal('alan'),
+  tip: z.enum(ALAN_TIPLERI),
+  zorunlu: z.boolean().prefault(false),
+  birim: istege(12),
+  secenekler: z.array(metin(60)).max(SECENEK_EN_COK, `En çok ${SECENEK_EN_COK} seçenek.`).prefault([]),
+});
+const bagliAlanOgesi = z.object({ ...ortak, tur: z.literal('bagli-alan'), kaynak: z.enum(BAGLI_KAYNAKLAR), zorunlu: z.boolean().prefault(false) });
+const kontrolMaddeleriOgesi = z.object({
+  ...ortak,
+  tur: z.literal('kontrol-maddeleri'),
+  maddeler: z.array(metin(200)).min(1, 'En az bir madde.').max(MADDE_EN_COK, `En çok ${MADDE_EN_COK} madde.`),
+  udVar: z.boolean().prefault(true),
+});
+const puanTablosuOgesi = z.object({
+  ...ortak,
+  tur: z.literal('puan-tablosu'),
+  olcutler: z.array(z.object({ ad: metin(120), agirlik: z.number().int().min(1).max(10) })).min(1).max(30),
+  olcek: z.number().int().min(3).max(10).prefault(5),
+  esik: z.number().min(0).nullish().transform((e) => e ?? null),
+});
+const tabloOgesi = z.object({
+  ...ortak,
+  tur: z.literal('tablo'),
+  sutunlar: z.array(z.object({ ad: metin(40), tur: z.enum(SUTUN_TURLERI) })).min(1).max(SUTUN_EN_COK, `En çok ${SUTUN_EN_COK} sütun.`),
+  satirEnCok: z.number().int().min(1).max(200).prefault(50),
+});
+const faaliyetTablosuOgesi = z.object({ ...ortak, tur: z.literal('faaliyet-tablosu') });
+const sabitMetinOgesi = z.object({ ...ortak, tur: z.literal('sabit-metin'), metin: metin(4000) });
+const ekOgesi = z.object({ ...ortak, tur: z.literal('ek'), enCok: z.number().int().min(1).max(10).prefault(3) });
+
+export const ogeSemasi = z.discriminatedUnion('tur', [
+  alanOgesi, bagliAlanOgesi, kontrolMaddeleriOgesi, puanTablosuOgesi, tabloOgesi, faaliyetTablosuOgesi, sabitMetinOgesi, ekOgesi,
+]);
+export type Oge = z.output<typeof ogeSemasi>;
+export type OgeTuru = Oge['tur'];
+
+export const sablonIcerigiSemasi = z.object({
+  ogeler: z.array(ogeSemasi).max(OGE_EN_COK, `En çok ${OGE_EN_COK} öğe.`),
+});
+export type SablonIcerigi = z.output<typeof sablonIcerigiSemasi>;
+
+// Rol listesi boşsa işlemi olan herkes doldurur ya da onaylar; doluysa yalnız o roller.
+export const sablonBilgisiSemasi = z.object({
+  kod: metin(40),
+  ad: metin(120),
+  kategori: metin(60),
+  yon: z.enum(SAYFA_YONLERI).prefault('dikey'),
+  dolduranRoller: z.array(z.number().int().positive()).max(60).prefault([]),
+  onaylayanRoller: z.array(z.number().int().positive()).max(60).prefault([]),
+});
+
+export const sablonKaydetGovdesi = z.object({
+  bilgi: sablonBilgisiSemasi,
+  icerik: sablonIcerigiSemasi,
+  ...beklenenSurum,
+});
+export const sablonYayinlaGovdesi = z.object({ revNo: metin(10), revTarihi: z.iso.date(), ...beklenenSurum });
+
+export const sablonOzetiSemasi = z.object({
+  id: z.number().int(),
+  kod: z.string(),
+  ad: z.string(),
+  kategori: z.string(),
+  durum: z.enum(SABLON_DURUMLARI),
+  yon: z.enum(SAYFA_YONLERI),
+  revNo: z.string().nullable(),
+  revTarihi: z.iso.date().nullable(),
+  guncelleme: zamanSemasi.nullable(),
+  surum: surumSemasi,
+});
+export type SablonOzeti = z.output<typeof sablonOzetiSemasi>;
+
+// ---- Kayıt ----
+const bagliDeger = z.object({ id: z.number().int(), ad: z.string().max(200) });
+export const ogeCevabiSemasi = z.union([
+  z.object({ deger: z.string().max(4000).nullable() }),
+  z.object({ bagli: bagliDeger.nullable() }),
+  z.object({ maddeler: z.array(z.object({ cevap: z.enum(MADDE_CEVAPLARI).nullable(), aciklama: istege(500) })) }),
+  z.object({ puanlar: z.array(z.number().int().nullable()) }),
+  z.object({ satirlar: z.array(z.array(z.string().max(200))) }),
+  z.object({ faaliyetler: z.array(z.object({ faaliyet: metin(300), sorumluId: z.number().int().nullable(), termin: z.iso.date().nullable(), durum: z.enum(['acik', 'tamam']) })) }),
+  z.object({ ekler: z.array(z.number().int()) }),
+]);
+export type OgeCevabi = z.output<typeof ogeCevabiSemasi>;
+
+export const kayitYazGovdesi = z.object({
+  cevaplar: z.record(anahtar, ogeCevabiSemasi),
+  ...beklenenSurum,
+});
+export const kayitGeriGonderGovdesi = z.object({ neden: metin(500), ...beklenenSurum });
+
+// ---- Cevaplar ----
+export const sablonListesiCevabi = z.object({ sablonlar: z.array(sablonOzetiSemasi) });
+export type SablonListesiCevabi = z.output<typeof sablonListesiCevabi>;
+
+export const revizyonSemasi = z.object({
+  id: z.number().int(),
+  revNo: z.string(),
+  revTarihi: z.iso.date(),
+  yayinlayan: z.string().nullable(),
+  zaman: zamanSemasi,
+});
+
+// Tasarlayıcının okuduğu: şablon bilgisi, düzenlenen taslak ve yayınlanmış revizyonlar.
+export const sablonTasarimCevabi = z.object({
+  id: z.number().int(),
+  bilgi: sablonBilgisiSemasi,
+  durum: z.enum(SABLON_DURUMLARI),
+  icerik: sablonIcerigiSemasi,
+  revizyonlar: z.array(revizyonSemasi),
+  surum: surumSemasi,
+});
+export type SablonTasarimCevabi = z.output<typeof sablonTasarimCevabi>;
+
+// Doldurulacak şablon: son yayınlanan revizyonun değişmez kopyası. Başlık bu bilgiden ve kurum logosundan çizilir.
+export const yayinlanmisSablonCevabi = z.object({
+  sablonId: z.number().int(),
+  surumId: z.number().int(),
+  kod: z.string(),
+  ad: z.string(),
+  kategori: z.string(),
+  yon: z.enum(SAYFA_YONLERI),
+  revNo: z.string(),
+  revTarihi: z.iso.date(),
+  icerik: sablonIcerigiSemasi,
+});
+export type YayinlanmisSablonCevabi = z.output<typeof yayinlanmisSablonCevabi>;
+
+export const sablonEkleGovdesi = z.object({ bilgi: sablonBilgisiSemasi });
+export const sablonArsivleGovdesi = z.object({ ...beklenenSurum });
+export const idParametresi = z.object({ id: z.coerce.number<number>().int().positive().max(2147483647) });
+
+export type SablonBilgisi = z.output<typeof sablonBilgisiSemasi>;
+export type SablonKaydetVerisi = z.output<typeof sablonKaydetGovdesi>;
+export type SablonYayinlaVerisi = z.output<typeof sablonYayinlaGovdesi>;

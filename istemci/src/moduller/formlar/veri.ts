@@ -1,0 +1,18 @@
+import { useQuery } from '@tanstack/react-query';
+import type { SablonListesiCevabi, SablonTasarimCevabi, YayinlanmisSablonCevabi } from '#paylasilan/sozlesme/formlar.ts';
+import type { rollerCevabi } from '#paylasilan/sozlesme/kisiler.ts';
+import type { z } from 'zod';
+import { api } from '../../ortak/veri/api.ts';
+import { anahtarlar } from './anahtarlar.ts';
+
+export const useSablonlar = () => useQuery({ queryKey: anahtarlar.sablonlar, queryFn: () => api.get<SablonListesiCevabi>('/formlar/sablonlar') });
+export const useYayinlanmisSablon = (id: number) =>
+  useQuery({ queryKey: anahtarlar.sablon(id), queryFn: () => api.get<YayinlanmisSablonCevabi>(`/formlar/sablonlar/${String(id)}`) });
+export const useTasarimListesi = () => useQuery({ queryKey: anahtarlar.tasarimListesi, queryFn: () => api.get<SablonListesiCevabi>('/formlar/tasarim') });
+export const useTasarim = (id: number | null) => useQuery({
+  queryKey: anahtarlar.tasarim(id ?? 0),
+  queryFn: () => api.get<SablonTasarimCevabi>(`/formlar/tasarim/${String(id)}`),
+  enabled: id !== null,
+});
+// Şablonun dolduran ve onaylayan rolleri rol kimliğiyle tutulur; tasarlayıcı (yalnız yönetici) rol adlarını buradan okur.
+export const useRoller = () => useQuery({ queryKey: anahtarlar.roller, queryFn: () => api.get<z.output<typeof rollerCevabi>>('/roller') });

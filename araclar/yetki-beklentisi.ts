@@ -22,6 +22,8 @@ export const ROL_MATRISI = {
       'saat.uyari-ustlen', 'satin-alma.talep-ac', 'sayfa.arkon', 'sayfa.cnc-kurulum', 'sayfa.idari-isler', 'sayfa.ik-islemlerim',
       'sayfa.istasyonlar', 'sayfa.mesaj', 'sayfa.ortak-dosyalar', 'sayfa.profil', 'sayfa.bildirim-merkezi', 'sayfa.stok', 'sayfa.takimhane', 'sayfa.taleplerim', 'stok.istek',
       'projeler.gorev-isle', 'sayfa.proje-gorevlerim',
+      // 4016: Ortak Formlar (Soru Merkezi, 30.11).
+      'sayfa.formlar', 'formlar.oku', 'formlar.doldur',
     ],
   },
   cam: {
@@ -37,6 +39,8 @@ export const ROL_MATRISI = {
       'projeler.gorev-isle', 'sayfa.proje-gorevlerim',
       // 3829: satış RFQ (Soru Merkezi A, 29.11).
       'siparisler.rfq-degerlendir', 'sayfa.siparisler',
+      // 4016: Ortak Formlar (Soru Merkezi, 30.11).
+      'sayfa.formlar', 'formlar.oku', 'formlar.doldur',
     ],
   },
   depo: {
@@ -51,6 +55,8 @@ export const ROL_MATRISI = {
       'stok.sayim', 'stok.statu-degistir', 'stok.tanim', 'stok.konum-yaz', 'stok.raf-yaz', 'stok.harita-yaz', 'stok.malzeme-ayari', 'stok.toplama', 'stok.transfer', 'takimhane.cikis-iade', 'terminal.uret', 'uretim-emirleri.fason',
       'projeler.gorev-isle', 'sayfa.proje-gorevlerim',
       'logo.irsaliye-oku', 'sayfa.logo-irsaliyeleri',
+      // 4016: Ortak Formlar (Soru Merkezi, 30.11).
+      'sayfa.formlar', 'formlar.oku', 'formlar.doldur',
     ],
   },
   genel_mudur: {
@@ -90,6 +96,8 @@ export const ROL_MATRISI = {
       'projeler.gorev-isle', 'sayfa.proje-gorevlerim', 'projeler.gorev-kontrol',
       // 3829: satış RFQ (Soru Merkezi A, 29.11).
       'siparisler.rfq-yaz', 'siparisler.rfq-degerlendir', 'siparisler.rfq-karar',
+      // 4016: Ortak Formlar (Soru Merkezi, 30.11).
+      'sayfa.formlar', 'formlar.oku', 'formlar.doldur', 'formlar.onayla',
     ],
   },
   genel_mudur_yardimcisi: {
@@ -128,6 +136,8 @@ export const ROL_MATRISI = {
       'projeler.gorev-isle', 'sayfa.proje-gorevlerim', 'projeler.gorev-kontrol',
       // 3829: satış RFQ (Soru Merkezi A, 29.11).
       'siparisler.rfq-yaz', 'siparisler.rfq-degerlendir', 'siparisler.rfq-karar',
+      // 4016: Ortak Formlar (Soru Merkezi, 30.11).
+      'sayfa.formlar', 'formlar.oku', 'formlar.doldur', 'formlar.onayla',
     ],
   },
   guvenlik_gorevlisi: {
@@ -135,6 +145,8 @@ export const ROL_MATRISI = {
     islemler: [
       'idari-isler.arac-talebi-ac', 'idari-isler.talep-ac', 'ik.bordro-gordum', 'ik.izin-talep', 'mesaj.oku', 'mesaj.yaz', 'nizamiye.oku',
       'nizamiye.yaz', 'sayfa.idari-isler', 'sayfa.ik-islemlerim', 'sayfa.mesaj', 'sayfa.nizamiye', 'sayfa.ortak-dosyalar', 'sayfa.profil', 'sayfa.bildirim-merkezi',
+      // 4016: Ortak Formlar (Soru Merkezi, 30.11).
+      'sayfa.formlar', 'formlar.oku', 'formlar.doldur',
     ],
   },
   idari_isler: {
@@ -146,6 +158,8 @@ export const ROL_MATRISI = {
       'sayfa.ik-islemlerim', 'sayfa.mesai', 'sayfa.mesaj', 'sayfa.nizamiye', 'sayfa.ortak-dosyalar', 'sayfa.personel', 'sayfa.profil', 'sayfa.bildirim-merkezi',
       'sayfa.sevkiyat', 'sayfa.taleplerim', 'sayfa.vardiya', 'sevkiyat.oku', 'stok.istek',
       'projeler.gorev-isle', 'sayfa.proje-gorevlerim',
+      // 4016: Ortak Formlar (Soru Merkezi, 30.11).
+      'sayfa.formlar', 'formlar.oku', 'formlar.doldur',
     ],
   },
   insan_kaynaklari: {
@@ -159,6 +173,8 @@ export const ROL_MATRISI = {
       'sayfa.ik', 'sayfa.ik-islemlerim', 'sayfa.mesai', 'sayfa.mesaj', 'sayfa.ortak-dosyalar', 'sayfa.personel', 'sayfa.profil', 'sayfa.bildirim-merkezi',
       'sayfa.sevkiyat', 'sayfa.taleplerim', 'sayfa.vardiya', 'sevkiyat.oku', 'stok.istek', 'vardiya.tanim-yaz',
       'projeler.gorev-isle', 'sayfa.proje-gorevlerim',
+      // 4016: Ortak Formlar (Soru Merkezi, 30.11).
+      'sayfa.formlar', 'formlar.oku', 'formlar.doldur',
     ],
   },
   kalite: {
@@ -180,6 +196,8 @@ export const ROL_MATRISI = {
       'siparisler.rfq-degerlendir',
       // 3845 dilim 3 a: APQP (Soru Merkezi, 29.11).
       'projeler.apqp-yaz', 'projeler.apqp-kapi',
+      // 4016: Ortak Formlar (Soru Merkezi, 30.11).
+      'sayfa.formlar', 'formlar.oku', 'formlar.doldur', 'formlar.onayla',
     ],
   },
   markalama_gorevlisi: {
@@ -189,6 +207,8 @@ export const ROL_MATRISI = {
       'mesaj.oku', 'mesaj.yaz', 'sayfa.idari-isler', 'sayfa.ik-islemlerim', 'sayfa.markalama', 'sayfa.mesaj', 'sayfa.ortak-dosyalar',
       'sayfa.profil', 'sayfa.bildirim-merkezi', 'stok.istek',
       'projeler.gorev-isle', 'sayfa.proje-gorevlerim',
+      // 4016: Ortak Formlar (Soru Merkezi, 30.11).
+      'sayfa.formlar', 'formlar.oku', 'formlar.doldur',
     ],
   },
   mudur: {
@@ -232,6 +252,8 @@ export const ROL_MATRISI = {
       'siparisler.rfq-yaz', 'siparisler.rfq-degerlendir', 'siparisler.rfq-karar',
       // 3845 dilim 3 a: APQP (Soru Merkezi, 29.11).
       'projeler.apqp-yaz', 'projeler.apqp-kapi',
+      // 4016: Ortak Formlar (Soru Merkezi, 30.11).
+      'sayfa.formlar', 'formlar.oku', 'formlar.doldur', 'formlar.onayla',
     ],
   },
   muhasebe_finans: {
@@ -246,6 +268,8 @@ export const ROL_MATRISI = {
       'sayfa.stok', 'sayfa.uretim-emirleri', 'sevkiyat.oku', 'siparisler.fiyat-oku', 'siparisler.oku', 'siparisler.yaz', 'stok.istek',
       'projeler.gorev-isle', 'sayfa.proje-gorevlerim',
       'logo.irsaliye-oku', 'sayfa.logo-irsaliyeleri',
+      // 4016: Ortak Formlar (Soru Merkezi, 30.11).
+      'sayfa.formlar', 'formlar.oku', 'formlar.doldur',
     ],
   },
   operator: {
@@ -255,6 +279,8 @@ export const ROL_MATRISI = {
       'sayfa.idari-isler', 'sayfa.ik-islemlerim', 'sayfa.kuyruk', 'sayfa.mesaj', 'sayfa.ortak-dosyalar', 'sayfa.profil', 'sayfa.bildirim-merkezi', 'sayfa.terminal',
       'sayfa.uretim-terminali', 'stok.istek', 'terminal.uret', 'uretim-emirleri.ara-istasyon',
       'projeler.gorev-isle', 'sayfa.proje-gorevlerim', 'projeler.gorev-kontrol',
+      // 4016: Ortak Formlar (Soru Merkezi, 30.11).
+      'sayfa.formlar', 'formlar.oku', 'formlar.doldur',
     ],
   },
   planlama_muduru: {
@@ -287,6 +313,8 @@ export const ROL_MATRISI = {
       'vardiya.durus-yaz', 'vardiya.tanim-yaz', 'vardiya.yaz',
       'projeler.gorev-isle', 'sayfa.proje-gorevlerim', 'projeler.gorev-kontrol', 'projeler.sablon-yaz',
       'projeler.hazirlik-dagit',
+      // 4016: Ortak Formlar (Soru Merkezi, 30.11).
+      'sayfa.formlar', 'formlar.oku', 'formlar.doldur', 'formlar.onayla',
     ],
   },
   planlama_proje: {
@@ -323,6 +351,8 @@ export const ROL_MATRISI = {
       'siparisler.rfq-yaz', 'siparisler.rfq-degerlendir',
       // 3845 dilim 3 a: APQP (Soru Merkezi, 29.11).
       'projeler.apqp-yaz',
+      // 4016: Ortak Formlar (Soru Merkezi, 30.11).
+      'sayfa.formlar', 'formlar.oku', 'formlar.doldur',
     ],
   },
   proses_muhendisi: {
@@ -340,6 +370,8 @@ export const ROL_MATRISI = {
       'projeler.hazirlik-dagit', 'projeler.oku', 'sayfa.projeler',
       // 3845 dilim 3 a: APQP (Soru Merkezi, 29.11).
       'projeler.apqp-yaz',
+      // 4016: Ortak Formlar (Soru Merkezi, 30.11).
+      'sayfa.formlar', 'formlar.oku', 'formlar.doldur',
     ],
   },
   satin_alma: {
@@ -353,6 +385,8 @@ export const ROL_MATRISI = {
       'sayfa.taleplerim', 'sevkiyat.oku', 'stok.istek', 'uretim-emirleri.fason',
       'projeler.gorev-isle', 'sayfa.proje-gorevlerim',
       'logo.irsaliye-oku', 'sayfa.logo-irsaliyeleri',
+      // 4016: Ortak Formlar (Soru Merkezi, 30.11).
+      'sayfa.formlar', 'formlar.oku', 'formlar.doldur',
     ],
   },
   satin_alma_muduru: {
@@ -368,6 +402,8 @@ export const ROL_MATRISI = {
       'sayfa.taleplerim', 'sevkiyat.oku', 'stok.istek', 'uretim-emirleri.fason',
       'projeler.gorev-isle', 'sayfa.proje-gorevlerim', 'projeler.gorev-kontrol',
       'logo.irsaliye-oku', 'sayfa.logo-irsaliyeleri',
+      // 4016: Ortak Formlar (Soru Merkezi, 30.11).
+      'sayfa.formlar', 'formlar.oku', 'formlar.doldur', 'formlar.onayla',
     ],
   },
   satis: {
@@ -381,6 +417,8 @@ export const ROL_MATRISI = {
       'projeler.gorev-isle', 'sayfa.proje-gorevlerim',
       // 3829: satış RFQ (Soru Merkezi A, 29.11).
       'siparisler.rfq-yaz',
+      // 4016: Ortak Formlar (Soru Merkezi, 30.11).
+      'sayfa.formlar', 'formlar.oku', 'formlar.doldur',
     ],
   },
   sevkiyat: {
@@ -392,6 +430,8 @@ export const ROL_MATRISI = {
       'sevkiyat.oku', 'sevkiyat.onayla', 'sevkiyat.plan-yaz', 'sevkiyat.tanim-yaz', 'siparisler.oku', 'stok.cikis', 'stok.istek',
       'projeler.gorev-isle', 'sayfa.proje-gorevlerim',
       'logo.irsaliye-oku', 'sayfa.logo-irsaliyeleri',
+      // 4016: Ortak Formlar (Soru Merkezi, 30.11).
+      'sayfa.formlar', 'formlar.oku', 'formlar.doldur',
     ],
   },
   takimhane_operatoru: {
@@ -399,6 +439,8 @@ export const ROL_MATRISI = {
     islemler: [
       'ik.bordro-gordum', 'ik.izin-talep', 'mesaj.oku', 'mesaj.yaz', 'sayfa.bildirim-merkezi', 'sayfa.ik-islemlerim', 'sayfa.mesaj',
       'sayfa.ortak-dosyalar', 'sayfa.profil', 'sayfa.stok', 'sayfa.takimhane', 'takimhane.cikis-iade',
+      // 4016: Ortak Formlar (Soru Merkezi, 30.11).
+      'sayfa.formlar', 'formlar.oku', 'formlar.doldur',
     ],
   },
   uretim_muduru: {
@@ -428,6 +470,8 @@ export const ROL_MATRISI = {
       // 3337-2 a: refakat kartı okutulmadan gerekçeyle iş başlatma.
       'uretim-emirleri.kartsiz-baslat',
       'projeler.hazirlik-dagit', 'uretim-emirleri.hazirlik-ayar', 'projeler.oku', 'sayfa.projeler',
+      // 4016: Ortak Formlar (Soru Merkezi, 30.11).
+      'sayfa.formlar', 'formlar.oku', 'formlar.doldur', 'formlar.onayla',
     ],
   },
   vardiya_sorumlusu: {
@@ -440,6 +484,8 @@ export const ROL_MATRISI = {
       'sayfa.mesaj', 'sayfa.ortak-dosyalar', 'sayfa.profil', 'sayfa.bildirim-merkezi', 'sayfa.terminal', 'sayfa.uretim-terminali', 'sayfa.vardiya', 'stok.istek',
       'terminal.uret', 'uretim-emirleri.ara-istasyon', 'uretim-emirleri.sayim-duzelt', 'vardiya.tanim-yaz', 'vardiya.yaz',
       'projeler.gorev-isle', 'sayfa.proje-gorevlerim', 'projeler.gorev-kontrol',
+      // 4016: Ortak Formlar (Soru Merkezi, 30.11).
+      'sayfa.formlar', 'formlar.oku', 'formlar.doldur',
     ],
   },
 } as const satisfies Record<string, BeklenenRol>;

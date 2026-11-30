@@ -1,0 +1,87 @@
+import type { Oge } from '#paylasilan/sozlesme/formlar.ts';
+import { Simge } from '../../ortak/arayuz/index.ts';
+import { ALAN_TIPI_ADI, KAYNAK_ADI, OGE_BILGISI } from './gorunum.ts';
+
+// Şablonun kâğıt düzeninde salt okunur görünümü (karar 4016 a: A kâğıt düzeni): başlıktan sonra öğeler sırayla, altta imza bloğu.
+function OgeGovdesi({ oge }: { oge: Oge }) {
+  switch (oge.tur) {
+    case 'alan':
+      return <div className="tc-frm-kutu">{ALAN_TIPI_ADI[oge.tip]}{oge.birim ? ` (${oge.birim})` : ''}{oge.secenekler.length > 0 ? `: ${oge.secenekler.join(', ')}` : ''}</div>;
+    case 'bagli-alan':
+      return <div className="tc-frm-kutu"><Simge ad="route" boyut="k" /> {KAYNAK_ADI[oge.kaynak]} sistemden seçilir</div>;
+    case 'kontrol-maddeleri':
+      return (
+        <div className="tc-frm-tablo-sar">
+          <table className="tc-frm-tablo tc-frm-tablo-madde">
+            <thead><tr><th scope="col">Madde</th><th scope="col">Uygun</th><th scope="col">Uygun değil</th>{oge.udVar && <th scope="col">UD</th>}</tr></thead>
+            <tbody>{oge.maddeler.map((m, i) => <tr key={`${String(i)}-${m}`}><td>{m}</td><td /><td />{oge.udVar && <td />}</tr>)}</tbody>
+          </table>
+        </div>
+      );
+    case 'puan-tablosu':
+      return (
+        <div className="tc-frm-tablo-sar">
+          <table className="tc-frm-tablo">
+            <thead><tr><th scope="col">Ölçüt</th><th scope="col">Ağırlık</th><th scope="col">{`Puan (1-${String(oge.olcek)})`}</th></tr></thead>
+            <tbody>{oge.olcutler.map((o, i) => <tr key={`${String(i)}-${o.ad}`}><td>{o.ad}</td><td>{o.agirlik}</td><td /></tr>)}</tbody>
+          </table>
+        </div>
+      );
+    case 'tablo':
+      return (
+        <div className="tc-frm-tablo-sar">
+          <table className="tc-frm-tablo">
+            <thead><tr>{oge.sutunlar.map((s, i) => <th key={`${String(i)}-${s.ad}`} scope="col">{s.ad}</th>)}{oge.sutunlar.some((s) => s.tur === 'olculen') && <th scope="col">Sonuç</th>}</tr></thead>
+            <tbody><tr>{oge.sutunlar.map((s, i) => <td key={`${String(i)}-${s.ad}`} />)}{oge.sutunlar.some((s) => s.tur === 'olculen') && <td />}</tr></tbody>
+          </table>
+        </div>
+      );
+    case 'faaliyet-tablosu':
+      return (
+        <div className="tc-frm-tablo-sar">
+          <table className="tc-frm-tablo">
+            <thead><tr><th scope="col">Faaliyet</th><th scope="col">Sorumlu</th><th scope="col">Termin</th><th scope="col">Durum</th></tr></thead>
+            <tbody><tr><td /><td /><td /><td /></tr></tbody>
+          </table>
+        </div>
+      );
+    case 'sabit-metin':
+      return <p className="tc-frm-metin">{oge.metin}</p>;
+    case 'ek':
+      return <div className="tc-frm-kutu"><Simge ad="camera" boyut="k" /> {`En çok ${String(oge.enCok)} dosya ya da fotoğraf`}</div>;
+  }
+}
+
+export function FormOgeleri({ ogeler }: { ogeler: readonly Oge[] }) {
+  if (ogeler.length === 0) return <p className="tc-frm-soluk">Şablonda henüz öğe yok. Soldaki listeden öğe ekleyin.</p>;
+  let no = 0;
+  return (
+    <ol className="tc-frm-ogeler">
+      {ogeler.map((o) => {
+        if (o.tur !== 'sabit-metin') no += 1;
+        return (
+          <li key={o.anahtar} className="tc-frm-oge">
+            <h3 className="tc-frm-oge-baslik">
+              {o.tur !== 'sabit-metin' && <span className="tc-frm-no" aria-hidden="true">{no}</span>}
+              {o.baslik}
+              {(o.tur === 'alan' || o.tur === 'bagli-alan') && o.zorunlu && <span className="tc-frm-zorunlu" aria-label="zorunlu"> *</span>}
+            </h3>
+            {o.ipucu && <p className="tc-frm-soluk">{o.ipucu}</p>}
+            <OgeGovdesi oge={o} />
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
+export function ImzaBlogu() {
+  return (
+    <div className="tc-frm-imza">
+      <div><span>Hazırlayan</span><strong>Ad soyad · tarih</strong></div>
+      <div><span>Onaylayan</span><strong>Ad soyad · tarih</strong></div>
+    </div>
+  );
+}
+
+export const ogeAdi = (o: Oge): string => OGE_BILGISI[o.tur].ad;

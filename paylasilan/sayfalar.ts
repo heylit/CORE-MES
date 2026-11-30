@@ -48,6 +48,7 @@ import { SIPARISLER_IKINCI_MENU, SIPARISLER_SAYFALARI } from './sayfalar/siparis
 import { SMARTES_IKINCI_MENU, SMARTES_SAYFALARI } from './sayfalar/smartes.ts';
 import { STOK_IKINCI_MENU, STOK_SAYFALARI } from './sayfalar/stok.ts';
 import { TAKVIM_IKINCI_MENU, TAKVIM_SAYFALARI } from './sayfalar/takvim.ts';
+import { FORMLAR_IKINCI_MENU, FORMLAR_SAYFALARI } from './sayfalar/formlar.ts';
 import { TOPLANTILAR_IKINCI_MENU, TOPLANTILAR_SAYFALARI } from './sayfalar/toplantilar.ts';
 import { TERMINAL_SAYFALARI } from './sayfalar/terminal.ts';
 import { TEZGAH_BAGLANTISI_IKINCI_MENU, TEZGAH_BAGLANTISI_SAYFALARI } from './sayfalar/tezgah-baglantisi.ts';
@@ -110,6 +111,7 @@ export const TUM_SAYFALAR = sayfalariSirala([
   ...STOK_SAYFALARI,
   ...TAKVIM_SAYFALARI,
   ...TOPLANTILAR_SAYFALARI,
+  ...FORMLAR_SAYFALARI,
   ...TERMINAL_SAYFALARI,
   ...TEZGAH_BAGLANTISI_SAYFALARI,
   ...URETIM_EMIRLERI_SAYFALARI,
@@ -174,6 +176,7 @@ export const TUM_IKINCI_MENULER = [
   NIZAMIYE_IKINCI_MENU,
   TAKVIM_IKINCI_MENU,
   TOPLANTILAR_IKINCI_MENU,
+  FORMLAR_IKINCI_MENU,
   DEGISIKLIK_YONETIMI_IKINCI_MENU,
   URETIM_EMIRLERI_IKINCI_MENU,
   ATOLYE_IKINCI_MENU,

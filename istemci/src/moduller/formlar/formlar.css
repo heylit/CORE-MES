@@ -1,0 +1,100 @@
+.tc-frm-sayfa { display: flex; flex-direction: column; gap: var(--b-4); min-width: 0; }
+.tc-frm-yigin { display: flex; flex-direction: column; gap: var(--b-3); min-width: 0; }
+.tc-frm-satir { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--b-2); }
+.tc-frm-soluk { margin: 0; color: var(--muted); font-size: var(--yazi-s); }
+.tc-frm-hata { margin: 0; color: var(--stop); font-weight: 700; }
+.tc-frm-alt-baslik { margin: 0 0 var(--b-2); font-size: var(--yazi-s); color: var(--muted); }
+
+/* Ortak başlık: logo | form adı | doküman no, rev, rev tarihi, sayfa. Kâğıttaki başlık tablosunun aynısı (4016 a). */
+.tc-frm-bas {
+  display: grid; grid-template-columns: minmax(0, 8rem) minmax(0, 1fr) minmax(0, 14rem);
+  border: var(--cizgi-orta) solid var(--ink); background: var(--panel-solid); min-width: 0;
+}
+.tc-frm-bas-logo { display: grid; place-items: center; padding: var(--b-2); border-right: var(--cizgi-orta) solid var(--ink); }
+.tc-frm-bas-logo img { max-width: 100%; max-height: var(--dokunma-x24); object-fit: contain; }
+.tc-frm-bas-logo-bos { padding: var(--b-2) var(--b-3); border: var(--cizgi-ince) dashed var(--muted); color: var(--muted); font-size: var(--yazi-xs); font-weight: 700; }
+.tc-frm-bas-ad { display: grid; place-items: center; padding: var(--b-3); text-align: center; font-weight: 800; font-size: var(--yazi-l); overflow-wrap: anywhere; }
+.tc-frm-bas-kimlik { margin: 0; border-left: var(--cizgi-orta) solid var(--ink); display: flex; flex-direction: column; }
+.tc-frm-bas-kimlik div { display: flex; justify-content: space-between; gap: var(--b-2); padding: var(--b-1) var(--b-2); border-bottom: var(--cizgi-ince) solid var(--edge); font-size: var(--yazi-s); }
+.tc-frm-bas-kimlik div:last-child { border-bottom: 0; }
+.tc-frm-bas-kimlik dt { color: var(--muted); }
+.tc-frm-bas-kimlik dd { margin: 0; font-weight: 700; overflow-wrap: anywhere; text-align: right; }
+@media (max-width: 767px) {
+  .tc-frm-bas { grid-template-columns: minmax(0, 5rem) minmax(0, 1fr); }
+  .tc-frm-bas-kimlik { grid-column: 1 / -1; border-left: 0; border-top: var(--cizgi-orta) solid var(--ink); }
+  .tc-frm-bas-ad { font-size: var(--yazi-m); }
+}
+
+.tc-frm-kagit { display: flex; flex-direction: column; gap: var(--b-4); min-width: 0; }
+.tc-frm-ogeler { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--b-3); min-width: 0; }
+.tc-frm-oge { display: flex; flex-direction: column; gap: var(--b-2); min-width: 0; }
+.tc-frm-oge-baslik { margin: 0; display: flex; align-items: center; gap: var(--b-2); font-size: var(--yazi-m); }
+.tc-frm-no {
+  flex: none; display: inline-grid; place-items: center; min-inline-size: var(--b-5); block-size: var(--b-5);
+  background: var(--ink); color: var(--bg); font-size: var(--yazi-xs); font-weight: 700;
+}
+.tc-frm-zorunlu { color: var(--stop); }
+.tc-frm-kutu { display: flex; align-items: center; gap: var(--b-2); padding: var(--b-2) var(--b-3); border: var(--cizgi-ince) solid var(--edge); background: var(--panel2); color: var(--muted); min-block-size: var(--dokunma); overflow-wrap: anywhere; }
+.tc-frm-metin { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.tc-frm-tablo-sar { overflow-x: auto; }
+.tc-frm-tablo { inline-size: 100%; border-collapse: collapse; font-size: var(--yazi-s); }
+.tc-frm-tablo th, .tc-frm-tablo td { border: var(--cizgi-ince) solid var(--edge2); padding: var(--b-1) var(--b-2); text-align: left; }
+.tc-frm-tablo th { background: var(--panel2); }
+.tc-frm-tablo td { block-size: var(--dokunma); }
+/* Madde metni okunur genişlikte kalır; dar ekranda tablo kendi içinde kayar. */
+.tc-frm-tablo-madde { min-inline-size: 26rem; }
+.tc-frm-tablo-madde th:first-child { inline-size: 60%; }
+.tc-frm-imza { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); border: var(--cizgi-orta) solid var(--ink); }
+.tc-frm-imza div { display: flex; flex-direction: column; gap: var(--b-1); padding: var(--b-2) var(--b-3); min-block-size: var(--dokunma-x24); }
+.tc-frm-imza div + div { border-left: var(--cizgi-orta) solid var(--ink); }
+.tc-frm-imza span { color: var(--muted); font-size: var(--yazi-s); }
+.tc-frm-imza strong { font-weight: 400; color: var(--faint); }
+
+.tc-frm-liste { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.tc-frm-liste li { border-bottom: var(--cizgi-ince) solid var(--edge); }
+.tc-frm-liste li:last-child { border-bottom: 0; }
+.tc-frm-liste-bag { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-2) var(--b-3); padding: var(--b-3) 0; min-block-size: var(--dokunma); color: var(--ink); text-decoration: none; }
+.tc-frm-liste-bag:hover .tc-frm-liste-ad, .tc-frm-liste-bag:focus-visible .tc-frm-liste-ad { text-decoration: underline; }
+.tc-frm-liste-ad { flex: 1 1 16ch; font-weight: 700; min-width: 0; overflow-wrap: anywhere; }
+
+/* Tasarlayıcı: palet üstte; form ve özellikler yan yana. Genişlik kabuğun menüsüne göre değiştiği için kap ölçüsüyle karar verilir. */
+.tc-frm-ust { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--b-3); }
+.tc-frm-ust > :first-child { flex: 1 1 18rem; min-width: 0; }
+.tc-frm-tasarim-kap { container-type: inline-size; min-width: 0; }
+.tc-frm-tasarim { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--b-4); align-items: start; }
+.tc-frm-palet { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 12rem), 1fr)); gap: var(--b-2); min-width: 0; }
+.tc-frm-palet .tc-frm-alt-baslik { grid-column: 1 / -1; }
+@container (min-width: 52rem) {
+  .tc-frm-tasarim { grid-template-columns: minmax(0, 1fr) minmax(0, 20rem); }
+  .tc-frm-palet { grid-column: 1 / -1; }
+  /* Uzun formda son öğe seçilince ayar paneli ekranda kalır. */
+  .tc-frm-ozellik { position: sticky; inset-block-start: var(--b-3); max-block-size: calc(100dvh - 2 * var(--b-6)); overflow-y: auto; }
+}
+@container (min-width: 84rem) {
+  .tc-frm-tasarim { grid-template-columns: minmax(0, 14rem) minmax(0, 1fr) minmax(0, 22rem); }
+  .tc-frm-palet { grid-column: auto; display: flex; flex-direction: column; }
+}
+.tc-frm-palet-oge, .tc-frm-tuval-sec {
+  display: flex; align-items: center; gap: var(--b-2); inline-size: 100%; min-block-size: var(--dokunma); padding: var(--b-2) var(--b-3);
+  border: var(--cizgi-ince) solid var(--edge); background: var(--panel); color: var(--ink); font: inherit; text-align: left; cursor: pointer;
+}
+.tc-frm-palet-oge:hover, .tc-frm-tuval-sec:hover { border-color: var(--edge2); }
+.tc-frm-palet-oge span, .tc-frm-tuval-sec span { display: flex; flex-direction: column; min-width: 0; }
+.tc-frm-palet-oge small, .tc-frm-tuval-sec small { color: var(--muted); font-size: var(--yazi-xs); overflow-wrap: anywhere; }
+.tc-frm-tuval { display: flex; flex-direction: column; gap: var(--b-3); min-width: 0; }
+.tc-frm-tuval-oge { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-2); }
+.tc-frm-tuval-oge .tc-frm-tuval-sec { flex: 1 1 14rem; min-width: 0; }
+.tc-frm-secili .tc-frm-tuval-sec { outline: var(--cizgi) solid var(--done); outline-offset: calc(-1 * var(--cizgi)); }
+.tc-frm-ozellik-sec { scroll-margin-block: var(--b-4); }
+.tc-frm-ozellik { display: flex; flex-direction: column; gap: var(--b-4); min-width: 0; }
+.tc-frm-kume { border: 0; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--b-2); min-width: 0; }
+.tc-frm-kume legend { font-weight: 700; margin-bottom: var(--b-1); }
+.tc-frm-roller { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 11rem), 1fr)); gap: var(--b-1) var(--b-3); }
+.tc-frm-sutun { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; gap: var(--b-2); align-items: end; }
+.tc-frm-rev { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--b-2); }
+.tc-frm-revler { margin: 0; padding-left: var(--b-4); font-size: var(--yazi-s); color: var(--muted); }
+.tc-frm-yeni { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); gap: var(--b-3); align-items: end; }
+.tc-frm-durum { font-size: var(--yazi-xs); font-weight: 700; padding: var(--b-1) var(--b-2); }
+.tc-frm-durum-taslak { color: var(--hold); }
+.tc-frm-durum-yayinda { color: var(--run); }
+.tc-frm-durum-arsiv { color: var(--muted); }
