@@ -4,6 +4,8 @@ import type { SonPartilerCevabi } from '#paylasilan/sozlesme/stok.ts';
 // Uygulamadaki yükleme sırası: store önce (store ile taşıyıcı birbirini döngüsel ithal eder).
 import './store.ts';
 import { merkeziBagla } from './bagla.ts';
+import { S } from './store.ts';
+import { go } from './ui.ts';
 
 const json = (govde: unknown, durum = 200) => new Response(JSON.stringify(govde), { status: durum, headers: { 'content-type': 'application/json' } });
 // Malzeme, parti ve belge adları uydurmadır.
@@ -40,8 +42,9 @@ describe('Malzemelerde son partiler ve sertifikalar (hammadde sertifikası)', ()
     const kok = document.createElement('div');
     document.body.append(kok);
     const kapat = merkeziBagla(kok, { rol: 'buyer', sayfa: 'materials', yol: '/satin-alma/malzemeler', git: () => {} });
-    await vi.waitFor(() => expect(kok.querySelector('[data-act="open-mat"]')).not.toBeNull());
-    const ac = (ad: string) => [...kok.querySelectorAll<HTMLElement>('[data-act="open-mat"]')].find((e) => e.textContent?.includes(ad))!.click();
+    // 3906 b: liste ortak ızgaradadır (React); satır merkezin malzeme sayfasını açar.
+    await vi.waitFor(() => expect(S.ready).toBe(true));
+    const ac = (ad: string) => { go('material', Object.values(S.materials).find((m) => m.name.includes(ad))!.id); };
 
     ac('Deneme çubuk');
     await vi.waitFor(() => expect(kok.querySelector('[data-sa-partiler] table')).not.toBeNull());
@@ -59,7 +62,6 @@ describe('Malzemelerde son partiler ve sertifikalar (hammadde sertifikası)', ()
     expect(istekler.filter((y) => y.startsWith('/stok/')).length).toBe(1);
 
     kok.querySelector<HTMLElement>('[data-act="go"][data-page="materials"]')!.click();
-    await vi.waitFor(() => expect(kok.querySelector('[data-act="open-mat"]')).not.toBeNull());
     ac('Deneme levha');
     await vi.waitFor(() => expect(kok.querySelector('[data-sa-partiler]')?.textContent).toContain('tedarikçi partisi yok'));
     expect(istekler.filter((y) => y.startsWith('/stok/'))).toEqual(['/stok/malzemeler/21/son-partiler', '/stok/malzemeler/22/son-partiler']);

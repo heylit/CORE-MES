@@ -36,6 +36,17 @@
 @media (max-width: 767px) {
   .sa-ol-genis { display: none; }
   .sa-ol-telefon { display: block; }
+  /* 3906 b: dört özet kutusu alt alta listeyi ilk ekrandan itiyordu: 2x2, simgesiz; açıklama ekran okuyucuda kalır. */
+  .sa-ol-ozet { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--b-2); }
+  .sa-ol-ozet .tc-sayi-karti { min-height: 0; padding: var(--b-2) var(--b-3); }
+  .sa-ol-ozet .tc-sayi-simge { display: none; }
+  .sa-ol-ozet .tc-sayi-govde { min-width: 0; }
+  .sa-ol-ozet .tc-sayi-deger[data-sayisal] { font-size: var(--yazi-l); }
+  .sa-ol-ozet .tc-sayi-alt { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  /* Onay seçimi ile CSV tek satırda; seçimin adı ekran okuyucuda (kutuda seçili onay yazılı). */
+  .sa-ol-arac { flex-wrap: nowrap; align-items: center; inline-size: 100%; }
+  .sa-ol-arac > .tc-alan { flex: 1 1 0; min-inline-size: 0; }
+  .sa-ol-arac .tc-alan-etiket { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 }
 @media print {
   .sa-ol-agac-kap, .sa-ol-secim, .sa-ol-gorunum, .sa-ol-bas button { display: none; }
@@ -63,3 +74,7 @@
 /* Hücre alt satırındaki bağlantı (Kalite'de aç, firmaya bağla) soluk metin değil bağlantı gibi görünür. */
 .sa-ol-iki > small a, .sa-ol-kalite { color: var(--ink); text-decoration: underline; text-underline-offset: 2px; }
 .sa-ol-iki > small a:focus-visible, .sa-ol-kalite:focus-visible { outline: 2px solid var(--hazard); outline-offset: 2px; }
+@media (max-width: 767px) {
+  /* 3906 b: Görünümü kaydet çiplerin yanında; çipler kalan yerde yatay kayar. */
+  .sa-ol-tablo .tc-tablo-cipler { flex: 1 1 calc(var(--b-6) * 3); min-inline-size: 0; }
+}

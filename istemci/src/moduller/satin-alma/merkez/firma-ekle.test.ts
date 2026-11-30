@@ -5,6 +5,8 @@ import { ISTEK_KIMLIGI_BASLIGI } from '#paylasilan/istek-kimligi.ts';
 // Uygulamadaki yükleme sırası: store önce (store ile taşıyıcı birbirini döngüsel ithal eder).
 import './store.ts';
 import { merkeziBagla } from './bagla.ts';
+import { S } from './store.ts';
+import { eylemCalistir } from './ui.ts';
 import { rotalar } from '../rotalar.tsx';
 import { ayarEkranlari } from '../ayar-ekranlari.tsx';
 
@@ -53,8 +55,9 @@ describe('tedarikçi penceresinden yeni firma', () => {
     const kok = document.createElement('div');
     document.body.append(kok);
     const kapat = merkeziBagla(kok, { rol: 'buyer', sayfa: 'suppliers', yol: '/satin-alma/tedarikciler', git: () => {} });
-    await vi.waitFor(() => expect(kok.querySelector('[data-act="new-supplier"]')).not.toBeNull());
-    kok.querySelector<HTMLElement>('[data-act="new-supplier"]')!.click();
+    // 3906 b: liste ortak ızgaradadır (React); "Tedarikçi ekle" merkezin eylemini çağırır.
+    await vi.waitFor(() => expect(S.ready).toBe(true));
+    eylemCalistir('new-supplier');
 
     // Pencere kökü sayfanın gövdesindedir (2165).
     const pencere = document.getElementById('modal-root')!;
