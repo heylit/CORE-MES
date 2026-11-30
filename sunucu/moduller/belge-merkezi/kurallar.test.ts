@@ -183,11 +183,17 @@ describe('CZ-19/CZ-20 küçük resim seçimi', () => {
 
 describe('2138-2 gösterilen revizyon kodu', () => {
   test('antet önce gelir, boşsa kartın revizyonu, ikisi de yoksa null; merkezin harfi kullanılmaz', () => {
-    assert.equal(revizyonKodu(' 01 ', '00'), '01');
-    assert.equal(revizyonKodu(null, ' 00 '), '00');
-    assert.equal(revizyonKodu('  ', '00'), '00');
-    assert.equal(revizyonKodu(undefined, null), null);
-    assert.equal(revizyonKodu('', '  '), null);
+    assert.equal(revizyonKodu(' 01 ', '00', 'yayinda'), '01');
+    assert.equal(revizyonKodu(null, ' 00 ', 'yayinda'), '00');
+    assert.equal(revizyonKodu('  ', '00', 'yayinda'), '00');
+    assert.equal(revizyonKodu(undefined, null, 'yayinda'), null);
+    assert.equal(revizyonKodu('', '  ', 'yayinda'), null);
+  });
+  test('4013: kartın kodu yalnız yayındaki revizyona düşer; antetsiz eski ve taslak revizyonun kodu bilinmez, anteti olan kendi kodunu taşır', () => {
+    assert.equal(revizyonKodu(null, 'C', 'eski'), null);
+    assert.equal(revizyonKodu(null, 'C', 'taslak'), null);
+    assert.equal(revizyonKodu(' B ', 'C', 'eski'), 'B');
+    assert.equal(revizyonKodu('D', 'C', 'taslak'), 'D');
   });
 
   test('bağlı kartların revizyonu tek ve ortaksa o, farklıysa ya da yoksa null', () => {
