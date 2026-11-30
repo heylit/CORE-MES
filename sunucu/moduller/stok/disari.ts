@@ -416,6 +416,16 @@ export async function firmaFasonKonumlari(db: Db, firmaIdler: readonly number[])
   return m;
 }
 
+// 3980: fason adımından dönen kart (satın almanın fason ön talebi uygulanan parçayı buradan alır; bağ sunucu/kablolama.ts'te).
+export async function fasonDonenKartlari(db: Db, isEmriIdleri: readonly number[]): Promise<Map<number, number>> {
+  const m = new Map<number, number>();
+  for (const id of new Set(isEmriIdleri)) {
+    const no = await servis.fasonDonenKarti(db, id);
+    if (no !== null) m.set(id, no);
+  }
+  return m;
+}
+
 // 2902: Fabrika Haritası'nda yeni bölüm açıldı (bağ sunucu/kablolama.ts'te): açan kişide stok.harita-yaz varsa bölümün deposu açılır.
 export const bolumAcildiYansit = (db: Db, olay: { salonId: number; kod: string; islemler: readonly string[] }): Promise<void> => servis.bolumAcildiYansit(db, olay);
 // 2902 (karar 2903 a): istasyon açıldı (bağ sunucu/kablolama.ts'te): aktif istasyonun stok konumu hemen açılır.

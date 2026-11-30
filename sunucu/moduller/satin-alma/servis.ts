@@ -1056,7 +1056,10 @@ export async function onTalepleri(db: Db): Promise<OnTalepleriCevabi> {
   const acik = new Map(adaylar.map((x) => [x.isEmriId, x]));
   const bagli = await s.fasonBagliIsEmirleri(db, [...acik.keys()]);
   const yoksaylar = (await s.fasonYoksaylari(db)).filter((y) => acik.has(y.isEmriId));
-  const liste = fasonOnTalepAdaylari(adaylar, bagli, new Set(yoksaylar.map((y) => y.isEmriId)));
+  // 3980: ön talebin parçası fason adımından dönen karttır (girdili emirde önceki adımın parçası), emrin ürünü değil.
+  const donenler = fasonDonenKartCozucu === null ? new Map<number, number>() : await fasonDonenKartCozucu(db, adaylar.map((x) => x.isEmriId));
+  const liste = fasonOnTalepAdaylari(adaylar, bagli, new Set(yoksaylar.map((y) => y.isEmriId)))
+    .map((x) => ({ ...x, malzemeNo: donenler.get(x.isEmriId) ?? x.malzemeNo }));
   const plan = await planOnTalepleri(db);
   const planGidisleri = await planlananGidisler(db, liste.map((x) => x.isEmriId));
   const kartlar = await malzemeOzetleri(db, [...liste.flatMap((x) => (x.malzemeNo === null ? [] : [x.malzemeNo])), ...plan.yoksaylar.map((y) => y.malzemeNo)]);
@@ -1317,6 +1320,10 @@ async function planlananGidisler(db: Db, isEmriIdleri: readonly number[]): Promi
   }
   return m;
 }
+// 3980: fason adımından dönen kart stoktadır (stok satın almayı ithal eder); bağ yoksa emrin ürünü kalır.
+export type FasonDonenKartCozucusu = (db: Db, isEmriIdleri: readonly number[]) => Promise<ReadonlyMap<number, number>>;
+let fasonDonenKartCozucu: FasonDonenKartCozucusu | null = null;
+export function fasonDonenKartCozucusuKaydet(cozucu: FasonDonenKartCozucusu | null): void { fasonDonenKartCozucu = cozucu; }
 // 2426: stok satın almayı ithal eder; firmanın fason kutusu çözücüyle gelir (sunucu/kablolama.ts).
 export type FasonKonumuCozucusu = (db: Db, firmaIdler: readonly number[]) => Promise<ReadonlyMap<number, number>>;
 let fasonKonumuCozucu: FasonKonumuCozucusu | null = null;

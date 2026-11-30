@@ -143,6 +143,7 @@ export const onayliListeCozucusu = (cozucu: servis.OnayliListeCozucusu): void =>
 // 2424: dış operasyonlarda planlanan gidiş canlı plandan (plan satın almayı okuduğu için bağ kablolamada).
 export const fasonKonumuCozucusu = (cozucu: servis.FasonKonumuCozucusu): void => servis.fasonKonumuCozucusuKaydet(cozucu);
 export const planlananGidisCozucusu = (cozucu: servis.PlanlananGidisCozucusu): void => servis.planlananGidisCozucusuKaydet(cozucu);
+export const fasonDonenKartCozucusu = (cozucu: servis.FasonDonenKartCozucusu): void => servis.fasonDonenKartCozucusuKaydet(cozucu);
 // 3429-3 F3: satış siparişinin "Satın al" kalemleri ön talep kaynağıdır; bağlı kalemler siparişte kilitlidir ve açık talep iptali durdurur
 // (siparişler satın almayı ithal etmez; bağlar kablolamada).
 export type { SatisSiparisiKalemi, SatisSiparisiKalemCozucusu } from './servis.ts';
