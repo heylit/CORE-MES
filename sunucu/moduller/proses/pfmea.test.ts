@@ -10,7 +10,7 @@ import { uygulamaKur } from '#cekirdek/uygulama.ts';
 import { ISTEK_KIMLIGI_BASLIGI } from '#paylasilan/istek-kimligi.ts';
 import { pfmeaCevabi, pfmeaYayinCevabi, prosesPanoCevabi, prosesPanoHalkalariCevabi, type PfmeaAksiyonu, type PfmeaApKurali, type PfmeaCevabi, type PfmeaSatirGirdisi } from '#paylasilan/sozlesme/proses.ts';
 import { denetimYaz } from '../denetim/disari.ts';
-import { pfmeaKontrolKaynagi } from './disari.ts';
+import { parcaninPfmeaYayinlari, pfmeaKontrolKaynagi, prosesEcoKapisiKaydet, type ProsesEcoKapisiGirdisi } from './disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { ornekMalzemeNo } from '../malzemeler/disari.ts';
@@ -351,5 +351,30 @@ describe('PFMEA (gerçek PostgreSQL, gerçek giriş)', () => {
     assert.deepEqual(kaynak?.zincirler.map((x) => [x.zincirNo, x.hataTuru, x.balonNo, x.oncelik]),
       [[b.zincirNo, 'ORN B düzeltildi', 1, 'yuksek'], [b.zincirNo + 1, 'ORN C', 1, 'yuksek']]);
     assert.equal(await o().vt.tx((db) => pfmeaKontrolKaynagi(db, 2147483000)), null, 'PFMEA olmayan parça');
+  });
+  test('PF-11 3998-3: yayın ECO kapısına sorulur (false 400, yayın yok); geçince yeni revizyon; yayın listesi dışarıdan yeni önce', async () => {
+    const once = await o().vt.tx((db) => parcaninPfmeaYayinlari(db, parca));
+    const p = (await oku('proses')).pfmea!;
+    const surum = (await tamam<{ surum: number }>('proses', 'POST', yol(), {
+      surum: p.surum, satirlar: p.satirlar.map((x) => satir({ hataTuru: x.hataTuru, zincirNo: x.zincirNo, gerekce: 'ORN gerekçe' })),
+    })).surum;
+    const yy = `/proses/pfmea/${String(parca)}/yayinla`;
+    const sorulan: ProsesEcoKapisiGirdisi[] = [];
+    let geri = prosesEcoKapisiKaydet(async (_db, g) => { sorulan.push(g); return false; });
+    try {
+      assert.equal((await istek('proses', 'POST', yy, { surum })).durum, 400);
+    } finally { geri(); }
+    assert.deepEqual(await o().vt.tx((db) => parcaninPfmeaYayinlari(db, parca)), once, 'reddedilen yayın kayıt bırakmaz');
+    geri = prosesEcoKapisiKaydet(async (_db, g) => { sorulan.push(g); return true; });
+    try {
+      const { revizyon } = await tamam<{ revizyon: number }>('proses', 'POST', yy, { surum });
+      const beklenen = (once[0]?.revizyon ?? 0) + 1;
+      assert.equal(revizyon, beklenen);
+      assert.deepEqual(sorulan.map((g) => [g.tur, g.malzemeId, g.revizyonId, g.surum, g.ilk]),
+        [['pfmea', parca, beklenen, surum, once.length === 0], ['pfmea', parca, beklenen, surum, once.length === 0]]);
+      const sonra = await o().vt.tx((db) => parcaninPfmeaYayinlari(db, parca));
+      assert.deepEqual(sonra.map((x) => x.revizyon), [beklenen, ...once.map((x) => x.revizyon)]);
+      assert.equal(sonra[0]?.pfmeaSurum, surum);
+    } finally { geri(); }
   });
 });

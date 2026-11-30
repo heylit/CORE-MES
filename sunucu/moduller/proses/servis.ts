@@ -211,10 +211,25 @@ export async function ncProgramOnayla(db: Db, kisiId: number, id: number, surum:
   if (mevcut.surum !== surum) throw eskiSurum();
   const red = ncOnayReddi(mevcut.durum);
   if (red !== null) throw dogrulama(red, 'durum');
+  if (!(await ecoKapisindanGecer(db, { tur: 'nc', malzemeId: mevcut.malzemeId, revizyonId: id, surum: surum + 1, etiket: `NC programı ${mevcut.ad}`,
+    ilk: !(await sorgular.ncSurumuVarMi(db, id)) }))) throw dogrulama('Bu NC sürümü yayına alınmış bir ECO\'da yok; önce Değişiklik Yönetimi\'nde ECO açın.', 'durum');
   const s = await sorgular.programOnayla(db, id, surum, kisiId);
   if (s === null) throw eskiSurum();
+  await sorgular.ncSurumuYaz(db, id);
   return s;
 }
+
+// ECO kapısı (3998-3; 3908): Değişiklik Yönetimi kablolamada bağlar (o modül prosesi ithal eder). Bağ yoksa kapı açıktır. Kapı false
+// dönerse işlem yapılmaz; fırlatırsa iletisi kullanıcıya gider.
+export interface ProsesEcoKapisiGirdisi { tur: 'nc' | 'pfmea'; malzemeId: number; revizyonId: number; surum: number | null; etiket: string; ilk: boolean }
+export type ProsesEcoKapisi = (db: Db, g: ProsesEcoKapisiGirdisi) => Promise<boolean>;
+let ecoKapisi: ProsesEcoKapisi | null = null;
+export function prosesEcoKapisiKaydet(k: ProsesEcoKapisi | null): () => void {
+  const onceki = ecoKapisi;
+  ecoKapisi = k;
+  return () => { ecoKapisi = onceki; };
+}
+const ecoKapisindanGecer = (db: Db, g: ProsesEcoKapisiGirdisi): Promise<boolean> => (ecoKapisi === null ? Promise.resolve(true) : ecoKapisi(db, g));
 
 // Program kütüphanesi (3923-5): bütün parçaların programları, parça ve tezgâh adıyla; takım ve aparat ayrıntısı parça görünümündedir.
 export async function ncKutuphanesi(db: Db): Promise<NcKutuphaneCevabi> {
@@ -336,6 +351,11 @@ export async function pfmeaYayinla(db: Db, kisiId: number, malzemeNo: number, su
   if (v.pfmea === null) throw bulunamadi('PFMEA başlatılmamış.');
   const eksik = yayinEksikleri(v.pfmea);
   if (eksik.length > 0) throw dogrulama(eksik.map((e) => YAYIN_EKSIK_ILETISI[e]).join(' '), 'surum');
+  const onceki = await sorgular.pfmeaYayinlari(db, malzemeNo);
+  const revizyon = (onceki[0]?.revizyon ?? 0) + 1;
+  if (!(await ecoKapisindanGecer(db, { tur: 'pfmea', malzemeId: malzemeNo, revizyonId: revizyon, surum, etiket: `PFMEA revizyon ${String(revizyon)}`, ilk: onceki.length === 0 }))) {
+    throw dogrulama('Bu PFMEA revizyonu yayına alınmış bir ECO\'da yok; önce Değişiklik Yönetimi\'nde ECO açın.', 'surum');
+  }
   const { yayinlar: _y, ...pfmea } = v.pfmea;
   const operasyonlar = (await yururlukteOperasyonlar(db, [malzemeNo])).map((o) => ({ opNo: o.kayitliOpNo, ad: o.ad }));
   return kisitKorumali({
