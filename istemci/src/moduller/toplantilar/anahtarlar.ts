@@ -5,4 +5,5 @@ export const anahtarlar = {
   liste: (kapsam: ToplantiKapsami) => ['toplantilar', 'liste', kapsam] as const,
   ayrinti: (id: number) => ['toplantilar', 'ayrinti', id] as const,
   girdiler: (id: number) => ['toplantilar', 'girdiler', id] as const,
+  rfqKonusu: (rfqId: number) => ['toplantilar', 'rfq-konusu', rfqId] as const,
 };

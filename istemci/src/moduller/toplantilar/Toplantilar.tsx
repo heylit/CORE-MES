@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import type { Toplanti, ToplantiKapsami, ToplantiListesiCevabi, ToplantiOzeti } from '#paylasilan/sozlesme/toplantilar.ts';
 import { KONU_TUR_ADLARI, SABLON_TANIMLARI, TOPLANTI_DURUM_ADLARI, TOPLANTI_TUR_ADLARI } from '#paylasilan/sozlesme/toplanti-sabitleri.ts';
 import { DurumKutusu, Kart, Rozet, Sekmeler, Tablo, Dugme, type Sutun } from '../../ortak/arayuz/index.ts';
@@ -29,7 +29,7 @@ const SUTUNLAR: Sutun<ToplantiOzeti>[] = [
 
 // Yönetim sayfası (/toplantilar, ikinci menü yaklaşan ve geçmiş) ile katılımcının sayfası (/profil/toplantilarim, Profilim altı) aynı listedir;
 // katılımcı kendi toplantılarını görür, yazma düğmesi yalnız `toplantilar.yaz` ile gelir (sunucunun izni).
-export function Toplantilar({ kapsam: verilen, kok = '/toplantilar', yeni = false }: { kapsam?: ToplantiKapsami; kok?: string; yeni?: boolean }) {
+export function Toplantilar({ kapsam: verilen, kok = '/toplantilar', yeni = false, rfqId }: { kapsam?: ToplantiKapsami; kok?: string; yeni?: boolean; rfqId?: number }) {
   const git = useNavigate();
   const [secilen, secilenYaz] = useState<ToplantiKapsami>('yaklasan');
   const kapsam = verilen ?? secilen;
@@ -65,7 +65,7 @@ export function Toplantilar({ kapsam: verilen, kok = '/toplantilar', yeni = fals
         {kapsam === 'gecmis' && <p className="tc-top-ipucu">Son 200 toplantı gösterilir.</p>}
       </div>
       {formAcik && izin?.yaz === true && (
-        <ToplantiFormu toplanti={null} eposta={izin.eposta} kapat={() => formAcikYaz(false)} kaydedildi={(t: Toplanti) => { formAcikYaz(false); ac(t.id); }} />
+        <ToplantiFormu toplanti={null} eposta={izin.eposta} rfqId={rfqId} kapat={() => formAcikYaz(false)} kaydedildi={(t: Toplanti) => { formAcikYaz(false); ac(t.id); }} />
       )}
     </Kart>
   );
@@ -73,5 +73,10 @@ export function Toplantilar({ kapsam: verilen, kok = '/toplantilar', yeni = fals
 
 export const YaklasanToplantilar = () => <Toplantilar kapsam="yaklasan" />;
 export const GecmisToplantilar = () => <Toplantilar kapsam="gecmis" />;
-export const YeniToplanti = () => <Toplantilar kapsam="yaklasan" yeni />;
+// 3904-3: RFQ sayfasının "Toplantı aç" düğmesi /toplantilar/yeni?rfq=<id> açar; konu o RFQ olur.
+export function YeniToplanti() {
+  const [ara] = useSearchParams();
+  const rfq = Number(ara.get('rfq'));
+  return <Toplantilar kapsam="yaklasan" yeni rfqId={Number.isInteger(rfq) && rfq > 0 ? rfq : undefined} />;
+}
 export const Toplantilarim = () => <Toplantilar kok="/profil/toplantilarim" />;

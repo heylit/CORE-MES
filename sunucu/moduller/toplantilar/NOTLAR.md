@@ -55,3 +55,9 @@
 - RFQ başkasına kopyalanmaz (RFQ yazarıyla uzlaşı): kapanış görüntüsü RFQ bloklarının yerine boş işaret saklar, kapanmış toplantıda bu bloklar okuyan için canlı okunur (RFQ'daki sonraki değişiklik görünür).
 - Göç 20261130073700: `rfq_id` sütunu, tek konu kısıtı ve tür kısıtı genişler; satır değişmez.
 
+
+## 3904 a dilim 3: RFQ sayfasından toplantı (kart 3904-3, RFQ yazarı 4001-7 ile)
+- `/toplantilar/yeni?rfq=<id>`: yeni toplantı formu üretilebilirlik GG şablonu ve Konu=RFQ ile açılır; RFQ `konu-ara?tur=rfq&id=` ile okuyana göre gelir ve seçilir. Bulunamazsa (okuyamayan, iptal, olmayan) konu boş kalır, formda ileti. Şablonun ön seçimi varsayım (geri alma ucuz).
+- `konu-ara` `id` alır, yalnız RFQ konusunda (başka türde 400).
+- İptal RFQ konu olarak bağlanamaz (400 "RFQ bulunamadı."), aramada da gelmez.
+- `disari.ts` `rfqToplantilari(db, kullanici, rfqId)`: `{ id, baslik, baslangic, durum }[]`, okuyanın görebildikleri (toplantilar.oku hepsini, diğeri düzenlediği ya da katıldığı), başlangıç yeniden eskiye.

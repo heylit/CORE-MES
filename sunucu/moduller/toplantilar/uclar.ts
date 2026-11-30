@@ -19,7 +19,7 @@ export const uclar = [
   }),
   uc({
     yontem: 'GET', yol: '/toplantilar/konu-ara', yetki: 'toplantilar.yaz', sorgu: konuAramaSorgusu, cevap: konuAramaCevabi,
-    isle: ({ db, kullanici, sorgu }) => konuAra(db, kullanici, sorgu.tur, sorgu.q),
+    isle: ({ db, kullanici, sorgu }) => konuAra(db, kullanici, sorgu.tur, sorgu.q, sorgu.id),
   }),
   uc({
     yontem: 'GET', yol: '/toplantilar/:id', yetki: 'oturum', sahiplik: 'kendi', parametre: toplantiParametresi, cevap: toplantiSemasi,

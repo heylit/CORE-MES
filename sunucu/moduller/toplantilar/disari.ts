@@ -2,3 +2,5 @@
 export { takvimKayitlari } from './servis.ts';
 // 3842 a: girdi bloğu için Kalite Merkezi özeti ters yönde bağlanır (kablolama).
 export { kaliteOzetiCozucusuKaydet } from './girdiler.ts';
+// 3904-3: RFQ sayfası RFQ'ya bağlı toplantıları okuyana göre listeler (RFQ yazarıyla uzlaşı).
+export { rfqToplantilari } from './servis.ts';

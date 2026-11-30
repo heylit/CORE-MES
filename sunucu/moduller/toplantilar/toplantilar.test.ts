@@ -13,7 +13,7 @@ import { denetimYaz } from '../denetim/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
-import { takvimKayitlari } from './disari.ts';
+import { rfqToplantilari, takvimKayitlari } from './disari.ts';
 import { aksiyonHatirlatmalari } from './servis.ts';
 import { butunOlaylariVeEskiKademeleriAc } from '../bildirim/disari.ts';
 
@@ -557,6 +557,40 @@ describe('toplantılar (gerçek PostgreSQL)', () => {
     const serbest = await tamam<Toplanti>(c.yonetici, 'POST', '/toplantilar', govde({ sablon: 'uretilebilirlik-gg', gundem: ['Riskler'] }));
     const bos = await tamam<GirdilerCevabi>(c.yonetici, 'GET', `/toplantilar/${String(serbest.id)}/girdiler`);
     assert.deepEqual(bos.bloklar.find((x) => x.kod === 'rfq-ozet')!.satirlar.map((x) => x.etiket), ['Konu RFQ değil; RFQ seçilince dolar']);
+  });
+
+  test('RFQ sayfasından toplantı (3904-3): kimlikle tek RFQ okunur; iptal RFQ ne aranır ne bağlanır; rfqToplantilari okuyana göre, en yenisi önce', async () => {
+    const [rfqId, iptalId, digerId] = await ortam!.vt.tx(async (db) => {
+      const firma = (await db.tek<{ id: number }>("INSERT INTO musteri_tedarikci_firma (ad, tur, olusturan_id) VALUES ('ORN Müşteri 3', 'musteri', $1) RETURNING id", [kisi.yonetici]))!.id;
+      const yeni = async (no: string) => (await db.tek<{ id: number }>("INSERT INTO siparisler_rfq (no, firma_id, konu, olusturan_id) VALUES ($1, $2, 'ORN Mil', $3) RETURNING id", [no, firma, kisi.yonetici]))!.id;
+      const ids = [await yeni('ORN-RFQ-31'), await yeni('ORN-RFQ-32'), await yeni('ORN-RFQ-33')];
+      await db.sorgu("UPDATE siparisler_rfq SET durum = 'iptal', iptal_nedeni = 'ORN neden' WHERE id = $1", [ids[1]]);
+      return ids as [number, number, number];
+    });
+    const ara = (k: string, sorgu: string) => tamam<{ sonuclar: { id: number; kod: string }[] }>(k, 'GET', `/toplantilar/konu-ara?${sorgu}`);
+    assert.deepEqual((await ara(c.yonetici, `tur=rfq&id=${String(rfqId)}`)).sonuclar.map((x) => [x.id, x.kod]), [[rfqId, 'ORN-RFQ-31']]);
+    assert.deepEqual((await ara(c.yonetici, `tur=rfq&id=${String(iptalId)}`)).sonuclar, []);
+    assert.deepEqual((await ara(c.yonetici, 'tur=rfq&id=999999')).sonuclar, []);
+    assert.deepEqual((await ara(c.yonetici, 'tur=rfq&q=ORN-RFQ-32')).sonuclar, []);
+    assert.equal((await istek(c.yonetici, 'GET', '/toplantilar/konu-ara?tur=firma&id=1')).durum, 400);
+    const yazar = await rolluGiris({ giris: app, vt: ortam!.vt, kisiOlustur: yoneticiOlustur })(['sayfa.toplantilar', 'toplantilar.yaz']);
+    assert.deepEqual((await ara(yazar, `tur=rfq&id=${String(rfqId)}`)).sonuclar, []);
+    const iptal = await istek(c.yonetici, 'POST', '/toplantilar', govde({ sablon: 'uretilebilirlik-gg', gundem: ['Riskler'], konu: { tur: 'rfq', id: iptalId } }));
+    assert.deepEqual([iptal.durum, JSON.stringify(iptal.govde).includes('RFQ bulunamadı.')], [400, true]);
+
+    const ac = (baslik: string, gunu: number, katilimcilar: { kisiId: number; zorunlu: boolean }[]) => tamam<Toplanti>(c.yonetici, 'POST', '/toplantilar', govde({
+      baslik, sablon: 'uretilebilirlik-gg', gundem: ['Riskler'], konu: { tur: 'rfq', id: rfqId }, baslangic: an(gun(gunu), '10:00'), bitis: an(gun(gunu), '10:45'), katilimcilar,
+    }));
+    // Geç başlayan önce açılır: sıra kimliğe değil başlangıca göredir.
+    const yeni = await ac('ORN GG yeni', 3, []);
+    const eski = await ac('ORN GG eski', 1, [{ kisiId: kisi.katilimci, zorunlu: true }]);
+    await ac('ORN GG diger', 2, []).then((t) => ortam!.vt.tx((db) => db.sorgu('UPDATE toplantilar_toplanti SET rfq_id = $1 WHERE id = $2', [digerId, t.id])));
+    const oku = (id: number, islemler: string[]) => ortam!.vt.tx((db) => rfqToplantilari(db, { id, ad: 'x', islemler } as never, rfqId));
+    const hepsi = await oku(kisi.yonetici, ['toplantilar.oku']);
+    assert.deepEqual(hepsi.map((x) => [x.id, x.baslik, x.durum]), [[yeni.id, 'ORN GG yeni', 'planlandi'], [eski.id, 'ORN GG eski', 'planlandi']]);
+    assert.equal(hepsi[0]!.baslangic, yeni.baslangic);
+    assert.deepEqual((await oku(kisi.katilimci, [])).map((x) => x.id), [eski.id]);
+    assert.deepEqual(await oku(kisi.yabanci, []), []);
   });
 
   test('önceki aksiyonlar: aynı şablonun önceki toplantısındaki açık aksiyon görünür; okuyanın göremediği toplantınınki gelmez, görüntüde de', async () => {
