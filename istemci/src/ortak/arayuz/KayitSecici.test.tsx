@@ -44,11 +44,14 @@ describe('KayitSecici (#1317)', () => {
     sunucu((a) => (a.searchParams.get('sayfa') === '2' ? { sonuclar: [kayit(31, 'M-31')], dahaVar: false } : { sonuclar: [kayit(1, 'M-1')], dahaVar: true }));
     const sec = vi.fn();
     sar(<MakineSecici etiket="Makine" deger={{ id: 1, kod: 'M-1', ad: 'Deneme M-1' }} sec={sec} bosaltilabilir pasifler />);
-    expect(screen.getByRole('button', { name: 'Makine' }).textContent).toContain('M-1 Deneme M-1');
-    fireEvent.click(screen.getByRole('button', { name: 'Makine' }));
+    // Seçili kayıt erişilebilir adda ve ipucunda tam metindir (4004).
+    const dugme = screen.getByRole('button', { name: 'Makine: M-1 Deneme M-1' });
+    expect(dugme.textContent).toContain('M-1 Deneme M-1');
+    expect(dugme.getAttribute('title')).toBe('M-1 Deneme M-1');
+    fireEvent.click(dugme);
     fireEvent.click(await screen.findByRole('option', { name: /M-1/ }));
     expect(sec).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole('button', { name: 'Makine' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Makine: M-1 Deneme M-1' }));
     const sonraki = await screen.findByRole('button', { name: 'Sonraki sayfa' }) as HTMLButtonElement;
     await waitFor(() => { expect(sonraki.disabled).toBe(false); });
     fireEvent.click(sonraki);

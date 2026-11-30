@@ -17,3 +17,7 @@
 .tc-ksecici-sayfa { display: flex; align-items: center; justify-content: space-between; gap: var(--b-2); }
 .tc-ksecici-sayfa button { display: flex; padding: var(--b-1); color: inherit; background: none; border: 1px solid var(--edge2); border-radius: var(--b-1); cursor: pointer; }
 .tc-ksecici-sayfa button:disabled { opacity: .5; cursor: not-allowed; }
+/* Pencerede (form) seçili kayıt "…" ile kesilmez, satıra sarar: pencere her genişlikte dardır ve dokunmatikte ipucu görünmez.
+   Sayfa araç çubuğunda tek satır kalır (ilk ekran yerleşimi oynamasın); tam metin ipucunda ve erişilebilir addadır. */
+.tc-pencere .tc-ksecici-dugme { padding-block: var(--b-1); }
+.tc-pencere .tc-ksecici-metin { white-space: normal; overflow-wrap: anywhere; }
