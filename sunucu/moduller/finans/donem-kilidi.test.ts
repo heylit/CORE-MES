@@ -6,6 +6,7 @@ import { testVeritabaniKur } from '#cekirdek/test-vt.ts';
 import type { TestVeritabani } from '#cekirdek/test-vt.ts';
 import { uygulamaKur } from '#cekirdek/uygulama.ts';
 import { ISTEK_KIMLIGI_BASLIGI } from '#paylasilan/istek-kimligi.ts';
+import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
 import type { Belge, Odeme } from '#paylasilan/sozlesme/finans.ts';
 import { denetimYaz } from '../denetim/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
@@ -17,7 +18,7 @@ const PAROLA = 'dogru-parola-1';
 const KILITLI = '2026-10';
 const ACIK_AY_TARIHI = '2026-09-15';
 const KILITLI_TARIH = '2026-10-10';
-const BUGUN_AYI_TARIHI = new Date().toISOString().slice(0, 10);
+const BUGUN_AYI_TARIHI = tesisGunu(new Date());
 interface Cevap<T = unknown> { durum: number; govde: T }
 
 describe('finans dönem kilidi (3672, gerçek PostgreSQL)', () => {
