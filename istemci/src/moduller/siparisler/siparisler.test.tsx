@@ -22,6 +22,11 @@ import { BildirimSaglayici } from '../../ortak/arayuz/index.ts';
 import { tabloTercihleriniSifirla } from '../../ortak/veri/tablo-tercihi.ts';
 import { rotalar } from './rotalar.tsx';
 import { ESKI_SURUM_ILETISI } from './yazma.ts';
+import type { KagitVerisi } from './siparis-pdf.ts';
+
+// Sipariş PDF'i ortak belge parçasıyla basılır; ekran testi yalnız formdaki değerlerin indirmeye gittiğini ölçer (belge siparis-pdf.test.ts).
+const pdf = vi.hoisted(() => ({ indir: vi.fn<(v: KagitVerisi) => Promise<void>>(() => Promise.resolve()) }));
+vi.mock('./siparis-pdf.ts', async (asil) => ({ ...await asil<object>(), siparisPdfIndir: pdf.indir }));
 
 const KOK: Islem[] = ['sayfa.siparisler', 'siparisler.oku'];
 const OKUYUCU: Kullanici = { id: 2, ad: 'Deneme Okuyucu', islemler: KOK };
@@ -2792,19 +2797,18 @@ describe('Sipariş formu tek akış ve özet (3903 E)', () => {
     expect(kalem.getByLabelText(/^Kalem 1 karşılama/)).toBeTruthy();
   });
 
-  it('yeni siparişte eksikler özette listelenir; Yazdır / PDF basım penceresini açar, kâğıt formdan çizilir', async () => {
-    const yazdir = vi.spyOn(window, 'print').mockImplementation(() => undefined);
+  it('yeni siparişte eksikler özette listelenir; PDF indir formdaki değerlerle taslak PDF ister', async () => {
+    pdf.indir.mockClear();
     const istekler = sunucuKur(FIYATCI);
     ac('/siparisler/yeni');
     await oturumCozuldu(istekler);
     const ozet = within(screen.getByRole('region', { name: 'Özet' }));
     expect(ozet.getByText('Müşteri: Firma seçin.')).toBeTruthy();
     expect(ozet.getByText('Kalem 1: Malzeme kartı seçin.')).toBeTruthy();
-    fireEvent.click(ozet.getByRole('button', { name: 'Yazdır / PDF' }));
-    expect(yazdir).toHaveBeenCalledTimes(1);
-    expect(document.title).toBe('Satis-siparisi-taslak');
-    expect(document.querySelector('.tc-tf-baski')?.textContent).toContain('SATIŞ SİPARİŞİ');
-    yazdir.mockRestore();
+    expect(ozet.queryByRole('button', { name: 'Yazdır / PDF' })).toBeNull();
+    fireEvent.click(ozet.getByRole('button', { name: 'PDF indir' }));
+    await waitFor(() => { expect(pdf.indir).toHaveBeenCalledTimes(1); });
+    expect(pdf.indir.mock.calls[0]![0]).toMatchObject({ no: null, firma: null, fiyatGorur: true, kalemler: [{ ad: 'Kart seçilmedi' }] });
   });
 
   it('fiyat yetkisi olmayan özette tutar görmez', async () => {
@@ -2813,7 +2817,10 @@ describe('Sipariş formu tek akış ve özet (3903 E)', () => {
     await oturumCozuldu(istekler);
     const ozet = within(screen.getByRole('region', { name: 'Özet' }));
     expect(ozet.queryByText('Genel toplam')).toBeNull();
-    expect(document.querySelector('.tc-tf-baski')?.textContent).not.toContain('Birim fiyat');
+    pdf.indir.mockClear();
+    fireEvent.click(ozet.getByRole('button', { name: 'PDF indir' }));
+    await waitFor(() => { expect(pdf.indir).toHaveBeenCalledTimes(1); });
+    expect(pdf.indir.mock.calls[0]![0].fiyatGorur).toBe(false);
   });
 });
 
