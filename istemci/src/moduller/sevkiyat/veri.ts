@@ -84,7 +84,11 @@ export function usePlanKomutu(tarih: string) {
   const istemci = useQueryClient();
   return useMutation({
     mutationFn: (komut: PlanKomutu) => (komut.tur === 'onayla' || komut.tur === 'onayi-kaldir' ? korumaliPost<GunPlaniCevabi> : api.post<GunPlaniCevabi>)(`/sevkiyat/planlar/${tarih}/${komut.tur}`, komut.govde),
-    onSuccess: (plan) => istemci.setQueryData(anahtarlar.gunPlani(tarih), plan),
+    onSuccess: (plan, komut) => {
+      istemci.setQueryData(anahtarlar.gunPlani(tarih), plan);
+      // G7: onay (ve kaldırılması) işlerin kalemlerini depoya düşürür ya da geri alır; Yükle adımı eski "Hazır değil"i göstermesin.
+      if (komut.tur === 'onayla' || komut.tur === 'onayi-kaldir') void istemci.invalidateQueries({ queryKey: ['sevkiyat', 'tum-isler'] });
+    },
   });
 }
 

@@ -763,8 +763,9 @@ async function gunPlaniCevabi(v: GunVerisi, kaynak: HaritaKaynagi): Promise<GunP
   const pasifNoktali = (i: IsSatiri) => [i.alisNoktasiId, i.birakisNoktasiId].some((n) => n !== null && !isNoktalari.get(n)?.aktif);
   // Araca konmuş ama noktası yol ağına bağlanmayan iş rotada hesaplanmaz; onayı engellesin diye burada da sayılır.
   const yolsuz = new Map((hesap?.atanamayan ?? []).filter((a) => YOL_BAGLANTISI_NEDENLERI.has(a.neden)).map((a) => [Number(a.is), a.neden]));
-  const atanamayan = v.isler
-    .filter((i) => yerdekiler.has(i.id) && (pasifNoktali(i) || yolsuz.has(i.id)))
+  const planda = v.isler.filter((i) => yerdekiler.has(i.id));
+  const atanamayan = planda
+    .filter((i) => pasifNoktali(i) || yolsuz.has(i.id))
     .map((i) => ({ isId: i.id, neden: pasifNoktali(i) ? 'Noktası pasifleştirilmiş; işi güncelleyin ya da iptal edin.' : `${yolsuz.get(i.id)!}.` }));
   return {
     tarih: v.tarih, gunTipi: gunTipi(v.tarih), amac, surum: v.plan?.surum ?? null, onaylandi: v.plan?.onaylandi ?? null,
@@ -776,7 +777,8 @@ async function gunPlaniCevabi(v: GunVerisi, kaynak: HaritaKaynagi): Promise<GunP
     karsilastirma,
     onayEngelleri: v.plan?.onaylandi ? [] : onayEngelleri(
       (hesap?.rotalar ?? []).map((r) => ({ aracAdi: aracAdi.get(Number(r.arac)) ?? r.arac, kurallaraUygun: r.kurallaraUygun })),
-      paket !== null, v.fabrika !== null, atanamayan.length, rotalar.some((r) => r.ogeler.some((o) => !('araDonus' in o))),
+      paket !== null, v.fabrika !== null, planda.filter(pasifNoktali).length, rotalar.some((r) => r.ogeler.some((o) => !('araDonus' in o))),
+      planda.filter((i) => !pasifNoktali(i) && yolsuz.has(i.id)).map((i) => yolsuz.get(i.id)!),
     ),
   };
 }

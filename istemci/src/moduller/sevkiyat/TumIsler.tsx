@@ -489,7 +489,7 @@ export function TumIsler() {
                     <span>Serbest bırakılan iş sevkiyata düşer; sevk mi alım mı olacağını sevkiyat seçer. Fason önceki adım, ürün bütün adımlar bitince serbest bırakılır; beklemeden çıkarmak için ⋯.</span>
                   </> : <>
                     <span className="tc-ti-lejant"><i data-gecikti />geciken</span>
-                    <span>Sevkiyat "Sevk et" / "Al" der; depo son çıkışı ya da kabulü yapar.</span>
+                    <span>Sevkiyat planı onaylanınca iş depoya düşer; depo son çıkışı ya da kabulü yapar.</span>
                   </>}
                 </p>
               </>

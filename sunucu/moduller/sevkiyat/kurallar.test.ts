@@ -5,7 +5,7 @@ import {
   aracIhlalleri, araDonusleriTemizle, bolmeIhlali, durumGecisiIhlali, ileriSonucIhlali, gunTipi, isDegistirilebilir, isDuzenlenebilir, isIhlalleri, onayEngelleri, planDegistirilebilir, yeniIsDurumu,
   planYapisiIhlalleri, rotalariTamamla, saattenDakika, tekRotaIhlalleri, yinelemeButcesi,
   depoGeriAlIhlali, elleKalemIhlalleri, kapanisSevki, serbestBirakmaIhlali, tasimaIhlali, tetikGeriAlIhlali, tetikIhlali, tumIsAsamasi,
-  teslimDepoIhlali, TESLIM_CIKISSIZ, TESLIM_DEPOSUZ, TESLIM_HAZIRSIZ,
+  teslimDepoIhlali, TESLIM_CIKISSIZ, TESLIM_DEPOSUZ, TESLIM_HAZIRSIZ, depoIhlali, KALEM_DEPODA_DEGIL,
 } from './kurallar.ts';
 import type { AracGirdisi, AsamaGirdisi, IsGirdisi } from './kurallar.ts';
 
@@ -322,4 +322,16 @@ test('3925: tetiklenmiş işte teslim gidişin depo çıkışından sonra; tetik
   assert.equal(teslimDepoIhlali('tamamlandi', false, [gidis(false, false)]), TESLIM_HAZIRSIZ);
   assert.equal(teslimDepoIhlali('yapilamadi', true, [gidis(false)]), null);
   assert.equal(teslimDepoIhlali('tamamlandi', false, []), null, 'kalemsiz iş');
+});
+
+test('G8: depoya düşmemiş kalemde depo iletisi var olmayan "Sevk et" düğmesini anmaz', () => {
+  assert.equal(depoIhlali({ yon: 'gidis', asama: 'planlandi' }, 'cikis'), KALEM_DEPODA_DEGIL);
+  assert.equal(depoIhlali({ yon: 'gidis', asama: 'depoda' }, 'cikis'), null);
+  for (const m of [KALEM_DEPODA_DEGIL, TESLIM_DEPOSUZ]) assert.doesNotMatch(m, /Sevk et|"Al"/);
+});
+
+test('G6: yol ağına bağlanamayan iş pasif noktalı sayılmaz; neden adıyla ve sayısıyla yazılır', () => {
+  const n = 'Fabrika konumu yol ağına bağlanamıyor';
+  assert.deepEqual(onayEngelleri([{ aracAdi: 'Araç 1', kurallaraUygun: true }], true, true, 0, true, [n, n]), [`${n}: planda 2 iş.`]);
+  assert.deepEqual(onayEngelleri([{ aracAdi: 'Araç 1', kurallaraUygun: true }], true, true, 1, true, [n]), ['Planda noktası pasifleştirilmiş 1 iş var.', `${n}: planda 1 iş.`]);
 });
