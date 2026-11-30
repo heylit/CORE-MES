@@ -1,7 +1,7 @@
 import type { IkinciMenuTanimi, SayfaTanimi } from '../sayfa-tanimi.ts';
 
 export const ISTASYONLAR_SAYFALARI = [
-  { yol: '/istasyonlar', islem: 'sayfa.istasyonlar', baslik: 'İstasyonlar', simge: 'cpu', grup: 'Tanımlar', sira: 20, aramaUcu: '/istasyonlar/ara' },
+  { yol: '/istasyonlar', islem: 'sayfa.istasyonlar', baslik: 'İstasyonlar', simge: 'cpu', grup: 'Tanımlar', sira: 20 },
 ] as const satisfies readonly SayfaTanimi[];
 
 // Kaynaklar tek sayfanın bölümleridir (Reçete ve Rota düzeni, kart #1109); bölümü adres seçer (`Istasyonlar.tsx` bölümleri bu maddelerden okur).

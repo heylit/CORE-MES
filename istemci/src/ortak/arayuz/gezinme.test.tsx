@@ -56,7 +56,7 @@ const geri = () => ust().getByRole('button', { name: /^Geri/ });
 const ileri = () => ust().getByRole('button', { name: /^İleri/ });
 const adres = () => screen.getByTestId('adres').textContent;
 const anaMenudenAc = (ad: string) => { fireEvent.click(within(screen.getByRole('navigation', { name: 'Ana menü' })).getByRole('link', { name: ad })); };
-const kutu = () => ust().getByRole('combobox', { name: 'Sayfa ya da menü ara' });
+const kutu = () => ust().getByRole('combobox', { name: 'Sayfa ya da kayıt ara' });
 const yaz = (metin: string) => { fireEvent.change(kutu(), { target: { value: metin } }); };
 const sonuclar = () => screen.queryAllByRole('option').map((s) => s.textContent);
 

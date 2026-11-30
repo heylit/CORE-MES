@@ -1,19 +1,14 @@
 import { uc } from '#cekirdek/uc.ts';
-import { ISTASYON_YAZMA_ISLEMLERI } from '#paylasilan/islemler.ts';
 import { kayitAramaCevapSemasi, kayitAramaSorguSemasi } from '#paylasilan/ikinci-menu.ts';
 import { KAYIT_ARAMA_EN_COK_SONUC } from '#paylasilan/sayfa-tanimi.ts';
 import { SECIM_SAYFA_BOYU, tesisSecimCevabi, tesisSecimSorgusu } from '#paylasilan/sozlesme/istasyonlar.ts';
-import { tesisAra, tesisSecimAra } from './sorgular.ts';
+import { OKUMA, tesisKayitAra } from './kaynak.ts';
+import { tesisSecimAra } from './sorgular.ts';
 
-// Tanım listelerini okuyabilen arar (`uclar.ts` OKUMA ile aynı).
-const OKUMA = { biri: ['sayfa.istasyonlar', ...ISTASYON_YAZMA_ISLEMLERI] } as const;
 // Seçiciyi çağıran modüller (1321 b): istasyonlar, bugün istasyon ya da makine seçen Arkon, markalama ve stok.
 const SECIM_OKUMA = { biri: [...OKUMA.biri, 'sayfa.arkon', 'sayfa.markalama', 'sayfa.stok'] } as const;
-// Kayda doğrudan açılan adres yok; sonuç kaydın bölümünü açar.
-const BOLUM = { istasyon: '/istasyonlar/is-merkezleri', makine: '/istasyonlar/makineler' } as const;
-const TUR_ADI = { istasyon: 'İstasyon', makine: 'Makine' } as const;
 
-// Üst çubuktaki genel aramanın istasyon ve makine kaynağı (kart #1221).
+// Eski uç (kart #1221): genel arama artık çekirdekten sorar; uç, aynı aramayı doğrudan isteyenler için kalır.
 export const aramaUclari = [
   uc({
     yontem: 'GET',
@@ -21,14 +16,7 @@ export const aramaUclari = [
     yetki: OKUMA,
     sorgu: kayitAramaSorguSemasi,
     cevap: kayitAramaCevapSemasi,
-    isle: async ({ db, sorgu }) => ({
-      sonuclar: (await tesisAra(db, sorgu.q, KAYIT_ARAMA_EN_COK_SONUC)).map((t) => ({
-        anahtar: `${t.tur}-${t.id}`,
-        baslik: `${t.kod} ${t.ad}`,
-        aciklama: t.aktif ? TUR_ADI[t.tur] : `${TUR_ADI[t.tur]} · pasif`,
-        yol: BOLUM[t.tur],
-      })),
-    }),
+    isle: async ({ db, sorgu }) => ({ sonuclar: await tesisKayitAra(db, sorgu.q, KAYIT_ARAMA_EN_COK_SONUC) }),
   }),
   // Ortak seçici (kart #1318): yalnız kod, ad ve üst kayıt döner. Karar 1321 b: çağıran modüllerin işlemlerinden biri gerekir; modül
   // seçiciyi kullanmaya başlayınca (A5) işlemi SECIM_OKUMA'ya eklenir. Kişinin iş merkezi kısıtı burada uygulanmaz: kısıt iş başlatmayı

@@ -182,10 +182,9 @@ export function GenelArama({
       simge: k.tur === null ? kaynaklar.find((y) => y.ad === k.kaynak)?.simge ?? 'search' : KAYIT_SIMGESI[k.tur],
     })),
   ], [sayfaKomutSonuclari, sonYerSonuclari, menuler, gezin, sayfaSonuclari, komutSonuclari, kayitlar.sonuclar, kaynaklar]);
+  // Kayıtlar her oturumda çekirdeğin ucundan aranır (yetkisi olmayan tür boş döner): etiket eski uçların varlığına bakmaz.
   const komutVar = komutlar.length > 0 || sayfaKomutlari.length > 0;
-  const etiket = komutVar
-    ? (kaynaklar.length > 0 ? 'Sayfa, kayıt ya da komut ara' : 'Sayfa ya da komut ara')
-    : (kaynaklar.length > 0 ? 'Sayfa ya da kayıt ara' : 'Sayfa ya da menü ara');
+  const etiket = komutVar ? 'Sayfa, kayıt ya da komut ara' : 'Sayfa ya da kayıt ara';
   const listeAcik = acik && (sorgu.trim() !== '' || sayfaKomutSonuclari.length > 0 || sonYerSonuclari.length > 0);
 
   // Modülün kendi Ctrl K'sı (stokta ve satın almada kendi araması) önce gelir. Kabuk tuşu en önce (yakalama evresinde)

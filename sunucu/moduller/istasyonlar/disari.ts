@@ -5,6 +5,8 @@ import type {
   AparatKapasitesi, Ekip, IsMerkezi, Istasyon, KapasiteKaynagi, Makine, MakineDurumu, MakineDurumuGovdesi, OperasyonTipi,
 } from '#paylasilan/sozlesme/istasyonlar.ts';
 import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
+import type { KayitAramaKaynagi } from '#paylasilan/kayit-aramasi.ts';
+import { istasyonAramaKaynagi } from './arama/kaynak.ts';
 import * as servis from './servis.ts';
 import * as sorgular from './sorgular.ts';
 
@@ -300,3 +302,6 @@ export { malzemeKartiIzleri } from './sorgular.ts';
 
 // 2902: istasyon açıldı haberi (dinleyen stok; bağ sunucu/kablolama.ts'te).
 export { istasyonAcildiDinle, istasyonSilinecekDinle, type IstasyonAcildiOlayi } from './servis.ts';
+
+// Genel arama (Ctrl K, 1233): çekirdek bu listeyi ad kuralıyla bulur; yetkiyi çekirdek denetler.
+export const kayitAramaKaynaklari: readonly KayitAramaKaynagi<Db>[] = [istasyonAramaKaynagi];

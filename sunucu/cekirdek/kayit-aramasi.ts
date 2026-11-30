@@ -73,13 +73,29 @@ function satirlariSuz(tur: KayitTuru, satirlar: readonly KayitAramaSonucu[], sin
   return sonuc;
 }
 
+// Süzgeçsiz aramada sonucu olan her tür önce ilk bu kadar satırını alır, artan yer sırayla dolar: önde dizilen türler toplam sınırı
+// doldurup arkadakileri (ör. açıklamada eşleşen çizim, ölçü aleti) hiç göstermemesin.
+export const TUR_BASINA_EN_AZ = 2;
+
 // Türler en iyi başlık eşleşmesine göre dizilir (tam kod en üstte), eşitlikte sözleşmedeki sırayla; tür içi sıra kaynağındır.
 export function sonuclariDiz(q: string, gruplar: ReadonlyMap<KayitTuru, readonly GenelAramaSonucu[]>): GenelAramaSonucu[] {
   const puan = (liste: readonly GenelAramaSonucu[]): number => Math.max(0, ...liste.map((s) => eslesmePuani(q, s.baslik)));
   const sirali = [...gruplar.entries()]
     .filter(([, liste]) => liste.length > 0)
-    .sort(([ta, a], [tb, b]) => puan(b) - puan(a) || KAYIT_TURU_SIRASI.indexOf(ta) - KAYIT_TURU_SIRASI.indexOf(tb));
-  return sirali.flatMap(([, liste]) => liste).slice(0, GENEL_ARAMA_EN_COK_SONUC);
+    .sort(([ta, a], [tb, b]) => puan(b) - puan(a) || KAYIT_TURU_SIRASI.indexOf(ta) - KAYIT_TURU_SIRASI.indexOf(tb))
+    .map(([, liste]) => liste);
+  let kalan = GENEL_ARAMA_EN_COK_SONUC;
+  const pay = sirali.map((liste) => {
+    const n = Math.min(liste.length, TUR_BASINA_EN_AZ, kalan);
+    kalan -= n;
+    return n;
+  });
+  for (const [i, liste] of sirali.entries()) {
+    const ek = Math.min(liste.length - pay[i]!, kalan);
+    pay[i]! += ek;
+    kalan -= ek;
+  }
+  return sirali.flatMap((liste, i) => liste.slice(0, pay[i]));
 }
 
 // Bir istekte aynı anda bu kadar kaynak koşar: on altı kaynağın hepsi birden havuzdaki bağlantıları başka isteklerden almasın.

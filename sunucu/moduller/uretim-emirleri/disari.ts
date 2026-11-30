@@ -27,6 +27,8 @@ import type {
   AkisEmirSatiri, AkisFasonSatiri, AkisIsEmriSatiri, AkisOlaySatiri, AkisSayimSatiri, BitenIsEmriSatiri, EtkilenenEmirSatiri, AcikDurusSatiri, IsEmriZamanSatiri, KisiAcikIsSatiri, MakinedekiIsSatiri, KisiIsEmriSatiri, SayimKirilimi,
 } from './sorgular.ts';
 import { hurdaNedenleriniListele } from '../durus-nedenleri/disari.ts';
+import type { KayitAramaKaynagi } from '#paylasilan/kayit-aramasi.ts';
+import { emirAramaKaynagi } from './arama/kaynak.ts';
 
 export type { Emir, Katilim, KatilimCevabi, MakineDoluAyrintisi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 
@@ -861,3 +863,6 @@ export { bekletmeKademeOkuyucusu } from './bekleme-kademe.ts';
 
 // 3458 (dilim 2): Görevleri dağıt ekranı projeye bağlı açık emirlerin hazırlık hedeflerini buradan alır (kablolama.ts bağlar).
 export { projeninHazirlikHedefleri } from './hazirlik-gorevi.ts';
+
+// Genel arama (Ctrl K, 1233): çekirdek bu listeyi ad kuralıyla bulur; yetkiyi çekirdek denetler, operatörü kaynak daraltır.
+export const kayitAramaKaynaklari: readonly KayitAramaKaynagi<Db>[] = [emirAramaKaynagi];

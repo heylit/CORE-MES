@@ -34,7 +34,7 @@ function ciz() {
 }
 
 const ust = () => within(screen.getByRole('banner'));
-const kutu = () => ust().getByRole('combobox', { name: 'Sayfa ya da menü ara' });
+const kutu = () => ust().getByRole('combobox', { name: 'Sayfa ya da kayıt ara' });
 const yaz = (metin: string) => { fireEvent.focus(kutu()); fireEvent.change(kutu(), { target: { value: metin } }); };
 const onizleme = () => screen.getByRole('complementary', { name: 'Önizleme' });
 

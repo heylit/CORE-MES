@@ -90,6 +90,17 @@ describe('üretim emirleri genel arama ucu (kart #1221, gerçek PostgreSQL)', ()
     ]);
   });
 
+  test('Türkçe harf ve büyük-küçük farkı yok sayılır; genel arama emri çekirdekten "e:" önekiyle de bulur', async () => {
+    const [ilk] = await vt().sorgu<{ id: number }>("SELECT id FROM uretim_emri WHERE parca_no = 'P-ARA-1'");
+    assert.deepEqual((await ara('ARAMA FLANS')).map((s) => s.anahtar), [String(ilk!.id)]);
+    for (const q of ['e:flans', 'flanş']) {
+      const c = await istek(yonetici, 'GET', `/arama?q=${encodeURIComponent(q)}`);
+      assert.equal(c.durum, 200, JSON.stringify(c.govde));
+      const { sonuclar } = c.govde as { sonuclar: { tur: string; anahtar: string; yol: string }[] };
+      assert.deepEqual(sonuclar.filter((s) => s.tur === 'emir').map((s) => [s.anahtar, s.yol]), [[`emir#${ilk!.id}`, `/uretim-emirleri/${ilk!.id}`]], q);
+    }
+  });
+
   test('reddedilen: emir listesini okuyamayan 403, oturumsuz 401, kısa sorgu 400; eşleşmeyen sorgu boş döner', async () => {
     assert.equal((await istek(yetkisiz, 'GET', '/uretim-emirleri/ara?q=arama')).durum, 403);
     assert.equal((await istek(null, 'GET', '/uretim-emirleri/ara?q=arama')).durum, 401);
@@ -155,6 +166,13 @@ describe('üretim emirleri genel arama ucu: operatörün kendi istasyonu (gerçe
     assert.deepEqual(sonuclar.map((s) => s.anahtar), [String(emir.adimli), String(emir.adimsiz)]);
     assert.deepEqual(sonuclar.map((s) => s.yol), [`/uretim-terminali?emir=${emir.adimli}`, `/uretim-terminali?emir=${emir.adimsiz}`]);
     assert.equal(sonuclar[0]?.aciklama, 'P-IST-2 Arama Parçası · Planlı');
+  });
+
+  test('genel aramada da operatör yalnız kendi istasyonunun emrini bulur, sonuç terminali açar', async () => {
+    const c = await app.inject({ method: 'GET', url: `/api/arama?q=${encodeURIComponent('e:p-ist')}`, headers: { cookie: atanmis } });
+    assert.equal(c.statusCode, 200, c.body);
+    assert.deepEqual((c.json() as { sonuclar: { yol: string }[] }).sonuclar.map((s) => s.yol),
+      [`/uretim-terminali?emir=${emir.adimli}`, `/uretim-terminali?emir=${emir.adimsiz}`]);
   });
 
   test('istasyon ataması olmayan kişi boş sonuç alır', async () => {
