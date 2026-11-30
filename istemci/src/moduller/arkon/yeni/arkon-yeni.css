@@ -46,7 +46,8 @@
   .tc-ay-bant { gap: var(--b-2); }
   .tc-ay-bant-ek { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-2); order: 4; flex: 1 1 100%; min-width: 0; }
   .tc-ay-bant > .tc-ay-bosluk { display: none; }
-  .tc-ay-rozet { display: block; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  /* 3935: rozet kesilmez; sığmazsa iki satıra iner (360 ve %130 yazıda "FABRİKA PANOSU" kesiliyordu). */
+  .tc-ay-rozet { display: block; min-width: 0; white-space: normal; overflow-wrap: anywhere; letter-spacing: 0; border-radius: var(--yari-3); }
   .tc-ay-rozet .tc-simge { display: none; }
   .tc-ay-bant > .tc-ay-saat small { display: none; }
   /* Bağlantı adı kapının aria-label'ında kalır; dar bantta yalnız durum noktası görünür. */
