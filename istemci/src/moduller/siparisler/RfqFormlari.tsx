@@ -9,7 +9,7 @@ import { useYetki } from '../../ortak/veri/yetki.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { GonderimHatasi } from './GonderimHatasi.tsx';
 import { bosYap, zamanMetni } from './gorunum.ts';
-import { EVET_HAYIR, ONERI, RFQ_FORMU, SORU_DURUMU, agirlikliPuan, bolumBasligi, eskiSecenekCevabi } from './rfq-gorunum.ts';
+import { EVET_HAYIR, ONERI, RFQ_FORMU, SORU_DURUMU, agirlikliPuan, bolumBasligi, eskiSecenekCevabi, gecmisAsamaUyarisi } from './rfq-gorunum.ts';
 import { FORM_ANAHTARI, rfqFormPdfIndir, rfqFormPdfKaydet } from './rfq-pdf-kaydet.ts';
 import { eskiyseYenile } from './yazma.ts';
 import { YerindeForm } from './YerindeForm.tsx';
@@ -142,7 +142,7 @@ function FormYazAlani({ rfq, tur, icerik, kapat }: { rfq: RfqAyrintisi; tur: Rfq
   const d = form.degerler;
   const yaz = (a: string, yama: Partial<{ deger: string; not: string }>) => form.degistir({ [a]: { ...(d[a] ?? { deger: '', not: '' }), ...yama } });
   return (
-    <YerindeForm baslik={RFQ_FORMU[tur].baslik} form={form} vazgec={kapat} kaydetMetni="Formu kaydet">
+    <YerindeForm baslik={RFQ_FORMU[tur].baslik} form={form} vazgec={kapat} kaydetMetni="Formu kaydet" uyari={gecmisAsamaUyarisi(rfq, tur)}>
       <p className="tc-sp-ipucu">{`${RFQ_FORMU[tur].ipucu}. Parça parça kaydedilir.`}</p>
       {icerik.bolumler.filter((b) => b.sorular.length > 0).map((b) => (
         <fieldset key={b.anahtar} className="tc-sp-rfq-grup">

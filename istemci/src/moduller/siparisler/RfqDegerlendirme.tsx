@@ -8,7 +8,7 @@ import { useForm, type AlanHatalari } from '../../ortak/veri/form.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { GonderimHatasi } from './GonderimHatasi.tsx';
 import { bosYap, girdiMetni, miktarMetni, sayiGirdisi, zamanMetni } from './gorunum.ts';
-import { BASLIK_DURUMU, BASLIK_ETIKETLERI, DEGERLENDIRME_BASLIKLARI, NO_GO_NEDENI, NO_GO_NEDENLERI, ONERI, YAPILABILIRLIK, baslikDurumOnerisi, bolumBasligi, goNoGoOnerileri, onTeknikUyarilari } from './rfq-gorunum.ts';
+import { BASLIK_DURUMU, BASLIK_ETIKETLERI, DEGERLENDIRME_BASLIKLARI, NO_GO_NEDENI, NO_GO_NEDENLERI, ONERI, YAPILABILIRLIK, baslikDurumOnerisi, bolumBasligi, gecmisAsamaUyarisi, goNoGoOnerileri, onTeknikUyarilari, rfqDuzenlenir } from './rfq-gorunum.ts';
 import { FormCevapListesi, PuanOzeti, SoruAlanlari, formCevaplari, formIlkDegerleri, useFormPdfIndir, useFormPdfKaydi, useRfqFormSablonlari, type FormDegerleri } from './RfqFormlari.tsx';
 import { YerindeForm } from './YerindeForm.tsx';
 import { eskiyseYenile, surumCakismasiMi, useRfqDegerlendirir, useRfqKararVerir, yazmaIletisi } from './yazma.ts';
@@ -174,7 +174,7 @@ function DegerlendirmeAlani({ rfq, sablon, kapat }: { rfq: RfqAyrintisi; sablon:
   const hataProp = (yol: string) => (form.hata(yol) === undefined ? {} : { hata: form.hata(yol) });
 
   return (
-    <YerindeForm baslik="Ön teknik değerlendirme" form={form} vazgec={kapat} kaydetMetni="Ön tekniği kaydet">
+    <YerindeForm baslik="Ön teknik değerlendirme" form={form} vazgec={kapat} kaydetMetni="Ön tekniği kaydet" uyari={gecmisAsamaUyarisi(rfq, 'on-teknik')}>
       <p className="tc-sp-ipucu">
         Parça parça kaydedilir. Bitirmek için altı başlık ve her kalem işaretli olmalı; Risk, Engel, şartlı ve yapılamaz not ister. Başlığın
         sonucu, elle seçilmedikçe altındaki soruların en kötüsünü izler.
@@ -295,7 +295,9 @@ export function DegerlendirmeKarti({ rfq, duzenle }: { rfq: RfqAyrintisi; duzenl
   const [bitir, bitirYaz] = useState(false);
   const d = rfq.degerlendirme;
   const kayit = rfq.formlar.onTeknik;
-  const yazilir = degerlendirir && rfq.durum === 'degerlendirmede';
+  // 4001-8 a: değerlendirme bittikten sonra da uyarıyla düzeltilir; bitirmek yalnız değerlendirmede.
+  const yazilir = degerlendirir && rfqDuzenlenir(rfq, 'on-teknik');
+  const bitirilir = degerlendirir && rfq.durum === 'degerlendirmede';
   const eksik = degerlendirmeEksikleri(rfq);
   const ozet = degerlendirmeOzeti(rfq);
   const icerik = kayit?.icerik ?? onTeknikSablonu?.icerik ?? null;
@@ -306,7 +308,7 @@ export function DegerlendirmeKarti({ rfq, duzenle }: { rfq: RfqAyrintisi; duzenl
         <span className="tc-sp-islemler">
           {kayit !== null && <Dugme simge="download" yukleniyor={pdf.hazirlaniyor} onClick={pdf.indir}>PDF indir</Dugme>}
           {yazilir && <Dugme simge="edit" disabled={duzenle.ac === null || sablonlar.isPending} onClick={() => duzenle.ac?.()}>{d === null ? 'Değerlendir' : 'Düzenle'}</Dugme>}
-          {yazilir && <Dugme tur="birincil" simge="check" disabled={eksik.length > 0 || duzenle.ac === null} onClick={() => bitirYaz(true)}>Değerlendirmeyi bitir</Dugme>}
+          {bitirilir && <Dugme tur="birincil" simge="check" disabled={eksik.length > 0 || duzenle.ac === null} onClick={() => bitirYaz(true)}>Değerlendirmeyi bitir</Dugme>}
         </span>
       )}
     >
@@ -315,7 +317,7 @@ export function DegerlendirmeKarti({ rfq, duzenle }: { rfq: RfqAyrintisi; duzenl
         : (
           <>
             {ozet !== null && <p className="tc-sp-rfq-ozet">{ozet}</p>}
-            {yazilir && eksik.length > 0 && <p className="tc-sp-ipucu">{`Bitirmek için eksik: ${eksik.join(', ')}.`}</p>}
+            {bitirilir && eksik.length > 0 && <p className="tc-sp-ipucu">{`Bitirmek için eksik: ${eksik.join(', ')}.`}</p>}
             {rfq.durum === 'taslak'
               ? <p className="tc-sp-ipucu">RFQ değerlendirmeye gönderilince açılır.</p>
               : (
@@ -340,7 +342,7 @@ export function DegerlendirmeKarti({ rfq, duzenle }: { rfq: RfqAyrintisi; duzenl
         <GecisPenceresi
           rfq={rfq} ad="degerlendirmeyi-bitir" baslik="Değerlendirmeyi bitir" dugme="Bitir ve karara gönder" basari="değerlendirme bitti, karar bekliyor."
           uyarilar={onTeknikUyarilari(kayit, onTeknikSablonu?.icerik.bolumler.some((b) => b.sorular.length > 0) ?? false, d?.basliklar ?? null)}
-          govde={`${rfq.no} karara gider; değerlendirme bundan sonra değişmez. Düzeltme gerekirse karar yetkilisi NO-GO verip yeniden değerlendirmeye açar.`} kapat={() => bitirYaz(false)}
+          govde={`${rfq.no} karara gider. Değerlendirme sonradan da düzeltilebilir; düzeltme uyarıyla kaydedilir ve geçmişe yazılır.`} kapat={() => bitirYaz(false)}
         />
       )}
     </Kart>
@@ -363,6 +365,8 @@ function kararHatalari(d: KararDegerleri, engelVar: boolean): AlanHatalari {
 // değişen kriterleri yazar ve kararı verir (karar geri dönüşsüz geçiş olduğu için onay penceresi kalır). 4001-4 a: başka yerde
 // cevaplanmış kriterler önerilen puanla açılır.
 function KararAlani({ rfq, sablon, kapat }: { rfq: RfqAyrintisi; sablon: FormSablonIcerigi | null; kapat: () => void }) {
+  // 4001-8 a: karar verildikten sonra yalnız kriterler uyarıyla düzeltilir; karar "Yeniden değerlendir" ile değişir.
+  const kararVar = rfq.durum === 'karar-bekliyor';
   const { bildir } = useBildirim();
   const istemci = useQueryClient();
   const yerlestir = useYerlestir(rfq);
@@ -410,8 +414,8 @@ function KararAlani({ rfq, sablon, kapat }: { rfq: RfqAyrintisi; sablon: FormSab
   return (
     <>
       <YerindeForm
-        baslik="GO / NO-GO" form={form} vazgec={kapat} kaydetMetni="Puanları kaydet" kaydetIkincil
-        ek={<Dugme tur="birincil" simge="check" disabled={form.gonderiliyor} onClick={kararIste}>{kararMetni}</Dugme>}
+        baslik="GO / NO-GO" form={form} vazgec={kapat} kaydetMetni="Puanları kaydet" kaydetIkincil={kararVar} uyari={gecmisAsamaUyarisi(rfq, 'go-no-go')}
+        ek={kararVar && <Dugme tur="birincil" simge="check" disabled={form.gonderiliyor} onClick={kararIste}>{kararMetni}</Dugme>}
       >
         {engelVar && <p className="tc-sp-bildirim" role="status">{`Kural: engel olan başlık var (${engeller.join(', ')}); GO için gerekçe zorunlu.`}</p>}
         {rfq.degerlendirme?.oneri != null && (
@@ -428,6 +432,8 @@ function KararAlani({ rfq, sablon, kapat }: { rfq: RfqAyrintisi; sablon: FormSab
             <PuanOzeti icerik={sablon} cevaplar={Object.fromEntries(Object.entries(d.cevaplar).map(([a, c]) => [a, { deger: c.deger || null }]))} />
           </>
         )}
+        {kararVar && (
+        <>
         <GrupluSecim
           etiket="Karar"
           gruplar={[{ anahtar: 'karar', baslik: 'Karar', secenekler: [
@@ -453,13 +459,15 @@ function KararAlani({ rfq, sablon, kapat }: { rfq: RfqAyrintisi; sablon: FormSab
           etiket={aciklamaZorunlu ? 'Gerekçe' : 'Açıklama (isteğe bağlı)'} required={aciklamaZorunlu} maxLength={1000}
           placeholder={d.karar === 'go' && engelVar ? 'Engel nasıl aşılacak?' : 'Müşteriye ve ekibe not'} {...form.alan('aciklama')}
         />
+        </>
+        )}
         <GonderimHatasi form={form} />
       </YerindeForm>
       <OnayPenceresi
         acik={soruyor} baslik={`${rfq.no}: ${kararMetni}`} onayMetni={kararMetni} vazgec={() => soruyorYaz(false)}
         onayla={() => { soruyorYaz(false); mod.current = 'karar'; form.gonder(); }}
       >
-        <p>{d.karar === 'go' ? 'RFQ teklife açılır.' : 'Teklif verilmez; karar yetkilisi gerekçeyle yeniden değerlendirmeye açabilir.'} Karar verildikten sonra kriterler değişmez.</p>
+        <p>{d.karar === 'go' ? 'RFQ teklife açılır.' : 'Teklif verilmez; karar yetkilisi gerekçeyle yeniden değerlendirmeye açabilir.'} Kriterler sonradan uyarıyla düzeltilebilir; karar yalnız yeniden değerlendirmeyle değişir.</p>
       </OnayPenceresi>
     </>
   );
@@ -500,6 +508,7 @@ export function KararKarti({ rfq, duzenle }: { rfq: RfqAyrintisi; duzenle: Duzen
   const kararVerir = useRfqKararVerir();
   const sablonlar = useRfqFormSablonlari();
   const gngSablonu = sablonlar.data?.sablonlar.find((s) => s.tur === 'go-no-go') ?? null;
+  const kriterVar = gngSablonu !== null && gngSablonu.icerik.bolumler.some((b) => b.sorular.length > 0);
   const pdf = useFormPdfIndir(rfq, 'go-no-go');
   const [yeniden, yenidenYaz] = useState(false);
   const k = rfq.karar;
@@ -516,6 +525,9 @@ export function KararKarti({ rfq, duzenle }: { rfq: RfqAyrintisi; duzenle: Duzen
           {kayit !== null && <Dugme simge="download" yukleniyor={pdf.hazirlaniyor} onClick={pdf.indir}>PDF indir</Dugme>}
           {kararVerir && rfq.durum === 'karar-bekliyor' && (
             <Dugme tur="birincil" simge="check" disabled={duzenle.ac === null || sablonlar.isPending} onClick={() => duzenle.ac?.()}>Karar ver</Dugme>
+          )}
+          {kararVerir && (rfq.durum === 'go' || rfq.durum === 'no-go') && kriterVar && (
+            <Dugme simge="edit" disabled={duzenle.ac === null || sablonlar.isPending} onClick={() => duzenle.ac?.()}>Kriterleri düzenle</Dugme>
           )}
           {kararVerir && rfq.durum === 'no-go' && <Dugme simge="rotate" onClick={() => yenidenYaz(true)}>Yeniden değerlendir</Dugme>}
         </span>

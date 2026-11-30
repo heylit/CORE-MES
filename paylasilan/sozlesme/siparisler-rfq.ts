@@ -20,6 +20,8 @@ const istege = (azami: number) =>
   z.string().trim().max(azami, `En çok ${azami} karakter.`).nullish().transform((m) => (m ? m : null));
 
 export const rfqKalemiGovdesi = z.object({
+  // 4001-8: var olan kalemin kimliği; kalem yerinde güncellenir (değerlendirme notu ve yapılabilirliği kalır). Yeni kalemde boş.
+  id: z.number().int().positive().nullish().transform((i) => i ?? null),
   malzemeNo: z.number().int().positive().nullish().transform((m) => m ?? null),
   tanim: z.string().trim().min(1, 'Kalem tanımı zorunlu.').max(200, 'En çok 200 karakter.'),
   miktar: miktarSemasi,

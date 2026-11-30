@@ -1333,13 +1333,13 @@ export async function rfqEkle(db: Db, no: string, a: RfqAlanlari, kisiId: number
   return satir.id;
 }
 
-export function rfqGuncelle(db: Db, id: number, a: RfqAlanlari, surum: number, kisiId: number): Promise<{ id: number } | null> {
+export function rfqGuncelle(db: Db, id: number, a: RfqAlanlari, surum: number, kisiId: number, durumlar: readonly RfqDurumu[]): Promise<{ id: number } | null> {
   return db.tek<{ id: number }>(
     `UPDATE siparisler_rfq
         SET firma_id = $2, konu = $3, ilgili_kisi = $4, istenen_tarih = $5, son_tarih = $6, para_birimi = $7, aciklama = $8,
             guncelleyen_id = $9, guncelleme = now(), surum = surum + 1, musteri_rfq_no = $11
-      WHERE id = $1 AND surum = $10 AND durum = 'taslak' RETURNING id`,
-    [id, a.firmaId, a.konu, a.ilgiliKisi, a.istenenTarih, a.sonTarih, a.paraBirimi, a.aciklama, kisiId, surum, a.musteriRfqNo],
+      WHERE id = $1 AND surum = $10 AND durum = ANY($12::text[]) RETURNING id`,
+    [id, a.firmaId, a.konu, a.ilgiliKisi, a.istenenTarih, a.sonTarih, a.paraBirimi, a.aciklama, kisiId, surum, a.musteriRfqNo, durumlar],
   );
 }
 
@@ -1492,27 +1492,37 @@ export async function rfqKalemDegerlendirmeYaz(
 }
 
 // Değerlendirme yazımı RFQ'nun sürümünü artırır: iki kişi aynı anda yazarsa ikincisi 409 alır.
-export function rfqSurumArtir(db: Db, id: number, surum: number, kisiId: number): Promise<{ id: number } | null> {
-  return db.tek<{ id: number }>(
-    `UPDATE siparisler_rfq SET guncelleyen_id = $2, guncelleme = now(), surum = surum + 1
-      WHERE id = $1 AND surum = $3 AND durum = 'degerlendirmede' RETURNING id`,
-    [id, kisiId, surum],
-  );
-}
-
+// 4001-8: kimliği verilen kalem yerinde güncellenir (değerlendirmesi kalır), gönderilmeyen silinir, kimliksiz eklenir. Sıra tekilliği
+// ertelenebilir kısıttır (göç 20261130150807): tek UPDATE içinde yer değiştiren iki kalem cümle sonunda denetlenir. Dönen sayı güncellenen kalemdir; çağıran gönderdiği kimlik
+// sayısıyla karşılaştırır (başka RFQ'nun kalemi güncellenmez).
 export async function rfqKalemleriniYaz(
   db: Db, rfqId: number,
-  kalemler: readonly { malzemeNo: number | null; tanim: string; miktar: string; birim: string | null; yillikAdet: string | null; partiMiktari: string | null }[],
-): Promise<void> {
-  await db.sorgu('DELETE FROM siparisler_rfq_kalemi WHERE rfq_id = $1', [rfqId]);
+  kalemler: readonly { id: number | null; malzemeNo: number | null; tanim: string; miktar: string; birim: string | null; yillikAdet: string | null; partiMiktari: string | null }[],
+): Promise<number> {
+  const kalan = kalemler.flatMap((k) => (k.id === null ? [] : [k.id]));
+  await db.sorgu('DELETE FROM siparisler_rfq_kalemi WHERE rfq_id = $1 AND NOT (id = ANY($2::int[]))', [rfqId, kalan]);
+  const sira = kalemler.map((_, i) => i + 1);
+  const guncellenen = await db.sorgu<{ id: number }>(
+    `UPDATE siparisler_rfq_kalemi r
+        SET sira = k.sira, malzeme_no = k.malzeme_no, tanim = k.tanim, miktar = k.miktar, birim = k.birim, yillik_adet = k.yillik_adet,
+            parti_miktari = k.parti_miktari
+       FROM unnest($2::int[], $3::int[], $4::int[], $5::text[], $6::numeric[], $7::text[], $8::numeric[], $9::numeric[])
+         AS k (id, sira, malzeme_no, tanim, miktar, birim, yillik_adet, parti_miktari)
+      WHERE r.rfq_id = $1 AND r.id = k.id
+      RETURNING r.id`,
+    [rfqId, kalemler.map((k) => k.id), sira, kalemler.map((k) => k.malzemeNo), kalemler.map((k) => k.tanim), kalemler.map((k) => k.miktar), kalemler.map((k) => k.birim),
+      kalemler.map((k) => k.yillikAdet), kalemler.map((k) => k.partiMiktari)],
+  );
+  const yeni = kalemler.flatMap((k, i) => (k.id === null ? [{ ...k, sira: i + 1 }] : []));
   await db.sorgu(
     `INSERT INTO siparisler_rfq_kalemi (rfq_id, sira, malzeme_no, tanim, miktar, birim, yillik_adet, parti_miktari)
      SELECT $1, k.sira, k.malzeme_no, k.tanim, k.miktar, k.birim, k.yillik_adet, k.parti_miktari
        FROM unnest($2::int[], $3::int[], $4::text[], $5::numeric[], $6::text[], $7::numeric[], $8::numeric[])
          AS k (sira, malzeme_no, tanim, miktar, birim, yillik_adet, parti_miktari)`,
-    [rfqId, kalemler.map((_, i) => i + 1), kalemler.map((k) => k.malzemeNo), kalemler.map((k) => k.tanim), kalemler.map((k) => k.miktar), kalemler.map((k) => k.birim),
-      kalemler.map((k) => k.yillikAdet), kalemler.map((k) => k.partiMiktari)],
+    [rfqId, yeni.map((k) => k.sira), yeni.map((k) => k.malzemeNo), yeni.map((k) => k.tanim), yeni.map((k) => k.miktar), yeni.map((k) => k.birim),
+      yeni.map((k) => k.yillikAdet), yeni.map((k) => k.partiMiktari)],
   );
+  return guncellenen.length;
 }
 
 // ---- 3829 dilim 4b: RFQ belgelerinin etiketi ve teklif sürümünün dayandığı belgeler ----
@@ -1613,11 +1623,11 @@ export async function rfqFormKaydiEkle(db: Db, k: { rfqId: number; tur: RfqFormT
 }
 
 // Form kaydı RFQ'nun sürümünü artırır: aynı anda iki kişinin yazdığı form 409 alır. Durum kilit altında denetlenmiştir.
-export function rfqSurumuDurumdaArtir(db: Db, id: number, durum: RfqDurumu, surum: number, kisiId: number): Promise<{ id: number } | null> {
+export function rfqSurumuDurumdaArtir(db: Db, id: number, durumlar: readonly RfqDurumu[], surum: number, kisiId: number): Promise<{ id: number } | null> {
   return db.tek<{ id: number }>(
     `UPDATE siparisler_rfq SET guncelleyen_id = $2, guncelleme = now(), surum = surum + 1
-      WHERE id = $1 AND surum = $3 AND durum = $4 RETURNING id`,
-    [id, kisiId, surum, durum],
+      WHERE id = $1 AND surum = $3 AND durum = ANY($4::text[]) RETURNING id`,
+    [id, kisiId, surum, durumlar],
   );
 }
 

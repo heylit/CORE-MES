@@ -6,10 +6,10 @@ import { formSablonIcerigiSemasi } from '#paylasilan/sozlesme/siparisler-rfq-for
 import type {
   FormCevabi, FormSablonIcerigi, FormSablonKaydetVerisi, FormSablonlariCevabi, FormYazVerisi, RfqFormTuru, RfqFormlari, RfqFormu,
 } from '#paylasilan/sozlesme/siparisler-rfq-formu.ts';
-import type { RfqDurumu } from '#paylasilan/sozlesme/siparisler-rfq.ts';
 import { kisiAdlari } from '../kisiler/disari.ts';
 import {
-  RFQ_FORM_SABLONU_YOK, RFQ_YOK, rfqAgirlikliPuan, rfqDuzenlemeReddi, rfqFormCevapReddi, rfqFormSablonReddi, rfqGecisReddi,
+  RFQ_FORM_SABLONU_YOK, RFQ_YOK, rfqAgirlikliPuan, rfqDuzenlemeReddi, rfqFormCevapReddi, rfqFormSablonReddi,
+  RFQ_DUZENLEME_DURUMLARI,
 } from './kurallar.ts';
 import * as sorgular from './sorgular.ts';
 
@@ -46,18 +46,14 @@ export async function rfqFormSablonuKaydet(db: Db, k: Kullanici, tur: RfqFormTur
   return rfqFormSablonlari(db);
 }
 
-// Formun yazıldığı aşama: RFQ gereksinimleri taslakta, kontrol listesi değerlendirmede, kriter puanları karar beklerken.
-const ASAMA: Record<RfqFormTuru, RfqDurumu> = { rfq: 'taslak', 'on-teknik': 'degerlendirmede', 'go-no-go': 'karar-bekliyor' };
-function asamaReddi(tur: RfqFormTuru, durum: RfqDurumu): string | null {
-  if (tur === 'rfq') return rfqDuzenlemeReddi(durum);
-  return rfqGecisReddi(tur === 'on-teknik' ? 'degerlendir' : 'karar', durum);
-}
+// Form kendi aşamasında (RFQ gereksinimleri taslakta, kontrol listesi değerlendirmede, kriter puanları karar beklerken) ve 4001-8 a ile
+// aşama geçtikten sonra da yazılır; teklife dönmüş ya da iptal edilmiş RFQ'da yazılmaz.
 
 // Kayıt güncel şablonun sorularıyla yazılır; şablonda olmayan cevap reddedilir. Boş cevaplar da saklanır: form parça parça dolar.
 export async function rfqFormYaz(db: Db, k: Kullanici, rfqId: number, tur: RfqFormTuru, g: FormYazVerisi): Promise<void> {
   const mevcut = await sorgular.rfqKilitle(db, rfqId);
   if (mevcut === null) throw bulunamadi(RFQ_YOK);
-  const ret = asamaReddi(tur, mevcut.durum);
+  const ret = rfqDuzenlemeReddi(mevcut.durum, tur);
   if (ret !== null) throw gecersiz(ret);
   const sablon = await sorgular.rfqFormSablonu(db, tur);
   if (sablon === null) throw bulunamadi(RFQ_FORM_SABLONU_YOK);
@@ -65,7 +61,7 @@ export async function rfqFormYaz(db: Db, k: Kullanici, rfqId: number, tur: RfqFo
   const cevapRet = rfqFormCevapReddi(icerik, g.cevaplar);
   if (cevapRet !== null) throw dogrulama(cevapRet.ileti, cevapRet.alan);
   await surumluGuncelle({
-    guncelle: () => sorgular.rfqSurumuDurumdaArtir(db, rfqId, ASAMA[tur], g.surum, k.id),
+    guncelle: () => sorgular.rfqSurumuDurumdaArtir(db, rfqId, RFQ_DUZENLEME_DURUMLARI[tur], g.surum, k.id),
     varMi: () => sorgular.rfqVarMi(db, rfqId),
     bulunamadiIletisi: RFQ_YOK,
   });

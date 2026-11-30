@@ -40,7 +40,7 @@ export function RfqToplantilariKarti({ rfq }: { rfq: RfqAyrintisi }) {
       {q.isError && <DurumKutusu durum="hata" mesaj={hataIletisi(q.error, 'Toplantılar alınamadı')} yenile={() => { void q.refetch(); }} />}
       {q.data === undefined && !q.isError && <DurumKutusu durum="yukleniyor" mesaj="Toplantılar yükleniyor" />}
       {q.data !== undefined && (
-        <Tablo etiket="RFQ toplantıları" sutunlar={sutunlar} satirlar={q.data.toplantilar} satirAnahtari={(t) => t.id} bosMesaj="Bu RFQ'ya bağlı toplantı yok." />
+        <Tablo etiket="RFQ toplantıları" sutunlar={sutunlar} satirlar={q.data.toplantilar} satirAnahtari={(t) => t.id} bosMesaj="Görebildiğiniz toplantı yok." />
       )}
     </Kart>
   );

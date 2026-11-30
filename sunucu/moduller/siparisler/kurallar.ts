@@ -14,6 +14,15 @@ import type {
 
 export const SIPARIS_YOK = 'Sipariş bulunamadı.';
 
+// 4001-8 a: her aşama sonradan da düzenlenir; aşama değişmez, değişiklik defterine düşer, ekran uyarır. Teklife dönmüş ve iptal edilmiş
+// RFQ düzenlenmez (teklif açıldıktan sonra değişiklik teklifte yapılır). İstemcideki eşi rfq-gorunum.ts'tedir.
+export type RfqDuzenlemeAlani = 'rfq' | 'on-teknik' | 'go-no-go';
+export const RFQ_DUZENLEME_DURUMLARI: Readonly<Record<RfqDuzenlemeAlani, readonly RfqDurumu[]>> = {
+  rfq: ['taslak', 'degerlendirmede', 'karar-bekliyor', 'beklemede', 'go', 'no-go'],
+  'on-teknik': ['degerlendirmede', 'karar-bekliyor', 'beklemede', 'go', 'no-go'],
+  'go-no-go': ['karar-bekliyor', 'go', 'no-go'],
+};
+
 // Termine kalan gün (termin - bugün): eksi gecikmiştir; 0 bugün teslim edilecek olandır.
 export function terminAraligi(kalanGun: number): TerminAraligi {
   if (kalanGun < 0) return 'gecikmis';
@@ -912,13 +921,19 @@ export function formToplamlari(araToplam: string, kdvHaric: string, kdvTutari: s
 
 // ---- Satış RFQ (3829) ----
 export const RFQ_YOK = 'RFQ bulunamadı.';
-export const RFQ_YALNIZ_TASLAK = 'RFQ yalnız taslakken düzenlenir.';
+export const RFQ_KALEMI_YOK = "Kalem bu RFQ'da yok; sayfayı yenileyin.";
+export const RFQ_DUZENLENMEZ: Readonly<Record<RfqDuzenlemeAlani, string>> = {
+  rfq: 'Teklife dönmüş ya da iptal edilmiş RFQ düzenlenmez.',
+  'on-teknik': 'Ön teknik değerlendirme RFQ değerlendirmeye gönderildikten sonra yazılır; teklife dönmüş ya da iptal edilmiş RFQ\'da yazılmaz.',
+  'go-no-go': 'GO / NO-GO kriterleri değerlendirme bittikten sonra yazılır; teklife dönmüş ya da iptal edilmiş RFQ\'da yazılmaz.',
+};
 export const RFQ_MUSTERI_DEGISMEZ = 'RFQ açıldıktan sonra müşterisi değişmez; yanlışsa iptal edip yeniden açın.';
 export const RFQ_IPTAL_EDILEMEZ = 'Bu RFQ iptal edilemez: teklife dönmüş, iptal edilmiş ya da NO-GO verilmiş.';
 
-// Taslak düzenlenir; teklife dönmüş, NO-GO verilmiş ya da iptal edilmiş RFQ iptal edilmez (müşteri vazgeçti, öbür aşamalarda olabilir).
-export function rfqDuzenlemeReddi(durum: RfqDurumu): string | null {
-  return durum === 'taslak' ? null : RFQ_YALNIZ_TASLAK;
+// 4001-8 a: aşama geçse de düzenlenir (RFQ_DUZENLEME_DURUMLARI). Teklife dönmüş, NO-GO verilmiş ya da iptal edilmiş RFQ iptal edilmez
+// (müşteri vazgeçti, öbür aşamalarda olabilir).
+export function rfqDuzenlemeReddi(durum: RfqDurumu, alan: RfqDuzenlemeAlani = 'rfq'): string | null {
+  return RFQ_DUZENLEME_DURUMLARI[alan].includes(durum) ? null : RFQ_DUZENLENMEZ[alan];
 }
 // 3829 dilim 2b: belge klasörü müşterinin altında açılır ve taşınmaz (Ortak Dosyalar UYUM-BORCU 10); müşteri ilk kayıtta sabitlenir.
 export function rfqMusteriReddi(mevcutFirmaId: number, yeniFirmaId: number): string | null {
@@ -929,12 +944,11 @@ export function rfqIptalReddi(durum: RfqDurumu): string | null {
 }
 
 // ---- Satış RFQ dilim 3: durum geçişleri, değerlendirme bütünlüğü, GO / NO-GO (3829 KURGU 2, 4, 5) ----
-export type RfqGecisi = 'gonder' | 'degerlendir' | 'bitir' | 'beklet' | 'devam' | 'karar' | 'yeniden' | 'teklif';
+export type RfqGecisi = 'gonder' | 'bitir' | 'beklet' | 'devam' | 'karar' | 'yeniden' | 'teklif';
 
 // Her geçişin başladığı durumlar; sorgu da aynı koşulu yazar (arada değişen RFQ satır döndürmez).
 export const RFQ_GECIS_KAYNAKLARI: Readonly<Record<RfqGecisi, readonly RfqDurumu[]>> = {
   gonder: ['taslak'],
-  degerlendir: ['degerlendirmede'],
   bitir: ['degerlendirmede'],
   beklet: ['degerlendirmede', 'karar-bekliyor'],
   devam: ['beklemede'],
@@ -945,7 +959,6 @@ export const RFQ_GECIS_KAYNAKLARI: Readonly<Record<RfqGecisi, readonly RfqDurumu
 
 const RFQ_GECIS_ILETILERI: Readonly<Record<RfqGecisi, string>> = {
   gonder: 'Yalnız taslak RFQ değerlendirmeye gönderilir.',
-  degerlendir: 'Değerlendirme yalnız RFQ değerlendirmedeyken yazılır.',
   bitir: 'Değerlendirme yalnız RFQ değerlendirmedeyken bitirilir.',
   beklet: 'RFQ yalnız değerlendirmede ya da kararda bekletilir.',
   devam: 'Yalnız bekleyen RFQ devam ettirilir.',
