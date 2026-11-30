@@ -20,7 +20,8 @@ import { MUAF_MADDE_YOK, MUAF_TUTULUR, hazirlikEngeli, hazirlikUyarisi, makineHa
 describe('uretim-emirleri hazırlık kuralları, uyaran maddeler (2146-1 a)', () => {
   test('madde listesi: durduran CNC, çizim ve paket yayını (2227), uyaran rota, malzeme, takım ömrü, makine, talimat, ek madde, aparat, ölçü aleti (2893-4 a); özel proses yok', () => {
     // 3948: operasyona özgü maddeler uyaran listenin sonundadır.
-    assert.deepEqual([...HAZIRLIK_MADDELERI], ['cnc', 'cizim', 'yayin', 'rota', 'malzeme', 'takim-omru', 'takim-hazirla', 'makine', 'talimat', 'ek-madde', 'aparat', 'olcu-aleti', ...OPERASYONA_OZGU_MADDELER]);
+    // 3968 a: "Talimat okundu" ayarla açılan durduran maddedir, listenin sonundadır.
+    assert.deepEqual([...HAZIRLIK_MADDELERI], ['cnc', 'cizim', 'yayin', 'rota', 'malzeme', 'takim-omru', 'takim-hazirla', 'makine', 'talimat', 'ek-madde', 'aparat', 'olcu-aleti', ...OPERASYONA_OZGU_MADDELER, 'talimat-okundu']);
     assert.deepEqual(HAZIRLIK_MADDELERI.filter(hazirlikUyarirMi), ['rota', 'malzeme', 'takim-omru', 'takim-hazirla', 'makine', 'talimat', 'ek-madde', 'aparat', 'olcu-aleti', ...OPERASYONA_OZGU_MADDELER]);
     assert.deepEqual([...MUAF_TUTULUR], ['cnc'], 'muafiyet yalnız matristeki durduran maddeye');
   });
@@ -145,7 +146,7 @@ describe('uretim-emirleri hazırlık, uyaran maddeler (2146-1 a, gerçek Postgre
         ['rota', 'eksik', false], ['malzeme', 'eksik', false], ['takim-omru', 'eksik', false], ['takim-hazirla', 'gerekmez', false], ['makine', 'eksik', false], ['talimat', 'gerekmez', false], ['ek-madde', 'gerekmez', false],
         ['aparat', 'gerekmez', false], ['olcu-aleti', 'gerekmez', false],
       ]);
-      assert.deepEqual(v.isEmirleri[0]?.maddeler.map((m) => m.madde).filter((m) => !ozgu.has(m)), ['cnc', 'yayin', 'malzeme', 'takim-omru', 'takim-hazirla', 'makine', 'talimat', 'ek-madde', 'aparat', 'olcu-aleti'], 'iş emri düzeyindeki maddeler satırda');
+      assert.deepEqual(v.isEmirleri[0]?.maddeler.map((m) => m.madde).filter((m) => !ozgu.has(m)), ['cnc', 'yayin', 'malzeme', 'takim-omru', 'takim-hazirla', 'makine', 'talimat', 'ek-madde', 'aparat', 'olcu-aleti', 'talimat-okundu'], 'iş emri düzeyindeki maddeler satırda');
 
       hazirlikCozucusuKaydet('cnc', async (_db, idler) => new Map(idler.map((x) => [x, { durum: 'suruyor', secildi: true } as const])));
       assert.equal(await o().vt.okumaTx((db) => hazirlikDenetimi(db, olay)),

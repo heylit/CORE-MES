@@ -105,7 +105,8 @@ import { kabulAdimiMi, kabulHesabi } from '../hazirlik/kabul-adimi.ts';
 import { KabulNotu, KabulYazma } from './KabulYazma.tsx';
 import { BekleyenPenceresi, SayacCipi, bekleyenSayilari, kesinlesmeOzeti, useBekleyenIslemler, type Bekleyen, type CozumYolu } from './BekleyenIslemler.tsx';
 import { MalzemeCipi } from './MalzemeCipi.tsx';
-import { HAZIRLIK_MADDE_BILGISI, RotaAkisi } from '../../../uretim-emirleri/disari.ts';
+import { HAZIRLIK_MADDE_BILGISI, RotaAkisi, TALIMAT_OKUNDU_MADDESI } from '../../../uretim-emirleri/disari.ts';
+import { TalimatTamSayfa } from './TalimatTamSayfa.tsx';
 import { EmrinAdimlari, RotaSeridi, adimCizgisiKimligi, rotaAkisiAdimlari, useEmrinAdimlari } from './EmrinAdimlari.tsx';
 import { lotEslesmesi } from './lot-eslesmesi.ts';
 import { okutulanKoduCoz, useIsGirdileri, useTerminalKartOkutmasi } from '../../../stok/disari.ts';
@@ -133,7 +134,7 @@ const baytli = (l: readonly NonNullable<Is['pkg']>['files'][number][]): TeknikRe
 // Üretim Terminali (operator.ts App) ve "Operatör gözüyle" önizleme. Davranış eski ekranın aynısıdır; farklar DEVIR'dedir.
 // Açılışta kayıt yazılmaz: sonuç ve durum kaydı yalnız operatörün ya da makinenin değiştirdiği işte gider. Önizlemede yazma düğmesi yoktur.
 
-type Pencereler = 'hazirlik' | 'station' | 'numune' | 'scrap' | 'reason' | 'num' | 'call' | 'calltrack' | 'prepnext' | 'shift' | 'ozetim' | 'done' | 'gecis' | 'toplu' | 'isler' | 'bitir' | 'kartsec' | 'bilgi' | 'yer' | 'kartbaslat' | 'kartiste' | 'planfarki' | 'kabul' | 'adimlar';
+type Pencereler = 'hazirlik' | 'station' | 'numune' | 'scrap' | 'reason' | 'num' | 'call' | 'calltrack' | 'prepnext' | 'shift' | 'ozetim' | 'done' | 'gecis' | 'toplu' | 'isler' | 'bitir' | 'kartsec' | 'bilgi' | 'yer' | 'kartbaslat' | 'kartiste' | 'planfarki' | 'kabul' | 'adimlar' | 'talimattam';
 type Gorunum = EkranSekmesi['id'];
 interface UyariGosterimi { list: Uyari[]; title?: string; then?: () => void }
 interface Okutma { baslik: string; ipucu?: string; okundu: (kod: string) => void }
@@ -1153,6 +1154,11 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
   // 3337-2 a: kart sorusundan dönen başlatma (iş durumu henüz kartı göstermeden) yeniden sorulmasın.
   const kartGecti = useRef<string | null>(null);
   const kartBekleyen = useRef<{ t: Gorev | undefined; warned: boolean } | null>(null);
+  // 3968 a: "Talimat okundu" açık ve bu iş emrinde okunmamışsa Başlat önce talimatı tam sayfa açar. Değer render'da hazırlık satırlarından
+  // yazılır; onaydan dönen başlatma aynı işte yeniden sorulmaz (sunucu başlatmada yine denetler).
+  const talimatOkunmadi = useRef(false);
+  const talimatOnaylandi = useRef<string | null>(null);
+  const talimatBekleyen = useRef<{ t: Gorev | undefined; warned: boolean } | null>(null);
   const act = (a: GorevEylemi, t?: Gorev, warned?: boolean, hazir?: boolean, ekUyari?: string | null) => {
     if (URETIM_EYLEMLERI.includes(a) && (o.empty || !ok('prod.run'))) return;
     if (URETIM_EYLEMLERI.includes(a) && smartesIs) { bip('nok'); say(SMARTES_URETIM_ILETISI, 'alert', 'hold'); return; }
@@ -1169,6 +1175,11 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
     if (a === 'prepnext') { ovYaz('prepnext'); return; }
     if (a === 'ack') { patch({ lastDecision: { ...o.lastDecision!, ack: true } }); return; }
     if (a === 'sample') { ovYaz('numune'); return; } // hatırlatmadan Kaliteye numune penceresi (kart #1083)
+    if (a === 'start' && !pv && talimatOkunmadi.current && talimatOnaylandi.current !== siraAnahtari(o)) {
+      talimatBekleyen.current = { t, warned: warned ?? false };
+      ovYaz('talimattam');
+      return;
+    }
     if ((a === 'start' || a === 'finish') && !pv && !(a === 'finish' && kabulBitirme.current) && talimatGecildi.current !== `${siraAnahtari(o)}:${a}`) {
       const eksik = a === 'start' ? tlEksik.once : tlEksik.son;
       if (eksik.length) { talimatSoruYaz({ eylem: a, eksik: eksik.map((x) => ({ id: x.id, ad: x.ad })) }); return; }
@@ -1444,10 +1455,30 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
   // maddeler sayacın üstünde tek uyarı satırıdır. Başlatmayı sunucu reddeder (2079-1 b).
   const hzSatirlari = hz.v && !pv ? hazirlikSatirlari(hz.v, tmiIsEmriId(o.pkg)) : null;
   const durduranlar = hzSatirlari ? hzSatirlari.filter((x) => x.hal === 'eksik' && !x.uyarir) : [];
+  talimatOkunmadi.current = durduranlar.some((x) => x.madde === TALIMAT_OKUNDU_MADDESI);
+  const talimatOnayla = async () => {
+    const emir = tmiEmirId(o.pkg);
+    const isEmri = tmiIsEmriId(o.pkg);
+    if (emir === null || isEmri === null) throw new Error('Bu işin CORE emri yok; onay yazılamaz.');
+    try { await depo.Server.tmiTalimatOkundu(emir, isEmri); } catch (h) { throw new Error(hataIletisi(h, 'Onay yazılamadı; yeniden deneyin.')); }
+    const bekleyen = talimatBekleyen.current;
+    talimatBekleyen.current = null;
+    talimatOnaylandi.current = siraAnahtari(o);
+    ovYaz(null);
+    hz.yenile();
+    say('Talimat onaylandı', 'check');
+    actRef.current('start', bekleyen?.t, bekleyen?.warned ?? false);
+  };
+  const tamSayfaAc = () => { talimatBekleyen.current = null; ovYaz('talimattam'); };
   const talimatlaraGit = () => { ovYaz(null); if (dar) mvYaz('tl'); else tabYaz('tl'); };
   const talimatlar = b
     ? <YerelAdimlar key={'oniz:' + siraAnahtari(b)} adimlar={b.pkg && b.pkg.steps} />
-    : <TalimatListesi key={siraAnahtari(o)} t={tl} durum={o.state} kapali={!uretir} adimlar={o.pkg && o.pkg.steps} isEmriId={tmiIsEmriId(o.pkg)} onizleme={pv} />;
+    : (
+      <>
+        <Dugme className="tc-ay1-tl-tamsayfa" simge="expand" onClick={tamSayfaAc}>Tam sayfa</Dugme>
+        <TalimatListesi key={siraAnahtari(o)} t={tl} durum={o.state} kapali={!uretir} adimlar={o.pkg && o.pkg.steps} isEmriId={tmiIsEmriId(o.pkg)} onizleme={pv} />
+      </>
+    );
   const tlSayisi = zorunluEksikler(tlListe, acikGrup(o.state)).length;
   const sekmeler = isSekmeleri(o, !!Panel, OT.tab || OT.short, panelSimgesi, D, telefon, isler.filter((x) => !x.empty && x.state !== 'done').length);
   sekmeler.splice(Math.max(0, sekmeler.findIndex((x) => x.id === 'steps')), 0, { id: 'tl', l: tlSayisi ? `Talimatlar · ${String(tlSayisi)} eksik` : 'Talimatlar', simge: 'flag' });
@@ -1749,6 +1780,12 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
       ) : null}
       {ov === 'toplu' && toplu ? <Pencere acik kapat={() => ovYaz(null)} baslik="Toplu giriş">{toplu}</Pencere> : null}
       {ov === 'adimlar' ? <Pencere acik kapat={() => ovYaz(null)} baslik="Emrin adımları">{adimlar}</Pencere> : null}
+      {ov === 'talimattam' ? (
+        <TalimatTamSayfa baslik={`Talimat · ${o.no}`} alt={o.pkg?.part || null}
+          onay={talimatBekleyen.current ? { onayla: talimatOnayla } : null} kapat={() => { talimatBekleyen.current = null; ovYaz(null); }}>
+          <TalimatListesi key={'tam:' + siraAnahtari(o)} t={tl} durum={o.state} kapali={!uretir} adimlar={o.pkg && o.pkg.steps} isEmriId={tmiIsEmriId(o.pkg)} onizleme={pv} hepsiAcik />
+        </TalimatTamSayfa>
+      ) : null}
       {ov === 'isler' ? (
         <Pencere acik kapat={() => ovYaz(null)} baslik="İş emirleri">
           {isListesi((i) => { ovYaz(null); bakYaz(i); }, pv ? null : (i, k) => { ovYaz(null); kartlaAc(i, k); })}

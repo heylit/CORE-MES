@@ -60,6 +60,8 @@ export const MADDE: { [K in HazirlikMaddesi]: MaddeBilgisi<K> } = {
   'depo-yeri': { ad: 'Depo yeri / raf ayrıldı', kisa: 'Depo yeri', sahip: 'Elle onay', git: null, uyarir: true },
   ambalaj: { ad: 'Ambalaj malzemesi hazır', kisa: 'Ambalaj', sahip: 'Elle onay', git: null, uyarir: true },
   'paket-etiketi': { ad: 'Etiket ve paketleme talimatı hazır', kisa: 'Paket etiketi', sahip: 'Elle onay', git: null, uyarir: true },
+  // 3968 a: ayarla açılır (varsayılan kapalı); operatör terminalde "Okudum, anladım" der, elle onaylanmaz. Açıkken başlatmayı durdurur.
+  'talimat-okundu': { ad: 'Talimat okundu', kisa: 'Talimat okundu', sahip: 'Terminal (okuma defteri)', git: null, uyarir: false },
 };
 
 // Hücre kimliği: emir geneli madde yalnız madde, iş emri düzeyindeki madde madde ve iş emri.

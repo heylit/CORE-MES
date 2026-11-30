@@ -659,6 +659,8 @@ export interface Status { mode: 'server' | 'local'; base: string | null; online:
     async tmiAdimIsaretle(emirId: number, adimId: number, tamam: boolean, kanit?: TmiKanit): Promise<TmiAdim[]> { return api('POST', '/tmi-adimlar/' + emirId + '/' + adimId, kanit ? { tamam, kanit } : { tamam }); },
     /** 3338-4 a: zorunlu talimat eksikken "Yine de başlat / bitir" CORE'da adımın geçmişine yazılır */
     async tmiTalimatAtlama(emirId: number, eylem: 'baslat' | 'bitir', adimIdler: number[]): Promise<{ kayitId: number }> { return api('POST', '/tmi-talimat-atlama/' + emirId, { eylem, adimIdler }); },
+    /** 3968 a: terminalde "Okudum, anladım"; kayıt Reçete ve Rota'nın okuma defterindedir */
+    async tmiTalimatOkundu(emirId: number, isEmriId: number): Promise<{ isEmriId: number; surum: number }> { return api('POST', '/tmi-talimat-okundu/' + emirId, { isEmriId }); },
     /** başlatmadan önce girdi istasyonda mı (kart #1289); eksikse CORE istek açar ve Malzeme · Teslim panelini açar */
     async uretimHazirligi(emirId: number, istasyon: string): Promise<{ hazir: boolean; metin?: string }> { return api('POST', '/uretim-hazirligi', { emirId, istasyon }); }
   };

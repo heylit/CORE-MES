@@ -642,6 +642,61 @@ describe('A1 Üretim Terminali hazırlık listesi (2079-1 b)', () => {
   }, 40000);
 });
 
+describe('3968 a: başlatmadan önce talimat tam sayfa ve "Okudum, anladım"', () => {
+  const adim = (id: number, ad: string, asama: string) => ({
+    id, sira: id, ad, aciklama: null, asama, zorunlu: false, kontrol: null, tamam: false, tamamlayan: null, tamamlanma: null, kanit: null, gecenNot: null, buNot: null, talimat: null,
+  });
+  const kur = (talimat: 'eksik' | 'tamam' | 'gerekmez') => {
+    const tmi = { ...PAKET, id: 'tmi-ie-97', no: 'UE-DENEME-97', tmi: { emirId: 97, isEmriId: 970 } };
+    const istekler = sunucuKur(ISTASYONLU, { belgeler: { pkgs: [{ kimlik: tmi.id, surum: 1, govde: tmi }], kv: [{ kimlik: 'plant', surum: 1, govde: { v: TESIS } }] } });
+    const asil = globalThis.fetch;
+    const okundu: unknown[] = [];
+    let hal = talimat;
+    const hazirlik = () => ({
+      maddeler: [{ madde: 'talimat-okundu', durum: hal, muafTutulur: false, isEmriDuzeyi: true }],
+      muafiyetler: [],
+      isEmirleri: [{ isEmriId: 970, opNo: 10, ad: 'Torna', bitti: false, maddeler: [{ madde: 'talimat-okundu', durum: hal }] }],
+    });
+    vi.stubGlobal('fetch', async (adres: string, istek?: RequestInit) => {
+      if (String(adres).includes('/adimli-emirler/97/hazirlik')) return new Response(JSON.stringify(hazirlik()), { status: 200 });
+      if (String(adres).endsWith('/uretim-emirleri/97/talimat-okundu')) { okundu.push(JSON.parse(String(istek?.body))); hal = 'tamam'; return new Response(JSON.stringify({ isEmriId: 970, surum: 3 }), { status: 200 }); }
+      if (/\/uretim-emirleri\/97$/.test(String(adres))) return new Response(JSON.stringify({ adimlar: [adim(1, 'ORN aynayı temizle', 'on_hazirlik'), adim(2, 'ORN ilk parçayı ölç', 'hazirlik')] }), { status: 200 });
+      return asil(adres, istek);
+    });
+    arkonAc('/uretim-terminali');
+    return { istekler, okundu };
+  };
+
+  it('okunmamışsa Başlat talimatı tam sayfa açar; "Okudum, anladım" onayı yazar ve başlatma kart sorusuyla sürer', async () => {
+    const { istekler, okundu } = kur('eksik');
+    await ekran();
+    expect(await screen.findByText('Başlatılamaz · eksik: Talimat okundu', undefined, { timeout: 10000 })).toBeTruthy();
+    fireEvent.click(within(screen.getByRole('group', { name: 'İş durumu' })).getByRole('button', { name: /Başlat/ }));
+    const p = await screen.findByRole('dialog', { name: 'Talimat · UE-DENEME-97' });
+    expect(await within(p).findByText('ORN aynayı temizle')).toBeTruthy();
+    expect(within(p).getByText('ORN ilk parçayı ölç')).toBeTruthy();
+    expect(olaylar(istekler).some((e) => e.state === 'running')).toBe(false);
+    fireEvent.click(within(p).getByRole('button', { name: /Okudum, anladım/ }));
+    await waitFor(() => { expect(okundu).toEqual([{ isEmriId: 970 }]); }, { timeout: 10000 });
+    expect(await screen.findByRole('dialog', { name: 'Refakat kartını okut' })).toBeTruthy();
+    expect(screen.queryByRole('dialog', { name: 'Talimat · UE-DENEME-97' })).toBeNull();
+  }, 40000);
+
+  it('talimat gerekmiyorsa Başlat tam sayfa açmaz; Talimatlar sekmesindeki "Tam sayfa" onaysız açılır', async () => {
+    const { okundu } = kur('gerekmez');
+    await ekran();
+    fireEvent.click(within(screen.getByRole('group', { name: 'İş durumu' })).getByRole('button', { name: /Başlat/ }));
+    expect(await screen.findByRole('dialog', { name: 'Refakat kartını okut' }, { timeout: 10000 })).toBeTruthy();
+    expect(screen.queryByRole('dialog', { name: 'Talimat · UE-DENEME-97' })).toBeNull();
+    fireEvent.click(within(screen.getByRole('dialog', { name: 'Refakat kartını okut' })).getAllByRole('button', { name: /Kapat|Vazgeç|İptal/ })[0]!);
+    fireEvent.click(screen.getByRole('tab', { name: /^Talimatlar/ }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Tam sayfa' }));
+    const p = await screen.findByRole('dialog', { name: 'Talimat · UE-DENEME-97' });
+    expect(within(p).queryByRole('button', { name: /Okudum, anladım/ })).toBeNull();
+    expect(okundu).toEqual([]);
+  }, 40000);
+});
+
 describe('A1 Üretim Terminali talimatları (3338-4 a)', () => {
   // 3337-2 a: CORE işi refakat kartıyla başlar; talimat sorusundan sonra kart sorulur.
   const kartlaBaslat = () => {

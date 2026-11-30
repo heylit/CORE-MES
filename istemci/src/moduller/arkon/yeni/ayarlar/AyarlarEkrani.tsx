@@ -18,6 +18,7 @@ import {
   AYAR_SEKMELERI, GUNLUK_ALANLARI, GUNLUK_GOSTERIM, GUNLUK_GUNLERI, ayarGorunurlugu, gunlukSuz, ilkAyarSekmesi, kisiSirasi,
   type AyarSekmesi, type GunlukSatiri,
 } from './kurallar.ts';
+import { TALIMAT_ONAYI_ACIKLAMASI, TALIMAT_ONAYI_ETIKETI, useTalimatOnayAyari } from '../../../uretim-emirleri/disari.ts';
 import './ayarlar.css';
 
 // Ayarlar (giris-ayarlar-spc.ts SettingsApp): sunucuya bağlı Arkon'un bugün gösterdiği kartlar. Tesis, kişiler, yetkiler, vardiyalar ve
@@ -39,11 +40,11 @@ function Kilit({ children }: { children: ReactNode }) {
   return <p className="tc-ay6-kilit"><Simge ad="lock" boyut="k" />{children}</p>;
 }
 
-function Anahtar({ etiket, aciklama, acik, degistir }: { etiket: string; aciklama?: string; acik: boolean; degistir: (v: boolean) => void }) {
+function Anahtar({ etiket, aciklama, acik, degistir, kilitli = false }: { etiket: string; aciklama?: string; acik: boolean; degistir: (v: boolean) => void; kilitli?: boolean }) {
   return (
     <div className="tc-ay6-satir">
       <div className="tc-ay6-metin"><b>{etiket}</b>{aciklama && <small>{aciklama}</small>}</div>
-      <AcKapa etiket={etiket} acik={acik} degistir={degistir} />
+      <AcKapa etiket={etiket} acik={acik} degistir={degistir} disabled={kilitli} />
     </div>
   );
 }
@@ -80,6 +81,7 @@ export function AyarlarEkrani() {
           <>
             {yetkiVar('adm.shifts') && <AyarKarti ust="Çalışma düzeni" baslik="Vardiyalar ve molalar"><VardiyaListesi /></AyarKarti>}
             {yetkiVar('adm.reasons') && <AyarKarti ust="Kurallar" baslik="Çalışma kuralları"><KuralDuzenleyici /></AyarKarti>}
+            <AyarKarti ust="Üretim Terminali" baslik="Talimat onayı"><TalimatOnayi /></AyarKarti>
             {gorunur.nedenOkur && (
               <>
                 <AyarKarti ust="Duruşlar" baslik="Duruş nedenleri · planlı / plansız" genis><DurusNedenleri /></AyarKarti>
@@ -363,6 +365,17 @@ function KuralDuzenleyici() {
 const BAGLANTI_ADLARI: Readonly<Record<string, string>> = {
   '': 'Bağlantı yok', focas: 'FANUC FOCAS', opcua: 'OPC UA', mtc: 'MTConnect', modbus: 'Modbus TCP', io: 'Dijital giriş (sayaç)',
 };
+// 3968 a: ayar "Talimat okundu" hazırlık maddesidir (Üretim Emirleri); yazma hazırlık ayarı yetkisindedir, yetkisiz kişi ayarı yalnız görür.
+function TalimatOnayi() {
+  const a = useTalimatOnayAyari();
+  return (
+    <div className="tc-ay6-liste">
+      <Anahtar etiket={TALIMAT_ONAYI_ETIKETI} aciklama={TALIMAT_ONAYI_ACIKLAMASI} acik={a.acik} degistir={a.degistir} kilitli={!a.yazabilir || a.bekliyor} />
+      {a.yazabilir ? null : <Kilit>Değiştirmek için hazırlık ayarı yetkisi gerekir.</Kilit>}
+    </div>
+  );
+}
+
 function MakineVerisi() {
   const { ayarlar } = useArkon();
   const makineler = ayarlar.tesis.mcs.filter((m) => aktif(m) && m.conn);

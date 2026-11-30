@@ -125,8 +125,9 @@ function Madde({ a, kapali, isaretle }: { a: TmiAdim; kapali: boolean; isaretle:
   );
 }
 
-export function TalimatListesi({ t, durum, kapali, adimlar, isEmriId, onizleme = false }: {
-  t: Talimatlar; durum: string; kapali: boolean; adimlar: Pkg['steps'] | undefined; isEmriId: number | null; onizleme?: boolean;
+// hepsiAcik (3968 a): tam sayfada bütün gruplar açık başlar; kişi yine kapatabilir.
+export function TalimatListesi({ t, durum, kapali, adimlar, isEmriId, onizleme = false, hepsiAcik = false }: {
+  t: Talimatlar; durum: string; kapali: boolean; adimlar: Pkg['steps'] | undefined; isEmriId: number | null; onizleme?: boolean; hepsiAcik?: boolean;
 }) {
   const [secili, seciliYaz] = useState<Partial<Record<TalimatGrubu, boolean>>>({});
   const acilan = acikGrup(durum);
@@ -142,7 +143,7 @@ export function TalimatListesi({ t, durum, kapali, adimlar, isEmriId, onizleme =
       {liste.length === 0 ? null : GRUPLAR.map((g) => {
         const l = liste.filter((a) => grubu(a) === g.id);
         if (l.length === 0) return null;
-        const acik = secili[g.id] ?? g.id === acilan;
+        const acik = secili[g.id] ?? (hepsiAcik || g.id === acilan);
         const eksik = zorunluEksikler(l, g.id).length;
         return (
           <section key={g.id} className="tc-ay1-tl-grup" data-acik={acik ? '' : undefined} data-simdi={g.id === acilan ? '' : undefined}>

@@ -5,7 +5,7 @@ import type { DenetimSecimi, IkiliCevap } from '#cekirdek/uc.ts';
 import { islemVarMi } from '#cekirdek/yetki.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
 import { ATLAMA_METNI, kalemKarari } from '#paylasilan/sozlesme/adim-matrisi-kurali.ts';
-import { ADIM_STATULERI, BEKLEME_NEDENI_ADLARI } from '#paylasilan/sozlesme/uretim-emirleri.ts';
+import { ADIM_STATULERI, BEKLEME_NEDENI_ADLARI, ELLE_DEGISMEZ_MADDELER } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import type {
   AdimDurumuCevabi, AdimMatrisiCevabi, AdimStatusu, BeklemeNedeni, CalismaDurumu, StatuTopluCevabi, StatuTopluGovdesi, StatuTopluSonucu, AdimDurumuTerminalCevabi, AdimTedariki, ElleStatuGovdesi, HazirlikElleEksikGovdesi, HazirlikMaddesi, HazirlikOnayiGovdesi,
   HazirlikOnayiKaldirGovdesi, HazirlikTopluGovdesi,
@@ -18,7 +18,7 @@ import { hazirlik, isEmriHazirliklari } from './hazirlik.ts';
 import { opSablonFarkiKaldir, opSablonFarkiYaz, opSablonFarklari } from './hazirlik-sablonu.ts';
 import { OP_MADDE_TEKRARI, maddeAdiVarMi } from './hazirlik-sablonu-kurallari.ts';
 import {
-  ADIM_BITTI_STATU, ADIM_KAPALI_EMIR, ELLE_STATU_YOK, ISARETLI_KALDIRILMAZ, acikElleEksikler, elleEksikNedeni, elleEksikReddi, LISTE_ADIM_BITTI, LISTE_DOLU, EMIR_BEKLEMEDE_STATU, EMIR_YOK, GEREKCE_GEREK, HAL_ESKIDI, IS_EMRI_EMIRDE_YOK, LISTE_MADDESI_YOK,
+  ADIM_BITTI_STATU, ADIM_KAPALI_EMIR, ELLE_DEGISMEZ, ELLE_STATU_YOK, ISARETLI_KALDIRILMAZ, acikElleEksikler, elleEksikNedeni, elleEksikReddi, LISTE_ADIM_BITTI, LISTE_DOLU, EMIR_BEKLEMEDE_STATU, EMIR_YOK, GEREKCE_GEREK, HAL_ESKIDI, IS_EMRI_EMIRDE_YOK, LISTE_MADDESI_YOK,
   ONAY_YOK, STATU_ESKIDI, acikElleStatu, acikOnaylar, adimSistemStatusu, calismaDurumu, hazirlikOnayiReddi, kanitMetni, listeEkleReddi, listeIsaretReddi, oncekiBekleniyor,
   listeKanitiReddi, listeKontrolu, otomatikMuayeneMi, sinirDisiMi,
 } from './kurallar.ts';
@@ -266,7 +266,7 @@ async function hazirlikElleEksikYaz(db: Db, kullanici: Kullanici, emirId: number
   const madde = (await isEmriHazirliklari(db, emirId, [isEmriId])).get(isEmriId)?.get(g.madde);
   const hal = madde?.hal ?? 'bilinmiyor';
   if (hal !== g.sistemHali) throw cakisma(HAL_ESKIDI);
-  const ret = elleEksikReddi(madde?.ham ?? 'bilinmiyor', adim.elleEksikler.some((x) => x.madde === g.madde));
+  const ret = ELLE_DEGISMEZ_MADDELER.includes(g.madde) ? ELLE_DEGISMEZ : elleEksikReddi(madde?.ham ?? 'bilinmiyor', adim.elleEksikler.some((x) => x.madde === g.madde));
   if (ret !== null) throw cakisma(ret);
   const gerekce = g.gerekce === null || g.gerekce === '' ? null : g.gerekce;
   await s.hazirlikOnayiEkle(db, { isEmriId, madde: g.madde, olay: 'eksik', sistemHali: hal, gerekce, onaylananSurum: madde?.surum ?? null, kisiId: kullanici.id });
