@@ -25,7 +25,7 @@ export function Ayarlar() {
       <RafKodlamaKarti />
       <Kart baslik="Etiketler">
         <p className="tc-stok-not">Raf gözü etiketleri QR'lıdır (LOC:kod); Okut ekranı tanır. Malzeme etiketleri malzeme sayfasından, kare etiketleri Konumlar'dan basılır.</p>
-        <EtiketMerkeziDugmesi tur="konum" simge="scan" idler={async () => (await api.get<KonumlarCevabi>('/stok/konumlar?tur=raf_gozu&sayfaBoyu=200')).satirlar.map((g) => g.id)}>Bütün raf gözü etiketleri</EtiketMerkeziDugmesi>
+        <div className="tc-stok-eylem tc-stok-eylem-sar"><EtiketMerkeziDugmesi tur="konum" simge="scan" idler={async () => (await api.get<KonumlarCevabi>('/stok/konumlar?tur=raf_gozu&sayfaBoyu=200')).satirlar.map((g) => g.id)}>Bütün raf gözü etiketleri</EtiketMerkeziDugmesi></div>
       </Kart>
       <Kart baslik="Depolar">
         {d.isError ? <DurumKutusu durum="hata" mesaj={hataMetni(d.error)} /> : (

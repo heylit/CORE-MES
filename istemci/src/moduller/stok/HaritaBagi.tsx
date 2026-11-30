@@ -71,7 +71,9 @@ export function HaritaOzeti() {
   const [secili, setSecili] = useState<number | null>(null);
   const { komut } = useStokKomutu(({ salonId, ...g }: BolumDeposuGovdesi & { salonId: number }) => api.post<HaritaOzetiCevabi>(`/stok/harita-bolumleri/${salonId}/depo`, g), 'Bölüm güncellendi.', () => setSecili(null));
   return (
-    <Kart baslik="Fabrika Haritası eşlemesi" sag={<><TopluDepoDugmesi deposuz={o.data?.deposuzYer ?? 0} /><HaritaEsleDugmesi /></>}>
+    // Düğmeler kart başında değil gövdededir: iki uzun düğme dar ekranda başlığın yanına sığmaz, sayfa yana taşardı.
+    <Kart baslik="Fabrika Haritası eşlemesi">
+      <div className="tc-stok-eylem tc-stok-eylem-sar"><TopluDepoDugmesi deposuz={o.data?.deposuzYer ?? 0} /><HaritaEsleDugmesi /></div>
       {o.isError && <DurumKutusu durum="hata" mesaj={hataMetni(o.error)} yenile={() => void o.refetch()} />}
       {o.isPending && <DurumKutusu durum="yukleniyor" />}
       {o.data && (
