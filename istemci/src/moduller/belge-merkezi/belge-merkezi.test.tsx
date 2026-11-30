@@ -956,6 +956,35 @@ describe('cizimler malzeme kartında 3B model (3028 b)', () => {
   });
 });
 
+describe('cizimler malzeme kartında ECO bekleyen teknik resim taslağı (3937-1 a)', () => {
+  const REV = AYRINTI.revizyonlar[0]!;
+  it('yayındaki teknik resmin yanında taslak "ECO bekliyor" rozetiyle görünür; taslak yoksa rozet yok', async () => {
+    const govde = (taslakVar: boolean): MalzemeBelgeleriCevabi => ({
+      belgeler: [{
+        id: 7, ad: 'Deneme flanş', tur: 'teknik-resim', resimNo: null, surum: 3, kapak: false,
+        revizyonlar: [
+          ...(taslakVar ? [{ ...REV, id: 72, sira: 2, harf: 'B', durum: 'taslak' as const, revKodu: null }] : []),
+          { ...REV, id: 71, sira: 1, harf: 'A', durum: 'yayinda' as const },
+        ],
+      }],
+      oneriler: [], kucukResim: null, kartRevizyon: '00',
+    });
+    for (const taslakVar of [true, false]) {
+      vi.stubGlobal('fetch', vi.fn(async (adres: string) => {
+        const yol = adres.replace('/api', '');
+        if (yol === '/oturum') return json(200, { kullanici: { id: 4, ad: 'Deneme Kişi', islemler: ['malzemeler.yaz'] } } as OturumCevabi);
+        if (yol === '/cizimler/malzemeler/41/belgeler') return json(200, govde(taslakVar));
+        return json(404, { kod: 'BULUNAMADI', mesaj: 'Adres bulunamadı.' });
+      }));
+      const istemci = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+      render(<QueryClientProvider client={istemci}><BildirimSaglayici><MemoryRouter><ResimPaneli malzemeNo={41} /></MemoryRouter></BildirimSaglayici></QueryClientProvider>);
+      const satir = (await screen.findByText('Deneme flanş')).closest('li') as HTMLElement;
+      expect(within(satir).queryByText('Taslak B (ECO bekliyor)') !== null).toBe(taslakVar);
+      cleanup();
+    }
+  });
+});
+
 describe('cizimler malzeme kartında türe göre gruplar (3305 a)', () => {
   const REV = AYRINTI.revizyonlar[0]!;
   const belge = (id: number, ad: string, tur: MalzemeBelgeleriCevabi['belgeler'][number]['tur']): MalzemeBelgeleriCevabi['belgeler'][number] =>

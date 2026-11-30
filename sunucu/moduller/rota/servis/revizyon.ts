@@ -349,7 +349,7 @@ export async function yururlugeAl(db: Db, kullanici: Kullanici, id: number, suru
 }
 
 // 3908: Değişiklik Yönetimi'nin ECO kapısı; o modül rotayı ithal ettiği için bağı kablolama.ts kurar. Kayıtsızsa kapı yoktur (testler).
-export type RotaEcoKapisi = (db: Db, g: { tur: 'rota'; malzemeId: number; revizyonId: number; etiket: string; ilk: boolean }) => Promise<void>;
+export type RotaEcoKapisi = (db: Db, g: { tur: 'rota'; malzemeId: number; revizyonId: number; etiket: string; ilk: boolean }) => Promise<unknown>;
 let ecoKapisi: RotaEcoKapisi | null = null;
 export function ecoKapisiKaydet(k: RotaEcoKapisi): () => void {
   const onceki = ecoKapisi;

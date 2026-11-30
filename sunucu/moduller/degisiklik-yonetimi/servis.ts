@@ -1032,20 +1032,23 @@ export function olaylar(db: Db, q: OlaylarSorgusu): Promise<OlayListeCevabi> {
 // Rota ve teknik resim sahibi modülde yürürlüğe girerken sorulur; bağı kablolama.ts kurar (bu modül onları ithal ettiğinden).
 // Parçanın ilk revizyonu (önceki yürürlükte yok) serbesttir. Yayına girmiş bir ECO'nun öğesi olmayan revizyon, ECO'yu yayına alan
 // adım bir role verildiyse engellenir; o güne dek geçer ve iç olay günlüğüne "ECO'suz yürürlük" yazılır (3908 a, roller verilince engel).
-export interface EcoKapisiGirdisi { tur: 'rota' | 'cizim'; malzemeId: number; revizyonId: number; etiket: string; ilk: boolean }
-export type EcoKapisi = (db: Db, g: EcoKapisiGirdisi) => Promise<void>;
+// taslakta: engelde hata yerine false döner, revizyon taslak kalır (malzeme kartından eklenen teknik resim, 3937-1 a).
+export interface EcoKapisiGirdisi { tur: 'rota' | 'cizim'; malzemeId: number; revizyonId: number; etiket: string; ilk: boolean; taslakta?: boolean }
+export type EcoKapisi = (db: Db, g: EcoKapisiGirdisi) => Promise<boolean>;
 const ECO_YAYIN_ISLEMI = 'degisiklik-yonetimi.yayinla' satisfies Islem;
 const OGE_ADI = { rota: 'rota', cizim: 'teknik resim' } as const;
 
 // Roller sorusu testte değiştirilebilsin diye kapı ondan kurulur.
 export const ecoKapisiKur = (rollerVerildi: (db: Db) => Promise<boolean>): EcoKapisi => async (db, g) => {
-  if (g.ilk) return;
-  if (await s.yayindakiEcoOgesiVarMi(db, { tur: g.tur, malzemeId: g.malzemeId, revizyonId: g.revizyonId })) return;
+  if (g.ilk) return true;
+  if (await s.yayindakiEcoOgesiVarMi(db, { tur: g.tur, malzemeId: g.malzemeId, revizyonId: g.revizyonId })) return true;
   if (await rollerVerildi(db)) {
+    if (g.taslakta === true) return false;
     // Alanı yok: rota ve çizim ekranı iletiyi genel hata olarak gösterir.
     throw dogrulama(`Bu ${OGE_ADI[g.tur]} revizyonu yayına alınmış bir ECO'da yok; önce Değişiklik Yönetimi'nde ECO açıp yayına alın.`);
   }
   await s.olayEkle(db, { tur: 'kayitsiz_yururluk', ilgili: g.tur === 'rota' ? 'rota' : 'belge-merkezi', kayitNo: g.etiket, alanlar: { malzemeId: String(g.malzemeId), revizyonId: String(g.revizyonId) } });
+  return true;
 };
 
 export const ecoKapisi: EcoKapisi = ecoKapisiKur(ecoAdimiRoldeMi);
