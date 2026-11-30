@@ -106,7 +106,10 @@ test('günlük: bilgi satırı biriktirilip arka planda yazılır; hata satırı
   y.write(satir({ level: 50, time: 3, msg: 'hata' }));
   assert.deepEqual(gunlukMetni(dosya).trim().split('\n').map((s) => (JSON.parse(s) as { msg: string }).msg), ['bir', 'iki', 'hata']);
   y.write(satir({ level: 30, time: 4, msg: 'sonra' }));
-  await new Promise((coz) => { setTimeout(coz, BOSALTMA_MS * 3); });
+  assert.doesNotMatch(gunlukMetni(dosya), /"sonra"/, 'bilgi satırı eşzamanlı yazılmaz');
+  // Zamanlayıcı ve arka plandaki yazma yüklü makinede sabit süreyi aşabilir; sınırlı süre beklenir.
+  const sinir = Date.now() + BOSALTMA_MS * 25;
+  while (!gunlukMetni(dosya).includes('"sonra"') && Date.now() < sinir) await new Promise((coz) => { setTimeout(coz, 20); });
   assert.match(gunlukMetni(dosya), /"sonra"/, 'zamanlayıcı biriktirileni yazar');
   assert.equal(y.durum().sonHata, null);
 });
