@@ -1,0 +1,115 @@
+import type {
+  PpapElleDurumu, PpapGeregi, PpapKaynagi, PpapMusteriGeregi, PpapOgeDurumu, PpapPswDurumu,
+} from '#paylasilan/sozlesme/kalite-merkezi-ppap.ts';
+
+// PPAP dosyası kuralları (3975). Saf: veritabanı ve saat yok.
+
+export const PPAP_ILETILER = {
+  dosyaYok: 'PPAP dosyası bulunamadı.',
+  resimYok: 'Resim bulunamadı.',
+  resimUygunDegil: 'PPAP dosyası yalnız etkin ve güncel revizyondaki teknik resme açılır.',
+  acikDosyaVar: 'Bu resim revizyonunun açık bir PPAP dosyası zaten var.',
+  kapali: 'Onaylanan ya da reddedilen PPAP dosyası değişmez; yeniden sunum için yeni dosya açın.',
+  musteriGeregiSeviye4: 'Müşterinin öğe gereği yalnız seviye 4 dosyada yazılır.',
+  kaynakliTamam: 'Bu öğenin durumu kaynağından okunur; elle yalnız "gerekmez" işaretlenir.',
+  surumDegisti: 'Dosya siz açtıktan sonra değişti. Yeniden açıp tekrar deneyin.',
+} as const;
+
+// Seviye gereği (AIAG PPAP 4. baskı sunum ve saklama tablosu; Accurate Products'ın yayımladığı kopyasıyla karşılaştırıldı, kitabın
+// kendisi açılmadı). Harf sırası seviye 1-5: G gönder (S), A atölyede sakla (R), M müşteri belirler (*). Seviye 5'te bütün kayıtlar
+// sahada incelenir, gönderilmez.
+const GEREK_TABLOSU: Readonly<Record<number, string>> = {
+  1: 'AGGMA', 2: 'AGGMA', 3: 'AAGMA', 4: 'AAGMA', 5: 'AAGMA', 6: 'AAGMA', 7: 'AAGMA', 8: 'AAGMA', 9: 'AGGMA',
+  10: 'AGGMA', 11: 'AAGMA', 12: 'AGGMA', 13: 'GGGMA', 14: 'AGGMA', 15: 'AAAMA', 16: 'AAAMA', 17: 'AAGMA', 18: 'GGGGA',
+};
+
+export const PPAP_OGE_ADLARI: Readonly<Record<number, string>> = {
+  1: 'Tasarım kaydı (balonlu resim)', 2: 'Mühendislik değişiklik belgeleri', 3: 'Müşteri mühendislik onayı', 4: 'DFMEA',
+  5: 'Proses akış şeması', 6: 'PFMEA', 7: 'Kontrol planı', 8: 'Ölçüm sistemi analizi (MSA)', 9: 'Boyutsal sonuçlar',
+  10: 'Malzeme ve performans test kayıtları', 11: 'İlk proses çalışmaları (Cpk)', 12: 'Yetkin laboratuvar belgesi',
+  13: 'Görünüş onay raporu', 14: 'Örnek parçalar', 15: 'Usta numune', 16: 'Kontrol aparatları', 17: 'Müşteriye özel istekler',
+  18: 'Parça sunum garantisi (PSW)',
+};
+
+export type ProsesHalkasi = 'rota' | 'kontrol' | 'ilk-parca' | 'baglama';
+type KaynakTanimi = { tur: 'resim' } | { tur: 'msa' } | { tur: 'psw' } | { tur: 'elle' } | { tur: 'proses'; halka: ProsesHalkasi };
+
+// Öğe -> kaynak. PFMEA (6), mühendislik değişikliği (2), Cpk (11) ve numune (14) sonraki dilimde kaynağa bağlanır; bu dilimde elle.
+const KAYNAKLAR: Readonly<Record<number, KaynakTanimi>> = {
+  1: { tur: 'resim' }, 5: { tur: 'proses', halka: 'rota' }, 7: { tur: 'proses', halka: 'kontrol' }, 8: { tur: 'msa' },
+  9: { tur: 'proses', halka: 'ilk-parca' }, 16: { tur: 'proses', halka: 'baglama' }, 18: { tur: 'psw' },
+};
+export const ogeKaynagi = (oge: number): KaynakTanimi => KAYNAKLAR[oge] ?? { tur: 'elle' };
+
+// PPAP-1: seviye öğenin gereğini belirler; seviye 4'te müşterinin yazdığı gerek geçerlidir, yazılmamışsa "musteri".
+export function ogeGeregi(oge: number, seviye: number, musteriGeregi: PpapMusteriGeregi | null): PpapGeregi {
+  const harf = GEREK_TABLOSU[oge]?.[seviye - 1];
+  if (harf === 'G') return 'gonder';
+  if (harf === 'M') return musteriGeregi ?? 'musteri';
+  return 'sakla';
+}
+
+export interface KaynakSonucu { durum: PpapOgeDurumu | null; ozet: string | null; yol: string | null; kaynakYok?: true }
+
+// Proses halkası (parça dosyasından): "kaynak-yok" öğeyi elle işarete düşürür; okuma kapalıysa (null) bilinmez.
+export function halkadan(h: { durum: string; ozet: string | null; yol: string | null } | null): KaynakSonucu {
+  if (h === null) return { durum: null, ozet: null, yol: null };
+  if (h.durum === 'kaynak-yok') return { durum: null, ozet: null, yol: null, kaynakYok: true };
+  const durum: PpapOgeDurumu | null = h.durum === 'tamam' ? 'tamam' : h.durum === 'eksik' ? 'eksik' : h.durum === 'yok' ? 'bekliyor'
+    : h.durum === 'gerekmez' ? 'gerekmez' : null;
+  return { durum, ozet: h.ozet, yol: h.yol };
+}
+
+export function resimden(revizyon: string | null, balonSayisi: number): KaynakSonucu {
+  const rev = revizyon === null ? 'Revizyonsuz' : `Rev ${revizyon}`;
+  return balonSayisi > 0
+    ? { durum: 'tamam', ozet: `${rev}, ${String(balonSayisi)} balon`, yol: null }
+    : { durum: 'eksik', ozet: `${rev}, balon yok`, yol: null };
+}
+
+// PPAP-3: MSA çalışması yoksa bekliyor; biri yetersizse eksik; ölçümü eksik (değerlendirilmemiş) varsa bekliyor; hepsi yeterli ya da
+// şartlıysa tamam.
+export function msadan(durumlar: readonly ('yeterli' | 'sartli' | 'yetersiz' | null)[]): KaynakSonucu {
+  const n = durumlar.length;
+  if (n === 0) return { durum: 'bekliyor', ozet: 'MSA çalışması yok', yol: null };
+  const yetersiz = durumlar.filter((d) => d === 'yetersiz').length;
+  const bekleyen = durumlar.filter((d) => d === null).length;
+  const durum: PpapOgeDurumu = yetersiz > 0 ? 'eksik' : bekleyen > 0 ? 'bekliyor' : 'tamam';
+  const parcalar = [`${String(n)} çalışma`];
+  if (yetersiz > 0) parcalar.push(`${String(yetersiz)} yetersiz`);
+  if (bekleyen > 0) parcalar.push(`${String(bekleyen)} ölçümü eksik`);
+  return { durum, ozet: parcalar.join(', '), yol: null };
+}
+
+const PSW_DURUMU: Readonly<Record<PpapPswDurumu, PpapOgeDurumu>> = {
+  onaylandi: 'tamam', sartli: 'eksik', ret: 'eksik', gonderildi: 'bekliyor', hazirlaniyor: 'bekliyor',
+};
+const PSW_ADI: Readonly<Record<PpapPswDurumu, string>> = {
+  hazirlaniyor: 'Hazırlanıyor', gonderildi: 'Gönderildi', onaylandi: 'Onaylandı', sartli: 'Şartlı onay', ret: 'Reddedildi',
+};
+export const pswden = (psw: PpapPswDurumu): KaynakSonucu => ({ durum: PSW_DURUMU[psw], ozet: PSW_ADI[psw], yol: null });
+
+// PPAP-2: kaynaklı öğe kaynağından okunur; elle "tamam" yazılsa da kaynak tamam değilse tamam gösterilmez. Elle "gerekmez" her öğede
+// geçerlidir. Kaynağı olmayan (ya da kaynağı parçada bulunmayan) öğe elle işaretle okunur; işaretsizse null.
+export function ogeDurumu(kaynak: PpapKaynagi, sonuc: KaynakSonucu | null, elle: PpapElleDurumu | null): { kaynak: PpapKaynagi; sonuc: KaynakSonucu } {
+  if (elle === 'gerekmez') return { kaynak, sonuc: { durum: 'gerekmez', ozet: sonuc?.ozet ?? null, yol: sonuc?.yol ?? null } };
+  if (kaynak === 'elle' || sonuc === null || sonuc.kaynakYok === true) return { kaynak: 'elle', sonuc: { durum: elle, ozet: null, yol: null } };
+  return { kaynak, sonuc };
+}
+
+export const kapaliMi = (psw: PpapPswDurumu): boolean => psw === 'onaylandi' || psw === 'ret';
+
+// PPAP-4: gönderilecek öğeler (gerek "gonder", durum "gerekmez" değil) ve bunlardan hazır (tamam) olanlar.
+export function hazirlik(ogeler: readonly { gerek: PpapGeregi; durum: PpapOgeDurumu | null }[]): { gonderilecek: number; hazir: number } {
+  const g = ogeler.filter((o) => o.gerek === 'gonder' && o.durum !== 'gerekmez');
+  return { gonderilecek: g.length, hazir: g.filter((o) => o.durum === 'tamam').length };
+}
+
+// Elle işaret kuralı: kaynaklı öğeye elle "tamam" ya da "bekliyor" yazılmaz (yanıltır); yalnız "gerekmez" ya da işaret kaldırma.
+// Müşteri gereği yalnız seviye 4'te.
+export function ogeYazmaReddi(oge: number, seviye: number, g: { durum: PpapElleDurumu | null; musteriGeregi: PpapMusteriGeregi | null }):
+  keyof typeof PPAP_ILETILER | null {
+  if (g.musteriGeregi !== null && seviye !== 4) return 'musteriGeregiSeviye4';
+  if (ogeKaynagi(oge).tur !== 'elle' && ogeKaynagi(oge).tur !== 'proses' && (g.durum === 'tamam' || g.durum === 'bekliyor')) return 'kaynakliTamam';
+  return null;
+}

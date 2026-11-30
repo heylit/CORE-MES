@@ -1,0 +1,252 @@
+import assert from 'node:assert/strict';
+import { createHash, randomUUID } from 'node:crypto';
+import { after, before, describe, test } from 'node:test';
+import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
+import { modulOrnekVerileriniKesfet, ornekVeriYukle } from '#cekirdek/ornek-veri.ts';
+import type { OrnekVeriTanimi } from '#cekirdek/ornek-veri.ts';
+import { testVeritabaniKur } from '#cekirdek/test-vt.ts';
+import type { TestVeritabani } from '#cekirdek/test-vt.ts';
+import { uygulamaKur } from '#cekirdek/uygulama.ts';
+import { ISTEK_KIMLIGI_BASLIGI } from '#paylasilan/istek-kimligi.ts';
+import type { PpapAdayCevabi, PpapDosyaCevabi, PpapListeCevabi } from '#paylasilan/sozlesme/kalite-merkezi-ppap.ts';
+import { denetimYaz } from '../../denetim/disari.ts';
+import { tekrarDeposu } from '../../istek-kimligi/disari.ts';
+import { rolAl, rolAta, yoneticiOlustur } from '../../kisiler/disari.ts';
+import { ornekMalzemeNo } from '../../malzemeler/disari.ts';
+import { kimlikCozucu } from '../../oturum/disari.ts';
+import { resimMerkezdenEkle } from '../studyo.ts';
+import { PPAP_ILETILER, halkadan, hazirlik, msadan, ogeDurumu, ogeGeregi, ogeYazmaReddi, pswden, resimden } from './kurallar.ts';
+import { ppapProsesCozucusuKaydet } from './servis.ts';
+
+// PPAP dosyası (3975-1): seviye öğenin gereğini belirler, durum kaynağından okunur, elle işaret yalnız kaynağı olmayan öğeyi kapatır.
+const PAROLA = 'dogru-parola-1';
+
+describe('PPAP kuralları (saf)', () => {
+  test('PPAP-1 seviye gereği: seviye 1 yalnız PSW ve görünüş raporu, seviye 3 tam veri, seviye 5 hepsi saklanır, seviye 4 müşteri', () => {
+    const gonderilen = (seviye: number) => Array.from({ length: 18 }, (_, i) => i + 1).filter((o) => ogeGeregi(o, seviye, null) === 'gonder');
+    assert.deepEqual(gonderilen(1), [13, 18]);
+    assert.deepEqual(gonderilen(2), [1, 2, 9, 10, 12, 13, 14, 18]);
+    assert.deepEqual(gonderilen(3), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 17, 18]);
+    assert.deepEqual(gonderilen(5), []);
+    assert.deepEqual([ogeGeregi(7, 4, null), ogeGeregi(7, 4, 'gonder'), ogeGeregi(7, 4, 'sakla'), ogeGeregi(18, 4, null)], ['musteri', 'gonder', 'sakla', 'gonder']);
+    assert.deepEqual([ogeGeregi(15, 3, null), ogeGeregi(16, 3, null), ogeGeregi(7, 3, 'sakla')], ['sakla', 'sakla', 'gonder'], 'müşteri gereği yalnız seviye 4te');
+  });
+  test('PPAP-2 kaynaklı öğe kaynaktan okunur, elle tamam kaynağı ezmez; elle gerekmez her öğede; kaynağı yoksa elle işaret', () => {
+    const eksik = { durum: 'eksik' as const, ozet: 'ORN', yol: '/x' };
+    assert.equal(ogeDurumu('msa', eksik, 'tamam').sonuc.durum, 'eksik');
+    assert.deepEqual(ogeDurumu('msa', eksik, 'gerekmez').sonuc, { durum: 'gerekmez', ozet: 'ORN', yol: '/x' });
+    assert.deepEqual(ogeDurumu('elle', null, null), { kaynak: 'elle', sonuc: { durum: null, ozet: null, yol: null } });
+    assert.equal(ogeDurumu('elle', null, 'tamam').sonuc.durum, 'tamam');
+    const yok = halkadan({ durum: 'kaynak-yok', ozet: null, yol: null });
+    assert.deepEqual(ogeDurumu('proses', yok, 'tamam'), { kaynak: 'elle', sonuc: { durum: 'tamam', ozet: null, yol: null } });
+    assert.deepEqual(['tamam', 'eksik', 'yok', 'gerekmez'].map((d) => halkadan({ durum: d, ozet: null, yol: null }).durum), ['tamam', 'eksik', 'bekliyor', 'gerekmez']);
+    assert.equal(halkadan(null).durum, null, 'okuma kapalıysa bilinmez');
+  });
+  test('PPAP-3 MSA, resim ve PSW kaynakları', () => {
+    assert.deepEqual(msadan([]), { durum: 'bekliyor', ozet: 'MSA çalışması yok', yol: null });
+    assert.equal(msadan(['yeterli', 'sartli']).durum, 'tamam');
+    assert.equal(msadan(['yeterli', null]).durum, 'bekliyor');
+    assert.deepEqual(msadan(['yeterli', 'yetersiz', null]), { durum: 'eksik', ozet: '3 çalışma, 1 yetersiz, 1 ölçümü eksik', yol: null });
+    assert.deepEqual([resimden('B', 42).durum, resimden('B', 42).ozet, resimden(null, 0).durum], ['tamam', 'Rev B, 42 balon', 'eksik']);
+    assert.deepEqual(['hazirlaniyor', 'gonderildi', 'onaylandi', 'sartli', 'ret'].map((p) => pswden(p as 'ret').durum), ['bekliyor', 'bekliyor', 'tamam', 'eksik', 'eksik']);
+  });
+  test('PPAP-4 hazırlık yalnız gönderilecek öğeleri sayar; gerekmez sayılmaz', () => {
+    assert.deepEqual(hazirlik([
+      { gerek: 'gonder', durum: 'tamam' }, { gerek: 'gonder', durum: 'eksik' }, { gerek: 'gonder', durum: 'gerekmez' }, { gerek: 'gonder', durum: null },
+      { gerek: 'sakla', durum: 'tamam' }, { gerek: 'musteri', durum: 'tamam' },
+    ]), { gonderilecek: 3, hazir: 1 });
+  });
+  test('PPAP-5 elle işaret: kaynaklı öğeye tamam yazılmaz; müşteri gereği yalnız seviye 4', () => {
+    assert.equal(ogeYazmaReddi(8, 3, { durum: 'tamam', musteriGeregi: null }), 'kaynakliTamam');
+    assert.equal(ogeYazmaReddi(8, 3, { durum: 'gerekmez', musteriGeregi: null }), null);
+    assert.equal(ogeYazmaReddi(3, 3, { durum: 'tamam', musteriGeregi: null }), null);
+    assert.equal(ogeYazmaReddi(3, 3, { durum: null, musteriGeregi: 'gonder' }), 'musteriGeregiSeviye4');
+    assert.equal(ogeYazmaReddi(3, 4, { durum: null, musteriGeregi: 'gonder' }), null);
+  });
+});
+
+async function zincir(modul: string): Promise<OrnekVeriTanimi[]> {
+  const hepsi = new Map((await modulOrnekVerileriniKesfet()).map((t) => [t.modul, t]));
+  const secilen = new Map<string, OrnekVeriTanimi>();
+  const ekle = (ad: string): void => {
+    const t = hepsi.get(ad);
+    if (!t || secilen.has(ad)) return;
+    secilen.set(ad, t);
+    t.gerekir.forEach(ekle);
+  };
+  ekle(modul);
+  return [...secilen.values()];
+}
+
+const bosHalka = () => Promise.resolve({ halkalar: [] });
+
+describe('PPAP dosyası (akış)', () => {
+  let ortam: TestVeritabani | undefined;
+  let app: FastifyInstance;
+  let yonId = 0;
+  let yonetici = '', kalite = '', yazar = '', okur = '';
+  let flans = 0;
+  const o = (): TestVeritabani => {
+    if (!ortam) throw new Error('Test veritabanı açılamadı (TMIV2_PG_* ve TMIV2_PG_TEST_DATABASE ayarlarını denetleyin).');
+    return ortam;
+  };
+  const oku = (cerez: string | null, url: string): Promise<LightMyRequestResponse> =>
+    app.inject({ method: 'GET', url: `/api${url}`, headers: cerez === null ? {} : { cookie: cerez } });
+  const yaz = (cerez: string | null, url: string, govde: unknown, kimlik: string | null = randomUUID()): Promise<LightMyRequestResponse> => app.inject({
+    method: 'POST', url: `/api${url}`, payload: govde as object,
+    headers: { ...(cerez === null ? {} : { cookie: cerez }), ...(kimlik === null ? {} : { [ISTEK_KIMLIGI_BASLIGI]: kimlik }) },
+  });
+  const ileti = (r: LightMyRequestResponse): unknown => (r.json() as { mesaj?: unknown }).mesaj;
+
+  async function girisYap(kullaniciAdi: string, rolKodu: string | null): Promise<string> {
+    const rol = async (kod: string) => (await o().vt.tek<{ id: number }>('SELECT id FROM rol WHERE kod = $1', [kod]))!.id;
+    if (rolKodu !== null) {
+      await o().vt.tx(async (db) => {
+        const yeni = await yoneticiOlustur(db, { ad: `Deneme ${kullaniciAdi}`, kullaniciAdi, parola: PAROLA });
+        await rolAta(db, yonId, yeni, await rol(rolKodu));
+        await rolAl(db, yonId, yeni, await rol('yonetici'));
+      });
+    }
+    const r = await app.inject({ method: 'POST', url: '/api/oturum/giris', payload: { kullaniciAdi, parola: PAROLA } });
+    assert.equal(r.statusCode, 200, r.body);
+    return String(r.headers['set-cookie']).split(';')[0] ?? '';
+  }
+  async function ozelRol(kod: string, islemler: readonly string[]): Promise<void> {
+    const id = (await o().vt.tek<{ id: number }>('INSERT INTO rol (kod, ad) VALUES ($1, $2) RETURNING id', [kod, `Deneme ${kod}`]))!.id;
+    for (const islem of islemler) await o().vt.sorgu('INSERT INTO rol_islemi (rol_id, islem) VALUES ($1, $2)', [id, islem]);
+  }
+  async function merkez<T>(yol: string, govde: unknown): Promise<T> {
+    const c = await yaz(yonetici, yol, govde);
+    assert.equal(c.statusCode, 200, c.body);
+    return c.json() as T;
+  }
+  async function resimAc(ad: string, balon: number): Promise<number> {
+    const icerik = Buffer.from(`%PDF-1.4\n% ${ad}\n%%EOF\n`), ozet = createHash('sha256').update(icerik).digest('hex');
+    await merkez(`/dosyalar/${ozet}/parca`, { sira: 0, toplam: 1, veri: icerik.toString('base64') });
+    const b = await merkez<{ id: number; surum: number; revizyonlar: { id: number }[] }>('/cizimler', { ad, tur: 'teknik-resim', ozet, dosyaAdi: `${ad}.pdf` });
+    await merkez(`/cizimler/${String(b.id)}/revizyonlar/${String(b.revizyonlar[0]?.id)}/yayinla`, { surum: b.surum });
+    const id = (await o().vt.tx(async (db) => resimMerkezdenEkle(db, yonId, { malzemeNo: flans, merkezBelgeId: b.id }))).id;
+    for (let no = 1; no <= balon; no++) {
+      await o().sahip.sorgu('INSERT INTO kalite_merkezi_balon (resim_id, no, nominal, alt, ust, guncelleyen_id) VALUES ($1, $2, $3, $4, $5, $6)',
+        [id, no, `Ø${String(no)}0`, '9.9', '10.1', yonId]);
+    }
+    return id;
+  }
+  const dosyaOku = async (cerez: string, id: number): Promise<PpapDosyaCevabi> => {
+    const r = await oku(cerez, `/kalite-merkezi/ppap/${String(id)}`);
+    assert.equal(r.statusCode, 200, r.body);
+    return r.json() as PpapDosyaCevabi;
+  };
+  const oge = (d: PpapDosyaCevabi, n: number) => d.ogeler.find((x) => x.oge === n)!;
+
+  before(async () => {
+    ortam = await testVeritabaniKur('km_ppap');
+    app = await uygulamaKur({ vt: ortam.vt, ayar: ortam.ayar, kimlik: kimlikCozucu(ortam.vt), denetle: denetimYaz, tekrar: tekrarDeposu });
+    yonId = await ortam.vt.tx((db) => yoneticiOlustur(db, { ad: 'Deneme Yönetici', kullaniciAdi: 'ppap-yon', parola: PAROLA }));
+    const yukle = await ornekVeriYukle(ortam.vt, await zincir('uretim-emirleri'), { ortam: 'test', bildir: () => undefined });
+    assert.equal(yukle.durum, 'yuklendi');
+    yonetici = await girisYap('ppap-yon', null);
+    kalite = await girisYap('ppap-kalite', 'kalite');
+    await ozelRol('ppap_yazar', ['sayfa.kalite-merkezi', 'kalite-merkezi.oku', 'kalite-merkezi.yaz']);
+    await ozelRol('ppap_okur', ['sayfa.kalite-merkezi', 'kalite-merkezi.oku']);
+    yazar = await girisYap('ppap-yazar', 'ppap_yazar');
+    okur = await girisYap('ppap-okur', 'ppap_okur');
+    flans = (await o().vt.tx((db) => ornekMalzemeNo(db, 'flans')))!;
+    // Kablolamanın bağladığı gerçek proses okuması yerine boş halka: proses öğeleri bilinmez (null) kalır, sayılar kararlı.
+    ppapProsesCozucusuKaydet(bosHalka);
+  });
+  after(async () => { ppapProsesCozucusuKaydet(null); await app?.close(); await ortam?.kaldir(); });
+
+  test('PPAP-6 dosya açılır (varsayılan seviye 3), resim ve MSA kaynaktan okunur; aynı resme ikinci açık dosya 409; okur yazamaz, oturumsuz 401', async () => {
+    const resimId = await resimAc('PPAP resmi', 3);
+    const adaylar = await oku(yazar, '/kalite-merkezi/ppap/adaylar');
+    assert.equal(adaylar.statusCode, 200, adaylar.body);
+    assert.equal((adaylar.json() as PpapAdayCevabi).resimler.find((r) => r.resimId === resimId)?.acikDosyaId, null);
+    const govde = { resimId, neden: 'yeni-parca' };
+    assert.equal((await yaz(okur, '/kalite-merkezi/ppap', govde)).statusCode, 403);
+    assert.equal((await yaz(null, '/kalite-merkezi/ppap', govde)).statusCode, 401);
+    const r = await yaz(yazar, '/kalite-merkezi/ppap', govde);
+    assert.equal(r.statusCode, 200, r.body);
+    const d = r.json() as PpapDosyaCevabi;
+    assert.deepEqual([d.dosya.seviye, d.dosya.pswDurumu, d.dosya.kapali, d.dosya.surum, d.ogeler.length], [3, 'hazirlaniyor', false, 1, 18]);
+    assert.deepEqual([oge(d, 1).kaynak, oge(d, 1).durum], ['resim', 'tamam']);
+    assert.match(oge(d, 1).ozet ?? '', /3 balon$/);
+    assert.deepEqual([oge(d, 8).kaynak, oge(d, 8).durum, oge(d, 8).ozet], ['msa', 'bekliyor', 'MSA çalışması yok']);
+    assert.deepEqual([oge(d, 18).durum, oge(d, 3).kaynak, oge(d, 3).durum, oge(d, 15).gerek], ['bekliyor', 'elle', null, 'sakla']);
+    assert.deepEqual([d.dosya.gonderilecek, d.dosya.hazir], [16, 1]);
+    const ikinci = await yaz(yazar, '/kalite-merkezi/ppap', govde);
+    assert.equal(ikinci.statusCode, 409, ikinci.body);
+    assert.equal(ileti(ikinci), PPAP_ILETILER.acikDosyaVar);
+    const liste = await oku(okur, `/kalite-merkezi/ppap?malzemeNo=${String(flans)}`);
+    assert.equal(liste.statusCode, 200, liste.body);
+    assert.deepEqual((liste.json() as PpapListeCevabi).dosyalar.map((x) => x.id), [d.dosya.id]);
+    assert.equal((await oku(null, `/kalite-merkezi/ppap/${String(d.dosya.id)}`)).statusCode, 401);
+  });
+
+  test('PPAP-7 seviye ve öğe işareti sürümle yazılır; eski sürüm 409; kaynaklı öğeye elle tamam 400; seviye 4te müşteri gereği', async () => {
+    const resimId = await resimAc('PPAP seviye', 1);
+    const d0 = (await yaz(yazar, '/kalite-merkezi/ppap', { resimId, neden: 'muhendislik-degisikligi', seviye: 2 })).json() as PpapDosyaCevabi;
+    const id = d0.dosya.id;
+    assert.equal(oge(d0, 7).gerek, 'sakla');
+    const s = await yaz(yazar, `/kalite-merkezi/ppap/${String(id)}/seviye`, { seviye: 4, surum: 1 });
+    assert.equal(s.statusCode, 200, s.body);
+    const d1 = s.json() as PpapDosyaCevabi;
+    assert.deepEqual([d1.dosya.seviye, d1.dosya.surum, oge(d1, 7).gerek, oge(d1, 18).gerek], [4, 2, 'musteri', 'gonder']);
+    assert.equal((await yaz(yazar, `/kalite-merkezi/ppap/${String(id)}/seviye`, { seviye: 3, surum: 1 })).statusCode, 409);
+    const m = await yaz(yazar, `/kalite-merkezi/ppap/${String(id)}/ogeler/7`, { durum: null, musteriGeregi: 'gonder', aciklama: 'ORN- müşteri istedi', surum: 2 });
+    assert.equal(m.statusCode, 200, m.body);
+    const d2 = m.json() as PpapDosyaCevabi;
+    assert.deepEqual([oge(d2, 7).gerek, oge(d2, 7).musteriGeregi, oge(d2, 7).aciklama, oge(d2, 7).guncelleyenAd, d2.dosya.surum],
+      ['gonder', 'gonder', 'ORN- müşteri istedi', 'Deneme ppap-yazar', 3]);
+    const k = await yaz(yazar, `/kalite-merkezi/ppap/${String(id)}/ogeler/8`, { durum: 'tamam', musteriGeregi: null, surum: 3 });
+    assert.equal(k.statusCode, 400, k.body);
+    assert.equal(ileti(k), PPAP_ILETILER.kaynakliTamam);
+    const e = await yaz(yazar, `/kalite-merkezi/ppap/${String(id)}/ogeler/3`, { durum: 'tamam', musteriGeregi: null, surum: 3 });
+    assert.equal(e.statusCode, 200, e.body);
+    assert.deepEqual([oge(e.json() as PpapDosyaCevabi, 3).durum, oge(e.json() as PpapDosyaCevabi, 3).elleDurum], ['tamam', 'tamam']);
+    const g = await yaz(yazar, `/kalite-merkezi/ppap/${String(id)}/ogeler/8`, { durum: 'gerekmez', musteriGeregi: null, surum: 4 });
+    assert.equal(oge(g.json() as PpapDosyaCevabi, 8).durum, 'gerekmez');
+    // İşaret kaldırılınca satır kalkar, öğe işaretsiz döner.
+    const kal = await yaz(yazar, `/kalite-merkezi/ppap/${String(id)}/ogeler/3`, { durum: null, musteriGeregi: null, aciklama: '', surum: 5 });
+    assert.equal(kal.statusCode, 200, kal.body);
+    assert.deepEqual([oge(kal.json() as PpapDosyaCevabi, 3).durum, oge(kal.json() as PpapDosyaCevabi, 3).guncelleyenAd], [null, null]);
+    assert.equal((await yaz(okur, `/kalite-merkezi/ppap/${String(id)}/ogeler/3`, { durum: 'tamam', musteriGeregi: null, surum: 6 })).statusCode, 403);
+  });
+
+  test('PPAP-8 PSW onay yetkisinde; onaylanan dosya kapanır, değişmez; aynı resme yeni dosya açılır', async () => {
+    const resimId = await resimAc('PPAP PSW', 1);
+    const d0 = (await yaz(yazar, '/kalite-merkezi/ppap', { resimId, neden: 'yeni-parca' })).json() as PpapDosyaCevabi;
+    const id = d0.dosya.id;
+    assert.equal((await yaz(yazar, `/kalite-merkezi/ppap/${String(id)}/psw`, { durum: 'gonderildi', surum: 1 })).statusCode, 403);
+    const p = await yaz(kalite, `/kalite-merkezi/ppap/${String(id)}/psw`, { durum: 'onaylandi', surum: 1 });
+    assert.equal(p.statusCode, 200, p.body);
+    const d1 = p.json() as PpapDosyaCevabi;
+    assert.deepEqual([d1.dosya.pswDurumu, d1.dosya.kapali, oge(d1, 18).durum], ['onaylandi', true, 'tamam']);
+    const s = await yaz(yazar, `/kalite-merkezi/ppap/${String(id)}/seviye`, { seviye: 2, surum: 2 });
+    assert.equal(s.statusCode, 400, s.body);
+    assert.equal(ileti(s), PPAP_ILETILER.kapali);
+    assert.equal((await yaz(yazar, '/kalite-merkezi/ppap', { resimId, neden: 'proses-degisikligi' })).statusCode, 200);
+  });
+
+  test('PPAP-9 proses halkaları çözücüden okunur; kaynak-yok öğe elle işarete düşer; aynı dosyaya eşzamanlı iki yazmadan biri geçer', async () => {
+    ppapProsesCozucusuKaydet(async () => ({ halkalar: [
+      { anahtar: 'rota', durum: 'tamam', ozet: 'ORN- Rev A, 6 operasyon', yol: '/proses/ORN' },
+      { anahtar: 'kontrol', durum: 'eksik', ozet: 'ORN- 2 operasyon plansız', yol: null },
+      { anahtar: 'ilk-parca', durum: 'yok', ozet: null, yol: null },
+      { anahtar: 'baglama', durum: 'kaynak-yok', ozet: null, yol: null },
+    ] }));
+    try {
+      const resimId = await resimAc('PPAP proses', 1);
+      const d = (await yaz(yazar, '/kalite-merkezi/ppap', { resimId, neden: 'yeni-parca' })).json() as PpapDosyaCevabi;
+      assert.deepEqual([5, 7, 9, 16].map((n) => [oge(d, n).kaynak, oge(d, n).durum]),
+        [['proses', 'tamam'], ['proses', 'eksik'], ['proses', 'bekliyor'], ['elle', null]]);
+      assert.equal(oge(d, 5).yol, '/proses/ORN');
+      const id = d.dosya.id;
+      const sonuclar = await Promise.all([3, 4].map((n) => yaz(yazar, `/kalite-merkezi/ppap/${String(id)}/ogeler/${String(n)}`, { durum: 'gerekmez', musteriGeregi: null, surum: 1 })));
+      assert.deepEqual(sonuclar.map((x) => x.statusCode).sort(), [200, 409]);
+      assert.equal((await dosyaOku(okur, id)).dosya.surum, 2);
+    } finally {
+      ppapProsesCozucusuKaydet(bosHalka);
+    }
+  });
+});

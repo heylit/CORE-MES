@@ -582,6 +582,7 @@ export function sunucununBaglari(): Bag[] {
     bag('proje emirleri -> projeler görev dağıtımı', projeler.hazirlikHedefCozucusuKaydet, uretimEmirleri.projeninHazirlikHedefleri),
     // 3845 dilim 2: APQP teslimatları parçanın proses halkalarından okunur.
     bag('proses parça dosyası -> projeler APQP teslimatları', projeler.apqpParcaCozucusuKaydet, prosesParcaDosyasi),
+    bag('proses parça dosyası -> kalite PPAP dosyası', kaliteMerkezi.ppapProsesCozucusuKaydet, prosesParcaDosyasi),
     // 3405 a: kademeli uyarı kaynakları açık kayıtlarını ortak motora verir; iş günü İK resmi tatilini düşer.
     bag('İK resmi tatil -> kademeli uyarı', bildirim.kademeTatilCozucusuKaydet, typeof ik.resmiTatilGunleri === 'function'
       ? async (db: Db, bas: string, bit: string) => (await ik.resmiTatilGunleri(db, bas, bit)).map((t) => t.tarih) : undefined),

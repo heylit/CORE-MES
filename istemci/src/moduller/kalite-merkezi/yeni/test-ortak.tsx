@@ -34,7 +34,8 @@ export interface Yazma { yol: string; govde: unknown }
 // `emirler` sahiplerden gelen iş emri ve siparişler (null: uç hata verir), `parcalar` Malzemeler kartları (592); `ret` verilen yol 403 döner (izinsiz deneme).
 // `studyo`: Resim ve modeller uçları; parça malzeme kartı numarasıyla, ölçüm ve numune üretim emri kimliğiyle; `ozetler` parça listesi.
 export interface StudyoVerisi { msa?: KmMsaCevabi; yeterlilik?: KmYeterlilikCevabi; ozetler?: KmStudyoOzeti[]; parcalar?: Record<number, KmStudyoParcaCevabi>; olcumler?: Record<number, KmOlcum[]>; numuneler?: Record<number, KmNumune[]>; pfmea?: Record<number, KmPfmeaCevabi> }
-export interface SunucuSecenegi { ret?: (yol: string) => boolean; cakisma?: (yol: string) => boolean; planGecmisi?: KmNumunePlaniGecmisiCevabi['kayitlar']; emirler?: KmEmirKaynagi[] | null; parcalar?: KmParcaKaynagi[]; studyo?: StudyoVerisi }
+// `uc`: görünümün kendi uçları (PPAP gibi); null dönerse ortak sahte sunucu cevaplar.
+export interface SunucuSecenegi { uc?: (yontem: string, yol: string, govde: unknown) => Response | null; ret?: (yol: string) => boolean; cakisma?: (yol: string) => boolean; planGecmisi?: KmNumunePlaniGecmisiCevabi['kayitlar']; emirler?: KmEmirKaynagi[] | null; parcalar?: KmParcaKaynagi[]; studyo?: StudyoVerisi }
 
 const json = (durum: number, govde: unknown) => new Response(JSON.stringify(govde), { status: durum });
 
@@ -55,6 +56,8 @@ export function sunucuKur(k: TestKullanicisi, kayitlar: TestKayitlari = {}, sece
   const fetchSahte = vi.fn(async (adres: string, istek?: RequestInit) => {
     const yol = adres.replace(/^\/api/, '');
     const yontem = istek?.method ?? 'GET';
+    const ozel = secenek.uc?.(yontem, yol, typeof istek?.body === 'string' ? JSON.parse(istek.body) : null) ?? null;
+    if (ozel !== null) return ozel;
     if (yontem !== 'GET') {
       const govde: unknown = typeof istek?.body === 'string' ? JSON.parse(istek.body) : null;
       yazmalar.push({ yol, govde });

@@ -1,0 +1,47 @@
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import type {
+  PpapAcGovdesi, PpapAdayCevabi, PpapDosyaCevabi, PpapListeCevabi, PpapOgeGovdesi, PpapPswDurumu,
+} from '#paylasilan/sozlesme/kalite-merkezi-ppap.ts';
+import { api } from '../../../../ortak/veri/api.ts';
+import { tekrarKorumaliGonder } from '../../../../ortak/veri/istek-kimligi.ts';
+
+// PPAP dosyası (3975-1): liste, açılacak resimler ve tek dosya Kalite Merkezi uçlarından okunur; her komut dosyanın güncel hâlini döner.
+export const ppapAnahtari = {
+  kok: ['kalite-merkezi', 'ppap'] as const,
+  liste: ['kalite-merkezi', 'ppap', 'liste'] as const,
+  adaylar: ['kalite-merkezi', 'ppap', 'adaylar'] as const,
+  dosya: (id: number) => ['kalite-merkezi', 'ppap', 'dosya', id] as const,
+};
+
+export const usePpapListesi = () => useQuery({ queryKey: ppapAnahtari.liste, queryFn: () => api.get<PpapListeCevabi>('/kalite-merkezi/ppap') });
+export const usePpapAdaylari = (etkin: boolean) =>
+  useQuery({ queryKey: ppapAnahtari.adaylar, queryFn: () => api.get<PpapAdayCevabi>('/kalite-merkezi/ppap/adaylar'), enabled: etkin });
+export const usePpapDosyasi = (id: number | null) => useQuery({
+  queryKey: ppapAnahtari.dosya(id ?? 0), queryFn: () => api.get<PpapDosyaCevabi>(`/kalite-merkezi/ppap/${String(id)}`), enabled: id !== null,
+});
+
+export type PpapKomutu =
+  | { tur: 'ac'; govde: PpapAcGovdesi }
+  | { tur: 'seviye'; id: number; seviye: number; surum: number }
+  | { tur: 'psw'; id: number; durum: PpapPswDurumu; surum: number }
+  | { tur: 'oge'; id: number; oge: number; govde: PpapOgeGovdesi };
+
+const yolVeGovde = (k: PpapKomutu): [string, unknown] => {
+  if (k.tur === 'ac') return ['/kalite-merkezi/ppap', k.govde];
+  if (k.tur === 'seviye') return [`/kalite-merkezi/ppap/${String(k.id)}/seviye`, { seviye: k.seviye, surum: k.surum }];
+  if (k.tur === 'psw') return [`/kalite-merkezi/ppap/${String(k.id)}/psw`, { durum: k.durum, surum: k.surum }];
+  return [`/kalite-merkezi/ppap/${String(k.id)}/ogeler/${String(k.oge)}`, k.govde];
+};
+
+export function usePpapKomutu() {
+  const istemci = useQueryClient();
+  return useMutation({
+    mutationFn: (k: PpapKomutu) => {
+      const [yol, govde] = yolVeGovde(k);
+      return tekrarKorumaliGonder((d) => api.post<PpapDosyaCevabi>(yol, govde,
+        { istekKimligi: d.istekKimligi, zamanAsimiMs: d.zamanAsimiMs, ...(d.sinyal ? { sinyal: d.sinyal } : {}) }));
+    },
+    onSuccess: (c) => { istemci.setQueryData(ppapAnahtari.dosya(c.dosya.id), c); },
+    onSettled: () => { void istemci.invalidateQueries({ queryKey: ppapAnahtari.kok }); },
+  });
+}

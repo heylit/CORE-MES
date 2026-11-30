@@ -1,0 +1,43 @@
+import type { RozetTonu } from '../../../../ortak/arayuz/Rozet.tsx';
+import type {
+  PpapGeregi, PpapKaynagi, PpapNedeni, PpapOgeDurumu, PpapOgesi, PpapPswDurumu,
+} from '#paylasilan/sozlesme/kalite-merkezi-ppap.ts';
+
+// PPAP klasörünün etiketleri ve gruplaması (3975 1 b): solda ayraçlar gereğe göre gruplanır, sağda seçilen öğenin kanıtı.
+export const DURUM_ADI: Readonly<Record<PpapOgeDurumu, { metin: string; ton: RozetTonu }>> = {
+  tamam: { metin: 'Tamam', ton: 'tamam' }, eksik: { metin: 'Eksik', ton: 'hata' }, bekliyor: { metin: 'Bekliyor', ton: 'uyari' }, gerekmez: { metin: 'Gerekmez', ton: 'pasif' },
+};
+export const GEREK_ADI: Readonly<Record<PpapGeregi, string>> = { gonder: 'Gönder', sakla: 'Sakla', musteri: 'Müşteri belirler' };
+export const KAYNAK_ADI: Readonly<Record<PpapKaynagi, string>> = {
+  resim: 'Resim ve balonlar', proses: 'Proses dosyası', msa: 'MSA çalışmaları', psw: 'PSW durumu', elle: 'Elle (kanıt)',
+};
+export const NEDEN_ADI: Readonly<Record<PpapNedeni, string>> = {
+  'yeni-parca': 'Yeni parça', 'muhendislik-degisikligi': 'Mühendislik değişikliği', 'proses-degisikligi': 'Proses değişikliği',
+  'malzeme-tedarikci': 'Malzeme ya da tedarikçi değişikliği', 'tezgah-tasima': 'Tezgâh ya da yer değişikliği', diger: 'Diğer',
+};
+export const PSW_ADI: Readonly<Record<PpapPswDurumu, { metin: string; ton: RozetTonu }>> = {
+  hazirlaniyor: { metin: 'Hazırlanıyor', ton: 'bilgi' }, gonderildi: { metin: 'Gönderildi', ton: 'uyari' }, onaylandi: { metin: 'Onaylandı', ton: 'tamam' },
+  sartli: { metin: 'Şartlı onay', ton: 'uyari' }, ret: { metin: 'Reddedildi', ton: 'hata' },
+};
+// Sözleşme değerleri istemciye tip olarak gelir (zod paketi istemciye girmez); listeler buradaki adlardan türer.
+export const NEDENLER = Object.keys(NEDEN_ADI) as PpapNedeni[];
+export const PSW_DURUMLARI = Object.keys(PSW_ADI) as PpapPswDurumu[];
+// 3975: kullanıcı kararı, varsayılan seviye 3 (sunucuda PPAP_SEVIYE_VARSAYILAN ile aynı).
+export const SEVIYE_VARSAYILAN = 3;
+export const SEVIYE_ACIKLAMASI: Readonly<Record<number, string>> = {
+  1: 'Yalnız PSW (ve görünüş raporu) gönderilir.',
+  2: 'PSW, örnek parça ve sınırlı veri gönderilir.',
+  3: 'PSW, örnek parça ve bütün destek verisi gönderilir.',
+  4: 'PSW ve müşterinin öğe öğe belirlediği kayıtlar.',
+  5: 'PSW ve örnek parça; bütün veri atölyede incelenir.',
+};
+
+export interface AyracGrubu { anahtar: PpapGeregi; baslik: string; ogeler: PpapOgesi[] }
+export function ayracGruplari(ogeler: readonly PpapOgesi[], seviye: number): AyracGrubu[] {
+  const grup = (g: PpapGeregi, baslik: string): AyracGrubu => ({ anahtar: g, baslik, ogeler: ogeler.filter((o) => o.gerek === g) });
+  return [grup('gonder', `Gönderilecek (seviye ${String(seviye)})`), grup('musteri', 'Müşterinin belirleyeceği'), grup('sakla', 'Atölyede saklanacak')]
+    .filter((g) => g.ogeler.length > 0);
+}
+
+export const dosyaBasligi = (d: { id: number; parcaKodu: string | null; parcaAdi: string | null; revizyon: string | null }): string =>
+  `PPAP-${String(d.id)} · ${[d.parcaKodu, d.parcaAdi].filter(Boolean).join(' ') || 'Parça'}${d.revizyon === null ? '' : `, Rev ${d.revizyon}`}`;

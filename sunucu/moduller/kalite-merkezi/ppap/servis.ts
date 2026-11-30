@@ -1,0 +1,133 @@
+import type { Db } from '#cekirdek/db.ts';
+import { bulunamadi, cakisma, dogrulama } from '#cekirdek/hata.ts';
+import { kisitKorumali } from '#cekirdek/kisit.ts';
+import type {
+  PpapAdayCevabi, PpapDosyaCevabi, PpapDosyaOzeti, PpapListeCevabi, PpapOgesi, PpapPswDurumu, ppapAcGovdesi, ppapOgeGovdesi,
+} from '#paylasilan/sozlesme/kalite-merkezi-ppap.ts';
+import { PPAP_OGE_SAYISI } from '#paylasilan/sozlesme/kalite-merkezi-ppap.ts';
+import type { z } from 'zod';
+import { kisiAdlari } from '../../kisiler/disari.ts';
+import { malzemeOzetleri } from '../../malzemeler/disari.ts';
+import { eskiRevizyonlar } from '../kurallar.ts';
+import { resimCalismalari } from '../msa/servis.ts';
+import * as studyoSorgulari from '../sorgular.ts';
+import { gosterilenRevizyonlar, parcaninEskiResimleri } from '../studyo.ts';
+import {
+  PPAP_ILETILER, PPAP_OGE_ADLARI, halkadan, hazirlik, kapaliMi, msadan, ogeDurumu, ogeGeregi, ogeKaynagi, ogeYazmaReddi, pswden, resimden,
+  type KaynakSonucu,
+} from './kurallar.ts';
+import * as sorgular from './sorgular.ts';
+
+// Proses parça dosyasının halkaları (rota, kontrol planı, ilk parça, bağlama). Proses Kalite Merkezi'ni ithal ettiği için çözücüyle
+// bağlanır (kablolama). Bağlanmamışsa halkalar bilinmez (null) ve öğeler elle işarete düşmez, durum null kalır.
+export interface PpapProsesHalkasi { anahtar: string; durum: string; ozet: string | null; yol: string | null }
+export type PpapProsesCozucusu = (db: Db, malzemeNo: number) => Promise<{ halkalar: readonly PpapProsesHalkasi[] }>;
+let prosesCozucusu: PpapProsesCozucusu | null = null;
+export const ppapProsesCozucusuKaydet = (c: PpapProsesCozucusu | null): void => { prosesCozucusu = c; };
+
+const ret = (anahtar: keyof typeof PPAP_ILETILER, alan?: string) => dogrulama(PPAP_ILETILER[anahtar], alan);
+const KISITLAR = { kalite_merkezi_ppap_dosyasi_acik_tek: { ileti: PPAP_ILETILER.acikDosyaVar, alan: 'resimId' } } as const;
+
+async function ozetler(db: Db, satirlar: readonly sorgular.DosyaSatiri[]): Promise<PpapDosyaOzeti[]> {
+  const kartlar = await malzemeOzetleri(db, satirlar.map((s) => s.malzemeNo));
+  const revler = await gosterilenRevizyonlar(db, satirlar.map((s) => ({ id: s.resimId, merkezBelgeId: s.merkezBelgeId, ozet: s.ozet })));
+  return satirlar.map((s) => ({
+    id: s.id, resimId: s.resimId, malzemeNo: s.malzemeNo, parcaKodu: kartlar.get(s.malzemeNo)?.kod ?? null, parcaAdi: kartlar.get(s.malzemeNo)?.ad ?? null,
+    revizyon: revler.get(s.resimId) ?? null, seviye: s.seviye, neden: s.neden, pswDurumu: s.pswDurumu, acilis: s.acilis,
+  }));
+}
+
+export async function liste(db: Db, malzemeNo: number | null): Promise<PpapListeCevabi> {
+  return { dosyalar: await ozetler(db, await sorgular.dosyalar(db, malzemeNo)) };
+}
+
+async function halkalar(db: Db, malzemeNo: number): Promise<ReadonlyMap<string, PpapProsesHalkasi> | null> {
+  if (prosesCozucusu === null) return null;
+  return new Map((await prosesCozucusu(db, malzemeNo)).halkalar.map((h) => [h.anahtar, h]));
+}
+
+export async function dosyaOku(db: Db, id: number): Promise<PpapDosyaCevabi> {
+  const d = await sorgular.dosya(db, id);
+  if (d === null) throw bulunamadi(PPAP_ILETILER.dosyaYok);
+  const [ozet] = await ozetler(db, [d]);
+  const elle = new Map((await sorgular.ogeler(db, id)).map((o) => [o.oge, o]));
+  const kisiler = await kisiAdlari(db, [d.acanId, ...[...elle.values()].map((o) => o.guncelleyenId)]);
+  const balon = (await studyoSorgulari.resimBalonlari(db, [d.resimId])).length;
+  const msa = (await resimCalismalari(db, d.resimId)).calismalar.map((c) => c.durum);
+  const h = await halkalar(db, d.malzemeNo);
+  const kaynakSonucu = (oge: number): KaynakSonucu | null => {
+    const k = ogeKaynagi(oge);
+    if (k.tur === 'resim') return resimden(ozet?.revizyon ?? null, balon);
+    if (k.tur === 'msa') return msadan(msa);
+    if (k.tur === 'psw') return pswden(d.pswDurumu);
+    if (k.tur === 'proses') return h === null ? { durum: null, ozet: null, yol: null } : halkadan(h.get(k.halka) ?? null);
+    return null;
+  };
+  const ogeler: PpapOgesi[] = Array.from({ length: PPAP_OGE_SAYISI }, (_, i) => {
+    const oge = i + 1;
+    const e = elle.get(oge) ?? null;
+    const { kaynak, sonuc } = ogeDurumu(ogeKaynagi(oge).tur, kaynakSonucu(oge), e?.durum ?? null);
+    return {
+      oge, ad: PPAP_OGE_ADLARI[oge] ?? `Öğe ${String(oge)}`, gerek: ogeGeregi(oge, d.seviye, e?.musteriGeregi ?? null), kaynak,
+      durum: sonuc.durum, ozet: sonuc.ozet, yol: sonuc.yol, elleDurum: e?.durum ?? null, musteriGeregi: e?.musteriGeregi ?? null,
+      aciklama: e?.aciklama ?? null, guncelleyenAd: e === null ? null : (kisiler.get(e.guncelleyenId) ?? null), guncelleme: e?.guncelleme ?? null,
+    };
+  });
+  return {
+    dosya: { ...ozet!, aciklama: d.aciklama, acanAd: kisiler.get(d.acanId) ?? null, surum: d.surum, kapali: kapaliMi(d.pswDurumu), ...hazirlik(ogeler) },
+    ogeler,
+  };
+}
+
+export async function adaylar(db: Db): Promise<PpapAdayCevabi> {
+  const satirlar = await sorgular.adayResimler(db);
+  const eski = eskiRevizyonlar(satirlar.map((s) => ({ id: s.resimId, merkezBelgeId: s.merkezBelgeId, ozet: s.ozet, aktif: true })));
+  const guncel = satirlar.filter((s) => !eski.has(s.resimId));
+  const kartlar = await malzemeOzetleri(db, guncel.map((s) => s.malzemeNo));
+  const revler = await gosterilenRevizyonlar(db, guncel.map((s) => ({ id: s.resimId, merkezBelgeId: s.merkezBelgeId, ozet: s.ozet })));
+  const acik = new Map((await sorgular.acikDosyalar(db, guncel.map((s) => s.resimId))).map((a) => [a.resimId, a.id]));
+  return {
+    resimler: guncel.map((s) => ({
+      resimId: s.resimId, malzemeNo: s.malzemeNo, parcaKodu: kartlar.get(s.malzemeNo)?.kod ?? null, parcaAdi: kartlar.get(s.malzemeNo)?.ad ?? null,
+      revizyon: revler.get(s.resimId) ?? null, acikDosyaId: acik.get(s.resimId) ?? null,
+    })),
+  };
+}
+
+export async function dosyaAc(db: Db, kisiId: number, g: z.output<typeof ppapAcGovdesi>): Promise<PpapDosyaCevabi> {
+  const r = await studyoSorgulari.resim(db, g.resimId);
+  if (r === null) throw bulunamadi(PPAP_ILETILER.resimYok);
+  if (!r.aktif || r.tur !== 'resim' || (await parcaninEskiResimleri(db, r.malzemeNo)).has(r.id)) throw ret('resimUygunDegil', 'resimId');
+  const id = await kisitKorumali(KISITLAR, () => sorgular.dosyaEkle(db, { resimId: g.resimId, seviye: g.seviye, neden: g.neden, aciklama: g.aciklama, kisiId }));
+  return dosyaOku(db, id);
+}
+
+async function yazilabilir(db: Db, id: number, surum: number): Promise<sorgular.DosyaSatiri> {
+  const d = await sorgular.dosyaKilitle(db, id);
+  if (d === null) throw bulunamadi(PPAP_ILETILER.dosyaYok);
+  if (d.surum !== surum) throw cakisma(PPAP_ILETILER.surumDegisti);
+  if (kapaliMi(d.pswDurumu)) throw ret('kapali');
+  return d;
+}
+
+export async function seviyeYaz(db: Db, kisiId: number, id: number, seviye: number, surum: number): Promise<PpapDosyaCevabi> {
+  await yazilabilir(db, id, surum);
+  if (!(await sorgular.dosyaGuncelle(db, id, surum, { seviye }, kisiId))) throw cakisma(PPAP_ILETILER.surumDegisti);
+  return dosyaOku(db, id);
+}
+
+export async function pswYaz(db: Db, kisiId: number, id: number, durum: PpapPswDurumu, surum: number): Promise<PpapDosyaCevabi> {
+  await yazilabilir(db, id, surum);
+  if (!(await sorgular.dosyaGuncelle(db, id, surum, { pswDurumu: durum }, kisiId))) throw cakisma(PPAP_ILETILER.surumDegisti);
+  return dosyaOku(db, id);
+}
+
+// Öğe işareti dosyanın sürümünü artırır: dosyayı açan herkes aynı sürümle yazar, araya giren değişiklik 409 alır.
+export async function ogeYaz(db: Db, kisiId: number, id: number, oge: number, g: z.output<typeof ppapOgeGovdesi>): Promise<PpapDosyaCevabi> {
+  const d = await yazilabilir(db, id, g.surum);
+  const red = ogeYazmaReddi(oge, d.seviye, g);
+  if (red !== null) throw ret(red, red === 'musteriGeregiSeviye4' ? 'musteriGeregi' : 'durum');
+  await sorgular.ogeYaz(db, id, oge, { durum: g.durum, musteriGeregi: g.musteriGeregi, aciklama: g.aciklama }, kisiId);
+  if (!(await sorgular.dosyaGuncelle(db, id, g.surum, {}, kisiId))) throw cakisma(PPAP_ILETILER.surumDegisti);
+  return dosyaOku(db, id);
+}
