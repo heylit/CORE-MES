@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import {
   FASONCU_ALANLARI, KISI_ALANLARI, MALZEME_ALANLARI, ROTA_ADIMI_ALANLARI, SAYFA_ALANLARI, SIPARIS_ALANLARI, TEZGAH_ALANLARI,
 } from './girdi/tipler.ts';
-import { IC_PARA_ALANLARI, maliyetiGeriKoy, maliyetsizCalisma, UST_PARA_ALANLARI, VARLIK_PARA_ALANLARI } from './maliyet-gizleme.ts';
+import { IC_PARA_ALANLARI, ayrintiyiSuz, maliyetiGeriKoy, maliyetsizCalisma, UST_PARA_ALANLARI, VARLIK_PARA_ALANLARI } from './maliyet-gizleme.ts';
 
 type Nesne = Record<string, unknown>;
 
@@ -117,6 +117,25 @@ test('geri koyma: bekleyen geri yamasının para eski değeri kayıttakidir', ()
   (((gelen['bekleyen'] as Nesne[])[0]!['geri'] as Nesne[])[0]!)['once'] = 1;
   const y = maliyetiGeriKoy(gelen, ornek()) as Nesne;
   assert.equal((((y['bekleyen'] as Nesne[])[0]!['geri'] as Nesne[])[0]!)['once'], 400);
+});
+
+// 3947 (3853-K3): para olayının bekleyen değişiklik ve defter ayrıntısı tutar taşır; okuyan göremiyorsa boşalır, yazarken kayıttaki konur.
+test('3947: bekleyen değişikliğin para ayrıntısı maliyet okumayana boş gider, yazınca kayıttaki geri konur; öteki ayrıntı kalır', () => {
+  const para = { id: 'b1', ne: 'Tezgâh saat maliyeti değişti', ayrinti: 'ORN-T1: 400 → 450 TL/sa', isler: ['*'], geri: [] };
+  const oteki = { id: 'b2', ne: 'Ek mesai eklendi', ayrinti: 'ORN-T1 · 2. gün · V2', isler: ['*'], geri: [] };
+  const gelir = { id: 'b3', ne: 'Sipariş fiyatı değişti', ayrinti: 'S1: 100 TL → 120 TL', isler: ['S1'] };
+  const kayit = { D: {}, bekleyen: [para, oteki, gelir] };
+  const ayr = (S: unknown) => ((S as Nesne)['bekleyen'] as Nesne[]).map((x) => x['ayrinti']);
+  const gizli = maliyetsizCalisma(kayit);
+  assert.deepEqual(ayr(gizli), ['', 'ORN-T1 · 2. gün · V2', '']);
+  assert.deepEqual(ayr(maliyetsizCalisma(kayit, { maliyet: true, gelir: false })), ['ORN-T1: 400 → 450 TL/sa', 'ORN-T1 · 2. gün · V2', '']);
+  assert.deepEqual(ayr(maliyetsizCalisma(kayit, { maliyet: true, gelir: true })), ['ORN-T1: 400 → 450 TL/sa', 'ORN-T1 · 2. gün · V2', 'S1: 100 TL → 120 TL']);
+  assert.deepEqual(ayr(maliyetiGeriKoy(gizli, kayit)), ['ORN-T1: 400 → 450 TL/sa', 'ORN-T1 · 2. gün · V2', 'S1: 100 TL → 120 TL']);
+  // Kayıtta olmayan (yeni) satırın ayrıntısı kişinin yazdığıdır.
+  const yeni = { ...para, id: 'b9', ayrinti: 'ORN-T2: — → 300 TL/sa' };
+  assert.deepEqual(ayr(maliyetiGeriKoy({ D: {}, bekleyen: [yeni] }, kayit)), ['ORN-T2: — → 300 TL/sa']);
+  assert.deepEqual(ayrintiyiSuz({ ne: para.ne, ayrinti: para.ayrinti }), { ne: para.ne, ayrinti: '' });
+  assert.deepEqual(ayrintiyiSuz({ ne: oteki.ne, ayrinti: null }), { ne: oteki.ne, ayrinti: null });
 });
 
 // 2897: gelir kümesi (sipariş geliri ve cezası, mesai kararının neti, planın TL'si, nabız) maliyet ve sipariş fiyatı yetkisini birlikte ister.

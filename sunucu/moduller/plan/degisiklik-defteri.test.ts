@@ -60,6 +60,7 @@ describe('değişiklik defteri (gerçek PostgreSQL)', () => {
   let planci = '';
   let okuyan = '';
   let yetkisiz = '';
+  let maliyetci = '';
   const vt = (): TestVeritabani['vt'] => { if (!ortam) throw new Error('Test veritabanı açılamadı.'); return ortam.vt; };
 
   async function islemliKisi(kullaniciAdi: string, islemler: string[]): Promise<string> {
@@ -94,6 +95,7 @@ describe('değişiklik defteri (gerçek PostgreSQL)', () => {
     planci = await islemliKisi('planci', ['plan.yaz', 'plan.planlama-oku']);
     okuyan = await islemliKisi('okuyan', ['plan.planlama-oku']);
     yetkisiz = await islemliKisi('yetkisiz', ['recete-rota.yaz']);
+    maliyetci = await islemliKisi('maliyetci', ['plan.planlama-oku', 'finans.maliyet-oku']);
   });
   after(async () => { await ortam?.kaldir(); });
 
@@ -119,6 +121,18 @@ describe('değişiklik defteri (gerçek PostgreSQL)', () => {
     assert.equal(c.dahaVar, false);
     const once = await oku(okuyan, c.satirlar[1]!.id);
     assert.deepEqual((once.json() as DegisiklikDefteriCevabi).satirlar.map((x) => x.bekleyenId), ['r', 'a']);
+  });
+
+  test('DD-15 (3947, 3853-K3): para olayının ayrıntısı maliyet okumayana defterde boş gider, okuyana tutarıyla; öteki satır aynen', async () => {
+    const s = await calismaKur(calisma(1, 1, []));
+    const para = b('p', { ne: 'Tezgâh saat maliyeti değişti', ayrinti: 'ORN-T1: 400 → 450 TL/sa' });
+    const oteki = b('o', { ne: 'Ek mesai eklendi', ayrinti: 'ORN-T1 · 2. gün · V2' });
+    const r = await yaz(planci, calisma(3, 1, [para, oteki]), s);
+    assert.equal(r.statusCode, 200, r.body);
+    const ayr = async (cerez: string) => Object.fromEntries((((await oku(cerez)).json()) as DegisiklikDefteriCevabi).satirlar
+      .filter((x) => x.bekleyenId === 'p' || x.bekleyenId === 'o').map((x) => [x.bekleyenId, x.ayrinti]));
+    assert.deepEqual(await ayr(okuyan), { p: '', o: 'ORN-T1 · 2. gün · V2' });
+    assert.deepEqual(await ayr(maliyetci), { p: 'ORN-T1: 400 → 450 TL/sa', o: 'ORN-T1 · 2. gün · V2' });
   });
 
   test('DD-14: kısıt yeni olayları kabul eder; tanımsız olayı ve gerekçeli canlıya almayı reddeder (3308-9 a)', async () => {

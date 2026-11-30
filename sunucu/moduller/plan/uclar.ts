@@ -226,7 +226,7 @@ export const uclar = [
     isle: ({ db, kullanici, govde }) => planlama.planlamaSil(db, kullanici, govde) }),
   // 2129-2 b: planı etkileyen değişikliklerin defteri (eklendi, uygulandı, reddedildi ve gerekçesi); satırı çalışma yazması girer, uç yalnız okur.
   uc({ yontem: 'GET', yol: '/plan/degisiklik-defteri', yetki: PLANLAMA_OKUR, sorgu: degisiklikDefteriSorgusu, cevap: degisiklikDefteriCevabi,
-    isle: ({ db, sorgu }) => planlama.degisiklikDefteri(db, sorgu.once ?? null) }),
+    isle: ({ db, kullanici, sorgu }) => planlama.degisiklikDefteri(db, kullanici, sorgu.once ?? null) }),
   // 2311 S1: açık planlama sayfalarının kısa aralıkla sorduğu son yazan okuması ("şu an X düzenliyor").
   uc({ yontem: 'GET', yol: '/plan/planlama-calismasi/duzenleyen', yetki: PLANLAMA_OKUR, cevap: duzenleyenCevabi,
     isle: ({ db }) => planlama.planlamaDuzenleyen(db) }),

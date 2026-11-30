@@ -31,7 +31,7 @@ describe('canlıya alma: araya giren değişikliğin kaynağı (gerçek PostgreS
   let ortam: TestVeritabani | undefined;
   let app: FastifyInstance;
   let yoneticiId = 0;
-  let a = '', b = '';
+  let a = '', b = '', c3947 = '';
   const vt = (): TestVeritabani['vt'] => { if (!ortam) throw new Error('Test veritabanı açılamadı.'); return ortam.vt; };
 
   const ilk = {
@@ -89,6 +89,7 @@ describe('canlıya alma: araya giren değişikliğin kaynağı (gerçek PostgreS
     });
     a = await giris('yonetici');
     b = await islemliKisi('planlayici_b', ['plan.oku', 'plan.yaz']);
+    c3947 = await islemliKisi('planlayici_c', ['plan.oku', 'plan.yaz']);
   });
   after(async () => { await ortam?.kaldir(); });
 
@@ -125,6 +126,20 @@ describe('canlıya alma: araya giren değişikliğin kaynağı (gerçek PostgreS
       [['emir:ORN-E1', [['ben', SIZ_BASKA_PENCERE, 'İş taşındı', 'ORN-E1.10: 40 → 48']]]]);
     assert.ok(c[0]?.kaynaklar?.[0]?.zaman, 'ne zaman yazar');
     assert.equal((await uygula(s2, { 'emir:ORN-E1': 'benim' })).durum, 'uygulandi');
+  });
+
+  test('AK-5 (3947, 3853-K3): araya giren para olayının ayrıntısı maliyet okumayana boş sorulur; okuyana tutarıyla', async () => {
+    const bek = { id: '9-2', ne: 'Tezgâh saat maliyeti değişti', ayrinti: 'ORN-T1: 400 → 450 TL/sa', isler: ['ORN-E1'], kim: 'Deneme Yonetici', t: 9, geri: [] };
+    const sor = async (cerez: string) => {
+      await sifirla();
+      const t = (await istek<TaslakCevabi>(cerez, 'POST', '/plan/taslagim/komut', { taslakSurumu: null, komut: uzadi('ORN-E1.10') })).taslak!.surum;
+      await yaz(a, (x) => ({ ...tasi(x, 'ORN-E1.10', 48), bekleyen: [bek] }));
+      const s = await istek<TaslakUygulaCevabi>(cerez, 'POST', '/plan/taslagim/uygula', { taslakSurumu: t });
+      assert.equal(s.durum, 'secim', JSON.stringify(s));
+      return s.durum === 'secim' ? s.catismalar.flatMap((x) => (x.kaynaklar ?? []).map((k) => [k.ne, k.ayrinti])) : [];
+    };
+    assert.deepEqual(await sor(c3947), [['Tezgâh saat maliyeti değişti', '']]);
+    assert.deepEqual(await sor(a), [['Tezgâh saat maliyeti değişti', 'ORN-T1: 400 → 450 TL/sa']]);
   });
 
   test('AK-3: başka kişinin aynı emirdeki değişikliği adıyla sorulur; başka emirdeki sorulmaz', async () => {
