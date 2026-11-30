@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router-dom';
 import type { IsAkisiTanimi, IsAkislariCevabi, IsAkislariGovdesi } from '#paylasilan/sozlesme/ayarlar.ts';
@@ -7,6 +7,9 @@ import { IS_AKISLARI, adimAdaylari, akislariKur, tanimaCevir } from '../rota/is-
 import { anahtarlar } from '../veri/anahtarlar.ts';
 import { IsAkisiHaritasi } from './IsAkisiHaritasi.tsx';
 import { taslakHatasi } from './IsAkisiDuzenleyici.tsx';
+
+// Yazma isteği mutasyonla bir sonraki turda gider; "istek yok" ancak o tur geçtikten sonra ölçülebilir.
+const turBekle = () => act(() => new Promise<void>((bitti) => { setTimeout(bitti, 0); }));
 
 const json = (durum: number, govde: unknown) => new Response(JSON.stringify(govde), { status: durum });
 
@@ -113,6 +116,7 @@ describe('akis haritasi duzenleme (3874 a)', () => {
     expect(yazilanlar).toHaveLength(0);
     expect(document.activeElement?.getAttribute('aria-label')).toBe('Akış adı');
     fireEvent.click(screen.getByRole('button', { name: 'Varsayılana dön' }));
+    await turBekle();
     expect(yazilanlar).toHaveLength(0);
     expect(screen.getByRole('region', { name: 'Satış akışı' })).toBeTruthy();
     expect(screen.queryByRole('region', { name: 'ORN-Akış akışı' })).toBeNull();
@@ -121,5 +125,20 @@ describe('akis haritasi duzenleme (3874 a)', () => {
     await waitFor(() => expect(screen.getByRole('alert').textContent).toBe('Kayıt siz açtıktan sonra değişti.'));
     expect(yazilanlar).toEqual([{ akislar: null, beklenen: TANIM }]);
     expect(screen.getByRole('region', { name: 'Düzenleme' })).toBeTruthy();
+  });
+
+  it('Vazgec yazmaz, taslagi atar ve kaydedildi iletisi gostermez', async () => {
+    const yazilanlar = sunucuKur(TANIM);
+    ac(['ayarlar.yaz']);
+    fireEvent.click(await screen.findByRole('button', { name: 'Akışları düzenle' }));
+    const akis = within(await screen.findByRole('region', { name: 'ORN-Akış akışı' }));
+    fireEvent.change(akis.getByRole('textbox', { name: 'Akış adı' }), { target: { value: 'ORN-Değişen' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Vazgeç' }));
+    await screen.findByRole('button', { name: 'Akışları düzenle' });
+    await turBekle();
+    expect(yazilanlar).toHaveLength(0);
+    expect(screen.queryByText('Akışlar kaydedildi. Herkesin haritası değişti.')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Akışları düzenle' }));
+    expect(await screen.findByRole('region', { name: 'ORN-Akış akışı' })).toBeTruthy();
   });
 });
