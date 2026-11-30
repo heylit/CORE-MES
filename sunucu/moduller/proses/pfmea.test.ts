@@ -10,6 +10,7 @@ import { uygulamaKur } from '#cekirdek/uygulama.ts';
 import { ISTEK_KIMLIGI_BASLIGI } from '#paylasilan/istek-kimligi.ts';
 import { pfmeaCevabi, pfmeaYayinCevabi, prosesPanoCevabi, prosesPanoHalkalariCevabi, type PfmeaAksiyonu, type PfmeaApKurali, type PfmeaCevabi, type PfmeaSatirGirdisi } from '#paylasilan/sozlesme/proses.ts';
 import { denetimYaz } from '../denetim/disari.ts';
+import { pfmeaKontrolKaynagi } from './disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { ornekMalzemeNo } from '../malzemeler/disari.ts';
@@ -142,7 +143,7 @@ describe('PFMEA (gerçek PostgreSQL, gerçek giriş)', () => {
     tur: 'onleme', metin: 'ORN aksiyon', sorumlu: 'ORN Proses', sonGun: null, durum: 'acik', tamamlanma: null, kanit: null, ...ek,
   });
   const satir = (ek: Partial<PfmeaSatirGirdisi> = {}): PfmeaSatirGirdisi => ({
-    opNo, islev: 'Çap işleme', hataTuru: 'Çap büyük', etki: 'Montaj olmaz', siddet: 9, neden: 'Takım aşınması', olasilik: 4, onleme: 'Takım ömrü',
+    zincirNo: null, opNo, islev: 'Çap işleme', hataTuru: 'Çap büyük', etki: 'Montaj olmaz', siddet: 9, neden: 'Takım aşınması', olasilik: 4, onleme: 'Takım ömrü',
     tespit: 'Ölçüm', tespitPuani: 5, balonNo: 1, nedenIsOgesiSira: null, aksiyonlar: [], sonraSiddet: null, sonraOlasilik: null, sonraTespit: null, gerekce: null, ...ek,
   });
 
@@ -331,5 +332,24 @@ describe('PFMEA (gerçek PostgreSQL, gerçek giriş)', () => {
     assert.equal((await istek('operator', 'GET', `/proses/pfmea/yayin?malzemeNo=${String(parca)}&revizyon=1`)).durum, 403);
     await assert.rejects(o().vt.tx((db) => db.sorgu("UPDATE proses_pfmea_yayin SET icerik = '{}'::jsonb")), 'yayın defteri değişmez');
     await assert.rejects(o().vt.tx((db) => db.sorgu('DELETE FROM proses_pfmea_yayin')), 'yayın defteri silinmez');
+  });
+  test('PF-10 zincir no (3966): yeni zincir sayaçtan numara alır, düzenlemede korunur, silinen numara yeniden verilmez; verilmemiş ya da yinelenen numara 400, alanı göndermeyen eski istemci 400; kontrol planı kaynağı numarayla', async () => {
+    const ilk = (await oku('proses')).pfmea!;
+    const z = async (satirlar: unknown[]) => (await istek<{ surum: number }>('proses', 'POST', yol(), { surum: (await oku('proses')).pfmea!.surum, satirlar }));
+    assert.equal((await z([satir({ hataTuru: 'ORN A' }), satir({ hataTuru: 'ORN B' })])).durum, 200);
+    const [a, b] = (await oku('proses')).pfmea!.satirlar;
+    assert.ok(a && b && b.zincirNo === a.zincirNo + 1, 'yeni zincirler sırayla numaralanır');
+    assert.ok(a.zincirNo > Math.max(0, ...ilk.satirlar.map((x) => x.zincirNo)), 'silinmiş zincirlerin numarası yeniden verilmez');
+    assert.equal((await z([satir({ hataTuru: 'ORN B düzeltildi', zincirNo: b.zincirNo }), satir({ hataTuru: 'ORN C' })])).durum, 200);
+    const s = (await oku('proses')).pfmea!.satirlar;
+    assert.deepEqual(s.map((x) => [x.sira, x.hataTuru, x.zincirNo]), [[1, 'ORN B düzeltildi', b.zincirNo], [2, 'ORN C', b.zincirNo + 1]], 'sıra kayar, numara kalır');
+    assert.equal((await z([satir({ zincirNo: b.zincirNo + 5 })])).durum, 400, 'verilmemiş numara');
+    assert.equal((await z([satir({ zincirNo: b.zincirNo }), satir({ zincirNo: b.zincirNo })])).durum, 400, 'yinelenen numara');
+    const { zincirNo: _z, ...eski } = satir();
+    assert.equal((await z([eski])).durum, 400, 'zincir numarası göndermeyen eski istemci');
+    const kaynak = await o().vt.tx((db) => pfmeaKontrolKaynagi(db, parca));
+    assert.deepEqual(kaynak?.zincirler.map((x) => [x.zincirNo, x.hataTuru, x.balonNo, x.oncelik]),
+      [[b.zincirNo, 'ORN B düzeltildi', 1, 'yuksek'], [b.zincirNo + 1, 'ORN C', 1, 'yuksek']]);
+    assert.equal(await o().vt.tx((db) => pfmeaKontrolKaynagi(db, 2147483000)), null, 'PFMEA olmayan parça');
   });
 });

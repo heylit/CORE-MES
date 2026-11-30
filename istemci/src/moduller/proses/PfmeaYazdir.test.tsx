@@ -15,11 +15,11 @@ const yayin = {
       ekip: [{ ad: 'ORN Proses', gorev: 'Lider' }], isOgeleri: [{ sira: 1, opNo: 10, tur: 'makine', ad: 'ORN-T01' }],
       islevler: [{ sira: 1, opNo: 10, isOgesiSira: null, metin: 'Çapı işle', balonNo: 1 }],
       satirlar: [{
-        sira: 1, opNo: 10, islev: 'Çapı işle', hataTuru: 'Çap büyük', etki: 'Montaj olmaz', siddet: 9, neden: 'Takım aşınması', olasilik: 4, onleme: 'Takım ömrü',
+        sira: 1, zincirNo: 1, opNo: 10, islev: 'Çapı işle', hataTuru: 'Çap büyük', etki: 'Montaj olmaz', siddet: 9, neden: 'Takım aşınması', olasilik: 4, onleme: 'Takım ömrü',
         tespit: 'Ölçüm', tespitPuani: 5, balonNo: 1, nedenIsOgesiSira: 1, gerekce: null, oncelik: 'yuksek', sonraSiddet: 9, sonraOlasilik: 2, sonraTespit: 3, sonraOncelik: 'orta',
         aksiyonlar: [{ tur: 'onleme', metin: 'ORN fikstür', sorumlu: 'ORN Proses', sonGun: null, durum: 'tamam', tamamlanma: '2026-12-05', kanit: 'ORN rapor' }],
       }, {
-        sira: 2, opNo: 10, islev: null, hataTuru: 'Çapak', etki: null, siddet: 9, neden: null, olasilik: 2, onleme: null, tespit: null, tespitPuani: 2, balonNo: null,
+        sira: 2, zincirNo: 2, opNo: 10, islev: null, hataTuru: 'Çapak', etki: null, siddet: 9, neden: null, olasilik: 2, onleme: null, tespit: null, tespitPuani: 2, balonNo: null,
         nedenIsOgesiSira: null, gerekce: 'ORN mevcut kontrol yeterli', oncelik: 'yuksek', sonraSiddet: null, sonraOlasilik: null, sonraTespit: null, sonraOncelik: null, aksiyonlar: [],
       }],
     },

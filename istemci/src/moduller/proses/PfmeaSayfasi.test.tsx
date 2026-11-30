@@ -23,7 +23,7 @@ const parca = {
 } as unknown as ProsesParcaCevabi;
 
 const zincir = {
-  sira: 1, opNo: 10, islev: null, hataTuru: 'Çap büyük', etki: null, siddet: 9, neden: 'Uç aşınmış', olasilik: 5, onleme: null, tespit: null, tespitPuani: 5,
+  sira: 1, zincirNo: 1, opNo: 10, islev: null, hataTuru: 'Çap büyük', etki: null, siddet: 9, neden: 'Uç aşınmış', olasilik: 5, onleme: null, tespit: null, tespitPuani: 5,
   balonNo: null, nedenIsOgesiSira: 1, aksiyonlar: [] as never[], sonraSiddet: null, sonraOlasilik: null, sonraTespit: null, gerekce: null, oncelik: 'yuksek', sonraOncelik: null,
 } as const;
 const dolu: PfmeaCevabi = {
@@ -137,8 +137,8 @@ describe('PFMEA sayfası (3923-2)', () => {
   it('hata zinciri formu nedenin iş öğesini yalnız zincirin operasyonundan sunar; düzenleme bağı korur; okuyan rol yapıyı düzenleyemez', async () => {
     const yollar = sunucuKur(dolu);
     cizdir();
-    fireEvent.click(await screen.findByRole('button', { name: 'Çap büyük düzenle' }));
-    const p = await screen.findByRole('dialog', { name: /Hata zinciri · Çap büyük/ });
+    fireEvent.click(within(await screen.findByRole('table', { name: 'PFMEA matrisi' })).getByText('Çap büyük'));
+    const p = await screen.findByRole('region', { name: 'Çap büyük formu' });
     const neden = within(p).getByLabelText('Nedenin iş öğesi (4M)') as HTMLSelectElement;
     expect(neden.value).toBe('1');
     expect([...neden.options].map((o) => o.textContent)).toEqual(['Seçilmedi', 'Makine · ORN-T01', 'İnsan · Operatör']);

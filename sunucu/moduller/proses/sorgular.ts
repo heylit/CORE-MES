@@ -128,7 +128,7 @@ export interface PfmeaBasligi {
   surum: number; guncelleme: string; guncelleyenId: number; kapsam: string | null; baslangic: string | null; hedefTarih: string | null;
 }
 export interface PfmeaSatirKaydi {
-  sira: number; opNo: number | null; islev: string | null; hataTuru: string; etki: string | null; siddet: number | null; neden: string | null;
+  sira: number; zincirNo: number; opNo: number | null; islev: string | null; hataTuru: string; etki: string | null; siddet: number | null; neden: string | null;
   olasilik: number | null; onleme: string | null; tespit: string | null; tespitPuani: number | null; balonNo: number | null;
   nedenIsOgesiSira: number | null; sonraSiddet: number | null; sonraOlasilik: number | null; sonraTespit: number | null; gerekce: string | null;
 }
@@ -149,7 +149,7 @@ export function pfmeaBasligi(db: Db, malzemeId: number): Promise<PfmeaBasligi | 
 
 export function pfmeaSatirlari(db: Db, malzemeId: number): Promise<PfmeaSatirKaydi[]> {
   return db.sorgu(
-    `SELECT sira, op_no AS "opNo", islev, hata_turu AS "hataTuru", etki, siddet, neden, olasilik, onleme, tespit, tespit_puani AS "tespitPuani",
+    `SELECT sira, zincir_no AS "zincirNo", op_no AS "opNo", islev, hata_turu AS "hataTuru", etki, siddet, neden, olasilik, onleme, tespit, tespit_puani AS "tespitPuani",
         balon_no AS "balonNo", neden_is_ogesi_sira AS "nedenIsOgesiSira", sonra_siddet AS "sonraSiddet", sonra_olasilik AS "sonraOlasilik",
         sonra_tespit AS "sonraTespit", gerekce
        FROM proses_pfmea_satiri WHERE malzeme_id = $1 ORDER BY sira`,
@@ -175,6 +175,14 @@ export async function pfmeaBaslat(db: Db, malzemeId: number, kisiId: number): Pr
   return r?.surum ?? null;
 }
 
+// Zincir numarası sayacı: yeni zincirlere sırayla numara verir ve sayacı ilerletir. Başlık satırı sürüm artışıyla kilitlidir.
+export async function sonZincirNo(db: Db, malzemeId: number): Promise<number> {
+  return (await db.tek<{ no: number }>('SELECT son_zincir_no AS no FROM proses_pfmea WHERE malzeme_id = $1', [malzemeId]))?.no ?? 0;
+}
+export async function sonZincirNoYaz(db: Db, malzemeId: number, no: number): Promise<void> {
+  await db.sorgu('UPDATE proses_pfmea SET son_zincir_no = $2 WHERE malzeme_id = $1', [malzemeId, no]);
+}
+
 export async function pfmeaSurumuArtir(db: Db, malzemeId: number, surum: number, kisiId: number): Promise<number | null> {
   const r = await db.tek<{ surum: number }>(
     `UPDATE proses_pfmea SET surum = surum + 1, guncelleyen_kisi_id = $3, guncelleme = now() WHERE malzeme_id = $1 AND surum = $2 RETURNING surum`,
@@ -192,13 +200,13 @@ export async function pfmeaSatirlariYaz(
   const s = <K extends keyof Omit<PfmeaSatirKaydi, 'sira'>>(k: K) => satirlar.map((x) => x[k]);
   await db.sorgu(
     `INSERT INTO proses_pfmea_satiri (malzeme_id, sira, op_no, islev, hata_turu, etki, siddet, neden, olasilik, onleme, tespit, tespit_puani, balon_no,
-        neden_is_ogesi_sira, sonra_siddet, sonra_olasilik, sonra_tespit, gerekce)
-     SELECT $1, t.sira, t.op, t.islev, t.hata, t.etki, t.s, t.neden, t.o, t.onleme, t.tespit, t.d, t.balon, t.oge, t.ss, t.so, t.sd, t.gerekce
+        neden_is_ogesi_sira, sonra_siddet, sonra_olasilik, sonra_tespit, gerekce, zincir_no)
+     SELECT $1, t.sira, t.op, t.islev, t.hata, t.etki, t.s, t.neden, t.o, t.onleme, t.tespit, t.d, t.balon, t.oge, t.ss, t.so, t.sd, t.gerekce, t.zincir
        FROM unnest($2::int[], $3::text[], $4::text[], $5::text[], $6::smallint[], $7::text[], $8::smallint[], $9::text[], $10::text[], $11::smallint[],
-                   $12::int[], $13::int[], $14::smallint[], $15::smallint[], $16::smallint[], $17::text[])
-            WITH ORDINALITY AS t(op, islev, hata, etki, s, neden, o, onleme, tespit, d, balon, oge, ss, so, sd, gerekce, sira)`,
+                   $12::int[], $13::int[], $14::smallint[], $15::smallint[], $16::smallint[], $17::text[], $18::int[])
+            WITH ORDINALITY AS t(op, islev, hata, etki, s, neden, o, onleme, tespit, d, balon, oge, ss, so, sd, gerekce, zincir, sira)`,
     [malzemeId, s('opNo'), s('islev'), s('hataTuru'), s('etki'), s('siddet'), s('neden'), s('olasilik'), s('onleme'), s('tespit'), s('tespitPuani'),
-      s('balonNo'), s('nedenIsOgesiSira'), s('sonraSiddet'), s('sonraOlasilik'), s('sonraTespit'), s('gerekce')],
+      s('balonNo'), s('nedenIsOgesiSira'), s('sonraSiddet'), s('sonraOlasilik'), s('sonraTespit'), s('gerekce'), s('zincirNo')],
   );
   const a = satirlar.flatMap((z, i) => z.aksiyonlar.map((x, j) => ({ ...x, satir: i + 1, sira: j + 1 })));
   if (a.length === 0) return;

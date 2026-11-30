@@ -201,6 +201,9 @@ export const pfmeaAksiyonu = z.object({
 });
 
 export const pfmeaSatirGirdisi = z.object({
+  // 3966: kararlı zincir kimliği; yeni zincirde null (sunucu verir), var olanda okunan değer geri gönderilir. Varsayılan yok: alanı
+  // göndermeyen eski istemci zincirleri yeniden numaralayıp kontrol planı bağlarını koparmasın (400 alır).
+  zincirNo: z.number().int().positive().max(2147483647).nullable(),
   opNo: z.number().int().positive().max(2147483647).nullable(),
   islev: metin(200),
   hataTuru: z.string().trim().min(1, 'Hata türü yazılmalı.').max(200),
@@ -224,6 +227,7 @@ export const pfmeaSatirGirdisi = z.object({
   gerekce: metin(300),
 });
 export const pfmeaSatiri = pfmeaSatirGirdisi.extend({
+  zincirNo: z.number().int(),
   sira: z.number().int(),
   oncelik: z.enum(PFMEA_ONCELIKLERI).nullable(),
   sonraOncelik: z.enum(PFMEA_ONCELIKLERI).nullable(),
