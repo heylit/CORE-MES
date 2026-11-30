@@ -4,12 +4,12 @@ import { eylemOnceligi } from '#paylasilan/pfmea.ts';
 import type {
   PfmeaAksiyonDurumu, PfmeaAksiyonTuru, PfmeaApKurali, PfmeaApGovdesi, PfmeaCevabi, PfmeaKaydetGovdesi, PfmeaOnceligi, PfmeaSatirGirdisi, PfmeaSatiri, ProsesOperasyonu,
 } from '#paylasilan/sozlesme/proses.ts';
-import { Dugme, FormPenceresi, Girdi, Rozet, Secim, useBildirim } from '../../ortak/arayuz/index.ts';
+import { CokSatir, Dugme, FormPenceresi, Girdi, Rozet, Secim, useBildirim } from '../../ortak/arayuz/index.ts';
 import { api } from '../../ortak/veri/api.ts';
 import { useForm } from '../../ortak/veri/form.ts';
 import { tekrarKorumaliGonder, yeniIstekKimligi } from '../../ortak/veri/istek-kimligi.ts';
 import { anahtarlar } from './anahtarlar.ts';
-import { AKSIYON_DURUMU, AKSIYON_TURU, AP, IS_OGESI_TURU, bosKural, listeKur } from './pfmea.ts';
+import { AKSIYON_DURUMU, AKSIYON_TURU, AP, IS_OGESI_TURU, aksiyonVar, bosKural, listeKur } from './pfmea.ts';
 
 const AKSIYON_TURLERI = (Object.keys(AKSIYON_TURU) as PfmeaAksiyonTuru[]).map((t) => ({ deger: t, baslik: AKSIYON_TURU[t] }));
 const AKSIYON_DURUMLARI = (Object.keys(AKSIYON_DURUMU) as PfmeaAksiyonDurumu[]).map((t) => ({ deger: t, baslik: AKSIYON_DURUMU[t].metin }));
@@ -25,7 +25,7 @@ const PUANLAR = Array.from({ length: 10 }, (_, i) => ({ deger: String(i + 1), ba
 
 interface Degerler {
   opNo: string; balonNo: string; nedenIsOgesiSira: string; islev: string; hataTuru: string; etki: string; siddet: string; neden: string; olasilik: string;
-  onleme: string; tespit: string; tespitPuani: string; aksiyonlar: AksiyonDegeri[]; sonraSiddet: string; sonraOlasilik: string; sonraTespit: string;
+  onleme: string; tespit: string; tespitPuani: string; aksiyonlar: AksiyonDegeri[]; sonraSiddet: string; sonraOlasilik: string; sonraTespit: string; gerekce: string;
 }
 interface AksiyonDegeri { tur: PfmeaAksiyonTuru; metin: string; sorumlu: string; sonGun: string; durum: PfmeaAksiyonDurumu; tamamlanma: string; kanit: string }
 const bosAksiyon = (): AksiyonDegeri => ({ tur: 'onleme', metin: '', sorumlu: '', sonGun: '', durum: 'acik', tamamlanma: '', kanit: '' });
@@ -43,14 +43,15 @@ function ilkDegerler(s: PfmeaSatiri | null): Degerler {
     aksiyonlar: (s?.aksiyonlar ?? []).map((a) => ({
       tur: a.tur, metin: a.metin, sorumlu: m(a.sorumlu), sonGun: m(a.sonGun), durum: a.durum, tamamlanma: m(a.tamamlanma), kanit: m(a.kanit),
     })),
-    sonraSiddet: n(s?.sonraSiddet ?? null), sonraOlasilik: n(s?.sonraOlasilik ?? null), sonraTespit: n(s?.sonraTespit ?? null),
+    sonraSiddet: n(s?.sonraSiddet ?? null), sonraOlasilik: n(s?.sonraOlasilik ?? null), sonraTespit: n(s?.sonraTespit ?? null), gerekce: m(s?.gerekce ?? null),
   };
 }
 
 // Aksiyon sonrası puan yalnız tamamlanmış aksiyonu olan zincirde gider (sunucu kuralı); tamamlanma tarihi yalnız tamamlanmış aksiyonda.
 const tamamVar = (d: Degerler): boolean => d.aksiyonlar.some((a) => a.durum === 'tamam');
 
-function girdiKur(d: Degerler): PfmeaSatirGirdisi {
+// Gerekçe yalnız alan görünürken gider: aksiyon yazılınca ya da öncelik düşünce eski gerekçe kendiliğinden kalkar.
+function girdiKur(d: Degerler, gerekceAcik: boolean): PfmeaSatirGirdisi {
   const sonra = tamamVar(d);
   return {
     opNo: sayi(d.opNo), balonNo: sayi(d.balonNo), nedenIsOgesiSira: sayi(d.nedenIsOgesiSira), islev: bosMu(d.islev), hataTuru: d.hataTuru.trim(), etki: bosMu(d.etki), siddet: sayi(d.siddet),
@@ -60,6 +61,7 @@ function girdiKur(d: Degerler): PfmeaSatirGirdisi {
       tamamlanma: a.durum === 'tamam' && a.tamamlanma !== '' ? a.tamamlanma : null, kanit: bosMu(a.kanit),
     })),
     sonraSiddet: sonra ? sayi(d.sonraSiddet) : null, sonraOlasilik: sonra ? sayi(d.sonraOlasilik) : null, sonraTespit: sonra ? sayi(d.sonraTespit) : null,
+    gerekce: gerekceAcik ? bosMu(d.gerekce) : null,
   };
 }
 
@@ -98,6 +100,9 @@ export function PfmeaFormu({ malzemeNo, veri, operasyonlar, satir, kapat }: Ozel
   const bildirim = useBildirim();
   const [istekKimligi] = useState(yeniIstekKimligi);
   const pfmea = veri.pfmea;
+  // Gerekçe alanı Yüksek öncelikli aksiyonsuz zincirde açılır; kayıtlı gerekçesi olan zincirde de görünür kalır (silinebilsin).
+  const gerekceGorunur = (x: Degerler): boolean => satir?.gerekce != null
+    || (eylemOnceligi(veri.apKurallari, sayi(x.siddet), sayi(x.olasilik), sayi(x.tespitPuani)) === 'yuksek' && !aksiyonVar(x));
   const form = useForm<Degerler, { surum: number }>({
     ilk: ilkDegerler(satir),
     hataIletisi: 'Hata zinciri kaydedilemedi.',
@@ -109,7 +114,7 @@ export function PfmeaFormu({ malzemeNo, veri, operasyonlar, satir, kapat }: Ozel
       return alan.startsWith(onek) ? alan.slice(onek.length) : null;
     },
     kaydet: async (d) => {
-      const satirlar = listeKur(pfmea?.satirlar ?? [], satir?.sira ?? null, girdiKur(d));
+      const satirlar = listeKur(pfmea?.satirlar ?? [], satir?.sira ?? null, girdiKur(d, gerekceGorunur(d)));
       const c = await pfmeaYaz(malzemeNo, { surum: pfmea?.surum ?? null, satirlar }, istekKimligi);
       await istemci.invalidateQueries({ queryKey: anahtarlar.pfmea(malzemeNo) });
       return c;
@@ -193,6 +198,10 @@ export function PfmeaFormu({ malzemeNo, veri, operasyonlar, satir, kapat }: Ozel
         </div>
         {sonraAcik && <OncelikOnizleme etiket="Sonraki öncelik" oncelik={sonraOncelik} kuralVar={veri.apKurallari.length > 0} />}
       </fieldset>
+      {gerekceGorunur(d) && (
+        <CokSatir etiket="Aksiyonsuz bırakma gerekçesi" rows={2} maxLength={300} {...form.alan('gerekce')}
+          ipucu="Yüksek öncelikli zincir aksiyonsuz kalacaksa yayın için gerekçe yazılır (adım 7)." />
+      )}
     </FormPenceresi>
   );
 }

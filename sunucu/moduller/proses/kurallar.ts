@@ -273,13 +273,37 @@ export function pfmeaReddi(satirlar: readonly {
   return null;
 }
 
+// Adım 7 yayın kapısı (3923-4, El Kitabı): zincir olmalı; her zincirin önceliği hesaplanmış olmalı; Yüksek AP'li zincirde iptal
+// dışı aksiyon ya da aksiyonsuz bırakma gerekçesi olmalı. Eksikler tek tek döner (ekran kontrol listesi olarak gösterir).
+export type YayinEksigi = 'planlama-eksik' | 'zincir-yok' | 'oncelik-eksik' | 'yuksek-gerekcesiz';
+// Planlama (adım 1) kapsam ve ekip ister: yayınlanan PFMEA'da adım şeridi planlamayı eksik göstermez.
+export function yayinEksikleri(p: {
+  kapsam: string | null; ekip: readonly unknown[];
+  satirlar: readonly { oncelik: string | null; aksiyonlar: readonly { durum: string }[]; gerekce: string | null }[];
+}): YayinEksigi[] {
+  const e: YayinEksigi[] = [];
+  const zincirler = p.satirlar;
+  if (p.kapsam === null || p.ekip.length === 0) e.push('planlama-eksik');
+  if (zincirler.length === 0) e.push('zincir-yok');
+  if (zincirler.some((z) => z.oncelik === null)) e.push('oncelik-eksik');
+  if (zincirler.some((z) => z.oncelik === 'yuksek' && z.gerekce === null && !z.aksiyonlar.some((a) => a.durum !== 'iptal'))) e.push('yuksek-gerekcesiz');
+  return e;
+}
+export const YAYIN_EKSIK_ILETISI: Record<YayinEksigi, string> = {
+  'planlama-eksik': 'Planlamada kapsam ya da ekip yazılmadı.',
+  'zincir-yok': 'PFMEA\'da hata zinciri yok.',
+  'oncelik-eksik': 'Önceliği hesaplanmamış zincir var (şiddet, olasılık ve tespit puanı girilmeli).',
+  'yuksek-gerekcesiz': 'Yüksek öncelikli zincirde aksiyon ya da aksiyonsuz bırakma gerekçesi yok.',
+};
+
 /* ---------------- Proses panosu (3923-1) ---------------- */
 
-// aksiyon: iptal olmayan aksiyon sayısı; acik: açık aksiyon sayısı.
-export interface PanoPfmeaGirdisi { siddet: number | null; olasilik: number | null; tespitPuani: number | null; aksiyon: number; acik: number }
+// aksiyon: iptal olmayan aksiyon sayısı; acik: açık aksiyon sayısı; gerekce: aksiyonsuz bırakma gerekçesi yazılmış (3923-4).
+export interface PanoPfmeaGirdisi { siddet: number | null; olasilik: number | null; tespitPuani: number | null; aksiyon: number; acik: number; gerekce: boolean }
 export interface PanoPfmeaOzeti { zincir: number; yuksek: number; orta: number; dusuk: number; yuksekAcik: number; oncelikYok: number; acikAksiyon: number }
 
-// Yüksek AP'li zincir aksiyonu yazılıp hepsi kapanana kadar "açık" sayılır (El Kitabı: Yüksek AP aksiyon ister); öncelik uydurulmaz.
+// Yüksek AP'li zincir aksiyonu yazılıp hepsi kapanana kadar "açık" sayılır (El Kitabı: Yüksek AP aksiyon ister; aksiyonsuz bırakılacaksa
+// gerekçe yazılır, o zincir açık sayılmaz); öncelik uydurulmaz.
 // Açık aksiyon sayısı aksiyon başınadır (zincir başına değil).
 export function pfmeaPanoOzeti(kurallar: readonly ApKurali[], zincirler: readonly PanoPfmeaGirdisi[]): PanoPfmeaOzeti {
   const o: PanoPfmeaOzeti = { zincir: zincirler.length, yuksek: 0, orta: 0, dusuk: 0, yuksekAcik: 0, oncelikYok: 0, acikAksiyon: 0 };
@@ -287,7 +311,7 @@ export function pfmeaPanoOzeti(kurallar: readonly ApKurali[], zincirler: readonl
     const ap = eylemOnceligi(kurallar, z.siddet, z.olasilik, z.tespitPuani);
     if (ap === null) o.oncelikYok += 1;
     else o[ap] += 1;
-    if (ap === 'yuksek' && (z.aksiyon === 0 || z.acik > 0)) o.yuksekAcik += 1;
+    if (ap === 'yuksek' && ((z.aksiyon === 0 && !z.gerekce) || z.acik > 0)) o.yuksekAcik += 1;
     o.acikAksiyon += z.acik;
   }
   return o;

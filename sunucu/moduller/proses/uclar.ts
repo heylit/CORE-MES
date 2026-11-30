@@ -2,8 +2,9 @@ import { uc } from '#cekirdek/uc.ts';
 import {
   ncKutuphaneCevabi, ncProgramEkleGovdesi, ncProgramKaydetGovdesi, ncProgramOnaylaGovdesi, ncProgramParametresi, ncProgramYazmaCevabi, pfmeaApCevabi, pfmeaApGovdesi, pfmeaCevabi, pfmeaKaydetGovdesi,
   pfmeaParametresi, pfmeaPlanlamaGovdesi, pfmeaSorgusu, pfmeaYapiGovdesi, pfmeaYazmaCevabi, prosesPanoCevabi, prosesPanoHalkalariCevabi, prosesParcaCevabi, prosesParcaSorgusu,
+  pfmeaYayinCevabi, pfmeaYayinlaCevabi, pfmeaYayinlaGovdesi, pfmeaYayinSorgusu,
 } from '#paylasilan/sozlesme/proses.ts';
-import { apKurallariKaydet, ncKutuphanesi, ncProgramEkle, ncProgramKaydet, ncProgramOnayla, parcaDosyasi, pfmeaGetir, pfmeaKaydet, pfmeaPlanlamaKaydet, pfmeaYapiKaydet, prosesPanoHalkalari, prosesPanosu } from './servis.ts';
+import { apKurallariKaydet, ncKutuphanesi, ncProgramEkle, ncProgramKaydet, ncProgramOnayla, parcaDosyasi, pfmeaGetir, pfmeaKaydet, pfmeaPlanlamaKaydet, pfmeaYapiKaydet, pfmeaYayinGetir, pfmeaYayinla, prosesPanoHalkalari, prosesPanosu } from './servis.ts';
 
 export const uclar = [
   // Proses panosu (3923-1): kaydı ya da açık emri olan her parçanın rota, PFMEA ve NC özeti; yalnız okuma.
@@ -110,6 +111,25 @@ export const uclar = [
     govde: pfmeaYapiGovdesi,
     cevap: pfmeaYazmaCevabi,
     isle: ({ db, kullanici, parametre, govde }) => pfmeaYapiKaydet(db, kullanici.id, parametre.malzemeNo, govde),
+  }),
+  // Adım 7 sonuç (3923-4): okunan sürüm donmuş revizyon olarak yayınlanır; yetki PFMEA yazmayla aynı.
+  uc({
+    yontem: 'POST',
+    yol: '/proses/pfmea/:malzemeNo/yayinla',
+    yetki: 'proses.pfmea-yaz',
+    tekrarKorumali: true,
+    parametre: pfmeaParametresi,
+    govde: pfmeaYayinlaGovdesi,
+    cevap: pfmeaYayinlaCevabi,
+    isle: ({ db, kullanici, parametre, govde }) => pfmeaYayinla(db, kullanici.id, parametre.malzemeNo, govde.surum),
+  }),
+  uc({
+    yontem: 'GET',
+    yol: '/proses/pfmea/yayin',
+    yetki: 'proses.oku',
+    sorgu: pfmeaYayinSorgusu,
+    cevap: pfmeaYayinCevabi,
+    isle: ({ db, sorgu }) => pfmeaYayinGetir(db, sorgu.malzemeNo, sorgu.revizyon),
   }),
   // AP ayar tablosu yalnız yöneticide (3848-2 a): işlem hiçbir role verilmez, bayraklı rol alır.
   uc({

@@ -23,11 +23,11 @@ const parca = {
 
 const bos = {
   opNo: 10, islev: null, etki: null, siddet: null, neden: null, olasilik: null, onleme: null, tespit: null, tespitPuani: null, balonNo: null, nedenIsOgesiSira: null,
-  aksiyonlar: [] as never[], sonraSiddet: null, sonraOlasilik: null, sonraTespit: null, oncelik: null, sonraOncelik: null,
+  aksiyonlar: [] as never[], sonraSiddet: null, sonraOlasilik: null, sonraTespit: null, gerekce: null, oncelik: null, sonraOncelik: null,
 } as const;
 const dolu: PfmeaCevabi = {
   pfmea: {
-    surum: 3, guncelleme: '2026-11-28T08:00:00.000Z', guncelleyen: 'ORN Proses', kapsam: null, baslangic: null, hedefTarih: null, ekip: [], isOgeleri: [], islevler: [],
+    surum: 3, guncelleme: '2026-11-28T08:00:00.000Z', guncelleyen: 'ORN Proses', kapsam: null, baslangic: null, hedefTarih: null, ekip: [], isOgeleri: [], islevler: [], yayinlar: [],
     satirlar: [
       { ...bos, sira: 1, hataTuru: 'Çapak', siddet: 4, olasilik: 3, tespitPuani: 3, oncelik: 'dusuk' },
       { ...bos, sira: 2, opNo: 20, hataTuru: 'Çap büyük', etki: 'Montaj olmaz', siddet: 9, olasilik: 5, tespitPuani: 5, balonNo: 1, oncelik: 'yuksek' },
@@ -90,7 +90,7 @@ describe('PFMEA sekmesi (3848-2)', () => {
     const ilk = kartlar[0]!;
     expect(within(ilk).getByText('Yüksek')).toBeTruthy();
     expect(within(ilk).getByText('OP 20 · Freze')).toBeTruthy();
-    expect(within(ilk).getByText('Öncelik Yüksek ama aksiyon yazılmadı.')).toBeTruthy();
+    expect(within(ilk).getByText('Öncelik Yüksek ama aksiyon ya da aksiyonsuz bırakma gerekçesi yazılmadı.')).toBeTruthy();
     expect(within(ilk).getByRole('link', { name: "Kalite Merkezi'nde aç" }).getAttribute('href')).toBe('/kalite-merkezi/resimler?parca=7');
     expect(within(kartlar[1]!).getByText('SC')).toBeTruthy();
     expect(within(kartlar[1]!).getByText('ORN Kalite · son gün 15.12.2026')).toBeTruthy();
@@ -138,6 +138,26 @@ describe('PFMEA sekmesi (3848-2)', () => {
       aksiyonlar: [{ tur: 'tespit', metin: 'Delik ölçüm fikstürü', sorumlu: null, sonGun: null, durum: 'tamam', tamamlanma: '2026-12-05', kanit: null }],
     });
     expect(g.satirlar[2]).toMatchObject({ aksiyonlar: [{ metin: 'Takım ömrü', sorumlu: 'ORN Kalite', sonGun: '2026-12-15', durum: 'acik' }] });
+  });
+
+  it('Yüksek aksiyonsuz zincirde gerekçe alanı açılır ve gider; aksiyon yazılınca alan kalkar, gerekçe gönderilmez (3923-4)', async () => {
+    islemler.liste = ['proses.oku', 'proses.pfmea-yaz'];
+    const yollar = sunucuKur(dolu);
+    cizdir();
+    fireEvent.click(await screen.findByRole('button', { name: 'Çap büyük düzenle' }));
+    const p = await screen.findByRole('dialog', { name: /Hata zinciri · Çap büyük/ });
+    fireEvent.change(within(p).getByLabelText(/Aksiyonsuz bırakma gerekçesi/), { target: { value: ' ORN mevcut kontrol yeterli ' } });
+    fireEvent.click(within(p).getByRole('button', { name: 'Kaydet' }));
+    await vi.waitFor(() => { expect(yollar.govdeler).toHaveLength(1); });
+    const g = yollar.govdeler[0] as { satirlar: { gerekce: string | null }[] };
+    expect(g.satirlar.map((x) => x.gerekce)).toEqual([null, 'ORN mevcut kontrol yeterli', null]);
+    cleanup();
+    sunucuKur(dolu);
+    cizdir();
+    fireEvent.click(await screen.findByRole('button', { name: 'Çap büyük düzenle' }));
+    const q = await screen.findByRole('dialog', { name: /Hata zinciri · Çap büyük/ });
+    fireEvent.click(within(q).getByRole('button', { name: 'Aksiyon ekle' }));
+    expect(within(q).queryByLabelText(/Aksiyonsuz bırakma gerekçesi/)).toBeNull();
   });
 
   it('silme onayla bütün listeyi satırsız yazar; öncelik tablosu yalnız yöneticide ve kuralları sırayla gönderir', async () => {

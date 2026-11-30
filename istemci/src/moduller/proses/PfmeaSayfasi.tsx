@@ -13,12 +13,13 @@ import { tekrarKorumaliGonder, yeniIstekKimligi } from '../../ortak/veri/istek-k
 import { useYetki } from '../../ortak/veri/yetki.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { PfmeaSekmesi } from './PfmeaSekmesi.tsx';
+import { PfmeaSonuc } from './PfmeaSonuc.tsx';
 import { ADIMLAR, IS_OGESI_TURU, adimDurumu, yeniSira } from './pfmea.ts';
 import { adrestekiParca } from './yollar.ts';
 import './proses.css';
 
 type Pfmea = NonNullable<PfmeaCevabi['pfmea']>;
-type Adim = 'planlama' | 'yapi' | 'risk';
+type Adim = 'planlama' | 'yapi' | 'risk' | 'sonuc';
 
 // Adım uçları sürümle yazar; aynı istek kimliği yeniden denemede çift yazımı önler.
 async function adimYaz(no: number, adim: 'planlama' | 'yapi', govde: PfmeaPlanlamaGovdesi | PfmeaYapiGovdesi, istekKimligi: string) {
@@ -257,24 +258,30 @@ function Adimlar({ parca, veri }: { parca: ProsesParcaCevabi; veri: PfmeaCevabi 
       <div className="tc-proses-pf-serit"><AsamaSeridi etiket="PFMEA adımları" asamalar={ADIMLAR} sira={durum.sira} bilgi={durum.bilgi} /></div>
       <p className="tc-proses-pf-adim-ozet">
         <b>{Math.min(durum.sira, ADIMLAR.length)}/{ADIMLAR.length} adım</b>
-        {durum.sira < ADIMLAR.length && <span>Sırada: {ADIMLAR[durum.sira]}{durum.bilgi[durum.sira] === null ? '' : ` · ${String(durum.bilgi[durum.sira])}`}</span>}
+        {durum.sira < ADIMLAR.length && (() => {
+          const sirada = `Sırada: ${ADIMLAR[durum.sira] ?? ''}${durum.bilgi[durum.sira] === null ? '' : ` · ${String(durum.bilgi[durum.sira])}`}`;
+          return <span title={sirada}>{sirada}</span>;
+        })()}
       </p>
       <Sekmeler etiket="PFMEA adımı" secili={adim} sec={adimYazdir} sekmeler={[
         { anahtar: 'planlama', baslik: '1 Planlama', simge: 'flag' },
         { anahtar: 'yapi', baslik: '2-3 Yapı ve işlev', simge: 'layers' },
         { anahtar: 'risk', baslik: '4-6 Hata, risk, aksiyon', simge: 'alert' },
+        { anahtar: 'sonuc', baslik: '7 Sonuç', simge: 'lock' },
       ]} />
       {adim === 'planlama' && <Planlama pfmea={pfmea} yazabilir={yazabilir} ac={() => { pencereYaz({ tur: 'planlama' }); }} />}
       {adim === 'yapi' && (pfmea === null ? <DurumKutusu durum="bos" mesaj="Yapı için önce PFMEA'yı planlamayla başlatın." />
         : <Yapi veri={veri} pfmea={pfmea} operasyonlar={parca.operasyonlar} yazabilir={yazabilir} duzenle={(op) => { pencereYaz({ tur: 'yapi', op }); }} />)}
       {adim === 'risk' && <PfmeaSekmesi parca={parca} />}
+      {adim === 'sonuc' && (pfmea === null ? <DurumKutusu durum="bos" mesaj="Sonuç için önce PFMEA'yı planlamayla başlatın." />
+        : <PfmeaSonuc no={no} veri={veri} pfmea={pfmea} yazabilir={yazabilir} />)}
       {pencere?.tur === 'planlama' && <PlanlamaFormu no={no} pfmea={pfmea} kapat={() => { pencereYaz(null); }} />}
       {pencere?.tur === 'yapi' && pfmea !== null && <YapiFormu no={no} veri={veri} pfmea={pfmea} op={pencere.op} kapat={() => { pencereYaz(null); }} />}
     </>
   );
 }
 
-// PFMEA sayfası (3923-2): AIAG-VDA yedi adım; parça adreste (?malzemeNo=). Adım 7 (yayın) sonraki dilimde.
+// PFMEA sayfası (3923-2, 3923-4): AIAG-VDA yedi adım; parça adreste (?malzemeNo=).
 export function PfmeaSayfasi() {
   const [arama, aramaYaz] = useSearchParams();
   const no = adrestekiParca(arama.get('malzemeNo'));

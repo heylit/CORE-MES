@@ -2,6 +2,8 @@
 export const PANO_YOLU = '/proses';
 export const PARCA_DOSYASI_YOLU = '/proses/parca';
 export const PFMEA_YOLU = '/proses/pfmea';
+// Yayınlanmış PFMEA revizyonunun yazdırılabilir görünümü (3923-4); ikinci menüde PFMEA maddesi etkin kalır.
+export const PFMEA_YAZDIR_YOLU = '/proses/pfmea/yazdir';
 export const NC_YOLU = '/proses/nc';
 
 // Seçili parça adreste durur (?malzemeNo=): yenileme ve başka modülden gelen bağlantı aynı parçayı açar.
