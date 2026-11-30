@@ -471,6 +471,14 @@ test('paketin tmi alanı emrin fason adımı olup olmadığını taşır', () =>
   assert.equal('fasonDonusu' in tmi(girdi({})), false);
 });
 
+// 3991: yayını elle onaylı iş emrinin taslak paketi terminalde görünür; alan yalnız onay varken yazılır.
+test('paketin tmi alanı yayının elle onaylı olduğunu taşır', () => {
+  const tmi = (g: Parameters<typeof isEmrindenTaslakPaket>[0]) => isEmrindenTaslakPaket(g)['tmi'] as Record<string, unknown>;
+  assert.equal(tmi(girdi({ yayinElle: true }))['yayinElle'], true);
+  assert.equal('yayinElle' in tmi(girdi({ yayinElle: false })), false);
+  assert.equal('yayinElle' in tmi(girdi()), false);
+});
+
 // 2011 a: terminal kalite istasyonunda alt görünümü adımın operasyon tipi kodu seçer; kod yoksa ya da istasyon kalite değilse alan yazılmaz.
 test('kalite istasyonunda adımın operasyon tipi kodu paketin tmi alanında', () => {
   const tmi = (g: Parameters<typeof isEmrindenTaslakPaket>[0]) => isEmrindenTaslakPaket(g)['tmi'] as Record<string, unknown>;
