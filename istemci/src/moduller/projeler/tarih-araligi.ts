@@ -4,7 +4,8 @@ const an = (t: string): number => Date.parse(`${t}T00:00:00Z`);
 const gunEkle = (t: string, gun: number): string => new Date(an(t) + gun * GUN_MS).toISOString().slice(0, 10);
 const haftaGunu = (t: string): number => (new Date(an(t)).getUTCDay() + 6) % 7;
 const GECERLI = /^\d{4}-\d{2}-\d{2}$/;
-export const gecerliTarih = (t: string): boolean => GECERLI.test(t) && !Number.isNaN(an(t));
+// Date.parse 30 Şubat'ı 2 Mart'a kaydırır; geri yazınca aynı gün çıkmayan tarih geçersizdir.
+export const gecerliTarih = (t: string): boolean => GECERLI.test(t) && !Number.isNaN(an(t)) && gunEkle(t, 0) === t;
 
 export const AY_ADLARI = ['Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran', 'Temmuz', 'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık'] as const;
 export const GUN_KISA = ['Pt', 'Sa', 'Ça', 'Pe', 'Cu', 'Ct', 'Pa'] as const;
