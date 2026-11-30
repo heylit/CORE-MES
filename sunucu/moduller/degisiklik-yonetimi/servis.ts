@@ -12,9 +12,9 @@ import type {
   RaporSorgusu, SeriListeCevabi, SerilerSorgusu, SiniflandirGovdesi, SonUrunlerCevabi, TalepAcGovdesi, TalepCevabi, TalepListeCevabi, TaleplerSorgusu, YayinlaGovdesi,
 } from '#paylasilan/sozlesme/degisiklik-yonetimi.ts';
 import { bildirimGonder, bildirimKapat } from '../bildirim/disari.ts';
-import { kisiAdlari, kisininRolleri } from '../kisiler/disari.ts';
+import { kisiAdlari, kisilerinRolIslemleri, kisininRolleri } from '../kisiler/disari.ts';
 import { malzemeAra, malzemeOzetleri } from '../malzemeler/disari.ts';
-import { malzemelerinParcaCizimleri } from '../belge-merkezi/disari.ts';
+import { malzemelerinParcaCizimleri, malzemeninTeknikResimleri } from '../belge-merkezi/disari.ts';
 import { durumRevizyonlari as rotaRevizyonlari, revizyonKunyeleri as rotaRevizyonKunyeleri, yururluktekiRevizyonIdleri } from '../rota/disari.ts';
 import { siparisSatirlari } from '../satin-alma/disari.ts';
 import { malzemePartiBakiyeleri, partiGirisZamanlari } from '../stok/disari.ts';
@@ -894,8 +894,8 @@ export async function ogeAdaylari(db: Db, malzemeId: number): Promise<OgeAdaylar
   };
   const rotalar = (await rotaRevizyonlari(db, malzemeId)).filter((r) => r.rotaStandart);
   const rotaAdaylari = rotalar.map((r): OgeAdayi => ({ id: r.id, etiket: `Rev ${r.harf}`, durum: r.durum }));
-  const cizim = (await malzemelerinParcaCizimleri(db, [malzemeId])).get(malzemeId) ?? null;
-  const cizimAdaylari = (cizim?.revizyonlar ?? []).map((r): OgeAdayi => ({ id: r.revizyonId, etiket: `Rev ${r.revKodu ?? r.sira}`, durum: r.durum }));
+  // Taslak revizyon da adaydır: yayını ECO kapısından geçer (3908 dilim 2).
+  const cizimAdaylari = (await malzemeninTeknikResimleri(db, malzemeId)).map((r): OgeAdayi => ({ id: r.revizyonId, etiket: r.etiket, durum: r.durum }));
   return {
     turler: [
       { tur: 'cizim', yururlukte: yururlukte('cizim', cizimAdaylari, cizimAdaylari.find((a) => a.durum === 'yayinda') ?? null), adaylar: cizimAdaylari },
@@ -1025,4 +1025,39 @@ export async function raporlar(db: Db, q: RaporSorgusu): Promise<RaporCevabi> {
 export function olaylar(db: Db, q: OlaylarSorgusu): Promise<OlayListeCevabi> {
   const suzgec = { ilgili: q.ilgili, tur: q.tur, ara: q.ara };
   return sayfaliListe(q, { say: () => s.olaySay(db, suzgec), satirlar: (dilim) => s.olayListesi(db, suzgec, dilim) });
+}
+
+/* ---------------- ECO kapısı (3908, dilim 2) ---------------- */
+
+// Rota ve teknik resim sahibi modülde yürürlüğe girerken sorulur; bağı kablolama.ts kurar (bu modül onları ithal ettiğinden).
+// Parçanın ilk revizyonu (önceki yürürlükte yok) serbesttir. Yayına girmiş bir ECO'nun öğesi olmayan revizyon, ECO'yu yayına alan
+// adım bir role verildiyse engellenir; o güne dek geçer ve iç olay günlüğüne "ECO'suz yürürlük" yazılır (3908 a, roller verilince engel).
+// taslakta: engelde hata yerine false döner, revizyon taslak kalır (malzeme kartından eklenen teknik resim, 3937-1 a).
+export interface EcoKapisiGirdisi { tur: 'rota' | 'cizim'; malzemeId: number; revizyonId: number; etiket: string; ilk: boolean; taslakta?: boolean }
+export type EcoKapisi = (db: Db, g: EcoKapisiGirdisi) => Promise<boolean>;
+const ECO_YAYIN_ISLEMI = 'degisiklik-yonetimi.yayinla' satisfies Islem;
+const OGE_ADI = { rota: 'rota', cizim: 'teknik resim' } as const;
+
+// Roller sorusu testte değiştirilebilsin diye kapı ondan kurulur.
+export const ecoKapisiKur = (rollerVerildi: (db: Db) => Promise<boolean>): EcoKapisi => async (db, g) => {
+  if (g.ilk) return true;
+  if (await s.yayindakiEcoOgesiVarMi(db, { tur: g.tur, malzemeId: g.malzemeId, revizyonId: g.revizyonId })) return true;
+  if (await rollerVerildi(db)) {
+    if (g.taslakta === true) return false;
+    // Alanı yok: rota ve çizim ekranı iletiyi genel hata olarak gösterir.
+    throw dogrulama(`Bu ${OGE_ADI[g.tur]} revizyonu yayına alınmış bir ECO'da yok; önce Değişiklik Yönetimi'nde ECO açıp yayına alın.`);
+  }
+  await s.olayEkle(db, { tur: 'kayitsiz_yururluk', ilgili: g.tur === 'rota' ? 'rota' : 'belge-merkezi', kayitNo: g.etiket, alanlar: { malzemeId: String(g.malzemeId), revizyonId: String(g.revizyonId) } });
+  return true;
+};
+
+export const ecoKapisi: EcoKapisi = ecoKapisiKur(ecoAdimiRoldeMi);
+
+// Yönetici rolü dışında bir rol ECO yayın adımını taşıyorsa roller verilmiş sayılır. Hem yönetici hem başka rolü olan kişi sayılmaz.
+async function ecoAdimiRoldeMi(db: Db): Promise<boolean> {
+  for (const [kisiId, islemler] of await kisilerinRolIslemleri(db)) {
+    if (!islemler.includes(ECO_YAYIN_ISLEMI)) continue;
+    if (!(await kisininRolleri(db, kisiId)).some((r) => r.yonetici)) return true;
+  }
+  return false;
 }

@@ -158,15 +158,49 @@ export async function revizyonEkle(db: Db, kullanici: Kullanici, id: number, g: 
 }
 
 export async function revizyonYayinla(db: Db, kullanici: Kullanici, id: number, revizyonId: number, surum: number): Promise<BelgeAyrintisi> {
-  etkinOlmali(await kilitliBelge(db, id));
+  const b = await kilitliBelge(db, id);
+  etkinOlmali(b);
   await surumuIlerlet(db, id, surum);
   const r = await sorgular.revizyon(db, id, revizyonId);
   if (r === null) throw bulunamadi('Revizyon bulunamadı.');
   const ret = yayinReddi(r.durum);
   if (ret !== null) throw cakisma(ILETILER[ret]);
+  if (b.tur === 'teknik-resim') await teknikResimKapisi(db, await bagliMalzemeler(db, id), b.tur, r);
   await kisitKorumali(BELGE_ISLETILERI, () => sorgular.revizyonYayinla(db, id, revizyonId, kullanici.id));
   return belgeAyrintisi(db, id);
 }
+
+// 3908: Değişiklik Yönetimi'nin ECO kapısı; o modül belge merkezini ithal ettiği için bağı kablolama.ts kurar. Kayıtsızsa kapı yoktur.
+export type CizimEcoKapisi = (db: Db, g: { tur: 'cizim'; malzemeId: number; revizyonId: number; etiket: string; ilk: boolean; taslakta?: boolean }) => Promise<boolean>;
+let ecoKapisi: CizimEcoKapisi | null = null;
+export function ecoKapisiKaydet(k: CizimEcoKapisi): () => void {
+  const onceki = ecoKapisi;
+  ecoKapisi = k;
+  return () => { ecoKapisi = onceki; };
+}
+
+// Kapı yalnız teknik resimde, belgenin bağlı olduğu her malzemede sorulur. Malzemenin hiç yayına girmiş teknik resim revizyonu
+// yoksa ilk revizyondur (ikinci teknik resim belgesi de ilk sayılmaz). Kart ekranından eklenen revizyon da yayına hemen girdiği için
+// aynı kapıdan geçer; orada engel hata değildir, revizyon taslak kalır (taslakta, 3937-1 a) ve ECO'da seçilip Belge Merkezi'nden
+// yayınlanır. Dönen değer yayına girebilir mi.
+async function teknikResimKapisi(
+  db: Db, malzemeIdleri: readonly number[], tur: BelgeTuru, r: { id: number; sira: number }, taslakta = false,
+): Promise<boolean> {
+  if (ecoKapisi === null || tur !== 'teknik-resim') return true;
+  for (const malzemeId of new Set(malzemeIdleri)) {
+    const ilk = !(await sorgular.malzemeninTeknikResimRevizyonlari(db, malzemeId)).some((x) => x.durum !== 'taslak');
+    if (!(await ecoKapisi(db, { tur: 'cizim', malzemeId, revizyonId: r.id, etiket: `Teknik resim Rev ${revizyonHarfi(r.sira)}`, ilk, taslakta }))) return false;
+  }
+  return true;
+}
+// Yayındaki teknik resmi malzemeye bağlamak o malzemede yürürlüğe almaktır: bağdan önce aynı kapı sorulur.
+async function baglamaKapisi(db: Db, belgeId: number, tur: BelgeTuru, malzemeId: number): Promise<void> {
+  if (tur !== 'teknik-resim') return;
+  const yayinda = await sorgular.yayindakiRevizyon(db, belgeId);
+  if (yayinda !== null) await teknikResimKapisi(db, [malzemeId], tur, yayinda);
+}
+const bagliMalzemeler = async (db: Db, belgeId: number): Promise<number[]> =>
+  (await sorgular.baglar(db, belgeId)).filter((b) => b.hedefModul === 'malzemeler').map((b) => b.hedefId);
 
 export async function revizyonSil(db: Db, id: number, revizyonId: number, surum: number, denetimEki: DenetimEki): Promise<BelgeAyrintisi> {
   etkinOlmali(await kilitliBelge(db, id));
@@ -272,6 +306,7 @@ export async function bagEkle(
   if (g.hedefModul === 'istasyonlar' && (await istasyonGetir(db, g.hedefId)) === null) throw dogrulama(ILETILER.hedefYok, 'hedefId');
   if (g.hedefModul === 'malzemeler' && !(await malzemeOzetleri(db, [g.hedefId])).has(g.hedefId)) throw dogrulama(ILETILER.hedefYok, 'hedefId');
   await surumuIlerlet(db, id, g.surum);
+  if (g.hedefModul === 'malzemeler') await baglamaKapisi(db, id, b.tur, g.hedefId);
   await bagYaz(db, kullanici, id, g.hedefModul, g.hedefId);
   if (g.hedefModul === 'istasyonlar') {
     for (const o of await sorgular.bagliBelgeler(db, 'istasyonlar', g.hedefId)) {
@@ -486,7 +521,8 @@ export async function malzemeBelgeEkle(
   const resimNo = malzemeBelgesiResimNo(g.resimNo, g.tur, (await kartAnahtari(db, no))?.resimNo);
   const id = await sorgular.belgeEkle(db, { ad: g.ad.trim(), tur: g.tur, aciklama: null, resimNo, kisiId: kullanici.id });
   const revizyonId = await revizyonYaz(db, kullanici, { id, tur: g.tur }, g, denetimEki);
-  if (malzemedenYayinda(g.tur)) await kisitKorumali(BELGE_ISLETILERI, () => sorgular.revizyonYayinla(db, id, revizyonId, kullanici.id));
+  const yayinlanir = await teknikResimKapisi(db, [no], g.tur, { id: revizyonId, sira: 1 }, true);
+  if (yayinlanir && malzemedenYayinda(g.tur)) await kisitKorumali(BELGE_ISLETILERI, () => sorgular.revizyonYayinla(db, id, revizyonId, kullanici.id));
   await bagYaz(db, kullanici, id, 'malzemeler', no);
   return malzemeBelgeleri(db, no);
 }
@@ -498,7 +534,11 @@ export async function malzemeRevizyonEkle(
   etkinOlmali(b);
   await surumuIlerlet(db, id, g.surum);
   const revizyonId = await revizyonYaz(db, kullanici, b, g, denetimEki);
-  if (malzemedenYayinda(b.tur)) await kisitKorumali(BELGE_ISLETILERI, () => sorgular.revizyonYayinla(db, id, revizyonId, kullanici.id));
+  if (malzemedenYayinda(b.tur)) {
+    const r = await sorgular.revizyon(db, id, revizyonId);
+    const yayinlanir = r === null || await teknikResimKapisi(db, await bagliMalzemeler(db, id), b.tur, r, true);
+    if (yayinlanir) await kisitKorumali(BELGE_ISLETILERI, () => sorgular.revizyonYayinla(db, id, revizyonId, kullanici.id));
+  }
   return malzemeBelgeleri(db, no);
 }
 
@@ -524,6 +564,7 @@ export async function malzemeyeOneriBagla(db: Db, kullanici: Kullanici, no: numb
   if (!oneriler.some((o) => o.id === id)) throw bulunamadi(ILETILER.malzemeyeBagliDegil);
   etkinOlmali(b);
   await surumuIlerlet(db, id, surum);
+  await baglamaKapisi(db, id, b.tur, no);
   await bagYaz(db, kullanici, id, 'malzemeler', no);
   return malzemeBelgeleri(db, no);
 }
@@ -584,6 +625,19 @@ export async function malzemelerinParcaCizimleri(db: Db, nolar: readonly number[
     });
   }
   return sonuc;
+}
+
+// 3908: malzemeye bağlı teknik resimlerin bütün revizyonları (taslak dahil): ECO yeni revizyonu yayından önce seçer, yayın ECO
+// kapısından geçer. Birden çok teknik resim belgesi varsa etikette belge adı da yazar. Teknik resmi olmayan kartta boş. Yetki denetlemez.
+export interface TeknikResimRevizyonu { revizyonId: number; durum: 'taslak' | 'yayinda' | 'eski'; etiket: string }
+export async function malzemeninTeknikResimleri(db: Db, malzemeId: number): Promise<TeknikResimRevizyonu[]> {
+  const satirlar = await sorgular.malzemeninTeknikResimRevizyonlari(db, malzemeId);
+  const kart = (await malzemeResimAnahtarlari(db, [malzemeId])).get(malzemeId);
+  const cokBelge = new Set(satirlar.map((x) => x.belgeId)).size > 1;
+  return satirlar.map((x) => {
+    const kod = x.durum === 'taslak' ? `Taslak ${revizyonHarfi(x.sira)}` : `Rev ${revizyonKodu(x.antetRev, kart?.revizyon) ?? revizyonHarfi(x.sira)}`;
+    return { revizyonId: x.revizyonId, durum: x.durum, etiket: cokBelge ? `${x.ad}: ${kod}` : kod };
+  });
 }
 
 export async function kucukResimKaresi(db: Db, revizyonId: number, kare: number): Promise<IkiliCevap> {

@@ -77,7 +77,7 @@ export interface MalzemeBelgesiGirdisi {
 // Küçük resim üretilemezse belge yine açılmış olur; ileti `kareHatasi`nda döner.
 export async function malzemeBelgesiYukle(
   no: number, dosya: File, g: MalzemeBelgesiGirdisi, ilerleme: (oran: number) => void = () => {},
-): Promise<{ cevap: MalzemeBelgeleriCevabi; kareHatasi: string | null }> {
+): Promise<{ cevap: MalzemeBelgeleriCevabi; kareHatasi: string | null; taslakKaldi: boolean }> {
   const veri = new Uint8Array(await dosya.arrayBuffer());
   const ozet = await dosyaYukle(veri, ilerleme);
   const govde: MalzemeBelgeEkleGovdesi = {
@@ -97,7 +97,7 @@ export async function malzemeBelgesiYukle(
       kareHatasi = e instanceof OnizlemeAtlandi ? e.message : hataIletisi(e, 'Küçük resim üretilemedi; belge eklendi.');
     }
   }
-  return { cevap, kareHatasi };
+  return { cevap, kareHatasi, taslakKaldi: g.tur === 'teknik-resim' && r?.durum === 'taslak' };
 }
 
 // Yayındaki revizyonun ve taslak 3B modelin karesi yüklemede üretilir (1990 a); sunucu da aynı kuralla kabul eder.
@@ -109,6 +109,10 @@ const YUKLEME_ILETISI: Readonly<Record<MalzemeBelgeTuru, string | null>> = {
   'teknik-resim': 'Teknik resim yayına alındı; atölyede geçerli revizyon oldu.',
   '3b-model': '3B model taslak olarak eklendi ve resmi malzemeye işlendi; çizim merkezinde yayınlanınca atölyeye gider.',
 };
+// 3937-1 a: parçanın yürürlükteki resmi varken yeni teknik resim ECO'suz yayına girmez; sunucu taslak bırakır.
+const ECO_TASLAK_ILETISI = 'Taslak kaldı: yürürlükteki resmi değiştirmek için ECO gerekir. Revizyonu ECO\'da seçin, yayına alınınca Belge Merkezi\'nden yayınlayın.';
+// Uzun ve ne yapılacağını söyleyen ileti: eylemsiz bildirimin 4 sn'si okumaya yetmez.
+const ECO_TASLAK_SURESI = { sure: 12000 } as const;
 
 function Ilerleme({ oran }: { oran: number | null }) {
   if (oran === null) return null;
@@ -144,10 +148,10 @@ function BelgeEkle({ no, kartRev, kartResimNo, kapat }: { no: number; kartRev: s
   const komut = useMutation({
     mutationFn: (d: File) => malzemeBelgesiYukle(no, d, { tur, ad, ...antetAlanlari(tur, resimNo, antetRev) }, ilerlemeYaz),
     onMutate: () => { hataYaz(null); ilerlemeYaz(0); },
-    onSuccess: async ({ kareHatasi }) => {
+    onSuccess: async ({ kareHatasi, taslakKaldi }) => {
       await istemci.invalidateQueries({ queryKey: anahtarlar.kok });
-      const ileti = kareHatasi ?? YUKLEME_ILETISI[tur];
-      if (ileti !== null) bildir('bilgi', ileti);
+      const ileti = kareHatasi ?? (taslakKaldi ? ECO_TASLAK_ILETISI : YUKLEME_ILETISI[tur]);
+      if (ileti !== null) bildir('bilgi', ileti, taslakKaldi && kareHatasi === null ? ECO_TASLAK_SURESI : undefined);
       kapat();
     },
     onError: (e) => { ilerlemeYaz(null); hataYaz(e instanceof DosyaHatasi ? e.message : hataIletisi(e, 'Belge eklenemedi')); },
@@ -204,11 +208,13 @@ function RevizyonYukle({ no, belge, kartRev, kapat }: { no: number; belge: Malze
       const cevap = await tekrarKorumaliGonder((deneme) => api.post<MalzemeBelgeleriCevabi>(`${kok(no)}/belgeler/${belge.id}/revizyon-ekle`, govde, deneme), { istekKimligi: kimlik });
       const r = cevap.belgeler.find((b) => b.id === belge.id)?.revizyonlar.find((x) => x.ozet === ozet);
       if (r && resimUretilir(belge, r)) await kareUret(no, belge.id, r, veri);
+      return { taslakKaldi: tur === 'teknik-resim' && r?.durum === 'taslak' };
     },
     onMutate: () => { hataYaz(null); },
-    onSuccess: async () => {
+    onSuccess: async ({ taslakKaldi }) => {
       await istemci.invalidateQueries({ queryKey: anahtarlar.kok });
-      if (tur === 'teknik-resim') bildir('bilgi', 'Yeni revizyon yayına alındı; önceki revizyon eskidi.');
+      if (taslakKaldi) bildir('bilgi', ECO_TASLAK_ILETISI, ECO_TASLAK_SURESI);
+      else if (tur === 'teknik-resim') bildir('bilgi', 'Yeni revizyon yayına alındı; önceki revizyon eskidi.');
       else if (tur === '3b-model') bildir('bilgi', 'Yeni revizyon taslak; çizim merkezinde yayınlanınca geçerli olur.');
       kapat();
     },
@@ -312,6 +318,8 @@ export function ResimPaneli({ malzemeNo, tazele = 0 }: { malzemeNo: number; taze
                           const yayinlanmis = b.revizyonlar.some((x) => x.durum !== 'taslak');
                           const yayindaki = b.revizyonlar.find((x) => x.durum === 'yayinda');
                           const taslakModel = b.tur === '3b-model' && yayindaki === undefined ? b.revizyonlar.find((x) => x.durum === 'taslak') : undefined;
+                          // 3937-1 a: yayındaki teknik resmin yanında ECO bekleyen taslak da görünür (en yenisi).
+                          const bekleyenTaslak = b.tur === 'teknik-resim' && yayindaki !== undefined ? b.revizyonlar.find((x) => x.durum === 'taslak') : undefined;
                           return (
                             <li key={b.id}>
                               <span className="tc-cz-rp-ad">
@@ -320,6 +328,7 @@ export function ResimPaneli({ malzemeNo, tazele = 0 }: { malzemeNo: number; taze
                               </span>
                               {r && <span className="mono">{revKoduMetni(r.revKodu)}</span>}
                               {r && <Rozet ton={DURUM_TONU[r.durum]}>{DURUM_ADI[r.durum]}</Rozet>}
+                              {bekleyenTaslak && <Rozet ton={DURUM_TONU.taslak}>{`Taslak ${bekleyenTaslak.revKodu ?? bekleyenTaslak.harf} (ECO bekliyor)`}</Rozet>}
                               {b.kapak && <Rozet ton="bilgi">Kapak</Rozet>}
                               {b.tur === '3b-model' && atolyeGorur && yayindaki && OLCULEN.has(yayindaki.dosyaTuru) && (
                                 <Link className="tc-cz-rp-atolye" to={`/geometri?rev=${String(yayindaki.id)}`}><Simge ad="expand" />3D Atölyesi'nde aç</Link>

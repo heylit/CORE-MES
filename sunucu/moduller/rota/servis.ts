@@ -1,6 +1,6 @@
 // Modülün servis girişi: işlevler alana göre servis/ altındadır. Uçlar, işler ve disari.ts yalnız bu dosyayı ithal eder.
 export { ROTALI_TURLER, secenekler, acikRevizyonSayisi, rotaListesi, revizyonOzeti, urunRevizyonlari, revizyonAyrintisi, hamOnerisi } from './servis/liste.ts';
-export { adimEkipmaniKaydet, fark, taslakAc, karttanTaslaklar, kaydet, onayaGonder, geriGonder, onayla, yururlugeAl, iptal, kopyala, kopyaIste } from './servis/revizyon.ts';
+export { adimEkipmaniKaydet, fark, taslakAc, karttanTaslaklar, kaydet, onayaGonder, geriGonder, onayla, yururlugeAl, iptal, kopyala, kopyaIste, ecoKapisiKaydet, type RotaEcoKapisi } from './servis/revizyon.ts';
 export {
   talimatListesi, talimatMedyasi, talimatYaz, adimliTalimatYaz, talimatTaslakKaydet, talimatYayinla, talimatTaslakSil, talimatSurumuAdimlari,
   talimatSablonlari, talimatSablonu, talimatSablonKopyalari, talimatSablonEkle, talimatSablonKaydet, talimatSablonDurumuYaz,

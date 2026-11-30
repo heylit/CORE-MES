@@ -17,7 +17,8 @@ import {
   kayitlarinKucukResimleri, yayindakiOnizleme, yayindakiOnizlemeKaresi,
 } from './disari.ts';
 import { ILETILER } from './kurallar.ts';
-import { revizyonDosyasiIndir } from './servis.ts';
+import { dogrulama } from '#cekirdek/hata.ts';
+import { ecoKapisiKaydet, revizyonDosyasiIndir } from './servis.ts';
 
 const PAROLA = 'dogru-parola-1';
 
@@ -1045,6 +1046,45 @@ describe('çizim merkezi (gerçek PostgreSQL, gerçek giriş)', () => {
       assert.equal(c.statusCode, 200, c.body);
       model = c.json<MalzemeBelgeleriCevabi>().belgeler.find((b) => b.id === model?.id);
       assert.deepEqual(model?.revizyonlar.map((r) => r.durum), ['taslak', 'taslak']);
+    });
+
+    test('3908: kart ekranında teknik resim ECO kapısına sorulur (ilk resim ilk sayılır, sonrakiler ve ikinci belge sayılmaz); foto sorulmaz; engelde revizyon taslak kalır (3937-1 a), bağlama 400', async () => {
+      const no = await kartAc();
+      const sorulan: { malzemeId: number; ilk: boolean }[] = [];
+      let engelle = false;
+      const geri = ecoKapisiKaydet(async (_db, g) => {
+        sorulan.push({ malzemeId: g.malzemeId, ilk: g.ilk });
+        if (!engelle || g.ilk) return true;
+        if (g.taslakta === true) return false;
+        throw dogrulama('ECO yok');
+      });
+      try {
+        const ilk = (await malzemeBelgesiEkle(malzemeci, no, 'teknik-resim', pdf())).json<MalzemeBelgeleriCevabi>().belgeler.find((b) => b.tur === 'teknik-resim');
+        await malzemeBelgesiEkle(malzemeci, no, 'fotograf', png());
+        assert.deepEqual(sorulan, [{ malzemeId: no, ilk: true }], 'parçanın ilk teknik resmi ilk sayılır, foto sorulmaz');
+        let c = await gonder(malzemeci, `/cizimler/malzemeler/${no}/belgeler/${ilk?.id}/revizyon-ekle`, { ozet: await yukle(malzemeci, pdf()), dosyaAdi: 'b.pdf', surum: ilk?.surum });
+        assert.equal(c.statusCode, 200, c.body);
+        assert.deepEqual(sorulan, [{ malzemeId: no, ilk: true }, { malzemeId: no, ilk: false }]);
+        engelle = true;
+        const guncel = c.json<MalzemeBelgeleriCevabi>().belgeler.find((b) => b.id === ilk?.id);
+        c = await gonder(malzemeci, `/cizimler/malzemeler/${no}/belgeler/${ilk?.id}/revizyon-ekle`, { ozet: await yukle(malzemeci, pdf()), dosyaAdi: 'c.pdf', surum: guncel?.surum });
+        assert.equal(c.statusCode, 200, c.body);
+        const sonra = c.json<MalzemeBelgeleriCevabi>().belgeler.find((b) => b.id === ilk?.id);
+        assert.deepEqual(sonra?.revizyonlar.map((r) => r.durum), ['taslak', 'yayinda', 'eski'], 'engelde yeni revizyon taslak kalır, yayındaki değişmez');
+        c = await malzemeBelgesiEkle(malzemeci, no, 'teknik-resim', pdf());
+        assert.equal(c.statusCode, 200, c.body);
+        const ikinci = c.json<MalzemeBelgeleriCevabi>().belgeler.filter((b) => b.tur === 'teknik-resim' && b.id !== ilk?.id);
+        assert.deepEqual(ikinci.map((b) => b.revizyonlar.map((r) => r.durum)), [['taslak']], 'yayında resmi olan parçaya ikinci teknik resim belgesi ilk sayılmaz, taslak kalır');
+        // Bağsız açılıp yayınlanan teknik resim (bağlı malzeme yok: ilk), yayında resmi olan parçaya sonradan bağlanamaz (Risk R2).
+        const bagsiz = await belgeAc(yonetici, 'teknik-resim', pdf(), 'Bagsiz resim 3908');
+        const yayinda = (await gonder(yonetici, `/cizimler/${bagsiz.id}/revizyonlar/${bagsiz.revizyonlar[0]?.id}/yayinla`, { surum: bagsiz.surum })).json<BelgeAyrintisi>();
+        const bag = await gonder(yonetici, `/cizimler/${bagsiz.id}/bag-ekle`, { hedefModul: 'malzemeler', hedefId: no, surum: yayinda.surum });
+        assert.equal(bag.statusCode, 400, bag.body);
+        const bagli = (await oku(malzemeci, `/cizimler/malzemeler/${no}/belgeler`)).json<MalzemeBelgeleriCevabi>().belgeler.map((b) => b.id);
+        assert.ok(!bagli.includes(bagsiz.id), 'engelde bağ kurulmaz');
+      } finally {
+        geri();
+      }
     });
 
     test('kapak: taslak belge kapak olamaz; kayıt başına tek kapak; kapak küçük resmi belirler', async () => {
