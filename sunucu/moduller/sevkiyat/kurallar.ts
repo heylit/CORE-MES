@@ -494,6 +494,9 @@ export function emirIlerlemesi(tamam: number, toplam: number, siradakiOp: number
 }
 
 // G8: ayrı "Sevk et" / "Al" düğmesi yoktur (3348 a); kalem bizim taşımamızda plan onayıyla, firma taşımasında serbest bırakılınca depoya düşer.
+// 4037: fason gönderimi araç beklemeden kapandı (parça döndü ya da adım tamamlandı); iş yine yola çıkar ya da tamamlanır, stok hareketi yazılmaz.
+export const fasonDonmusUyarisi = (emirNo: string | null): string =>
+  `${emirNo ?? 'Fason gönderimi'}: bu işin fason parçası firmadan döndü ya da adımı tamamlandı; bu iş stok taşımaz. Araç seferi gerekmiyorsa işi havuza alıp iptal edin.`;
 export const KALEM_DEPODA_DEGIL = 'Kalem henüz depoya düşmedi: bizim taşımamızda sevkiyat planı onaylanınca, firma taşımasında serbest bırakılınca depoya düşer.';
 // Depo (944, 966 b): gidiş son çıkış, geliş kabul bekler; yalnız tetiklenmiş (firma taşımasında serbest bırakılmış) kalem depodadır.
 export function depoIhlali(k: { yon: KalemYonu; asama: TumIsAsamasi }, is: 'cikis' | 'kabul'): string | null {

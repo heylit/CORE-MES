@@ -46,7 +46,7 @@ export type { SevkIsDurumu, UrunSevkiDinleyicisi, UrunSevkiOlayi, UrunSevkSatiri
 
 // uretim-emirleri ve satın alma sevkiyatı ithal edemez; bağı sunucu/kablolama.ts kurar. Olay komutla aynı işlemde gelir; sevkiyatın reddi
 // komutu da geri alır.
-export { alimYansit, emirBittiYansit, fasonHareketiYansit } from './servis.ts';
+export { alimYansit, emirBittiYansit, fasonHareketiYansit, fasonTamamlandiYansit } from './servis.ts';
 // 2133-1 b ve 2133-4 a: firma kaydedilince firmanın, fabrika ayarı değişince fabrikanın noktası açılır ya da eşitlenir; bağ sunucu/kablolama.ts'te.
 export { ayarDegistiYansit, firmaDegistiYansit } from './servis.ts';
 

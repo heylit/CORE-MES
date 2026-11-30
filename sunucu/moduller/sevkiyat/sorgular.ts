@@ -508,6 +508,24 @@ export async function isinBekleyenleriniCoz(db: Db, isId: number, gecerliSatisla
 export function bekleyeniKaldir(db: Db, id: number, kisiId: number): Promise<unknown> {
   return db.sorgu('UPDATE sevkiyat_bekleyen SET kaldirildi = now(), kaldiran_kisi_id = $2 WHERE id = $1 AND is_id IS NULL AND kaldirildi IS NULL', [id, kisiId]);
 }
+// 4037: firmaya ulaşmış fason gönderiminin işe çevrilmemiş gidiş kalemi kapanır. Dönüşte gönderimi yazılmış gidişler (parça firmaya
+// varmıştır; Tüm işlerden bırakılıp henüz gönderilmemiş kalem kalır); adım tamamlanınca adımın işsiz bütün fason kalemleri (dönüş kalemi
+// dahil). İşe çevrilmiş kalem işin kaydıdır; ona dokunulmaz, iş yola çıkarken uyarılır.
+export function fasonKalemleriniKapat(db: Db, isEmriId: number, kisiId: number, kapsam: 'gonderilen' | 'hepsi'): Promise<unknown> {
+  return db.sorgu(
+    `UPDATE sevkiyat_bekleyen SET kaldirildi = now(), kaldiran_kisi_id = $2
+      WHERE is_emri_id = $1 AND is_id IS NULL AND kaldirildi IS NULL AND depo_zamani IS NULL
+        AND (CASE WHEN $3 = 'hepsi' THEN kaynak IN ('fason', 'fason-donus') ELSE kaynak = 'fason' AND fason_hareket_id IS NOT NULL END)`,
+    [isEmriId, kisiId, kapsam],
+  );
+}
+// 4037: işin depo çıkışı olmadan gönderilmiş fason gidişleri (hareketi Dış operasyonlardan yazılmış kalemler) ve emirleri.
+export function isinFasonGidisleri(db: Db, isId: number): Promise<{ hareketId: number; uretimEmriId: number | null }[]> {
+  return db.sorgu(
+    `SELECT fason_hareket_id AS "hareketId", uretim_emri_id AS "uretimEmriId" FROM sevkiyat_bekleyen
+      WHERE is_id = $1 AND kaynak = 'fason' AND fason_hareket_id IS NOT NULL AND depo_zamani IS NULL ORDER BY id`, [isId],
+  );
+}
 // Firmanın aktif noktası (sevkiyat_noktasi_firma_tek: en çok bir tane).
 export async function firmaNoktalari(db: Db, firmaIdleri: readonly number[]): Promise<Map<number, number>> {
   if (firmaIdleri.length === 0) return new Map();

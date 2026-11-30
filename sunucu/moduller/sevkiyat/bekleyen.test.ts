@@ -16,12 +16,12 @@ import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { kullaniciYukle, rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
 import { depoBekleyenleri, depoCikisiniGeriAl, depoCikisiYaz, depoKabuluYaz, depoKabulunuGeriAl, emirlerinSevkDurumu, emirlerinSevkleri, kapanisSevkiyatDurumu, sevkIsiOzeti, siparisinSevkleri, urunSevkiDinle } from './disari.ts';
-import { TESLIM_CIKISSIZ, TESLIM_DEPOSUZ } from './kurallar.ts';
+import { fasonDonmusUyarisi, TESLIM_CIKISSIZ, TESLIM_DEPOSUZ } from './kurallar.ts';
 import type { UrunSevkiOlayi } from './disari.ts';
 import * as servis from './servis.ts';
 import { onayKalkincaTetikGeriAl, onaydaTetikle } from './tum-isler.ts';
 import { izgaraKaynagi } from './test-agi.ts';
-import { emirBaslat, emirBitir, emirSayim, fasonDonusuKaydet, kararliSayimiSonuclandir, uretimEmriAc } from '../uretim-emirleri/disari.ts';
+import { emirBaslat, emirBitir, emirNolari, emirSayim, fasonDonusuKaydet, kararliSayimiSonuclandir, uretimEmriAc } from '../uretim-emirleri/disari.ts';
 import type { IsEmriGirdisi } from '../uretim-emirleri/disari.ts';
 
 const PAROLA = 'dogru-parola-1';
@@ -653,6 +653,56 @@ describe('sevkiyat bekleme listesi (gerçek PostgreSQL)', () => {
     assert.deepEqual([h?.adet, h?.bagli], [9, true]);
     assert.equal(await kalemSayisi(), once, 'olay yeni kalem açmaz');
     assert.deepEqual([(await satir(gidis.anahtar))?.asama, (await satir(donus.anahtar))?.asama], ['tamamlandi', 'havuzda']);
+  });
+
+  test('4037: dönüş gönderilmiş işsiz gidiş kalemini kapatır, gönderilmemiş bırakılanı tutar; tamamlanan adımın işsiz kalemleri kapanır; işteki kalem uyarıyla kalır', async () => {
+    const acik = async (isEmriId: number) => (await o().sahip.sorgu<{ hareket: number | null; kaynak: string }>(
+      `SELECT fason_hareket_id AS hareket, kaynak FROM sevkiyat_bekleyen WHERE is_emri_id = $1 AND kaldirildi IS NULL ORDER BY id`, [isEmriId]));
+    const noktasiz = await fasonFirmaKur(false);
+    const e = await fasonluEmir(noktasiz.firmaId);
+    // Tüm işlerden bırakılan (henüz gönderilmemiş) kalem ve dönüş kalemi dönüşle kapanmaz.
+    assert.equal((await birak('planlama_proje', [`fason:${e.fasonIsEmriId}`])).durum, 200);
+    const g1 = await fason(e.id, e.fasonIsEmriId, 'fason-gidis', { adet: 4 });
+    assert.equal(g1.durum, 200, JSON.stringify(g1.govde));
+    assert.equal((await bekleyenler()).filter((b) => b.kaynak === 'fason' && b.uretimEmriId === e.id).length, 2, 'gönderim listede');
+    await donus(e.id, e.fasonIsEmriId, 4, 0);
+    assert.deepEqual((await acik(e.fasonIsEmriId)).map((x) => [x.kaynak, x.hareket]), [['fason', null], ['fason-donus', null]], 'dönen gönderimin kalemi kapandı');
+    assert.equal((await bekleyenler()).filter((b) => b.kaynak === 'fason' && b.uretimEmriId === e.id).length, 1, 'Günlük sevkiyatta yalnız gönderilmemiş kalem kalır');
+    const g2 = await fason(e.id, e.fasonIsEmriId, 'fason-gidis', { adet: 5 });
+    assert.equal(g2.durum, 200, JSON.stringify(g2.govde));
+    assert.ok((await acik(e.fasonIsEmriId)).some((x) => x.hareket === g2.govde.hareketId), 'dönüşten sonra yazılan gönderim açık');
+    await donus(e.id, e.fasonIsEmriId, 5, 0);
+    assert.equal((await acik(e.fasonIsEmriId)).some((x) => x.hareket !== null), false);
+    assert.equal((await fason(e.id, e.fasonIsEmriId, 'fason-tamamla')).durum, 200);
+    assert.deepEqual(await acik(e.fasonIsEmriId), [], 'tamamlanan adımın işsiz kalemleri kapandı');
+    const kaldiran = await o().sahip.tek<{ n: number }>('SELECT count(*)::int AS n FROM sevkiyat_bekleyen WHERE is_emri_id = $1 AND kaldiran_kisi_id IS NULL', [e.fasonIsEmriId]);
+    assert.equal(kaldiran?.n, 0, 'kapatan kişi yazılır');
+
+    // Noktalı firmada gönderim işe bağlıdır: dönüş kalemi kapatmaz; iş tamamlanırken uyarı döner.
+    const noktali = await fasonFirmaKur(true);
+    const e2 = await fasonluEmir(noktali.firmaId);
+    const g3 = await fason(e2.id, e2.fasonIsEmriId, 'fason-gidis', { adet: 5 });
+    const isId = (await o().sahip.tek<{ isId: number }>('SELECT is_id AS "isId" FROM sevkiyat_bekleyen WHERE fason_hareket_id = $1', [g3.govde.hareketId]))!.isId;
+    const tamamla = () => istek<{ uyarilar?: string[] }>('depo', 'POST', `/sevkiyat/isler/${isId}/durum`, { durum: 'tamamlandi', tarih: '2026-01-02', not: null });
+    const geriAl = () => istek('depo', 'POST', `/sevkiyat/isler/${isId}/durum`, { durum: 'havuzda', tarih: '2026-01-02', not: null });
+    const once = await tamamla();
+    assert.equal(once.durum, 200, JSON.stringify(once.govde));
+    assert.equal(once.govde.uyarilar, undefined, 'dönüş yokken uyarı yok');
+    assert.equal((await geriAl()).durum, 200);
+    await donus(e2.id, e2.fasonIsEmriId, 5, 0);
+    assert.equal((await acik(e2.fasonIsEmriId)).length, 1, 'işteki kalem açık kalır');
+    const sonra = await tamamla();
+    assert.equal(sonra.durum, 200, JSON.stringify(sonra.govde));
+    const emirNo = (await o().vt.tx((db) => emirNolari(db, [e2.id]))).get(e2.id) ?? null;
+    assert.ok(emirNo);
+    assert.deepEqual(sonra.govde.uyarilar, [fasonDonmusUyarisi(emirNo)]);
+    // Dönüşten sonra yazılan gönderimin işi uyarı almaz (dönen parça ondan değildir).
+    const g4 = await fason(e2.id, e2.fasonIsEmriId, 'fason-gidis', { adet: 4 });
+    assert.equal(g4.durum, 200, JSON.stringify(g4.govde));
+    const is4 = (await o().sahip.tek<{ isId: number }>('SELECT is_id AS "isId" FROM sevkiyat_bekleyen WHERE fason_hareket_id = $1', [g4.govde.hareketId]))!.isId;
+    const sonraki = await istek<{ uyarilar?: string[] }>('depo', 'POST', `/sevkiyat/isler/${is4}/durum`, { durum: 'tamamlandi', tarih: '2026-01-02', not: null });
+    assert.equal(sonraki.durum, 200, JSON.stringify(sonraki.govde));
+    assert.equal(sonraki.govde.uyarilar, undefined, 'sonraki gönderimin işi uyarısız');
   });
 
   test('960: elle dönüşlü iş; tetik depoya düşürür, depo çıkışı dönüşü hazırlar, kısmi kabul kalemi açık tutar; depo yapınca geri alınmaz', async () => {
