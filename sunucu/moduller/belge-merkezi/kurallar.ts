@@ -154,7 +154,7 @@ export const anahtarMetni = (m: string | null | undefined): string | null => {
 };
 
 // 2138-2: ekranda gösterilen revizyon kodu. Merkezin harfi yükleme sırasıdır, gösterilmez; kod antet revizyonudur, yoksa bağlı
-// malzeme kartlarının revizyonu. Kartlar farklı revizyon taşıyorsa hangisinin geçerli olduğu bilinmez, kod null kalır.
+// malzeme kartlarının revizyonu (4013: kartın bugünkü kodu yalnız yayındaki revizyona yazılır; bkz. revizyonKodu). Kartlar farklı revizyon taşıyorsa hangisinin geçerli olduğu bilinmez, kod null kalır.
 export function kartRevizyonu(revizyonlar: readonly (string | null)[]): string | null {
   const farkli = new Map<string, string>();
   for (const r of revizyonlar) {
@@ -164,8 +164,10 @@ export function kartRevizyonu(revizyonlar: readonly (string | null)[]): string |
   return farkli.size === 1 ? [...farkli.values()][0] ?? null : null;
 }
 
-export function revizyonKodu(antetRev: string | null | undefined, kartRev: string | null | undefined): string | null {
-  return antetRev?.trim() || kartRev?.trim() || null;
+// 4013: kart bugünkü parça revizyonunu taşır; antetsiz eski ya da taslak revizyona yazılırsa iki farklı revizyon aynı kodla görünür.
+// Bu yüzden kartın kodu yalnız yayındaki revizyona düşer; antetsiz öbür revizyonların kodu bilinmez (null).
+export function revizyonKodu(antetRev: string | null | undefined, kartRev: string | null | undefined, durum: RevizyonDurumu): string | null {
+  return antetRev?.trim() || (durum === 'yayinda' ? kartRev?.trim() : null) || null;
 }
 
 export interface AdayRevizyon {

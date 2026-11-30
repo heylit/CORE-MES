@@ -352,8 +352,11 @@ async function revizyonKodcusu(db: Db, belgeIdler: readonly number[]): Promise<(
   const [antetler, baglar] = [await sorgular.antetRevizyonlari(db, benzersiz), await sorgular.malzemeBaglari(db, benzersiz)];
   const kartlar = await malzemeResimAnahtarlari(db, baglar.map((g) => g.malzemeNo));
   const kartRev = new Map(benzersiz.map((id) => [id, kartRevizyonu(baglar.filter((g) => g.belgeId === id).map((g) => kartlar.get(g.malzemeNo)?.revizyon ?? null))]));
-  const antet = new Map(antetler.map((a) => [`${a.belgeId}/${a.sira}`, a.antetRev]));
-  return (belgeId, sira) => (sira === null ? null : revizyonKodu(antet.get(`${belgeId}/${sira}`), kartRev.get(belgeId)));
+  const antet = new Map(antetler.map((a) => [`${a.belgeId}/${a.sira}`, a]));
+  return (belgeId, sira) => {
+    const a = sira === null ? undefined : antet.get(`${belgeId}/${sira}`);
+    return a === undefined ? null : revizyonKodu(a.antetRev, kartRev.get(belgeId), a.durum);
+  };
 }
 
 // Başka modülün aldığı revizyonun (belge ve dosya özeti) gösterilen kodu: alan modül harfi kendi tablosunda tutmuş olsa da ekranda
@@ -598,14 +601,15 @@ export async function kayitlarinKucukResimleri(db: Db, hedefModul: BagModulu, he
     const s = kucukResimSec([...belgeler.values()], kartlar.get(hedefId) ?? null);
     if (s === null) continue;
     // Malzemede kod o kartın revizyonuna düşer; öbür kayıtlarda belgenin bağlı kartlarına.
-    const revKodu = hedefModul === 'malzemeler' ? revizyonKodu(s.antetRev, kartlar.get(hedefId)?.revizyon) : kod(s.belgeId, s.sira);
+    const durum = s.taslak ? 'taslak' : adaylar.find((a) => a.revizyonId === s.revizyonId)?.durum ?? 'eski';
+    const revKodu = hedefModul === 'malzemeler' ? revizyonKodu(s.antetRev, kartlar.get(hedefId)?.revizyon, durum) : kod(s.belgeId, s.sira);
     sonuc.set(hedefId, { hedefId, belgeId: s.belgeId, revizyonId: s.revizyonId, harf: revizyonHarfi(s.sira), antetRev: s.antetRev, revKodu, kareSayisi: s.kareSayisi, revUyumu: s.revUyumu, taslak: s.taslak });
   }
   return sonuc;
 }
 
 // 3755: malzeme kartının parça çizimi (refakat kartının ve küçük resmin seçtiği belge) ve o belgenin yayına girmiş revizyonları,
-// en yenisi önde. Kod ekrandakiyle aynıdır (antet, yoksa kartın revizyonu). Çizimi olmayan ya da yalnız taslak 3B modeli olan kart haritada yoktur.
+// en yenisi önde. Kod ekrandakiyle aynıdır (antet, yoksa yalnız yayındakinde kartın revizyonu; 4013). Çizimi olmayan ya da yalnız taslak 3B modeli olan kart haritada yoktur.
 // Yetki denetlemez.
 export interface ParcaCizimRevizyonu { revizyonId: number; sira: number; durum: 'yayinda' | 'eski'; revKodu: string | null; yayinlandi: string }
 export interface ParcaCizimi { belgeId: number; ad: string; revizyonlar: ParcaCizimRevizyonu[] }
@@ -621,7 +625,7 @@ export async function malzemelerinParcaCizimleri(db: Db, nolar: readonly number[
     if (kendi.length === 0) continue;
     sonuc.set(no, {
       belgeId: r.belgeId, ad: kendi[0]?.ad ?? '',
-      revizyonlar: kendi.map((x) => ({ revizyonId: x.revizyonId, sira: x.sira, durum: x.durum, revKodu: revizyonKodu(x.antetRev, kartlar.get(no)?.revizyon), yayinlandi: x.yayinlandi })),
+      revizyonlar: kendi.map((x) => ({ revizyonId: x.revizyonId, sira: x.sira, durum: x.durum, revKodu: revizyonKodu(x.antetRev, kartlar.get(no)?.revizyon, x.durum), yayinlandi: x.yayinlandi })),
     });
   }
   return sonuc;
@@ -635,14 +639,14 @@ export async function malzemeninTeknikResimleri(db: Db, malzemeId: number): Prom
   const kart = (await malzemeResimAnahtarlari(db, [malzemeId])).get(malzemeId);
   const cokBelge = new Set(satirlar.map((x) => x.belgeId)).size > 1;
   return satirlar.map((x) => {
-    const kod = x.durum === 'taslak' ? `Taslak ${revizyonHarfi(x.sira)}` : `Rev ${revizyonKodu(x.antetRev, kart?.revizyon) ?? revizyonHarfi(x.sira)}`;
+    const kod = x.durum === 'taslak' ? `Taslak ${revizyonHarfi(x.sira)}` : `Rev ${revizyonKodu(x.antetRev, kart?.revizyon, x.durum) ?? revizyonHarfi(x.sira)}`;
     return { revizyonId: x.revizyonId, durum: x.durum, etiket: cokBelge ? `${x.ad}: ${kod}` : kod };
   });
 }
 
 // 3998-5: malzemeye bağlı 3B modellerin (STEP/STL/IGES) bütün revizyonları, taslak dahil; Değişiklik Yönetimi konfigürasyonda gösterir
 // ve kilitler. Parçada birden çok model olabildiği için belge kimliği ve adı ayrı gelir; etiket yalnız revizyon kodudur. Kod antetten;
-// antet yoksa kartın revizyonu yalnız yayındaki revizyona yazılır (eski revizyon bugünkü kart koduyla görünmesin), öbürleri sıradan harf.
+// antet yoksa kartın revizyonu yalnız yayındaki revizyona yazılır (revizyonKodu, 4013), öbürleri sıradan harf.
 // Modeli olmayan kartta boş. Yetki denetlemez.
 export interface ModelRevizyonu {
   belgeId: number; ad: string; revizyonId: number; durum: 'taslak' | 'yayinda' | 'eski'; dosyaTuru: DosyaTuru; etiket: string;
@@ -652,7 +656,7 @@ export async function malzemeninModelRevizyonlari(db: Db, malzemeId: number): Pr
   if (satirlar.length === 0) return [];
   const kartRev = (await malzemeResimAnahtarlari(db, [malzemeId])).get(malzemeId)?.revizyon;
   return satirlar.map((x) => {
-    const kod = revizyonKodu(x.antetRev, x.durum === 'yayinda' ? kartRev : null) ?? revizyonHarfi(x.sira);
+    const kod = revizyonKodu(x.antetRev, kartRev, x.durum) ?? revizyonHarfi(x.sira);
     return { belgeId: x.belgeId, ad: x.ad, revizyonId: x.revizyonId, durum: x.durum, dosyaTuru: x.dosyaTuru, etiket: x.durum === 'taslak' ? `Taslak ${kod}` : `Rev ${kod}` };
   });
 }

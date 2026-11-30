@@ -18,7 +18,7 @@ import {
 } from './disari.ts';
 import { ILETILER } from './kurallar.ts';
 import { dogrulama } from '#cekirdek/hata.ts';
-import { ecoKapisiKaydet, malzemeninModelRevizyonlari, revizyonDosyasiIndir } from './servis.ts';
+import { ecoKapisiKaydet, malzemelerinParcaCizimleri, malzemeninModelRevizyonlari, malzemeninTeknikResimleri, revizyonDosyasiIndir } from './servis.ts';
 
 const PAROLA = 'dogru-parola-1';
 
@@ -1048,6 +1048,25 @@ describe('çizim merkezi (gerçek PostgreSQL, gerçek giriş)', () => {
       assert.deepEqual(model?.revizyonlar.map((r) => r.durum), ['taslak', 'taslak']);
     });
 
+    test('4013: antetsiz eski teknik resim revizyonu kartın bugünkü koduyla görünmez; yayındaki kartın kodunu, anteti olan kendi kodunu taşır', async () => {
+      const no = await kartAc({ rev: 'C' });
+      const ilk = (await malzemeBelgesiEkle(malzemeci, no, 'teknik-resim', pdf())).json<MalzemeBelgeleriCevabi>().belgeler.find((b) => b.tur === 'teknik-resim');
+      assert.ok(ilk);
+      let c = await gonder(malzemeci, `/cizimler/malzemeler/${no}/belgeler/${ilk.id}/revizyon-ekle`, { ozet: await yukle(malzemeci, pdf()), dosyaAdi: 'b.pdf', surum: ilk.surum });
+      assert.equal(c.statusCode, 200, c.body);
+      const belge = c.json<MalzemeBelgeleriCevabi>().belgeler.find((b) => b.id === ilk.id);
+      assert.deepEqual(belge?.revizyonlar.map((r) => [r.harf, r.durum, r.revKodu]), [['B', 'yayinda', 'C'], ['A', 'eski', null]]);
+      c = await gonder(yonetici, `/cizimler/${ilk.id}/revizyon-ekle`, { ozet: await yukle(yonetici, pdf()), dosyaAdi: 'c.pdf', surum: belge?.surum });
+      assert.equal(c.statusCode, 200, c.body);
+      assert.deepEqual(c.json<BelgeAyrintisi>().revizyonlar.map((r) => [r.harf, r.durum, r.revKodu]), [['C', 'taslak', null], ['B', 'yayinda', 'C'], ['A', 'eski', null]]);
+
+      assert.deepEqual((await malzemeninTeknikResimleri(vt(), no)).map((r) => r.etiket), ['Taslak C', 'Rev C', 'Rev A'], 'ECO ve konfigürasyon etiketi: eski revizyon harfle');
+      const yayindaki = belge?.revizyonlar[0]?.id ?? 0;
+      assert.equal((await kareYaz(malzemeci, no, ilk.id, yayindaki, [png()])).statusCode, 200, 'parça çizimi önizlemeli revizyondan seçilir');
+      const parca = (await malzemelerinParcaCizimleri(vt(), [no])).get(no);
+      assert.deepEqual(parca?.revizyonlar.map((r) => [r.durum, r.revKodu]), [['yayinda', 'C'], ['eski', null]], 'emre sabitlenecek eski revizyonun kodu uydurulmaz');
+    });
+
     test('3998-5: malzemenin 3B model revizyonları model başına, taslak dahil; eski revizyon kartın bugünkü koduyla etiketlenmez; teknik resim girmez', async () => {
       const no = await kartAc({ rev: 'C' });
       assert.deepEqual(await malzemeninModelRevizyonlari(vt(), no), [], 'modeli olmayan kartta boş');
@@ -1180,7 +1199,8 @@ describe('çizim merkezi (gerçek PostgreSQL, gerçek giriş)', () => {
       const ikinci = (await gonder(malzemeci, `/cizimler/malzemeler/${kart}/belgeler/${ilk.id}/revizyon-ekle`, { ozet: await yukle(malzemeci, pdf()), dosyaAdi: 'b.pdf', antetRev: ' 01 ', surum: ilk.surum }));
       assert.equal(ikinci.statusCode, 200, ikinci.body);
       let ayrinti = (await oku(yonetici, `/cizimler/${ilk.id}`)).json<BelgeAyrintisi>();
-      assert.deepEqual(ayrinti.revizyonlar.map((r) => [r.harf, r.revKodu]), [['B', '01'], ['A', '00']]);
+      // 4013: kartın bugünkü kodu yalnız yayındaki revizyona düşer; antetsiz eski revizyonun kodu bilinmez, uydurulmaz.
+      assert.deepEqual(ayrinti.revizyonlar.map((r) => [r.harf, r.revKodu]), [['B', '01'], ['A', null]]);
 
       const satir = (await oku(yonetici, `/cizimler?tur=teknik-resim&ara=${encodeURIComponent(ilk.ad)}`)).json<{ satirlar: { id: number; yayindakiRevKodu: string | null; sonRevKodu: string | null }[] }>().satirlar.find((x) => x.id === ilk.id);
       assert.deepEqual([satir?.yayindakiRevKodu, satir?.sonRevKodu], ['01', '01']);
