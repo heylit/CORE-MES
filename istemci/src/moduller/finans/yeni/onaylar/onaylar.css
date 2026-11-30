@@ -1,0 +1,6 @@
+.tc-fo { display: flex; flex-direction: column; gap: var(--b-4); }
+.tc-fo-eylemler { display: flex; flex-wrap: wrap; gap: var(--b-2); justify-content: flex-end; }
+.tc-fo-iste { display: flex; flex-direction: column; gap: var(--b-3); }
+/* Yalnız tablo kipinde: kart kipinde (dar ekran) genişlik ve kırılmazlık kartı taşırır. */
+.tc-tablo-kap:not([data-kip="kart"]) .tc-fo-islem.tc-fc-yigin { min-width: 11rem; }
+.tc-tablo-kap:not([data-kip="kart"]) .tc-fo-ad { white-space: nowrap; }

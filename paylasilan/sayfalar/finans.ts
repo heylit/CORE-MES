@@ -22,6 +22,8 @@ export const FINANS_IKINCI_MENU = {
       { anahtar: 'kayitlar', baslik: 'Kayıtlar', yol: '/finans/kayitlar', simge: 'list', islem: 'finans.oku' },
       { anahtar: 'firmalar', baslik: 'Firmalar', yol: '/finans/firmalar', simge: 'user', islem: 'musteri-tedarikci.oku' },
       { anahtar: 'cekler', baslik: 'Çek ve senet', yol: '/finans/cekler', simge: 'layers', islem: 'finans.oku' },
+      // 3971: ikinci kişi onayı; karar finans.onay, talep ve uygulama talep edenin.
+      { anahtar: 'onaylar', baslik: 'Onaylar', yol: '/finans/onaylar', simge: 'clipboard-check', islem: 'finans.oku' },
     ] },
     { baslik: 'Plan', maddeler: [
       { anahtar: 'nakit', baslik: 'Nakit planı', yol: '/finans/nakit', simge: 'chart', islem: 'finans.oku' },

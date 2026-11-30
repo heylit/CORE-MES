@@ -1,8 +1,8 @@
-import { useMemo } from 'react';
+import { createContext, useContext, useMemo } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { SatisSevkleriCevabi, SatisSiparisleriCevabi } from '#paylasilan/sozlesme/finans.ts';
+import type { OnayTalebi, SatisSevkleriCevabi, SatisSiparisleriCevabi } from '#paylasilan/sozlesme/finans.ts';
 import type { KurumCevabi } from '#paylasilan/sozlesme/ayarlar.ts';
-import { api } from '../../../ortak/veri/api.ts';
+import { api, ApiHatasi } from '../../../ortak/veri/api.ts';
 import { tekrarKorumaliGonder, yeniIstekKimligi } from '../../../ortak/veri/istek-kimligi.ts';
 import { yolKur } from '../../../ortak/veri/uc-cagrisi.ts';
 import { useYetki, type Yetki } from '../../../ortak/veri/yetki.ts';
@@ -86,13 +86,40 @@ export async function komutGonder(k: Komut, istekKimligi?: string): Promise<unkn
   );
 }
 
+// 3971: ikinci kişi eşiğine takılan komut. Sunucu hatanın ayrıntısında talebin türünü ve hedefini verir; gövde gönderilen
+// komutun gövdesidir. Ekran bununla "Onay iste" penceresini açar (talep sunucuda aynı komutla açılır).
+export type OnayTuru = OnayTalebi['tur'];
+const ONAY_TURLERI: readonly OnayTuru[] = ['odeme', 'iptal', 'esitleme'];
+export interface OnayIstegi { tur: OnayTuru; hedef: string; govde: Record<string, unknown> }
+export function onayIstegiCikar(hata: unknown, k: Komut): OnayIstegi | null {
+  if (!(hata instanceof ApiHatasi)) return null;
+  const ayrinti = hata.govde.ayrinti;
+  const onay = ayrinti && typeof ayrinti === 'object' && 'onay' in ayrinti ? (ayrinti as { onay: unknown }).onay : null;
+  if (!onay || typeof onay !== 'object') return null;
+  const { tur, hedef } = onay as { tur?: unknown; hedef?: unknown };
+  if (typeof hedef !== 'string' || !ONAY_TURLERI.some((t) => t === tur)) return null;
+  const govde = k.govde && typeof k.govde === 'object' ? (k.govde as Record<string, unknown>) : {};
+  return { tur: tur as OnayTuru, hedef, govde };
+}
+// Sağlayıcı yoksa (testler, finans dışı ekran) eşik hatası yalnız formun iletisi olarak kalır.
+export const OnayIstegiBaglami = createContext<((istek: OnayIstegi) => void) | null>(null);
+
 // Komutlar sırayla gider (kredi taksiti anapara ve faiz iki belgedir); sonunda finans verisi yeniden okunur.
 export function useFinansKomutu() {
   const istemci = useQueryClient();
+  const onayIste = useContext(OnayIstegiBaglami);
   return useMutation({
     mutationFn: async ({ komutlar, istekKimligi }: { komutlar: readonly Komut[]; istekKimligi?: string }) => {
       const sonuclar: unknown[] = [];
-      for (const [i, k] of komutlar.entries()) sonuclar.push(await komutGonder(k, i === 0 ? istekKimligi : undefined));
+      for (const [i, k] of komutlar.entries()) {
+        try {
+          sonuclar.push(await komutGonder(k, i === 0 ? istekKimligi : undefined));
+        } catch (hata) {
+          const istek = onayIstegiCikar(hata, k);
+          if (istek && onayIste) onayIste(istek);
+          throw hata;
+        }
+      }
       return sonuclar;
     },
     onSettled: () => istemci.invalidateQueries({ queryKey: ['finans'] }),

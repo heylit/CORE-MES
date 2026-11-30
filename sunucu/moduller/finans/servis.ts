@@ -284,7 +284,8 @@ async function onayKapisi(db: Db, k: Kullanici, tur: OnayTuru, hedef: string, go
   const e = typeof tutar === 'string' ? { tutarTl: tutar, kurYok: false } : tutar;
   if (!onayGerekliMi(esik, e.kurYok ? null : e.tutarTl)) return;
   const bos = `${ESIK_ALANI[tur]} için ${esik} TL ve üstü tutar ikinci kişinin onayını ister: önce onay talebi açın, onaylanınca işlemi onay numarasıyla yeniden gönderin.`;
-  if (govde.onayId === undefined || govde.onayId === null) throw dogrulama(bos, 'onayId');
+  // 3971: ayrıntı ekrana talebin türünü ve hedefini verir; form aynı gövdeyle "Onay iste" açar.
+  if (govde.onayId === undefined || govde.onayId === null) throw dogrulama(bos, 'onayId', { onay: { tur, hedef } });
   const t = await sorgular.onayGetir(db, govde.onayId, true);
   if (!t || t.talepEdenId !== k.id) throw dogrulama('Onay talebi bulunamadı ya da size ait değil.', 'onayId');
   const hata = onayDurumuHatasi(t.durum);
@@ -1657,6 +1658,41 @@ export function onayKararVer(db: Db, k: Kullanici, id: number, surum: number, ka
     if (t.durum !== 'bekliyor') throw gecersiz('Talep karara bağlanmış ya da geri çekilmiş.');
     if (t.talepEdenId === k.id) throw dogrulama('Kendi talebinizi onaylayamaz ya da reddedemezsiniz; ikinci bir kişi gerekir.', 'id');
     await kosulluYaz(() => sorgular.onayKararYaz(db, id, surum, karar, k.id, not));
+    return onayTalebiOku(db, id);
+  });
+}
+// 3971: onaylanan talebin kayıtlı komutu, talebi açan kişi tarafından onay numarasıyla çalıştırılır ("Uygula"). Gövde talep
+// açılırken şemadan geçmiş haliyle saklıdır (yeniden şemadan geçmez); komut yine kendi kapısından geçer: özet, tutar, onay
+// durumu ve kayıt sürümü orada denetlenir. Yetki, komutun kendi ucunun yetkisidir.
+type OnayUygulayicisi = { yetki: string; calistir: (g: Record<string, unknown>) => Promise<unknown> };
+function onayUygulayicisi(db: Db, k: Kullanici, hedef: string, ek: DefterEki): OnayUygulayicisi | null {
+  let id: number | null;
+  if (hedef === 'odeme:ekle') return { yetki: 'finans.yaz', calistir: (g) => odemeEkle(db, k, g as G<typeof odemeEkleSemasi>) };
+  if (hedef === 'belge:ekle') return { yetki: 'finans.yaz', calistir: (g) => belgeEkle(db, k, g as G<typeof belgeEkleSemasi>) };
+  if (hedef === 'cek:ekle') return { yetki: 'finans.yaz', calistir: (g) => cekEkle(db, k, g as G<typeof cekEkleSemasi>) };
+  if ((id = kimlikli(hedef, 'cek', 'ciro')) !== null) { const c = id; return { yetki: 'finans.yaz', calistir: (g) => cekKomutu(db, k, c, 'ciro', g as G<typeof ciroSemasi>, ek) }; }
+  for (const komut of ['iptal', 'geri-al', 'karsiliksiz'] as const) {
+    if ((id = kimlikli(hedef, 'cek', komut)) !== null) { const c = id; return { yetki: 'finans.cek-yonet', calistir: (g) => cekKomutu(db, k, c, komut, g as CekKomutGirdisi, ek) }; }
+  }
+  if ((id = kimlikli(hedef, 'duzenli', 'odendi')) !== null) { const d = id; return { yetki: 'finans.yaz', calistir: (g) => duzenliOdendi(db, k, d, g as G<typeof duzenliOdendiSemasi>) }; }
+  if ((id = kimlikli(hedef, 'belge', 'iptal')) !== null) { const b = id; return { yetki: 'finans.iptal', calistir: (g) => belgeIptal(db, k, b, g as G<typeof iptalSemasi>, ek) }; }
+  if ((id = kimlikli(hedef, 'odeme', 'iptal')) !== null) { const o = id; return { yetki: 'finans.iptal', calistir: (g) => odemeIptal(db, k, o, g as G<typeof iptalSemasi>, ek) }; }
+  if ((id = kimlikli(hedef, 'dagilim', 'iptal')) !== null) { const d = id; return { yetki: 'finans.iptal', calistir: (g) => dagilimIptalEt(db, k, d, g as G<typeof onayliBosSemasi>, ek) }; }
+  if ((id = kimlikli(hedef, 'mahsup', 'iptal')) !== null) { const m = id; return { yetki: 'finans.iptal', calistir: (g) => mahsupIptalEt(db, k, m, g as G<typeof onayliSurumSemasi>, ek) }; }
+  if ((id = kimlikli(hedef, 'virman', 'iptal')) !== null) { const v = id; return { yetki: 'finans.iptal', calistir: (g) => virmanIptal(db, k, v, g as G<typeof onayliSurumSemasi>, ek) }; }
+  if ((id = kimlikli(hedef, 'hesap', 'esitle')) !== null) { const h = id; return { yetki: 'finans.hesap-yonet', calistir: (g) => hesapEsitle(db, k, h, g as G<typeof esitleSemasi>, ek) }; }
+  return null;
+}
+export function onayUygula(db: Db, k: Kullanici, id: number, surum: number, ek: DefterEki): Promise<OnayTalebi> {
+  return korumali(async () => {
+    const t = await kilitli(() => sorgular.onayGetir(db, id), surum, 'Onay talebi bulunamadı.');
+    if (t.talepEdenId !== k.id) throw dogrulama('Onaylanan komutu yalnız talebi açan kişi uygular.', 'id');
+    const hata = onayDurumuHatasi(t.durum);
+    if (hata) throw gecersiz(hata);
+    const u = onayUygulayicisi(db, k, t.hedef, ek);
+    if (!u) throw dogrulama(`Bilinmeyen onay hedefi: ${t.hedef}.`, 'hedef');
+    if (!k.islemler.includes(u.yetki as never)) throw dogrulama('Bu komutu yapma yetkiniz yok.', 'hedef');
+    await u.calistir({ ...t.govde, onayId: t.id });
     return onayTalebiOku(db, id);
   });
 }

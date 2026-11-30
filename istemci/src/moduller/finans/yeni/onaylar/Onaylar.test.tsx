@@ -1,0 +1,104 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { useEffect } from 'react';
+import { render } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import type { Kullanici } from '#paylasilan/kullanici.ts';
+import type { OnayTalebi } from '#paylasilan/sozlesme/finans.ts';
+import { BildirimSaglayici } from '../../../../ortak/arayuz/index.ts';
+import { json, sunucuKur } from '../test-ortak.tsx';
+import { ekranAc, OKUR, tuvalsiz } from '../plan/test-yardim.tsx';
+import { useFinansKomutu } from '../veri.ts';
+import { Onaylar } from './index.tsx';
+import { OnayIstegiSaglayici } from './OnayIste.tsx';
+
+beforeEach(tuvalsiz);
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
+
+// Kişiler ve talepler uydurmadır.
+const kisi = (id: number, islemler: string[]): Kullanici => ({ id, ad: `Deneme ${String(id)}`, islemler: islemler as Kullanici['islemler'] });
+const ONAYLAYAN = kisi(7, ['sayfa.finans', 'finans.oku', 'finans.onay']);
+const TALEP_EDEN = kisi(1, ['sayfa.finans', 'finans.oku', 'finans.yaz']);
+const talep = (id: number, durum: OnayTalebi['durum'], talepEdenId: number, hedef = 'odeme:ekle'): OnayTalebi => ({
+  id, tur: 'odeme', hedef, tutarTl: '1500.00', gerekce: 'Deneme gerekçe', ayrinti: { firma: 'ORN-Firma', hesap: 'ORN-Kasa', tarih: '2026-10-10', tutar: '1500.00 TRY' },
+  talepEdenId, talepEdenAdi: `Deneme ${String(talepEdenId)}`, talepZamani: `2026-10-1${String(id)}T07:00:00.000Z`, durum, kararVerenAdi: null, kararZamani: null, kararNotu: null, kullanimZamani: null, surum: 2,
+});
+const listele = (talepler: OnayTalebi[]) => ({ 'GET /finans/onay-talepleri': () => json(200, { talepler }) });
+const tablo = () => screen.findByRole('table', { name: 'Onay talepleri' });
+
+describe('3971 Onaylar ekranı', () => {
+  it('onaylayan başkasının talebini onaylar; kendi talebinde yalnız vazgeç görünür', async () => {
+    const istekler = sunucuKur(ONAYLAYAN, { ...listele([talep(1, 'bekliyor', 1), talep(2, 'bekliyor', 7, 'cek:4:iptal')]), 'POST /finans/onay-talepleri/1/onayla': () => json(200, { talep: talep(1, 'onaylandi', 1) }) });
+    ekranAc(Onaylar, OKUR);
+    const t = await tablo();
+    await waitFor(() => expect(within(t).getAllByRole('button', { name: /talebini onayla$/ })).toHaveLength(1));
+    expect(within(t).getByRole('button', { name: /Çek iptali talebini vazgeç$/ })).toBeTruthy();
+    expect(within(t).queryByRole('button', { name: /Çek iptali talebini onayla$/ })).toBeNull();
+    fireEvent.click(within(t).getByRole('button', { name: /Ödeme talebini onayla$/ }));
+    const pencere = await screen.findByRole('dialog', { name: 'Talebi onayla' });
+    fireEvent.click(within(pencere).getByRole('button', { name: 'Onayla' }));
+    await waitFor(() => expect(istekler.find((i) => i.yontem === 'POST')).toEqual({ yontem: 'POST', yol: '/finans/onay-talepleri/1/onayla', govde: { surum: 2, not: null } }));
+  });
+
+  it('reddet gerekçesiz gitmez; gerekçeyle reddet ucuna gider', async () => {
+    const istekler = sunucuKur(ONAYLAYAN, { ...listele([talep(1, 'bekliyor', 1)]), 'POST /finans/onay-talepleri/1/reddet': () => json(200, { talep: talep(1, 'reddedildi', 1) }) });
+    ekranAc(Onaylar, OKUR);
+    fireEvent.click(await within(await tablo()).findByRole('button', { name: /Ödeme talebini reddet$/ }));
+    const pencere = await screen.findByRole('dialog', { name: 'Talebi reddet' });
+    fireEvent.click(within(pencere).getByRole('button', { name: 'Reddet' }));
+    expect(await within(pencere).findByText(/Red gerekçesi en az 3 karakter/)).toBeTruthy();
+    expect(istekler.some((i) => i.yontem === 'POST')).toBe(false);
+    fireEvent.change(within(pencere).getByLabelText('Red gerekçesi'), { target: { value: 'Belge eksik' } });
+    fireEvent.click(within(pencere).getByRole('button', { name: 'Reddet' }));
+    await waitFor(() => expect(istekler.find((i) => i.yontem === 'POST')?.govde).toEqual({ surum: 2, not: 'Belge eksik' }));
+  });
+
+  it('talep eden onaylanan talebi uygular; onay yetkisi olmayan karar düğmesi görmez', async () => {
+    const istekler = sunucuKur(TALEP_EDEN, { ...listele([talep(1, 'onaylandi', 1), talep(2, 'bekliyor', 9)]), 'POST /finans/onay-talepleri/1/uygula': () => json(200, { talep: talep(1, 'kullanildi', 1) }) });
+    ekranAc(Onaylar, OKUR);
+    const t = await tablo();
+    await within(t).findByRole('button', { name: /Ödeme talebini uygula$/ });
+    expect(within(t).queryByRole('button', { name: /talebini onayla$/ })).toBeNull();
+    expect(within(t).getByText('Onaylandı')).toBeTruthy();
+    expect(within(t).getByText('Karar bekliyor')).toBeTruthy();
+    fireEvent.click(within(t).getByRole('button', { name: /Ödeme talebini uygula$/ }));
+    const pencere = await screen.findByRole('dialog', { name: 'Onaylanan işlemi uygula' });
+    fireEvent.click(within(pencere).getByRole('button', { name: 'Uygula' }));
+    await waitFor(() => expect(istekler.find((i) => i.yontem === 'POST')).toEqual({ yontem: 'POST', yol: '/finans/onay-talepleri/1/uygula', govde: { surum: 2 } }));
+  });
+
+  it('talep yoksa boş durum iletisi', async () => {
+    sunucuKur(ONAYLAYAN, listele([]));
+    ekranAc(Onaylar, OKUR);
+    expect(await screen.findByText(/Onay talebi yok/)).toBeTruthy();
+  });
+});
+
+// Eşiğe takılan herhangi bir finans komutu: sunucu ayrıntıda talebin türünü ve hedefini verir, pencere aynı gövdeyle talep açar.
+function Gonderen() {
+  const komut = useFinansKomutu();
+  useEffect(() => { komut.mutate({ komutlar: [{ uc: 'POST /finans/odemeler', govde: { tutar: '1500', paraBirimi: 'TRY' }, tekrar: false, basari: '' }] }); }, []);
+  return null;
+}
+
+describe('3971 Onay iste', () => {
+  it('eşik hatası pencereyi açar; gerekçeyle talep aynı komut gövdesiyle açılır', async () => {
+    const istekler = sunucuKur(TALEP_EDEN, {
+      'POST /finans/odemeler': () => json(400, { kod: 'DOGRULAMA', mesaj: 'Bu tutar ikinci kişinin onayını ister.', alan: 'onayId', ayrinti: { onay: { tur: 'odeme', hedef: 'odeme:ekle' } } }),
+      'POST /finans/onay-talepleri/ac': () => json(200, { talep: talep(1, 'bekliyor', 1) }),
+    });
+    const istemci = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+    render(<QueryClientProvider client={istemci}><BildirimSaglayici><OnayIstegiSaglayici><Gonderen /></OnayIstegiSaglayici></BildirimSaglayici></QueryClientProvider>);
+    const pencere = await screen.findByRole('dialog', { name: 'İkinci kişinin onayı gerekiyor' });
+    expect(within(pencere).getByText(/onay eşiğini aşıyor/)).toBeTruthy();
+    expect(within(pencere).getByText(/1\.500/)).toBeTruthy();
+    fireEvent.click(within(pencere).getByRole('button', { name: 'Onay iste' }));
+    expect(await within(pencere).findByText(/Gerekçe en az 3 karakter/)).toBeTruthy();
+    fireEvent.change(within(pencere).getByLabelText('Gerekçe'), { target: { value: 'Ay sonu ödemesi' } });
+    fireEvent.click(within(pencere).getByRole('button', { name: 'Onay iste' }));
+    await waitFor(() => expect(istekler.find((i) => i.yol === '/finans/onay-talepleri/ac')?.govde).toEqual({
+      tur: 'odeme', hedef: 'odeme:ekle', govde: { tutar: '1500', paraBirimi: 'TRY' }, gerekce: 'Ay sonu ödemesi',
+    }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  });
+});

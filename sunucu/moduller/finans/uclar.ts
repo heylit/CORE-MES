@@ -247,6 +247,9 @@ export const paraUclari = [
     isle: async ({ db, kullanici, parametre, govde }) => ({ talep: await servis.onayKararVer(db, kullanici, parametre.id, govde.surum, 'onaylandi', govde.not) }) }),
   uc({ yontem: 'POST', yol: '/finans/onay-talepleri/:id/reddet', yetki: 'finans.onay', tekrarKorumali: true, parametre: kimlikParametresi, govde: onayRedGovdesi, cevap: onayTalebiCevabi,
     isle: async ({ db, kullanici, parametre, govde }) => ({ talep: await servis.onayKararVer(db, kullanici, parametre.id, govde.surum, 'reddedildi', govde.not) }) }),
+  // 3971: onaylanan komutu talep eden kişi kayıtlı gövdeyle uygular; komutun kendi yetkisi serviste denetlenir.
+  uc({ yontem: 'POST', yol: '/finans/onay-talepleri/:id/uygula', yetki: 'finans.yaz', tekrarKorumali: true, parametre: kimlikParametresi, govde: onayVazgecGovdesi, cevap: onayTalebiCevabi,
+    isle: async ({ db, kullanici, parametre, govde, denetimEki }) => ({ talep: await servis.onayUygula(db, kullanici, parametre.id, govde.surum, denetimEki) }) }),
   uc({ yontem: 'POST', yol: '/finans/onay-talepleri/:id/vazgec', yetki: 'finans.yaz', tekrarKorumali: true, parametre: kimlikParametresi, govde: onayVazgecGovdesi, cevap: onayTalebiCevabi,
     isle: async ({ db, kullanici, parametre, govde }) => ({ talep: await servis.onayTalepVazgec(db, kullanici, parametre.id, govde.surum) }) }),
 
