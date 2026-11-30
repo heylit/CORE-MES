@@ -2,6 +2,7 @@ import { useId, useState, type FormEvent } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import type { ApqpCevabi, PpapOgeDurumu, PswDurumu, Teslimat } from '#paylasilan/sozlesme/projeler-apqp.ts';
+import type { ProjeYonetimiCevabi } from '#paylasilan/sozlesme/projeler.ts';
 import { AsamaSeridi, Dugme, DurumKutusu, Kart, Pencere, Rozet, Secim, Tablo, type Sutun } from '../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { tarihSaatMetni } from '../../ortak/veri/zaman-metni.ts';
@@ -10,8 +11,9 @@ import {
   APQP_KAPI, APQP_YAZ, FAZ_ADLARI, KARAR_METNI, KARAR_TONU, KAYNAK_METNI, OGE_METNI, PSW_METNI, TESLIMAT_METNI, TESLIMAT_TONU, acikMi, gecerliKapi,
   seritDurumu,
 } from './apqp-gorunum.ts';
+import { ApqpGantt } from './ApqpGantt.tsx';
 import { KapiPenceresi, KapiYenidenAc, useApqpKomutu } from './KapiPenceresi.tsx';
-import { tarihMetni } from './gosterim.ts';
+import { bugun, tarihMetni } from './gosterim.ts';
 import { useIslemVar } from './komut.ts';
 
 export function useApqp(projeId: number, etkin = true) {
@@ -177,9 +179,29 @@ export function ApqpSekmesi({ projeId, apqp, acik }: { projeId: number; apqp: Ap
 }
 
 // Proje sayfası APQP sekmesi: yalnız APQP açık projede görünür (sekme listesi kaydın varlığına bakar).
+// 3976 a: Fazlar (kapı ve teslimat) ya da Gantt (faz gruplu zaman çizelgesi, salt okunur); Gantt görevleri proje yönetimi okumasından alır.
 export function ProjeApqp({ projeId, acik }: { projeId: number; acik: boolean }) {
   const sorgu = useApqp(projeId);
+  const [gorunum, gorunumYaz] = useState<'fazlar' | 'gantt'>('fazlar');
+  const yonetim = useQuery({
+    queryKey: anahtarlar.yonetim(projeId),
+    queryFn: () => api.get<ProjeYonetimiCevabi>(`/projeler/${String(projeId)}/yonetim`),
+    enabled: gorunum === 'gantt',
+  });
   if (sorgu.isError) return <DurumKutusu durum="hata" mesaj={hataIletisi(sorgu.error, 'APQP alınamadı')} yenile={() => { void sorgu.refetch(); }} />;
   if (!sorgu.data) return <DurumKutusu durum="yukleniyor" />;
-  return <ApqpSekmesi projeId={projeId} apqp={sorgu.data} acik={acik} />;
+  return (
+    <div className="tc-prj-icerik">
+      <div className="tc-prj-secici tc-apqp-gorunum" role="group" aria-label="APQP görünümü">
+        <Dugme simge="list" aria-pressed={gorunum === 'fazlar'} onClick={() => { gorunumYaz('fazlar'); }}>Fazlar</Dugme>
+        <Dugme simge="gantt" aria-pressed={gorunum === 'gantt'} onClick={() => { gorunumYaz('gantt'); }}>Gantt</Dugme>
+      </div>
+      {gorunum === 'fazlar' && <ApqpSekmesi projeId={projeId} apqp={sorgu.data} acik={acik} />}
+      {gorunum === 'gantt' && (yonetim.isError
+        ? <DurumKutusu durum="hata" mesaj={hataIletisi(yonetim.error, 'Görevler alınamadı')} yenile={() => { void yonetim.refetch(); }} />
+        : yonetim.data
+          ? <ApqpGantt apqp={sorgu.data} yonetim={yonetim.data} bugun={bugun()} />
+          : <DurumKutusu durum="yukleniyor" />)}
+    </div>
+  );
 }
