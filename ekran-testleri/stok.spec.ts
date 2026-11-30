@@ -153,3 +153,28 @@ test('Transfer: adım şeridi telefonda tek sırada yana kayar, sayfa yana taşm
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), 'sayfa yana taşıyor').toBeLessThanOrEqual(0);
   expect(ag.hatalar).toEqual([]);
 });
+
+// 3951: dokunmatik ekranda düğmeler büyür; %130 yazıda "Elden teslim için kodumu göster" gibi uzun düğme yazısı Bana gelen penceresini
+// yana genişletmez (Konum satırı ve Bu iş bölümü soldan kesilmez). Kutu tarayıcıda uydurulur (ORN- sentetik); yazma gitmez.
+test.describe('dokunmatik', () => {
+  test.use({ hasTouch: true });
+  test('Bana gelen: %130 yazıda pencere yana kaymaz', async ({ page, ag, ac }) => {
+    await page.route('**/api/stok/teslim-kutusu', (r) => r.fulfill({ json: {
+      gelenler: [], gonderdiklerim: [], isteklerim: [], istasyonlar: [{ id: 2, kod: 'F2', ad: 'ORN Freze 2' }],
+      hedefIstasyonlar: [{ id: 1, kod: 'T1', ad: 'ORN Torna 1' }, { id: 2, kod: 'F2', ad: 'ORN Freze 2' }], depoKonumlari: [{ id: 5, kod: 'KABUL', ad: 'Mal kabul' }],
+      araAlanlar: [], buradakiIstasyonId: 2, harita: null, zemin: null,
+    } }));
+    await page.route('**/api/stok/teslim-kutusu/is-malzemeleri*', (r) => r.fulfill({ json: { isler: [] } }));
+    await ac('/stok');
+    await page.addStyleTag({ content: ':root { --yazi-xs: 15.6px; --yazi-s: 18.2px; --yazi-m: 20.8px; --yazi-l: 23.4px; }' });
+    await page.evaluate(() => window.dispatchEvent(new CustomEvent('tmi:malzeme-teslim-ac', { detail: { istasyonId: 2, uretimEmriId: 70, malzemeId: 902 } })));
+    const panel = page.getByRole('dialog', { name: 'Bana gelen' });
+    await expect(panel.getByRole('button', { name: 'Elden teslim için kodumu göster' })).toBeVisible();
+    await expect(panel.getByRole('button', { name: 'Değiştir' })).toBeVisible();
+    expect(await panel.locator('.tc-pencere-govde').evaluate((e) => e.scrollWidth - e.clientWidth), 'pencere gövdesi yana kaymaz').toBeLessThanOrEqual(0);
+    const genislik = page.viewportSize()?.width ?? 0;
+    const k = await panel.getByRole('button', { name: 'Değiştir' }).boundingBox();
+    expect(k !== null && k.x + k.width <= genislik, 'Değiştir ekranın içinde').toBe(true);
+    expect(ag.yazmalar, 'paneli açmak yazmaz').toEqual([]);
+  });
+});
