@@ -26,6 +26,11 @@
   font-weight: 700; cursor: pointer;
 }
 .tc-bildirim-eylem:hover { background: var(--panel2); }
+/* Eylemli bildirimde metin sütunu eylem düğmesine yer açmak için ezilmez (3943): metin en az beş blok genişliğindedir; sığmazsa
+   eylem alt satıra, sağa yaslı geçer, kapatma düğmesi metnin yanında kalır. */
+.tc-bildirim:has(> .tc-bildirim-eylem) { flex-wrap: wrap; row-gap: 0; }
+.tc-bildirim:has(> .tc-bildirim-eylem) > .tc-bildirim-mesaj { flex: 1 1 calc(var(--b-6) * 5); }
+.tc-bildirim:has(> .tc-bildirim-eylem) > .tc-bildirim-eylem { order: 1; margin-inline-start: auto; }
 
 /* Telefonda alt gezinme çubuğunun üstünde, tam genişlikte durur. */
 @media (max-width: 767px) {
