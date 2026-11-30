@@ -27,5 +27,9 @@
 @media (max-width: 767px) {
   .sa-bolumlu > .tc-sekmeler .tc-sekme > svg { display: none; }
   .sa-bolumlu[data-sekmeli] > :not(.sa-kok) .tc-sbaslik-ad,
-  .sa-bolumlu[data-sekmeli] > :not(.sa-kok) .tc-sbaslik-alt { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .sa-bolumlu[data-sekmeli] > :not(.sa-kok) .tc-sbaslik-alt,
+  .sa-bolumlu[data-sekmeli] > .sa-kok .sa-ekran > .tc-sbaslik .tc-sbaslik-ad,
+  .sa-bolumlu[data-sekmeli] > .sa-kok .sa-ekran > .tc-sbaslik .tc-sbaslik-alt { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  /* Başlık gizlenince başlık satırında yalnız eylem düğmesi kalır; altındaki boşluk daralır. */
+  .sa-bolumlu[data-sekmeli] > .sa-kok .sa-ekran:has(> .tc-sbaslik) { gap: var(--b-2); }
 }

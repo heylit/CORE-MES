@@ -7,6 +7,7 @@ import { Dugme, DurumKutusu, Girdi, Pencere, Rozet, SayiKarti, Secim, Sekmeler, 
 import { csvIndir } from '../../../ortak/veri/csv.ts';
 import { useOturum } from '../../../ortak/veri/oturum.ts';
 import { SURE, cagri } from '../talep/ortak.ts';
+import { useSaIzgara } from '../ekran/izgara.tsx';
 import {
   CSV_BASLIKLARI, SERTIFIKA_ESIGI_GUN, TUM_FIRMALAR, csvSatirlari, kategoriSecenekleri, firmaOnaylari, matris, onaySecenekleri, ozet, satirlar as satirlariKur, sertifikaMetni, sonYilNotu, suz,
   type DurumSuzgeci, type FirmaOnaySatiri, type KategoriSecenegi, type MatrisHucresi, type OnaySuzgeci, type Satir,
@@ -146,15 +147,9 @@ export function OnayliListe() {
   const onaySecimi = useMemo(() => (veri === null ? [] : onaySecenekleri(veri)), [veri]);
   const secili = secenekler.find((k) => k.deger === kategori) ?? null;
 
-  if (l.isError) return <DurumKutusu durum="hata" hata={l.error} yenile={() => void l.refetch()} />;
-  if (veri === null) return <DurumKutusu durum="yukleniyor" />;
-  if (!veri.kaliteBagli) {
-    return <DurumKutusu durum="hata" mesaj="Kalite bilgisi alınamadı. Onay durumu gösterilmiyor; hiçbir firma onaylı sayılmaz." yenile={() => void l.refetch()} />;
-  }
-  const o = ozet(genel);
   const sutunlar: Sutun<Satir>[] = [
     {
-      anahtar: 'ad', baslik: 'Firma',
+      anahtar: 'ad', baslik: 'Firma', sabit: 'sol', csv: (x) => x.ad,
       hucre: (x) => (
         <span className="sa-ol-iki">
           {x.onaylar.length > 0 ? <button type="button" className="sa-ol-firma" onClick={() => acikFirmaYaz(x)}><b>{x.ad}</b></button> : <b>{x.ad}</b>}
@@ -164,6 +159,7 @@ export function OnayliListe() {
     },
     {
       anahtar: 'onaylar', baslik: kategori === TUM_FIRMALAR ? 'Onaylar' : 'Onaylar (bu kategoride)',
+      csv: (x) => (x.onaylar.length === 0 ? x.durum.metin : x.onaylar.map((r) => `${r.kim} ${r.metin}`).join(', ')),
       // Rozetler başlığın yanına sıkışınca 360'ta kartın dışına taşar; kart kipinde başlığın altına iner.
       kartTamSatir: true,
       hucre: (x) => (x.onaylar.length === 0 ? <span className="sa-ol-iki"><Rozet ton={x.durum.ton}>{x.durum.metin}</Rozet>{x.kararAlt !== null && <small>{x.kararAlt}</small>}</span> : (
@@ -180,11 +176,11 @@ export function OnayliListe() {
       )),
     },
     {
-      anahtar: 'genel', baslik: 'Firma geneli',
+      anahtar: 'genel', baslik: 'Firma geneli', csv: (x) => x.genel.metin,
       hucre: (x) => <Rozet ton={x.genel.ton}>{x.genel.metin}</Rozet>,
     },
     {
-      anahtar: 'sertifika', baslik: 'Sertifikalar',
+      anahtar: 'sertifika', baslik: 'Sertifikalar', csv: (x) => x.sertifikalar.join(', '),
       hucre: (x) => {
         const t = sertifikaMetni(x);
         const ton = x.sertifikaGun === null ? '' : x.sertifikaGun < 0 ? ' sa-ol-gecti' : x.sertifikaGun <= SERTIFIKA_ESIGI_GUN ? ' sa-ol-yakin' : '';
@@ -192,7 +188,7 @@ export function OnayliListe() {
       },
     },
     {
-      anahtar: 'denetim', baslik: 'Son denetim',
+      anahtar: 'denetim', baslik: 'Son denetim', csv: (x) => gun(x.sonDenetim),
       hucre: (x) => (
         <span className="sa-ol-iki">
           <span>{gun(x.sonDenetim)}</span>
@@ -202,10 +198,28 @@ export function OnayliListe() {
       ),
     },
     {
-      anahtar: 'sonYil', baslik: 'Son 12 ay', hizala: 'sag',
+      anahtar: 'sonYil', baslik: 'Son 12 ay', hizala: 'sag', csv: (x) => x.sonYil.siparis,
       hucre: (x) => <span className="sa-ol-iki"><span>{`${x.sonYil.siparis} sipariş`}</span><small>{sonYilNotu(x)}</small></span>,
     },
   ];
+  // 3906 b: Malzeme Kataloğu ızgarası; kayıtlı görünüm kategoriyi, durum ve onay süzgecini ve aramayı da taşır.
+  const izgara = useSaIzgara('satin-alma-onayli-liste', sutunlar, {
+    simdiki: () => ({ kategori, durum, ara, onay }),
+    uygula: (d) => {
+      if (typeof d.kategori === 'string') kategoriYaz(d.kategori);
+      if (typeof d.durum === 'string' && SUZGECLER.some((x) => x.deger === d.durum)) durumYaz(d.durum as DurumSuzgeci);
+      if (typeof d.ara === 'string') araYaz(d.ara);
+      if (typeof d.onay === 'string' && onaySecimi.some((x) => x.deger === d.onay)) onayYaz(d.onay as OnaySuzgeci);
+    },
+  });
+  const suzulmus = izgara.suz(gorunen);
+
+  if (l.isError) return <DurumKutusu durum="hata" hata={l.error} yenile={() => void l.refetch()} />;
+  if (veri === null) return <DurumKutusu durum="yukleniyor" />;
+  if (!veri.kaliteBagli) {
+    return <DurumKutusu durum="hata" mesaj="Kalite bilgisi alınamadı. Onay durumu gösterilmiyor; hiçbir firma onaylı sayılmaz." yenile={() => void l.refetch()} />;
+  }
+  const o = ozet(genel);
   const csvAdi = secili === null ? 'onayli-liste' : `onayli-liste-${secili.kisa}`;
   const gorunumler: Sekme<'liste' | 'matris'>[] = [{ anahtar: 'liste', baslik: 'Kategoriye göre liste' }, { anahtar: 'matris', baslik: 'Firma × kategori' }];
 
@@ -237,17 +251,20 @@ export function OnayliListe() {
           </div>
           {/* Tablo araç çubuğu ve tabloyu kardeş olarak çizer; ikisi tek ızgara hücresinde kalsın. */}
           <div className="sa-ol-tablo">
-          <Tablo etiket={secili === null ? 'Onaylı liste' : `Onaylı liste: ${secili.ad}`} sutunlar={sutunlar} satirlar={gorunen} satirAnahtari={(x) => x.firmaId}
+          <Tablo kip="kaydir" izgara={izgara.izgara} etiket={secili === null ? 'Onaylı liste' : `Onaylı liste: ${secili.ad}`} sutunlar={sutunlar} satirlar={suzulmus} satirAnahtari={(x) => x.firmaId}
             bosMesaj={hepsi.length === 0 && kategori !== TUM_FIRMALAR ? "Bu kategoride Kalite kararı yok. Kalite Merkezi'nde tedarikçi kaydından verilir." : 'Bu süzgece uyan firma yok.'}
             arac={{
               arama: { deger: ara, degistir: araYaz, etiket: 'Firma ara', yerTutucu: 'Firma adı' },
               suzgec: { etiket: 'Durum', secenekler: SUZGECLER, secili: durum, sec: (d) => durumYaz(d as DurumSuzgeci) },
               // Ad ile eşlenen kayıt CSV'de onaylı sayılmaz (Risk K3); tablonun kendi CSV'si ekran metnini aldığından ayrı düğme.
               sag: (
+                <>
+                {izgara.araclar}
                 <span className="sa-ol-arac">
                   {onaySecimi.length > 2 && <Secim etiket="Onay" value={onay} onChange={(e) => onayYaz(e.target.value as OnaySuzgeci)} secenekler={onaySecimi} />}
-                  <Dugme simge="download" onClick={() => csvIndir(csvAdi, CSV_BASLIKLARI, csvSatirlari(gorunen, secili?.ad ?? null))}>Dışa aktar (CSV)</Dugme>
+                  <Dugme simge="download" onClick={() => csvIndir(csvAdi, CSV_BASLIKLARI, csvSatirlari(suzulmus, secili?.ad ?? null))}>Dışa aktar (CSV)</Dugme>
                 </span>
+                </>
               ),
             }} />
           </div>

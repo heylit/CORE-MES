@@ -1,7 +1,7 @@
 import { SIMGELER } from "../../../ortak/tasarim/simgeler.ts";
 import { vadeIndirimCarpani } from "#paylasilan/sozlesme/finansman.ts";
 import type { PurchaseRequest, Quote, RequestItem, Settings } from "./tipler.ts";
-import { CRIT, KART_SAYFASI, OPEN, SUP_STATUS } from "./constants.ts";
+import { CRIT, OPEN, SUP_STATUS } from "./constants.ts";
 import { S, V, nameOf, settings } from "./store.ts";
 import {
   budgetUse, isCommitted, matOf, matStats, payText, perfDesc, perfScore, quoteCalc, supRating, savingsOf, spendLines,
@@ -21,26 +21,7 @@ export function unlinkedItems(): { r: PurchaseRequest; it: RequestItem }[] {
   Object.values(S.requests).filter(r => r.status !== "cancelled").forEach(r => (r.items || []).forEach(it => { if (!matOf(it) && it.name) out.push({ r, it }); }));
   return out;
 }
-export function viewMaterials(): string {
-  const set = settings();
-  let list = Object.values(S.materials);
-  const q = norm(V.mq);
-  if (q) list = list.filter(m => norm([m.code, m.name, m.category, m.spec, ...(m.aliases || [])].join(" ")).includes(q));
-  if (V.mcat) list = list.filter(m => (m.category || "") === V.mcat);
-  const rows = list.map(m => ({ m, st: matStats(m.id) })).sort((a, b) => (b.st.quotes - a.st.quotes) || a.m.name.localeCompare(b.m.name, "tr"));
-  const cats = [...new Set([...(set.categories || []), ...Object.values(S.materials).map(m => m.category).filter(Boolean)])] as string[];
-  const un = unlinkedItems();
-  return `<div class="phead"><div><h1>Malzemeler</h1><p class="lead">Satın aldığınız her kalemin fiyat geçmişi, teklif veren tedarikçileri ve önceki alımlardan notları burada birikir. Talepte bir kalem yazdığınızda katalog otomatik eşleşir. Katalog kalemi bir malzeme kartına bağlıdır; yeni kart ${KART_SAYFASI} sayfasında açılır.</p></div><span class="spacer"></span><button class="btn primary" data-act="new-material">Kataloğa ekle</button></div>
-  ${un.length ? `<div class="callout" data-sa-y="1"><div class="row"><span>Taleplerde katalogla eşleşmemiş <b>${un.length}</b> kalem var. Karta bağlayınca fiyat geçmişine katılırlar.</span><span class="spacer"></span><button class="btn sm" data-act="link-items">Kataloğa bağla</button></div></div>` : ""}
-  <div class="row" data-sa-y="2">
-    <div data-sa-y="3"><input id="mat-search" type="search" placeholder="Kod, ad, kategori" value="${esc(V.mq)}" data-in="mat-search" aria-label="Malzeme ara"></div>
-    <div data-sa-y="4"><select data-ch="mcat" aria-label="Kategori"><option value="">Tüm kategoriler</option>${cats.map(c => `<option ${V.mcat === c ? "selected" : ""}>${esc(c)}</option>`).join("")}</select></div>
-  </div>
-  <div class="panel">${Object.keys(S.materials).length ? (rows.length ? `<div class="tw"><table class="rt"><thead><tr><th>Kod</th><th>Malzeme</th><th>Kategori</th><th class="r">Alım</th><th class="r">Son alış (birim)</th><th class="r">İlk alışa göre</th><th class="r">Teklif veren</th><th>Risk</th></tr></thead><tbody>
-  ${rows.map(({ m, st }) => { const ns = st.suppliers.length; return `<tr class="click" data-act="open-mat" data-id="${m.id}"><td class="num muted">${esc(m.code || "")}</td><td class="lead"><b>${esc(m.name)}</b>${m.spec ? `<span class="sub">${esc(m.spec)}</span>` : ""}</td><td>${esc(m.category || "–")}</td><td class="r num">${st.count}${st.qty ? `<span class="sub">${numIn(st.qty)} ${esc(m.unit || "")}</span>` : ""}</td><td class="r num">${st.last ? `${money(st.last.unitTRY)}<span class="sub">${esc(st.last.supplier)}, ${fmtDate(st.last.date)}</span>` : '<span class="faint">alım yok</span>'}</td><td class="r">${deltaHTML(st.change) || '<span class="faint">–</span>'}</td><td class="r num">${ns}</td><td>${st.count >= 1 && ns <= 1 ? '<span class="flag warn">tek kaynak</span>' : ""}</td></tr>`; }).join("")}
-  </tbody></table></div>` : `<div class="empty">Bu filtreye uyan malzeme yok.</div>`)
-  : empty("Katalog boş", "Sık aldığınız malzemelerin kartlarını kataloğa ekleyin; talepte yazılınca fiyat geçmişi burada birikir.", '<button class="btn primary" data-act="new-material">Kataloğa ekle</button>' + (un.length ? '<button class="btn" data-act="link-items">Talep kalemlerini bağla</button>' : ""))}</div>`;
-}
+// Malzemeler listesi ortak ızgarayla çizilir (ekran/Malzemeler.tsx, 3906 b).
 export function viewMaterial(): string {
   const m = S.materials[V.id!];
   if (!m) return `<div class="panel">${empty("Malzeme bulunamadı", "Silinmiş olabilir.", '<button class="btn" data-act="go" data-page="materials">Malzemelere dön</button>')}</div>`;
@@ -76,22 +57,7 @@ export function viewMaterial(): string {
 }
 
 /* ================= tedarikçiler ================= */
-export function viewSuppliers(): string {
-  const sst = supplierStats();
-  let base = Object.values(S.suppliers);
-  const q = norm(V.sq);
-  if (q) base = base.filter(s => norm([s.name, (s.categories || []).join(" "), s.contact, s.city].join(" ")).includes(q));
-  const list = base.map(s => ({ s, st: sst[s.id] || EMPTY_STATS, p: perfScore(s.id) })).sort((a, b) => (b.st.spendTRY - a.st.spendTRY) || (b.st.quotes - a.st.quotes) || a.s.name.localeCompare(b.s.name, "tr"));
-  return `<div class="phead"><div><h1>Tedarikçiler</h1><p class="lead">Her tedarikçinin karnesi kendi geçmişinden hesaplanır: teklif isteklerine cevap oranı, en iyi teklife uzaklığı, zamanında teslim ve kalite. Karşılaştırmadaki "tedarikçi performansı" puanı buradan gelir.</p></div><span class="spacer"></span><button class="btn primary" data-act="new-supplier">Tedarikçi ekle</button></div>
-  <div class="row" data-sa-y="2"><div data-sa-y="8"><input id="sup-search" type="search" placeholder="Firma, kategori, şehir" value="${esc(V.sq)}" data-in="sup-search" aria-label="Tedarikçi ara"></div></div>
-  <div class="panel">${Object.keys(S.suppliers).length ? `<div class="tw"><table class="rt"><thead><tr><th>Tedarikçi</th><th>Performans</th><th class="r">Teklif / seçildi</th><th class="r">Cevap oranı</th><th class="r">En iyiye uzaklık</th><th class="r">Zamanında</th><th class="r">Kalite</th><th class="r">Harcama</th></tr></thead><tbody>
-  ${list.map(({ s, st, p }) => `<tr class="click" data-act="open-sup" data-id="${s.id}"><td class="lead"><b>${esc(s.name)}</b> ${s.status && s.status !== "approved" ? `<span class="flag ${s.status === "suspended" ? "bad" : s.status === "unregistered" ? "mute" : "info"}">${esc(s.kaliteDurumu ?? SUP_STATUS[s.status])}</span>` : ""}<span class="sub">${esc([(s.categories || []).join(", "), s.city].filter(Boolean).join(", ") || "–")}</span></td>
-    <td data-sa-y="9"><div class="row" data-sa-y="10"><div class="bar" data-sa-y="11"><span class="k1" style="width:${(p ?? 0).toFixed(0)}%"></span></div><span class="num small">${p === null ? "–" : nf0.format(p)}</span></div><span class="sub">${stars(s.rating)}</span></td>
-    <td class="r num">${st.quotes} / ${st.wins}</td><td class="r num">${st.asked ? pct(st.responseRate) : "–"}${isNum(st.avgResp) ? `<span class="sub">ort. ${nf1.format(st.avgResp)} gün</span>` : ""}</td>
-    <td class="r num">${isNum(st.avgGap) ? (st.avgGap < 0.5 ? '<span class="flag good">genelde en iyi</span>' : "+" + pct(st.avgGap, 1)) : "–"}</td>
-    <td class="r num">${st.deliveries ? pct(st.onTimeRate) + `<span class="sub">${st.onTime}/${st.deliveries}</span>` : "–"}</td><td class="r num">${st.qualityN ? pct(st.qualityRate) : "–"}</td><td class="r num">${st.spendTRY ? short(st.spendTRY) : "–"}</td></tr>`).join("")}
-  </tbody></table></div>` : empty("Tedarikçi listesi boş", "Sık çalıştığınız firmaları kaydedin. Firma, Müşteriler ve Tedarikçiler sayfasındaki kayıttan seçilir.", '<button class="btn primary" data-act="new-supplier">Tedarikçi ekle</button>')}</div>`;
-}
+// Tedarikçiler listesi ortak ızgarayla çizilir (ekran/Tedarikciler.tsx, 3906 b).
 export function viewSupplier(): string {
   const s = S.suppliers[V.id!];
   if (!s) return `<div class="panel">${empty("Tedarikçi bulunamadı", "Silinmiş olabilir.", '<button class="btn" data-act="go" data-page="suppliers">Tedarikçilere dön</button>')}</div>`;
