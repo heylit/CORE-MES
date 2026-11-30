@@ -28,7 +28,10 @@ export function useAcilirKonum<C extends HTMLElement, K extends HTMLElement>(aci
       const pay = pikselDegiskeni(k, '--b-2');
       const ekranBoyu = window.innerHeight;
       const ekranEni = document.documentElement.clientWidth;
-      const alt = ekranBoyu - r.bottom - pay * 2;
+      // Pencere içindeki çapada liste pencerenin alt düğmelerine (Vazgeç, Kaydet) binmez: alttaki yer düğme şeridinde biter (3978).
+      const pencereAlti = c.closest('.tc-pencere')?.querySelector(':scope > .tc-pencere-alt')?.getBoundingClientRect().top;
+      const altSinir = pencereAlti !== undefined && pencereAlti > r.bottom ? Math.min(pencereAlti, ekranBoyu) : ekranBoyu;
+      const alt = altSinir - r.bottom - pay * 2;
       const ust = r.top - pay * 2;
       yon ??= acilirYonu(alt, ust, k.offsetHeight);
       k.dataset.yon = yon;

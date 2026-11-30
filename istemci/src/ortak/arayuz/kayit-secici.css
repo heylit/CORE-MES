@@ -1,6 +1,9 @@
 .tc-ksecici { position: relative; min-width: 0; }
 .tc-ksecici-dugme { display: flex; align-items: center; gap: var(--b-1); inline-size: 100%; text-align: start; cursor: pointer; }
 .tc-ksecici-metin { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Sonuçlar açılıştan sonra gelir; yön açılışta boş listeyle seçilir (acilir-konum). En az boy, altta yer azken listenin
+   ezilip pencerenin alt düğmelerine binmesi yerine yukarı açılmasını sağlar; sığan yeri (--tc-acilir-sigar) aşmaz. */
+.tc-ksecici-acilir { min-block-size: min(calc(var(--b-6) * 6), var(--tc-acilir-sigar, 100vh)); }
 .tc-ksecici-acilir { display: flex; flex-direction: column; gap: var(--b-1); inline-size: min(calc(var(--b-6) * 10), 80vw); padding: var(--b-2); background: var(--panel-solid); border: 1px solid var(--edge2); border-radius: var(--yari-2); box-shadow: var(--shadow); }
 .tc-ksecici-liste { list-style: none; margin: 0; padding: 0; min-block-size: 0; max-block-size: calc(var(--b-6) * 9); overflow-y: auto; }
 .tc-ksecici-grup { padding: var(--b-2) var(--b-2) var(--pay-ince); color: var(--faint); font-size: var(--yazi-xs); font-weight: 700; }

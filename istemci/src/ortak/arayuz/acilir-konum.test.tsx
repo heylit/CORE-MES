@@ -44,4 +44,19 @@ describe('useAcilirKonum (kart 2094)', () => {
     expect(k.dataset.yon).toBe('asagi');
     expect(k.style.getPropertyValue('--tc-acilir-ust')).toBe('40px');
   });
+
+  it('pencere içinde alttaki yer düğme şeridinde biter; şeride binecekse yukarı açılır (3978)', () => {
+    const pencere = document.createElement('div');
+    pencere.className = 'tc-pencere';
+    const govde = document.createElement('div');
+    const serit = document.createElement('div');
+    serit.className = 'tc-pencere-alt';
+    serit.getBoundingClientRect = () => kutu(400, 460);
+    pencere.append(govde, serit);
+    document.body.append(pencere);
+    render(<Deneme ust={300} alt={330} />, { container: govde });
+    const k = document.querySelector<HTMLElement>('[data-testid="katman"]')!;
+    expect(k.dataset.yon).toBe('yukari');
+    pencere.remove();
+  });
 });
