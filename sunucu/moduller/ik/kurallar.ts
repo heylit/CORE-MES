@@ -387,11 +387,22 @@ export function pozisyonGecisiDenetle(g: PozisyonGecisi): KuralHatasi | null {
 
 /* ---------------- personel: IK-13, IK-14 ---------------- */
 
-const UCRET_ALANLARI = ['brutMaas', 'ucretGecmisi'] as const;
+// 3965: bordroya para olarak giren her personel alanı (yan hak, yemek, yol, teşvik, prim) ücretle aynı yetkiyi ister.
+// BES işareti burada değil: sunucu onu her yazımda BES hareketinden kurar (korunanBesIsareti).
+export const UCRET_ALANLARI = [
+  'brutMaas', 'ucretGecmisi', 'yanHakTutar', 'yemekYontem', 'yemekHesap', 'yemekDeger', 'yolYontem', 'yolHesap', 'yolDeger',
+  'tesvikId', 'primler',
+] as const;
+// Yeni kayıt formunun boş halleri ("Genel ayar", boş metin, kapalı işaret, boş prim listesi) değer girilmemiş sayılır.
+function ucretDegeri(v: unknown): unknown {
+  if (v === undefined || v === null || v === '' || v === false || v === 'Genel ayar') return null;
+  if (typeof v === 'object' && !Array.isArray(v) && Object.keys(v).length === 0) return null;
+  return v;
+}
 // IK-13: ücret ve ücret geçmişi ancak ücret yetkisiyle değişir (yeni kayıtta ücret girilmesi de).
 export function ucretDenetle(onceki: Govde | null, yeni: Govde, islemler: readonly string[]): KuralHatasi | null {
   if (islemler.includes('ik.ucret-yaz')) return null;
-  const degisti = UCRET_ALANLARI.some((k) => !esitMi(onceki?.[k] ?? null, yeni[k] ?? null));
+  const degisti = UCRET_ALANLARI.some((k) => !esitMi(ucretDegeri(onceki?.[k]), ucretDegeri(yeni[k])));
   return degisti ? yetki('Ücret bilgisini değiştirmek için ücret yetkisi gerekir.') : null;
 }
 
