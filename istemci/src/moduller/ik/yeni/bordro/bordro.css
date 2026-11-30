@@ -67,6 +67,15 @@
 
 /* tablolar */
 .tc-ikb-liste, .tc-ikb-tablo-kap { min-width: 0; overflow-x: auto; }
+/* Geniş tablo kendi kabında kayar; kenar gölgesi yalnız kaydırılacak yönde görünür (kayma ipucu, plan 3681 ile aynı yol). */
+.tc-ikb-liste, .tc-ikb-tablo-kap {
+  background:
+    linear-gradient(to right, var(--panel-solid) 30%, transparent) left / var(--b-6) 100% no-repeat local,
+    linear-gradient(to left, var(--panel-solid) 30%, transparent) right / var(--b-6) 100% no-repeat local,
+    radial-gradient(farthest-side at 0 50%, color-mix(in oklab, var(--ink) 30%, transparent), transparent) left / var(--b-3) 100% no-repeat scroll,
+    radial-gradient(farthest-side at 100% 50%, color-mix(in oklab, var(--ink) 30%, transparent), transparent) right / var(--b-3) 100% no-repeat scroll,
+    var(--panel-solid);
+}
 .tc-ikb-tablo, .tc-ikb-adimlar, .tc-ikb-kunye, .tc-ikb-pusula { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
 .tc-ikb-tablo th, .tc-ikb-tablo td, .tc-ikb-adimlar td, .tc-ikb-kunye th, .tc-ikb-kunye td, .tc-ikb-pusula td {
   padding: var(--b-2); border-bottom: 1px solid var(--edge); text-align: start; vertical-align: top;
