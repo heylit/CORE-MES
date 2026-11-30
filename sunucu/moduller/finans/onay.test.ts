@@ -265,6 +265,42 @@ describe('finans ikinci kişi onayı (3673, gerçek PostgreSQL)', () => {
     tamam(await esikleriYaz('1000', '900', '400'));
     assert.equal((await yaz(`/finans/odemeler/${o2.id}/iptal`, { surum: o2.surum, neden: 'Yanlış' })).durum, 400, 'iptal eşiği 900: 950 onay ister');
   });
+  test('ON-11 (3945): dövizli işlemde elle yazılan küçük kur onay eşiğini düşürmez; eşik kayıtlı alış kurundan büyük olanla hesaplanır', async () => {
+    const f = await firma();
+    const h = tamam(await yaz<{ hesap: { id: number } }>('/finans/hesaplar/ekle', { ad: `Deneme USD ${(sayac += 1)}`, tur: 'banka', paraBirimi: 'USD', acilisBakiyesi: 100000, acilisTarihi: '2026-01-01' })).hesap.id;
+    tamam(await yaz('/finans/kur-ciftleri/ekle', { paraBirimi: 'USD', tarih: TARIH, alis: 34.25, satis: 34.4 }, 'yonetici'));
+    // Ödeme eşiği 1000 TL: 100 USD kur 0,01 ile 1 TL görünür, kayıtlı alış kuruyla 3425 TL'dir.
+    const govde = { ...odemeGovdesi(f, h, 100), paraBirimi: 'USD', kur: 0.01 };
+    const c = await yaz('/finans/odemeler/ekle', govde);
+    assert.equal(c.durum, 400, 'küçük kurla tek kişi geçemez');
+    assert.match(ileti(c), /ikinci kişinin onayını/);
+    const t = tamam(await talepAc('odeme', 'odeme:ekle', govde)).talep;
+    assert.equal(t.tutarTl, '3425.00', 'talep tutarı kapının kullandığı tutardır');
+    tamam(await onayla(t));
+    const o = tamam(await yaz<{ odeme: Odeme }>('/finans/odemeler/ekle', { ...govde, onayId: t.id })).odeme;
+    assert.equal(o.kur, '0.010000', 'kaydın kuru değişmez; yalnız eşik kayıtlı kurla hesaplanır');
+    // R1: ilk kayıtlı kurdan önceye tarih atılırsa eşik günden sonraki ilk alış kuruyla hesaplanır.
+    const onceki = { ...govde, tarih: '2026-11-01' };
+    assert.equal((await yaz('/finans/odemeler/ekle', onceki)).durum, 400, 'ilk kurdan önceki tarihli küçük kurlu ödeme onay ister');
+    assert.equal(tamam(await talepAc('odeme', 'odeme:ekle', onceki)).talep.tutarTl, '3425.00');
+    // Hiç kayıtlı kuru olmayan dövizde tutar bilinemez: eşik aşılmış sayılır; talep elle kurla gösterilir.
+    const eur = tamam(await yaz<{ hesap: { id: number } }>('/finans/hesaplar/ekle', { ad: `Deneme EUR ${(sayac += 1)}`, tur: 'banka', paraBirimi: 'EUR', acilisBakiyesi: 100000, acilisTarihi: '2026-01-01' })).hesap.id;
+    const kursuz = { ...odemeGovdesi(f, eur, 100), paraBirimi: 'EUR', kur: 0.01 };
+    assert.equal((await yaz('/finans/odemeler/ekle', kursuz)).durum, 400, 'kayıtsız dövizde küçük kur tek kişiyle geçmez');
+    assert.equal(tamam(await talepAc('odeme', 'odeme:ekle', kursuz)).talep.tutarTl, '1.00');
+    // Kayıtlı kurdan büyük elle kur eşiği yükseltir: 20 USD kur 60 ile 1200 TL.
+    assert.equal((await yaz('/finans/odemeler/ekle', { ...odemeGovdesi(f, h, 20), paraBirimi: 'USD', kur: 60 })).durum, 400);
+    tamam(await yaz('/finans/odemeler/ekle', { ...odemeGovdesi(f, h, 20), paraBirimi: 'USD', kur: 34.25 }));
+    // Verilen çek de aynı kapıdan geçer.
+    const cek = { yon: 'verilen', tur: 'cek', firmaId: f, duzenlemeTarihi: TARIH, vade: '2026-12-01', paraBirimi: 'USD', kur: 0.01, tutar: 100 };
+    assert.equal((await yaz('/finans/cekler/ekle', cek)).durum, 400, 'küçük kurlu verilen çek onay ister');
+    // Kapısız gelir ödemesi küçük kurla yazılır; iptali (eşik 900 TL) kayıtlı kurla onay ister.
+    const gelir = tamam(await yaz<{ odeme: Odeme }>('/finans/odemeler/ekle', { ...odemeGovdesi(f, h, 100), yon: 'gelir', paraBirimi: 'USD', kur: 0.01 })).odeme;
+    assert.equal((await yaz(`/finans/odemeler/${gelir.id}/iptal`, { surum: gelir.surum, neden: 'Yanlış' })).durum, 400, 'iptal kapısı da kayıtlı kurla');
+    // Küçük kurla alınan çek ciroda kayıtlı kurla kapıya girer.
+    const alinan = tamam(await yaz<{ cek: { id: number; surum: number } }>('/finans/cekler/ekle', { ...cek, yon: 'alinan' })).cek;
+    assert.equal((await yaz(`/finans/cekler/${alinan.id}/ciro`, { surum: alinan.surum, firmaId: f, tarih: TARIH, dagitimlar: [] })).durum, 400, 'ciro kayıtlı kurla onay ister');
+  });
   test('ON-10: ikinci onayı Müdür ve Genel Müdür verebilir (göçle gelen yetki); finans.onay-ayar hiçbir role verilmez', async () => {
     const roller = await vt().sorgu<{ kod: string; islem: string }>("SELECT r.kod, ri.islem FROM rol_islemi ri JOIN rol r ON r.id = ri.rol_id WHERE ri.islem IN ('finans.onay', 'finans.onay-ayar') AND r.kod NOT LIKE 'gecici_%' ORDER BY 1, 2");
     assert.deepEqual(roller.map((x) => `${x.kod}:${x.islem}`), ['genel_mudur:finans.onay', 'mudur:finans.onay']);

@@ -534,8 +534,9 @@ export interface OnayAyari { esikOdeme: string | null; esikIptal: string | null;
 export function onayEsigi(a: OnayAyari, tur: OnayTuru): string | null {
   return tur === 'odeme' ? a.esikOdeme : tur === 'iptal' ? a.esikIptal : a.esikEsitleme;
 }
-export function onayGerekliMi(esik: string | null, tutarTl: string): boolean {
-  return esik !== null && kurus(tutarTl) >= kurus(esik);
+// tutarTl null: dövizin hiç kayıtlı kuru yok, tutar bilinemez; eşik varsa aşılmış sayılır (3945 R1).
+export function onayGerekliMi(esik: string | null, tutarTl: string | null): boolean {
+  return esik !== null && (tutarTl === null || kurus(tutarTl) >= kurus(esik));
 }
 // Onayın bağlandığı komut: anahtarları sıralı, onayId ve tanımsız alanları dışarıda JSON. Aynı komut her zaman aynı metni verir.
 export function kanonikKomut(govde: unknown): string {
@@ -553,6 +554,11 @@ export function kanonikKomut(govde: unknown): string {
 }
 // Dövizli tutarın TL karşılığı (kayıtların tutar_tl sütunuyla aynı yuvarlama: round(tutar * kur, 2)).
 export function tlKarsiligi(tutar: string, kur: string): string { return tl(Math.round(Number(tutar) * Number(kur) * 100)); }
+// 3945: istemcinin yazdığı küçük kur onay eşiğini düşüremez; eşik girilen kurla o güne kadar kayıtlı alış kurundan büyük olanla
+// hesaplanır. Kayıtlı kur, işlem gününe kadarki son alış kurudur; o yoksa günden sonraki ilk alış kuru (esikTl).
+export function esikKuru(girilen: string, kayitli: string | null): string {
+  return kayitli !== null && Number(kayitli) > Number(girilen) ? kayitli : girilen;
+}
 export function onayDurumuHatasi(durum: string): string | null {
   switch (durum) {
     case 'onaylandi': return null;

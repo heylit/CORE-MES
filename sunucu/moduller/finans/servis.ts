@@ -9,7 +9,7 @@ import type { SayfaliListe } from '#paylasilan/liste.ts';
 import type { TakvimKaydi } from '#paylasilan/sozlesme/takvim.ts';
 import { tesisGunu } from '#paylasilan/zaman.ts';
 import type { z } from 'zod';
-import { onayDurumuHatasi, onayEsigi, onayGerekliMi, kanonikKomut, tedarikciAlacagiGecisHatasi, tlKarsiligi } from './kurallar.ts';
+import { esikKuru, onayDurumuHatasi, onayEsigi, onayGerekliMi, kanonikKomut, tedarikciAlacagiGecisHatasi, tlKarsiligi } from './kurallar.ts';
 import type { OnayTuru } from './kurallar.ts';
 import { createHash } from 'node:crypto';
 import type { TedarikciAlacagi, TedarikciAlacaklariCevabi, TedarikciAlacagiDurumYazimi } from '#paylasilan/sozlesme/finans.ts';
@@ -243,9 +243,18 @@ async function onayEsigiOku(db: Db, tur: OnayTuru): Promise<string | null> {
   const a = await sorgular.onayAyari(db);
   return a ? onayEsigi(a, tur) : null;
 }
-async function onayKapisi(db: Db, k: Kullanici, tur: OnayTuru, hedef: string, govde: { onayId?: number | null } & Record<string, unknown>, tutarTl: string): Promise<void> {
+// Onay eşiğiyle karşılaştırılan TL tutarı: kayıt kuru değil esikKuru (3945). Dövizin hiç kayıtlı alış kuru yoksa kurYok:
+// tutar elle kurla gösterilir, eşik aşılmış sayılır (kayıtsız dövizde istemci kuru tek başına kapıyı açamaz).
+interface EsikTutari { tutarTl: string; kurYok: boolean }
+async function esikTl(db: Db, tutar: string, paraBirimi: string, kur: string, tarih: string): Promise<EsikTutari> {
+  if (paraBirimi === 'TRY') return { tutarTl: tlKarsiligi(tutar, kur), kurYok: false };
+  const kayitli = (await kurCiftiGetir(db, paraBirimi, tarih, 'alis'))?.kur ?? await sorgular.ilkAlisKuruSonra(db, paraBirimi, tarih);
+  return { tutarTl: tlKarsiligi(tutar, esikKuru(kur, kayitli)), kurYok: kayitli === null };
+}
+async function onayKapisi(db: Db, k: Kullanici, tur: OnayTuru, hedef: string, govde: { onayId?: number | null } & Record<string, unknown>, tutar: string | EsikTutari): Promise<void> {
   const esik = await onayEsigiOku(db, tur);
-  if (!onayGerekliMi(esik, tutarTl)) return;
+  const e = typeof tutar === 'string' ? { tutarTl: tutar, kurYok: false } : tutar;
+  if (!onayGerekliMi(esik, e.kurYok ? null : e.tutarTl)) return;
   const bos = `${ESIK_ALANI[tur]} için ${esik} TL ve üstü tutar ikinci kişinin onayını ister: önce onay talebi açın, onaylanınca işlemi onay numarasıyla yeniden gönderin.`;
   if (govde.onayId === undefined || govde.onayId === null) throw dogrulama(bos, 'onayId');
   const t = await sorgular.onayGetir(db, govde.onayId, true);
@@ -422,7 +431,7 @@ export function belgeEkle(db: Db, k: Kullanici, g: G<typeof belgeEkleGovdesi>, k
       throw dogrulama('İadelerin toplamı asıl faturanın toplamını geçemez.', 'tutar');
     }
     if (g.pesin) {
-      if (g.yon === 'gider' && !kapiAtla) await onayKapisi(db, k, 'odeme', 'belge:ekle', g, b.toplamTl);
+      if (g.yon === 'gider' && !kapiAtla) await onayKapisi(db, k, 'odeme', 'belge:ekle', g, await esikTl(db, b.toplam, b.paraBirimi, b.kur, b.belgeTarihi));
       if (g.yon === 'gider') await hesaplariKilitle(db, g.pesin.hesapId);
       const oid = await sorgular.odemeEkle(db, { yon: g.yon, firmaId: g.firmaId, tarih: g.pesin.tarih, yontem: g.pesin.yontem, hesapId: g.pesin.hesapId, cekId: null,
         paraBirimi: b.paraBirimi, kur: b.kur, tutar: b.toplam, aciklama: null }, k.id);
@@ -432,7 +441,7 @@ export function belgeEkle(db: Db, k: Kullanici, g: G<typeof belgeEkleGovdesi>, k
       if (g.firmaId === null) throw dogrulama('Çekli belgede firma zorunludur.', 'firmaId');
       cekVadeDenetle(g.belgeTarihi, g.cek.vade);
       // Verilen çek düzenlendiği anda tedarikçiye verilmiş sayılır (kullanıcı kararı: düzenleme anında); ödendi anında ikinci kapı yoktur.
-      if (g.yon === 'gider' && !kapiAtla) await onayKapisi(db, k, 'odeme', 'belge:ekle', g, b.toplamTl);
+      if (g.yon === 'gider' && !kapiAtla) await onayKapisi(db, k, 'odeme', 'belge:ekle', g, await esikTl(db, b.toplam, b.paraBirimi, b.kur, b.belgeTarihi));
       const cid = await sorgular.cekEkle(db, { yon: g.yon === 'gelir' ? 'alinan' : 'verilen', tur: g.cek.tur, firmaId: g.firmaId, banka: g.cek.banka, seriNo: g.cek.seriNo,
         duzenlemeTarihi: g.belgeTarihi, vade: g.cek.vade, paraBirimi: b.paraBirimi, kur: b.kur, tutar: b.toplam }, k.id);
       const oid = await sorgular.odemeEkle(db, { yon: g.yon, firmaId: g.firmaId, tarih: g.belgeTarihi, yontem: g.cek.tur, hesapId: null, cekId: cid,
@@ -479,7 +488,7 @@ export function belgeIptal(db: Db, k: Kullanici, id: number, g: G<typeof iptalGo
   return korumali(async () => {
     const eski = await kilitli(() => sorgular.belgeGetir<Belge>(db, id, true), surum, 'Belge bulunamadı.');
     if (eski.durum === 'iptal') throw gecersiz('Belge zaten iptal.');
-    await onayKapisi(db, k, 'iptal', `belge:${id}:iptal`, g, eski.toplamTl);
+    await onayKapisi(db, k, 'iptal', `belge:${id}:iptal`, g, await esikTl(db, eski.toplam, eski.paraBirimi, eski.kur, eski.belgeTarihi));
     if (Number(await sorgular.iadeToplami(db, id, id)) > 0) throw gecersiz('Bu faturanın iadeleri var; önce iadeleri iptal edin.');
     await sorgular.dagilimIptal(db, 'belge', id, k.id);
     await sorgular.mahsupIptal(db, 'belge', id, k.id);
@@ -497,7 +506,7 @@ export function odemeEkle(db: Db, k: Kullanici, g: G<typeof odemeEkleGovdesi>): 
     ileriTarihDenetle(g.tarih, 'hareket', 'tarih');
     await firmaDenetle(db, g.firmaId, g.yon);
     const kur = await kayitKuru(db, g.paraBirimi, g.kur, g.tarih);
-    if (g.yon === 'gider') await onayKapisi(db, k, 'odeme', 'odeme:ekle', g, tlKarsiligi(g.tutar, kur));
+    if (g.yon === 'gider') await onayKapisi(db, k, 'odeme', 'odeme:ekle', g, await esikTl(db, g.tutar, g.paraBirimi, kur, g.tarih));
     if (g.yon === 'gider') await hesaplariKilitle(db, g.hesapId);
     const id = await sorgular.odemeEkle(db, { ...g, kur, cekId: null }, k.id);
     await dagit(db, id, g.paraBirimi, g.dagitimlar, g.tarih, k.id);
@@ -523,7 +532,7 @@ export function odemeIptal(db: Db, k: Kullanici, id: number, g: G<typeof iptalGo
   return korumali(async () => {
     const o = await kilitli(() => sorgular.odemeGetir<Odeme>(db, id, true), surum, 'Ödeme bulunamadı.');
     if (o.iptal) throw gecersiz('Ödeme zaten iptal.');
-    await onayKapisi(db, k, 'iptal', `odeme:${id}:iptal`, g, o.tutarTl);
+    await onayKapisi(db, k, 'iptal', `odeme:${id}:iptal`, g, await esikTl(db, o.tutar, o.paraBirimi, o.kur, o.tarih));
     const ciftler: DefterCifti[] = [];
     if (o.cekId !== null) {
       const c = await kilitli(() => sorgular.cekGetir<Cek>(db, o.cekId as number, true), null, 'Çek bulunamadı.');
@@ -549,7 +558,7 @@ export function dagilimIptalEt(db: Db, k: Kullanici, id: number, g: G<typeof ona
     if (!d) throw bulunamadi('Dağıtım bulunamadı.');
     if (d.iptal) throw gecersiz('Dağıtım zaten iptal.');
     const [eskiBelge, eskiOdeme] = [await belgeOku(db, d.belgeId), await odemeOku(db, d.odemeId)];
-    await onayKapisi(db, k, 'iptal', `dagilim:${id}:iptal`, g, tlKarsiligi(d.odemeTutari, eskiOdeme.kur));
+    await onayKapisi(db, k, 'iptal', `dagilim:${id}:iptal`, g, await esikTl(db, d.odemeTutari, eskiOdeme.paraBirimi, eskiOdeme.kur, eskiOdeme.tarih));
     await sorgular.dagilimIptal(db, 'id', id, k.id);
     const sonuc = { belge: await belgeOku(db, d.belgeId), odeme: await odemeOku(db, d.odemeId) };
     farkYaz(ek, [`dagitim:${id}`, { iptal: false }, { iptal: true }], [`belge:${d.belgeId}`, eskiBelge, sonuc.belge], [`odeme:${d.odemeId}`, eskiOdeme, sonuc.odeme]);
@@ -578,7 +587,7 @@ export function mahsupIptalEt(db: Db, k: Kullanici, id: number, g: G<typeof onay
     const m = await kilitli(() => sorgular.mahsupGetir<{ surum: number; iptal: boolean; satisBelgeId: number; satisTutari: string }>(db, id, true), g.surum, 'Mahsup bulunamadı.');
     if (m.iptal) throw gecersiz('Mahsup zaten iptal.');
     const satis = await belgeOku(db, m.satisBelgeId);
-    await onayKapisi(db, k, 'iptal', `mahsup:${id}:iptal`, g, tlKarsiligi(m.satisTutari, satis.kur));
+    await onayKapisi(db, k, 'iptal', `mahsup:${id}:iptal`, g, await esikTl(db, m.satisTutari, satis.paraBirimi, satis.kur, satis.belgeTarihi));
     await sorgular.mahsupIptal(db, 'id', id, k.id);
     const yeni = await sorgular.mahsupGetir<object>(db, id);
     farkYaz(ek, [`mahsup:${id}`, m, yeni ?? {}]);
@@ -594,7 +603,7 @@ export function cekEkle(db: Db, k: Kullanici, g: G<typeof cekEkleGovdesi>): Prom
     ileriTarihDenetle(g.duzenlemeTarihi, 'belge', 'duzenlemeTarihi');
     await firmaDenetle(db, g.firmaId, yon);
     const kur = await kayitKuru(db, g.paraBirimi, g.kur, g.duzenlemeTarihi);
-    if (g.yon === 'verilen') await onayKapisi(db, k, 'odeme', 'cek:ekle', g, tlKarsiligi(g.tutar, kur));
+    if (g.yon === 'verilen') await onayKapisi(db, k, 'odeme', 'cek:ekle', g, await esikTl(db, g.tutar, g.paraBirimi, kur, g.duzenlemeTarihi));
     const cid = await sorgular.cekEkle(db, { ...g, kur }, k.id);
     const oid = await sorgular.odemeEkle(db, { yon, firmaId: g.firmaId, tarih: g.duzenlemeTarihi, yontem: g.tur, hesapId: null, cekId: cid,
       paraBirimi: g.paraBirimi, kur, tutar: g.tutar, aciklama: null }, k.id);
@@ -633,7 +642,7 @@ export function cekKomutu(db: Db, k: Kullanici, id: number, komut: CekKomutu, g:
       case 'ciro': {
         const firmaId = g.firmaId as number;
         await firmaDenetle(db, firmaId, 'gider');
-        await onayKapisi(db, k, 'odeme', `cek:${id}:ciro`, g, c.tutarTl);
+        await onayKapisi(db, k, 'odeme', `cek:${id}:ciro`, g, await esikTl(db, c.tutar, c.paraBirimi, c.kur, g.tarih as string));
         const oid = await sorgular.odemeEkle(db, { yon: 'gider', firmaId, tarih: g.tarih as string, yontem: 'ciro', hesapId: null, cekId: id,
           paraBirimi: c.paraBirimi, kur: c.kur, tutar: c.tutar, aciklama: null }, k.id);
         await dagit(db, oid, c.paraBirimi, g.dagitimlar ?? [], g.tarih as string, k.id);
@@ -1521,7 +1530,7 @@ const kimlikli = (hedef: string, onek: string, son: string): number | null => {
   const m = new RegExp(`^${onek}:(\\d+):${son}$`).exec(hedef);
   return m ? Number(m[1]) : null;
 };
-async function onayHedefiCoz(db: Db, hedef: string, govde: unknown): Promise<{ tur: OnayTuru; yetki: string; govde: Record<string, unknown>; tutarTl: string; esikGerekir: boolean }> {
+async function onayHedefiCoz(db: Db, hedef: string, govde: unknown): Promise<{ tur: OnayTuru; yetki: string; govde: Record<string, unknown>; tutarTl: string; kurYok?: boolean; esikGerekir: boolean }> {
   const ayikla = <T extends z.ZodTypeAny>(sema: T): z.output<T> => {
     const r = sema.safeParse(govde);
     if (!r.success) throw dogrulama(`Talep gövdesi ${hedef} komutuna uymuyor: ${r.error.issues[0]?.message ?? 'geçersiz'}.`, 'govde');
@@ -1531,14 +1540,14 @@ async function onayHedefiCoz(db: Db, hedef: string, govde: unknown): Promise<{ t
   if (hedef === 'odeme:ekle') {
     const g = ayikla(odemeEkleSemasi);
     if (g.yon !== 'gider') throw dogrulama('Yalnız gider ödemesi onaya bağlıdır.', 'govde');
-    return { tur: 'odeme', yetki: 'finans.yaz', govde: g, tutarTl: tlKarsiligi(g.tutar, await kayitKuru(db, g.paraBirimi, g.kur, g.tarih)), esikGerekir: true };
+    return { tur: 'odeme', yetki: 'finans.yaz', govde: g, ...await esikTl(db, g.tutar, g.paraBirimi, await kayitKuru(db, g.paraBirimi, g.kur, g.tarih), g.tarih), esikGerekir: true };
   }
   if (hedef === 'belge:ekle') {
     const g = ayikla(belgeEkleSemasi);
     if (g.yon !== 'gider' || (!g.pesin && !g.cek)) throw dogrulama('Yalnız peşin ödenen ya da çekle kapanan gider belgesi onaya bağlıdır.', 'govde');
     const kur = g.kur ?? await kayitKuru(db, g.paraBirimi, null, g.belgeTarihi);
     // Kesin toplam belge yazılınca belli olur; talep tutarı KDV dahil tahmindir ve kapı kesin tutarla yeniden karar verir.
-    return { tur: 'odeme', yetki: 'finans.yaz', govde: g, tutarTl: tlKarsiligi(String(Number(g.tutar) * (1 + Number(g.kdvOrani ?? 0) / 100)), kur), esikGerekir: false };
+    return { tur: 'odeme', yetki: 'finans.yaz', govde: g, ...await esikTl(db, String(Number(g.tutar) * (1 + Number(g.kdvOrani ?? 0) / 100)), g.paraBirimi, kur, g.belgeTarihi), esikGerekir: false };
   }
   if ((id = kimlikli(hedef, 'duzenli', 'odendi')) !== null) {
     const d = await sorgular.duzenliGetir<{ paraBirimi: string; tutar: string }>(db, id);
@@ -1549,32 +1558,33 @@ async function onayHedefiCoz(db: Db, hedef: string, govde: unknown): Promise<{ t
   if (hedef === 'cek:ekle') {
     const g = ayikla(cekEkleSemasi);
     if (g.yon !== 'verilen') throw dogrulama('Yalnız verilen çek onaya bağlıdır.', 'govde');
-    return { tur: 'odeme', yetki: 'finans.yaz', govde: g, tutarTl: tlKarsiligi(g.tutar, await kayitKuru(db, g.paraBirimi, g.kur, g.duzenlemeTarihi)), esikGerekir: true };
+    return { tur: 'odeme', yetki: 'finans.yaz', govde: g, ...await esikTl(db, g.tutar, g.paraBirimi, await kayitKuru(db, g.paraBirimi, g.kur, g.duzenlemeTarihi), g.duzenlemeTarihi), esikGerekir: true };
   }
   if ((id = kimlikli(hedef, 'cek', 'ciro')) !== null) {
     const c = await sorgular.cekGetir<Cek>(db, id);
     if (!c) throw bulunamadi('Çek bulunamadı.');
-    return { tur: 'odeme', yetki: 'finans.yaz', govde: ayikla(ciroSemasi), tutarTl: c.tutarTl, esikGerekir: true };
+    const g = ayikla(ciroSemasi);
+    return { tur: 'odeme', yetki: 'finans.yaz', govde: g, ...await esikTl(db, c.tutar, c.paraBirimi, c.kur, g.tarih), esikGerekir: true };
   }
   if ((id = kimlikli(hedef, 'belge', 'iptal')) !== null) {
     const b = await sorgular.belgeGetir<Belge>(db, id);
     if (!b) throw bulunamadi('Belge bulunamadı.');
-    return { tur: 'iptal', yetki: 'finans.iptal', govde: ayikla(iptalSemasi), tutarTl: b.toplamTl, esikGerekir: true };
+    return { tur: 'iptal', yetki: 'finans.iptal', govde: ayikla(iptalSemasi), ...await esikTl(db, b.toplam, b.paraBirimi, b.kur, b.belgeTarihi), esikGerekir: true };
   }
   if ((id = kimlikli(hedef, 'odeme', 'iptal')) !== null) {
     const o = await sorgular.odemeGetir<Odeme>(db, id);
     if (!o) throw bulunamadi('Ödeme bulunamadı.');
-    return { tur: 'iptal', yetki: 'finans.iptal', govde: ayikla(iptalSemasi), tutarTl: o.tutarTl, esikGerekir: true };
+    return { tur: 'iptal', yetki: 'finans.iptal', govde: ayikla(iptalSemasi), ...await esikTl(db, o.tutar, o.paraBirimi, o.kur, o.tarih), esikGerekir: true };
   }
   if ((id = kimlikli(hedef, 'dagilim', 'iptal')) !== null) {
     const d = await sorgular.dagilimGetir(db, id);
     if (!d) throw bulunamadi('Dağıtım bulunamadı.');
-    return { tur: 'iptal', yetki: 'finans.iptal', govde: ayikla(onayliBosSemasi), tutarTl: tlKarsiligi(d.odemeTutari, (await odemeOku(db, d.odemeId)).kur), esikGerekir: true };
+    return { tur: 'iptal', yetki: 'finans.iptal', govde: ayikla(onayliBosSemasi), ...await (async () => { const o = await odemeOku(db, d.odemeId); return esikTl(db, d.odemeTutari, o.paraBirimi, o.kur, o.tarih); })(), esikGerekir: true };
   }
   if ((id = kimlikli(hedef, 'mahsup', 'iptal')) !== null) {
     const m = await sorgular.mahsupGetir<{ satisBelgeId: number; satisTutari: string }>(db, id);
     if (!m) throw bulunamadi('Mahsup bulunamadı.');
-    return { tur: 'iptal', yetki: 'finans.iptal', govde: ayikla(onayliSurumSemasi), tutarTl: tlKarsiligi(m.satisTutari, (await belgeOku(db, m.satisBelgeId)).kur), esikGerekir: true };
+    return { tur: 'iptal', yetki: 'finans.iptal', govde: ayikla(onayliSurumSemasi), ...await (async () => { const s = await belgeOku(db, m.satisBelgeId); return esikTl(db, m.satisTutari, s.paraBirimi, s.kur, s.belgeTarihi); })(), esikGerekir: true };
   }
   if ((id = kimlikli(hedef, 'virman', 'iptal')) !== null) {
     const v = await sorgular.virmanGetir<{ tutar: string }>(db, id);
@@ -1595,7 +1605,7 @@ export function onayTalepAc(db: Db, k: Kullanici, g: G<typeof onayTalepGovdesi>)
     const c = await onayHedefiCoz(db, g.hedef, g.govde);
     if (c.tur !== g.tur) throw dogrulama(`${g.hedef} komutu ${c.tur} türündedir.`, 'tur');
     if (!k.islemler.includes(c.yetki as never)) throw dogrulama('Bu komutu yapma yetkiniz yok; onay talebi de açılamaz.', 'hedef');
-    if (c.esikGerekir && !onayGerekliMi(await onayEsigiOku(db, c.tur), c.tutarTl)) throw dogrulama('Bu tutar için onay gerekmiyor; işlemi doğrudan yapın.', 'govde');
+    if (c.esikGerekir && !onayGerekliMi(await onayEsigiOku(db, c.tur), c.kurYok === true ? null : c.tutarTl)) throw dogrulama('Bu tutar için onay gerekmiyor; işlemi doğrudan yapın.', 'govde');
     const id = await sorgular.onayEkle(db, { tur: c.tur, hedef: g.hedef, ozet: ozetle(c.tur, g.hedef, c.govde), govde: kanonikKomut(c.govde), tutarTl: c.tutarTl, gerekce: g.gerekce }, k.id);
     return onayTalebiOku(db, id);
   });
