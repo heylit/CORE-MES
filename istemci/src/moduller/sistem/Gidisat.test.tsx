@@ -49,6 +49,8 @@ describe('Gidişat (2231)', () => {
     expect(within(grafik('Takılma süresi')).getByText('Sunucu tıkandı.')).toBeTruthy();
     expect(within(grafik('Veritabanı hatları')).getByText('4 / 30')).toBeTruthy();
     expect(within(grafik('Sunucunun yanıt süresi')).getAllByRole('row')).toHaveLength(3);
+    // Gizli veri tablosu gizleyen kutunun içindedir: tablo 1 px'e inmez, dar ekranda sayfayı yana taşırırdı (4010).
+    expect(screen.getByRole('table', { name: 'Sunucunun yanıt süresi' }).parentElement?.classList.contains('tc-gizli-etiket')).toBe(true);
     expect(screen.getByText('ek grafik')).toBeTruthy();
     expect(within(screen.getByRole('table', { name: 'En yavaş işlemler' })).getByText('GET /uretim-emirleri')).toBeTruthy();
     expect(screen.getByRole('button', { name: '1 saat' }).getAttribute('aria-pressed')).toBe('true');
