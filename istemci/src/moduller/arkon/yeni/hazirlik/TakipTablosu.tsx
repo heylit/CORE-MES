@@ -19,7 +19,7 @@ import {
 } from './kurallar.ts';
 import { kmDoldurulabilir, kmPlanBagsiz } from './km-cizim.ts';
 import {
-  HUCRE_GORUNUMU, MADDE_SUTUNLARI, SUTUNLAR, emirHucresi, enKotuIlkParca, GIZLI_SURUM, gizliOku, gizliYazi, hucreOzeti, ozelSutunMu, ilkParcaDurumu, planBilgisi, sorunluMu,
+  HUCRE_GORUNUMU, MADDE_SUTUNLARI, SUTUNLAR, emirHucresi, enKotuIlkParca, gizliOku, gizliYazi, hucreOzeti, ozelSutunMu, ilkParcaDurumu, planBilgisi, sorunluMu,
   type HucreDurumu, type IlkParcaDurumu, type SutunAnahtari, type SutunSecenegi,
 } from './HazirlikOzeti.ts';
 import { PlanCipi } from './PlanCipi.tsx';
@@ -142,7 +142,12 @@ function SutunSecici({ gizli, gizliYaz, sorunluGizli }: { gizli: ReadonlySet<Sut
     return () => { document.removeEventListener('pointerdown', tik); document.removeEventListener('keydown', tus); };
   }, [acik]);
   return (
-    <details className="tc-ay2-takip-sutunlar" ref={ref} onToggle={(o) => acikYaz(o.currentTarget.open)}>
+    <details className="tc-ay2-takip-sutunlar" ref={ref} onToggle={(o) => {
+      const acilan = o.currentTarget.open;
+      acikYaz(acilan);
+      // Seçici uzun (31 seçenek): açılınca görünür alana kaydırılır ki alt kısmı alt gezintinin altında kalmasın.
+      if (acilan) o.currentTarget.querySelector('fieldset')?.scrollIntoView?.({ block: 'nearest' });
+    }}>
       <summary title={sorunluGizli.length ? `Gizli sütunda sorun var: ${sorunluGizli.join(', ')}` : undefined}>
         <Simge ad="list" boyut="k" />Sütunlar{gizli.size ? <small> · {gizli.size} gizli</small> : null}
         {sorunluGizli.length ? <span className="tc-ay2-takip-hal" data-ton="hold"><Simge ad="alert" boyut="k" />{sorunluGizli.length} sütunda sorun</span> : null}
@@ -561,7 +566,7 @@ export function TakipTablosu({
   const suzgecDegistir = (a: string, d: string) => { sutunSuzgeciYaz((o) => ({ ...o, [a]: d })); };
   const suzgecSatiri = (on: boolean) => { suzgecAcikYaz(on); if (!on) sutunSuzgeciYaz(BOS_SUZGEC); };
   // Kayıtlı görünüm: iş durumu, sütun süzgeci, gizli sütunlar ve sütun düzeni.
-  const simdikiGorunum = () => ({ suz, sutunSuzgeci, gizli: [GIZLI_SURUM, ...gizli], duzen });
+  const simdikiGorunum = () => ({ suz, sutunSuzgeci, gizli: JSON.parse(gizliYazi(gizli)) as unknown, duzen });
   const gorunumUygula = (d: unknown) => {
     if (typeof d !== 'object' || d === null) return;
     const g = d as Record<string, unknown>;

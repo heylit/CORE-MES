@@ -86,3 +86,22 @@ test('Kalite notundaki Kalite Merkezi bağlantısı dokunmatik genişlikte 44 px
   const boy = (await bag.boundingBox())?.height ?? 0;
   expect(boy).toBeGreaterThanOrEqual(44);
 });
+
+// 3962 (Arayüz 3962-1 notu): uzun sütun seçicisi açılınca görünür alana kaydırılır; alt kenarı ekranın içinde kalır.
+test('Hazırlık sütun seçicisi açılınca tamamı görünür', async ({ page, ac }) => {
+  await ac('/arkon/hazirlik');
+  const ozet = page.locator('.tc-ay2-takip-sutunlar > summary');
+  await expect(ozet).toBeVisible({ timeout: 20_000 });
+  await ozet.click();
+  const secici = page.locator('.tc-ay2-takip-sutunlar > fieldset');
+  await expect(secici).toBeVisible();
+  await expect.poll(async () => {
+    const k = await secici.boundingBox();
+    const alt = await page.evaluate(() => {
+      const c = document.querySelector('.tc-kabuk-alt');
+      const r = c?.getBoundingClientRect();
+      return r && r.height > 0 && r.top > 0 ? r.top : window.innerHeight;
+    });
+    return k ? Math.round(k.y + k.height - alt) : 999;
+  }).toBeLessThanOrEqual(1);
+});
