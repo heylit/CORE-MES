@@ -498,7 +498,8 @@ function IsMalzemesiSatiri({ istasyonId, is, m, secili }: { istasyonId: number; 
   return (
     <li className="tc-stok-is tc-stok-teslim-satir" aria-current={secili ? 'true' : undefined} ref={satir}>
       <div>
-        <strong>{m.ad ?? m.kod ?? `Malzeme #${m.malzemeId}`}</strong>
+        {/* 3987: önceki adımın parçası rotada hammaddenin adım statülü hâlidir; kart adı tek başına "hammadde istiyor" diye okunuyordu. */}
+        <strong>{m.tasinan ? 'Önceki adımın parçası · ' : ''}{m.ad ?? m.kod ?? `Malzeme #${m.malzemeId}`}</strong>
         <span className="tc-stok-mono">{is.emirNo} · OP {is.opNo} · {is.adimAd}{is.calisiyor ? ' · çalışıyor' : ''}</span>
         <span>Kalan {is.kalanAdet} adet için {birimliMiktar(m.gereken, m.birim)} · istasyonda {birimliMiktar(m.istasyonda, m.birim)}</span>
         <span>{yer === '' ? (m.tasinan ? 'Önceki adımdan gelir; önceki istasyon bitirince Bana gelen\'de görünür' : 'Başka yerde yok') : `Bulunduğu yer: ${yer}`}</span>

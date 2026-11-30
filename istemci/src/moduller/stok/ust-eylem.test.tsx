@@ -432,6 +432,22 @@ describe('Malzeme · Teslim üst çubuk düğmesi', () => {
     expect(istekler.some((i) => i.yol === '/stok/teslim-kutusu/is-malzemeleri?istasyonId=2')).toBe(true);
   });
 
+  it('teslim al: onceki adimin parcasi hammadde kart adiyla degil "Onceki adimin parcasi" diye yazar (3987)', async () => {
+    const liste: IsMalzemeleriCevabi = { isler: [{
+      uretimEmriId: 70, emirNo: 'UE-70', opNo: 20, adimAd: 'Son kontrol', calisiyor: false, kalanAdet: 10,
+      malzemeler: [
+        { malzemeId: 902, kod: 'HM-2', ad: 'Deneme cubuk', birim: 'kg', birAdet: '1.000', gereken: '10.000', istasyonda: '0.000', eksik: true, tasinan: true,
+          yerler: [{ konum: 'T1', miktar: '10.000', konumId: 12, istasyonId: 1, tur: 'istasyon', buEmrin: true }], istek: null },
+        { malzemeId: 903, kod: 'HM-3', ad: 'Deneme pul', birim: null, birAdet: '1.000', gereken: '10.000', istasyonda: '12.000', eksik: false, tasinan: false, yerler: [], istek: null },
+      ],
+    }] };
+    ciz({ 'GET /stok/teslim-kutusu/is-malzemeleri': () => json(200, liste) }, { ...KUTU_ISTASYONLU, gelenler: [] });
+    window.dispatchEvent(new CustomEvent(MALZEME_TESLIM_AC, { detail: { istasyonId: 2, uretimEmriId: 70, malzemeId: 902 } }));
+    const [tasinan, girdi] = within(await screen.findByRole('list', { name: 'Bu işin malzemeleri' })).getAllByRole('listitem');
+    expect(within(tasinan!).getByText('Önceki adımın parçası · Deneme cubuk')).toBeTruthy();
+    expect(within(girdi!).getByText('Deneme pul')).toBeTruthy();
+  });
+
   it('teslim al: eksik malzeme depodan istenir ya da rotadaki istasyondan alinir (kart #1418)', async () => {
     const liste: IsMalzemeleriCevabi = { isler: [{
       uretimEmriId: 70, emirNo: 'UE-70', opNo: 20, adimAd: 'Frezeleme', calisiyor: false, kalanAdet: 10,
