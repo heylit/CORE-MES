@@ -289,15 +289,51 @@ export function UrunVeRotalar(o: EkranOzellikleri) {
   return (
     <div className={`tc-rr1${tamEkran ? ' tc-rr1-tam' : ''}`} data-parca="R1" onKeyDown={tus}>
       <div className="tc-rr1-top">
-        {liste ? (
-          <Dugme className="tc-rr1-kd" tur="ikincil" simge="chev-left" onClick={() => { setListe(false); }}>Şemaya dön</Dugme>
-        ) : urunler.length > 0 && (
-          <select className="tc-rr1-secim tc-rr1-kok" value={kokId ?? ''} aria-label="Şemadaki ürün" onChange={(e) => { kokSec(e.target.value); secimYaz(null); }}>
-            {urunler.map((m) => <option key={m.id} value={m.id}>{m.code} {m.name}</option>)}
-          </select>
-        )}
+        {/* 3961: üst alan iki satırdır: kimlik ve eylemler üstte, görünüm ve miktar altta. */}
+        <div className="tc-rr1-top-sira" data-parca="ust-kimlik">
+          {liste ? (
+            <Dugme className="tc-rr1-kd" tur="ikincil" simge="chev-left" onClick={() => { setListe(false); }}>Şemaya dön</Dugme>
+          ) : urunler.length > 0 && (
+            <select className="tc-rr1-secim tc-rr1-kok" value={kokId ?? ''} aria-label="Şemadaki ürün" onChange={(e) => { kokSec(e.target.value); secimYaz(null); }}>
+              {urunler.map((m) => <option key={m.id} value={m.id}>{m.code} {m.name}</option>)}
+            </select>
+          )}
+          <span className="tc-rr1-grow" />
+          {!liste && kokId && (
+            <span className="tc-rr1-ozetgrup" role="group" aria-label="Rota özeti">
+              {o.yetki.maliyetOku && (
+                <span className="tc-rr1-ozet" title={birimMaliyet === null ? maliyetSonucu?.neden ?? 'Maliyet okuma yetkiniz yok ya da maliyet okunamadı.' : 'Girenlerin birim maliyet toplamı; işçilik ve makine hariç'}>
+                  Birim malzeme <b>{birimMaliyet === null ? YOK : `${sayi(Math.round(birimMaliyet * 100) / 100)} ₺`}</b>
+                </span>
+              )}
+              {sorunlar.length > 0 ? (
+                <span className="tc-rr1-sorunlar">
+                  <Menu etiket={`Sorunlar: ${String(sorunlar.length)}`} simge="alert" metin={<>Sorunlar <b>{sorunlar.length}</b></>}
+                    ipucu="Adıma gitmek için seç" ogeler={sorunlar.map((x, i) => ({
+                      anahtar: `${x.urunId}|${x.adimId}|${String(i)}`, baslik: agac.length > 1 ? `${x.kod} · ${x.metin}` : x.metin, simge: 'alert',
+                      sec: () => { soruna(x.urunId, x.adimId); },
+                    }))} />
+                </span>
+              ) : <span className="tc-rr1-sorunyok"><Simge ad="check" boyut="k" /> Sorun yok</span>}
+            </span>
+          )}
+          {!liste && gorunum !== 'patlamis' && !hatli && !revSatiri && panelDugmesi}
+          {/* Tam ekrandan çıkış kaydırmadan görünür kalır (B-2482-R3); girişi ⋯ menüsünde ve F tuşundadır. */}
+          <span className="tc-rr1-eylemgrup">
+            {tamEkran && (
+              <Dugme className="tc-rr1-kd" simge="x" title="Tam ekrandan çık (Esc ya da F)" onClick={() => { setTamEkran(false); }}>Tam ekrandan çık</Dugme>
+            )}
+            {!liste && kokId && (o.yetki.emirRotasizAc || o.yetki.rotaEmreKopyala) && (
+              // Revizyon satırında ya da düzenleme çubuğunda sarı eylem varken bu düğme ikincildir (2155-9 a).
+              <Dugme className="tc-rr1-kd" simge="clipboard-check"
+                tur={(duzenKipi && duzenlemeAcar(o.yetki, taslakAcik)) || (revId !== null && revizyonAnaEylemiVar(r, revId)) ? 'ikincil' : 'birincil'}
+                onClick={() => { o.git('orders', `urun:${kokId}`); }}>Üretim emri oluştur</Dugme>
+            )}
+            <Menu etiket="Diğer rota işlemleri" ogeler={digerIslemler} />
+          </span>
+        </div>
         {!liste && (
-          <>
+          <div className="tc-rr1-top-sira tc-rr1-top-gorunum" data-parca="ust-gorunum">
             <span className="tc-rr1-seg" role="group" aria-label="Görünüm">
               <button type="button" aria-pressed={hatli} title="Rota soldan sağa; dallar kendi şeridinde, altta süre şeridi ve seçilen adımın ayrıntısı"
                 onClick={() => { tercih('gorunum', 'hat', setGorunum); }}><Simge ad="route" boyut="k" /> Yatay hat</button>
@@ -309,6 +345,7 @@ export function UrunVeRotalar(o: EkranOzellikleri) {
                   onClick={() => { tercih('gorunum', 'patlamis', setGorunum); }}><Simge ad="layers" boyut="k" /> Patlamış rota</button>
               )}
             </span>
+            <span className="tc-rr1-grow" />
             <span className="tc-rr1-seg" role="group" aria-label="Gösterilen miktar">
               <button type="button" aria-pressed={kip === 'baz'} onClick={() => { tercih('miktar-kipi', 'baz', setKip); }}>Baz miktar</button>
               <button type="button" aria-pressed={kip !== 'baz'} onClick={() => { tercih('miktar-kipi', 'siparis', setKip); }}>Sipariş</button>
@@ -317,41 +354,8 @@ export function UrunVeRotalar(o: EkranOzellikleri) {
               <input className="tc-rr1-sayi" inputMode="decimal" aria-label="Sipariş miktarı" value={String(siparis)}
                 onChange={(e) => { const n = Number(e.target.value.replace(',', '.')); if (Number.isFinite(n) && n > 0) { setSiparis(n); tercihYaz('siparis', String(n)); } }} />
             )}
-          </>
+          </div>
         )}
-        {!liste && kokId && (
-          <span className="tc-rr1-ozetgrup" role="group" aria-label="Rota özeti">
-            {o.yetki.maliyetOku && (
-              <span className="tc-rr1-ozet" title={birimMaliyet === null ? maliyetSonucu?.neden ?? 'Maliyet okuma yetkiniz yok ya da maliyet okunamadı.' : 'Girenlerin birim maliyet toplamı; işçilik ve makine hariç'}>
-                Birim malzeme <b>{birimMaliyet === null ? YOK : `${sayi(Math.round(birimMaliyet * 100) / 100)} ₺`}</b>
-              </span>
-            )}
-            {sorunlar.length > 0 ? (
-              <span className="tc-rr1-sorunlar">
-                <Menu etiket={`Sorunlar: ${String(sorunlar.length)}`} simge="alert" metin={<>Sorunlar <b>{sorunlar.length}</b></>}
-                  ipucu="Adıma gitmek için seç" ogeler={sorunlar.map((x, i) => ({
-                    anahtar: `${x.urunId}|${x.adimId}|${String(i)}`, baslik: agac.length > 1 ? `${x.kod} · ${x.metin}` : x.metin, simge: 'alert',
-                    sec: () => { soruna(x.urunId, x.adimId); },
-                  }))} />
-              </span>
-            ) : <span className="tc-rr1-sorunyok"><Simge ad="check" boyut="k" /> Sorun yok</span>}
-          </span>
-        )}
-        <span className="tc-rr1-grow" />
-        {!liste && gorunum !== 'patlamis' && !hatli && !revSatiri && panelDugmesi}
-        {/* Tam ekrandan çıkış kaydırmadan görünür kalır (B-2482-R3); girişi ⋯ menüsünde ve F tuşundadır. */}
-        <span className="tc-rr1-eylemgrup">
-          {tamEkran && (
-            <Dugme className="tc-rr1-kd" simge="x" title="Tam ekrandan çık (Esc ya da F)" onClick={() => { setTamEkran(false); }}>Tam ekrandan çık</Dugme>
-          )}
-          {!liste && kokId && (o.yetki.emirRotasizAc || o.yetki.rotaEmreKopyala) && (
-            // Revizyon satırında ya da düzenleme çubuğunda sarı eylem varken bu düğme ikincildir (2155-9 a).
-            <Dugme className="tc-rr1-kd" simge="clipboard-check"
-              tur={(duzenKipi && duzenlemeAcar(o.yetki, taslakAcik)) || (revId !== null && revizyonAnaEylemiVar(r, revId)) ? 'ikincil' : 'birincil'}
-              onClick={() => { o.git('orders', `urun:${kokId}`); }}>Üretim emri oluştur</Dugme>
-          )}
-          <Menu etiket="Diğer rota işlemleri" ogeler={digerIslemler} />
-        </span>
         {excelAcik && <RotaExcelPenceresi durum={o.veri.durum} kapat={() => { setExcelAcik(false); }} />}
         {revId && sablonPenceresi === 'ekle' && (
           <SablonPenceresi r={r} urunId={revId} acik kapat={() => { setSablonPenceresi(null); }}
