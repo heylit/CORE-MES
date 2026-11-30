@@ -23,7 +23,7 @@ const kararlar = (k: Kayit | null) => (k?.arsivde ? KARARLAR.filter((x) => x.deg
 const KARAR_ADI: Record<Karar, string> = {
   rework: 'reworke gönderildi', kabul: 'kabul edildi', sartli_kabul: 'şartlı kabul edildi', hurda: 'hurdaya ayrıldı', red: 'reddedildi',
 };
-// 4019: parçanın çıktığı makine; 4019 öncesi kayıtta ya da makinesi bilinmeyen adımda yoktur ("—", uydurulmaz).
+// 4019: parçanın çıktığı makine; 4019 öncesi kayıtta ya da makinesi bilinmeyen adımda yoktur (listede "—", cümlede "bilinmiyor"; uydurulmaz).
 const makineMetni = (k: Kayit): string => (k.makine ? `${k.makine.kod} ${k.makine.ad}` : '—');
 const saat = (zaman: string): string => new Date(zaman).toLocaleString('tr-TR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 
@@ -97,7 +97,7 @@ export function HataliKarari({ ncrler }: { ncrler: readonly { no?: unknown }[] }
       >
         {secili && (
           <>
-            <p>{secili.uretimEmri.emirNo} Op {secili.isEmri.opNo} ({secili.isEmri.ad}), makine {makineMetni(secili)}: {secili.adet} adet, {secili.hurdaNedeni.ad}. Karar geri alınamaz; aynı işlemde NCR açılır.</p>
+            <p>{secili.uretimEmri.emirNo} Op {secili.isEmri.opNo} ({secili.isEmri.ad}), makine {secili.makine ? makineMetni(secili) : 'bilinmiyor'}: {secili.adet} adet, {secili.hurdaNedeni.ad}. Karar geri alınamaz; aynı işlemde NCR açılır.</p>
             {secili.arsivde && <p className="tc-km1-soluk">Emir arşivde; rework verilemez, hurda, red ya da kabul verin.</p>}
             <Secim
               etiket="Karar" value={karar} required bosSecenek="Seçiniz" hata={eksikGoster && karar === '' ? 'Karar seçin.' : undefined}

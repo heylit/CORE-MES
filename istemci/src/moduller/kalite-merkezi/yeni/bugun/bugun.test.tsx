@@ -202,10 +202,12 @@ describe('İlk parça kararı', () => {
 });
 
 describe('Hatalı parça kararı', () => {
-  it('4019: makinesi bilinmeyen (eski) kayıtta makine "—"', async () => {
+  it('4019: makinesi bilinmeyen (eski) kayıtta listede makine "—", pencerede "bilinmiyor"', async () => {
     ac(MUHENDIS, {}, { emirler: [] }, { kayitlar: [{ ...HATALI, makine: null }] });
     const bolum = await screen.findByRole('region', { name: 'Hatalı parça kararı' });
     expect(within(bolum).getByText(/^Makine: — \|/)).toBeTruthy();
+    fireEvent.click(within(bolum).getByRole('button', { name: 'Karar ver' }));
+    expect(within(await screen.findByRole('dialog')).getByText(/makine bilinmiyor: 2 adet/)).toBeTruthy();
   });
 
   it('onaylayabilen kararı pencereden verir; NCR sıradaki numarayla ve tekrar korumalı gider', async () => {
