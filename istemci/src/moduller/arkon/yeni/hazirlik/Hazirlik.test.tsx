@@ -182,10 +182,15 @@ describe('A2 Hazırlık ekranı', () => {
     await waitFor(() => { expect(screen.queryByRole('dialog', { name: 'Operatör gözüyle önizleme' })).toBeNull(); });
   }, 40000);
 
-  it('sayfa başlığında Operatör ekranı kısayolu ve saat eski yerinde; Çizim stüdyosu Ayarlar\'dadır (3815)', async () => {
+  it('üst bant yok; Operatör ekranı kısayolu iş paketleri başlığında, bağlıyken bağlantı rozeti çizilmez; Çizim stüdyosu Ayarlar\'dadır (3815)', async () => {
     sunucuKur(YONETICI, sunucu());
     arkonAc('/arkon/hazirlik');
     await ekran();
+    expect(document.querySelector('.tc-ay2 .tc-ay-bant')).toBeNull();
+    expect(screen.queryByRole('button', { name: /Klasör/ })).toBeNull();
+    expect(screen.queryByRole('status', { name: /Sunucuya bağlı/ })).toBeNull();
+    const baslik = screen.getByRole('complementary', { name: 'İş paketleri' });
+    expect(within(baslik).getByRole('button', { name: 'Operatör ekranı' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: /Çizim stüdyosu/ })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Operatör ekranı' }));
     await waitFor(() => { expect(screen.getByTestId('adres').textContent).toBe('/uretim-terminali'); });

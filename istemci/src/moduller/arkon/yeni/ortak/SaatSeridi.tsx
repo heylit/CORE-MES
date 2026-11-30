@@ -11,7 +11,7 @@ import { BaglantiDurumu } from './BaglantiDurumu.tsx';
 // sayfanın yazısı ya da (verilmezse) anlık vardiya yazar; saatin solunda bağlantı durumu. Kısayol, kişinin göremediği sayfa için çizilmez.
 export interface Kisayol { sayfa: string; simge: SimgeAdi; metin: string; yalnizSimge?: boolean }
 
-function Kisayollar({ kisayollar }: { kisayollar: readonly Kisayol[] }) {
+export function Kisayollar({ kisayollar }: { kisayollar: readonly Kisayol[] }) {
   const { git, sayfaGorunur } = useArkon();
   return (
     <>
