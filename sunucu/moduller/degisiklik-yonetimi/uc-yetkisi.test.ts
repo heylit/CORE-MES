@@ -47,6 +47,8 @@ const BEKLENEN: BeklenenYetkiler = {
   },
   'GET /degisiklik-yonetimi/son-urunler': OKUMA,
   'GET /degisiklik-yonetimi/konfigurasyon/:malzemeId': OKUMA,
+  'GET /degisiklik-yonetimi/parca-revizyonlari/:malzemeId': OKUMA,
+  'POST /degisiklik-yonetimi/parca-revizyonlari/:malzemeId/ilk-kilit': 'degisiklik-yonetimi.konfigurasyon-kilitle',
   'GET /degisiklik-yonetimi/seriler': OKUMA,
   'GET /degisiklik-yonetimi/izlenebilirlik': OKUMA,
   'GET /degisiklik-yonetimi/raporlar': OKUMA,

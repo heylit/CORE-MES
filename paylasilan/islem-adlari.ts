@@ -59,6 +59,7 @@ export const ISLEM_ADLARI: Readonly<Record<VeriIslemi, string>> = {
   'degisiklik-yonetimi.ecn-teyit-takimhane': 'Değişiklik bildirimi (ECN) teyidi: takımhane',
   'degisiklik-yonetimi.ecn-teyit-satin-alma': 'Değişiklik bildirimi (ECN) teyidi: satın alma',
   'degisiklik-yonetimi.ecn-teyit-depo': 'Değişiklik bildirimi (ECN) teyidi: depo',
+  'degisiklik-yonetimi.konfigurasyon-kilitle': 'Parça konfigürasyonunu ilk kez kilitleme',
   'denetim.oku': 'Denetim kaydını görme',
   'denetim.govde-oku': 'Denetim kaydında ayrıntıyı görme',
   'denetim-hazirlik.oku': 'Denetim hazırlığını görme',

@@ -4,8 +4,8 @@ import { ondalikMetinSemasi } from '../ondalik.ts';
 import { surumSemasi } from '../surum.ts';
 import { tarihSemasi, zamanSemasi } from '../zaman.ts';
 import {
-  ACILIYETLER, CEVAPLAR, DEGISIKLIK_SUZGECLERI, EMIR_DURUMLARI, FAI_DURUMLARI, FAI_TURLERI, GECMIS_OLAYLARI, GOREV_ISLEMLERI, GOREV_KAPSAMLARI, HAT_ASAMALARI, IPLIK_HALLERI, IPLIK_KATMANLARI, KAPANIS_KOSULLARI, ECN_ADIMLARI, ECN_ASMA_GEREKCESI, ECN_BOLUMLERI, ECN_TEYIT_HALLERI,
-  KARAR_HEDEFLERI, KARAR_KODLARI, KARAR_MODLARI, KOSUL_HALLERI, LISTE_KAPSAMLARI, OGE_TURLERI, OLAY_ILGILILERI, OLAY_TURLERI, PARCA_HALLERI, SERI_DURUMLARI,
+  ACILIYETLER, BELGE_SATIR_TURLERI, BELGE_UYUM_HALLERI, CEVAPLAR, DEGISIKLIK_SUZGECLERI, EMIR_DURUMLARI, FAI_DURUMLARI, FAI_TURLERI, GECMIS_OLAYLARI, GOREV_ISLEMLERI, GOREV_KAPSAMLARI, HAT_ASAMALARI, IPLIK_HALLERI, IPLIK_KATMANLARI, KAPANIS_KOSULLARI, ECN_ADIMLARI, ECN_ASMA_GEREKCESI, ECN_BOLUMLERI, ECN_TEYIT_HALLERI,
+  KARAR_HEDEFLERI, KARAR_KODLARI, KARAR_MODLARI, KILIT_KAYNAKLARI, KOSUL_HALLERI, LISTE_KAPSAMLARI, OGE_TURLERI, OLAY_ILGILILERI, OLAY_TURLERI, PARCA_HALLERI, SERI_DURUMLARI,
   SINIFLAR, STOK_HALLERI, TALEP_DURUMLARI, TASARIM_OTORITELERI, UYUM_HALLERI,
 } from './degisiklik-yonetimi-sabitleri.ts';
 
@@ -29,6 +29,8 @@ export * from './degisiklik-yonetimi-sabitleri.ts';
 //   GET  /degisiklik-yonetimi/degisiklikler                    degisikliklerSorgusu -> degisiklikListeCevabi
 //   GET  /degisiklik-yonetimi/etki-onizleme                    etkiOnizlemeSorgusu -> etkiOnizlemeCevabi
 //   GET  /degisiklik-yonetimi/oge-adaylari/:malzemeId          ogeAdaylariCevabi
+//   GET  /degisiklik-yonetimi/parca-revizyonlari/:malzemeId    parcaRevizyonlariCevabi
+//   POST /degisiklik-yonetimi/parca-revizyonlari/:malzemeId/ilk-kilit  konfigurasyon-kilitle -> parcaRevizyonlariCevabi
 //   GET  /degisiklik-yonetimi/emirler                          emirlerSorgusu -> emirListeCevabi
 //   GET  /degisiklik-yonetimi/emirler/:id                      emirCevabi
 //   POST /degisiklik-yonetimi/emirler/:id/taslak-ac            revizyon-hazirla surumGovdesi
@@ -91,9 +93,13 @@ export const musteriOnayiGovdesi = z.object({ referans: metin(80, 'Müşteri ona
 // Kalem: talepteki her parça için eski ve yeni revizyon bağı. Yeni çizim ve rota revizyonu sahibi modülde taslak olarak açılır,
 // burada kimliğiyle bağlanır (1121 a). Değiştirilebilirlik iki yönde de evet değilse yeni parça numarası gerekir (D sınıfında).
 // Öğe (1642): eski boşsa konfigürasyona eklenir, yeni boşsa çıkar. Eski, parçanın yürürlükteki konfigürasyonunda olmalıdır.
-export const ogeGovdesi = z.object({ tur: ogeTuru, eskiRevizyonId: KIMLIK.nullable(), yeniRevizyonId: KIMLIK.nullable() }).strict()
+// 3998: NC programı aynı kimlikle sürümlenir; sürüm geçişi eski ve yeni kimlik aynı, yeniSurum dolu verilir (eski sürüm konfigürasyondan).
+export const ogeGovdesi = z.object({
+  tur: ogeTuru, eskiRevizyonId: KIMLIK.nullable(), yeniRevizyonId: KIMLIK.nullable(), yeniSurum: KIMLIK.nullable().optional(),
+}).strict()
   .refine((o) => o.eskiRevizyonId !== null || o.yeniRevizyonId !== null, 'Öğede eski ya da yeni revizyon olmalı.')
-  .refine((o) => o.eskiRevizyonId !== o.yeniRevizyonId, 'Eski ve yeni revizyon aynı olamaz.');
+  .refine((o) => o.yeniSurum == null || (o.tur === 'nc-programi' && o.yeniRevizyonId !== null), 'Sürüm yalnız NC programı öğesinde verilir.')
+  .refine((o) => o.eskiRevizyonId !== o.yeniRevizyonId || o.yeniSurum != null, 'Eski ve yeni revizyon aynı olamaz.');
 // `ogeler` verilirse kalemin bütün öğe listesidir ve yeni çizim/rota alanları boş kalır; verilmezse yalnız bu iki alan çizim ve rota
 // öğesini yazar, eskisi konfigürasyondan okunur.
 export const kalemKaydetGovdesi = z.object({
@@ -211,7 +217,8 @@ export const emirKalemi = z.object({
   yeniParcaNo: z.string().nullable(), yeniParcaAdi: z.string().nullable(),
   yeniParcaRevizyonu: z.string().nullable(),
   // Bütün etkilenen öğeler (çizim ve rota yukarıda da gösterilir); etiket sahibi modülden (bağlı değilse null).
-  ogeler: z.array(z.object({ tur: ogeTuru, eski: revizyonBagi, yeni: revizyonBagi })),
+  // NC öğesinde sürümler (3998): eski konfigürasyondaki, yeni kaydedilen onaylı sürüm; öteki türlerde null.
+  ogeler: z.array(z.object({ tur: ogeTuru, eski: revizyonBagi, yeni: revizyonBagi, eskiSurum: KIMLIK.nullable(), yeniSurum: KIMLIK.nullable() })),
   ozet: z.string(),
 });
 export const gecerlilikCevabi = z.discriminatedUnion('tur', [
@@ -314,8 +321,11 @@ export const etkiOnizlemeCevabi = z.object({
 // 3908: ECO "Ne değişiyor" tablosu için parçanın öğe adayları: revizyonu sahibi modülde ayrı kayıt olan türler (teknik resim, rota).
 // yururlukte: parçanın konfigürasyonundaki (yoksa sahibi modülde yürürlükteki) revizyon; yoksa null.
 export const ogeAdayi = z.object({ id: KIMLIK, etiket: z.string(), durum: z.string().nullable() });
+// nc (3998): parçanın NC programları; kilitli konfigürasyondaki sürüm (kilitteMi, sürümü bilinmiyorsa null) ve onaylı sürüm (onaylı değilse null).
+export const ncAdayi = z.object({ programId: KIMLIK, ad: z.string(), kilitteMi: z.boolean(), kilitli: KIMLIK.nullable(), onayli: KIMLIK.nullable() });
 export const ogeAdaylariCevabi = z.object({
   turler: z.array(z.object({ tur: ogeTuru, yururlukte: ogeAdayi.nullable(), adaylar: z.array(ogeAdayi) })),
+  nc: z.array(ncAdayi),
 });
 
 // Görevlerim: oturumdaki kişinin işlemlerine göre bekleyen işler, en çok geciken önce.
@@ -363,8 +373,10 @@ export const baselineSatiri = z.object({
   degisiklikNo: z.string().nullable(), yururluk: zamanSemasi.nullable(),
 });
 // Parçanın bu modülde yazılmış bütün konfigürasyonları (3827), son yayın üstte.
+// İlk kilidin (3998) emri ve numarası yoktur.
 export const konfigurasyonGecmisSatiri = z.object({
-  sira: z.number().int().positive(), parcaRevizyonu: z.string().nullable(), emirId: KIMLIK, degisiklikNo: z.string(), yururluk: zamanSemasi,
+  sira: z.number().int().positive(), parcaRevizyonu: z.string().nullable(), emirId: KIMLIK.nullable(), degisiklikNo: z.string().nullable(),
+  kaynak: z.enum(KILIT_KAYNAKLARI), yururluk: zamanSemasi,
   // Bu yayının ECN teyitleri (3832): uygulandı diyen bölüm sayısı ve toplam; ECN kaydı olmayan eski yayında null.
   ecn: z.object({ uygulandi: z.number().int().nonnegative(), toplam: z.number().int().positive() }).nullable(),
 });
@@ -394,6 +406,23 @@ export const aileDugumu = z.object({
 // Kesikli: karma rota ya da sistem öncesi kayıt.
 export const aileBagi = z.object({ kaynak: z.string(), hedef: z.string(), kesikli: z.boolean() });
 export const aileIpligi = z.object({ dugumler: z.array(aileDugumu), baglar: z.array(aileBagi) });
+// 3998: parçanın belge türü başına kilitli, yürürlükteki ve bekleyen revizyonu. Sahibi modül bağlı değilse bagli false ve değerler null.
+// NC programı programa göre ayrı satırdır (anahtar nc-programi:<id>). Geçmiş, matris için her konfigürasyonun öğe etiketleridir.
+export const belgeSatiri = z.object({
+  anahtar: z.string(), tur: z.enum(BELGE_SATIR_TURLERI), ad: z.string(), kaynakModul: z.string(), bagli: z.boolean(),
+  kilitli: z.string().nullable(), yururlukte: z.string().nullable(), bekleyenler: z.array(z.string()), durum: z.enum(BELGE_UYUM_HALLERI),
+});
+export const kilitOzeti = z.object({
+  sira: z.number().int().positive(), kaynak: z.enum(KILIT_KAYNAKLARI), emirId: KIMLIK.nullable(), degisiklikNo: z.string().nullable(), zaman: zamanSemasi,
+});
+export const parcaRevizyonlariCevabi = z.object({
+  malzeme: malzemeOzeti,
+  kilit: kilitOzeti.nullable(),
+  satirlar: z.array(belgeSatiri),
+  gecmis: z.array(kilitOzeti.extend({ ogeler: z.array(z.object({ anahtar: z.string(), etiket: z.string() })) })),
+  // Konfigürasyonu olmayan ve yürürlükte en az bir belgesi olan parça kilitlenebilir.
+  ilkKilitYapilabilir: z.boolean(),
+});
 export const konfigurasyonCevabi = z.object({
   sonUrun: malzemeOzeti,
   baseline: z.array(baselineSatiri).nullable(),
@@ -498,6 +527,7 @@ export type DegisiklikListeCevabi = z.output<typeof degisiklikListeCevabi>;
 export type EtkiOnizlemeSorgusu = z.output<typeof etkiOnizlemeSorgusu>;
 export type EtkiOnizlemeCevabi = z.output<typeof etkiOnizlemeCevabi>;
 export type OgeAdayi = z.output<typeof ogeAdayi>;
+export type NcAdayi = z.output<typeof ncAdayi>;
 export type OgeAdaylariCevabi = z.output<typeof ogeAdaylariCevabi>;
 export type GorevSatiri = z.output<typeof gorevSatiri>;
 export type GorevlerimSorgusu = z.output<typeof gorevlerimSorgusu>;
@@ -511,6 +541,8 @@ export type AileBagi = z.output<typeof aileBagi>;
 export type AileIpligi = z.output<typeof aileIpligi>;
 export type KonfigurasyonCevabi = z.output<typeof konfigurasyonCevabi>;
 export type KonfigurasyonGecmisSatiri = z.output<typeof konfigurasyonGecmisSatiri>;
+export type BelgeSatiri = z.output<typeof belgeSatiri>;
+export type ParcaRevizyonlariCevabi = z.output<typeof parcaRevizyonlariCevabi>;
 export type KonfigurasyonEmri = z.output<typeof konfigurasyonEmri>;
 export type SerilerSorgusu = z.output<typeof serilerSorgusu>;
 export type SeriListeSatiri = z.output<typeof seriListeSatiri>;

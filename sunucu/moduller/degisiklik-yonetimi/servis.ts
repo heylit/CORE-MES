@@ -4,11 +4,11 @@ import { sayfaliListe } from '#cekirdek/liste.ts';
 import { surumluGuncelle } from '#cekirdek/surum.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
 import type { Islem } from '#paylasilan/islemler.ts';
-import { ACILIYET_ADLARI, EMIR_ASAMASI, EMIR_DURUM_ADLARI, TALEP_ASAMASI, ECN_BILDIRIM_TURLERI, ECN_BOLUMLERI, ECN_BOLUM_ADLARI, ECN_BOLUM_ISLEMLERI, IMZA_ANLAMLARI, ecnNo, KARAR_KODU_ADLARI, OGE_TURLERI, SINIF_ADLARI, TALEP_DURUM_ADLARI, KAPANIS_ENGELI, ecnAsilabilirMi, SINIF_GEREKCESI_ILETISI, onerilenSinif, sinifGerekcesiGerekir, geriCekilebilirMi } from '#paylasilan/sozlesme/degisiklik-yonetimi.ts';
+import { ACILIYET_ADLARI, BELGE_SATIR_ADLARI, EMIR_ASAMASI, EMIR_DURUM_ADLARI, TALEP_ASAMASI, ECN_BILDIRIM_TURLERI, ECN_BOLUMLERI, ECN_BOLUM_ADLARI, ECN_BOLUM_ISLEMLERI, IMZA_ANLAMLARI, ecnNo, KARAR_KODU_ADLARI, OGE_TURLERI, SINIF_ADLARI, TALEP_DURUM_ADLARI, KAPANIS_ENGELI, ecnAsilabilirMi, SINIF_GEREKCESI_ILETISI, onerilenSinif, sinifGerekcesiGerekir, geriCekilebilirMi } from '#paylasilan/sozlesme/degisiklik-yonetimi.ts';
 import type {
   AcikDegisiklik, CcbGovdesi, DegisiklikListeCevabi, DegisiklikSatiri, DegisikliklerSorgusu, EtkiOnizlemeCevabi, OgeAdayi, OgeAdaylariCevabi, EcnBolumu, EcnTeyitGovdesi, EmirCevabi, EmirListeCevabi, EmirlerSorgusu, FaiOnayGovdesi, Gecerlilik, GecmisOlayi, GecmisSatiri,
   GeriGonderGovdesi, GorevKapsami, GorevSatiri, GorevlerimCevabi, HatAsamasi, IzlenebilirlikCevabi, IzlenebilirlikSorgusu, KalemKaydetGovdesi, KapatGovdesi,
-  KararGovdesi, KararHedefi, KonfigurasyonCevabi, MusteriOnayiGovdesi, OgeTuru, OlayListeCevabi, OlaylarSorgusu, ParcaAdaylariCevabi, RaporCevabi, GeriCekGovdesi,
+  BelgeSatiri, KararGovdesi, KararHedefi, KonfigurasyonCevabi, ParcaRevizyonlariCevabi, MusteriOnayiGovdesi, OgeTuru, OlayListeCevabi, OlaylarSorgusu, ParcaAdaylariCevabi, RaporCevabi, GeriCekGovdesi,
   RaporSorgusu, SeriListeCevabi, SerilerSorgusu, SiniflandirGovdesi, SonUrunlerCevabi, TalepAcGovdesi, TalepCevabi, TalepListeCevabi, TaleplerSorgusu, YayinlaGovdesi,
 } from '#paylasilan/sozlesme/degisiklik-yonetimi.ts';
 import { bildirimGonder, bildirimKapat } from '../bildirim/disari.ts';
@@ -21,11 +21,11 @@ import { malzemePartiBakiyeleri, partiGirisZamanlari } from '../stok/disari.ts';
 import { emirNolari as uretimEmriNolari, malzemelerinAcikEmirleri, malzemeninSonEmirleri } from '../uretim-emirleri/disari.ts';
 import type { EtkilenenEmir as UretimdekiEmir } from '../uretim-emirleri/disari.ts';
 import {
-  MRB_KODU_LISTESI, PARAMETRE_ILETISI, benimGorevimMi, eskiRevizyonuBul, ogeEksigi, yeniKonfigurasyon, emirAdimiUygunMu, emirGorevleri, emirHatti, emirIlerler, emirKarariOner, etkiAnaliziKur, gorevSuresi,
+  MRB_KODU_LISTESI, PARAMETRE_ILETISI, belgeUyumu, benimGorevimMi, eskiRevizyonuBul, ncOgeSurumleri, ogeEksigi, yeniKonfigurasyon, emirAdimiUygunMu, emirGorevleri, emirHatti, emirIlerler, emirKarariOner, etkiAnaliziKur, gorevSuresi,
   cevrimIsGunu, ecnBolumOnerisi, ecnTeyitHatasi, kararBolumleri, ilkParcaTuru, izinliKodlar, kapanisKarari, kapanisKosullari, kararIslemi, kendiTalebiMi, musteriOnayiIstenirMi, siparisKarariOner, stokKarariOner, rotaOgesiEksigi,
   talepAdimiUygunMu, talepGerekmezMi, talepGorevi, talepHatti, topluUygulanirMi, yayinaGonderimEksigi, yeniParcaNoGerekirMi,
 } from './kurallar.ts';
-import type { EMIR_ADIMLARI, EtkilenenEmir, TALEP_ADIMLARI } from './kurallar.ts';
+import type { EMIR_ADIMLARI, EtkilenenEmir, OgeDegisikligi, TALEP_ADIMLARI } from './kurallar.ts';
 import * as s from './sorgular.ts';
 import type { EcnTeyitSatiri, EmirSatiri, GecmisSatiriHam, KararSatiriHam, OgeSatiri, TalepSatiri } from './sorgular.ts';
 
@@ -294,7 +294,9 @@ export async function emirCevabi(db: Db, id: number, kullanici?: Kullanici): Pro
         eskiYeniyeUyar: k.eskiYeniyeUyar, yeniEskiyeUyar: k.yeniEskiyeUyar,
         yeniParcaNoGerekir: yeniParcaNoGerekirMi(e.sinif, k.eskiYeniyeUyar, k.yeniEskiyeUyar),
         yeniParcaNo: k.yeniParcaNo, yeniParcaAdi: k.yeniParcaAdi, yeniParcaRevizyonu: k.yeniParcaRevizyonu,
-        ogeler: kendi.map((o) => ({ tur: o.tur, eski: revizyonBagi(o.eskiRevizyonId), yeni: revizyonBagi(o.yeniRevizyonId) })),
+        ogeler: kendi.map((o) => ({
+          tur: o.tur, eski: revizyonBagi(o.eskiRevizyonId), yeni: revizyonBagi(o.yeniRevizyonId), eskiSurum: o.eskiSurum, yeniSurum: o.yeniSurum,
+        })),
         ozet: k.ozet,
       };
     }),
@@ -386,11 +388,15 @@ export async function kalemKaydet(db: Db, kullanici: Kullanici, id: number, g: K
   const kunyeler = rotaIdleri.length === 0 ? [] : (await rotaRevizyonKunyeleri(db, rotaIdleri)).revizyonlar;
   const rotaEksigi = rotaOgesiEksigi(ogeler, kunyeler, kalem.malzemeId);
   if (rotaEksigi !== null) throw dogrulama(rotaEksigi, g.ogeler === undefined ? 'yeniRotaRevizyonuId' : 'ogeler');
+  const programlar = ogeler.some((o) => o.tur === 'nc-programi') && ncProgramCozucusu !== null
+    ? (await ncProgramCozucusu(db, kalem.malzemeId)).map((p) => ({ id: p.id, surum: p.surum, onayli: p.durum === 'onayli' })) : null;
+  const nc = ncOgeSurumleri(ogeler, programlar, mevcut);
+  if ('hata' in nc) throw dogrulama(nc.hata, 'ogeler');
   await s.kalemYaz(db, id, g.kalemId, {
     eskiYeniyeUyar: prosesMi ? null : g.eskiYeniyeUyar, yeniEskiyeUyar: prosesMi ? null : g.yeniEskiyeUyar,
     yeniParcaNo: g.yeniParcaNo ?? null, yeniParcaAdi: g.yeniParcaAdi ?? null, yeniParcaRevizyonu: g.yeniParcaRevizyonu ?? null, ozet: g.ozet ?? '',
   });
-  await s.ogeleriYaz(db, g.kalemId, turler, ogeler);
+  await s.ogeleriYaz(db, g.kalemId, turler, nc.ogeler);
   await emirYaz(db, e, g.surum, { durum: e.durum });
   const ad = (await malzemeOzetHaritasi(db, [kalem.malzemeId]))(kalem.malzemeId).kod;
   await emirGecmisiYaz(db, id, kullanici.id, 'kalem_kaydedildi', `${ad ?? 'Kalem'}: taslak kaydedildi`);
@@ -401,9 +407,9 @@ export async function kalemKaydet(db: Db, kullanici: Kullanici, id: number, g: K
 // konfigürasyondan); boş alan o türde değişiklik yok demektir.
 function kalemOgeleri(
   g: KalemKaydetGovdesi, mevcut: readonly { tur: OgeTuru; revizyonId: number }[] | null,
-): { turler: readonly OgeTuru[]; ogeler: Omit<OgeSatiri, 'kalemId'>[] } {
+): { turler: readonly OgeTuru[]; ogeler: (OgeDegisikligi & { yeniSurum?: number | null | undefined })[] } {
   if (g.ogeler !== undefined) return { turler: OGE_TURLERI, ogeler: g.ogeler };
-  const ogeler: Omit<OgeSatiri, 'kalemId'>[] = [];
+  const ogeler: OgeDegisikligi[] = [];
   for (const [tur, yeni] of [['cizim', g.yeniCizimRevizyonuId], ['rota', g.yeniRotaRevizyonuId]] as const) {
     if (yeni === null) continue;
     const eski = eskiRevizyonuBul(mevcut, tur);
@@ -547,7 +553,7 @@ async function konfigurasyonlariYaz(
   const tasarimMi = e.sinif === 'D1' || e.sinif === 'D2';
   for (const k of kalemler) {
     if (k.yeniParcaNo !== null) continue;
-    const degisen = ogeler.filter((o) => o.kalemId === k.id).map(({ tur, eskiRevizyonId, yeniRevizyonId }) => ({ tur, eskiRevizyonId, yeniRevizyonId }));
+    const degisen = ogeler.filter((o) => o.kalemId === k.id).map(({ kalemId: _k, ...o }) => o);
     const onceki = await s.sonKonfigurasyon(db, k.malzemeId);
     const revizyonDegisir = tasarimMi && k.yeniParcaRevizyonu !== null && k.yeniParcaRevizyonu !== (onceki?.parcaRevizyonu ?? null);
     if (degisen.length === 0 && !revizyonDegisir) continue;
@@ -555,11 +561,32 @@ async function konfigurasyonlariYaz(
     if ('hata' in r) throw cakisma(`${r.hata} Kalemi yürürlükteki konfigürasyona göre yeniden kaydedin.`);
     await s.konfigurasyonEkle(db, {
       malzemeId: k.malzemeId, sira: (onceki?.sira ?? 0) + 1, parcaRevizyonu: r.konfigurasyon.parcaRevizyonu,
-      prosesSurumu: r.konfigurasyon.prosesSurumu, emirId: e.id, kisiId, ogeler: r.konfigurasyon.ogeler,
+      prosesSurumu: r.konfigurasyon.prosesSurumu, kaynak: 'ecn', emirId: e.id, kisiId,
+      ogeler: await ogeSurumleri(db, k.malzemeId, r.konfigurasyon.ogeler, onceki?.ogeler ?? [], degisen),
     });
     sonuc.set(k.id, { parcaRevizyonu: r.konfigurasyon.parcaRevizyonu, prosesSurumu: r.konfigurasyon.prosesSurumu, degisen });
   }
   return sonuc;
+}
+
+// 3998: NC programı aynı satırda sürümlendiği için öğe kilitlendiği andaki sürümü taşır. Bu ECO'nun değiştirdiği öğe (yeni kimlik
+// kalemde) kalemde kaydedilen sürümü alır (ECO'da gözden geçirilen); kayıtlı sürüm yoksa (3998 öncesi kalem) yayın anındaki sürümü.
+// Dokunulmayan öğe önceki konfigürasyondaki sürümünü korur (Risk B1). Çözücü bağlı değilse ya da program bulunmazsa sürüm bilinmez
+// (null). Öteki türlerde sürüm yoktur.
+async function ogeSurumleri(
+  db: Db, malzemeId: number, ogeler: readonly { tur: OgeTuru; revizyonId: number }[], onceki: readonly s.KonfigurasyonOgesiSatiri[],
+  degisen: readonly { tur: OgeTuru; yeniRevizyonId: number | null; yeniSurum: number | null }[],
+): Promise<s.KonfigurasyonOgesiSatiri[]> {
+  const kalemdeki = (o: { tur: OgeTuru; revizyonId: number }) => degisen.find((d) => d.tur === o.tur && d.yeniRevizyonId === o.revizyonId);
+  const degisti = (o: { tur: OgeTuru; revizyonId: number }) => kalemdeki(o) !== undefined;
+  const eskisi = (o: { tur: OgeTuru; revizyonId: number }) => (degisti(o) ? undefined : onceki.find((p) => p.tur === o.tur && p.revizyonId === o.revizyonId));
+  const guncelGerekir = ogeler.some((o) => o.tur === 'nc-programi' && eskisi(o) === undefined && kalemdeki(o)?.yeniSurum == null);
+  const guncel = guncelGerekir && ncProgramCozucusu !== null ? new Map((await ncProgramCozucusu(db, malzemeId)).map((p) => [p.id, p.surum])) : new Map<number, number>();
+  return ogeler.map((o) => {
+    const eski = eskisi(o);
+    if (eski !== undefined) return { tur: o.tur, revizyonId: o.revizyonId, surum: eski.surum };
+    return { tur: o.tur, revizyonId: o.revizyonId, surum: o.tur === 'nc-programi' ? kalemdeki(o)?.yeniSurum ?? guncel.get(o.revizyonId) ?? null : null };
+  });
 }
 
 // DY-9, DY-10, DY-11: her etkilenen hedefe öneri ve izinli kodlar yazılır; otomatik öneri yayını imzalayanın adıyla hemen uygulanır.
@@ -802,24 +829,27 @@ export async function gorevlerim(db: Db, kullanici: Kullanici, kapsam: GorevKaps
 
 // Öğe etiketleri sahibi modülden: rota harfi (rota), çizim revizyon kodu (Belge Merkezi), NC adı ve sürümü (proses çözücüsü). Bağlı olmayan
 // türde ve bulunamayan kimlikte null.
-async function ogeEtiketleri(db: Db, ogeler: readonly { malzemeId: number; tur: OgeTuru; revizyonId: number }[]): Promise<(o: { malzemeId: number; tur: OgeTuru; revizyonId: number | null }) => string | null> {
+async function ogeEtiketleri(
+  db: Db, ogeler: readonly { malzemeId: number; tur: OgeTuru; revizyonId: number }[],
+): Promise<(o: { malzemeId: number; tur: OgeTuru; revizyonId: number | null; surum?: number | null }) => string | null> {
   const rotaIdleri = [...new Set(ogeler.filter((o) => o.tur === 'rota').map((o) => o.revizyonId))];
   const rota = new Map(rotaIdleri.length === 0 ? [] : (await rotaRevizyonKunyeleri(db, rotaIdleri)).revizyonlar.map((k) => [k.id, k.harf]));
   const cizimMalzemeleri = [...new Set(ogeler.filter((o) => o.tur === 'cizim').map((o) => o.malzemeId))];
   const cizimler = cizimMalzemeleri.length === 0 ? new Map() : await malzemelerinParcaCizimleri(db, cizimMalzemeleri);
   const cizim = new Map<number, string>();
   for (const c of cizimler.values()) for (const r of c.revizyonlar) if (r.revKodu !== null) cizim.set(r.revizyonId, r.revKodu);
-  const nc = new Map<number, string>();
+  const nc = new Map<number, { ad: string; surum: number }>();
   if (ncProgramCozucusu !== null) {
     for (const m of new Set(ogeler.filter((o) => o.tur === 'nc-programi').map((o) => o.malzemeId))) {
-      for (const p of await ncProgramCozucusu(db, m)) nc.set(p.id, `${p.ad} s${p.surum}`);
+      for (const p of await ncProgramCozucusu(db, m)) nc.set(p.id, p);
     }
   }
   return (o) => {
     if (o.revizyonId === null) return null;
     if (o.tur === 'rota') return rota.get(o.revizyonId) ?? null;
     if (o.tur === 'cizim') return cizim.get(o.revizyonId) ?? null;
-    if (o.tur === 'nc-programi') return nc.get(o.revizyonId) ?? null;
+    // Öğenin kayıtlı sürümü varsa o (geçişin iki ucu ayrı görünür), yoksa programın bugünkü sürümü.
+    if (o.tur === 'nc-programi') { const p = nc.get(o.revizyonId); return p === undefined ? null : `${p.ad} s${o.surum ?? p.surum}`; }
     return null;
   };
 }
@@ -858,7 +888,7 @@ export async function degisiklikler(db: Db, kullanici: Kullanici, q: Degisiklikl
       durum: e.durum, durumAdi: EMIR_DURUM_ADLARI[e.durum], asama: EMIR_ASAMASI[e.durum], durdu: false,
       malzemeler: kalemler.filter((k) => k.emirId === e.id).map((k) => ozet(k.malzemeId)),
       ogeler: ogeler.filter((o) => o.emirId === e.id).map((o) => ({
-        tur: o.tur, eski: etiket({ ...o, revizyonId: o.eskiRevizyonId }), yeni: etiket({ ...o, revizyonId: o.yeniRevizyonId }),
+        tur: o.tur, eski: etiket({ ...o, revizyonId: o.eskiRevizyonId, surum: o.eskiSurum }), yeni: etiket({ ...o, revizyonId: o.yeniRevizyonId, surum: o.yeniSurum }),
       })),
       siradaki: g === undefined ? null : { ...g, benim: benimki !== undefined },
       ...(g === undefined ? { yasIsGunu: 0, hedefIsGunu: 1, gecikti: false } : gorevSuresi(e.aciliyet, e.sonAdim, bugun)),
@@ -882,10 +912,16 @@ export async function etkiOnizleme(db: Db, malzemeIdleri: readonly number[], etk
 
 // ECO "Ne değişiyor" seçicisi: revizyonu ayrı kayıt olan türlerin yürürlükteki ve seçilebilen revizyonları. Rota: iptal edilmemiş
 // revizyonlar (standart rota); teknik resim: parça çiziminin yayınlanmış revizyonları. NC programı sürümü aynı satırda tutulduğundan
-// (proses) eski ve yeni kimlik ayrışmaz; seçicide yoktur.
+// (proses) eski ve yeni kimlik ayrışmaz; ayrı listede kilitli ve onaylı sürümüyle gelir (3998), öğe sürüm geçişini taşır.
 export async function ogeAdaylari(db: Db, malzemeId: number): Promise<OgeAdaylariCevabi> {
   // Eski revizyon parçanın konfigürasyonundan gelir (DY-23, ogeEksigi); konfigürasyon yoksa sahibi modülün yürürlükteki kaydı.
   const konfig = (await s.sonKonfigurasyon(db, malzemeId))?.ogeler ?? null;
+  const programlar = ncProgramCozucusu === null ? [] : await ncProgramCozucusu(db, malzemeId);
+  const nc = programlar.filter((p) => p.durum !== 'eski' || konfig?.some((o) => o.tur === 'nc-programi' && o.revizyonId === p.id))
+    .map((p) => {
+      const kilitte = konfig?.find((o) => o.tur === 'nc-programi' && o.revizyonId === p.id);
+      return { programId: p.id, ad: p.ad, kilitteMi: kilitte !== undefined, kilitli: kilitte?.surum ?? null, onayli: p.durum === 'onayli' ? p.surum : null };
+    });
   const yururlukte = (tur: OgeTuru, adaylar: readonly OgeAdayi[], sahibinki: OgeAdayi | null): OgeAdayi | null => {
     if (konfig === null) return sahibinki;
     const o = konfig.find((x) => x.tur === tur);
@@ -901,6 +937,7 @@ export async function ogeAdaylari(db: Db, malzemeId: number): Promise<OgeAdaylar
       { tur: 'cizim', yururlukte: yururlukte('cizim', cizimAdaylari, cizimAdaylari.find((a) => a.durum === 'yayinda') ?? null), adaylar: cizimAdaylari },
       { tur: 'rota', yururlukte: yururlukte('rota', rotaAdaylari, rotaAdaylari.find((a) => a.durum === 'yururlukte') ?? null), adaylar: rotaAdaylari },
     ],
+    nc,
   };
 }
 
@@ -921,7 +958,7 @@ async function sonUrunOzeti(db: Db, malzemeId: number): Promise<MalzemeOzeti> {
 const KONFIGURASYON_EMIR_SINIRI = 20;
 
 // Proses bu modülün üst katındadır (ADR 0006): NC programları kablolama.ts'nin kaydettiği çözücüden okunur; kayıt yoksa null (bağlı değil).
-export interface NcProgramKunyesi { id: number; opNo: number; ad: string; surum: number }
+export interface NcProgramKunyesi { id: number; opNo: number; ad: string; surum: number; durum: 'taslak' | 'dogrulandi' | 'onayli' | 'eski' }
 export type NcProgramCozucusu = (db: Db, malzemeId: number) => Promise<NcProgramKunyesi[]>;
 let ncProgramCozucusu: NcProgramCozucusu | null = null;
 // Öncekini döner: sahte çözücü kuran test gerçek bağı geri koyar.
@@ -965,7 +1002,7 @@ export async function konfigurasyon(db: Db, malzemeId: number): Promise<Konfigur
     tasarimOtoritesi: null, durum: null,
   };
   const baseline = c !== null
-    ? [{ ...ortak, parcaRevizyonu: c.parcaRevizyonu, prosesSurumu: c.prosesSurumu, ogeler: c.ogeler.map((o) => ({ ...o, etiket: etiket(o.tur, o.revizyonId) })), degisiklikNo: c.emirNo, yururluk: c.zaman }]
+    ? [{ ...ortak, parcaRevizyonu: c.parcaRevizyonu, prosesSurumu: c.prosesSurumu, ogeler: c.ogeler.map((o) => ({ tur: o.tur, revizyonId: o.revizyonId, etiket: etiket(o.tur, o.revizyonId) })), degisiklikNo: c.emirNo, yururluk: c.zaman }]
     : yayindakiCizim === null && yururlukteRota === null && (nc ?? []).length === 0 ? []
       : [{ ...ortak, parcaRevizyonu: null, prosesSurumu: null, ogeler: [], degisiklikNo: null, yururluk: null }];
   return {
@@ -985,6 +1022,125 @@ export async function konfigurasyon(db: Db, malzemeId: number): Promise<Konfigur
       rotaYururlukte: e.kaynakRotaRevizyonId === null ? null : rotaYururlugu.get(e.kaynakRotaRevizyonId) === e.kaynakRotaRevizyonId,
     })),
   };
+}
+
+// 3998: parçanın belge revizyonları tek tabloda. Kaynaklar sahibi modüllerin disari'sından: teknik resim Belge Merkezi, rota (Standart)
+// Rota, NC programı Proses çözücüsü. Öteki türler sahibi bağlayana dek "bağlı değil" (null; sıfır ya da uydurma revizyon yok).
+const BAGLI_OLMAYAN_BELGELER: readonly { tur: BelgeSatiri['tur']; kaynak: string }[] = [
+  { tur: 'model-3b', kaynak: 'Belge Merkezi' }, { tur: 'islem-sartnamesi', kaynak: 'Rota' }, { tur: 'pfmea', kaynak: 'Proses' },
+  { tur: 'kontrol-plani', kaynak: 'Kalite Merkezi' }, { tur: 'markalama-tanimi', kaynak: 'Markalama' },
+];
+const ROTA_BEKLEYEN = new Set(['taslak', 'onay_bekliyor', 'onayli']);
+const NC_BEKLEYEN: Readonly<Record<string, string>> = { taslak: 'taslak', dogrulandi: 'doğrulandı' };
+
+interface BelgeKaynaklari {
+  cizim: Awaited<ReturnType<typeof malzemeninTeknikResimleri>>;
+  rota: { id: number; harf: string; durum: string }[];
+  nc: NcProgramKunyesi[] | null;
+}
+async function belgeKaynaklari(db: Db, malzemeId: number): Promise<BelgeKaynaklari> {
+  return {
+    cizim: await malzemeninTeknikResimleri(db, malzemeId),
+    rota: (await rotaRevizyonlari(db, malzemeId)).filter((r) => r.rotaStandart).map((r) => ({ id: r.id, harf: r.harf, durum: r.durum })),
+    nc: ncProgramCozucusu === null ? null : await ncProgramCozucusu(db, malzemeId),
+  };
+}
+
+const surumEtiketi = (surum: number | null): string => (surum === null ? 'sürüm bilinmiyor' : `s${surum}`);
+const birlesik = (etiketler: readonly string[]): string | null => (etiketler.length === 0 ? null : etiketler.join(', '));
+
+function ogeEtiketi(k: BelgeKaynaklari, o: s.KonfigurasyonOgesiSatiri): { anahtar: string; etiket: string } {
+  if (o.tur === 'cizim') return { anahtar: 'cizim', etiket: k.cizim.find((r) => r.revizyonId === o.revizyonId)?.etiket ?? `#${o.revizyonId}` };
+  if (o.tur === 'rota') {
+    const r = k.rota.find((x) => x.id === o.revizyonId);
+    return { anahtar: 'rota', etiket: r === undefined ? `#${o.revizyonId}` : `Rev ${r.harf}` };
+  }
+  if (o.tur === 'nc-programi') return { anahtar: `nc-programi:${o.revizyonId}`, etiket: surumEtiketi(o.surum) };
+  return { anahtar: o.tur, etiket: `#${o.revizyonId}` };
+}
+
+function belgeSatirlari(k: BelgeKaynaklari, kilit: s.KonfigurasyonSatiri | null): BelgeSatiri[] {
+  const kilitVar = kilit !== null;
+  const kilitli = (tur: OgeTuru, id?: number) => (kilit?.ogeler ?? []).filter((o) => o.tur === tur && (id === undefined || o.revizyonId === id));
+  const satirlar: BelgeSatiri[] = [];
+  const cizimKilit = kilitli('cizim');
+  const yayinda = k.cizim.filter((r) => r.durum === 'yayinda');
+  satirlar.push({
+    anahtar: 'cizim', tur: 'cizim', ad: BELGE_SATIR_ADLARI.cizim, kaynakModul: 'Belge Merkezi', bagli: true,
+    kilitli: birlesik(cizimKilit.map((o) => ogeEtiketi(k, o).etiket)), yururlukte: birlesik(yayinda.map((r) => r.etiket)),
+    bekleyenler: k.cizim.filter((r) => r.durum === 'taslak').map((r) => `${r.etiket} taslak`),
+    durum: belgeUyumu({ bagli: true, kilitVar, surumlu: false, kilitli: cizimKilit, yururlukte: yayinda.map((r) => ({ revizyonId: r.revizyonId, surum: null })) }),
+  });
+  const rotaKilit = kilitli('rota');
+  const rotaYur = k.rota.filter((r) => r.durum === 'yururlukte');
+  satirlar.push({
+    anahtar: 'rota', tur: 'rota', ad: BELGE_SATIR_ADLARI.rota, kaynakModul: 'Rota', bagli: true,
+    kilitli: birlesik(rotaKilit.map((o) => ogeEtiketi(k, o).etiket)), yururlukte: birlesik(rotaYur.map((r) => `Rev ${r.harf}`)),
+    bekleyenler: k.rota.filter((r) => ROTA_BEKLEYEN.has(r.durum)).map((r) => `Rev ${r.harf} ${r.durum === 'taslak' ? 'taslak' : 'onayda'}`),
+    durum: belgeUyumu({ bagli: true, kilitVar, surumlu: false, kilitli: rotaKilit, yururlukte: rotaYur.map((r) => ({ revizyonId: r.id, surum: null })) }),
+  });
+  if (k.nc === null) {
+    satirlar.push({ anahtar: 'nc-programi', tur: 'nc-programi', ad: BELGE_SATIR_ADLARI['nc-programi'], kaynakModul: 'Proses', bagli: false, kilitli: null, yururlukte: null, bekleyenler: [], durum: 'bagli_degil' });
+  } else {
+    const nc = k.nc;
+    const idler = [...new Set([...nc.filter((p) => p.durum !== 'eski').map((p) => p.id), ...kilitli('nc-programi').map((o) => o.revizyonId)])];
+    for (const id of idler) {
+      const p = nc.find((x) => x.id === id);
+      const kil = kilitli('nc-programi', id);
+      const yur = p !== undefined && p.durum === 'onayli' ? [{ revizyonId: id, surum: p.surum }] : [];
+      satirlar.push({
+        anahtar: `nc-programi:${id}`, tur: 'nc-programi', ad: p === undefined ? `NC programı #${id}` : `NC OP${p.opNo} ${p.ad}`, kaynakModul: 'Proses', bagli: true,
+        kilitli: birlesik(kil.map((o) => surumEtiketi(o.surum))), yururlukte: birlesik(yur.map((y) => surumEtiketi(y.surum))),
+        bekleyenler: p !== undefined && NC_BEKLEYEN[p.durum] !== undefined ? [`s${p.surum} ${NC_BEKLEYEN[p.durum]}`] : [],
+        durum: belgeUyumu({ bagli: true, kilitVar, surumlu: true, kilitli: kil, yururlukte: yur }),
+      });
+    }
+    if (idler.length === 0) {
+      satirlar.push({ anahtar: 'nc-programi', tur: 'nc-programi', ad: BELGE_SATIR_ADLARI['nc-programi'], kaynakModul: 'Proses', bagli: true, kilitli: null, yururlukte: null, bekleyenler: [], durum: kilitVar ? 'uyumlu' : 'kilitsiz' });
+    }
+  }
+  for (const b of BAGLI_OLMAYAN_BELGELER) {
+    satirlar.push({ anahtar: b.tur, tur: b.tur, ad: BELGE_SATIR_ADLARI[b.tur], kaynakModul: b.kaynak, bagli: false, kilitli: null, yururlukte: null, bekleyenler: [], durum: 'bagli_degil' });
+  }
+  return satirlar;
+}
+
+// İlk kilidin içeriği: sahibi modüllerde bugün yürürlükte olanlar (taslak girmez); NC'de yalnız onaylı programlar, sürümüyle.
+function yururluktekiOgeler(k: BelgeKaynaklari): s.KonfigurasyonOgesiSatiri[] {
+  return [
+    ...k.cizim.filter((r) => r.durum === 'yayinda').map((r) => ({ tur: 'cizim' as const, revizyonId: r.revizyonId, surum: null })),
+    ...k.rota.filter((r) => r.durum === 'yururlukte').map((r) => ({ tur: 'rota' as const, revizyonId: r.id, surum: null })),
+    ...(k.nc ?? []).filter((p) => p.durum === 'onayli').map((p) => ({ tur: 'nc-programi' as const, revizyonId: p.id, surum: p.surum })),
+  ];
+}
+
+const kilitOzeti = (c: s.KonfigurasyonSatiri) => ({ sira: c.sira, kaynak: c.kaynak, emirId: c.emirId, degisiklikNo: c.emirNo, zaman: c.zaman });
+
+export async function parcaRevizyonlari(db: Db, malzemeId: number): Promise<ParcaRevizyonlariCevabi> {
+  const malzeme = await sonUrunOzeti(db, malzemeId);
+  const k = await belgeKaynaklari(db, malzemeId);
+  const tumu = await s.konfigurasyonlar(db, malzemeId);
+  const kilit = tumu[0] ?? null;
+  return {
+    malzeme,
+    kilit: kilit === null ? null : kilitOzeti(kilit),
+    satirlar: belgeSatirlari(k, kilit),
+    gecmis: tumu.map((c) => ({ ...kilitOzeti(c), ogeler: c.ogeler.map((o) => ogeEtiketi(k, o)) })),
+    ilkKilitYapilabilir: kilit === null && yururluktekiOgeler(k).length > 0,
+  };
+}
+
+// 3998 b: ECO'su olmayan parçada bir kez elle kilit (sıra 1). Sonraki konfigürasyon yalnız ECO yayınıyla; sapma ECO açtırır.
+// Parça revizyonu yayındaki parça çiziminin kodudur (emre kopyalanan kodla aynı kaynak, 3755); yoksa boş.
+export async function ilkKilit(db: Db, kullanici: Kullanici, malzemeId: number): Promise<ParcaRevizyonlariCevabi> {
+  await sonUrunOzeti(db, malzemeId);
+  if (await s.sonKonfigurasyon(db, malzemeId) !== null) throw cakisma('Parçanın kilitli konfigürasyonu var; değişiklik yalnız ECO ile yapılır.');
+  const ogeler = yururluktekiOgeler(await belgeKaynaklari(db, malzemeId));
+  if (ogeler.length === 0) throw cakisma('Kilitlenecek yürürlükte belge yok: önce teknik resmi yayınlayın, rotayı ya da NC programını yürürlüğe alın.');
+  const cizim = (await malzemelerinParcaCizimleri(db, [malzemeId])).get(malzemeId);
+  const parcaRevizyonu = cizim?.revizyonlar.find((r) => r.durum === 'yayinda')?.revKodu ?? null;
+  await s.konfigurasyonEkle(db, { malzemeId, sira: 1, parcaRevizyonu, prosesSurumu: 1, kaynak: 'ilk_kilit', emirId: null, kisiId: kullanici.id, ogeler });
+  return parcaRevizyonlari(db, malzemeId);
 }
 
 // Seri kaydı (markalama) bağlı değil: uyum bilinmiyor, iplik null. Sapmalar son ürünün emirlerinden; hangi serileri kapsadığı bilinmez.

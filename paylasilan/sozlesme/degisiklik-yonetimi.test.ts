@@ -3,8 +3,8 @@ import { test } from 'node:test';
 import type { z } from 'zod';
 import {
   KARAR_KODLARI, KARAR_KODU_ADLARI, MRB_KODLARI, SINIFLAR, SINIF_ADLARI, TALEP_DURUMLARI, TALEP_DURUM_ADLARI, EMIR_DURUMLARI, EMIR_DURUM_ADLARI,
-  ccbGovdesi, emirCevabi, gecerlilikSemasi, geriGonderGovdesi, kalemKaydetGovdesi, kararGovdesi, mrbKarariMi, musteriOnayiGovdesi,
-  siniflandirGovdesi, talepAcGovdesi, talepCevabi, taleplerSorgusu, yayinlaGovdesi, konfigurasyonCevabi, raporCevabi, sonUrunlerCevabi,
+  ccbGovdesi, emirCevabi, gecerlilikSemasi, geriGonderGovdesi, kalemKaydetGovdesi, kararGovdesi, ogeGovdesi, mrbKarariMi, musteriOnayiGovdesi,
+  siniflandirGovdesi, talepAcGovdesi, talepCevabi, taleplerSorgusu, yayinlaGovdesi, konfigurasyonCevabi, parcaRevizyonlariCevabi, raporCevabi, sonUrunlerCevabi,
   emirListeSatiri, emirlerSorgusu, onerilenSinif, izlenebilirlikCevabi, seriListeSatiri, serilerSorgusu, olaylarSorgusu, gorevlerimCevabi, gorevlerimSorgusu, ecnCevabi, ecnTeyitGovdesi, kapatGovdesi,
 } from './degisiklik-yonetimi.ts';
 
@@ -146,11 +146,20 @@ test('konfigürasyon ve rapor: bağlı olmayan bölümler null, açık değişik
     parcaRevizyonu: null, prosesSurumu: null, ogeler: [], degisiklikNo: null, yururluk: null,
   };
   assert.equal(gecer(konfigurasyonCevabi, { ...temel, acikDegisiklikler: [], baseline: [satir] }), true);
-  assert.equal(gecer(konfigurasyonCevabi, { ...temel, acikDegisiklikler: [], revizyonGecmisi: [{ sira: 1, parcaRevizyonu: null, emirId: 1, degisiklikNo: null, yururluk: '2026-11-14T08:00:00.000Z', ecn: null }] }), false);
-  const gecmis = { sira: 1, parcaRevizyonu: 'B', degisiklikNo: 'ECO-1', yururluk: '2026-11-14T08:00:00.000Z', ecn: { uygulandi: 1, toplam: 2 } };
+  assert.equal(gecer(konfigurasyonCevabi, { ...temel, acikDegisiklikler: [], revizyonGecmisi: [{ sira: 1, parcaRevizyonu: null, emirId: 1, degisiklikNo: null, yururluk: '2026-11-14T08:00:00.000Z', ecn: null }] }), false, 'kaynak zorunlu');
+  // 3998: ilk kilidin emri ve numarası yoktur.
+  assert.equal(gecer(konfigurasyonCevabi, { ...temel, acikDegisiklikler: [], revizyonGecmisi: [{ sira: 1, parcaRevizyonu: null, emirId: null, degisiklikNo: null, kaynak: 'ilk_kilit', yururluk: '2026-11-14T08:00:00.000Z', ecn: null }] }), true);
+  const gecmis = { sira: 1, parcaRevizyonu: 'B', degisiklikNo: 'ECO-1', kaynak: 'ecn', yururluk: '2026-11-14T08:00:00.000Z', ecn: { uygulandi: 1, toplam: 2 } };
   assert.equal(gecer(konfigurasyonCevabi, { ...temel, acikDegisiklikler: [], revizyonGecmisi: [{ ...gecmis, emirId: 1 }] }), true);
   assert.equal(gecer(konfigurasyonCevabi, { ...temel, acikDegisiklikler: [], revizyonGecmisi: [gecmis] }), false, 'getiren ECO bağlantısı emirId ister');
   assert.equal(gecer(sonUrunlerCevabi, { sonUrunler: [{ ...urun, seriIzlenir: null }] }), true);
+  // 3998: parça revizyonları; bağlı olmayan tür değersiz, bilinmeyen uyum hali ve tür geçmez.
+  const belge = { anahtar: 'pfmea', tur: 'pfmea', ad: 'PFMEA', kaynakModul: 'Proses', bagli: false, kilitli: null, yururlukte: null, bekleyenler: [], durum: 'bagli_degil' };
+  const revizyonlar = { malzeme: urun, kilit: null, satirlar: [belge], gecmis: [], ilkKilitYapilabilir: false };
+  assert.equal(gecer(parcaRevizyonlariCevabi, revizyonlar), true);
+  assert.equal(gecer(parcaRevizyonlariCevabi, { ...revizyonlar, satirlar: [{ ...belge, durum: 'eski' }] }), false);
+  assert.equal(gecer(parcaRevizyonlariCevabi, { ...revizyonlar, satirlar: [{ ...belge, tur: 'step' }] }), false);
+  assert.equal(gecer(parcaRevizyonlariCevabi, { ...revizyonlar, kilit: { sira: 1, kaynak: 'elle', emirId: null, degisiklikNo: null, zaman: '2026-11-14T08:00:00.000Z' } }), false);
   const rapor = {
     cevrim: [], kararDagilimi: [{ emirNo: 'E-1', otomatik: 1, onayli: 2, mrb: 0 }], rotaOlgunlugu: [],
     maliyetler: [{ emirNo: 'E-1', hurda: null, rework: '12.50' }], hurdaMaliyeti: null, reworkMaliyeti: '12.50', engellenenNcDenemesi: null,
@@ -201,4 +210,12 @@ test('görevlerim: kapsam varsayılanı benim; satır işlemi bekleyen adım iş
   assert.equal(gecer(gorevlerimCevabi, cevap), true);
   assert.equal(gecer(gorevlerimCevabi, { ...cevap, gorevler: [{ ...satir, islem: 'degisiklik-yonetimi.talep-ac' }] }), false);
   assert.equal(gecer(gorevlerimCevabi, { ...cevap, ekipSayisi: undefined }), false);
+});
+
+test('3998: öğe sürümü yalnız NC programında; aynı kimlikte geçiş yalnız sürümle', () => {
+  assert.equal(gecer(ogeGovdesi, { tur: 'nc-programi', eskiRevizyonId: 7, yeniRevizyonId: 7 }), false);
+  assert.equal(gecer(ogeGovdesi, { tur: 'nc-programi', eskiRevizyonId: 7, yeniRevizyonId: 7, yeniSurum: 5 }), true);
+  assert.equal(gecer(ogeGovdesi, { tur: 'nc-programi', eskiRevizyonId: 7, yeniRevizyonId: null, yeniSurum: 5 }), false);
+  assert.equal(gecer(ogeGovdesi, { tur: 'rota', eskiRevizyonId: 3, yeniRevizyonId: 4, yeniSurum: 1 }), false);
+  assert.equal(gecer(ogeGovdesi, { tur: 'rota', eskiRevizyonId: 3, yeniRevizyonId: 4 }), true);
 });

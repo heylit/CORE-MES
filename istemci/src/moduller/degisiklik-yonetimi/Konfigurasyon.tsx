@@ -14,6 +14,7 @@ import { AKIS_ASAMALARI, parcaAkisi } from './akis.ts';
 import { analizAnahtarlari } from './analiz-anahtarlari.ts';
 import { malzemeEtiketi, type AileDugumu } from './analiz.ts';
 import { AileIpligiGrafigi } from './DijitalIplik.tsx';
+import { ParcaRevizyonlari } from './ParcaRevizyonlari.tsx';
 import { SeriSeridi } from './SeriSeridi.tsx';
 import { YeniTalep } from './talep/YeniTalep.tsx';
 import './analiz.css';
@@ -105,13 +106,16 @@ type GecmisSatiri = KonfigurasyonGecmisSatiri & { yururlukte: boolean };
 const gecmisSutunlari: readonly Sutun<GecmisSatiri>[] = [
   { anahtar: 'rev', baslik: 'Parça rev', mono: true, kirilmaz: true, hucre: (g) => tire(g.parcaRevizyonu) },
   {
+    // İlk kilidin (3998) emri yoktur.
     anahtar: 'no', baslik: 'Getiren değişiklik', mono: true, kartta: true,
-    hucre: (g) => <Link to={`${KOK}/degisiklikler/emirler/${g.emirId}`} className="mono tc-dy-emir-baglantisi">{g.degisiklikNo}</Link>, csv: (g) => g.degisiklikNo,
+    hucre: (g) => (g.emirId === null ? 'İlk kilit'
+      : <Link to={`${KOK}/degisiklikler/emirler/${g.emirId}`} className="mono tc-dy-emir-baglantisi">{g.degisiklikNo}</Link>),
+    csv: (g) => g.degisiklikNo ?? 'İlk kilit',
   },
   {
     // 3832: tam ECN emrin ECN sekmesinde; burada yalnız teyit sayısı ve bağlantı.
     anahtar: 'ecn', baslik: 'ECN', kartta: true, bossaGizle: true,
-    hucre: (g) => (g.ecn === null ? '' : (
+    hucre: (g) => (g.ecn === null || g.emirId === null ? '' : (
       <Link to={`${KOK}/degisiklikler/emirler/${g.emirId}?sekme=ecn`} className="tc-dy-emir-baglantisi">
         {`${g.ecn.uygulandi}/${g.ecn.toplam} bölüm uyguladı`}
       </Link>
@@ -235,6 +239,7 @@ export function Konfigurasyon() {
             : (
               <>
                 <DegisiklikAkisi liste={sorgu.data.acikDegisiklikler} />
+                <ParcaRevizyonlari malzemeId={sorgu.data.sonUrun.malzemeId} talepAc={talepAcabilir ? () => { yeniYaz(true); } : undefined} />
                 {sorgu.data.seriler === null
                   ? <p className="tc-dy-not">{malzemeEtiketi(sorgu.data.sonUrun)} seri numarasıyla izlenmiyor; konfigürasyon emir ve lot bazında izlenir.</p>
                   : (
