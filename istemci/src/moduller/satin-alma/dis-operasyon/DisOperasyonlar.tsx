@@ -2,7 +2,7 @@ import { useMemo, useState, type ReactNode } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import type { DisOperasyon } from '#paylasilan/sozlesme/satin-alma.ts';
-import type { FasonGidisGovdesi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
+import type { FasonGidisGovdesi, FasonHareketiCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { DurumKutusu, Dugme, Girdi, Kart, Menu, Pencere, Rozet, Tablo, useBildirim, type MenuOgesi, type Sutun } from '../../../ortak/arayuz/index.ts';
 import type { Siralama } from '../../../ortak/veri/liste-durumu.ts';
 import { ApiHatasi, api } from '../../../ortak/veri/api.ts';
@@ -95,6 +95,9 @@ export function disOperasyonSuz(liste: readonly DisOperasyon[], metin: string, d
   return l.sort((a, b) => { const x = deger(a), y = deger(b); return (x < y ? -1 : x > y ? 1 : 0) * yon || varsayilanSira(a, b); });
 }
 
+// 4000: gidiş yazılır ama istasyonda parça yoksa stok taşınmaz (borç #440); metin üretim emri panelindeki Fasona gönder ile aynıdır.
+const tasinamayanUyarisi = (emirNo: string, adet: number): string =>
+  `${emirNo} fasona gönderildi; ${String(adet)} adet stoktan taşınamadı (istasyonda parça yoktu). Dönüş mal kabulden girmeden önce parça, fasona giden adımın statüsüyle firmanın Yolda konumuna alınmalı (statü, üretim emri sayfasının Stok bölümünde "Statü atlat" ile değişir).`;
 const sayi = (m: string): number | null => (/^\d+$/.test(m.trim()) ? Number(m.trim()) : null);
 
 // Gidiş ve tamamlama üretim emirlerinin komutlarıdır (kart #995); adet sınırlarını sunucu denetler, ekran iletisini gösterir. Dönüş
@@ -104,13 +107,20 @@ function IslemPenceresi({ x, islem, kapat }: { x: DisOperasyon; islem: Islem; ka
   const { bildir } = useBildirim();
   const [gonderilen, gonderilenYaz] = useState('');
   const [hata, hataYaz] = useState<string | null>(null);
+  const [uyari, uyariYaz] = useState<string | null>(null);
   // Pencere açıkken kimlik korunur: ağ kopup yeniden basılan gidiş adedi iki kez saymaz.
   const [kimlik] = useState(yeniIstekKimligi);
   const yol = `/adimli-emirler/${x.uretimEmriId}/is-emirleri/${x.isEmriId}/fason-${islem}`;
   const gonder = useMutation({
     mutationFn: (govde: FasonGidisGovdesi | undefined) =>
-      tekrarKorumaliGonder((deneme) => api.post<unknown>(yol, govde, deneme), { ...SURE, istekKimligi: kimlik }),
-    onSuccess: () => {
+      tekrarKorumaliGonder((deneme) => api.post<Partial<FasonHareketiCevabi>>(yol, govde, deneme), { ...SURE, istekKimligi: kimlik }),
+    onSuccess: (c) => {
+      // 4000: istasyonda parça yoksa gönderim yazılır ama stok taşınmaz; pencere kapanmaz, depocu uyarıyı okur.
+      if (islem === 'gidis' && (c.tasinamayan ?? 0) > 0) {
+        uyariYaz(tasinamayanUyarisi(x.emirNo, c.tasinamayan!));
+        void istemci.invalidateQueries({ queryKey: anahtarlar.disOperasyonlar });
+        return;
+      }
       bildir('tamam', islem === 'gidis' ? `${x.emirNo} fasona gönderildi.` : `${x.emirNo} fason adımı tamamlandı.`);
       void istemci.invalidateQueries({ queryKey: anahtarlar.disOperasyonlar });
       kapat();
@@ -118,6 +128,8 @@ function IslemPenceresi({ x, islem, kapat }: { x: DisOperasyon; islem: Islem; ka
     onError: (h) => hataYaz(h instanceof ApiHatasi && h.sunucuIletisi ? h.sunucuIletisi : 'Kaydedilemedi; yeniden deneyin.'),
   });
   const kaydet = () => {
+    // Uyarı görünürken gönderim yazılmıştır: Enter yeni gidiş göndermez.
+    if (uyari) return;
     hataYaz(null);
     if (islem === 'tamamla') return gonder.mutate(undefined);
     const a = sayi(gonderilen);
@@ -126,12 +138,14 @@ function IslemPenceresi({ x, islem, kapat }: { x: DisOperasyon; islem: Islem; ka
   };
   return (
     <Pencere acik kapat={kapat} baslik={BASLIK[islem]}
-      alt={<><Dugme tur="birincil" simge="check" yukleniyor={gonder.isPending} onClick={kaydet}>Kaydet</Dugme><Dugme onClick={kapat}>Vazgeç</Dugme></>}>
+      alt={uyari ? <Dugme tur="birincil" onClick={kapat}>Tamam</Dugme>
+        : <><Dugme tur="birincil" simge="check" yukleniyor={gonder.isPending} onClick={kaydet}>Kaydet</Dugme><Dugme onClick={kapat}>Vazgeç</Dugme></>}>
       <form onSubmit={(e) => { e.preventDefault(); kaydet(); }} noValidate>
         <p>{x.emirNo}, adım {x.opNo}{x.adim ? ` ${x.adim}` : ''}{x.firmaAdi ? `, ${x.firmaAdi}` : ''}. Giden {adet(x.gonderilen)}, dönen {adet(x.donen)}, hurda {adet(x.hurda)}.</p>
-        {islem === 'gidis' && <Girdi etiket="Gönderilen adet" inputMode="numeric" value={gonderilen} onChange={(e) => gonderilenYaz(e.target.value)} required autoFocus />}
+        {islem === 'gidis' && <Girdi etiket="Gönderilen adet" inputMode="numeric" value={gonderilen} onChange={(e) => gonderilenYaz(e.target.value)} required autoFocus readOnly={uyari !== null} />}
         {islem === 'tamamla' && <p>Adım dönen sağlam adetle ({adet(x.donen)}) biter; sonraki adıma geçilir.</p>}
         {hata && <p role="alert">{hata}</p>}
+        {uyari && <p role="alert" className="sa-gidis-uyari">{uyari}</p>}
       </form>
     </Pencere>
   );

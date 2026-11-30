@@ -35,6 +35,15 @@ describe('Fasona gönder bölümü', () => {
     expect(gidis?.kimlik).toBeTruthy();
   });
 
+  it('4000: stoktan taşınamayan adet varsa gönderim yazıldı denir ve uyarı çıkar', async () => {
+    sunucuKur(FASONCU, { ...siradaki(FASON), 'POST /adimli-emirler/3/is-emirleri/31/fason-gidis': () => json(200, { hareketId: 1, tasinamayan: 7 }) });
+    ac(ekran, '/');
+    await screen.findByLabelText(/Gönderilen adet/);
+    fireEvent.click(screen.getByRole('button', { name: 'Fasona gönder' }));
+    expect((await screen.findByRole('alert')).textContent).toMatch(/^EM-3 fasona gönderildi; 7 adet stoktan taşınamadı/);
+    expect(screen.queryByRole('status')).toBeNull();
+  });
+
   it('sunucunun reddi iletisiyle gösterilir; sıfır adet gönderilmez', async () => {
     const istekler = sunucuKur(FASONCU, {
       ...siradaki(FASON),

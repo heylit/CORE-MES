@@ -45,6 +45,8 @@ export interface FasonHareketiOlayi {
   kisiId: number;
   // Depo çıkışının yazdığı gidişte sevkiyat kalemi (960); elle gidişte ve dönüşte null.
   sevkKalemiId: number | null;
+  // 4000: stok dinleyicisi gidişte istasyondan taşıyamadığı adedi yazar; gidişi yazan uç ekrana uyarı olarak döner (gönderim yine yazılır).
+  tasinamayan?: number;
 }
 
 // İş emri kopyalandı (1203 b): bölünen partinin kolu ve hatalı adımın tekrarı kaynak adımın kopyasıdır. Rota, kopyaya kaynak adımın

@@ -9,7 +9,7 @@ import {
   binde, bindenMetin, bolmeNo, cikisOnerisi, teslimLotlari, duzeltmeEngeli, dusumKarari, geriAlmaEngeli, gozKodu, ilkGirisBirlesik, kalanAmbalajAdedi, logoAmbari,
   logoEslesmeDurumu, logoyaGiderMi, malKabulGozOnerisi, malKabulSatirTuru, farkliKartOnayiGerekir, rotaSirala, partiDenetimi, partiGereksinimi, partiSec, rafGozleri, sayimBekliyorMu, sayimFarki, sayimKarariEngeli, sayimOnayaGiderMi, siparisMalzemeEngeli, stokDurumu, stoklanirMi, tersYon,
   ihtiyacToplami, kalanSarf, stokDegeri, alisFiyatlari, tamamlamaEngeli, depoKoduOner, haritaPlani, istekListeEngeli, adimMiktarEngeli, istekKarsilamalari,
-  adetMiktari, birikimliMiktar, kalanAdimAdedi, kaynaklardanAl, uretimAdimPlani, dalliAdimPlani, tasimaKaynagi, gelenOrani, oranliAdet, type ZincirAdimi, rezerveSiniri, fasonGonderimiEksikMi, partiEtiketi, koduDegisenler,
+  adetMiktari, tasinanAdet, birikimliMiktar, kalanAdimAdedi, kaynaklardanAl, uretimAdimPlani, dalliAdimPlani, tasimaKaynagi, gelenOrani, oranliAdet, type ZincirAdimi, rezerveSiniri, fasonGonderimiEksikMi, partiEtiketi, koduDegisenler,
   sevkAdediBinde, sevkKaynaklariSec, urunSevkAdimlari, elleSarfMahsubu, kaliteKarariHareketiMi, karantinaEngeli, FASON_DONUS_KARANTINA, fasonDonusKonumuEngeli, GKK_GIRIS_KARANTINA, gkkGirisKonumuEngeli, girisKontroluDuzeltmeEngeli, katalogEtiketiStokKodu, geriDusmeKodlari, siparisBagiEngeli,
   sevkCikisEngeli, istasyondanIstekEngeli, okutarakAlmaEngeli, itirazSonu,
   eksiKaliteEngeli, uretimGirisiEngeli, uretimGirisiDurumEngeli, uretimGirisiHedefi, uretimGirisiKartEngeli, uretimGirisiKesirEngeli, statuKartEngeli, malKabulKonumuEngeli, gozTamSayildiMi, SAYIM_DISI_KONUMLAR, sevkAciklamasi, sevkTeslimIsi, faturaliSevkEngeli,
@@ -1133,5 +1133,15 @@ describe('3337-3 a: kart adedi önerisi', () => {
   test('depocunun adedi emrin adedini geçemez', () => {
     assert.equal(kartAdediEngeli(10, 10), null);
     assert.equal(kartAdediEngeli(11, 10), KART_ADEDI_FAZLA);
+  });
+});
+
+describe('fason gidişinde taşınan adet (4000 R1)', () => {
+  test('tam taşımada yukarı yuvarlanan birimde eksik adet çıkmaz; kısmi taşıma karşılanan tam adedi verir', () => {
+    for (const birim of ['0.3333', '0.0005', '1', '2.5']) assert.equal(tasinanAdet(adetMiktari(3000n, birim), 3, birim), 3, birim);
+    assert.equal(tasinanAdet(2000n, 3, '1'), 2);
+    assert.equal(tasinanAdet(0n, 3, '1'), 0);
+    assert.equal(tasinanAdet(adetMiktari(1000n, '0.3333'), 3, '0.3333'), 1);
+    assert.equal(tasinanAdet(adetMiktari(1000n, '0.3333') - 1n, 3, '0.3333'), 0);
   });
 });

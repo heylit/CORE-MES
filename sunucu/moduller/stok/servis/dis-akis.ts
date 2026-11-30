@@ -11,7 +11,7 @@ import type { DepoKalemi, FasonSevkiOlayi, UrunSevkiOlayi, UrunSevkSatiri } from
 import { emirDurumlari, fasonAktarimiKaydet, fasonDonusuKaydet, fasonYoluOku, fasonHareketiOzeti, fasonIsEmirleri, isEmriOzeti, uretimEmriOzeti, emirNolari } from '../../uretim-emirleri/disari.ts';
 import type { FasonHareketiOlayi } from '../../uretim-emirleri/disari.ts';
 import { bildirimGonder } from '../../bildirim/disari.ts';
-import { binde, bindenMetin, stoklanirMi, kaynaklardanAl, adetMiktari, sevkAdediBinde, sevkKaynaklariSec, urunSevkAdimlari, sevkAciklamasi, FASON_GKK_GOREVI, fasonGkkKaynagi } from '../kurallar.ts';
+import { binde, bindenMetin, stoklanirMi, kaynaklardanAl, adetMiktari, sevkAdediBinde, sevkKaynaklariSec, urunSevkAdimlari, sevkAciklamasi, FASON_GKK_GOREVI, fasonGkkKaynagi, FASON_DONUS_PARCA_GITMEDI, FASON_DONUS_HEPSI_DONDU, tasinanAdet } from '../kurallar.ts';
 import type { SevkBakiyesi } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
 import { anaDepo } from './depo.ts';
@@ -370,12 +370,15 @@ export async function fasonHareketiYansit(db: Db, olay: FasonHareketiOlayi): Pro
     if (h.adet <= 0 || olay.oncekiIsEmriId === null) return;
     const onceki = await isEmriOzeti(db, olay.oncekiIsEmriId);
     const kaynak = onceki?.istasyonId == null ? null : await sorgular.istasyonKonumu(db, onceki.istasyonId);
-    if (kaynak === null) return;
+    // 4000: önceki adımın stok konumu yoksa (hiç açılmamış ya da istasyonsuz) hiçbir parça taşınmaz; pano da bunu eksik sayar.
+    if (kaynak === null) { olay.tasinamayan = h.adet; return; }
     const hedef = await firmaKonumuBul(db, h.firmaId, 'yolda');
     const yari = b.yari;
-    await korumali(() => (yari
+    const tasinan = await korumali(() => (yari
       ? yariParcayiTasi(db, olay.kisiId, yari, { uretimEmriId: h.uretimEmriId, kaynaklar: [kaynak], hedef, miktar: adetMiktari(BigInt(h.adet) * 1000n, yari.birim), aciklama }).then((x) => x.tasinan)
       : emirParcasiniTasi(db, olay.kisiId, { malzemeId, uretimEmriId: h.uretimEmriId, kaynak, hedef, miktar: BigInt(h.adet) * 1000n, aciklama })));
+    // 4000: taşınan stok miktarı adede çevrilir; eksik adet gidişi yazan uca döner.
+    olay.tasinamayan = h.adet - tasinanAdet(tasinan, h.adet, yari ? yari.birim : '1');
     return;
   }
   const konumlar = await firmaKonumlari(db, h.firmaId);
@@ -414,7 +417,11 @@ export async function fasonIsindenDonus(
   const birAdet = adetMiktari(1000n, plan.yari.birim);
   const olan = birAdet > 0n ? (firmada / birAdet) * 1000n : 0n;
   const adet = d.adet < olan ? d.adet : olan;
-  if (adet <= 0n) throw dogrulama('Firmada bu işin parçası yok; gönderim Dış operasyonlardan yazılır.', `${d.alan}.fasonIsi`);
+  if (adet <= 0n) {
+    const o = (await fasonIsEmirleri(db)).find((x) => x.isEmriId === d.isEmriId);
+    const acik = (o?.gonderilen ?? 0) - (o?.donen ?? 0) - (o?.hurda ?? 0);
+    throw dogrulama(acik > 0 ? FASON_DONUS_PARCA_GITMEDI : FASON_DONUS_HEPSI_DONDU, `${d.alan}.fasonIsi`);
+  }
   // 3708: kaynağında muayeneli fasonda dönüş yalnız adet ve hasar kontrolüyle girer: parça serbest girer (karantina ve GKK yok).
   const yol = await fasonYoluOku(db, is.uretimEmriId, d.isEmriId);
   const hasar = d.hasarAdet ?? 0;
