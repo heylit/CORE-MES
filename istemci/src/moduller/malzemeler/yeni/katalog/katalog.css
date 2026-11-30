@@ -39,7 +39,8 @@
     inline-size: var(--dokunma); min-inline-size: var(--dokunma); padding-inline: 0; justify-content: center; gap: 0;
   }
   .tc-mk-araclar > .tc-mk-sutunlar > summary { display: inline-flex; }
-  .tc-mk-grupla { flex: 1 1 0; min-width: 0; }
+  /* Seçim en uzun seçeneği kesmeden gösterir; sığmazsa (yakınlaştırma) kendi satırına iner. */
+  .tc-mk-grupla { flex: 1 1 auto; min-width: max-content; }
   .tc-mk-grupla > select { min-width: 0; inline-size: 100%; }
 }
 
