@@ -111,7 +111,7 @@ describe('Proje > Görevler > Emir × madde (3396 A, 3430 a)', () => {
     const tablo = await screen.findByRole('table', { name: 'Emir görevleri' });
     fireEvent.click(within(tablo).getByRole('button', { name: /Çizim revizyonu: görev Atanmamış/ }));
     expect(screen.queryByRole('button', { name: 'Bu emirde gerekmez' }), 'durduran madde işaretlenemez').toBeNull();
-    expect(screen.getByRole('region', { name: 'Görev ayrıntısı' }).textContent).toContain('Durduran madde (CNC, çizim, yayın) bu emirde gerekmez diye işaretlenemez');
+    expect(screen.getByRole('region', { name: 'Görev ayrıntısı' }).textContent).toContain('Başlatmayı durduran madde bu emirde gerekmez diye işaretlenemez');
     fireEvent.click(within(tablo).getByRole('button', { name: /Aparat: görev/ }));
     expect(screen.getByRole('button', { name: 'Bu emirde gerekmez' })).toBeTruthy();
     cleanup();

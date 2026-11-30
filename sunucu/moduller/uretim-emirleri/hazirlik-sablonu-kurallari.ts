@@ -5,8 +5,8 @@ export const SABLON_MADDE_KAPALI = 'Hazırlık maddesi bulunamadı ya da kapalı
 export const SABLON_ROL_YOK = 'Rol bulunamadı.';
 export const SABLON_TIP_YOK = 'Operasyon türü bulunamadı.';
 export const SABLON_DEGISTI = 'Şablon başkası tarafından değiştirildi; sayfayı yenileyip tekrar deneyin.';
-export const OZEL_DURDURAN = 'Durduran madde (CNC, çizim, yayın) bu emirde kapatılamaz.';
-export const SABLON_DURDURAN_YETKI = 'Başlatmayı durduran maddeyi (CNC, çizim, yayın) şablonda yalnız müdür kapatabilir.';
+export const OZEL_DURDURAN = 'Başlatmayı durduran madde bu emirde kapatılamaz.';
+export const SABLON_DURDURAN_YETKI = 'Başlatmayı durduran maddeyi şablonda yalnız müdür kapatabilir.';
 export const SABLON_DURDURAN_GEREKCE = 'Başlatmayı durduran maddeyi kapatmak için gerekçe yazın.';
 export const OP_MADDE_TEKRARI = 'Bu operasyonda aynı adlı madde zaten var.';
 export const OP_FARKI_YOK = 'Bu operasyonda şablondan fark yok.';
@@ -68,7 +68,7 @@ export const maddeAdiAnahtari = (ad: string): string => ad.trim().replace(/\s+/g
 export const maddeAdiVarMi = (mevcut: readonly string[], ad: string): boolean => mevcut.some((m) => maddeAdiAnahtari(m) === maddeAdiAnahtari(ad));
 
 // 3948: operasyon türüne göre önerilen hazırlık listesi. Öneri yalnız "gerekmez" maddeleri söyler; listede olmayan (yeni eklenen ya da özel) madde gerekli kalır.
-// Öneri kendiliğinden yazılmaz: kişi Şablon ekranında yükler ve kendi adıyla kaydeder (3688 kuralı). Durduran madde (CNC, çizim, yayın) öneride kapalı olsa da
+// Öneri kendiliğinden yazılmaz: kişi Şablon ekranında yükler ve kendi adıyla kaydeder (3688 kuralı). Durduran madde öneride kapalı olsa da
 // yalnız müdür kapatır (3740); müdür olmayanın kaydında gerekli kalır. Tür koduna özel satır grubu geçer; grubu bilinmeyen tür için öneri yoktur.
 export interface HazirlikOnerisi { anahtar: string; ad: string; gerekmez: readonly string[] }
 const TAKIMSIZ = ['takim-omru', 'takim-hazirla'] as const;

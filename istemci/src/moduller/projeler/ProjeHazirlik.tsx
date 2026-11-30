@@ -235,7 +235,7 @@ function GorevPaneli({ gorev, baslik, durduran, atar, gerekmezYazar, projeId, ka
   const [gerekmez, gerekmezYaz] = useState(false);
   const acikDurum = GEREKMEZ_ACIK_DURUMLAR.has(gorev.durum);
   const isaretlenebilir = gerekmezYazar && !durduran && acikDurum;
-  const isaretNedeni = !gerekmezYazar ? null : durduran ? 'Durduran madde (CNC, çizim, yayın) bu emirde gerekmez diye işaretlenemez.' : acikDurum ? null : 'Kontrolde ya da biten görev işaretlenemez.';
+  const isaretNedeni = !gerekmezYazar ? null : durduran ? 'Başlatmayı durduran madde bu emirde gerekmez diye işaretlenemez.' : acikDurum ? null : 'Kontrolde ya da biten görev işaretlenemez.';
   const atanabilir = atar && (hal === 'atanmamis' || hal === 'yapiliyor');
   return (
     <section className="tc-prj-hz-panel" aria-label="Görev ayrıntısı">
