@@ -185,3 +185,17 @@ test('3973: yemek ve servis bedeli süzülür ve geri yazmada korunur', () => {
   assert.equal(((geri['D'] as Nesne)['mesaiSis'] as Nesne)['kisiEk'], 120);
   assert.equal((geri['iz'] as Nesne[])[3]!['ayrinti'], '120 → 150 TL/kişi');
 });
+
+test('3973: eski kayıttaki "Mesai kuralı / kisiEk" satırı da süzülür ve geri konur; başka mesai kuralı kalır', () => {
+  const S = ornek();
+  (S['iz'] as Nesne[]).push(
+    { t: 5, kim: 'Deneme', rol: '', sayfa: 'Maliyet', ne: 'Mesai kuralı', ayrinti: 'kisiEk: 120 → 150' },
+    { t: 6, kim: 'Deneme', rol: '', sayfa: 'Maliyet', ne: 'Mesai kuralı', ayrinti: 'gunlukSinir: 11 → 10' },
+  );
+  const iz = (maliyetsizCalisma(S) as Nesne)['iz'] as Nesne[];
+  assert.deepEqual(iz.slice(3).map((x) => x['ayrinti']), ['', 'gunlukSinir: 11 → 10']);
+  const geri = maliyetiGeriKoy({ ...S, iz }, S) as Nesne;
+  assert.equal((geri['iz'] as Nesne[])[3]!['ayrinti'], 'kisiEk: 120 → 150');
+  assert.equal(ayrintiyiSuz({ ne: 'Mesai kuralı', ayrinti: 'kisiEk: 1 → 2' }).ayrinti, '');
+  assert.equal(ayrintiyiSuz({ ne: 'Mesai kuralı', ayrinti: 'kisiEk: 1 → 2' }, { maliyet: true, gelir: false }).ayrinti, 'kisiEk: 1 → 2');
+});
