@@ -13,3 +13,6 @@ export async function parcaninNcProgramKunyeleri(db: Db, malzemeId: number): Pro
 
 // Projedeki APQP teslimatları parça proses dosyasının halkalarını okur; yetki denetlemez, çağıran korur.
 export { parcaDosyasi } from './servis.ts';
+
+// Kontrol planı (3970 a): Kalite Merkezi'ne kablolama ile bağlanır (kalite-merkezi bu modülü ithal edemez); yetki denetlemez.
+export { pfmeaKontrolKaynagi, type PfmeaKontrolKaynagi } from './servis.ts';

@@ -3,7 +3,7 @@ import { describe, test } from 'node:test';
 import { PROSES_HALKALARI } from '#paylasilan/sozlesme/proses.ts';
 import {
   akisSayilari, ayniRevizyon, cizimHalkasi, gecerliProgramlar, ilkParcaHalkasi, kontrolHalkasi, ncHalkalari, operasyonlar, planKarakteristigi, plansizOperasyonlar,
-  ncOnayReddi, ncYazimDurumu, revizyonKoduGecerliMi, revizyonListesi, revizyonSec, rotaHalkasi, zincir,
+  ncOnayReddi, ncYazimDurumu, revizyonKoduGecerliMi, revizyonListesi, revizyonSec, rotaHalkasi, zincir, zincirNolariVer,
 } from './kurallar.ts';
 
 describe('proses: halka durumları (3290)', () => {
@@ -143,5 +143,16 @@ describe('NC onay kuralı (3923-5)', () => {
     assert.deepEqual(ncYazimDurumu('onayli', 'eski'), { durum: 'eski' });
     assert.equal(ncOnayReddi('dogrulandi'), null);
     for (const d of ['taslak', 'onayli', 'eski'] as const) assert.notEqual(ncOnayReddi(d), null, d);
+  });
+});
+
+describe('Zincir numarası (3966)', () => {
+  test('yeni zincir sayaçtan sırayla; var olan numara korunur; sayaç üstü ve yinelenen numara reddedilir', () => {
+    const r = zincirNolariVer([{ zincirNo: 3 }, { zincirNo: null }, { zincirNo: 1 }, { zincirNo: null }], 5);
+    assert.deepEqual(r, { tamam: true, satirlar: [{ zincirNo: 3 }, { zincirNo: 6 }, { zincirNo: 1 }, { zincirNo: 7 }], son: 7 });
+    assert.deepEqual(zincirNolariVer([], 4), { tamam: true, satirlar: [], son: 4 });
+    assert.equal(zincirNolariVer([{ zincirNo: 6 }], 5).tamam, false);
+    const y = zincirNolariVer([{ zincirNo: 2 }, { zincirNo: 2 }], 5);
+    assert.ok(!y.tamam && y.alan === 'satirlar.1.zincirNo');
   });
 });

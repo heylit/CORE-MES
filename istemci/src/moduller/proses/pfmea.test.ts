@@ -3,7 +3,7 @@ import type { PfmeaAksiyonu, PfmeaSatiri, ProsesOperasyonu } from '#paylasilan/s
 import { kontrolPlaniAdaylari, listeKur, pfmeaSuz, pfmeaUyarilari, sayac, yayinKapisi } from './pfmea.ts';
 
 const satir = (sira: number, ek: Partial<PfmeaSatiri> = {}): PfmeaSatiri => ({
-  sira, opNo: 10, islev: null, hataTuru: `Hata ${String(sira)}`, etki: null, siddet: null, neden: null, olasilik: null, onleme: null, tespit: null,
+  sira, zincirNo: sira, opNo: 10, islev: null, hataTuru: `Hata ${String(sira)}`, etki: null, siddet: null, neden: null, olasilik: null, onleme: null, tespit: null,
   tespitPuani: null, balonNo: null, nedenIsOgesiSira: null, aksiyonlar: [], sonraSiddet: null, sonraOlasilik: null, sonraTespit: null, gerekce: null, oncelik: null, sonraOncelik: null, ...ek,
 });
 const op = { opNo: 10, ad: 'Torna', fason: false } as ProsesOperasyonu;

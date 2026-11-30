@@ -353,3 +353,18 @@ export function zincirOgeReddi(zincirler: readonly { opNo: number | null; nedenI
   }
   return null;
 }
+
+// Zincir numarası (3966): var olan zincir okunan numarasını geri gönderir; yeni zincir (null) sayaçtan sırayla numara alır. Verilmemiş
+// (sayacın üstündeki) ya da listede iki kez geçen numara reddedilir: kontrol planının bağı yanlış zincire kaymasın.
+export function zincirNolariVer<T extends { zincirNo: number | null }>(satirlar: readonly T[], son: number):
+  { tamam: true; satirlar: (T & { zincirNo: number })[]; son: number } | { tamam: false; ileti: string; alan: string } {
+  const gorulen = new Set<number>();
+  for (const [i, s] of satirlar.entries()) {
+    if (s.zincirNo === null) continue;
+    if (s.zincirNo > son) return { tamam: false, ileti: 'Zincir numarası bu PFMEA\'da verilmemiş; sayfayı yenileyin.', alan: `satirlar.${String(i)}.zincirNo` };
+    if (gorulen.has(s.zincirNo)) return { tamam: false, ileti: 'Aynı zincir numarası iki satırda olamaz.', alan: `satirlar.${String(i)}.zincirNo` };
+    gorulen.add(s.zincirNo);
+  }
+  let n = son;
+  return { tamam: true, satirlar: satirlar.map((s) => ({ ...s, zincirNo: s.zincirNo ?? ++n })), son: n };
+}

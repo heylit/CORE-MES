@@ -19,7 +19,7 @@ import {
 import { acikEmirler, malzemelerinAcikEmirleri } from '../uretim-emirleri/disari.ts';
 import {
   akisSayilari, apKurallariReddi, ncOnayReddi, ncYazimDurumu, pfmeaPanoOzeti, yayinEksikleri, YAYIN_EKSIK_ILETISI, pfmeaYapiReddi, zincirOgeReddi, ayniRevizyon, cizimHalkasi, eylemOnceligi, pfmeaReddi, gecerliProgramlar, ilkParcaHalkasi, kontrolHalkasi, ncHalkalari, operasyonlar, planKarakteristigi, plansizOperasyonlar, revizyonKoduGecerliMi,
-  revizyonListesi, revizyonSec, rotaHalkasi, zincir,
+  revizyonListesi, revizyonSec, rotaHalkasi, zincir, zincirNolariVer,
 } from './kurallar.ts';
 import * as sorgular from './sorgular.ts';
 import type { OperasyonGirdisi } from './kurallar.ts';
@@ -302,17 +302,28 @@ export async function pfmeaKaydet(db: Db, kisiId: number, malzemeNo: number, g: 
   if (red !== null) throw dogrulama(red.ileti, red.alan);
   const surum = g.surum === null ? await sorgular.pfmeaBaslat(db, malzemeNo, kisiId) : await sorgular.pfmeaSurumuArtir(db, malzemeNo, g.surum, kisiId);
   if (surum === null) throw eskiSurum();
+  const numara = zincirNolariVer(g.satirlar, await sorgular.sonZincirNo(db, malzemeNo));
+  if (!numara.tamam) throw dogrulama(numara.ileti, numara.alan);
   return kisitKorumali(PFMEA_KISITLARI, async () => {
-    await sorgular.pfmeaSatirlariYaz(db, malzemeNo, g.satirlar);
+    await sorgular.pfmeaSatirlariYaz(db, malzemeNo, numara.satirlar);
+    await sorgular.sonZincirNoYaz(db, malzemeNo, numara.son);
     return { surum };
   });
+}
+
+function zincirNoTamamla(ham: unknown): unknown {
+  const i = ham as { pfmea?: { satirlar?: unknown } } | null;
+  const satirlar = i?.pfmea?.satirlar;
+  if (!Array.isArray(satirlar)) return ham;
+  return { ...i, pfmea: { ...i?.pfmea, satirlar: satirlar.map((x: { sira?: unknown; zincirNo?: unknown }) => (x.zincirNo === undefined ? { ...x, zincirNo: x.sira } : x)) } };
 }
 
 // Donmuş içerik yazıldığı biçimle saklanır. Sözleşme ileride değişirse eski biçim burada bugünkü biçime çevrilir; bilinmeyen biçim açık hatadır.
 const YAYIN_BICIMI = 1;
 function yayinIceriginiOku(ham: unknown): PfmeaYayinCevabi['icerik'] {
   const bicim = (ham as { bicim?: unknown } | null)?.bicim;
-  if (bicim === YAYIN_BICIMI) return pfmeaYayinCevabi.shape.icerik.parse(ham);
+  // 3966 öncesi donmuş içerikte zincir numarası yoktur; o gün numara sıraya eşitti (göç 20261130064400 aynı kuralla doldurur).
+  if (bicim === YAYIN_BICIMI) return pfmeaYayinCevabi.shape.icerik.parse(zincirNoTamamla(ham));
   throw new Error(`PFMEA yayın içeriğinin biçimi tanınmıyor: ${String(bicim)}`);
 }
 
@@ -431,4 +442,29 @@ export async function prosesPanoHalkalari(db: Db): Promise<ProsesPanoHalkalariCe
     parcalar.push({ malzemeNo: no, halkalar: d.halkalar.map(({ anahtar, durum, ozet }) => ({ anahtar, durum, ozet })) });
   }
   return { parcalar };
+}
+
+// Kontrol planı kaynağı (3970 a): Kalite Merkezi planı PFMEA zincirlerini (malzeme, zincir no) ile bağlar; öncelik bugünkü AP
+// tablosuyla hesaplanır. PFMEA yoksa null. Yetki denetlemez, çağıran korur.
+export async function pfmeaKontrolKaynagi(db: Db, malzemeId: number): Promise<PfmeaKontrolKaynagi | null> {
+  const baslik = await sorgular.pfmeaBasligi(db, malzemeId);
+  if (baslik === null) return null;
+  const ap = await etkinApKurallari(db);
+  const yayinlar = await sorgular.pfmeaYayinlari(db, malzemeId);
+  return {
+    surum: baslik.surum,
+    yayinliRevizyon: yayinlar.reduce<number | null>((en, y) => (en === null || y.revizyon > en ? y.revizyon : en), null),
+    zincirler: (await sorgular.pfmeaSatirlari(db, malzemeId)).map((x) => ({
+      zincirNo: x.zincirNo, opNo: x.opNo, balonNo: x.balonNo, hataTuru: x.hataTuru, etki: x.etki, siddet: x.siddet, neden: x.neden,
+      onleme: x.onleme, tespit: x.tespit, oncelik: eylemOnceligi(ap.kurallar, x.siddet, x.olasilik, x.tespitPuani),
+    })),
+  };
+}
+export interface PfmeaKontrolKaynagi {
+  surum: number;
+  yayinliRevizyon: number | null;
+  zincirler: {
+    zincirNo: number; opNo: number | null; balonNo: number | null; hataTuru: string; etki: string | null; siddet: number | null; neden: string | null;
+    onleme: string | null; tespit: string | null; oncelik: 'yuksek' | 'orta' | 'dusuk' | null;
+  }[];
 }

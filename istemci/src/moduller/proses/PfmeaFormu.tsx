@@ -1,12 +1,13 @@
-import { useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
+import { Link } from 'react-router-dom';
 import { eylemOnceligi } from '#paylasilan/pfmea.ts';
 import type {
   PfmeaAksiyonDurumu, PfmeaAksiyonTuru, PfmeaApKurali, PfmeaApGovdesi, PfmeaCevabi, PfmeaKaydetGovdesi, PfmeaOnceligi, PfmeaSatirGirdisi, PfmeaSatiri, ProsesOperasyonu,
 } from '#paylasilan/sozlesme/proses.ts';
-import { CokSatir, Dugme, FormPenceresi, Girdi, Rozet, Secim, useBildirim } from '../../ortak/arayuz/index.ts';
+import { CokSatir, Dugme, FormPenceresi, Girdi, OnayPenceresi, Rozet, Secim, Simge, useBildirim } from '../../ortak/arayuz/index.ts';
 import { api } from '../../ortak/veri/api.ts';
-import { useForm } from '../../ortak/veri/form.ts';
+import { useForm, useHataOdagi } from '../../ortak/veri/form.ts';
 import { tekrarKorumaliGonder, yeniIstekKimligi } from '../../ortak/veri/istek-kimligi.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { AKSIYON_DURUMU, AKSIYON_TURU, AP, IS_OGESI_TURU, aksiyonVar, bosKural, listeKur } from './pfmea.ts';
@@ -22,6 +23,22 @@ export async function pfmeaYaz(malzemeNo: number, govde: PfmeaKaydetGovdesi, ist
 }
 
 const PUANLAR = Array.from({ length: 10 }, (_, i) => ({ deger: String(i + 1), baslik: String(i + 1) }));
+const PUAN_DEGERLERI = PUANLAR.map((p) => p.deger);
+
+// S/O/D puanı 1-10 düğmeleriyle (3966 a): tek dokunuşla seçilir, seçili puana yeniden basmak puanı boşaltır.
+function PuanSecici({ etiket, deger, hata, degistir }: { etiket: string; deger: string; hata: string | undefined; degistir: (x: string) => void }) {
+  return (
+    <fieldset className="tc-proses-pf-puan" aria-invalid={hata === undefined ? undefined : true}>
+      <legend className="tc-proses-form-etiket">{etiket}</legend>
+      <div className="tc-proses-pf-puan-dugmeler">
+        {PUAN_DEGERLERI.map((p) => (
+          <button key={p} type="button" aria-pressed={deger === p} aria-label={`${etiket}: ${p}`} onClick={() => { degistir(deger === p ? '' : p); }}>{p}</button>
+        ))}
+      </div>
+      {hata !== undefined && <small className="tc-proses-form-hata" role="alert">{hata}</small>}
+    </fieldset>
+  );
+}
 
 interface Degerler {
   opNo: string; balonNo: string; nedenIsOgesiSira: string; islev: string; hataTuru: string; etki: string; siddet: string; neden: string; olasilik: string;
@@ -51,9 +68,10 @@ function ilkDegerler(s: PfmeaSatiri | null): Degerler {
 const tamamVar = (d: Degerler): boolean => d.aksiyonlar.some((a) => a.durum === 'tamam');
 
 // Gerekçe yalnız alan görünürken gider: aksiyon yazılınca ya da öncelik düşünce eski gerekçe kendiliğinden kalkar.
-function girdiKur(d: Degerler, gerekceAcik: boolean): PfmeaSatirGirdisi {
+function girdiKur(d: Degerler, gerekceAcik: boolean, zincirNo: number | null): PfmeaSatirGirdisi {
   const sonra = tamamVar(d);
   return {
+    zincirNo,
     opNo: sayi(d.opNo), balonNo: sayi(d.balonNo), nedenIsOgesiSira: sayi(d.nedenIsOgesiSira), islev: bosMu(d.islev), hataTuru: d.hataTuru.trim(), etki: bosMu(d.etki), siddet: sayi(d.siddet),
     neden: bosMu(d.neden), olasilik: sayi(d.olasilik), onleme: bosMu(d.onleme), tespit: bosMu(d.tespit), tespitPuani: sayi(d.tespitPuani),
     aksiyonlar: d.aksiyonlar.map((a) => ({
@@ -94,8 +112,9 @@ interface Ozellikler {
 }
 
 // Hata zinciri formu (3848-2, önizleme #a-satir): operasyon -> işlev -> hata türü -> etki (S) -> neden (O) -> önleme ve tespit (D)
-// -> aksiyon. Kayıt bütün listeyi yazar ve PFMEA sürümünü artırır.
-export function PfmeaFormu({ malzemeNo, veri, operasyonlar, satir, kapat }: Ozellikler) {
+// -> aksiyon. Kayıt bütün listeyi yazar ve PFMEA sürümünü artırır. Durum ve alanlar ortaktır: telefonda ve yeni zincirde yan
+// pencerede, geniş ekranda matrisin yanındaki panelde (3966 a) çizilir.
+function usePfmeaFormu({ malzemeNo, veri, operasyonlar, satir, kapat }: Ozellikler, kayittaKapat = true) {
   const istemci = useQueryClient();
   const bildirim = useBildirim();
   const [istekKimligi] = useState(yeniIstekKimligi);
@@ -114,12 +133,12 @@ export function PfmeaFormu({ malzemeNo, veri, operasyonlar, satir, kapat }: Ozel
       return alan.startsWith(onek) ? alan.slice(onek.length) : null;
     },
     kaydet: async (d) => {
-      const satirlar = listeKur(pfmea?.satirlar ?? [], satir?.sira ?? null, girdiKur(d, gerekceGorunur(d)));
+      const satirlar = listeKur(pfmea?.satirlar ?? [], satir?.sira ?? null, girdiKur(d, gerekceGorunur(d), satir?.zincirNo ?? null));
       const c = await pfmeaYaz(malzemeNo, { surum: pfmea?.surum ?? null, satirlar }, istekKimligi);
       await istemci.invalidateQueries({ queryKey: anahtarlar.pfmea(malzemeNo) });
       return c;
     },
-    basarili: () => { bildirim.bildir('tamam', 'Hata zinciri kaydedildi.'); kapat(); },
+    basarili: () => { bildirim.bildir('tamam', 'Hata zinciri kaydedildi.'); if (kayittaKapat) kapat(); },
   });
   const d = form.degerler;
   const oncelik = eylemOnceligi(veri.apKurallari, sayi(d.siddet), sayi(d.olasilik), sayi(d.tespitPuani));
@@ -132,14 +151,14 @@ export function PfmeaFormu({ malzemeNo, veri, operasyonlar, satir, kapat }: Ozel
   const ogeSecenekleri = (pfmea?.isOgeleri ?? []).filter((o) => String(o.opNo) === d.opNo)
     .map((o) => ({ deger: String(o.sira), baslik: `${IS_OGESI_TURU[o.tur]} · ${o.ad}` }));
   const puan = (ad: 'siddet' | 'olasilik' | 'tespitPuani' | 'sonraSiddet' | 'sonraOlasilik' | 'sonraTespit', etiket: string) => (
-    <Secim etiket={etiket} value={d[ad]} onChange={(o) => { form.degistir({ [ad]: o.target.value }); }} bosSecenek="—" secenekler={PUANLAR} hata={form.hata(ad)} />
+    <PuanSecici etiket={etiket} deger={d[ad]} hata={form.hata(ad)} degistir={(x) => { form.degistir({ [ad]: x }); }} />
   );
   const sonraAcik = tamamVar(d);
   const sonraOncelik = sonraAcik ? eylemOnceligi(veri.apKurallari, sayi(d.sonraSiddet), sayi(d.sonraOlasilik), sayi(d.sonraTespit)) : null;
   const aksiyonYaz = (i: number, yama: Partial<AksiyonDegeri>) => { form.degistir({ aksiyonlar: d.aksiyonlar.map((a, j) => (j === i ? { ...a, ...yama } : a)) }); };
 
-  return (
-    <FormPenceresi acik kapat={kapat} baslik={satir === null ? 'Hata zinciri ekle' : `Hata zinciri · ${satir.hataTuru}`} form={form}>
+  const alanlar = (
+    <>
       <p className="tc-proses-not">Kayıt yeni PFMEA sürümü açar.</p>
       <div className="tc-proses-form-iki">
         <Secim etiket="Operasyon" value={d.opNo} bosSecenek="Seçilmedi" secenekler={opSecenekleri} hata={form.hata('opNo')}
@@ -202,7 +221,63 @@ export function PfmeaFormu({ malzemeNo, veri, operasyonlar, satir, kapat }: Ozel
         <CokSatir etiket="Aksiyonsuz bırakma gerekçesi" rows={2} maxLength={300} {...form.alan('gerekce')}
           ipucu="Yüksek öncelikli zincir aksiyonsuz kalacaksa yayın için gerekçe yazılır (adım 7)." />
       )}
+    </>
+  );
+  return { form, alanlar };
+}
+
+export function PfmeaFormu(o: Ozellikler) {
+  const { form, alanlar } = usePfmeaFormu(o);
+  return (
+    <FormPenceresi acik kapat={o.kapat} baslik={o.satir === null ? 'Hata zinciri ekle' : `Hata zinciri · ${o.satir.hataTuru}`} form={form}>
+      {alanlar}
     </FormPenceresi>
+  );
+}
+
+// Matrisin yanındaki form paneli (3966 a): seçili zincir yerinde düzenlenir, matris görünür kalır. Kaydedilmemiş değişiklik varken
+// başka satıra geçmek ya da kapatmak önce sorar.
+export function PfmeaPaneli({ baslik, onceki, sonraki, uyarilar, ...o }: Ozellikler & {
+  satir: PfmeaSatiri; baslik: string; onceki: (() => void) | null; sonraki: (() => void) | null; uyarilar: readonly { metin: string; yol: string | null }[];
+}) {
+  // Panel kayıttan sonra açık kalır: kullanıcı matristeki yerini kaybetmez; yeni sürüm gelince panel yeniden kurulur (anahtar).
+  const { form, alanlar } = usePfmeaFormu(o, false);
+  const kimlik = useId();
+  const [ilk] = useState(() => JSON.stringify(form.degerler));
+  const [soru, soruYaz] = useState<(() => void) | null>(null);
+  const formKok = useRef<HTMLFormElement>(null);
+  useHataOdagi(form.hataNo, formKok);
+  const sor = (is: () => void) => { if (form.gonderiliyor) return; if (JSON.stringify(form.degerler) !== ilk) soruYaz(() => is); else is(); };
+  return (
+    <section className="tc-proses-pf-panel" aria-label={`${o.satir.hataTuru} formu`}>
+      <header className="tc-proses-pf-panel-bas">
+        <span className="tc-proses-pf-op">{baslik}</span>
+        <span className="tc-proses-nc-eylem">
+          <Dugme simge="chev-left" aria-label="Önceki zincir" disabled={onceki === null} onClick={() => { if (onceki) sor(onceki); }} />
+          <Dugme simge="chev-right" aria-label="Sonraki zincir" disabled={sonraki === null} onClick={() => { if (sonraki) sor(sonraki); }} />
+          <Dugme simge="x" aria-label="Paneli kapat" onClick={() => { sor(o.kapat); }} />
+        </span>
+      </header>
+      <h4 className="tc-proses-pf-hata">{o.satir.hataTuru}</h4>
+      {uyarilar.map((u) => (
+        <div key={u.metin} className="tc-proses-uyari tc-proses-pf-uyari" data-ton="uyari">
+          <p><Simge ad="alert" />{u.metin}</p>
+          {u.yol !== null && <Link className="tc-dugme tc-dugme-ikincil tc-dugme-normal" to={u.yol}><Simge ad="chev-right" />Kalite Merkezi'nde aç</Link>}
+        </div>
+      ))}
+      {form.genelHata !== null && <p className="tc-proses-uyari" role="alert"><Simge ad="alert" />{form.genelHata}</p>}
+      <form ref={formKok} id={kimlik} className="tc-proses-pf-panel-form" aria-label={`Hata zinciri · ${o.satir.hataTuru}`} noValidate onSubmit={form.gonder}>
+        {alanlar}
+      </form>
+      <footer className="tc-proses-pf-panel-alt">
+        <Dugme onClick={() => { sor(o.kapat); }} disabled={form.gonderiliyor}>Vazgeç</Dugme>
+        <Dugme tur="birincil" type="submit" form={kimlik} yukleniyor={form.gonderiliyor} tamam={form.kaydedildi}>Kaydet</Dugme>
+      </footer>
+      <OnayPenceresi acik={soru !== null} baslik="Kaydedilmemiş değişiklikler" onayMetni="Kaydetmeden geç" tehlikeli
+        onayla={() => { const is = soru; soruYaz(null); is?.(); }} vazgec={() => { soruYaz(null); }}>
+        <p>Bu zincirde kaydedilmemiş değişiklik var. Geçerseniz silinir.</p>
+      </OnayPenceresi>
+    </section>
   );
 }
 
