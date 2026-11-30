@@ -251,6 +251,19 @@ async function esikTl(db: Db, tutar: string, paraBirimi: string, kur: string, ta
   const kayitli = (await kurCiftiGetir(db, paraBirimi, tarih, 'alis'))?.kur ?? await sorgular.ilkAlisKuruSonra(db, paraBirimi, tarih);
   return { tutarTl: tlKarsiligi(tutar, esikKuru(kur, kayitli)), kurYok: kayitli === null };
 }
+// 3955: virman ve eşitleme tutarı hesabın para birimindedir; eşik o günkü kayıtlı alış kuruyla TL'ye çevrilir. Kayıtlı kur
+// hiç yoksa ve eşik tanımlıysa reddedilir (sıfır TL sayılıp kapı açılmaz; onay talebi TL tutarı ister).
+async function hesapEsikTl(db: Db, tur: OnayTuru, tutar: string, hesapId: number, tarih: string): Promise<string> {
+  const h = await sorgular.hesapGetir<Hesap>(db, hesapId);
+  if (!h) throw bulunamadi('Hesap bulunamadı.');
+  if (h.paraBirimi === 'TRY') return tutar;
+  const e = await esikTl(db, tutar, h.paraBirimi, '0', tarih);
+  if (e.kurYok && await onayEsigiOku(db, tur) !== null) {
+    // Formda kur alanı yoktur; ileti eşitleme formunda gerçek bakiyenin altına düşer (alan adı ekranda karşılığı olan alandır).
+    throw dogrulama(`${h.paraBirimi} için kayıtlı alış kuru yok; onay eşiği TL karşılığıyla denetlenir, önce alış ve satış kurunu kaydedin.`, tur === 'esitleme' ? 'gercekBakiye' : 'hesapId');
+  }
+  return e.tutarTl;
+}
 async function onayKapisi(db: Db, k: Kullanici, tur: OnayTuru, hedef: string, govde: { onayId?: number | null } & Record<string, unknown>, tutar: string | EsikTutari): Promise<void> {
   const esik = await onayEsigiOku(db, tur);
   const e = typeof tutar === 'string' ? { tutarTl: tutar, kurYok: false } : tutar;
@@ -708,7 +721,7 @@ export function hesapEsitle(db: Db, k: Kullanici, id: number, g: G<typeof esitle
     const h = await sorgular.hesapGetir<Hesap>(db, id);
     if (!h) throw bulunamadi('Hesap bulunamadı.');
     const fark = farkTutar(g.gercekBakiye, h.bakiye);
-    await onayKapisi(db, k, 'esitleme', `hesap:${id}:esitle`, { ...g, fark }, fark.replace('-', ''));
+    await onayKapisi(db, k, 'esitleme', `hesap:${id}:esitle`, { ...g, fark }, await hesapEsikTl(db, 'esitleme', fark.replace('-', ''), id, g.tarih));
     const e = await sorgular.esitlemeEkle(db, id, g.tarih, g.gercekBakiye, fark, g.neden, k.id);
     await kasaEksiyeDusmez(db, id);
     const yeni = await sorgular.hesapGetir<Hesap>(db, id);
@@ -728,9 +741,9 @@ export function virmanEkle(db: Db, k: Kullanici, g: G<typeof virmanEkleGovdesi>)
 export function virmanIptal(db: Db, k: Kullanici, id: number, g: G<typeof onayliSurumGovdesi>, ek: DefterEki) {
   const surum = g.surum;
   return korumali(async () => {
-    const v = await kilitli(() => sorgular.virmanGetir<{ surum: number; iptal: boolean; hedefHesapId: number; tutar: string }>(db, id, true), surum, 'Virman bulunamadı.');
+    const v = await kilitli(() => sorgular.virmanGetir<{ surum: number; iptal: boolean; hedefHesapId: number; tarih: string; tutar: string }>(db, id, true), surum, 'Virman bulunamadı.');
     if (v.iptal) throw gecersiz('Virman zaten iptal.');
-    await onayKapisi(db, k, 'iptal', `virman:${id}:iptal`, g, v.tutar);
+    await onayKapisi(db, k, 'iptal', `virman:${id}:iptal`, g, await hesapEsikTl(db, 'iptal', v.tutar, v.hedefHesapId, v.tarih));
     await kosulluYaz(() => sorgular.virmanIptal(db, id, surum, k.id));
     await kasaEksiyeDusmez(db, v.hedefHesapId);
     const yeni = await sorgular.virmanGetir<object>(db, id);
@@ -1587,16 +1600,16 @@ async function onayHedefiCoz(db: Db, hedef: string, govde: unknown): Promise<{ t
     return { tur: 'iptal', yetki: 'finans.iptal', govde: ayikla(onayliSurumSemasi), ...await (async () => { const s = await belgeOku(db, m.satisBelgeId); return esikTl(db, m.satisTutari, s.paraBirimi, s.kur, s.belgeTarihi); })(), esikGerekir: true };
   }
   if ((id = kimlikli(hedef, 'virman', 'iptal')) !== null) {
-    const v = await sorgular.virmanGetir<{ tutar: string }>(db, id);
+    const v = await sorgular.virmanGetir<{ hedefHesapId: number; tarih: string; tutar: string }>(db, id);
     if (!v) throw bulunamadi('Virman bulunamadı.');
-    return { tur: 'iptal', yetki: 'finans.iptal', govde: ayikla(onayliSurumSemasi), tutarTl: v.tutar, esikGerekir: true };
+    return { tur: 'iptal', yetki: 'finans.iptal', govde: ayikla(onayliSurumSemasi), tutarTl: await hesapEsikTl(db, 'iptal', v.tutar, v.hedefHesapId, v.tarih), esikGerekir: true };
   }
   if ((id = kimlikli(hedef, 'hesap', 'esitle')) !== null) {
     const g = ayikla(esitleSemasi);
     const h = await sorgular.hesapGetir<Hesap>(db, id);
     if (!h) throw bulunamadi('Hesap bulunamadı.');
     const fark = farkTutar(g.gercekBakiye, h.bakiye);
-    return { tur: 'esitleme', yetki: 'finans.hesap-yonet', govde: { ...g, fark }, tutarTl: fark.replace('-', ''), esikGerekir: true };
+    return { tur: 'esitleme', yetki: 'finans.hesap-yonet', govde: { ...g, fark }, tutarTl: await hesapEsikTl(db, 'esitleme', fark.replace('-', ''), id, g.tarih), esikGerekir: true };
   }
   throw dogrulama(`Bilinmeyen onay hedefi: ${hedef}.`, 'hedef');
 }

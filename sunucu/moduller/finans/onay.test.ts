@@ -301,6 +301,27 @@ describe('finans ikinci kişi onayı (3673, gerçek PostgreSQL)', () => {
     const alinan = tamam(await yaz<{ cek: { id: number; surum: number } }>('/finans/cekler/ekle', { ...cek, yon: 'alinan' })).cek;
     assert.equal((await yaz(`/finans/cekler/${alinan.id}/ciro`, { surum: alinan.surum, firmaId: f, tarih: TARIH, dagitimlar: [] })).durum, 400, 'ciro kayıtlı kurla onay ister');
   });
+  test('ON-12 (3955): dövizli hesapta virman iptali ve bakiye eşitlemesi eşikle TL karşılığıyla karşılaştırılır', async () => {
+    const usd = async (): Promise<number> => tamam(await yaz<{ hesap: { id: number } }>('/finans/hesaplar/ekle', { ad: `Deneme USD ${(sayac += 1)}`, tur: 'banka', paraBirimi: 'USD', acilisBakiyesi: 100000, acilisTarihi: '2026-01-01' })).hesap.id;
+    const [a, b] = [await usd(), await usd()];
+    // USD alış kuru ON-11'de 34,25 kaydedildi; eşikler ödeme 1000, iptal 900, eşitleme 400 TL.
+    // Eşitleme farkı 20 USD = 685 TL: ham tutar 400'ün altında kalsa da onay ister; talep TL karşılığını yazar.
+    const esitle = { tarih: TARIH, gercekBakiye: 100020, neden: 'Banka ekstresi farkı' };
+    assert.equal((await yaz(`/finans/hesaplar/${a}/esitle`, esitle)).durum, 400, '20 USD fark onay ister');
+    assert.equal(tamam(await talepAc('esitleme', `hesap:${a}:esitle`, esitle)).talep.tutarTl, '685.00');
+    // 30 USD virman = 1027,50 TL: iptali (eşik 900) onay ister.
+    const v = tamam(await yaz<{ virman: { id: number; surum: number } }>('/finans/virmanlar/ekle', { kaynakHesapId: a, hedefHesapId: b, tarih: TARIH, tutar: 30 })).virman;
+    assert.equal((await yaz(`/finans/virmanlar/${v.id}/iptal`, { surum: v.surum })).durum, 400, '30 USD virman iptali onay ister');
+    assert.equal(tamam(await talepAc('iptal', `virman:${v.id}:iptal`, { surum: v.surum })).talep.tutarTl, '1027.50');
+    // b virmanla 100030 USD; 10 USD fark = 342,50 TL: eşitleme eşiğinin altı onaysız geçer.
+    tamam(await yaz(`/finans/hesaplar/${b}/esitle`, { ...esitle, gercekBakiye: 100040 }));
+    // Kayıtlı kuru olmayan dövizde eşik denetlenemez: eşitleme kur ister, sıfır TL sayılmaz.
+    const gbp = tamam(await yaz<{ hesap: { id: number } }>('/finans/hesaplar/ekle', { ad: `Deneme GBP ${(sayac += 1)}`, tur: 'banka', paraBirimi: 'GBP', acilisBakiyesi: 100, acilisTarihi: '2026-01-01' })).hesap.id;
+    const kursuz = await yaz(`/finans/hesaplar/${gbp}/esitle`, { ...esitle, gercekBakiye: 101 });
+    assert.equal(kursuz.durum, 400);
+    assert.match(ileti(kursuz), /kayıtlı alış kuru yok/);
+    assert.equal((kursuz.govde as { alan?: string }).alan, 'gercekBakiye', 'ileti formdaki gerçek bakiye alanına düşer');
+  });
   test('ON-10: ikinci onayı Müdür ve Genel Müdür verebilir (göçle gelen yetki); finans.onay-ayar hiçbir role verilmez', async () => {
     const roller = await vt().sorgu<{ kod: string; islem: string }>("SELECT r.kod, ri.islem FROM rol_islemi ri JOIN rol r ON r.id = ri.rol_id WHERE ri.islem IN ('finans.onay', 'finans.onay-ayar') AND r.kod NOT LIKE 'gecici_%' ORDER BY 1, 2");
     assert.deepEqual(roller.map((x) => `${x.kod}:${x.islem}`), ['genel_mudur:finans.onay', 'mudur:finans.onay']);
