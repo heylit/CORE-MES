@@ -105,7 +105,8 @@ describe('1476-F emir açılışında çok katmanlı seçim: reddedilen', () => 
   });
 });
 
-// 3843 a: kendi rotası olan yarı mamulün stoğu emre yetmiyorsa form uyarır; engel değildir, kutu kendiliğinden işaretlenmez.
+// 3843 a, 3977 b: kendi rotası olan yarı mamulün stoğu emre yetmiyorsa form uyarır ve kutu (açılabiliyorsa) kendiliğinden işaretli gelir;
+// engel değildir, kullanıcı kaldırabilir.
 const stoklu = (stoklar: Record<number, number | null>) => {
   const d = rotaDurumu();
   const kart = (id: number, kod: string, ad: string) => ({ id: String(id), kayitNo: id, code: kod, name: ad, type: 'yari' as const, unit: 'adet', cost: null,
@@ -148,19 +149,39 @@ describe('3843 emir formunda yarı mamul eksik uyarısı', () => {
     },
   });
 
-  it('stok yetmeyince uyarı ve düğme çıkar; düğme kutuyu işaretler, odak kutuya geçer, uyarı bilgi satırına iner', async () => {
+  // 3977 b: stok yetmeyince kutu kendiliğinden açık gelir; kullanıcı kaldırınca uyarı ve düğme çıkar, stok artık seçimi değiştirmez.
+  it('stok yetmeyince çok katmanlı kendiliğinden açılır; kaldırınca uyarı ve düğme çıkar, düğme kutuyu işaretler ve odağı alır', async () => {
     kur({ 13: 50 });
     yeniEmirAc();
     const form = await formAc();
+    const kutu = await within(form).findByRole('checkbox', { name: /Çok katmanlı/ }) as HTMLInputElement;
+    await waitFor(() => expect(kutu.checked).toBe(true));
+    expect(within(form).getByText(/Stokta yetmeyen: YM-0013 \(eksik 150\)\. Bu yüzden çok katmanlı açıldı/)).toBeTruthy();
+    expect(within(form).queryByText(/stok yetmiyor/)).toBeNull();
+    fireEvent.click(kutu);
+    expect(kutu.checked).toBe(false);
     const uyari = await within(form).findByText(/1 yarı mamul için stok yetmiyor/);
     expect(within(form).getByText('YM-0013 Örnek mil').closest('li')?.textContent).toBe('YM-0013 Örnek mil· eksik 150');
-    const kutu = within(form).getByRole('checkbox', { name: /Çok katmanlı/ }) as HTMLInputElement;
-    expect(kutu.checked).toBe(false);
     fireEvent.click(within(form).getByRole('button', { name: 'Çok katmanlı yap' }));
     expect(kutu.checked).toBe(true);
     await waitFor(() => expect(document.activeElement).toBe(kutu));
     expect(uyari.isConnected).toBe(false);
     expect(within(form).getByText('Stokta yetmeyen: YM-0013 (eksik 150).')).toBeTruthy();
+  });
+
+  it('3977: kullanıcı kaldırdıktan sonra miktar değişse de kutu kendiliğinden açılmaz', async () => {
+    kur({ 13: 50 });
+    yeniEmirAc();
+    const form = await formAc();
+    const kutu = await within(form).findByRole('checkbox', { name: /Çok katmanlı/ }) as HTMLInputElement;
+    await waitFor(() => expect(kutu.checked).toBe(true));
+    fireEvent.click(kutu);
+    const miktar = within(form).getByLabelText('Miktar');
+    fireEvent.focus(miktar);
+    fireEvent.change(miktar, { target: { value: '300' } });
+    fireEvent.blur(miktar);
+    await within(form).findByText(/stok yetmiyor/);
+    expect(kutu.checked).toBe(false);
   });
 
   it('stok yetiyorsa uyarı yoktur; tek katmanlı açılış engellenmez', async () => {
@@ -177,6 +198,9 @@ describe('3843 emir formunda yarı mamul eksik uyarısı', () => {
     kur({ 13: 150 });
     yeniEmirAc();
     const form = await formAc();
+    const kutu = await within(form).findByRole('checkbox', { name: /Çok katmanlı/ }) as HTMLInputElement;
+    await waitFor(() => expect(kutu.checked).toBe(true));
+    fireEvent.click(kutu);
     const miktar = within(form).getByLabelText('Miktar');
     const satir = () => within(form).getByText('YM-0013 Örnek mil').closest('li')?.textContent;
     await within(form).findByText('YM-0013 Örnek mil');
@@ -194,6 +218,10 @@ describe('3843 emir formunda yarı mamul eksik uyarısı', () => {
     const form = await formAc();
     await within(form).findByText(/stok yetmiyor/);
     expect(within(form).queryByRole('button', { name: 'Çok katmanlı yap' })).toBeNull();
+    // 3977: engelde seçim kendiliğinden açılmaz (panel kapalı kalır).
+    const kutu = within(form).getByRole('checkbox', { name: /Çok katmanlı/ }) as HTMLInputElement;
+    expect(kutu.checked).toBe(false);
+    expect(kutu.closest('.tc-rr3-ck')?.hasAttribute('data-kapali')).toBe(true);
   });
 
   it('üçten fazla eksik "ve N yarı mamul daha" diye kısalır', async () => {
@@ -211,6 +239,10 @@ describe('3843 emir formunda yarı mamul eksik uyarısı', () => {
     });
     yeniEmirAc();
     const form = await formAc();
+    const kutu = await within(form).findByRole('checkbox', { name: /Çok katmanlı/ }) as HTMLInputElement;
+    await waitFor(() => expect(kutu.checked).toBe(true));
+    expect(within(form).getByText(/ve 2 daha\. Bu yüzden/)).toBeTruthy();
+    fireEvent.click(kutu);
     await within(form).findByText(/5 yarı mamul için stok yetmiyor/);
     expect(within(form).getAllByText(/· eksik/)).toHaveLength(3);
     expect(within(form).getByText('ve 2 yarı mamul daha')).toBeTruthy();

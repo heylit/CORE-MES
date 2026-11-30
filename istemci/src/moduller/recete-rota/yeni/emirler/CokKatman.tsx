@@ -9,12 +9,14 @@ import { agacSirasi } from '../rotalar/kurallar.ts';
 import { cokKatmanOzeti, dugumGereken, stoktanCikar, yariMamulEksikleri, type YariMamulEksigi } from './kurallar.ts';
 
 // Emir açılışında "çok katmanlı" seçimi (1476-F, prototip onayı 1521 B): alt parçalar ayrı emir açılmadan bu emrin dalı olur; her alt
-// parça için "bu emirde üret" ya da "stoktan" seçilir (1483 a). Varsayılan kapalı ve bütün alt parçalar üretilir; stok yalnız bilgidir,
-// kendiliğinden seçim yapılmaz. Kural, numara ve ret sahibinin (rota) ucundadır.
+// parça için "bu emirde üret" ya da "stoktan" seçilir (1483 a). Varsayılan kapalıdır ve bütün alt parçalar üretilir; 3977 b: birinci kat
+// yarı mamulün stoğu emre yetmiyorsa kullanıcı kutuya dokunana kadar kendiliğinden açık gelir. "Stoktan" kendiliğinden seçilmez.
+// Kural, numara ve ret sahibinin (rota) ucundadır.
 
 const ustYol = (dugum: string): string => dugum.split('.').slice(0, -1).join('.');
 
-export interface CokKatmanSecimi { acik: boolean; stoktan: ReadonlySet<string> }
+// elle: kullanıcı kutuyu ya da düğmeyi kullandı; ondan sonra stok durumu seçimi değiştirmez.
+export interface CokKatmanSecimi { acik: boolean; stoktan: ReadonlySet<string>; elle?: boolean }
 export const bosCokKatman = (): CokKatmanSecimi => ({ acik: false, stoktan: new Set() });
 
 // 3843 a: uyarı en çok bu kadar parçayı satır satır sayar; fazlası "ve N yarı mamul daha" olur, kutu uzayıp düğmeyi ekrandan itmez.
@@ -50,6 +52,10 @@ export function CokKatmanPaneli({ onizleme, durum, miktar, uyariMiktari, deger, 
   const eksikler = yariMamulEksikleri(onizleme.dugumler, uyariMiktari, stok);
   const gorunen = eksikler.slice(0, UYARI_SATIRI);
   const kalan = eksikler.length - gorunen.length;
+  const kendiliginden = engel === null && eksikler.length > 0;
+  useEffect(() => {
+    if (deger.elle !== true && deger.acik !== kendiliginden) degistir({ ...deger, acik: kendiliginden });
+  }, [deger, kendiliginden, degistir]);
 
   return (
     <>
@@ -64,7 +70,7 @@ export function CokKatmanPaneli({ onizleme, durum, miktar, uyariMiktari, deger, 
             {kalan > 0 && <li className="tc-rr3-ym-fazla">{`ve ${String(kalan)} yarı mamul daha`}</li>}
           </ul>
           {engel === null && (
-            <Dugme simge="route" className="tc-rr3-ym-dugme" onClick={() => { degistir({ ...deger, acik: true }); setOdakla(true); }}>Çok katmanlı yap</Dugme>
+            <Dugme simge="route" className="tc-rr3-ym-dugme" onClick={() => { degistir({ ...deger, acik: true, elle: true }); setOdakla(true); }}>Çok katmanlı yap</Dugme>
           )}
         </div>
       )}
@@ -72,7 +78,7 @@ export function CokKatmanPaneli({ onizleme, durum, miktar, uyariMiktari, deger, 
         <div className="tc-rr3-ck-baslik">
           <IsaretKutusu
             etiket="Çok katmanlı: alt parçalar bu emirde üretilir" checked={deger.acik && engel === null} disabled={engel !== null}
-            onChange={(e) => { degistir({ ...deger, acik: e.target.checked }); }}
+            onChange={(e) => { degistir({ ...deger, acik: e.target.checked, elle: true }); }}
           />
           {kok && <button type="button" className="tc-rr3-bag" onClick={() => { git('schema', String(kok.malzeme.id)); }}>Patlamış rotayı gör</button>}
         </div>
@@ -83,7 +89,8 @@ export function CokKatmanPaneli({ onizleme, durum, miktar, uyariMiktari, deger, 
             {eksikler.length > 0 && (
               <p className="tc-rr3-uyari" data-bilgi="" role="status">
                 <Simge ad="alert" boyut="k" />
-                <span>{`Stokta yetmeyen: ${gorunen.map((e) => `${e.kod ?? e.ad} (eksik ${sayi(e.eksik)})`).join(', ')}${kalan > 0 ? ` ve ${String(kalan)} daha` : ''}.`}</span>
+                <span>{`Stokta yetmeyen: ${gorunen.map((e) => `${e.kod ?? e.ad} (eksik ${sayi(e.eksik)})`).join(', ')}${kalan > 0 ? ` ve ${String(kalan)} daha` : ''}.`}
+                  {deger.elle !== true && ' Bu yüzden çok katmanlı açıldı; istemezseniz kutuyu kaldırın.'}</span>
               </p>
             )}
             <div className="tc-tablo-kap">
