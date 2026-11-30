@@ -8,8 +8,10 @@ import type { Kullanici } from '#paylasilan/kullanici.ts';
 import type { FirmaSecimCevabi } from '#paylasilan/sozlesme/musteri-tedarikci.ts';
 import type { OturumCevabi } from '#paylasilan/sozlesme/oturum.ts';
 import type { RfqAyrintisi, RfqBelgeleriCevabi, RfqListesiCevabi } from '#paylasilan/sozlesme/siparisler-rfq.ts';
+import type { FormSablonlariCevabi } from '#paylasilan/sozlesme/siparisler-rfq-formu.ts';
 import type { BirimSecenekleriCevabi } from '#paylasilan/sozlesme/siparisler.ts';
 import { BildirimSaglayici } from '../../ortak/arayuz/index.ts';
+import { RfqFormSablonlari } from './RfqFormSablonlari.tsx';
 import { rotalar } from './rotalar.tsx';
 
 const KOK: Islem[] = ['sayfa.siparisler', 'siparisler.oku'];
@@ -24,8 +26,8 @@ const RFQ = {
   istenenTarih: '2099-02-01', sonTarih: '2099-01-10', paraBirimi: 'TRY', aciklama: 'Deneme açıklama', iptalNedeni: null, kalemSayisi: 1, teklifId: null, teklifNo: null,
   oncekiDurum: null, beklemeNotu: null,
   olusturan: 'Deneme Yazar', olusturma: '2026-11-28T09:00:00+03:00', guncelleme: null, surum: 1,
-  kalemler: [{ id: 1, sira: 1, malzemeNo: null, malzemeKodu: null, tanim: 'Deneme Mil 20mm', birim: 'adet', miktar: '40.000', yapilabilirlik: null, degerlendirmeNotu: null }],
-  degerlendirme: null, karar: null, yenidenGerekcesi: null,
+  kalemler: [{ id: 1, sira: 1, malzemeNo: null, malzemeKodu: null, tanim: 'Deneme Mil 20mm', birim: 'adet', miktar: '40.000', yillikAdet: null, partiMiktari: null, yapilabilirlik: null, degerlendirmeNotu: null }],
+  degerlendirme: null, karar: null, yenidenGerekcesi: null, formlar: { rfq: null, onTeknik: null, goNoGo: null },
 } satisfies RfqAyrintisi;
 const BASLIKLAR_UYGUN = Object.fromEntries(['geometri', 'tezgah', 'malzeme', 'fason', 'kalite', 'takim'].map((b) => [b, { durum: 'uygun', not: null }])) as NonNullable<RfqAyrintisi['degerlendirme']>['basliklar'];
 const DEGERLENDIRME = {
@@ -34,6 +36,18 @@ const DEGERLENDIRME = {
 const KARAR_BEKLEYEN = {
   ...RFQ, durum: 'karar-bekliyor', degerlendirme: DEGERLENDIRME, kalemler: RFQ.kalemler.map((k) => ({ ...k, yapilabilirlik: 'yapilabilir' as const })),
 } satisfies RfqAyrintisi;
+const soru = (anahtar: string, metin: string, tip: 'evet-hayir' | 'metin' | 'secim' | 'durum' | 'puan', ek: { secenekler?: string[]; agirlik?: number } = {}) =>
+  ({ anahtar, metin, ipucu: null, tip, secenekler: ek.secenekler ?? [], agirlik: ek.agirlik ?? null });
+const SABLONLAR = {
+  sablonlar: [
+    { tur: 'rfq', surum: 2, guncelleyen: null, guncelleme: null, icerik: { esik: null, bolumler: [
+      { anahtar: 'ticari', sorular: [soru('teslim-sekli', 'Teslim şekli', 'secim', { secenekler: ['EXW', 'DAP'] }), soru('odeme', 'Ödeme şartı', 'metin')] },
+      { anahtar: 'teknik', sorular: [soru('isil-islem', 'Isıl işlem isteniyor', 'evet-hayir')] }, { anahtar: 'kalite', sorular: [] }, { anahtar: 'lojistik', sorular: [] },
+    ] } },
+    { tur: 'on-teknik', surum: 1, guncelleyen: null, guncelleme: null, icerik: { esik: null, bolumler: ['geometri', 'tezgah', 'malzeme', 'fason', 'kalite', 'takim'].map((anahtar) => ({ anahtar, sorular: anahtar === 'tezgah' ? [soru('tezgah-uygun', 'Uygun tezgah var mı?', 'durum')] : [] })) } },
+    { tur: 'go-no-go', surum: 1, guncelleyen: null, guncelleme: null, icerik: { esik: '3.5', bolumler: ['stratejik', 'teknik', 'ticari', 'risk'].map((anahtar) => ({ anahtar, sorular: anahtar === 'risk' ? [soru('termin-riski', 'Termin riski', 'puan', { agirlik: 2 })] : [] })) } },
+  ],
+} satisfies FormSablonlariCevabi;
 const LISTE = { satirlar: [RFQ], toplam: 1, sayfa: 1, sayfaBoyu: 50 } satisfies RfqListesiCevabi;
 const FIRMALAR = { firmalar: [{ id: 7, kod: 'M-7', ad: 'Deneme Musteri A', tur: 'musteri', paraBirimi: 'TRY', vadeGunu: 30 }] } satisfies FirmaSecimCevabi;
 const BIRIMLER = { birimler: [{ kod: 'adet', logo: 'ADET' }, { kod: 'kg', logo: 'KG' }] } satisfies BirimSecenekleriCevabi;
@@ -56,6 +70,7 @@ function sunucuKur(kullanici: Kullanici, ozel: Ozel = () => undefined) {
       if (yol === '/siparisler/rfq/41') return json(200, RFQ);
       if (yol.startsWith('/musteri-tedarikci/firmalar/secim')) return json(200, FIRMALAR);
       if (yol === '/siparisler/birim-secenekleri') return json(200, BIRIMLER);
+      if (yol === '/siparisler/rfq-form-sablonlari') return json(200, SABLONLAR);
     }
     return json(404, { kod: 'BULUNAMADI', mesaj: 'Adres bulunamadı.' } satisfies HataGovdesi);
   }));
@@ -129,7 +144,7 @@ describe('3829 Satış RFQ', () => {
     sunucuKur(YAZAR);
     ac('/siparisler/rfq/41');
     const serit = await screen.findByRole('list', { name: 'RFQ aşamaları' });
-    expect(within(serit).getAllByRole('listitem').map((l) => l.querySelector('.tc-asama-ad')?.textContent)).toEqual(['RFQ', 'Ön teknik', 'GO/NO-GO', 'Teklif']);
+    expect(within(serit).getAllByRole('listitem').map((l) => l.querySelector('.tc-asama-ad')?.textContent)).toEqual(['RFQ', 'Ön teknik', 'GO/\u200bNO\u2011GO', 'Teklif']);
     expect(within(serit).getAllByRole('listitem')[0]?.getAttribute('aria-current')).toBe('step');
     expect(screen.getByText('Deneme Ilgili')).toBeTruthy();
     expect(within(screen.getByRole('table', { name: 'RFQ kalemleri' })).getByText('Deneme Mil 20mm')).toBeTruthy();
@@ -411,5 +426,72 @@ describe('3829 Satış RFQ', () => {
     });
     ac('/siparisler/rfq/41?sekme=rfq');
     expect(await screen.findByText(/RFQ klasörünü görenlere listelenir/)).toBeTruthy();
+  });
+});
+
+describe('3902 RFQ formları', () => {
+  it('RFQ sekmesinde şablonun soruları "Cevaplanmadı" görünür; yazar formu doldurur ve cevaplar anahtarla gider', async () => {
+    const istekler = sunucuKur(YAZAR, (yontem, yol) => (yontem === 'POST' && yol === '/siparisler/rfq/41/rfq-formu-yaz' ? json(200, RFQ) : undefined));
+    ac('/siparisler/rfq/41?sekme=rfq');
+    const kart = (await screen.findByRole('heading', { name: 'RFQ gereksinimleri' })).closest('.tc-kart') as HTMLElement;
+    expect(await within(kart).findByText('0 / 3 soru cevaplandı')).toBeTruthy();
+    expect(within(kart).getAllByText('Cevaplanmadı')).toHaveLength(3);
+    fireEvent.click(within(kart).getByRole('button', { name: 'Formu doldur' }));
+    const pencere = await screen.findByRole('dialog');
+    fireEvent.change(within(pencere).getByLabelText(/^Teslim şekli/), { target: { value: 'DAP' } });
+    fireEvent.change(within(pencere).getByLabelText(/^Isıl işlem isteniyor/), { target: { value: 'evet' } });
+    fireEvent.click(within(pencere).getByRole('button', { name: 'Formu kaydet' }));
+    await waitFor(() => expect(yazmalar(istekler)).toHaveLength(1));
+    expect(yazmalar(istekler)[0]?.govde).toEqual({
+      cevaplar: { 'teslim-sekli': { deger: 'DAP', not: null }, odeme: { deger: null, not: null }, 'isil-islem': { deger: 'evet', not: null } }, surum: 1,
+    });
+  });
+
+  it('GO/NO-GO sekmesi doldurulmuş kriterlerin ağırlıklı puanını ve bağlamayan öneriyi gösterir', async () => {
+    const gng = SABLONLAR.sablonlar[2]!.icerik;
+    const kayitli = { ...KARAR_BEKLEYEN, formlar: { rfq: null, onTeknik: null, goNoGo: {
+      kayitId: 9, sablonSurum: 1, icerik: gng, cevaplar: { 'termin-riski': { deger: '4', not: 'Deneme not' } }, yazan: 'Deneme Mudur', zaman: '2026-11-29T10:00:00+03:00', puan: '4.00', oneri: 'go' as const,
+    } } } satisfies RfqAyrintisi;
+    sunucuKur(KARARCI, (yontem, yol) => (yontem === 'GET' && yol === '/siparisler/rfq/41' ? json(200, kayitli) : undefined));
+    ac('/siparisler/rfq/41?sekme=go-no-go');
+    const kart = (await screen.findByRole('heading', { name: 'GO/NO-GO kriterleri' })).closest('.tc-kart') as HTMLElement;
+    expect(within(kart).getByRole('status').textContent).toMatch(/Ağırlıklı puan 4,00 \/ 5.*eşik 3,50.*Öneri GO.*Öneri bağlamaz/);
+    expect(within(kart).getByText('4 / 5 · ağırlık 2')).toBeTruthy();
+    expect(within(kart).getByText('Deneme not')).toBeTruthy();
+  });
+
+  it('şablon düzenleyici: soru metni değişince kaydedilir; gövde sürümü ve kırpılmış ipucuyla gider', async () => {
+    const istekler = sunucuKur(YAZAR, (yontem, yol) => (yontem === 'POST' && yol === '/siparisler/rfq-form-sablonlari/rfq/kaydet' ? json(200, SABLONLAR) : undefined));
+    const istemci = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+    render(<QueryClientProvider client={istemci}><BildirimSaglayici><RfqFormSablonlari /></BildirimSaglayici></QueryClientProvider>);
+    const kaydet = await screen.findByRole('button', { name: 'Şablonu kaydet' });
+    expect((kaydet as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.change(screen.getByLabelText(/^Ticari şartlar 2: soru/), { target: { value: 'Ödeme vadesi' } });
+    fireEvent.change(screen.getByLabelText(/^Ticari şartlar 2: ipucu/), { target: { value: '  ' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Şablonu kaydet' }));
+    await waitFor(() => expect(yazmalar(istekler)).toHaveLength(1));
+    const govde = yazmalar(istekler)[0]?.govde as { surum: number; icerik: FormSablonlariCevabi['sablonlar'][number]['icerik'] };
+    expect(govde.surum).toBe(2);
+    expect(govde.icerik.bolumler[0]?.sorular[1]).toMatchObject({ anahtar: 'odeme', metin: 'Ödeme vadesi', ipucu: null });
+    expect(govde.icerik.bolumler.map((b) => b.anahtar)).toEqual(['ticari', 'teknik', 'kalite', 'lojistik']);
+  });
+  it('bitirme penceresi kontrol listesi uyarılarını gösterir ama bitirmeyi engellemez (karar 20:24Z c)', async () => {
+    const on = SABLONLAR.sablonlar[1]!.icerik;
+    const degerlendirmede = { ...KARAR_BEKLEYEN, durum: 'degerlendirmede', formlar: { rfq: null, goNoGo: null, onTeknik: {
+      kayitId: 4, sablonSurum: 1, icerik: on, cevaplar: { 'tezgah-uygun': { deger: 'engel', not: null } }, yazan: 'Deneme CAM', zaman: '2026-11-29T10:00:00+03:00', puan: null, oneri: null,
+    } } } satisfies RfqAyrintisi;
+    const istekler = sunucuKur(DEGERLENDIRICI, (yontem, yol) => {
+      if (yontem === 'GET' && yol === '/siparisler/rfq/41') return json(200, degerlendirmede);
+      if (yontem === 'POST' && yol === '/siparisler/rfq/41/degerlendirmeyi-bitir') return json(200, { ...degerlendirmede, durum: 'karar-bekliyor' });
+      return undefined;
+    });
+    ac('/siparisler/rfq/41?sekme=on-teknik');
+    fireEvent.click(await screen.findByRole('button', { name: 'Değerlendirmeyi bitir' }));
+    const pencere = await screen.findByRole('dialog');
+    const uyari = await within(pencere).findByText('Uyarı (bitirmeyi engellemez)');
+    const liste = within(uyari.parentElement!).getAllByRole('listitem').map((l) => l.textContent);
+    expect(liste).toEqual(['"Uygun tezgah var mı?" engel işaretli ama notu yok.', 'Tezgah ve kapasite: kontrol listesinde engel var, başlık "Uygun" işaretli.']);
+    fireEvent.click(within(pencere).getByRole('button', { name: 'Bitir ve karara gönder' }));
+    await waitFor(() => expect(yazmalar(istekler).map((i) => i.yol)).toEqual(['/siparisler/rfq/41/degerlendirmeyi-bitir']));
   });
 });

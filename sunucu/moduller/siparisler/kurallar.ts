@@ -5,6 +5,8 @@ import type { KarsilamaYolu, TeklifFormuDili, TeklifFormuIcerigi, TeklifFormuKur
 import { BITEN_EMIR_DURUMLARI, type EmirDurumu } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { DEGERLENDIRME_BASLIKLARI } from '#paylasilan/sozlesme/siparisler-rfq.ts';
 import type { BaslikDurumu, DegerlendirmeBasligi, NoGoNedeni, RfqBelgeDurumu, RfqDurumu } from '#paylasilan/sozlesme/siparisler-rfq.ts';
+import { RFQ_FORM_BOLUMLERI, RFQ_FORM_TIPLERI, SORU_DURUMLARI } from '#paylasilan/sozlesme/siparisler-rfq-formu.ts';
+import type { FormCevabi, FormSablonIcerigi, FormSorusu, RfqFormTuru } from '#paylasilan/sozlesme/siparisler-rfq-formu.ts';
 import type {
   AdetCarpani, AdetDenemesiSatiri, MaliyetKalemi, PlanBloguTuru, PlanSeridi, Siparis, SiparisAyrintisi, SiparisDurumu, TeklifAyrintiCevabi, TeklifAyrintisi, TeklifDurumu, TeklifSatiri, TerminDenemesiCevabi,
   TerminDenemesiKalemi,
@@ -1021,3 +1023,71 @@ export function rfqKalemTekrari(ids: readonly number[]): number | null {
   }
   return null;
 }
+
+// ---- 3902: RFQ form şablonları ve doldurulan formlar ----
+export const RFQ_FORM_ADLARI: Readonly<Record<RfqFormTuru, string>> = { rfq: 'RFQ gereksinimleri', 'on-teknik': 'Ön teknik kontrol listesi', 'go-no-go': 'GO/NO-GO kriterleri' };
+export const RFQ_FORM_SABLONU_YOK = 'Form şablonu bulunamadı.';
+type Ret = { alan: string; ileti: string } | null;
+
+// Bölümler türün sabit listesidir (madde 4 a); soru tipi türe uyar; seçim 2-12 seçenek, puan ağırlık ister; anahtar formda tekildir.
+export function rfqFormSablonReddi(tur: RfqFormTuru, icerik: FormSablonIcerigi): Ret {
+  const beklenen = RFQ_FORM_BOLUMLERI[tur];
+  if (icerik.bolumler.length !== beklenen.length || icerik.bolumler.some((b, i) => b.anahtar !== beklenen[i])) {
+    return { alan: 'icerik.bolumler', ileti: 'Bölümler değiştirilemez; yalnız sorular düzenlenir.' };
+  }
+  const gorulen = new Set<string>();
+  for (const [i, b] of icerik.bolumler.entries()) {
+    for (const [j, q] of b.sorular.entries()) {
+      const alan = `icerik.bolumler.${i}.sorular.${j}`;
+      if (gorulen.has(q.anahtar)) return { alan: `${alan}.anahtar`, ileti: `"${q.anahtar}" anahtarı formda iki kez var.` };
+      gorulen.add(q.anahtar);
+      if (!RFQ_FORM_TIPLERI[tur].includes(q.tip)) return { alan: `${alan}.tip`, ileti: 'Bu formda bu soru tipi kullanılmaz.' };
+      if (q.tip === 'secim' && q.secenekler.length < 2) return { alan: `${alan}.secenekler`, ileti: 'Seçimli soru en az iki seçenek ister.' };
+      if (q.tip !== 'secim' && q.secenekler.length > 0) return { alan: `${alan}.secenekler`, ileti: 'Seçenek yalnız seçimli soruda olur.' };
+      if (q.tip === 'puan' && q.agirlik === null) return { alan: `${alan}.agirlik`, ileti: 'Kriter ağırlık ister (1-10).' };
+      if (q.tip !== 'puan' && q.agirlik !== null) return { alan: `${alan}.agirlik`, ileti: 'Ağırlık yalnız GO/NO-GO kriterinde olur.' };
+    }
+  }
+  if (tur === 'go-no-go' && icerik.esik === null) return { alan: 'icerik.esik', ileti: 'GO/NO-GO eşiği zorunlu.' };
+  if (tur !== 'go-no-go' && icerik.esik !== null) return { alan: 'icerik.esik', ileti: 'Eşik yalnız GO/NO-GO formunda olur.' };
+  return null;
+}
+
+const sorular = (icerik: FormSablonIcerigi): FormSorusu[] => icerik.bolumler.flatMap((b) => b.sorular);
+
+function degerReddi(q: FormSorusu, deger: string): string | null {
+  if (q.tip === 'evet-hayir') return deger === 'evet' || deger === 'hayir' ? null : 'Evet ya da Hayır seçin.';
+  if (q.tip === 'secim') return q.secenekler.includes(deger) ? null : 'Listedeki seçeneklerden birini seçin.';
+  if (q.tip === 'durum') return (SORU_DURUMLARI as readonly string[]).includes(deger) ? null : 'Uygun, Risk, Engel ya da Uygulanmaz seçin.';
+  if (q.tip === 'puan') return /^[1-5]$/.test(deger) ? null : 'Puan 1 ile 5 arasında.';
+  return null;
+}
+
+// Cevap şablondaki sorulara verilir; boş cevap kaydedilir (form parça parça doldurulur), dolu cevap tipine uyar.
+export function rfqFormCevapReddi(icerik: FormSablonIcerigi, cevaplar: Readonly<Record<string, FormCevabi>>): Ret {
+  const sorulari = new Map(sorular(icerik).map((q) => [q.anahtar, q]));
+  for (const [anahtar, c] of Object.entries(cevaplar)) {
+    const q = sorulari.get(anahtar);
+    if (q === undefined) return { alan: `cevaplar.${anahtar}`, ileti: 'Bu soru formda yok; sayfayı yenileyin.' };
+    const ret = c.deger === null ? null : degerReddi(q, c.deger);
+    if (ret !== null) return { alan: `cevaplar.${anahtar}.deger`, ileti: `${q.metin}: ${ret}` };
+  }
+  return null;
+}
+
+// Ağırlıklı ortalama (Σ ağırlık × puan / Σ ağırlık) yalnız puanlanan kriterlerden; hiç puan yoksa null. Öneri eşiğe göredir ve
+// bağlamaz (madde 5 a). Puan iki ondalığa yuvarlanır.
+export function rfqAgirlikliPuan(icerik: FormSablonIcerigi, cevaplar: Readonly<Record<string, { deger: string | null }>>): { puan: string | null; oneri: 'go' | 'no-go' | null } {
+  let toplam = 0;
+  let agirlik = 0;
+  for (const q of sorular(icerik)) {
+    const p = cevaplar[q.anahtar]?.deger;
+    if (q.tip !== 'puan' || q.agirlik === null || p == null || !/^[1-5]$/.test(p)) continue;
+    toplam += q.agirlik * Number(p);
+    agirlik += q.agirlik;
+  }
+  if (agirlik === 0) return { puan: null, oneri: null };
+  const puan = Math.round((toplam / agirlik) * 100) / 100;
+  return { puan: puan.toFixed(2), oneri: icerik.esik === null ? null : puan >= Number(icerik.esik) ? 'go' : 'no-go' };
+}
+

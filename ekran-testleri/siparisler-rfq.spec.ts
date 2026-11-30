@@ -83,13 +83,20 @@ test('Satış RFQ: liste, yeni form ve kayıt (aşama şeridi, kalemler) taşmad
   await ac(`/siparisler/rfq/${String(r.id)}`);
   await expect(page.getByRole('heading', { name: new RegExp(r.no) })).toBeVisible();
   const serit = page.getByRole('list', { name: 'RFQ aşamaları' });
-  await expect(serit.getByText('GO/NO-GO')).toBeVisible();
-  // Arayüz tur 2 c: "GO/NO-GO" tireden kırılmaz (tek satır).
-  const yukseklik = await serit.getByText('GO/NO-GO').evaluate((o) => o.getBoundingClientRect().height);
-  const satir = await serit.getByText('RFQ', { exact: true }).evaluate((o) => o.getBoundingClientRect().height);
-  expect(yukseklik).toBeLessThanOrEqual(satir + 1);
-  // Geniş ekranda yükseklik kırılmayı yakalamaz: kırılmama kuralının kendisi ölçülür.
-  expect(await serit.getByText('GO/NO-GO').evaluate((o) => getComputedStyle(o).whiteSpace)).toBe('nowrap');
+  // Etikette "/" sonrası sıfır genişlikli boşluk ve bölünmez tire var (3902-2 Arayüz bulgu 1).
+  const goNoGo = serit.getByText(/^GO\/\u200bNO\u2011GO$/);
+  await expect(goNoGo).toBeVisible();
+  if ((page.viewportSize()?.width ?? 0) >= 768) {
+    // Arayüz tur 2 c: geniş şeritte "GO/NO-GO" tek satır, kırılmaz.
+    const yukseklik = await goNoGo.evaluate((o) => o.getBoundingClientRect().height);
+    const satir = await serit.getByText('RFQ', { exact: true }).evaluate((o) => o.getBoundingClientRect().height);
+    expect(yukseklik).toBeLessThanOrEqual(satir + 1);
+    // Geniş ekranda yükseklik kırılmayı yakalamaz: kırılmama kuralının kendisi ölçülür.
+    expect(await goNoGo.evaluate((o) => getComputedStyle(o).whiteSpace)).toBe('nowrap');
+  } else {
+    // 3902-2 Arayüz bulgu 1: dar şeritte etiket "GO/" ve "NO-GO" diye iki satıra iner, kesilmez.
+    expect(await goNoGo.evaluate((o) => o.scrollWidth - o.clientWidth), 'GO/NO-GO etiketi kesilmez').toBeLessThanOrEqual(0);
+  }
   await expect(page.getByText('Ekran testi kalemi')).toBeVisible();
   // 3902: aşamalar üst sekmelerde; taslak RFQ sekmesinde açılır, müşteri RFQ numarası bilgilerde.
   const sekmeler = page.getByRole('tablist', { name: 'RFQ aşamaları sekmeleri' });
@@ -160,7 +167,7 @@ test('Dilim 4b: RFQ ayrıntısında Belgeler kartı çizilir ve taşmaz', async 
   const r = await rfqHazirla('degerlendirmede');
   test.skip(r === null, 'örnek veride müşteri firması yok');
   await ac(`/siparisler/rfq/${String(r?.id)}?sekme=rfq`);
-  const kart = page.locator('.tc-kart').filter({ has: page.getByRole('heading', { name: 'Belgeler' }) });
+  const kart = page.locator('.tc-kart').filter({ has: page.getByRole('heading', { name: 'Belgeler', exact: true }) });
   await expect(kart).toBeVisible();
   await expect(kart.getByText(/Henüz belge yok|RFQ klasörünü görenlere listelenir/)).toBeVisible();
   expect((await tasmaOlc(page)).belge, 'RFQ belgeler kartı yatay taşma').toBeLessThanOrEqual(0);

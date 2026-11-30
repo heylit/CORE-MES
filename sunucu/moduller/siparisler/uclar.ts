@@ -22,10 +22,20 @@ import * as form from './teklif-formu.ts';
 import * as teklif from './teklif-servis.ts';
 import * as rfq from './rfq-servis.ts';
 import * as belgeler from './rfq-belgeleri.ts';
+import * as formlar from './rfq-formlari.ts';
+import { formSablonKaydetGovdesi, formSablonlariCevabi, formYazGovdesi, rfqFormTuruSemasi, type FormYazVerisi, type RfqFormTuru } from '#paylasilan/sozlesme/siparisler-rfq-formu.ts';
+import type { RfqAyrintisi } from '#paylasilan/sozlesme/siparisler-rfq.ts';
+import type { Db } from '#cekirdek/db.ts';
+import { z } from 'zod';
 
 // 180: fiyatı ve maliyeti yalnız `siparisler.fiyat-oku` olan görür; bütün cevaplar buradan geçer, servis ve disari dolu kalır.
 const FIYAT_ISLEMI = 'siparisler.fiyat-oku';
 const RFQ_OKUMA = { biri: ['siparisler.oku', 'siparisler.rfq-degerlendir'] } as const;
+// 3902: form yazımının cevabı RFQ ayrıntısıdır (formlar dahil).
+const formYazVeOku = async (db: Db, k: Kullanici, id: number, tur: RfqFormTuru, g: FormYazVerisi): Promise<RfqAyrintisi> => {
+  await formlar.rfqFormYaz(db, k, id, tur, g);
+  return rfq.rfqAyrintisi(db, id);
+};
 const fiyatGorur = (k: Kullanici): boolean => islemVarMi(k, FIYAT_ISLEMI);
 const siparisCevabi = (k: Kullanici) => async (s: Promise<SiparisAyrintisi>) => (fiyatGorur(k) ? s : siparisAyrintisiFiyatsiz(await s));
 const teklifCevabi = (k: Kullanici) => async (t: Promise<TeklifAyrintisi>) => (fiyatGorur(k) ? t : teklifFiyatsiz(await t));
@@ -367,6 +377,50 @@ export const uclar = [
     govde: rfqBelgeEtiketGovdesi,
     cevap: rfqBelgeleriCevabi,
     isle: ({ db, kullanici, parametre, govde }) => belgeler.rfqBelgeEtiketle(db, kullanici, parametre.id, govde),
+  }),
+  // 3902: RFQ form şablonları (Sistem Ayarları > Formlar; yazma yalnız yönetici, madde 3 a) ve aşama başına form.
+  uc({
+    yontem: 'GET',
+    yol: '/siparisler/rfq-form-sablonlari',
+    yetki: { biri: ['siparisler.oku', 'siparisler.rfq-degerlendir', 'ayarlar.yaz'] },
+    cevap: formSablonlariCevabi,
+    isle: ({ db }) => formlar.rfqFormSablonlari(db),
+  }),
+  uc({
+    yontem: 'POST',
+    yol: '/siparisler/rfq-form-sablonlari/:tur/kaydet',
+    yetki: 'ayarlar.yaz',
+    parametre: z.object({ tur: rfqFormTuruSemasi }),
+    govde: formSablonKaydetGovdesi,
+    cevap: formSablonlariCevabi,
+    isle: ({ db, kullanici, parametre, govde }) => formlar.rfqFormSablonuKaydet(db, kullanici, parametre.tur, govde),
+  }),
+  uc({
+    yontem: 'POST',
+    yol: '/siparisler/rfq/:id/rfq-formu-yaz',
+    yetki: 'siparisler.rfq-yaz',
+    parametre: idParametresi,
+    govde: formYazGovdesi,
+    cevap: rfqAyrintiSemasi,
+    isle: ({ db, kullanici, parametre, govde }) => formYazVeOku(db, kullanici, parametre.id, 'rfq', govde),
+  }),
+  uc({
+    yontem: 'POST',
+    yol: '/siparisler/rfq/:id/on-teknik-formu-yaz',
+    yetki: 'siparisler.rfq-degerlendir',
+    parametre: idParametresi,
+    govde: formYazGovdesi,
+    cevap: rfqAyrintiSemasi,
+    isle: ({ db, kullanici, parametre, govde }) => formYazVeOku(db, kullanici, parametre.id, 'on-teknik', govde),
+  }),
+  uc({
+    yontem: 'POST',
+    yol: '/siparisler/rfq/:id/go-no-go-formu-yaz',
+    yetki: 'siparisler.rfq-karar',
+    parametre: idParametresi,
+    govde: formYazGovdesi,
+    cevap: rfqAyrintiSemasi,
+    isle: ({ db, kullanici, parametre, govde }) => formYazVeOku(db, kullanici, parametre.id, 'go-no-go', govde),
   }),
   uc({
     yontem: 'GET',

@@ -19,6 +19,7 @@ import {
 } from './kurallar.ts';
 import type { RfqDegerlendirmeDurumu, RfqGecisi } from './kurallar.ts';
 import { rfqBelgeleri } from './rfq-belgeleri.ts';
+import { rfqFormlari } from './rfq-formlari.ts';
 import { rfqDegistiBildir } from './siparis-olaylari.ts';
 import * as sorgular from './sorgular.ts';
 import type { RfqAlanlari, RfqDegerlendirmeSatiri, RfqSatiri } from './sorgular.ts';
@@ -98,9 +99,10 @@ export async function rfqAyrintisi(db: Db, id: number): Promise<RfqAyrintisi> {
       const kart = k.malzeme_no === null ? undefined : kartlar.get(k.malzeme_no);
       return {
         id: k.id, sira: k.sira, malzemeNo: k.malzeme_no, malzemeKodu: kart?.kod ?? null, tanim: k.tanim, birim: k.birim ?? kart?.birim ?? null, miktar: k.miktar,
-        yapilabilirlik: k.yapilabilirlik, degerlendirmeNotu: k.degerlendirme_notu,
+        yillikAdet: k.yillik_adet, partiMiktari: k.parti_miktari, yapilabilirlik: k.yapilabilirlik, degerlendirmeNotu: k.degerlendirme_notu,
       };
     }),
+    formlar: await rfqFormlari(db, id),
     degerlendirme: d === null ? null : { ...degerlendirmeCevabi(d), yazan: kisiler.get(d.yazan_id) ?? null, guncelleme: d.guncelleme },
     karar: satir.karar === null || satir.karar_zamani === null ? null : {
       karar: satir.karar, neden: satir.karar_nedeni, aciklama: satir.karar_aciklamasi,

@@ -4,6 +4,7 @@ import { listeCevapSemasi, listeSorguAlanlari } from '../liste.ts';
 import { ondalikMetinSemasi } from '../ondalik.ts';
 import { beklenenSurum, surumSemasi } from '../surum.ts';
 import { tarihSemasi, zamanSemasi } from '../zaman.ts';
+import { rfqFormlariSemasi } from './siparisler-rfq-formu.ts';
 import { SATIR_EN_COK, miktarSemasi, paraBirimiSemasi } from './siparisler.ts';
 
 // ---- Satış RFQ (3829): müşterinin teklif isteği; ön teknik değerlendirme ve GO/NO-GO'dan sonra teklife döner ----
@@ -22,6 +23,9 @@ export const rfqKalemiGovdesi = z.object({
   tanim: z.string().trim().min(1, 'Kalem tanımı zorunlu.').max(200, 'En çok 200 karakter.'),
   miktar: miktarSemasi,
   birim: z.string().trim().max(40, 'En çok 40 karakter.').nullish().transform((b) => (b ? b : null)),
+  // 3902: müşterinin yıllık ihtiyacı ve parti miktarı; bilinmiyorsa boş.
+  yillikAdet: miktarSemasi.nullish().transform((m) => m ?? null),
+  partiMiktari: miktarSemasi.nullish().transform((m) => m ?? null),
 });
 
 const rfqAlanlari = {
@@ -126,6 +130,8 @@ export const rfqKalemiSemasi = z.object({
   tanim: z.string(),
   birim: z.string().nullable(),
   miktar: ondalikMetinSemasi,
+  yillikAdet: ondalikMetinSemasi.nullable(),
+  partiMiktari: ondalikMetinSemasi.nullable(),
   yapilabilirlik: z.enum(YAPILABILIRLIKLER).nullable(),
   degerlendirmeNotu: z.string().nullable(),
 });
@@ -165,6 +171,8 @@ export const rfqAyrintiSemasi = rfqSemasi.extend({
   karar: rfqKararSemasi.nullable(),
   // NO-GO geri alındıysa gerekçesi; yeni karar verilince boşalır (eski karar değişiklik defterindedir).
   yenidenGerekcesi: z.string().nullable(),
+  // 3902: şablondan doldurulan formlar (son kayıt); doldurulmamışsa null.
+  formlar: rfqFormlariSemasi,
 });
 export const rfqListesiCevabi = listeCevapSemasi(rfqSemasi);
 
