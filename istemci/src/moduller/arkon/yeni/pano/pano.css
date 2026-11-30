@@ -32,6 +32,10 @@
 .tc-ay3-arac { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-3); min-width: 0; }
 .tc-ay3-arac > .tc-ay3-bosluk { min-width: var(--b-2); }
 .tc-ay3-not { margin: 0; color: var(--muted); font-size: var(--yazi-s); }
+/* 3959: satır içi bağlantı dokunmatik genişlikte 44 px dokunma alanı alır. */
+@media (max-width: 1023px) {
+  .tc-ay3-not-bag { display: inline-flex; align-items: center; min-block-size: var(--dokunma); }
+}
 .tc-ay3-kutu { display: grid; gap: var(--b-2); min-width: 0; padding: var(--b-3); border: 1px solid var(--edge); border-radius: var(--yari-3); background: var(--panel); color: var(--ink); }
 .tc-ay3-ust { color: var(--muted); font-size: var(--yazi-xs); font-weight: 700; letter-spacing: var(--harf-aralik-06); text-transform: uppercase; }
 .tc-ay3-cubuk { width: 100%; height: 6px; accent-color: var(--run); }
@@ -51,6 +55,12 @@
 .tc-ay3-ozet-ust { min-width: 0; overflow: hidden; color: var(--muted); font-size: var(--yazi-xs); white-space: nowrap; text-overflow: ellipsis; }
 .tc-ay3-pano-ozet .tc-ay3-ozet-kutu b { font-size: var(--yazi-baslik); line-height: 1.1; font-variant-numeric: tabular-nums; }
 .tc-ay3-pano-ozet .tc-ay3-ozet-kutu small { font-size: var(--yazi-xs); }
+/* 3959: panoda özet başlığı kesilmez, iki satıra iner (vardiya adı uzun olabilir). Tablet ve dar masaüstünde altı kutu 3+3 dizilir,
+   4+2'de alt satır yarı boş kalıyordu. */
+.tc-ay3-pano-ozet .tc-ay3-ozet-ust { white-space: normal; overflow-wrap: anywhere; }
+@media (min-width: 768px) and (max-width: 1279px) {
+  .tc-ay3-pano-ozet { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
 
 .tc-ay3-grup, .tc-ay3-gkart {
   display: grid; gap: var(--b-3); align-content: start; min-width: 0; padding: var(--b-3) var(--b-4); border: 1px solid var(--edge);

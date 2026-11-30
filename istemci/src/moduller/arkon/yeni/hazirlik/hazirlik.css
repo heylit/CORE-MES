@@ -676,6 +676,7 @@ button.tc-ay2-esitleme { cursor: pointer; }
   display: inline-flex; align-items: center; gap: var(--b-1); min-block-size: var(--b-6); padding: 0 var(--b-2); list-style: none; cursor: pointer;
   border: var(--cizgi-ince) solid var(--edge); border-radius: var(--yari-1); font-size: var(--yazi-xs); font-weight: 700;
 }
+.tc-ay2-takip-sutunlar > summary small { color: var(--muted); font-size: inherit; font-weight: 600; } /* 3959: tarayıcının küçültmesi 10 px yapıyordu */
 .tc-ay2-takip-sutunlar > summary::-webkit-details-marker { display: none; }
 .tc-ay2-takip-sutunlar > summary:focus-visible { outline: var(--cizgi-kalin) solid var(--sig); outline-offset: var(--b-1); }
 .tc-ay2-takip-sutunlar > fieldset {

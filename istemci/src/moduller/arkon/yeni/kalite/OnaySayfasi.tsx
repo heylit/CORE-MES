@@ -31,7 +31,7 @@ export function OnaySayfasi() {
   }, [depo, reload, soyle]);
 
   const bekleyen = Object.values(pkgs).filter(onayBekliyor).length;
-  const kmBag = kaliteMerkezi ? <> · <Link to="/kalite-merkezi">Kalite Merkezi'ni aç</Link></> : null;
+  const kmBag = kaliteMerkezi ? <> · <Link className="tc-ay3-not-bag" to="/kalite-merkezi">Kalite Merkezi'ni aç</Link></> : null;
   return (
     <SayfaCercevesi simge="check" baslik="Kalite onayları" renk="done" ek={bekleyen > 0 ? <Cip renk="hold">{bekleyen} onay bekliyor</Cip> : undefined}>
       {ayarlar.kurallar.approval || bekleyen > 0 ? <Onaylar paketler={pkgs} soyle={soyle} /> : (
