@@ -193,6 +193,10 @@ describe('3991: yayını elle onaylı taslak (2893-2 b)', () => {
     expect(operatoreAcik(elle)).toBe(true);
     expect(planEtiketi(elle)).toBe(null);
     expect(operatoreAcik({ ...elle, tmi: { ...elle.tmi, yayinElle: false } })).toBe(false);
+    // Risk 3991 B1: Hazırlık'ta geri çekilen paket elle yayın onayıyla yeniden açılmaz.
+    expect(operatoreAcik({ ...elle, version: 2, publishedAt: 1764500000000 })).toBe(false);
+    expect(operatoreAcik({ ...elle, version: 1 })).toBe(false);
+    expect(operatoreAcik({ ...elle, version: 0, publishedAt: null })).toBe(true);
     expect(planEtiketi({ ...elle, tmi: { ...elle.tmi, yayinElle: false } })).toBe('hazirlik-bekliyor');
   });
   it('elle onay plan kuralını açmaz: zorunlu ayarda canlı planda olmayan iş yine gizli', () => {
