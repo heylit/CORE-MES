@@ -48,7 +48,7 @@ export const ROL_MATRISI = {
       'sayfa.mesaj', 'sayfa.musteri-tedarikci', 'sayfa.ortak-dosyalar', 'sayfa.profil', 'sayfa.bildirim-merkezi', 'sayfa.projeler', 'sayfa.sevkiyat',
       'sayfa.siparisler', 'sayfa.stok', 'sayfa.takimhane', 'sayfa.taleplerim', 'sayfa.uretim-terminali', 'sevkiyat.is-yaz', 'sevkiyat.oku', 'sevkiyat.onayla',
       'sevkiyat.plan-yaz', 'sevkiyat.tanim-yaz', 'siparisler.oku', 'stok.cikis', 'stok.giris', 'stok.istek', 'stok.malzeme-fisi-gonder',
-      'stok.sayim', 'stok.tanim', 'stok.konum-yaz', 'stok.raf-yaz', 'stok.harita-yaz', 'stok.malzeme-ayari', 'stok.toplama', 'stok.transfer', 'takimhane.cikis-iade', 'terminal.uret', 'uretim-emirleri.fason',
+      'stok.sayim', 'stok.statu-degistir', 'stok.tanim', 'stok.konum-yaz', 'stok.raf-yaz', 'stok.harita-yaz', 'stok.malzeme-ayari', 'stok.toplama', 'stok.transfer', 'takimhane.cikis-iade', 'terminal.uret', 'uretim-emirleri.fason',
       'projeler.gorev-isle', 'sayfa.proje-gorevlerim',
       'logo.irsaliye-oku', 'sayfa.logo-irsaliyeleri',
     ],

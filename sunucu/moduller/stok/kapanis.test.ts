@@ -43,7 +43,7 @@ test('stoğa işlendi kuralı: sağlam adet girdi, istasyonda eksi ve kalan art�
   assert.deepEqual(kapanisStoguIslendi({ adet: 10, saglamAdet: 8, girilen: 8000n, istasyonEksileri: [], istasyonArtilari: [arti] }),
     { durum: 'eksik', ayrinti: '8 / 8 stoğa girdi; istasyonda kalan: IST-1 HM-1 2.5 (depoya taşıyın ya da fire çıkışı yapın)' });
   assert.deepEqual(kapanisStoguIslendi({ adet: 10, saglamAdet: 0, girilen: 0n, istasyonEksileri: [], istasyonArtilari: [{ ...arti, statulu: true }] }),
-    { durum: 'eksik', ayrinti: 'Sağlam parça yok; istasyonda kalan: IST-1 HM-1 2.5 (statülü) (statülüyü önce Reçete ve Rota > Stok sayfasında Statü atlat ile Serbest\'e çevirin, sonra depoya taşıyın ya da fire çıkışı yapın)' });
+    { durum: 'eksik', ayrinti: 'Sağlam parça yok; istasyonda kalan: IST-1 HM-1 2.5 (statülü) (statülüyü önce Stok > malzeme ayrıntısında Serbeste çevir ile Serbest\'e çevirin, sonra depoya taşıyın ya da fire çıkışı yapın)' });
 });
 
 const PAROLA = 'dogru-parola-1';
