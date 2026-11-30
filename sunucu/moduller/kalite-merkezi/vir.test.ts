@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import { KALITE_MERKEZI_KOLEKSIYONLARI, KM_VIR_DURUMLARI, KM_VIR_KARARLARI, KM_VIR_TALEPLERI } from '#paylasilan/sozlesme/kalite-merkezi.ts';
 import { VIR_DURUMLARI, VIR_KARARLARI, VIR_TALEPLERI } from '../../../istemci/src/moduller/kalite-merkezi/yeni/vir/vir-kurallari.ts';
-import { icerikReddi, kapanmisKayitMi, numaraDenetlenirMi, onayDegeriGecerliMi, onayDegisiklikleri } from './kurallar.ts';
+import { ILETILER, icerikReddi, kapanmisKayitMi, numaraDenetlenirMi, onayDegeriGecerliMi, onayDegisiklikleri } from './kurallar.ts';
 
 // 4024: VIR kayıtları sentetiktir (ORN- veri).
 const TASLAK = { no: 'VIR-2026-0001', durum: 'Taslak', talep: 'Olduğu gibi kullan', gerekce: 'ORN gerekçe' };
@@ -49,6 +49,9 @@ describe('VIR (4024)', () => {
     assert.deepEqual(icerikReddi('vir', gonderildi, { ...gonderildi, olcumler: [{ seri: 'ORN-SN-1', olcum: '25.01' }] }, '2026-11-30'), { ileti: 'virGonderildi', alan: 'durum' });
     assert.equal(icerikReddi('vir', gonderildi, { ...gonderildi, gerekce: 'değişti', durum: 'Taslak' }, '2026-11-30'), null);
     assert.equal(icerikReddi('vir', gonderildi, { ...gonderildi, heat: '', seriler: null }, '2026-11-30'), null);
+    assert.equal(icerikReddi('vir', gonderildi, { ...gonderildi, ekler: [] }, '2026-11-30'), null, 'boş liste alan yokluğuyla aynıdır (doluMu: String([]) boştur)');
+    assert.equal(icerikReddi('vir', { ...gonderildi, ekler: [] }, gonderildi, '2026-11-30'), null, 'boş listenin düşmesi içerik değişmesi değildir');
+    assert.deepEqual(icerikReddi('vir', gonderildi, { ...gonderildi, olcumler: [] }, '2026-11-30'), { ileti: 'virGonderildi', alan: 'durum' }, 'dolu listeyi boşaltmak içerik değişmesidir');
     const karar = { ...gonderildi, durum: 'Karar geldi', musteriKarari: 'Tamir onaylandı', musteriYetkili: 'ORN Kişi', musteriOnayTarihi: '2026-11-30', ozelSartlar: 'ORN şart' };
     assert.equal(icerikReddi('vir', gonderildi, karar, '2026-11-30'), null);
     assert.equal(icerikReddi('vir', TASLAK, { ...TASLAK, gerekce: 'taslakta serbest' }, '2026-11-30'), null);
@@ -59,5 +62,6 @@ describe('VIR (4024)', () => {
     assert.equal(numaraDenetlenirMi('vir', null, TASLAK), true);
     assert.equal(kapanmisKayitMi('vir', { durum: 'Kapalı' }), true);
     assert.equal(kapanmisKayitMi('vir', { durum: 'Karar geldi' }), false);
+    assert.match(ILETILER.kapanmisKayit, /VIR/, 'kapalı VIR reddi VIR\'i anar');
   });
 });

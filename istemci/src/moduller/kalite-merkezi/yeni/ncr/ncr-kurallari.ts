@@ -6,7 +6,7 @@ import type { Ncr } from '../tipler.ts';
 type NcrAlanlari = Partial<Ncr>;
 
 // Kapanmış NCR ve DÖF sunucuda kilitlidir (258 a): düzeltme yeni kayıtla yapılır.
-export const KILIT_ILETISI = 'Kapanmış uygunsuzluk ve DÖF, sonuçlanmış muayene ve lot kabul kaydı değiştirilemez; düzeltme yeni kayıtla yapılır.';
+export const KILIT_ILETISI = 'Kapanmış uygunsuzluk, DÖF ve VIR, sonuçlanmış muayene ve lot kabul kaydı değiştirilemez; düzeltme yeni kayıtla yapılır.';
 
 export interface KayitSorunu {
   metin: string;
