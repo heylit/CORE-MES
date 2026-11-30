@@ -98,6 +98,8 @@ describe('finans ikinci kişi onayı (3673, gerçek PostgreSQL)', () => {
     const c = await yaz('/finans/odemeler/ekle', odemeGovdesi(f, h, 1000));
     assert.equal(c.durum, 400);
     assert.match(ileti(c), /ikinci kişinin onayını/);
+    // 3971: ekran talebi bu ayrıntıyla açar.
+    assert.deepEqual((c.govde as { ayrinti?: unknown }).ayrinti, { onay: { tur: 'odeme', hedef: 'odeme:ekle' } });
     assert.equal((await talepAc('odeme', 'odeme:ekle', odemeGovdesi(f, h, 999.99))).durum, 400, 'eşik altı tutar için talep açılmaz');
     const t = tamam(await talepAc('odeme', 'odeme:ekle', odemeGovdesi(f, h, 1000))).talep;
     assert.deepEqual([t.durum, t.tutarTl, t.talepEdenAdi], ['bekliyor', '1000.00', 'Deneme muhasebe']);
@@ -364,6 +366,31 @@ describe('finans ikinci kişi onayı (3673, gerçek PostgreSQL)', () => {
     const t2 = await alinan(3000);
     const tahsilde = tamam(await yaz<{ cek: { surum: number } }>(`/finans/cekler/${t2.id}/tahsile-ver`, { surum: t2.surum }, 'cekci')).cek;
     assert.equal((await yaz(`/finans/cekler/${t2.id}/karsiliksiz`, { surum: tahsilde.surum, tarih: TARIH }, 'cekci')).durum, 400, 'tahsildeki çekin karşılıksızı onay ister');
+  });
+  test('ON-14 (3971): onaylanan komutu talep eden "Uygula" ile kayıtlı gövdeden çalıştırır; bir kez, yalnız kendisi, onaydan sonra', async () => {
+    const f = await firma(); const h = await hesap();
+    const uygula = (t: { id: number; surum: number }, kim = 'muhasebe') => yaz<{ talep: OnayTalebi }>(`/finans/onay-talepleri/${t.id}/uygula`, { surum: t.surum }, kim);
+    const t = tamam(await talepAc('odeme', 'odeme:ekle', odemeGovdesi(f, h, 1500))).talep;
+    assert.match(ileti(await uygula(t)), /henüz karara bağlanmadı/, 'bekleyen talep uygulanmaz');
+    const o = tamam(await onayla(t)).talep;
+    assert.equal((await uygula(o, 'yonetici')).durum, 400, 'başkası uygulayamaz');
+    const u = tamam(await uygula(o)).talep;
+    assert.equal(u.durum, 'kullanildi');
+    const odeme = await vt().tek<{ tutar: string; onay: number }>('SELECT tutar::text AS tutar, count(*) OVER ()::int AS onay FROM finans_odeme WHERE firma_id = $1', [f]);
+    assert.deepEqual([odeme?.tutar, odeme?.onay], ['1500.00', 1], 'komut kayıtlı gövdeyle bir kez yazıldı');
+    assert.match(ileti(await uygula(u)), /bir kez kullanıldı/, 'kullanılan onay ikinci kez uygulanmaz');
+    // Komutun kendi yetkisi aranır: çek iptali finans.cek-yonet ister; çekçi kendi talebini uygular.
+    const c = tamam(await yaz<{ cek: { id: number; surum: number } }>('/finans/cekler/ekle', { yon: 'alinan', tur: 'cek', firmaId: f, duzenlemeTarihi: TARIH, vade: '2026-12-01', tutar: 2500 }, 'cekci')).cek;
+    const tc = tamam(await onayla(tamam(await talepAc('iptal', `cek:${c.id}:iptal`, { surum: c.surum }, 'cekci')).talep)).talep;
+    assert.equal(tamam(await uygula(tc, 'cekci')).talep.durum, 'kullanildi');
+    assert.equal((await vt().tek<{ durum: string }>('SELECT durum FROM finans_cek WHERE id = $1', [c.id]))?.durum, 'iptal');
+    // Kayıt arada değişirse (sürüm) komut kendi denetimiyle reddedilir; talep kullanılmamış kalır.
+    const b = tamam(await yaz<{ hesap: { id: number } }>('/finans/hesaplar/ekle', { ad: `Deneme Hesap ${(sayac += 1)}`, tur: 'banka', paraBirimi: 'TRY', acilisBakiyesi: 1000, acilisTarihi: '2026-01-01' })).hesap.id;
+    const esitle = { tarih: TARIH, gercekBakiye: 2000, neden: 'Banka ekstresi farkı' };
+    const te = tamam(await onayla(tamam(await talepAc('esitleme', `hesap:${b}:esitle`, esitle)).talep)).talep;
+    tamam(await yaz('/finans/odemeler/ekle', { ...odemeGovdesi(f, b, 10), yon: 'gelir' }));
+    assert.match(ileti(await uygula(te)), /bu komut için verilmemiş/, 'bakiye değişince fark değişir, onay geçmez');
+    assert.equal(await durumuOku(te.id), 'onaylandi');
   });
   test('ON-10: ikinci onayı Müdür ve Genel Müdür verebilir (göçle gelen yetki); finans.onay-ayar hiçbir role verilmez', async () => {
     const roller = await vt().sorgu<{ kod: string; islem: string }>("SELECT r.kod, ri.islem FROM rol_islemi ri JOIN rol r ON r.id = ri.rol_id WHERE ri.islem IN ('finans.onay', 'finans.onay-ayar') AND r.kod NOT LIKE 'gecici_%' ORDER BY 1, 2");

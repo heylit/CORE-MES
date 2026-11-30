@@ -278,3 +278,27 @@ test.describe('F2 çek ve senet, nakit planı, bütçe, vergi', () => {
     expect(ag.hatalar).toEqual([]);
   });
 });
+
+// 3971: ikinci kişi onayı sekmesi. Karar düğmesi yalnız finans.onay'da (müdür, genel müdür); muhasebe talebi açar ve uygular.
+test.describe('3971 onaylar', () => {
+  test('yönetici açar: başlık ve onay talepleri kartı; yatay taşma yok', async ({ page, ag, ac }) => {
+    await ac('/finans/onaylar');
+    const ekran = page.locator('.tc-fy');
+    await expect(ekran.getByRole('heading', { name: 'Onaylar', level: 2 })).toBeVisible({ timeout: 15_000 });
+    await expect(ekran.getByRole('heading', { name: 'Onay talepleri' })).toBeVisible();
+    expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
+    expect(ag.hatalar).toEqual([]);
+  });
+
+  test.describe('onay yetkisi yok', () => {
+    test.use({ hesap: 'ornek.muhasebe' });
+    test('muhasebe sekmeyi görür; Onayla ve Reddet düğmesi yoktur', async ({ page, ag, ac }) => {
+      await ac('/finans/onaylar');
+      const ekran = page.locator('.tc-fy');
+      await expect(ekran.getByRole('heading', { name: 'Onay talepleri' })).toBeVisible({ timeout: 15_000 });
+      await expect(ekran.getByRole('button', { name: /talebini (onayla|reddet)$/ })).toHaveCount(0);
+      expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
+      expect(ag.hatalar).toEqual([]);
+    });
+  });
+});

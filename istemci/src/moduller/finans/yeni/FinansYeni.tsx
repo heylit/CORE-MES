@@ -12,6 +12,7 @@ import { KurulumUyarisi } from './ana/KurulumUyarisi.tsx';
 import { Ayarlar } from './ayarlar/index.tsx';
 import { openFindings } from './gorunum.ts';
 import { KayitCekmecesi } from './KayitFormu.tsx';
+import { OnayIstegiSaglayici } from './onaylar/OnayIste.tsx';
 import { CSV_BASLIKLARI, kayitCsvSatirlari } from './kayitlar/kurallar.ts';
 import { finansKomutlari } from './sayfa-komutlari.ts';
 import { adrestenSekme, EKRANLAR, SAYAC_UCU, sekmeAcik, SEKMELER, VERISIZ, yeniYol, type SekmeAnahtari } from './sekmeler.ts';
@@ -58,7 +59,9 @@ export const skorTonu = (s: number): RozetTonu => (s >= 65 ? 'tamam' : s >= 50 ?
 export function FinansYeni() {
   return (
     <div className="tc-fy">
-      <FinansYeniIci />
+      <OnayIstegiSaglayici>
+        <FinansYeniIci />
+      </OnayIstegiSaglayici>
     </div>
   );
 }
@@ -174,8 +177,10 @@ export function FinansAyarlariBolumu() {
   }
   return (
     <div className="tc-fy-gomulu">
-      <Ayarlar finans={veri.finans} yetki={yetki} kayitGir={c.kayitGir} />
-      <Cekmecesi finans={veri.finans} yetki={yetki} c={c} />
+      <OnayIstegiSaglayici>
+        <Ayarlar finans={veri.finans} yetki={yetki} kayitGir={c.kayitGir} />
+        <Cekmecesi finans={veri.finans} yetki={yetki} c={c} />
+      </OnayIstegiSaglayici>
     </div>
   );
 }

@@ -5,7 +5,7 @@ import type { SimgeAdi } from '../../../ortak/tasarim/simgeler.ts';
 import type { AkisDegerleri, OlayTuru } from './akislar.ts';
 import type { FinansVerisi, FinansYetkisi } from './veri.ts';
 
-// Ekranın iç gezinmesi: ikinci menünün 14 maddesi aynı sırayla sekme olur (menü verisinden okunur). Her sekme menü maddesinin
+// Ekranın iç gezinmesi: ikinci menünün maddeleri aynı sırayla sekme olur (menü verisinden okunur). Her sekme menü maddesinin
 // adresinde açılır (1418, 1392 a): menü, hızlı işler ve başka modüllerin bağları değişmeden ekrana gelir.
 export const YENI_KOK = '/finans';
 
@@ -31,6 +31,7 @@ const yukleyiciler = {
   ana: () => import('./ana/index.tsx'),
   ayarlar: () => import('./ayarlar/index.tsx'),
   cekler: () => import('./cekler/index.tsx'),
+  onaylar: () => import('./onaylar/index.tsx'),
   firmalar: () => import('./firmalar/index.tsx'),
   kayitlar: () => import('./kayitlar/index.tsx'),
   plan: () => import('./plan/index.tsx'),
@@ -57,6 +58,7 @@ function tembel<M>(yukle: () => Promise<M>, sec: (m: M) => ComponentType<EkranOz
 const AnaSayfa = tembel(yukleyiciler.ana, (m) => m.AnaSayfa);
 const Ayarlar = tembel(yukleyiciler.ayarlar, (m) => m.Ayarlar);
 const Cekler = tembel(yukleyiciler.cekler, (m) => m.Cekler);
+const Onaylar = tembel(yukleyiciler.onaylar, (m) => m.Onaylar);
 const Firmalar = tembel(yukleyiciler.firmalar, (m) => m.Firmalar);
 const Kayitlar = tembel(yukleyiciler.kayitlar, (m) => m.Kayitlar);
 const NakitPlani = tembel(yukleyiciler.plan, (m) => m.NakitPlani);
@@ -77,6 +79,7 @@ export const EKRANLAR: Record<SekmeAnahtari, { ekran: ComponentType<EkranOzellik
   kayitlar: { ekran: Kayitlar, parca: 'F1' },
   firmalar: { ekran: Firmalar, parca: 'F1' },
   cekler: { ekran: Cekler, parca: 'F2' },
+  onaylar: { ekran: Onaylar, parca: 'var' },
   nakit: { ekran: NakitPlani, parca: 'F2' },
   butce: { ekran: Butce, parca: 'F2' },
   vergi: { ekran: VergiTakvimi, parca: 'F2' },
@@ -92,7 +95,7 @@ export const EKRANLAR: Record<SekmeAnahtari, { ekran: ComponentType<EkranOzellik
 };
 
 // Finans verisini beklemeden açılan sekmeler: kendi verisini kendisi okur.
-export const VERISIZ: ReadonlySet<SekmeAnahtari> = new Set<SekmeAnahtari>(['firmalar', 'genel-gider', 'saatlik-maliyet', 'logo-uyum']);
+export const VERISIZ: ReadonlySet<SekmeAnahtari> = new Set<SekmeAnahtari>(['firmalar', 'genel-gider', 'saatlik-maliyet', 'logo-uyum', 'onaylar']);
 
 export interface YeniSekme {
   anahtar: SekmeAnahtari;
