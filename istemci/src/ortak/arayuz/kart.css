@@ -9,6 +9,11 @@
 .tc-kart-baslik-simgeli .tc-simge { flex: none; color: var(--muted); }
 /* Sarmalayıcılar yerleşime girmez: ek içerik verilmeyen kartın başlığı ve sağ içeriği eskisi gibi doğrudan dizilir. */
 .tc-kart-bas, .tc-kart-sag { display: contents; }
+/* Dar ekranda başlığın yanına sığmayan sağ düğmeler kartın dışına taşmaz: öbek alt satıra iner, sağa yaslanır, gerekirse kendi içinde sarar. */
+@media (max-width: 767px) {
+  .tc-kart-ust { flex-wrap: wrap; row-gap: var(--b-2); }
+  .tc-kart-ust > .tc-kart-sag { display: flex; flex-wrap: wrap; align-items: center; justify-content: safe flex-end; gap: var(--b-2) var(--b-3); min-width: 0; margin-left: auto; }
+}
 
 /* Ek içerikli başlık: sığmayan parça alt satıra iner, hiçbiri kartın dışına taşmaz. */
 .tc-kart-ust-zengin { flex-wrap: wrap; }

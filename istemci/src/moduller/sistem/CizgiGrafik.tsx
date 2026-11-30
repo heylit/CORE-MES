@@ -129,7 +129,8 @@ export function CizgiGrafik({ baslik, seriler, birim, etiket, esik, tavan, acikl
           : 'Değeri görmek için grafiğin üzerine gelin.'}
       </p>
       {yorum !== undefined && <YorumSatiri yorum={yorum} />}
-      <table className="tc-gizli-etiket">
+      {/* Tablo 1 px genişliğe inmez; gizleyen kutu sarmalayıcıdadır, yoksa dar ekranda sayfayı yana taşırır. */}
+      <div className="tc-gizli-etiket"><table>
         <caption>{baslik}</caption>
         <thead><tr><th scope="col">Zaman</th>{seriler.map((s) => <th key={s.ad} scope="col">{s.ad}</th>)}</tr></thead>
         <tbody>
@@ -137,7 +138,7 @@ export function CizgiGrafik({ baslik, seriler, birim, etiket, esik, tavan, acikl
             <tr key={n.an.toISOString()}><th scope="row">{etiket(n.an)}</th>{seriler.map((s) => <td key={s.ad}>{birimli(s.noktalar[i]?.deger ?? null, birim)}</td>)}</tr>
           ))}
         </tbody>
-      </table>
+      </table></div>
     </figure>
   );
 }
