@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { Db } from '#cekirdek/db.ts';
 import { takvimKayitlari } from './disari.ts';
-import { faizSec, pasifeAlmaEngeli, tahsilatSevki, vergiSonGunu, vergiTakvimi } from './kurallar.ts';
+import { esikKuru, faizSec, onayGerekliMi, pasifeAlmaEngeli, tahsilatSevki, vergiSonGunu, vergiTakvimi } from './kurallar.ts';
 import {
   asiyorMu, belgeDuzeltmeHatasi, cekGecisiHatasi, dagitimHesapla, firmaEsle, firmaYonaUygunMu, geriAlinanDurum, hesapAcilisHatasi,
   hesapPasifHatasi, kdvOraniGecerliMi, mahsupTutarlari,
@@ -350,4 +350,14 @@ test('2132-1: tahsilatın sevk günü [iş yok: termin, planlı: en erken plan, 
   assert.deepEqual(tahsilatSevki('2026-11-15', [is('2026-11-30', 'havuzda'), is('2026-11-20', 'planlandi')]), { tarih: '2026-11-20', kaynak: 'plan' });
   assert.deepEqual(tahsilatSevki('2026-11-15', [is('2026-11-20', 'planlandi'), is('2026-11-25', 'tamamlandi'), is('2026-11-22', 'yolda')]), { tarih: '2026-11-22', kaynak: 'gercek' });
   assert.deepEqual(tahsilatSevki('2026-11-15', [is('2026-11-10', 'yolda', true)]), { tarih: '2026-11-15', kaynak: 'termin' });
+});
+
+test('esikKuru (3945): eşik girilen ve kayıtlı alış kurundan büyük olanla; kayıtlı yoksa girilen', () => {
+  assert.equal(esikKuru('0.010000', '34.250000'), '34.250000');
+  assert.equal(esikKuru('60.000000', '34.250000'), '60.000000');
+  assert.equal(esikKuru('34.250000', '34.250000'), '34.250000');
+  assert.equal(esikKuru('0.010000', null), '0.010000');
+  assert.equal(onayGerekliMi('1000.00', null), true, 'kur yoksa eşik aşılmış sayılır');
+  assert.equal(onayGerekliMi(null, null), false, 'eşik yoksa onay yok');
+  assert.equal(onayGerekliMi('1000.00', '999.99'), false);
 });

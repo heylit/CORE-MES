@@ -390,6 +390,9 @@ export const sonKurCiftleri = (db: Db, paraBirimi: string | null, tarih: string)
     `SELECT DISTINCT ON (para_birimi) rtrim(para_birimi) AS "paraBirimi", alis::text AS alis, satis::text AS satis, ${tarihMetni('tarih')} AS tarih
        FROM finans_kur_cifti WHERE ($1::char(3) IS NULL OR para_birimi = $1) AND tarih <= $2::date
       ORDER BY para_birimi, tarih DESC`, [paraBirimi, tarih]);
+// 3945 R1: günden önce kur yoksa onay eşiği günden sonraki ilk alış kuruyla hesaplanır.
+export const ilkAlisKuruSonra = async (db: Db, pb: string, tarih: string): Promise<string | null> =>
+  (await db.tek<{ alis: string }>('SELECT alis::text AS alis FROM finans_kur_cifti WHERE para_birimi = $1 AND tarih > $2::date ORDER BY tarih LIMIT 1', [pb, tarih]))?.alis ?? null;
 export const kurCiftiGetir = (db: Db, pb: string, tarih: string) =>
   db.tek<KurCiftiSatiri & { surum: number }>(
     `SELECT rtrim(para_birimi) AS "paraBirimi", ${tarihMetni('tarih')} AS tarih, alis::text AS alis, satis::text AS satis, surum
