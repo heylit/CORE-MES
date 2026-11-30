@@ -58,6 +58,12 @@ test.describe('yönetici', () => {
     // 3998-4: yayınsız plan durumu ve Yayınla düğmesi alt şeritte (üç genişlikte).
     await expect(p.getByText('Kontrol planı yayınlanmadı.')).toBeVisible();
     await expect(p.getByRole('button', { name: 'Yayınla' })).toBeVisible();
+    // Yayın geri alınmaz: düğme önce onay sorar; vazgeçince istek gitmez (aşağıda yazma yok denetlenir).
+    await p.getByRole('button', { name: 'Yayınla' }).click();
+    const onay = page.getByRole('dialog', { name: 'Kontrol planı yayınlansın mı?' });
+    await expect(onay).toBeVisible();
+    await onay.getByRole('button', { name: 'Vazgeç' }).click();
+    await expect(onay).toBeHidden();
     expect((await tasmaOlc(page)).belge, 'yatay taşma').toBeLessThanOrEqual(0);
     expect(await kesilenBasliklar(page)).toEqual([]);
     await page.screenshot({ path: bilgi.outputPath('kontrol-plani.png'), fullPage: true });
@@ -73,7 +79,7 @@ test.describe('yönetici', () => {
     await p.getByRole('button', { name: 'Vazgeç' }).click();
     await expect(p.getByRole('button', { name: 'Aşama ve tepki planını düzenle' })).toBeVisible();
     expect(ag.hatalar).toEqual([]);
-    expect(ag.yazmalar.filter((y) => y.includes('kontrol-tablosu')), 'vazgeçince yazılmaz').toEqual([]);
+    expect(ag.yazmalar.filter((y) => y.includes('kontrol-tablosu') || y.includes('kontrol-plani/yayinla')), 'vazgeçince yazılmaz').toEqual([]);
   });
 
   test('3970 a: PFMEA bağlı plan: yöntem ve zincir sütunu, proses satırı, eksik satırı; proses satırı düzenlemesi taşmaz', async ({ page, ag, ac }, bilgi) => {

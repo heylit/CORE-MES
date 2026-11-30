@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { KmKontrolAsamasi, KmNumunePlani, KmResim } from '#paylasilan/sozlesme/kalite-merkezi-studyo.ts';
-import { CokSatir, Dugme, Girdi, Pencere, Rozet, Secim, Tablo, useBildirim, type RozetTonu, type Sutun } from '../../../ortak/arayuz/index.ts';
+import { CokSatir, Dugme, Girdi, OnayPenceresi, Pencere, Rozet, Secim, Tablo, useBildirim, type RozetTonu, type Sutun } from '../../../ortak/arayuz/index.ts';
 import { hataIletisi } from '../../../ortak/veri/api.ts';
 import { operasyonMetni, type RotaOperasyonu } from './gruplar.ts';
 import {
@@ -158,10 +158,12 @@ export function KontrolPlani({ acik, kapat, resim, rota, planlar, duzenler }: {
   const yayin = resim.kontrolPlaniYayini ?? null;
   const yayinlanabilir = duzenlenebilir && resim.balonlar.length > 0 && yayin?.guncel !== true;
   const yayinDurumu = yayin === null ? 'Kontrol planı yayınlanmadı.'
-    : yayin.guncel ? `Yayında: Rev ${String(yayin.revizyon)} (${tarihSaatMetni(yayin.yayin)}).`
-      : `Yayında: Rev ${String(yayin.revizyon)} (${tarihSaatMetni(yayin.yayin)}).`;
+    : `Yayında: Rev ${String(yayin.revizyon)} (${tarihSaatMetni(yayin.yayin)}).`;
+  // Yayın geri alınmaz (defter yalnız eklenir); yanlış dokunuş yeni revizyon açmasın diye onay sorulur.
+  const [yayinOnayi, yayinOnayiYaz] = useState(false);
   const yayinYap = () => {
     yayinla.mutate({ resim, govde: { kontrolTablosuSurum: resim.kontrolTablosuSurum ?? 1, planSurum: resim.surum } }, {
+      onSettled: () => { yayinOnayiYaz(false); },
       onSuccess: ({ resim: r }) => { bildir('tamam', `Kontrol planı Rev ${String(r.kontrolPlaniYayini?.revizyon ?? '')} yayınlandı.`); },
       onError: (h) => { bildir('hata', hataIletisi(h, 'Kontrol planı yayınlanamadı.')); },
     });
@@ -171,7 +173,7 @@ export function KontrolPlani({ acik, kapat, resim, rota, planlar, duzenler }: {
       <Dugme simge="check" disabled={!degisen || yaz.isPending} onClick={kaydet}>Kaydet</Dugme></>
     : <><Dugme tur="ikincil" simge="printer" onClick={yazdir}>Yazdır</Dugme>
       {duzenlenebilir ? <Dugme simge="edit" disabled={yayinla.isPending} onClick={() => { taslakYaz(kontrolTaslagiKur(resim)); }}>Aşama ve tepki planını düzenle</Dugme> : null}
-      {yayinlanabilir ? <Dugme tur="birincil" simge="lock" disabled={yayinla.isPending} onClick={yayinYap}>Yayınla</Dugme> : null}</>;
+      {yayinlanabilir ? <Dugme tur="birincil" simge="lock" disabled={yayinla.isPending} onClick={() => { yayinOnayiYaz(true); }}>Yayınla</Dugme> : null}</>;
   const pfmeaDurumu = pfmeaSorgusu.isPending ? 'PFMEA okunuyor.'
     : pfmeaSorgusu.isError ? 'PFMEA okunamadı; plan PFMEA bağı olmadan gösteriliyor.'
       : pfmeaSorgusu.data?.bagli !== true ? 'PFMEA bağlı değil.'
@@ -228,6 +230,10 @@ export function KontrolPlani({ acik, kapat, resim, rota, planlar, duzenler }: {
             serit={(s) => (s.eksik !== null ? 'uyari' : null)} arac={{ csv: { ad: `kontrol-plani-${String(resim.id)}`, satirlar: plan } }} />
         )}
       </div>
+      <OnayPenceresi acik={yayinOnayi} baslik="Kontrol planı yayınlansın mı?" onayMetni="Yayınla" yukleniyor={yayinla.isPending}
+        onayla={yayinYap} vazgec={() => { yayinOnayiYaz(false); }}>
+        <p>Bugünkü plan yeni bir revizyon olarak yayınlanır. Yayınlanan revizyon değiştirilemez ve silinmez.</p>
+      </OnayPenceresi>
       {createPortal(
         <div className="km-st-kp-baski" aria-hidden="true">
           <h1>Kontrol planı · {baslik} · {asamaAdi(resim.kontrolAsamasi)}</h1>

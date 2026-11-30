@@ -115,11 +115,19 @@ describe('Kontrol planı penceresi (3848-3)', () => {
     });
   });
 
-  it('3998-4: yayınlanmamış plan Yayınla ile tablo ve plan sürümüyle yayınlanır; yayındaki güncel planda düğme yok; değişiklik rozetle görünür', async () => {
+  it('3998-4: yayınlanmamış plan Yayınla ve onayla tablo ve plan sürümüyle yayınlanır; yayındaki güncel planda düğme yok; değişiklik rozetle görünür', async () => {
     const s = kmAc('resimler?parca=7', MUHENDIS, {}, secenek(resim({ kontrolPlaniYayini: null })));
     const p = await ac();
     expect(within(p).getByText('Kontrol planı yayınlanmadı.')).toBeTruthy();
     fireEvent.click(within(p).getByRole('button', { name: 'Yayınla' }));
+    // Yayın geri alınmaz: önce onay sorulur, onaysız istek gitmez.
+    const onay = await screen.findByRole('dialog', { name: 'Kontrol planı yayınlansın mı?' });
+    expect(s.yazmalar.some((y) => y.yol.endsWith('/kontrol-plani/yayinla'))).toBe(false);
+    fireEvent.click(within(onay).getByRole('button', { name: 'Vazgeç' }));
+    await waitFor(() => { expect(screen.queryByRole('dialog', { name: 'Kontrol planı yayınlansın mı?' })).toBeNull(); });
+    expect(s.yazmalar.some((y) => y.yol.endsWith('/kontrol-plani/yayinla'))).toBe(false);
+    fireEvent.click(within(p).getByRole('button', { name: 'Yayınla' }));
+    fireEvent.click(within(await screen.findByRole('dialog', { name: 'Kontrol planı yayınlansın mı?' })).getByRole('button', { name: 'Yayınla' }));
     await waitFor(() => {
       expect(s.yazmalar.find((y) => y.yol === '/kalite-merkezi/studyo/resimler/1/kontrol-plani/yayinla')?.govde).toEqual({ kontrolTablosuSurum: 5, planSurum: 3 });
     });
