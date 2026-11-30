@@ -1679,6 +1679,6 @@ export function talimatOkumalari(db: Db, ciftler: readonly { isEmriId: number; t
   );
 }
 
-export async function talimatiOkuduMu(db: Db, talimatId: number, isEmriId: number, kisiId: number): Promise<boolean> {
-  return (await db.tek('SELECT 1 FROM rota_talimat_okuma WHERE talimat_id = $1 AND is_emri_id = $2 AND kisi_id = $3', [talimatId, isEmriId, kisiId])) !== null;
+export async function talimatOkunduMu(db: Db, talimatId: number, isEmriId: number): Promise<boolean> {
+  return (await db.tek('SELECT 1 FROM rota_talimat_okuma WHERE talimat_id = $1 AND is_emri_id = $2 LIMIT 1', [talimatId, isEmriId])) !== null;
 }

@@ -14,10 +14,11 @@ export async function talimatOkunduYaz(db: Db, kisiId: number, g: { isEmriId: nu
   await sorgular.talimatOkumasiYaz(db, id, g.isEmriId, kisiId);
 }
 
-// Kişi bu iş emrinde talimatı okumadıysa true. Talimatı çözülemeyen künye okunmuş sayılmaz (başlatma kapısı açılmaz).
-export async function talimatOkunmamisMi(db: Db, kisiId: number, isEmriId: number, talimat: TalimatKunyesi): Promise<boolean> {
+// Bu iş emrinde talimat (bu sürümüyle) henüz kimse tarafından okunmadıysa true: kapı iş emri başınadır, Hazırlık sütunuyla aynı ölçü
+// (3968 a). Talimatı çözülemeyen künye okunmuş sayılmaz (başlatma kapısı açılmaz).
+export async function talimatOkunmamisMi(db: Db, isEmriId: number, talimat: TalimatKunyesi): Promise<boolean> {
   const id = (await sorgular.talimatKimlikleri(db, [{ ...talimat, anahtar: 0 }])).get(0);
-  return id === undefined ? true : !(await sorgular.talimatiOkuduMu(db, id, isEmriId, kisiId));
+  return id === undefined ? true : !(await sorgular.talimatOkunduMu(db, id, isEmriId));
 }
 
 // Üretim Hazırlık sütunu: iş emri başına ilk okuma (kişi, an). Talimatı olmayan (null) iş emri haritada yoktur ("gerekmez").

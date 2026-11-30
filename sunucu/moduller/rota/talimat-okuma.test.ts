@@ -40,18 +40,17 @@ describe('Talimat okuma defteri (3968)', () => {
   });
   after(async () => { await ortam?.kaldir(); });
 
-  test('kişi bazlı onay: başkasının okuması saymaz; ikinci onay yeni satır açmaz; yeni sürüm yeniden sorar; künye OP numarasıyla da çözülür', async () => {
+  test('iş emri başına bir kez: okunduktan sonra kapı kişiden bağımsız açık; ikinci onay yeni satır açmaz; yeni sürüm yeniden sorar; künye OP numarasıyla da çözülür', async () => {
     const v1 = { malzemeNo: urun, opNo: 10, operasyonId, surum: 1 };
     const v2 = { ...v1, surum: 2 };
-    assert.equal(await o().vt.tx((db) => talimatOkunmamisMi(db, ali, 501, v1)), true);
+    assert.equal(await o().vt.tx((db) => talimatOkunmamisMi(db, 501, v1)), true);
     await o().vt.tx((db) => talimatOkunduYaz(db, ali, { isEmriId: 501, talimat: v1 }));
     await o().vt.tx((db) => talimatOkunduYaz(db, ali, { isEmriId: 501, talimat: v1 }));
     assert.equal((await o().sahip.tek<{ n: number }>('SELECT count(*)::int AS n FROM rota_talimat_okuma'))!.n, 1, 'ikinci onay yeni satır açmaz');
-    assert.equal(await o().vt.tx((db) => talimatOkunmamisMi(db, ali, 501, v1)), false);
-    assert.equal(await o().vt.tx((db) => talimatOkunmamisMi(db, veli, 501, v1)), true, 'başkasının okuması saymaz');
-    assert.equal(await o().vt.tx((db) => talimatOkunmamisMi(db, ali, 502, v1)), true, 'başka iş emrinde yeniden sorulur');
-    assert.equal(await o().vt.tx((db) => talimatOkunmamisMi(db, ali, 501, v2)), true, 'yeni sürüm yeniden sorulur');
-    assert.equal(await o().vt.tx((db) => talimatOkunmamisMi(db, ali, 501, { ...v1, operasyonId: null })), false, 'operasyon kimliksiz künye OP numarasıyla');
+    assert.equal(await o().vt.tx((db) => talimatOkunmamisMi(db, 501, v1)), false, 'iş emri başına bir kez; duraklat/devamda ya da başka operatörde yeniden sorulmaz');
+    assert.equal(await o().vt.tx((db) => talimatOkunmamisMi(db, 502, v1)), true, 'başka iş emrinde yeniden sorulur');
+    assert.equal(await o().vt.tx((db) => talimatOkunmamisMi(db, 501, v2)), true, 'yeni sürüm yeniden sorulur');
+    assert.equal(await o().vt.tx((db) => talimatOkunmamisMi(db, 501, { ...v1, operasyonId: null })), false, 'operasyon kimliksiz künye OP numarasıyla');
   });
 
   test('durumlar: talimatsız iş emri haritada yok, okunmamış tamam değil, ilk okuma kişi ve anla; çözülemeyen künye yazılamaz; defter değişmez', async () => {
