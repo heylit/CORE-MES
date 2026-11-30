@@ -1174,6 +1174,12 @@ describe('rotalar (gerçek PostgreSQL)', () => {
     // 2605 a: önizlemenin hedef adedi emrin adım hedefidir (adet x dal çarpanı, firesiz).
     const hedefler = o.dugumler.flatMap((d) => d.adimlar.map((a) => [a.emirOpNo, a.hedef?.kokBasina, a.hedef?.siparis]));
     assert.deepEqual(hedefler.sort((x, y) => Number(x[0]) - Number(y[0])), carpanlar.map((x) => [x.opNo, String(x.adetCarpani ?? 1), String(4 * (x.adetCarpani ?? 1))]).sort((x, y) => Number(x[0]) - Number(y[0])));
+    // 3960 a: adım ayrıntısı revizyon ayrıntısındaki adımla aynıdır (süre, tip, kontrol, talimat); şartname bağı yoksa boş dizi.
+    const r = await tamam<RevizyonAyrintisi>(c.planlama, 'GET', `/rota/revizyonlar/${id}`);
+    assert.deepEqual(kok.adimlar.map((a) => a.ayrinti && [a.ayrinti.operasyonTipi.id, a.ayrinti.birimSureDk, a.ayrinti.ayarSuresiDk, a.ayrinti.hazirlikDk, a.ayrinti.firePayiYuzde,
+      a.ayrinti.kontrolTuru, a.ayrinti.ilkParca, a.ayrinti.talimat, a.ayrinti.sartnameler]),
+    r.adimlar.map((a) => [a.operasyonTipi.id, a.birimSureDk, a.ayarSuresiDk, a.hazirlikDk, a.firePayiYuzde, a.kontrolTuru, a.ilkParca, a.talimat, []]));
+    assert.ok(o.dugumler.every((d) => d.adimlar.every((a) => a.ayrinti !== null)));
     // Miktar verilmezse 1; geçersiz miktar reddedilir.
     assert.equal((await tamam<PatlatmaOnizlemeCevabi>(c.planlama, 'GET', `/rota/revizyonlar/${id}/patlatma-onizleme`)).miktar, '1');
     for (const m of ['0', '1.5', 'x']) assert.equal((await istek(c.planlama, 'GET', `/rota/revizyonlar/${id}/patlatma-onizleme?miktar=${m}`)).statusCode, 400);
