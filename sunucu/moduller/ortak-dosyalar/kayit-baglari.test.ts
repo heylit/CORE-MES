@@ -13,7 +13,9 @@ import { denetimYaz } from '../denetim/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
+import { ROL_KODLARI, rolunIslemleri } from '../../../araclar/yetki-beklentisi.ts';
 import { kayitKlasoruAc } from './kayit-klasorleri.ts';
+import { FIYATLI_FORMLAR_DUZEYLERI } from './kurallar.ts';
 
 // Kart 3288-2: kaynak modülün olayı klasörü kayıtla aynı işlemde açar (kablolama.ts). Gerçek uçlar, gerçek PostgreSQL; ORN- veri.
 const PAROLA = 'dogru-parola-1';
@@ -245,5 +247,66 @@ describe('kayıt olayları klasör açar (kart 3288-2; gerçek PostgreSQL, gerç
       "SELECT ozel_yetki, ust_id FROM ortak_dosyalar_klasor WHERE kaynak_tur = 'rfq-anlasma' AND kaynak_id = $1", [r.id],
     );
     assert.deepEqual([yeni?.ozel_yetki, yeni?.ust_id], [true, (await klasor('rfq', r.id))?.id]);
+  });
+
+  test('KB-8 (4026 a) "Fiyatlı formlar" ilk istekte kayıt klasörünün altında özel düzeyle açılır; yalnız satış fiyatını gören ekler', async () => {
+    const f = await firmaAc('musteri', `ORN-M97${sayac}`);
+    const sp = await siparisAc(f.id);
+    const sk = await klasor('siparis', sp.id);
+    assert.equal(await klasor('fiyatli-formlar', sk?.id ?? 0), null, 'kayıtla açılmaz, ilk fiyatlı PDF ile açılır');
+    const ac = async (c: string, tur: string, id: number) => app.inject({
+      method: 'POST', url: `/api/ortak-dosyalar/kayit/${tur}/${id}/fiyatli-formlar-ac`, headers: { cookie: c, [ISTEK_KIMLIGI_BASLIGI]: randomUUID() },
+    });
+    const ilk = await ac(cerez, 'siparis', sp.id);
+    assert.equal(ilk.statusCode, 200, ilk.body);
+    const ff = await o().vt.tek<{ id: number; ad: string; ust_id: number; ozel_yetki: boolean }>(
+      "SELECT id, ad, ust_id, ozel_yetki FROM ortak_dosyalar_klasor WHERE kaynak_tur = 'fiyatli-formlar' AND kaynak_id = $1", [sk?.id ?? 0],
+    );
+    assert.deepEqual([ff?.ad, ff?.ust_id, ff?.ozel_yetki, ilk.json<{ klasorId: number }>().klasorId], ['Fiyatlı formlar', sk?.id, true, ff?.id]);
+    assert.equal((await ac(cerez, 'siparis', sp.id)).json<{ klasorId: number }>().klasorId, ff?.id, 'ikinci istek aynı klasörü verir');
+    const satirlar = await o().vt.sorgu<{ kod: string; duzey: string }>(
+      'SELECT r.kod, y.duzey FROM ortak_dosyalar_yetki y JOIN rol r ON r.id = y.rol_id WHERE y.klasor_id = $1 ORDER BY r.kod', [ff?.id ?? 0],
+    );
+    assert.deepEqual(satirlar.map((x) => `${x.kod}:${x.duzey}`), [
+      'genel_mudur:yonetir', 'genel_mudur_yardimcisi:yonetir', 'mudur:yonetir', 'muhasebe_finans:gorur', 'satis:yonetir',
+    ]);
+
+    const girisYap = async (rolKodu: string): Promise<string> => {
+      const kullaniciAdi = `kb8-${rolKodu.replaceAll('_', '-')}-${(sayac += 1)}`;
+      await o().vt.tx(async (db) => {
+        const yeni = await yoneticiOlustur(db, { ad: `Deneme ${kullaniciAdi}`, kullaniciAdi, parola: PAROLA });
+        const rol = await db.tek<{ id: number }>('SELECT id FROM rol WHERE kod = $1', [rolKodu]);
+        const yon = await db.tek<{ id: number }>("SELECT id FROM rol WHERE kod = 'yonetici'");
+        await rolAta(db, kisiId, yeni, rol?.id ?? 0);
+        await rolAl(db, kisiId, yeni, yon?.id ?? 0);
+      });
+      const g = await app.inject({ method: 'POST', url: '/api/oturum/giris', payload: { kullaniciAdi, parola: PAROLA } });
+      return String(g.headers['set-cookie']).split(';')[0] ?? '';
+    };
+    const gorulen = async (c: string): Promise<number[]> =>
+      (await app.inject({ method: 'GET', url: '/api/ortak-dosyalar/klasorler', headers: { cookie: c } })).json<{ klasorler: { id: number }[] }>().klasorler.map((k) => k.id);
+    const satis = await girisYap('satis');
+    assert.equal((await ac(satis, 'siparis', sp.id)).json<{ klasorId: number | null }>().klasorId, ff?.id, 'satış ekler');
+    const muhasebe = await girisYap('muhasebe_finans');
+    assert.equal((await ac(muhasebe, 'siparis', sp.id)).json<{ klasorId: number | null }>().klasorId, null, 'muhasebe görür ama eklemez: yükleme başlamaz');
+    assert.ok((await gorulen(muhasebe)).includes(ff?.id ?? 0));
+    // Sipariş klasörünü görüp (Müşteriler kökü) satış fiyatını görmeyen roller alt klasörü ne görür ne açtırabilir (Risk 2 R1).
+    for (const rol of ['planlama_muduru', 'cam', 'depo']) {
+      const c = await girisYap(rol);
+      const l = await gorulen(c);
+      assert.ok(l.includes(sk?.id ?? 0), `${rol} sipariş klasörünü görür`);
+      assert.equal(l.includes(ff?.id ?? 0), false, `${rol} Fiyatlı formlar'ı görmez`);
+      assert.equal((await ac(c, 'siparis', sp.id)).statusCode, 403, `${rol} klasörü açtıramaz`);
+    }
+    // Teklifin hedefi: RFQ'suz teklifte müşteri klasörünün, RFQ'lu teklifte RFQ klasörünün Fiyatlı formlar'ı (ayrı klasörler).
+    const fk = await ac(cerez, 'firma', f.id);
+    assert.equal(fk.json<{ klasorId: number }>().klasorId, (await klasor('fiyatli-formlar', (await klasor('firma', f.id))?.id ?? 0))?.id);
+    // Klasörü olmayan kayıt: null, klasör açılmaz.
+    assert.equal((await ac(cerez, 'siparis', 2147483000)).json<{ klasorId: number | null }>().klasorId, null);
+  });
+
+  test('KB-9 (4026 a) Fiyatlı formlar düzey listesi satış fiyatını gören rollerle aynıdır (yetki matrisi değişirse liste de değişir)', () => {
+    const fiyatGorenler = ROL_KODLARI.filter((k) => k !== 'yonetici' && rolunIslemleri(k).includes('siparisler.fiyat-oku')).sort();
+    assert.deepEqual(Object.keys(FIYATLI_FORMLAR_DUZEYLERI).sort(), fiyatGorenler);
   });
 });

@@ -182,12 +182,20 @@ export const FIRMASIZ_PROJELER_ADI = 'Firmasız projeler';
 export const SIPARISSIZ_PROJELER_ADI = 'Siparişsiz projeler';
 export const SATIS_RFQ_ADI = 'Satış RFQ';
 export const RFQ_ANLASMA_ADI = 'Anlaşmalar';
+export const FIYATLI_FORMLAR_ADI = 'Fiyatlı formlar';
 
 // 3829 (Soru Merkezi A, 29.11; genel müdür ve yardımcısı müdür gibi): RFQ'nun "Anlaşmalar" alt klasörü (NDA, çerçeve fiyat) özel
 // düzeylidir, üstten miras almaz; listede olmayan rol göremez, yönetici her klasörde `yonetir`dir. Açılırken bir kez yazılır; sonra
 // Yetkiler sekmesinden değişir.
 export const RFQ_ANLASMA_DUZEYLERI: Readonly<Record<string, VerilenDuzey>> = {
   satis: 'yonetir', mudur: 'yonetir', genel_mudur: 'yonetir', genel_mudur_yardimcisi: 'yonetir',
+};
+
+// 4026 a (30.11): fiyatlı teklif ve sipariş PDF'leri kayıt klasörünün "Fiyatlı formlar" alt klasöründedir; özel düzeylidir, üstten
+// miras almaz. Liste satış fiyatını gören rollerdir (siparisler.fiyat-oku; yetki-beklentisi ile test denetler); listede olmayan rol
+// göremez, yönetici her klasörde `yonetir`dir. Açılırken bir kez yazılır; sonra Yetkiler sekmesinden değişir.
+export const FIYATLI_FORMLAR_DUZEYLERI: Readonly<Record<string, VerilenDuzey>> = {
+  satis: 'yonetir', mudur: 'yonetir', genel_mudur: 'yonetir', genel_mudur_yardimcisi: 'yonetir', muhasebe_finans: 'gorur',
 };
 
 // Kullanıcı kararı 2067-5 a: "Müşteriler" kökünün rol düzeyleri; alt klasörler miras alır (ADR 0030, 4). Listede olmayan rol `yok`tur,

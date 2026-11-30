@@ -126,7 +126,9 @@ export function TeklifFormuPenceresi({ acik, kapat, teklif, surum }: Ozellikler)
     window.addEventListener('afterprint', bitti);
     return () => { window.removeEventListener('afterprint', bitti); bitti(); };
   }, []);
-  const ortakDosyalarVar = useYetki().var('sayfa.ortak-dosyalar');
+  // 4026 a: PDF fiyatlıdır; yalnız satış fiyatını gören yükler.
+  const yetki = useYetki();
+  const ortakDosyalarVar = yetki.var('sayfa.ortak-dosyalar') && yetki.var('siparisler.fiyat-oku');
   const pdfKaydet = () => {
     if (ayar.data === undefined || metin === null || formVerisi === null) return;
     const girdi = { dil: metin.dil, icerik: metin.icerik, kurum: ayar.data.kurum, veri: formVerisi };
@@ -232,7 +234,7 @@ export function TeklifFormuPenceresi({ acik, kapat, teklif, surum }: Ozellikler)
                 <TeklifFormuKagidi ref={kagit} {...kagitOzellikleri} />
               </div>
               {gizliAna.length > 0 && <p className="tc-tf-sessiz-not" role="status">{`Gizli: ${gizliAna.join(', ')}. Form müşteriye bu hâliyle gider.`}</p>}
-              <p className="tc-tf-ipucu">{`PDF için basım penceresinde hedef olarak “PDF olarak kaydet” seçilir.${ortakDosyalarVar ? ' Basınca formun PDF’i Ortak Dosyalar’a da eklenir.' : ''}`}</p>
+              <p className="tc-tf-ipucu">{`PDF için basım penceresinde hedef olarak “PDF olarak kaydet” seçilir.${ortakDosyalarVar ? ' Basınca formun PDF’i, hakkınız varsa Ortak Dosyalar’da Fiyatlı formlar’a da eklenir.' : ''}`}</p>
             </div>
           </div>
         )}

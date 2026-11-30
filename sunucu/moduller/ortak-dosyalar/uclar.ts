@@ -18,7 +18,7 @@ import {
 } from './servis.ts';
 import { hazirKayit, hazirKayitlar } from './hazir-listeler.ts';
 import { ayniDosyaYerleri } from './ayni-dosya.ts';
-import { ayarlar, kaynakKlasoruBul, kokAc, mevcutAc, mevcutSayim, sablonKaydet, topluArsiv, yenidenDene } from './kayit-klasorleri.ts';
+import { ayarlar, fiyatliFormlarKlasoruBul, kaynakKlasoruBul, kokAc, mevcutAc, mevcutSayim, sablonKaydet, topluArsiv, yenidenDene } from './kayit-klasorleri.ts';
 
 // İşlem sayfayı açar; klasör düzeyi (ADR 0030) her uçta servis içinde, oturumdaki kişinin rollerinden çözülür. Yetki sekmesi ayrı
 // işlemdir ve yalnız yönetici rolündedir. Yollar klasör kimliğini taşır: denetim kaydı klasöre göre okunabilsin (UYUM-BORCU).
@@ -136,6 +136,12 @@ export const uclar = [
   uc({
     yontem: 'GET', yol: '/ortak-dosyalar/kayit/:tur/:id', yetki: SAYFA, parametre: kayitParametresi, cevap: kaynakKlasoruCevabi,
     isle: ({ db, kullanici, parametre }) => kaynakKlasoruBul(db, kullanici, parametre.tur, parametre.id),
+  }),
+  // 4026 a: fiyatlı teklif ve sipariş PDF'inin hedefi. Klasörü açabileceği için yalnız satış fiyatını gören çağırır; kişi alt klasöre
+  // ekleyemiyorsa null döner ve yükleme başlamaz.
+  uc({
+    yontem: 'POST', yol: '/ortak-dosyalar/kayit/:tur/:id/fiyatli-formlar-ac', yetki: 'siparisler.fiyat-oku', parametre: kayitParametresi, cevap: kaynakKlasoruCevabi,
+    isle: ({ db, kullanici, parametre }) => fiyatliFormlarKlasoruBul(db, kullanici, parametre.tur, parametre.id),
   }),
   // Hazır listeler (kart 3390): sayfa işlemine ek olarak kaydın okuma işlemi sağlayıcıda, dosya grubu kaynağın okuma işlemiyle süzülür.
   uc({

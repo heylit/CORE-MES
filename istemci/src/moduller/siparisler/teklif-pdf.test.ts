@@ -55,6 +55,16 @@ describe('Teklif formu PDF belgesi (4026)', () => {
     expect(JSON.stringify(b.bolumler)).not.toContain('1111111111');
   });
 
+  it('gizli açıklama ve miktar sütunu basılmaz; iskontosuz teklifte iskontolu sütun ve iskonto satırı yok (Test2 N2)', () => {
+    const icerik: TeklifFormuIcerigi = { ...ICERIK, alanlar: { sutunAciklama: { durum: 'gizli' }, sutunMiktar: { durum: 'gizli' } } };
+    const b = teklifBelgesi({ dil: 'tr', icerik, kurum: KURUM, veri: { ...VERI, iskontoOrani: null } });
+    const tablo = b.bolumler.find((x) => x.tur === 'tablo');
+    if (tablo?.tur !== 'tablo') throw new Error('tablo yok');
+    expect(tablo.sutunlar.map((s) => s.baslik)).toEqual(['#', 'Kod', 'Birim', 'Birim fiyat', 'Tutar (EUR)']);
+    expect(tablo.satirlar[0]).toEqual(['1', 'ORN-001', 'adet', '12,50', '14.250,00']);
+    expect(tablo.toplamlar?.map((t) => t.etiket)).not.toContain('İskonto (%5)');
+  });
+
   it('İngilizce şablon sayı ve tarihi kendi biçimiyle basar; PDF üretilir', async () => {
     const b = teklifBelgesi({ dil: 'en', icerik: { ...ICERIK, giris: '' }, kurum: KURUM, veri: VERI });
     const tablo = b.bolumler.find((x) => x.tur === 'tablo');
