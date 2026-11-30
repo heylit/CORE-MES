@@ -8,14 +8,15 @@ import { testVeritabaniKur } from '#cekirdek/test-vt.ts';
 import type { TestVeritabani } from '#cekirdek/test-vt.ts';
 import { uygulamaKur } from '#cekirdek/uygulama.ts';
 import { ISTEK_KIMLIGI_BASLIGI } from '#paylasilan/istek-kimligi.ts';
-import type { KmResim, KmStudyoParcaCevabi } from '#paylasilan/sozlesme/kalite-merkezi-studyo.ts';
+import type { KmPfmeaCevabi, KmResim, KmStudyoParcaCevabi } from '#paylasilan/sozlesme/kalite-merkezi-studyo.ts';
 import { denetimYaz } from '../denetim/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { ornekMalzemeNo } from '../malzemeler/disari.ts';
+import { yururlukteOperasyonlar } from '../rota/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
-import { STUDYO_ILETILER, tepkiPlaniReddi } from './kurallar.ts';
-import { resimMerkezdenEkle } from './studyo.ts';
+import { STUDYO_ILETILER, prosesKarakteristigiReddi, tepkiPlaniReddi } from './kurallar.ts';
+import { pfmeaKaynagiCozucusuKaydet, resimMerkezdenEkle } from './studyo.ts';
 
 // Kontrol planı tablosu (3848-3): resmin aşaması (prototip, ön seri, seri) ve balon başına tepki planı resim başına bütün yazılır;
 // öteki sütunlar balon, grup ve numune planından okunur.
@@ -41,6 +42,17 @@ describe('Tepki planı kuralı (saf)', () => {
     assert.equal(tepkiPlaniReddi({ balonNolari, girdiler: [] }), null);
     assert.equal(tepkiPlaniReddi({ balonNolari, girdiler: [{ no: 1 }, { no: 1 }] }), 'tepkiNoTekrar');
     assert.equal(tepkiPlaniReddi({ balonNolari, girdiler: [{ no: 4 }] }), 'tepkiBalonYok');
+  });
+
+  test('KM-S50 (3970 a) proses karakteristiği rotadaki operasyona yazılır; aynı operasyonda aynı ad ve aynı zincir bir kez', () => {
+    const rota = new Set([10, 20]);
+    const s = (opNo: number, karakteristik: string, zincirNo: number | null = null) => ({ opNo, karakteristik, zincirNo });
+    assert.equal(prosesKarakteristigiReddi([], rota), null);
+    assert.equal(prosesKarakteristigiReddi([s(10, 'Takım ömrü', 1), s(20, 'Takım ömrü', 2), s(10, 'Soğutma', null), s(10, 'Basınç', null)], rota), null);
+    assert.equal(prosesKarakteristigiReddi([s(30, 'Takım ömrü')], rota), 'prosesOpRotadaYok');
+    assert.equal(prosesKarakteristigiReddi([s(10, 'Takım ömrü'), s(10, '  TAKIM   ömrü ')], rota), 'prosesTekrar');
+    assert.equal(prosesKarakteristigiReddi([s(10, 'İç çap'), s(10, 'iç çap')], rota), 'prosesTekrar', 'Türkçe büyük İ');
+    assert.equal(prosesKarakteristigiReddi([s(10, 'Takım ömrü', 3), s(20, 'Basınç', 3)], rota), 'prosesZincirTekrar');
   });
 });
 
@@ -182,5 +194,96 @@ describe('Kontrol planı tablosu (gerçek PostgreSQL, gerçek giriş)', () => {
     const b2 = (await o().sahip.tek<{ id: number }>('SELECT id FROM kalite_merkezi_balon WHERE resim_id = $1 AND no = 2', [r0.id]))!.id;
     await assert.rejects(o().sahip.sorgu("INSERT INTO kalite_merkezi_tepki_plani (balon_id, tepki, guncelleyen_id) VALUES ($1, '  ', $2)", [b2, yonId]));
     await assert.rejects(o().sahip.sorgu("UPDATE kalite_merkezi_resim SET kontrol_asamasi = 'canli' WHERE id = $1", [r0.id]));
+  });
+
+  const PROSES = [
+    { opNo: 10, karakteristik: 'ORN- takım ömrü', spesifikasyon: 'En çok 400 parça', olcum: 'Sayaç', numune: '1', siklik: 'Her takım değişimi', tepki: TEPKI, zincirNo: 4 },
+    { opNo: 20, karakteristik: 'ORN- soğutma basıncı', spesifikasyon: null, olcum: null, numune: null, siklik: null, tepki: null, zincirNo: null },
+  ];
+  const opNolari = async (): Promise<number[]> => (await o().vt.tx((db) => yururlukteOperasyonlar(db, [flans]))).map((x) => x.opNo);
+
+  test('KM-S51 (3970 a) proses karakteristikleri tabloyla bütün yazılır, sırayla okunur; verilmezse dokunulmaz; boş liste temizler; yazar 403', async () => {
+    assert.ok((await opNolari()).includes(10) && (await opNolari()).includes(20), 'örnek rota OP 10 ve 20 taşır');
+    const r0 = await resimAc('Proses karakteristigi resmi');
+    assert.deepEqual(r0.prosesKarakteristikleri, []);
+    const govde = { surum: 1, planSurum: r0.surum, asama: 'seri', tepkiler: [], prosesKarakteristikleri: PROSES };
+    assert.equal((await yaz(yazar, yol(r0.id), govde)).statusCode, 403);
+    assert.equal((await yaz(null, yol(r0.id), govde)).statusCode, 401);
+    const c = await yaz(kalite, yol(r0.id), { ...govde, prosesKarakteristikleri: [{ ...PROSES[0], karakteristik: `  ${PROSES[0]!.karakteristik}  ` }, PROSES[1]] });
+    assert.equal(c.statusCode, 200, c.body);
+    assert.deepEqual((c.json() as { resim: KmResim }).resim.prosesKarakteristikleri, PROSES, 'boşluk kırpılır, sıra korunur');
+    assert.deepEqual((await resimOku(r0.id)).prosesKarakteristikleri, PROSES, 'parça okumasında da görünür');
+    // Alan verilmeyen eski istemci satırları silmez; yalnız aşama ve tepki yazar.
+    const eskiIstemci = await yaz(kalite, yol(r0.id), { surum: 2, planSurum: r0.surum, asama: 'on_seri', tepkiler: [] });
+    assert.equal(eskiIstemci.statusCode, 200, eskiIstemci.body);
+    assert.deepEqual((eskiIstemci.json() as { resim: KmResim }).resim.prosesKarakteristikleri, PROSES);
+    const ters = await yaz(kalite, yol(r0.id), { surum: 3, planSurum: r0.surum, asama: 'seri', tepkiler: [], prosesKarakteristikleri: [PROSES[1], PROSES[0]] });
+    assert.deepEqual((ters.json() as { resim: KmResim }).resim.prosesKarakteristikleri, [PROSES[1], PROSES[0]], 'yeni sıra yazılır');
+    const bos = await yaz(kalite, yol(r0.id), { surum: 4, planSurum: r0.surum, asama: 'seri', tepkiler: [], prosesKarakteristikleri: [] });
+    assert.equal(bos.statusCode, 200, bos.body);
+    const n = await o().sahip.tek<{ n: number }>('SELECT count(*)::int AS n FROM kalite_merkezi_proses_karakteristigi WHERE resim_id = $1', [r0.id]);
+    assert.equal(n!.n, 0);
+  });
+
+  test('KM-S52 (3970 a) rotada olmayan operasyon, tekrar ad ve tekrar zincir 400; geçersiz gövde 400; eski sürüm 409; red tabloyu değiştirmez; kısıtlar', async () => {
+    const r0 = await resimAc('Proses ret resmi');
+    assert.equal((await yaz(kalite, yol(r0.id), { surum: 1, planSurum: r0.surum, asama: null, tepkiler: [], prosesKarakteristikleri: [PROSES[0]] })).statusCode, 200);
+    const yokOp = Math.max(...(await opNolari())) + 10;
+    const gecersiz = [
+      { satirlar: [{ ...PROSES[1], opNo: yokOp }], ileti: STUDYO_ILETILER.prosesOpRotadaYok },
+      { satirlar: [PROSES[0], { ...PROSES[0], zincirNo: null, karakteristik: 'orn- TAKIM ömrü' }], ileti: STUDYO_ILETILER.prosesTekrar },
+      { satirlar: [PROSES[0], { ...PROSES[1], zincirNo: 4 }], ileti: STUDYO_ILETILER.prosesZincirTekrar },
+    ];
+    for (const g of gecersiz) {
+      const r = await yaz(kalite, yol(r0.id), { surum: 2, planSurum: r0.surum, asama: null, tepkiler: [], prosesKarakteristikleri: g.satirlar });
+      assert.deepEqual([r.statusCode, ileti(r)], [400, g.ileti]);
+    }
+    for (const satir of [{ karakteristik: '   ' }, { karakteristik: 'x'.repeat(121) }, { numune: 'x'.repeat(61) }, { tepki: 'x'.repeat(301) }, { opNo: 0 }, { zincirNo: 0 }]) {
+      const r = await yaz(kalite, yol(r0.id), { surum: 2, planSurum: r0.surum, asama: null, tepkiler: [], prosesKarakteristikleri: [{ ...PROSES[1], ...satir }] });
+      assert.equal(r.statusCode, 400, JSON.stringify(satir).slice(0, 60));
+    }
+    const fazla = Array.from({ length: 501 }, (_, i) => ({ ...PROSES[1], karakteristik: `ORN- satır ${String(i)}` }));
+    assert.equal((await yaz(kalite, yol(r0.id), { surum: 2, planSurum: r0.surum, asama: null, tepkiler: [], prosesKarakteristikleri: fazla })).statusCode, 400);
+    const eski = await yaz(kalite, yol(r0.id), { surum: 1, planSurum: r0.surum, asama: null, tepkiler: [], prosesKarakteristikleri: [] });
+    assert.deepEqual([eski.statusCode, ileti(eski)], [409, STUDYO_ILETILER.surumDegisti]);
+    const sonra = await resimOku(r0.id);
+    assert.deepEqual([sonra.kontrolTablosuSurum, sonra.prosesKarakteristikleri], [2, [PROSES[0]]], 'red sürümü ve satırları değiştirmez');
+    const ekle = (sira: number, alan: string, deger: unknown) => o().sahip.sorgu(
+      `INSERT INTO kalite_merkezi_proses_karakteristigi (resim_id, sira, op_no, karakteristik, ${alan}, guncelleyen_id) VALUES ($1, $2, 10, 'ORN- k', $3, $4)`,
+      [r0.id, sira, deger, yonId]);
+    await assert.rejects(ekle(1, 'numune', '1'), 'aynı sıra iki kez');
+    await assert.rejects(ekle(501, 'numune', '1'));
+    await assert.rejects(ekle(2, 'siklik', ' '));
+    await assert.rejects(ekle(3, 'zincir_no', -1));
+    await assert.rejects(o().sahip.sorgu(
+      "INSERT INTO kalite_merkezi_proses_karakteristigi (resim_id, sira, op_no, karakteristik, guncelleyen_id) VALUES ($1, 4, 0, 'ORN- k', $2)", [r0.id, yonId]));
+  });
+
+  test('KM-S53 (3970 a) parça PFMEA kaynağı: bağ yoksa bagli false; bağ varsa okuyucunun cevabı; okuma yetkisi ister', async () => {
+    const url = `/kalite-merkezi/studyo/parcalar/${String(flans)}/pfmea`;
+    const bagsiz = await oku(kalite, url);
+    assert.equal(bagsiz.statusCode, 200, bagsiz.body);
+    assert.deepEqual(bagsiz.json(), { pfmea: null, bagli: false });
+    assert.equal((await oku(operator, url)).statusCode, 403);
+    assert.equal((await app.inject({ method: 'GET', url: `/api${url}` })).statusCode, 401);
+    const kaynak: KmPfmeaCevabi = {
+      bagli: true,
+      pfmea: {
+        surum: 3, yayinliRevizyon: 1,
+        zincirler: [{ zincirNo: 4, opNo: 10, balonNo: null, hataTuru: 'ORN- takım kırılması', etki: 'ORN- çap dışı', siddet: 8, neden: 'ORN- takım ömrü aşımı', onleme: 'ORN- ömür sayacı', tespit: 'ORN- ilk parça ölçümü', oncelik: 'yuksek' }],
+      },
+    };
+    const istenen: number[] = [];
+    pfmeaKaynagiCozucusuKaydet(async (_db, malzemeNo) => { istenen.push(malzemeNo); return malzemeNo === flans ? kaynak.pfmea : null; });
+    try {
+      const bagli = await oku(yazar, url);
+      assert.equal(bagli.statusCode, 200, bagli.body);
+      assert.deepEqual(bagli.json(), kaynak);
+      assert.deepEqual(istenen, [flans]);
+      const baska = await oku(kalite, `/kalite-merkezi/studyo/parcalar/${String(flans + 100000)}/pfmea`);
+      assert.deepEqual([baska.statusCode, baska.json()], [200, { pfmea: null, bagli: true }], 'PFMEA olmayan parça');
+    } finally {
+      pfmeaKaynagiCozucusuKaydet(null);
+    }
   });
 });

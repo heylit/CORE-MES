@@ -837,6 +837,9 @@ export const STUDYO_ILETILER = {
   karakteristikOperasyonYok: 'Oluşturan operasyon bu parçanın yürürlükteki rotasında yok.',
   tepkiNoTekrar: 'Kontrol planında aynı balonun tepki planı bir kez yazılır.',
   tepkiBalonYok: 'Tepki planındaki balon numarası bu resmin etkin balonlarında yok.',
+  prosesOpRotadaYok: 'Proses karakteristiğinin operasyonu parçanın yürürlükteki rotasında yok.',
+  prosesTekrar: 'Aynı operasyonda aynı proses karakteristiği bir kez yazılır.',
+  prosesZincirTekrar: 'Bir PFMEA zinciri kontrol planında tek proses karakteristiğine bağlanır.',
 } as const;
 export type StudyoIletisi = keyof typeof STUDYO_ILETILER;
 
@@ -999,6 +1002,18 @@ export function tepkiPlaniReddi(i: { girdiler: readonly { no: number }[]; balonN
   const nolar = i.girdiler.map((g) => g.no);
   if (new Set(nolar).size !== nolar.length) return 'tepkiNoTekrar';
   return nolar.some((no) => !i.balonNolari.has(no)) ? 'tepkiBalonYok' : null;
+}
+
+// 3970 a: proses karakteristiği parçanın yürürlükteki rotasındaki operasyona yazılır; aynı operasyonda aynı ad ve aynı PFMEA zinciri
+// bir kez yer alır (zincir yoksa bağ yoktur, birden çok satır bağsız olabilir). Ad büyük-küçük harf ve boşluk farkı gözetmeden karşılaştırılır.
+export function prosesKarakteristigiReddi(
+  satirlar: readonly { opNo: number; karakteristik: string; zincirNo: number | null }[], rotaOpNolari: ReadonlySet<number>,
+): StudyoIletisi | null {
+  if (satirlar.some((s) => !rotaOpNolari.has(s.opNo))) return 'prosesOpRotadaYok';
+  const adlar = satirlar.map((s) => `${String(s.opNo)}:${s.karakteristik.trim().replace(/\s+/g, ' ').toLocaleLowerCase('tr')}`);
+  if (new Set(adlar).size !== adlar.length) return 'prosesTekrar';
+  const zincirler = satirlar.flatMap((s) => (s.zincirNo === null ? [] : [s.zincirNo]));
+  return new Set(zincirler).size !== zincirler.length ? 'prosesZincirTekrar' : null;
 }
 
 // Balon yeri (894 a, 913 a): elle konan yer sabittir ve yerleşim isteğini anlamsız kılar; ikisi birlikte verilmez.

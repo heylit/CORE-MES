@@ -3,7 +3,7 @@ import type { HataGovdesi } from '#paylasilan/hata.ts';
 import type {
   KmBalon, KmBalonlarGovdesi, KmBalonYeriGovdesi, KmMerkezBelgeleriCevabi, KmMerkezBelgesi, KmNumunelerCevabi, KmOlcumGovdesi, KmOlcumlerCevabi, KmResim, KmResimEkleGovdesi,
   KmPlanKopyalaGovdesi, KmGruplarGovdesi, KmKarakteristiklerGovdesi, KmKontrolTablosuGovdesi, KmStudyoEsitlemeCevabi, KmStudyoParcaCevabi,
-  KmIlkParcaKaynagiCevabi, KmNumunePlani, KmNumunePlaniGecmisiCevabi, KmNumunePlaniGovdesi,
+  KmIlkParcaKaynagiCevabi, KmNumunePlani, KmNumunePlaniGecmisiCevabi, KmNumunePlaniGovdesi, KmPfmeaCevabi,
 } from '#paylasilan/sozlesme/kalite-merkezi-studyo.ts';
 import type {
   KmCmmOnizlemeCevabi, KmCmmOnizleGovdesi, KmCmmPlaniCevabi, KmCmmYazCevabi, KmCmmYazGovdesi,
@@ -23,7 +23,17 @@ export const studyoAnahtari = {
   resimDosyasi: (resimId: number, ozet: string) => ['kalite-merkezi', 'studyo', 'resim-dosyasi', resimId, ozet] as const,
   ilkParca: (malzemeNo: number) => ['kalite-merkezi', 'ilk-parca', malzemeNo] as const,
   planGecmisi: (malzemeNo: number, opNo: number) => ['kalite-merkezi', 'studyo', 'plan-gecmisi', malzemeNo, opNo] as const,
+  pfmea: (malzemeNo: number) => ['kalite-merkezi', 'studyo', 'pfmea', malzemeNo] as const,
 };
+
+// 3970 a: parçanın PFMEA zincirleri kontrol planına canlı okunur; bağ kurulmamışsa `bagli` false döner.
+export function useParcaPfmeasi(malzemeNo: number | null) {
+  return useQuery({
+    queryKey: studyoAnahtari.pfmea(malzemeNo ?? 0),
+    queryFn: () => api.get<KmPfmeaCevabi>(`/kalite-merkezi/studyo/parcalar/${String(malzemeNo)}/pfmea`),
+    enabled: malzemeNo !== null, staleTime: 30_000,
+  });
+}
 
 // 3689-2: ilk parça onayının tek kaynağı numune planıdır; rota ekranı op başına planın durumunu buradan okur (plan yoksa null).
 export function useIlkParcaKaynagi(malzemeNo: number | null) {

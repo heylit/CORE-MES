@@ -2,6 +2,7 @@ import type { Db } from '#cekirdek/db.ts';
 import { islemKilidiAl } from '#cekirdek/kilit.ts';
 import { zamanMetni } from '#cekirdek/zaman.ts';
 import type { NcrAramaSatiri } from './kurallar.ts';
+import type { KmProsesKarakteristigi } from '#paylasilan/sozlesme/kalite-merkezi-studyo.ts';
 import { MALZEME_KARTI_IZ_YOLU, malzemeKartiIzParametreleri, type MalzemeKartiAnahtari, type MalzemeKartiIzi } from '#paylasilan/malzeme-karti-izi.ts';
 
 export interface DegisiklikSatiri {
@@ -617,6 +618,33 @@ export async function tepkileriYaz(db: Db, resimId: number, satirlar: readonly {
   );
 }
 
+// 3970 a: proses karakteristiği satırları resim başına sırayla okunur ve bütün yazılır.
+export interface ProsesKarakteristigiSatiri extends KmProsesKarakteristigi { resimId: number }
+export function prosesKarakteristikleri(db: Db, resimIdleri: readonly number[]): Promise<ProsesKarakteristigiSatiri[]> {
+  if (resimIdleri.length === 0) return Promise.resolve([]);
+  return db.sorgu(
+    `SELECT resim_id AS "resimId", op_no AS "opNo", karakteristik, spesifikasyon, olcum, numune, siklik, tepki, zincir_no AS "zincirNo"
+       FROM kalite_merkezi_proses_karakteristigi WHERE resim_id = ANY($1::int[]) ORDER BY resim_id, sira`,
+    [resimIdleri],
+  );
+}
+
+export async function prosesKarakteristikleriniYaz(db: Db, resimId: number, satirlar: readonly KmProsesKarakteristigi[], kisiId: number): Promise<void> {
+  await db.sorgu('DELETE FROM kalite_merkezi_proses_karakteristigi WHERE resim_id = $1', [resimId]);
+  if (satirlar.length === 0) return;
+  await db.sorgu(
+    `INSERT INTO kalite_merkezi_proses_karakteristigi
+       (resim_id, sira, op_no, karakteristik, spesifikasyon, olcum, numune, siklik, tepki, zincir_no, guncelleyen_id)
+     SELECT $1, t.sira, t.op_no, t.karakteristik, t.spesifikasyon, t.olcum, t.numune, t.siklik, t.tepki, t.zincir_no, $10
+       FROM unnest($2::int[], $3::text[], $4::text[], $5::text[], $6::text[], $7::text[], $8::text[], $9::int[])
+            WITH ORDINALITY AS t(op_no, karakteristik, spesifikasyon, olcum, numune, siklik, tepki, zincir_no, sira)`,
+    [
+      resimId, satirlar.map((x) => x.opNo), satirlar.map((x) => x.karakteristik), satirlar.map((x) => x.spesifikasyon), satirlar.map((x) => x.olcum),
+      satirlar.map((x) => x.numune), satirlar.map((x) => x.siklik), satirlar.map((x) => x.tepki), satirlar.map((x) => x.zincirNo), kisiId,
+    ],
+  );
+}
+
 // Revizyon geçişi: aşama ve tepki planı hedefte aynı numaralı balona kopyalanır.
 export async function kontrolTablosunuKopyala(db: Db, kaynakResimId: number, hedefResimId: number, kisiId: number): Promise<void> {
   await db.sorgu(
@@ -629,6 +657,15 @@ export async function kontrolTablosunuKopyala(db: Db, kaynakResimId: number, hed
        FROM kalite_merkezi_tepki_plani t
        JOIN kalite_merkezi_balon kb ON kb.id = t.balon_id AND kb.resim_id = $1 AND kb.aktif
        JOIN kalite_merkezi_balon hb ON hb.resim_id = $2 AND hb.aktif AND hb.no = kb.no`,
+    [kaynakResimId, hedefResimId, kisiId],
+  );
+  // 3970 a: proses karakteristikleri balona bağlı değildir; olduğu gibi kopyalanır. Hedefe önceden yazılmışsa ona dokunulmaz.
+  await db.sorgu(
+    `INSERT INTO kalite_merkezi_proses_karakteristigi
+       (resim_id, sira, op_no, karakteristik, spesifikasyon, olcum, numune, siklik, tepki, zincir_no, guncelleyen_id)
+     SELECT $2, sira, op_no, karakteristik, spesifikasyon, olcum, numune, siklik, tepki, zincir_no, $3
+       FROM kalite_merkezi_proses_karakteristigi
+      WHERE resim_id = $1 AND NOT EXISTS (SELECT 1 FROM kalite_merkezi_proses_karakteristigi WHERE resim_id = $2)`,
     [kaynakResimId, hedefResimId, kisiId],
   );
 }

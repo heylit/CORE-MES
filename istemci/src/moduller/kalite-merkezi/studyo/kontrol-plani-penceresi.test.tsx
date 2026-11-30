@@ -61,4 +61,57 @@ describe('Kontrol planı penceresi (3848-3)', () => {
     expect(within(p).getByText('Eski revizyon salt okunur; güncel revizyonda düzenlenir.')).toBeTruthy();
     expect(within(p).queryByRole('button', { name: 'Aşama ve tepki planını düzenle' })).toBeNull();
   });
+
+  it('3970 a: PFMEA bağlı değilse durum yazılır, sütun çıkmaz', async () => {
+    kmAc('resimler?parca=7', MUAYENECI, {}, secenek(resim()));
+    const p = await ac();
+    expect(await within(p).findByText('PFMEA bağlı değil.')).toBeTruthy();
+    expect(within(p).queryByText('Kontrol yöntemi (PFMEA)')).toBeNull();
+  });
+
+  it('3970 a: PFMEA bağlıysa yöntem ve zincir canlı okunur; proses satırı ve karşılıksız riskli zincir eksik olarak görünür', async () => {
+    const r = resim({ prosesKarakteristikleri: [{ opNo: 10, karakteristik: 'ORN- fırın sıcaklığı', spesifikasyon: null, olcum: null, numune: '1', siklik: 'Her parti', tepki: 'ORN- partiyi ayır', zincirNo: 3 }] });
+    const z = { opNo: 10, etki: null, siddet: null, neden: null, onleme: null, tespit: null } as const;
+    const s = secenek(r);
+    s.studyo = { ...s.studyo, pfmea: { 7: { bagli: true, pfmea: { surum: 1, yayinliRevizyon: 2, zincirler: [
+      { ...z, zincirNo: 1, balonNo: 1, hataTuru: 'ORN- çap büyük', tespit: 'ORN- ilk parça ölçümü', oncelik: 'yuksek' },
+      { ...z, zincirNo: 3, balonNo: null, hataTuru: 'ORN- sertlik düşük', onleme: 'ORN- fırın kaydı', oncelik: 'yuksek' },
+      { ...z, zincirNo: 4, balonNo: null, hataTuru: 'ORN- çapak', neden: 'ORN- takım aşınması', oncelik: 'yuksek' },
+    ] } } } };
+    kmAc('resimler?parca=7', MUAYENECI, {}, s);
+    const p = await ac();
+    expect(await within(p).findByText('PFMEA Rev 2 ile bağlı · 1 eksik. Kontrol yöntemi PFMEA’nın önleme ve tespitinden okunur.')).toBeTruthy();
+    expect(within(p).getAllByText('Kontrol yöntemi (PFMEA)').length).toBeGreaterThan(0);
+    expect(within(p).getAllByText('Tespit: ORN- ilk parça ölçümü').length).toBeGreaterThan(0);
+    expect(within(p).getAllByText('Önleme: ORN- fırın kaydı').length).toBeGreaterThan(0);
+    expect(within(p).getAllByText('ORN- fırın sıcaklığı').length).toBeGreaterThan(0);
+    expect(within(p).getAllByText('1 · Her parti').length).toBeGreaterThan(0);
+    expect(within(p).getAllByText('ORN- takım aşınması').length).toBeGreaterThan(0);
+    expect(within(p).getAllByText('Eksik: Proses satırı yok').length).toBeGreaterThan(0);
+  });
+
+  it('3970 a: proses satırı eklenir, zincir seçilince ad dolar; gövde bütün listeyi taşır', async () => {
+    const r = resim({ prosesKarakteristikleri: [] });
+    const s = secenek(r);
+    s.studyo = { ...s.studyo, pfmea: { 7: { bagli: true, pfmea: { surum: 1, yayinliRevizyon: 1, zincirler: [
+      { zincirNo: 4, opNo: 10, balonNo: null, hataTuru: 'ORN- çapak', etki: null, siddet: null, neden: 'ORN- takım aşınması', onleme: null, tespit: null, oncelik: 'yuksek' },
+    ] } } } };
+    const sunucu = kmAc('resimler?parca=7', MUHENDIS, {}, s);
+    const p = await ac();
+    await within(p).findByText(/PFMEA Rev 1 ile bağlı/);
+    fireEvent.click(within(p).getByRole('button', { name: 'Aşama ve tepki planını düzenle' }));
+    fireEvent.click(within(p).getByRole('button', { name: 'Proses satırı ekle' }));
+    const satir = within(p).getByRole('group', { name: 'Proses satırı 1' });
+    fireEvent.change(within(satir).getByLabelText('PFMEA zinciri'), { target: { value: '4' } });
+    expect((within(satir).getByLabelText('Karakteristik') as HTMLInputElement).value).toBe('ORN- takım aşınması');
+    fireEvent.change(within(satir).getByLabelText('Numune'), { target: { value: '5' } });
+    fireEvent.change(within(satir).getByLabelText('Tepki planı'), { target: { value: 'ORN- takımı değiştir' } });
+    fireEvent.click(within(p).getByRole('button', { name: 'Kaydet' }));
+    await waitFor(() => {
+      expect(sunucu.yazmalar.find((y) => y.yol === '/kalite-merkezi/studyo/resimler/1/kontrol-tablosu')?.govde).toEqual({
+        surum: 5, planSurum: 3, asama: 'prototip', tepkiler: [{ no: 1, tepki: TEPKI }],
+        prosesKarakteristikleri: [{ opNo: 10, karakteristik: 'ORN- takım aşınması', spesifikasyon: null, olcum: null, numune: '5', siklik: null, tepki: 'ORN- takımı değiştir', zincirNo: 4 }],
+      });
+    });
+  });
 });

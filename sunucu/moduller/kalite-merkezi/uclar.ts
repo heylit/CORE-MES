@@ -11,7 +11,7 @@ import * as servis from './servis.ts';
 import * as fasonGiris from './fason-giris.ts';
 import {
   kmBalonlarGovdesi, kmGruplarGovdesi, kmKarakteristiklerGovdesi, kmKontrolTablosuGovdesi, kmMerkezBelgeleriCevabi, kmMerkezBelgeSorgusu, kmIlkParcaKaynagiCevabi, kmNumuneCevabi, kmNumunePlaniGecmisiCevabi, kmNumuneIsteGovdesi, kmNumuneKarariGovdesi, kmNumunePlaniCevabi, kmNumunePlaniGovdesi, kmNumunelerCevabi,
-  kmOlcumGovdesi, kmOlcumlerCevabi, kmResimCevabi, kmResimEkleGovdesi, kmStudyoEmirParametresi, kmStudyoNumuneParametresi, kmStudyoOzetleriCevabi, kmStudyoParcaCevabi, kmStudyoEsitlemeCevabi, kmPlanKopyalaGovdesi,
+  kmOlcumGovdesi, kmOlcumlerCevabi, kmResimCevabi, kmResimEkleGovdesi, kmStudyoEmirParametresi, kmStudyoNumuneParametresi, kmStudyoOzetleriCevabi, kmStudyoParcaCevabi, kmPfmeaCevabi, kmStudyoEsitlemeCevabi, kmPlanKopyalaGovdesi,
   kmStudyoParcaParametresi, kmStudyoPlanParametresi, kmStudyoResimParametresi, kmSurumGovdesi, kmBalonCevabi, kmBalonYeriGovdesi, kmStudyoBalonParametresi,
 } from '#paylasilan/sozlesme/kalite-merkezi-studyo.ts';
 import * as studyo from './studyo.ts';
@@ -348,6 +348,15 @@ export const uclar: Uc[] = [
     yetki: 'kalite-merkezi.oku',
     cevap: kmStudyoOzetleriCevabi,
     isle: async ({ db }) => ({ parcalar: await studyo.studyoOzetleri(db) }),
+  }),
+  // 3970 a: kontrol planının PFMEA sütunu parçanın PFMEA zincirlerini canlı okur; yalnız Kalite Merkezi okuyanı (dar yol açılmaz).
+  uc({
+    yontem: 'GET',
+    yol: '/kalite-merkezi/studyo/parcalar/:malzemeNo/pfmea',
+    yetki: 'kalite-merkezi.oku',
+    parametre: kmStudyoParcaParametresi,
+    cevap: kmPfmeaCevabi,
+    isle: ({ db, parametre }) => studyo.parcaPfmeasi(db, parametre.malzemeNo),
   }),
   uc({
     yontem: 'GET',
