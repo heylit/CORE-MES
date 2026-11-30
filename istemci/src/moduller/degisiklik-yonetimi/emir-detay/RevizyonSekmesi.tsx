@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import type { EmirCevabi, EmirKalemi, OgeAdaylariCevabi } from '#paylasilan/sozlesme/degisiklik-yonetimi.ts';
+import type { EmirCevabi, EmirKalemi, NcAdayi, OgeAdaylariCevabi } from '#paylasilan/sozlesme/degisiklik-yonetimi.ts';
 import { CEVAPLAR, OGE_TURU_ADLARI, type Cevap, type OgeTuru } from '#paylasilan/sozlesme/degisiklik-yonetimi-sabitleri.ts';
 import { api } from '../../../ortak/veri/api.ts';
 import { KOK } from '../gosterim.tsx';
@@ -44,6 +44,8 @@ interface KalemDegerleri {
   // 3908: "Ne değişiyor": teknik resim ve rota için seçilen yeni revizyon kimliği ('' değişmiyor).
   yeniCizim: string;
   yeniRota: string;
+  // 3998: NC programı kimliğine göre seçilen onaylı sürüm ('' değişmiyor).
+  nc: Readonly<Record<string, string>>;
 }
 
 // Seçicide olan türler: revizyonu sahibi modülde ayrı kayıt olanlar. Öbür türler (NC, kontrol planı...) kalemde olduğu gibi kalır.
@@ -51,6 +53,15 @@ const SECILEN_TURLER = ['cizim', 'rota'] as const satisfies readonly OgeTuru[];
 type SecilenTur = (typeof SECILEN_TURLER)[number];
 const ALAN: Readonly<Record<SecilenTur, 'yeniCizim' | 'yeniRota'>> = { cizim: 'yeniCizim', rota: 'yeniRota' };
 const kalemYenisi = (kalem: EmirKalemi, tur: OgeTuru): string => String(kalem.ogeler.find((o) => o.tur === tur)?.yeni?.id ?? '');
+const ncOgeleri = (kalem: EmirKalemi) => kalem.ogeler.filter((o) => o.tur === 'nc-programi' && o.yeni !== null && o.yeniSurum !== null);
+const surumMetni = (s: number | null): string => (s === null ? 'sürüm bilinmiyor' : `s${s}`);
+
+// NC programı aynı kimlikle sürümlenir (3998): satır, onaylı sürümü konfigürasyondakinden farklı (ya da konfigürasyonda olmayan) programdır;
+// kalemde kayıtlı NC öğesi de, program artık aday olmasa bile görünür.
+function ncSatirlari(adaylar: readonly NcAdayi[], kalem: EmirKalemi): NcAdayi[] {
+  const kayitli = new Set(ncOgeleri(kalem).map((o) => o.yeni?.id));
+  return adaylar.filter((c) => kayitli.has(c.programId) || (c.onayli !== null && (!c.kilitteMi || c.kilitli !== c.onayli)));
+}
 
 function useOgeAdaylari(malzemeId: number, acik: boolean) {
   return useQuery({
@@ -66,12 +77,19 @@ function KalemKarti({ emir, kalem }: { emir: EmirCevabi; kalem: EmirKalemi }) {
   const kaydet = useEmirKomutu(emir.id, 'kalemKaydet');
   const duzenlenir = emir.durum === 'revizyon_hazirlaniyor' && yetki.var('degisiklik-yonetimi.revizyon-hazirla');
   const tasarim = emir.sinif === 'D1' || emir.sinif === 'D2';
-  const adaylar = useOgeAdaylari(kalem.malzeme.malzemeId, duzenlenir);
+  const adaylar = useOgeAdaylari(kalem.malzeme.malzemeId, duzenlenir || ncOgeleri(kalem).length > 0);
+  const ncAdaylari = adaylar.data?.nc ?? null;
   const turBilgisi = (t: SecilenTur) => adaylar.data?.turler.find((x) => x.tur === t) ?? null;
   // Kalemin öğe listesi bütünüyle yazılır: seçicideki iki tür seçimden, öbür türler kalemde olduğu gibi.
+  // NC adayları geldiyse NC öğeleri NC satırlarından yazılır; gelmediyse kalemde olduğu gibi kalır.
+  const seciciNc = (o: EmirKalemi['ogeler'][number]) => o.tur === 'nc-programi' && ncAdaylari !== null;
   const ogeListesi = (d: KalemDegerleri) => [
-    ...kalem.ogeler.filter((o) => !(SECILEN_TURLER as readonly OgeTuru[]).includes(o.tur))
-      .map((o) => ({ tur: o.tur, eskiRevizyonId: o.eski?.id ?? null, yeniRevizyonId: o.yeni?.id ?? null })),
+    ...kalem.ogeler.filter((o) => !(SECILEN_TURLER as readonly OgeTuru[]).includes(o.tur) && !seciciNc(o))
+      .map((o) => ({ tur: o.tur, eskiRevizyonId: o.eski?.id ?? null, yeniRevizyonId: o.yeni?.id ?? null, ...(o.yeniSurum === null ? {} : { yeniSurum: o.yeniSurum }) })),
+    ...(ncAdaylari ?? []).flatMap((c) => {
+      const v = d.nc[String(c.programId)] ?? '';
+      return v === '' ? [] : [{ tur: 'nc-programi' as const, eskiRevizyonId: c.kilitteMi ? c.programId : null, yeniRevizyonId: c.programId, yeniSurum: Number(v) }];
+    }),
     ...SECILEN_TURLER.flatMap((t) => {
       const yeni = d[ALAN[t]] === '' ? null : Number(d[ALAN[t]]);
       const eski = kalem.ogeler.find((o) => o.tur === t)?.eski?.id ?? turBilgisi(t)?.yururlukte?.id ?? null;
@@ -83,6 +101,7 @@ function KalemKarti({ emir, kalem }: { emir: EmirCevabi; kalem: EmirKalemi }) {
       eskiYeniyeUyar: kalem.eskiYeniyeUyar, yeniEskiyeUyar: kalem.yeniEskiyeUyar,
       yeniParcaNo: kalem.yeniParcaNo ?? '', yeniParcaAdi: kalem.yeniParcaAdi ?? '', ozet: kalem.ozet,
       yeniCizim: kalemYenisi(kalem, 'cizim'), yeniRota: kalemYenisi(kalem, 'rota'),
+      nc: Object.fromEntries(ncOgeleri(kalem).map((o) => [String(o.yeni?.id), String(o.yeniSurum)])),
     },
     hataIletisi: 'Kalem kaydedilemedi.',
     kaydet: (d) => kaydet.mutateAsync({
@@ -165,7 +184,27 @@ function KalemKarti({ emir, kalem }: { emir: EmirCevabi; kalem: EmirKalemi }) {
                   </tr>
                 );
               })}
-              {kalem.ogeler.filter((o) => !(SECILEN_TURLER as readonly OgeTuru[]).includes(o.tur)).map((o, i) => (
+              {ncAdaylari !== null && ncSatirlari(ncAdaylari, kalem).map((c) => {
+                const kayitli = ncOgeleri(kalem).find((o) => o.yeni?.id === c.programId);
+                const secilebilir = [...new Set([c.onayli, kayitli?.yeniSurum ?? null].filter((x): x is number => x !== null))];
+                const secili = d.nc[String(c.programId)] ?? '';
+                return (
+                  <tr key={`nc-${c.programId}`}>
+                    <td>{c.ad}</td>
+                    <td className="dy-eski mono" data-baslik="Yürürlükte">{c.kilitteMi ? surumMetni(c.kilitli) : 'Konfigürasyonda yok'}</td>
+                    <td className="dy-yeni">
+                      {duzenlenir ? (
+                        <Secim
+                          etiket={`${c.ad} yeni sürümü`} bosSecenek="Değişmiyor" value={secili} hata={form.hata('ogeler')}
+                          secenekler={secilebilir.map((x) => ({ deger: String(x), baslik: x === c.onayli ? `s${x} (onaylı)` : `s${x}` }))}
+                          onChange={(o) => { form.degistir({ nc: { ...d.nc, [String(c.programId)]: o.target.value } }); }}
+                        />
+                      ) : (kayitli ? surumMetni(kayitli.yeniSurum) : 'Değişmiyor')}
+                    </td>
+                  </tr>
+                );
+              })}
+              {kalem.ogeler.filter((o) => !(SECILEN_TURLER as readonly OgeTuru[]).includes(o.tur) && !seciciNc(o)).map((o, i) => (
                 <tr key={`${o.tur}-${i}`}><td>{OGE_TURU_ADLARI[o.tur]}</td><td className="dy-eski" data-baslik="Yürürlükte">{etiket(o.eski) ?? '—'}</td><td className="dy-yeni">{etiket(o.yeni) ?? '—'}</td></tr>
               ))}
             </tbody>

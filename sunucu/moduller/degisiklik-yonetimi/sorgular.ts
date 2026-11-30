@@ -3,7 +3,7 @@ import type { Dilim } from '#cekirdek/liste.ts';
 import { zamanMetni } from '#cekirdek/zaman.ts';
 import type {
   Aciliyet, EcnBolumu, EmirDurumu, EtkiAnalizi, FaiDurumu, FaiTuru, GecerlilikTuru, GecmisOlayi, KararHedefi, KararKodu, KararModu, ListeKapsami,
-  OgeTuru, OlayIlgilisi, OlayTuru, Sinif, TalepDurumu,
+  KilitKaynagi, OgeTuru, OlayIlgilisi, OlayTuru, Sinif, TalepDurumu,
 } from '#paylasilan/sozlesme/degisiklik-yonetimi.ts';
 import type { Cevaplar } from './kurallar.ts';
 import { MALZEME_KARTI_IZ_YOLU, malzemeKartiIzParametreleri, type MalzemeKartiAnahtari, type MalzemeKartiIzi } from '#paylasilan/malzeme-karti-izi.ts';
@@ -261,11 +261,15 @@ export function kalemYaz(
 
 /* ---------------- Öğe ve konfigürasyon ---------------- */
 
-export interface OgeSatiri { kalemId: number; tur: OgeTuru; eskiRevizyonId: number | null; yeniRevizyonId: number | null }
+// Sürümler yalnız NC öğesinde dolar (3998): program kimliği aynı kalıp sürümü değişebilir.
+export interface OgeSatiri {
+  kalemId: number; tur: OgeTuru; eskiRevizyonId: number | null; yeniRevizyonId: number | null; eskiSurum: number | null; yeniSurum: number | null;
+}
+const OGE_SURUMLERI = 'o.eski_surum AS "eskiSurum", o.yeni_surum AS "yeniSurum"';
 
 export function emirOgeleri(db: Db, emirId: number): Promise<OgeSatiri[]> {
   return db.sorgu<OgeSatiri>(
-    `SELECT o.kalem_id AS "kalemId", o.tur, o.eski_revizyon_id AS "eskiRevizyonId", o.yeni_revizyon_id AS "yeniRevizyonId"
+    `SELECT o.kalem_id AS "kalemId", o.tur, o.eski_revizyon_id AS "eskiRevizyonId", o.yeni_revizyon_id AS "yeniRevizyonId", ${OGE_SURUMLERI}
        FROM degisiklik_yonetimi_emir_ogesi o JOIN degisiklik_yonetimi_emir_kalemi k ON k.id = o.kalem_id
       WHERE k.emir_id = $1 ORDER BY o.kalem_id, o.tur, o.id`,
     [emirId],
@@ -279,39 +283,45 @@ export async function ogeleriYaz(
   await db.sorgu('DELETE FROM degisiklik_yonetimi_emir_ogesi WHERE kalem_id = $1 AND tur = ANY ($2::text[])', [kalemId, turler]);
   for (const o of ogeler) {
     await db.sorgu(
-      'INSERT INTO degisiklik_yonetimi_emir_ogesi (kalem_id, tur, eski_revizyon_id, yeni_revizyon_id) VALUES ($1, $2, $3, $4)',
-      [kalemId, o.tur, o.eskiRevizyonId, o.yeniRevizyonId],
+      `INSERT INTO degisiklik_yonetimi_emir_ogesi (kalem_id, tur, eski_revizyon_id, yeni_revizyon_id, eski_surum, yeni_surum)
+       VALUES ($1, $2, $3, $4, $5, $6)`,
+      [kalemId, o.tur, o.eskiRevizyonId, o.yeniRevizyonId, o.eskiSurum, o.yeniSurum],
     );
   }
 }
 
+// Öğe sürümü yalnız NC programında dolar (3998); öncesinde yazılan konfigürasyonda bilinmez (null).
+export interface KonfigurasyonOgesiSatiri { tur: OgeTuru; revizyonId: number; surum: number | null }
 export interface KonfigurasyonSatiri {
-  id: number; malzemeId: number; sira: number; parcaRevizyonu: string | null; prosesSurumu: number; emirNo: string; zaman: string;
-  ogeler: { tur: OgeTuru; revizyonId: number }[];
+  id: number; malzemeId: number; sira: number; parcaRevizyonu: string | null; prosesSurumu: number; kaynak: KilitKaynagi;
+  emirId: number | null; emirNo: string | null; zaman: string; ogeler: KonfigurasyonOgesiSatiri[];
 }
+
+const KONFIGURASYON_SECIMI = `c.id, c.malzeme_id AS "malzemeId", c.sira, c.parca_revizyonu AS "parcaRevizyonu", c.proses_surumu AS "prosesSurumu",
+  c.kaynak, c.emir_id AS "emirId", e.no AS "emirNo", ${zamanMetni('c.zaman')} AS zaman,
+  COALESCE((SELECT json_agg(json_build_object('tur', o.tur, 'revizyonId', o.revizyon_id, 'surum', o.surum) ORDER BY o.tur, o.revizyon_id)
+              FROM degisiklik_yonetimi_konfigurasyon_ogesi o WHERE o.konfigurasyon_id = c.id), '[]'::json) AS ogeler
+  FROM degisiklik_yonetimi_konfigurasyon c LEFT JOIN degisiklik_yonetimi_emir e ON e.id = c.emir_id`;
 
 // Malzemenin yürürlükteki (en büyük sıralı) konfigürasyonu; yoksa null.
 export function sonKonfigurasyon(db: Db, malzemeId: number): Promise<KonfigurasyonSatiri | null> {
-  return db.tek<KonfigurasyonSatiri>(
-    `SELECT c.id, c.malzeme_id AS "malzemeId", c.sira, c.parca_revizyonu AS "parcaRevizyonu", c.proses_surumu AS "prosesSurumu",
-            e.no AS "emirNo", ${zamanMetni('c.zaman')} AS zaman,
-            COALESCE((SELECT json_agg(json_build_object('tur', o.tur, 'revizyonId', o.revizyon_id) ORDER BY o.tur, o.revizyon_id)
-                        FROM degisiklik_yonetimi_konfigurasyon_ogesi o WHERE o.konfigurasyon_id = c.id), '[]'::json) AS ogeler
-       FROM degisiklik_yonetimi_konfigurasyon c JOIN degisiklik_yonetimi_emir e ON e.id = c.emir_id
-      WHERE c.malzeme_id = $1
-      ORDER BY c.sira DESC LIMIT 1`,
-    [malzemeId],
-  );
+  return db.tek<KonfigurasyonSatiri>(`SELECT ${KONFIGURASYON_SECIMI} WHERE c.malzeme_id = $1 ORDER BY c.sira DESC LIMIT 1`, [malzemeId]);
+}
+
+// Bütün konfigürasyonlar öğeleriyle, son yayın üstte (3998 geçmiş matrisi).
+export function konfigurasyonlar(db: Db, malzemeId: number): Promise<KonfigurasyonSatiri[]> {
+  return db.sorgu<KonfigurasyonSatiri>(`SELECT ${KONFIGURASYON_SECIMI} WHERE c.malzeme_id = $1 ORDER BY c.sira DESC`, [malzemeId]);
 }
 
 export function konfigurasyonGecmisi(db: Db, malzemeId: number): Promise<{
-  sira: number; parcaRevizyonu: string | null; emirId: number; degisiklikNo: string; yururluk: string; ecnToplam: number; ecnUygulandi: number;
+  sira: number; parcaRevizyonu: string | null; emirId: number | null; degisiklikNo: string | null; kaynak: KilitKaynagi; yururluk: string;
+  ecnToplam: number; ecnUygulandi: number;
 }[]> {
   return db.sorgu(
-    `SELECT c.sira, c.parca_revizyonu AS "parcaRevizyonu", e.id AS "emirId", e.no AS "degisiklikNo", ${zamanMetni('c.zaman')} AS yururluk,
+    `SELECT c.sira, c.parca_revizyonu AS "parcaRevizyonu", e.id AS "emirId", e.no AS "degisiklikNo", c.kaynak, ${zamanMetni('c.zaman')} AS yururluk,
             (SELECT count(*)::int FROM degisiklik_yonetimi_ecn_teyidi t WHERE t.emir_id = e.id) AS "ecnToplam",
             (SELECT count(*)::int FROM degisiklik_yonetimi_ecn_teyidi t WHERE t.emir_id = e.id AND t.uygulandi IS NOT NULL) AS "ecnUygulandi"
-       FROM degisiklik_yonetimi_konfigurasyon c JOIN degisiklik_yonetimi_emir e ON e.id = c.emir_id
+       FROM degisiklik_yonetimi_konfigurasyon c LEFT JOIN degisiklik_yonetimi_emir e ON e.id = c.emir_id
       WHERE c.malzeme_id = $1
       ORDER BY c.sira DESC`,
     [malzemeId],
@@ -319,18 +329,22 @@ export function konfigurasyonGecmisi(db: Db, malzemeId: number): Promise<{
 }
 
 // Sıra çağıranın okuduğu son sıranın bir fazlasıdır; aynı anda iki yayın aynı sırayı yazarsa tekil kısıt ikincisini durdurur.
+// İlk kilitte emir yoktur ve sıra 1'dir (göç kısıtı); aynı anda iki ilk kilitte de tekil sıra ikincisini durdurur.
 export async function konfigurasyonEkle(
-  db: Db, g: { malzemeId: number; sira: number; parcaRevizyonu: string | null; prosesSurumu: number; emirId: number; kisiId: number;
-    ogeler: readonly { tur: OgeTuru; revizyonId: number }[] },
+  db: Db, g: { malzemeId: number; sira: number; parcaRevizyonu: string | null; prosesSurumu: number; kaynak: KilitKaynagi; emirId: number | null;
+    kisiId: number; ogeler: readonly { tur: OgeTuru; revizyonId: number; surum: number | null }[] },
 ): Promise<void> {
   const satir = await db.tek<{ id: number }>(
-    `INSERT INTO degisiklik_yonetimi_konfigurasyon (malzeme_id, sira, parca_revizyonu, proses_surumu, emir_id, kisi_id)
-     VALUES ($1, $2, $3, $4, $5, $6) RETURNING id`,
-    [g.malzemeId, g.sira, g.parcaRevizyonu, g.prosesSurumu, g.emirId, g.kisiId],
+    `INSERT INTO degisiklik_yonetimi_konfigurasyon (malzeme_id, sira, parca_revizyonu, proses_surumu, kaynak, emir_id, kisi_id)
+     VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id`,
+    [g.malzemeId, g.sira, g.parcaRevizyonu, g.prosesSurumu, g.kaynak, g.emirId, g.kisiId],
   );
   if (satir === null) throw new Error('Konfigürasyon yazılamadı.');
   for (const o of g.ogeler) {
-    await db.sorgu('INSERT INTO degisiklik_yonetimi_konfigurasyon_ogesi (konfigurasyon_id, tur, revizyon_id) VALUES ($1, $2, $3)', [satir.id, o.tur, o.revizyonId]);
+    await db.sorgu(
+      'INSERT INTO degisiklik_yonetimi_konfigurasyon_ogesi (konfigurasyon_id, tur, revizyon_id, surum) VALUES ($1, $2, $3, $4)',
+      [satir.id, o.tur, o.revizyonId, o.surum],
+    );
   }
 }
 
@@ -571,13 +585,14 @@ export async function simdi(db: Db): Promise<string> {
 
 /* ---------------- Konfigürasyon ve raporlar ---------------- */
 
-// Kalemlerde ve seri geçerliliklerinde geçen malzemeler.
+// Kalemlerde, seri geçerliliklerinde ve konfigürasyonda (ilk kilit, 3998) geçen malzemeler.
 export function sonUrunAdaylari(db: Db): Promise<number[]> {
   return db.sorgu<{ id: number }>(
     `SELECT DISTINCT id FROM (
        SELECT malzeme_id AS id FROM degisiklik_yonetimi_emir_kalemi
        UNION SELECT malzeme_id FROM degisiklik_yonetimi_talep_kalemi
        UNION SELECT gecerlilik_son_urun_id FROM degisiklik_yonetimi_emir WHERE gecerlilik_son_urun_id IS NOT NULL
+       UNION SELECT malzeme_id FROM degisiklik_yonetimi_konfigurasyon
      ) m ORDER BY id`,
   ).then((s) => s.map((x) => x.id));
 }
@@ -739,7 +754,7 @@ export async function emirlerinKalemOgeleri(db: Db, emirIdleri: readonly number[
   );
   const ogeler = await db.sorgu<ListeOgesi>(
     `SELECT k.emir_id AS "emirId", k.malzeme_id AS "malzemeId", o.kalem_id AS "kalemId", o.tur,
-            o.eski_revizyon_id AS "eskiRevizyonId", o.yeni_revizyon_id AS "yeniRevizyonId"
+            o.eski_revizyon_id AS "eskiRevizyonId", o.yeni_revizyon_id AS "yeniRevizyonId", ${OGE_SURUMLERI}
        FROM degisiklik_yonetimi_emir_ogesi o JOIN degisiklik_yonetimi_emir_kalemi k ON k.id = o.kalem_id
       WHERE k.emir_id = ANY($1::int[]) ORDER BY k.emir_id, k.sira, o.tur, o.id`,
     [emirIdleri],

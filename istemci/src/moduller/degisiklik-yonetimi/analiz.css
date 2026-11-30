@@ -144,3 +144,19 @@
 
 /* 3827: emir bağlantısı satır boyunca dokunulabilir. */
 .tc-dy-emir-baglantisi { display: inline-flex; align-items: center; min-height: var(--dokunma); text-decoration: underline; }
+
+/* Belgeler ve revizyonları (3998): kilit bandı, belge tablosu, geçmiş matrisi. */
+.tc-dy-revizyonlar { display: flex; flex-direction: column; gap: var(--b-3); min-width: 0; }
+.tc-dy-kilit { display: flex; flex-direction: column; gap: var(--b-2); min-width: 0; }
+.tc-dy-kilit-ozet { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-2); }
+.tc-dy-kilit-liste { margin: var(--b-2) 0 0; padding-left: var(--b-4); display: flex; flex-direction: column; gap: var(--b-1); }
+.tc-dy-belge { display: flex; flex-direction: column; min-width: 0; }
+.tc-dy-matris-kap { overflow-x: auto; min-width: 0; }
+.tc-dy-matris { border-collapse: collapse; width: 100%; font-size: var(--yazi-s); }
+.tc-dy-matris th, .tc-dy-matris td { padding: var(--b-2) var(--b-3); border-bottom: var(--cizgi-ince) solid var(--edge); text-align: left; white-space: nowrap; }
+.tc-dy-matris thead th { font-size: var(--yazi-xs); color: var(--muted); vertical-align: bottom; }
+.tc-dy-matris thead th .tc-dy-soluk { display: block; font-size: var(--yazi-xs); font-weight: 400; }
+.tc-dy-matris thead th:first-child { position: sticky; left: 0; background: var(--panel-solid); }
+.tc-dy-matris tbody th { position: sticky; left: 0; background: var(--panel-solid); font-weight: 600; white-space: normal; min-inline-size: 8rem; }
+.tc-dy-matris td[data-degisti="eco"] { background: var(--bp-dim2); font-weight: 700; }
+.tc-dy-matris td[data-degisti="sapma"] { color: var(--hold); font-weight: 700; }

@@ -119,8 +119,8 @@ describe('Konfigürasyon', () => {
           { id: 40, emirNo: 'UE-40', durum: 'bitti', adet: 60, rotaRevizyonu: 'A', rotaYururlukte: false, cizimRevizyonu: null },
         ],
         revizyonGecmisi: [
-          { sira: 2, parcaRevizyonu: 'C', emirId: 42, degisiklikNo: 'ECO-0042', yururluk: '2026-11-14T08:00:00.000Z', ecn: { uygulandi: 3, toplam: 5 } },
-          { sira: 1, parcaRevizyonu: 'B', emirId: 31, degisiklikNo: 'ECO-0031', yururluk: '2026-10-02T08:00:00.000Z', ecn: null },
+          { sira: 2, parcaRevizyonu: 'C', emirId: 42, degisiklikNo: 'ECO-0042', kaynak: 'ecn', yururluk: '2026-11-14T08:00:00.000Z', ecn: { uygulandi: 3, toplam: 5 } },
+          { sira: 1, parcaRevizyonu: 'B', emirId: 31, degisiklikNo: 'ECO-0031', kaynak: 'ecn', yururluk: '2026-10-02T08:00:00.000Z', ecn: null },
         ],
       })),
     });

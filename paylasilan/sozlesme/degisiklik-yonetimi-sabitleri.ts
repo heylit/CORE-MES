@@ -43,6 +43,13 @@ export const OGE_TURU_ADLARI: Readonly<Record<(typeof OGE_TURLERI)[number], stri
   'kontrol-plani': 'Kontrol planı', 'nc-programi': 'NC programı', 'markalama-tanimi': 'Markalama tanımı',
 };
 export const TEKIL_OGE_TURLERI = ['rota'] as const satisfies readonly (typeof OGE_TURLERI)[number][];
+// 3998: parça revizyonları ekranının satır türleri; PFMEA öğe türü değildir, sahibi bağlayınca konfigürasyona girer (göç türü tanır).
+export const BELGE_SATIR_TURLERI = [...OGE_TURLERI, 'pfmea'] as const;
+export const BELGE_SATIR_ADLARI: Readonly<Record<(typeof BELGE_SATIR_TURLERI)[number], string>> = { ...OGE_TURU_ADLARI, pfmea: 'PFMEA' };
+// Konfigürasyon ECO yayınıyla ya da ECO'suz parçada bir kez elle (ilk kilit) yazılır.
+export const KILIT_KAYNAKLARI = ['ecn', 'ilk_kilit'] as const;
+// Kilitli ile yürürlükteki aynı mı; kilit yoksa kilitsiz; NC'nin kilitli sürümü 3998 öncesi yayında bilinmez.
+export const BELGE_UYUM_HALLERI = ['uyumlu', 'sapma', 'kilitsiz', 'bilinmiyor', 'bagli_degil'] as const;
 
 // Geçerlilik: seri (son ürünün ilk seri numarasından), tarih (o günden sonra başlayan emirler) ya da bütün açık emirler.
 export const GECERLILIK_TURLERI = ['seri', 'tarih', 'tum'] as const;
@@ -195,6 +202,8 @@ export type Aciliyet = (typeof ACILIYETLER)[number];
 export type SiniflandirmaSorusu = (typeof SINIFLANDIRMA_SORULARI)[number];
 export type Cevap = (typeof CEVAPLAR)[number];
 export type OgeTuru = (typeof OGE_TURLERI)[number];
+export type KilitKaynagi = (typeof KILIT_KAYNAKLARI)[number];
+export type BelgeUyumHali = (typeof BELGE_UYUM_HALLERI)[number];
 export type TalepDurumu = (typeof TALEP_DURUMLARI)[number];
 export type EmirDurumu = (typeof EMIR_DURUMLARI)[number];
 export type GecerlilikTuru = (typeof GECERLILIK_TURLERI)[number];

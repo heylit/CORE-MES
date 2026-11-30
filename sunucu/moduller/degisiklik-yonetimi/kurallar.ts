@@ -1,7 +1,7 @@
 import { ECN_BOLUMLERI, HEDEF_IS_GUNU, ecnAsilabilirMi, kapatilabilirMi, KARAR_KODLARI, MRB_KODLARI, OGE_TURU_ADLARI, TEKIL_OGE_TURLERI, mrbKarariMi, onerilenSinif } from '#paylasilan/sozlesme/degisiklik-yonetimi.ts';
 import type {
   Aciliyet, Cevap, EcnBolumu, EmirDurumu, GorevIslemi, HatAsamasi, EtkiAnalizi, FaiTuru, Gecerlilik, KapanisKosulu, KararHedefi, KararKodu, KararModu, KosulHali, OgeTuru, Sinif,
-  SiniflandirmaSorusu, TalepDurumu, UyumHali,
+  BelgeUyumHali, SiniflandirmaSorusu, TalepDurumu, UyumHali,
 } from '#paylasilan/sozlesme/degisiklik-yonetimi.ts';
 import type { DEGISIKLIK_YONETIMI_ISLEMLERI } from '#paylasilan/islemler/degisiklik-yonetimi.ts';
 
@@ -401,6 +401,38 @@ export function rotaOgesiEksigi(
   return null;
 }
 
+// 3998: NC öğesinin sürümleri. Eski sürüm parçanın konfigürasyonundan okunur. Konfigürasyona giren program parçanındır, onaylıdır ve
+// onaylı sürümüyle girer; verilen sürüm onaylı sürümden farklıysa (program arada yeniden onaylandı) hata döner. Aynı kimlikte geçiş eski
+// sürümden farklı olmalıdır. Programlar null ise NC çözücüsü bağlı değildir: verilen sürüm yazılır, denetlenmez. Öteki türlerde sürüm yoktur.
+export interface NcProgramDurumu { id: number; surum: number; onayli: boolean }
+export function ncOgeSurumleri<T extends OgeDegisikligi & { yeniSurum?: number | null | undefined }>(
+  ogeler: readonly T[], programlar: readonly NcProgramDurumu[] | null,
+  mevcut: readonly { tur: OgeTuru; revizyonId: number; surum: number | null }[] | null,
+): { ogeler: (OgeDegisikligi & { eskiSurum: number | null; yeniSurum: number | null })[] } | { hata: string } {
+  const sonuc: (OgeDegisikligi & { eskiSurum: number | null; yeniSurum: number | null })[] = [];
+  for (const o of ogeler) {
+    const temel = { tur: o.tur, eskiRevizyonId: o.eskiRevizyonId, yeniRevizyonId: o.yeniRevizyonId };
+    if (o.tur !== 'nc-programi') { sonuc.push({ ...temel, eskiSurum: null, yeniSurum: null }); continue; }
+    const eskiSurum = o.eskiRevizyonId === null ? null
+      : (mevcut ?? []).find((m) => m.tur === 'nc-programi' && m.revizyonId === o.eskiRevizyonId)?.surum ?? null;
+    let yeniSurum = o.yeniSurum ?? null;
+    if (programlar !== null) {
+      for (const id of [o.eskiRevizyonId, o.yeniRevizyonId]) {
+        if (id !== null && !programlar.some((p) => p.id === id)) return { hata: 'NC programı bu kalemin parçasına ait değil.' };
+      }
+      const yeni = o.yeniRevizyonId === null ? undefined : programlar.find((p) => p.id === o.yeniRevizyonId);
+      if (yeni !== undefined) {
+        if (!yeni.onayli) return { hata: 'NC programı onaylı değil; konfigürasyona onaylı sürüm girer.' };
+        if (yeniSurum !== null && yeniSurum !== yeni.surum) return { hata: `NC programının onaylı sürümü s${yeni.surum}; öğeyi yeniden seçin.` };
+        yeniSurum = yeni.surum;
+      }
+    }
+    if (o.eskiRevizyonId === o.yeniRevizyonId && eskiSurum === yeniSurum) return { hata: 'NC programı bu sürümle zaten konfigürasyonda.' };
+    sonuc.push({ ...temel, eskiSurum, yeniSurum });
+  }
+  return { ogeler: sonuc };
+}
+
 // DY-23: eski alanla (yalnız yeni revizyon verilerek) yazılan öğenin eskisi konfigürasyondan okunur: tekil türde yürürlükteki tek öğe,
 // başka türde o türden tek öğe varsa o; yoksa öğe eklenir (eski boş).
 export function eskiRevizyonuBul(mevcut: readonly KonfigurasyonOgesi[] | null, tur: OgeTuru): number | null {
@@ -435,4 +467,18 @@ export function yeniKonfigurasyon(
       ogeler,
     },
   };
+}
+
+// 3998: belge satırının uyumu. Kimlik ve (NC'de) sürüm kümeleri karşılaştırılır; NC'nin kilitli sürümü bilinmiyorsa karar verilmez.
+export interface BelgeAnligi { revizyonId: number; surum: number | null }
+export function belgeUyumu(g: {
+  bagli: boolean; kilitVar: boolean; kilitli: readonly BelgeAnligi[]; yururlukte: readonly BelgeAnligi[]; surumlu: boolean;
+}): BelgeUyumHali {
+  if (!g.bagli) return 'bagli_degil';
+  if (!g.kilitVar) return 'kilitsiz';
+  if (g.surumlu && g.kilitli.some((k) => k.surum === null)) return 'bilinmiyor';
+  const anahtar = (a: BelgeAnligi): string => (g.surumlu ? `${a.revizyonId}:${a.surum}` : String(a.revizyonId));
+  const k = new Set(g.kilitli.map(anahtar));
+  const y = new Set(g.yururlukte.map(anahtar));
+  return k.size === y.size && [...k].every((x) => y.has(x)) ? 'uyumlu' : 'sapma';
 }

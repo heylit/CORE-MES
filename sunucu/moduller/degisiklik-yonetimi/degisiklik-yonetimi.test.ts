@@ -11,7 +11,7 @@ import type { Islem } from '#paylasilan/islemler.ts';
 import { DEGISIKLIK_YONETIMI_ISLEMLERI } from '#paylasilan/islemler/degisiklik-yonetimi.ts';
 import { IMZA_ANLAMLARI, KAPANIS_ENGELI } from '#paylasilan/sozlesme/degisiklik-yonetimi.ts';
 import type {
-  DegisiklikListeCevabi, EmirCevabi, EmirListeCevabi, EtkiOnizlemeCevabi, OgeAdaylariCevabi, GorevlerimCevabi, IzlenebilirlikCevabi, KonfigurasyonCevabi, OlayListeCevabi, ParcaAdaylariCevabi, RaporCevabi,
+  DegisiklikListeCevabi, EmirCevabi, EmirListeCevabi, EtkiOnizlemeCevabi, OgeAdaylariCevabi, GorevlerimCevabi, IzlenebilirlikCevabi, KonfigurasyonCevabi, OlayListeCevabi, ParcaAdaylariCevabi, ParcaRevizyonlariCevabi, RaporCevabi,
   KararHedefi, SeriListeCevabi, SonUrunlerCevabi, TalepCevabi, TalepListeCevabi,
 } from '#paylasilan/sozlesme/degisiklik-yonetimi.ts';
 import type { RollerCevabi } from '#paylasilan/sozlesme/kisiler.ts';
@@ -656,72 +656,78 @@ describe('degisiklik-yonetimi (gerçek PostgreSQL)', () => {
       return tamam<EmirCevabi>(onaylayan, 'POST', `${K}/emirler/${x.id}/yayinla`, { gecerlilik: { tur: 'tum' }, surum: y.surum });
     };
 
-    // ECO 1 (P2): öğe listesiyle rota ve NC programı. Reddedilenler: liste ile eski alanlar birlikte, aynı revizyon iki kez, proseste parça revizyonu.
-    let a = await taslak('P2');
-    const url = (x: EmirCevabi) => `${K}/emirler/${x.id}/kalem-kaydet`;
-    const ogeler = [{ tur: 'rota', eskiRevizyonId: eskiRota, yeniRevizyonId: 900001 }, { tur: 'nc-programi', eskiRevizyonId: null, yeniRevizyonId: 910001 }];
-    await kod(acan, url(a), kalemGovdesi(a, { ogeler, yeniRotaRevizyonuId: 900001 }), 400, /Öğe listesi/);
-    await kod(acan, url(a), kalemGovdesi(a, { ogeler: [...ogeler, { tur: 'nc-programi', eskiRevizyonId: null, yeniRevizyonId: 910001 }] }), 400, /iki kez/);
-    await kod(acan, url(a), kalemGovdesi(a, { ogeler, yeniParcaRevizyonu: 'C' }), 400, /parça revizyonu/);
-    a = await tamam(acan, 'POST', url(a), kalemGovdesi(a, { ogeler }));
-    assert.deepEqual(a.kalemler[0]?.ogeler.map((o) => [o.tur, o.eski?.id ?? null, o.yeni?.id ?? null]).sort(), [['nc-programi', null, 910001], ['rota', eskiRota, 900001]]);
-    assert.equal(a.kalemler[0]?.yeniRotaRevizyonu?.id, 900001);
-    a = await yayinla(a);
-    const k1 = await konfigurasyon();
-    assert.equal(k1?.degisiklikNo, a.no);
-    assert.equal(k1?.prosesSurumu, (once?.prosesSurumu ?? 0) + 1);
-    assert.equal(k1?.parcaRevizyonu, once?.parcaRevizyonu ?? null);
-    assert.deepEqual(k1?.ogeler.filter((o) => o.tur === 'rota' || o.tur === 'nc-programi').map((o) => [o.tur, o.revizyonId]).sort(), [['nc-programi', 910001], ['rota', 900001]]);
-
-    // ECO 2 (D2): eski alanla rota; eskisi konfigürasyondan (DY-23). Konfigürasyonda olmayan eski reddedilir.
-    let b = await taslak('D2');
-    await kod(acan, url(b), kalemGovdesi(b, { ogeler: [{ tur: 'cizim', eskiRevizyonId: 123456, yeniRevizyonId: 920001 }] }), 400, /yürürlükteki konfigürasyonunda yok/);
-    b = await tamam(acan, 'POST', url(b), kalemGovdesi(b, { yeniRotaRevizyonuId: 900002, yeniParcaRevizyonu: 'C' }));
-    assert.deepEqual(b.kalemler[0]?.ogeler.map((o) => [o.tur, o.eski?.id ?? null, o.yeni?.id ?? null]), [['rota', 900001, 900002]]);
-    assert.equal(b.kalemler[0]?.yeniParcaRevizyonu, 'C');
-
-    // ECO 3 (P2) araya girer ve rotayı değiştirir: ECO 2'nin eskisi artık yürürlükte değil, yayın 409 ve hiçbir şey yazılmaz.
-    let c = await taslak('P2');
-    c = await tamam(acan, 'POST', url(c), kalemGovdesi(c, { yeniRotaRevizyonuId: 900003 }));
-    c = await yayinla(c);
-    assert.equal((await konfigurasyon())?.ogeler.find((o) => o.tur === 'rota')?.revizyonId, 900003);
-    const b1 = await tamam<EmirCevabi>(acan, 'POST', `${K}/emirler/${b.id}/yayina-gonder`, { surum: b.surum });
-    const sayi = async () => (await vt().tek<{ n: number }>('SELECT count(*)::int AS n FROM degisiklik_yonetimi_konfigurasyon WHERE malzeme_id = $1', [flans]))?.n;
-    const oncekiSayi = await sayi();
-    await kod(onaylayan, `${K}/emirler/${b.id}/yayinla`, { gecerlilik: { tur: 'tum' }, surum: b1.surum }, 409, /yürürlükteki konfigürasyonunda yok/);
-    assert.equal(await sayi(), oncekiSayi);
-    assert.equal((await tamam<EmirCevabi>(acan, 'GET', `${K}/emirler/${b.id}`)).durum, 'yayina_hazir');
-
-    // Geri gönderilip yeniden kaydedilince eski yürürlükteki rotadan alınır; tasarımda parça revizyonu değişir, proses sürümü 1'e döner.
-    b = await tamam(onaylayan, 'POST', `${K}/emirler/${b.id}/geri-gonder`, { aciklama: 'Rota değişti', surum: b1.surum });
-    b = await tamam(acan, 'POST', url(b), kalemGovdesi(b, { yeniRotaRevizyonuId: 900002, yeniParcaRevizyonu: 'C' }));
-    assert.equal(b.kalemler[0]?.eskiRotaRevizyonu?.id, 900003);
-    b = await yayinla(b);
-    const k3 = await konfigurasyon();
-    assert.deepEqual([k3?.degisiklikNo, k3?.parcaRevizyonu, k3?.prosesSurumu], [b.no, 'C', 1]);
-    assert.ok(k3?.ogeler.some((o) => o.tur === 'rota' && o.revizyonId === 900002) && k3.ogeler.some((o) => o.tur === 'nc-programi' && o.revizyonId === 910001));
-    const olaylar = await tamam<OlayListeCevabi>(acan, 'GET', `${K}/olaylar?ara=${b.no}`);
-    assert.ok(olaylar.satirlar.some((o) => o.tur === 'revizyon_yayinlandi' && o.alanlar.ogeler === 'rota:900003>900002' && o.alanlar.parcaRevizyonu === 'C'));
-
-    // 3827: revizyon geçmişi bütün yayınları son yayından başlayarak verir; NC künyeleri prosesin çözücüsünden, öğe etiketi kimlikle eşleşir.
-    const tam = await tamam<KonfigurasyonCevabi>(acan, 'GET', `${K}/konfigurasyon/${flans}`);
-    assert.equal(tam.revizyonGecmisi[0]?.degisiklikNo, b.no);
-    assert.equal(tam.revizyonGecmisi[0]?.parcaRevizyonu, 'C');
-    assert.equal(tam.revizyonGecmisi[0]?.emirId, b.id, 'geçmiş satırı ECO bağlantısı için emir kimliğini taşır');
-    assert.ok(tam.revizyonGecmisi.length >= 3 && tam.revizyonGecmisi.every((g, i, l) => i === 0 || (l[i - 1]?.sira ?? 0) > g.sira));
-    assert.ok(Array.isArray(tam.emirler));
-    const gercekCozucu = ncProgramCozucusuKaydet(() => Promise.resolve([{ id: 910001, opNo: 10, ad: 'ORN_OP10.H', surum: 3 }]));
+    // NC öğesi parçanın onaylı programı olmalı (3998): bu parçanın programı sahte çözücüden gelir.
+    const oncekiCozucu = ncProgramCozucusuKaydet(() => Promise.resolve([{ id: 910001, opNo: 10, ad: 'ORN_OP10.H', surum: 1, durum: 'onayli' as const }]));
     try {
-      const nc = (await tamam<KonfigurasyonCevabi>(acan, 'GET', `${K}/konfigurasyon/${flans}`)).baseline?.[0];
-      assert.deepEqual(nc?.ncProgramlari, ['OP10 ORN_OP10.H s3']);
-      assert.equal(nc?.ogeler.find((o) => o.tur === 'nc-programi')?.etiket, 'ORN_OP10.H (güncel s3)');
-    } finally {
-      ncProgramCozucusuKaydet(gercekCozucu);
-    }
+      // ECO 1 (P2): öğe listesiyle rota ve NC programı. Reddedilenler: liste ile eski alanlar birlikte, aynı revizyon iki kez, proseste parça revizyonu.
+      let a = await taslak('P2');
+      const url = (x: EmirCevabi) => `${K}/emirler/${x.id}/kalem-kaydet`;
+      const ogeler = [{ tur: 'rota', eskiRevizyonId: eskiRota, yeniRevizyonId: 900001 }, { tur: 'nc-programi', eskiRevizyonId: null, yeniRevizyonId: 910001 }];
+      await kod(acan, url(a), kalemGovdesi(a, { ogeler, yeniRotaRevizyonuId: 900001 }), 400, /Öğe listesi/);
+      await kod(acan, url(a), kalemGovdesi(a, { ogeler: [...ogeler, { tur: 'nc-programi', eskiRevizyonId: null, yeniRevizyonId: 910001 }] }), 400, /iki kez/);
+      await kod(acan, url(a), kalemGovdesi(a, { ogeler, yeniParcaRevizyonu: 'C' }), 400, /parça revizyonu/);
+      a = await tamam(acan, 'POST', url(a), kalemGovdesi(a, { ogeler }));
+      assert.deepEqual(a.kalemler[0]?.ogeler.map((o) => [o.tur, o.eski?.id ?? null, o.yeni?.id ?? null]).sort(), [['nc-programi', null, 910001], ['rota', eskiRota, 900001]]);
+      assert.equal(a.kalemler[0]?.yeniRotaRevizyonu?.id, 900001);
+      a = await yayinla(a);
+      const k1 = await konfigurasyon();
+      assert.equal(k1?.degisiklikNo, a.no);
+      assert.equal(k1?.prosesSurumu, (once?.prosesSurumu ?? 0) + 1);
+      assert.equal(k1?.parcaRevizyonu, once?.parcaRevizyonu ?? null);
+      assert.deepEqual(k1?.ogeler.filter((o) => o.tur === 'rota' || o.tur === 'nc-programi').map((o) => [o.tur, o.revizyonId]).sort(), [['nc-programi', 910001], ['rota', 900001]]);
 
-    // Konfigürasyon yalnız eklenir.
-    await assert.rejects(vt().sorgu('UPDATE degisiklik_yonetimi_konfigurasyon SET proses_surumu = 9 WHERE malzeme_id = $1', [flans]), /yalnız|eklenir|izin/i);
-    await assert.rejects(vt().sorgu('DELETE FROM degisiklik_yonetimi_konfigurasyon_ogesi WHERE revizyon_id = 900002'), /yalnız|eklenir|izin/i);
+      // ECO 2 (D2): eski alanla rota; eskisi konfigürasyondan (DY-23). Konfigürasyonda olmayan eski reddedilir.
+      let b = await taslak('D2');
+      await kod(acan, url(b), kalemGovdesi(b, { ogeler: [{ tur: 'cizim', eskiRevizyonId: 123456, yeniRevizyonId: 920001 }] }), 400, /yürürlükteki konfigürasyonunda yok/);
+      b = await tamam(acan, 'POST', url(b), kalemGovdesi(b, { yeniRotaRevizyonuId: 900002, yeniParcaRevizyonu: 'C' }));
+      assert.deepEqual(b.kalemler[0]?.ogeler.map((o) => [o.tur, o.eski?.id ?? null, o.yeni?.id ?? null]), [['rota', 900001, 900002]]);
+      assert.equal(b.kalemler[0]?.yeniParcaRevizyonu, 'C');
+
+      // ECO 3 (P2) araya girer ve rotayı değiştirir: ECO 2'nin eskisi artık yürürlükte değil, yayın 409 ve hiçbir şey yazılmaz.
+      let c = await taslak('P2');
+      c = await tamam(acan, 'POST', url(c), kalemGovdesi(c, { yeniRotaRevizyonuId: 900003 }));
+      c = await yayinla(c);
+      assert.equal((await konfigurasyon())?.ogeler.find((o) => o.tur === 'rota')?.revizyonId, 900003);
+      const b1 = await tamam<EmirCevabi>(acan, 'POST', `${K}/emirler/${b.id}/yayina-gonder`, { surum: b.surum });
+      const sayi = async () => (await vt().tek<{ n: number }>('SELECT count(*)::int AS n FROM degisiklik_yonetimi_konfigurasyon WHERE malzeme_id = $1', [flans]))?.n;
+      const oncekiSayi = await sayi();
+      await kod(onaylayan, `${K}/emirler/${b.id}/yayinla`, { gecerlilik: { tur: 'tum' }, surum: b1.surum }, 409, /yürürlükteki konfigürasyonunda yok/);
+      assert.equal(await sayi(), oncekiSayi);
+      assert.equal((await tamam<EmirCevabi>(acan, 'GET', `${K}/emirler/${b.id}`)).durum, 'yayina_hazir');
+
+      // Geri gönderilip yeniden kaydedilince eski yürürlükteki rotadan alınır; tasarımda parça revizyonu değişir, proses sürümü 1'e döner.
+      b = await tamam(onaylayan, 'POST', `${K}/emirler/${b.id}/geri-gonder`, { aciklama: 'Rota değişti', surum: b1.surum });
+      b = await tamam(acan, 'POST', url(b), kalemGovdesi(b, { yeniRotaRevizyonuId: 900002, yeniParcaRevizyonu: 'C' }));
+      assert.equal(b.kalemler[0]?.eskiRotaRevizyonu?.id, 900003);
+      b = await yayinla(b);
+      const k3 = await konfigurasyon();
+      assert.deepEqual([k3?.degisiklikNo, k3?.parcaRevizyonu, k3?.prosesSurumu], [b.no, 'C', 1]);
+      assert.ok(k3?.ogeler.some((o) => o.tur === 'rota' && o.revizyonId === 900002) && k3.ogeler.some((o) => o.tur === 'nc-programi' && o.revizyonId === 910001));
+      const olaylar = await tamam<OlayListeCevabi>(acan, 'GET', `${K}/olaylar?ara=${b.no}`);
+      assert.ok(olaylar.satirlar.some((o) => o.tur === 'revizyon_yayinlandi' && o.alanlar.ogeler === 'rota:900003>900002' && o.alanlar.parcaRevizyonu === 'C'));
+
+      // 3827: revizyon geçmişi bütün yayınları son yayından başlayarak verir; NC künyeleri prosesin çözücüsünden, öğe etiketi kimlikle eşleşir.
+      const tam = await tamam<KonfigurasyonCevabi>(acan, 'GET', `${K}/konfigurasyon/${flans}`);
+      assert.equal(tam.revizyonGecmisi[0]?.degisiklikNo, b.no);
+      assert.equal(tam.revizyonGecmisi[0]?.parcaRevizyonu, 'C');
+      assert.equal(tam.revizyonGecmisi[0]?.emirId, b.id, 'geçmiş satırı ECO bağlantısı için emir kimliğini taşır');
+      assert.ok(tam.revizyonGecmisi.length >= 3 && tam.revizyonGecmisi.every((g, i, l) => i === 0 || (l[i - 1]?.sira ?? 0) > g.sira));
+      assert.ok(Array.isArray(tam.emirler));
+      const gercekCozucu = ncProgramCozucusuKaydet(() => Promise.resolve([{ id: 910001, opNo: 10, ad: 'ORN_OP10.H', surum: 3, durum: 'onayli' as const }]));
+      try {
+        const nc = (await tamam<KonfigurasyonCevabi>(acan, 'GET', `${K}/konfigurasyon/${flans}`)).baseline?.[0];
+        assert.deepEqual(nc?.ncProgramlari, ['OP10 ORN_OP10.H s3']);
+        assert.equal(nc?.ogeler.find((o) => o.tur === 'nc-programi')?.etiket, 'ORN_OP10.H (güncel s3)');
+      } finally {
+        ncProgramCozucusuKaydet(gercekCozucu);
+      }
+
+      // Konfigürasyon yalnız eklenir.
+      await assert.rejects(vt().sorgu('UPDATE degisiklik_yonetimi_konfigurasyon SET proses_surumu = 9 WHERE malzeme_id = $1', [flans]), /yalnız|eklenir|izin/i);
+      await assert.rejects(vt().sorgu('DELETE FROM degisiklik_yonetimi_konfigurasyon_ogesi WHERE revizyon_id = 900002'), /yalnız|eklenir|izin/i);
+    } finally {
+      ncProgramCozucusuKaydet(oncekiCozucu);
+    }
   });
 
   test('3827: konfigürasyon sahibi modüllerden; değişikliksiz parçada numarasız satır; son kök emirler ve eski rota; eski NC programı yok', async () => {
@@ -905,5 +911,119 @@ describe('degisiklik-yonetimi (gerçek PostgreSQL)', () => {
     await vt().tx((db) => ecoKapisiKur(async () => false)(db, { ...cizim, tur: 'rota', revizyonId: 987654, etiket: 'Rota Rev Z 3908' }));
     const o = await vt().tx((db) => olaylar(db, { tur: 'kayitsiz_yururluk', ara: '3908', sayfa: 1, sayfaBoyu: 50 } as Parameters<typeof olaylar>[1]));
     assert.deepEqual(o.satirlar.map((x) => [x.ilgili, x.kayitNo, x.alanlar['revizyonId']]), [['rota', 'Rota Rev Z 3908', '987654']]);
+  });
+
+  test('3998: parça revizyonları tek tabloda; ilk kilit ayrı işlemle bir kez; NC sürümü kilitlenir, değişince sapma; bağlı olmayan tür null', async () => {
+    if (!ortam) throw new Error('Test veritabanı açılamadı.');
+    const { sahip } = ortam;
+    await sahip.sorgu("INSERT INTO malzeme_katalog_kod_sirasi (onek, son_sira) VALUES ('DYL-', 0) ON CONFLICT (onek) DO NOTHING");
+    const parca = (await sahip.tek<{ no: number }>(
+      `INSERT INTO malzeme_katalog_karti (kimlik, tur, onek, sira_no, onay_durumu, kayit, acan_kisi_id, guncelleyen_kisi_id)
+       VALUES ('dyl-1', 'mamul', 'DYL-', 1, 'aktif', $1, $2, $2) RETURNING no`, [JSON.stringify({ id: 'dyl-1', com: { ad: 'Deneme kilit' } }), acanId]))!.no;
+    const yol = `${K}/parca-revizyonlari/${parca}`;
+    const kilitleyen = tekIslemli.get('degisiklik-yonetimi.konfigurasyon-kilitle') ?? '';
+    const siniflandiran = tekIslemli.get('degisiklik-yonetimi.siniflandir') ?? '';
+    const satir = (c: ParcaRevizyonlariCevabi, anahtar: string) => c.satirlar.find((x) => x.anahtar === anahtar);
+
+    // Hiçbir sahibi modülde kayıt yok: kilit yok, kilitlenemez; bağlı olmayan türler null değerli.
+    const bos = await tamam<ParcaRevizyonlariCevabi>(acan, 'GET', yol);
+    assert.deepEqual([bos.kilit, bos.ilkKilitYapilabilir, bos.gecmis], [null, false, []]);
+    assert.deepEqual([satir(bos, 'cizim')?.durum, satir(bos, 'pfmea')?.durum, satir(bos, 'pfmea')?.yururlukte], ['kilitsiz', 'bagli_degil', null]);
+    assert.equal((await cagir(kilitleyen, 'POST', `${yol}/ilk-kilit`)).statusCode, 409);
+
+    // Yayında çizim, taslak çizim, yürürlükte rota, onaylı NC s2.
+    const belge = (await sahip.tek<{ id: number }>("INSERT INTO belge_merkezi_belge (ad, tur, olusturan_id) VALUES ('ORN-RES-3998', 'teknik-resim', $1) RETURNING id", [acanId]))!.id;
+    await sahip.sorgu("INSERT INTO belge_merkezi_bag (belge_id, hedef_modul, hedef_id, ekleyen_id) VALUES ($1, 'malzemeler', $2, $3)", [belge, parca, acanId]);
+    const revizyon = async (sira: number): Promise<number> => {
+      const ozet = randomUUID().replaceAll('-', '').padEnd(64, '0');
+      await sahip.sorgu('INSERT INTO dosya (ozet, boyut, tur, ilk_yukleyen_id) VALUES ($1, 1, $2, $3)', [ozet, 'pdf', acanId]);
+      return (await sahip.tek<{ id: number }>(
+        `INSERT INTO belge_merkezi_revizyon (belge_id, sira, ozet, dosya_turu, yukleyen_id) VALUES ($1, $2, $3, 'pdf', $4) RETURNING id`, [belge, sira, ozet, acanId]))!.id;
+    };
+    const cizim = await revizyon(1);
+    await sahip.sorgu("UPDATE belge_merkezi_revizyon SET durum = 'yayinda', yayinlayan_id = $2, yayinlandi = now() WHERE id = $1", [cizim, acanId]);
+    await revizyon(2);
+    const rota = (await sahip.tek<{ id: number }>(
+      `INSERT INTO rota_revizyonu (malzeme_id, malzeme_turu, harf, durum, acan_kisi_id, dort_gozsuz_onay, onaylayan_kisi_id, onaylama, yururluge_alan_kisi_id, yururluge_alma)
+       VALUES ($1, 'mamul', 'A', 'yururlukte', $2, true, $2, now(), $2, now()) RETURNING id`, [parca, acanId]))!.id;
+    await sahip.sorgu('INSERT INTO rota_op_numarasi (malzeme_id, op_no, ilk_revizyon_id) VALUES ($1, 10, $2)', [parca, rota]);
+    const nc = (await sahip.tek<{ id: number }>(
+      "INSERT INTO proses_nc_programi (malzeme_id, op_no, ad, durum, surum, olusturan_kisi_id, guncelleyen_kisi_id) VALUES ($1, 10, 'ORN_DYL10.H', 'taslak', 2, $2, $2) RETURNING id",
+      [parca, acanId]))!.id;
+    await sahip.sorgu("UPDATE proses_nc_programi SET durum = 'onayli', onaylayan_kisi_id = $2, onay = now() WHERE id = $1", [nc, acanId]);
+
+    const once = await tamam<ParcaRevizyonlariCevabi>(acan, 'GET', yol);
+    assert.equal(once.ilkKilitYapilabilir, true);
+    assert.deepEqual([satir(once, 'cizim')?.bekleyenler.length, satir(once, 'rota')?.yururlukte, satir(once, `nc-programi:${nc}`)?.yururlukte], [1, 'Rev A', 's2']);
+
+    // Kilit yalnız kendi işlemiyle; okuma işlemi yetmez.
+    assert.equal((await cagir(siniflandiran, 'POST', `${yol}/ilk-kilit`)).statusCode, 403);
+    const kilitli = await tamam<ParcaRevizyonlariCevabi>(kilitleyen, 'POST', `${yol}/ilk-kilit`);
+    assert.deepEqual([kilitli.kilit?.sira, kilitli.kilit?.kaynak, kilitli.kilit?.emirId, kilitli.ilkKilitYapilabilir], [1, 'ilk_kilit', null, false]);
+    assert.deepEqual(['cizim', 'rota', `nc-programi:${nc}`].map((a) => satir(kilitli, a)?.durum), ['uyumlu', 'uyumlu', 'uyumlu']);
+    assert.equal(satir(kilitli, `nc-programi:${nc}`)?.kilitli, 's2');
+    assert.ok(kilitli.gecmis[0]?.ogeler.some((o) => o.anahtar === `nc-programi:${nc}` && o.etiket === 's2'));
+    assert.equal((await cagir(kilitleyen, 'POST', `${yol}/ilk-kilit`)).statusCode, 409, 'ikinci ilk kilit yok');
+    const gecmis = (await tamam<KonfigurasyonCevabi>(acan, 'GET', `${K}/konfigurasyon/${parca}`)).revizyonGecmisi;
+    assert.deepEqual(gecmis.map((g) => [g.kaynak, g.emirId, g.degisiklikNo]), [['ilk_kilit', null, null]]);
+
+    // NC aynı satırda sürüm atlarsa kilitten sapar; kilit kaydı değişmez.
+    await sahip.sorgu('UPDATE proses_nc_programi SET surum = 3 WHERE id = $1', [nc]);
+    const sonra = await tamam<ParcaRevizyonlariCevabi>(acan, 'GET', yol);
+    assert.deepEqual([satir(sonra, `nc-programi:${nc}`)?.durum, satir(sonra, `nc-programi:${nc}`)?.kilitli], ['sapma', 's2']);
+    await assert.rejects(vt().sorgu("UPDATE degisiklik_yonetimi_konfigurasyon SET kaynak = 'ecn' WHERE malzeme_id = $1", [parca]), /yalnız|eklenir|izin/i);
+
+    // ECO sapmayı kapatır: NC öğesi aynı programın sürüm geçişini taşır (eski sürüm kilitten, yeni sürüm onaylı sürüm).
+    const taslak = async (): Promise<EmirCevabi> => {
+      const a = await emreKadar('P2', [parca]);
+      return tamam<EmirCevabi>(acan, 'POST', `${K}/emirler/${a.id}/taslak-ac`, { surum: a.surum });
+    };
+    const kalem = (x: EmirCevabi, ogeler: unknown[]) => ({
+      kalemId: x.kalemler[0]?.id, yeniCizimRevizyonuId: null, yeniRotaRevizyonuId: null, eskiYeniyeUyar: null, yeniEskiyeUyar: null, ozet: 'NC sürümü 3998',
+      surum: x.surum, ogeler,
+    });
+    const yayinla = async (x: EmirCevabi): Promise<EmirCevabi> => {
+      const y = await tamam<EmirCevabi>(acan, 'POST', `${K}/emirler/${x.id}/yayina-gonder`, { surum: x.surum });
+      return tamam<EmirCevabi>(onaylayan, 'POST', `${K}/emirler/${x.id}/yayinla`, { gecerlilik: { tur: 'tum' }, surum: y.surum });
+    };
+    const kaydet = `${K}/emirler/`;
+    let e = await taslak();
+    await kod(acan, `${kaydet}${e.id}/kalem-kaydet`, kalem(e, [{ tur: 'nc-programi', eskiRevizyonId: nc, yeniRevizyonId: nc }]), 400, /aynı olamaz/);
+    await kod(acan, `${kaydet}${e.id}/kalem-kaydet`, kalem(e, [{ tur: 'rota', eskiRevizyonId: rota, yeniRevizyonId: rota, yeniSurum: 2 }]), 400, /yalnız NC/);
+    await kod(acan, `${kaydet}${e.id}/kalem-kaydet`, kalem(e, [{ tur: 'nc-programi', eskiRevizyonId: nc, yeniRevizyonId: nc, yeniSurum: 2 }]), 400, /onaylı sürümü s3/);
+    await kod(acan, `${kaydet}${e.id}/kalem-kaydet`, kalem(e, [{ tur: 'nc-programi', eskiRevizyonId: null, yeniRevizyonId: 919191 }]), 400, /parçasına ait değil/);
+    const adaylar = await tamam<OgeAdaylariCevabi>(acan, 'GET', `${K}/oge-adaylari/${parca}`);
+    assert.deepEqual(adaylar.nc, [{ programId: nc, ad: 'ORN_DYL10.H', kilitteMi: true, kilitli: 2, onayli: 3 }]);
+    e = await tamam(acan, 'POST', `${kaydet}${e.id}/kalem-kaydet`, kalem(e, [{ tur: 'nc-programi', eskiRevizyonId: nc, yeniRevizyonId: nc, yeniSurum: 3 }]));
+    assert.deepEqual(e.kalemler[0]?.ogeler.map((o) => [o.tur, o.eskiSurum, o.yeniSurum]), [['nc-programi', 2, 3]]);
+    // Kaydedilen (gözden geçirilen) sürüm kilide girer; yayından önce program yeniden onaylansa da.
+    await sahip.sorgu('UPDATE proses_nc_programi SET surum = 4 WHERE id = $1', [nc]);
+    await yayinla(e);
+    const k2 = await tamam<ParcaRevizyonlariCevabi>(acan, 'GET', yol);
+    assert.deepEqual([k2.kilit?.sira, satir(k2, `nc-programi:${nc}`)?.kilitli, satir(k2, `nc-programi:${nc}`)?.durum], [2, 's3', 'sapma']);
+    // İkinci program eklenir: yeni öğe onaylı sürümüyle girer, dokunulmayan program kilitli sürümünü korur (sapma kalır).
+    const nc2 = (await sahip.tek<{ id: number }>(
+      "INSERT INTO proses_nc_programi (malzeme_id, op_no, ad, durum, surum, olusturan_kisi_id, guncelleyen_kisi_id) VALUES ($1, 10, 'ORN_DYL11.H', 'taslak', 1, $2, $2) RETURNING id",
+      [parca, acanId]))!.id;
+    e = await taslak();
+    await kod(acan, `${kaydet}${e.id}/kalem-kaydet`, kalem(e, [{ tur: 'nc-programi', eskiRevizyonId: null, yeniRevizyonId: nc2 }]), 400, /onaylı değil/);
+    await sahip.sorgu("UPDATE proses_nc_programi SET durum = 'onayli', onaylayan_kisi_id = $2, onay = now() WHERE id = $1", [nc2, acanId]);
+    e = await tamam(acan, 'POST', `${kaydet}${e.id}/kalem-kaydet`, kalem(e, [{ tur: 'nc-programi', eskiRevizyonId: null, yeniRevizyonId: nc2 }]));
+    await yayinla(e);
+    const k3 = await tamam<ParcaRevizyonlariCevabi>(acan, 'GET', yol);
+    assert.deepEqual([nc, nc2].map((id) => [satir(k3, `nc-programi:${id}`)?.kilitli, satir(k3, `nc-programi:${id}`)?.durum]), [['s3', 'sapma'], ['s1', 'uyumlu']]);
+    // Son ECO onaylı s4'ü alır: sapma kapanır.
+    e = await taslak();
+    e = await tamam(acan, 'POST', `${kaydet}${e.id}/kalem-kaydet`, kalem(e, [{ tur: 'nc-programi', eskiRevizyonId: nc, yeniRevizyonId: nc, yeniSurum: 4 }]));
+    await yayinla(e);
+    const k4 = await tamam<ParcaRevizyonlariCevabi>(acan, 'GET', yol);
+    assert.deepEqual([satir(k4, `nc-programi:${nc}`)?.kilitli, satir(k4, `nc-programi:${nc}`)?.durum, k4.kilit?.sira], ['s4', 'uyumlu', 4]);
+    e = await taslak();
+    await kod(acan, `${kaydet}${e.id}/kalem-kaydet`, kalem(e, [{ tur: 'nc-programi', eskiRevizyonId: nc, yeniRevizyonId: nc, yeniSurum: 4 }]), 400, /zaten konfigürasyonda/);
+    // Emirsiz konfigürasyon yalnız ilk kilittir ve sıra 1'dir (göç kısıtı).
+    await assert.rejects(sahip.sorgu(
+      "INSERT INTO degisiklik_yonetimi_konfigurasyon (malzeme_id, sira, proses_surumu, kaynak, kisi_id) VALUES ($1, 9, 1, 'ilk_kilit', $2)", [parca, acanId]), /ilk_kilit_sirasi/);
+    await assert.rejects(sahip.sorgu(
+      "INSERT INTO degisiklik_yonetimi_konfigurasyon (malzeme_id, sira, proses_surumu, kisi_id) VALUES ($1, 9, 1, $2)", [parca, acanId]), /kaynak_emri/);
   });
 });

@@ -337,6 +337,32 @@ describe('ECO detay', () => {
     });
   });
 
+  it('NC programı onaylı sürümü kilittekinden farklıysa satır gelir; seçilen sürüm aynı kimlikle sürüm geçişi olarak gider (3998)', async () => {
+    const istekler = sunucuKur({ ...EMIR, sinif: 'P2', durum: 'revizyon_hazirlaniyor' });
+    const fetchOnceki = globalThis.fetch;
+    vi.stubGlobal('fetch', vi.fn(async (adres: string, secenek?: RequestInit) => (adres.endsWith('/oge-adaylari/41')
+      ? json(200, {
+        turler: [],
+        nc: [
+          { programId: 70, ad: 'ORN_P10.H', kilitteMi: true, kilitli: 4, onayli: 5 },
+          { programId: 71, ad: 'ORN_P20.H', kilitteMi: true, kilitli: 2, onayli: 2 },
+        ],
+      })
+      : fetchOnceki(adres, secenek))));
+    ac();
+    const kalem = await screen.findByRole('form', { name: 'PRC-001 kalemi' });
+    const tablo = within(kalem).getByRole('table', { name: 'PRC-001 ne değişiyor' });
+    const satir = await within(tablo).findByRole('row', { name: /ORN_P10\.H/ });
+    expect(within(satir).getByText('s4')).toBeTruthy();
+    expect(within(tablo).queryByRole('row', { name: /ORN_P20\.H/ })).toBeNull();
+    fireEvent.change(within(satir).getByLabelText('ORN_P10.H yeni sürümü'), { target: { value: '5' } });
+    fireEvent.click(within(kalem).getByRole('button', { name: 'Kalemi kaydet' }));
+    await waitFor(() => expect(komutlar(istekler)).toHaveLength(1));
+    expect((komutlar(istekler)[0]?.govde as { ogeler: unknown[] }).ogeler).toEqual([
+      { tur: 'nc-programi', eskiRevizyonId: 70, yeniRevizyonId: 70, yeniSurum: 5 },
+    ]);
+  });
+
   it('kayıt sekmesi geçmişi en yeni üstte ve yalnız bu emrin olaylarını gösterir', async () => {
     const olaylar: OlayListeCevabi = {
       ...OLAYLAR, satirlar: [

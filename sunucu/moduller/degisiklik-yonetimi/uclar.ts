@@ -4,12 +4,12 @@ import { ECN_BOLUM_ISLEMLERI } from '#paylasilan/sozlesme/degisiklik-yonetimi.ts
 import {
   ccbGovdesi, degisiklikListeCevabi, degisikliklerSorgusu, etkiOnizlemeCevabi, etkiOnizlemeSorgusu, ogeAdaylariCevabi, ecnTeyitGovdesi, emirCevabi, geriCekGovdesi, emirListeCevabi, emirlerSorgusu, faiOnayGovdesi, geriGonderGovdesi, gorevlerimCevabi, gorevlerimSorgusu, idParametresi,
   izlenebilirlikCevabi, izlenebilirlikSorgusu, kalemKaydetGovdesi, kapatGovdesi, kararGovdesi, konfigurasyonCevabi, malzemeParametresi,
-  musteriOnayiGovdesi, olayListeCevabi, olaylarSorgusu, parcaAdaylariCevabi, parcaAdaylariSorgusu, raporCevabi, raporSorgusu, seriListeCevabi, serilerSorgusu, siniflandirGovdesi,
+  musteriOnayiGovdesi, olayListeCevabi, olaylarSorgusu, parcaAdaylariCevabi, parcaRevizyonlariCevabi, parcaAdaylariSorgusu, raporCevabi, raporSorgusu, seriListeCevabi, serilerSorgusu, siniflandirGovdesi,
   sonUrunlerCevabi, surumGovdesi, talepAcGovdesi, talepCevabi, talepListeCevabi, taleplerSorgusu, yayinlaGovdesi,
 } from '#paylasilan/sozlesme/degisiklik-yonetimi.ts';
 import {
   ccbKarari, degisiklikler, etkiOnizleme, ogeAdaylari, ecnTeyit, emirAc, emirCevabi as emirOku, emirleriListele, etkiAnalizi, faiOnayla, geriCek, geriGonder, gorevlerim, izlenebilirlik, kalemKaydet, kapat,
-  kararVer, konfigurasyon, musteriOnayi, olaylar, parcaAdaylari, raporlar, seriler, siniflandir, sonUrunler, talepAc, talepCevabi as talepOku,
+  ilkKilit, kararVer, konfigurasyon, musteriOnayi, olaylar, parcaAdaylari, parcaRevizyonlari, raporlar, seriler, siniflandir, sonUrunler, talepAc, talepCevabi as talepOku,
   talepleriListele, taslakAc, topluKarar, yayinaGonder, yayinla,
 } from './servis.ts';
 
@@ -136,6 +136,15 @@ export const uclar = [
     isle: ({ db, parametre }) => ogeAdaylari(db, parametre.malzemeId),
   }),
   uc({ yontem: 'GET', yol: `${KOK}/son-urunler`, yetki: OKUMA, cevap: sonUrunlerCevabi, isle: ({ db }) => sonUrunler(db) }),
+  uc({
+    yontem: 'GET', yol: `${KOK}/parca-revizyonlari/:malzemeId`, yetki: OKUMA, parametre: malzemeParametresi, cevap: parcaRevizyonlariCevabi,
+    isle: ({ db, parametre }) => parcaRevizyonlari(db, parametre.malzemeId),
+  }),
+  // 3998 b: ECO'suz ilk kilit ayrı işlemdir; gövde yok, ikinci istek konfigürasyon var diye 409 alır.
+  uc({
+    yontem: 'POST', yol: `${KOK}/parca-revizyonlari/:malzemeId/ilk-kilit`, yetki: 'degisiklik-yonetimi.konfigurasyon-kilitle', parametre: malzemeParametresi,
+    cevap: parcaRevizyonlariCevabi, isle: ({ db, kullanici, parametre }) => ilkKilit(db, kullanici, parametre.malzemeId),
+  }),
   uc({
     yontem: 'GET', yol: `${KOK}/konfigurasyon/:malzemeId`, yetki: OKUMA, parametre: malzemeParametresi, cevap: konfigurasyonCevabi,
     isle: ({ db, parametre }) => konfigurasyon(db, parametre.malzemeId),
