@@ -24,6 +24,21 @@ test('Malzemeler: Durum görünüm sekmelerinin hepsi görünür', async ({ page
   expect(ag.hatalar).toEqual([]);
 });
 
+// 3911-2: Hareketler tek ızgara; tür süzgeci görünüm sekmesi, günler grup başlığı. Telefonda iki gün yan yana, sayfa taşmaz.
+test('Hareketler: tür görünüm sekmeleri ve tek tablo; telefonda günler yan yana, sayfa taşmaz', async ({ page, ag, ac }) => {
+  await ac('/stok/hareketler');
+  const grup = page.getByRole('group', { name: 'Hareketler görünümleri' });
+  await expect(grup.getByRole('button', { name: 'Tümü' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByRole('table', { name: 'Hareketler' })).toHaveCount(1);
+  await expect(page.getByRole('combobox', { name: 'Kaynak' })).toBeVisible();
+  if ((page.viewportSize()?.width ?? 0) < 768) {
+    const ust = await Promise.all(['Başlangıç', 'Bitiş'].map(async (ad) => (await page.getByLabel(ad, { exact: true }).boundingBox())?.y ?? -1));
+    expect(Math.abs((ust[0] ?? 0) - (ust[1] ?? 1)), 'Başlangıç ve Bitiş aynı satırda').toBeLessThanOrEqual(1);
+  }
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+  expect(ag.hatalar).toEqual([]);
+});
+
 test('Okut paneli: kamera önce, kutucuklar görünür ve ekranlarını açar', async ({ page, ag, ac }) => {
   await ac('/stok');
   await page.getByRole('button', { name: /^Okut(, \d+ gelen teslim)?$/ }).filter({ visible: true }).first().click();

@@ -86,4 +86,23 @@ describe('Stok Merkezi ızgarası (3911 b)', () => {
     expect(within(yeni).getByText('ORN bor yağı')).toBeTruthy();
     expect(within(yeni).getByRole('searchbox', { name: 'Malzeme süzgeci' })).toHaveProperty('value', '');
   });
+
+  it('Hareketler: tür görünüm sekmesi sunucuya gider, kaynak araç çubuğunda seçimdir, günler tek tablonun grup başlığıdır', async () => {
+    const HAREKET = {
+      id: 41, zaman: '2026-10-20T09:15:00+03:00', tur: 'cikis', malzemeId: 9, malzemeAd: 'ORN mil', partiId: null, partiEtiketi: null, kaynakKonumId: 2, kaynakKonumKod: 'A-01',
+      hedefKonumId: null, hedefKonumKod: null, miktar: '2.000', onayliEksi: false, girisKaynagi: null, cikisNedeni: 'diger', uretimEmriId: null, emirNo: null, geriAlinanId: null,
+      geriAlindi: false, fisId: null, fisNo: null, kisiAd: 'ORN Depocu', aciklama: null, kaynakStatuId: null, hedefStatuId: null,
+    };
+    const istekler = sunucuKur(OKUYUCU, { 'GET /stok/hareketler': () => json(200, { satirlar: [HAREKET], toplam: 1, sayfa: 1, sayfaBoyu: 50 }), 'GET /uretim-emirleri': () => json(200, { emirler: [] }) });
+    ac('/stok/hareketler');
+    const tablo = await screen.findByRole('table', { name: 'Hareketler' });
+    expect(within(tablo).getByText('ORN mil')).toBeTruthy();
+    expect(screen.getAllByRole('table', { name: 'Hareketler' })).toHaveLength(1);
+    const sekmeler = gorunumler('Hareketler');
+    fireEvent.click(within(sekmeler).getByRole('button', { name: 'Çıkış' }));
+    await waitFor(() => expect(istekler.some((i) => i.yol.startsWith('/stok/hareketler') && i.yol.includes('tur=cikis'))).toBe(true));
+    expect(within(sekmeler).getByRole('button', { name: 'Çıkış' }).getAttribute('aria-pressed')).toBe('true');
+    expect(screen.queryByRole('tablist', { name: 'Tür' })).toBeNull();
+    expect(screen.getByRole('combobox', { name: 'Kaynak' })).toBeTruthy();
+  });
 });

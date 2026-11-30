@@ -926,3 +926,10 @@ button.tc-stok-bekleyen { cursor: pointer; }
 }
 .tc-refakat-liste td[data-sutun="kart"] .tc-dugme { max-inline-size: 100%; block-size: auto; white-space: normal; text-align: start; }
 .tc-refakat-liste td[data-sutun="kart"] .mono { overflow-wrap: anywhere; }
+
+/* 3911-2: Hareketler telefonda emir tam satır, iki gün sığdıkça yan yana (ilk kayıt ilk ekrana yaklaşır); büyük yazıda
+   tarih kesilmesin diye alan yazı boyuna bağlı en dardan küçükse tek sütuna iner. */
+@media (max-width: 767px) {
+  .tc-stok-hareket-suzgec { grid-template-columns: repeat(auto-fit, minmax(min(100%, 8em), 1fr)); gap: var(--b-2); }
+  .tc-stok-hareket-suzgec > :first-child { grid-column: 1 / -1; }
+}

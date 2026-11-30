@@ -4,7 +4,7 @@ import { Link } from 'react-router-dom';
 import type { GeriAlGovdesi, Hareket, HareketCevabi, HareketKaynagi, HareketlerCevabi, HareketTuru } from '#paylasilan/sozlesme/stok.ts';
 import type { EmirlerCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { tesisGunBasi, tesisGunu } from '#paylasilan/tesis-zamani.ts';
-import { Dugme, DurumKutusu, Girdi, Kart, OnayPenceresi, Rozet, Sayfalama, Secim, Sekmeler, Tablo, useBildirim, type Sutun } from '../../ortak/arayuz/index.ts';
+import { Dugme, DurumKutusu, Girdi, Kart, OnayPenceresi, Rozet, Secim, Tablo, useBildirim, type Sutun } from '../../ortak/arayuz/index.ts';
 import { api } from '../../ortak/veri/api.ts';
 import { sorguMetni, useListeDurumu, type SuzgecDegeri } from '../../ortak/veri/liste-durumu.ts';
 import { anahtarlar } from './anahtarlar.ts';
@@ -12,6 +12,7 @@ import { stokCsvAlani } from './csv-alani.ts';
 import { CIKIS_NEDENI, HAREKET_ETIKETI, HAREKET_KAYNAGI, HAREKET_KAYNAKLARI, HAREKET_TONU, HAREKET_TURLERI, hareketEtiketi, hareketIsareti, hareketYeri, miktarMetni, zamanMetni } from './gorunum.ts';
 import { SayfaBasi, hataMetni, useIslem, useStokKomutu } from './ortak.tsx';
 import { hareketStatusu, useStatuAdi } from './statu.ts';
+import { StokIzgarasi } from './StokIzgarasi.tsx';
 import './stok.css';
 
 const yer = (h: Hareket): string => hareketYeri(h);
@@ -32,9 +33,9 @@ function gunBasligi(iso: string): string {
   return GUN.format(g);
 }
 
-export function HareketTablosu({ satirlar, geriAl, saatle }: { satirlar: Hareket[]; geriAl?: (h: Hareket) => void; saatle?: boolean }) {
+function useHareketSutunlari(geriAl?: (h: Hareket) => void, saatle?: boolean): Sutun<Hareket>[] {
   const statuAdi = useStatuAdi();
-  const sutunlar: Sutun<Hareket>[] = [
+  return [
     { anahtar: 'malzeme', baslik: 'Malzeme', sabit: 'sol', kes: true, hucre: (h) => <strong>{h.malzemeAd ?? `Kart ${h.malzemeId}`}</strong>, csv: (h) => h.malzemeAd ?? `Kart ${h.malzemeId}` },
     { anahtar: 'zaman', baslik: saatle ? 'Saat' : 'Zaman', kirilmaz: true, hucre: (h) => (saatle ? SAAT.format(new Date(h.zaman)) : zamanMetni(h.zaman)) },
     { anahtar: 'tur', baslik: 'Tür', hucre: (h) => <>
@@ -54,6 +55,10 @@ export function HareketTablosu({ satirlar, geriAl, saatle }: { satirlar: Hareket
     </>) },
     ...(geriAl ? [{ anahtar: 'eylem', baslik: '', sabit: 'sag' as const, hucre: (h: Hareket) => (h.tur !== 'geri_alma' && !h.geriAlindi && h.girisKaynagi !== 'mal_kabul' && h.otomatik !== true ? <Dugme onClick={() => geriAl(h)}>Geri al</Dugme> : <span />) }] : []),
   ];
+}
+
+export function HareketTablosu({ satirlar, geriAl, saatle }: { satirlar: Hareket[]; geriAl?: (h: Hareket) => void; saatle?: boolean }) {
+  const sutunlar = useHareketSutunlari(geriAl, saatle);
   return <Tablo etiket="Hareketler" kip="kaydir" sutunlar={sutunlar} satirlar={satirlar} satirAnahtari={(h) => h.id} bosMesaj="Hareket yok." />;
 }
 
@@ -143,34 +148,38 @@ export function Hareketler() {
     const { id, ...govde } = g;
     return api.post<HareketCevabi>(`/stok/hareketler/${id}/geri-al`, govde);
   }, 'Hareket geri alındı.');
+  const sutunlar = useHareketSutunlari(geriAlabilir ? (h: Hareket) => { setNeden(''); setGeriAlinan(h); } : undefined, true);
   const sekmeler = [{ anahtar: '' as const, baslik: 'Tümü' }, ...HAREKET_TURLERI.map((t) => ({ anahtar: t, baslik: HAREKET_ETIKETI[t] }))];
-  const kaynaklar: { anahtar: '' | HareketKaynagi; baslik: string }[] = [{ anahtar: '', baslik: 'Tümü' }, ...HAREKET_KAYNAKLARI.map((k) => ({ anahtar: k, baslik: HAREKET_KAYNAGI[k] }))];
-  const gruplar: { anahtar: string; baslik: string; satirlar: Hareket[] }[] = [];
-  for (const h of l.data?.satirlar ?? []) {
-    const k = gunAnahtari(h.zaman), son = gruplar[gruplar.length - 1];
-    if (son && son.anahtar === k) son.satirlar.push(h); else gruplar.push({ anahtar: k, baslik: gunBasligi(h.zaman), satirlar: [h] });
-  }
+  const gunBasliklari = new Map((l.data?.satirlar ?? []).map((h) => [gunAnahtari(h.zaman), gunBasligi(h.zaman)] as const));
   return (
     <section className="tc-stok">
       <SayfaBasi baslik="Hareketler" aciklama="Giriş, çıkış, taşıma, sayım ve geri almalar. Hareket silinmez; düzeltme ters harekettir."
         sag={<Dugme simge="sort" disabled={!l.data?.satirlar.length} yukleniyor={indiriliyor} onClick={() => void indir()}>CSV indir</Dugme>} />
-      <div className="tc-stok-iki">
-        <Girdi etiket="Ara" placeholder="Konum, parti no ya da açıklama" value={arama} onChange={(e) => setArama(e.target.value)} />
-        <EmirSuzgeci deger={liste.suzgecler.uretimEmriId} degistir={(v) => liste.suzgecDegistir({ uretimEmriId: v })} />
-        <Girdi etiket="Başlangıç" type="date" value={liste.suzgecler.gunBaslangic} max={liste.suzgecler.gunBitis || undefined} onChange={(e) => liste.suzgecDegistir({ gunBaslangic: e.target.value })} />
-        <Girdi etiket="Bitiş" type="date" value={liste.suzgecler.gunBitis} min={liste.suzgecler.gunBaslangic || undefined} onChange={(e) => liste.suzgecDegistir({ gunBitis: e.target.value })} />
-      </div>
-      <Sekmeler etiket="Tür" sekmeler={sekmeler} secili={liste.suzgecler.tur} sec={(t) => liste.suzgecDegistir({ tur: t })} />
-      <Sekmeler etiket="Kaynak" sekmeler={kaynaklar} secili={liste.suzgecler.kaynak} sec={(k) => liste.suzgecDegistir({ kaynak: k })} />
-      {l.isError && <DurumKutusu durum="hata" mesaj={hataMetni(l.error)} yenile={() => void l.refetch()} />}
-      {l.isPending && <DurumKutusu durum="yukleniyor" />}
-      {l.data && l.data.satirlar.length === 0 && <DurumKutusu durum="bos" mesaj="Bu süzgece uyan hareket yok." />}
-      {gruplar.map((g) => (
-        <Kart key={g.anahtar} baslik={g.baslik}>
-          <HareketTablosu satirlar={g.satirlar} saatle {...(geriAlabilir ? { geriAl: (h: Hareket) => { setNeden(''); setGeriAlinan(h); } } : {})} />
-        </Kart>
-      ))}
-      {l.data && l.data.satirlar.length > 0 && <Sayfalama sayfa={l.data.sayfa} sayfaBoyu={l.data.sayfaBoyu} toplam={l.data.toplam} degistir={liste.sayfaDegistir} satirSayisi={l.data.satirlar.length} />}
+      {/* 3911 b: tür sekmeleri görünüm sekmesidir, günler tek tablonun grup başlığıdır; arama ve kaynak tablonun araç çubuğunda. */}
+      <Kart>
+        <div className="tc-stok-iki tc-stok-hareket-suzgec">
+          <EmirSuzgeci deger={liste.suzgecler.uretimEmriId} degistir={(v) => liste.suzgecDegistir({ uretimEmriId: v })} />
+          <Girdi etiket="Başlangıç" type="date" value={liste.suzgecler.gunBaslangic} max={liste.suzgecler.gunBitis || undefined} onChange={(e) => liste.suzgecDegistir({ gunBaslangic: e.target.value })} />
+          <Girdi etiket="Bitiş" type="date" value={liste.suzgecler.gunBitis} min={liste.suzgecler.gunBaslangic || undefined} onChange={(e) => liste.suzgecDegistir({ gunBitis: e.target.value })} />
+        </div>
+        {l.isError ? <DurumKutusu durum="hata" mesaj={hataMetni(l.error)} yenile={() => void l.refetch()} /> : (
+          <StokIzgarasi anahtar="stok:hareketler" sayfali csvYok etiket="Hareketler" sutunlar={sutunlar} satirlar={l.data?.satirlar ?? []}
+            arac={{
+              arama: { deger: arama, degistir: setArama, etiket: 'Ara', yerTutucu: 'Konum, parti no ya da açıklama' },
+              sag: <Secim etiket="Kaynak" value={liste.suzgecler.kaynak} bosSecenek="Tümü"
+                secenekler={HAREKET_KAYNAKLARI.map((k) => ({ deger: k, baslik: HAREKET_KAYNAGI[k] }))}
+                onChange={(e) => liste.suzgecDegistir({ kaynak: e.target.value as '' | HareketKaynagi })} />,
+            }}
+            satirAnahtari={(h) => h.id} yukleniyor={l.isPending} bosMesaj="Bu süzgece uyan hareket yok."
+            grup={{ yol: (h) => [gunAnahtari(h.zaman)], baslik: (yol) => gunBasliklari.get(yol[0] ?? '') ?? yol[0] }}
+            gorunumler={{
+              hazir: sekmeler.map((t) => ({ ad: t.baslik, deger: t.anahtar, etkin: liste.suzgecler.tur === t.anahtar })),
+              simdiki: () => liste.suzgecler.tur,
+              uygula: (d) => { if (d === '' || HAREKET_TURLERI.includes(d as HareketTuru)) liste.suzgecDegistir({ tur: d as '' | HareketTuru }); },
+            }}
+            {...(l.data ? { sayfalama: { sayfa: l.data.sayfa, sayfaBoyu: l.data.sayfaBoyu, toplam: l.data.toplam, degistir: liste.sayfaDegistir } } : {})} />
+        )}
+      </Kart>
       <OnayPenceresi acik={geriAlinan !== null} baslik="Hareketi geri al" onayMetni="Geri al" tehlikeli yukleniyor={komut.isPending}
         onayla={() => { if (geriAlinan && neden.trim()) { komut.mutate({ id: geriAlinan.id, aciklama: neden.trim() }); setGeriAlinan(null); } }} vazgec={() => setGeriAlinan(null)}>
         <p>{geriAlinan ? `${hareketEtiketi(geriAlinan)} · ${geriAlinan.malzemeAd ?? `Kart ${geriAlinan.malzemeId}`} · ${miktarMetni(geriAlinan.miktar)}` : ''}. Ters hareket yazılır; neden denetim kaydında görünür.</p>
