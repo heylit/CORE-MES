@@ -74,6 +74,20 @@ describe('Malzemeler ızgarası', () => {
 });
 
 describe('Tedarikçiler ızgarası', () => {
+  it('fiyatı görmeyen okuyucuda Harcama sütunu çizilmez, kilit notu çıkar', () => {
+    V.page = 'suppliers';
+    setFiyatKilidi(true);
+    ciz(<Tedarikciler />);
+    const basliklar = within(screen.getByRole('table', { name: 'Tedarikçiler' })).getAllByRole('columnheader').map((h) => h.textContent ?? '');
+    expect(basliklar.some((b) => b.includes('Harcama'))).toBe(false);
+    expect(basliklar.some((b) => b.includes('Kalite onayı'))).toBe(true);
+    expect(screen.getByText(/Harcama sütunu/)).toBeTruthy();
+    cleanup();
+    setFiyatKilidi(false);
+    ciz(<Tedarikciler />);
+    expect(within(screen.getByRole('table', { name: 'Tedarikçiler' })).getAllByRole('columnheader').some((h) => (h.textContent ?? '').includes('Harcama'))).toBe(true);
+  });
+
   it('kalite onayı rozet, puan yıldızla; arama süzer, satır tedarikçi sayfasını açar', () => {
     V.page = 'suppliers';
     ciz(<Tedarikciler />);
