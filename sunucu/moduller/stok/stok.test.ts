@@ -1630,7 +1630,7 @@ describe('stok (gerçek PostgreSQL)', () => {
     const degistir = (x: { k: number; konumId: number; partiId: number | null }, kaynakStatuId: number | null, hedefStatuId: number | null, miktar: string) =>
       mudur<HareketCevabi & Hata>('POST', '/stok/statu-degistir', { malzemeId: x.k, konumId: x.konumId, partiId: x.partiId, kaynakStatuId, hedefStatuId, miktar });
 
-    test('STK-S1 statü yalnız hareketle değişir: değişim transfer hareketi yazar, kart kırılımı ve hareket statüyü gösterir; aynı statüye ve mevcuttan fazlası reddedilir; depo değiştiremez', async () => {
+    test('STK-S1 statü yalnız hareketle değişir: değişim transfer hareketi yazar, kart kırılımı ve hareket statüyü gösterir; aynı statüye ve mevcuttan fazlası reddedilir; kalite değiştiremez, depo serbeste çevirir ve rezerve eder (3999 b, 4002 a)', async () => {
       const st = await statuAc('OP 20 Taşlama');
       const x = await hazirla('10');
       const r = await degistir(x, null, st, '4');
@@ -1645,8 +1645,13 @@ describe('stok (gerçek PostgreSQL)', () => {
       const fazla = await degistir(x, st, null, '5');
       assert.equal(fazla.durum, 400, JSON.stringify(fazla.govde));
       assert.equal(fazla.govde.alan, 'miktar');
-      for (const kim of ['kalite', 'depo']) {
-        assert.equal((await istek(kim, 'POST', '/stok/statu-degistir', { malzemeId: x.k, konumId: x.konumId, partiId: x.partiId, kaynakStatuId: null, hedefStatuId: st, miktar: '1' })).durum, 403, kim);
+      assert.equal((await istek('kalite', 'POST', '/stok/statu-degistir', { malzemeId: x.k, konumId: x.konumId, partiId: x.partiId, kaynakStatuId: null, hedefStatuId: st, miktar: '1' })).durum, 403);
+      const depo = await istek('depo', 'POST', '/stok/statu-degistir', { malzemeId: x.k, konumId: x.konumId, partiId: x.partiId, kaynakStatuId: st, hedefStatuId: null, miktar: '1' });
+      assert.equal(depo.durum, 200, JSON.stringify(depo.govde));
+      assert.deepEqual((await ayrinti(x.k)).statuKirilimi.map((y) => [y.statuId, y.miktar]), [[null, '7'], [st, '3']]);
+      // 4002 a: aynı işlem rezerve et/kaldır uçlarını da açar; depo 403 almaz (gövde hatası 400 olabilir, yetki geçer).
+      for (const yol of ['/stok/rezerve-et', '/stok/rezerve-kaldir']) {
+        assert.notEqual((await istek('depo', 'POST', yol, {})).durum, 403, yol);
       }
       assert.deepEqual(await o().vt.tx((db) => sorgular.bakiyeDefterFarki(db)), []);
     });
