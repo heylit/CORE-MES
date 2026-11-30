@@ -19,7 +19,7 @@ import { kimlikCozucu } from '../oturum/disari.ts';
 import { emirBaslat, emirBitir, emirSayim, kararliSayimiSonuclandir, uretimEmriAc } from '../uretim-emirleri/disari.ts';
 import type { IsEmriGirdisi } from '../uretim-emirleri/disari.ts';
 import { adimCiktisiCozucusuKaydet, adimStatusuCozucusuKaydet, fasonEksikGonderimSayisi, uretimGirisi } from './servis.ts';
-import { FASON_DONUS_KARANTINA, FASON_ISI_SIPARISTEN_FARKLI } from './kurallar.ts';
+import { FASON_DONUS_KARANTINA, FASON_ISI_SIPARISTEN_FARKLI, FASON_DONUS_PARCA_GITMEDI, FASON_DONUS_HEPSI_DONDU } from './kurallar.ts';
 
 const PAROLA = 'dogru-parola-1';
 interface Cevap<T = unknown> { durum: number; govde: T }
@@ -237,15 +237,40 @@ describe('stok fason iki adım (gerçek PostgreSQL)', () => {
     const e = await fasonluEmir(f.firmaId);
     // Elle açılmış konum firma konumunun koduyla çakışırsa firma konumu ekli kodla açılır.
     await o().sahip.sorgu("INSERT INTO stok_konum (depo_id, kod, tur) SELECT id, $1, 'depo_zemini' FROM stok_depo WHERE kod = 'ANA'", [`YLD-${String(f.firmaId)}`]);
-    assert.equal((await fason(e.id, e.fasonIsEmriId, 'fason-gidis', { adet: 6 })).durum, 200);
+    const tam = await istek<{ tasinamayan?: number | null }>('depo', 'POST', `/adimli-emirler/${String(e.id)}/is-emirleri/${String(e.fasonIsEmriId)}/fason-gidis`, { adet: 6 });
+    assert.deepEqual([tam.durum, tam.govde.tasinamayan], [200, 0]);
     assert.equal(await bakiye('k.kod', `YLD-${String(f.firmaId)}-1`, e.id), 6);
     // Sayılandan azı istasyonda: kalan gönderim olan kadarını taşır, eksik Dış operasyonlarda kaydedilir.
     await o().sahip.sorgu(
       `UPDATE stok_bakiye b SET miktar = 1 FROM stok_konum k, stok_parti p
         WHERE k.id = b.konum_id AND p.id = b.parti_id AND k.tur = 'istasyon' AND p.uretim_emri_id = $1`, [e.id]);
-    assert.equal((await fason(e.id, e.fasonIsEmriId, 'fason-gidis', { adet: 3 })).durum, 200);
+    const eksik = await istek<{ tasinamayan?: number | null }>('depo', 'POST', `/adimli-emirler/${String(e.id)}/is-emirleri/${String(e.fasonIsEmriId)}/fason-gidis`, { adet: 3 });
+    assert.deepEqual([eksik.durum, eksik.govde.tasinamayan], [200, 2], '4000: taşınamayan adet gidiş cevabında');
     assert.equal(await bakiye('k.kod', `YLD-${String(f.firmaId)}-1`, e.id), 7, 'olan kadar taşınır');
     assert.equal(await bakiye('k.tur', 'istasyon', e.id), 0);
+  });
+
+  // 4000: gönderim istasyonda parça yokken stok taşımadan yazılır (#440); mal kabul dönüşü reddeder ve hangi durum olduğunu söyler.
+  test('parça taşımadan yazılan gönderimin dönüşü nedeniyle reddedilir; hepsi dönmüş işte ayrı ileti', async () => {
+    const f = await fasonFirmaKur(true);
+    const e = await fasonluEmir(f.firmaId);
+    await o().sahip.sorgu(
+      `DELETE FROM stok_bakiye b USING stok_konum k, stok_parti p
+        WHERE k.id = b.konum_id AND p.id = b.parti_id AND k.tur = 'istasyon' AND p.uretim_emri_id = $1`, [e.id]);
+    const bos = await istek<{ tasinamayan?: number | null }>('depo', 'POST', `/adimli-emirler/${String(e.id)}/is-emirleri/${String(e.fasonIsEmriId)}/fason-gidis`, { adet: 3 });
+    assert.deepEqual([bos.durum, bos.govde.tasinamayan], [200, 3], 'gönderim reddedilmez; taşınamayan adet döner');
+    // Test hat 3 ORTA-1: önceki adımın istasyonunun stok konumu hiç açılmamışsa da taşınamayan adet döner.
+    await o().sahip.sorgu("UPDATE stok_konum k SET istasyon_id = NULL, tur = 'depo_zemini' FROM stok_hareketi h WHERE h.hedef_konum_id = k.id AND k.tur = 'istasyon' AND h.uretim_emri_id = $1", [e.id]);
+    const konumsuz = await istek<{ tasinamayan?: number | null }>('depo', 'POST', `/adimli-emirler/${String(e.id)}/is-emirleri/${String(e.fasonIsEmriId)}/fason-gidis`, { adet: 1 });
+    assert.deepEqual([konumsuz.durum, konumsuz.govde.tasinamayan], [200, 1]);
+    assert.equal(await bakiye('k.kod', `YLD-${String(f.firmaId)}`, e.id), 0, 'stok taşınmadı');
+    const sip = await hizmetSiparisi(f.firmaId);
+    const krn = await karantina();
+    const gitmedi = await fasonKabulu(sip.siparisSatirId, urunNo, 3, e.fasonIsEmriId, undefined, krn);
+    assert.deepEqual([gitmedi.durum, gitmedi.govde.mesaj], [400, FASON_DONUS_PARCA_GITMEDI]);
+    await o().sahip.sorgu("INSERT INTO uretim_emirleri_fason_hareketi (is_emri_id, yon, adet, hurda_adet, kisi_id, zaman) VALUES ($1, 'donus', 4, 0, $2, now())", [e.fasonIsEmriId, yoneticiId]);
+    const dondu = await fasonKabulu(sip.siparisSatirId, urunNo, 3, e.fasonIsEmriId, undefined, krn);
+    assert.deepEqual([dondu.durum, dondu.govde.mesaj], [400, FASON_DONUS_HEPSI_DONDU]);
   });
 
   // Borç #440 (kullanıcı kararı 16.10, "Uyarı versin"): eksik giden gönderim reddedilmez, iş kutusu uyarısı sayısını artırır.

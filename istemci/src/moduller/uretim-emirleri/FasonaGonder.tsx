@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { FasonGidisGovdesi, FasonHareketiCevabi, SiradakiFasonCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
+import { tasinamayanUyarisi } from './fason-uyari.ts';
 import { Dugme, DurumKutusu, Girdi } from '../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { tekrarKorumaliGonder, yeniIstekKimligi } from '../../ortak/veri/istek-kimligi.ts';
@@ -24,8 +25,10 @@ function Gonderim({ f }: { f: NonNullable<SiradakiFasonCevabi['fason']> }) {
   const gonder = useMutation({
     mutationFn: (govde: FasonGidisGovdesi) => tekrarKorumaliGonder((deneme) => api.post<FasonHareketiCevabi>(
       `/adimli-emirler/${f.uretimEmriId}/is-emirleri/${f.isEmriId}/fason-gidis`, govde, deneme), { istekKimligi: kimlik }),
-    onSuccess: (_c, g) => {
-      setTamam(`${f.emirNo}: ${g.adet} adet fasona gönderildi.`);
+    onSuccess: (c, g) => {
+      // 4000: gönderim yazıldı ama istasyonda parça yoksa stok taşınmadı; depocu uyarılır.
+      if ((c.tasinamayan ?? 0) > 0) setHata(tasinamayanUyarisi(f.emirNo, c.tasinamayan!));
+      else setTamam(`${f.emirNo}: ${g.adet} adet fasona gönderildi.`);
       setKimlik(yeniIstekKimligi());
       void istemci.invalidateQueries({ queryKey: anahtarlar.siradakiFason(f.uretimEmriId) });
     },

@@ -5,3 +5,5 @@
 .sa-nowrap { white-space: nowrap; }
 /* 3906 b: grafikler listenin altında; listeyle arasında boşluk. */
 .tc-kart .sa-fason-grafik { margin-block: var(--b-5) 0; }
+/* 4000: gönderim yazıldı ama stok taşınmadı; açıklama paragrafından ayrılsın. */
+.sa-gidis-uyari { color: var(--hold); font-weight: 600; margin-block-start: var(--b-2); }

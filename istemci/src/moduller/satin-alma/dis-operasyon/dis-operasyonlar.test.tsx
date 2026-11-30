@@ -143,6 +143,23 @@ describe('Dış operasyonlarda gidiş ve tamamla (#995); dönüş mal kabulde', 
     expect(yazilar[1]!.kimlik).toBe(yazilar[0]!.kimlik);
   });
 
+  it('4000: istasyonda parça yokken gönderim yazılır; pencere kapanmaz, taşınamayan adet uyarısı kalır', async () => {
+    const istekler = ac(liste(satir({ gonderilen: null, gerceklesenGidis: null })), ['uretim-emirleri.fason'], () => json(200, { hareketId: 5, tasinamayan: 15 }));
+    fireEvent.click(await within(await waitFor(() => satirOf('UE-2026-001'))).findByRole('button', { name: 'UE-2026-001 Op 30: Gönder' }));
+    const pencere = await screen.findByRole('dialog');
+    fireEvent.change(within(pencere).getByLabelText(/Gönderilen adet/), { target: { value: '15' } });
+    fireEvent.click(within(pencere).getByRole('button', { name: /Kaydet/ }));
+    expect((await within(pencere).findByRole('alert')).textContent).toMatch(/15 adet stoktan taşınamadı/);
+    expect(within(pencere).queryByRole('button', { name: /Kaydet/ })).toBeNull();
+    const girdi = within(pencere).getByLabelText<HTMLInputElement>(/Gönderilen adet/);
+    expect(girdi.readOnly).toBe(true);
+    fireEvent.submit(girdi.closest('form')!);
+    await new Promise((r) => { setTimeout(r, 100); });
+    expect(istekler.filter((i) => i.yontem === 'POST')).toHaveLength(1);
+    fireEvent.click(within(pencere).getByRole('button', { name: 'Tamam' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  });
+
   it('tamamla gövdesiz komutu yazar; dönüş burada yazılmaz, mal kabule götürür (karar 15.10 B)', async () => {
     const istekler = ac(liste(satir({ donen: 10 }), satir({ isEmriId: 2, emirNo: 'UE-2026-002', donen: 40 })), ['uretim-emirleri.fason']);
     fireEvent.click(await within(await waitFor(() => satirOf('UE-2026-002'))).findByRole('button', { name: /Tamamla/ }));
