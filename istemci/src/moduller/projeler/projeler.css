@@ -326,3 +326,25 @@ button.tc-prj-pano-kart { cursor: pointer; }
   .tc-apqp-g-ac > span:last-child { -webkit-line-clamp: 3; line-clamp: 3; }
   .tc-apqp-g-not { display: none; }
 }
+
+/* 4022: görev plan tarihleri için aralık takvimi. Uçlar seçili rengiyle dolu, aradaki günler aynı rengin açık tonuyla şerit. */
+.tc-prj-aralik { display: flex; flex-direction: column; gap: var(--b-2); padding: var(--b-3); border: var(--cizgi-ince) solid var(--edge); border-radius: var(--yari-2); background: var(--panel2); max-width: calc(var(--b-6) * 12); }
+.tc-prj-aralik-ust { display: flex; align-items: center; justify-content: space-between; gap: var(--b-2); }
+.tc-prj-aralik-ust b { font-size: var(--yazi-s); }
+.tc-prj-aralik-izgara { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); row-gap: var(--b-1); }
+.tc-prj-aralik-gunadi { text-align: center; font-size: var(--yazi-xs); color: var(--muted); padding-block: var(--b-1); }
+.tc-prj-aralik-gun {
+  min-block-size: var(--dokunma); padding: 0; font: inherit; font-size: var(--yazi-s); font-variant-numeric: tabular-nums;
+  border: var(--cizgi-ince) solid transparent; border-radius: var(--yari-1); background: none; color: var(--ink); cursor: pointer;
+}
+.tc-prj-aralik-gun:hover { border-color: var(--edge2); }
+.tc-prj-aralik-gun:focus-visible { outline: var(--cizgi) solid var(--edge2); outline-offset: calc(-1 * var(--cizgi)); }
+.tc-prj-aralik-gun[data-disarida] { color: var(--faint); }
+.tc-prj-aralik-gun[aria-current='date'] { border-color: var(--edge2); font-weight: 700; }
+.tc-prj-aralik-gun[data-durum='arada'] { border-radius: 0; background: color-mix(in srgb, var(--secili-zemin) 22%, transparent); }
+.tc-prj-aralik-gun[data-durum='baslangic'], .tc-prj-aralik-gun[data-durum='bitis'], .tc-prj-aralik-gun[data-durum='tek'] {
+  background: var(--secili-zemin); color: var(--secili-yazi); font-weight: 700;
+}
+.tc-prj-aralik-gun[data-durum='baslangic'] { border-radius: var(--yari-1) 0 0 var(--yari-1); }
+.tc-prj-aralik-gun[data-durum='bitis'] { border-radius: 0 var(--yari-1) var(--yari-1) 0; }
+.tc-prj-aralik-ozet { margin: 0; font-size: var(--yazi-s); color: var(--muted); }

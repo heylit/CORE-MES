@@ -12,6 +12,8 @@ import { AtamaSecimi, YAPAN_IPUCU, atamaCoz, atamaDegeri, useAtamaSecenekleri } 
 import { bosIseNull, sayiYaDaNull, useIslemVar, useYonetimKomutu } from './komut.ts';
 import { ProjeHazirlik } from './ProjeHazirlik.tsx';
 import { useTopluIptal } from './GorevIptalPenceresi.tsx';
+import { FAZ_ADLARI } from './apqp-gorunum.ts';
+import { TarihAraligi } from './TarihAraligi.tsx';
 
 // Bitiş sapması: biten görevde gerçek bitiş, açık görevde bugün plan bitişini geçtiyse bugün; iptal edilen görevde yoktur.
 // CSV'de tür ayrı sütun değil, adın önekidir: ekrandaki rozetle aynı ayrım.
@@ -217,6 +219,15 @@ export function GorevIlerlemesi({ g }: { g: Pick<Gorev, 'ilerleme' | 'adimToplam
   );
 }
 
+// 4022: aşama APQP fazından seçilir ("Faz N · ad"; APQP şablonu ve Gantt aynı biçimi okur). Faza uymayan aşama "Başka aşama"da yazılır.
+const BASKA_ASAMA = '__baska';
+const FAZ_SECENEKLERI = [
+  ...FAZ_ADLARI.map((ad, i) => { const deger = `Faz ${String(i + 1)} · ${ad}`; return { deger, baslik: deger }; }),
+  { deger: BASKA_ASAMA, baslik: 'Başka aşama (yazarak)' },
+];
+export const asamaKipi = (asama: string | null): string =>
+  asama === null || asama === '' ? '' : FAZ_SECENEKLERI.some((s) => s.deger === asama && s.deger !== BASKA_ASAMA) ? asama : BASKA_ASAMA;
+
 export function GorevFormu({ projeId, yonetim, gorev, kapat }: {
   projeId: number; yonetim: ProjeYonetimiCevabi; gorev: Gorev | null; kapat: () => void;
 }) {
@@ -227,6 +238,7 @@ export function GorevFormu({ projeId, yonetim, gorev, kapat }: {
   const [kontrol, kontrolYaz] = useState(gorev === null ? '' : atamaDegeri({ kisiId: gorev.kontrolKisiId, rolId: gorev.kontrolRolId }));
   const [yedek, yedekYaz] = useState(gorev === null ? '' : atamaDegeri({ kisiId: gorev.yedekKontrolKisiId, rolId: gorev.yedekKontrolRolId }));
   const [asama, asamaYaz] = useState(gorev?.asama ?? '');
+  const [fazKipi, fazKipiYaz] = useState(() => asamaKipi(gorev?.asama ?? null));
   const [planBaslangic, planBaslangicYaz] = useState(gorev?.planBaslangic ?? '');
   const [planBitis, planBitisYaz] = useState(gorev?.planBitis ?? '');
   const [oncekiId, oncekiYaz] = useState(gorev?.oncekiGorevId == null ? '' : String(gorev.oncekiGorevId));
@@ -300,7 +312,14 @@ export function GorevFormu({ projeId, yonetim, gorev, kapat }: {
           <Girdi etiket="Görev adı" required value={ad} maxLength={200} onChange={(e) => { adYaz(e.target.value); }} />
         </div>
         <Secim etiket="Kilometre taşı" value={tasId} bosSecenek="Bağlı değil" secenekler={tasSecenekleri} onChange={(e) => { tasYaz(e.target.value); }} />
-        <Girdi etiket="Aşama" value={asama} maxLength={80} ipucu="Görevler listede aşamaya göre okunur." onChange={(e) => { asamaYaz(e.target.value); }} />
+        <Secim
+          etiket="Faz" value={fazKipi} bosSecenek="Fazsız" secenekler={FAZ_SECENEKLERI}
+          ipucu="APQP fazı seçilen görev APQP Gantt'ta o fazın altında görünür."
+          onChange={(e) => { fazKipiYaz(e.target.value); asamaYaz(e.target.value === BASKA_ASAMA ? '' : e.target.value); }}
+        />
+        {fazKipi === BASKA_ASAMA && (
+          <Girdi etiket="Aşama adı" value={asama} maxLength={80} ipucu="Görevler listede aşamaya göre okunur." onChange={(e) => { asamaYaz(e.target.value); }} />
+        )}
         <AtamaSecimi
           etiket="Yapan" deger={yapan} ad={gorev === null ? null : atamaMetni(gorev.sorumluAd, gorev.yapanRolAd)} secenekler={atamalar.secenekler}
           hata={atamalar.hata} bos="Atanmadı" ipucu={YAPAN_IPUCU} degistir={yapanYaz}
@@ -319,6 +338,12 @@ export function GorevFormu({ projeId, yonetim, gorev, kapat }: {
         )}
         <Girdi etiket="Plan başlangıç" type="date" required value={planBaslangic} onChange={(e) => { planBaslangicYaz(e.target.value); }} />
         <Girdi etiket="Plan bitiş" type="date" required value={planBitis} onChange={(e) => { planBitisYaz(e.target.value); }} />
+        <div className="tc-form-tam">
+          <TarihAraligi
+            etiket="Plan tarihleri" aralik={{ baslangic: planBaslangic, bitis: planBitis }}
+            degistir={(a) => { planBaslangicYaz(a.baslangic); planBitisYaz(a.bitis); }}
+          />
+        </div>
         <IsaretKutusu etiket="Bitirmek için kanıt zorunlu" checked={kanitZorunlu} onChange={(e) => { kanitZorunluYaz(e.target.checked); }} />
         <Secim
           etiket="Önceki görev" value={oncekiId} bosSecenek="Yok" secenekler={oncekiSecenekleri}

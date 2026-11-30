@@ -179,6 +179,29 @@ describe('Proje yönetimi (890 c)', () => {
     expect(yazma?.kimlik).toBeDefined();
   });
 
+  it('4022: plan tarihleri takvimde aralık olarak seçilir; APQP fazı aşamaya "Faz N · ad" olarak yazılır', async () => {
+    const cagrilar = sunucuKur(PLANLAMACI);
+    ac();
+    fireEvent.click(await screen.findByRole('button', { name: /^Görevler \(/ }));
+    fireEvent.click(await screen.findByRole('button', { name: /Görev ekle/ }));
+    const pencere = await screen.findByRole('dialog');
+    fireEvent.change(within(pencere).getByLabelText(/Görev adı/), { target: { value: 'Numune ölçümü' } });
+    fireEvent.change(within(pencere).getByLabelText(/Plan başlangıç/), { target: { value: '2026-11-02' } });
+    const takvim = within(pencere).getByRole('group', { name: 'Plan tarihleri: Kasım 2026' });
+    expect(within(takvim).getByRole('button', { name: '2 Kasım 2026, başlangıç' }).getAttribute('aria-pressed')).toBe('true');
+    fireEvent.click(within(takvim).getByRole('button', { name: '5 Kasım 2026' }));
+    expect((within(pencere).getByLabelText(/Plan bitiş/) as HTMLInputElement).value).toBe('2026-11-05');
+    expect(within(takvim).getByRole('button', { name: '3 Kasım 2026, aralıkta' })).toBeTruthy();
+    expect(within(takvim).getByRole('button', { name: '5 Kasım 2026, bitiş' }).getAttribute('aria-pressed')).toBe('true');
+    expect(within(pencere).getByText('02.11.2026 – 05.11.2026 · 4 gün')).toBeTruthy();
+    fireEvent.change(within(pencere).getByLabelText(/^Faz/), { target: { value: 'Faz 3 · Proses tasarımı' } });
+    expect(within(pencere).queryByLabelText(/Aşama adı/)).toBeNull();
+    fireEvent.click(within(pencere).getByRole('button', { name: 'Kaydet' }));
+    await waitFor(() => { expect(cagrilar.some((c) => c.yontem === 'POST')).toBe(true); });
+    const yazma = cagrilar.find((c) => c.yontem === 'POST');
+    expect(yazma?.govde).toMatchObject({ planBaslangic: '2026-11-02', planBitis: '2026-11-05', asama: 'Faz 3 · Proses tasarımı' });
+  });
+
   it('taban tarih gerekçe ve sürümle yenilenir; geçmiş düzenleme penceresinde görünür', async () => {
     const cagrilar = sunucuKur(PLANLAMACI);
     ac();
