@@ -10,7 +10,7 @@ import { z as zod } from 'zod';
 import { ikinciMenuSayacSemasi } from '#paylasilan/ikinci-menu.ts';
 import {
   satisSevkleriCevabi, satisSevkleriSorgusu, satisSiparisleriCevabi, satisSiparisleriSorgusu, ayarCevabi, ayarGuncelleGovdesi, belgeCevabi, belgeDuzeltGovdesi, belgeEkleGovdesi, belgeListesiCevabi, butceGovdesi, butceListesiCevabi,
-  cekCevabi, cekDuzeltGovdesi, cekEkleGovdesi, cekListesiCevabi, cekSonucGovdesi, cekTarihGovdesi, ciroGovdesi, dagilimListesiCevabi, dagitGovdesi,
+  cekCevabi, cekDuzeltGovdesi, cekEkleGovdesi, cekListesiCevabi, cekSonucGovdesi, ciroGovdesi, dagilimListesiCevabi, dagitGovdesi,
   duzenliOdemeGovdesi, duzenliOdemeGuncelleGovdesi, duzenliOdemeListesiCevabi, duzenliOdemeSemasi, duzenliOdendiGovdesi, esitleGovdesi,
   aylikSeriCevabi, aylikSeriSorgusu, beklenenOdemelerCevabi, beklenenTahsilatlarCevabi, esitlemeListesiCevabi, finansListeSorgusu, finansOzetiCevabi, hesapCevabi, hesapEkleGovdesi, hesapGuncelleGovdesi, hesapListesiCevabi, donemAcGovdesi, donemKilidiDurumuCevabi, donemKilitleGovdesi, donemKilitleriCevabi, iptalGovdesi, kapanisGovdesi, onayAyariCevabi, onayAyariGovdesi, onayKararGovdesi, onayRedGovdesi, onayTalepGovdesi, onayTalepleriCevabi, onayTalepleriSorgusu, onayTalebiCevabi, onayVazgecGovdesi, onayliBosGovdesi, onayliSurumGovdesi,
   kapanisListesiCevabi, faizEkleGovdesi, faizListesiCevabi, genelGiderOraniEkleGovdesi, genelGiderOraniListesiCevabi, genelGiderOnerisiSorgusu, genelGiderOnerisiCevabi, genelGiderBelgedenEkleGovdesi, kdvOraniEkleGovdesi, kdvOraniKapatGovdesi, kdvOraniListesiCevabi, kurFaizAraligiCevabi, kurFaizAraligiSorgusu, kurFaizOzetiCevabi, kurFaizTopluCevabi, kurFaizTopluGovdesi, kurListesiCevabi, kurCiftiGovdesi, kurCiftiGuncelleGovdesi, kurCiftiListesiCevabi, oranAraligiCevabi, oranEkleGovdesi, oranListesiCevabi, oranOzetiCevabi, oranTopluCevabi, oranTopluGovdesi,
@@ -149,11 +149,11 @@ export const paraUclari = [
     isle: async ({ db, kullanici, parametre, govde, denetimEki }) => ({ cek: await servis.cekKomutu(db, kullanici, parametre.id, 'odendi', govde, denetimEki) }) }),
   uc({ yontem: 'POST', yol: '/finans/cekler/:id/ciro', yetki: 'finans.yaz', tekrarKorumali: true, parametre: kimlikParametresi, govde: ciroGovdesi, cevap: cekCevabi,
     isle: async ({ db, kullanici, parametre, govde, denetimEki }) => ({ cek: await servis.cekKomutu(db, kullanici, parametre.id, 'ciro', govde, denetimEki) }) }),
-  uc({ yontem: 'POST', yol: '/finans/cekler/:id/karsiliksiz', yetki: 'finans.cek-yonet', parametre: kimlikParametresi, govde: cekTarihGovdesi, cevap: cekCevabi,
+  uc({ yontem: 'POST', yol: '/finans/cekler/:id/karsiliksiz', yetki: 'finans.cek-yonet', parametre: kimlikParametresi, govde: servis.karsiliksizGovdesi, cevap: cekCevabi,
     isle: async ({ db, kullanici, parametre, govde, denetimEki }) => ({ cek: await servis.cekKomutu(db, kullanici, parametre.id, 'karsiliksiz', govde, denetimEki) }) }),
-  uc({ yontem: 'POST', yol: '/finans/cekler/:id/geri-al', yetki: 'finans.cek-yonet', parametre: kimlikParametresi, govde: surumGovdesi, cevap: cekCevabi,
+  uc({ yontem: 'POST', yol: '/finans/cekler/:id/geri-al', yetki: 'finans.cek-yonet', parametre: kimlikParametresi, govde: onayliSurumGovdesi, cevap: cekCevabi,
     isle: async ({ db, kullanici, parametre, govde, denetimEki }) => ({ cek: await servis.cekKomutu(db, kullanici, parametre.id, 'geri-al', govde, denetimEki) }) }),
-  uc({ yontem: 'POST', yol: '/finans/cekler/:id/iptal', yetki: 'finans.cek-yonet', parametre: kimlikParametresi, govde: surumGovdesi, cevap: cekCevabi,
+  uc({ yontem: 'POST', yol: '/finans/cekler/:id/iptal', yetki: 'finans.cek-yonet', parametre: kimlikParametresi, govde: onayliSurumGovdesi, cevap: cekCevabi,
     isle: async ({ db, kullanici, parametre, govde, denetimEki }) => ({ cek: await servis.cekKomutu(db, kullanici, parametre.id, 'iptal', govde, denetimEki) }) }),
 
   // ---- hesap, virman ----

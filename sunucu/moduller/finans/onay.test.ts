@@ -73,6 +73,7 @@ describe('finans ikinci kişi onayı (3673, gerçek PostgreSQL)', () => {
     cerez.set('yonetici', String(c.headers['set-cookie']).split(';')[0] ?? '');
     const firmaIslemleri = ['musteri-tedarikci.oku', 'musteri-tedarikci.yaz'];
     await girisliKisi('muhasebe', ['sayfa.finans', 'finans.oku', 'finans.yaz', 'finans.iptal', 'finans.hesap-yonet', ...firmaIslemleri]);
+    await girisliKisi('cekci', ['sayfa.finans', 'finans.oku', 'finans.yaz', 'finans.cek-yonet', ...firmaIslemleri]);
     await girisliKisi('onayci', ['sayfa.finans', 'finans.oku', 'finans.onay']);
     await girisliKisi('okuyan', ['sayfa.finans', 'finans.oku']);
     await girisliKisi('ayarci', ['sayfa.finans', 'finans.oku', 'finans.ayar']);
@@ -321,6 +322,48 @@ describe('finans ikinci kişi onayı (3673, gerçek PostgreSQL)', () => {
     assert.equal(kursuz.durum, 400);
     assert.match(ileti(kursuz), /kayıtlı alış kuru yok/);
     assert.equal((kursuz.govde as { alan?: string }).alan, 'gercekBakiye', 'ileti formdaki gerçek bakiye alanına düşer');
+  });
+  test('ON-13 (3963): çek iptali, ciro geri alması ve karşılıksız bağlı ödemeleri iptal ettiği için iptal eşiğinden geçer', async () => {
+    // Eşikler ON-09'dan: ödeme 1000, iptal 900 TL.
+    const f = await firma();
+    const alinan = async (tutar: number) => tamam(await yaz<{ cek: { id: number; surum: number } }>('/finans/cekler/ekle', { yon: 'alinan', tur: 'cek', firmaId: f, duzenlemeTarihi: TARIH, vade: '2026-12-01', tutar }, 'cekci')).cek;
+    // Portföydeki alınan çekin tahsilat ödemesi (2000 TL) iptalle düşer: onay ister.
+    const c = await alinan(2000);
+    const r = await yaz(`/finans/cekler/${c.id}/iptal`, { surum: c.surum }, 'cekci');
+    assert.equal(r.durum, 400, 'eşik üstü çek iptali onaysız geçmez');
+    assert.match(ileti(r), /ikinci kişinin onayını/);
+    const t = tamam(await talepAc('iptal', `cek:${c.id}:iptal`, { surum: c.surum }, 'cekci')).talep;
+    assert.deepEqual([t.tutarTl, t.ayrinti.tutar, t.ayrinti.tarih], ['2000.00', '2000.00 TRY', TARIH]);
+    assert.equal((await talepAc('iptal', `cek:${c.id}:iptal`, { surum: c.surum }, 'muhasebe')).durum, 400, 'çek yönetme yetkisi olmayan talep açamaz');
+    tamam(await onayla(t));
+    tamam(await yaz(`/finans/cekler/${c.id}/iptal`, { surum: c.surum, onayId: t.id }, 'cekci'));
+    // Eşik altı çek iptali onaysız geçer.
+    const kucuk = await alinan(800);
+    tamam(await yaz(`/finans/cekler/${kucuk.id}/iptal`, { surum: kucuk.surum }, 'cekci'));
+    // Ciro geri alması ciro ödemesini iptal eder: onay ister. Ciro 1000 TL ödeme eşiğinden onayla geçer.
+    const g = await alinan(1500);
+    const ciro = { surum: g.surum, firmaId: f, tarih: TARIH, dagitimlar: [] };
+    const tc = tamam(await talepAc('odeme', `cek:${g.id}:ciro`, ciro, 'cekci')).talep;
+    tamam(await onayla(tc));
+    const cirolu = tamam(await yaz<{ cek: { id: number; surum: number } }>(`/finans/cekler/${g.id}/ciro`, { ...ciro, onayId: tc.id }, 'cekci')).cek;
+    assert.equal((await yaz(`/finans/cekler/${g.id}/geri-al`, { surum: cirolu.surum }, 'cekci')).durum, 400, 'ciro geri alması onay ister');
+    const tg = tamam(await talepAc('iptal', `cek:${g.id}:geri-al`, { surum: cirolu.surum }, 'cekci')).talep;
+    assert.equal(tg.tutarTl, '1500.00', 'yalnız ciro ödemesi sayılır');
+    tamam(await onayla(tg));
+    tamam(await yaz(`/finans/cekler/${g.id}/geri-al`, { surum: cirolu.surum, onayId: tg.id }, 'cekci'));
+    // R1: karşılıksız aynı tahsilatı iptal eder; portföydeki çekte /iptal yerine kullanılıp kapıyı atlatamaz.
+    const k = await alinan(3000);
+    const karsiliksiz = { surum: k.surum, tarih: TARIH };
+    assert.equal((await yaz(`/finans/cekler/${k.id}/karsiliksiz`, karsiliksiz, 'cekci')).durum, 400, 'portföyden karşılıksız onay ister');
+    const tk = tamam(await talepAc('iptal', `cek:${k.id}:karsiliksiz`, karsiliksiz, 'cekci')).talep;
+    assert.equal(tk.tutarTl, '3000.00');
+    tamam(await onayla(tk));
+    assert.equal((await yaz(`/finans/cekler/${k.id}/karsiliksiz`, { ...karsiliksiz, tarih: '2026-11-09', onayId: tk.id }, 'cekci')).durum, 400, 'onay başka tarihte kullanılamaz');
+    tamam(await yaz(`/finans/cekler/${k.id}/karsiliksiz`, { ...karsiliksiz, onayId: tk.id }, 'cekci'));
+    // Tahsildeki çek de aynı kapıdan geçer.
+    const t2 = await alinan(3000);
+    const tahsilde = tamam(await yaz<{ cek: { surum: number } }>(`/finans/cekler/${t2.id}/tahsile-ver`, { surum: t2.surum }, 'cekci')).cek;
+    assert.equal((await yaz(`/finans/cekler/${t2.id}/karsiliksiz`, { surum: tahsilde.surum, tarih: TARIH }, 'cekci')).durum, 400, 'tahsildeki çekin karşılıksızı onay ister');
   });
   test('ON-10: ikinci onayı Müdür ve Genel Müdür verebilir (göçle gelen yetki); finans.onay-ayar hiçbir role verilmez', async () => {
     const roller = await vt().sorgu<{ kod: string; islem: string }>("SELECT r.kod, ri.islem FROM rol_islemi ri JOIN rol r ON r.id = ri.rol_id WHERE ri.islem IN ('finans.onay', 'finans.onay-ayar') AND r.kod NOT LIKE 'gecici_%' ORDER BY 1, 2");
