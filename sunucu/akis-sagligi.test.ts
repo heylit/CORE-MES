@@ -15,6 +15,7 @@ import { PLANLAMA_ANAHTARI } from './moduller/plan/disari.ts';
 import { uretimSayimiYansit } from './moduller/stok/disari.ts';
 import { emirBaslat, emirBitir, emirSayim, uretimEmriAc } from './moduller/uretim-emirleri/disari.ts';
 import type { IsEmriGirdisi } from './moduller/uretim-emirleri/disari.ts';
+import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
 
 // Modüller arası akış sağlığı (2026-10-19 bağımsız denetimi, bölüm 2): firma -> kart -> rota -> sipariş -> proje -> emir -> satın alma ve
 // stok -> plan -> Arkon -> kalite -> sevkiyat -> finans -> iz, göçün verdiği gerçek rollerle. Her rol ayrı kişidir; veriler uydurmadır.
@@ -406,7 +407,7 @@ describe('akış sağlığı: modüller arası uçtan uca senaryo, gerçek rolle
     // 3882 (B, eski 2336): ek mesai taslakta yazılır; operatör yazamaz; canlıya alınınca canlının ek vardiyası olur.
     // Takvim okuması yalnız yöneticide (takvim UYUM-BORCU, bağlamada kapanır); rol bağlanınca buraya takvim adımı eklenir.
     const vardiya = (await ortam!.sahip.tek<{ id: number }>("INSERT INTO vardiya (ad, baslangic, bitis) VALUES ('Deneme ek vardiya', '22:00', '06:00') RETURNING id"))!.id;
-    const ekGun = new Date(Date.now() + 2 * 86_400_000 + 3 * 3_600_000).toISOString().slice(0, 10);
+    const ekGun = tesisGunu(Date.now() + 2 * 86_400_000);
     const satirlar = [{ makineId: S.mak[0] ?? 0, gun: ekGun, vardiyaId: vardiya }];
     const ekYol = `/plan/senaryolar/${o.taslak.id}/ek-mesai`;
     yasak(await yaz('operator', ekYol, { surum: pl.taslak?.surum ?? o.taslak.surum, satirlar }));
