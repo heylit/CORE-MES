@@ -13,7 +13,7 @@ import * as s from './sorgular.ts';
 export const GEREKMEZ_YETKISI = 'projeler.hazirlik-dagit' as const;
 export const gerekmezYazarMi = (k: Kullanici | null): boolean => k !== null && islemVarMi(k, GEREKMEZ_YETKISI);
 
-export const GEREKMEZ_DURDURAN = 'Durduran madde (CNC, çizim, yayın) "bu emirde gerekmez" ile kapatılamaz.';
+export const GEREKMEZ_DURDURAN = 'Başlatmayı durduran madde "bu emirde gerekmez" ile kapatılamaz.';
 export const GEREKMEZ_MADDE_YOK = 'Hazırlık maddesi bulunamadı ya da kapalı.';
 const EMIR_YOK = 'Üretim emri bulunamadı.';
 
