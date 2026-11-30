@@ -7,6 +7,7 @@ import { CokSatir, Dugme, DurumKutusu, Girdi, KilitliDeger, Rozet, Secim, YETKI_
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { FirmaKoduSecimi, kayitliKodIpucu, useFirmaKodlari } from '../../ortak/veri/firma-kodlari.tsx';
 import { useForm, useHataOdagi, type AlanHatalari } from '../../ortak/veri/form.ts';
+import { useYetki } from '../../ortak/veri/yetki.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import type { SecilenFirma } from './FirmaSecici.tsx';
 import { BAGLI_METNI, BAGLI_ROZETI, BELIRSIZ_SAYI, KARSILAMA_YOLU_ADLARI, belirsizSayi, bosYap, bugun, girdiMetni, gunEkle, gunSayisi, paraBirimiSecenekleri, paraMetni, sayiGirdisi, sifirFiyat } from './gorunum.ts';
@@ -15,7 +16,8 @@ import { secilenKartMetni, type SecilenKart } from './MalzemeSecici.tsx';
 import { MusteriArama } from './MusteriArama.tsx';
 import { eksikListesi, kalemTutari, siparisOzeti } from './siparis-ozeti.ts';
 import { SiparisFormuOzeti } from './SiparisFormuOzeti.tsx';
-import { siparisPdfIndir, type KagitVerisi } from './siparis-pdf.ts';
+import { formPdfIletisi, kayitKlasorunePdfYukle } from './form-pdf-kaydet.ts';
+import { siparisDosyaAdi, siparisPdf, siparisPdfIndir, type KagitVerisi } from './siparis-pdf.ts';
 import { SayfaBasligi } from './SayfaBasligi.tsx';
 import { eskiyseYenile, useFiyatGorur, useKorumaliGonderim } from './yazma.ts';
 import './siparisler.css';
@@ -225,6 +227,7 @@ function Form({ siparis, yeniSurum = false }: FormOzellikleri) {
   const { bildir } = useBildirim();
   const ekle = useKorumaliGonderim();
   const fiyatGorur = useFiyatGorur();
+  const ortakDosyalarVar = useYetki().var('sayfa.ortak-dosyalar');
   const [acilisSurumu] = useState(siparis?.surum ?? null);
   // 3399 a: firma kodu sipariş numarasını belirler; yalnız açılışta seçilir.
   const { varsayilan: varsayilanFirmaKodu } = useFirmaKodlari();
@@ -255,6 +258,14 @@ function Form({ siparis, yeniSurum = false }: FormOzellikleri) {
       if (yeniSurum) void istemci.invalidateQueries({ queryKey: anahtarlar.siparisSurumleri(cevap.id) });
       bildir('tamam', siparis === null ? 'Sipariş taslağı açıldı.' : yeniSurum ? 'Yeni sürüm kaydedildi.' : 'Sipariş güncellendi.');
       void gezin(`/siparisler/${cevap.id}`);
+      // 4026: kayıttan sonra formun PDF'i siparişin klasörüne eklenir; fiyatı görmeyenin fiyatsız PDF'i klasördeki sürümün üstüne yazılmaz.
+      if (fiyatGorur) {
+        const veri = { ...kagit(), no: cevap.no };
+        kayitKlasorunePdfYukle('siparis', cevap.id, siparisDosyaAdi(veri), () => siparisPdf(veri), ortakDosyalarVar).then(
+          (s) => { const { ton, metin } = formPdfIletisi('Sipariş formunun', 'sipariş', s); bildir(ton, metin); },
+          (h: unknown) => { bildir('hata', `Sipariş formunun PDF'i Ortak Dosyalar'a eklenemedi: ${hataIletisi(h, 'bilinmeyen hata')}`); },
+        );
+      }
     },
     hatada: (hata) => { if (siparis !== null) eskiyseYenile(istemci, anahtarlar.siparis(siparis.id), hata); },
   });

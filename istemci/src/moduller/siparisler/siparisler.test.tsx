@@ -27,6 +27,7 @@ import type { KagitVerisi } from './siparis-pdf.ts';
 // Sipariş PDF'i ortak belge parçasıyla basılır; ekran testi yalnız formdaki değerlerin indirmeye gittiğini ölçer (belge siparis-pdf.test.ts).
 const pdf = vi.hoisted(() => ({ indir: vi.fn<(v: KagitVerisi) => Promise<void>>(() => Promise.resolve()) }));
 vi.mock('./siparis-pdf.ts', async (asil) => ({ ...await asil<object>(), siparisPdfIndir: pdf.indir }));
+vi.mock('../../ortak/pdf/yazi-tipi.ts', () => ({ yaziTipleriniYukle: () => Promise.resolve('yerlesik') }));
 
 const KOK: Islem[] = ['sayfa.siparisler', 'siparisler.oku'];
 const OKUYUCU: Kullanici = { id: 2, ad: 'Deneme Okuyucu', islemler: KOK };
@@ -983,6 +984,40 @@ describe('Yeni satış siparişi', () => {
     });
     expect(Object.keys(istek.baslik).map((k) => k.toLowerCase())).toContain(ISTEK_KIMLIGI_BASLIGI.toLowerCase());
     await screen.findByText('Taslak sipariş');
+  });
+
+  it('4026 kayıttan sonra formun PDF\'i siparişin klasörüne kişinin hakkıyla eklenir; fiyatı görmeyende eklenmez', async () => {
+    const DOSYACI: Kullanici = { ...FIYATCI, islemler: [...FIYATCI.islemler, 'sayfa.ortak-dosyalar'] };
+    const istekler = sunucuKur(DOSYACI, (yontem, yol) => {
+      if (yontem === 'POST' && yol === '/siparisler/ekle') return json(200, AYRINTI_TASLAK);
+      if (yol === `/ortak-dosyalar/kayit/siparis/${String(AYRINTI_TASLAK.id)}`) return json(200, { klasorId: 12 });
+      if (yol === '/dosyalar/eksikler') return json(200, { eksikler: [] });
+      if (yol === '/ortak-dosyalar/klasorler/12/yukle') return json(200, {});
+      return undefined;
+    });
+    ac('/siparisler/yeni');
+    await musteriSec();
+    fireEvent.change(screen.getByLabelText(/^Termin( \*)?$/), { target: { value: '2026-12-31' } });
+    await kartSec();
+    fireEvent.change(screen.getByLabelText(/^Kalem 1 miktar/), { target: { value: '2' } });
+    fireEvent.change(screen.getByLabelText(/^Kalem 1 birim fiyat/), { target: { value: '10' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Taslak aç' }));
+    await waitFor(() => expect(istekler.some((i) => i.yol === '/ortak-dosyalar/klasorler/12/yukle')).toBe(true), { timeout: 5000 });
+    expect(istekler.find((i) => i.yol === '/ortak-dosyalar/klasorler/12/yukle')?.govde).toMatchObject({ ad: `Satış siparişi ${AYRINTI_TASLAK.no}.pdf` });
+    expect(await screen.findByText("Sipariş formunun PDF'i sipariş klasörüne eklendi.")).toBeTruthy();
+
+    cleanup();
+    const istekler2 = sunucuKur({ ...YAZAR, islemler: [...YAZAR.islemler, 'sayfa.ortak-dosyalar'] }, (yontem, yol) => (yontem === 'POST' && yol === '/siparisler/ekle' ? json(200, AYRINTI_FIYATSIZ) : undefined));
+    ac('/siparisler/yeni');
+    await musteriSec();
+    fireEvent.change(screen.getByLabelText(/^Termin( \*)?$/), { target: { value: '2026-12-31' } });
+    await kartSec();
+    fireEvent.change(screen.getByLabelText(/^Kalem 1 miktar/), { target: { value: '3' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Taslak aç' }));
+    await waitFor(() => expect(yazmalar(istekler2)).toHaveLength(1));
+    await screen.findByText('Taslak sipariş');
+    // Ayrıntı sayfası kendi dosya kartı için klasörü okuyabilir; yükleme yapılmaz.
+    expect(istekler2.some((i) => i.yol.endsWith('/yukle') || i.yol.startsWith('/dosyalar'))).toBe(false);
   });
 
   it('fiyat yetkisi olmayan fiyat alanını görmez; kalem fiyatsız gider (201 a)', async () => {

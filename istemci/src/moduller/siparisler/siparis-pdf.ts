@@ -87,7 +87,12 @@ export function siparisBelgesi(veri: KagitVerisi): BelgeModeli {
 export const siparisDosyaAdi = (veri: KagitVerisi): string => `Satış siparişi ${veri.no ?? 'taslak'}`;
 
 // PDF parçası (pdf-lib, yazı tipleri) yalnız PDF istenince yüklenir; formun ilk açılışını ağırlaştırmaz.
+export async function siparisPdf(veri: KagitVerisi): Promise<Uint8Array> {
+  const { belgePdf } = await import('../../ortak/pdf/index.ts');
+  return belgePdf(siparisBelgesi(veri));
+}
+
 export async function siparisPdfIndir(veri: KagitVerisi): Promise<void> {
-  const { belgePdf, pdfDosyaAdi, pdfIndir } = await import('../../ortak/pdf/index.ts');
-  pdfIndir(await belgePdf(siparisBelgesi(veri)), pdfDosyaAdi(siparisDosyaAdi(veri)));
+  const { pdfDosyaAdi, pdfIndir } = await import('../../ortak/pdf/index.ts');
+  pdfIndir(await siparisPdf(veri), pdfDosyaAdi(siparisDosyaAdi(veri)));
 }

@@ -283,6 +283,24 @@ describe('Teklif formu penceresi', () => {
     expect(istekler2.some((i) => i.yol.startsWith('/ortak-dosyalar/kayit/firma'))).toBe(false);
   });
 
+  it('4026 klasöre yükleme 403 dönerse PDF eklenmedi denir, hata verilmez; ipucu yalnız hakkı olana (Test2 N1, N3)', async () => {
+    vi.stubGlobal('print', vi.fn());
+    const DOSYACI: Kullanici = { ...YONETICI, islemler: [...YONETICI.islemler, 'sayfa.ortak-dosyalar'] };
+    sunucuKur(DOSYACI, (_yontem, yol) => {
+      if (yol === '/ortak-dosyalar/kayit/firma/7') return json(200, { klasorId: 8 });
+      if (yol === '/dosyalar/eksikler') return json(200, { eksikler: [] });
+      if (yol === '/ortak-dosyalar/klasorler/8/yukle') return json(403, { kod: 'YETKI_YOK', mesaj: 'Bu klasöre yazma yetkiniz yok.' } satisfies HataGovdesi);
+      return undefined;
+    });
+    sar(<TeklifFormuPenceresi acik kapat={() => undefined} teklif={TEKLIF} surum={SURUM} />);
+    const pencere = await screen.findByRole('dialog', { name: /Teklif formu/ });
+    expect(await within(pencere).findByText(/Ortak Dosyalar’a da eklenir/)).toBeTruthy();
+    await waitFor(() => expect((within(pencere).getByRole('button', { name: 'Yazdır / PDF' }) as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.click(within(pencere).getByRole('button', { name: 'Yazdır / PDF' }));
+    expect(await screen.findByText("Hakkınız olmadığı için PDF Ortak Dosyalar'a eklenmedi.", {}, { timeout: 5000 })).toBeTruthy();
+    expect(screen.queryByText(/eklenemedi/)).toBeNull();
+  });
+
   it('4026 Ortak Dosyalar hakkı olmayanda basım olur, yükleme denenmez', async () => {
     const yazdir = vi.fn();
     vi.stubGlobal('print', yazdir);
@@ -292,6 +310,7 @@ describe('Teklif formu penceresi', () => {
     await waitFor(() => expect((within(pencere).getByRole('button', { name: 'Yazdır / PDF' }) as HTMLButtonElement).disabled).toBe(false));
     fireEvent.click(within(pencere).getByRole('button', { name: 'Yazdır / PDF' }));
     expect(yazdir).toHaveBeenCalledOnce();
+    expect(within(pencere).queryByText(/Ortak Dosyalar’a da eklenir/)).toBeNull();
     expect(await screen.findByText("Hakkınız olmadığı için PDF Ortak Dosyalar'a eklenmedi.")).toBeTruthy();
     expect(istekler.some((i) => i.yol.startsWith('/ortak-dosyalar') || i.yol.startsWith('/dosyalar'))).toBe(false);
   });

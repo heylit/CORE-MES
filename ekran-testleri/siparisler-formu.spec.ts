@@ -60,3 +60,43 @@ test('Yeni sipariş: boş formda eksikler özette listelenir', async ({ page, ag
   expect((await tasmaOlc(page)).belge, 'yatay taşma').toBeLessThanOrEqual(0);
   expect(ag.hatalar).toEqual([]);
 });
+
+// 4026: kayıttan sonra formun PDF'i siparişin klasörüne kişinin kendi Ortak Dosyalar hakkıyla eklenir; fiyatı görmeyende yükleme yapılmaz.
+// Klasörün açık olup olmadığı ve kişinin hakkı örnek veriye bağlıdır; beklenen sonuç aynı kişinin API'sinden okunur, ekran onu söylemelidir.
+for (const kullanim of [{ hesap: 'ornek.yonetici' }, { hesap: 'ornek.satis' }] as const) {
+  test.describe(`4026 sipariş formu PDF'i Ortak Dosyalar'a · ${kullanim.hesap}`, () => {
+    test.use(kullanim);
+    test('kaydedince PDF sipariş klasörüne eklenir ya da nedeni yazılır', async ({ page, ac, ag }, bilgi) => {
+      test.skip(bilgi.project.name !== 'g1280', 'yükleme genişliğe bağlı değil');
+      const firmalar = await page.request.get(`${ADRES}/api/musteri-tedarikci/firmalar/secim`);
+      test.skip(firmalar.status() !== 200, 'hesap firmaları okuyamıyor');
+      const id = await taslakAc(page);
+      const oturum = await (await page.request.get(`${ADRES}/api/oturum`)).json() as { kullanici: { islemler: string[] } };
+      const fiyatGorur = oturum.kullanici.islemler.includes('siparisler.fiyat-oku');
+      const no = (await (await page.request.get(`${ADRES}/api/siparisler/${String(id)}`)).json() as { no: string }).no;
+      ag.sifirla();
+      await ac(`/siparisler/${String(id)}/duzenle`);
+      await page.getByLabel('Açıklama', { exact: true }).fill('ORN 4026 ekran testi');
+      await page.getByRole('button', { name: 'Kaydet', exact: true }).click();
+      await expect(page).toHaveURL(new RegExp(`/siparisler/${String(id)}$`));
+      const bildirim = page.getByText(/PDF('i)? .*(eklendi|eklenmedi)\.$/);
+      if (!fiyatGorur) {
+        await page.waitForTimeout(1500);
+        await expect(bildirim).toHaveCount(0);
+        return;
+      }
+      await expect(bildirim).toBeVisible({ timeout: 15000 });
+      const klasor = await page.request.get(`${ADRES}/api/ortak-dosyalar/kayit/siparis/${String(id)}`);
+      const klasorId = klasor.status() === 200 ? (await klasor.json() as { klasorId: number | null }).klasorId : null;
+      const metin = await bildirim.textContent();
+      if (klasor.status() === 403) expect(metin).toBe("Hakkınız olmadığı için PDF Ortak Dosyalar'a eklenmedi.");
+      else if (klasorId === null) expect(metin).toBe("Sipariş klasörü bulunamadığı için PDF Ortak Dosyalar'a eklenmedi.");
+      else {
+        const dosyalar = await (await page.request.get(`${ADRES}/api/ortak-dosyalar/klasorler/${String(klasorId)}/dosyalar`)).json() as { dosyalar?: { ad: string }[] };
+        const eklendi = (dosyalar.dosyalar ?? []).some((d) => d.ad === `Satış siparişi ${no}.pdf`);
+        expect(metin).toBe(eklendi ? "Sipariş formunun PDF'i sipariş klasörüne eklendi." : "Hakkınız olmadığı için PDF Ortak Dosyalar'a eklenmedi.");
+      }
+      expect(ag.hatalar.filter((h) => !/status of 403/.test(h))).toEqual([]);
+    });
+  });
+}
