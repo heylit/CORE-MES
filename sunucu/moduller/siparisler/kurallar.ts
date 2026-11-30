@@ -327,6 +327,13 @@ export function degisiklikFiyatsiz(d: RevizyonDegisikligi): RevizyonDegisikligi 
 }
 
 // Aramada no ve müşteri sipariş no büyük-küçük harf duyarsız aranır (SQL tarafı ILIKE).
+// 3902-4 (3904-1): toplantı konusu seçicisinin RFQ araması 1-50 kayıt döner; geçersiz sayı varsayılan 20 olur.
+export const RFQ_ARAMA_SINIRI = 50;
+export function rfqAramaSiniri(istenen: number): number {
+  if (!Number.isFinite(istenen)) return 20;
+  return Math.max(1, Math.min(RFQ_ARAMA_SINIRI, Math.trunc(istenen)));
+}
+
 export function aramaKalibi(ara: string | undefined): string | null {
   const m = ara?.trim();
   if (!m) return null;

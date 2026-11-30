@@ -16,7 +16,7 @@ import {
 import type { DenemeKalemi, DenemeSonucu } from './kurallar.ts';
 import {
   RFQ_GECIS_KAYNAKLARI, RFQ_IPTAL_EDILEMEZ, RFQ_MUSTERI_DEGISMEZ, RFQ_YALNIZ_TASLAK, rfqDegerlendirmeEksikleri, rfqDuzenlemeReddi, rfqEngelVarMi, rfqGecisReddi, rfqTeklifAciklamasi, TEKLIF_ACIKLAMA_EN_COK,
-  rfqIptalReddi, rfqKalemTekrari, rfqAgirlikliPuan, rfqFormCevapReddi, rfqFormSablonReddi, rfqKararReddi, rfqMusteriReddi, rfqBelgeDurumu, rfqBelgeEtiketReddi,
+  rfqIptalReddi, rfqKalemTekrari, rfqAgirlikliPuan, rfqFormCevapReddi, rfqFormSablonReddi, rfqKararReddi, rfqMusteriReddi, rfqBelgeDurumu, rfqBelgeEtiketReddi, rfqAramaSiniri,
 } from './kurallar.ts';
 import type { RfqDegerlendirmeDurumu } from './kurallar.ts';
 import { RFQ_DURUMLARI } from '#paylasilan/sozlesme/siparisler-rfq.ts';
@@ -732,5 +732,11 @@ describe('3902 RFQ formları (saf)', () => {
     assert.deepEqual(rfqAgirlikliPuan(icerik, { a: { deger: '4' }, b: { deger: '2' } }), { puan: '3.50', oneri: 'go' });
     assert.deepEqual(rfqAgirlikliPuan(icerik, { a: { deger: '4' }, b: { deger: '2' }, c: { deger: '1' } }), { puan: '2.11', oneri: 'no-go' });
     assert.deepEqual(rfqAgirlikliPuan(icerik, {}), { puan: null, oneri: null });
+  });
+});
+
+describe('RFQ araması sınırı (3902-4)', () => {
+  test('SIP-RFQ-19: sınır 1-50 arasına kırpılır, geçersiz sayı 20 olur', () => {
+    assert.deepEqual([0, 1, 7.9, 50, 51, -3, Number.NaN, Number.POSITIVE_INFINITY].map(rfqAramaSiniri), [1, 1, 7, 50, 50, 1, 20, 20]);
   });
 });

@@ -1289,6 +1289,19 @@ export function rfqSatirlari(db: Db, s: RfqSuzgeci, siralama: SiralamaIstegi<Rfq
   );
 }
 
+// 3902-4: firma adı musteri-tedarikci'nin tablosundadır; eşleşen firma kimlikleri onun disari.ts'inden gelir.
+export interface RfqAramaSatiri { id: number; no: string; musteri_rfq_no: string | null; konu: string; firma_id: number; durum: RfqDurumu }
+export function rfqAramaSatirlari(db: Db, s: { kalip: string | null; firmaIdler: number[]; sinir: number }): Promise<RfqAramaSatiri[]> {
+  return db.sorgu<RfqAramaSatiri>(
+    `SELECT r.id, r.no, r.musteri_rfq_no, r.konu, r.firma_id, r.durum
+       FROM siparisler_rfq r
+      WHERE $1::text IS NULL OR r.no ILIKE $1 OR r.musteri_rfq_no ILIKE $1 OR r.konu ILIKE $1 OR r.firma_id = ANY($2::int[])
+      ORDER BY r.olusturma DESC, r.id DESC
+      LIMIT $3`,
+    [s.kalip, s.firmaIdler, s.sinir],
+  );
+}
+
 export function rfqGetir(db: Db, id: number): Promise<RfqSatiri | null> {
   return db.tek<RfqSatiri>(`${RFQ_SECIMI} WHERE r.id = $1`, [id]);
 }
@@ -1344,6 +1357,15 @@ export interface RfqKalemSatiri {
   id: number; sira: number; malzeme_no: number | null; tanim: string; miktar: string; birim: string | null;
   yillik_adet: string | null; parti_miktari: string | null;
   yapilabilirlik: 'yapilabilir' | 'sartli' | 'yapilamaz' | null; degerlendirme_notu: string | null;
+}
+
+export function rfqKalemKunyeleri(db: Db, idler: number[]): Promise<{ id: number; rfq_id: number; rfq_no: string; sira: number; tanim: string; malzeme_no: number | null }[]> {
+  return db.sorgu(
+    `SELECT k.id, k.rfq_id, r.no AS rfq_no, k.sira, k.tanim, k.malzeme_no
+       FROM siparisler_rfq_kalemi k JOIN siparisler_rfq r ON r.id = k.rfq_id
+      WHERE k.id = ANY($1::int[])`,
+    [idler],
+  );
 }
 
 export function rfqKalemleri(db: Db, rfqId: number): Promise<RfqKalemSatiri[]> {

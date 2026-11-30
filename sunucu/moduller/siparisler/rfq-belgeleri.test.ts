@@ -13,7 +13,7 @@ import { denetimYaz } from '../denetim/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
-import { rfqToplantiOzeti } from './disari.ts';
+import { rfqAra, rfqKalemKunyeleri, rfqKonuOzeti, rfqOnRotaKaynagi, rfqToplantiOzeti } from './disari.ts';
 
 const PAROLA = 'dogru-parola-1';
 const pdf = (): Buffer => Buffer.concat([Buffer.from('%PDF-1.7\n'), randomBytes(1200)]);
@@ -231,5 +231,64 @@ describe('siparisler satış RFQ belgeleri ve teklif sürümünün dayandığı 
     const yetkisiz: Kullanici = { id: cam.kullanici.id, ad: 'Deneme yetkisiz', islemler: [] };
     assert.equal(await o().vt.tx((db) => rfqToplantiOzeti(db, yetkisiz, r.id)), null);
     assert.equal(await o().vt.tx((db) => rfqToplantiOzeti(db, satis.kullanici, 999_999)), null);
+  });
+
+  test('SIP-RFQ-19 (3902-4, 3904-1): toplantı konusu RFQ araması no, müşteri RFQ no, konu ve firma adında; en yeni önce; yetkisize boş', async () => {
+    const firma2 = (await tamam<{ firma: { id: number } }>(gonder(yonetici, '/musteri-tedarikci/firmalar/ekle', { ad: 'Deneme Zeplin Firma', tur: 'musteri' }))).firma.id;
+    const a = await rfqAc('Deneme ARAX konu %50_a');
+    const b = await tamam(gonder(yonetici, '/siparisler/rfq/ekle', {
+      musteriRfqNo: 'ORN-ARAX-77', firmaId: firma2, konu: 'Deneme ikinci', paraBirimi: 'EUR', kalemler: [{ malzemeNo: null, tanim: 'Deneme parça B', miktar: '1' }],
+    }));
+    const c = await rfqAc('Deneme iptal araxx');
+    await tamam(gonder(yonetici, `/siparisler/rfq/${c.id}/iptal`, { neden: 'Deneme iptal', surum: c.surum }));
+    const satis = await girisYap('satis');
+    const ara = (metin: string, sinir = 20) => o().vt.tx((db) => rfqAra(db, satis.kullanici, { metin, sinir }));
+
+    // Konu ve müşteri RFQ no; büyük/küçük harf duyarsız; iptal dahil; en yeni önce.
+    assert.deepEqual((await ara('arax')).map((x) => x.id), [c.id, b.id, a.id]);
+    assert.deepEqual(await ara('ORN-ARAX-77'), [{ id: b.id, no: b.no, musteriRfqNo: 'ORN-ARAX-77', konu: 'Deneme ikinci', firmaAd: 'Deneme Zeplin Firma', durum: 'taslak' }]);
+    assert.deepEqual((await ara(a.no)).map((x) => x.id), [a.id]);
+    // Firma adı musteri-tedarikci aramasından gelir.
+    assert.deepEqual((await ara('zeplin')).map((x) => x.id), [b.id]);
+    // % ve _ düz metindir.
+    assert.deepEqual((await ara('%50_a')).map((x) => x.id), [a.id]);
+    assert.deepEqual(await ara('%5%a'), []);
+    // Boş metin en yeni RFQ'ları döner; sınır kırpılır.
+    assert.deepEqual((await ara('  ', 2)).map((x) => x.id), [c.id, b.id]);
+    assert.equal((await ara('', 0)).length, 1);
+    assert.equal((await ara('arax', 99)).length, 3);
+    // Yetkisize boş liste ve null; olmayan RFQ null.
+    const yetkisiz: Kullanici = { id: satis.kullanici.id, ad: 'Deneme yetkisiz', islemler: [] };
+    assert.deepEqual(await o().vt.tx((db) => rfqAra(db, yetkisiz, { metin: 'arax', sinir: 20 })), []);
+    assert.equal(await o().vt.tx((db) => rfqKonuOzeti(db, yetkisiz, a.id)), null);
+    assert.equal(await o().vt.tx((db) => rfqKonuOzeti(db, satis.kullanici, 999_999)), null);
+    const cam = await girisYap('cam');
+    assert.deepEqual(await o().vt.tx((db) => rfqKonuOzeti(db, cam.kullanici, c.id)), {
+      id: c.id, no: c.no, musteriRfqNo: 'ORN-MRFQ-1', konu: 'Deneme iptal araxx', firmaAd: 'Deneme Firma RFQ Belge', durum: 'iptal',
+    });
+  });
+
+  test('SIP-RFQ-20 (3902-5, 3958): ön rota kaynağı kalemleri sırayla ve ön teknik başlıkları verir; künye kalem kimliğinden RFQ numarasını bulur', async () => {
+    const taslak = await rfqAc('Deneme ön rota taslak');
+    const satis = await girisYap('satis');
+    const t = await o().vt.tx((db) => rfqOnRotaKaynagi(db, satis.kullanici, taslak.id));
+    assert.ok(t !== null);
+    assert.deepEqual([t.no, t.konu, t.durum, t.onTeknik], [taslak.no, 'Deneme ön rota taslak', 'taslak', null]);
+    assert.deepEqual(t.kalemler.map((k) => [k.sira, k.malzemeNo, k.tanim, k.miktar, k.birim]), [[1, null, 'Deneme parça A', '10.000', null]]);
+
+    const r = await goVer(await rfqAc('Deneme ön rota GO'));
+    const g = await o().vt.tx((db) => rfqOnRotaKaynagi(db, satis.kullanici, r.id));
+    assert.equal(g?.durum, 'go');
+    assert.deepEqual(g?.onTeknik?.geometri, { durum: 'uygun', not: null });
+    assert.deepEqual(Object.keys(g?.onTeknik ?? {}).sort(), ['fason', 'geometri', 'kalite', 'malzeme', 'takim', 'tezgah']);
+
+    const yetkisiz: Kullanici = { id: satis.kullanici.id, ad: 'Deneme yetkisiz', islemler: [] };
+    assert.equal(await o().vt.tx((db) => rfqOnRotaKaynagi(db, yetkisiz, r.id)), null);
+    assert.equal(await o().vt.tx((db) => rfqOnRotaKaynagi(db, satis.kullanici, 999_999)), null);
+
+    const kalemId = g?.kalemler[0]?.id ?? 0;
+    const kunye = await o().vt.tx((db) => rfqKalemKunyeleri(db, [kalemId, kalemId, 999_999]));
+    assert.deepEqual([...kunye.entries()], [[kalemId, { rfqId: r.id, rfqNo: r.no, sira: 1, tanim: 'Deneme parça A', malzemeNo: null }]]);
+    assert.equal((await o().vt.tx((db) => rfqKalemKunyeleri(db, []))).size, 0);
   });
 });
