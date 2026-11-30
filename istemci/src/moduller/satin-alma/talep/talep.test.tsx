@@ -558,6 +558,17 @@ describe('Planlama menüsünde Taleplerim sayfası (12.10.2026)', () => {
     expect((screen.getByLabelText(/Üretim emri/) as HTMLSelectElement).value).toBe('');
   });
 
+  it('3979: siparişsiz gönderilmiş fason adım firmadaki adediyle görünür, gidiş tarihi yazılmaz; gönderilmemiş adım gidişini gösterir', async () => {
+    onListe = { onTalepler: [{ ...ON_TALEP, firmada: 4 }, { ...ON_TALEP, isEmriId: 502, opNo: 40, gidis: null, firmada: null }], yoksayilanlar: [] };
+    sunucuKur();
+    sar(<TaleplerimSayfasi />);
+    expect(await screen.findByText('Siparişsiz gönderildi')).toBeTruthy();
+    expect(screen.getByText(/4 adet firmada; dönüş için talebe çevirin/)).toBeTruthy();
+    expect(screen.getAllByText(/^Gidiş: bilinmiyor/)).toHaveLength(1);
+    expect(screen.queryByText(/firmaya gönderilmemiş/)).toBeNull();
+    expect(screen.getAllByText('Geç kalıyor'), 'gönderilmiş adımda gidiş aciliyeti yazılmaz').toHaveLength(1);
+  });
+
   it('898 a: yoksayma nedenle gider; "Diğer" seçilince not zorunludur', async () => {
     const cagrilar = sunucuKur();
     sar(<TaleplerimSayfasi />);
