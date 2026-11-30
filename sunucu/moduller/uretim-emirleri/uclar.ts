@@ -17,8 +17,8 @@ import { ADIM_DURUMU_OKUMA_ISLEMLERI } from './kurallar.ts';
 import { emrinTerminOnerisi, siparisinTerminOnerileri, terminKarariVer } from './termin-onerisi.ts';
 import { adimDurumu, adimDurumuTerminal, adimMatrisi, statuTopluYaz, elleStatuKaldir, elleStatuYaz, hazirlikElleEksik, hazirlikOnayKaldir, hazirlikOnayla, hazirlikTopluYaz, listeFotografi, listeIsaretle, listeMaddesiEkle, listeMaddesiKaldir, opSablonFarkiKaldirAkis, opSablonFarkiYazAkis } from './adim-durumu.ts';
 import { aramaUclari } from './arama/uclar.ts';
-import { kartsizIzinCevabi, kartsizIzinIsteGovdesi, kartsizIzinKararGovdesi, kartsizIzinParametresi } from '#paylasilan/sozlesme/kartsiz-izin.ts';
-import { kartsizIzinIptal, kartsizIzinIste, kartsizIzinKarari, kartsizIzinOku } from './kartsiz-izin.ts';
+import { kartsizIzinAcikCevabi, kartsizIzinAcikSorgusu, kartsizIzinCevabi, kartsizIzinIsteGovdesi, kartsizIzinKararGovdesi, kartsizIzinParametresi } from '#paylasilan/sozlesme/kartsiz-izin.ts';
+import { kartsizIzinAcik, kartsizIzinIptal, kartsizIzinIste, kartsizIzinKarari, kartsizIzinOku } from './kartsiz-izin.ts';
 import { gecmisGeriAl, gecmisGir } from './gecmis-giris.ts';
 import { parcaRevizyonlari, parcaRevizyonuSec } from './parca-revizyonu.ts';
 import { parcaRevizyonlariCevabi, parcaRevizyonlariSorgusu, parcaRevizyonuSecGovdesi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
@@ -94,6 +94,16 @@ const emirUclari = [
     govde: kartsizIzinIsteGovdesi,
     cevap: kartsizIzinCevabi,
     isle: ({ db, kullanici, parametre, govde }) => kartsizIzinIste(db, kullanici, parametre.id, govde),
+  }),
+  // Yalnız kişinin kendi kaydı döner: başkasının isteği bu uçtan görünmez.
+  uc({
+    yontem: 'GET',
+    yol: '/uretim-emirleri/:id/kartsiz-izin',
+    yetki: 'terminal.uret',
+    parametre: emirParametresi,
+    sorgu: kartsizIzinAcikSorgusu,
+    cevap: kartsizIzinAcikCevabi,
+    isle: async ({ db, kullanici, parametre, sorgu }) => ({ izin: await kartsizIzinAcik(db, kullanici, parametre.id, sorgu.isEmriId ?? null) }),
   }),
   uc({
     yontem: 'GET',
@@ -376,7 +386,8 @@ const adimliUclar = [
   uc({
     yontem: 'GET',
     yol: '/adimli-emirler/:id/hazirlik',
-    yetki: ADIMLI_OKUMA,
+    // 3893: terminal başlatmadan önce eksik maddeyi gösterir (2068-1 a); katılım okuması gibi terminal.uret de okur.
+    yetki: KATILIM_OKUMA,
     parametre: emirParametresi,
     cevap: hazirlikCevabi,
     isle: ({ db, parametre }) => hazirlik(db, parametre.id),

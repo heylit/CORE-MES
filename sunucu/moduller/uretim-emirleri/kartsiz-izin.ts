@@ -23,7 +23,7 @@ function cevap(z: s.KartsizIzinSatiri, simdiMs: number): KartsizIzin {
   const bitis = durum === 'sure-doldu' ? null : kartsizIzinBitisi(z);
   return {
     id: z.id, durum, emir: { id: z.uretimEmriId, no: z.emirNo },
-    adim: z.isEmriId === null || z.adimSira === null || z.adimAd === null ? null : { id: z.isEmriId, sira: z.adimSira, ad: z.adimAd },
+    adim: z.isEmriId === null || z.adimSira === null || z.adimOpNo === null || z.adimAd === null ? null : { id: z.isEmriId, sira: z.adimSira, opNo: z.adimOpNo, ad: z.adimAd },
     isteyen: { id: z.isteyenKisiId, ad: z.isteyenAd }, istekAn: z.istekAn,
     kararVeren: z.kararVeren, kararGerekce: z.kararGerekce, kararAn: z.kararAn,
     gecerlilikBitis: bitis === null ? null : new Date(bitis).toISOString(),
@@ -49,12 +49,15 @@ export async function kartsizIzinIste(db: Db, k: Kullanici, emirId: number, g: K
   const isEmriId = g.isEmriId ?? null;
   if (isEmriId !== null && !(await s.isEmirleriGetir(db, [emirId])).some((i) => i.id === isEmriId)) throw bulunamadi(ADIM_YOK);
   const an = await s.kartsizIzinAni(db);
+  // Verilmiş ve süresi geçmemiş izin varken yeniden çağırmak yeni istek açmaz: pencere kapanıp açıldıysa iş o izinle başlar.
+  const acik = await s.acikKartsizIzin(db, k.id, emirId, isEmriId);
+  if (acik !== null && kartsizIzinGorunenDurumu(acik, Date.parse(an)) === 'izin') return cevap(acik, Date.parse(an));
   await s.bekleyenKartsizIzniIptalEt(db, k.id, emirId, isEmriId);
   // Aynı anda iki çağrıda tekil dizin ikinciyi durdurur: 500 değil, anlaşılır 409.
   const id = await kisitKorumali({ uretim_emirleri_kartsiz_izin_tek_bekleyen: 'Bu iş için cevap bekleyen isteğiniz zaten var.' },
     () => s.kartsizIzinEkle(db, { uretimEmriId: emirId, isEmriId, kisiId: k.id, an }));
   const { z } = await izinVeAn(db, id, false);
-  const adim = z.adimAd === null ? '' : ` · Op ${z.adimSira ?? ''} ${z.adimAd}`;
+  const adim = z.adimAd === null || z.adimOpNo === null ? '' : ` · Op ${String(z.adimOpNo)} ${z.adimAd}`;
   await bildirimGonder(db, {
     tur: TUR, baslik: `Kartsız başlatma izni istendi: ${z.emirNo}${adim}`, metin: `${z.isteyenAd} refakat kartı olmadan başlatmak istiyor.`,
     yol: `/adim-durumu/kartsiz-izin/${id}`, kaynakKimlik: String(id), haric: k.id,
@@ -66,6 +69,14 @@ export async function kartsizIzinOku(db: Db, k: Kullanici, id: number): Promise<
   const { z, an } = await izinVeAn(db, id, false);
   if (!gorebilirMi(k, z)) throw bulunamadi(KARTSIZ_IZIN_YOK);
   return cevap(z, Date.parse(an));
+}
+
+// Terminalin başlat penceresi açılınca kişinin bu işteki açık kaydını okur; süresi geçmişse ya da yoksa null.
+export async function kartsizIzinAcik(db: Db, k: Kullanici, emirId: number, isEmriId: number | null): Promise<KartsizIzin | null> {
+  const z = await s.acikKartsizIzin(db, k.id, emirId, isEmriId);
+  if (z === null) return null;
+  const an = Date.parse(await s.kartsizIzinAni(db));
+  return kartsizIzinGorunenDurumu(z, an) === 'sure-doldu' ? null : cevap(z, an);
 }
 
 export async function kartsizIzinKarari(db: Db, k: Kullanici, id: number, g: KartsizIzinKararGovdesi): Promise<KartsizIzin> {
@@ -92,10 +103,18 @@ export async function kartsizIzinIptal(db: Db, k: Kullanici, id: number): Promis
 export function izinKartiDenetle(kart: BaslatmaKarti): void {
   if (kart.izinId != null && (kart.refakatPartisiId !== null || kart.gerekce !== null)) throw dogrulama(KARTSIZ_IZIN_GEREKCE_BIRDEN, 'kartsizIzinId');
 }
+// İş izinsiz başlayınca kişinin bu işteki cevap bekleyen isteği kapanır, yetkilinin bildirimi düşer. Verilmiş ama kullanılmamış izin
+// kayıtta "izin" kalır (kısıt kararlı kaydı iptale çevirmez); süresi dolunca düşer, açık-izin okuması onu yalnız aynı kişiye ve işe verir.
+async function izinsizBaslayinca(db: Db, b: { kisiId: number; uretimEmriId: number; isEmriId: number | null }): Promise<void> {
+  for (const id of await s.bekleyenKartsizIzniIptalEt(db, b.kisiId, b.uretimEmriId, b.isEmriId)) await bildirimKapat(db, { tur: TUR, kaynakKimlik: String(id) });
+}
 export async function izinliKart(
   db: Db, b: { kisiId: number; uretimEmriId: number; isEmriId: number | null; an: string }, kart: BaslatmaKarti | undefined,
 ): Promise<BaslatmaKarti | undefined> {
-  if (kart?.izinId == null) return kart;
+  if (kart?.izinId == null) {
+    if (kart !== undefined) await izinsizBaslayinca(db, b);
+    return kart;
+  }
   const z = await s.kartsizIzinGetir(db, kart.izinId, true);
   if (z === null) throw cakisma(KARTSIZ_IZIN_BASKASI);
   const ihlal = kartsizIzinKullanimIhlali(z, { ...b, anMs: Date.parse(b.an) });

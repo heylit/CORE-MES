@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import type { KartsizIzin } from '#paylasilan/sozlesme/kartsiz-izin.ts';
+import type { KartsizIzin, KartsizIzinAcik } from '#paylasilan/sozlesme/kartsiz-izin.ts';
 import { Dugme, Rozet, type RozetTonu } from '../../../../ortak/arayuz/index.ts';
 import { ApiHatasi, api } from '../../../../ortak/veri/api.ts';
 import { tekrarKorumaliGonder } from '../../../../ortak/veri/istek-kimligi.ts';
@@ -34,6 +34,15 @@ export function YetkiliCagir({ emirId, isEmriId, izinle }: { emirId: number; isE
   izinleRef.current = izinle;
   const id = z?.id ?? null;
   const bekliyor = z?.durum === 'bekliyor';
+
+  // Pencere kapanıp yeniden açılınca açık istek ya da verilmiş izin sunucudan okunur: izin varsa iş onunla başlar, yeniden çağrılmaz.
+  useEffect(() => {
+    let gecerli = true;
+    const sorgu = isEmriId === null ? '' : `?isEmriId=${String(isEmriId)}`;
+    api.get<KartsizIzinAcik>(`/uretim-emirleri/${String(emirId)}/kartsiz-izin${sorgu}`)
+      .then((c) => { if (gecerli && c.izin !== null) zYaz((o) => o ?? c.izin); }, () => { /* okunamazsa çağırma düğmesi kalır */ });
+    return () => { gecerli = false; };
+  }, [emirId, isEmriId]);
 
   useEffect(() => {
     if (id === null || !bekliyor) return;

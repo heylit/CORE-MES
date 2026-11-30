@@ -35,7 +35,7 @@ export function KartsizIzinOnayi() {
   const z = izin.data;
   if (z === undefined) return <DurumKutusu durum={izin.isError ? 'hata' : 'yukleniyor'} hata={izin.error} yenile={() => { void izin.refetch(); }} />;
   const d = DURUM[z.durum];
-  const adim = z.adim === null ? '' : ` · Op ${String(z.adim.sira)} ${z.adim.ad}`;
+  const adim = z.adim === null ? '' : ` · Op ${String(z.adim.opNo)} ${z.adim.ad}`;
   const gonder = (sonuc: 'izin' | 'ret') => { if (gerekce.trim() !== '') karar.mutate({ sonuc, gerekce: gerekce.trim() }); };
   return (
     <section className="tc-ue-kartsiz-izin">

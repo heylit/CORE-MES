@@ -36,10 +36,12 @@ export function useCozulmus<T>(depo: Pick<ArkonDeposu, 'coz'>, deger: T | null |
 // ADR 0032: sunucunun hazırladığı PDF sayfa görüntüsü. Dosyanın blob özeti baytlardan bir kez hesaplanır; görüntü yoksa (henüz
 // hazırlanmadı, imza tutmadı, yetki ya da ağ yok) null döner ve görüntüleyici sayfayı bu cihazda çizer.
 const BLOB_OZETLERI = new WeakMap<Uint8Array, Promise<string>>();
+// 3893: bundan küçük dosya belgenin içinde gider (store.ts BLOB_MIN), sunucuda dosya olarak yoktur; görüntüsü de hazırlanmaz, sorulmaz.
+export const ICINDE_GIDEN_DOSYA_SINIRI = 16384;
 export async function hazirPdfGoruntusu(
   depo: Pick<ArkonDeposu, 'sha256' | 'status'>, oku: (yol: string) => Promise<Uint8Array>, pdf: Uint8Array, sayfa: number, imza: string,
 ): Promise<Blob | null> {
-  if (depo.status().mode !== 'server') return null;
+  if (depo.status().mode !== 'server' || pdf.length < ICINDE_GIDEN_DOSYA_SINIRI) return null;
   let ozet = BLOB_OZETLERI.get(pdf);
   if (ozet === undefined) { ozet = depo.sha256(pdf); BLOB_OZETLERI.set(pdf, ozet); }
   try {

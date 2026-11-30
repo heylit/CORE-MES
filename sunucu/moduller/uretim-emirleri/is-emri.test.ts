@@ -673,6 +673,10 @@ describe('uretim-emirleri iş emirli emir (gerçek PostgreSQL)', () => {
       const ret = await terminal(`/${id}/baslat`);
       assert.deepEqual([ret.durum, ret.govde.mesaj], [409, 'Hazırlık eksik: CNC kurulumu (NC), Çizim revizyonu. Tamamlanmadan başlamaz.']);
       hazirlikCevabi.parse(await oku());
+      // 3893: terminal başlatmadan önce eksik maddeyi gösterir; operatör okur (403 değil).
+      const operatorOkur = await istek<HazirlikCevabi>('operator', 'GET', `/adimli-emirler/${id}/hazirlik`);
+      assert.equal(operatorOkur.durum, 200, JSON.stringify(operatorOkur.govde));
+      assert.deepEqual(operatorOkur.govde.maddeler.map((m) => m.madde), (await oku()).maddeler.map((m) => m.madde));
       assert.deepEqual((await oku()).maddeler.filter((m) => m.madde === 'cnc' || m.madde === 'cizim').map((m) => [m.madde, m.durum, m.muafTutulur]),
         [['cnc', 'eksik', true], ['cizim', 'eksik', false]]);
       assert.equal((await oku()).maddeler.some((m) => (m.madde as string) === 'ozel-proses'), false, 'özel proses matriste yok (2146-1 a)');

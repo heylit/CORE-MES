@@ -191,4 +191,28 @@ describe('kartsız başlatma izni (3771 a, gerçek PostgreSQL)', () => {
     assert.equal(await bildirimSayisi(iptal.id, true), 0, 'iptal bildirimi kapatır');
     assert.equal((await istek('operator', 'POST', `/uretim-emirleri/${b.id}/kartsiz-izin-iste`, { isEmriId: 999999 })).durum, 404, 'adım emrin değil');
   });
+
+  test('3921: sayfa ve bildirim op numarasını yazar; yeniden açılan pencere verilmiş izni okur ve yeni istek açmaz; izinsiz başlayınca açık izin kapanır', async () => {
+    const { id, ie } = await ac();
+    const z = await izin('yetkili', 'POST', `/uretim-emirleri/${id}/kartsiz-izin-iste`, { isEmriId: ie });
+    assert.deepEqual([z.adim?.sira, z.adim?.opNo], [1, 10]);
+    const baslik = await o().sahip.tek<{ baslik: string }>('SELECT baslik FROM bildirim_kaydi WHERE yol = $1 LIMIT 1', [`/adim-durumu/kartsiz-izin/${z.id}`]);
+    assert.match(baslik?.baslik ?? '', / · Op 10 Adım 1$/);
+    const bekleyen = await izin('operator', 'POST', `/uretim-emirleri/${id}/kartsiz-izin-iste`, { isEmriId: ie });
+    const acik = (ad: string) => istek<{ izin: KartsizIzin | null }>(ad, 'GET', `/uretim-emirleri/${id}/kartsiz-izin?isEmriId=${ie}`);
+    assert.equal((await acik('operator')).govde.izin?.id, bekleyen.id, 'herkes yalnız kendi kaydını görür');
+    assert.equal((await acik('yetkili')).govde.izin?.id, z.id);
+    await izin('mudur', 'POST', `/uretim-emirleri/kartsiz-izinler/${z.id}/karar`, { sonuc: 'izin', gerekce: 'Deneme' });
+    assert.deepEqual([(await acik('yetkili')).govde.izin?.id, (await acik('yetkili')).govde.izin?.durum], [z.id, 'izin'], 'pencere yeniden açılınca izin okunur');
+    const yine = await izin('yetkili', 'POST', `/uretim-emirleri/${id}/kartsiz-izin-iste`, { isEmriId: ie });
+    assert.deepEqual([yine.id, yine.durum], [z.id, 'izin'], 'verilmiş izin varken yeniden çağırma yeni istek açmaz');
+    await o().sahip.sorgu("UPDATE uretim_emirleri_kartsiz_izin SET karar_an = karar_an - interval '11 minutes', istek_an = istek_an - interval '11 minutes' WHERE id = $1", [z.id]);
+    assert.equal((await acik('yetkili')).govde.izin, null, 'süresi dolan izin pencereye gelmez');
+    const ikinci = await izin('yetkili', 'POST', `/uretim-emirleri/${id}/kartsiz-izin-iste`, { isEmriId: ie });
+    assert.ok(ikinci.id !== z.id && ikinci.durum === 'bekliyor', 'süresi dolan izin yerine yeni istek açılır');
+    await baslat('yetkili', id, ie, { refakatPartisiId: null, gerekce: 'Kendi gerekçem', izinId: null });
+    assert.equal((await izin('yetkili', 'GET', `/uretim-emirleri/kartsiz-izinler/${ikinci.id}`)).durum, 'iptal', 'izinsiz başlayınca bekleyen istek açık kalmaz');
+    assert.equal(await bildirimSayisi(ikinci.id, true), 0, 'yetkilinin bildirimi düşer');
+    assert.equal((await izin('operator', 'GET', `/uretim-emirleri/kartsiz-izinler/${bekleyen.id}`)).durum, 'bekliyor', 'başkasının başlatması isteği kapatmaz');
+  });
 });

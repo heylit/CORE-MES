@@ -25,8 +25,8 @@ export const kartsizIzinCevabi = z.object({
   id: KIMLIK,
   durum: z.enum(KARTSIZ_IZIN_DURUMLARI),
   emir: z.object({ id: KIMLIK, no: z.string() }),
-  // Adımlı emirde adımın sırası ve adı; adımsız eski emirde null.
-  adim: z.object({ id: KIMLIK, sira: z.number().int(), ad: z.string() }).nullable(),
+  // Adımlı emirde adımın sırası, operasyon numarası (ekranda "Op 20") ve adı; adımsız eski emirde null.
+  adim: z.object({ id: KIMLIK, sira: z.number().int(), opNo: z.number().int(), ad: z.string() }).nullable(),
   isteyen: z.object({ id: KIMLIK, ad: z.string() }),
   istekAn: zamanSemasi,
   kararVeren: z.string().nullable(),
@@ -36,3 +36,8 @@ export const kartsizIzinCevabi = z.object({
   gecerlilikBitis: zamanSemasi.nullable(),
 });
 export type KartsizIzin = z.output<typeof kartsizIzinCevabi>;
+
+// Terminalin başlat penceresi açılınca kişinin bu işteki açık kaydı (cevap bekleyen istek ya da kullanılmamış izin); yoksa izin null.
+export const kartsizIzinAcikSorgusu = z.object({ isEmriId: yolKimligi.optional() }).strict();
+export const kartsizIzinAcikCevabi = z.object({ izin: kartsizIzinCevabi.nullable() });
+export type KartsizIzinAcik = z.output<typeof kartsizIzinAcikCevabi>;

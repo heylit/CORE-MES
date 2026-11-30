@@ -3,12 +3,12 @@ import { ISO, NULLU_ISO } from '../ortak/sorgular.ts';
 
 export type KartsizIzinKayitDurumu = 'bekliyor' | 'izin' | 'ret' | 'iptal' | 'kullanildi';
 export interface KartsizIzinSatiri {
-  id: number; uretimEmriId: number; emirNo: string; isEmriId: number | null; adimSira: number | null; adimAd: string | null;
+  id: number; uretimEmriId: number; emirNo: string; isEmriId: number | null; adimSira: number | null; adimOpNo: number | null; adimAd: string | null;
   isteyenKisiId: number; isteyenAd: string; istekAn: string; durum: KartsizIzinKayitDurumu;
   kararVeren: string | null; kararGerekce: string | null; kararAn: string | null;
 }
 
-const SECIM = `z.id, z.uretim_emri_id AS "uretimEmriId", e.emir_no AS "emirNo", z.is_emri_id AS "isEmriId", a.sira AS "adimSira", a.ad AS "adimAd",
+const SECIM = `z.id, z.uretim_emri_id AS "uretimEmriId", e.emir_no AS "emirNo", z.is_emri_id AS "isEmriId", a.sira AS "adimSira", a.op_no AS "adimOpNo", a.ad AS "adimAd",
   z.isteyen_kisi_id AS "isteyenKisiId", ik.ad AS "isteyenAd", ${ISO('z.istek_an')} AS "istekAn", z.durum,
   kk.ad AS "kararVeren", z.karar_gerekce AS "kararGerekce", ${NULLU_ISO('z.karar_an')} AS "kararAn"`;
 const KAYNAK = `FROM uretim_emirleri_kartsiz_izin z
@@ -25,12 +25,26 @@ export async function kartsizIzinGetir(db: Db, id: number, kilitle = false): Pro
 }
 
 // Aynı kişinin aynı işteki bekleyen isteği yenisi açılmadan iptal olur (tek bekleyen dizini).
-export function bekleyenKartsizIzniIptalEt(db: Db, kisiId: number, uretimEmriId: number, isEmriId: number | null): Promise<unknown> {
-  return db.sorgu(
+// İş izinsiz (kartla ya da yetkili gerekçesiyle) başlayınca da kapanır; iptal edilenlerin kimliği bildirimleri kapatmak için döner.
+export async function bekleyenKartsizIzniIptalEt(db: Db, kisiId: number, uretimEmriId: number, isEmriId: number | null): Promise<number[]> {
+  const satirlar = await db.sorgu<{ id: number }>(
     `UPDATE uretim_emirleri_kartsiz_izin SET durum = 'iptal'
-      WHERE isteyen_kisi_id = $1 AND uretim_emri_id = $2 AND coalesce(is_emri_id, 0) = coalesce($3::int, 0) AND durum = 'bekliyor'`,
+      WHERE isteyen_kisi_id = $1 AND uretim_emri_id = $2 AND coalesce(is_emri_id, 0) = coalesce($3::int, 0) AND durum = 'bekliyor'
+      RETURNING id`,
     [kisiId, uretimEmriId, isEmriId],
   );
+  return satirlar.map((x) => x.id);
+}
+
+// Kişinin bu işteki son açık kaydı (cevap bekleyen istek ya da kullanılmamış izin); başlat penceresi yeniden açılınca bununla sürer.
+export async function acikKartsizIzin(db: Db, kisiId: number, uretimEmriId: number, isEmriId: number | null): Promise<KartsizIzinSatiri | null> {
+  const [s] = await db.sorgu<KartsizIzinSatiri>(
+    `SELECT ${SECIM} ${KAYNAK}
+      WHERE z.isteyen_kisi_id = $1 AND z.uretim_emri_id = $2 AND coalesce(z.is_emri_id, 0) = coalesce($3::int, 0) AND z.durum IN ('bekliyor', 'izin')
+      ORDER BY z.id DESC LIMIT 1`,
+    [kisiId, uretimEmriId, isEmriId],
+  );
+  return s ?? null;
 }
 
 export async function kartsizIzinEkle(db: Db, y: { uretimEmriId: number; isEmriId: number | null; kisiId: number; an: string }): Promise<number> {
