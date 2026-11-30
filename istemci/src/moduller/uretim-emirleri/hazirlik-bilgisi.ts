@@ -44,6 +44,22 @@ export const MADDE: { [K in HazirlikMaddesi]: MaddeBilgisi<K> } = {
   // 3651: aparatın ayırma, konum ve iade ekranları Takımhane'dedir; hazırlık maddesi (stokta en az bir adet) değişmedi, yalnız bağlantı oraya gider.
   aparat: { ad: 'Aparat', kisa: 'Aparat', sahip: 'Takımhane', git: { yol: '/takimhane/emirler', islem: 'sayfa.takimhane', ad: "Takımhane'de aç" }, uyarir: true },
   'olcu-aleti': { ad: 'Ölçü aleti (kalibrasyon)', kisa: 'Ölçü', sahip: 'Ölçü Aletleri', git: { yol: '/kalibrasyon', islem: 'sayfa.kalibrasyon', ad: "Ölçü Aletleri'nde aç" }, uyarir: true },
+  // 3948: operasyona özgü maddeler Adım Durumu'nda elle işaretlenir; sahibi modül yoktur. Adlar göçtekiyle aynıdır.
+  ayna: { ad: 'Ayna / pens / bağlama hazır', kisa: 'Bağlama', sahip: 'Elle onay', git: null, uyarir: true },
+  'sifir-noktasi': { ad: 'Sıfır noktası alındı', kisa: 'Sıfır', sahip: 'Elle onay', git: null, uyarir: true },
+  'kaynak-sarf': { ad: 'Kaynak teli ve gazı hazır', kisa: 'Tel / gaz', sahip: 'Elle onay', git: null, uyarir: true },
+  wps: { ad: 'Kaynak talimatı (WPS) geçerli', kisa: 'WPS', sahip: 'Elle onay', git: null, uyarir: true },
+  banyo: { ad: 'Banyo / kabin hazır', kisa: 'Banyo', sahip: 'Elle onay', git: null, uyarir: true },
+  'kontrol-plani': { ad: 'Kontrol planı hazır', kisa: 'Kontrol planı', sahip: 'Elle onay', git: null, uyarir: true },
+  sertifika: { ad: 'Malzeme sertifikası / tedarikçi belgesi geldi', kisa: 'Sertifika', sahip: 'Elle onay', git: null, uyarir: true },
+  irsaliye: { ad: 'Sevk irsaliyesi hazır', kisa: 'İrsaliye', sahip: 'Elle onay', git: null, uyarir: true },
+  'markalama-icerik': { ad: 'Markalama içeriği (yazı, kod, logo) onaylı', kisa: 'Markalama içeriği', sahip: 'Elle onay', git: null, uyarir: true },
+  'markalama-program': { ad: 'Markalama programı / şablonu hazır', kisa: 'Markalama prog.', sahip: 'Elle onay', git: null, uyarir: true },
+  'kenar-sarti': { ad: 'Kenar şartı belli (çapak, pah, yüzey)', kisa: 'Kenar şartı', sahip: 'Elle onay', git: null, uyarir: true },
+  'el-aleti': { ad: 'El aletleri ve aşındırıcılar hazır', kisa: 'El aleti', sahip: 'Elle onay', git: null, uyarir: true },
+  'depo-yeri': { ad: 'Depo yeri / raf ayrıldı', kisa: 'Depo yeri', sahip: 'Elle onay', git: null, uyarir: true },
+  ambalaj: { ad: 'Ambalaj malzemesi hazır', kisa: 'Ambalaj', sahip: 'Elle onay', git: null, uyarir: true },
+  'paket-etiketi': { ad: 'Etiket ve paketleme talimatı hazır', kisa: 'Paket etiketi', sahip: 'Elle onay', git: null, uyarir: true },
 };
 
 // Hücre kimliği: emir geneli madde yalnız madde, iş emri düzeyindeki madde madde ve iş emri.

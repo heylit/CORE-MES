@@ -66,3 +66,56 @@ export function gecerliKapaliMaddeler(
 // 3741: aynı ad aynı OP'ye ikinci kez eklenmez (büyük küçük harf ve baştaki sondaki boşluk önemsiz).
 export const maddeAdiAnahtari = (ad: string): string => ad.trim().replace(/\s+/g, ' ').toLocaleLowerCase('tr');
 export const maddeAdiVarMi = (mevcut: readonly string[], ad: string): boolean => mevcut.some((m) => maddeAdiAnahtari(m) === maddeAdiAnahtari(ad));
+
+// 3948: operasyon türüne göre önerilen hazırlık listesi. Öneri yalnız "gerekmez" maddeleri söyler; listede olmayan (yeni eklenen ya da özel) madde gerekli kalır.
+// Öneri kendiliğinden yazılmaz: kişi Şablon ekranında yükler ve kendi adıyla kaydeder (3688 kuralı). Durduran madde (CNC, çizim, yayın) öneride kapalı olsa da
+// yalnız müdür kapatır (3740); müdür olmayanın kaydında gerekli kalır. Tür koduna özel satır grubu geçer; grubu bilinmeyen tür için öneri yoktur.
+export interface HazirlikOnerisi { anahtar: string; ad: string; gerekmez: readonly string[] }
+const TAKIMSIZ = ['takim-omru', 'takim-hazirla'] as const;
+const ONERILER: Readonly<Record<string, HazirlikOnerisi>> = {
+  'talasli-cnc': { anahtar: 'talasli-cnc', ad: 'Talaşlı CNC', gerekmez: [] },
+  'talasli-konvansiyonel': { anahtar: 'talasli-konvansiyonel', ad: 'Talaşlı konvansiyonel', gerekmez: ['cnc', 'takim-omru'] },
+  'kesim-programli': { anahtar: 'kesim-programli', ad: 'Programlı kesim', gerekmez: [...TAKIMSIZ, 'aparat'] },
+  'kesim-sekillendirme': { anahtar: 'kesim-sekillendirme', ad: 'Elle kesim ve şekillendirme', gerekmez: ['cnc', ...TAKIMSIZ] },
+  'kaynak': { anahtar: 'kaynak', ad: 'Kaynak', gerekmez: ['cnc', ...TAKIMSIZ] },
+  'kaynak-robot': { anahtar: 'kaynak-robot', ad: 'Robot kaynak', gerekmez: [...TAKIMSIZ] },
+  'yuzey': { anahtar: 'yuzey', ad: 'Isıl işlem, yüzey, kaplama ve boya', gerekmez: ['cnc', ...TAKIMSIZ, 'aparat'] },
+  'markalama': { anahtar: 'markalama', ad: 'Markalama', gerekmez: ['cnc', 'malzeme', ...TAKIMSIZ, 'olcu-aleti'] },
+  'markalama-lazer': { anahtar: 'markalama-lazer', ad: 'Lazer markalama', gerekmez: ['malzeme', ...TAKIMSIZ, 'olcu-aleti'] },
+  'montaj': { anahtar: 'montaj', ad: 'Montaj', gerekmez: ['cnc', ...TAKIMSIZ, 'makine'] },
+  'kalite': { anahtar: 'kalite', ad: 'Kalite', gerekmez: ['cnc', 'malzeme', ...TAKIMSIZ, 'makine', 'aparat'] },
+  'kalite-cmm': { anahtar: 'kalite-cmm', ad: 'Koordinat ölçüm (CMM)', gerekmez: ['malzeme', ...TAKIMSIZ, 'aparat'] },
+  'paketleme': { anahtar: 'paketleme', ad: 'Paketleme', gerekmez: ['cnc', ...TAKIMSIZ, 'makine', 'aparat', 'olcu-aleti'] },
+  'fason': { anahtar: 'fason', ad: 'Fason', gerekmez: ['cnc', 'yayin', ...TAKIMSIZ, 'makine', 'aparat', 'olcu-aleti'] },
+};
+const KOD_ONERISI: Readonly<Record<string, string>> = {
+  TRN: 'talasli-cnc', FRZ: 'talasli-cnc', IMM: 'talasli-cnc', TSL: 'talasli-cnc', TEL: 'talasli-cnc', DLE: 'talasli-cnc',
+  LZR: 'kesim-programli', PLZ: 'kesim-programli', SJT: 'kesim-programli', ZMB: 'kesim-programli',
+  RBK: 'kaynak-robot', LMK: 'markalama-lazer', KMM: 'kalite-cmm',
+};
+const GRUP_ONERISI: Readonly<Record<string, string>> = {
+  TAL: 'talasli-konvansiyonel', KES: 'kesim-sekillendirme', SKL: 'kesim-sekillendirme', KYN: 'kaynak',
+  ISL: 'yuzey', YZY: 'yuzey', KAP: 'yuzey', BOY: 'yuzey', MRK: 'markalama', MON: 'montaj', KAL: 'kalite', PAK: 'paketleme', FAS: 'fason',
+};
+export function hazirlikOnerisi(tip: { kod: string; grup: string } | null): HazirlikOnerisi | null {
+  if (tip === null) return null;
+  const anahtar = KOD_ONERISI[tip.kod] ?? GRUP_ONERISI[tip.grup];
+  return anahtar === undefined ? null : ONERILER[anahtar] ?? null;
+}
+export const hazirlikOnerisiAnahtarla = (anahtar: string): HazirlikOnerisi | null => ONERILER[anahtar] ?? null;
+export const ONERI_YOK = 'Bu öneri bulunamadı.';
+export const ONERI_HEPSI_DOLU = 'Bu öneriyi alan türlerin hepsinin şablonu zaten var.';
+
+// 3948: operasyona özgü madde yalnız tanımdaki gruplarda gerekli; grup listesi yoksa her türde. Türü olmayan adım (grup null) grup dışıdır.
+export const grupIcindeMi = (operasyonGruplari: readonly string[] | null, grup: string | null): boolean =>
+  operasyonGruplari === null || (grup !== null && operasyonGruplari.includes(grup));
+
+// Öneriden şablon satırları: açık her madde yazılır; öneride gerekmez olan ya da grubu dışındaki madde kapanır; durduran madde müdür değilse gerekli kalır.
+export function oneriSatirlari(
+  oneri: HazirlikOnerisi, acikMaddeler: readonly { kod: string; operasyonGruplari?: readonly string[] | null }[], grup: string | null, durduran: ReadonlySet<string>, mudurMu: boolean,
+): Satir[] {
+  const kapali = new Set(oneri.gerekmez);
+  return acikMaddeler.map((m) => ({
+    madde: m.kod, gerekli: (!kapali.has(m.kod) && grupIcindeMi(m.operasyonGruplari ?? null, grup)) || (durduran.has(m.kod) && !mudurMu), rolId: null, gun: 0,
+  }));
+}

@@ -17,7 +17,7 @@ import { kullaniciYukle, rolAl, rolAta, yoneticiOlustur } from '../kisiler/disar
 import { kimlikCozucu } from '../oturum/disari.ts';
 import { acikEmir, baslatmaDenetle, emirBaslat, emirBitir, emirDevam, emirDilimi, emirDuraklat, emirSayim, geridekiOnculler, katil, kararliSayimiSonuclandir, uretimEmriAc } from './disari.ts';
 import type { BaslatmaKarti, IsEmriGirdisi } from './disari.ts';
-import { hazirlikCozucusuKaydet } from './hazirlik.ts';
+import { hazirlikCozucusuKaydet, operasyonaOzguCozuculeriKaldir } from './hazirlik.ts';
 import type { HazirlikCozucusu } from './hazirlik.ts';
 import { ADIM_ACIK_DEGIL, ADIM_BASLAMIS, ADIM_SECILMELI, IS_EMRI_YOK, MAKINE_DOLU } from './kurallar.ts';
 
@@ -107,7 +107,10 @@ describe('uretim-emirleri paralel adım (kart 639, gerçek PostgreSQL)', () => {
 
   // Sabit eski rota revizyonunda; rota hazırlık uyarısı (UE-B13) bu dosyanın ölçtüğü sıra uyarısını örtmesin.
   let rotaCozucusu: HazirlikCozucusu | null = null;
+  // 3948: operasyona özgü maddeler bu dosyanın ölçtüğü uyarıya karışmaz (kendi testi hazirlik-onerisi.test.ts).
+  let ozguGeri: (() => void) | undefined;
   before(async () => {
+    ozguGeri = operasyonaOzguCozuculeriKaldir();
     rotaCozucusu = hazirlikCozucusuKaydet('rota', null);
     ortam = await testVeritabaniKur('uretim_paralel_adim');
     app = await uygulamaKur({ vt: ortam.vt, ayar: ortam.ayar, kimlik: kimlikCozucu(ortam.vt), denetle: denetimYaz, tekrar: tekrarDeposu });
@@ -125,7 +128,7 @@ describe('uretim-emirleri paralel adım (kart 639, gerçek PostgreSQL)', () => {
       "INSERT INTO rota_revizyonu (malzeme_id, malzeme_turu, harf, durum, acan_kisi_id, iptal_eden_kisi_id, iptal_etme) VALUES ($1, 'mamul', 'ZZ', 'iptal', $2, $2, now()) RETURNING id",
       [urunNo, yoneticiId]))!.id;
   });
-  after(async () => { hazirlikCozucusuKaydet('rota', rotaCozucusu); await ortam?.kaldir(); });
+  after(async () => { hazirlikCozucusuKaydet('rota', rotaCozucusu); ozguGeri?.(); await ortam?.kaldir(); });
 
   test('akışlı adım önceki sürerken başlar; komut adımı yoldan ya da gövdeden alır; aşım uyarır ve iz bırakır; önceki bitmeden sonraki bitmez', async () => {
     const a = await makineliIstasyon();

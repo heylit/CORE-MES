@@ -12,7 +12,7 @@ import {
   adimDurumuCevabi, adimDurumuTerminalCevabi, adimMatrisiCevabi, adimMatrisiSorgusu, statuTopluCevabi, statuTopluGovdesi, elleStatuGovdesi, elleStatuKaldirGovdesi, hazirlikElleEksikGovdesi, hazirlikOnayiGovdesi, hazirlikOnayiKaldirGovdesi, hazirlikTopluGovdesi, listeEkleGovdesi, listeKaldirGovdesi, opSablonFarkiGovdesi, opSablonFarkiKaldirGovdesi, opSablonFarklariCevabi, listeFotografiParametresi, listeIsaretleGovdesi,
   arsivOnizlemeCevabi, arsiveAlCevabi, arsiveAlGovdesi, emirKapatGovdesi, kapanisCevabi, kapanisGeriAcGovdesi, kapanisListeCevabi, kapanislarSorgusu, kapanisMuafGovdesi, kapanisOnayGovdesi, kapanisRetGovdesi,
 } from '#paylasilan/sozlesme/uretim-emirleri.ts';
-import { hazirlikSablonTuruParametresi, hazirlikSablonuCevabi, hazirlikSablonuOzelCevabi, hazirlikSablonuOzelParametresi, hazirlikSablonuOzelYazGovdesi, hazirlikSablonuYazCevabi, hazirlikSablonuYazGovdesi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
+import { hazirlikOneriUygulaCevabi, hazirlikOneriUygulaGovdesi, hazirlikSablonTuruParametresi, hazirlikSablonuCevabi, hazirlikSablonuOzelCevabi, hazirlikSablonuOzelParametresi, hazirlikSablonuOzelYazGovdesi, hazirlikSablonuYazCevabi, hazirlikSablonuYazGovdesi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { ADIM_DURUMU_OKUMA_ISLEMLERI } from './kurallar.ts';
 import { emrinTerminOnerisi, siparisinTerminOnerileri, terminKarariVer } from './termin-onerisi.ts';
 import { adimDurumu, adimDurumuTerminal, adimMatrisi, statuTopluYaz, elleStatuKaldir, elleStatuYaz, hazirlikElleEksik, hazirlikOnayKaldir, hazirlikOnayla, hazirlikTopluYaz, listeFotografi, listeIsaretle, listeMaddesiEkle, listeMaddesiKaldir, opSablonFarkiKaldirAkis, opSablonFarkiYazAkis } from './adim-durumu.ts';
@@ -35,7 +35,7 @@ import { hataliKaydet, hataliKayitlari } from './hatali-parca.ts';
 import { hazirlik, hazirliklar, muafiyetVer } from './hazirlik.ts';
 import { GEREKMEZ_YETKISI, gerekmezIsaretle, gerekmezKaldir } from './hazirlik-gerekmez.ts';
 import { hazirlikMaddeleri, hazirlikMaddesiDegistir, ozelHazirlikMaddesiEkle } from './hazirlik-maddeleri.ts';
-import { SABLON_YAZMA_YETKISI, hazirlikSablonu, hazirlikSablonuOzel, hazirlikSablonuOzelSil, hazirlikSablonuOzelYaz, hazirlikSablonuYaz } from './hazirlik-sablonu.ts';
+import { SABLON_YAZMA_YETKISI, hazirlikOneriUygula, hazirlikSablonu, hazirlikSablonuOzel, hazirlikSablonuOzelSil, hazirlikSablonuOzelYaz, hazirlikSablonuYaz } from './hazirlik-sablonu.ts';
 import { hazirlikDagit, hazirlikMatrisi, hazirlikProjesiKur, hazirlikProjesiSecenekleri as hazirlikProjesiSecenekleriAl } from './hazirlik-gorevi.ts';
 import { emirKapat, kapanis, kapanisGeriAc, kapanislar, kapanisMuafTut, kapanisOnayla, kapanisReddet } from './kapanis.ts';
 import {
@@ -468,6 +468,16 @@ const adimliUclar = [
     cevap: hazirlikSablonuYazCevabi,
     tekrarKorumali: true,
     isle: ({ db, kullanici, parametre, govde }) => hazirlikSablonuYaz(db, kullanici, parametre.tur, govde),
+  }),
+  // 3948: önerilen listeyi aynı öneriyi alan, şablonu olmayan türlere yazar; yetki tür şablonuyla aynıdır.
+  uc({
+    yontem: 'POST',
+    yol: '/hazirlik-sablonu/oneri-uygula',
+    yetki: SABLON_YAZMA_YETKISI,
+    govde: hazirlikOneriUygulaGovdesi,
+    cevap: hazirlikOneriUygulaCevabi,
+    tekrarKorumali: true,
+    isle: ({ db, kullanici, govde }) => hazirlikOneriUygula(db, kullanici, govde),
   }),
   uc({
     yontem: 'GET',

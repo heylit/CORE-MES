@@ -61,4 +61,8 @@ export function useHazirlikOzeti(paketler: readonly Pkg[]): { harita: ReadonlyMa
 
 // Madde sırası (durduranlar önce): listede eksik madde çipleri bu sırayla dizilir (3606-2).
 // Sıra tek kaynakta: kayıt tipi yeni maddeyi eksik bırakırsa derleme durur; test HAZIRLIK_MADDELERI ile eşitliği denetler.
-export const MADDE_SIRASI: Record<HazirlikMaddesi, number> = { cnc: 0, cizim: 1, yayin: 2, rota: 3, malzeme: 4, 'takim-omru': 5, 'takim-hazirla': 6, makine: 7, talimat: 8, 'ek-madde': 9, aparat: 10, 'olcu-aleti': 11 };
+export const MADDE_SIRASI: Record<HazirlikMaddesi, number> = {
+  cnc: 0, cizim: 1, yayin: 2, rota: 3, malzeme: 4, 'takim-omru': 5, 'takim-hazirla': 6, makine: 7, talimat: 8, 'ek-madde': 9, aparat: 10, 'olcu-aleti': 11,
+  ayna: 12, 'sifir-noktasi': 13, 'kaynak-sarf': 14, wps: 15, banyo: 16, 'kontrol-plani': 17, sertifika: 18, irsaliye: 19,
+  'markalama-icerik': 20, 'markalama-program': 21, 'kenar-sarti': 22, 'el-aleti': 23, 'depo-yeri': 24, ambalaj: 25, 'paket-etiketi': 26,
+};

@@ -3,7 +3,7 @@ import { after, before, describe, test } from 'node:test';
 import { testVeritabaniKur } from '#cekirdek/test-vt.ts';
 import type { TestVeritabani } from '#cekirdek/test-vt.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
-import { hazirlikCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
+import { OPERASYONA_OZGU_MADDELER, hazirlikCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import type { HazirlikMaddesi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { kullaniciYukle, rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { uretimEmriAc } from './disari.ts';
@@ -83,6 +83,7 @@ describe('uretim-emirleri hazırlık matrisi (2060, gerçek PostgreSQL)', () => 
       // Özel proses matristen çıktı (2146-1 a); uyaran maddelerin hâli kendi testinde (hazirlik-uyari.test.ts), çözücüleri kablolamaya bağlı.
       assert.deepEqual(v.maddeler.map((m) => [m.madde, m.isEmriDuzeyi]), [
         ['cnc', true], ['cizim', false], ['yayin', true], ['rota', false], ['malzeme', true], ['takim-omru', true], ['takim-hazirla', true], ['makine', true], ['talimat', true], ['ek-madde', true], ['aparat', true], ['olcu-aleti', true],
+        ...OPERASYONA_OZGU_MADDELER.map((m) => [m, true]),
       ]);
       assert.deepEqual(v.maddeler.slice(0, 2).map((m) => [m.madde, m.durum]), [['cnc', 'eksik'], ['cizim', 'eksik']]);
       assert.deepEqual(v.isEmirleri.map((s) => [s.isEmriId, s.opNo, s.bitti, s.maddeler.filter((m) => m.madde === 'cnc').map((m) => [m.madde, m.durum])]), [

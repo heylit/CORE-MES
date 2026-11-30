@@ -3,7 +3,7 @@ import { after, before, describe, test } from 'node:test';
 import { testVeritabaniKur } from '#cekirdek/test-vt.ts';
 import type { TestVeritabani } from '#cekirdek/test-vt.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
-import { HAZIRLIK_MADDELERI, hazirlikCevabi, hazirlikUyarirMi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
+import { HAZIRLIK_MADDELERI, OPERASYONA_OZGU_MADDELER, hazirlikCevabi, hazirlikUyarirMi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { kullaniciYukle, rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { isEmriTakimHazirliklari } from '../cnc-kurulum/disari.ts';
 import { emirRotaHazirliklari } from '../rota/disari.ts';
@@ -11,7 +11,7 @@ import { isEmriMalzemeHazirliklari } from '../stok/disari.ts';
 import { uretimEmriAc } from './disari.ts';
 import type { IsEmriGirdisi } from './disari.ts';
 import { baslatmaDenetimi } from './baslatma-denetimi.ts';
-import { hazirlik, hazirlikCozucusuKaydet, hazirlikDenetimi, hazirlikUyarilari, muafiyetVer } from './hazirlik.ts';
+import { hazirlik, hazirlikCozucusuKaydet, hazirlikDenetimi, hazirlikUyarilari, muafiyetVer, operasyonaOzguCozuculeriKaldir } from './hazirlik.ts';
 import type { HazirlikCozucusu } from './hazirlik.ts';
 import { MUAF_MADDE_YOK, MUAF_TUTULUR, hazirlikEngeli, hazirlikUyarisi, makineHazirligi, talimatHazirligi } from './kurallar.ts';
 
@@ -19,8 +19,9 @@ import { MUAF_MADDE_YOK, MUAF_TUTULUR, hazirlikEngeli, hazirlikUyarisi, makineHa
 // davranışı değişmez: uyaran madde eksikken de iş emri başlar.
 describe('uretim-emirleri hazırlık kuralları, uyaran maddeler (2146-1 a)', () => {
   test('madde listesi: durduran CNC, çizim ve paket yayını (2227), uyaran rota, malzeme, takım ömrü, makine, talimat, ek madde, aparat, ölçü aleti (2893-4 a); özel proses yok', () => {
-    assert.deepEqual([...HAZIRLIK_MADDELERI], ['cnc', 'cizim', 'yayin', 'rota', 'malzeme', 'takim-omru', 'takim-hazirla', 'makine', 'talimat', 'ek-madde', 'aparat', 'olcu-aleti']);
-    assert.deepEqual(HAZIRLIK_MADDELERI.filter(hazirlikUyarirMi), ['rota', 'malzeme', 'takim-omru', 'takim-hazirla', 'makine', 'talimat', 'ek-madde', 'aparat', 'olcu-aleti']);
+    // 3948: operasyona özgü maddeler uyaran listenin sonundadır.
+    assert.deepEqual([...HAZIRLIK_MADDELERI], ['cnc', 'cizim', 'yayin', 'rota', 'malzeme', 'takim-omru', 'takim-hazirla', 'makine', 'talimat', 'ek-madde', 'aparat', 'olcu-aleti', ...OPERASYONA_OZGU_MADDELER]);
+    assert.deepEqual(HAZIRLIK_MADDELERI.filter(hazirlikUyarirMi), ['rota', 'malzeme', 'takim-omru', 'takim-hazirla', 'makine', 'talimat', 'ek-madde', 'aparat', 'olcu-aleti', ...OPERASYONA_OZGU_MADDELER]);
     assert.deepEqual([...MUAF_TUTULUR], ['cnc'], 'muafiyet yalnız matristeki durduran maddeye');
   });
 
@@ -55,6 +56,7 @@ describe('uretim-emirleri hazırlık kuralları, uyaran maddeler (2146-1 a)', ()
 });
 
 describe('uretim-emirleri hazırlık, uyaran maddeler (2146-1 a, gerçek PostgreSQL)', () => {
+  const ozgu: ReadonlySet<string> = new Set(OPERASYONA_OZGU_MADDELER);
   let ortam: TestVeritabani | undefined;
   let yoneticiId = 0;
   let projeId = 0;
@@ -96,7 +98,10 @@ describe('uretim-emirleri hazırlık, uyaran maddeler (2146-1 a, gerçek Postgre
        ON CONFLICT (makine_id) DO UPDATE SET durum = EXCLUDED.durum, surum = istasyonlar_makine_durumu.surum + 1`,
     [makineId, durum, yoneticiId]);
 
+  // 3948: operasyona özgü maddeler bu dosyanın ölçtüğü uyarıya karışmaz (kendi testi hazirlik-onerisi.test.ts).
+  let ozguGeri: (() => void) | undefined;
   before(async () => {
+    ozguGeri = operasyonaOzguCozuculeriKaldir();
     ortam = await testVeritabaniKur('uretim_hazirlik_uyari');
     yoneticiId = await ortam.vt.tx((db) => yoneticiOlustur(db, { ad: 'Deneme Yönetici', kullaniciAdi: 'yonetici', parola: 'dogru-parola-1' }));
     projeId = (await ortam.sahip.tek<{ id: number }>(
@@ -119,7 +124,7 @@ describe('uretim-emirleri hazırlık, uyaran maddeler (2146-1 a, gerçek Postgre
     istasyonId = (await ortam.sahip.tek<{ id: number }>("INSERT INTO istasyon (kod, ad, is_merkezi_id) VALUES ('HZUI', 'Deneme İstasyonu', $1) RETURNING id", [im?.id]))!.id;
     makineId = (await ortam.sahip.tek<{ id: number }>("INSERT INTO makine (kod, ad, istasyon_id) VALUES ('HZU1', 'Tezgah', $1) RETURNING id", [istasyonId]))!.id;
   });
-  after(async () => { await ortam?.kaldir(); });
+  after(async () => { ozguGeri?.(); await ortam?.kaldir(); });
 
   test('uyaran madde eksikken başlatma denetimi engel vermez, matris eksik gösterir; durduran madde eksikse engel kalır', async () => {
     const { uretimEmriId: id, isEmriIdleri: [ie1] } = await emirAc(eskiRev, [adim(1)]);
@@ -136,11 +141,11 @@ describe('uretim-emirleri hazırlık, uyaran maddeler (2146-1 a, gerçek Postgre
       assert.deepEqual(await o().vt.okumaTx((db) => baslatmaDenetimi(db, olay)), { engel: null, uyarilar: [uyari] });
       const v = hazirlikCevabi.parse(await o().vt.okumaTx((db) => hazirlik(db, id)));
       // Ek madde sütunu göçle kapalıdır (3494-3 a): çözücü eksik dese de sayılmaz.
-      assert.deepEqual(v.maddeler.filter((m) => hazirlikUyarirMi(m.madde)).map((m) => [m.madde, m.durum, m.muafTutulur]), [
+      assert.deepEqual(v.maddeler.filter((m) => hazirlikUyarirMi(m.madde) && !ozgu.has(m.madde)).map((m) => [m.madde, m.durum, m.muafTutulur]), [
         ['rota', 'eksik', false], ['malzeme', 'eksik', false], ['takim-omru', 'eksik', false], ['takim-hazirla', 'gerekmez', false], ['makine', 'eksik', false], ['talimat', 'gerekmez', false], ['ek-madde', 'gerekmez', false],
         ['aparat', 'gerekmez', false], ['olcu-aleti', 'gerekmez', false],
       ]);
-      assert.deepEqual(v.isEmirleri[0]?.maddeler.map((m) => m.madde), ['cnc', 'yayin', 'malzeme', 'takim-omru', 'takim-hazirla', 'makine', 'talimat', 'ek-madde', 'aparat', 'olcu-aleti'], 'iş emri düzeyindeki maddeler satırda');
+      assert.deepEqual(v.isEmirleri[0]?.maddeler.map((m) => m.madde).filter((m) => !ozgu.has(m)), ['cnc', 'yayin', 'malzeme', 'takim-omru', 'takim-hazirla', 'makine', 'talimat', 'ek-madde', 'aparat', 'olcu-aleti'], 'iş emri düzeyindeki maddeler satırda');
 
       hazirlikCozucusuKaydet('cnc', async (_db, idler) => new Map(idler.map((x) => [x, { durum: 'suruyor', secildi: true } as const])));
       assert.equal(await o().vt.okumaTx((db) => hazirlikDenetimi(db, olay)),

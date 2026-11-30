@@ -73,6 +73,22 @@ export const HAZIRLIK_METNI: Record<(typeof HAZIRLIK_MADDELERI)[number], string>
   cnc: 'CNC kurulumu', cizim: 'Çizim revizyonu', yayin: 'Terminale gönderildi', rota: 'Rota yürürlükte', malzeme: 'Malzeme (girdi stoğu)',
   'takim-omru': 'Takım ömrü', 'takim-hazirla': 'Takım hazırla', makine: 'Makine durumu', talimat: 'Hazırlık talimatı',
   'ek-madde': 'Ek hazırlık maddesi', aparat: 'Aparat', 'olcu-aleti': 'Ölçü aleti (kalibrasyon)',
+  // 3948: operasyona özgü maddeler (adlar göçtekiyle aynı).
+  ayna: 'Ayna / pens / bağlama hazır',
+  'sifir-noktasi': 'Sıfır noktası alındı',
+  'kaynak-sarf': 'Kaynak teli ve gazı hazır',
+  wps: 'Kaynak talimatı (WPS) geçerli',
+  banyo: 'Banyo / kabin hazır',
+  'kontrol-plani': 'Kontrol planı hazır',
+  sertifika: 'Malzeme sertifikası / tedarikçi belgesi geldi',
+  irsaliye: 'Sevk irsaliyesi hazır',
+  'markalama-icerik': 'Markalama içeriği (yazı, kod, logo) onaylı',
+  'markalama-program': 'Markalama programı / şablonu hazır',
+  'kenar-sarti': 'Kenar şartı belli (çapak, pah, yüzey)',
+  'el-aleti': 'El aletleri ve aşındırıcılar hazır',
+  'depo-yeri': 'Depo yeri / raf ayrıldı',
+  ambalaj: 'Ambalaj malzemesi hazır',
+  'paket-etiketi': 'Etiket ve paketleme talimatı hazır',
 };
 
 

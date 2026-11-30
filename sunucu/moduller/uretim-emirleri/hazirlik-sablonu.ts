@@ -3,13 +3,13 @@ import { cakisma, dogrulama, yetkiYok } from '#cekirdek/hata.ts';
 import { islemVarMi } from '#cekirdek/yetki.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
 import { bulunamadi } from '#cekirdek/hata.ts';
-import type { OpSablonFarki, OpSablonFarkiGovdesi, OpSablonFarkiKaldirGovdesi, HazirlikSablonuOzelCevabi, HazirlikSablonuOzelYazGovdesi, HazirlikSablonuCevabi, HazirlikSablonuYazCevabi, HazirlikSablonuYazGovdesi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
+import type { HazirlikOneriUygulaCevabi, HazirlikOneriUygulaGovdesi, OpSablonFarki, OpSablonFarkiGovdesi, OpSablonFarkiKaldirGovdesi, HazirlikSablonuOzelCevabi, HazirlikSablonuOzelYazGovdesi, HazirlikSablonuCevabi, HazirlikSablonuYazCevabi, HazirlikSablonuYazGovdesi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { operasyonTipleri } from '../istasyonlar/disari.ts';
 import { kisiAdlari, rolSecenekleri } from '../kisiler/disari.ts';
 import { ADIM_KAPALI_EMIR, EMIR_YOK, IS_EMRI_EMIRDE_YOK, LISTE_ADIM_BITTI } from './kurallar.ts';
 import { durduranMaddeKodlari, hazirlikMaddeTanimlari } from './hazirlik-maddeleri.ts';
 import {
-  OP_FARKI_YOK, OZEL_DURDURAN, SABLON_DEGISIKLIK_YOK, SABLON_DURDURAN_GEREKCE, SABLON_DURDURAN_YETKI, SABLON_DEGISTI, SABLON_MADDE_KAPALI, SABLON_TIP_YOK, durduranKapatmaIhlali, gecerliKapaliMaddeler, sablonIhlali, sablonKanonik, turTipi,
+  ONERI_HEPSI_DOLU, ONERI_YOK, OP_FARKI_YOK, OZEL_DURDURAN, SABLON_DEGISIKLIK_YOK, SABLON_DURDURAN_GEREKCE, SABLON_DURDURAN_YETKI, SABLON_DEGISTI, SABLON_MADDE_KAPALI, SABLON_TIP_YOK, durduranKapatmaIhlali, gecerliKapaliMaddeler, grupIcindeMi, hazirlikOnerisi, hazirlikOnerisiAnahtarla, oneriSatirlari, sablonIhlali, sablonKanonik, turTipi,
 } from './hazirlik-sablonu-kurallari.ts';
 import * as s from './sorgular.ts';
 
@@ -27,16 +27,17 @@ export async function hazirlikSablonu(db: Db, kullanici: Kullanici | null): Prom
   const roller = new Map((await rolSecenekleri(db)).map((r) => [r.id, r.ad]));
   const adlar = await kisiAdlari(db, [...new Set(surumler.map((x) => x.kisi_id))]);
   const tipler = await operasyonTipleri(db);
-  const tur = (tipId: number | null, ad: string): HazirlikSablonuCevabi['turler'][number] => {
+  const tur = (tipId: number | null, ad: string, tip: { kod: string; grup: string } | null = null): HazirlikSablonuCevabi['turler'][number] => {
     const v = surumler.find((x) => x.operasyon_tipi_id === tipId);
     return {
-      operasyonTipiId: tipId, ad, surum: v?.surum ?? null, kisiAdi: v === undefined ? null : adlar.get(v.kisi_id) ?? null, an: v?.an ?? null, gerekce: v?.gerekce ?? null,
+      operasyonTipiId: tipId, ad, grup: tip?.grup ?? null, surum: v?.surum ?? null, kisiAdi: v === undefined ? null : adlar.get(v.kisi_id) ?? null, an: v?.an ?? null, gerekce: v?.gerekce ?? null,
       satirlar: v === undefined ? [] : satirlar.filter((x) => x.surum_id === v.id).map((x) => ({
         madde: x.madde, gerekli: x.gerekli, rolId: x.rol_id, gun: x.gun, rolAdi: x.rol_id === null ? null : roller.get(x.rol_id) ?? null,
       })),
+      oneri: oneriCevabi(tip),
     };
   };
-  return { turler: [tur(null, 'Varsayılan (türü olmayan adım)'), ...tipler.map((t) => tur(t.id, t.ad))], yazar: sablonYazarMi(kullanici), durduranAcabilir: durduranKapatabilirMi(kullanici) };
+  return { turler: [tur(null, 'Varsayılan (türü olmayan adım)'), ...tipler.map((t) => tur(t.id, t.ad, t))], yazar: sablonYazarMi(kullanici), durduranAcabilir: durduranKapatabilirMi(kullanici) };
 }
 
 export async function hazirlikSablonuYaz(db: Db, kullanici: Kullanici, tur: string, g: HazirlikSablonuYazGovdesi): Promise<HazirlikSablonuYazCevabi> {
@@ -65,6 +66,32 @@ export async function hazirlikSablonuYaz(db: Db, kullanici: Kullanici, tur: stri
   return { surum };
 }
 
+const oneriCevabi = (tip: { kod: string; grup: string } | null): HazirlikSablonuCevabi['turler'][number]['oneri'] => {
+  const o = hazirlikOnerisi(tip);
+  return o === null ? null : { anahtar: o.anahtar, ad: o.ad, gerekmez: [...o.gerekmez] };
+};
+
+// 3948: öneriyi, aynı öneriyi alan ve şablonu olmayan her etkin türe ilk sürüm olarak yazar. Yazan kişi ve gerekçe her sürümde durur (3688);
+// şablonu olan türe dokunulmaz. Durduran madde yalnız müdürün kaydında kapanır (3740), müdür olmayanda gerekli kalır ve cevapta bildirilir.
+export async function hazirlikOneriUygula(db: Db, kullanici: Kullanici, g: HazirlikOneriUygulaGovdesi): Promise<HazirlikOneriUygulaCevabi> {
+  const oneri = hazirlikOnerisiAnahtarla(g.anahtar);
+  if (oneri === null) throw dogrulama(ONERI_YOK, 'anahtar');
+  const tipler = (await operasyonTipleri(db)).filter((t) => hazirlikOnerisi(t)?.anahtar === oneri.anahtar);
+  const acik = (await hazirlikMaddeTanimlari(db)).filter((m) => m.acik);
+  const durduran = await durduranMaddeKodlari(db);
+  const mudurMu = durduranKapatabilirMi(kullanici);
+  let yazilan = 0;
+  for (const t of tipler) {
+    await s.turuKilitle(db, t.id);
+    if ((await s.sonSurum(db, t.id)) !== null) continue;
+    const id = await s.surumEkle(db, t.id, 1, kullanici.id, g.gerekce);
+    for (const x of oneriSatirlari(oneri, acik, t.grup, durduran, mudurMu)) await s.satirEkle(db, id, x);
+    yazilan += 1;
+  }
+  if (yazilan === 0) throw cakisma(ONERI_HEPSI_DOLU);
+  return { yazilan, atlanan: tipler.length - yazilan, durduranKaldi: oneri.gerekmez.some((m) => durduran.has(m) && acik.some((x) => x.kod === m)) && !mudurMu };
+}
+
 // Adım matrisi: tür şablonu "gerekli değil" dediği maddeler o adımda gerekmez sayılır (tür şablonu yoksa varsayılan şablon geçerli).
 export async function sablonGerekmezMaddeleri(db: Db, isEmriIdleri: readonly number[]): Promise<Map<number, ReadonlySet<string>>> {
   const sonuc = new Map<number, ReadonlySet<string>>();
@@ -72,8 +99,17 @@ export async function sablonGerekmezMaddeleri(db: Db, isEmriIdleri: readonly num
   // Etkin şablon sürümü olmasa da emir ve OP farkları geçerlidir (sürüm yoksa şablondan kapalı madde yok).
   const surumler = await s.etkinSurumler(db);
   const satirlar = await s.surumSatirlari(db, surumler.map((x) => x.id));
-  const kapali = (surumId: string | undefined): ReadonlySet<string> => new Set(satirlar.filter((x) => x.surum_id === surumId && !x.gerekli).map((x) => x.madde));
-  const varsayilan = kapali(surumler.find((x) => x.operasyon_tipi_id === null)?.id);
+  // 3948: grubu dışındaki operasyona özgü madde, şablonda kendi satırı yoksa kapalıdır; satır varsa satır geçer.
+  const gruplu = (await hazirlikMaddeTanimlari(db)).filter((m) => (m.operasyonGruplari ?? null) !== null);
+  const gruplar = new Map((await operasyonTipleri(db, { pasiflerDahil: true })).map((t) => [t.id, t.grup as string]));
+  const kapali = (surumId: string | undefined, grup: string | null): ReadonlySet<string> => {
+    const kendi = satirlar.filter((x) => x.surum_id === surumId);
+    return new Set([
+      ...kendi.filter((x) => !x.gerekli).map((x) => x.madde),
+      ...gruplu.filter((m) => !grupIcindeMi(m.operasyonGruplari ?? null, grup) && !kendi.some((x) => x.madde === m.kod)).map((m) => m.kod),
+    ]);
+  };
+  const varsayilanId = surumler.find((x) => x.operasyon_tipi_id === null)?.id;
   const adimlar = await s.isEmirleriBul(db, isEmriIdleri);
   const farklar = await s.ozelFarklar(db, [...new Set(adimlar.map((i) => i.uretimEmriId))]);
   const durduran = await durduranMaddeKodlari(db);
@@ -82,7 +118,7 @@ export async function sablonGerekmezMaddeleri(db: Db, isEmriIdleri: readonly num
     // 3740: şablonda müdürün gerekçeyle kapattığı durduran madde o türde gerekmez sayılır (kapıya da yansır); emre özel fark durduranı yine kapatamaz.
     // Emre özel fark şablonu, OP farkı ikisini geçer; durduran madde emirde ve OP'de kapatılamaz (3642 ile aynı kural, 3741).
     const m = gecerliKapaliMaddeler(
-      tur === undefined ? varsayilan : kapali(tur.id),
+      kapali(tur === undefined ? varsayilanId : tur.id, gruplar.get(i.operasyonTipiId) ?? null),
       farklar.filter((x) => x.emri_id === i.uretimEmriId && x.is_emri_id === null),
       farklar.filter((x) => x.is_emri_id === i.id),
       durduran,

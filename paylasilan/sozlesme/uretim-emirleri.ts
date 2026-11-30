@@ -904,7 +904,30 @@ export const refakatKartiCevabi = z.object({
 export const DURDURAN_HAZIRLIK_MADDELERI = ['cnc', 'cizim', 'yayin'] as const;
 // aparat ve olcu-aleti (2893-4 a): liste rota adımında, emir kopyalar; aparat Stok'tan, ölçü aleti Kalibrasyon'dan okunur.
 // takim-hazirla (3199 D): plan işin içine özel takım değişimi koyduysa uyarır; durumu plan verir.
-export const UYARAN_HAZIRLIK_MADDELERI = ['rota', 'malzeme', 'takim-omru', 'takim-hazirla', 'makine', 'talimat', 'ek-madde', 'aparat', 'olcu-aleti'] as const;
+// 3948: operasyona özgü maddeler elle işaretlenir (çözücü "hazır değil" der, elle onay geçer) ve yalnız tanımdaki operasyon gruplarında gerekli sayılır.
+export const OPERASYONA_OZGU_MADDELER = [
+  'ayna', 'sifir-noktasi', 'kaynak-sarf', 'wps', 'banyo', 'kontrol-plani', 'sertifika', 'irsaliye',
+  'markalama-icerik', 'markalama-program', 'kenar-sarti', 'el-aleti', 'depo-yeri', 'ambalaj', 'paket-etiketi',
+] as const;
+// Göçteki ad ve kısa adla aynıdır; ekranlar adı tanımdan (veriden) okur, bu liste yalnız tip gereği kodla tutulan adlar içindir.
+export const OPERASYONA_OZGU_MADDE_ADI: Readonly<Record<(typeof OPERASYONA_OZGU_MADDELER)[number], { ad: string; kisa: string }>> = {
+  ayna: { ad: 'Ayna / pens / bağlama hazır', kisa: 'Bağlama' },
+  'sifir-noktasi': { ad: 'Sıfır noktası alındı', kisa: 'Sıfır' },
+  'kaynak-sarf': { ad: 'Kaynak teli ve gazı hazır', kisa: 'Tel / gaz' },
+  wps: { ad: 'Kaynak talimatı (WPS) geçerli', kisa: 'WPS' },
+  banyo: { ad: 'Banyo / kabin hazır', kisa: 'Banyo' },
+  'kontrol-plani': { ad: 'Kontrol planı hazır', kisa: 'Kontrol planı' },
+  sertifika: { ad: 'Malzeme sertifikası / tedarikçi belgesi geldi', kisa: 'Sertifika' },
+  irsaliye: { ad: 'Sevk irsaliyesi hazır', kisa: 'İrsaliye' },
+  'markalama-icerik': { ad: 'Markalama içeriği (yazı, kod, logo) onaylı', kisa: 'Markalama içeriği' },
+  'markalama-program': { ad: 'Markalama programı / şablonu hazır', kisa: 'Markalama prog.' },
+  'kenar-sarti': { ad: 'Kenar şartı belli (çapak, pah, yüzey)', kisa: 'Kenar şartı' },
+  'el-aleti': { ad: 'El aletleri ve aşındırıcılar hazır', kisa: 'El aleti' },
+  'depo-yeri': { ad: 'Depo yeri / raf ayrıldı', kisa: 'Depo yeri' },
+  ambalaj: { ad: 'Ambalaj malzemesi hazır', kisa: 'Ambalaj' },
+  'paket-etiketi': { ad: 'Etiket ve paketleme talimatı hazır', kisa: 'Paket etiketi' },
+};
+export const UYARAN_HAZIRLIK_MADDELERI = ['rota', 'malzeme', 'takim-omru', 'takim-hazirla', 'makine', 'talimat', 'ek-madde', 'aparat', 'olcu-aleti', ...OPERASYONA_OZGU_MADDELER] as const;
 export const HAZIRLIK_MADDELERI = [...DURDURAN_HAZIRLIK_MADDELERI, ...UYARAN_HAZIRLIK_MADDELERI] as const;
 export const hazirlikUyarirMi = (m: string): boolean => (UYARAN_HAZIRLIK_MADDELERI as readonly string[]).includes(m);
 // Başlatma kancasında sorulmayan durduran madde: kuralı sahibi kendi uygular (yayın: Arkon kayıt kapısı); emirden başka yoldan başlatma değişmez.
@@ -920,6 +943,9 @@ export const hazirlikMaddeTanimi = z.object({
   kod: z.string(), ad: z.string(), kisa: z.string(), sira: z.number().int(), acik: z.boolean(), sistem: z.boolean(), durduran: z.boolean(),
   // Durumu veren: sistem maddesinde sahibi modül (çözücüsünün yeri), özel maddede hazırlık görevi.
   sahip: z.string(), isEmriDuzeyi: z.boolean(), surum: z.number().int().positive(),
+  // 3948: madde yalnız bu operasyon gruplarında gerekli (grup dışında ve türü olmayan adımda "Gerekmez"); null her türde gerekli demektir.
+  // İsteğe bağlı: sunucu her zaman yazar; yokluğu null sayılır.
+  operasyonGruplari: z.array(z.string()).nullable().optional(),
 });
 export type HazirlikMaddeTanimi = z.infer<typeof hazirlikMaddeTanimi>;
 export const hazirlikMaddeleriCevabi = z.object({ maddeler: z.array(hazirlikMaddeTanimi), yazabilir: z.boolean() });
@@ -984,11 +1010,15 @@ export const hazirlikSablonuCevabi = z.object({
   turler: z.array(z.object({
     operasyonTipiId: z.number().int().nullable(),
     ad: z.string(),
+    // 3948: türün operasyon grubu (varsayılanda null); grubu dışındaki operasyona özgü madde şablon satırı yoksa gerekmez sayılır.
+    grup: z.string().nullable(),
     surum: z.number().int().nullable(),
     kisiAdi: z.string().nullable(),
     an: z.string().nullable(),
     gerekce: z.string().nullable(),
     satirlar: z.array(hazirlikSablonSatiri.extend({ rolAdi: z.string().nullable() })),
+    // 3948: türün önerilen listesi (yalnız gerekmez maddeler); varsayılan ve grubu bilinmeyen türde null. Kendiliğinden yazılmaz.
+    oneri: z.object({ anahtar: z.string(), ad: z.string(), gerekmez: z.array(hazirlikMaddeKodu) }).nullable(),
   })),
   yazar: z.boolean(),
   durduranAcabilir: z.boolean(),
@@ -996,6 +1026,14 @@ export const hazirlikSablonuCevabi = z.object({
 export type HazirlikSablonuCevabi = z.infer<typeof hazirlikSablonuCevabi>;
 export const hazirlikSablonuYazCevabi = z.object({ surum: z.number().int() });
 export type HazirlikSablonuYazCevabi = z.infer<typeof hazirlikSablonuYazCevabi>;
+// 3948: aynı öneriyi alan ve şablonu olmayan türlere öneriyi ilk sürüm olarak yazar (kişinin adıyla); şablonu olan türe dokunmaz.
+export const hazirlikOneriUygulaGovdesi = z.object({
+  anahtar: z.string().regex(/^[a-z][a-z-]{0,39}$/),
+  gerekce: z.string().trim().min(1).max(450),
+}).strict();
+export type HazirlikOneriUygulaGovdesi = z.infer<typeof hazirlikOneriUygulaGovdesi>;
+export const hazirlikOneriUygulaCevabi = z.object({ yazilan: z.number().int(), atlanan: z.number().int(), durduranKaldi: z.boolean() });
+export type HazirlikOneriUygulaCevabi = z.infer<typeof hazirlikOneriUygulaCevabi>;
 export const hazirlikMatrisiCevabi = z.object({
   proje: z.object({ id: z.number().int(), kod: z.string(), ad: z.string(), durum: z.string() }),
   dagitir: z.boolean(),

@@ -3,8 +3,10 @@ import type { Db } from '#cekirdek/db.ts';
 // 3396 a: hazırlık maddesi listesi (göç 20261117141500). Satır silinmez; sistem maddesi göçle, özel madde ayar ekranından eklenir.
 export interface HazirlikMaddeSatiri {
   kod: string; ad: string; kisa: string; sira: number; acik: boolean; sistem: boolean; durduran: boolean; surum: number;
+  // 3948: null her türde; dolu ise yalnız bu operasyon gruplarında gerekli.
+  operasyonGruplari: string[] | null;
 }
-const ALANLAR = 'kod, ad, kisa, sira, acik, sistem, durduran, surum';
+const ALANLAR = 'kod, ad, kisa, sira, acik, sistem, durduran, surum, operasyon_gruplari AS "operasyonGruplari"';
 
 export function hazirlikMaddeSatirlari(db: Db): Promise<HazirlikMaddeSatiri[]> {
   return db.sorgu<HazirlikMaddeSatiri>(`SELECT ${ALANLAR} FROM uretim_emirleri_hazirlik_maddesi ORDER BY sira, kod`);
