@@ -17,9 +17,16 @@ interface Ozellikler<A extends string> {
   sekmeler: readonly Sekme<A>[];
   secili: A;
   sec: (anahtar: A) => void;
+  // Verilirse her sekme kimlik ve aria-controls taşır; sayfa panelini panelKimligi ile adlandırıp aria-labelledby'yi
+  // sekmeKimligi'ne bağlar (3922). Kimlik sayfada tektir; verilmezse sekmeler kimliksizdir.
+  kimlik?: string;
 }
 
-export function Sekmeler<A extends string>({ etiket, sekmeler, secili, sec }: Ozellikler<A>) {
+// Sekme ve paneli birbirine bağlayan kimlikler (WAI-ARIA tabs: tab aria-controls, tabpanel aria-labelledby).
+export const sekmeKimligi = (kimlik: string, anahtar: string): string => `${kimlik}-sekme-${anahtar}`;
+export const panelKimligi = (kimlik: string, anahtar: string): string => `${kimlik}-panel-${anahtar}`;
+
+export function Sekmeler<A extends string>({ etiket, sekmeler, secili, sec, kimlik }: Ozellikler<A>) {
   const kutu = useRef<HTMLDivElement>(null);
   const { kenar, okOlaylari } = useSeritKaydirma(kutu);
   const cizgi = useRef<HTMLSpanElement>(null);
@@ -49,8 +56,11 @@ export function Sekmeler<A extends string>({ etiket, sekmeler, secili, sec }: Oz
     return () => { izle.disconnect(); };
   }, [secili, sekmeler]);
 
+  // Ok tuşu odaktaki sekmeden sayar: odak seçiliden başka sekmedeyse (fareyle odaklanmış, seçim adresten gecikmiş) oradan ilerler.
   const tus = (o: KeyboardEvent) => {
-    const sira = sekmeler.findIndex((s) => s.anahtar === secili);
+    const odakli = (o.target as HTMLElement).closest<HTMLElement>('[role="tab"]')?.dataset['sekme'];
+    const odakSira = sekmeler.findIndex((s) => s.anahtar === odakli);
+    const sira = odakSira >= 0 ? odakSira : sekmeler.findIndex((s) => s.anahtar === secili);
     const hedef = o.key === 'ArrowRight' ? sira + 1
       : o.key === 'ArrowLeft' ? sira - 1
       : o.key === 'Home' ? 0
@@ -76,6 +86,8 @@ export function Sekmeler<A extends string>({ etiket, sekmeler, secili, sec }: Oz
           type="button"
           role="tab"
           data-sekme={s.anahtar}
+          id={kimlik === undefined ? undefined : sekmeKimligi(kimlik, s.anahtar)}
+          aria-controls={kimlik === undefined || s.anahtar !== secili ? undefined : panelKimligi(kimlik, s.anahtar)}
           aria-selected={s.anahtar === secili}
           tabIndex={s.anahtar === secili ? 0 : -1}
           className="tc-sekme"
