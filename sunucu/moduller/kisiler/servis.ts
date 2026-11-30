@@ -2,6 +2,7 @@ import { randomBytes, randomInt } from 'node:crypto';
 import { kisitIhlali } from '#cekirdek/db.ts';
 import type { Db } from '#cekirdek/db.ts';
 import { surumluGuncelle } from '#cekirdek/surum.ts';
+import { kisitKorumali } from '#cekirdek/kisit.ts';
 import { UygulamaHatasi, bulunamadi, cakisma, dogrulama, gecersiz, yetkiYok } from '#cekirdek/hata.ts';
 import { satirdaReddet } from '#cekirdek/toplu.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
@@ -24,6 +25,12 @@ import {
 } from './sorgular.ts';
 import type { KisiSatiri, RolSatiri } from './sorgular.ts';
 import { ikRolSatirlari, kisiSecimAra as kisiSecimSatirlari, kokluKullaniciAdlari } from './sorgular.ts';
+import * as sorgular from './sorgular.ts';
+import { etkinRaciHucreleri, raciFarkMi } from './kurallar.ts';
+import type { RaciCevabi, RaciFaaliyeti, RaciSureci } from '#paylasilan/sozlesme/kisiler.ts';
+
+type RaciFaaliyetGirdisi = { surec: RaciSureci; ad: string; aciklama?: string | null | undefined; sira?: number | undefined };
+type RaciKaydetGirdisi = { isMerkeziId?: number | null | undefined; istasyonId?: number | null | undefined; degisiklikler: { faaliyetId: number; rolId: number; harf: 'R' | 'A' | 'C' | 'I' | '-' | null }[] };
 
 const SON_ROL_KISITI = 'kisi_giris_rol_ister';
 
@@ -694,4 +701,63 @@ export async function kisiSecimAra(db: Db, g: { q: string; pasifler: boolean; sa
     sonuclar: satirlar.slice(0, KISI_SECIM_SAYFA_BOYU).map((k) => ({ id: k.id, kod: k.sicilNo ?? '', ad: k.ad, aktif: k.aktif, ust: null })),
     dahaVar: satirlar.length > KISI_SECIM_SAYFA_BOYU,
   };
+}
+
+// Sorumluluk matrisi (RACI, 3974 b). Bilgi amaçlıdır; hiçbir yetki denetimi bu tablolara bakmaz.
+const RACI_KISITLARI = {
+  raci_faaliyeti_ad_tekil: { ileti: 'Bu adla bir faaliyet zaten var.', alan: 'ad' },
+  raci_hucresi_faaliyet_id_fkey: 'Faaliyet bulunamadı.',
+  raci_hucresi_rol_id_fkey: 'Rol bulunamadı.',
+  raci_hucresi_is_merkezi_id_fkey: 'İş merkezi bulunamadı.',
+  raci_hucresi_istasyon_id_fkey: 'İstasyon bulunamadı.',
+} as const;
+
+const raciFaaliyeti = (f: sorgular.RaciFaaliyetSatiri): RaciFaaliyeti => ({ ...f, surec: f.surec as RaciSureci });
+
+export async function raciGetir(db: Db, isMerkeziId: number | null, istasyonId: number | null): Promise<RaciCevabi> {
+  const kapsamVar = isMerkeziId !== null || istasyonId !== null;
+  const faaliyetler = await sorgular.raciFaaliyetleri(db);
+  const roller = await sorgular.raciRolleri(db);
+  const tesis = await sorgular.raciHucreleri(db, null, null);
+  const kapsam = kapsamVar ? await sorgular.raciHucreleri(db, isMerkeziId, istasyonId) : [];
+  return { faaliyetler: faaliyetler.map(raciFaaliyeti), roller, hucreler: etkinRaciHucreleri(tesis, kapsam) };
+}
+
+export async function raciFaaliyetiEkle(db: Db, g: RaciFaaliyetGirdisi): Promise<RaciFaaliyeti> {
+  const sira = g.sira ?? (await sorgular.raciSonSira(db)) + 10;
+  const satir = await kisitKorumali(RACI_KISITLARI, () => sorgular.raciFaaliyetiEkle(db, { surec: g.surec, ad: g.ad, aciklama: g.aciklama ?? null, sira }));
+  if (satir === null) throw new Error('raci_faaliyeti eklenemedi');
+  return raciFaaliyeti(satir);
+}
+
+export async function raciFaaliyetiGuncelle(db: Db, id: number, g: RaciFaaliyetGirdisi & { aktif: boolean; surum: number }): Promise<RaciFaaliyeti> {
+  const satir = await surumluGuncelle({
+    guncelle: () => kisitKorumali(RACI_KISITLARI, async () => sorgular.raciFaaliyetiGuncelle(db, id, g.surum, {
+      surec: g.surec, ad: g.ad, aciklama: g.aciklama ?? null, sira: g.sira ?? (await sorgular.raciSonSira(db)) + 10, aktif: g.aktif,
+    })),
+    varMi: () => sorgular.raciFaaliyetiVarMi(db, id),
+    bulunamadiIletisi: 'Faaliyet bulunamadı.',
+  });
+  return raciFaaliyeti(satir);
+}
+
+// Kapsamda tesisle aynı harf fark değildir: yazılmaz, varsa silinir. Hepsi ya da hiçbiri yazılır (tek transaction).
+export async function raciKaydet(db: Db, kisiId: number, g: RaciKaydetGirdisi): Promise<RaciCevabi> {
+  const isMerkeziId = g.isMerkeziId ?? null;
+  const istasyonId = g.istasyonId ?? null;
+  const kapsamVar = isMerkeziId !== null || istasyonId !== null;
+  if (!kapsamVar && g.degisiklikler.some((d) => d.harf === '-')) throw dogrulama('Tesis matrisinde boş hücre silinerek yazılır.');
+  for (const rolId of new Set(g.degisiklikler.map((d) => d.rolId))) {
+    if (!(await sorgular.raciRolVarMi(db, rolId))) throw dogrulama('Rol bulunamadı ya da matriste yer almaz.');
+  }
+  const tesis = kapsamVar ? new Map((await sorgular.raciHucreleri(db, null, null)).map((h) => [`${h.faaliyetId}:${h.rolId}`, h.harf])) : null;
+  await kisitKorumali(RACI_KISITLARI, async () => {
+    for (const d of g.degisiklikler) {
+      const hedef = { faaliyetId: d.faaliyetId, rolId: d.rolId, isMerkeziId, istasyonId };
+      const fark = d.harf !== null && (tesis === null || raciFarkMi(tesis.get(`${d.faaliyetId}:${d.rolId}`) ?? null, d.harf));
+      if (fark && d.harf !== null) await sorgular.raciHucresiYaz(db, { ...hedef, harf: d.harf, kisiId });
+      else await sorgular.raciHucresiSil(db, hedef);
+    }
+  });
+  return raciGetir(db, isMerkeziId, istasyonId);
 }

@@ -362,3 +362,34 @@ export function icHesapReddi(girdi: { kendiKendine: boolean; hedefSinirli: boole
 export function sinirliRolReddi(girdi: { rolBayrakli: boolean; hedefSinirli: boolean }): Ret | null {
   return girdi.rolBayrakli && girdi.hedefSinirli ? { tur: 'gecersiz', ileti: ILETILER.sinirliBayrakli } : null;
 }
+
+// Sorumluluk matrisi (RACI, 3974 b): kapsamın etkin hücreleri. Kapsamda yazılan hücre tesistekini örter; '-' o kapsamda boştur.
+// Kapsamsız (tesis) görünümde kapsam listesi boştur.
+export interface RaciKaydi {
+  faaliyetId: number;
+  rolId: number;
+  harf: 'R' | 'A' | 'C' | 'I' | '-';
+}
+export interface EtkinRaciHucresi {
+  faaliyetId: number;
+  rolId: number;
+  harf: 'R' | 'A' | 'C' | 'I' | null;
+  kaynak: 'tesis' | 'kapsam';
+}
+
+export function etkinRaciHucreleri(tesis: readonly RaciKaydi[], kapsam: readonly RaciKaydi[]): EtkinRaciHucresi[] {
+  const anahtar = (h: RaciKaydi): string => `${h.faaliyetId}:${h.rolId}`;
+  const sonuc = new Map<string, EtkinRaciHucresi>();
+  for (const h of tesis) {
+    if (h.harf !== '-') sonuc.set(anahtar(h), { faaliyetId: h.faaliyetId, rolId: h.rolId, harf: h.harf, kaynak: 'tesis' });
+  }
+  for (const h of kapsam) {
+    sonuc.set(anahtar(h), { faaliyetId: h.faaliyetId, rolId: h.rolId, harf: h.harf === '-' ? null : h.harf, kaynak: 'kapsam' });
+  }
+  return [...sonuc.values()].sort((a, b) => a.faaliyetId - b.faaliyetId || a.rolId - b.rolId);
+}
+
+// Kapsamda yazılan harf tesistekiyle aynıysa fark değildir, silinir; tesiste boş hücreye '-' yazmak da fark değildir.
+export function raciFarkMi(tesisHarfi: RaciKaydi['harf'] | null, yeni: RaciKaydi['harf']): boolean {
+  return yeni === '-' ? tesisHarfi !== null : tesisHarfi !== yeni;
+}

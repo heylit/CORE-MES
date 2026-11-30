@@ -446,7 +446,7 @@ export const ROL_MATRISI = {
   uretim_muduru: {
     ad: 'Üretim Müdürü',
     islemler: [
-      'sayfa.toplantilar', 'toplantilar.yaz',
+      'kisiler.raci-yaz', 'sayfa.toplantilar', 'toplantilar.yaz',
       'arkon.amir', 'arkon.yansima-oku', 'arkon.yansima-yeniden', 'cnc-kurulum.hazirlik-onayla', 'cnc-kurulum.oku',
       'cnc-kurulum.takim-degistir', 'cnc-kurulum.yaz', 'etiket-merkezi.bas', 'etiket-merkezi.oku', 'idari-isler.arac-talebi-ac',
       'idari-isler.talep-ac', 'ik.bordro-gordum', 'ik.devam-onay', 'ik.izin-onay', 'ik.izin-talep', 'ik.pozisyon-onay',

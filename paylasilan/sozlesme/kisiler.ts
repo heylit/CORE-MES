@@ -159,3 +159,54 @@ export const kisiSecimCevabi = z.object({
 });
 export type KisiSecimSorgusu = z.input<typeof kisiSecimSorgusu>;
 export type KisiSecimCevabi = z.output<typeof kisiSecimCevabi>;
+
+// Sorumluluk matrisi (RACI, 3974 b). Bilgi amaçlıdır, yetki vermez. Kapsam: tesis (ikisi boş), iş merkezi ya da istasyon.
+// Kapsamdaki hücre tesisten farklıysa yazılır; '-' o kapsamda boş demektir, kapsamda yazılmamış hücre tesisten gelir.
+export const RACI_SURECLERI = ['uretim', 'plan', 'kalite', 'tedarik', 'finans', 'bakim', 'diger'] as const;
+export const RACI_HARFLERI = ['R', 'A', 'C', 'I'] as const;
+const raciHarfi = z.enum(RACI_HARFLERI);
+const raciSureci = z.enum(RACI_SURECLERI);
+
+export const raciKapsamSorgusu = z.object({
+  isMerkeziId: z.coerce.number().int().positive().max(2147483647).optional(),
+  istasyonId: z.coerce.number().int().positive().max(2147483647).optional(),
+}).refine((s) => s.isMerkeziId === undefined || s.istasyonId === undefined, { message: 'Kapsam ya iş merkezi ya istasyondur.' });
+
+export const raciFaaliyetSemasi = z.object({
+  id: KIMLIK, surec: raciSureci, ad: z.string(), aciklama: z.string().nullable(), sira: z.number().int(), aktif: z.boolean(), surum: surumSemasi,
+});
+// kaynak: harfin geldiği yer; 'kapsam' bu kapsamda yazılmış fark, 'tesis' tesis matrisinden. Kapsamda '-' yazılmış hücre listede
+// harfsiz (null) ve kaynağı 'kapsam' olarak durur.
+export const raciHucreSemasi = z.object({
+  faaliyetId: KIMLIK, rolId: KIMLIK, harf: raciHarfi.nullable(), kaynak: z.enum(['tesis', 'kapsam']),
+});
+export const raciCevabi = z.object({
+  faaliyetler: z.array(raciFaaliyetSemasi),
+  roller: z.array(z.object({ id: KIMLIK, ad: z.string(), kisiler: z.array(z.object({ id: KIMLIK, ad: z.string() })) })),
+  hucreler: z.array(raciHucreSemasi),
+});
+
+const faaliyetAlanlari = {
+  surec: raciSureci,
+  ad: z.string().trim().min(1).max(120),
+  aciklama: z.string().trim().max(200).nullish(),
+  sira: z.number().int().min(0).max(9999).optional(),
+};
+export const raciFaaliyetGovdesi = z.object(faaliyetAlanlari);
+export const raciFaaliyetGuncelleGovdesi = z.object({ ...faaliyetAlanlari, aktif: z.boolean(), ...beklenenSurum });
+
+// harf null: hücreyi siler (tesiste boşalır, kapsamda tesise döner); '-': kapsamda tesisteki harfi boşaltır.
+export const raciKaydetGovdesi = z.object({
+  isMerkeziId: KIMLIK.nullish(),
+  istasyonId: KIMLIK.nullish(),
+  degisiklikler: z.array(z.object({ faaliyetId: KIMLIK, rolId: KIMLIK, harf: z.enum([...RACI_HARFLERI, '-']).nullable() })).min(1).max(TOPLU_EN_COK_SATIR),
+}).refine((g) => g.isMerkeziId == null || g.istasyonId == null, { message: 'Kapsam ya iş merkezi ya istasyondur.' });
+
+export type RaciSureci = (typeof RACI_SURECLERI)[number];
+export type RaciHarfi = (typeof RACI_HARFLERI)[number];
+export type RaciCevabi = z.output<typeof raciCevabi>;
+export type RaciFaaliyeti = z.output<typeof raciFaaliyetSemasi>;
+export type RaciHucresi = z.output<typeof raciHucreSemasi>;
+export type RaciFaaliyetGovdesi = z.input<typeof raciFaaliyetGovdesi>;
+export type RaciFaaliyetGuncelleGovdesi = z.input<typeof raciFaaliyetGuncelleGovdesi>;
+export type RaciKaydetGovdesi = z.input<typeof raciKaydetGovdesi>;
