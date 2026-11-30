@@ -1,9 +1,10 @@
 import { randomUUID } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
 import type { Page } from '@playwright/test';
 import { ADRES, expect, tasmaOlc, test } from './ortak.ts';
 
 // 3903 (E Tek akış): sipariş formu tek yüzeyde akar; bölüm düğmesi ve aç/kapa yok, kalem satır içinde, en altta özet (tutar,
-// eksikler, Yazdır / PDF, kayıt). 360, 768 ve 1280 genişlikte yatay taşma yok, özet son bölümdür. Taslak API'den açılır; ekran kayıt göndermez. Veri örnek veriden ya da ORN-.
+// eksikler, PDF indir, kayıt). 360, 768 ve 1280 genişlikte yatay taşma yok, özet son bölümdür. Taslak API'den açılır; ekran kayıt göndermez. Veri örnek veriden ya da ORN-.
 test.use({ hesap: 'ornek.yonetici' });
 
 const gun = (n: number): string => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10);
@@ -34,7 +35,14 @@ test('Sipariş formu: tek akış ve en altta özet taşmadan çizilir; fiyatsız
   const ozet = page.getByRole('region', { name: 'Özet' });
   await expect(ozet.getByText('Genel toplam')).toBeVisible();
   await expect(ozet.getByText('1 kalem fiyatsız; toplama girmedi. Fiyatsız sipariş onaylanmaz.')).toBeVisible();
-  await expect(ozet.getByRole('button', { name: 'Yazdır / PDF' })).toBeVisible();
+  // 3903-3: PDF ortak belge parçasıyla tarayıcıda basılır ve iner (basım penceresi yok); Türkçe harfler için yazı tipi uygulamayla gelir.
+  const inen = page.waitForEvent('download');
+  await ozet.getByRole('button', { name: 'PDF indir' }).click();
+  const dosya = await inen;
+  // POSIX yerelli Linux'ta Chromium Türkçe harfli adı "download" yapar (C.UTF-8'de ad korunur); ad siparis-pdf.test.ts'de ölçülür.
+  expect(dosya.suggestedFilename()).toMatch(/^(Satış siparişi .+\.pdf|download)$/);
+  const icerik = await readFile(await dosya.path());
+  expect(icerik.subarray(0, 5).toString()).toBe('%PDF-');
   await expect(page.getByRole('navigation', { name: 'Sipariş bölümleri' })).toHaveCount(0);
   const bolumler = await page.locator('.tc-spf-bolum > h2').evaluateAll((l) => l.map((o) => o.firstChild?.textContent?.trim()));
   expect(bolumler).toEqual(['Müşteri ve sipariş', 'Kalemler', 'Sözleşme ve ödeme', 'Özet']);

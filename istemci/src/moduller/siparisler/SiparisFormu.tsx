@@ -14,7 +14,8 @@ import { KartArama } from './KartArama.tsx';
 import { secilenKartMetni, type SecilenKart } from './MalzemeSecici.tsx';
 import { MusteriArama } from './MusteriArama.tsx';
 import { eksikListesi, kalemTutari, siparisOzeti } from './siparis-ozeti.ts';
-import { SiparisFormuOzeti, SiparisKagidi, useBasim } from './SiparisFormuOzeti.tsx';
+import { SiparisFormuOzeti } from './SiparisFormuOzeti.tsx';
+import { siparisPdfIndir, type KagitVerisi } from './siparis-pdf.ts';
 import { SayfaBasligi } from './SayfaBasligi.tsx';
 import { eskiyseYenile, useFiyatGorur, useKorumaliGonderim } from './yazma.ts';
 import './siparisler.css';
@@ -255,7 +256,21 @@ function Form({ siparis, yeniSurum = false }: FormOzellikleri) {
   const ozet = siparisOzeti(d.satirlar, d.kdvOrani);
   const eksikler = eksikListesi(dogrula(yeniSurum)(d), (alan) => ALAN_ADLARI[alan] ?? null);
   const pb = d.paraBirimi.trim().toUpperCase();
-  const yazdir = useBasim(siparis === null ? 'Satis-siparisi-taslak' : siparis.no);
+  const [pdfHazirlaniyor, pdfHazirlaniyorYaz] = useState(false);
+  const kagit = (): KagitVerisi => ({
+    no: siparis?.no ?? null, firma: d.firma?.ad ?? null, musteriSiparisNo: d.musteriSiparisNo, siparisTarihi: d.siparisTarihi, termin: d.termin,
+    paraBirimi: d.paraBirimi, kdvOrani: d.kdvOrani, odemeKosulu: d.odemeKosulu, odemeVadesiGun: d.odemeVadesiGun, aciklama: d.aciklama, ozet, fiyatGorur,
+    kalemler: d.satirlar.map((s) => ({
+      kod: s.kart?.kod ?? null, ad: s.kart?.ad ?? 'Kart seçilmedi', miktar: s.miktar, birim: s.kart?.birim ?? null, birimFiyat: s.birimFiyat,
+      termin: s.termin === '' ? null : s.termin, aciklama: s.aciklama,
+    })),
+  });
+  const pdfIndir = () => {
+    pdfHazirlaniyorYaz(true);
+    siparisPdfIndir(kagit())
+      .catch((h: unknown) => { bildir('hata', `PDF hazırlanamadı: ${hataIletisi(h, 'bilinmeyen hata')}`); })
+      .finally(() => { pdfHazirlaniyorYaz(false); });
+  };
 
   return (
     <section className="tc-sp tc-spf">
@@ -476,20 +491,11 @@ function Form({ siparis, yeniSurum = false }: FormOzellikleri) {
           kaydetMetni={siparis === null ? 'Taslak aç' : yeniSurum ? 'Yeni sürümü kaydet' : 'Kaydet'}
           gonderiliyor={form.gonderiliyor}
           vazgec={() => { void gezin(geri); }}
-          yazdir={yazdir}
+          pdfIndir={pdfIndir}
+          pdfHazirlaniyor={pdfHazirlaniyor}
         />
         </div>
       </form>
-      <SiparisKagidi
-        veri={{
-          no: siparis?.no ?? null, firma: d.firma?.ad ?? null, musteriSiparisNo: d.musteriSiparisNo, siparisTarihi: d.siparisTarihi, termin: d.termin,
-          paraBirimi: d.paraBirimi, kdvOrani: d.kdvOrani, odemeKosulu: d.odemeKosulu, odemeVadesiGun: d.odemeVadesiGun, aciklama: d.aciklama, ozet, fiyatGorur,
-          kalemler: d.satirlar.map((s) => ({
-            kod: s.kart?.kod ?? null, ad: s.kart?.ad ?? 'Kart seçilmedi', miktar: s.miktar, birim: s.kart?.birim ?? null, birimFiyat: s.birimFiyat,
-            termin: s.termin === '' ? null : s.termin, aciklama: s.aciklama,
-          })),
-        }}
-      />
     </section>
   );
 }
