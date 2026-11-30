@@ -75,7 +75,7 @@ export function PanoSayfasi() {
     <div className="tc-ay-tv-kap" data-tv={tv || undefined}>
       <SayfaCercevesi simge="grid" baslik="Fabrika panosu" renk="run" ek={ek}>
         <div className="tc-ay3-arac"><IsMerkeziSuzgeci deger={wc} degistir={wcYaz} /></div>
-        <div className="tc-ay3-ozet tc-ay3-pano-ozet">
+        <div className="tc-ay3-ozet tc-ay3-pano-ozet" role="group" aria-label="Vardiya özeti" tabIndex={0}>
           {d?.sh.tanimsiz
             ? <VardiyaTanimsiz />
             : <OzetKutu ust={`OEE · Vardiya ${d ? d.sh.name : ''}`} renk="hazard" deger={yuzdeMetni(o?.oee)} alt={`K ${yuzdeMetni(o?.A)} · P ${yuzdeMetni(o?.P)} · Q ${yuzdeMetni(o?.Q)}`} />}

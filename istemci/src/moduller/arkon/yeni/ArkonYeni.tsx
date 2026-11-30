@@ -18,7 +18,7 @@ import { MalKabulPaneli } from './hazirlik/MalKabulPaneli.tsx';
 import { YuklePaneli } from './hazirlik/YuklePaneli.tsx';
 import { ArkonCizimOrtami } from './cizim/ortam.tsx';
 import { ayarlariOku, ILK_AYARLAR, type ArkonAyarlari } from './cekirdek/ayarlar.ts';
-import { olcekHesapla, TASARIM_GENISLIGI, TASARIM_YUKSEKLIGI } from './cekirdek/olcek.ts';
+import { mobilMi, TASARIM_GENISLIGI, TASARIM_YUKSEKLIGI } from './cekirdek/olcek.ts';
 import type { Perm } from './cekirdek/tipler.ts';
 import { yerel } from './cekirdek/yerel.ts';
 import { IS_TURLERI, onayBekliyor } from './hazirlik/kurallar.ts';
@@ -237,7 +237,7 @@ function AcikEkran({ depo, sabitSayfa, islemler, arkonRolu, saltOkunur, onizleme
   const [kok, kokYaz] = useState<HTMLDivElement | null>(null);
   // Terminal dokunmatiktir: küçültülürse dokunma hedefi 44 pikselin altına iner; yalnız yüksekliği alana oturur. Dar düzeni de
   // pencere genişliğine bakar (705 b): 1024 tablette menü açıkken alan 900'ün altına düşse de geniş düzen kalır.
-  const darAlan = useOlcek(kok, adres !== 'operator');
+  const darAlan = useEkranAlani(kok, adres !== 'operator');
   const onayGorur = adres !== 'operator' && maddeler.some((m) => m.anahtar === 'kalite' && maddeGorunurMu(m, islemler));
   const onay = useOnaySayisi(depo, onayGorur);
   // Kalite onayları maddesi kalite onayı bekleyen paket sayısını taşır; sayı kabuğun şeridinde çizilir. Numune sayısı Kalite Merkezi'ndedir.
@@ -324,10 +324,10 @@ function AcikEkran({ depo, sabitSayfa, islemler, arkonRolu, saltOkunur, onizleme
   );
 }
 
-// Ekran ölçeği (eski useFit): sayfa 1600x900 tasarım alanına göre ölçeklenir. Ölçek ve ölçekli görünür yükseklik kökte değişken
-// olarak durur (arkon-yeni.css zoom; tam yükseklikli düzenler --tc-ay-vh kullanır). Kabuk alanı değişince yeniden hesaplanır.
-function useOlcek(kok: HTMLDivElement | null, olcekli: boolean): boolean | null {
-  const [mobilMi, mobilYaz] = useState<boolean | null>(null);
+// Ekran alanı: sayfa ölçeklenmez (3934 b). Görünür yükseklik ve alttaki kabuk payı kökte değişken olarak durur (tam yükseklikli
+// düzenler --tc-ay-vh kullanır); mobil kararı alanın genişliğine göre. Kabuk alanı değişince yeniden hesaplanır.
+function useEkranAlani(kok: HTMLDivElement | null, alanaGore: boolean): boolean | null {
+  const [darMi, mobilYaz] = useState<boolean | null>(null);
   useEffect(() => {
     const alan = kutuluAta(kok);
     if (!kok || !alan) return undefined;
@@ -335,17 +335,14 @@ function useOlcek(kok: HTMLDivElement | null, olcekli: boolean): boolean | null 
       const kutu = alan.getBoundingClientRect();
       const yukseklik = Math.max(0, window.innerHeight - Math.max(0, kutu.top));
       const genislik = scrollbarsizGenislik(alan);
-      const olcek = olcekHesapla(genislik, yukseklik, yerel.oku<number>('scale'));
-      const mobil = olcekli ? olcek.mobil : olcekHesapla(window.innerWidth, window.innerHeight).mobil;
-      const z = olcekli ? olcek.z : 1;
-      kok.style.setProperty('--tc-ay-olcek', String(z));
-      kok.style.setProperty('--tc-ay-vh', `${Math.round(yukseklik / z)}px`);
+      const mobil = alanaGore ? mobilMi(genislik, yukseklik) : mobilMi(window.innerWidth, window.innerHeight);
+      kok.style.setProperty('--tc-ay-vh', `${String(Math.round(yukseklik))}px`);
       // Alanın altında kalan kabuk parçası (telefonda alt menü): tam ekran düzen onu da düşer, yoksa sayfa o kadar kayar.
       const alt = kutu.height > 0 ? Math.max(0, window.innerHeight - kutu.bottom) : 0;
-      kok.style.setProperty('--tc-ay-alt', `${Math.round(alt / z)}px`);
+      kok.style.setProperty('--tc-ay-alt', `${String(Math.round(alt))}px`);
       kok.toggleAttribute('data-mobil', mobil);
       // Ölçülemeyen alan (genişlik 0) ve terminal null verir; dar düzen kararı pencere genişliğine düşer (useDarEkran).
-      mobilYaz(olcekli && genislik > 0 ? mobil : null);
+      mobilYaz(alanaGore && genislik > 0 ? mobil : null);
     };
     uygula();
     const izleyici = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(uygula);
@@ -353,8 +350,8 @@ function useOlcek(kok: HTMLDivElement | null, olcekli: boolean): boolean | null 
     window.addEventListener('resize', uygula);
     window.addEventListener('orientationchange', uygula);
     return () => { izleyici?.disconnect(); window.removeEventListener('resize', uygula); window.removeEventListener('orientationchange', uygula); };
-  }, [kok, olcekli]);
-  return mobilMi;
+  }, [kok, alanaGore]);
+  return darMi;
 }
 
 // Alanın dikey kaydırma çubuğu dahil genişliği. clientWidth çubuk çıkınca daralır; ölçek ve mobil kararı genişliğe bağlı,

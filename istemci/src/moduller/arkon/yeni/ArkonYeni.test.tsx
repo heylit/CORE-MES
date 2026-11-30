@@ -267,14 +267,15 @@ describe('Yeni Arkon ekranı (eski düzen)', () => {
     await waitFor(() => { expect(yazilan.at(-1)).toEqual({ kok: '/arkon', sayaclar: { kalite: 2 } }); }, { timeout: 10000 });
   }, 20000);
 
-  it('kök ölçek değişkenini taşır; dar ekranda ölçek 1 ve mobil işareti', async () => {
+  it('kök ölçeklenmez (3934 b); dar ekranda mobil işareti', async () => {
     sunucuKur(YONETICI);
     arkonAc('/arkon/pano');
     await bolum('Pano');
     const kok = document.querySelector<HTMLElement>('.tc-ay');
-    await waitFor(() => { expect(kok?.style.getPropertyValue('--tc-ay-olcek')).not.toBe(''); });
-    // jsdom'da alan genişliği 0'dır: eski useFit gibi dar ekran sayılır.
-    expect(kok?.style.getPropertyValue('--tc-ay-olcek')).toBe('1');
+    await waitFor(() => { expect(kok?.style.getPropertyValue('--tc-ay-vh')).not.toBe(''); });
+    // jsdom'da alan genişliği 0'dır: dar ekran sayılır.
+    expect(kok?.style.getPropertyValue('--tc-ay-olcek')).toBe('');
+    expect(getComputedStyle(kok!).getPropertyValue('zoom')).not.toMatch(/0\./);
     expect(kok?.hasAttribute('data-mobil')).toBe(true);
   }, 20000);
 
@@ -289,8 +290,8 @@ describe('Yeni Arkon ekranı (eski düzen)', () => {
       arkonAc('/arkon/pano', { kalici: true });
       await bolum('Pano');
       const kok = document.querySelector<HTMLElement>('.tc-ay');
-      await waitFor(() => { expect(kok?.style.getPropertyValue('--tc-ay-olcek')).toBe('0.8'); });
-      expect(kok?.style.getPropertyValue('--tc-ay-vh')).toBe('900px');
+      await waitFor(() => { expect(kok?.style.getPropertyValue('--tc-ay-vh')).toBe('720px'); });
+      expect(kok?.style.getPropertyValue('--tc-ay-olcek')).toBe('');
       expect(kok?.hasAttribute('data-mobil')).toBe(false);
     } finally {
       genislik.mockRestore();
@@ -301,7 +302,7 @@ describe('Yeni Arkon ekranı (eski düzen)', () => {
 });
 
 describe('Ölçek ve kaydırma çubuğu', () => {
-  it('alanın dikey kaydırma çubuğu ölçeği ve mobil kararını değiştirmez', async () => {
+  it('alanın dikey kaydırma çubuğu mobil kararını değiştirmez', async () => {
     const olc = async (client: number) => {
       const genislik = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get')
         .mockImplementation(function (this: HTMLElement) { return this.hasAttribute('data-deneme-alan') ? client : 0; });
@@ -315,8 +316,8 @@ describe('Ölçek ve kaydırma çubuğu', () => {
         arkonAc('/arkon/pano', { kalici: true });
         await bolum('Pano');
         const kok = document.querySelector<HTMLElement>('.tc-ay');
-        await waitFor(() => { expect(kok?.style.getPropertyValue('--tc-ay-olcek')).not.toBe(''); });
-        return { z: kok?.style.getPropertyValue('--tc-ay-olcek'), mobil: kok?.hasAttribute('data-mobil') };
+        await waitFor(() => { expect(kok?.style.getPropertyValue('--tc-ay-vh')).not.toBe(''); });
+        return { mobil: kok?.hasAttribute('data-mobil') };
       } finally { genislik.mockRestore(); tam.mockRestore(); yukseklik.mockRestore(); kural.remove(); cleanup(); }
     };
     // 905 genişlikte çubuk yokken ve 890 (905 - 15 px çubuk) görünürken aynı sonuç: eşik 900'de gidip gelmez.

@@ -694,13 +694,12 @@ button.tc-ay2-esitleme { cursor: pointer; }
   .tc-ay2-takip-sutunlar > summary, .tc-ay2-takip-sutunlar label { min-block-size: var(--dokunma); }
 }
 
-/* 3820: geniş ekranda iş paketi sağdan çekmece; tablo tam genişlikte kalır (Arayüz 3816 ön bakışı 5, 8). Sayfa ölçekli (zoom,
-   --tc-ay-olcek): genişlik ölçeğe bölünür, çekmece görünümün %42'si olur (Arayüz 3820 #4). */
+/* 3820: geniş ekranda iş paketi sağdan çekmece; tablo tam genişlikte kalır (Arayüz 3816 ön bakışı 5, 8). Çekmece görünümün %42'si. */
 .tc-ay2-perde { display: none; }
 @media (min-width: 1024px) {
   .tc-ay2[data-duzen] .tc-ay2-govde { grid-template-columns: minmax(0, 1fr); }
   .tc-ay2[data-duzen] .tc-ay2-duzen {
-    position: fixed; z-index: 30; inset-block: 0; inset-inline-end: 0; inline-size: min(max(calc(42vw / var(--tc-ay-olcek, 1)), calc(var(--b-6) * 14)), calc(92vw / var(--tc-ay-olcek, 1))); overflow: auto;
+    position: fixed; z-index: 30; inset-block: 0; inset-inline-end: 0; inline-size: min(max(42vw, calc(var(--b-6) * 14)), 92vw); overflow: auto;
     padding: var(--b-4); background: var(--panel-solid); border-inline-start: var(--cizgi-ince) solid var(--edge2);
     align-content: start;
   }
