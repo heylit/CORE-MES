@@ -6,7 +6,7 @@ import { cokKatmanaCevir, dugumDalAdi, emirFireCarpanlari, emirOpNumaralari, aga
 import type { AgacRotasi } from '../kurallar.ts';
 import * as s from '../sorgular.ts';
 import type { Icerik } from '../sorgular.ts';
-import { isEmriGirdileri, kaynakBaglami, kaynakOzetiAl, patlatmaKur, revizyonuAl, sayi, urunOzetiAl, urunOzetleri } from './ortak.ts';
+import { adimlariKur, gorunumBaglami, isEmriGirdileri, kaynakBaglami, kaynakOzetiAl, patlatmaKur, revizyonuAl, sartnameBaglami, sayi, urunOzetiAl, urunOzetleri } from './ortak.ts';
 import { type RotaAdimi, type RotaRevizyonu, revizyonGetir } from './okuma.ts';
 
 /* ---------------- ara hal çözücüsü (2610 a) ---------------- */
@@ -125,9 +125,27 @@ export async function patlatmaOnizlemesi(db: Db, revizyonId: number, miktar = 1)
     const k = await kaynakOzetiAl(db, b, a.kaynak);
     return k.istasyon?.ad ?? k.ad;
   };
+  // 3960: adım ayrıntısı revizyon ayrıntısıyla aynı kurulur; aynı revizyon birden çok düğümde olsa da şartname bağları bir kez okunur.
+  const sartBaglari = await s.adimSartnameleri(db, [...new Set([...rotalar.values()].map((r) => r.id))]);
+  const sartB = await sartnameBaglami(db, sartBaglari.map((x) => x.sartnameId));
+  const sartnameleri = (revizyonId: number, opNo: number) => sartBaglari.filter((x) => x.revizyonId === revizyonId && x.opNo === opNo).flatMap((x) => {
+    const o = sartB.ozet.get(x.sartnameId);
+    return o === undefined ? [] : [{ id: o.id, kod: o.kod, ad: o.ad }];
+  });
   const dugumler: PatlatmaOnizlemeCevabi['dugumler'] = [];
   for (const d of bas) {
     const rota = rotalar.get(d.dugum)!;
+    const icerik = await s.icerikOku(db, rota.id);
+    const ayrintilar = new Map(adimlariKur(await gorunumBaglami(db, rota.malzemeId, icerik), miktar * d.birimCarpani).map((a) => [a.opNo, a] as const));
+    const ayrinti = (opNo: number): PatlatmaOnizlemeCevabi['dugumler'][number]['adimlar'][number]['ayrinti'] => {
+      const a = ayrintilar.get(opNo);
+      if (a === undefined) return null;
+      return {
+        operasyonTipi: a.operasyonTipi, hazirlikDk: a.hazirlikDk, ayarSuresiDk: a.ayarSuresiDk, birimSureDk: a.birimSureDk, islemSuresiDk: a.islemSuresiDk,
+        degisimSuresiDk: a.degisimSuresiDk, teorikSureDk: a.teorikSureDk, terminGun: a.terminGun, firePayiYuzde: a.firePayiYuzde, cevrimdeParca: a.cevrimdeParca,
+        kontrolTuru: a.kontrolTuru, ilkParca: a.ilkParca, ekipman: a.ekipman, talimat: a.talimat, sartnameler: sartnameleri(rota.id, opNo),
+      };
+    };
     const urun = urunler.get(d.malzemeId);
     if (urun === undefined) throw gecersiz('Alt parçanın malzeme kartı bulunamadı.');
     const satirlar = p.satirlar.filter((x) => x.dugum === d.dugum);
@@ -165,7 +183,7 @@ export async function patlatmaOnizlemesi(db: Db, revizyonId: number, miktar = 1)
         kaynakOpNo: x.kaynakOpNo, emirOpNo: numara.get(`${d.dugum}|${x.kaynakOpNo}`)!, ad: a?.ad ?? '', yer: a ? await yer(a) : null,
         hedef: g === undefined ? null : ikili(g.adetCarpani ?? 1), adet: adet === null ? null : ikili(adet), cikanAdet: adet === null ? null : ikili(adet * (1 - fire / 100)),
         cikti: i === satirlar.length - 1 ? 'urun' as const : 'ara-hal' as const,
-        araHal: i === satirlar.length - 1 || g === undefined ? null : araHal(x.kaynakOpNo), girenler, yanUrunler,
+        araHal: i === satirlar.length - 1 || g === undefined ? null : araHal(x.kaynakOpNo), girenler, yanUrunler, ayrinti: ayrinti(x.kaynakOpNo),
       });
     }
     dugumler.push({

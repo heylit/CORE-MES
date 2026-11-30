@@ -12,6 +12,12 @@ const PLANLAMA: Kullanici = { id: 7, ad: 'Deneme 7', islemler: [KAPI, 'sayfa.rec
 const ONIZLEME = '/rota/revizyonlar/71/patlatma-onizleme';
 const yazmalar = (istekler: readonly Istek[]) => istekler.filter((i) => i.yontem !== 'GET');
 const bolumAc = () => screen.findByRole('region', { name: 'Ürün ve rotalar' });
+// 3960 a: ızgarada hücre sütun anahtarıyla bulunur; satır emir OP numarasıdır.
+const hucre = (tablo: HTMLElement, emirOp: string, sutun: string) => {
+  const satir = within(tablo).getByText(emirOp, { selector: 'b' }).closest('tr')!;
+  return satir.querySelector<HTMLElement>(`td[data-sutun="${sutun}"]`)!;
+};
+const sutunlar = (tablo: HTMLElement) => [...tablo.querySelectorAll<HTMLElement>('thead tr:first-child th[data-sutun]')].map((th) => th.dataset.sutun);
 
 describe('1476-F patlamış rota kuralları', () => {
   it('ağaç sırası kök önce ve yol sırasıyla; özet katman, parça ve adım sayar; adet kök başına x miktar', () => {
@@ -29,11 +35,20 @@ describe('1476-F patlamış rota görünümü: izinli', () => {
     rrAc('/recete-rota/schema');
     const bolge = await bolumAc();
     fireEvent.click(await within(bolge).findByRole('button', { name: /Patlamış rota/ }));
-    const tablo = await within(bolge).findByRole('table');
+    const tablo = await within(bolge).findByRole('table', { name: 'Patlamış rota' });
     expect(within(tablo).getByText('1010')).toBeTruthy();
-    expect(within(tablo).getByText('K1 OP 1020 adımına girer, stoğa girmez')).toBeTruthy();
+    expect(within(tablo).getByText(/K1 OP 1020 adımına girer, stoğa girmez/)).toBeTruthy();
     expect(within(tablo).getAllByText('K1.1').length).toBeGreaterThan(0);
     expect(within(tablo).getByText(/bekler: K1.1 son adımı/)).toBeTruthy();
+    // 3960 a: rotada adıma girilen ayrıntı kendi sütunundadır; ayrıntısı olmayan adımda "—".
+    expect(hucre(tablo, '10', 'talimat').textContent).toBe('Sürüm 2: Aynayı sıfırla');
+    expect(hucre(tablo, '10', 'sartname').textContent).toBe('SRT-0007 Genel tolerans');
+    expect(hucre(tablo, '10', 'birim').textContent).toBe('6,5');
+    expect(hucre(tablo, '10', 'tip').textContent).toBe('TOR');
+    expect(hucre(tablo, '10', 'ilk').textContent).toBe('Her kurulumda');
+    expect(hucre(tablo, '10', 'ekipman').textContent).toBe('Kumpas');
+    expect(hucre(tablo, '1010', 'talimat').textContent).toBe('—');
+    expect(hucre(tablo, '1020', 'yer').textContent).toMatch(/Yer yok/);
     expect(istekler.some((i) => i.yol === ONIZLEME)).toBe(true);
     expect(yazmalar(istekler)).toEqual([]);
   });
@@ -44,7 +59,24 @@ describe('1476-F patlamış rota görünümü: izinli', () => {
     const bolge = await bolumAc();
     fireEvent.click(await within(bolge).findByRole('button', { name: /Patlamış rota/ }));
     expect((await within(bolge).findByRole('alert')).textContent).toMatch(/Çok katmanlı emir açılamaz/);
-    expect(within(bolge).getByRole('table')).toBeTruthy();
+    expect(within(bolge).getByRole('table', { name: 'Patlamış rota' })).toBeTruthy();
+  });
+
+  it('hazır görünüm sütun kümesini değiştirir: Malzeme girdileri gösterir, talimatı gizler', async () => {
+    sunucuKur(PLANLAMA, { durum: rotaDurumu(), yazmalar: { [`GET ${ONIZLEME}`]: () => json(200, onizlemeOrnegi()) } });
+    rrAc('/recete-rota/schema');
+    const bolge = await bolumAc();
+    fireEvent.click(await within(bolge).findByRole('button', { name: /Patlamış rota/ }));
+    const tablo = await within(bolge).findByRole('table', { name: 'Patlamış rota' });
+    expect(sutunlar(tablo)).toContain('talimat');
+    fireEvent.click(within(bolge).getByRole('button', { name: 'Malzeme' }));
+    const t2 = within(bolge).getByRole('table', { name: 'Patlamış rota' });
+    expect(sutunlar(t2)).not.toContain('talimat');
+    expect(sutunlar(t2)).toContain('girdi');
+    fireEvent.click(within(bolge).getByRole('button', { name: 'Tümü' }));
+    const t3 = within(bolge).getByRole('table', { name: 'Patlamış rota' });
+    expect(sutunlar(t3)).toContain('talimat');
+    expect(sutunlar(t3)).toContain('parca');
   });
 });
 
@@ -95,18 +127,17 @@ describe('2557 patlamış rotada malzemeler', () => {
     const toplam = await within(bolge).findByRole('region', { name: 'Stoktan gelen malzeme toplamı' });
     expect(within(toplam).getByRole('columnheader', { name: 'Sipariş (25)' })).toBeTruthy();
     expect(within(toplam).getByText('30 kg')).toBeTruthy();
-    const malz = within(bolge).getByRole('list', { name: 'OP 10 malzemeleri' });
-    expect(within(malz).getByText(/alt parça \(K1\), stoktan gelmez/)).toBeTruthy();
-    expect(within(malz).getByText('62,5 adet')).toBeTruthy();
-    expect(within(malz).getByText(/0,8 kg \/ adet · fire %20/)).toBeTruthy();
-    expect(within(malz).getByText(/yan ürün/)).toBeTruthy();
-    expect(within(malz).getByText('3,125 kg')).toBeTruthy();
-    const satir = within(malz).getByText(/yan ürün/).closest('tr')!;
-    // 2605 a: ana sayı planlı hedef (firesiz), fire payıyla giren altında; çıkan aynı.
-    expect(within(satir).getAllByText('25')).toHaveLength(2);
-    expect(within(satir).getByText('fire payıyla 31,25')).toBeTruthy();
-    expect(within(bolge).getByRole('columnheader', { name: 'Planlı hedef' })).toBeTruthy();
-    expect(within(satir).getByText('mamul çıkar')).toBeTruthy();
+    const tablo = within(bolge).getByRole('table', { name: 'Patlamış rota' });
+    const girdi = hucre(tablo, '10', 'girdi').textContent;
+    expect(girdi).toMatch(/YM-0013 \(K1 alt parça\)/);
+    expect(girdi).toMatch(/HM-0051 0,8 kg\/ad fire %20/);
+    expect(hucre(tablo, '10', 'yan').textContent).toBe('YU-0061 0,1 kg/ad');
+    // 2605 a: ana sayı planlı hedef (firesiz), fire payıyla giren ayrı sütunda; çıkan aynı.
+    expect(hucre(tablo, '10', 'hedef').textContent).toBe('25');
+    expect(hucre(tablo, '10', 'fireli').textContent).toBe('31,25');
+    expect(hucre(tablo, '10', 'cikan').textContent).toBe('25');
+    expect(sutunlar(tablo)).toContain('hedef');
+    expect(hucre(tablo, '10', 'cikti').textContent).toBe('Mamul çıkar');
     expect(adresler().every((a) => a.endsWith('/patlatma-onizleme?miktar=25'))).toBe(true);
     expect(yazmalar(istekler)).toEqual([]);
   });
@@ -121,7 +152,7 @@ describe('2557 patlamış rotada malzemeler', () => {
     const toplam = await within(bolge).findByRole('region', { name: 'Stoktan gelen malzeme toplamı' });
     expect(within(toplam).queryByRole('columnheader', { name: /Sipariş/ })).toBeNull();
     expect(within(toplam).getByText('1,2 kg')).toBeTruthy();
-    expect(within(bolge).getByText('2,5 adet')).toBeTruthy();
+    expect(hucre(within(bolge).getByRole('table', { name: 'Patlamış rota' }), '10', 'fireli').textContent).toBe('1,25');
     expect(adresler().length).toBeGreaterThan(0);
     expect(adresler().some((a) => a.includes('?'))).toBe(false);
   });
@@ -145,11 +176,9 @@ describe('2557 patlamış rotada malzemeler', () => {
     sunucuKur(PLANLAMA, { durum: rotaDurumu(), yazmalar: { [`GET ${ONIZLEME}`]: () => json(200, { ...o, engel: 'Kesirli kök başına adet.', hammaddeToplami: [] }) } });
     rrAc('/recete-rota/schema');
     const bolge = await bolumAc();
-    const malz = await within(bolge).findByRole('list', { name: 'OP 10 malzemeleri' });
-    const satir = malz.closest('tr')!;
-    expect(within(satir).getAllByTitle('Emir açılamadığı için hesaplanmadı')).toHaveLength(2);
+    const tablo = await within(bolge).findByRole('table', { name: 'Patlamış rota' });
+    for (const s of ['hedef', 'fireli', 'cikan']) expect(hucre(tablo, '10', s).textContent).toBe('—');
     expect(within(bolge).queryByRole('region', { name: 'Stoktan gelen malzeme toplamı' })).toBeNull();
-    expect(within(malz).getAllByText('—')).toHaveLength(2);
   });
 });
 
@@ -160,9 +189,8 @@ describe('2605 a planlı hedef', () => {
     sunucuKur(PLANLAMA, { durum: rotaDurumu(), yazmalar: { [`GET ${ONIZLEME}`]: () => json(200, onizlemeOrnegi()) } });
     rrAc('/recete-rota/schema');
     const bolge = await bolumAc();
-    const tablo = await within(bolge).findByRole('table');
-    expect(within(tablo).queryByText(/fire payıyla/)).toBeNull();
-    const satir = within(tablo).getByText('1010').closest('tr')!;
-    expect(within(satir).getAllByText('6')).toHaveLength(2);
+    const tablo = await within(bolge).findByRole('table', { name: 'Patlamış rota' });
+    expect(hucre(tablo, '1010', 'hedef').textContent).toBe('6');
+    expect(hucre(tablo, '1010', 'fireli').textContent).toBe('6');
   });
 });

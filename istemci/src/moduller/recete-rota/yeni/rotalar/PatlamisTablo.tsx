@@ -1,0 +1,190 @@
+import { useMemo, useState, type ReactNode } from 'react';
+import { csvHucresi, GorunumSekmeleri, Simge, sutunSuzgeciUygula, Tablo, type Sutun } from '../../../../ortak/arayuz/index.ts';
+import type { Siralama } from '../../../../ortak/veri/liste-durumu.ts';
+import { duzenCoz, useGizliSutunlar, useTabloDuzeni } from '../../../../ortak/veri/tablo-tercihi.ts';
+import type { PatlatmaOnizlemeCevabi } from '#paylasilan/sozlesme/rota.ts';
+import { miktar as miktarMetni, sayi, YOK } from '../bicim.ts';
+import { turKisa, yerelTur, type OnizlemeDugumu } from './kurallar.ts';
+import { sureMetni } from './SureSeridi.tsx';
+import '../../../../ortak/arayuz/gorunum-sekmeleri.css';
+
+// 3960 a: patlamış rota ortak veri ızgarasıyla (3881) çizilir: adım başına bir satır, parça satırı katlanan grup başlığı. Sütunlar
+// rotada adıma girilen her şeydir (operasyon, süre, girdi, çıktı, adet, kalite, talimat, şartname); kayıtlı görünümler (3927)
+// sütun kümesini, süzgeci ve düzeni saklar. Sayılar sunucunundur; ekran hesaplamaz, yoksa "—" yazar.
+
+export const PATLAMIS_IZGARA = 'rota:patlamis';
+type Adim = OnizlemeDugumu['adimlar'][number];
+type Anahtar = 'kokBasina' | 'siparis';
+export interface PatlamisSatir { d: OnizlemeDugumu; a: Adim; bekler: string | null }
+
+const sayiMi = (v: string | null | undefined) => (v === null || v === undefined ? null : Number(v));
+const dk = (v: string | null | undefined) => { const n = sayiMi(v); return n === null ? YOK : sayi(n); };
+const kodu = (m: { stokKodu: string | null; ad: string }) => m.stokKodu ?? m.ad;
+const KONTROL = { gkk: 'GKK', kaynakta: 'Kaynakta', kontrolsuz: 'Kontrolsüz' } as const;
+const EKIPMAN = { aparat: 'Aparat', olcu_aleti: 'Ölçü aleti', takim: 'Takım' } as const;
+
+function girdiMetni(a: Adim, dugumler: readonly OnizlemeDugumu[]): string {
+  return a.girenler.map((g) => {
+    const alt = g.altDugum === null ? null : dugumler.find((x) => x.dugum === g.altDugum);
+    const fire = Number(g.fireYuzde) > 0 ? ` fire %${sayi(Number(g.fireYuzde))}` : '';
+    return alt ? `${kodu(g.malzeme)} (${alt.dal ?? 'Kök'} alt parça)` : `${kodu(g.malzeme)} ${miktarMetni(Number(g.miktar), g.malzeme.stokBirimi)}/ad${fire}`;
+  }).join(' · ');
+}
+
+function ciktiMetni(s: PatlamisSatir): string {
+  const t = s.d.tuketen;
+  if (s.a.cikti === 'urun') return t === null ? 'Mamul çıkar' : `Parça çıkar → ${t.dal === null ? '' : `${t.dal} `}OP ${String(t.emirOpNo)}`;
+  const k = s.a.araHal?.kart ?? null;
+  if (k) return `Ara hâl: ${kodu(k)}`;
+  return s.a.araHal?.statu ? `Ara hâl: ${s.a.araHal.statu.ad}` : 'Ara hâl';
+}
+
+const ekipmanMetni = (a: Adim) => (a.ayrinti?.ekipman ?? []).map((e) => `${e.malzeme ? kodu(e.malzeme) : e.aletTuru?.ad ?? EKIPMAN[e.tur]}${e.adet > 1 ? ` x${String(e.adet)}` : ''}`).join(' · ');
+const talimatMetni = (a: Adim) => {
+  const t = a.ayrinti?.talimat ?? null;
+  return t === null ? null : `Sürüm ${String(t.surum)}: ${t.metin.split('\n')[0] ?? ''}`;
+};
+
+function sutunlar(dugumler: readonly OnizlemeDugumu[], k: Anahtar): Sutun<PatlamisSatir>[] {
+  const sayiSutunu = (anahtar: string, baslik: string, deger: (s: PatlamisSatir) => number | null, ipucu?: string): Sutun<PatlamisSatir> => ({
+    anahtar, baslik, hizala: 'sag', mono: true, sirala: true, kirilmaz: true, csv: (s) => deger(s),
+    hucre: (s) => { const v = deger(s); return <span title={ipucu}>{v === null ? YOK : sayi(v)}</span>; },
+  });
+  const dkSutunu = (anahtar: string, baslik: string, al: (s: PatlamisSatir) => string | null | undefined): Sutun<PatlamisSatir> => ({
+    anahtar, baslik, hizala: 'sag', mono: true, sirala: true, kirilmaz: true, csv: (s) => sayiMi(al(s)), hucre: (s) => dk(al(s)),
+  });
+  const metin = (anahtar: string, baslik: string, al: (s: PatlamisSatir) => string | null, ek: Partial<Sutun<PatlamisSatir>> = {}): Sutun<PatlamisSatir> => ({
+    anahtar, baslik, kes: true, sirala: true, csv: (s) => al(s) ?? '', hucre: (s) => al(s) ?? YOK, ...ek,
+  });
+  return [
+    { anahtar: 'eop', baslik: 'Emir OP', hizala: 'sag', mono: true, kirilmaz: true, sirala: true, sabit: 'sol', csv: (s) => s.a.emirOpNo, hucre: (s) => <b>{s.a.emirOpNo}</b> },
+    metin('dal', 'Dal', (s) => s.d.dal ?? 'Kök', { kes: false, kirilmaz: true, hucre: (s) => <span className="tc-rr1-pr-dal" data-kok={s.d.dal === null ? '' : undefined}>{s.d.dal ?? 'Kök'}</span> }),
+    metin('parca', 'Parça', (s) => `${kodu(s.d.malzeme)} Rev ${s.d.revizyon.harf}`, {
+      hucre: (s) => <span className="tc-rr1-pr-ad"><span className={`tc-rr1-slot tc-rr1-slot-${yerelTur(s.d.malzeme.tur)}`}>{turKisa(s.d.malzeme.tur)}</span>{kodu(s.d.malzeme)}</span>,
+    }),
+    { anahtar: 'op', baslik: 'Rotadaki OP', hizala: 'sag', mono: true, kirilmaz: true, sirala: true, csv: (s) => s.a.kaynakOpNo, hucre: (s) => `OP ${String(s.a.kaynakOpNo)}` },
+    metin('tip', 'Op. tipi', (s) => s.a.ayrinti?.operasyonTipi.kisaltma ?? null, { kes: false, kirilmaz: true, hucre: (s) => (s.a.ayrinti ? <span className="tc-rr1-kb" title={s.a.ayrinti.operasyonTipi.ad}>{s.a.ayrinti.operasyonTipi.kisaltma}</span> : YOK) }),
+    metin('ad', 'Operasyon', (s) => s.a.ad, {
+      hucre: (s) => (
+        <span className="tc-rr1-pr-opad">
+          <b>{s.a.ad}</b>
+          {s.bekler !== null && <small className="tc-rr1-pr-not"><Simge ad="clock" boyut="k" /> bekler: {s.bekler}</small>}
+        </span>
+      ),
+    }),
+    metin('yer', 'İstasyon / fason', (s) => s.a.yer, { hucre: (s) => s.a.yer ?? <span className="tc-rr1-pr-eksik"><Simge ad="alert" boyut="k" /> Yer yok</span> }),
+    dkSutunu('hazirlik', 'Hazırlık dk', (s) => s.a.ayrinti?.hazirlikDk),
+    dkSutunu('ayar', 'Ayar dk', (s) => s.a.ayrinti?.ayarSuresiDk),
+    dkSutunu('birim', 'Birim süre dk', (s) => s.a.ayrinti?.birimSureDk),
+    dkSutunu('islem', 'İşlem dk', (s) => s.a.ayrinti?.islemSuresiDk),
+    dkSutunu('degisim', 'Değişim dk', (s) => s.a.ayrinti?.degisimSuresiDk),
+    {
+      anahtar: 'teorik', baslik: 'Teorik süre', hizala: 'sag', kirilmaz: true, sirala: true, csv: (s) => sayiMi(s.a.ayrinti?.teorikSureDk),
+      hucre: (s) => { const t = sayiMi(s.a.ayrinti?.teorikSureDk); const g = s.a.ayrinti?.terminGun ?? null; return t !== null ? sureMetni(t) : g !== null ? `${String(g)} gün` : YOK; },
+    },
+    metin('girdi', 'Girdiler', (s) => girdiMetni(s.a, dugumler) || null),
+    metin('yan', 'Yan ürün', (s) => s.a.yanUrunler.map((y) => `${kodu(y.malzeme)} ${miktarMetni(Number(y.miktar), y.malzeme.stokBirimi)}/ad`).join(' · ') || null),
+    metin('cikti', 'Çıktı', ciktiMetni),
+    sayiSutunu('hedef', 'Planlı hedef', (s) => sayiMi(s.a.hedef?.[k]), 'Emrin bu adımdaki planlı hedef adedi (firesiz)'),
+    sayiSutunu('fireli', 'Fire payıyla', (s) => sayiMi(s.a.adet?.[k]), 'Adıma giren parça: adımla ardıllarının fire payı dahil'),
+    sayiSutunu('cikan', 'Çıkan', (s) => sayiMi(s.a.cikanAdet?.[k]), 'Adımın kendi firesinden sonra kalan sağlam parça'),
+    sayiSutunu('fire', 'Fire payı %', (s) => sayiMi(s.a.ayrinti?.firePayiYuzde)),
+    sayiSutunu('cevrim', 'Çevrimde parça', (s) => s.a.ayrinti?.cevrimdeParca ?? null),
+    metin('kontrol', 'Fason kontrol', (s) => (s.a.ayrinti && s.a.ayrinti.terminGun !== null ? KONTROL[s.a.ayrinti.kontrolTuru] : null)),
+    metin('ilk', 'İlk parça', (s) => (s.a.ayrinti === null ? null : s.a.ayrinti.ilkParca === 'her_kurulum' ? 'Her kurulumda' : 'Yok')),
+    metin('ekipman', 'Ekipman', (s) => ekipmanMetni(s.a) || null),
+    metin('talimat', 'Talimat', (s) => talimatMetni(s.a)),
+    metin('sartname', 'Şartname', (s) => (s.a.ayrinti?.sartnameler ?? []).map((x) => `${x.kod} ${x.ad}`).join(' · ') || null),
+  ];
+}
+
+// Hazır görünümler sütun kümesidir; listede olmayan sütun gizlenir. Tümü ilk açılıştaki gibi bütün sütunlardır.
+const TUM_ANAHTARLAR = sutunlar([], 'kokBasina').map((s) => s.anahtar);
+const gorunen = (l: readonly string[]) => ({ gizli: TUM_ANAHTARLAR.filter((a) => !l.includes(a)) });
+const HAZIR = [
+  { ad: 'Tümü', deger: { gizli: [] } },
+  { ad: 'Planlama', deger: gorunen(['eop', 'dal', 'op', 'ad', 'yer', 'hazirlik', 'ayar', 'birim', 'teorik', 'hedef', 'cikan']) },
+  { ad: 'Malzeme', deger: gorunen(['eop', 'dal', 'op', 'ad', 'girdi', 'yan', 'cikti', 'hedef', 'fireli', 'fire']) },
+  { ad: 'Kalite', deger: gorunen(['eop', 'dal', 'op', 'ad', 'yer', 'kontrol', 'ilk', 'ekipman', 'talimat', 'sartname']) },
+] as const;
+
+const nesneMi = (d: unknown): d is Record<string, unknown> => typeof d === 'object' && d !== null && !Array.isArray(d);
+const metinKaydi = (d: unknown): d is Record<string, string> => nesneMi(d) && Object.values(d).every((v) => typeof v === 'string');
+const BOS: Readonly<Record<string, string>> = {};
+
+export function PatlamisTablo({ c, satirlar, k, ust }: { c: PatlatmaOnizlemeCevabi; satirlar: readonly PatlamisSatir[]; k: Anahtar; ust?: ReactNode }) {
+  const [gizli, gizle] = useGizliSutunlar(PATLAMIS_IZGARA);
+  const [duzen, duzenYaz] = useTabloDuzeni(PATLAMIS_IZGARA);
+  const [suzgec, suzgecYaz] = useState<Readonly<Record<string, string>>>(BOS);
+  const [siralama, siralamaYaz] = useState<Siralama | null>(null);
+  const tum = useMemo(() => sutunlar(c.dugumler, k), [c.dugumler, k]);
+  const suzulen = useMemo(() => {
+    const l = sutunSuzgeciUygula(tum, satirlar, suzgec, (s, r) => String(csvHucresi(s, r) ?? ''));
+    const sutun = siralama === null ? undefined : tum.find((s) => s.anahtar === siralama.alan);
+    if (!sutun || siralama === null) return l;
+    const yon = siralama.yon === 'artan' ? 1 : -1;
+    // Sıralama parça içinde yapılır: grup sırası (emir ya da ağaç) korunur.
+    const grup = new Map(satirlar.map((x, i) => [x.d.dugum, i] as const));
+    return [...l].sort((x, y) => {
+      const g = (grup.get(x.d.dugum) ?? 0) - (grup.get(y.d.dugum) ?? 0);
+      if (g !== 0) return g;
+      const a = csvHucresi(sutun, x); const b = csvHucresi(sutun, y);
+      if (a === b) return 0;
+      if (a === null || a === undefined || a === '') return 1;
+      if (b === null || b === undefined || b === '') return -1;
+      return (typeof a === 'number' && typeof b === 'number' ? a - b : String(a).localeCompare(String(b), 'tr')) * yon;
+    });
+  }, [tum, satirlar, suzgec, siralama]);
+  const simdiki = () => ({ gizli: [...gizli], suzgec, duzen });
+  const uygula = (d: unknown) => {
+    if (!nesneMi(d)) return;
+    if (Array.isArray(d.gizli)) {
+      const g = new Set(d.gizli.filter((a): a is string => typeof a === 'string'));
+      for (const a of TUM_ANAHTARLAR) gizle(a, g.has(a));
+    }
+    suzgecYaz(metinKaydi(d.suzgec) ? d.suzgec : BOS);
+    if (nesneMi(d.duzen)) duzenYaz(duzenCoz(JSON.stringify(d.duzen)));
+  };
+  const dugum = new Map(c.dugumler.map((d) => [d.dugum, d] as const));
+  return (
+    <div className="tc-rr1-pr-izgara">
+      <GorunumSekmeleri etiket="Patlamış rota görünümleri" tablo={PATLAMIS_IZGARA} hazir={HAZIR} simdiki={simdiki} uygula={uygula} />
+      {ust}
+      <Tablo
+        etiket="Patlamış rota"
+        sutunlar={tum}
+        satirlar={suzulen}
+        satirAnahtari={(s) => `${s.d.dugum}|${String(s.a.kaynakOpNo)}`}
+        kip="kaydir"
+        siralama={siralama}
+        siralamaDegistir={siralamaYaz}
+        bosMesaj="Süzgece uyan adım yok."
+        grup={{
+          yol: (s) => [s.d.dugum],
+          sayi: (yol) => satirlar.filter((s) => s.d.dugum === yol[0]).length,
+          baslik: (yol) => {
+            const d = dugum.get(yol[0] ?? '');
+            if (!d) return yol[0];
+            const kokBasina = Number(d.kokBasina);
+            const tuketen = d.tuketen === null ? 'emrin çıktısı' : `${d.tuketen.dal ?? 'Kök'} OP ${String(d.tuketen.emirOpNo)} adımına girer, stoğa girmez`;
+            return (
+              <span className="tc-rr1-pr-gb">
+                <span className={`tc-rr1-slot tc-rr1-slot-${yerelTur(d.malzeme.tur)}`}>{turKisa(d.malzeme.tur)}</span>
+                <b>{d.malzeme.stokKodu ?? ''} {d.malzeme.ad}</b>
+                <span className="tc-rr1-pr-rev">Rev {d.revizyon.harf}</span>
+                <span className="tc-rr1-pr-dal" data-kok={d.dal === null ? '' : undefined}>{d.dal ?? 'Kök'}</span>
+                <small>kök başına {sayi(kokBasina)} · {tuketen}</small>
+              </span>
+            );
+          },
+        }}
+        izgara={{
+          anahtar: PATLAMIS_IZGARA,
+          gizle: (a) => { gizle(a, true); },
+          suzgec: { degerler: suzgec, degistir: (a, v) => { suzgecYaz((o) => ({ ...o, [a]: v })); } },
+        }}
+        arac={{ gorunum: { anahtar: PATLAMIS_IZGARA }, csv: { ad: 'patlamis-rota', satirlar: suzulen } }}
+      />
+    </div>
+  );
+}
