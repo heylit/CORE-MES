@@ -486,12 +486,16 @@ describe('stok fason iki adım (gerçek PostgreSQL)', () => {
       assert.match((red.govde as { mesaj?: string }).mesaj ?? '', /^Önceki adımın parçası .* bu istasyonda yetmiyor; 10 eksik\./, 'ham malzeme değil önceki adımın parçası istenir');
       // Statülü dönen parça mal kabulden sonraki adımın istasyonuna statüsüyle alınır (depodan istek açılmaz), sonra sayılır.
       const ist3 = (await o().sahip.tek<{ id: number }>('SELECT istasyon_id AS id FROM makine WHERE id = $1', [m3]))!.id;
-      // 3941, 3942: mal kabul yeri türüyle gelir; partisiz parça emrin fason dönüşüyle girdiği için bu emrindir.
+      // 3941, 3942: mal kabul yeri türüyle gelir; partisiz parça emrin fason dönüşüyle girdiği için bu emrindir. 3953: aynı kabulde aynı
+      // statüdeki başka partinin parçası (emrin GKK kararıyla gelmedi) bu emrin sayılmaz.
+      const kabulYeri = await yer('KABUL');
+      const baskaParti = (await o().sahip.tek<{ id: number }>("INSERT INTO stok_parti (malzeme_id, acan_kisi_id, lot_no) VALUES ($1, $2, 'LT-3953') RETURNING id", [hm, yoneticiId]))!.id;
+      await o().sahip.sorgu('INSERT INTO stok_bakiye (malzeme_id, konum_id, parti_id, statu_id, miktar, ilk_giris) VALUES ($1, $2, $3, $4, 3, now())', [hm, kabulYeri, baskaParti, s10]);
       const liste = await istek<IsMalzemeleriCevabi>('operator', 'GET', `/stok/teslim-kutusu/is-malzemeleri?istasyonId=${String(ist3)}`);
       assert.equal(liste.durum, 200, JSON.stringify(liste.govde));
       const hmYerleri = liste.govde.isler.find((x) => x.uretimEmriId === id && x.opNo === 30)?.malzemeler.find((m) => m.malzemeId === hm)?.yerler ?? [];
-      const kabulYeri = await yer('KABUL');
-      assert.deepEqual(hmYerleri.filter((y) => y.konumId === kabulYeri).map((y) => [y.tur, y.buEmrin, y.miktar]), [['kabul', true, '10']], JSON.stringify(hmYerleri));
+      assert.deepEqual(hmYerleri.filter((y) => y.konumId === kabulYeri).map((y) => [y.tur, y.buEmrin, y.miktar]).sort(), [['kabul', false, '3'], ['kabul', true, '10']], JSON.stringify(hmYerleri));
+      await o().sahip.sorgu('DELETE FROM stok_bakiye WHERE parti_id = $1', [baskaParti]);
       const al = await istek('operator', 'POST', '/stok/teslim-kutusu/is-malzemeleri/iste', {
         istasyonId: ist3, uretimEmriId: id, opNo: 30, malzemeId: hm, kaynakKonumId: await yer('KABUL'), kaynakKimligi: 'al-3919-1',
       });
