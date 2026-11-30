@@ -4,6 +4,9 @@
 .tc-stok-baslik { font-size: var(--yazi-3xl); line-height: 1.1; margin: 0; }
 .tc-stok-alt { color: var(--muted); margin: var(--b-1) 0 0; }
 .tc-stok-eylem, .tc-stok-dugmeler { display: flex; flex-wrap: wrap; gap: var(--b-2); }
+.tc-stok-eylem:empty { display: none; }
+/* Uzun düğme yazısı dar kartta kırılır, kartın dışına taşmaz. */
+.tc-stok-eylem-sar > .tc-dugme { max-inline-size: 100%; block-size: auto; white-space: normal; text-align: start; }
 .tc-stok-isler { display: grid; gap: var(--b-2); }
 .tc-stok-is {
   display: flex; gap: var(--b-3); align-items: center; justify-content: space-between; padding: var(--b-3) var(--b-4);
