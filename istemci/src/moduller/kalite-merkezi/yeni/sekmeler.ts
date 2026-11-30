@@ -19,6 +19,7 @@ import { Muayeneler, MuayenelerSayaci } from './muayene/index.tsx';
 import { Uygunsuzluklar, UygunsuzluklarSayaci } from './ncr/index.tsx';
 import { VirListesi, VirSayaci } from './vir/index.tsx';
 import { Parcalar, ParcalarSayaci } from './parcalar/index.tsx';
+import { PpapDosyalari, PpapDosyalariSayaci } from './ppap/index.tsx';
 import { ResimVeModellerSayaci } from '../studyo/index.tsx';
 import { ResimVeModellerSayfasi } from '../studyo/ResimListesi.tsx';
 import { OlcumAnalizi, OlcumAnaliziSayaci } from './spc/index.tsx';
@@ -77,6 +78,7 @@ export const BOLUMLER: readonly { anahtar: KmBolumu; baslik: string; simge: Simg
 export const GORUNUMLER: readonly KmGorunumTanimi[] = [
   { anahtar: 'bugun', baslik: 'Bugün', bolum: 'bugun', ekran: Bugun, sayac: BugunSayaci },
   { anahtar: 'parcalar', baslik: 'Parçalar', bolum: 'parca', ekran: Parcalar, sayac: ParcalarSayaci },
+  { anahtar: 'ppap', baslik: 'PPAP dosyaları', bolum: 'parca', ekran: PpapDosyalari, sayac: PpapDosyalariSayaci },
   { anahtar: 'resimler', baslik: 'Resim ve modeller', bolum: 'resim', ekran: ResimVeModellerSayfasi, sayac: ResimVeModellerSayaci, kendiUstu: true },
   { anahtar: 'kutuphane', baslik: 'Teknik kütüphane', bolum: 'resim', ekran: TeknikKutuphane, sayac: TeknikKutuphaneSayaci },
   { anahtar: 'muayeneler', baslik: 'Muayeneler', bolum: 'muayene', ekran: Muayeneler, sayac: MuayenelerSayaci },

@@ -29,6 +29,11 @@ import {
 import * as msa from './msa/servis.ts';
 import { kmYeterlilikCevabi, kmYeterlilikSorgusu } from '#paylasilan/sozlesme/kalite-merkezi-yeterlilik.ts';
 import * as yeterlilik from './yeterlilik/servis.ts';
+import {
+  ppapAcGovdesi, ppapAdayCevabi, ppapDosyaCevabi, ppapDosyaParametresi, ppapListeCevabi, ppapListeSorgusu, ppapOgeGovdesi, ppapOgeParametresi,
+  ppapPswGovdesi, ppapSeviyeGovdesi,
+} from '#paylasilan/sozlesme/kalite-merkezi-ppap.ts';
+import * as ppap from './ppap/servis.ts';
 
 // Uygulamanın yerel sunucu sözleşmesinin (sunucu.py: sync, doc, files, restore) TMI karşılığı. Okuma tek akıştan, yazma
 // kayıt başına; kural sunucudadır (değişiklik izi yalnız eklenir), kaydın içeriği uygulamanındır.
@@ -657,5 +662,68 @@ export const uclar: Uc[] = [
     cevap: kmNumuneCevabi,
     isle: async ({ db, kullanici, parametre, govde }) =>
       ({ numune: (await servis.numuneKarariVer(db, kullanici, parametre.numuneId, govde.karar, govde.not ?? null)).numune }),
+  }),
+  // 3975-1: PPAP dosyası. Okuma herkese; açma, seviye ve öğe işareti kalite kaydı yazanın; PSW durumu kalite onayında.
+  uc({
+    yontem: 'GET',
+    yol: '/kalite-merkezi/ppap',
+    yetki: 'kalite-merkezi.oku',
+    sorgu: ppapListeSorgusu,
+    cevap: ppapListeCevabi,
+    isle: ({ db, sorgu }) => ppap.liste(db, sorgu.malzemeNo ?? null),
+  }),
+  uc({
+    yontem: 'GET',
+    yol: '/kalite-merkezi/ppap/adaylar',
+    yetki: 'kalite-merkezi.oku',
+    cevap: ppapAdayCevabi,
+    isle: ({ db }) => ppap.adaylar(db),
+  }),
+  uc({
+    yontem: 'GET',
+    yol: '/kalite-merkezi/ppap/:id',
+    yetki: 'kalite-merkezi.oku',
+    parametre: ppapDosyaParametresi,
+    cevap: ppapDosyaCevabi,
+    isle: ({ db, parametre }) => ppap.dosyaOku(db, parametre.id),
+  }),
+  uc({
+    yontem: 'POST',
+    yol: '/kalite-merkezi/ppap',
+    yetki: 'kalite-merkezi.yaz',
+    tekrarKorumali: true,
+    govde: ppapAcGovdesi,
+    cevap: ppapDosyaCevabi,
+    isle: ({ db, kullanici, govde }) => ppap.dosyaAc(db, kullanici.id, govde),
+  }),
+  uc({
+    yontem: 'POST',
+    yol: '/kalite-merkezi/ppap/:id/seviye',
+    yetki: 'kalite-merkezi.yaz',
+    tekrarKorumali: true,
+    parametre: ppapDosyaParametresi,
+    govde: ppapSeviyeGovdesi,
+    cevap: ppapDosyaCevabi,
+    isle: ({ db, kullanici, parametre, govde }) => ppap.seviyeYaz(db, kullanici.id, parametre.id, govde.seviye, govde.surum),
+  }),
+  uc({
+    yontem: 'POST',
+    yol: '/kalite-merkezi/ppap/:id/ogeler/:oge',
+    yetki: 'kalite-merkezi.yaz',
+    tekrarKorumali: true,
+    parametre: ppapOgeParametresi,
+    govde: ppapOgeGovdesi,
+    cevap: ppapDosyaCevabi,
+    isle: ({ db, kullanici, parametre, govde }) => ppap.ogeYaz(db, kullanici.id, parametre.id, parametre.oge, govde),
+  }),
+  uc({
+    yontem: 'POST',
+    yol: '/kalite-merkezi/ppap/:id/psw',
+    yetki: 'kalite-merkezi.onayla',
+    tekrarKorumali: true,
+    parametre: ppapDosyaParametresi,
+    govde: ppapPswGovdesi,
+    cevap: ppapDosyaCevabi,
+    isle: ({ db, kullanici, parametre, govde }) => ppap.pswYaz(db, kullanici.id, parametre.id, govde.durum, govde.surum),
   }),
 ];
