@@ -662,3 +662,28 @@ export function bekciDurumu(zincir: readonly SurecHalkasi[] | null): 'var' | 'yo
   }
   return okunamadi ? 'bilinmiyor' : 'yok';
 }
+
+// İş akışı tanımı (3874 a): anahtar ve ad akışlar arasında, yol akış içinde tekildir; adım yolu bilinen bir sayfa ya da
+// ikinci menü maddesidir (koddan kalkmış yol yazılmaz). Hata ilk bulunandır.
+export function isAkisiHatasi(
+  akislar: readonly { anahtar: string; ad: string; adimlar: readonly { yol: string; ad: string }[] }[],
+  bilinenYollar: ReadonlySet<string>,
+): { hata: string; alan: string } | null {
+  const anahtarlar = new Set<string>();
+  const adlar = new Set<string>();
+  for (const [i, akis] of akislar.entries()) {
+    if (anahtarlar.has(akis.anahtar)) return { hata: 'Aynı akış iki kez var.', alan: `akislar.${String(i)}.anahtar` };
+    anahtarlar.add(akis.anahtar);
+    const ad = akis.ad.trim().toLocaleLowerCase('tr');
+    if (adlar.has(ad)) return { hata: `"${akis.ad}" adında başka akış var.`, alan: `akislar.${String(i)}.ad` };
+    adlar.add(ad);
+    const yollar = new Set<string>();
+    for (const [j, adim] of akis.adimlar.entries()) {
+      const alan = `akislar.${String(i)}.adimlar.${String(j)}.yol`;
+      if (!bilinenYollar.has(adim.yol)) return { hata: `Bu sayfa bulunamadı: ${adim.yol}`, alan };
+      if (yollar.has(adim.yol)) return { hata: `"${akis.ad}" akışında aynı sayfa iki kez var.`, alan };
+      yollar.add(adim.yol);
+    }
+  }
+  return null;
+}

@@ -1,6 +1,7 @@
-import { menudeGorunur, maddeGorunurMu } from '#paylasilan/sayfalar.ts';
+import { IKINCI_MENULER, SAYFALAR, menudeGorunur, maddeGorunurMu } from '#paylasilan/sayfalar.ts';
+import type { IsAkisiTanimi } from '#paylasilan/sozlesme/ayarlar.ts';
 import type { SayfaTanimi } from '#paylasilan/sayfa-tanimi.ts';
-import type { SimgeAdi } from '../tasarim/simgeler.ts';
+import { SIMGELER, type SimgeAdi } from '../tasarim/simgeler.ts';
 import { maddeyiBul, sayfasiniBul } from './hizli-isler.ts';
 
 // Yan menünün "İş akışları" bölümü (3831 a): işin sırasıyla dizilmiş sayfalar. Yetki vermez: adım, sayfası (ve yolu bir ikinci
@@ -57,6 +58,49 @@ export const IS_AKISLARI: readonly IsAkisi[] = [
     { yol: '/finans/gelir-tablosu', ad: 'Raporlar', simge: 'grid' },
   ] },
 ];
+
+const simgeMi = (s: string): s is SimgeAdi => Object.hasOwn(SIMGELER, s);
+// Adım sayacı tanımda tutulmaz (3874 a): yöneticinin eklediği adım, bilinen sayaçlı sayfaysa aynı sayıyı gösterir.
+const SAYACLAR: ReadonlyMap<string, string> = new Map(IS_AKISLARI.flatMap((a) => a.adimlar.flatMap((d) => (d.sayac === undefined ? [] : [[d.yol, d.sayac] as const]))));
+
+// Yöneticinin kaydettiği tanım (yoksa koddaki akışlar). Tanınmayan simge yedekle çizilir: eski istemci yeni simgede kırılmaz.
+export function akislariKur(tanim: readonly IsAkisiTanimi[] | null | undefined): readonly IsAkisi[] {
+  if (tanim === null || tanim === undefined) return IS_AKISLARI;
+  return tanim.map((a) => ({
+    anahtar: a.anahtar, ad: a.ad, simge: simgeMi(a.simge) ? a.simge : 'layers',
+    adimlar: a.adimlar.map(adimKur),
+  }));
+}
+
+export function adimKur(d: { yol: string; ad: string; simge: string }): AkisAdimi {
+  const sayac = SAYACLAR.get(d.yol);
+  return { yol: d.yol as `/${string}`, ad: d.ad, simge: simgeMi(d.simge) ? d.simge : 'file', ...(sayac === undefined ? {} : { sayac }) };
+}
+
+export const tanimaCevir = (akislar: readonly IsAkisi[]): IsAkisiTanimi[] =>
+  akislar.map((a) => ({ anahtar: a.anahtar, ad: a.ad, simge: a.simge, adimlar: a.adimlar.map((d) => ({ yol: d.yol, ad: d.ad, simge: d.simge })) }));
+
+export interface AdimAdayi {
+  yol: `/${string}`;
+  baslik: string;
+  simge: SimgeAdi;
+  // Seçicide yolun altında yazan yer (menü grubu ya da modül adı).
+  yer: string;
+}
+
+// Akışa eklenebilecek sayfalar: menüde görünen sayfa kökleri ve ikinci menü maddeleri; sunucu aynı listeyle doğrular.
+export function adimAdaylari(): AdimAdayi[] {
+  const goruldu = new Set<string>();
+  const ekle = (yol: string, baslik: string, simge: string, yer: string): AdimAdayi[] => {
+    if (goruldu.has(yol) || !/^\/[a-z0-9/-]*$/.test(yol)) return [];
+    goruldu.add(yol);
+    return [{ yol: yol as `/${string}`, baslik, simge: simgeMi(simge) ? simge : 'file', yer }];
+  };
+  return [
+    ...IKINCI_MENULER.flatMap((m) => m.gruplar.flatMap((g) => g.maddeler.flatMap((x) => ekle(x.yol, x.baslik, x.simge, m.baslik)))),
+    ...SAYFALAR.filter((s) => menudeGorunur(s)).flatMap((s) => ekle(s.yol, s.baslik, s.simge, s.grup)),
+  ];
+}
 
 export interface GorunenAdim extends AkisAdimi {
   // Görünen adımlar içinde 1'den başlayan sıra.

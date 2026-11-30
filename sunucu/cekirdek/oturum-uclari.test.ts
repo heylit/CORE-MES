@@ -41,6 +41,7 @@ const OTURUM_UCLARI: Readonly<Record<string, Beyan>> = {
   'GET /ik/menu-sayaclari': { sahiplik: 'yok' },
   'GET /ik/puantaj': { sahiplik: 'kendi', test: ['ik/puantaj.test.ts', 'IK-67:'] },
   'GET /ik/veri': { sahiplik: 'kendi' },
+  'GET /is-akislari': { sahiplik: 'yok' },
   'GET /istasyonlar/secim': { sahiplik: 'yok' },
   'GET /kapali-sayfalar': { sahiplik: 'yok' },
   'GET /karsilama': { sahiplik: 'yok' },

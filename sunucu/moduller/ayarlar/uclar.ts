@@ -2,7 +2,7 @@ import { ikiliCevap, ikiliCevapYaDaBos, uc } from '#cekirdek/uc.ts';
 import {
   ayarDegistirGovdesi, ayarParametresi, firmaKodlariCevabi, firmaKoduDuzenleGovdesi, firmaKoduEkleGovdesi, firmaKoduParametresi, firmaKoduSemasi, ayarSemasi, ayarlarCevabi, guncellemeIlerlemesiCevabi, guncellemePaketiSemasi, guncellemePaketleriCevabi,
   guncellemeParcasiCevabi, guncellemeParcasiGovdesi, guncellemeSilCevabi, guncellemeUygulamaIstegi, guncellemeUygulaParametresi, guncellemeYuklemeParametresi,
-  girisSesiCevabi, gorunumCevabi, kapaliSayfalarCevabi, numaraSayaclariCevabi, kapaliSayfalarGovdesi, karsilamaCevabi, kurumCevabi, kurumLogosuCevabi, kurumLogosuGovdesi, yedekAlCevabi,
+  girisSesiCevabi, gorunumCevabi, isAkislariCevabi, isAkislariGovdesi, kapaliSayfalarCevabi, numaraSayaclariCevabi, kapaliSayfalarGovdesi, karsilamaCevabi, kurumCevabi, kurumLogosuCevabi, kurumLogosuGovdesi, yedekAlCevabi,
   yedekDiziniCevabi, yedekDiziniGovdesi, yedekIndirSorgusu, yedekIndirmeIzniCevabi, yedekParametresi, yedeklerCevabi,
   sifirlaCevabi, sifirlaGovdesi, sifirlamaIstegiCevabi, sunucuSureciCevabi, yenidenBaslatCevabi, sifirlamaOzetiCevabi, sifirlamaOzetiSorgusu, temizleCevabi, temizleGovdesi, temizlikAdaylariCevabi, temizlikAdaylariSorgusu, temizlikEtkisiCevabi, temizlikEtkisiSorgusu, temizlikIsaretCevabi,
   temizlikIsaretGovdesi,
@@ -12,7 +12,7 @@ import {
 } from '#paylasilan/sozlesme/ayarlar.ts';
 import { ilerlemeOku, ortamdanOku, paketiSil, paketleriListele, parcaYaz, surumuSil, uygulamaIste, yuklemeyiBitir } from './guncelleme.ts';
 import {
-  ayarDegistir, ayarlariListele, firmaKoduDuzenle, firmaKoduEkle, firmaKodlari, girisLogosuOku, girisSesiOku, gorunumOku, kapaliSayfalariDegistir, kapaliSayfalariOku, karsilamaOku, kurumLogosuDegistir, kurumOku, kurumLogosuOku, numaraSayaclari,
+  ayarDegistir, ayarlariListele, firmaKoduDuzenle, firmaKoduEkle, firmaKodlari, girisLogosuOku, girisSesiOku, gorunumOku, isAkislariniDegistir, isAkislariniOku, kapaliSayfalariDegistir, kapaliSayfalariOku, karsilamaOku, kurumLogosuDegistir, kurumOku, kurumLogosuOku, numaraSayaclari,
 } from './servis.ts';
 import { sunucuSureciOku, yenidenBaslatIste } from './sunucu-sureci.ts';
 import { yedekDiziniDegistir, yedekOrtaminiKur } from './yedek-dizini.ts';
@@ -50,6 +50,22 @@ export const uclar = [
     govde: kapaliSayfalarGovdesi,
     cevap: kapaliSayfalarCevabi,
     isle: ({ db, govde, kullanici }) => kapaliSayfalariDegistir(db, kullanici.id, govde.yol, govde.kapali),
+  }),
+  uc({
+    yontem: 'GET',
+    yol: '/is-akislari',
+    // Kabuk her oturumda Akış haritasını bununla çizer (3874 a); adımlar kişinin açık sayfalarıyla istemcide süzülür.
+    yetki: 'oturum', sahiplik: 'yok',
+    cevap: isAkislariCevabi,
+    isle: ({ db }) => isAkislariniOku(db),
+  }),
+  uc({
+    yontem: 'POST',
+    yol: '/is-akislari/degistir',
+    yetki: 'ayarlar.yaz',
+    govde: isAkislariGovdesi,
+    cevap: isAkislariCevabi,
+    isle: ({ db, govde, kullanici }) => isAkislariniDegistir(db, kullanici.id, govde),
   }),
   uc({
     yontem: 'POST',

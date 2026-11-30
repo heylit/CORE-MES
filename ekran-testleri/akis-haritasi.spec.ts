@@ -1,0 +1,34 @@
+import { expect, test } from './ortak.ts';
+
+// Akış haritası (3874 a): akışlar menüde değil haritadadır; kişi yalnız açabildiği adımları görür. Düzenleme yalnız ayar
+// yazana (yönetici) görünür. Kayıt herkesin haritasını değiştirdiğinden test kaydetmez; Vazgeç kipten çıkar.
+test.describe('satış rolü', () => {
+  test.use({ hesap: 'ornek.satis' });
+
+  test('Satış akışını açık adımlarıyla görür, düzenleme düğmesi yoktur', async ({ page, ac }) => {
+    await ac('/is-akisi');
+    const satis = page.getByRole('region', { name: 'Satış' });
+    await expect(satis.getByRole('link', { name: '1. Müşteri' })).toBeVisible();
+    await expect(satis.getByRole('link', { name: '4. Sipariş' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Akışları düzenle' })).toHaveCount(0);
+  });
+});
+
+test.describe('yönetici', () => {
+  test.use({ hesap: 'ornek.yonetici' });
+
+  test('düzenleme kipini açar, sayfa arayıcısında sayfa bulur, Vazgeç ile değiştirmeden çıkar', async ({ page, ac }) => {
+    await ac('/is-akisi');
+    await page.getByRole('button', { name: 'Akışları düzenle' }).click();
+    await expect(page.getByRole('region', { name: 'Düzenleme' })).toBeVisible();
+    const satis = page.getByRole('region', { name: 'Satış akışı' });
+    await expect(satis.getByRole('textbox', { name: 'Akış adı' })).toHaveValue('Satış');
+    await satis.getByRole('button', { name: 'Sayfa ekle' }).click();
+    const secici = page.getByRole('group', { name: 'Sayfa ekle' });
+    await secici.getByRole('textbox', { name: 'Sayfa ara' }).fill('araçlar');
+    await expect(secici.getByRole('button', { name: /Araçlar/ }).first()).toBeVisible();
+    await page.getByRole('region', { name: 'Düzenleme' }).getByRole('button', { name: 'Vazgeç' }).click();
+    await expect(page.getByRole('button', { name: 'Akışları düzenle' })).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+  });
+});

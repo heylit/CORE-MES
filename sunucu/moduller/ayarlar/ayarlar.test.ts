@@ -489,6 +489,71 @@ describe('ayarlar (gerçek PostgreSQL)', () => {
     });
   });
 
+  describe('iş akışları (3874 a)', () => {
+    const oku = (cerez: string | null = yonetici) => istek(cerez, 'GET', '/is-akislari');
+    const yaz = (akislar: unknown, beklenen: unknown, cerez: string | null = yonetici) =>
+      istek(cerez, 'POST', '/is-akislari/degistir', { akislar, beklenen });
+    const kayitlar = (): Promise<{ govde: unknown }[]> =>
+      vt().sorgu("SELECT govde FROM denetim_kaydi WHERE yol = '/is-akislari/degistir' AND govde ? 'eski' ORDER BY id");
+    const SATIS = { anahtar: 'satis', ad: 'Satış', simge: 'target', adimlar: [
+      { yol: '/siparisler/teklifler', ad: 'Teklif', simge: 'edit' },
+      { yol: '/siparisler', ad: 'Sipariş', simge: 'list' },
+    ] };
+    const NUMUNE = { anahtar: 'orn-numune', ad: 'ORN-Numune', simge: 'layers', adimlar: [
+      { yol: '/siparisler/rfq', ad: 'RFQ', simge: 'mail' },
+      { yol: '/sevkiyat', ad: 'Sevk', simge: 'truck' },
+    ] };
+
+    test('her oturum okur (tanım yoksa null), yalnız ayar yazan değiştirir; değişiklik eski ve yeniyle kaydedilir; null varsayılana döner', async () => {
+      assert.deepEqual((await oku()).json(), { akislar: null });
+      assert.equal((await oku(null)).statusCode, 401);
+      for (const { rol, cerez } of bayraksizlar) {
+        assert.equal((await oku(cerez)).statusCode, 200, `${rol.ad}: okuma`);
+        assert.equal((await yaz([SATIS], null, cerez)).statusCode, 403, `${rol.ad}: yazma`);
+      }
+      assert.deepEqual(await satirlar(), []);
+      const cevap = await yaz([SATIS, NUMUNE], null);
+      assert.equal(cevap.statusCode, 200, cevap.body);
+      assert.deepEqual(cevap.json(), { akislar: [SATIS, NUMUNE] });
+      for (const { rol, cerez } of bayraksizlar) assert.deepEqual((await oku(cerez)).json(), { akislar: [SATIS, NUMUNE] }, rol.ad);
+      assert.equal(await listedeki('kabuk.is-akislari'), undefined);
+      // Aynı listeyi yeniden yazmak değişiklik değildir.
+      assert.equal((await yaz([SATIS, NUMUNE], [SATIS, NUMUNE])).statusCode, 200);
+      assert.equal((await yaz(null, [SATIS, NUMUNE])).statusCode, 200);
+      assert.deepEqual(await satirlar(), []);
+      assert.deepEqual((await oku()).json(), { akislar: null });
+      assert.deepEqual((await kayitlar()).map((k) => k.govde), [{ eski: null, yeni: [SATIS, NUMUNE] }, { eski: [SATIS, NUMUNE], yeni: null }]);
+    });
+
+    test('beklenen saklanandan farklıysa 409: arada kaydeden yöneticinin işi ezilmez', async () => {
+      assert.equal((await yaz([SATIS], null, ikinciYonetici)).statusCode, 200);
+      assert.equal((await yaz([NUMUNE], null)).statusCode, 409);
+      assert.deepEqual((await oku()).json(), { akislar: [SATIS] });
+    });
+
+    test('bilinmeyen ya da parametreli yol, yinelenen adım, yinelenen ad ve tek adımlı akış 400; adlar kırpılır', async () => {
+      const bozuklar = [
+        [{ ...SATIS, adimlar: [SATIS.adimlar[0], { yol: '/olmayan-sayfa', ad: 'X', simge: 'list' }] }],
+        [{ ...SATIS, adimlar: [SATIS.adimlar[0], SATIS.adimlar[0]] }],
+        [SATIS, { ...NUMUNE, ad: ' satış ' }],
+        [SATIS, { ...SATIS }],
+        [{ ...SATIS, adimlar: [SATIS.adimlar[0]] }],
+        [{ ...SATIS, ad: '   ' }],
+        [{ ...SATIS, adimlar: [SATIS.adimlar[0], { yol: 'siparisler', ad: 'X', simge: 'list' }] }],
+      ];
+      for (const [i, akislar] of bozuklar.entries()) assert.equal((await yaz(akislar, null)).statusCode, 400, String(i));
+      assert.deepEqual(await satirlar(), []);
+      const cevap = await yaz([{ ...SATIS, ad: '  Satış  ' }], null);
+      assert.equal(cevap.statusCode, 200, cevap.body);
+      assert.deepEqual(cevap.json(), { akislar: [SATIS] });
+    });
+
+    test('saklı tanım bugünkü şemaya uymuyorsa okunurken varsayılan (null) geçer', async () => {
+      await vt().tx((db) => ayarDegeriniYaz(db, 'kabuk.is-akislari', [{ ad: 'eski biçim' }], yoneticiId));
+      assert.deepEqual((await oku()).json(), { akislar: null });
+    });
+  });
+
   describe('kurum logosu', () => {
     // Tarayıcının yeniden çizdiği biçimde 1x1 PNG: IHDR, IDAT, IEND.
     const PNG_BAYT = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAC0lEQVR4nGNgAAIAAAUAAXpeqz8AAAAASUVORK5CYII=';

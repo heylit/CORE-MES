@@ -19,6 +19,7 @@ import { baglantiDonusunuSeyrekDinle } from './ortak/veri/baglanti.ts';
 import { useBostaCikis } from './ortak/veri/bosta-cikis.ts';
 import { useKartlaKisiDegistir } from './ortak/veri/kart-degistir.ts';
 import { useGorunum, useHareketUygula } from './ortak/veri/gorunum.ts';
+import { useIsAkislari } from './ortak/veri/is-akislari.ts';
 import { useKapaliSayfalar } from './ortak/veri/kapali-sayfalar.ts';
 import { useKurumLogosu } from './ortak/veri/kurum-logosu.ts';
 import { gorunurSayfalar, useCikis, useOturum } from './ortak/veri/oturum.ts';
@@ -76,6 +77,7 @@ function Icerik({ rotalar, kartlar }: { rotalar: readonly ModulRotasi[]; kartlar
   const cikis = useCikis();
   const { bildir } = useBildirim();
   const kapali = useKapaliSayfalar(Boolean(oturum.data));
+  const isAkislari = useIsAkislari(Boolean(oturum.data));
   const logo = useKurumLogosu(Boolean(oturum.data));
   const gorunum = useGorunum(Boolean(oturum.data));
   useHareketUygula(gorunum.data?.hareket, gorunum.data?.gecisHizi);
@@ -123,6 +125,7 @@ function Icerik({ rotalar, kartlar }: { rotalar: readonly ModulRotasi[]; kartlar
         komutlar={komutlar}
         kisiId={kullanici.id}
         menuSirasi={rolGorunumu.sayfalar === null ? undefined : rolGorunumu.sayfaSirasi}
+        isAkislari={isAkislari}
         cikis={() => cikis.mutate(undefined, { onError: (hata) => bildir('hata', hataIletisi(hata, 'Çıkış yapılamadı')) })}
       >
         <EkranAlani>

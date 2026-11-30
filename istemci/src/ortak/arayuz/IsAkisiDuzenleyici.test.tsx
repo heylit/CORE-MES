@@ -1,0 +1,125 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { MemoryRouter } from 'react-router-dom';
+import type { IsAkisiTanimi, IsAkislariCevabi, IsAkislariGovdesi } from '#paylasilan/sozlesme/ayarlar.ts';
+import { IS_AKISLARI, adimAdaylari, akislariKur, tanimaCevir } from '../rota/is-akislari.ts';
+import { anahtarlar } from '../veri/anahtarlar.ts';
+import { IsAkisiHaritasi } from './IsAkisiHaritasi.tsx';
+import { taslakHatasi } from './IsAkisiDuzenleyici.tsx';
+
+const json = (durum: number, govde: unknown) => new Response(JSON.stringify(govde), { status: durum });
+
+const TANIM: IsAkisiTanimi[] = [{ anahtar: 'orn', ad: 'ORN-Akış', simge: 'layers', adimlar: [
+  { yol: '/siparisler/teklifler', ad: 'Teklif', simge: 'edit' },
+  { yol: '/siparisler', ad: 'Sipariş', simge: 'list' },
+] }];
+
+function sunucuKur(baslangic: IsAkisiTanimi[] | null, yazmaDurumu = 200) {
+  const yazilanlar: IsAkislariGovdesi[] = [];
+  let saklanan = baslangic;
+  vi.stubGlobal('fetch', vi.fn((adres: string, secenek: { body?: string } = {}) => {
+    const yol = adres.replace('/api', '');
+    if (yol === '/is-akislari') return Promise.resolve(json(200, { akislar: saklanan } satisfies IsAkislariCevabi));
+    if (yol === '/is-akislari/degistir') {
+      const govde = JSON.parse(secenek.body ?? '{}') as IsAkislariGovdesi;
+      yazilanlar.push(govde);
+      if (yazmaDurumu !== 200) return Promise.resolve(json(yazmaDurumu, { kod: 'ESKI_SURUM', mesaj: 'Kayıt siz açtıktan sonra değişti.' }));
+      saklanan = govde.akislar;
+      return Promise.resolve(json(200, { akislar: saklanan } satisfies IsAkislariCevabi));
+    }
+    return Promise.resolve(json(404, { kod: 'BULUNAMADI', mesaj: 'Adres bulunamadı.' }));
+  }));
+  return yazilanlar;
+}
+
+function ac(islemler: readonly string[]) {
+  const istemci = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  istemci.setQueryData(anahtarlar.oturum, { id: 1, ad: 'ORN Kişi', islemler });
+  render(<QueryClientProvider client={istemci}><MemoryRouter><IsAkisiHaritasi /></MemoryRouter></QueryClientProvider>);
+  return istemci;
+}
+
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
+
+describe('akis tanimi (3874 a)', () => {
+  it('tanim yoksa koddaki akislar; tanimdaki simge taninmazsa yedek, bilinen sayacli sayfa sayacini alir', () => {
+    expect(akislariKur(null)).toBe(IS_AKISLARI);
+    const [a] = akislariKur([{ anahtar: 'x', ad: 'X', simge: 'yok-boyle', adimlar: [
+      { yol: '/satin-alma/talepler', ad: 'Talep', simge: 'yok-boyle' }, { yol: '/stok', ad: 'Stok', simge: 'pallet' },
+    ] }]);
+    expect(a?.simge).toBe('layers');
+    expect(a?.adimlar.map((d) => [d.simge, d.sayac ?? null])).toEqual([['file', 'talepler'], ['pallet', null]]);
+    expect(tanimaCevir(IS_AKISLARI).flatMap((x) => x.adimlar).some((d) => 'sayac' in d)).toBe(false);
+  });
+
+  it('eklenebilir sayfalar tekil ve parametresizdir; varsayilan akislarin butun adimlari listededir', () => {
+    const yollar = adimAdaylari().map((x) => x.yol);
+    expect(new Set(yollar).size).toBe(yollar.length);
+    expect(yollar.every((y) => /^\/[a-z0-9/-]*$/.test(y))).toBe(true);
+    for (const d of IS_AKISLARI.flatMap((a) => a.adimlar)) expect(yollar, d.yol).toContain(d.yol);
+  });
+
+  it('taslak: adsiz, ayni adli ve tek sayfali akis kaydedilmez', () => {
+    const [a] = akislariKur(TANIM);
+    if (a === undefined) throw new Error('akis yok');
+    expect(taslakHatasi([a])).toBeNull();
+    expect(taslakHatasi([{ ...a, ad: '  ' }])).toEqual({ ileti: 'Her akışın bir adı olmalı.', anahtar: 'orn' });
+    expect(taslakHatasi([a, { ...a, anahtar: 'b', ad: 'orn-akış' }])).toEqual({ ileti: '"orn-akış" adında iki akış var.', anahtar: 'b' });
+    expect(taslakHatasi([{ ...a, adimlar: a.adimlar.slice(0, 1) }])?.ileti).toContain('en az iki sayfa');
+  });
+});
+
+describe('akis haritasi duzenleme (3874 a)', () => {
+  it('ayar yetkisi olmayan duzenle dugmesini gormez', async () => {
+    sunucuKur(null);
+    ac(['siparisler.oku']);
+    await waitFor(() => expect(screen.getByText('Size açık bir iş akışı yok.')).toBeTruthy());
+    expect(screen.queryByRole('button', { name: 'Akışları düzenle' })).toBeNull();
+  });
+
+  it('yonetici akisa ad verir, sayfa ekler, sirayi degistirir ve kaydeder; beklenen okunan tanimdir; kayit ortak anahtara yazilir', async () => {
+    const yazilanlar = sunucuKur(TANIM);
+    const istemci = ac(['ayarlar.yaz']);
+    fireEvent.click(await screen.findByRole('button', { name: 'Akışları düzenle' }));
+    const akis = within(await screen.findByRole('region', { name: 'ORN-Akış akışı' }));
+    fireEvent.change(akis.getByRole('textbox', { name: 'Akış adı' }), { target: { value: 'ORN-Satış' } });
+    fireEvent.click(akis.getByRole('button', { name: 'Sayfa ekle' }));
+    const secici = within(screen.getByRole('group', { name: 'Sayfa ekle' }));
+    fireEvent.change(secici.getByRole('textbox', { name: 'Sayfa ara' }), { target: { value: 'sevkiyat' } });
+    fireEvent.click(secici.getAllByRole('button', { name: /Günlük sevkiyat/ })[0] as HTMLElement);
+    fireEvent.change(secici.getByRole('textbox', { name: 'Haritada görünecek ad' }), { target: { value: 'Sevk' } });
+    fireEvent.click(secici.getByRole('button', { name: 'Ekle' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Teklif: sona al' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Kaydet' }));
+    await waitFor(() => expect(yazilanlar).toHaveLength(1));
+    expect(yazilanlar[0]).toEqual({ beklenen: TANIM, akislar: [{ anahtar: 'orn', ad: 'ORN-Satış', simge: 'layers', adimlar: [
+      { yol: '/siparisler', ad: 'Sipariş', simge: 'list' },
+      { yol: '/siparisler/teklifler', ad: 'Teklif', simge: 'edit' },
+      { yol: '/sevkiyat', ad: 'Sevk', simge: 'list' },
+    ] }] });
+    expect(await screen.findByText('Akışlar kaydedildi. Herkesin haritası değişti.')).toBeTruthy();
+    expect(istemci.getQueryData<IsAkislariCevabi>(anahtarlar.isAkislari)?.akislar?.[0]?.ad).toBe('ORN-Satış');
+  });
+
+  it('tek sayfali akis kaydedilmez ve ad girdisine odaklanir; varsayilana don yalniz taslagi degistirir, Kaydet null yazar; sunucu reddederse ileti kalir', async () => {
+    const yazilanlar = sunucuKur(TANIM, 409);
+    ac(['ayarlar.yaz']);
+    fireEvent.click(await screen.findByRole('button', { name: 'Akışları düzenle' }));
+    await screen.findByRole('region', { name: 'ORN-Akış akışı' });
+    fireEvent.click(screen.getByRole('button', { name: 'Teklif: çıkar' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Kaydet' }));
+    expect(screen.getByRole('alert').textContent).toContain('en az iki sayfa');
+    expect(yazilanlar).toHaveLength(0);
+    expect(document.activeElement?.getAttribute('aria-label')).toBe('Akış adı');
+    fireEvent.click(screen.getByRole('button', { name: 'Varsayılana dön' }));
+    expect(yazilanlar).toHaveLength(0);
+    expect(screen.getByRole('region', { name: 'Satış akışı' })).toBeTruthy();
+    expect(screen.queryByRole('region', { name: 'ORN-Akış akışı' })).toBeNull();
+    expect((screen.getByRole('button', { name: 'Varsayılana dön' }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(screen.getByRole('button', { name: 'Kaydet' }));
+    await waitFor(() => expect(screen.getByRole('alert').textContent).toBe('Kayıt siz açtıktan sonra değişti.'));
+    expect(yazilanlar).toEqual([{ akislar: null, beklenen: TANIM }]);
+    expect(screen.getByRole('region', { name: 'Düzenleme' })).toBeTruthy();
+  });
+});
