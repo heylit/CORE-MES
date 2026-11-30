@@ -2057,6 +2057,18 @@ export function sayimMakinesi(
   return { makineId: makineler.length === 1 ? makineler[0]! : null };
 }
 
+// 4027 a: bölünmüş adımda kapsam payın makinesinin istasyonundadır (3784'ün "başka istasyonun makinesine verilen adım" ilkesi paya). Komutun
+// makineleri (seçilen ya da kişinin adımdaki açık makineleri) bir payın makinesiyse ve hepsi tek istasyondaysa o istasyon; değilse null
+// (adımın sahası geçerli kalır). Pay dışı makine karışırsa pay istasyonu seçilmez.
+export function payIstasyonu(paylar: readonly PlanPayi[], makineler: readonly number[], istasyonu: ReadonlyMap<number, number | null>): number | null {
+  if (paylar.length === 0 || makineler.length === 0) return null;
+  const payMakineleri = new Set(paylar.flatMap((p) => (p.makineId === null ? [] : [p.makineId])));
+  if (!makineler.every((m) => payMakineleri.has(m))) return null;
+  const istasyonlar = new Set(makineler.map((m) => istasyonu.get(m) ?? null));
+  const [tek] = [...istasyonlar];
+  return istasyonlar.size === 1 && tek !== undefined && tek !== null ? tek : null;
+}
+
 // 4019: hatalı parça kaydının makinesi. Adımın payı verilirse payın makinesi; verilmezse ya da pay adımda yoksa adımın saha makinesi (atama
 // makineyse o, değilse adımın makinesi). İkisi de yoksa (kişi payı, makinesiz adım) sayımın kuralı: kişinin adımda açık makinesi, kişinin
 // payı varsa başkasınınki değil.

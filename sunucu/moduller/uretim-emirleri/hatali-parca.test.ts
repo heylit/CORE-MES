@@ -412,4 +412,24 @@ describe('uretim-emirleri hatalı parça (1034, 1036 a, 4 a; gerçek PostgreSQL)
       await o().sahip.sorgu('INSERT INTO istasyonlar_yetkinlik (kisi_id, istasyon_id) VALUES ($1, $2), ($1, $3)', [op().id, b.ist, c.ist]);
     }
   });
+
+  test('4027 a: payın hatalısı payın makinesinin iş merkezi kapsamıyla denetlenir; o merkezin kapsamı olmayan reddedilir', async () => {
+    const [a, b, c, d] = [await istasyon(), await istasyon(), await istasyon(), await istasyon()];
+    const { id, adimlar: [, ie2] } = await ikinciAdimda(10, [a.makine, b.makine]);
+    await tx((db) => emirSayim(db, op(), id, { tur: 'saglam', adet: 6 }, { isEmriId: ie2 }));
+    planPaylariCozucusu(async (_db, isEmriId) => (isEmriId === ie2
+      ? [{ no: 1, adet: 5, makineId: c.makine, kisiId: null }, { no: 2, adet: 5, makineId: d.makine, kisiId: null }] : []));
+    await o().sahip.sorgu('DELETE FROM istasyonlar_yetkinlik WHERE kisi_id = $1 AND istasyon_id = ANY($2::int[])', [op().id, [b.ist, c.ist, d.ist]]);
+    try {
+      await kapsamla([await isMerkezi(d.ist)]);
+      const iki = await hatali(id, { isEmriId: ie2, payNo: 2, hurdaNedeniKodu: 'HP-TK', adet: 1 });
+      assert.equal(iki.durum, 200, JSON.stringify(iki.govde));
+      const bir = await hatali(id, { isEmriId: ie2, payNo: 1, hurdaNedeniKodu: 'HP-TK', adet: 1 });
+      assert.deepEqual([bir.durum, (bir.govde as { mesaj?: string }).mesaj], [403, KAPSAM_DISI], 'başka payın iş merkezi');
+    } finally {
+      planPaylariCozucusu(null);
+      await kapsamla([]);
+      await o().sahip.sorgu('INSERT INTO istasyonlar_yetkinlik (kisi_id, istasyon_id) VALUES ($1, $2), ($1, $3), ($1, $4)', [op().id, b.ist, c.ist, d.ist]);
+    }
+  });
 });
