@@ -175,14 +175,21 @@ describe('3111 Hazırlık takip tablosu', () => {
     await waitFor(() => { expect(t.querySelector('tr[data-satir="p:tmi-ie-G1"]')).toBeNull(); });
     expect(t.querySelector('tr[data-satir="p:tmi-ie-G2"]')).not.toBeNull();
     expect(t.querySelector('tr[data-satir^="e:"]')).not.toBeNull();
+    // 3962: görünümde açılan operasyona özgü sütun, görünüm uygulanınca yeniden gizlenmez (saklanan seçim sürüm işaretini taşır).
+    const baglama = () => screen.getByRole('checkbox', { name: /Bağlama/ });
+    fireEvent.click(baglama());
+    await waitFor(() => { expect(t.querySelector('th[data-sutun="op:ayna"]')).not.toBeNull(); });
     fireEvent.click(screen.getByRole('button', { name: /Görünümü kaydet/ }));
     fireEvent.change(screen.getByRole('textbox', { name: 'Görünüm adı' }), { target: { value: 'ORN görünüm' } });
     fireEvent.submit(screen.getByRole('textbox', { name: 'Görünüm adı' }).closest('form')!);
     expect(await screen.findByRole('button', { name: 'ORN görünüm' })).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Tümü' }));
     await waitFor(() => { expect(t.querySelector('tr[data-satir="p:tmi-ie-G1"]')).not.toBeNull(); });
+    fireEvent.click(baglama());
+    await waitFor(() => { expect(t.querySelector('th[data-sutun="op:ayna"]')).toBeNull(); });
     fireEvent.click(screen.getByRole('button', { name: 'ORN görünüm' }));
     await waitFor(() => { expect(t.querySelector('tr[data-satir="p:tmi-ie-G1"]')).toBeNull(); });
+    expect(t.querySelector('th[data-sutun="op:ayna"]')).not.toBeNull();
   }, 40000);
 
   // Depo dosya içinde paylaşılır: ikinci emri açan bu test en sonda durur (öncekiler tek emir görür).
