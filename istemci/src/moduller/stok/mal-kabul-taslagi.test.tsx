@@ -56,6 +56,19 @@ describe('Yarım kalan mal kabul (3087, 3091)', () => {
     expect(istekler.find((i) => i.yol === '/stok/mal-kabul')!.govde).toMatchObject({ taslakSil: true, irsaliyeNo: 'ORN-IRS-13' });
   }, 10000);
 
+  it('G5: değişmeyen form yeniden kaydedilmez; değişince bir kez daha kaydedilir', async () => {
+    const istekler = kur({ taslak: null });
+    ac('/stok/mal-kabul');
+    const kayitlar = () => istekler.filter((i) => i.yol === '/stok/mal-kabul-taslagi/kaydet');
+    fireEvent.change(await screen.findByLabelText('İrsaliye no'), { target: { value: 'ORN-IRS-21' } });
+    await waitFor(() => expect(kayitlar()).toHaveLength(1), { timeout: 4000 });
+    await new Promise((r) => { setTimeout(r, 4500); });
+    expect(kayitlar()).toHaveLength(1);
+    fireEvent.change(irsaliyeAlani(), { target: { value: 'ORN-IRS-22' } });
+    await waitFor(() => expect(kayitlar()).toHaveLength(2), { timeout: 4000 });
+    expect(kayitlar()[1]!.govde).toMatchObject({ surum: 4, govde: { irsaliye: 'ORN-IRS-22' } });
+  }, 15000);
+
   it('kutuya dokunmadan yeni form yazılırsa taslak ezilmez ve teslimde silinmez', async () => {
     const istekler = kur(TASLAK);
     ac('/stok/mal-kabul');

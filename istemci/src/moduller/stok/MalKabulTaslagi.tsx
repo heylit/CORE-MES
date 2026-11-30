@@ -30,19 +30,21 @@ export function useMalKabulTaslagi<S>(form: TaslakFormu<S>, bos: boolean, gonder
   const ucus = useRef<Promise<MalKabulTaslagiKaydetCevabi | null> | null>(null);
   // Teslimden sonra dönen kayıt cevabı formun yeni durumuna yazılmaz.
   const nesil = useRef(0);
+  // Son yazılan form metni: kayıt durumu değişince zamanlayıcı yeniden kurulur; değişmeyen form yeniden yazılmaz (sürüm boşuna artmaz).
+  const yazilan = useRef<string | null>(null);
   // Satırlar formun kendi durumudur; sunucu yalnız saklar (sözleşme bunları açık nesne olarak taşır).
   const bekleyen = (q.data?.taslak ?? null) as { govde: TaslakFormu<S>; surum: number; guncellendi: string } | null;
   const kutuAcik = karar === 'bekliyor' && bekleyen !== null;
   const yazabilir = q.isSuccess && !kutuAcik;
   if (q.isSuccess && bekleyen === null && karar === 'bekliyor') setKarar('verildi');
 
-  const kaydet = (f: TaslakFormu<S>) => {
+  const kaydet = (f: TaslakFormu<S>, m: string) => {
     const n = nesil.current;
     setDurum({ tur: 'kaydediliyor' });
     const yaz = async (): Promise<MalKabulTaslagiKaydetCevabi | null> => {
       try {
         const c = await korumaliPost<MalKabulTaslagiKaydetCevabi>('/stok/mal-kabul-taslagi/kaydet', { govde: f, surum: surum.current });
-        if (n === nesil.current) { surum.current = c.surum; sahip.current = true; setDurum({ tur: 'kaydedildi', zaman: c.guncellendi }); }
+        if (n === nesil.current) { surum.current = c.surum; sahip.current = true; yazilan.current = m; setDurum({ tur: 'kaydedildi', zaman: c.guncellendi }); }
         return c;
       } catch (e) {
         // Sürüm tutmadı: aynı kişi başka cihazda taslağı değiştirdi; sessizce ezilmez.
@@ -58,8 +60,8 @@ export function useMalKabulTaslagi<S>(form: TaslakFormu<S>, bos: boolean, gonder
   const metin = JSON.stringify(form);
   useEffect(() => {
     // Teslim sürerken kayıt başlamaz: bekleyen zamanlayıcı da burada düşer.
-    if (!yazabilir || bos || gonderiliyor || durum.tur === 'cakisma') return;
-    const t = setTimeout(() => kaydet(JSON.parse(metin) as TaslakFormu<S>), BEKLE_MS);
+    if (!yazabilir || bos || gonderiliyor || durum.tur === 'cakisma' || metin === yazilan.current) return;
+    const t = setTimeout(() => kaydet(JSON.parse(metin) as TaslakFormu<S>, metin), BEKLE_MS);
     return () => clearTimeout(t);
   }, [metin, yazabilir, bos, gonderiliyor, durum.tur]);
 
@@ -73,7 +75,7 @@ export function useMalKabulTaslagi<S>(form: TaslakFormu<S>, bos: boolean, gonder
   };
   const yeniBasla = async () => {
     try { await korumaliPost('/stok/mal-kabul-taslagi/sil', { surum: bekleyen?.surum ?? null }); } catch { /* taslak sonraki kayıtta ezilir */ }
-    surum.current = null;
+    surum.current = null; yazilan.current = null;
     setKarar('verildi');
     void istemci.invalidateQueries({ queryKey: ANAHTAR });
   };
@@ -106,7 +108,7 @@ export function useMalKabulTaslagi<S>(form: TaslakFormu<S>, bos: boolean, gonder
   const temizle = () => {
     const p = ucus.current;
     nesil.current += 1;
-    surum.current = null; sahip.current = false; setDurum({ tur: 'yok' });
+    surum.current = null; sahip.current = false; yazilan.current = null; setDurum({ tur: 'yok' });
     void (async () => {
       // Teslimle yarışan kayıt teslimden sonra yazıldıysa o sürümle silinir; sonradan başka cihazda değişen taslağa dokunulmaz.
       const c = p ? await p : null;
