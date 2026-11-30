@@ -136,3 +136,20 @@ test('Bana gelen: uzun konum adlı malzeme satırı ve alma düğmesi yana taşm
   }
   expect(ag.yazmalar, 'paneli açmak yazmaz').toEqual([]);
 });
+
+// 3935 a: Transfer'in "Nasıl çalışır" şeridi telefonda tek sırada yana kayar; kutular üst üste dizilip listeyi aşağı itmez.
+// Masa genişliğinde şerit sarabilir; her genişlikte sayfa yana taşmaz.
+test('Transfer: adım şeridi telefonda tek sırada yana kayar, sayfa yana taşmaz', async ({ page, ag, ac }) => {
+  await ac('/stok/sepet');
+  const serit = page.getByRole('list', { name: 'Nasıl çalışır' });
+  await expect(serit).toBeVisible();
+  const adimlar = serit.getByRole('listitem');
+  expect(await adimlar.count()).toBeGreaterThan(1);
+  if ((page.viewportSize()?.width ?? 0) < 768) {
+    const ust = await Promise.all((await adimlar.all()).map(async (a) => (await a.boundingBox())?.y ?? null));
+    expect(new Set(ust).size, 'adımlar tek sırada').toBe(1);
+    expect(await serit.evaluate((e) => e.scrollWidth > e.clientWidth), 'şerit yana kayar').toBe(true);
+  }
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), 'sayfa yana taşıyor').toBeLessThanOrEqual(0);
+  expect(ag.hatalar).toEqual([]);
+});
