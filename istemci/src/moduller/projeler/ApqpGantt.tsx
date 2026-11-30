@@ -2,8 +2,8 @@ import { useState } from 'react';
 import type { ApqpCevabi } from '#paylasilan/sozlesme/projeler-apqp.ts';
 import type { ProjeYonetimiCevabi } from '#paylasilan/sozlesme/projeler.ts';
 import { Kart } from '../../ortak/arayuz/index.ts';
-import { FAZ_ADLARI, KARAR_METNI } from './apqp-gorunum.ts';
-import { ganttVerisi, haftaBaslari, konum, type GanttCubugu, type GanttFazi, type GanttGorevi, type GanttKapisi } from './apqp-gantt.ts';
+import { FAZ_ADLARI, KARAR_METNI, SART_METNI } from './apqp-gorunum.ts';
+import { ganttVerisi, haftaBaslari, konum, type GanttCubugu, type GanttFazi, type GanttGorevi, type GanttKapisi, type GanttVerisi } from './apqp-gantt.ts';
 import { tarihMetni } from './gosterim.ts';
 
 const kisa = (t: string) => `${t.slice(8, 10)}.${t.slice(5, 7)}`;
@@ -24,16 +24,17 @@ function Kapi({ aralik, kapi, ad, etiketli = false, sartNoktasi = etiketli }: {
   return (
     <>
       <span className="tc-apqp-g-kapi" data-karar={kapi.karar ?? 'yok'} ref={yerlestir(aralik, kapi.gun)} role="img" aria-label={`${ad}: ${karar}, ${tarihMetni(kapi.gun)}`} title={`${ad} · ${karar} · ${tarihMetni(kapi.gun)}`} />
-      {etiketli && kapi.karar !== null && kapi.sartSonGunleri.length === 0 && (
+      {etiketli && kapi.karar !== null && kapi.sartlar.length === 0 && (
         <span className="tc-apqp-g-not tc-prj-soluk" ref={yerlestir(aralik, kapi.gun)} aria-hidden>{`${karar} · ${kisa(kapi.gun)}`}</span>
       )}
-      {sartNoktasi && kapi.sartSonGunleri.map((g, i) => (
-        <span key={`${g}-${String(i)}`} className="tc-apqp-g-sart" ref={yerlestir(aralik, g)} role="img" aria-label={`Şart son günü ${tarihMetni(g)}`} title={`Şart son günü ${tarihMetni(g)}`} />
+      {sartNoktasi && kapi.sartlar.map((s, i) => (
+        <span key={`${s.gun}-${String(i)}`} className="tc-apqp-g-sart" data-durum={s.durum} ref={yerlestir(aralik, s.gun)} role="img"
+          aria-label={`Şart son günü ${tarihMetni(s.gun)}, ${SART_METNI[s.durum]}: ${s.metin}`} title={`${s.metin} · son gün ${tarihMetni(s.gun)} · ${SART_METNI[s.durum]}`} />
       ))}
       {/* Yakın şart günleri üst üste binmesin: tek not son şartın sağında, bütün günleri sırayla yazar. */}
-      {etiketli && kapi.sartSonGunleri.length > 0 && (
-        <span className="tc-apqp-g-not tc-prj-soluk" ref={yerlestir(aralik, [...kapi.sartSonGunleri].sort().at(-1) ?? kapi.gun)} aria-hidden>
-          {`Şart ${[...new Set(kapi.sartSonGunleri)].sort().map(kisa).join(' · ')}`}
+      {etiketli && kapi.sartlar.length > 0 && (
+        <span className="tc-apqp-g-not tc-prj-soluk" ref={yerlestir(aralik, kapi.sartlar.map((s) => s.gun).sort().at(-1) ?? kapi.gun)} aria-hidden>
+          {`Şart ${[...new Set(kapi.sartlar.map((s) => s.gun))].sort().map(kisa).join(' · ')}`}
         </span>
       )}
     </>
@@ -75,6 +76,7 @@ function GorevSatiri({ g, aralik, haftalar, bugun }: { g: GanttGorevi; aralik: G
 function FazBasligi({ f, acik, ac, aralik, haftalar, bugun }: {
   f: GanttFazi; acik: boolean; ac: () => void; aralik: GanttCubugu; haftalar: string[]; bugun: string;
 }) {
+  const kapiSatiriYok = !f.gorevler.some((g) => g.kapi !== null);
   return (
     <div className="tc-apqp-g-satir tc-apqp-g-faz" role="row">
       <div className="tc-apqp-g-ad" role="rowheader">
@@ -85,13 +87,24 @@ function FazBasligi({ f, acik, ac, aralik, haftalar, bugun }: {
       <div className="tc-apqp-g-zaman" role="cell">
         <Zemin aralik={aralik} haftalar={haftalar} bugun={bugun} />
         {f.cubuk !== null && <span className="tc-apqp-g-ozet" ref={yerlestir(aralik, f.cubuk.bas, f.cubuk.bit)} aria-hidden />}
-        {f.kapi !== null && <Kapi aralik={aralik} kapi={f.kapi} ad={`Kapı ${String(f.faz)}`} sartNoktasi={!acik} />}
+        {/* 4025 B1: fazda kapı görevi satırı yoksa (görevsiz ya da hepsi iptal) kapı ve şartlar başlıkta etiketiyle çizilir. */}
+        {f.kapi !== null && (
+          <Kapi aralik={aralik} kapi={f.kapi} ad={`Kapı ${String(f.faz)}`} etiketli={kapiSatiriYok} sartNoktasi={!acik || kapiSatiriYok} />
+        )}
         {f.ilerleme !== null && f.cubuk !== null && (
           <span className="tc-apqp-g-not tc-prj-soluk" ref={yerlestir(aralik, f.kapi !== null && f.kapi.gun > f.cubuk.bit ? f.kapi.gun : f.cubuk.bit)}>{`%${String(f.ilerleme)}`}</span>
         )}
       </div>
     </div>
   );
+}
+
+// 4025 B3: çizelge boşsa neden söylenir; kullanıcı tarih girdiğini düşünüp boş ekran görmesin.
+function bosIleti(v: GanttVerisi): string {
+  const tarihYok = 'Kapı kararı ve şart tarihleri de yok.';
+  if (v.gorevSayisi === 0) return `Bu projede görev yok. ${tarihYok}`;
+  if (v.iptalSayisi === v.gorevSayisi) return `Bu projenin ${String(v.iptalSayisi)} görevi iptal. ${tarihYok}`;
+  return 'Bu projede tarihli görev yok. Görevler dağıtılınca zaman çizelgesi burada görünür.';
 }
 
 // 3976 a: faz gruplu Gantt; telefonda bitmiş fazlar kapalı açılır. Salt okunur: tarih görev formundan değişir.
@@ -113,9 +126,9 @@ export function ApqpGantt({ apqp, yonetim, bugun }: { apqp: ApqpCevabi; yonetim:
         <div><dt>Geciken görev</dt><dd className={v.geciken > 0 ? 'tc-prj-gec' : undefined}>{String(v.geciken)}</dd></div>
       </dl>
       {aralik === null
-        ? <p className="tc-prj-soluk">Bu projede tarihli görev yok. Görevler dağıtılınca zaman çizelgesi burada görünür.</p>
+        ? <p className="tc-prj-soluk">{bosIleti(v)}</p>
         : (
-          <GanttGovdesi v={v.fazlar} aralik={aralik} bugun={bugun} kapali={kapali} ac={ac} />
+          <GanttGovdesi v={v.fazlar} aralik={aralik} bugun={bugun} kapali={kapali} ac={ac} ilkIsaret={v.gorevSayisi === v.iptalSayisi ? ilkIsaret(v.fazlar) : null} />
         )}
       {yonetim.gizliGorevVar && <p className="tc-prj-soluk">Görme yetkiniz olmayan görevler çizelgede yok.</p>}
       <ul className="tc-apqp-g-lejant" aria-label="Açıklama">
@@ -123,14 +136,20 @@ export function ApqpGantt({ apqp, yonetim, bugun }: { apqp: ApqpCevabi; yonetim:
         <li><span className="tc-apqp-g-ornek" data-durum="surer" />Plan ve süren (dolu kısım ilerleme)</li>
         <li><span className="tc-apqp-g-ornek" data-durum="gec" />Gecikti</li>
         <li><span className="tc-apqp-g-ornek-kapi" />Kapı: yeşil geç, sarı şartlı, kırmızı dur, boş karar yok</li>
+        <li><span className="tc-apqp-g-ornek-sart" />Şart son günü: turuncu açık, yeşil tamam, kırmızı gecikti</li>
         <li><span className="tc-apqp-g-ornek-bugun" />Bugün</li>
       </ul>
     </Kart>
   );
 }
 
-function GanttGovdesi({ v, aralik, bugun, kapali, ac }: {
-  v: GanttFazi[]; aralik: GanttCubugu; bugun: string; kapali: ReadonlySet<string>; ac: (ad: string) => void;
+// 4025: görevsiz çizelgede yalnız kapı ve şart işaretleri var; telefonda ilk açılışta en erkeni (çoğu kez geciken şart) görünmeli.
+function ilkIsaret(fazlar: GanttFazi[]): string | null {
+  return fazlar.flatMap((f) => (f.kapi === null ? [] : [f.kapi.gun, ...f.kapi.sartlar.map((s) => s.gun)])).sort()[0] ?? null;
+}
+
+function GanttGovdesi({ v, aralik, bugun, kapali, ac, ilkIsaret: erken }: {
+  v: GanttFazi[]; aralik: GanttCubugu; bugun: string; kapali: ReadonlySet<string>; ac: (ad: string) => void; ilkIsaret: string | null;
 }) {
   const haftalar = haftaBaslari(aralik);
   const gunSayisi = Math.round((Date.parse(`${aralik.bit}T00:00:00Z`) - Date.parse(`${aralik.bas}T00:00:00Z`)) / 864e5) + 1;
@@ -147,7 +166,9 @@ function GanttGovdesi({ v, aralik, bugun, kapali, ac }: {
       const bugunX = (k.sol / 100) * (el.scrollWidth - adEn);
       const gorunen = el.clientWidth - adEn;
       const rozetPayi = el.querySelector<HTMLElement>('.tc-apqp-g-bugun-et')?.offsetWidth ?? 0;
-      if (bugunX > gorunen * 0.6) el.scrollLeft = Math.max(0, bugunX - Math.max(gorunen / 3, rozetPayi / 2 + 8));
+      let hedef = bugunX > gorunen * 0.6 ? Math.max(0, bugunX - Math.max(gorunen / 3, rozetPayi / 2 + 8)) : 0;
+      if (erken !== null && erken < bugun) hedef = Math.min(hedef, Math.max(0, (konum(aralik, erken).sol / 100) * (el.scrollWidth - adEn) - 16));
+      if (hedef > 0) el.scrollLeft = hedef;
     }
   };
   return (

@@ -8,7 +8,8 @@ import {
 } from './kurallar.ts';
 import {
   APQP_DURDU, DUR_ACIKLAMA, GECISTE_SART_YOK, KAPI_KARARI_YOK, KAPI_VERILMIS, ONCEKI_KAPI_GECILMEDI, SARTLI_ACIKLAMA, SARTLI_SART, SONRAKI_KAPI_GECERLI,
-  gecilenFaz, kapiKarariReddi, kapiYenidenAcmaReddi, acikTeslimatlar, teslimatlar,
+  gecilenFaz, kapiKarariReddi, kapiYenidenAcmaReddi, acikTeslimatlar, teslimatlar, oncekiAcikSartlar, sartDurumReddi, sartYetkilisiMi,
+  SART_ACIK, SART_KAPALI,
 } from './kurallar.ts';
 import type { HalkaDurumu, ParcaHalkasi } from './kurallar.ts';
 
@@ -221,5 +222,32 @@ describe('APQP teslimatları (3845 dilim 2, saf)', () => {
     assert.deepEqual(acikTeslimatlar(l, 2).map((t) => t.anahtar), ['ppap-4', 'ppap-17']);
     assert.deepEqual(acikTeslimatlar(l, 1), []);
     assert.deepEqual(acikTeslimatlar(l, 5), []);
+  });
+});
+
+describe('APQP kapı şartı kuralları (4025, saf)', () => {
+  test('şartı sorumlusu ya da kapı yetkilisi kapatır; başkası kapatamaz', () => {
+    assert.equal(sartYetkilisiMi(5, 5, false), true);
+    assert.equal(sartYetkilisiMi(6, 5, true), true);
+    assert.equal(sartYetkilisiMi(6, 5, false), false);
+  });
+  test('kapalı şart yeniden kapanmaz, açık şart geri açılmaz', () => {
+    assert.equal(sartDurumReddi('acik', 'kapat'), null);
+    assert.equal(sartDurumReddi('tamam', 'kapat'), SART_KAPALI);
+    assert.equal(sartDurumReddi('tamam', 'geri-ac'), null);
+    assert.equal(sartDurumReddi('acik', 'geri-ac'), SART_ACIK);
+  });
+  test('önceki geçerli kapıların açık şartları; yeniden açılmış kapı, sonraki kapı ve dur kararı sayılmaz', () => {
+    const s = (durum: 'acik' | 'tamam', n: number) => ({ durum, n });
+    const kapilar = [
+      { faz: 1, gecerli: true, sartlar: [s('acik', 1), s('tamam', 2)] },
+      { faz: 2, gecerli: false, sartlar: [s('acik', 3)] },
+      { faz: 2, gecerli: true, sartlar: [s('acik', 4)] },
+      { faz: 3, gecerli: true, sartlar: [s('acik', 5)] },
+    ];
+    assert.deepEqual(oncekiAcikSartlar(kapilar, 3, 'gec').map((x) => x.n), [1, 4]);
+    assert.deepEqual(oncekiAcikSartlar(kapilar, 3, 'sartli').map((x) => x.n), [1, 4]);
+    assert.deepEqual(oncekiAcikSartlar(kapilar, 3, 'dur'), []);
+    assert.deepEqual(oncekiAcikSartlar(kapilar, 1, 'gec'), []);
   });
 });

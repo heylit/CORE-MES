@@ -12,9 +12,11 @@ import {
   seritDurumu,
 } from './apqp-gorunum.ts';
 import { ApqpGantt } from './ApqpGantt.tsx';
+import { SartSatiri } from './SartSatiri.tsx';
 import { KapiPenceresi, KapiYenidenAc, useApqpKomutu } from './KapiPenceresi.tsx';
 import { bugun, tarihMetni } from './gosterim.ts';
 import { useIslemVar } from './komut.ts';
+import { useOturum } from '../../ortak/veri/oturum.ts';
 
 export function useApqp(projeId: number, etkin = true) {
   return useQuery({ queryKey: anahtarlar.apqp(projeId), queryFn: () => api.get<ApqpCevabi>(`/projeler/${String(projeId)}/apqp`), enabled: etkin });
@@ -81,6 +83,8 @@ function PswSecimi({ projeId, apqp, acik }: { projeId: number; apqp: ApqpCevabi;
 export function ApqpSekmesi({ projeId, apqp, acik }: { projeId: number; apqp: ApqpCevabi; acik: boolean }) {
   const yazar = useIslemVar(APQP_YAZ);
   const kapici = useIslemVar(APQP_KAPI);
+  const benimId = useOturum().data?.id ?? null;
+  const gun = bugun();
   const kayit = apqp.apqp;
   const { sira, durdu } = seritDurumu(apqp);
   const [secili, sec] = useState(() => Math.min(sira + 1, FAZ_ADLARI.length));
@@ -163,8 +167,18 @@ export function ApqpSekmesi({ projeId, apqp, acik }: { projeId: number; apqp: Ap
                   <strong>{`Kapı ${String(k.faz)}`}</strong>
                   <Rozet ton={k.yenidenAcmaAn === null ? KARAR_TONU[k.karar] : 'pasif'}>{KARAR_METNI[k.karar]}</Rozet>
                   <span className="tc-prj-soluk">{k.kararVerenAd ?? '—'} · {tarihSaatMetni(k.kararAn)}</span>
+                  {k.acikSartlaGecildi && <Rozet ton="uyari">Açık şartla geçildi</Rozet>}
                   {k.aciklama !== null && <span>{k.aciklama}</span>}
-                  {k.sartlar.map((s) => <span key={s.sira} className="tc-prj-soluk">{`Şart: ${s.metin} · ${s.sorumluAd ?? '—'} · ${tarihMetni(s.sonGun)}`}</span>)}
+                  {k.sartlar.length > 0 && (
+                    <ul className="tc-prj-apqp-sartlar" aria-label={`Kapı ${String(k.faz)} şartları`}>
+                      {k.sartlar.map((s) => (
+                        <li key={s.sira}>
+                          <SartSatiri s={s} bugun={gun} gecerli={k.yenidenAcmaAn === null} yetkili={acik && (kapici || s.sorumluKisiId === benimId)}
+                            hedef={{ projeId, faz: k.faz, sira: s.sira, metin: s.metin }} />
+                        </li>
+                      ))}
+                    </ul>
+                  )}
                   {k.yenidenAcmaAn !== null && <span className="tc-prj-gec">{`Yeniden açıldı: ${k.yenidenAcmaGerekcesi ?? ''} · ${k.yenidenAcanAd ?? '—'}`}</span>}
                 </li>
               ))}

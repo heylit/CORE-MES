@@ -15,8 +15,8 @@ const APQP: ApqpCevabi = {
   apqp: { seviye: 3, durdu: false, pswDurumu: null, gecilenFaz: 1, acanAd: null, acilis: '2026-11-09T08:00:00Z', surum: 1 },
   kapilar: [{
     id: 1, faz: 1, karar: 'sartli', aciklama: null, kararVerenAd: null, kararAn: '2026-11-13T10:00:00Z',
-    sartlar: [{ sira: 1, metin: 'ORN- şart', sorumluKisiId: 1, sorumluAd: null, sonGun: '2026-12-04' }],
-    yenidenAcanAd: null, yenidenAcmaGerekcesi: null, yenidenAcmaAn: null,
+    sartlar: [{ sira: 1, metin: 'ORN- şart', sorumluKisiId: 1, sorumluAd: null, sonGun: '2026-12-04', durum: 'acik', kapatanAd: null, kapanisAn: null, kapanisAciklama: null }],
+    acikSartlaGecildi: false, yenidenAcanAd: null, yenidenAcmaGerekcesi: null, yenidenAcmaAn: null,
   }],
   ogeler: [], parcalar: [], teslimatlar: [], acikKapiTaslari: [],
 };
@@ -45,11 +45,37 @@ describe('APQP Gantt (3976 a)', () => {
     expect(within(tablo).getByRole('button', { name: /Faz 1 · Planlama/ }).getAttribute('aria-expanded')).toBe('false');
   });
 
-  it('görev yoksa boş durum yazar; gizli görev varsa söyler', () => {
-    render(<ApqpGantt apqp={APQP} bugun="2026-11-30" yonetim={yonetim([], true)} />);
+  it('görev ve kapı tarihi yoksa nedenini yazar; gizli görev varsa söyler (4025 B3)', () => {
+    const kapisiz: ApqpCevabi = { ...APQP, kapilar: [] };
+    render(<ApqpGantt apqp={kapisiz} bugun="2026-11-30" yonetim={yonetim([], true)} />);
     expect(screen.queryByRole('table')).toBeNull();
-    expect(screen.getByText(/tarihli görev yok/)).toBeTruthy();
+    expect(screen.getByText('Bu projede görev yok. Kapı kararı ve şart tarihleri de yok.')).toBeTruthy();
     expect(screen.getByText(/Görme yetkiniz olmayan görevler/)).toBeTruthy();
+    cleanup();
+    render(<ApqpGantt apqp={kapisiz} bugun="2026-11-30" yonetim={yonetim([
+      gorev(1, 'a', 'Mühendislik', '2026-11-01', '2026-11-02', { durum: 'iptal' }), gorev(2, 'b', 'Kalite', '2026-11-01', '2026-11-02', { durum: 'iptal' }),
+    ])} />);
+    expect(screen.getByText('Bu projenin 2 görevi iptal. Kapı kararı ve şart tarihleri de yok.')).toBeTruthy();
+  });
+
+  it('görevleri tümü iptal projede kapı ve şartlar çizilir; şart noktası durum renginde (4025 B1-B2)', () => {
+    const apqp: ApqpCevabi = { ...APQP, kapilar: [
+      ...APQP.kapilar,
+      {
+        id: 2, faz: 2, karar: 'sartli', aciklama: 'x', kararVerenAd: null, kararAn: '2026-11-15T10:00:00Z', acikSartlaGecildi: false,
+        sartlar: [
+          { sira: 1, metin: 'ORN- PSW', sorumluKisiId: 1, sorumluAd: null, sonGun: '2026-11-20', durum: 'acik', kapatanAd: null, kapanisAn: null, kapanisAciklama: null },
+          { sira: 2, metin: 'ORN- rapor', sorumluKisiId: 1, sorumluAd: null, sonGun: '2026-11-22', durum: 'tamam', kapatanAd: 'ORN- K', kapanisAn: '2026-11-21T10:00:00Z', kapanisAciklama: null },
+        ],
+        yenidenAcanAd: null, yenidenAcmaGerekcesi: null, yenidenAcmaAn: null,
+      },
+    ] };
+    render(<ApqpGantt apqp={apqp} bugun="2026-11-30" yonetim={yonetim([gorev(1, 'a', 'Mühendislik', '2026-11-01', '2026-11-02', { durum: 'iptal' })])} />);
+    const tablo = screen.getByRole('table', { name: 'APQP zaman çizelgesi' });
+    expect(within(tablo).getByRole('img', { name: /Şart son günü 04\.12\.2026, Açık/ }).getAttribute('data-durum')).toBe('acik');
+    expect(within(tablo).getByRole('img', { name: /Şart son günü 20\.11\.2026, Gecikti/ }).getAttribute('data-durum')).toBe('gecikti');
+    expect(within(tablo).getByRole('img', { name: /Şart son günü 22\.11\.2026, Tamam/ }).getAttribute('data-durum')).toBe('tamam');
+    expect(within(tablo).getAllByRole('img', { name: /^Kapı 2: Şartlı geç, 15\.11\.2026/ })).toHaveLength(1);
   });
 
   it('telefonda bitmiş fazlar kapalı açılır, süren faz açık (Test2 N1)', () => {

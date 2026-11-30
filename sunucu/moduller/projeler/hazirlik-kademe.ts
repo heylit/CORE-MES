@@ -79,12 +79,26 @@ export async function hazirlikKademeKayitlari(db: Db): Promise<KademeKaydi[]> {
 
 // 3405: hazırlık dışındaki proje görevi. Kayıt son günü taşır: son gün uzatılınca yeni dönem başlar, eski kademe bildirimleri kapanır.
 // Kayda bağlı alıcı yoksa görev yazanlar alır.
+// 4025 A5: geçerli kapının açık şartı aynı kaynağa ("Proje görevi") girer: son gün yaklaşınca ve geçince sorumluya, sonra kapı
+// yetkililerine. Kayıt "s" önekiyle görevlerden ayrılır; şart kapanınca ya da kapısı yeniden açılınca listeden çıkar, motor kapatır.
 export async function projeGoreviKademeKayitlari(db: Db): Promise<KademeKaydi[]> {
   const gorevler = await sorgular.takipProjeGorevleri(db);
-  if (gorevler.length === 0) return [];
-  const yazanlar = [...(await kisilerinIslemleri(db))].filter(([, i]) => i.includes('projeler.gorev-yaz')).map(([k]) => k);
+  const sartlar = await sorgular.acikKapiSartlari(db, null);
+  if (gorevler.length === 0 && sartlar.length === 0) return [];
+  const islemler = [...(await kisilerinIslemleri(db))];
+  const sahipler = (islem: string) => islemler.filter(([, i]) => i.includes(islem as never)).map(([k]) => k);
+  const yazanlar = sahipler('projeler.gorev-yaz');
   const l: KademeKaydi[] = [];
   for (const g of gorevler) l.push(await kayit(db, g, yazanlar, true));
+  const kapicilar = sahipler('projeler.apqp-kapi');
+  for (const s of sartlar) {
+    l.push({
+      // Kayıt no e-postaya girer: şart metni serbest metindir, girmez (Risk K3).
+      kayit: `s${String(s.id)}:${s.son_gun}`, no: `${s.proje_kod} Kapı ${String(s.faz)} şart ${String(s.sira)}`,
+      baslik: `${s.proje_kod} · Kapı ${String(s.faz)} şartı: ${s.metin} · son gün ${tarihMetni(s.son_gun)}`, yol: GOREV_YOLU, sonGun: s.son_gun,
+      sahip: s.sorumlu_id, yapanlar: [s.sorumlu_id], yoneticiler: kapicilar, yedekler: kapicilar,
+    });
+  }
   return l;
 }
 

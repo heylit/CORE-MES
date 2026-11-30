@@ -5,8 +5,10 @@ import type { ApqpCevabi, KapiKarari, Teslimat } from '#paylasilan/sozlesme/proj
 import { CokSatir, Dugme, Girdi, Pencere, Secim } from '../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { anahtarlar } from './anahtarlar.ts';
-import { FAZ_ADLARI, KARAR_METNI, TESLIMAT_METNI, acikMi, kararSonucu } from './apqp-gorunum.ts';
+import { FAZ_ADLARI, KARAR_METNI, TESLIMAT_METNI, acikMi, kararSonucu, oncekiAcikSartlar } from './apqp-gorunum.ts';
 import { bosIseNull, useIstekKimligi } from './komut.ts';
+import { bugun, tarihMetni } from './gosterim.ts';
+import { SartRozeti } from './SartSatiri.tsx';
 
 // APQP yazmaları APQP görünümünü döner; kayıt sorgusu cevapla güncellenir.
 export function useApqpKomutu<D>(projeId: number, yol: string, bitti: () => void) {
@@ -30,6 +32,11 @@ export function KapiPenceresi({ projeId, apqp, faz, kapat }: { projeId: number; 
   const [aciklama, aciklamaYaz] = useState('');
   const [sartlar, sartlarYaz] = useState<SartSatiri[]>(() => acik.map((t) => ({ metin: t.ad, sorumlu: '', sonGun: '' })));
   const [hata, hataYaz] = useState<string | null>(null);
+  // 4025 A6: önceki kapılarda açık şart varsa geç/şartlı karar onayla verilir (engel değil); kayıtta "açık şartla geçildi" işareti kalır.
+  const oncekiAcik = oncekiAcikSartlar(apqp, faz);
+  const [sartOnayi, sartOnayiYaz] = useState(false);
+  const onaySorulur = oncekiAcik.length > 0 && (karar === 'gec' || karar === 'sartli');
+  const gun = bugun();
   const kisiler = useQuery({
     queryKey: anahtarlar.sorumlular,
     queryFn: () => api.get<KisiSecenekleriCevabi>('/projeler/sorumlu-secenekleri'),
@@ -47,8 +54,9 @@ export function KapiPenceresi({ projeId, apqp, faz, kapat }: { projeId: number; 
     if (karar === 'sartli' && sartlar.some((s) => s.metin.trim() === '' || s.sorumlu === '' || s.sonGun === '')) {
       hataYaz('Her açık madde için sorumlu ve son gün seçin.'); return;
     }
+    if (onaySorulur && !sartOnayi) { hataYaz('Önceki kapıların açık şartlarıyla geçmeyi onaylayın.'); return; }
     komut.mutate({
-      karar, aciklama: bosIseNull(aciklama), surum: apqp.apqp?.surum ?? 1,
+      karar, aciklama: bosIseNull(aciklama), surum: apqp.apqp?.surum ?? 1, ...(onaySorulur ? { acikSartlaGec: true } : {}),
       sartlar: karar === 'sartli' ? sartlar.map((s) => ({ metin: s.metin.trim(), sorumluKisiId: Number(s.sorumlu), sonGun: s.sonGun })) : [],
     });
   };
@@ -95,6 +103,25 @@ export function KapiPenceresi({ projeId, apqp, faz, kapat }: { projeId: number; 
             <Girdi etiket="Son gün" type="date" required value={s.sonGun} onChange={(e) => { satirYaz(i, { sonGun: e.target.value }); }} />
           </fieldset>
         ))}
+        {onaySorulur && (
+          <div className="tc-form-tam tc-prj-apqp-uyari" role="group" aria-label="Önceki kapıların açık şartları">
+            <p><strong>{`Önceki kapılarda ${String(oncekiAcik.length)} açık şart var`}</strong></p>
+            <ul className="tc-prj-apqp-sartlar">
+              {oncekiAcik.map((s) => (
+                <li key={`${String(s.faz)}-${String(s.sira)}`}>
+                  <span className="tc-prj-apqp-sart-satir">
+                    <SartRozeti s={s} bugun={gun} /><span>{`Kapı ${String(s.faz)} · ${s.metin}`}</span>
+                    <span className="tc-prj-soluk">{`${s.sorumluAd ?? '—'} · son gün ${tarihMetni(s.sonGun)}`}</span>
+                  </span>
+                </li>
+              ))}
+            </ul>
+            <label className="tc-prj-grup-secim">
+              <input type="checkbox" checked={sartOnayi} onChange={(e) => { sartOnayiYaz(e.target.checked); hataYaz(null); }} />
+              {' Açık şartlarla geçmeyi onaylıyorum; karar "açık şartla geçildi" diye işaretlenir.'}
+            </label>
+          </div>
+        )}
         {karar !== '' && <p className="tc-form-tam tc-prj-soluk">{kararSonucu(faz, karar, acik.length, apqp.acikKapiTaslari.includes(faz))}</p>}
         {(hata ?? (komut.isError ? hataIletisi(komut.error, 'Karar kaydedilemedi') : null)) !== null && (
           <p className="tc-form-tam tc-prj-hata" role="alert">{hata ?? hataIletisi(komut.error, 'Karar kaydedilemedi')}</p>

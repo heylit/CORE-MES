@@ -1,16 +1,17 @@
 import type { Db } from '#cekirdek/db.ts';
-import { bulunamadi, cakisma, dogrulama } from '#cekirdek/hata.ts';
+import { bulunamadi, cakisma, dogrulama, onayGerekli, yetkiYok } from '#cekirdek/hata.ts';
 import { surumluGuncelle } from '#cekirdek/surum.ts';
-import type { ApqpCevabi, KapiKarariVerisi, OgeVerisi, PswDurumu } from '#paylasilan/sozlesme/projeler-apqp.ts';
+import type { ApqpCevabi, KapiKarariVerisi, KapiSarti, OgeVerisi, PswDurumu, SartKomutuCevabi, SartlarimCevabi } from '#paylasilan/sozlesme/projeler-apqp.ts';
 import { PPAP_OGE_SAYISI } from '#paylasilan/sozlesme/projeler-apqp.ts';
 import { kisiAdlari, kisiSecenekleri } from '../kisiler/disari.ts';
 import {
-  APQP_VAR, APQP_YOK, GEC_ACIK_TESLIMAT, PROJE_YOK, SORUMLU_ETKIN_DEGIL, acikTeslimatlar, gecilenFaz, kapiKarariReddi, kapiYenidenAcmaReddi, teslimatlar,
+  ACIK_SART_ONAY, APQP_VAR, APQP_YOK, GEC_ACIK_TESLIMAT, PROJE_YOK, SART_YOK, SORUMLU_ETKIN_DEGIL, acikTeslimatlar, gecilenFaz, kapiKarariReddi,
+  kapiYenidenAcmaReddi, oncekiAcikSartlar, sartDurumReddi, sartYetkilisiMi, teslimatlar,
 } from './kurallar.ts';
 import type { GecerliKapi, ParcaHalkasi, TeslimatSonucu } from './kurallar.ts';
 import { projeKilitle, projeSiparisKalemleri } from './servis.ts';
 import * as sorgular from './sorgular.ts';
-import type { KapiSatiri } from './sorgular.ts';
+import type { KapiSartiSatiri, KapiSatiri } from './sorgular.ts';
 
 // 3845 dilim 2: parçanın proses halkaları Proses'ten okunur; bağ kablolamadadır (projeler -> proses -> üretim emirleri -> projeler
 // döngüsü olmasın diye). Bağ yoksa teslimatların kaynaklı olanları bilinmez (null) gösterilir.
@@ -48,7 +49,7 @@ export async function apqpOku(db: Db, projeId: number): Promise<ApqpCevabi> {
   const [kapilar, sartlar, ogeler] = [await sorgular.kapilar(db, projeId), await sorgular.kapiSartlari(db, projeId), await sorgular.ppapOgeleri(db, projeId)];
   const adlar = await kisiAdlari(db, [
     a.acan_id, ...kapilar.flatMap((k) => [k.karar_veren_id, ...(k.yeniden_acan_id === null ? [] : [k.yeniden_acan_id])]),
-    ...sartlar.map((s) => s.sorumlu_id), ...ogeler.map((o) => o.guncelleyen_id),
+    ...sartlar.flatMap((s) => [s.sorumlu_id, ...(s.kapatan_id === null ? [] : [s.kapatan_id])]), ...ogeler.map((o) => o.guncelleyen_id),
   ]);
   const ad = (id: number | null): string | null => (id === null ? null : adlar.get(id) ?? null);
   const ogeHaritasi = new Map(ogeler.map((o) => [o.oge, o]));
@@ -59,9 +60,8 @@ export async function apqpOku(db: Db, projeId: number): Promise<ApqpCevabi> {
     },
     kapilar: kapilar.map((k) => ({
       id: k.id, faz: k.faz, karar: k.karar, aciklama: k.aciklama, kararVerenAd: ad(k.karar_veren_id), kararAn: k.karar_an,
-      sartlar: sartlar.filter((s) => s.kapi_id === k.id).map((s) => ({
-        sira: s.sira, metin: s.metin, sorumluKisiId: s.sorumlu_id, sorumluAd: ad(s.sorumlu_id), sonGun: s.son_gun,
-      })),
+      sartlar: sartlar.filter((s) => s.kapi_id === k.id).map((s) => sartGorunumu(s, ad)),
+      acikSartlaGecildi: k.acik_sartla_gecildi,
       yenidenAcanAd: ad(k.yeniden_acan_id), yenidenAcmaGerekcesi: k.yeniden_acma_gerekcesi, yenidenAcmaAn: k.yeniden_acma_an,
     })),
     ogeler: Array.from({ length: PPAP_OGE_SAYISI }, (_, i) => {
@@ -76,6 +76,11 @@ export async function apqpOku(db: Db, projeId: number): Promise<ApqpCevabi> {
     acikKapiTaslari: await sorgular.acikKapiTaslari(db, projeId),
   };
 }
+
+const sartGorunumu = (s: KapiSartiSatiri, ad: (id: number | null) => string | null): KapiSarti => ({
+  sira: s.sira, metin: s.metin, sorumluKisiId: s.sorumlu_id, sorumluAd: ad(s.sorumlu_id), sonGun: s.son_gun,
+  durum: s.durum, kapatanAd: ad(s.kapatan_id), kapanisAn: s.kapanis_an, kapanisAciklama: s.kapanis_aciklama,
+});
 
 async function teslimatOku(db: Db, projeId: number, psw: string | null): Promise<{ parcalar: ApqpCevabi['parcalar']; teslimat: TeslimatSonucu[] }> {
   const { siparisli, dosyalar } = await parcaDosyalari(db, projeId);
@@ -137,15 +142,25 @@ export async function kapiKarariVer(db: Db, kisiId: number, projeId: number, faz
   await surumIlerlet(db, kisiId, projeId, g.surum);
   const a = await sorgular.apqpGetir(db, projeId);
   if (a === null) throw bulunamadi(APQP_YOK);
-  const ret = kapiKarariReddi(a.durdu, gecerliKapilar(await sorgular.kapilar(db, projeId)), faz, { ...g, sartSayisi: g.sartlar.length });
+  const kapilar = await sorgular.kapilar(db, projeId);
+  const ret = kapiKarariReddi(a.durdu, gecerliKapilar(kapilar), faz, { ...g, sartSayisi: g.sartlar.length });
   if (ret !== null) throw dogrulama(ret);
+  // 4025 A6: önceki kapılarda açık şart varsa karar onayla kaydedilir ve işaretlenir; onaysız istek açık şartları geri alır.
+  const tumSartlar = await sorgular.kapiSartlari(db, projeId);
+  const acikSartlar = oncekiAcikSartlar(
+    kapilar.map((k) => ({ faz: k.faz, gecerli: k.yeniden_acma_an === null, sartlar: tumSartlar.filter((s) => s.kapi_id === k.id) })), faz, g.karar,
+  );
+  if (acikSartlar.length > 0 && !g.acikSartlaGec) {
+    const fazi = new Map(kapilar.map((k) => [k.id, k.faz]));
+    throw onayGerekli(ACIK_SART_ONAY, { acikSartlar: acikSartlar.map((s) => ({ faz: fazi.get(s.kapi_id) ?? null, sira: s.sira, sonGun: s.son_gun })) });
+  }
   // PRJ-36: "Geç" yalnız fazın teslimatları tamamken; şart sorumlusu etkin kişi olmalı.
   if (g.karar === 'gec' && acikTeslimatlar((await teslimatOku(db, projeId, a.psw_durumu)).teslimat, faz).length > 0) throw dogrulama(GEC_ACIK_TESLIMAT);
   if (g.sartlar.length > 0) {
     const etkin = new Set((await kisiSecenekleri(db)).map((k) => k.id));
     if (g.sartlar.some((x) => !etkin.has(x.sorumluKisiId))) throw dogrulama(SORUMLU_ETKIN_DEGIL, 'sartlar');
   }
-  const kapiId = await sorgular.kapiEkle(db, projeId, faz, g.karar, g.aciklama, kisiId);
+  const kapiId = await sorgular.kapiEkle(db, projeId, faz, g.karar, g.aciklama, kisiId, acikSartlar.length > 0);
   await sorgular.kapiSartlariEkle(db, kapiId, g.sartlar);
   if (g.karar === 'dur') await sorgular.apqpDurumYaz(db, projeId, true);
   else await sorgular.kapiTasiniKapat(db, projeId, faz, kisiId);
@@ -162,6 +177,34 @@ export async function kapiYenidenAc(
   const karar = await sorgular.kapiYenidenAc(db, projeId, faz, g.gerekce, kisiId);
   if (karar === 'dur') await sorgular.apqpDurumYaz(db, projeId, false);
   return apqpOku(db, projeId);
+}
+
+// 4025 A2: şartı sorumlusu ya da kapı yetkilisi kapatır; aynı kurallarla gerekçeyle geri açar. İz hareket defterinde kalır.
+// Kapatma APQP sürümünü artırmaz: sorumlu kaydı görmeden (Görevlerim'den) kapatabilir; satır kilidi eşzamanlı yazmayı sıraya koyar.
+export async function sartDurumuDegistir(
+  db: Db, kisi: { id: number; kapiYetkisi: boolean }, projeId: number, faz: number, sira: number,
+  eylem: 'kapat' | 'geri-ac', aciklama: string | null,
+): Promise<SartKomutuCevabi> {
+  await projeKilitle(db, projeId, true);
+  const s = await sorgular.gecerliKapiSarti(db, projeId, faz, sira);
+  if (s === null) throw bulunamadi(SART_YOK);
+  if (!sartYetkilisiMi(kisi.id, s.sorumlu_id, kisi.kapiYetkisi)) throw yetkiYok();
+  const ret = sartDurumReddi(s.durum, eylem);
+  if (ret !== null) throw cakisma(ret);
+  await sorgular.sartDurumYaz(db, s.id, eylem, aciklama, kisi.id);
+  const yeni = await sorgular.gecerliKapiSarti(db, projeId, faz, sira);
+  if (yeni === null) throw bulunamadi(SART_YOK);
+  const adlar = await kisiAdlari(db, [yeni.sorumlu_id, ...(yeni.kapatan_id === null ? [] : [yeni.kapatan_id])]);
+  return { sart: sartGorunumu(yeni, (id) => (id === null ? null : adlar.get(id) ?? null)) };
+}
+
+// 4025 A4: kişinin sorumlu olduğu açık şartlar; gecikme ekranda bugünle hesaplanır.
+export async function sartlarim(db: Db, kisiId: number): Promise<SartlarimCevabi> {
+  return {
+    sartlar: (await sorgular.acikKapiSartlari(db, kisiId)).map((s) => ({
+      projeId: s.proje_id, projeKod: s.proje_kod, faz: s.faz, sira: s.sira, metin: s.metin, sonGun: s.son_gun,
+    })),
+  };
 }
 
 // Proses okuma yetkisi olmayan teslimatın durumunu görür; özet, bağlantı ve parça revizyonları gizlenir (veri yok değil, yetki yok: null).

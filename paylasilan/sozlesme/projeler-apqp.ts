@@ -11,6 +11,8 @@ export const KAPI_KARARLARI = ['gec', 'sartli', 'dur'] as const;
 export const PSW_DURUMLARI = ['hazirlaniyor', 'gonderildi', 'onaylandi', 'sartli', 'ret'] as const;
 export const PPAP_OGE_DURUMLARI = ['bekliyor', 'tamam', 'gerekmez'] as const;
 export const KAPI_SARTI_EN_COK = 50;
+// 4025: şart takip edilen iştir; açık ya da tamam. "Gecikti" saklanmaz: açık ve son günü bugünden önce olan şarttır.
+export const SART_DURUMLARI = ['acik', 'tamam'] as const;
 
 const zorunluMetin = (azami: number, ileti: string) => z.string().trim().min(1, ileti).max(azami, `En çok ${azami} karakter.`);
 const istegeMetin = (azami: number) =>
@@ -27,6 +29,7 @@ export const ogeSemasi = z.coerce.number<number>().int().min(1).max(PPAP_OGE_SAY
 export const apqpParametresi = z.object({ id: z.coerce.number<number>().int().positive().max(2147483647) });
 export const kapiParametresi = apqpParametresi.extend({ faz: fazSemasi });
 export const ogeParametresi = apqpParametresi.extend({ oge: ogeSemasi });
+export const sartParametresi = kapiParametresi.extend({ sira: z.coerce.number<number>().int().min(1).max(KAPI_SARTI_EN_COK) });
 
 export const apqpAcGovdesi = z.object({ seviye: seviyeSemasi });
 export const seviyeGovdesi = z.object({ seviye: seviyeSemasi, ...beklenenSurum });
@@ -47,8 +50,13 @@ export const kapiKarariGovdesi = z.object({
   karar: z.enum(KAPI_KARARLARI),
   aciklama: istegeMetin(1000),
   sartlar: z.array(kapiSartiGovdesi).max(KAPI_SARTI_EN_COK).default([]),
+  // 4025 A6: önceki kapılarda açık şart varken geç/şartlı karar bu onayla kaydedilir (uyarı, engel değil).
+  acikSartlaGec: z.boolean().default(false),
   ...beklenenSurum,
 });
+// 4025 A2: şartı sorumlusu ya da kapı yetkilisi kapatır; açıklama isteğe bağlı. Geri açma gerekçesiz olmaz.
+export const sartKapatGovdesi = z.object({ aciklama: istegeMetin(500) });
+export const sartGeriAcGovdesi = z.object({ gerekce: zorunluMetin(500, 'Gerekçe zorunlu.') });
 export const kapiYenidenAcGovdesi = z.object({ gerekce: zorunluMetin(500, 'Gerekçe zorunlu.'), ...beklenenSurum });
 
 export const kapiSartiSemasi = z.object({
@@ -57,6 +65,23 @@ export const kapiSartiSemasi = z.object({
   sorumluKisiId: z.number().int(),
   sorumluAd: z.string().nullable(),
   sonGun: tarihSemasi,
+  durum: z.enum(SART_DURUMLARI),
+  // Kapanmış şartta kapatan ve an; açık şartta üçü de null.
+  kapatanAd: z.string().nullable(),
+  kapanisAn: zamanSemasi.nullable(),
+  kapanisAciklama: z.string().nullable(),
+});
+export const sartKomutuCevabi = z.object({ sart: kapiSartiSemasi });
+// 4025 A4: kişinin sorumlu olduğu açık şartlar (Görevlerim). Projeyi okuyamayan sorumlu da kendi şartını ve proje kodunu görür.
+export const sartlarimCevabi = z.object({
+  sartlar: z.array(z.object({
+    projeId: z.number().int(),
+    projeKod: z.string(),
+    faz: z.number().int(),
+    sira: z.number().int(),
+    metin: z.string(),
+    sonGun: tarihSemasi,
+  })),
 });
 export const kapiKaydiSemasi = z.object({
   id: z.number().int(),
@@ -66,6 +91,8 @@ export const kapiKaydiSemasi = z.object({
   kararVerenAd: z.string().nullable(),
   kararAn: zamanSemasi,
   sartlar: z.array(kapiSartiSemasi),
+  // 4025 A6: önceki kapılarda açık şart varken onayla verilmiş karar.
+  acikSartlaGecildi: z.boolean(),
   // Yeniden açılmış kararın izi; geçerli kararda üçü de null.
   yenidenAcanAd: z.string().nullable(),
   yenidenAcmaGerekcesi: z.string().nullable(),
@@ -134,3 +161,7 @@ export type KapiKaydi = z.output<typeof kapiKaydiSemasi>;
 export type Teslimat = z.output<typeof teslimatSemasi>;
 export type TeslimatDurumu = (typeof TESLIMAT_DURUMLARI)[number];
 export type ApqpParcasi = z.output<typeof apqpParcasiSemasi>;
+export type SartDurumu = (typeof SART_DURUMLARI)[number];
+export type KapiSarti = z.output<typeof kapiSartiSemasi>;
+export type SartKomutuCevabi = z.output<typeof sartKomutuCevabi>;
+export type SartlarimCevabi = z.output<typeof sartlarimCevabi>;
