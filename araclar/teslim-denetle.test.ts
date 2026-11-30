@@ -72,13 +72,14 @@ test('yazılı onay gereken dosyada onay satırı yoksa kırmızı, varsa geçer
   assert.deepEqual(etiketler(girdi({ devir: { ...kilit, onaySatiri: true } }, dosya)), []);
 });
 
-test('göç damgası ana daldaki en büyükten küçükse kırmızı; aynı göç ana daldaysa yalnız uyarı', () => {
+test('göç damgası ana daldaki en büyükten küçükse uyarı, birleşmede yeniden damgalanır (3994 a); aynı göç ana daldaysa yalnız uyarı', () => {
   const eski = 'sunucu/gocler/20261106099500_stok.sql';
   const d = devir({ kilit: ['sunucu/moduller/stok/', eski], sade: false, onaySatiri: true });
-  assert.ok(etiketler(girdi({ devir: d }, [eski])).includes('kirmizi:goc-damgasi'));
+  assert.ok(etiketler(girdi({ devir: d }, [eski])).includes('uyari:goc-damgasi'));
+  assert.ok(!etiketler(girdi({ devir: d }, [eski])).some((e) => e.startsWith('kirmizi:')));
   assert.ok(etiketler(girdi({ devir: d, anaDaldakiGocler: [eski] }, [eski])).includes('uyari:zaten-ana-dalda'));
   const yeni = 'sunucu/gocler/20261107044500_stok.sql';
-  assert.ok(!etiketler(girdi({ devir: { ...d, kilit: [yeni] } }, [yeni])).includes('kirmizi:goc-damgasi'));
+  assert.ok(!etiketler(girdi({ devir: { ...d, kilit: [yeni] } }, [yeni])).includes('uyari:goc-damgasi'));
 });
 
 test('tarama ve test satırı yoksa kırmızı; yerelde tam test koşulduysa uyarı', () => {
