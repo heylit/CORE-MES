@@ -358,10 +358,13 @@ describe('çalışma (gerçek PostgreSQL)', { timeout: 40_000 }, () => {
     assert.deepEqual(isDurumlari(), []);
   });
 
-  // Kilidi tutan oturumun transaction durumu sunucudan okunur; anahtar turun kilidiyle aynı ifadeyle kurulur.
-  const kilitSahibi = async (ad: string): Promise<Array<{ durum: string | null; txAcik: boolean }>> =>
-    acik().sorgu<{ durum: string | null; txAcik: boolean }>(
-      `SELECT a.state AS durum, a.xact_start IS NOT NULL AS "txAcik"
+  // Kilidi tutan oturumun durumu sunucudan okunur; anahtar turun kilidiyle aynı ifadeyle kurulur. Transaction ölçüsü
+  // state'tir ('idle' ya da 'idle in transaction'): xact_start değildir, çünkü boştaki oturum başka oturumların DDL'i
+  // geçersizleme kuyruğunu doldurunca kendiliğinden kısa bir transaction açıp kapatır; o anda state 'idle' kalırken
+  // xact_start dolu görünür.
+  const kilitSahibi = async (ad: string): Promise<Array<{ durum: string | null }>> =>
+    acik().sorgu<{ durum: string | null }>(
+      `SELECT a.state AS durum
          FROM pg_locks l JOIN pg_stat_activity a ON a.pid = l.pid
         WHERE l.locktype = 'advisory' AND l.granted AND l.objsubid = 1
           AND l.database = (SELECT oid FROM pg_database WHERE datname = current_database())
@@ -434,7 +437,7 @@ describe('çalışma (gerçek PostgreSQL)', { timeout: 40_000 }, () => {
     }));
     try {
       await olana(() => bekliyor);
-      assert.deepEqual(await kilitSahibi('kopru-bekler'), [{ durum: 'idle', txAcik: false }]);
+      assert.deepEqual(await kilitSahibi('kopru-bekler'), [{ durum: 'idle' }]);
       assert.equal((await izler()).includes('kopru-oncesi'), true);
     } finally {
       tut.coz();
@@ -447,7 +450,7 @@ describe('çalışma (gerçek PostgreSQL)', { timeout: 40_000 }, () => {
     const eski = isiBirKezCalistir(acik(), isTanimi({ ad: 'tx-bekler', aralikMs: 5000, calis: async () => { girdi = true; await tut2.soz; } }));
     try {
       await olana(() => girdi);
-      assert.deepEqual(await kilitSahibi('tx-bekler'), [{ durum: 'idle in transaction', txAcik: true }]);
+      assert.deepEqual(await kilitSahibi('tx-bekler'), [{ durum: 'idle in transaction' }]);
     } finally {
       tut2.coz();
     }
