@@ -254,7 +254,17 @@ a.tc-stok-kpi:hover, a.tc-stok-kpi:focus-visible { background: var(--panel2); }
 }
 .tc-stok-teslim-baslik { margin: var(--b-3) 0 0; font-size: var(--yazi-s); color: var(--muted); text-transform: uppercase; letter-spacing: .08em; }
 .tc-stok-teslim-liste { list-style: none; margin: 0; padding: 0; }
-.tc-stok-teslim-satir { align-items: flex-start; }
+.tc-stok-teslim-satir { align-items: flex-start; min-inline-size: 0; }
+/* Uzun konum adı ya da alma düğmesi satırı genişletmez: metin sütunu daralır, düğme yazısı kelime arasından alt satıra geçer; yalnız
+   sığmayan uzun kod bölünür. Telefonda rozet üstte ayrı satırdadır, metin sütunu tam genişlik alır. */
+.tc-stok-teslim-satir > div { flex: 1 1 auto; }
+.tc-stok-teslim-satir > div > *, .tc-stok-teslim-satir .tc-stok-eylem .tc-dugme { min-inline-size: 0; }
+.tc-stok-teslim-satir span { overflow-wrap: break-word; }
+.tc-stok-teslim-satir .tc-stok-eylem .tc-dugme { max-inline-size: 100%; white-space: normal; text-align: start; overflow-wrap: break-word; }
+@media (max-width: 479px) {
+  .tc-stok-teslim-satir { flex-direction: column; align-items: stretch; }
+  .tc-stok-teslim-satir > .tc-rozet { order: -1; align-self: flex-start; }
+}
 .tc-stok-teslim-satir[aria-current='true'] { border-color: var(--sig); border-left-color: var(--sig); }
 .tc-stok-teslim-secim { inline-size: 100%; text-align: start; color: var(--ink); font: inherit; cursor: pointer; }
 .tc-stok-teslim-secim[aria-pressed='true'] { border-color: var(--sig); border-left-color: var(--sig); }

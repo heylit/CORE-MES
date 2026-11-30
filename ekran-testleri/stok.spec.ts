@@ -90,3 +90,49 @@ test('Alt kısayol çubuğu yok; Transfer ve Malzeme istekleri ikinci menüde, s
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), 'sayfa yana taşıyor').toBeLessThanOrEqual(0);
   expect(ag.hatalar).toEqual([]);
 });
+
+// 3939: Bana gelen'deki işin malzeme satırı; uzun konum adlı yer metni ve alma düğmesi 360'ta da satıra sığar, düğme yazısı alt satıra
+// geçer, Eksik rozeti satırın içinde kalır. Kutu ve iş malzemeleri tarayıcıda uydurulur (ORN- sentetik); yazma gitmez.
+test('Bana gelen: uzun konum adlı malzeme satırı ve alma düğmesi yana taşmaz', async ({ page, ag, ac }) => {
+  await page.route('**/api/stok/teslim-kutusu', async (r) => {
+    const j = await (await r.fetch()).json() as { istasyonlar: { id: number; kod: string; ad: string }[] };
+    const istasyonlar = j.istasyonlar.length > 0 ? j.istasyonlar : [{ id: 9931, kod: 'ORN-IST-1', ad: 'ORN istasyon' }];
+    await r.fulfill({ json: { ...j, istasyonlar, buradakiIstasyonId: istasyonlar[0]!.id } });
+  });
+  const uzun = 'ORN-TEZGAH-YATAY-ISLEME-MERKEZI-BESINCI-EKSEN-02';
+  await page.route('**/api/stok/teslim-kutusu/is-malzemeleri*', (r) => r.fulfill({ json: { isler: [{
+    uretimEmriId: 9939, emirNo: 'UE-ORN-3939', opNo: 20, adimAd: 'Freze (CNC) 5 eksen ikinci bağlama', calisiyor: false, kalanAdet: 12,
+    malzemeler: [{ malzemeId: 39, kod: 'ORN-PRC-3939-GOVDE-ARA-PARCA', ad: null, birim: 'adet', birAdet: '1', gereken: '12', istasyonda: '0', eksik: true,
+      yerler: [{ konumId: 939, konum: uzun, istasyonId: 9932, buEmrin: true, miktar: '12' }], istek: null, tasinan: true }],
+  }] } }));
+  await ac('/stok');
+  await page.getByRole('button', { name: /^Okut(, \d+ gelen teslim)?$/ }).filter({ visible: true }).first().click();
+  await page.getByRole('dialog', { name: 'Okut' }).getByRole('button', { name: /^Bana gelen/ }).click();
+  const panel = page.getByRole('dialog', { name: 'Bana gelen' });
+  const satir = panel.getByRole('list', { name: 'İşlerin malzemeleri' }).getByRole('listitem').first();
+  await expect(satir.getByText(`Bulunduğu yer: ${uzun}`, { exact: false })).toBeVisible();
+  const al = satir.getByRole('button', { name: new RegExp(`${uzun} istasyonundan al`) });
+  await expect(al).toBeVisible();
+  const rozet = satir.getByText('Eksik', { exact: true });
+  const genislik = page.viewportSize()?.width ?? 0;
+  // Yazı %130 büyütülünce de (Test 3939 ölçümü) satır sığar.
+  for (const buyuk of [false, true]) {
+    if (buyuk) await page.addStyleTag({ content: ':root { --yazi-xs: 15.6px; --yazi-s: 18.2px; --yazi-m: 20.8px; --yazi-l: 23.4px; }' });
+    for (const [ad, l] of [['satır', satir], ['alma düğmesi', al], ['Eksik rozeti', rozet]] as const) {
+      const k = await l.boundingBox();
+      expect(k, `${ad} çizilmedi`).not.toBeNull();
+      if (k !== null) expect(k.x + k.width, `${ad} ekranın sağında kesik${buyuk ? ' (%130)' : ''}`).toBeLessThanOrEqual(genislik);
+    }
+    expect(await al.evaluate((e) => e.scrollWidth - e.clientWidth), 'düğme yazısı kesilmez').toBeLessThanOrEqual(0);
+    // Düğme yazısı kelime arasından kırılır; "istasyonundan" kelimesi tek satırdadır (Arayüz 3939 bulgusu).
+    expect(await al.evaluate((e) => {
+      const yazi = [...e.querySelectorAll('*'), e].flatMap((x) => [...x.childNodes]).find((n) => n.nodeType === Node.TEXT_NODE && n.textContent?.includes('istasyonundan'));
+      if (!yazi) return -1;
+      const r = document.createRange();
+      const i = yazi.textContent!.indexOf('istasyonundan');
+      r.setStart(yazi, i); r.setEnd(yazi, i + 'istasyonundan'.length);
+      return new Set([...r.getClientRects()].map((k) => Math.round(k.top))).size;
+    }), `"istasyonundan" ortasından bölünmez${buyuk ? ' (%130)' : ''}`).toBe(1);
+  }
+  expect(ag.yazmalar, 'paneli açmak yazmaz').toEqual([]);
+});
