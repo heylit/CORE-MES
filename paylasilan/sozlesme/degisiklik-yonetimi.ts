@@ -322,10 +322,16 @@ export const etkiOnizlemeCevabi = z.object({
 // yururlukte: parçanın konfigürasyonundaki (yoksa sahibi modülde yürürlükteki) revizyon; yoksa null.
 export const ogeAdayi = z.object({ id: KIMLIK, etiket: z.string(), durum: z.string().nullable() });
 // nc (3998): parçanın NC programları; kilitli konfigürasyondaki sürüm (kilitteMi, sürümü bilinmiyorsa null) ve onaylı sürüm (onaylı değilse null).
-export const ncAdayi = z.object({ programId: KIMLIK, ad: z.string(), kilitteMi: z.boolean(), kilitli: KIMLIK.nullable(), onayli: KIMLIK.nullable() });
+// dogrulanan: doğrulanmış programın onayda alacağı sürüm (ECO onaydan önce taşır; Proses kapısı, 3998-3); doğrulanmış değilse null.
+export const ncAdayi = z.object({
+  programId: KIMLIK, ad: z.string(), kilitteMi: z.boolean(), kilitli: KIMLIK.nullable(), onayli: KIMLIK.nullable(), dogrulanan: KIMLIK.nullable(),
+});
+// modeller (3998-5): parçanın 3B model belgeleri; kilitli: konfigürasyondaki (yoksa yayındaki) revizyon.
+export const modelAdayi = z.object({ belgeId: KIMLIK, ad: z.string(), kilitli: ogeAdayi.nullable(), adaylar: z.array(ogeAdayi) });
 export const ogeAdaylariCevabi = z.object({
   turler: z.array(z.object({ tur: ogeTuru, yururlukte: ogeAdayi.nullable(), adaylar: z.array(ogeAdayi) })),
   nc: z.array(ncAdayi),
+  modeller: z.array(modelAdayi),
 });
 
 // Görevlerim: oturumdaki kişinin işlemlerine göre bekleyen işler, en çok geciken önce.
@@ -528,6 +534,7 @@ export type EtkiOnizlemeSorgusu = z.output<typeof etkiOnizlemeSorgusu>;
 export type EtkiOnizlemeCevabi = z.output<typeof etkiOnizlemeCevabi>;
 export type OgeAdayi = z.output<typeof ogeAdayi>;
 export type NcAdayi = z.output<typeof ncAdayi>;
+export type ModelAdayi = z.output<typeof modelAdayi>;
 export type OgeAdaylariCevabi = z.output<typeof ogeAdaylariCevabi>;
 export type GorevSatiri = z.output<typeof gorevSatiri>;
 export type GorevlerimSorgusu = z.output<typeof gorevlerimSorgusu>;

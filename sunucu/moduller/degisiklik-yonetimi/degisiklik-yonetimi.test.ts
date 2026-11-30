@@ -21,7 +21,7 @@ import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { ornekMalzemeNo } from '../malzemeler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
-import { ecoKapisi, ecoKapisiKur, ncProgramCozucusuKaydet, olaylar, yayinla } from './servis.ts';
+import { ecoKapisi, ecoKapisiKur, ncProgramCozucusuKaydet, olaylar, pfmeaYayinCozucusuKaydet, prosesKapisiKur, yayinla } from './servis.ts';
 import type { EtkiCozucusu } from './servis.ts';
 
 const PAROLA = 'dogru-parola-1';
@@ -888,7 +888,7 @@ describe('degisiklik-yonetimi (gerçek PostgreSQL)', () => {
     assert.equal((await cagir(acan, 'GET', `${K}/etki-onizleme`)).statusCode, 400);
 
     const adaylar = await tamam<OgeAdaylariCevabi>(acan, 'GET', `${K}/oge-adaylari/${mil}`);
-    assert.deepEqual(adaylar.turler.map((x) => x.tur), ['cizim', 'rota']);
+    assert.deepEqual(adaylar.turler.map((x) => x.tur), ['cizim', 'rota', 'pfmea'], 'PFMEA Proses bağlıyken aday türüdür (3998-3)');
     // Okuma işlemi olan ama revizyon hazırlamayan kişi adayları göremez.
     assert.equal((await cagir(siniflandiran, 'GET', `${K}/oge-adaylari/${mil}`)).statusCode, 403);
   });
@@ -928,7 +928,7 @@ describe('degisiklik-yonetimi (gerçek PostgreSQL)', () => {
     // Hiçbir sahibi modülde kayıt yok: kilit yok, kilitlenemez; bağlı olmayan türler null değerli.
     const bos = await tamam<ParcaRevizyonlariCevabi>(acan, 'GET', yol);
     assert.deepEqual([bos.kilit, bos.ilkKilitYapilabilir, bos.gecmis], [null, false, []]);
-    assert.deepEqual([satir(bos, 'cizim')?.durum, satir(bos, 'pfmea')?.durum, satir(bos, 'pfmea')?.yururlukte], ['kilitsiz', 'bagli_degil', null]);
+    assert.deepEqual([satir(bos, 'cizim')?.durum, satir(bos, 'kontrol-plani')?.durum, satir(bos, 'kontrol-plani')?.yururlukte, satir(bos, 'pfmea')?.bagli, satir(bos, 'model-3b')?.bagli], ['kilitsiz', 'bagli_degil', null, true, true]);
     assert.equal((await cagir(kilitleyen, 'POST', `${yol}/ilk-kilit`)).statusCode, 409);
 
     // Yayında çizim, taslak çizim, yürürlükte rota, onaylı NC s2.
@@ -993,7 +993,7 @@ describe('degisiklik-yonetimi (gerçek PostgreSQL)', () => {
     await kod(acan, `${kaydet}${e.id}/kalem-kaydet`, kalem(e, [{ tur: 'nc-programi', eskiRevizyonId: nc, yeniRevizyonId: nc, yeniSurum: 2 }]), 400, /onaylı sürümü s3/);
     await kod(acan, `${kaydet}${e.id}/kalem-kaydet`, kalem(e, [{ tur: 'nc-programi', eskiRevizyonId: null, yeniRevizyonId: 919191 }]), 400, /parçasına ait değil/);
     const adaylar = await tamam<OgeAdaylariCevabi>(acan, 'GET', `${K}/oge-adaylari/${parca}`);
-    assert.deepEqual(adaylar.nc, [{ programId: nc, ad: 'ORN_DYL10.H', kilitteMi: true, kilitli: 2, onayli: 3 }]);
+    assert.deepEqual(adaylar.nc, [{ programId: nc, ad: 'ORN_DYL10.H', kilitteMi: true, kilitli: 2, onayli: 3, dogrulanan: null }]);
     e = await tamam(acan, 'POST', `${kaydet}${e.id}/kalem-kaydet`, kalem(e, [{ tur: 'nc-programi', eskiRevizyonId: nc, yeniRevizyonId: nc, yeniSurum: 3 }]));
     assert.deepEqual(e.kalemler[0]?.ogeler.map((o) => [o.tur, o.eskiSurum, o.yeniSurum]), [['nc-programi', 2, 3]]);
     // Kaydedilen (gözden geçirilen) sürüm kilide girer; yayından önce program yeniden onaylansa da.
@@ -1006,7 +1006,7 @@ describe('degisiklik-yonetimi (gerçek PostgreSQL)', () => {
       "INSERT INTO proses_nc_programi (malzeme_id, op_no, ad, durum, surum, olusturan_kisi_id, guncelleyen_kisi_id) VALUES ($1, 10, 'ORN_DYL11.H', 'taslak', 1, $2, $2) RETURNING id",
       [parca, acanId]))!.id;
     e = await taslak();
-    await kod(acan, `${kaydet}${e.id}/kalem-kaydet`, kalem(e, [{ tur: 'nc-programi', eskiRevizyonId: null, yeniRevizyonId: nc2 }]), 400, /onaylı değil/);
+    await kod(acan, `${kaydet}${e.id}/kalem-kaydet`, kalem(e, [{ tur: 'nc-programi', eskiRevizyonId: null, yeniRevizyonId: nc2 }]), 400, /onaylı ya da doğrulanmış değil/);
     await sahip.sorgu("UPDATE proses_nc_programi SET durum = 'onayli', onaylayan_kisi_id = $2, onay = now() WHERE id = $1", [nc2, acanId]);
     e = await tamam(acan, 'POST', `${kaydet}${e.id}/kalem-kaydet`, kalem(e, [{ tur: 'nc-programi', eskiRevizyonId: null, yeniRevizyonId: nc2 }]));
     await yayinla(e);
@@ -1025,5 +1025,88 @@ describe('degisiklik-yonetimi (gerçek PostgreSQL)', () => {
       "INSERT INTO degisiklik_yonetimi_konfigurasyon (malzeme_id, sira, proses_surumu, kaynak, kisi_id) VALUES ($1, 9, 1, 'ilk_kilit', $2)", [parca, acanId]), /ilk_kilit_sirasi/);
     await assert.rejects(sahip.sorgu(
       "INSERT INTO degisiklik_yonetimi_konfigurasyon (malzeme_id, sira, proses_surumu, kisi_id) VALUES ($1, 9, 1, $2)", [parca, acanId]), /kaynak_emri/);
+  });
+
+  test('3998-3/5: Proses kapısı kilide bakar; doğrulanmış NC onayda alacağı sürümle ECO ile girer; PFMEA ve 3B model kilitte ve ECO öğesi', async () => {
+    if (!ortam) throw new Error('Test veritabanı açılamadı.');
+    const { sahip } = ortam;
+    await sahip.sorgu("INSERT INTO malzeme_katalog_kod_sirasi (onek, son_sira) VALUES ('DYP-', 0) ON CONFLICT (onek) DO NOTHING");
+    const parca = (await sahip.tek<{ no: number }>(
+      `INSERT INTO malzeme_katalog_karti (kimlik, tur, onek, sira_no, onay_durumu, kayit, acan_kisi_id, guncelleyen_kisi_id)
+       VALUES ('dyp-1', 'mamul', 'DYP-', 1, 'aktif', $1, $2, $2) RETURNING no`, [JSON.stringify({ id: 'dyp-1', com: { ad: 'Deneme kapı' } }), acanId]))!.no;
+    const yol = `${K}/parca-revizyonlari/${parca}`;
+    const satir = (c: ParcaRevizyonlariCevabi, anahtar: string) => c.satirlar.find((x) => x.anahtar === anahtar);
+    const kilitleyen = tekIslemli.get('degisiklik-yonetimi.konfigurasyon-kilitle') ?? '';
+    // Proses'in onay ve yayın yolu bu dosyanın dışındadır: program durumu ve PFMEA yayınları sahte çözücülerden.
+    let program = { id: 930001, opNo: 10, ad: 'ORN_DYP10.H', surum: 2, durum: 'onayli' as 'onayli' | 'dogrulandi' };
+    let yayinlar = [{ revizyon: 1, yayin: '2026-11-01T08:00:00.000Z' }];
+    const oncekiNc = ncProgramCozucusuKaydet(() => Promise.resolve([program]));
+    const oncekiPfmea = pfmeaYayinCozucusuKaydet(() => Promise.resolve(yayinlar));
+    const kapi = (rol: boolean) => prosesKapisiKur(async () => rol);
+    const nc = (surum: number) => ({ tur: 'nc' as const, malzemeId: parca, revizyonId: program.id, surum, etiket: 'NC programı ORN_DYP10.H', ilk: false });
+    const pfmea = (revizyon: number) => ({ tur: 'pfmea' as const, malzemeId: parca, revizyonId: revizyon, surum: 4, etiket: `PFMEA revizyon ${revizyon}`, ilk: false });
+    // 3B model (3998-5): parçaya bağlı model belgesi, yayında Rev 1 ve taslak Rev 2.
+    const modelBelge = (await sahip.tek<{ id: number }>("INSERT INTO belge_merkezi_belge (ad, tur, olusturan_id) VALUES ('ORN-DYP.step', '3b-model', $1) RETURNING id", [acanId]))!.id;
+    await sahip.sorgu("INSERT INTO belge_merkezi_bag (belge_id, hedef_modul, hedef_id, ekleyen_id) VALUES ($1, 'malzemeler', $2, $3)", [modelBelge, parca, acanId]);
+    const modelRev = async (sira: number): Promise<number> => {
+      const ozet = randomUUID().replaceAll('-', '').padEnd(64, '0');
+      await sahip.sorgu('INSERT INTO dosya (ozet, boyut, tur, ilk_yukleyen_id) VALUES ($1, 1, $2, $3)', [ozet, 'step', acanId]);
+      return (await sahip.tek<{ id: number }>(
+        `INSERT INTO belge_merkezi_revizyon (belge_id, sira, ozet, dosya_turu, yukleyen_id) VALUES ($1, $2, $3, 'step', $4) RETURNING id`, [modelBelge, sira, ozet, acanId]))!.id;
+    };
+    const model1 = await modelRev(1);
+    await sahip.sorgu("UPDATE belge_merkezi_revizyon SET durum = 'yayinda', yayinlayan_id = $2, yayinlandi = now() WHERE id = $1", [model1, acanId]);
+    const model2 = await modelRev(2);
+    const modelSatiri = (c: ParcaRevizyonlariCevabi) => satir(c, `model-3b:${modelBelge}`);
+    try {
+      // Kilitsiz parçada kapı serbest ('ilk' false olsa da): karar kilide dayanır.
+      assert.equal(await vt().tx((db) => kapi(true)(db, nc(3))), true);
+      const k1 = await tamam<ParcaRevizyonlariCevabi>(kilitleyen, 'POST', `${yol}/ilk-kilit`);
+      assert.deepEqual([satir(k1, 'pfmea')?.kilitli, satir(k1, 'pfmea')?.durum, satir(k1, `nc-programi:${program.id}`)?.kilitli], ['Rev 1', 'uyumlu', 's2']);
+      assert.deepEqual([modelSatiri(k1)?.ad, modelSatiri(k1)?.durum, modelSatiri(k1)?.bekleyenler.length, modelSatiri(k1)?.kilitli === modelSatiri(k1)?.yururlukte],
+        ['3B model ORN-DYP.step', 'uyumlu', 1, true]);
+      // Kilitteki öğe ECO ister: roller verilmişse durur; verilmemişse geçer ve günlüğe yazar ('ilk' true olsa da).
+      assert.equal(await vt().tx((db) => kapi(true)(db, { ...nc(3), ilk: true })), false);
+      assert.equal(await vt().tx((db) => kapi(true)(db, pfmea(2))), false);
+      assert.equal(await vt().tx((db) => kapi(true)(db, { ...nc(1), revizyonId: 930002 })), true, 'kilitte olmayan ikinci program serbest');
+      assert.equal(await vt().tx((db) => kapi(false)(db, nc(3))), true);
+      const o = await vt().tx((db) => olaylar(db, { tur: 'kayitsiz_yururluk', ara: 'ORN_DYP10', sayfa: 1, sayfaBoyu: 50 } as Parameters<typeof olaylar>[1]));
+      assert.deepEqual(o.satirlar.map((x) => [x.ilgili, x.alanlar['surum']]), [['proses', '3']]);
+      // Doğrulanmış program onayda s3 alır: ECO o sürümü önceden taşır; PFMEA'nın sıradaki yayını Rev 2 aday.
+      program = { ...program, durum: 'dogrulandi' };
+      const adaylar = await tamam<OgeAdaylariCevabi>(acan, 'GET', `${K}/oge-adaylari/${parca}`);
+      assert.deepEqual(adaylar.nc.map((c) => [c.kilitli, c.onayli, c.dogrulanan]), [[2, null, 3]]);
+      assert.deepEqual(adaylar.turler.find((t) => t.tur === 'pfmea')?.adaylar.map((a) => [a.id, a.durum]), [[1, 'yayinda'], [2, 'yayın bekliyor']]);
+      assert.deepEqual(adaylar.modeller.map((m) => [m.belgeId, m.kilitli?.id, m.adaylar.map((a) => a.id)]), [[modelBelge, model1, [model2, model1]]]);
+      const a = await emreKadar('P2', [parca]);
+      let e = await tamam<EmirCevabi>(acan, 'POST', `${K}/emirler/${a.id}/taslak-ac`, { surum: a.surum });
+      const kalem = (x: EmirCevabi, ogeler: unknown[]) => ({
+        kalemId: x.kalemler[0]?.id, yeniCizimRevizyonuId: null, yeniRotaRevizyonuId: null, eskiYeniyeUyar: null, yeniEskiyeUyar: null, ozet: 'Proses kapısı 3998-3',
+        surum: x.surum, ogeler,
+      });
+      await kod(acan, `${K}/emirler/${e.id}/kalem-kaydet`, kalem(e, [{ tur: 'nc-programi', eskiRevizyonId: program.id, yeniRevizyonId: program.id, yeniSurum: 2 }]), 400, /onayda alacağı sürümü s3/);
+      e = await tamam(acan, 'POST', `${K}/emirler/${e.id}/kalem-kaydet`, kalem(e, [
+        { tur: 'nc-programi', eskiRevizyonId: program.id, yeniRevizyonId: program.id, yeniSurum: 3 }, { tur: 'pfmea', eskiRevizyonId: 1, yeniRevizyonId: 2 },
+        { tur: 'model-3b', eskiRevizyonId: model1, yeniRevizyonId: model2 },
+      ]));
+      assert.equal(await vt().tx((db) => kapi(true)(db, nc(3))), false, 'ECO yayına alınmadan kapı açılmaz');
+      const y = await tamam<EmirCevabi>(acan, 'POST', `${K}/emirler/${e.id}/yayina-gonder`, { surum: e.surum });
+      await tamam<EmirCevabi>(onaylayan, 'POST', `${K}/emirler/${e.id}/yayinla`, { gecerlilik: { tur: 'tum' }, surum: y.surum });
+      assert.equal(await vt().tx((db) => kapi(true)(db, nc(3))), true, 'yayındaki ECO bu sürümü getirir');
+      assert.equal(await vt().tx((db) => kapi(true)(db, nc(4))), false, 'başka sürüm ECO\'da yok');
+      assert.equal(await vt().tx((db) => kapi(true)(db, pfmea(2))), true);
+      // Onay ve yayından sonra kilit ile bugün uyumlu.
+      program = { ...program, durum: 'onayli', surum: 3 };
+      yayinlar = [{ revizyon: 2, yayin: '2026-12-01T08:00:00.000Z' }, ...yayinlar];
+      await sahip.sorgu("UPDATE belge_merkezi_revizyon SET durum = 'eski' WHERE id = $1", [model1]);
+      await sahip.sorgu("UPDATE belge_merkezi_revizyon SET durum = 'yayinda', yayinlayan_id = $2, yayinlandi = now() WHERE id = $1", [model2, acanId]);
+      const k2 = await tamam<ParcaRevizyonlariCevabi>(acan, 'GET', yol);
+      assert.deepEqual([satir(k2, `nc-programi:${program.id}`)?.kilitli, satir(k2, `nc-programi:${program.id}`)?.durum, satir(k2, 'pfmea')?.kilitli, satir(k2, 'pfmea')?.durum], ['s3', 'uyumlu', 'Rev 2', 'uyumlu']);
+      assert.deepEqual([modelSatiri(k2)?.durum, modelSatiri(k2)?.bekleyenler], ['uyumlu', []]);
+      assert.deepEqual(k2.gecmis.map((g) => g.ogeler.filter((o) => o.anahtar === `model-3b:${modelBelge}`).length), [1, 1], 'iki konfigürasyonda da model belgesi tek satır');
+    } finally {
+      ncProgramCozucusuKaydet(oncekiNc);
+      pfmeaYayinCozucusuKaydet(oncekiPfmea);
+    }
   });
 });

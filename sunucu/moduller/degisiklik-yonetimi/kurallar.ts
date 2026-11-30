@@ -239,11 +239,11 @@ export function kapanisKarari(kosullar: readonly { kosul: string; durum: KosulHa
 }
 
 // DY-27 (3832): ECN'nin gideceği bölümler yayında değişen öğelerden ve karar hedeflerinden önerilir. Çizim tezgâhta ve ölçümde,
-// NC takımhanede ve tezgâhta, kontrol planı kalitede kullanılır; stok kararı depoya, sipariş satırı satın almaya düşer. Hiçbiri yoksa
+// NC takımhanede ve tezgâhta, kontrol planı kalitede, PFMEA kalitede ve üretimde kullanılır; stok kararı depoya, sipariş satırı satın almaya düşer. Hiçbiri yoksa
 // değişiklik yine üretimi ilgilendirir: ECN bölümsüz olmaz. Sıra sabittir (ECN_BOLUMLERI).
 const OGE_BOLUMLERI: Readonly<Record<OgeTuru, readonly EcnBolumu[]>> = {
   'cizim': ['uretim', 'kalite'], 'model-3b': ['uretim', 'kalite'], 'rota': ['uretim'], 'islem-sartnamesi': ['uretim'],
-  'kontrol-plani': ['kalite'], 'nc-programi': ['takimhane', 'uretim'], 'markalama-tanimi': ['uretim'],
+  'kontrol-plani': ['kalite'], 'nc-programi': ['takimhane', 'uretim'], 'markalama-tanimi': ['uretim'], 'pfmea': ['kalite', 'uretim'],
 };
 const HEDEF_BOLUMLERI: Readonly<Record<KararHedefi, readonly EcnBolumu[]>> = {
   emir: ['uretim'], stok: ['depo'], partisiz_stok: ['depo'], siparis_satiri: ['satin_alma'],
@@ -401,10 +401,11 @@ export function rotaOgesiEksigi(
   return null;
 }
 
-// 3998: NC öğesinin sürümleri. Eski sürüm parçanın konfigürasyonundan okunur. Konfigürasyona giren program parçanındır, onaylıdır ve
-// onaylı sürümüyle girer; verilen sürüm onaylı sürümden farklıysa (program arada yeniden onaylandı) hata döner. Aynı kimlikte geçiş eski
+// 3998: NC öğesinin sürümleri. Eski sürüm parçanın konfigürasyonundan okunur. Konfigürasyona giren program parçanındır; onaylıysa onaylı
+// sürümüyle, doğrulanmışsa onayda alacağı sürümle (bir fazlası) girer; verilen sürüm bundan farklıysa (program arada değişti) hata döner. Aynı kimlikte geçiş eski
 // sürümden farklı olmalıdır. Programlar null ise NC çözücüsü bağlı değildir: verilen sürüm yazılır, denetlenmez. Öteki türlerde sürüm yoktur.
-export interface NcProgramDurumu { id: number; surum: number; onayli: boolean }
+// dogrulandi: onaya hazır program; onay sürümü bir artırır, ECO o sürümü önceden taşır (Proses ECO kapısı, 3998-3).
+export interface NcProgramDurumu { id: number; surum: number; onayli: boolean; dogrulandi: boolean }
 export function ncOgeSurumleri<T extends OgeDegisikligi & { yeniSurum?: number | null | undefined }>(
   ogeler: readonly T[], programlar: readonly NcProgramDurumu[] | null,
   mevcut: readonly { tur: OgeTuru; revizyonId: number; surum: number | null }[] | null,
@@ -422,9 +423,12 @@ export function ncOgeSurumleri<T extends OgeDegisikligi & { yeniSurum?: number |
       }
       const yeni = o.yeniRevizyonId === null ? undefined : programlar.find((p) => p.id === o.yeniRevizyonId);
       if (yeni !== undefined) {
-        if (!yeni.onayli) return { hata: 'NC programı onaylı değil; konfigürasyona onaylı sürüm girer.' };
-        if (yeniSurum !== null && yeniSurum !== yeni.surum) return { hata: `NC programının onaylı sürümü s${yeni.surum}; öğeyi yeniden seçin.` };
-        yeniSurum = yeni.surum;
+        if (!yeni.onayli && !yeni.dogrulandi) return { hata: 'NC programı onaylı ya da doğrulanmış değil; konfigürasyona onaylı sürüm girer.' };
+        const girecek = yeni.onayli ? yeni.surum : yeni.surum + 1;
+        if (yeniSurum !== null && yeniSurum !== girecek) {
+          return { hata: `NC programının ${yeni.onayli ? 'onaylı' : 'onayda alacağı'} sürümü s${girecek}; öğeyi yeniden seçin.` };
+        }
+        yeniSurum = girecek;
       }
     }
     if (o.eskiRevizyonId === o.yeniRevizyonId && eskiSurum === yeniSurum) return { hata: 'NC programı bu sürümle zaten konfigürasyonda.' };

@@ -36,16 +36,17 @@ export const EMIR_DURUM_ADLARI: Readonly<Record<(typeof EMIR_DURUMLARI)[number],
 };
 
 // Değişiklik emrinin etkilenebilen öğe türleri (1642, 1607 a): ürün tanımına giren ve revizyonu sahibi modülde tutulan nesneler.
-// Rota reçeteyi de taşır (reçete rota adımının bileşenidir). Parçanın tek rotası vardır (TEKIL_OGE_TURLERI).
-export const OGE_TURLERI = ['cizim', 'model-3b', 'rota', 'islem-sartnamesi', 'kontrol-plani', 'nc-programi', 'markalama-tanimi'] as const;
+// Rota reçeteyi de taşır (reçete rota adımının bileşenidir). Parçanın tek rotası ve tek PFMEA'sı vardır (TEKIL_OGE_TURLERI).
+// PFMEA revizyonu Proses'in yayın numarasıdır (3998-3); öğe kimliği o numaradır.
+export const OGE_TURLERI = ['cizim', 'model-3b', 'rota', 'islem-sartnamesi', 'kontrol-plani', 'nc-programi', 'markalama-tanimi', 'pfmea'] as const;
 export const OGE_TURU_ADLARI: Readonly<Record<(typeof OGE_TURLERI)[number], string>> = {
   cizim: 'Teknik resim', 'model-3b': '3B model', rota: 'Rota ve reçete', 'islem-sartnamesi': 'İşlem şartnamesi',
-  'kontrol-plani': 'Kontrol planı', 'nc-programi': 'NC programı', 'markalama-tanimi': 'Markalama tanımı',
+  'kontrol-plani': 'Kontrol planı', 'nc-programi': 'NC programı', 'markalama-tanimi': 'Markalama tanımı', pfmea: 'PFMEA',
 };
-export const TEKIL_OGE_TURLERI = ['rota'] as const satisfies readonly (typeof OGE_TURLERI)[number][];
-// 3998: parça revizyonları ekranının satır türleri; PFMEA öğe türü değildir, sahibi bağlayınca konfigürasyona girer (göç türü tanır).
-export const BELGE_SATIR_TURLERI = [...OGE_TURLERI, 'pfmea'] as const;
-export const BELGE_SATIR_ADLARI: Readonly<Record<(typeof BELGE_SATIR_TURLERI)[number], string>> = { ...OGE_TURU_ADLARI, pfmea: 'PFMEA' };
+export const TEKIL_OGE_TURLERI = ['rota', 'pfmea'] as const satisfies readonly (typeof OGE_TURLERI)[number][];
+// 3998: parça revizyonları ekranının satır türleri öğe türleridir.
+export const BELGE_SATIR_TURLERI = OGE_TURLERI;
+export const BELGE_SATIR_ADLARI = OGE_TURU_ADLARI;
 // Konfigürasyon ECO yayınıyla ya da ECO'suz parçada bir kez elle (ilk kilit) yazılır.
 export const KILIT_KAYNAKLARI = ['ecn', 'ilk_kilit'] as const;
 // Kilitli ile yürürlükteki aynı mı; kilit yoksa kilitsiz; NC'nin kilitli sürümü 3998 öncesi yayında bilinmez.
@@ -161,7 +162,7 @@ export const OLAY_TURLERI = [
   'emir_karari', 'stok_karari', 'emir_karantinada', 'rework_istendi', 'sapma_acildi', 'fai_onaylandi', 'emir_kapandi',
   'talep_reddedildi', 'talep_geri_cekildi', 'kayitsiz_yururluk',
 ] as const;
-export const OLAY_ILGILILERI = ['uretim-emirleri', 'rota', 'belge-merkezi', 'malzemeler', 'stok', 'plan', 'kalite-merkezi', 'sevkiyat'] as const;
+export const OLAY_ILGILILERI = ['uretim-emirleri', 'rota', 'belge-merkezi', 'malzemeler', 'stok', 'plan', 'kalite-merkezi', 'sevkiyat', 'proses'] as const;
 
 // planli: açık emrin henüz başlamamış seri aralığı; başlamışsa uretimde (1143 a).
 export const SERI_DURUMLARI = ['planli', 'uretimde', 'stokta', 'sahada'] as const;

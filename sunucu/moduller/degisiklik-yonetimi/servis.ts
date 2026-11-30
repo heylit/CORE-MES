@@ -14,7 +14,7 @@ import type {
 import { bildirimGonder, bildirimKapat } from '../bildirim/disari.ts';
 import { kisiAdlari, kisilerinRolIslemleri, kisininRolleri } from '../kisiler/disari.ts';
 import { malzemeAra, malzemeOzetleri } from '../malzemeler/disari.ts';
-import { malzemelerinParcaCizimleri, malzemeninTeknikResimleri } from '../belge-merkezi/disari.ts';
+import { malzemelerinParcaCizimleri, malzemeninModelRevizyonlari, malzemeninTeknikResimleri, type ModelRevizyonu } from '../belge-merkezi/disari.ts';
 import { durumRevizyonlari as rotaRevizyonlari, revizyonKunyeleri as rotaRevizyonKunyeleri, yururluktekiRevizyonIdleri } from '../rota/disari.ts';
 import { siparisSatirlari } from '../satin-alma/disari.ts';
 import { malzemePartiBakiyeleri, partiGirisZamanlari } from '../stok/disari.ts';
@@ -389,7 +389,7 @@ export async function kalemKaydet(db: Db, kullanici: Kullanici, id: number, g: K
   const rotaEksigi = rotaOgesiEksigi(ogeler, kunyeler, kalem.malzemeId);
   if (rotaEksigi !== null) throw dogrulama(rotaEksigi, g.ogeler === undefined ? 'yeniRotaRevizyonuId' : 'ogeler');
   const programlar = ogeler.some((o) => o.tur === 'nc-programi') && ncProgramCozucusu !== null
-    ? (await ncProgramCozucusu(db, kalem.malzemeId)).map((p) => ({ id: p.id, surum: p.surum, onayli: p.durum === 'onayli' })) : null;
+    ? (await ncProgramCozucusu(db, kalem.malzemeId)).map((p) => ({ id: p.id, surum: p.surum, onayli: p.durum === 'onayli', dogrulandi: p.durum === 'dogrulandi' })) : null;
   const nc = ncOgeSurumleri(ogeler, programlar, mevcut);
   if ('hata' in nc) throw dogrulama(nc.hata, 'ogeler');
   await s.kalemYaz(db, id, g.kalemId, {
@@ -838,6 +838,10 @@ async function ogeEtiketleri(
   const cizimler = cizimMalzemeleri.length === 0 ? new Map() : await malzemelerinParcaCizimleri(db, cizimMalzemeleri);
   const cizim = new Map<number, string>();
   for (const c of cizimler.values()) for (const r of c.revizyonlar) if (r.revKodu !== null) cizim.set(r.revizyonId, r.revKodu);
+  const model = new Map<number, ModelRevizyonu>();
+  for (const m of new Set(ogeler.filter((o) => o.tur === 'model-3b').map((o) => o.malzemeId))) {
+    for (const r of await malzemeninModelRevizyonlari(db, m)) model.set(r.revizyonId, r);
+  }
   const nc = new Map<number, { ad: string; surum: number }>();
   if (ncProgramCozucusu !== null) {
     for (const m of new Set(ogeler.filter((o) => o.tur === 'nc-programi').map((o) => o.malzemeId))) {
@@ -848,6 +852,8 @@ async function ogeEtiketleri(
     if (o.revizyonId === null) return null;
     if (o.tur === 'rota') return rota.get(o.revizyonId) ?? null;
     if (o.tur === 'cizim') return cizim.get(o.revizyonId) ?? null;
+    if (o.tur === 'pfmea') return `PFMEA Rev ${o.revizyonId}`;
+    if (o.tur === 'model-3b') { const r = model.get(o.revizyonId); return r === undefined ? null : `${r.ad} ${r.etiket}`; }
     // Öğenin kayıtlı sürümü varsa o (geçişin iki ucu ayrı görünür), yoksa programın bugünkü sürümü.
     if (o.tur === 'nc-programi') { const p = nc.get(o.revizyonId); return p === undefined ? null : `${p.ad} s${o.surum ?? p.surum}`; }
     return null;
@@ -920,7 +926,10 @@ export async function ogeAdaylari(db: Db, malzemeId: number): Promise<OgeAdaylar
   const nc = programlar.filter((p) => p.durum !== 'eski' || konfig?.some((o) => o.tur === 'nc-programi' && o.revizyonId === p.id))
     .map((p) => {
       const kilitte = konfig?.find((o) => o.tur === 'nc-programi' && o.revizyonId === p.id);
-      return { programId: p.id, ad: p.ad, kilitteMi: kilitte !== undefined, kilitli: kilitte?.surum ?? null, onayli: p.durum === 'onayli' ? p.surum : null };
+      return {
+        programId: p.id, ad: p.ad, kilitteMi: kilitte !== undefined, kilitli: kilitte?.surum ?? null,
+        onayli: p.durum === 'onayli' ? p.surum : null, dogrulanan: p.durum === 'dogrulandi' ? p.surum + 1 : null,
+      };
     });
   const yururlukte = (tur: OgeTuru, adaylar: readonly OgeAdayi[], sahibinki: OgeAdayi | null): OgeAdayi | null => {
     if (konfig === null) return sahibinki;
@@ -932,12 +941,29 @@ export async function ogeAdaylari(db: Db, malzemeId: number): Promise<OgeAdaylar
   const rotaAdaylari = rotalar.map((r): OgeAdayi => ({ id: r.id, etiket: `Rev ${r.harf}`, durum: r.durum }));
   // Taslak revizyon da adaydır: yayını ECO kapısından geçer (3908 dilim 2).
   const cizimAdaylari = (await malzemeninTeknikResimleri(db, malzemeId)).map((r): OgeAdayi => ({ id: r.revizyonId, etiket: r.etiket, durum: r.durum }));
+  // 3B model (3998-5): parçada birden çok model olabilir (STEP, STL); her model belgesi ayrı satır, kilitteki revizyonu eski olur.
+  const modelRevizyonlari = await malzemeninModelRevizyonlari(db, malzemeId);
+  const modeller = [...new Set(modelRevizyonlari.map((r) => r.belgeId))].map((belgeId) => {
+    const revler = modelRevizyonlari.filter((r) => r.belgeId === belgeId);
+    const adaylar = revler.map((r): OgeAdayi => ({ id: r.revizyonId, etiket: r.etiket, durum: r.durum }));
+    const kilitte = konfig === null ? adaylar.find((a) => a.durum === 'yayinda')
+      : adaylar.find((a) => konfig.some((o) => o.tur === 'model-3b' && o.revizyonId === a.id));
+    return { belgeId, ad: revler[0]?.ad ?? `#${belgeId}`, kilitli: kilitte ?? null, adaylar };
+  });
+  // PFMEA revizyonu Proses'in yayın numarasıdır: yayınlanmışlar ve sıradaki (yayını ECO kapısından geçer, 3998-3).
+  const pfmea = pfmeaYayinCozucusu === null ? null : await pfmeaYayinCozucusu(db, malzemeId);
+  const pfmeaAdaylari = pfmea === null ? null : [
+    ...pfmea.map((y, i): OgeAdayi => ({ id: y.revizyon, etiket: `Rev ${y.revizyon}`, durum: i === 0 ? 'yayinda' : 'eski' })),
+    { id: (pfmea[0]?.revizyon ?? 0) + 1, etiket: `Rev ${(pfmea[0]?.revizyon ?? 0) + 1}`, durum: 'yayın bekliyor' },
+  ];
   return {
     turler: [
       { tur: 'cizim', yururlukte: yururlukte('cizim', cizimAdaylari, cizimAdaylari.find((a) => a.durum === 'yayinda') ?? null), adaylar: cizimAdaylari },
       { tur: 'rota', yururlukte: yururlukte('rota', rotaAdaylari, rotaAdaylari.find((a) => a.durum === 'yururlukte') ?? null), adaylar: rotaAdaylari },
+      ...(pfmeaAdaylari === null ? [] : [{ tur: 'pfmea' as const, yururlukte: yururlukte('pfmea', pfmeaAdaylari, pfmeaAdaylari.find((a) => a.durum === 'yayinda') ?? null), adaylar: pfmeaAdaylari }]),
     ],
     nc,
+    modeller,
   };
 }
 
@@ -965,6 +991,15 @@ let ncProgramCozucusu: NcProgramCozucusu | null = null;
 export function ncProgramCozucusuKaydet(c: NcProgramCozucusu | null): NcProgramCozucusu | null {
   const onceki = ncProgramCozucusu;
   ncProgramCozucusu = c;
+  return onceki;
+}
+
+// PFMEA yayınları da prosesten çözücüyle (3998-3; yeni önce). Kayıt yoksa null (bağlı değil).
+export type PfmeaYayinCozucusu = (db: Db, malzemeId: number) => Promise<readonly { revizyon: number; yayin: string }[]>;
+let pfmeaYayinCozucusu: PfmeaYayinCozucusu | null = null;
+export function pfmeaYayinCozucusuKaydet(c: PfmeaYayinCozucusu | null): PfmeaYayinCozucusu | null {
+  const onceki = pfmeaYayinCozucusu;
+  pfmeaYayinCozucusu = c;
   return onceki;
 }
 
@@ -1025,9 +1060,9 @@ export async function konfigurasyon(db: Db, malzemeId: number): Promise<Konfigur
 }
 
 // 3998: parçanın belge revizyonları tek tabloda. Kaynaklar sahibi modüllerin disari'sından: teknik resim Belge Merkezi, rota (Standart)
-// Rota, NC programı Proses çözücüsü. Öteki türler sahibi bağlayana dek "bağlı değil" (null; sıfır ya da uydurma revizyon yok).
+// Rota, 3B model Belge Merkezi (model başına satır), NC programı ve PFMEA yayınları Proses çözücüleri. Öteki türler sahibi bağlayana dek "bağlı değil" (null; sıfır ya da uydurma revizyon yok).
 const BAGLI_OLMAYAN_BELGELER: readonly { tur: BelgeSatiri['tur']; kaynak: string }[] = [
-  { tur: 'model-3b', kaynak: 'Belge Merkezi' }, { tur: 'islem-sartnamesi', kaynak: 'Rota' }, { tur: 'pfmea', kaynak: 'Proses' },
+  { tur: 'islem-sartnamesi', kaynak: 'Rota' },
   { tur: 'kontrol-plani', kaynak: 'Kalite Merkezi' }, { tur: 'markalama-tanimi', kaynak: 'Markalama' },
 ];
 const ROTA_BEKLEYEN = new Set(['taslak', 'onay_bekliyor', 'onayli']);
@@ -1035,14 +1070,18 @@ const NC_BEKLEYEN: Readonly<Record<string, string>> = { taslak: 'taslak', dogrul
 
 interface BelgeKaynaklari {
   cizim: Awaited<ReturnType<typeof malzemeninTeknikResimleri>>;
+  model: ModelRevizyonu[];
   rota: { id: number; harf: string; durum: string }[];
   nc: NcProgramKunyesi[] | null;
+  pfmea: readonly { revizyon: number; yayin: string }[] | null;
 }
 async function belgeKaynaklari(db: Db, malzemeId: number): Promise<BelgeKaynaklari> {
   return {
     cizim: await malzemeninTeknikResimleri(db, malzemeId),
+    model: await malzemeninModelRevizyonlari(db, malzemeId),
     rota: (await rotaRevizyonlari(db, malzemeId)).filter((r) => r.rotaStandart).map((r) => ({ id: r.id, harf: r.harf, durum: r.durum })),
     nc: ncProgramCozucusu === null ? null : await ncProgramCozucusu(db, malzemeId),
+    pfmea: pfmeaYayinCozucusu === null ? null : await pfmeaYayinCozucusu(db, malzemeId),
   };
 }
 
@@ -1056,6 +1095,11 @@ function ogeEtiketi(k: BelgeKaynaklari, o: s.KonfigurasyonOgesiSatiri): { anahta
     return { anahtar: 'rota', etiket: r === undefined ? `#${o.revizyonId}` : `Rev ${r.harf}` };
   }
   if (o.tur === 'nc-programi') return { anahtar: `nc-programi:${o.revizyonId}`, etiket: surumEtiketi(o.surum) };
+  if (o.tur === 'pfmea') return { anahtar: 'pfmea', etiket: `Rev ${o.revizyonId}` };
+  if (o.tur === 'model-3b') {
+    const r = k.model.find((x) => x.revizyonId === o.revizyonId);
+    return r === undefined ? { anahtar: `model-3b:#${o.revizyonId}`, etiket: `#${o.revizyonId}` } : { anahtar: `model-3b:${r.belgeId}`, etiket: r.etiket };
+  }
   return { anahtar: o.tur, etiket: `#${o.revizyonId}` };
 }
 
@@ -1079,6 +1123,28 @@ function belgeSatirlari(k: BelgeKaynaklari, kilit: s.KonfigurasyonSatiri | null)
     bekleyenler: k.rota.filter((r) => ROTA_BEKLEYEN.has(r.durum)).map((r) => `Rev ${r.harf} ${r.durum === 'taslak' ? 'taslak' : 'onayda'}`),
     durum: belgeUyumu({ bagli: true, kilitVar, surumlu: false, kilitli: rotaKilit, yururlukte: rotaYur.map((r) => ({ revizyonId: r.id, surum: null })) }),
   });
+  const modelBelgeleri = [...new Set(k.model.map((r) => r.belgeId))];
+  for (const belgeId of modelBelgeleri) {
+    const revler = k.model.filter((r) => r.belgeId === belgeId);
+    const kil = kilitli('model-3b').filter((o) => revler.some((r) => r.revizyonId === o.revizyonId));
+    const yur = revler.filter((r) => r.durum === 'yayinda');
+    satirlar.push({
+      anahtar: `model-3b:${belgeId}`, tur: 'model-3b', ad: `3B model ${revler[0]?.ad ?? ''}`.trim(), kaynakModul: 'Belge Merkezi', bagli: true,
+      kilitli: birlesik(kil.map((o) => ogeEtiketi(k, o).etiket)), yururlukte: birlesik(yur.map((r) => r.etiket)),
+      bekleyenler: revler.filter((r) => r.durum === 'taslak').map((r) => r.etiket),
+      durum: belgeUyumu({ bagli: true, kilitVar, surumlu: false, kilitli: kil, yururlukte: yur.map((r) => ({ revizyonId: r.revizyonId, surum: null })) }),
+    });
+  }
+  // Kilitte olup Belge Merkezi'nde artık görünmeyen model revizyonu (belge bağı kaldırıldı): satırı kalır, bugünü yoktur.
+  for (const o of kilitli('model-3b').filter((x) => !k.model.some((r) => r.revizyonId === x.revizyonId))) {
+    satirlar.push({
+      anahtar: `model-3b:#${o.revizyonId}`, tur: 'model-3b', ad: BELGE_SATIR_ADLARI['model-3b'], kaynakModul: 'Belge Merkezi', bagli: true,
+      kilitli: `#${o.revizyonId}`, yururlukte: null, bekleyenler: [], durum: 'sapma',
+    });
+  }
+  if (modelBelgeleri.length === 0 && kilitli('model-3b').length === 0) {
+    satirlar.push({ anahtar: 'model-3b', tur: 'model-3b', ad: BELGE_SATIR_ADLARI['model-3b'], kaynakModul: 'Belge Merkezi', bagli: true, kilitli: null, yururlukte: null, bekleyenler: [], durum: kilitVar ? 'uyumlu' : 'kilitsiz' });
+  }
   if (k.nc === null) {
     satirlar.push({ anahtar: 'nc-programi', tur: 'nc-programi', ad: BELGE_SATIR_ADLARI['nc-programi'], kaynakModul: 'Proses', bagli: false, kilitli: null, yururlukte: null, bekleyenler: [], durum: 'bagli_degil' });
   } else {
@@ -1099,6 +1165,17 @@ function belgeSatirlari(k: BelgeKaynaklari, kilit: s.KonfigurasyonSatiri | null)
       satirlar.push({ anahtar: 'nc-programi', tur: 'nc-programi', ad: BELGE_SATIR_ADLARI['nc-programi'], kaynakModul: 'Proses', bagli: true, kilitli: null, yururlukte: null, bekleyenler: [], durum: kilitVar ? 'uyumlu' : 'kilitsiz' });
     }
   }
+  if (k.pfmea === null) {
+    satirlar.push({ anahtar: 'pfmea', tur: 'pfmea', ad: BELGE_SATIR_ADLARI.pfmea, kaynakModul: 'Proses', bagli: false, kilitli: null, yururlukte: null, bekleyenler: [], durum: 'bagli_degil' });
+  } else {
+    const pfmeaKilit = kilitli('pfmea');
+    const son = k.pfmea[0];
+    satirlar.push({
+      anahtar: 'pfmea', tur: 'pfmea', ad: BELGE_SATIR_ADLARI.pfmea, kaynakModul: 'Proses', bagli: true,
+      kilitli: birlesik(pfmeaKilit.map((o) => ogeEtiketi(k, o).etiket)), yururlukte: son === undefined ? null : `Rev ${son.revizyon}`, bekleyenler: [],
+      durum: belgeUyumu({ bagli: true, kilitVar, surumlu: false, kilitli: pfmeaKilit, yururlukte: son === undefined ? [] : [{ revizyonId: son.revizyon, surum: null }] }),
+    });
+  }
   for (const b of BAGLI_OLMAYAN_BELGELER) {
     satirlar.push({ anahtar: b.tur, tur: b.tur, ad: BELGE_SATIR_ADLARI[b.tur], kaynakModul: b.kaynak, bagli: false, kilitli: null, yururlukte: null, bekleyenler: [], durum: 'bagli_degil' });
   }
@@ -1110,7 +1187,9 @@ function yururluktekiOgeler(k: BelgeKaynaklari): s.KonfigurasyonOgesiSatiri[] {
   return [
     ...k.cizim.filter((r) => r.durum === 'yayinda').map((r) => ({ tur: 'cizim' as const, revizyonId: r.revizyonId, surum: null })),
     ...k.rota.filter((r) => r.durum === 'yururlukte').map((r) => ({ tur: 'rota' as const, revizyonId: r.id, surum: null })),
+    ...k.model.filter((r) => r.durum === 'yayinda').map((r) => ({ tur: 'model-3b' as const, revizyonId: r.revizyonId, surum: null })),
     ...(k.nc ?? []).filter((p) => p.durum === 'onayli').map((p) => ({ tur: 'nc-programi' as const, revizyonId: p.id, surum: p.surum })),
+    ...(k.pfmea ?? []).slice(0, 1).map((y) => ({ tur: 'pfmea' as const, revizyonId: y.revizyon, surum: null })),
   ];
 }
 
@@ -1208,6 +1287,26 @@ export const ecoKapisiKur = (rollerVerildi: (db: Db) => Promise<boolean>): EcoKa
 };
 
 export const ecoKapisi: EcoKapisi = ecoKapisiKur(ecoAdimiRoldeMi);
+
+// 3998-3: Proses'in NC onayı ve PFMEA yayını. Karar parçanın kilitli konfigürasyonuna dayanır, 'ilk' bilgisine değil (Risk N1: geçmişte
+// onaylanıp sürüm kaydı olmayan program 'ilk' gelir): öğe kilitte yoksa (parça kilitsiz ya da program/PFMEA henüz konfigürasyonda değil)
+// serbesttir, sonra ECO ile girer. Kilitteyse yayına alınmış bir ECO bu programın bu sürümünü (PFMEA'da bu yayın numarasını) getirmelidir.
+// Roller dağıtılmadan önce geçer, günlüğe yazar (3908 b/a).
+export interface ProsesKapisiGirdisi { tur: 'nc' | 'pfmea'; malzemeId: number; revizyonId: number; surum: number | null; etiket: string; ilk: boolean }
+export type ProsesKapisi = (db: Db, g: ProsesKapisiGirdisi) => Promise<boolean>;
+export const prosesKapisiKur = (rollerVerildi: (db: Db) => Promise<boolean>): ProsesKapisi => async (db, g) => {
+  const tur = g.tur === 'nc' ? 'nc-programi' as const : 'pfmea' as const;
+  const kilit = await s.sonKonfigurasyon(db, g.malzemeId);
+  if (kilit === null || !kilit.ogeler.some((o) => o.tur === tur && (tur === 'pfmea' || o.revizyonId === g.revizyonId))) return true;
+  if (await s.yayindakiEcoOgesiVarMi(db, { tur, malzemeId: g.malzemeId, revizyonId: g.revizyonId, yeniSurum: tur === 'nc-programi' ? g.surum : null })) return true;
+  if (await rollerVerildi(db)) return false;
+  await s.olayEkle(db, {
+    tur: 'kayitsiz_yururluk', ilgili: 'proses', kayitNo: g.etiket,
+    alanlar: { malzemeId: String(g.malzemeId), revizyonId: String(g.revizyonId), ...(g.surum === null ? {} : { surum: String(g.surum) }) },
+  });
+  return true;
+};
+export const prosesKapisi: ProsesKapisi = prosesKapisiKur(ecoAdimiRoldeMi);
 
 // Yönetici rolü dışında bir rol ECO yayın adımını taşıyorsa roller verilmiş sayılır. Hem yönetici hem başka rolü olan kişi sayılmaz.
 async function ecoAdimiRoldeMi(db: Db): Promise<boolean> {
