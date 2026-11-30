@@ -234,6 +234,17 @@ describe('posta göndericisi (ADR 0015, 3397)', () => {
     }
   });
 
+  test('3964: ASCII görünen ad tırnaklı yazılır; addaki virgül ve @ başlığa ikinci adres katmaz', () => {
+    const m = iletiKur('mes@ornek.local', {
+      alici: 'deneme@ornek.local', aliciAdi: 'Deneme, x@kotu.com', gonderenAdi: 'ORN "MES" \\ Bildirim; y@kotu.com', konu: 'k', metin: 'm', html: 'h', simgePng: null,
+    }, new Date('2026-11-30T06:00:00Z'), 's');
+    const [basliklar = ''] = m.split('\r\n\r\n');
+    assert.match(basliklar, /^To: "Deneme, x@kotu\.com" <deneme@ornek\.local>$/m);
+    assert.match(basliklar, /^From: "ORN MES \\\\ Bildirim; y@kotu\.com" <mes@ornek\.local>$/m);
+    const bos = iletiKur('mes@ornek.local', { alici: 'deneme@ornek.local', aliciAdi: '""', gonderenAdi: 'CORE MES', konu: 'k', metin: 'm', html: 'h', simgePng: null }, new Date(), 's');
+    assert.match(bos, /^To: <deneme@ornek\.local>$/m);
+  });
+
   test('kurum içi adres ve izinli alan adı', () => {
     for (const ip of ['10.1.2.3', '172.16.0.1', '172.31.255.255', '192.168.1.1', '127.0.0.1', 'fd12::1', '::1']) assert.equal(kurumIciAdresMi(ip), true, ip);
     for (const ip of ['172.32.0.1', '8.8.8.8', '2001:db8::1', 'posta']) assert.equal(kurumIciAdresMi(ip), false, ip);
