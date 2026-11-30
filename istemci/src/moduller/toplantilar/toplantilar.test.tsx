@@ -245,6 +245,27 @@ describe('Şablonlu toplantı (3842 a)', () => {
     expect(konu()).toBe('firma');
   });
 
+  it('RFQ sayfasından açılan form (3904-3): şablon üretilebilirlik GG, Konu=RFQ ve RFQ seçili; bulunamazsa konu boş ve ileti', async () => {
+    const istekler: string[] = [];
+    const rfqCevabi = (sonuclar: unknown[]) => vi.stubGlobal('fetch', vi.fn(async (adres: string) => {
+      const yol = new URL(adres, 'http://yerel');
+      if (yol.pathname.endsWith('/konu-ara')) { istekler.push(yol.search); return json(200, { sonuclar, dahaVar: false }); }
+      return json(200, {});
+    }));
+    rfqCevabi([{ id: 12, kod: 'ORN-RFQ-12', ad: 'ORN Flanş · ORN Müşteri', aktif: true, ust: null }]);
+    ac(<ToplantiFormu toplanti={null} eposta={false} rfqId={12} kapat={() => {}} kaydedildi={() => {}} />);
+    expect((screen.getByLabelText(/^Şablon/) as HTMLSelectElement).value).toBe('uretilebilirlik-gg');
+    expect((screen.getByLabelText(/^Konu$/) as HTMLSelectElement).value).toBe('rfq');
+    expect((screen.getByLabelText(/^Tür/) as HTMLSelectElement).value).toBe('muhendislik');
+    expect(await screen.findByText(/ORN-RFQ-12 ORN Flanş/)).toBeTruthy();
+    expect(istekler).toEqual(['?tur=rfq&id=12']);
+    cleanup();
+    rfqCevabi([]);
+    ac(<ToplantiFormu toplanti={null} eposta={false} rfqId={99} kapat={() => {}} kaydedildi={() => {}} />);
+    expect(await screen.findByText('RFQ bulunamadı ya da görme yetkin yok.')).toBeTruthy();
+    expect((screen.getByLabelText(/^Konu$/) as HTMLSelectElement).value).toBe('rfq');
+  });
+
   it('iptal toplantıda tutanak düğmeleri ve kapatma yoktur', () => {
     sunucu([]);
     // Notun değiştirilebilirliği sunucudan gelir (notDegistirirMi, iptalde false).

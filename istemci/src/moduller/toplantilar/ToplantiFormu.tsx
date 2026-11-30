@@ -1,11 +1,11 @@
-import { useState } from 'react';
-import { useQueryClient } from '@tanstack/react-query';
+import { useEffect, useRef, useState } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type { KonuTuru, Toplanti, ToplantiAcGovdesi, ToplantiSablonu, ToplantiTuru } from '#paylasilan/sozlesme/toplantilar.ts';
 import {
   GUNDEM_EN_COK, KATILIMCI_EN_COK, KONU_TUR_ADLARI, KONU_TURLERI, SABLON_TANIMLARI, TOPLANTI_SABLONLARI, TOPLANTI_TUR_ADLARI, TOPLANTI_TURLERI,
 } from '#paylasilan/sozlesme/toplanti-sabitleri.ts';
 import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
-import { Dugme, FormPenceresi, Girdi, IsaretKutusu, KayitSecici, KisiSecici, Secim, type SeciliKayit } from '../../ortak/arayuz/index.ts';
+import { Dugme, FormPenceresi, Girdi, IsaretKutusu, KayitSecici, KisiSecici, Secim, type SecimAramaCevabi, type SeciliKayit } from '../../ortak/arayuz/index.ts';
 import { api } from '../../ortak/veri/api.ts';
 import { useForm } from '../../ortak/veri/form.ts';
 import { tekrarKorumaliGonder, yeniIstekKimligi } from '../../ortak/veri/istek-kimligi.ts';
@@ -46,6 +46,15 @@ function ilkDegerler(t: Toplanti | null): Degerler {
   };
 }
 
+// 3904-3: RFQ sayfasından (/toplantilar/yeni?rfq=) açılan form üretilebilirlik GG şablonu ve Konu=RFQ ile başlar; RFQ kaydı
+// okuyana göre gelince seçilir (RFQ yazarıyla uzlaşı; şablonun ön seçimi varsayım).
+const RFQ_SABLONU: ToplantiSablonu = 'uretilebilirlik-gg';
+function rfqIlkDegerleri(): Degerler {
+  const d = ilkDegerler(null);
+  const tanim = SABLON_TANIMLARI[RFQ_SABLONU];
+  return { ...d, sablon: RFQ_SABLONU, tur: tanim.tur, bitis: saatEkle(d.baslangic, tanim.sureDk), baslik: tanim.ad, gundem: [...tanim.gundem], konuTuru: 'rfq' };
+}
+
 function govde(d: Degerler): ToplantiAcGovdesi {
   return {
     sablon: d.sablon === '' ? null : d.sablon, baslik: d.baslik, tur: d.tur, baslangic: anOlustur(d.tarih, d.baslangic), bitis: anOlustur(d.tarih, d.bitis), yer: d.yer,
@@ -74,14 +83,14 @@ const alanEsle = (alan: string): string | null => {
 };
 
 // Yeni toplantı ve değiştirme aynı formdur (Seçenek 2, onay a). E-posta seçeneği yalnız davet e-postası giderken görünür.
-export function ToplantiFormu({ toplanti, eposta, kapat, kaydedildi }: {
-  toplanti: Toplanti | null; eposta: boolean; kapat: () => void; kaydedildi: (t: Toplanti) => void;
+export function ToplantiFormu({ toplanti, eposta, kapat, kaydedildi, rfqId }: {
+  toplanti: Toplanti | null; eposta: boolean; kapat: () => void; kaydedildi: (t: Toplanti) => void; rfqId?: number;
 }) {
   const istemci = useQueryClient();
   const [istekKimligi] = useState(yeniIstekKimligi);
   const [yeniMadde, yeniMaddeYaz] = useState('');
   const form = useForm<Degerler, Toplanti>({
-    ilk: ilkDegerler(toplanti),
+    ilk: toplanti === null && rfqId !== undefined ? rfqIlkDegerleri() : ilkDegerler(toplanti),
     dogrula,
     alanEsle,
     hataIletisi: 'Toplantı kaydedilemedi',
@@ -96,6 +105,19 @@ export function ToplantiFormu({ toplanti, eposta, kapat, kaydedildi }: {
     basarili: (t) => { kaydedildi(t); },
   });
   const d = form.degerler;
+  const rfq = useQuery({
+    queryKey: anahtarlar.rfqKonusu(rfqId ?? 0),
+    queryFn: () => api.get<SecimAramaCevabi>(`/toplantilar/konu-ara?tur=rfq&id=${String(rfqId)}`),
+    enabled: toplanti === null && rfqId !== undefined,
+  });
+  const rfqKaydi = rfq.data?.sonuclar[0];
+  // RFQ kaydı bir kez seçilir; kullanıcı sonra konuyu değiştirebilir (form.degistir her çizimde yenidir, ref ile tutulur).
+  const formRef = useRef(form);
+  formRef.current = form;
+  useEffect(() => {
+    if (rfqKaydi !== undefined) formRef.current.degistir({ konu: { id: rfqKaydi.id, kod: rfqKaydi.kod, ad: rfqKaydi.ad } });
+  }, [rfqKaydi]);
+  const rfqBulunamadi = rfq.isError || (rfq.isSuccess && rfqKaydi === undefined);
   const katilimciYaz = (liste: Katilimci[]) => { form.degistir({ katilimcilar: liste }); };
   const gundemYaz = (liste: string[]) => { form.degistir({ gundem: liste }); };
   const tasi = (i: number, yon: -1 | 1) => {
@@ -152,6 +174,7 @@ export function ToplantiFormu({ toplanti, eposta, kapat, kaydedildi }: {
           sec={(k) => form.degistir({ konu: k === null ? null : { id: k.id, kod: k.kod, ad: k.ad } })}
         />
       ) : <p className="tc-top-ipucu">Serbest konuda bağlı kayıt yoktur; konu başlıktır.</p>}
+      {rfqBulunamadi && d.konuTuru === 'rfq' && d.konu === null && <p className="tc-top-ipucu" role="status">RFQ bulunamadı ya da görme yetkin yok.</p>}
       {form.hata('konu') !== undefined && <p className="tc-top-hata" role="alert">{form.hata('konu')}</p>}
 
       <fieldset className="tc-form-tam tc-top-kume">

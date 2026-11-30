@@ -72,6 +72,19 @@ export function aralikToplantilari(db: Db, baslangic: string, bitis: string, kis
   );
 }
 
+// 3904-3: RFQ'ya bağlı toplantılar, okuyanın görebildikleri (kişi null: hepsi); en yenisi önce.
+export function rfqToplantiSatirlari(db: Db, rfqId: number, kisiId: number | null): Promise<{ id: number; baslik: string; baslangic: string; durum: ToplantiDurumu }[]> {
+  return db.sorgu(
+    `SELECT t.id, t.baslik, ${zamanMetni('t.baslangic')} AS baslangic, t.durum
+       FROM toplantilar_toplanti t
+      WHERE t.rfq_id = $1
+        AND ($2::int IS NULL OR t.duzenleyen_kisi_id = $2
+             OR EXISTS (SELECT 1 FROM toplantilar_katilimci k WHERE k.toplanti_id = t.id AND k.kisi_id = $2))
+      ORDER BY t.baslangic DESC, t.id DESC`,
+    [rfqId, kisiId],
+  );
+}
+
 export async function katiliyorMu(db: Db, toplantiId: number, kisiId: number): Promise<boolean> {
   return (await db.tek('SELECT 1 FROM toplantilar_katilimci WHERE toplanti_id = $1 AND kisi_id = $2', [toplantiId, kisiId])) !== null;
 }

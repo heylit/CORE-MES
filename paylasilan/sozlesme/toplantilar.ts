@@ -72,7 +72,9 @@ export const toplantiListeSorgusu = z.object({ kapsam: z.enum(TOPLANTI_KAPSAMLAR
 export const konuAramaSorgusu = z.object({
   tur: z.enum(['proje', 'uretim-emri', 'firma', 'rfq']),
   q: z.string().trim().max(60).prefault(''),
-});
+  // 3904-3: /toplantilar/yeni?rfq= tek RFQ'yu kimliğiyle okur; yalnız RFQ konusunda.
+  id: z.coerce.number().int().positive().optional(),
+}).refine((s) => s.id === undefined || s.tur === 'rfq', { message: 'Kimlikle arama yalnız RFQ konusunda yapılır.', path: ['id'] });
 
 const kisiSemasi = z.object({ id: z.number().int(), ad: z.string() });
 export const konuSemasi = z.object({

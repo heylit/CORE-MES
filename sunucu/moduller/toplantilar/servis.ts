@@ -7,7 +7,7 @@ import type { BildirimTuru } from '#paylasilan/sozlesme/bildirim.ts';
 import type { TakvimKaydi } from '#paylasilan/sozlesme/takvim.ts';
 import { SABLON_TANIMLARI, TOPLANTI_DURUM_ADLARI } from '#paylasilan/sozlesme/toplantilar.ts';
 import type {
-  AksiyonDurumu, GirdilerCevabi, KatilimDurumu, KonuTuru, Toplanti, ToplantiAcVerisi, ToplantiDegistirVerisi, ToplantiKapsami, ToplantiKonusu, ToplantiListesiCevabi,
+  AksiyonDurumu, GirdilerCevabi, KatilimDurumu, KonuTuru, Toplanti, ToplantiAcVerisi, ToplantiDegistirVerisi, ToplantiDurumu, ToplantiKapsami, ToplantiKonusu, ToplantiListesiCevabi,
 } from '#paylasilan/sozlesme/toplantilar.ts';
 import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
 import { bildirimGonder, bildirimKapat, epostaGiderMi } from '../bildirim/disari.ts';
@@ -154,10 +154,17 @@ async function bildir(
   });
 }
 
-// RFQ konusu yalnız RFQ'yu okuyabilene bağlanır: okuyamayan ya da olmayan RFQ aynı cevabı alır (varlığı sızmaz).
-// Değiştirmede konu aynı RFQ kalıyorsa denetlenmez (RFQ'yu okuyamayan düzenleyen başlığı değiştirebilir).
+// RFQ konusu yalnız RFQ'yu okuyabilene bağlanır: okuyamayan, olmayan ya da iptal RFQ aynı cevabı alır (varlığı sızmaz; iptal
+// RFQ aramada da gelmez, 3904-3). Değiştirmede konu aynı RFQ kalıyorsa denetlenmez (RFQ'yu okuyamayan düzenleyen başlığı değiştirebilir).
 async function konuyuDenetle(db: Db, k: Kullanici, g: ToplantiAcVerisi, eskiRfqId: number | null = null): Promise<void> {
-  if (g.konu.tur === 'rfq' && g.konu.id !== eskiRfqId && (await rfqKonuOzeti(db, k, g.konu.id)) === null) throw dogrulama(RFQ_YOK, 'konu');
+  if (g.konu.tur !== 'rfq' || g.konu.id === eskiRfqId) return;
+  const r = await rfqKonuOzeti(db, k, g.konu.id);
+  if (r === null || r.durum === 'iptal') throw dogrulama(RFQ_YOK, 'konu');
+}
+
+// 3904-3 (RFQ yazarıyla): RFQ sayfası kendi toplantılarını listeler; kişi yalnız görebildiğini görür (toplantilar.oku hepsini).
+export function rfqToplantilari(db: Db, k: Kullanici, rfqId: number): Promise<{ id: number; baslik: string; baslangic: string; durum: ToplantiDurumu }[]> {
+  return s.rfqToplantiSatirlari(db, rfqId, butunuGorurMu(k) ? null : k.id);
 }
 
 function yaziya(g: ToplantiAcVerisi): s.ToplantiYazisi {
@@ -378,7 +385,7 @@ export async function aksiyonuGorevYap(db: Db, k: Kullanici, id: number, aksiyon
 // Konu seçici: yalnız açık kayıtlar (aktif proje, açık emir, aktif firma); en çok 20 sonuç.
 const KONU_SINIRI = 20;
 const iceriyor = (metin: string | null, q: string): boolean => q === '' || (metin ?? '').toLocaleLowerCase('tr').includes(q);
-export async function konuAra(db: Db, k: Kullanici, tur: Exclude<KonuTuru, 'serbest'>, q: string): Promise<{
+export async function konuAra(db: Db, k: Kullanici, tur: Exclude<KonuTuru, 'serbest'>, q: string, id?: number): Promise<{
   sonuclar: { id: number; kod: string; ad: string; aktif: boolean; ust: null }[]; dahaVar: boolean;
 }> {
   const aranan = q.toLocaleLowerCase('tr');
@@ -390,8 +397,9 @@ export async function konuAra(db: Db, k: Kullanici, tur: Exclude<KonuTuru, 'serb
     hepsi = (await acikEmirler(db)).filter((e) => iceriyor(e.emirNo, aranan))
       .map((e) => ({ id: e.id, kod: e.emirNo, ad: e.emirNo, aktif: true, ust: null }));
   } else if (tur === 'rfq') {
-    // RFQ okuyamayana boş liste (rfqAra); iptal RFQ seçilmez.
-    hepsi = (await rfqAra(db, k, { metin: q, sinir: KONU_SINIRI + 1 })).filter((r) => r.durum !== 'iptal')
+    // RFQ okuyamayana boş liste (rfqAra); iptal RFQ seçilmez. Kimlikle (3904-3, /toplantilar/yeni?rfq=) tek RFQ okunur.
+    const bulunan = id === undefined ? await rfqAra(db, k, { metin: q, sinir: KONU_SINIRI + 1 }) : [await rfqKonuOzeti(db, k, id)].filter((r) => r !== null);
+    hepsi = bulunan.filter((r) => r.durum !== 'iptal')
       .map((r) => ({ id: r.id, kod: r.no, ad: r.firmaAd === null ? r.konu : `${r.konu} · ${r.firmaAd}`, aktif: true, ust: null }));
   } else {
     hepsi = (await firmaAra(db, { metin: q, sinir: KONU_SINIRI + 1 })).map((f) => ({ id: f.id, kod: f.kod ?? '', ad: f.ad, aktif: true, ust: null }));
