@@ -40,7 +40,7 @@ export const UST_PARA_ALANLARI = ['talasFiyat', 'kgFiyat', 'maliyetSis'] as cons
 // planTL.genelGider burada değildir: kayda hiç girmez ve okuyamayana null ile genelGiderGizli gider (2601 a, 2668 a, Güvenlik K1;
 // motor-ayari-kurallar.ts genelGiderAlanlariniCikar). Ekran "gizli" yazısını o null'dan çizer, alan düşerse ayrım kaybolurdu.
 export const IC_PARA_ALANLARI = [
-  { ust: 'mesaiSis', alanlar: ['ucret'] },
+  { ust: 'mesaiSis', alanlar: ['ucret', 'kisiEk'] },
   { ust: 'planTL', alanlar: ['operatorUcret'] },
   { ust: 'ayarlar', alanlar: ['mesaiUcret', 'ayarciUcret'] },
 ] as const;
@@ -50,7 +50,7 @@ export const IC_PARA_ALANLARI = [
 const IZ_GELIR_OLAYLARI = ['Sipariş fiyatı değişti', 'Gecikme bedeli verisi değişti'];
 export const IZ_PARA_OLAYLARI: readonly string[] = [
   'Tezgâh saat maliyeti değişti', 'Maliyet ayarı değişti', 'Ücret değişti', 'Fason fiyatı değişti', 'Talaş satış fiyatı değişti',
-  'Kişi ücreti', 'Mesai bedeli', 'Dolaylı personel eklendi', 'Dolaylı personel silindi', 'Elektrik birim fiyatı',
+  'Kişi ücreti', 'Mesai bedeli', 'Yemek ve servis bedeli', 'Dolaylı personel eklendi', 'Dolaylı personel silindi', 'Elektrik birim fiyatı',
   'Gider kalemi eklendi', 'Gider kalemi silindi', 'Gider tutarı', 'Genel gider hesabı', 'Makine saat maliyeti hesaptan', 'Tezgâh maliyet bilgisi',
   ...IZ_GELIR_OLAYLARI,
 ];

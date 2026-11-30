@@ -199,8 +199,11 @@ export function kisiBazliYaz(yaz: Yaz, v: boolean): boolean {
   return yaz('Mesai bedeli', v ? 'grup saat maliyetinden' : 'tek mesai ücreti', (x) => { mesYaz(x, (M) => { M.kisiBazli = v; }); }, MS);
 }
 export type MesaiKurali = 'aylikSaat' | 'sgk' | 'yanHak' | 'kisiEk' | 'gunlukSinir' | 'geceSinir' | 'yillikSinir';
+// Yemek ve servis bedeli TL'dir: ayrıntısı maliyet okumayana süzülür (sunucu maliyet-gizleme.ts IZ_PARA_OLAYLARI), adı ayrıdır.
 export function mesaiKuralYaz(yaz: Yaz, D: PlanVerisi, k: MesaiKurali, v: number): boolean {
-  return yaz('Mesai kuralı', `${k}: ${yok(mesaiSistemi(D)[k])} → ${String(v)}`, (x) => { mesYaz(x, (M: MesaiSistemi) => { M[k] = v; }); });
+  const ayr = k === 'kisiEk' ? ['Yemek ve servis bedeli', `${yok(mesaiSistemi(D).kisiEk)} → ${String(v)} TL/kişi`] as const
+    : ['Mesai kuralı', `${k}: ${yok(mesaiSistemi(D)[k])} → ${String(v)}`] as const;
+  return yaz(ayr[0], ayr[1], (x) => { mesYaz(x, (M: MesaiSistemi) => { M[k] = v; }); });
 }
 export function carpanYaz(yaz: Yaz, D: PlanVerisi, k: GunTuru, v: number): boolean {
   return yaz('Mesai çarpanı', `${GUN_TURU_ADI[k]}: ×${String(mesaiSistemi(D).carp[k])} → ×${String(v)}`, (x) => { mesYaz(x, (M) => { M.carp = { ...M.carp, [k]: v }; }); });
