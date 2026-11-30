@@ -8,6 +8,7 @@ test.use({ hesap: 'ornek.yonetici' });
 // /ortak-dosyalar/ayarlar: "Onay kurallarında değiştir" düğmesi tek satırda sığmaz; dar ekranda ortak düğme metni sarar.
 // /atolye/depo (4031): raf başlığı kabı daralmıyordu.
 // /ik/hesaplamalar (4032): hesap kutusu geniş tabloyla genişliyordu (1280'de de).
+// /smartes/hazirlik (4033): açıklamadaki uzun servis adı bölünmüyordu.
 // Her sayfa, ölçmeden önce içeriğin çizildiğini gösteren seçiciyle gelir.
 const SAYFALAR: [string, string][] = [
   ['/kalibrasyon', '.tc-kart-ust'],
@@ -16,6 +17,7 @@ const SAYFALAR: [string, string][] = [
   ['/ortak-dosyalar/ayarlar', '.tc-kart-ust'],
   ['/atolye/depo', '.tc-atolye-depo-ust'],
   ['/ik/hesaplamalar', '.tc-ikb-tablo-kap'],
+  ['/smartes/hazirlik', '.tc-hazirlik-akis'],
 ];
 
 for (const [yol, hazir] of SAYFALAR) {
