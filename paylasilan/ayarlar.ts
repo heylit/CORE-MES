@@ -6,6 +6,7 @@ import { KABUK_AYARLARI } from './ayarlar/kabuk.ts';
 import { ETIKET_MERKEZI_AYARLARI } from './ayarlar/etiket-merkezi.ts';
 import { GEOMETRI_AYARLARI } from './ayarlar/geometri.ts';
 import { GUVENLIK_AYARLARI } from './ayarlar/guvenlik.ts';
+import { FORMLAR_AYARLARI } from './ayarlar/formlar.ts';
 import { IDARI_ISLER_AYARLARI } from './ayarlar/idari-isler.ts';
 import { IK_AYARLARI } from './ayarlar/ik.ts';
 import { KALITE_MERKEZI_AYARLARI } from './ayarlar/kalite-merkezi.ts';
@@ -36,6 +37,7 @@ export const AYAR_TANIMLARI = {
   ...ETIKET_MERKEZI_AYARLARI,
   ...GEOMETRI_AYARLARI,
   ...GUVENLIK_AYARLARI,
+  ...FORMLAR_AYARLARI,
   ...IDARI_ISLER_AYARLARI,
   ...IK_AYARLARI,
   ...KALITE_MERKEZI_AYARLARI,

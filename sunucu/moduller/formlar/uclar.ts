@@ -1,6 +1,6 @@
 import { uc } from '#cekirdek/uc.ts';
 import {
-  idParametresi, sablonArsivleGovdesi, sablonEkleGovdesi, sablonKaydetGovdesi, sablonListesiCevabi, sablonTasarimCevabi, sablonYayinlaGovdesi,
+  idParametresi, kayitAcGovdesi, kayitCevabi, kayitListesiCevabi, kayitListesiSorgusu, kayitYazGovdesi, sablonArsivleGovdesi, sablonEkleGovdesi, sablonKaydetGovdesi, sablonListesiCevabi, sablonTasarimCevabi, sablonYayinlaGovdesi,
   yayinlanmisSablonCevabi,
 } from '#paylasilan/sozlesme/formlar.ts';
 import * as servis from './servis.ts';
@@ -21,6 +21,41 @@ export const uclar = [
     parametre: idParametresi,
     cevap: yayinlanmisSablonCevabi,
     isle: ({ db, parametre }) => servis.yayinlanmisSablon(db, parametre.id),
+  }),
+  uc({
+    yontem: 'POST',
+    yol: '/formlar/sablonlar/:id/kayit-ac',
+    yetki: 'formlar.doldur',
+    tekrarKorumali: true,
+    parametre: idParametresi,
+    govde: kayitAcGovdesi,
+    cevap: kayitCevabi,
+    isle: ({ db, kullanici, parametre }) => servis.kayitAc(db, kullanici, parametre.id),
+  }),
+  uc({
+    yontem: 'GET',
+    yol: '/formlar/kayitlar',
+    yetki: 'formlar.oku',
+    sorgu: kayitListesiSorgusu,
+    cevap: kayitListesiCevabi,
+    isle: ({ db, sorgu }) => servis.kayitListesi(db, sorgu),
+  }),
+  uc({
+    yontem: 'GET',
+    yol: '/formlar/kayitlar/:id',
+    yetki: 'formlar.oku',
+    parametre: idParametresi,
+    cevap: kayitCevabi,
+    isle: ({ db, kullanici, parametre }) => servis.kayitGetir(db, kullanici, parametre.id),
+  }),
+  uc({
+    yontem: 'POST',
+    yol: '/formlar/kayitlar/:id/kaydet',
+    yetki: 'formlar.doldur',
+    parametre: idParametresi,
+    govde: kayitYazGovdesi,
+    cevap: kayitCevabi,
+    isle: ({ db, kullanici, parametre, govde }) => servis.kayitKaydet(db, kullanici, parametre.id, govde),
   }),
   uc({
     yontem: 'GET',
