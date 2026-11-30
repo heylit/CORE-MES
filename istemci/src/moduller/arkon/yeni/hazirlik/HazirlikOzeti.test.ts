@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { HazirlikSatiri } from '../operator/HazirlikListesi.tsx';
-import { MADDE_SUTUNLARI, SUTUNLAR, emirHucresi, enKotuIlkParca, gizliOku, hucreOzeti, ilkParcaDurumu, planBilgisi, varsayilanGizli } from './HazirlikOzeti.ts';
+import { MADDE_SUTUNLARI, SUTUNLAR, emirHucresi, enKotuIlkParca, gizliOku, gizliYazi, hucreOzeti, ilkParcaDurumu, ozelSutunMu, planBilgisi, varsayilanGizli } from './HazirlikOzeti.ts';
 
 const satir = (madde: HazirlikSatiri['madde'], hal: HazirlikSatiri['hal'], uyarir: boolean, isEmriDuzeyi = true): HazirlikSatiri =>
   ({ madde, hal, uyarir, isEmriDuzeyi, muafTutulur: false, muaf: null });
@@ -48,12 +48,27 @@ describe('3816 hazırlık özeti', () => {
   });
 
   it('3820: sütun seçimi saklanır; bozuk ya da yok ise varsayılan, bilinmeyen anahtar atılır; madde sütunları tabloda', () => {
-    expect([...varsayilanGizli()].sort()).toEqual(['aparat', 'fason', 'olcu', 'planBas', 'takim']);
+    const ozel = SUTUNLAR.filter((s) => s.anahtar.startsWith('op:')).map((s) => s.anahtar);
+    expect([...varsayilanGizli()].filter((a) => !a.startsWith('op:')).sort()).toEqual(['aparat', 'fason', 'olcu', 'planBas', 'takim']);
     expect(gizliOku(null)).toEqual(varsayilanGizli());
     expect(gizliOku('{bozuk')).toEqual(varsayilanGizli());
-    expect([...gizliOku('["kisi","yok-boyle"]')]).toEqual(['kisi']);
-    expect([...gizliOku('[]')]).toEqual([]);
+    expect([...gizliOku('["~3962","kisi","yok-boyle"]')]).toEqual(['kisi']);
+    expect([...gizliOku('["~3962"]')]).toEqual([]);
+    expect([...gizliYazi(new Set(['kisi']))].length).toBeGreaterThan(0);
+    expect(gizliOku(gizliYazi(new Set(['kisi'])))).toEqual(new Set(['kisi']));
     for (const m of MADDE_SUTUNLARI) expect(SUTUNLAR.some((s) => s.anahtar === m.anahtar)).toBe(true);
+    // 3962 öncesi saklanan seçim (işaretsiz): operasyona özgü 15 sütun gizli kalır, öteki seçim aynen.
+    expect(ozel).toHaveLength(15);
+    expect([...gizliOku('["kisi"]')].sort()).toEqual(['kisi', ...ozel].sort());
+  });
+
+  it('3962: operasyona özgü maddeler birer sütun, varsayılanda gizli; başlıklar benzersiz', () => {
+    const ozel = MADDE_SUTUNLARI.filter((s) => s.anahtar.startsWith('op:'));
+    expect(ozel.map((s) => s.maddeler)).toEqual(ozel.map((s) => [s.anahtar.slice(3)]));
+    for (const s of ozel) expect(varsayilanGizli().has(s.anahtar as never)).toBe(true);
+    expect(new Set(SUTUNLAR.map((s) => s.baslik)).size).toBe(SUTUNLAR.length);
+    expect(ozelSutunMu('op:ayna')).toBe(true);
+    expect(ozelSutunMu('rota')).toBe(false);
   });
 
   it('3820: plan bilgisi kişi adını ve başlangıcı okur; plan bitişi termin gününden sonraysa risk', () => {

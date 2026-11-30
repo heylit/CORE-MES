@@ -70,6 +70,7 @@
 .tc-ay2-genis { grid-column: 1 / -1; }
 .tc-ay2-kb { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-3); min-width: 0; }
 .tc-ay2-kb-arac { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--b-2); margin-inline-start: auto; }
+@media (max-width: 1023px) { .tc-ay2-kb-arac button { min-block-size: var(--dokunma); } } /* 3962: Test 3985 gözlemi, dokunmatikte 44 px */
 .tc-ay2-kb > div { display: grid; gap: var(--b-1); min-width: 0; flex: 1 1 auto; }
 .tc-ay2-kb-simge { display: inline-grid; place-items: center; flex: none; inline-size: var(--dokunma); block-size: var(--dokunma); border-radius: var(--yari-2); background: var(--panel2); color: var(--c); }
 .tc-ay2-alan { display: grid; gap: var(--b-2); min-width: 0; }
@@ -672,12 +673,14 @@
 .tc-ay2-takip-sutunlar > summary::-webkit-details-marker { display: none; }
 .tc-ay2-takip-sutunlar > summary:focus-visible { outline: var(--cizgi-kalin) solid var(--sig); outline-offset: var(--b-1); }
 .tc-ay2-takip-sutunlar > fieldset {
-  position: absolute; z-index: 3; inset-block-start: calc(100% + var(--b-1)); inset-inline-start: 0; margin: 0; display: grid; gap: var(--b-1);
+  position: absolute; z-index: var(--z-ust); inset-block-start: calc(100% + var(--b-1)); inset-inline-start: 0; margin: 0; display: grid; gap: var(--b-1);
   inline-size: min(calc(var(--b-6) * 15), 90vw); grid-template-columns: repeat(auto-fill, minmax(calc(var(--b-6) * 7), 1fr));
   max-block-size: min(70vh, calc(var(--dokunma) * 12)); overflow: auto; padding: var(--b-2);
   border: var(--cizgi-ince) solid var(--edge); border-radius: var(--yari-2); background: var(--panel-solid);
 }
 .tc-ay2-takip-sutunlar fieldset > .tc-ay2-takip-hepsi { grid-column: 1 / -1; justify-self: start; }
+/* 3962: seçici 31 sütunla uzadı; açıkken liste kutusu onu kırpmasın, tablo başlığının da üstünde kalsın. */
+.tc-ay2-liste:has(.tc-ay2-takip-sutunlar[open]) { overflow: visible; }
 .tc-ay2-takip-sutunlar label { display: flex; align-items: center; gap: var(--b-2); min-block-size: var(--b-6); font-size: var(--yazi-s); cursor: pointer; }
 .tc-ay2-takip-sutunlar label small { color: var(--muted); font-size: var(--yazi-xs); }
 
