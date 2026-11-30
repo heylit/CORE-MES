@@ -1642,3 +1642,43 @@ export async function sahneEkle(db: Db, x: {
     [x.operasyonId, x.talimatSurum, x.sahneSurum, x.modelRevizyonId, JSON.stringify(x.adimlar), x.kisiId],
   );
 }
+
+/* Talimat okuma defteri (3968 a) */
+
+// İş emrinin sabitlenen talimat künyesi (uretim_emirleri verir) talimat satırına çözülür: operasyon kimliği varsa onunla (OP numarası
+// yeniden dizilse de aynı operasyon), yoksa OP numarasıyla. Bulunmayan künye haritada yoktur.
+export interface TalimatKunyesi { malzemeNo: number; opNo: number; operasyonId: number | null; surum: number }
+export async function talimatKimlikleri(db: Db, kunyeler: readonly (TalimatKunyesi & { anahtar: number })[]): Promise<Map<number, number>> {
+  if (kunyeler.length === 0) return new Map();
+  const k = <K extends keyof (typeof kunyeler)[number]>(x: K) => kunyeler.map((y) => y[x]);
+  const satirlar = await db.sorgu<{ anahtar: number; id: number }>(
+    `SELECT k.anahtar, t.id
+       FROM unnest($1::int[], $2::int[], $3::int[], $4::int[], $5::int[]) AS k(anahtar, malzeme, op, operasyon, surum)
+       JOIN rota_talimati t ON t.malzeme_id = k.malzeme AND t.surum = k.surum
+        AND (CASE WHEN k.operasyon IS NOT NULL THEN t.operasyon_id = k.operasyon ELSE t.op_no = k.op END)`,
+    [k('anahtar'), k('malzemeNo'), k('opNo'), k('operasyonId'), k('surum')],
+  );
+  return new Map(satirlar.map((s) => [s.anahtar, s.id]));
+}
+
+// Aynı kişinin ikinci onayı yeni satır açmaz; ilk okumanın anı kalır.
+export async function talimatOkumasiYaz(db: Db, talimatId: number, isEmriId: number, kisiId: number): Promise<void> {
+  await db.sorgu(
+    'INSERT INTO rota_talimat_okuma (talimat_id, is_emri_id, kisi_id) VALUES ($1, $2, $3) ON CONFLICT ON CONSTRAINT rota_talimat_okuma_tekil DO NOTHING',
+    [talimatId, isEmriId, kisiId],
+  );
+}
+
+export function talimatOkumalari(db: Db, ciftler: readonly { isEmriId: number; talimatId: number }[]): Promise<{ isEmriId: number; talimatId: number; kisiId: number; an: string }[]> {
+  if (ciftler.length === 0) return Promise.resolve([]);
+  return db.sorgu(
+    `SELECT DISTINCT ON (o.is_emri_id, o.talimat_id) o.is_emri_id AS "isEmriId", o.talimat_id AS "talimatId", o.kisi_id AS "kisiId", ${ISO('o.an')} AS an
+       FROM rota_talimat_okuma o JOIN unnest($1::int[], $2::int[]) AS c(is_emri, talimat) ON c.is_emri = o.is_emri_id AND c.talimat = o.talimat_id
+      ORDER BY o.is_emri_id, o.talimat_id, o.an, o.id`,
+    [ciftler.map((c) => c.isEmriId), ciftler.map((c) => c.talimatId)],
+  );
+}
+
+export async function talimatOkunduMu(db: Db, talimatId: number, isEmriId: number): Promise<boolean> {
+  return (await db.tek('SELECT 1 FROM rota_talimat_okuma WHERE talimat_id = $1 AND is_emri_id = $2 LIMIT 1', [talimatId, isEmriId])) !== null;
+}

@@ -147,3 +147,6 @@ export type { TalimatSahnesi } from '#paylasilan/sozlesme/rota.ts';
 
 // 3390-2: rota okuma işlemleri (talimat medyası ucunun yetkisi); Ortak Dosyalar hazır listesi bu listeyle süzer.
 export { ROTA_OKUMA_ISLEMLERI } from './kurallar.ts';
+
+// Talimat okuma defteri (3968 a): Terminal başlatma kapısı ve Üretim Hazırlık sütunu; yetki denetlemez, çağıran korur.
+export { talimatOkunduYaz, talimatOkunmamisMi, talimatOkumaDurumlari, type TalimatKunyesi } from './servis/talimat-okuma.ts';
