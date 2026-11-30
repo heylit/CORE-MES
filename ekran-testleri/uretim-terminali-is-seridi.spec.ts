@@ -88,7 +88,8 @@ test.describe('iş şeridi', () => {
           const e = k.querySelector('.tc-ay1-bp-is-ust em') as HTMLElement; const r = e.getBoundingClientRect(); const c = k.getBoundingClientRect();
           return { kesik: e.scrollWidth - e.clientWidth, disari: Math.ceil(r.right - c.right), yazi: e.textContent };
         });
-        expect(rev.yazi).toContain('01');
+        // 3940: paketteki "Rev 01" önekiyle gelir; rozet "Rev Rev 01" yazmaz.
+        expect(rev.yazi).toBe('Rev 01');
         expect(rev.kesik, JSON.stringify(rev)).toBeLessThanOrEqual(0);
         expect(rev.disari, JSON.stringify(rev)).toBeLessThanOrEqual(0);
       }
