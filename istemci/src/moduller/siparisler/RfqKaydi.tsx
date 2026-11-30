@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import type { RfqAyrintisi, RfqEkleGovdesi } from '#paylasilan/sozlesme/siparisler-rfq.ts';
 import type { BirimSecenekleriCevabi } from '#paylasilan/sozlesme/siparisler.ts';
-import { AsamaSeridi, CokSatir, Dugme, DurumKutusu, FormPenceresi, Girdi, Kart, KlasorBaglantisi, OnayPenceresi, Rozet, Secim, Sekmeler, Tablo, useBildirim, type Sutun } from '../../ortak/arayuz/index.ts';
+import { AsamaSeridi, CokSatir, Dugme, DurumKutusu, FormPenceresi, Girdi, Kart, KlasorBaglantisi, OnayPenceresi, Rozet, Secim, Sekmeler, Tablo, panelKimligi, sekmeKimligi, useBildirim, type Sutun } from '../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { FirmaKoduSecimi, kayitliKodIpucu, useFirmaKodlari } from '../../ortak/veri/firma-kodlari.tsx';
 import { useForm, useHataOdagi, type AlanHatalari } from '../../ortak/veri/form.ts';
@@ -356,8 +356,8 @@ function Ayrinti({ rfq }: { rfq: RfqAyrintisi }) {
         {iptalEdilir && <Dugme simge="x" onClick={() => pencereYaz('iptal')}>İptal et</Dugme>}
         <KlasorBaglantisi tur="rfq" id={rfq.id} />
       </div>
-      <Sekmeler etiket="RFQ aşamaları sekmeleri" sekmeler={RFQ_ASAMA_SEKMELERI} secili={sekme} sec={sekmeSec} />
-      <div className="tc-sp-yigin" role="tabpanel" aria-label={RFQ_ASAMA_SEKMELERI.find((s) => s.anahtar === sekme)?.baslik}>
+      <Sekmeler etiket="RFQ aşamaları sekmeleri" sekmeler={RFQ_ASAMA_SEKMELERI} secili={sekme} sec={sekmeSec} kimlik="tc-sp-rfq" />
+      <div className="tc-sp-yigin" role="tabpanel" id={panelKimligi('tc-sp-rfq', sekme)} aria-labelledby={sekmeKimligi('tc-sp-rfq', sekme)}>
         {sekme === 'rfq' && (
           <>
             <Kart

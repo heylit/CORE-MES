@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { Sekmeler } from './Sekmeler.tsx';
+import { Sekmeler, panelKimligi, sekmeKimligi } from './Sekmeler.tsx';
 
 afterEach(cleanup);
 
@@ -105,5 +105,44 @@ describe('Sekmeler kayan alt çizgi (kart 2090, karar 2081-13)', () => {
       if (en) Object.defineProperty(HTMLElement.prototype, 'offsetWidth', en);
       if (sol) Object.defineProperty(HTMLElement.prototype, 'offsetLeft', sol);
     }
+  });
+});
+
+describe('Sekmeler erişilebilirlik (3922)', () => {
+  it('kimlik verilince sekme kimlik taşır, seçili sekme paneli gösterir; panel sekmeyle adlanır', () => {
+    render(
+      <>
+        <Sekmeler etiket="Bağlı" sekmeler={SEKMELER} secili="b" sec={() => undefined} kimlik="ornek" />
+        <div role="tabpanel" id={panelKimligi('ornek', 'b')} aria-labelledby={sekmeKimligi('ornek', 'b')}>İçerik</div>
+      </>,
+    );
+    const ikinci = screen.getByRole('tab', { name: 'İkinci' });
+    expect(ikinci.id).toBe('ornek-sekme-b');
+    expect(ikinci.getAttribute('aria-controls')).toBe('ornek-panel-b');
+    expect(screen.getByRole('tab', { name: 'Birinci' }).hasAttribute('aria-controls')).toBe(false);
+    expect(screen.getByRole('tabpanel', { name: 'İkinci' }).textContent).toBe('İçerik');
+  });
+
+  it('kimlik verilmezse sekmeler kimliksiz ve aria-controls yok (eski kullanım değişmez)', () => {
+    ciz();
+    for (const t of screen.getAllByRole('tab')) {
+      expect(t.hasAttribute('id')).toBe(false);
+      expect(t.hasAttribute('aria-controls')).toBe(false);
+    }
+  });
+
+  it('ok tuşu odaktaki sekmeden sayar; seçili sekmeden değil', () => {
+    const secilen: string[] = [];
+    render(<Sekmeler etiket="Odak" sekmeler={SEKMELER} secili="a" sec={(a) => { secilen.push(a); }} />);
+    // Seçim "a"da kalır (sayfa henüz güncellemedi); odak "b"ye geçmiştir.
+    const ikinci = screen.getByRole('tab', { name: 'İkinci' });
+    ikinci.focus();
+    fireEvent.keyDown(ikinci, { key: 'ArrowRight' });
+    expect(secilen).toEqual(['c']);
+    expect(document.activeElement).toBe(screen.getByRole('tab', { name: 'Üçüncü' }));
+    fireEvent.keyDown(ikinci, { key: 'ArrowLeft' });
+    expect(secilen).toEqual(['c', 'a']);
+    fireEvent.keyDown(ikinci, { key: 'End' });
+    expect(secilen.at(-1)).toBe('c');
   });
 });

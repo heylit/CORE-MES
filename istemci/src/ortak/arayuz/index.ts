@@ -37,7 +37,7 @@ export { ParolaPenceresi } from './ParolaPenceresi.tsx';
 export { Menu, type MenuOgesi } from './Menu.tsx';
 export { GorunumSekmeleri } from './GorunumSekmeleri.tsx';
 export { OnayPenceresi } from './OnayPenceresi.tsx';
-export { Sekmeler, type Sekme } from './Sekmeler.tsx';
+export { Sekmeler, panelKimligi, sekmeKimligi, type Sekme } from './Sekmeler.tsx';
 export {
   BildirimSaglayici, BildirimSayfaIzleyici, useBildirim, type BildirimEylemi, type BildirimSecenegi, type BildirimTonu,
 } from './Bildirim.tsx';
