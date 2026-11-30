@@ -19,7 +19,7 @@ import {
 } from './kurallar.ts';
 import { kmDoldurulabilir, kmPlanBagsiz } from './km-cizim.ts';
 import {
-  HUCRE_GORUNUMU, MADDE_SUTUNLARI, SUTUNLAR, emirHucresi, enKotuIlkParca, gizliOku, hucreOzeti, ilkParcaDurumu, planBilgisi, sorunluMu,
+  HUCRE_GORUNUMU, MADDE_SUTUNLARI, SUTUNLAR, emirHucresi, enKotuIlkParca, GIZLI_SURUM, gizliOku, gizliYazi, hucreOzeti, ozelSutunMu, ilkParcaDurumu, planBilgisi, sorunluMu,
   type HucreDurumu, type IlkParcaDurumu, type SutunAnahtari, type SutunSecenegi,
 } from './HazirlikOzeti.ts';
 import { PlanCipi } from './PlanCipi.tsx';
@@ -204,7 +204,7 @@ export function TakipTablosu({
   const hepsiniAc = (on: boolean) => acilanYaz(new Map(emirler.map((e) => [e.anahtar, on])));
   // 3820: görünen sütunlar ve operasyon satırının hücre verisi (hazırlık özeti, plan, ilk parça).
   const [gizli, gizliYaz] = useState<ReadonlySet<SutunAnahtari>>(gizliYukle);
-  const gizliKaydet = (g: ReadonlySet<SutunAnahtari>) => { gizliYaz(g); try { window.localStorage.setItem(GIZLI_ANAHTARI, JSON.stringify([...g])); } catch { /* tarayıcı saklamıyorsa bu oturumda kalır */ } };
+  const gizliKaydet = (g: ReadonlySet<SutunAnahtari>) => { gizliYaz(g); try { window.localStorage.setItem(GIZLI_ANAHTARI, gizliYazi(g)); } catch { /* tarayıcı saklamıyorsa bu oturumda kalır */ } };
   const gorunenSecenekler = SUTUNLAR.filter((k) => !gizli.has(k.anahtar));
   const [suzgecAcik, suzgecAcikYaz] = useState(false);
   const [sutunSuzgeci, sutunSuzgeciYaz] = useState<SutunSuzgeci>(BOS_SUZGEC);
@@ -312,6 +312,7 @@ export function TakipTablosu({
   };
   const yok = <span className="tc-ay2-soluk">{YOK}</span>;
   const digerHucre = (k: SutunSecenegi, r: Satir): ReactNode => {
+    if (ozelSutunMu(k.anahtar)) return null;
     if (r.tur === 'emir') {
       const { v } = r;
       switch (k.anahtar) {
@@ -395,6 +396,7 @@ export function TakipTablosu({
     }
   };
   const digerMetni = (k: SutunSecenegi, r: Satir): string => {
+    if (ozelSutunMu(k.anahtar)) return '';
     if (r.tur === 'emir') {
       const { v } = r;
       switch (k.anahtar) {
@@ -559,7 +561,7 @@ export function TakipTablosu({
   const suzgecDegistir = (a: string, d: string) => { sutunSuzgeciYaz((o) => ({ ...o, [a]: d })); };
   const suzgecSatiri = (on: boolean) => { suzgecAcikYaz(on); if (!on) sutunSuzgeciYaz(BOS_SUZGEC); };
   // Kayıtlı görünüm: iş durumu, sütun süzgeci, gizli sütunlar ve sütun düzeni.
-  const simdikiGorunum = () => ({ suz, sutunSuzgeci, gizli: [...gizli], duzen });
+  const simdikiGorunum = () => ({ suz, sutunSuzgeci, gizli: [GIZLI_SURUM, ...gizli], duzen });
   const gorunumUygula = (d: unknown) => {
     if (typeof d !== 'object' || d === null) return;
     const g = d as Record<string, unknown>;

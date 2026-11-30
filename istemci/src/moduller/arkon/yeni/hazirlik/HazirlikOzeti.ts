@@ -1,4 +1,4 @@
-import type { HazirlikMaddesi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
+import type { HazirlikMaddesi, OPERASYONA_OZGU_MADDELER } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import type { SimgeAdi } from '../../../../ortak/tasarim/simgeler.ts';
 import type { HazirlikSatiri } from '../operator/HazirlikListesi.tsx';
 
@@ -6,6 +6,22 @@ import type { HazirlikSatiri } from '../operator/HazirlikListesi.tsx';
 // hücre o maddelerin en kötü hâlini gösterir. Emir satırı açık operasyonlarının en kötüsünü ve kaç operasyonda sorun olduğunu söyler.
 // Hâli sahibi modül verir (hazırlık özeti); burada yalnız toplanır, yeni hesap yoktur.
 export type SutunGrubu = 'Rota' | 'Plan' | 'Malzeme' | 'Takım' | 'Kalite' | 'Terminal';
+// 3962: 3948'in operasyona özgü maddeleri birer sütundur; varsayılanda gizli (çoğu işte "Gerekmez").
+export type OzelMadde = (typeof OPERASYONA_OZGU_MADDELER)[number];
+export type OzelSutun = `op:${OzelMadde}`;
+const ozelSutun = (m: OzelMadde): OzelSutun => `op:${m}`;
+export const ozelSutunMu = (a: string): a is OzelSutun => a.startsWith('op:');
+// Grup ve sütun başlığı (sözleşmedeki kısa ad; Kontrol planı var olan sütunla çakışmasın diye tam ad). Kayıt tipi yeni maddeyi
+// eksik bırakırsa derleme durur.
+const OZEL: Readonly<Record<OzelMadde, { grup: SutunGrubu; baslik: string }>> = {
+  ayna: { grup: 'Takım', baslik: 'Bağlama' }, 'sifir-noktasi': { grup: 'Takım', baslik: 'Sıfır' }, 'el-aleti': { grup: 'Takım', baslik: 'El aleti' },
+  'kaynak-sarf': { grup: 'Malzeme', baslik: 'Tel / gaz' }, banyo: { grup: 'Malzeme', baslik: 'Banyo' }, sertifika: { grup: 'Malzeme', baslik: 'Sertifika' },
+  'depo-yeri': { grup: 'Malzeme', baslik: 'Depo yeri' }, ambalaj: { grup: 'Malzeme', baslik: 'Ambalaj' },
+  wps: { grup: 'Kalite', baslik: 'WPS' }, 'kontrol-plani': { grup: 'Kalite', baslik: 'Kontrol planı hazır' }, 'kenar-sarti': { grup: 'Kalite', baslik: 'Kenar şartı' },
+  irsaliye: { grup: 'Terminal', baslik: 'İrsaliye' }, 'markalama-icerik': { grup: 'Terminal', baslik: 'Markalama içeriği' },
+  'markalama-program': { grup: 'Terminal', baslik: 'Markalama prog.' }, 'paket-etiketi': { grup: 'Terminal', baslik: 'Paket etiketi' },
+};
+const OZEL_MADDELER = Object.keys(OZEL) as OzelMadde[];
 export interface MaddeSutunu { anahtar: string; baslik: string; grup: SutunGrubu; maddeler: readonly HazirlikMaddesi[] }
 export const MADDE_SUTUNLARI: readonly MaddeSutunu[] = [
   { anahtar: 'rota', baslik: 'Rota', grup: 'Rota', maddeler: ['rota'] },
@@ -17,6 +33,7 @@ export const MADDE_SUTUNLARI: readonly MaddeSutunu[] = [
   { anahtar: 'aparat', baslik: 'Aparat', grup: 'Takım', maddeler: ['aparat'] },
   { anahtar: 'olcu', baslik: 'Ölçü aleti', grup: 'Kalite', maddeler: ['olcu-aleti'] },
   { anahtar: 'talimat', baslik: 'Talimat', grup: 'Terminal', maddeler: ['talimat', 'ek-madde'] },
+  ...OZEL_MADDELER.map((m) => ({ anahtar: ozelSutun(m), baslik: OZEL[m].baslik, grup: OZEL[m].grup, maddeler: [m] })),
 ];
 
 // okunmadi: hazırlık özeti okunamadı (Atanmadı ya da Eksik ile karışmasın); yok: bu işte madde gelmedi.
@@ -66,7 +83,7 @@ export function emirHucresi(oplar: readonly HucreOzeti[]): EmirHucresi {
 // Madde sütunları hazırlık özetinden, öteki sütunlar paketin sunucunun yazdığı alanlarından okunur (tmi.plan, tmi.planSaati, tmi.ilkParca).
 export type SutunAnahtari =
   | 'rota' | 'cizim' | 'makine' | 'kisi' | 'planBas' | 'malzeme' | 'fason' | 'nc' | 'takim' | 'aparat' | 'olcu' | 'ilkParca' | 'kontrolPlani'
-  | 'talimat' | 'paket' | 'uretim';
+  | 'talimat' | 'paket' | 'uretim' | OzelSutun;
 export interface SutunSecenegi { anahtar: SutunAnahtari; baslik: string; grup: SutunGrubu; varsayilan: boolean }
 export const SUTUNLAR: readonly SutunSecenegi[] = [
   { anahtar: 'rota', baslik: 'Rota', grup: 'Rota', varsayilan: true },
@@ -85,17 +102,24 @@ export const SUTUNLAR: readonly SutunSecenegi[] = [
   { anahtar: 'talimat', baslik: 'Talimat', grup: 'Terminal', varsayilan: true },
   { anahtar: 'paket', baslik: 'Paket', grup: 'Terminal', varsayilan: true },
   { anahtar: 'uretim', baslik: 'Üretim', grup: 'Terminal', varsayilan: true },
+  ...OZEL_MADDELER.map((m): SutunSecenegi => ({ anahtar: ozelSutun(m), baslik: OZEL[m].baslik, grup: OZEL[m].grup, varsayilan: false })),
 ];
 const SUTUN_ANAHTARLARI = new Set<string>(SUTUNLAR.map((s) => s.anahtar));
 export const varsayilanGizli = (): ReadonlySet<SutunAnahtari> => new Set(SUTUNLAR.filter((s) => !s.varsayilan).map((s) => s.anahtar));
 // Saklanan seçim okunamazsa ya da bozuksa varsayılan; bilinmeyen anahtar atılır.
+// 3962 öncesi saklanan seçimde operasyona özgü sütunlar yoktur; işaret yoksa onlar gizli sayılır ki eski seçim 15 yeni sütunu açmasın.
+export const GIZLI_SURUM = '~3962';
 export function gizliOku(ham: string | null): ReadonlySet<SutunAnahtari> {
   if (ham === null) return varsayilanGizli();
   try {
     const l: unknown = JSON.parse(ham);
-    return Array.isArray(l) ? new Set(l.filter((x): x is SutunAnahtari => typeof x === 'string' && SUTUN_ANAHTARLARI.has(x))) : varsayilanGizli();
+    if (!Array.isArray(l)) return varsayilanGizli();
+    const g = new Set(l.filter((x): x is SutunAnahtari => typeof x === 'string' && SUTUN_ANAHTARLARI.has(x)));
+    if (!l.includes(GIZLI_SURUM)) for (const m of OZEL_MADDELER) g.add(ozelSutun(m));
+    return g;
   } catch { return varsayilanGizli(); }
 }
+export const gizliYazi = (g: ReadonlySet<SutunAnahtari>): string => JSON.stringify([GIZLI_SURUM, ...g]);
 
 // Plan bilgisi: kişi kaynağında kişinin adı, canlı plandaki başlangıç ve bitiş. Termin riski: plan bitişi terminin günü bittikten sonra.
 interface PlanAlanlari { due?: string; tmi?: { plan?: { canli?: boolean; kaynak?: { tur?: string; ad?: string } | null } | null; planSaati?: { baslangic?: unknown; bitis?: unknown } | null } | null }
