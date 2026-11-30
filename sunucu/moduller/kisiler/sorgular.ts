@@ -610,3 +610,89 @@ export async function sirOzetiniYenile(db: Db, kisiId: number, alan: 'parola' | 
   );
   return satirlar.length === 1;
 }
+
+// Sorumluluk matrisi (RACI, 3974 b).
+export interface RaciFaaliyetSatiri {
+  id: number; surec: string; ad: string; aciklama: string | null; sira: number; aktif: boolean; surum: number;
+}
+const RACI_FAALIYET_SUTUNLARI = 'id, surec, ad, aciklama, sira, aktif, surum';
+
+export function raciFaaliyetleri(db: Db): Promise<RaciFaaliyetSatiri[]> {
+  return db.sorgu<RaciFaaliyetSatiri>(`SELECT ${RACI_FAALIYET_SUTUNLARI} FROM raci_faaliyeti ORDER BY sira, ad, id`);
+}
+
+export function raciFaaliyetiEkle(db: Db, f: { surec: string; ad: string; aciklama: string | null; sira: number }): Promise<RaciFaaliyetSatiri | null> {
+  return db.tek<RaciFaaliyetSatiri>(
+    `INSERT INTO raci_faaliyeti (surec, ad, aciklama, sira) VALUES ($1, $2, $3, $4) RETURNING ${RACI_FAALIYET_SUTUNLARI}`,
+    [f.surec, f.ad, f.aciklama, f.sira],
+  );
+}
+
+export function raciFaaliyetiGuncelle(
+  db: Db, id: number, surum: number, f: { surec: string; ad: string; aciklama: string | null; sira: number; aktif: boolean },
+): Promise<RaciFaaliyetSatiri | null> {
+  return db.tek<RaciFaaliyetSatiri>(
+    `UPDATE raci_faaliyeti SET surec = $3, ad = $4, aciklama = $5, sira = $6, aktif = $7, surum = surum + 1
+      WHERE id = $1 AND surum = $2 RETURNING ${RACI_FAALIYET_SUTUNLARI}`,
+    [id, surum, f.surec, f.ad, f.aciklama, f.sira, f.aktif],
+  );
+}
+
+export async function raciFaaliyetiVarMi(db: Db, id: number): Promise<boolean> {
+  return (await db.tek('SELECT 1 AS var FROM raci_faaliyeti WHERE id = $1', [id])) !== null;
+}
+
+export async function raciSonSira(db: Db): Promise<number> {
+  return (await db.tek<{ sira: number }>('SELECT COALESCE(max(sira), 0)::int AS sira FROM raci_faaliyeti'))?.sira ?? 0;
+}
+
+export interface RaciHucreSatiri {
+  faaliyetId: number; rolId: number; harf: 'R' | 'A' | 'C' | 'I' | '-';
+}
+
+// Kapsam: ikisi de null tesis; biri dolu o kapsam.
+export function raciHucreleri(db: Db, isMerkeziId: number | null, istasyonId: number | null): Promise<RaciHucreSatiri[]> {
+  return db.sorgu<RaciHucreSatiri>(
+    `SELECT faaliyet_id AS "faaliyetId", rol_id AS "rolId", harf FROM raci_hucresi
+      WHERE is_merkezi_id IS NOT DISTINCT FROM $1 AND istasyon_id IS NOT DISTINCT FROM $2
+      ORDER BY faaliyet_id, rol_id`,
+    [isMerkeziId, istasyonId],
+  );
+}
+
+export async function raciHucresiYaz(
+  db: Db, h: { faaliyetId: number; rolId: number; isMerkeziId: number | null; istasyonId: number | null; harf: string; kisiId: number },
+): Promise<void> {
+  await db.sorgu(
+    `INSERT INTO raci_hucresi (faaliyet_id, rol_id, is_merkezi_id, istasyon_id, harf, degistiren_kisi_id) VALUES ($1, $2, $3, $4, $5, $6)
+     ON CONFLICT (faaliyet_id, rol_id, coalesce(is_merkezi_id, 0), coalesce(istasyon_id, 0))
+     DO UPDATE SET harf = EXCLUDED.harf, degistiren_kisi_id = EXCLUDED.degistiren_kisi_id, degisme = now()`,
+    [h.faaliyetId, h.rolId, h.isMerkeziId, h.istasyonId, h.harf, h.kisiId],
+  );
+}
+
+export async function raciHucresiSil(db: Db, h: { faaliyetId: number; rolId: number; isMerkeziId: number | null; istasyonId: number | null }): Promise<void> {
+  await db.sorgu(
+    `DELETE FROM raci_hucresi WHERE faaliyet_id = $1 AND rol_id = $2
+        AND is_merkezi_id IS NOT DISTINCT FROM $3 AND istasyon_id IS NOT DISTINCT FROM $4`,
+    [h.faaliyetId, h.rolId, h.isMerkeziId, h.istasyonId],
+  );
+}
+
+// Bayraklı (bütün işlemler) rol matriste sütun olmaz: yönetici sorumluluk değil, sistem rolüdür.
+export function raciRolleri(db: Db): Promise<{ id: number; ad: string; kisiler: { id: number; ad: string }[] }[]> {
+  return db.sorgu(
+    `SELECT r.id, r.ad,
+            COALESCE(jsonb_agg(jsonb_build_object('id', k.id, 'ad', k.ad) ORDER BY k.ad, k.id) FILTER (WHERE k.id IS NOT NULL), '[]'::jsonb) AS kisiler
+       FROM rol r
+       LEFT JOIN kisi_rolu kr ON kr.rol_id = r.id
+       LEFT JOIN kisi k ON k.id = kr.kisi_id AND k.aktif
+      WHERE NOT r.yonetici
+      GROUP BY r.id
+      ORDER BY r.ad, r.id`,
+  );
+}
+
+export async function raciRolVarMi(db: Db, rolId: number): Promise<boolean> {
+  return (await db.tek('SELECT 1 AS var FROM rol WHERE id = $1 AND NOT yonetici', [rolId])) !== null;
+}

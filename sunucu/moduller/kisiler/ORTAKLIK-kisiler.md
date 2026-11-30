@@ -42,6 +42,13 @@ Modülün tuttuğu ve başka modülde de olabilecek kavramlar. Sütunlar `npm ru
 Yok: kisiler hiçbir modüle bağımlı değil (harita: "Bağımlı olduğu (0)"). Ona bağımlı: arkon, istasyonlar, kalibrasyon, malzemeler,
 oturum, satin-alma, uretim-emirleri.
 
+## Sorumluluk matrisi (RACI, 3974 b)
+
+- `raci_faaliyeti` ve `raci_hucresi` kisiler'indir. Matris bilgi amaçlıdır; hiçbir yetki denetimi bu tablolara bakmaz.
+- `raci_hucresi` kapsamı `is_merkezi` ve `istasyon` tablolarına (istasyonlar modülü) yalnız yabancı anahtarla bağlanır,
+  `ON DELETE CASCADE`: iş merkezi ya da istasyon silinince o kapsamdaki farklar da sessizce gider (Risk 3974-1 madde 1, kabul).
+  kisiler istasyonlar'ı ithal edemez (istasyonlar kisiler'e bağımlı); kapsamın varlığını yabancı anahtar denetler.
+
 ## Doğal sahibi başka modül olabilecekler
 
 - `kisi.gorev`: vardiya/mesai ya da personel tanımları gelince görev listesi oradan okunabilir. Karar Aşama 2'de.

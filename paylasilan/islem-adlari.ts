@@ -127,6 +127,7 @@ export const ISLEM_ADLARI: Readonly<Record<VeriIslemi, string>> = {
   'kisiler.rol-yonet': 'Rol verme ve yetki matrisi',
   'kisiler.parola-degistir': 'Başkasının parolasını değiştirme',
   'kisiler.oturum-kapat': 'Başkasının bütün oturumlarını kapatma',
+  'kisiler.raci-yaz': 'Sorumluluk matrisini (RACI) düzenleme',
   'logo.birim-seti-yaz': 'Logo birim setlerini düzenleme',
   'logo.siparis-duzelt': 'Logo\'da açılmış satın alma siparişini düzeltme',
   'logo.irsaliye-oku': 'Logo irsaliyelerini görme',

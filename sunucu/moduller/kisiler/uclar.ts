@@ -4,10 +4,12 @@ import type { Kullanici } from '#cekirdek/yetki.ts';
 import {
   eksikBilgiOzetiCevabi, hesapGovdesi, kisiSecimCevabi, kisiSecimSorgusu, kisiDuzenleGovdesi, kisiEkIslemleriCevabi, kisiIslemKisitiGovdesi, kisiGovdesi, kisiParametresi, kisiTopluKaydetCevabi, kisiTopluKaydetGovdesi, kisiSemasi, kisilerCevabi, parolaGovdesi, rolGovdesi,
   pinVerGovdesi, rolIslemiGovdesi, sinirliHesapGovdesi, rolIslemleriCevabi, rolParametresi, rollerCevabi, surumGovdesi, tamamCevabi,
+  raciCevabi, raciFaaliyetGovdesi, raciFaaliyetGuncelleGovdesi, raciFaaliyetSemasi, raciKapsamSorgusu, raciKaydetGovdesi,
 } from '#paylasilan/sozlesme/kisiler.ts';
 import {
   baskasinaPinVer, baskasininOturumlariniKapat, baskasininParolasiniDegistir, eksikBilgiOzeti, hesapAc, kisiAktifYap, kisiDuzenle, kisiEkIslemiDegistir, kisiIslemKisitiDegistir, kisiEkIslemleriGetir, kisiEkleGetir, kisileriGetir, kisiTopluKaydet, kisiSecimAra,
   icHesapYap, kisiPasifeAl, sinirliHesapYap, rolAl, rolAta, rolIslemiDegistir, rolIslemleriGetir, rolleriGetir,
+  raciFaaliyetiEkle, raciFaaliyetiGuncelle, raciGetir, raciKaydet,
 } from './servis.ts';
 
 // Ortak kişi seçicisini çağıran modüller (karar 1321 b): kişiler, bugün kişi seçen istasyonlar (atama), mesaj ve Arkon.
@@ -224,5 +226,39 @@ export const uclar = [
     govde: kisiIslemKisitiGovdesi,
     cevap: kisiEkIslemleriCevabi,
     isle: ({ db, kullanici, parametre, govde }) => kisiIslemKisitiDegistir(db, kullanici.id, parametre.id, govde.islem, govde.alindi),
+  }),
+  // Sorumluluk matrisi (RACI, 3974 b): bilgi amaçlıdır. Personeli gören okur, yalnız raci-yaz düzenler.
+  uc({
+    yontem: 'GET',
+    yol: '/raci',
+    yetki: 'kisiler.oku',
+    sorgu: raciKapsamSorgusu,
+    cevap: raciCevabi,
+    isle: ({ db, sorgu }) => raciGetir(db, sorgu.isMerkeziId ?? null, sorgu.istasyonId ?? null),
+  }),
+  uc({
+    yontem: 'POST',
+    yol: '/raci/kaydet',
+    yetki: 'kisiler.raci-yaz',
+    govde: raciKaydetGovdesi,
+    cevap: raciCevabi,
+    isle: ({ db, kullanici, govde }) => raciKaydet(db, kullanici.id, govde),
+  }),
+  uc({
+    yontem: 'POST',
+    yol: '/raci/faaliyetler',
+    yetki: 'kisiler.raci-yaz',
+    govde: raciFaaliyetGovdesi,
+    cevap: raciFaaliyetSemasi,
+    isle: ({ db, govde }) => raciFaaliyetiEkle(db, govde),
+  }),
+  uc({
+    yontem: 'POST',
+    yol: '/raci/faaliyetler/:id/guncelle',
+    yetki: 'kisiler.raci-yaz',
+    parametre: kisiParametresi,
+    govde: raciFaaliyetGuncelleGovdesi,
+    cevap: raciFaaliyetSemasi,
+    isle: ({ db, parametre, govde }) => raciFaaliyetiGuncelle(db, parametre.id, govde),
   }),
 ];
