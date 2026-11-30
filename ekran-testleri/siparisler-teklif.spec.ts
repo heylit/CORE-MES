@@ -259,3 +259,45 @@ test('Teklif formu basımda görünür: Yazdır / PDF kopyası kâğıda çıkar
   await expect(baski).toBeVisible();
   await expect(baski.getByText(tanim)).toBeVisible();
 });
+
+// 4026: basım teklif formunun PDF'ini teklifin klasörüne (RFQ'suz teklifte müşteri klasörüne) kişinin kendi Ortak Dosyalar hakkıyla ekler.
+// Klasörün açık olup olmadığı ve kişinin hakkı örnek veriye bağlıdır; beklenen sonuç aynı kişinin API'sinden okunur, ekran onu söylemelidir.
+for (const kullanim of [{ hesap: 'ornek.yonetici' }, { hesap: 'ornek.satis' }] as const) {
+  test.describe(`4026 teklif formu PDF'i Ortak Dosyalar'a · ${kullanim.hesap}`, () => {
+    test.use(kullanim);
+    test('basınca PDF müşteri klasörüne eklenir ya da nedeni yazılır', async ({ page, ac, ag }, bilgi) => {
+      test.skip(bilgi.project.name !== 'g1280', 'yükleme genişliğe bağlı değil');
+      const firma = (await (await page.request.get(`${ADRES}/api/musteri-tedarikci/firmalar/secim`)).json() as { firmalar?: { id: number; tur: string }[] })
+        .firmalar?.find((f) => f.tur !== 'tedarikci');
+      test.skip(firma === undefined, 'örnek veride müşteri firması yok ya da hesap firmaları okuyamıyor');
+      const tanim = `Ekran testi ${randomUUID().slice(0, 8)}`;
+      const c = await page.request.post(`${ADRES}/api/siparisler/teklifler/ekle`, {
+        headers: { 'istek-kimligi': randomUUID() }, data: { firmaId: firma?.id, baslik: 'Ekran testi teklifi', satirlar: [{ malzemeNo: null, tanim, miktar: '40' }] },
+      });
+      test.skip(c.status() === 403, 'hesap teklif açamıyor');
+      expect(c.status(), await c.text()).toBe(200);
+      const t = await c.json() as { id: number; no: string };
+      await ac(`/siparisler/teklifler/${String(t.id)}/teklif-ver`);
+      await page.getByLabel(new RegExp(`^${tanim} birim fiyat`)).fill('11');
+      await page.getByLabel('Teslim süresi (gün)').fill('14');
+      await page.getByRole('button', { name: 'Teklifi ver' }).click();
+      await page.evaluate(() => { window.print = () => undefined; });
+      await expect(page.getByRole('button', { name: 'Yazdır / PDF' })).toBeEnabled();
+      await page.getByRole('button', { name: 'Yazdır / PDF' }).click();
+      const bildirim = page.getByText(/PDF('i)? .*(eklendi|eklenmedi)\.$/);
+      await expect(bildirim).toBeVisible({ timeout: 15000 });
+      const klasor = await page.request.get(`${ADRES}/api/ortak-dosyalar/kayit/firma/${String(firma?.id)}`);
+      const klasorId = klasor.status() === 200 ? (await klasor.json() as { klasorId: number | null }).klasorId : null;
+      const metin = await bildirim.textContent();
+      if (klasor.status() === 403) expect(metin).toBe("Hakkınız olmadığı için PDF Ortak Dosyalar'a eklenmedi.");
+      else if (klasorId === null) expect(metin).toBe("Müşteri klasörü bulunamadığı için PDF Ortak Dosyalar'a eklenmedi.");
+      else {
+        const dosyalar = await (await page.request.get(`${ADRES}/api/ortak-dosyalar/klasorler/${String(klasorId)}/dosyalar`)).json() as { dosyalar?: { ad: string }[] };
+        const eklendi = (dosyalar.dosyalar ?? []).some((d) => d.ad === `Teklif ${t.no} S1.pdf`);
+        expect(metin).toBe(eklendi ? "Teklif formunun PDF'i müşteri klasörüne eklendi." : "Hakkınız olmadığı için PDF Ortak Dosyalar'a eklenmedi.");
+      }
+      // Hakkı olmayan kişide klasör sorgusunun 403'ü tarayıcı konsoluna düşer; beklenen durumdur.
+      expect(ag.hatalar.filter((h) => !/status of 403/.test(h))).toEqual([]);
+    });
+  });
+}
