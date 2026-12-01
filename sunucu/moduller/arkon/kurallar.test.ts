@@ -5,7 +5,7 @@ import {
   belgeBicimiHatasi, bitenIsBeklenen, onayEskidiMi, onayIcerigi, onayOzetiDamgala,
   arkonRoluBul, arkonRoluSec, ILETILER, durusNedenleriniCevir, hurdaNedenleriniCevir, icerikSurumu, kayitSutunlari, silmeCakisiyorMu, tesisKur, yazimCakisiyorMu, yazmaReddi, yerelPaketReddi, yeniSurum,
   guvensizCizimleriAyikla, hizSiniriAsildi, kayitZamani, yuklemeKotasiHatasi, yansimaSirasi, yansimaNedeni, SAYIM_ERTELEME, GECICI_BEKLEME,
-  girenMetni, depoArdiliVar, depoOnerisi, hazirlikEksigi, isEmrindenTaslakPaket, paketTuru, TMI_PAKET_ALANLARI, paketParcasi, parcaSayimReddi, parcaOlayKarari, parcaYayini, butunPaketSablonu, PARCA_PLANDA_YOK, PARCA_OTEKI_CALISIYOR, PARCA_OTEKILER_BITMEDI, paketinEmri, paketIsEmri, PLANSIZ, planBaslatmaReddi, yayinDenetlenir, yayinlanmamis, planDurumlari, plansizKaynak, planSiralayabilirMi, planSirasiReddi, planSirasiTasinacaklar, sablonPaket, siraOnaylari, siraOnayiniYaz, kisiAdlariniYaz, kisiKaynaklari, stokIstegiKarari, numuneTeslimGirdisi, numuneTesliminiKoru, tabanCoz, talimatAdimlari, tmiAlanlariniYaz, tmiBirlesikSurum, yansimaKarari,
+  girenMetni, depoArdiliVar, depoOnerisi, hazirlikEksigi, isEmrindenTaslakPaket, paketTuru, TMI_PAKET_ALANLARI, paketParcasi, parcaSayimReddi, parcaOlayKarari, parcaYayini, butunPaketSablonu, PARCA_PLANDA_YOK, PARCA_OTEKI_CALISIYOR, PARCA_OTEKILER_BITMEDI, paketinEmri, paketIsEmri, PLANSIZ, planBaslatmaReddi, yayinDenetlenir, yayinKapali, yayinlanmamis, planDurumlari, plansizKaynak, planSiralayabilirMi, planSirasiReddi, planSirasiTasinacaklar, sablonPaket, siraOnaylari, siraOnayiniYaz, kisiAdlariniYaz, kisiKaynaklari, stokIstegiKarari, numuneTeslimGirdisi, numuneTesliminiKoru, tabanCoz, talimatAdimlari, tmiAlanlariniYaz, tmiBirlesikSurum, yansimaKarari,
   planYokDamgala, kendiSayimYenidenReddi, KENDI_SAYIM_YAS_SINIRI_MS, KENDI_YENIDEN_EMIRSIZ, KENDI_YENIDEN_ESKI, KENDI_YENIDEN_SONRADAN_SAYILDI, KENDI_YENIDEN_YALNIZ_RET, KENDI_YENIDEN_YALNIZ_SAYIM, yenidenDenemeReddi, YENIDEN_YALNIZ_HATALI, YENIDEN_SONRAKI_YAZILDI, yenidenIlkParcaAcik, ilkParcaOlculeri, ilkParcaSayimiAsildi, kararBekleyenAdet, periyodikNumuneler, periyodikRetAcik, KARAR_BEKLIYOR_ALANI, REFAKAT_KARTI_ALANI, uyariBirlestir, kayitGovdesi, yenidenIlkParcaTabani, yenidenKarariDamgala, ikinciKontrolEksik, okuyabilirMi, kayitReddi, iletiBasi, iletiKacirildi, yetkiMatrisi, arkonVardiyalari, arkonTatilleri, arkonAletleri,
   belgedenDurusa, ISTASYONSUZ_YAYIN, ROTA_EKSIK_YAYIN, yayinEksigi, SIFIR_SAYIM, katilimYolu, tmidekiDurum, makineSecimi, MAKINE_SECIMI_GECERSIZ,
   cagriBildirimi, olcumAletKimligi, olcumAletleri, islemImzasi, yoklamaDenetimiGecerli, YOKLAMA_DENETIM_SURESI_MS, donemBaslangici, donemBasarisi, ekipOrtalamasi, fazlaMesaiSaati, mesaiGunleri, ozetOranlari, ozetRozetleri, tarihEkle,
@@ -864,6 +864,16 @@ test('2189-1 a: yayın kapısı yalnız bekleyen iş emrinin running olayında; 
   assert.equal(yayinDenetlenir('counts', run, 'bekliyor'), false);
   assert.equal(yayinlanmamis('draft'), true);
   for (const d of ['published', 'review', 'production', 'done', undefined]) assert.equal(yayinlanmamis(d), false, String(d));
+});
+
+test('4039 (3991 a): elle yayın onayı yalnız hiç yayınlanmamış taslağı açar; geri çekilen paket kapalı kalır', () => {
+  const taslak = { status: 'draft', version: 0, publishedAt: undefined };
+  assert.equal(yayinKapali(taslak, false), true, 'onaysız taslak');
+  assert.equal(yayinKapali(taslak, true), false, 'elle onaylı TMI taslağı');
+  assert.equal(yayinKapali({ status: 'draft', version: 2, publishedAt: 1764500000000 }, true), true, 'geri çekilen paket');
+  assert.equal(yayinKapali({ status: 'draft', version: 1, publishedAt: null }, true), true, 'sürümü olan taslak');
+  assert.equal(yayinKapali({ status: 'draft', version: undefined, publishedAt: 1764500000000 }, true), true, 'yayın anı olan taslak');
+  assert.equal(yayinKapali({ status: 'published', version: 3, publishedAt: 1764500000000 }, false), false, 'yayındaki paket');
 });
 
 test('canlı plan ayarı (kart #1257): kapalıyken başlatma plana bakılmaz, plan durumu yalnız bilgidir', () => {
