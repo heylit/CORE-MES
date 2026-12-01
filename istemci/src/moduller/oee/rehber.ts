@@ -6,8 +6,9 @@ export const rehber: readonly SayfaRehberi[] = [
     ozet: 'Makine, istasyon ve iş merkezi verimini (OEE, TEEP, kullanılabilirlik, performans, kalite) gösterir.',
     nasil: [
       'Dönem seçin: "Dün", "Son 7 gün", "Bu ay" ya da "Tarih seç".',
-      'Sekmelerden "İş merkezleri" ya da "Makineler"e geçin.',
-      'Özet kartlarını ve tabloları okuyun; performans %120\'yi aşarsa veriyi kontrol edin.',
+      'Makine sıralamasında en zayıf makineleri, halkalarda tesisin zayıf halkasını görün.',
+      'Tabloda renkli oranları okuyun (%85 ve üstü iyi, %60 altı zayıf); "Görünüm" menüsünden iş merkezine ya da istasyona göre gruplayın.',
+      'Performans %120\'yi aşarsa veriyi kontrol edin.',
     ],
     sinirlar: [
       'Yalnız okur; yalnız yetkili olduğunuz iş merkezlerinin makinelerini görürsünüz.',
