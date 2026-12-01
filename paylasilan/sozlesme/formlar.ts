@@ -311,3 +311,7 @@ export const formAyariGovdesi = z.object({
   ...beklenenSurum,
 });
 export type FormAyariVerisi = z.output<typeof formAyariGovdesi>;
+// 4102-5: yayınlanan son revizyonun PDF'i Ortak Dosyalar > Form şablonları > <bölüm> klasörüne; özet, kişinin yüklediği içeriğindir.
+export const ortakDosyaGovdesi = z.object({ ozet: z.string().regex(/^[0-9a-f]{64}$/) });
+export const ortakDosyaCevabi = z.object({ klasorId: z.number().int(), dosyaAdi: z.string(), surumSirasi: z.number().int() });
+export type OrtakDosyaCevabi = z.output<typeof ortakDosyaCevabi>;

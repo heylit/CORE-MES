@@ -14,7 +14,7 @@ import { DOSYA_SINIRI, denetimSatiri, dosyaTutamagi } from '../dosya/disari.ts';
 import { kisiAdlari, kisininRolleri, rollerVeBayraklari } from '../kisiler/disari.ts';
 import {
   FIYATLI_FORMLAR_ISLEMI, FIYATLI_FORMLAR_KAYNAGI, ILETILER, ORTAK_DOSYA_TURLERI, adAnahtari, adOneki, arsivdeMi, duzeyCoz, enAzMi, fiyatliFormlarDuzeyi, gorunurMu,
-  kayitSecimiCoz, uzantiUyarMi, yetkiKaynagi,
+  formAgacindaMi, formSablonlariDuzeyi, kayitSecimiCoz, uzantiUyarMi, yetkiKaynagi,
 } from './kurallar.ts';
 import { adlariOku, kayitKimlikleri, secimDogrula } from './musteri-proje.ts';
 import type { KlasorDugumu } from './kurallar.ts';
@@ -53,8 +53,8 @@ export async function gorunumKur(db: Db, kullanici: Kullanici): Promise<Gorunum>
     if (var_ !== undefined) return var_;
     const satirDuzeyi = duzeyCoz(id, klasorler, yetkiler, roller);
     const kaynak = yetkiKaynagi(id, klasorler);
-    const d = kaynak !== null && klasorler.get(kaynak)?.kaynakTur === FIYATLI_FORMLAR_KAYNAGI
-      ? fiyatliFormlarDuzeyi(satirDuzeyi, fiyatGorur, yonetici) : satirDuzeyi;
+    const d = formAgacindaMi(id, klasorler) ? formSablonlariDuzeyi(satirDuzeyi, yonetici)
+      : kaynak !== null && klasorler.get(kaynak)?.kaynakTur === FIYATLI_FORMLAR_KAYNAGI ? fiyatliFormlarDuzeyi(satirDuzeyi, fiyatGorur, yonetici) : satirDuzeyi;
     onbellek.set(id, d);
     return d;
   };
@@ -224,7 +224,27 @@ export async function klasorAc(db: Db, kullanici: Kullanici, ustId: number | nul
 }
 
 // Aynı adlı etkin dosya varsa yeni sürüm eklenir, yoksa dosya açılır (ADR 0030, 7). Yükleyen içeriği kendisi göndermiş olmalıdır
-// (dosya modülü denetler); tür ve boyut modülün bağ sınırıyla denetlenir.
+// (dosya modülü denetler); tür ve boyut modülün bağ sınırıyla denetlenir. Klasör kilitli ve düzeyi denetlenmiş olmalıdır.
+async function dosyaYaz(
+  db: Db, kullanici: Kullanici, klasorId: number, girdi: { ad: string; ozet: string },
+  secimBul: () => Promise<{ firmaId: number | null; projeId: number | null }>, denetimEki: (satirlar: readonly DenetimSecimi[]) => void,
+): Promise<{ dosyaId: number; surumSirasi: number }> {
+  const ad = girdi.ad.trim();
+  const anahtar = adAnahtari(ad);
+  const var_ = await s.etkinDosyaKilitle(db, klasorId, anahtar);
+  // Müşteri ve proje yalnız dosya açılırken yazılır (yeni sürüm değiştirmez); kayda bağlı klasörde klasörün kaydıdır (OD-31).
+  const secim = var_ === null ? await secimBul() : { firmaId: null, projeId: null };
+  const dosyaId = var_?.id ?? await kisitKorumali(DOSYA_KISITLARI, () => s.dosyaEkle(db, { klasorId, ad, adAnahtari: anahtar, ...secim }));
+  const sira = await s.surumEkle(db, { dosyaId, ozet: girdi.ozet, boyut: 0, kisiId: kullanici.id });
+  const bag = await tutamak.dosyaBagla(db, kullanici, { ozet: girdi.ozet, kayit: String(sira.id), ad, belgeTuru: null }, BAG_SINIRI);
+  // Çağıran transaction içindedir: ret açılan dosyayı, sürümü ve bağı geri alır.
+  if (!uzantiUyarMi(ad, bag.tur)) throw dogrulama(ILETILER.uzantiUyusmuyor, 'ad');
+  await s.surumBoyutuYaz(db, sira.id, bag.boyut);
+  if (var_ !== null) await s.dosyaSurumunuArtir(db, dosyaId);
+  denetimEki([{ ...denetimSatiri('bagla', { ...bag }), dosyaId, surumSirasi: sira.sira }]);
+  return { dosyaId, surumSirasi: sira.sira };
+}
+
 export async function yukle(
   db: Db, kullanici: Kullanici, klasorId: number,
   girdi: { ad: string; ozet: string; firmaId?: number | null | undefined; projeId?: number | null | undefined },
@@ -233,28 +253,24 @@ export async function yukle(
   const g = await gorunumKur(db, kullanici);
   klasorIste(g, klasorId, 'ekler');
   await s.klasorKilitle(db, klasorId);
-  const ad = girdi.ad.trim();
-  const anahtar = adAnahtari(ad);
-  const var_ = await s.etkinDosyaKilitle(db, klasorId, anahtar);
-  // Müşteri ve proje yalnız dosya açılırken yazılır (yeni sürüm değiştirmez); kayda bağlı klasörde klasörün kaydıdır (OD-31).
-  let secim = { firmaId: null as number | null, projeId: null as number | null };
-  if (var_ === null) {
+  const { dosyaId } = await dosyaYaz(db, kullanici, klasorId, girdi, async () => {
     const kayitli = kayitSecimiCoz(klasorZinciri(g, klasorId));
-    secim = kayitli === null ? await secimDogrula(db, { firmaId: girdi.firmaId ?? null, projeId: girdi.projeId ?? null }) : await kayitKimlikleri(db, kayitli);
-  }
-  const dosyaId = var_?.id ?? await kisitKorumali(DOSYA_KISITLARI, () => s.dosyaEkle(db, { klasorId, ad, adAnahtari: anahtar, ...secim }));
-  const sira = await s.surumEkle(db, { dosyaId, ozet: girdi.ozet, boyut: 0, kisiId: kullanici.id });
-  const bag = await tutamak.dosyaBagla(db, kullanici, { ozet: girdi.ozet, kayit: String(sira.id), ad, belgeTuru: null }, BAG_SINIRI);
-  // Uç transaction içindedir: ret açılan dosyayı, sürümü ve bağı geri alır.
-  if (!uzantiUyarMi(ad, bag.tur)) throw dogrulama(ILETILER.uzantiUyusmuyor, 'ad');
-  await s.surumBoyutuYaz(db, sira.id, bag.boyut);
-  if (var_ !== null) await s.dosyaSurumunuArtir(db, dosyaId);
-  denetimEki([{ ...denetimSatiri('bagla', { ...bag }), dosyaId, surumSirasi: sira.sira }]);
+    return kayitli === null ? secimDogrula(db, { firmaId: girdi.firmaId ?? null, projeId: girdi.projeId ?? null }) : kayitKimlikleri(db, kayitli);
+  }, denetimEki);
   const d = await s.dosyaOku(db, klasorId, dosyaId);
   if (d === null) throw new Error(`Yüklenen dosya okunamadı: ${dosyaId}`);
   const [cevap] = await dosyalariKur(db, g, [d]);
   if (cevap === undefined) throw new Error(`Dosya kurulamadı: ${dosyaId}`);
   return cevap;
+}
+
+// 4102-5 b (ADR 0030 eki): sistem yüklemesi klasör düzeyine takılmaz; yetki çağıran modülün ucunda denetlenmiştir. Yalnız sistem
+// klasörüne yazar (çağıran klasörü kendi kaynağından bulur); müşteri ve proje yazılmaz. İçerik yine yükleyen kişinin olmalıdır.
+export async function sistemYukle(
+  db: Db, kullanici: Kullanici, klasorId: number, girdi: { ad: string; ozet: string }, denetimEki: (satirlar: readonly DenetimSecimi[]) => void,
+): Promise<{ dosyaId: number; surumSirasi: number }> {
+  await s.klasorKilitle(db, klasorId);
+  return dosyaYaz(db, kullanici, klasorId, girdi, async () => ({ firmaId: null, projeId: null }), denetimEki);
 }
 
 export { dosyalariKur };
