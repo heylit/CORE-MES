@@ -93,12 +93,12 @@ export const musteriOnayiGovdesi = z.object({ referans: metin(80, 'Müşteri ona
 // Kalem: talepteki her parça için eski ve yeni revizyon bağı. Yeni çizim ve rota revizyonu sahibi modülde taslak olarak açılır,
 // burada kimliğiyle bağlanır (1121 a). Değiştirilebilirlik iki yönde de evet değilse yeni parça numarası gerekir (D sınıfında).
 // Öğe (1642): eski boşsa konfigürasyona eklenir, yeni boşsa çıkar. Eski, parçanın yürürlükteki konfigürasyonunda olmalıdır.
-// 3998: NC programı aynı kimlikle sürümlenir; sürüm geçişi eski ve yeni kimlik aynı, yeniSurum dolu verilir (eski sürüm konfigürasyondan).
+// 3998: NC programı (3998-6-2: markalama tanımı da) aynı kimlikle sürümlenir; sürüm geçişi eski ve yeni kimlik aynı, yeniSurum dolu verilir (eski sürüm konfigürasyondan).
 export const ogeGovdesi = z.object({
   tur: ogeTuru, eskiRevizyonId: KIMLIK.nullable(), yeniRevizyonId: KIMLIK.nullable(), yeniSurum: KIMLIK.nullable().optional(),
 }).strict()
   .refine((o) => o.eskiRevizyonId !== null || o.yeniRevizyonId !== null, 'Öğede eski ya da yeni revizyon olmalı.')
-  .refine((o) => o.yeniSurum == null || (o.tur === 'nc-programi' && o.yeniRevizyonId !== null), 'Sürüm yalnız NC programı öğesinde verilir.')
+  .refine((o) => o.yeniSurum == null || ((o.tur === 'nc-programi' || o.tur === 'markalama-tanimi') && o.yeniRevizyonId !== null), 'Sürüm yalnız NC programı ve markalama tanımı öğesinde verilir.')
   .refine((o) => o.eskiRevizyonId !== o.yeniRevizyonId || o.yeniSurum != null, 'Eski ve yeni revizyon aynı olamaz.');
 // `ogeler` verilirse kalemin bütün öğe listesidir ve yeni çizim/rota alanları boş kalır; verilmezse yalnız bu iki alan çizim ve rota
 // öğesini yazar, eskisi konfigürasyondan okunur.
@@ -328,10 +328,16 @@ export const ncAdayi = z.object({
 });
 // modeller (3998-5): parçanın 3B model belgeleri; kilitli: konfigürasyondaki (yoksa yayındaki) revizyon.
 export const modelAdayi = z.object({ belgeId: KIMLIK, ad: z.string(), kilitli: ogeAdayi.nullable(), adaylar: z.array(ogeAdayi) });
+// markalama (3998-6-2): parçanın markalama tanımları; kilitteki sürüm (kilitte değilse ya da bilinmiyorsa null), bugünkü sürüm ve tanım
+// kaydedilince alacağı sürüm (Markalama kaydı ECO kapısına sorar).
+export const markalamaAdayi = z.object({
+  tanimId: KIMLIK, ad: z.string(), kilitteMi: z.boolean(), kilitli: KIMLIK.nullable(), guncel: KIMLIK, sonraki: KIMLIK,
+});
 export const ogeAdaylariCevabi = z.object({
   turler: z.array(z.object({ tur: ogeTuru, yururlukte: ogeAdayi.nullable(), adaylar: z.array(ogeAdayi) })),
   nc: z.array(ncAdayi),
   modeller: z.array(modelAdayi),
+  markalama: z.array(markalamaAdayi).prefault([]),
 });
 
 // Görevlerim: oturumdaki kişinin işlemlerine göre bekleyen işler, en çok geciken önce.
@@ -534,6 +540,7 @@ export type EtkiOnizlemeSorgusu = z.output<typeof etkiOnizlemeSorgusu>;
 export type EtkiOnizlemeCevabi = z.output<typeof etkiOnizlemeCevabi>;
 export type OgeAdayi = z.output<typeof ogeAdayi>;
 export type NcAdayi = z.output<typeof ncAdayi>;
+export type MarkalamaAdayi = z.output<typeof markalamaAdayi>;
 export type ModelAdayi = z.output<typeof modelAdayi>;
 export type OgeAdaylariCevabi = z.output<typeof ogeAdaylariCevabi>;
 export type GorevSatiri = z.output<typeof gorevSatiri>;

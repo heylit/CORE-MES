@@ -162,7 +162,7 @@ export const OLAY_TURLERI = [
   'emir_karari', 'stok_karari', 'emir_karantinada', 'rework_istendi', 'sapma_acildi', 'fai_onaylandi', 'emir_kapandi',
   'talep_reddedildi', 'talep_geri_cekildi', 'kayitsiz_yururluk',
 ] as const;
-export const OLAY_ILGILILERI = ['uretim-emirleri', 'rota', 'belge-merkezi', 'malzemeler', 'stok', 'plan', 'kalite-merkezi', 'sevkiyat', 'proses'] as const;
+export const OLAY_ILGILILERI = ['uretim-emirleri', 'rota', 'belge-merkezi', 'malzemeler', 'stok', 'plan', 'kalite-merkezi', 'sevkiyat', 'proses', 'markalama'] as const;
 
 // planli: açık emrin henüz başlamamış seri aralığı; başlamışsa uretimde (1143 a).
 export const SERI_DURUMLARI = ['planli', 'uretimde', 'stokta', 'sahada'] as const;

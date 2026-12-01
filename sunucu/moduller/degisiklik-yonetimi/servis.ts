@@ -390,7 +390,9 @@ export async function kalemKaydet(db: Db, kullanici: Kullanici, id: number, g: K
   if (rotaEksigi !== null) throw dogrulama(rotaEksigi, g.ogeler === undefined ? 'yeniRotaRevizyonuId' : 'ogeler');
   const programlar = ogeler.some((o) => o.tur === 'nc-programi') && ncProgramCozucusu !== null
     ? (await ncProgramCozucusu(db, kalem.malzemeId)).map((p) => ({ id: p.id, surum: p.surum, onayli: p.durum === 'onayli', dogrulandi: p.durum === 'dogrulandi' })) : null;
-  const nc = ncOgeSurumleri(ogeler, programlar, mevcut);
+  const tanimlar = ogeler.some((o) => o.tur === 'markalama-tanimi') && markalamaCozucusu !== null
+    ? markalamaKunyeleri(await markalamaCozucusu(db, kalem.malzemeId)).map((t) => ({ id: t.id, surum: t.surum })) : null;
+  const nc = ncOgeSurumleri(ogeler, programlar, mevcut, tanimlar);
   if ('hata' in nc) throw dogrulama(nc.hata, 'ogeler');
   await s.kalemYaz(db, id, g.kalemId, {
     eskiYeniyeUyar: prosesMi ? null : g.eskiYeniyeUyar, yeniEskiyeUyar: prosesMi ? null : g.yeniEskiyeUyar,
@@ -582,10 +584,16 @@ async function ogeSurumleri(
   const eskisi = (o: { tur: OgeTuru; revizyonId: number }) => (degisti(o) ? undefined : onceki.find((p) => p.tur === o.tur && p.revizyonId === o.revizyonId));
   const guncelGerekir = ogeler.some((o) => o.tur === 'nc-programi' && eskisi(o) === undefined && kalemdeki(o)?.yeniSurum == null);
   const guncel = guncelGerekir && ncProgramCozucusu !== null ? new Map((await ncProgramCozucusu(db, malzemeId)).map((p) => [p.id, p.surum])) : new Map<number, number>();
+  // Markalama tanımı da aynı kimlikle sürümlenir (3998-6-2): kalemdeki sürüm, yoksa tanımın bugünkü sürümü.
+  const markalamaGerekir = ogeler.some((o) => o.tur === 'markalama-tanimi' && eskisi(o) === undefined && kalemdeki(o)?.yeniSurum == null);
+  const tanimSurumu = markalamaGerekir && markalamaCozucusu !== null
+    ? new Map(markalamaKunyeleri(await markalamaCozucusu(db, malzemeId)).map((t) => [t.id, t.surum])) : new Map<number, number>();
   return ogeler.map((o) => {
     const eski = eskisi(o);
     if (eski !== undefined) return { tur: o.tur, revizyonId: o.revizyonId, surum: eski.surum };
-    return { tur: o.tur, revizyonId: o.revizyonId, surum: o.tur === 'nc-programi' ? kalemdeki(o)?.yeniSurum ?? guncel.get(o.revizyonId) ?? null : null };
+    const surum = o.tur === 'nc-programi' ? kalemdeki(o)?.yeniSurum ?? guncel.get(o.revizyonId) ?? null
+      : o.tur === 'markalama-tanimi' ? kalemdeki(o)?.yeniSurum ?? tanimSurumu.get(o.revizyonId) ?? null : null;
+    return { tur: o.tur, revizyonId: o.revizyonId, surum };
   });
 }
 
@@ -848,6 +856,12 @@ async function ogeEtiketleri(
       for (const p of await ncProgramCozucusu(db, m)) nc.set(p.id, p);
     }
   }
+  const markalama = new Map<number, MarkalamaTanimKunyesi>();
+  if (markalamaCozucusu !== null) {
+    for (const m of new Set(ogeler.filter((o) => o.tur === 'markalama-tanimi').map((o) => o.malzemeId))) {
+      for (const t of markalamaKunyeleri(await markalamaCozucusu(db, m))) markalama.set(t.id, t);
+    }
+  }
   return (o) => {
     if (o.revizyonId === null) return null;
     if (o.tur === 'rota') return rota.get(o.revizyonId) ?? null;
@@ -857,6 +871,7 @@ async function ogeEtiketleri(
     if (o.tur === 'model-3b') { const r = model.get(o.revizyonId); return r === undefined ? null : `${r.ad} ${r.etiket}`; }
     // Öğenin kayıtlı sürümü varsa o (geçişin iki ucu ayrı görünür), yoksa programın bugünkü sürümü.
     if (o.tur === 'nc-programi') { const p = nc.get(o.revizyonId); return p === undefined ? null : `${p.ad} s${o.surum ?? p.surum}`; }
+    if (o.tur === 'markalama-tanimi') { const t = markalama.get(o.revizyonId); return t === undefined ? null : `${t.ad} s${o.surum ?? t.surum}`; }
     return null;
   };
 }
@@ -957,6 +972,13 @@ export async function ogeAdaylari(db: Db, malzemeId: number): Promise<OgeAdaylar
   // Kontrol planı da Kalite Merkezi'nin parça başına yayın numarasıyla (3998-4); yayını ECO kapısından geçer.
   const kp = kontrolPlaniCozucusu === null ? null : await kontrolPlaniCozucusu(db, malzemeId);
   const kpAdaylari = kp === null ? null : yayinAdaylari(kp.surumler);
+  // Markalama tanımı (3998-6-2): tanım başına satır; kilitteki sürüm, bugünkü sürüm ve kaydedilince alacağı sürüm (kayıt ECO kapısından geçer).
+  const markalama = markalamaCozucusu === null ? [] : markalamaKunyeleri(await markalamaCozucusu(db, malzemeId))
+    .filter((t) => t.aktif || konfig?.some((o) => o.tur === 'markalama-tanimi' && o.revizyonId === t.id))
+    .map((t) => {
+      const kilitte = konfig?.find((o) => o.tur === 'markalama-tanimi' && o.revizyonId === t.id);
+      return { tanimId: t.id, ad: t.ad, kilitteMi: kilitte !== undefined, kilitli: kilitte?.surum ?? null, guncel: t.surum, sonraki: t.surum + 1 };
+    });
   return {
     turler: [
       { tur: 'cizim', yururlukte: yururlukte('cizim', cizimAdaylari, cizimAdaylari.find((a) => a.durum === 'yayinda') ?? null), adaylar: cizimAdaylari },
@@ -966,6 +988,7 @@ export async function ogeAdaylari(db: Db, malzemeId: number): Promise<OgeAdaylar
     ],
     nc,
     modeller,
+    markalama,
   };
 }
 
@@ -1017,6 +1040,27 @@ export function kontrolPlaniCozucusuKaydet(c: KontrolPlaniCozucusu | null): Kont
   const onceki = kontrolPlaniCozucusu;
   kontrolPlaniCozucusu = c;
   return onceki;
+}
+
+// 3998-6-2: Markalama'nın tanım sürüm defteri (yeni önce; güncel satır tanımın bugünkü sürümü). Bağ yoksa null (bağlı değil).
+// Okuyucu yetki denetlemez; çağıran uç kendi okuma yetkisini denetler (Risk 3998-6 N1).
+export interface MarkalamaSurumu {
+  tanimId: number; surum: number; opNo: number; uretimEmriId: number | null; cizimRevizyonKodu: string | null; aktif: boolean; guncel: boolean;
+}
+export type MarkalamaCozucusu = (db: Db, malzemeId: number) => Promise<readonly MarkalamaSurumu[]>;
+let markalamaCozucusu: MarkalamaCozucusu | null = null;
+export function markalamaCozucusuKaydet(c: MarkalamaCozucusu | null): MarkalamaCozucusu | null {
+  const onceki = markalamaCozucusu;
+  markalamaCozucusu = c;
+  return onceki;
+}
+interface MarkalamaTanimKunyesi { id: number; ad: string; opNo: number; surum: number; aktif: boolean }
+// Tanımın bugünkü hâli güncel satırıdır; ad operasyondan ve tanımın kapsamından (emre özel ya da revizyona özel).
+function markalamaKunyeleri(surumler: readonly MarkalamaSurumu[]): MarkalamaTanimKunyesi[] {
+  return surumler.filter((x) => x.guncel).map((x) => ({
+    id: x.tanimId, opNo: x.opNo, surum: x.surum, aktif: x.aktif,
+    ad: `Markalama OP${x.opNo}${x.uretimEmriId !== null ? ' (emre özel)' : x.cizimRevizyonKodu !== null ? ` (Rev ${x.cizimRevizyonKodu})` : ''}`,
+  }));
 }
 
 // Yayın numaralı öğenin adayları: yayınlanmışlar (yeni önce, ilki yürürlükte) ve sıradaki (yayın bekliyor).
@@ -1088,7 +1132,7 @@ export async function konfigurasyon(db: Db, malzemeId: number): Promise<Konfigur
 // Rota, 3B model Belge Merkezi (model başına satır), NC programı ve PFMEA yayınları Proses çözücüleri, kontrol planı yayınları Kalite Merkezi
 // çözücüsü. Öteki türler sahibi bağlayana dek "bağlı değil" (null; sıfır ya da uydurma revizyon yok).
 const BAGLI_OLMAYAN_BELGELER: readonly { tur: BelgeSatiri['tur']; kaynak: string }[] = [
-  { tur: 'islem-sartnamesi', kaynak: 'Rota' }, { tur: 'markalama-tanimi', kaynak: 'Markalama' },
+  { tur: 'islem-sartnamesi', kaynak: 'Rota' },
 ];
 const ROTA_BEKLEYEN = new Set(['taslak', 'onay_bekliyor', 'onayli']);
 const NC_BEKLEYEN: Readonly<Record<string, string>> = { taslak: 'taslak', dogrulandi: 'doğrulandı' };
@@ -1100,6 +1144,7 @@ interface BelgeKaynaklari {
   nc: NcProgramKunyesi[] | null;
   pfmea: readonly { revizyon: number; yayin: string }[] | null;
   kontrolPlani: KontrolPlaniYayinlari | null;
+  markalama: MarkalamaTanimKunyesi[] | null;
 }
 async function belgeKaynaklari(db: Db, malzemeId: number): Promise<BelgeKaynaklari> {
   return {
@@ -1109,6 +1154,7 @@ async function belgeKaynaklari(db: Db, malzemeId: number): Promise<BelgeKaynakla
     nc: ncProgramCozucusu === null ? null : await ncProgramCozucusu(db, malzemeId),
     pfmea: pfmeaYayinCozucusu === null ? null : await pfmeaYayinCozucusu(db, malzemeId),
     kontrolPlani: kontrolPlaniCozucusu === null ? null : await kontrolPlaniCozucusu(db, malzemeId),
+    markalama: markalamaCozucusu === null ? null : markalamaKunyeleri(await markalamaCozucusu(db, malzemeId)),
   };
 }
 
@@ -1122,6 +1168,7 @@ function ogeEtiketi(k: BelgeKaynaklari, o: s.KonfigurasyonOgesiSatiri): { anahta
     return { anahtar: 'rota', etiket: r === undefined ? `#${o.revizyonId}` : `Rev ${r.harf}` };
   }
   if (o.tur === 'nc-programi') return { anahtar: `nc-programi:${o.revizyonId}`, etiket: surumEtiketi(o.surum) };
+  if (o.tur === 'markalama-tanimi') return { anahtar: `markalama-tanimi:${o.revizyonId}`, etiket: surumEtiketi(o.surum) };
   if (o.tur === 'pfmea') return { anahtar: 'pfmea', etiket: `Rev ${o.revizyonId}` };
   if (o.tur === 'kontrol-plani') return { anahtar: 'kontrol-plani', etiket: `Rev ${o.revizyonId}` };
   if (o.tur === 'model-3b') {
@@ -1217,6 +1264,27 @@ function belgeSatirlari(k: BelgeKaynaklari, kilit: s.KonfigurasyonSatiri | null)
       durum: belgeUyumu({ bagli: true, kilitVar, surumlu: false, kilitli: kpKilit, yururlukte: son === undefined ? [] : [{ revizyonId: son.revizyon, surum: null }] }),
     });
   }
+  // Markalama tanımı (3998-6-2): NC gibi tanım başına satır ve sürüm; pasif tanım yalnız kilitteyse görünür.
+  if (k.markalama === null) {
+    satirlar.push({ anahtar: 'markalama-tanimi', tur: 'markalama-tanimi', ad: BELGE_SATIR_ADLARI['markalama-tanimi'], kaynakModul: 'Markalama', bagli: false, kilitli: null, yururlukte: null, bekleyenler: [], durum: 'bagli_degil' });
+  } else {
+    const tanimlar = k.markalama;
+    const idler = [...new Set([...tanimlar.filter((t) => t.aktif).map((t) => t.id), ...kilitli('markalama-tanimi').map((o) => o.revizyonId)])];
+    for (const id of idler) {
+      const t = tanimlar.find((x) => x.id === id);
+      const kil = kilitli('markalama-tanimi', id);
+      const yur = t !== undefined && t.aktif ? [{ revizyonId: id, surum: t.surum }] : [];
+      satirlar.push({
+        anahtar: `markalama-tanimi:${id}`, tur: 'markalama-tanimi', ad: t === undefined ? `Markalama tanımı #${id}` : t.ad, kaynakModul: 'Markalama', bagli: true,
+        kilitli: birlesik(kil.map((o) => surumEtiketi(o.surum))), yururlukte: birlesik(yur.map((y) => surumEtiketi(y.surum))),
+        bekleyenler: t !== undefined && !t.aktif ? ['pasif'] : [],
+        durum: belgeUyumu({ bagli: true, kilitVar, surumlu: true, kilitli: kil, yururlukte: yur }),
+      });
+    }
+    if (idler.length === 0) {
+      satirlar.push({ anahtar: 'markalama-tanimi', tur: 'markalama-tanimi', ad: BELGE_SATIR_ADLARI['markalama-tanimi'], kaynakModul: 'Markalama', bagli: true, kilitli: null, yururlukte: null, bekleyenler: [], durum: kilitVar ? 'uyumlu' : 'kilitsiz' });
+    }
+  }
   for (const b of BAGLI_OLMAYAN_BELGELER) {
     satirlar.push({ anahtar: b.tur, tur: b.tur, ad: BELGE_SATIR_ADLARI[b.tur], kaynakModul: b.kaynak, bagli: false, kilitli: null, yururlukte: null, bekleyenler: [], durum: 'bagli_degil' });
   }
@@ -1232,6 +1300,7 @@ function yururluktekiOgeler(k: BelgeKaynaklari): s.KonfigurasyonOgesiSatiri[] {
     ...(k.nc ?? []).filter((p) => p.durum === 'onayli').map((p) => ({ tur: 'nc-programi' as const, revizyonId: p.id, surum: p.surum })),
     ...(k.pfmea ?? []).slice(0, 1).map((y) => ({ tur: 'pfmea' as const, revizyonId: y.revizyon, surum: null })),
     ...(k.kontrolPlani?.surumler ?? []).slice(0, 1).map((y) => ({ tur: 'kontrol-plani' as const, revizyonId: y.revizyon, surum: null })),
+    ...(k.markalama ?? []).filter((t) => t.aktif).map((t) => ({ tur: 'markalama-tanimi' as const, revizyonId: t.id, surum: t.surum })),
   ];
 }
 
@@ -1367,6 +1436,24 @@ export const kontrolPlaniKapisiKur = (rollerVerildi: (db: Db) => Promise<boolean
   return true;
 };
 export const kontrolPlaniKapisi: KontrolPlaniKapisi = kontrolPlaniKapisiKur(ecoAdimiRoldeMi);
+
+// 3998-6-2: Markalama tanımının var olan tanımı yeniden yazması. Proses kapısıyla aynı karar: tanım parçanın kilidinde yoksa serbest (sonra
+// ECO ile girer); kilitteyse yayına alınmış bir ECO bu tanımın bu sürümünü getirmelidir. Markalama'nın 'ilk' bilgisine bakılmaz (Risk N1).
+// Girdi Markalama'nın MarkalamaEcoKapisiGirdisi'yle yapıca aynıdır.
+export interface MarkalamaKapisiGirdisi { malzemeId: number; tanimId: number; surum: number; etiket: string; ilk: boolean }
+export type MarkalamaKapisi = (db: Db, g: MarkalamaKapisiGirdisi) => Promise<boolean>;
+export const markalamaKapisiKur = (rollerVerildi: (db: Db) => Promise<boolean>): MarkalamaKapisi => async (db, g) => {
+  const kilit = await s.sonKonfigurasyon(db, g.malzemeId);
+  if (kilit === null || !kilit.ogeler.some((o) => o.tur === 'markalama-tanimi' && o.revizyonId === g.tanimId)) return true;
+  if (await s.yayindakiEcoOgesiVarMi(db, { tur: 'markalama-tanimi', malzemeId: g.malzemeId, revizyonId: g.tanimId, yeniSurum: g.surum })) return true;
+  if (await rollerVerildi(db)) return false;
+  await s.olayEkle(db, {
+    tur: 'kayitsiz_yururluk', ilgili: 'markalama', kayitNo: g.etiket,
+    alanlar: { malzemeId: String(g.malzemeId), revizyonId: String(g.tanimId), surum: String(g.surum) },
+  });
+  return true;
+};
+export const markalamaKapisi: MarkalamaKapisi = markalamaKapisiKur(ecoAdimiRoldeMi);
 
 // Yönetici rolü dışında bir rol ECO yayın adımını taşıyorsa roller verilmiş sayılır. Hem yönetici hem başka rolü olan kişi sayılmaz.
 async function ecoAdimiRoldeMi(db: Db): Promise<boolean> {

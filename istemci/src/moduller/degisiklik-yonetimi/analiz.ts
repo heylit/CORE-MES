@@ -215,7 +215,7 @@ export const OLAY_TURU_ADLARI: Readonly<Record<OlayTuru, string>> = {
 };
 export const OLAY_ILGILI_ADLARI: Readonly<Record<OlayIlgilisi, string>> = {
   'uretim-emirleri': 'Üretim emirleri', rota: 'Rota', 'belge-merkezi': 'Belge Merkezi', malzemeler: 'Malzemeler', stok: 'Stok',
-  plan: 'Plan', 'kalite-merkezi': 'Kalite Merkezi', sevkiyat: 'Sevkiyat', proses: 'Proses',
+  plan: 'Plan', 'kalite-merkezi': 'Kalite Merkezi', sevkiyat: 'Sevkiyat', proses: 'Proses', markalama: 'Markalama',
 };
 
 export function olayVerisi(alanlar: Readonly<Record<string, string>>): string {
