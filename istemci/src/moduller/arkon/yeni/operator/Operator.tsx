@@ -245,6 +245,8 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
   const SC = useMemo(() => vardiyaHesabi(SL, Date.now(), ortam), [SL, ortam, ceyrek]);
   const shiftNow = Math.min(480, 312 + (simdi - (since ?? simdi)) / 60000);
   const vardiya = anlikVardiya(simdi, ayarlar.vardiyalar, ayarlar.tatiller);
+  const vardiyaBasiRef = useRef(vardiya.s);
+  vardiyaBasiRef.current = vardiya.s;
 
   /* bildirimler: tek bildirim düzeninde en son bildirimin "Geri al"ı geçerlidir (eskisi gibi yeni ileti eskisinin yerini alır) */
   const sonBildirim = useRef(0);
@@ -340,7 +342,7 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
     islerYaz((prev) => {
       const etkin = prev[aiRef.current];
       const etkinAnahtar = etkin ? siraAnahtari(etkin) : null;
-      const nx = takimli(kmKararli(numuneli(paketleriBirlestir(prev, pk, rs, MACHINE, onizleme))));
+      const nx = takimli(kmKararli(numuneli(paketleriBirlestir(prev, pk, rs, MACHINE, onizleme, vardiyaBasiRef.current))));
       const idx = pv ? 0 : etkinIsSirasi(nx, siraAnahtari, etkinAnahtar, aiRef.current);
       if (idx !== aiRef.current) setTimeout(() => aiYaz(idx), 0);
       return nx;
@@ -355,6 +357,13 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
   };
   const loadRef = useRef(loadPkgs);
   loadRef.current = loadPkgs;
+  // 4059 a: vardiya değişince önceki vardiyada biten işler listeden kalkar; liste yeni vardiya başıyla yeniden kurulur.
+  const yuklenenVardiya = useRef(vardiya.s);
+  useEffect(() => {
+    if (yuklenenVardiya.current === vardiya.s) return;
+    yuklenenVardiya.current = vardiya.s;
+    void loadRef.current().catch(() => undefined);
+  }, [vardiya.s]);
   // Bu istasyonun işlerinin dosyaları arka planda cihaza iner (karar 726 a): açık iş önce, sonra kuyruk. Öteki istasyonların paketi
   // indirilmez: cihaz sınırı aşılınca silinip yeniden inmesin.
   const indirmeAnahtari = ai + '|' + isler.map((x) => (x.pkg ? x.pkg.id + ':' + x.pkg.version : '')).join(',');

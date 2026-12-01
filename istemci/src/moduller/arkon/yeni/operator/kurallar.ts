@@ -61,7 +61,17 @@ export function sunucuSaglami(p: Pkg | null | undefined): number | null {
 const acilisIyisi = (yerel: number | undefined, p: Pkg): number => Math.max(yerel || 0, sunucuSaglami(p) ?? 0);
 
 // İstasyonun paketleri ekrandaki işlerle birleşir (operator.ts mergePkgs). Önizlemede yalnız önizlenen paket görünür, sonuç okunmaz.
-export function paketleriBirlestir(liste: readonly Is[], paketler: readonly Pkg[], sonuclar: Readonly<Record<string, Result>> | null, istasyon: string, onizleme: string | null): Is[] {
+// 4059 a: biten iş vardiya bitene kadar listede görünür, vardiya değişince listeden kalkar; kayıt silinmez. Bitiş anı işin sonucunun son
+// yazımıdır (bitirince yazılır). Sonucu olmayan biten iş (emir CORE'da kapandı, bu istasyonda sayılmadı) bu vardiyaya ait sayılmaz.
+export function oncekiVardiyadaBitti(x: Pick<Is, 'state'>, sonuc: Pick<Result, 'at'> | undefined, vardiyaBasi: number): boolean {
+  if (x.state !== 'done') return false;
+  return !(sonuc && typeof sonuc.at === 'number' && sonuc.at >= vardiyaBasi);
+}
+
+export function paketleriBirlestir(
+  liste: readonly Is[], paketler: readonly Pkg[], sonuclar: Readonly<Record<string, Result>> | null, istasyon: string, onizleme: string | null,
+  vardiyaBasi: number | null = null,
+): Is[] {
   const benim = onizleme ? paketler.filter((p) => p.id === onizleme) : istasyonPaketleri(paketler, istasyon);
   let cikti: Is[] = liste.filter((x) => !x.pkg || benim.some((p) => p.id === x.pkg?.id));
   for (const p of [...benim].sort((a, b) => (a.publishedAt || 0) - (b.publishedAt || 0))) {
@@ -87,6 +97,7 @@ export function paketleriBirlestir(liste: readonly Is[], paketler: readonly Pkg[
   cikti = cikti.map((x) => (tmiBitti(x.pkg as { tmi?: { bitti?: unknown } } | undefined) && x.state !== 'done' ? { ...x, state: 'done' } : x));
   // 3131: bekletilen emrin başlamamış işi listede görünmez; emir devam edince paket yine gelir (önizleme gösterir).
   if (!onizleme) cikti = cikti.filter((x) => !operatordeGizli(x));
+  if (!onizleme && vardiyaBasi !== null) cikti = cikti.filter((x) => !oncekiVardiyadaBitti(x, x.pkg ? sonuclar?.[x.pkg.id] : undefined, vardiyaBasi));
   // Sıra: canlı plandaki TMI işleri plan sırasıyla, öteki işler Planlama'daki sırayla (pkg.seq).
   return cikti.map((x, i): [Is, number] => [x, x.pkg && x.pkg.seq != null ? x.pkg.seq : 1e9 + i])
     .sort((a, b) => planOnce(a[0].pkg, b[0].pkg) || a[1] - b[1]).map((x) => x[0]);
