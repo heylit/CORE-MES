@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router-dom';
 import type { AyniDosyaYeri } from '#paylasilan/sozlesme/dosya.ts';
@@ -185,6 +185,37 @@ describe('Ortak Dosyalar ekranı', () => {
       expect(cagrilar.find((c) => c.yol.endsWith('/yukle'))?.yol).toBe('/ortak-dosyalar/klasorler/1/yukle');
       const durum = await screen.findByRole('status', { name: 'Yükleme durumu' });
       expect(await within(durum).findByText('Bitti')).toBeTruthy();
+    });
+
+    it('dosya olmayan sürükleme (yazı) yükleme başlatmaz', async () => {
+      const cagrilar = sunucuKur(false, 'ekler');
+      ciz();
+      await screen.findByText(/Dosyaları buraya bırakın/);
+      const alan = document.querySelector('.tc-od-birakma') as HTMLElement;
+      fireEvent.dragOver(alan, { dataTransfer: { files: [], types: ['text/plain'] } });
+      expect(alan.hasAttribute('data-ustunde')).toBe(false);
+      fireEvent.drop(alan, { dataTransfer: { files: [], types: ['text/plain'] } });
+      expect(screen.queryByRole('button', { name: /^Yükle$/ })).toBeNull();
+      expect(cagrilar.filter((c) => c.yol.endsWith('/yukle'))).toHaveLength(0);
+    });
+
+    it('yüklenemeyen dosyanın satırı süre dolunca da kalır', async () => {
+      sunucuKur(false, 'ekler');
+      dosyaYukle.mockRejectedValueOnce(new Error('ORN ağ hatası'));
+      const zamanlayici = vi.spyOn(globalThis, 'setTimeout');
+      ciz();
+      await screen.findByText(/Dosyaları buraya bırakın/);
+      const alan = document.querySelector('.tc-od-birakma') as HTMLElement;
+      const dosya = Object.assign(new File(['x'], 'ORN-e.pdf'), { arrayBuffer: async () => new ArrayBuffer(1) });
+      fireEvent.drop(alan, { dataTransfer: { files: [dosya], types: ['Files'] } });
+      fireEvent.click(await screen.findByRole('button', { name: /^Yükle$/ }));
+      const durum = await screen.findByRole('status', { name: 'Yükleme durumu' });
+      expect(await within(durum).findByText('Yüklenemedi')).toBeTruthy();
+      const sil = zamanlayici.mock.calls.find((c) => c[1] === 4000)?.[0];
+      expect(sil).toBeTypeOf('function');
+      act(() => { (sil as () => void)(); });
+      expect(within(screen.getByRole('status', { name: 'Yükleme durumu' })).getByText('Yüklenemedi')).toBeTruthy();
+      zamanlayici.mockRestore();
     });
 
     it('Görür düzeyinde bırakma alanı yok: bırakılan dosya yüklenmez', async () => {

@@ -259,16 +259,17 @@ function DosyaTablosu({ dosyalar, klasorSutunu, musteriProje, duzey, bosMesaj, y
       csv: (d) => d.ad,
     },
     ...(klasorSutunu ? [{ anahtar: 'klasor', baslik: 'Klasör', hucre: (d: OrtakDosya) => d.klasorYolu.join(' / ') }] : []),
-    { anahtar: 'surum', baslik: 'Sürüm', mono: true, hucre: (d) => `s${d.surumSirasi}` },
+    { anahtar: 'surum', baslik: 'Sürüm', mono: true, kartta: true, hucre: (d) => `s${d.surumSirasi}` },
     ...(musteriProje ? [
       { anahtar: 'musteri', baslik: 'Müşteri', bossaGizle: true, hucre: (d: OrtakDosya) => d.firma?.ad ?? '' },
       { anahtar: 'proje', baslik: 'Proje', bossaGizle: true, hucre: (d: OrtakDosya) => projeMetni(d.proje) },
     ] : []),
-    { anahtar: 'boyut', baslik: 'Boyut', hizala: 'sag', mono: true, hucre: (d) => boyutMetni(d.boyut) },
+    { anahtar: 'boyut', baslik: 'Boyut', hizala: 'sag', mono: true, kartta: true, hucre: (d) => boyutMetni(d.boyut) },
+    { anahtar: 'tarih', baslik: 'Tarih', mono: true, kirilmaz: true, kartta: true, hucre: (d) => zamanMetni(d.zaman) },
     { anahtar: 'yukleyen', baslik: 'Yükleyen', hucre: (d) => d.yukleyenAd ?? '' },
-    { anahtar: 'tarih', baslik: 'Tarih', mono: true, hucre: (d) => zamanMetni(d.zaman) },
     {
-      anahtar: 'is', baslik: '', csv: false,
+      // Dar kapta liste yana kayar; işlemler sağda sabit kalır (Arayüz 2 bakışı 4096).
+      anahtar: 'is', baslik: '', csv: false, sabit: 'sag',
       hucre: (d) => (
         // Satıra basmak önizlemeyi açar; buradaki düğmeler yalnız kendi işini yapar.
         <span className="tc-od-satir-is" onClick={(o) => { o.stopPropagation(); }}>

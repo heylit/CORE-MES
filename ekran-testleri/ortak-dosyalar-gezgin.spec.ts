@@ -40,11 +40,22 @@ test.describe('ortak dosyalar, gezgin ve önizleme (4096 a)', () => {
       await expect(page.locator('.tc-od-dosya-liste thead')).toBeVisible();
       await expect(page.locator('.tc-od-dosya-liste [data-kip="kart"]'), 'liste kart yığınına düşmez').toHaveCount(0);
     }
+    if (genis) {
+      // Dar kapta liste yana kaysa da satırın işlemleri listenin içinde görünür kalır (sağda sabit).
+      const indirDugmesi = await satir.getByRole('button', { name: 'ORN-4096-cizim.pdf indir' }).boundingBox();
+      const liste = await page.locator('.tc-od-dosya-liste').boundingBox();
+      expect(indirDugmesi !== null && liste !== null && indirDugmesi.x + indirDugmesi.width <= liste.x + liste.width + 1, 'işlemler görünür').toBe(true);
+    }
     await satir.getByText('ORN-4096-cizim.pdf').click();
     const panel = page.getByRole('complementary', { name: 'ORN-4096-cizim.pdf önizleme' });
     await expect(panel).toBeVisible();
     await expect(panel.locator('iframe')).toBeVisible();
     await expect(panel.getByRole('button', { name: 's1 indir' })).toBeVisible();
+    if (genis) {
+      const indirDugmesi = await satir.getByRole('button', { name: 'ORN-4096-cizim.pdf indir' }).boundingBox();
+      const liste = await page.locator('.tc-od-dosya-liste').boundingBox();
+      expect(indirDugmesi !== null && liste !== null && indirDugmesi.x + indirDugmesi.width <= liste.x + liste.width + 1, 'önizleme açıkken işlemler görünür').toBe(true);
+    }
     if ((page.viewportSize()?.width ?? 0) >= 1280) {
       const p = await panel.boundingBox();
       const t = await page.locator('.tc-od-dosya-liste').boundingBox();

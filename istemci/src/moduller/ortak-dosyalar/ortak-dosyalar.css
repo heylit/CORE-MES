@@ -226,7 +226,9 @@ button.tc-od-katla:hover { background: var(--panel2); color: var(--ink); }
 
 .tc-od-dosya-kap { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--b-3); align-items: start; }
 .tc-od-dosya-kap:has(> .tc-od-panel) { grid-template-columns: minmax(0, 1fr) var(--bildirim-genis); }
-.tc-od-dosya-liste { min-width: 0; }
+.tc-od-dosya-liste { min-width: 0; container: od-liste / inline-size; }
+/* Uzun dosya adı sütunu açmaz: ad kısaltılır, tamamı ipucunda; Boyut, Tarih ve işlemler dar kapta görünür kalır. */
+.tc-od-dosya-liste .tc-od-ad { max-width: var(--acilir-encok); }
 .tc-od-panel { min-width: 0; position: sticky; top: var(--b-3); }
 .tc-od-panel .tc-kart { background: var(--panel-solid); }
 tr:has(.tc-od-secili) > td { background: color-mix(in srgb, var(--hazard) 16%, transparent); }
@@ -262,6 +264,14 @@ tr:has(.tc-od-secili) > td { background: color-mix(in srgb, var(--hazard) 16%, t
 @container od-sayfa (max-width: 899px) {
   .tc-od-dosya-kap:has(> .tc-od-panel) { grid-template-columns: minmax(0, 1fr); }
   .tc-od-panel { position: static; order: -1; }
+}
+/* Ortak tablo 1024'ün altında sağ sütunu yapışık tutmaz; dar listede işlemler kaydırmaya kalmasın diye
+   önce Yükleyen, daha darda Tarih gizlenir (ikisi de önizleme panelinde yazılı). */
+@container od-liste (max-width: 759px) {
+  .tc-od-dosya-liste [data-sutun="yukleyen"] { display: none; }
+}
+@container od-liste (max-width: 639px) {
+  .tc-od-dosya-liste [data-sutun="tarih"] { display: none; }
 }
 @container od-sayfa (max-width: 600px) {
   .tc-od-birak-ipucu { display: none; }
