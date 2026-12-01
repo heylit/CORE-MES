@@ -135,11 +135,21 @@ test.describe('Takımhane kütüphanesi (3762)', () => {
     expect(ag.hatalar).toEqual([]);
   });
 
-  test('Açılış ve sayım sayfası şablon ve dosya seçimiyle açılır', async ({ page, ac, ag }) => {
+  // 4090-2: açılış-sayım ve çıkış-iade ayrı sayfa değil; eski adres Envanter'e döner, toplu giriş Envanter'de pencerededir.
+  test('Excel\'den açılış ve sayım Envanter\'de pencerede açılır; eski adres Envanter\'e döner', async ({ page, ac, ag }) => {
+    const klasor = process.env['TMIV2_EKRAN_GORUNTU_KLASORU'];
+    const genislik = page.viewportSize()?.width ?? 0;
     await ac('/takimhane/baslangic');
-    await expect(page.getByRole('button', { name: 'Şablonu indir' })).toBeVisible();
-    await expect(page.getByLabel(/Excel dosyası/)).toBeAttached();
+    await expect(page).toHaveURL(/\/takimhane$/);
+    await expect(page.getByRole('heading', { name: 'Envanter' })).toBeVisible();
+    await expect(page.getByRole('link', { name: /Açılış ve sayım|Çıkış ve iade/ })).toHaveCount(0);
+    await page.getByRole('button', { name: /Excel'den giriş/ }).click();
+    const p = page.getByRole('dialog', { name: "Excel'den açılış ve sayım" });
+    await expect(p.getByRole('button', { name: 'Şablonu indir' })).toBeVisible();
+    await expect(p.getByLabel(/Excel dosyası/)).toBeAttached();
+    if (klasor) await page.screenshot({ path: `${klasor}/15-excel-giris-${String(genislik)}.png` });
     expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
+    expect(ag.yazmalar).toEqual([]);
     expect(ag.hatalar).toEqual([]);
   });
 });

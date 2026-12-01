@@ -21,10 +21,10 @@ const teslim = (t: Partial<AcikTeslim> = {}): AcikTeslim => ({
 });
 const aparat = { kartKimlik: 50, kod: 'AP-ORN-0003', ad: 'ORN Mengene 125', konumlar: { raf: null, tezgah: 1, kisi: null, bileme: null, ara: null }, toplam: 1, ayrilan: 0, serbest: 0, bekleyenIade: 0, rafKodu: null };
 
-function ac(islemler: string[], takimlar: TakimSatiri[], teslimler: AcikTeslim[]) {
+function ac(islemler: string[], takimlar: TakimSatiri[], teslimler: AcikTeslim[], bekleyenIade = 0) {
   const istemci = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
   istemci.setQueryData(ortakAnahtarlar.oturum, { id: 1, ad: 'ORN Kişi', islemler });
-  istemci.setQueryData(anahtarlar.ozet, { kalem: 1, adet: 7, kritik: 0, sifir: 0, esiksiz: 1, konumlar: { raf: 4, tezgah: 3, kisi: 1, bileme: null, ara: null }, bekleyenIade: 0, kategoriler: [] });
+  istemci.setQueryData(anahtarlar.ozet, { kalem: 1, adet: 7, kritik: 0, sifir: 0, esiksiz: 1, konumlar: { raf: 4, tezgah: 3, kisi: 1, bileme: null, ara: null }, bekleyenIade, kategoriler: [] });
   istemci.setQueryData(anahtarlar.takimlar, { takimlar });
   istemci.setQueryData(anahtarlar.kutuphane, { ozelKalemler: [] });
   istemci.setQueryData(anahtarlar.aparat, { konumlar: aparat.konumlar, bekleyenIade: 0, satirlar: [aparat], karsilastirma: [] });
@@ -142,5 +142,37 @@ describe('Takımhane envanteri (4090)', () => {
     const p = screen.getByRole('dialog', { name: 'Teslim et' });
     expect(within(p).getAllByText(/ORN Freze 10/).length).toBeGreaterThan(0);
     expect(within(p).getByLabelText('Alan (kişi ya da istasyon)')).toBeTruthy();
+  });
+
+  // 4090-2: Çıkış ve iade, açılış ve sayım ayrı sayfa değil; Envanter'de pencere açılır, sayfa değişmez.
+  it('"Çıkış yap" bütün takım ve aparatlarla çıkış formunu bu sayfada açar; yetkisizde düğme yok', () => {
+    genisEkran(true);
+    ac(['sayfa.takimhane', 'takimhane.cikis-iade'], [takim()], []);
+    fireEvent.click(screen.getByRole('button', { name: /Çıkış yap/ }));
+    const p = screen.getByRole('dialog', { name: 'Teslim et' });
+    expect(within(p).getByLabelText('Alan (kişi ya da istasyon)')).toBeTruthy();
+    cleanup();
+    ac(['sayfa.takimhane'], [takim()], []);
+    expect(screen.queryByRole('button', { name: /Çıkış yap/ })).toBeNull();
+  });
+
+  it('bekleyen iade çipi teslimdekiler listesini bu sayfada açar; listeden iade penceresi açılır', () => {
+    genisEkran(true);
+    ac(['sayfa.takimhane', 'takimhane.cikis-iade'], [takim()], [teslim()], 1);
+    fireEvent.click(screen.getByRole('button', { name: '1 bekleyen iade' }));
+    const liste = screen.getByRole('dialog', { name: 'Teslimdekiler' });
+    fireEvent.click(within(liste).getAllByRole('button', { name: /İade/ })[0]!);
+    expect(screen.queryByRole('dialog', { name: 'Teslimdekiler' })).toBeNull();
+    expect(screen.getByRole('dialog', { name: /İade/ })).toBeTruthy();
+  });
+
+  it('Excel\'den açılış ve sayım Envanter\'de pencerede açılır, yalnız stok girişi yetkisinde', () => {
+    genisEkran(true);
+    ac(['sayfa.takimhane', 'stok.giris'], [takim()], []);
+    fireEvent.click(screen.getByRole('button', { name: /Excel'den giriş/ }));
+    expect(within(screen.getByRole('dialog', { name: "Excel'den açılış ve sayım" })).getByRole('button', { name: 'Şablonu indir' })).toBeTruthy();
+    cleanup();
+    ac(['sayfa.takimhane', 'takimhane.cikis-iade'], [takim()], []);
+    expect(screen.queryByRole('button', { name: /Excel'den giriş/ })).toBeNull();
   });
 });

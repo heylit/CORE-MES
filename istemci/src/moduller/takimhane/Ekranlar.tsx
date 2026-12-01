@@ -1,6 +1,5 @@
 import { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useNavigate, useSearchParams } from 'react-router-dom';
 import type {
   AcikTeslim, AparatCevabi, EmirTakimListesi, KutuphaneCevabi, SeceneklerCevabi, TakimSatiri, TakimhaneOzeti,
 } from '#paylasilan/sozlesme/takimhane.ts';
@@ -78,6 +77,65 @@ function useSecenekler(acik: boolean) {
   return { ...q, alicilar, emirler };
 }
 
+// Teslim et, teslim al ve teslimdekiler listesi bulunulan ekranda pencerede açılır (4090-2: ayrı Çıkış ve iade sayfası yok).
+// Seçili kart (satırdan) ya da emirle gelen kart ön seçilir; seçilmemişse bütün takım ve aparatlar listelenir.
+type CikisIstegi = { takimlar: readonly TakimSatiri[] | null; kart: number | null; emir: string };
+function useTeslimPencereleri(yetkili: boolean) {
+  const takimSorgusu = useTakimlar();
+  const aparatSorgusu = useQuery({ queryKey: anahtarlar.aparat, queryFn: () => api.get<AparatCevabi>('/takimhane/aparat') });
+  const teslimSorgusu = useQuery({ queryKey: anahtarlar.acikTeslimler, queryFn: () => api.get<{ teslimler: AcikTeslim[] }>('/takimhane/teslimdekiler') });
+  const secenekler = useSecenekler(yetkili);
+  const [cikis, cikisYaz] = useState<CikisIstegi | null>(null);
+  const [iade, iadeYaz] = useState<AcikTeslim | null>(null);
+  const [liste, listeYaz] = useState(false);
+  const [son, sonYaz] = useState<number[]>([]);
+  const { cikis: cikisKaydi, iadeAl } = useTeslim({
+    cikti: (g) => { sonYaz((x) => [g.kartKimlik, ...x.filter((k) => k !== g.kartKimlik)].slice(0, 5)); cikisYaz(null); },
+    alindi: () => { iadeYaz(null); },
+  });
+  const tumu = useMemo(
+    () => [...takimSorgusu.data?.takimlar ?? [], ...(aparatSorgusu.data?.satirlar ?? []).map(aparatTakim)],
+    [takimSorgusu.data, aparatSorgusu.data],
+  );
+  const teslimler = teslimSorgusu.data?.teslimler ?? [];
+  const bekliyor = secenekler.isPending || takimSorgusu.isPending || aparatSorgusu.isPending;
+  const hata = secenekler.error ?? takimSorgusu.error ?? aparatSorgusu.error;
+  const formTakimlari = cikis?.takimlar ?? tumu;
+  const pencereler = (
+    <>
+      <Pencere acik={cikis !== null} kapat={() => { cikisYaz(null); }} baslik="Teslim et" tur="orta">
+        {cikis && (
+          bekliyor ? <DurumKutusu durum="yukleniyor" />
+            : hata ? <DurumKutusu durum="hata" hata={hata} mesaj="Alanlar yüklenemedi." yenile={() => { void secenekler.refetch(); void takimSorgusu.refetch(); void aparatSorgusu.refetch(); }} />
+              : (
+                <CikisFormu
+                  key={`${String(cikis.kart)}-${cikis.emir}`} takimlar={formTakimlari} son={son.flatMap((id) => formTakimlari.filter((t) => t.kartKimlik === id))}
+                  alicilar={secenekler.alicilar} emirler={secenekler.emirler} ilkKart={cikis.kart} ilkEmir={cikis.emir} gonder={(g) => { cikisKaydi.mutate(g); }}
+                />
+              )
+        )}
+      </Pencere>
+      <Pencere acik={liste} kapat={() => { listeYaz(false); }} baslik="Teslimdekiler" tur="yan">
+        {teslimSorgusu.isError ? <DurumKutusu durum="hata" hata={teslimSorgusu.error} mesaj="Teslimdekiler yüklenemedi." yenile={() => { void teslimSorgusu.refetch(); }} />
+          : <AcikTeslimler teslimler={teslimler} iade={(t) => { listeYaz(false); iadeYaz(t); }} />}
+      </Pencere>
+      <IadePenceresi
+        key={iade === null ? 'kapali' : `${String(iade.konumKimligi)}-${String(iade.kartKimlik)}`} teslim={iade}
+        kapat={() => { iadeYaz(null); }} onayla={(g) => { if (iade) iadeAl.mutate({ teslim: iade, ...g }); }}
+      />
+    </>
+  );
+  return {
+    teslimler, pencereler,
+    teslimEt: (t: TakimSatiri) => { cikisYaz({ takimlar: [t], kart: t.kartKimlik, emir: '' }); },
+    cikisAc: (kart: number | null = null, emir = '') => { cikisYaz({ takimlar: null, kart, emir }); },
+    teslimAl: iadeYaz,
+    // Emirden gelen İade: kartın ilk açık teslimi; yoksa (alan henüz kabul etmedi) liste açılır.
+    kartIadesi: (kart: number) => { const t = teslimler.find((x) => x.kartKimlik === kart); if (t) iadeYaz(t); else listeYaz(true); },
+    listeAc: () => { listeYaz(true); },
+  };
+}
+
 // Takımhane listesi = CNC kütüphanesi (hazır katalog + atölyenin eklediği kalemler) ile stok kartlarının birleşimi.
 function useKutuphane() {
   const takimlar = useTakimlar();
@@ -101,33 +159,30 @@ function useKutuphane() {
 // Ana ekran (4090 Envanter): önce neresi sıkıştı (kritik liste, nerede), altında takım ve aparat tek listede; satırdan teslim et ve
 // teslim al. Seçilen satırın ayrıntısı masaüstünde sağda, daha darda yan pencerede: nerede, ne zamandır.
 export function TakimhaneGenel() {
-  const git = useNavigate();
   const yetki = useYetki();
   const genis = useGenis();
   const ozet = useQuery({ queryKey: anahtarlar.ozet, queryFn: () => api.get<TakimhaneOzeti>('/takimhane/ozet') });
   const k = useKutuphane();
   const aparat = useQuery({ queryKey: anahtarlar.aparat, queryFn: () => api.get<AparatCevabi>('/takimhane/aparat') });
-  const teslimSorgusu = useQuery({ queryKey: anahtarlar.acikTeslimler, queryFn: () => api.get<{ teslimler: AcikTeslim[] }>('/takimhane/teslimdekiler') });
-  const secenekler = useSecenekler(yetki.var('takimhane.cikis-iade'));
+  const teslimYetkisi = yetki.var('takimhane.cikis-iade');
+  const t = useTeslimPencereleri(teslimYetkisi);
   const [acik, acikYaz] = useState<KutuphaneSatiri | null>(null);
   const [pencere, pencereYaz] = useState<{ tur: 'giris' | 'bagla'; takim: TakimSatiri } | null>(null);
   const [kartAcilacak, kartAcilacakYaz] = useState<KutuphaneSatiri | null>(null);
-  const [teslimEt, teslimEtYaz] = useState<TakimSatiri | null>(null);
-  const [iade, iadeYaz] = useState<AcikTeslim | null>(null);
-  const { cikis, iadeAl } = useTeslim({ cikti: () => { teslimEtYaz(null); }, alindi: () => { iadeYaz(null); } });
+  const [toplu, topluYaz] = useState(false);
   const satirlar = useMemo(
     () => (k.satirlar && aparat.data ? [...k.satirlar, ...aparat.data.satirlar.map((a) => aparatSatiri(aparatTakim(a)))] : null),
     [k.satirlar, aparat.data],
   );
-  const teslimler = teslimSorgusu.data?.teslimler ?? [];
+  const teslimler = t.teslimler;
   const ac = (s: KutuphaneSatiri, tur: PencereTuru) => {
     if (tur === 'kart-ac') kartAcilacakYaz(s);
     else if (!s.takim) return;
-    else if (tur === 'teslim-et') teslimEtYaz(s.takim);
+    else if (tur === 'teslim-et') t.teslimEt(s.takim);
     else if (tur === 'teslim-al') {
       // Tek açık teslim doğrudan alınır; birden çoksa hangisinin alınacağı ayrıntıda seçilir.
       const acikTeslimler = kartTeslimleri(teslimler, s.takim.kartKimlik);
-      if (acikTeslimler.length === 1 && acikTeslimler[0]) iadeYaz(acikTeslimler[0]); else acikYaz(s);
+      if (acikTeslimler.length === 1 && acikTeslimler[0]) t.teslimAl(acikTeslimler[0]); else acikYaz(s);
     } else pencereYaz({ tur, takim: s.takim });
   };
 
@@ -140,17 +195,17 @@ export function TakimhaneGenel() {
   // Kayıt değişince (teslim, iade) ayrıntı güncel satırı gösterir.
   const seciliSatir = acik === null ? null : satirlar.find((s) => s.anahtar === acik.anahtar) ?? acik;
   // Kritik listeden açılan kartın kütüphane satırı (çizimi için); kütüphanede yoksa yalnız kart gösterilir.
-  const takimAc = (t: TakimSatiri) => {
-    acikYaz(satirlar.find((s) => s.takim?.kartKimlik === t.kartKimlik)
-      ?? { anahtar: `t:${String(t.kartKimlik)}`, raf: BAGSIZ_RAF, rafAnahtari: null, kimlik: null, ad: t.ad, kod: t.kod, takim: t, ornek: false });
+  const takimAc = (k: TakimSatiri) => {
+    acikYaz(satirlar.find((s) => s.takim?.kartKimlik === k.kartKimlik)
+      ?? { anahtar: `t:${String(k.kartKimlik)}`, raf: BAGSIZ_RAF, rafAnahtari: null, kimlik: null, ad: k.ad, kod: k.kod, takim: k, ornek: false });
   };
-  const islem = { teslimler, teslimEt: teslimEtYaz, teslimAl: iadeYaz };
+  const islem = { teslimler, teslimEt: t.teslimEt, teslimAl: t.teslimAl };
   return (
     <div className="tc-tkm-yigin">
       <SayfaBasligi
         baslik="Takımhane" simge="tool"
-        ek={<BekleyenIadeCipi sayi={o.bekleyenIade} ac={() => { void git('/takimhane/cikis-iade'); }} />}
-        birincil={{ etiket: 'Çıkış yap', simge: 'truck', yap: () => { void git('/takimhane/cikis-iade'); } }}
+        ek={<BekleyenIadeCipi sayi={o.bekleyenIade} ac={t.listeAc} />}
+        birincil={teslimYetkisi ? { etiket: 'Çıkış yap', simge: 'truck', yap: () => { t.cikisAc(); } } : undefined}
       />
       <div className="tc-tkm-ust-yatay">
         <Kart baslik="Şu an nerede" simge="pin"><KonumOzeti konumlar={o.konumlar} /></Kart>
@@ -159,22 +214,19 @@ export function TakimhaneGenel() {
         </Kart>
       </div>
       <div className="tc-tkm-envanter" data-yan={genis && seciliSatir ? '' : undefined}>
-        <Kart baslik="Envanter" simge="list" baslikEki={<span className="tc-tkm-soluk">{satirlar.length} kalem · {kartli} kartlı</span>}>
+        <Kart
+          baslik="Envanter" simge="list" baslikEki={<span className="tc-tkm-soluk">{satirlar.length} kalem · {kartli} kartlı</span>}
+          sag={yetki.var('stok.giris') ? <Dugme simge="file" onClick={() => { topluYaz(true); }}>Excel'den giriş</Dugme> : undefined}
+        >
           <KutuphaneListesi satirlar={satirlar} satirSec={acikYaz} ac={ac} />
         </Kart>
         <TakimAyrinti satir={seciliSatir} ozelKalemler={k.ozelKalemler} kapat={() => { acikYaz(null); }} islem={islem} yerinde={genis} />
       </div>
-      <Pencere acik={teslimEt !== null} kapat={() => { teslimEtYaz(null); }} baslik="Teslim et" tur="orta">
-        {teslimEt && (
-          secenekler.isPending ? <DurumKutusu durum="yukleniyor" />
-            : secenekler.isError ? <DurumKutusu durum="hata" hata={secenekler.error} mesaj="Alanlar yüklenemedi." yenile={() => { void secenekler.refetch(); }} />
-              : <CikisFormu key={teslimEt.kartKimlik} takimlar={[teslimEt]} son={[]} alicilar={secenekler.alicilar} emirler={secenekler.emirler} ilkKart={teslimEt.kartKimlik} gonder={(g) => { cikis.mutate(g); }} />
-        )}
+      {t.pencereler}
+      {/* Açılış ve sayım toplu girişi (3762): Excel satır satır ön izlenir; boş göz açılış, dolu göz kör sayım. Tek satır için listedeki düğme. */}
+      <Pencere acik={toplu} kapat={() => { topluYaz(false); }} baslik="Excel'den açılış ve sayım" tur="orta">
+        {toplu && <TopluGiris kalemler={satirlar} />}
       </Pencere>
-      <IadePenceresi
-        key={iade === null ? 'kapali' : `${String(iade.konumKimligi)}-${String(iade.kartKimlik)}`} teslim={iade}
-        kapat={() => { iadeYaz(null); }} onayla={(g) => { if (iade) iadeAl.mutate({ teslim: iade, ...g }); }}
-      />
       <GirisPenceresi
         key={pencere?.tur === 'giris' ? `g-${String(pencere.takim.kartKimlik)}` : 'g'}
         takim={pencere?.tur === 'giris' ? pencere.takim : null} kapat={() => { pencereYaz(null); }}
@@ -184,56 +236,6 @@ export function TakimhaneGenel() {
         takim={pencere?.tur === 'bagla' ? pencere.takim : null} kalemler={satirlar} kapat={() => { pencereYaz(null); }}
       />
       <KartAcPenceresi key={kartAcilacak?.anahtar ?? 'k'} satir={kartAcilacak} kapat={() => { kartAcilacakYaz(null); }} />
-    </div>
-  );
-}
-
-// Çıkış ve iade tek ekranda: depo çıkarır, alan kabul eder; iade durumu (sağlam, aşınmış, kırık) hedef konumu belirler.
-export function CikisIade() {
-  const takimSorgusu = useTakimlar();
-  const aparatSorgusu = useQuery({ queryKey: anahtarlar.aparat, queryFn: () => api.get<AparatCevabi>('/takimhane/aparat') });
-  const takimlar = useMemo(() => ({
-    ...takimSorgusu,
-    data: takimSorgusu.data && aparatSorgusu.data ? { takimlar: [...takimSorgusu.data.takimlar, ...aparatSorgusu.data.satirlar.map(aparatTakim)] } : undefined,
-    isPending: takimSorgusu.isPending || aparatSorgusu.isPending, isError: takimSorgusu.isError || aparatSorgusu.isError, error: takimSorgusu.error ?? aparatSorgusu.error,
-    refetch: () => Promise.all([takimSorgusu.refetch(), aparatSorgusu.refetch()]),
-  }), [takimSorgusu, aparatSorgusu]);
-  const [adres] = useSearchParams();
-  const teslimler = useQuery({ queryKey: anahtarlar.acikTeslimler, queryFn: () => api.get<{ teslimler: AcikTeslim[] }>('/takimhane/teslimdekiler') });
-  const secenekler = useSecenekler(true);
-  const [iade, iadeYaz] = useState<AcikTeslim | null>(null);
-  const [iadeIstendi, iadeIstendiYaz] = useState(adres.get('iade'));
-  const [son, sonYaz] = useState<number[]>([]);
-  const { cikis, iadeAl } = useTeslim({
-    cikti: (g) => { sonYaz((s) => [g.kartKimlik, ...s.filter((x) => x !== g.kartKimlik)].slice(0, 5)); },
-    alindi: () => { iadeYaz(null); iadeIstendiYaz(null); },
-  });
-
-  if (takimlar.isPending || teslimler.isPending || secenekler.isPending) return <DurumKutusu durum="yukleniyor" />;
-  if (takimlar.isError || teslimler.isError || secenekler.isError || !takimlar.data || !teslimler.data || !secenekler.data) {
-    return <DurumKutusu durum="hata" hata={takimlar.error ?? teslimler.error ?? secenekler.error} mesaj="Çıkış ve iade yüklenemedi." yenile={() => { void takimlar.refetch(); void teslimler.refetch(); void secenekler.refetch(); }} />;
-  }
-  // Emir ekranından gelen "İade": o aparatın ilk teslimi açılır; kapanınca ya da iade alınınca istek düşer.
-  const istenen = iadeIstendi === null ? null : teslimler.data.teslimler.find((t) => t.kartKimlik === Number(iadeIstendi)) ?? null;
-  const acikIade = iade ?? istenen;
-  const takimListesi = takimlar.data.takimlar;
-  const sonTakimlar = son.flatMap((id) => takimListesi.filter((t) => t.kartKimlik === id));
-  const { alicilar, emirler } = secenekler;
-  return (
-    <div className="tc-tkm-yigin">
-      <SayfaBasligi baslik="Çıkış ve iade" simge="rotate" />
-      <div className="tc-tkm-iki">
-        <Kart baslik="Çıkış" simge="upload">
-          <CikisFormu takimlar={takimListesi} son={sonTakimlar} alicilar={alicilar} emirler={emirler} ilkKart={Number(adres.get('kart')) || null} ilkEmir={adres.get('emir') ?? ''} gonder={(g) => { cikis.mutate(g); }} />
-        </Kart>
-        <Kart baslik="Teslimdekiler" simge="clock" baslikEki={<span className="tc-tkm-soluk">{teslimler.data.teslimler.length} kayıt</span>}>
-          <AcikTeslimler teslimler={teslimler.data.teslimler} iade={iadeYaz} />
-        </Kart>
-      </div>
-      <IadePenceresi
-        key={acikIade === null ? 'kapali' : `${String(acikIade.konumKimligi)}-${String(acikIade.kartKimlik)}`} teslim={acikIade}
-        kapat={() => { iadeYaz(null); iadeIstendiYaz(null); }} onayla={(g) => { if (acikIade) iadeAl.mutate({ teslim: acikIade, ...g }); }}
-      />
     </div>
   );
 }
@@ -260,6 +262,7 @@ export function EmirTakimlariSayfasi() {
     onError: (h) => { bildirim.bildir('hata', hataIletisi(h, 'Takım listesi kaydedilemedi.')); },
   });
   const duzenlenir = yetki.var('takimhane.cikis-iade') && takimlar.data !== undefined;
+  const t = useTeslimPencereleri(yetki.var('takimhane.cikis-iade'));
   return (
     <div className="tc-tkm-yigin">
       <SayfaBasligi baslik="Emir takımları" simge="tool" />
@@ -281,22 +284,8 @@ export function EmirTakimlariSayfasi() {
           {liste.data.satirlar.length === 0 ? <p className="tc-tkm-bos">Bu emir için takım listesi girilmemiş.</p> : <EmirTakimlari liste={liste.data} />}
         </Kart>
       ))}
-      {emirId !== '' && <EmirAparatlari emirId={emirId} />}
-    </div>
-  );
-}
-
-// Açılış ve sayım toplu girişi (3762): Excel satır satır ön izlenir; boş göz açılış, dolu göz kör sayım. Tek satır için ana listedeki düğme.
-export function BaslangicStogu() {
-  const k = useKutuphane();
-  return (
-    <div className="tc-tkm-yigin">
-      <SayfaBasligi baslik="Açılış ve sayım" simge="upload" />
-      <Kart baslik="Excel'den toplu giriş" simge="file">
-        {k.isPending ? <DurumKutusu durum="yukleniyor" />
-          : k.isError || !k.satirlar ? <DurumKutusu durum="hata" hata={k.error} mesaj="Kütüphane yüklenemedi." yenile={k.refetch} />
-            : <TopluGiris kalemler={k.satirlar} />}
-      </Kart>
+      {emirId !== '' && <EmirAparatlari emirId={emirId} cikar={(kart) => { t.cikisAc(kart, emirId); }} iade={t.kartIadesi} />}
+      {t.pencereler}
     </div>
   );
 }
