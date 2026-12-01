@@ -174,6 +174,8 @@ export const raciKapsamSorgusu = z.object({
 
 export const raciFaaliyetSemasi = z.object({
   id: KIMLIK, surec: raciSureci, ad: z.string(), aciklama: z.string().nullable(), sira: z.number().int(), aktif: z.boolean(), surum: surumSemasi,
+  // Faaliyetin bağlı olduğu sistem işlemleri (4100 a); yalnız uyumsuzluğu göstermek içindir.
+  islemler: z.array(z.string()),
 });
 // kaynak: harfin geldiği yer; 'kapsam' bu kapsamda yazılmış fark, 'tesis' tesis matrisinden. Kapsamda '-' yazılmış hücre listede
 // harfsiz (null) ve kaynağı 'kapsam' olarak durur.
@@ -184,6 +186,9 @@ export const raciCevabi = z.object({
   faaliyetler: z.array(raciFaaliyetSemasi),
   roller: z.array(z.object({ id: KIMLIK, ad: z.string(), kisiler: z.array(z.object({ id: KIMLIK, ad: z.string() })) })),
   hucreler: z.array(raciHucreSemasi),
+  // yetkisiz: R ya da A var ama rolün faaliyetin işlemlerinden hiçbiri yok. harfsiz: rolün işlemi var, harfi yok (4100 a).
+  // Rolün işlemlerini ele verdiği için yalnız kisiler.rol-yonet olana dolu gelir; diğerine null (kart #586).
+  uyumsuzluklar: z.array(z.object({ faaliyetId: KIMLIK, rolId: KIMLIK, tur: z.enum(['yetkisiz', 'harfsiz']) })).nullable(),
 });
 
 const faaliyetAlanlari = {
@@ -191,6 +196,7 @@ const faaliyetAlanlari = {
   ad: z.string().trim().min(1).max(120),
   aciklama: z.string().trim().max(200).nullish(),
   sira: z.number().int().min(0).max(9999).optional(),
+  islemler: z.array(z.string().max(100)).max(20).optional(),
 };
 export const raciFaaliyetGovdesi = z.object(faaliyetAlanlari);
 export const raciFaaliyetGuncelleGovdesi = z.object({ ...faaliyetAlanlari, aktif: z.boolean(), ...beklenenSurum });
@@ -207,6 +213,7 @@ export type RaciHarfi = (typeof RACI_HARFLERI)[number];
 export type RaciCevabi = z.output<typeof raciCevabi>;
 export type RaciFaaliyeti = z.output<typeof raciFaaliyetSemasi>;
 export type RaciHucresi = z.output<typeof raciHucreSemasi>;
+export type RaciUyumsuzlugu = NonNullable<RaciCevabi['uyumsuzluklar']>[number];
 export type RaciFaaliyetGovdesi = z.input<typeof raciFaaliyetGovdesi>;
 export type RaciFaaliyetGuncelleGovdesi = z.input<typeof raciFaaliyetGuncelleGovdesi>;
 export type RaciKaydetGovdesi = z.input<typeof raciKaydetGovdesi>;

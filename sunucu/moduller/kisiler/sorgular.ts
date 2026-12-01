@@ -646,6 +646,30 @@ export async function raciSonSira(db: Db): Promise<number> {
   return (await db.tek<{ sira: number }>('SELECT COALESCE(max(sira), 0)::int AS sira FROM raci_faaliyeti'))?.sira ?? 0;
 }
 
+// Faaliyetin ilgili işlemleri (4100 a): yalnız uyumsuzluk göstermek için; yetki denetimi bakmaz.
+export function raciFaaliyetIslemleri(db: Db): Promise<{ faaliyetId: number; islem: string }[]> {
+  return db.sorgu(`SELECT faaliyet_id AS "faaliyetId", islem FROM raci_faaliyet_islemi ORDER BY faaliyet_id, islem`);
+}
+
+export async function raciFaaliyetIslemleriniYaz(db: Db, faaliyetId: number, islemler: readonly string[]): Promise<void> {
+  await db.sorgu('DELETE FROM raci_faaliyet_islemi WHERE faaliyet_id = $1', [faaliyetId]);
+  if (islemler.length === 0) return;
+  await db.sorgu(
+    'INSERT INTO raci_faaliyet_islemi (faaliyet_id, islem) SELECT $1, unnest($2::text[]) ON CONFLICT DO NOTHING',
+    [faaliyetId, islemler],
+  );
+}
+
+// Matristeki rollerin (bayraksız) verilen işlemlerden sahip oldukları; kişiye özel ek ya da alınan işlem rol uyumuna girmez.
+export function raciRolIslemleri(db: Db, islemler: readonly string[]): Promise<{ rolId: number; islem: string }[]> {
+  if (islemler.length === 0) return Promise.resolve([]);
+  return db.sorgu(
+    `SELECT ri.rol_id AS "rolId", ri.islem FROM rol_islemi ri JOIN rol r ON r.id = ri.rol_id
+      WHERE NOT r.yonetici AND ri.islem = ANY($1::text[]) ORDER BY ri.rol_id, ri.islem`,
+    [islemler],
+  );
+}
+
 export interface RaciHucreSatiri {
   faaliyetId: number; rolId: number; harf: 'R' | 'A' | 'C' | 'I' | '-';
 }

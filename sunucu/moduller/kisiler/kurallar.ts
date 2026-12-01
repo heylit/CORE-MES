@@ -393,3 +393,33 @@ export function etkinRaciHucreleri(tesis: readonly RaciKaydi[], kapsam: readonly
 export function raciFarkMi(tesisHarfi: RaciKaydi['harf'] | null, yeni: RaciKaydi['harf']): boolean {
   return yeni === '-' ? tesisHarfi !== null : tesisHarfi !== yeni;
 }
+
+// Sorumluluk ile sistem yetkisinin uyumu (4100 a). Yalnız gösterilir; atama engellenmez, yetki değişmez.
+// Faaliyet ilgili işlemlere bağlıysa: Yapan ya da Onaylayan rolün bu işlemlerin hiçbiri yoksa "yetkisiz"; işlemlerden birine
+// sahip rolün faaliyette harfi yoksa "harfsiz". İşlemi bağlanmamış ya da kullanımda olmayan faaliyet değerlendirilmez.
+export interface RaciUyumsuzlugu {
+  faaliyetId: number;
+  rolId: number;
+  tur: 'yetkisiz' | 'harfsiz';
+}
+
+export function raciUyumsuzluklari(
+  faaliyetler: readonly { id: number; aktif: boolean; islemler: readonly string[] }[],
+  rolIdleri: readonly number[],
+  rolIslemleri: ReadonlyMap<number, ReadonlySet<string>>,
+  hucreler: readonly Pick<EtkinRaciHucresi, 'faaliyetId' | 'rolId' | 'harf'>[],
+): RaciUyumsuzlugu[] {
+  const harf = new Map(hucreler.map((h) => [`${h.faaliyetId}:${h.rolId}`, h.harf]));
+  const sonuc: RaciUyumsuzlugu[] = [];
+  for (const f of faaliyetler) {
+    if (!f.aktif || f.islemler.length === 0) continue;
+    for (const rolId of rolIdleri) {
+      const islemleri = rolIslemleri.get(rolId);
+      const yetkili = f.islemler.some((i) => islemleri?.has(i) ?? false);
+      const h = harf.get(`${f.id}:${rolId}`) ?? null;
+      if ((h === 'R' || h === 'A') && !yetkili) sonuc.push({ faaliyetId: f.id, rolId, tur: 'yetkisiz' });
+      else if (h === null && yetkili) sonuc.push({ faaliyetId: f.id, rolId, tur: 'harfsiz' });
+    }
+  }
+  return sonuc;
+}

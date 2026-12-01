@@ -158,4 +158,61 @@ describe('sorumluluk matrisi (RACI; gerçek PostgreSQL, gerçek giriş)', () => 
     const m = (await istek(y, 'GET', '/raci')).json() as RaciCevabi;
     assert.deepEqual(m.faaliyetler.filter((x) => x.id === f.id).map((x) => [x.ad, x.aktif]), [['Fatura onayı deneme', false]]);
   });
+  test('4100 a: faaliyet sistem işlemlerine bağlanır; uyumsuzluk işaretlenir, rol yetkileri değişmez', async () => {
+    const y = await cerez('yonetici');
+    const kalite = await rolId('kalite');
+    const operator = await rolId('operator');
+    // Kalitede olup operatörde olmayan bir işlem: kalite I alır (uyumlu), operatör R alır (yetkisiz).
+    const ortak = await vt().tek<{ islem: string }>(
+      'SELECT islem FROM rol_islemi WHERE rol_id = $1 AND islem NOT IN (SELECT islem FROM rol_islemi WHERE rol_id = $2) ORDER BY islem LIMIT 1', [kalite, operator]);
+    assert.ok(ortak, 'kalite rolünde operatörde olmayan işlem yok');
+    const islem = ortak.islem;
+    const yetkiOnce = await vt().sorgu<{ n: string }>('SELECT count(*) AS n FROM rol_islemi');
+
+    assert.equal((await istek(y, 'POST', '/raci/faaliyetler', { surec: 'kalite', ad: 'Uyum bilinmeyen', islemler: ['yok.boyle-islem'] })).statusCode, 400);
+    assert.equal((await istek(y, 'POST', '/raci/faaliyetler', { surec: 'kalite', ad: 'Uyum biçimsiz', islemler: ['Kalite Onay'] })).statusCode, 400);
+    const eklenen = await istek(y, 'POST', '/raci/faaliyetler', { surec: 'kalite', ad: 'Uyum deneme', islemler: [islem, islem] });
+    assert.equal(eklenen.statusCode, 200, eklenen.body);
+    const f = eklenen.json() as { id: number; surum: number; islemler: string[] };
+    assert.deepEqual(f.islemler, [islem]);
+
+    const kayit = await istek(y, 'POST', '/raci/kaydet', { degisiklikler: [{ faaliyetId: f.id, rolId: kalite, harf: 'I' }, { faaliyetId: f.id, rolId: operator, harf: 'R' }] });
+    assert.equal(kayit.statusCode, 200, kayit.body);
+    const m = kayit.json() as RaciCevabi;
+    const bu = (m.uyumsuzluklar ?? []).filter((u) => u.faaliyetId === f.id);
+    assert.deepEqual(bu.filter((u) => u.tur === 'yetkisiz').map((u) => u.rolId), [operator]);
+    assert.equal(bu.some((u) => u.rolId === kalite), false);
+    // Harfsiz listesi, işlemi olup harfi olmayan bayraksız rollerin tamamıdır.
+    const beklenenHarfsiz = (await vt().sorgu<{ id: number }>(
+      'SELECT r.id FROM rol r JOIN rol_islemi ri ON ri.rol_id = r.id WHERE NOT r.yonetici AND ri.islem = $1 AND r.id <> $2 ORDER BY r.id', [islem, kalite])).map((r) => r.id);
+    assert.deepEqual(bu.filter((u) => u.tur === 'harfsiz').map((u) => u.rolId).sort((a, b) => a - b), beklenenHarfsiz);
+    assert.equal(m.faaliyetler.find((x) => x.id === f.id)?.islemler.join(), islem);
+
+    // Bağsız güncelleme bağı korur; boş liste bağı kaldırır ve işaret kalkar.
+    const ad = await istek(y, 'POST', `/raci/faaliyetler/${f.id}/guncelle`, { surec: 'kalite', ad: 'Uyum deneme 2', aktif: true, surum: f.surum });
+    assert.equal(ad.statusCode, 200, ad.body);
+    const f2 = ad.json() as { surum: number; islemler: string[] };
+    assert.deepEqual(f2.islemler, [islem]);
+    const bos = await istek(y, 'POST', `/raci/faaliyetler/${f.id}/guncelle`, { surec: 'kalite', ad: 'Uyum deneme 2', aktif: true, surum: f2.surum, islemler: [] });
+    assert.equal(bos.statusCode, 200, bos.body);
+    const sonra = (await istek(y, 'GET', '/raci')).json() as RaciCevabi;
+    assert.equal((sonra.uyumsuzluklar ?? []).some((u) => u.faaliyetId === f.id), false);
+
+    // Risk 4100 D1: uyumsuzluk rolün işlemlerini ele verir; rol-işlem matrisi gibi yalnız rol yönetene açık (kart #586).
+    // Personeli okuyan ama rolleri yönetmeyen müdür ve raci-yaz'ı olan üretim müdürü listeyi almaz; yönetici alır.
+    for (const rol of ['mudur', 'uretim_muduru']) {
+      const yetki = await vt().tek('SELECT 1 FROM rol_islemi WHERE rol_id = $1 AND islem = $2', [await rolId(rol), 'kisiler.rol-yonet']);
+      assert.equal(yetki, null, `${rol} rol-yonet taşımamalı (test ön koşulu)`);
+      const okuma = await istek(await cerez(rol), 'GET', '/raci');
+      assert.equal(okuma.statusCode, 200, okuma.body);
+      assert.equal((okuma.json() as RaciCevabi).uyumsuzluklar, null, rol);
+    }
+    const geriYaz = await istek(await cerez('uretim_muduru'), 'POST', '/raci/kaydet', { degisiklikler: [{ faaliyetId: f.id, rolId: operator, harf: 'R' }] });
+    assert.equal(geriYaz.statusCode, 200, geriYaz.body);
+    assert.equal((geriYaz.json() as RaciCevabi).uyumsuzluklar, null);
+    assert.ok(Array.isArray(((await istek(y, 'GET', '/raci')).json() as RaciCevabi).uyumsuzluklar));
+
+    // Matris hiçbir rolün yetkisini değiştirmez.
+    assert.deepEqual(await vt().sorgu<{ n: string }>('SELECT count(*) AS n FROM rol_islemi'), yetkiOnce);
+  });
 });

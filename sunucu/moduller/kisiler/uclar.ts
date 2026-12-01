@@ -234,7 +234,8 @@ export const uclar = [
     yetki: 'kisiler.oku',
     sorgu: raciKapsamSorgusu,
     cevap: raciCevabi,
-    isle: ({ db, sorgu }) => raciGetir(db, sorgu.isMerkeziId ?? null, sorgu.istasyonId ?? null),
+    // Uyumsuzluk rolün işlemlerini ele verir; yalnız rol yönetene (kart #586, Risk 4100 D1).
+    isle: ({ db, kullanici, sorgu }) => raciGetir(db, sorgu.isMerkeziId ?? null, sorgu.istasyonId ?? null, bayrakGorur(kullanici)),
   }),
   uc({
     yontem: 'POST',
@@ -242,7 +243,7 @@ export const uclar = [
     yetki: 'kisiler.raci-yaz',
     govde: raciKaydetGovdesi,
     cevap: raciCevabi,
-    isle: ({ db, kullanici, govde }) => raciKaydet(db, kullanici.id, govde),
+    isle: ({ db, kullanici, govde }) => raciKaydet(db, kullanici.id, govde, bayrakGorur(kullanici)),
   }),
   uc({
     yontem: 'POST',

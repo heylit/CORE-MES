@@ -4,21 +4,29 @@ import type {
   RaciCevabi, RaciFaaliyeti, RaciFaaliyetGovdesi, RaciFaaliyetGuncelleGovdesi, RaciHarfi, RaciKaydetGovdesi, RaciSureci,
 } from '#paylasilan/sozlesme/kisiler.ts';
 import type { IsMerkezleriCevabi, IstasyonlarCevabi } from '#paylasilan/sozlesme/istasyonlar.ts';
+import { grupAdi, islemAdi, islemGrubu } from '#paylasilan/islem-adlari.ts';
 import {
-  Dugme, DurumKutusu, Girdi, IsaretKutusu, Kart, Pencere, Rozet, Secim, Simge, useBildirim,
+  AramaliSecim, Dugme, DurumKutusu, Girdi, IsaretKutusu, Kart, Pencere, Rozet, Secim, Simge, useBildirim,
 } from '../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { useOturum } from '../../ortak/veri/oturum.ts';
 import { anahtarlar } from './anahtarlar.ts';
-import { RACI_ONERILEN, RACI_SIRASI, SUREC_ADLARI, ayniMi, eksikMetni, kapsamAyristir, kapsamDegeri, raciEksikleri, sonrakiHarf, type Kapsam, type TaslakHarf } from './raci.ts';
+import {
+  RACI_EN_COK_ISLEM, RACI_ONERILEN, RACI_SIRASI, SUREC_ADLARI, ayniMi, eksikMetni, harfsizMetni, islemSecenekleri, kapsamAyristir, kapsamDegeri, raciEksikleri,
+  sonrakiHarf, uyumMetni, uyumsuzlukHaritasi, type Kapsam, type TaslakHarf,
+} from './raci.ts';
 import './raci.css';
 
 const HARF_ADI: Record<RaciHarfi, string> = { R: 'Yapan', A: 'Onaylayan', C: 'Danışılan', I: 'Bilgilendirilen' };
 const KISI_GOSTER = 3;
 
-function HarfKutusu({ harf, ozel, etiket, tikla }: { harf: RaciHarfi | null; ozel: boolean; etiket: string; tikla?: () => void }) {
-  const sinif = `tc-raci-harf${harf ? ` tc-raci-${harf}` : ' tc-raci-bos'}${ozel ? ' tc-raci-ozel' : ''}`;
-  const ad = `${etiket}: ${harf ? HARF_ADI[harf] : 'boş'}${ozel ? ', bu kapsama özel' : ''}`;
+// yetkisiz: harf var, rolün faaliyete bağlı sistem yetkilerinden hiçbiri yok; harfsiz: yetkisi var, harfi yok (4100 a).
+type Uyum = 'yetkisiz' | 'harfsiz' | undefined;
+const UYUM_ADI: Record<'yetkisiz' | 'harfsiz', string> = { yetkisiz: 'rolün bu işin sistem yetkisi yok', harfsiz: 'rolün sistem yetkisi var, harfi yok' };
+
+function HarfKutusu({ harf, ozel, etiket, uyum, tikla }: { harf: RaciHarfi | null; ozel: boolean; etiket: string; uyum?: Uyum; tikla?: () => void }) {
+  const sinif = `tc-raci-harf${harf ? ` tc-raci-${harf}` : ' tc-raci-bos'}${ozel ? ' tc-raci-ozel' : ''}${uyum ? ` tc-raci-${uyum}` : ''}`;
+  const ad = `${etiket}: ${harf ? HARF_ADI[harf] : 'boş'}${ozel ? ', bu kapsama özel' : ''}${uyum ? `, ${UYUM_ADI[uyum]}` : ''}`;
   if (!tikla) return <span className={sinif} aria-label={ad} title={ad}>{harf ?? '·'}</span>;
   return <button type="button" className={sinif} aria-label={ad} title={ad} onClick={tikla}>{harf ?? '·'}</button>;
 }
@@ -31,10 +39,11 @@ function FaaliyetPenceresi({ kayit, kapat }: { kayit: RaciFaaliyeti | 'yeni' | n
   const [ad, adYaz] = useState(mevcut?.ad ?? '');
   const [aciklama, aciklamaYaz] = useState(mevcut?.aciklama ?? '');
   const [aktif, aktifYaz] = useState(mevcut?.aktif ?? true);
+  const [islemler, islemlerYaz] = useState<string[]>(mevcut?.islemler ?? []);
   const kaydet = useMutation({
     mutationFn: () => mevcut
-      ? api.post<RaciFaaliyeti>(`/raci/faaliyetler/${mevcut.id}/guncelle`, { surec, ad, aciklama: aciklama || null, sira: mevcut.sira, aktif, surum: mevcut.surum } satisfies RaciFaaliyetGuncelleGovdesi)
-      : api.post<RaciFaaliyeti>('/raci/faaliyetler', { surec, ad, aciklama: aciklama || null } satisfies RaciFaaliyetGovdesi),
+      ? api.post<RaciFaaliyeti>(`/raci/faaliyetler/${mevcut.id}/guncelle`, { surec, ad, aciklama: aciklama || null, sira: mevcut.sira, aktif, surum: mevcut.surum, islemler } satisfies RaciFaaliyetGuncelleGovdesi)
+      : api.post<RaciFaaliyeti>('/raci/faaliyetler', { surec, ad, aciklama: aciklama || null, islemler } satisfies RaciFaaliyetGovdesi),
     onSuccess: () => {
       void istemci.invalidateQueries({ queryKey: ['kisiler', 'raci'] });
       bildir('tamam', mevcut ? 'Faaliyet güncellendi.' : 'Faaliyet eklendi.');
@@ -49,6 +58,25 @@ function FaaliyetPenceresi({ kayit, kapat }: { kayit: RaciFaaliyeti | 'yeni' | n
           secenekler={RACI_SIRASI.map((s) => ({ deger: s, baslik: SUREC_ADLARI[s] }))} />
         <Girdi etiket="Faaliyet" required maxLength={120} value={ad} onChange={(o) => adYaz(o.target.value)} placeholder="Örnek: İlk parça onayı" />
         <Girdi etiket="Açıklama" maxLength={200} value={aciklama} onChange={(o) => aciklamaYaz(o.target.value)} placeholder="Hangi sayfada, ne zaman" />
+        <div className="tc-raci-yetki">
+          <div className="tc-alan">
+            <span className="tc-alan-etiket" aria-hidden="true">Bağlı sistem yetkileri</span>
+            <AramaliSecim etiket="Bağlı sistem yetkileri" secenekler={islemSecenekleri(islemler)} deger="" yerTutucu="Yetki ekle"
+              disabled={islemler.length >= RACI_EN_COK_ISLEM} sec={(i) => { if (i) islemlerYaz((l) => [...l, i]); }} />
+            <p className="tc-alan-alt">R ya da A verilen rolde bu yetkilerden en az biri olmalı; yalnız karşılaştırmadır, yetki vermez. Uyumsuzluk işaretlerini rolleri yöneten görür.</p>
+          </div>
+          {islemler.length > 0 && (
+            <ul className="tc-raci-yetkiler" aria-label="Seçili yetkiler">
+              {islemler.map((i) => (
+                <li key={i}>
+                  <span>{islemAdi(i)}<small>{grupAdi(islemGrubu(i))}</small></span>
+                  <button type="button" className="tc-raci-yetki-sil" aria-label={`${islemAdi(i)} bağını kaldır`} title="Bağı kaldır"
+                    onClick={() => islemlerYaz((l) => l.filter((x) => x !== i))}><Simge ad="x" boyut="k" /></button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
         {mevcut && <IsaretKutusu etiket="Kullanımda" checked={aktif} onChange={(o) => aktifYaz(o.target.checked)} />}
         {kaydet.isError && <p role="alert" className="tc-raci-hata">{hataIletisi(kaydet.error, 'Kaydedilemedi.')}</p>}
         <div className="tc-raci-form-alt">
@@ -122,6 +150,19 @@ export function Raci() {
   const satirHarfleri = (f: RaciFaaliyeti) => roller.map((r) => etkin(`${f.id}:${r.id}`).harf);
   const eksikler = roller.length === 0 ? new Set<string>() : raciEksikleri(faaliyetler.filter((f) => f.aktif).map((f) => ({ ad: f.ad, harfler: satirHarfleri(f) })));
   const ozelSayisi = m.hucreler.filter((h) => h.kaynak === 'kapsam').length;
+  // null: kişi rolleri yönetmez; rolün işlemlerini ele veren işaretler ona gösterilmez (kart #586, Risk 4100 D1).
+  const uyumVar = m.uyumsuzluklar !== null;
+  const uyum = uyumsuzlukHaritasi(m.uyumsuzluklar ?? []);
+  const gorunenFaaliyet = new Set(faaliyetler.filter((f) => f.aktif).map((f) => f.id));
+  const gorunenUyum = (m.uyumsuzluklar ?? []).filter((u) => gorunenFaaliyet.has(u.faaliyetId));
+  const uyumUyarisi = uyumVar && uyumMetni(
+    gorunenUyum.filter((u) => u.tur === 'yetkisiz').length,
+    gorunenUyum.filter((u) => u.tur === 'harfsiz').length,
+    faaliyetler.filter((f) => f.aktif && f.islemler.length === 0).length,
+  );
+  const rolAdi = new Map(m.roller.map((r) => [r.id, r.ad]));
+  // Sütunu olmayan rol de yetkisiyle görünmeli: harfsiz roller satırda adıyla yazılır.
+  const harfsizRoller = (f: RaciFaaliyeti) => gorunenUyum.filter((u) => u.faaliyetId === f.id && u.tur === 'harfsiz').map((u) => rolAdi.get(u.rolId) ?? '');
   const tikla = (f: RaciFaaliyeti, rolId: number) => () => {
     const anahtar = `${f.id}:${rolId}`;
     const simdi = etkin(anahtar);
@@ -166,6 +207,7 @@ export function Raci() {
         <p className="tc-raci-lejant">
           {(['R', 'A', 'C', 'I'] as const).map((h) => <span key={h}><HarfKutusu harf={h} ozel={false} etiket={h} /> {HARF_ADI[h]}{h === 'A' ? ' (tek)' : ''}</span>)}
           {kapsamli && <span><HarfKutusu harf="R" ozel etiket="Özel" /> Bu kapsama özel</span>}
+          {uyumVar && <span><HarfKutusu harf="R" ozel={false} uyum="yetkisiz" etiket="Yetkisiz" /> Sistem yetkisi yok</span>}
         </p>
         {yazabilir && m.faaliyetler.length > 0 && roller.length === 0 ? (
           <p className="tc-raci-ipucu" role="status">Henüz rol sütunu yok. "Rol sütunu ekle" ile rolleri seçin; sonra hücrelere harf verin.</p>
@@ -204,10 +246,13 @@ export function Raci() {
                           <th scope="row" className="tc-raci-ilk">
                             {yazabilir ? <button type="button" className="tc-raci-ad" onClick={() => pencereYaz(f)}>{f.ad}</button> : <span>{f.ad}</span>}
                             {f.aciklama && <small>{f.aciklama}</small>}
+                            {f.aktif && harfsizRoller(f).length > 0 && <small className="tc-raci-harfsiz-not" title={harfsizRoller(f).join(', ')}>{harfsizMetni(harfsizRoller(f))}</small>}
                           </th>
                           {roller.map((r) => {
-                            const e = etkin(`${f.id}:${r.id}`);
-                            return <td key={r.id}><HarfKutusu harf={e.harf} ozel={kapsamli && e.ozel} etiket={`${f.ad}, ${r.ad}`} {...(yazabilir ? { tikla: tikla(f, r.id) } : {})} /></td>;
+                            const anahtar = `${f.id}:${r.id}`;
+                            const e = etkin(anahtar);
+                            const u = f.aktif && !taslak.has(anahtar) ? uyum.get(anahtar) : undefined;
+                            return <td key={r.id}><HarfKutusu harf={e.harf} ozel={kapsamli && e.ozel} uyum={u} etiket={`${f.ad}, ${r.ad}`} {...(yazabilir ? { tikla: tikla(f, r.id) } : {})} /></td>;
                           })}
                         </tr>
                       );
@@ -232,6 +277,11 @@ export function Raci() {
         {eksikler.size > 0 && (
           <p className="tc-raci-uyari" role="status"><Simge ad="alert" boyut="k" />
             <span>{eksikMetni([...eksikler])}</span>
+          </p>
+        )}
+        {uyumUyarisi && (
+          <p className="tc-raci-uyari" role="status"><Simge ad="alert" boyut="k" />
+            <span>{uyumUyarisi}{yazabilir ? ' Bağı faaliyetin adına dokunarak düzenleyin; yetkiler Sistem Ayarları > Yetkiler\'de verilir.' : ''}</span>
           </p>
         )}
         {kaydet.isError && <p role="alert" className="tc-raci-hata">{hataIletisi(kaydet.error, 'Kaydedilemedi.')}</p>}

@@ -48,6 +48,8 @@ oturum, satin-alma, uretim-emirleri.
 - `raci_hucresi` kapsamı `is_merkezi` ve `istasyon` tablolarına (istasyonlar modülü) yalnız yabancı anahtarla bağlanır,
   `ON DELETE CASCADE`: iş merkezi ya da istasyon silinince o kapsamdaki farklar da sessizce gider (Risk 3974-1 madde 1, kabul).
   kisiler istasyonlar'ı ithal edemez (istasyonlar kisiler'e bağımlı); kapsamın varlığını yabancı anahtar denetler.
+- `raci_faaliyet_islemi` (4100 a) faaliyeti sistem işlemlerine (`rol_islemi.islem` ile aynı kod) bağlar; kisiler'indir. Yalnız
+  uyumsuzluk işareti için okunur (R/A verilmiş rolde bağlı işlem yok; işlemi olan rolde harf yok); yetki ne verir ne alır.
 
 ## Doğal sahibi başka modül olabilecekler
 

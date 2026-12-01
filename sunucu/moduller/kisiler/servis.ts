@@ -26,10 +26,10 @@ import {
 import type { KisiSatiri, RolSatiri } from './sorgular.ts';
 import { ikRolSatirlari, kisiSecimAra as kisiSecimSatirlari, kokluKullaniciAdlari } from './sorgular.ts';
 import * as sorgular from './sorgular.ts';
-import { etkinRaciHucreleri, raciFarkMi } from './kurallar.ts';
+import { etkinRaciHucreleri, raciFarkMi, raciUyumsuzluklari } from './kurallar.ts';
 import type { RaciCevabi, RaciFaaliyeti, RaciSureci } from '#paylasilan/sozlesme/kisiler.ts';
 
-type RaciFaaliyetGirdisi = { surec: RaciSureci; ad: string; aciklama?: string | null | undefined; sira?: number | undefined };
+type RaciFaaliyetGirdisi = { surec: RaciSureci; ad: string; aciklama?: string | null | undefined; sira?: number | undefined; islemler?: readonly string[] | undefined };
 type RaciKaydetGirdisi = { isMerkeziId?: number | null | undefined; istasyonId?: number | null | undefined; degisiklikler: { faaliyetId: number; rolId: number; harf: 'R' | 'A' | 'C' | 'I' | '-' | null }[] };
 
 const SON_ROL_KISITI = 'kisi_giris_rol_ister';
@@ -712,25 +712,53 @@ const RACI_KISITLARI = {
   raci_hucresi_istasyon_id_fkey: 'İstasyon bulunamadı.',
 } as const;
 
-const raciFaaliyeti = (f: sorgular.RaciFaaliyetSatiri): RaciFaaliyeti => ({ ...f, surec: f.surec as RaciSureci });
+const raciFaaliyeti = (f: sorgular.RaciFaaliyetSatiri, islemler: readonly string[]): RaciFaaliyeti => ({ ...f, surec: f.surec as RaciSureci, islemler: [...islemler] });
 
-export async function raciGetir(db: Db, isMerkeziId: number | null, istasyonId: number | null): Promise<RaciCevabi> {
+async function faaliyetIslemleri(db: Db): Promise<Map<number, string[]>> {
+  const sonuc = new Map<number, string[]>();
+  for (const s of await sorgular.raciFaaliyetIslemleri(db)) sonuc.set(s.faaliyetId, [...(sonuc.get(s.faaliyetId) ?? []), s.islem]);
+  return sonuc;
+}
+
+// Faaliyete bağlanan işlemler kayıtlı işlem olmalı (4100 a); tekrar ayıklanır, sıra korunmaz (adla sıralanır).
+function islemleriDenetle(islemler: readonly string[]): string[] {
+  const bilinmeyen = islemler.filter((i) => !islemMi(i));
+  if (bilinmeyen.length > 0) throw dogrulama(`Bilinmeyen işlem: ${bilinmeyen.slice(0, 3).join(', ')}.`);
+  return [...new Set(islemler)].sort();
+}
+
+// uyumGorur: uyumsuzluk listesi hangi rolün hangi işleme sahip olduğunu ele verir; rol-işlem matrisi gibi yalnız rol yönetene
+// açıktır (kart #586). Diğerine null döner (Risk 4100 D1).
+export async function raciGetir(db: Db, isMerkeziId: number | null, istasyonId: number | null, uyumGorur: boolean): Promise<RaciCevabi> {
   const kapsamVar = isMerkeziId !== null || istasyonId !== null;
-  const faaliyetler = await sorgular.raciFaaliyetleri(db);
+  const satirlar = await sorgular.raciFaaliyetleri(db);
+  const baglar = await faaliyetIslemleri(db);
+  const faaliyetler = satirlar.map((f) => raciFaaliyeti(f, baglar.get(f.id) ?? []));
   const roller = await sorgular.raciRolleri(db);
   const tesis = await sorgular.raciHucreleri(db, null, null);
   const kapsam = kapsamVar ? await sorgular.raciHucreleri(db, isMerkeziId, istasyonId) : [];
-  return { faaliyetler: faaliyetler.map(raciFaaliyeti), roller, hucreler: etkinRaciHucreleri(tesis, kapsam) };
+  const hucreler = etkinRaciHucreleri(tesis, kapsam);
+  if (!uyumGorur) return { faaliyetler, roller, hucreler, uyumsuzluklar: null };
+  const rolIslemleri = new Map<number, Set<string>>();
+  for (const s of await sorgular.raciRolIslemleri(db, [...new Set(faaliyetler.flatMap((f) => f.islemler))])) {
+    rolIslemleri.set(s.rolId, (rolIslemleri.get(s.rolId) ?? new Set()).add(s.islem));
+  }
+  const uyumsuzluklar = raciUyumsuzluklari(faaliyetler, roller.map((r) => r.id), rolIslemleri, hucreler);
+  return { faaliyetler, roller, hucreler, uyumsuzluklar };
 }
 
 export async function raciFaaliyetiEkle(db: Db, g: RaciFaaliyetGirdisi): Promise<RaciFaaliyeti> {
+  const islemler = islemleriDenetle(g.islemler ?? []);
   const sira = g.sira ?? (await sorgular.raciSonSira(db)) + 10;
   const satir = await kisitKorumali(RACI_KISITLARI, () => sorgular.raciFaaliyetiEkle(db, { surec: g.surec, ad: g.ad, aciklama: g.aciklama ?? null, sira }));
   if (satir === null) throw new Error('raci_faaliyeti eklenemedi');
-  return raciFaaliyeti(satir);
+  await sorgular.raciFaaliyetIslemleriniYaz(db, satir.id, islemler);
+  return raciFaaliyeti(satir, islemler);
 }
 
+// islemler verilmezse faaliyetin bağı olduğu gibi kalır (eski istemci ve yalnız ad düzeltmesi).
 export async function raciFaaliyetiGuncelle(db: Db, id: number, g: RaciFaaliyetGirdisi & { aktif: boolean; surum: number }): Promise<RaciFaaliyeti> {
+  const yeniIslemler = g.islemler === undefined ? null : islemleriDenetle(g.islemler);
   const satir = await surumluGuncelle({
     guncelle: () => kisitKorumali(RACI_KISITLARI, async () => sorgular.raciFaaliyetiGuncelle(db, id, g.surum, {
       surec: g.surec, ad: g.ad, aciklama: g.aciklama ?? null, sira: g.sira ?? (await sorgular.raciSonSira(db)) + 10, aktif: g.aktif,
@@ -738,11 +766,12 @@ export async function raciFaaliyetiGuncelle(db: Db, id: number, g: RaciFaaliyetG
     varMi: () => sorgular.raciFaaliyetiVarMi(db, id),
     bulunamadiIletisi: 'Faaliyet bulunamadı.',
   });
-  return raciFaaliyeti(satir);
+  if (yeniIslemler !== null) await sorgular.raciFaaliyetIslemleriniYaz(db, id, yeniIslemler);
+  return raciFaaliyeti(satir, yeniIslemler ?? (await faaliyetIslemleri(db)).get(id) ?? []);
 }
 
 // Kapsamda tesisle aynı harf fark değildir: yazılmaz, varsa silinir. Hepsi ya da hiçbiri yazılır (tek transaction).
-export async function raciKaydet(db: Db, kisiId: number, g: RaciKaydetGirdisi): Promise<RaciCevabi> {
+export async function raciKaydet(db: Db, kisiId: number, g: RaciKaydetGirdisi, uyumGorur: boolean): Promise<RaciCevabi> {
   const isMerkeziId = g.isMerkeziId ?? null;
   const istasyonId = g.istasyonId ?? null;
   const kapsamVar = isMerkeziId !== null || istasyonId !== null;
@@ -759,5 +788,5 @@ export async function raciKaydet(db: Db, kisiId: number, g: RaciKaydetGirdisi): 
       else await sorgular.raciHucresiSil(db, hedef);
     }
   });
-  return raciGetir(db, isMerkeziId, istasyonId);
+  return raciGetir(db, isMerkeziId, istasyonId, uyumGorur);
 }

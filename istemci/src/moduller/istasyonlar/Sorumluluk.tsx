@@ -18,6 +18,10 @@ const SUREC_ADI: Record<RaciSureci, string> = {
 };
 const SURECLER = Object.keys(SUREC_ADI) as RaciSureci[];
 const KISI_GOSTER = 3;
+// Harfsiz roller satırda en çok üç adla; satır uzayıp yetkisiz hücreyi gömmesin (Arayüz 4100). Personel ekranıyla aynı sınır.
+const HARFSIZ_GOSTER = 3;
+const harfsizMetni = (adlar: readonly string[]) =>
+  `Yetkisi var, harfi yok: ${adlar.slice(0, HARFSIZ_GOSTER).join(', ')}${adlar.length > HARFSIZ_GOSTER ? ` +${String(adlar.length - HARFSIZ_GOSTER)} rol` : ''}`;
 
 // Seçim değeri: '' tesis, 'm<id>' iş merkezi, 'i<id>' istasyon.
 function sorguMetni(kapsam: string): string {
@@ -27,10 +31,14 @@ function sorguMetni(kapsam: string): string {
   return '';
 }
 
-function Harf({ harf, ozel, etiket }: { harf: RaciHarfi | null; ozel: boolean; etiket: string }) {
-  const ad = `${etiket}: ${harf ? HARF_ADI[harf] : 'boş'}${ozel ? ', bu kapsama özel' : ''}`;
+// Sistem yetkisiyle uyumsuzluk (4100 a): yetkisiz harf var ama rolün faaliyete bağlı yetkisi yok; harfsiz yetkisi var, harfi yok.
+type Uyum = 'yetkisiz' | 'harfsiz';
+const UYUM_ADI: Record<Uyum, string> = { yetkisiz: 'rolün bu işin sistem yetkisi yok', harfsiz: 'rolün sistem yetkisi var, harfi yok' };
+
+function Harf({ harf, ozel, etiket, uyum }: { harf: RaciHarfi | null; ozel: boolean; etiket: string; uyum?: Uyum | undefined }) {
+  const ad = `${etiket}: ${harf ? HARF_ADI[harf] : 'boş'}${ozel ? ', bu kapsama özel' : ''}${uyum ? `, ${UYUM_ADI[uyum]}` : ''}`;
   return (
-    <span className={`tc-ist-raci-harf${harf ? ` tc-ist-raci-${harf}` : ' tc-ist-raci-bos'}${ozel ? ' tc-ist-raci-ozel' : ''}`} role="img" aria-label={ad} title={ad}>
+    <span className={`tc-ist-raci-harf${harf ? ` tc-ist-raci-${harf}` : ' tc-ist-raci-bos'}${ozel ? ' tc-ist-raci-ozel' : ''}${uyum ? ` tc-ist-raci-${uyum}` : ''}`} role="img" aria-label={ad} title={ad}>
       {harf ?? '·'}
     </span>
   );
@@ -53,6 +61,7 @@ export function Sorumluluk() {
   });
   const m = veri.data;
   const hucre = useMemo(() => new Map((m?.hucreler ?? []).map((h) => [`${h.faaliyetId}:${h.rolId}`, h])), [m]);
+  const uyum = useMemo(() => new Map((m?.uyumsuzluklar ?? []).map((u) => [`${u.faaliyetId}:${u.rolId}`, u.tur])), [m]);
 
   const kapsamSecenekleri = [
     { deger: '', baslik: 'Tesis geneli' },
@@ -69,7 +78,23 @@ export function Sorumluluk() {
     if (faaliyetler.length === 0 || roller.length === 0) {
       return <DurumKutusu durum="bos" mesaj="Bu kapsamda henüz sorumluluk yazılmamış. Matris Personel > Sorumluluk'ta yazılır." />;
     }
+    const gorunen = new Set(faaliyetler.map((f) => f.id));
+    // null: kişi rolleri yönetmez; işaret gösterilmez (kart #586, Risk 4100 D1).
+    const liste = (m.uyumsuzluklar ?? []).filter((u) => gorunen.has(u.faaliyetId));
+    const rolAdi = new Map(m.roller.map((r) => [r.id, r.ad]));
+    const harfsizRoller = (id: number) => liste.filter((u) => u.faaliyetId === id && u.tur === 'harfsiz').map((u) => rolAdi.get(u.rolId) ?? '');
+    const yetkisiz = liste.filter((u) => u.tur === 'yetkisiz').length;
+    const harfsiz = liste.length - yetkisiz;
     return (
+      <>
+      {liste.length > 0 && (
+        <p className="tc-ist-raci-uyari" role="status"><Simge ad="alert" boyut="k" />
+          <span>Sistem yetkileriyle karşılaştırma: {[
+            yetkisiz > 0 ? `${yetkisiz} hücrede harf var ama rolün bu işin sistem yetkisi yok` : '',
+            harfsiz > 0 ? `${harfsiz} yerde rolün sistem yetkisi var ama harfi yok` : '',
+          ].filter(Boolean).join('; ')}.</span>
+        </p>
+      )}
       <div className="tc-ist-raci-kap">
         <table className="tc-ist-raci-tablo" aria-label="Sorumluluk matrisi">
           <thead>
@@ -86,10 +111,12 @@ export function Sorumluluk() {
                 <tr key={s} className="tc-ist-raci-grup"><th scope="rowgroup" colSpan={roller.length + 1}><span>{SUREC_ADI[s]}</span></th></tr>,
                 ...grup.map((f) => (
                   <tr key={f.id}>
-                    <th scope="row" className="tc-ist-raci-ilk">{f.ad}{f.aciklama && <small>{f.aciklama}</small>}</th>
+                    <th scope="row" className="tc-ist-raci-ilk">{f.ad}{f.aciklama && <small>{f.aciklama}</small>}
+                      {harfsizRoller(f.id).length > 0 && <small className="tc-ist-raci-harfsiz-not" title={harfsizRoller(f.id).join(', ')}>{harfsizMetni(harfsizRoller(f.id))}</small>}
+                    </th>
                     {roller.map((r) => {
                       const h = hucre.get(`${f.id}:${r.id}`);
-                      return <td key={r.id}><Harf harf={h?.harf ?? null} ozel={kapsamli && h?.kaynak === 'kapsam'} etiket={`${f.ad}, ${r.ad}`} /></td>;
+                      return <td key={r.id}><Harf harf={h?.harf ?? null} ozel={kapsamli && h?.kaynak === 'kapsam'} uyum={uyum.get(`${f.id}:${r.id}`)} etiket={`${f.ad}, ${r.ad}`} /></td>;
                     })}
                   </tr>
                 )),
@@ -109,6 +136,7 @@ export function Sorumluluk() {
           </tfoot>
         </table>
       </div>
+      </>
     );
   };
 
@@ -126,6 +154,7 @@ export function Sorumluluk() {
       <p className="tc-ist-raci-lejant">
         {(['R', 'A', 'C', 'I'] as const).map((h) => <span key={h}><Harf harf={h} ozel={false} etiket={h} /> {HARF_ADI[h]}</span>)}
         {kapsamli && <span><Harf harf="R" ozel etiket="Özel" /> Bu kapsama özel</span>}
+        {m?.uyumsuzluklar && <span><Harf harf="R" ozel={false} uyum="yetkisiz" etiket="Yetkisiz" /> Sistem yetkisi yok</span>}
       </p>
       {icerik()}
     </div>
