@@ -61,10 +61,11 @@ export async function oee(db: Db, kullanici: Kullanici, sorgu: OeeSorgusu, simdi
     const gunBas = Math.max(bas, tesisGunBasi(g));
     const gunBit = Math.min(bit, tesisGunBasi(gunEkle(g, 1)));
     if (gunBit <= gunBas) continue;
-    const atamalar = (await makineKisiAtamalari(db, { tarih: g })).filter((a) => makineSet.has(a.makineId));
+    // OE-05: pay kişinin bütün makine atamalarına bölünür; kapsam dışı ya da listelenmeyen makinedeki payı bu okumaya düşmez.
+    const atamalar = await makineKisiAtamalari(db, { tarih: g });
     gunler.push({ bas: gunBas, bit: gunBit, paylar: kisiPaylari(atamalar.map((a) => ({ kisiId: a.kisiId, makineId: a.makineId, yuzde: Number(a.yuzde) }))) });
   }
-  const kisiIdleri = [...new Set(gunler.flatMap((g) => [...g.paylar.values()].flat().map((p) => p.kisiId)))];
+  const kisiIdleri = [...new Set(gunler.flatMap((g) => [...g.paylar].filter(([makineId]) => makineSet.has(makineId)).flatMap(([, l]) => l.map((p) => p.kisiId))))];
 
   // Önceki gün de okunur: pencere başında biten vardiya (OE-17) ancak öyle görülür. Dakikalar pencereyle kırpıldığından planlı süre değişmez.
   const takvimAraligi = { baslangic: gunEkle(sorgu.baslangic, -1), bitis: gunEkle(sorgu.bitis, 1) };

@@ -6,7 +6,7 @@
 | OE-02 | OEE = sağlam standart / planlı; A, P, Q; payda yoksa null, üretimsiz planlı makinede gerçek sıfır | kurallar.test.ts "OE-02..." (iki test); oee.test.ts "OE-01, OE-02..." |
 | OE-03 | TEEP aynı payın takvim süresine oranıdır | kurallar.test.ts "OE-03..." |
 | OE-04 | Üst düzey ham değerlerin toplamıdır; bilinmeyen üste taşınır | kurallar.test.ts "OE-04..." |
-| OE-05 | Kişi payı = makinedeki yüzde / makine yüzdeleri toplamı | kurallar.test.ts "OE-05..."; oee.test.ts "OE-05, OE-07, OE-08..." |
+| OE-05 | Kişi payı = makinedeki yüzde / kişinin bütün makine atamalarının yüzde toplamı (kapsam dışı ve listelenmeyen makineler dahil) | kurallar.test.ts "OE-05..."; oee.test.ts "OE-05, OE-07, OE-08...", "OE-05: kişinin payı..." |
 | OE-06 | Makine maliyeti = planlı saat x istasyon saat maliyeti | kurallar.test.ts "OE-06..." |
 | OE-07 | İşçilik = kişi mesaisi x pay x saat maliyeti; eksikte null | kurallar.test.ts "OE-07..."; oee.test.ts "OE-05, OE-07, OE-08..." |
 | OE-08 | Birim maliyet = (makine + işçilik) / sağlam | kurallar.test.ts "OE-08..."; oee.test.ts "OE-05, OE-07, OE-08..." |

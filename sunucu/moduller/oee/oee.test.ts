@@ -349,4 +349,19 @@ describe('oee (gerçek PostgreSQL)', () => {
     assert.equal(m1.planliDk, 240);
     assert.equal(m1.iscilikMaliyeti, 400, '240/60 x 300 / 3; tüm vardiya sayılsaydı 800');
   });
+  test('OE-05: kişinin payı bütün makine atamalarına bölünür; kapsam dışı makinedeki payı kısıtlı okumada gösterilen makinelere taşınmaz', async () => {
+    const sahip = ortam!.sahip;
+    // Personel B merkezindeki makineye de %30 bakar: dört makineye eşit, her birine dörtte bir.
+    await atamaYaz(sahip, 'makine', makineB, kisiler['personel']!, '30.00');
+    try {
+      const m1 = (g: OeeCevabi) => g.makineler.find((m) => m.id === makineler[0])!;
+      const kisitli = await sayisal('kisitli');
+      assert.equal(kisitli.makineler.some((m) => m.id === makineB), false);
+      assert.equal(m1(kisitli).kisiPayi, 0.25, 'B merkezini görmeyen kişide de pay dörtte birdir, üçte bir değil');
+      assert.equal(m1(await sayisal()).kisiPayi, 0.25);
+      assert.equal(m1(await sayisal()).iscilikMaliyeti, 600, '480/60 x 300 / 4');
+    } finally {
+      await sahip.sorgu('DELETE FROM makine_kisi WHERE makine_id = $1 AND kisi_id = $2', [makineB, kisiler['personel']!]);
+    }
+  });
 });
