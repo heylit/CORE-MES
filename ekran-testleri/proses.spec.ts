@@ -108,6 +108,7 @@ test('parça seçilmemişken seçim ister ve sunucuya gitmez', async ({ page, ac
 const kutuphaneSatiri = (p: (typeof CEVAP)['ncProgramlari'][number], durum: string) => ({
   id: p.id, malzeme: CEVAP.malzeme, opNo: p.opNo, revizyonKodu: p.revizyonKodu, ad: p.ad, kontrol: p.kontrol, makine: p.makine, durum,
   guncelleme: p.guncelleme, onay: durum === 'onayli' ? p.onay : null, onaylayan: durum === 'onayli' ? p.onaylayan : null,
+  programKimligi: `O${String(4100 + p.id)}`, onRota: null as { id: number; tanim: string; opNo: number } | null,
 });
 const KUTUPHANE = { programlar: [kutuphaneSatiri(CEVAP.ncProgramlari[1]!, 'dogrulandi'), kutuphaneSatiri(CEVAP.ncProgramlari[0]!, 'onayli')] };
 const DOGRULANMIS = { ...CEVAP, ncProgramlari: CEVAP.ncProgramlari.map((p) => (p.id === 12 ? { ...p, durum: 'dogrulandi' } : p)) };
@@ -177,6 +178,22 @@ test.describe('NC/CAM yazma yetkisi olmayan hesap', () => {
     await expect(page.getByRole('button', { name: /Program ekle/ })).toHaveCount(0);
     await expect(kart.getByRole('button', { name: 'Onayla' })).toHaveCount(0);
     expect(ag.hatalar).toEqual([]);
+  });
+  // 4077: eBOM görünümünde bağlı program okunur; seçim, Yeni program ve bağ menüsü yalnız proses.nc-yaz ile çizilir.
+  test('eBOM görünümü: operasyon dizisi ve bağlı program okunur; kütüphaneden seç, Yeni program ve program menüsü yok', async ({ page, ag, ac }) => {
+    const bagli = { ...kutuphaneSatiri(CEVAP.ncProgramlari[0]!, 'taslak'), onRota: { id: 10, tanim: 'Deneme gövde', opNo: 10 } };
+    await page.route('**/api/proses/nc-programlari', (r) => r.fulfill({ json: { programlar: [bagli] } }));
+    await onRotaYonlendir(page);
+    await ac('/proses/nc?gorunum=ebom&onRota=10');
+    await page.getByRole('list', { name: 'eBOM ağacı' }).getByRole('button', { name: /Deneme gövde/ }).click();
+    const dizi = page.getByRole('region', { name: 'Deneme gövde operasyon dizisi' });
+    const op10 = dizi.getByRole('listitem', { name: /^OP 10/ });
+    await expect(op10.getByText(bagli.programKimligi)).toBeVisible();
+    await expect(dizi.getByRole('listitem', { name: /^OP 30/ }).getByText('Program gerekmez')).toBeVisible();
+    await expect(dizi.getByRole('combobox')).toHaveCount(0);
+    await expect(dizi.getByRole('button', { name: /Yeni program|Düzenle|diğer işlemler/ })).toHaveCount(0);
+    expect(ag.hatalar).toEqual([]);
+    expect(ag.yazmalar, 'okumak yazmaz').toEqual([]);
   });
 });
 

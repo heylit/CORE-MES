@@ -69,9 +69,14 @@ describe('4045: Türkçe harfli tekil dizinler (gerçek PostgreSQL)', () => {
   test('lower() kullanan her tekil dizin Türkçe harfleri translate ile küçültür (yeni dizin de bu kalıba uyar)', async () => {
     const { vt } = acik();
     const dizinler = await vt.sorgu<{ ad: string; tanim: string }>(
-      `SELECT indexname AS ad, indexdef AS tanim FROM pg_indexes
-        WHERE schemaname = current_schema() AND indexdef LIKE 'CREATE UNIQUE INDEX%' AND indexdef LIKE '%lower(%'
-        ORDER BY indexname`,
+      // Önce bu şemanın dizinleri ayrılır: pg_indexes tanımı süzgeçten önce çözebilir ve koşut testin o an düşürdüğü
+      // şemadaki dizinde "could not open relation" verir (4077'de kararsız bulundu).
+      `WITH bu AS MATERIALIZED (
+         SELECT i.indexrelid AS oid, c.relname AS ad FROM pg_index i
+           JOIN pg_class c ON c.oid = i.indexrelid JOIN pg_namespace n ON n.oid = c.relnamespace
+          WHERE n.nspname = current_schema() AND i.indisunique
+       ), tanimli AS MATERIALIZED (SELECT ad, pg_get_indexdef(oid) AS tanim FROM bu)
+       SELECT ad, tanim FROM tanimli WHERE tanim LIKE '%lower(%' ORDER BY ad`,
     );
     assert.ok(dizinler.length >= 16, `beklenen en az 16 dizin, bulunan ${dizinler.length}`);
     const eksik = dizinler.filter((d) => !d.tanim.includes("translate(") || !d.tanim.includes("'IİıŞĞÜÖÇ'")).map((d) => d.ad);
