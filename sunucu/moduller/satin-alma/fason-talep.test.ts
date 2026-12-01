@@ -4,7 +4,7 @@ import type { FastifyInstance } from 'fastify';
 import { testVeritabaniKur } from '#cekirdek/test-vt.ts';
 import type { TestVeritabani } from '#cekirdek/test-vt.ts';
 import { uygulamaKur } from '#cekirdek/uygulama.ts';
-import type { AcilisCevabi, DisOperasyonAyrintisiCevabi, DisOperasyonlarCevabi, Talebim } from '#paylasilan/sozlesme/satin-alma.ts';
+import type { AcilisCevabi, DisOperasyonAyrintisiCevabi, DisOperasyonlarCevabi, Talebim, Talep } from '#paylasilan/sozlesme/satin-alma.ts';
 import { denetimYaz } from '../denetim/disari.ts';
 import { rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
@@ -209,6 +209,95 @@ describe('satin-alma fason talebi ve dış işlem emri (2428, gerçek PostgreSQL
     await ortam!.sahip.sorgu('DELETE FROM uretim_emirleri_is_emri WHERE id = $1', [isEmriId]);
     assert.deepEqual(await kalemDiesi(t.id), [{ dieId: null, isEmriId: null }]);
   });
+  test('4047: talepten açılan parti belgesi talep iptalinde, kalem çıkarılınca ve taslak silinince iptal olur; iptal geri alınınca yeni belge bağlanır', async () => {
+    const durum = async (id: number) => (await ortam!.sahip.tek<{ durum: string }>(
+      "SELECT CASE WHEN iptal_zamani IS NOT NULL THEN 'iptal' ELSE 'acik' END AS durum FROM uretim_emirleri_dis_islem_emri WHERE id = $1", [id]))!.durum;
+    const talepAl = async (id: string) => ((await istek(cerezYonetici, 'GET', '/satin-alma-acilis')).json() as AcilisCevabi).talepler.find((x) => x.id === id)!;
+    const govde = (x: Talep) => {
+      const { no: _n, talepEdenAdi: _a, acanKisiId: _k, olusturma: _o, guncelleme: _g, ...g } = x;
+      return g;
+    };
+    const kaydet = async (x: Record<string, unknown> & { id: string }) => {
+      const r = await istek(cerezYonetici, 'POST', `/satin-alma-talepleri/${x.id}/kaydet`, x);
+      assert.equal(r.statusCode, 200, r.body);
+    };
+    const ac = async (kalemler: object[]) => {
+      const r = await istek(cerezTalep, 'POST', '/satin-alma-talepleri/hizli-ac', fasonTalebi(kalemler));
+      assert.equal(r.statusCode, 200, r.body);
+      const id = (r.json() as Talebim).id;
+      return { id, dieler: (await kalemDiesi(id)).map((x) => x.dieId!) };
+    };
+
+    const cikan = await ac([partiKalemi({ partiId: 900011 }), partiKalemi({ partiId: 900012 })]);
+    const t1 = await talepAl(cikan.id);
+    await kaydet({ ...govde(t1), kalemler: t1.kalemler.slice(0, 1) });
+    assert.deepEqual([await durum(cikan.dieler[0]!), await durum(cikan.dieler[1]!)], ['acik', 'iptal']);
+
+    const iptal = await ac([partiKalemi({ partiId: 900013 })]);
+    const t2 = await talepAl(iptal.id);
+    await kaydet({ ...govde(t2), durum: 'iptal', iptalNedeni: 'Deneme iptal' });
+    assert.equal(await durum(iptal.dieler[0]!), 'iptal');
+    const geri = await istek(cerezYonetici, 'POST', `/satin-alma-talepleri/${iptal.id}/iptali-geri-al`, { gerekce: 'Deneme geri', surum: (await talepAl(iptal.id)).surum });
+    assert.equal(geri.statusCode, 200, geri.body);
+    const yeniDie = (await kalemDiesi(iptal.id))[0]!.dieId!;
+    assert.notEqual(yeniDie, iptal.dieler[0]);
+    assert.equal(await durum(yeniDie), 'acik');
+    assert.equal(await durum(iptal.dieler[0]!), 'iptal');
+    const yeni = (await ortam!.sahip.tek<Record<string, unknown>>(
+      'SELECT parti_id AS "partiId", malzeme_no AS "malzemeNo", hizmet_no AS "hizmetNo", adet, acilis FROM uretim_emirleri_dis_islem_emri WHERE id = $1', [yeniDie]))!;
+    assert.deepEqual(yeni, { partiId: 900013, malzemeNo: parcaNo, hizmetNo, adet: 5, acilis: 'talep' });
+
+    const silinen = await ac([partiKalemi({ partiId: 900014 })]);
+    const sil = await istek(cerezTalep, 'POST', `/satin-alma-talepleri/${silinen.id}/sil`, { surum: (await talepAl(silinen.id)).surum });
+    assert.equal(sil.statusCode, 200, sil.body);
+    assert.equal(await durum(silinen.dieler[0]!), 'iptal');
+
+    const { isEmriId } = await fasonIsEmri();
+    const emirli = await ac([emirKalemi(isEmriId, { uygulananMalzemeNo: parcaNo })]);
+    const t3 = await talepAl(emirli.id);
+    await kaydet({ ...govde(t3), durum: 'iptal', iptalNedeni: 'Deneme iptal' });
+    assert.equal(await durum(emirli.dieler[0]!), 'acik');
+
+    // Parçası firmaya gitmiş belge talep iptalinde açık kalır; iptal geri alınınca ikinci belge açılmaz.
+    const gidisli = await ac([partiKalemi({ partiId: 900015 })]);
+    await ortam!.sahip.sorgu("INSERT INTO uretim_emirleri_fason_hareketi (die_id, yon, adet, kisi_id, zaman) VALUES ($1, 'gidis', 2, $2, now())", [gidisli.dieler[0], yoneticiId]);
+    const t4 = await talepAl(gidisli.id);
+    await kaydet({ ...govde(t4), durum: 'iptal', iptalNedeni: 'Deneme iptal' });
+    assert.equal(await durum(gidisli.dieler[0]!), 'acik');
+    const geri2 = await istek(cerezYonetici, 'POST', `/satin-alma-talepleri/${gidisli.id}/iptali-geri-al`, { gerekce: 'Deneme geri', surum: (await talepAl(gidisli.id)).surum });
+    assert.equal(geri2.statusCode, 200, geri2.body);
+    assert.deepEqual((await kalemDiesi(gidisli.id)).map((x) => x.dieId), [gidisli.dieler[0]]);
+    assert.equal(Number((await ortam!.sahip.tek<{ n: string }>('SELECT count(*) AS n FROM uretim_emirleri_dis_islem_emri WHERE parti_id = 900015'))!.n), 1);
+
+    // Sipariş değişikliğiyle iptal edilen (siparişten ve talepten çıkan) kalemin belgesi iptal olur.
+    const sipli = await ac([partiKalemi({ partiId: 900016 }), partiKalemi({ partiId: 900017 })]);
+    const s = ortam!.sahip;
+    const kalemler = (await s.sorgu<{ id: string }>('SELECT id FROM satin_alma_talep_kalemi WHERE talep_id = $1 ORDER BY sira', [sipli.id])).map((x) => x.id);
+    const teklif = crypto.randomUUID();
+    await s.sorgu("INSERT INTO satin_alma_teklif (talep_id, id, tedarikci_adi, teklif_tarihi, para_birimi, kur) VALUES ($1, $2, 'Deneme fasoncu', current_date, 'TRY', 1)", [sipli.id, teklif]);
+    await s.sorgu("INSERT INTO satin_alma_karar (talep_id, mod, teklif_id, karar_tarihi) VALUES ($1, 'tek', $2, current_date)", [sipli.id, teklif]);
+    await s.sorgu("INSERT INTO satin_alma_siparis (talep_id, teklif_id, no, siparis_no, siparis_tarihi) VALUES ($1, $2, 'SA-FT-7', 'SA-FT-7', current_date)", [sipli.id, teklif]);
+    for (const k of kalemler) {
+      await s.sorgu('INSERT INTO satin_alma_teklif_satiri (talep_id, teklif_id, kalem_id, birim_fiyat) VALUES ($1, $2, $3, 10)', [sipli.id, teklif, k]);
+      await s.sorgu("INSERT INTO satin_alma_siparis_satiri (talep_id, teklif_id, kalem_id, miktar, birim) VALUES ($1, $2, $3, 5, 'adet')", [sipli.id, teklif, k]);
+    }
+    await s.sorgu("UPDATE satin_alma_talep SET durum = 'siparis_verildi' WHERE id = $1", [sipli.id]);
+    const t5 = await talepAl(sipli.id);
+    const sp = t5.karar!.siparisler[0]!;
+    const q = t5.teklifler.find((x) => x.id === teklif)!;
+    const d = await istek(cerezYonetici, 'POST', `/satin-alma-talepleri/${sipli.id}/siparis-degistir`, {
+      teklifId: teklif,
+      satirlar: sp.satirlar.map((r) => ({
+        kalemId: r.kalemId, miktar: r.miktar, birim: r.birim, birimFiyat: q.fiyatlar.find((f) => f.kalemId === r.kalemId)!.birimFiyat,
+        beklenenTeslim: r.beklenenTeslim ?? null, notlar: r.notlar ?? '', iptal: r.kalemId === kalemler[1],
+      })),
+      baslik: { vadeGun: q.vadeGun, kdvOrani: sp.kdvOrani ?? null, teslimYeri: sp.teslimYeri ?? '', tedarikciNotu: sp.tedarikciNotu ?? '', icNot: sp.icNot ?? '' },
+      gerekce: 'Deneme gerekçe', teyitKisi: 'Deneme telefon', teyitTarihi: '2026-11-24', surum: t5.surum,
+    });
+    assert.equal(d.statusCode, 200, d.body);
+    assert.deepEqual([await durum(sipli.dieler[0]!), await durum(sipli.dieler[1]!)], ['acik', 'iptal']);
+  });
+
   // 3712 (Test2): Taleplerim bloğu parça bağlı kalemde kod, ad ve yürürlükteki revizyonu taşır; parçasız kalemde alanlar gelmez.
   test('3712: talebim kalemi işlenen parçanın kodunu, adını ve revizyonunu taşır; parçasız kalemde alan yok', async () => {
     servis.parcaRevizyonuCozucusuKaydet(async (_db, nolar) => new Map(nolar.flatMap((n): [number, string][] => (n === parcaNo ? [[n, 'B']] : []))));
