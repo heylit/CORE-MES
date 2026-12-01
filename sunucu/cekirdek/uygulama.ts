@@ -11,6 +11,8 @@ import { kisitIhlali, vtDiskDolu, vtGeciciCakisma, vtHataIzi, vtSureDoldu, vtUla
 import type { KisitIhlali, Veritabani } from './db.ts';
 import { UygulamaHatasi, cokBuyuk, mesgul, veritabaniYok } from './hata.ts';
 import { istekIziniKur, istekIziUret, izKarisimi } from './istek-izi.ts';
+import { cihazEngeliKapisiniKur } from './cihaz-engeli.ts';
+import { istekSiniriniKapiyaKur } from './istek-siniri.ts';
 import { istekOlcumunuKur } from './istek-olcumu.ts';
 import { adresYokKaydet, isleyiciReddiniKaydet } from './red-kaydi.ts';
 import { genelAramaUcu, kaynaklariKesfet } from './kayit-aramasi.ts';
@@ -223,6 +225,8 @@ export async function uygulamaKur(secenek: UygulamaSecenegi, gunlukDizini?: stri
   hataYonetiminiKur(app);
   istekIziniKur(app);
   istekOlcumunuKur(app);
+  cihazEngeliKapisiniKur(app);
+  istekSiniriniKapiyaKur(app);
   const kapali = secenek.kapaliModuller ?? [];
   for (const { modul, uclar } of await modulBasinaUclar()) {
     if (kapali.includes(modul)) continue;

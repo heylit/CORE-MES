@@ -19,6 +19,7 @@ import { govdeTuruReddedilirMi, GOVDE_TURU_REDDI, KAYNAK_REDDI, kaynakReddedilir
 import { baslikKimligi, istekOzeti } from './tekrar.ts';
 import type { SakliCevap, TekrarDeposu, TekrarIstegi } from './tekrar.ts';
 import { istekKisisiniIsaretle, istekReddiniKaydet, type RetNedeni } from './red-kaydi.ts';
+import { istekSiniriHatasi, istekSiniriKisiDurdurulduMu } from './istek-siniri.ts';
 import { islemVarMi } from './yetki.ts';
 import type { Kullanici } from './yetki.ts';
 
@@ -578,6 +579,8 @@ export function uclariKaydet(app: FastifyInstance, uclar: readonly Uc[], secenek
             reddet('yetki', yetkiYok('Sınırlı hesap yalnız okur; bu işlem kapalıdır.'));
           }
           istekKisisiniIsaretle(istek, kullanici.id);
+          // Genel istek sınırı (4119 a kural 4): kişi ancak burada tanınır; ret yetki reddi değildir, deftere yazılmaz.
+          if (istekSiniriKisiDurdurulduMu(kullanici.id)) throw istekSiniriHatasi();
         }
         // Kayıtta durulmaz: uygulama bütün modüllerin uçlarını keşfeder, bayraklı tek uç deposuz kurulan her testi
         // düşürürdü. Deposuz kurulumda uç korumasız koşmaz, açık hatayla cevap verir.

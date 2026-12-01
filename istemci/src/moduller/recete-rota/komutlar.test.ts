@@ -19,7 +19,9 @@ describe('Reçete ve Rota genel komutları (kart #1241)', () => {
     // 3039: yeni emir Üretim Emirleri'nin penceresinde açılır; komut o sayfayı görene çıkar.
     expect(gorunen(['sayfa.uretim-emirleri', 'rota.emre-kopyala'])).toEqual(['recete-rota-yeni-emir']);
     expect(gorunen(['sayfa.recete-rota', 'rota.emre-kopyala'])).toEqual([]);
-    expect(gorunen(['sayfa.recete-rota', 'rota.sartname-yaz', 'rota.talimat-yaz'])).toEqual(['recete-rota-yeni-sartname', 'recete-rota-yeni-talimat']);
+    // 4099: şartname ve talimat kütüphaneleri Proses menüsündedir; komut Proses'i görene çıkar.
+    expect(gorunen(['sayfa.proses', 'proses.oku', 'rota.sartname-yaz', 'rota.talimat-yaz'])).toEqual(['recete-rota-yeni-sartname', 'recete-rota-yeni-talimat']);
+    expect(gorunen(['sayfa.recete-rota', 'rota.sartname-yaz', 'rota.talimat-yaz'])).toEqual([]);
   });
 
   it('reddedilen: Reçete ve Rota sayfası kapalı kişi işlemi olsa da komut görmez; salt okuyan hiç görmez', () => {
