@@ -2,10 +2,10 @@ import type { Db } from '#cekirdek/db.ts';
 import { bulunamadi, dogrulama, eskiSurum } from '#cekirdek/hata.ts';
 import { kisitKorumali } from '#cekirdek/kisit.ts';
 import type {
-  NcKutuphaneCevabi, NcProgramYazmaCevabi, PfmeaApKurali, PfmeaCevabi, ProsesNcProgrami, ProsesPanoCevabi, ProsesPanoHalkalariCevabi, ProsesPanoSatiri, ProsesParcaCevabi, ProsesRevizyonu, PfmeaYayinCevabi,
+  NcKutuphaneCevabi, NcProgramCevabi, NcProgramYazmaCevabi, PfmeaApKurali, PfmeaCevabi, ProsesNcProgrami, ProsesPanoCevabi, ProsesPanoHalkalariCevabi, ProsesPanoSatiri, ProsesParcaCevabi, ProsesRevizyonu, PfmeaYayinCevabi,
 } from '#paylasilan/sozlesme/proses.ts';
 import { pfmeaYayinCevabi } from '#paylasilan/sozlesme/proses.ts';
-import type { ncProgramEkleGovdesi, ncProgramKaydetGovdesi, pfmeaApGovdesi, pfmeaKaydetGovdesi, pfmeaPlanlamaGovdesi, pfmeaYapiGovdesi } from '#paylasilan/sozlesme/proses.ts';
+import type { ncProgramEkleGovdesi, ncProgramKaydetGovdesi, ncProgramOnRotaBaglaGovdesi, pfmeaApGovdesi, pfmeaKaydetGovdesi, pfmeaPlanlamaGovdesi, pfmeaYapiGovdesi } from '#paylasilan/sozlesme/proses.ts';
 import { VARSAYILAN_AP_KURALLARI } from '#paylasilan/pfmea.ts';
 import type {
   OnRotaAktarCevabi, OnRotaAktarimCevabi, OnRotaCevabi, OnRotaListeCevabi, OnRotaSecenekleriCevabi, OnRotaYazmaCevabi, onRotaEkleGovdesi, onRotaKaydetGovdesi,
@@ -22,7 +22,7 @@ import {
 } from '../rota/disari.ts';
 import { acikEmirler, malzemelerinAcikEmirleri } from '../uretim-emirleri/disari.ts';
 import {
-  akisSayilari, apKurallariReddi, ncOnayReddi, ncYazimDurumu, pfmeaPanoOzeti, yayinEksikleri, YAYIN_EKSIK_ILETISI, pfmeaYapiReddi, zincirOgeReddi, ayniRevizyon, cizimHalkasi, eylemOnceligi, pfmeaReddi, gecerliProgramlar, ilkParcaHalkasi, kontrolHalkasi, ncHalkalari, operasyonlar, planKarakteristigi, plansizOperasyonlar, revizyonKoduGecerliMi,
+  akisSayilari, apKurallariReddi, ncKimlikReddi, ncOnayReddi, ncOnayYeriReddi, onRotaBagReddi, onRotaNcReddi, ncYazimDurumu, pfmeaPanoOzeti, yayinEksikleri, YAYIN_EKSIK_ILETISI, pfmeaYapiReddi, zincirOgeReddi, ayniRevizyon, cizimHalkasi, eylemOnceligi, pfmeaReddi, gecerliProgramlar, ilkParcaHalkasi, kontrolHalkasi, ncHalkalari, operasyonlar, planKarakteristigi, plansizOperasyonlar, revizyonKoduGecerliMi,
   revizyonListesi, revizyonSec, rotaHalkasi, zincir, zincirNolariVer, agacReddi, agacSirasi, aktarimGirdisi, aktarimReddi, onRotaIstasyonu, onRotaOnayReddi, onRotaOzeti, onRotaReddi, onRotaYazimReddi,
 } from './kurallar.ts';
 import * as sorgular from './sorgular.ts';
@@ -62,7 +62,11 @@ async function makineKodlari(db: Db, idler: readonly (number | null)[]): Promise
 }
 
 async function ncProgramlari(db: Db, malzemeNo: number, secili: string | null): Promise<ProsesNcProgrami[]> {
-  const programlar = gecerliProgramlar(await sorgular.parcaninProgramlari(db, malzemeNo), secili);
+  return programAyrintilari(db, gecerliProgramlar(await sorgular.parcaninProgramlari(db, malzemeNo), secili));
+}
+
+// Programların takım, aparat, tezgâh ve onaylayan adıyla ayrıntısı; parça görünümü ve tek program okuması paylaşır.
+async function programAyrintilari<T extends sorgular.NcProgramKaydi & { genelYerine: boolean }>(db: Db, programlar: readonly T[]) {
   const idler = programlar.map((p) => p.id);
   const [takimlar, aparatlar] = [await sorgular.takimlar(db, idler), await sorgular.aparatlar(db, idler)];
   const kartlar = await malzemeOzetleri(db, [...takimlar.map((t) => t.malzemeId), ...aparatlar.map((a) => a.malzemeId)]);
@@ -73,7 +77,7 @@ async function ncProgramlari(db: Db, malzemeNo: number, secili: string | null): 
   const makineler = await makineKodlari(db, programlar.map((p) => p.makineId));
   const onaylayanlar = await kisiAdlari(db, programlar.flatMap((p) => (p.onaylayanId === null ? [] : [p.onaylayanId])));
   return programlar.map((p) => ({
-    id: p.id, opNo: p.opNo, revizyonKodu: p.revizyonKodu, ad: p.ad, kontrol: p.kontrol,
+    id: p.id, opNo: p.opNo as T['opNo'], programKimligi: p.programKimligi, revizyonKodu: p.revizyonKodu, ad: p.ad, kontrol: p.kontrol,
     makine: p.makineId === null ? null : { id: p.makineId, kod: makineler.get(p.makineId) ?? `#${String(p.makineId)}` },
     camYazilimi: p.camYazilimi, camDosyasi: p.camDosyasi, sifirNoktasi: p.sifirNoktasi, cevrimSuresiDk: p.cevrimSuresiDk, durum: p.durum,
     aciklama: p.aciklama, surum: p.surum, guncelleme: p.guncelleme, genelYerine: p.genelYerine,
@@ -151,16 +155,22 @@ type ProgramGirdisi = Omit<ReturnType<typeof ncProgramKaydetGovdesi.parse>, 'sur
 const KISITLAR = {
   proses_nc_programi_operasyon: { ileti: 'Bu operasyon numarası parçanın rotasında hiç verilmemiş.', alan: 'opNo' },
   proses_nc_programi_ad_tekil: { ileti: 'Bu operasyonda aynı revizyon için aynı adla bir program zaten var.', alan: 'ad' },
+  proses_nc_programi_kimlik_tekil: { ileti: 'Bu program kimliği başka bir programda kullanılıyor.', alan: 'programKimligi' },
   proses_nc_takimi_t_no_tekil: { ileti: 'Aynı takım numarası listede iki kez var.', alan: 'takimlar' },
   proses_nc_aparati_kart_tekil: { ileti: 'Aynı aparat listede iki kez var.', alan: 'aparatlar' },
 } as const;
 
 // Kartlar Malzemeler'den doğrulanır: takım sarf ya da demirbaş kartı (Takımhane kütüphanesi), aparat demirbaş kartıdır; makine İstasyonlar'dan.
 // Kayıtta revizyon değişmiyorsa (korunan) güncel listede aranmaz: teknik resimden kalkmış revizyonun programı da kaydedilir, eski yapılır.
-async function girdiDenetle(db: Db, malzemeNo: number, g: ProgramGirdisi, korunan: string | null = null): Promise<string | null> {
-  const rev = korunan !== null && g.revizyonKodu !== null && ayniRevizyon(korunan, g.revizyonKodu)
-    ? korunan
-    : revizyonKoduGecerliMi((await parcaRevizyonlari(db, malzemeNo)).liste, g.revizyonKodu);
+// Kartı olmayan eBOM parçasının programı (4077 a) revizyona özel olamaz: revizyon parçanın teknik resminden gelir.
+async function girdiDenetle(db: Db, malzemeNo: number | null, g: ProgramGirdisi, korunan: string | null = null): Promise<string | null> {
+  const kimlikRed = ncKimlikReddi(g.programKimligi, g.durum);
+  if (kimlikRed !== null) throw dogrulama(kimlikRed, 'programKimligi');
+  if (malzemeNo === null && g.revizyonKodu !== null) throw dogrulama('Parça kartı olmayan programın revizyonu "Tüm revizyonlar"dır.', 'revizyonKodu');
+  const rev = malzemeNo === null ? null
+    : korunan !== null && g.revizyonKodu !== null && ayniRevizyon(korunan, g.revizyonKodu)
+      ? korunan
+      : revizyonKoduGecerliMi((await parcaRevizyonlari(db, malzemeNo)).liste, g.revizyonKodu);
   if (rev === false) throw dogrulama('Bu revizyon parçanın teknik resim revizyonları arasında yok.', 'revizyonKodu');
   if (g.makineId !== null && (await makineGetir(db, g.makineId)) === null) throw dogrulama('Tezgâh bulunamadı.', 'makineId');
   const kartlar = await malzemeOzetleri(db, [...g.takimlar.map((t) => t.malzemeId), ...g.aparatlar.map((a) => a.malzemeId)]);
@@ -176,17 +186,31 @@ async function girdiDenetle(db: Db, malzemeNo: number, g: ProgramGirdisi, koruna
 }
 
 const yazim = (g: ProgramGirdisi, rev: string | null): sorgular.ProgramYazimi => ({
-  revizyonKodu: rev, ad: g.ad, kontrol: g.kontrol, makineId: g.makineId, camYazilimi: g.camYazilimi, camDosyasi: g.camDosyasi,
+  programKimligi: g.programKimligi, revizyonKodu: rev, ad: g.ad, kontrol: g.kontrol, makineId: g.makineId, camYazilimi: g.camYazilimi, camDosyasi: g.camDosyasi,
   sifirNoktasi: g.sifirNoktasi, cevrimSuresiDk: g.cevrimSuresiDk, durum: g.durum, aciklama: g.aciklama,
 });
 
+// Ön rota bağı denetimi (4077 a): ön rota satırı kilitlenir; aynı anda OP'yi silen ön rota kaydı ile bağ sıralanır.
+async function onRotaBagiDenetle(db: Db, bag: { onRotaId: number; opNo: number }, programMalzemesi: number | null): Promise<number | null> {
+  const r = await sorgular.onRotaBul(db, bag.onRotaId, true);
+  if (r === null) throw bulunamadi('Ön rota bulunamadı.');
+  const op = (await sorgular.onRotaOperasyonlari(db, [bag.onRotaId])).find((o) => o.opNo === bag.opNo) ?? null;
+  const s = onRotaBagReddi({ onRota: r, operasyon: op, programMalzemesi });
+  if ('red' in s) throw dogrulama(s.red, 'onRota');
+  return s.malzemeId;
+}
+
+// Program önce eklenir (4077 a): parça kartı ya da ön rota bağından biri yeter; rota operasyonu ve ön rota operasyonu boş olabilir.
 export async function ncProgramEkle(db: Db, kisiId: number, govde: ReturnType<typeof ncProgramEkleGovdesi.parse>): Promise<NcProgramYazmaCevabi> {
-  if ((await malzemeOzetleri(db, [govde.malzemeNo])).get(govde.malzemeNo) === undefined) throw bulunamadi('Malzeme kartı bulunamadı.');
+  if (govde.malzemeNo === null && govde.onRota === null) throw dogrulama('Parça ya da ön rota seçin.', 'malzemeNo');
+  if (govde.malzemeNo === null && govde.opNo !== null) throw dogrulama('Rota operasyonu parça kartıyla seçilir.', 'opNo');
+  if (govde.malzemeNo !== null && (await malzemeOzetleri(db, [govde.malzemeNo])).get(govde.malzemeNo) === undefined) throw bulunamadi('Malzeme kartı bulunamadı.');
   const d = ncYazimDurumu(null, govde.durum);
   if ('red' in d) throw dogrulama(d.red, 'durum');
-  const rev = await girdiDenetle(db, govde.malzemeNo, govde);
+  const malzemeId = govde.onRota === null ? govde.malzemeNo : await onRotaBagiDenetle(db, govde.onRota, govde.malzemeNo);
+  const rev = await girdiDenetle(db, malzemeId, govde);
   return kisitKorumali(KISITLAR, async () => {
-    const s = await sorgular.programEkle(db, govde.malzemeNo, govde.opNo, { ...yazim(govde, rev), durum: d.durum }, kisiId);
+    const s = await sorgular.programEkle(db, { malzemeId, opNo: govde.opNo, onRota: govde.onRota }, { ...yazim(govde, rev), durum: d.durum }, kisiId);
     await sorgular.altlariYaz(db, s.id, govde.takimlar, govde.aparatlar);
     return s;
   });
@@ -208,13 +232,40 @@ export async function ncProgramKaydet(db: Db, kisiId: number, id: number, govde:
   });
 }
 
+// Ön rota operasyonunda seçim (4077 a): kütüphanedeki program ön rotanın OP'sine bağlanır ya da bağı kaldırılır. İçerik ve onay
+// değişmez. Eski program bağlanmaz (kullanılmayan program seçilmez).
+export async function ncProgramOnRotaBagla(
+  db: Db, kisiId: number, id: number, govde: ReturnType<typeof ncProgramOnRotaBaglaGovdesi.parse>,
+): Promise<NcProgramYazmaCevabi> {
+  const mevcut = await sorgular.programKilitle(db, id);
+  if (mevcut === null) throw bulunamadi('NC programı bulunamadı.');
+  if (mevcut.surum !== govde.surum) throw eskiSurum();
+  if (govde.onRota !== null && mevcut.durum === 'eski') throw dogrulama('Eski program operasyona bağlanmaz.', 'durum');
+  if (govde.onRota === null && mevcut.malzemeId === null) throw dogrulama('Parça kartı olmayan programın ön rota bağı kaldırılamaz; başka operasyona bağlayın.', 'onRota');
+  const malzemeId = govde.onRota === null ? mevcut.malzemeId : await onRotaBagiDenetle(db, govde.onRota, mevcut.malzemeId);
+  const s = await sorgular.programOnRotaBagla(db, id, govde.surum, govde.onRota, malzemeId, kisiId);
+  if (s === null) throw eskiSurum();
+  return s;
+}
+
+// Tek program (4077 a): ön rota görünümünde düzenlemek için; parçası ya da rota operasyonu olmayabilir.
+export async function ncProgramGetir(db: Db, id: number): Promise<NcProgramCevabi> {
+  const p = await sorgular.programGetir(db, id);
+  if (p === null) throw bulunamadi('NC programı bulunamadı.');
+  const [a] = await programAyrintilari(db, [{ ...p, genelYerine: false }]);
+  if (a === undefined) throw bulunamadi('NC programı bulunamadı.');
+  const { genelYerine: _, ...program } = a;
+  return { program: { ...program, malzemeNo: p.malzemeId, onRota: p.onRotaId === null || p.onRotaOpNo === null ? null : { onRotaId: p.onRotaId, opNo: p.onRotaOpNo } } };
+}
+
 // Onay (3923-5): okunan sürüm onaylanır; onaylayan ve zaman saklanır.
 export async function ncProgramOnayla(db: Db, kisiId: number, id: number, surum: number): Promise<NcProgramYazmaCevabi> {
   const mevcut = await sorgular.programKilitle(db, id);
   if (mevcut === null) throw bulunamadi('NC programı bulunamadı.');
   if (mevcut.surum !== surum) throw eskiSurum();
-  const red = ncOnayReddi(mevcut.durum);
+  const red = ncOnayReddi(mevcut.durum) ?? ncOnayYeriReddi(mevcut);
   if (red !== null) throw dogrulama(red, 'durum');
+  if (mevcut.malzemeId === null) throw dogrulama('Onay için parça kartı gerekir.', 'durum');
   if (!(await ecoKapisindanGecer(db, { tur: 'nc', malzemeId: mevcut.malzemeId, revizyonId: id, surum: surum + 1, etiket: `NC programı ${mevcut.ad}`,
     ilk: !(await sorgular.ncSurumuVarMi(db, id)) }))) throw dogrulama('Bu NC sürümü yayına alınmış bir ECO\'da yok; önce Değişiklik Yönetimi\'nde ECO açın.', 'durum');
   const s = await sorgular.programOnayla(db, id, surum, kisiId);
@@ -238,14 +289,20 @@ const ecoKapisindanGecer = (db: Db, g: ProsesEcoKapisiGirdisi): Promise<boolean>
 // Program kütüphanesi (3923-5): bütün parçaların programları, parça ve tezgâh adıyla; takım ve aparat ayrıntısı parça görünümündedir.
 export async function ncKutuphanesi(db: Db): Promise<NcKutuphaneCevabi> {
   const programlar = await sorgular.programKutuphanesi(db);
-  const kartlar = await malzemeOzetleri(db, programlar.map((p) => p.malzemeId));
+  const kartlar = await malzemeOzetleri(db, programlar.flatMap((p) => (p.malzemeId === null ? [] : [p.malzemeId])));
   const makineler = await makineKodlari(db, programlar.map((p) => p.makineId));
   const adlar = await kisiAdlari(db, programlar.flatMap((p) => (p.onaylayanId === null ? [] : [p.onaylayanId])));
+  const onRotaIdleri = [...new Set(programlar.flatMap((p) => (p.onRotaId === null ? [] : [p.onRotaId])))];
+  const onRotalar = new Map((await sorgular.onRotaTanimlari(db, onRotaIdleri)).map((r) => [r.id, r.tanim]));
   return {
     programlar: programlar.map((p) => {
-      const k = kartlar.get(p.malzemeId);
+      const k = p.malzemeId === null ? undefined : kartlar.get(p.malzemeId);
       return {
-        id: p.id, malzeme: { no: p.malzemeId, kod: k?.kod ?? `#${String(p.malzemeId)}`, ad: k?.ad ?? null }, opNo: p.opNo, revizyonKodu: p.revizyonKodu, ad: p.ad,
+        id: p.id, programKimligi: p.programKimligi,
+        malzeme: p.malzemeId === null ? null : { no: p.malzemeId, kod: k?.kod ?? `#${String(p.malzemeId)}`, ad: k?.ad ?? null },
+        opNo: p.opNo,
+        onRota: p.onRotaId === null || p.onRotaOpNo === null ? null : { id: p.onRotaId, tanim: onRotalar.get(p.onRotaId) ?? `#${String(p.onRotaId)}`, opNo: p.onRotaOpNo },
+        revizyonKodu: p.revizyonKodu, ad: p.ad,
         kontrol: p.kontrol, makine: p.makineId === null ? null : { id: p.makineId, kod: makineler.get(p.makineId) ?? `#${String(p.makineId)}` },
         durum: p.durum, guncelleme: p.guncelleme, onay: p.onay, onaylayan: p.onaylayanId === null ? null : adlar.get(p.onaylayanId) ?? null,
       };
@@ -627,6 +684,10 @@ export async function onRotaKaydet(db: Db, kisiId: number, id: number, govde: Re
   if (red !== null) throw dogrulama(red, 'durum');
   await agacDenetle(db, id, govde);
   const ops = await onRotaOperasyonlariHazirla(db, govde);
+  // Eski program tezgâhta koşmaz; bağı geçmiş kaydıdır ve operasyonun silinmesini ya da kartın değişmesini engellemez.
+  const bagli = (await sorgular.onRotaProgramlari(db, [id])).flatMap((p) => (p.onRotaOpNo === null || p.durum === 'eski' ? [] : [{ ...p, opNo: p.onRotaOpNo }]));
+  const ncRed = onRotaNcReddi(bagli, { malzemeNo: govde.malzemeNo, operasyonlar: govde.operasyonlar });
+  if (ncRed !== null) throw dogrulama(ncRed, 'operasyonlar');
   return kisitKorumali(ON_ROTA_KISITLARI, async () => {
     const s = await sorgular.onRotaGuncelle(db, id, govde.surum, onRotaYazimi(govde), kisiId);
     if (s === null) throw eskiSurum();

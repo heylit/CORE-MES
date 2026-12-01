@@ -1,13 +1,13 @@
 import { uc } from '#cekirdek/uc.ts';
 import {
-  ncKutuphaneCevabi, ncProgramEkleGovdesi, ncProgramKaydetGovdesi, ncProgramOnaylaGovdesi, ncProgramParametresi, ncProgramYazmaCevabi, pfmeaApCevabi, pfmeaApGovdesi, pfmeaCevabi, pfmeaKaydetGovdesi,
+  ncKutuphaneCevabi, ncProgramCevabi, ncProgramEkleGovdesi, ncProgramOnRotaBaglaGovdesi, ncProgramKaydetGovdesi, ncProgramOnaylaGovdesi, ncProgramParametresi, ncProgramYazmaCevabi, pfmeaApCevabi, pfmeaApGovdesi, pfmeaCevabi, pfmeaKaydetGovdesi,
   pfmeaParametresi, pfmeaPlanlamaGovdesi, pfmeaSorgusu, pfmeaYapiGovdesi, pfmeaYazmaCevabi, prosesPanoCevabi, prosesPanoHalkalariCevabi, prosesParcaCevabi, prosesParcaSorgusu,
   pfmeaYayinCevabi, pfmeaYayinlaCevabi, pfmeaYayinlaGovdesi, pfmeaYayinSorgusu,
 } from '#paylasilan/sozlesme/proses.ts';
 import {
   onRotaAktarCevabi, onRotaAktarGovdesi, onRotaAktarimCevabi, onRotaCevabi, onRotaEkleGovdesi, onRotaKaydetGovdesi, onRotaListeCevabi, onRotaOnaylaGovdesi, onRotaParametresi, onRotaSecenekleriCevabi, onRotaYazmaCevabi,
 } from '#paylasilan/sozlesme/proses-on-rota.ts';
-import { apKurallariKaydet, ncKutuphanesi, ncProgramEkle, ncProgramKaydet, ncProgramOnayla, parcaDosyasi, pfmeaGetir, pfmeaKaydet, pfmeaPlanlamaKaydet, pfmeaYapiKaydet, pfmeaYayinGetir, pfmeaYayinla, prosesPanoHalkalari, prosesPanosu,
+import { apKurallariKaydet, ncKutuphanesi, ncProgramEkle, ncProgramGetir, ncProgramKaydet, ncProgramOnayla, ncProgramOnRotaBagla, parcaDosyasi, pfmeaGetir, pfmeaKaydet, pfmeaPlanlamaKaydet, pfmeaYapiKaydet, pfmeaYayinGetir, pfmeaYayinla, prosesPanoHalkalari, prosesPanosu,
   onRotaAktar, onRotaAktarimOnizlemesi, onRotaEkle, onRotaGetir, onRotaKaydet, onRotaListesi, onRotaOnayla, onRotaSecenekleri } from './servis.ts';
 
 export const uclar = [
@@ -67,6 +67,25 @@ export const uclar = [
     govde: ncProgramOnaylaGovdesi,
     cevap: ncProgramYazmaCevabi,
     isle: ({ db, kullanici, parametre, govde }) => ncProgramOnayla(db, kullanici.id, parametre.id, govde.surum),
+  }),
+  // Ön rota operasyonunda seçim (4077 a): programı yazan bağlar; ön rota düzenlemez.
+  uc({
+    yontem: 'POST',
+    yol: '/proses/nc-programlari/:id/on-rota-bagla',
+    yetki: 'proses.nc-yaz',
+    tekrarKorumali: true,
+    parametre: ncProgramParametresi,
+    govde: ncProgramOnRotaBaglaGovdesi,
+    cevap: ncProgramYazmaCevabi,
+    isle: ({ db, kullanici, parametre, govde }) => ncProgramOnRotaBagla(db, kullanici.id, parametre.id, govde),
+  }),
+  uc({
+    yontem: 'GET',
+    yol: '/proses/nc-programlari/:id',
+    yetki: 'proses.oku',
+    parametre: ncProgramParametresi,
+    cevap: ncProgramCevabi,
+    isle: ({ db, parametre }) => ncProgramGetir(db, parametre.id),
   }),
   // Program kütüphanesi (3923-5): proses dosyasını okuyan okur.
   uc({

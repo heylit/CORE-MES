@@ -4,6 +4,7 @@ export const anahtarlar = {
   panoHalkalari: () => ['proses', 'pano', 'halkalar'] as const,
   parca: (malzemeNo: number, rev?: string | null) => (rev === undefined ? ['proses', 'parca', malzemeNo] as const : ['proses', 'parca', malzemeNo, rev] as const),
   ncKutuphanesi: () => ['proses', 'nc-kutuphanesi'] as const,
+  ncProgram: (id: number) => ['proses', 'nc-program', id] as const,
   // Ön rota (3958): liste ve ayrıntı aynı önekle tazelenir.
   onRotalar: () => ['proses', 'on-rota'] as const,
   onRota: (id: number) => ['proses', 'on-rota', id] as const,

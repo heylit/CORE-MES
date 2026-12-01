@@ -18,14 +18,16 @@ export function RfqMaddesi({ t, m }: { t: Toplanti; m: ToplantiGundemMaddesi }) 
   const [deger, degerYaz] = useState('');
   const [not, notYaz] = useState('');
   const [kaydedildi, kaydedildiYaz] = useState(false);
+  // Formu açarken görülen değer; arada ekran yenilense de yazma bu görüntüyle denetlenir.
+  const [beklenen, beklenenYaz] = useState<{ deger: string | null; not: string | null }>({ deger: null, not: null });
   const komut = useToplantiKomutu(t.id);
   if (m.rfqMadde === null) return null;
   const r = m.rfq;
   if (r === null) return <p className="tc-top-ipucu">RFQ alanı görünmüyor: RFQ'yu görme yetkin yok ya da bu madde RFQ'da artık yok.</p>;
   const ad = degerAdi(r);
-  const ac = () => { degerYaz(rfqSecenegi(r)?.deger ?? r.deger ?? ''); notYaz(r.not ?? ''); kaydedildiYaz(false); komut.temizle(); acikYaz(true); };
+  const ac = () => { beklenenYaz({ deger: r.deger, not: r.not }); degerYaz(rfqSecenegi(r)?.deger ?? r.deger ?? ''); notYaz(r.not ?? ''); kaydedildiYaz(false); komut.temizle(); acikYaz(true); };
   const kaydet = () => {
-    komut.gonder(`/gundem/${String(m.sira)}/rfq-yaz`, { deger, not, beklenen: { deger: r.deger, not: r.not } }, undefined, () => { acikYaz(false); kaydedildiYaz(true); });
+    komut.gonder(`/gundem/${String(m.sira)}/rfq-yaz`, { deger, not, beklenen }, undefined, () => { acikYaz(false); kaydedildiYaz(true); });
   };
   const etiket = `${r.etiket} · RFQ'ya yazılır`;
   return (
