@@ -80,6 +80,43 @@ describe('Ortak alternatif kartları sekmesi (4089)', () => {
     await waitFor(() => expect(istekler.find((i) => i.yol === '/malzeme-alternatifleri/ortak-kartlar/5/bagla')?.govde)
       .toEqual({ surum: 3, hedefler: [{ no: 1, surum: 4 }], genisOnay: false }));
   });
+
+  test('(Test2 C2) sunucu geniş derse onay işareti açılır ve ikinci gönderim genisOnay ile gider', async () => {
+    let n = 0;
+    const istekler = sunucuKur(YONETICI, {
+      'GET /malzeme-alternatifleri': () => json(200, TANIMLAR), 'GET /malzeme-alternatifleri/ortak-kartlar': () => json(200, LISTE),
+      'POST /malzeme-alternatifleri/ortak-kartlar/5/bagla': () => {
+        n += 1;
+        return n === 1 ? json(400, { kod: 'DOGRULAMA', mesaj: 'ORN-HM için 60 kart uyar', alan: 'genisOnay' }) : json(200, { baglar: [] });
+      },
+    });
+    yeniEkranAc(ADRES);
+    await sekmeyiAc();
+    fireEvent.click(screen.getByRole('button', { name: 'ORN Paslanmaz mil, üst kalite malzemelere bağla' }));
+    const pencere = await screen.findByRole('dialog');
+    fireEvent.click(await within(pencere).findByLabelText(/HM-MET-C45-0001/));
+    fireEvent.click(within(pencere).getByRole('button', { name: '1 malzemeye bağla' }));
+    fireEvent.click(await within(pencere).findByLabelText('Bu kadar geniş olduğunu biliyorum'));
+    fireEvent.click(within(pencere).getByRole('button', { name: '1 malzemeye bağla' }));
+    await waitFor(() => expect(istekler.filter((i) => i.yol === '/malzeme-alternatifleri/ortak-kartlar/5/bagla').map((i) => (i.govde as { genisOnay: boolean }).genisOnay))
+      .toEqual([false, true]));
+  });
+
+  test('(Test2 C1) Ortak kartı kaldır onaydan sonra kartın kimliği ve okunan sürümüyle gider', async () => {
+    const istekler = sunucuKur(YONETICI, {
+      'GET /malzeme-alternatifleri': () => json(200, TANIMLAR), 'GET /malzeme-alternatifleri/ortak-kartlar': () => json(200, LISTE),
+      'POST /malzeme-alternatifleri/ortak-kartlar/5/kaldir': () => json(200, { tamam: true }),
+    });
+    yeniEkranAc(ADRES);
+    await sekmeyiAc();
+    fireEvent.click(screen.getByRole('button', { name: 'ORN Paslanmaz mil, üst kalite düzenle' }));
+    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Ortak kartı kaldır' }));
+    const onay = await screen.findByRole('dialog', { name: 'Ortak kart kaldırılsın mı?' });
+    expect(istekler.some((i) => i.yol.endsWith('/kaldir'))).toBe(false);
+    fireEvent.click(within(onay).getByRole('button', { name: 'Kaldır' }));
+    await waitFor(() => expect(istekler.filter((i) => i.yol.endsWith('/kaldir')).map((i) => [i.yol, i.govde]))
+      .toEqual([['/malzeme-alternatifleri/ortak-kartlar/5/kaldir', { surum: 3 }]]));
+  });
 });
 
 // Kart föyü: ortak karta bağlı alternatif kartı.

@@ -55,13 +55,13 @@ describe('Malzemeler ortak alternatif kartı (4089)', () => {
   }
 
   let sira = 0;
-  const kartAc = async (kayit: Record<string, unknown>, durum = 'aktif'): Promise<number> => {
+  const kartAc = async (kayit: Record<string, unknown>, durum = 'aktif', tur = 'hammadde'): Promise<number> => {
     sira += 1;
     const kimlik = `oak-${String(sira)}`;
     return (await ortam!.sahip.tek<{ no: number }>(
       `INSERT INTO malzeme_katalog_karti (kimlik, tur, onek, sira_no, onay_durumu, kayit, acan_kisi_id, guncelleyen_kisi_id, onaylama)
-       VALUES ($1, 'hammadde', 'ORN-OAK-', $2, $3, $4, $5, $5, CASE WHEN $3 = 'aktif' THEN now() END) RETURNING no`,
-      [kimlik, sira, durum, JSON.stringify({ id: kimlik, com: { ad: `ORN ${kimlik}`, birim: 'adet' }, fam: 'metal', cls: 'paslanmaz', ...kayit }), yoneticiId]))!.no;
+       VALUES ($1, $6, 'ORN-OAK-', $2, $3, $4, $5, $5, CASE WHEN $3 = 'aktif' THEN now() END) RETURNING no`,
+      [kimlik, sira, durum, JSON.stringify({ id: kimlik, tur, com: { ad: `ORN ${kimlik}`, birim: 'adet' }, fam: 'metal', cls: 'paslanmaz', ...kayit }), yoneticiId, tur]))!.no;
   };
   const mil = (grade: string, d: number) => ({ grade, form: 'cubuk', dims: { d, l: 3000 }, opts: { durum: 'Tavli', yuzey: 'Ham' } });
   const kartSurumu = async (no: number) => (await vt().tek<{ surum: number }>('SELECT surum FROM malzeme_katalog_karti WHERE no = $1', [no]))!.surum;
@@ -188,5 +188,42 @@ describe('Malzemeler ortak alternatif kartı (4089)', () => {
     assert.deepEqual((await defter('malzeme_ortak_alternatif_karti', { id: o.id })).map((d) => d.islem), ['ekle', 'sil']);
     assert.ok((await defter('malzeme_ortak_alternatif_karti_niteligi', { kart_id: o.id })).some((d) => d.islem === 'sil'));
     assert.ok((await defter('malzeme_alternatif_seti', { ana_no: m80 })).some((d) => d.islem === 'guncelle'));
+  });
+
+  test('OAK-5 (Risk N4): bağla yalnız aktif hammaddeyi kabul eder; pasif kart API ile de bağlanmaz ve hiçbiri yazılmaz', async () => {
+    const aktif = await kartAc(mil('304', 90));
+    const pasif = await kartAc(mil('304', 91), 'pasif');
+    const o = await tamam<OrtakKartKaydetCevabi>(yonetici, 'POST', KAYDET, ortakGovdesi({ ad: 'ORN Pasif denetimi' }));
+    const r = await ret(400, 'DOGRULAMA', yonetici, 'POST', bagla(o.id), { surum: 1, hedefler: [await hedef(aktif), await hedef(pasif)], genisOnay: false });
+    assert.deepEqual([r.alan, /aktif hammadde/.test(r.mesaj ?? '')], ['hedefler', true]);
+    assert.deepEqual((await bolum(aktif)).setler, []);
+  });
+
+  test('OAK-6 (Test2 A1): eşiği aşan ortak kart onaysız bağlanmaz ve değişmez (alan genisOnay); onayla yazılır', async () => {
+    const nolar: number[] = [];
+    for (let i = 0; i < 52; i += 1) nolar.push(await kartAc(mil('ORN-GENIS', 30 + i)));
+    const govde = (ek: Record<string, unknown> = {}) => ortakGovdesi({ ad: 'ORN Geniş ortak', nitelikler: [{ nitelik: 'kalite', degerler: ['ORN-GENIS'], alt: null, ust: null }], ...ek });
+    const o = await tamam<OrtakKartKaydetCevabi>(yonetici, 'POST', KAYDET, govde());
+    const r = await ret(400, 'DOGRULAMA', yonetici, 'POST', bagla(o.id), { surum: 1, hedefler: [await hedef(nolar[0]!)], genisOnay: false });
+    assert.equal(r.alan, 'genisOnay');
+    assert.deepEqual((await bolum(nolar[0]!)).setler, []);
+    await tamam(yonetici, 'POST', bagla(o.id), { surum: 1, hedefler: [await hedef(nolar[0]!)], genisOnay: true });
+    assert.equal((await ret(400, 'DOGRULAMA', yonetici, 'POST', KAYDET, govde({ id: o.id, surum: 1, notu: 'ORN not' }))).alan, 'genisOnay');
+    await tamam(yonetici, 'POST', KAYDET, govde({ id: o.id, surum: 1, notu: 'ORN not', genisOnay: true }));
+    assert.equal((await bolum(nolar[0]!)).setler[0]!.notu, 'ORN not');
+  });
+
+  test('OAK-7 (Test2 A8, A3): tür malzeme başına: kalite muadili şartlı olan malzemede bağlı kart şartlı; hammadde dışı karta bağlanmaz', async () => {
+    await tamam(yonetici, 'POST', '/malzeme-alternatifleri/kalite-muadilleri/kaydet', { kalite: 'ORN-SK1', muadil: 'ORN-SK2', tur: 'sartli', notu: null });
+    const sartliOlan = await kartAc(mil('ORN-SK1', 40));
+    const duz = await kartAc(mil('ORN-SK3', 40));
+    const o = await tamam<OrtakKartKaydetCevabi>(yonetici, 'POST', KAYDET, ortakGovdesi({ ad: 'ORN Şartlı tür', tur: 'tam',
+      nitelikler: [{ nitelik: 'kalite', degerler: ['ORN-SK2'], alt: null, ust: null }] }));
+    await tamam(yonetici, 'POST', bagla(o.id), { surum: 1, hedefler: [await hedef(sartliOlan), await hedef(duz)], genisOnay: false });
+    assert.deepEqual([(await bolum(sartliOlan)).setler[0]!.tur, (await bolum(duz)).setler[0]!.tur], ['sartli', 'tam']);
+    const liste = (await tamam<OrtakKartlarCevabi>(okuyucu, 'GET', '/malzeme-alternatifleri/ortak-kartlar')).kartlar.find((x) => x.id === o.id)!;
+    assert.deepEqual(liste.bagli.map((b) => [b.anaNo, b.tur]).sort(), [[sartliOlan, 'sartli'], [duz, 'tam']].sort());
+    const yari = await kartAc(mil('ORN-SK3', 41), 'aktif', 'yarimamul');
+    assert.equal((await ret(400, 'DOGRULAMA', yonetici, 'POST', bagla(o.id), { surum: 1, hedefler: [await hedef(yari)], genisOnay: false })).alan, 'hedefler');
   });
 });

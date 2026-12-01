@@ -567,8 +567,10 @@ export async function ortakKartKaldir(db: Db, k: Kullanici, id: number, surum: n
   const o = await s.ortakKart(db, id);
   if (!o) throw bulunamadi('Ortak kart bulunamadı.');
   if (o.surum !== surum) throw eskiSurum();
-  for (const b of await s.ortakBaglari(db, id)) {
-    await s.anaKilidi(db, b.anaNo);
+  // Kilitler kaydet ve bağla ile aynı sırada (ana_no) alınır; ters sıra eşzamanlı işlemde kilitlenmeye düşer.
+  const baglar = [...await s.ortakBaglari(db, id)].sort((a, b) => a.anaNo - b.anaNo);
+  for (const b of baglar) await s.anaKilidi(db, b.anaNo);
+  for (const b of baglar) {
     if (!(await s.setAyir(db, b.setId, (await s.setGetir(db, b.setId))!.surum, k.id))) throw eskiSurum();
   }
   if (!(await s.ortakKartSil(db, id, surum))) throw eskiSurum();
@@ -590,6 +592,10 @@ export async function ortakKartBagla(db: Db, k: Kullanici, id: number, g: OrtakK
     if (surum !== okunan.get(no)) throw eskiSurum();
   }
   const adaylar = await s.setAdaylari(db);
+  // Yalnız aktif hammadde bağlanır (ekran da yalnız onları listeler); bağlıyken pasifleşen kart kaydette yine güncellenir.
+  const aktif = new Set(adaylar.map((a) => a.no));
+  const pasif = hedefler.find((no) => !aktif.has(no));
+  if (pasif !== undefined) throw dogrulama(`#${String(pasif)} aktif hammadde kartı değil; bağlanmaz.`, 'hedefler');
   const anaKartlar = await anaSetKartlari(db, hedefler);
   const yeni: number[] = [];
   await kisitKorumali(ORTAK_KISITLARI, async () => {
