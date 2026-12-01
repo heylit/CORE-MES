@@ -1,24 +1,20 @@
-import { useEffect, useRef, useState } from 'react';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { Fragment, useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import type { PfmeaCevabi, PfmeaSatiri, ProsesParcaCevabi } from '#paylasilan/sozlesme/proses.ts';
-import { DurumKutusu, Dugme, Menu, OnayPenceresi, Rozet, Simge, Tablo, useBildirim, type Sutun } from '../../ortak/arayuz/index.ts';
-import { api } from '../../ortak/veri/api.ts';
+import { Menu, Rozet, Simge, useBildirim } from '../../ortak/arayuz/index.ts';
+import { hataIletisi } from '../../ortak/veri/api.ts';
 import { csvIndir } from '../../ortak/veri/csv.ts';
-import { useYetki } from '../../ortak/veri/yetki.ts';
 import { anahtarlar } from './anahtarlar.ts';
-import { ApTablosuFormu, PfmeaFormu, PfmeaPaneli, pfmeaYaz } from './PfmeaFormu.tsx';
-import { AKSIYON_DURUMU, AKSIYON_TURU, AP, UYARI_METNI, aralikMetni, listeKur, pfmeaSuz, pfmeaUyarilari, puanMetni, sayac, type PfmeaSuzgeci } from './pfmea.ts';
+import { pfmeaYaz } from './PfmeaFormu.tsx';
+import {
+  AKSIYON_DURUMU, AKSIYON_TURU, AP, IS_OGESI_TURU, PUAN_ALANLARI, UYARI_METNI, hucreYaz, listeKur, pfmeaSuz, pfmeaUyarilari, rotaAdimlari, sayac,
+  type HucreAlani, type PfmeaSuzgeci, type RotaAdimi,
+} from './pfmea.ts';
 
-const tarih = (z: string): string => new Date(z).toLocaleDateString('tr-TR');
+type Pfmea = NonNullable<PfmeaCevabi['pfmea']>;
 
-type Kolon = Sutun<PfmeaSatiri>;
-const metin = (x: string | null) => x ?? '—';
-const puanHucresi = (x: number | null) => puanMetni(x);
-const apRozeti = (o: PfmeaSatiri['oncelik']) => (o === null ? '—' : <Rozet ton={AP[o].ton}>{AP[o].metin}</Rozet>);
-
-// Dar ekranda panel yer bulmaz: zincir yan pencerede açılır (3966 a). Geniş ekranda panel matrisin yanındadır. jsdom gibi matchMedia'sız
-// ortamda sorgu tutmaz.
-function useMedya(sorgu: string): boolean {
+// Dar ekranda tablo yerine zincir kartı çizilir. jsdom gibi matchMedia'sız ortamda sorgu tutmaz (tablo çizilir).
+export function useMedya(sorgu: string): boolean {
   const [tutar, tutarYaz] = useState(() => typeof window.matchMedia === 'function' && window.matchMedia(sorgu).matches);
   useEffect(() => {
     if (typeof window.matchMedia !== 'function') return undefined;
@@ -30,235 +26,326 @@ function useMedya(sorgu: string): boolean {
   return tutar;
 }
 
-// Matris sütunları AIAG-VDA PFMEA formunun sırasıdır; operasyon grup başlığındadır. Uyarı hata türü hücresinde simgeyle, tam metni panelde.
-// Panel yanda açıkken (1280 ve üstü) matris dar kalır: yalnız hata türü ve puanlar görünür; gizlenen alanlar paneldedir.
-const YAN_PANELDE_GIZLI = new Set(['islev', 'etki', 'neden', 'onleme', 'tespit', 'aksiyon', 'sonra']);
-
-function sutunlar(veri: PfmeaCevabi, parca: ProsesParcaCevabi, secili: number | null, yanPanel: boolean, yazabilir: boolean, sil: (s: PfmeaSatiri) => void): Kolon[] {
-  const k: Kolon[] = [
-    {
-      anahtar: 'islev', baslik: 'İşlev / karakteristik', hucre: (s) => {
-        const b = s.balonNo === null ? null : veri.balonlar.find((x) => x.no === s.balonNo) ?? null;
-        return (
-          <span className="tc-proses-pf-islev">
-            {metin(s.islev)}
-            {s.balonNo !== null && <small>Karakteristik {s.balonNo}{b === null ? '' : ` · ${b.nominal}`}</small>}
-            {b?.sinif != null && <Rozet ton={b.sinif === 'CC' ? 'hata' : 'uyari'} gorunum="cizgi">{b.sinif}</Rozet>}
-          </span>
-        );
-      },
-    },
-    {
-      anahtar: 'hata', baslik: 'Hata türü', hucre: (s) => {
-        const u = pfmeaUyarilari(s, veri.balonlar, parca.operasyonlar);
-        return (
-          <span className="tc-proses-pf-hucre-hata" data-secili={s.sira === secili ? '' : undefined}>
-            {s.sira === secili && <Simge ad="chev-right" />}<b>{s.hataTuru}</b>
-            {u.length > 0 && <span className="tc-proses-pf-uyari-simge" title={u.map((x) => UYARI_METNI[x]).join(' ')}><Simge ad="alert" /><span className="tc-gizli-etiket">{`${String(u.length)} uyarı`}</span></span>}
-          </span>
-        );
-      },
-    },
-    { anahtar: 'etki', baslik: 'Etki', hucre: (s) => metin(s.etki) },
-    { anahtar: 's', baslik: 'S', hizala: 'sag', kirilmaz: true, hucre: (s) => puanHucresi(s.siddet) },
-    { anahtar: 'neden', baslik: 'Neden', hucre: (s) => metin(s.neden) },
-    { anahtar: 'onleme', baslik: 'Önleme', hucre: (s) => metin(s.onleme) },
-    { anahtar: 'o', baslik: 'O', hizala: 'sag', kirilmaz: true, hucre: (s) => puanHucresi(s.olasilik) },
-    { anahtar: 'tespit', baslik: 'Tespit', hucre: (s) => metin(s.tespit) },
-    { anahtar: 'd', baslik: 'D', hizala: 'sag', kirilmaz: true, hucre: (s) => puanHucresi(s.tespitPuani) },
-    { anahtar: 'ap', baslik: 'AP', kirilmaz: true, hucre: (s) => apRozeti(s.oncelik) },
-    {
-      anahtar: 'aksiyon', baslik: 'Aksiyon', hucre: (s) => (s.aksiyonlar.length === 0 ? (s.gerekce === null ? '—' : `Aksiyonsuz: ${s.gerekce}`)
-        : s.aksiyonlar.map((a) => `${AKSIYON_DURUMU[a.durum].metin}: ${a.metin}`).join(' · ')),
-    },
-    { anahtar: 'sonra', baslik: 'Sonra', kirilmaz: true, hucre: (s) => apRozeti(s.sonraOncelik) },
-  ];
-  const gorunen = !yanPanel ? k : k.filter((x) => !YAN_PANELDE_GIZLI.has(x.anahtar));
-  if (yazabilir) {
-    gorunen.push({
-      anahtar: 'islem', baslik: '', kirilmaz: true, csv: false, hucre: (s) => (
-        <Menu etiket={`${s.hataTuru} için diğer işlemler`} simge="more" ogeler={[{ anahtar: 'sil', baslik: 'Zinciri sil', simge: 'trash', sec: () => { sil(s); } }]} />
-      ),
-    });
-  }
-  return gorunen;
-}
-
 const aksiyonMetni = (s: PfmeaSatiri): string | null => (s.aksiyonlar.length === 0 ? null : s.aksiyonlar.map((a) =>
   `${AKSIYON_TURU[a.tur]}: ${a.metin} (${[a.sorumlu, a.sonGun, AKSIYON_DURUMU[a.durum].metin, a.tamamlanma, a.kanit].filter(Boolean).join(', ')})`).join('; '));
 
-function csv(veri: PfmeaCevabi, parca: ProsesParcaCevabi, satirlar: readonly PfmeaSatiri[]) {
-  const basliklar = ['Sıra', 'Op', 'İşlem', 'İşlev', 'Hata türü', 'Etki', 'Şiddet', 'Neden', 'Olasılık', 'Önleme', 'Tespit', 'Tespit puanı', 'Öncelik',
+export function pfmeaCsv(veri: PfmeaCevabi, parca: ProsesParcaCevabi, satirlar: readonly PfmeaSatiri[]) {
+  const basliklar = ['Sıra', 'Op', 'İşlem', 'Fason', 'İş öğesi', 'İşlev', 'Hata türü', 'Etki', 'Şiddet', 'Neden', 'Olasılık', 'Önleme', 'Tespit', 'Tespit puanı', 'Öncelik',
     'Karakteristik', 'Sınıf', 'Aksiyonlar', 'Sonra şiddet', 'Sonra olasılık', 'Sonra tespit', 'Sonra öncelik', 'Aksiyonsuz gerekçe'];
   csvIndir(`pfmea-${parca.malzeme.kod}`, basliklar, satirlar.map((s) => {
     const b = veri.balonlar.find((x) => x.no === s.balonNo);
-    return [s.sira, s.opNo, parca.operasyonlar.find((o) => o.opNo === s.opNo)?.ad ?? null, s.islev, s.hataTuru, s.etki, s.siddet, s.neden, s.olasilik,
-      s.onleme, s.tespit, s.tespitPuani, s.oncelik === null ? null : AP[s.oncelik].metin, s.balonNo, b?.sinif ?? null, aksiyonMetni(s),
-      s.sonraSiddet, s.sonraOlasilik, s.sonraTespit, s.sonraOncelik === null ? null : AP[s.sonraOncelik].metin, s.gerekce];
+    const op = parca.operasyonlar.find((o) => o.opNo === s.opNo);
+    const oge = veri.pfmea?.isOgeleri.find((o) => o.sira === s.nedenIsOgesiSira);
+    return [s.sira, s.opNo, op?.ad ?? null, op?.fason === true ? 'Evet' : null, oge === undefined ? null : `${IS_OGESI_TURU[oge.tur]} · ${oge.ad}`, s.islev, s.hataTuru,
+      s.etki, s.siddet, s.neden, s.olasilik, s.onleme, s.tespit, s.tespitPuani, s.oncelik === null ? null : AP[s.oncelik].metin, s.balonNo, b?.sinif ?? null,
+      aksiyonMetni(s), s.sonraSiddet, s.sonraOlasilik, s.sonraTespit, s.sonraOncelik === null ? null : AP[s.sonraOncelik].metin, s.gerekce];
   }));
 }
 
-type Pencere = { tur: 'satir'; satir: PfmeaSatiri | null } | { tur: 'ap' } | { tur: 'sil'; satir: PfmeaSatiri } | null;
+const apRozeti = (o: PfmeaSatiri['oncelik']) => (o === null ? <span className="tc-proses-pf-bos">—</span> : <Rozet ton={AP[o].ton}>{AP[o].metin}</Rozet>);
+// 7 ve üstü şiddet, olasılık ve tespit dikkat ister (gösterge satırıyla aynı eşik).
+const Puan = ({ deger }: { deger: number | null }) => (deger === null ? <span className="tc-proses-pf-bos">—</span>
+  : <span className="tc-proses-pf-p" data-yuksek={deger >= 7 ? '' : undefined}>{deger}</span>);
 
-// PFMEA Risk adımı (3848-2, 3966 a): parça başına tek kayıt, zorunlu değil (3277-3 a). Bütün zincirler tek matriste, operasyon
-// grubunda; yazan rolde satır seçilince form geniş ekranda matrisin yanında (1280 altında altında), telefonda yan pencerede açılır. Yazma proses.pfmea-yaz, öncelik tablosu proses.pfmea-ap-ayar (yalnız yönetici).
-export function PfmeaSekmesi({ parca }: { parca: ProsesParcaCevabi }) {
+const ALAN_ADI: Record<HucreAlani, string> = {
+  islev: 'İşlev', etki: 'Hata etkisi', hataTuru: 'Hata türü', neden: 'Neden', onleme: 'Önleme', tespit: 'Tespit', siddet: 'Şiddet', olasilik: 'Olasılık',
+  tespitPuani: 'Tespit puanı',
+};
+const PUAN_SECENEKLERI = ['', '1', '2', '3', '4', '5', '6', '7', '8', '9', '10'];
+
+interface Duzen { sira: number; alan: HucreAlani; deger: string }
+
+interface Ozellikler {
+  parca: ProsesParcaCevabi;
+  veri: PfmeaCevabi;
+  pfmea: Pfmea;
+  yazabilir: boolean;
+  duzenle: (s: PfmeaSatiri) => void;
+  ekle: (opNo: number | null) => void;
+  sil: (s: PfmeaSatiri) => void;
+}
+
+// PFMEA tek matris (4053): bütün rota adımları (fason dahil) grup satırı, her hata zinciri tek satır; sütun grupları AIAG-VDA
+// adımlarıdır (2-3 yapı ve işlev, 4 hata, 5 risk, 6 aksiyon). Metin ve puan hücresi yerinde yazılır, her yazım bütün listeyi
+// yeni sürümle kaydeder; iş öğesi ve aksiyon tam formda. Telefonda aynı veri zincir kartıdır.
+export function PfmeaMatrisi({ parca, veri, pfmea, yazabilir, duzenle, ekle, sil }: Ozellikler) {
   const no = parca.malzeme.no;
-  const yetki = useYetki();
-  const yazabilir = yetki.var('proses.pfmea-yaz');
   const istemci = useQueryClient();
   const bildirim = useBildirim();
-  const [suzgec, suzgecYaz] = useState<PfmeaSuzgeci>('oncelik');
-  const [pencere, pencereYaz] = useState<Pencere>(null);
-  const [mesgul, mesgulYaz] = useState(false);
-  const [secili, seciliYaz] = useState<number | null>(null);
   const dar = useMedya('(max-width: 767px)');
-  const genis = useMedya('(min-width: 1280px)');
-  const matrisKok = useRef<HTMLDivElement>(null);
-  // 1280 altında panel matrisin altındadır: seçilen zincirin formu görünür alana gelir.
-  useEffect(() => {
-    if (secili === null || genis) return;
-    const panel = matrisKok.current?.querySelector('.tc-proses-pf-panel');
-    if (panel instanceof HTMLElement && typeof panel.scrollIntoView === 'function') panel.scrollIntoView({ block: 'start' });
-  }, [secili, genis]);
-  const sorgu = useQuery({
-    queryKey: anahtarlar.pfmea(no),
-    queryFn: () => api.get<PfmeaCevabi>(`/proses/pfmea?malzemeNo=${String(no)}`),
-  });
+  const [suzgec, suzgecYaz] = useState<PfmeaSuzgeci>('hepsi');
+  const [duzen, duzenDurumu] = useState<Duzen | null>(null);
+  // Enter ve odaktan çıkış aynı yazımı iki kez göndermesin, Esc'ten sonraki odak kaybı kaydetmesin: yalnız etkin düzen kaydedilir.
+  const etkin = useRef<Duzen | null>(null);
+  const duzenYaz = (d: Duzen | null) => { etkin.current = d; duzenDurumu(d); };
+  const [mesgul, mesgulYaz] = useState(false);
 
-  if (sorgu.isPending) return <DurumKutusu durum="yukleniyor" />;
-  if (sorgu.isError) return <DurumKutusu durum="hata" hata={sorgu.error} yenile={() => { void sorgu.refetch(); }} />;
-  const veri = sorgu.data;
-  const pfmea = veri.pfmea;
+  const adimlar = rotaAdimlari(parca.operasyonlar, pfmea);
+  const fasonOplar = new Set(adimlar.filter((a) => a.fason).map((a) => a.opNo));
+  const say = sayac(pfmea.satirlar, fasonOplar);
+  const gorunen = pfmeaSuz(pfmea.satirlar, suzgec === 'hepsi' ? 'oncelik' : suzgec, fasonOplar);
+  // "Hepsi"de zincirsiz adım da görünür (kapsama eksiği); süzgeçte yalnız zinciri olan adımlar.
+  const gruplar: { adim: RotaAdimi | null; satirlar: PfmeaSatiri[] }[] = [
+    ...adimlar.map((a) => ({ adim: a, satirlar: gorunen.filter((s) => s.opNo === a.opNo) })),
+    { adim: null, satirlar: gorunen.filter((s) => s.opNo === null) },
+  ].filter((g) => g.satirlar.length > 0 || (suzgec === 'hepsi' && g.adim !== null));
 
-  const yaz = async (govde: Parameters<typeof pfmeaYaz>[1], basari: string) => {
+  const kaydet = async (d: Duzen) => {
+    if (etkin.current !== d) return;
+    const s = pfmea.satirlar.find((x) => x.sira === d.sira);
+    if (s === undefined) { duzenYaz(null); return; }
+    const yeni = hucreYaz(s, d.alan, d.deger);
+    if (typeof yeni === 'string') { bildirim.bildir('hata', yeni); return; }
+    const eski = PUAN_ALANLARI.has(d.alan) ? s[d.alan] : (s[d.alan] ?? '');
+    const simdi = yeni[d.alan] ?? '';
+    duzenYaz(null);
+    if (String(eski ?? '') === String(simdi)) return;
     mesgulYaz(true);
     try {
-      await pfmeaYaz(no, govde);
+      await pfmeaYaz(no, { surum: pfmea.surum, satirlar: listeKur(pfmea.satirlar, s.sira, yeni) });
       await istemci.invalidateQueries({ queryKey: anahtarlar.pfmea(no) });
-      bildirim.bildir('tamam', basari);
-      // Kayıt sürerken açılan başka pencere kapanmasın: yalnız silme onayı kapanır.
-      pencereYaz((p) => (p?.tur === 'sil' ? null : p));
+      bildirim.bildir('tamam', `${ALAN_ADI[d.alan]} kaydedildi.`);
     } catch (e) {
-      bildirim.bildir('hata', e instanceof Error ? e.message : 'PFMEA kaydedilemedi.');
+      bildirim.bildir('hata', hataIletisi(e, 'PFMEA kaydedilemedi.'));
     } finally {
       mesgulYaz(false);
     }
   };
-  const apDugmesi = yetki.var('proses.pfmea-ap-ayar') && (
-    <Dugme simge="gear" aria-label="Öncelik tablosu" onClick={() => { pencereYaz({ tur: 'ap' }); }}><span className="tc-proses-pf-dar-gizle">Öncelik tablosu</span></Dugme>
-  );
-  const pencereler = (
-    <>
-      {pencere?.tur === 'satir' && <PfmeaFormu malzemeNo={no} veri={veri} operasyonlar={parca.operasyonlar} satir={pencere.satir} kapat={() => { pencereYaz(null); }} />}
-      {pencere?.tur === 'ap' && <ApTablosuFormu kurallar={veri.apKurallari} kapat={() => { pencereYaz(null); }} />}
-      {pencere?.tur === 'sil' && pfmea !== null && (
-        <OnayPenceresi acik baslik="Hata zinciri silinsin mi?" onayMetni="Sil" tehlikeli yukleniyor={mesgul} vazgec={() => { pencereYaz(null); }}
-          onayla={() => { void yaz({ surum: pfmea.surum, satirlar: listeKur(pfmea.satirlar, pencere.satir.sira, null) }, 'Hata zinciri silindi.'); }}>
-          <p>"{pencere.satir.hataTuru}" zinciri PFMEA'dan çıkar; kayıt yeni sürüm açar.</p>
-        </OnayPenceresi>
-      )}
-    </>
-  );
 
-  if (pfmea === null) {
+  const tus = (e: KeyboardEvent<HTMLInputElement | HTMLSelectElement>, d: Duzen) => {
+    if (e.key === 'Escape') { e.preventDefault(); duzenYaz(null); }
+    if (e.key === 'Enter') { e.preventDefault(); void kaydet(d); }
+  };
+
+  // Yazan rolde hücre düğmedir: tıklanınca yerinde girdi açılır; Enter ya da odaktan çıkış kaydeder, Esc vazgeçer.
+  const hucre = (s: PfmeaSatiri, alan: HucreAlani, icerik: ReactNode, sinif?: string) => {
+    const deger = s[alan];
+    if (duzen?.sira === s.sira && duzen.alan === alan) {
+      const ortak = {
+        autoFocus: true, 'aria-label': `${ALAN_ADI[alan]} · ${s.hataTuru}`, className: 'tc-proses-pf-girdi',
+        onBlur: () => { void kaydet(duzen); },
+      };
+      return (
+        <td className={`tc-proses-pf-duzen${sinif === undefined ? '' : ` ${sinif}`}`}>
+          {PUAN_ALANLARI.has(alan)
+            ? <select {...ortak} value={duzen.deger} onChange={(e) => { duzenYaz({ ...duzen, deger: e.target.value }); }} onKeyDown={(e) => { tus(e, duzen); }}>
+              {PUAN_SECENEKLERI.map((p) => <option key={p} value={p}>{p === '' ? '—' : p}</option>)}
+            </select>
+            : <input {...ortak} type="text" maxLength={200} value={duzen.deger} onChange={(e) => { duzenYaz({ ...duzen, deger: e.target.value }); }}
+              onKeyDown={(e) => { tus(e, duzen); }} />}
+        </td>
+      );
+    }
+    if (!yazabilir) return <td className={sinif}>{icerik}</td>;
     return (
-      <div className="tc-proses-pf">
-        <DurumKutusu durum="bos" mesaj="Bu parçada PFMEA başlatılmadı. PFMEA zorunlu değildir; müşteri ya da APQP projesi isterse başlatılır." />
-        <div className="tc-proses-pf-arac">
-          {yazabilir && (
-            <Dugme tur="birincil" simge="plus" yukleniyor={mesgul} onClick={() => { void yaz({ surum: null, satirlar: [] }, 'PFMEA başlatıldı.'); }}>PFMEA başlat</Dugme>
-          )}
-          {apDugmesi}
-        </div>
-        {pencereler}
-      </div>
+      <td className={sinif}>
+        <button type="button" className="tc-proses-pf-hucre" disabled={mesgul} aria-label={`${ALAN_ADI[alan]}: ${deger === null ? 'boş' : String(deger)} · düzenle`}
+          onClick={() => { duzenYaz({ sira: s.sira, alan, deger: deger === null ? '' : String(deger) }); }}>{icerik}</button>
+      </td>
     );
-  }
+  };
 
-  const say = sayac(pfmea.satirlar);
-  const gorunen = pfmeaSuz(pfmea.satirlar, suzgec);
-  // Grup operasyon sırasıyla; grup içinde süzgecin sırası korunur. Operasyonsuz zincir sonda.
-  const opSirasi = (x: number | null) => (x === null ? Number.MAX_SAFE_INTEGER : x);
-  const matris = [...gorunen].sort((a, b) => opSirasi(a.opNo) - opSirasi(b.opNo));
-  const opAnahtari = (x: number | null) => (x === null ? 'yok' : String(x));
-  const opMetni = (x: number | null) => {
-    if (x === null) return 'Operasyon seçilmedi';
-    const op = parca.operasyonlar.find((o) => o.opNo === x);
-    return `OP ${String(x)}${op === undefined ? ' · rotada yok' : ` · ${op.ad}`}`;
+  const oge = (s: PfmeaSatiri) => pfmea.isOgeleri.find((o) => o.sira === s.nedenIsOgesiSira) ?? null;
+  const ogeIcerigi = (s: PfmeaSatiri) => {
+    const o = oge(s);
+    return o === null ? <span className="tc-proses-pf-bos">—</span> : <><span className="tc-proses-pf-m4">{IS_OGESI_TURU[o.tur]}</span><span>{o.ad}</span></>;
   };
-  const grupBasligi = (anahtar: string) => {
-    const zs = pfmea.satirlar.filter((x) => opAnahtari(x.opNo) === anahtar);
-    const yuksek = zs.filter((x) => x.oncelik === 'yuksek').length;
-    const acik = zs.filter((x) => x.aksiyonlar.some((a) => a.durum === 'acik')).length;
-    const enS = Math.max(0, ...zs.map((x) => x.siddet ?? 0));
-    return [opMetni(anahtar === 'yok' ? null : Number(anahtar)), `${String(zs.length)} zincir`, yuksek > 0 ? `${String(yuksek)} Yüksek` : null,
-      enS > 0 ? `en yüksek S ${String(enS)}` : null, acik > 0 ? `${String(acik)} açık aksiyon` : null].filter(Boolean).join(' · ');
+  const islevIcerigi = (s: PfmeaSatiri) => {
+    const b = s.balonNo === null ? null : veri.balonlar.find((x) => x.no === s.balonNo) ?? null;
+    return (
+      <>
+        {s.islev ?? <span className="tc-proses-pf-bos">—</span>}
+        {s.balonNo !== null && (
+          <small className="tc-proses-pf-ikincil">Karakteristik {s.balonNo}{b === null ? '' : ` · ${b.nominal}`}
+            {b?.sinif != null && <> <Rozet ton={b.sinif === 'CC' ? 'hata' : 'uyari'} gorunum="cizgi">{b.sinif}</Rozet></>}
+          </small>
+        )}
+      </>
+    );
   };
-  const seciliSatir = secili === null ? null : matris.find((x) => x.sira === secili) ?? null;
-  const sec = (x: PfmeaSatiri) => { if (dar) pencereYaz({ tur: 'satir', satir: x }); else seciliYaz(x.sira); };
-  const komsu = (yon: 1 | -1) => {
-    const i = seciliSatir === null ? -1 : matris.indexOf(seciliSatir);
-    const h = matris[i + yon];
-    return i < 0 || h === undefined ? null : () => { seciliYaz(h.sira); };
+  const metin = (x: string | null) => x ?? <span className="tc-proses-pf-bos">Yazılmadı</span>;
+  const aksiyonIcerigi = (s: PfmeaSatiri) => (s.aksiyonlar.length === 0
+    ? <span className="tc-proses-pf-bos">{s.gerekce === null ? 'Aksiyon yok' : `Aksiyonsuz: ${s.gerekce}`}</span>
+    : (
+      <ul className="tc-proses-pf-aks">
+        {s.aksiyonlar.map((a, i) => (
+          <li key={i} data-durum={a.durum}>
+            <Simge ad={a.durum === 'tamam' ? 'check' : a.durum === 'iptal' ? 'x' : 'clock'} />
+            <span>{a.metin}<small className="tc-proses-pf-ikincil">{[a.sorumlu, `${AKSIYON_DURUMU[a.durum].metin}${a.sonGun === null ? '' : ` · ${a.sonGun}`}`].filter(Boolean).join(' · ')}</small></span>
+          </li>
+        ))}
+      </ul>
+    ));
+  const hataIcerigi = (s: PfmeaSatiri) => {
+    const u = pfmeaUyarilari(s, veri.balonlar, parca.operasyonlar);
+    return (
+      <span className="tc-proses-pf-hata-hucre">
+        <b>{s.hataTuru}</b>
+        {u.length > 0 && <span className="tc-proses-pf-uyari-simge" title={u.map((x) => UYARI_METNI[x]).join(' ')}><Simge ad="alert" /><span className="tc-gizli-etiket">{`${String(u.length)} uyarı`}</span></span>}
+      </span>
+    );
   };
-  const secenekler: { s: PfmeaSuzgeci; metin: string }[] = [
-    { s: 'oncelik', metin: 'Yüksek önce' }, { s: 'yuksek', metin: `Yalnız Yüksek (${String(say.yuksek)})` },
-    { s: 'acik', metin: `Aksiyon açık (${String(say.acik)})` }, { s: 'hepsi', metin: `Hepsi (${String(say.hepsi)})` },
+  const opBasligi = (a: RotaAdimi | null, n: number) => (a === null ? <b>Operasyon seçilmedi</b> : (
+    <>
+      <Simge ad={a.fason ? 'truck' : 'gear'} />
+      <b>OP {a.opNo} · {a.ad}</b>
+      {a.fason && <Rozet ton="bilgi">Fason</Rozet>}
+      <small>{a.fason ? 'Önleme tedarikçi şartı, tespit giriş kontrolü' : (a.tezgah ?? '')}</small>
+      <small>{n === 0 ? '' : `${String(n)} zincir`}</small>
+      {n === 0 && <span className="tc-proses-pf-yok"><Simge ad="alert" />Zincir yok</span>}
+    </>
+  ));
+  const suzgecler: { s: PfmeaSuzgeci; metin: string }[] = [
+    { s: 'hepsi', metin: `Hepsi · ${String(say.hepsi)}` }, { s: 'yuksek', metin: `Yüksek · ${String(say.yuksek)}` },
+    { s: 'acik', metin: `Aksiyon açık · ${String(say.acik)}` }, { s: 'fason', metin: `Fason · ${String(say.fason)}` },
   ];
-  // Dar ekranda tek satıra kısalır; tamamı başlıkta.
-  const surumMetni = `PFMEA sürüm ${String(pfmea.surum)} · ${tarih(pfmea.guncelleme)}${pfmea.guncelleyen === null ? '' : ` · ${pfmea.guncelleyen}`}`;
+  const sutunSayisi = yazabilir ? 17 : 16;
+
   return (
-    <div className="tc-proses-pf">
+    <div className="tc-proses-pf-matris">
       <div className="tc-proses-pf-arac">
-        <span className="tc-proses-not" title={surumMetni}>{surumMetni}</span>
-        <span className="tc-proses-pf-sag">
-          {apDugmesi}
-          <Dugme simge="download" aria-label="CSV indir" disabled={pfmea.satirlar.length === 0} onClick={() => { csv(veri, parca, gorunen); }}>
-            <span className="tc-proses-pf-dar-gizle">CSV</span>
-          </Dugme>
-          {yazabilir && <Dugme tur="birincil" simge="plus" onClick={() => { pencereYaz({ tur: 'satir', satir: null }); }}>Hata zinciri ekle</Dugme>}
-        </span>
-      </div>
-      {veri.apKurallari.length === 0 && (
-        <p className="tc-proses-uyari" data-ton="bilgi">
-          <Simge ad="help" />Eylem önceliği tablosu boş: öncelik hesaplanmaz. Tabloyu yönetici "Öncelik tablosu" düğmesiyle girer.
-        </p>
-      )}
-      {veri.apKurallari.length > 0 && (
-        <details className="tc-proses-pf-kurallar">
-          <summary>Öncelik tablosu ({veri.apKurallari.length} kural{veri.apVarsayilan ? ', el kitabı varsayılanı' : ''})</summary>
-          <ol>
-            {veri.apKurallari.map((k, i) => (
-              <li key={i}>Şiddet {aralikMetni(k.siddet)} · Olasılık {aralikMetni(k.olasilik)} · Tespit {aralikMetni(k.tespit)} → {AP[k.oncelik].metin}</li>
-            ))}
-          </ol>
-        </details>
-      )}
-      {pfmea.satirlar.length > 0 && (
-        <div className="tc-proses-rev tc-proses-pf-suzgecler" role="group" aria-label="Göster">
-          {secenekler.map((x) => (
-            <button key={x.s} type="button" className="tc-proses-rev-dugme tc-proses-pf-suzgec" aria-pressed={suzgec === x.s} onClick={() => { suzgecYaz(x.s); }}>{x.metin}</button>
+        <div className="tc-proses-pf-suzgecler" role="group" aria-label="Göster">
+          {suzgecler.map((x) => (
+            <button key={x.s} type="button" className="tc-proses-pf-suzgec" aria-pressed={suzgec === x.s} onClick={() => { suzgecYaz(x.s); }}>{x.metin}</button>
           ))}
         </div>
-      )}
-      {pfmea.satirlar.length === 0 ? <DurumKutusu durum="bos" mesaj="PFMEA'da henüz hata zinciri yok." />
-        : gorunen.length === 0 ? <p className="tc-proses-not">{suzgec === 'yuksek' ? 'Öncelik Yüksek zincir yok.' : 'Açık aksiyon yok.'}</p>
-        : (
-          <div ref={matrisKok} className="tc-proses-pf-matris" data-panel={seciliSatir !== null && !dar ? '' : undefined}>
-            <Tablo etiket="PFMEA matrisi" kip="kaydir" sutunlar={sutunlar(veri, parca, seciliSatir?.sira ?? null, seciliSatir !== null && genis, yazabilir, (x) => { pencereYaz({ tur: 'sil', satir: x }); })}
-              satirlar={matris} satirAnahtari={(x) => x.sira} {...(yazabilir ? { satirSec: sec } : {})}
-              grup={{ yol: (x) => [opAnahtari(x.opNo)], baslik: (y) => grupBasligi(y[0] ?? '') }} />
-            {seciliSatir !== null && !dar && (
-              <PfmeaPaneli key={`${String(seciliSatir.sira)}-${String(pfmea.surum)}`} malzemeNo={no} veri={veri} operasyonlar={parca.operasyonlar} satir={seciliSatir}
-                baslik={`${opMetni(seciliSatir.opNo)} · zincir ${String(matris.indexOf(seciliSatir) + 1)}/${String(matris.length)}`}
-                onceki={komsu(-1)} sonraki={komsu(1)} kapat={() => { seciliYaz(null); }} uyarilar={pfmeaUyarilari(seciliSatir, veri.balonlar, parca.operasyonlar).map((u) => ({
-                  metin: UYARI_METNI[u], yol: u === 'sinifsiz-yuksek' ? `/kalite-merkezi/resimler?parca=${String(no)}` : null,
-                }))} />
-            )}
-          </div>
+        {!dar && (
+          <p className="tc-proses-pf-gosterge"><span>S Şiddet</span><span>O Olasılık</span><span>D Tespit</span><span>AP Eylem önceliği</span>
+            <span><span className="tc-proses-pf-p" data-yuksek="">7</span> 7 ve üstü</span></p>
         )}
-      {pencereler}
+      </div>
+      {gruplar.length === 0 ? <p className="tc-proses-not">{suzgec === 'yuksek' ? 'Öncelik Yüksek zincir yok.' : suzgec === 'fason' ? 'Fason adımda zincir yok.' : 'Açık aksiyon yok.'}</p>
+        : dar ? (
+          <div className="tc-proses-pf-kartlar" aria-label="PFMEA zincirleri">
+            {gruplar.map((g) => (
+              <section key={g.adim?.opNo ?? 'yok'} className="tc-proses-pf-kgrup" data-fason={g.adim?.fason === true ? '' : undefined}
+                aria-label={g.adim === null ? 'Operasyon seçilmedi' : `OP ${String(g.adim.opNo)} · ${g.adim.ad}`}>
+                <h4 className="tc-proses-pf-kbas">
+                  {g.adim === null ? 'Operasyon seçilmedi' : `OP ${String(g.adim.opNo)} · ${g.adim.ad}`}
+                  {g.adim?.fason === true ? <Rozet ton="bilgi">Fason</Rozet>
+                    : g.satirlar.length === 0 ? <span className="tc-proses-pf-yok"><Simge ad="alert" />Zincir yok</span> : <small>{g.satirlar.length} zincir</small>}
+                </h4>
+                {g.satirlar.map((s) => {
+                  const o = oge(s);
+                  return (
+                    <article key={s.sira} className="tc-proses-pf-zk">
+                      <header><b>{s.hataTuru}</b>{apRozeti(s.oncelik)}</header>
+                      <dl>
+                        <dt>İş öğesi</dt><dd>{o === null ? '—' : `${IS_OGESI_TURU[o.tur]} · ${o.ad}`}</dd>
+                        <dt>Etki</dt><dd>{metin(s.etki)}</dd>
+                        <dt>Neden</dt><dd>{metin(s.neden)}</dd>
+                        <dt>Önleme</dt><dd>{metin(s.onleme)}</dd>
+                        <dt>Tespit</dt><dd>{metin(s.tespit)}</dd>
+                        <dt>Aksiyon</dt><dd>{s.aksiyonlar.length === 0 ? metin(null) : s.aksiyonlar.map((a) => `${a.metin} · ${AKSIYON_DURUMU[a.durum].metin}`).join('; ')}</dd>
+                      </dl>
+                      <div className="tc-proses-pf-zk-puan">
+                        <div><small>Şiddet</small><Puan deger={s.siddet} /></div>
+                        <div><small>Olasılık</small><Puan deger={s.olasilik} /></div>
+                        <div><small>Tespit</small><Puan deger={s.tespitPuani} /></div>
+                      </div>
+                      {yazabilir && (
+                        <footer>
+                          <button type="button" className="tc-proses-pf-ekle" onClick={() => { duzenle(s); }}><Simge ad="edit" />Düzenle</button>
+                          <Menu etiket={`${s.hataTuru} için diğer işlemler`} simge="more" ogeler={[{ anahtar: 'sil', baslik: 'Zinciri sil', simge: 'trash', ton: 'tehlike', sec: () => { sil(s); } }]} />
+                        </footer>
+                      )}
+                    </article>
+                  );
+                })}
+                {yazabilir && g.adim !== null && (
+                  <button type="button" className="tc-proses-pf-ekle" onClick={() => { ekle(g.adim?.opNo ?? null); }}><Simge ad="plus" />OP {g.adim.opNo} için zincir ekle</button>
+                )}
+              </section>
+            ))}
+          </div>
+        ) : (
+          <>
+            <div className="tc-proses-pf-kaydir" role="region" aria-label="PFMEA matrisi, sağa kayar" tabIndex={0}>
+              <table className="tc-proses-pf-tablo" aria-label="PFMEA matrisi" data-yazar={yazabilir ? '' : undefined}>
+                <colgroup>
+                  <col data-g="oge" /><col data-g="metin" /><col data-g="metin" /><col data-g="puan" /><col data-g="metin" /><col data-g="metin" /><col data-g="metin" />
+                  <col data-g="puan" /><col data-g="metin" /><col data-g="puan" /><col data-g="ap" /><col data-g="aksiyon" />
+                  <col data-g="puan" /><col data-g="puan" /><col data-g="puan" /><col data-g="ap" />{yazabilir && <col data-g="islem" />}
+                </colgroup>
+                <thead>
+                  <tr className="tc-proses-pf-grp">
+                    <th colSpan={2} scope="colgroup" data-grp="1"><span className="tc-proses-pf-adno">2-3</span>Yapı ve işlev</th>
+                    <th colSpan={4} scope="colgroup" data-grp="2"><span className="tc-proses-pf-adno">4</span>Hata zinciri</th>
+                    <th colSpan={5} scope="colgroup" data-grp="3"><span className="tc-proses-pf-adno">5</span>Risk</th>
+                    <th scope="colgroup" data-grp="4"><span className="tc-proses-pf-adno">6</span>Aksiyon</th>
+                    <th colSpan={yazabilir ? 5 : 4} scope="colgroup" data-grp="5">Aksiyon sonrası</th>
+                  </tr>
+                  <tr className="tc-proses-pf-ad">
+                    <th scope="col" className="tc-proses-pf-sabit">İş öğesi</th><th scope="col">İşlev</th><th scope="col">Hata etkisi</th>
+                    <th scope="col" className="tc-proses-pf-n" title="Şiddet">S</th><th scope="col">Hata türü</th><th scope="col">Neden</th><th scope="col">Önleme</th>
+                    <th scope="col" className="tc-proses-pf-n" title="Olasılık">O</th><th scope="col">Tespit</th><th scope="col" className="tc-proses-pf-n" title="Tespit puanı">D</th>
+                    <th scope="col" className="tc-proses-pf-n" title="Eylem önceliği">AP</th><th scope="col">Aksiyon</th>
+                    <th scope="col" className="tc-proses-pf-n" title="Aksiyon sonrası şiddet">S</th><th scope="col" className="tc-proses-pf-n" title="Aksiyon sonrası olasılık">O</th>
+                    <th scope="col" className="tc-proses-pf-n" title="Aksiyon sonrası tespit">D</th><th scope="col" className="tc-proses-pf-n" title="Aksiyon sonrası öncelik">AP</th>
+                    {yazabilir && <th scope="col"><span className="tc-gizli-etiket">İşlem</span></th>}
+                  </tr>
+                </thead>
+                <tbody>
+                  {gruplar.map((g) => (
+                    <Fragment key={g.adim?.opNo ?? 'yok'}>
+                      <tr className="tc-proses-pf-op" data-fason={g.adim?.fason === true ? '' : undefined}>
+                        <th colSpan={sutunSayisi} scope="rowgroup"><span className="tc-proses-pf-opb">{opBasligi(g.adim, g.satirlar.length)}</span></th>
+                      </tr>
+                      {g.satirlar.map((s) => (
+                        <tr key={s.sira} className="tc-proses-pf-z">
+                          {yazabilir ? (
+                            <td className="tc-proses-pf-sabit">
+                              <button type="button" className="tc-proses-pf-hucre" disabled={mesgul} aria-label={`İş öğesi · ${s.hataTuru} · tam formda düzenle`} onClick={() => { duzenle(s); }}>{ogeIcerigi(s)}</button>
+                            </td>
+                          ) : <td className="tc-proses-pf-sabit">{ogeIcerigi(s)}</td>}
+                          {hucre(s, 'islev', islevIcerigi(s))}
+                          {hucre(s, 'etki', metin(s.etki))}
+                          {hucre(s, 'siddet', <Puan deger={s.siddet} />, 'tc-proses-pf-n')}
+                          {hucre(s, 'hataTuru', hataIcerigi(s))}
+                          {hucre(s, 'neden', metin(s.neden))}
+                          {hucre(s, 'onleme', metin(s.onleme))}
+                          {hucre(s, 'olasilik', <Puan deger={s.olasilik} />, 'tc-proses-pf-n')}
+                          {hucre(s, 'tespit', metin(s.tespit))}
+                          {hucre(s, 'tespitPuani', <Puan deger={s.tespitPuani} />, 'tc-proses-pf-n')}
+                          <td className="tc-proses-pf-n">{apRozeti(s.oncelik)}</td>
+                          {yazabilir ? (
+                            <td>
+                              <button type="button" className="tc-proses-pf-hucre" disabled={mesgul} aria-label={`Aksiyon · ${s.hataTuru} · tam formda düzenle`} onClick={() => { duzenle(s); }}>{aksiyonIcerigi(s)}</button>
+                            </td>
+                          ) : <td>{aksiyonIcerigi(s)}</td>}
+                          <td className="tc-proses-pf-n"><Puan deger={s.sonraSiddet} /></td>
+                          <td className="tc-proses-pf-n"><Puan deger={s.sonraOlasilik} /></td>
+                          <td className="tc-proses-pf-n"><Puan deger={s.sonraTespit} /></td>
+                          <td className="tc-proses-pf-n">{apRozeti(s.sonraOncelik)}</td>
+                          {yazabilir && (
+                            <td className="tc-proses-pf-n">
+                              <Menu etiket={`${s.hataTuru} için diğer işlemler`} simge="more" ogeler={[
+                                { anahtar: 'duzenle', baslik: 'Tam formda düzenle', simge: 'edit', sec: () => { duzenle(s); } },
+                                { anahtar: 'sil', baslik: 'Zinciri sil', simge: 'trash', ton: 'tehlike', sec: () => { sil(s); } },
+                              ]} />
+                            </td>
+                          )}
+                        </tr>
+                      ))}
+                      {yazabilir && g.adim !== null && (
+                        <tr className="tc-proses-pf-ekle-satir">
+                          <td colSpan={sutunSayisi}>
+                            <button type="button" className="tc-proses-pf-ekle" onClick={() => { ekle(g.adim?.opNo ?? null); }}><Simge ad="plus" />OP {g.adim.opNo} için zincir ekle</button>
+                          </td>
+                        </tr>
+                      )}
+                    </Fragment>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <p className="tc-proses-pf-ipucu">
+              <Simge ad="chev-right" />
+              {yazabilir ? 'Tablo sağa kayar; iş öğesi sütunu sabit kalır. Hücreye tıklayınca yerinde yazılır: Enter kaydeder, Esc vazgeçer. İş öğesi ve aksiyon tam formda.'
+                : 'Tablo sağa kayar; iş öğesi sütunu sabit kalır.'}
+            </p>
+          </>
+        )}
     </div>
   );
 }

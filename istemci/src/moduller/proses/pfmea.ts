@@ -9,7 +9,7 @@ export const AP: Record<PfmeaOnceligi, { metin: string; ton: RozetTonu }> = {
 };
 const SIRA: Record<PfmeaOnceligi, number> = { yuksek: 0, orta: 1, dusuk: 2 };
 
-export type PfmeaSuzgeci = 'oncelik' | 'yuksek' | 'acik' | 'hepsi';
+export type PfmeaSuzgeci = 'oncelik' | 'yuksek' | 'acik' | 'fason' | 'hepsi';
 export const aksiyonAcik = (s: PfmeaSatiri): boolean => s.aksiyonlar.some((a) => a.durum === 'acik');
 // İptal edilen aksiyon sayılmaz: zincirde iptal dışı aksiyon yoksa aksiyonsuzdur.
 export const aksiyonVar = (s: { aksiyonlar: readonly { durum: PfmeaAksiyonDurumu }[] }): boolean => s.aksiyonlar.some((a) => a.durum !== 'iptal');
@@ -23,7 +23,8 @@ export const AKSIYON_DURUMU: Record<PfmeaAksiyonDurumu, { metin: string; ton: Ro
 };
 
 // "Öncelik" bütün satırları Yüksek önce dizer (öncelik hesaplanmayan sonda); öbürleri yalnız süzer, sıra kayıttaki gibi kalır.
-export function pfmeaSuz(satirlar: readonly PfmeaSatiri[], s: PfmeaSuzgeci): PfmeaSatiri[] {
+export function pfmeaSuz(satirlar: readonly PfmeaSatiri[], s: PfmeaSuzgeci, fasonOplar: ReadonlySet<number> = new Set()): PfmeaSatiri[] {
+  if (s === 'fason') return satirlar.filter((x) => x.opNo !== null && fasonOplar.has(x.opNo));
   if (s === 'yuksek') return satirlar.filter((x) => x.oncelik === 'yuksek');
   if (s === 'acik') return satirlar.filter(aksiyonAcik);
   if (s === 'hepsi') return [...satirlar];
@@ -61,9 +62,10 @@ export function listeKur(satirlar: readonly PfmeaSatiri[], sira: number | null, 
 
 export const puanMetni = (x: number | null): string => (x === null ? '—' : String(x));
 
-export const sayac = (satirlar: readonly PfmeaSatiri[]) => ({
+export const sayac = (satirlar: readonly PfmeaSatiri[], fasonOplar: ReadonlySet<number> = new Set()) => ({
   yuksek: satirlar.filter((x) => x.oncelik === 'yuksek').length,
   acik: satirlar.filter(aksiyonAcik).length,
+  fason: satirlar.filter((x) => x.opNo !== null && fasonOplar.has(x.opNo)).length,
   hepsi: satirlar.length,
 });
 
@@ -76,29 +78,6 @@ type Pfmea = NonNullable<PfmeaCevabi['pfmea']>;
 export const IS_OGESI_TURU: Record<PfmeaIsOgesiTuru, string> = {
   insan: 'İnsan', makine: 'Makine', malzeme: 'Malzeme', ortam: 'Ortam', metot: 'Metot', olcum: 'Ölçüm',
 };
-export const ADIMLAR = ['Planlama', 'Yapı', 'İşlev', 'Hata', 'Risk', 'Optimizasyon', 'Sonuç'] as const;
-
-// Adım bitti sayılır: planlamada kapsam ve ekip; yapıda öğe; işlevde işlev; hatada zincir; riskte her zincirin önceliği;
-// optimizasyonda açık Yüksek kalmaması; sonuçta son yayının şimdiki sürüm olması (yayından sonra değişen PFMEA yeniden yayın ister).
-export function adimDurumu(p: Pfmea | null): { sira: number; bilgi: (string | null)[] } {
-  if (p === null) return { sira: 0, bilgi: ['Başlatılmadı', null, null, null, null, null, null] };
-  const oncelikli = p.satirlar.filter((s) => s.oncelik !== null).length;
-  const yuksekAcik = p.satirlar.filter(yuksekAcikMi).length;
-  const son = p.yayinlar.at(-1);
-  const bitti = [
-    p.kapsam !== null && p.ekip.length > 0, p.isOgeleri.length > 0, p.islevler.length > 0, p.satirlar.length > 0,
-    p.satirlar.length > 0 && oncelikli === p.satirlar.length, p.satirlar.length > 0 && yuksekAcik === 0, son?.pfmeaSurum === p.surum,
-  ];
-  const bilgi = [
-    p.ekip.length === 0 ? 'Ekip yok' : `Ekip ${String(p.ekip.length)}`, `${String(p.isOgeleri.length)} öğe`, `${String(p.islevler.length)} işlev`,
-    `${String(p.satirlar.length)} zincir`, `Öncelik ${String(oncelikli)}/${String(p.satirlar.length)}`,
-    yuksekAcik === 0 ? 'Yüksek açık yok' : `${String(yuksekAcik)} Yüksek açık`,
-    son === undefined ? 'Yayın yok' : son.pfmeaSurum === p.surum ? `Rev ${String(son.revizyon)} yayında` : `Rev ${String(son.revizyon)} sonrası değişti`,
-  ];
-  const ilkEksik = bitti.indexOf(false);
-  return { sira: ilkEksik === -1 ? bitti.length : ilkEksik, bilgi };
-}
-
 // Yeni öğe ve işlev sırası bütün yapıda tekildir ve değişmez (zincir nedeni sıraya bağlıdır).
 export const yeniSira = (xs: readonly { sira: number }[]): number => xs.reduce((m, x) => Math.max(m, x.sira), 0) + 1;
 
@@ -123,4 +102,34 @@ export function kontrolPlaniAdaylari(p: { satirlar: readonly PfmeaSatiri[] }, ba
     const neden = [ozel ? `Karakteristik ${String(b.no)}${b.sinif === null ? ' kritik' : ` ${b.sinif}`}` : null, s.oncelik === 'yuksek' ? 'Öncelik Yüksek' : null];
     return [{ satir: s, neden: neden.filter((x) => x !== null).join(' · ') }];
   });
+}
+
+/* ---------------- Tek matris (4053) ---------------- */
+
+export interface RotaAdimi { opNo: number; ad: string; fason: boolean; tezgah: string | null; rotadaYok: boolean }
+
+// PFMEA bütün rotayı kapsar, fason adımlar dahil (AIAG-VDA yapı analizi). Rotadan kalkmış ama PFMEA'da verisi kalan operasyon da
+// görünür, düzeltilebilsin diye.
+export function rotaAdimlari(operasyonlar: readonly ProsesOperasyonu[], p: Pfmea | null): RotaAdimi[] {
+  const adimlar: RotaAdimi[] = operasyonlar.map((o) => ({ opNo: o.opNo, ad: o.ad, fason: o.fason, tezgah: o.tezgah, rotadaYok: false }));
+  const veride = new Set([...(p?.satirlar ?? []).flatMap((s) => (s.opNo === null ? [] : [s.opNo])), ...(p?.isOgeleri ?? []).map((x) => x.opNo), ...(p?.islevler ?? []).map((x) => x.opNo)]);
+  for (const n of veride) if (!adimlar.some((a) => a.opNo === n)) adimlar.push({ opNo: n, ad: 'rotada yok', fason: false, tezgah: null, rotadaYok: true });
+  return adimlar.sort((a, b) => a.opNo - b.opNo);
+}
+
+export type HucreAlani = 'islev' | 'etki' | 'hataTuru' | 'neden' | 'onleme' | 'tespit' | 'siddet' | 'olasilik' | 'tespitPuani';
+export const PUAN_ALANLARI: ReadonlySet<HucreAlani> = new Set(['siddet', 'olasilik', 'tespitPuani']);
+
+// Hücrede yazılan tek değer zincirin girdisine işlenir; sınırlar sunucu şemasıyla aynıdır. Geçersizse ileti döner.
+export function hucreYaz(s: PfmeaSatiri, alan: HucreAlani, deger: string): PfmeaSatirGirdisi | string {
+  const g = girdiyeCevir(s);
+  if (PUAN_ALANLARI.has(alan)) {
+    if (deger === '') return { ...g, [alan]: null };
+    const p = Number(deger);
+    return Number.isInteger(p) && p >= 1 && p <= 10 ? { ...g, [alan]: p } : 'Puan 1-10 arasında olmalı.';
+  }
+  const m = deger.trim();
+  if (m.length > 200) return 'En çok 200 karakter yazılır.';
+  if (alan === 'hataTuru') return m === '' ? 'Hata türü boş bırakılamaz.' : { ...g, hataTuru: m };
+  return { ...g, [alan]: m === '' ? null : m };
 }
