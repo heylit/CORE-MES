@@ -8,7 +8,7 @@ import type { FaturaDurumu, GelirPayi, IsEmriGirdisi, MaliyetKaydi } from './kur
 import { butceTl, iscilikPlaniEksik, planTarihiEksik, beklemeFinansmani, genelGiderEksikleri, genelGiderTutari, genelGiderYukAlir, gercekTalasAdedi, gunlukFaizOrani, malzemePlani, tahminiIsEmriMaliyeti } from './kurallar.ts';
 import { MALIYET_KALEMLERI, PROJE_MASRAF_KATEGORILERI } from '#paylasilan/sozlesme/proje-maliyet.ts';
 import type { MalzemeBileseni } from './kurallar.ts';
-import { MASRAF_KAPALI_PROJE, katkiKalemleri, projeMasrafReddi } from './kurallar.ts';
+import { MASRAF_KAPALI_PROJE, dondurulacakMalzemeler, katkiKalemleri, projeMasrafReddi } from './kurallar.ts';
 
 const isEmri = (id: number, bitisZamani: string | null = null) => ({ isEmriId: id, emirNo: `UE-${id}`, opNo: 10, istasyonAd: null, bitisZamani });
 const kayit = (k: Partial<MaliyetKaydi>): MaliyetKaydi => ({
@@ -505,4 +505,15 @@ test('4118 a: bütün kayıtları bitmiş projede katkı gerçek işçilikle hes
   assert.deepEqual([g.katkiPayi, g.katkiOrani, g.gerceklesen, g.sapma], [3_500, 0.7, 1_200, 200]);
   const a = gostergeler([biten, acik], dahil, 5_000, null, false, katkiKalemleri([biten, acik]).length === MALIYET_KALEMLERI.length);
   assert.equal(a.katkiPayi, null);
+});
+
+test('4116: bitmiş üretim emrinin malzeme kaydı dondurulur ve defterden okunur; açık emir ve iş emri kaydı malzeme defterinden etkilenmez', () => {
+  const biten = kayit({ isEmri: null, uretimEmriId: 7, bitti: true, plan: { malzeme: 300 }, gercek: { malzeme: 280 } });
+  const acik = kayit({ isEmri: null, uretimEmriId: 8, plan: { malzeme: 500 }, gercek: { malzeme: 100 } });
+  const isKaydi = kayit({ bitti: true, plan: { isleme: 50 }, gercek: { isleme: 60 } });
+  assert.deepEqual(dondurulacakMalzemeler([biten, acik, isKaydi], new Set()), [biten]);
+  assert.deepEqual(dondurulacakMalzemeler([biten], new Set([7])), []);
+  const defter = new Map([[7, { uretimEmriId: 7, plan: { malzeme: 200 }, gercek: { malzeme: 250 } }], [8, { uretimEmriId: 8, plan: { malzeme: 1 }, gercek: { malzeme: 1 } }]]);
+  const uygulanan = defteriUygula([biten, acik, isKaydi], new Map(), defter);
+  assert.deepEqual(uygulanan.map((k) => [k.plan, k.gercek]), [[{ malzeme: 200 }, { malzeme: 250 }], [acik.plan, acik.gercek], [isKaydi.plan, isKaydi.gercek]]);
 });

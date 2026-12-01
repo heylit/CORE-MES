@@ -526,6 +526,55 @@ describe('proje-maliyet (gerçek PostgreSQL, gerçek giriş)', () => {
     assert.equal(await vt().tx((db) => bitenleriDondur(db, SIMDI)), 0);
   });
 
+  test('4116: bitmiş üretim emrinin malzemesi dondurulur; kg fiyatı sonradan değişse de plan ve gerçek malzeme değişmez; ikinci tur yazmaz', async () => {
+    const hedef = (await tamam<Proje>(gonder(yonetici, '/projeler', { kod: 'PM.416', ad: 'Donan malzeme', siparisId: siparis.id }))).id;
+    const kimlik = `pm-dnm-${(sayac += 1)}`;
+    await ortam!.sahip.sorgu("INSERT INTO malzeme_katalog_kod_sirasi (onek, son_sira) VALUES ('PM-DNM-', 0) ON CONFLICT (onek) DO NOTHING");
+    const hammadde = (await ortam!.sahip.tek<{ no: number }>(
+      `INSERT INTO malzeme_katalog_karti (kimlik, tur, onek, sira_no, onay_durumu, kayit, birim_agirlik_kg, acan_kisi_id, guncelleyen_kisi_id)
+       VALUES ($1, 'hammadde', 'PM-DNM-', $2, 'aktif', $3, 2, $4, $4) RETURNING no`,
+      [kimlik, sayac, JSON.stringify({ id: kimlik, tur: 'hammadde', grade: 'DENEME-PMD', form: 'cubuk', com: { ad: 'Deneme hammadde', birim: 'adet' } }), yoneticiId],
+    ))!.no;
+    await ortam!.sahip.sorgu("INSERT INTO satin_alma_kg_fiyati (kalite_kodu, form, kg_fiyati, para_birimi, gecerlilik, kisi_id) VALUES ('DENEME-PMD', 'cubuk', 50, 'TRY', current_date - 10, $1)", [yoneticiId]);
+    const { isEmriId } = await isEmriAc(hedef, { adet: 1 });
+    const emir = (await vt().tek<{ id: number }>('SELECT uretim_emri_id AS id FROM uretim_emirleri_is_emri WHERE id = $1', [isEmriId]))!.id;
+    await ortam!.sahip.sorgu('INSERT INTO uretim_emirleri_is_emri_bileseni (is_emri_id, malzeme_no, miktar, fire_yuzde) VALUES ($1, $2, 2, 0)', [isEmriId, hammadde]);
+    const malzemePlani = async (): Promise<number | null> => {
+      const c = await vt().tx((db) => projeMaliyeti(db, kullanici(['finans.maliyet-oku', FIYAT_ISLEMI]), hedef, SIMDI));
+      return c.kalemler.find((x) => x.kalem === 'malzeme')!.plan;
+    };
+    // Tek adet, 2 birim: 2 x (50 TL/kg x 2 kg) = 200.
+    assert.equal(await malzemePlani(), 200);
+    // Açık emir dondurulmaz: fiyat değişince plan da değişir.
+    await vt().tx((db) => bitenleriDondur(db, SIMDI));
+    assert.equal((await vt().tek<{ n: number }>('SELECT count(*)::int AS n FROM proje_maliyet_malzeme_defteri WHERE uretim_emri_id = $1', [emir]))!.n, 0);
+    await ortam!.sahip.sorgu("UPDATE uretim_emirleri_is_emri SET durum = 'tamam', baslama = now() - interval '1 hour', bitis = now(), saglam_adet = 1 WHERE id = $1", [isEmriId]);
+    assert.ok((await vt().tx((db) => bitenleriDondur(db, SIMDI))) >= 1);
+    // Plan reçeteden (200), gerçek emre verilen sarftan (sarf yok: 0); ikisi ayrı yazılır.
+    const satir = await vt().tek<{ plan: unknown; gercek: unknown }>('SELECT plan, gercek FROM proje_maliyet_malzeme_defteri WHERE uretim_emri_id = $1', [emir]);
+    assert.deepEqual(satir, { plan: { malzeme: 200 }, gercek: { malzeme: 0 } });
+    // Yeni kg fiyatı (80): dondurulmasaydı plan 2 x 80 x 2 = 320 olurdu.
+    await ortam!.sahip.sorgu("INSERT INTO satin_alma_kg_fiyati (kalite_kodu, form, kg_fiyati, para_birimi, gecerlilik, kisi_id) VALUES ('DENEME-PMD', 'cubuk', 80, 'TRY', current_date, $1)", [yoneticiId]);
+    assert.equal(await malzemePlani(), 200);
+    assert.equal(await vt().tx((db) => bitenleriDondur(db, SIMDI)), 0);
+    await assert.rejects(vt().sorgu('DELETE FROM proje_maliyet_malzeme_defteri WHERE uretim_emri_id = $1', [emir]), /yalnız ekleme/);
+  });
+
+  test('4116 canlıya çıkış yolu: iş emri defterde, malzemesi değilse sunucu işi yalnız malzemeyi yazar; iş emri satırı değişmez', async () => {
+    const hedef = (await tamam<Proje>(gonder(yonetici, '/projeler', { kod: 'PM.4162', ad: 'Eski biten', siparisId: siparis.id }))).id;
+    const { isEmriId } = await isEmriAc(hedef, { adet: 1 });
+    const emir = (await vt().tek<{ id: number }>('SELECT uretim_emri_id AS id FROM uretim_emirleri_is_emri WHERE id = $1', [isEmriId]))!.id;
+    await ortam!.sahip.sorgu("UPDATE uretim_emirleri_is_emri SET durum = 'tamam', baslama = now() - interval '1 hour', bitis = now(), saglam_adet = 1 WHERE id = $1", [isEmriId]);
+    // Göçten önce dondurulmuş iş emri: defterde var, malzeme defterinde yok.
+    await ortam!.sahip.sorgu(
+      "INSERT INTO proje_maliyet_defteri (proje_id, is_emri_id, plan, gercek, ucretler, adet, saglam, bitis) VALUES ($1, $2, '{\"isleme\": 7}', '{\"isleme\": 8}', '{}', 1, 1, now())",
+      [hedef, isEmriId]);
+    assert.ok((await vt().tx((db) => bitenleriDondur(db, SIMDI))) >= 1);
+    assert.equal((await vt().tek<{ n: number }>('SELECT count(*)::int AS n FROM proje_maliyet_malzeme_defteri WHERE uretim_emri_id = $1', [emir]))!.n, 1);
+    const defter = await vt().tek<{ n: number; plan: unknown }>('SELECT count(*)::int AS n, min(plan::text)::jsonb AS plan FROM proje_maliyet_defteri WHERE is_emri_id = $1', [isEmriId]);
+    assert.deepEqual(defter, { n: 1, plan: { isleme: 7 } });
+  });
+
   test('PM-37 proje geliri (#9, #38, 226 a): aynı siparişin iki projesi kendi emirlerinin payını alır; satırsız emir bildirilir; eksik maliyette katkı yok; iptal sipariş gelir değil', async () => {
     const firmaId = (await tamam<{ firma: { id: number } }>(gonder(yonetici, '/musteri-tedarikci/firmalar/ekle', { ad: 'Deneme Müşteri 2', tur: 'musteri' }))).firma.id;
     const taslak = await tamam<SiparisAyrintisi>(gonder(yonetici, '/siparisler/ekle', {

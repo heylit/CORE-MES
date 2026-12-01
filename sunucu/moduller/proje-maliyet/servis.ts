@@ -17,12 +17,12 @@ import { malzemeMaliyetBilgileri, malzemeOzetleri } from '../malzemeler/disari.t
 import { isEmriFasonTutarlari, malzemeKgFiyatlari, siparisBirimFiyatlari, stokBirimiBasinaKg } from '../satin-alma/disari.ts';
 import { emirSarfSonAlisTutarlari } from '../stok/disari.ts';
 import { siparisAyrintisi, siparisSatiriOzetleri } from '../siparisler/disari.ts';
-import { bitenIsEmirleri, emirlerinMalzemeIhtiyaci, emirlerinProjeleri, isEmriPlanBilgileri, isEmriSureleri, projeninIsEmirleri, uretimEmriOzeti } from '../uretim-emirleri/disari.ts';
+import { bitenIsEmirleri, emirlerinIsEmriIdleri, emirlerinMalzemeIhtiyaci, emirlerinProjeleri, isEmriPlanBilgileri, isEmriSureleri, projeninIsEmirleri, uretimEmriOzeti } from '../uretim-emirleri/disari.ts';
 import type { ProjeIsEmri } from '../uretim-emirleri/disari.ts';
-import { defterdekiIsEmirleri, defterOku, defterYaz } from './sorgular.ts';
+import { defterdekiIsEmirleri, defterOku, defterYaz, malzemeDefteriOku, malzemeDefterindekiEmirler, malzemeDefterYaz } from './sorgular.ts';
 import * as sorgular from './sorgular.ts';
 import {
-  beklemeFinansmani, defteriUygula, katkiKalemleri, genelGiderEksikleri, projeGeliri, dondurulacaklar, gercekTalasAdedi, gunlukFaizOrani, eksikKalemler, isEmriKaydi, malzemePlani, tahminiIsEmriMaliyeti, gecikmeCezasi, gecikmeGunu, gostergeler, haftalikBirikim, kalemKirilimi, karRiski, iscilikPlaniEksik, planTarihiEksik, sapanIsEmirleri, tahminiBitis,
+  beklemeFinansmani, defteriUygula, dondurulacakMalzemeler, katkiKalemleri, genelGiderEksikleri, projeGeliri, dondurulacaklar, gercekTalasAdedi, gunlukFaizOrani, eksikKalemler, isEmriKaydi, malzemePlani, tahminiIsEmriMaliyeti, gecikmeCezasi, gecikmeGunu, gostergeler, haftalikBirikim, kalemKirilimi, karRiski, iscilikPlaniEksik, planTarihiEksik, sapanIsEmirleri, tahminiBitis,
 } from './kurallar.ts';
 import { MASRAF_YOK, aramaKalibi, bilesenTutariBilinmiyor, gercekBilesenFiyatlari, gercekCiftTutarlari, butceTl, maliyetFarki, masrafReddi, masrafSayilmaz, tabanKarari } from './kurallar.ts';
 import { faturaDurumu, genelGiderGizliMaskesi, genelGiderGizliMi, tabanMaskesi } from './kurallar.ts';
@@ -94,7 +94,7 @@ async function maliyetKayitlari(
 
 type ProjeIsi = Awaited<ReturnType<typeof projeninIsEmirleri>>[number];
 
-// PM-25, PM-27: üretim emri başına malzeme kaydı (iş emrine bağlı değil, dondurulmaz). Plan reçeteden (emrin brüt ihtiyacı), gerçek stoktan
+// PM-25, PM-27: üretim emri başına malzeme kaydı (iş emrine bağlı değil; bitince üretim emriyle dondurulur, 4116). Plan reçeteden (emrin brüt ihtiyacı), gerçek stoktan
 // emre verilen net sarftan; plan kg fiyatından, gerçek bağlı siparişin fiyatından teslimine kadar (PM-51, PM-53), fazlası çıkış anındaki son alıştan (PM-52), eksi talaş. Bileşen projedeki başka emrin ürünüyse iç yarımamuldür;
 // maliyeti kendi emrinde olduğu için burada sayılmaz. Gerçek talaşın parça adedi PM-31.
 // 3384-c a: fiyatı bilinmeyen bileşen `fiyatsiz`a malzeme başına brüt miktarla yazılır (plan bileşeni varsa onun miktarı, yoksa gerçek sarf).
@@ -140,7 +140,7 @@ async function malzemeKayitlari(
     const planlar = kayitlari.flatMap((k) => (k.planTarihi === null ? [] : [k.planTarihi])).sort();
     const gercekler = kayitlari.flatMap((k) => (k.gercekTarihi === null ? [] : [k.gercekTarihi])).sort();
     sonuc.push({
-      isEmri: null, ucretler: {}, bitti, adet: ilk.adet, saglam: son.saglam,
+      isEmri: null, uretimEmriId: emirId, ucretler: {}, bitti, adet: ilk.adet, saglam: son.saglam,
       planTarihi: planlar.at(-1) ?? null, gercekTarihi: gercekler.at(-1) ?? null,
       plan: { malzeme: plan }, gercek: { malzeme: gercek },
     });
@@ -277,8 +277,8 @@ async function hesapla(db: Db, kullanici: Kullanici, projeId: number, simdi: num
 
   const { kayitlar: guncel, eksikler: kayitEksikleri, isler, fiyatsiz } = await maliyetKayitlari(db, projeId, bugun);
   const { gelir, kurFarki } = await gelirHesapla(db, isler, bugun, eksikler);
-  // 199 a: bitmiş iş emri defterden, açık iş emri güncel fiyatla.
-  const isKayitlari = defteriUygula(guncel, await defterOku(db, projeId));
+  // 199 a, 4116: bitmiş iş emri ve bitmiş üretim emrinin malzemesi defterden, açık kayıt güncel fiyatla.
+  const isKayitlari = defteriUygula(guncel, await defterOku(db, projeId), await malzemeDefteriOku(db, projeId));
   eksikler.push(...kayitEksikleri);
   // 212 a, 213 a: bekleme finansmanı TL faiziyle, tahsilata (bitiş + sipariş vadesi) kadar; vade girilmemişse bitişe kadar.
   const faiz = isKayitlari.length === 0 ? null : await faizGetir(db, 'TRY', bugun);
@@ -357,16 +357,26 @@ async function fiyatsizMalzemeler(db: Db, fiyatsiz: ReadonlyMap<number, number>)
 // bulunmayan proje hesaplanmaz. Dönen sayı yazılan satırdır.
 export async function bitenleriDondur(db: Db, simdi = Date.now()): Promise<number> {
   const defterde = await defterdekiIsEmirleri(db);
+  const malzemeDefterinde = await malzemeDefterindekiEmirler(db);
   const bugun = tesisGunu(simdi);
   // PM-47: yalnız defterde olmayan biten iş emri olan projeler hesaplanır. Pencere sınırsızdır: çevrimdışı kuyruktan geriye tarihli
   // gelen bitiş de, saat farkıyla ileri tarihli olan da kaçmaz.
-  const yeniler = (await bitenIsEmirleri(db, DEFTER_TARAMA_BASI, DEFTER_TARAMA_SONU)).filter((i) => !defterde.has(i.isEmriId));
-  if (yeniler.length === 0) return 0;
-  const projeler = new Set((await emirlerinProjeleri(db, yeniler.map((i) => i.uretimEmriId))).values());
+  const bitenler = await bitenIsEmirleri(db, DEFTER_TARAMA_BASI, DEFTER_TARAMA_SONU);
+  const yeniler = bitenler.filter((i) => !defterde.has(i.isEmriId));
+  // 4116: bütün iş emirleri bitmiş ama malzemesi defterde olmayan üretim emri de projeyi hesaplatır; yarım emir her turda hesaplanmasın diye
+  // iş emirlerinin hepsi biten listesinde olmalı.
+  const bitenIdler = new Set(bitenler.map((i) => i.isEmriId));
+  const malzemeAdayi = [...new Set(bitenler.map((i) => i.uretimEmriId))].filter((id) => !malzemeDefterinde.has(id));
+  const isEmriIdleri = await emirlerinIsEmriIdleri(db, malzemeAdayi);
+  const bitmisEmirler = malzemeAdayi.filter((id) => (isEmriIdleri.get(id) ?? []).every((i) => bitenIdler.has(i)));
+  const emirler = [...new Set([...yeniler.map((i) => i.uretimEmriId), ...bitmisEmirler])];
+  if (emirler.length === 0) return 0;
+  const projeler = new Set((await emirlerinProjeleri(db, emirler)).values());
   let yazilan = 0;
   for (const projeId of projeler) {
     const { kayitlar } = await maliyetKayitlari(db, projeId, bugun);
     yazilan += await defterYaz(db, projeId, null, dondurulacaklar(kayitlar, defterde));
+    yazilan += await malzemeDefterYaz(db, projeId, dondurulacakMalzemeler(kayitlar, malzemeDefterinde));
   }
   return yazilan;
 }

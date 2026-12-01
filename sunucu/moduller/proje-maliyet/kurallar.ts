@@ -21,8 +21,9 @@ export interface Ucretler {
 }
 
 export interface MaliyetKaydi {
-  // Üretim emri düzeyindeki kayıt (malzeme) iş emrine bağlı değildir; sapan iş emirleri tablosuna girmez ve dondurulmaz.
+  // Üretim emri düzeyindeki kayıt (malzeme) iş emrine bağlı değildir; sapan iş emirleri tablosuna girmez, üretim emriyle dondurulur (4116).
   isEmri: { isEmriId: number; emirNo: string; opNo: number; istasyonAd: string | null; bitisZamani: string | null } | null;
+  uretimEmriId?: number;
   ucretler: Ucretler;
   bitti: boolean;
   adet: number;
@@ -300,10 +301,23 @@ export function dondurulacaklar(kayitlar: readonly MaliyetKaydi[], defterde: Rea
 }
 
 export interface DefterSatiri { isEmriId: number; plan: KalemTutarlari; gercek: KalemTutarlari; genelGiderGizli: boolean }
+export interface MalzemeDefterSatiri { uretimEmriId: number; plan: KalemTutarlari; gercek: KalemTutarlari }
 
-// PM-17 (199 a): defterdeki iş emrinin planı ve gerçekleşeni güncel hesap yerine defterden okunur; açık iş emri güncel hesapla kalır.
-export function defteriUygula(kayitlar: readonly MaliyetKaydi[], defter: ReadonlyMap<number, DefterSatiri>): MaliyetKaydi[] {
+// 4116: dondurulacak malzeme kayıtları: bitmiş (bütün iş emirleri tamam), üretim emrine bağlı ve malzeme defterinde olmayan.
+export function dondurulacakMalzemeler(kayitlar: readonly MaliyetKaydi[], defterde: ReadonlySet<number>): MaliyetKaydi[] {
+  return kayitlar.filter((k) => k.bitti && k.isEmri === null && k.uretimEmriId !== undefined && !defterde.has(k.uretimEmriId));
+}
+
+// PM-17 (199 a, 4116): defterdeki iş emrinin ve bitmiş üretim emrinin malzemesinin planı ve gerçekleşeni güncel hesap yerine defterden okunur;
+// açık kayıt güncel hesapla kalır.
+export function defteriUygula(
+  kayitlar: readonly MaliyetKaydi[], defter: ReadonlyMap<number, DefterSatiri>, malzemeDefteri: ReadonlyMap<number, MalzemeDefterSatiri> = new Map(),
+): MaliyetKaydi[] {
   return kayitlar.map((k) => {
+    if (k.isEmri === null) {
+      const m = k.bitti && k.uretimEmriId !== undefined ? malzemeDefteri.get(k.uretimEmriId) : undefined;
+      return m === undefined ? k : { ...k, plan: m.plan, gercek: m.gercek };
+    }
     const d = k.isEmri === null || !k.bitti ? undefined : defter.get(k.isEmri.isEmriId);
     if (d === undefined) return k;
     // 2661 a: dondurulan iş emrinin gizliliği dondurma anındakidir; bugünün oranı gizli olsa da olmasa da defterdeki geçerlidir.

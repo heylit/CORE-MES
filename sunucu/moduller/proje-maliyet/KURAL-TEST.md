@@ -19,6 +19,7 @@
 | PM-15 | Bağlanmamış kaynakta maliyet null ve eksik bildirilir | proje-maliyet.test.ts "PM-15"; ProjeMaliyeti.test.tsx |
 | PM-16 | Yalnız bitmiş, bitiş zamanı bilinen, defterde olmayan iş emri dondurulur (199 a) | kurallar.test.ts "PM-16" |
 | PM-17 | Defterdeki bitmiş iş emri defterden okunur, açık iş güncel fiyatla | kurallar.test.ts "PM-17" |
+| 4116 | Bütün iş emirleri bitmiş üretim emrinin malzeme kaydı (plan ve gerçek) sunucu işiyle malzeme defterine yazılır ve oradan okunur; kg fiyatı değişse de değişmez; açık emir güncel fiyatla | kurallar.test.ts "4116"; proje-maliyet.test.ts "4116", "4116 canlıya çıkış yolu" |
 | PM-18 | Dondur ucu yok (236 a): ekran deftere yazamaz, 404 | proje-maliyet.test.ts "PM-18" |
 | PM-19 | Defter yalnız ekleme; aynı iş emri ikinci kez yazılmaz; ücretler satırda | proje-maliyet.test.ts "PM-19"; ekran yalnız okur: ProjeMaliyeti.test.tsx |
 | PM-18 (kural) | İş emri kaydı: plan rota süresi x istasyon saat maliyeti, gerçek ölçülen süre; başlamamış iş 0, ayar olayı yoksa ayar null, işçilik planı null; fason planı siparişten, gerçeği sipariş x tamamlanma (4113) | kurallar.test.ts "PM-18", "4113" |
