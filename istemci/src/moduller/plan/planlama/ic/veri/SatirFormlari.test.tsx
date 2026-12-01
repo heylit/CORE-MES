@@ -58,6 +58,8 @@ describe('Takvim ekle formları (4095)', () => {
     const gun = within(f).getByLabelText('Gün');
     expect(alanHatasi(gun)).toBe('Bu ek mesai zaten var.');
     expect(document.activeElement).toBe(gun);
+    fireEvent.change(within(f).getByRole('combobox', { name: 'Tezgâh' }), { target: { value: 'T1' } });
+    expect(alanHatasi(gun)).toBeNull();
   });
 });
 
@@ -75,6 +77,9 @@ describe('Liste formu (4095)', () => {
     expect(alanHatasi(within(f).getByRole('textbox', { name: /^Ad\b/ }))).toBe('Ad boş olamaz.');
     expect(alanHatasi(within(f).getByRole('spinbutton', { name: /^Adet/ }))).toBe('Adet en az 1.');
     expect(document.activeElement).toBe(kod);
+    fireEvent.change(kod, { target: { value: 'AP2' } });
+    expect(alanHatasi(kod)).toBeNull();
+    expect(alanHatasi(within(f).getByRole('textbox', { name: /^Ad\b/ }))).toBe('Ad boş olamaz.');
     const dugmeler = within(screen.getByRole('dialog')).getAllByRole('button').map((b) => b.textContent).filter((t) => t === 'Vazgeç' || t === 'Kaydet');
     expect(dugmeler).toEqual(['Vazgeç', 'Kaydet']);
   });

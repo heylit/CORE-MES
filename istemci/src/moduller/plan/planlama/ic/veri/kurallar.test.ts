@@ -4,7 +4,7 @@ import { ornekCalisma } from '../../motor/ornek.ts';
 import {
   KATALOG, aileler, bedelEsigi, bedelOku, durumSayilari, ekMesaiDenetle, girdiSaati, girdidenSaat, gunSirasi, gunTarihi, kapasiteMatrisi, karsilama,
   listeFormuOku, listeYaz, matrisDenetle, matrisYaz, parametreOku, parametreYaz, siparisDurumu, siparisSuz, silmeEngeli, tanimsizGecis, vardiyaSuresi,
-  vardiyalar, durusDenetle, kisitDegistir,
+  vardiyalar, durusDenetle, durusHatasi, kisitDegistir,
 } from './kurallar.ts';
 import { calismaKur } from './test-veri.tsx';
 import { ufukKur } from '../../ufuk-olcegi.ts';
@@ -95,6 +95,9 @@ describe('Veri ve kısıtlar hesapları', () => {
     expect([durusDenetle(null, 3), durusDenetle(5, 5), durusDenetle(-2, 3), durusDenetle(3, 5)]).toEqual([
       'Başlangıç ve bitişi girin.', 'Bitiş başlangıçtan sonra olmalı.', 'Plan başlangıcından önce olamaz.', null,
     ]);
+    // 4095: hatanın formda altında durduğu alan.
+    expect([durusHatasi(null, 3), durusHatasi(3, null), durusHatasi(5, 5), durusHatasi(-5, 10), durusHatasi(3, 5)].map((h) => h?.alan ?? null))
+      .toEqual(['bas', 'bit', 'bit', 'bas', null]);
     expect([ekMesaiDenetle(c, { m: 'T2', gun: 5, vardiya: 'V1' }), ekMesaiDenetle(c, { m: 'T2', gun: 99, vardiya: 'V1' }), ekMesaiDenetle(c, { m: 'T1', gun: 5, vardiya: 'V1' })])
       .toEqual(['Bu ek mesai zaten var.', 'Gün plan ufku içinde olmalı.', null]);
   });
