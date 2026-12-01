@@ -2,6 +2,7 @@ import { uc } from '#cekirdek/uc.ts';
 import {
   idParametresi, kayitAcGovdesi, kayitGeriGonderGovdesi, kayitOnaylaGovdesi, kayitCevabi, kayitListesiCevabi, kayitListesiSorgusu, kayitYazGovdesi, sablonArsivleGovdesi, sablonEkleGovdesi, sablonKaydetGovdesi, sablonListesiCevabi, sablonTasarimCevabi, sablonYayinlaGovdesi,
   secimAraCevabi, secimAraSorgusu, yayinlanmisSablonCevabi,
+  formAyariCevabi, formAyariGovdesi, kategoriEkleGovdesi, kategoriKaydetGovdesi, kategorilerCevabi, numaraCevabi, numaraSorgusu,
 } from '#paylasilan/sozlesme/formlar.ts';
 import * as servis from './servis.ts';
 
@@ -143,5 +144,55 @@ export const uclar = [
     govde: sablonArsivleGovdesi,
     cevap: sablonTasarimCevabi,
     isle: ({ db, kullanici, parametre, govde }) => servis.sablonArsivle(db, kullanici, parametre.id, govde.surum),
+  }),
+  // ---- 4102: bölümler, numara, önek ----
+  // Bölüm listesi doldurma tarafında da okunur (Formlar sayfası bölümlere göre); yazma tasarımcınındır.
+  uc({
+    yontem: 'GET',
+    yol: '/formlar/kategoriler',
+    yetki: 'formlar.oku',
+    cevap: kategorilerCevabi,
+    isle: ({ db }) => servis.kategoriListesi(db),
+  }),
+  uc({
+    yontem: 'POST',
+    yol: '/formlar/tasarim/kategoriler/ekle',
+    yetki: 'formlar.sablon-yaz',
+    tekrarKorumali: true,
+    govde: kategoriEkleGovdesi,
+    cevap: kategorilerCevabi,
+    isle: ({ db, kullanici, govde }) => servis.kategoriEkle(db, kullanici, govde),
+  }),
+  uc({
+    yontem: 'POST',
+    yol: '/formlar/tasarim/kategoriler/:id/kaydet',
+    yetki: 'formlar.sablon-yaz',
+    parametre: idParametresi,
+    govde: kategoriKaydetGovdesi,
+    cevap: kategorilerCevabi,
+    isle: ({ db, kullanici, parametre, govde }) => servis.kategoriKaydet(db, kullanici, parametre.id, govde),
+  }),
+  uc({
+    yontem: 'GET',
+    yol: '/formlar/tasarim/siradaki-no',
+    yetki: 'formlar.sablon-yaz',
+    sorgu: numaraSorgusu,
+    cevap: numaraCevabi,
+    isle: ({ db, sorgu }) => servis.siradakiNo(db, sorgu.kategoriId),
+  }),
+  uc({
+    yontem: 'GET',
+    yol: '/formlar/tasarim/ayar',
+    yetki: 'formlar.sablon-yaz',
+    cevap: formAyariCevabi,
+    isle: ({ db }) => servis.formAyari(db),
+  }),
+  uc({
+    yontem: 'POST',
+    yol: '/formlar/tasarim/ayar',
+    yetki: 'formlar.sablon-yaz',
+    govde: formAyariGovdesi,
+    cevap: formAyariCevabi,
+    isle: ({ db, kullanici, govde }) => servis.formAyariKaydet(db, kullanici, govde),
   }),
 ];

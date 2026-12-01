@@ -93,7 +93,11 @@
 .tc-frm-sutun { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; gap: var(--b-2); align-items: end; }
 .tc-frm-rev { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--b-2); }
 .tc-frm-revler { margin: 0; padding-left: var(--b-4); font-size: var(--yazi-s); color: var(--muted); }
-.tc-frm-yeni { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); gap: var(--b-3); align-items: end; }
+.tc-frm-yeni { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); gap: var(--b-3); align-items: start; }
+/* Etiket, kutu ve ipucu ortak satırlara oturur: ipucu olan alanın kutusu yanındakilerle aynı hizada kalır (4102-1 Arayüz). */
+.tc-frm-yeni > .tc-alan, .tc-frm-yeni > .tc-frm-yeni-dugme { display: grid; grid-row: span 3; grid-template-rows: subgrid; row-gap: var(--b-1); }
+.tc-frm-yeni-dugme > * { grid-row: 2; justify-self: start; }
+.tc-frm-yeni > .tc-frm-hata { grid-column: 1 / -1; }
 .tc-frm-durum { font-size: var(--yazi-xs); font-weight: 700; padding: var(--b-1) var(--b-2); }
 .tc-frm-durum-taslak { color: var(--hold); }
 .tc-frm-durum-yayinda { color: var(--run); }
@@ -171,3 +175,7 @@
 }
 .tc-frm-geri > div { min-width: 0; }
 .tc-frm-geri p { margin: var(--b-1) 0 0; overflow-wrap: anywhere; }
+
+/* 4102: bölüm listesi */
+.tc-frm-bolumler { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--b-3); }
+.tc-frm-bolum { padding-bottom: var(--b-3); border-bottom: var(--cizgi-ince) solid var(--edge); }
