@@ -1,65 +1,95 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ISTASYON_YAZMA_ISLEMLERI } from '#paylasilan/islemler.ts';
-import type { AparatKapasitesi, AparatKapasiteleriCevabi, AparatKapasitesiGovdesi, TakimOmurleriCevabi } from '#paylasilan/sozlesme/istasyonlar.ts';
+import type { AparatKapasitesi, AparatKapasiteleriCevabi, AparatKapasitesiGovdesi, IstasyonlarCevabi, TakimOmurleriCevabi } from '#paylasilan/sozlesme/istasyonlar.ts';
 import type { AparatKullanimiCevabi, MalzemeAraCevabi } from '#paylasilan/sozlesme/rota.ts';
-import { Dugme, DurumKutusu, Girdi, Pencere, Rozet, Secim, Simge, Tablo, useBildirim, type Sutun } from '../../../../ortak/arayuz/index.ts';
-import { api, hataIletisi } from '../../../../ortak/veri/api.ts';
-import { useYetki } from '../../../../ortak/veri/yetki.ts';
-import { sayi, YOK } from '../bicim.ts';
-import { SatirGirdisi } from './parcalar.tsx';
-import type { RrDurumu } from '../veri.ts';
-import {
-  IKINCIL_TUR_ADI, KESINTI_NEDEN_ADI, KISIT_ADI, kisaZaman, omurMetni, takvimDurumu, yereldenIso, yerelGirdi, type KesintiSatiri,
-} from './kurallar.ts';
+import type { AparatCevabi, TakimSatiri } from '#paylasilan/sozlesme/takimhane.ts';
+import { Dugme, DurumKutusu, Girdi, Kart, Pencere, Rozet, Secim, Simge, Tablo, useBildirim, type Sutun } from '../../ortak/arayuz/index.ts';
+import { api, hataIletisi } from '../../ortak/veri/api.ts';
+import { useYetki } from '../../ortak/veri/yetki.ts';
+import { anahtarlar } from './anahtarlar.ts';
+import { IKINCIL_TUR_ADI, KESINTI_NEDEN_ADI, KISIT_ADI, kisaZaman, omurMetni, takvimDurumu, yereldenIso, yerelGirdi, type KesintiSatiri } from './kapasite.ts';
+import { IkiGorunum, KompaktListe } from './KompaktListe.tsx';
+import './takimhane.css';
 
-// İkincil kaynaklar (3199 A + D): aparat ve özel takım, tezgâh ve personel gibi planın kaynağıdır. Plan işi tezgâh ve adımın istediği
+// Aparat ve özel takım kapasitesi ile kesinti takvimi (3199 A + D, 4107): planın ikincil kaynağıdır; plan işi tezgâh ve adımın istediği
 // bütün ikincil kaynaklar birlikte boşken başlatır. Kayıt İstasyonlar'ın aparat kapasitesi satırıdır (okuma ve yazma onun uçları ve
 // işlemleriyle); kart Malzemeler'den seçilir; "Kullanan adım" rota adımlarının ekipman listesinden sayılır.
 
 type Kaynak = AparatKapasitesi;
-type Istasyon = NonNullable<RrDurumu['stations']>[number];
-type Kalem = NonNullable<RrDurumu['items']>[number];
+interface KartAdi { kod: string; ad: string }
 
-const KOK = ['recete-rota', 'yeni', 'ikincil-kaynak'] as const;
+const KOK = ['takimhane', 'kapasite'] as const;
 // Sözleşmedeki sınırların ekran kopyası (istemci sözleşmeyi yalnız tip olarak ithal eder); asıl denetim uçtadır.
 const DEGISIM_DK_TAVANI = 1440;
 const KESINTI_EN_COK = 50;
 const OMUR_TAVANI = 1000000;
 const YOL = '/istasyonlar/aparat-kapasiteleri';
-export const IKINCIL_ACIKLAMA = 'Kart Malzemeler’den seçilir (aparat, kesici takım). “İzle”: plan sınırlamaz, aşımı uyarır. “Sert”: plan bekletir.';
+const YOK = '—';
+export const KAPASITE_ACIKLAMASI = 'Kart Malzemeler’den seçilir (aparat, kesici takım). “İzle”: plan sınırlamaz, aşımı uyarır. “Sert”: plan bekletir.';
 export const OMUR_ACIKLAMASI = 'Takım ömrü CNC Kurulum’daki takım yükünden başlar; plan ömrü işin parça başı süresiyle düşer. '
   + 'Değişim süresi kaynak satırında (satıra basınca açılan panelde).';
+const sayi = (n: number | null) => (n === null ? YOK : n.toLocaleString('tr-TR'));
 
-interface Ozellikler {
-  stations: readonly Istasyon[];
-  items: readonly Kalem[] | null;
+// Satır içi adet: değer odaktan çıkınca ya da Enter ile kaydedilir, Esc geri alır; reddedilirse kutu sunucudaki değere döner.
+function AdetGirdisi({ deger, etiket, kaydet }: { deger: string; etiket: string; kaydet: (yeni: string) => Promise<boolean> }) {
+  const [yerel, yerelYaz] = useState(deger);
+  const [mesgul, mesgulYaz] = useState(false);
+  useEffect(() => { yerelYaz(deger); }, [deger]);
+  const bitir = async () => {
+    if (yerel === deger || mesgul) return;
+    mesgulYaz(true);
+    const tamam = await kaydet(yerel);
+    mesgulYaz(false);
+    if (!tamam) yerelYaz(deger);
+  };
+  const tus = (o: KeyboardEvent<HTMLInputElement>) => {
+    if (o.key === 'Enter') { o.preventDefault(); o.currentTarget.blur(); }
+    if (o.key === 'Escape') { o.preventDefault(); yerelYaz(deger); }
+  };
+  return (
+    <input
+      className="tc-alan-kutu tc-tkm-adet-girdi" value={yerel} aria-label={etiket} inputMode="numeric" disabled={mesgul} aria-busy={mesgul || undefined}
+      onChange={(o) => { yerelYaz(o.target.value); }} onBlur={() => { void bitir(); }} onKeyDown={tus}
+      onClick={(o) => { o.stopPropagation(); }}
+    />
+  );
 }
 
-export function IkincilKaynaklar({ stations, items }: Ozellikler) {
+export function AparatKapasitesiBolumu() {
   const yetki = useYetki();
   const okur = yetki.var('sayfa.istasyonlar') || yetki.herhangi(...ISTASYON_YAZMA_ISLEMLERI);
   const yazar = yetki.var('istasyonlar.aparat-yaz');
   const liste = useQuery({ queryKey: [...KOK, 'liste'], enabled: okur, queryFn: () => api.get<AparatKapasiteleriCevabi>(YOL) });
+  const istasyonlar = useQuery({ queryKey: [...KOK, 'istasyonlar'], enabled: okur, retry: false, queryFn: () => api.get<IstasyonlarCevabi>('/istasyonlar') });
   const kullanim = useQuery({ queryKey: [...KOK, 'kullanim'], enabled: okur, retry: false, queryFn: () => api.get<AparatKullanimiCevabi>('/rota/aparat-kullanimi') });
   const takimVar = !!liste.data?.kapasiteler.some((k) => k.tur === 'ozel_takim' && k.omur !== null);
   const omurler = useQuery({ queryKey: [...KOK, 'omur'], enabled: okur && takimVar, retry: false, queryFn: () => api.get<TakimOmurleriCevabi>('/plan/takim-omurleri') });
+  // Kart kodu ve adı Takımhane'nin kendi listelerinden (takım ve aparat kartları); listede olmayan kart "Kart N" yazar.
+  const takimlar = useQuery({ queryKey: anahtarlar.takimlar, enabled: okur, queryFn: () => api.get<{ takimlar: TakimSatiri[] }>('/takimhane/takimlar') });
+  const aparat = useQuery({ queryKey: anahtarlar.aparat, enabled: okur, queryFn: () => api.get<AparatCevabi>('/takimhane/aparat') });
   const [form, formYaz] = useState<{ kayit: Kaynak | null } | null>(null);
   const istemci = useQueryClient();
   const { bildir } = useBildirim();
 
   if (!okur) {
-    return <DurumKutusu durum="bos" mesaj="İkincil kaynaklar İstasyonlar kaydıdır; görmek için İstasyonlar okuma yetkisi gerekir. Yetki yöneticiden istenir." />;
+    return <DurumKutusu durum="bos" mesaj="Aparat kapasitesi İstasyonlar kaydıdır; görmek için İstasyonlar okuma yetkisi gerekir. Yetki yöneticiden istenir." />;
   }
   if (liste.isPending) return <DurumKutusu durum="yukleniyor" />;
-  if (liste.isError) return <DurumKutusu durum="hata" mesaj={hataIletisi(liste.error, 'İkincil kaynaklar okunamadı.')} yenile={() => { void liste.refetch(); }} />;
+  if (liste.isError) return <DurumKutusu durum="hata" mesaj={hataIletisi(liste.error, 'Aparat kapasitesi okunamadı.')} yenile={() => { void liste.refetch(); }} />;
 
-  const kart = (id: number) => items?.find((k) => k.kayitNo === id) ?? null;
-  const nerede = (k: Kaynak) => (k.istasyonId === null ? 'Ortak' : (stations.find((s) => s.id === String(k.istasyonId))?.code ?? `İstasyon ${String(k.istasyonId)}`));
+  const kartlar = new Map<number, KartAdi>();
+  for (const t of takimlar.data?.takimlar ?? []) kartlar.set(t.kartKimlik, { kod: t.kod, ad: t.ad });
+  for (const a of aparat.data?.satirlar ?? []) kartlar.set(a.kartKimlik, { kod: a.kod, ad: a.ad });
+  const kart = (id: number) => kartlar.get(id) ?? null;
+  const kartKodu = (id: number) => kart(id)?.kod ?? `Kart ${String(id)}`;
+  const istasyonListesi = istasyonlar.data?.istasyonlar ?? [];
+  const nerede = (k: Kaynak) => (k.istasyonId === null ? 'Ortak' : (istasyonListesi.find((s) => s.id === k.istasyonId)?.kod ?? `İstasyon ${String(k.istasyonId)}`));
   const adim = (k: Kaynak) => (kullanim.isSuccess ? (kullanim.data.kullanim.find((x) => x.malzemeId === k.aparatKartiId)?.adim ?? 0) : null);
+  const kalan = (k: Kaynak) => (omurler.isSuccess ? (omurler.data.takimlar.find((x) => x.kapasiteId === k.id)?.kalan ?? null) : undefined);
   const simdi = Date.now();
   const kaynaklar = liste.data.kapasiteler;
-  // Adet satırda yazılır (bugünkü ekranın alan düzenlemesi); öteki alanlar okunan kayıttaki gibi gider.
+  // Adet satırda yazılır; öteki alanlar okunan kayıttaki gibi gider.
   const adetYaz = async (k: Kaynak, v: string): Promise<boolean> => {
     const adet = /^\d+$/.test(v.trim()) ? Number(v) : Number.NaN;
     if (!(adet >= 1 && adet <= 10000)) { bildir('hata', 'Adet 1 ile 10000 arasında tam sayı olmalı.'); return false; }
@@ -76,67 +106,77 @@ export function IkincilKaynaklar({ stations, items }: Ozellikler) {
       return false;
     }
   };
+  const adetHucresi = (k: Kaynak) => (yazar ? <AdetGirdisi deger={String(k.adet)} etiket={`${kartKodu(k.aparatKartiId)} adet`} kaydet={(v) => adetYaz(k, v)} /> : sayi(k.adet));
+  const takvim = (k: Kaynak) => { const t = takvimDurumu(k.kesintiler, simdi); return <Rozet ton={t.acik ? 'tamam' : 'uyari'}>{t.metin}</Rozet>; };
+  const kisit = (k: Kaynak) => <Rozet ton={k.kisit === 'sert' ? 'bilgi' : 'uyari'}>{KISIT_ADI[k.kisit]}</Rozet>;
   const sutunlar: Sutun<Kaynak>[] = [
     {
       anahtar: 'kaynak', baslik: 'Kaynak', kirilmaz: true,
-      hucre: (k) => <span><span className="mono">{kart(k.aparatKartiId)?.code ?? `Kart ${String(k.aparatKartiId)}`}</span><br />{kart(k.aparatKartiId)?.name ?? YOK}</span>,
-      csv: (k) => kart(k.aparatKartiId)?.code ?? String(k.aparatKartiId),
+      hucre: (k) => <span className="tc-tkm-ad"><span className="mono">{kartKodu(k.aparatKartiId)}</span><span className="tc-tkm-soluk">{kart(k.aparatKartiId)?.ad ?? YOK}</span></span>,
+      csv: (k) => kartKodu(k.aparatKartiId),
     },
     { anahtar: 'tur', baslik: 'Tür', hucre: (k) => IKINCIL_TUR_ADI[k.tur] },
-    {
-      anahtar: 'adet', baslik: 'Adet', hizala: 'sag', csv: (k) => String(k.adet),
-      // Satıra basmak paneli açar; satırdaki adet kutusuna basmak ve yazmak açmaz.
-      hucre: (k) => (yazar ? (
-        <span onClick={(o) => { o.stopPropagation(); }} onKeyDown={(o) => { o.stopPropagation(); }} role="presentation">
-          <SatirGirdisi sayi deger={String(k.adet)} etiket={`${kart(k.aparatKartiId)?.code ?? `Kart ${String(k.aparatKartiId)}`} adet`} kaydet={(v) => adetYaz(k, v)} />
-        </span>
-      ) : sayi(k.adet)),
-    },
+    { anahtar: 'adet', baslik: 'Adet', hizala: 'sag', csv: (k) => String(k.adet), hucre: adetHucresi },
     { anahtar: 'nerede', baslik: 'Nerede', kirilmaz: true, hucre: nerede },
-    {
-      anahtar: 'takvim', baslik: 'Takvim',
-      hucre: (k) => { const t = takvimDurumu(k.kesintiler, simdi); return <Rozet ton={t.acik ? 'tamam' : 'uyari'}>{t.metin}</Rozet>; },
-      csv: (k) => takvimDurumu(k.kesintiler, simdi).metin,
-    },
-    { anahtar: 'kisit', baslik: 'Kısıt', hucre: (k) => <Rozet ton={k.kisit === 'sert' ? 'bilgi' : 'uyari'}>{KISIT_ADI[k.kisit]}</Rozet>, csv: (k) => KISIT_ADI[k.kisit] },
-    { anahtar: 'omur', baslik: 'Ömür', hucre: (k) => omurMetni(k, omurler.isSuccess ? (omurler.data.takimlar.find((x) => x.kapasiteId === k.id)?.kalan ?? null) : undefined) ?? <span className="tc-rr2-bos">{YOK}</span> },
+    { anahtar: 'takvim', baslik: 'Takvim', hucre: takvim, csv: (k) => takvimDurumu(k.kesintiler, simdi).metin },
+    { anahtar: 'kisit', baslik: 'Kısıt', hucre: kisit, csv: (k) => KISIT_ADI[k.kisit] },
+    { anahtar: 'omur', baslik: 'Ömür', hucre: (k) => omurMetni(k, kalan(k)) ?? YOK },
     { anahtar: 'adim', baslik: 'Kullanan adım', hizala: 'sag', hucre: (k) => sayi(adim(k)) },
   ];
   const kesintiler = kaynaklar.flatMap((k) => k.kesintiler.map((x) => ({ ...x, kaynak: k })))
     .filter((x) => Date.parse(x.bitis) > simdi).sort((a, b) => Date.parse(a.baslangic) - Date.parse(b.baslangic));
+  const neden = (x: (typeof kesintiler)[number]) => (x.aciklama ? `${KESINTI_NEDEN_ADI[x.neden]} (${x.aciklama})` : KESINTI_NEDEN_ADI[x.neden]);
+  const bos = 'Henüz aparat ya da özel takım kapasitesi yok. Ekleyin; rota adımı onu Ekipman bölümünde ister.';
 
   return (
     <>
-      <section className="tc-rr2-grup" aria-label="İkincil kaynaklar">
-        <h3 className="tc-rr2-grup-baslik">
-          <span>İkincil kaynaklar ({kaynaklar.length})</span>
-          <Rozet ton="pasif">tezgâhla birlikte boş olmalı</Rozet>
-          {yazar && <Dugme tur="ikincil" simge="plus" onClick={() => { formYaz({ kayit: null }); }}>Kaynak ekle</Dugme>}
-        </h3>
-<div className="tc-rr2-ik">
-                <Tablo<Kaynak>
-          etiket="İkincil kaynaklar" sutunlar={sutunlar} satirlar={kaynaklar} satirAnahtari={(k) => k.id}
-          {...(yazar ? { satirSec: (k: Kaynak) => { formYaz({ kayit: k }); } } : {})}
-          bosMesaj="Henüz ikincil kaynak yok. Aparat ya da özel takım ekleyin; rota adımı onu Ekipman bölümünde ister."
+      <Kart
+        baslik={`Aparat kapasitesi (${String(kaynaklar.length)})`} simge="gauge"
+        baslikEki={yazar ? <Dugme tur="ikincil" simge="plus" onClick={() => { formYaz({ kayit: null }); }}>Kaynak ekle</Dugme> : <Rozet ton="pasif">tezgâhla birlikte boş olmalı</Rozet>}
+      >
+        <IkiGorunum
+          masa={(
+            <Tablo<Kaynak>
+              etiket="Aparat kapasitesi" sutunlar={sutunlar} satirlar={kaynaklar} satirAnahtari={(k) => k.id} bosMesaj={bos}
+              {...(yazar ? { satirSec: (k: Kaynak) => { formYaz({ kayit: k }); } } : {})}
+            />
+          )}
+          kompakt={kaynaklar.length === 0 ? <p className="tc-tkm-bos">{bos}</p> : (
+            <KompaktListe
+              etiket="Aparat kapasitesi" satirlar={kaynaklar} satirAnahtari={(k) => k.id}
+              baslik={(k) => `${kartKodu(k.aparatKartiId)} · ${kart(k.aparatKartiId)?.ad ?? IKINCIL_TUR_ADI[k.tur]}`} sag={(k) => `${String(k.adet)} adet`}
+              alt={(k) => [IKINCIL_TUR_ADI[k.tur], nerede(k), omurMetni(k, kalan(k)), `${sayi(adim(k))} adımda`].filter(Boolean).join(' · ')}
+              ek={(k) => <>{takvim(k)}{kisit(k)}{yazar && <Dugme simge="edit" onClick={() => { formYaz({ kayit: k }); }}>Düzenle</Dugme>}</>}
+            />
+          )}
         />
-        </div>
-        <p className="tc-rr2-not">{IKINCIL_ACIKLAMA}</p>
-        {kaynaklar.some((k) => k.tur === 'ozel_takim') && <p className="tc-rr2-bilgi" role="note"><Simge ad="help" boyut="k" /><span>{OMUR_ACIKLAMASI}</span></p>}
-      </section>
-      <section className="tc-rr2-grup" aria-label="Kesinti takvimi">
-        <h3 className="tc-rr2-grup-baslik"><span>Kesinti takvimi ({kesintiler.length})</span></h3>
-        <Tablo
-          etiket="Kesinti takvimi" satirlar={kesintiler} satirAnahtari={(x) => x.id} bosMesaj="Önümüzdeki günlerde bakım, kalibrasyon ya da ödünç yok."
-          sutunlar={[
-            { anahtar: 'kaynak', baslik: 'Kaynak', hucre: (x) => <span className="mono">{kart(x.kaynak.aparatKartiId)?.code ?? `Kart ${String(x.kaynak.aparatKartiId)}`}</span> },
-            { anahtar: 'neden', baslik: 'Neden', hucre: (x) => (x.aciklama ? `${KESINTI_NEDEN_ADI[x.neden]} (${x.aciklama})` : KESINTI_NEDEN_ADI[x.neden]) },
-            { anahtar: 'baslangic', baslik: 'Başlangıç', hucre: (x) => kisaZaman(x.baslangic) },
-            { anahtar: 'bitis', baslik: 'Bitiş', hucre: (x) => kisaZaman(x.bitis) },
-            { anahtar: 'adet', baslik: 'Adet düşer', hizala: 'sag', hucre: (x) => sayi(x.adet) },
-          ]}
+        <p className="tc-tkm-soluk">{KAPASITE_ACIKLAMASI}</p>
+        {kaynaklar.some((k) => k.tur === 'ozel_takim') && <p className="tc-tkm-soluk" role="note"><Simge ad="help" boyut="k" />{OMUR_ACIKLAMASI}</p>}
+      </Kart>
+      <Kart baslik={`Kesinti takvimi (${String(kesintiler.length)})`} simge="calendar">
+        <IkiGorunum
+          masa={(
+            <Tablo
+              etiket="Kesinti takvimi" satirlar={kesintiler} satirAnahtari={(x) => x.id} bosMesaj="Önümüzdeki günlerde bakım, kalibrasyon ya da ödünç yok."
+              sutunlar={[
+                { anahtar: 'kaynak', baslik: 'Kaynak', hucre: (x) => <span className="mono">{kartKodu(x.kaynak.aparatKartiId)}</span> },
+                { anahtar: 'neden', baslik: 'Neden', hucre: neden },
+                { anahtar: 'baslangic', baslik: 'Başlangıç', mono: true, hucre: (x) => kisaZaman(x.baslangic) },
+                { anahtar: 'bitis', baslik: 'Bitiş', mono: true, hucre: (x) => kisaZaman(x.bitis) },
+                { anahtar: 'adet', baslik: 'Adet düşer', hizala: 'sag', hucre: (x) => sayi(x.adet) },
+              ]}
+            />
+          )}
+          kompakt={kesintiler.length === 0 ? <p className="tc-tkm-bos">Önümüzdeki günlerde bakım, kalibrasyon ya da ödünç yok.</p> : (
+            <KompaktListe
+              etiket="Kesinti takvimi" satirlar={kesintiler} satirAnahtari={(x) => x.id}
+              baslik={(x) => `${kartKodu(x.kaynak.aparatKartiId)} · ${neden(x)}`} sag={(x) => `−${String(x.adet)}`}
+              alt={(x) => `${kisaZaman(x.baslangic)} – ${kisaZaman(x.bitis)}`}
+            />
+          )}
         />
-      </section>
-      {form && <KaynakFormu kayit={form.kayit} stations={stations} kartAdi={(id) => kart(id)} kapat={() => { formYaz(null); }} />}
+      </Kart>
+      {form && <KaynakFormu kayit={form.kayit} istasyonlar={istasyonListesi} kartAdi={kart} kapat={() => { formYaz(null); }} />}
     </>
   );
 }
@@ -145,8 +185,8 @@ export function IkincilKaynaklar({ stations, items }: Ozellikler) {
 
 interface KesintiTaslagi { k: number; neden: KesintiSatiri['neden']; baslangic: string; bitis: string; adet: string; aciklama: string }
 
-function KaynakFormu({ kayit, stations, kartAdi, kapat }: {
-  kayit: Kaynak | null; stations: readonly Istasyon[]; kartAdi: (id: number) => Kalem | null; kapat: () => void;
+function KaynakFormu({ kayit, istasyonlar, kartAdi, kapat }: {
+  kayit: Kaynak | null; istasyonlar: IstasyonlarCevabi['istasyonlar']; kartAdi: (id: number) => KartAdi | null; kapat: () => void;
 }) {
   const istemci = useQueryClient();
   const { bildir } = useBildirim();
@@ -172,13 +212,13 @@ function KaynakFormu({ kayit, stations, kartAdi, kapat }: {
   const bitti = (ileti: string) => { void istemci.invalidateQueries({ queryKey: KOK }); bildir('tamam', ileti); kapat(); };
   const kaydet = useMutation({
     mutationFn: (g: AparatKapasitesiGovdesi) => (kayit === null ? api.post(YOL, g) : api.post(`${YOL}/${String(kayit.id)}/guncelle`, { ...g, aparatKartiId: undefined, surum: kayit.surum })),
-    onSuccess: () => { bitti(kayit === null ? 'İkincil kaynak eklendi.' : 'İkincil kaynak kaydedildi.'); },
-    onError: (h) => { hataYaz(hataIletisi(h, 'Kaynak kaydedilemedi.')); },
+    onSuccess: () => { bitti(kayit === null ? 'Kapasite eklendi.' : 'Kapasite kaydedildi.'); },
+    onError: (h) => { hataYaz(hataIletisi(h, 'Kapasite kaydedilemedi.')); },
   });
   const sil = useMutation({
     mutationFn: (k: Kaynak) => api.post(`${YOL}/${String(k.id)}/sil`, { surum: k.surum }),
-    onSuccess: () => { bitti('İkincil kaynak kaldırıldı.'); },
-    onError: (h) => { hataYaz(hataIletisi(h, 'Kaynak kaldırılamadı.')); },
+    onSuccess: () => { bitti('Kapasite kaldırıldı.'); },
+    onError: (h) => { hataYaz(hataIletisi(h, 'Kapasite kaldırılamadı.')); },
   });
 
   const tamSayi = (v: string, en: number, cok: number) => (/^\d+$/.test(v.trim()) && Number(v) >= en && Number(v) <= cok ? Number(v) : null);
@@ -202,12 +242,12 @@ function KaynakFormu({ kayit, stations, kartAdi, kapat }: {
   };
   const kesintiDegis = (i: number, d: Partial<KesintiTaslagi>) => { kesintilerYaz((l) => l.map((x, j) => (j === i ? { ...x, ...d } : x))); };
   const secenekler = kayit !== null
-    ? [{ deger: String(kayit.aparatKartiId), baslik: `${kartAdi(kayit.aparatKartiId)?.code ?? `Kart ${String(kayit.aparatKartiId)}`} ${kartAdi(kayit.aparatKartiId)?.name ?? ''}`.trim() }]
+    ? [{ deger: String(kayit.aparatKartiId), baslik: `${kartAdi(kayit.aparatKartiId)?.kod ?? `Kart ${String(kayit.aparatKartiId)}`} ${kartAdi(kayit.aparatKartiId)?.ad ?? ''}`.trim() }]
     : (kartlar.data?.satirlar ?? []).map((k) => ({ deger: String(k.id), baslik: `${k.stokKodu ?? ''} ${k.ad}`.trim() }));
 
   return (
     <Pencere
-      acik kapat={kapat} tur="yan" baslik={kayit === null ? 'İkincil kaynak ekle' : 'İkincil kaynak'}
+      acik kapat={kapat} tur="yan" baslik={kayit === null ? 'Kapasite ekle' : 'Aparat kapasitesi'}
       alt={(
         <>
           {kayit !== null && <Dugme tur="tehlike" simge="trash" yukleniyor={sil.isPending} onClick={() => { sil.mutate(kayit); }}>Kaldır</Dugme>}
@@ -216,15 +256,15 @@ function KaynakFormu({ kayit, stations, kartAdi, kapat }: {
         </>
       )}
     >
-      <div className="tc-rr2-form">
-        {hata !== null && <p className="tc-rr2-uyari" role="alert">{hata}</p>}
+      <div className="tc-tkm-form">
+        {hata !== null && <p className="tc-tkm-uyari" role="alert">{hata}</p>}
         {kayit === null && <Girdi etiket="Kart ara" placeholder="Kod ya da ad (en az 2 harf)" value={ara} onChange={(e) => { araYaz(e.target.value); kartIdYaz(''); }} />}
         <Secim etiket="Kart" value={kartId} disabled={kayit !== null} bosSecenek={secenekler.length ? 'Seç…' : 'Seçilebilir kart yok'} secenekler={secenekler}
           onChange={(e) => { kartIdYaz(e.target.value); }} ipucu={kayit !== null ? 'Kart değişmez; başka kart için kaldırıp yeniden ekleyin.' : undefined} />
         <Secim etiket="Tür" value={tur} secenekler={[{ deger: 'aparat', baslik: IKINCIL_TUR_ADI.aparat }, { deger: 'ozel_takim', baslik: IKINCIL_TUR_ADI.ozel_takim }]}
           onChange={(e) => { turYaz(e.target.value === 'ozel_takim' ? 'ozel_takim' : 'aparat'); }} />
         <Girdi etiket="Adet" inputMode="numeric" value={adet} onChange={(e) => { adetYaz(e.target.value); }} hata={adetS === null ? '1 ile 10000 arasında tam sayı.' : undefined} />
-        <Secim etiket="Nerede" value={istasyon} secenekler={[{ deger: '', baslik: 'Ortak (bütün istasyonlar)' }, ...stations.map((s) => ({ deger: s.id, baslik: `${s.code} ${s.name}` }))]}
+        <Secim etiket="Nerede" value={istasyon} secenekler={[{ deger: '', baslik: 'Ortak (bütün istasyonlar)' }, ...istasyonlar.map((s) => ({ deger: String(s.id), baslik: `${s.kod} ${s.ad}` }))]}
           onChange={(e) => { istasyonYaz(e.target.value); }} />
         <Secim etiket="Kısıt" value={kisit} secenekler={[{ deger: 'sert', baslik: 'Sert: plan bekletir' }, { deger: 'izle', baslik: 'İzle: plan sınırlamaz, aşımı uyarır' }]}
           onChange={(e) => { kisitYaz(e.target.value === 'izle' ? 'izle' : 'sert'); }} />
@@ -238,9 +278,9 @@ function KaynakFormu({ kayit, stations, kartAdi, kapat }: {
               hata={degisim.trim() !== '' && degisimS === null ? `0 ile ${String(DEGISIM_DK_TAVANI)} arasında tam sayı.` : undefined} />
           </>
         )}
-        <h4 className="tc-rr2-grup-baslik"><span>Kesinti takvimi</span></h4>
+        <h4 className="tc-tkm-bolum">Kesinti takvimi</h4>
         {kesintiler.map((x, i) => (
-          <div key={x.k} className="tc-rr2-satir" role="group" aria-label={`Kesinti ${String(i + 1)}`}>
+          <div key={x.k} className="tc-tkm-kesinti" role="group" aria-label={`Kesinti ${String(i + 1)}`}>
             <Secim etiket="Neden" value={x.neden} secenekler={Object.entries(KESINTI_NEDEN_ADI).map(([d, b]) => ({ deger: d, baslik: b }))}
               onChange={(e) => { kesintiDegis(i, { neden: e.target.value as KesintiSatiri['neden'] }); }} />
             <Girdi etiket="Başlangıç" type="datetime-local" value={x.baslangic} onChange={(e) => { kesintiDegis(i, { baslangic: e.target.value }); }} />
@@ -250,7 +290,7 @@ function KaynakFormu({ kayit, stations, kartAdi, kapat }: {
             <Dugme simge="x" aria-label={`Kesinti ${String(i + 1)} kaldır`} onClick={() => { kesintilerYaz((l) => l.filter((_, j) => j !== i)); }}>Kaldır</Dugme>
           </div>
         ))}
-        {kesintiHatasi && <p className="tc-rr2-uyari" role="alert">Kesintide başlangıç, bitiş ve adet dolu olmalı; bitiş başlangıçtan sonra.</p>}
+        {kesintiHatasi && <p className="tc-tkm-uyari" role="alert">Kesintide başlangıç, bitiş ve adet dolu olmalı; bitiş başlangıçtan sonra.</p>}
         {kesintiler.length < KESINTI_EN_COK && (
           <Dugme simge="plus" onClick={() => { kesintilerYaz((l) => [...l, { k: ++sayac.current, neden: 'bakim', baslangic: '', bitis: '', adet: '1', aciklama: '' }]); }}>Kesinti ekle</Dugme>
         )}

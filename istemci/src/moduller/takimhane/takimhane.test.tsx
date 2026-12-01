@@ -1,8 +1,9 @@
 import type { ReactNode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { IKINCI_MENULER } from '#paylasilan/sayfalar.ts';
 import type { AcikTeslim, AparatCevabi, EmirAparatCevabi, TakimSatiri } from '#paylasilan/sozlesme/takimhane.ts';
 import { BildirimSaglayici } from '../../ortak/arayuz/index.ts';
 import { AparatSayfasi, EmirAparatlari } from './Aparat.tsx';
@@ -24,8 +25,16 @@ function ac(icerik: ReactNode) {
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 describe('Takımhane', () => {
-  it('rotalar sayfanın altı yolunu açar', () => {
+  it('rotalar dört sayfayı açar; eski çıkış-iade ve açılış adresleri Envanter\'e döner, menüde yoklar', () => {
     expect(rotalar.map((r) => r.yol)).toEqual(['/takimhane', '/takimhane/kutuphane', '/takimhane/aparat', '/takimhane/emirler', '/takimhane/cikis-iade', '/takimhane/baslangic']);
+    const menu = IKINCI_MENULER.find((m) => m.kok === '/takimhane')!.gruplar.flatMap((g) => g.maddeler.map((m) => m.yol as string));
+    expect(menu).toEqual(['/takimhane', '/takimhane/kutuphane', '/takimhane/aparat', '/takimhane/emirler']);
+    for (const yol of ['/takimhane/cikis-iade', '/takimhane/baslangic']) {
+      const Ekran = rotalar.find((r) => r.yol === yol)!.ekran;
+      render(<MemoryRouter initialEntries={[yol]}><Routes><Route path={yol} element={<Ekran />} /><Route path="/takimhane" element={<p>ORN Envanter</p>} /></Routes></MemoryRouter>);
+      expect(screen.getByText('ORN Envanter')).toBeTruthy();
+      cleanup();
+    }
   });
 
   it('sipariş noktası yoksa durum uydurulmaz: yalnız sıfır bilinir', () => {
@@ -73,13 +82,32 @@ describe('Takımhane', () => {
         olcuAletleri: [{ turKimlik: 1, ad: 'ORN Mikrometre', gecerli: true }],
       };
       vi.stubGlobal('fetch', vi.fn(async () => json(cevap)));
-      ac(<EmirAparatlari emirId="1" />);
+      ac(<EmirAparatlari emirId="1" cikar={vi.fn()} iade={vi.fn()} />);
       expect(await screen.findByText('1 aparat eksik')).toBeTruthy();
       expect(screen.getAllByText('Eksik: 1/2').length).toBeGreaterThan(0);
       expect(screen.getAllByText('Ayrıldı').length).toBeGreaterThan(0);
       expect(screen.getByText(/yalnız uyarıdır, plan kapasitesini etkilemez/)).toBeTruthy();
       expect(screen.getAllByText('Plan ertelendi · 26.11').length).toBeGreaterThan(0);
       expect(screen.getByText('Kalibrasyonu geçerli alet var')).toBeTruthy();
+    });
+
+    it('emir aparatında Çıkar ve İade başka sayfaya gitmez, bulunulan ekranda kartla pencere açar', async () => {
+      const cevap: EmirAparatCevabi = {
+        emirNo: 'ORN-EMIR-1', parca: 'ORN parça', hazir: true, olcuAletleri: [],
+        satirlar: [
+          { kartKimlik: 1, kod: 'ORN-APR-014', ad: 'ORN Mengene çene seti', adet: 2, asama: 'isleme', durum: 'ayrildi', eksik: 0, disarida: 0, konum: 'ORN-R2-04', baslangic: null, bitis: null, planKaydi: false },
+          { kartKimlik: 3, kod: 'ORN-APR-021', ad: 'ORN Fikstür plakası', adet: 1, asama: 'isleme', durum: 'ayrildi', eksik: 0, disarida: 1, konum: 'ORN-CNC-02', baslangic: null, bitis: null, planKaydi: false },
+        ],
+      };
+      vi.stubGlobal('fetch', vi.fn(async () => json(cevap)));
+      const cikar = vi.fn();
+      const iade = vi.fn();
+      ac(<EmirAparatlari emirId="1" cikar={cikar} iade={iade} />);
+      const tablo = await screen.findByRole('table', { name: 'Emrin aparatları' });
+      fireEvent.click(within(tablo).getByRole('button', { name: /Çıkar/ }));
+      fireEvent.click(within(tablo).getByRole('button', { name: /İade/ }));
+      expect(cikar).toHaveBeenCalledWith(1);
+      expect(iade).toHaveBeenCalledWith(3);
     });
 
     it('emir için toplu çıkış: tezgâh seçilir, çıkabilen her aparat kalan adetle ve emre bağlı çıkar', async () => {
@@ -96,7 +124,7 @@ describe('Takımhane', () => {
         if (init?.method === 'POST') { gonderilen.push(JSON.parse(String(init.body))); return json({}); }
         return json(String(url).includes('/secenekler') ? secenekler : emir);
       }));
-      ac(<EmirAparatlari emirId="1" />);
+      ac(<EmirAparatlari emirId="1" cikar={vi.fn()} iade={vi.fn()} />);
       const dugme = (await screen.findByRole('button', { name: /Hepsini çıkar/ })) as HTMLButtonElement;
       expect(dugme.disabled).toBe(true);
       fireEvent.change(screen.getByLabelText('İstasyon'), { target: { value: '7' } });
@@ -105,18 +133,19 @@ describe('Takımhane', () => {
       expect(gonderilen[0]).toMatchObject({ kartKimlik: 1, adet: 2, istasyonId: 7, kisiId: null, uretimEmriId: 1 });
     });
 
-    it('"Kapasiteyi aç" Reçete ve Rota > Kaynaklar > İkincil kaynaklar sekmesini seçip o sayfayı açar', async () => {
+    it('"Kapasiteyi aç" aynı sayfada Kapasite ve kesinti bölümünü açar', async () => {
       const cevap: AparatCevabi = {
         konumlar: { raf: 1, tezgah: null, kisi: null, bileme: null, ara: null }, bekleyenIade: 0, satirlar: [],
         karsilastirma: [{ kartKimlik: 1, kod: 'ORN-APR-021', ad: 'ORN Fikstür plakası', istasyonKimligi: 3, istasyon: 'ORN-IST-3', planKapasitesi: 2, kartPlanToplami: 2, stokta: 1, bakimda: 0, durum: 'plan-fazla' }],
       };
       vi.stubGlobal('fetch', vi.fn(async () => json(cevap)));
-      window.localStorage.removeItem('tmi.recete-rota.yeni.kaynak-sekmesi');
       ac(<AparatSayfasi />);
       fireEvent.click(await screen.findByRole('tab', { name: /Plan ile karşılaştır/ }));
       fireEvent.click(screen.getAllByRole('button', { name: /Kapasiteyi aç/ })[0]!);
-      expect(window.localStorage.getItem('tmi.recete-rota.yeni.kaynak-sekmesi')).toBe('ikincil');
-      expect((await screen.findAllByText(/ORN-APR-021 · ORN-IST-3: kapasite İkincil kaynaklar sekmesinde/)).length).toBeGreaterThan(0);
+      expect(screen.getByRole('tab', { name: /Kapasite ve kesinti/ }).getAttribute('aria-selected')).toBe('true');
+      expect((await screen.findAllByText(/ORN-APR-021 · ORN-IST-3: kapasite aşağıdaki listede/)).length).toBeGreaterThan(0);
+      // Oturumda İstasyonlar okuması yok: kapasite listesi istenmez, yetki notu görünür.
+      expect(screen.getByText(/İstasyonlar okuma yetkisi gerekir/)).toBeTruthy();
     });
 
     it('aparat sayfası konum özetini ve karşılaştırma sekmesini gösterir; plan stoktan fazlaysa işaretler', async () => {
