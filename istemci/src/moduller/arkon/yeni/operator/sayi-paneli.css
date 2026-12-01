@@ -3,8 +3,11 @@
 .tc-sp-alan {
   container: sp-alan / inline-size;
   display: flex; flex-direction: column; justify-content: center; gap: var(--b-2);
-  flex: 1 1 0; align-self: stretch; inline-size: 100%; min-width: 0; min-block-size: 0;
+  flex: 1 1 0; align-self: stretch; inline-size: 100%; min-width: 0;
 }
+/* Halka boyunu sayacın yüksekliğinden alıyordu (boyut kabı); sayı paneli ve kutular küçülmez. Sayaç boyunu içerikten alır,
+   yoksa sığmayan içerik ortalanıp üstteki ve alttaki satırların altına taşar. Uzun içerik sütunun kendi kaydırmasıyla okunur. */
+:is(.tc-ay1-genis .tc-ay1-sahne, .tc-ay1-dar .tc-ay1-uretim) > .tc-ay1-sayac:has(> .tc-sp-alan) { flex: 1 0 auto; container-type: normal; }
 .tc-sp {
   display: grid; gap: var(--b-1); padding: var(--b-2) var(--b-3); min-width: 0;
   border: var(--cizgi-ince) solid var(--edge); border-radius: var(--yari-3); background: var(--panel2);
@@ -64,6 +67,18 @@ button.tc-sp-govde { cursor: pointer; }
 @container sp-alan (max-width: 420px) {
   .tc-sp-kutular .tc-ay1-tup-eylem .tc-ay1-tup-uzun { display: none; }
   .tc-sp-kutular .tc-ay1-tup-eylem .tc-ay1-tup-kisa { display: inline; }
+}
+
+/* Alçak pencerede (dizüstü, %130 yazı) sol sütun sığsın: dört kutu tek sırada, adın altında sayı ve eylem alt alta; büyük sayı
+   pencere boyuyla küçülür. Yine sığmayan içerik sayacın altına binmez, sütun kayar (yukarıdaki kural). */
+@media (max-height: 860px) {
+  .tc-ay1-genis .tc-sp-kutular { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--b-1); }
+  .tc-ay1-genis.tc-ay1-genis .tc-sp-kutular > .tc-ay1-gosterge { grid-template-columns: minmax(0, 1fr); row-gap: 0; padding: var(--b-1) var(--b-2); }
+  .tc-ay1-genis.tc-ay1-genis .tc-sp-kutular > .tc-ay1-gosterge > :is(small, .tc-ay1-tup-eylem) { justify-self: start; }
+  .tc-ay1-genis .tc-sp-kutular .tc-ay1-tup-eylem .tc-ay1-tup-uzun { display: none; }
+  .tc-ay1-genis .tc-sp-kutular .tc-ay1-tup-eylem .tc-ay1-tup-kisa { display: inline; }
+  .tc-ay1-genis .tc-sp { padding-block: var(--b-1); }
+  .tc-ay1-genis .tc-sp-sayi { font-size: clamp(var(--yazi-xl), min(7vh, 24cqw), calc(var(--sayi-dev) * 1.5)); }
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -56,6 +56,25 @@ async function yaziTasmasi(page: Page): Promise<string[]> {
   });
 }
 
+// Panel ve kutular sayacın içinde kalır: hiçbir köşesi tuşların, üstteki iş satırının ya da alttaki çubuğun altında kalmaz (4052 a).
+// kaydirma false: sayfa kaydırılmadan bakılır (alçak pencerede sol sütun sığar); tuşlar da sayılır.
+async function ortulme(page: Page, kaydirma = true): Promise<string[]> {
+  const hatalar: string[] = [];
+  const secici = kaydirma ? '.tc-sp, .tc-sp-kutular > .tc-ay1-gosterge:not([data-bos])' : '.tc-sp, .tc-sp-kutular > .tc-ay1-gosterge:not([data-bos]), .tc-ay1-sayac .tc-ay1-tus';
+  for (const kutu of await page.locator(secici).all()) {
+    if (kaydirma) await kutu.evaluate((el) => { el.scrollIntoView({ block: 'center', inline: 'nearest' }); });
+    hatalar.push(...await kutu.evaluate((el) => {
+      const r = el.getBoundingClientRect();
+      // Köşe yuvarlağının dışında kalmamak için noktalar kenardan içeride alınır.
+      const p = 12;
+      const noktalar: [number, number][] = [[r.left + p, r.top + p], [r.right - p, r.top + p], [r.left + p, r.bottom - p], [r.right - p, r.bottom - p], [(r.left + r.right) / 2, (r.top + r.bottom) / 2]];
+      return noktalar.filter(([x, y]) => { const ust = document.elementFromPoint(x, y); return !ust || !el.contains(ust); })
+        .map(([x, y]) => `${el.className} (${String(Math.round(x))},${String(Math.round(y))}) üstünde: ${document.elementFromPoint(x, y)?.className ?? 'yok'}`);
+    }));
+  }
+  return hatalar;
+}
+
 async function olc(page: Page): Promise<void> {
   const terminal = page.getByRole('region', { name: 'Üretim Terminali' });
   const al = terminal.getByRole('button', { name: /^Teslim al: gelecek 6 adet$/ });
@@ -81,6 +100,7 @@ async function olc(page: Page): Promise<void> {
   await expect(et.locator('.tc-ay1-gosterge-ad .tc-ay1-tup-uzun')).toBeVisible();
   await expect(et.locator('.tc-ay1-gosterge-ad .tc-ay1-tup-uzun')).toHaveText('Teslim edilecek');
   expect(await yaziTasmasi(page), 'yazı kutusundan taşıyor').toEqual([]);
+  expect(await ortulme(page), 'panel ya da kutu başka öğenin altında').toEqual([]);
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
 }
 
@@ -152,6 +172,21 @@ test.describe('sayaç tüpleri ve teslim düğmeleri', () => {
           expect(Math.max(s.ust, s.alt), `${s.ad} kartın dışına taşıyor`).toBeLessThanOrEqual(1);
         }
       }).toPass({ timeout: 10_000 });
+    });
+  }
+
+  // 4052 a: dizüstü boyunda ve %130 yazıda sol sütun kaydırmadan sığar; panel, kutular ve sayım tuşları birbirine binmez.
+  for (const [en, boy, buyuk] of [[1280, 800, false], [1366, 768, false], [1280, 720, false], [1280, 800, true]] as const) {
+    test(`${String(en)}x${String(boy)}${buyuk ? ' %130 yazı' : ''}: sayaç sütunu sığar, kutu düğmeye binmez`, async ({ page, ac }, bilgi) => {
+      test.skip(bilgi.project.name !== 'g1280', 'pencere boyu testin kendisinde');
+      await page.setViewportSize({ width: en, height: boy });
+      await kur(page, true);
+      await ac('/uretim-terminali');
+      if (buyuk) await page.addStyleTag({ content: ':root { --yazi-xs: 15.6px; --yazi-s: 18.2px; --yazi-m: 20.8px; --yazi-l: 23.4px; --yazi-xl: 31.2px; }' });
+      await olc(page);
+      await page.evaluate(() => { for (const e of document.querySelectorAll('*')) if (e.scrollTop) e.scrollTop = 0; window.scrollTo(0, 0); });
+      expect(await yaziTasmasi(page), 'yazı kutusundan taşıyor').toEqual([]);
+      expect(await ortulme(page, false), 'kaydırmadan görünmüyor ya da başka öğenin altında').toEqual([]);
     });
   }
 
