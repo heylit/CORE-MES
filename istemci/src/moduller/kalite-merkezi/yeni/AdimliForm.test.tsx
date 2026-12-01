@@ -282,4 +282,19 @@ describe('uretimden', () => {
     expect(emirAlaniEtiketten('Proje')).toBe('proje');
     expect(emirAlaniEtiketten('Ölçüm sonucu')).toBeUndefined();
   });
+  it('şablon etiketi büyük harfle ve İ ile de tanınır; müşteri talebi, notu ve temsilcisi müşteri adıyla dolmaz (4087-2)', () => {
+    expect(emirAlaniEtiketten('MÜŞTERİ')).toBe('musteri');
+    expect(emirAlaniEtiketten('MÜŞTERİ ADI')).toBe('musteri');
+    expect(emirAlaniEtiketten('Müşteri unvanı:')).toBe('musteri');
+    expect(emirAlaniEtiketten('Müşteri *')).toBe('musteri');
+    expect(emirAlaniEtiketten('Parça İsmi')).toBe('parcaAdi');
+    expect(emirAlaniEtiketten('PARÇA ADI')).toBe('parcaAdi');
+    expect(emirAlaniEtiketten('PARÇA NO')).toBe('parcaNo');
+    expect(emirAlaniEtiketten('PROJE')).toBe('proje');
+    expect(emirAlaniEtiketten('Müşteri talebi')).toBeUndefined();
+    expect(emirAlaniEtiketten('Müşteri notu')).toBeUndefined();
+    expect(emirAlaniEtiketten('Müşteri temsilcisi')).toBeUndefined();
+    expect(emirAlaniEtiketten('MÜŞTERİ TALEBİ')).toBeUndefined();
+    expect(emirAlaniEtiketten('Müşteri talebi/notu')).toBeUndefined();
+  });
 });

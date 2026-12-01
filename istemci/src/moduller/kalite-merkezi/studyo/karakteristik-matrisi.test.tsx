@@ -56,6 +56,18 @@ describe('Karakteristik matrisi (3848-1)', () => {
     });
   });
 
+  it('başka sekmeye geçip dönünce kaydedilmemiş taslak yerinde kalır (4087-1)', async () => {
+    const s = kmAc('resimler?parca=7', MUHENDIS, {}, secenek(resim()));
+    const p = await ac();
+    fireEvent.click(within(p).getByRole('button', { name: 'Sınıf ve oluşturanı düzenle' }));
+    fireEvent.change(within(p).getByLabelText('Balon 2 sınıfı'), { target: { value: 'SC' } });
+    await kmIsSekmesi('Kontrol planı');
+    const geri = await ac();
+    expect((within(geri).getByLabelText('Balon 2 sınıfı') as HTMLSelectElement).value).toBe('SC');
+    expect((within(geri).getByRole('button', { name: 'Kaydet' }) as HTMLButtonElement).disabled).toBe(false);
+    expect(s.yazmalar.filter((y) => y.yol.endsWith('/karakteristikler'))).toHaveLength(0);
+  });
+
   it('grup ataması yoksa kontrol bilinmez notu çıkar; eski revizyonda düzenleme yok', async () => {
     kmAc('resimler?parca=7', MUHENDIS, {}, secenek(resim({ eski: true, gruplar: [] })));
     const p = await ac();

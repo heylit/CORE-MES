@@ -12,11 +12,16 @@ export const emirAlaniOf = (a: KmAlan): EmirAlani | undefined => a.emirden ?? VA
 
 // Form şablonlarında (Formlar) alan adı serbesttir: parça ve müşteri alanı etiketinden tanınır.
 const ETIKET_ESLEME: ReadonlyArray<readonly [RegExp, EmirAlani]> = [
-  // "Parça adedi" parça adı değildir; "Müşteri şikayet no" gibi numara alanları müşteri adıyla dolmaz.
-  [/parça no|parça numarası/iu, 'parcaNo'], [/parça (?:ad[ıi]|ismi)(?!\p{L})/iu, 'parcaAdi'],
-  [/müşteri(?!\s*(?:şikayet|sipariş|talep|no\b|numara|kod))/iu, 'musteri'], [/proje/iu, 'proje'],
+  // "Parça adedi" parça adı değildir. Müşteri yalnız kendi başına ya da adı/unvanıyla eşleşir: "Müşteri talebi", "Müşteri notu",
+  // "Müşteri temsilcisi", "Müşteri şikayet no" gibi alanlar müşteri adıyla dolmaz.
+  [/parça no|parça numarası/u, 'parcaNo'], [/parça (?:ad[ıi]|[iı]sm[iı])(?!\p{L})/u, 'parcaAdi'],
+  [/(?<!\p{L})müşteri(?:\s+(?:ad[ıi]|unvan[ıi]))?\s*(?:$|[:*(/-])/u, 'musteri'], [/proje/u, 'proje'],
 ];
-export const emirAlaniEtiketten = (etiket: string): EmirAlani | undefined => ETIKET_ESLEME.find(([r]) => r.test(etiket))?.[1];
+// Etiket Türkçe kurallarıyla küçültülür: "MÜŞTERİ" ve "Parça İsmi" de tanınır (JS'in /i bayrağı İ ile i'yi eşlemez).
+export const emirAlaniEtiketten = (etiket: string): EmirAlani | undefined => {
+  const kucuk = etiket.toLocaleLowerCase('tr').trim();
+  return ETIKET_ESLEME.find(([r]) => r.test(kucuk))?.[1];
+};
 
 export const emirSecimAlani = (alanlar: readonly KmAlan[]): KmAlan | undefined => alanlar.find((a) => emirAlaniOf(a) === 'no');
 
