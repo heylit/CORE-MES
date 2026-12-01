@@ -6,9 +6,9 @@ import { rotalar } from '../rotalar.tsx';
 import { GIZLI_SEKMELER, sekmeAdresi, sekmeBul, YONLENENLER } from './sekmeler.ts';
 import { OKUYAN, ornekDurum, rrAc, sunucuKur } from './test-ortak.tsx';
 
-// 4101-2 (2a, fark a): menüde yalnız beş madde kalır; Stok, Malzemeler, Kaynaklar ve Ayarlar adresle açılır, Kapanış onayları
-// Üretim Emirleri'ne, Planlanabilirlik Plan > Veri sağlığı'na (4109 B) yönlenir; Operasyonlar İstasyonlar'ı açabilene oraya yönlenir,
-// açamayana (kalite, proses mühendisi) kataloğu burada gösterir.
+// 4101-2 (2a, fark a): menüde yalnız dört madde kalır (Şartname ve talimatlar Proses'te, 4099); Stok, Malzemeler, Kaynaklar
+// ve Ayarlar adresle açılır, Kapanış onayları Üretim Emirleri'ne, Planlanabilirlik Plan > Veri sağlığı'na (4109 B) yönlenir;
+// Operasyonlar İstasyonlar'ı açabilene oraya yönlenir, açamayana (kalite, proses mühendisi) kataloğu burada gösterir.
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 function Adres() {
@@ -29,9 +29,11 @@ function ac(adres: string) {
 }
 
 describe('4101-2 Reçete ve Rota menüsü sadeleşir', () => {
-  it('menüde yalnız Üretim emirleri, Ürün ve rotalar, Süreler, Şartname ve talimatlar, Rota şablonları kalır', () => {
-    const rr = IKINCI_MENULER.find((m) => m.kok === '/recete-rota');
-    expect(rr?.gruplar.flatMap((g) => g.maddeler).map((m) => m.anahtar)).toEqual(['orders', 'schema', 'sureler', 'sartnameler', 'rota-sablonlari']);
+  it('menüde yalnız Üretim emirleri, Ürün ve rotalar, Süreler, Rota şablonları kalır; Şartname ve talimatlar Proses menüsündedir (4099)', () => {
+    type Madde = { anahtar: string; baslik: string; yol: string };
+    const maddeler = (kok: string): readonly Madde[] => (IKINCI_MENULER.find((m) => m.kok === kok)?.gruplar ?? []).flatMap((g): readonly Madde[] => g.maddeler);
+    expect(maddeler('/recete-rota').map((m) => m.anahtar)).toEqual(['orders', 'schema', 'sureler', 'rota-sablonlari']);
+    expect(maddeler('/proses').find((m) => m.anahtar === 'sartnameler')).toMatchObject({ baslik: 'Şartname ve talimatlar', yol: '/proses/sartnameler' });
   });
 
   it('menüden kalkan ve işlevi taşınmayan beş bölüm adresle açılır', () => {

@@ -43,7 +43,7 @@ const okumalar = {
   'GET /rota/talimat-sablonlari/3': () => json(200, SABLON),
 };
 const sayfaAc = async () => {
-  rrAc('/recete-rota/sartnameler');
+  rrAc('/proses/sartnameler');
   await screen.findByRole('heading', { name: 'Şartname ve talimatlar', level: 2 });
   return screen.findByRole('region', { name: 'Şartname ayrıntısı' });
 };
@@ -82,7 +82,7 @@ describe('3494-2 a: hazırlığın tek ekranından şablon açılışı', () => 
       'GET /rota/talimat-sablonlari': () => json(200, { sablonlar: [ilk, ikinci] } satisfies TalimatSablonlariCevabi),
       'GET /rota/talimat-sablonlari/9': () => json(200, { sablon: { ...ikinci, adimlar: [hazirlikAdimi] } } satisfies TalimatSablonuCevabi),
     } });
-    rrAc('/recete-rota/sartnameler?sablon=9');
+    rrAc('/proses/sartnameler?sablon=9');
     const onizleme = await screen.findByRole('region', { name: 'Şablon önizlemesi' });
     expect(await within(onizleme).findByText('Aparatı hazırla')).toBeTruthy();
     expect(screen.getByRole('tab', { name: /Talimat şablonları/ }).getAttribute('aria-selected')).toBe('true');

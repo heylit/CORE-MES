@@ -26,7 +26,6 @@ export const ONERILEN_IKINCI_MENU = {
       { anahtar: 'orders', baslik: 'Üretim emirleri', yol: '/recete-rota', simge: 'list', islem: 'sayfa.recete-rota' },
       { anahtar: 'schema', baslik: 'Ürün ve rotalar', yol: '/recete-rota/schema', simge: 'layers', islem: 'sayfa.recete-rota' },
       { anahtar: 'sureler', baslik: 'Süreler', yol: '/recete-rota/sureler', simge: 'clock', islem: 'sayfa.recete-rota' },
-      { anahtar: 'sartnameler', baslik: 'Şartname ve talimatlar', yol: '/recete-rota/sartnameler', simge: 'clipboard-check', islem: 'sayfa.recete-rota' },
       { anahtar: 'rota-sablonlari', baslik: 'Rota şablonları', yol: '/recete-rota/rota-sablonlari', simge: 'route', islem: 'sayfa.recete-rota' },
     ] },
   ],

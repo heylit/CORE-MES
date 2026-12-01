@@ -95,6 +95,12 @@ export function BaglantiIzleme({ kaynak }: { kaynak?: 'Logo' | 'SmartES' } = {})
 
   return (
     <div className="tc-guvenlik">
+      {/* 4112: süren kesinti sayfanın en üstünde; dar ekranda bağlantı kartlarının altında kalmasın. */}
+      {logoAcik && logoHazirlik.data?.gonderilemiyor && (
+        <DurumKutusu durum="hata" mesaj={gonderilemiyorMetni(logoHazirlik.data.gonderilemiyor)}>
+          <p className="tc-guvenlik-not">Bekleyen belgeler Logo'ya ulaşınca kendiliğinden gider. Logo yardımcısının açık ve Logo lisansının boşta olduğunu denetleyin.</p>
+        </DurumKutusu>
+      )}
       {kaynak === undefined && <><MerkezBaglantisi sistem="logo" /><MerkezBaglantisi sistem="smartes" /></>}
       <div className="tc-izleme-ust">
         <p className="tc-guvenlik-not">{NOT_BASI[kaynak ?? 'ikisi']} giden ve gelen her akış; gitmeyen belgenin nedeni ve ne yapılacağı. Kendiliğinden yenilenir.</p>
@@ -103,11 +109,6 @@ export function BaglantiIzleme({ kaynak }: { kaynak?: 'Logo' | 'SmartES' } = {})
           {gonderir && gruplar.length > 0 && <Dugme simge="next" onClick={() => topluYaz(true)}>Düzelttiklerimi yeniden gönder…</Dugme>}
         </div>
       </div>
-      {logoAcik && logoHazirlik.data?.gonderilemiyor && (
-        <DurumKutusu durum="hata" mesaj={gonderilemiyorMetni(logoHazirlik.data.gonderilemiyor)}>
-          <p className="tc-guvenlik-not">Bekleyen belgeler Logo'ya ulaşınca kendiliğinden gider. Logo yardımcısının açık ve Logo lisansının boşta olduğunu denetleyin.</p>
-        </DurumKutusu>
-      )}
       {logoAcik && logoHazirlik.data?.yazilamiyor && <HataKutusu satirlar={yazilamiyorSatirlari(logoHazirlik.data.yazilamiyor)} />}
       <div className="tc-izleme-kartlar">
         {logoAcik && (

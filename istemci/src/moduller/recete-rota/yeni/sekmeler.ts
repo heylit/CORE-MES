@@ -56,7 +56,6 @@ const Sureler = tembel(yukleyiciler.kaynaklar, (m) => m.Sureler);
 const Malzemeler = tembel(yukleyiciler.kaynaklar, (m) => m.Malzemeler);
 const Kaynaklar = tembel(yukleyiciler.kaynaklar, (m) => m.Kaynaklar);
 const Ayarlar = tembel(yukleyiciler.kaynaklar, (m) => m.Ayarlar);
-const SartnameTalimat = tembel(yukleyiciler.sartnameler, (m) => m.SartnameTalimat);
 const RotaSablonlari = tembel(yukleyiciler.sablonlar, (m) => m.RotaSablonlari);
 
 const menu = IKINCI_MENULER.find((m) => m.kok === '/recete-rota');
@@ -92,8 +91,6 @@ export const EKRANLAR: Record<SekmeAnahtari, { ekran: ComponentType<EkranOzellik
   sureler: { ekran: Sureler, parca: 'R2' },
   items: { ekran: Malzemeler, parca: 'R2' },
   res: { ekran: Kaynaklar, parca: 'R2' },
-  // Rota modülünün kütüphaneleri (989 a); rota tarafı olduğu için R1'in alanındadır.
-  sartnameler: { ekran: SartnameTalimat, parca: 'R1' },
   // 3273 a: rota şablonları kütüphanesi (rota tarafı).
   'rota-sablonlari': { ekran: RotaSablonlari, parca: 'R1' },
   ayarlar: { ekran: Ayarlar, parca: 'R2' },

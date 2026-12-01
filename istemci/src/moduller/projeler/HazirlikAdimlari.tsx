@@ -53,7 +53,7 @@ export function HazirlikAdimlari() {
       );
     }, csv: (s) => hazirlikAdimlari(s).map((a) => a.baslik).join('; ') },
     ...(rotaSayfasi ? [{ anahtar: 'duzenle', baslik: '', csv: false as const, hucre: (s: Sablon) => (
-      <Dugme simge="edit" aria-label={`${s.ad}: talimatta düzenle`} onClick={() => { void git(`/recete-rota/sartnameler?sablon=${String(s.id)}`); }}>Talimatta düzenle</Dugme>
+      <Dugme simge="edit" aria-label={`${s.ad}: talimatta düzenle`} onClick={() => { void git(`/proses/sartnameler?sablon=${String(s.id)}`); }}>Talimatta düzenle</Dugme>
     ) }] : []),
   ];
 
