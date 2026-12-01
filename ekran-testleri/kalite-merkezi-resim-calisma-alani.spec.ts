@@ -92,8 +92,6 @@ test('çizim üstte, sekmeli çalışma alanı altta; balon ile tablo satırı i
   // Ayırıcı: ok tuşu çalışma alanını büyütür.
   const once = (await alan.boundingBox())?.height ?? 0;
   const ayirici = page.getByRole('separator', { name: 'Resim ve çalışma alanı arasındaki pay' });
-  const tutamac = await ayirici.evaluate((e) => e.getBoundingClientRect().height + 2 * Math.abs(parseFloat(getComputedStyle(e, '::before').top)));
-  expect(tutamac, 'ayırıcı dokunma alanı').toBeGreaterThanOrEqual(43.5);
   await ayirici.focus();
   await page.keyboard.press('ArrowUp');
   await page.keyboard.press('ArrowUp');
@@ -106,4 +104,23 @@ test('çizim üstte, sekmeli çalışma alanı altta; balon ile tablo satırı i
   }
   expect(ag.hatalar).toEqual([]);
   expect(ag.yazmalar, 'yazma yok').toEqual([]);
+});
+
+// 4061-3: dokunmatik ekranda ayırıcının gerçek dokunma alanı (komşular örtmeden) en az 44 piksel; noktadan öğe taraması ile ölçülür.
+test.describe('dokunmatik', () => {
+  test.use({ hasTouch: true });
+  test('ayırıcı dokunma alanı 44 piksel', async ({ page, ac }) => {
+    await sahte(page);
+    await ac('/kalite-merkezi/resimler?parca=900001');
+    const ayirici = page.getByRole('separator', { name: 'Resim ve çalışma alanı arasındaki pay' });
+    await expect(ayirici).toBeVisible();
+    const yukseklik = await ayirici.evaluate((e) => {
+      const k = e.getBoundingClientRect();
+      const x = k.left + k.width / 2;
+      let n = 0;
+      for (let y = k.top - 30; y <= k.bottom + 30; y += 1) if (e.contains(document.elementFromPoint(x, y))) n += 1;
+      return n;
+    });
+    expect(yukseklik, 'ayırıcıya düşen dikey piksel').toBeGreaterThanOrEqual(44);
+  });
 });
