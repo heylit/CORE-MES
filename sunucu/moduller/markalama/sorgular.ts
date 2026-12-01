@@ -95,6 +95,51 @@ export async function tanimVarMi(db: Db, id: number): Promise<boolean> {
   return (await db.tek('SELECT 1 AS var FROM markalama_tanimi WHERE id = $1', [id])) !== null;
 }
 
+// Yazılan sürümün değişmez kaydı (3998-6): yazımdan hemen sonra tanımın bugünkü hâli markalarıyla donar. İçerik biçimi göç
+// 20261201082000'deki doldurmayla aynıdır; aynı sürüm ikinci kez yazılmaz (tekil kısıt, ON CONFLICT ile sessizce geçer).
+export async function tanimSurumuYaz(db: Db, tanimId: number): Promise<void> {
+  await db.sorgu(
+    `INSERT INTO markalama_tanimi_surumu (tanim_id, surum, malzeme_id, op_no, yazan_kisi_id, zaman, icerik)
+     SELECT t.id, t.surum, t.malzeme_id, t.op_no, t.degistiren_kisi_id, t.degisme_zamani, jsonb_build_object(
+         'bicim', 1,
+         'tanim', jsonb_build_object('opNo', t.op_no, 'operasyonId', t.operasyon_id, 'uretimEmriId', t.uretim_emri_id,
+           'cizimRevizyonKodu', t.cizim_revizyon_kodu, 'seriSablonu', t.seri_sablonu, 'sayacKapsami', t.sayac_kapsami,
+           'baslangicSirasi', t.baslangic_sirasi, 'dogrulama', t.dogrulama, 'aktif', t.aktif,
+           'modelBelgeId', t.model_belge_id, 'modelRevizyon', t.model_revizyon),
+         'alanlar', coalesce((SELECT jsonb_agg(jsonb_build_object('sira', a.sira, 'ad', a.ad, 'icerik', a.icerik, 'sabitMetin', a.sabit_metin,
+             'kodTuru', a.kod_turu, 'yontem', a.yontem, 'yaziYuksekligiMm', a.yazi_yuksekligi_mm::text, 'yaziDerinligiMm', a.yazi_derinligi_mm::text,
+             'yaziTipi', a.yazi_tipi, 'program', a.program, 'yuzey', a.yuzey,
+             'yer', CASE WHEN a.merkez_x IS NULL THEN NULL ELSE jsonb_build_object(
+               'merkez', jsonb_build_array(a.merkez_x::text, a.merkez_y::text, a.merkez_z::text),
+               'normal', jsonb_build_array(a.normal_x::text, a.normal_y::text, a.normal_z::text),
+               'enMm', a.en_mm::text, 'boyMm', a.boy_mm::text, 'aciDerece', a.aci_derece::text) END) ORDER BY a.sira)
+           FROM markalama_alani a WHERE a.tanim_id = t.id), '[]'::jsonb))
+       FROM markalama_tanimi t WHERE t.id = $1
+     ON CONFLICT (tanim_id, surum) DO NOTHING`,
+    [tanimId]);
+}
+
+export async function tanimSurumuVarMi(db: Db, tanimId: number): Promise<boolean> {
+  return (await db.tek('SELECT 1 AS var FROM markalama_tanimi_surumu WHERE tanim_id = $1 LIMIT 1', [tanimId])) !== null;
+}
+
+// Parçanın markalama tanımlarının kayıtlı sürümleri (yeni önce). Op no yazıldığı numaradır; bugünkü numara için operasyon kimliği verilir.
+export interface MarkalamaSurumKaydi {
+  tanimId: number; surum: number; opNo: number; operasyonId: number | null; uretimEmriId: number | null; cizimRevizyonKodu: string | null;
+  aktif: boolean; alanSayisi: number; yazanKisiId: number; zaman: string; guncel: boolean;
+}
+
+export function parcaninMarkalamaSurumleri(db: Db, malzemeId: number): Promise<MarkalamaSurumKaydi[]> {
+  return db.sorgu<MarkalamaSurumKaydi>(
+    `SELECT s.tanim_id AS "tanimId", s.surum, s.op_no AS "opNo", (s.icerik -> 'tanim' ->> 'operasyonId')::int AS "operasyonId",
+            (s.icerik -> 'tanim' ->> 'uretimEmriId')::int AS "uretimEmriId", s.icerik -> 'tanim' ->> 'cizimRevizyonKodu' AS "cizimRevizyonKodu",
+            (s.icerik -> 'tanim' ->> 'aktif')::boolean AS aktif, jsonb_array_length(s.icerik -> 'alanlar') AS "alanSayisi",
+            s.yazan_kisi_id AS "yazanKisiId", ${zamanMetni('s.zaman')} AS zaman, s.surum = t.surum AS guncel
+       FROM markalama_tanimi_surumu s JOIN markalama_tanimi t ON t.id = s.tanim_id
+      WHERE s.malzeme_id = $1 ORDER BY s.op_no, s.tanim_id, s.surum DESC`,
+    [malzemeId]);
+}
+
 interface AlanSatiri extends Omit<MarkalamaAlani, 'yer'> {
   tanimId: number;
   mx: number | null; my: number | null; mz: number | null;
