@@ -122,7 +122,8 @@ Betik o sırada çalışmıyorken uygulayın: cmd çalışan betiği satır sat�
 parola ve anahtar taşır: ayar doğrulanınca silin ya da yedeklerle aynı korumalı yere taşıyın.
 
 Güncelleyicinin kendi kodu ilk kurulum klasöründendir (kurulum/guncelleme.md): ilk kurulum klasörü 3314'ten eskiyse bu ayar yapılsa da
-paket yardımcıyı yenilemez; önce ilk kurulum klasörü yenilenir ya da yardımcı o pakette elle yenilenir.
+paket yardımcıyı yenilemez; önce ilk kurulum klasörü yenilenir ya da yardımcı o pakette elle yenilenir. İlk kurulum 4110'u taşıyan bir
+sürümle yenilendikten sonra yardımcı adımı her paketin kendi kodundan koşar (`araclar/paket-sonrasi.ts`).
 
 Aracı kullanmadan elle: başlatma betiği exe yolunu sabit yazmak yerine gösterge dosyasından okur. Böylece bilgisayar yeniden açılınca da
 yeni exe gelir. Örnek (`<kurulum>` yer tutucudur; mevcut gizli pencere sarmalayıcısı ve günlük yönlendirmesi olduğu gibi kalır):
