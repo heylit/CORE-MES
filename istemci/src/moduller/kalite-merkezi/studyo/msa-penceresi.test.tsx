@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import type { KmMsaCalismasi } from '#paylasilan/sozlesme/kalite-merkezi-msa.ts';
 import type { KmResim, KmStudyoParcaCevabi } from '#paylasilan/sozlesme/kalite-merkezi-studyo.ts';
-import { kmAc, MUAYENECI, MUHENDIS, type SunucuSecenegi, kmDaha } from '../yeni/test-ortak.tsx';
+import { kmAc, MUAYENECI, MUHENDIS, type SunucuSecenegi, kmIsSekmesi } from '../yeni/test-ortak.tsx';
 
 // Uydurma deneme verisi: iki balonlu resim, bir tamamlanmış (yetersiz) ve bir yarım çalışma.
 const balon = (id: number, no: number) => ({
@@ -25,8 +25,7 @@ const secenek = (r: KmResim, calismalar = [tam, yarim]): SunucuSecenegi => ({
   studyo: { parcalar: { 7: parca(r) }, msa: { calismalar, esikler: { yeterli: 10, sinir: 30, ndcEnAz: 5 } } },
 });
 const ac = async () => {
-  await kmDaha('MSA / GRR');
-  return screen.findByRole('dialog', { name: 'MSA / GRR' });
+  return kmIsSekmesi('MSA / GRR');
 };
 
 describe('MSA / GRR penceresi (3848-4)', () => {

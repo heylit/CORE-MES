@@ -1,5 +1,5 @@
 import { vi } from 'vitest';
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter, Route, Routes, useLocation, useNavigate, type NavigateFunction } from 'react-router-dom';
 import type { KmMsaCevabi } from '#paylasilan/sozlesme/kalite-merkezi-msa.ts';
@@ -150,13 +150,22 @@ export const kayitYazmalari = (yazmalar: readonly Yazma[], koleksiyon?: string) 
   yazmalar.filter((y) => /\/kalite-merkezi\/kayitlar\/[^/]+\/[^/]+\/(yaz|onayla)$/.test(y.yol) && (!koleksiyon || y.yol.includes(`/kayitlar/${koleksiyon}/`)));
 
 // Resim ve modeller (3907 a): Parça, Gruplar ve Numune araç şeridinden açılan çekmecelerdir; seyrek işler "Daha fazla" menüsündedir.
-const CEKMECE_ADI = { Parça: 'Parça ve resimler', Gruplar: 'Balon grupları', Numune: 'Numune planı ve numuneler' } as const;
+const CEKMECE_ADI = { Parça: 'Parça ve resimler' } as const;
 // Sayfa veri gelince yeniden kurulabilir (açık çekmece ya da menü düşer); düğme her denemede yeniden bulunur ve gerekirse yeniden basılır.
 export async function kmCekmece(ad: keyof typeof CEKMECE_ADI): Promise<HTMLElement> {
   return waitFor(() => {
     const dugme = screen.getByRole('button', { name: ad });
     if (dugme.getAttribute('aria-pressed') !== 'true') fireEvent.click(dugme);
     return screen.getByRole('complementary', { name: CEKMECE_ADI[ad] });
+  });
+}
+// Resim ve modeller'in alt çalışma alanında sekmeyi açar (4061 d), sekme panelini döner.
+export async function kmIsSekmesi(ad: string): Promise<HTMLElement> {
+  const alan = await screen.findByRole('region', { name: 'Çalışma alanı' });
+  return waitFor(() => {
+    const sekme = within(alan).getByRole('tab', { name: ad });
+    if (sekme.getAttribute('aria-selected') !== 'true') fireEvent.click(sekme);
+    return within(alan).getByRole('tabpanel', { name: ad });
   });
 }
 export async function kmDahaMenusu(): Promise<HTMLElement> {

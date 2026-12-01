@@ -1,5 +1,6 @@
 import type { KmResim } from '#paylasilan/sozlesme/kalite-merkezi-studyo.ts';
-import { DurumKutusu, Pencere, Rozet, Tablo, type Sutun } from '../../../ortak/arayuz/index.ts';
+import { DurumKutusu, Rozet, Tablo, type Sutun } from '../../../ortak/arayuz/index.ts';
+import { IsCercevesi } from './IsCercevesi.tsx';
 import { sayiYaz } from './msa.ts';
 import { useYeterlilik } from './veri.ts';
 import { DURUMLAR, endeksMetni, yeterlilikKur, type YeterlilikSatiri } from './yeterlilik.ts';
@@ -9,7 +10,7 @@ const sinifRozeti = (s: YeterlilikSatiri) => (s.sinif === null ? '—' : <Rozet 
 const durumRozeti = (s: YeterlilikSatiri) => <Rozet ton={DURUMLAR[s.durum].ton}>{DURUMLAR[s.durum].ad}</Rozet>;
 const olcumSayisi = (s: YeterlilikSatiri) => `${String(s.n)}${s.kirpildi ? ' (son)' : ''} · ${String(s.emirSayisi)} emir`;
 
-export function YeterlilikPenceresi({ acik, kapat, resim }: { acik: boolean; kapat: () => void; resim: KmResim }) {
+export function YeterlilikPenceresi({ acik, kapat, gomulu = false, resim }: { acik: boolean; kapat: () => void; gomulu?: boolean; resim: KmResim }) {
   const veri = useYeterlilik(resim.id);
   const e = veri.data?.esikler;
   const satirlar = veri.data ? yeterlilikKur(resim, veri.data.balonlar, veri.data.esikler) : [];
@@ -28,7 +29,7 @@ export function YeterlilikPenceresi({ acik, kapat, resim }: { acik: boolean; kap
   ];
 
   return (
-    <Pencere acik={acik} kapat={kapat} baslik="Proses yeterliliği" tur="yan" genis>
+    <IsCercevesi gomulu={gomulu} acik={acik} kapat={kapat} baslik="Proses yeterliliği">
       <div className="km-st-cmm km-st-yt">
         <p className="km-st-soluk">
           {resim.ad}{resim.revizyon ? ` · Rev ${resim.revizyon}` : ''} · Emirlerde girilen sayısal ölçümler, balon başına son 250.
@@ -40,6 +41,6 @@ export function YeterlilikPenceresi({ acik, kapat, resim }: { acik: boolean; kap
             : <Tablo etiket="Proses yeterliliği" kip="kayit" sutunlar={sutunlar} satirlar={satirlar} satirAnahtari={(s) => s.no} bosMesaj="Resimde balon yok."
               arac={{ csv: { ad: `yeterlilik-${String(resim.id)}`, satirlar } }} />}
       </div>
-    </Pencere>
+    </IsCercevesi>
   );
 }

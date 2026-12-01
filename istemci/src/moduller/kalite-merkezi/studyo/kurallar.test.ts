@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { KmBalon, KmOlcum } from '#paylasilan/sozlesme/kalite-merkezi-studyo.ts';
-import { cizimBalonu, cizimOlcumleri, numuneKuraliMetni, planGirdileri, sonOlcumler, uretimEmriKimligi, yeniOlcumler } from './kurallar.ts';
+import { cizimBalonu, cizimOlcumleri, numuneKuraliMetni, planGirdileri, satirBalonu, sonOlcumler, uretimEmriKimligi, yeniOlcumler } from './kurallar.ts';
 
 // Uydurma deneme verisi.
 const balon = (o: Partial<KmBalon> = {}): KmBalon => ({
@@ -82,5 +82,15 @@ describe('stüdyo kuralları', () => {
     expect(numuneKuraliMetni({ kimlik: 'a', ne: 'her', n: 20, kim: ['operator'], balonlar: 'kritik', kapi: true }))
       .toBe('Her 20 parça · Operatör · kritik balonlar · kalite kararı bekler');
     expect(numuneKuraliMetni({ kimlik: 'b', ne: 'ilk', kim: ['kalite', 'operator'], balonlar: [1, 3] })).toBe('İlk parça · Kalite + Operatör · balon 1, 3');
+  });
+
+  it('tablo satırının balonu: matris ve Cp/Cpk balon no, kontrol planı b<no>-<sıra>; proses ve zincir satırı balonsuz', () => {
+    expect(satirBalonu('12')).toBe(12);
+    expect(satirBalonu('b7-0')).toBe(7);
+    expect(satirBalonu('b7-3')).toBe(7);
+    expect(satirBalonu('p0')).toBeNull();
+    expect(satirBalonu('z2')).toBeNull();
+    expect(satirBalonu(undefined)).toBeNull();
+    expect(satirBalonu('')).toBeNull();
   });
 });

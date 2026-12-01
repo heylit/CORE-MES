@@ -1,8 +1,8 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as TusOlayi, type PointerEvent as IsaretOlayi, type ReactNode } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import type { KmParcaKaynagi } from '#paylasilan/sozlesme/kalite-merkezi.ts';
 import type { KmMerkezBelgesi, KmNumune, KmResim } from '#paylasilan/sozlesme/kalite-merkezi-studyo.ts';
-import { DurumKutusu, Dugme, Menu, OnayPenceresi, Rozet, Secim, Simge, useBildirim, type MenuOgesi } from '../../../ortak/arayuz/index.ts';
+import { DurumKutusu, Dugme, Menu, OnayPenceresi, Rozet, Secim, Sekmeler, Simge, panelKimligi, sekmeKimligi, useBildirim, type MenuOgesi, type Sekme } from '../../../ortak/arayuz/index.ts';
 import type { Balon } from '../../../ortak/cizim/kurallar.ts';
 import { hataIletisi } from '../../../ortak/veri/api.ts';
 import { tarihSaatMetni } from '../../../ortak/veri/zaman-metni.ts';
@@ -10,7 +10,7 @@ import { useParcaKaynaklari } from '../yeni/parcalar/kaynak.ts';
 import { MalzemeSecici } from '../yeni/parcalar/MalzemeSecici.tsx';
 import type { EkranOzellikleri, KmSayaci } from '../yeni/sekmeler.ts';
 import { Resim, useKaliteFormu, type OlcumYazici } from './KaliteFormu.tsx';
-import { NUMUNE_DURUMU, planGirdileri, uretimEmriKimligi } from './kurallar.ts';
+import { NUMUNE_DURUMU, planGirdileri, satirBalonu, uretimEmriKimligi } from './kurallar.ts';
 import { NumunePlani } from './NumunePlani.tsx';
 import { CmmPlani } from './CmmPlani.tsx';
 import { CmmYukle } from './CmmYukle.tsx';
@@ -25,11 +25,22 @@ import { OkumaAyarlari, useOkumaAyari } from './OkumaAyarlari.tsx';
 import { useBalonPlaniYaz, useEmirNumuneleri, useMerkezdenEsitle, useOlcumYaz, usePlanKopyala, useResimAl, useResimKaldir, useStudyoParcasi } from './veri.ts';
 import './studyo.css';
 
-// Resim ve modeller (597 a): ortada Arkon'la ortak teknik resim görüntüleyicisi (616 b) sayfanın tamamını kaplar (3907 a). Parça, resimler ve
-// üretim emri; Balon grupları; Numune planı ve numuneler resmin üstüne açılan çekmecelerdir, aynı anda biri açıktır. Düğmeleri ve "Daha"
-// menüsü (matris, kontrol planı, MSA, Cp/Cpk, CMM, Okuma ayarları) görüntüleyicinin yatay araç şeridindedir. Kontrol planını onay yetkisi
-// olan düzenler ve kaydeder; seçili emre ölçüm yazma yetkisiyle yazılır (603 a). Telefonda çekmeceler alttan açılır.
-type Cekmece = 'parca' | 'gruplar' | 'numune';
+// Resim ve modeller (597 a): üstte Arkon'la ortak teknik resim görüntüleyicisi (616 b), altında tam genişlikte sekmeli çalışma alanı
+// (4061 d): Gruplar, Numune, Karakteristik matrisi, Kontrol planı, MSA / GRR, Cp / Cpk. Resimde balon seçilince açık tablodaki satırı
+// işaretlenir; tablo satırına basılınca resimde balonu seçilir. Parça, resimler ve üretim emri resmin üstüne açılan çekmecededir; CMM ve
+// Okuma ayarları "Daha" menüsündedir. Kontrol planını onay yetkisi olan düzenler ve kaydeder; seçili emre ölçüm yazma yetkisiyle yazılır (603 a).
+type Cekmece = 'parca';
+type IsSekmesi = 'gruplar' | 'numune' | 'matris' | 'kp' | 'msa' | 'cpk';
+const IS_SEKMELERI: readonly IsSekmesi[] = ['gruplar', 'numune', 'matris', 'kp', 'msa', 'cpk'];
+const RESIM_SEKMELERI: readonly IsSekmesi[] = ['matris', 'kp', 'msa', 'cpk'];
+// Satırı balona bağlı tablolar: matris ve Cp/Cpk balon numarasıyla, kontrol planı "b<no>-<sıra>" anahtarıyla satırlanır.
+const BALONLU_SEKMELER: readonly IsSekmesi[] = ['matris', 'kp', 'cpk'];
+// Çalışma alanının sayfadaki payı (yüzde); ayırıcı sürüklenerek ya da ok tuşuyla bu aralıkta değişir.
+const IS_PAYI = { en: 20, varsayilan: 45, son: 75, adim: 5 } as const;
+const isPayiSinirla = (p: number): number => Math.min(IS_PAYI.son, Math.max(IS_PAYI.en, Math.round(p)));
+const ETKILESIMLI = 'a, button, input, select, textarea, label, [role="button"]';
+// Gömülü tabloların kapatma düğmesi yoktur; sekme değişince kapanırlar.
+const bosKapat = (): void => undefined;
 
 function NumuneSatiri({ n }: { n: KmNumune }) {
   const d = NUMUNE_DURUMU[n.durum];
@@ -53,15 +64,14 @@ export function ResimVeModeller({ veri, yetki, gecis, gecisTamam, atolye, ustEyl
   const [resimId, resimIdYaz] = useState<number | null>(null);
   const [secici, seciciYaz] = useState(false);
   const [cmm, cmmYaz] = useState<'yukle' | 'plan' | null>(null);
-  const [matrisAcik, matrisAcikYaz] = useState(false);
-  const [kontrolAcik, kontrolAcikYaz] = useState(false);
-  const [msaAcik, msaAcikYaz] = useState(false);
-  const [yeterlilikAcik, yeterlilikAcikYaz] = useState(false);
   const [secili, seciliYaz] = useState<readonly number[]>([]);
   const [secimAnahtari, secimAnahtariYaz] = useState(0);
   // Parça seçilmemişse Parça çekmecesi açık gelir: seçim oradadır.
   const [cekmece, cekmeceYaz] = useState<Cekmece | null>(malzemeNo === null ? 'parca' : null);
   const cekmeceDegistir = (c: Cekmece) => { cekmeceYaz((a) => (a === c ? null : c)); };
+  // Resimde seçili balon (satırı işaretlenir) ve tablodan resme gönderilen odak (numara değişince görüntüleyici balonu seçer).
+  const [seciliBalon, seciliBalonYaz] = useState<number | null>(null);
+  const [odak, odakYaz] = useState<{ id: number; n: number } | null>(null);
   // Çekmece araç şeridinin altından başlar; şerit dar ekranda iki üç satıra sarabilir, yüksekliği ölçülür (görüntüleyici geç yüklenir).
   const resimRef = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
@@ -207,20 +217,103 @@ export function ResimVeModeller({ veri, yetki, gecis, gecisTamam, atolye, ustEyl
   const bos = malzemeNo === null ? 'Parça seçin' : parca.isPending ? 'Yükleniyor' : parca.isError ? undefined : 'Bu parçaya alınmış resim ya da model yok.';
 
   // Araç şeridinin sayfaya ait ucu: çekmece düğmeleri ve seyrek işler için "Daha" menüsü (3907 a). Okuma ayarları da bu menüdedir (2038 a değişti).
-  const cekmeceDugmesi = (c: Cekmece, simge: 'box' | 'tag' | 'lab', ad: string, sayi?: number): ReactNode => (
+  const cekmeceDugmesi = (c: Cekmece, simge: 'box', ad: string, sayi?: number): ReactNode => (
     <Dugme tur="ikincil" simge={simge} className={`km-st-cek-dugme${cekmece === c ? ' on' : ''}`} aria-pressed={cekmece === c} aria-controls={`km-st-cek-${c}`}
       aria-label={ad} title={ad} onClick={() => { cekmeceDegistir(c); }}>
       <span className="km-st-yazi">{ad}</span>{sayi !== undefined ? <span className="km-st-sayi">{String(sayi)}</span> : null}
     </Dugme>
   );
   const resimMi = resim !== null && resim.tur === 'resim';
-  const dahaOgeleri: MenuOgesi[] = [
+  const isSekmeleri: Sekme<IsSekmesi>[] = [
     ...(resimMi ? [
-      { anahtar: 'matris', baslik: 'Karakteristik matrisi', simge: 'grid' as const, sec: () => { matrisAcikYaz(true); } },
-      { anahtar: 'kp', baslik: 'Kontrol planı', simge: 'clipboard-check' as const, sec: () => { kontrolAcikYaz(true); } },
-      { anahtar: 'msa', baslik: 'MSA / GRR', simge: 'gauge' as const, sec: () => { msaAcikYaz(true); } },
-      { anahtar: 'cpk', baslik: 'Cp / Cpk', simge: 'chart' as const, sec: () => { yeterlilikAcikYaz(true); } },
+      { anahtar: 'kp' as const, baslik: 'Kontrol planı', simge: 'clipboard-check' as const },
+      { anahtar: 'matris' as const, baslik: 'Karakteristik matrisi', simge: 'grid' as const },
     ] : []),
+    { anahtar: 'gruplar', baslik: 'Gruplar', simge: 'tag' },
+    { anahtar: 'numune', baslik: 'Numune', simge: 'lab' },
+    ...(resimMi ? [
+      { anahtar: 'msa' as const, baslik: 'MSA / GRR', simge: 'gauge' as const },
+      { anahtar: 'cpk' as const, baslik: 'Cp / Cpk', simge: 'chart' as const },
+    ] : []),
+  ];
+  // Seçili sekme adreste kalır (yenileyince ve geri gelince aynı tablo); resim olmayan belgede resim sekmeleri yoktur.
+  const isAdres = adres.get('is');
+  const isIstenen = IS_SEKMELERI.find((k) => k === isAdres) ?? null;
+  const isSekme: IsSekmesi = isIstenen !== null && (resimMi || !RESIM_SEKMELERI.includes(isIstenen)) ? isIstenen : resimMi ? 'kp' : 'numune';
+  const isRef = useRef<HTMLElement>(null);
+  const isSec = (k: IsSekmesi) => {
+    const y = new URLSearchParams(adres);
+    y.set('is', k);
+    adresYaz(y, { replace: true });
+  };
+
+  // Balon -> satır: açık tabloda balonun satırları işaretlenir ve görünür alana kaydırılır (tablo geç yüklenebilir: değişiklik izlenir).
+  const kayanBalon = useRef<number | null>(null);
+  useEffect(() => {
+    const panel = isRef.current?.querySelector('[role="tabpanel"]');
+    if (!panel) return undefined;
+    const isaretle = () => {
+      const bagli = seciliBalon !== null && BALONLU_SEKMELER.includes(isSekme);
+      let ilk: HTMLElement | null = null;
+      for (const tr of panel.querySelectorAll<HTMLTableRowElement>('tbody tr[data-satir]')) {
+        const on = bagli && satirBalonu(tr.dataset.satir) === seciliBalon;
+        if (on) { tr.setAttribute('data-balon-secili', ''); ilk ??= tr; } else tr.removeAttribute('data-balon-secili');
+      }
+      if (ilk && kayanBalon.current !== seciliBalon) {
+        kayanBalon.current = seciliBalon;
+        ilk.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+      }
+    };
+    kayanBalon.current = null;
+    isaretle();
+    if (typeof MutationObserver === 'undefined') return undefined;
+    const mo = new MutationObserver(isaretle);
+    mo.observe(panel, { childList: true, subtree: true });
+    return () => { mo.disconnect(); };
+  }, [seciliBalon, isSekme, resim?.id]);
+  // Satır -> balon: düğme, alan ya da bağlantı dışında satıra basmak resimde balonu seçer.
+  const satirdanBalon = (e: { target: EventTarget }) => {
+    if (!BALONLU_SEKMELER.includes(isSekme) || !(e.target instanceof Element) || e.target.closest(ETKILESIMLI)) return;
+    const no = satirBalonu(e.target.closest<HTMLElement>('tbody tr[data-satir]')?.dataset.satir);
+    if (no === null || !resim?.balonlar.some((b) => b.no === no)) return;
+    seciliBalonYaz(no);
+    odakYaz((o) => ({ id: no, n: (o?.n ?? 0) + 1 }));
+  };
+  useEffect(() => { seciliBalonYaz(null); }, [resim?.id]);
+  // Görüntüleyici balonu klavyeyle (Enter, boşluk) seçince seçim bildirmez; satır bağı burada aynı adla ("Kontrol <no> ...") kurulur.
+  const balonTusu = (e: TusOlayi<HTMLDivElement>) => {
+    if ((e.key !== 'Enter' && e.key !== ' ') || !(e.target instanceof Element)) return;
+    const no = /^Kontrol (\d+)\b/.exec(e.target.closest('[role="button"][aria-label^="Kontrol "]')?.getAttribute('aria-label') ?? '')?.[1];
+    if (no !== undefined) seciliBalonYaz((a) => (a === Number(no) ? null : Number(no)));
+  };
+
+  // Ayırıcı: resim ile çalışma alanı arasındaki pay sürüklenerek ya da ok tuşlarıyla değişir; tutamaçta tutulur (yeniden çizim yok).
+  const sayfaRef = useRef<HTMLDivElement>(null);
+  const [isPayi, isPayiYaz] = useState<number>(IS_PAYI.varsayilan);
+  const payiUygula = (p: number) => { sayfaRef.current?.style.setProperty('--km-st-is-payi', `${String(p)}%`); };
+  const ayiriciSurukle = (e: IsaretOlayi<HTMLDivElement>) => {
+    const k = sayfaRef.current;
+    if (!k) return;
+    e.currentTarget.setPointerCapture(e.pointerId);
+    const ust = k.getBoundingClientRect();
+    let son = isPayi;
+    const hareket = (h: PointerEvent) => { son = isPayiSinirla(((ust.bottom - h.clientY) / ust.height) * 100); payiUygula(son); };
+    const birak = () => {
+      window.removeEventListener('pointermove', hareket); window.removeEventListener('pointerup', birak); window.removeEventListener('pointercancel', birak);
+      isPayiYaz(son);
+    };
+    window.addEventListener('pointermove', hareket); window.addEventListener('pointerup', birak); window.addEventListener('pointercancel', birak);
+  };
+  const ayiriciTus = (e: TusOlayi<HTMLDivElement>) => {
+    const fark = e.key === 'ArrowUp' ? IS_PAYI.adim : e.key === 'ArrowDown' ? -IS_PAYI.adim : 0;
+    const yeni = e.key === 'Home' ? IS_PAYI.son : e.key === 'End' ? IS_PAYI.en : isPayiSinirla(isPayi + fark);
+    if (fark === 0 && e.key !== 'Home' && e.key !== 'End') return;
+    e.preventDefault();
+    payiUygula(yeni);
+    isPayiYaz(yeni);
+  };
+
+  const dahaOgeleri: MenuOgesi[] = [
     ...(resim && uretimEmriId !== null && yetki.yaz ? [{
       anahtar: 'cmm-yukle', baslik: 'CMM sonucu yükle', simge: 'upload' as const, pasif: taslak !== null, pasifNedeni: 'Önce kontrol planını kaydedin.',
       sec: () => { cmmYaz('yukle'); },
@@ -232,8 +325,6 @@ export function ResimVeModeller({ veri, yetki, gecis, gecisTamam, atolye, ustEyl
   const cubukDugmeleri = (
     <>
       {cekmeceDugmesi('parca', 'box', 'Parça')}
-      {cekmeceDugmesi('gruplar', 'tag', 'Gruplar', resimMi ? resim.gruplar?.length ?? 0 : undefined)}
-      {cekmeceDugmesi('numune', 'lab', 'Numune')}
       {ustEylem?.yeni ? <Menu etiket="Yeni kayıt" simge="plus" ogeler={ustEylem.yeni} /> : null}
       <Menu etiket="Daha fazla" simge="more" ogeler={dahaOgeleri} />
     </>
@@ -246,7 +337,7 @@ export function ResimVeModeller({ veri, yetki, gecis, gecisTamam, atolye, ustEyl
   );
 
   return (
-    <div className="km-st">
+    <div ref={sayfaRef} className="km-st">
       <section className="km-st-orta" aria-label="Teknik resim">
         {taslak !== null ? (
           <div className="km-st-taslak" role="status">
@@ -256,12 +347,13 @@ export function ResimVeModeller({ veri, yetki, gecis, gecisTamam, atolye, ustEyl
             <Dugme tur="birincil" simge="check" disabled={planYaz.isPending} onClick={planKaydet}>Planı kaydet</Dugme>
           </div>
         ) : null}
-        <div ref={resimRef} className="km-st-resim">
+        <div ref={resimRef} className="km-st-resim" onKeyDownCapture={balonTusu}>
           {resim ? (
             <Resim ekAraclar={cubukDugmeleri} resim={resim} yerYaz={planDuzenler && taslak === null} okuma={okuma.okuma} kontrol={{
               ...okuma.kontrol(okumaAcik), aracYeri: 'ust', ekAraclar: cubukDugmeleri,
               oneriGizli: cekmece !== null, oneriDegisti: (acik) => { if (acik) cekmeceYaz(null); },
               grupKodlari, secimBildir: seciliYaz, secimAnahtari, saltOkunurNedeni: balonEkleNedeni,
+              secildi: (id) => { seciliBalonYaz((a) => (a === id ? null : id)); }, odak,
               altSeritEylemi: taslak !== null ? <Dugme tur="birincil" simge="check" disabled={planYaz.isPending} onClick={planKaydet}>Planı kaydet</Dugme> : null,
               balonlar: taslak ?? balonlar, balonlarYaz: (b) => { taslakYaz(b); }, olcumler: gosterilen, olcumlerYaz, saltOkunur: !planDuzenler,
             }} />
@@ -319,38 +411,55 @@ export function ResimVeModeller({ veri, yetki, gecis, gecisTamam, atolye, ustEyl
               </div>
             </aside>
           ) : null}
-          {cekmece === 'gruplar' ? (
-            <aside role="complementary" id="km-st-cek-gruplar" className="km-st-cekmece" aria-label="Balon grupları">
-              {cekmeceBasligi('Balon grupları')}
-              <div className="km-st-cek-ic">
-                {resim && resim.tur === 'resim' ? (
-                  <GrupPaneli key={`${String(resim.id)}-${String(resim.gruplarSurum ?? 0)}`} resim={resim} rota={parca.data?.operasyonlar ?? []} duzenler={duzenler} secili={secili}
-                    secimTemizle={() => { secimAnahtariYaz((n) => n + 1); }} />
-                ) : <span className="km-st-soluk">Gruplar yalnız teknik resimde tanımlanır.</span>}
-              </div>
-            </aside>
-          ) : null}
-          {cekmece === 'numune' ? (
-            <aside role="complementary" id="km-st-cek-numune" className="km-st-cekmece" aria-label="Numune planı ve numuneler">
-              {cekmeceBasligi('Numune planı ve numuneler')}
-              <div className="km-st-cek-ic">
-                <section className="km-st-kart">
-                  <span className="km-st-baslik">Numune planı · ilk parça kaynağı</span>
-                  <NumunePlani malzemeNo={malzemeNo} veri={parca.data} gruplar={resim?.gruplar ?? []} duzenler={duzenler} />
-                </section>
-                <section className="km-st-kart">
-                  <span className="km-st-baslik">Numuneler{emir ? ` · ${emir.no ?? ''}` : ''}</span>
-                  {uretimEmriId === null ? <span className="km-st-soluk">Üretim emri seçilmedi.</span>
-                    : numuneler.isError ? <DurumKutusu durum="hata" mesaj={hataIletisi(numuneler.error, 'Numuneler alınamadı')} yenile={() => { void numuneler.refetch(); }} />
-                      : numuneler.data?.numuneler.length ? <ul className="km-st-liste">{numuneler.data.numuneler.map((n) => <NumuneSatiri key={n.id} n={n} />)}</ul>
-                        : <span className="km-st-soluk">{numuneler.isPending ? 'Yükleniyor' : 'Bu emirde numune isteği yok.'}</span>}
-                  {olcumler.isError ? <DurumKutusu durum="hata" mesaj={hataIletisi(olcumler.error, 'Ölçümler alınamadı')} yenile={() => { void olcumler.refetch(); }} /> : null}
-                </section>
-              </div>
-            </aside>
-          ) : null}
         </div>
       </section>
+
+      {malzemeNo !== null ? (
+        <>
+          <div className="km-st-ayirici" role="separator" aria-orientation="horizontal" aria-label="Resim ve çalışma alanı arasındaki pay" tabIndex={0}
+            aria-valuemin={IS_PAYI.en} aria-valuemax={IS_PAYI.son} aria-valuenow={isPayi} aria-valuetext={`Çalışma alanı yüzde ${String(isPayi)}`}
+            onPointerDown={ayiriciSurukle} onKeyDown={ayiriciTus}><span /></div>
+          <section ref={isRef} className="km-st-is" aria-label="Çalışma alanı">
+            <Sekmeler etiket="Çalışma alanı" kimlik="km-st-is" sekmeler={isSekmeleri} secili={isSekme} sec={isSec} />
+            {/* Satıra basmak resimde balonu seçer; aynı iş klavyede satırdaki ilk düğmeyle ya da balon numarasıyla resimden yapılır. */}
+            <div role="tabpanel" id={panelKimligi('km-st-is', isSekme)} aria-labelledby={sekmeKimligi('km-st-is', isSekme)} className="km-st-is-panel"
+              data-balonlu={BALONLU_SEKMELER.includes(isSekme) ? '' : undefined} onClick={satirdanBalon}>
+              {isSekme === 'gruplar' ? (
+                resim && resim.tur === 'resim' ? (
+                  <GrupPaneli key={`${String(resim.id)}-${String(resim.gruplarSurum ?? 0)}`} resim={resim} rota={parca.data?.operasyonlar ?? []} duzenler={duzenler} secili={secili}
+                    secimTemizle={() => { secimAnahtariYaz((n) => n + 1); }} />
+                ) : <span className="km-st-soluk">Gruplar yalnız teknik resimde tanımlanır.</span>
+              ) : null}
+              {isSekme === 'numune' ? (
+                <div className="km-st-is-numune">
+                  <section className="km-st-kart">
+                    <span className="km-st-baslik">Numune planı · ilk parça kaynağı</span>
+                    <NumunePlani malzemeNo={malzemeNo} veri={parca.data} gruplar={resim?.gruplar ?? []} duzenler={duzenler} />
+                  </section>
+                  <section className="km-st-kart">
+                    <span className="km-st-baslik">Numuneler{emir ? ` · ${emir.no ?? ''}` : ''}</span>
+                    {uretimEmriId === null ? <span className="km-st-soluk">Üretim emri seçilmedi.</span>
+                      : numuneler.isError ? <DurumKutusu durum="hata" mesaj={hataIletisi(numuneler.error, 'Numuneler alınamadı')} yenile={() => { void numuneler.refetch(); }} />
+                        : numuneler.data?.numuneler.length ? <ul className="km-st-liste">{numuneler.data.numuneler.map((n) => <NumuneSatiri key={n.id} n={n} />)}</ul>
+                          : <span className="km-st-soluk">{numuneler.isPending ? 'Yükleniyor' : 'Bu emirde numune isteği yok.'}</span>}
+                    {olcumler.isError ? <DurumKutusu durum="hata" mesaj={hataIletisi(olcumler.error, 'Ölçümler alınamadı')} yenile={() => { void olcumler.refetch(); }} /> : null}
+                  </section>
+                </div>
+              ) : null}
+              {resim && resimMi && isSekme === 'matris' ? (
+                <KarakteristikMatrisi key={`${String(resim.id)}-${String(resim.karakteristikSurum ?? 0)}`} gomulu acik kapat={bosKapat} resim={resim}
+                  rota={parca.data?.operasyonlar ?? []} duzenler={duzenler} />
+              ) : null}
+              {resim && resimMi && isSekme === 'kp' ? (
+                <KontrolPlani key={`${String(resim.id)}-${String(resim.kontrolTablosuSurum ?? 0)}`} gomulu acik kapat={bosKapat} resim={resim}
+                  rota={parca.data?.operasyonlar ?? []} planlar={parca.data?.numunePlanlari ?? []} duzenler={duzenler} />
+              ) : null}
+              {resim && resimMi && isSekme === 'msa' ? <MsaPenceresi key={resim.id} gomulu acik kapat={bosKapat} resim={resim} duzenler={duzenler} /> : null}
+              {resim && resimMi && isSekme === 'cpk' ? <YeterlilikPenceresi key={resim.id} gomulu acik kapat={bosKapat} resim={resim} /> : null}
+            </div>
+          </section>
+        </>
+      ) : null}
 
       <MerkezdenAl acik={merkez} kapat={() => { merkezYaz(false); }} al={al} alinan={resimAl.isPending ? resimAl.variables.belge.id : null} />
       <OnayPenceresi
@@ -363,16 +472,6 @@ export function ResimVeModeller({ veri, yetki, gecis, gecisTamam, atolye, ustEyl
         <CmmYukle acik={cmm === 'yukle'} kapat={() => { cmmYaz(null); }} uretimEmriId={uretimEmriId} emirAdi={emir?.no ?? emir?._id ?? ''} resim={resim} />
       ) : null}
       {resim ? <CmmPlani acik={cmm === 'plan'} kapat={() => { cmmYaz(null); }} resim={resim} /> : null}
-      {resim && matrisAcik ? (
-        <KarakteristikMatrisi key={`${String(resim.id)}-${String(resim.karakteristikSurum ?? 0)}`} acik kapat={() => { matrisAcikYaz(false); }} resim={resim}
-          rota={parca.data?.operasyonlar ?? []} duzenler={duzenler} />
-      ) : null}
-      {resim && kontrolAcik ? (
-        <KontrolPlani key={`${String(resim.id)}-${String(resim.kontrolTablosuSurum ?? 0)}`} acik kapat={() => { kontrolAcikYaz(false); }} resim={resim}
-          rota={parca.data?.operasyonlar ?? []} planlar={parca.data?.numunePlanlari ?? []} duzenler={duzenler} />
-      ) : null}
-      {resim && msaAcik ? <MsaPenceresi key={resim.id} acik kapat={() => { msaAcikYaz(false); }} resim={resim} duzenler={duzenler} /> : null}
-      {resim && yeterlilikAcik ? <YeterlilikPenceresi key={resim.id} acik kapat={() => { yeterlilikAcikYaz(false); }} resim={resim} /> : null}
       <MalzemeSecici acik={secici} kapat={() => { seciciYaz(false); }} sec={(k) => { seciciYaz(false); parcaSec(k.malzemeNo); }} />
     </div>
   );

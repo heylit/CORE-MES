@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import type { KmNumuneKurali, KmResim, KmStudyoParcaCevabi } from '#paylasilan/sozlesme/kalite-merkezi-studyo.ts';
-import { kmAc, MUAYENECI, MUHENDIS, type SunucuSecenegi, kmCekmece } from '../yeni/test-ortak.tsx';
+import { kmAc, MUAYENECI, MUHENDIS, type SunucuSecenegi, kmIsSekmesi } from '../yeni/test-ortak.tsx';
 import { ilkParcaAcik, ilkParcaKarari, olcuSecimi, olcuYaz, planEksigi, SABLONLAR, zamanYaz } from './numune-plani.ts';
 
 // 3689-2: ilk parçanın tek kaynağı Kalite Merkezi numune planı. Uydurma deneme verisi: iki operasyonlu rota, bir grup, Op 30'da rotada olmayan eski plan.
@@ -44,7 +44,7 @@ const parca = (o: Partial<KmStudyoParcaCevabi> = {}): KmStudyoParcaCevabi => ({
 const secenek = (o: Partial<SunucuSecenegi> = {}, p = parca()): SunucuSecenegi => ({
   parcalar: [{ malzemeNo: 7, kod: 'ORN-07', ad: 'Örnek gövde', aktif: true }], emirler: [], studyo: { parcalar: { 7: p } }, ...o,
 });
-const planPaneli = async () => kmCekmece('Numune');
+const planPaneli = async () => kmIsSekmesi('Numune');
 const opAc = async (ad: RegExp) => { const p = await planPaneli(); fireEvent.click(await within(p).findByRole('button', { name: ad })); return p; };
 
 describe('Numune planı düzenleyicisi (3689-2, A)', () => {

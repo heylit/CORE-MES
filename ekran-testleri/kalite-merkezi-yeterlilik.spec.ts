@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 import { expect, kesilenBasliklar, tasmaOlc, test } from './ortak.ts';
 
 // Proses yeterliliği penceresi (3848-5): Resim ve modeller ekranında araç çubuğundan açılır; tablo üç genişlikte yatay taşmaz,
@@ -39,20 +39,28 @@ const YETERLILIK = {
 };
 
 async function sahte(page: Page): Promise<void> {
+  // 4061 d: kontrol planı sekmesi açılışta açıktır, PFMEA bağını okur.
+  await page.route('**/api/kalite-merkezi/studyo/parcalar/900001/pfmea', (r) => r.fulfill({ json: { pfmea: null, bagli: false } }));
   await page.route('**/api/kalite-merkezi/parca-kaynaklari*', (r) => r.fulfill({ json: { parcalar: [{ malzemeNo: 900001, kod: 'ORN-PRC-1042', ad: 'Deneme gövde flanşı', aktif: true }] } }));
   await page.route('**/api/kalite-merkezi/studyo/parcalar/900001', (r) => r.fulfill({ json: PARCA }));
   await page.route('**/api/kalite-merkezi/studyo/resimler/1/dosya*', (r) => r.fulfill({ body: PDF, contentType: 'application/pdf' }));
   await page.route('**/api/kalite-merkezi/yeterlilik?*', (r) => r.fulfill({ json: YETERLILIK }));
 }
 
+// 4061 d: tablolar resmin altındaki çalışma alanının sekmeleridir (üç genişlikte aynı yol).
+async function isSekmesi(page: Page, ad: string): Promise<Locator> {
+  const alan = page.getByRole('region', { name: 'Çalışma alanı' });
+  await alan.getByRole('tab', { name: ad, exact: true }).click();
+  const panel = alan.getByRole('tabpanel', { name: ad, exact: true });
+  await expect(panel).toBeVisible();
+  return panel;
+}
+
 test.use({ hesap: 'ornek.yonetici' });
 test('Proses yeterliliği tablosu açılır; yatay taşma yok; kesilen başlık yok; yazma yok', async ({ page, ag, ac }, bilgi) => {
   await sahte(page);
   await ac('/kalite-merkezi/resimler?parca=900001');
-  // 3907 a: seyrek işler resmin araç şeridindeki "Daha fazla" menüsündedir (üç genişlikte aynı yol).
-  await page.getByRole('button', { name: 'Daha fazla' }).click();
-  await page.getByRole('menuitem', { name: 'Cp / Cpk' }).click();
-  const p = page.getByRole('dialog', { name: 'Proses yeterliliği' });
+  const p = await isSekmesi(page, 'Cp / Cpk');
   await expect(p.getByText(/Eşik: Ppk en az 1,67\. En az 25 ölçüm\./)).toBeVisible();
   await expect(p.getByText('Sınır yok').first()).toBeVisible();
   await expect(p.getByText('250 (son) · 9 emir').first()).toBeVisible();

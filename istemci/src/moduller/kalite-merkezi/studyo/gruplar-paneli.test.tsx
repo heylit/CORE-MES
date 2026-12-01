@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { fireEvent, waitFor, within } from '@testing-library/react';
 import type { KmResim, KmStudyoParcaCevabi } from '#paylasilan/sozlesme/kalite-merkezi-studyo.ts';
-import { kmAc, MUAYENECI, MUHENDIS, type SunucuSecenegi, kmCekmece } from '../yeni/test-ortak.tsx';
+import { kmAc, MUAYENECI, MUHENDIS, type SunucuSecenegi, kmIsSekmesi } from '../yeni/test-ortak.tsx';
 
 // Uydurma deneme verisi: iki balonlu resim, iki gruplu plan, üç operasyonlu rota (biri grupsuz).
 const balon = (id: number, no: number) => ({
@@ -24,7 +24,7 @@ const secenek = (r: KmResim): SunucuSecenegi => ({
 describe('Balon grupları paneli (3693)', () => {
   it('grupsuz operasyon uyarı alır; kalite onaylı kullanıcı operasyonu gruba bağlar ve plan bütün olarak yazılır', async () => {
     const s = kmAc('resimler?parca=7', MUHENDIS, {}, secenek(resim()));
-    const panel = await within(await kmCekmece('Gruplar')).findByRole('region', { name: 'Balon grupları' });
+    const panel = await within(await kmIsSekmesi('Gruplar')).findByRole('region', { name: 'Balon grupları' });
     expect(within(panel).getByText('Kontrol grubu yok')).toBeTruthy();
     expect(within(panel).getByText('Op 20 için bir grup bağlayın.')).toBeTruthy();
     const baglar = within(panel).getAllByLabelText('Operasyon bağla');
@@ -42,7 +42,7 @@ describe('Balon grupları paneli (3693)', () => {
 
   it('aynı ad (büyük küçük harf farkıyla) kaydetmeyi kapatır; onaysız kullanıcı düzenleyemez', async () => {
     kmAc('resimler?parca=7', MUHENDIS, {}, secenek(resim()));
-    const panel = await within(await kmCekmece('Gruplar')).findByRole('region', { name: 'Balon grupları' });
+    const panel = await within(await kmIsSekmesi('Gruplar')).findByRole('region', { name: 'Balon grupları' });
     fireEvent.change(within(panel).getAllByLabelText('Grup adı')[1]!, { target: { value: 'a' } });
     expect(within(panel).getByRole('alert').textContent).toBe('Bu adla grup zaten var.');
     expect((within(panel).getByRole('button', { name: 'Kaydet' }) as HTMLButtonElement).disabled).toBe(true);
@@ -50,7 +50,7 @@ describe('Balon grupları paneli (3693)', () => {
 
   it('kalite onayı yoksa gruplar salt okunur görünür', async () => {
     kmAc('resimler?parca=7', MUAYENECI, {}, secenek(resim()));
-    const panel = await within(await kmCekmece('Gruplar')).findByRole('region', { name: 'Balon grupları' });
+    const panel = await within(await kmIsSekmesi('Gruplar')).findByRole('region', { name: 'Balon grupları' });
     expect(within(panel).queryByRole('button', { name: 'Yeni grup' })).toBeNull();
     expect(within(panel).getByText('Grupları düzenlemek için kalite onayı gerekir.')).toBeTruthy();
   });
@@ -58,7 +58,7 @@ describe('Balon grupları paneli (3693)', () => {
   it('gruplar ayrı bölgede durur; "Seçilileri ekle" resimden seçim yokken kapalıdır ve operasyon adı rotadan gelir', async () => {
     const r = resim();
     kmAc('resimler?parca=7', MUHENDIS, {}, { ...secenek(r), studyo: { parcalar: { 7: { ...parca(r), operasyonlar: [{ operasyonId: 101, opNo: 10, ad: 'Tornalama' }, { operasyonId: 102, opNo: 20, ad: 'Taşlama' }] } } } });
-    const bolge = await kmCekmece('Gruplar');
+    const bolge = await kmIsSekmesi('Gruplar');
     const dugmeler = await within(bolge).findAllByRole('button', { name: 'Resimde “Çoklu seç” ile balon seçin' });
     expect(dugmeler.every((d) => (d as HTMLButtonElement).disabled)).toBe(true);
     expect(within(bolge).getAllByText('Op 10 · Tornalama').length).toBeGreaterThan(0);
@@ -67,7 +67,7 @@ describe('Balon grupları paneli (3693)', () => {
 
   it('eski revizyonda gruplar salt okunur: yeni grup, silme, ad ve operasyon düzenleme yok; kayıt çubuğu çıkmaz', async () => {
     kmAc('resimler?parca=7', MUHENDIS, {}, secenek(resim({ eski: true })));
-    const panel = await within(await kmCekmece('Gruplar')).findByRole('region', { name: 'Balon grupları' });
+    const panel = await within(await kmIsSekmesi('Gruplar')).findByRole('region', { name: 'Balon grupları' });
     expect(within(panel).getByText('Eski revizyon salt okunur; grupları güncel revizyonda düzenleyin.')).toBeTruthy();
     expect(within(panel).queryByRole('button', { name: 'Yeni grup' })).toBeNull();
     expect(within(panel).queryByLabelText('Grup adı')).toBeNull();

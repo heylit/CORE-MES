@@ -76,7 +76,11 @@
 /* Telefon: çekmece alttan açılır, resmin en çok üçte ikisini örter. */
 @media (max-width: 767px) {
   .km-st { height: calc(100dvh - var(--ust-cubuk) - var(--alt-cubuk) - var(--b-6) * 3); min-height: var(--pencere-genis); }
-  .km-st-cekmece, .km-st-cek-sol { inset-inline: var(--b-2); inset-block: auto var(--b-2); inline-size: auto; max-block-size: var(--ekran-boy-62); }
+  /* Çalışma alanı resmi kısaltır (4061 d): çekmece resim alanından taşmaz, başlığı ve kapat düğmesi görünür kalır. */
+  .km-st-cekmece, .km-st-cek-sol {
+    inset-inline: var(--b-2); inset-block: auto var(--b-2); inline-size: auto;
+    max-block-size: min(var(--ekran-boy-62), calc(100% - var(--km-st-ust, var(--dugme-boy)) - var(--b-3)));
+  }
 }
 /* CMM sonucu yükleme ve ölçüm planı pencereleri (1439 a). */
 .km-st-cmm { display: grid; gap: var(--b-3); min-width: 0; }
@@ -204,3 +208,43 @@
 /* Spesifikasyon ve ölçüm 120, numune ve sıklık 60 karakterliktir: geniş ekranda pay 2:2:1:1. */
 @media (min-width: 768px) { .km-st-kp-proses { grid-template-columns: 2fr 2fr 1fr 1fr; } }
 .km-st-kp-eksik { display: block; white-space: normal; margin-block-start: var(--b-1); }
+
+/* 4061 d: resmin altında tam genişlikte sekmeli çalışma alanı. Pay ayırıcıyla değişir (--km-st-is-payi, yüzde); tablo kendi içinde kayar,
+   resim yerinde kalır. Resimde seçili balonun satırı işaretlidir; balonlu tabloda satır resmi seçtiği için el imleci alır. */
+/* Sayfa ekrana sığar (1280x800 ve telefonda tablo kaydırmadan görünür); en kısa yükseklikte resim ve çalışma alanı birlikte kullanılabilir. */
+.km-st:has(> .km-st-is) { min-height: calc(var(--pencere-genis) + var(--b-6)); }
+.km-st:has(> .km-st-is) > .km-st-orta { flex: 1 1 0; }
+.km-st-ayirici {
+  flex: none; display: grid; place-items: center; block-size: var(--b-4); margin-block: calc(var(--b-1) * -1); cursor: row-resize;
+  touch-action: none; border-radius: var(--yari-2);
+}
+/* Görünen tutamaç ince; dokunma alanı görünümü değiştirmeden var(--dokunma) yüksekliğindedir. */
+.km-st-ayirici { position: relative; }
+.km-st-ayirici::before { content: ""; position: absolute; inset-inline: 0; inset-block: calc((var(--dokunma) - var(--b-4)) / -2); }
+.km-st-ayirici > span { inline-size: calc(var(--b-6) * 1.5); block-size: var(--b-1); border-radius: var(--yari-tam); background: var(--edge2); }
+.km-st-ayirici:hover > span, .km-st-ayirici:focus-visible > span { background: var(--muted); }
+.km-st-is {
+  flex: 0 0 var(--km-st-is-payi, 45%); display: flex; flex-direction: column; min-width: 0; min-height: 0; overflow: hidden;
+  border-radius: var(--yari-3); background: var(--panel-solid); border: var(--cizgi-ince) solid var(--edge);
+}
+.km-st-is > [role="tablist"] { flex: none; padding-inline: var(--b-2); }
+.km-st-is-panel {
+  flex: 1; min-width: 0; min-height: 0; overflow: auto; padding: var(--b-3); scrollbar-width: thin; scrollbar-color: var(--muted) transparent;
+}
+.km-st-is-ic { display: grid; gap: var(--b-3); min-width: 0; }
+.km-st-is-alt {
+  display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--b-2); padding-block-start: var(--b-3);
+  border-block-start: var(--cizgi-ince) solid var(--edge);
+}
+.km-st-is-numune { display: grid; gap: var(--b-3); grid-template-columns: repeat(auto-fit, minmax(min(100%, calc(var(--b-6) * 8)), 1fr)); align-items: start; }
+.km-st-is-panel > .km-st-gruplar { padding: 0; border: 0; background: none; }
+.km-st-is-panel > .km-st-gruplar > .km-st-grup-ust > .km-st-baslik { display: none; }
+.km-st-is-panel > .km-st-gruplar > .km-st-grup-ust { justify-content: flex-end; }
+.km-st-is-panel[data-balonlu] tbody tr[data-satir] { cursor: pointer; }
+/* Açık zemin, yazı rengi aynı; kayan tablonun opak hücre zemininden (ortak tablo) güçlü seçici. */
+.km-st-is .tc-tablo-kap .tc-tablo tbody tr[data-balon-secili] > td { background: color-mix(in srgb, var(--hazard) 14%, var(--panel-solid)); }
+.km-st-is .tc-tablo-kap .tc-tablo tbody tr[data-balon-secili] > td:first-child { box-shadow: inset var(--b-1) 0 0 var(--hazard); }
+@media (max-width: 767px) {
+  .km-st:has(> .km-st-is) { min-height: var(--pencere-genis); }
+  .km-st-is-panel { padding: var(--b-2); }
+}

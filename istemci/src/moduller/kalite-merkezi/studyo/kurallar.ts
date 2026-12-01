@@ -126,3 +126,10 @@ export const CMM_DURUMU = {
   degerYok: { ad: 'Değer yok', ton: 'pasif' },
   nitelBalon: { ad: 'Geçer/geçmez', ton: 'pasif' },
 } as const satisfies Record<string, { ad: string; ton: 'tamam' | 'uyari' | 'pasif' }>;
+
+// 4061 d: çalışma alanındaki tablo satırının balon numarası. Matris ve Cp/Cpk satırı balon no'dur, kontrol planı ürün satırı "b<no>-<sıra>";
+// proses satırı ("p<sıra>") ve başka anahtar balona bağlı değildir.
+export function satirBalonu(anahtar: string | undefined): number | null {
+  const m = /^b?(\d+)(?:-\d+)?$/.exec(anahtar ?? '');
+  return m ? Number(m[1]) : null;
+}
