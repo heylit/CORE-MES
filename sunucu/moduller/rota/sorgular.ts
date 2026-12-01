@@ -21,6 +21,8 @@ export interface RevizyonSatiri extends RevizyonOzeti {
   malzemeId: number;
   kaynakRevizyonId: number | null;
   kaynakHarf: string | null;
+  kaynakOnRotaId: number | null;
+  kaynakOnRotaSurumu: number | null;
   acanKisiId: number;
   gonderenKisiId: number | null;
   gonderme: string | null;
@@ -34,6 +36,7 @@ export interface RevizyonSatiri extends RevizyonOzeti {
 }
 
 const SATIR = `${OZET}, r.malzeme_id AS "malzemeId", r.kaynak_revizyon_id AS "kaynakRevizyonId", k.harf AS "kaynakHarf",
+  r.kaynak_on_rota_id AS "kaynakOnRotaId", r.kaynak_on_rota_surumu AS "kaynakOnRotaSurumu",
   r.acan_kisi_id AS "acanKisiId", r.gonderen_kisi_id AS "gonderenKisiId", ${ISO('r.gonderme')} AS gonderme,
   r.onaylayan_kisi_id AS "onaylayanKisiId", r.dort_gozsuz_onay AS "dortGozsuzOnay",
   r.yururluge_alan_kisi_id AS "yururlugeAlanKisiId", r.iptal_eden_kisi_id AS "iptalEdenKisiId", ${ISO('r.iptal_etme')} AS "iptalEtme",
@@ -359,14 +362,14 @@ export function yururluktekiBilesenler(db: Db, malzemeIdleri: readonly number[])
 export async function revizyonEkle(
   db: Db, g: {
     malzemeId: number; malzemeTuru: 'mamul' | 'yarimamul'; harf: string; acanKisiId: number; kaynakRevizyonId: number | null; rotaId?: number | null;
-    kaynakSablonId?: number | null;
+    kaynakSablonId?: number | null; kaynakOnRota?: { id: number; surum: number } | null;
   },
 ): Promise<number> {
   // Rota verilmezse veritabanı ürünün Standart rotasını yazar (rota_revizyonu_rotasi).
   const satir = await db.tek<{ id: number }>(
-    `INSERT INTO rota_revizyonu (malzeme_id, malzeme_turu, harf, acan_kisi_id, kaynak_revizyon_id, rota_id, kaynak_sablon_id)
-     VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id`,
-    [g.malzemeId, g.malzemeTuru, g.harf, g.acanKisiId, g.kaynakRevizyonId, g.rotaId ?? null, g.kaynakSablonId ?? null],
+    `INSERT INTO rota_revizyonu (malzeme_id, malzeme_turu, harf, acan_kisi_id, kaynak_revizyon_id, rota_id, kaynak_sablon_id, kaynak_on_rota_id, kaynak_on_rota_surumu)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING id`,
+    [g.malzemeId, g.malzemeTuru, g.harf, g.acanKisiId, g.kaynakRevizyonId, g.rotaId ?? null, g.kaynakSablonId ?? null, g.kaynakOnRota?.id ?? null, g.kaynakOnRota?.surum ?? null],
   );
   return satir!.id;
 }

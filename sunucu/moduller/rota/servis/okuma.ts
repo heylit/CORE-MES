@@ -61,6 +61,8 @@ export interface RotaRevizyonu {
   malzemeId: number;
   harf: string;
   durum: RevizyonDurumu;
+  // Taslak ön rotadan açıldıysa (3958-6 b) kaynak ön rota ve sürümü.
+  kaynakOnRota: { id: number; surum: number } | null;
   adimlar: RotaAdimi[];
 }
 
@@ -109,6 +111,7 @@ function revizyonKur(r: RevizyonSatiri, icerik: Icerik, talimatlar: ReadonlyMap<
   const onculler = oncullerCikar(icerik.adimlar);
   return {
     id: r.id, malzemeId: r.malzemeId, harf: r.harf, durum: r.durum,
+    kaynakOnRota: r.kaynakOnRotaId === null || r.kaynakOnRotaSurumu === null ? null : { id: r.kaynakOnRotaId, surum: r.kaynakOnRotaSurumu },
     adimlar: icerik.adimlar.map((a, i) => ({
       opNo: a.opNo, operasyonId: a.operasyonId, sira: a.sira, operasyonTipiId: a.operasyonTipiId, ad: a.ad,
       kaynak: a.kaynak === null || a.kaynak.tur === 'fason' ? null : (a.kaynak as Kaynak),
