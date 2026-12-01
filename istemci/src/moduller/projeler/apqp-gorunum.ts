@@ -13,6 +13,9 @@ export const TESLIMAT_TONU: Readonly<Record<TeslimatDurumu, RozetTonu>> = { tama
 export const PSW_METNI: Readonly<Record<PswDurumu, string>> = {
   hazirlaniyor: 'Hazırlanıyor', gonderildi: 'Gönderildi', onaylandi: 'Onaylandı', sartli: 'Şartlı onay', ret: 'Ret',
 };
+export const PSW_TONU: Readonly<Record<PswDurumu, RozetTonu>> = {
+  hazirlaniyor: 'bilgi', gonderildi: 'uyari', onaylandi: 'tamam', sartli: 'uyari', ret: 'hata',
+};
 export const OGE_METNI: Readonly<Record<PpapOgeDurumu, string>> = { bekliyor: 'Bekliyor', tamam: 'Tamam', gerekmez: 'Gerekmez' };
 export const KAYNAK_METNI: Readonly<Record<Teslimat['kaynak'], string>> = { proses: 'Proses dosyası', proje: 'Proje', psw: 'PSW', elle: 'Elle (kanıt)' };
 

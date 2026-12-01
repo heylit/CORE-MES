@@ -35,6 +35,16 @@
 .tc-proses-nc-ad { display: inline-flex; align-items: center; gap: var(--b-1); margin: 0; font-family: var(--font-mono); font-size: var(--yazi-m); overflow-wrap: anywhere; min-width: 0; }
 .tc-proses-nc-eylem { display: inline-flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--b-1); margin-left: auto; min-width: 0; max-width: 100%; }
 .tc-proses-nc-baslik { display: flex; align-items: center; gap: var(--b-1); margin: 0; font-size: var(--yazi-s); }
+/* eBOM görünümü (4077 a): ağaç solda, serbest operasyon dizisi sağda; dış operasyon kesik çizgili, programsız. */
+.tc-proses-nc-agac { margin: 0; padding: 0; list-style: none; }
+.tc-proses-nc-dizi { display: flex; flex-direction: column; gap: var(--b-2); margin: 0; padding: 0; list-style: none; }
+.tc-proses-nc-op { display: flex; flex-direction: column; gap: var(--b-2); padding: var(--b-3); border: 1px solid var(--edge); border-radius: var(--yari-2); background: var(--panel2); min-width: 0; }
+.tc-proses-nc-op[data-dis] { border-style: dashed; background: transparent; }
+.tc-proses-nc-satir[data-durgun] { cursor: default; background: var(--panel); }
+.tc-proses-nc-sec { display: flex; flex-wrap: wrap; align-items: end; gap: var(--b-2); }
+.tc-proses-nc-sec > :first-child:not(:only-child) { flex: 1 1 calc(var(--b-6) * 6); min-width: 0; }
+.tc-proses-baglanti { display: inline-flex; align-items: center; gap: var(--b-1); min-height: var(--dokunma); color: var(--ink); font-size: var(--yazi-s); }
+.tc-proses-arac { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--b-2); }
 .tc-proses-geri { display: none; }
 .tc-proses-uyari { display: flex; align-items: flex-start; gap: var(--b-1); margin: 0; padding: var(--b-2) var(--b-3); border-radius: var(--yari-1); background: var(--panel2); font-size: var(--yazi-s); }
 .tc-proses-alanlar { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, calc(var(--b-6) * 5)), 1fr)); gap: var(--b-2) var(--b-4); margin: 0; }

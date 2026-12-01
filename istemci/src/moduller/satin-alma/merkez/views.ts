@@ -957,13 +957,16 @@ function ordersFormHTML(r: PurchaseRequest, orders: OrderInfo[]): string {
   </tbody></table></div><p class="small muted">Beklenen teslim sipariş tarihi + terminle önerilir; elle değiştirilebilir.</p>`;
 }
 // TMI: teslim stokta mal kabul belgesiyle alınır, kalite GKK adımından gelir; satın almada yalnız görüntülenir (SAT-37, SAT-38).
-function teslimBilgisiHTML(a: { deliveredDate?: string; quality?: Quality; expectedDate?: string }, orders: OrderInfo[], isSplit: boolean): string {
+export function teslimBilgisiHTML(a: { deliveredDate?: string; quality?: Quality; gkkBekleyen?: number; expectedDate?: string }, orders: OrderInfo[], isSplit: boolean): string {
   const fazla = (x: ExcessLine[]) => x.map(f => ` <span class="flag warn">fazla teslim: ${esc(f.item)} +${nfx.format(f.qty)} ${esc(f.unit)}</span>`).join("");
-  const satir = (ad: string, teslim: string | undefined, kalite: Quality | "" | undefined, beklenen: string | undefined, asim: ExcessLine[]) =>
-    `<tr><td>${esc(ad)}</td><td class="num">${fmtDate(beklenen)}</td><td class="num">${teslim ? fmtDate(teslim) : '<span class="muted">Stok mal kabulü bekleniyor</span>'}${fazla(asim)}</td><td>${kalite ? esc(QUALITY[kalite]) : "–"}</td></tr>`;
+  // 4046: karar eksikken kalite sonucu gösterilmez; bekleyen GKK satırı sayısı görünür.
+  const kaliteHucresi = (kalite: Quality | "" | undefined, bekleyen: number) =>
+    bekleyen > 0 ? `<span class="flag warn" data-gkk-bekliyor>GKK bekliyor</span> <span class="xs muted">${bekleyen} parti</span>` : kalite ? esc(QUALITY[kalite]) : "–";
+  const satir = (ad: string, teslim: string | undefined, kalite: Quality | "" | undefined, bekleyen: number, beklenen: string | undefined, asim: ExcessLine[]) =>
+    `<tr><td>${esc(ad)}</td><td class="num">${fmtDate(beklenen)}</td><td class="num">${teslim ? fmtDate(teslim) : '<span class="muted">Stok mal kabulü bekleniyor</span>'}${fazla(asim)}</td><td>${kaliteHucresi(kalite, bekleyen)}</td></tr>`;
   const govde = isSplit
-    ? orders.map(o => satir(supName(o.q), o.deliveredDate, o.quality as Quality | "", o.expectedDate, o.excess)).join("")
-    : satir(orders[0] ? supName(orders[0].q) : "", a.deliveredDate, a.quality, a.expectedDate, orders[0]?.excess ?? []);
+    ? orders.map(o => satir(supName(o.q), o.deliveredDate, o.quality as Quality | "", o.gkkBekleyen, o.expectedDate, o.excess)).join("")
+    : satir(orders[0] ? supName(orders[0].q) : "", a.deliveredDate, a.quality, a.gkkBekleyen ?? 0, a.expectedDate, orders[0]?.excess ?? []);
   return `<div class="tw"><table class="rt"><thead><tr><th>Tedarikçi</th><th>Beklenen</th><th>Teslim</th><th>Kalite</th></tr></thead><tbody>${govde}</tbody></table></div>`;
 }
 

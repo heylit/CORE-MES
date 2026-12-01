@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, screen, within } from '@testing-library/react';
-import type { BitenEmirlerCevabi, Emir, EmirlerCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
+import type { BitenEmirlerCevabi, Emir, EmirlerCevabi, IzlemeEmri } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { tabloTercihleriniSifirla } from '../../ortak/veri/tablo-tercihi.ts';
 import { UretimEmirleri } from './UretimEmirleri.tsx';
 import { OKUYUCU, ac, json, sunucuKur } from './test-ortak.tsx';
@@ -15,7 +15,8 @@ const EKIM = { ...TEMEL, id: 1, emirNo: 'UE-1', parcaNo: 'ORN-200', durum: 'plan
 const KASIM = {
   ...TEMEL, id: 2, emirNo: 'UE-2', parcaNo: 'ORN-100', durum: 'basladi', acilma: '2026-11-01T08:00:00+00:00', baslama: '2026-11-02T06:30:00+00:00',
   canli: { calisma: 'calisiyor', saglam: 4, hurda: 1, durusNedeni: null, durusBaslangic: null },
-} satisfies Emir;
+  planBaslangic: '2026-11-02T05:00:00+00:00', planBitis: '2026-11-04T14:00:00+00:00', termin: '2026-11-10', hataliAdet: 2,
+} satisfies IzlemeEmri;
 const BITMIS = {
   ...TEMEL, id: 3, emirNo: 'UE-3', parcaNo: 'ORN-300', durum: 'bitti', acilma: '2026-09-01T08:00:00+00:00',
   baslama: '2026-09-02T06:00:00+00:00', bitis: '2026-09-03T15:00:00+00:00', saglamAdet: 9,
@@ -33,14 +34,31 @@ describe('4070 Üretim emirleri ızgarası', () => {
     await screen.findByText('UE-1');
     const tablo = screen.getByRole('table', { name: 'Üretim emirleri' });
     const basliklar = within(tablo).getAllByRole('columnheader').map((b) => b.getAttribute('aria-label') ?? b.textContent);
-    expect(basliklar).toEqual(['Emir no', 'Malzeme no', 'Malzeme adı', 'Durum', 'Emir adedi', 'Sağlam', 'Hurda', 'Şu an', 'İstasyon', 'SmartES', 'Açan', 'Açılma', 'Üretim başlangıcı', 'Üretim bitişi']);
+    expect(basliklar).toEqual(['Emir no', 'Malzeme no', 'Malzeme adı', 'Durum', 'Emir adedi', 'Sağlam', 'Hurda', 'Hatalı', 'Şu an', 'İstasyon', 'SmartES', 'Açan', 'Termin', 'Açılma', 'Planlanan başlangıç', 'Planlanan bitiş', 'Üretim başlangıcı', 'Üretim bitişi']);
     const satir = screen.getByText('UE-2').closest('tr')!;
     const h = (b: string) => satir.querySelector(`td[data-baslik="${b}"]`)?.textContent;
     expect([h('Malzeme no'), h('Malzeme adı'), h('Emir adedi'), h('Sağlam'), h('Hurda'), h('Açan')]).toEqual(['ORN-100', 'ORN mil', '10', '4', '1', 'ORN Planlamaci']);
     expect(h('Üretim başlangıcı')).toBe(new Date(KASIM.baslama).toLocaleString('tr-TR', { dateStyle: 'medium', timeStyle: 'short' }));
     expect(h('Üretim bitişi')).toBe('—');
-    // İptal edilmiş emir yoksa İptal sütunu çizilmez.
+    // 4081: termin gündür (saat dilimine çevrilmez); planlanan zamanlar ve hatalı adet sunucudan, yoksa çizgi.
+    const zaman = (iso: string) => new Date(iso).toLocaleString('tr-TR', { dateStyle: 'medium', timeStyle: 'short' });
+    expect([h('Termin'), h('Hatalı'), h('Planlanan başlangıç'), h('Planlanan bitiş')]).toEqual(['10.11.2026', '2', zaman(KASIM.planBaslangic), zaman(KASIM.planBitis)]);
+    const ekim = screen.getByText('UE-1').closest('tr')!;
+    expect(['Termin', 'Hatalı', 'Planlanan başlangıç'].map((b) => ekim.querySelector(`td[data-baslik="${b}"]`)?.textContent)).toEqual(['—', '—', '—']);
+    // İptal edilmiş ya da kapanışı tamamlanmış emir yoksa o sütunlar çizilmez.
     expect(basliklar).not.toContain('İptal');
+    expect(basliklar).not.toContain('Kapanış');
+  });
+
+  it('4081: kapanışı tamamlanmış emir varsa Kapanış sütunu çizilir', async () => {
+    const KAPANAN = { ...BITMIS, kapanis: '2026-09-04T10:00:00+00:00' } satisfies IzlemeEmri;
+    sunucuKur(OKUYUCU, {
+      'GET /uretim-emirleri/bitenler': () => json(200, { satirlar: [KAPANAN], toplam: 1, sayfa: 1, sayfaBoyu: 50 } satisfies BitenEmirlerCevabi),
+    });
+    ac(ekran, '/uretim-emirleri?gorunum=bitenler');
+    await screen.findByText('UE-3');
+    expect(screen.getByText('UE-3').closest('tr')!.querySelector('td[data-baslik="Kapanış"]')?.textContent)
+      .toBe(new Date(KAPANAN.kapanis).toLocaleString('tr-TR', { dateStyle: 'medium', timeStyle: 'short' }));
   });
 
   it('tarih sütunu zamana göre sıralanır, ekrandaki metne göre değil; ikinci basış ters çevirir', async () => {
@@ -55,6 +73,23 @@ describe('4070 Üretim emirleri ızgarası', () => {
     expect(emirSirasi()).toEqual(['UE-2', 'UE-1']);
   });
 
+  it('4081: termin ve planlanan başlangıç zamana göre sıralanır (metin sırası tersidir)', async () => {
+    // Metinde "01.12.2026" "20.11.2026"den, "5 Kas" "20 Eki"den önce gelir; zamanda sonradır.
+    const A = { ...EKIM, id: 11, emirNo: 'UE-A', termin: '2026-12-01', planBaslangic: '2026-11-05T08:00:00+00:00' } satisfies IzlemeEmri;
+    const B = { ...EKIM, id: 12, emirNo: 'UE-B', termin: '2026-11-20', planBaslangic: '2026-10-20T08:00:00+00:00' } satisfies IzlemeEmri;
+    sunucuKur(OKUYUCU, { 'GET /uretim-emirleri': () => json(200, { emirler: [A, B] } satisfies EmirlerCevabi) });
+    ac(ekran, '/uretim-emirleri');
+    await screen.findByText('UE-A');
+    const tablo = screen.getByRole('table', { name: 'Üretim emirleri' });
+    for (const ad of ['Termin', 'Planlanan başlangıç']) {
+      const baslik = within(tablo).getByRole('columnheader', { name: ad });
+      fireEvent.click(baslik.querySelector('.tc-tablo-sirala')!);
+      expect(emirSirasi(), ad).toEqual(['UE-B', 'UE-A']);
+      fireEvent.click(baslik.querySelector('.tc-tablo-sirala')!);
+      expect(emirSirasi(), ad).toEqual(['UE-A', 'UE-B']);
+    }
+  });
+
   it('sütun süzgeci bütün listeye uyar; kapatınca süzgeç düşer', async () => {
     sunucuKur(OKUYUCU, { 'GET /uretim-emirleri': () => json(200, { emirler: [EKIM, KASIM] } satisfies EmirlerCevabi) });
     ac(ekran, '/uretim-emirleri');
@@ -65,6 +100,10 @@ describe('4070 Üretim emirleri ızgarası', () => {
     expect(emirSirasi()).toEqual(['UE-2']);
     expect(screen.getByRole('status').textContent).toBe('1 / 2 açık emir');
     fireEvent.click(dugme);
+    expect(emirSirasi()).toEqual(['UE-1', 'UE-2']);
+    // Yeniden açılan süzgeç satırı boştur: kapatmak değerleri de temizler.
+    fireEvent.click(dugme);
+    expect((screen.getByRole('searchbox', { name: 'Malzeme no süzgeci' }) as HTMLInputElement).value).toBe('');
     expect(emirSirasi()).toEqual(['UE-1', 'UE-2']);
   });
 

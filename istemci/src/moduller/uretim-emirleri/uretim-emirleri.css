@@ -47,6 +47,8 @@
 :root[data-hareket='sade'] .tc-iplik * { transition: none; }
 @media (prefers-reduced-motion: reduce) { .tc-iplik * { transition: none; } }
 .tc-emir-parca { display: inline-flex; align-items: center; gap: var(--b-2); }
+/* 4081: uzun malzeme adı tabloda adet sütunlarını ilk ekrandan itmesin; ad sınırda iki satıra sarar. */
+.tc-tablo-kap:not([data-kip="kart"]) .tc-emir-parca { max-width: var(--acilir-encok); white-space: normal; }
 /* Kapanış onayları (1081 b): üstte kuyruk, altta seçili emrin kapanışı. Şerit dar ekranda alt alta dizilir. */
 .tc-kapanis { display: grid; gap: var(--b-4); min-width: 0; }
 .tc-kapanis-alt {

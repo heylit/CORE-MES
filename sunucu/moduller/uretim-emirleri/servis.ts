@@ -249,6 +249,47 @@ async function paralelAlanlari(db: Db, satirlar: readonly EmirSatiri[]): Promise
 // İstasyonsuz satır yalnız iş emirli emirde olur (sıradaki iş emri atanmamış ya da fason): listeler onu süzer; komut cevabı
 // işin yapıldığı istasyonu `yedekIstasyonId` ile verir.
 // Salt okunur izleme: istasyonu olmayan emir (adımları atanmamış ya da bitmiş) istasyonsuz döner.
+// 4081: canlı plan bu modülün değil (ADR 0006): plan, verilen iş emirlerinin güncel canlı yerleşimini kablolama.ts çözücüsüyle verir.
+// Kayıtsızken (araç, test) listenin planlanan alanları null kalır.
+export type PlanZamaniCozucusu = (db: Db, isEmriIdleri: readonly number[]) => Promise<{ isEmriId: number; baslangic: string; bitis: string }[]>;
+let planZamani: PlanZamaniCozucusu | null = null;
+export function planZamaniCozucusuKaydet(cozucu: PlanZamaniCozucusu | null): void { planZamani = cozucu; }
+
+interface ListeEki { planBaslangic: string | null; planBitis: string | null; termin: string | null; kapanis: string | null; hataliAdet: number | null }
+
+// 4081: listenin planlanan zamanı (emrin adımlarının canlı plandaki ilk başlangıcı ve son bitişi), termini, kapanış anı ve hatalı adedi.
+// Hatalı adet iş emirli emirde adımların hatalı kayıt adetlerinin toplamıdır; kaydı liste sınırına ulaşan emirde toplam bilinmez (null).
+async function listeEkleri(db: Db, satirlar: readonly EmirSatiri[], adimlar: ReadonlyMap<number, readonly sorgular.IsEmriSatiri[]>): Promise<Map<number, ListeEki>> {
+  const idler = satirlar.map((s) => s.id);
+  const sonuc = new Map<number, ListeEki>();
+  if (idler.length === 0) return sonuc;
+  const isEmriEmri = new Map([...adimlar].flatMap(([emirId, l]) => l.map((i) => [i.id, emirId] as const)));
+  const plan = new Map<number, { baslangic: string; bitis: string }>();
+  for (const p of planZamani === null || isEmriEmri.size === 0 ? [] : await planZamani(db, [...isEmriEmri.keys()])) {
+    const emirId = isEmriEmri.get(p.isEmriId);
+    if (emirId === undefined) continue;
+    const o = plan.get(emirId);
+    plan.set(emirId, o === undefined ? { baslangic: p.baslangic, bitis: p.bitis } : {
+      baslangic: Date.parse(p.baslangic) < Date.parse(o.baslangic) ? p.baslangic : o.baslangic,
+      bitis: Date.parse(p.bitis) > Date.parse(o.bitis) ? p.bitis : o.bitis,
+    });
+  }
+  const adimli = satirlar.filter((s) => s.malzemeNo !== null).map((s) => s.id);
+  const adimliKume = new Set(adimli);
+  const hataliSayisi = new Map((adimli.length === 0 ? [] : await sorgular.hataliKayitSayilari(db, adimli)).map((x) => [x.emirId, x.sayi]));
+  const hatali = new Map<number, number>();
+  for (const x of adimli.length === 0 ? [] : await sorgular.hataliAdimAdetleri(db, adimli)) hatali.set(x.emirId, (hatali.get(x.emirId) ?? 0) + x.adet);
+  for (const t of await sorgular.listeTarihleri(db, idler)) {
+    const p = plan.get(t.id);
+    const adimliMi = adimliKume.has(t.id);
+    sonuc.set(t.id, {
+      planBaslangic: p?.baslangic ?? null, planBitis: p?.bitis ?? null, termin: t.termin, kapanis: t.kapanis,
+      hataliAdet: !adimliMi || (hataliSayisi.get(t.id) ?? 0) >= sorgular.HATALI_LISTE_SINIRI ? null : hatali.get(t.id) ?? 0,
+    });
+  }
+  return sonuc;
+}
+
 async function izlemeyeCevir(db: Db, satirlar: readonly EmirSatiri[]): Promise<IzlemeEmri[]> {
   const adlar = await adlariAl(db);
   const canli = await canliHaritasi(db, satirlar);
@@ -259,10 +300,12 @@ async function izlemeyeCevir(db: Db, satirlar: readonly EmirSatiri[]): Promise<I
   const birlesmeler = new Map((await sorgular.birlesmeHedefleri(db, satirlar.map((s) => s.id))).map((b) => [b.id, { id: b.hedefId, emirNo: b.hedefNo }]));
   const bekletmeler = await bekletmeHaritasi(db, satirlar);
   const parcaRevizyonlari = await listeParcaRevizyonlari(db, satirlar.filter((s) => s.malzemeNo !== null).map((s) => s.id));
+  const ekler = await listeEkleri(db, satirlar, adimlar);
   return satirlar.map((s) => {
     const { istasyonId, acanId, ...kalan } = s;
     return {
       ...kalan,
+      ...(ekler.get(s.id) ?? {}),
       ...(parcaRevizyonlari.get(s.id) ?? {}),
       ...adimlardanGorunum(s, adimlar.get(s.id) ?? []),
       kapanisSonucu: kapanislar.get(s.id) ?? null,

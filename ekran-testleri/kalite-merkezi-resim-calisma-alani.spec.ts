@@ -2,7 +2,7 @@ import type { Page } from '@playwright/test';
 import { expect, tasmaOlc, test } from './ortak.ts';
 
 // 4061 d: Resim ve modeller'de çizim üstte, altta tam genişlikte sekmeli çalışma alanı. Resimde balona basınca açık tablodaki satırı
-// işaretlenir; tablo satırına basınca resimde balon seçilir. Ayırıcı payı değiştirir. Üç genişlikte yatay taşma yok, yazma yok.
+// işaretlenir; tablo satırına basınca resimde balon seçilir. Ayırıcı payı değiştirir. Sekme değişince taslak kaybolmaz (4087-1). Üç genişlikte yatay taşma yok, yazma yok.
 // Cevap sahte veridir (kontrol planı ekran testiyle aynı biçim; örnek veride balonlu resim yoktur).
 const PDF = Buffer.from('%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj 2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj 3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 200 100]>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF\n');
 const balon = (no: number, o: Record<string, unknown> = {}) => ({
@@ -88,6 +88,15 @@ test('çizim üstte, sekmeli çalışma alanı altta; balon ile tablo satırı i
   await expect(matris.locator('tbody tr[data-balon-secili]')).toHaveAttribute('data-satir', '1');
   expect((await tasmaOlc(page)).belge, 'yatay taşma (matris)').toBeLessThanOrEqual(0);
   await page.screenshot({ path: bilgi.outputPath('calisma-alani-matris.png') });
+
+  // 4087-1: kaydedilmemiş matris taslağı başka sekmeye geçip dönünce yerinde kalır (sekme paneli kapanmaz, gizlenir).
+  await matris.getByRole('button', { name: 'Sınıf ve oluşturanı düzenle' }).click();
+  await matris.getByLabel('Balon 3 sınıfı').selectOption('SC');
+  await alan.getByRole('tab', { name: 'Kontrol planı' }).click();
+  await expect(panel).toBeVisible();
+  await alan.getByRole('tab', { name: 'Karakteristik matrisi' }).click();
+  await expect(matris.getByLabel('Balon 3 sınıfı')).toHaveValue('SC');
+  await expect(matris.getByRole('button', { name: 'Kaydet' })).toBeEnabled();
 
   // Ayırıcı: ok tuşu çalışma alanını büyütür.
   const once = (await alan.boundingBox())?.height ?? 0;

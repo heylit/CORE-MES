@@ -95,7 +95,7 @@ export function talepEkrana(t: Talep): PurchaseRequest {
     ...(tekSiparis ? {
       orderNo: tekSiparis.no ?? '', poNo: tekSiparis.siparisNo, orderDate: tekSiparis.siparisTarihi ?? '', expectedDate: tekSiparis.beklenenTeslim ?? '', vadeBaslangici: tekSiparis.vadeBaslangici,
       teslimYeri: tekSiparis.teslimYeri ?? '', tedarikciNotu: tekSiparis.tedarikciNotu ?? '', icNot: tekSiparis.icNot ?? '',
-      deliveredDate: teslimTarihi(tekSiparis), excess: fazlasi(tekSiparis), ...(tekSiparis.kalite ? { quality: KALITE_T[tekSiparis.kalite] } : {}),
+      deliveredDate: teslimTarihi(tekSiparis), excess: fazlasi(tekSiparis), ...(tekSiparis.kalite ? { quality: KALITE_T[tekSiparis.kalite] } : {}), gkkBekleyen: tekSiparis.gkkBekleyen ?? 0,
       logo: tekSiparis.logo,
     } : {}),
     lines: k.siparisler.flatMap((x) => x.satirlar.map((r) => ({
@@ -107,7 +107,7 @@ export function talepEkrana(t: Talep): PurchaseRequest {
     ...(k.mod === 'bolunmus' ? {
       orders: Object.fromEntries(k.siparisler.map((s): [string, AwardOrder] => [s.teklifId, {
         orderNo: s.no ?? '', poNo: s.siparisNo, orderDate: s.siparisTarihi ?? '', expectedDate: s.beklenenTeslim ?? '', vadeBaslangici: s.vadeBaslangici, deliveredDate: teslimTarihi(s),
-        quality: s.kalite ? KALITE_T[s.kalite] : '', excess: fazlasi(s), logo: s.logo,
+        quality: s.kalite ? KALITE_T[s.kalite] : '', gkkBekleyen: s.gkkBekleyen ?? 0, excess: fazlasi(s), logo: s.logo,
         teslimYeri: s.teslimYeri ?? '', tedarikciNotu: s.tedarikciNotu ?? '', icNot: s.icNot ?? '',
       }])),
     } : {}),

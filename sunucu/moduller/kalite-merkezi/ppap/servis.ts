@@ -13,8 +13,8 @@ import { resimCalismalari } from '../msa/servis.ts';
 import * as studyoSorgulari from '../sorgular.ts';
 import { gosterilenRevizyonlar, parcaninEskiResimleri } from '../studyo.ts';
 import {
-  PPAP_ILETILER, PPAP_OGE_ADLARI, halkadan, hazirlik, kapaliMi, msadan, ogeDurumu, ogeGeregi, ogeKaynagi, ogeYazmaReddi, pswden, resimden,
-  type KaynakSonucu,
+  PPAP_ILETILER, PPAP_OGE_ADLARI, halkadan, hazirlik, kapaliMi, msadan, ogeDurumu, ogeGeregi, ogeKaynagi, ogeYazmaReddi, pfmeadan, pswden, resimden,
+  yazmaReddi, type KaynakSonucu,
 } from './kurallar.ts';
 import * as sorgular from './sorgular.ts';
 
@@ -24,6 +24,11 @@ export interface PpapProsesHalkasi { anahtar: string; durum: string; ozet: strin
 export type PpapProsesCozucusu = (db: Db, malzemeNo: number) => Promise<{ halkalar: readonly PpapProsesHalkasi[] }>;
 let prosesCozucusu: PpapProsesCozucusu | null = null;
 export const ppapProsesCozucusuKaydet = (c: PpapProsesCozucusu | null): void => { prosesCozucusu = c; };
+
+// Parçanın PFMEA yayınları Proses'ten aynı yolla gelir; bağlanmamışsa PFMEA öğesi bilinmez (null).
+export type PpapPfmeaCozucusu = (db: Db, malzemeNo: number) => Promise<readonly { revizyon: number }[]>;
+let pfmeaCozucusu: PpapPfmeaCozucusu | null = null;
+export const ppapPfmeaCozucusuKaydet = (c: PpapPfmeaCozucusu | null): void => { pfmeaCozucusu = c; };
 
 const ret = (anahtar: keyof typeof PPAP_ILETILER, alan?: string) => dogrulama(PPAP_ILETILER[anahtar], alan);
 const KISITLAR = { kalite_merkezi_ppap_dosyasi_acik_tek: { ileti: PPAP_ILETILER.acikDosyaVar, alan: 'resimId' } } as const;
@@ -41,6 +46,12 @@ export async function liste(db: Db, malzemeNo: number | null): Promise<PpapListe
   return { dosyalar: await ozetler(db, await sorgular.dosyalar(db, malzemeNo)) };
 }
 
+// 3975-2: APQP sekmesi parçanın en yeni PPAP dosyasını gösterir (açık ya da kapalı); dosya yoksa null.
+export async function parcaninSonPpapDosyasi(db: Db, malzemeNo: number): Promise<{ id: number; revizyon: string | null; pswDurumu: PpapPswDurumu } | null> {
+  const [son] = await ozetler(db, (await sorgular.dosyalar(db, malzemeNo)).slice(0, 1));
+  return son === undefined ? null : { id: son.id, revizyon: son.revizyon, pswDurumu: son.pswDurumu };
+}
+
 async function halkalar(db: Db, malzemeNo: number): Promise<ReadonlyMap<string, PpapProsesHalkasi> | null> {
   if (prosesCozucusu === null) return null;
   return new Map((await prosesCozucusu(db, malzemeNo)).halkalar.map((h) => [h.anahtar, h]));
@@ -55,11 +66,13 @@ export async function dosyaOku(db: Db, id: number): Promise<PpapDosyaCevabi> {
   const balon = (await studyoSorgulari.resimBalonlari(db, [d.resimId])).length;
   const msa = (await resimCalismalari(db, d.resimId)).calismalar.map((c) => c.durum);
   const h = await halkalar(db, d.malzemeNo);
+  const pfmea = pfmeaCozucusu === null ? null : await pfmeaCozucusu(db, d.malzemeNo);
   const kaynakSonucu = (oge: number): KaynakSonucu | null => {
     const k = ogeKaynagi(oge);
     if (k.tur === 'resim') return resimden(ozet?.revizyon ?? null, balon);
     if (k.tur === 'msa') return msadan(msa);
     if (k.tur === 'psw') return pswden(d.pswDurumu);
+    if (k.tur === 'pfmea') return pfmeadan(pfmea, d.malzemeNo);
     if (k.tur === 'proses') return h === null ? { durum: null, ozet: null, yol: null } : halkadan(h.get(k.halka) ?? null);
     return null;
   };
@@ -102,29 +115,31 @@ export async function dosyaAc(db: Db, kisiId: number, g: z.output<typeof ppapAcG
   return dosyaOku(db, id);
 }
 
-async function yazilabilir(db: Db, id: number, surum: number): Promise<sorgular.DosyaSatiri> {
+// PSW yazımı yalnız kapalı dosyada durur; seviye ve öğe gönderilen dosyada da durur (PPAP-13).
+async function yazilabilir(db: Db, id: number, surum: number, icerik: boolean): Promise<sorgular.DosyaSatiri> {
   const d = await sorgular.dosyaKilitle(db, id);
   if (d === null) throw bulunamadi(PPAP_ILETILER.dosyaYok);
   if (d.surum !== surum) throw cakisma(PPAP_ILETILER.surumDegisti);
-  if (kapaliMi(d.pswDurumu)) throw ret('kapali');
+  const red = yazmaReddi(d.pswDurumu);
+  if (red === 'kapali' || (red !== null && icerik)) throw ret(red);
   return d;
 }
 
 export async function seviyeYaz(db: Db, kisiId: number, id: number, seviye: number, surum: number): Promise<PpapDosyaCevabi> {
-  await yazilabilir(db, id, surum);
+  await yazilabilir(db, id, surum, true);
   if (!(await sorgular.dosyaGuncelle(db, id, surum, { seviye }, kisiId))) throw cakisma(PPAP_ILETILER.surumDegisti);
   return dosyaOku(db, id);
 }
 
 export async function pswYaz(db: Db, kisiId: number, id: number, durum: PpapPswDurumu, surum: number): Promise<PpapDosyaCevabi> {
-  await yazilabilir(db, id, surum);
+  await yazilabilir(db, id, surum, false);
   if (!(await sorgular.dosyaGuncelle(db, id, surum, { pswDurumu: durum }, kisiId))) throw cakisma(PPAP_ILETILER.surumDegisti);
   return dosyaOku(db, id);
 }
 
 // Öğe işareti dosyanın sürümünü artırır: dosyayı açan herkes aynı sürümle yazar, araya giren değişiklik 409 alır.
 export async function ogeYaz(db: Db, kisiId: number, id: number, oge: number, g: z.output<typeof ppapOgeGovdesi>): Promise<PpapDosyaCevabi> {
-  const d = await yazilabilir(db, id, g.surum);
+  const d = await yazilabilir(db, id, g.surum, true);
   const red = ogeYazmaReddi(oge, d.seviye, g);
   if (red !== null) throw ret(red, red === 'musteriGeregiSeviye4' ? 'musteriGeregi' : 'durum');
   await sorgular.ogeYaz(db, id, oge, { durum: g.durum, musteriGeregi: g.musteriGeregi, aciklama: g.aciklama }, kisiId);

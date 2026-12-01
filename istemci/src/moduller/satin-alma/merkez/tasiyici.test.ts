@@ -67,7 +67,7 @@ describe('TMI taşıyıcısı', () => {
     const r = talepEkrana(TALEP);
     expect(r.award?.mode).toBe('split');
     expect(r.award?.orders?.[QA]).toEqual({
-      orderNo: 'SP-2026-001', poNo: 'SA-1', orderDate: '2026-10-07', expectedDate: '2026-10-14', vadeBaslangici: 'teslim', deliveredDate: '2026-10-13', quality: 'partial', excess: [],
+      orderNo: 'SP-2026-001', poNo: 'SA-1', orderDate: '2026-10-07', expectedDate: '2026-10-14', vadeBaslangici: 'teslim', deliveredDate: '2026-10-13', quality: 'partial', gkkBekleyen: 0, excess: [],
       teslimYeri: '', tedarikciNotu: '', icNot: '',
       logo: { durum: 'gonderildi', kayitNo: '4711', hata: null, iptalDurumu: null, iptalHata: null, guncellemeDurumu: null, guncellemeHata: null, kapatmaDurumu: null, kapatmaHata: null, bekletmeIstegi: null, bekletmeDurumu: null, bekletmeHata: null },
     });
@@ -76,6 +76,9 @@ describe('TMI taşıyıcısı', () => {
     expect(talepSunucuya(tek).karar?.siparisler).toEqual([{ teklifId: QA, siparisNo: 'SA-1', siparisTarihi: '2026-10-07', beklenenTeslim: '2026-10-14', vadeBaslangici: 'teslim' }]);
     // Kısmi ya da bekleyen siparişte teslim tarihi boş görünür.
     expect(r.award?.orders?.[QB]?.deliveredDate).toBe('');
+    // 4046: GKK bekleyen satır sayısı ekrana eşlenir; sunucu göndermezse 0.
+    const bekleyen = talepEkrana({ ...TALEP, karar: { ...TALEP.karar!, siparisler: TALEP.karar!.siparisler.map((s, i) => (i === 1 ? { ...s, kalite: null, gkkBekleyen: 2 } : s)) } });
+    expect([bekleyen.award?.orders?.[QA]?.gkkBekleyen, bekleyen.award?.orders?.[QB]?.gkkBekleyen]).toEqual([0, 2]);
   });
 
   it('B-001: karar veren ekranda kişi no değil adıyla görünür; adı olmayan kararda boş; sunucuya ad gitmez', () => {

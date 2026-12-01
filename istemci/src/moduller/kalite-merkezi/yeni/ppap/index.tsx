@@ -9,8 +9,10 @@ import {
 import { hataIletisi } from '../../../../ortak/veri/api.ts';
 import { trd } from '../bicim.ts';
 import type { EkranOzellikleri, KmSayaci } from '../sekmeler.ts';
+import { YENI_KAYIT } from '../tipler.ts';
 import {
   DURUM_ADI, GEREK_ADI, KAYNAK_ADI, NEDEN_ADI, NEDENLER, PSW_ADI, PSW_DURUMLARI, SEVIYE_ACIKLAMASI, SEVIYE_VARSAYILAN, ayracGruplari, dosyaBasligi,
+  icerikYazilir,
 } from './ppap-kurallari.ts';
 import { usePpapAdaylari, usePpapDosyasi, usePpapKomutu, usePpapListesi, type PpapKomutu } from './veri.ts';
 import './ppap.css';
@@ -89,7 +91,7 @@ function OgeAyrintisi({ c, o, yazar, geri }: { c: PpapDosyaCevabi; o: PpapOgesi;
   const kaydet = () => void yap({ tur: 'oge', id: c.dosya.id, oge: o.oge, govde: {
     durum: durum === '' ? null : durum, musteriGeregi: gerek === '' ? null : gerek, aciklama, surum: c.dosya.surum,
   } }, 'Öğe kaydedildi');
-  const yazilir = yazar && !c.dosya.kapali;
+  const yazilir = yazar && icerikYazilir(c.dosya);
   return (
     <section className="km-ppap-ayrinti" aria-labelledby={`km-ppap-oge-${String(o.oge)}`}>
       {geri && <Dugme simge="back" onClick={geri}>Öğeler</Dugme>}
@@ -137,7 +139,7 @@ function Klasor({ id, yetki, kapat }: { id: number; yetki: EkranOzellikleri['yet
   const ayrintiGoster = !telefon || secili !== null;
   const listeGoster = !telefon || secili === null;
   const oran = d.gonderilecek === 0 ? 0 : Math.round((d.hazir / d.gonderilecek) * 100);
-  const yazar = yetki.yaz && !d.kapali;
+  const yazar = yetki.yaz && icerikYazilir(d);
   return (
     <div className="km-ppap">
       <SayfaBasligi baslik={dosyaBasligi(d)} simge="file" geri={{ etiket: 'PPAP dosyaları', yap: kapat }}
@@ -162,6 +164,9 @@ function Klasor({ id, yetki, kapat }: { id: number; yetki: EkranOzellikleri['yet
         </div>
       </section>
       {d.kapali && <p className="km-ppap-not">Dosya kapalı: onaylanan ya da reddedilen dosya değişmez. Yeniden sunum için yeni dosya açın.</p>}
+      {d.pswDurumu === 'gonderildi' && (
+        <p className="km-ppap-not">Dosya gönderildi: seviye ve öğeler gönderilen hâliyle kalır. Düzeltmek için PSW durumunu Hazırlanıyor'a alın.</p>
+      )}
       <div className="km-ppap-klasor">
         {listeGoster && (
           <nav className="km-ppap-ayraclar" aria-label="PPAP öğeleri">
@@ -199,6 +204,7 @@ export function PpapDosyalari({ yetki, gecis, gecisTamam }: EkranOzellikleri) {
     if (!gecis?.ac) return;
     const n = Number(gecis.ac);
     if (Number.isInteger(n) && n > 0) acikYaz(n);
+    else if (gecis.ac === YENI_KAYIT && yetki.yaz) yeniYaz(true);
     gecisTamam();
   // Geçiş bir kez işlenir.
   }, [gecis]);

@@ -153,6 +153,22 @@ describe('Form kayıtları', () => {
     expect(g).toContain('"ORN mil"');
   });
 
+  it('4087-2: büyük harfli ve İ\'li etiketler emirden dolar; müşteri talebi ve notu müşteri adıyla dolmaz', async () => {
+    const sablon = { _id: 't3', kod: 'KF-08', ad: 'FOD kontrol listesi', rev: '01', yurur: '2026-10-01', dsl: '# Parça\nPARÇA NO\nParça İsmi\nMÜŞTERİ\nMüşteri talebi\nMüşteri notu' };
+    kmAc('formlar', MUAYENECI, { tpl: [sablon] }, { emirler: [
+      { kimlik: 'ms-4', no: 'ORN-MS-4', tip: 'Müşteri siparişi', acik: true, parcaNo: 'ORN-P-7', parcaAdi: 'ORN mil', miktar: 12, termin: null, firmaId: 8, firmaAd: 'ORN-MUSTERI' },
+    ] });
+    fireEvent.click((await kart('KF-08')).getByRole('button', { name: /Doldur/ }));
+    await waitFor(() => expect(document.querySelector('datalist option[value="ORN-MS-4"]')).toBeTruthy());
+    fireEvent.change(within(screen.getByRole('region', { name: 'Üretimden' })).getByLabelText(/İş emri/), { target: { value: 'ORN-MS-4' } });
+    const deger = (r: RegExp) => (screen.getByLabelText(r) as HTMLInputElement).value;
+    expect(deger(/^PARÇA NO/)).toBe('ORN-P-7');
+    expect(deger(/^Parça İsmi/)).toBe('ORN mil');
+    expect(deger(/^MÜŞTERİ/)).toBe('ORN-MUSTERI');
+    expect(deger(/^Müşteri talebi/)).toBe('');
+    expect(deger(/^Müşteri notu/)).toBe('');
+  });
+
   it('bağlı form Doldur ile kendi modülünde yeni kayıt açar', async () => {
     kmAc('formlar', MUHENDIS);
     fireEvent.click((await kart('KF-01')).getByRole('button', { name: /Doldur/ }));

@@ -145,6 +145,51 @@ export function ncOnayReddi(durum: NcDurumu): string | null {
   return durum === 'dogrulandi' ? null : 'Yalnız doğrulanmış program onaylanır.';
 }
 
+// Program kimliği (4077 a) yazılırken istenir; yalnız "eski" yapılan eski kayıt kimliksiz kalabilir.
+export function ncKimlikReddi(kimlik: string | null, durum: NcDurumu): string | null {
+  return kimlik === null && durum !== 'eski' ? 'Program kimliği boş olamaz (tezgâhtaki numara ya da dosya adı).' : null;
+}
+
+// Onay (4077 a, VARSAYIM): onaylı sürüm kaydı rota operasyonu ister; yalnız ön rotaya bağlı program rotaya aktarılınca onaylanır.
+export function ncOnayYeriReddi(p: { malzemeId: number | null; opNo: number | null }): string | null {
+  return p.malzemeId === null || p.opNo === null ? 'Onay için program rotadaki bir operasyona bağlı olmalı; ön rotayı rotaya aktarın.' : null;
+}
+
+export interface OnRotaBagGirdisi {
+  onRota: { durum: OnRotaDurumu; malzemeNo: number | null };
+  operasyon: { sinif: OnRotaSinifi } | null;
+  programMalzemesi: number | null;
+}
+
+// Ön rota bağı (4077 a): operasyon ön rotada olmalı ve tezgâhta yapılmalı (dış operasyonun programı olmaz); aktarılmış ön rota
+// donduğu için bağ almaz. Programın parça kartı ön rotanınkiyle aynı olmalı; kartsız program ön rotanın kartını alır.
+export function onRotaBagReddi(g: OnRotaBagGirdisi): { red: string } | { malzemeId: number | null } {
+  if (g.onRota.durum === 'aktarildi') return { red: 'Rotaya aktarılmış ön rotaya program bağlanmaz; programı rotadaki operasyona bağlayın.' };
+  if (g.operasyon === null) return { red: 'Bu operasyon ön rotada yok.' };
+  if (g.operasyon.sinif === 'dis') return { red: 'Dış operasyonun (ısıl işlem, kaplama gibi) NC programı olmaz.' };
+  if (g.programMalzemesi !== null && g.onRota.malzemeNo !== null && g.programMalzemesi !== g.onRota.malzemeNo) {
+    return { red: 'Program başka bir parçanın; ön rotanın parçasıyla aynı olmalı.' };
+  }
+  return { malzemeId: g.programMalzemesi ?? g.onRota.malzemeNo };
+}
+
+// Ön rota kaydı (4077 a): NC programı bağlı OP silinemez, dış operasyona çevrilemez; programı olan ön rotanın parça kartı başka
+// karta değişemez. Eski programın bağı da korunur (geçmişi gösterir).
+export function onRotaNcReddi(
+  bagli: readonly { opNo: number; programKimligi: string | null; ad: string; malzemeId: number | null }[],
+  yeni: { malzemeNo: number | null; operasyonlar: readonly { opNo: number; sinif: OnRotaSinifi }[] },
+): string | null {
+  const ops = new Map(yeni.operasyonlar.map((o) => [o.opNo, o.sinif]));
+  for (const p of bagli) {
+    const ad = p.programKimligi ?? p.ad;
+    const sinif = ops.get(p.opNo);
+    if (sinif === undefined) return `OP ${String(p.opNo)}'e bağlı NC programı var (${ad}); önce programı başka operasyona bağlayın.`;
+    if (sinif === 'dis') return `OP ${String(p.opNo)}'e bağlı NC programı var (${ad}); dış operasyona çevrilemez.`;
+    if (p.malzemeId !== null && yeni.malzemeNo !== p.malzemeId) return `NC programı ${ad} bu parçanın kartına bağlı; parça kartı değiştirilemez.`;
+  }
+  return null;
+}
+
 export interface NcHalkaGirdisi { ad: string; durum: NcDurumu; takimSayisi: number; aparatSayisi: number }
 
 // NC, takım ve bağlama halkası seçili revizyonda geçerli (eski olmayan) programlardan türer. Hangi operasyonun NC istediği bugün

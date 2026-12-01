@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
-import type { PpapDosyaCevabi, PpapListeCevabi, PpapOgesi } from '#paylasilan/sozlesme/kalite-merkezi-ppap.ts';
+import type { PpapDosyaCevabi, PpapOgesi } from '#paylasilan/sozlesme/kalite-merkezi-ppap.ts';
 import { MUAYENECI, MUHENDIS, OKUYAN, kmAc, type TestKullanicisi } from '../test-ortak.tsx';
 
 // PPAP klasörü (3975-1): liste, ayraçlar gereğe göre gruplu, öğe ayrıntısı ve işaret; PSW yalnız onaylayanda seçilir. Veri uydurmadır.
@@ -22,16 +22,15 @@ const DOSYA: PpapDosyaCevabi = {
     return oge(n);
   }),
 };
-const LISTE: PpapListeCevabi = { dosyalar: [{ ...DOSYA.dosya }] };
 const json = (govde: unknown) => new Response(JSON.stringify(govde), { status: 200 });
 
-function ac(k: TestKullanicisi) {
+function ac(k: TestKullanicisi, dosya: PpapDosyaCevabi = DOSYA, gorunum = 'ppap') {
   const yazmalar: { yol: string; govde: unknown }[] = [];
-  const s = kmAc('ppap', k, {}, { uc: (yontem, yol, govde) => {
+  const s = kmAc(gorunum, k, {}, { uc: (yontem, yol, govde) => {
     if (!yol.startsWith('/kalite-merkezi/ppap')) return null;
-    if (yontem === 'GET') return yol === '/kalite-merkezi/ppap' ? json(LISTE) : yol === '/kalite-merkezi/ppap/7' ? json(DOSYA) : null;
+    if (yontem === 'GET') return yol === '/kalite-merkezi/ppap' ? json({ dosyalar: [{ ...dosya.dosya }] }) : yol === '/kalite-merkezi/ppap/7' ? json(dosya) : null;
     yazmalar.push({ yol, govde });
-    return json(DOSYA);
+    return json(dosya);
   } });
   return { ...s, yazmalar };
 }
@@ -79,5 +78,33 @@ describe('PPAP dosyaları', () => {
     await klasoruAc();
     expect(screen.queryByLabelText('PSW durumu')).toBeNull();
     expect(screen.getByText('Hazırlanıyor')).toBeTruthy();
+  });
+
+  test('3975-2 gönderilen dosyada seviye ve öğe yazılmaz, düğmeler pasif ve not görünür; PSW geri alınabilir; PFMEA kaynağı adıyla', async () => {
+    const gonderilen: PpapDosyaCevabi = {
+      dosya: { ...DOSYA.dosya, pswDurumu: 'gonderildi' },
+      ogeler: DOSYA.ogeler.map((o) => (o.oge === 6 ? { ...o, ad: 'PFMEA', kaynak: 'pfmea', durum: 'tamam', ozet: 'Yayın 2', yol: '/proses/pfmea?malzemeNo=40' } : o)),
+    };
+    const { yazmalar } = ac(MUHENDIS, gonderilen);
+    const nav = await klasoruAc();
+    expect(screen.getByText(/Dosya gönderildi: seviye ve öğeler gönderilen hâliyle kalır/)).toBeTruthy();
+    const seviyeler = within(screen.getByRole('group', { name: 'Sunum seviyesi' })).getAllByRole('button');
+    expect(seviyeler.every((b) => (b as HTMLButtonElement).disabled)).toBe(true);
+    fireEvent.click(within(nav).getByText('PFMEA'));
+    await screen.findByRole('heading', { name: '6. PFMEA' });
+    expect(screen.getByText('PFMEA yayını')).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Kaynağı aç' }).getAttribute('href')).toBe('/proses/pfmea?malzemeNo=40');
+    expect(screen.queryByLabelText('İşaret')).toBeNull();
+    fireEvent.change(screen.getByLabelText('PSW durumu'), { target: { value: 'hazirlaniyor' } });
+    await waitFor(() => expect(yazmalar).toContainEqual({ yol: '/kalite-merkezi/ppap/7/psw', govde: { durum: 'hazirlaniyor', surum: 4 } }));
+  });
+
+  test('3975-2 adresten ?yeni=1 ile gelen yazan için dosya açma penceresi açılır; okuyan için açılmaz', async () => {
+    ac(MUAYENECI, DOSYA, 'ppap?yeni=1');
+    expect(await screen.findByRole('dialog', { name: 'PPAP dosyası aç' })).toBeTruthy();
+    cleanup(); vi.unstubAllGlobals();
+    ac(OKUYAN, DOSYA, 'ppap?yeni=1');
+    expect(await screen.findByText('PPAP-7')).toBeTruthy();
+    expect(screen.queryByRole('dialog', { name: 'PPAP dosyası aç' })).toBeNull();
   });
 });

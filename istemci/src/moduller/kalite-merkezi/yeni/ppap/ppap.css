@@ -12,6 +12,8 @@
 }
 .km-ppap-seviye button[aria-pressed='true'] { background: var(--secili-zemin); border-color: var(--secili-zemin); color: var(--secili-yazi); }
 .km-ppap-seviye button:disabled { cursor: default; }
+/* Yazılamayan seviye düğmeleri soluk: yalnız seçili seviye okunur kalır. */
+.km-ppap-seviye button:disabled:not([aria-pressed='true']) { border-color: var(--edge); color: var(--faint); }
 .km-ppap-hazirlik { display: grid; gap: var(--b-1); flex: 1 1 calc(var(--b-6) * 5); min-width: 0; }
 .km-ppap-hazirlik progress { inline-size: 100%; block-size: var(--b-2); accent-color: var(--run); }
 .km-ppap-psw { display: inline-flex; flex-wrap: wrap; max-inline-size: 100%; align-items: center; gap: var(--b-2); }

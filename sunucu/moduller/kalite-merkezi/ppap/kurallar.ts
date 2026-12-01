@@ -10,6 +10,7 @@ export const PPAP_ILETILER = {
   resimUygunDegil: 'PPAP dosyası yalnız etkin ve güncel revizyondaki teknik resme açılır.',
   acikDosyaVar: 'Bu resim revizyonunun açık bir PPAP dosyası zaten var.',
   kapali: 'Onaylanan ya da reddedilen PPAP dosyası değişmez; yeniden sunum için yeni dosya açın.',
+  gonderildi: 'Gönderilen PPAP dosyası değişmez; düzeltmek için PSW durumunu "Hazırlanıyor"a alın.',
   musteriGeregiSeviye4: 'Müşterinin öğe gereği yalnız seviye 4 dosyada yazılır.',
   kaynakliTamam: 'Bu öğenin durumu kaynağından okunur; elle yalnız "gerekmez" işaretlenir.',
   surumDegisti: 'Dosya siz açtıktan sonra değişti. Yeniden açıp tekrar deneyin.',
@@ -32,11 +33,12 @@ export const PPAP_OGE_ADLARI: Readonly<Record<number, string>> = {
 };
 
 export type ProsesHalkasi = 'rota' | 'kontrol' | 'ilk-parca' | 'baglama';
-type KaynakTanimi = { tur: 'resim' } | { tur: 'msa' } | { tur: 'psw' } | { tur: 'elle' } | { tur: 'proses'; halka: ProsesHalkasi };
+type KaynakTanimi = { tur: 'resim' } | { tur: 'msa' } | { tur: 'psw' } | { tur: 'pfmea' } | { tur: 'elle' } | { tur: 'proses'; halka: ProsesHalkasi };
 
-// Öğe -> kaynak. PFMEA (6), mühendislik değişikliği (2), Cpk (11) ve numune (14) sonraki dilimde kaynağa bağlanır; bu dilimde elle.
+// Öğe -> kaynak. Mühendislik değişikliği (2), Cpk (11) ve örnek parça (14) elle kalır: sunucuda parça revizyonuna bağlı Cpk ve PPAP
+// örneği kaydı yok; değişiklik kaydı parça revizyonuna değil karta bağlı olduğundan hangi ECO'nun dosyaya girdiği okunamaz.
 const KAYNAKLAR: Readonly<Record<number, KaynakTanimi>> = {
-  1: { tur: 'resim' }, 5: { tur: 'proses', halka: 'rota' }, 7: { tur: 'proses', halka: 'kontrol' }, 8: { tur: 'msa' },
+  1: { tur: 'resim' }, 5: { tur: 'proses', halka: 'rota' }, 6: { tur: 'pfmea' }, 7: { tur: 'proses', halka: 'kontrol' }, 8: { tur: 'msa' },
   9: { tur: 'proses', halka: 'ilk-parca' }, 16: { tur: 'proses', halka: 'baglama' }, 18: { tur: 'psw' },
 };
 export const ogeKaynagi = (oge: number): KaynakTanimi => KAYNAKLAR[oge] ?? { tur: 'elle' };
@@ -87,6 +89,14 @@ const PSW_DURUMU: Readonly<Record<PpapPswDurumu, PpapOgeDurumu>> = {
 const PSW_ADI: Readonly<Record<PpapPswDurumu, string>> = {
   hazirlaniyor: 'Hazırlanıyor', gonderildi: 'Gönderildi', onaylandi: 'Onaylandı', sartli: 'Şartlı onay', ret: 'Reddedildi',
 };
+// PPAP-12: PFMEA öğesi parçanın yayınlanmış PFMEA'sından okunur; yayın yoksa bekliyor. Okuma bağlı değilse (null) bilinmez.
+export function pfmeadan(yayinlar: readonly { revizyon: number }[] | null, malzemeNo: number): KaynakSonucu {
+  if (yayinlar === null) return { durum: null, ozet: null, yol: null };
+  const yol = `/proses/pfmea?malzemeNo=${String(malzemeNo)}`;
+  const son = yayinlar.reduce<number | null>((m, y) => (m === null || y.revizyon > m ? y.revizyon : m), null);
+  return son === null ? { durum: 'bekliyor', ozet: 'Yayınlanmış PFMEA yok', yol } : { durum: 'tamam', ozet: `Yayın ${String(son)}`, yol };
+}
+
 export const pswden = (psw: PpapPswDurumu): KaynakSonucu => ({ durum: PSW_DURUMU[psw], ozet: PSW_ADI[psw], yol: null });
 
 // PPAP-2: kaynaklı öğe kaynağından okunur; elle "tamam" yazılsa da kaynak tamam değilse tamam gösterilmez. Elle "gerekmez" her öğede
@@ -98,6 +108,13 @@ export function ogeDurumu(kaynak: PpapKaynagi, sonuc: KaynakSonucu | null, elle:
 }
 
 export const kapaliMi = (psw: PpapPswDurumu): boolean => psw === 'onaylandi' || psw === 'ret';
+
+// PPAP-13: müşteriye gönderilen dosyanın içeriği (seviye, öğe işareti) gönderilen hâliyle kalır; PSW durumu değişebilir. Düzeltme için
+// dosya "hazırlanıyor"a geri alınır, iz dosya sürümünde kalır.
+export function yazmaReddi(psw: PpapPswDurumu): 'kapali' | 'gonderildi' | null {
+  if (kapaliMi(psw)) return 'kapali';
+  return psw === 'gonderildi' ? 'gonderildi' : null;
+}
 
 // PPAP-4: gönderilecek öğeler (gerek "gonder", durum "gerekmez" değil) ve bunlardan hazır (tamam) olanlar.
 export function hazirlik(ogeler: readonly { gerek: PpapGeregi; durum: PpapOgeDurumu | null }[]): { gonderilecek: number; hazir: number } {
