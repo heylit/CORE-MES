@@ -161,6 +161,9 @@ describe('Ortak Formlar (4016)', () => {
     }));
     ac(<Routes><Route path="/formlar/kayitlar/:id" element={<KayitSayfasi />} /></Routes>, '/formlar/kayitlar/7');
     fireEvent.change(await screen.findByRole('textbox', { name: /^Miktar/ }), { target: { value: '3' } });
+    // Hazırlayanın taslağında onay düğmeleri yok (Test1 4016-4 N2).
+    expect(screen.queryByRole('button', { name: 'Onayla' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Geri gönder' })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Onaya gönder' }));
     await waitFor(() => expect(gonderilen).toHaveLength(1));
     expect(gonderilen[0]).toEqual(['/api/formlar/kayitlar/7/onaya-gonder', { surum: 1, cevaplar: { miktar: { deger: '3' } } }]);

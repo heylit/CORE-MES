@@ -344,8 +344,15 @@ describe('formlar (gerçek giriş, gerçek PostgreSQL)', () => {
     assert.equal(gg.yazabilir, true);
     assert.equal(gg.geriGonderme?.neden, 'ORN-Ezik ölçüsünü yazın');
 
+    // İkinci geri göndermede formun üstünde son neden görünür (Test1 4016-4 N1).
+    const ikinciGonder = (await istek(okuyucu, 'POST', yol('onaya-gonder'), { cevaplar: tam, surum: gg.surum })).json() as { surum: number };
+    const ikinciGeri = await istek(onaylayici, 'POST', yol('geri-gonder'), { neden: 'ORN-İkinci neden', surum: ikinciGonder.surum });
+    assert.equal(ikinciGeri.statusCode, 200, ikinciGeri.body);
+    const gg2 = ikinciGeri.json() as { surum: number; geriGonderme: { neden: string } | null };
+    assert.equal(gg2.geriGonderme?.neden, 'ORN-İkinci neden');
+
     // Hazırlayan düzeltip yeniden gönderir; onaylayıcı onaylar; onaylanan form değişmez, ikinci onay reddedilir.
-    const yeniden = (await istek(okuyucu, 'POST', yol('onaya-gonder'), { cevaplar: { ...tam, not: { deger: 'ORN-Ezik 2 mm' } }, surum: gg.surum })).json() as { surum: number; geriGonderme: unknown };
+    const yeniden = (await istek(okuyucu, 'POST', yol('onaya-gonder'), { cevaplar: { ...tam, not: { deger: 'ORN-Ezik 2 mm' } }, surum: gg2.surum })).json() as { surum: number; geriGonderme: unknown };
     assert.equal(yeniden.geriGonderme, null);
     const onay = await istek(onaylayici, 'POST', yol('onayla'), { surum: yeniden.surum });
     assert.equal(onay.statusCode, 200, onay.body);
@@ -358,7 +365,8 @@ describe('formlar (gerçek giriş, gerçek PostgreSQL)', () => {
 
     const olaylar = await ortam.vt.tx((db) => db.sorgu<{ olay: string; neden: string | null }>('SELECT olay, neden FROM formlar_kayit_olayi WHERE kayit_id = $1 ORDER BY id', [kayit.id]));
     assert.deepEqual(olaylar.map((x) => [x.olay, x.neden]), [
-      ['olusturdu', null], ['onaya-gonderdi', null], ['geri-gonderdi', 'ORN-Ezik ölçüsünü yazın'], ['onaya-gonderdi', null], ['onayladi', null],
+      ['olusturdu', null], ['onaya-gonderdi', null], ['geri-gonderdi', 'ORN-Ezik ölçüsünü yazın'], ['onaya-gonderdi', null], ['geri-gonderdi', 'ORN-İkinci neden'],
+      ['onaya-gonderdi', null], ['onayladi', null],
     ]);
   });
 
