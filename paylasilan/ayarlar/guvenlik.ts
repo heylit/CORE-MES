@@ -71,4 +71,13 @@ export const GUVENLIK_AYARLARI = {
     baslik: 'Otomatik engel: yetki reddi serisi',
     aciklama: 'Bir kişi 15 dakikada 5 farklı işlemde yetki reddi alır ya da kapsamı dışındaki kayda 10 kez erişmeye çalışırsa oturumları kapanır ve 15 dakika giremez. Yalnız kaydet: engel uygulanmaz, Güvenlik Merkezi Otomatik engeller listesine yazılır. Kapalı değilse 24 saat ve 7 gün boyunca biriken seri de yalnız kaydedilir ve alarm açar. Kişi kuralıdır: kayıtlı cihaz ve VPN muaf değildir; yalnız son etkin yönetici engellenmez.',
   },
+  'guvenlik.engel-toplu-islem': {
+    modul: 'guvenlik',
+    yazmaIslemi: 'guvenlik.yonet',
+    tur: 'secim',
+    varsayilan: 'kaydet',
+    secenekler: ENGEL_SECENEKLERI,
+    baslik: 'Otomatik engel: toplu silme',
+    aciklama: 'Bir kişi 15 dakikada 50 kayıttan çok silerse sonraki silme işlemleri reddedilir; engel yönetici kaldırana kadar, en çok 24 saat sürer. Kişinin öbür işleri sürer. Yalnız kaydet: silme reddedilmez, aşım Güvenlik Merkezi Otomatik engeller listesine yazılır. Kapalı değilse 24 saatte 150 ve 7 günde 300 silme de yalnız kaydedilir. Son etkin yönetici engellenmez.',
+  },
 } as const satisfies Record<string, AyarTanimi>;

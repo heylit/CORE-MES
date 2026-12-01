@@ -20,7 +20,8 @@ import { baslikKimligi, istekOzeti } from './tekrar.ts';
 import type { SakliCevap, TekrarDeposu, TekrarIstegi } from './tekrar.ts';
 import { istekKisisiniIsaretle, istekReddiniKaydet, type RetNedeni } from './red-kaydi.ts';
 import { istekSiniriHatasi, istekSiniriKisiDurdurulduMu } from './istek-siniri.ts';
-import { engelIletisi, kisiEngeliBul } from './cihaz-engeli.ts';
+import { ENGEL_ILETISI, engelIletisi, kisiEngeliBul } from './cihaz-engeli.ts';
+import { silmeKomutuMu, silmeSay, topluIslemDurdurmasi } from './toplu-islem.ts';
 import { islemVarMi } from './yetki.ts';
 import type { Kullanici } from './yetki.ts';
 
@@ -567,6 +568,7 @@ export function uclariKaydet(app: FastifyInstance, uclar: readonly Uc[], secenek
           if (tanim.txDisi && tanim.yetki === 'acik') return null;
           throw veritabaniYok();
         });
+        const silme = silmeKomutuMu(tanim.yontem, tanim.yol);
         if (tanim.yetki !== 'acik') {
           const reddet = (neden: RetNedeni, hata: UygulamaHatasi): never => {
             istekReddiniKaydet(istek, { neden, kisiId: kullanici?.id ?? null, yontem: tanim.yontem, yol: tanim.yol });
@@ -577,6 +579,10 @@ export function uclariKaydet(app: FastifyInstance, uclar: readonly Uc[], secenek
           // ret yazılmadan döner: engelin reddi yetki reddi defterine düşüp seriyi kendisi uzatmaz.
           const kisiEngeli = kisiEngeliBul(kullanici.id);
           if (kisiEngeli !== null) throw yetkiYok(engelIletisi(kisiEngeli.kod));
+          // Toplu silme (kural 5): yalnız silme komutu durur, kişi öbür işine devam eder. Cevap öbür engellerle aynıdır;
+          // kişi işaretlenmeden döner: ret yetki reddi defterine düşüp kural 3 serisini doğurmaz.
+          const durdurma = silme ? topluIslemDurdurmasi(kullanici.id) : null;
+          if (durdurma !== null) throw yetkiYok(durdurma.kod === null ? ENGEL_ILETISI : engelIletisi(durdurma.kod));
           if (!yetkisiVarMi(kullanici, tanim.yetki)) reddet('yetki', yetkiYok());
           if (!disIzleyiciGirerMi(kullanici, modul)) reddet('dis-izleyici', yetkiYok());
           if (!cihazGirerMi(kullanici, modul)) reddet('cihaz', yetkiYok('Bu işlem bu cihazda yapılamaz.'));
@@ -715,6 +721,7 @@ export function uclariKaydet(app: FastifyInstance, uclar: readonly Uc[], secenek
         if (cerezler.length > 0) void yanit.header('set-cookie', cerezler);
         if ('ret' in bitti) throw bitti.ret;
         const sonuc = bitti.cevap;
+        if (silme && kullanici !== null) silmeSay(kullanici.id);
 
         // 2158-4 a, 2158-8 a: sınırlı hesabın okuması cevap gitmeden kendi transaction'ında yazılır; yazılamazsa cevap verilmez
         // (500), kayıtsız okuma olmaz. Oturum modülü (kabuk, kendi hesabı) yazılmaz. Dosya sınırlı hesaba zaten kapalıdır.

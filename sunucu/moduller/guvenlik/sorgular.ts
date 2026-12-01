@@ -331,6 +331,14 @@ export function uygulananKisiEngelleri(db: Db): Promise<{ id: number; kisiId: nu
   );
 }
 
+// Uygulanan toplu silme engelleri (kural 5a): çekirdek kişinin yalnız silme komutlarını durdurur.
+export function uygulananIslemEngelleri(db: Db): Promise<{ id: number; kisiId: number; bitis: string }[]> {
+  return db.sorgu(
+    `SELECT id::int AS id, kisi_id AS "kisiId", ${zamanMetni('bitis')} AS bitis FROM guvenlik_engeli
+      WHERE kip = 'engelle' AND kaldirildi IS NULL AND bitis > now() AND kisi_id IS NOT NULL AND kapsam = 'islem' AND kural = 'toplu-islem'`,
+  );
+}
+
 export async function etkinEngelSay(db: Db): Promise<number> {
   const r = await db.tek<{ sayi: number }>(
     "SELECT count(*)::int AS sayi FROM guvenlik_engeli WHERE kip = 'engelle' AND kaldirildi IS NULL AND bitis > now()",
