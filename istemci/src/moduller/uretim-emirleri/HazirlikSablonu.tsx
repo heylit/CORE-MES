@@ -1,169 +1,206 @@
-import { useEffect, useRef, useState } from 'react';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { HazirlikOneriUygulaCevabi, HazirlikOneriUygulaGovdesi, HazirlikSablonuCevabi, HazirlikSablonuYazGovdesi, HazirlikSablonuYazCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
-import { CokSatir, Dugme, DurumKutusu, Kart, Rozet, Secim, useBildirim } from '../../ortak/arayuz/index.ts';
+import { Fragment, useRef, useState } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import type { HazirlikSablonuCevabi, HazirlikSablonuYazCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
+import { CokSatir, Dugme, DurumKutusu, Girdi, Kart, Rozet, Simge, useBildirim } from '../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { yeniIstekKimligi, yenidenDenenebilirMi } from '../../ortak/veri/istek-kimligi.ts';
 import { useOturum } from '../../ortak/veri/oturum.ts';
-import { tarihSaatMetni } from '../../ortak/veri/zaman-metni.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { maddeGorunumu, useHazirlikMaddeleri } from './hazirlik-maddeleri.ts';
+import {
+  grupHali, gruplar, gruplariSuz, grupIcinde, hal, isaretle, kaydedilecekler, kilitli, oneriYukle, turAnahtari, VARSAYILAN_GRUP,
+  type Isaretler, type Madde, type Tur,
+} from './sablon-tablosu.ts';
 import { YeniMaddePenceresi } from './YeniMaddePenceresi.tsx';
 import './hazirlik-sablonu.css';
 
-// 3688: hazırlık şablonu (Adım Durumu › Şablon). Operasyon türüne göre hangi maddenin gerekli olduğu; kaydet yeni sürüm yazar, geçmiş silinmez.
+// 3688: hazırlık şablonu (Adım Durumu › Hazırlık şablonu). Operasyon türüne göre hangi maddenin gerekli olduğu; kaydet yeni sürüm yazar, geçmiş silinmez.
 // Gerekli olmayan madde o türün adımında "Gerekmez" görünür. Yazma yetkisi sunucudan gelir (yazar); yetkisizde yalnız okunur.
-// 3739: madde ayarı yetkisi olan yeni hazırlık maddesi ekler (Projeler'deki formla aynı uç; form oradan ithal edilemez, aynı kat). 3740: durduran madde varsayılan gerekli ve kilitlidir;
-// yalnız müdür (sunucudan gelen durduranAcabilir) gerekçe yazarak kapatır. 3948: türün önerilen listesi "Önerileni yükle" ile işaretlere gelir, kişi bakıp kendi adıyla
-// kaydeder; şablonu olmayan türde aynı öneriyi alan bütün şablonsuz türlere tek komutla yazılabilir. Öneri kendiliğinden yazılmaz.
-type Tur = HazirlikSablonuCevabi['turler'][number];
-
+// 3739: madde ayarı yetkisi olan yeni hazırlık maddesi ekler. 3740: durduran madde varsayılan gerekli ve kilitlidir; yalnız müdür (durduranAcabilir)
+// gerekçe yazarak kapatır. 3948: önerilen liste "Önerileni yükle" ile işaretlere gelir, kendiliğinden yazılmaz.
+// 4076-2: bütün türler tek tabloda (satır tür, sütun madde); türler önerilen liste adıyla gruplanır, grup satırı gruptaki bütün türleri birlikte
+// değiştirir. Kayıt değişen her türe kendi beklenen sürümüyle ayrı istek gönderir; birinin hatası ötekileri geri almaz, hatalı türün işaretleri kalır.
 const sablonAnahtari = ['uretim-emirleri', 'hazirlik-sablonu'] as const;
+const GEREKCE_EN_COK = 450;
 
 export function HazirlikSablonu() {
   const sorgu = useQuery({ queryKey: sablonAnahtari, queryFn: () => api.get<HazirlikSablonuCevabi>('/hazirlik-sablonu') });
-  const [secili, seciliYaz] = useState<string>('varsayilan');
-  const [kirli, kirliYaz] = useState(false);
   const [yeniMadde, yeniMaddeYaz] = useState(false);
   const maddeler = useHazirlikMaddeleri();
   const ekleyebilir = useOturum().data?.islemler.includes('uretim-emirleri.hazirlik-ayar') === true;
-  if (sorgu.isPending) return <Kart><DurumKutusu durum="yukleniyor" /></Kart>;
+  if (sorgu.isPending || maddeler.isPending) return <Kart><DurumKutusu durum="yukleniyor" /></Kart>;
   if (sorgu.isError) return <Kart><DurumKutusu durum="hata" mesaj={hataIletisi(sorgu.error, 'Şablon alınamadı.')} yenile={() => { void sorgu.refetch(); }} /></Kart>;
-  const turler = sorgu.data.turler;
-  const tur = turler.find((t) => (t.operasyonTipiId === null ? 'varsayilan' : String(t.operasyonTipiId)) === secili) ?? turler[0];
-  if (tur === undefined) return <Kart><DurumKutusu durum="bos" mesaj="Operasyon türü yok." /></Kart>;
+  if (sorgu.data.turler.length === 0) return <Kart><DurumKutusu durum="bos" mesaj="Operasyon türü yok." /></Kart>;
   return (
     <Kart baslik="Hazırlık şablonu" simge="list" sag={ekleyebilir && <Dugme className="tc-hs-yeni" simge="plus" onClick={() => { yeniMaddeYaz(true); }}>Yeni madde</Dugme>}>
-      <p className="tc-hs-not">Her operasyon türü için hangi hazırlık maddesinin gerekli olduğunu seçin. Gerekli olmayan madde o türün adımlarında “Gerekmez” görünür. Başlatmayı durduran maddeler varsayılan olarak gerekli ve kilitlidir; yalnız müdür gerekçe yazarak kapatabilir. Şablonu olmayan tür, varsayılan şablonu kullanır.</p>
-      <Secim etiket="Operasyon türü" value={secili} disabled={kirli} ipucu={kirli ? 'Kaydedilmemiş işaretler var: kaydedin ya da vazgeçin, sonra tür değiştirin.' : undefined} onChange={(o) => seciliYaz(o.target.value)}
-        secenekler={turler.map((t) => ({ deger: t.operasyonTipiId === null ? 'varsayilan' : String(t.operasyonTipiId), baslik: `${t.ad}${t.surum === null ? '' : ` · v${String(t.surum)}`}` }))} />
-      <Duzenleyici key={`${secili}:${String(tur.surum)}`} tur={tur} yazar={sorgu.data.yazar} durduranAcabilir={sorgu.data.durduranAcabilir} kirli={kirliYaz}
-        ayniOneri={tur.oneri === null ? 0 : turler.filter((t) => t.surum === null && t.oneri?.anahtar === tur.oneri?.anahtar).length} />
+      <p className="tc-hs-not">Satır operasyon türü, sütun hazırlık maddesi. İşaretli madde o türün adımlarında gereklidir; işaretsiz madde “Gerekmez” görünür. Grup satırındaki kutu o gruptaki bütün türleri birlikte değiştirir; “·” o türde geçerli olmayan madde. Kilitli madde başlatmayı durdurur; yalnız müdür gerekçe yazarak kapatabilir.</p>
+      <Tablo veri={sorgu.data} maddeler={(maddeler.data?.maddeler ?? []).filter((m) => m.acik)} gorunum={maddeGorunumu(maddeler.data?.maddeler)} />
       {yeniMadde && <YeniMaddePenceresi sonraki={Math.min(999, (maddeler.data?.maddeler.at(-1)?.sira ?? 0) + 10)} kapat={() => { yeniMaddeYaz(false); }} />}
     </Kart>
   );
 }
 
-function Duzenleyici({ tur, yazar, durduranAcabilir, kirli, ayniOneri }: { tur: Tur; yazar: boolean; durduranAcabilir: boolean; kirli: (v: boolean) => void; ayniOneri: number }) {
+function Tablo({ veri, maddeler, gorunum }: { veri: HazirlikSablonuCevabi; maddeler: readonly Madde[]; gorunum: ReturnType<typeof maddeGorunumu> }) {
   const istemci = useQueryClient();
   const { bildir } = useBildirim();
-  const maddeler = useHazirlikMaddeleri();
-  const gorunum = maddeGorunumu(maddeler.data?.maddeler);
-  const acik = (maddeler.data?.maddeler ?? []).filter((m) => m.acik);
-  const ilk = new Map(tur.satirlar.map((s) => [s.madde, s]));
-  // 3948: şablonda satırı olmayan madde gerekli sayılır; operasyona özgü madde yalnız kendi grubunda (sunucu da aynı kuralı uygular).
-  const grupIcinde = (m: { operasyonGruplari?: readonly string[] | null }): boolean => (m.operasyonGruplari ?? null) === null || (tur.grup !== null && (m.operasyonGruplari ?? []).includes(tur.grup));
-  const ilkHal = (m: { kod: string; operasyonGruplari?: readonly string[] | null }): boolean => ilk.get(m.kod)?.gerekli ?? grupIcinde(m);
-  const [gerekli, gerekliYaz] = useState<Record<string, boolean>>(() => Object.fromEntries(acik.map((m) => [m.kod, ilkHal(m)])));
+  const { yazar, durduranAcabilir, turler } = veri;
+  const [isaret, isaretYaz] = useState<Isaretler>({});
+  const [arama, aramaYaz] = useState('');
+  const [kapali, kapaliYaz] = useState<ReadonlySet<string>>(new Set());
   const [gerekce, gerekceYaz] = useState('');
-  const [catisma, catismaYaz] = useState<string | null>(null);
-  const degisti = acik.some((m) => (gerekli[m.kod] ?? ilkHal(m)) !== (ilkHal(m))) || (tur.surum === null && acik.length > 0);
-  // Uç tekrar korumalıdır: istek kimliği zorunlu. Sonucu bilinmeyen hatadan sonra aynı kimlikle yeniden gider; reddedilen (4xx) gönderimden sonra yenilenir.
-  const istekKimligi = useRef<string | null>(null);
-  const kaydet = useMutation({
-    mutationFn: () => {
-      istekKimligi.current ??= yeniIstekKimligi();
-      const govde: HazirlikSablonuYazGovdesi = {
-        satirlar: acik.map((m) => ({ madde: m.kod, gerekli: gerekli[m.kod] ?? ilkHal(m), rolId: ilk.get(m.kod)?.rolId ?? null, gun: ilk.get(m.kod)?.gun ?? 0 })),
-        gerekce: gerekce.trim() === '' ? null : gerekce.trim(),
-        beklenenSurum: tur.surum,
-      };
-      return api.put<HazirlikSablonuYazCevabi>(`/hazirlik-sablonu/${tur.operasyonTipiId === null ? 'varsayilan' : String(tur.operasyonTipiId)}`, govde, { istekKimligi: istekKimligi.current });
-    },
-    onSuccess: async (c) => {
-      istekKimligi.current = null;
-      bildir('tamam', `Şablon kaydedildi (v${String(c.surum)}).`);
-      await Promise.all([
-        istemci.invalidateQueries({ queryKey: sablonAnahtari }),
-        istemci.invalidateQueries({ queryKey: anahtarlar.hepsi }),
-      ]);
-    },
-    // Hata işaretleri silmez: kişi kendi işaretlerini görerek karar verir (409'da güncel şablonu kendisi yükler).
-    onError: (x) => { if (!yenidenDenenebilirMi(x)) istekKimligi.current = null; catismaYaz(hataIletisi(x, 'Şablon kaydedilmedi.')); },
-  });
-  const oneri = tur.oneri;
-  const oneriGerekcesi = oneri === null ? '' : `Önerilen liste (${oneri.ad})`;
-  // Öneri yalnız işaretleri doldurur; durduran madde müdür değilse gerekli kalır (sunucu da aynı kuralı uygular).
-  const kilitliKalan = oneri === null || durduranAcabilir ? [] : acik.filter((m) => m.durduran && oneri.gerekmez.includes(m.kod));
-  const oneridekiHal = (m: { kod: string; durduran: boolean; operasyonGruplari?: readonly string[] | null }): boolean =>
-    oneri === null || (!oneri.gerekmez.includes(m.kod) && grupIcinde(m)) || (m.durduran && !durduranAcabilir);
-  const oneriyleAyni = acik.every((m) => (gerekli[m.kod] ?? ilkHal(m)) === oneridekiHal(m));
-  const oneriYukle = () => {
-    if (oneri === null) return;
-    gerekliYaz(Object.fromEntries(acik.map((m) => [m.kod, oneridekiHal(m)])));
-    if (gerekce.trim() === '') gerekceYaz(oneriGerekcesi);
+  const [hatalar, hatalarYaz] = useState<{ tur: string; mesaj: string }[]>([]);
+  const [mesgul, mesgulYaz] = useState(false);
+  // Tür başına istek kimliği: sonucu bilinmeyen hatadan sonra aynı türün yeniden gönderimi aynı kimlikle gider; reddedilende (4xx) yenilenir.
+  const kimlikler = useRef(new Map<string, string>());
+
+  const tumGruplar = gruplar(turler);
+  const gorunen = gruplariSuz(tumGruplar, arama);
+  const kayitlar = kaydedilecekler(turler, maddeler, isaret);
+  const farkToplam = kayitlar.reduce((t, k) => t + k.fark, 0);
+  const durduranKapanan = kayitlar.some((k) => k.durduranKapanan.length > 0);
+  const neden = kayitlar.length === 0 ? 'Değişiklik yok.' : durduranKapanan && gerekce.trim() === '' ? 'Başlatmayı durduran maddeyi kapatmak için gerekçe yazın.' : null;
+  const ad = (m: Madde) => gorunum.ad(m.kod, m.ad);
+  const kisa = (m: Madde) => gorunum.kisa(m.kod, m.ad);
+
+  const degistir = (hedef: readonly Tur[], m: Madde, deger: boolean) => { isaretYaz((i) => isaretle(i, hedef, m, deger, durduranAcabilir)); };
+  const oneriAl = (hedef: readonly Tur[]) => {
+    isaretYaz((i) => oneriYukle(i, hedef, maddeler, durduranAcabilir));
+    if (gerekce.trim() === '') gerekceYaz('Önerilen liste');
   };
-  const topluKimlik = useRef<string | null>(null);
-  const topluUygula = useMutation({
-    mutationFn: () => {
-      topluKimlik.current ??= yeniIstekKimligi();
-      const govde: HazirlikOneriUygulaGovdesi = { anahtar: oneri?.anahtar ?? '', gerekce: gerekce.trim() === '' ? oneriGerekcesi : gerekce.trim() };
-      return api.post<HazirlikOneriUygulaCevabi>('/hazirlik-sablonu/oneri-uygula', govde, { istekKimligi: topluKimlik.current });
-    },
-    onSuccess: async (c) => {
-      topluKimlik.current = null;
-      bildir('tamam', `Önerilen liste ${String(c.yazilan)} türe yazıldı${c.atlanan > 0 ? `, şablonu olan ${String(c.atlanan)} tür değişmedi` : ''}.${c.durduranKaldi ? ' Başlatmayı durduran madde gerekli kaldı (yalnız müdür kapatır).' : ''}`);
-      await Promise.all([istemci.invalidateQueries({ queryKey: sablonAnahtari }), istemci.invalidateQueries({ queryKey: anahtarlar.hepsi })]);
-    },
-    onError: (x) => { if (!yenidenDenenebilirMi(x)) topluKimlik.current = null; catismaYaz(hataIletisi(x, 'Önerilen liste yazılmadı.')); },
-  });
-  useEffect(() => { kirli(degisti && tur.surum !== null); return () => { kirli(false); }; }, [degisti, tur.surum, kirli]);
-  // Durduran madde bu sürümde yeni kapanıyorsa gerekçe zorunludur (sunucu da ister).
-  const yeniKapanan = acik.some((m) => m.durduran && !(gerekli[m.kod] ?? ilkHal(m)) && (ilkHal(m)));
-  const neden = !degisti ? 'Değişiklik yok.' : yeniKapanan && gerekce.trim() === '' ? 'Başlatmayı durduran maddeyi kapatmak için gerekçe yazın.' : null;
-  const vazgec = () => { gerekliYaz(Object.fromEntries(acik.map((m) => [m.kod, ilkHal(m)]))); gerekceYaz(''); catismaYaz(null); };
-  if (maddeler.isPending) return <DurumKutusu durum="yukleniyor" />;
+  const vazgec = () => { isaretYaz({}); gerekceYaz(''); hatalarYaz([]); };
+  const grupAcKapa = (g: string) => { kapaliYaz((k) => { const y = new Set(k); if (y.has(g)) y.delete(g); else y.add(g); return y; }); };
+
+  const kaydet = async () => {
+    mesgulYaz(true);
+    const yeniHatalar: { tur: string; mesaj: string }[] = [];
+    const yazilan: string[] = [];
+    for (const k of kayitlar) {
+      const anahtar = turAnahtari(k.tur);
+      const kimlik = kimlikler.current.get(anahtar) ?? yeniIstekKimligi();
+      kimlikler.current.set(anahtar, kimlik);
+      try {
+        await api.put<HazirlikSablonuYazCevabi>(`/hazirlik-sablonu/${anahtar}`, { ...k.govde, gerekce: gerekce.trim() === '' ? null : gerekce.trim() }, { istekKimligi: kimlik });
+        kimlikler.current.delete(anahtar);
+        yazilan.push(anahtar);
+      } catch (x) {
+        if (!yenidenDenenebilirMi(x)) kimlikler.current.delete(anahtar);
+        yeniHatalar.push({ tur: k.tur.ad, mesaj: hataIletisi(x, 'Şablon kaydedilmedi.') });
+      }
+    }
+    // Yazılan türün işaretleri düşer (sunucudaki yeni sürüm gösterilir); yazılamayanın işaretleri kalır, kişi görerek karar verir.
+    isaretYaz((i) => Object.fromEntries(Object.entries(i).filter(([a]) => !yazilan.includes(a))));
+    hatalarYaz(yeniHatalar);
+    if (yeniHatalar.length === 0) gerekceYaz('');
+    if (yazilan.length > 0) bildir('tamam', `Şablon ${String(yazilan.length)} türe yeni sürüm olarak kaydedildi.`);
+    await Promise.all([istemci.invalidateQueries({ queryKey: sablonAnahtari }), istemci.invalidateQueries({ queryKey: anahtarlar.hepsi })]);
+    mesgulYaz(false);
+  };
+
+  const hucre = (t: Tur, m: Madde) => {
+    if (!grupIcinde(m, t)) return <td key={m.kod} className="tc-hs-yok"><span aria-label={`${t.ad}: ${ad(m)} bu türde geçerli değil`}>·</span></td>;
+    const deger = hal(m, t, isaret);
+    const degisti = isaret[turAnahtari(t)]?.[m.kod] !== undefined && deger !== (t.satirlar.find((s) => s.madde === m.kod)?.gerekli ?? grupIcinde(m, t));
+    return (
+      <td key={m.kod} data-degisti={degisti ? '' : undefined}>
+        <label className="tc-hs-kutu">
+          <input type="checkbox" aria-label={`${t.ad}: ${ad(m)}`} checked={deger} disabled={!yazar || mesgul || kilitli(m, t, isaret, durduranAcabilir)}
+            onChange={(o) => { degistir([t], m, o.target.checked); }} />
+        </label>
+      </td>
+    );
+  };
+  const grupHucresi = (g: { ad: string; turler: Tur[] }, m: Madde) => {
+    const h = grupHali(m, g.turler, isaret);
+    if (h === null) return <td key={m.kod} className="tc-hs-yok">·</td>;
+    const hepsiKilitli = g.turler.filter((t) => grupIcinde(m, t)).every((t) => kilitli(m, t, isaret, durduranAcabilir));
+    return (
+      <td key={m.kod}>
+        <label className="tc-hs-kutu">
+          <input type="checkbox" aria-label={`${g.ad} grubundaki bütün türler: ${ad(m)}`} checked={h === 'hepsi'} disabled={!yazar || mesgul || (h === 'hepsi' && hepsiKilitli)}
+            ref={(o) => { if (o) o.indeterminate = h === 'karisik'; }} onChange={() => { degistir(g.turler, m, h !== 'hepsi'); }} />
+        </label>
+      </td>
+    );
+  };
+  const turSatiri = (t: Tur) => (
+    <tr key={turAnahtari(t)}>
+      <th scope="row" className="tc-hs-tur">
+        <span className="tc-hs-tur-ad">{t.ad}</span>
+        {t.surum === null ? <Rozet ton="uyari" gorunum="cizgi">şablon yok</Rozet> : <small title={[t.kisiAdi, t.gerekce].filter(Boolean).join(' · ')}>v{t.surum}</small>}
+      </th>
+      {maddeler.map((m) => hucre(t, m))}
+    </tr>
+  );
+
   return (
     <div className="tc-hs">
-      <p className="tc-hs-surum">
-        {tur.surum === null
-          ? <Rozet ton="uyari">Şablon henüz yok</Rozet>
-          : <Rozet ton="bilgi">v{tur.surum}</Rozet>}
-        {tur.surum !== null && <span>{tur.kisiAdi ?? 'Bilinmiyor'} · {tur.an === null ? '' : tarihSaatMetni(tur.an)}{tur.gerekce ? ` · ${tur.gerekce}` : ''}</span>}
-      </p>
-      {yazar && oneri !== null && (
-        <div className="tc-hs-oneri" role="group" aria-label="Önerilen liste">
-          <span className="tc-hs-oneri-ad">Önerilen liste: <b>{oneri.ad}</b></span>
-          <Dugme simge="list" onClick={oneriYukle}>Önerileni yükle</Dugme>
-          {tur.surum === null && ayniOneri > 1 && (
-            <Dugme simge="check" disabled={!oneriyleAyni} title={oneriyleAyni ? undefined : 'Önce "Önerileni yükle" deyin: toplu yazma yalnız öneriyi olduğu gibi yazar.'} yukleniyor={topluUygula.isPending} onClick={() => topluUygula.mutate()}>
-              Aynı öneriyi alan türlere uygula ({ayniOneri} tür)
-            </Dugme>
-          )}
-          {kilitliKalan.length > 0 && <span className="tc-hs-not" role="status">Öneride kapalı olan {kilitliKalan.map((m) => gorunum.ad(m.kod, m.ad)).join(', ')} yalnız müdürün kaydında kapanır; sizin kaydınızda gerekli kalır.</span>}
+      <div className="tc-hs-ust">
+        <Girdi etiket="Ara" type="search" placeholder="Tür ya da grup" value={arama} onChange={(o) => { aramaYaz(o.target.value); }} />
+        {yazar && <Dugme simge="list" disabled={mesgul} onClick={() => { oneriAl(turler); }}>Bütün türlere önerileni yükle</Dugme>}
+      </div>
+      <div className="tc-hs-kaydir" role="region" aria-label="Hazırlık şablonu tablosu" tabIndex={0}>
+        <table className="tc-hs-tablo">
+          <caption className="tc-hs-gizli">Satır operasyon türü, sütun hazırlık maddesi.</caption>
+          <thead>
+            <tr>
+              <th scope="col" className="tc-hs-tur">Operasyon türü</th>
+              {maddeler.map((m) => (
+                <th scope="col" key={m.kod} title={ad(m)}>
+                  <span className="tc-hs-dikey">{m.durduran && <Simge ad="lock" boyut="k" />}{kisa(m)}</span>
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {gorunen.map((g) => {
+              const tek = g.ad === VARSAYILAN_GRUP && g.turler.length === 1;
+              if (tek) return g.turler.map(turSatiri);
+              const acik = !kapali.has(g.ad) || arama.trim() !== '';
+              return (
+                <Fragment key={g.ad}>
+                  <tr className="tc-hs-grup">
+                    <th scope="row" className="tc-hs-tur">
+                      <span className="tc-hs-grup-ust">
+                        <button type="button" className="tc-hs-grup-ad" aria-label={`${g.ad}, ${g.turler.length} tür`} aria-expanded={acik} onClick={() => { grupAcKapa(g.ad); }}>
+                          <Simge ad={acik ? 'down' : 'chev-right'} boyut="k" />{g.ad}<small>{g.turler.length} tür</small>
+                        </button>
+                        {yazar && g.turler.some((t) => t.oneri !== null) && (
+                          <Dugme className="tc-hs-oneri-dugme" disabled={mesgul} aria-label={`${g.ad}: önerileni yükle`} title="Önerileni yükle" onClick={() => { oneriAl(g.turler); }}>Öneri</Dugme>
+                        )}
+                      </span>
+                    </th>
+                    {maddeler.map((m) => grupHucresi(g, m))}
+                  </tr>
+                  {acik && g.turler.map(turSatiri)}
+                </Fragment>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+      {gorunen.length === 0 && <p className="tc-hs-not">Aramaya uyan tür yok.</p>}
+      {hatalar.length > 0 && (
+        <div className="tc-hs-uyari" role="alert">
+          <span>{hatalar.length} tür kaydedilmedi; işaretleri korundu.</span>
+          <ul>{hatalar.map((h) => <li key={h.tur}><b>{h.tur}</b>: {h.mesaj}</li>)}</ul>
+          <Dugme onClick={() => { vazgec(); void istemci.invalidateQueries({ queryKey: sablonAnahtari }); }}>Güncel şablonu yükle (işaretlerim silinir)</Dugme>
         </div>
       )}
-      <ul className="tc-hs-liste" aria-label={`${tur.ad} hazırlık maddeleri`}>
-        {acik.map((m) => (
-          <li key={m.kod} data-gerekli={(gerekli[m.kod] ?? ilkHal(m)) ? '' : 'hayir'}>
-            <label className="tc-hs-satir">
-              <input type="checkbox" checked={gerekli[m.kod] ?? ilkHal(m)} disabled={!yazar || (m.durduran && !durduranAcabilir)} onChange={(o) => gerekliYaz((g) => ({ ...g, [m.kod]: o.target.checked }))} />
-              <span className="tc-hs-ad">{gorunum.ad(m.kod, m.ad)}</span>
-              {m.durduran && <Rozet ton="uyari" gorunum="cizgi">Başlatmayı durdurur</Rozet>}
-              <span className="tc-hs-durum">{m.durduran && !durduranAcabilir && (gerekli[m.kod] ?? ilkHal(m)) ? 'Her zaman gerekli' : (gerekli[m.kod] ?? ilkHal(m)) ? 'Gerekli' : 'Gerekmez'}</span>
-              {m.durduran && !(gerekli[m.kod] ?? ilkHal(m)) && <span className="tc-hs-durdur-uyari" role="status">Bu türdeki adımlar bu madde olmadan başlatılabilir.</span>}
-            </label>
-          </li>
-        ))}
-      </ul>
-      {catisma !== null && (
-        <p className="tc-hs-uyari" role="alert">
-          {catisma} İşaretleriniz korundu.
-          <Dugme onClick={() => { catismaYaz(null); void istemci.invalidateQueries({ queryKey: sablonAnahtari }); }}>Güncel şablonu yükle (işaretlerim silinir)</Dugme>
-        </p>
-      )}
-      {yazar ? (
-        <div className="tc-hs-alt">
-          <CokSatir etiket={yeniKapanan ? 'Gerekçe (zorunlu)' : 'Gerekçe (isteğe bağlı)'} rows={2} maxLength={450} value={gerekce} onChange={(o) => gerekceYaz(o.target.value)} />
+      {/* Kayıt çubuğu yalnız kaydedilecek değişiklik varken çıkar; boşken tablonun altını örtmesin. */}
+      {!yazar ? <p className="tc-hs-not">Şablonu yalnız yetkili kişiler değiştirebilir.</p> : (kayitlar.length > 0 || mesgul) && (
+        <div className="tc-hs-cubuk" role="region" aria-label="Kaydedilmemiş değişiklikler">
+          <p className="tc-hs-alt-ozet" role="status">{`${String(kayitlar.length)} türde ${String(farkToplam)} değişiklik`}</p>
+          {durduranKapanan && <p className="tc-hs-durdur-uyari" role="status">Durduran madde kapanıyor; o türlerde adım bu madde olmadan başlar.</p>}
+          <CokSatir etiket={durduranKapanan ? 'Gerekçe (zorunlu)' : 'Gerekçe (isteğe bağlı)'} rows={1} maxLength={GEREKCE_EN_COK} value={gerekce} onChange={(o) => { gerekceYaz(o.target.value); }} />
           <div className="tc-hs-dugmeler">
-            <Dugme tur="birincil" simge="check" disabled={neden !== null} yukleniyor={kaydet.isPending} onClick={() => kaydet.mutate()}>
-              {tur.surum === null ? 'Şablonu oluştur' : 'Yeni sürüm kaydet'}
+            <Dugme disabled={mesgul} onClick={vazgec}>Vazgeç</Dugme>
+            <Dugme tur="birincil" simge="check" disabled={neden !== null} yukleniyor={mesgul} title={neden ?? undefined} onClick={() => { void kaydet(); }}>
+              {kayitlar.length === 0 ? 'Kaydet' : `${String(kayitlar.length)} türe kaydet`}
             </Dugme>
-            {degisti && tur.surum !== null && <Dugme onClick={vazgec}>Vazgeç</Dugme>}
-            {neden !== null && <span className="tc-hs-not" role="status">{neden}</span>}
           </div>
+          {neden !== null && kayitlar.length > 0 && <span className="tc-hs-not" role="status">{neden}</span>}
         </div>
-      ) : <p className="tc-hs-not">Şablonu yalnız yetkili kişiler değiştirebilir.</p>}
+      )}
     </div>
   );
 }

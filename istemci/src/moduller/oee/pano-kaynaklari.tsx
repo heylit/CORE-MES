@@ -47,7 +47,7 @@ export function bilesenSatirlari(c: OeeCevabi): KategoriSatiri[] {
 // En düşük OEE'li makineler: iyileştirme nereden başlar sorusunun cevabı.
 export function dusukMakineSatirlari(c: OeeCevabi, sinir = 8): KategoriSatiri[] {
   return c.makineler.filter((m) => m.oee !== null).sort((a, b) => (a.oee ?? 0) - (b.oee ?? 0)).slice(0, sinir)
-    .map((m) => ({ etiket: `${m.kod} ${m.ad}`, deger: yuzde(m.oee) ?? 0, yol: '/oee/makineler' }));
+    .map((m) => ({ etiket: `${m.kod} ${m.ad}`, deger: yuzde(m.oee) ?? 0, yol: '/oee' }));
 }
 
 function IsMerkeziGrafigi({ gun = 7 }: GrafikOzellikleri) {
@@ -67,7 +67,7 @@ function BilesenGrafigi({ gun = 30 }: GrafikOzellikleri) {
 function DusukMakineGrafigi({ gun = 30 }: GrafikOzellikleri) {
   const s = useOeeDonemi(gun);
   return (
-    <YatayCubukKarti baslik="En düşük OEE'li makineler" alt={`Son ${gun} gün; en çok 8 makine`} simge="cpu" yol="/oee/makineler" tavan={100} siralama={false} bicim={yuzdeBicimi}
+    <YatayCubukKarti baslik="En düşük OEE'li makineler" alt={`Son ${gun} gün; en çok 8 makine`} simge="cpu" yol="/oee" tavan={100} siralama={false} bicim={yuzdeBicimi}
       hata={s.isError} yuklendi={s.data !== undefined} satirlar={s.data === undefined ? [] : dusukMakineSatirlari(s.data)} />
   );
 }

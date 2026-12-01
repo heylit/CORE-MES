@@ -385,6 +385,37 @@ describe('ECO detay', () => {
     ]);
   });
 
+  it('markalama tanımı satırı kilitteki sürümü gösterir; bugünkü ve kaydedilince alacağı sürüm seçilir, aynı kimlikle sürüm geçişi gider (3998-6-2)', async () => {
+    const istekler = sunucuKur({ ...EMIR, sinif: 'P2', durum: 'revizyon_hazirlaniyor' });
+    const fetchOnceki = globalThis.fetch;
+    vi.stubGlobal('fetch', vi.fn(async (adres: string, secenek?: RequestInit) => (adres.endsWith('/oge-adaylari/41')
+      ? json(200, {
+        turler: [], nc: [], modeller: [],
+        markalama: [
+          { tanimId: 80, ad: 'Markalama OP40', kilitteMi: true, kilitli: 3, guncel: 3, sonraki: 4 },
+          { tanimId: 81, ad: 'Markalama OP50 (Rev B)', kilitteMi: false, kilitli: null, guncel: 2, sonraki: 3 },
+        ],
+      })
+      : fetchOnceki(adres, secenek))));
+    ac();
+    const kalem = await screen.findByRole('form', { name: 'PRC-001 kalemi' });
+    const tablo = within(kalem).getByRole('table', { name: 'PRC-001 ne değişiyor' });
+    const kilitte = await within(tablo).findByRole('row', { name: /Markalama OP40/ });
+    expect(within(kilitte).getByText('s3')).toBeTruthy();
+    expect(within(kilitte).queryByRole('option', { name: 's3 (bugünkü)' })).toBeNull();
+    fireEvent.change(within(kilitte).getByLabelText('Markalama OP40 yeni sürümü'), { target: { value: '4' } });
+    const yeni = within(tablo).getByRole('row', { name: /Markalama OP50/ });
+    expect(within(yeni).getByText('Konfigürasyonda yok')).toBeTruthy();
+    expect(within(yeni).getByRole('option', { name: 's3 (kaydedilince)' })).toBeTruthy();
+    fireEvent.change(within(yeni).getByLabelText('Markalama OP50 (Rev B) yeni sürümü'), { target: { value: '2' } });
+    fireEvent.click(within(kalem).getByRole('button', { name: 'Kalemi kaydet' }));
+    await waitFor(() => expect(komutlar(istekler)).toHaveLength(1));
+    expect((komutlar(istekler)[0]?.govde as { ogeler: unknown[] }).ogeler).toEqual([
+      { tur: 'markalama-tanimi', eskiRevizyonId: 80, yeniRevizyonId: 80, yeniSurum: 4 },
+      { tur: 'markalama-tanimi', eskiRevizyonId: null, yeniRevizyonId: 81, yeniSurum: 2 },
+    ]);
+  });
+
   it('kayıt sekmesi geçmişi en yeni üstte ve yalnız bu emrin olaylarını gösterir', async () => {
     const olaylar: OlayListeCevabi = {
       ...OLAYLAR, satirlar: [

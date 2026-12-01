@@ -3,7 +3,7 @@ import { cleanup, fireEvent, render, screen, within } from '@testing-library/rea
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { HataGovdesi } from '#paylasilan/hata.ts';
 import type { OeeCevabi, OeeOlcusu } from '#paylasilan/sozlesme/oee.ts';
-import { Oee, OeeMakineler, donemiUnut } from './Oee.tsx';
+import { Oee, donemiUnut } from './Oee.tsx';
 
 // Biçim sunucunun cevabından (oee.test.ts, 1 kişi 3 makine): üretimsiz planlı makine ve maliyet yetkilisi.
 const olcu = (o: Partial<OeeOlcusu> = {}): OeeOlcusu => ({
@@ -45,14 +45,16 @@ function cizdir(ekran: React.ReactNode) {
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); donemiUnut(); });
 
 describe('OEE ekranı', () => {
-  it('son 7 günü okur; tesis özetini ve iş merkezi tablosunu gösterir', async () => {
-    const yollar = sunucuKur(() => json(200, cevap(true)));
+  it('son 7 günü okur; tesis özetini ve makine tablosunu tek sayfada gösterir', async () => {
+    const c = cevap(true);
+    c.makineler[0] = { ...c.makineler[0]!, suresizSaglam: 4 };
+    const yollar = sunucuKur(() => json(200, c));
     cizdir(<Oee />);
     expect(await screen.findByText('OEE (vardiyaya göre)')).toBeTruthy();
     expect(yollar.some((y) => /^\/oee\?baslangic=\d{4}-\d{2}-\d{2}&bitis=\d{4}-\d{2}-\d{2}$/.test(y))).toBe(true);
     expect(screen.getAllByText('%80').length).toBeGreaterThan(0);
     expect(screen.getByText('Birim maliyet', { selector: '.tc-sayi-baslik' })).toBeTruthy();
-    expect(screen.getByRole('table', { name: 'İş merkezleri' })).toBeTruthy();
+    expect(screen.getByRole('table', { name: 'Makineler' })).toBeTruthy();
     expect(screen.getByText('4 süresiz')).toBeTruthy();
   });
 
@@ -65,7 +67,7 @@ describe('OEE ekranı', () => {
 
   it('makine bölümü bilinmeyen değeri tire ile gösterir, sıfır yazmaz', async () => {
     sunucuKur(() => json(200, cevap(true)));
-    cizdir(<OeeMakineler />);
+    cizdir(<Oee />);
     const tablo = await screen.findByRole('table', { name: 'Makineler' });
     const satir = within(tablo).getByText('M-2').closest('tr')!;
     expect(within(satir).getAllByText('—').length).toBeGreaterThan(0);
@@ -76,7 +78,7 @@ describe('OEE ekranı', () => {
     const c = cevap(true);
     c.makineler[0] = { ...c.makineler[0]!, ...olcu({ calismaDk: 7.4, standartDk: 420, veriEksik: true, oee: null, performans: null, teep: null }) };
     sunucuKur(() => json(200, c));
-    cizdir(<OeeMakineler />);
+    cizdir(<Oee />);
     const tablo = await screen.findByRole('table', { name: 'Makineler' });
     const satir = within(tablo).getByText('M-1').closest('tr')!;
     expect(within(satir).getAllByText('Veri eksik')).toHaveLength(1);
@@ -84,10 +86,8 @@ describe('OEE ekranı', () => {
     sunucuKur(() => json(200, c));
     cizdir(<Oee />);
     expect(await screen.findByText(/1 makine veri eksik, girmedi/)).toBeTruthy();
-    // Üst satırlar tire gösterir; nedeni adın yanında yazılır.
-    const istasyon = within(screen.getByRole('table', { name: 'İstasyonlar' })).getByText('IS-A').closest('tr')!;
-    expect(within(istasyon).getByText('Veri eksik: 1')).toBeTruthy();
-    const merkez = within(screen.getByRole('table', { name: 'İş merkezleri' })).getByText('IM-A').closest('tr')!;
+    // Grup başlığı (iş merkezi) toplama girmeyen makine sayısını yazar.
+    const merkez = within(screen.getByRole('table', { name: 'Makineler' })).getByText('IM-A Deneme merkez', { selector: '.tc-oee-grup b' }).closest('tr')!;
     expect(within(merkez).getByText('Veri eksik: 1')).toBeTruthy();
   });
 
@@ -96,7 +96,7 @@ describe('OEE ekranı', () => {
     c.tesis = { ...c.tesis, red: 3, vardiyaDisi: { calismaDk: 120, standartDk: 45, saglam: 30, hurda: 0, red: 0 } };
     c.makineler[0] = { ...c.makineler[0]!, red: 3, vardiyaDisi: { calismaDk: 120, standartDk: 45, saglam: 30, hurda: 0, red: 0 } };
     sunucuKur(() => json(200, c));
-    cizdir(<OeeMakineler />);
+    cizdir(<Oee />);
     expect(await screen.findByText('Vardiya dışı', { selector: '.tc-sayi-baslik' })).toBeTruthy();
     expect(screen.getByText("30 sağlam; OEE'ye girmez")).toBeTruthy();
     expect(screen.getByText(/98 sağlam, 2 hurda, 3 red/)).toBeTruthy();
@@ -117,7 +117,7 @@ describe('OEE ekranı', () => {
     expect(await screen.findByRole('button', { name: 'Yeniden dene' })).toBeTruthy();
   });
 
-  it('seçilen dönem bölüm değişince korunur', async () => {
+  it('seçilen dönem sayfadan çıkıp dönünce korunur', async () => {
     const yollar = sunucuKur(() => json(200, cevap(true)));
     cizdir(<Oee />);
     await screen.findByText('OEE (vardiyaya göre)');
@@ -127,7 +127,7 @@ describe('OEE ekranı', () => {
     expect(await screen.findByText('OEE (vardiyaya göre)')).toBeTruthy();
     cleanup();
     yollar.length = 0;
-    cizdir(<OeeMakineler />);
+    cizdir(<Oee />);
     await screen.findByRole('table', { name: 'Makineler' });
     expect((screen.getByLabelText('Başlangıç') as HTMLInputElement).value).toBe('2099-10-05');
     expect(yollar).toContain('/oee?baslangic=2099-10-05&bitis=2099-10-06');
@@ -157,7 +157,7 @@ describe('OEE ekranı', () => {
     const c = cevap(true);
     c.makineler[1] = { ...c.makineler[1]!, aktif: false };
     sunucuKur(() => json(200, c));
-    cizdir(<OeeMakineler />);
+    cizdir(<Oee />);
     const tablo = await screen.findByRole('table', { name: 'Makineler' });
     expect(within(within(tablo).getByText('M-2').closest('tr')!).getByText('Pasif')).toBeTruthy();
     expect(within(within(tablo).getByText('M-1').closest('tr')!).queryByText('Pasif')).toBeNull();

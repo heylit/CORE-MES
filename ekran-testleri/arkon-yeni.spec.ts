@@ -527,12 +527,11 @@ test.describe('A6 Ayarlar ve çağrı bandı', () => {
     const sekmeler = bolum.getByRole('tablist', { name: 'Ayarlar bölümleri' });
     await expect(sekmeler.getByRole('tab')).toHaveText(['Genel', 'Tesis', 'Kişiler ve yetkiler', 'Üretim', 'Sistem']);
     await expect(bolum.getByRole('heading', { name: 'Ekran modülleri' })).toBeVisible();
-    // Eski setmain gibi 1280'de Genel'in üç kartı tek satırda (denetim E12).
-    if ((page.viewportSize()?.width ?? 0) >= 1280) {
-      const ustler = await Promise.all(['Örnek Yönetici', 'Ekran modülleri', 'PDF ve 3B okuma']
-        .map(async (b) => (await bolum.getByRole('heading', { name: b, exact: true }).first().boundingBox())?.y ?? -1));
-      expect(new Set(ustler.map((y) => Math.round(y))).size, ustler.join(',')).toBe(1);
-    }
+    // 4076-3 a: tek sütun ayar listesi; kartlar alt alta, aynı sol kenarda (eski E12 üç kart yan yana yerine).
+    const ustler = await Promise.all(['Örnek Yönetici', 'Ekran modülleri', 'PDF ve 3B okuma']
+      .map(async (b) => (await bolum.getByRole('heading', { name: b, exact: true }).first().boundingBox()) ?? { x: -1, y: -1 }));
+    expect(new Set(ustler.map((k) => Math.round(k.x))).size, 'kartlar aynı sol kenarda').toBe(1);
+    expect(ustler.map((k) => k.y), 'kartlar alt alta').toEqual([...ustler.map((k) => k.y)].sort((x, y) => x - y));
     for (const [sekme, metin] of [
       ['Tesis', /İstasyonlar sayfasından değiştirilir/], ['Kişiler ve yetkiler', /Roller sayfasından değiştirilir/],
       ['Üretim', /Vardiya sayfasından değiştirilir/], ['Sistem', /Yedekleme CORE sunucusunda yapılır/],
@@ -543,6 +542,43 @@ test.describe('A6 Ayarlar ve çağrı bandı', () => {
     }
     expect(ag.yazmalar.filter((y) => !y.startsWith('POST /api/arkon/iletiler'))).toEqual([]);
     expect(ag.hatalar).toEqual([]);
+  });
+
+  // 4076-3 a: her ayar tek satır; denetim satırın sağında ve metinle aynı hizada, sayı kutusunun etiketi rakamın üstüne binmez;
+  // değişiklik olunca kayıt çubuğu ekranın altında görünür kalır, Vazgeç geri alır (yazma yok).
+  test('Ayarlar › Üretim: ayar satırında denetim sağda, sayı kutusu temiz; kayıt çubuğu altta sabit', async ({ page, ag, ac }) => {
+    await ac('/arkon/ayarlar');
+    const bolum = page.getByRole('region', { name: 'Ayarlar' });
+    await bolum.getByRole('tablist', { name: 'Ayarlar bölümleri' }).getByRole('tab', { name: 'Üretim' }).click();
+    const kutu = bolum.getByRole('spinbutton', { name: 'Dokunulmazsa kilitle (dk)' });
+    await expect(kutu).toBeVisible();
+    const satir = bolum.locator('.tc-ay6-satir').filter({ has: page.getByRole('spinbutton', { name: 'Dokunulmazsa kilitle (dk)' }) });
+    const [s, k, ad] = await Promise.all([satir.boundingBox(), kutu.boundingBox(), satir.locator('b').first().boundingBox()]);
+    if (s === null || k === null || ad === null) throw new Error('satır ölçülemedi');
+    if ((page.viewportSize()?.width ?? 0) >= 480) {
+      expect(k.x + k.width, 'kutu satırın sağında').toBeGreaterThan(s.x + s.width - 2);
+      expect(k.x, 'kutu adın sağında').toBeGreaterThan(ad.x + ad.width);
+    } else {
+      // Dar ekranda metin tam genişlikte, denetim altında (Arayüz 2 bakışı, 360'ta %130 yazı).
+      expect(k.y, 'kutu adın altında').toBeGreaterThanOrEqual(ad.y + ad.height);
+      expect(Math.abs(k.x - ad.x), 'kutu metinle aynı sol kenarda').toBeLessThanOrEqual(2);
+    }
+    expect(await satir.locator('.tc-alan-etiket').evaluate((e) => e.getBoundingClientRect().width), 'kutu etiketi görünmez').toBeLessThanOrEqual(1);
+    const anahtar = bolum.getByRole('switch', { name: 'Terminale göndermede kalite onayı' });
+    const [s2, a2] = await Promise.all([bolum.locator('.tc-ay6-satir').filter({ has: page.getByRole('switch', { name: 'Terminale göndermede kalite onayı' }) }).boundingBox(), anahtar.boundingBox()]);
+    expect((a2?.y ?? 0) + (a2?.height ?? 0), 'anahtar satırın içinde').toBeLessThanOrEqual((s2?.y ?? 0) + (s2?.height ?? 0) + 1);
+    await anahtar.click();
+    const cubuk = bolum.getByRole('region', { name: 'Kaydedilmemiş kurallar' });
+    await expect(cubuk).toContainText('1 değişiklik kaydedilmedi');
+    await bolum.getByRole('heading', { name: 'Çalışma kuralları' }).evaluate((h) => { h.scrollIntoView({ block: 'start' }); });
+    const c = await cubuk.boundingBox();
+    const yuk = page.viewportSize()?.height ?? 0;
+    expect((c?.y ?? yuk) + (c?.height ?? 0), 'kayıt çubuğu ekranda').toBeLessThanOrEqual(yuk + 1);
+    for (const d of await cubuk.getByRole('button').all()) expect((await d.boundingBox())?.height ?? 0, 'düğme parmak boyunda').toBeGreaterThanOrEqual(44);
+    await cubuk.getByRole('button', { name: 'Vazgeç' }).click();
+    await expect(cubuk).toContainText('Değişiklik yok.');
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+    expect(ag.yazmalar.filter((y) => !y.startsWith('POST /api/arkon/iletiler'))).toEqual([]);
   });
 });
 

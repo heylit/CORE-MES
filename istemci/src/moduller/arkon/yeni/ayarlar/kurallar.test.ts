@@ -3,6 +3,7 @@ import type { CagriEkiplerim } from '../../../../../../arkon/web/src/data/cagri-
 import type { Perm, Role } from '../cekirdek/tipler.ts';
 import {
   ayarGorunurlugu, cagriBanaGelir, cagriCikar, cagriEkle, gunlukSuz, ilkAyarSekmesi, kisiSirasi, tazeCagrilar, CAGRI_OMRU_MS,
+  kuralFarki,
 } from './kurallar.ts';
 
 // Eski çağrı alıcısı (giris-ayarlar-spc.ts callForMe) gerçek haliyle yüklenir; yetki, oturum ve cihaz istasyonu sahtedir.
@@ -94,5 +95,15 @@ describe('Kişi sırası ve günlük süzgeci', () => {
     expect(gunlukSuz(r, 'tesis', '').map((x) => x.at)).toEqual([2]);
     expect(gunlukSuz(r, '', 'İŞÇİ').map((x) => x.at)).toEqual([1]);
     expect(gunlukSuz(r, 'kural', 'ist-1')).toEqual([]);
+  });
+});
+
+describe('kuralFarki', () => {
+  const kayitli = { shiftLogout: false, idleLock: 30, callEsc: 5, approval: false, autoCall: true, scrapAsk: false };
+  it('farklı ayarları sayar; ara onay kaydı yoksa açık sayılır', () => {
+    expect(kuralFarki(kayitli, { ...kayitli })).toBe(0);
+    expect(kuralFarki(kayitli, { ...kayitli, fpRestart: true })).toBe(0);
+    expect(kuralFarki(kayitli, { ...kayitli, fpRestart: false })).toBe(1);
+    expect(kuralFarki(kayitli, { ...kayitli, idleLock: 0, approval: true })).toBe(2);
   });
 });

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { AdimMatrisiCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import {
   BOS_SUZGEC, statuKisaAdi, aralik, duzKalemler, elleKaynagi, emirleriSuz, geriAlGovdeleri, gecerliSecim, gerekceGerekir, gerekceYeterli, gorunenStatu, gorunumOku,
-  hazirlikOzeti, hazirlikOzetMetni, istekGovdeleri, kalemAnahtari, kareTonu, maddeDugmeleri, maddeGeriAlKomutu, maddeIslemi, mercekOku, oncekiDefteri, opKalemleri,
+  hazirlikOzeti, hazirlikOzetMetni, maddeleriAyir, istekGovdeleri, kalemAnahtari, kareTonu, maddeDugmeleri, maddeGeriAlKomutu, maddeIslemi, mercekOku, oncekiDefteri, opKalemleri,
   adimMaddesi, maddeGeriAlGovdeleri, maddeGovdeleri, maddeKarari, maddeOku, maddeSayimi, maddeYazilacaklari, tekDokunusEylemi, tekHucre,
   opSutunlari, secimiAcKapa, secimiSay, yazilacaklar, yazimOzeti, emrinKalemleri, type MatrisMaddesi,
 } from './adim-matrisi.ts';
@@ -107,6 +107,12 @@ describe('Adım Durumu matrisi: hazırlık özeti ve madde işlemleri (3738)', (
     expect(hazirlikOzetMetni(hazirlikOzeti(OP))).toBe('hazırlık 2/4, 2 eksik, 2 elle');
     expect(hazirlikOzeti(adim(82, 20, 'bitti'))).toEqual({ tamam: 0, toplam: 0, eksik: 0, elle: 0 });
     expect(hazirlikOzetMetni(hazirlikOzeti(adim(83, 20, 'bitti', null, [madde('cnc', 'tamam')])))).toBe('hazırlık 1/1');
+  });
+  it('4076-1: gerekmeyen madde ayrı listeye düşer; elle değeri olan gerekmeyen madde üstte kalır, sıra korunur', () => {
+    const ayri = maddeleriAyir([...OP.maddeler, madde('aparat', 'gerekmez', 'gerekmez', ELLE_ONAY), madde('olcu-aleti', 'gerekmez')]);
+    expect(ayri.gerekli.map((m) => m.madde)).toEqual(['cnc', 'cizim', 'malzeme', 'makine', 'yayin', 'aparat']);
+    expect(ayri.gerekmez.map((m) => m.madde)).toEqual(['rota', 'olcu-aleti']);
+    expect(maddeleriAyir([])).toEqual({ gerekli: [], gerekmez: [] });
   });
   it('kare tonu hâlden: tamam, eksik, muaf; gerekmez ve bilinmiyor boş', () => {
     expect(OP.maddeler.map(kareTonu)).toEqual(['eksik', 'tamam', 'bos', 'muaf', 'bos', 'eksik']);

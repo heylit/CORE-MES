@@ -119,17 +119,27 @@
 .tc-am-ayrinti dd { margin: 0; display: grid; gap: 0; overflow-wrap: anywhere; }
 .tc-am-ayrinti small { color: var(--muted); font-size: var(--yazi-xs); }
 
-@media (min-width: 1024px) {
-  .tc-am-panelli { grid-template-columns: minmax(0, 1fr) minmax(0, 22rem); }
-  .tc-am-panel { position: sticky; top: 0; }
+/* 4076-1: ayrıntı her genişlikte matrisin altında açılır; matris tam genişlikte kalır, panel ekranın yarısını geçmez ve içinde kayar. */
+.tc-am-panel-ic { display: grid; gap: var(--b-3); min-inline-size: 0; }
+.tc-am-panel-sol, .tc-am-panel-sag { display: grid; gap: var(--b-3); align-content: start; min-inline-size: 0; }
+.tc-am-gerekmez > summary { min-block-size: var(--dokunma); display: flex; align-items: center; color: var(--muted); font-size: var(--yazi-s); cursor: pointer; }
+@media (min-width: 768px) {
+  /* Panel akıştadır (matrisi örtmez); açıkken matris kısalır ki seçili satır ve panel aynı ekrana sığsın. */
+  .tc-am-panel { max-block-size: 52vh; overflow: auto; }
+  .tc-am-panelli .tc-am-kaydir { max-block-size: 40vh; }
+  /* Panel açıkken üstteki şerit yapışmaz; kayınca matrisin üstünü örtmesin (tek seçimde şerit not alanı için kalır). */
+  .tc-am-acik .tc-am-seritlar { position: static; }
+  .tc-am-panel-ic { grid-template-columns: minmax(13rem, 18rem) minmax(0, 1fr); gap: var(--b-4); }
+  .tc-am-panel-sag .tc-am-maddeler { grid-template-columns: repeat(auto-fill, minmax(min(100%, 19rem), 1fr)); column-gap: var(--b-4); }
+  .tc-am-panel-sag .tc-am-madde { border-top: 0; border-bottom: thin solid var(--edge); }
 }
 /* Tablet ve telefon: ayrıntı alttan açılır, matris tam genişlikte kalır; hücre yalnız simgedir (lejantla). */
 @media (max-width: 1023px) {
   .tc-am { --am-op: calc(var(--yazi-xs) * 10); }
   .tc-am-kisa .tc-am-hucre { padding: 0 var(--b-1); gap: var(--b-1); font-size: var(--yazi-xs); }
-  .tc-am-panel { position: sticky; bottom: 0; z-index: 3; max-block-size: 45vh; overflow: auto; box-shadow: 0 calc(var(--b-1) * -1) var(--b-3) color-mix(in srgb, var(--ink) 18%, transparent); }
 }
 @media (max-width: 767px) {
+  .tc-am-panel { position: sticky; bottom: 0; z-index: 3; max-block-size: 45vh; overflow: auto; box-shadow: 0 calc(var(--b-1) * -1) var(--b-3) color-mix(in srgb, var(--ink) 18%, transparent); }
   .tc-am { --am-emir: calc(var(--yazi-xs) * 11.5); }
   .tc-am-urun, .tc-am-ilerleme { display: none; }
   .tc-am-satir-ust .tc-emir-kod {

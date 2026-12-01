@@ -21,8 +21,8 @@ import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { ornekMalzemeNo } from '../malzemeler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
-import { ecoKapisi, ecoKapisiKur, kontrolPlaniCozucusuKaydet, kontrolPlaniKapisiKur, ncProgramCozucusuKaydet, olaylar, pfmeaYayinCozucusuKaydet, prosesKapisiKur, yayinla } from './servis.ts';
-import type { KontrolPlaniYayinlari } from './servis.ts';
+import { ecoKapisi, ecoKapisiKur, kontrolPlaniCozucusuKaydet, kontrolPlaniKapisiKur, markalamaCozucusuKaydet, markalamaKapisiKur, ncProgramCozucusuKaydet, olaylar, pfmeaYayinCozucusuKaydet, prosesKapisiKur, yayinla } from './servis.ts';
+import type { KontrolPlaniYayinlari, MarkalamaSurumu } from './servis.ts';
 import { sonKonfigurasyon } from './sorgular.ts';
 import type { EtkiCozucusu } from './servis.ts';
 
@@ -1170,6 +1170,72 @@ describe('degisiklik-yonetimi (gerçek PostgreSQL)', () => {
       assert.deepEqual([satir(await tamam<ParcaRevizyonlariCevabi>(acan, 'GET', yol))?.bagli, satir(await tamam<ParcaRevizyonlariCevabi>(acan, 'GET', yol))?.yururlukte], [false, null]);
     } finally {
       kontrolPlaniCozucusuKaydet(onceki);
+    }
+  });
+  test('3998-6-2: markalama tanımı sürümüyle kilitte ve ECO öğesi; kapı kilide bakar; okuma DY yetkisiyle; bağsız null', async () => {
+    if (!ortam) throw new Error('Test veritabanı açılamadı.');
+    const { sahip } = ortam;
+    await sahip.sorgu("INSERT INTO malzeme_katalog_kod_sirasi (onek, son_sira) VALUES ('DYM-', 0) ON CONFLICT (onek) DO NOTHING");
+    const parca = (await sahip.tek<{ no: number }>(
+      `INSERT INTO malzeme_katalog_karti (kimlik, tur, onek, sira_no, onay_durumu, kayit, acan_kisi_id, guncelleyen_kisi_id)
+       VALUES ('dym-1', 'mamul', 'DYM-', 1, 'aktif', $1, $2, $2) RETURNING no`, [JSON.stringify({ id: 'dym-1', com: { ad: 'Deneme markalama' } }), acanId]))!.no;
+    const yol = `${K}/parca-revizyonlari/${parca}`;
+    const satir = (c: ParcaRevizyonlariCevabi, id = 950001) => c.satirlar.find((x) => x.anahtar === `markalama-tanimi:${id}`);
+    const kilitleyen = tekIslemli.get('degisiklik-yonetimi.konfigurasyon-kilitle') ?? '';
+    // Markalama'nın yazım yolu bu dosyanın dışındadır (markalama.test.ts MRK-U20): sürümler sahte çözücüden.
+    const kayit = (surum: number, guncel: boolean, ek: Partial<MarkalamaSurumu> = {}): MarkalamaSurumu => ({
+      tanimId: 950001, surum, opNo: 40, uretimEmriId: null, cizimRevizyonKodu: null, aktif: true, guncel, ...ek,
+    });
+    let surumler: MarkalamaSurumu[] = [kayit(3, true), kayit(2, false), kayit(1, true, { tanimId: 950002, opNo: 50, cizimRevizyonKodu: 'B', aktif: false })];
+    const onceki = markalamaCozucusuKaydet(() => Promise.resolve(surumler));
+    const kapi = (rol: boolean) => markalamaKapisiKur(async () => rol);
+    const girdi = (surum: number, tanimId = 950001) => ({ malzemeId: parca, tanimId, surum, etiket: `ORN-DYM markalama op 40 s${surum}`, ilk: false });
+    try {
+      // Kilitsiz parçada kapı serbest; ilk kilit etkin tanımları bugünkü sürümüyle alır, pasif tanım girmez.
+      assert.equal(await vt().tx((db) => kapi(true)(db, girdi(4))), true);
+      const k1 = await tamam<ParcaRevizyonlariCevabi>(kilitleyen, 'POST', `${yol}/ilk-kilit`);
+      assert.deepEqual([satir(k1)?.bagli, satir(k1)?.kaynakModul, satir(k1)?.ad, satir(k1)?.kilitli, satir(k1)?.yururlukte, satir(k1)?.durum],
+        [true, 'Markalama', 'Markalama OP40', 's3', 's3', 'uyumlu']);
+      assert.equal(satir(k1, 950002), undefined, 'pasif ve kilitte olmayan tanım satır değil');
+      const kilit = await vt().tx((db) => sonKonfigurasyon(db, parca));
+      assert.deepEqual(kilit?.ogeler.filter((o) => o.tur === 'markalama-tanimi').map((o) => [o.revizyonId, o.surum]), [[950001, 3]]);
+      // Kilitte olmayan tanım serbest; kilitteki tanımın yeni sürümü ECO ister ('ilk' true olsa da); roller verilmemişse geçer ve günlüğe yazar.
+      assert.equal(await vt().tx((db) => kapi(true)(db, girdi(2, 950002))), true);
+      assert.equal(await vt().tx((db) => kapi(true)(db, { ...girdi(4), ilk: true })), false);
+      assert.equal(await vt().tx((db) => kapi(false)(db, girdi(4))), true);
+      const o = await vt().tx((db) => olaylar(db, { tur: 'kayitsiz_yururluk', ara: 'ORN-DYM', sayfa: 1, sayfaBoyu: 50 } as Parameters<typeof olaylar>[1]));
+      assert.deepEqual(o.satirlar.map((x) => [x.ilgili, x.alanlar['revizyonId'], x.alanlar['surum']]), [['markalama', '950001', '4']]);
+      // Adaylar: tanım başına kilitteki, bugünkü ve kaydedilince alacağı sürüm; pasif tanım kilitte değilse yok. Okuma DY yetkisiyle (Risk N1).
+      const adaylar = await tamam<OgeAdaylariCevabi>(acan, 'GET', `${K}/oge-adaylari/${parca}`);
+      assert.deepEqual(adaylar.markalama, [{ tanimId: 950001, ad: 'Markalama OP40', kilitteMi: true, kilitli: 3, guncel: 3, sonraki: 4 }]);
+      assert.equal((await cagir(tekIslemli.get('degisiklik-yonetimi.siniflandir') ?? '', 'GET', `${K}/oge-adaylari/${parca}`)).statusCode, 403);
+      // ECO kalemi: başka parçanın tanımı ve geçersiz sürüm reddedilir; kaydedilince alacağı s4 taşınır.
+      const a = await emreKadar('P2', [parca]);
+      let e = await tamam<EmirCevabi>(acan, 'POST', `${K}/emirler/${a.id}/taslak-ac`, { surum: a.surum });
+      const kalemGovdesi = (ogeler: unknown[]) => ({
+        kalemId: e.kalemler[0]?.id, yeniCizimRevizyonuId: null, yeniRotaRevizyonuId: null, eskiYeniyeUyar: null, yeniEskiyeUyar: null, ozet: 'Markalama 3998-6-2',
+        surum: e.surum, ogeler,
+      });
+      assert.equal((await cagir(acan, 'POST', `${K}/emirler/${e.id}/kalem-kaydet`, kalemGovdesi([{ tur: 'markalama-tanimi', eskiRevizyonId: null, yeniRevizyonId: 959999, yeniSurum: 1 }]))).statusCode, 400);
+      assert.equal((await cagir(acan, 'POST', `${K}/emirler/${e.id}/kalem-kaydet`, kalemGovdesi([{ tur: 'markalama-tanimi', eskiRevizyonId: 950001, yeniRevizyonId: 950001, yeniSurum: 7 }]))).statusCode, 400);
+      assert.equal((await cagir(acan, 'POST', `${K}/emirler/${e.id}/kalem-kaydet`, kalemGovdesi([{ tur: 'markalama-tanimi', eskiRevizyonId: 950001, yeniRevizyonId: 950001, yeniSurum: 3 }]))).statusCode, 400, 'kilitteki sürüm değişiklik değil');
+      e = await tamam(acan, 'POST', `${K}/emirler/${e.id}/kalem-kaydet`, kalemGovdesi([{ tur: 'markalama-tanimi', eskiRevizyonId: 950001, yeniRevizyonId: 950001, yeniSurum: 4 }]));
+      assert.deepEqual(e.kalemler[0]?.ogeler.map((x) => [x.tur, x.eski?.id, x.yeni?.id, x.eskiSurum, x.yeniSurum]), [['markalama-tanimi', 950001, 950001, 3, 4]]);
+      assert.equal(await vt().tx((db) => kapi(true)(db, girdi(4))), false, 'ECO yayına alınmadan kapı açılmaz');
+      const y = await tamam<EmirCevabi>(acan, 'POST', `${K}/emirler/${e.id}/yayina-gonder`, { surum: e.surum });
+      await tamam<EmirCevabi>(onaylayan, 'POST', `${K}/emirler/${e.id}/yayinla`, { gecerlilik: { tur: 'tum' }, surum: y.surum });
+      assert.equal(await vt().tx((db) => kapi(true)(db, girdi(4))), true, 'yayındaki ECO bu sürümü getirir');
+      assert.equal(await vt().tx((db) => kapi(true)(db, girdi(5))), false, 'başka sürüm ECO\'da yok');
+      // Yayın kilide s4 yazar; tanım henüz kaydedilmediyse bekleyen fark sapmadır, kaydedilince uyumlu.
+      assert.deepEqual([satir(await tamam<ParcaRevizyonlariCevabi>(acan, 'GET', yol))?.kilitli, satir(await tamam<ParcaRevizyonlariCevabi>(acan, 'GET', yol))?.durum], ['s4', 'sapma']);
+      surumler = [kayit(4, true), kayit(3, false), kayit(2, false)];
+      assert.equal(satir(await tamam<ParcaRevizyonlariCevabi>(acan, 'GET', yol))?.durum, 'uyumlu');
+      // Bağ yoksa tek satır bağlı değil (null; uydurma sürüm yok).
+      markalamaCozucusuKaydet(null);
+      const bagsiz = (await tamam<ParcaRevizyonlariCevabi>(acan, 'GET', yol)).satirlar.find((x) => x.anahtar === 'markalama-tanimi');
+      assert.deepEqual([bagsiz?.bagli, bagsiz?.yururlukte, bagsiz?.durum], [false, null, 'bagli_degil']);
+    } finally {
+      markalamaCozucusuKaydet(onceki);
     }
   });
 });

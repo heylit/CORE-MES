@@ -19,6 +19,7 @@ import { depoBekleyenleri, depoCikisiniGeriAl, depoCikisiYaz, depoKabuluYaz, dep
 import { fasonDonmusUyarisi, TESLIM_CIKISSIZ, TESLIM_DEPOSUZ } from './kurallar.ts';
 import type { UrunSevkiOlayi } from './disari.ts';
 import * as servis from './servis.ts';
+import * as sorgu from './sorgular.ts';
 import { onayKalkincaTetikGeriAl, onaydaTetikle } from './tum-isler.ts';
 import { izgaraKaynagi } from './test-agi.ts';
 import { emirBaslat, emirBitir, emirNolari, emirSayim, fasonDonusuKaydet, kararliSayimiSonuclandir, uretimEmriAc } from '../uretim-emirleri/disari.ts';
@@ -503,10 +504,42 @@ describe('sevkiyat bekleme listesi (gerçek PostgreSQL)', () => {
     const alimGovdesi = { ...isGovdesi(tarih, nokta), tur: 'alim', alisNoktasiId: tedarikci.noktaId, birakisNoktasiId: null };
     const c = await istek<{ is: Is }>('depo', 'POST', `/sevkiyat/bekleyenler/${alim.id}/ise-cevir`, alimGovdesi);
     assert.equal(c.durum, 200, JSON.stringify(c.govde));
+    // 4068: firmanın satırsız alımı işteyken aynı firmanın fason satır alımı ikinci geliş olarak açılmaz (yük zaten işte).
+    await o().vt.tx((db) => servis.alimYansit(db, { ...alimOlayi, alimlar: [...alimOlayi.alimlar,
+      { firmaId: tedarikci.firmaId, istenenTarih: tarih, tasima: 'biz', siparisSatiriId: 2147483000, isEmriId: e.fasonIsEmriId, uretimEmriId: e.id, malzemeNo: null, adet: '3' }] }));
+    assert.equal((await bekleyenler()).some((x) => x.kaynak === 'alim' && x.talepId === talepId), false);
     assert.equal((await istek('depo', 'POST', `/sevkiyat/isler/${isCevabi.parse(c.govde).is.id}/iptal-et`)).durum, 200);
     await o().vt.tx((db) => servis.alimYansit(db, alimOlayi));
     const alimlar = (await bekleyenler()).filter((x) => x.kaynak === 'alim' && x.talepId === talepId);
     assert.deepEqual(alimlar.map((x) => [x.firmaId, x.istenenTarih]), [[tedarikci.firmaId, tarih]]);
+
+    // 4068 (Risk 2 R1): işteki fason alımın sipariş satırı silinip bağı boşalınca kayıt "satırsız eski alım" sayılmaz;
+    // aynı firmaya sonra eklenen fason satırın alımı açılır, Tüm işler adayı süzülmez.
+    const talep2 = randomUUID();
+    await o().sahip.sorgu("INSERT INTO satin_alma_talep (id, yil, sira, baslik, talep_eden_kisi_id, acan_kisi_id, durum) VALUES ($1, 2099, 18, 'Deneme talep', $2, $2, 'siparis_verildi')", [talep2, yoneticiId]);
+    const teklif2 = randomUUID();
+    await o().sahip.sorgu('INSERT INTO satin_alma_tedarikci (firma_id) VALUES ($1) ON CONFLICT DO NOTHING', [tedarikci.firmaId]);
+    await o().sahip.sorgu("INSERT INTO satin_alma_teklif (talep_id, id, tedarikci_adi, firma_id, teklif_tarihi, para_birimi, kur) VALUES ($1, $2, 'Deneme fasoncu', $3, current_date, 'TRY', 1)", [talep2, teklif2, tedarikci.firmaId]);
+    await o().sahip.sorgu("INSERT INTO satin_alma_karar (talep_id, mod, teklif_id, karar_tarihi) VALUES ($1, 'tek', $2, current_date)", [talep2, teklif2]);
+    await o().sahip.sorgu("INSERT INTO satin_alma_siparis (talep_id, teklif_id, no, siparis_no, siparis_tarihi) VALUES ($1, $2, 'SA-BK-18', 'SA-BK-18', current_date)", [talep2, teklif2]);
+    const fasonSatiri = async (sira: number): Promise<number> => {
+      const kalem = randomUUID();
+      await o().sahip.sorgu("INSERT INTO satin_alma_talep_kalemi (talep_id, id, sira, ad, miktar, birim) VALUES ($1, $2, $3, 'Deneme işlem', 3, 'adet')", [talep2, kalem, sira]);
+      return (await o().sahip.tek<{ id: number }>(
+        "INSERT INTO satin_alma_siparis_satiri (talep_id, teklif_id, kalem_id, miktar, birim) VALUES ($1, $2, $3, 3, 'adet') RETURNING id", [talep2, teklif2, kalem]))!.id;
+    };
+    const satirA = await fasonSatiri(1);
+    const fasonAlimi = (satir: number) => ({ firmaId: tedarikci.firmaId, istenenTarih: tarih, tasima: 'biz' as const, siparisSatiriId: satir, isEmriId: e.fasonIsEmriId, uretimEmriId: e.id, malzemeNo: null, adet: '3' });
+    await o().vt.tx((db) => servis.alimYansit(db, { talepId: talep2, talepNo: 'T-18', alimlar: [fasonAlimi(satirA)], kisiId: yoneticiId }));
+    const alimA = (await bekleyenler()).find((x) => x.kaynak === 'alim' && x.talepId === talep2)!;
+    assert.equal((await istek('depo', 'POST', `/sevkiyat/bekleyenler/${alimA.id}/ise-cevir`, alimGovdesi)).durum, 200);
+    await o().sahip.sorgu('DELETE FROM satin_alma_siparis_satiri WHERE id = $1', [satirA]);
+    const satirC = await fasonSatiri(2);
+    await o().vt.tx((db) => servis.alimYansit(db, { talepId: talep2, talepNo: 'T-18', alimlar: [fasonAlimi(satirC)], kisiId: yoneticiId }));
+    const acik = await o().sahip.sorgu<{ satir: number | null }>(
+      "SELECT siparis_satiri_id AS satir FROM sevkiyat_bekleyen WHERE kaynak = 'alim' AND talep_id = $1 AND is_id IS NULL AND kaldirildi IS NULL", [talep2]);
+    assert.deepEqual(acik.map((x) => x.satir), [satirC], 'bağı boşalan fason kaydı yeni fason satırın alımını engellemez');
+    assert.equal((await o().vt.tx((db) => sorgu.talepAlimlari(db))).has(`${talep2}:${String(tedarikci.firmaId)}`), false, 'bağı boşalan fason kaydı eski talep alımı sayılmaz');
   });
 
   test('261 a: ürün kaydı bölünür, parçalar ayrı işlere gider; müşteri sevk anında kayda yazılır; emrin sevk yeri geride kalan parçadır', async () => {

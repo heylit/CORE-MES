@@ -4,7 +4,7 @@ import { ACIK_EMIR_DURUMLARI } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import type { SiparisOdemeYontemi } from '#paylasilan/sozlesme/finans.ts';
 import type { KmTedarikciDurumu } from '#paylasilan/sozlesme/kalite-merkezi.ts';
 import type { FasonIsEmri } from '../uretim-emirleri/disari.ts';
-import type { AlimTasimasi } from './alim-olayi.ts';
+import type { AlimSatiri, AlimTasimasi } from './alim-olayi.ts';
 import type { AlternatifZarfi, ZarfSonucu } from '#paylasilan/sozlesme/malzeme-alternatifleri.ts';
 import type { AlternatifSonucu, HizliKalem, KalemAlternatifKarti, KabulSiniri, TeklifAlternatifi, KartAyrintisi, Kalite, Karar, Onay, Talebim, Talep as TalepCikisi, TalepKaydi as Talep, TalepDurumu, TalepTuru, TalepYazimi, TedarikTermini, TerminDurumu, TerminTakipSatiri, TeslimDurumu } from '#paylasilan/sozlesme/satin-alma.ts';
 import { MALZEMELER_SAYFALARI } from '#paylasilan/sayfalar/malzemeler.ts';
@@ -1046,20 +1046,35 @@ export function siparisDegisikligiMetni(kalem: { ad: string; miktar: string | nu
 // Kart #1310, 959 b: teslim yöntemi seçilmiş, siparişi verilmiş (henüz tamamı teslim alınmamış) talepte her kayıtlı tedarikçili sipariş bir
 // alımdır; taşımayı yöntem verir. İstenen gün siparişin beklenen teslimi, yoksa talebin ihtiyaç günüdür. Aynı firmaya iki sipariş tek alımdır
 // (en erken gün). Yöntemi seçilmemiş talep sevkiyata alım düşürmez.
+// 4068: fason iş emrine bağlı kalemin sipariş satırı ayrı alımdır; depo dönen parçayı emri, uygulanan parçanın kartı ve sipariş adediyle
+// bekler. Gün satırın termini, yoksa siparişin, yoksa talebin. Bağsız satırlar firma başına tek alımda kalır.
 export function talebinAlimlari(
-  t: Pick<Talep, 'durum' | 'teslimYontemi' | 'teklifler' | 'karar' | 'ihtiyacTarihi'>,
-): { firmaId: number; istenenTarih: string | null; tasima: AlimTasimasi }[] {
+  t: Pick<Talep, 'durum' | 'teslimYontemi' | 'teklifler' | 'karar' | 'ihtiyacTarihi'> & { kalemBaglari?: TalepCikisi['kalemBaglari'] },
+): AlimSatiri[] {
   if (t.teslimYontemi === null || t.durum !== 'siparis_verildi') return [];
   const tasima: AlimTasimasi = t.teslimYontemi === 'biz_alacagiz' ? 'biz' : 'firma';
+  const baglar = new Map((t.kalemBaglari ?? []).flatMap((b) => (b.fason === null ? [] : [[b.kalemId, b] as const])));
   const alimlar = new Map<number, string | null>();
+  const fason: AlimSatiri[] = [];
   for (const sip of t.karar?.siparisler ?? []) {
     const firmaId = t.teklifler.find((x) => x.id === sip.teklifId)?.firmaId ?? null;
     if (firmaId === null) continue;
+    const satirlar = (sip as { satirlar?: { id: number; kalemId: string; miktar: string; beklenenTeslim?: string | null }[] }).satirlar ?? [];
+    const bagsiz = satirlar.length === 0 || satirlar.some((x) => !baglar.has(x.kalemId));
+    for (const x of satirlar) {
+      const b = baglar.get(x.kalemId);
+      if (b?.fason == null) continue;
+      fason.push({
+        firmaId, istenenTarih: x.beklenenTeslim ?? sip.beklenenTeslim ?? t.ihtiyacTarihi, tasima, siparisSatiriId: x.id,
+        isEmriId: b.fason.isEmriId, uretimEmriId: b.fason.uretimEmriId, malzemeNo: b.uygulanan?.no ?? null, adet: x.miktar,
+      });
+    }
+    if (!bagsiz) continue;
     const gun = sip.beklenenTeslim ?? t.ihtiyacTarihi;
     const onceki = alimlar.get(firmaId);
     alimlar.set(firmaId, onceki === undefined || onceki === null ? gun : gun === null || onceki < gun ? onceki : gun);
   }
-  return [...alimlar].map(([firmaId, istenenTarih]) => ({ firmaId, istenenTarih, tasima }));
+  return [...[...alimlar].map(([firmaId, istenenTarih]) => ({ firmaId, istenenTarih, tasima })), ...fason];
 }
 // D6 b: faturanın bağlanacağı siparişin tedarikçisi (finans firması). Sipariş verilmiş talepte, var olan siparişte ve kayıtlı
 // tedarikçide çalışır; ret iletisi ya da firma kimliği döner.

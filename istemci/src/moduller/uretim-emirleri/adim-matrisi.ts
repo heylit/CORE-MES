@@ -139,6 +139,14 @@ export function yazimOzeti(cevaplar: readonly StatuTopluCevabi[]): YazimOzeti {
   return o;
 }
 
+// 4076-1: panelde gerekmeyen madde ayrı, katlı listede durur. Elle değeri olan madde gerekmese de üst listede kalır: geri alınacak bir şey vardır.
+export function maddeleriAyir(maddeler: readonly MatrisMaddesi[]): { gerekli: MatrisMaddesi[]; gerekmez: MatrisMaddesi[] } {
+  const gerekli: MatrisMaddesi[] = [];
+  const gerekmez: MatrisMaddesi[] = [];
+  for (const m of maddeler) (m.hal === 'gerekmez' && m.elle === null ? gerekmez : gerekli).push(m);
+  return { gerekli, gerekmez };
+}
+
 // ----- 3738: hazırlık özeti ve madde işlemleri -----
 // Özet: gerekli maddelerin kaçı hazır. Gerekmeyen madde ve sistemin denetlemediği ("bilinmiyor", başlatmayı durdurmaz) madde sayılmaz;
 // muaf (müdür muafiyeti ve elle onay) hazırdır, çünkü iş başlar.

@@ -4,6 +4,8 @@
 .tc-oee-not { margin: 0; color: var(--muted); font-size: var(--yazi-s); max-width: 80ch; }
 .tc-oee-kartlar { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, calc(var(--b-6) * 8)), 1fr)); gap: var(--b-2); }
 .tc-oee-ad { overflow-wrap: anywhere; }
+/* Makine adı uzun olabilir: sabit sütun dar kalır, ad iki satıra sarar; yer ısı haritası hücrelerine kalır. */
+.tc-oee-liste .tc-oee-ad { display: inline-block; max-width: calc(var(--b-6) * 7); white-space: normal; }
 .tc-oee-adet { display: inline-flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: var(--b-1); }
 .tc-oee-iki-satir { display: inline-flex; flex-direction: column; align-items: flex-end; }
 /* Çok sütunlu ölçü tablosu: başlık sözcükleri alt satıra geçebilir, yoksa 1280'de tablo sığmayıp karta döner. */
@@ -11,3 +13,40 @@
 .tc-oee-kirilmaz { white-space: nowrap; }
 /* "Veri eksik" iki satıra geçebilir: OEE sütununun en dar genişliğini bu rozet belirliyordu. */
 .tc-oee-sarar .tc-rozet { white-space: normal; }
+/* 4084: iki infografik yan yana (dar ekranda alt alta), ısı haritası hücresi, grup başlığı */
+.tc-oee-grafikler { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, calc(var(--b-6) * 14)), 1fr)); gap: var(--b-3); }
+.tc-oee-grafik { margin: 0; padding: var(--b-4); border: 1px solid var(--edge); border-radius: var(--b-3); background: var(--panel); display: flex; flex-direction: column; gap: var(--b-2); min-width: 0; }
+.tc-oee-bulgu { font-weight: 700; }
+.tc-oee-sira { display: flex; flex-direction: column; gap: var(--b-1); margin: 0; padding: 0; list-style: none; }
+.tc-oee-sira li { display: grid; grid-template-columns: minmax(0, calc(var(--b-6) * 4)) minmax(calc(var(--b-6) * 3), 1fr) max-content; gap: var(--b-2); align-items: center; font-size: var(--yazi-s); }
+.tc-oee-sira-ad { font-family: var(--font-mono); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tc-oee-sira-deger { font-family: var(--font-mono); text-align: right; white-space: nowrap; }
+.tc-oee-sira-cubuk { display: block; width: 100%; height: var(--b-3); }
+.tc-oee-sira-zemin { fill: var(--panel2); }
+.tc-oee-sira-hedef { stroke: var(--hazard); stroke-width: 2px; vector-effect: non-scaling-stroke; }
+[data-ton='iyi'] .tc-oee-sira-dolu { fill: var(--run); }
+[data-ton='iyi'] .tc-oee-halka-dolu { stroke: var(--run); }
+[data-ton='orta'] .tc-oee-sira-dolu { fill: var(--hold); }
+[data-ton='orta'] .tc-oee-halka-dolu { stroke: var(--hold); }
+[data-ton='zayif'] .tc-oee-sira-dolu { fill: var(--stop); }
+[data-ton='zayif'] .tc-oee-halka-dolu { stroke: var(--stop); }
+.tc-oee-halkalar { display: grid; grid-template-columns: repeat(auto-fit, minmax(calc(var(--b-6) * 4), 1fr)); gap: var(--b-2); text-align: center; }
+.tc-oee-halka span { overflow-wrap: anywhere; }
+.tc-oee-halka { display: flex; flex-direction: column; align-items: center; gap: var(--b-1); font-size: var(--yazi-s); color: var(--muted); min-width: 0; }
+.tc-oee-halka svg { width: 100%; max-width: calc(var(--b-6) * 5); }
+.tc-oee-halka-zemin { fill: none; stroke: var(--edge2); stroke-width: 10; }
+.tc-oee-halka-dolu { fill: none; stroke-width: 10; stroke-linecap: round; }
+.tc-oee-halka-metin { fill: var(--ink); font-family: var(--font-mono); font-weight: 700; font-size: var(--yazi-m); }
+.tc-oee-isi { display: inline-block; min-width: 100%; padding: 0 var(--b-1); border-radius: var(--b-1); font-family: var(--font-mono); font-weight: 700; text-align: right; color: var(--ink); }
+.tc-oee-isi[data-ton='iyi'] { background: color-mix(in srgb, var(--run) 32%, transparent); }
+.tc-oee-isi[data-ton='orta'] { background: color-mix(in srgb, var(--hold) 32%, transparent); }
+.tc-oee-isi[data-ton='zayif'] { background: color-mix(in srgb, var(--stop) 32%, transparent); }
+.tc-oee-isi[data-ton='kontrol'] { outline: 1px dashed var(--hold); }
+.tc-oee-grup { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--b-1) var(--b-3); }
+.tc-oee-grup-olcu { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--b-1) var(--b-2); font-weight: 400; }
+.tc-oee-grup-olcu .tc-oee-isi { min-width: 0; }
+.tc-oee-grup-olcu small { color: var(--muted); font-family: var(--font-mono); white-space: nowrap; }
+.tc-oee-liste { display: flex; flex-direction: column; gap: var(--b-2); min-width: 0; }
+.tc-oee-grup-sayi { color: var(--muted); font-weight: 500; }
+/* Tablonun yalın grup sayısı yerine başlık "N makine" yazar. */
+.tc-oee-liste .tc-tablo-grup-sayi { display: none; }

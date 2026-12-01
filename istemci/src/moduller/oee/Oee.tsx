@@ -1,14 +1,15 @@
-import { useState, type ReactNode } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import type { OeeCevabi, OeeOlcusu } from '#paylasilan/sozlesme/oee.ts';
 import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
-import { DurumKutusu, Girdi, Kart, Rozet, SayiKarti, Sekmeler, Tablo, type RozetTonu, type Sutun } from '../../ortak/arayuz/index.ts';
+import { Dugme, DurumKutusu, Girdi, Kart, Rozet, SayiKarti, Sekmeler, Tablo, useIzgaraListesi, useTelefon, type Sutun } from '../../ortak/arayuz/index.ts';
+import type { TabloGrubu } from '../../ortak/arayuz/Tablo.tsx';
 import { ApiHatasi, api } from '../../ortak/veri/api.ts';
 import { anahtarlar } from './anahtarlar.ts';
+import { ApqHalkalari, MakineSiralamasi } from './Grafikler.tsx';
+import { isiTonu, makineSatirlari, SIRA_DEGERLERI, type OeeSatiri } from './gorunum.ts';
 import './oee.css';
 
-// Bölümü kabuğun ikinci menüsü seçer (paylasilan/sayfalar/oee.ts).
-type Bolum = 'ozet' | 'makineler';
 type Aralik = 'dun' | 'hafta' | 'ay' | 'ozel';
 
 const GUN_MS = 86_400_000;
@@ -29,23 +30,32 @@ const saat = (dk: number | null): string => (dk === null ? '—' : `${(dk / 60).
 const makineSaat = (dk: number | null): string => (dk === null ? '—' : `${(dk / 60).toLocaleString('tr-TR', { maximumFractionDigits: 1 })} makine-sa`);
 const kisi = (x: number | null): string => (x === null ? '—' : x.toLocaleString('tr-TR', { maximumFractionDigits: 2 }));
 
-// Eşikler yalnız renktir: %85 ve üstü iyi, %60 altı zayıf (yaygın OEE ölçüsü; hesaba girmez).
-const oeeTonu = (x: number | null): RozetTonu => (x === null ? 'pasif' : x >= 0.85 ? 'tamam' : x >= 0.6 ? 'uyari' : 'hata');
-const oeeRozeti = (x: number | null) => <Rozet ton={oeeTonu(x)}>{yuzde(x)}</Rozet>;
+// 4084 ısı haritası: oran hücresi değerinin tonuyla boyanır (eşikler gorunum.ts; yalnız renk). Ton metinle de söylenir: renk tek başına anlam taşımaz.
+const ISI_ADI = { iyi: 'iyi', orta: 'orta', zayif: 'zayıf' } as const;
+function isiHucresi(x: number | null, ek?: { uyari: string }): ReactNode {
+  const ton = isiTonu(x);
+  if (ton === null) return '—';
+  return <span className="tc-oee-isi" data-ton={ek ? 'kontrol' : ton} title={ek?.uyari ?? `${ISI_ADI[ton]} (%85 ve üstü iyi, %60 altı zayıf)`}>{yuzde(x)}</span>;
+}
 // Standart süre çalışmadan büyük (OE-10): yüzde yazılmaz, kayıt üst toplama girmez.
 const veriEksikRozeti = <span className="tc-oee-sarar" title="Sayım çalışma kaydıyla açıklanamıyor ya da çalışma planlı süreden uzun; ortalamaya girmez"><Rozet ton="uyari">Veri eksik</Rozet></span>;
 // %120'yi aşan performans gerçek değil, veri eksiğidir (sayım var, makine çalışma kaydı yok ya da birim süre yanlış): değer gizlenmez, işaretlenir.
-const performansHucresi = (x: number | null) => (x !== null && x > 1.2 ? <span title="Veriyi kontrol et"><Rozet ton="uyari">{yuzde(x)}</Rozet></span> : yuzde(x));
+const performansHucresi = (x: number | null) => isiHucresi(x, x !== null && x > 1.2 ? { uyari: 'Veriyi kontrol et' } : undefined);
+
+const csvOran = (x: number | null): number | null => (x === null ? null : Math.round(x * 1000) / 10);
+const csvSaat = (dk: number | null): number | null => (dk === null ? null : Math.round(dk / 6) / 10);
 
 function olcuSutunlari<S extends OeeOlcusu>(maliyet: boolean): Sutun<S>[] {
   const sutunlar: Sutun<S>[] = [
-    { anahtar: 'oee', baslik: 'OEE', hizala: 'sag', hucre: (s) => (s.veriEksik ? veriEksikRozeti : oeeRozeti(s.oee)) },
-    { anahtar: 'teep', baslik: 'TEEP', hizala: 'sag', mono: true, hucre: (s) => yuzde(s.teep) },
-    { anahtar: 'kullanilabilirlik', baslik: 'Kullanım', hizala: 'sag', mono: true, hucre: (s) => yuzde(s.kullanilabilirlik) },
-    { anahtar: 'performans', baslik: 'Performans', hizala: 'sag', mono: true, hucre: (s) => (s.veriEksik ? '—' : performansHucresi(s.performans)) },
-    { anahtar: 'kalite', baslik: 'Kalite', hizala: 'sag', mono: true, hucre: (s) => yuzde(s.kalite) },
+    { anahtar: 'oee', baslik: 'OEE', hizala: 'sag', mono: true, sirala: true, kartta: true, hucre: (s) => (s.veriEksik ? veriEksikRozeti : isiHucresi(s.oee)), csv: (s) => (s.veriEksik ? null : csvOran(s.oee)) },
+    { anahtar: 'kullanilabilirlik', baslik: 'Kullanım', hizala: 'sag', mono: true, sirala: true, kartta: true, hucre: (s) => isiHucresi(s.kullanilabilirlik), csv: (s) => csvOran(s.kullanilabilirlik) },
+    { anahtar: 'performans', baslik: 'Performans', hizala: 'sag', mono: true, sirala: true, kartta: true, hucre: (s) => (s.veriEksik ? '—' : performansHucresi(s.performans)), csv: (s) => (s.veriEksik ? null : csvOran(s.performans)) },
+    { anahtar: 'kalite', baslik: 'Kalite', hizala: 'sag', mono: true, sirala: true, kartta: true, hucre: (s) => isiHucresi(s.kalite), csv: (s) => csvOran(s.kalite) },
+    { anahtar: 'teep', baslik: 'TEEP', hizala: 'sag', mono: true, sirala: true, hucre: (s) => yuzde(s.teep), csv: (s) => csvOran(s.teep) },
+    { anahtar: 'planli', baslik: 'Planlı', hizala: 'sag', mono: true, sirala: true, kirilmaz: true, hucre: (s) => saat(s.planliDk), csv: (s) => csvSaat(s.planliDk) },
+    { anahtar: 'calisma', baslik: 'Çalışma', hizala: 'sag', mono: true, sirala: true, kirilmaz: true, hucre: (s) => saat(s.calismaDk), csv: (s) => csvSaat(s.calismaDk) },
     {
-      anahtar: 'adet', baslik: 'Sağlam / hurda', hizala: 'sag', mono: true,
+      anahtar: 'adet', baslik: 'Sağlam / hurda', hizala: 'sag', mono: true, sirala: true, csv: (s) => `${s.saglam} / ${s.hurda}${s.red > 0 ? ` / ${s.red} red` : ''}`,
       hucre: (s) => (
         <span className="tc-oee-adet">
           {s.saglam.toLocaleString('tr-TR')} / {s.hurda.toLocaleString('tr-TR')}
@@ -55,8 +65,8 @@ function olcuSutunlari<S extends OeeOlcusu>(maliyet: boolean): Sutun<S>[] {
       ),
     },
     {
-      anahtar: 'vardiyaDisi', baslik: 'Vardiya dışı', hizala: 'sag', mono: true,
-      // İki satır: tek satırda en geniş sütundu, 1280'de tabloyu karta çeviriyordu.
+      anahtar: 'vardiyaDisi', baslik: 'Vardiya dışı', hizala: 'sag', mono: true, sirala: true, csv: (s) => csvSaat(s.vardiyaDisi.calismaDk),
+      // İki satır: tek satırda en geniş sütundu.
       hucre: (s) => (
         <span className="tc-oee-iki-satir">
           <span className="tc-oee-kirilmaz">{saat(s.vardiyaDisi.calismaDk)}</span>
@@ -64,21 +74,29 @@ function olcuSutunlari<S extends OeeOlcusu>(maliyet: boolean): Sutun<S>[] {
         </span>
       ),
     },
-    { anahtar: 'kisi', baslik: 'Kişi / makine', hizala: 'sag', mono: true, hucre: (s) => kisi(s.kisiPayi) },
+    { anahtar: 'kisi', baslik: 'Kişi / makine', hizala: 'sag', mono: true, sirala: true, hucre: (s) => kisi(s.kisiPayi), csv: (s) => s.kisiPayi },
   ];
-  if (maliyet) sutunlar.push({ anahtar: 'birim', baslik: 'Birim maliyet', hizala: 'sag', mono: true, kirilmaz: true, hucre: (s) => tl(s.birimMaliyet) });
+  if (maliyet) sutunlar.push({ anahtar: 'birim', baslik: 'Birim maliyet', hizala: 'sag', mono: true, kirilmaz: true, sirala: true, hucre: (s) => tl(s.birimMaliyet), csv: (s) => s.birimMaliyet });
   return sutunlar;
 }
 
-type IsMerkeziSatiri = OeeCevabi['isMerkezleri'][number];
-type IstasyonSatiri = OeeCevabi['istasyonlar'][number];
-type MakineSatiri = OeeCevabi['makineler'][number];
+// Ek rozet adın altında durur (pasif makine): ad sütunu kırılabilir, ölçü sütunları genişlemez.
+const adHucresi = (s: OeeSatiri) => (
+  <span className="tc-oee-ad"><span className="mono">{s.kod}</span> {s.ad}{!s.aktif && <> <Rozet ton="pasif">Pasif</Rozet></>}</span>
+);
 
-// Ek rozet adın altında durur (pasif makine, verisi eksik makinesi olan istasyon ya da iş merkezi): ad sütunu kırılabilir, ölçü sütunları genişlemez.
-const adSutunu = <S extends { kod: string; ad: string }>(baslik: string, ek: (s: S) => ReactNode = () => null): Sutun<S> =>
-  ({ anahtar: 'ad', baslik, hucre: (s) => <span className="tc-oee-ad"><span className="mono">{s.kod}</span> {s.ad}{ek(s)}</span> });
-// Rozet kısa tutulur (sözcükleri kırılmaz): ad sütununun en dar genişliğini o belirler.
-const eksikRozeti = (n: number) => (n > 0 ? <> <span title={`${n} makinenin verisi eksik; toplama girmedi`}><Rozet ton="uyari">{`Veri eksik: ${n}`}</Rozet></span></> : null);
+// Gruplanan sütun grup başlığının tekrarıdır: o gruplamada çizilmez, yer oran hücrelerine kalır (ilk ekranda ısı haritası görünsün).
+function sutunlar(maliyet: boolean, gruplama: Gruplama): Sutun<OeeSatiri>[] {
+  const ust: Sutun<OeeSatiri>[] = [];
+  if (gruplama !== 'isMerkezi') ust.push({ anahtar: 'isMerkezi', baslik: 'İş merkezi', sirala: true, kes: true, hucre: (s) => s.isMerkezi ?? '—', csv: (s) => s.isMerkezi });
+  if (gruplama !== 'istasyon') ust.push({ anahtar: 'istasyon', baslik: 'İstasyon', sirala: true, kes: true, hucre: (s) => s.istasyon ?? '—', csv: (s) => s.istasyon });
+  return [
+    { anahtar: 'ad', baslik: 'Makine', sabit: 'sol', sirala: true, hucre: adHucresi, csv: (s) => `${s.kod} ${s.ad}` },
+    ...ust,
+    ...olcuSutunlari<OeeSatiri>(maliyet),
+  ];
+}
+
 
 // Tesis maliyeti bir makinenin bile tutarı bilinmezse bilinmez (OE-04): hangi makinelerin eksik olduğu yazılır.
 function maliyetAltMetni(veri: OeeCevabi): string {
@@ -107,25 +125,65 @@ function Ozet({ veri }: { veri: OeeCevabi }) {
   );
 }
 
-function Govde({ bolum, veri }: { bolum: Bolum; veri: OeeCevabi }) {
-  const m = veri.maliyetGorunur;
-  const eksikSay = (f: (x: MakineSatiri) => boolean) => veri.makineler.filter((x) => x.veriEksik && f(x)).length;
-  const istasyonAdi = new Map(veri.istasyonlar.map((i) => [i.id, `${i.kod} ${i.ad}`]));
-  if (bolum === 'makineler') {
-    const sutunlar: Sutun<MakineSatiri>[] = [
-      adSutunu<MakineSatiri>('Makine', (s) => (s.aktif ? null : <> <Rozet ton="pasif">Pasif</Rozet></>)),
-      { anahtar: 'istasyon', baslik: 'İstasyon', hucre: (m) => istasyonAdi.get(m.istasyonId) ?? null },
-      ...olcuSutunlari<MakineSatiri>(m),
-    ];
-    return <Tablo etiket="Makineler" sutunlar={sutunlar} satirlar={veri.makineler} satirAnahtari={(m) => m.id} bosMesaj="Görebileceğin istasyonda makine yok" />;
-  }
+const IZGARA = 'oee-makineler';
+
+// Grup başlığı sunucunun üst düzey toplamıdır (OE-04: oranların ortalaması değil, makinelerin ham toplamı): OEE ve A, P, Q yanında.
+// Verisi eksik makine toplama girmez; başlıkta sayısı yazılır.
+function GrupBasligi({ ad, o, eksik, makine }: { ad: string; o: OeeOlcusu | undefined; eksik: number; makine: number }) {
   return (
-    <>
-      <Tablo etiket="İş merkezleri" sutunlar={[adSutunu<IsMerkeziSatiri>('İş merkezi', (s) => eksikRozeti(eksikSay((x) => x.isMerkeziId === s.id))), ...olcuSutunlari<IsMerkeziSatiri>(m)]}
-        satirlar={veri.isMerkezleri} satirAnahtari={(m) => m.id} bosMesaj="Görebileceğin iş merkezinde makine yok" />
-      <Tablo etiket="İstasyonlar" sutunlar={[adSutunu<IstasyonSatiri>('İstasyon', (s) => eksikRozeti(eksikSay((x) => x.istasyonId === s.id))), ...olcuSutunlari<IstasyonSatiri>(m)]}
-        satirlar={veri.istasyonlar} satirAnahtari={(i) => i.id} bosMesaj="İstasyon yok" />
-    </>
+    <span className="tc-oee-grup">
+      <b>{ad}</b>
+      <small className="tc-oee-grup-sayi">{makine} makine</small>
+      {o && <span className="tc-oee-grup-olcu">OEE {isiHucresi(o.oee)} <small>A {yuzde(o.kullanilabilirlik)} · P {yuzde(o.performans)} · Q {yuzde(o.kalite)}</small></span>}
+      {eksik > 0 && <span title={`${eksik} makinenin verisi eksik; toplama girmedi`}><Rozet ton="uyari">{`Veri eksik: ${eksik}`}</Rozet></span>}
+    </span>
+  );
+}
+
+// Gruplama tablonun üstündeki şeritten seçilir (B önizlemesi); seçim sayfadan çıkıp dönünce korunur (sayfa yenilenene dek).
+type Gruplama = 'isMerkezi' | 'istasyon' | 'yok';
+const GRUPLAMALAR = [{ anahtar: 'isMerkezi', baslik: 'İş merkezi' }, { anahtar: 'istasyon', baslik: 'İstasyon' }, { anahtar: 'yok', baslik: 'Yok' }] as const;
+const VARSAYILAN_GRUPLAMA: Gruplama = 'isMerkezi';
+let sonGruplama: Gruplama = VARSAYILAN_GRUPLAMA;
+
+function grubu(veri: OeeCevabi, g: Gruplama): TabloGrubu<OeeSatiri> | undefined {
+  if (g === 'yok') return undefined;
+  const eksik = (f: (m: OeeCevabi['makineler'][number]) => boolean) => veri.makineler.filter((m) => m.veriEksik && f(m)).length;
+  const say = (f: (m: OeeCevabi['makineler'][number]) => boolean) => veri.makineler.filter(f).length;
+  if (g === 'istasyon') {
+    const istasyon = new Map(veri.istasyonlar.map((i) => [String(i.id), i]));
+    return {
+      yol: (s) => [String(s.istasyonId)],
+      baslik: (yol) => { const i = istasyon.get(yol[0] ?? ''); return <GrupBasligi ad={i ? `${i.kod} ${i.ad}` : '—'} o={i} eksik={eksik((x) => String(x.istasyonId) === yol[0])} makine={say((x) => String(x.istasyonId) === yol[0])} />; },
+    };
+  }
+  const merkez = new Map(veri.isMerkezleri.map((m) => [String(m.id), m]));
+  return {
+    yol: (s) => [String(s.isMerkeziId)],
+    baslik: (yol) => { const m = merkez.get(yol[0] ?? ''); return <GrupBasligi ad={m ? `${m.kod} ${m.ad}` : '—'} o={m} eksik={eksik((x) => String(x.isMerkeziId) === yol[0])} makine={say((x) => String(x.isMerkeziId) === yol[0])} />; },
+  };
+}
+
+function Liste({ veri }: { veri: OeeCevabi }) {
+  const tumu = useMemo(() => makineSatirlari(veri), [veri]);
+  const [gruplama, gruplamaSakla] = useState<Gruplama>(sonGruplama);
+  const sut = useMemo(() => sutunlar(veri.maliyetGorunur, gruplama), [veri.maliyetGorunur, gruplama]);
+  const gruplamaSec = (g: Gruplama) => { gruplamaSakla(g); sonGruplama = g; };
+  const grup = useMemo(() => grubu(veri, gruplama), [veri, gruplama]);
+  const izgara = useIzgaraListesi({ anahtar: IZGARA, sutunlar: sut, satirlar: tumu, siraDegeri: SIRA_DEGERLERI });
+  const telefon = useTelefon();
+  const suzgecDugmesi = telefon ? undefined : (
+    <Dugme simge="search" title="Sütun süzgeci" aria-pressed={izgara.suzgecAcik} onClick={() => { izgara.suzgecAc(!izgara.suzgecAcik); }}>Süzgeç satırı</Dugme>
+  );
+  return (
+    <div className="tc-oee-liste">
+      <Sekmeler etiket="Grupla" sekmeler={GRUPLAMALAR} secili={gruplama} sec={gruplamaSec} />
+      <Tablo etiket="Makineler" kip="kayit" sutunlar={sut} satirlar={izgara.satirlar} satirAnahtari={(s) => s.id}
+        bosMesaj={izgara.suzuluyor ? 'Sütun süzgeciyle eşleşen makine yok' : 'Görebileceğin istasyonda makine yok'}
+        bosEylem={izgara.suzuluyor ? <Dugme simge="x" onClick={izgara.suzgeciTemizle}>Süzgeci temizle</Dugme> : undefined}
+        siralama={izgara.siralama} siralamaDegistir={izgara.siralamaDegistir} izgara={izgara.izgara} grup={grup}
+        arac={{ gorunum: izgara.gorunum, csv: { ad: 'oee-makineler', satirlar: izgara.satirlar }, sag: suzgecDugmesi }} />
+    </div>
   );
 }
 
@@ -133,11 +191,11 @@ const ARALIKLAR = [
   { anahtar: 'dun', baslik: 'Dün' }, { anahtar: 'hafta', baslik: 'Son 7 gün' }, { anahtar: 'ay', baslik: 'Bu ay' }, { anahtar: 'ozel', baslik: 'Tarih seç' },
 ] as const;
 
-// İki bölüm ayrı rotadır, bölüm değişince ekran yeniden kurulur: seçilen dönem bölümler arasında burada korunur (sayfa yenilenene dek).
+// Seçilen dönem sayfadan çıkıp dönünce korunur (sayfa yenilenene dek).
 let sonDonem: { aralik: Aralik; ozel: { bas: string; bit: string } } | null = null;
-export const donemiUnut = (): void => { sonDonem = null; };
+export const donemiUnut = (): void => { sonDonem = null; sonGruplama = VARSAYILAN_GRUPLAMA; };
 
-export function Oee({ bolum = 'ozet' }: { bolum?: Bolum }) {
+export function Oee() {
   const [aralik, aralikSakla] = useState<Aralik>(() => sonDonem?.aralik ?? 'hafta');
   const [ozel, ozelSakla] = useState(() => sonDonem?.ozel ?? { bas: gunOnce(6), bit: gunOnce(0) });
   const aralikYaz = (a: Aralik) => { aralikSakla(a); sonDonem = { aralik: a, ozel }; };
@@ -175,7 +233,11 @@ export function Oee({ bolum = 'ozet' }: { bolum?: Bolum }) {
             : (
               <>
                 <Ozet veri={sorgu.data} />
-                <Govde bolum={bolum} veri={sorgu.data} />
+                <div className="tc-oee-grafikler">
+                  <MakineSiralamasi veri={sorgu.data} />
+                  <ApqHalkalari o={sorgu.data.tesis} />
+                </div>
+                <Liste veri={sorgu.data} />
               </>
             )}
       </div>
@@ -183,4 +245,3 @@ export function Oee({ bolum = 'ozet' }: { bolum?: Bolum }) {
   );
 }
 
-export const OeeMakineler = () => <Oee bolum="makineler" />;
