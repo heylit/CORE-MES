@@ -123,3 +123,37 @@ test('ECO revizyon hazırlığında "Ne değişiyor" teknik resim ve rotanın ye
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), 'sayfa yatay taşmaz').toBeLessThanOrEqual(0);
   expect(ag.yazmalar).toEqual([]);
 });
+
+// 3998-6-2: markalama tanımı satırı. Dar ekranda uzun yürürlük metni ("Konfigürasyonda yok") ad sütununu ezmez; ad en az iki kelime okunur.
+test('ECO "Ne değişiyor" markalama tanımı satırı sürüm seçtirir; dar ekranda ad sütunu ezilmez', async ({ page, ac, ag }, bilgi) => {
+  await page.route('**/api/degisiklik-yonetimi/**', async (r) => {
+    if (r.request().method() !== 'GET') return r.continue();
+    const p = new URL(r.request().url()).pathname.replace('/api', '');
+    if (p === '/degisiklik-yonetimi/emirler/44') return r.fulfill({ json: { ...HAZIRLIK, sinif: 'P2', kalemler: HAZIRLIK.kalemler.map((k) => ({ ...k, ogeler: [] })) } });
+    if (p === '/degisiklik-yonetimi/oge-adaylari/3') {
+      return r.fulfill({ json: { ...ADAYLAR, nc: [], modeller: [], markalama: [
+        { tanimId: 80, ad: 'Markalama OP40', kilitteMi: true, kilitli: 3, guncel: 3, sonraki: 4 },
+        { tanimId: 81, ad: 'Markalama OP50 (Rev B)', kilitteMi: false, kilitli: null, guncel: 2, sonraki: 3 },
+      ] } });
+    }
+    return r.continue();
+  });
+  await ac('/degisiklik-yonetimi/degisiklikler/emirler/44?sekme=rev');
+  const tablo = page.getByRole('table', { name: 'ORN-3305 ne değişiyor' });
+  const yeni = tablo.getByRole('row', { name: /Markalama OP50/ });
+  await expect(yeni.getByLabel('Markalama OP50 (Rev B) yeni sürümü')).toBeVisible();
+  await expect(tablo.getByRole('row', { name: /Markalama OP40/ }).getByRole('option', { name: 's4 (kaydedilince)' })).toBeAttached();
+  const ad = await yeni.getByRole('cell', { name: 'Markalama OP50 (Rev B)', exact: true }).boundingBox();
+  expect(ad?.width ?? 0, 'ad sütunu en az iki kelime genişliğinde').toBeGreaterThanOrEqual(120);
+  await tablo.scrollIntoViewIfNeeded();
+  await cek(page, 'ne-degisiyor-markalama', bilgi);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), 'sayfa yatay taşmaz').toBeLessThanOrEqual(0);
+  if (page.viewportSize()!.width === 360) {
+    // %130 yazı: Arayüz bulgusu tam bu ölçüdeydi (ad sütunu ~15 px).
+    await page.addStyleTag({ content: ':root { --yazi-xs: 15.6px; --yazi-s: 18.2px; --yazi-m: 20.8px; --yazi-l: 23.4px; }' });
+    const ad130 = await yeni.getByRole('cell', { name: 'Markalama OP50 (Rev B)', exact: true }).boundingBox();
+    expect(ad130?.width ?? 0, 'ad sütunu %130 yazıda da en az iki kelime genişliğinde').toBeGreaterThanOrEqual(120);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), 'sayfa %130 yazıda yatay taşmaz').toBeLessThanOrEqual(0);
+  }
+  expect(ag.yazmalar).toEqual([]);
+});

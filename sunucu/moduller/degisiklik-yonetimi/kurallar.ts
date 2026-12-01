@@ -405,14 +405,47 @@ export function rotaOgesiEksigi(
 // sürümüyle, doğrulanmışsa onayda alacağı sürümle (bir fazlası) girer; verilen sürüm bundan farklıysa (program arada değişti) hata döner. Aynı kimlikte geçiş eski
 // sürümden farklı olmalıdır. Programlar null ise NC çözücüsü bağlı değildir: verilen sürüm yazılır, denetlenmez. Öteki türlerde sürüm yoktur.
 // dogrulandi: onaya hazır program; onay sürümü bir artırır, ECO o sürümü önceden taşır (Proses ECO kapısı, 3998-3).
+function markalamaOgeSurumu(
+  o: OgeDegisikligi & { yeniSurum?: number | null | undefined }, tanimlar: readonly MarkalamaTanimDurumu[] | null,
+  mevcut: readonly { tur: OgeTuru; revizyonId: number; surum: number | null }[] | null,
+): { eskiSurum: number | null; yeniSurum: number | null } | { hata: string } {
+  const eskiSurum = o.eskiRevizyonId === null ? null
+    : (mevcut ?? []).find((m) => m.tur === 'markalama-tanimi' && m.revizyonId === o.eskiRevizyonId)?.surum ?? null;
+  let yeniSurum = o.yeniSurum ?? null;
+  if (tanimlar !== null) {
+    for (const id of [o.eskiRevizyonId, o.yeniRevizyonId]) {
+      if (id !== null && !tanimlar.some((t) => t.id === id)) return { hata: 'Markalama tanımı bu kalemin parçasına ait değil.' };
+    }
+    const yeni = o.yeniRevizyonId === null ? undefined : tanimlar.find((t) => t.id === o.yeniRevizyonId);
+    if (yeni !== undefined) {
+      if (yeniSurum === null) yeniSurum = yeni.surum;
+      else if (yeniSurum !== yeni.surum && yeniSurum !== yeni.surum + 1) {
+        return { hata: `Markalama tanımının sürümü s${yeni.surum}; ECO bu sürümü ya da kaydedilince alacağı s${yeni.surum + 1}'i taşır. Öğeyi yeniden seçin.` };
+      }
+    }
+  }
+  if (o.eskiRevizyonId === o.yeniRevizyonId && eskiSurum === yeniSurum) return { hata: 'Markalama tanımı bu sürümle zaten konfigürasyonda.' };
+  return { eskiSurum, yeniSurum };
+}
+
 export interface NcProgramDurumu { id: number; surum: number; onayli: boolean; dogrulandi: boolean }
+// 3998-6-2: markalama tanımı da aynı kimlikle sürümlenir. Tanım parçanın olmalı; girecek sürüm tanımın bugünkü sürümü ya da kaydedilince
+// alacağı sürümdür (bir fazlası; Markalama kaydı ECO kapısına sorar). Verilmezse bugünkü sürüm. tanimlar null ise Markalama bağlı değildir.
+export interface MarkalamaTanimDurumu { id: number; surum: number }
 export function ncOgeSurumleri<T extends OgeDegisikligi & { yeniSurum?: number | null | undefined }>(
   ogeler: readonly T[], programlar: readonly NcProgramDurumu[] | null,
   mevcut: readonly { tur: OgeTuru; revizyonId: number; surum: number | null }[] | null,
+  tanimlar: readonly MarkalamaTanimDurumu[] | null = null,
 ): { ogeler: (OgeDegisikligi & { eskiSurum: number | null; yeniSurum: number | null })[] } | { hata: string } {
   const sonuc: (OgeDegisikligi & { eskiSurum: number | null; yeniSurum: number | null })[] = [];
   for (const o of ogeler) {
     const temel = { tur: o.tur, eskiRevizyonId: o.eskiRevizyonId, yeniRevizyonId: o.yeniRevizyonId };
+    if (o.tur === 'markalama-tanimi') {
+      const m = markalamaOgeSurumu(o, tanimlar, mevcut);
+      if ('hata' in m) return m;
+      sonuc.push({ ...temel, ...m });
+      continue;
+    }
     if (o.tur !== 'nc-programi') { sonuc.push({ ...temel, eskiSurum: null, yeniSurum: null }); continue; }
     const eskiSurum = o.eskiRevizyonId === null ? null
       : (mevcut ?? []).find((m) => m.tur === 'nc-programi' && m.revizyonId === o.eskiRevizyonId)?.surum ?? null;

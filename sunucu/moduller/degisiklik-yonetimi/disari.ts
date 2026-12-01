@@ -20,3 +20,7 @@ export { prosesKapisi, prosesKapisiKur, pfmeaYayinCozucusuKaydet, type PfmeaYayi
 export {
   kontrolPlaniCozucusuKaydet, kontrolPlaniKapisi, kontrolPlaniKapisiKur, type KontrolPlaniCozucusu, type KontrolPlaniKapisi, type KontrolPlaniKapisiGirdisi, type KontrolPlaniYayinlari,
 } from './servis.ts';
+// 3998-6-2: Markalama tanım sürümleri ve markalama tanımı yazımının ECO kapısı; bağı kablolama kurar.
+export {
+  markalamaCozucusuKaydet, markalamaKapisi, markalamaKapisiKur, type MarkalamaCozucusu, type MarkalamaKapisi, type MarkalamaKapisiGirdisi, type MarkalamaSurumu,
+} from './servis.ts';
