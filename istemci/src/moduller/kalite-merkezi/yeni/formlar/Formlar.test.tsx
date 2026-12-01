@@ -111,11 +111,11 @@ describe('Form kayıtları', () => {
     expect(g).toContain('"dolduran":"Deneme Muayeneci"');
   });
 
-  it('form "Tek tek sor" kipinde açılır; maddeler eksikken onaya gönderilmez, tamamlanınca gönderilir', async () => {
+  it('4060 a: form bütün adımlar açık akışta açılır; maddeler eksikken onaya gönderilmez, tamamlanınca gönderilir', async () => {
     const { yazmalar } = kmAc('formlar', MUAYENECI);
     fireEvent.click((await kart('KF-08')).getByRole('button', { name: /Doldur/ }));
-    expect(await screen.findByRole('button', { name: 'Tüm alanları göster' })).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Tüm alanları göster' }));
+    expect(await screen.findByRole('button', { name: 'Tek tek sor' })).toBeTruthy();
+    expect(screen.getByRole('region', { name: 'Üretimden' })).toBeTruthy();
     fireEvent.change(screen.getByLabelText(/Dolduran/), { target: { value: 'Deneme Muayeneci' } });
     fireEvent.change(screen.getByLabelText(/Alan \/ hat/), { target: { value: 'Hat 1' } });
     fireEvent.click(screen.getByRole('button', { name: 'Kaydet ve onaya gönder' }));
@@ -128,6 +128,29 @@ describe('Form kayıtları', () => {
     expect(g).toContain('"durum":"Onay bekliyor"');
     expect(g).toContain('"0_0":"Hat 1"');
     expect(g).toContain('"1_0":"Evet"');
+  });
+
+  it('4060 a: iş emri seçilince şablonun parça ve müşteri alanları dolar, parça adedi dolmaz; kayda emir ve parça no yazılır', async () => {
+    const sablon = { _id: 't2', kod: 'KF-08', ad: 'FOD kontrol listesi', rev: '01', yurur: '2026-10-01', dsl: '# Parça\nParça no\nParça adı\nParça adedi | sayı\nMüşteri\nMüşteri şikayet no' };
+    const { yazmalar } = kmAc('formlar', MUAYENECI, { tpl: [sablon] }, { emirler: [
+      { kimlik: 'ms-4', no: 'ORN-MS-4', tip: 'Müşteri siparişi', acik: true, parcaNo: 'ORN-P-7', parcaAdi: 'ORN mil', miktar: 12, termin: null, firmaId: 8, firmaAd: 'ORN-MUSTERI' },
+    ] });
+    fireEvent.click((await kart('KF-08')).getByRole('button', { name: /Doldur/ }));
+    fireEvent.change(await screen.findByLabelText(/Dolduran/), { target: { value: 'Deneme Muayeneci' } });
+    await waitFor(() => expect(document.querySelector('datalist option[value="ORN-MS-4"]')).toBeTruthy());
+    fireEvent.change(within(screen.getByRole('region', { name: 'Üretimden' })).getByLabelText(/İş emri/), { target: { value: 'ORN-MS-4' } });
+    const deger = (r: RegExp) => (screen.getByLabelText(r) as HTMLInputElement).value;
+    expect(deger(/^Parça no/)).toBe('ORN-P-7');
+    expect(deger(/^Parça adı/)).toBe('ORN mil');
+    expect(deger(/^Parça adedi/)).toBe('');
+    expect(deger(/^Müşteri$|^Müşteri[^ ş]/)).toBe('ORN-MUSTERI');
+    expect(deger(/^Müşteri şikayet no/)).toBe('');
+    fireEvent.click(screen.getByRole('button', { name: 'Taslak kaydet' }));
+    await waitFor(() => expect(kayitYazmalari(yazmalar, 'frm')).toHaveLength(1));
+    const g = govde(kayitYazmalari(yazmalar, 'frm')[0]!);
+    expect(g).toContain('"emir":"ORN-MS-4"');
+    expect(g).toContain('"parcaNo":"ORN-P-7"');
+    expect(g).toContain('"ORN mil"');
   });
 
   it('bağlı form Doldur ile kendi modülünde yeni kayıt açar', async () => {

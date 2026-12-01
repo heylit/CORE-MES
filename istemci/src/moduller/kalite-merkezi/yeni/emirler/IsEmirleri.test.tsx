@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import type { KmEmirKaynagi } from '#paylasilan/sozlesme/kalite-merkezi.ts';
 import { MUAYENECI, OKUYAN, kmAc, type TestKayitlari } from '../test-ortak.tsx';
 import { emirSatirlari } from './kaynak.ts';
@@ -48,11 +48,30 @@ describe('İş emirleri ve siparişler (592 B1 c)', () => {
     expect(screen.queryByRole('button', { name: /Düzenle/ })).toBeNull();
   });
 
+  it('4060: yazana Muayene başlat ve Uygunsuzluk bildir formu emirle açar; emir bilgisi forma dolar', async () => {
+    kmAc('is-emirleri', MUAYENECI, KAYITLAR, { emirler: EMIRLER });
+    fireEvent.click(await screen.findByText('UE-1'));
+    fireEvent.click(await screen.findByRole('button', { name: /Muayene başlat/ }));
+    const uretim = await screen.findByRole('region', { name: 'Üretimden' });
+    await waitFor(() => { expect((within(uretim).getByLabelText(/İş emri/) as HTMLInputElement).value).toBe('UE-1'); });
+    await waitFor(() => { expect((screen.getByLabelText(/^Parça no/) as HTMLInputElement).value).toBe('P-1'); });
+  });
+
+  it('4060: Uygunsuzluk bildir de emri taşır', async () => {
+    kmAc('is-emirleri', MUAYENECI, KAYITLAR, { emirler: EMIRLER });
+    fireEvent.click(await screen.findByText('UE-1'));
+    fireEvent.click(await screen.findByRole('button', { name: /Uygunsuzluk bildir/ }));
+    const uretim = await screen.findByRole('region', { name: 'Üretimden' });
+    await waitFor(() => { expect((within(uretim).getByLabelText(/İş emri/) as HTMLInputElement).value).toBe('UE-1'); });
+  });
+
   it('okuyan detayda lot kabul açamaz', async () => {
     kmAc('is-emirleri', OKUYAN, KAYITLAR, { emirler: EMIRLER });
     fireEvent.click(await screen.findByText('UE-1'));
     await screen.findByText('LOT-2026-0001');
     expect(screen.queryByRole('button', { name: /Lot kabul/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Muayene başlat/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Uygunsuzluk bildir/ })).toBeNull();
   });
 
   it('kaynak okunamazsa iletisini gösterir, öteki görünümler çalışır', async () => {

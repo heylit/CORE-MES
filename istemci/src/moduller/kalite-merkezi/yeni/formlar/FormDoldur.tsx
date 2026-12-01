@@ -5,6 +5,7 @@ import { AdimliForm, type FormVerisi, type KmAdim, type KmAlan } from '../Adimli
 import { Damga } from '../KayitListesi.tsx';
 import { bugun } from '../kurallar.ts';
 import type { FormKaydi } from '../tipler.ts';
+import { emirAlaniEtiketten } from '../uretimden.ts';
 import { kisileriHatirla, useKmKomutu, type KmVerisi } from '../veri.ts';
 import type { KmYetkisi } from '../yetki.ts';
 import { alanAnahtari, dslCoz, formEksikleri, formSonucu, sonucTonu, tabloSatirlari, type DslAlani, type DslBolumu, type FormIcerigi } from './dsl.ts';
@@ -26,6 +27,8 @@ interface Ozellikler {
   sablon: DoldurulanSablon;
   // Düzenlenen kayıt; yeni kayıtta null. Kayıt kendi tasarım metnini taşır (doldurulduğu revizyon).
   rec: FormKaydi | null;
+  // 4060: İş emirleri'nden açılan yeni formun ön değerleri (emir no).
+  on?: FormVerisi;
   kapat: () => void;
 }
 
@@ -44,13 +47,24 @@ function alanlarOf(bolumler: readonly DslBolumu[]): KmAlan[] {
     { k: 'tarih', etiket: 'Tarih', tur: 'tarih', zorunlu: true, varsayilan: bugun },
     { k: 'dolduran', etiket: 'Dolduran', zorunlu: true },
     { k: 'bolum', etiket: 'Alan / bölüm', genis: 'yarim' },
+    { k: 'emir', etiket: 'İş emri / sipariş', liste: 'emir' },
     ...bolumler.flatMap((b, bi) => b.alanlar.map((a, ai): KmAlan => ({
       k: formAnahtari(bi, ai), etiket: a.etiket, tur: TURLER[a.tur], zorunlu: a.zorunlu,
       ...(a.secenekler ? { secenekler: a.tur === 'secim' ? a.secenekler.map((s) => [s, s || '—'] as const) : a.secenekler } : {}),
       ...(/parça no/i.test(a.etiket) ? { liste: 'parca' as const } : {}),
+      ...(emirAlaniEtiketten(a.etiket) ? { emirden: emirAlaniEtiketten(a.etiket) } : {}),
       ...(a.tur === 'cokSatir' || a.tur === 'isaretler' ? { genis: 'tam' as const } : a.etiket.length > 28 ? { genis: 'yarim' as const } : {}),
     }))),
   ];
+}
+
+
+// Kaydın parça no'su: şablonda parça no alanı varsa ondan, yoksa seçilen iş emrinden.
+function parcaNoOf(bolumler: readonly DslBolumu[], veri: Record<string, unknown>, d: FormVerisi): string {
+  for (const [bi, b] of bolumler.entries()) for (const [ai, a] of b.alanlar.entries()) {
+    if (emirAlaniEtiketten(a.etiket) === 'parcaNo' && metin(veri[alanAnahtari(bi, ai)]).trim()) return metin(veri[alanAnahtari(bi, ai)]).trim();
+  }
+  return metin(d.parcaNo);
 }
 
 // Form verisinden kayıt içeriği: alan değerleri `veri`ye, boş tablo satırları atılır.
@@ -93,7 +107,7 @@ function TabloDuzeni({ bolum, si, d, degistir }: { bolum: DslBolumu; si: number;
 
 // Uygulamanın form doldurma penceresi (openFormFill + focusify): kayıt bilgileri, bölüm başına adım, kontrol maddeleri tek tek, kontrol ve kaydet.
 // Taslak yalnız "Dolduran" ile kaydedilir; onaya göndermek için zorunlu alan, bütün maddeler ve "Hayır" yanıtlarının açıklaması gerekir.
-export function FormDoldur({ veri, yetki, sablon, rec, kapat }: Ozellikler) {
+export function FormDoldur({ veri, yetki, sablon, rec, on, kapat }: Ozellikler) {
   const komut = useKmKomutu(yetki.rol);
   const { bildir } = useBildirim();
   const bolumler = useMemo(() => dslCoz(sablon.dsl), [sablon.dsl]);
@@ -107,14 +121,15 @@ export function FormDoldur({ veri, yetki, sablon, rec, kapat }: Ozellikler) {
       tablo: Object.fromEntries(bolumler.flatMap((b, si) => (b.tablo ? [[String(si), [...((rec?.tablo as Tablolar | undefined)?.[String(si)] ?? [{}, {}])]]] : []))),
     };
     if (rec) {
-      Object.assign(d, { _id: rec._id, tarih: metin(rec.tarih), dolduran: metin(rec.dolduran), bolum: metin(rec.bolum) });
+      Object.assign(d, { _id: rec._id, tarih: metin(rec.tarih), dolduran: metin(rec.dolduran), bolum: metin(rec.bolum), emir: metin(rec.emir) });
       bolumler.forEach((b, bi) => b.alanlar.forEach((_, ai) => { const v = recVeri[alanAnahtari(bi, ai)]; if (v !== undefined) d[formAnahtari(bi, ai)] = v; }));
     }
+    else if (on) Object.assign(d, on);
     return d;
-  }, [rec, bolumler]);
+  }, [rec, bolumler, on]);
 
   const adimlar: KmAdim[] = [
-    { baslik: 'Kayıt bilgileri', alanlar: ['tarih', 'dolduran', 'bolum'], ipucu: 'Formu kimin, ne zaman ve hangi alanda doldurduğu. Adınız bir sonraki formda hatırlanır.' },
+    { baslik: 'Kayıt bilgileri', alanlar: ['tarih', 'dolduran', 'bolum', 'emir'], ipucu: 'Formu kimin, ne zaman ve hangi alanda doldurduğu. Adınız bir sonraki formda hatırlanır.' },
     ...bolumler.map((b, si): KmAdim => ({
       baslik: b.baslik || `Bölüm ${si + 1}`,
       alanlar: b.alanlar.map((_, ai) => formAnahtari(si, ai)),
@@ -127,7 +142,7 @@ export function FormDoldur({ veri, yetki, sablon, rec, kapat }: Ozellikler) {
     const ic = icerikOf(bolumler, d);
     return {
       ...(rec ?? {}), kod: sablon.kod, ad: sablon.ad, rev: sablon.rev || '00', std: sablon.std, dsl: sablon.dsl, etiket: sablon.etiket,
-      tarih: metin(d.tarih), dolduran: metin(d.dolduran), bolum: metin(d.bolum), veri: ic.veri, liste: ic.liste, listeNot: ic.listeNot, tablo: ic.tablo,
+      tarih: metin(d.tarih), dolduran: metin(d.dolduran), bolum: metin(d.bolum), emir: metin(d.emir), parcaNo: parcaNoOf(bolumler, ic.veri, d), veri: ic.veri, liste: ic.liste, listeNot: ic.listeNot, tablo: ic.tablo,
       sonuc: formSonucu(bolumler, ic.veri, ic.liste), durum,
     };
   };

@@ -49,11 +49,16 @@ function EmirSayfasi({ veri, yetki, emir, geri, git }: {
           yap: () => { git('lot-kabul', { ac: 'yeni', on: { parcaNo: emir.parcaNo ?? '', parcaAdi: emir.parcaAdi ?? '', tedarikci: emir.tedarikci ?? '', emir: emir.no ?? '' } }); },
         } : undefined}
       />
-      {emir.parcaNo && (
-        <p className="tc-km2-emir-parca">
-          <Dugme simge="box" onClick={() => { git('parcalar', { parca: emir.parcaNo }); }}>Parça {emir.parcaNo}</Dugme>
-        </p>
-      )}
+      <p className="tc-km2-emir-parca">
+        {emir.parcaNo && <Dugme simge="box" onClick={() => { git('parcalar', { parca: emir.parcaNo }); }}>Parça {emir.parcaNo}</Dugme>}
+        {/* 4060: form bu emirle açılır; parça ve ilgili alanlar emirden dolar. */}
+        {yetki.yaz && emir.no && (
+          <>
+            <Dugme simge="check" onClick={() => { git('muayeneler', { ac: 'yeni', on: { emir: emir.no } }); }}>Muayene başlat</Dugme>
+            <Dugme simge="alert" onClick={() => { git('uygunsuzluklar', { ac: 'yeni', on: { emir: emir.no } }); }}>Uygunsuzluk bildir</Dugme>
+          </>
+        )}
+      </p>
       <h3 className="tc-km2-bolum">İzlenebilirlik</h3>
       <Tablo
         etiket="İzlenebilirlik" satirlar={satirlar} sutunlar={sutunlar} satirAnahtari={(r) => `${r.kol}:${r.kimlik}`}

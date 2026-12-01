@@ -30,7 +30,7 @@ function alanlar(veri: KmVerisi): KmAlan[] {
     },
     { k: 'lotNo', etiket: 'Lot / parti no' },
     { k: 'emir', etiket: 'İş emri / sipariş', liste: 'emir' },
-    { k: 'N', etiket: 'Parti büyüklüğü (N)', tur: 'sayi', zorunlu: true },
+    { k: 'N', etiket: 'Parti büyüklüğü (N)', tur: 'sayi', zorunlu: true, emirden: 'miktar' },
     { k: 'seviye', etiket: 'Muayene seviyesi', tur: 'secim', secenekler: SEVIYELER },
     { k: 'kr', etiket: 'Kritik', tur: 'secim', secenekler: aqlSecenekleri([YUZDE_YUZ, ...AQL_DEGERLERI]) },
     { k: 'mj', etiket: 'Majör AQL', tur: 'secim', secenekler: aqlSecenekleri(AQL_DEGERLERI) },

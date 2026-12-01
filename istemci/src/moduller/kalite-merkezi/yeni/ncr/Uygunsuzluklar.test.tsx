@@ -74,7 +74,6 @@ describe('Uygunsuzluk kaydı', () => {
     localStorage.setItem('kym-me', JSON.stringify({ formMode: 'liste' }));
     const { yazmalar } = kmAc('uygunsuzluklar', MUAYENECI, { ncr: [ACIK] });
     fireEvent.click(within(await satir('NCR-2026-0001')).getByRole('button', { name: /Düzenle/ }));
-    fireEvent.click(await screen.findByRole('button', { name: 'İleri' }));
     fireEvent.change(await screen.findByLabelText(/Lot \/ seri no/), { target: { value: 'L-7' } });
     fireEvent.click(screen.getByRole('button', { name: 'Kaydet' }));
     await waitFor(() => expect(kayitYazmalari(yazmalar, 'ncr')).toHaveLength(1));
@@ -84,6 +83,7 @@ describe('Uygunsuzluk kaydı', () => {
   });
 
   it('düzenleme "Tek tek sor" kipinde özetten açılır, özetten kaydedilir', async () => {
+    localStorage.setItem('kym-me', JSON.stringify({ formMode: 'tek' }));
     const { yazmalar } = kmAc('uygunsuzluklar', MUAYENECI, { ncr: [ACIK] });
     fireEvent.click(within(await satir('NCR-2026-0001')).getByRole('button', { name: /Düzenle/ }));
     expect(await screen.findByText('Yanıtlarınız')).toBeTruthy();
