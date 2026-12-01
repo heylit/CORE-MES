@@ -356,6 +356,8 @@ describe('Oturumlar ve koruma', () => {
     expect(within(tablo).getByText('Adres taraması')).toBeTruthy();
     expect(within(tablo).getByText('Bir cihazdan çok adla giriş')).toBeTruthy();
     expect(within(tablo).getByText('Bütün istekler')).toBeTruthy();
+    // Arayüz bakışı (4119-2): adres dar ekranda ortadan kırılırsa okunmaz; hücre kırılmaz sınıfı taşır.
+    expect(within(tablo).getByText('10.66.0.1').closest('td')?.classList.contains('tc-tablo-kirilmaz')).toBe(true);
     expect(within(tablo).getAllByRole('button', { name: 'Kaldır' })).toHaveLength(1);
     fireEvent.click(within(tablo).getByRole('button', { name: 'Kaldır' }));
     fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Engeli kaldır' }));

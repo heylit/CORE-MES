@@ -40,7 +40,7 @@ export function OtomatikEngeller({ yonetir }: { yonetir: boolean }) {
   });
   const sutunlar: readonly Sutun<Engel>[] = [
     { anahtar: 'kural', baslik: 'Neden', hucre: (e) => ENGEL_KURALI_ADI[e.kural] },
-    { anahtar: 'kaynak', baslik: 'Cihaz ya da kişi', mono: true, hucre: (e) => e.ip ?? e.kisiAdi ?? BOS },
+    { anahtar: 'kaynak', baslik: 'Cihaz ya da kişi', mono: true, kirilmaz: true, hucre: (e) => e.ip ?? e.kisiAdi ?? BOS },
     { anahtar: 'kapsam', baslik: 'Engellenen', hucre: (e) => KAPSAM_ADI[e.kapsam] },
     { anahtar: 'sayi', baslik: 'Ölçü', hizala: 'sag', hucre: (e) => String(e.sayi) },
     { anahtar: 'basladi', baslik: 'Başladı', kirilmaz: true, hucre: (e) => zamanMetni(e.basladi) },
