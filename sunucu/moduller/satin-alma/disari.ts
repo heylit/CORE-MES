@@ -137,6 +137,8 @@ export { tuketimSerisiCozucusuKaydet as tuketimSerisiCozucusu } from './analiz.t
 export const kaliteDurumuCozucusu = (cozucu: servis.KaliteDurumuCozucusu): void => servis.kaliteDurumuCozucusuKaydet(cozucu);
 // 3876: teslim sekmesinin Kalite sütunu için mal kabul satırının GKK kararı (kablolama kalite-merkezi/disari girisOzetleri ile bağlar).
 export const gkkKarariCozucusu = (cozucu: servis.GkkKarariCozucusu | null): void => servis.gkkKarariCozucusuKaydet(cozucu);
+// 4046: teslim sekmesinde GKK bekleyen mal kabul satırları (kablolama kalite-merkezi/disari girisDurumlari ile bağlar).
+export const gkkDurumuCozucusu = (cozucu: servis.GkkDurumuCozucusu | null): void => servis.gkkDurumuCozucusuKaydet(cozucu);
 export type { GkkKarariCozucusu } from './servis.ts';
 // 3279 a: onaylı tedarikçi listesinin Kalite parçası (kablolama kalite-merkezi/disari onayliListe ile bağlar).
 export const onayliListeCozucusu = (cozucu: servis.OnayliListeCozucusu): void => servis.onayliListeCozucusuKaydet(cozucu);

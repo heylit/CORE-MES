@@ -492,7 +492,7 @@ export function optimalSplit(req: PurchaseRequest, rows: EvalRow[]): Plan | null
 /* ---------------- siparişler ---------------- */
 export interface OrderInfo {
   qid: string; q: Quote; supplierId: string; items: RequestItem[];
-  orderNo: string; poNo: string; orderDate: string; expectedDate: string; deliveredDate: string; quality: Quality | ""; excess: ExcessLine[];
+  orderNo: string; poNo: string; orderDate: string; expectedDate: string; deliveredDate: string; quality: Quality | ""; gkkBekleyen: number; excess: ExcessLine[];
   logo: SiparisLogo | null;
 }
 /** Görünen sipariş numarası: TMI numarası, varsa yanında Logo / tedarikçi numarası (kart #544). */
@@ -509,12 +509,12 @@ export function awardOrders(r: PurchaseRequest): OrderInfo[] {
     return Object.entries(by).flatMap(([qid, items]) => {
       const q = (r.quotes ?? []).find((x) => x.id === qid);
       const o = a.orders?.[qid] ?? {};
-      return q ? [{ qid, q, supplierId: q.supplierId, items, orderNo: o.orderNo ?? "", poNo: o.poNo ?? "", orderDate: o.orderDate ?? "", expectedDate: o.expectedDate ?? "", deliveredDate: o.deliveredDate ?? "", quality: o.quality ?? "", excess: o.excess ?? [], logo: o.logo ?? null }] : [];
+      return q ? [{ qid, q, supplierId: q.supplierId, items, orderNo: o.orderNo ?? "", poNo: o.poNo ?? "", orderDate: o.orderDate ?? "", expectedDate: o.expectedDate ?? "", deliveredDate: o.deliveredDate ?? "", quality: o.quality ?? "", gkkBekleyen: o.gkkBekleyen ?? 0, excess: o.excess ?? [], logo: o.logo ?? null }] : [];
     });
   }
   const q = (r.quotes ?? []).find((x) => x.id === a.quoteId);
   if (!q) return [];
-  return [{ qid: q.id, q, supplierId: q.supplierId, items: (r.items ?? []).filter((it) => isNum(q.prices?.[it.id])), orderNo: a.orderNo ?? "", poNo: a.poNo ?? "", orderDate: a.orderDate ?? "", expectedDate: a.expectedDate ?? "", deliveredDate: a.deliveredDate ?? "", quality: a.quality ?? "", excess: a.excess ?? [], logo: a.logo ?? null }];
+  return [{ qid: q.id, q, supplierId: q.supplierId, items: (r.items ?? []).filter((it) => isNum(q.prices?.[it.id])), orderNo: a.orderNo ?? "", poNo: a.poNo ?? "", orderDate: a.orderDate ?? "", expectedDate: a.expectedDate ?? "", deliveredDate: a.deliveredDate ?? "", quality: a.quality ?? "", gkkBekleyen: a.gkkBekleyen ?? 0, excess: a.excess ?? [], logo: a.logo ?? null }];
 }
 export function orderDue(o: { q: Quote; expectedDate: string; orderDate: string }): string {
   const ld = parseNum(o.q.leadDays);

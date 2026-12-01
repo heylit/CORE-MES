@@ -1745,6 +1745,35 @@ describe('satin-alma sürüm 6 (gerçek PostgreSQL)', () => {
     }
   });
 
+  test('4046: GKK ya da hatalı miktar kararı bekleyen mal kabul satırı varken kalite boştur, bekleyen satır sayısı gelir; kapanınca kalite döner', async () => {
+    const { s, a, b } = await bolunmusSiparis();
+    const satirA = siparisi(s, a).satirlar[0]!.id, satirB = siparisi(s, b).satirlar[0]!.id;
+    await teslimEt(satirA, '3', 8871);
+    await teslimEt(satirA, '1', 8872);
+    await teslimEt(satirB, '5', 8873);
+    const durumlar = new Map<number, 'gkk_bekliyor' | 'karar_bekliyor' | 'kapandi'>([[8871, 'kapandi'], [8872, 'gkk_bekliyor'], [8873, 'karar_bekliyor']]);
+    const kararlar = new Map<number, { karar: 'kabul' | 'sartli_kabul' | 'red' | null; hataliMiktar: string | null }>([[8871, { karar: null, hataliMiktar: '0.000' }], [8873, { karar: null, hataliMiktar: '2.000' }]]);
+    const durum = async () => {
+      const t = await acilistaki(s.id);
+      return [a, b].map((x) => [siparisi(t, x).kalite, siparisi(t, x).gkkBekleyen]);
+    };
+    assert.deepEqual(await durum(), [[null, 0], [null, 0]], 'bağ yokken boş, bekleyen yok');
+    servis.gkkKarariCozucusuKaydet(async (_db, idler) => new Map([...kararlar].filter(([id]) => idler.includes(id))));
+    servis.gkkDurumuCozucusuKaydet(async (_db, idler) => new Map([...durumlar].filter(([id]) => idler.includes(id))));
+    try {
+      // A: 8871 sorunsuz ama 8872 GKK bekliyor; "sorunsuz" erken görünmez. B: hatalı miktar kararı bekliyor.
+      assert.deepEqual(await durum(), [[null, 1], [null, 1]]);
+      durumlar.set(8872, 'kapandi');
+      kararlar.set(8872, { karar: null, hataliMiktar: '0.000' });
+      durumlar.set(8873, 'kapandi');
+      kararlar.set(8873, { karar: 'red', hataliMiktar: '2.000' });
+      assert.deepEqual(await durum(), [['sorunsuz', 0], ['red_iade', 0]]);
+    } finally {
+      servis.gkkKarariCozucusuKaydet(null);
+      servis.gkkDurumuCozucusuKaydet(null);
+    }
+  });
+
   test('SH1 TS1: kalanı aşan teslim reddedilmez, sipariş satırında fazla teslim görünür; geri alma ters kayıt ekler, fazla kalkar', async () => {
     const { s, a } = await bolunmusSiparis();
     const satirA = siparisi(s, a).satirlar[0]!.id;

@@ -12,7 +12,7 @@ import { denetimYaz } from '../denetim/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
-import { girisOzetleri } from './disari.ts';
+import { girisDurumlari, girisOzetleri } from './disari.ts';
 
 const PAROLA = 'dogru-parola-1';
 
@@ -115,6 +115,15 @@ describe('Kalite Merkezi GKK özetleri (gerçek PostgreSQL)', () => {
     assert.deepEqual({ ...m.get(kismi)!, gkkZaman: '' }, { gkkNo: kismiNo, gkkZaman: '', kabulMiktar: '3.000', hataliMiktar: '2.000', karar: null, ncrNo: null, not: 'yüzey çizik' });
     assert.deepEqual({ ...m.get(redli)!, gkkZaman: '' }, { gkkNo: redNo, gkkZaman: '', kabulMiktar: '1.000', hataliMiktar: '3.000', karar: 'red', ncrNo: 'NCR-GKO-1', not: 'ölçü dışı' });
     assert.equal((await o().vt.tx((db) => girisOzetleri(db, []))).size, 0);
+  });
+
+  test('4046: giriş durumları GKK bekleyen, hatalı miktar kararı bekleyen ve kapanan satırı ayırır; bilinmeyen satır yoktur', async () => {
+    const [bekleyen, temiz, kismi] = [await satir('3'), await satir('2'), await satir('5')];
+    await gkk(temiz, { kabul: '2', hatali: '0' });
+    await gkk(kismi, { kabul: '3', hatali: '2' });
+    const m = await o().vt.tx((db) => girisDurumlari(db, [bekleyen, temiz, kismi, kismi, 987654321]));
+    assert.deepEqual([m.get(bekleyen), m.get(temiz), m.get(kismi), m.has(987654321)], ['gkk_bekliyor', 'kapandi', 'karar_bekliyor', false]);
+    assert.equal((await o().vt.tx((db) => girisDurumlari(db, []))).size, 0);
   });
 
   // 3876 (Test2 C1 yeniden koşusu): hatalısız GKK'nın kararı yoktur; satın alma Teslim Kalite'si onu "uygun" sayar. Gerçek mal kabul ve GKK ile.

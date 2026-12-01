@@ -183,7 +183,7 @@ async function talepleriYalinKur(db: Db, satirlar: s.TalepSatiri[]): Promise<Tal
         yapanAdi: ad(kisiler, d.yapanKisiId), onaylayanAdi: d.onaylayanKisiId === null ? null : ad(kisiler, d.onaylayanKisiId),
       })),
       // Kalanı kapatılmış sipariş tamamlanmış sayılır: talep, kalan beklenmeden teslim alındıya geçer.
-      satirlar, teslimDurumu: x.logoKapatmaDurumu === null ? teslimDurumu(satirlar) : 'tamam', kalite: kalitesi(satirlar.map((r) => r.id)),
+      satirlar, teslimDurumu: x.logoKapatmaDurumu === null ? teslimDurumu(satirlar) : 'tamam', ...kalitesi(satirlar.map((r) => r.id)),
       logo: x.logoDurumu === null ? null
         : { durum: x.logoDurumu, kayitNo: x.logoKayitNo, hata: x.logoHata, iptalDurumu: x.logoIptalDurumu, iptalHata: x.logoIptalHata,
           guncellemeDurumu: x.logoGuncellemeDurumu, guncellemeHata: x.logoGuncellemeHata, kapatmaDurumu: x.logoKapatmaDurumu, kapatmaHata: x.logoKapatmaHata,
@@ -1360,17 +1360,25 @@ export function fasonKonumuCozucusuKaydet(cozucu: FasonKonumuCozucusu | null): v
 export type GkkKarariCozucusu = (db: Db, malKabulSatirIdleri: readonly number[]) => Promise<ReadonlyMap<number, { karar: KmGirisKarari | null; hataliMiktar: string | null }>>;
 let gkkKarariCozucu: GkkKarariCozucusu | null = null;
 export function gkkKarariCozucusuKaydet(cozucu: GkkKarariCozucusu | null): void { gkkKarariCozucu = cozucu; }
-async function siparisKaliteleri(db: Db, siparisSatirIdleri: readonly number[]): Promise<(satirIdleri: readonly number[]) => Kalite | null> {
-  if (gkkKarariCozucu === null || siparisSatirIdleri.length === 0) return () => null;
+// 4046: GKK'sı ya da hatalı miktar kararı bekleyen mal kabul satırları da Kalite Merkezi'ndedir; bağ yoksa bekleyen sayılmaz.
+export type GkkDurumuCozucusu = (db: Db, malKabulSatirIdleri: readonly number[]) => Promise<ReadonlyMap<number, 'gkk_bekliyor' | 'karar_bekliyor' | 'kapandi'>>;
+let gkkDurumuCozucu: GkkDurumuCozucusu | null = null;
+export function gkkDurumuCozucusuKaydet(cozucu: GkkDurumuCozucusu | null): void { gkkDurumuCozucu = cozucu; }
+async function siparisKaliteleri(db: Db, siparisSatirIdleri: readonly number[]): Promise<(satirIdleri: readonly number[]) => { kalite: Kalite | null; gkkBekleyen: number }> {
+  if ((gkkKarariCozucu === null && gkkDurumuCozucu === null) || siparisSatirIdleri.length === 0) return () => ({ kalite: null, gkkBekleyen: 0 });
   const baglar = await s.siparisSatiriMalKabulleri(db, siparisSatirIdleri);
-  const kararlar = await gkkKarariCozucu(db, [...new Set(baglar.map((b) => b.malKabulSatirId))]);
+  const satirlar = [...new Set(baglar.map((b) => b.malKabulSatirId))];
+  const kararlar = gkkKarariCozucu === null ? new Map() : await gkkKarariCozucu(db, satirlar);
+  const durumlar = gkkDurumuCozucu === null ? new Map() : await gkkDurumuCozucu(db, satirlar);
   return (satirIdleri) => {
-    const sonuclar = baglar.filter((b) => satirIdleri.includes(b.siparisSatiriId)).flatMap((b) => {
-      const g = kararlar.get(b.malKabulSatirId);
+    const ilgili = baglar.filter((b) => satirIdleri.includes(b.siparisSatiriId)).map((b) => b.malKabulSatirId);
+    const sonuclar = ilgili.flatMap((id) => {
+      const g = kararlar.get(id);
       const sonuc = g === undefined ? null : gkkSonucu(g);
       return sonuc === null ? [] : [sonuc];
     });
-    return gkkKalitesi(sonuclar);
+    const gkkBekleyen = new Set(ilgili.filter((id) => { const d = durumlar.get(id); return d !== undefined && d !== 'kapandi'; })).size;
+    return { kalite: gkkBekleyen > 0 ? null : gkkKalitesi(sonuclar), gkkBekleyen };
   };
 }
 

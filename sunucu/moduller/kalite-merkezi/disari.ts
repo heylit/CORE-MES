@@ -58,7 +58,7 @@ export { acikNcrPartileri } from './servis.ts';
 export { kayitAramaKaynaklari } from './servis.ts';
 export { malzemeKartiIzleri } from './sorgular.ts';
 // 3148: mal kabul satırlarının GKK özeti (GKK no, zaman, kabul/hatalı miktar, karar, NCR no, not); GKK'sız satır haritada yok. Yetki denetlemez.
-export { girisOzetleri } from './servis.ts';
+export { girisDurumlari, girisOzetleri } from './servis.ts';
 export type { GirisOzeti } from './servis.ts';
 export { fasonTamamlandiYansit } from './fason-giris.ts';
 // 3975-1: PPAP dosyası proses parça dosyasının halkalarını (rota, kontrol planı, ilk parça, bağlama) okur; Proses bu modülü ithal ettiği

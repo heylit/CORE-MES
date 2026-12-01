@@ -208,6 +208,8 @@ export interface AwardOrder {
   vadeBaslangici?: VadeBaslangici;
   deliveredDate?: DateStr;
   quality?: Quality | "";
+  /** 4046: GKK ya da hatalı miktar kararı bekleyen mal kabul satırı sayısı (sunucudan). */
+  gkkBekleyen?: number;
   excess?: ExcessLine[];
   /** Siparişin Logo durumu (#205 karar 1); sunucu yazar, Logo'ya sıraya girmemiş siparişte yok. */
   logo?: SiparisLogo | null;
@@ -236,6 +238,7 @@ export interface Award {
   vadeBaslangici?: VadeBaslangici;
   deliveredDate?: DateStr;
   quality?: Quality;
+  gkkBekleyen?: number;
   excess?: ExcessLine[];
   logo?: SiparisLogo | null;
   /** 3574-1: tek siparişin firma başlığı (bölünmüş kararda orders içinde). */

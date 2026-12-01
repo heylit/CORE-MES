@@ -34,7 +34,7 @@ import {
   OLCU_ALETI_KAYIT_ADEDI, TEDARIKCI_ASKIDA, TEDARIKCI_KOLEKSIYONU, cihazGecerliMi, kalibrasyonAletKimligi, kalibrasyonCihazi, olcuAletleriListesi, kapanmisKayitMi, kaliteSatirlari, redToplami, serbestBirakanNcrMi, serbestBirakmaIstegi, serbestBirakmaPlani, serbestBirakmaSonucu, arsivDegisiyor, kaynakKoleksiyonuMu, onaylaSilinirMi, karantinaIstegi, yalnizArsivDegisiyor, yeniOlcumCihazlari, yoneticiKoleksiyonuMu, yoneticiyeOkunurMu, degisiklikleriSuz,
 } from './kurallar.ts';
 import { TEDARIKCI_FIRMA_ALANI, tedarikciFirmaKimligi, tedarikciFirmalari, tedarikciFirmasiMi, tedarikciOnayDurumlari as onayDurumlari } from './kurallar.ts';
-import { hataliNcrGovdesi, numuneNcrGovdesi, numuneNcrKimligi, sonOlcumler } from './kurallar.ts';
+import { hataliNcrGovdesi, numuneNcrGovdesi, numuneNcrKimligi, sonOlcumler, type GirisDurumu } from './kurallar.ts';
 import { gosterilenRevizyonlar, numuneKarari } from './studyo.ts';
 import type { KmNumune, KmNumuneKarari } from '#paylasilan/sozlesme/kalite-merkezi-studyo.ts';
 import { GIRIS_KARNE_ANAHTARI, girisDurumu, girisGkkEngeli, girisKarneKarari, girisNcrGovdesi, gkkKontrolEngeli, gkkNoBicimi } from './kurallar.ts';
@@ -590,6 +590,14 @@ async function girisKayitlari(db: Db, idler: readonly number[]): Promise<KmGiris
       not: karar?.aciklama ?? gkk?.aciklama ?? null,
     };
   });
+}
+
+// 4046: mal kabul satırının giriş kontrolü durumu; kontrole girmeyen (karantinaya karar bekliyor yazılmamış) satır haritada yoktur.
+// Yetki denetlemez: çağıran modül kendi ucunda denetler.
+export async function girisDurumlari(db: Db, malKabulSatirIdleri: readonly number[]): Promise<Map<number, GirisDurumu>> {
+  const benzersiz = [...new Set(malKabulSatirIdleri)];
+  if (benzersiz.length === 0) return new Map();
+  return new Map((await girisKayitlari(db, benzersiz)).map((k) => [k.malKabulSatirId, k.durum]));
 }
 
 // 3148: mal kabul satırının GKK özeti (3120 malzeme etiketi, 3124). GKK'sı olmayan satır haritada yoktur; kararı henüz verilmemiş ya da

@@ -235,6 +235,8 @@ export const siparisCikisSemasi = siparisSemasi.extend({
   teslimDurumu: z.enum(TESLIM_DURUMLARI),
   // GKK sonucunun satın almadaki karşılığı; GKK kalite modülüyle gelecek (SH2 b), o zamana kadar boş.
   kalite: z.enum(KALITELER).nullable(),
+  // 4046: GKK'sı ya da hatalı miktar kararı bekleyen mal kabul satırı sayısı; varken kalite boştur (karar eksikken sonuç gösterilmez).
+  gkkBekleyen: z.number().int().nonnegative().optional(),
   logo: siparisLogoSemasi.nullable(),
   // 3574-2a: siparişin değişiklik numarası (0: R0, ilk hâl), KDV oranı (boş: finansın genel oranı) ve değişiklik geçmişi
   // (en yeni önce). Geçmiş fiyat taşır: fiyat görmeyen okuyucuya gelmez (S5).
