@@ -25,6 +25,7 @@ interface Oturum { cerez: string; id: number }
 // Sentetik içerik: imza türü belirler (dosya modülü türü içerikten bulur), gerisi rastgele.
 const pdf = (): Buffer => Buffer.concat([Buffer.from('%PDF-1.7\n'), randomBytes(1200)]);
 const step = (): Buffer => Buffer.concat([Buffer.from('ISO-10303-21;\nHEADER;\n'), randomBytes(800)]);
+const glb = (): Buffer => Buffer.concat([Buffer.from('glTF'), randomBytes(800)]);
 // Sentetik ofis belgesi: tek girdili zip (içerik türleri), sıkıştırmasız; sonda merkez dizini. Gerçek belge içeriği yoktur.
 const ofis = (anaTur: string, ekGirdi?: string): Buffer => {
   const girdiler: [string, Buffer][] = [
@@ -239,8 +240,8 @@ describe('ortak dosyalar (gerçek PostgreSQL, gerçek giriş)', () => {
     assert.equal((await oku(operator, `/ortak-dosyalar/klasorler/${gizli.id}/dosyalar/${d1.id}/surumler/1/dosya`)).statusCode, 404);
   });
 
-  test('OD-7 tür sınırı: kabul edilmeyen tür (STEP) 400; başkasının yüklediği içerik bağlanamaz', async () => {
-    const c = await yukle(kalite, duyurular.id, 'Model.step', step());
+  test('OD-7 tür sınırı: kabul edilmeyen tür (GLB) 400; başkasının yüklediği içerik bağlanamaz', async () => {
+    const c = await yukle(kalite, duyurular.id, 'Model.glb', glb());
     assert.equal(c.statusCode, 400, c.body);
     const baskasi = pdf();
     const ozet = await icerikGonder(mudur, baskasi);
@@ -266,6 +267,24 @@ describe('ortak dosyalar (gerçek PostgreSQL, gerçek giriş)', () => {
       method: 'POST', url: `/api/dosyalar/${ozetOf(makro)}/parca`, payload: { sira: 0, toplam: 1, veri: makro.toString('base64') }, headers: { cookie: kalite.cerez },
     });
     assert.equal(red.statusCode, 400, red.body);
+  });
+
+  test('OD-7 CAD türleri (STEP, IGES, STL, DXF) kendi uzantılarıyla yüklenir ve ek olarak iner; uzantı içerikle uyuşmazsa 400', async () => {
+    const iges = Buffer.from(`${`ORN-parca ${randomUUID()}`.padEnd(72, ' ')}S      1\n`, 'latin1');
+    const durumlar: [string, Buffer][] = [
+      ['ORN-govde.step', step()], ['ORN-kapak.stp', step()], ['ORN-flans.igs', iges],
+      ['ORN-pim.stl', metin('solid ORN-pim\nendsolid ORN-pim')], ['ORN-sac.dxf', metin('0\nSECTION\n2\nHEADER\n0\nENDSEC\n0\nEOF')],
+    ];
+    for (const [ad, icerik] of durumlar) {
+      const c = await yukle(kalite, duyurular.id, ad, icerik);
+      assert.equal(c.statusCode, 200, `${ad} ${c.body}`);
+      const inen = await oku(kalite, `/ortak-dosyalar/klasorler/${duyurular.id}/dosyalar/${c.json<OrtakDosya>().id}/surumler/1/dosya`);
+      assert.equal(inen.statusCode, 200, `${ad} ${inen.body}`);
+      assert.ok(inen.rawPayload.equals(icerik), ad);
+      assert.match(String(inen.headers['content-disposition']), /^attachment;/);
+    }
+    const yanlis = await yukle(kalite, duyurular.id, 'ORN-model.dxf', step());
+    assert.equal(yanlis.statusCode, 400, yanlis.body);
   });
 
   test('OD-18 dosya adının uzantısı içerikle uyuşmalı: .bat adlı metin, .exe adlı PDF, uzantısız ad 400; hiçbir kayıt kalmaz', async () => {

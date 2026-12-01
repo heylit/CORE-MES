@@ -142,9 +142,10 @@ export function gorunurMu(id: number, klasorler: ReadonlyMap<number, KlasorDugum
 // OD-6: ad tekilliği tr-TR, büyük-küçük harf duyarsız; Unicode biçimi birleştirilir (aynı görünen iki ad aynı anahtarı alır).
 export const adAnahtari = (ad: string): string => ad.trim().normalize('NFC').toLocaleLowerCase('tr-TR');
 
-// OD-7 (ADR 0030, 9): ortak klasörün kabul ettiği türler. Makrolu tür ve çalıştırılabilir dosya `dosya` modülünce tanınmaz, reddedilir.
+// OD-7 (ADR 0030, 9): ortak klasörün kabul ettiği türler. CAD türleri (STEP, IGES, STL, DXF) müşteriden gelen çizim ve model içindir;
+// yalnız indirilir, sunucuda açılmaz. Makrolu tür ve çalıştırılabilir dosya `dosya` modülünce tanınmaz, reddedilir.
 export const ORTAK_DOSYA_TURLERI = [
-  'pdf', 'png', 'jpeg', 'webp', 'docx', 'xlsx', 'pptx', 'txt', 'csv',
+  'pdf', 'png', 'jpeg', 'webp', 'docx', 'xlsx', 'pptx', 'txt', 'csv', 'step', 'iges', 'stl', 'dxf',
 ] as const satisfies readonly DosyaTuru[];
 export type OrtakDosyaTuru = (typeof ORTAK_DOSYA_TURLERI)[number];
 
@@ -153,6 +154,7 @@ export type OrtakDosyaTuru = (typeof ORTAK_DOSYA_TURLERI)[number];
 const UZANTILAR: Readonly<Record<OrtakDosyaTuru, readonly string[]>> = {
   pdf: ['pdf'], png: ['png'], jpeg: ['jpg', 'jpeg', 'jpe', 'jfif'], webp: ['webp'],
   docx: ['docx'], xlsx: ['xlsx'], pptx: ['pptx'], txt: ['txt', 'csv'], csv: ['csv', 'txt'],
+  step: ['step', 'stp'], iges: ['iges', 'igs'], stl: ['stl'], dxf: ['dxf'],
 };
 const ortakTurMu = (tur: string): tur is OrtakDosyaTuru => (ORTAK_DOSYA_TURLERI as readonly string[]).includes(tur);
 

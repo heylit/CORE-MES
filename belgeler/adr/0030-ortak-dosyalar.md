@@ -42,7 +42,8 @@ Seçenek a.
    Klasörde aynı adlı iki etkin dosya ya da aynı ebeveynde aynı adlı iki klasör olamaz (benzersiz dizin).
 8. **İz.** Yükleme, indirme, taşıma, arşiv, geri alma ve yetki değişikliği denetim kaydına yazılır (ADR 0008 eki); Geçmiş sekmesi
    bundan okur. Kişi ve zaman sunucudan gelir; her yazma ayrı uç ve sürüm denetimlidir.
-9. **Türler ve sınır.** Ortak klasör ofis belgesi (docx, xlsx, pptx), düz metin ve csv kabul eder; tür ilk baytlardan bulunur,
+9. **Türler ve sınır.** Ortak klasör PDF ve resmin yanında ofis belgesi (docx, xlsx, pptx), düz metin, csv ve CAD dosyası (STEP, IGES,
+   STL, DXF; 3997 a) kabul eder; tür ilk baytlardan bulunur,
    sunucuda açılmaz ve önizlenmez, yalnız ek olarak indirilir. Makrolu tür (docm, xlsm) ve çalıştırılabilir dosya reddedilir.
    Depo sınırı `dosya` modülünden okunur, kopyalanmaz.
 10. **Windows paylaşımı ayrıdır.** Sunucudaki gerçek paylaşım klasörünü ya da NTFS yetkisini değiştiren bağlayıcı bu ADR'nin

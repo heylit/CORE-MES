@@ -11,7 +11,7 @@ Test adları başlığın başıdır.
 | OD-4 Bilinmeyen klasör `yok` | - | `OD-4 ...` |
 | OD-5 Görünmez klasör listede yok, doğrudan istek 404 | `OD-2/5 ...` | aynı test: 404; `kurallar.test.ts` `OD-5` |
 | OD-6 Ad anahtarı tr-TR, harf duyarsız | `OD-6 ...` | `OD-10 ...` (aynı ad 409) |
-| OD-7 Tür sınırı ve yükleyen bağlar | `OD-11 ...` (PDF) | `OD-7 ...` (STEP 400, başkasının içeriği 400) |
+| OD-7 Tür sınırı ve yükleyen bağlar | `OD-11 ...` (PDF), `OD-7 CAD türleri ...` (STEP, STP, IGS, STL, DXF) | `OD-7 ...` (GLB 400, başkasının içeriği 400; STEP içerik .dxf adla 400) |
 | OD-8 Sayfa işlemi şart | - | `OD-8 ...` (403) |
 | OD-9 Kökü yalnız yönetici açar | `OD-9 ...` | aynı test: 403 |
 | OD-10 Alt klasör yonetir ister | `OD-10 ...` | aynı test: ekler 403, aynı ad 409, `/` 400 |
