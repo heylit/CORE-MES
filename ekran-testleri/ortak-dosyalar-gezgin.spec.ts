@@ -7,7 +7,7 @@ const PDF = (ek: string) => Buffer.from(`%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 
 
 test.describe('ortak dosyalar, gezgin ve önizleme (4096 a)', () => {
   test('liste satır kipinde, satıra basınca önizleme açılır, sayfa yana taşmaz', async ({ page, ac }, bilgi) => {
-    const ad = `ORN-4096 ${bilgi.project.name}`;
+    const ad = `ORN-4096-2 ${bilgi.project.name}`;
     const genis = (page.viewportSize()?.width ?? 0) >= 768;
     await ac('/ortak-dosyalar');
     const agacAc = page.getByRole('button', { name: 'Klasörler ve listeler', exact: true });
@@ -22,13 +22,13 @@ test.describe('ortak dosyalar, gezgin ve önizleme (4096 a)', () => {
     } else {
       await klasor.click();
     }
-    const satir = page.getByRole('row').filter({ hasText: 'ORN-4096-cizim.pdf' });
+    const satir = page.getByRole('row').filter({ hasText: 'ORN-4096-montaj-plakasi-kontrol-cizimi-r12.pdf' });
     await expect(satir.or(page.getByText('Bu klasörde dosya yok.'))).toBeVisible();
     if (await satir.count() === 0) {
       // İçerik koşuya özgü: önceki koşunun dosyası "aynı dosya" sorusunu açmasın.
       const ek = `${ad} ${String(Date.now())}`;
       await page.locator('input[type="file"][multiple]').setInputFiles([
-        { name: 'ORN-4096-cizim.pdf', mimeType: 'application/pdf', buffer: PDF(`cizim ${ek}`) },
+        { name: 'ORN-4096-montaj-plakasi-kontrol-cizimi-r12.pdf', mimeType: 'application/pdf', buffer: PDF(`cizim ${ek}`) },
         { name: 'ORN-4096-rapor.pdf', mimeType: 'application/pdf', buffer: PDF(`rapor ${ek}`) },
       ]);
       await page.getByRole('dialog').getByRole('button', { name: 'Yükle', exact: true }).click();
@@ -41,20 +41,20 @@ test.describe('ortak dosyalar, gezgin ve önizleme (4096 a)', () => {
       await expect(page.locator('.tc-od-dosya-liste [data-kip="kart"]'), 'liste kart yığınına düşmez').toHaveCount(0);
     }
     if (genis) {
-      // Dar kapta liste yana kaysa da satırın işlemleri listenin içinde görünür kalır (sağda sabit).
-      const indirDugmesi = await satir.getByRole('button', { name: 'ORN-4096-cizim.pdf indir' }).boundingBox();
+      // Dar kapta da satırın son işlem düğmesi listenin içinde görünür (ortak tablo 1024 altında sağ sütunu sabitlemez).
+      const sonDugme = await satir.getByRole('button').last().boundingBox();
       const liste = await page.locator('.tc-od-dosya-liste').boundingBox();
-      expect(indirDugmesi !== null && liste !== null && indirDugmesi.x + indirDugmesi.width <= liste.x + liste.width + 1, 'işlemler görünür').toBe(true);
+      expect(sonDugme !== null && liste !== null && sonDugme.x + sonDugme.width <= liste.x + liste.width + 1, 'işlemler görünür').toBe(true);
     }
-    await satir.getByText('ORN-4096-cizim.pdf').click();
-    const panel = page.getByRole('complementary', { name: 'ORN-4096-cizim.pdf önizleme' });
+    await satir.getByText('ORN-4096-montaj-plakasi-kontrol-cizimi-r12.pdf').click();
+    const panel = page.getByRole('complementary', { name: 'ORN-4096-montaj-plakasi-kontrol-cizimi-r12.pdf önizleme' });
     await expect(panel).toBeVisible();
     await expect(panel.locator('iframe')).toBeVisible();
     await expect(panel.getByRole('button', { name: 's1 indir' })).toBeVisible();
     if (genis) {
-      const indirDugmesi = await satir.getByRole('button', { name: 'ORN-4096-cizim.pdf indir' }).boundingBox();
+      const sonDugme = await satir.getByRole('button').last().boundingBox();
       const liste = await page.locator('.tc-od-dosya-liste').boundingBox();
-      expect(indirDugmesi !== null && liste !== null && indirDugmesi.x + indirDugmesi.width <= liste.x + liste.width + 1, 'önizleme açıkken işlemler görünür').toBe(true);
+      expect(sonDugme !== null && liste !== null && sonDugme.x + sonDugme.width <= liste.x + liste.width + 1, 'önizleme açıkken işlemler görünür').toBe(true);
     }
     if ((page.viewportSize()?.width ?? 0) >= 1280) {
       const p = await panel.boundingBox();

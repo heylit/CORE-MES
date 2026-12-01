@@ -272,6 +272,7 @@ tr:has(.tc-od-secili) > td { background: color-mix(in srgb, var(--hazard) 16%, t
 }
 @container od-liste (max-width: 639px) {
   .tc-od-dosya-liste [data-sutun="tarih"] { display: none; }
+  .tc-od-dosya-liste .tc-od-ad { max-width: calc(var(--acilir-encok) * .6); }
 }
 @container od-sayfa (max-width: 600px) {
   .tc-od-birak-ipucu { display: none; }
