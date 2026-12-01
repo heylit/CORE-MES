@@ -34,6 +34,9 @@ function kaynakParcalari(a: SureAdimi): [string, string | null] | null {
 // "Hazırlık" alanıyla karışmasın.
 const TURLER = [['hazirlik', 'Hazırlık + ayar'], ['islem', 'İşlem'], ['degisim', 'Değişim']] as const;
 type Tur = (typeof TURLER)[number][0];
+// 4097 Arayüz bakışı: sütunlar tür çifti olarak (teorik, gerçek) ve işlem önde dizilir ki asıl iş olan gerçekleşen işlem girdisi 1280'de
+// kaydırmadan görünsün; başlıklar kısadır (birim dakikadır, sayaç satırı söyler).
+const SUTUN_TURLERI: ReadonlyArray<[Tur, string, string]> = [['islem', 'İşlem', 'işlem'], ['hazirlik', 'Hazırlık + ayar', 'hazırlık+ayar'], ['degisim', 'Değişim', 'değişim']];
 const KAYNAK_ADI = { elle: 'Elle', terminal: 'Terminal' } as const;
 const URUN_SAYFASI = 10;
 const IZGARA = 'recete-rota-sureler';
@@ -165,25 +168,27 @@ export function Sureler({ veri, yetki, kimlik }: EkranOzellikleri) {
       );
     };
     return [
-      { anahtar: 'urun', baslik: 'Ürün', sabit: 'sol', sirala: true, csv: (s) => `${s.kod} ${s.ad}`,
-        hucre: (s) => <span className="tc-rr2-iki"><b>{s.kod}</b><small>{s.ad}</small></span> },
-      { anahtar: 'rev', baslik: 'Rev', kirilmaz: true, sirala: true, csv: (s) => s.revNo, hucre: (s) => s.revNo ?? YOK },
+      // Revizyon ürünün altında yazılır (ayrı sütun ilk ekranda yer tutuyordu).
+      { anahtar: 'urun', baslik: 'Ürün', sabit: 'sol', sirala: true, csv: (s) => `${s.kod} ${s.ad} Rev ${s.revNo ?? YOK}`,
+        hucre: (s) => <span className="tc-rr2-iki"><b>{s.kod}</b><small>{s.ad} · Rev {s.revNo ?? YOK}</small></span> },
       { anahtar: 'opNo', kartta: true, baslik: 'Op no', hizala: 'sag', mono: true, kirilmaz: true, sirala: true, csv: (s) => s.adim.opNo, hucre: (s) => <b>{String(s.adim.opNo)}</b> },
       { anahtar: 'operasyon', kartta: true, baslik: 'Operasyon', sirala: true, csv: (s) => s.adim.operasyonTipi.ad, hucre: (s) => s.adim.operasyonTipi.ad },
       { anahtar: 'kaynak', kartta: true, baslik: 'Kaynak', sirala: true, csv: (s) => kaynakParcalari(s.adim)?.join(' ') ?? null, hucre: (s) => {
           const k = kaynakParcalari(s.adim);
-          return k === null ? null : <span className="tc-rr2-iki"><b>{k[0]}</b>{k[1] !== null && <small>{k[1]}</small>}</span>;
+          return k === null ? null : <span className="tc-rr2-iki tc-rr2-sure-kaynak"><b>{k[0]}</b>{k[1] !== null && <small>{k[1]}</small>}</span>;
         } },
-      ...TURLER.map(([t, e]): Sutun<SureSatiri> => ({
-        anahtar: `t-${t}`, kartta: true, baslik: `Teorik ${e.toLocaleLowerCase('tr-TR')} (dk)`, hizala: 'sag', mono: true, kirilmaz: true, sirala: true,
-        csv: (s) => teorikDk(s.adim, t), hucre: (s) => { const v = teorikDk(s.adim, t); return v === null ? null : sayi(v); },
-      })),
-      { anahtar: 'degisimOrani', baslik: 'Değişim %', hizala: 'sag', mono: true, kirilmaz: true, sirala: true,
-        csv: (s) => ondalik(s.adim.teorik.degisimOraniYuzde), hucre: (s) => oranMetni(ondalik(s.adim.teorik.degisimOraniYuzde)) },
-      ...TURLER.map(([t, e]): Sutun<SureSatiri> => ({
-        anahtar: `g-${t}`, kartta: true, kartTamSatir: true, baslik: `Gerçekleşen ${e.toLocaleLowerCase('tr-TR')} (dk)`, hizala: 'sag', sirala: true,
-        csv: (s) => ortancaDk(s.adim, t), hucre: (s) => gerceklesen(s, t, e),
-      })),
+      ...SUTUN_TURLERI.flatMap(([t, e, kisa]): Sutun<SureSatiri>[] => [
+        {
+          anahtar: `t-${t}`, kartta: true, baslik: `Teorik ${kisa}`, hizala: 'sag', mono: true, kirilmaz: true, sirala: true, bossaGizle: t === 'degisim',
+          csv: (s) => teorikDk(s.adim, t), hucre: (s) => { const v = teorikDk(s.adim, t); return v === null ? null : sayi(v); },
+        },
+        {
+          anahtar: `g-${t}`, kartta: true, kartTamSatir: true, baslik: `Gerçek ${kisa}`, hizala: 'sag', sirala: true,
+          csv: (s) => ortancaDk(s.adim, t), hucre: (s) => gerceklesen(s, t, e),
+        },
+      ]),
+      { anahtar: 'degisimOrani', baslik: 'Değişim %', hizala: 'sag', mono: true, kirilmaz: true, sirala: true, bossaGizle: true,
+        csv: (s) => ondalik(s.adim.teorik.degisimOraniYuzde), hucre: (s) => { const v = ondalik(s.adim.teorik.degisimOraniYuzde); return v === null ? null : oranMetni(v); } },
       // Plan sütunu (2564 a/4): yalnız planın teorikten farklı süre kullandığı adımda dolar; listede hiç yoksa sütun çizilmez.
       { anahtar: 'plan', kartta: true, kartTamSatir: true, baslik: 'Plan', bossaGizle: true,
         csv: (s) => (planFarkli(s.adim) ? 'Teorikten farklı' : null), hucre: (s) => (planFarkli(s.adim) ? (
@@ -235,7 +240,7 @@ export function Sureler({ veri, yetki, kimlik }: EkranOzellikleri) {
         <>
           <p className="tc-rr2-not" role="status" aria-label="Adım sayısı">
             {izgara.satirlar.length === satirlar.length ? `${String(satirlar.length)} adım` : `${String(izgara.satirlar.length)} / ${String(satirlar.length)} adım`}
-            {` · ${String(suzulen.length)} üründen ${String(gorunen.length)} ürün bu sayfada`}
+            {` · ${String(suzulen.length)} üründen ${String(gorunen.length)} ürün bu sayfada · süreler dakikadır`}
           </p>
           <Tablo
             etiket="Süreler" kip="kayit" sutunlar={sutunlar} satirlar={izgara.satirlar} satirAnahtari={(s) => s.adim.adimId}

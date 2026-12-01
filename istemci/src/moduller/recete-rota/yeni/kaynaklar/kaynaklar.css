@@ -15,9 +15,10 @@
 /* Satır içi girdi: tablo hücresinde ve kart kipinde dar kalır. */
 .tc-rr2-girdi { min-width: 0; width: 100%; max-width: var(--damga); }
 .tc-rr2-sayi { max-width: var(--dokunma-x24); text-align: right; }
-/* Gerçekleşen hücresi: girdi ve iki rozet üst satırda, özet ve Kabul et altta tam satır; ızgara sütun genişliğini üst satırdan ölçer. */
-.tc-rr2-olcum { display: inline-grid; grid-template-columns: repeat(3, auto); align-items: center; justify-content: end; justify-items: end; gap: var(--b-1); }
-.tc-rr2-olcum > .tc-dugme { grid-column: 1 / -1; }
+/* Gerçekleşen hücresi dar kalır (4097): girdi üstte tam satır, sapma ve kaynak rozeti yan yana, özet ve Kabul et altta. */
+.tc-rr2-olcum { display: inline-grid; grid-template-columns: repeat(2, auto); align-items: center; justify-content: end; justify-items: end; gap: var(--b-1); }
+.tc-rr2-olcum > .tc-alan-kutu, .tc-rr2-olcum > .tc-dugme { grid-column: 1 / -1; }
+.tc-rr2-sure-kaynak { max-width: var(--damga-dar); }
 .tc-rr2-olcum-ozet { grid-column: 1 / -1; text-align: end; color: var(--muted); font-size: var(--yazi-xs); font-variant-numeric: tabular-nums; }
 .tc-rr2-olcum-az { color: var(--hazard-ink); font-weight: 600; }
 .tc-rr2-renk { min-height: var(--dokunma); min-width: var(--dokunma); padding: var(--b-1); border: var(--cizgi-ince) solid var(--edge); border-radius: var(--yari-1); background: var(--panel); }

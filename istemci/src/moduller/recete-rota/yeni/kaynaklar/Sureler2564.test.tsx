@@ -163,7 +163,7 @@ describe('4097 Süreler ortak ızgara', () => {
   it('gerçekleşen sütununa göre sıralama ortancayı kullanır; boş ortanca sonda kalır', async () => {
     const { tablo } = await ac();
     expect(sira(tablo)).toEqual(['41', '42', '43']);
-    fireEvent.click(within(tablo).getByRole('button', { name: 'Gerçekleşen işlem (dk)' }));
+    fireEvent.click(within(tablo).getByRole('button', { name: 'Gerçek işlem' }));
     expect(sira(tablo)).toEqual(['42', '41', '43']);
   });
 
@@ -200,12 +200,12 @@ describe('4097 Süreler ortak ızgara', () => {
     expect(istekler.some((i) => i.yol === '/rota/revizyonlar/8/sureler')).toBe(false);
   });
 
-  it('telefonda kayıt kartı: operasyon, teorik ve gerçekleşen görünür; rev ve değişim % gizlenir', async () => {
+  it('telefonda kayıt kartı: operasyon, kaynak, teorik ve gerçekleşen görünür; rev ürünün altındadır', async () => {
     vi.stubGlobal('matchMedia', (s: string) => ({ matches: s === '(max-width: 767px)' || s === '(max-width: 1023px)', addEventListener: () => undefined, removeEventListener: () => undefined }));
     const { tablo } = await ac();
     const op10 = satirAl(tablo, 41) as HTMLElement;
     const gizli = (a: string) => op10.querySelector(`td[data-sutun="${a}"]`)?.hasAttribute('data-kart-gizli');
     expect(['operasyon', 'kaynak', 't-islem', 'g-islem'].map(gizli)).toEqual([false, false, false, false]);
-    expect(['rev', 'degisimOrani'].map(gizli)).toEqual([true, true]);
+    expect(op10.querySelector('td[data-sutun="rev"]')).toBeNull();
   });
 });

@@ -59,12 +59,13 @@ describe('R2 Süreler', () => {
     const hazirlik = await within(bolge).findByRole('textbox', { name: 'Gerçekleşen hazırlık + ayar dakika, MM-0001 OP 10' });
     // 4097: ortak ızgara, tür başına ayrı sütun; kaynak istasyon koduyla, altında istasyon adı ve makine kodu; operasyon yalnız adıyla.
     const tablo = within(bolge).getByRole('table', { name: 'Süreler' });
-    expect(within(tablo).getByRole('columnheader', { name: 'Teorik hazırlık + ayar (dk)' })).toBeTruthy();
-    expect(within(tablo).getByRole('columnheader', { name: 'Gerçekleşen işlem (dk)' })).toBeTruthy();
+    expect(within(tablo).getByRole('columnheader', { name: 'Teorik hazırlık+ayar' })).toBeTruthy();
+    expect(within(tablo).getByRole('columnheader', { name: 'Gerçek işlem' })).toBeTruthy();
     const satir = tablo.querySelector<HTMLElement>('tr[data-satir="41"]') as HTMLElement;
-    const hucre = within(satir).getAllByRole('cell').map((h) => h.textContent);
-    expect(hucre.slice(1, 5)).toEqual(['A', '10', 'Tornalama', 'IST-1Torna istasyonu · M-1']);
-    expect(hucre.slice(5, 9)).toEqual(['30', '5', '1', '%20']);
+    const hucre = (a: string) => satir.querySelector(`td[data-sutun="${a}"]`)?.textContent;
+    expect(hucre('urun')).toContain('Rev A');
+    expect(['opNo', 'operasyon', 'kaynak'].map(hucre)).toEqual(['10', 'Tornalama', 'IST-1Torna istasyonu · M-1']);
+    expect(['t-islem', 't-hazirlik', 't-degisim', 'degisimOrani'].map(hucre)).toEqual(['5', '30', '1', '%20']);
     yaz(hazirlik, '3,5');
     await waitFor(() => expect(yazmalar(istekler)).toHaveLength(1));
     expect(yazmalar(istekler)[0]).toMatchObject({ yol: '/rota/adimlar/41/gerceklesen-sure', govde: { tur: 'hazirlik', sureDk: 3.5, makineId: null, okunanId: null } });
