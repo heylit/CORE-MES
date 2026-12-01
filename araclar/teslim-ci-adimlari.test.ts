@@ -63,8 +63,9 @@ test('ekranSuzgeci CI ile aynı düzenli ifadeyi kurar; ekran adımları CI sır
   assert.ok(!new RegExp(ekranSuzgeci(['ekran-testleri/stok.spec.ts'])[0]!).test('/a/ekran-testleri/stok-sayfa.spec.ts'));
   assert.deepEqual(ekranAdimlari([]), []);
   assert.deepEqual(ekranAdimlari(['ekran-testleri/stok.spec.ts']).map((a) => a.ad), ['örnek veri (npm run ekran:hazirla)', 'arkon derlemesi', 'istemci derlemesi', 'ekran testleri (1 dosya)']);
-  const o = ekranOrtami({ TMIV2_PG_PORT: '5', TMPDIR: '/tmp' }, '/d/tmp', { TMIV2_EKRAN_TARAYICI: ' /usr/bin/chrome ', TMIV2_PG_PORT: '9' });
+  const o = ekranOrtami({ TMIV2_PG_PORT: '5', TMPDIR: '/tmp' }, '/d/tmp', '/usr/bin/chrome');
   assert.deepEqual(o, { TMIV2_PG_PORT: '5', CI: '1', TMPDIR: '/d/tmp', TMP: '/d/tmp', TEMP: '/d/tmp', TMIV2_EKRAN_TARAYICI: '/usr/bin/chrome' });
+  assert.equal(ekranOrtami({}, '/d/tmp', null)['TMIV2_EKRAN_TARAYICI'], undefined);
 });
 
 test('korumaCiktisiniAyir: gerçek veri ve korumalı yol ayrılır, değer içermeyen başka hata ayrı kalır', () => {
