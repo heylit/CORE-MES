@@ -72,7 +72,7 @@ function cevapTuruUyar(oge: Oge, c: OgeCevabi): boolean {
     case 'tablo': return 'satirlar' in c;
     case 'faaliyet-tablosu': return 'faaliyetler' in c;
     case 'ek': return 'ekler' in c;
-    case 'sabit-metin': return false;
+    case 'sabit-metin': case 'bolum-basligi': case 'imza-kutulari': return false;
   }
 }
 

@@ -5,7 +5,11 @@ export const SABLON_DURUMLARI = ['taslak', 'yayinda', 'arsiv'] as const;
 export const SAYFA_YONLERI = ['dikey', 'yatay'] as const;
 export const KAYIT_DURUMLARI = ['taslak', 'onay-bekliyor', 'geri-gonderildi', 'onaylandi'] as const;
 
-export const OGE_TURLERI = ['alan', 'bagli-alan', 'kontrol-maddeleri', 'puan-tablosu', 'tablo', 'faaliyet-tablosu', 'sabit-metin', 'ek'] as const;
+export const OGE_TURLERI = [
+  'alan', 'bagli-alan', 'kontrol-maddeleri', 'puan-tablosu', 'tablo', 'faaliyet-tablosu', 'sabit-metin', 'ek', 'bolum-basligi', 'imza-kutulari',
+] as const;
+// 4102: kâğıt başlığındaki gizlilik derecesi (şirket formlarında görülen iki değer); boşsa başlıkta satır çıkmaz.
+export const GIZLILIK_DERECELERI = ['tasnif-disi', 'hizmete-ozel'] as const;
 export const ALAN_TIPLERI = ['metin', 'cok-satir', 'sayi', 'tarih', 'saat', 'secim', 'coklu', 'evet-hayir'] as const;
 // Bağlı alan başka modülün kaydını seçer; kayıtta kimlik ve o anki görünen adın kopyası tutulur.
 export const BAGLI_KAYNAKLAR = ['kisi', 'firma', 'is-emri', 'malzeme', 'istasyon', 'olcu-aleti'] as const;

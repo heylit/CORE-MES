@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import { sablonIcerigiSemasi } from '#paylasilan/sozlesme/formlar.ts';
 import { baglamCevaplari, cevapHatalari, siradakiNumara, secimKaynagi, secimSatiri, doldurmaReddi, dolduranRolReddi, olcumSonucu, onayReddi, puanOrtalamasi, sablonHatalari, satirSonuclari, sayiOku, yazmaReddi } from './kurallar.ts';
+import { TEMEL_SABLONLAR } from './temel-sablonlar.ts';
 
 const icerik = sablonIcerigiSemasi.parse({ ogeler: [
   { anahtar: 'tedarikci', baslik: 'Tedarikçi', tur: 'bagli-alan', kaynak: 'firma', zorunlu: true },
@@ -172,5 +173,50 @@ describe('siradakiNumara (4102)', () => {
   });
   test('başka biçimdeki ve eksik numaralar sayılmaz', () => {
     assert.equal(siradakiNumara('ORN', 'KAL', ['KAL.FR.050', 'ORN.KAL.FR.01A', 'ORN.KAL.FR.', 'ORN-KAL-FR-007']), 'ORN.KAL.FR.001');
+  });
+});
+
+describe('yeni öğe türleri ve gizlilik (4102-2b)', () => {
+  const yeni = {
+    gizlilik: 'hizmete-ozel',
+    ogeler: [
+      { anahtar: 'tarih', baslik: 'Tarih', tur: 'alan', tip: 'tarih', yarim: true },
+      { anahtar: 'giris', baslik: 'Giriş kontrolü', tur: 'bolum-basligi' },
+      { anahtar: 'imzalar', baslik: 'İmzalar', tur: 'imza-kutulari', roller: ['ORN-Hazırlayan', 'ORN-Onaylayan'] },
+    ],
+  };
+
+  test('sözleşme bölüm başlığını, imza kutularını, yarım alanı ve gizlilik derecesini kabul eder; gizlilik boş olabilir', () => {
+    const s = sablonIcerigiSemasi.parse(yeni);
+    assert.equal(s.gizlilik, 'hizmete-ozel');
+    assert.deepEqual(s.ogeler.map((o) => o.tur), ['alan', 'bolum-basligi', 'imza-kutulari']);
+    assert.equal(sablonIcerigiSemasi.parse({ ogeler: [] }).gizlilik ?? null, null);
+  });
+
+  test('imza kutusu en az bir, en çok altı rol; bilinmeyen gizlilik derecesi reddedilir', () => {
+    const imza = (roller: string[]) => sablonIcerigiSemasi.safeParse({ ogeler: [{ anahtar: 'i', baslik: 'İ', tur: 'imza-kutulari', roller }] }).success;
+    assert.equal(imza([]), false);
+    assert.equal(imza(['a', 'b', 'c', 'd', 'e', 'f']), true);
+    assert.equal(imza(['a', 'b', 'c', 'd', 'e', 'f', 'g']), false);
+    assert.equal(sablonIcerigiSemasi.safeParse({ ...yeni, gizlilik: 'gizli' }).success, false);
+  });
+
+  test('bölüm başlığı ve imza kutusu cevap almaz; onayda zorunlu sayılmaz', () => {
+    const s = sablonIcerigiSemasi.parse(yeni);
+    const h = cevapHatalari(s, { giris: { deger: 'x' }, imzalar: { deger: 'x' } }, false).map((x) => x.anahtar);
+    assert.deepEqual(h.sort(), ['giris', 'imzalar']);
+    assert.deepEqual(cevapHatalari(s, {}, true), []);
+  });
+});
+
+describe('temel şablonlar (4102-4)', () => {
+  test('sekiz aile, anahtarlar tekil; her biri hatasız yayınlanabilir ve örnek dışı veri taşımaz', () => {
+    assert.equal(TEMEL_SABLONLAR.length, 8);
+    assert.equal(new Set(TEMEL_SABLONLAR.map((t) => t.anahtar)).size, 8);
+    for (const t of TEMEL_SABLONLAR) {
+      assert.ok(t.icerik.ogeler.length > 0, t.anahtar);
+      assert.deepEqual(sablonHatalari(t.icerik), [], t.anahtar);
+    }
+    assert.equal(TEMEL_SABLONLAR.find((t) => t.anahtar === 'takip-cizelgesi')?.yon, 'yatay');
   });
 });

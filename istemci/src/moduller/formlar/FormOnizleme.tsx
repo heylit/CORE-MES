@@ -1,9 +1,9 @@
 import type { Oge } from '#paylasilan/sozlesme/formlar.ts';
 import { Simge } from '../../ortak/arayuz/index.ts';
-import { ALAN_TIPI_ADI, KAYNAK_ADI, OGE_BILGISI } from './gorunum.ts';
+import { ALAN_TIPI_ADI, KAYNAK_ADI, OGE_BILGISI, ogeNumaralari, yarimMi } from './gorunum.ts';
 
 // Şablonun kâğıt düzeninde salt okunur görünümü (karar 4016 a: A kâğıt düzeni): başlıktan sonra öğeler sırayla, altta imza bloğu.
-function OgeGovdesi({ oge }: { oge: Oge }) {
+export function OgeGovdesi({ oge }: { oge: Oge }) {
   switch (oge.tur) {
     case 'alan':
       return <div className="tc-frm-kutu">{ALAN_TIPI_ADI[oge.tip]}{oge.birim ? ` (${oge.birim})` : ''}{oge.secenekler.length > 0 ? `: ${oge.secenekler.join(', ')}` : ''}</div>;
@@ -49,20 +49,37 @@ function OgeGovdesi({ oge }: { oge: Oge }) {
       return <p className="tc-frm-metin">{oge.metin}</p>;
     case 'ek':
       return <div className="tc-frm-kutu"><Simge ad="camera" boyut="k" /> {`En çok ${String(oge.enCok)} dosya ya da fotoğraf`}</div>;
+    case 'bolum-basligi':
+      return null;
+    case 'imza-kutulari':
+      return <ImzaKutulari roller={oge.roller} />;
   }
 }
 
+// 4102: rol adlı imza kutuları; kâğıtta elle imzalanır, ekranda boş kutu.
+export function ImzaKutulari({ roller }: { roller: readonly string[] }) {
+  return (
+    <div className="tc-frm-imza tc-frm-imza-kutulari">
+      {roller.map((r, i) => <div key={`${String(i)}-${r}`}><span>{r}</span><strong>Ad soyad · tarih · imza</strong></div>)}
+    </div>
+  );
+}
+
+// Öğenin kâğıttaki kabı: bölüm başlığı ara başlık gibi, yarım alan yanındakiyle aynı satırda.
+export const ogeSinifi = (o: Oge, ek = 'tc-frm-oge'): string =>
+  [ek, o.tur === 'bolum-basligi' ? 'tc-frm-bolum-basligi' : null, yarimMi(o) ? 'tc-frm-yarim' : null].filter(Boolean).join(' ');
+
 export function FormOgeleri({ ogeler }: { ogeler: readonly Oge[] }) {
-  if (ogeler.length === 0) return <p className="tc-frm-soluk">Şablonda henüz öğe yok. Soldaki listeden öğe ekleyin.</p>;
-  let no = 0;
+  if (ogeler.length === 0) return <p className="tc-frm-soluk">Şablonda henüz öğe yok. Öğe ekle düğmeleriyle ekleyin.</p>;
+  const numaralar = ogeNumaralari(ogeler);
   return (
     <ol className="tc-frm-ogeler">
-      {ogeler.map((o) => {
-        if (o.tur !== 'sabit-metin') no += 1;
+      {ogeler.map((o, i) => {
+        const no = numaralar[i] ?? null;
         return (
-          <li key={o.anahtar} className="tc-frm-oge">
+          <li key={o.anahtar} className={ogeSinifi(o)}>
             <h3 className="tc-frm-oge-baslik">
-              {o.tur !== 'sabit-metin' && <span className="tc-frm-no" aria-hidden="true">{no}</span>}
+              {no !== null && <span className="tc-frm-no" aria-hidden="true">{no}</span>}
               {o.baslik}
               {(o.tur === 'alan' || o.tur === 'bagli-alan') && o.zorunlu && <span className="tc-frm-zorunlu" aria-label="zorunlu"> *</span>}
             </h3>
