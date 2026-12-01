@@ -8,6 +8,7 @@ import type { KayitAramaCevabi } from '#paylasilan/sayfa-tanimi.ts';
 import { denetimYaz } from '../../denetim/disari.ts';
 import { rolAl, rolAta, yoneticiOlustur } from '../../kisiler/disari.ts';
 import { kimlikCozucu } from '../../oturum/disari.ts';
+import { rolluGiris } from '#cekirdek/test-yetki.ts';
 
 const PAROLA = 'dogru-parola-1';
 
@@ -99,6 +100,19 @@ describe('üretim emirleri genel arama ucu (kart #1221, gerçek PostgreSQL)', ()
       const { sonuclar } = c.govde as { sonuclar: { tur: string; anahtar: string; yol: string }[] };
       assert.deepEqual(sonuclar.filter((s) => s.tur === 'emir').map((s) => [s.anahtar, s.yol]), [[`emir#${ilk!.id}`, `/uretim-emirleri/${ilk!.id}`]], q);
     }
+  });
+
+  // 4016-3 b: formu dolduran, emir listesini okuyamasa da bağlı alanda emri yalnız emir no ve parçayla seçer.
+  test('seçim ucu formu dolduranda emir no ve parçayı verir; işlemsiz 403', async () => {
+    const cerez = rolluGiris({ giris: app, vt: vt(), kisiOlustur: yoneticiOlustur });
+    const dolduran = await cerez(['formlar.doldur']);
+    const c = await istek(dolduran, 'GET', '/uretim-emirleri/secim-ara?q=p-ara-1');
+    assert.equal(c.durum, 200, JSON.stringify(c.govde));
+    const [ilk] = await vt().sorgu<{ id: number; emirNo: string }>("SELECT id, emir_no AS \"emirNo\" FROM uretim_emri WHERE parca_no = 'P-ARA-1'");
+    assert.deepEqual(c.govde, { sonuclar: [{ id: ilk!.id, kod: ilk!.emirNo, ad: 'P-ARA-1 Arama Flanşı', aktif: true, ust: null }], dahaVar: false });
+    // Dolduran emir ayrıntısına ve Ctrl K emir kaynağına yine erişemez.
+    assert.equal((await istek(dolduran, 'GET', '/uretim-emirleri/ara?q=arama')).durum, 403);
+    assert.equal((await istek(yetkisiz, 'GET', '/uretim-emirleri/secim-ara?q=arama')).durum, 403);
   });
 
   test('reddedilen: emir listesini okuyamayan 403, oturumsuz 401, kısa sorgu 400; eşleşmeyen sorgu boş döner', async () => {

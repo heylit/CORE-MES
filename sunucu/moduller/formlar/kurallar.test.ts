@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import { sablonIcerigiSemasi } from '#paylasilan/sozlesme/formlar.ts';
-import { baglamCevaplari, cevapHatalari, doldurmaReddi, olcumSonucu, onayReddi, puanOrtalamasi, sablonHatalari, satirSonuclari, sayiOku, yazmaReddi } from './kurallar.ts';
+import { baglamCevaplari, cevapHatalari, secimKaynagi, secimSatiri, doldurmaReddi, olcumSonucu, onayReddi, puanOrtalamasi, sablonHatalari, satirSonuclari, sayiOku, yazmaReddi } from './kurallar.ts';
 
 const icerik = sablonIcerigiSemasi.parse({ ogeler: [
   { anahtar: 'tedarikci', baslik: 'Tedarikçi', tur: 'bagli-alan', kaynak: 'firma', zorunlu: true },
@@ -80,6 +80,29 @@ describe('formlar kuralları', () => {
     assert.deepEqual(baglamCevaplari(ic, { tur: 'emir', id: 55, ad: 'ORN-E-0055' }), { emir: { bagli: { id: 55, ad: 'ORN-E-0055' } } });
     assert.deepEqual(baglamCevaplari(ic, { tur: 'ncr', id: 7, ad: 'ORN-NCR-7' }), {});
     assert.deepEqual(baglamCevaplari(ic, null), {});
+  });
+
+  test('seçim yalnız bağlı alan ve faaliyet tablosu için; arama satırından kimlik ve ad, makine ve eylem satırı seçilmez', () => {
+    const ic = sablonIcerigiSemasi.parse({ ogeler: [
+      { anahtar: 'firma', baslik: 'Firma', tur: 'bagli-alan', kaynak: 'firma' },
+      { anahtar: 'dof', baslik: 'Faaliyet', tur: 'faaliyet-tablosu' },
+      { anahtar: 'not', baslik: 'Not', tur: 'alan', tip: 'metin' },
+    ] });
+    assert.equal(secimKaynagi(ic, 'firma'), 'firma');
+    assert.equal(secimKaynagi(ic, 'dof'), 'kisi');
+    assert.equal(secimKaynagi(ic, 'not'), null);
+    assert.equal(secimKaynagi(ic, 'yok'), null);
+    const s = (anahtar: string, baslik: string, aciklama: string | null = null) => ({ anahtar, baslik, aciklama });
+    assert.deepEqual(secimSatiri('firma', s('9', 'ORN-TED-01', 'Ornek Tedarikci A · Tedarikçi')), { id: 9, ad: 'ORN-TED-01 Ornek Tedarikci A', aciklama: null });
+    assert.equal(secimSatiri('firma', s('10', 'Ornek Kodsuz', 'Müşteri · Pasif'))?.ad, 'Ornek Kodsuz');
+    assert.equal(secimSatiri('istasyon', s('istasyon-3', 'ORN-IST-3 Torna'))?.id, 3);
+    assert.equal(secimSatiri('istasyon', s('makine-3', 'ORN-M-3')), null);
+    assert.equal(secimSatiri('olcu-aleti', s('alet-8', 'ORN-KMP-8'))?.id, 8);
+    // Ölçü aleti numara ve türle adlanır; ad, yer, sertifika ve durum dolduranına gitmez.
+    assert.deepEqual(secimSatiri('olcu-aleti', s('alet-8', 'ORN-KMP-8', 'Kumpas · ORN dijital kumpas · ORN-Bölüm · geçerli')), { id: 8, ad: 'ORN-KMP-8 Kumpas', aciklama: null });
+    assert.deepEqual(secimSatiri('olcu-aleti', s('alet-9', 'ORN-DIS-9', 'Diş mastarı · Sertifika ORN-S-1 · geçerli')), { id: 9, ad: 'ORN-DIS-9 Diş mastarı', aciklama: null });
+    assert.equal(secimSatiri('olcu-aleti', s('kalibrasyon-kaydet-8', 'ORN-KMP-8')), null);
+    assert.equal(secimSatiri('kisi', s('alet-8', 'x')), null);
   });
 
   test('onaylanan ve onay bekleyen kayıt yazılmaz; yalnız hazırlayan yazar', () => {

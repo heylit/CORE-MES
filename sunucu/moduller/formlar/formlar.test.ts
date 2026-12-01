@@ -24,6 +24,7 @@ const BEKLENEN: BeklenenYetkiler = {
   'GET /formlar/kayitlar': 'formlar.oku',
   'GET /formlar/kayitlar/:id': 'formlar.oku',
   'POST /formlar/kayitlar/:id/kaydet': 'formlar.doldur',
+  'GET /formlar/kayitlar/:id/secim-ara': 'formlar.doldur',
   'GET /formlar/tasarim': 'formlar.sablon-yaz',
   'GET /formlar/tasarim/:id': 'formlar.sablon-yaz',
   'POST /formlar/tasarim/ekle': 'formlar.sablon-yaz',
@@ -265,6 +266,38 @@ describe('formlar (gerçek giriş, gerçek PostgreSQL)', () => {
     // Veritabanı yarım bağı reddeder.
     await assert.rejects(ortam.vt.tx((db) => db.sorgu(`UPDATE formlar_kayit SET baglam_ad = NULL WHERE id = $1`, [kayit.id])), /formlar_kayit_baglam_butun/);
     await assert.rejects(ortam.vt.tx((db) => db.sorgu(`UPDATE formlar_kayit SET baglam_ad = ' ' WHERE id = $1`, [kayit.id])), /formlar_kayit_baglam_ad_dolu/);
+  });
+
+  // 4016-3 b (Soru Merkezi, 01.12): dolduran, kaynağı okuyamasa da kendi açık taslağında şablondaki kaynaktan kod ve adla seçer.
+  test('seçim ucu: hazırlayan kaynağı okuyamasa da seçer; başkası, şablonda olmayan öğe ve malzeme reddedilir', async () => {
+    await ortam.sahip.sorgu(`INSERT INTO musteri_tedarikci_firma (kod, ad, tur, olusturan_id) VALUES ('ORN-TED-77', 'ORN Secim Tedarikci', 'tedarikci', (SELECT min(id) FROM kisi))`);
+    const icerik = { ogeler: [
+      { anahtar: 'firma', baslik: 'Tedarikçi', tur: 'bagli-alan', kaynak: 'firma' },
+      { anahtar: 'kisi', baslik: 'Kontrol eden', tur: 'bagli-alan', kaynak: 'kisi' },
+      { anahtar: 'malzeme', baslik: 'Malzeme', tur: 'bagli-alan', kaynak: 'malzeme' },
+      { anahtar: 'not', baslik: 'Not', tur: 'alan', tip: 'metin' },
+      { anahtar: 'dof', baslik: 'Faaliyetler', tur: 'faaliyet-tablosu' },
+    ] };
+    const { id: sablonId } = await yayinda('ORN-FR-044', icerik);
+    const kayit = (await istek(okuyucu, 'POST', `/formlar/sablonlar/${sablonId}/kayit-ac`, {})).json() as { id: number };
+    const ara = (cerez: string, oge: string, q: string) => istek(cerez, 'GET', `/formlar/kayitlar/${kayit.id}/secim-ara?oge=${oge}&q=${encodeURIComponent(q)}`);
+    // Okuyucunun kisiler.oku ve musteri-tedarikci.oku işlemi yok; yine de kod ve adla bulur.
+    const firma = await ara(okuyucu, 'firma', 'ORN-TED-77');
+    assert.equal(firma.statusCode, 200, firma.body);
+    const f = (firma.json() as { sonuclar: { id: number; ad: string; aciklama: string | null }[] }).sonuclar;
+    assert.equal(f.length, 1);
+    assert.equal(f[0]?.ad, 'ORN-TED-77 ORN Secim Tedarikci');
+    assert.equal(f[0]?.aciklama, null);
+    // Kişide sicil no ve görev (kaynağın açıklaması) dolduranına gitmez; yalnız ad.
+    const kisi = (await ara(okuyucu, 'dof', 'Yetki Denemesi')).json() as { sonuclar: { ad: string; aciklama: string | null }[] };
+    assert.ok(kisi.sonuclar.length > 0 && kisi.sonuclar.every((x) => x.ad === 'Yetki Denemesi' && x.aciklama === null));
+    assert.equal((await ara(okuyucu, 'kisi', 'Yetki')).statusCode, 200);
+    // Başkasının taslağı 403; kayıt seçmeyen öğe 400; malzeme sahibinin seçim ucundan 422; kısa sorgu 400.
+    assert.equal((await ara(ikinci, 'firma', 'ORN')).statusCode, 403);
+    assert.equal((await ara(okuyucu, 'not', 'ORN')).statusCode, 400);
+    assert.equal((await ara(okuyucu, 'yok', 'ORN')).statusCode, 400);
+    assert.equal((await ara(okuyucu, 'malzeme', 'ORN')).statusCode, 422);
+    assert.equal((await ara(okuyucu, 'firma', 'O')).statusCode, 400);
   });
 
   test('revizyon ve olay defteri değişmez; revizyon, olay ve kayıt tabloları toptan boşaltılamaz', async () => {

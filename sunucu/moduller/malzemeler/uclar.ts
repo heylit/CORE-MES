@@ -25,8 +25,8 @@ import { altKartaBaglaGovdesi, altKartAilesiCevabi, altKartIslemCevabi } from '#
 // Ekran prototiptir, veri burada. Okuma uçları malzemeler sayfasının işlemini ister (kullanıcı kararı Ç1 = A); başka modüller kartı disari.ts ile okur.
 const OKUMA = { biri: ['sayfa.malzemeler'] } as const;
 // Ortak malzeme seçicisini çağıran modüller (karar 1321 b): malzemeler ve bugün malzeme seçen stok, markalama, siparişler ve Arkon.
-// Seçiciyi alan modül (A5) işlemini buraya ekler.
-const SECIM_OKUMA = { biri: ['sayfa.malzemeler', 'malzemeler.yaz', 'sayfa.stok', 'sayfa.markalama', 'sayfa.siparisler', 'sayfa.arkon'] } as const;
+// Seçiciyi alan modül (A5) işlemini buraya ekler. Formlar: formu dolduran bağlı alanda malzemeyi kod ve adıyla seçer (4016-3 b).
+const SECIM_OKUMA = { biri: ['sayfa.malzemeler', 'malzemeler.yaz', 'sayfa.stok', 'sayfa.markalama', 'sayfa.siparisler', 'sayfa.arkon', 'formlar.doldur'] } as const;
 
 export const uclar = [
   // Ortak seçici (kart #1319): yalnız kart no, stok kodu, ad ve aktiflik döner.
