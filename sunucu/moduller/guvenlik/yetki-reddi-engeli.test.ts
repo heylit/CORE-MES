@@ -168,6 +168,9 @@ describe('guvenlik: yetki reddi serisi engeli (4119 kural 3)', () => {
     await yaz(ucuncuId, 15);
     await tara();
     assert.equal((await engeller('Deneme Müdür 3')).filter((e) => sureDk(e) === 24 * 60).length, 0);
+    // Kural kapalıyken uzun pencere alarmı da açılmaz (Test1 D3).
+    const kapaliyken = alarmListeCevabi.parse((await istek(yoneticiCerezi, 'GET', '/guvenlik-alarmlari?gorunum=hepsi&sayfaBoyu=200')).govde).satirlar;
+    assert.equal(kapaliyken.filter((a) => a.sinyal === 'yetki-reddi-serisi' && a.kisiId === ucuncuId).length, 0);
     await ayar('kaydet');
     await tara();
     const uzun = (await engeller('Deneme Müdür 3')).filter((e) => sureDk(e) === 24 * 60);
