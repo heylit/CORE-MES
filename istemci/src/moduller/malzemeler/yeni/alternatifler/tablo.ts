@@ -64,10 +64,12 @@ export function anaOzetKarti(k: KatalogKarti): OzetAnaKarti {
   return {
     form: k.kayit.form, kalite: k.kayit.grade, durum: secenek('durum'), yuzey: secenek('yuzey'),
     standartlar: [...new Set(k.kayit.stds ?? [])].sort(), islemler: islemleri(k), olcu,
+    tolerans: typeof k.kayit.tol === 'string' && k.kayit.tol.trim() !== '' ? k.kayit.tol.trim() : null,
   };
 }
-export function anaListeMetni(a: OzetAnaKarti, alan: 'form' | 'kalite' | 'durum' | 'islem' | 'standart' | 'yuzey'): string {
-  const l = alan === 'standart' ? a.standartlar : alan === 'islem' ? a.islemler : a[alan] === null ? [] : [a[alan]!];
+export function anaListeMetni(a: OzetAnaKarti, alan: 'form' | 'kalite' | 'durum' | 'islem' | 'standart' | 'yuzey' | 'tolerans'): string {
+  const v = alan === 'tolerans' ? a.tolerans ?? null : alan === 'standart' || alan === 'islem' ? null : a[alan];
+  const l = alan === 'standart' ? a.standartlar : alan === 'islem' ? a.islemler : v === null ? [] : [v];
   return l.length === 0 ? 'yok' : l.map((x) => (alan === 'form' ? formAdi(x) : x)).join(alan === 'islem' ? ' + ' : ', ');
 }
 export const setOzetMetni = (set: AlternatifSeti, ana: OzetAnaKarti): string => alternatifOzeti(set.nitelikler, ana, formAdi).join(' · ');

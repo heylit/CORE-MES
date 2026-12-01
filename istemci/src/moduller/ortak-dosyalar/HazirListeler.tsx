@@ -4,13 +4,13 @@ import { useQuery } from '@tanstack/react-query';
 import { URETIM_EMRI_YAZMA_ISLEMLERI, type Islem } from '#paylasilan/islemler.ts';
 import type { HazirDosya, HazirDosyalarCevabi, HazirKaynak, HazirKayitlarCevabi, HazirListe } from '#paylasilan/sozlesme/ortak-dosyalar.ts';
 import type { ADIMLI_OKUMA_ISLEMLERI as SUNUCUDAKI_LISTE } from '#paylasilan/sozlesme/uretim-emirleri.ts';
-import { ikiliOku } from '../belge-merkezi/disari.ts';
 import { Dugme, DurumKutusu, Kart, Rozet, Simge } from '../../ortak/arayuz/index.ts';
 import type { SimgeAdi } from '../../ortak/tasarim/simgeler.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { useYetki } from '../../ortak/veri/yetki.ts';
 import { zamanMetni } from '../../ortak/veri/zaman-metni.ts';
 import { anahtarlar } from './anahtarlar.ts';
+import { useOnizlemeAdresi } from './Onizleme.tsx';
 
 // Hazır listeler (kart 3390, 3390 a): kaydın dosyaları kaynağına göre gruplu. Liste ve satır sunucuda yetkiyle süzülür (Risk K1);
 // buradaki yetki yalnız menüde boş liste göstermemek içindir.
@@ -78,23 +78,13 @@ export function HazirMenu({ secili }: { secili: HazirListe | null }) {
 // PDF ve resim tarayıcıda gösterilir; içerik oturumla okunur, nesne adresiyle açılır (sunucuda dönüştürme yok).
 function OnizlemePaneli({ dosya, kaynak, kapat }: { dosya: HazirDosya; kaynak: string; kapat: () => void }) {
   const tur = onizlemeTuru(dosya);
-  const [adres, adresYaz] = useState<string | null>(null);
-  const [hata, hataYaz] = useState<string | null>(null);
   const kutu = useRef<HTMLElement>(null);
   // Dar ekranda çekmece listenin altına düşer; açılınca görünür yere kaydırılır.
   useEffect(() => {
     const k = kutu.current;
     if (k !== null && getComputedStyle(k).position === 'static') k.scrollIntoView?.({ block: 'start' });
   }, []);
-  useEffect(() => {
-    if (tur === null) return undefined;
-    const iptal = new AbortController();
-    let url: string | null = null;
-    ikiliOku(dosya.indir, iptal.signal)
-      .then((v) => { url = URL.createObjectURL(new Blob([new Uint8Array(v)], { type: tur === 'pdf' ? 'application/pdf' : `image/${uzanti(dosya) === 'jpg' ? 'jpeg' : uzanti(dosya)}` })); adresYaz(url); })
-      .catch((h: unknown) => { if (!iptal.signal.aborted) hataYaz(hataIletisi(h, 'Dosya okunamadı')); });
-    return () => { iptal.abort(); if (url !== null) URL.revokeObjectURL(url); };
-  }, [dosya, tur]);
+  const { adres, hata } = useOnizlemeAdresi(dosya.indir, `${dosya.ad}.${uzanti(dosya)}`, tur);
   return (
     <aside ref={kutu} className="tc-od-cekmece" aria-label={`${dosya.ad} önizleme`}>
       <Kart

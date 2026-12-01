@@ -1,4 +1,4 @@
-import { useRef, useState, type ChangeEvent, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ChangeEvent, type DragEvent, type ReactNode } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type {
@@ -7,7 +7,9 @@ import type {
 } from '#paylasilan/sozlesme/ortak-dosyalar.ts';
 import type { AyniDosyaYeri } from '#paylasilan/sozlesme/dosya.ts';
 import { AyniDosyaPenceresi, DosyaHatasi, ayniDosyaYerleri, dosyaYukle, sha256 } from '../belge-merkezi/disari.ts';
-import { Dugme, DurumKutusu, Girdi, Kart, KayitSecici, Pencere, Rozet, Sekmeler, Simge, Tablo, useBildirim, type SeciliKayit, type Sutun } from '../../ortak/arayuz/index.ts';
+import {
+  Dugme, DurumKutusu, Girdi, Kart, KayitSecici, Pencere, Rozet, Sekmeler, Simge, Tablo, useBildirim, useIzgaraListesi, type SeciliKayit, type Sutun,
+} from '../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { yeniIstekKimligi } from '../../ortak/veri/istek-kimligi.ts';
 import { useKorumaliKomut, useTekGonderim } from '../../ortak/veri/korumali-komut.ts';
@@ -15,6 +17,7 @@ import { zamanMetni } from '../../ortak/veri/zaman-metni.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { Ayarlar } from './Ayarlar.tsx';
 import { HAZIR_LISTE_TANIMLARI, HazirListeGorunumu, HazirMenu } from './HazirListeler.tsx';
+import { TurEtiketi, onizlemeTuruAdla, useOnizlemeAdresi } from './Onizleme.tsx';
 import './ortak-dosyalar.css';
 
 export type Gorunum = 'klasorler' | 'son' | 'arsiv' | 'ayarlar' | 'hazir';
@@ -79,28 +82,50 @@ function sirala(liste: readonly Klasor[]): Klasor[] {
   return [...liste].sort((a, b) => a.ad.localeCompare(b.ad, 'tr'));
 }
 
+// 4096 a: ağaç katlanır. Seçili klasörün üstleri ve aramada eşleşenler kendiliğinden açıktır; kişinin açıp kapadığı dal o seçimle kalır.
 function Agac({ klasorler, secili, sec, aranan }: { klasorler: readonly Klasor[]; secili: number | null; sec: (id: number) => void; aranan: boolean }) {
+  const [acikKapali, acikKapaliYaz] = useState<ReadonlyMap<number, boolean>>(() => new Map());
+  const yoldakiler = new Set(yolu(klasorler, secili).map((k) => k.id));
+  const altVar = new Set(klasorler.flatMap((k) => (k.ustId === null ? [] : [k.ustId])));
+  const acikMi = (id: number): boolean => acikKapali.get(id) ?? (aranan || yoldakiler.has(id));
   const dal = (ust: number | null) => {
     const altlar = sirala(klasorler.filter((k) => k.ustId === ust));
     if (altlar.length === 0) return null;
     return (
-      <ul role={ust === null ? 'tree' : 'group'} aria-label={ust === null ? 'Klasör ağacı' : undefined}>
-        {altlar.map((k) => (
-          <li key={k.id}>
-            <button type="button" className="tc-od-klasor" aria-current={secili === k.id ? 'true' : undefined} onClick={() => sec(k.id)}>
-              <Simge ad="layers" boyut="k" />
-              <span>{k.ad}</span>
-              {k.kaynak !== null
-                ? <span className="tc-od-kilit" title={KAYDA_BAGLI} aria-label={KAYDA_BAGLI}><Simge ad="pin" boyut="k" /></span>
-                : k.ozelYetki && <span className="tc-od-kilit" title="Özel yetki"><Simge ad="lock" boyut="k" /></span>}
-            </button>
-            {dal(k.id)}
-          </li>
-        ))}
+      <ul>
+        {altlar.map((k) => {
+          const katlanir = altVar.has(k.id);
+          const acik = katlanir && acikMi(k.id);
+          return (
+            <li key={k.id}>
+              <span className="tc-od-dugum">
+                {katlanir ? (
+                  <button
+                    type="button" className="tc-od-katla" aria-expanded={acik} aria-label={acik ? 'Dalı kapat' : 'Dalı aç'}
+                    title={acik ? 'Dalı kapat' : 'Dalı aç'}
+                    onClick={() => { acikKapaliYaz((m) => new Map(m).set(k.id, !acik)); }}
+                  >
+                    <Simge ad="chev-right" boyut="k" />
+                  </button>
+                ) : <span className="tc-od-katla" aria-hidden="true" />}
+                <button type="button" className="tc-od-klasor" aria-current={secili === k.id ? 'true' : undefined} onClick={() => sec(k.id)}>
+                  <Simge ad="layers" boyut="k" />
+                  <span className="tc-od-klasor-ad" title={k.ad}>{k.ad}</span>
+                  {k.kaynak !== null
+                    ? <span className="tc-od-kilit" title={KAYDA_BAGLI} aria-label={KAYDA_BAGLI}><Simge ad="pin" boyut="k" /></span>
+                    : k.ozelYetki && <span className="tc-od-kilit" title="Özel yetki"><Simge ad="lock" boyut="k" /></span>}
+                  {k.dosyaSayisi > 0 && <span className="tc-od-sayi mono" title={`${k.dosyaSayisi} dosya`}>{k.dosyaSayisi}</span>}
+                </button>
+              </span>
+              {acik && dal(k.id)}
+            </li>
+          );
+        })}
       </ul>
     );
   };
-  return <nav className="tc-od-agac">{dal(null) ?? <p className="tc-od-bos">{aranan ? 'Eşleşen klasör yok' : 'Görebileceğiniz klasör yok'}</p>}</nav>;
+  // Düz liste ve düğmeler: role="tree" klavye ağaç gezinmesi ister (treeitem, ok tuşları); katlama düğmesi aria-expanded taşır.
+  return <nav className="tc-od-agac" aria-label="Klasör ağacı">{dal(null) ?? <p className="tc-od-bos">{aranan ? 'Eşleşen klasör yok' : 'Görebileceğiniz klasör yok'}</p>}</nav>;
 }
 
 function KlasorPenceresi({ ust, ustAdi, kapat, acildi }: { ust: number | null; ustAdi: string | null; kapat: () => void; acildi: (k: Klasor) => void }) {
@@ -135,88 +160,158 @@ function KlasorPenceresi({ ust, ustAdi, kapat, acildi }: { ust: number | null; u
   );
 }
 
-function SurumPenceresi({ dosya, kapat }: { dosya: OrtakDosya; kapat: () => void }) {
+function SurumListesi({ dosya }: { dosya: OrtakDosya }) {
   const q = useQuery({
     queryKey: anahtarlar.surumler(dosya.id),
     queryFn: () => api.get<SurumlerCevabi>(`${dosyaYolu(dosya)}/surumler`),
   });
+  if (q.isPending) return <DurumKutusu durum="yukleniyor" />;
+  if (q.isError) return <DurumKutusu durum="hata" mesaj={hataIletisi(q.error, 'Sürümler okunamadı')} />;
   return (
-    <Pencere acik kapat={kapat} baslik={`${dosya.ad} · sürümler`}>
-      {q.isPending && <DurumKutusu durum="yukleniyor" />}
-      {q.isError && <DurumKutusu durum="hata" mesaj={hataIletisi(q.error, 'Sürümler okunamadı')} />}
-      {q.data && (
-        <ul className="tc-od-olaylar">
-          {q.data.surumler.map((s) => (
-            <li key={s.sira}>
-              <span className="mono">s{s.sira}</span>
-              <span>{[s.yukleyenAd, boyutMetni(s.boyut)].filter(Boolean).join(' · ')}</span>
-              <span className="tc-od-satir-is">
-                <time className="mono">{zamanMetni(s.zaman)}</time>
-                <Dugme simge="download" aria-label={`s${s.sira} indir`} title="İndir" onClick={() => indir(dosya, s.sira)} />
-              </span>
-            </li>
-          ))}
-        </ul>
-      )}
-    </Pencere>
+    <ul className="tc-od-olaylar" aria-label="Sürümler">
+      {q.data.surumler.map((s) => (
+        <li key={s.sira}>
+          <span className="mono">s{s.sira}</span>
+          <span>{[s.yukleyenAd, boyutMetni(s.boyut)].filter(Boolean).join(' · ')}</span>
+          <span className="tc-od-satir-is">
+            <time className="mono">{zamanMetni(s.zaman)}</time>
+            <Dugme simge="download" aria-label={`s${s.sira} indir`} title="İndir" onClick={() => indir(dosya, s.sira)} />
+          </span>
+        </li>
+      ))}
+    </ul>
   );
 }
 
-function DosyaTablosu({ dosyalar, klasorSutunu, duzey, bosMesaj }: {
-  dosyalar: readonly OrtakDosya[]; klasorSutunu: boolean; duzey: (klasorId: number) => KlasorDuzeyi; bosMesaj: string;
+// 4096 a: satıra basınca yanda dosyanın önizlemesi (PDF, resim), bilgisi, sürümleri ve işlemleri. Dar ekranda listenin üstüne gelir.
+function DosyaPaneli({ dosya, klasorSutunu, duzey, kapat, yeniSurum, arsivle, yukleniyor }: {
+  dosya: OrtakDosya; klasorSutunu: boolean; duzey: KlasorDuzeyi; kapat: () => void; yeniSurum: () => void; arsivle: () => void; yukleniyor: boolean;
+}) {
+  const tur = onizlemeTuruAdla(dosya.ad);
+  const { adres, hata } = useOnizlemeAdresi(`${dosyaYolu(dosya)}/surumler/${dosya.surumSirasi}/dosya`, dosya.ad, tur);
+  const kutu = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const k = kutu.current;
+    if (k !== null && getComputedStyle(k).order !== '0') k.scrollIntoView?.({ block: 'start' });
+  }, [dosya.id]);
+  const bilgiler: [string, string][] = [
+    ...(klasorSutunu ? [['Klasör', dosya.klasorYolu.join(' / ')] as [string, string]] : []),
+    ...(dosya.firma !== null ? [['Müşteri', dosya.firma.ad] as [string, string]] : []),
+    ...(dosya.proje !== null ? [['Proje', projeMetni(dosya.proje)] as [string, string]] : []),
+    ['Boyut', boyutMetni(dosya.boyut)],
+    ['Yükleyen', dosya.yukleyenAd ?? ''],
+    ['Tarih', zamanMetni(dosya.zaman)],
+  ];
+  return (
+    <aside ref={kutu} className="tc-od-panel" aria-label={`${dosya.ad} önizleme`}>
+      <Kart baslik={dosya.ad} simge="file" sag={<Dugme simge="x" aria-label="Önizlemeyi kapat" title="Kapat" onClick={kapat} />}>
+        <div className="tc-od-onizleme">
+          {tur === null && <p className="tc-od-bos">Bu tür tarayıcıda gösterilmez; indirip açın.</p>}
+          {tur !== null && hata !== null && <DurumKutusu durum="hata" mesaj={hata} />}
+          {tur !== null && hata === null && adres === null && <DurumKutusu durum="yukleniyor" />}
+          {tur === 'pdf' && adres !== null && <iframe title={dosya.ad} src={adres} />}
+          {tur === 'resim' && adres !== null && <img src={adres} alt={dosya.ad} />}
+        </div>
+        <dl className="tc-od-bilgi-listesi">
+          {bilgiler.map(([a, d]) => <div key={a}><dt>{a}</dt><dd>{d}</dd></div>)}
+        </dl>
+        <h3 className="tc-od-alt-baslik">Sürümler</h3>
+        <SurumListesi dosya={dosya} />
+        <div className="tc-od-arac">
+          <Dugme tur="birincil" simge="download" onClick={() => indir(dosya, dosya.surumSirasi)}>İndir</Dugme>
+          {enAz(duzey, 'ekler') && <Dugme simge="upload" yukleniyor={yukleniyor} onClick={yeniSurum}>Yeni sürüm</Dugme>}
+          {enAz(duzey, 'yonetir') && <Dugme simge="box" onClick={arsivle}>Arşive kaldır</Dugme>}
+        </div>
+      </Kart>
+    </aside>
+  );
+}
+
+const IZGARA = 'ortak-dosyalar-dosyalar';
+const SIRA_DEGERLERI = {
+  surum: (d: OrtakDosya) => d.surumSirasi, boyut: (d: OrtakDosya) => d.boyut, tarih: (d: OrtakDosya) => d.zaman,
+};
+
+// 4096 a: ortak ızgara tablo (sıralama, sütun süzgeci, Görünüm); geniş ekranda satır kipinde kalır, telefonda kayıt kartıdır.
+// Kayda bağlı klasörde müşteri ve proje klasörden gelir, sütunları çizilmez.
+function DosyaTablosu({ dosyalar, klasorSutunu, musteriProje, duzey, bosMesaj, yukleme }: {
+  dosyalar: readonly OrtakDosya[]; klasorSutunu: boolean; musteriProje: boolean; duzey: (klasorId: number) => KlasorDuzeyi; bosMesaj: string;
+  yukleme: ReturnType<typeof useYukleme>;
 }) {
   const istemci = useQueryClient();
   const { bildir } = useBildirim();
-  const [surumleri, surumleriYaz] = useState<OrtakDosya | null>(null);
+  const [secili, seciliYaz] = useState<number | null>(null);
   const yeniSurum = useRef<{ dosya: OrtakDosya | null; input: HTMLInputElement | null }>({ dosya: null, input: null });
-  const yukleme = useYukleme();
   const arsivle = useTekGonderim<OrtakDosya, OrtakDosya>({
     mutationFn: (d) => api.post<OrtakDosya>(`${dosyaYolu(d)}/arsivle`, { surum: d.surum } satisfies SurumluGovde),
-    onSuccess: async () => { await istemci.invalidateQueries({ queryKey: anahtarlar.kok }); bildir('tamam', 'Arşive kaldırıldı; Arşivden geri alınabilir.'); },
+    onSuccess: async (_c, d) => {
+      if (secili === d.id) seciliYaz(null);
+      await istemci.invalidateQueries({ queryKey: anahtarlar.kok });
+      bildir('tamam', 'Arşive kaldırıldı; Arşivden geri alınabilir.');
+    },
     onError: (h) => bildir('hata', hataIletisi(h, 'Arşive kaldırılamadı')),
   });
+  const surumSec = (d: OrtakDosya) => { yeniSurum.current.dosya = d; yeniSurum.current.input?.click(); };
   const sutunlar: Sutun<OrtakDosya>[] = [
-    { anahtar: 'ad', baslik: 'Ad', hucre: (d) => <span className="tc-od-ad"><Simge ad="file" boyut="k" /><span title={d.ad}>{d.ad}</span></span> },
-    ...(klasorSutunu ? [{ anahtar: 'klasor', baslik: 'Klasör', hucre: (d: OrtakDosya) => d.klasorYolu.join(' / ') }] : []),
     {
-      anahtar: 'surum', baslik: 'Sürüm', mono: true,
-      hucre: (d) => (d.surumSirasi > 1
-        ? <button type="button" className="tc-od-surum" onClick={() => surumleriYaz(d)} title="Sürümleri göster">s{d.surumSirasi}</button>
-        : `s${d.surumSirasi}`),
+      anahtar: 'ad', baslik: 'Ad', kartTamSatir: true,
+      hucre: (d) => <span className={`tc-od-ad${secili === d.id ? ' tc-od-secili' : ''}`}><TurEtiketi ad={d.ad} /><span title={d.ad}>{d.ad}</span></span>,
+      csv: (d) => d.ad,
     },
-    { anahtar: 'musteri', baslik: 'Müşteri', hucre: (d) => d.firma?.ad ?? '' },
-    { anahtar: 'proje', baslik: 'Proje', hucre: (d) => projeMetni(d.proje) },
-    { anahtar: 'boyut', baslik: 'Boyut', hizala: 'sag', mono: true, hucre: (d) => boyutMetni(d.boyut) },
+    ...(klasorSutunu ? [{ anahtar: 'klasor', baslik: 'Klasör', hucre: (d: OrtakDosya) => d.klasorYolu.join(' / ') }] : []),
+    { anahtar: 'surum', baslik: 'Sürüm', mono: true, kartta: true, hucre: (d) => `s${d.surumSirasi}` },
+    ...(musteriProje ? [
+      { anahtar: 'musteri', baslik: 'Müşteri', bossaGizle: true, hucre: (d: OrtakDosya) => d.firma?.ad ?? '' },
+      { anahtar: 'proje', baslik: 'Proje', bossaGizle: true, hucre: (d: OrtakDosya) => projeMetni(d.proje) },
+    ] : []),
+    { anahtar: 'boyut', baslik: 'Boyut', hizala: 'sag', mono: true, kartta: true, hucre: (d) => boyutMetni(d.boyut) },
+    { anahtar: 'tarih', baslik: 'Tarih', mono: true, kirilmaz: true, kartta: true, hucre: (d) => zamanMetni(d.zaman) },
     { anahtar: 'yukleyen', baslik: 'Yükleyen', hucre: (d) => d.yukleyenAd ?? '' },
-    { anahtar: 'tarih', baslik: 'Tarih', mono: true, hucre: (d) => zamanMetni(d.zaman) },
     {
-      anahtar: 'is', baslik: '', csv: false,
+      // Dar kapta liste yana kayar; işlemler sağda sabit kalır (Arayüz 2 bakışı 4096).
+      anahtar: 'is', baslik: '', csv: false, sabit: 'sag',
       hucre: (d) => (
-        <span className="tc-od-satir-is">
+        // Satıra basmak önizlemeyi açar; buradaki düğmeler yalnız kendi işini yapar.
+        <span className="tc-od-satir-is" onClick={(o) => { o.stopPropagation(); }}>
           <Dugme simge="download" title="İndir" aria-label={`${d.ad} indir`} onClick={() => indir(d, d.surumSirasi)} />
           {enAz(duzey(d.klasorId), 'ekler') && (
-            <Dugme
-              simge="upload" title="Yeni sürüm yükle" aria-label={`${d.ad} yeni sürüm`} yukleniyor={yukleme.suruyor}
-              onClick={() => { yeniSurum.current.dosya = d; yeniSurum.current.input?.click(); }}
-            />
+            <Dugme simge="upload" title="Yeni sürüm yükle" aria-label={`${d.ad} yeni sürüm`} yukleniyor={yukleme.suruyor} onClick={() => surumSec(d)} />
           )}
           {enAz(duzey(d.klasorId), 'yonetir') && (
-            <Dugme simge="lock" title="Arşive kaldır" aria-label={`${d.ad} arşive kaldır`} onClick={() => arsivle.mutate(d)} />
+            <Dugme simge="box" title="Arşive kaldır" aria-label={`${d.ad} arşive kaldır`} onClick={() => arsivle.mutate(d)} />
           )}
         </span>
       ),
     },
   ];
+  const izgara = useIzgaraListesi({ anahtar: IZGARA, sutunlar, satirlar: dosyalar, siraDegeri: SIRA_DEGERLERI });
+  const seciliDosya = dosyalar.find((d) => d.id === secili) ?? null;
   return (
-    <>
-      <Tablo etiket="Dosyalar" sutunlar={sutunlar} satirlar={dosyalar} satirAnahtari={(d) => d.id} bosMesaj={bosMesaj} />
+    <div className="tc-od-dosya-kap">
+      <div className="tc-od-dosya-liste">
+        <Tablo
+          etiket="Dosyalar" kip="kayit" sutunlar={sutunlar} satirlar={izgara.satirlar} satirAnahtari={(d) => d.id}
+          satirSec={(d) => seciliYaz((s) => (s === d.id ? null : d.id))}
+          bosMesaj={izgara.suzuluyor ? 'Sütun süzgeciyle eşleşen dosya yok.' : bosMesaj}
+          bosEylem={izgara.suzuluyor ? <Dugme simge="x" onClick={izgara.suzgeciTemizle}>Süzgeci temizle</Dugme> : undefined}
+          siralama={izgara.siralama} siralamaDegistir={izgara.siralamaDegistir} izgara={izgara.izgara}
+          arac={{
+            gorunum: izgara.gorunum,
+            sag: <Dugme simge="search" title="Sütun süzgeci" aria-pressed={izgara.suzgecAcik} onClick={() => { izgara.suzgecAc(!izgara.suzgecAcik); }}>Süzgeç satırı</Dugme>,
+          }}
+        />
+      </div>
+      {seciliDosya !== null && (
+        <DosyaPaneli
+          key={seciliDosya.id} dosya={seciliDosya} klasorSutunu={klasorSutunu} duzey={duzey(seciliDosya.klasorId)} kapat={() => seciliYaz(null)}
+          yeniSurum={() => surumSec(seciliDosya)} arsivle={() => arsivle.mutate(seciliDosya)} yukleniyor={yukleme.suruyor}
+        />
+      )}
       <input
         ref={(e) => { yeniSurum.current.input = e; }} type="file" hidden
         onChange={(o) => { const d = yeniSurum.current.dosya; if (d !== null) void yukleme.yukle(d.klasorId, o, d.ad); }}
       />
-      {surumleri && <SurumPenceresi dosya={surumleri} kapat={() => surumleriYaz(null)} />}
-      {yukleme.soruPenceresi}
-    </>
+    </div>
   );
 }
 
@@ -229,16 +324,41 @@ const secimAlanlari = (s: Secim): Pick<YukleGovdesi, 'firmaId' | 'projeId'> => (
 });
 
 // Seçilen her dosya yüklenir (özet, parça) ve klasöre bağlanır. Aynı ad yeni sürüm olur; ad, yeni sürümde mevcut dosyanın adıdır.
+// 4096 a: yükleme dosya başına ilerlemeyle görünür; hepsi bitince satırlar kısa süre sonra kalkar, hata kalır (kişi kapatır).
+type IlerlemeDurumu = 'bekliyor' | 'yukleniyor' | 'bitti' | 'atlandi' | 'hata';
+interface Ilerleme { ad: string; oran: number; durum: IlerlemeDurumu }
+const ILERLEME_METNI: Record<IlerlemeDurumu, string> = { bekliyor: 'Sırada', yukleniyor: '', bitti: 'Bitti', atlandi: 'Atlandı', hata: 'Yüklenemedi' };
+const ILERLEME_SILME_MS = 4000;
+
 function useYukleme() {
   const istemci = useQueryClient();
   const { bildir } = useBildirim();
   const [suruyor, suruyorYaz] = useState(false);
+  const [ilerlemeler, ilerlemelerYaz] = useState<readonly Ilerleme[]>([]);
+  const guncelle = (i: number, d: Partial<Ilerleme>) => { ilerlemelerYaz((l) => l.map((x, j) => (j === i ? { ...x, ...d } : x))); };
+  // Yeni yükleme başlarsa önceki turun silme zamanlayıcısı yeni listeye dokunmaz.
+  const tur = useRef(0);
+  const basla = (liste: Ilerleme[]) => { tur.current += 1; ilerlemelerYaz(liste); };
+  const bitir = () => {
+    const n = tur.current;
+    setTimeout(() => { if (tur.current === n) ilerlemelerYaz((l) => (l.some((x) => x.durum === 'hata') ? l : [])); }, ILERLEME_SILME_MS);
+  };
   // 3468-1: aynı içerik görülen bir yerde varsa yükleme o dosyada durur ve sorulur; cevap gelince sıradaki dosyaya geçilir.
   const [soru, soruYaz] = useState<{ dosyaAdi: string; yerler: AyniDosyaYeri[]; surum: boolean; coz: (devam: boolean) => void } | null>(null);
   const ayniDosyaOnayi = async (dosyaAdi: string, veri: Uint8Array, surum: boolean): Promise<boolean> => {
     const yerler = await ayniDosyaYerleri('/ortak-dosyalar/ayni-dosya', await sha256(veri));
     if (yerler.length === 0) return true;
     return new Promise<boolean>((coz) => { soruYaz({ dosyaAdi, yerler, surum, coz: (devam) => { soruYaz(null); coz(devam); } }); });
+  };
+  // Tek dosyalık yükleme ile çok dosyalık yükleme aynı adımları izler: aynı dosya sorusu, parça parça gönderim, klasöre bağlama.
+  const birDosya = async (i: number, klasorId: number, f: File, ad: string, secim: Secim, surum: boolean): Promise<boolean> => {
+    const veri = new Uint8Array(await f.arrayBuffer());
+    if (!await ayniDosyaOnayi(f.name, veri, surum)) { guncelle(i, { durum: 'atlandi' }); return false; }
+    guncelle(i, { durum: 'yukleniyor' });
+    const ozet = await dosyaYukle(veri, (oran) => guncelle(i, { oran }));
+    await api.post<OrtakDosya>(`/ortak-dosyalar/klasorler/${klasorId}/yukle`, { ad, ozet, ...secimAlanlari(secim) } satisfies YukleGovdesi, { istekKimligi: yeniIstekKimligi() });
+    guncelle(i, { durum: 'bitti', oran: 1 });
+    return true;
   };
   const yukle = async (klasorId: number, o: ChangeEvent<HTMLInputElement>, sabitAd?: string): Promise<void> => {
     const secilen = [...(o.target.files ?? [])];
@@ -248,17 +368,14 @@ function useYukleme() {
   const yukleListe = async (klasorId: number, secilen: readonly File[], secim: Secim, sabitAd?: string): Promise<void> => {
     if (secilen.length === 0 || suruyor) return;
     suruyorYaz(true);
+    basla(secilen.map((f) => ({ ad: sabitAd ?? f.name, oran: 0, durum: 'bekliyor' })));
     let tamam = 0;
     try {
-      for (const f of secilen) {
+      for (const [i, f] of secilen.entries()) {
         try {
-          const veri = new Uint8Array(await f.arrayBuffer());
-          if (!await ayniDosyaOnayi(f.name, veri, sabitAd !== undefined)) continue;
-          const ozet = await dosyaYukle(veri, () => {});
-          const govde: YukleGovdesi = { ad: sabitAd ?? f.name, ozet, ...secimAlanlari(secim) };
-          await api.post<OrtakDosya>(`/ortak-dosyalar/klasorler/${klasorId}/yukle`, govde, { istekKimligi: yeniIstekKimligi() });
-          tamam += 1;
+          if (await birDosya(i, klasorId, f, sabitAd ?? f.name, secim, sabitAd !== undefined)) tamam += 1;
         } catch (h) {
+          guncelle(i, { durum: 'hata' });
           bildir('hata', `${f.name}: ${h instanceof DosyaHatasi ? h.message : hataIletisi(h, 'Yüklenemedi')}`);
         }
       }
@@ -267,31 +384,45 @@ function useYukleme() {
       await istemci.invalidateQueries({ queryKey: anahtarlar.kok });
     }
     if (tamam > 0) bildir('tamam', `${tamam} dosya yüklendi.`);
+    bitir();
   };
   // Ad önerisi penceresinden gelen tek dosya.
   const yukleDosya = async (klasorId: number, f: File, ad: string, secim: Secim = SECIMSIZ): Promise<void> => {
     if (suruyor) return;
     suruyorYaz(true);
+    basla([{ ad, oran: 0, durum: 'bekliyor' }]);
     try {
-      const veri = new Uint8Array(await f.arrayBuffer());
-      if (!await ayniDosyaOnayi(f.name, veri, false)) return;
-      const ozet = await dosyaYukle(veri, () => {});
-      await api.post<OrtakDosya>(`/ortak-dosyalar/klasorler/${klasorId}/yukle`, { ad, ozet, ...secimAlanlari(secim) } satisfies YukleGovdesi, { istekKimligi: yeniIstekKimligi() });
-      bildir('tamam', `${ad} yüklendi.`);
+      if (await birDosya(0, klasorId, f, ad, secim, false)) bildir('tamam', `${ad} yüklendi.`);
     } catch (h) {
+      guncelle(0, { durum: 'hata' });
       bildir('hata', `${ad}: ${h instanceof DosyaHatasi ? h.message : hataIletisi(h, 'Yüklenemedi')}`);
     } finally {
       suruyorYaz(false);
       await istemci.invalidateQueries({ queryKey: anahtarlar.kok });
     }
+    bitir();
   };
+  const ilerlemePaneli: ReactNode = ilerlemeler.length === 0 ? null : (
+    <div className="tc-od-ilerleme" role="status" aria-label="Yükleme durumu">
+      <ul>
+        {ilerlemeler.map((x, i) => (
+          <li key={`${x.ad}-${i}`} data-durum={x.durum}>
+            <span className="tc-od-ilerleme-ad" title={x.ad}>{x.ad}</span>
+            <progress max={1} value={x.durum === 'bitti' ? 1 : x.oran} aria-label={`${x.ad} yükleme`} />
+            <span className="mono">{x.durum === 'yukleniyor' ? `%${Math.round(x.oran * 100)}` : ILERLEME_METNI[x.durum]}</span>
+          </li>
+        ))}
+      </ul>
+      {!suruyor && <Dugme simge="x" aria-label="Yükleme listesini kapat" title="Kapat" onClick={() => ilerlemelerYaz([])} />}
+    </div>
+  );
   const soruPenceresi: ReactNode = soru === null ? null : (
     <AyniDosyaPenceresi
       dosyaAdi={soru.dosyaAdi} yerler={soru.yerler} devamMetni={soru.surum ? 'Yine de sürüm aç' : 'Yine de yükle'}
       devam={() => { soru.coz(true); }} vazgec={() => { soru.coz(false); }}
     />
   );
-  return { yukle, yukleListe, yukleDosya, suruyor, soruPenceresi };
+  return { yukle, yukleListe, yukleDosya, suruyor, soruPenceresi, ilerlemePaneli };
 }
 
 // Yükleme adı önerisi (zorunlu değil): "<no>_<alt klasör>_r1.<uzantı>"; aynı ad yeni sürüm olur.
@@ -408,26 +539,47 @@ function DosyalarSekmesi({ klasorId, ara, sec, yeniKlasor }: { klasorId: number;
   const secim = useRef<HTMLInputElement | null>(null);
   const yukleme = useYukleme();
   const [bekleyen, bekleyenYaz] = useState<readonly File[] | null>(null);
+  const [ustunde, ustundeYaz] = useState(false);
   if (q.isPending) return <DurumKutusu durum="yukleniyor" />;
   if (q.isError) return <DurumKutusu durum="hata" mesaj={hataIletisi(q.error, 'Klasör okunamadı')} yenile={() => { void q.refetch(); }} />;
   const { klasor, altKlasorler, dosyalar, adOnerisi, kayitSecimi } = q.data;
   const kaynak = kaynakBaglantisi(klasor);
   // Serbest klasörde her yüklemede pencere açılır (ad, müşteri, proje). Kayda bağlı klasörde seçim klasördendir: pencere yalnız
   // tek dosyada ad önerisi için açılır, birden çok dosya doğrudan kendi adlarıyla yüklenir.
-  const secildi = (o: ChangeEvent<HTMLInputElement>) => {
-    const f = [...(o.target.files ?? [])];
+  // Seçilen ve sürükle-bırakılan dosyalar (4096 a) aynı yoldan geçer.
+  const geldi = (f: readonly File[]) => {
     if (f.length === 0) return;
-    if (kayitSecimi === null || (adOnerisi !== null && f.length === 1)) { bekleyenYaz(f); o.target.value = ''; return; }
-    void yukleme.yukle(klasor.id, o);
+    if (kayitSecimi === null || (adOnerisi !== null && f.length === 1)) { bekleyenYaz(f); return; }
+    void yukleme.yukleListe(klasor.id, f, SECIMSIZ);
   };
+  const ekleyebilir = enAz(klasor.duzey, 'ekler');
+  const dosyaSurukleniyor = (o: DragEvent) => o.dataTransfer.types.includes('Files');
   return (
-    <div>
+    <div
+      className="tc-od-birakma"
+      data-ustunde={ustunde ? '' : undefined}
+      onDragOver={ekleyebilir ? (o) => { if (!dosyaSurukleniyor(o)) return; o.preventDefault(); ustundeYaz(true); } : undefined}
+      onDragLeave={ekleyebilir ? (o) => { if (!o.currentTarget.contains(o.relatedTarget as Node | null)) ustundeYaz(false); } : undefined}
+      onDrop={ekleyebilir ? (o) => {
+        if (!dosyaSurukleniyor(o)) return;
+        o.preventDefault();
+        ustundeYaz(false);
+        geldi([...o.dataTransfer.files]);
+      } : undefined}
+    >
       <div className="tc-od-arac">
         <Dugme tur="birincil" simge="upload" disabled={!enAz(klasor.duzey, 'ekler')} yukleniyor={yukleme.suruyor} onClick={() => secim.current?.click()}>Dosya yükle</Dugme>
         {enAz(klasor.duzey, 'yonetir') && <Dugme simge="plus" onClick={yeniKlasor}>Alt klasör</Dugme>}
         <span className="tc-od-bilgi"><Simge ad="lock" boyut="k" />Yetkiniz: {DUZEY_ADI[klasor.duzey]}</span>
-        <input ref={secim} type="file" multiple hidden onChange={secildi} />
+        <input ref={secim} type="file" multiple hidden onChange={(o) => { const f = [...(o.target.files ?? [])]; o.target.value = ''; geldi(f); }} />
       </div>
+      {ekleyebilir && (
+        <p className="tc-od-birak-ipucu">
+          <Simge ad="upload" boyut="k" />
+          <span><strong>Dosyaları buraya bırakın</strong> ya da Dosya yükle ile seçin. Aynı ad yeni sürüm olur.</span>
+        </p>
+      )}
+      {yukleme.ilerlemePaneli}
       {klasor.kaynak !== null && (
         <div className="tc-od-kaynak">
           <Rozet ton="bilgi">{KAYDA_BAGLI}</Rozet>
@@ -462,7 +614,7 @@ function DosyalarSekmesi({ klasorId, ara, sec, yeniKlasor }: { klasorId: number;
         </ul>
       )}
       <DosyaTablosu
-        dosyalar={dosyalar} klasorSutunu={false} duzey={() => klasor.duzey}
+        dosyalar={dosyalar} klasorSutunu={false} musteriProje={klasor.kaynak === null} duzey={() => klasor.duzey} yukleme={yukleme}
         bosMesaj={ara.trim() === '' ? 'Bu klasörde dosya yok.' : 'Aramaya uyan dosya yok.'}
       />
       {yukleme.soruPenceresi}
@@ -592,6 +744,7 @@ function SonEklenenler({ ara, klasorler }: { ara: string; klasorler: readonly Kl
   });
   const suzulu = ara.trim() !== '' || firmaId !== null || projeId !== null;
   const duzey = (id: number): KlasorDuzeyi => klasorler.find((k) => k.id === id)?.duzey ?? 'gorur';
+  const yukleme = useYukleme();
   return (
     <div>
       <div className="tc-od-arac tc-od-suzgecler">
@@ -600,7 +753,13 @@ function SonEklenenler({ ara, klasorler }: { ara: string; klasorler: readonly Kl
       </div>
       {q.isPending && <DurumKutusu durum="yukleniyor" />}
       {q.isError && <DurumKutusu durum="hata" mesaj={hataIletisi(q.error, 'Son eklenenler okunamadı')} />}
-      {q.data && <DosyaTablosu dosyalar={q.data.dosyalar} klasorSutunu duzey={duzey} bosMesaj={suzulu ? 'Süzgece uyan dosya yok.' : 'Henüz dosya yok.'} />}
+      {yukleme.ilerlemePaneli}
+      {q.data && (
+        <DosyaTablosu
+          dosyalar={q.data.dosyalar} klasorSutunu musteriProje duzey={duzey} yukleme={yukleme} bosMesaj={suzulu ? 'Süzgece uyan dosya yok.' : 'Henüz dosya yok.'}
+        />
+      )}
+      {yukleme.soruPenceresi}
     </div>
   );
 }
@@ -694,7 +853,7 @@ function Arsiv() {
       anahtar: 'ad', baslik: 'Ad', kartTamSatir: true,
       hucre: (d) => (
         <span className="tc-od-arsiv-ad">
-          <span className="tc-od-ad"><Simge ad="lock" boyut="k" /><span title={d.ad}>{d.ad}</span></span>
+          <span className="tc-od-ad"><Simge ad="box" boyut="k" /><span title={d.ad}>{d.ad}</span></span>
           {d.silmeIstegi !== null && (
             <span className="tc-od-istek">
               <Rozet ton="uyari"><Simge ad="clock" boyut="k" />Silme onayı bekliyor</Rozet>

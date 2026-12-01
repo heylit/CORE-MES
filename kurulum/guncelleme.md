@@ -104,7 +104,11 @@ Sonuç Güncelleme sekmesinde "Son uygulama" ve "Uygulama geçmişi"nde görün�
 - İlk kurulumun sürümü kökteki `surum.json`'dan (paket yazar), yoksa git'ten okunur; ikisi de yoksa bilinmez.
 - İlk kurulum git ağacıysa güncelleyici, kurduğu sürümü (`calisan.json`) ağaçtaki koddan önce açar. Ağacı git ile güncelleyip
   o kodu açmak için `calisan.json` silinir.
-- Güncelleyicinin kendi kodu ilk kurulum klasöründendir; paketle gelen güncelleyici değişikliği ancak ilk kurulum güncellenince gelir.
+- Güncelleyicinin kendi kodu (yedek, göç, geri alma) ilk kurulum klasöründendir; bu koddaki değişiklik ancak ilk kurulum güncellenince gelir.
+  Paket kurulduktan sonraki adımlar (bugün Logo yardımcısını yenileme) ise yeni sürüm klasöründeki `araclar/paket-sonrasi.ts`'den, ayrı
+  süreçle koşar (4110): bu adımlardaki düzeltme paketle gelir. Dosyayı taşımayan eski pakette adımlar güncelleyicinin kendi kodundan koşar.
+  Ayrı süreç 15 dakikada bitmezse durdurulur; hiçbir hata paketi geri aldırmaz, günlüğe yazılır. Bu ayrım, ilk kurulum klasörü 4110'u
+  taşıyan bir sürümle bir kez yenilendikten sonra geçerlidir.
 - Kesinti süresi: durdurmadan sağlık cevabına kadar (yedek ve göç süresi). Bu ortamda, neredeyse boş veritabanıyla birkaç saniyeydi;
   dolu veritabanında yedek süresi kadar uzar.
 
@@ -124,13 +128,17 @@ Paketi hazırlayan (internetli) bilgisayarda:
 3. `D:\aktar\tmiv2-<sürüm>` klasörünü sunucuya taşıyın (ör. `D:\TMIV2\tmiv2-<sürüm>`). `.tmip` dosyası bu geçişte gerekmez.
 
 Sunucuda:
+Yeni klasör çalışan sürümle aynı yayın ya da ondan yeni olmalı: daha eski bir yayın, 8. adımdan sonra eski kodu yeni şemayla açar.
+Sunucuyu Görev Zamanlayıcı'daki "TMIV2 Bekci" görevi açıyorsa 6. adımda Ctrl+C yetmez (bekçi yeniden açar): görevi durdurup devre dışı
+bırakın, 9. adımda görevin (ya da çağırdığı betiğin) yolunu yeni klasöre çevirip yeniden etkinleştirin.
 4. Eski ilk kurulum klasöründeki `.env`'i yeni klasöre kopyalayın.
 5. Yeni klasörde bağımlılıkları paketin önbelleğinden kurun; internete çıkılmaz:
    `npm.cmd ci --offline --cache .npm-onbellek --no-audit --no-fund`
    Son satır `added ... packages` olmalı. Hata verirse eski sistem değişmemiştir; durun.
 6. Sunucuyu kapatın (`npm.cmd run baslat` penceresinde Ctrl+C).
 7. Yeni klasörde: `npm.cmd run yedek`, sonra `npm.cmd run goc`.
-8. Güncelleme klasöründeki `calisan.json`'u silin (yoksa güncelleyici eski kurulu sürümü açar).
+8. Güncelleme klasöründeki `calisan.json`'u silin (yoksa güncelleyici eski kurulu sürümü açar). Yeni klasör `calisan.json`'daki sürümle
+   aynı yayınsa silmeyin: güncelleyici zaten kurulu aynı sürümü açar, göç yoktur.
 9. Yeni klasörde `npm.cmd run baslat`. Beklenen satır: `Güncelleyici: D:\TMIV2\tmiv2-<sürüm> açılıyor (<commit>).`
    Giriş ekranı ve Sağlık paketin sürüm adını gösterir. `commit bilinmiyor` yazıyorsa klasörde `surum.json` yoktur (eski paket).
    Bu klasör artık ilk kurulum klasörüdür; Windows'ta başlatma kısayolu ya da zamanlanmış görev varsa yolu buna çevrilir.

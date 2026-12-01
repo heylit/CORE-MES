@@ -301,4 +301,25 @@ describe('oee (gerçek PostgreSQL)', () => {
     const ist = (g: typeof once) => g.istasyonlar.find((i) => i.id === istasyonA)!;
     assert.equal(ist(sonra).calismaDk, ist(once).calismaDk + 60, 'pasif makinenin o dönemki çalışması istasyon toplamına girer');
   });
+  test('OE-19: dövizli istasyon ücreti bugünün kuruyla TRY olur ve üst toplamı boşaltmaz; kuru olmayan kişi ücreti işçiliği bilinmez yapar', async () => {
+    const sahip = ortam!.sahip;
+    await sahip.sorgu("UPDATE finans_istasyon_maliyet SET saat_maliyeti = 20, para_birimi = 'EUR' WHERE istasyon_id = $1", [istasyonA]);
+    await sahip.sorgu("UPDATE finans_kisi_maliyet SET para_birimi = 'CHF' WHERE kisi_id = $1", [kisiler['personel']!]);
+    // Okuma anı 2100-01-01: o güne kadarki son kur geçerlidir, sonrakisi değil.
+    await sahip.sorgu("INSERT INTO finans_kur_cifti (para_birimi, tarih, alis, satis, olusturan_id) VALUES ('EUR', '2099-12-31', 34, 35, $1), ('EUR', '2100-01-02', 49, 50, $1)", [yoneticiId]);
+    try {
+      const g = await sayisal();
+      const m1 = g.makineler.find((m) => m.id === makineler[0])!;
+      assert.equal(m1.makineMaliyeti, 8 * 20 * 35);
+      assert.equal(m1.iscilikMaliyeti, null, 'kuru olmayan CHF ücreti bilinmez');
+      const ist = g.istasyonlar.find((i) => i.id === istasyonA)!;
+      const istMakineleri = g.makineler.filter((m) => m.istasyonId === istasyonA);
+      assert.ok(istMakineleri.every((m) => m.makineMaliyeti !== null));
+      assert.equal(ist.makineMaliyeti, istMakineleri.reduce((t, m) => t + m.makineMaliyeti!, 0), 'dövizli ücret üst toplamı boşaltmaz');
+    } finally {
+      await sahip.sorgu("UPDATE finans_istasyon_maliyet SET saat_maliyeti = 600, para_birimi = 'TRY' WHERE istasyon_id = $1", [istasyonA]);
+      await sahip.sorgu("UPDATE finans_kisi_maliyet SET para_birimi = 'TRY' WHERE kisi_id = $1", [kisiler['personel']!]);
+      await sahip.sorgu("DELETE FROM finans_kur_cifti WHERE para_birimi = 'EUR' AND tarih IN ('2099-12-31', '2100-01-02')");
+    }
+  });
 });

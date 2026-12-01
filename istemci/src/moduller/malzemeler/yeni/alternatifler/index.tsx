@@ -10,13 +10,14 @@ import type { EkranOzellikleri } from '../sekmeler.ts';
 import type { KatalogKarti } from '../tipler.ts';
 import { useKartlar } from '../veri.ts';
 import { GrupSinirlari } from './GrupSinirlari.tsx';
+import { OrtakKartlar } from './OrtakKartlar.tsx';
 import { KuralPenceresi, MuadilPenceresi, type MuadilAcilisi } from './pencereler.tsx';
 import { useAlternatifTanimlari, useKartZarfi, useMuadilKaldir, type MuadilTablosu } from './veri.ts';
 import './alternatifler.css';
 
 // 3437 (sürüm 2 a): kartın kabul sınırı (zarf) kurallardan hesaplanır; dar kapsam geniş olanı ezer, boş alan miras kalır.
 // Ekran yalnız gösterir ve yazanda düzenler; denetim ve hesap sunucudadır.
-type Gorunum = 'zarf' | 'kurallar' | 'sinirlar' | 'muadiller' | 'kapali';
+type Gorunum = 'zarf' | 'kurallar' | 'ortak' | 'sinirlar' | 'muadiller' | 'kapali';
 
 export const KAPSAM_ADI: Record<KapsamTuru, string> = { aile: 'Aile', sinif: 'Sınıf', kalite: 'Kalite', kart: 'Kart' };
 export const MUADIL_ADI: Record<MuadilTuru, string> = { tam: 'Tam muadil', ust: 'Üst muadil', sartli: 'Şartlı' };
@@ -52,6 +53,7 @@ export function Alternatifler({ yetki }: EkranOzellikleri) {
   const sekmeler: Sekme<Gorunum>[] = [
     { anahtar: 'zarf', baslik: 'Kart zarfı', simge: 'target' },
     { anahtar: 'kurallar', baslik: 'Kurallar', simge: 'list', sayi: kurallar.length },
+    { anahtar: 'ortak', baslik: 'Ortak kartlar', simge: 'layers' },
     { anahtar: 'sinirlar', baslik: 'Grup sınırları', simge: 'target' },
     { anahtar: 'muadiller', baslik: 'Kalite ve durum muadilleri', simge: 'layers' },
     { anahtar: 'kapali', baslik: 'Kapalı kartlar', simge: 'lock', sayi: kapalilar.length },
@@ -69,6 +71,7 @@ export function Alternatifler({ yetki }: EkranOzellikleri) {
       <Sekmeler etiket="İkame ve alternatifler" sekmeler={sekmeler} secili={gorunum} sec={gorunumYaz} />
       {gorunum === 'zarf' && <KartZarfiGorunumu yaz={yetki.tanimYaz} kartKurali={kartKurali} />}
       {gorunum === 'kurallar' && <KuralListesi kurallar={kurallar} yaz={yetki.tanimYaz} ac={kuralAc} />}
+      {gorunum === 'ortak' && <OrtakKartlar yaz={yetki.tanimYaz} />}
       {gorunum === 'sinirlar' && <GrupSinirlari yaz={yetki.tanimYaz} />}
       {gorunum === 'muadiller' && <Muadiller kalite={kaliteMuadilleri} durum={durumMuadilleri} yaz={yetki.tanimYaz} />}
       {gorunum === 'kapali' && <KapaliKartlar kurallar={kapalilar} yaz={yetki.tanimYaz} ac={kuralAc} />}

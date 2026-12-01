@@ -1,10 +1,12 @@
-import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link, useSearchParams } from 'react-router-dom';
 import type {
   AcikSiparisSatiri, AcikSiparisSatirlariCevabi, AmbalajTuru, DepoSevkSatiri, EmirTamamlamaCevabi, FasonIsleriCevabi, GozOnerisiCevabi, KonumAyrintiCevabi, KonumlarCevabi, MalKabulCevabi, MalKabulGovdesi, MalKabullerCevabi, MalKabulOzeti, MalzemeAyrintiCevabi,
 } from '#paylasilan/sozlesme/stok.ts';
-import { Dugme, DurumKutusu, Girdi, Kart, OnayPenceresi, Rozet, SabitEylem, Secim, Sekmeler, Tablo, useTelefon, type Sutun } from '../../ortak/arayuz/index.ts';
+import {
+  Dugme, DurumKutusu, FormBolumu, FormHucre, FormIzgara, Girdi, Kart, OnayPenceresi, Rozet, SabitEylem, Secim, Sekmeler, Tablo, useTelefon, ZorunluNotu, type Sutun,
+} from '../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { useGonderimKilidi } from '../../ortak/veri/korumali-komut.ts';
 import { tarihMetni } from '../../ortak/veri/zaman-metni.ts';
@@ -268,9 +270,21 @@ function SertifikaDosyasi({ s, degistir }: { s: Satir; degistir: (d: Partial<Sat
     }
   };
   const ipucu = oran !== null ? `Yükleniyor: %${Math.round(oran * 100)}` : s.sertifikaAdi ? `${s.sertifikaAdi} yüklendi; mal kabulde partiye bağlanır.` : 'PDF ya da görsel; en çok 200 MB. Çizim merkezinde sertifika olarak durur.';
+  // 4094: tarayıcının kendi dosya kutusu ("Choose File") yerine irsaliye belgesindeki gibi Türkçe düğme; etiket üstte, durum altta.
+  const kimlik = useId();
+  const dosya = useRef<HTMLInputElement>(null);
   return (
-    <Girdi etiket="Sertifika dosyası" type="file" accept={SERTIFIKA_KABUL} disabled={oran !== null}
-      onChange={(e) => { void sec(e.target.files?.[0] ?? null); }} ipucu={ipucu} {...(hata ? { hata } : {})} />
+    <div className={`tc-alan${hata ? ' tc-alan-hatali' : ''}`}>
+      <span className="tc-alan-etiket" id={`${kimlik}-e`}>Sertifika dosyası</span>
+      <span className="tc-stok-mk-dosya">
+        <Dugme tur="ikincil" simge="upload" disabled={oran !== null} aria-describedby={`${kimlik}-e`} onClick={() => dosya.current?.click()}>
+          {s.sertifikaAdi ? 'Değiştir' : 'Dosya seç'}
+        </Dugme>
+      </span>
+      <input ref={dosya} hidden type="file" accept={SERTIFIKA_KABUL} aria-label="Sertifika dosyası" aria-describedby={`${kimlik}-a`} disabled={oran !== null}
+        onChange={(e) => { void sec(e.target.files?.[0] ?? null); e.target.value = ''; }} />
+      <p id={`${kimlik}-a`} className="tc-alan-alt" role={hata ? 'alert' : undefined}>{hata ?? ipucu}</p>
+    </div>
   );
 }
 
@@ -337,7 +351,7 @@ export function EslesmeDurumu({ s, degistir, donen }: { s: Satir; degistir: (d: 
   );
 }
 
-function SatirGirdisi({ s, konumlar, degistir, sil }: { s: Satir; konumlar: { deger: string; baslik: string }[]; degistir: (d: Partial<Satir>) => void; sil?: () => void }) {
+function SatirGirdisi({ s, no, konumlar, degistir, sil }: { s: Satir; no: number; konumlar: { deger: string; baslik: string }[]; degistir: (d: Partial<Satir>) => void; sil?: () => void }) {
   const o = useMalzemeOzeti(s.kart);
   const id = o.data?.ozet.id ?? 0;
   const tur = o.data?.ozet.tur ?? null;
@@ -355,7 +369,7 @@ function SatirGirdisi({ s, konumlar, degistir, sil }: { s: Satir; konumlar: { de
   }, [ayar.data, id]);
   return (
     <fieldset className="tc-stok-satir">
-      <legend>Satır</legend>
+      <legend>{`Kalem ${String(no)}`}</legend>
       {id > 0 && <MalzemeResmi id={id} ad={o.data?.ozet.ad ?? o.data?.ozet.kod ?? ''} />}
       {s.siparisSatirId && (
         <p className="tc-stok-tam tc-stok-bilgi">Sipariş satırı: <strong>{s.siparisEtiketi}</strong>{s.siparisRevizyonu && <> · <strong>Rev {s.siparisRevizyonu}</strong></>}{' '}
@@ -405,7 +419,7 @@ function SatirGirdisi({ s, konumlar, degistir, sil }: { s: Satir; konumlar: { de
         </>
       )}
       </>}
-      {sil && <div className="tc-stok-sag"><Dugme tur="ikincil" simge="trash" onClick={sil}>Satırı kaldır</Dugme></div>}
+      {sil && <div className="tc-stok-sag"><Dugme tur="ikincil" simge="trash" onClick={sil}>{`Kalem ${String(no)}: kaldır`}</Dugme></div>}
     </fieldset>
   );
 }
@@ -468,12 +482,12 @@ export function SatirListesi({ satirlar, setSatirlar }: { satirlar: Satir[]; set
   const konumlar = useKonumSecenekleri(MAL_KABUL_DISI_KONUMLAR);
   return (
     <>
-      {satirlar.map((s) => (
-        <SatirGirdisi key={s.anahtar} s={s} konumlar={konumlar}
+      {satirlar.map((s, i) => (
+        <SatirGirdisi key={s.anahtar} s={s} no={i + 1} konumlar={konumlar}
           degistir={(d) => setSatirlar((l) => l.map((x) => (x.anahtar === s.anahtar ? { ...x, ...d } : x)))}
           {...(satirlar.length > 1 ? { sil: () => setSatirlar((l) => l.filter((x) => x.anahtar !== s.anahtar)) } : {})} />
       ))}
-      <Dugme tur="ikincil" simge="plus" onClick={() => setSatirlar((l) => [...l, bosSatir()])}>Satır ekle</Dugme>
+      <Dugme tur="ikincil" simge="plus" onClick={() => setSatirlar((l) => [...l, bosSatir()])}>Kalem ekle</Dugme>
     </>
   );
 }
@@ -668,20 +682,22 @@ export function MalKabul() {
       {yazabilir && <Sekmeler etiket="Mal kabul görünümü" secili={sekme} sec={sekmeSec}
         sekmeler={[{ anahtar: 'kabul', baslik: 'Mal kabul', simge: 'truck' }, { anahtar: 'yapilanlar', baslik: 'Mal kabulü yapılanlar', simge: 'list' }]} />}
       {sekme === 'kabul' && (
-        <Kart baslik="Yeni mal kabul">
+        <Kart baslik="Yeni mal kabul" sag={<ZorunluNotu />}>
           {taslak.kutu}
           <BekleyenIrsaliyeler eklenenler={eklenenBekleyenler} kilitli={komut.isPending} ekle={(k: BekleyenIrsaliye) => {
             setIrsaliyeSayfalari((l) => [...l, bekleyenSayfasi(bekleyenDosyasi(k), k.id)]);
             setEklenenBekleyenler((e) => [...e, k.id]);
             if (irsaliye === '' && k.irsaliyeNo !== '') { setIrsaliye(k.irsaliyeNo); setArananIrsaliye(k.irsaliyeNo); }
           }} />
-          <form className="tc-stok-form" onSubmit={(e) => { e.preventDefault(); if (satirlar.some(farkliOnaysiz)) return; const g = govdeOlustur(); kilitli(() => komut.mutateAsync(g)); }}>
-            <div className="tc-stok-iki">
-              <Secim etiket="Tür" value={tur} onChange={(e) => setTur(e.target.value as typeof tur)} secenekler={ELLE_MAL_KABUL_TURLERI.map((t) => ({ deger: t, baslik: MAL_KABUL_TURU[t] }))} />
-              <Girdi etiket="İrsaliye no" value={irsaliye} onChange={(e) => setIrsaliye(e.target.value)} onBlur={() => setArananIrsaliye(irsaliye)} />
-              <Girdi etiket="İrsaliye tarihi" type="date" value={irsaliyeTarihi} onChange={(e) => setIrsaliyeTarihi(e.target.value)}
-                ipucu={irsaliyeTarihi > bugunGirdisi() ? 'Tarih bugünden sonra; kontrol edin.' : undefined} />
-            </div>
+          <form className="tc-stok-form tc-stok-mk-form" onSubmit={(e) => { e.preventDefault(); if (satirlar.some(farkliOnaysiz)) return; const g = govdeOlustur(); kilitli(() => komut.mutateAsync(g)); }}>
+            {/* 4094: ortak form düzeni (4088): bölümler, zorunlu notu kart başlığında, "Kalem N"; ana eylem telefonda sabit kalır. */}
+            <FormBolumu no={1} baslik="Belge" aciklama="Tür ve irsaliye; irsaliye belgesi isteğe bağlı.">
+            <FormIzgara>
+              <FormHucre genislik="orta"><Secim etiket="Tür" value={tur} onChange={(e) => setTur(e.target.value as typeof tur)} secenekler={ELLE_MAL_KABUL_TURLERI.map((t) => ({ deger: t, baslik: MAL_KABUL_TURU[t] }))} /></FormHucre>
+              <FormHucre genislik="orta"><Girdi etiket="İrsaliye no" value={irsaliye} onChange={(e) => setIrsaliye(e.target.value)} onBlur={() => setArananIrsaliye(irsaliye)} /></FormHucre>
+              <FormHucre genislik="orta"><Girdi etiket="İrsaliye tarihi" type="date" value={irsaliyeTarihi} onChange={(e) => setIrsaliyeTarihi(e.target.value)}
+                ipucu={irsaliyeTarihi > bugunGirdisi() ? 'Tarih bugünden sonra; kontrol edin.' : undefined} /></FormHucre>
+            </FormIzgara>
             <AyniIrsaliye irsaliye={arananIrsaliye} />
             <IrsaliyeSecici sayfalar={irsaliyeSayfalari} kilitli={komut.isPending}
               degistir={(l) => { setIrsaliyeSayfalari(l); setEklenenBekleyenler((e) => e.filter((id) => l.some((s) => s.bekleyenId === id))); }}
@@ -693,24 +709,29 @@ export function MalKabul() {
               }} />
             <OkunanBilgilerKutusu bilgiler={okuma.bilgiler} irsaliyeNo={irsaliye} kilitli={komut.isPending}
               kullan={(no) => { setIrsaliye(no); setArananIrsaliye(no); }} irsaliyeTarihi={irsaliyeTarihi} tarihKullan={setIrsaliyeTarihi} siparisAra={tur === 'satin_alma' ? setSiparisAramasi : undefined} />
+            </FormBolumu>
+            {tur === 'satin_alma' && (
+              <FormBolumu no={2} baslik="Sipariş" aciklama="Seçilen sipariş satırı malzemeyi, kalan miktarı ve sipariş bağını kaleme doldurur.">
+                <AcikSiparisler ara={siparisAramasi} araYaz={setSiparisAramasi} sec={(x) => setSatirlar((l) => {
+                  const bos = l.findIndex((s) => s.kart === '' && !s.siparisSatirId);
+                  return bos >= 0 ? l.map((s, i) => (i === bos ? siparistenSatir(s, x) : s)) : [...l, siparistenSatir(bosSatir(), x)];
+                })} />
+              </FormBolumu>
+            )}
+            <FormBolumu no={tur === 'satin_alma' ? 3 : 2} baslik="Kalemler"
+              araclar={telefon && akisKalemleri.length > 0 ? <Dugme simge="list" onClick={() => { komut.reset(); akisYaz(true); }}>Kalem kalem say ve kabul et</Dugme> : undefined}>
             {Number.isInteger(sevkKalemi) && sevkKalemi > 0 && <SevkKalemi kalemId={sevkKalemi} doldur={(s, alim) => { setTur(alim ? 'satin_alma' : 'diger'); setSatirlar((m) => [...m.filter((x) => !bosMu(x)), s]); }} />}
             {Number.isInteger(fasonIsEmri) && fasonIsEmri > 0 && Number.isInteger(fasonSiparis) && fasonSiparis > 0 && (
               <FasonSiparisi siparisSatirId={fasonSiparis} konumId={Number.isInteger(fasonKonum) && fasonKonum > 0 ? fasonKonum : null} isEmriId={fasonIsEmri}
                 doldur={(s) => { setTur('satin_alma'); setSatirlar((m) => [...m.filter((x) => !bosMu(x)), s]); }} />
             )}
             {Number.isInteger(emirId) && emirId > 0 && <EmirEksikleri emirId={emirId} doldur={(l) => setSatirlar((m) => [...m.filter((x) => !bosMu(x)), ...l])} />}
-            {tur === 'satin_alma' && <AcikSiparisler ara={siparisAramasi} araYaz={setSiparisAramasi} sec={(x) => setSatirlar((l) => {
-              const bos = l.findIndex((s) => s.kart === '' && !s.siparisSatirId);
-              return bos >= 0 ? l.map((s, i) => (i === bos ? siparistenSatir(s, x) : s)) : [...l, siparistenSatir(bosSatir(), x)];
-            })} />}
-            {telefon && akisKalemleri.length > 0 && (
-              <Dugme simge="list" onClick={() => { komut.reset(); akisYaz(true); }}>Kalem kalem say ve kabul et</Dugme>
-            )}
             <SatirListesi satirlar={satirlar} setSatirlar={setSatirlar} />
             {/* Soru 104 a: sunucu siparişsiz satın alma satırını reddeder; uyarı göndermeden önce söyler. */}
             {tur === 'satin_alma' && satirlar.some((s) => !bosMu(s) && !s.siparisSatirId) && (
               <p className="tc-stok-bilgi tc-stok-bilgi-uyari" role="alert">Satın alma kabulünde her satır bir sipariş satırına bağlanır. Siparişi olmayan malı "Diğer" türüyle ve açıklamayla alın.</p>
             )}
+            </FormBolumu>
             <div className="tc-stok-sag">{taslak.durumYazisi}{kabulNedeni && <span id="tc-kabul-neden" className="tc-stok-bilgi tc-stok-bilgi-uyari">{kabulNedeni}</span>}<SabitEylem><Dugme tur="birincil" boyut="ana" type="submit" yukleniyor={komut.isPending} disabled={satirlar.some((s) => s.sertifikaYukleniyor || farkliOnaysiz(s) || hasarFazlaMi(s) || aktarimdaMi(s) || fasonKutusuz(s))} {...(kabulNedeni ? { 'aria-describedby': 'tc-kabul-neden' } : {})}>Kabul et</Dugme></SabitEylem></div>
             {etiket && <p className="tc-stok-bilgi"><span>{etiket.no} kaydedildi.</span><EtiketMerkeziDugmesi tur="mal-kabul" idler={[etiket.id]}>Lot etiketlerini bas</EtiketMerkeziDugmesi></p>}
             {etiket && irsaliyeBekliyor && (

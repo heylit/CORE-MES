@@ -317,14 +317,14 @@ test.describe('A1 Operatör', () => {
           expect(sira[3]!.boy, s).toBe(sira[2]!.boy);
           const o = await page.evaluate(() => {
             const k = (s: string) => { const b = document.querySelector(s)!.getBoundingClientRect(); return { ust: Math.round(b.top), alt: Math.round(b.bottom), boy: Math.round(b.height) }; };
-            return { simdi: k('.tc-ay1-sahne > :first-child'), sayac: k('.tc-ay1-sahne > .tc-ay1-sayac'), tuslar: k('.tc-ay1-sahne > .tc-ay1-sayac .tc-ay1-tuslar'), kadran: k('.tc-ay1-sahne > .tc-ay1-sayac .tc-ay1-kadran') };
+            return { simdi: k('.tc-ay1-sahne > :first-child'), sayac: k('.tc-ay1-sahne > .tc-ay1-sayac'), tuslar: k('.tc-ay1-sahne > .tc-ay1-sayac .tc-ay1-tuslar'), sayi: k('.tc-ay1-sahne > .tc-ay1-sayac .tc-sp-sayi') };
           });
           const m = JSON.stringify(o);
           expect(o.tuslar.ust, m).toBeGreaterThanOrEqual(o.sayac.ust);
           expect(o.tuslar.alt, m).toBeLessThanOrEqual(o.sayac.alt);
           expect(o.tuslar.ust, m).toBeGreaterThanOrEqual(o.simdi.alt);
-          // Kadran en az iki tuş sırası boyundadır; daha küçükte etiket, sayı ve hurda satırı üst üste biniyordu.
-          expect(o.kadran.boy, m).toBeGreaterThanOrEqual(150);
+          // Sayı paneli tuşlarla sıkışsa da büyük sayı okunur boyda kalır (4052 a).
+          expect(o.sayi.boy, m).toBeGreaterThanOrEqual(24);
           expect(await tasma(page)).toBeLessThanOrEqual(0);
           expect(yazmalar(ag.yazmalar)).toEqual([]);
           expect(ag.hatalar).toEqual([]);

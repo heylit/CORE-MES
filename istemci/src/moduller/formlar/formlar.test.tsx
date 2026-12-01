@@ -7,6 +7,7 @@ import type { KayitCevabi, KayitListesiCevabi, SablonListesiCevabi, SablonTasari
 import { BildirimSaglayici } from '../../ortak/arayuz/index.ts';
 import { KayitSayfasi } from './FormDoldur.tsx';
 import { FormListesi, KayitListesi } from './Formlar.tsx';
+import { BolumAyarlari } from './BolumAyarlari.tsx';
 import { FormTasarlayici } from './FormTasarlayici.tsx';
 import { ayarEkranlari } from './ayar-ekranlari.tsx';
 import { KaydaBagliFormlar } from './disari.ts';
@@ -23,12 +24,12 @@ vi.mock('../../ortak/veri/yetki.ts', async (asil) => ({
 const json = (durum: number, govde: unknown) => new Response(JSON.stringify(govde), { status: durum });
 
 const LISTE = {
-  sablonlar: [{ id: 3, kod: 'ORN-FR-021', ad: 'ORN-Giriş Kontrol Formu', kategori: 'Kalite', durum: 'yayinda', yon: 'dikey', revNo: '03', revTarihi: '2026-09-12', guncelleme: null, surum: 4 }],
+  sablonlar: [{ id: 3, kod: 'ORN-FR-021', ad: 'ORN-Giriş Kontrol Formu', kategori: 'Kalite', kategoriId: 1, durum: 'yayinda', yon: 'dikey', revNo: '03', revTarihi: '2026-09-12', guncelleme: null, surum: 4 }],
 } satisfies SablonListesiCevabi;
 
 const TASARIM = {
   id: 3,
-  bilgi: { kod: 'ORN-FR-021', ad: 'ORN-Giriş Kontrol Formu', kategori: 'Kalite', yon: 'dikey', dolduranRoller: [], onaylayanRoller: [2] },
+  bilgi: { kod: 'ORN-FR-021', ad: 'ORN-Giriş Kontrol Formu', kategoriId: 1, yon: 'dikey', dolduranRoller: [], onaylayanRoller: [2] },
   durum: 'yayinda',
   icerik: { ogeler: [
     { anahtar: 'tedarikci', baslik: 'Tedarikçi', ipucu: null, tur: 'bagli-alan', kaynak: 'firma', zorunlu: true },
@@ -60,11 +61,17 @@ const KAYIT = {
   yazabilir: true, onaylayabilir: false, geriGonderme: null, baglam: null, surum: 1,
 } satisfies KayitCevabi;
 
+const BOLUMLER = { kategoriler: [
+  { id: 1, kod: 'KAL', ad: 'ORN-Kalite', sablonSayisi: 1, surum: 1 }, { id: 2, kod: 'İKY', ad: 'ORN-İnsan Kaynakları', sablonSayisi: 0, surum: 3 },
+] };
+
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 describe('Ortak Formlar (4016)', () => {
   it('tasarlayıcı Sistem Ayarları > Formlar altında ve yalnız şablon yazma işlemiyle görünür', () => {
-    expect(ayarEkranlari.map((e) => [e.anahtar, e.bolum, e.islem])).toEqual([['sirket-formlari', 'form', 'formlar.sablon-yaz']]);
+    expect(ayarEkranlari.map((e) => [e.anahtar, e.bolum, e.islem])).toEqual([
+      ['sirket-formlari', 'form', 'formlar.sablon-yaz'], ['form-bolumleri', 'form', 'formlar.sablon-yaz'],
+    ]);
   });
 
   it('liste yayındaki formu kategorisiyle, doküman no ve revizyonuyla gösterir', async () => {
@@ -82,6 +89,7 @@ describe('Ortak Formlar (4016)', () => {
       if (adres.endsWith('/formlar/tasarim/3')) return json(200, TASARIM);
       if (adres.endsWith('/roller')) return json(200, { roller: [{ id: 2, ad: 'ORN-Kalite', yonetici: false }] });
       if (adres.endsWith('/kurum-logosu')) return json(200, { logo: null });
+      if (adres.endsWith('/formlar/kategoriler')) return json(200, BOLUMLER);
       if (adres.endsWith('/formlar/tasarim/3/kaydet')) { gonderilen.push(JSON.parse(String(secenek?.body))); return json(200, { ...TASARIM, surum: 5 }); }
       return json(404, { kod: 'BULUNAMADI', mesaj: 'yok' });
     }));
@@ -369,5 +377,62 @@ describe('Ortak Formlar (4016)', () => {
     ac(<KaydaBagliFormlar baglam={baglam} />);
     expect(await screen.findByText('Bu kayda bağlı form yok.')).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Formu doldur' })).toBeNull();
+  });
+});
+
+describe('Form bölümleri ve numara (4102)', () => {
+  it('yeni form bölüm ister; doküman no boşsa sıradaki numara gösterilir ve boş gider, form taslak açılır', async () => {
+    const gonderilen: unknown[] = [];
+    vi.stubGlobal('fetch', vi.fn(async (adres: string, secenek?: RequestInit) => {
+      if (adres.endsWith('/formlar/tasarim')) return json(200, gonderilen.length === 0 ? { sablonlar: [] } : { sablonlar: [{ ...LISTE.sablonlar[0], id: 9, durum: 'taslak' }] });
+      if (adres.endsWith('/formlar/kategoriler')) return json(200, BOLUMLER);
+      if (adres.includes('/formlar/tasarim/siradaki-no?kategoriId=2')) return json(200, { numara: 'ORN.İKY.FR.050' });
+      if (adres.endsWith('/roller')) return json(200, { roller: [] });
+      if (adres.endsWith('/kurum-logosu')) return json(200, { logo: null });
+      if (adres.endsWith('/formlar/tasarim/ekle')) {
+        gonderilen.push(JSON.parse(String(secenek?.body)));
+        return json(200, { ...TASARIM, id: 9, bilgi: { ...TASARIM.bilgi, kod: 'ORN.İKY.FR.050', kategoriId: 2 }, durum: 'taslak', revizyonlar: [] });
+      }
+      if (adres.endsWith('/formlar/tasarim/9')) return json(200, { ...TASARIM, id: 9, durum: 'taslak', revizyonlar: [] });
+      return json(404, { kod: 'BULUNAMADI', mesaj: 'yok' });
+    }));
+    ac(<FormTasarlayici />);
+    const ac_ = await screen.findByRole('button', { name: 'Taslak aç' });
+    fireEvent.change(screen.getByRole('textbox', { name: /^Form adı/ }), { target: { value: 'ORN-İzin Formu' } });
+    expect((ac_ as HTMLButtonElement).disabled).toBe(true);
+    const bolum = await screen.findByRole('combobox', { name: /^Bölüm/ });
+    await screen.findByRole('option', { name: 'İKY · ORN-İnsan Kaynakları' });
+    fireEvent.change(bolum, { target: { value: '2' } });
+    expect(await screen.findByText('Boş bırakılırsa ORN.İKY.FR.050 verilir.')).toBeTruthy();
+    fireEvent.click(ac_);
+    await waitFor(() => expect(gonderilen).toHaveLength(1));
+    expect((gonderilen[0] as { bilgi: { kod: string; kategoriId: number } }).bilgi).toMatchObject({ kod: '', kategoriId: 2 });
+    expect(await screen.findByText('Taslak', { selector: '.tc-frm-durum' })).toBeTruthy();
+  });
+
+  it('bölüm ayarı kod ve adı sürümle kaydeder; önek yeni numaranın örneğini gösterir', async () => {
+    const gonderilen: { adres: string; govde: unknown }[] = [];
+    vi.stubGlobal('fetch', vi.fn(async (adres: string, secenek?: RequestInit) => {
+      if (secenek?.method === 'POST') gonderilen.push({ adres, govde: JSON.parse(String(secenek.body)) });
+      if (adres.endsWith('/formlar/kategoriler')) return json(200, BOLUMLER);
+      if (adres.endsWith('/formlar/tasarim/ayar') && secenek?.method === 'POST') return json(200, { numaraOneki: 'ORN', surum: 2 });
+      if (adres.endsWith('/formlar/tasarim/ayar')) return json(200, { numaraOneki: null, surum: 1 });
+      if (adres.endsWith('/formlar/tasarim/kategoriler/2/kaydet')) return json(200, BOLUMLER);
+      return json(404, { kod: 'BULUNAMADI', mesaj: 'yok' });
+    }));
+    ac(<BolumAyarlari />);
+    const satir = await screen.findByRole('form', { name: 'Bölüm ORN-İnsan Kaynakları' });
+    expect(within(satir).getByText('0 form')).toBeTruthy();
+    fireEvent.change(within(satir).getByRole('textbox', { name: /^Ad/ }), { target: { value: 'ORN-İK' } });
+    fireEvent.click(within(satir).getByRole('button', { name: 'Kaydet' }));
+    await waitFor(() => expect(gonderilen).toHaveLength(1));
+    expect(gonderilen[0]).toEqual({ adres: '/api/formlar/tasarim/kategoriler/2/kaydet', govde: { kod: 'İKY', ad: 'ORN-İK', surum: 3 } });
+
+    const onek = screen.getByRole('textbox', { name: /^Önek/ });
+    fireEvent.change(onek, { target: { value: 'orn' } });
+    expect(screen.getByText('Yeni numara: ORN.KOD.FR.001')).toBeTruthy();
+    fireEvent.submit(onek.closest('form') as HTMLFormElement);
+    await waitFor(() => expect(gonderilen).toHaveLength(2));
+    expect(gonderilen[1]).toEqual({ adres: '/api/formlar/tasarim/ayar', govde: { numaraOneki: 'orn', surum: 1 } });
   });
 });

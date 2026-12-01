@@ -9,14 +9,15 @@
 }
 .tc-od-ara input { flex: 1; min-width: 0; border: 0; outline: none; background: none; color: var(--ink); font: inherit; }
 
-.tc-od-izgara { display: grid; grid-template-columns: var(--sutun-dar) minmax(0, 1fr); gap: var(--b-3); align-items: start; }
+/* 4096 a: ağaç dar ve sabit genişlikte; dosya listesi kalan genişliği alır, geniş ekranda satır kipinde kalır. */
+.tc-od-izgara { display: grid; grid-template-columns: var(--acilir-encok) minmax(0, 1fr); gap: var(--b-3); align-items: start; }
 /* Hazır listede ağaç yalnız menüdür; genişlik liste ve kayda kalır. */
 .tc-od-izgara-hazir { grid-template-columns: var(--acilir-encok) minmax(0, 1fr); }
 .tc-od-agac-ac { display: none; }
 .tc-od-agac-kart { display: flex; flex-direction: column; gap: var(--b-3); min-width: 0; }
 
 .tc-od-agac ul { list-style: none; margin: 0; padding: var(--b-2); }
-.tc-od-agac ul ul { padding: 0 0 0 var(--b-4); }
+.tc-od-agac ul ul { padding: 0 0 0 var(--b-3); }
 .tc-od-klasor {
   display: flex; align-items: center; gap: var(--b-2); width: 100%; min-height: var(--dugme-boy); padding: 0 var(--b-2);
   border: 0; border-radius: var(--yari-1); background: none; color: var(--ink); font: inherit; text-align: left; cursor: pointer;
@@ -198,3 +199,83 @@
 .tc-od-istek { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-1) var(--b-2); }
 .tc-od-istek .tc-rozet { display: inline-flex; align-items: center; gap: var(--b-1); }
 .tc-od-satir-is { flex-wrap: wrap; }
+
+/* 4096 a: katlanır ağaç, dosya türü etiketi, yanda önizleme paneli, sürükle-bırak ve yükleme ilerlemesi. */
+.tc-od-dugum { display: flex; align-items: center; gap: var(--b-1); min-width: 0; }
+.tc-od-dugum .tc-od-klasor { flex: 1; min-width: 0; }
+.tc-od-klasor-ad { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tc-od-katla {
+  display: inline-grid; place-items: center; flex: none; width: var(--dokunma-yogun); height: var(--dokunma-yogun); padding: 0;
+  border: 0; border-radius: var(--yari-1); background: none; color: var(--muted); cursor: pointer;
+}
+button.tc-od-katla:hover { background: var(--panel2); color: var(--ink); }
+.tc-od-katla[aria-expanded="true"] .tc-simge { transform: rotate(90deg); }
+.tc-od-sayi { flex: none; color: var(--muted); font-size: var(--yazi-xs); }
+
+.tc-od-tur {
+  display: inline-flex; align-items: center; gap: var(--b-1); flex: none; padding: 0 var(--b-1); border-radius: var(--yari-1);
+  color: var(--idle); background: color-mix(in srgb, currentColor 14%, transparent); font-size: var(--yazi-xs); font-weight: 700;
+}
+.tc-od-tur > span { overflow: visible; }
+.tc-od-ad .tc-od-tur .tc-simge { color: inherit; }
+.tc-od-tur[data-tur="pdf"] { color: var(--stop); }
+.tc-od-tur[data-tur="resim"] { color: var(--run); }
+.tc-od-tur[data-tur="cad"] { color: var(--cmm); }
+.tc-od-tur[data-tur="cizim"] { color: var(--hold); }
+.tc-od-tur[data-tur="tablo"] { color: var(--done); }
+
+.tc-od-dosya-kap { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--b-3); align-items: start; }
+.tc-od-dosya-kap:has(> .tc-od-panel) { grid-template-columns: minmax(0, 1fr) var(--bildirim-genis); }
+.tc-od-dosya-liste { min-width: 0; container: od-liste / inline-size; }
+/* Uzun dosya adı sütunu açmaz: ad kısaltılır, tamamı ipucunda; Boyut, Tarih ve işlemler dar kapta görünür kalır. */
+.tc-od-dosya-liste .tc-od-ad { max-width: var(--acilir-encok); }
+.tc-od-panel { min-width: 0; position: sticky; top: var(--b-3); }
+.tc-od-panel .tc-kart { background: var(--panel-solid); }
+tr:has(.tc-od-secili) > td { background: color-mix(in srgb, var(--hazard) 16%, transparent); }
+.tc-od-bilgi-listesi {
+  display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: var(--b-1) var(--b-3); margin: 0; padding: 0 var(--b-3); font-size: var(--yazi-s);
+}
+.tc-od-bilgi-listesi > div { display: contents; }
+.tc-od-bilgi-listesi dt { color: var(--muted); }
+.tc-od-bilgi-listesi dd { margin: 0; overflow-wrap: anywhere; }
+.tc-od-alt-baslik { margin: var(--b-3) var(--b-3) 0; padding-top: var(--b-2); border-top: 1px solid var(--edge); font-size: var(--yazi-s); }
+
+.tc-od-birakma { position: relative; }
+.tc-od-birakma[data-ustunde] { outline: 2px dashed var(--hazard); outline-offset: calc(var(--b-1) * -1); background: color-mix(in srgb, var(--hazard) 8%, transparent); }
+.tc-od-birak-ipucu {
+  display: flex; align-items: center; gap: var(--b-2); margin: 0 var(--b-3) var(--b-2); padding: var(--b-2) var(--b-3);
+  border: 1px dashed var(--edge2); border-radius: var(--yari-1); color: var(--muted); font-size: var(--yazi-s);
+}
+.tc-od-birak-ipucu strong { color: var(--ink); }
+.tc-od-ilerleme { display: flex; align-items: flex-start; gap: var(--b-2); margin: 0 var(--b-3) var(--b-2); }
+.tc-od-ilerleme ul { flex: 1; min-width: 0; list-style: none; margin: 0; padding: 0; display: grid; gap: var(--b-1); font-size: var(--yazi-s); }
+.tc-od-ilerleme li { display: grid; grid-template-columns: minmax(0, 1fr) var(--acilir-enaz) max-content; align-items: center; gap: var(--b-2); }
+.tc-od-ilerleme-ad { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tc-od-ilerleme progress { width: 100%; accent-color: var(--run); }
+.tc-od-ilerleme li[data-durum="hata"] { color: var(--stop); }
+.tc-od-ilerleme li[data-durum="atlandi"] { color: var(--muted); }
+
+/* Önizleme açıkken sayfa dar ise ağaç düğmeye döner, liste ve önizleme yan yana kalır; daha darda önizleme listenin üstüne gelir. */
+@container od-sayfa (max-width: 1399px) {
+  .tc-od-izgara:has(.tc-od-panel) { grid-template-columns: minmax(0, 1fr); }
+  .tc-od-izgara:has(.tc-od-panel) > .tc-od-agac-kart:not(.tc-od-acik) { display: none; }
+  .tc-od-izgara:has(.tc-od-panel) .tc-od-agac-ac { display: inline-flex; }
+}
+@container od-sayfa (max-width: 899px) {
+  .tc-od-dosya-kap:has(> .tc-od-panel) { grid-template-columns: minmax(0, 1fr); }
+  .tc-od-panel { position: static; order: -1; }
+}
+/* Ortak tablo 1024'ün altında sağ sütunu yapışık tutmaz; dar listede işlemler kaydırmaya kalmasın diye
+   önce Yükleyen, daha darda Tarih gizlenir (ikisi de önizleme panelinde yazılı). */
+@container od-liste (max-width: 759px) {
+  .tc-od-dosya-liste [data-sutun="yukleyen"] { display: none; }
+}
+@container od-liste (max-width: 639px) {
+  .tc-od-dosya-liste [data-sutun="tarih"] { display: none; }
+  .tc-od-dosya-liste .tc-od-ad { max-width: calc(var(--acilir-encok) * .6); }
+}
+@container od-sayfa (max-width: 600px) {
+  .tc-od-birak-ipucu { display: none; }
+  .tc-od-ilerleme li { grid-template-columns: minmax(0, 1fr) max-content; }
+  .tc-od-ilerleme progress { grid-column: 1 / -1; grid-row: 2; }
+}

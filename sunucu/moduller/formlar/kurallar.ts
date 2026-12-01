@@ -168,3 +168,21 @@ export function secimSatiri(kaynak: BagliKaynak, satir: { anahtar: string; basli
   // Karar 4016-3 b yalnız kod ve adı açar: kaynağın açıklaması (sicil no, görev, yer, sertifika no) dolduranına gitmez.
   return { id, ad: `${satir.baslik}${ek}`.slice(0, BAGLI_AD_EN_UZUN), aciklama: null };
 }
+
+// 4102: yeni formun numarası <önek>.<bölüm kodu>.FR.<NNN>. Sıradaki no, aynı başlangıçlı numaraların en büyüğünün bir fazlasıdır;
+// başka biçimdeki eski numaralar (3 a: korunurlar) sayılmaz. Boşluklar doldurulmaz: kaldırılan formun numarası yeniden verilmez.
+export const NUMARA_HANESI = 3;
+export function numaraBasi(onek: string | null, bolumKodu: string): string {
+  return `${onek === null ? '' : `${onek}.`}${bolumKodu}.FR.`;
+}
+export function siradakiNumara(onek: string | null, bolumKodu: string, mevcut: readonly string[]): string {
+  const bas = numaraBasi(onek, bolumKodu);
+  let enBuyuk = 0;
+  for (const kod of mevcut) {
+    if (!kod.startsWith(bas)) continue;
+    const kalan = kod.slice(bas.length);
+    if (/^\d+$/.test(kalan)) enBuyuk = Math.max(enBuyuk, Number(kalan));
+  }
+  return `${bas}${String(enBuyuk + 1).padStart(NUMARA_HANESI, '0')}`;
+}
+export const KATEGORI_YOK = 'Form bölümü bulunamadı.';

@@ -2,6 +2,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tansta
 import type {
   AlternatifSetiKaydetGovdesi, AlternatifSetiKopyalaCevabi, AlternatifSetiKopyalaGovdesi, AlternatifSirasiGovdesi, OnerilmesinGovdesi, SeciliAlternatifKaydetGovdesi, SetNiteligiYazimi, SetOnizlemeCevabi,
   AlternatifKuraliKaydetGovdesi, AlternatifTanimlariCevabi, GrupSinirlariCevabi, KabulSiniriKaydetGovdesi, KartAlternatifleriCevabi, KartZarfiCevabi, MuadilTuru,
+  OrtakKartBaglaCevabi, OrtakKartBaglaGovdesi, OrtakKartKaydetCevabi, OrtakKartKaydetGovdesi, OrtakKartlarCevabi,
 } from '#paylasilan/sozlesme/malzeme-alternatifleri.ts';
 import { api } from '../../../../ortak/veri/api.ts';
 import { MALZEMELER_YENI } from '../veri.ts';
@@ -135,6 +136,39 @@ export function useSetKopyala() {
   const tazele = useAlternatifTazele();
   return useMutation({
     mutationFn: ({ id, ...g }: AlternatifSetiKopyalaGovdesi & { id: number }) => api.post<AlternatifSetiKopyalaCevabi>(`/malzeme-alternatifleri/setler/${String(id)}/kopyala`, g),
+    onSettled: tazele,
+  });
+}
+
+// 4089 a: ortak alternatif kartları. Ortak kart değişince bağlı malzemelerin kartları da değişir: her yazım bütün alternatifleri tazeler.
+export function useOrtakKartlar() {
+  return useQuery({ queryKey: [...ANAHTAR, 'ortak-kartlar'] as const, queryFn: () => api.get<OrtakKartlarCevabi>('/malzeme-alternatifleri/ortak-kartlar') });
+}
+export function useOrtakKartKaydet() {
+  const tazele = useAlternatifTazele();
+  return useMutation({
+    mutationFn: (g: OrtakKartKaydetGovdesi) => api.post<OrtakKartKaydetCevabi>('/malzeme-alternatifleri/ortak-kartlar/kaydet', g),
+    onSettled: tazele,
+  });
+}
+export function useOrtakKartKaldir() {
+  const tazele = useAlternatifTazele();
+  return useMutation({
+    mutationFn: (g: { id: number; surum: number }) => api.post(`/malzeme-alternatifleri/ortak-kartlar/${String(g.id)}/kaldir`, { surum: g.surum }),
+    onSettled: tazele,
+  });
+}
+export function useOrtakKartBagla() {
+  const tazele = useAlternatifTazele();
+  return useMutation({
+    mutationFn: ({ id, ...g }: OrtakKartBaglaGovdesi & { id: number }) => api.post<OrtakKartBaglaCevabi>(`/malzeme-alternatifleri/ortak-kartlar/${String(id)}/bagla`, g),
+    onSettled: tazele,
+  });
+}
+export function useSetAyir() {
+  const tazele = useAlternatifTazele();
+  return useMutation({
+    mutationFn: (g: { id: number; surum: number }) => api.post(`/malzeme-alternatifleri/setler/${String(g.id)}/ayir`, { surum: g.surum }),
     onSettled: tazele,
   });
 }

@@ -3,12 +3,12 @@ import type { Db } from '#cekirdek/db.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
 import type { OeeCevabi, OeeSorgusu } from '#paylasilan/sozlesme/oee.ts';
 import { tesisGunBasi, tesisGunu } from '#paylasilan/zaman.ts';
-import { birimMaliyetleri } from '../finans/disari.ts';
+import { birimMaliyetleri, kurlar as gecerliKurlar } from '../finans/disari.ts';
 import { isMerkezleri, istasyonlar, kisininIzinliIsMerkezleri, makineKisiAtamalari, makineler as makineListesi } from '../istasyonlar/disari.ts';
 import { makineKullanimAraliklari, makineSayimAnlari } from '../uretim-emirleri/disari.ts';
 import { calismaTakvimleri } from '../vardiya/disari.ts';
 import {
-  iscilikMaliyeti, kisiPayiToplami, kisiPaylari, makineMaliyeti, maliyetsiz, olcuHesapla, ortalamayaGirenler, penceredekiDakika, penceredekiSayimlar, topla,
+  iscilikMaliyeti, kisiPayiToplami, kisiPaylari, makineMaliyeti, maliyetsiz, olcuHesapla, ortalamayaGirenler, penceredekiDakika, penceredekiSayimlar, saatUcretiTl, topla,
   vardiyaIleAyir,
 } from './kurallar.ts';
 import type { Aralik, HamOlcu, Iscilik } from './kurallar.ts';
@@ -16,10 +16,13 @@ import type { Aralik, HamOlcu, Iscilik } from './kurallar.ts';
 const GUN_MS = 86_400_000;
 const gunEkle = (tarih: string, gun: number): string => new Date(Date.parse(`${tarih}T00:00:00Z`) + gun * GUN_MS).toISOString().slice(0, 10);
 
-// Finans tutarı TRY değilse kur çevrimi burada yapılmaz: bilinmiyor sayılır.
-async function saatMaliyetleri(db: Db, tur: 'istasyon' | 'kisi'): Promise<Map<number, number>> {
+// OE-19: dövizli ücret bugünün kuruyla TRY'ye çevrilir; kuru olmayan ücret haritada yoktur (bilinmiyor).
+async function saatMaliyetleri(db: Db, tur: 'istasyon' | 'kisi', kurlar: ReadonlyMap<string, number>): Promise<Map<number, number>> {
   const sonuc = new Map<number, number>();
-  for (const [id, m] of await birimMaliyetleri(db, tur)) if (m.paraBirimi === 'TRY') sonuc.set(id, Number(m.birimMaliyet));
+  for (const [id, m] of await birimMaliyetleri(db, tur)) {
+    const tl = saatUcretiTl(m.birimMaliyet, m.paraBirimi, kurlar);
+    if (tl !== null) sonuc.set(id, tl);
+  }
   return sonuc;
 }
 
@@ -73,8 +76,9 @@ export async function oee(db: Db, kullanici: Kullanici, sorgu: OeeSorgusu, simdi
     return plan === null ? null : penceredekiDakika(plan, bas, bit);
   };
 
-  const istasyonMaliyeti = await saatMaliyetleri(db, 'istasyon');
-  const kisiMaliyeti = await saatMaliyetleri(db, 'kisi');
+  const kurlar = new Map([...await gecerliKurlar(db, tesisGunu(simdi))].map(([pb, k]) => [pb, Number(k.kur)]));
+  const istasyonMaliyeti = await saatMaliyetleri(db, 'istasyon', kurlar);
+  const kisiMaliyeti = await saatMaliyetleri(db, 'kisi', kurlar);
   const kisiMesaisi = new Map(kisiIdleri.map((k) => [k, pencereDk(`kisi:${k}`)]));
   const takvimDk = (bit - bas) / 60_000;
 

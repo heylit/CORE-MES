@@ -72,7 +72,7 @@ yardımcıya dokunmaz ve uyarı kalır:
 | Değişken | İçerik |
 |---|---|
 | `TMIV2_LOGO_YARDIMCI_KURULUM` | Sürüm klasörlerinin ve gösterge dosyasının bulunduğu klasör (mutlak yol), ör. `<kurulum>`. |
-| `TMIV2_LOGO_YARDIMCI_BASLAT` | Yardımcıyı açan betiğin mutlak yolu (aşağıdaki örnek). |
+| `TMIV2_LOGO_YARDIMCI_BASLAT` | Yardımcıyı açan betiğin mutlak yolu (aşağıdaki örnek): `.cmd`, `.bat` ya da `.ps1`. |
 
 Sıra: kaynak `<kurulum>\logo-yardimcisi-<sürüm>-<özet>` klasörüne kopyalanır, orada `derle.cmd test` koşar (geçmezse eskisi çalışır,
 iş biter). Geçerse yeni exe yolu `<kurulum>\logo-yardimcisi-guncel.txt` dosyasına yazılır, eski yardımcıya `POST /api/kapat` gider
@@ -122,7 +122,8 @@ Betik o sırada çalışmıyorken uygulayın: cmd çalışan betiği satır sat�
 parola ve anahtar taşır: ayar doğrulanınca silin ya da yedeklerle aynı korumalı yere taşıyın.
 
 Güncelleyicinin kendi kodu ilk kurulum klasöründendir (kurulum/guncelleme.md): ilk kurulum klasörü 3314'ten eskiyse bu ayar yapılsa da
-paket yardımcıyı yenilemez; önce ilk kurulum klasörü yenilenir ya da yardımcı o pakette elle yenilenir.
+paket yardımcıyı yenilemez; önce ilk kurulum klasörü yenilenir ya da yardımcı o pakette elle yenilenir. İlk kurulum 4110'u taşıyan bir
+sürümle yenilendikten sonra yardımcı adımı her paketin kendi kodundan koşar (`araclar/paket-sonrasi.ts`).
 
 Aracı kullanmadan elle: başlatma betiği exe yolunu sabit yazmak yerine gösterge dosyasından okur. Böylece bilgisayar yeniden açılınca da
 yeni exe gelir. Örnek (`<kurulum>` yer tutucudur; mevcut gizli pencere sarmalayıcısı ve günlük yönlendirmesi olduğu gibi kalır):
@@ -137,6 +138,12 @@ rem Kapi doluysa (yardimci calisiyor) ikincisi acilmaz.
 netstat -ano | findstr /r /c:"127.0.0.1:4195 .*LISTENING" >nul && exit /b 0
 start "" /b "%EXE%" --ayar "%KURULUM%\gizli\logo-yardimcisi.ayar" >> "%KURULUM%\gunluk\logo-yardimcisi.log" 2>&1
 ```
+
+Betik `.ps1` olabilir (4111): güncelleyici onu `powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File <betik>` ile
+çalıştırır (PowerShell Windows klasöründen alınır); `.cmd` ve `.bat` `cmd.exe /d /c` ile. Başka uzantı ayar hatasıdır, yardımcıya
+dokunulmaz. `.ps1` betiği de aynı üç şeyi yapar: exe yolunu gösterge dosyasından okur (satır CRLF ile biter, `.Trim()`), 4195 kapısı
+doluysa ikinci yardımcıyı açmaz, exe'yi `Start-Process` ile ayrık açıp hemen biter. Bekçi aynı betiği çağırmayı sürdürebilir.
+Kerelik ilk geçiş ve `logo-yardimci-ayar` aracı yalnız `.cmd`/`.bat` betiği yeniden yazar; `.ps1` betiğinde bu ayar elle yapılır.
 
 DOĞRULANMADI: güncelleyicinin açtığı ayrık sürecin oturum 0'da güncelleyici ve sunucu yeniden başlarken yaşamaya devam etmesi; ilk
 güncellemede Görev Zamanlayıcı geçmişinden ve yardımcı günlüğünden bakılmalı. Olmazsa yardımcı bir sonraki açılışta gösterge dosyasındaki

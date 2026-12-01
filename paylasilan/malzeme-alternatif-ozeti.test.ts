@@ -17,3 +17,10 @@ test('özet: liste, birebir, pay, aralık; serbest yazılmaz, işlem satırı yo
   assert.deepEqual(alternatifOzeti([n('form', { degerler: ['cubuk'] }), n('d', { kip: 'pay', payAlt: 1, payUst: 2 })], null, (f) => f.toUpperCase()),
     ['CUBUK', 'işlem serbest', 'Ø (−1/+2)']);
 });
+
+test('4089: tolerans ölçüden sonra; liste ya da birebir (ana kartın toleransı, yoksa "yok")', () => {
+  const tolu: OzetAnaKarti = { ...ana, tolerans: 'h9' };
+  assert.deepEqual(alternatifOzeti([n('tolerans', { degerler: ['h9', 'h11'] }), n('d', { kip: 'pay', payAlt: 0, payUst: 2 })], tolu), ['işlem serbest', 'Ø 40–42 (−0/+2)', 'tol h9 ya da h11']);
+  assert.deepEqual(alternatifOzeti([n('tolerans', { kip: 'birebir' })], tolu), ['işlem serbest', 'tol birebir h9']);
+  assert.deepEqual(alternatifOzeti([n('tolerans', { kip: 'birebir' })], ana), ['işlem serbest', 'tol birebir yok']);
+});
