@@ -15,6 +15,8 @@ export const KISILER_IKINCI_MENU = {
       { anahtar: 'kisiler', baslik: 'Kişiler', yol: '/personel', simge: 'user', islem: 'kisiler.oku' },
       // Sorumluluk matrisi (RACI, 3974 b): bilgi amaçlı; personeli gören okur.
       { anahtar: 'raci', baslik: 'Sorumluluk (RACI)', yol: '/personel/raci', simge: 'users', islem: 'kisiler.oku' },
+      // Sistem yetkileri (RACI, 4100 a): rol-işlem matrisinin kendisidir; yalnız rol yöneten görür (kart #586).
+      { anahtar: 'sistem-yetkileri', baslik: 'Sistem yetkileri (RACI)', yol: '/personel/sistem-yetkileri', simge: 'lock', islem: 'kisiler.rol-yonet' },
     ] },
   ],
 } as const satisfies IkinciMenuTanimi;
