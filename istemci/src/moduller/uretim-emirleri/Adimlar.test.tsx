@@ -152,11 +152,11 @@ describe('Liste: canlı sayaç ve çalışma rozeti', () => {
     ac(ekran, '/uretim-emirleri');
     await screen.findByText('UE-000001');
     const satir = (no: string) => screen.getByText(no).closest('tr')!;
-    // 3039: liste "Sağlam / adet" sütunudur; hurda yanında.
-    const saglam = (no: string) => satir(no).querySelector('td[data-baslik="Sağlam / adet"]')?.textContent;
-    expect(saglam('UE-000001')).toBe('4 / 10 (hurda 2)');
-    expect(saglam('UE-000002')).toBe('7 / 10');
-    expect(saglam('UE-000004')).toBe('9 / 10');
+    // 4070: sağlam ve hurda ayrı sütunlardır; başlamışta canlı sayaç, bitmişte kapanış adedi.
+    const hucre = (no: string, b: string) => satir(no).querySelector(`td[data-baslik="${b}"]`)?.textContent;
+    expect([hucre('UE-000001', 'Sağlam'), hucre('UE-000001', 'Hurda')]).toEqual(['4', '2']);
+    expect([hucre('UE-000002', 'Sağlam'), hucre('UE-000002', 'Hurda')]).toEqual(['7', '0']);
+    expect(hucre('UE-000004', 'Sağlam')).toBe('9');
     expect(within(satir('UE-000001')).getByText('Başladı · Çalışıyor')).toBeTruthy();
     expect(within(satir('UE-000002')).getByText('Başladı · Duraklı')).toBeTruthy();
     expect(within(satir('UE-000003')).getByText('Başladı · Durdu')).toBeTruthy();

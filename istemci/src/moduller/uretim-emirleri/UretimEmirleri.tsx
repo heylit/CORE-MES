@@ -3,7 +3,7 @@ import { useQueries, useQuery } from '@tanstack/react-query';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import type { KucukResim } from '#paylasilan/sozlesme/belge-merkezi.ts';
 import type { BitenEmirlerCevabi, EmirDurumu, IzlemeEmri, IzlemeListeCevabi, KapanisListeCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
-import { Dugme, DurumKutusu, Kart, Rozet, Sekmeler, Tablo, Yenile, type Sutun } from '../../ortak/arayuz/index.ts';
+import { Dugme, DurumKutusu, Kart, Rozet, Sekmeler, Tablo, useIzgaraListesi, useTelefon, Yenile, type Sutun } from '../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { KucukResimKutusu, useKucukResimler } from '../belge-merkezi/disari.ts';
 import { anahtarlar } from './anahtarlar.ts';
@@ -37,30 +37,54 @@ function suAnMetni(e: IzlemeEmri): ReactNode {
 
 // Parça adının yanında malzeme kartının küçük resmi (kart #688); resim çizim merkezinden tek istekte gelir.
 // 3346: açık emirlerde "SmartES" sütunu (emrin SmartES'e giden adımlarının toplamı); `smartes` yoksa sütun yoktur.
+// 4070: liste Malzeme kataloğu gibi ızgaradır (sütun genişliği, sırası, gizleme, sıralama, sütun süzgeci); her değer kendi sütunundadır.
+// Planlanan başlangıç ve bitiş, kapanış onay tarihi ve termin bu okumada yoktur; uydurulmaz (sunucu işi ayrı karttır).
+// Telefonda kayıt kartıdır (3676): başlık emir no, rozet durum, altında malzeme no ve adı, emir adedi, sağlam ve "Şu an".
 type SmartesSutunu = { emir: (id: number) => Parameters<typeof SmartesEmirHucresi>[0]['bilgi']; hata: boolean };
-const sutunlar = (resimler: ReadonlyMap<number, KucukResim>, smartes: SmartesSutunu | null): Sutun<IzlemeEmri>[] => [
-  { anahtar: 'emirNo', baslik: 'Emir no', sabit: 'sol', kirilmaz: true, hucre: (e) => <Link to={`/uretim-emirleri/${e.id}`} className="tc-emir-kod tc-emir-no">{e.emirNo}</Link> },
-  { anahtar: 'parca', kartta: true, baslik: 'Parça', hucre: (e) => (
+const YOK = '—';
+const IZGARA = 'uretim-emirleri-liste';
+const hurdaSayisi = (e: IzlemeEmri): number | null => e.canli?.hurda ?? null;
+const sayiHucresi = (n: number | null) => (n === null ? YOK : n);
+const zamanHucresi = (iso: string | null) => zamanMetni(iso) ?? YOK;
+const zamanSutunu = (anahtar: string, baslik: string, al: (e: IzlemeEmri) => string | null, ek?: Partial<Sutun<IzlemeEmri>>): Sutun<IzlemeEmri> => ({
+  anahtar, baslik, kirilmaz: true, sirala: true, csv: (e) => zamanMetni(al(e)), hucre: (e) => zamanHucresi(al(e)), ...ek,
+});
+// Tarih sütunları ekranda yerel metindir; sıra ISO zamanla yapılır.
+const SIRA_DEGERLERI: Readonly<Record<string, (e: IzlemeEmri) => string | number | null>> = {
+  acilma: (e) => e.acilma, baslama: (e) => e.baslama, bitis: (e) => e.bitis, iptal: (e) => e.iptal,
+  saglam: saglamSayisi, hurda: hurdaSayisi, durum: (e) => durumGosterimi(e).etiket,
+};
+const sutunlar = (resimler: ReadonlyMap<number, KucukResim>, smartes: SmartesSutunu | null, acik: boolean): Sutun<IzlemeEmri>[] => [
+  { anahtar: 'emirNo', baslik: 'Emir no', sabit: 'sol', kirilmaz: true, sirala: true, csv: (e) => e.emirNo,
+    hucre: (e) => <Link to={`/uretim-emirleri/${e.id}`} className="tc-emir-kod tc-emir-no">{e.emirNo}</Link> },
+  { anahtar: 'malzemeNo', kartta: true, baslik: 'Malzeme no', mono: true, kirilmaz: true, sirala: true, hucre: (e) => e.parcaNo },
+  { anahtar: 'parca', kartta: true, baslik: 'Malzeme adı', sirala: true, csv: (e) => e.parcaAd, hucre: (e) => (
     <span className="tc-emir-parca">
       {e.malzemeNo != null && <KucukResimKutusu resim={resimler.get(e.malzemeNo)} ad={e.parcaAd} />}
       <span>
-        <b>{e.parcaNo}</b> {e.parcaAd}
+        {e.parcaAd}
         {e.parcaRevizyonu !== undefined && <small className="tc-emir-alt-satir tc-emir-rev" data-bos={e.parcaRevizyonu === null ? '' : undefined}>{parcaRevMetni(e.parcaRevizyonu)}</small>}
       </span>
     </span>
   ) },
-  { anahtar: 'adet', kartta: true, baslik: 'Sağlam / adet', hizala: 'sag', kirilmaz: true, hucre: (e) => {
-      const saglam = saglamSayisi(e);
-      const hurda = e.canli?.hurda ?? 0;
-      return <>{saglam === null ? '—' : saglam} / {e.adet}{hurda > 0 && <span className="tc-emir-hurda"> (hurda {hurda})</span>}</>;
-    } },
-  { anahtar: 'suAn', kartta: true, baslik: 'Şu an', hucre: suAnMetni },
-  { anahtar: 'durum', baslik: 'Durum', hucre: (e) => {
+  { anahtar: 'durum', baslik: 'Durum', sirala: true, csv: (e) => durumGosterimi(e).etiket, hucre: (e) => {
       const d = durumGosterimi(e);
       return <><Rozet ton={d.ton}>{d.etiket}</Rozet>{e.bekletme && <> <Rozet ton="uyari">Beklemede</Rozet></>}{e.rotaBekliyor === true && <> <Rozet ton="uyari">Rota bekliyor</Rozet></>}</>;
     } },
-  ...(smartes ? [{ anahtar: 'smartes', kartRozet: true, baslik: 'SmartES', hucre: (e: IzlemeEmri) => <SmartesEmirHucresi bilgi={smartes.emir(e.id)} hata={smartes.hata} /> }] : []),
-  { anahtar: 'acilma', baslik: 'Açılma', kirilmaz: true, hucre: (e) => zamanMetni(e.acilma) },
+  { anahtar: 'adet', kartta: true, baslik: 'Emir adedi', hizala: 'sag', mono: true, kirilmaz: true, sirala: true, hucre: (e) => e.adet },
+  { anahtar: 'saglam', kartta: true, baslik: 'Sağlam', hizala: 'sag', mono: true, kirilmaz: true, sirala: true, csv: saglamSayisi, hucre: (e) => sayiHucresi(saglamSayisi(e)) },
+  { anahtar: 'hurda', baslik: 'Hurda', hizala: 'sag', mono: true, kirilmaz: true, sirala: true, csv: hurdaSayisi, hucre: (e) => {
+      const h = hurdaSayisi(e);
+      return h !== null && h > 0 ? <span className="tc-emir-hurda-sayi">{h}</span> : sayiHucresi(h);
+    } },
+  ...(acik ? [{ anahtar: 'suAn', kartta: true, baslik: 'Şu an', suzgecsiz: true, csv: false as const, hucre: suAnMetni }] : []),
+  { anahtar: 'istasyon', baslik: 'İstasyon', sirala: true, bossaGizle: true, csv: (e) => e.istasyon?.ad ?? null, hucre: (e) => e.istasyon?.ad ?? null },
+  ...(smartes ? [{ anahtar: 'smartes', kartRozet: true, baslik: 'SmartES', suzgecsiz: true, csv: false as const, hucre: (e: IzlemeEmri) => <SmartesEmirHucresi bilgi={smartes.emir(e.id)} hata={smartes.hata} /> }] : []),
+  { anahtar: 'acan', baslik: 'Açan', sirala: true, hucre: (e) => e.acan.ad },
+  zamanSutunu('acilma', 'Açılma', (e) => e.acilma),
+  zamanSutunu('baslama', 'Üretim başlangıcı', (e) => e.baslama),
+  zamanSutunu('bitis', 'Üretim bitişi', (e) => e.bitis),
+  zamanSutunu('iptal', 'İptal', (e) => e.iptal, { bossaGizle: true, hucre: (e) => zamanMetni(e.iptal) }),
 ];
 
 // Açık emir çipleri (3039): sunucudaki durumdan türetilir, yeni durum yok. "Duran" duraklatılmış ya da durmuş emirdir.
@@ -155,7 +179,13 @@ export function UretimEmirleri({ emirAcma }: { emirAcma?: EmirAcmaYuvasi }) {
   const islemler = (useOturum().data?.islemler ?? []) as readonly string[];
   const smartesGorur = gorunum === 'acik' && ADIMLI_OKUMA_ISLEMLERI.some((i) => islemler.includes(i));
   const smartes = useSmartesRozetleri(smartesGorur ? emirler.map((e) => e.id) : [], smartesGorur);
-  const SUTUNLAR = sutunlar(resimler, smartesGorur ? smartes : null);
+  const acikSutunlari = sutunlar(resimler, smartesGorur ? smartes : null, true);
+  const izgara = useIzgaraListesi({ anahtar: IZGARA, sutunlar: acikSutunlari, satirlar: emirler, siraDegeri: SIRA_DEGERLERI });
+  // Telefonda liste kayıt kartıdır; sütun süzgeç satırı yalnız tabloda çizilir, düğme de yalnız orada durur.
+  const telefon = useTelefon();
+  const suzgecDugmesi = telefon ? undefined : (
+    <Dugme simge="search" title="Sütun süzgeci" aria-pressed={izgara.suzgecAcik} onClick={() => { izgara.suzgecAc(!izgara.suzgecAcik); }}>Süzgeç satırı</Dugme>
+  );
 
   return (
     <Kart
@@ -205,16 +235,22 @@ export function UretimEmirleri({ emirAcma }: { emirAcma?: EmirAcmaYuvasi }) {
       {sorgu.isError && !sorgu.data && <DurumKutusu durum="hata" mesaj={hataIletisi(sorgu.error, 'Emirler alınamadı.')} yenile={() => { void sorgu.refetch(); }} />}
       {gorunum === 'acik' && liste.data && (
         <>
-          <p className="tc-emir-sayac" role="status">{emirler.length} açık emir</p>
-          <Tablo etiket="Üretim emirleri" kip="kayit" serit={seritTonu} sutunlar={SUTUNLAR} satirlar={emirler} satirAnahtari={(e) => e.id}
-            satirSec={(e) => { void yonlendir(`/uretim-emirleri/${e.id}`); }} bosMesaj="Açık emir yok" />
+          <p className="tc-emir-sayac" role="status">{izgara.satirlar.length === emirler.length ? `${emirler.length} açık emir` : `${izgara.satirlar.length} / ${emirler.length} açık emir`}</p>
+          <Tablo etiket="Üretim emirleri" kip="kayit" serit={seritTonu} sutunlar={acikSutunlari} satirlar={izgara.satirlar} satirAnahtari={(e) => e.id}
+            satirSec={(e) => { void yonlendir(`/uretim-emirleri/${e.id}`); }}
+            bosMesaj={izgara.suzuluyor ? 'Sütun süzgeciyle eşleşen emir yok' : 'Açık emir yok'}
+            bosEylem={izgara.suzuluyor ? <Dugme simge="x" onClick={izgara.suzgeciTemizle}>Süzgeci temizle</Dugme> : undefined}
+            siralama={izgara.siralama} siralamaDegistir={izgara.siralamaDegistir} izgara={izgara.izgara}
+            arac={{ gorunum: izgara.gorunum, csv: { ad: 'uretim-emirleri', satirlar: izgara.satirlar }, sag: suzgecDugmesi }} />
           {ara !== '' && emirler.length === 0 && (
             <Dugme simge="search" onClick={() => gorunumSec('bitenler')}>Bitenlerde ara</Dugme>
           )}
         </>
       )}
       {gorunum === 'bitenler' && bitenler.data && (
-        <Tablo etiket="Biten üretim emirleri" kip="kayit" serit={seritTonu} sutunlar={SUTUNLAR} satirlar={bitenler.data.satirlar} satirAnahtari={(e) => e.id}
+        // Bitenler sunucuda sayfalıdır: sıralama ve sütun süzgeci yalnız görünen sayfaya uyacağı için yoktur; düzen açık listeyle ortaktır.
+        <Tablo etiket="Biten üretim emirleri" kip="kayit" serit={seritTonu} sutunlar={sutunlar(resimler, null, false)} satirlar={bitenler.data.satirlar} satirAnahtari={(e) => e.id}
+          izgara={{ anahtar: IZGARA }} arac={{ gorunum: { anahtar: IZGARA } }}
           satirSec={(e) => { void yonlendir(`/uretim-emirleri/${e.id}`); }} bosMesaj="Biten emir yok" mesgul={bitenler.isPlaceholderData}
           sayfalama={{ sayfa: bitenler.data.sayfa, sayfaBoyu: bitenler.data.sayfaBoyu, toplam: bitenler.data.toplam, degistir: setSayfa, etiket: 'Biten emir sayfaları' }} />
       )}

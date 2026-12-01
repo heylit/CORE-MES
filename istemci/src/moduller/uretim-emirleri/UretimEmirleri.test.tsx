@@ -33,9 +33,10 @@ describe('UretimEmirleri liste', () => {
     const satirlar = screen.getAllByRole('row');
     const planli = satirlar.find((s) => within(s).queryByText('EM-1'))!;
     const bitmis = satirlar.find((s) => within(s).queryByText('EM-3'))!;
-    // 3039: sağlam ve emir adedi tek sütundadır.
-    expect(planli.querySelector('td[data-baslik="Sağlam / adet"]')?.textContent).toBe('— / 10');
-    expect(bitmis.querySelector('td[data-baslik="Sağlam / adet"]')?.textContent).toBe('8 / 10');
+    // 4070: emir adedi, sağlam ve hurda ayrı sütunlardır (3039'daki birleşik "Sağlam / adet" yerine).
+    const hucre = (r: HTMLElement, b: string) => r.querySelector(`td[data-baslik="${b}"]`)?.textContent;
+    expect([hucre(planli, 'Emir adedi'), hucre(planli, 'Sağlam'), hucre(planli, 'Hurda')]).toEqual(['10', '—', '—']);
+    expect([hucre(bitmis, 'Emir adedi'), hucre(bitmis, 'Sağlam')]).toEqual(['10', '8']);
     expect(within(bitmis).getByText('Üretimi bitti')).toBeTruthy();
     expect(within(planli).getByText('DNM-001')).toBeTruthy();
   });
