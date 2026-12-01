@@ -2,6 +2,10 @@ import type { RolParcasi } from './tur.ts';
 
 // Proses (`proses`): bu modülün sayfa ve işlemlerinden hangi rolün neyi aldığı. Yalnız kullanıcı kararıyla değişir.
 export const PROSES: RolParcasi = {
+  // 4099 a: Şartname ve talimatlar Proses menüsünde; sayfayı gören üç rol Proses'i salt okur.
+  cam: ['proses.oku', 'sayfa.proses'],
+  genel_mudur: ['proses.oku', 'sayfa.proses'],
+  genel_mudur_yardimcisi: ['proses.oku', 'sayfa.proses'],
   // 3957-3 a: varsayılan SOP yazımı.
   kalite: ['proses.oku', 'proses.pfmea-yaz', 'proses.sop-yaz', 'sayfa.proses'],
   mudur: ['proses.oku', 'sayfa.proses'],
