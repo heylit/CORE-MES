@@ -99,6 +99,7 @@ describe('4101-3 şerit özeti: canlı planın tazeliği ve motor farkı birlikt
   it('bugün alınan ve motorla aynı plan "Plan güncel"; dün alınan "Plan dünden"; iki gün ve üstü "Plan güncel değil"', () => {
     expect(seritOzeti(durumu(alinan(0), 0), alinan(0), simdi)).toMatchObject({ ton: 'guncel', rozet: 'Plan güncel', ek: 'bugün', motor: null, planlamaBagi: false });
     expect(seritOzeti(durumu(alinan(1), 0), alinan(1), simdi)).toMatchObject({ ton: 'dun', rozet: 'Plan dünden', ek: 'dün' });
+    expect(seritOzeti(durumu(alinan(2), 0), alinan(2), simdi)).toMatchObject({ ton: 'eski', rozet: 'Plan güncel değil', ek: '2 gün önce' });
     const eski = seritOzeti(durumu(alinan(4), 0), alinan(4), simdi);
     expect(eski).toMatchObject({ ton: 'eski', rozet: 'Plan güncel değil', ek: '4 gün önce' });
     expect(eski.ana).toMatch(/^Terminaller 27\.11 10:55'te canlıya alınan planı kullanıyor$/);
