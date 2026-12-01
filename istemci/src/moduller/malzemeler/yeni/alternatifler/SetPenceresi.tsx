@@ -13,34 +13,34 @@ import { useSetKaldir, useSetKaydet, useSetOnizleme } from './veri.ts';
 // 3572 a, 3593: alternatif kartı penceresi (veride set). Her alanın kipi var: Birebir ana kartın değerini izler, Bunlardan biri işaretli
 // değerlerden birini, Serbest hepsini kabul eder; ölçüde Pay ana ölçünün altı ve üstü, Aralık en az ve en çok. "Ana karttan başlat"
 // her alanı Birebir açar; kullanıcı yalnız gevşeteceğini değiştirir. Uyan kartlar sunucuda canlı sayılır; kayıt aynı kuralla yeniden sayar.
-type ListeAlani = 'form' | 'kalite' | 'durum' | 'islem' | 'standart' | 'yuzey';
-type ListeKipi = 'birebir' | 'biri' | 'serbest';
-type OlcuKipi = 'birebir' | 'pay' | 'aralik' | 'serbest';
-const LISTE_ALANLARI: readonly { alan: ListeAlani; ad: string }[] = [
+export type ListeAlani = 'form' | 'kalite' | 'durum' | 'islem' | 'tolerans' | 'standart' | 'yuzey';
+export type ListeKipi = 'birebir' | 'biri' | 'serbest';
+export type OlcuKipi = 'birebir' | 'pay' | 'aralik' | 'serbest';
+export const LISTE_ALANLARI: readonly { alan: ListeAlani; ad: string }[] = [
   { alan: 'form', ad: 'Form' }, { alan: 'kalite', ad: 'Kalite' }, { alan: 'durum', ad: 'Durum' }, { alan: 'islem', ad: 'İşlem' },
-  { alan: 'standart', ad: 'Standart' }, { alan: 'yuzey', ad: 'Yüzey' },
+  { alan: 'tolerans', ad: 'Ölçü toleransı' }, { alan: 'standart', ad: 'Standart' }, { alan: 'yuzey', ad: 'Yüzey' },
 ];
-const LISTE_KIPLERI: readonly { kip: ListeKipi; ad: string }[] = [{ kip: 'birebir', ad: 'Birebir' }, { kip: 'biri', ad: 'Bunlardan biri' }, { kip: 'serbest', ad: 'Serbest' }];
-const OLCU_KIPLERI: readonly { kip: OlcuKipi; ad: string }[] = [
+export const LISTE_KIPLERI: readonly { kip: ListeKipi; ad: string }[] = [{ kip: 'birebir', ad: 'Birebir' }, { kip: 'biri', ad: 'Bunlardan biri' }, { kip: 'serbest', ad: 'Serbest' }];
+export const OLCU_KIPLERI: readonly { kip: OlcuKipi; ad: string }[] = [
   { kip: 'birebir', ad: 'Birebir' }, { kip: 'pay', ad: 'Pay' }, { kip: 'aralik', ad: 'Aralık' }, { kip: 'serbest', ad: 'Serbest' },
 ];
 // Sette taşınan ölçüler (sözleşmedeki OLCU_NITELIKLERI; istemci sözleşmeyi yalnız tip olarak ithal eder).
-const OLCU_SET = new Set<string>(['d', 's', 'a', 'b', 't', 'D', 'h', 'l']);
+export const OLCU_SET = new Set<string>(['d', 's', 'a', 'b', 't', 'D', 'h', 'l']);
 const ILK_GOSTERILEN = 5;
-const sayiOku = (x: string): number | null => (x.trim() === '' ? null : Number(x.replace(',', '.')));
+export const sayiOku = (x: string): number | null => (x.trim() === '' ? null : Number(x.replace(',', '.')));
 const metin = (v: number | null) => (v === null ? '' : String(v));
-interface ListeDurumu { kip: ListeKipi; degerler: string[] }
-interface OlcuDurumu { kip: OlcuKipi; alt: string; ust: string; payAlt: string; payUst: string }
-const BOS_OLCU: OlcuDurumu = { kip: 'serbest', alt: '', ust: '', payAlt: '', payUst: '' };
+export interface ListeDurumu { kip: ListeKipi; degerler: string[] }
+export interface OlcuDurumu { kip: OlcuKipi; alt: string; ust: string; payAlt: string; payUst: string }
+export const BOS_OLCU: OlcuDurumu = { kip: 'serbest', alt: '', ust: '', payAlt: '', payUst: '' };
 
-function katalogDegerleri(kartlar: readonly KatalogKarti[]): Record<ListeAlani, string[]> {
+export function katalogDegerleri(kartlar: readonly KatalogKarti[]): Record<ListeAlani, string[]> {
   const kume = (f: (k: KatalogKarti) => readonly (string | null | undefined)[]) =>
     [...new Set(kartlar.filter((k) => k.kayit.tur === 'hammadde').flatMap(f).filter((x): x is string => typeof x === 'string' && x.trim() !== ''))]
       .sort((a, b) => a.localeCompare(b, 'tr'));
   const secenek = (k: KatalogKarti, ad: string) => { const v = (k.kayit.opts as Record<string, unknown> | undefined)?.[ad]; return typeof v === 'string' ? v : null; };
   return {
     form: kume((k) => [k.kayit.form]), kalite: kume((k) => [k.kayit.grade]), durum: kume((k) => [secenek(k, 'durum')]),
-    islem: kume((k) => islemleri(k)),
+    islem: kume((k) => islemleri(k)), tolerans: kume((k) => [k.kayit.tol]),
     standart: kume((k) => (k.kayit.stds as string[] | undefined) ?? []), yuzey: kume((k) => [secenek(k, 'yuzey')]),
   };
 }
@@ -52,7 +52,7 @@ function olcuAlanlari(formlar: readonly string[], anaForm: string | null): SetNi
   return [...new Set(anahtarlar)].filter((a): a is SetNiteligi => OLCU_SET.has(a));
 }
 
-function ilkListe(kayit: AlternatifSeti | null, anadan: boolean): Record<ListeAlani, ListeDurumu> {
+export function ilkListe(kayit: Pick<AlternatifSeti, 'nitelikler'> | null, anadan: boolean): Record<ListeAlani, ListeDurumu> {
   return Object.fromEntries(LISTE_ALANLARI.map(({ alan }) => {
     if (anadan) return [alan, { kip: 'birebir', degerler: [] }];
     const x = kayit?.nitelikler.find((n) => n.nitelik === alan);
@@ -60,7 +60,7 @@ function ilkListe(kayit: AlternatifSeti | null, anadan: boolean): Record<ListeAl
     return [alan, x.kip === 'birebir' ? { kip: 'birebir', degerler: [] } : { kip: 'biri', degerler: x.degerler ?? [] }];
   })) as Record<ListeAlani, ListeDurumu>;
 }
-function ilkOlcu(kayit: AlternatifSeti | null, anadan: boolean, anaOlculeri: readonly string[]): Record<string, OlcuDurumu> {
+export function ilkOlcu(kayit: Pick<AlternatifSeti, 'nitelikler'> | null, anadan: boolean, anaOlculeri: readonly string[]): Record<string, OlcuDurumu> {
   if (anadan) return Object.fromEntries(anaOlculeri.map((a) => [a, { ...BOS_OLCU, kip: 'birebir' }]));
   return Object.fromEntries((kayit?.nitelikler ?? []).filter((x) => OLCU_SET.has(x.nitelik)).map((x) => [x.nitelik, {
     kip: x.kip === 'birebir' || x.kip === 'pay' ? x.kip : 'aralik', alt: metin(x.alt), ust: metin(x.ust), payAlt: metin(x.payAlt), payUst: metin(x.payUst),
@@ -82,7 +82,7 @@ export function SetPenceresi({ ana, kartlar, kayit, anadan = false, esik, kapat 
   const [yerler, yerlerYaz] = useState<KullanimYeri[]>(kayit?.kullanimYerleri ?? [...YERLER]);
   const [liste, listeYaz] = useState<Record<ListeAlani, ListeDurumu>>(() => ilkListe(kayit, anadan));
   const [olcu, olcuYaz] = useState<Record<string, OlcuDurumu>>(() => ilkOlcu(kayit, anadan, olcuAlanlari([], anaForm)));
-  const [elle, elleYaz] = useState('');
+  const [elleler, elleYaz] = useState<Partial<Record<ListeAlani, string>>>({});
   const [genis, genisYaz] = useState(kayit?.genisOnay ?? false);
   const [hepsi, hepsiYaz] = useState(false);
   const [sor, sorYaz] = useState(false);
@@ -174,10 +174,12 @@ export function SetPenceresi({ ana, kartlar, kayit, anadan = false, esik, kapat 
           <CipAlani baslik={`${baslik} değerleri`} degerler={[...new Set([...secenekler[alan], ...x.degerler])]} secili={x.degerler}
             {...(alan === 'form' ? { ad: formAdi } : {})} degistir={(d) => degistir(alan, d)} />
         )}
-        {alan === 'kalite' && x.kip === 'biri' && (
+        {(alan === 'kalite' || alan === 'tolerans') && x.kip === 'biri' && (
           <div className="tc-kalt-bagla">
-            <Girdi etiket="Katalogda olmayan kaliteyi elle yaz" maxLength={60} value={elle} onChange={(e) => elleYaz(e.target.value)} />
-            <Dugme simge="plus" disabled={!elle.trim() || x.degerler.includes(elle.trim())} onClick={() => { degistir('kalite', elle.trim()); elleYaz(''); }}>Ekle</Dugme>
+            <Girdi etiket={`Katalogda olmayan ${alan === 'kalite' ? 'kaliteyi' : 'toleransı'} elle yaz`} maxLength={60} value={elleler[alan] ?? ''}
+              onChange={(e) => elleYaz((l) => ({ ...l, [alan]: e.target.value }))} />
+            <Dugme simge="plus" disabled={!(elleler[alan] ?? '').trim() || x.degerler.includes((elleler[alan] ?? '').trim())}
+              onClick={() => { degistir(alan, (elleler[alan] ?? '').trim()); elleYaz((l) => ({ ...l, [alan]: '' })); }}>Ekle</Dugme>
           </div>
         )}
         {alan === 'islem' && x.kip === 'biri' && <span className="tc-alt-soluk">İşaretli işlemlerin hepsi kartta olmalı.</span>}
@@ -295,7 +297,7 @@ export function SetPenceresi({ ana, kartlar, kayit, anadan = false, esik, kapat 
 }
 
 // Kip seçimi tek seçimli düğme grubu; ok tuşları grupta dolaşır.
-function KipSecici<K extends string>({ ad, kipler, deger, degistir }: {
+export function KipSecici<K extends string>({ ad, kipler, deger, degistir }: {
   ad: string; kipler: readonly { kip: K; ad: string }[]; deger: K; degistir: (k: K) => void;
 }) {
   const tus = (e: KeyboardEvent<HTMLDivElement>) => {
@@ -315,7 +317,7 @@ function KipSecici<K extends string>({ ad, kipler, deger, degistir }: {
   );
 }
 
-function CipAlani({ baslik, degerler, secili, ad = (x: string) => x, degistir }: {
+export function CipAlani({ baslik, degerler, secili, ad = (x: string) => x, degistir }: {
   baslik: string; degerler: readonly string[]; secili: readonly string[]; ad?: (x: string) => string; degistir: (d: string) => void;
 }) {
   return (

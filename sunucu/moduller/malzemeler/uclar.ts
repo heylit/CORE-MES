@@ -14,6 +14,8 @@ import {
   kabulSiniriParametresi, kaliteMuadiliKaldirGovdesi, kaliteMuadiliKaydetGovdesi, grupSinirlariCevabi, kartAlternatifleriCevabi, kartZarfiCevabi, kartZarfiParametresi,
   alternatifSetiKaldirGovdesi, alternatifSetiKopyalaCevabi, alternatifSetiKopyalaGovdesi, alternatifSetiKaydetCevabi, alternatifSetiKaydetGovdesi, alternatifSetiParametresi, alternatifSirasiGovdesi, onerilmesinGovdesi,
   seciliAlternatifKaldirGovdesi, seciliAlternatifKaydetGovdesi, setOnizlemeCevabi, setOnizlemeSorgusu,
+  alternatifSetiAyirGovdesi, ortakKartBaglaCevabi, ortakKartBaglaGovdesi, ortakKartKaldirGovdesi, ortakKartKaydetCevabi, ortakKartKaydetGovdesi,
+  ortakKartlarCevabi, ortakKartParametresi,
 } from '#paylasilan/sozlesme/malzeme-alternatifleri.ts';
 import * as alternatif from './alternatif/servis.ts';
 import { katalogKaydiAlanlari } from './kurallar.ts';
@@ -247,6 +249,24 @@ export const uclar = [
     yontem: 'POST', yol: '/malzeme-alternatifleri/setler/:id/kopyala', yetki: 'malzemeler.tanim-yaz', parametre: alternatifSetiParametresi,
     govde: alternatifSetiKopyalaGovdesi, cevap: alternatifSetiKopyalaCevabi,
     isle: ({ db, kullanici, parametre, govde }) => alternatif.setKopyala(db, kullanici, parametre.id, govde),
+  }),
+  // 4089 a: ortak alternatif kartı; elle bağlama, Ayır. Yazım aynı tanım yetkisiyle (yeni işlem yok), her komut tek işlemde.
+  uc({ yontem: 'GET', yol: '/malzeme-alternatifleri/ortak-kartlar', yetki: OKUMA, cevap: ortakKartlarCevabi, isle: ({ db }) => alternatif.ortakKartlar(db) }),
+  uc({
+    yontem: 'POST', yol: '/malzeme-alternatifleri/ortak-kartlar/kaydet', yetki: 'malzemeler.tanim-yaz', govde: ortakKartKaydetGovdesi, cevap: ortakKartKaydetCevabi,
+    isle: ({ db, kullanici, govde }) => alternatif.ortakKartKaydet(db, kullanici, govde),
+  }),
+  uc({
+    yontem: 'POST', yol: '/malzeme-alternatifleri/ortak-kartlar/:id/kaldir', yetki: 'malzemeler.tanim-yaz', parametre: ortakKartParametresi,
+    govde: ortakKartKaldirGovdesi, cevap: alternatifKomutCevabi, isle: ({ db, kullanici, parametre, govde }) => alternatif.ortakKartKaldir(db, kullanici, parametre.id, govde.surum),
+  }),
+  uc({
+    yontem: 'POST', yol: '/malzeme-alternatifleri/ortak-kartlar/:id/bagla', yetki: 'malzemeler.tanim-yaz', parametre: ortakKartParametresi,
+    govde: ortakKartBaglaGovdesi, cevap: ortakKartBaglaCevabi, isle: ({ db, kullanici, parametre, govde }) => alternatif.ortakKartBagla(db, kullanici, parametre.id, govde),
+  }),
+  uc({
+    yontem: 'POST', yol: '/malzeme-alternatifleri/setler/:id/ayir', yetki: 'malzemeler.tanim-yaz', parametre: alternatifSetiParametresi,
+    govde: alternatifSetiAyirGovdesi, cevap: alternatifKomutCevabi, isle: ({ db, kullanici, parametre, govde }) => alternatif.setAyir(db, kullanici, parametre.id, govde.surum),
   }),
   uc({
     yontem: 'POST', yol: '/malzeme-alternatifleri/secili/kaydet', yetki: 'malzemeler.tanim-yaz', govde: seciliAlternatifKaydetGovdesi, cevap: alternatifKomutCevabi,

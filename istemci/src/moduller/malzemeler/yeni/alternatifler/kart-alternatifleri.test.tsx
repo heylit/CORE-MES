@@ -40,7 +40,7 @@ const BOLUM: KartAlternatifleriCevabi = {
 };
 // 3572-1: bir set (iki uyan kart, biri tekil satırlı), bir elle kart, bir önerilmeyen.
 const SET: KartAlternatifleriCevabi['setler'][number] = {
-  id: 7, ad: 'ORN Kalın çubuk', tur: 'tam', sira: 0, kullanimYerleri: ['talep', 'satin_alma', 'uretim'], notu: 'ORN fazla talaş', genisOnay: false,
+  id: 7, ad: 'ORN Kalın çubuk', tur: 'tam', sira: 0, kullanimYerleri: ['talep', 'satin_alma', 'uretim'], notu: 'ORN fazla talaş', genisOnay: false, ortakKart: null,
   nitelikler: [{ nitelik: 'form', kip: null, degerler: ['cubuk'], alt: null, ust: null, payAlt: null, payUst: null }, { nitelik: 'd', kip: null, degerler: null, alt: 50, ust: 56, payAlt: null, payUst: null }],
   uyanSayisi: 2, surum: 2, guncelleme: '2026-11-22T18:00:00Z',
   uyanlar: [
@@ -172,10 +172,35 @@ describe('Kart föyünde alternatifler (3463-1, 3572-1)', () => {
     await waitFor(() => expect(istekler.find((i) => i.yol === '/malzeme-alternatifleri/setler/kaydet')?.govde).toMatchObject({
       ad: 'ORN Pay',
       nitelikler: [
-        birebir('form'), birebir('kalite'), birebir('durum'), birebir('islem'), birebir('standart'), birebir('yuzey'),
+        birebir('form'), birebir('kalite'), birebir('durum'), birebir('islem'), birebir('tolerans'), birebir('standart'), birebir('yuzey'),
         { nitelik: 'd', kip: 'pay', degerler: null, alt: null, ust: null, payAlt: 0, payUst: 5 }, birebir('l'),
       ],
     }));
+  });
+
+  test('4089 (1b): ölçü toleransı Bunlardan biri; katalogdaki değer ve elle yazılan tolerans özete ve gövdeye girer', async () => {
+    const ana = { ...ANA, kayit: { ...ANA.kayit, grade: 'ORN-6082', dims: { d: 40, l: 3000 }, tol: 'h9' } } as unknown as KatalogKarti;
+    const istekler = sunucuKur(YONETICI, yollar({
+      'GET /malzeme-alternatifleri/kart/1/set-onizleme': () => json(200, { uyanSayisi: 0, uyanlar: [], sartli: false, hesap: '2026-11-22T18:00:00Z' }),
+      'POST /malzeme-alternatifleri/setler/kaydet': () => json(200, { id: 9, tur: 'tam', uyanSayisi: 0 }),
+    }));
+    render(
+      <QueryClientProvider client={yeniIstemci()}><BildirimSaglayici>
+        <KartAlternatifleri kart={ana} kartlar={[ana, KOPYA]} yetki={TANIM} ac={vi.fn()} />
+      </BildirimSaglayici></QueryClientProvider>,
+    );
+    fireEvent.click(await screen.findByRole('button', { name: 'Ana karttan başlat' }));
+    const pencere = await screen.findByRole('dialog');
+    fireEvent.change(within(pencere).getByLabelText('Ad'), { target: { value: 'ORN Tolerans' } });
+    expect(within(pencere).getByText(/tol birebir h9/)).toBeTruthy();
+    fireEvent.click(within(within(pencere).getByRole('radiogroup', { name: 'Ölçü toleransı kipi' })).getByRole('radio', { name: 'Bunlardan biri' }));
+    fireEvent.click(within(pencere).getByRole('button', { name: 'h9' }));
+    fireEvent.change(within(pencere).getByLabelText('Katalogda olmayan toleransı elle yaz'), { target: { value: 'h11' } });
+    fireEvent.click(within(within(pencere).getByLabelText('Katalogda olmayan toleransı elle yaz').closest('.tc-kalt-bagla') as HTMLElement).getByRole('button', { name: 'Ekle' }));
+    expect(within(pencere).getByText(/tol h9 ya da h11/)).toBeTruthy();
+    fireEvent.click(within(pencere).getByRole('button', { name: 'Kaydet' }));
+    await waitFor(() => expect((istekler.find((i) => i.yol === '/malzeme-alternatifleri/setler/kaydet')?.govde as { nitelikler: { nitelik: string }[] } | undefined)
+      ?.nitelikler.find((n) => n.nitelik === 'tolerans')).toMatchObject({ nitelik: 'tolerans', kip: null, degerler: ['h9', 'h11'] }));
   });
 
   test('3593: uyanı olmayan alternatif kartı sınır olarak gider yazar; Kopyala aynı formdaki kartlara gönderir', async () => {

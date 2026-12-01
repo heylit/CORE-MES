@@ -7,6 +7,7 @@ export interface OzetNiteligi {
 export interface OzetAnaKarti {
   form: string | null; kalite: string | null; durum: string | null; yuzey: string | null;
   standartlar: readonly string[]; islemler: readonly string[]; olcu: Readonly<Record<string, number>>;
+  tolerans?: string | null;
 }
 
 const LISTE_SIRASI = ['form', 'kalite', 'durum', 'islem', 'yuzey', 'standart'] as const;
@@ -64,6 +65,12 @@ export function alternatifOzeti(n: readonly OzetNiteligi[], ana: OzetAnaKarti | 
   for (const k of OLCU_SIRASI) {
     const x = bul(k);
     if (x) parca.push(olcuParcasi(x, ana));
+  }
+  // 4089: tolerans ölçüden sonra gelir ("Ø 40–45 · tol h9 ya da h11").
+  const tol = bul('tolerans');
+  if (tol) {
+    if (tol.kip !== 'birebir') parca.push(`tol ${(tol.degerler ?? []).join(' ya da ')}`);
+    else parca.push(ana === null ? 'tol birebir' : `tol birebir ${ana.tolerans ?? 'yok'}`);
   }
   return parca;
 }
