@@ -11,12 +11,13 @@ type Emir = EmirlerCevabi['emirler'][number];
 const ACIK: readonly Emir['durum'][] = ['planli', 'basladi'];
 
 // Sarf ve üretim girişi açık bir emre bağlanır; kimlik elle yazılmaz, emir no ve parçayla seçilir (#680).
-export function EmirSecici({ deger, degistir, ipucu, zorunlu = false, suzgec }: {
-  deger: string; degistir: (v: string) => void; ipucu?: string; zorunlu?: boolean; suzgec?: (e: Emir) => boolean;
+// Süzgeç varken boş liste başka emir olmadığı anlamına gelmez; çağıran kendi boş metnini verir.
+export function EmirSecici({ deger, degistir, ipucu, zorunlu = false, suzgec, bosMetni }: {
+  deger: string; degistir: (v: string) => void; ipucu?: string; zorunlu?: boolean; suzgec?: (e: Emir) => boolean; bosMetni?: string;
 }) {
   const e = useQuery({ queryKey: [...anahtarlar.hepsi, 'acik-emirler'], queryFn: () => api.get<EmirlerCevabi>('/uretim-emirleri') });
   const acik = (e.data?.emirler ?? []).filter((x) => ACIK.includes(x.durum) && (suzgec?.(x) ?? true));
-  const not = e.isError ? 'Emirler alınamadı.' : e.isPending ? 'Emirler yükleniyor…' : acik.length === 0 ? 'Açık üretim emri yok.' : ipucu;
+  const not = e.isError ? 'Emirler alınamadı.' : e.isPending ? 'Emirler yükleniyor…' : acik.length === 0 ? (bosMetni ?? 'Açık üretim emri yok.') : ipucu;
   return (
     <Secim etiket="Üretim emri" value={deger} onChange={(x) => degistir(x.target.value)} bosSecenek={zorunlu ? 'Seçin' : 'Emre bağlama'} required={zorunlu}
       secenekler={acik.map((x) => ({ deger: String(x.id), baslik: `${x.emirNo} · ${x.parcaNo} ${x.parcaAd} · ${x.adet} adet` }))} {...(not ? { ipucu: not } : {})} />
