@@ -522,6 +522,73 @@ export function cihazEngelAdaylari(
   return adaylar;
 }
 
+// Kural 3, yetki reddi serisi (4119 a): eşik alarmla aynıdır (YETKI_REDDI_SERISI); "engelle"de kişinin oturumları kapanır ve kişi
+// 15 dakika giremez. Kişi kuralıdır: kayıtlı cihaz ve VPN muafiyeti uygulanmaz (4119 eki 2), yalnız son etkin yönetici muaftır.
+export const YETKI_REDDI_ENGELI = { ayar: 'guvenlik.engel-yetki-reddi', sureSn: 15 * 60 } as const;
+
+// Uzun pencere (4119 eki 4): yavaş yayılan seri kısa eşiğin altında kalır. Kişi başına 24 saat ve 7 gün birikimli eşik; kip her
+// zaman "yalnız kaydet" ve alarmdır (kural kapalıysa yazılmaz). Eşikler kısa pencerenin 3 ve 6 katı (VARSAYIM; ölçümle değişir).
+export const UZUN_PENCERELER = [
+  { pencereSn: 24 * 3600, farkliUc: YETKI_REDDI_SERISI.farkliUc * 3, kapsam: YETKI_REDDI_SERISI.kapsam * 3 },
+  { pencereSn: 7 * 24 * 3600, farkliUc: YETKI_REDDI_SERISI.farkliUc * 6, kapsam: YETKI_REDDI_SERISI.kapsam * 6 },
+] as const;
+
+export interface KisiEngelAdayi { kural: 'yetki-reddi'; kip: 'kaydet' | 'engelle'; kapsam: 'kisi'; kisiId: number; sayi: number; sureSn: number; sonOlay: string }
+
+// Kaynak kişi ve penceredir (süre): kısa pencerenin engeli uzun pencerenin kaydını, uzunun kaydı kısanın engelini bekletmez.
+export const kisiEngelKaynakAnahtari = (kisiId: number, sureSn: number): string => JSON.stringify(['yetki-reddi', kisiId, sureSn]);
+
+const esikAsildi = (r: KisiRetOzeti, e: { farkliUc: number; kapsam: number }): boolean => r.farkliUc >= e.farkliUc || r.kapsam >= e.kapsam;
+
+// Cihaz kuralıyla aynı ilke: etkin kayıt varken yenisi yazılmaz; biten ya da kaldırılan kaydın ardından yeni kayıt yalnız yeni
+// olayla gelir.
+export function kisiEngelAdaylari(
+  ozetler: { kisa: readonly KisiRetOzeti[]; uzun: readonly (readonly KisiRetOzeti[])[] },
+  kip: EngelKipi,
+  kaynak: { etkin: ReadonlySet<string>; sonEngel: ReadonlyMap<string, string> },
+  muafKisi: number | null,
+): KisiEngelAdayi[] {
+  if (kip === 'kapali') return [];
+  const pencereler = [
+    { esik: YETKI_REDDI_SERISI, kip, sureSn: YETKI_REDDI_ENGELI.sureSn, satirlar: ozetler.kisa },
+    ...UZUN_PENCERELER.map((p, i) => ({ esik: p, kip: 'kaydet' as const, sureSn: p.pencereSn, satirlar: ozetler.uzun[i] ?? [] })),
+  ];
+  const adaylar: KisiEngelAdayi[] = [];
+  for (const p of pencereler) {
+    for (const r of p.satirlar) {
+      if (!esikAsildi(r, p.esik)) continue;
+      const anahtar = kisiEngelKaynakAnahtari(r.kisiId, p.sureSn);
+      if (kaynak.etkin.has(anahtar)) continue;
+      const son = kaynak.sonEngel.get(anahtar);
+      if (son !== undefined && an(r.sonRet) <= an(son)) continue;
+      // Son etkin yönetici engellenmez; kaydı yine yazılır (ölçüm ve iz kalır, kendini dışarıda bırakmaz).
+      const adayKip = p.kip === 'engelle' && r.kisiId === muafKisi ? 'kaydet' : p.kip;
+      adaylar.push({ kural: 'yetki-reddi', kip: adayKip, kapsam: 'kisi', kisiId: r.kisiId, sayi: Math.max(r.farkliUc, r.kapsam), sureSn: p.sureSn, sonOlay: r.sonRet });
+    }
+  }
+  return adaylar;
+}
+
+// Uzun pencerenin alarmı: kısa pencerede bulgusu olmayan kişiye aynı sinyalle (kaynak kişi; açık alarm sayacı güncellenir).
+export function uzunPencereBulgulari(kisa: readonly Bulgu[], uzun: readonly (readonly KisiRetOzeti[])[]): Bulgu[] {
+  const gorulen = new Set(kisa.filter((b) => b.sinyal === 'yetki-reddi-serisi').map((b) => b.kisiId));
+  const bulgular: Bulgu[] = [];
+  UZUN_PENCERELER.forEach((p, i) => {
+    for (const r of uzun[i] ?? []) {
+      if (!esikAsildi(r, p) || gorulen.has(r.kisiId)) continue;
+      gorulen.add(r.kisiId);
+      bulgular.push(bulgu('yetki-reddi-serisi', { kullaniciAdi: null, ip: null, kisiId: r.kisiId }, Math.max(r.farkliUc, r.kapsam), r.sonRet));
+    }
+  });
+  return bulgular;
+}
+
+export const YETKI_REDDI_ENGEL_BASLIGI = 'Yetki reddi serisindeki kişi durduruldu';
+
+export function kisiEngelDuyuruMetni(a: Pick<KisiEngelAdayi, 'sayi' | 'sureSn'>, kisiAdi: string | null): string {
+  return `${kisiAdi ?? 'Bilinmeyen kişi'} (${String(a.sayi)}); oturumları kapandı, ${String(a.sureSn / 60)} dakika giremez. Güvenlik Merkezi > Oturumlar ve kilitler > Otomatik engeller'den kaldırılabilir.`;
+}
+
 export const ENGEL_BASLIKLARI: Readonly<Record<CihazEngelKuralAdi, string>> = {
   'adres-taramasi': 'Adres taraması yapan cihaz engellendi',
   'cok-ad': 'Çok adla giriş deneyen cihazın girişi engellendi',
