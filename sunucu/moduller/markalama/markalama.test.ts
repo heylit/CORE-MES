@@ -15,7 +15,8 @@ import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { kullaniciYukle, rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
 import { uretimEmriAc } from '../uretim-emirleri/disari.ts';
-import { kayitAramaKaynaklari, markalamaOperasyonCozucusu } from './disari.ts';
+import { kayitAramaKaynaklari, markalamaEcoKapisiKaydet, markalamaOperasyonCozucusu, parcaninMarkalamaTanimlari } from './disari.ts';
+import type { MarkalamaEcoKapisiGirdisi } from './disari.ts';
 
 const PAROLA = 'dogru-parola-1';
 interface Cevap<T = unknown> { durum: number; govde: T }
@@ -703,5 +704,60 @@ describe('markalama (gerçek PostgreSQL)', () => {
     await markala('operator', t.id, await emirAc(m));
     await assert.rejects(o().vt.sorgu("UPDATE markalama_birim_olayi SET olay = 'kabul'"));
     await assert.rejects(o().vt.sorgu('DELETE FROM markalama_birim_olayi'));
+  });
+  test('MRK-U20 (3998-6): her tanım yazımı değişmez sürüm kaydı bırakır; DY listesi yeni önce; ECO kapısı var olan tanımın yeni sürümünü sorar', async () => {
+    const m = await malzemeAc();
+    const t = await tanimAc(m, { yer: { merkez: [1.5, 2, 3], normal: [0, 0, 1], enMm: 10, boyMm: 4, aciDerece: 0 } });
+    const kayit = (alanlar: unknown[], surum: number) => istek<MarkalamaTanimi>('yonetici', 'POST', `/markalama/tanimlar/${t.id}/kaydet`, {
+      seriSablonu: t.seriSablonu, sayacKapsami: t.sayacKapsami, baslangicSirasi: t.baslangicSirasi, dogrulama: t.dogrulama, model: null, alanlar, surum,
+    });
+    const k1 = await kayit([{ ...seriAlani, yaziYuksekligiMm: 4 }], t.surum);
+    assert.equal(k1.durum, 200, JSON.stringify(k1.govde));
+
+    // Kapı: var olan tanımın sonraki sürümünü sorar; ilk değildir (sürüm kaydı var). Reddedince yazım olmaz, sürüm artmaz.
+    const sorulan: MarkalamaEcoKapisiGirdisi[] = [];
+    const geriAl = markalamaEcoKapisiKaydet((_db, g) => { sorulan.push(g); return Promise.resolve(false); });
+    try {
+      const red = await kayit([seriAlani], k1.govde.surum);
+      assert.equal(red.durum, 400, JSON.stringify(red.govde));
+      const pasif = await istek('yonetici', 'POST', `/markalama/tanimlar/${t.id}/aktiflik`, { aktif: false, surum: k1.govde.surum });
+      assert.equal(pasif.durum, 400);
+      // Eski sürümle gelen yazım kapıya sorulmaz (409 sürüm çakışması kalır).
+      assert.equal((await kayit([seriAlani], t.surum)).durum, 409);
+      // Yeni tanım kapıya sorulmaz: konfigürasyona sonra ECO ile girer.
+      await tanimAc(await malzemeAc());
+    } finally { geriAl(); }
+    assert.deepEqual(sorulan.map((g) => ({ ...g })), [
+      { malzemeId: m, tanimId: t.id, surum: k1.govde.surum + 1, etiket: `Markalama tanımı op 40 s${String(k1.govde.surum + 1)}`, ilk: false },
+      { malzemeId: m, tanimId: t.id, surum: k1.govde.surum + 1, etiket: `Markalama tanımı op 40 s${String(k1.govde.surum + 1)}`, ilk: false },
+    ]);
+    const geriAl2 = markalamaEcoKapisiKaydet(() => Promise.resolve(true));
+    let son: MarkalamaTanimi;
+    try {
+      const pasif = await istek<MarkalamaTanimi>('yonetici', 'POST', `/markalama/tanimlar/${t.id}/aktiflik`, { aktif: false, surum: k1.govde.surum });
+      assert.equal(pasif.durum, 200, JSON.stringify(pasif.govde));
+      son = pasif.govde;
+    } finally { geriAl2(); }
+
+    const surumler = await o().vt.tx((db) => parcaninMarkalamaTanimlari(db, m));
+    assert.deepEqual(surumler.map((x) => [x.tanimId, x.surum, x.aktif, x.guncel, x.opNo, x.alanSayisi]), [
+      [t.id, son.surum, false, true, 40, 1], [t.id, k1.govde.surum, true, false, 40, 1], [t.id, t.surum, true, false, 40, 1],
+    ]);
+    assert.equal(surumler[0]?.yazanKisiId, yoneticiId);
+    // Donan içerik: ilk sürümün yazı yüksekliği ve 3B yeri sonraki yazımla değişmez; ölçüler metin olarak saklanır.
+    const ilk = await o().sahip.tek<{ icerik: { tanim: { seriSablonu: string }; alanlar: { yaziYuksekligiMm: string; yer: { merkez: string[] } | null }[] } }>(
+      'SELECT icerik FROM markalama_tanimi_surumu WHERE tanim_id = $1 AND surum = $2', [t.id, t.surum]);
+    assert.equal(ilk?.icerik.tanim.seriSablonu, '{PARCA}-{SEQ:5}');
+    assert.equal(ilk?.icerik.alanlar[0]?.yaziYuksekligiMm, '3.00');
+    assert.deepEqual(ilk?.icerik.alanlar[0]?.yer?.merkez, ['1.500', '2.000', '3.000']);
+    const ikinci = await o().sahip.tek<{ icerik: { alanlar: { yaziYuksekligiMm: string; yer: unknown }[] } }>(
+      'SELECT icerik FROM markalama_tanimi_surumu WHERE tanim_id = $1 AND surum = $2', [t.id, k1.govde.surum]);
+    assert.equal(ikinci?.icerik.alanlar[0]?.yaziYuksekligiMm, '4.00');
+    assert.equal(ikinci?.icerik.alanlar[0]?.yer, null);
+    // Defter yalnız eklenir.
+    await assert.rejects(o().vt.sorgu('UPDATE markalama_tanimi_surumu SET surum = surum + 100'));
+    await assert.rejects(o().vt.sorgu('DELETE FROM markalama_tanimi_surumu'));
+    const bos = await malzemeAc();
+    assert.deepEqual(await o().vt.tx((db) => parcaninMarkalamaTanimlari(db, bos)), []);
   });
 });

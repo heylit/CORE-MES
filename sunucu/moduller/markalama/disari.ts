@@ -10,3 +10,7 @@ export { malzemeKartiIzleri } from './sorgular.ts';
 // Tanımın rota operasyonu (3250 b): rota yürürlükteki operasyonları verir; bağı kablolama.ts kurar (ADR 0006 madde 6).
 export { operasyonCozucusuKaydet as markalamaOperasyonCozucusu } from './servis.ts';
 export type { MarkalamaOperasyonu, OperasyonCozucusu } from './servis.ts';
+// Değişiklik Yönetimi konfigürasyon kilidi (3998-6; 3998 b): tanımların kayıtlı sürümleri (yeni önce); yetki denetlemez.
+export { parcaninMarkalamaSurumleri as parcaninMarkalamaTanimlari, type MarkalamaSurumKaydi } from './sorgular.ts';
+// ECO kapısı (3908): Değişiklik Yönetimi kablolamada bağlar (o modül markalamayı ithal eder).
+export { markalamaEcoKapisiKaydet, type MarkalamaEcoKapisi, type MarkalamaEcoKapisiGirdisi } from './servis.ts';
