@@ -116,6 +116,23 @@ export function iscilikMaliyeti(kisiler: readonly Iscilik[]): number | null {
 
 export const kisiPayiToplami = (kisiler: readonly Iscilik[]): number | null => (kisiler.length === 0 ? null : kisiler.reduce((t, k) => t + k.pay, 0));
 
+// OE-20: çok günlük pencerede atama her gün o gün geçerli olanla sayılır. İşçilik günlerin toplamıdır (gün içinde OE-07); ataması
+// olmayan gün işçilik getirmez, hiçbir gün ataması yoksa işçilik bilinmez. Kişi payı günlerin süreyle ağırlıklı ortalamasıdır;
+// tek günlük pencerede OE-05 ile aynıdır.
+export interface GunlukIscilik { sureDk: number; kisiler: readonly Iscilik[] }
+export function donemIsciligi(gunler: readonly GunlukIscilik[]): { kisiPayi: number | null; iscilikMaliyeti: number | null } {
+  const atamali = gunler.filter((g) => g.kisiler.length > 0);
+  if (atamali.length === 0) return { kisiPayi: null, iscilikMaliyeti: null };
+  let maliyet: number | null = 0;
+  for (const g of atamali) {
+    const m = iscilikMaliyeti(g.kisiler);
+    maliyet = maliyet === null || m === null ? null : maliyet + m;
+  }
+  const sure = gunler.reduce((t, g) => t + g.sureDk, 0);
+  const kisiPayi = sure > 0 ? gunler.reduce((t, g) => t + (kisiPayiToplami(g.kisiler) ?? 0) * g.sureDk, 0) / sure : null;
+  return { kisiPayi, iscilikMaliyeti: maliyet };
+}
+
 const bolum = (pay: number, payda: number | null): number | null => (payda === null || !(payda > 0) ? null : pay / payda);
 const yuvarla = (x: number | null, basamak: number): number | null => (x === null ? null : Math.round(x * 10 ** basamak) / 10 ** basamak);
 

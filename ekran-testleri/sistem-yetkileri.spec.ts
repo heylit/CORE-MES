@@ -1,0 +1,35 @@
+import type { Page } from '@playwright/test';
+import { expect, test } from './ortak.ts';
+
+// 4100: Sistem yetkileri dar ekranda kullanılır kalır (Arayüz 4100-4): matris ilk ekranda başlar, sabit ilk sütun rol sütunlarını
+// yutmaz, süzgeç değeri kırpılmaz.
+test.use({ hesap: 'ornek.yonetici' });
+
+const DAR = 479;
+
+async function olc(page: Page) {
+  const g = page.viewportSize()!;
+  const tablo = page.getByRole('table', { name: 'Sistem yetkileri matrisi' });
+  await expect(tablo).toBeVisible();
+  const kirpik = await page.evaluate(() => {
+    const s = [...document.querySelectorAll('select')].find((e) => e.labels?.[0]?.textContent?.trim() === 'Tür');
+    if (!s) return null;
+    const yazi = s.options[s.selectedIndex]?.text ?? '';
+    const c = document.createElement('canvas').getContext('2d')!;
+    const st = getComputedStyle(s);
+    c.font = st.font;
+    return c.measureText(yazi).width > s.clientWidth - parseFloat(st.paddingLeft) - parseFloat(st.paddingRight);
+  });
+  expect(kirpik, `${String(g.width)} px'te Tür seçiminin değeri kırpıldı`).toBe(false);
+  if (g.width > DAR) return;
+  const ilk = await tablo.locator('thead th').first().boundingBox();
+  expect(ilk!.width, `${String(g.width)} px'te ilk sütun çok geniş`).toBeLessThanOrEqual(g.width * 0.3);
+  const ust = await tablo.boundingBox();
+  expect(ust!.y, `${String(g.width)} px'te matris ilk ekranın dışında başlıyor`).toBeLessThan(g.height);
+}
+
+test('Sistem yetkileri: matris dar ekranda ilk ekranda, ilk sütun dar, süzgeç değeri tam', async ({ page, ag, ac }) => {
+  await ac('/personel/sistem-yetkileri');
+  await olc(page);
+  expect(ag.hatalar).toEqual([]);
+});

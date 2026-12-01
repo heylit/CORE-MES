@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, posix, win32 } from 'node:path';
 import { describe, test } from 'node:test';
 import {
-  GOSTERGE_DOSYASI, baslatmaKomutu, paketSonrasiYardimci, yardimciAdimlari, yardimciGuncellemeAyariOku, yardimciKlasorAdi, yardimciyiGuncelle, type YardimciGuncellemeAdimlari, type YardimciSurumOkumasi,
+  GOSTERGE_DOSYASI, baslatmaKomutu, gostergeExeGecerliMi, paketSonrasiYardimci, yardimciAdimlari, yardimciGuncellemeAyariOku, yardimciKlasorAdi, yardimciyiGuncelle, type YardimciGuncellemeAdimlari, type YardimciSurumOkumasi,
 } from './logo-yardimcisi-guncelle.ts';
 
 const P = 'a'.repeat(64);
@@ -165,6 +165,43 @@ describe('3314 Dilim 2: güncelleyici Logo yardımcısını yeniler', () => {
       await assert.rejects(adimlar.hazirla(), /çalışan yardımcının klasörü/);
       assert.ok(existsSync(join(calisanKlasor, 'cikti', 'logo-yardimcisi.exe')), 'çalışan exe silinmedi');
       assert.equal(await adimlar.gostergeOku(), join(calisanKlasor, 'cikti', 'logo-yardimcisi.exe'));
+    } finally {
+      rmSync(kurulum, { recursive: true, force: true });
+    }
+  });
+
+  test('4126: gösterge yalnız <kurulum>\\logo-yardimcisi-<ad>\\cikti\\logo-yardimcisi.exe kabul eder (Windows yolları)', () => {
+    const k = 'D:\\ORN';
+    const g = (exe: string) => gostergeExeGecerliMi(k, exe, win32);
+    assert.equal(g('D:\\ORN\\logo-yardimcisi-2099.01.01-1-aaaaaaaa\\cikti\\logo-yardimcisi.exe'), true);
+    assert.equal(g('d:\\orn\\LOGO-YARDIMCISI-x\\CIKTI\\Logo-Yardimcisi.EXE'), true, 'Windows büyük-küçük harf ayırmaz');
+    assert.equal(g('D:\\ORN\\.\\logo-yardimcisi-x\\cikti\\logo-yardimcisi.exe'), false, 'normalleşmemiş yol');
+    assert.equal(g('D:\\ORN\\logo-yardimcisi-x\\baska\\logo-yardimcisi.exe'), false, 'ara klasör cikti olmalı');
+    assert.equal(g('D:\\ORN\\logo-yardimcisi-x\\cikti\\logo-yardimcisi.exe\\ek.exe'), false, 'exe altında yol yok');
+    assert.equal(g('C:\\Windows\\System32\\cmd.exe'), false, 'kurulum dışı');
+    assert.equal(g('D:\\ORN\\logo-yardimcisi-x\\..\\..\\baska\\cikti\\logo-yardimcisi.exe'), false, '.. ile kaçış');
+    assert.equal(g('D:\\ORN\\baska\\cikti\\logo-yardimcisi.exe'), false, 'klasör adı logo-yardimcisi- ile başlamalı');
+    assert.equal(g('D:\\ORN\\logo-yardimcisi-x\\cikti\\baska.exe'), false, 'exe adı sabit');
+    assert.equal(g('D:\\ORN\\logo-yardimcisi-x\\ara\\cikti\\logo-yardimcisi.exe'), false, 'fazla klasör');
+    assert.equal(g('D:\\ORN\\logo-yardimcisi-x\\logo-yardimcisi.exe'), false, 'cikti klasörü zorunlu');
+    assert.equal(g('logo-yardimcisi-x\\cikti\\logo-yardimcisi.exe'), false, 'göreli yol');
+    assert.equal(g('\\\\ORN-PAYLASIM\\ORN\\logo-yardimcisi-x\\cikti\\logo-yardimcisi.exe'), false, 'ağ yolu');
+    assert.equal(g('D:\\ORN\\logo-yardimcisi-x y\\cikti\\logo-yardimcisi.exe'), false, 'klasör adında boşluk yok');
+    assert.equal(gostergeExeGecerliMi('/orn', '/orn/logo-yardimcisi-x/cikti/logo-yardimcisi.exe', posix), true);
+  });
+
+  test('(ret) 4126: güncelleyici desen dışı göstergeyi okumaz ve yazmaz', async () => {
+    const kurulum = mkdtempSync(join(tmpdir(), 'orn-yardimci-'));
+    try {
+      const ayar = { kurulum, baslat: join(kurulum, 'baslat.cmd'), adres: 'http://127.0.0.1:4195', anahtar: 'orn-anahtar' };
+      const adimlar = yardimciAdimlari(ayar, join(kurulum, 'yok-kaynak'), 'logo-yardimcisi-orn');
+      const disari = join(tmpdir(), 'orn-baska', 'program.exe');
+      writeFileSync(join(kurulum, GOSTERGE_DOSYASI), `${disari}\r\n`);
+      assert.equal(await adimlar.gostergeOku(), null, 'eskisine dönüşte geri yazılmaz');
+      await assert.rejects(adimlar.gostergeYaz(disari), /yalnız .* altındaki yardımcı exe/);
+      const icerde = join(kurulum, 'logo-yardimcisi-orn', 'cikti', 'logo-yardimcisi.exe');
+      await adimlar.gostergeYaz(icerde);
+      assert.equal(await adimlar.gostergeOku(), icerde);
     } finally {
       rmSync(kurulum, { recursive: true, force: true });
     }

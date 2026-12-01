@@ -7,7 +7,7 @@ export const FINANS_SAYFALARI = [
   { yol: '/finans', islem: 'sayfa.finans', baslik: 'Finans ve Muhasebe', simge: 'lira', grup: 'Yönetim', sira: 5 },
 ] as const satisfies readonly SayfaTanimi[];
 
-// Firmalar firma kartı yetkisiyle (musteri-tedarikci.oku), genel gider oranı maliyet yetkisiyle (finans.maliyet-oku), öteki maddeler finans rakamlarıyla (finans.oku) açılır: yalnız firma
+// Firmalar firma kartı yetkisiyle (musteri-tedarikci.oku), genel gider oranı ve birim maliyetler maliyet yetkisiyle (finans.maliyet-oku), öteki maddeler finans rakamlarıyla (finans.oku) açılır: yalnız firma
 // yetkisi olan kullanıcı finansa girince yalnız Firmalar'ı görür. Kartın asıl sayfası Müşteriler ve Tedarikçiler'dir (kart #1164).
 export const FINANS_IKINCI_MENU = {
   kok: '/finans',
@@ -42,6 +42,8 @@ export const FINANS_IKINCI_MENU = {
     { baslik: 'Sistem', maddeler: [
       { anahtar: 'genel-gider', baslik: 'Genel gider oranı', yol: '/finans/genel-gider', simge: 'tag', islem: 'finans.maliyet-oku' },
       { anahtar: 'saatlik-maliyet', baslik: 'Saatlik maliyetler', yol: '/finans/saatlik-maliyet', simge: 'lira', islem: 'finans.maliyet-oku' },
+      // 4106 a: satın alınan malzemenin birim maliyeti (Reçete ve Rota > Malzemeler'den taşındı).
+      { anahtar: 'malzeme-maliyet', baslik: 'Malzeme maliyetleri', yol: '/finans/malzeme-maliyet', simge: 'box', islem: 'finans.maliyet-oku' },
       // Ayarlar ekranı hesap, oran, sabit kıymet ve düzenli ödeme tanımlarını da taşır: ekranda yazabildiği bir bölüm olan her eylem açar (3165 a).
       { anahtar: 'ayarlar', baslik: 'Ayarlar', yol: '/finans/ayarlar', simge: 'gear', islem: 'finans.ayar', veya: ['finans.hesap-yonet', 'finans.oran-yaz', 'finans.sabit-kiymet', 'finans.duzenli-odeme'] },
     ] },

@@ -322,4 +322,46 @@ describe('oee (gerçek PostgreSQL)', () => {
       await sahip.sorgu("DELETE FROM finans_kur_cifti WHERE para_birimi = 'EUR' AND tarih IN ('2099-12-31', '2100-01-02')");
     }
   });
+  test('OE-20: atama pencerenin her gününde o gün geçerli olanla sayılır; son gündeki değişiklik önceki günleri değiştirmez', async () => {
+    const sahip = ortam!.sahip;
+    // Personel salıdan itibaren makine 2'den alınır (yüzde boş = çıkarma); pazartesi hâlâ üç makineye eşit bakar.
+    const yeni = (await sahip.tek<{ id: number }>('INSERT INTO makine_kisi (makine_id, kisi_id, baslangic, yuzde) VALUES ($1, $2, $3, NULL) RETURNING id',
+      [makineler[1], kisiler['personel']!, GELECEK_SALI]))!.id;
+    try {
+      const g = await sayisal();
+      const m = (i: number) => g.makineler.find((x) => x.id === makineler[i])!;
+      // Mesai yalnız pazartesi (480 dk): üç makineye üçte bir, 480/60 x 300 / 3 = 800. Son güne bakılsaydı makine 2 boş, öbürleri 1200 olurdu.
+      assert.equal(m(0).iscilikMaliyeti, 800);
+      assert.equal(m(1).iscilikMaliyeti, 800);
+      assert.equal(m(0).iscilikMaliyeti! + m(1).iscilikMaliyeti! + m(2).iscilikMaliyeti!, 2400, 'kişinin işçiliği makinelere tam dağılır');
+      // Kişi payı iki günün ortalaması: makine 1 (1/3 + 1/2) / 2, makine 2 (1/3 + 0) / 2.
+      assert.equal(m(0).kisiPayi, 0.417);
+      assert.equal(m(1).kisiPayi, 0.167);
+    } finally {
+      await sahip.sorgu('DELETE FROM makine_kisi WHERE id = $1', [yeni]);
+    }
+  });
+  test('OE-20: bugünü içeren pencerede gün okuma anında biter; gelmemiş mesai işçiliğe girmez', async () => {
+    // Okuma anı pazartesi 12:00 (tesis saati): personelin 08:00-16:00 mesaisinin yalnız 240 dakikası geçti.
+    const g = await vt().tx(async (db) => oee(db, (await kullaniciYukle(db, yoneticiId))!,
+      { baslangic: GELECEK_PAZARTESI, bitis: GELECEK_PAZARTESI }, Date.parse(`${GELECEK_PAZARTESI}T12:00:00+03:00`)));
+    const m1 = g.makineler.find((m) => m.id === makineler[0])!;
+    assert.equal(m1.planliDk, 240);
+    assert.equal(m1.iscilikMaliyeti, 400, '240/60 x 300 / 3; tüm vardiya sayılsaydı 800');
+  });
+  test('OE-05: kişinin payı bütün makine atamalarına bölünür; kapsam dışı makinedeki payı kısıtlı okumada gösterilen makinelere taşınmaz', async () => {
+    const sahip = ortam!.sahip;
+    // Personel B merkezindeki makineye de %30 bakar: dört makineye eşit, her birine dörtte bir.
+    await atamaYaz(sahip, 'makine', makineB, kisiler['personel']!, '30.00');
+    try {
+      const m1 = (g: OeeCevabi) => g.makineler.find((m) => m.id === makineler[0])!;
+      const kisitli = await sayisal('kisitli');
+      assert.equal(kisitli.makineler.some((m) => m.id === makineB), false);
+      assert.equal(m1(kisitli).kisiPayi, 0.25, 'B merkezini görmeyen kişide de pay dörtte birdir, üçte bir değil');
+      assert.equal(m1(await sayisal()).kisiPayi, 0.25);
+      assert.equal(m1(await sayisal()).iscilikMaliyeti, 600, '480/60 x 300 / 4');
+    } finally {
+      await sahip.sorgu('DELETE FROM makine_kisi WHERE makine_id = $1 AND kisi_id = $2', [makineB, kisiler['personel']!]);
+    }
+  });
 });

@@ -110,10 +110,10 @@ npm.cmd run logo-yardimci-ayar -- --geri-al --kurulum <kurulum>
 ```
 
 İlki yalnız ne değişeceğini yazar. `--uygula`: betik ve `.env` yedeklenir (`.yedek-<tarih>`); betikte yalnız exe yolunu taşıyan tek satır
-`%LOGO_YARDIMCI_EXE%` olur, betiğin başına gösterge dosyasını okuyan ve okunamazsa önceki sabit exe'ye dönen üç satır eklenir; gösterge
+`%LOGO_YARDIMCI_EXE%` olur, betiğin başına gösterge dosyasını yalnız kurulum deseniyle okuyan (aşağıdaki `.cmd` örneği) ve uymazsa önceki sabit exe'ye dönen satırlar eklenir; gösterge
 dosyası yoksa bugünkü exe ile yazılır; `.env`'e iki değişken eklenir. Yardımcı durdurulmaz, başlatılmaz; Logo'ya bağlanılmaz. Kurulum klasörü
 verilmezse exe yolundan çıkarılır (`<kurulum>\logo-yardimcisi-<sürüm>\cikti\logo-yardimcisi.exe`). Araç şu durumlarda hiçbir dosyaya
-dokunmadan durur: exe birden çok satırda ya da tırnaksız, exe yok, yolda İngilizce dışı harf ya da cmd özel karakteri var (`set /p` yolu
+dokunmadan durur: exe birden çok satırda ya da tırnaksız, exe yok, yolda İngilizce dışı harf ya da cmd özel karakteri var (cmd yolu
 kod sayfasıyla okur), `.env`'de değişken başka değerle var, verilen `.env` sürüm klasöründeki kopya. Ayarlıysa ikinci çalıştırma bir şey
 yazmaz. Betikte yardımcının çalışıp çalışmadığına bakan denetim görmezse uyarır. Geri alma yedekleri yerine koyar; gösterge dosyası kalır.
 `.env` değişikliği sunucu yeniden başlayınca geçer.
@@ -126,24 +126,73 @@ paket yardımcıyı yenilemez; önce ilk kurulum klasörü yenilenir ya da yard�
 sürümle yenilendikten sonra yardımcı adımı her paketin kendi kodundan koşar (`araclar/paket-sonrasi.ts`).
 
 Aracı kullanmadan elle: başlatma betiği exe yolunu sabit yazmak yerine gösterge dosyasından okur. Böylece bilgisayar yeniden açılınca da
-yeni exe gelir. Örnek (`<kurulum>` yer tutucudur; mevcut gizli pencere sarmalayıcısı ve günlük yönlendirmesi olduğu gibi kalır):
+yeni exe gelir. Gösterge yalnız `<kurulum>\logo-yardimcisi-<ad>\cikti\logo-yardimcisi.exe` desenindeki, var olan dosyayı gösterebilir
+(4126); başka her yol yok sayılır ve önceki sabit exe açılır. Böylece gösterge dosyasına yazabilen biri betiğin hesabıyla başka bir
+program açtıramaz. Güncelleyici de bu desen dışını yazmaz ve eskisine dönüşte geri koymaz. cmd betiğinde dosya `set /p` ile okunmaz: içerik
+`%...%` açılımında komut olarak çalışabilir. Örnekler (`<kurulum>` ve `<önceki exe>` yer tutucudur; mevcut gizli pencere sarmalayıcısı ve
+günlük yönlendirmesi olduğu gibi kalır).
+
+`.ps1` betik:
+
+```
+$Kurulum = '<kurulum>'
+$Exe = '<önceki exe>'
+try {
+  $Satir = (Get-Content -LiteralPath (Join-Path $Kurulum 'logo-yardimcisi-guncel.txt') -TotalCount 1 -ErrorAction Stop).Trim()
+  $Desen = '^' + [regex]::Escape($Kurulum.TrimEnd('\')) + '\\logo-yardimcisi-[0-9A-Za-z.-]+\\cikti\\logo-yardimcisi\.exe$'
+  if (($Satir -match $Desen) -and ([IO.Path]::GetFullPath($Satir) -eq $Satir) -and (Test-Path -LiteralPath $Satir -PathType Leaf)) { $Exe = $Satir }
+  else { Write-Warning "Gosterge dosyasindaki yol kabul edilmedi: $Satir" }
+} catch { Write-Warning "Gosterge dosyasi okunamadi; onceki exe acilir." }
+# Kapi doluysa (yardimci calisiyor) ikincisi acilmaz.
+if (Get-NetTCPConnection -LocalAddress 127.0.0.1 -LocalPort 4195 -State Listen -ErrorAction SilentlyContinue) { exit 0 }
+Start-Process -FilePath $Exe -ArgumentList '--ayar', "`"$Kurulum\gizli\logo-yardimcisi.ayar`"" -WindowStyle Hidden
+```
+
+`.cmd` betik (`logo-yardimci-ayar` aracının eklediği satırlar da bunlardır; okuma ve denetim PowerShell'dedir, yollar komut metnine
+değil ortam değişkenine girer):
 
 ```
 @echo off
 setlocal
-set KURULUM=<kurulum>
-set /p EXE=<"%KURULUM%\logo-yardimcisi-guncel.txt"
-if not exist "%EXE%" (echo Gosterge dosyasindaki exe yok: %EXE% & exit /b 1)
+set "LOGO_YARDIMCI_EXE=<önceki exe>"
+set "LOGO_YARDIMCI_KURULUM=<kurulum>"
+for /f "usebackq delims=" %%E in (`%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe -NoProfile -NonInteractive -Command "$k=$env:LOGO_YARDIMCI_KURULUM; $e=$env:LOGO_YARDIMCI_EXE; try { $s=(Get-Content -LiteralPath (Join-Path $k 'logo-yardimcisi-guncel.txt') -TotalCount 1 -ErrorAction Stop).Trim(); $d='^'+[regex]::Escape($k.TrimEnd('\'))+'\\logo-yardimcisi-[0-9A-Za-z.-]+\\cikti\\logo-yardimcisi\.exe$'; if (($s -match $d) -and ([IO.Path]::GetFullPath($s) -eq $s) -and (Test-Path -LiteralPath $s -PathType Leaf)) { $e=$s } } catch {}; $e"`) do set "LOGO_YARDIMCI_EXE=%%E"
+if not exist "%LOGO_YARDIMCI_EXE%" (echo Logo yardimcisi exe yok: %LOGO_YARDIMCI_EXE% & exit /b 1)
 rem Kapi doluysa (yardimci calisiyor) ikincisi acilmaz.
 netstat -ano | findstr /r /c:"127.0.0.1:4195 .*LISTENING" >nul && exit /b 0
-start "" /b "%EXE%" --ayar "%KURULUM%\gizli\logo-yardimcisi.ayar" >> "%KURULUM%\gunluk\logo-yardimcisi.log" 2>&1
+start "" /b "%LOGO_YARDIMCI_EXE%" --ayar "<kurulum>\gizli\logo-yardimcisi.ayar" >> "<kurulum>\gunluk\logo-yardimcisi.log" 2>&1
 ```
 
 Betik `.ps1` olabilir (4111): güncelleyici onu `powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File <betik>` ile
 çalıştırır (PowerShell Windows klasöründen alınır); `.cmd` ve `.bat` `cmd.exe /d /c` ile. Başka uzantı ayar hatasıdır, yardımcıya
-dokunulmaz. `.ps1` betiği de aynı üç şeyi yapar: exe yolunu gösterge dosyasından okur (satır CRLF ile biter, `.Trim()`), 4195 kapısı
-doluysa ikinci yardımcıyı açmaz, exe'yi `Start-Process` ile ayrık açıp hemen biter. Bekçi aynı betiği çağırmayı sürdürebilir.
-Kerelik ilk geçiş ve `logo-yardimci-ayar` aracı yalnız `.cmd`/`.bat` betiği yeniden yazar; `.ps1` betiğinde bu ayar elle yapılır.
+dokunulmaz. `.ps1` betiği de aynı üç şeyi yapar: exe yolunu gösterge dosyasından yukarıdaki desen denetimiyle okur (satır CRLF ile biter,
+`.Trim()`), 4195 kapısı doluysa ikinci yardımcıyı açmaz, exe'yi `Start-Process` ile ayrık açıp hemen biter. Bekçi aynı betiği çağırmayı
+sürdürebilir. Kerelik ilk geçiş ve `logo-yardimci-ayar` aracı yalnız `.cmd`/`.bat` betiği yeniden yazar; `.ps1` betiğinde bu ayar elle yapılır.
+
+DOĞRULANMADI (4126): iki örnek Windows'ta koşturulmadı; ilk uygulamada gösterge dosyasına kurulum dışı bir yol yazılıp betiğin önceki
+exe'yi açtığı ve uyarıyı yazdığı denenmeli. 3432 aracının ilk sürümüyle `set /p` satırı eklenmiş betikte araç uyarır: betik `--geri-al`
+ile geri alınıp araç yeniden uygulanır ya da satırlar elle değiştirilir.
+
+### Klasör izinleri (4126)
+
+Bu adım zorunludur: desen her `logo-yardimcisi-*` klasörünü kabul eder, asıl sınır klasöre kimin yazabildiğidir. Kurulum klasörüne yazabilen
+biri yeni bir `logo-yardimcisi-*` klasörü açıp göstergeyi ona çevirebilir. Bilgi işlem, kurulum klasörünü (`<kurulum>`, içindeki `gizli\`,
+`gunluk\`, betik ve gösterge dosyası) yalnız yöneticiler, SYSTEM, "TMIV2 Bekci" görevinin hesabı ve yardımcıyı çalıştıran hesap (çoğunlukla
+aynısı) yazabilecek biçimde ayarlar; öteki kullanıcılar okuyamaz da (`gizli\` anahtar taşır). Önce bugünkü hal görülür ve yedeklenir, sonra
+değiştirilir; sorun çıkarsa yedekten geri konur:
+
+```
+icacls "<kurulum>"
+icacls "<kurulum>" /save "<yedek klasörü>\tmiv2-izin-yedegi.txt" /T
+icacls "<kurulum>" /inheritance:r /grant:r "*S-1-5-32-544:(OI)(CI)F" "*S-1-5-18:(OI)(CI)F" "<görev hesabı>:(OI)(CI)M" /T
+rem Geri dönüş: icacls "<kurulumun üst klasörü>" /restore "<yedek klasörü>\tmiv2-izin-yedegi.txt"
+```
+
+Yedek kurulum klasörünün dışına yazılır (`/restore` yedek dosyasındaki göreli adları verilen üst klasöre uygular; DOĞRULANMADI, ilk kez
+deneme klasöründe denenir). `<görev hesabı>` Görev
+Zamanlayıcı'da "TMIV2 Bekci" görevinin "Çalıştıran kullanıcı" alanıdır; güncelleyici ya da yardımcı başka hesapla koşuyorsa o da eklenir.
+Değişiklikten sonra görev bir kez elle çalıştırılıp yardımcının açıldığı ve günlüğe yazdığı görülür. Canlıdaki bugünkü izinler
+BİLMİYORUM (güvenlik denetimi 01.12 B8).
 
 DOĞRULANMADI: güncelleyicinin açtığı ayrık sürecin oturum 0'da güncelleyici ve sunucu yeniden başlarken yaşamaya devam etmesi; ilk
 güncellemede Görev Zamanlayıcı geçmişinden ve yardımcı günlüğünden bakılmalı. Olmazsa yardımcı bir sonraki açılışta gösterge dosyasındaki

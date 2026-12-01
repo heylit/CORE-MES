@@ -86,6 +86,7 @@ export const SAHIP_SAYFASI = {
   personel: { yol: '/istasyonlar/personel', ad: 'İstasyonlar', dugme: "İstasyonlar'da düzenle" },
   operasyon: { yol: '/istasyonlar/operasyon-tipleri', ad: 'İstasyonlar', dugme: "İstasyonlar'da düzenle" },
   malzeme: { yol: '/malzemeler/yeni', ad: 'Malzeme Kataloğu', dugme: "Malzeme Kataloğu'nda oluştur" },
+  maliyet: { yol: '/finans/malzeme-maliyet', ad: 'Finans', dugme: "Finans'ta düzenle" },
 } as const;
 
 export function SahibindeDuzenle({ sahip, metin }: { sahip: keyof typeof SAHIP_SAYFASI; metin?: string }) {
