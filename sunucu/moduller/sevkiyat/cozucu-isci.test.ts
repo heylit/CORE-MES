@@ -1,0 +1,52 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { filoPlani } from './cozucu.ts';
+import type { CozucuAraci, CozucuIsi, CozucuNoktasi, FiloSecenegi } from './cozucu.ts';
+import { ayriCoz, sirayiCoz, type CozumIstegi } from './cozucu-isci.ts';
+import { izgaraYolVerisi } from './test-agi.ts';
+import { yolAgiKur } from './yol-agi.ts';
+
+const ag = yolAgiKur(izgaraYolVerisi(40));
+const nokta = (anahtar: string, satir: number, sutun: number): CozucuNoktasi =>
+  ({ anahtar, ad: anahtar, boylam: 32.70 + sutun * 0.004, enlem: 39.90 + satir * 0.003, durakSuresiDakika: 10 });
+const FABRIKA = nokta('F', 0, 0);
+const NOKTALAR = Array.from({ length: 12 }, (_, i) => nokta(`N${String(i)}`, (i * 7) % 38, (i * 11) % 38));
+const isler: CozucuIsi[] = NOKTALAR.map((n, i) => ({
+  anahtar: `t${String(i)}`, tur: 'teslimat', alisNoktasi: null, birakisNoktasi: n.anahtar, kilogram: 100, palet: 1, durakSuresiDakika: null,
+  alisPenceresi: null, birakisPenceresi: null, sabitArac: null,
+}));
+const araclar: CozucuAraci[] = ['K1', 'K2'].map((a) => ({ anahtar: a, ad: a, tur: 'kamyonet', kapasiteKilogram: 1500, kapasitePalet: 8, musaitBaslangic: 480, musaitBitis: 1080, oranlar: {} }));
+const secenek = (amac: FiloSecenegi['amac']): FiloSecenegi => ({ gun: 'hafta-ici', amac, kip: 'dagit', yinelemeSiniri: 400, tohum: 7 });
+const istek = (amac: FiloSecenegi['amac']): CozumIstegi => ({ fabrika: FABRIKA, noktalar: NOKTALAR, isler, araclar, secenek: secenek(amac) });
+
+test('4115: iş parçacığındaki çözüm ana iş parçacığındakiyle aynı plandır; süre matrisi geri döner', async () => {
+  const { matris: _m, ...dogrudan } = filoPlani(ag, FABRIKA, NOKTALAR, isler, araclar, secenek('sure'));
+  const { planlar, matris } = await ayriCoz({ ag, istekler: [istek('sure'), istek('mesafe')] });
+  assert.deepEqual(planlar[0], dogrudan);
+  assert.equal(planlar.length, 2);
+  assert.equal(planlar[1]!.amac, 'mesafe');
+  assert.equal(matris?.noktaSayisi, NOKTALAR.length + 1);
+  // Matris sonraki çözüme verilince yeniden kurulmaz, plan değişmez.
+  assert.deepEqual(sirayiCoz({ ag, istekler: [istek('sure')], matris }).planlar[0], dogrudan);
+});
+
+test('4115: çözüm sürerken ana iş parçacığı başka işi yürütür', async () => {
+  const sure = performance.now();
+  sirayiCoz({ ag, istekler: [istek('sure'), istek('mesafe'), istek('maliyet')] });
+  const hesapMs = performance.now() - sure;
+  assert.ok(hesapMs > 60, `deneme hesabı ölçülebilir uzunlukta olmalı (${hesapMs.toFixed(0)} ms)`);
+  let enUzunAra = 0, son = performance.now();
+  const sayac = setInterval(() => { const simdi = performance.now(); enUzunAra = Math.max(enUzunAra, simdi - son); son = simdi; }, 5);
+  try {
+    await ayriCoz({ ag, istekler: [istek('sure'), istek('mesafe'), istek('maliyet')] });
+  } finally { clearInterval(sayac); }
+  enUzunAra = Math.max(enUzunAra, performance.now() - son);
+  // Ana iş parçacığında koşsaydı olay döngüsü hesap süresince dururdu.
+  assert.ok(enUzunAra < hesapMs / 2, `olay döngüsü ${enUzunAra.toFixed(0)} ms durdu (hesap ${hesapMs.toFixed(0)} ms)`);
+});
+
+test('4115: süre aşılırsa iş parçacığı durur, meşgul hatası döner; sonraki çözüm yine çalışır', async () => {
+  await assert.rejects(ayriCoz({ ag, istekler: [istek('sure'), istek('mesafe'), istek('maliyet')] }, 1), (e: Error & { kod?: string }) => /saniyede hesaplanamadı/.test(e.message));
+  const { planlar } = await ayriCoz({ ag, istekler: [istek('sure')] });
+  assert.equal(planlar.length, 1);
+});
