@@ -59,7 +59,7 @@ export async function rfqKlasorOzeti(db: Db, id: number): Promise<{ id: number; 
   return s === null ? null : { id: s.id, no: s.no, musteriRfqNo: s.musteri_rfq_no, konu: s.konu, firmaId: s.firma_id, iptal: s.durum === 'iptal' };
 }
 
-const rfqOkuyabilir = (k: Kullanici): boolean => islemVarMi(k, 'siparisler.oku') || islemVarMi(k, 'siparisler.rfq-degerlendir');
+export const rfqOkuyabilir = (k: Kullanici): boolean => islemVarMi(k, 'siparisler.oku') || islemVarMi(k, 'siparisler.rfq-degerlendir');
 
 // 3902 (3904-1 ile): toplantı modülü RFQ'yu yalnız okur; karar RFQ'da verilir. Kişi RFQ'yu okuyamıyorsa ya da RFQ yoksa null.
 // Belgeler kişinin Ortak Dosyalar düzeyiyle döner (ADR 0030); klasörü görmüyorsa null.
