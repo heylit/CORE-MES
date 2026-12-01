@@ -226,4 +226,27 @@ describe('Malzemeler ortak alternatif kartı (4089)', () => {
     const yari = await kartAc(mil('ORN-SK3', 41), 'aktif', 'yarimamul');
     assert.equal((await ret(400, 'DOGRULAMA', yonetici, 'POST', bagla(o.id), { surum: 1, hedefler: [await hedef(yari)], genisOnay: false })).alan, 'hedefler');
   });
+
+  test('OAK-8 (dilim 1b): ölçü toleransı niteliği: Bunlardan biri ve Birebir; kartın toleransı tutmazsa uymaz', async () => {
+    const tolu = (grade: string, d: number, tol: string | null) => ({ ...mil(grade, d), ...(tol === null ? {} : { tol }) });
+    const ana = await kartAc(tolu('ORN-T1', 100, 'h9'));
+    const h11 = await kartAc(tolu('ORN-T1', 101, 'h11'));
+    const h7 = await kartAc(tolu('ORN-T1', 101, 'h7'));
+    const tolsuz = await kartAc(tolu('ORN-T1', 101, null));
+    const h7b = await kartAc(tolu('ORN-T1', 102, 'h7'));
+    const govde = (tolerans: Record<string, unknown>, ad: string) => ortakGovdesi({ ad, nitelikler: [
+      { nitelik: 'kalite', kip: 'birebir', degerler: null, alt: null, ust: null },
+      { nitelik: 'd', kip: 'pay', degerler: null, alt: null, ust: null, payAlt: 0, payUst: 2 }, { nitelik: 'tolerans', alt: null, ust: null, ...tolerans }] });
+    const liste = await tamam<OrtakKartKaydetCevabi>(yonetici, 'POST', KAYDET, govde({ kip: null, degerler: ['h9', 'h11'] }, 'ORN Tolerans listesi'));
+    await tamam(yonetici, 'POST', bagla(liste.id), { surum: 1, hedefler: [await hedef(ana)], genisOnay: false });
+    const s1 = (await bolum(ana)).setler[0]!;
+    assert.deepEqual(s1.uyanlar.map((u) => u.no), [h11], 'h11 listede; h7 ve toleranssız kart uymaz');
+    assert.equal(s1.uyanlar.some((u) => u.no === tolsuz), false);
+    assert.ok(s1.nitelikler.some((n) => n.nitelik === 'tolerans'));
+    const birebir = await tamam<OrtakKartKaydetCevabi>(yonetici, 'POST', KAYDET, govde({ kip: 'birebir', degerler: null }, 'ORN Tolerans birebir'));
+    await tamam(yonetici, 'POST', bagla(birebir.id), { surum: 1, hedefler: [await hedef(h7)], genisOnay: false });
+    const s2 = (await bolum(h7)).setler[0]!;
+    assert.deepEqual(s2.uyanlar.map((u) => u.no), [h7b], 'birebir: yalnız ana kartın toleransı (h7)');
+    await ret(400, 'DOGRULAMA', yonetici, 'POST', KAYDET, govde({ kip: 'pay', degerler: null, payAlt: 0, payUst: 1 }, 'ORN Tolerans payı'));
+  });
 });

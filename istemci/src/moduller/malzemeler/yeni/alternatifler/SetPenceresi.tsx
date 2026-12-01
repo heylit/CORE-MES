@@ -13,12 +13,12 @@ import { useSetKaldir, useSetKaydet, useSetOnizleme } from './veri.ts';
 // 3572 a, 3593: alternatif kartı penceresi (veride set). Her alanın kipi var: Birebir ana kartın değerini izler, Bunlardan biri işaretli
 // değerlerden birini, Serbest hepsini kabul eder; ölçüde Pay ana ölçünün altı ve üstü, Aralık en az ve en çok. "Ana karttan başlat"
 // her alanı Birebir açar; kullanıcı yalnız gevşeteceğini değiştirir. Uyan kartlar sunucuda canlı sayılır; kayıt aynı kuralla yeniden sayar.
-export type ListeAlani = 'form' | 'kalite' | 'durum' | 'islem' | 'standart' | 'yuzey';
+export type ListeAlani = 'form' | 'kalite' | 'durum' | 'islem' | 'tolerans' | 'standart' | 'yuzey';
 export type ListeKipi = 'birebir' | 'biri' | 'serbest';
 export type OlcuKipi = 'birebir' | 'pay' | 'aralik' | 'serbest';
 export const LISTE_ALANLARI: readonly { alan: ListeAlani; ad: string }[] = [
   { alan: 'form', ad: 'Form' }, { alan: 'kalite', ad: 'Kalite' }, { alan: 'durum', ad: 'Durum' }, { alan: 'islem', ad: 'İşlem' },
-  { alan: 'standart', ad: 'Standart' }, { alan: 'yuzey', ad: 'Yüzey' },
+  { alan: 'tolerans', ad: 'Ölçü toleransı' }, { alan: 'standart', ad: 'Standart' }, { alan: 'yuzey', ad: 'Yüzey' },
 ];
 export const LISTE_KIPLERI: readonly { kip: ListeKipi; ad: string }[] = [{ kip: 'birebir', ad: 'Birebir' }, { kip: 'biri', ad: 'Bunlardan biri' }, { kip: 'serbest', ad: 'Serbest' }];
 export const OLCU_KIPLERI: readonly { kip: OlcuKipi; ad: string }[] = [
@@ -40,7 +40,7 @@ export function katalogDegerleri(kartlar: readonly KatalogKarti[]): Record<Liste
   const secenek = (k: KatalogKarti, ad: string) => { const v = (k.kayit.opts as Record<string, unknown> | undefined)?.[ad]; return typeof v === 'string' ? v : null; };
   return {
     form: kume((k) => [k.kayit.form]), kalite: kume((k) => [k.kayit.grade]), durum: kume((k) => [secenek(k, 'durum')]),
-    islem: kume((k) => islemleri(k)),
+    islem: kume((k) => islemleri(k)), tolerans: kume((k) => [k.kayit.tol]),
     standart: kume((k) => (k.kayit.stds as string[] | undefined) ?? []), yuzey: kume((k) => [secenek(k, 'yuzey')]),
   };
 }
@@ -82,7 +82,7 @@ export function SetPenceresi({ ana, kartlar, kayit, anadan = false, esik, kapat 
   const [yerler, yerlerYaz] = useState<KullanimYeri[]>(kayit?.kullanimYerleri ?? [...YERLER]);
   const [liste, listeYaz] = useState<Record<ListeAlani, ListeDurumu>>(() => ilkListe(kayit, anadan));
   const [olcu, olcuYaz] = useState<Record<string, OlcuDurumu>>(() => ilkOlcu(kayit, anadan, olcuAlanlari([], anaForm)));
-  const [elle, elleYaz] = useState('');
+  const [elleler, elleYaz] = useState<Partial<Record<ListeAlani, string>>>({});
   const [genis, genisYaz] = useState(kayit?.genisOnay ?? false);
   const [hepsi, hepsiYaz] = useState(false);
   const [sor, sorYaz] = useState(false);
@@ -174,10 +174,12 @@ export function SetPenceresi({ ana, kartlar, kayit, anadan = false, esik, kapat 
           <CipAlani baslik={`${baslik} değerleri`} degerler={[...new Set([...secenekler[alan], ...x.degerler])]} secili={x.degerler}
             {...(alan === 'form' ? { ad: formAdi } : {})} degistir={(d) => degistir(alan, d)} />
         )}
-        {alan === 'kalite' && x.kip === 'biri' && (
+        {(alan === 'kalite' || alan === 'tolerans') && x.kip === 'biri' && (
           <div className="tc-kalt-bagla">
-            <Girdi etiket="Katalogda olmayan kaliteyi elle yaz" maxLength={60} value={elle} onChange={(e) => elleYaz(e.target.value)} />
-            <Dugme simge="plus" disabled={!elle.trim() || x.degerler.includes(elle.trim())} onClick={() => { degistir('kalite', elle.trim()); elleYaz(''); }}>Ekle</Dugme>
+            <Girdi etiket={`Katalogda olmayan ${alan === 'kalite' ? 'kaliteyi' : 'toleransı'} elle yaz`} maxLength={60} value={elleler[alan] ?? ''}
+              onChange={(e) => elleYaz((l) => ({ ...l, [alan]: e.target.value }))} />
+            <Dugme simge="plus" disabled={!(elleler[alan] ?? '').trim() || x.degerler.includes((elleler[alan] ?? '').trim())}
+              onClick={() => { degistir(alan, (elleler[alan] ?? '').trim()); elleYaz((l) => ({ ...l, [alan]: '' })); }}>Ekle</Dugme>
           </div>
         )}
         {alan === 'islem' && x.kip === 'biri' && <span className="tc-alt-soluk">İşaretli işlemlerin hepsi kartta olmalı.</span>}

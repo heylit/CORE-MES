@@ -188,7 +188,8 @@ export type GrupSinirlariCevabi = z.output<typeof grupSinirlariCevabi>;
 // 3572 a: alternatif seti. Dolu alanların hepsi tutmalı (ve), alanda değerlerden biri yeter (veya); satırı olmayan alan serbest.
 // Setler ve kartlar arasında herhangi biri yeter. Sete sonradan açılan uyan kart kendiliğinden girer (K5).
 // 3593: işlem (ısıl işlem, kaplama) liste niteliğidir; kartın işlemleri bir dizidir, istenen işlemlerin hepsi kartta olmalı.
-export const SET_LISTE_NITELIKLERI = ['form', 'kalite', 'durum', 'standart', 'yuzey', 'islem'] as const;
+// 4089: ölçü toleransı (h9, ISO 2768-f) kartın tek metnidir; listede değerlerden biri ya da Birebir.
+export const SET_LISTE_NITELIKLERI = ['form', 'kalite', 'durum', 'standart', 'yuzey', 'islem', 'tolerans'] as const;
 export const SET_NITELIKLERI = [...SET_LISTE_NITELIKLERI, ...OLCU_NITELIKLERI] as const;
 export type SetNiteligi = (typeof SET_NITELIKLERI)[number];
 // K5: bu kadar karttan genişi kayıtta "bu kadar geniş olduğunu biliyorum" işareti ister.

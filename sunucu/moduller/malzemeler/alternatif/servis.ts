@@ -179,7 +179,7 @@ async function kuraldanGelenler(db: Db, r: s.ZarfKartSatiri, disarida: ReadonlyS
   }]));
 }
 
-const setKartina = (a: s.SetAdaySatiri): SetKarti => ({ ...zarfKartina(a), standartlar: a.standartlar, islemler: a.islemler });
+const setKartina = (a: s.SetAdaySatiri): SetKarti => ({ ...zarfKartina(a), standartlar: a.standartlar, islemler: a.islemler, tolerans: a.tolerans });
 // 3593: Birebir ve Pay ana kartın bugünkü değerine göre çözülür.
 async function anaSetKartlari(db: Db, nolar: readonly number[]): Promise<Map<number, SetKarti>> {
   if (nolar.length === 0) return new Map();
