@@ -3,7 +3,7 @@ import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/re
 import type { HazirlikMaddeleriCevabi, HazirlikSablonuCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { AdimDurumu } from './AdimDurumu.tsx';
 import { EmreOzelSablon } from './EmreOzelSablon.tsx';
-import { OKUYUCU, ac, json, sunucuKur } from './test-ortak.tsx';
+import { OKUYUCU, ac, json, sunucuKur, type Istek } from './test-ortak.tsx';
 
 // 3688: Adım Durumu › Şablon. Adlar uydurmadır (ORN).
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
@@ -32,44 +32,97 @@ const kur = (yazar: boolean) => {
   return istekler;
 };
 
-describe('3688 hazırlık şablonu sayfası', () => {
+const kutu = (ad: string) => screen.getByRole('checkbox', { name: ad }) as HTMLInputElement;
+const kaydetDugmesi = () => screen.getByRole('button', { name: /^(Kaydet|\d+ türe kaydet)$/ }) as HTMLButtonElement;
+const putlar = (istekler: Istek[]) => istekler.filter((i) => i.yontem === 'PUT');
+
+describe('3688 hazırlık şablonu sayfası (4076-2 tür × madde tablosu)', () => {
   it('yetkisiz kişi okur, değiştiremez', async () => {
     kur(false);
     expect(await screen.findByText('Şablonu yalnız yetkili kişiler değiştirebilir.')).toBeTruthy();
-    expect((await screen.findByRole('checkbox', { name: /CNC kurulumu/ }) as HTMLInputElement).disabled).toBe(true);
-    expect(screen.queryByRole('button', { name: /kaydet|oluştur/i })).toBeNull();
+    expect((await screen.findByRole('checkbox', { name: 'ORN freze: CNC kurulumu' }) as HTMLInputElement).disabled).toBe(true);
+    expect(kutu('ORN talaşlı grubundaki bütün türler: Aparat').disabled).toBe(true);
+    expect(screen.queryByRole('button', { name: /kaydet/i })).toBeNull();
+    expect(screen.queryByRole('button', { name: /önerileni yükle/i })).toBeNull();
   });
 
-  it('yazar türü seçer, maddeyi değiştirir; kaydet beklenen sürümle PUT yapar', async () => {
-    const istekler = kur(true);
-    fireEvent.change(await screen.findByLabelText('Operasyon türü'), { target: { value: '7' } });
-    const aparat = await screen.findByRole('checkbox', { name: /Aparat/ }) as HTMLInputElement;
-    expect(aparat.checked).toBe(false);
-    const kaydet = screen.getByRole('button', { name: 'Yeni sürüm kaydet' }) as HTMLButtonElement;
-    expect(kaydet.disabled).toBe(true);
-    expect(screen.getByText('Değişiklik yok.')).toBeTruthy();
-    fireEvent.click(aparat);
-    expect(within(aparat.closest('li')!).getByText('Gerekli')).toBeTruthy();
-    expect((screen.getByLabelText('Operasyon türü') as HTMLSelectElement).disabled).toBe(true);
-    fireEvent.click(kaydet);
-    await waitFor(() => { expect(istekler.some((i) => i.yontem === 'PUT' && i.yol === '/hazirlik-sablonu/7')).toBe(true); });
-    const put = istekler.find((i) => i.yontem === 'PUT')!.govde as { beklenenSurum: number; satirlar: { madde: string; gerekli: boolean }[] };
-    expect(put.beklenenSurum).toBe(2);
-    expect(istekler.find((i) => i.yontem === 'PUT')!.kimlik, 'tekrar korumalı uç istek kimliği ister').toMatch(/\S/);
-    expect(put.satirlar).toEqual([expect.objectContaining({ madde: 'cnc', gerekli: true }), expect.objectContaining({ madde: 'aparat', gerekli: true })]);
-  });
-
-  it('başlatmayı durduran madde rozetli ve kilitli: şablonda kapatılamaz', async () => {
+  it('bütün türler tek tabloda, öneri adıyla gruplu; satırı olmayan madde gerekli, şablon satırı ne diyorsa o', async () => {
     kur(true);
-    fireEvent.change(await screen.findByLabelText('Operasyon türü'), { target: { value: '7' } });
-    const cnc = await screen.findByRole('checkbox', { name: /CNC kurulumu/ }) as HTMLInputElement;
-    expect(within(cnc.closest('li')!).getByText('Başlatmayı durdurur')).toBeTruthy();
-    expect(within(cnc.closest('li')!).getByText('Her zaman gerekli')).toBeTruthy();
-    expect(cnc.checked).toBe(true);
-    expect(cnc.disabled).toBe(true);
+    const tablo = await screen.findByRole('region', { name: 'Hazırlık şablonu tablosu' });
+    expect(within(tablo).getAllByRole('columnheader').map((h) => h.textContent)).toEqual(['Operasyon türü', 'CNC kurulumu', 'Aparat']);
+    expect(within(tablo).getByRole('button', { name: /ORN talaşlı, 1 tür/ }).getAttribute('aria-expanded')).toBe('true');
+    expect(within(tablo).getByRole('button', { name: /ORN kalite, 2 tür/ })).toBeTruthy();
+    expect(kutu('ORN freze: Aparat').checked).toBe(false);
+    expect(kutu('ORN kontrol A: Aparat').checked).toBe(true);
+    expect(kutu('Varsayılan (türü olmayan adım): Aparat').checked).toBe(true);
+    expect(within(tablo).getByText('v2')).toBeTruthy();
+    expect(within(tablo).getAllByText('şablon yok')).toHaveLength(3);
+    expect(kaydetDugmesi().disabled).toBe(true);
+    expect(screen.getByText('Değişiklik yok.')).toBeTruthy();
   });
 
-  it('3740 müdür: durduran maddenin kutusu açılır, kaldırınca uyarı çıkar ve gerekçe zorunlu olur; PUT gerekçeyle gider', async () => {
+  it('hücre değişir, yalnız değişen tür beklenen sürümle ve istek kimliğiyle PUT olur', async () => {
+    const istekler = kur(true);
+    fireEvent.click(await screen.findByRole('checkbox', { name: 'ORN freze: Aparat' }));
+    expect(screen.getByText('1 türde 1 değişiklik')).toBeTruthy();
+    expect(kutu('ORN freze: Aparat').closest('td')?.hasAttribute('data-degisti')).toBe(true);
+    fireEvent.click(screen.getByRole('button', { name: '1 türe kaydet' }));
+    await waitFor(() => { expect(putlar(istekler)).toHaveLength(1); });
+    const put = putlar(istekler)[0]!;
+    expect(put.yol).toBe('/hazirlik-sablonu/7');
+    expect(put.kimlik, 'tekrar korumalı uç istek kimliği ister').toMatch(/\S/);
+    const g = put.govde as { beklenenSurum: number; gerekce: null; satirlar: { madde: string; gerekli: boolean; gun: number }[] };
+    expect(g.beklenenSurum).toBe(2);
+    expect(g.gerekce).toBeNull();
+    expect(g.satirlar).toEqual([expect.objectContaining({ madde: 'cnc', gerekli: true, gun: 1 }), expect.objectContaining({ madde: 'aparat', gerekli: true })]);
+  });
+
+  it('grup satırı gruptaki bütün türleri değiştirir; karışık hâl yarım işaretlidir; kayıt her türe ayrı PUT', async () => {
+    const istekler = sunucuKur({ ...OKUYUCU, islemler: [...OKUYUCU.islemler, 'sayfa.adim-durumu' as const] }, {
+      'GET /adimli-emirler': () => json(200, { emirler: [] }),
+      'GET /hazirlik-maddeleri': () => json(200, MADDELER),
+      'GET /hazirlik-sablonu': () => json(200, sablon(true)),
+      'PUT /hazirlik-sablonu/9': () => json(200, { surum: 1 }),
+      'PUT /hazirlik-sablonu/10': () => json(200, { surum: 1 }),
+    });
+    ac([{ yol: '/adim-durumu', ekran: AdimDurumu }], '/adim-durumu?gorunum=sablon');
+    const grup = await screen.findByRole('checkbox', { name: 'ORN kalite grubundaki bütün türler: Aparat' }) as HTMLInputElement;
+    expect(grup.checked).toBe(true);
+    fireEvent.click(grup);
+    expect([kutu('ORN kontrol A: Aparat').checked, kutu('ORN kontrol B: Aparat').checked]).toEqual([false, false]);
+    fireEvent.click(kutu('ORN kontrol A: Aparat'));
+    expect(kutu('ORN kalite grubundaki bütün türler: Aparat').indeterminate).toBe(true);
+    fireEvent.click(screen.getByRole('button', { name: '2 türe kaydet' }));
+    await waitFor(() => { expect(putlar(istekler).map((i) => i.yol)).toEqual(['/hazirlik-sablonu/9', '/hazirlik-sablonu/10']); });
+    expect(new Set(putlar(istekler).map((i) => i.kimlik)).size, 'her türün kendi istek kimliği').toBe(2);
+    expect((putlar(istekler)[1]!.govde as { beklenenSurum: null }).beklenenSurum).toBeNull();
+    expect(await screen.findByText('Şablon 2 türe yeni sürüm olarak kaydedildi.')).toBeTruthy();
+  });
+
+  it('grup kapanır ve açılır; arama türü ya da grubu süzer', async () => {
+    kur(true);
+    const dugme = await screen.findByRole('button', { name: /ORN kalite, 2 tür/ });
+    fireEvent.click(dugme);
+    expect(dugme.getAttribute('aria-expanded')).toBe('false');
+    expect(screen.queryByRole('checkbox', { name: 'ORN kontrol A: Aparat' })).toBeNull();
+    fireEvent.click(dugme);
+    expect(screen.getByRole('checkbox', { name: 'ORN kontrol A: Aparat' })).toBeTruthy();
+    fireEvent.change(screen.getByLabelText('Ara'), { target: { value: 'freze' } });
+    expect(screen.queryByRole('checkbox', { name: 'ORN kontrol A: Aparat' })).toBeNull();
+    expect(screen.getByRole('checkbox', { name: 'ORN freze: Aparat' })).toBeTruthy();
+    fireEvent.change(screen.getByLabelText('Ara'), { target: { value: 'yok böyle' } });
+    expect(screen.getByText('Aramaya uyan tür yok.')).toBeTruthy();
+  });
+
+  it('başlatmayı durduran madde kilitli: işaretliyse kapatılamaz, grup kutusu da kapatamaz', async () => {
+    kur(true);
+    const cnc = await screen.findByRole('checkbox', { name: 'ORN freze: CNC kurulumu' }) as HTMLInputElement;
+    expect([cnc.checked, cnc.disabled]).toEqual([true, true]);
+    expect(kutu('ORN kalite grubundaki bütün türler: CNC kurulumu').disabled).toBe(true);
+    expect(screen.getByRole('columnheader', { name: 'CNC kurulumu' }).querySelector('svg')).not.toBeNull();
+  });
+
+  it('3740 müdür: durduran madde kapanır; uyarı çıkar, gerekçe zorunlu olur; PUT gerekçeyle gider', async () => {
     const istekler = sunucuKur({ ...OKUYUCU, islemler: [...OKUYUCU.islemler, 'sayfa.adim-durumu' as const] }, {
       'GET /adimli-emirler': () => json(200, { emirler: [] }),
       'GET /hazirlik-maddeleri': () => json(200, MADDELER),
@@ -77,26 +130,22 @@ describe('3688 hazırlık şablonu sayfası', () => {
       'PUT /hazirlik-sablonu/7': () => json(200, { surum: 3 }),
     });
     ac([{ yol: '/adim-durumu', ekran: AdimDurumu }], '/adim-durumu?gorunum=sablon');
-    fireEvent.change(await screen.findByLabelText('Operasyon türü'), { target: { value: '7' } });
-    const cnc = await screen.findByRole('checkbox', { name: /CNC kurulumu/ }) as HTMLInputElement;
+    const cnc = await screen.findByRole('checkbox', { name: 'ORN freze: CNC kurulumu' }) as HTMLInputElement;
     expect(cnc.disabled).toBe(false);
-    expect(screen.queryByText('Bu türdeki adımlar bu madde olmadan başlatılabilir.')).toBeNull();
     fireEvent.click(cnc);
-    expect(screen.getByText('Bu türdeki adımlar bu madde olmadan başlatılabilir.')).toBeTruthy();
-    const kaydet = screen.getByRole('button', { name: 'Yeni sürüm kaydet' }) as HTMLButtonElement;
-    expect(kaydet.disabled).toBe(true);
+    expect(screen.getByText(/Başlatmayı durduran madde kapanıyor/)).toBeTruthy();
+    expect(kaydetDugmesi().disabled).toBe(true);
     expect(screen.getByText('Başlatmayı durduran maddeyi kapatmak için gerekçe yazın.')).toBeTruthy();
-    fireEvent.change(screen.getByLabelText(/Gerekçe/), { target: { value: 'Bu tür programsız çalışır' } });
-    expect(kaydet.disabled).toBe(false);
-    fireEvent.click(kaydet);
-    await waitFor(() => { expect(istekler.some((i) => i.yontem === 'PUT')).toBe(true); });
-    const put = istekler.find((i) => i.yontem === 'PUT')!.govde as { gerekce: string; satirlar: { madde: string; gerekli: boolean }[] };
+    fireEvent.change(screen.getByLabelText('Gerekçe (zorunlu)'), { target: { value: 'Bu tür programsız çalışır' } });
+    expect(kaydetDugmesi().disabled).toBe(false);
+    fireEvent.click(kaydetDugmesi());
+    await waitFor(() => { expect(putlar(istekler)).toHaveLength(1); });
+    const put = putlar(istekler)[0]!.govde as { gerekce: string; satirlar: { madde: string; gerekli: boolean }[] };
     expect(put.gerekce).toBe('Bu tür programsız çalışır');
-    expect(istekler.find((i) => i.yontem === 'PUT')!.kimlik).toMatch(/\S/);
-    expect(put.satirlar.find((s) => s.madde === 'cnc')?.gerekli).toBe(false);
+    expect(put.satirlar.find((x) => x.madde === 'cnc')?.gerekli).toBe(false);
   });
 
-  it('3739 yeni madde: yetkisi olanda düğme görünür, form açılır, eklenen madde listede hemen görünür; yetkisizde düğme yok', async () => {
+  it('3739 yeni madde: yetkisi olanda düğme görünür, eklenen madde tabloda sütun olur; yetkisizde düğme yok', async () => {
     const eklenmis: HazirlikMaddeleriCevabi = { yazabilir: true, maddeler: [...MADDELER.maddeler, { ...madde('ozel-a', 'Boya onayı', 3), sistem: false, isEmriDuzeyi: true }] };
     let eklendi = false;
     const istekler = sunucuKur({ ...OKUYUCU, islemler: [...OKUYUCU.islemler, 'sayfa.adim-durumu' as const, 'uretim-emirleri.hazirlik-ayar' as const] }, {
@@ -106,122 +155,82 @@ describe('3688 hazırlık şablonu sayfası', () => {
       'POST /hazirlik-maddeleri/ozel-ekle': () => { eklendi = true; return json(200, eklenmis); },
     });
     ac([{ yol: '/adim-durumu', ekran: AdimDurumu }], '/adim-durumu?gorunum=sablon');
-    expect(screen.queryByRole('checkbox', { name: /Boya onayı/ })).toBeNull();
     fireEvent.click(await screen.findByRole('button', { name: 'Yeni madde' }));
     fireEvent.change(await screen.findByLabelText(/Madde adı/), { target: { value: 'Boya onayı' } });
     fireEvent.change(screen.getByLabelText(/Kısa ad/), { target: { value: 'Boya' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Kaydet' }));
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Kaydet' }));
     await waitFor(() => { expect(istekler.some((i) => i.yontem === 'POST' && i.yol === '/hazirlik-maddeleri/ozel-ekle')).toBe(true); });
-    expect(await screen.findByRole('checkbox', { name: /Boya onayı/ })).toBeTruthy();
-  });
-
-  it('3739 yeni madde düğmesi hazirlik-ayar yetkisi olmayana görünmez', async () => {
+    expect(await screen.findByRole('checkbox', { name: 'ORN freze: Boya onayı' })).toBeTruthy();
+    cleanup();
     kur(true);
-    await screen.findByRole('checkbox', { name: /CNC kurulumu/ });
+    await screen.findByRole('checkbox', { name: 'ORN freze: CNC kurulumu' });
     expect(screen.queryByRole('button', { name: 'Yeni madde' })).toBeNull();
   });
 
-  it('409 çakışmasında işaretler silinmez; güncel şablonu kişi kendisi yükler', async () => {
-    sunucuKur({ ...OKUYUCU, islemler: [...OKUYUCU.islemler, 'sayfa.adim-durumu' as const] }, {
+  it('bir tür yazılamazsa ötekiler yazılır; hatalı türün işaretleri kalır, güncel şablonu kişi kendisi yükler', async () => {
+    const istekler = sunucuKur({ ...OKUYUCU, islemler: [...OKUYUCU.islemler, 'sayfa.adim-durumu' as const] }, {
       'GET /adimli-emirler': () => json(200, { emirler: [] }),
       'GET /hazirlik-maddeleri': () => json(200, MADDELER),
       'GET /hazirlik-sablonu': () => json(200, sablon(true)),
       'PUT /hazirlik-sablonu/7': () => json(409, { kod: 'CAKISMA', mesaj: 'Şablon başkası tarafından değiştirildi; sayfayı yenileyip tekrar deneyin.' }),
+      'PUT /hazirlik-sablonu/9': () => json(200, { surum: 1 }),
     });
     ac([{ yol: '/adim-durumu', ekran: AdimDurumu }], '/adim-durumu?gorunum=sablon');
-    fireEvent.change(await screen.findByLabelText('Operasyon türü'), { target: { value: '7' } });
-    const aparat = await screen.findByRole('checkbox', { name: /Aparat/ }) as HTMLInputElement;
-    fireEvent.click(aparat);
-    fireEvent.click(screen.getByRole('button', { name: 'Yeni sürüm kaydet' }));
-    expect(await screen.findByRole('alert')).toBeTruthy();
-    expect((screen.getByRole('checkbox', { name: /Aparat/ }) as HTMLInputElement).checked).toBe(true);
+    fireEvent.click(await screen.findByRole('checkbox', { name: 'ORN freze: Aparat' }));
+    fireEvent.click(kutu('ORN kontrol A: Aparat'));
+    fireEvent.click(screen.getByRole('button', { name: '2 türe kaydet' }));
+    const uyari = await screen.findByRole('alert');
+    expect(within(uyari).getByText('ORN freze')).toBeTruthy();
+    expect(putlar(istekler).map((i) => i.yol)).toEqual(['/hazirlik-sablonu/7', '/hazirlik-sablonu/9']);
+    expect(kutu('ORN freze: Aparat').checked, 'hatalı türün işareti kalır').toBe(true);
+    expect(screen.getByText('1 türde 1 değişiklik')).toBeTruthy();
+    fireEvent.click(within(uyari).getByRole('button', { name: /Güncel şablonu yükle/ }));
+    await waitFor(() => { expect(kutu('ORN freze: Aparat').checked).toBe(false); });
   });
 
-  it('3948 önerileni yükle: gerekmez maddeler kalkar, durduran madde müdür değilse gerekli kalır ve söylenir; gerekçe dolar', async () => {
+  it('3948 önerileni yükle: grup öneriye göre işaretlenir, durduran madde müdür değilse gerekli kalır; gerekçe dolar; yazılmadan önce kayıt beklenir', async () => {
     const istekler = sunucuKur({ ...OKUYUCU, islemler: [...OKUYUCU.islemler, 'sayfa.adim-durumu' as const] }, {
       'GET /adimli-emirler': () => json(200, { emirler: [] }),
       'GET /hazirlik-maddeleri': () => json(200, MADDELER),
       'GET /hazirlik-sablonu': () => json(200, sablon(true)),
       'PUT /hazirlik-sablonu/9': () => json(200, { surum: 1 }),
+      'PUT /hazirlik-sablonu/10': () => json(200, { surum: 1 }),
     });
     ac([{ yol: '/adim-durumu', ekran: AdimDurumu }], '/adim-durumu?gorunum=sablon');
-    fireEvent.change(await screen.findByLabelText('Operasyon türü'), { target: { value: '9' } });
-    const grup = await screen.findByRole('group', { name: 'Önerilen liste' });
-    expect(within(grup).getByText('ORN kalite')).toBeTruthy();
-    expect((screen.getByRole('checkbox', { name: /Aparat/ }) as HTMLInputElement).checked).toBe(true);
-    fireEvent.click(within(grup).getByRole('button', { name: 'Önerileni yükle' }));
-    expect((screen.getByRole('checkbox', { name: /Aparat/ }) as HTMLInputElement).checked).toBe(false);
-    expect((screen.getByRole('checkbox', { name: /CNC kurulumu/ }) as HTMLInputElement).checked).toBe(true);
-    expect(within(grup).getByText(/yalnız müdürün kaydında kapanır/)).toBeTruthy();
-    expect((screen.getByLabelText(/Gerekçe/) as HTMLTextAreaElement).value).toBe('Önerilen liste (ORN kalite)');
-    fireEvent.click(screen.getByRole('button', { name: 'Şablonu oluştur' }));
-    await waitFor(() => { expect(istekler.some((i) => i.yontem === 'PUT' && i.yol === '/hazirlik-sablonu/9')).toBe(true); });
-    const put = istekler.find((i) => i.yontem === 'PUT')!.govde as { gerekce: string; beklenenSurum: null; satirlar: { madde: string; gerekli: boolean }[] };
-    expect(put).toMatchObject({ gerekce: 'Önerilen liste (ORN kalite)', beklenenSurum: null });
-    expect(put.satirlar).toEqual([expect.objectContaining({ madde: 'cnc', gerekli: true }), expect.objectContaining({ madde: 'aparat', gerekli: false })]);
+    fireEvent.click(await screen.findByRole('button', { name: 'ORN kalite: önerileni yükle' }));
+    expect(istekler.some((i) => i.yontem !== 'GET'), 'öneri kendiliğinden yazılmaz').toBe(false);
+    expect([kutu('ORN kontrol A: Aparat').checked, kutu('ORN kontrol B: Aparat').checked]).toEqual([false, false]);
+    expect(kutu('ORN kontrol A: CNC kurulumu').checked).toBe(true);
+    expect(kutu('ORN freze: Aparat').checked, 'başka grup değişmez').toBe(false);
+    expect((screen.getByLabelText(/Gerekçe/) as HTMLTextAreaElement).value).toBe('Önerilen liste');
+    fireEvent.click(screen.getByRole('button', { name: '2 türe kaydet' }));
+    await waitFor(() => { expect(putlar(istekler)).toHaveLength(2); });
+    expect(putlar(istekler)[0]!.govde).toMatchObject({ gerekce: 'Önerilen liste', beklenenSurum: null, satirlar: [expect.objectContaining({ madde: 'cnc', gerekli: true }), expect.objectContaining({ madde: 'aparat', gerekli: false })] });
   });
 
-  it('3948 aynı öneriyi alan türlere uygula: şablonsuz tür sayısını gösterir, işaret öneriden ayrılınca kapanır, anahtar ve gerekçeyle POST yapar', async () => {
-    const istekler = sunucuKur({ ...OKUYUCU, islemler: [...OKUYUCU.islemler, 'sayfa.adim-durumu' as const] }, {
-      'GET /adimli-emirler': () => json(200, { emirler: [] }),
-      'GET /hazirlik-maddeleri': () => json(200, MADDELER),
-      'GET /hazirlik-sablonu': () => json(200, sablon(true, true)),
-      'POST /hazirlik-sablonu/oneri-uygula': () => json(200, { yazilan: 2, atlanan: 0, durduranKaldi: false }),
-    });
-    ac([{ yol: '/adim-durumu', ekran: AdimDurumu }], '/adim-durumu?gorunum=sablon');
-    fireEvent.change(await screen.findByLabelText('Operasyon türü'), { target: { value: '10' } });
-    const toplu = await screen.findByRole('button', { name: 'Aynı öneriyi alan türlere uygula (2 tür)' }) as HTMLButtonElement;
-    expect(toplu.disabled).toBe(true);
-    fireEvent.click(screen.getByRole('button', { name: 'Önerileni yükle' }));
-    expect(toplu.disabled).toBe(false);
-    fireEvent.click(screen.getByRole('checkbox', { name: /Aparat/ }));
-    expect(toplu.disabled).toBe(true);
-    fireEvent.click(screen.getByRole('checkbox', { name: /Aparat/ }));
-    fireEvent.click(toplu);
-    await waitFor(() => { expect(istekler.some((i) => i.yontem === 'POST' && i.yol === '/hazirlik-sablonu/oneri-uygula')).toBe(true); });
-    const post = istekler.find((i) => i.yol === '/hazirlik-sablonu/oneri-uygula')!;
-    expect(post.govde).toEqual({ anahtar: 'kalite', gerekce: 'Önerilen liste (ORN kalite)' });
-    expect(post.kimlik).toMatch(/\S/);
-    expect(await screen.findByText('Önerilen liste 2 türe yazıldı.')).toBeTruthy();
-  });
-
-  it('3948 şablonu olan türde toplu uygulama yok; yetkisizde öneri bölümü görünmez', async () => {
+  it('şablonu olmayan türe dokunmak (aynı değer bile) ilk sürümü yazar; şablonu olan türde fark yoksa yazılmaz', async () => {
     kur(true);
-    fireEvent.change(await screen.findByLabelText('Operasyon türü'), { target: { value: '7' } });
-    expect(await screen.findByRole('button', { name: 'Önerileni yükle' })).toBeTruthy();
-    expect(screen.queryByRole('button', { name: /Aynı öneriyi/ })).toBeNull();
-    cleanup();
-    kur(false);
-    fireEvent.change(await screen.findByLabelText('Operasyon türü'), { target: { value: '9' } });
-    await screen.findByRole('checkbox', { name: /CNC kurulumu/ });
-    expect(screen.queryByRole('group', { name: 'Önerilen liste' })).toBeNull();
+    const a = await screen.findByRole('checkbox', { name: 'ORN kontrol A: Aparat' }) as HTMLInputElement;
+    fireEvent.click(a);
+    fireEvent.click(a);
+    expect(screen.getByText('1 türde 0 değişiklik')).toBeTruthy();
+    fireEvent.click(kutu('ORN freze: Aparat'));
+    fireEvent.click(kutu('ORN freze: Aparat'));
+    expect(screen.getByText('1 türde 0 değişiklik')).toBeTruthy();
   });
 
-  it('3948 operasyona özgü madde: şablonsuz türde yalnız kendi grubunda işaretli gelir; öneri grubu dışındakini kapatır', async () => {
+  it('3948 operasyona özgü madde: yalnız kendi grubundaki türde kutu, ötekinde "·"', async () => {
     const ozgu: HazirlikMaddeleriCevabi = { yazabilir: false, maddeler: [...MADDELER.maddeler, { ...madde('ayna', 'Ayna / pens / bağlama hazır', 3), operasyonGruplari: ['TAL'] }] };
-    const sab = sablon(true);
-    sab.turler.push({ operasyonTipiId: 11, grup: 'TAL', ad: 'ORN torna', surum: null, kisiAdi: null, an: null, gerekce: null, satirlar: [], oneri: { anahtar: 'talasli-cnc', ad: 'ORN talaşlı', gerekmez: [] } });
     sunucuKur({ ...OKUYUCU, islemler: [...OKUYUCU.islemler, 'sayfa.adim-durumu' as const] }, {
       'GET /adimli-emirler': () => json(200, { emirler: [] }),
       'GET /hazirlik-maddeleri': () => json(200, ozgu),
-      'GET /hazirlik-sablonu': () => json(200, sab),
+      'GET /hazirlik-sablonu': () => json(200, sablon(true)),
     });
     ac([{ yol: '/adim-durumu', ekran: AdimDurumu }], '/adim-durumu?gorunum=sablon');
-    const secim = await screen.findByLabelText('Operasyon türü');
-    fireEvent.change(secim, { target: { value: '9' } });
-    expect((await screen.findByRole('checkbox', { name: /Ayna/ }) as HTMLInputElement).checked, 'kalitede ayna gerekmez').toBe(false);
-    fireEvent.click(screen.getByRole('checkbox', { name: /Ayna/ }));
-    fireEvent.click(screen.getByRole('button', { name: 'Önerileni yükle' }));
-    expect((screen.getByRole('checkbox', { name: /Ayna/ }) as HTMLInputElement).checked, 'öneri grubu dışındakini kapatır').toBe(false);
-    cleanup();
-    sunucuKur({ ...OKUYUCU, islemler: [...OKUYUCU.islemler, 'sayfa.adim-durumu' as const] }, {
-      'GET /adimli-emirler': () => json(200, { emirler: [] }),
-      'GET /hazirlik-maddeleri': () => json(200, ozgu),
-      'GET /hazirlik-sablonu': () => json(200, sab),
-    });
-    ac([{ yol: '/adim-durumu', ekran: AdimDurumu }], '/adim-durumu?gorunum=sablon');
-    fireEvent.change(await screen.findByLabelText('Operasyon türü'), { target: { value: '11' } });
-    expect((await screen.findByRole('checkbox', { name: /Ayna/ }) as HTMLInputElement).checked, 'tornada ayna gerekli').toBe(true);
+    expect((await screen.findByRole('checkbox', { name: 'ORN freze: Ayna / pens / bağlama hazır' }) as HTMLInputElement).checked).toBe(true);
+    expect(screen.queryByRole('checkbox', { name: 'ORN kontrol A: Ayna / pens / bağlama hazır' })).toBeNull();
+    expect(screen.getByLabelText('ORN kontrol A: Ayna / pens / bağlama hazır bu türde geçerli değil')).toBeTruthy();
+    expect(screen.queryByRole('checkbox', { name: 'ORN kalite grubundaki bütün türler: Ayna / pens / bağlama hazır' })).toBeNull();
   });
 
   it('emre özel: farklar listelenir, gerekçeyle yazılır, "Şablona dön" farkı kaldırır', async () => {
