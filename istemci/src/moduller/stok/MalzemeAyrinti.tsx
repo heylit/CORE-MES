@@ -259,6 +259,8 @@ export function MalzemeAyrinti() {
   const rezerveVar = statuluVar || m.data.rezerveler.length > 0 || m.data.bekleyenler.length > 0;
   const sutunlar: Sutun<BakiyeSatiri>[] = [
     { anahtar: 'konum', baslik: 'Konum', mono: true, sabit: 'sol', hucre: (b) => <Link to={`/stok/konumlar/${b.konumId}`}>{b.konumKod}</Link>, csv: (b) => b.konumKod },
+    // Miktar Konum'un yanında: uzun statü adı ve sağdaki sabit eylem sütunu 1280'de sondaki sütunu örtüyordu (4105 Arayüz 2).
+    { anahtar: 'miktar', baslik: 'Miktar', hizala: 'sag', hucre: (b) => <strong className={b.miktar.startsWith('-') ? 'tc-stok-eksi' : ''}>{miktarMetni(b.miktar)}</strong> },
     { anahtar: 'zemin', baslik: 'Zemin', mono: true, hucre: (b) => b.zemin ?? '—' },
     // 3877: kalite kararı bekleyen ya da reddedilen statüsüz satır "Serbest" değildir; durumunu Kalite sütunu söyler.
     ...(statuluVar ? [{ anahtar: 'statu', baslik: 'Statü', hucre: (b: BakiyeSatiri) => (b.statuId !== null ? <Rozet>{statuAdi(b.statuId)}</Rozet> : (b.kaliteDurumu ?? 'serbest') === 'serbest' ? 'Serbest' : '—') }] : []),
@@ -266,7 +268,6 @@ export function MalzemeAyrinti() {
     { anahtar: 'kalite', baslik: 'Kalite', hucre: (b) => <KaliteRozeti durum={b.kaliteDurumu} />, csv: false },
     { anahtar: 'giris', baslik: 'İlk giriş', kirilmaz: true, hucre: (b) => zamanMetni(b.ilkGiris) },
     { anahtar: 'ambalaj', baslik: 'Ambalaj', hucre: (b) => (b.ambalaj ? <span className="tc-stok-ambalaj-hucre"><AmbalajIkonu tur={b.ambalaj.tur} />{`${b.ambalaj.olcu}${b.ambalaj.adet ? ` × ${b.ambalaj.adet}` : ''}`}</span> : '—') },
-    { anahtar: 'miktar', baslik: 'Miktar', hizala: 'sag', hucre: (b) => <strong className={b.miktar.startsWith('-') ? 'tc-stok-eksi' : ''}>{miktarMetni(b.miktar)}</strong> },
     { anahtar: 'eylem', baslik: '', sabit: 'sag', hucre: (b) => ((b.kaliteDurumu ?? 'serbest') !== 'serbest' ? <span /> : b.statuId !== null ? (
       ayirabilir && !b.miktar.startsWith('-') ? <span className="tc-stok-eylem"><Dugme simge="rotate" onClick={() => setIslem({ tur: 'statu', b })}>Statü değiştir</Dugme></span> : <span />
     ) :
@@ -274,7 +275,7 @@ export function MalzemeAyrinti() {
         {tasiyabilir && <Dugme onClick={() => setIslem({ tur: 'tasima', b })}>Taşı</Dugme>}
         {cikabilir && <Dugme onClick={() => setIslem({ tur: 'cikis', b })}>Çıkış</Dugme>}
         {sepetYetkisi && !b.miktar.startsWith('-') && <Dugme onClick={() => setIslem({ tur: 'sepet', konumId: b.konumId })}>Sepete</Dugme>}
-        {ayirabilir && statuHedefleri.length > 1 && !b.miktar.startsWith('-') && <Dugme simge="rotate" onClick={() => setIslem({ tur: 'statu', b })}>Statüye al</Dugme>}
+        {ayirabilir && statuHedefleri.length > 1 && !b.miktar.startsWith('-') && <Dugme simge="rotate" aria-label="Statüye al" title="Statüye al" onClick={() => setIslem({ tur: 'statu', b })} />}
       </span>
     ) },
   ];
