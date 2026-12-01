@@ -67,6 +67,10 @@ describe('4001 yerinde düzenleme', () => {
     expect(within(termin).getAllByRole('radio').map((d) => d.textContent)).toEqual(['1Çok zayıf', '2Zayıf', '3Orta', '4İyi', '5Çok iyi']);
     fireEvent.click(within(termin).getByRole('radio', { name: '4 İyi' }));
     expect(within(termin).getByRole('radio', { name: '4 İyi' }).getAttribute('aria-checked')).toBe('true');
+    // Seçili düğmeye yeniden basmak seçimi kaldırır; yeniden seçilir.
+    fireEvent.click(within(termin).getByRole('radio', { name: '4 İyi' }));
+    expect(within(termin).getAllByRole('radio').map((d) => d.getAttribute('aria-checked'))).toEqual(['false', 'false', 'false', 'false', 'false']);
+    fireEvent.click(within(termin).getByRole('radio', { name: '4 İyi' }));
     expect(within(alan).getByRole('status').textContent).toMatch(/^Ağırlıklı puan 4,00 \/ 5 \(1 çok zayıf, 5 çok iyi\), eşik 3,50: puan eşiğin üstünde, öneri GO\./);
     fireEvent.click(within(alan).getByRole('button', { name: /^GO/ }));
     fireEvent.click(within(alan).getByRole('button', { name: 'GO ver' }));

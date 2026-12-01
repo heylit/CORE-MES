@@ -120,7 +120,9 @@ export const puanSayisi = (p: number): string => p.toFixed(2).replace('.', ',');
 export function puanCumlesi(puan: number, esik: string | null, oneri: 'go' | 'no-go' | null): string {
   const ana = `Ağırlıklı puan ${puanSayisi(puan)} / 5 (1 çok zayıf, 5 çok iyi)`;
   if (esik === null || oneri === null) return `${ana}. Eşik tanımlı değil; öneri hesaplanmadı.`;
-  return `${ana}, eşik ${puanSayisi(Number(esik))}: puan eşiğin ${oneri === 'go' ? 'üstünde, öneri GO' : 'altında, öneri NO-GO'}.`;
+  // Sunucu puan eşiğe eşitken de GO önerir (puan >= eşik); cümle "üstünde" demez.
+  const yer = oneri === 'no-go' ? 'eşiğin altında' : puanSayisi(puan) === puanSayisi(Number(esik)) ? 'eşikte' : 'eşiğin üstünde';
+  return `${ana}, eşik ${puanSayisi(Number(esik))}: puan ${yer}, öneri ${oneri === 'go' ? 'GO' : 'NO-GO'}.`;
 }
 
 // Sunucudaki ağırlıklı puanla aynı hesap; pencerede yazarken canlı gösterilir (kayıtta sunucunun değeri esastır).
