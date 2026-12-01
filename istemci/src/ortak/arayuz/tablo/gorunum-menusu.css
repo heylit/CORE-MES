@@ -1,6 +1,7 @@
-/* Görünüm menüsü: araç çubuğunda düğme; panel düğmenin altında, sağa yaslı. */
+/* Tablo seçenekleri (4133): araç satırının sağında tek 3 nokta düğme; panel düğmenin altında, sağa yaslı. CSV indirme panelin başındadır. */
 .tc-tablo-gorunum { position: relative; }
-.tc-tablo-gorunum > summary { list-style: none; cursor: pointer; }
+.tc-tablo-gorunum > summary { list-style: none; cursor: pointer; inline-size: var(--dugme-boy); padding: 0; justify-content: center; }
+.tc-tablo-gorunum-panel > .tc-dugme { justify-content: flex-start; }
 .tc-tablo-gorunum > summary::-webkit-details-marker { display: none; }
 .tc-tablo-gorunum-panel {
   position: absolute; right: 0; top: calc(100% + var(--b-1)); z-index: 5; display: grid; gap: var(--b-3);
@@ -14,7 +15,7 @@
 /* Telefonda menü düğmenin altında açılınca ekranın solundan taşıyordu: panel alt çubuğun üstünde, ekran genişliğinde sayfa olur;
    satırlar ve düğme parmak boyundadır. */
 @media (max-width: 767px) {
-  .tc-tablo-gorunum > summary { min-height: var(--dokunma); }
+  .tc-tablo-gorunum > summary { min-height: var(--dokunma); inline-size: var(--dokunma); }
   .tc-tablo-gorunum-panel {
     position: fixed; left: var(--b-3); right: var(--b-3); top: auto; bottom: calc(var(--alt-cubuk) + var(--b-3) + env(safe-area-inset-bottom, 0px));
     z-index: 30; min-width: 0;

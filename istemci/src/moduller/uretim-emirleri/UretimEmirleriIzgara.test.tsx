@@ -102,20 +102,21 @@ describe('4070 Üretim emirleri ızgarası', () => {
     expect(satir.querySelector('td[data-baslik="Termin"]')?.textContent).toBe('10.11.2026');
   });
 
-  it('sütun süzgeci bütün listeye uyar; kapatınca süzgeç düşer', async () => {
+  it('sütun süzgeci başlık menüsünden bütün listeye uyar; Süzgeci temizle hepsini geri getirir', async () => {
     sunucuKur(OKUYUCU, { 'GET /uretim-emirleri': () => json(200, { emirler: [EKIM, KASIM] } satisfies EmirlerCevabi) });
     ac(ekran, '/uretim-emirleri');
     await screen.findByText('UE-1');
-    const dugme = screen.getByRole('button', { name: 'Süzgeç satırı' });
-    fireEvent.click(dugme);
+    // 4133: ayrı "Süzgeç satırı" düğmesi yoktur; süzgeç sütunun 3 nokta menüsündedir.
+    expect(screen.queryByRole('button', { name: 'Süzgeç satırı' })).toBeNull();
+    // 4133 B: durum çipleri ve açık emir sayısı tablonun araç çubuğundadır; tablo üstünde ayrı satır kalmaz.
+    const arac = document.querySelector('.tc-tablo-arac');
+    expect(arac?.contains(screen.getByRole('group', { name: 'Duruma göre süz' }))).toBe(true);
+    expect(arac?.contains(screen.getByRole('status'))).toBe(true);
+    fireEvent.click(screen.getByRole('button', { name: 'Malzeme no sütunu' }));
     fireEvent.change(screen.getByRole('searchbox', { name: 'Malzeme no süzgeci' }), { target: { value: 'orn-1' } });
     expect(emirSirasi()).toEqual(['UE-2']);
     expect(screen.getByRole('status').textContent).toBe('1 / 2 açık emir');
-    fireEvent.click(dugme);
-    expect(emirSirasi()).toEqual(['UE-1', 'UE-2']);
-    // Yeniden açılan süzgeç satırı boştur: kapatmak değerleri de temizler.
-    fireEvent.click(dugme);
-    expect((screen.getByRole('searchbox', { name: 'Malzeme no süzgeci' }) as HTMLInputElement).value).toBe('');
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Süzgeci temizle' }));
     expect(emirSirasi()).toEqual(['UE-1', 'UE-2']);
   });
 

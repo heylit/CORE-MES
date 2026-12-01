@@ -160,7 +160,7 @@ describe('3111 Hazırlık takip tablosu', () => {
     expect(JSON.parse(window.localStorage.getItem('tmi.hazirlik.gizli-sutunlar') ?? '[]')).not.toContain('planBas');
   }, 40000);
 
-  it('3884: operasyon satırı emir satırıyla aynı sütunlarda; süzgeç satırı operasyonu süzer, emir kalır; görünüm kaydedilir', async () => {
+  it('3884: operasyon satırı emir satırıyla aynı sütunlarda; sütun süzgeci operasyonu süzer, emir kalır; görünüm kaydedilir', async () => {
     kur(YONETICI, 'G');
     const t = await tablo();
     const sutunlar = (tr: Element | null) => [...(tr?.querySelectorAll('td[data-sutun]') ?? [])].map((td) => td.getAttribute('data-sutun'));
@@ -170,8 +170,9 @@ describe('3111 Hazırlık takip tablosu', () => {
     expect(sutunlar(op)).toEqual(sutunlar(emir));
     expect(sutunlar(t.querySelector('thead tr'))).toEqual([]);
     expect([...t.querySelectorAll('thead tr:first-child th[data-sutun]')].map((th) => th.getAttribute('data-sutun'))).toEqual(sutunlar(emir));
-    fireEvent.click(screen.getByRole('button', { name: 'Süzgeç satırı' }));
-    fireEvent.change(within(t).getByRole('searchbox', { name: 'Emir · adım süzgeci' }), { target: { value: 'op 20' } });
+    fireEvent.click(within(t).getByRole('button', { name: 'Emir · adım sütunu' }));
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Emir · adım süzgeci' }), { target: { value: 'op 20' } });
+    fireEvent.keyDown(screen.getByRole('searchbox', { name: 'Emir · adım süzgeci' }), { key: 'Enter' });
     await waitFor(() => { expect(t.querySelector('tr[data-satir="p:tmi-ie-G1"]')).toBeNull(); });
     expect(t.querySelector('tr[data-satir="p:tmi-ie-G2"]')).not.toBeNull();
     expect(t.querySelector('tr[data-satir^="e:"]')).not.toBeNull();

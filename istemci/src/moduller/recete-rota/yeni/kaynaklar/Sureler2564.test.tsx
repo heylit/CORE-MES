@@ -170,11 +170,13 @@ describe('4097 Süreler ortak ızgara', () => {
   it('sütun süzgeci satırları daraltır, sayaç süzüleni yazar; Süzgeci temizle hepsini geri getirir', async () => {
     const { bolge, tablo } = await ac();
     expect(within(bolge).getByRole('status', { name: 'Adım sayısı' }).textContent).toContain('3 adım');
-    fireEvent.click(within(bolge).getByRole('button', { name: 'Süzgeç satırı' }));
-    fireEvent.change(within(tablo).getByRole('searchbox', { name: 'Operasyon süzgeci' }), { target: { value: 'FRZ' } });
+    fireEvent.click(within(tablo).getByRole('button', { name: 'Operasyon sütunu' }));
+    const girdi = screen.getByRole('searchbox', { name: 'Operasyon süzgeci' });
+    fireEvent.change(girdi, { target: { value: 'FRZ' } });
     expect(sira(tablo)).toEqual(['42', '43']);
     expect(within(bolge).getByRole('status', { name: 'Adım sayısı' }).textContent).toContain('2 / 3 adım');
-    fireEvent.change(within(tablo).getByRole('searchbox', { name: 'Operasyon süzgeci' }), { target: { value: 'yok-boyle' } });
+    fireEvent.change(girdi, { target: { value: 'yok-boyle' } });
+    fireEvent.keyDown(girdi, { key: 'Enter' });
     fireEvent.click(await within(bolge).findByRole('button', { name: 'Süzgeci temizle' }));
     expect(sira(await within(bolge).findByRole('table', { name: 'Süreler' }))).toEqual(['41', '42', '43']);
   });

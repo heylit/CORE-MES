@@ -193,7 +193,7 @@ export function SiparisListesi() {
             satirAnahtari={(s) => s.id}
             satirSec={(s) => { void gezin(`/siparisler/${s.id}`); }}
             mesgul={siparisler.isPending}
-            bosMesaj={siparisler.isPending ? 'Yükleniyor' : izgara.suzgecli ? 'Süzgeç satırına uyan sipariş yok.' : arsivde ? 'Arşivde sipariş yok.' : suzulu ? 'Bu süzgece uyan sipariş yok.' : 'Henüz satış siparişi yok.'}
+            bosMesaj={siparisler.isPending ? 'Yükleniyor' : izgara.suzgecli ? 'Sütun süzgecine uyan sipariş yok.' : arsivde ? 'Arşivde sipariş yok.' : suzulu ? 'Bu süzgece uyan sipariş yok.' : 'Henüz satış siparişi yok.'}
             bosEylem={siparisler.isPending ? undefined : suzulu || izgara.suzgecli
               ? <Dugme simge="x" onClick={() => { liste.suzgecleriTemizle(); aramaYaz(''); firmaYaz(null); izgara.suzgecTemizle(); }}>Süzgeci temizle</Dugme>
               : yazabilir && <Dugme simge="plus" onClick={() => { void gezin('/siparisler/yeni'); }}>Yeni sipariş</Dugme>}

@@ -25,8 +25,29 @@ describe('Tablo araç çubuğu', () => {
   it('araç verilmezse çubuk çizilmez; var olan kullanım değişmez', () => {
     ac();
     expect(screen.queryByRole('searchbox')).toBeNull();
-    expect(screen.queryByRole('button', { name: 'CSV' })).toBeNull();
+    expect(screen.queryByTitle('Tablo seçenekleri')).toBeNull();
     expect(screen.getByRole('table', { name: 'Gider' })).toBeTruthy();
+  });
+
+  it('sol içerik çubuğun başında; görünüm ve CSV tek "Tablo seçenekleri" menüsünde, ayrı düğme yok (4133 B)', () => {
+    const { container } = render(
+      <Tablo etiket="Gider" sutunlar={SUTUNLAR} satirlar={SATIRLAR} satirAnahtari={(s) => s.no}
+        arac={{ sol: <span data-testid="sol">2 gider</span>, csv: { ad: 'gider' }, gorunum: { anahtar: 'test-sol' } }} />,
+    );
+    const arac = container.querySelector('.tc-tablo-arac')!;
+    expect(arac.firstElementChild?.textContent).toBe('2 gider');
+    expect(arac.contains(screen.getByTitle('Tablo seçenekleri'))).toBe(true);
+    expect(arac.querySelectorAll(':scope > button, :scope > * > button').length).toBe(0);
+    expect(screen.queryByRole('button', { name: /^(CSV|CSV indir|Görünüm)$/ })).toBeNull();
+  });
+
+  it('Tablo seçenekleri açılır açılmaz basılan Esc de menüyü kapatır', () => {
+    ac({ csv: { ad: 'gider' } });
+    const ozet = screen.getByTitle('Tablo seçenekleri');
+    const kok = ozet.closest('details')!;
+    kok.open = true;
+    fireEvent.keyDown(ozet, { key: 'Escape' });
+    expect(kok.open).toBe(false);
   });
 
   it('arama kutusu değeri ekrana bildirir', () => {
@@ -48,18 +69,18 @@ describe('Tablo araç çubuğu', () => {
   it('boş listede de araç çubuğu kalır: arama geri alınabilir; CSV düğmesi pasiftir', () => {
     ac({ arama: { deger: 'yok', degistir: vi.fn() }, csv: { ad: 'gider' } }, []);
     expect(screen.getByRole('searchbox')).toBeTruthy();
-    expect((screen.getByRole('button', { name: 'CSV' }) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole('button', { name: 'CSV dışa aktar' }) as HTMLButtonElement).disabled).toBe(true);
   });
 
   it('CSV düğmesi görünen satırları başlıklarıyla aktarır; eylem sütunu girmez', () => {
     ac({ csv: { ad: 'gider' } });
-    fireEvent.click(screen.getByRole('button', { name: 'CSV' }));
+    fireEvent.click(screen.getByRole('button', { name: 'CSV dışa aktar' }));
     expect(csvIndir).toHaveBeenCalledWith('gider', ['Ad', 'Tutar'], [['Kira', 1500.5], ['Elektrik', null]]);
   });
 
   it('CSV için ayrı satır listesi verilirse onu aktarır', () => {
     ac({ csv: { ad: 'gider', satirlar: [KIRA] } });
-    fireEvent.click(screen.getByRole('button', { name: 'CSV' }));
+    fireEvent.click(screen.getByRole('button', { name: 'CSV dışa aktar' }));
     expect(csvIndir).toHaveBeenCalledWith('gider', ['Ad', 'Tutar'], [['Kira', 1500.5]]);
   });
 });
@@ -225,13 +246,13 @@ describe('Tablo standardı (3748)', () => {
 
   it('gizlenen sütun CSV\'de kalır', () => {
     ciz({ csv: { ad: 'kalem' } });
-    fireEvent.click(screen.getByRole('button', { name: 'CSV' }));
+    fireEvent.click(screen.getByRole('button', { name: 'CSV dışa aktar' }));
     expect(vi.mocked(csvIndir).mock.lastCall?.[1]).toEqual(['Kalem', 'Kalite', 'Ölçü']);
   });
 
   it('Görünüm menüsünde sütun gizlenir ve tabloya göre saklanır; ilk sütun listede yok', () => {
     ciz({ gorunum: { anahtar: 'deneme-kalem' } });
-    fireEvent.click(screen.getByText('Görünüm'));
+    fireEvent.click(screen.getByTitle('Tablo seçenekleri'));
     expect(screen.queryByRole('checkbox', { name: 'Kalem' })).toBeNull();
     fireEvent.click(screen.getByRole('checkbox', { name: 'Ölçü' }));
     expect(basliklar()).toEqual(['Kalem']);
@@ -243,15 +264,18 @@ describe('Tablo standardı (3748)', () => {
   it('satır aralığı seçimi kabın işaretine yazılır ve saklanır', () => {
     const { container } = ciz({ gorunum: { anahtar: 'deneme-kalem' } });
     expect(container.querySelector('.tc-tablo-kap')?.hasAttribute('data-yogunluk')).toBe(false);
-    fireEvent.click(screen.getByText('Görünüm'));
+    fireEvent.click(screen.getByTitle('Tablo seçenekleri'));
     fireEvent.click(screen.getByRole('radio', { name: 'Yoğun' }));
     expect(container.querySelector('.tc-tablo-kap')?.getAttribute('data-yogunluk')).toBe('yogun');
     expect(localStorage.getItem('tmi:tablo:yogunluk')).toBe('yogun');
   });
 
-  it('gorunum verilmeyen tabloda menü yok', () => {
+  it('gorunum verilmeyen tabloda Tablo seçenekleri yalnız CSV taşır', () => {
     ciz({ csv: { ad: 'kalem' } });
-    expect(screen.queryByText('Görünüm')).toBeNull();
+    expect(screen.getByTitle('Tablo seçenekleri')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'CSV dışa aktar' })).toBeTruthy();
+    expect(screen.queryByText('Satır aralığı')).toBeNull();
+    expect(screen.queryByText('Sütunlar')).toBeNull();
   });
 });
 
@@ -301,7 +325,7 @@ describe('Açılır satır ve gruplama seçimi (3797)', () => {
     const { container } = ciz({ gorunum: { anahtar: 'deneme-talep', gruplar: GRUPLAR, varsayilanGrup: 'durum' } });
     const gruplar = () => [...container.querySelectorAll('tr.tc-tablo-grup')].map((g) => g.textContent);
     expect(gruplar()).toEqual(['Onayda2', 'Satın almada1']);
-    fireEvent.click(screen.getByText('Görünüm'));
+    fireEvent.click(screen.getByTitle('Tablo seçenekleri'));
     fireEvent.click(screen.getByRole('radio', { name: 'Yok' }));
     expect(gruplar()).toEqual([]);
     expect(localStorage.getItem('tmi:tablo:grup:deneme-talep')).toBe('yok');
@@ -309,7 +333,7 @@ describe('Açılır satır ve gruplama seçimi (3797)', () => {
 
   it('gruplar verilmeyen tabloda Grupla seçimi yok', () => {
     ciz({ gorunum: { anahtar: 'deneme-talep' } });
-    fireEvent.click(screen.getByText('Görünüm'));
+    fireEvent.click(screen.getByTitle('Tablo seçenekleri'));
     expect(screen.queryByText('Grupla')).toBeNull();
   });
 });

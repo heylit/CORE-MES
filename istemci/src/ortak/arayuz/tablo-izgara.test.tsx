@@ -5,6 +5,7 @@ import { useState } from 'react';
 import { BOS_DUZEN, duzenCoz, tabloTercihleriniSifirla } from '../veri/tablo-tercihi.ts';
 import type { Siralama } from '../veri/liste-durumu.ts';
 import { GorunumSekmeleri } from './GorunumSekmeleri.tsx';
+import { Menu } from './Menu.tsx';
 import { Tablo, type Sutun } from './Tablo.tsx';
 import { baslikMenusuOgeleri, duzenGenislik, sabitSigmaz, EN_DAR, EN_GENIS, izgaraSirasi, sutunSuzgeciUygula, sutunTasi } from './tablo-izgara.tsx';
 
@@ -109,7 +110,7 @@ function Izgara({ gizle, grupla }: { gizle?: (a: string) => void; grupla?: (a: s
 }
 
 const basliklar = () => within(screen.getByRole('table', { name: 'Parçalar' })).getAllByRole('columnheader')
-  .filter((th) => th.closest('tr')?.classList.contains('tc-tablo-suzgec') !== true).map((th) => th.getAttribute('aria-label'));
+  .map((th) => th.getAttribute('aria-label'));
 const menuAc = (sutun: string) => { fireEvent.click(screen.getByRole('button', { name: `${sutun} sütunu` })); };
 const menuOgeleri = () => screen.getAllByRole('menuitem').map((m) => m.textContent?.trim());
 
@@ -211,11 +212,79 @@ describe('Tablo ızgarası', () => {
     expect(basliklar()).toEqual(['Ad', 'Ağırlık', 'Tür']);
   });
 
-  it('sütun süzgeç satırı başlığın altındadır ve süzülen satırlar kalır', () => {
+  it('sütun süzgeci başlık menüsündedir: ayrı satır yok, girdi menü açılınca odakta, süzülen sütun başlıkta işaretlenir', () => {
     render(<Izgara />);
-    fireEvent.change(screen.getByRole('searchbox', { name: 'Tür süzgeci' }), { target: { value: 'ham' } });
-    const satirlar = within(screen.getByRole('table', { name: 'Parçalar' })).getAllByRole('row').filter((r) => r.hasAttribute('data-satir'));
+    const tablo = screen.getByRole('table', { name: 'Parçalar' });
+    // 4133: başlığın altında ayrı süzgeç satırı ve kapalı menüde süzgeç girdisi yoktur.
+    expect(tablo.querySelector('tr.tc-tablo-suzgec')).toBeNull();
+    expect(screen.queryByRole('searchbox')).toBeNull();
+    menuAc('Tür');
+    const girdi = screen.getByRole('searchbox', { name: 'Tür süzgeci' });
+    expect(document.activeElement).toBe(girdi);
+    expect(screen.getByRole('dialog', { name: 'Tür sütunu' }).contains(girdi)).toBe(true);
+    expect(menuOgeleri()).not.toContain('Süzgeci temizle');
+    fireEvent.change(girdi, { target: { value: 'ham' } });
+    const satirlar = within(tablo).getAllByRole('row').filter((r) => r.hasAttribute('data-satir'));
     expect(satirlar.map((r) => r.getAttribute('data-satir'))).toEqual(['2']);
+    expect(menuOgeleri()[0]).toBe('Süzgeci temizle');
+    // Enter menüyü kapatır, süzgeç kalır; başlıkta "süzülüyor" işareti çıkar.
+    fireEvent.keyDown(girdi, { key: 'Enter' });
+    expect(screen.queryByRole('searchbox')).toBeNull();
+    const th = within(tablo).getAllByRole('columnheader').find((h) => h.getAttribute('aria-label') === 'Tür');
+    expect(th?.hasAttribute('data-suzuluyor')).toBe(true);
+    expect(within(th!).getByText('süzülüyor')).toBeTruthy();
+    // Hiçbir satıra uymayan süzgeçte başlık ve açık menü yerinde kalır; boş iletisi gövdededir.
+    menuAc('Tür');
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Tür süzgeci' }), { target: { value: 'yok-boyle' } });
+    expect(screen.getByRole('searchbox', { name: 'Tür süzgeci' })).toBeTruthy();
+    expect(tablo.querySelector('tbody tr.tc-tablo-bos-satir')).not.toBeNull();
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Süzgeci temizle' }));
+    expect(within(tablo).getAllByRole('row').filter((r) => r.hasAttribute('data-satir'))).toHaveLength(SATIRLAR.length);
+    expect(th?.hasAttribute('data-suzuluyor')).toBe(false);
+  });
+
+  it('menüde süzgeç girdisindeyken Home ve End yazının içinde kalır, aşağı ok öğelere geçer', () => {
+    render(<Izgara />);
+    menuAc('Tür');
+    const girdi = screen.getByRole('searchbox', { name: 'Tür süzgeci' });
+    fireEvent.keyDown(girdi, { key: 'End' });
+    expect(document.activeElement).toBe(girdi);
+    fireEvent.keyDown(girdi, { key: 'ArrowDown' });
+    expect(document.activeElement).toBe(screen.getAllByRole('menuitem')[0]);
+  });
+
+  it('süzgeç yalnız süzülebilir sütundadır: CSV dışı ve suzgecsiz sütunda girdi yok, kalmış değer başlığa işaret koymaz', () => {
+    const sutunlar: readonly Sutun<Satir>[] = [
+      ...SUTUNLAR,
+      { anahtar: 'islem', baslik: 'İşlem', hucre: () => 'Aç', csv: false },
+      { anahtar: 'not', baslik: 'Not', hucre: () => '-', suzgecsiz: true },
+    ];
+    render(
+      <Tablo etiket="Parçalar" sutunlar={sutunlar} satirlar={SATIRLAR} satirAnahtari={(r) => r.no} kip="kaydir"
+        izgara={{ anahtar: 'deneme-suzulmez', suzgec: { degerler: { islem: 'aç', not: 'x' }, degistir: () => undefined } }} />,
+    );
+    const th = (ad: string) => within(screen.getByRole('table', { name: 'Parçalar' })).getAllByRole('columnheader').find((h) => h.getAttribute('aria-label') === ad);
+    for (const ad of ['İşlem', 'Not']) {
+      menuAc(ad);
+      expect(screen.getAllByRole('menuitem').length).toBeGreaterThan(0);
+      expect(screen.queryByRole('searchbox')).toBeNull();
+      menuAc(ad);
+      expect(th(ad)?.hasAttribute('data-suzuluyor')).toBe(false);
+    }
+    menuAc('Tür');
+    expect(screen.getByRole('searchbox', { name: 'Tür süzgeci' })).toBeTruthy();
+  });
+
+  it('kart kipinde (telefon) süzgeçle boş kalan liste tablo değil boş kutusu gösterir', () => {
+    vi.stubGlobal('matchMedia', (q: string) => ({ matches: q.includes('max-width'), media: q, addEventListener: () => undefined, removeEventListener: () => undefined }));
+    try {
+      render(
+        <Tablo etiket="Parçalar" sutunlar={SUTUNLAR} satirlar={[]} satirAnahtari={(r) => r.no} kip="kayit" bosMesaj="Uyan parça yok"
+          izgara={{ anahtar: 'deneme-kart', suzgec: { degerler: { tur: 'yok' }, degistir: () => undefined } }} />,
+      );
+      expect(screen.queryByRole('table')).toBeNull();
+      expect(screen.getByText('Uyan parça yok')).toBeTruthy();
+    } finally { vi.unstubAllGlobals(); }
   });
 
   it('ızgara verilmeyen tabloda menü, tutamak ve süzgeç satırı yoktur', () => {
@@ -298,5 +367,18 @@ describe('Kayıtlı görünümler', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Görünümü sil: Miller' }));
     expect(screen.queryByRole('button', { name: 'Miller' })).toBeNull();
     expect(localStorage.getItem(ANAHTAR)).toBeNull();
+  });
+});
+
+describe('Menü üst alanı', () => {
+  it('öğesi olmayan menü üst alanı varsa çizilir ve açılınca girdi görünür', () => {
+    render(<Menu etiket="Boş sütun" ogeler={[]} ust={() => <input type="search" aria-label="Boş süzgeç" data-ilk-odak />} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Boş sütun' }));
+    expect(screen.getByRole('searchbox', { name: 'Boş süzgeç' })).toBeTruthy();
+  });
+
+  it('öğesi ve üst alanı olmayan menü çizilmez', () => {
+    render(<Menu etiket="Hiç" ogeler={[]} />);
+    expect(screen.queryByRole('button', { name: 'Hiç' })).toBeNull();
   });
 });

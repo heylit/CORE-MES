@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import type { SurelerCevabi } from '#paylasilan/sozlesme/rota.ts';
-import { DurumKutusu, Dugme, Rozet, Sayfalama, Tablo, useBildirim, useIzgaraListesi, useTelefon, type Sutun, type TabloGrupSecenegi } from '../../../../ortak/arayuz/index.ts';
+import { DurumKutusu, Dugme, Rozet, Sayfalama, Tablo, useBildirim, useIzgaraListesi, type Sutun, type TabloGrupSecenegi } from '../../../../ortak/arayuz/index.ts';
 import { sayi, YOK } from '../bicim.ts';
 import type { EkranOzellikleri } from '../sekmeler.ts';
 import { useSurelerListesi } from '../veri.ts';
@@ -76,7 +76,6 @@ export const SURELER_ACIKLAMASI = 'Her rota adımının teorik süresi ve gerçe
 
 export function Sureler({ veri, yetki, kimlik }: EkranOzellikleri) {
   const { durum } = veri;
-  const telefon = useTelefon();
   const { calistir } = useR2Komutu();
   const { bildir } = useBildirim();
   const [arama, aramaYaz] = useState('');
@@ -212,9 +211,6 @@ export function Sureler({ veri, yetki, kimlik }: EkranOzellikleri) {
   const revsiz = gorunen.filter((u) => u.rev === null);
   const hatali = revliler.flatMap((u, i) => (okumalar[i]?.isError ? [{ u, o: okumalar[i] }] : []));
   const bekliyor = okumalar.some((o) => o.isPending);
-  const suzgecDugmesi = telefon ? null : (
-    <Dugme simge="search" title="Sütun süzgeci" aria-pressed={izgara.suzgecAcik} onClick={() => { izgara.suzgecAc(!izgara.suzgecAcik); }}>Süzgeç satırı</Dugme>
-  );
   const bosMesaj = izgara.suzuluyor ? 'Sütun süzgeciyle eşleşen adım yok.'
     : suzgec !== '' ? 'Bu sayfadaki ürünlerde süzgece uyan adım yok.'
       : opId !== '' ? 'Bu sayfadaki ürünlerde bu operasyonun adımı yok.' : 'Bu sayfadaki ürünlerin yürürlükteki revizyonlarında adım yok.';
@@ -259,7 +255,6 @@ export function Sureler({ veri, yetki, kimlik }: EkranOzellikleri) {
                     <option value="">Tüm operasyonlar</option>
                     {kullanilan.map((x) => <option key={x.id} value={x.id}>{x.code} {x.name}</option>)}
                   </select>
-                  {suzgecDugmesi}
                 </>
               ),
             }}

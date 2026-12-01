@@ -26,9 +26,7 @@ export interface IzgaraListesi<S> {
   siralamaDegistir: (s: Siralama | null) => void;
   izgara: TabloIzgarasi;
   gorunum: NonNullable<TabloAraci<S>['gorunum']>;
-  suzgecAcik: boolean;
-  suzgecAc: (acik: boolean) => void;
-  // Süzgeç satırında değer var mı ("Süzgeci temizle" düğmesi için).
+  // Sütun süzgecinde değer var mı (boş liste metni ve "Süzgeci temizle" için).
   suzuluyor: boolean;
   suzgeciTemizle: () => void;
 }
@@ -51,29 +49,26 @@ export function sutunaGoreSirala<S>(satirlar: readonly S[], deger: (satir: S) =>
 
 export function useIzgaraListesi<S>(g: IzgaraListesiSecenegi<S>): IzgaraListesi<S> {
   const [suzgec, suzgecYaz] = useState<Readonly<Record<string, string>>>(BOS);
-  const [suzgecAcik, suzgecAcikYaz] = useState(false);
   const [siralama, siralamaDegistir] = useState<Siralama | null>(g.ilkSiralama ?? null);
   const { sutunlar, satirlar, siraDegeri } = g;
   const sonuc = useMemo(() => {
     const metin = (s: Sutun<S>, satir: S): string => String(csvHucresi(s, satir) ?? '');
-    const suzulen = sutunSuzgeciUygula(sutunlar, satirlar, suzgecAcik ? suzgec : BOS, metin);
+    const suzulen = sutunSuzgeciUygula(sutunlar, satirlar, suzgec, metin);
     const sutun = siralama === null ? undefined : sutunlar.find((s) => s.anahtar === siralama.alan);
     if (!sutun || siralama === null) return suzulen;
     const ozel = siraDegeri?.[sutun.anahtar];
     return sutunaGoreSirala(suzulen, ozel ?? ((satir: S): CsvDegeri => csvHucresi(sutun, satir)), siralama.yon);
-  }, [sutunlar, satirlar, siraDegeri, suzgec, suzgecAcik, siralama]);
-  const suzuluyor = suzgecAcik && Object.values(suzgec).some((v) => v.trim() !== '');
+  }, [sutunlar, satirlar, siraDegeri, suzgec, siralama]);
+  const suzuluyor = Object.values(suzgec).some((v) => v.trim() !== '');
   return {
     satirlar: sonuc,
     siralama,
     siralamaDegistir,
     izgara: {
       anahtar: g.anahtar,
-      suzgec: suzgecAcik ? { degerler: suzgec, degistir: (a, v) => { suzgecYaz((o) => ({ ...o, [a]: v })); } } : undefined,
+      suzgec: { degerler: suzgec, degistir: (a, v) => { suzgecYaz((o) => ({ ...o, [a]: v })); } },
     },
     gorunum: { anahtar: g.anahtar },
-    suzgecAcik,
-    suzgecAc: (acik) => { suzgecAcikYaz(acik); if (!acik) suzgecYaz(BOS); },
     suzuluyor,
     suzgeciTemizle: () => { suzgecYaz(BOS); },
   };

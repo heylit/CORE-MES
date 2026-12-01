@@ -107,7 +107,7 @@ export function RfqListesi() {
             satirAnahtari={(r) => r.id}
             satirSec={(r) => { void gezin(`/siparisler/rfq/${r.id}`); }}
             mesgul={rfqler.isPending}
-            bosMesaj={rfqler.isPending ? 'Yükleniyor' : izgara.suzgecli ? 'Süzgeç satırına uyan RFQ yok.' : 'Bu süzgece uyan RFQ yok.'}
+            bosMesaj={rfqler.isPending ? 'Yükleniyor' : izgara.suzgecli ? 'Sütun süzgecine uyan RFQ yok.' : 'Bu süzgece uyan RFQ yok.'}
             siralama={liste.siralama}
             siralamaDegistir={liste.siralamaDegistir}
             {...(rfqler.data

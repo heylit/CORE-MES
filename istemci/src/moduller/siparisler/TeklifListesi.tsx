@@ -151,7 +151,7 @@ export function TeklifListesi() {
             satirAnahtari={(t) => t.id}
             satirSec={(t) => { void gezin(`/siparisler/teklifler/${t.id}`); }}
             mesgul={teklifler.isPending}
-            bosMesaj={teklifler.isPending ? 'Yükleniyor' : izgara.suzgecli ? 'Süzgeç satırına uyan teklif yok.' : arsivde ? 'Arşivde teklif yok.' : 'Bu süzgece uyan teklif yok.'}
+            bosMesaj={teklifler.isPending ? 'Yükleniyor' : izgara.suzgecli ? 'Sütun süzgecine uyan teklif yok.' : arsivde ? 'Arşivde teklif yok.' : 'Bu süzgece uyan teklif yok.'}
             siralama={liste.siralama}
             siralamaDegistir={liste.siralamaDegistir}
             {...(teklifler.data

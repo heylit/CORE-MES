@@ -27,6 +27,21 @@ test('liste: açık emirler, sayılı durum çipleri, "Şu an" sütunu ve Bitenl
     const ustler = await page.getByRole('group', { name: 'Duruma göre süz' }).getByRole('button').evaluateAll((l) => l.map((d) => Math.round(d.getBoundingClientRect().top)));
     expect(new Set(ustler).size, 'çipler tek satırda').toBe(1);
   }
+  // Tablo üstü tek satırdır (4133 B): çipler, sayı ve "Tablo seçenekleri" aynı araç çubuğunda; ayrı Görünüm ya da CSV düğmesi yok.
+  const arac = page.locator('.tc-tablo-arac').first();
+  await expect(arac.getByRole('group', { name: 'Duruma göre süz' })).toBeVisible();
+  await expect(arac.getByRole('status').filter({ hasText: /\d+ açık emir/ })).toBeVisible();
+  const secenek = arac.getByTitle('Tablo seçenekleri');
+  await expect(secenek).toBeVisible();
+  await expect(page.getByRole('button', { name: /^(CSV|CSV indir|Görünüm)$/ })).toHaveCount(0);
+  if ((page.viewportSize()?.width ?? 1280) >= 768) {
+    const [sk, ck] = await Promise.all([secenek.boundingBox(), arac.getByRole('group', { name: 'Duruma göre süz' }).getByRole('button').first().boundingBox()]);
+    expect(sk!.y, 'seçenekler çiplerle aynı satırda').toBeLessThan(ck!.y + ck!.height);
+  }
+  await secenek.click();
+  await expect(page.getByRole('group', { name: 'Tablo seçenekleri' }).getByRole('button', { name: 'CSV dışa aktar' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('group', { name: 'Tablo seçenekleri' })).toBeHidden();
 
   // Çip sayısı süzülen satır sayısıdır; süzgeç istemcidedir, sunucuya yeni okuma gitmez.
   const cipler = page.getByRole('group', { name: 'Duruma göre süz' });

@@ -29,12 +29,14 @@ interface Ozellikler {
   // Fareyle üstüne gelince görünen açıklama; verilmezse etiket kullanılmaz (çoğu menünün metni zaten görünür).
   ipucu?: string;
   pasif?: boolean;
+  // Öğelerin üstünde çizilen alan (ör. sütun süzgeci girdisi); verilirse ilk odak oradadır. Kapatma işlevini alır.
+  ust?: (kapat: () => void) => ReactNode;
 }
 
 // İkincil işlemleri tek düğme altında toplar. Menü gövdeye çizilir: tablonun kaydırma kabı ve kartın kenarı kesmez.
 // Pencere içindeyse pencerenin içine çizilir: kipli pencerenin dışındaki içerik ekran okuyucuya kapalıdır.
 // Yeri tarayıcı belirler (düğmeye çapalı; sığmazsa yukarı ya da öbür yana döner), bileşen ölçüm yapmaz.
-export function Menu({ etiket, ogeler, metin, simge = 'more', ipucu, pasif = false }: Ozellikler) {
+export function Menu({ etiket, ogeler, metin, simge = 'more', ipucu, pasif = false, ust }: Ozellikler) {
   const [acik, acikYaz] = useState(false);
   // Yukarı okla açılan menüde odak son öğeye düşer.
   const [ilkOdak, ilkOdakYaz] = useState<'bas' | 'son'>('bas');
@@ -62,7 +64,7 @@ export function Menu({ etiket, ogeler, metin, simge = 'more', ipucu, pasif = fal
     };
   }, [acik, kutu, dugmeKimlik]);
 
-  if (ogeler.length === 0) return null;
+  if (ogeler.length === 0 && !ust) return null;
 
   const ac = (odak: 'bas' | 'son') => {
     // Kapanınca odak, açılırken odakta olan öğeye döner; tıklama düğmeye her ortamda odak vermez.
@@ -88,8 +90,16 @@ export function Menu({ etiket, ogeler, metin, simge = 'more', ipucu, pasif = fal
       kapat();
       return;
     }
+    // Girdide Home, End ve oklar yazının içinde gezer; aşağı ok öğelere geçer.
+    const girdide = o.target instanceof HTMLInputElement;
+    if (girdide && o.key === 'Enter') {
+      o.preventDefault();
+      kapat();
+      return;
+    }
+    if (girdide && o.key !== 'ArrowDown') return;
     const dugmeler = [...(kutu.current?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? [])];
-    const simdi = dugmeler.indexOf(document.activeElement as HTMLElement);
+    const simdi = girdide ? -1 : dugmeler.indexOf(document.activeElement as HTMLElement);
     const son = dugmeler.length - 1;
     const hedef = o.key === 'ArrowDown' ? (simdi >= son ? 0 : simdi + 1)
       : o.key === 'ArrowUp' ? (simdi <= 0 ? son : simdi - 1)
@@ -105,7 +115,31 @@ export function Menu({ etiket, ogeler, metin, simge = 'more', ipucu, pasif = fal
     kapat();
     oge.sec();
   };
-  const odakSirasi = ilkOdak === 'son' ? ogeler.length - 1 : 0;
+  const odakSirasi = ust ? -1 : ilkOdak === 'son' ? ogeler.length - 1 : 0;
+
+  const ogeListesi = ogeler.map((oge, sira) => {
+    const nedenKimlik = oge.pasif && oge.pasifNedeni ? `${menuKimlik}-${sira}` : undefined;
+    return (
+      <button
+        key={oge.anahtar}
+        type="button"
+        role="menuitem"
+        tabIndex={-1}
+        className={`tc-menu-oge${oge.ton === 'tehlike' ? ' tc-menu-oge-tehlike' : ''}`}
+        aria-label={nedenKimlik ? oge.baslik : undefined}
+        aria-disabled={oge.pasif || undefined}
+        aria-describedby={nedenKimlik}
+        data-ilk-odak={sira === odakSirasi || undefined}
+        onClick={() => { sec(oge); }}
+      >
+        {oge.simge && <Simge ad={oge.simge} />}
+        <span className="tc-menu-metin">
+          {oge.baslik}
+          {nedenKimlik && <small id={nedenKimlik} className="tc-menu-neden">{oge.pasifNedeni}</small>}
+        </span>
+      </button>
+    );
+  });
 
   return (
     <>
@@ -115,7 +149,7 @@ export function Menu({ etiket, ogeler, metin, simge = 'more', ipucu, pasif = fal
         simge={simge ?? undefined}
         aria-label={etiket}
         title={ipucu}
-        aria-haspopup="menu"
+        aria-haspopup={ust ? 'dialog' : 'menu'}
         aria-expanded={acik}
         aria-controls={acik ? menuKimlik : undefined}
         disabled={pasif}
@@ -126,39 +160,23 @@ export function Menu({ etiket, ogeler, metin, simge = 'more', ipucu, pasif = fal
         {metin}
       </Dugme>
       {acik && hedef && createPortal(
+        // Üst alanlı menüde (girdi taşır) kap pencere rolündedir; öğeler içteki menüde durur: menü rolü girdi barındırmaz.
         <div
           ref={kutu}
           id={menuKimlik}
           className="tc-menu"
-          role="menu"
+          role={ust ? 'dialog' : 'menu'}
           aria-label={etiket}
           tabIndex={-1}
           onKeyDown={menuTusu}
           onClick={(o) => { o.stopPropagation(); }}
         >
-          {ogeler.map((oge, sira) => {
-            const nedenKimlik = oge.pasif && oge.pasifNedeni ? `${menuKimlik}-${sira}` : undefined;
-            return (
-              <button
-                key={oge.anahtar}
-                type="button"
-                role="menuitem"
-                tabIndex={-1}
-                className={`tc-menu-oge${oge.ton === 'tehlike' ? ' tc-menu-oge-tehlike' : ''}`}
-                aria-label={nedenKimlik ? oge.baslik : undefined}
-                aria-disabled={oge.pasif || undefined}
-                aria-describedby={nedenKimlik}
-                data-ilk-odak={sira === odakSirasi || undefined}
-                onClick={() => { sec(oge); }}
-              >
-                {oge.simge && <Simge ad={oge.simge} />}
-                <span className="tc-menu-metin">
-                  {oge.baslik}
-                  {nedenKimlik && <small id={nedenKimlik} className="tc-menu-neden">{oge.pasifNedeni}</small>}
-                </span>
-              </button>
-            );
-          })}
+          {ust ? (
+            <>
+              {ust(kapat)}
+              {ogeler.length > 0 && <div className="tc-menu-ogeler" role="menu" aria-label={etiket}>{ogeListesi}</div>}
+            </>
+          ) : ogeListesi}
         </div>,
         hedef,
       )}

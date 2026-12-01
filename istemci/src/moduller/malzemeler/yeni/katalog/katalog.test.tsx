@@ -662,17 +662,18 @@ describe('3881 b: katalog veri ızgarası', () => {
   const tablo = () => screen.getByRole('table', { name: 'Malzeme kataloğu' });
   const kodlar = () => ['HM-IZG-00001', 'HM-IZG-00002', 'HM-IZG-00003'].filter((k) => within(tablo()).queryByText(k) !== null);
 
-  test('süzgeç satırı sütun metniyle bütün listeyi süzer; kapatınca süzgeç kalkar', async () => {
+  test('başlık menüsündeki süzgeç sütun metniyle bütün listeyi süzer; Süzgeci temizle kaldırır; Logo sütunu süzülmez', async () => {
     kur(OKUYAN, liste());
     yeniEkranAc(KOK);
     await screen.findByText('HM-IZG-00001');
-    fireEvent.click(screen.getByRole('button', { name: 'Süzgeç satırı' }));
+    expect(screen.queryByRole('button', { name: 'Süzgeç satırı' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Aile sütunu' }));
     fireEvent.change(screen.getByRole('searchbox', { name: 'Aile süzgeci' }), { target: { value: 'plast' } });
     expect(kodlar()).toEqual(['HM-IZG-00003']);
-    expect(screen.queryByRole('searchbox', { name: 'Logo süzgeci' })).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'Süzgeç satırı' }));
-    expect(screen.queryByRole('searchbox', { name: 'Aile süzgeci' })).toBeNull();
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Süzgeci temizle' }));
     expect(kodlar()).toHaveLength(3);
+    fireEvent.click(screen.getByRole('button', { name: 'Logo sütunu' }));
+    expect(screen.queryByRole('searchbox', { name: 'Logo süzgeci' })).toBeNull();
   });
 
   test('hazır "Onay bekleyen" görünümü onaydaki kartları, "Tümü" hepsini gösterir; kayıtlı görünüm süzgeci geri kurar', async () => {
@@ -684,8 +685,9 @@ describe('3881 b: katalog veri ızgarası', () => {
     expect(kodlar()).toEqual(['HM-IZG-00002']);
     fireEvent.click(within(gorunumler).getByRole('button', { name: 'Tümü' }));
     expect(kodlar()).toHaveLength(3);
-    fireEvent.click(screen.getByRole('button', { name: 'Süzgeç satırı' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Aile sütunu' }));
     fireEvent.change(screen.getByRole('searchbox', { name: 'Aile süzgeci' }), { target: { value: 'plast' } });
+    fireEvent.keyDown(screen.getByRole('searchbox', { name: 'Aile süzgeci' }), { key: 'Enter' });
     fireEvent.click(within(gorunumler).getByRole('button', { name: 'Görünümü kaydet' }));
     fireEvent.change(screen.getByRole('textbox', { name: 'Görünüm adı' }), { target: { value: 'Plastikler' } });
     fireEvent.click(screen.getByRole('button', { name: 'Kaydet' }));
@@ -693,6 +695,7 @@ describe('3881 b: katalog veri ızgarası', () => {
     expect(kodlar()).toHaveLength(3);
     fireEvent.click(within(gorunumler).getByRole('button', { name: 'Plastikler' }));
     expect(kodlar()).toEqual(['HM-IZG-00003']);
+    fireEvent.click(screen.getByRole('button', { name: 'Aile sütunu' }));
     expect((screen.getByRole('searchbox', { name: 'Aile süzgeci' }) as HTMLInputElement).value).toBe('plast');
   });
 

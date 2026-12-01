@@ -5,7 +5,7 @@ import { tabloTercihleriniSifirla } from '../../ortak/veri/tablo-tercihi.ts';
 import { DEPOCU, OKUYUCU, ac, json, sunucuKur } from './test-ortak.tsx';
 
 // 3911 b: Stok Merkezi listeleri Malzeme Kataloğu ızgarasıyla: her genişlikte tablo, görünüm sekmeleri (ekranın süzgeci,
-// sayısıyla), Süzgeç satırı, kayıtlı görünüm.
+// sayısıyla), başlık menüsünde sütun süzgeci, kayıtlı görünüm.
 const SATIR: MalzemeStokSatiri = {
   malzemeId: 901, ad: 'ORN sac', stokKodu: 'ORN-HM-001', tur: 'hammadde', birim: 'kg', toplam: '12', serbest: '7', statude: '3', rezerve: '1', kritikSeviye: '5',
   durum: 'yeterli', konumSayisi: 1, konumlar: [{ kod: 'A-01-02', katNo: 2, miktar: '12' }],
@@ -49,13 +49,14 @@ describe('Stok Merkezi ızgarası (3911 b)', () => {
     expect(within(sekmeler).getByRole('button', { name: /^Tümü/ }).getAttribute('aria-pressed')).toBe('false');
   });
 
-  it('tür listesi: süzgeç satırı sütunla süzer, kapanınca temizlenir; görünüm kaydedilir ve geri kurulur', async () => {
+  it('tür listesi: başlık menüsündeki süzgeç sütunla süzer, temizlenir; görünüm kaydedilir ve geri kurulur', async () => {
     sunucuKur(DEPOCU, { 'GET /stok/tur-listeleri/kimyasal': () => json(200, KIMYASAL) });
     ac('/stok/malzemeler/kimyasallar');
     const tablo = await screen.findByRole('table', { name: 'Kimyasallar' });
-    fireEvent.click(screen.getByRole('button', { name: 'Süzgeç satırı' }));
-    const malzemeSuzgeci = await within(tablo).findByRole('searchbox', { name: 'Malzeme süzgeci' });
+    fireEvent.click(within(tablo).getByRole('button', { name: 'Malzeme sütunu' }));
+    const malzemeSuzgeci = await screen.findByRole('searchbox', { name: 'Malzeme süzgeci' });
     fireEvent.change(malzemeSuzgeci, { target: { value: 'gres' } });
+    fireEvent.keyDown(malzemeSuzgeci, { key: 'Enter' });
     await waitFor(() => expect(within(tablo).queryByText('ORN bor yağı')).toBeNull());
     expect(within(tablo).getByText('ORN gres')).toBeTruthy();
 
@@ -65,7 +66,8 @@ describe('Stok Merkezi ızgarası (3911 b)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Kaydet' }));
     expect(await within(sekmeler).findByRole('button', { name: 'Gresler' })).toBeTruthy();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Süzgeç satırı' }));
+    fireEvent.click(within(tablo).getByRole('button', { name: 'Malzeme sütunu' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Süzgeci temizle' }));
     await waitFor(() => expect(within(tablo).getByText('ORN bor yağı')).toBeTruthy());
     fireEvent.click(within(sekmeler).getByRole('button', { name: 'Gresler' }));
     await waitFor(() => expect(within(tablo).queryByText('ORN bor yağı')).toBeNull());
@@ -74,17 +76,20 @@ describe('Stok Merkezi ızgarası (3911 b)', () => {
     await waitFor(() => expect(within(tablo).getByText('ORN bor yağı')).toBeTruthy());
   });
 
-  it('süzgeç satırı hiçbir satıra uymazsa "kayıt yok" değil süzgeç iletisi ve temizleme düğmesi çıkar', async () => {
+  it('sütun süzgeci hiçbir satıra uymazsa "kayıt yok" değil süzgeç iletisi ve temizleme düğmesi çıkar', async () => {
     sunucuKur(DEPOCU, { 'GET /stok/tur-listeleri/kimyasal': () => json(200, KIMYASAL) });
     ac('/stok/malzemeler/kimyasallar');
     const tablo = await screen.findByRole('table', { name: 'Kimyasallar' });
-    fireEvent.click(screen.getByRole('button', { name: 'Süzgeç satırı' }));
-    fireEvent.change(await within(tablo).findByRole('searchbox', { name: 'Malzeme süzgeci' }), { target: { value: 'ZZZ' } });
-    expect(await screen.findByText('Süzgeç satırına uyan kayıt yok.')).toBeTruthy();
+    fireEvent.click(within(tablo).getByRole('button', { name: 'Malzeme sütunu' }));
+    const girdi = await screen.findByRole('searchbox', { name: 'Malzeme süzgeci' });
+    fireEvent.change(girdi, { target: { value: 'ZZZ' } });
+    fireEvent.keyDown(girdi, { key: 'Escape' });
+    expect(await screen.findByText('Sütun süzgecine uyan kayıt yok.')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Süzgeci temizle' }));
     const yeni = await screen.findByRole('table', { name: 'Kimyasallar' });
     expect(within(yeni).getByText('ORN bor yağı')).toBeTruthy();
-    expect(within(yeni).getByRole('searchbox', { name: 'Malzeme süzgeci' })).toHaveProperty('value', '');
+    fireEvent.click(within(yeni).getByRole('button', { name: 'Malzeme sütunu' }));
+    expect(screen.getByRole('searchbox', { name: 'Malzeme süzgeci' })).toHaveProperty('value', '');
   });
 
   it('Hareketler: tür görünüm sekmesi sunucuya gider, kaynak araç çubuğunda seçimdir, günler tek tablonun grup başlığıdır', async () => {

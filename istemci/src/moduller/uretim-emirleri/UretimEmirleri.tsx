@@ -3,7 +3,7 @@ import { useQueries, useQuery } from '@tanstack/react-query';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import type { KucukResim } from '#paylasilan/sozlesme/belge-merkezi.ts';
 import type { BitenEmirlerCevabi, EmirDurumu, IzlemeEmri, IzlemeListeCevabi, KapanisListeCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
-import { Dugme, DurumKutusu, Kart, Rozet, Sekmeler, Tablo, useIzgaraListesi, useTelefon, Yenile, type Sutun } from '../../ortak/arayuz/index.ts';
+import { Dugme, DurumKutusu, Kart, Rozet, Sekmeler, Tablo, useIzgaraListesi, Yenile, type Sutun } from '../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { tarihMetni } from '../../ortak/veri/zaman-metni.ts';
 import { KucukResimKutusu, useKucukResimler } from '../belge-merkezi/disari.ts';
@@ -190,10 +190,39 @@ export function UretimEmirleri({ emirAcma }: { emirAcma?: EmirAcmaYuvasi }) {
   const smartes = useSmartesRozetleri(smartesGorur ? emirler.map((e) => e.id) : [], smartesGorur);
   const acikSutunlari = sutunlar(resimler, smartesGorur ? smartes : null, true);
   const izgara = useIzgaraListesi({ anahtar: IZGARA, sutunlar: acikSutunlari, satirlar: emirler, siraDegeri: SIRA_DEGERLERI });
-  // Telefonda liste kayıt kartıdır; sütun süzgeç satırı yalnız tabloda çizilir, düğme de yalnız orada durur.
-  const telefon = useTelefon();
-  const suzgecDugmesi = telefon ? undefined : (
-    <Dugme simge="search" title="Sütun süzgeci" aria-pressed={izgara.suzgecAcik} onClick={() => { izgara.suzgecAc(!izgara.suzgecAcik); }}>Süzgeç satırı</Dugme>
+
+  // 4133: durum çipleri ve sayaç tablonun araç satırının solundadır; tablo üstü tek satır kalır.
+  const acikCipler = (
+    <div className="tc-tablo-cipler tc-emir-durum-cipleri" role="group" aria-label="Duruma göre süz">
+      {ACIK_CIPLER.map((c) => (
+        <Dugme key={c.deger} aria-pressed={cip === c.deger} onClick={() => { setCip(c.deger); }}>
+          {c.baslik} {tumAcik.filter(c.uyar).length}
+        </Dugme>
+      ))}
+      {kapanis.data && (
+        <Dugme simge="clipboard-check" onClick={() => { void yonlendir('/uretim-emirleri/kapanis'); }}>Kapanış bekliyor {kapanis.data.toplam}</Dugme>
+      )}
+      <span className="tc-emir-cip-ayirici" aria-hidden="true" />
+      <Dugme simge="pause" aria-pressed={cip === 'beklemede'} onClick={() => { setCip('beklemede'); }}>
+        {BEKLEMEDE.baslik} {tumAcik.filter(BEKLEMEDE.uyar).length}
+      </Dugme>
+      {/* Seçilmemiş emir yokken çip görünmez (göçten sonra eski emirler bitince kendiliğinden kalkar). */}
+      {(cip === 'parca-rev' || tumAcik.some(PARCA_REV_SECILMEMIS.uyar)) && (
+        <Dugme simge="file" aria-pressed={cip === 'parca-rev'} onClick={() => { setCip('parca-rev'); }}>
+          {PARCA_REV_SECILMEMIS.baslik} {tumAcik.filter(PARCA_REV_SECILMEMIS.uyar).length}
+        </Dugme>
+      )}
+    </div>
+  );
+  const bitenCipler = (
+    <div className="tc-tablo-cipler tc-emir-durum-cipleri" role="group" aria-label="Duruma göre süz">
+      {BITEN_CIPLER.map((c, i) => (
+        <Dugme key={c.deger} aria-pressed={durum === c.deger}
+          onClick={() => { setDurum(c.deger); setSayfa(1); }}>
+          {c.baslik} {bitenSayilari[i]?.data?.toplam ?? ''}
+        </Dugme>
+      ))}
+    </div>
   );
 
   return (
@@ -207,50 +236,25 @@ export function UretimEmirleri({ emirAcma }: { emirAcma?: EmirAcmaYuvasi }) {
       )}
     >
       <Sekmeler etiket="Liste" sekmeler={GORUNUMLER} secili={gorunum} sec={gorunumSec} />
-      {gorunum === 'acik' && liste.data && (
-        <div className="tc-tablo-cipler tc-emir-durum-cipleri" role="group" aria-label="Duruma göre süz">
-          {ACIK_CIPLER.map((c) => (
-            <Dugme key={c.deger} aria-pressed={cip === c.deger} onClick={() => { setCip(c.deger); }}>
-              {c.baslik} {tumAcik.filter(c.uyar).length}
-            </Dugme>
-          ))}
-          {kapanis.data && (
-            <Dugme simge="clipboard-check" onClick={() => { void yonlendir('/uretim-emirleri/kapanis'); }}>Kapanış bekliyor {kapanis.data.toplam}</Dugme>
-          )}
-          <span className="tc-emir-cip-ayirici" aria-hidden="true" />
-          <Dugme simge="pause" aria-pressed={cip === 'beklemede'} onClick={() => { setCip('beklemede'); }}>
-            {BEKLEMEDE.baslik} {tumAcik.filter(BEKLEMEDE.uyar).length}
-          </Dugme>
-          {/* Seçilmemiş emir yokken çip görünmez (göçten sonra eski emirler bitince kendiliğinden kalkar). */}
-          {(cip === 'parca-rev' || tumAcik.some(PARCA_REV_SECILMEMIS.uyar)) && (
-            <Dugme simge="file" aria-pressed={cip === 'parca-rev'} onClick={() => { setCip('parca-rev'); }}>
-              {PARCA_REV_SECILMEMIS.baslik} {tumAcik.filter(PARCA_REV_SECILMEMIS.uyar).length}
-            </Dugme>
-          )}
-        </div>
-      )}
-      {gorunum === 'bitenler' && (
-        <div className="tc-tablo-cipler tc-emir-durum-cipleri" role="group" aria-label="Duruma göre süz">
-          {BITEN_CIPLER.map((c, i) => (
-            <Dugme key={c.deger} aria-pressed={durum === c.deger}
-              onClick={() => { setDurum(c.deger); setSayfa(1); }}>
-              {c.baslik} {bitenSayilari[i]?.data?.toplam ?? ''}
-            </Dugme>
-          ))}
-        </div>
-      )}
       <Yenile sorgu={sorgu} ad="Üretim emirleri" />
       {sorgu.isPending && <DurumKutusu durum="yukleniyor" />}
       {sorgu.isError && !sorgu.data && <DurumKutusu durum="hata" mesaj={hataIletisi(sorgu.error, 'Emirler alınamadı.')} yenile={() => { void sorgu.refetch(); }} />}
       {gorunum === 'acik' && liste.data && (
         <>
-          <p className="tc-emir-sayac" role="status">{izgara.satirlar.length === emirler.length ? `${emirler.length} açık emir` : `${izgara.satirlar.length} / ${emirler.length} açık emir`}</p>
           <Tablo etiket="Üretim emirleri" kip="kayit" serit={seritTonu} sutunlar={acikSutunlari} satirlar={izgara.satirlar} satirAnahtari={(e) => e.id}
             satirSec={(e) => { void yonlendir(`/uretim-emirleri/${e.id}`); }}
             bosMesaj={izgara.suzuluyor ? 'Sütun süzgeciyle eşleşen emir yok' : 'Açık emir yok'}
             bosEylem={izgara.suzuluyor ? <Dugme simge="x" onClick={izgara.suzgeciTemizle}>Süzgeci temizle</Dugme> : undefined}
             siralama={izgara.siralama} siralamaDegistir={izgara.siralamaDegistir} izgara={izgara.izgara}
-            arac={{ gorunum: izgara.gorunum, csv: { ad: 'uretim-emirleri', satirlar: izgara.satirlar }, sag: suzgecDugmesi }} />
+            arac={{
+              sol: (
+                <>
+                  {acikCipler}
+                  <span className="tc-emir-sayac" role="status">{izgara.satirlar.length === emirler.length ? `${emirler.length} açık emir` : `${izgara.satirlar.length} / ${emirler.length} açık emir`}</span>
+                </>
+              ),
+              gorunum: izgara.gorunum, csv: { ad: 'uretim-emirleri', satirlar: izgara.satirlar },
+            }} />
           {ara !== '' && emirler.length === 0 && (
             <Dugme simge="search" onClick={() => gorunumSec('bitenler')}>Bitenlerde ara</Dugme>
           )}
@@ -259,7 +263,7 @@ export function UretimEmirleri({ emirAcma }: { emirAcma?: EmirAcmaYuvasi }) {
       {gorunum === 'bitenler' && bitenler.data && (
         // Bitenler sunucuda sayfalıdır: sıralama ve sütun süzgeci yalnız görünen sayfaya uyacağı için yoktur; düzen açık listeyle ortaktır.
         <Tablo etiket="Biten üretim emirleri" kip="kayit" serit={seritTonu} sutunlar={sutunlar(resimler, null, false)} satirlar={bitenler.data.satirlar} satirAnahtari={(e) => e.id}
-          izgara={{ anahtar: IZGARA }} arac={{ gorunum: { anahtar: IZGARA } }}
+          izgara={{ anahtar: IZGARA }} arac={{ sol: bitenCipler, gorunum: { anahtar: IZGARA } }}
           satirSec={(e) => { void yonlendir(`/uretim-emirleri/${e.id}`); }} bosMesaj="Biten emir yok" mesgul={bitenler.isPlaceholderData}
           sayfalama={{ sayfa: bitenler.data.sayfa, sayfaBoyu: bitenler.data.sayfaBoyu, toplam: bitenler.data.toplam, degistir: setSayfa, etiket: 'Biten emir sayfaları' }} />
       )}
