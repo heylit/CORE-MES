@@ -1,0 +1,137 @@
+import { useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import type { RolIslemiGovdesi, RolIslemleriCevabi } from '#paylasilan/sozlesme/kisiler.ts';
+import { Dugme, DurumKutusu, IsaretKutusu, Kart, Secim, Simge, useBildirim } from '../../ortak/arayuz/index.ts';
+import { api, hataIletisi } from '../../ortak/veri/api.ts';
+import { useOturum } from '../../ortak/veri/oturum.ts';
+import { GecmisDugmesi } from '../denetim/disari.ts';
+import { anahtarlar } from './anahtarlar.ts';
+import { SISTEM_ISLERI, harfi, matrisRolleri, onaylayaniYok, type IsTuru, type SistemIsi } from './sistem-yetkileri.ts';
+import './sistem-yetkileri.css';
+
+// Personel > Sistem yetkileri (RACI, 4100 a "Ayrı sekme"): rol-işlem matrisinin kendisidir; onu yalnız rol yöneten görür (kart #586),
+// sayfa maddesi ve /rol-islemleri ucu kisiler.rol-yonet ister. Harfe basmak rolün o yetkisini verir ya da alır (4100 madde 2 b): Yetkiler
+// ekranıyla aynı uç ve aynı kural; sunucu yalnız bütün yetkileri veren role sahip kişiye değiştirtir (kart #684), ayarlar.yaz onun işaretidir.
+const DUZENLEME_ISARETI = 'ayarlar.yaz';
+const TUR_ADI: Record<IsTuru, string> = { onay: 'Onaylama', uygulama: 'Uygulama' };
+const HARF_ADI = { A: 'Onaylama yetkisi var', R: 'Uygulama yetkisi var' } as const;
+const EKSIK_GOSTER = 3;
+
+function Harf({ harf, etiket, tikla, bekliyor }: { harf: 'A' | 'R' | null; etiket: string; tikla?: () => void; bekliyor?: boolean }) {
+  const ad = `${etiket}: ${harf ? HARF_ADI[harf] : 'yetkisi yok'}`;
+  const sinif = `tc-sy-harf${harf ? ` tc-sy-${harf}` : ' tc-sy-bos'}`;
+  if (!tikla) return <span className={sinif} role="img" aria-label={ad} title={ad}>{harf ?? '·'}</span>;
+  const eylem = harf ? 'yetkiyi al' : 'yetkiyi ver';
+  return <button type="button" className={sinif} aria-label={`${ad}. Basınca ${eylem}`} title={`${ad}. Basınca ${eylem}`} disabled={bekliyor} onClick={tikla}>{harf ?? '·'}</button>;
+}
+
+interface Degisim extends RolIslemiGovdesi { rolId: number }
+
+export function SistemYetkileri() {
+  const [modul, modulYaz] = useState('');
+  const [tur, turYaz] = useState<IsTuru | ''>('');
+  const [bosIsler, bosIslerYaz] = useState(false);
+  // Bu oturumda değişen iş ve rol, son yetki alınsa da görünür kalır; yoksa satır kaybolur ve geri vermek için süzgeç gerekir.
+  const [dokunulan, dokunulanYaz] = useState<{ isler: ReadonlySet<string>; roller: ReadonlySet<number> }>({ isler: new Set(), roller: new Set() });
+  const veri = useQuery({ queryKey: anahtarlar.rolIslemleri, queryFn: () => api.get<RolIslemleriCevabi>('/rol-islemleri') });
+  const istemci = useQueryClient();
+  const { bildir } = useBildirim();
+  const duzenler = useOturum().data?.islemler.includes(DUZENLEME_ISARETI) === true;
+  const degisim = useMutation({
+    mutationFn: ({ rolId, ...govde }: Degisim) => api.post<RolIslemleriCevabi>(`/roller/${rolId}/islem-degistir`, govde),
+    onSuccess: (guncel, d) => {
+      dokunulanYaz((o) => ({ isler: new Set([...o.isler, d.islem]), roller: new Set([...o.roller, d.rolId]) }));
+      istemci.setQueryData(anahtarlar.rolIslemleri, guncel);
+      bildir('tamam', d.verildi ? 'Yetki verildi.' : 'Yetki alındı.');
+    },
+    onError: (hata) => { bildir('hata', hataIletisi(hata, 'Yetki değiştirilemedi.')); },
+  });
+  const roller = useMemo(() => matrisRolleri(veri.data?.roller ?? []), [veri.data]);
+  const yetki = useMemo(() => new Map(roller.map((r) => [r.id, new Set(r.islemler)])), [roller]);
+
+  const govde = () => {
+    if (veri.isPending) return <DurumKutusu durum="yukleniyor" />;
+    if (veri.isError) return <DurumKutusu durum="hata" yenile={() => void veri.refetch()} />;
+    const sahipli = (i: SistemIsi) => roller.some((r) => yetki.get(r.id)?.has(i.islem));
+    const isler = SISTEM_ISLERI.filter((i) => (modul === '' || i.modul === modul) && (tur === '' || i.tur === tur) && (bosIsler || sahipli(i) || dokunulan.isler.has(i.islem)));
+    const sutunlar = roller.filter((r) => dokunulan.roller.has(r.id) || isler.some((i) => yetki.get(r.id)?.has(i.islem)));
+    const moduller = [...new Map(isler.map((i) => [i.modul, i.modulAdi]))];
+    const eksik = onaylayaniYok(SISTEM_ISLERI.filter((i) => modul === '' || i.modul === modul), roller);
+    return (
+      <>
+        {eksik.length > 0 && (
+          <p className="tc-sy-uyari" role="status"><Simge ad="alert" boyut="k" />
+            <span>
+              {eksik.length} onaylama işinde onaylayan rol yok, yalnız yönetici yapabilir
+              <span className="tc-sy-uyari-ad">: {eksik.slice(0, EKSIK_GOSTER).map((i) => i.ad).join(', ')}
+                {eksik.length > EKSIK_GOSTER ? ` ve ${String(eksik.length - EKSIK_GOSTER)} iş daha` : ''}</span>.
+            </span>
+          </p>
+        )}
+        {isler.length === 0 || sutunlar.length === 0 ? <DurumKutusu durum="bos" mesaj="Bu süzgeçte yetkisi verilmiş iş yok." /> : (
+          <div className="tc-sy-kap">
+            <table className="tc-sy-tablo" aria-label="Sistem yetkileri matrisi">
+              <thead>
+                <tr>
+                  <th scope="col" className="tc-sy-ilk">İş (sistem yetkisi)</th>
+                  {sutunlar.map((r) => <th key={r.id} scope="col">{r.ad}</th>)}
+                </tr>
+              </thead>
+              <tbody>
+                {moduller.map(([kod, ad]) => [
+                  <tr key={kod} className="tc-sy-grup"><th scope="rowgroup" colSpan={sutunlar.length + 1}><span>{ad}</span></th></tr>,
+                  ...isler.filter((i) => i.modul === kod).map((i) => (
+                    <tr key={i.islem}>
+                      <th scope="row" className="tc-sy-ilk">{i.ad}<small>{TUR_ADI[i.tur]}</small></th>
+                      {sutunlar.map((r) => {
+                        const var_ = yetki.get(r.id)?.has(i.islem) === true;
+                        const tikla = () => degisim.mutate({ rolId: r.id, islem: i.islem, verildi: !var_ });
+                        return (
+                          <td key={r.id}>
+                            <Harf harf={var_ ? harfi(i.tur) : null} etiket={`${i.ad}, ${r.ad}`} bekliyor={degisim.isPending} {...(duzenler ? { tikla } : {})} />
+                          </td>
+                        );
+                      })}
+                    </tr>
+                  )),
+                ])}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </>
+    );
+  };
+
+  const modulSecenekleri = [...new Map(SISTEM_ISLERI.map((i) => [i.modul, i.modulAdi]))]
+    .sort((a, b) => a[1].localeCompare(b[1], 'tr')).map(([deger, baslik]) => ({ deger, baslik }));
+  return (
+    <Kart>
+      <div className="tc-sy" role="region" aria-label="Sistem yetkileri">
+        <p className="tc-sy-not"><Simge ad="help" boyut="k" />
+          <span>
+            Harfler rol yetkilerinden okunur.{duzenler
+              ? ' Harfe basmak o rolün yetkisini hemen verir ya da alır; o roldeki kişilerin açık oturumunda da geçerli olur.'
+              : ' Yetkiyi yalnız bütün yetkileri veren role sahip kişi değiştirir.'} Elle yazılan C ve I Sorumluluk sekmesindedir.
+          </span>
+        </p>
+        <div className="tc-sy-arac">
+          <Secim etiket="Modül" value={modul} bosSecenek="Hepsi" secenekler={modulSecenekleri} onChange={(o) => modulYaz(o.target.value)} />
+          <Secim etiket="Tür" value={tur} bosSecenek="Hepsi" secenekler={[{ deger: 'onay', baslik: 'Onaylama' }, { deger: 'uygulama', baslik: 'Uygulama' }]}
+            onChange={(o) => turYaz(o.target.value as IsTuru | '')} />
+          <IsaretKutusu etiket="Kimsede olmayan işler" checked={bosIsler} onChange={(o) => bosIslerYaz(o.target.checked)} />
+          <span className="tc-sy-duzenle">
+            <GecmisDugmesi kayitlar={roller.map((r) => ({ tablo: 'rol_islemi', anahtar: { rol_id: r.id } }))} />
+            <Link to="/ayarlar/yetkiler"><Dugme simge="lock">Tüm yetkiler</Dugme></Link>
+          </span>
+        </div>
+        <p className="tc-sy-lejant">
+          <span><Harf harf="A" etiket="A" /> Onaylama yetkisi</span>
+          <span><Harf harf="R" etiket="R" /> Uygulama yetkisi</span>
+        </p>
+        {govde()}
+      </div>
+    </Kart>
+  );
+}
