@@ -5,7 +5,7 @@ import { DEFAULT_SETTINGS } from './constants.ts';
 import { S, bump } from './store.ts';
 import { evaluate } from './calc.ts';
 import { addDays, todayStr } from './util.ts';
-import { beklenenTeslim, firmaSec, payEkle, paySil, siparisGovdesi, siparisOnerisiHTML, siparisOzeti, siparisSatirlariHTML, taslagiOku, taslak, taslakKur } from './siparis-satirlari.ts';
+import { beklenenTeslim, firmaSec, payEkle, paySil, siparisGovdesi, siparisOnerisiHTML, siparisOzeti, siparisSatirlariHTML, taslagiBirak, taslagiOku, taslak, taslakKur } from './siparis-satirlari.ts';
 
 // 3574-1: sipariş satırları (Kurgu A). Onaylı karar A: K1 10 x 10, K2 4 x 5 = 120 TL.
 const teklif = (id: string, supplierId: string, prices: Record<string, number>, ek: Partial<Quote> = {}): Quote => ({
@@ -94,8 +94,9 @@ describe('sipariş satırları taslağı (3574-1)', () => {
     expect(siparisOzeti(r, t).hataAlanlari).toEqual([`sp-${t.pays[0]!.id}-price`]);
     // Y2: dar görünümde her pay hücresinin etiketi var.
     expect([...kok.querySelectorAll(`[data-sp-satir="${t.pays[0]!.id}"] td`)].filter((td) => !td.classList.contains('acts')).every((td) => td.hasAttribute('data-l'))).toBe(true);
-    // Sürüm değişince taslak yeniden kurulur.
-    expect(taslak({ ...r, version: 4 }).pays[0]!.price).toBe(10);
+    // 4048: sürüm değişince girilen (boşaltılan fiyat dahil) korunur ve uyarı çizilir; yeniden kurulup silinmez.
+    const t4 = taslak({ ...r, version: 4 });
+    expect([t4.pays[0]!.price, t4.heads[0]!.teslimYeri, t4.yenilendi]).toEqual([null, 'ORN Depo', true]);
   });
 
   it('R2: siparişte açılan firma karşılaştırmaya girmez', () => {
@@ -115,6 +116,49 @@ describe('sipariş satırları taslağı (3574-1)', () => {
     expect(document.querySelectorAll('[data-sa-siparis-onerisi-satirlari] td[data-l="Firma"]').length).toBe(2);
     expect(siparisOnerisiHTML(r, true, true)).not.toContain('data-act="sp-oneri-onayla"');
     expect(siparisOnerisiHTML(r, false, false)).not.toContain('data-act="sp-oneri-reddet"');
+  });
+});
+
+describe('talep değişince sipariş satırları taslağı (4048)', () => {
+  beforeEach(() => { taslagiBirak('t1'); });
+  it('girilen bir şey yoksa yeni sürüm sessizce yeniden kurulur, uyarı çizilmez', () => {
+    const r = talep();
+    taslak(r);
+    const r2 = { ...r, version: 4 } as PurchaseRequest;
+    const t2 = taslak(r2);
+    expect(t2.yenilendi).toBeUndefined();
+    expect(siparisSatirlariHTML(r2, t2)).not.toContain('data-sp-yenilendi');
+  });
+
+  it('girilenler yeni sürüme taşınır, düşen kalemin payı kalkar; uyarı çizilir', () => {
+    const r = talep();
+    const t = taslak(r);
+    t.pays.find((p) => p.itemId === 'k1')!.qty = 7;
+    t.pays.find((p) => p.itemId === 'k1')!.note = 'ORN not';
+    t.pays.find((p) => p.itemId === 'k2')!.qty = 3;
+    t.heads[0]!.poNo = 'ORN-PO-1';
+    t.gerekce = 'ORN gerekçe';
+    const r2 = { ...r, version: 4, items: [...r.items.filter((x) => x.id === 'k1'), { id: 'k3', materialId: null, name: 'ORN-SOMUN', spec: '', qty: 2, unit: 'adet' }],
+      quotes: r.quotes.map((q) => ({ ...q, prices: { ...q.prices, k3: 1 } })) } as unknown as PurchaseRequest;
+    const t2 = taslak(r2);
+    expect(t2.yenilendi).toBe(true);
+    expect(t2.pays.map((p) => [p.itemId, p.qty, p.note])).toEqual([['k1', 7, 'ORN not'], ['k3', 2, '']]);
+    expect(t2.heads.map((h) => [h.quoteId, h.poNo])).toEqual([['qa', 'ORN-PO-1']]);
+    expect(t2.gerekce).toBe('ORN gerekçe');
+    const kok = document.createElement('div');
+    kok.innerHTML = siparisSatirlariHTML(r2, t2);
+    expect(kok.querySelector('[data-sp-yenilendi]')!.textContent).toContain('Girdikleriniz korundu');
+  });
+
+  it('teklif kalkınca o firmanın payı taşınmaz, karardaki firmadan yeniden kurulur', () => {
+    const r = talep();
+    const t = taslak(r);
+    t.pays.find((p) => p.itemId === 'k1')!.qty = 6;
+    payEkle(r, t, 'k1');
+    const r2 = { ...r, version: 4, quotes: r.quotes.filter((q) => q.id === 'qa') } as PurchaseRequest;
+    const t2 = taslak(r2);
+    expect(t2.pays.filter((p) => p.itemId === 'k1').map((p) => [p.quoteId, p.qty])).toEqual([['qa', 6]]);
+    expect(t2.heads.map((h) => h.quoteId)).toEqual(['qa']);
   });
 });
 

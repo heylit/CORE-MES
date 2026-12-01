@@ -20,6 +20,10 @@ export interface Taslak {
   version: number | undefined; pays: Pay[]; heads: Baslik[]; gerekce: string;
   /** Kayıt denemesinden hemen sonraki çizim: hata listesi yalnız o çizimde ekran okuyucuya duyurulur (her çizimde değil). */
   duyur?: boolean;
+  /** Kurulduğu andaki içerik: talep başkasının kaydıyla değişince girilen bir şey var mı diye buna bakılır. */
+  ilk?: string;
+  /** Talep bu ekran açıkken değişti ve girilenler yeni sürüme taşındı; kullanıcı gözden geçirsin diye uyarı çizilir. */
+  yenilendi?: boolean;
 }
 
 const TASLAKLAR = new Map<string, Taslak>();
@@ -54,21 +58,46 @@ export function taslakKur(r: PurchaseRequest): Taslak {
     return { id: uid(), itemId: it.id, quoteId: k.get(it.id)!, qty: it.qty, price: q && isNum(q.prices[it.id]) ? q.prices[it.id]! : null, exp: terminOnerisi(q, bugun), note: "" };
   });
   const heads = [...new Set(pays.map((p) => p.quoteId))].map((qid) => yeniBaslik(qid, bugun));
-  return { version: r.version, pays, heads, gerekce: "" };
+  const t: Taslak = { version: r.version, pays, heads, gerekce: "" };
+  t.ilk = icerik(t);
+  return t;
 }
 function yeniBaslik(quoteId: string, bugun: string, yeni?: YeniFirma): Baslik {
   return { quoteId, ...(yeni ? { yeni } : {}), poNo: "", orderDate: bugun, teslimYeri: "", tedarikciNotu: "", icNot: "" };
 }
 
-/** Talebin taslağı; talep sunucuda değişince (sürüm) yeniden kurulur. */
+const icerik = (t: Taslak): string => JSON.stringify([t.pays, t.heads, t.gerekce]);
+
+/** Talebin taslağı; talep sunucuda değişince (sürüm) yeniden kurulur. Girilen bir şey varsa, yeni sürümde hâlâ olan kalem ve
+ *  firmaların payları, başlıkları ve gerekçe korunur ve uyarı çizilir; sessizce silinmez. */
 export function taslak(r: PurchaseRequest): Taslak {
   const t = TASLAKLAR.get(r.id);
   if (t && t.version === r.version) return t;
   const n = taslakKur(r);
+  if (t && t.ilk !== undefined && icerik(t) !== t.ilk) {
+    tasi(r, t, n);
+    n.yenilendi = true;
+  }
   TASLAKLAR.set(r.id, n);
   return n;
 }
 export const taslagiBirak = (talepId: string): void => { TASLAKLAR.delete(talepId); };
+
+/** Eski taslaktan yeniye: kapsamda kalan kalemin payları (firması teklifte ya da eski taslakta açılmış yeni firma olarak duruyorsa)
+ *  eskisinden gelir; düşen kalem ya da teklif taşınmaz. Kalem sırası talepteki sıradır. */
+function tasi(r: PurchaseRequest, eski: Taslak, yeni: Taslak): void {
+  const kalemler = new Set(yeni.pays.map((p) => p.itemId));
+  const firmalar = new Set([...r.quotes.map((q) => q.id), ...eski.heads.filter((h) => h.yeni).map((h) => h.quoteId)]);
+  const tasinan = eski.pays.filter((p) => kalemler.has(p.itemId) && firmalar.has(p.quoteId));
+  const tasinanKalemler = new Set(tasinan.map((p) => p.itemId));
+  const sira = new Map(r.items.map((it, i) => [it.id, i]));
+  yeni.pays = [...tasinan, ...yeni.pays.filter((p) => !tasinanKalemler.has(p.itemId))]
+    .sort((a, b) => (sira.get(a.itemId) ?? 0) - (sira.get(b.itemId) ?? 0));
+  const bugun = todayStr();
+  yeni.heads = [...new Set(yeni.pays.map((p) => p.quoteId))]
+    .map((qid) => eski.heads.find((h) => h.quoteId === qid) ?? yeni.heads.find((h) => h.quoteId === qid) ?? yeniBaslik(qid, bugun));
+  yeni.gerekce = eski.gerekce;
+}
 
 /** Firma seçeneğinin değeri: "q:<teklif>" var olan teklif, "f:<tedarikçi>" başka firma. */
 export function firmaSec(r: PurchaseRequest, t: Taslak, payId: string, deger: string): void {
@@ -333,8 +362,10 @@ export function siparisSatirlariHTML(r: PurchaseRequest, t: Taslak): string {
   }).join("");
   const onayRozeti = oz.onayGerekir
     ? `<span class="flag warn">onaya gider</span> <span class="small">${oz.yeniFirmalar.length ? `${esc(oz.yeniFirmalar.join(", "))} onaylı kararda yok` : "onaylı tutarı aşıyor"}</span>` : "";
+  const yenilendi = t.yenilendi
+    ? `<div class="callout small" role="status" data-sp-yenilendi><span class="flag warn">talep değişti</span> Talep siz bu ekrandayken başka bir kayıtla güncellendi. Girdikleriniz korundu; talepten çıkan kalem ya da teklifin payları kaldırıldı. Siparişi vermeden önce satırları gözden geçirin.</div>` : "";
   return `<div class="stack" data-sa-siparis-satirlari>
-    <div class="tw"><table class="itbl rt sp-tablo"><thead><tr><th>Kalem / firma</th><th class="r">Miktar</th><th class="r">Birim fiyat</th><th>Termin</th><th>Not</th><th class="r">Tutar</th><th><span class="sr-only">Eylem</span></th></tr></thead>
+    ${yenilendi}<div class="tw"><table class="itbl rt sp-tablo"><thead><tr><th>Kalem / firma</th><th class="r">Miktar</th><th class="r">Birim fiyat</th><th>Termin</th><th>Not</th><th class="r">Tutar</th><th><span class="sr-only">Eylem</span></th></tr></thead>
       <tbody>${satirlar}</tbody></table></div>
     <h3 class="small">Sipariş önizlemesi (${t.heads.length} firma)</h3>
     <div class="grid ${t.heads.length > 1 ? "g2" : ""}">${basliklar}</div>
