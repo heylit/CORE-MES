@@ -249,6 +249,8 @@ export const kayitOnaylaGovdesi = z.object({ ...beklenenSurum });
 export const sablonEkleGovdesi = z.object({ bilgi: sablonBilgisiSemasi.extend({ kod: z.string().trim().max(40, 'En çok 40 karakter.').prefault('') }) });
 export const sablonArsivleGovdesi = z.object({ ...beklenenSurum });
 export const idParametresi = z.object({ id: z.coerce.number<number>().int().positive().max(2147483647) });
+// 4102-3: tasarlayıcı eski bir revizyonu kâğıt olarak açar; revizyon o şablonun olmalıdır.
+export const revizyonParametresi = idParametresi.extend({ revId: z.coerce.number<number>().int().positive().max(2147483647) });
 
 export type SablonBilgisi = z.output<typeof sablonBilgisiSemasi>;
 export type SablonKaydetVerisi = z.output<typeof sablonKaydetGovdesi>;

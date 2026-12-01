@@ -1,5 +1,5 @@
 import type { SimgeAdi } from '../../ortak/tasarim/simgeler.ts';
-import type { Oge, OgeTuru } from '#paylasilan/sozlesme/formlar.ts';
+import type { Oge, OgeTuru, SablonIcerigi } from '#paylasilan/sozlesme/formlar.ts';
 import { type ALAN_TIPLERI, type BAGLI_KAYNAKLAR, type GIZLILIK_DERECELERI, type KAYIT_DURUMLARI, type SUTUN_TURLERI } from '#paylasilan/sozlesme/formlar-sabitleri.ts';
 import type { RozetTonu } from '../../ortak/arayuz/index.ts';
 
@@ -131,4 +131,33 @@ export function bagliSecenekleri(kaynak: BagliKaynak, cevap: unknown): BagliSece
     const parcalar = [s.ad.trim(), s.aktif ? '' : 'Kapalı'].filter((p) => p !== '');
     return { id: s.id, ad: s.kod, aciklama: parcalar.length > 0 ? parcalar.join(' · ') : null };
   });
+}
+
+// 4102-3: sonraki rev no son revizyonun bir fazlası, en az iki hane ("00", "01", ... "10"). İlk yayın "00".
+// Son rev no sayı değilse öneri verilmez; kullanıcı yazar.
+export function siradakiRevNo(revizyonlar: readonly { revNo: string }[]): string {
+  const son = revizyonlar[0]?.revNo.trim();
+  if (son === undefined) return '00';
+  if (!/^\d+$/.test(son)) return '';
+  return String(Number(son) + 1).padStart(Math.max(2, son.length), '0');
+}
+
+// 4102-3: iki içerik arasındaki fark öğe anahtarına göre: eklenen, çıkan, değişen; gizlilik derecesi ayrı satır.
+export interface RevizyonFarki { tur: 'eklendi' | 'cikti' | 'degisti'; baslik: string }
+export function revizyonFarki(eski: SablonIcerigi, yeni: SablonIcerigi): RevizyonFarki[] {
+  const fark: RevizyonFarki[] = [];
+  if ((eski.gizlilik ?? null) !== (yeni.gizlilik ?? null)) fark.push({ tur: 'degisti', baslik: 'Gizlilik derecesi' });
+  const eskiler = new Map(eski.ogeler.map((o) => [o.anahtar, o]));
+  const yeniler = new Map(yeni.ogeler.map((o) => [o.anahtar, o]));
+  for (const o of yeni.ogeler) {
+    const e = eskiler.get(o.anahtar);
+    if (e === undefined) fark.push({ tur: 'eklendi', baslik: o.baslik });
+    else if (JSON.stringify(e) !== JSON.stringify(o)) fark.push({ tur: 'degisti', baslik: o.baslik });
+  }
+  for (const o of eski.ogeler) if (!yeniler.has(o.anahtar)) fark.push({ tur: 'cikti', baslik: o.baslik });
+  const sira = (a: readonly string[]) => a.join('\u0000');
+  if (sira(eski.ogeler.filter((o) => yeniler.has(o.anahtar)).map((o) => o.anahtar)) !== sira(yeni.ogeler.filter((o) => eskiler.has(o.anahtar)).map((o) => o.anahtar))) {
+    fark.push({ tur: 'degisti', baslik: 'Öğe sırası' });
+  }
+  return fark;
 }

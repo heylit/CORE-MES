@@ -102,3 +102,37 @@ test('yarım alanlar geniş ekranda yan yana, dar ekranda alt alta; bölüm baş
   expect(Math.abs((tarih?.y ?? 0) - (tedarikci?.y ?? 0)) <= 1, `yarım alanlar ${genis ? 'aynı satırda' : 'alt alta'}`).toBe(genis);
   await tasmaYok(page);
 });
+
+// 4102-3: eski revizyon pencerede kendi kâğıdıyla açılır, fark listesi taslağa göre; sonraki rev no önerilir; dar ekranda taşma yok.
+test('revizyon geçmişi: sonraki rev no önerilir, eski revizyon fark listesiyle açılır', async ({ page, ac }) => {
+  await sahteUclar(page);
+  await page.route('**/api/formlar/tasarim/31', (r) => r.fulfill({ json: { ...TASARIM, durum: 'yayinda', revizyonlar: [
+    { id: 7, revNo: '01', revTarihi: '2026-11-20', yayinlayan: 'ORN-Yönetici', zaman: '2026-11-20T08:00:00Z' },
+  ] } }));
+  await page.route('**/api/formlar/tasarim/31/revizyonlar/7', (r) => r.fulfill({ json: {
+    sablonId: 31, surumId: 7, kod: 'ORN.KAL.FR.001', ad: 'ORN-Giriş Kontrol Formu', kategori: 'ORN-Kalite', yon: 'dikey', revNo: '01', revTarihi: '2026-11-20',
+    icerik: { ogeler: TASARIM.icerik.ogeler.slice(0, 1) },
+  } }));
+  await ac('/ayarlar');
+  await page.getByRole('tab', { name: 'Formlar', exact: true }).click();
+  await page.getByRole('tab', { name: 'Şirket formları', exact: true }).click();
+  await page.getByRole('list', { name: 'Formlar' }).getByRole('button', { name: /ORN-Giriş Kontrol Formu/ }).click();
+  await expect(page.getByRole('textbox', { name: /Yeni rev no/ })).toHaveValue('02');
+  await page.getByRole('button', { name: 'Rev 01 aç' }).click();
+  const pencere = page.getByRole('dialog', { name: /Rev 01/ });
+  await expect(pencere.getByRole('region', { name: 'Farklar' })).toContainText('Eklendi Kontrol maddeleri');
+  await expect(pencere.getByRole('region', { name: 'Revizyon kâğıdı' })).toContainText('Tedarikçi');
+  await expect(pencere.getByRole('button', { name: 'PDF indir' })).toBeEnabled();
+  const kagitKutu = await pencere.getByRole('region', { name: 'Revizyon kâğıdı' }).boundingBox();
+  expect((kagitKutu?.x ?? 0) + (kagitKutu?.width ?? 0), 'revizyon kâğıdı pencereye sığar').toBeLessThanOrEqual(page.viewportSize()?.width ?? 0);
+  // Arayüz bakışı (4102-3a): içerik pencere kenarına yapışmaz; geniş ekranda kâğıt ortalı bir kolonda kalır.
+  expect(kagitKutu?.x ?? 0, 'kâğıdın sol kenar boşluğu').toBeGreaterThan(0);
+  expect(kagitKutu?.width ?? Infinity, 'kâğıt kolonu').toBeLessThanOrEqual(960);
+  // Yayın kartında revizyon satırı tek satır: Aç düğmesi metnin yanında.
+  const satir = await page.getByRole('list', { name: 'Revizyonlar' }).getByRole('listitem').first().boundingBox();
+  const ac01 = await page.getByRole('button', { name: 'Rev 01 aç' }).boundingBox();
+  expect((ac01?.height ?? 0) * 1.5, 'Aç düğmesi satırda').toBeGreaterThanOrEqual(satir?.height ?? Infinity);
+  await tasmaYok(page);
+  await page.keyboard.press('Escape');
+  await expect(pencere).toHaveCount(0);
+});

@@ -11,8 +11,9 @@ import { anahtarlar } from './anahtarlar.ts';
 import { FormBasligi } from './FormBasligi.tsx';
 import { ImzaBlogu, OgeGovdesi, ogeSinifi } from './FormOnizleme.tsx';
 import { sablonPdf, type SablonKagidi } from './form-pdf.ts';
+import { RevizyonPenceresi } from './RevizyonPenceresi.tsx';
 import {
-  ALAN_TIPI_ADI, GIZLILIK_ADI, KAYNAK_ADI, OGE_BILGISI, OGE_SIRASI, OLCUM_SUTUNLARI, SUTUN_TURU_ADI, bosOge, ogeNumaralari, tarihMetni,
+  ALAN_TIPI_ADI, GIZLILIK_ADI, KAYNAK_ADI, OGE_BILGISI, OGE_SIRASI, OLCUM_SUTUNLARI, SUTUN_TURU_ADI, bosOge, ogeNumaralari, siradakiRevNo, tarihMetni,
 } from './gorunum.ts';
 import { useKategoriler, useRoller, useSiradakiNo, useTasarim, useTasarimListesi } from './veri.ts';
 import './formlar.css';
@@ -163,7 +164,8 @@ function Tasarlayici({ veri, geri }: { veri: SablonTasarimCevabi; geri: () => vo
   const [bilgi, bilgiYaz] = useState<SablonBilgisi>(veri.bilgi);
   const [icerik, icerikYaz] = useState<SablonIcerigi>(veri.icerik);
   const [secili, seciliYaz] = useState<string | null>(veri.icerik.ogeler[0]?.anahtar ?? null);
-  const [rev, revYaz] = useState({ revNo: '', revTarihi: bugun() });
+  const [rev, revYaz] = useState({ revNo: siradakiRevNo(veri.revizyonlar), revTarihi: bugun() });
+  const [acikRev, acikRevYaz] = useState<number | null>(null);
   const [hata, hataYaz] = useState<string | null>(null);
   const [pdfAcik, pdfAcikYaz] = useState(false);
   const [cikisSor, cikisSorYaz] = useState(false);
@@ -190,7 +192,8 @@ function Tasarlayici({ veri, geri }: { veri: SablonTasarimCevabi; geri: () => vo
       const c = degisti ? await api.post<SablonTasarimCevabi>(`/formlar/tasarim/${String(veri.id)}/kaydet`, { bilgi, icerik, surum: veri.surum }) : veri;
       return api.post<SablonTasarimCevabi>(`/formlar/tasarim/${String(veri.id)}/yayinla`, { ...rev, surum: c.surum });
     },
-    onSuccess: (c) => { revYaz({ revNo: '', revTarihi: bugun() }); sonuc(c, `Rev ${c.revizyonlar[0]?.revNo ?? ''} yayınlandı.`); },
+    // Yayın sürümü artırır; stüdyo yeni sürümle yeniden kurulur ve sıradaki rev no yeni revizyon listesinden önerilir.
+    onSuccess: (c) => sonuc(c, `Rev ${c.revizyonlar[0]?.revNo ?? ''} yayınlandı.`),
     onError: (h) => hatada(h, 'Şablon yayınlanamadı.'),
   });
   const arsivle = useMutation({
@@ -239,6 +242,7 @@ function Tasarlayici({ veri, geri }: { veri: SablonTasarimCevabi; geri: () => vo
       <Dugme simge="eye" onClick={() => pdfAcikYaz(true)}>PDF ön izleme</Dugme>
     </div>
     {pdfAcik && <PdfOnizleme kagit={kagit} kapat={() => pdfAcikYaz(false)} />}
+    {acikRev !== null && <RevizyonPenceresi veri={veri} revId={acikRev} taslak={icerik} bolum={bolum?.ad ?? null} kapat={() => acikRevYaz(null)} />}
     <OnayPenceresi acik={cikisSor} baslik="Kaydedilmemiş değişiklikler var" onayMetni="Kaydetmeden çık" tehlikeli onayla={geri} vazgec={() => cikisSorYaz(false)}>
       <p>Galeriye dönerseniz taslağa kaydedilmemiş değişiklikler silinir.</p>
     </OnayPenceresi>
@@ -311,7 +315,12 @@ function Tasarlayici({ veri, geri }: { veri: SablonTasarimCevabi; geri: () => vo
             <p className="tc-frm-soluk">Yayınlanan revizyon değişmez; doldurulmuş formlar kendi revizyonlarıyla kalır.</p>
             {veri.revizyonlar.length > 0 && (
               <ul className="tc-frm-revler" aria-label="Revizyonlar">
-                {veri.revizyonlar.map((r) => <li key={r.id}>{`Rev ${r.revNo} · ${tarihMetni(r.revTarihi)} · ${r.yayinlayan ?? '—'}`}</li>)}
+                {veri.revizyonlar.map((r) => (
+                  <li key={r.id}>
+                    <span>{`Rev ${r.revNo} · ${tarihMetni(r.revTarihi)} · ${r.yayinlayan ?? '—'}`}</span>
+                    <Dugme simge="eye" aria-label={`Rev ${r.revNo} aç`} onClick={() => acikRevYaz(r.id)}>Aç</Dugme>
+                  </li>
+                ))}
               </ul>
             )}
           </div>

@@ -32,6 +32,7 @@ const BEKLENEN: BeklenenYetkiler = {
   'GET /formlar/tasarim/:id': 'formlar.sablon-yaz',
   'POST /formlar/tasarim/ekle': 'formlar.sablon-yaz',
   'POST /formlar/tasarim/:id/kaydet': 'formlar.sablon-yaz',
+  'GET /formlar/tasarim/:id/revizyonlar/:revId': 'formlar.sablon-yaz',
   'POST /formlar/tasarim/:id/yayinla': 'formlar.sablon-yaz',
   'POST /formlar/tasarim/:id/arsivle': 'formlar.sablon-yaz',
   // 4102: bölüm listesi okunur; bölüm, numara ve önek tasarımcınındır.
@@ -456,6 +457,16 @@ describe('formlar (gerçek giriş, gerçek PostgreSQL)', () => {
     assert.equal(k2.statusCode, 200, k2.body);
     const acilan = (await istek(okuyucu, 'GET', `/formlar/sablonlar/${id}`)).json() as { icerik: { gizlilik: string | null } };
     assert.equal(acilan.icerik.gizlilik, 'hizmete-ozel');
+    // 4102-3: eski revizyon kendi içeriğiyle açılır; başka şablonun revizyonu bu yoldan açılmaz, okuyucu açamaz.
+    const revId = (yayin.json() as { revizyonlar: { id: number }[] }).revizyonlar[0]?.id ?? 0;
+    const eski = await istek(tasarimci, 'GET', `/formlar/tasarim/${id}/revizyonlar/${String(revId)}`);
+    assert.equal(eski.statusCode, 200, eski.body);
+    const eskiKagit = eski.json() as { revNo: string; icerik: { gizlilik: string | null; ogeler: unknown[] } };
+    assert.equal(eskiKagit.revNo, '01');
+    assert.equal(eskiKagit.icerik.gizlilik, 'hizmete-ozel');
+    assert.equal(eskiKagit.icerik.ogeler.length, 4);
+    assert.equal((await istek(tasarimci, 'GET', `/formlar/tasarim/${String(id + 1000)}/revizyonlar/${String(revId)}`)).statusCode, 404);
+    assert.equal((await istek(okuyucu, 'GET', `/formlar/tasarim/${id}/revizyonlar/${String(revId)}`)).statusCode, 403);
     // Bölüm başlığı ve imza kutusu cevap almadığı için onaya gitmeyi durdurmaz.
     const ac = await istek(okuyucu, 'POST', `/formlar/sablonlar/${id}/kayit-ac`, {});
     assert.equal(ac.statusCode, 200, ac.body);

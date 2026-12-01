@@ -9,6 +9,14 @@ export const useSablonlar = (etkin = true) => useQuery({ queryKey: anahtarlar.sa
 export const useYayinlanmisSablon = (id: number) =>
   useQuery({ queryKey: anahtarlar.sablon(id), queryFn: () => api.get<YayinlanmisSablonCevabi>(`/formlar/sablonlar/${String(id)}`) });
 export const useTasarimListesi = () => useQuery({ queryKey: anahtarlar.tasarimListesi, queryFn: () => api.get<SablonListesiCevabi>('/formlar/tasarim') });
+// 4102-3: yayınlanmış revizyon değişmez; bir kez okunan önbellekte kalır.
+export const useRevizyon = (id: number, revId: number | null) => useQuery({
+  queryKey: anahtarlar.revizyon(id, revId ?? 0),
+  queryFn: () => api.get<YayinlanmisSablonCevabi>(`/formlar/tasarim/${String(id)}/revizyonlar/${String(revId)}`),
+  enabled: revId !== null,
+  staleTime: Infinity,
+});
+
 export const useTasarim = (id: number | null) => useQuery({
   queryKey: anahtarlar.tasarim(id ?? 0),
   queryFn: () => api.get<SablonTasarimCevabi>(`/formlar/tasarim/${String(id)}`),

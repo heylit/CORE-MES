@@ -4,6 +4,7 @@ export const anahtarlar = {
   sablon: (id: number) => ['formlar', 'sablon', id] as const,
   tasarimListesi: ['formlar', 'tasarim'] as const,
   tasarim: (id: number) => ['formlar', 'tasarim', id] as const,
+  revizyon: (id: number, revId: number) => ['formlar', 'tasarim', id, 'revizyon', revId] as const,
   roller: ['formlar', 'roller'] as const,
   kayitlar: (sablonId: number | null, durum: string | null) => ['formlar', 'kayitlar', sablonId, durum] as const,
   kayitlarKoku: ['formlar', 'kayitlar'] as const,

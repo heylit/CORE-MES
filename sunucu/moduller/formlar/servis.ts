@@ -172,6 +172,16 @@ export async function yayinlanmisSablon(db: Db, id: number): Promise<Yayinlanmis
   };
 }
 
+// Tasarlayıcı yayınlanmış her revizyonu (arşivdeki şablonunki de) kendi değişmez içeriğiyle açar.
+export async function revizyonKagidi(db: Db, sablonId: number, revId: number): Promise<YayinlanmisSablonCevabi> {
+  const v = await sorgular.yayinSurumu(db, revId);
+  if (v === null || v.sablon_id !== sablonId) throw bulunamadi('Revizyon bulunamadı.');
+  return {
+    sablonId: v.sablon_id, surumId: v.surum_id, kod: v.kod, ad: v.ad, kategori: v.kategori, yon: v.yon, revNo: v.rev_no, revTarihi: v.rev_tarihi,
+    icerik: icerikOku(v.icerik),
+  };
+}
+
 // ---- Kayıt ----
 const cevaplarOku = (ham: unknown): Record<string, OgeCevabi> => {
   const sonuc: Record<string, OgeCevabi> = {};

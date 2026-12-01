@@ -98,7 +98,7 @@
 .tc-frm-roller { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 11rem), 1fr)); gap: var(--b-1) var(--b-3); }
 .tc-frm-sutun { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; gap: var(--b-2); align-items: end; }
 .tc-frm-rev { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--b-2); }
-.tc-frm-revler { margin: 0; padding-left: var(--b-4); font-size: var(--yazi-s); color: var(--muted); }
+.tc-frm-revler { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: var(--b-1); font-size: var(--yazi-s); color: var(--muted); }
 .tc-frm-yeni { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); gap: var(--b-3); align-items: start; }
 /* Etiket, kutu ve ipucu ortak satırlara oturur: ipucu olan alanın kutusu yanındakilerle aynı hizada kalır (4102-1 Arayüz). */
 .tc-frm-yeni > .tc-alan, .tc-frm-yeni > .tc-frm-yeni-dugme { display: grid; grid-row: span 3; grid-template-rows: subgrid; row-gap: var(--b-1); }
@@ -245,3 +245,14 @@
 .tc-frm-bolum-basligi { padding-block-start: var(--b-2); border-block-start: var(--cizgi-orta) solid var(--ink); }
 .tc-frm-bolum-basligi .tc-frm-oge-baslik { font-size: var(--yazi-l); }
 .tc-frm-imza-kutulari { grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr)); }
+
+/* 4102-3: revizyon geçmişi; her satırda Aç düğmesi, pencerede fark listesi kâğıdın üstünde. */
+.tc-frm-revler li { display: flex; align-items: center; gap: var(--b-2); }
+.tc-frm-revler li > span { flex: 1 1 0; min-width: 0; }
+.tc-frm-rev-pencere { display: flex; flex-direction: column; gap: var(--b-4); min-width: 0; max-inline-size: 60rem; margin-inline: auto; padding: var(--b-4); }
+@media (max-width: 479px) { .tc-frm-rev-pencere { padding: var(--b-3); } }
+.tc-frm-fark { display: flex; flex-direction: column; gap: var(--b-2); }
+.tc-frm-fark-liste { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: var(--b-1); font-size: var(--yazi-s); }
+.tc-frm-fark-liste strong { display: inline-block; min-inline-size: 6rem; }
+.tc-frm-fark-eklendi strong { color: var(--done); }
+.tc-frm-fark-cikti strong { color: var(--stop); }

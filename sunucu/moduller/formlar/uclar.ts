@@ -2,7 +2,7 @@ import { uc } from '#cekirdek/uc.ts';
 import {
   idParametresi, kayitAcGovdesi, kayitGeriGonderGovdesi, kayitOnaylaGovdesi, kayitCevabi, kayitListesiCevabi, kayitListesiSorgusu, kayitYazGovdesi, sablonArsivleGovdesi, sablonEkleGovdesi, sablonKaydetGovdesi, sablonListesiCevabi, sablonTasarimCevabi, sablonYayinlaGovdesi,
   secimAraCevabi, secimAraSorgusu, yayinlanmisSablonCevabi,
-  formAyariCevabi, formAyariGovdesi, kategoriEkleGovdesi, kategoriKaydetGovdesi, kategorilerCevabi, numaraCevabi, numaraSorgusu,
+  revizyonParametresi, formAyariCevabi, formAyariGovdesi, kategoriEkleGovdesi, kategoriKaydetGovdesi, kategorilerCevabi, numaraCevabi, numaraSorgusu,
 } from '#paylasilan/sozlesme/formlar.ts';
 import * as servis from './servis.ts';
 
@@ -126,6 +126,14 @@ export const uclar = [
     govde: sablonKaydetGovdesi,
     cevap: sablonTasarimCevabi,
     isle: ({ db, kullanici, parametre, govde }) => servis.sablonKaydet(db, kullanici, parametre.id, govde),
+  }),
+  uc({
+    yontem: 'GET',
+    yol: '/formlar/tasarim/:id/revizyonlar/:revId',
+    yetki: 'formlar.sablon-yaz',
+    parametre: revizyonParametresi,
+    cevap: yayinlanmisSablonCevabi,
+    isle: ({ db, parametre }) => servis.revizyonKagidi(db, parametre.id, parametre.revId),
   }),
   uc({
     yontem: 'POST',

@@ -12,7 +12,7 @@ import { FormTasarlayici } from './FormTasarlayici.tsx';
 import { ayarEkranlari } from './ayar-ekranlari.tsx';
 import { KaydaBagliFormlar } from './disari.ts';
 import { BOS_SATIR, kayitBelgesi, sablonBelgesi } from './form-pdf.ts';
-import { bagliAdresi, bagliSecenekleri, ogeNumaralari } from './gorunum.ts';
+import { bagliAdresi, bagliSecenekleri, ogeNumaralari, revizyonFarki, siradakiRevNo } from './gorunum.ts';
 
 // Yalnız Formlar bölümü yetkiye bakar; işlem listesi testte verilir (asıl denetim sunucudadır).
 const yetki = vi.hoisted(() => ({ liste: [] as string[] }));
@@ -718,5 +718,92 @@ describe('Yeni öğe türleri ve başlıkta gizlilik (4102-2b)', () => {
     expect(imza?.tur === 'tablo' && imza.sutunlar.map((s) => s.baslik)).toEqual(['ORN-Hazırlayan', 'ORN-Kontrol eden', 'ORN-Onaylayan']);
     const gizlisiz = sablonBelgesi({ ad: 'x', kod: 'y', yon: 'dikey', revNo: null, revTarihi: null, bolum: null, taslak: false, icerik: { ogeler: [] } }, null);
     expect(gizlisiz.kagitBasligi?.kimlik.map((k) => k.etiket)).toEqual(['Doküman no', 'Rev no', 'Rev tarihi']);
+  });
+});
+
+describe('Revizyon geçmişi (4102-3)', () => {
+  it('sonraki rev no son revizyonun bir fazlası, en az iki hane; ilk yayın 00; sayı olmayan rev no öneri vermez', () => {
+    expect(siradakiRevNo([])).toBe('00');
+    expect(siradakiRevNo([{ revNo: '01' }, { revNo: '00' }])).toBe('02');
+    expect(siradakiRevNo([{ revNo: '09' }])).toBe('10');
+    expect(siradakiRevNo([{ revNo: '1' }])).toBe('02');
+    expect(siradakiRevNo([{ revNo: '099' }])).toBe('100');
+    expect(siradakiRevNo([{ revNo: '009' }])).toBe('010');
+    expect(siradakiRevNo([{ revNo: 'A' }])).toBe('');
+  });
+
+  it('fark: eklenen, çıkarılan, değişen öğe, gizlilik ve sıra ayrı satır; aynı içerikte fark yok', () => {
+    const [a, b, c] = YENI_OGELER;
+    if (!a || !b || !c) throw new Error('örnek eksik');
+    const eski = { ogeler: [a, b], gizlilik: null };
+    expect(revizyonFarki(eski, eski)).toEqual([]);
+    expect(revizyonFarki(eski, { ogeler: [{ ...a, baslik: 'Tarih (gün)' }, c], gizlilik: 'tasnif-disi' })).toEqual([
+      { tur: 'degisti', baslik: 'Gizlilik derecesi' }, { tur: 'degisti', baslik: 'Tarih (gün)' }, { tur: 'eklendi', baslik: 'Giriş kontrolü' }, { tur: 'cikti', baslik: 'Tedarikçi' },
+    ]);
+    expect(revizyonFarki(eski, { ogeler: [b, a], gizlilik: null })).toEqual([{ tur: 'degisti', baslik: 'Öğe sırası' }]);
+  });
+
+  it('stüdyo sonraki rev no önerir; eski revizyon kendi içeriğiyle açılır, taslağa ve başka revizyona göre fark listelenir, PDF o revizyonu basar', async () => {
+    pdfCagrilari.length = 0;
+    vi.stubGlobal('URL', Object.assign(class extends URL {}, { createObjectURL: () => 'blob:orn-4', revokeObjectURL: () => undefined }));
+    const REV_03 = { sablonId: 3, surumId: 9, kod: 'ORN-FR-021', ad: 'ORN-Giriş Kontrol Formu', kategori: 'Kalite', yon: 'dikey', revNo: '03', revTarihi: '2026-09-12',
+      icerik: { ogeler: [TASARIM.icerik.ogeler[0]], gizlilik: 'hizmete-ozel' } };
+    const REV_02 = { ...REV_03, surumId: 8, revNo: '02', revTarihi: '2026-08-01', icerik: { ogeler: [], gizlilik: null } };
+    const istenen: string[] = [];
+    vi.stubGlobal('fetch', vi.fn(async (adres: string) => {
+      istenen.push(adres);
+      if (adres.endsWith('/formlar/tasarim')) return json(200, LISTE);
+      if (adres.endsWith('/formlar/tasarim/3')) return json(200, { ...TASARIM, revizyonlar: [...TASARIM.revizyonlar, { id: 8, revNo: '02', revTarihi: '2026-08-01', yayinlayan: null, zaman: '2026-08-01T08:00:00Z' }] });
+      if (adres.endsWith('/formlar/tasarim/3/revizyonlar/9')) return json(200, REV_03);
+      if (adres.endsWith('/formlar/tasarim/3/revizyonlar/8')) return json(200, REV_02);
+      if (adres.endsWith('/roller')) return json(200, { roller: [] });
+      if (adres.endsWith('/kurum-logosu')) return json(200, { logo: null });
+      if (adres.endsWith('/formlar/kategoriler')) return json(200, BOLUMLER);
+      return json(404, { kod: 'BULUNAMADI', mesaj: 'yok' });
+    }));
+    ac(<FormTasarlayici />);
+    fireEvent.click(await screen.findByRole('button', { name: /ORN-Giriş Kontrol Formu/ }));
+    expect((await screen.findByRole('textbox', { name: /Yeni rev no/ }) as HTMLInputElement).value).toBe('04');
+    fireEvent.click(screen.getByRole('button', { name: 'Rev 03 aç' }));
+    const pencere = await screen.findByRole('dialog', { name: /Rev 03/ });
+    const kagit = await within(pencere).findByRole('region', { name: 'Revizyon kâğıdı' });
+    expect(within(kagit).getByText('HİZMETE ÖZEL')).toBeTruthy();
+    expect(within(kagit).queryByText('Kontrol maddeleri')).toBeNull();
+    const farklar = within(pencere).getByRole('region', { name: 'Farklar' });
+    expect(farklar.textContent).toContain('Gizlilik derecesi');
+    expect(farklar.textContent).toContain('Eklendi Kontrol maddeleri');
+    // Açık revizyon kendisiyle karşılaştırılmaz.
+    expect(within(farklar).getAllByRole('option').map((o) => o.textContent)).toEqual(['Şimdiki taslak', 'Rev 02']);
+    fireEvent.change(within(farklar).getByRole('combobox', { name: /Karşılaştır/ }), { target: { value: '8' } });
+    await waitFor(() => expect(farklar.textContent).toContain('Çıkarıldı'));
+    expect(farklar.textContent).toContain('Tedarikçi');
+    expect(istenen.filter((a) => a.endsWith('/revizyonlar/8'))).toHaveLength(1);
+    fireEvent.click(within(pencere).getByRole('button', { name: 'PDF indir' }));
+    await waitFor(() => expect(pdfCagrilari).toHaveLength(1));
+    const giden = pdfCagrilari[0] as { revNo: string; taslak: boolean; icerik: { ogeler: unknown[]; gizlilik: string } };
+    expect([giden.revNo, giden.taslak, giden.icerik.ogeler.length, giden.icerik.gizlilik]).toEqual(['03', false, 1, 'hizmete-ozel']);
+  });
+
+  it('yayından sonra stüdyo yeni revizyon listesinden sıradaki rev no önerir', async () => {
+    const gonderilen: unknown[] = [];
+    const yeniRev = { id: 10, revNo: '04', revTarihi: '2026-12-01', yayinlayan: 'ORN-Yönetici', zaman: '2026-12-01T12:00:00Z' };
+    const yayinlanmis = { ...TASARIM, revizyonlar: [yeniRev, ...TASARIM.revizyonlar], surum: 5 };
+    vi.stubGlobal('fetch', vi.fn(async (adres: string, secenek?: RequestInit) => {
+      if (adres.endsWith('/formlar/tasarim')) return json(200, LISTE);
+      if (adres.endsWith('/formlar/tasarim/3')) return json(200, gonderilen.length === 0 ? TASARIM : yayinlanmis);
+      if (adres.endsWith('/formlar/tasarim/3/yayinla')) { gonderilen.push(JSON.parse(String(secenek?.body))); return json(200, yayinlanmis); }
+      if (adres.endsWith('/roller')) return json(200, { roller: [] });
+      if (adres.endsWith('/kurum-logosu')) return json(200, { logo: null });
+      if (adres.endsWith('/formlar/kategoriler')) return json(200, BOLUMLER);
+      return json(404, { kod: 'BULUNAMADI', mesaj: 'yok' });
+    }));
+    ac(<FormTasarlayici />);
+    fireEvent.click(await screen.findByRole('button', { name: /ORN-Giriş Kontrol Formu/ }));
+    expect((await screen.findByRole('textbox', { name: /Yeni rev no/ }) as HTMLInputElement).value).toBe('04');
+    fireEvent.click(screen.getByRole('button', { name: 'Yayınla' }));
+    await waitFor(() => expect(gonderilen).toHaveLength(1));
+    expect(gonderilen[0]).toMatchObject({ revNo: '04', surum: 4 });
+    await waitFor(() => expect((screen.getByRole('textbox', { name: /Yeni rev no/ }) as HTMLInputElement).value).toBe('05'));
+    expect(screen.getByRole('button', { name: 'Rev 04 aç' })).toBeTruthy();
   });
 });
