@@ -1,6 +1,6 @@
 // Saf iş kuralları; veritabanı ve saat yok.
 import { cokluAyir, sayiOku } from '#paylasilan/sozlesme/formlar-olcum.ts';
-import { BAGLI_TUR } from '#paylasilan/sozlesme/formlar-sabitleri.ts';
+import { BAGLI_TUR, type BagliKaynak } from '#paylasilan/sozlesme/formlar-sabitleri.ts';
 import type { KayitBaglami, Oge, OgeCevabi, SablonIcerigi } from '#paylasilan/sozlesme/formlar.ts';
 
 export const SABLON_YOK = 'Form şablonu bulunamadı.';
@@ -130,4 +130,32 @@ export function sablonHatalari(icerik: SablonIcerigi): string[] {
     }
   }
   return hatalar;
+}
+
+// 4016-3 b: seçim yalnız şablondaki bağlı alan (kendi kaynağı) ya da faaliyet tablosu (sorumlu kişi) için yapılır.
+export function secimKaynagi(icerik: SablonIcerigi, ogeAnahtari: string): BagliKaynak | null {
+  const o = icerik.ogeler.find((x) => x.anahtar === ogeAnahtari);
+  if (o?.tur === 'bagli-alan') return o.kaynak;
+  if (o?.tur === 'faaliyet-tablosu') return 'kisi';
+  return null;
+}
+
+// Kaynağın arama satırından kayıt kimliği ve kayda yazılan ad. Anahtar biçimi kaynağındır: istasyon araması makineyi
+// ("makine-<id>"), ölçü aleti araması kalibrasyon formunu açan eylem satırını da verir; bunlar seçilmez.
+const KIMLIK_DESENI: Record<BagliKaynak, RegExp> = {
+  kisi: /^(\d+)$/, firma: /^(\d+)$/, malzeme: /^(\d+)$/, 'is-emri': /^(\d+)$/, istasyon: /^istasyon-(\d+)$/, 'olcu-aleti': /^alet-(\d+)$/,
+};
+// Firma kodu olan satırda açıklamanın ilk parçası firma adıdır; kodsuz satırda başlık zaten addır ve ilk parça türdür.
+const FIRMA_TURU = new Set(['Müşteri', 'Tedarikçi', 'Müşteri ve tedarikçi']);
+const BAGLI_AD_EN_UZUN = 200;
+export function secimSatiri(kaynak: BagliKaynak, satir: { anahtar: string; baslik: string; aciklama: string | null }): { id: number; ad: string; aciklama: string | null } | null {
+  const parca = KIMLIK_DESENI[kaynak].exec(satir.anahtar);
+  const id = parca ? Number(parca[1]) : NaN;
+  if (!Number.isSafeInteger(id)) return null;
+  const ilk = satir.aciklama?.split(' · ')[0]?.trim() ?? '';
+  // Ölçü aletinin başlığı yalnız numaradır; adı boş olabilir ve sertifikalı satırda açıklamada yoktur. Kimliği numara ve türdür
+  // (kalibrasyon `AletKimligi`), tür açıklamanın ilk parçasıdır.
+  const ek = (kaynak === 'firma' && !FIRMA_TURU.has(ilk)) || kaynak === 'olcu-aleti' ? (ilk === '' ? '' : ` ${ilk}`) : '';
+  // Karar 4016-3 b yalnız kod ve adı açar: kaynağın açıklaması (sicil no, görev, yer, sertifika no) dolduranına gitmez.
+  return { id, ad: `${satir.baslik}${ek}`.slice(0, BAGLI_AD_EN_UZUN), aciklama: null };
 }

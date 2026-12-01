@@ -213,6 +213,13 @@ export const kayitCevabi = z.object({
   surum: surumSemasi,
 });
 export type KayitCevabi = z.output<typeof kayitCevabi>;
+// 4016-3 b: dolduran, açık taslağında şablondaki bağlı alan (ya da faaliyet sorumlusu) için kaydı yalnız kod ve adıyla seçer.
+export const secimAraSorgusu = z.object({ oge: anahtar, q: z.string().trim().min(2, 'En az iki harf.').max(60) });
+export const secimAraCevabi = z.object({
+  sonuclar: z.array(z.object({ id: z.number().int(), ad: z.string(), aciklama: z.string().nullable() })),
+});
+export type SecimAraCevabi = z.output<typeof secimAraCevabi>;
+
 export const kayitAcGovdesi = z.object({ baglam: baglamSemasi.optional() });
 export type KayitAcVerisi = z.output<typeof kayitAcGovdesi>;
 export type KayitYazVerisi = z.output<typeof kayitYazGovdesi>;

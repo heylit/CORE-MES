@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test';
 import { expect, test } from './ortak.ts';
 
-// 4016-2, 4016-3: yönetici olmayan hesap (operatör; formlar.doldur bütün rollerde) yayındaki formu açar ve kâğıt düzeninde doldurur.
+// 4016-2, 4016-3, 4016-3 b: yönetici olmayan hesap (operatör; formlar.doldur bütün rollerde) yayındaki formu açar ve kâğıt düzeninde doldurur.
 // Şablon ve kayıt uçları sahte cevapla gelir: ekran testi veriyi değiştirmez. 360, 768 ve 1280'de sayfa yatay taşmaz.
 test.use({ hesap: 'ornek.operator1' });
 
@@ -26,9 +26,9 @@ async function sahteUclar(page: Page, yazabilir: boolean): Promise<string[]> {
   await page.route('**/api/formlar/sablonlar/905', (r) => r.fulfill({ json: SABLON }));
   await page.route('**/api/formlar/sablonlar/905/kayit-ac', (r) => { yazilan.push('kayit-ac'); return r.fulfill({ json: kayit(yazabilir) }); });
   await page.route('**/api/formlar/kayitlar/9051', (r) => r.fulfill({ json: kayit(yazabilir) }));
-  // Bağlı alan genel aramanın "f:" önekiyle yalnız firmalarda arar.
-  await page.route('**/api/arama?q=f%3A*', (r) => r.fulfill({ json: { eksik: [], sonuclar: [
-    { tur: 'firma', anahtar: 'firma#9', baslik: 'ORN-TED-01', aciklama: 'ORN-Tedarikçi A · Tedarikçi', yol: '/musteri-tedarikci?firma=9' },
+  // Bağlı alan formun seçim ucundan aranır: operatör firma okuyamasa da kod ve adla seçer (4016-3 b; yetki sunucu testinde).
+  await page.route('**/api/formlar/kayitlar/9051/secim-ara?oge=tedarikci&q=*', (r) => r.fulfill({ json: { sonuclar: [
+    { id: 9, ad: 'ORN-TED-01 ORN-Tedarikçi A', aciklama: null },
   ] } }));
   return yazilan;
 }

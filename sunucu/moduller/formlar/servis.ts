@@ -6,11 +6,17 @@ import { islemVarMi } from '#cekirdek/yetki.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
 import { baglamSemasi, ogeCevabiSemasi, sablonIcerigiSemasi } from '#paylasilan/sozlesme/formlar.ts';
 import type {
-  KayitBaglami, KayitCevabi, KayitListesiCevabi, KayitYazVerisi, OgeCevabi, SablonIcerigi, SablonBilgisi, SablonKaydetVerisi, SablonListesiCevabi, SablonTasarimCevabi, SablonYayinlaVerisi, YayinlanmisSablonCevabi,
+  KayitBaglami, KayitCevabi, KayitListesiCevabi, SecimAraCevabi, KayitYazVerisi, OgeCevabi, SablonIcerigi, SablonBilgisi, SablonKaydetVerisi, SablonListesiCevabi, SablonTasarimCevabi, SablonYayinlaVerisi, YayinlanmisSablonCevabi,
 } from '#paylasilan/sozlesme/formlar.ts';
+import { basDeseni, icindeDeseni, aramaSade, type KayitAramaKaynagi } from '#paylasilan/kayit-aramasi.ts';
+import type { BagliKaynak } from '#paylasilan/sozlesme/formlar-sabitleri.ts';
 import { numaraAl } from '../ayarlar/disari.ts';
+import { kayitAramaKaynaklari as istasyonKaynaklari } from '../istasyonlar/disari.ts';
+import { kayitAramaKaynaklari as olcuAletiKaynaklari } from '../kalibrasyon/disari.ts';
+import { kayitAramaKaynaklari as kisiKaynaklari } from '../kisiler/disari.ts';
+import { kayitAramaKaynaklari as firmaKaynaklari } from '../musteri-tedarikci/disari.ts';
 import { kisiAdlari, kisininRolleri } from '../kisiler/disari.ts';
-import { KAYIT_YOK, SABLON_YOK, baglamCevaplari, cevapHatalari, doldurmaReddi, sablonHatalari, satirSonuclari, yazmaReddi } from './kurallar.ts';
+import { KAYIT_YOK, SABLON_YOK, baglamCevaplari, cevapHatalari, secimKaynagi, secimSatiri, doldurmaReddi, sablonHatalari, satirSonuclari, yazmaReddi } from './kurallar.ts';
 import * as sorgular from './sorgular.ts';
 
 const KISITLAR = {
@@ -195,4 +201,33 @@ export async function kayitKaydet(db: Db, k: Kullanici, id: number, g: KayitYazV
   });
   await sorgular.olayYaz(db, id, 'kaydetti', k.id);
   return kayitGetir(db, k, id);
+}
+
+// 4016-3 b (Soru Merkezi kartı, 01.12): seçim kişinin o kaynağı okuma yetkisini değil bu kapıyı ister: kendi açık taslağı ve
+// şablonda o kaynağın alanı. Kaynağa okuma işlemi yalnız bu arama için verilir; kaynak kod, ad ve kısa açıklama döndürür.
+// Malzeme ve iş emri formlar'ın altında değildir (katman); onlar sahiplerinin seçim ucundan seçilir.
+const ALT_KAYNAKLAR: Partial<Record<BagliKaynak, KayitAramaKaynagi<Db> | undefined>> = {
+  kisi: kisiKaynaklari.find((k) => k.tur === 'kisi'),
+  firma: firmaKaynaklari.find((k) => k.tur === 'firma'),
+  istasyon: istasyonKaynaklari.find((k) => k.tur === 'istasyon'),
+  'olcu-aleti': olcuAletiKaynaklari.find((k) => k.tur === 'olcuAleti'),
+};
+export const SECIM_EN_COK = 20;
+
+export async function secimAra(db: Db, k: Kullanici, kayitId: number, s: { oge: string; q: string }): Promise<SecimAraCevabi> {
+  const r = await sorgular.kayit(db, kayitId);
+  if (r === null) throw bulunamadi(KAYIT_YOK);
+  const red = yazmaReddi(r.durum, r.hazirlayan_id, k.id);
+  if (red !== null) throw r.hazirlayan_id === k.id ? gecersiz(red) : yetkiYok(red);
+  const v = await sorgular.yayinSurumu(db, r.sablon_surumu_id);
+  if (v === null) throw bulunamadi(SABLON_YOK);
+  const kaynakAdi = secimKaynagi(icerikOku(v.icerik), s.oge);
+  if (kaynakAdi === null) throw dogrulama('Bu öğe kayıt seçmez.', 'oge');
+  const kaynak = ALT_KAYNAKLAR[kaynakAdi];
+  if (kaynak === undefined) throw gecersiz('Bu kaynak sahibinin seçim ucundan seçilir.');
+  const satirlar = await kaynak.ara(db, {
+    q: s.q, sade: aramaSade(s.q), icindeDeseni: icindeDeseni(s.q), basDeseni: basDeseni(s.q), sinir: SECIM_EN_COK,
+    kullanici: { id: k.id, islemler: kaynak.yetki },
+  });
+  return { sonuclar: satirlar.flatMap((x) => secimSatiri(kaynakAdi, x) ?? []) };
 }

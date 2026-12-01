@@ -16,7 +16,7 @@ import './formlar.css';
 
 type Cevaplar = Record<string, OgeCevabi>;
 type Oge_<T extends Oge['tur']> = Extract<Oge, { tur: T }>;
-interface OgeOz<T extends Oge['tur']> { oge: Oge_<T>; cevap: OgeCevabi | undefined; yaz: (c: OgeCevabi) => void; kapali: boolean; baslikId: string }
+interface OgeOz<T extends Oge['tur']> { oge: Oge_<T>; cevap: OgeCevabi | undefined; yaz: (c: OgeCevabi) => void; kapali: boolean; baslikId: string; kayitId: number }
 
 const degerOku = (c: OgeCevabi | undefined): string => (c !== undefined && 'deger' in c ? (c.deger ?? '') : '');
 const metinVeyaBos = (m: string): string | null => (m.trim() === '' ? null : m);
@@ -205,7 +205,7 @@ function OlcumTablosu({ oge, cevap, yaz, kapali, baslikId }: OgeOz<'tablo'>) {
 }
 
 type Faaliyet = { faaliyet: string; sorumluId: number | null; sorumluAd?: string | null; termin: string | null; durum: 'acik' | 'tamam' };
-function FaaliyetTablosu({ cevap, yaz, kapali, baslikId }: OgeOz<'faaliyet-tablosu'>) {
+function FaaliyetTablosu({ oge, cevap, yaz, kapali, baslikId, kayitId }: OgeOz<'faaliyet-tablosu'>) {
   const bos: Faaliyet = { faaliyet: '', sorumluId: null, sorumluAd: null, termin: null, durum: 'acik' };
   const satirlar: Faaliyet[] = cevap !== undefined && 'faaliyetler' in cevap && cevap.faaliyetler.length > 0 ? cevap.faaliyetler : [bos];
   const yazSatir = (i: number, f: Faaliyet) => yaz({ faaliyetler: satirlar.map((s, a) => (a === i ? f : s)) });
@@ -219,7 +219,7 @@ function FaaliyetTablosu({ cevap, yaz, kapali, baslikId }: OgeOz<'faaliyet-tablo
               <tr key={i}>
                 <td data-baslik="Faaliyet" className="tc-frm-genis-hucre"><input className="tc-alan-kutu" aria-label={`${String(i + 1)}. faaliyet`} maxLength={300} disabled={kapali} value={s.faaliyet} onChange={(e) => yazSatir(i, { ...s, faaliyet: e.target.value })} /></td>
                 <td data-baslik="Sorumlu" className="tc-frm-genis-hucre tc-frm-sorumlu-hucre">
-                  <BagliSecici kaynak="kisi" kapali={kapali} sikisik etiket={`${String(i + 1)}. faaliyet sorumlusu`}
+                  <BagliSecici kaynak="kisi" kayitId={kayitId} oge={oge.anahtar} kapali={kapali} sikisik etiket={`${String(i + 1)}. faaliyet sorumlusu`}
                     deger={s.sorumluId === null ? null : { id: s.sorumluId, ad: s.sorumluAd ?? `Kişi ${String(s.sorumluId)}` }}
                     sec={(d) => yazSatir(i, { ...s, sorumluId: d?.id ?? null, sorumluAd: d?.ad ?? null })} />
                 </td>
@@ -242,13 +242,13 @@ function FaaliyetTablosu({ cevap, yaz, kapali, baslikId }: OgeOz<'faaliyet-tablo
   );
 }
 
-function OgeGirdisi(p: { oge: Oge; cevap: OgeCevabi | undefined; yaz: (c: OgeCevabi) => void; kapali: boolean; baslikId: string }) {
+function OgeGirdisi(p: { oge: Oge; cevap: OgeCevabi | undefined; yaz: (c: OgeCevabi) => void; kapali: boolean; baslikId: string; kayitId: number }) {
   const { oge } = p;
   switch (oge.tur) {
     case 'alan': return <AlanGirdisi {...p} oge={oge} />;
     case 'bagli-alan': {
       const b = p.cevap !== undefined && 'bagli' in p.cevap ? p.cevap.bagli : null;
-      return <BagliSecici kaynak={oge.kaynak} deger={b} sec={(d) => p.yaz({ bagli: d })} kapali={p.kapali} etiket={oge.baslik} />;
+      return <BagliSecici kaynak={oge.kaynak} kayitId={p.kayitId} oge={oge.anahtar} deger={b} sec={(d) => p.yaz({ bagli: d })} kapali={p.kapali} etiket={oge.baslik} />;
     }
     case 'kontrol-maddeleri': return <KontrolMaddeleri {...p} oge={oge} />;
     case 'puan-tablosu': return <PuanTablosu {...p} oge={oge} />;
@@ -259,7 +259,7 @@ function OgeGirdisi(p: { oge: Oge; cevap: OgeCevabi | undefined; yaz: (c: OgeCev
   }
 }
 
-function DoldurmaOgeleri({ ogeler, cevaplar, yaz, kapali }: { ogeler: readonly Oge[]; cevaplar: Cevaplar; yaz: (anahtar: string, c: OgeCevabi) => void; kapali: boolean }) {
+function DoldurmaOgeleri({ ogeler, cevaplar, yaz, kapali, kayitId }: { ogeler: readonly Oge[]; cevaplar: Cevaplar; yaz: (anahtar: string, c: OgeCevabi) => void; kapali: boolean; kayitId: number }) {
   const kok = useId();
   let no = 0;
   return (
@@ -275,7 +275,7 @@ function DoldurmaOgeleri({ ogeler, cevaplar, yaz, kapali }: { ogeler: readonly O
               {(o.tur === 'alan' || o.tur === 'bagli-alan') && o.zorunlu && <span className="tc-frm-zorunlu" aria-label="zorunlu"> *</span>}
             </h3>
             {o.ipucu && <p className="tc-frm-soluk">{o.ipucu}</p>}
-            <OgeGirdisi oge={o} cevap={cevaplar[o.anahtar]} yaz={(c) => yaz(o.anahtar, c)} kapali={kapali} baslikId={baslikId} />
+            <OgeGirdisi oge={o} cevap={cevaplar[o.anahtar]} yaz={(c) => yaz(o.anahtar, c)} kapali={kapali} baslikId={baslikId} kayitId={kayitId} />
           </li>
         );
       })}
@@ -320,7 +320,7 @@ function KayitFormu({ kayit }: { kayit: KayitCevabi }) {
             <Rozet ton={KAYIT_DURUMU[kayit.durum].ton}>{KAYIT_DURUMU[kayit.durum].ad}</Rozet>
             {kayit.baglam !== null && <span>{`${KAYIT_TURLERI[kayit.baglam.tur].ad}: ${kayit.baglam.ad}`}</span>}
           </p>
-          <DoldurmaOgeleri ogeler={s.icerik.ogeler} cevaplar={cevaplar} kapali={kapali} yaz={(a, c) => cevaplarYaz((onceki) => ({ ...onceki, [a]: c }))} />
+          <DoldurmaOgeleri ogeler={s.icerik.ogeler} cevaplar={cevaplar} kapali={kapali} kayitId={kayit.id} yaz={(a, c) => cevaplarYaz((onceki) => ({ ...onceki, [a]: c }))} />
           <ImzaBlogu
             hazirlayan={kayit.hazirlayan === null ? null : `${kayit.hazirlayan.ad} · ${zamanMetni(kayit.olusturma)}`}
             onaylayan={kayit.onaylayan === null ? null : `${kayit.onaylayan.ad} · ${zamanMetni(kayit.onayZamani)}`}

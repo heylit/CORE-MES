@@ -1,19 +1,21 @@
-import { useId, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import type { BAGLI_KAYNAKLAR } from '#paylasilan/sozlesme/formlar-sabitleri.ts';
 import { Dugme, Simge } from '../../ortak/arayuz/index.ts';
-import { useKayitAramasi, type KayitKaynagi } from '../../ortak/veri/kayit-aramasi.ts';
-import { KAYNAK_ADI, bagliSecim, bagliSorgusu } from './gorunum.ts';
+import { api } from '../../ortak/veri/api.ts';
+import { KAYNAK_ADI, bagliAdresi, bagliSecenekleri } from './gorunum.ts';
 
 export interface BagliDeger { id: number; ad: string }
 
-// Eski tür modül uçları sorulmaz; dizi sabit kalmalı, yoksa aramanın etkisi her çizimde yeniden koşar.
-const ESKI_KAYNAK_YOK: readonly KayitKaynagi[] = [];
+const BEKLEME_MS = 150;
 
 // Kâğıttaki kutu gibi satır içinde açılır (açılır katman değil): dar ekranda liste formun akışında kalır, kâğıt taşmaz.
-// Arama genel aramanın türüyle yapılır; sonuç kişinin okuma yetkisiyle sınırlıdır, bu yüzden boş sonuç yetkisizlik de olabilir.
+// Dolduran kaynağı okuma yetkisi olmasa da yalnız kod ve adla seçer (4016-3 b); `oge` sunucuya hangi öğe için arandığını söyler.
 // `sikisik`: tablo hücresinde tek satır: seçili kutuya basmak arar, yanında yalnız kaldır simgesi.
-export function BagliSecici({ kaynak, deger, sec, kapali, etiket, sikisik = false }: {
+export function BagliSecici({ kaynak, kayitId, oge, deger, sec, kapali, etiket, sikisik = false }: {
   kaynak: (typeof BAGLI_KAYNAKLAR)[number];
+  kayitId: number;
+  oge: string;
   deger: BagliDeger | null;
   sec: (d: BagliDeger | null) => void;
   kapali: boolean;
@@ -22,16 +24,25 @@ export function BagliSecici({ kaynak, deger, sec, kapali, etiket, sikisik = fals
 }) {
   const [aramada, aramadaYaz] = useState(false);
   const [metin, metinYaz] = useState('');
+  const [aranan, arananYaz] = useState('');
   const [etkin, etkinYaz] = useState(0);
   const kimlik = useId();
-  const arama = useKayitAramasi(ESKI_KAYNAK_YOK, aramada && metin.trim() !== '' ? bagliSorgusu(kaynak, metin) : '');
-  const secenekler = arama.sonuclar.flatMap((s) => {
-    const b = bagliSecim(kaynak, s);
-    return b === null ? [] : [{ ...b, baslik: s.baslik, aciklama: s.aciklama }];
+  useEffect(() => {
+    const zaman = window.setTimeout(() => arananYaz(metin.trim()), BEKLEME_MS);
+    return () => window.clearTimeout(zaman);
+  }, [metin]);
+  const adres = bagliAdresi(kaynak, kayitId, oge, aranan);
+  const arama = useQuery({
+    queryKey: ['formlar', 'bagli-secim', adres],
+    queryFn: async () => bagliSecenekleri(kaynak, await api.get<unknown>(adres)),
+    enabled: aramada && aranan.length >= 2,
+    placeholderData: keepPreviousData,
+    retry: false,
   });
+  const secenekler = aramada && aranan.length >= 2 ? (arama.data ?? []) : [];
 
   if (kapali || !aramada) {
-    const ac = () => { aramadaYaz(true); metinYaz(''); etkinYaz(0); };
+    const ac = () => { aramadaYaz(true); metinYaz(''); arananYaz(''); etkinYaz(0); };
     const metinYazisi = deger?.ad ?? (kapali ? '—' : `${KAYNAK_ADI[kaynak]} seçilmedi`);
     // Sıkışık hücrede seçili kutunun kendisi "değiştir" düğmesidir; yanında yalnız kaldır simgesi kalır.
     if (sikisik && !kapali) {
@@ -61,7 +72,7 @@ export function BagliSecici({ kaynak, deger, sec, kapali, etiket, sikisik = fals
     );
   }
 
-  const kapat = () => { aramadaYaz(false); metinYaz(''); };
+  const kapat = () => { aramadaYaz(false); metinYaz(''); arananYaz(''); };
   const secVeKapat = (s: BagliDeger) => { kapat(); if (s.id !== deger?.id || s.ad !== deger.ad) sec({ id: s.id, ad: s.ad }); };
   const kisa = metin.trim().length < 2;
   return (
@@ -80,21 +91,21 @@ export function BagliSecici({ kaynak, deger, sec, kapali, etiket, sikisik = fals
         />
         <Dugme onClick={kapat}>Vazgeç</Dugme>
       </span>
-      <ul id={kimlik} role="listbox" aria-label={etiket} aria-busy={arama.suruyor} className="tc-frm-bagli-liste">
+      <ul id={kimlik} role="listbox" aria-label={etiket} aria-busy={arama.isFetching} className="tc-frm-bagli-liste">
         {secenekler.map((s, sira) => (
           <li
             key={s.id} id={`${kimlik}-${String(sira)}`} role="option" aria-selected={s.id === deger?.id} data-etkin={sira === etkin}
             className="tc-frm-bagli-secenek" onMouseDown={(o) => o.preventDefault()} onClick={() => secVeKapat(s)} onMouseEnter={() => etkinYaz(sira)}
           >
-            <span className="tc-frm-bagli-kod">{s.baslik}</span>
+            <span className="tc-frm-bagli-kod">{s.ad}</span>
             {s.aciklama !== null && <small className="tc-frm-soluk">{s.aciklama}</small>}
           </li>
         ))}
       </ul>
       {kisa && <p className="tc-frm-soluk">En az iki harf yazın.</p>}
-      {!kisa && arama.hata && <p className="tc-frm-hata" role="alert">Arama yapılamadı; bağlantıyı kontrol edip yeniden yazın.</p>}
-      {!kisa && !arama.hata && !arama.suruyor && secenekler.length === 0 && (
-        <p className="tc-frm-soluk" role="status">Uyan kayıt yok ya da bu kaynağı görme yetkiniz yok.</p>
+      {!kisa && arama.isError && <p className="tc-frm-hata" role="alert">Arama yapılamadı; bağlantıyı kontrol edip yeniden yazın.</p>}
+      {!kisa && !arama.isError && !arama.isFetching && aranan === metin.trim() && secenekler.length === 0 && (
+        <p className="tc-frm-soluk" role="status">Uyan kayıt yok.</p>
       )}
     </div>
   );

@@ -16,6 +16,7 @@ describe('malzeme seçim arama ucu (kart #1319, karar 1321 b, gerçek PostgreSQL
   let app: FastifyInstance;
   let siparisci = '';
   let yetkisiz = '';
+  let dolduran = '';
 
   const vt = (): TestVeritabani['vt'] => {
     if (!ortam) throw new Error('Test veritabanı açılamadı (TMIV2_PG_* ve TMIV2_PG_TEST_DATABASE ayarlarını denetleyin).');
@@ -48,6 +49,7 @@ describe('malzeme seçim arama ucu (kart #1319, karar 1321 b, gerçek PostgreSQL
     };
     siparisci = await kisiKur('ms-siparis', 'gecici_siparis', 'sayfa.siparisler');
     yetkisiz = await kisiKur('ms-bos', 'gecici_bos', null);
+    dolduran = await kisiKur('ms-form', 'gecici_form', 'formlar.doldur');
     const sahip = ortam.sahip;
     await sahip.sorgu("INSERT INTO malzeme_katalog_kod_sirasi (onek, son_sira) VALUES ('SC-SCM-', 40) ON CONFLICT (onek) DO NOTHING");
     await sahip.sorgu(
@@ -77,6 +79,14 @@ describe('malzeme seçim arama ucu (kart #1319, karar 1321 b, gerçek PostgreSQL
     assert.deepEqual((await ara('q=secim sarfi 7')).sonuclar.map((s) => s.kod), ['SC-SCM-00007']);
     assert.deepEqual((await ara('q=SC-SCM&tur=hammadde')).sonuclar, []);
     assert.equal((await ara('q=SC-SCM&tur=sarf')).sonuclar.length, 30);
+  });
+
+  // 4016-3 b: formu dolduran bağlı alanda malzemeyi seçer; malzeme sayfası ona yine kapalı.
+  test('formu dolduran seçiciyi kullanır, malzeme listesini okuyamaz', async () => {
+    const c = await istek(dolduran, '/malzemeler/secim-ara?q=SC-SCM-00001');
+    assert.equal(c.durum, 200, JSON.stringify(c.govde));
+    assert.equal((c.govde as { sonuclar: unknown[] }).sonuclar.length, 1);
+    assert.equal((await istek(dolduran, '/malzeme-katalogu-kartlari')).durum, 403);
   });
 
   test('reddedilen: işlemsiz 403, oturumsuz 401; geçersiz tür ve sayfa 400', async () => {

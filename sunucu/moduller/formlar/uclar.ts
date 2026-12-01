@@ -1,7 +1,7 @@
 import { uc } from '#cekirdek/uc.ts';
 import {
   idParametresi, kayitAcGovdesi, kayitCevabi, kayitListesiCevabi, kayitListesiSorgusu, kayitYazGovdesi, sablonArsivleGovdesi, sablonEkleGovdesi, sablonKaydetGovdesi, sablonListesiCevabi, sablonTasarimCevabi, sablonYayinlaGovdesi,
-  yayinlanmisSablonCevabi,
+  secimAraCevabi, secimAraSorgusu, yayinlanmisSablonCevabi,
 } from '#paylasilan/sozlesme/formlar.ts';
 import * as servis from './servis.ts';
 
@@ -56,6 +56,15 @@ export const uclar = [
     govde: kayitYazGovdesi,
     cevap: kayitCevabi,
     isle: ({ db, kullanici, parametre, govde }) => servis.kayitKaydet(db, kullanici, parametre.id, govde),
+  }),
+  uc({
+    yontem: 'GET',
+    yol: '/formlar/kayitlar/:id/secim-ara',
+    yetki: 'formlar.doldur',
+    parametre: idParametresi,
+    sorgu: secimAraSorgusu,
+    cevap: secimAraCevabi,
+    isle: ({ db, kullanici, parametre, sorgu }) => servis.secimAra(db, kullanici, parametre.id, sorgu),
   }),
   uc({
     yontem: 'GET',
