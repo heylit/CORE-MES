@@ -43,6 +43,9 @@ describe('4059 biten işler vardiya sonunda listeden kalkar', () => {
     expect(l.map((x) => [x.pkg?.id, x.state]).sort()).toEqual([['a', 'done'], ['c', 'running']]);
     expect(oncekiVardiyadaBitti({ state: 'done' }, undefined, VARDIYA_BASI)).toBe(true);
     expect(oncekiVardiyadaBitti({ state: 'running' }, undefined, VARDIYA_BASI)).toBe(false);
+    // Sınır: tam vardiya başında biten bu vardiyanındır.
+    expect(oncekiVardiyadaBitti({ state: 'done' }, { at: VARDIYA_BASI }, VARDIYA_BASI)).toBe(false);
+    expect(oncekiVardiyadaBitti({ state: 'done' }, { at: VARDIYA_BASI - 1 }, VARDIYA_BASI)).toBe(true);
   });
   it('vardiya başı verilmezse ve önizlemede biten iş süzülmez', () => {
     const rs = { b: B('b', VARDIYA_BASI - 5) };

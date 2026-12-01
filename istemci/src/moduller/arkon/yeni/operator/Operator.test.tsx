@@ -1232,6 +1232,35 @@ describe('A1 Üretim Terminali kart okutma: teslim al ve iş aç (2928 a)', () =
   }, 40000);
 });
 
+// 4059 a: biten iş vardiya bitene kadar listede kalır; önceki vardiyada biten görünmez, vardiya değişince bu vardiyada biten de kalkar.
+// Vardiya tanımsızken vardiya başı gece yarısıdır (anlikVardiya); yalnız tarih sahtedir, zamanlayıcılar gerçek akar.
+describe('A1 Üretim Terminali biten işler vardiya sonunda kalkar (4059)', () => {
+  afterEach(() => { vi.useRealTimers(); });
+  it('önceki vardiyada biten listede yok, bu vardiyada biten var; vardiya değişince o da kalkar', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ['Date'] });
+    const simdi = new Date(); simdi.setHours(10, 0, 0, 0);
+    vi.setSystemTime(simdi);
+    const gece = new Date(simdi).setHours(0, 0, 0, 0);
+    const pk = (id: string, part: string) => ({ ...PAKET, id, no: `IE-${id}`, part });
+    const paketler = [pk('pk-4059-dun', 'Dünkü parça'), pk('pk-4059-bugun', 'Bugünkü parça'), pk('pk-4059-acik', 'Açık parça')];
+    const sonuc = (id: string, state: string, at: number) => ({ kimlik: id, surum: 1, govde: { id, no: `IE-${id}`, state, good: 20, scrap: 0, meas: {}, pins: [], at } });
+    sunucuKur(ISTASYONLU, { belgeler: {
+      pkgs: paketler.map((p) => ({ kimlik: p.id, surum: 1, govde: p })), kv: [{ kimlik: 'plant', surum: 1, govde: { v: TESIS } }],
+      results: [sonuc('pk-4059-dun', 'done', gece - 3_600_000), sonuc('pk-4059-bugun', 'done', gece + 3_600_000), sonuc('pk-4059-acik', 'queued', gece - 3_600_000)],
+    } });
+    arkonAc('/uretim-terminali');
+    await ekran();
+    const isler = () => document.querySelector('[aria-label="Sıradaki işler"]')?.textContent ?? '';
+    await waitFor(() => { expect(isler()).toContain('Bugünkü parça'); }, { timeout: 10000 });
+    expect(isler()).toContain('Açık parça');
+    expect(isler()).not.toContain('Dünkü parça');
+    // Ertesi gün: yeni vardiya başı; bugün biten de kalkar, açık iş kalır.
+    vi.setSystemTime(new Date(simdi).setDate(simdi.getDate() + 1));
+    await waitFor(() => { expect(isler()).not.toContain('Bugünkü parça'); }, { timeout: 10000 });
+    expect(isler()).toContain('Açık parça');
+  }, 40000);
+});
+
 describe('A1 Üretim Terminali CORE reddi bildirimi', () => {
   const RET = 'Bu işte Deneme Kişi de çalışıyor.';
   const reddet = (durum: string, tmiDurum?: string) => (tur: string, satirlar: Record<string, unknown>[]) => {
