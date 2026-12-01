@@ -77,8 +77,8 @@ async function genisPanel(page: Page, proje: string): Promise<void> {
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
   const sira = page.getByRole('region', { name: 'Sıradaki işler' });
   await expect(sira.getByRole('button', { name: /· ekranda$/ })).toBeVisible();
-  const [malzeme, kadran] = await Promise.all([page.getByRole('meter', { name: 'Elde %90' }).boundingBox(), page.locator('.tc-ay1-kadran').first().boundingBox()]);
-  expect(malzeme && kadran ? ayri(malzeme, kadran) : false, 'Elde hapı kadrana biniyor').toBe(true);
+  const [malzeme, kadran] = await Promise.all([page.getByRole('meter', { name: 'Elde %90' }).boundingBox(), page.locator('.tc-sp').first().boundingBox()]);
+  expect(malzeme && kadran ? ayri(malzeme, kadran) : false, 'Elde kutusu sayı paneline biniyor').toBe(true);
   await expect(page.getByRole('meter', { name: /^Üretilen %/ })).toBeVisible();
   const klasor = process.env['TMIV2_EKRAN_GORUNTU']?.trim();
   if (klasor) await page.screenshot({ path: `${klasor}/rota-${proje}.png` });
@@ -137,8 +137,8 @@ test.describe('rota şeridi elle kayar', () => {
       return gorunur ? Math.abs(sinirli - ol.scrollLeft) : 998;
     })).toBeLessThan(3);
     await expect(ekranda).toBeVisible();
-    const [malzeme, kadran] = await Promise.all([page.getByRole('meter', { name: 'Elde %90' }).boundingBox(), page.locator('.tc-ay1-kadran').first().boundingBox()]);
-    expect(malzeme && kadran ? ayri(malzeme, kadran) : false, 'Elde hapı kadrana biniyor').toBe(true);
+    const [malzeme, kadran] = await Promise.all([page.getByRole('meter', { name: 'Elde %90' }).boundingBox(), page.locator('.tc-sp').first().boundingBox()]);
+    expect(malzeme && kadran ? ayri(malzeme, kadran) : false, 'Elde kutusu sayı paneline biniyor').toBe(true);
     // Sayacın çevresinde Elde (malzeme, 9 / 10 adetlik) ve üretilen göstergesi.
     await expect(page.getByRole('meter', { name: 'Elde %90' })).toBeVisible();
     await expect(page.getByRole('meter', { name: /^Üretilen %/ })).toBeVisible();
