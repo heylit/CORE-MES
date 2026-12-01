@@ -47,8 +47,9 @@ export interface FormHatasi {
   hedef?: string;
 }
 
-// Formun altında, kayarken ekranın altına yapışır; birincil düğme en sağdadır (çocukların son öğesi). Gönderilmeyen formda
-// hatalar burada toplanır: alanın yanında kısa cümle, burada alana götüren liste.
+// Düğme çubuğu formun altında, kayarken ekranın altına yapışır; birincil düğme en sağdadır (çocukların son öğesi). Gönderilmeyen
+// formda hatalar çubuğun hemen üstünde toplanır: alanın yanında kısa cümle, burada alana götüren liste. Özet yapışmaz: telefonda
+// yapışan özet düzeltilecek alanın üstünü örtüyordu.
 export function FormEylemleri({ hatalar = [], genelHata = null, children }: {
   hatalar?: readonly FormHatasi[];
   genelHata?: string | null;
@@ -62,7 +63,7 @@ export function FormEylemleri({ hatalar = [], genelHata = null, children }: {
     kutu.focus();
   };
   return (
-    <div className="tc-feylem">
+    <>
       {(hatalar.length > 0 || genelHata !== null) && (
         <div className="tc-fozet" role="alert">
           <Simge ad="alert" boyut="k" />
@@ -85,7 +86,7 @@ export function FormEylemleri({ hatalar = [], genelHata = null, children }: {
           </div>
         </div>
       )}
-      <div className="tc-feylem-dugmeler">{children}</div>
-    </div>
+      <div className="tc-feylem">{children}</div>
+    </>
   );
 }

@@ -34,6 +34,9 @@ describe('4088 ortak form düzeni', () => {
     );
     const ozet = screen.getByRole('alert');
     expect(ozet.textContent).toContain('Gönderilmedi: 3 alanı düzeltin.');
+    // Yapışan çubukta yalnız düğmeler durur; özet hemen üstünde akışta kalır (telefonda alanı örtmesin).
+    expect(ozet.closest('.tc-feylem')).toBeNull();
+    expect(ozet.nextElementSibling?.className).toBe('tc-feylem');
     expect(within(ozet).queryByRole('link', { name: 'C eksik' })).toBeNull();
     fireEvent.click(within(ozet).getByRole('link', { name: 'B eksik' }));
     expect(document.activeElement).toBe(screen.getByLabelText('B'));

@@ -18,12 +18,11 @@
 
 .tc-fzorunlu-not { color: var(--muted); font-size: var(--yazi-s); white-space: nowrap; }
 
-/* Eylem çubuğu kartın zeminini taşır: altına yapışınca arkasındaki alan okunmaz olur, kaymaz. */
+/* Düğme çubuğu kartın zeminini taşır: altına yapışınca arkasındaki alan okunmaz olur, kaymaz. Yalnız düğmeler yapışır. */
 .tc-feylem {
-  position: sticky; bottom: 0; z-index: 2; display: grid; gap: var(--b-3);
+  position: sticky; bottom: 0; z-index: 2; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--b-2);
   padding: var(--b-3) 0; border-top: 1px solid var(--edge); background: var(--panel-solid);
 }
-.tc-feylem-dugmeler { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--b-2); }
 .tc-fozet {
   display: flex; align-items: flex-start; gap: var(--b-3); padding: var(--b-3);
   border: 1px solid var(--stop); border-radius: var(--yari-2); color: var(--ink);
@@ -41,5 +40,5 @@
   .tc-fhucre-kisa, .tc-fhucre-orta, .tc-fhucre-yarim { grid-column: 1 / -1; }
   .tc-fbolum-araclar { width: 100%; }
   .tc-fbolum-araclar > .tc-dugme { flex: 1 1 auto; }
-  .tc-feylem-dugmeler > .tc-dugme { flex: 1 1 0; white-space: nowrap; }
+  .tc-feylem > .tc-dugme { flex: 1 1 0; white-space: nowrap; }
 }
