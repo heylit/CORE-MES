@@ -11,6 +11,10 @@
   display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--b-3);
   padding-block: var(--b-2); border-block-end: var(--cizgi-ince) solid var(--edge);
 }
+/* Dar ekranda (büyük yazıda da) ad ve açıklama tam genişlikte kalsın diye denetim metnin altına iner. */
+@media (max-width: 479px) {
+  .tc-ay6-satir { grid-template-columns: minmax(0, 1fr); justify-items: start; }
+}
 .tc-ay6-metin { display: grid; gap: var(--b-1); min-width: 0; flex: 1; }
 .tc-ay6-metin small, .tc-ay6-soluk { color: var(--muted); font-size: var(--yazi-s); margin: 0; }
 .tc-ay6-kilit { display: flex; align-items: center; gap: var(--b-2); color: var(--muted); font-size: var(--yazi-s); margin: 0; }

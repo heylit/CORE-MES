@@ -555,8 +555,14 @@ test.describe('A6 Ayarlar ve çağrı bandı', () => {
     const satir = bolum.locator('.tc-ay6-satir').filter({ has: page.getByRole('spinbutton', { name: 'Dokunulmazsa kilitle (dk)' }) });
     const [s, k, ad] = await Promise.all([satir.boundingBox(), kutu.boundingBox(), satir.locator('b').first().boundingBox()]);
     if (s === null || k === null || ad === null) throw new Error('satır ölçülemedi');
-    expect(k.x + k.width, 'kutu satırın sağında').toBeGreaterThan(s.x + s.width - 2);
-    expect(k.x, 'kutu adın sağında').toBeGreaterThan(ad.x + ad.width);
+    if ((page.viewportSize()?.width ?? 0) >= 480) {
+      expect(k.x + k.width, 'kutu satırın sağında').toBeGreaterThan(s.x + s.width - 2);
+      expect(k.x, 'kutu adın sağında').toBeGreaterThan(ad.x + ad.width);
+    } else {
+      // Dar ekranda metin tam genişlikte, denetim altında (Arayüz 2 bakışı, 360'ta %130 yazı).
+      expect(k.y, 'kutu adın altında').toBeGreaterThanOrEqual(ad.y + ad.height);
+      expect(Math.abs(k.x - ad.x), 'kutu metinle aynı sol kenarda').toBeLessThanOrEqual(2);
+    }
     expect(await satir.locator('.tc-alan-etiket').evaluate((e) => e.getBoundingClientRect().width), 'kutu etiketi görünmez').toBeLessThanOrEqual(1);
     const anahtar = bolum.getByRole('switch', { name: 'Terminale göndermede kalite onayı' });
     const [s2, a2] = await Promise.all([bolum.locator('.tc-ay6-satir').filter({ has: page.getByRole('switch', { name: 'Terminale göndermede kalite onayı' }) }).boundingBox(), anahtar.boundingBox()]);
