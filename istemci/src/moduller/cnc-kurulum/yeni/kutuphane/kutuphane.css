@@ -26,6 +26,9 @@
 .tc-cl-tutamak { display: none; }
 .tc-cl-onizleme { position: relative; height: var(--ekran-boy-40); max-height: calc(var(--cekmece-genis) * .6); border-radius: var(--yari-2); overflow: hidden; background: var(--bg2); border: var(--cizgi-ince) solid var(--edge); touch-action: none; }
 .tc-cl-dondur { position: absolute; right: var(--b-2); bottom: var(--b-2); font-size: var(--yazi-xs); color: var(--muted); pointer-events: none; }
+/* Kütüphane kaleminin başka ekranda (Takımhane) gösterilen çizimi: 2B/3D seçimi üstte. */
+.tc-cl-gorunum { display: grid; gap: var(--b-2); justify-items: start; }
+.tc-cl-gorunum > .tc-cl-onizleme { width: 100%; }
 .tc-cl-ayrinti, .tc-cl-ozet { display: grid; gap: var(--b-2); padding: var(--b-3); border-radius: var(--yari-2); background: var(--panel); border: var(--cizgi-ince) solid var(--edge); }
 .tc-cl-kategori { font-size: var(--yazi-xs); font-weight: 700; letter-spacing: var(--harf-aralik-10); color: var(--tc-cl-raf); }
 .tc-cl-ad { margin: 0; font-size: var(--yazi-l); }

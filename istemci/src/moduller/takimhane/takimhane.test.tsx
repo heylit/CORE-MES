@@ -24,8 +24,8 @@ function ac(icerik: ReactNode) {
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 describe('Takımhane', () => {
-  it('rotalar sayfanın beş yolunu açar', () => {
-    expect(rotalar.map((r) => r.yol)).toEqual(['/takimhane', '/takimhane/aparat', '/takimhane/emirler', '/takimhane/cikis-iade', '/takimhane/baslangic']);
+  it('rotalar sayfanın altı yolunu açar', () => {
+    expect(rotalar.map((r) => r.yol)).toEqual(['/takimhane', '/takimhane/kutuphane', '/takimhane/aparat', '/takimhane/emirler', '/takimhane/cikis-iade', '/takimhane/baslangic']);
   });
 
   it('sipariş noktası yoksa durum uydurulmaz: yalnız sıfır bilinir', () => {

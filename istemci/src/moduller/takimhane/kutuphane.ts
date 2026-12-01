@@ -16,6 +16,8 @@ export interface KutuphaneSatiri {
   ad: string;
   kod: string | null;
   takim: TakimSatiri | null;
+  // CNC Kurulum'un hazır (örnek) kataloğundan gelen ve stok kartı açılmamış kalem: atölyenin gerçek kaydı değildir, öyle işaretlenir.
+  ornek: boolean;
 }
 
 // Kütüphanedeki her kalem bir satırdır; kartı olmayan kalem de görünür (açılış ondan başlar). Kütüphaneye bağlı olmayan ya da
@@ -29,12 +31,12 @@ export function kutuphaneSatirlari(raflar: readonly KutuphaneRafi[], takimlar: r
     for (const k of r.kalemler) {
       const takim = kartlar.get(k.kimlik) ?? null;
       if (takim) kullanilan.add(k.kimlik);
-      satirlar.push({ anahtar: `k:${k.kimlik}`, raf: r.baslik, rafAnahtari: r.anahtar, kimlik: k.kimlik, ad: k.ad, kod: k.kod, takim });
+      satirlar.push({ anahtar: `k:${k.kimlik}`, raf: r.baslik, rafAnahtari: r.anahtar, kimlik: k.kimlik, ad: k.ad, kod: k.kod, takim, ornek: k.ornek && takim === null });
     }
   }
   for (const t of takimlar) {
     if (t.kutuphaneKimligi !== null && kullanilan.has(t.kutuphaneKimligi)) continue;
-    satirlar.push({ anahtar: `t:${String(t.kartKimlik)}`, raf: BAGSIZ_RAF, rafAnahtari: null, kimlik: null, ad: t.ad, kod: t.kod, takim: t });
+    satirlar.push({ anahtar: `t:${String(t.kartKimlik)}`, raf: BAGSIZ_RAF, rafAnahtari: null, kimlik: null, ad: t.ad, kod: t.kod, takim: t, ornek: false });
   }
   return satirlar;
 }
@@ -91,6 +93,9 @@ export function satirEylemi(s: KutuphaneSatiri): SatirEylemi {
   if (s.kimlik === null) return 'bagla';
   return t.gozler.length === 0 ? 'acilis' : 'sayim';
 }
+
+// İlk görünüm: kartlı kalem varsa onlar; hiç kart yoksa liste boş açılmasın, örnek kütüphanenin bütün kalemleri görünür.
+export const ilkSuzgec = (satirlar: readonly KutuphaneSatiri[]): ListeSuzgeci => (satirlar.some((s) => s.takim !== null) ? 'kartli' : 'hepsi');
 
 export const LISTE_SUZGECLERI = [
   { deger: 'kartli', baslik: 'Kartlı' },

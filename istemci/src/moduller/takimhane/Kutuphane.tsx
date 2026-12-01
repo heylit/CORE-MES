@@ -9,7 +9,7 @@ import { anahtarlar } from './anahtarlar.ts';
 import { adetMetni } from './gosterim.ts';
 import { IkiGorunum, KompaktListe } from './KompaktListe.tsx';
 import {
-  BAGSIZ_RAF, LISTE_SUZGECLERI, SATIR_DURUMU_ADI, SATIR_DURUMU_TONU, satirDurumu, satirEylemi, suz, takimTuruOnerisi, capOnerisi, TAKIM_TURLERI,
+  BAGSIZ_RAF, LISTE_SUZGECLERI, SATIR_DURUMU_ADI, ilkSuzgec, SATIR_DURUMU_TONU, satirDurumu, satirEylemi, suz, takimTuruOnerisi, capOnerisi, TAKIM_TURLERI,
   type KutuphaneSatiri, type ListeSuzgeci, type TakimTuru,
 } from './kutuphane.ts';
 import './takimhane.css';
@@ -23,6 +23,11 @@ const gozMetni = (t: TakimSatiri | null) => {
   return t.gozler.length > 1 ? `${ilk.kod} +${String(t.gozler.length - 1)} göz` : ilk.kod;
 };
 const omurMetni = (t: TakimSatiri | null) => (t?.omurYuzde == null ? '—' : `%${String(t.omurYuzde)}`);
+
+// Hazır katalogdan gelen, kartı açılmamış kalem: gerçek stok kaydı gibi görünmesin.
+export function OrnekRozeti() {
+  return <span title="Takım referans kütüphanesinden; stok kartı yok"><Rozet ton="pasif">Referans</Rozet></span>;
+}
 
 function DurumRozeti({ s }: { s: KutuphaneSatiri }) {
   const d = satirDurumu(s);
@@ -45,10 +50,10 @@ function SatirDugmesi({ s, ac }: { s: KutuphaneSatiri; ac: (s: KutuphaneSatiri, 
 // Takımhane listesi: CNC kütüphanesinin rafları; her adet bir Stok raf gözündedir. Raf başlıkları katlanır.
 export function KutuphaneListesi({ satirlar, satirSec, ac }: {
   satirlar: readonly KutuphaneSatiri[];
-  satirSec: (t: TakimSatiri) => void;
+  satirSec: (s: KutuphaneSatiri) => void;
   ac: (s: KutuphaneSatiri, e: PencereTuru) => void;
 }) {
-  const [suzgec, suzgecYaz] = useState<ListeSuzgeci>('kartli');
+  const [suzgec, suzgecYaz] = useState<ListeSuzgeci>(() => ilkSuzgec(satirlar));
   const [raf, rafYaz] = useState('');
   const [ara, araYaz] = useState('');
   const [sayfa, sayfaYaz] = useState(1);
@@ -61,7 +66,7 @@ export function KutuphaneListesi({ satirlar, satirSec, ac }: {
       anahtar: 'kalem', baslik: 'Kalem',
       hucre: (s) => (
         <span className="tc-tkm-ad">
-          <span>{s.ad}</span>
+          <span>{s.ad}{s.ornek && <> <OrnekRozeti /></>}</span>
           <span className="tc-tkm-soluk mono">{[s.kod, s.takim && s.takim.kod !== s.kod ? s.takim.kod : null].filter(Boolean).join(' · ')}</span>
         </span>
       ),
@@ -89,7 +94,7 @@ export function KutuphaneListesi({ satirlar, satirSec, ac }: {
         masa={(
           <Tablo
             etiket="Takım kütüphanesi" sutunlar={sutunlar} satirlar={gorunen} satirAnahtari={(s) => s.anahtar}
-            satirSec={(s) => { if (s.takim) satirSec(s.takim); }} sayfalama={sayfalama}
+            satirSec={satirSec} sayfalama={sayfalama}
             grup={{ yol: (s) => [s.raf], baslik: (y) => y[0] ?? '' }}
             bosMesaj={suzgec === 'kartli' ? 'Kartı olan takım yok. "Tümü" ile kütüphanenin bütün kalemleri görünür.' : 'Bu süzgeçte kalem yok.'}
             arac={{
@@ -111,9 +116,12 @@ export function KutuphaneListesi({ satirlar, satirSec, ac }: {
             {gorunen.length === 0 ? <p className="tc-tkm-bos">Bu süzgeçte kalem yok.</p> : (
               <KompaktListe
                 etiket="Takım kütüphanesi" satirlar={gorunen} satirAnahtari={(s) => s.anahtar}
-                baslik={(s) => (s.takim
-                  ? <button type="button" className="tc-tkm-kompakt-dugme" onClick={() => { if (s.takim) satirSec(s.takim); }}>{s.ad}</button>
-                  : s.ad)}
+                baslik={(s) => (
+                  <>
+                    <button type="button" className="tc-tkm-kompakt-dugme" onClick={() => { satirSec(s); }}>{s.ad}</button>
+                    {s.ornek && <> <OrnekRozeti /></>}
+                  </>
+                )}
                 sag={(s) => (s.takim ? `${adetMetni(s.takim.konumlar.raf)} rafta` : '—')}
                 alt={(s) => [s.kod ?? s.takim?.kod, gozMetni(s.takim) ?? 'göz yok', s.raf === BAGSIZ_RAF ? null : s.raf].filter(Boolean).join(' · ')}
                 ek={(s) => <><DurumRozeti s={s} /><SatirDugmesi s={s} ac={ac} /></>}
