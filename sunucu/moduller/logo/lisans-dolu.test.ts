@@ -46,6 +46,8 @@ describe('4092: lisans dolu sınıflaması', () => {
     assert.match(okumaHataIletisi(kapali.tur, ileti(kapali)), /^Logo yardımcısına ulaşılamadı: Köprüye ulaşılamadı \(ECONNREFUSED\)/);
     const firma = cevabiYorumla(503, { success: false, neden: 'baglanamadi', adim: 'CompanyLogin', kod: -7, ileti: 'x', beklemeSn: 0 } as never, SIMDI);
     assert.equal(sonucBasligi(firma.tur, ileti(firma)), 'Logo oturumu açılamadı');
+    const kodsuz = cevabiYorumla(503, { success: false, error: 'Logo UserLogin false: Kullanıcı sayısı limiti aşılmıştır', neden: 'baglanamadi', adim: 'UserLogin', ileti: null, beklemeSn: 0 } as never, SIMDI);
+    assert.equal(sonucBasligi(kodsuz.tur, ileti(kodsuz)), 'Logo lisansı dolu', 'yeni yardımcı kod okuyamadıysa error metni yeter');
     const eskiBaska = cevabiYorumla(503, { success: false, error: 'Logo CompanyLogin false' }, SIMDI);
     assert.equal(sonucBasligi(eskiBaska.tur, ileti(eskiBaska)), 'Logo oturumu açılamadı');
   });
@@ -89,6 +91,16 @@ describe('4092: günlükte art arda aynı bağlantı hatası tek satır', () => 
   });
 
   test('ulaşılamadı hataları sayıları dışında aynıysa toplanır; okuma hatasında belge listesi boştur', () => {
+    const rakam = gunlukTekrarlariniTopla([
+      satir(2, 2, 4, 'Logo oturumu açılamadı (CompanyLogin, kod -7), belge gönderilmedi.'),
+      satir(1, 1, 5, 'Logo oturumu açılamadı (CompanyLogin, kod -8), belge gönderilmedi.'),
+    ]);
+    assert.equal(rakam.length, 1, 'yalnız sayısı farklı iletiler aynı hatadır');
+    const lisansMetni = gunlukTekrarlariniTopla([
+      satir(2, 2, 4, `${lisans(1)} Logo: [code=-93] Kullanıcı sayısı limiti aşılmıştır`),
+      satir(1, 1, 5, `${lisans(2)} Logo: Logo Connect false: Kullanıcı sayısı limiti aşılmıştır.`),
+    ]);
+    assert.equal(lisansMetni.length, 1, 'lisans dolu: Logo metni farklı olsa da tek satır');
     const t = gunlukTekrarlariniTopla([
       satir(2, 2, null, 'Logo yardımcısına ulaşılamadı: Köprüye ulaşılamadı (ECONNREFUSED).', 'irsaliye'),
       satir(1, 1, null, 'Logo yardımcısına ulaşılamadı: Köprüye ulaşılamadı (ECONNREFUSED).', 'irsaliye'),
