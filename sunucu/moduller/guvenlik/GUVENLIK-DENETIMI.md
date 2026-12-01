@@ -15,7 +15,7 @@
 | Sunucu durumu | Salt okuma, `guvenlik.oku`; son hatalarda yalnız ileti, hata türü ve iletisi, zaman ve hata kodu (istek gövdesi ve başlığı yok); okunamayan kaynak "bilinmiyor"; ağ sürücüsündeki disk 2 sn'de bırakılır | `servis.ts sunucuDurumu`; test `sunucu durumu` |
 | Dış çağrı | Yok: e-posta, SMS, telemetri, CDN yok; kritik alarm uygulama içi bildirim ve Windows olay günlüğüdür (1365 a) | kod; bildirim türü e-postası kapalı |
 | Reddedilen istek kaydı | Kayıtta parola, çerez, gövde ve sorgu dizgesi yok; kayıtlı uçta yol kalıbı, yok adreste temizlenmiş ve 200 karakterle kesilmiş yol; tablo yalnız eklenir, 90 gün | çekirdek `red-kaydi.ts`; göç `20261030164000`; test `saklama` |
-| Otomatik yanıt | Yok (1362 a): alarm oturum kapatmaz, hesap ya da cihaz kilitlemez | `servis.ts alarmiDuyur` |
+| Otomatik yanıt | Var (4119 a; 1362 a'nın yerine): adres taraması yapan cihaz 60 dk bütün isteklerden, bir cihazdan çok adla giriş deneyen cihaz 30 dk girişten engellenir; her kural Sistem Ayarları'nda Kapalı / Yalnız kaydet / Engelle. Kayıtlı ortak cihaz (çerezle), VPN aralığı, sunucu ve vekil adresi ile son etkin yöneticinin açık oturumlu cihazı cihaz engelinden muaftır (4119 eki 2). Engellenene tek genel ileti gider (403, neden/eşik/süre yok, yalnız başvuru kodu G-xxxx; 4119 eki 1); ayrıntı yalnız Güvenlik Merkezi'nde. Engel yöneticiden tek tuşla kalkar | `servis.ts cihazEngelleriniYaz`, `cekirdek/cihaz-engeli.ts`, `engel.test.ts` |
 | Olay günlüğü | Windows'un kendi `eventcreate` aracı, kurum içi, dışarı çağrı değil; hata için dakikada en çok bir olay, kritik güvenlik alarmı ayrı kimlikle (200) her yeni alarmda | çekirdek `olay-gunlugu.ts` |
 | Gerçek veri | Testlerde uydurma ad ve 10.0.0.0/8 adresleri | testler |
 

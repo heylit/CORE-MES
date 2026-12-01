@@ -188,7 +188,48 @@ export const kurallarCevabi = z.object({
   durmaEsigiDk: z.number().int(),
 });
 
+// Otomatik engeller (4119 a). Kural adları göçteki listeyle aynıdır; ilk dilimde yalnız ilk ikisi yazılır. Kip "kaydet": engel
+// uygulanmadı, eşik aşıldı diye yazıldı (ölçüm). Durum sunucuda hesaplanır: etkin, süresi doldu ya da kaldırıldı.
+export const ENGEL_KIPLERI = ['kapali', 'kaydet', 'engelle'] as const;
+export type EngelKipi = (typeof ENGEL_KIPLERI)[number];
+export const ENGEL_KURALLARI = ['adres-taramasi', 'cok-ad', 'yetki-reddi', 'istek-siniri', 'toplu-islem', 'mesai-disi'] as const;
+export const ENGEL_KAPSAMLARI = ['tum', 'giris', 'kisi', 'islem'] as const;
+export const ENGEL_DURUMLARI = ['etkin', 'bitti', 'kaldirildi', 'kayit'] as const;
+export type EngelKurali = (typeof ENGEL_KURALLARI)[number];
+export type EngelKapsami = (typeof ENGEL_KAPSAMLARI)[number];
+export type EngelDurumu = (typeof ENGEL_DURUMLARI)[number];
+// Liste görünümü: "etkin" yalnız uygulanmakta olanlar (varsayılan); "hepsi" kaydet kipi ve bitenler dahil.
+export const ENGEL_GORUNUMLERI = ['etkin', 'hepsi'] as const;
+
+// Engellenen kullanıcıya gösterilen başvuru kodu (4119 eki 1): kaydın kimliğidir, neden ve tür taşımaz.
+export const basvuruKodu = (id: number): string => `G-${String(id).padStart(4, '0')}`;
+
+export const engelSemasi = z.object({
+  id: z.number().int(),
+  basvuruKodu: z.string(),
+  kural: z.enum(ENGEL_KURALLARI),
+  kip: z.enum(['kaydet', 'engelle']),
+  kapsam: z.enum(ENGEL_KAPSAMLARI),
+  ip: metinVeyaYok,
+  kisiId: z.number().int().nullable(),
+  kisiAdi: metinVeyaYok,
+  sayi: z.number().int().min(1),
+  basladi: zamanSemasi,
+  bitis: zamanSemasi,
+  durum: z.enum(ENGEL_DURUMLARI),
+  kaldiranAdi: metinVeyaYok,
+  kaldirildi: zamanSemasi.nullable(),
+});
+export const engelListeSorgusu = z.object({ ...sayfaSorguAlanlari, gorunum: z.enum(ENGEL_GORUNUMLERI).prefault('etkin') });
+export const engelListeCevabi = listeCevapSemasi(engelSemasi);
+// Kaldırma durum komutudur (kilit açma gibi): yinelenen istek kaldıracak engel bulamaz, 404 alır.
+export const engelKaldirGovdesi = z.object({}).strict();
+
 export type Alarm = z.output<typeof alarmSemasi>;
+export type Engel = z.output<typeof engelSemasi>;
+export type EngelListeCevabi = z.output<typeof engelListeCevabi>;
+export type EngelListeSorgusu = z.input<typeof engelListeSorgusu>;
+export type EngelGorunumu = (typeof ENGEL_GORUNUMLERI)[number];
 export type AlarmListeCevabi = z.output<typeof alarmListeCevabi>;
 export type AlarmListeSorgusu = z.input<typeof alarmListeSorgusu>;
 export type AlarmOnaylaGovdesi = z.input<typeof alarmOnaylaGovdesi>;
