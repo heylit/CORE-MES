@@ -91,6 +91,12 @@ export interface HamOlcu {
   iscilikMaliyeti: number | null;
 }
 
+// OE-19: saat ücreti TRY'ye bugünün kuruyla çevrilir (proje maliyetiyle aynı kur); kuru olmayan para biriminde ücret bilinmez (null).
+export function saatUcretiTl(birimMaliyet: string, paraBirimi: string, kurlar: ReadonlyMap<string, number>): number | null {
+  const kur = kurlar.get(paraBirimi);
+  return kur === undefined ? null : Number(birimMaliyet) * kur;
+}
+
 // OE-06: makine maliyeti = planlı saat x istasyonun saat maliyeti. Planlı süre ya da maliyet yoksa null.
 export function makineMaliyeti(planliDk: number | null, saatMaliyeti: number | null): number | null {
   return planliDk === null || saatMaliyeti === null ? null : (planliDk / 60) * saatMaliyeti;

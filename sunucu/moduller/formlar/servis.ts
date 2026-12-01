@@ -6,6 +6,7 @@ import { islemVarMi } from '#cekirdek/yetki.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
 import { baglamSemasi, ogeCevabiSemasi, sablonIcerigiSemasi } from '#paylasilan/sozlesme/formlar.ts';
 import type {
+  FormAyariCevabi, FormAyariVerisi, KategoriEkleVerisi, KategoriKaydetVerisi, KategorilerCevabi, NumaraCevabi,
   KayitBaglami, KayitCevabi, KayitGeriGonderVerisi, KayitListesiCevabi, SecimAraCevabi, KayitYazVerisi, OgeCevabi, SablonIcerigi, SablonBilgisi, SablonKaydetVerisi, SablonListesiCevabi, SablonTasarimCevabi, SablonYayinlaVerisi, YayinlanmisSablonCevabi,
 } from '#paylasilan/sozlesme/formlar.ts';
 import { basDeseni, icindeDeseni, aramaSade, type KayitAramaKaynagi } from '#paylasilan/kayit-aramasi.ts';
@@ -17,7 +18,7 @@ import { kayitAramaKaynaklari as kisiKaynaklari } from '../kisiler/disari.ts';
 import { kayitAramaKaynaklari as firmaKaynaklari } from '../musteri-tedarikci/disari.ts';
 import { kisiAdlari, kisininRolleri } from '../kisiler/disari.ts';
 import {
-  KAYIT_YOK, SABLON_YOK, baglamCevaplari, cevapHatalari, dolduranRolReddi, onayReddi, secimKaynagi, secimSatiri, doldurmaReddi, sablonHatalari, satirSonuclari, yazmaReddi,
+  KATEGORI_YOK, KAYIT_YOK, SABLON_YOK, numaraBasi, siradakiNumara, baglamCevaplari, cevapHatalari, dolduranRolReddi, onayReddi, secimKaynagi, secimSatiri, doldurmaReddi, sablonHatalari, satirSonuclari, yazmaReddi,
 } from './kurallar.ts';
 import * as sorgular from './sorgular.ts';
 
@@ -25,19 +26,26 @@ const KISITLAR = {
   formlar_sablon_kod_tek: { ileti: 'Bu doküman no başka bir şablonda kullanılıyor.', alan: 'bilgi.kod' },
   formlar_sablon_surumu_rev_tek: { ileti: 'Bu revizyon no bu şablonda zaten yayınlanmış.', alan: 'revNo' },
 };
+const KATEGORI_KISITLARI = {
+  formlar_kategori_kod_tek: { ileti: 'Bu bölüm kodu başka bir bölümde kullanılıyor.', alan: 'kod' },
+  formlar_kategori_ad_tek: { ileti: 'Bu bölüm adı zaten var.', alan: 'ad' },
+};
 
 // Saklanan içerik uygulamanın yazdığıdır; okurken yine sözleşmeden geçer ki bozuk satır sessizce ekrana gitmesin.
 const icerikOku = (ham: unknown) => sablonIcerigiSemasi.parse(ham);
 
-const bilgiSatiri = (b: SablonBilgisi): sorgular.SablonBilgiSatiri => ({
-  kod: b.kod, ad: b.ad, kategori: b.kategori, yon: b.yon, dolduranRoller: b.dolduranRoller, onaylayanRoller: b.onaylayanRoller,
-});
+// Kategori yazısı seçilen bölümün adıdır; bölüm yoksa doğrulama hatası.
+async function bilgiSatiri(db: Db, b: SablonBilgisi): Promise<sorgular.SablonBilgiSatiri> {
+  const k = await sorgular.kategori(db, b.kategoriId);
+  if (k === null) throw dogrulama(KATEGORI_YOK, 'bilgi.kategoriId');
+  return { kod: b.kod, ad: b.ad, kategori: k.ad, kategoriId: k.id, yon: b.yon, dolduranRoller: b.dolduranRoller, onaylayanRoller: b.onaylayanRoller };
+}
 
 export async function sablonListesi(db: Db, yalnizYayinda: boolean): Promise<SablonListesiCevabi> {
   const satirlar = await sorgular.sablonlar(db, yalnizYayinda);
   return {
     sablonlar: satirlar.map((s) => ({
-      id: s.id, kod: s.kod, ad: s.ad, kategori: s.kategori, durum: s.durum, yon: s.yon, revNo: s.rev_no, revTarihi: s.rev_tarihi,
+      id: s.id, kod: s.kod, ad: s.ad, kategori: s.kategori, kategoriId: s.kategori_id, durum: s.durum, yon: s.yon, revNo: s.rev_no, revTarihi: s.rev_tarihi,
       guncelleme: s.guncelleme, surum: s.surum,
     })),
   };
@@ -50,7 +58,8 @@ export async function sablonTasarimi(db: Db, id: number): Promise<SablonTasarimC
   const adlar = await kisiAdlari(db, revler.map((r) => r.yayinlayan_id));
   return {
     id: s.id,
-    bilgi: { kod: s.kod, ad: s.ad, kategori: s.kategori, yon: s.yon, dolduranRoller: s.dolduran_roller, onaylayanRoller: s.onaylayan_roller },
+    // Göç (4102) bütün şablonları bir bölüme bağlar; bağsız satır kalmaz.
+    bilgi: { kod: s.kod, ad: s.ad, kategoriId: s.kategori_id ?? 0, yon: s.yon, dolduranRoller: s.dolduran_roller, onaylayanRoller: s.onaylayan_roller },
     durum: s.durum,
     icerik: icerikOku(s.taslak),
     revizyonlar: revler.map((r) => ({ id: r.id, revNo: r.rev_no, revTarihi: r.rev_tarihi, yayinlayan: adlar.get(r.yayinlayan_id) ?? null, zaman: r.zaman })),
@@ -58,15 +67,68 @@ export async function sablonTasarimi(db: Db, id: number): Promise<SablonTasarimC
   };
 }
 
+// 4102: doküman no boşsa bölümün sıradaki numarası verilir; yeni şablon taslak açılır.
 export async function sablonEkle(db: Db, k: Kullanici, bilgi: SablonBilgisi): Promise<SablonTasarimCevabi> {
-  const id = await kisitKorumali(KISITLAR, () => sorgular.sablonEkle(db, bilgiSatiri(bilgi), k.id));
+  const kod = bilgi.kod === '' ? await yeniNumara(db, bilgi.kategoriId) : bilgi.kod;
+  const satir = await bilgiSatiri(db, { ...bilgi, kod });
+  const id = await kisitKorumali(KISITLAR, () => sorgular.sablonEkle(db, satir, k.id));
   return sablonTasarimi(db, id);
+}
+
+async function yeniNumara(db: Db, kategoriId: number): Promise<string> {
+  const kat = await sorgular.kategoriKilitle(db, kategoriId);
+  if (kat === null) throw dogrulama(KATEGORI_YOK, 'bilgi.kategoriId');
+  const onek = (await sorgular.ayar(db))?.numara_oneki ?? null;
+  return siradakiNumara(onek, kat.kod, await sorgular.numaraBasiylaKodlar(db, numaraBasi(onek, kat.kod)));
+}
+
+export async function siradakiNo(db: Db, kategoriId: number): Promise<NumaraCevabi> {
+  const kat = await sorgular.kategori(db, kategoriId);
+  if (kat === null) throw bulunamadi(KATEGORI_YOK);
+  const onek = (await sorgular.ayar(db))?.numara_oneki ?? null;
+  return { numara: siradakiNumara(onek, kat.kod, await sorgular.numaraBasiylaKodlar(db, numaraBasi(onek, kat.kod))) };
+}
+
+// ---- 4102: bölümler ve ayar ----
+export async function kategoriListesi(db: Db): Promise<KategorilerCevabi> {
+  const satirlar = await sorgular.kategoriler(db);
+  return { kategoriler: satirlar.map((r) => ({ id: r.id, kod: r.kod, ad: r.ad, sablonSayisi: r.sablon_sayisi, surum: r.surum })) };
+}
+
+export async function kategoriEkle(db: Db, k: Kullanici, g: KategoriEkleVerisi): Promise<KategorilerCevabi> {
+  await kisitKorumali(KATEGORI_KISITLARI, () => sorgular.kategoriEkle(db, g.kod, g.ad, k.id));
+  return kategoriListesi(db);
+}
+
+// Kod değişince var olan numaralar değişmez (4102 madde 3 a); yalnız bundan sonra açılan formlar yeni kodla numaralanır.
+export async function kategoriKaydet(db: Db, k: Kullanici, id: number, g: KategoriKaydetVerisi): Promise<KategorilerCevabi> {
+  await kisitKorumali(KATEGORI_KISITLARI, () => surumluGuncelle({
+    guncelle: () => sorgular.kategoriGuncelle(db, id, g.kod, g.ad, g.surum, k.id),
+    varMi: () => sorgular.kategoriVarMi(db, id),
+    bulunamadiIletisi: KATEGORI_YOK,
+  }));
+  await sorgular.kategoriAdiniYay(db, id, g.ad, k.id);
+  return kategoriListesi(db);
+}
+
+export async function formAyari(db: Db): Promise<FormAyariCevabi> {
+  const a = await sorgular.ayar(db);
+  return { numaraOneki: a?.numara_oneki ?? null, surum: a?.surum ?? 1 };
+}
+
+export async function formAyariKaydet(db: Db, k: Kullanici, g: FormAyariVerisi): Promise<FormAyariCevabi> {
+  await surumluGuncelle({
+    guncelle: () => sorgular.ayarYaz(db, g.numaraOneki, g.surum, k.id),
+    varMi: async () => (await sorgular.ayar(db)) !== null,
+    bulunamadiIletisi: 'Form ayarı bulunamadı.',
+  });
+  return formAyari(db);
 }
 
 // Taslak her zaman kaydedilir; yayındaki şablonun taslağı değişse de doldurulan form son yayınlanan revizyonla açılır.
 export async function sablonKaydet(db: Db, k: Kullanici, id: number, g: SablonKaydetVerisi): Promise<SablonTasarimCevabi> {
   await kisitKorumali(KISITLAR, () => surumluGuncelle({
-    guncelle: () => sorgular.sablonGuncelle(db, id, bilgiSatiri(g.bilgi), g.icerik, g.surum, k.id),
+    guncelle: async () => sorgular.sablonGuncelle(db, id, await bilgiSatiri(db, g.bilgi), g.icerik, g.surum, k.id),
     varMi: () => sorgular.sablonVarMi(db, id),
     bulunamadiIletisi: SABLON_YOK,
   }));
