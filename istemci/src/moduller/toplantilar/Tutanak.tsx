@@ -8,6 +8,7 @@ import { yeniIstekKimligi } from '../../ortak/veri/istek-kimligi.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { GIRDI_TONU, gunMetni, saati, tarihi } from './gosterim.ts';
 import { useToplantiKomutu } from './komut.ts';
+import { RfqMaddesi } from './RfqMaddesi.tsx';
 
 // 3842 a: şablonlu toplantının canlı tutanağı. Not, karar ve aksiyon gündem maddesine bağlanır; "Genel" maddesizdir.
 
@@ -145,6 +146,7 @@ export function TutanakKarti({ t, yaz, ekle, notDegistir, aksiyonCiz }: {
           const kararlar = t.kararlar.filter((k) => maddesi(t, k.gundemSira) === sira);
           const aksiyonlar = t.aksiyonlar.filter((a) => maddesi(t, a.gundemSira) === sira);
           const bos = notlar.length + kararlar.length + aksiyonlar.length === 0;
+          const gm = sira === null ? undefined : t.gundemMaddeleri.find((m) => m.sira === sira);
           return (
             <li key={sira ?? 'genel'} className="tc-top-madde">
               <div className="tc-top-madde-ust">
@@ -157,6 +159,7 @@ export function TutanakKarti({ t, yaz, ekle, notDegistir, aksiyonCiz }: {
                   </span>
                 )}
               </div>
+              {gm !== undefined && <RfqMaddesi t={t} m={gm} />}
               {bos && <p className="tc-top-ipucu">Bu maddede kayıt yok.</p>}
               {notlar.length > 0 && (
                 <ul className="tc-top-satirlar">

@@ -72,3 +72,14 @@ ol.tc-top-satirlar { list-style: decimal inside; }
 @media (max-width: 1279px) {
   .tc-top-sablonlu { grid-template-areas: 'tutanak' 'katilim' 'girdiler' 'bilgi' 'konu'; grid-template-rows: none; }
 }
+
+/* 4057 a: RFQ'ya bağlı gündem maddesi; alan tutanakta yerinde açılır. Dar ekranda düğme alt satıra iner. */
+.tc-top-rfq { display: flex; flex-direction: column; gap: var(--b-2); padding: var(--b-2) var(--b-3); border: 1px solid var(--edge); border-radius: var(--yari-1); min-width: 0; }
+.tc-top-rfq[data-acik] { border-color: var(--run); }
+.tc-top-rfq-ust { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--b-2) var(--b-3); }
+.tc-top-rfq-deger { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-2); min-width: 0; }
+.tc-top-rfq-not { font-size: var(--yazi-s); overflow-wrap: anywhere; }
+.tc-top-rfq-tamam { margin: 0; font-size: var(--yazi-s); color: var(--run); font-weight: 700; }
+.tc-top-rfq-form { display: flex; flex-direction: column; gap: var(--b-3); }
+.tc-top-rfq-form > .tc-top-grup { justify-content: flex-end; }
+.tc-top-gundem > li > .tc-top-rfq { margin-top: var(--b-2); }

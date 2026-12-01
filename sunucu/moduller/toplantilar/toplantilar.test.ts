@@ -593,6 +593,83 @@ describe('toplantılar (gerçek PostgreSQL)', () => {
     assert.deepEqual(await oku(kisi.yabanci, []), []);
   });
 
+  test("RFQ maddelerinden toplantı (4057 a): gündem RFQ maddesine bağlanır; toplantıda yazılan RFQ'ya kaydolur ve tutanağa düşer; yetki ve RFQ aşaması sunucuda", async () => {
+    const rfqId = (await ortam!.vt.tx(async (db) => {
+      const firma = (await db.tek<{ id: number }>("INSERT INTO musteri_tedarikci_firma (ad, tur, olusturan_id) VALUES ('ORN Müşteri 57', 'musteri', $1) RETURNING id", [kisi.yonetici]))!.id;
+      return db.tek<{ id: number }>("INSERT INTO siparisler_rfq (no, firma_id, konu, olusturan_id) VALUES ('ORN-RFQ-57', $1, 'ORN Burç', $2) RETURNING id", [firma, kisi.yonetici]);
+    }))!.id;
+    const ODEME = 'rfq:odeme';
+    const KARAR = 'go-no-go:musteri-onemi';
+    // RFQ sayfasından seçilen maddeler: bilinmeyen ve tekrarlanan düşer; RFQ okuyamayana boş.
+    const secilen = await tamam<{ maddeler: { anahtar: string; etiket: string; yazilir: boolean }[] }>(
+      c.yonetici, 'GET', `/toplantilar/rfq-maddeleri?rfq=${String(rfqId)}&madde=${ODEME}&madde=${KARAR}&madde=rfq:yok-boyle&madde=${ODEME}`);
+    assert.deepEqual(secilen.maddeler.map((m) => [m.anahtar, m.yazilir]), [[ODEME, true], [KARAR, false]]);
+    assert.equal((await istek(c.yonetici, 'GET', `/toplantilar/rfq-maddeleri?rfq=${String(rfqId)}&madde=Kotu Anahtar`)).durum, 400);
+    const toplantici = await rolluGiris({ giris: app, vt: ortam!.vt, kisiOlustur: yoneticiOlustur })(['sayfa.toplantilar', 'toplantilar.yaz', 'toplantilar.oku']);
+    assert.deepEqual((await tamam<{ maddeler: unknown[] }>(toplantici, 'GET', `/toplantilar/rfq-maddeleri?rfq=${String(rfqId)}&madde=${ODEME}`)).maddeler, []);
+
+    const acGovdesi = (gundem: ToplantiAcGovdesi['gundem'], konu: ToplantiAcGovdesi['konu'] = { tur: 'rfq', id: rfqId }) =>
+      govde({ baslik: 'ORN üretilebilirlik', sablon: 'uretilebilirlik-gg', gundem, konu, baslangic: an(gun(1), '10:00'), bitis: an(gun(1), '11:00') });
+    // Bağ yalnız RFQ konusunda, aynı madde bir kez, madde RFQ'da olmalı; okuyamayan bağlayamaz.
+    const ret = async (cerez: string, g: ToplantiAcGovdesi, ileti: string) => {
+      const r = await istek<{ hata?: { mesaj?: string } }>(cerez, 'POST', '/toplantilar', g);
+      assert.deepEqual([r.durum, JSON.stringify(r.govde).includes(ileti)], [400, true], JSON.stringify(r.govde));
+    };
+    await ret(c.yonetici, acGovdesi([{ metin: 'Ödeme', rfqMadde: ODEME }], { tur: 'serbest' }), 'yalnız RFQ konulu');
+    await ret(c.yonetici, acGovdesi([{ metin: 'Ödeme', rfqMadde: ODEME }, { metin: 'Ödeme 2', rfqMadde: ODEME }]), 'iki kez');
+    await ret(c.yonetici, acGovdesi([{ metin: 'Yok', rfqMadde: 'rfq:yok-boyle' }]), 'RFQ maddesi bulunamadı');
+    assert.equal((await istek(c.yonetici, 'POST', '/toplantilar', acGovdesi([{ metin: 'Kötü', rfqMadde: 'Kotu' }]))).durum, 400);
+
+    const t = await tamam<Toplanti>(c.yonetici, 'POST', '/toplantilar', acGovdesi([{ metin: 'Ödeme şartı', rfqMadde: ODEME }, { metin: 'Müşteri önemi', rfqMadde: KARAR }, 'Genel']));
+    assert.deepEqual(t.gundem, ['Ödeme şartı', 'Müşteri önemi', 'Genel']);
+    assert.deepEqual(t.gundemMaddeleri.map((m) => [m.sira, m.rfqMadde, m.rfq?.deger ?? null, m.yazabilir]), [[1, ODEME, null, true], [2, KARAR, null, false], [3, null, null, false]]);
+    const yol = `/toplantilar/${String(t.id)}`;
+
+    // Toplantıda yazılan RFQ formuna kaydolur ve o maddenin tutanağına düşer (tek giriş).
+    const yazildi = await tamam<Toplanti>(c.yonetici, 'POST', `${yol}/gundem/1/rfq-yaz`, { deger: '60 gün', not: 'ORN teyit alınacak', beklenen: { deger: null, not: null } });
+    assert.deepEqual([yazildi.gundemMaddeleri[0]!.rfq?.deger, yazildi.gundemMaddeleri[0]!.rfq?.not], ['60 gün', 'ORN teyit alınacak']);
+    assert.deepEqual(yazildi.notlar.map((n) => [n.gundemSira, n.metin]), [[1, "RFQ'ya yazıldı · Ödeme şartı: 60 gün · ORN teyit alınacak"]]);
+    const rfqCevabi = await ortam!.vt.tx((db) => db.tek<{ deger: string }>(
+      "SELECT icerik->'cevaplar'->'odeme'->>'deger' AS deger FROM siparisler_rfq_form_kaydi WHERE rfq_id = $1 AND tur = 'rfq' ORDER BY id DESC LIMIT 1", [rfqId]));
+    assert.equal(rfqCevabi?.deger, '60 gün');
+    // Aynı değer yeniden yazılmaz: tutanağa yinelenen not düşmez.
+    const gordugu = { deger: '60 gün', not: 'ORN teyit alınacak' };
+    assert.equal((await tamam<Toplanti>(c.yonetici, 'POST', `${yol}/gundem/1/rfq-yaz`, { ...gordugu, beklenen: gordugu })).notlar.length, 1);
+    // Kayıp güncelleme yok: formu açtıktan sonra alan değiştiyse (arada başkası yazdı) eski görüntüyle yazılmaz, değer korunur.
+    const eski = await istek<{ hata?: { mesaj?: string } }>(c.yonetici, 'POST', `${yol}/gundem/1/rfq-yaz`, { deger: '90 gün', not: null, beklenen: { deger: null, not: null } });
+    assert.deepEqual([eski.durum, JSON.stringify(eski.govde).includes('siz açtıktan sonra değişti')], [409, true]);
+    assert.equal((await tamam<Toplanti>(c.yonetici, 'GET', yol)).gundemMaddeleri[0]!.rfq?.deger, '60 gün');
+    assert.equal((await istek(c.yonetici, 'POST', `${yol}/gundem/1/rfq-yaz`, { deger: '90 gün' })).durum, 400);
+    // Bağsız madde, olmayan madde, RFQ'nun izin vermediği alan.
+    assert.equal((await istek(c.yonetici, 'POST', `${yol}/gundem/3/rfq-yaz`, { deger: 'x', beklenen: { deger: null, not: null } })).durum, 400);
+    assert.equal((await istek(c.yonetici, 'POST', `${yol}/gundem/9/rfq-yaz`, { deger: 'x', beklenen: { deger: null, not: null } })).durum, 404);
+    assert.equal((await istek(c.yonetici, 'POST', `${yol}/gundem/2/rfq-yaz`, { deger: '3', beklenen: { deger: null, not: null } })).durum, 409);
+    // Toplantı yazarı RFQ alanının yetkisi olmadan yazamaz; RFQ'yu okuyamayan bağın değerini görmez.
+    assert.equal((await istek(toplantici, 'POST', `${yol}/gundem/1/rfq-yaz`, { deger: '30 gün', beklenen: gordugu })).durum, 403);
+    const gorunen = await tamam<Toplanti>(toplantici, 'GET', yol);
+    assert.deepEqual(gorunen.gundemMaddeleri.map((m) => [m.rfqMadde, m.rfq, m.yazabilir]), [[ODEME, null, false], [KARAR, null, false], [null, null, false]]);
+
+    // Değiştirmede önceki bağ korunur (okuyamayan da başlığı değiştirebilir); konu RFQ'dan çıkarsa bağ reddedilir.
+    const degisti = await tamam<Toplanti>(toplantici, 'PUT', yol, {
+      ...acGovdesi(gorunen.gundemMaddeleri.map((m) => ({ metin: m.metin, rfqMadde: m.rfqMadde }))), baslik: 'ORN üretilebilirlik 2', surum: gorunen.surum,
+    });
+    assert.deepEqual(degisti.gundemMaddeleri.map((m) => m.rfqMadde), [ODEME, KARAR, null]);
+    // Değiştirmede de bağ kuralı geçer: aynı madde iki kez ya da RFQ'da olmayan yeni madde reddedilir, toplantı değişmez.
+    const retDegistir = async (gundem: ToplantiAcGovdesi['gundem'], ileti: string) => {
+      const r = await istek(c.yonetici, 'PUT', yol, { ...acGovdesi(gundem), surum: degisti.surum });
+      assert.deepEqual([r.durum, JSON.stringify(r.govde).includes(ileti)], [400, true], JSON.stringify(r.govde));
+    };
+    await retDegistir([{ metin: 'Ödeme', rfqMadde: ODEME }, { metin: 'Ödeme 2', rfqMadde: ODEME }], 'iki kez');
+    await retDegistir([{ metin: 'Ödeme', rfqMadde: ODEME }, { metin: 'Yok', rfqMadde: 'rfq:yok-boyle' }], 'RFQ maddesi bulunamadı');
+    assert.deepEqual((await tamam<Toplanti>(c.yonetici, 'GET', yol)).gundemMaddeleri.map((m) => m.rfqMadde), [ODEME, KARAR, null]);
+    await ret(c.yonetici, acGovdesi([{ metin: 'Ödeme', rfqMadde: ODEME }], { tur: 'firma', id: 1 }), 'yalnız RFQ konulu');
+
+    // Tutanak kapanınca toplantıdan RFQ'ya yazılmaz.
+    await ortam!.vt.tx((db) => db.sorgu("UPDATE toplantilar_toplanti SET durum = 'yapildi', durum_zamani = now() WHERE id = $1", [t.id]));
+    assert.equal((await istek(c.yonetici, 'POST', `${yol}/gundem/1/rfq-yaz`, { deger: '90 gün', beklenen: gordugu })).durum, 409);
+    assert.equal((await tamam<Toplanti>(c.yonetici, 'GET', yol)).gundemMaddeleri[0]!.yazabilir, false);
+  });
+
   test('önceki aksiyonlar: aynı şablonun önceki toplantısındaki açık aksiyon görünür; okuyanın göremediği toplantınınki gelmez, görüntüde de', async () => {
     const once = await tamam<Toplanti>(c.yonetici, 'POST', '/toplantilar', sablonlu({
       baslangic: an(gun(-3), '08:00'), bitis: an(gun(-3), '08:15'), katilimcilar: [{ kisiId: kisi.yabanci, zorunlu: true }],

@@ -1,17 +1,18 @@
 import { uc } from '#cekirdek/uc.ts';
 import {
   aksiyonDurumGovdesi, aksiyonEkleGovdesi, aksiyonGorevGovdesi, aksiyonParametresi, girdilerCevabi, kararEkleGovdesi, katilimGovdesi, konuAramaCevabi,
-  konuAramaSorgusu, notDegistirGovdesi, notEkleGovdesi, notParametresi, notSilGovdesi, toplantiAcGovdesi, toplantiDegistirGovdesi, toplantiIptalGovdesi, toplantiListeSorgusu, toplantiListesiCevabi, toplantiParametresi,
+  konuAramaSorgusu, gundemParametresi, notDegistirGovdesi, rfqMaddeleriCevabi, rfqMaddeSorgusu, rfqMaddeYazGovdesi, notEkleGovdesi, notParametresi, notSilGovdesi, toplantiAcGovdesi, toplantiDegistirGovdesi, toplantiIptalGovdesi, toplantiListeSorgusu, toplantiListesiCevabi, toplantiParametresi,
   toplantiSemasi, toplantiYapildiGovdesi,
 } from '#paylasilan/sozlesme/toplantilar.ts';
 import { GIRDI_OKUMA_ISLEMLERI } from '#paylasilan/sozlesme/toplanti-sabitleri.ts';
 import {
-  aksiyonDurumuYaz, aksiyonuGorevYap, aksiyonYaz, kararYaz, katilimYaz, konuAra, notDegistir, notuSil, notYaz, toplantiAc, toplantiAyrintisi,
+  aksiyonDurumuYaz, aksiyonuGorevYap, aksiyonYaz, gundemRfqYaz, kararYaz, rfqGundemMaddeleri, katilimYaz, konuAra, notDegistir, notuSil, notYaz, toplantiAc, toplantiAyrintisi,
   toplantiDegistir, toplantiGirdileri, toplantiIptalEt, toplantiListesi, toplantiYapildiIsaretle,
 } from './servis.ts';
 
 // Okuma (3448-2 a): her oturum kendi toplantısını (düzenlediği ya da katıldığı) görür; `toplantilar.oku` hepsini. Süzme serviste.
 // Yazma `toplantilar.yaz`: açma, değiştirme, iptal, yapıldı (tutanağı kapat), not, katılım, karar, aksiyon ve göreve çevirme.
+// RFQ alanını toplantıdan yazma ayrıca maddenin RFQ işlemini ister (serviste).
 export const uclar = [
   uc({
     yontem: 'GET', yol: '/toplantilar', yetki: 'oturum', sahiplik: 'kendi', sorgu: toplantiListeSorgusu, cevap: toplantiListesiCevabi,
@@ -20,6 +21,10 @@ export const uclar = [
   uc({
     yontem: 'GET', yol: '/toplantilar/konu-ara', yetki: 'toplantilar.yaz', sorgu: konuAramaSorgusu, cevap: konuAramaCevabi,
     isle: ({ db, kullanici, sorgu }) => konuAra(db, kullanici, sorgu.tur, sorgu.q, sorgu.id),
+  }),
+  uc({
+    yontem: 'GET', yol: '/toplantilar/rfq-maddeleri', yetki: 'toplantilar.yaz', sorgu: rfqMaddeSorgusu, cevap: rfqMaddeleriCevabi,
+    isle: ({ db, kullanici, sorgu }) => rfqGundemMaddeleri(db, kullanici, sorgu.rfq, sorgu.madde),
   }),
   uc({
     yontem: 'GET', yol: '/toplantilar/:id', yetki: 'oturum', sahiplik: 'kendi', parametre: toplantiParametresi, cevap: toplantiSemasi,
@@ -53,6 +58,11 @@ export const uclar = [
   uc({
     yontem: 'POST', yol: '/toplantilar/:id/notlar', yetki: 'toplantilar.yaz', tekrarKorumali: true, parametre: toplantiParametresi, govde: notEkleGovdesi,
     cevap: toplantiSemasi, isle: ({ db, kullanici, parametre, govde }) => notYaz(db, kullanici, parametre.id, govde),
+  }),
+  // 4057 a: gündem maddesinin bağlı RFQ alanı; maddenin RFQ yazma işlemi serviste denetlenir (TOP-21).
+  uc({
+    yontem: 'POST', yol: '/toplantilar/:id/gundem/:sira/rfq-yaz', yetki: 'toplantilar.yaz', parametre: gundemParametresi, govde: rfqMaddeYazGovdesi,
+    cevap: toplantiSemasi, isle: ({ db, kullanici, parametre, govde }) => gundemRfqYaz(db, kullanici, parametre.id, parametre.sira, govde),
   }),
   uc({
     yontem: 'POST', yol: '/toplantilar/:id/notlar/:notId/degistir', yetki: 'toplantilar.yaz', parametre: notParametresi, govde: notDegistirGovdesi,

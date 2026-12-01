@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import {
   GOREVI_VAR, KAPALI_AKSIYON, baslamisMi, degisiklikOzeti, goreveCevirmeReddi, goruntulerMi, gorevTarihleri, katilimciFarki,
   konuSutunlari, konuTuru, planlandiMi, tekGunMu, zamanAraligi,
+  RFQ_MADDESI_KONUSUZ, RFQ_MADDESI_TEKRAR, gundemRfqReddi, rfqDegisirMi, rfqTutanakNotu, rfqYazabilirMi, yeniRfqMaddeleri,
   blokGorurMu, devredenVardiya, goruntuyuSuz, isEtiketi, isleriAyir, mesajSatiri, oncekiKaynaklari, oncekiSatirlariniSuz, gundemSirasiGecerliMi, hatirlatmaBasligi, notDegistirirMi, notYazilirMi, oeeTonu, oncekiGun, sureMetni, yuzde, hazirlikGoruntuBlogu, hazirlikKaynaklari, hazirlikSatirlariniSuz, projeHazirlikBlogu, projesizHazirlikBlogu,
   rfqDosyaBlogu, rfqOnTeknikBlogu, rfqOzetBlogu, rfqsizBlok,
 } from './kurallar.ts';
@@ -221,4 +222,23 @@ test('TOP-19 (3904-1 a): RFQ blokları; özet, dosya ve ön teknik satırları; 
   assert.deepEqual([blokGorurMu('rfq-ozet', ['siparisler.oku']), blokGorurMu('rfq-ozet', ['siparisler.rfq-degerlendir']), blokGorurMu('rfq-ozet', ['projeler.oku'])], [true, true, false]);
   assert.deepEqual(konuSutunlari({ tur: 'rfq', id: 7 }), { projeId: null, uretimEmriId: null, firmaId: null, rfqId: 7 });
   assert.equal(konuTuru({ projeId: null, uretimEmriId: null, firmaId: null, rfqId: 7 }), 'rfq');
+});
+
+test('TOP-21 (4057 a): RFQ bağı yalnız RFQ konusunda ve tek; önceki bağ yeniden denetlenmez; yazma dört koşulla; tutanak satırı adla', () => {
+  const m = (rfqMadde: string | null) => ({ rfqMadde });
+  assert.equal(gundemRfqReddi('serbest', [m(null), m(null)]), null);
+  assert.deepEqual(gundemRfqReddi('proje', [m(null), m('rfq:odeme')]), { ileti: RFQ_MADDESI_KONUSUZ, alan: 'gundem.1' });
+  assert.deepEqual(gundemRfqReddi('rfq', [m('rfq:odeme'), m(null), m('rfq:odeme')]), { ileti: RFQ_MADDESI_TEKRAR, alan: 'gundem.2' });
+  assert.equal(gundemRfqReddi('rfq', [m('rfq:odeme'), m('baslik:tezgah')]), null);
+  assert.deepEqual(yeniRfqMaddeleri([m('rfq:odeme'), m(null), m('baslik:tezgah')], new Set(['rfq:odeme'])), ['baslik:tezgah']);
+  const tam = { yaz: true, rfqIslemi: true, durum: 'planlandi' as const, yazilir: true };
+  assert.equal(rfqYazabilirMi(tam), true);
+  assert.deepEqual([{ yaz: false }, { rfqIslemi: false }, { durum: 'yapildi' as const }, { yazilir: false }].map((x) => rfqYazabilirMi({ ...tam, ...x })), [false, false, false, false]);
+  const secenekler = [{ deger: 'risk', ad: 'Risk' }];
+  assert.equal(rfqTutanakNotu({ etiket: 'Tezgah ve kapasite', deger: 'risk', not: 'ORN-DMU vardiya 2', secenekler }), "RFQ'ya yazıldı · Tezgah ve kapasite: Risk · ORN-DMU vardiya 2");
+  assert.equal(rfqTutanakNotu({ etiket: 'Ödeme', deger: null, not: null, secenekler: [] }), "RFQ'ya yazıldı · Ödeme: boş");
+  assert.equal(rfqTutanakNotu({ etiket: 'Sertifika', deger: '3.1', not: null, secenekler: [{ deger: 'Muayene belgesi (3.1)', ad: 'Muayene belgesi (3.1)' }] }),
+    "RFQ'ya yazıldı · Sertifika: Muayene belgesi (3.1)");
+  assert.deepEqual([rfqDegisirMi({ deger: 'risk', not: null }, { deger: 'risk', not: null }), rfqDegisirMi({ deger: 'risk', not: null }, { deger: 'risk', not: 'x' })], [false, true]);
+  assert.equal(rfqTutanakNotu({ etiket: 'Ödeme', deger: 'x', not: 'y'.repeat(2000), secenekler: [] }).length, 1000);
 });

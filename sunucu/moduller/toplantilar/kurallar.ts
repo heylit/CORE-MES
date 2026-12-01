@@ -88,6 +88,43 @@ export const BASKASININ_NOTU = 'Yalnız kendi notunu değiştirebilirsin.';
 export const notYazilirMi = (durum: ToplantiDurumu): boolean => durum === 'planlandi';
 export const notDegistirirMi = (durum: ToplantiDurumu, yazanKisiId: number, kisiId: number): boolean => notYazilirMi(durum) && yazanKisiId === kisiId;
 
+// TOP-21 (4057 a): gündem maddesi RFQ'nun bir maddesine bağlanabilir (tek giriş: toplantıda yazılan RFQ'ya kaydolur). Bağ yalnız RFQ
+// konulu toplantıda olur ve bir RFQ maddesi gündemde bir kez geçer. Anahtarın anlamını RFQ verir (siparisler/disari rfqMaddeleri).
+export const RFQ_MADDESI_KONUSUZ = 'RFQ maddesi yalnız RFQ konulu toplantıda gündeme bağlanır.';
+export const RFQ_MADDESI_TEKRAR = 'Aynı RFQ maddesi gündemde iki kez olamaz.';
+export const RFQ_MADDESI_YOK = 'RFQ maddesi bulunamadı ya da görme yetkin yok.';
+export const RFQ_MADDESI_BAGSIZ = 'Bu gündem maddesi RFQ\'ya bağlı değil.';
+export const RFQ_MADDESI_YAZILMAZ = 'RFQ bu aşamada bu alanın değişmesine izin vermiyor.';
+export function gundemRfqReddi(konuTuru: KonuGovdesi['tur'], maddeler: readonly { rfqMadde: string | null }[]): { ileti: string; alan: string } | null {
+  const gorulen = new Set<string>();
+  for (const [i, m] of maddeler.entries()) {
+    if (m.rfqMadde === null) continue;
+    if (konuTuru !== 'rfq') return { ileti: RFQ_MADDESI_KONUSUZ, alan: `gundem.${String(i)}` };
+    if (gorulen.has(m.rfqMadde)) return { ileti: RFQ_MADDESI_TEKRAR, alan: `gundem.${String(i)}` };
+    gorulen.add(m.rfqMadde);
+  }
+  return null;
+}
+// Değiştirmede aynı RFQ'da önceden bağlı olan anahtar yeniden denetlenmez (RFQ'yu okuyamayan düzenleyen başlığı değiştirebilir; 3904-3 ile aynı).
+export const yeniRfqMaddeleri = (maddeler: readonly { rfqMadde: string | null }[], eskiler: ReadonlySet<string>): string[] =>
+  maddeler.flatMap((m) => (m.rfqMadde === null || eskiler.has(m.rfqMadde) ? [] : [m.rfqMadde]));
+// Toplantıdan RFQ'ya yazma: toplantilar.yaz, maddenin RFQ işlemi, açık tutanak ve RFQ'nun o alana izni birlikte gerekir.
+export const rfqYazabilirMi = (g: { yaz: boolean; rfqIslemi: boolean; durum: ToplantiDurumu; yazilir: boolean }): boolean =>
+  g.yaz && g.rfqIslemi && notYazilirMi(g.durum) && g.yazilir;
+// Değişmeyen değer yeniden yazılmaz (RFQ'ya boş kayıt, tutanağa yinelenen not düşmez).
+export const RFQ_MADDESI_DEGISTI = "RFQ'da bu alan siz açtıktan sonra değişti; sayfayı yenileyip yeniden yazın.";
+export const rfqDegisirMi = (eski: { deger: string | null; not: string | null }, yeni: { deger: string | null; not: string | null }): boolean =>
+  eski.deger !== yeni.deger || eski.not !== yeni.not;
+// Tutanağa düşen satır: seçenekli alanda kod değil ad yazılır; boş değer "boş" diye yazılır (sıfır uydurulmaz).
+export function rfqTutanakNotu(m: { etiket: string; deger: string | null; not: string | null; secenekler: readonly { deger: string; ad: string }[] }): string {
+  const d = m.deger;
+  // Adı değişen seçenekte eski kısa cevap (4055: "3.1") parantezdeki kısaltmayla yeni ada eşlenir.
+  const deger = d === null ? 'boş'
+    : m.secenekler.find((x) => x.deger === d)?.ad ?? m.secenekler.find((x) => x.deger.endsWith(`(${d})`) || x.ad.endsWith(`(${d})`))?.ad ?? d;
+  const metin = `RFQ'ya yazıldı · ${m.etiket}: ${deger}${m.not === null ? '' : ` · ${m.not}`}`;
+  return metin.length <= 1000 ? metin : `${metin.slice(0, 999)}…`;
+}
+
 // TOP-14 (3842 a): girdi bloğunu görmek için kaynağın okuma işlemi gerekir; anlık görüntüde de aynı süzgeç geçer (görüntü kapatanın
 // yetkisiyle alınır, okuyan o işleme sahip değilse blok "yetkisiz" döner, içeriği gönderilmez).
 // Dizi verilen blokta işlemlerden biri yeter (RFQ: okuma ya da ön teknik değerlendirme; siparisler/disari rfqToplantiOzeti ile aynı).
