@@ -47,6 +47,7 @@ export const SINYAL_ADI = {
   'hesap-kilidi': 'Hesap kilitlendi',
   'yetki-reddi-serisi': 'Yetkisiz işlem denemesi',
   'adres-taramasi': 'Adres taraması',
+  'yetki-degisimi': 'Yetki değişikliği',
 } as const satisfies Record<Sinyal, string>;
 
 // Kural metni sunucudandır (GET /guvenlik/kurallar); bu liste yalnız yöneticiye yol gösterir.
@@ -58,6 +59,7 @@ export const NE_YAPILIR = {
   'hesap-kilidi': ['Kişiye sorun: art arda hatalı giren kendisi mi?', 'Kendisiyse Oturumlar ve kilitler bölümünden kilidi açın; gerekirse yeni geçici PIN verin.', 'Kendisi değilse kilidi açmayın, cihazı bilgi işlemle araştırın.'],
   'yetki-reddi-serisi': ['Reddedilen istekler bölümünde kişinin denediği işlemlere bakın.', 'Kişiye sorun: yanlış bağlantı ya da eksik yetki mi?', 'Bilinçli denemeyse oturumunu kapatın ve rolünü gözden geçirin.'],
   'adres-taramasi': ['Reddedilen istekler bölümünde cihazın istediği adreslere bakın.', 'Cihazın kime ait olduğunu bilgi işlemden öğrenin.', 'Onaylı bir tarama değilse cihazı ağdan ayırtın.'],
+  'yetki-degisimi': ['Denetim Kaydı\'nda kişinin yaptığı rol, yetki ya da güvenlik ayarı değişikliklerine bakın.', 'Değişiklik bilinçli ve onaylıysa alarmı onaylayıp kapatın.', 'Değilse değişikliği geri alın, kişinin oturumunu kapatın ve rolünü gözden geçirin.'],
 } as const satisfies Record<Sinyal, readonly string[]>;
 
 export const ONEM_ADI = { kritik: 'Kritik', yuksek: 'Yüksek', orta: 'Orta' } as const satisfies Record<Onem, string>;

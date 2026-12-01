@@ -206,7 +206,7 @@ function SaltOkunurSatir({ ayar, ekran }: { ayar: Ayar; ekran: string }) {
         <p className="tc-ayar-aciklama">{ayar.aciklama} Değiştirmek için: {ekran}.</p>
         <GecersizIsareti ayar={ayar} />
       </div>
-      <div className="tc-ayar-sayi"><span>{deger === null ? 'Boş' : String(deger)}</span></div>
+      <div className="tc-ayar-sayi"><span>{deger === null || deger === '' ? 'Boş' : String(deger)}</span></div>
     </li>
   );
 }

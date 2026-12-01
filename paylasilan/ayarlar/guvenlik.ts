@@ -14,6 +14,7 @@ export const GUVENLIK_AYARLARI = {
   // Varsayılan boş: VPN kişi başına ayrı adres veriyorsa muafiyet gerekmez.
   'guvenlik.vpn-adres-araligi': {
     modul: 'guvenlik',
+    yazmaIslemi: 'guvenlik.yonet',
     tur: 'metin',
     varsayilan: '',
     enUzun: 1000,
@@ -25,6 +26,7 @@ export const GUVENLIK_AYARLARI = {
   // GUV-6 a: eşik sahada yanlış alarm sayısına göre ayarlanır.
   'guvenlik.cok-oturum-esigi': {
     modul: 'guvenlik',
+    yazmaIslemi: 'guvenlik.yonet',
     tur: 'sayi',
     varsayilan: 4,
     enAz: 2,
@@ -35,6 +37,7 @@ export const GUVENLIK_AYARLARI = {
   },
   'guvenlik.engel-adres-taramasi': {
     modul: 'guvenlik',
+    yazmaIslemi: 'guvenlik.yonet',
     tur: 'secim',
     varsayilan: 'engelle',
     secenekler: ENGEL_SECENEKLERI,
@@ -43,6 +46,7 @@ export const GUVENLIK_AYARLARI = {
   },
   'guvenlik.engel-cok-ad': {
     modul: 'guvenlik',
+    yazmaIslemi: 'guvenlik.yonet',
     tur: 'secim',
     varsayilan: 'engelle',
     secenekler: ENGEL_SECENEKLERI,
@@ -51,6 +55,7 @@ export const GUVENLIK_AYARLARI = {
   },
   'guvenlik.engel-istek-siniri': {
     modul: 'guvenlik',
+    yazmaIslemi: 'guvenlik.yonet',
     tur: 'secim',
     varsayilan: 'kaydet',
     secenekler: ENGEL_SECENEKLERI,

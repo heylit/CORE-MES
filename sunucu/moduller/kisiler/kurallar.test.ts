@@ -133,11 +133,14 @@ describe('bayraklı kişi üzerinde işlem', () => {
   });
 
   test('hesap açma: seçilen rol bayraklıysa ya da hedef zaten bayraklıysa yalnız bayraklı aktör açar', () => {
-    const tamamen = { rolBayrakli: false, hedefBayrakli: false, aktorBayrakli: false };
+    const tamamen = { rolBayrakli: false, hedefBayrakli: false, aktorBayrakli: false, rolYetkiVerir: false };
     assert.equal(hesapAcmaReddi(tamamen), null);
     assert.equal(hesapAcmaReddi({ ...tamamen, rolBayrakli: true })?.tur, 'yetki');
     assert.equal(hesapAcmaReddi({ ...tamamen, hedefBayrakli: true })?.tur, 'yetki');
-    assert.equal(hesapAcmaReddi({ rolBayrakli: true, hedefBayrakli: true, aktorBayrakli: true }), null);
+    assert.equal(hesapAcmaReddi({ rolBayrakli: true, hedefBayrakli: true, aktorBayrakli: true, rolYetkiVerir: false }), null);
+    // 4119: rol yönetme yetkisi veren rolle hesabı yalnız bayraklı kişi açar.
+    assert.equal(hesapAcmaReddi({ ...tamamen, rolYetkiVerir: true })?.tur, 'yetki');
+    assert.equal(hesapAcmaReddi({ ...tamamen, rolYetkiVerir: true, aktorBayrakli: true }), null);
   });
 });
 

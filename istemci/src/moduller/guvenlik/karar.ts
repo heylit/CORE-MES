@@ -18,6 +18,7 @@ const kim = (a: Alarm): string => a.kisiAdi ?? a.kullaniciAdi ?? 'Bir kullanıc�
 const GIRISLER = { yol: '/guvenlik/girisler', metin: 'Girişleri gör', simge: 'login' } as const;
 const OTURUMLAR = { yol: '/guvenlik/oturumlar', metin: 'Oturumları gör', simge: 'users' } as const;
 const ISTEKLER = { yol: '/guvenlik/reddedilen', metin: 'İstekleri gör', simge: 'eye' } as const;
+const DENETIM = { yol: '/denetim', metin: 'Denetim kaydını gör', simge: 'list' } as const;
 
 const SINYAL_METNI: Record<Sinyal, SinyalMetni> = {
   'hatali-giris-serisi': {
@@ -44,6 +45,11 @@ const SINYAL_METNI: Record<Sinyal, SinyalMetni> = {
   'yetki-reddi-serisi': {
     baslik: (a) => `${kim(a)} yetkisi olmayan işlemleri deniyor`,
     anlam: 'Kişi yetkisi olmayan ekranları ya da işlemleri tekrar tekrar açmaya çalıştı; yanlış bağlantı da olabilir, bilinçli deneme de.', git: ISTEKLER,
+  },
+  'yetki-degisimi': {
+    baslik: (a) => `${kim(a)} rol, yetki ya da güvenlik ayarı değiştirdi`,
+    anlam: 'Yetki değişikliği bilinçli bir yönetici işi olabilir; beklenmiyorsa hesabın ele geçirildiğini ya da yetkinin kötüye kullanıldığını gösterebilir.',
+    git: DENETIM,
   },
   'adres-taramasi': {
     baslik: () => 'Biri sistemde olmayan sayfaları yokluyor',

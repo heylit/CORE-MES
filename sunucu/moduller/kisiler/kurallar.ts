@@ -26,6 +26,7 @@ export interface Ret {
 
 export const ILETILER = {
   bayrakliYetkisiz: 'Tüm yetkileri veren rolü yalnızca bu rolü olan kişi atayabilir ve alabilir.',
+  yetkiRoluYetkisiz: 'Rol yönetme yetkisi veren rolü yalnızca tüm yetkileri olan kişi atayabilir.',
   kendiBayrakli: 'Tüm yetkileri veren rolü kendinizden alamazsınız; başka bir yetkili almalı.',
   sonBayrakli: 'Tüm yetkileri veren role sahip, girişi olan ve aktif en az bir kişi kalmalı.',
   sonRol: 'Girişi olan kişinin en az bir rolü olmalı.',
@@ -78,8 +79,11 @@ export const ILETILER = {
 
 // Bayraklı rolü yalnız bayraklı rolü olan kişi verir ve alır; kural rolün adına değil bayrağına bakar.
 // Bayraksız aktör kendine rol atarsa rol yönetme yetkisiyle kendi yetkisini genişletir; bayraklı aktör zaten her işleme sahiptir.
-export function atamaReddi(girdi: { rolBayrakli: boolean; aktorBayrakli: boolean; kendiKendine: boolean }): Ret | null {
+// rolYetkiVerir: rol "rol yönet" işlemini taşır (4119 yetki sertleştirmesi). Bayraksız rol yöneticisi bu rolü başkasına
+// veremez: iki hesap birbirine sırayla rol vererek yetkisini büyütemez.
+export function atamaReddi(girdi: { rolBayrakli: boolean; aktorBayrakli: boolean; kendiKendine: boolean; rolYetkiVerir: boolean }): Ret | null {
   if (girdi.rolBayrakli && !girdi.aktorBayrakli) return { tur: 'yetki', ileti: ILETILER.bayrakliYetkisiz };
+  if (girdi.rolYetkiVerir && !girdi.aktorBayrakli) return { tur: 'yetki', ileti: ILETILER.yetkiRoluYetkisiz };
   if (girdi.kendiKendine && !girdi.aktorBayrakli) return { tur: 'yetki', ileti: ILETILER.kendiRol };
   return null;
 }
@@ -185,9 +189,9 @@ export function bayrakliKisiReddi(
 
 // Hesap, seçilen rol bayraklıysa ya da hedef kişi zaten bayraklı bir rol taşıyorsa yalnız bayraklı aktörce açılır:
 // kullanıcı adını ve parolayı belirleyen kişi hesabın sahibidir.
-export function hesapAcmaReddi(girdi: { rolBayrakli: boolean; hedefBayrakli: boolean; aktorBayrakli: boolean }): Ret | null {
+export function hesapAcmaReddi(girdi: { rolBayrakli: boolean; hedefBayrakli: boolean; aktorBayrakli: boolean; rolYetkiVerir: boolean }): Ret | null {
   // Hesabı olan aktör kendine hesap açamaz (girisVar); açılan hesap başkasınındır.
-  return atamaReddi({ rolBayrakli: girdi.rolBayrakli, aktorBayrakli: girdi.aktorBayrakli, kendiKendine: false })
+  return atamaReddi({ rolBayrakli: girdi.rolBayrakli, aktorBayrakli: girdi.aktorBayrakli, kendiKendine: false, rolYetkiVerir: girdi.rolYetkiVerir })
     ?? bayrakliKisiReddi({ hedefBayrakli: girdi.hedefBayrakli, aktorBayrakli: girdi.aktorBayrakli });
 }
 

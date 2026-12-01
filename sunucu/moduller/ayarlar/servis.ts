@@ -1,7 +1,7 @@
 import { crc32 } from 'node:zlib';
 import type { Db } from '#cekirdek/db.ts';
 import type { IkiliCevap } from '#cekirdek/uc.ts';
-import { bulunamadi, dogrulama, eskiSurum, gecersiz } from '#cekirdek/hata.ts';
+import { bulunamadi, dogrulama, eskiSurum, gecersiz, yetkiYok } from '#cekirdek/hata.ts';
 import { kisitKorumali } from '#cekirdek/kisit.ts';
 import { surumluGuncelle } from '#cekirdek/surum.ts';
 import { AYAR_ANAHTARLARI, AYAR_TANIMLARI, ayarAnahtariMi, ayarTanimi } from '#paylasilan/ayarlar.ts';
@@ -94,12 +94,17 @@ export async function numaraSayaclari(db: Db): Promise<NumaraSayaclariCevabi> {
   return { yil, ay, numaralar: numaraSayacGorunumu(kaliplar, satirlar, yil, ay).map(({ donem: _donem, ...n }) => n) };
 }
 
-export async function ayarlariListele(db: Db): Promise<AyarlarCevabi> {
+// Ek yazma işlemi olmayan kişiye ayar salt okunur gider (4119): ekran düzenleme denetimi göstermez, uç zaten 403 verir.
+const YAZMA_YETKISI_YOK_METNI = 'güvenlik yöneticisi yetkisi gerekir';
+
+export async function ayarlariListele(db: Db, islemler: readonly string[]): Promise<AyarlarCevabi> {
   const saklananlar = await ayarDegerleriniOku(db);
   return {
     ayarlar: AYAR_ANAHTARLARI.map((anahtar) => {
       const { deger, gecersiz } = listeDegeri(anahtar, saklananlar.find((s) => s.anahtar === anahtar) ?? null);
-      return ayarGorunumu(anahtar, deger, gecersiz);
+      const ayar = ayarGorunumu(anahtar, deger, gecersiz);
+      const gerekli = ayarTanimi(anahtar).yazmaIslemi;
+      return gerekli === undefined || islemler.includes(gerekli) || ayar.degistirenEkran !== undefined ? ayar : { ...ayar, degistirenEkran: YAZMA_YETKISI_YOK_METNI };
     }),
   };
 }
@@ -227,6 +232,13 @@ export interface AyarKaynagi {
   modul: string;
   yol: string;
   yetki: string;
+}
+
+// Tanımı ayrıca işlem isteyen ayar (güvenlik ayarları: guvenlik.yonet) yalnız o işlemi olan kişiye yazılır; ret yetki reddidir.
+export function ayarYazmaYetkisiniDenetle(islemler: readonly string[], anahtar: string): void {
+  if (!ayarAnahtariMi(anahtar)) return;
+  const gerekli = ayarTanimi(anahtar).yazmaIslemi;
+  if (gerekli !== undefined && !islemler.includes(gerekli)) throw yetkiYok('Bu ayarı değiştirme yetkiniz yok.');
 }
 
 export async function ayarDegistir(db: Db, kisiId: number, anahtar: string, ham: unknown, beklenen?: unknown, kaynak?: AyarKaynagi): Promise<Ayar> {

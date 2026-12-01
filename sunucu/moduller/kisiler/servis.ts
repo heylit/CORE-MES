@@ -19,7 +19,7 @@ import {
 import type { KisiAlanlari, Ret } from './kurallar.ts';
 import { parolaDogrula, parolaOzetle, yenidenOzetlenmeli } from './parola.ts';
 import {
-  aktifYaz, bayrakliKalanSayisi, bayrakliRolleriKilitle, bayrakliSayisiHaric, girisKaydiBul, hesapYaz, kisiBayrakliMi, sirOzetiniYenile,
+  aktifYaz, rolYetkiVerirMi, bayrakliKalanSayisi, bayrakliRolleriKilitle, bayrakliSayisiHaric, girisKaydiBul, hesapYaz, kisiBayrakliMi, sirOzetiniYenile,
   kisiEkIslemSatirlari, kisiGuncelle, kisiIslemiEkle, kisiIslemiSil, kisiKisitiEkle, kisiKisitiSil, kisininRolundeIslemVarMi, kisiKullaniciMi, kisiSatirlari, kisiVarMi, kisiYaz, girisBilgisiBul, oturumlariGecersizKil, parolaYaz, pinBilgisiBul, pinYaz, rolBul, rolEkle, rolIslemiEkle, rolIslemiSil, rolKuraliniHemenDenetle,
   eksikBilgiSayilari, cikisiGelenKisiler, gizlilikTaahhuduYaz, icHesapYaz, sinirliSorumluUygunMu, sinirliYaz, ozlukBaginiSil, ozlukYaz, rolIslemSatirlari, rolSatirlari, rolSil, rolVarMi, surumuIlerlet, yetkiKaydiBul, yoneticiEkle,
 } from './sorgular.ts';
@@ -219,7 +219,9 @@ async function kisiVeRol(db: Db, kisiId: number, rolId: number): Promise<RolSati
 export async function rolAta(db: Db, aktorId: number, kisiId: number, rolId: number, beklenen: number | null = null): Promise<KisiOzeti> {
   await surumDenetle(db, kisiId, beklenen);
   const rol = await kisiVeRol(db, kisiId, rolId);
-  const ret = atamaReddi({ rolBayrakli: rol.yonetici, aktorBayrakli: await kisiBayrakliMi(db, aktorId), kendiKendine: aktorId === kisiId })
+  const ret = atamaReddi({
+    rolBayrakli: rol.yonetici, aktorBayrakli: await kisiBayrakliMi(db, aktorId), kendiKendine: aktorId === kisiId, rolYetkiVerir: await rolYetkiVerirMi(db, rolId),
+  })
     ?? sinirliRolReddi({ rolBayrakli: rol.yonetici, hedefSinirli: await hedefSinirliMi(db, kisiId) });
   if (ret !== null) reddet(ret);
   if (!(await rolEkle(db, kisiId, rolId))) throw cakisma(ILETILER.zatenVar);
@@ -513,6 +515,7 @@ export async function hesapAc(
     rolBayrakli: rol.yonetici,
     hedefBayrakli: hedef?.roller.some((r) => r.yonetici) === true,
     aktorBayrakli: await kisiBayrakliMi(db, aktorId),
+    rolYetkiVerir: await rolYetkiVerirMi(db, girdi.rolId),
   }) ?? sinirliRolReddi({ rolBayrakli: rol.yonetici, hedefSinirli: hedef?.sinirli_bitis != null });
   if (ret !== null) reddet(ret);
   const kullaniciAdi = kullaniciAdiniDuzelt(girdi.kullaniciAdi);

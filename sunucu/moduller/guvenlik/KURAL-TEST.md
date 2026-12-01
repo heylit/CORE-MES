@@ -42,3 +42,4 @@ Her kural için izin verilen ve reddedilen durum aynı testte sınanır.
 | G-30 adres taraması (5 farklı yok adres / 15 dk, kritik) | eşikte açar; yöneticiye bildirim ve olay günlüğü | 4 adres açmaz; süren koşul ikinci duyuru yapmaz; müdür bildirim almaz | `adres taraması: ...` (saf ve akış) |
 | G-31 ret kaydı saklama (90 gün) | süresi geçen satırı tarama siler | genç satır silinmez, değişmez, boşaltılamaz; kişisiz yetki reddi kısıta takılır | `saklama: ...` |
 | G-32 Reddedilen istekler listesi (1370 a) | `guvenlik.oku` okur; neden ve metin süzgeci sunucuda | müdür 403; bilinmeyen neden 400 | `reddedilen istek tarama turunda ...`; ekran `Güvenlik Merkezi reddedilen istekler` |
+| Yetki değişimi (yüksek, 24 sa, 4119) | rol ataması, rol alma ve güvenlik ayarı yapan kişiye alarm | güvenlik dışı ayar alarm açmaz; reddedilen güvenlik ayarı denemesi açmaz; ayar yazma yetkisi güvenlik ayarını değiştiremez (403) | `yetki-sertlestirme.test.ts` |
