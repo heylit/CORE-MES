@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { LogoBelirsizKontrolCevabi, LogoGidenIzlemeCevabi, LogoHazirlikCevabi, LogoKontrolCevabi, LogoKontrolluGonderCevabi, LogoYardimciBaglantiHatasi, LogoYardimciSurumu, LogoYenidenGonderCevabi } from '#paylasilan/sozlesme/logo.ts';
-import { baglantiHatasiMetni, baglantiHatasiSatirlari, yazilamiyorSatirlari } from '#paylasilan/logo-baglanti-metni.ts';
+import { OKUMA_SURUYOR, baglantiHatasiMetni, baglantiHatasiSatirlari, lisansDoluMu, yazilamiyorSatirlari, yazmaOturumu } from '#paylasilan/logo-baglanti-metni.ts';
 import type { HataSatirlari } from '#paylasilan/logo-baglanti-metni.ts';
 import type { SmartesGidenIzlemeCevabi, SmartesHazirlikCevabi, SmartesYenidenGonderCevabi } from '#paylasilan/sozlesme/smartes.ts';
 import { Dugme, DurumKutusu, IsaretKutusu, MerkezBaglantisi, Pencere, Rozet, Simge, Tablo, useBildirim, type RozetTonu, type Sutun } from '../../ortak/arayuz/index.ts';
@@ -107,7 +107,8 @@ export function BaglantiIzleme({ kaynak }: { kaynak?: 'Logo' | 'SmartES' } = {})
       <div className="tc-izleme-kartlar">
         {logoAcik && (
           <BaglantiKarti ad="Logo yardımcısı" simge="laptop" baglanti={logoHazirlik.data?.baglanti} kontrolUcu="/logo/hazirlik/kontrol"
-            surum={logoHazirlik.data?.yardimci ?? null} baglantiHatasi={logoHazirlik.data?.baglantiHatasi ?? null} ayrintiUstte={!!logoHazirlik.data?.yazilamiyor} kontrolSonrasi={() => void logoHazirlik.refetch()} />
+            surum={logoHazirlik.data?.yardimci ?? null} baglantiHatasi={logoHazirlik.data?.baglantiHatasi ?? null}
+            yazma={logoHazirlik.data ? yazmaOturumu({ yazilamiyor: logoHazirlik.data.yazilamiyor, yardimciEski: logoHazirlik.data.yardimci?.durum === 'eski', yazmaAcik: logoHazirlik.data.yazmaAcik }) : null} ayrintiUstte={!!logoHazirlik.data?.yazilamiyor} kontrolSonrasi={() => void logoHazirlik.refetch()} />
         )}
         {smartesAcik && <BaglantiKarti ad="SmartES" simge="cpu" baglanti={smartesHazirlik.data?.baglanti} kontrolUcu="/smartes/hazirlik/kontrol" />}
         <section className="tc-izleme-kart" aria-label="Gitmeyen belgeler">
@@ -157,9 +158,10 @@ function HataKutusu({ satirlar }: { satirlar: HataSatirlari }) {
   );
 }
 
-function BaglantiKarti({ ad, simge, baglanti, kontrolUcu, surum = null, baglantiHatasi = null, ayrintiUstte = false, kontrolSonrasi }: {
+function BaglantiKarti({ ad, simge, baglanti, kontrolUcu, surum = null, baglantiHatasi = null, yazma = null, ayrintiUstte = false, kontrolSonrasi }: {
   ad: string; simge: 'laptop' | 'cpu'; baglanti: LogoHazirlikCevabi['baglanti'] | undefined; kontrolUcu: string;
-  surum?: LogoYardimciSurumu | null; baglantiHatasi?: LogoYardimciBaglantiHatasi | null; ayrintiUstte?: boolean; kontrolSonrasi?: () => void;
+  surum?: LogoYardimciSurumu | null; baglantiHatasi?: LogoYardimciBaglantiHatasi | null; yazma?: ReturnType<typeof yazmaOturumu> | null;
+  ayrintiUstte?: boolean; kontrolSonrasi?: () => void;
 }) {
   const kontrol = useMutation({ mutationFn: () => api.get<LogoKontrolCevabi>(kontrolUcu), onSettled: kontrolSonrasi });
   const durum = baglanti === undefined ? null : BAGLANTI[baglanti];
@@ -171,7 +173,8 @@ function BaglantiKarti({ ad, simge, baglanti, kontrolUcu, surum = null, baglanti
         <strong>{ad}</strong> {durum !== null && <Rozet ton={durum.ton}>{durum.metin}</Rozet>}
         {eskiSurum && <Rozet ton="uyari">Eski sürüm</Rozet>}
         {eskiSurum && <p className="tc-guvenlik-not" role="status">{surum.ileti}</p>}
-        {baglantiHatasi !== null && <Rozet ton="hata">Oturum açılamadı</Rozet>}
+        {baglantiHatasi !== null && <Rozet ton="hata">{lisansDoluMu(baglantiHatasi) ? 'Lisans dolu' : 'Oturum açılamadı'}</Rozet>}
+        {yazma !== null && <p className="tc-guvenlik-not" data-yazma-oturumu={yazma.durum}>Yazma oturumu: {yazma.metin}. {OKUMA_SURUYOR}</p>}
         {baglantiHatasi !== null && !ayrintiUstte && <p className="tc-guvenlik-not" role="status">{baglantiHatasiSatirlari(baglantiHatasi, '').teknik}</p>}
         <p className="tc-guvenlik-not">
           {kontrol.isSuccess ? (kontrol.data.ulasildi ? `Ulaşıldı · ${zamanMetni(kontrol.data.zaman)}` : `Ulaşılamadı: ${kontrol.data.adimlar[0]?.ileti ?? BOS}`)

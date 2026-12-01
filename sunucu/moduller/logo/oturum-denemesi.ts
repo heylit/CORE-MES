@@ -24,7 +24,7 @@ export async function oturumuDene(kopru: KopruIstemcisi, simdi: () => Date = () 
   }
   const g = c.govde !== null && typeof c.govde === 'object' && !Array.isArray(c.govde) ? (c.govde as Record<string, unknown>) : {};
   if (c.durum === 200 && g['oturum'] === 'acik') {
-    oturumAcildi();
+    oturumAcildi(simdi());
     const surum = typeof g['logoSurumu'] === 'string' && g['logoSurumu'].trim() !== '' ? ` (Logo Objects ${g['logoSurumu'].trim().slice(0, 40)})` : '';
     return { durum: 'acik', ileti: `Logo oturumu açık${surum}.` };
   }

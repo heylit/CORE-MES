@@ -10,7 +10,7 @@ import { modulAyariDegistir, sistemAyariOku } from '../ayarlar/disari.ts';
 import { firmaOzeti, firmaOzetleri, tumFirmalar } from '../musteri-tedarikci/disari.ts';
 import { logoBirimSetiKullaniliyorMu, logoKartDurumlari, logoKayitNolari, logoyaGidecekMalzemeler, malzemeLogoSonucu } from '../malzemeler/disari.ts';
 import type { LogoyaGidecekMalzeme, MalzemeLogoSonucu } from '../malzemeler/disari.ts';
-import { sonBaglantiHatasi, yazmaUyarisi } from './yardimci-baglanti.ts';
+import { sonBaglantiHatasi, yazmaAcikZamani, yazmaUyarisi } from './yardimci-baglanti.ts';
 import { OTURUM_ADIMI_ADI, OTURUM_DENEME_YOLU, oturumuDene } from './oturum-denemesi.ts';
 import { yardimciSurumu, yardimciSurumunuSor } from './yardimci-surumu.ts';
 import type { KopruIstemcisi, SatirliSonuc } from './kopru.ts';
@@ -1875,6 +1875,7 @@ export async function hazirlik(db: Db, kopru: KopruIstemcisi | null, ortam: Logo
     yardimci: yardimciSurumu(),
     baglantiHatasi: sonBaglantiHatasi(),
     yazilamiyor: yazmaUyarisi(),
+    yazmaAcik: yazmaAcikZamani(),
   };
 }
 

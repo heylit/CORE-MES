@@ -91,6 +91,8 @@ export const logoHazirlikCevabi = z.object({
   baglantiHatasi: logoYardimciBaglantiHatasi.nullable().optional(),
   // 3698: son 15 dakikada Logo'ya yazmadan 503 geldiyse o hata ("Logo'ya yazılamıyor"); okumaların çalışması bunu gizlemez. Alan sonradan eklendi.
   yazilamiyor: logoYardimciBaglantiHatasi.nullable().optional(),
+  // 4092: yazma oturumunun son açık görüldüğü an (başarılı yazma ya da oturum denemesi); süreç yeniden başladıysa null. Alan sonradan eklendi.
+  yazmaAcik: zamanSemasi.nullable().optional(),
 });
 
 export const BAGLANTI_KONTROL_SONUCLARI = ['tamam', 'hata', 'atlandi'] as const;

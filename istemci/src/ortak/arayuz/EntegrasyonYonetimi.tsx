@@ -13,6 +13,7 @@ import { Secim } from './Alan.tsx';
 import { useBildirim } from './Bildirim.tsx';
 import { Dugme } from './Dugme.tsx';
 import { DurumKutusu } from './DurumKutusu.tsx';
+import { GunlukAyrintisi } from './GunlukAyrintisi.tsx';
 import { Kart } from './Kart.tsx';
 import { OnayPenceresi } from './OnayPenceresi.tsx';
 import { Rozet, type RozetTonu } from './Rozet.tsx';
@@ -64,7 +65,7 @@ const GUNLUK_SUTUNLARI: readonly Sutun<EntegrasyonGunlukSatiri>[] = [
   { anahtar: 'akis', baslik: 'Akış', hucre: (g) => g.akisAdi },
   { anahtar: 'yon', baslik: 'Yön', hucre: (g) => GUNLUK_YON_ADI[g.yon] },
   { anahtar: 'sonuc', baslik: 'Sonuç', hucre: (g) => (g.sonuc === 'tamam' ? <Rozet ton="tamam">Tamam</Rozet> : <Rozet ton="hata">Hata</Rozet>) },
-  { anahtar: 'ayrinti', baslik: 'Ayrıntı', hucre: (g) => [g.sayi === null ? null : `${g.sayi.toLocaleString('tr-TR')} kayıt`, g.ileti].filter(Boolean).join(' · ') || '—' },
+  { anahtar: 'ayrinti', baslik: 'Ayrıntı', hucre: (g) => <GunlukAyrintisi satir={g} /> },
 ];
 
 function Gunluk({ kok, akis, baslik }: { kok: string; akis?: string; baslik: string }) {

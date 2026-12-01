@@ -13,7 +13,7 @@ import { yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
 import { gunlugeYaz, kapiliTur, kapilariSifirla } from './isler.ts';
 import { kopruIstemcisiKur } from './kopru.ts';
-import { ESKI_YARDIMCI_OKUMA_ILETISI, yonetimAkisi } from './kurallar.ts';
+import { ESKI_YARDIMCI_OKUMA_ILETISI, cevabiYorumla, gunlukSatiri, yonetimAkisi } from './kurallar.ts';
 import { irsaliyeTuru } from './irsaliye.ts';
 import { sahteKopruAc } from './sahte-kopru.ts';
 import type { SahteKopru } from './sahte-kopru.ts';
@@ -254,6 +254,23 @@ describe('Logo yönetimi: sıklık kapısı, akış günlüğü ve sayfa uçlar�
     const fatura = (await oku('/logo/yonetim/gunluk?akis=mal-kabul')).json<EntegrasyonGunlukCevabi>();
     assert.ok(fatura.satirlar.every((x) => x.akis === 'mal-kabul'));
     assert.equal(await bugunHata() - onceki, 11);
+  });
+
+  test('4092: art arda 20 belgede aynı lisans hatası günlük ucunda tek satır, "20 belge"; kayıtlar tek tek kalır', async () => {
+    const r = cevabiYorumla(503, { success: false, error: 'Logo Connect false: Kullanıcı sayısı limiti aşılmıştır.' }, saat());
+    const lisans = r.tur === 'ulasilamadi' ? r.ileti : '';
+    for (let i = 0; i < 20; i++) {
+      const satir = gunlukSatiri('logo-satin-alma-gonderimi', { tur: 'gonderim', sonuc: 'ulasilamadi', no: 900 + i, ileti: lisans })!;
+      await gunlugeYaz(o().vt, satir, saat);
+    }
+    const g = (await oku('/logo/yonetim/gunluk?akis=satin-alma')).json<EntegrasyonGunlukCevabi>();
+    const ust = g.satirlar[0]!;
+    assert.match(ust.ileti ?? '', /^Logo lisansı dolu\. /);
+    assert.equal(ust.tekrar?.deneme, 20);
+    assert.equal(ust.tekrar?.belgeler.length, 20);
+    assert.equal(ust.tekrar?.belgeler[0], 'Belge 919');
+    const kayit = await o().sahip.sorgu<{ n: number }>("SELECT count(*)::int AS n FROM logo_akis_gunlugu WHERE akis = 'satin-alma' AND ileti LIKE 'Belge 9__: Logo lisansı dolu%'");
+    assert.equal(kayit[0]!.n, 20);
   });
 
   test('3698: bağlantı testi yardımcı tamam, oturum kapalıyken "hata" döner ve iki adımı ayrı yazar; Logo\'ya yazılmaz', async () => {

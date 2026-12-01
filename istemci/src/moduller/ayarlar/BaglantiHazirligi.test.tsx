@@ -141,7 +141,8 @@ describe('Bağlantı hazırlığı', () => {
     try {
       cizdir(<BaglantiHazirligi />);
       const uyari = await screen.findByRole('alert');
-      expect(uyari.textContent).toContain("Logo'ya yazılamıyor: oturum açılamıyor, giden belgeler bekliyor.");
+      expect(uyari.textContent).toContain('Logo lisansı dolu: okuma sürüyor, giden belgeler bekliyor.');
+      expect(screen.getByText(/^Yazma oturumu$/).nextElementSibling?.textContent).toMatch(/lisans dolu \(son deneme 12:14\)\. Okuma .*ayrıca sürer/);
       expect(uyari.textContent).toContain('Neden:');
       expect(uyari.textContent).toContain('UserLogin · kod -93');
       fireEvent.click(screen.getAllByRole('button', { name: 'Bağlantıyı dene' })[0] as HTMLElement);

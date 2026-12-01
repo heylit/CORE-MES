@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { baglantiHatasiMetni, baglantiHatasiOzeti, yazilamiyorSatirlari } from './logo-baglanti-metni.ts';
+import { OKUMA_SURUYOR, baglantiHatasiMetni, baglantiHatasiOzeti, lisansDoluMu, yazilamiyorSatirlari, yazmaOturumu } from './logo-baglanti-metni.ts';
 import type { LogoYardimciBaglantiHatasi } from './sozlesme/logo.ts';
 
 const hata: LogoYardimciBaglantiHatasi = {
@@ -29,11 +29,31 @@ describe('Logo bağlantı hatası metni (3698)', () => {
   });
   test('yazılamıyor uyarısı üç satırdır: özet, neden, teknik ayrıntı; çift nokta olmaz', () => {
     const m = yazilamiyorSatirlari(hata, new Date('2026-11-25T09:15:00.000Z'));
-    assert.equal(m.ozet, "Logo'ya yazılamıyor: oturum açılamıyor, giden belgeler bekliyor.");
+    assert.equal(m.ozet, 'Logo lisansı dolu: okuma sürüyor, giden belgeler bekliyor.', '4092: -93 lisans doludur');
+    assert.equal(yazilamiyorSatirlari({ ...hata, kod: -7, ileti: 'Parola hatalı.' }).ozet, "Logo'ya yazılamıyor: oturum açılamıyor, giden belgeler bekliyor.");
     assert.equal(m.neden, 'Logo lisansı dolu ya da oturum başka yerde açık');
     assert.equal(m.teknik, '25.11.2026 12:14 · UserLogin · kod -93 · Logo: [code=-93] Kullanıcı sayısı limiti aşılmıştır · Yeniden deneme: 12:19');
     const noktali = yazilamiyorSatirlari({ ...hata, aciklama: null, ileti: 'Parola hatalı.' }, new Date('2026-11-25T09:15:00.000Z'));
     assert.equal(noktali.neden, 'Parola hatalı');
     assert.ok(!noktali.teknik.includes('..') && !baglantiHatasiOzeti({ ...hata, aciklama: null, ileti: 'Parola hatalı.' }).includes('..'));
+  });
+});
+
+describe('4092: Logo lisansı dolu ve yazma oturumu satırı', () => {
+  test('lisans dolu: yeni yardımcıda kod -93, eski yardımcıda Logo\'nun metni ([code=-93] ya da "Kullanıcı sayısı limiti"); başka kod lisans sayılmaz', () => {
+    assert.equal(lisansDoluMu({ kod: -93, ileti: null }), true);
+    assert.equal(lisansDoluMu({ kod: null, ileti: 'Logo Connect false: Kullanıcı sayısı limiti aşılmıştır.' }), true);
+    assert.equal(lisansDoluMu({ kod: null, ileti: '[code=-93] Kullanici sayisi limiti asilmistir' }), true);
+    assert.equal(lisansDoluMu({ kod: -7, ileti: 'Firma açılamadı' }), false);
+    assert.equal(lisansDoluMu({ kod: null, ileti: null }), false);
+  });
+  test('yazma oturumu: lisans dolu (son deneme saati), eski yardımcı, açılamıyor, açık, henüz denenmedi; okuma ayrıca sürer', () => {
+    assert.deepEqual(yazmaOturumu({ yazilamiyor: hata, yardimciEski: false, yazmaAcik: null }), { durum: 'lisans-dolu', metin: 'lisans dolu (son deneme 12:14)' });
+    assert.equal(yazmaOturumu({ yazilamiyor: hata, yardimciEski: true }).durum, 'lisans-dolu', 'eski yardımcıda da lisans metni tanınır');
+    assert.equal(yazmaOturumu({ yazilamiyor: null, yardimciEski: true }).metin, 'eski yardımcı (oturum durumunu bildirmiyor)');
+    assert.deepEqual(yazmaOturumu({ yazilamiyor: { ...hata, kod: -7, ileti: 'x' }, yardimciEski: false }), { durum: 'acilamiyor', metin: 'açılamıyor (son deneme 12:14)' });
+    assert.deepEqual(yazmaOturumu({ yazilamiyor: null, yardimciEski: false, yazmaAcik: '2026-11-25T09:30:00.000Z' }), { durum: 'acik', metin: 'açık (son 12:30)' });
+    assert.equal(yazmaOturumu({ yardimciEski: false }).durum, 'bilinmiyor');
+    assert.match(OKUMA_SURUYOR, /Okuma .*sürer/);
   });
 });
