@@ -43,7 +43,15 @@ export async function emirListesi(db: Db, sorgu: { sayfa: number; sayfaBoyu?: nu
     satirlar: async (d) => {
       const sayfa = uyan.slice(d.atla, d.atla + d.sinir);
       const sonuc = [];
-      for (const e of sayfa) sonuc.push({ ...e, ozet: listeOzeti(emirAkisi((await akisGirdisi(db, e.id, null)).girdi)) });
+      for (const e of sayfa) {
+        try {
+          sonuc.push({ ...e, ozet: listeOzeti(emirAkisi((await akisGirdisi(db, e.id, null)).girdi)) });
+        } catch (h) {
+          // Okuma arasında silinen emir listeden düşer; bütün liste 404 olmaz.
+          if (h instanceof UygulamaHatasi && h.kod === 'BULUNAMADI') continue;
+          throw h;
+        }
+      }
       return sonuc;
     },
     sayfaBoyu: { varsayilan: EMIR_LISTESI_AZAMI_SAYFA, azami: EMIR_LISTESI_AZAMI_SAYFA },
