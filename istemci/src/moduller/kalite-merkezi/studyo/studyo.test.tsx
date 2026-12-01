@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import type { KmMerkezBelgesi, KmResim, KmStudyoParcaCevabi } from '#paylasilan/sozlesme/kalite-merkezi-studyo.ts';
-import { kmAc, kmCekmece, kmDaha, kmDahaMenusu, MUAYENECI, MUHENDIS, OKUYAN, type SunucuSecenegi } from '../yeni/test-ortak.tsx';
+import { kmAc, kmCekmece, kmDaha, kmDahaMenusu, kmIsSekmesi, MUAYENECI, MUHENDIS, OKUYAN, type SunucuSecenegi } from '../yeni/test-ortak.tsx';
 
 // Uydurma deneme verisi: bir malzeme kartı, iki iş emri, bir resim ve bir model.
 const KART = { malzemeNo: 7, kod: 'DNM-07', ad: 'Deneme gövde', aktif: true };
@@ -50,13 +50,12 @@ describe('Resim ve modeller stüdyosu (597 a)', () => {
     const emir = within(sol).getByLabelText('Ölçümleri gösterilen emir');
     expect((emir as HTMLSelectElement).value).toBe('ue-6');
     expect(within(emir).queryByText(/SA-6/)).toBeNull();
-    const sag = await kmCekmece('Numune');
-    expect(screen.queryByRole('complementary', { name: 'Parça ve resimler' })).toBeNull();
+    const sag = await kmIsSekmesi('Numune');
     expect(within(sag).getByText('İlk parça · Kalite · tüm balonlar · kalite kararı bekler')).toBeTruthy();
     expect(await within(sag).findByText('Bekliyor')).toBeTruthy();
     expect(fetch.mock.calls.some(([a]) => a === '/api/kalite-merkezi/studyo/emirler/6/olcumler')).toBe(true);
     fireEvent.change(within(await kmCekmece('Parça')).getByLabelText('Ölçümleri gösterilen emir'), { target: { value: 'ue-5' } });
-    expect(await within(await kmCekmece('Numune')).findByText('Bu emirde numune isteği yok.')).toBeTruthy();
+    expect(await within(await kmIsSekmesi('Numune')).findByText('Bu emirde numune isteği yok.')).toBeTruthy();
   });
 
   it('1993 a: kartına bağlı alınmamış yayındaki belge varsa kalite onayı olan açınca bir kez eşitlenir; onaysız eşitlemez, notu görür', async () => {
@@ -100,26 +99,56 @@ describe('Resim ve modeller stüdyosu (597 a)', () => {
     expect(within(sol).queryByRole('button', { name: 'Eski revizyondan planı kopyala' })).toBeNull();
   });
 
-  it('3907 a: resim tam genişlikte açılır; Parça, Gruplar ve Numune çekmecesinden aynı anda biri açıktır, kapat düğmesi ve Esc kapatır', async () => {
+  it('4061 d: resmin altında tam genişlikte sekmeli çalışma alanı; Parça çekmecesi kapat düğmesi ve Esc ile kapanır', async () => {
     kmAc('resimler?parca=7', MUAYENECI, {}, SECENEK);
     const parca = await screen.findByRole('button', { name: 'Parça' });
     expect(parca.getAttribute('aria-pressed')).toBe('false');
     expect(screen.queryByRole('complementary')).toBeNull();
-    const gruplar = await kmCekmece('Gruplar');
-    expect(screen.getByRole('button', { name: 'Gruplar' }).getAttribute('aria-pressed')).toBe('true');
+    const alan = await screen.findByRole('region', { name: 'Çalışma alanı' });
+    await waitFor(() => {
+      expect(within(alan).getAllByRole('tab').map((t) => t.textContent?.trim())).toEqual(['Kontrol planı', 'Karakteristik matrisi', 'Gruplar', 'Numune', 'MSA / GRR', 'Cp / Cpk']);
+    });
+    // Resimde açılışta kontrol planı seçilidir; gruplar ve numune artık çekmece değil, sekmedir.
+    expect(within(alan).getByRole('tab', { name: 'Kontrol planı' }).getAttribute('aria-selected')).toBe('true');
+    expect(screen.queryByRole('button', { name: 'Gruplar' })).toBeNull();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    const gruplar = await kmIsSekmesi('Gruplar');
     expect(within(gruplar).getAllByText('Balon grupları').length).toBeGreaterThan(0);
     const sol = await kmCekmece('Parça');
-    expect(screen.queryByRole('complementary', { name: 'Balon grupları' })).toBeNull();
     fireEvent.click(within(sol).getByRole('button', { name: 'Parça ve resimler kapat' }));
     expect(screen.queryByRole('complementary', { name: 'Parça ve resimler' })).toBeNull();
-    await kmCekmece('Numune');
+    await kmCekmece('Parça');
     fireEvent.keyDown(document, { key: 'Escape' });
-    expect(screen.queryByRole('complementary', { name: 'Numune planı ve numuneler' })).toBeNull();
-    // Resim seçilince Parça çekmecesi kapanır, resim açılır.
+    expect(screen.queryByRole('complementary', { name: 'Parça ve resimler' })).toBeNull();
+    // Model seçilince resim sekmeleri düşer; Gruplar ve Numune kalır, seçili sekme (Gruplar) korunur.
     fireEvent.click(await within(await kmCekmece('Parça')).findByRole('button', { name: /Deneme model/ }));
     expect(screen.queryByRole('complementary', { name: 'Parça ve resimler' })).toBeNull();
-    // Eski 1738 c ve 3796 b düzeninin düğmeleri yoktur.
+    await waitFor(() => { expect(within(alan).getAllByRole('tab').map((t) => t.textContent?.trim())).toEqual(['Gruplar', 'Numune']); });
+    expect(within(alan).getByRole('tab', { name: 'Gruplar' }).getAttribute('aria-selected')).toBe('true');
     expect(screen.queryByRole('button', { name: /Yan panelleri|Sol paneli/ })).toBeNull();
+  });
+
+  it('4061 d: adresteki resim sekmesi modelde geçersizdir, Numune açılır', async () => {
+    kmAc('resimler?parca=7&is=kp', MUAYENECI, {}, SECENEK);
+    const alan = await screen.findByRole('region', { name: 'Çalışma alanı' });
+    await waitFor(() => { expect(within(alan).getByRole('tab', { name: 'Kontrol planı' }).getAttribute('aria-selected')).toBe('true'); });
+    fireEvent.click(await within(await kmCekmece('Parça')).findByRole('button', { name: /Deneme model/ }));
+    await waitFor(() => { expect(within(alan).getByRole('tab', { name: 'Numune' }).getAttribute('aria-selected')).toBe('true'); });
+    expect(within(alan).queryByRole('tab', { name: 'Kontrol planı' })).toBeNull();
+  });
+
+  it('4061 d: ayırıcı çalışma alanının payını ok tuşlarıyla sınırlar içinde değiştirir', async () => {
+    kmAc('resimler?parca=7', MUAYENECI, {}, SECENEK);
+    const ayirici = await screen.findByRole('separator', { name: 'Resim ve çalışma alanı arasındaki pay' });
+    expect(ayirici.getAttribute('aria-valuenow')).toBe('45');
+    fireEvent.keyDown(ayirici, { key: 'ArrowUp' });
+    expect(ayirici.getAttribute('aria-valuenow')).toBe('50');
+    fireEvent.keyDown(ayirici, { key: 'End' });
+    expect(ayirici.getAttribute('aria-valuenow')).toBe('20');
+    fireEvent.keyDown(ayirici, { key: 'ArrowDown' });
+    expect(ayirici.getAttribute('aria-valuenow')).toBe('20');
+    fireEvent.keyDown(ayirici, { key: 'Home' });
+    expect(ayirici.getAttribute('aria-valuenow')).toBe('75');
   });
 
   it('3907 a: parça seçilmemişse Parça çekmecesi açık gelir', async () => {
@@ -129,13 +158,13 @@ describe('Resim ve modeller stüdyosu (597 a)', () => {
     expect(await screen.findByRole('complementary', { name: 'Parça ve resimler' })).toBeTruthy();
   });
 
-  it('3907 a: seyrek işler "Daha fazla" menüsündedir; Okuma ayarları da (2038 a değişti)', async () => {
+  it('3907 a: seyrek işler "Daha fazla" menüsündedir (tablolar 4061 d ile çalışma alanında); Okuma ayarları da (2038 a değişti)', async () => {
     kmAc('resimler?parca=7', MUAYENECI, {}, SECENEK);
     await within(await kmCekmece('Parça')).findByRole('button', { name: /Deneme resim/ });
     const menu = await kmDahaMenusu();
     await waitFor(() => {
       expect(within(menu).getAllByRole('menuitem').map((o) => o.textContent?.trim())).toEqual(
-        ['Karakteristik matrisi', 'Kontrol planı', 'MSA / GRR', 'Cp / Cpk', 'CMM sonucu yükle', 'CMM ölçüm planı', 'Okuma ayarları', 'Atölye modu'],
+        ['CMM sonucu yükle', 'CMM ölçüm planı', 'Okuma ayarları', 'Atölye modu'],
       );
     });
   });

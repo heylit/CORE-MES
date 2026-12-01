@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, waitFor, within } from '@testing-library/react';
 import type { KmResim, KmStudyoParcaCevabi } from '#paylasilan/sozlesme/kalite-merkezi-studyo.ts';
-import { kmAc, MUAYENECI, MUHENDIS, type SunucuSecenegi, kmDaha } from '../yeni/test-ortak.tsx';
+import { kmAc, MUAYENECI, MUHENDIS, type SunucuSecenegi, kmIsSekmesi } from '../yeni/test-ortak.tsx';
 
 // Uydurma deneme verisi: üç balon (1 CC ve Op 10'da oluşur, 2 kritik ve hiçbir grupta değil, 3 sıradan), iki operasyon.
 const balon = (id: number, no: number, o: Partial<KmResim['balonlar'][number]> = {}) => ({
@@ -22,8 +22,7 @@ const secenek = (r: KmResim): SunucuSecenegi => ({
   parcalar: [{ malzemeNo: 7, kod: 'DNM-07', ad: 'Deneme gövde', aktif: true }], emirler: [], studyo: { parcalar: { 7: parca(r) } },
 });
 const ac = async () => {
-  await kmDaha('Karakteristik matrisi');
-  return screen.findByRole('dialog', { name: 'Karakteristik matrisi' });
+  return kmIsSekmesi('Karakteristik matrisi');
 };
 
 describe('Karakteristik matrisi (3848-1)', () => {

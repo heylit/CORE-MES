@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import type { KmMsaCalismasi } from '#paylasilan/sozlesme/kalite-merkezi-msa.ts';
 import type { KmResim } from '#paylasilan/sozlesme/kalite-merkezi-studyo.ts';
-import { DurumKutusu, Dugme, Girdi, OnayPenceresi, Pencere, Rozet, Secim, Sekmeler, Tablo, useBildirim, type Sutun } from '../../../ortak/arayuz/index.ts';
+import { DurumKutusu, Dugme, Girdi, OnayPenceresi, Rozet, Secim, Sekmeler, Tablo, useBildirim, type Sutun } from '../../../ortak/arayuz/index.ts';
+import { IsCercevesi } from './IsCercevesi.tsx';
 import { hataIletisi } from '../../../ortak/veri/api.ts';
 import {
   DURUM_ADI, OPERATOR_HARFLERI, doluHucre, hucreMetni, hucreOku, hucreSayisi, msaGovdesi, sayiYaz, tabloKur, taslaktan, yeniTaslak, type MsaTaslagi,
@@ -91,7 +92,7 @@ function Duzenleyici({ resim, taslak, yaz, kapali }: { resim: KmResim; taslak: M
   );
 }
 
-export function MsaPenceresi({ acik, kapat, resim, duzenler }: { acik: boolean; kapat: () => void; resim: KmResim; duzenler: boolean }) {
+export function MsaPenceresi({ acik, kapat, gomulu = false, resim, duzenler }: { acik: boolean; kapat: () => void; gomulu?: boolean; resim: KmResim; duzenler: boolean }) {
   const { bildir } = useBildirim();
   const liste = useMsaCalismalari(resim.id);
   const kaydet = useMsaKaydet(resim.id);
@@ -167,7 +168,7 @@ export function MsaPenceresi({ acik, kapat, resim, duzenler }: { acik: boolean; 
   }
 
   return (
-    <Pencere acik={acik} kapat={kapat} baslik="MSA / GRR" tur="yan" genis alt={alt}>
+    <IsCercevesi gomulu={gomulu} acik={acik} kapat={kapat} baslik="MSA / GRR" alt={alt}>
       <div className="km-st-cmm">
         {resim.eski ? <p className="km-st-soluk">Eski revizyon salt okunur; güncel revizyonda düzenlenir.</p> : null}
         {govde}
@@ -176,6 +177,6 @@ export function MsaPenceresi({ acik, kapat, resim, duzenler }: { acik: boolean; 
         onayla={kaldirOnayla} vazgec={() => { kaldirilacakYaz(null); }}>
         <p>{kaldirilacak ? `${String(kaldirilacak.balonNo)} · ${kaldirilacak.olcu ?? ''}` : ''} çalışması listeden kalkar.</p>
       </OnayPenceresi>
-    </Pencere>
+    </IsCercevesi>
   );
 }

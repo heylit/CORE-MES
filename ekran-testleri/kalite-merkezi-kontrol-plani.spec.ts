@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 import { expect, kesilenBasliklar, tasmaOlc, test } from './ortak.ts';
 
 // Kontrol planı penceresi (3848-3): Resim ve modeller ekranında araç çubuğundan açılır; üç genişlikte yatay taşma yok; düzenleme
@@ -43,15 +43,21 @@ async function sahte(page: Page, pfmea: unknown = { pfmea: null, bagli: false },
   await page.route('**/api/kalite-merkezi/studyo/resimler/1/dosya*', (r) => r.fulfill({ body: PDF, contentType: 'application/pdf' }));
 }
 
+// 4061 d: tablolar resmin altındaki çalışma alanının sekmeleridir (üç genişlikte aynı yol).
+async function isSekmesi(page: Page, ad: string): Promise<Locator> {
+  const alan = page.getByRole('region', { name: 'Çalışma alanı' });
+  await alan.getByRole('tab', { name: ad, exact: true }).click();
+  const panel = alan.getByRole('tabpanel', { name: ad, exact: true });
+  await expect(panel).toBeVisible();
+  return panel;
+}
+
 test.describe('yönetici', () => {
   test.use({ hesap: 'ornek.yonetici' });
   test('kontrol planı açılır: aşama, sütunlar, tepki planı; yatay taşma yok; düzenleme penceresi kaydetmeden kapanır', async ({ page, ag, ac }, bilgi) => {
     await sahte(page);
     await ac('/kalite-merkezi/resimler?parca=900001');
-    // 3907 a: seyrek işler resmin araç şeridindeki "Daha fazla" menüsündedir (üç genişlikte aynı yol).
-    await page.getByRole('button', { name: 'Daha fazla' }).click();
-    await page.getByRole('menuitem', { name: 'Kontrol planı' }).click();
-    const p = page.getByRole('dialog', { name: 'Kontrol planı' });
+    const p = await isSekmesi(page, 'Kontrol planı');
     await expect(p.getByText(/Aşama: Ön seri/)).toBeVisible();
     await expect(p.getByText('ORN- tezgâhı durdur, son 50 parçayı ayır, kaliteye haber ver').first()).toBeVisible();
     await expect(p.getByText('Ölçüm tanımlı değil').first()).toBeVisible();
@@ -85,9 +91,7 @@ test.describe('yönetici', () => {
   test('3970 a: PFMEA bağlı plan: yöntem ve zincir sütunu, proses satırı, eksik satırı; proses satırı düzenlemesi taşmaz', async ({ page, ag, ac }, bilgi) => {
     await sahte(page, PFMEA, { ...PARCA, resimler: [{ ...RESIM, prosesKarakteristikleri: PROSES }] });
     await ac('/kalite-merkezi/resimler?parca=900001');
-    await page.getByRole('button', { name: 'Daha fazla' }).click();
-    await page.getByRole('menuitem', { name: 'Kontrol planı' }).click();
-    const p = page.getByRole('dialog', { name: 'Kontrol planı' });
+    const p = await isSekmesi(page, 'Kontrol planı');
     await expect(p.getByText(/PFMEA Rev 2 ile bağlı · 1 eksik/)).toBeVisible();
     await expect(p.getByText('Önleme: ORN- takım ömrü sayacı · Tespit: ORN- ilk parça ölçümü').first()).toBeVisible();
     await expect(p.getByText(/^ORN- fırın sıcaklığı/).first()).toBeVisible();

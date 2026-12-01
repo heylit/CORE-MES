@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 import { expect, kesilenBasliklar, tasmaOlc, test } from './ortak.ts';
 
 // MSA / GRR penceresi (3848-4): Resim ve modeller ekranında araç çubuğundan açılır; liste, sonuç ve ölçüm girişi üç genişlikte
@@ -37,20 +37,28 @@ const CALISMA = {
 const MSA = { calismalar: [CALISMA, { ...CALISMA, id: 6, balonNo: 2, olcu: 'Ø20', durum: null, sonuc: null, alet: null }], esikler: { yeterli: 10, sinir: 30, ndcEnAz: 5 } };
 
 async function sahte(page: Page): Promise<void> {
+  // 4061 d: kontrol planı sekmesi açılışta açıktır, PFMEA bağını okur.
+  await page.route('**/api/kalite-merkezi/studyo/parcalar/900001/pfmea', (r) => r.fulfill({ json: { pfmea: null, bagli: false } }));
   await page.route('**/api/kalite-merkezi/parca-kaynaklari*', (r) => r.fulfill({ json: { parcalar: [{ malzemeNo: 900001, kod: 'ORN-PRC-1042', ad: 'Deneme gövde flanşı', aktif: true }] } }));
   await page.route('**/api/kalite-merkezi/studyo/parcalar/900001', (r) => r.fulfill({ json: PARCA }));
   await page.route('**/api/kalite-merkezi/studyo/resimler/1/dosya*', (r) => r.fulfill({ body: PDF, contentType: 'application/pdf' }));
   await page.route('**/api/kalite-merkezi/msa?*', (r) => r.fulfill({ json: MSA }));
 }
 
+// 4061 d: tablolar resmin altındaki çalışma alanının sekmeleridir (üç genişlikte aynı yol).
+async function isSekmesi(page: Page, ad: string): Promise<Locator> {
+  const alan = page.getByRole('region', { name: 'Çalışma alanı' });
+  await alan.getByRole('tab', { name: ad, exact: true }).click();
+  const panel = alan.getByRole('tabpanel', { name: ad, exact: true });
+  await expect(panel).toBeVisible();
+  return panel;
+}
+
 test.use({ hesap: 'ornek.yonetici' });
 test('MSA listesi, sonuç ve ölçüm girişi açılır; yatay taşma yok; giriş kaydetmeden kapanır', async ({ page, ag, ac }, bilgi) => {
   await sahte(page);
   await ac('/kalite-merkezi/resimler?parca=900001');
-  // 3907 a: seyrek işler resmin araç şeridindeki "Daha fazla" menüsündedir (üç genişlikte aynı yol).
-  await page.getByRole('button', { name: 'Daha fazla' }).click();
-  await page.getByRole('menuitem', { name: 'MSA / GRR' }).click();
-  const p = page.getByRole('dialog', { name: 'MSA / GRR' });
+  const p = await isSekmesi(page, 'MSA / GRR');
   await expect(p.getByText('%14,2 (tolerans)').first()).toBeVisible();
   await expect(p.getByText('Eksik ölçüm').first()).toBeVisible();
   expect((await tasmaOlc(page)).belge, 'yatay taşma (liste)').toBeLessThanOrEqual(0);

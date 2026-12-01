@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { KmKontrolAsamasi, KmNumunePlani, KmResim } from '#paylasilan/sozlesme/kalite-merkezi-studyo.ts';
-import { CokSatir, Dugme, Girdi, OnayPenceresi, Pencere, Rozet, Secim, Tablo, useBildirim, type RozetTonu, type Sutun } from '../../../ortak/arayuz/index.ts';
+import { CokSatir, Dugme, Girdi, OnayPenceresi, Rozet, Secim, Tablo, useBildirim, type RozetTonu, type Sutun } from '../../../ortak/arayuz/index.ts';
+import { IsCercevesi } from './IsCercevesi.tsx';
 import { hataIletisi } from '../../../ortak/veri/api.ts';
 import { operasyonMetni, type RotaOperasyonu } from './gruplar.ts';
 import {
@@ -43,8 +44,8 @@ function numuneMetinleri(s: PlanSatiri): string[] {
 }
 const tepkiMetni = (s: PlanSatiri): string | null => s.urun?.tepki ?? s.proses?.tepki ?? null;
 
-export function KontrolPlani({ acik, kapat, resim, rota, planlar, duzenler }: {
-  acik: boolean; kapat: () => void; resim: KmResim; rota: readonly RotaOperasyonu[]; planlar: readonly KmNumunePlani[]; duzenler: boolean;
+export function KontrolPlani({ acik, kapat, gomulu = false, resim, rota, planlar, duzenler }: {
+  acik: boolean; kapat: () => void; gomulu?: boolean; resim: KmResim; rota: readonly RotaOperasyonu[]; planlar: readonly KmNumunePlani[]; duzenler: boolean;
 }) {
   const { bildir } = useBildirim();
   const yaz = useKontrolTablosunuYaz();
@@ -183,7 +184,7 @@ export function KontrolPlani({ acik, kapat, resim, rota, planlar, duzenler }: {
   const baslik = `${resim.ad}${resim.revizyon ? ` · Rev ${resim.revizyon}` : ''}`;
 
   return (
-    <Pencere acik={acik} kapat={kapat} baslik="Kontrol planı" tur="yan" genis alt={alt}>
+    <IsCercevesi gomulu={gomulu} acik={acik} kapat={kapat} baslik="Kontrol planı" alt={alt}>
       <div className="km-st-cmm km-st-kp">
         <p className="km-st-soluk">
           {baslik} · {String(satirlar.length)} karakteristik · Aşama: {asamaAdi(resim.kontrolAsamasi)}.
@@ -247,6 +248,6 @@ export function KontrolPlani({ acik, kapat, resim, rota, planlar, duzenler }: {
           </table>
         </div>, document.body,
       )}
-    </Pencere>
+    </IsCercevesi>
   );
 }

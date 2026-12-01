@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import type { KmKarakteristikSinifi, KmResim } from '#paylasilan/sozlesme/kalite-merkezi-studyo.ts';
-import { Dugme, Pencere, Rozet, Tablo, useBildirim, type Sutun } from '../../../ortak/arayuz/index.ts';
+import { Dugme, Rozet, Tablo, useBildirim, type Sutun } from '../../../ortak/arayuz/index.ts';
+import { IsCercevesi } from './IsCercevesi.tsx';
 import { hataIletisi } from '../../../ortak/veri/api.ts';
 import { operasyonMetni, type RotaOperasyonu } from './gruplar.ts';
 import {
@@ -43,8 +44,8 @@ function sinifRozeti(s: MatrisSatiri) {
   return s.kritik ? <Rozet ton="hata">Kritik</Rozet> : '—';
 }
 
-export function KarakteristikMatrisi({ acik, kapat, resim, rota, duzenler }: {
-  acik: boolean; kapat: () => void; resim: KmResim; rota: readonly RotaOperasyonu[]; duzenler: boolean;
+export function KarakteristikMatrisi({ acik, kapat, gomulu = false, resim, rota, duzenler }: {
+  acik: boolean; kapat: () => void; gomulu?: boolean; resim: KmResim; rota: readonly RotaOperasyonu[]; duzenler: boolean;
 }) {
   const { bildir } = useBildirim();
   const yaz = useKarakteristikleriYaz();
@@ -111,7 +112,7 @@ export function KarakteristikMatrisi({ acik, kapat, resim, rota, duzenler }: {
       {duzenlenebilir ? <Dugme simge="edit" disabled={resim.balonlar.length === 0} onClick={() => { taslakYaz(taslakKur(resim)); }}>Sınıf ve oluşturanı düzenle</Dugme> : null}</>;
 
   return (
-    <Pencere acik={acik} kapat={kapat} baslik="Karakteristik matrisi" tur="yan" genis alt={alt}>
+    <IsCercevesi gomulu={gomulu} acik={acik} kapat={kapat} baslik="Karakteristik matrisi" alt={alt}>
       <div className="km-st-cmm">
         <p className="km-st-soluk">
           {resim.ad}{resim.revizyon ? ` · Rev ${resim.revizyon}` : ''} · {String(matris.satirlar.length)} karakteristik · {String(matris.ozelSayisi)} özel
@@ -154,6 +155,6 @@ export function KarakteristikMatrisi({ acik, kapat, resim, rota, duzenler }: {
           </table>
         </div>, document.body,
       )}
-    </Pencere>
+    </IsCercevesi>
   );
 }
