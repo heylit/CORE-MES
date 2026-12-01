@@ -12,6 +12,7 @@ import { rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
 import { butunOlaylariVeEskiKademeleriAc } from '../bildirim/disari.ts';
 import { KABUL_ONAYSIZ_ESKI_SURUM } from './kurallar.ts';
+import { kaydir } from './test-tarihi.ts';
 
 const PAROLA = 'dogru-parola-1';
 
@@ -51,7 +52,7 @@ describe('3637 kabul edilmiş teklife yeni sürüm (gerçek PostgreSQL, gerçek 
 
   async function teklifAc(): Promise<TeklifAyrintiCevabi> {
     const c = await gonder(yonetici, '/siparisler/teklifler/ekle', {
-      firmaId: musteriId, baslik: 'Deneme talebi', istenenTarih: '2026-11-30', aciklama: null,
+      firmaId: musteriId, baslik: 'Deneme talebi', istenenTarih: kaydir('2026-11-30'), aciklama: null,
       satirlar: [{ malzemeNo: mamulNo, tanim: 'Deneme parça A', miktar: '100' }, { malzemeNo: mamulNo, tanim: 'Deneme parça B', miktar: '10' }],
     });
     assert.equal(c.statusCode, 200, c.body);
@@ -63,7 +64,7 @@ describe('3637 kabul edilmiş teklife yeni sürüm (gerçek PostgreSQL, gerçek 
     return c.json<TeklifAyrintiCevabi>();
   }
   const fiyatlar = (t: TeklifAyrintiCevabi, ...birim: string[]) => t.satirlar.map((s, i) => ({ satirId: s.id, birimFiyat: birim[i] ?? '1' }));
-  const donusum = { siparisTarihi: '2026-10-19', termin: '2026-11-20', kdvOrani: '20', musteriSiparisNo: null };
+  const donusum = { siparisTarihi: kaydir('2026-10-19'), termin: kaydir('2026-11-20'), kdvOrani: '20', musteriSiparisNo: null };
   const logoSirasi = async (teklifId: number) => (await o().sahip.sorgu<{ surum_no: number }>(
     "SELECT surum_no FROM siparisler_logo_gonderim WHERE tur = 'teklif' AND teklif_id = $1 ORDER BY surum_no", [teklifId])).map((r) => r.surum_no);
   const planYeri = async (teklifId: number) => (await o().sahip.sorgu<{ durum: string }>(
@@ -120,8 +121,8 @@ describe('3637 kabul edilmiş teklife yeni sürüm (gerçek PostgreSQL, gerçek 
     assert.deepEqual([t.durum, t.kabulSurumu, t.siparisteSurumNo, t.surumler.length], ['siparis', 1, 1, 2]);
     // Plan taslağıyla kabulden sonra sürüm verilmez; plandaki yere dokunulmaz.
     const planli = await gonder(yonetici, `/siparisler/teklifler/${t.id}/surum-ver`, {
-      surum: t.surum, fiyatlar: fiyatlar(t, '9', '18'), kdvOrani: '20', gecerlilik: '2026-12-31',
-      planTaslagi: { istenenTermin: '2026-12-15', karOrani: '10', yerlesim: 'geriye', baslangic: null },
+      surum: t.surum, fiyatlar: fiyatlar(t, '9', '18'), kdvOrani: '20', gecerlilik: kaydir('2026-12-31'),
+      planTaslagi: { istenenTermin: kaydir('2026-12-15'), karOrani: '10', yerlesim: 'geriye', baslangic: null },
     });
     assert.equal(planli.statusCode, 400, planli.body);
     assert.match(planli.json().mesaj, /plan taslağı kullanılmaz/);
@@ -244,7 +245,7 @@ describe('3637 kabul edilmiş teklife yeni sürüm (gerçek PostgreSQL, gerçek 
     assert.deepEqual([sonuc.teklif.durum, sonuc.teklif.siparisteSurumNo], ['siparis', 2]);
     s = (await oku(yonetici, `/siparisler/${siparisId}`)).json<SiparisAyrintisi>();
     assert.deepEqual(s.satirlar.map((r) => [r.miktar, r.birimFiyat]), [['100.000', '9.0000'], ['10.000', '18.0000']]);
-    assert.deepEqual([s.kdvOrani, s.odemeKosulu, s.termin], ['10.00', '60 gün', '2026-11-20']);
+    assert.deepEqual([s.kdvOrani, s.odemeKosulu, s.termin], ['10.00', '60 gün', kaydir('2026-11-20')]);
     const rev = (await oku(yonetici, `/siparisler/${siparisId}/surumler`)).json<SiparisRevizyonlariCevabi>();
     assert.deepEqual(rev.revizyonlar.map((r) => [r.revNo, r.kaynakSurumNo]), [[1, 2]]);
     assert.match(rev.revizyonlar[0]?.gerekce ?? '', /^\S+ sürüm 2: Müşteri yeni fiyatı kabul etti$/);

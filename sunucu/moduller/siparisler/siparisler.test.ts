@@ -20,6 +20,7 @@ import { kablola } from '../../kablolama.ts';
 import { satisSevkleriCozucusu } from '../finans/disari.ts';
 import { siparisinSevkleri } from '../sevkiyat/disari.ts';
 import { butunOlaylariVeEskiKademeleriAc } from '../bildirim/disari.ts';
+import { kaydir } from './test-tarihi.ts';
 
 const PAROLA = 'dogru-parola-1';
 
@@ -63,7 +64,7 @@ describe('siparisler (gerçek PostgreSQL, gerçek giriş)', () => {
     app.inject({ method: 'GET', url: `/api${yol}`, headers: { cookie: cerez } });
 
   const govde = (degisen: Record<string, unknown> = {}): Record<string, unknown> => ({
-    firmaId: musteriId, musteriSiparisNo: null, siparisTarihi: '2026-10-19', termin: '2026-11-15', kdvOrani: '20',
+    firmaId: musteriId, musteriSiparisNo: null, siparisTarihi: kaydir('2026-10-19'), termin: kaydir('2026-11-15'), kdvOrani: '20',
     odemeKosulu: '60 gün vadeli', aciklama: null,
     satirlar: [{ malzemeNo: mamulNo, miktar: '100', birimFiyat: '12.5', termin: null, aciklama: null }],
     ...degisen,
@@ -126,10 +127,10 @@ describe('siparisler (gerçek PostgreSQL, gerçek giriş)', () => {
       kdvOrani: '20',
       satirlar: [
         { malzemeNo: mamulNo, miktar: '3', birimFiyat: '10.005', termin: null, aciklama: null },
-        { malzemeNo: mamulNo, miktar: '2.5', birimFiyat: '4', termin: '2026-11-01', aciklama: 'ikinci' },
+        { malzemeNo: mamulNo, miktar: '2.5', birimFiyat: '4', termin: kaydir('2026-11-01'), aciklama: 'ikinci' },
       ],
     });
-    assert.deepEqual(s.satirlar.map((r) => [r.sira, r.tutar, r.termin]), [[1, '30.02', null], [2, '10.00', '2026-11-01']]);
+    assert.deepEqual(s.satirlar.map((r) => [r.sira, r.tutar, r.termin]), [[1, '30.02', null], [2, '10.00', kaydir('2026-11-01')]]);
     assert.equal(s.araToplam, '40.02');
     assert.equal(s.kdvTutari, '8.00');
     assert.equal(s.genelToplam, '48.02');
@@ -298,7 +299,7 @@ describe('siparisler (gerçek PostgreSQL, gerçek giriş)', () => {
     const adet = await alan({ satirlar: [{ malzemeNo: adetNo, miktar: '3.5', birimFiyat: '1' }] });
     assert.deepEqual([adet.alan, adet.mesaj], ['satirlar.0.miktar', 'Bu kartın birimi adet; miktar tam sayı olmalı.']);
     assert.equal((await gonder(yonetici, '/siparisler/ekle', govde({ satirlar: [{ malzemeNo: adetNo, miktar: '3', birimFiyat: '1' }] }))).statusCode, 200);
-    assert.equal((await alan({ siparisTarihi: '2020-01-01', termin: '2020-02-01' })).alan, 'siparisTarihi');
+    assert.equal((await alan({ siparisTarihi: kaydir('2020-01-01'), termin: kaydir('2020-02-01') })).alan, 'siparisTarihi');
     assert.equal((await alan({ satirlar: [{ malzemeNo: mamulNo, miktar: '99999999999.999', birimFiyat: '9999999999999.9999' }] })).alan, 'satirlar.0.birimFiyat');
     const t = await gonder(yonetici, '/siparisler/teklifler/ekle', {
       firmaId: musteriId, baslik: 'Adet', satirlar: [{ malzemeNo: adetNo, tanim: 'Adet', miktar: '2.5' }],
@@ -420,10 +421,10 @@ describe('siparisler (gerçek PostgreSQL, gerçek giriş)', () => {
   });
 
     test('SIP-07 termin sipariş tarihinden önce olamaz (başlık ve satır); eşit olabilir', async () => {
-    assert.equal((await gonder(yonetici, '/siparisler/ekle', govde({ termin: '2026-10-18' }))).statusCode, 400);
-    const satir = [{ malzemeNo: mamulNo, miktar: '1', birimFiyat: '1', termin: '2026-10-01' }];
+    assert.equal((await gonder(yonetici, '/siparisler/ekle', govde({ termin: kaydir('2026-10-18') }))).statusCode, 400);
+    const satir = [{ malzemeNo: mamulNo, miktar: '1', birimFiyat: '1', termin: kaydir('2026-10-01') }];
     assert.equal((await gonder(yonetici, '/siparisler/ekle', govde({ satirlar: satir }))).statusCode, 400);
-    assert.equal((await gonder(yonetici, '/siparisler/ekle', govde({ termin: '2026-10-19' }))).statusCode, 200);
+    assert.equal((await gonder(yonetici, '/siparisler/ekle', govde({ termin: kaydir('2026-10-19') }))).statusCode, 200);
   });
 
   test('SIP-18 (3244 b): kalem partileri kaydedilir ve okunur; toplam tutmazsa 400; aynı tür iki kez ve partiye rota olur (3296-3 a); partisiz kalem boş liste; düzenleme partileri yeniden yazar', async () => {
@@ -482,9 +483,9 @@ describe('siparisler (gerçek PostgreSQL, gerçek giriş)', () => {
     const emir = async (teslim: string, bagli: boolean): Promise<number> => (await o().sahip.tek<{ id: number }>(
       `INSERT INTO uretim_emri (emir_no, parca_no, parca_ad, adet, acan_id, malzeme_no, siparis_satiri_id, teslim, teslim_bagli)
        VALUES ($1, 'P', 'Deneme', 10, $2, $3, $4, $5::date, $6) RETURNING id`, [`ORN-GA-${randomUUID().slice(0, 8)}`, yoneticiId, mamulNo, satirId, teslim, bagli]))!.id;
-    const bagliEmir = await emir('2026-11-15', true);
-    const elleEmir = await emir('2026-11-10', false);
-    const kapaliEmir = await emir('2026-11-15', true);
+    const bagliEmir = await emir(kaydir('2026-11-15'), true);
+    const elleEmir = await emir(kaydir('2026-11-10'), false);
+    const kapaliEmir = await emir(kaydir('2026-11-15'), true);
     await o().sahip.sorgu("UPDATE uretim_emri SET durum = 'iptal', iptal = now() WHERE id = $1", [kapaliEmir]);
 
     assert.equal((await gonder(yonetici, `/siparisler/${onayli.id}/onay-geri-al`, { surum: onayli.surum })).statusCode, 400, 'gerekçesiz geri alınmaz');
@@ -505,7 +506,7 @@ describe('siparisler (gerçek PostgreSQL, gerçek giriş)', () => {
     const yabanci = await guncelle(t, { satirlar: [kalem, { ...kalem, id: 2_000_000_000 }] });
     assert.equal(yabanci.statusCode, 409, yabanci.body);
 
-    const tamam = await guncelle(t, { termin: '2026-11-25', satirlar: [kalem, { malzemeNo: mamulNo, miktar: '5', birimFiyat: '1', termin: null, aciklama: null }] });
+    const tamam = await guncelle(t, { termin: kaydir('2026-11-25'), satirlar: [kalem, { malzemeNo: mamulNo, miktar: '5', birimFiyat: '1', termin: null, aciklama: null }] });
     assert.equal(tamam.statusCode, 200, tamam.body);
     const d = tamam.json<SiparisAyrintisi>();
     assert.deepEqual([d.satirlar[0]?.id, d.satirlar[0]?.emreBagli, d.satirlar[1]?.emreBagli, d.satirlar.length], [satirId, true, false, 2]);
@@ -514,11 +515,11 @@ describe('siparisler (gerçek PostgreSQL, gerçek giriş)', () => {
     assert.equal(yeniden.statusCode, 200, yeniden.body);
     const projeSonra = await o().sahip.tek<{ bitis: string; bagli: boolean }>(
       "SELECT to_char(bitis, 'YYYY-MM-DD') AS bitis, bitis_bagli AS bagli FROM projeler_proje WHERE id = $1", [proje.json<{ id: number }>().id]);
-    assert.deepEqual(projeSonra, { bitis: '2026-11-25', bagli: true }, 'bağlı proje bitişi yeni termine kayar');
+    assert.deepEqual(projeSonra, { bitis: kaydir('2026-11-25'), bagli: true }, 'bağlı proje bitişi yeni termine kayar');
     const teslim = async (id: number) => (await o().sahip.tek<{ t: string }>("SELECT to_char(teslim, 'YYYY-MM-DD') AS t FROM uretim_emri WHERE id = $1", [id]))?.t;
-    assert.equal(await teslim(bagliEmir), '2026-11-25', 'bağlı, başlamamış emrin teslimi kayar');
-    assert.equal(await teslim(elleEmir), '2026-11-10', 'elle değişmiş teslim olduğu gibi kalır');
-    assert.equal(await teslim(kapaliEmir), '2026-11-15', 'taslak ya da planlı olmayan emir değişmez');
+    assert.equal(await teslim(bagliEmir), kaydir('2026-11-25'), 'bağlı, başlamamış emrin teslimi kayar');
+    assert.equal(await teslim(elleEmir), kaydir('2026-11-10'), 'elle değişmiş teslim olduğu gibi kalır');
+    assert.equal(await teslim(kapaliEmir), kaydir('2026-11-15'), 'taslak ya da planlı olmayan emir değişmez');
   });
 
   test('SIP-40 (3427-4 a): onaylı sipariş gerekçeyle yeni sürüm alır; kalem yerinde kalır, termin emre ve projeye kayar, tahsilat yenilenir, sürüm geçmişi okunur', async () => {
@@ -535,7 +536,7 @@ describe('siparisler (gerçek PostgreSQL, gerçek giriş)', () => {
     assert.equal(proje.statusCode, 200, proje.body);
     const bagliEmir = (await o().sahip.tek<{ id: number }>(
       `INSERT INTO uretim_emri (emir_no, parca_no, parca_ad, adet, acan_id, malzeme_no, siparis_satiri_id, teslim, teslim_bagli)
-       VALUES ($1, 'P', 'Deneme', 10, $2, $3, $4, '2026-11-15', true) RETURNING id`, [`ORN-RV-${randomUUID().slice(0, 8)}`, yoneticiId, mamulNo, satirId]))!.id;
+       VALUES ($1, 'P', 'Deneme', 10, $2, $3, $4, $5, true) RETURNING id`, [`ORN-RV-${randomUUID().slice(0, 8)}`, yoneticiId, mamulNo, satirId, kaydir('2026-11-15')]))!.id;
 
     assert.equal((await yeniSurum(onayli, { satirlar: [kalem], gerekce: '' })).statusCode, 400, 'gerekçesiz yeni sürüm açılmaz');
     const yok = await yeniSurum(onayli, { satirlar: [kalem] });
@@ -549,27 +550,27 @@ describe('siparisler (gerçek PostgreSQL, gerçek giriş)', () => {
     assert.equal(firma.statusCode, 400, firma.body);
     assert.equal((await gonder(operator, `/siparisler/${onayli.id}/yeni-surum`, { ...govde(), surum: onayli.surum, gerekce: 'Deneme' })).statusCode, 403);
 
-    const r1 = await yeniSurum(onayli, { termin: '2026-11-25', satirlar: [{ ...kalem, birimFiyat: '13' }] });
+    const r1 = await yeniSurum(onayli, { termin: kaydir('2026-11-25'), satirlar: [{ ...kalem, birimFiyat: '13' }] });
     assert.equal(r1.statusCode, 200, r1.body);
     const s1 = r1.json<SiparisAyrintisi>();
-    assert.deepEqual([s1.durum, s1.termin, s1.satirlar[0]?.id, s1.satirlar[0]?.birimFiyat, s1.genelToplam], ['onayli', '2026-11-25', satirId, '13.0000', '1560.00']);
+    assert.deepEqual([s1.durum, s1.termin, s1.satirlar[0]?.id, s1.satirlar[0]?.birimFiyat, s1.genelToplam], ['onayli', kaydir('2026-11-25'), satirId, '13.0000', '1560.00']);
     assert.equal(s1.surum, onayli.surum + 1);
     const tahsilat = await o().sahip.tek<{ tutar: string; sevk: string }>(
       "SELECT tutar::text AS tutar, to_char(sevk_tarihi, 'YYYY-MM-DD') AS sevk FROM finans_beklenen_tahsilat WHERE siparis_id = $1", [onayli.id]);
-    assert.deepEqual(tahsilat, { tutar: '1560.00', sevk: '2026-11-25' }, 'beklenen tahsilat yeni tutar ve terminle');
+    assert.deepEqual(tahsilat, { tutar: '1560.00', sevk: kaydir('2026-11-25') }, 'beklenen tahsilat yeni tutar ve terminle');
     const projeSonra = await o().sahip.tek<{ bitis: string }>("SELECT to_char(bitis, 'YYYY-MM-DD') AS bitis FROM projeler_proje WHERE id = $1", [proje.json<{ id: number }>().id]);
-    assert.equal(projeSonra?.bitis, '2026-11-25', 'bağlı proje bitişi kayar');
+    assert.equal(projeSonra?.bitis, kaydir('2026-11-25'), 'bağlı proje bitişi kayar');
     const teslim = await o().sahip.tek<{ t: string }>("SELECT to_char(teslim, 'YYYY-MM-DD') AS t FROM uretim_emri WHERE id = $1", [bagliEmir]);
-    assert.equal(teslim?.t, '2026-11-25', 'bağlı, başlamamış emrin teslimi kayar');
-    assert.equal((await yeniSurum(onayli, { termin: '2026-11-26', satirlar: [kalem] })).statusCode, 409, 'eski sürümle yazılmaz');
+    assert.equal(teslim?.t, kaydir('2026-11-25'), 'bağlı, başlamamış emrin teslimi kayar');
+    assert.equal((await yeniSurum(onayli, { termin: kaydir('2026-11-26'), satirlar: [kalem] })).statusCode, 409, 'eski sürümle yazılmaz');
 
-    const r2 = await yeniSurum(s1, { termin: '2026-11-25', satirlar: [{ ...kalem, birimFiyat: '13', aciklama: 'Kaplamalı' }], gerekce: 'Açıklama eklendi' });
+    const r2 = await yeniSurum(s1, { termin: kaydir('2026-11-25'), satirlar: [{ ...kalem, birimFiyat: '13', aciklama: 'Kaplamalı' }], gerekce: 'Açıklama eklendi' });
     assert.equal(r2.statusCode, 200, r2.body);
 
     const gecmis = (await oku(yonetici, `/siparisler/${onayli.id}/surumler`)).json<SiparisRevizyonlariCevabi>();
     assert.deepEqual(gecmis.revizyonlar.map((r) => [r.revNo, r.gerekce, r.logoGitmisti]), [[2, 'Açıklama eklendi', false], [1, 'Müşteri fiyatı ve termini değiştirdi', false]]);
     assert.deepEqual(gecmis.revizyonlar[1]?.degisiklikler, [
-      { alan: 'termin', kalemSira: null, eski: '2026-11-15', yeni: '2026-11-25', fiyat: false },
+      { alan: 'termin', kalemSira: null, eski: kaydir('2026-11-15'), yeni: kaydir('2026-11-25'), fiyat: false },
       { alan: 'birimFiyat', kalemSira: 1, eski: '12.5000', yeni: '13', fiyat: true },
     ]);
     assert.deepEqual(gecmis.revizyonlar[0]?.degisiklikler, [{ alan: 'aciklama', kalemSira: 1, eski: null, yeni: 'Kaplamalı', fiyat: false }]);
@@ -583,7 +584,7 @@ describe('siparisler (gerçek PostgreSQL, gerçek giriş)', () => {
 
     // 3401-2 a: ceza ve vade fiyat yetkisine bağlıdır; yeni kayıtta fiyat: true, eski kayıtta fiyat: false olsa da alan adıyla maskelenir.
     const r3 = await yeniSurum(r2.json<SiparisAyrintisi>(), {
-      termin: '2026-11-25', cezaOraniGun: '0.5', cezaTavaniOrani: '10', odemeVadesiGun: 60,
+      termin: kaydir('2026-11-25'), cezaOraniGun: '0.5', cezaTavaniOrani: '10', odemeVadesiGun: 60,
       satirlar: [{ ...kalem, birimFiyat: '13', aciklama: 'Kaplamalı' }], gerekce: 'Ceza ve vade eklendi',
     });
     assert.equal(r3.statusCode, 200, r3.body);
@@ -607,7 +608,7 @@ describe('siparisler (gerçek PostgreSQL, gerçek giriş)', () => {
     assert.deepEqual(ticari(maskeli).map((d) => d as { eski: unknown; yeni: unknown; fiyat: unknown }).map((d) => [d.eski, d.yeni, d.fiyat]),
       [[null, null, true], [null, null, true], [null, null, true], [null, null, true]], 'fiyat görmeyene ceza ve vade değeri gizli, eski kayıt dahil');
     assert.deepEqual(maskeli.revizyonlar.flatMap((x) => x.degisiklikler).find((d) => d.alan === 'kdvOrani'), { alan: 'kdvOrani', kalemSira: null, eski: '20', yeni: '10', fiyat: false }, 'KDV oranı fiyat sayılmaz, görünür kalır');
-    assert.deepEqual(maskeli.revizyonlar.flatMap((x) => x.degisiklikler).find((d) => d.alan === 'termin' && d.kalemSira === null)?.yeni, '2026-11-25', 'başlık termini maskelenmez');
+    assert.deepEqual(maskeli.revizyonlar.flatMap((x) => x.degisiklikler).find((d) => d.alan === 'termin' && d.kalemSira === null)?.yeni, kaydir('2026-11-25'), 'başlık termini maskelenmez');
 
     await assert.rejects(o().sahip.sorgu('UPDATE siparisler_siparis_revizyonu SET gerekce = $2 WHERE siparis_id = $1', [onayli.id, 'Değişti']), 'sürüm kaydı yalnız eklenir');
   });
@@ -621,23 +622,23 @@ describe('siparisler (gerçek PostgreSQL, gerçek giriş)', () => {
 
     // Onaylayamayan (siparisler.yaz ve fiyat görür, onayla yok) yeni sürüm açamaz.
     const muhasebe = (await girisYap('muhasebe_finans')).cerez;
-    assert.equal((await gonder(muhasebe, `/siparisler/${onayli.id}/yeni-surum`, govdeR(onayli, { termin: '2026-11-20', satirlar: [kalem] }))).statusCode, 403);
+    assert.equal((await gonder(muhasebe, `/siparisler/${onayli.id}/yeni-surum`, govdeR(onayli, { termin: kaydir('2026-11-20'), satirlar: [kalem] }))).statusCode, 403);
 
     // Fiyat görmeyen onaylayan: bugün böyle yerleşik rol yok; özel rol açılabilir. Uç fiyatGorur'u servise verir, burada servis doğrudan çağrılır.
     const kisi = { id: yoneticiId, ad: 'Deneme', islemler: ['siparisler.oku', 'siparisler.onayla'], roller: [] } as unknown as Kullanici;
-    const fiyatli = siparisRevizyonGovdesi.parse(govdeR(onayli, { termin: '2026-11-20', satirlar: [kalem] }));
+    const fiyatli = siparisRevizyonGovdesi.parse(govdeR(onayli, { termin: kaydir('2026-11-20'), satirlar: [kalem] }));
     await assert.rejects(o().vt.tx((db) => siparisRevizeEt(db, kisi, onayli.id, fiyatli, false)), (h: { kod?: string }) => h.kod === 'YETKI_YOK');
-    const fiyatsiz = siparisRevizyonGovdesi.parse(govdeR(onayli, { termin: '2026-11-20', odemeVadesiGun: null, satirlar: [{ ...kalem, birimFiyat: null }] }));
+    const fiyatsiz = siparisRevizyonGovdesi.parse(govdeR(onayli, { termin: kaydir('2026-11-20'), odemeVadesiGun: null, satirlar: [{ ...kalem, birimFiyat: null }] }));
     const r1 = await o().vt.tx((db) => siparisRevizeEt(db, kisi, onayli.id, fiyatsiz, false));
-    assert.deepEqual([r1.termin, r1.satirlar[0]?.birimFiyat, r1.odemeVadesiGun], ['2026-11-20', '12.5000', 45], 'kayıtlı fiyat ve vade korunur');
+    assert.deepEqual([r1.termin, r1.satirlar[0]?.birimFiyat, r1.odemeVadesiGun], [kaydir('2026-11-20'), '12.5000', 45], 'kayıtlı fiyat ve vade korunur');
 
     // Yalnız kalem termini değişen sürüm kalemi yazar; değişti olayı verilir.
     const olaylar: number[] = [];
     const birak = siparisDegistiDinle(async (_db, olay) => { if (olay.siparisId === onayli.id) olaylar.push(olay.siparisId); });
     try {
-      const r2 = await gonder(yonetici, `/siparisler/${onayli.id}/yeni-surum`, govdeR(r1, { termin: '2026-11-20', odemeVadesiGun: 45, satirlar: [{ ...kalem, termin: '2026-11-18' }] }));
+      const r2 = await gonder(yonetici, `/siparisler/${onayli.id}/yeni-surum`, govdeR(r1, { termin: kaydir('2026-11-20'), odemeVadesiGun: 45, satirlar: [{ ...kalem, termin: kaydir('2026-11-18') }] }));
       assert.equal(r2.statusCode, 200, r2.body);
-      assert.equal(r2.json<SiparisAyrintisi>().satirlar[0]?.termin, '2026-11-18');
+      assert.equal(r2.json<SiparisAyrintisi>().satirlar[0]?.termin, kaydir('2026-11-18'));
       assert.deepEqual(olaylar, [onayli.id]);
     } finally { birak(); }
 
@@ -651,7 +652,7 @@ describe('siparisler (gerçek PostgreSQL, gerçek giriş)', () => {
       `INSERT INTO siparisler_logo_gonderim (tur, teklif_id, surum_no, siparis_id, durum, logo_kayit_no, gonderildi)
        VALUES ('siparis', $1, 1, $2, 'gonderildi', 'ORN-LOGO-1', now())`, [ta.id, onayli.id]);
     const sonHal = (await oku(yonetici, `/siparisler/${onayli.id}`)).json<SiparisAyrintisi>();
-    const r3 = await gonder(yonetici, `/siparisler/${onayli.id}/yeni-surum`, govdeR(sonHal, { termin: '2026-11-22', odemeVadesiGun: 45, satirlar: [{ ...kalem, termin: '2026-11-18' }] }));
+    const r3 = await gonder(yonetici, `/siparisler/${onayli.id}/yeni-surum`, govdeR(sonHal, { termin: kaydir('2026-11-22'), odemeVadesiGun: 45, satirlar: [{ ...kalem, termin: kaydir('2026-11-18') }] }));
     assert.equal(r3.statusCode, 200, r3.body);
     const gecmis = (await oku(yonetici, `/siparisler/${onayli.id}/surumler`)).json<SiparisRevizyonlariCevabi>();
     assert.deepEqual(gecmis.revizyonlar.map((r) => [r.revNo, r.logoGitmisti]), [[3, true], [2, false], [1, false]]);
@@ -678,7 +679,7 @@ describe('siparisler (gerçek PostgreSQL, gerçek giriş)', () => {
     const yerinde = await o().sahip.tek<{ n: number }>('SELECT count(*)::int AS n FROM siparisler_siparis_satiri_parti WHERE satir_id = $1', [satir.id]);
     assert.equal(yerinde?.n, 2, 'ret partilere dokunmaz');
 
-    const ayni = await guncelle(t, { termin: '2026-11-25', satirlar: [{ ...kalem, partiler }] });
+    const ayni = await guncelle(t, { termin: kaydir('2026-11-25'), satirlar: [{ ...kalem, partiler }] });
     assert.equal(ayni.statusCode, 200, ayni.body);
     assert.deepEqual(ayni.json<SiparisAyrintisi>().satirlar[0]?.partiler.map((x) => x.id).sort(), satir.partiler.map((x) => x.id).sort(), 'parti kimlikleri korunur');
   });
@@ -752,13 +753,13 @@ describe('siparisler (gerçek PostgreSQL, gerçek giriş)', () => {
   });
 
   test('disari: sipariş satırı özeti; olmayan kimlik haritada yok, boş dizi boş harita', async () => {
-    const s = await siparisAc({ termin: '2026-12-01' });
+    const s = await siparisAc({ termin: kaydir('2026-12-01') });
     const satirId = s.satirlar[0]!.id;
     const harita = await o().vt.tx((db) => siparisSatiriOzetleri(db, [satirId, satirId, 999999]));
     assert.deepEqual([...harita.keys()], [satirId]);
     assert.deepEqual(harita.get(satirId), {
       id: satirId, siparisId: s.id, siparisNo: s.no, siparisDurumu: 'taslak', firmaId: musteriId, sira: 1, malzemeNo: mamulNo,
-      miktar: '100.000', termin: '2026-12-01', birimFiyat: '12.5000', tutar: '1250.00', paraBirimi: 'TRY', cezaOraniGun: null, cezaTavaniOrani: null, odemeVadesiGun: null,
+      miktar: '100.000', termin: kaydir('2026-12-01'), birimFiyat: '12.5000', tutar: '1250.00', paraBirimi: 'TRY', cezaOraniGun: null, cezaTavaniOrani: null, odemeVadesiGun: null,
       terminElle: false, partiler: [], karsilama: 'uret',
     });
     assert.equal((await o().vt.tx((db) => siparisSatiriOzetleri(db, []))).size, 0);
@@ -767,13 +768,13 @@ describe('siparisler (gerçek PostgreSQL, gerçek giriş)', () => {
   test('SIP-13 disari: siparişin satırları sıra ile özetlenir; birim fiyat emir adedi oranı için verilir, fiyatsız satırda null (224, 225)', async () => {
     const s = await siparisAc({
       satirlar: [
-        { malzemeNo: mamulNo, miktar: '40', birimFiyat: '10', termin: '2026-12-01', aciklama: null },
+        { malzemeNo: mamulNo, miktar: '40', birimFiyat: '10', termin: kaydir('2026-12-01'), aciklama: null },
         { malzemeNo: mamulNo, miktar: '60', birimFiyat: null, termin: null, aciklama: null },
       ],
     });
     const satirlar = await o().vt.tx((db) => siparisinSatirOzetleri(db, s.id));
     assert.deepEqual(satirlar.map((x) => [x.sira, x.miktar, x.birimFiyat, x.tutar, x.termin]), [
-      [1, '40.000', '10.0000', '400.00', '2026-12-01'],
+      [1, '40.000', '10.0000', '400.00', kaydir('2026-12-01')],
       [2, '60.000', null, null, s.termin],
     ]);
     assert.deepEqual(satirlar.map((x) => x.id), s.satirlar.map((x) => x.id));
@@ -827,28 +828,28 @@ describe('siparisler (gerçek PostgreSQL, gerçek giriş)', () => {
     assert.equal(await satiri(a.id), undefined);
     const ao = await onayla(a);
     const t = await satiri(a.id);
-    assert.deepEqual([t?.tutar, t?.kalan, t?.sevkTarihi, t?.sevkKaynagi, t?.vadeGun, t?.vade, t?.siparisNo], ['1500.00', '1500.00', '2026-11-15', 'termin', 60, '2027-01-14', a.no]);
+    assert.deepEqual([t?.tutar, t?.kalan, t?.sevkTarihi, t?.sevkKaynagi, t?.vadeGun, t?.vade, t?.siparisNo], ['1500.00', '1500.00', kaydir('2026-11-15'), 'termin', 60, kaydir('2027-01-14'), a.no]);
     // 2132-1 teyit: sevk günü okumada sevkiyattan gelir; planlanan gün vadeyi oynatır, yola çıkan iş (erken sevk) öne çeker, iptal iş sayılmaz.
     const sevkler: { isId: number; tarih: string; belgeNo: string | null; durum: string; iptal: boolean }[] = [];
     satisSevkleriCozucusu(async (_db, id) => (id === a.id ? sevkler : []));
     try {
       const sevk = async () => { const x = await satiri(a.id); return [x?.sevkTarihi, x?.sevkKaynagi, x?.vade]; };
-      sevkler.push({ isId: 1, tarih: '2026-11-20', belgeNo: null, durum: 'planlandi', iptal: false }, { isId: 2, tarih: '2026-11-10', belgeNo: null, durum: 'yolda', iptal: true });
-      assert.deepEqual(await sevk(), ['2026-11-20', 'plan', '2027-01-19']);
-      sevkler.push({ isId: 3, tarih: '2026-11-12', belgeNo: 'IRS-1', durum: 'yolda', iptal: false });
-      assert.deepEqual(await sevk(), ['2026-11-12', 'gercek', '2027-01-11']);
+      sevkler.push({ isId: 1, tarih: kaydir('2026-11-20'), belgeNo: null, durum: 'planlandi', iptal: false }, { isId: 2, tarih: kaydir('2026-11-10'), belgeNo: null, durum: 'yolda', iptal: true });
+      assert.deepEqual(await sevk(), [kaydir('2026-11-20'), 'plan', kaydir('2027-01-19')]);
+      sevkler.push({ isId: 3, tarih: kaydir('2026-11-12'), belgeNo: 'IRS-1', durum: 'yolda', iptal: false });
+      assert.deepEqual(await sevk(), [kaydir('2026-11-12'), 'gercek', kaydir('2027-01-11')]);
     } finally {
       satisSevkleriCozucusu(siparisinSevkleri);
     }
     // Sipariş vadesi boşsa firmanın varsayılan vadesi, o da boşsa 0.
     const vadeliFirma = (await gonder(yonetici, '/musteri-tedarikci/firmalar/ekle', { ad: `Deneme Firma ${(sayac += 1)}`, tur: 'musteri', vadeGunu: 45 })).json<{ firma: { id: number } }>().firma.id;
     const b = await onayla(await siparisAc({ firmaId: vadeliFirma }));
-    assert.deepEqual([(await satiri(b.id))?.vadeGun, (await satiri(b.id))?.vade], [45, '2026-12-30']);
+    assert.deepEqual([(await satiri(b.id))?.vadeGun, (await satiri(b.id))?.vade], [45, kaydir('2026-12-30')]);
     const c = await onayla(await siparisAc());
-    assert.deepEqual([(await satiri(c.id))?.vadeGun, (await satiri(c.id))?.vade], [0, '2026-11-15']);
+    assert.deepEqual([(await satiri(c.id))?.vadeGun, (await satiri(c.id))?.vade], [0, kaydir('2026-11-15')]);
     // Kısmi satış faturası kalanı düşürür; tamamı faturalanınca satır listeden çıkar.
     const fatura = (tutar: number) => gonder(yonetici, '/finans/belgeler/ekle', {
-      yon: 'gelir', kategori: 'urun_satisi', firmaId: musteriId, belgeNo: `DS-${(sayac += 1)}`, belgeTarihi: '2026-10-20', vade: '2026-12-20', tutar, kdvOrani: 20, siparisId: a.id,
+      yon: 'gelir', kategori: 'urun_satisi', firmaId: musteriId, belgeNo: `DS-${(sayac += 1)}`, belgeTarihi: kaydir('2026-10-20'), vade: kaydir('2026-12-20'), tutar, kdvOrani: 20, siparisId: a.id,
     });
     const f1 = await fatura(500);
     assert.equal(f1.statusCode, 200, f1.body);

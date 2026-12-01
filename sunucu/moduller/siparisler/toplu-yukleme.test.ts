@@ -13,6 +13,7 @@ import { rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
 import { TOPLU_GRUP_FARKI, TOPLU_SIPARIS_VAR, TOPLU_TERMIN_ONCE, TOPLU_ZORUNLU } from './toplu-kurallar.ts';
 import { butunOlaylariVeEskiKademeleriAc } from '../bildirim/disari.ts';
+import { kaydir } from './test-tarihi.ts';
 
 const PAROLA = 'dogru-parola-1';
 
@@ -70,7 +71,7 @@ describe('3455-3 toplu satış siparişi yükleme (gerçek PostgreSQL)', () => {
   }
   let siraNo = 0;
   const satir = (ek: Partial<TopluSiparisSatiri> = {}): TopluSiparisSatiri => ({
-    sira: (siraNo += 1), siparisNo: 'ORN-MSN-1', firma: firmaKodu, siparisTarihi: '2026-03-02', termin: '2026-04-15', malzeme: mamulKodu, miktar: '120',
+    sira: (siraNo += 1), siparisNo: 'ORN-MSN-1', firma: firmaKodu, siparisTarihi: kaydir('2026-03-02'), termin: kaydir('2026-04-15'), malzeme: mamulKodu, miktar: '120',
     birimFiyat: '14.5', karsilama: null, paraBirimi: null, kdvOrani: null, logo: false, ...ek,
   });
   const denetle = (satirlar: TopluSiparisSatiri[], cerez = yonetici) => gonder(cerez, '/siparisler/toplu-yukleme/denetle', { satirlar });
@@ -109,7 +110,7 @@ describe('3455-3 toplu satış siparişi yükleme (gerçek PostgreSQL)', () => {
     const once = await siparisSayisi();
     const c = await denetle([
       satir(), satir({ malzeme: mamul2Kodu, miktar: '40', birimFiyat: null, karsilama: 'Stoktan' }),
-      satir({ siparisNo: 'ORN-MSN-2', firma: firma2Kodu, termin: '2026-05-20', karsilama: 'Satın al' }),
+      satir({ siparisNo: 'ORN-MSN-2', firma: firma2Kodu, termin: kaydir('2026-05-20'), karsilama: 'Satın al' }),
     ]);
     assert.equal(c.statusCode, 200, c.body);
     const d = topluSiparisDenetleCevabi.parse(c.json());
@@ -129,13 +130,13 @@ describe('3455-3 toplu satış siparişi yükleme (gerçek PostgreSQL)', () => {
       satir({ malzeme: sarfKodu }),
       satir({ siparisNo: null }),
       satir({ siparisTarihi: '02.03.2026' }),
-      satir({ termin: '2026-01-01' }),
+      satir({ termin: kaydir('2026-01-01') }),
       satir({ miktar: 'on iki' }),
       satir({ miktar: '0' }),
       satir({ karsilama: 'Bilinmez' }),
       satir({ birimFiyat: 'on beş' }),
-      satir({ siparisNo: 'ORN-MSN-F', siparisTarihi: '2026-03-02' }), satir({ siparisNo: 'ORN-MSN-F', siparisTarihi: '2026-03-05' }),
-      satir({ siparisTarihi: '2020-01-01', termin: '2020-02-01', siparisNo: 'ORN-MSN-E' }),
+      satir({ siparisNo: 'ORN-MSN-F', siparisTarihi: kaydir('2026-03-02') }), satir({ siparisNo: 'ORN-MSN-F', siparisTarihi: kaydir('2026-03-05') }),
+      satir({ siparisTarihi: kaydir('2020-01-01'), termin: kaydir('2020-02-01'), siparisNo: 'ORN-MSN-E' }),
     ]);
     assert.equal(c.statusCode, 200, c.body);
     const d = topluSiparisDenetleCevabi.parse(c.json());
@@ -165,7 +166,7 @@ describe('3455-3 toplu satış siparişi yükleme (gerçek PostgreSQL)', () => {
     await girisYap(null);
     const bildirimOnce = (await o().sahip.tek<{ n: number }>("SELECT count(*)::int AS n FROM bildirim_kaydi WHERE tur = 'siparisler.onay-bekliyor'"))?.n ?? 0;
     const satirlar = [
-      satir({ siparisNo: 'ORN-MSN-Y1' }), satir({ siparisNo: 'ORN-MSN-Y1', malzeme: mamul2Kodu, miktar: '40', termin: '2026-06-01', logo: true }),
+      satir({ siparisNo: 'ORN-MSN-Y1' }), satir({ siparisNo: 'ORN-MSN-Y1', malzeme: mamul2Kodu, miktar: '40', termin: kaydir('2026-06-01'), logo: true }),
       satir({ siparisNo: 'ORN-MSN-Y2', firma: firma2Kodu, birimFiyat: null }),
     ];
     const c = await yukle(satirlar);
@@ -177,8 +178,8 @@ describe('3455-3 toplu satış siparişi yükleme (gerçek PostgreSQL)', () => {
               (SELECT count(*)::int FROM siparisler_siparis_satiri k WHERE k.siparis_id = s.id) AS kalem
          FROM siparisler_siparis s WHERE s.id = ANY($1::int[]) ORDER BY s.musteri_siparis_no`, [r.siparisler?.map((s) => s.id)]);
     assert.deepEqual(kayit, [
-      { musteri_siparis_no: 'ORN-MSN-Y1', durum: 'taslak', logo_baglanacak: true, toplu: true, termin: '2026-06-01', siparis_tarihi: '2026-03-02', kalem: 2 },
-      { musteri_siparis_no: 'ORN-MSN-Y2', durum: 'taslak', logo_baglanacak: false, toplu: true, termin: '2026-04-15', siparis_tarihi: '2026-03-02', kalem: 1 },
+      { musteri_siparis_no: 'ORN-MSN-Y1', durum: 'taslak', logo_baglanacak: true, toplu: true, termin: kaydir('2026-06-01'), siparis_tarihi: kaydir('2026-03-02'), kalem: 2 },
+      { musteri_siparis_no: 'ORN-MSN-Y2', durum: 'taslak', logo_baglanacak: false, toplu: true, termin: kaydir('2026-04-15'), siparis_tarihi: kaydir('2026-03-02'), kalem: 1 },
     ]);
     const yukleme = await o().sahip.tek<{ siparis_sayisi: number; satir_sayisi: number; dosya_adi: string }>(
       'SELECT siparis_sayisi, satir_sayisi, dosya_adi FROM siparisler_toplu_yukleme ORDER BY id DESC LIMIT 1');
@@ -188,7 +189,7 @@ describe('3455-3 toplu satış siparişi yükleme (gerçek PostgreSQL)', () => {
     // Ölçü gerçek: elle açılan sipariş aynı bildirimi yazar (öteki yöneticiye).
     const elle = await gonder(yonetici, '/siparisler/ekle', {
       firmaId: r.siparisler?.[0] === undefined ? 0 : (await o().sahip.tek<{ f: number }>('SELECT firma_id AS f FROM siparisler_siparis WHERE id = $1', [r.siparisler[0].id]))!.f,
-      musteriSiparisNo: null, siparisTarihi: '2026-03-02', termin: '2026-04-15', kdvOrani: '20', odemeKosulu: null, aciklama: null,
+      musteriSiparisNo: null, siparisTarihi: kaydir('2026-03-02'), termin: kaydir('2026-04-15'), kdvOrani: '20', odemeKosulu: null, aciklama: null,
       satirlar: [{ malzemeNo: (await o().sahip.tek<{ no: number }>('SELECT no FROM malzeme_katalog_karti WHERE stok_kodu = $1', [mamulKodu]))!.no, miktar: '1', birimFiyat: null, termin: null, aciklama: null }],
     });
     assert.equal(elle.statusCode, 200, elle.body);

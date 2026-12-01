@@ -11,6 +11,7 @@ import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
 import { eskiRevizyonReddi } from './kurallar.ts';
+import { kaydir } from './test-tarihi.ts';
 
 const PAROLA = 'dogru-parola-1';
 
@@ -55,7 +56,7 @@ describe('3438 a: sipariş kalemi ve revizyon ailesi (gerçek PostgreSQL)', () =
   }
   const kalem = (malzemeNo: number, ek: Record<string, unknown> = {}) => ({ malzemeNo, miktar: '5', birimFiyat: '10', termin: null, aciklama: null, ...ek });
   const govde = (satirlar: unknown[]) => ({
-    firmaId: musteriId, musteriSiparisNo: null, siparisTarihi: '2026-11-19', termin: '2026-12-15', kdvOrani: '20', odemeKosulu: null, aciklama: null, satirlar,
+    firmaId: musteriId, musteriSiparisNo: null, siparisTarihi: kaydir('2026-11-19'), termin: kaydir('2026-12-15'), kdvOrani: '20', odemeKosulu: null, aciklama: null, satirlar,
   });
 
   before(async () => {
