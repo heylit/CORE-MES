@@ -552,6 +552,47 @@ describe('proje-maliyet (gerçek PostgreSQL, gerçek giriş)', () => {
     assert.equal((await ok(b.id)).gelir, 0);
   });
 
+  test('4118 a (gerçek PostgreSQL): bütün işi bitmiş projede işçiliğin planı yokken katkı gerçekleşenle dolar ve uyarı çıkmaz; bir kalemin gerçeği bilinmiyorsa katkı yok', async () => {
+    const firmaId = (await tamam<{ firma: { id: number } }>(gonder(yonetici, '/musteri-tedarikci/firmalar/ekle', { ad: 'Deneme Müşteri 4118', tur: 'musteri' }))).firma.id;
+    const taslak = await tamam<SiparisAyrintisi>(gonder(yonetici, '/siparisler/ekle', {
+      firmaId, musteriSiparisNo: null, siparisTarihi: '2026-10-19', termin: '2026-11-15', kdvOrani: '20', odemeKosulu: null, aciklama: null,
+      satirlar: [{ malzemeNo: await mamulAc(), miktar: '20', birimFiyat: '250', termin: null, aciklama: null }],
+    }));
+    const sp = await tamam<SiparisAyrintisi>(gonder(yonetici, `/siparisler/${taslak.id}/onayla`, { surum: taslak.surum }));
+    const satirId = sp.satirlar[0]!.id;
+    const sh = ortam!.sahip;
+    // Her kalem bilinsin: istasyon ücreti, genel gider oranı ve TL faizi (önceki testler girmiş olabilir; çakışmada var olan kalır).
+    await sh.sorgu("INSERT INTO finans_genel_gider_orani (gecerlilik_baslangic, aylik_genel_gider, aylik_makine_saati, amortisman_dahil, olusturan_id) VALUES ('2026-01-01', 120000, 1000, true, $1) ON CONFLICT DO NOTHING", [yoneticiId]);
+    await sh.sorgu("INSERT INTO finans_faiz (para_birimi, gecerlilik_baslangic, aylik_yuzde, olusturan_id) VALUES ('TRY', '2026-01-01', 3, $1) ON CONFLICT DO NOTHING", [yoneticiId]);
+    // Biten iş emri; ayar olayı verilirse ayarın gerçeği bilinir, verilmezse bilinmez (null).
+    const bitenProje = async (kod: string, ayarli: boolean): Promise<ProjeMaliyetCevabi> => {
+      const p = await tamam<Proje>(gonder(yonetici, `/projeler/siparisten/${sp.id}/ac`, { kod, ad: 'Biten' }));
+      const { isEmriId, istasyonId } = await isEmriAc(p.id, { adet: 10, siparisSatiriId: satirId });
+      await sh.sorgu('INSERT INTO finans_istasyon_maliyet (istasyon_id, saat_maliyeti, guncelleyen_id) VALUES ($1, 600, $2)', [istasyonId, yoneticiId]);
+      const emir = (await sh.tek<{ id: number }>('SELECT uretim_emri_id AS id FROM uretim_emirleri_is_emri WHERE id = $1', [isEmriId]))!.id;
+      const makine = (await sh.tek<{ id: number }>("INSERT INTO makine (kod, ad, istasyon_id) VALUES ($1, 'Tezgah', $2) RETURNING id", [`${kod}-MK`, istasyonId]))!.id;
+      if (ayarli) {
+        await sh.sorgu("INSERT INTO uretim_olayi (emir_id, kisi_id, istasyon_id, olay, zaman, is_emri_id) VALUES ($1, $2, $3, 'ayar', now() - interval '3000 seconds', $4)", [emir, yoneticiId, istasyonId, isEmriId]);
+      }
+      await sh.sorgu(`INSERT INTO uretim_emirleri_makine_kullanimi (emir_id, is_emri_id, istasyon_id, makine_id, kisi_id, baslama, bitis, kapatan_id)
+        VALUES ($1, $2, $3, $4, $5, now() - interval '2400 seconds', now() - interval '60 seconds', $5)`, [emir, isEmriId, istasyonId, makine, yoneticiId]);
+      await sh.sorgu("UPDATE uretim_emirleri_is_emri SET durum = 'tamam', baslama = now() - interval '3000 seconds', bitis = now() - interval '60 seconds', saglam_adet = 10 WHERE id = $1", [isEmriId]);
+      return vt().tx((db) => projeMaliyeti(db, kullanici(['finans.maliyet-oku', FIYAT_ISLEMI]), p.id, SIMDI));
+    };
+    const c = await bitenProje('PM.4118', true);
+    assert.equal(c.gelir, 2500);
+    // İşçiliğin planı yok (PM-B10), gerçeği 0 (katılım yok); kalan plan yok, katkı gerçekleşenle hesaplanır.
+    assert.deepEqual(c.kalemler.find((k) => k.kalem === 'iscilik'), { kalem: 'iscilik', plan: null, gerceklesen: 0, sapmaOrani: null });
+    assert.ok(!c.eksikler.includes('iscilik_plani_yok'));
+    assert.notEqual(c.katkiPayi, null, JSON.stringify({ eksik: c.eksikKalemler, eksikler: c.eksikler }));
+    assert.ok(c.katkiPayi! < 2500 && c.katkiPayi! > 0);
+    assert.notEqual(c.karRiski.tutar, null);
+    // Ayarın gerçeği bilinmeyen biten proje: katkı uydurulmaz.
+    const bilinmez = await bitenProje('PM.4118B', false);
+    assert.equal(bilinmez.kalemler.find((k) => k.kalem === 'ayar')?.gerceklesen, null);
+    assert.equal(bilinmez.katkiPayi, null);
+  });
+
   test('PM-38 (1398 a): döviz siparişinde faturalanan kısım fatura kuruyla, kalanı bugünün kuruyla; kur farkı ayrı; TL faturası belge günü kuruyla çevrilir; fiyat yetkisi yoksa null', async () => {
     const firmaId = (await tamam<{ firma: { id: number } }>(gonder(yonetici, '/musteri-tedarikci/firmalar/ekle', { ad: 'Deneme Müşteri 3', tur: 'musteri' }))).firma.id;
     const taslak = await tamam<SiparisAyrintisi>(gonder(yonetici, '/siparisler/ekle', {

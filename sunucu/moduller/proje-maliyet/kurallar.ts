@@ -68,6 +68,12 @@ export function eksikKalemler(kayitlar: readonly MaliyetKaydi[]): MaliyetKalemi[
   return MALIYET_KALEMLERI.filter((kalem) => kayitlar.some((k) => kalemDegeri(k.plan, kalem) === null || kalemDegeri(k.gercek, kalem) === null));
 }
 
+// 4118 a: katkıya giren kalemler. Bitmiş kayıtta kalan plan yoktur; planı bilinmeyen kalem (işçilik, PM-B10) katkıyı bozmaz, gerçekleşeni
+// yeter. Açık kayıtta planı ya da herhangi bir kayıtta gerçekleşeni bilinmeyen kalem girmez.
+export function katkiKalemleri(kayitlar: readonly MaliyetKaydi[]): MaliyetKalemi[] {
+  return MALIYET_KALEMLERI.filter((kalem) => kayitlar.every((k) => kalemDegeri(k.gercek, kalem) !== null && (k.bitti || kalemDegeri(k.plan, kalem) !== null)));
+}
+
 export interface KayitToplami { plan: number; gerceklesen: number; bugunePlan: number; kalanPlan: number }
 
 // PM-04: kaydın dahil kalemlerdeki toplamı. Bugüne kadarki plan = plan x tamamlanma; kalan = plan - bugüne kadarki.
@@ -207,10 +213,12 @@ export interface Gostergeler {
 }
 
 // PM-12: göstergeler. Hedef = bütçe, yoksa plan. Katkı payı = gelir - (gerçekleşen + kalan plan); oranlar gelire bölünür.
+// 4118 a: katkı `katkiTam` ile ve katkiKalemleri üzerinden hesaplanır: bütün kayıtları bitmiş projede planı olmayan işçilik gerçekleşeniyle girer.
 // Kayıt yoksa maliyet bilinmez (sıfır proje maliyeti uydurulmaz). Maliyet tam değilse (bir kalem bilinmiyor) katkı bilinmez: eksik
 // maliyetle katkı gelirin tamamına yaklaşır ve yanıltır (#10).
 export function gostergeler(
   kayitlar: readonly MaliyetKaydi[], dahil: readonly MaliyetKalemi[], gelir: number | null, butce: number | null, tam: boolean,
+  katkiTam: boolean = tam,
 ): Gostergeler {
   // 3765 (CLAUDE.md kural 5): maliyet tam değilken toplama giren kalemlerin hiçbirinde tutar yoksa toplam bilinmez; dahil kalemlerin
   // sıfırı "proje maliyeti 0 TL" diye gösterilmez. Bütün kalemler bilinip sıfırsa toplam gerçekten sıfırdır.
@@ -225,7 +233,9 @@ export function gostergeler(
     { plan: 0, gerceklesen: 0, bugunePlan: 0, kalanPlan: 0 },
   );
   const hedef = butce ?? t.plan;
-  const katkiPayi = gelir === null || !tam ? null : gelir - (t.gerceklesen + t.kalanPlan);
+  const katkiDahil = katkiKalemleri(kayitlar);
+  const maliyet = kayitlar.reduce((s, k) => { const kt = kayitToplami(k, katkiDahil); return s + kt.gerceklesen + kt.kalanPlan; }, 0);
+  const katkiPayi = gelir === null || !katkiTam ? null : gelir - maliyet;
   return {
     ...t,
     hedef,
@@ -638,9 +648,10 @@ export function planTarihiEksik(kayitlar: readonly MaliyetKaydi[]): boolean {
   return kayitlar.some((k) => k.planTarihi === null);
 }
 
-// PM-48 (PM-1 a): işçiliğin planı yoksa (rotada kişi süresi yok, PM-B10) maliyet tam değildir; katkı ve kâr riski uydurulmaz, nedeni bildirilir.
+// PM-48 (PM-1 a, 4118 a): açık kayıtta işçiliğin planı yoksa (rotada kişi süresi yok, PM-B10) kalan maliyet bilinmez; katkı ve kâr riski
+// uydurulmaz, nedeni bildirilir. Bitmiş kayıtta kalan plan olmadığı için bildirilmez.
 export function iscilikPlaniEksik(kayitlar: readonly MaliyetKaydi[]): boolean {
-  return kayitlar.some((k) => 'iscilik' in k.plan && k.plan.iscilik === null);
+  return kayitlar.some((k) => !k.bitti && 'iscilik' in k.plan && k.plan.iscilik === null);
 }
 
 // Seçici araması: joker karakterler kaçırılır; boş arama süzmez.

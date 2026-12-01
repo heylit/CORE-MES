@@ -22,7 +22,7 @@ import type { ProjeIsEmri } from '../uretim-emirleri/disari.ts';
 import { defterdekiIsEmirleri, defterOku, defterYaz } from './sorgular.ts';
 import * as sorgular from './sorgular.ts';
 import {
-  beklemeFinansmani, defteriUygula, genelGiderEksikleri, projeGeliri, dondurulacaklar, gercekTalasAdedi, gunlukFaizOrani, eksikKalemler, isEmriKaydi, malzemePlani, tahminiIsEmriMaliyeti, gecikmeCezasi, gecikmeGunu, gostergeler, haftalikBirikim, kalemKirilimi, karRiski, iscilikPlaniEksik, planTarihiEksik, sapanIsEmirleri, tahminiBitis,
+  beklemeFinansmani, defteriUygula, katkiKalemleri, genelGiderEksikleri, projeGeliri, dondurulacaklar, gercekTalasAdedi, gunlukFaizOrani, eksikKalemler, isEmriKaydi, malzemePlani, tahminiIsEmriMaliyeti, gecikmeCezasi, gecikmeGunu, gostergeler, haftalikBirikim, kalemKirilimi, karRiski, iscilikPlaniEksik, planTarihiEksik, sapanIsEmirleri, tahminiBitis,
 } from './kurallar.ts';
 import { MASRAF_YOK, aramaKalibi, bilesenTutariBilinmiyor, gercekBilesenFiyatlari, gercekCiftTutarlari, butceTl, maliyetFarki, masrafReddi, masrafSayilmaz, tabanKarari } from './kurallar.ts';
 import { faturaDurumu, genelGiderGizliMaskesi, genelGiderGizliMi, tabanMaskesi } from './kurallar.ts';
@@ -299,7 +299,8 @@ async function hesapla(db: Db, kullanici: Kullanici, projeId: number, simdi: num
   const dahil = MALIYET_KALEMLERI.filter((k) => !eksik.includes(k));
   // #10: bir kalem bilinmiyorsa ya da bekleme finansmanı hesaplanamıyorsa maliyet tam değildir.
   const tam = eksik.length === 0 && (finansman !== null || isKayitlari.length === 0);
-  const g = gostergeler(kayitlar, dahil, gelir, butce, tam);
+  const katkiTam = katkiKalemleri(kayitlar).length === MALIYET_KALEMLERI.length && (finansman !== null || isKayitlari.length === 0);
+  const g = gostergeler(kayitlar, dahil, gelir, butce, tam, katkiTam);
   const gecikme = gecikmeGunu(tahminiBitis(isKayitlari, bugun), siparis?.termin ?? null);
   // 227 a: kâr riski oranının tek kaynağı plan bedel ayarı (müdür değiştirir, 210 a).
   const karRiskiOrani = await karRiskiOraniGun(db);
