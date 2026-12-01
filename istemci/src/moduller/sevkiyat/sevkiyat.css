@@ -389,3 +389,17 @@
   /* İnce işaretçide (fare) düğme ve alan 32 px'e iner; dar ekranda parmakla da kullanılır, kimlik alanı 44 px kalır. */
   .tc-sevkiyat-kimlik { --dugme-boy: var(--dokunma); --alan-boy: var(--dokunma); }
 }
+
+/* Yükleme (4085 a): depo çalışanının sayfası; araç başına durak listesi, terminal ile aynı veri. */
+.tc-sevkiyat-yk-sayac { display: grid; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); gap: var(--b-2); margin-block: var(--b-3); }
+.tc-sevkiyat-yk-sayac > div { display: grid; padding: var(--b-2) var(--b-3); background: var(--panel2); border: thin solid var(--edge); border-radius: var(--yari-2); }
+.tc-sevkiyat-yk-sayac b { font-size: var(--yazi-xl); line-height: 1.1; }
+.tc-sevkiyat-yk-sayac span { color: var(--muted); font-size: var(--yazi-s); }
+.tc-sevkiyat-yk-arac { display: grid; gap: var(--b-2); margin-block-start: var(--b-3); }
+.tc-sevkiyat-yk-arac h3 { display: flex; align-items: center; gap: var(--b-2); margin: 0; font-size: var(--yazi-l); }
+.tc-sevkiyat-yk-arac ul { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--b-2); }
+.tc-sevkiyat-yk-durak { display: grid; gap: var(--b-2); padding: var(--b-2) var(--b-3); background: var(--panel-solid); border: thin solid var(--edge); border-radius: var(--yari-2); }
+.tc-sevkiyat-yk-durak[data-bitti] { opacity: .75; }
+.tc-sevkiyat-yk-satir { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-2); min-width: 0; }
+.tc-sevkiyat-yk-satir > b { flex: 1 1 12rem; min-width: 0; overflow-wrap: anywhere; }
+.tc-sevkiyat-yk-eylem { display: flex; flex-wrap: wrap; gap: var(--b-2); margin-inline-start: auto; }

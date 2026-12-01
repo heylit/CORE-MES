@@ -179,6 +179,9 @@
   .tc-ti-ozet { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .tc-ti-kip-ana { flex: 1 1 100%; }
   .tc-ti-kip-ana .tc-dugme { flex: 1 1 0; justify-content: center; padding: 0 var(--b-2); }
+  /* Telefonda iki eşit yarı; büyük yazıda simge düşer ve yazı sarar, sayı kutudan taşmaz. */
+  .tc-ti-kip-ana .tc-dugme { min-width: 0; white-space: normal; text-align: center; }
+  .tc-ti-kip-ana .tc-dugme > .tc-simge { display: none; }
   .tc-ti-dar-gizle { display: none; }
   .tc-ti-ayrac { display: none; }
   .tc-ti-alanlar { grid-template-columns: minmax(0, 1fr); gap: var(--pay-ince) 0; }
