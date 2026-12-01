@@ -11,10 +11,11 @@ import { yeniIstekKimligi } from '../../ortak/veri/istek-kimligi.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { EmirAparatlari } from './Aparat.tsx';
 import { AcikTeslimler, CikisFormu, IadePenceresi } from './CikisIade.tsx';
-import { kutuphaneRaflari } from '../cnc-kurulum/disari.ts';
+import { kutuphaneRaflari, referansKatalogu } from '../cnc-kurulum/disari.ts';
 import { EmirTakimDuzenleyici, EmirTakimlari } from './EmirTakimlari.tsx';
 import { type IadeDurumu } from './gosterim.ts';
-import { kutuphaneSatirlari, type KutuphaneSatiri } from './kutuphane.ts';
+import { BAGSIZ_RAF, kutuphaneSatirlari, type KutuphaneSatiri } from './kutuphane.ts';
+import { kartliReferansRaflari } from './referans.ts';
 import { BaglaPenceresi, GirisPenceresi, KartAcPenceresi, KutuphaneListesi, type PencereTuru } from './Kutuphane.tsx';
 import { BekleyenIadeCipi, KonumOzeti, KritikListe } from './Parcalar.tsx';
 import { TopluGiris } from './Toplu.tsx';
@@ -37,10 +38,17 @@ const aparatTakim = (a: AparatCevabi['satirlar'][number]): TakimSatiri => ({
 function useKutuphane() {
   const takimlar = useTakimlar();
   const kutuphane = useQuery({ queryKey: anahtarlar.kutuphane, queryFn: () => api.get<KutuphaneCevabi>('/takimhane/kutuphane') });
-  const raflar = useMemo(() => (kutuphane.data ? kutuphaneRaflari(kutuphane.data.ozelKalemler) : null), [kutuphane.data]);
+  const raflar = useMemo(() => {
+    if (!kutuphane.data) return null;
+    const temel = kutuphaneRaflari(kutuphane.data.ozelKalemler);
+    if (!takimlar.data) return temel;
+    // Referans kütüphanesinden kart açılan takım CNC raflarında yok; stok listesinde kaybolmasın diye kendi rafında durur.
+    const bilinen = new Set(temel.flatMap((r) => r.kalemler.map((k) => k.kimlik)));
+    return [...temel, ...kartliReferansRaflari(referansKatalogu(), takimlar.data.takimlar, bilinen)];
+  }, [kutuphane.data, takimlar.data]);
   const satirlar = useMemo(() => (raflar && takimlar.data ? kutuphaneSatirlari(raflar, takimlar.data.takimlar) : null), [raflar, takimlar.data]);
   return {
-    satirlar, takimlar: takimlar.data?.takimlar ?? null,
+    satirlar, takimlar: takimlar.data?.takimlar ?? null, ozelKalemler: kutuphane.data?.ozelKalemler ?? [],
     isPending: takimlar.isPending || kutuphane.isPending, isError: takimlar.isError || kutuphane.isError, error: takimlar.error ?? kutuphane.error,
     refetch: () => { void takimlar.refetch(); void kutuphane.refetch(); },
   };
@@ -51,7 +59,7 @@ export function TakimhaneGenel() {
   const git = useNavigate();
   const ozet = useQuery({ queryKey: anahtarlar.ozet, queryFn: () => api.get<TakimhaneOzeti>('/takimhane/ozet') });
   const k = useKutuphane();
-  const [acik, acikYaz] = useState<TakimSatiri | null>(null);
+  const [acik, acikYaz] = useState<KutuphaneSatiri | null>(null);
   const [pencere, pencereYaz] = useState<{ tur: 'giris' | 'bagla'; takim: TakimSatiri } | null>(null);
   const [kartAcilacak, kartAcilacakYaz] = useState<KutuphaneSatiri | null>(null);
   const ac = (s: KutuphaneSatiri, tur: PencereTuru) => {
@@ -66,6 +74,11 @@ export function TakimhaneGenel() {
   const o = ozet.data;
   const satirlar = k.satirlar;
   const kartli = satirlar.filter((s) => s.takim !== null).length;
+  // Kritik listeden açılan kartın kütüphane satırı (çizimi için); kütüphanede yoksa yalnız kart gösterilir.
+  const takimAc = (t: TakimSatiri) => {
+    acikYaz(satirlar.find((s) => s.takim?.kartKimlik === t.kartKimlik)
+      ?? { anahtar: `t:${String(t.kartKimlik)}`, raf: BAGSIZ_RAF, rafAnahtari: null, kimlik: null, ad: t.ad, kod: t.kod, takim: t, ornek: false });
+  };
   return (
     <div className="tc-tkm-yigin">
       <SayfaBasligi
@@ -76,13 +89,13 @@ export function TakimhaneGenel() {
       <div className="tc-tkm-ust-yatay">
         <Kart baslik="Şu an nerede" simge="pin"><KonumOzeti konumlar={o.konumlar} /></Kart>
         <Kart baslik="Önce bunlar" simge="alert" baslikEki={<span className="tc-tkm-soluk">{o.kritik} kritik · {o.sifir} stok yok</span>}>
-          <KritikListe takimlar={k.takimlar} ac={acikYaz} toplam={o.kritik + o.sifir} />
+          <KritikListe takimlar={k.takimlar} ac={takimAc} toplam={o.kritik + o.sifir} />
         </Kart>
       </div>
       <Kart baslik="Kütüphane ve stok" simge="list" baslikEki={<span className="tc-tkm-soluk">{satirlar.length} kalem · {kartli} kartlı</span>}>
         <KutuphaneListesi satirlar={satirlar} satirSec={acikYaz} ac={ac} />
       </Kart>
-      <TakimAyrinti takim={acik} kapat={() => { acikYaz(null); }} />
+      <TakimAyrinti satir={acik} ozelKalemler={k.ozelKalemler} kapat={() => { acikYaz(null); }} />
       <GirisPenceresi
         key={pencere?.tur === 'giris' ? `g-${String(pencere.takim.kartKimlik)}` : 'g'}
         takim={pencere?.tur === 'giris' ? pencere.takim : null} kapat={() => { pencereYaz(null); }}

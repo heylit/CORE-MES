@@ -18,6 +18,7 @@ const CIZIM: Record<string, string> = {
   kater: 'M6 2h10v30H6z M6 32h10l-4 8H6z M8 40l-2 4',
   delik: 'M9 2h6v20H9z M10 22h4v18h-4z M14 38h4v3h-4z',
   kanal: 'M6 2h10v30H6z M8 32h4v12H8z',
+  uc: 'M12 10l9 14-9 14-9-14z M12 21a3 3 0 1 0 0.01 0',
 };
 const TUR: Record<string, string> = {
   ball: 'kuresel', taperball: 'kuresel', lollipop: 'kuresel', bullnose: 'kuresel', barrel: 'kuresel',
@@ -26,6 +27,7 @@ const TUR: Record<string, string> = {
   facemill: 'tarama', facemill45: 'tarama', shoulder: 'tarama', hfmi: 'tarama', roundins: 'tarama', disc: 'tarama',
   probe: 'prob', boring: 'delik', boring2: 'delik',
   lt_ext: 'kater', lt_thread: 'kater', lt_knurl: 'kater', lt_bore: 'delik', lt_ithread: 'delik', lt_udrill: 'matkap',
+  insert: 'uc',
   lt_groove: 'kanal', lt_part: 'kanal', lt_igroove: 'kanal', lt_facegroove: 'kanal',
 };
 export const takimCizimi = (t: Pick<Kalem, 'kind'>): string => CIZIM[TUR[t.kind] ?? 'parmak']!;

@@ -130,3 +130,24 @@
 .tc-tkm-duzen { display: flex; flex-direction: column; gap: var(--b-3); }
 .tc-tkm-duzen-satir { display: grid; grid-template-columns: 5rem minmax(0, 1fr) 6rem auto; gap: var(--b-2); align-items: end; }
 @media (max-width: 767px) { .tc-tkm-duzen-satir { grid-template-columns: 4rem minmax(0, 1fr) 5rem; } .tc-tkm-duzen-satir > :last-child { grid-column: 1 / -1; } }
+/* Takım referans kütüphanesi (4073): tablo ve sağda ayrıntı; ISO iş malzemesi grupları. */
+.tc-tkm-ref-izgara { display: grid; gap: var(--b-4); grid-template-columns: minmax(0, 1fr); align-items: start; }
+@media (min-width: 1024px) { .tc-tkm-ref-izgara { grid-template-columns: minmax(0, 1fr) minmax(0, 22rem); } }
+.tc-tkm-ref-liste { min-width: 0; }
+.tc-tkm-ref-yan { position: sticky; top: var(--b-4); }
+.tc-tkm-ref-suz { display: grid; gap: var(--b-2); grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); align-items: end; }
+.tc-tkm-ref-iso { display: flex; flex-wrap: wrap; gap: var(--b-1); grid-column: 1 / -1; }
+.tc-tkm-ref-iso button { min-height: var(--dokunma); padding: 0 var(--b-2); border: var(--cizgi-ince) solid var(--edge); border-radius: var(--yari-2); background: var(--panel); color: var(--ink); font: inherit; font-weight: 700; cursor: pointer; }
+.tc-tkm-ref-iso button[aria-pressed='true'] { background: var(--secili-zemin); border-color: var(--ink); }
+.tc-tkm-ref-iso-ad { font-weight: 400; }
+.tc-tkm-iso { display: inline-flex; gap: var(--b-1); }
+.tc-tkm-iso > span { min-width: 1.5em; padding: 0 var(--b-1); border-radius: var(--yari-1); text-align: center; font-size: var(--yazi-xs); font-weight: 700; color: var(--muted); background: var(--bg2); opacity: .45; }
+.tc-tkm-iso > span[data-var] { opacity: 1; color: var(--panel); }
+.tc-tkm-iso > [data-g='P'][data-var], .tc-tkm-ref-iso [data-g='P'][aria-pressed='true'] { background: var(--grafik); }
+.tc-tkm-iso > [data-g='M'][data-var], .tc-tkm-ref-iso [data-g='M'][aria-pressed='true'] { background: var(--hazard); }
+.tc-tkm-iso > [data-g='K'][data-var], .tc-tkm-ref-iso [data-g='K'][aria-pressed='true'] { background: var(--stop); }
+.tc-tkm-iso > [data-g='N'][data-var], .tc-tkm-ref-iso [data-g='N'][aria-pressed='true'] { background: var(--run); }
+.tc-tkm-iso > [data-g='S'][data-var], .tc-tkm-ref-iso [data-g='S'][aria-pressed='true'] { background: var(--hold); }
+.tc-tkm-iso > [data-g='H'][data-var], .tc-tkm-ref-iso [data-g='H'][aria-pressed='true'] { background: var(--muted); }
+.tc-tkm-ref-iso [aria-pressed='true'] { color: var(--panel); }
+.tc-tkm-iso > [data-g='M'][data-var], .tc-tkm-ref-iso [data-g='M'][aria-pressed='true'] { color: var(--on-hazard); }
