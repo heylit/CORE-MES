@@ -1261,6 +1261,30 @@ describe('A1 Üretim Terminali biten işler vardiya sonunda kalkar (4059)', () =
   }, 40000);
 });
 
+// 4051: eylemsiz bilgi görevi ve numune şeridi (numune kalitede) yalnız üstteki Bildirimler satırında, tam bir kez; Şimdi yuvasında çizilmez.
+describe('A1 Üretim Terminali bilgi görevleri üstte (4051)', () => {
+  // Üst paneldeki Bildirimler satırı: az bildirimde hepsi yan yana görünür (önceki, bu, sonraki).
+  const bildirimler = () => Array.from(document.querySelectorAll('.tc-ay1-bp-bildirimler .tc-ay1-bp-bildirim')).map((b) => b.textContent ?? '');
+  it('numune kalitedeyken "Numune kalitede" üstte bir kez ve açıklamasıyla, Şimdi yuvasında yok', async () => {
+    // Ayrı kimlik: cihaz aynasındaki öteki testlerin sonucu bu işe karışmasın.
+    const pk = { ...PAKET, id: 'pk-deneme-4051', plan: [{ id: 1, nom: 'Ø10', freq: 'İlk parça' }, { id: 2, nom: 'L20', freq: 'İlk parça' }] };
+    const sonuc = { id: pk.id, no: pk.no, state: 'running', good: 1, scrap: 0, meas: {}, pins: [], at: Date.now() };
+    sunucuKur(ISTASYONLU, { belgeler: { pkgs: [{ kimlik: pk.id, surum: 1, govde: pk }], kv: [{ kimlik: 'plant', surum: 1, govde: { v: TESIS } }], results: [{ kimlik: pk.id, surum: 1, govde: sonuc }],
+      // Kalitede bekleyen numune isteği: terminal açılırken işin son numunesinden kurar.
+      requests: [{ kimlik: 'rq-4051', surum: 1, govde: { id: 'rq-4051', pkgId: pk.id, at: Date.now() - 60_000, status: 'waiting', items: [1, 2] } }] } });
+    arkonAc('/uretim-terminali');
+    await ekran();
+    await waitFor(() => { expect(bildirimler().filter((m) => m.startsWith('Numune kalitede · 2 ölçü'))).toHaveLength(1); }, { timeout: 10000 });
+    expect(bildirimler().find((m) => m.startsWith('Numune kalitede'))).toMatch(/· Bekleme .* · üretim devam edebilir$/);
+    const simdi = document.querySelector('.tc-ay1-simdi');
+    expect(simdi).not.toBeNull();
+    expect(simdi?.textContent).not.toContain('Numune kalitede');
+    expect(simdi?.querySelector('.tc-ay1-gorev')).toBeNull();
+    // Numune şeridi ("İlk parça · Numune kalitede") da bildirimdir; Şimdi yuvasında çizilmez.
+    expect(simdi?.querySelector('.tc-ay1-numune-serit')).toBeNull();
+  }, 40000);
+});
+
 describe('A1 Üretim Terminali CORE reddi bildirimi', () => {
   const RET = 'Bu işte Deneme Kişi de çalışıyor.';
   const reddet = (durum: string, tmiDurum?: string) => (tur: string, satirlar: Record<string, unknown>[]) => {
