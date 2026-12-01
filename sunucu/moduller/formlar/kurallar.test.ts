@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import { sablonIcerigiSemasi } from '#paylasilan/sozlesme/formlar.ts';
-import { baglamCevaplari, cevapHatalari, secimKaynagi, secimSatiri, doldurmaReddi, dolduranRolReddi, olcumSonucu, onayReddi, puanOrtalamasi, sablonHatalari, satirSonuclari, sayiOku, yazmaReddi } from './kurallar.ts';
+import { baglamCevaplari, cevapHatalari, siradakiNumara, secimKaynagi, secimSatiri, doldurmaReddi, dolduranRolReddi, olcumSonucu, onayReddi, puanOrtalamasi, sablonHatalari, satirSonuclari, sayiOku, yazmaReddi } from './kurallar.ts';
 
 const icerik = sablonIcerigiSemasi.parse({ ogeler: [
   { anahtar: 'tedarikci', baslik: 'Tedarikçi', tur: 'bagli-alan', kaynak: 'firma', zorunlu: true },
@@ -161,5 +161,16 @@ describe('formlar kuralları', () => {
       { anahtar: 'a', baslik: 'Ölçüm', tur: 'tablo', sutunlar: [{ ad: 'Ölçülen', tur: 'olculen' }] },
     ] });
     assert.equal(sablonHatalari(bozuk).length, 3);
+  });
+});
+
+describe('siradakiNumara (4102)', () => {
+  test('aynı başlangıçlı en büyük numaranın bir fazlası, üç hane', () => {
+    assert.equal(siradakiNumara(null, 'KAL', []), 'KAL.FR.001');
+    assert.equal(siradakiNumara('ORN', 'KAL', ['ORN.KAL.FR.001', 'ORN.KAL.FR.034', 'ORN.KYS.FR.090']), 'ORN.KAL.FR.035');
+    assert.equal(siradakiNumara('ORN', 'KAL', ['ORN.KAL.FR.999']), 'ORN.KAL.FR.1000');
+  });
+  test('başka biçimdeki ve eksik numaralar sayılmaz', () => {
+    assert.equal(siradakiNumara('ORN', 'KAL', ['KAL.FR.050', 'ORN.KAL.FR.01A', 'ORN.KAL.FR.', 'ORN-KAL-FR-007']), 'ORN.KAL.FR.001');
   });
 });

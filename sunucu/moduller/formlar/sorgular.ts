@@ -2,12 +2,12 @@ import type { Db } from '#cekirdek/db.ts';
 import { zamanMetni } from '#cekirdek/zaman.ts';
 
 export interface SablonSatiri {
-  id: number; kod: string; ad: string; kategori: string; durum: 'taslak' | 'yayinda' | 'arsiv'; yon: 'dikey' | 'yatay';
+  id: number; kod: string; ad: string; kategori: string; kategori_id: number | null; durum: 'taslak' | 'yayinda' | 'arsiv'; yon: 'dikey' | 'yatay';
   dolduran_roller: number[]; onaylayan_roller: number[]; taslak: unknown; guncelleme: string | null; surum: number;
   rev_no: string | null; rev_tarihi: string | null;
 }
 
-const SABLON_SUTUNLARI = `s.id, s.kod, s.ad, s.kategori, s.durum, s.yon, s.dolduran_roller, s.onaylayan_roller, s.taslak,
+const SABLON_SUTUNLARI = `s.id, s.kod, s.ad, s.kategori, s.kategori_id, s.durum, s.yon, s.dolduran_roller, s.onaylayan_roller, s.taslak,
   ${zamanMetni('s.guncelleme')} AS guncelleme, s.surum, r.rev_no, r.rev_tarihi::text AS rev_tarihi`;
 const SON_REV = `LEFT JOIN LATERAL (SELECT rev_no, rev_tarihi FROM formlar_sablon_surumu WHERE sablon_id = s.id ORDER BY id DESC LIMIT 1) r ON true`;
 
@@ -29,14 +29,14 @@ export function sablonKilitle(db: Db, id: number): Promise<SablonSatiri | null> 
 }
 
 export interface SablonBilgiSatiri {
-  kod: string; ad: string; kategori: string; yon: 'dikey' | 'yatay'; dolduranRoller: readonly number[]; onaylayanRoller: readonly number[];
+  kod: string; ad: string; kategori: string; kategoriId: number; yon: 'dikey' | 'yatay'; dolduranRoller: readonly number[]; onaylayanRoller: readonly number[];
 }
 
 export async function sablonEkle(db: Db, b: SablonBilgiSatiri, kisiId: number): Promise<number> {
   const satir = await db.tek<{ id: number }>(
-    `INSERT INTO formlar_sablon (kod, ad, kategori, yon, dolduran_roller, onaylayan_roller, olusturan_id)
-     VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id`,
-    [b.kod, b.ad, b.kategori, b.yon, b.dolduranRoller, b.onaylayanRoller, kisiId],
+    `INSERT INTO formlar_sablon (kod, ad, kategori, kategori_id, yon, dolduran_roller, onaylayan_roller, olusturan_id)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id`,
+    [b.kod, b.ad, b.kategori, b.kategoriId, b.yon, b.dolduranRoller, b.onaylayanRoller, kisiId],
   );
   return (satir as { id: number }).id;
 }
@@ -44,9 +44,9 @@ export async function sablonEkle(db: Db, b: SablonBilgiSatiri, kisiId: number): 
 export function sablonGuncelle(db: Db, id: number, b: SablonBilgiSatiri, taslak: unknown, surum: number, kisiId: number): Promise<{ id: number } | null> {
   return db.tek<{ id: number }>(
     `UPDATE formlar_sablon SET kod = $2, ad = $3, kategori = $4, yon = $5, dolduran_roller = $6, onaylayan_roller = $7, taslak = $8::jsonb,
-       guncelleyen_id = $9, guncelleme = now(), surum = surum + 1
+       guncelleyen_id = $9, guncelleme = now(), surum = surum + 1, kategori_id = $11
       WHERE id = $1 AND surum = $10 RETURNING id`,
-    [id, b.kod, b.ad, b.kategori, b.yon, b.dolduranRoller, b.onaylayanRoller, JSON.stringify(taslak), kisiId, surum],
+    [id, b.kod, b.ad, b.kategori, b.yon, b.dolduranRoller, b.onaylayanRoller, JSON.stringify(taslak), kisiId, surum, b.kategoriId],
   );
 }
 
@@ -204,5 +204,66 @@ export function kayitlar(db: Db, s: { sablonId: number | null; durum: KayitDurum
         AND ($3::text IS NULL OR (k.baglam_tur = $3 AND k.baglam_id = $4))
       ORDER BY k.olusturma DESC, k.id DESC LIMIT $5`,
     [s.sablonId, s.durum, s.baglamTur, s.baglamId, KAYIT_LISTE_EN_COK + 1],
+  );
+}
+
+// ---- 4102: bölümler, numara, ayar ----
+export interface KategoriSatiri { id: number; kod: string; ad: string; sablon_sayisi: number; surum: number }
+export function kategoriler(db: Db): Promise<KategoriSatiri[]> {
+  return db.sorgu<KategoriSatiri>(
+    `SELECT k.id, k.kod, k.ad, k.surum, (SELECT count(*)::int FROM formlar_sablon s WHERE s.kategori_id = k.id) AS sablon_sayisi
+       FROM formlar_kategori k ORDER BY k.kod, k.id`,
+  );
+}
+
+// Numara verirken bölüm satırı kilitlenir: aynı bölümde aynı anda açılan iki form aynı numarayı almaz.
+export function kategoriKilitle(db: Db, id: number): Promise<{ id: number; kod: string; ad: string } | null> {
+  return db.tek(`SELECT id, kod, ad FROM formlar_kategori WHERE id = $1 FOR UPDATE`, [id]);
+}
+
+export function kategori(db: Db, id: number): Promise<{ id: number; kod: string; ad: string } | null> {
+  return db.tek(`SELECT id, kod, ad FROM formlar_kategori WHERE id = $1`, [id]);
+}
+
+export async function kategoriEkle(db: Db, kod: string, ad: string, kisiId: number): Promise<number> {
+  const satir = await db.tek<{ id: number }>(
+    `INSERT INTO formlar_kategori (kod, ad, olusturan_id) VALUES ($1, $2, $3) RETURNING id`, [kod, ad, kisiId],
+  );
+  return (satir as { id: number }).id;
+}
+
+export function kategoriGuncelle(db: Db, id: number, kod: string, ad: string, surum: number, kisiId: number): Promise<{ id: number } | null> {
+  return db.tek<{ id: number }>(
+    `UPDATE formlar_kategori SET kod = $2, ad = $3, guncelleyen_id = $4, guncelleme = now(), surum = surum + 1
+      WHERE id = $1 AND surum = $5 RETURNING id`,
+    [id, kod, ad, kisiId, surum],
+  );
+}
+
+export async function kategoriVarMi(db: Db, id: number): Promise<boolean> {
+  return (await db.tek('SELECT 1 AS var FROM formlar_kategori WHERE id = $1', [id])) !== null;
+}
+
+// Bölüm adı değişince şablonların kategori yazısı (liste ve başlık kopyası) da değişir; yayınlanmış revizyonlar değişmez.
+export async function kategoriAdiniYay(db: Db, id: number, ad: string, kisiId: number): Promise<void> {
+  await db.sorgu(
+    `UPDATE formlar_sablon SET kategori = $2, guncelleyen_id = $3, guncelleme = now() WHERE kategori_id = $1 AND kategori <> $2`,
+    [id, ad, kisiId],
+  );
+}
+
+export async function numaraBasiylaKodlar(db: Db, bas: string): Promise<string[]> {
+  const satirlar = await db.sorgu<{ kod: string }>(`SELECT kod FROM formlar_sablon WHERE starts_with(kod, $1)`, [bas]);
+  return satirlar.map((s) => s.kod);
+}
+
+export function ayar(db: Db): Promise<{ numara_oneki: string | null; surum: number } | null> {
+  return db.tek(`SELECT numara_oneki, surum FROM formlar_ayar WHERE tek`);
+}
+
+export function ayarYaz(db: Db, onek: string | null, surum: number, kisiId: number): Promise<{ surum: number } | null> {
+  return db.tek(
+    `UPDATE formlar_ayar SET numara_oneki = $1, guncelleyen_id = $2, guncelleme = now(), surum = surum + 1 WHERE tek AND surum = $3 RETURNING surum`,
+    [onek, kisiId, surum],
   );
 }

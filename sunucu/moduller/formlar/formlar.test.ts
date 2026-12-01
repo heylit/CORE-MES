@@ -34,9 +34,16 @@ const BEKLENEN: BeklenenYetkiler = {
   'POST /formlar/tasarim/:id/kaydet': 'formlar.sablon-yaz',
   'POST /formlar/tasarim/:id/yayinla': 'formlar.sablon-yaz',
   'POST /formlar/tasarim/:id/arsivle': 'formlar.sablon-yaz',
+  // 4102: bölüm listesi okunur; bölüm, numara ve önek tasarımcınındır.
+  'GET /formlar/kategoriler': 'formlar.oku',
+  'POST /formlar/tasarim/kategoriler/ekle': 'formlar.sablon-yaz',
+  'POST /formlar/tasarim/kategoriler/:id/kaydet': 'formlar.sablon-yaz',
+  'GET /formlar/tasarim/siradaki-no': 'formlar.sablon-yaz',
+  'GET /formlar/tasarim/ayar': 'formlar.sablon-yaz',
+  'POST /formlar/tasarim/ayar': 'formlar.sablon-yaz',
 };
 
-const BILGI = { kod: 'ORN-FR-021', ad: 'ORN-Giriş Kontrol Formu', kategori: 'Kalite', yon: 'dikey', dolduranRoller: [], onaylayanRoller: [] };
+const BILGI = { kod: 'ORN-FR-021', ad: 'ORN-Giriş Kontrol Formu', kategoriId: 0, yon: 'dikey', dolduranRoller: [], onaylayanRoller: [] };
 const ICERIK = { ogeler: [
   { anahtar: 'tedarikci', baslik: 'Tedarikçi', tur: 'bagli-alan', kaynak: 'firma', zorunlu: true },
   { anahtar: 'kontrol', baslik: 'Kontrol maddeleri', tur: 'kontrol-maddeleri', maddeler: ['ORN-Ambalaj hasarsız'] },
@@ -63,6 +70,9 @@ describe('formlar (gerçek giriş, gerçek PostgreSQL)', () => {
     ikinci = await cerez(['formlar.oku', 'formlar.doldur']);
     salt = await cerez(['formlar.oku']);
     onaylayici = await cerez(['formlar.oku', 'formlar.onayla']);
+    const kat = await app.inject({ method: 'POST', url: '/api/formlar/tasarim/kategoriler/ekle', headers: { cookie: tasarimci, [ISTEK_KIMLIGI_BASLIGI]: randomUUID() }, payload: { kod: 'KAL', ad: 'Kalite' } });
+    assert.equal(kat.statusCode, 200, kat.body);
+    BILGI.kategoriId = (kat.json() as { kategoriler: { id: number }[] }).kategoriler[0]?.id ?? 0;
   });
 
   after(async () => {
