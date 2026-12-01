@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Pkg, Result } from './yeni/hazirlik/tipler.ts';
-import { paketleriBirlestir, sunucuSaglami } from './yeni/operator/kurallar.ts';
+import { oncekiVardiyadaBitti, paketleriBirlestir, sunucuSaglami } from './yeni/operator/kurallar.ts';
 
 // 3894: terminal sayacı açılışta sunucunun saydığı sağlamdan (`tmi.saglam`) aşağıda kalmaz. Yerel sonuç gecikmeli yazılır; sayfa erken
 // kapanınca ya da cihaz değişince eksik kalır. Emir, istasyon ve sayılar uydurmadır (ORN-).
@@ -30,5 +30,23 @@ describe('3894 sunucu sayacı', () => {
     const sonra = paketleriBirlestir(ilk.map((x) => ({ ...x, good: 5 })), [P('a', 3)], { a: R('a', 2) }, 'ORN-IST', null);
     expect(iyi(sonra, 'a')).toBe(5);
     expect(iyi(paketleriBirlestir([], [P('a', 7)], null, 'ORN-IST', 'a'), 'a')).toBe(0);
+  });
+});
+
+// 4059 a: biten iş vardiya bitene kadar listede görünür, vardiya değişince kalkar (kayıt silinmez).
+describe('4059 biten işler vardiya sonunda listeden kalkar', () => {
+  const B = (id: string, at: number): Result => ({ ...R(id, 5), state: 'done', at });
+  const VARDIYA_BASI = 1_000_000;
+  it('bu vardiyada biten görünür; önceki vardiyada biten ve sonucu olmayan biten kalkar; açık iş hep görünür', () => {
+    const paketler = [P('a', undefined), P('b', undefined), P('c', undefined)];
+    const l = paketleriBirlestir([], paketler, { a: B('a', VARDIYA_BASI + 5), b: B('b', VARDIYA_BASI - 5), c: { ...R('c', 1), at: 1 } }, 'ORN-IST', null, VARDIYA_BASI);
+    expect(l.map((x) => [x.pkg?.id, x.state]).sort()).toEqual([['a', 'done'], ['c', 'running']]);
+    expect(oncekiVardiyadaBitti({ state: 'done' }, undefined, VARDIYA_BASI)).toBe(true);
+    expect(oncekiVardiyadaBitti({ state: 'running' }, undefined, VARDIYA_BASI)).toBe(false);
+  });
+  it('vardiya başı verilmezse ve önizlemede biten iş süzülmez', () => {
+    const rs = { b: B('b', VARDIYA_BASI - 5) };
+    expect(paketleriBirlestir([], [P('b', undefined)], rs, 'ORN-IST', null).map((x) => x.state)).toEqual(['done']);
+    expect(paketleriBirlestir([], [P('b', undefined)], rs, 'ORN-IST', 'b', VARDIYA_BASI)).toHaveLength(1);
   });
 });
