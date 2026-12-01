@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import { sablonIcerigiSemasi } from '#paylasilan/sozlesme/formlar.ts';
-import { baglamCevaplari, cevapHatalari, secimKaynagi, secimSatiri, doldurmaReddi, olcumSonucu, onayReddi, puanOrtalamasi, sablonHatalari, satirSonuclari, sayiOku, yazmaReddi } from './kurallar.ts';
+import { baglamCevaplari, cevapHatalari, secimKaynagi, secimSatiri, doldurmaReddi, dolduranRolReddi, olcumSonucu, onayReddi, puanOrtalamasi, sablonHatalari, satirSonuclari, sayiOku, yazmaReddi } from './kurallar.ts';
 
 const icerik = sablonIcerigiSemasi.parse({ ogeler: [
   { anahtar: 'tedarikci', baslik: 'Tedarikçi', tur: 'bagli-alan', kaynak: 'firma', zorunlu: true },
@@ -118,6 +118,9 @@ describe('formlar kuralları', () => {
     assert.equal(onayReddi('onay-bekliyor', 1, 2, [10], [10]), null);
     assert.equal(onayReddi('onay-bekliyor', 1, 2, [11], []), null);
     assert.match(onayReddi('taslak', 1, 2, [10], []) ?? '', /beklemiyor/);
+    // Yönetici rolü bayraklıdır: onaylayan listesine takılmaz, kendi formunu yine onaylayamaz.
+    assert.equal(onayReddi('onay-bekliyor', 1, 2, [11], [10], true), null);
+    assert.match(onayReddi('onay-bekliyor', 1, 1, [11], [10], true) ?? '', /Kendi/);
   });
 
   test('yalnız yayındaki şablon doldurulur', () => {
@@ -127,6 +130,10 @@ describe('formlar kuralları', () => {
     // Yönetici bayraklı roldür; liste onu daraltmaz, ama yayında olmayan şablonu o da dolduramaz.
     assert.equal(doldurmaReddi('yayinda', [1], [10], true), null);
     assert.match(doldurmaReddi('arsiv', [1], [], true) ?? '', /yayındaki/);
+    // Kayıttan sonra yazma kapısı: şablon durumuna bakmadan yalnız güncel dolduran listesi.
+    assert.match(dolduranRolReddi([11], [10]) ?? '', /yetkiniz/);
+    assert.equal(dolduranRolReddi([11], []), null);
+    assert.equal(dolduranRolReddi([11], [10], true), null);
   });
 
   test('ölçüm tablosu satır sonuçları sütun türünden; ölçüm sütunu yoksa hepsi boş', () => {

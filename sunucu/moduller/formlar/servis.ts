@@ -6,7 +6,7 @@ import { islemVarMi } from '#cekirdek/yetki.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
 import { baglamSemasi, ogeCevabiSemasi, sablonIcerigiSemasi } from '#paylasilan/sozlesme/formlar.ts';
 import type {
-  KayitBaglami, KayitCevabi, KayitListesiCevabi, SecimAraCevabi, KayitYazVerisi, OgeCevabi, SablonIcerigi, SablonBilgisi, SablonKaydetVerisi, SablonListesiCevabi, SablonTasarimCevabi, SablonYayinlaVerisi, YayinlanmisSablonCevabi,
+  KayitBaglami, KayitCevabi, KayitGeriGonderVerisi, KayitListesiCevabi, SecimAraCevabi, KayitYazVerisi, OgeCevabi, SablonIcerigi, SablonBilgisi, SablonKaydetVerisi, SablonListesiCevabi, SablonTasarimCevabi, SablonYayinlaVerisi, YayinlanmisSablonCevabi,
 } from '#paylasilan/sozlesme/formlar.ts';
 import { basDeseni, icindeDeseni, aramaSade, type KayitAramaKaynagi } from '#paylasilan/kayit-aramasi.ts';
 import type { BagliKaynak } from '#paylasilan/sozlesme/formlar-sabitleri.ts';
@@ -16,7 +16,9 @@ import { kayitAramaKaynaklari as olcuAletiKaynaklari } from '../kalibrasyon/disa
 import { kayitAramaKaynaklari as kisiKaynaklari } from '../kisiler/disari.ts';
 import { kayitAramaKaynaklari as firmaKaynaklari } from '../musteri-tedarikci/disari.ts';
 import { kisiAdlari, kisininRolleri } from '../kisiler/disari.ts';
-import { KAYIT_YOK, SABLON_YOK, baglamCevaplari, cevapHatalari, secimKaynagi, secimSatiri, doldurmaReddi, sablonHatalari, satirSonuclari, yazmaReddi } from './kurallar.ts';
+import {
+  KAYIT_YOK, SABLON_YOK, baglamCevaplari, cevapHatalari, dolduranRolReddi, onayReddi, secimKaynagi, secimSatiri, doldurmaReddi, sablonHatalari, satirSonuclari, yazmaReddi,
+} from './kurallar.ts';
 import * as sorgular from './sorgular.ts';
 
 const KISITLAR = {
@@ -132,6 +134,16 @@ function baglamOku(r: { baglam_tur: string | null; baglam_id: number | null; bag
   return b.success ? b.data : null;
 }
 
+// Kişinin rolleri ve şablonun güncel rol listeleri: ekranın düğmeleri ve sunucunun yazma kapıları aynı kuralı okur.
+async function rolDurumu(db: Db, k: Kullanici, sablonId: number) {
+  const roller = await kisininRolleri(db, k.id);
+  const liste = await sorgular.sablonRolleri(db, sablonId);
+  if (liste === null) throw bulunamadi(SABLON_YOK);
+  return { roller: roller.map((r) => r.id), yonetici: roller.some((r) => r.yonetici), dolduran: liste.dolduran_roller, onaylayan: liste.onaylayan_roller };
+}
+type RolDurumu = Awaited<ReturnType<typeof rolDurumu>>;
+const dolduranRed = (r: RolDurumu) => dolduranRolReddi(r.roller, r.dolduran, r.yonetici);
+
 export async function kayitGetir(db: Db, k: Kullanici, id: number): Promise<KayitCevabi> {
   const r = await sorgular.kayit(db, id);
   if (r === null) throw bulunamadi(KAYIT_YOK);
@@ -139,14 +151,18 @@ export async function kayitGetir(db: Db, k: Kullanici, id: number): Promise<Kayi
   if (v === null) throw bulunamadi(SABLON_YOK);
   const icerik = icerikOku(v.icerik);
   const cevaplar = cevaplarOku(r.cevaplar);
-  const adlar = await kisiAdlari(db, [r.hazirlayan_id, ...(r.onaylayan_id === null ? [] : [r.onaylayan_id])]);
+  const geri = r.durum === 'geri-gonderildi' ? await sorgular.sonGeriGonderme(db, r.id) : null;
+  const adlar = await kisiAdlari(db, [r.hazirlayan_id, ...(r.onaylayan_id === null ? [] : [r.onaylayan_id]), ...(geri === null ? [] : [geri.kisi_id])]);
   const kisi = (kid: number | null) => (kid === null ? null : { id: kid, ad: adlar.get(kid) ?? '—' });
+  const rol = await rolDurumu(db, k, v.sablon_id);
   return {
     id: r.id, no: r.no, durum: r.durum,
     sablon: { sablonId: v.sablon_id, surumId: v.surum_id, kod: v.kod, ad: v.ad, kategori: v.kategori, yon: v.yon, revNo: v.rev_no, revTarihi: v.rev_tarihi, icerik },
     cevaplar, olcumSonuclari: olcumSonuclari(icerik, cevaplar),
     hazirlayan: kisi(r.hazirlayan_id), olusturma: r.olusturma, guncelleme: r.guncelleme, onaylayan: kisi(r.onaylayan_id), onayZamani: r.onay_zamani,
-    yazabilir: islemVarMi(k, 'formlar.doldur') && yazmaReddi(r.durum, r.hazirlayan_id, k.id) === null,
+    yazabilir: islemVarMi(k, 'formlar.doldur') && yazmaReddi(r.durum, r.hazirlayan_id, k.id) === null && dolduranRed(rol) === null,
+    onaylayabilir: islemVarMi(k, 'formlar.onayla') && onayReddi(r.durum, r.hazirlayan_id, k.id, rol.roller, rol.onaylayan, rol.yonetici) === null,
+    geriGonderme: geri === null ? null : { neden: geri.neden, kisi: kisi(geri.kisi_id), zaman: geri.zaman },
     baglam: baglamOku(r),
     surum: r.surum,
   };
@@ -184,22 +200,87 @@ export async function kayitAc(db: Db, k: Kullanici, sablonId: number, baglam: Ka
   return kayitGetir(db, k, id);
 }
 
-// Taslak yalnız biçimce denetlenir; zorunluluk ve madde açıklaması onaya gönderirken aranır.
-export async function kayitKaydet(db: Db, k: Kullanici, id: number, g: KayitYazVerisi): Promise<KayitCevabi> {
-  const r = await sorgular.kayitKilitle(db, id);
-  if (r === null) throw bulunamadi(KAYIT_YOK);
+// Yazma kapısı: hazırlayan, açık durum ve şablonun güncel dolduran rolleri (Risk 4016-2 N1: liste kayıt açıldıktan sonra
+// daraltılırsa artık listede olmayan kişi kaydedemez, seçemez, onaya gönderemez).
+async function yazmaKapisi(db: Db, k: Kullanici, r: sorgular.KayitSatiri) {
   const red = yazmaReddi(r.durum, r.hazirlayan_id, k.id);
   if (red !== null) throw r.hazirlayan_id === k.id ? gecersiz(red) : yetkiYok(red);
   const v = await sorgular.yayinSurumu(db, r.sablon_surumu_id);
   if (v === null) throw bulunamadi(SABLON_YOK);
-  const hatalar = cevapHatalari(icerikOku(v.icerik), g.cevaplar, false);
+  const rolRed = dolduranRed(await rolDurumu(db, k, v.sablon_id));
+  if (rolRed !== null) throw yetkiYok(rolRed);
+  return v;
+}
+
+function cevaplariDenetle(icerik: SablonIcerigi, cevaplar: KayitYazVerisi['cevaplar'], tam: boolean): void {
+  const hatalar = cevapHatalari(icerik, cevaplar, tam);
   if (hatalar.length > 0) throw dogrulama(hatalar.map((h) => h.mesaj).join(' '), 'cevaplar', hatalar);
+}
+
+// Taslak yalnız biçimce denetlenir; zorunluluk ve madde açıklaması onaya gönderirken aranır.
+export async function kayitKaydet(db: Db, k: Kullanici, id: number, g: KayitYazVerisi): Promise<KayitCevabi> {
+  const r = await sorgular.kayitKilitle(db, id);
+  if (r === null) throw bulunamadi(KAYIT_YOK);
+  const v = await yazmaKapisi(db, k, r);
+  cevaplariDenetle(icerikOku(v.icerik), g.cevaplar, false);
   await surumluGuncelle({
     guncelle: () => sorgular.cevaplariYaz(db, id, g.cevaplar, g.surum),
     varMi: () => sorgular.kayitVarMi(db, id),
     bulunamadiIletisi: KAYIT_YOK,
   });
   await sorgular.olayYaz(db, id, 'kaydetti', k.id);
+  return kayitGetir(db, k, id);
+}
+
+// Onaya gönderme son cevapları da yazar ve bütün kuralları (zorunlu alan, "uygun değil" açıklaması) arar.
+export async function kayitOnayaGonder(db: Db, k: Kullanici, id: number, g: KayitYazVerisi): Promise<KayitCevabi> {
+  const r = await sorgular.kayitKilitle(db, id);
+  if (r === null) throw bulunamadi(KAYIT_YOK);
+  const v = await yazmaKapisi(db, k, r);
+  cevaplariDenetle(icerikOku(v.icerik), g.cevaplar, true);
+  await surumluGuncelle({
+    guncelle: () => sorgular.onayaGonder(db, id, g.cevaplar, g.surum),
+    varMi: () => sorgular.kayitVarMi(db, id),
+    bulunamadiIletisi: KAYIT_YOK,
+  });
+  await sorgular.olayYaz(db, id, 'onaya-gonderdi', k.id);
+  return kayitGetir(db, k, id);
+}
+
+// Onaylayan kapısı: onay bekleyen form, kendi hazırladığı değil, şablonun güncel onaylayan rolleri.
+async function onayKapisi(db: Db, k: Kullanici, r: sorgular.KayitSatiri): Promise<void> {
+  const v = await sorgular.yayinSurumu(db, r.sablon_surumu_id);
+  if (v === null) throw bulunamadi(SABLON_YOK);
+  const rol = await rolDurumu(db, k, v.sablon_id);
+  const red = onayReddi(r.durum, r.hazirlayan_id, k.id, rol.roller, rol.onaylayan, rol.yonetici);
+  if (red !== null) throw r.durum === 'onay-bekliyor' ? yetkiYok(red) : gecersiz(red);
+}
+
+// Onaylanan kayıt kilitlenir (veritabanı tetikleyicisi de reddeder); düzeltme yeni kayıttır.
+export async function kayitOnayla(db: Db, k: Kullanici, id: number, surum: number): Promise<KayitCevabi> {
+  const r = await sorgular.kayitKilitle(db, id);
+  if (r === null) throw bulunamadi(KAYIT_YOK);
+  await onayKapisi(db, k, r);
+  await surumluGuncelle({
+    guncelle: () => sorgular.onayla(db, id, k.id, surum),
+    varMi: () => sorgular.kayitVarMi(db, id),
+    bulunamadiIletisi: KAYIT_YOK,
+  });
+  await sorgular.olayYaz(db, id, 'onayladi', k.id);
+  return kayitGetir(db, k, id);
+}
+
+// Geri gönderilen form hazırlayana döner; neden olay defterine yazılır ve formda görünür.
+export async function kayitGeriGonder(db: Db, k: Kullanici, id: number, g: KayitGeriGonderVerisi): Promise<KayitCevabi> {
+  const r = await sorgular.kayitKilitle(db, id);
+  if (r === null) throw bulunamadi(KAYIT_YOK);
+  await onayKapisi(db, k, r);
+  await surumluGuncelle({
+    guncelle: () => sorgular.geriGonder(db, id, g.surum),
+    varMi: () => sorgular.kayitVarMi(db, id),
+    bulunamadiIletisi: KAYIT_YOK,
+  });
+  await sorgular.olayYaz(db, id, 'geri-gonderdi', k.id, g.neden);
   return kayitGetir(db, k, id);
 }
 
@@ -217,10 +298,7 @@ export const SECIM_EN_COK = 20;
 export async function secimAra(db: Db, k: Kullanici, kayitId: number, s: { oge: string; q: string }): Promise<SecimAraCevabi> {
   const r = await sorgular.kayit(db, kayitId);
   if (r === null) throw bulunamadi(KAYIT_YOK);
-  const red = yazmaReddi(r.durum, r.hazirlayan_id, k.id);
-  if (red !== null) throw r.hazirlayan_id === k.id ? gecersiz(red) : yetkiYok(red);
-  const v = await sorgular.yayinSurumu(db, r.sablon_surumu_id);
-  if (v === null) throw bulunamadi(SABLON_YOK);
+  const v = await yazmaKapisi(db, k, r);
   const kaynakAdi = secimKaynagi(icerikOku(v.icerik), s.oge);
   if (kaynakAdi === null) throw dogrulama('Bu öğe kayıt seçmez.', 'oge');
   const kaynak = ALT_KAYNAKLAR[kaynakAdi];

@@ -96,21 +96,30 @@ export function yazmaReddi(durum: KayitDurumu, hazirlayanId: number, kisiId: num
   return null;
 }
 
-// Rol listesi boşsa işlemi olan herkes; doluysa yalnız listedeki roller. Kendi hazırladığını onaylayamaz.
-export function onayReddi(durum: KayitDurumu, hazirlayanId: number, kisiId: number, kisiRolleri: readonly number[], onaylayanRoller: readonly number[]): string | null {
+// Rol listesi boşsa işlemi olan herkes; doluysa yalnız listedeki roller. Yönetici rolü bayraklıdır, listeye takılmaz.
+const listedeMi = (kisiRolleri: readonly number[], liste: readonly number[], yonetici: boolean): boolean =>
+  yonetici || liste.length === 0 || kisiRolleri.some((r) => liste.includes(r));
+
+// Onay yalnız onay bekleyen formda; kişi kendi hazırladığını onaylayamaz ve geri gönderemez.
+export function onayReddi(
+  durum: KayitDurumu, hazirlayanId: number, kisiId: number, kisiRolleri: readonly number[], onaylayanRoller: readonly number[], yonetici = false,
+): string | null {
   if (durum !== 'onay-bekliyor') return 'Form onay beklemiyor.';
   if (hazirlayanId === kisiId) return 'Kendi hazırladığınız formu onaylayamazsınız.';
-  if (onaylayanRoller.length > 0 && !kisiRolleri.some((r) => onaylayanRoller.includes(r))) return 'Bu formu onaylama yetkiniz yok.';
+  if (!listedeMi(kisiRolleri, onaylayanRoller, yonetici)) return 'Bu formu onaylama yetkiniz yok.';
   return null;
 }
 
-// Uç formlar.doldur işlemini ayrıca ister; liste yalnız daraltır, kendi başına yetki vermez. Yönetici rolü bayraklıdır, listeye takılmaz.
+// Uç formlar.doldur işlemini ayrıca ister; liste yalnız daraltır, kendi başına yetki vermez.
+export function dolduranRolReddi(kisiRolleri: readonly number[], dolduranRoller: readonly number[], yonetici = false): string | null {
+  return listedeMi(kisiRolleri, dolduranRoller, yonetici) ? null : 'Bu formu doldurma yetkiniz yok.';
+}
+
 export function doldurmaReddi(
   sablonDurumu: 'taslak' | 'yayinda' | 'arsiv', kisiRolleri: readonly number[], dolduranRoller: readonly number[], yonetici = false,
 ): string | null {
   if (sablonDurumu !== 'yayinda') return 'Yalnız yayındaki şablon doldurulur.';
-  if (!yonetici && dolduranRoller.length > 0 && !kisiRolleri.some((r) => dolduranRoller.includes(r))) return 'Bu formu doldurma yetkiniz yok.';
-  return null;
+  return dolduranRolReddi(kisiRolleri, dolduranRoller, yonetici);
 }
 
 // Aynı anahtar iki öğede olamaz; ölçüm tablosunda nominal ve ölçülen birlikte bulunur.
