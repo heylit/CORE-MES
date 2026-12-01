@@ -1030,6 +1030,26 @@ describe('Yeni satış siparişi', () => {
     expect(screen.queryByText(/PDF/)).toBeNull();
   });
 
+  it('4038 (Test2 I3) siparişin klasörü yoksa Fiyatlı formlar açtırılmaz, PDF yüklenmez ve nedeni söylenir', async () => {
+    const istekler = sunucuKur({ ...FIYATCI, islemler: [...FIYATCI.islemler, 'sayfa.ortak-dosyalar'] }, (yontem, yol) => {
+      if (yontem === 'POST' && yol === '/siparisler/ekle') return json(200, AYRINTI_TASLAK);
+      if (yol === `/ortak-dosyalar/kayit/siparis/${String(AYRINTI_TASLAK.id)}`) return json(200, { klasorId: null });
+      if (yol.endsWith('/fiyatli-formlar-ac')) return json(200, { klasorId: 12 });
+      if (yol === '/dosyalar/eksikler') return json(200, { eksikler: [] });
+      if (yol.endsWith('/yukle')) return json(200, {});
+      return undefined;
+    });
+    ac('/siparisler/yeni');
+    await musteriSec();
+    fireEvent.change(screen.getByLabelText(/^Termin( \*)?$/), { target: { value: '2026-12-31' } });
+    await kartSec();
+    fireEvent.change(screen.getByLabelText(/^Kalem 1 miktar/), { target: { value: '2' } });
+    fireEvent.change(screen.getByLabelText(/^Kalem 1 birim fiyat/), { target: { value: '10' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Taslak aç' }));
+    expect(await screen.findByText("Sipariş klasörü bulunamadığı için PDF Ortak Dosyalar'a eklenmedi.", {}, { timeout: 5000 })).toBeTruthy();
+    expect(istekler.some((i) => i.yol.endsWith('/fiyatli-formlar-ac') || i.yol.endsWith('/yukle'))).toBe(false);
+  });
+
   it('4026 yükleme hata verirse sipariş kayıtlı kalır, "eklenemedi" denir (Test2 N2); Ortak Dosyalar hakkı yoksa hiç sorulmaz (N3)', async () => {
     const istekler = sunucuKur({ ...FIYATCI, islemler: [...FIYATCI.islemler, 'sayfa.ortak-dosyalar'] }, (yontem, yol) => {
       if (yontem === 'POST' && yol === '/siparisler/ekle') return json(200, AYRINTI_TASLAK);

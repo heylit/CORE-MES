@@ -5,13 +5,17 @@ import { surumluGuncelle } from '#cekirdek/surum.ts';
 import type { DenetimSecimi } from '#cekirdek/uc.ts';
 import type { IkiliCevap } from '#cekirdek/uc.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
+import { islemVarMi } from '#cekirdek/yetki.ts';
 import { SON_EKLENEN_SINIRI } from '#paylasilan/sozlesme/ortak-dosyalar.ts';
 import type {
   DosyaListesiCevabi, DosyalarCevabi, GecmisCevabi, KaynakTuru, Klasor, KlasorDuzeyi, KlasorlerCevabi, OrtakDosya, SurumlerCevabi, VerilenDuzey, YetkiCevabi,
 } from '#paylasilan/sozlesme/ortak-dosyalar.ts';
 import { DOSYA_SINIRI, denetimSatiri, dosyaTutamagi } from '../dosya/disari.ts';
 import { kisiAdlari, kisininRolleri, rollerVeBayraklari } from '../kisiler/disari.ts';
-import { ILETILER, ORTAK_DOSYA_TURLERI, adAnahtari, adOneki, arsivdeMi, duzeyCoz, enAzMi, gorunurMu, kayitSecimiCoz, uzantiUyarMi, yetkiKaynagi } from './kurallar.ts';
+import {
+  FIYATLI_FORMLAR_ISLEMI, FIYATLI_FORMLAR_KAYNAGI, ILETILER, ORTAK_DOSYA_TURLERI, adAnahtari, adOneki, arsivdeMi, duzeyCoz, enAzMi, fiyatliFormlarDuzeyi, gorunurMu,
+  kayitSecimiCoz, uzantiUyarMi, yetkiKaynagi,
+} from './kurallar.ts';
 import { adlariOku, kayitKimlikleri, secimDogrula } from './musteri-proje.ts';
 import type { KlasorDugumu } from './kurallar.ts';
 import * as s from './sorgular.ts';
@@ -42,16 +46,21 @@ export async function gorunumKur(db: Db, kullanici: Kullanici): Promise<Gorunum>
     yetkiler.set(y.klasorId, m);
   }
   const onbellek = new Map<number, KlasorDuzeyi>();
+  const yonetici = roller.some((r) => r.yonetici);
+  const fiyatGorur = islemVarMi(kullanici, FIYATLI_FORMLAR_ISLEMI);
   const duzey = (id: number): KlasorDuzeyi => {
     const var_ = onbellek.get(id);
     if (var_ !== undefined) return var_;
-    const d = duzeyCoz(id, klasorler, yetkiler, roller);
+    const satirDuzeyi = duzeyCoz(id, klasorler, yetkiler, roller);
+    const kaynak = yetkiKaynagi(id, klasorler);
+    const d = kaynak !== null && klasorler.get(kaynak)?.kaynakTur === FIYATLI_FORMLAR_KAYNAGI
+      ? fiyatliFormlarDuzeyi(satirDuzeyi, fiyatGorur, yonetici) : satirDuzeyi;
     onbellek.set(id, d);
     return d;
   };
   // Arşivdeki klasör ve altı kimseye görünmez (ADR 0030 eki); toplu işin geri alınması ve sipariş iptali klasörü buraya kaldırır.
   return {
-    kisiId: kullanici.id, klasorler, yonetici: roller.some((r) => r.yonetici), duzey, gorunur: (id) => !arsivdeMi(id, klasorler) && gorunurMu(id, klasorler, duzey),
+    kisiId: kullanici.id, klasorler, yonetici, duzey, gorunur: (id) => !arsivdeMi(id, klasorler) && gorunurMu(id, klasorler, duzey),
   };
 }
 

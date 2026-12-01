@@ -8,7 +8,7 @@ import type {
 } from '#paylasilan/sozlesme/ortak-dosyalar.ts';
 import { rollerVeBayraklari } from '../kisiler/disari.ts';
 import {
-  FIRMASIZ_PROJELER_ADI, FIYATLI_FORMLAR_ADI, FIYATLI_FORMLAR_DUZEYLERI, KAYIT_ILETILERI, duzeySirasi, KOK_ADI, KOK_DUZEYLERI, RFQ_ANLASMA_ADI, RFQ_ANLASMA_DUZEYLERI, SATIS_RFQ_ADI, SIPARISSIZ_PROJELER_ADI, adAnahtari, firmaKlasorAdi, projeKlasorAdi,
+  FIRMASIZ_PROJELER_ADI, FIYATLI_FORMLAR_ADI, FIYATLI_FORMLAR_DUZEYLERI, FIYATLI_FORMLAR_KAYNAGI, KAYIT_ILETILERI, duzeySirasi, KOK_ADI, KOK_DUZEYLERI, RFQ_ANLASMA_ADI, RFQ_ANLASMA_DUZEYLERI, SATIS_RFQ_ADI, SIPARISSIZ_PROJELER_ADI, adAnahtari, firmaKlasorAdi, projeKlasorAdi,
   rfqKlasorAdi, sablonDenetle, siparisKlasorAdi, zincirKaynagi,
 } from './kurallar.ts';
 import type { FirmaBilgisi, KayitZinciri, SiparisBilgisi } from './kurallar.ts';
@@ -107,13 +107,13 @@ async function anlasmaKlasoru(db: Db, kisiId: number, rfqKlasorId: number, rfqId
 // 4026 a: "Fiyatlı formlar" kayıt klasörünün özel düzeyli alt klasörüdür; ilk fiyatlı PDF yüklenirken açılır (eski kayıtlarda da).
 // Açılış ve düzey satırları aynı transaction'dadır: düzeysiz bir an görünür olmaz. Yerel olarak bulunmayan rol atlanır.
 async function fiyatliFormlarKlasoru(db: Db, kisiId: number, ustId: number): Promise<number> {
-  const var_ = await s.kaynakKlasoru(db, 'fiyatli-formlar', ustId);
+  const var_ = await s.kaynakKlasoru(db, FIYATLI_FORMLAR_KAYNAGI, ustId);
   if (var_ !== null) return var_.id;
   await s.klasorKilitle(db, ustId);
-  const yeniden = await s.kaynakKlasoru(db, 'fiyatli-formlar', ustId);
+  const yeniden = await s.kaynakKlasoru(db, FIYATLI_FORMLAR_KAYNAGI, ustId);
   if (yeniden !== null) return yeniden.id;
   const id = await kisitKorumali(KLASOR_KISITLARI, () => s.klasorEkle(db, {
-    ustId, ad: FIYATLI_FORMLAR_ADI, adAnahtari: adAnahtari(FIYATLI_FORMLAR_ADI), ozelYetki: true, kisiId, kaynakTur: 'fiyatli-formlar', kaynakId: ustId,
+    ustId, ad: FIYATLI_FORMLAR_ADI, adAnahtari: adAnahtari(FIYATLI_FORMLAR_ADI), ozelYetki: true, kisiId, kaynakTur: FIYATLI_FORMLAR_KAYNAGI, kaynakId: ustId,
   }));
   const roller = await rollerVeBayraklari(db);
   await s.yetkiSatirlariniYaz(db, id, roller.flatMap((r) => {
