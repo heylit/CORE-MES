@@ -1501,6 +1501,8 @@ export interface OnRotaAdimGirdisi {
 export interface OnRotaBilesenGirdisi { malzemeId: number; miktar: number }
 export interface OnRotaTipi { ad: string; aktif: boolean }
 export interface OnRotaAdimi {
+  // Ön rotadaki OP numarası; rota kendi numarasını verir, eşleme aktarım cevabında döner.
+  onRotaOpNo: number;
   operasyonTipiId: number;
   ad: string;
   kaynak: { tur: 'istasyon'; id: number } | { tur: 'fason'; id: null } | null;
@@ -1531,6 +1533,7 @@ export function onRotaAdimlariniKur(
     if (makineler.length > ON_ROTA_AZAMI_ADAY) hatalar.push({ alan: `${yer}.makineIdleri`, ileti: `${op}: en çok ${String(ON_ROTA_AZAMI_ADAY)} makine seçilebilir.` });
     if (a.operasyonTipiId === null || tip === undefined || ad === '') continue;
     sonuc.push({
+      onRotaOpNo: a.opNo,
       operasyonTipiId: a.operasyonTipiId,
       ad,
       kaynak: a.dis !== null ? { tur: 'fason', id: null } : a.istasyonId === null ? null : { tur: 'istasyon', id: a.istasyonId },
