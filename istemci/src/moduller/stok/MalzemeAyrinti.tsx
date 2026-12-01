@@ -157,7 +157,9 @@ export function SerbesteCevirFormu({ b, birim, statuAdi, kapat }: { b: BakiyeSat
   );
 }
 
-function UretimGirisiFormu({ malzemeId, kapat }: { malzemeId: number; kapat: () => void }) {
+// Mamul yalnız kendi emrine girer (sunucu `uretimGirisiKartEngeli`); listede başka mamulün emri çıkmaz. Ürünü tanımsız emirde sunucu
+// kart denetlemez, o emir kalır. Yarı mamul emrin ağacındaki her emre girebilir; ağaç istemcide yok, liste süzülmez.
+function UretimGirisiFormu({ malzemeId, mamul, kapat }: { malzemeId: number; mamul: boolean; kapat: () => void }) {
   const [miktar, setMiktar] = useState('');
   const [emir, setEmir] = useState('');
   const { komut } = useStokKomutu((g: UretimGirisiGovdesi) => korumaliPost<HareketCevabi>('/stok/uretim-girisi', g), 'Üretim girişi yazıldı.', kapat);
@@ -166,7 +168,7 @@ function UretimGirisiFormu({ malzemeId, kapat }: { malzemeId: number; kapat: () 
       alt={<Dugme tur="birincil" yukleniyor={komut.isPending} disabled={emir === ''} onClick={() => komut.mutate({ malzemeId, uretimEmriId: Number(emir), miktar: miktarGirdisi(miktar) })}>Girişi yaz</Dugme>}>
       <div className="tc-stok-form">
         <p className="tc-stok-not">Biten mamul üretim çıkış alanına (URETIM) girer; partisi üretim emridir. Üretim sayımı CORE'a yazılana kadar giriş elle yapılır.</p>
-        <EmirSecici deger={emir} degistir={setEmir} zorunlu />
+        <EmirSecici deger={emir} degistir={setEmir} zorunlu {...(mamul ? { suzgec: (e: { malzemeNo?: number | null }) => e.malzemeNo == null || e.malzemeNo === malzemeId, bosMetni: 'Bu mamulün açık üretim emri yok.' } : {})} />
         <Girdi etiket="Miktar" inputMode="decimal" value={miktar} onChange={(e) => setMiktar(e.target.value)} required />
       </div>
     </Pencere>
@@ -303,7 +305,7 @@ export function MalzemeAyrinti() {
       {islem?.tur === 'cikis' && <CikisFormu b={islem.b} kapat={() => setIslem(null)} />}
       {islem?.tur === 'tasima' && <TasimaFormu b={islem.b} kapat={() => setIslem(null)} />}
       {islem?.tur === 'serbeste' && <SerbesteCevirFormu b={islem.b} birim={s.birim} statuAdi={statuAdi(islem.b.statuId)} kapat={() => setIslem(null)} />}
-      {islem?.tur === 'uretim' && <UretimGirisiFormu malzemeId={id} kapat={() => setIslem(null)} />}
+      {islem?.tur === 'uretim' && <UretimGirisiFormu malzemeId={id} mamul={s.tur === 'mamul'} kapat={() => setIslem(null)} />}
       {islem?.tur === 'ayar' && <AyarFormu id={id} ayar={m.data.ayar} kapat={() => setIslem(null)} />}
       {islem?.tur === 'sepet' && <SepeteEklePenceresi malzemeId={id} ad={s.ad ?? `Kart ${id}`} bakiyeler={serbestBakiyeler} {...(islem.konumId ? { kaynakKonumId: islem.konumId } : {})} kapat={() => setIslem(null)} />}
     </section>

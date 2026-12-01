@@ -234,6 +234,37 @@ describe('Üretim emri seçimi', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Girişi yaz' }));
     await waitFor(() => expect(istekler.find((i) => i.yontem === 'POST')?.govde).toMatchObject({ malzemeId: 901, uretimEmriId: 41, miktar: '4' }));
   });
+  it('mamulde başka mamulün emri listelenmez; ürünü tanımsız emir kalır, yarı mamulde süzülmez (C kabul G4)', async () => {
+    const emir = (id: number, malzemeNo: number | null) => ({ id, emirNo: `UE-${id}`, parcaNo: 'P-1', parcaAd: 'Mil', adet: 10, istasyon: { id: 1, ad: 'T1' }, durum: 'basladi', acan: { id: 1, ad: 'A' }, acilma: '2026-10-01T08:00:00+03:00', baslama: null, bitis: null, iptal: null, saglamAdet: null, malzemeNo });
+    const emirler = { emirler: [emir(41, 901), emir(43, 777), emir(44, null)] };
+    sunucuKur(MUDUR, {
+      'GET /stok/malzemeler/901': () => json(200, { ...AYRINTI, satir: { ...SATIR, tur: 'mamul' } } satisfies MalzemeAyrintiCevabi),
+      'GET /uretim-emirleri': () => json(200, emirler),
+    });
+    ac('/stok/malzemeler/901');
+    fireEvent.click(await screen.findByRole('button', { name: 'Üretimden giriş' }));
+    let secim = await screen.findByLabelText(/^Üretim emri/);
+    await waitFor(() => expect(within(secim).getByRole('option', { name: /UE-41/ })).toBeTruthy());
+    expect(within(secim).getByRole('option', { name: /UE-44/ })).toBeTruthy();
+    expect(within(secim).queryByRole('option', { name: /UE-43/ })).toBeNull();
+    cleanup();
+    sunucuKur(MUDUR, {
+      'GET /stok/malzemeler/901': () => json(200, { ...AYRINTI, satir: { ...SATIR, tur: 'mamul' } } satisfies MalzemeAyrintiCevabi),
+      'GET /uretim-emirleri': () => json(200, { emirler: [emir(43, 777)] }),
+    });
+    ac('/stok/malzemeler/901');
+    fireEvent.click(await screen.findByRole('button', { name: 'Üretimden giriş' }));
+    expect(await screen.findByText('Bu mamulün açık üretim emri yok.')).toBeTruthy();
+    cleanup();
+    sunucuKur(MUDUR, {
+      'GET /stok/malzemeler/901': () => json(200, { ...AYRINTI, satir: { ...SATIR, tur: 'yarimamul' } } satisfies MalzemeAyrintiCevabi),
+      'GET /uretim-emirleri': () => json(200, emirler),
+    });
+    ac('/stok/malzemeler/901');
+    fireEvent.click(await screen.findByRole('button', { name: 'Üretimden giriş' }));
+    secim = await screen.findByLabelText(/^Üretim emri/);
+    await waitFor(() => expect(within(secim).getByRole('option', { name: /UE-43/ })).toBeTruthy());
+  });
 });
 
 describe('Partiler ve sertifikalar', () => {
