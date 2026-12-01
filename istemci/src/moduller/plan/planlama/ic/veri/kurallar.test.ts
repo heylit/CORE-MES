@@ -4,7 +4,7 @@ import { ornekCalisma } from '../../motor/ornek.ts';
 import {
   KATALOG, aileler, bedelEsigi, bedelOku, durumSayilari, ekMesaiDenetle, girdiSaati, girdidenSaat, gunSirasi, gunTarihi, kapasiteMatrisi, karsilama,
   listeFormuOku, listeYaz, matrisDenetle, matrisYaz, parametreOku, parametreYaz, siparisDurumu, siparisSuz, silmeEngeli, tanimsizGecis, vardiyaSuresi,
-  vardiyalar, durusDenetle, kisitDegistir,
+  vardiyalar, durusDenetle, durusHatasi, kisitDegistir,
 } from './kurallar.ts';
 import { calismaKur } from './test-veri.tsx';
 import { ufukKur } from '../../ufuk-olcegi.ts';
@@ -95,13 +95,16 @@ describe('Veri ve kısıtlar hesapları', () => {
     expect([durusDenetle(null, 3), durusDenetle(5, 5), durusDenetle(-2, 3), durusDenetle(3, 5)]).toEqual([
       'Başlangıç ve bitişi girin.', 'Bitiş başlangıçtan sonra olmalı.', 'Plan başlangıcından önce olamaz.', null,
     ]);
+    // 4095: hatanın formda altında durduğu alan.
+    expect([durusHatasi(null, 3), durusHatasi(3, null), durusHatasi(5, 5), durusHatasi(-5, 10), durusHatasi(3, 5)].map((h) => h?.alan ?? null))
+      .toEqual(['bas', 'bit', 'bit', 'bas', null]);
     expect([ekMesaiDenetle(c, { m: 'T2', gun: 5, vardiya: 'V1' }), ekMesaiDenetle(c, { m: 'T2', gun: 99, vardiya: 'V1' }), ekMesaiDenetle(c, { m: 'T1', gun: 5, vardiya: 'V1' })])
       .toEqual(['Bu ek mesai zaten var.', 'Gün plan ufku içinde olmalı.', null]);
   });
 
   it('planlamaya özgü liste: zorunlu alan, kod tekrarı, düzenlemede formda olmayan alan korunur; silme engeli', () => {
     const c = calismaKur();
-    expect(listeFormuOku(c, 'aparat', { id: 'AP1', ad: '', adet: '0' }, null)).toEqual({ hata: ['Ad boş olamaz.', 'Adet en az 1.', 'AP1 zaten var.'] });
+    expect(listeFormuOku(c, 'aparat', { id: 'AP1', ad: '', adet: '0' }, null)).toEqual({ hata: { ad: 'Ad boş olamaz.', adet: 'Adet en az 1.', id: 'AP1 zaten var.' } });
     const o = listeFormuOku(c, 'tedarikci', { id: 'TD1', ad: 'Yeni ad', ortGecikmeGun: '2', sapmaGun: '' }, 'TD1');
     if (!('kayit' in o)) throw new Error('form');
     (c.D.tedarikciler as Record<string, unknown>[])[0]!.not = 'kalır';

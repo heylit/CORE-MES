@@ -1,11 +1,12 @@
 import { useState, type FormEvent } from 'react';
-import { Simge } from '../../../../../ortak/arayuz/index.ts';
+import { Dugme, Girdi, Secim } from '../../../../../ortak/arayuz/index.ts';
+import { SatirFormu, useSatirHatalari } from '../../ortak/satir-formu/SatirFormu.tsx';
 import { VERI_NOTU } from '../../motor/ortak.tsx';
 import type { CalismaKomutu } from '../../kayit.ts';
 import { saatYaz } from '../../motor/kurallar.ts';
 import type { PlanlamaCalismasi } from '../../tipler.ts';
 import {
-  GUNLER, GUN_AD, durusDenetle, duruslar, ekMesaiDenetle, ekMesailer, girdiSaati, girdidenSaat, gunSirasi, gunTarihi, vardiyalar, vardiyaSuresi,
+  GUNLER, GUN_AD, durusHatasi, duruslar, ekMesaiDenetle, ekMesailer, girdiSaati, girdidenSaat, gunSirasi, gunTarihi, vardiyalar, vardiyaSuresi,
   type Durus, type EkMesai, type Vardiya,
 } from './kurallar.ts';
 import { kaynakAdlariKur } from '../../kaynak-kodu.tsx';
@@ -22,24 +23,20 @@ function DurusFormu({ c, komut }: { c: PlanlamaCalismasi; komut: CalismaKomutu }
   const [m, mYaz] = useState(D.tezgahlar[0]?.id ?? '');
   const [bas, basYaz] = useState(() => girdiSaati(D, 31));
   const [bit, bitYaz] = useState(() => girdiSaati(D, 39));
-  const [hata, hataYaz] = useState<string | null>(null);
-  const gonder = (e: FormEvent) => {
+  const { hatalar, goster, temizle } = useSatirHatalari();
+  const gonder = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     const a = girdidenSaat(D, bas), b = girdidenSaat(D, bit);
-    const h = durusDenetle(a, b); hataYaz(h);
-    if (h || a === null || b === null) return;
+    const h = durusHatasi(a, b);
+    if (!goster(e.currentTarget, h ? { [h.alan]: h.ileti } : {}) || a === null || b === null) return;
     komut.degistir('Arıza/bakım eklendi', (t) => { t.down = [...t.down, { m, from: a, to: b }].sort((x, y) => Number(x.from) - Number(y.from)); }, { ayrinti: `${ad.kaynak(m)} ${saatYaz(D, a)} → ${saatYaz(D, b)}` });
   };
   return (
-    <form className="tc-form tc-pyi-satir-form" noValidate onSubmit={gonder} aria-label="Arıza ya da bakım ekle">
-      <label className="tc-alan"><span className="tc-alan-etiket">Tezgâh</span>
-        <select className="tc-alan-kutu" value={m} onChange={(e) => { mYaz(e.target.value); }}>{D.tezgahlar.map((t) => <option key={t.id} value={t.id}>{ad.kaynak(t.id)} · {t.ad}</option>)}</select>
-      </label>
-      <label className="tc-alan"><span className="tc-alan-etiket">Başlangıç</span><input className="tc-alan-kutu" type="datetime-local" value={bas} onChange={(e) => { basYaz(e.target.value); }} /></label>
-      <label className="tc-alan"><span className="tc-alan-etiket">Bitiş</span><input className="tc-alan-kutu" type="datetime-local" value={bit} onChange={(e) => { bitYaz(e.target.value); }} /></label>
-      <div className="tc-alan tc-pyi-form-son"><button type="submit" className="tc-dugme tc-dugme-ikincil"><Simge ad="plus" boyut="k" />Arıza ya da bakım ekle</button></div>
-      {hata && <p className="tc-pyi-hata tc-pyi-form-tam" role="alert">{hata}</p>}
-    </form>
+    <SatirFormu ad="Arıza ya da bakım ekle" gonder={gonder} dugme={<Dugme type="submit" simge="plus">Arıza ya da bakım ekle</Dugme>}>
+      <Secim etiket="Tezgâh" name="m" value={m} onChange={(e) => { mYaz(e.target.value); }} secenekler={D.tezgahlar.map((t) => ({ deger: t.id, baslik: `${ad.kaynak(t.id)} · ${t.ad}` }))} />
+      <Girdi etiket="Başlangıç" name="bas" type="datetime-local" value={bas} hata={hatalar.bas} onChange={(e) => { basYaz(e.target.value); temizle('bas'); temizle('bit'); }} />
+      <Girdi etiket="Bitiş" name="bit" type="datetime-local" value={bit} hata={hatalar.bit} onChange={(e) => { bitYaz(e.target.value); temizle('bas'); temizle('bit'); }} />
+    </SatirFormu>
   );
 }
 
@@ -48,27 +45,24 @@ function MesaiFormu({ c, komut, vs }: { c: PlanlamaCalismasi; komut: CalismaKomu
   const [m, mYaz] = useState(D.tezgahlar[0]?.id ?? '');
   const [gun, gunYaz] = useState(() => gunTarihi(D, 5));
   const [vardiya, vardiyaYaz] = useState(vs[0]?.id ?? '');
-  const [hata, hataYaz] = useState<string | null>(null);
-  const gonder = (e: FormEvent) => {
+  const { hatalar, goster, temizle } = useSatirHatalari();
+  const gonder = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     const g = gunSirasi(D, gun);
-    const h = ekMesaiDenetle(c, { m, gun: g, vardiya }); hataYaz(h);
-    if (h || g === null) return;
+    // Tekrar da gün alanında gösterilir: aynı tezgâh ve vardiyada başka gün seçmek en sık düzeltmedir.
+    const h = ekMesaiDenetle(c, { m, gun: g, vardiya });
+    if (!goster(e.currentTarget, h ? { gun: h } : {}) || g === null) return;
     komut.degistir('Ek mesai eklendi', (t) => { t.ekMesai = [...t.ekMesai, { m, gun: g, vardiya }]; }, { ayrinti: `${ad.kaynak(m)} ${gun} ${vardiya}` });
   };
   return (
-    <form className="tc-form tc-pyi-satir-form" noValidate onSubmit={gonder} aria-label="Ek mesai ekle">
-      <label className="tc-alan"><span className="tc-alan-etiket">Tezgâh</span>
-        <select className="tc-alan-kutu" value={m} onChange={(e) => { mYaz(e.target.value); }}>{D.tezgahlar.map((t) => <option key={t.id} value={t.id}>{ad.kaynak(t.id)} · {t.ad}</option>)}</select>
-      </label>
-      <label className="tc-alan"><span className="tc-alan-etiket">Gün</span><input className="tc-alan-kutu" type="date" value={gun} onChange={(e) => { gunYaz(e.target.value); }} /></label>
-      <label className="tc-alan"><span className="tc-alan-etiket">Vardiya</span>
-        <select className="tc-alan-kutu" value={vardiya} onChange={(e) => { vardiyaYaz(e.target.value); }}>{vs.map((v) => <option key={v.id} value={v.id}>{v.id}</option>)}</select>
-      </label>
-      <div className="tc-alan tc-pyi-form-son"><button type="submit" className="tc-dugme tc-dugme-ikincil"><Simge ad="plus" boyut="k" />Ek mesai ekle</button></div>
-      <p className="tc-pyi-k tc-pyi-form-tam">Ek mesai o vardiyada tezgâhı, bir operatörü ve bir ayarcıyı açar.</p>
-      {hata && <p className="tc-pyi-hata tc-pyi-form-tam" role="alert">{hata}</p>}
-    </form>
+    <SatirFormu ad="Ek mesai ekle" gonder={gonder} dugme={<Dugme type="submit" simge="plus">Ek mesai ekle</Dugme>}>
+      <Secim etiket="Tezgâh" name="m" value={m} onChange={(e) => { mYaz(e.target.value); temizle('gun'); }} secenekler={D.tezgahlar.map((t) => ({ deger: t.id, baslik: `${ad.kaynak(t.id)} · ${t.ad}` }))} />
+      <Girdi etiket="Gün" name="gun" type="date" value={gun} hata={hatalar.gun} onChange={(e) => { gunYaz(e.target.value); temizle('gun'); }} />
+      <Secim
+        etiket="Vardiya" name="vardiya" value={vardiya} ipucu="Ek mesai o vardiyada tezgâhı, bir operatörü ve bir ayarcıyı açar."
+        onChange={(e) => { vardiyaYaz(e.target.value); temizle('gun'); }} secenekler={vs.map((v) => ({ deger: v.id, baslik: v.id }))}
+      />
+    </SatirFormu>
   );
 }
 
