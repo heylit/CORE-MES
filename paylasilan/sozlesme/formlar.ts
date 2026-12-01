@@ -7,9 +7,11 @@ import { KAYIT_TURU_SIRASI, type KayitTuru } from '../kayit-aramasi.ts';
 // Şirket formlarının tek şablon kütüphanesi. Başlık (kurum logosu, form adı, doküman no, rev no, rev tarihi, sayfa) ve imza bloğu
 // her şablonda sabittir; şablon yalnız aradaki öğeleri tanımlar. Yayınlanan sürüm değişmez; kayıt hangi sürümle doldurulduysa onu anar.
 
-import { ALAN_TIPLERI, BAGLI_KAYNAKLAR, BAGLI_TUR, KAYIT_DURUMLARI, MADDE_CEVAPLARI, OGE_TURLERI, SABLON_DURUMLARI, SAYFA_YONLERI, SUTUN_TURLERI } from './formlar-sabitleri.ts';
+import {
+  ALAN_TIPLERI, BAGLI_KAYNAKLAR, BAGLI_TUR, GIZLILIK_DERECELERI, KAYIT_DURUMLARI, MADDE_CEVAPLARI, OGE_TURLERI, SABLON_DURUMLARI, SAYFA_YONLERI, SUTUN_TURLERI,
+} from './formlar-sabitleri.ts';
 
-export { ALAN_TIPLERI, BAGLI_KAYNAKLAR, BAGLI_TUR, KAYIT_DURUMLARI, MADDE_CEVAPLARI, OGE_TURLERI, SABLON_DURUMLARI, SAYFA_YONLERI, SUTUN_TURLERI };
+export { ALAN_TIPLERI, BAGLI_KAYNAKLAR, BAGLI_TUR, GIZLILIK_DERECELERI, KAYIT_DURUMLARI, MADDE_CEVAPLARI, OGE_TURLERI, SABLON_DURUMLARI, SAYFA_YONLERI, SUTUN_TURLERI };
 
 export const OGE_EN_COK = 60;
 export const MADDE_EN_COK = 60;
@@ -21,16 +23,19 @@ const istege = (azami: number) => z.string().trim().max(azami, `En çok ${azami}
 const anahtar = z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, 'Anahtar küçük harf, rakam ve tire.').max(40, 'En çok 40 karakter.');
 
 const ortak = { anahtar, baslik: metin(120), ipucu: istege(200) };
+// 4102: yarım alan kâğıtta yanındaki yarım alanla aynı satıra oturur (iki sütunlu alan düzeni). Eski şablonlarda yoktur: yoksa tam satır.
+const yarim = z.boolean().optional();
 
 const alanOgesi = z.object({
   ...ortak,
   tur: z.literal('alan'),
   tip: z.enum(ALAN_TIPLERI),
   zorunlu: z.boolean().prefault(false),
+  yarim,
   birim: istege(12),
   secenekler: z.array(metin(60)).max(SECENEK_EN_COK, `En çok ${SECENEK_EN_COK} seçenek.`).prefault([]),
 });
-const bagliAlanOgesi = z.object({ ...ortak, tur: z.literal('bagli-alan'), kaynak: z.enum(BAGLI_KAYNAKLAR), zorunlu: z.boolean().prefault(false) });
+const bagliAlanOgesi = z.object({ ...ortak, tur: z.literal('bagli-alan'), kaynak: z.enum(BAGLI_KAYNAKLAR), zorunlu: z.boolean().prefault(false), yarim });
 const kontrolMaddeleriOgesi = z.object({
   ...ortak,
   tur: z.literal('kontrol-maddeleri'),
@@ -53,15 +58,23 @@ const tabloOgesi = z.object({
 const faaliyetTablosuOgesi = z.object({ ...ortak, tur: z.literal('faaliyet-tablosu') });
 const sabitMetinOgesi = z.object({ ...ortak, tur: z.literal('sabit-metin'), metin: metin(4000) });
 const ekOgesi = z.object({ ...ortak, tur: z.literal('ek'), enCok: z.number().int().min(1).max(10).prefault(3) });
+// 4102: bölüm başlığı numaralıdır ("1.", "2."); ardındaki öğeler o bölümün içinde numaralanır ("1.1"). Cevap almaz.
+const bolumBasligiOgesi = z.object({ ...ortak, tur: z.literal('bolum-basligi') });
+// 4102: rol adlı imza kutuları (Hazırlayan, Kontrol eden, Onaylayan...); kâğıtta elle imzalanır, cevap almaz.
+const imzaKutulariOgesi = z.object({ ...ortak, tur: z.literal('imza-kutulari'), roller: z.array(metin(40)).min(1, 'En az bir imza.').max(6, 'En çok 6 imza.') });
 
 export const ogeSemasi = z.discriminatedUnion('tur', [
   alanOgesi, bagliAlanOgesi, kontrolMaddeleriOgesi, puanTablosuOgesi, tabloOgesi, faaliyetTablosuOgesi, sabitMetinOgesi, ekOgesi,
+  bolumBasligiOgesi, imzaKutulariOgesi,
 ]);
 export type Oge = z.output<typeof ogeSemasi>;
 export type OgeTuru = Oge['tur'];
 
+// Gizlilik derecesi kâğıt başlığına basılır; içerikle birlikte revizyona girer, doldurulan form kendi revizyonunun derecesini taşır.
+// Eski şablonlarda yoktur: yoksa başlıkta satır çıkmaz.
 export const sablonIcerigiSemasi = z.object({
   ogeler: z.array(ogeSemasi).max(OGE_EN_COK, `En çok ${OGE_EN_COK} öğe.`),
+  gizlilik: z.enum(GIZLILIK_DERECELERI).nullish(),
 });
 export type SablonIcerigi = z.output<typeof sablonIcerigiSemasi>;
 
@@ -81,7 +94,8 @@ export const sablonKaydetGovdesi = z.object({
   icerik: sablonIcerigiSemasi,
   ...beklenenSurum,
 });
-export const sablonYayinlaGovdesi = z.object({ revNo: metin(10), revTarihi: z.iso.date(), ...beklenenSurum });
+// 4102-3: her yeni revizyon değişiklik özetiyle yayınlanır.
+export const sablonYayinlaGovdesi = z.object({ revNo: metin(10), revTarihi: z.iso.date(), ozet: metin(500), ...beklenenSurum });
 
 export const sablonOzetiSemasi = z.object({
   id: z.number().int(),
@@ -131,6 +145,8 @@ export const revizyonSemasi = z.object({
   revTarihi: z.iso.date(),
   yayinlayan: z.string().nullable(),
   zaman: zamanSemasi,
+  // Özet sütunundan önce yayınlanan revizyonlarda boştur.
+  ozet: z.string().nullable(),
 });
 
 // Tasarlayıcının okuduğu: şablon bilgisi, düzenlenen taslak ve yayınlanmış revizyonlar.
@@ -140,6 +156,11 @@ export const sablonTasarimCevabi = z.object({
   durum: z.enum(SABLON_DURUMLARI),
   icerik: sablonIcerigiSemasi,
   revizyonlar: z.array(revizyonSemasi),
+  // 4102-4: şablonun başladığı temel aile ya da türetildiği şablon revizyonu; eski şablonlarda yoktur.
+  kaynak: z.discriminatedUnion('tur', [
+    z.object({ tur: z.literal('temel'), anahtar: z.string(), ad: z.string() }),
+    z.object({ tur: z.literal('sablon'), sablonId: z.number().int(), kod: z.string(), ad: z.string(), revNo: z.string() }),
+  ]).nullish(),
   surum: surumSemasi,
 });
 export type SablonTasarimCevabi = z.output<typeof sablonTasarimCevabi>;
@@ -233,13 +254,28 @@ export type KayitGeriGonderVerisi = z.output<typeof kayitGeriGonderGovdesi>;
 export const kayitOnaylaGovdesi = z.object({ ...beklenenSurum });
 
 // 4102: doküman no boş bırakılırsa sunucu bölümün sıradaki numarasını verir.
-export const sablonEkleGovdesi = z.object({ bilgi: sablonBilgisiSemasi.extend({ kod: z.string().trim().max(40, 'En çok 40 karakter.').prefault('') }) });
+// 4102-4: yeni şablon boş, bir temel şablon ailesinden ya da başka şablonun son yayınlanmış revizyonundan (türetme) başlar.
+export const sablonKaynagiSemasi = z.discriminatedUnion('tur', [
+  z.object({ tur: z.literal('temel'), anahtar }),
+  z.object({ tur: z.literal('sablon'), sablonId: z.number().int().positive().max(2147483647) }),
+]);
+export const sablonEkleGovdesi = z.object({
+  bilgi: sablonBilgisiSemasi.extend({ kod: z.string().trim().max(40, 'En çok 40 karakter.').prefault('') }),
+  kaynak: sablonKaynagiSemasi.nullish().transform((k) => k ?? null),
+});
+export const temelSablonlarCevabi = z.object({
+  sablonlar: z.array(z.object({ anahtar: z.string(), ad: z.string(), aciklama: z.string(), yon: z.enum(SAYFA_YONLERI), icerik: sablonIcerigiSemasi })),
+});
+export type TemelSablonlarCevabi = z.output<typeof temelSablonlarCevabi>;
 export const sablonArsivleGovdesi = z.object({ ...beklenenSurum });
 export const idParametresi = z.object({ id: z.coerce.number<number>().int().positive().max(2147483647) });
+// 4102-3: tasarlayıcı eski bir revizyonu kâğıt olarak açar; revizyon o şablonun olmalıdır.
+export const revizyonParametresi = idParametresi.extend({ revId: z.coerce.number<number>().int().positive().max(2147483647) });
 
 export type SablonBilgisi = z.output<typeof sablonBilgisiSemasi>;
 export type SablonKaydetVerisi = z.output<typeof sablonKaydetGovdesi>;
 export type SablonYayinlaVerisi = z.output<typeof sablonYayinlaGovdesi>;
+export type SablonEkleVerisi = z.output<typeof sablonEkleGovdesi>;
 
 // ---- 4102: bölümler ve form numarası ----
 // Bölüm kodu ve şirket öneki numaranın parçasıdır (<önek>.<kod>.FR.<NNN>); Türkçe büyük harf ve rakam.

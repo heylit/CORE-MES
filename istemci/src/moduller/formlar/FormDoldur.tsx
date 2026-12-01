@@ -9,10 +9,10 @@ import { ApiHatasi, api, hataIletisi } from '../../ortak/veri/api.ts';
 import { useKurumLogosu } from '../../ortak/veri/kurum-logosu.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { FormBasligi } from './FormBasligi.tsx';
-import { ImzaBlogu } from './FormOnizleme.tsx';
+import { ImzaBlogu, ImzaKutulari, ogeSinifi } from './FormOnizleme.tsx';
 import { BagliSecici } from './BagliSecici.tsx';
 import { formPdfIndir } from './form-pdf.ts';
-import { KAYIT_DURUMU, zamanMetni } from './gorunum.ts';
+import { KAYIT_DURUMU, ogeNumaralari, zamanMetni } from './gorunum.ts';
 import { useKayit } from './veri.ts';
 import './formlar.css';
 
@@ -258,21 +258,23 @@ function OgeGirdisi(p: { oge: Oge; cevap: OgeCevabi | undefined; yaz: (c: OgeCev
     case 'faaliyet-tablosu': return <FaaliyetTablosu {...p} oge={oge} />;
     case 'sabit-metin': return <p className="tc-frm-metin">{oge.metin}</p>;
     case 'ek': return <div className="tc-frm-kutu"><Simge ad="camera" boyut="k" /> Dosya ve fotoğraf ekleme bir sonraki sürümde açılır.</div>;
+    case 'bolum-basligi': return null;
+    case 'imza-kutulari': return <ImzaKutulari roller={oge.roller} />;
   }
 }
 
 function DoldurmaOgeleri({ ogeler, cevaplar, yaz, kapali, kayitId }: { ogeler: readonly Oge[]; cevaplar: Cevaplar; yaz: (anahtar: string, c: OgeCevabi) => void; kapali: boolean; kayitId: number }) {
   const kok = useId();
-  let no = 0;
+  const numaralar = ogeNumaralari(ogeler);
   return (
     <ol className="tc-frm-ogeler">
-      {ogeler.map((o) => {
-        if (o.tur !== 'sabit-metin') no += 1;
+      {ogeler.map((o, i) => {
+        const no = numaralar[i] ?? null;
         const baslikId = `${kok}-${o.anahtar}`;
         return (
-          <li key={o.anahtar} className="tc-frm-oge">
+          <li key={o.anahtar} className={ogeSinifi(o)}>
             <h3 className="tc-frm-oge-baslik" id={baslikId}>
-              {o.tur !== 'sabit-metin' && <span className="tc-frm-no" aria-hidden="true">{no}</span>}
+              {no !== null && <span className="tc-frm-no" aria-hidden="true">{no}</span>}
               {o.baslik}
               {(o.tur === 'alan' || o.tur === 'bagli-alan') && o.zorunlu && <span className="tc-frm-zorunlu" aria-label="zorunlu"> *</span>}
             </h3>
@@ -342,7 +344,7 @@ function KayitFormu({ kayit }: { kayit: KayitCevabi }) {
       )}
       <Kart>
         <div className={`tc-frm-kagit tc-frm-kagit-${s.yon}`}>
-          <FormBasligi ad={s.ad} kod={s.kod} revNo={s.revNo} revTarihi={s.revTarihi} />
+          <FormBasligi ad={s.ad} kod={s.kod} revNo={s.revNo} revTarihi={s.revTarihi} gizlilik={s.icerik.gizlilik} bolum={s.kategori} />
           <p className="tc-frm-kayit-bilgi">
             <span>{`Kayıt no ${kayit.no}`}</span>
             <Rozet ton={KAYIT_DURUMU[kayit.durum].ton}>{KAYIT_DURUMU[kayit.durum].ad}</Rozet>

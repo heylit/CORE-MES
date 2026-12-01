@@ -1,9 +1,9 @@
 import type { SimgeAdi } from '../../ortak/tasarim/simgeler.ts';
-import type { Oge, OgeTuru } from '#paylasilan/sozlesme/formlar.ts';
-import { type ALAN_TIPLERI, type BAGLI_KAYNAKLAR, type KAYIT_DURUMLARI, type SUTUN_TURLERI } from '#paylasilan/sozlesme/formlar-sabitleri.ts';
+import type { Oge, OgeTuru, SablonIcerigi } from '#paylasilan/sozlesme/formlar.ts';
+import { type ALAN_TIPLERI, type BAGLI_KAYNAKLAR, type GIZLILIK_DERECELERI, type KAYIT_DURUMLARI, type SUTUN_TURLERI } from '#paylasilan/sozlesme/formlar-sabitleri.ts';
 import type { RozetTonu } from '../../ortak/arayuz/index.ts';
 
-// Tasarlayıcının sekiz öğesi: palet sırası ve adı.
+// Tasarlayıcının öğeleri: palet sırası ve adı (4102: bölüm başlığı ve imza kutuları eklendi).
 export const OGE_BILGISI: Record<OgeTuru, { ad: string; ipucu: string; simge: SimgeAdi }> = {
   alan: { ad: 'Alan', ipucu: 'metin, sayı, tarih, seçim', simge: 'edit' },
   'bagli-alan': { ad: 'Bağlı alan', ipucu: 'firma, malzeme, kişi, iş emri', simge: 'route' },
@@ -13,8 +13,33 @@ export const OGE_BILGISI: Record<OgeTuru, { ad: string; ipucu: string; simge: Si
   'faaliyet-tablosu': { ad: 'Faaliyet tablosu', ipucu: 'faaliyet, sorumlu, termin', simge: 'kanban' },
   'sabit-metin': { ad: 'Sabit metin', ipucu: 'talimat, bilgi', simge: 'book' },
   ek: { ad: 'Ek', ipucu: 'dosya, fotoğraf', simge: 'camera' },
+  'bolum-basligi': { ad: 'Bölüm başlığı', ipucu: '1. 2. numaralı ara başlık', simge: 'list' },
+  'imza-kutulari': { ad: 'İmza kutuları', ipucu: 'hazırlayan, kontrol eden, onaylayan', simge: 'id-card' },
 };
-export const OGE_SIRASI: readonly OgeTuru[] = ['alan', 'bagli-alan', 'kontrol-maddeleri', 'puan-tablosu', 'tablo', 'faaliyet-tablosu', 'sabit-metin', 'ek'];
+export const OGE_SIRASI: readonly OgeTuru[] = [
+  'bolum-basligi', 'alan', 'bagli-alan', 'kontrol-maddeleri', 'puan-tablosu', 'tablo', 'faaliyet-tablosu', 'sabit-metin', 'ek', 'imza-kutulari',
+];
+
+export const GIZLILIK_ADI: Record<(typeof GIZLILIK_DERECELERI)[number], string> = { 'tasnif-disi': 'TASNİF DIŞI', 'hizmete-ozel': 'HİZMETE ÖZEL' };
+
+// Kâğıttaki numara: bölüm başlığı üst sırada bir numara alır ("3"); ondan sonraki öğeler o bölümün içinde "3.1", "3.2".
+// İlk bölüm başlığından önceki öğeler düz sırayla numaralanır ve bölüm numarası onların ardından gelir, böylece numara tekrarlanmaz.
+// Sabit metin ve imza kutuları numara almaz. Ekran, doldurma ve PDF aynı numarayı buradan alır.
+export function ogeNumaralari(ogeler: readonly Oge[]): (string | null)[] {
+  let ust = 0;
+  let bolumde = false;
+  let no = 0;
+  return ogeler.map((o) => {
+    if (o.tur === 'bolum-basligi') { ust += 1; bolumde = true; no = 0; return String(ust); }
+    if (o.tur === 'sabit-metin' || o.tur === 'imza-kutulari') return null;
+    if (!bolumde) { ust += 1; return String(ust); }
+    no += 1;
+    return `${String(ust)}.${String(no)}`;
+  });
+}
+
+// Yarım alan (iki sütunlu düzen) yalnız alan ve bağlı alanda vardır.
+export const yarimMi = (o: Oge): boolean => (o.tur === 'alan' || o.tur === 'bagli-alan') && o.yarim === true;
 
 export const ALAN_TIPI_ADI: Record<(typeof ALAN_TIPLERI)[number], string> = {
   metin: 'Kısa metin', 'cok-satir': 'Çok satırlı metin', sayi: 'Sayı', tarih: 'Tarih', saat: 'Saat', secim: 'Seçim', coklu: 'Çoklu seçim', 'evet-hayir': 'Evet / Hayır',
@@ -41,6 +66,8 @@ export function bosOge(tur: OgeTuru): Oge {
     case 'faaliyet-tablosu': return { ...ortak, tur };
     case 'sabit-metin': return { ...ortak, tur, metin: 'Bilgi metni' };
     case 'ek': return { ...ortak, tur, enCok: 3 };
+    case 'bolum-basligi': return { ...ortak, tur, baslik: 'Yeni bölüm' };
+    case 'imza-kutulari': return { ...ortak, tur, baslik: 'İmzalar', roller: ['Hazırlayan', 'Kontrol eden', 'Onaylayan'] };
   }
 }
 
@@ -60,6 +87,8 @@ export function ogeOzeti(o: Oge): string {
     case 'faaliyet-tablosu': return 'Faaliyet · sorumlu · termin · durum';
     case 'sabit-metin': return o.metin.length > 60 ? `${o.metin.slice(0, 60)}…` : o.metin;
     case 'ek': return `En çok ${String(o.enCok)} dosya`;
+    case 'bolum-basligi': return 'Ara başlık';
+    case 'imza-kutulari': return o.roller.join(' · ');
   }
 }
 
@@ -102,4 +131,33 @@ export function bagliSecenekleri(kaynak: BagliKaynak, cevap: unknown): BagliSece
     const parcalar = [s.ad.trim(), s.aktif ? '' : 'Kapalı'].filter((p) => p !== '');
     return { id: s.id, ad: s.kod, aciklama: parcalar.length > 0 ? parcalar.join(' · ') : null };
   });
+}
+
+// 4102-3: sonraki rev no son revizyonun bir fazlası, en az iki hane ("00", "01", ... "10"). İlk yayın "00".
+// Son rev no sayı değilse öneri verilmez; kullanıcı yazar.
+export function siradakiRevNo(revizyonlar: readonly { revNo: string }[]): string {
+  const son = revizyonlar[0]?.revNo.trim();
+  if (son === undefined) return '00';
+  if (!/^\d+$/.test(son)) return '';
+  return String(Number(son) + 1).padStart(Math.max(2, son.length), '0');
+}
+
+// 4102-3: iki içerik arasındaki fark öğe anahtarına göre: eklenen, çıkan, değişen; gizlilik derecesi ayrı satır.
+export interface RevizyonFarki { tur: 'eklendi' | 'cikti' | 'degisti'; baslik: string }
+export function revizyonFarki(eski: SablonIcerigi, yeni: SablonIcerigi): RevizyonFarki[] {
+  const fark: RevizyonFarki[] = [];
+  if ((eski.gizlilik ?? null) !== (yeni.gizlilik ?? null)) fark.push({ tur: 'degisti', baslik: 'Gizlilik derecesi' });
+  const eskiler = new Map(eski.ogeler.map((o) => [o.anahtar, o]));
+  const yeniler = new Map(yeni.ogeler.map((o) => [o.anahtar, o]));
+  for (const o of yeni.ogeler) {
+    const e = eskiler.get(o.anahtar);
+    if (e === undefined) fark.push({ tur: 'eklendi', baslik: o.baslik });
+    else if (JSON.stringify(e) !== JSON.stringify(o)) fark.push({ tur: 'degisti', baslik: o.baslik });
+  }
+  for (const o of eski.ogeler) if (!yeniler.has(o.anahtar)) fark.push({ tur: 'cikti', baslik: o.baslik });
+  const sira = (a: readonly string[]) => a.join('\u0000');
+  if (sira(eski.ogeler.filter((o) => yeniler.has(o.anahtar)).map((o) => o.anahtar)) !== sira(yeni.ogeler.filter((o) => eskiler.has(o.anahtar)).map((o) => o.anahtar))) {
+    fark.push({ tur: 'degisti', baslik: 'Öğe sırası' });
+  }
+  return fark;
 }
