@@ -99,6 +99,20 @@ Kullanıcı onay kartında bu eki açıkça seçti (K-a). Karar 1, 4 ve 5 aynen 
    klasör "dar"dır ve seçicide "talebi gören herkes görür" uyarısıyla gösterilir. Klasör yolu yalnız seçen kişinin ekranındadır.
 4. **Saklama.** Ortak Dosyalar'da kalıcı silinen dosya bağlandığı kayıtta kalır (içerik özetle tekildir, bağı olan içerik silinmez).
 
+## Ek: form şablonları klasörü (kart 4102-5; 4102-5 b ve yetki b, 01.12.2026)
+
+Kullanıcı iki onay kartında bu eki açıkça seçti: klasörü sistem açar (b) ve kalite rolü de ekler ve yönetir (b). Kayda bağlı klasörler
+ekinin 2-4. maddeleri bu klasörlere de uygulanır.
+
+1. **Klasör.** Formlar modülü yayınladığı form PDF'ini kökteki "Form şablonları" klasörünün bölüm alt klasörüne ekler. Kök ve bölüm
+   klasörü ilk yüklemede sistemce açılır (`kaynak_tur` `form-sablonlari` kimliksiz, `form-bolumu` bölüm kimliğiyle); göç açmaz.
+   Üst düzeyde aynı adlı kişi klasörü varsa durur, birleştirmez. Bölüm adı değişince klasör adı izler; çakışma bölüm kaydını durdurmaz.
+2. **Kitle.** Kök özel düzeylidir, bölümler miras alır. Ortak Dosyalar sayfası olan herkes görür; görme tabanı satırdan değil kuraldan
+   gelir, Yetkiler sekmesi düzeyi yükseltir ama kimseyi görmenin altına indiremez. Kalite rolü açılışta `yonetir` satırı alır;
+   yönetici her klasörde `yonetir`dir.
+3. **Sistem yüklemesi.** Ekleme klasör düzeyine takılmaz; yetki Formlar'ın ucunda denetlenmiştir. Dosya içeriği yine çağıran kişinin
+   yüklediği içerik olmalıdır; aynı adlı dosya yeni sürüm olur. Seçicide bu ağaç "dar" sayılmaz.
+
 ## Sonuçlar
 
 - `paylasilan/sozlesme/dosya.ts` tür listesi genişler (ortak nokta, ayrı kart ve kilit). Ofis belgesi diğer modüllere açılmaz;

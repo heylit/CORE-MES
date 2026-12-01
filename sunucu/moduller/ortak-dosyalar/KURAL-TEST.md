@@ -58,3 +58,8 @@ Test adları başlığın başıdır.
 | AD-3/4/5 Bilinmeyen içerik boş; uyarı yüklemeyi engellemez; arşivdeki dosya yok, arşivdeki belge "Arşivde" | `AD-3`, `AD-4`, `AD-5`; ekran `aynı dosya uyarısı (3468-1)` | bozuk özet 400 |
 | OD-39 Seçici eki (3571): başka modül kişinin kendi düzeyiyle okur; görünmeyen klasör, arşivdeki dosya, olmayan sürüm ve sayfa işlemi olmayan kişi null; dar klasör (yönetici olmayan bir rol göremiyor) işaretli | `ortak-dosyalar.test.ts` `OD-39` | görünmeyen klasördeki dosya null; her rolün gördüğü klasör dar değil |
 | OD-39b Kayıt klasörü seçicisi (3829 dilim 4b): kayda bağlı klasör ve görünür, arşivde olmayan alt klasörlerinin etkin dosyaları kişinin düzeyiyle; görmediği alt klasör adıyla da dönmez; klasör yoksa ya da görmüyorsa null | `siparisler/rfq-belgeleri.test.ts` `SIP-RFQ-11`, `SIP-RFQ-12` | CAM RFQ klasörünü görür, Anlaşmalar'ı görmez |
+| FS-1 Göç (4102-5 b): `form-sablonlari` kimliksiz, `form-bolumu` kimlikli; başka tür yok | `form-sablonlari.test.ts` `FS-1` | kısıt ihlali |
+| FS-2/3 Kök ve bölüm klasörü ilk yayında sistemce açılır; kök özel düzeyli (kalite yönetir), bölüm miras alır; aynı ad yeni sürüm; üst düzeyde aynı adlı kişi klasörü varken kök açılmaz | `FS-2`, `FS-3` | 409 iletisi, ikinci yayında yeni klasör yok |
+| FS-4/5/8 Kitle (karar b): satırı olmayan rol görür, ekleyemez; kalite ekler ve yönetir; yönetici yönetir; satır yükseltir, görmenin altına indirmez | `FS-4`, `FS-5`, `kurallar.test.ts` `FS-8` | operatör yüklemesi 403 |
+| FS-6 Sistem yüklemesi düzeye takılmaz; içerik çağıranın olmalı | `FS-6` | başkasının özeti reddedilir, klasör de açılmaz |
+| FS-7 Bölüm adı değişince klasör adı izler; çakışma bölüm kaydını durdurmaz | `FS-7` | çakışmada `{ tamam: false }` |

@@ -2,7 +2,7 @@ import type { Db } from '#cekirdek/db.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
 import type { VerilenDuzey } from '#paylasilan/sozlesme/ortak-dosyalar.ts';
 import { rollerVeBayraklari } from '../kisiler/disari.ts';
-import { adAnahtari, darKlasorMu, enAzMi } from './kurallar.ts';
+import { adAnahtari, darKlasorMu, enAzMi, formAgacindaMi } from './kurallar.ts';
 import type { KlasorDugumu } from './kurallar.ts';
 import { gorunumKur } from './servis.ts';
 import type { Gorunum } from './servis.ts';
@@ -47,7 +47,8 @@ async function darlikCozucu(db: Db, g: Gorunum): Promise<(id: number) => boolean
     m.set(y.rolId, y.duzey);
     yetkiler.set(y.klasorId, m);
   }
-  return (id) => darKlasorMu(id, g.klasorler as ReadonlyMap<number, KlasorDugumu>, yetkiler, roller);
+  // Form şablonları ağacını her rol görür (4102-5 b): satırı olmayan rol de görür, dar değildir.
+  return (id) => !formAgacindaMi(id, g.klasorler) && darKlasorMu(id, g.klasorler as ReadonlyMap<number, KlasorDugumu>, yetkiler, roller);
 }
 
 export async function kisininSecebildigiKlasorler(db: Db, k: Kullanici): Promise<SecilebilirKlasor[] | null> {

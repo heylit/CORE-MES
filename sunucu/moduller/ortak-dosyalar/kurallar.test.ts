@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import type { VerilenDuzey } from '#paylasilan/sozlesme/ortak-dosyalar.ts';
 import {
-  adAnahtari, adOneki, arsivdeMi, duzeyCoz, enAzMi, firmaKlasorAdi, fiyatliFormlarDuzeyi, gorunurMu, planSaati, projeKlasorAdi, rfqKlasorAdi, sablonDenetle, siparisKlasorAdi, sistemAdi, yetkiKaynagi,
+  adAnahtari, adOneki, arsivdeMi, duzeyCoz, enAzMi, firmaKlasorAdi, fiyatliFormlarDuzeyi, formAgacindaMi, formBolumuKlasorAdi, formSablonlariDuzeyi, gorunurMu, planSaati, projeKlasorAdi, rfqKlasorAdi, sablonDenetle, siparisKlasorAdi, sistemAdi, yetkiKaynagi,
 } from './kurallar.ts';
 import type { KlasorDugumu } from './kurallar.ts';
 
@@ -129,5 +129,23 @@ describe('Fiyatlı formlar kitlesi (kart 4038; ADR 0030 K3, 4026 a)', () => {
     assert.equal(fiyatliFormlarDuzeyi('ekler', true, false), 'ekler');
     assert.equal(fiyatliFormlarDuzeyi('yonetir', true, false), 'yonetir');
     assert.equal(fiyatliFormlarDuzeyi('yok', false, true), 'yonetir', 'yönetici her klasörde yönetir');
+  });
+
+  test('FS-8 form şablonları (4102-5 b): satırı olmayan görür, satır yükseltir, yönetici yönetir; ağaç üstlerden bulunur', () => {
+    assert.equal(formSablonlariDuzeyi('yok', false), 'gorur');
+    assert.equal(formSablonlariDuzeyi('ekler', false), 'ekler');
+    assert.equal(formSablonlariDuzeyi('yonetir', false), 'yonetir');
+    assert.equal(formSablonlariDuzeyi('yok', true), 'yonetir');
+    const k = new Map([
+      [1, { id: 1, ustId: null, ozelYetki: true, kaynakTur: 'form-sablonlari' }],
+      [2, { id: 2, ustId: 1, ozelYetki: false, kaynakTur: 'form-bolumu' }],
+      [3, { id: 3, ustId: 2, ozelYetki: true, kaynakTur: null }],
+      [4, { id: 4, ustId: null, ozelYetki: true, kaynakTur: 'kok' }],
+      [5, { id: 5, ustId: 6, ozelYetki: false, kaynakTur: null }],
+      [6, { id: 6, ustId: 5, ozelYetki: false, kaynakTur: null }],
+    ]);
+    assert.deepEqual([1, 2, 3, 4, 5, 99].map((id) => formAgacindaMi(id, k)), [true, true, true, false, false, false]);
+    assert.equal(formBolumuKlasorAdi({ id: 7, ad: 'ORN Kalite / Muayene' }), 'ORN Kalite - Muayene');
+    assert.equal(formBolumuKlasorAdi({ id: 7, ad: '  ' }), 'Bölüm 7');
   });
 });

@@ -2,18 +2,19 @@ import type { Db } from '#cekirdek/db.ts';
 import { kayitNoktasi } from '#cekirdek/db.ts';
 import { bulunamadi, cakisma, dogrulama } from '#cekirdek/hata.ts';
 import { kisitKorumali } from '#cekirdek/kisit.ts';
+import type { DenetimSecimi } from '#cekirdek/uc.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
 import type {
   AyarlarCevabi, KayitTuru, KaynakKlasoruCevabi, MevcutAcCevabi, MevcutCevabi, TopluGeriAlCevabi,
 } from '#paylasilan/sozlesme/ortak-dosyalar.ts';
 import { rollerVeBayraklari } from '../kisiler/disari.ts';
 import {
-  FIRMASIZ_PROJELER_ADI, FIYATLI_FORMLAR_ADI, FIYATLI_FORMLAR_DUZEYLERI, FIYATLI_FORMLAR_KAYNAGI, KAYIT_ILETILERI, duzeySirasi, KOK_ADI, KOK_DUZEYLERI, RFQ_ANLASMA_ADI, RFQ_ANLASMA_DUZEYLERI, SATIS_RFQ_ADI, SIPARISSIZ_PROJELER_ADI, adAnahtari, firmaKlasorAdi, projeKlasorAdi,
+  FIRMASIZ_PROJELER_ADI, FIYATLI_FORMLAR_ADI, FORM_BOLUMU_KAYNAGI, FORM_SABLONLARI_ADI, FORM_SABLONLARI_DUZEYLERI, FORM_SABLONLARI_KAYNAGI, formBolumuKlasorAdi, FIYATLI_FORMLAR_DUZEYLERI, FIYATLI_FORMLAR_KAYNAGI, KAYIT_ILETILERI, duzeySirasi, KOK_ADI, KOK_DUZEYLERI, RFQ_ANLASMA_ADI, RFQ_ANLASMA_DUZEYLERI, SATIS_RFQ_ADI, SIPARISSIZ_PROJELER_ADI, adAnahtari, firmaKlasorAdi, projeKlasorAdi,
   rfqKlasorAdi, sablonDenetle, siparisKlasorAdi, zincirKaynagi,
 } from './kurallar.ts';
 import type { FirmaBilgisi, KayitZinciri, SiparisBilgisi } from './kurallar.ts';
 import { dortGozAcikMi } from './kalici-silme.ts';
-import { gorunumKur } from './servis.ts';
+import { gorunumKur, sistemYukle } from './servis.ts';
 import * as s from './sorgular.ts';
 
 // Kayda bağlı klasörler (kart 3288; 2067-4 a, ADR 0030 eki). Müşteri, sipariş ve proje açılınca kaynak modülün olayı klasörü buradan
@@ -310,3 +311,65 @@ export async function kaynakKlasoruBul(db: Db, kullanici: Kullanici, tur: KayitT
   if (k === null) return { klasorId: null };
   return { klasorId: (await gorunumKur(db, kullanici)).gorunur(k.id) ? k.id : null };
 }
+
+// Form şablonları (4102-5 b, ADR 0030 eki) ----------------------------------------------------------------------------------------
+// Formlar modülü yayınladığı PDF'i bölümün klasörüne ekler; yetki Formlar'ın ucunda denetlenmiştir (sistem yazması). Kök ve bölüm
+// klasörü ilk yüklemede açılır. Kök göçle açılmaz (olusturan kişi yok); üst düzeyde aynı adlı kişi klasörü varsa durur, birleştirmez.
+
+export interface FormBolumu { bolumId: number; ad: string }
+
+async function formKoku(db: Db, kisiId: number): Promise<number> {
+  const var_ = await s.kaynakKlasoru(db, FORM_SABLONLARI_KAYNAGI, null);
+  if (var_ !== null) return var_.id;
+  // Kökün kilitlenecek üstü yok: eşzamanlı ikinci açılış tekil dizine takılır, yeniden okunur.
+  const sonuc = await kayitNoktasi(db, async () => {
+    const id = await s.klasorEkle(db, {
+      ustId: null, ad: FORM_SABLONLARI_ADI, adAnahtari: adAnahtari(FORM_SABLONLARI_ADI), ozelYetki: true, kisiId, kaynakTur: FORM_SABLONLARI_KAYNAGI,
+    });
+    const roller = await rollerVeBayraklari(db);
+    await s.yetkiSatirlariniYaz(db, id, roller.flatMap((r) => {
+      const d = FORM_SABLONLARI_DUZEYLERI[r.kod];
+      return d === undefined || r.yonetici ? [] : [{ rolId: r.id, duzey: d }];
+    }));
+    return id;
+  });
+  if (sonuc.tamam) return sonuc.deger;
+  const yeniden = await s.kaynakKlasoru(db, FORM_SABLONLARI_KAYNAGI, null);
+  if (yeniden !== null) return yeniden.id;
+  if ((await s.kokAdiDolu(db, adAnahtari(FORM_SABLONLARI_ADI))) !== null) throw cakisma(KAYIT_ILETILERI.formKokAdiDolu);
+  throw sonuc.hata;
+}
+
+// Bölümün klasörü (yoksa kök ve bölüm açılır). Bölüm klasörü özel düzeysiz açılır, kökten miras alır.
+export async function formBolumuKlasoru(db: Db, kisiId: number, b: FormBolumu): Promise<number> {
+  const var_ = await s.kaynakKlasoru(db, FORM_BOLUMU_KAYNAGI, b.bolumId);
+  if (var_ !== null) return var_.id;
+  const kokId = await formKoku(db, kisiId);
+  await s.klasorKilitle(db, kokId);
+  const yeniden = await s.kaynakKlasoru(db, FORM_BOLUMU_KAYNAGI, b.bolumId);
+  if (yeniden !== null) return yeniden.id;
+  const ad = formBolumuKlasorAdi({ id: b.bolumId, ad: b.ad });
+  return kisitKorumali(KLASOR_KISITLARI, () => s.klasorEkle(db, {
+    ustId: kokId, ad, adAnahtari: adAnahtari(ad), ozelYetki: false, kisiId, kaynakTur: FORM_BOLUMU_KAYNAGI, kaynakId: b.bolumId,
+  }));
+}
+
+// Bölüm adı değişince klasör adı izler; klasörü olmayan bölüm için bir şey yapmaz. Aynı yerde aynı adlı klasör varsa ara noktaya
+// dönülür ve sonuç bildirilir: bölümün kendi kaydı durmaz.
+export async function formBolumuAdiniEsitle(db: Db, b: FormBolumu): Promise<KlasorSonucu> {
+  const k = await s.kaynakKlasoru(db, FORM_BOLUMU_KAYNAGI, b.bolumId);
+  if (k === null) return { tamam: false, neden: KAYIT_ILETILERI.formKlasoruYok };
+  const ad = formBolumuKlasorAdi({ id: b.bolumId, ad: b.ad });
+  const sonuc = await kayitNoktasi(db, () => kisitKorumali(KLASOR_KISITLARI, () => s.sistemAdiYaz(db, k.id, ad, adAnahtari(ad))));
+  return sonuc.tamam ? { tamam: true, klasorId: k.id } : { tamam: false, neden: sonuc.hata.message };
+}
+
+// PDF bölümün klasörüne eklenir; aynı adlı dosya varsa yeni sürüm olur. İçerik çağıran kişinin yüklediği içeriktir (dosya modülü
+// denetler). Klasör düzeyine takılmaz; görmek yine düzeye bağlıdır.
+export async function formBolumuneDosyaEkle(
+  db: Db, kullanici: Kullanici, b: FormBolumu, dosya: { ad: string; ozet: string }, denetimEki: (satirlar: readonly DenetimSecimi[]) => void,
+): Promise<{ klasorId: number; dosyaId: number; surumSirasi: number }> {
+  const klasorId = await formBolumuKlasoru(db, kullanici.id, b);
+  return { klasorId, ...(await sistemYukle(db, kullanici, klasorId, dosya, denetimEki)) };
+}
+

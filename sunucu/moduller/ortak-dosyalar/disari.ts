@@ -4,6 +4,9 @@
 // bunlarla bağlanır. Windows paylaşımı bağlayıcısı ayrı kart ve ADR'dir.
 export { kayitEsitle, kayitKaynagiKaydet, kayitKlasoruAc, kayitKlasoruAdiniGuncelle, kayitKlasoruArsivle } from './kayit-klasorleri.ts';
 export type { KayitKaynagi, KlasorSonucu } from './kayit-klasorleri.ts';
+// 4102-5 b (ADR 0030 eki): Formlar yayınladığı PDF'i "Form şablonları" altındaki bölüm klasörüne ekler; yetki Formlar'ın ucundadır.
+export { formBolumuAdiniEsitle, formBolumuKlasoru, formBolumuneDosyaEkle } from './kayit-klasorleri.ts';
+export type { FormBolumu } from './kayit-klasorleri.ts';
 export type { FirmaBilgisi, KayitZinciri, ProjeBilgisi, RfqBilgisi, SiparisBilgisi } from './kurallar.ts';
 export { planSaati } from './kurallar.ts';
 // Hazır listeler (kart 3390): sağlayıcılar kablolama.ts'te kaynakların `disari.ts`'inden kurulur.
