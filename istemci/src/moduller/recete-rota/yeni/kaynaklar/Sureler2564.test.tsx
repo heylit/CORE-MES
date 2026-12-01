@@ -3,6 +3,14 @@ import { cleanup, fireEvent, screen, within } from '@testing-library/react';
 import type { DurumCevabi } from '#paylasilan/sozlesme/planlama.ts';
 import type { SurelerCevabi } from '#paylasilan/sozlesme/rota.ts';
 import { json, ornekDurum, rrAc, sunucuKur, YONETICI } from '../test-ortak.tsx';
+// 4097: Süreler ortak ızgaradır; adım satırı Tablo'nun satır anahtarıyla (adım kimliği) bulunur.
+const satirAl = (tablo: HTMLElement, adimId: number): HTMLElement | null => tablo.querySelector<HTMLElement>(`tr[data-satir="${String(adimId)}"]`);
+const satirBekle = (tablo: HTMLElement, adimId: number): Promise<HTMLElement> => vi.waitFor(() => {
+  const s = satirAl(tablo, adimId);
+  if (s === null) throw new Error(`adım ${String(adimId)} satırı yok`);
+  return s;
+});
+
 
 // 2564 a: Gerçekleşen hücresinde ortanca, ölçüm sayısı ve aralık; Kabul et ortancayı ister; hücrede sapma %; süzgeçler; plan sütunu yalnız
 // plan teorikten farklıysa. Veriler uydurmadır.
@@ -67,20 +75,20 @@ async function ac(kisi = YONETICI) {
   rrAc('/recete-rota/sureler');
   const bolge = await screen.findByRole('region', { name: 'Süreler' });
   const tablo = await within(bolge).findByRole('table', { name: 'Süreler' });
-  await within(tablo).findByRole('row', { name: 'MM-0001 OP 10 süreleri' });
-  await within(tablo).findByRole('row', { name: 'MM-0013 OP 10 süreleri' });
+  await satirBekle(tablo, 41);
+  await satirBekle(tablo, 43);
   return { istekler, bolge, tablo };
 }
 
 describe('2564 a Süreler ölçüm özeti', () => {
   it('hücre ortancayı virgülle, n ve aralığı, sapma yüzdesini gösterir; tek ölçümde az ölçüm uyarısı vardır', async () => {
     const { tablo } = await ac();
-    const op10 = within(tablo).getByRole('row', { name: 'MM-0001 OP 10 süreleri' });
+    const op10 = (satirAl(tablo, 41) as HTMLElement);
     expect(within(op10).getByRole('textbox', { name: 'Gerçekleşen işlem dakika, MM-0001 OP 10' })).toHaveProperty('value', '2,6');
     expect(op10.textContent).toContain('5 ölçüm · 2,4–3,1');
     expect(op10.textContent).toContain('+%30');
     expect(op10.textContent).not.toContain('az ölçüm');
-    const op20 = within(tablo).getByRole('row', { name: 'MM-0001 OP 20 süreleri' });
+    const op20 = (satirAl(tablo, 42) as HTMLElement);
     expect(op20.textContent).toContain('1 ölçüm');
     expect(op20.textContent).toContain("3'ten az ölçüm");
     expect(within(op20).getByTitle(/3'ten az ölçümden/)).toBeTruthy();
@@ -90,7 +98,7 @@ describe('2564 a Süreler ölçüm özeti', () => {
 
   it('Kabul et ortancayı ister: gövdede deger ortanca ve pencerenin son ölçümü', async () => {
     const { istekler, tablo } = await ac();
-    const op10 = within(tablo).getByRole('row', { name: 'MM-0001 OP 10 süreleri' });
+    const op10 = (satirAl(tablo, 41) as HTMLElement);
     fireEvent.click(within(op10).getByRole('button', { name: 'İşlem ortancasını kabul et, MM-0001 OP 10' }));
     await vi.waitFor(() => { expect(istekler.some((i) => i.yol === '/rota/adimlar/41/gerceklesen-sure/kabul')).toBe(true); });
     expect(istekler.find((i) => i.yol === '/rota/adimlar/41/gerceklesen-sure/kabul')?.govde)
@@ -99,30 +107,30 @@ describe('2564 a Süreler ölçüm özeti', () => {
 
   it('süzgeçler: bekleyen ölçümü olanlar ve eşiği aşanlar', async () => {
     const { bolge, tablo } = await ac();
-    const suzgec = within(bolge).getByRole('combobox', { name: 'Ölçüm süzgeci' });
-    fireEvent.change(suzgec, { target: { value: 'bekleyen' } });
-    expect(within(tablo).getByRole('row', { name: 'MM-0001 OP 20 süreleri' })).toBeTruthy();
-    expect(within(tablo).queryByRole('row', { name: 'MM-0013 OP 10 süreleri' })).toBeNull();
-    expect(tablo.textContent).toContain('MM-0013 Örnek flanş: süzgece uyan adım yok.');
-    fireEvent.change(suzgec, { target: { value: 'sapan' } });
-    expect(within(tablo).getByRole('row', { name: 'MM-0001 OP 10 süreleri' })).toBeTruthy();
-    expect(within(tablo).queryByRole('row', { name: 'MM-0001 OP 20 süreleri' })).toBeNull();
+    const cipler = within(bolge).getByRole('group', { name: 'Ölçüm süzgeci' });
+    fireEvent.click(within(cipler).getByRole('button', { name: 'Bekleyen ölçümü olanlar' }));
+    expect(satirAl(tablo, 42)).not.toBeNull();
+    expect(satirAl(tablo, 43)).toBeNull();
+    fireEvent.click(within(cipler).getByRole('button', { name: "Teorikten %15'ten fazla sapanlar" }));
+    expect(satirAl(tablo, 41)).not.toBeNull();
+    expect(satirAl(tablo, 42)).toBeNull();
+    expect(satirAl(tablo, 43)).toBeNull();
   });
 
   it('plan sütunu yalnız plan teorikten farklıysa açılır ve yalnız o satırda dolar', async () => {
     const { tablo } = await ac();
     await within(tablo).findByRole('columnheader', { name: 'Plan' });
-    const farkli = within(tablo).getByRole('row', { name: 'MM-0013 OP 10 süreleri' });
+    const farkli = (satirAl(tablo, 43) as HTMLElement);
     expect(farkli.textContent).toContain('Teorikten farklı');
     expect(farkli.textContent).toContain('hazırlık + ayar 15');
-    expect(within(tablo).getByRole('row', { name: 'MM-0001 OP 10 süreleri' }).textContent).not.toContain('Teorikten farklı');
+    expect((satirAl(tablo, 41) as HTMLElement).textContent).not.toContain('Teorikten farklı');
   });
 
   it('plan teorikle aynıysa Plan sütunu yoktur', async () => {
     kur2();
     rrAc('/recete-rota/sureler');
     const tablo = await within(await screen.findByRole('region', { name: 'Süreler' })).findByRole('table', { name: 'Süreler' });
-    await within(tablo).findByRole('row', { name: 'MM-0001 OP 10 süreleri' });
+    await satirBekle(tablo, 41);
     expect(within(tablo).queryByRole('columnheader', { name: 'Plan' })).toBeNull();
   });
 });
@@ -139,9 +147,65 @@ const kur2 = () => sunucuKur(YONETICI, {
 describe('3165 a Süreler yetkisi', () => {
   it('3165 a: gerçekleşen süre eylemi olmayan Kabul et ve süre girişini görmez, istek gitmez', async () => {
     const { istekler, tablo } = await ac({ ...YONETICI, islemler: YONETICI.islemler.filter((i) => i !== 'rota.sure-kabul') });
-    const satirEl = within(tablo).getByRole('row', { name: 'MM-0001 OP 10 süreleri' });
+    const satirEl = (satirAl(tablo, 41) as HTMLElement);
     expect(within(satirEl).queryByRole('button', { name: /ortancasını kabul et/ })).toBeNull();
     expect(within(satirEl).queryByLabelText(/^Gerçekleşen .* dakika/)).toBeNull();
     expect(istekler.filter((i) => i.yontem === 'POST')).toEqual([]);
+  });
+});
+
+// 4097: Süreler ortak veri ızgarasıdır: sütun sıralaması ürünler arası adımlara uygulanır, sütun süzgeci satırları daraltır ve
+// sayacı yazar, Görünüm'de ürüne göre gruplanır, yürürlükte revizyonu olmayan ürün tablonun üstünde tek notla yazılır; telefonda
+// kayıt kartında operasyon, kaynak, teorik ve gerçekleşen kalır.
+const sira = (tablo: HTMLElement) => Array.from(tablo.querySelectorAll<HTMLElement>('tr[data-satir]')).map((t) => t.dataset.satir);
+
+describe('4097 Süreler ortak ızgara', () => {
+  it('gerçekleşen sütununa göre sıralama ortancayı kullanır; boş ortanca sonda kalır', async () => {
+    const { tablo } = await ac();
+    expect(sira(tablo)).toEqual(['41', '42', '43']);
+    fireEvent.click(within(tablo).getByRole('button', { name: 'Gerçekleşen işlem (dk)' }));
+    expect(sira(tablo)).toEqual(['42', '41', '43']);
+  });
+
+  it('sütun süzgeci satırları daraltır, sayaç süzüleni yazar; Süzgeci temizle hepsini geri getirir', async () => {
+    const { bolge, tablo } = await ac();
+    expect(within(bolge).getByRole('status', { name: 'Adım sayısı' }).textContent).toContain('3 adım');
+    fireEvent.click(within(bolge).getByRole('button', { name: 'Süzgeç satırı' }));
+    fireEvent.change(within(tablo).getByRole('searchbox', { name: 'Operasyon süzgeci' }), { target: { value: 'FRZ' } });
+    expect(sira(tablo)).toEqual(['42', '43']);
+    expect(within(bolge).getByRole('status', { name: 'Adım sayısı' }).textContent).toContain('2 / 3 adım');
+    fireEvent.change(within(tablo).getByRole('searchbox', { name: 'Operasyon süzgeci' }), { target: { value: 'yok-boyle' } });
+    fireEvent.click(await within(bolge).findByRole('button', { name: 'Süzgeci temizle' }));
+    expect(sira(await within(bolge).findByRole('table', { name: 'Süreler' }))).toEqual(['41', '42', '43']);
+  });
+
+  it('Görünüm menüsünde ürüne göre gruplanır', async () => {
+    const { bolge, tablo } = await ac();
+    expect(tablo.querySelectorAll('tr.tc-tablo-grup')).toHaveLength(0);
+    fireEvent.click(within(bolge).getByRole('radio', { name: 'Ürün' }));
+    const gruplar = Array.from(tablo.querySelectorAll('tr.tc-tablo-grup')).map((t) => t.textContent ?? '');
+    expect(gruplar).toHaveLength(2);
+    expect(gruplar[0]).toContain('MM-0001');
+    expect(gruplar[1]).toContain('MM-0013 Örnek flanş');
+  });
+
+  it('yürürlükte revizyonu olmayan ürün tablonun üstünde notla yazılır, süresi okunmaz', async () => {
+    const d = durum();
+    d.routeRevs = (d.routeRevs ?? []).filter((r) => r.itemId === '11');
+    const istekler = sunucuKur(YONETICI, { durum: d, yazmalar: { 'GET /rota/revizyonlar/7/sureler': () => json(200, sureler(7, 11, [satir(41, 10, 21, 'TOR')])) } });
+    rrAc('/recete-rota/sureler');
+    const bolge = await screen.findByRole('region', { name: 'Süreler' });
+    await satirBekle(await within(bolge).findByRole('table', { name: 'Süreler' }), 41);
+    expect(bolge.textContent).toContain('Yürürlükteki rota revizyonu olmayan ürünler (1): MM-0013.');
+    expect(istekler.some((i) => i.yol === '/rota/revizyonlar/8/sureler')).toBe(false);
+  });
+
+  it('telefonda kayıt kartı: operasyon, teorik ve gerçekleşen görünür; rev ve değişim % gizlenir', async () => {
+    vi.stubGlobal('matchMedia', (s: string) => ({ matches: s === '(max-width: 767px)' || s === '(max-width: 1023px)', addEventListener: () => undefined, removeEventListener: () => undefined }));
+    const { tablo } = await ac();
+    const op10 = satirAl(tablo, 41) as HTMLElement;
+    const gizli = (a: string) => op10.querySelector(`td[data-sutun="${a}"]`)?.hasAttribute('data-kart-gizli');
+    expect(['operasyon', 'kaynak', 't-islem', 'g-islem'].map(gizli)).toEqual([false, false, false, false]);
+    expect(['rev', 'degisimOrani'].map(gizli)).toEqual([true, true]);
   });
 });

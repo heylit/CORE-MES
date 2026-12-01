@@ -57,11 +57,11 @@ describe('R2 Süreler', () => {
     rrAc('/recete-rota/sureler');
     const bolge = await bolumAc('Süreler');
     const hazirlik = await within(bolge).findByRole('textbox', { name: 'Gerçekleşen hazırlık + ayar dakika, MM-0001 OP 10' });
-    // Eski düzen: tek tablo, grup başlıkları; kaynak istasyon koduyla, altında istasyon adı ve makine kodu; operasyon yalnız adıyla.
+    // 4097: ortak ızgara, tür başına ayrı sütun; kaynak istasyon koduyla, altında istasyon adı ve makine kodu; operasyon yalnız adıyla.
     const tablo = within(bolge).getByRole('table', { name: 'Süreler' });
-    expect(within(tablo).getByRole('columnheader', { name: 'Teorik (dk)' })).toBeTruthy();
-    expect(within(tablo).getByRole('columnheader', { name: 'Gerçekleşen (dk)' })).toBeTruthy();
-    const satir = within(tablo).getByRole('row', { name: 'MM-0001 OP 10 süreleri' });
+    expect(within(tablo).getByRole('columnheader', { name: 'Teorik hazırlık + ayar (dk)' })).toBeTruthy();
+    expect(within(tablo).getByRole('columnheader', { name: 'Gerçekleşen işlem (dk)' })).toBeTruthy();
+    const satir = tablo.querySelector<HTMLElement>('tr[data-satir="41"]') as HTMLElement;
     const hucre = within(satir).getAllByRole('cell').map((h) => h.textContent);
     expect(hucre.slice(1, 5)).toEqual(['A', '10', 'Tornalama', 'IST-1Torna istasyonu · M-1']);
     expect(hucre.slice(5, 9)).toEqual(['30', '5', '1', '%20']);
