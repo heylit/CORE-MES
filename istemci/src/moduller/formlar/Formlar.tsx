@@ -64,7 +64,7 @@ export function FormSayfasi() {
       {hata !== null && <p className="tc-frm-hata" role="alert">{hata}</p>}
       <Kart>
         <div className={`tc-frm-kagit tc-frm-kagit-${s.yon}`}>
-          <FormBasligi ad={s.ad} kod={s.kod} revNo={s.revNo} revTarihi={s.revTarihi} />
+          <FormBasligi ad={s.ad} kod={s.kod} revNo={s.revNo} revTarihi={s.revTarihi} gizlilik={s.icerik.gizlilik} bolum={s.kategori} />
           <FormOgeleri ogeler={s.icerik.ogeler} />
           <ImzaBlogu />
         </div>

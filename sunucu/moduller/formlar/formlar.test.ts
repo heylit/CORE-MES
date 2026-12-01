@@ -430,4 +430,38 @@ describe('formlar (gerçek giriş, gerçek PostgreSQL)', () => {
     const sayi = await ortam.vt.tx((db) => db.tek<{ n: number }>('SELECT count(*)::int AS n FROM formlar_kayit_olayi'));
     assert.ok((sayi as { n: number }).n > 0);
   });
+
+  test('gizlilik ve yeni öğe türleri kaydedilir; yayınlanan revizyon gizliliği taslak değişse de korur (4102-2b)', async () => {
+    const bilgi = { ...BILGI, kod: 'ORN-FR-090', ad: 'ORN-Gizlilik denemesi' };
+    const ekle = await istek(tasarimci, 'POST', '/formlar/tasarim/ekle', { bilgi });
+    assert.equal(ekle.statusCode, 200, ekle.body);
+    const { id, surum } = ekle.json() as { id: number; surum: number };
+    const icerik = { gizlilik: 'hizmete-ozel', ogeler: [
+      { anahtar: 'tarih', baslik: 'Tarih', tur: 'alan', tip: 'tarih', yarim: true },
+      { anahtar: 'giris', baslik: 'Giriş kontrolü', tur: 'bolum-basligi' },
+      { anahtar: 'miktar', baslik: 'Miktar', tur: 'alan', tip: 'sayi' },
+      { anahtar: 'imzalar', baslik: 'İmzalar', tur: 'imza-kutulari', roller: ['ORN-Hazırlayan', 'ORN-Onaylayan'] },
+    ] };
+    const bosImza = { ...icerik, ogeler: [...icerik.ogeler.slice(0, 3), { anahtar: 'imzalar', baslik: 'İmzalar', tur: 'imza-kutulari', roller: [] }] };
+    assert.equal((await istek(tasarimci, 'POST', `/formlar/tasarim/${id}/kaydet`, { bilgi, icerik: bosImza, surum })).statusCode, 400);
+    const kaydet = await istek(tasarimci, 'POST', `/formlar/tasarim/${id}/kaydet`, { bilgi, icerik, surum });
+    assert.equal(kaydet.statusCode, 200, kaydet.body);
+    const okunan = kaydet.json() as { icerik: { gizlilik: string | null; ogeler: { tur: string; yarim?: boolean }[] }; surum: number };
+    assert.equal(okunan.icerik.gizlilik, 'hizmete-ozel');
+    assert.deepEqual(okunan.icerik.ogeler.map((o) => o.tur), ['alan', 'bolum-basligi', 'alan', 'imza-kutulari']);
+    assert.equal(okunan.icerik.ogeler[0]?.yarim, true);
+    const yayin = await istek(tasarimci, 'POST', `/formlar/tasarim/${id}/yayinla`, { revNo: '01', revTarihi: '2026-12-01', surum: okunan.surum });
+    assert.equal(yayin.statusCode, 200, yayin.body);
+    const k2 = await istek(tasarimci, 'POST', `/formlar/tasarim/${id}/kaydet`, { bilgi, icerik: { ...icerik, gizlilik: null }, surum: (yayin.json() as { surum: number }).surum });
+    assert.equal(k2.statusCode, 200, k2.body);
+    const acilan = (await istek(okuyucu, 'GET', `/formlar/sablonlar/${id}`)).json() as { icerik: { gizlilik: string | null } };
+    assert.equal(acilan.icerik.gizlilik, 'hizmete-ozel');
+    // Bölüm başlığı ve imza kutusu cevap almadığı için onaya gitmeyi durdurmaz.
+    const ac = await istek(okuyucu, 'POST', `/formlar/sablonlar/${id}/kayit-ac`, {});
+    assert.equal(ac.statusCode, 200, ac.body);
+    const kayit = ac.json() as { id: number; surum: number; sablon: { icerik: { gizlilik: string | null } } };
+    assert.equal(kayit.sablon.icerik.gizlilik, 'hizmete-ozel');
+    const gonder = await istek(okuyucu, 'POST', `/formlar/kayitlar/${String(kayit.id)}/onaya-gonder`, { cevaplar: {}, surum: kayit.surum });
+    assert.equal(gonder.statusCode, 200, gonder.body);
+  });
 });

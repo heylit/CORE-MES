@@ -235,3 +235,13 @@
 .tc-frm-secili.tc-frm-tuval-oge { border-style: solid; border-color: var(--done); }
 .tc-frm-secili .tc-frm-tuval-sec { outline: 0; }
 .tc-frm-pdf { inline-size: 100%; block-size: 75dvh; border: var(--cizgi-ince) solid var(--edge); background: var(--panel-solid); }
+
+/* 4102-2b: yarım alan geniş ekranda yanındaki yarım alanla aynı satırda; bölüm başlığı ara başlık; imza kutuları rol sayısı kadar sütun. */
+@media (min-width: 768px) {
+  .tc-frm-ogeler { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .tc-frm-ogeler > * { grid-column: 1 / -1; }
+  .tc-frm-ogeler > .tc-frm-yarim { grid-column: auto; }
+}
+.tc-frm-bolum-basligi { padding-block-start: var(--b-2); border-block-start: var(--cizgi-orta) solid var(--ink); }
+.tc-frm-bolum-basligi .tc-frm-oge-baslik { font-size: var(--yazi-l); }
+.tc-frm-imza-kutulari { grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr)); }

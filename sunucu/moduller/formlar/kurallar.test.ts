@@ -174,3 +174,36 @@ describe('siradakiNumara (4102)', () => {
     assert.equal(siradakiNumara('ORN', 'KAL', ['KAL.FR.050', 'ORN.KAL.FR.01A', 'ORN.KAL.FR.', 'ORN-KAL-FR-007']), 'ORN.KAL.FR.001');
   });
 });
+
+describe('yeni öğe türleri ve gizlilik (4102-2b)', () => {
+  const yeni = {
+    gizlilik: 'hizmete-ozel',
+    ogeler: [
+      { anahtar: 'tarih', baslik: 'Tarih', tur: 'alan', tip: 'tarih', yarim: true },
+      { anahtar: 'giris', baslik: 'Giriş kontrolü', tur: 'bolum-basligi' },
+      { anahtar: 'imzalar', baslik: 'İmzalar', tur: 'imza-kutulari', roller: ['ORN-Hazırlayan', 'ORN-Onaylayan'] },
+    ],
+  };
+
+  test('sözleşme bölüm başlığını, imza kutularını, yarım alanı ve gizlilik derecesini kabul eder; gizlilik boş olabilir', () => {
+    const s = sablonIcerigiSemasi.parse(yeni);
+    assert.equal(s.gizlilik, 'hizmete-ozel');
+    assert.deepEqual(s.ogeler.map((o) => o.tur), ['alan', 'bolum-basligi', 'imza-kutulari']);
+    assert.equal(sablonIcerigiSemasi.parse({ ogeler: [] }).gizlilik ?? null, null);
+  });
+
+  test('imza kutusu en az bir, en çok altı rol; bilinmeyen gizlilik derecesi reddedilir', () => {
+    const imza = (roller: string[]) => sablonIcerigiSemasi.safeParse({ ogeler: [{ anahtar: 'i', baslik: 'İ', tur: 'imza-kutulari', roller }] }).success;
+    assert.equal(imza([]), false);
+    assert.equal(imza(['a', 'b', 'c', 'd', 'e', 'f']), true);
+    assert.equal(imza(['a', 'b', 'c', 'd', 'e', 'f', 'g']), false);
+    assert.equal(sablonIcerigiSemasi.safeParse({ ...yeni, gizlilik: 'gizli' }).success, false);
+  });
+
+  test('bölüm başlığı ve imza kutusu cevap almaz; onayda zorunlu sayılmaz', () => {
+    const s = sablonIcerigiSemasi.parse(yeni);
+    const h = cevapHatalari(s, { giris: { deger: 'x' }, imzalar: { deger: 'x' } }, false).map((x) => x.anahtar);
+    assert.deepEqual(h.sort(), ['giris', 'imzalar']);
+    assert.deepEqual(cevapHatalari(s, {}, true), []);
+  });
+});

@@ -12,7 +12,7 @@ import { FormTasarlayici } from './FormTasarlayici.tsx';
 import { ayarEkranlari } from './ayar-ekranlari.tsx';
 import { KaydaBagliFormlar } from './disari.ts';
 import { BOS_SATIR, kayitBelgesi, sablonBelgesi } from './form-pdf.ts';
-import { bagliAdresi, bagliSecenekleri } from './gorunum.ts';
+import { bagliAdresi, bagliSecenekleri, ogeNumaralari } from './gorunum.ts';
 
 // Yalnız Formlar bölümü yetkiye bakar; işlem listesi testte verilir (asıl denetim sunucudadır).
 const yetki = vi.hoisted(() => ({ liste: [] as string[] }));
@@ -241,6 +241,7 @@ describe('Ortak Formlar (4016)', () => {
     expect(m.yon).toBe('yatay');
     expect(m.kagitBasligi).toEqual({ logo: null, ad: 'ORN-Giriş Kontrol Formu', kimlik: [
       { etiket: 'Doküman no', deger: 'ORN-FR-021' }, { etiket: 'Rev no', deger: '03' }, { etiket: 'Rev tarihi', deger: '12.09.2026' },
+      { etiket: 'Bölüm', deger: 'Kalite' },
     ] });
     expect(m.bilgiler).toEqual([{ etiket: 'Kayıt no', deger: 'FK-2026-0007' }, { etiket: 'Durum', deger: 'Onaylandı' }]);
     expect(m.bolumler).toEqual([
@@ -552,7 +553,7 @@ describe('Form bölümleri ve numara (4102)', () => {
     expect(await screen.findByRole('list', { name: 'Formlar' })).toBeTruthy();
   });
 
-  it('boş kâğıt PDF modeli: bölüm ve TASLAK bilgide, tabloda boş satırlar, kontrol maddelerinde açıklama sütunu, imza kutuları', () => {
+  it('boş kâğıt PDF modeli: bölüm başlık tablosunda, TASLAK bilgide, tabloda boş satırlar, kontrol maddelerinde açıklama sütunu, imza kutuları', () => {
     const m = sablonBelgesi({
       ad: 'ORN-Giriş Kontrol Formu', kod: 'ORN.KAL.FR.003', yon: 'dikey', revNo: null, revTarihi: null, bolum: 'ORN-Kalite', taslak: true,
       icerik: { ogeler: [
@@ -565,8 +566,8 @@ describe('Form bölümleri ve numara (4102)', () => {
         { anahtar: 'faaliyet', baslik: 'Faaliyetler', ipucu: null, tur: 'faaliyet-tablosu' },
       ] },
     }, null);
-    expect(m.kagitBasligi?.kimlik.map((k) => k.deger)).toEqual(['ORN.KAL.FR.003', '—', '—']);
-    expect(m.bilgiler).toEqual([{ etiket: 'Bölüm', deger: 'ORN-Kalite' }, { etiket: 'Durum', deger: 'TASLAK (yayınlanmadı)' }]);
+    expect(m.kagitBasligi?.kimlik.map((k) => k.deger)).toEqual(['ORN.KAL.FR.003', '—', '—', 'ORN-Kalite']);
+    expect(m.bilgiler).toEqual([{ etiket: 'Durum', deger: 'TASLAK (yayınlanmadı)' }]);
     const tablolar = m.bolumler.filter((b) => b.tur === 'tablo');
     expect(tablolar[0]?.sutunlar.map((s) => s.baslik)).toEqual(['Madde', 'Uygun', 'Uygun değil', 'UD', 'Açıklama']);
     expect(tablolar[1]?.sutunlar.map((s) => s.baslik)).toEqual(['Ölçü', 'Nominal', 'Ölçülen', 'Sonuç']);
@@ -584,5 +585,138 @@ describe('Form bölümleri ve numara (4102)', () => {
     expect(m.imzalar).toEqual(['Hazırlayan', 'Onaylayan']);
     const yayinda = sablonBelgesi({ ad: 'x', kod: 'y', yon: 'dikey', revNo: '01', revTarihi: '2026-11-01', bolum: null, taslak: false, icerik: { ogeler: [] } }, null);
     expect(yayinda.bilgiler).toEqual([]);
+  });
+});
+
+// 4102-2b: bölüm başlığı, imza kutuları, yarım genişlikli alan ve başlıkta gizlilik derecesi.
+const YENI_OGELER = [
+  { anahtar: 'tarih', baslik: 'Tarih', ipucu: null, tur: 'alan', tip: 'tarih', zorunlu: true, birim: null, secenekler: [], yarim: true },
+  { anahtar: 'tedarikci', baslik: 'Tedarikçi', ipucu: 'ORN-Faturadaki ad', tur: 'bagli-alan', kaynak: 'firma', zorunlu: true, yarim: true },
+  { anahtar: 'giris', baslik: 'Giriş kontrolü', ipucu: null, tur: 'bolum-basligi' },
+  { anahtar: 'kontrol', baslik: 'Kontrol maddeleri', ipucu: null, tur: 'kontrol-maddeleri', maddeler: ['ORN-Ambalaj hasarsız'], udVar: false },
+  { anahtar: 'not', baslik: 'Not', ipucu: null, tur: 'sabit-metin', metin: 'ORN-Bilgi' },
+  { anahtar: 'miktar', baslik: 'Miktar', ipucu: null, tur: 'alan', tip: 'sayi', zorunlu: false, birim: 'adet', secenekler: [] },
+  { anahtar: 'imzalar', baslik: 'İmzalar', ipucu: null, tur: 'imza-kutulari', roller: ['ORN-Hazırlayan', 'ORN-Kontrol eden', 'ORN-Onaylayan'] },
+] satisfies SablonTasarimCevabi['icerik']['ogeler'];
+
+describe('Yeni öğe türleri ve başlıkta gizlilik (4102-2b)', () => {
+  it('numara: bölüm başlığı üst numara, içindekiler alt numara; önceki öğeler tekrarlanmaz; sabit metin ve imza numarasız', () => {
+    expect(ogeNumaralari(YENI_OGELER)).toEqual(['1', '2', '3', '3.1', null, '3.2', null]);
+    expect(ogeNumaralari([...YENI_OGELER, { anahtar: 'b2', baslik: 'Sonuç', ipucu: null, tur: 'bolum-basligi' }, ...YENI_OGELER.slice(5, 6)])).toEqual(['1', '2', '3', '3.1', null, '3.2', null, '4', '4.1']);
+    expect(ogeNumaralari(YENI_OGELER.filter((o) => o.tur !== 'bolum-basligi'))).toEqual(['1', '2', '3', null, '4', null]);
+  });
+
+  it('stüdyo: gizlilik ve bölüm başlıkta, yarım alanlar yan yana, bölüm başlığı numarayı böler; seçim kayda ve PDF ön izlemeye gider', async () => {
+    pdfCagrilari.length = 0;
+    const gonderilen: unknown[] = [];
+    vi.stubGlobal('URL', Object.assign(class extends URL {}, { createObjectURL: () => 'blob:orn-3', revokeObjectURL: () => undefined }));
+    vi.stubGlobal('fetch', vi.fn(async (adres: string, secenek?: RequestInit) => {
+      if (adres.endsWith('/formlar/tasarim')) return json(200, LISTE);
+      if (adres.endsWith('/formlar/tasarim/3')) return json(200, { ...TASARIM, durum: 'taslak', icerik: { ogeler: YENI_OGELER, gizlilik: 'hizmete-ozel' } });
+      if (adres.endsWith('/roller')) return json(200, { roller: [] });
+      if (adres.endsWith('/kurum-logosu')) return json(200, { logo: null });
+      if (adres.endsWith('/formlar/kategoriler')) return json(200, BOLUMLER);
+      if (adres.endsWith('/formlar/tasarim/3/kaydet')) { gonderilen.push(JSON.parse(String(secenek?.body))); return json(200, { ...TASARIM, surum: 5 }); }
+      return json(404, { kod: 'BULUNAMADI', mesaj: 'yok' });
+    }));
+    ac(<FormTasarlayici />);
+    fireEvent.click(await screen.findByRole('button', { name: /ORN-Giriş Kontrol Formu/ }));
+    const kagit = await screen.findByRole('region', { name: 'Form' });
+    const baslik = within(kagit).getByRole('group', { name: 'Form başlığı' });
+    expect(within(baslik).getByText('HİZMETE ÖZEL')).toBeTruthy();
+    await waitFor(() => expect(within(baslik).getByText('ORN-Kalite')).toBeTruthy());
+    const oge = (ad: string) => within(kagit).getByRole('button', { name: ad }).closest('li');
+    expect(oge('Tarih (Alan)')?.className).toContain('tc-frm-yarim');
+    expect(oge('Tedarikçi (Bağlı alan)')?.className).toContain('tc-frm-yarim');
+    expect(oge('Miktar (Alan)')?.className).not.toContain('tc-frm-yarim');
+    expect(oge('Giriş kontrolü (Bölüm başlığı)')?.className).toContain('tc-frm-bolum-basligi');
+    expect(within(kagit).getByRole('button', { name: 'Giriş kontrolü (Bölüm başlığı)' }).textContent).toMatch(/^3Giriş/);
+    expect(within(kagit).getByRole('button', { name: 'Kontrol maddeleri (Kontrol maddeleri)' }).textContent).toMatch(/^3\.1Kontrol/);
+    expect(within(kagit).getByRole('button', { name: 'Miktar (Alan)' }).textContent).toMatch(/^3\.2Miktar/);
+    expect(within(kagit).getByText('ORN-Kontrol eden')).toBeTruthy();
+    // Yarım genişlik seçimi kâğıtta hemen görünür.
+    fireEvent.click(within(kagit).getByRole('button', { name: 'Miktar (Alan)' }));
+    fireEvent.click(screen.getByRole('checkbox', { name: /Yarım genişlik/ }));
+    expect(oge('Miktar (Alan)')?.className).toContain('tc-frm-yarim');
+    fireEvent.change(screen.getByRole('combobox', { name: /Gizlilik derecesi/ }), { target: { value: 'tasnif-disi' } });
+    expect(within(baslik).getByText('TASNİF DIŞI')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'PDF ön izleme' }));
+    await screen.findByTitle('PDF ön izleme');
+    expect((pdfCagrilari[0] as { icerik: { gizlilik: string } }).icerik.gizlilik).toBe('tasnif-disi');
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' });
+    await waitFor(() => expect(screen.queryByTitle('PDF ön izleme')).toBeNull());
+    fireEvent.change(screen.getByRole('combobox', { name: /Gizlilik derecesi/ }), { target: { value: '' } });
+    expect(within(baslik).queryByText('Gizlilik')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Taslağı kaydet' }));
+    await waitFor(() => expect(gonderilen).toHaveLength(1));
+    const govde = gonderilen[0] as { icerik: { gizlilik?: string | null; ogeler: { anahtar: string; yarim?: boolean; roller?: string[] }[] } };
+    expect(govde.icerik.gizlilik ?? null).toBeNull();
+    expect(govde.icerik.ogeler.find((o) => o.anahtar === 'miktar')?.yarim).toBe(true);
+    expect(govde.icerik.ogeler.find((o) => o.anahtar === 'imzalar')?.roller).toEqual(['ORN-Hazırlayan', 'ORN-Kontrol eden', 'ORN-Onaylayan']);
+  });
+
+  it('palete bölüm başlığı ve imza kutuları eklenir; imza rolleri satır satır yazılır', async () => {
+    const gonderilen: unknown[] = [];
+    vi.stubGlobal('fetch', vi.fn(async (adres: string, secenek?: RequestInit) => {
+      if (adres.endsWith('/formlar/tasarim')) return json(200, LISTE);
+      if (adres.endsWith('/formlar/tasarim/3')) return json(200, TASARIM);
+      if (adres.endsWith('/roller')) return json(200, { roller: [] });
+      if (adres.endsWith('/kurum-logosu')) return json(200, { logo: null });
+      if (adres.endsWith('/formlar/kategoriler')) return json(200, BOLUMLER);
+      if (adres.endsWith('/formlar/tasarim/3/kaydet')) { gonderilen.push(JSON.parse(String(secenek?.body))); return json(200, { ...TASARIM, surum: 5 }); }
+      return json(404, { kod: 'BULUNAMADI', mesaj: 'yok' });
+    }));
+    ac(<FormTasarlayici />);
+    fireEvent.click(await screen.findByRole('button', { name: /ORN-Giriş Kontrol Formu/ }));
+    const kagit = await screen.findByRole('region', { name: 'Form' });
+    fireEvent.click(screen.getByRole('button', { name: /^Bölüm başlığı/ }));
+    fireEvent.click(screen.getByRole('button', { name: /^İmza kutuları/ }));
+    expect(within(kagit).getByRole('button', { name: 'Yeni bölüm (Bölüm başlığı)' }).textContent).toMatch(/^3Yeni/);
+    const imza = screen.getByRole('textbox', { name: /^İmzalar/ });
+    fireEvent.change(imza, { target: { value: 'ORN-Hazırlayan\n\nORN-Onaylayan' } });
+    fireEvent.blur(imza);
+    expect(within(kagit).getByText('ORN-Onaylayan')).toBeTruthy();
+    expect(within(kagit).queryByText('Kontrol eden')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Taslağı kaydet' }));
+    await waitFor(() => expect(gonderilen).toHaveLength(1));
+    const govde = gonderilen[0] as { icerik: { ogeler: { tur: string; roller?: string[] }[] } };
+    expect(govde.icerik.ogeler.map((o) => o.tur)).toEqual(['bagli-alan', 'kontrol-maddeleri', 'bolum-basligi', 'imza-kutulari']);
+    expect(govde.icerik.ogeler[3]?.roller).toEqual(['ORN-Hazırlayan', 'ORN-Onaylayan']);
+  });
+
+  it('doldurma kâğıdı aynı numarayı, yarım alanı, imza kutularını ve başlıkta gizlilik ile bölümü gösterir', async () => {
+    const kayit = { ...KAYIT, sablon: { ...KAYIT.sablon, icerik: { ogeler: YENI_OGELER, gizlilik: 'hizmete-ozel' } } } satisfies KayitCevabi;
+    vi.stubGlobal('fetch', vi.fn(async (adres: string) => {
+      if (adres.endsWith('/formlar/kayitlar/7')) return json(200, kayit);
+      if (adres.endsWith('/kurum-logosu')) return json(200, { logo: null });
+      return json(404, { kod: 'BULUNAMADI', mesaj: 'yok' });
+    }));
+    ac(<Routes><Route path="/formlar/kayitlar/:id" element={<KayitSayfasi />} /></Routes>, '/formlar/kayitlar/7');
+    const baslik = await screen.findByRole('group', { name: 'Form başlığı' });
+    expect(within(baslik).getByText('HİZMETE ÖZEL')).toBeTruthy();
+    expect(within(baslik).getByText('Kalite')).toBeTruthy();
+    const bolum = screen.getByRole('heading', { name: /Giriş kontrolü/ });
+    expect(bolum.textContent).toMatch(/^3Giriş/);
+    expect(bolum.closest('li')?.className).toContain('tc-frm-bolum-basligi');
+    expect(screen.getByRole('heading', { name: /Miktar/ }).textContent).toMatch(/^3\.2Miktar/);
+    expect(screen.getByRole('heading', { name: /^\d*Tarih/ }).closest('li')?.className).toContain('tc-frm-yarim');
+    expect(screen.getByText('ORN-Kontrol eden')).toBeTruthy();
+  });
+
+  it('PDF: gizlilik başlığın en üstünde, bölüm sayfanın üstünde; bölüm numarası, imza kutuları tablosu, alanın ipucu boş satırın notunda', () => {
+    const m = sablonBelgesi({
+      ad: 'ORN-Giriş Kontrol Formu', kod: 'ORN.KAL.FR.003', yon: 'dikey', revNo: '01', revTarihi: '2026-11-01', bolum: 'ORN-Kalite', taslak: false,
+      icerik: { ogeler: YENI_OGELER, gizlilik: 'hizmete-ozel' },
+    }, null);
+    expect(m.kagitBasligi?.kimlik.map((k) => k.etiket)).toEqual(['Gizlilik', 'Doküman no', 'Rev no', 'Rev tarihi', 'Bölüm']);
+    expect(m.kagitBasligi?.kimlik[0]?.deger).toBe('HİZMETE ÖZEL');
+    expect(m.bolumler[0]).toEqual({ tur: 'liste', satirlar: [
+      { etiket: '1. Tarih', deger: '', not: null }, { etiket: '2. Tedarikçi', deger: '', not: 'ORN-Faturadaki ad' },
+    ] });
+    expect(m.bolumler.filter((b) => b.tur === 'baslik').map((b) => b.metin)).toEqual(['3. Giriş kontrolü', '3.1. Kontrol maddeleri', 'İmzalar']);
+    const imza = m.bolumler.at(-1);
+    expect(imza?.tur === 'tablo' && imza.sutunlar.map((s) => s.baslik)).toEqual(['ORN-Hazırlayan', 'ORN-Kontrol eden', 'ORN-Onaylayan']);
+    const gizlisiz = sablonBelgesi({ ad: 'x', kod: 'y', yon: 'dikey', revNo: null, revTarihi: null, bolum: null, taslak: false, icerik: { ogeler: [] } }, null);
+    expect(gizlisiz.kagitBasligi?.kimlik.map((k) => k.etiket)).toEqual(['Doküman no', 'Rev no', 'Rev tarihi']);
   });
 });

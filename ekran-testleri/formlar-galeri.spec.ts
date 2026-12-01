@@ -77,3 +77,28 @@ test('galeri bölüme göre süzer; form stüdyoda kâğıt olarak açılır, PD
   await page.getByRole('button', { name: 'Galeri' }).click();
   await expect(formlar.getByRole('button')).toHaveCount(2);
 });
+
+// 4102-2b: yarım alanlar 768 ve üstünde aynı satırda, 360'ta alt alta; bölüm başlığı numarası ve gizlilik başlıkta.
+test('yarım alanlar geniş ekranda yan yana, dar ekranda alt alta; bölüm başlığı numarayı böler, gizlilik başlıkta', async ({ page, ac }) => {
+  await sahteUclar(page);
+  await page.route('**/api/formlar/tasarim/31', (r) => r.fulfill({ json: { ...TASARIM, icerik: { gizlilik: 'hizmete-ozel', ogeler: [
+    { anahtar: 'tarih', baslik: 'Tarih', ipucu: null, tur: 'alan', tip: 'tarih', zorunlu: true, birim: null, secenekler: [], yarim: true },
+    { anahtar: 'tedarikci', baslik: 'Tedarikçi', ipucu: null, tur: 'bagli-alan', kaynak: 'firma', zorunlu: true, yarim: true },
+    { anahtar: 'giris', baslik: 'Giriş kontrolü', ipucu: null, tur: 'bolum-basligi' },
+    { anahtar: 'kontrol', baslik: 'Kontrol maddeleri', ipucu: null, tur: 'kontrol-maddeleri', maddeler: ['ORN-Ambalaj hasarsız'], udVar: false },
+    { anahtar: 'imzalar', baslik: 'İmzalar', ipucu: null, tur: 'imza-kutulari', roller: ['ORN-Hazırlayan', 'ORN-Kontrol eden', 'ORN-Onaylayan'] },
+  ] } } }));
+  await ac('/ayarlar');
+  await page.getByRole('tab', { name: 'Formlar', exact: true }).click();
+  await page.getByRole('tab', { name: 'Şirket formları', exact: true }).click();
+  await page.getByRole('list', { name: 'Formlar' }).getByRole('button', { name: /ORN-Giriş Kontrol Formu/ }).click();
+  const kagit = page.getByRole('region', { name: 'Form', exact: true });
+  await expect(kagit.getByRole('group', { name: 'Form başlığı' })).toContainText('HİZMETE ÖZEL');
+  await expect(kagit.getByRole('button', { name: 'Giriş kontrolü (Bölüm başlığı)' })).toContainText(/^3/);
+  await expect(kagit.getByRole('button', { name: 'Kontrol maddeleri (Kontrol maddeleri)' })).toContainText(/^3\.1/);
+  const tarih = await kagit.getByRole('button', { name: 'Tarih (Alan)', exact: true }).boundingBox();
+  const tedarikci = await kagit.getByRole('button', { name: 'Tedarikçi (Bağlı alan)', exact: true }).boundingBox();
+  const genis = (page.viewportSize()?.width ?? 0) >= 768;
+  expect(Math.abs((tarih?.y ?? 0) - (tedarikci?.y ?? 0)) <= 1, `yarım alanlar ${genis ? 'aynı satırda' : 'alt alta'}`).toBe(genis);
+  await tasmaYok(page);
+});
