@@ -1,10 +1,12 @@
-import { Pencere, Rozet } from '../../ortak/arayuz/index.ts';
-import type { KutuphaneCevabi } from '#paylasilan/sozlesme/takimhane.ts';
+import { Dugme, Kart, Pencere, Rozet } from '../../ortak/arayuz/index.ts';
+import { useYetki } from '../../ortak/veri/yetki.ts';
+import type { AcikTeslim, KutuphaneCevabi, TakimSatiri } from '#paylasilan/sozlesme/takimhane.ts';
+import { aparatMi, kartTeslimleri, sureMetni, teslimEdilir, uzunTeslim } from './envanter.ts';
 import { KutuphaneKalemGorunumu } from '../cnc-kurulum/disari.ts';
 import type { KutuphaneSatiri } from './kutuphane.ts';
 import { OrnekRozeti } from './Kutuphane.tsx';
 import { KonumDagilimi } from './Parcalar.tsx';
-import { SINIF_ADI, STOK_DURUMU_ADI, STOK_DURUMU_TONU, stokDurumu } from './gosterim.ts';
+import { SINIF_ADI, STOK_DURUMU_ADI, STOK_DURUMU_TONU, adetMetni, stokDurumu } from './gosterim.ts';
 import './takimhane.css';
 
 const bos = (d: string | number | null) => (d === null ? '—' : String(d));
@@ -20,17 +22,77 @@ function Gorunum({ kimlik, ozelKalemler }: { kimlik: string | null; ozelKalemler
   );
 }
 
+export interface TeslimIslemleri {
+  // Kartın açık teslimleri (kişide, tezgâhta); bilinmiyorsa boş.
+  teslimler: readonly AcikTeslim[];
+  teslimEt: (t: TakimSatiri) => void;
+  teslimAl: (t: AcikTeslim) => void;
+}
+
+// 4090: nerede ve ne zamandır. Kişide ve tezgâhta duranın gelişi bilinir; raf gözünün gelişi Geçmiş diliminde (D3) gelir.
+function NeredeNeZamandir({ takim, islem }: { takim: TakimSatiri; islem: TeslimIslemleri }) {
+  const yetki = useYetki();
+  const simdi = new Date();
+  const teslimler = kartTeslimleri(islem.teslimler, takim.kartKimlik);
+  const yetkili = yetki.var('takimhane.cikis-iade');
+  if (teslimler.length === 0 && takim.gozler.length === 0) return <p className="tc-tkm-soluk">Rafta, tezgâhta ya da kişide adet yok.</p>;
+  return (
+    <ul className="tc-tkm-nerede" aria-label="Nerede, ne zamandır">
+      {teslimler.map((t) => {
+        const sure = sureMetni(t.verildi, simdi);
+        return (
+          <li key={t.konumKimligi} data-uzun={uzunTeslim(t.verildi, simdi) ? '' : undefined}>
+            <span className="tc-tkm-nerede-ne">
+              <b>{t.alan}</b>
+              <span className="tc-tkm-soluk">{t.alanTuru === 'kisi' ? 'Kişide' : 'Tezgâhta'} · {adetMetni(t.adet)} adet{sure ? ` · ${sure}` : ''}</span>
+            </span>
+            {yetkili && <Dugme simge="download" onClick={() => { islem.teslimAl(t); }}>Teslim al</Dugme>}
+          </li>
+        );
+      })}
+      {takim.gozler.map((g) => (
+        <li key={g.konumKimligi}>
+          <span className="tc-tkm-nerede-ne">
+            <b className="mono">{g.kod}</b>
+            <span className="tc-tkm-soluk">Rafta · {adetMetni(g.adet)} adet</span>
+          </span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 // Satır seçilince açılır: kartlı kalemde stok ve özellikler, kartsız örnek kalemde yalnız kütüphane bilgisi; ikisinde de çizim.
-export function TakimAyrinti({ satir, ozelKalemler, kapat }: {
+// Masaüstünde sağda sabit durur (yerinde), daha darda yan pencerede.
+export function TakimAyrinti({ satir, ozelKalemler, kapat, islem = null, yerinde = false }: {
   satir: KutuphaneSatiri | null;
   ozelKalemler: KutuphaneCevabi['ozelKalemler'];
   kapat: () => void;
+  islem?: TeslimIslemleri | null;
+  yerinde?: boolean;
 }) {
+  const baslik = satir?.takim ? `${satir.takim.kod} · ${satir.takim.ad}` : satir ? satir.ad : 'Takım';
+  const icerik = <AyrintiIcerigi satir={satir} ozelKalemler={ozelKalemler} islem={islem} />;
+  if (yerinde) {
+    return satir ? (
+      <aside className="tc-tkm-ref-yan" aria-label="Takım ayrıntısı">
+        <Kart baslik={baslik} sag={<Dugme simge="x" aria-label="Ayrıntıyı kapat" onClick={kapat} />}>{icerik}</Kart>
+      </aside>
+    ) : null;
+  }
+  return <Pencere acik={satir !== null} kapat={kapat} baslik={baslik} tur="yan">{icerik}</Pencere>;
+}
+
+function AyrintiIcerigi({ satir, ozelKalemler, islem }: {
+  satir: KutuphaneSatiri | null;
+  ozelKalemler: KutuphaneCevabi['ozelKalemler'];
+  islem: TeslimIslemleri | null;
+}) {
+  const yetki = useYetki();
   const takim = satir?.takim ?? null;
   const d = takim ? stokDurumu(takim) : null;
-  const baslik = takim ? `${takim.kod} · ${takim.ad}` : satir ? satir.ad : 'Takım';
   return (
-    <Pencere acik={satir !== null} kapat={kapat} baslik={baslik} tur="yan">
+    <>
       {satir && !takim && (
         <div className="tc-tkm-ayrinti">
           <div className="tc-tkm-ayrinti-ust">
@@ -55,9 +117,13 @@ export function TakimAyrinti({ satir, ozelKalemler, kapat }: {
             <span className="tc-tkm-ayrinti-toplam mono">{takim.toplam}</span>
             <span className="tc-tkm-soluk">adet toplam</span>
             <Rozet ton={STOK_DURUMU_TONU[d]}>{STOK_DURUMU_ADI[d]}</Rozet>
+            {islem && yetki.var('takimhane.cikis-iade') && teslimEdilir(takim) && (
+              <Dugme simge="upload" onClick={() => { islem.teslimEt(takim); }}>Teslim et</Dugme>
+            )}
           </div>
           <h3 className="tc-tkm-bolum">Nerede</h3>
           <KonumDagilimi konumlar={takim.konumlar} />
+          {islem && <NeredeNeZamandir takim={takim} islem={islem} />}
           <h3 className="tc-tkm-bolum">Özellikler</h3>
           <dl className="tc-tkm-ozellik">
             <div><dt>Sınıf</dt><dd>{SINIF_ADI[takim.sinif]}</dd></div>
@@ -78,9 +144,9 @@ export function TakimAyrinti({ satir, ozelKalemler, kapat }: {
               </dd>
             </div>
           </dl>
-          <Gorunum kimlik={satir?.kimlik ?? null} ozelKalemler={ozelKalemler} />
+          {satir && !aparatMi(satir) && <Gorunum kimlik={satir?.kimlik ?? null} ozelKalemler={ozelKalemler} />}
         </div>
       )}
-    </Pencere>
+    </>
   );
 }

@@ -2,6 +2,7 @@
 import type { RozetTonu } from '../../ortak/arayuz/index.ts';
 import type { KutuphaneRafi } from '../cnc-kurulum/disari.ts';
 import type { TakimSatiri } from '#paylasilan/sozlesme/takimhane.ts';
+import { aparatMi } from './envanter.ts';
 import { STOK_DURUMU_ADI, STOK_DURUMU_TONU, stokDurumu } from './gosterim.ts';
 
 export const BAGSIZ_RAF = 'Kütüphaneye bağlı değil';
@@ -47,7 +48,7 @@ export function satirDurumu(s: KutuphaneSatiri): SatirDurumu {
   if (t === null) return 'kart-yok';
   if (t.kartDurumu === 'taslak' || t.kartDurumu === 'onayda') return 'onayda';
   if (t.kartDurumu === 'pasif') return 'pasif';
-  if (s.kimlik === null) return 'baglanacak';
+  if (s.kimlik === null && !aparatMi(s)) return 'baglanacak';
   return stokDurumu(t);
 }
 export const SATIR_DURUMU_ADI: Record<SatirDurumu, string> = {
@@ -89,7 +90,8 @@ export type SatirEylemi = 'acilis' | 'sayim' | 'bagla' | 'kart-ac' | null;
 export function satirEylemi(s: KutuphaneSatiri): SatirEylemi {
   const t = s.takim;
   if (t === null) return s.kimlik !== null && kesiciRafMi(s.rafAnahtari) ? 'kart-ac' : null;
-  if (t.kartDurumu !== 'aktif') return null;
+  // Aparatın açılışı ve sayımı Aparat ekranındadır; kütüphane kalemi yoktur.
+  if (t.kartDurumu !== 'aktif' || aparatMi(s)) return null;
   if (s.kimlik === null) return 'bagla';
   return t.gozler.length === 0 ? 'acilis' : 'sayim';
 }

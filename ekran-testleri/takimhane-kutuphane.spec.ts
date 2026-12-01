@@ -28,11 +28,11 @@ test.describe('Takımhane kütüphanesi (3762)', () => {
     // Bağ her genişlikte kurulur: genişlikler paralel koşar ve sıraları belli değildir; aynı bağı yeniden kurmak sonucu değiştirmez.
     await kartBagla(page.request);
     await ac('/takimhane');
-    await expect(page.getByRole('heading', { name: 'Kütüphane ve stok' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Envanter' })).toBeVisible();
     await expect(satir(page, 'Parmak Freze Ø10')).toBeVisible();
     expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
     await resim('1-liste');
-    await page.getByRole('heading', { name: 'Kütüphane ve stok' }).scrollIntoViewIfNeeded();
+    await page.getByRole('heading', { name: 'Envanter' }).scrollIntoViewIfNeeded();
     await resim('1b-kutuphane');
 
     // Stok yazan adımlar (açılış, sayım) tek genişlikte koşar: üç genişlik aynı veritabanını paylaşır.
@@ -124,7 +124,8 @@ test.describe('Takımhane kütüphanesi (3762)', () => {
     await expect(s.getByText('Referans', { exact: true })).toBeVisible();
     if (klasor) await page.screenshot({ path: `${klasor}/5-ornek-liste-${String(genislik)}.png` });
     await s.getByText('Parmak Freze Ø16').first().click();
-    const p = page.getByRole('dialog');
+    // 4090: masaüstünde ayrıntı sağda yerinde, daha darda yan pencerede.
+    const p = genislik >= 1024 ? page.getByRole('complementary', { name: 'Takım ayrıntısı' }) : page.getByRole('dialog');
     await expect(p.getByRole('heading', { name: 'Görünüm' })).toBeVisible();
     await expect(p.getByText(/referans kütüphanesindeki kalem/)).toBeVisible();
     await expect(p.locator('[data-cizim="2b"] svg')).toBeVisible();
@@ -150,7 +151,7 @@ test.describe('Takımhane depo hesabı (3762)', () => {
 
   test('depo listeyi görür; kartlı satırda açılış ya da sayım düğmesi vardır', async ({ page, ac, ag }) => {
     await ac('/takimhane');
-    await expect(page.getByRole('heading', { name: 'Kütüphane ve stok' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Envanter' })).toBeVisible();
     await expect(page.getByRole('button', { name: /^(Açılış gir|Sayım)$/ }).filter({ visible: true }).first()).toBeVisible();
     expect(ag.yazmalar).toEqual([]);
   });

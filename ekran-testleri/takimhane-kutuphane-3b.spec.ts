@@ -18,8 +18,11 @@ test('örnek kalemin 3D modeli çizilir', async ({ page, ac, ag }) => {
   await page.getByLabel('Kalem ara').filter({ visible: true }).first().fill('Parmak Freze Ø16');
   await page.getByRole('row').filter({ hasText: 'Parmak Freze Ø16' }).or(page.locator('li').filter({ hasText: 'Parmak Freze Ø16' }))
     .filter({ visible: true }).first().getByText('Parmak Freze Ø16').first().click();
-  const p = page.getByRole('dialog');
+  // 4090: masaüstünde ayrıntı sağda yerinde, daha darda yan pencerede.
+  const p = genislik >= 1024 ? page.getByRole('complementary', { name: 'Takım ayrıntısı' }) : page.getByRole('dialog');
   await expect(p.getByRole('button', { name: '3D' })).toHaveAttribute('aria-pressed', 'true');
+  // Sahne yalnız görünür alanda çizer (cnc-kurulum sahne/Sahne.tsx): masaüstünde ayrıntı sayfanın sağında ilk ekranın altında kalabilir.
+  await p.getByText('sürükle: döndür').scrollIntoViewIfNeeded();
   const tuval = p.locator('[data-cizim="3d"] .tc-cy-sahne-tuval');
   await expect(tuval).toBeVisible({ timeout: 60_000 });
   await expect.poll(async () => tuval.evaluate((t: HTMLCanvasElement) => {
