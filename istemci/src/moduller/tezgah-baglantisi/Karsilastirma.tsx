@@ -6,7 +6,7 @@ import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { CanliGosterge } from './CanliGosterge.tsx';
 import { DolulukGostergesi } from './DolulukGostergesi.tsx';
-import { ALAN_ADI, DURUM, KAYIT_YOK, degerAdi, YOK, saatMetni, sayiMetni, smartesDurumMetni, sorunaGoreSirala, sorunDerecesi, yukMetni } from './gosterim.ts';
+import { ALAN_ADI, DURUM, KAYIT_YOK, degerAdi, YOK, saatMetni, sayacMetni, sayiMetni, smartesDurumMetni, sorunaGoreSirala, sorunDerecesi, yukMetni } from './gosterim.ts';
 import './tezgah-baglantisi.css';
 
 type Tezgah = TezgahBaglantisiDurumCevabi['tezgahlar'][number];
@@ -24,9 +24,9 @@ const mono = (alan: string, deger: string | null) => (alan === 'program' && dege
 function alanlar(t: Tezgah): { alan: TezgahKarsilastirmaAlani; tezgah: string; smartes: string | null }[] {
   const s = t.smartes;
   return [
-    { alan: 'durum', tezgah: DURUM[t.durum].metin, smartes: s === null ? null : smartesDurumMetni(s.durum) },
+    { alan: 'durum', tezgah: DURUM[t.durum].metin, smartes: s === null ? null : smartesDurumMetni(s.durum, s.durumKodu) },
     { alan: 'program', tezgah: t.program ?? YOK, smartes: s === null ? null : s.program ?? YOK },
-    { alan: 'sayac', tezgah: sayiMetni(t.sayac), smartes: s === null ? null : sayiMetni(s.sayac) },
+    { alan: 'sayac', tezgah: sayiMetni(t.sayac), smartes: s === null ? null : sayacMetni(s.sayac, s.tanimliSayacFarki) },
     { alan: 'isMiliHizi', tezgah: sayiMetni(t.isMiliHizi, ' dev/dk'), smartes: s === null ? null : sayiMetni(s.isMiliHizi, ' dev/dk') },
     { alan: 'isMiliYuku', tezgah: yukMetni(t.isMiliYuku), smartes: s === null ? null : yukMetni(s.isMiliYuku) },
   ];

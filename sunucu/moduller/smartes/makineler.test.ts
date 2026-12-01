@@ -17,7 +17,7 @@ import { smartesIstemcisiKur } from './istemci.ts';
 import { MAKINE_TUR_TAVANI_MS } from './kurallar.ts';
 import { sahteSmartesAc } from './sahte-smartes.ts';
 import type { SahteCevap, SahteSmartes } from './sahte-smartes.ts';
-import { canliMakineAyrintisi, canliMakineler, ilerlemeTuru, makineBulgulari, makineTuru, yeniMakineBellegi } from './servis.ts';
+import { canliMakineAyrintisi, canliMakineler, ilerlemeTuru, makineBulgulari, makineTuru, smartesHamOrnekleri, yeniMakineBellegi } from './servis.ts';
 import type { MakineBellegi } from './servis.ts';
 
 const PAROLA = 'dogru-parola-1';
@@ -192,6 +192,10 @@ describe('SmartES canlı makine panosu (kart 3176, gerçek PostgreSQL)', () => {
       { eski: null, yeni: 'bilinmiyor', aciklama: 'ORN-DURUM-1' },
       { eski: 'bilinmiyor', yeni: 'alarm', aciklama: '1012 ORN alarm metni' },
       { eski: 'alarm', yeni: 'bilinmiyor', aciklama: 'ORN-DURUM-2' },
+    ]);
+    // 4128: ham alanlar tanı için bellekte, yeni önce ve SmartES'in verdiği gibi (yorumsuz); kod büyük-küçük harfe bakmaz.
+    assert.deepEqual(smartesHamOrnekleri('orn-m01').slice(0, 3).map((h) => [h.alarmNo, h.alarmMetni, h.durumKodu, h.sayac]), [
+      ['0', null, 'ORN-DURUM-2', '12'], ['1012', 'ORN alarm metni', 'ORN-DURUM-1', '12'], ['1012', 'ORN alarm metni', 'ORN-DURUM-1', '12'],
     ]);
     const p = await pano();
     const m = p.makineler.find((x) => x.makineKodu === 'ORN-M01');

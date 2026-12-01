@@ -10,7 +10,7 @@ type Is = Makine['isler'][number];
 type Kullanim = Makine['programKullanimi'][number];
 
 const ESLESME = {
-  kesin: { metin: 'Uyuşuyor (kesin)', ton: 'tamam' },
+  kesin: { metin: 'Uyuşuyor (NC kaydı)', ton: 'tamam' },
   tahmin: { metin: 'Uyuşuyor (tahmin)', ton: 'bilgi' },
   uyusmuyor: { metin: 'Uyuşmuyor', ton: 'hata' },
   bilinmiyor: { metin: 'Bilinmiyor', ton: 'pasif' },
@@ -61,6 +61,7 @@ const sutunlar = (tezgahK: number): Sutun<Is>[] => [
         <Rozet ton={ESLESME[i.programEslesmesi].ton}>{ESLESME[i.programEslesmesi].metin}</Rozet>
         {i.programDegisti === true && <span className="tc-tzb-alt tc-tzb-eski tc-tzb-not-satir tc-tzb-not-sol" title="Onaylı program dosyasının boyutu ya da tarihi sonradan değişti"><Simge ad="alert" boyut="k" /><span>Program değişti</span></span>}
         {i.programlar.length > 0 && <span className="tc-tzb-alt tc-tzb-mono">{i.programlar.join(', ')}</span>}
+        {i.ncProgramlari.length > 0 && <span className="tc-tzb-alt tc-tzb-not-satir"><span>Proses NC:</span> <span className="tc-tzb-mono">{i.ncProgramlari.join(', ')}</span></span>}
       </>
     ),
   },
@@ -122,7 +123,7 @@ export function Sayim() {
         {v?.makineler.map((m) => <MakineSayimi key={m.cihazAdi} m={m} />)}
         {v && (
           <p className="tc-tzb-not">
-            Üretim artışı: kip otomatik, Dryrun ve Singleblock kapalı; obur artışlar Deneme/ayar sütununa gider. Adet = artış × çevrimde parça. Program eşleşmesi adımın NC program alanı yokken tahmindir (parça no ve OP programda aranır).
+            Üretim artışı: kip otomatik, Dryrun ve Singleblock kapalı; obur artışlar Deneme/ayar sütununa gider. Adet = artış × çevrimde parça. Program eşleşmesi, parçanın OP'si için Proses'te NC programı kayıtlıysa o adlarla yapılır (büyük-küçük harf ve I/İ farkı yok sayılır); kayıt yoksa tahmindir (parça no ve OP programda aranır).
             Ayar parçası, işin ilk parça onayına kadarki artıştır.
             “Geçişte öneri”, geçiş açık olsaydı operatöre öneri olarak düşecek adettir; hiçbir yere yazılmaz.
           </p>

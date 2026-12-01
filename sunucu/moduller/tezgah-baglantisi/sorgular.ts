@@ -287,6 +287,7 @@ export interface EslemeSatiri {
   makineId: number | null;
   cevrimdeParca: number;
   durusEsigiDk: number;
+  alarmKaynagi: 'smartes' | 'terminal' | null;
   degistirenKisiId: number;
   degisti: string;
 }
@@ -294,7 +295,7 @@ export interface EslemeSatiri {
 export function eslemeleriGetir(db: Db): Promise<EslemeSatiri[]> {
   return db.sorgu<EslemeSatiri>(
     `SELECT cihaz_adi AS "cihazAdi", makine_id AS "makineId", cevrimde_parca AS "cevrimdeParca", durus_esigi_dk AS "durusEsigiDk",
-            degistiren_kisi_id AS "degistirenKisiId", ${zamanMetni('degisti')} AS degisti
+            alarm_kaynagi AS "alarmKaynagi", degistiren_kisi_id AS "degistirenKisiId", ${zamanMetni('degisti')} AS degisti
        FROM tezgah_makine_esleme ORDER BY cihaz_adi`,
   );
 }
@@ -307,6 +308,15 @@ export async function eslemeYaz(
      ON CONFLICT (cihaz_adi) DO UPDATE SET makine_id = EXCLUDED.makine_id, cevrimde_parca = EXCLUDED.cevrimde_parca,
        durus_esigi_dk = EXCLUDED.durus_esigi_dk, degistiren_kisi_id = EXCLUDED.degistiren_kisi_id, degisti = now()`,
     [cihazAdi, e.makineId, e.cevrimdeParca, e.durusEsigiDk, kisiId],
+  );
+}
+
+// Yalnız alarm kaynağı (4128): eşleme satırı yoksa varsayılanlarla açılır; makine ve deneme ayarları değişmez.
+export async function alarmKaynagiYaz(db: Db, cihazAdi: string, alarmKaynagi: 'smartes' | 'terminal' | null, kisiId: number): Promise<void> {
+  await db.sorgu(
+    `INSERT INTO tezgah_makine_esleme (cihaz_adi, alarm_kaynagi, degistiren_kisi_id) VALUES ($1, $2, $3)
+     ON CONFLICT (cihaz_adi) DO UPDATE SET alarm_kaynagi = EXCLUDED.alarm_kaynagi, degistiren_kisi_id = EXCLUDED.degistiren_kisi_id, degisti = now()`,
+    [cihazAdi, alarmKaynagi, kisiId],
   );
 }
 

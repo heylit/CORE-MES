@@ -5,7 +5,7 @@ import {
   adetDegistiMi, alarmTekrarTonu, birikimliSayac, cizelgeParcalari, nedensizDuruslar, sayimKarsilastir, terminAsimi, alarmKimligi, alarmOku, alarmSatiri,
   ambarOku, ASGARI_PENCERE_MS, ATLAMA_ESIGI, durusOku, gonderimOzeti, isEmriParametreleri, kapanisParametreleri, kaliteOku, listedekiKodlar, okumaPenceresi,
   ORTUSME_MS, pencereAtlanmaliMi, redOku, smartesAkisDurumu, smartesMakineleri, sonucBilinmiyorMu, tanimEylemi, tanimKoduUygunMu, bugunDilimleri,
-  DURUM_KODLARI, ilerlemeOku, ISTEGE_BAGLI_METOTLAR, makineBilgisiOku, makineDurumu, turSirasi, yasakMetotMu, MAKINE_BILGI_METODU, ILERLEME_METODU,
+  DURUM_KODLARI, HAM_ORNEK_SINIRI, hamMakineOrnegi, hamOrnekEkle, ilerlemeOku, ISTEGE_BAGLI_METOTLAR, makineBilgisiOku, makineDurumu, turSirasi, yasakMetotMu, MAKINE_BILGI_METODU, ILERLEME_METODU,
   adBenzerligi, adDurumu, adNormali, BENZERLIK_ESIGI, kodOnerileri, LISTE_METOTLARI, LISTE_TURLERI, listeKaydiOku, listeKayitlari, listeOkunmaliMi,
   listeParametreleri, nedenOnerisi, cevrimOku, cevrimSaniyesi, gelenKalemleri, hamAlanlari, HESAP_METOTLARI, HESAP_TURLERI, hesapOkunmaliMi,
   hesapParametreleri, oeeOku, oeeYuzdeleri, tanimliAnahtari, tanimliSaniyeler, adetOnayFarklari, onayaGirerMi, FAULT_SINIRI, gonderimEylemi, kesinRetMi,
@@ -204,6 +204,16 @@ describe('Canlı makine panosu kuralları (SME-34)', () => {
     assert.equal(oku({ ALARMNO: '0', ALARMTEXT: ' ORN eksen limiti ' })?.alarm, 'ORN eksen limiti');
     assert.equal(oku({ ALARMNO: '1001', ALARMTEXT: '-' })?.alarm, '1001');
     assert.equal(oku({ ALARMNO: '1001', ALARMTEXT: 'ORN alarm' })?.alarm, '1001 ORN alarm');
+  });
+
+  test('4128: ham örnek SmartES alanlarını yorumsuz taşır; liste yeni önce ve sınırda kesilir', () => {
+    const z = new Date('2026-04-10T08:00:00.000Z');
+    const h = hamMakineOrnegi({ KOD: 'ORN-X', ALARMNO: ' 0 ', ALARMTEXT: 'NO ALARM', CNCSTATE: 'ORN-3', PARTS1: '41' }, z);
+    assert.deepEqual(h, { zaman: z.toISOString(), alarmNo: ' 0 ', alarmMetni: 'NO ALARM', durumKodu: 'ORN-3', sayac: '41' });
+    assert.deepEqual(hamMakineOrnegi({ KOD: 'ORN-X' }, z), { zaman: z.toISOString(), alarmNo: null, alarmMetni: null, durumKodu: null, sayac: null });
+    let l: ReturnType<typeof hamOrnekEkle> = [];
+    for (let i = 0; i < HAM_ORNEK_SINIRI + 3; i += 1) l = hamOrnekEkle(l, { ...h, sayac: String(i) });
+    assert.deepEqual([l.length, l[0]?.sayac, l.at(-1)?.sayac], [HAM_ORNEK_SINIRI, String(HAM_ORNEK_SINIRI + 2), '3']);
   });
 
   test('3810: alarm yer tutucusu olan tezgâh durum kodunun karşılığına düşer (karşılığı yoksa bilinmiyor, kod görünür)', () => {

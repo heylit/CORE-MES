@@ -40,11 +40,15 @@ const tezgahSatiri = z.object({
   // SmartES'in aynı kodlu makine için son değeri; SmartES'te o kod yoksa null.
   smartes: z.object({
     durum: z.string(),
+    // SmartES'in ham durum kodu (CNCSTATE); durum "bilinmiyor" iken ekranda bununla gösterilir (4128).
+    durumKodu: z.string().nullable(),
     program: z.string().nullable(),
     sayac: z.number().int().nullable(),
     isMiliHizi: z.number().nullable(),
     isMiliYuku: z.number().nullable(),
     okundu: zamanSemasi,
+    // Son 24 saatte iki sayaç arasında hep aynı kalan fark (SmartES − tezgâh); varsa bu fark "tanımlı fark"tır, sayaç farkı sayılmaz (4128).
+    tanimliSayacFarki: z.number().int().nullable(),
   }).nullable(),
   farklar: z.array(z.enum(TEZGAH_KARSILASTIRMA_ALANLARI)),
   // Okuma kaynağı (kart 3753): ortak MTConnect servisi ya da Heidenhain kumandası (LSV2, doğrudan).
@@ -133,6 +137,16 @@ export const tezgahAyrintisiCevabi = z.object({
   // Eğrilerin penceresi.
   egriBasi: zamanSemasi,
   egriSonu: zamanSemasi,
+  // Aynı kodlu SmartES makinesinin tanısı (4128); SmartES'te o kod yoksa null. Ham örnekler sunucu belleğindedir (son okumalar, yeni en
+  // önce; sunucu yeniden başlayınca boşalır). Değerler SmartES'in verdiği gibidir, yorumlanmaz.
+  smartes: z.object({
+    hamOrnekler: z.array(z.object({
+      zaman: zamanSemasi, alarmNo: z.string().nullable(), alarmMetni: z.string().nullable(), durumKodu: z.string().nullable(), sayac: z.string().nullable(),
+    })),
+    // Son 24 saatte SmartES sayacı − tezgâh sayacı farklarının dağılımı (adet çoktan aza) ve tutarlı tek fark varsa o fark.
+    sayacFarklari: z.array(z.object({ fark: z.number().int(), adet: z.number().int() })),
+    tanimliSayacFarki: z.number().int().nullable(),
+  }).nullable(),
 });
 export type TezgahAyrintisiCevabi = z.output<typeof tezgahAyrintisiCevabi>;
 

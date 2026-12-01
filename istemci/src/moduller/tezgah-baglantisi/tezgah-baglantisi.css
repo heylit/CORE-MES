@@ -171,6 +171,9 @@
 .tc-tzb-olcutler li > span { color: var(--ink); }
 .tc-tzb-olcutler li > .tc-tzb-alt { grid-column: 2; color: var(--muted); overflow-wrap: anywhere; }
 .tc-tzb-olcutler li.tc-tzb-eksik { color: var(--hold); }
+.tc-tzb-olcutler li.tc-tzb-olculemez { color: var(--muted); }
+.tc-tzb-olcutler li > .tc-tzb-secim-satir { grid-column: 2; display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-2); margin-top: var(--b-1); }
+.tc-tzb-secim-satir select { max-width: 100%; }
 .tc-tzb-fark-deger { color: var(--hold); font-weight: 700; }
 .tc-tzb-sayi-girdi { width: 6rem; max-width: 100%; }
 

@@ -5,14 +5,14 @@ import { bulunamadi } from '#cekirdek/hata.ts';
 import { TEZGAH_TURLERI } from '#paylasilan/sozlesme/tezgah-baglantisi.ts';
 import type { TezgahAyrintisiCevabi, TezgahBaglantisiDurumCevabi, TezgahDoluluguCevabi, TezgahTakimTablosuCevabi, TezgahTuru } from '#paylasilan/sozlesme/tezgah-baglantisi.ts';
 import { sistemAyariOku } from '../ayarlar/disari.ts';
-import { smartesMakineDegerleri } from '../smartes/disari.ts';
+import { smartesHamOrnekleri, smartesMakineDegerleri, smartesSayacOrnekleri } from '../smartes/disari.ts';
 import type { TezgahIstemcisi } from './istemci.ts';
 import type { Lsv2Bellegi } from './lsv2-tur.ts';
 import {
   akislariOku, aktifAlarmlar, SAYAC_SAKLAMA_GUNU, sayacBaglami, ALARM_SAKLAMA_GUNU, alarmFarki, ARALIK_AYARI, LSV2_MAKINELERI_AYARI, LSV2_OKUMA_AYARI, LSV2_SEYREK_OKUMA_AYARI, lsv2UyariMetni, AZAMI_SAMPLE_SAYFASI, baslikOku, cihazSayisiOku, diziyiDurumaCevir, dolulukSeviyesi, dolulukYuzdesi, durumaIsle, durumdanDiziye, eskiMi,
   etkinAralikMs, farklar, GECMIS_SAKLAMA_MS, gecmisiBosalt, gecmisiSuz, OKUMA_AYARI, ORNEK_SAKLAMA_GUNU, ozetle, sayaciArttir, sayaciOzetle, SAMPLE_SAYISI,
   SATIR_SINIRI_AYARI, sonrakiSira, tamponAsildiMi, tanimlariOku, TEMIZLIK_ARALIGI_MS, TEMIZLIK_PARCASI, TEMIZLIK_TUR_BUTCESI_MS, TEMIZLIK_TUR_PARCASI,
-  varliklariOku, VARLIK_ARALIGI_MS, VARSAYILAN_ARALIK_SN, VARSAYILAN_SATIR_SINIRI, yeniSatirSayaci,
+  varliklariOku, VARLIK_ARALIGI_MS, VARSAYILAN_ARALIK_SN, VARSAYILAN_SATIR_SINIRI, yeniSatirSayaci, sayacFarkDagilimi, TANIMLI_FARK, tanimliSayacFarki,
 } from './kurallar.ts';
 import type { GecmisKaydi, GecmisKategorisi, GecmisOgeDurumu, SatirSayaci, SuzulecekOge, TezgahOgeleriHaritasi, TezgahOgesi, TezgahOkumasi, TezgahOzeti } from './kurallar.ts';
 import * as s from './sorgular.ts';
@@ -321,6 +321,21 @@ export async function lsv2ListesiOku(db: Db): Promise<Lsv2Makinesi[]> {
   return lsv2ListesiniCoz((await sistemAyariOku(db, LSV2_MAKINELERI_AYARI)) ?? '');
 }
 
+// Tanımlı sayaç farkı (4128): son 24 saatin SmartES örnekleri ile tezgâh sayaç değişimleri. Durum ekranı beş saniyede bir okunduğundan
+// sonuç makine başına beş dakika bellekte tutulur.
+const farkBellegi = new Map<string, { zaman: number; d: ReturnType<typeof sayacFarkDagilimi> }>();
+async function sayacFarklari(db: Db, cihazAdi: string, makineKodu: string, simdi: Date): Promise<ReturnType<typeof sayacFarkDagilimi>> {
+  const anahtar = `${cihazAdi}\u0000${makineKodu}`;
+  const b = farkBellegi.get(anahtar);
+  if (b !== undefined && simdi.getTime() - b.zaman < TANIMLI_FARK.onbellekMs && simdi.getTime() >= b.zaman) return b.d;
+  const bas = new Date(simdi.getTime() - TANIMLI_FARK.pencereMs);
+  const so = await smartesSayacOrnekleri(db, makineKodu, bas, simdi);
+  const to = await s.sayacArtislari(db, [cihazAdi], bas, simdi);
+  const d = sayacFarkDagilimi(so.map((o) => ({ zaman: Date.parse(o.zaman), sayac: o.sayac })), to.map((o) => ({ zaman: Date.parse(o.zaman), deger: o.deger })));
+  farkBellegi.set(anahtar, { zaman: simdi.getTime(), d });
+  return d;
+}
+
 export async function durum(db: Db, istemci: TezgahIstemcisi | null, bellek: TurBellegi, simdi: Date, lsv2?: Lsv2Durumu): Promise<TezgahBaglantisiDurumCevabi> {
   const acik = await sistemAyariOku(db, OKUMA_AYARI);
   const lsv2Acik = await sistemAyariOku(db, LSV2_OKUMA_AYARI);
@@ -331,6 +346,11 @@ export async function durum(db: Db, istemci: TezgahIstemcisi | null, bellek: Tur
   const sonOkuma = await s.sonOkuma(db);
   // Cihaz adı SmartES makine koduyla aynıysa (harf büyüklüğüne bakılmaz) eşleşir; deneme: elle eşleme yoktur.
   const koddan = new Map(smartes.map((m) => [m.makineKodu.toLowerCase(), m]));
+  const tanimlilar = new Map<string, number | null>();
+  for (const t of satirlar) {
+    const m = koddan.get(t.cihazAdi.toLowerCase());
+    if (m !== undefined) tanimlilar.set(t.cihazAdi, tanimliSayacFarki(await sayacFarklari(db, t.cihazAdi, m.makineKodu, simdi)));
+  }
   return {
     baglanti: !acik ? 'kapali' : istemci === null ? 'adres-yok' : 'acik',
     lsv2Baglanti: !lsv2Acik ? 'kapali' : lsv2Adlari.size === 0 ? 'adres-yok' : 'acik',
@@ -342,6 +362,7 @@ export async function durum(db: Db, istemci: TezgahIstemcisi | null, bellek: Tur
     doluluk: await doluluk(db, bellek, simdi),
     tezgahlar: satirlar.map((t) => {
       const m = koddan.get(t.cihazAdi.toLowerCase()) ?? null;
+      const tanimli = tanimlilar.get(t.cihazAdi) ?? null;
       const ad = lsv2Adlari.get(t.cihazAdi.toLowerCase());
       const mb = ad === undefined ? undefined : lsv2?.bellek.makineler.get(ad);
       return {
@@ -350,8 +371,11 @@ export async function durum(db: Db, istemci: TezgahIstemcisi | null, bellek: Tur
         // Uyarı yalnız okuma açıkken anlamlıdır; kapalıyken eski uyarı gösterilmez.
         uyari: mb === undefined || !lsv2Acik ? null : lsv2UyariMetni(mb.uyarilar) ?? mb.sonHata,
         eski: eskiMi(t.okundu, simdi, aralik),
-        smartes: m === null ? null : { durum: m.durum, program: m.program, sayac: m.sayac, isMiliHizi: m.isMiliHizi, isMiliYuku: m.isMiliYuku, okundu: m.okundu },
-        farklar: m === null ? [] : farklar(t, m),
+        smartes: m === null ? null : {
+          durum: m.durum, durumKodu: m.durumKodu, program: m.program, sayac: m.sayac, isMiliHizi: m.isMiliHizi, isMiliYuku: m.isMiliYuku, okundu: m.okundu,
+          tanimliSayacFarki: tanimli,
+        },
+        farklar: m === null ? [] : farklar(t, m, tanimli),
       };
     }),
   };
@@ -416,7 +440,16 @@ export async function ayrinti(db: Db, cihazAdi: string, simdi: Date, bellek: Tur
     varliklar: await s.varliklar(db),
     bosluklar: await s.bosluklar(db, new Date(simdi.getTime() - BOSLUK_PENCERESI_MS)),
     egriBasi: baslangic.toISOString(), egriSonu: simdi.toISOString(),
+    smartes: await smartesTanisi(db, t.cihazAdi, simdi),
   };
+}
+
+// SmartES tanısı (4128): aynı kodlu makinenin ham son okumaları ve sayaç farkı dağılımı; SmartES'te o kod yoksa null.
+async function smartesTanisi(db: Db, cihazAdi: string, simdi: Date): Promise<TezgahAyrintisiCevabi['smartes']> {
+  const m = (await smartesMakineDegerleri(db)).find((x) => x.makineKodu.toLowerCase() === cihazAdi.toLowerCase());
+  if (m === undefined) return null;
+  const d = await sayacFarklari(db, cihazAdi, m.makineKodu, simdi);
+  return { hamOrnekler: smartesHamOrnekleri(m.makineKodu), sayacFarklari: d.dagilim.slice(0, 5), tanimliSayacFarki: tanimliSayacFarki(d) };
 }
 
 // Takım tablosu son durumu; okunmamış tezgâh için boş liste ve okundu null (sıfır uydurulmaz).

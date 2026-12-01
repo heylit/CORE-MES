@@ -3,11 +3,11 @@ import { describe, test } from 'node:test';
 import { tezgahAdresiOku } from './ayar.ts';
 import {
   akislariOku, anlamliDegisim, baslikOku, cihazSayisiOku, diziyiDurumaCevir, dolulukSeviyesi, dolulukYuzdesi, durumaIsle, durumdanDiziye, eskiMi, etkinAralikMs, farklar,
-  gecmisiBosalt, gecmisiSuz, ozetle, sayaciArttir, sayaciOzetle, tanimlariOku, takimDegisenleri, takimTablosunuCoz, varliklariOku, yeniSatirSayaci,
+  gecmisiBosalt, gecmisiSuz, ozetle, sayaciArttir, sayaciOzetle, sayacFarkDagilimi, tanimliSayacFarki, tanimlariOku, takimDegisenleri, takimTablosunuCoz, varliklariOku, yeniSatirSayaci,
 } from './kurallar.ts';
 import type { GecmisKategorisi, GecmisSuzgeci, SuzulecekOge, TezgahOzeti } from './kurallar.ts';
 import { currentMetni, probeMetni } from './sahte-mtconnect.ts';
-import { AZAMI_CEVAP_UZUNLUGU, XmlHatasi, xmlAyristir } from './xml.ts';
+import { AZAMI_CEVAP_UZUNLUGU, XmlHatasi, varlikCoz, xmlAyristir } from './xml.ts';
 
 const ozet = (ek: Partial<TezgahOzeti> = {}): TezgahOzeti => ({
   durum: 'calisiyor', calisma: 'ACTIVE', mod: 'AUTOMATIC', program: 'O1001', sayac: 10, takim: '4', isMiliHizi: 2000, isMiliYuku: 40, ilerleme: 100, alarm: null, ...ek,
@@ -66,6 +66,39 @@ describe('tezgah-baglantisi kuralları (kart 3373)', () => {
     assert.equal(akislariOku(xmlAyristir('<html><body/></html>')), null);
     assert.equal(cihazSayisiOku(xmlAyristir(probeMetni([{ ad: 'ORN-T01' }, { ad: 'ORN-T02' }]))), 2);
     assert.equal(cihazSayisiOku(xmlAyristir('<html/>')), null);
+  });
+
+  test('4128: iki kez kodlanmış alarm metni "DÜŞÜK" okunur; tek kodlanmış bugünkü gibi; adlı varlık ikinci turda çözülmez; en çok iki tur', () => {
+    const ikiKez = '<MTConnectStreams><Streams><DeviceStream name="ORN-T1"><ComponentStream component="Controller"><Condition>'
+      + '<Fault type="SYSTEM" dataItemId="k1">YAG SEVIYESI D&amp;#xDC;&amp;#x15E;&amp;#xDC;K</Fault></Condition></ComponentStream></DeviceStream></Streams></MTConnectStreams>';
+    assert.equal(ozetle(akislariOku(xmlAyristir(ikiKez))?.[0]?.ogeler ?? []).alarm, 'SYSTEM: YAG SEVIYESI DÜŞÜK');
+    assert.equal(varlikCoz('D&#xDC;&#350;&#xDC;K'), 'DÜŞÜK', 'tek kodlanmış');
+    assert.equal(varlikCoz('D&amp;#220;&amp;#x15E;&amp;#xDC;K'), 'DÜŞÜK', 'ondalık ve onaltılık karışık');
+    assert.equal(varlikCoz('A &amp;lt; B'), 'A &lt; B', 'adlı varlık ikinci turda çözülmez');
+    assert.equal(varlikCoz('&amp;#38;#xDC;'), '&#xDC;', 'üçüncü tur yok: iki turdan sonra kalan kod bırakılır');
+    assert.equal(varlikCoz('ORN &amp; DÜZ'), 'ORN & DÜZ');
+  });
+
+  test('4128: tanımlı sayaç farkı: SmartES her örnekte tezgâhtan 1 fazlaysa fark +1 tanımlıdır, sayaç farkı sayılmaz; tutarsız farkta tanımlı yok', () => {
+    const tezgah = Array.from({ length: 12 }, (_, i) => ({ zaman: i * 600_000, deger: 100 + i }));
+    const artiBir = Array.from({ length: 12 }, (_, i) => ({ zaman: i * 600_000 + 60_000, sayac: 101 + i }));
+    const d = sayacFarkDagilimi(artiBir, tezgah);
+    assert.deepEqual([d.dagilim, d.tezgahDegerSayisi], [[{ fark: 1, adet: 12 }], 12]);
+    assert.equal(tanimliSayacFarki(d), 1);
+    const s = { durum: 'calisiyor', program: 'O1001', sayac: 11, isMiliHizi: 2000, isMiliYuku: 40 };
+    assert.deepEqual(farklar(ozet({ sayac: 10 }), s, 1), [], 'tanımlı +1 fark değil');
+    assert.deepEqual(farklar(ozet({ sayac: 11 }), s, 1), [], 'eşit sayaç fark değil');
+    assert.deepEqual(farklar(ozet({ sayac: 9 }), s, 1), ['sayac'], '+2 fark');
+    assert.deepEqual(farklar(ozet({ sayac: 10 }), s), ['sayac'], 'tanımlı fark yokken +1 fark');
+    // Sayaç arttığı an bir örnek sapabilir: payın içinde kalır.
+    const sapmali = artiBir.map((o, i) => (i === 5 ? { ...o, sayac: o.sayac + 1 } : o));
+    assert.equal(tanimliSayacFarki(sayacFarkDagilimi(sapmali, tezgah)), 1);
+    // Fark kimi zaman 0 kimi zaman 1: tutarlı değil.
+    const karisik = artiBir.map((o, i) => (i % 3 === 0 ? { ...o, sayac: o.sayac - 1 } : o));
+    assert.equal(tanimliSayacFarki(sayacFarkDagilimi(karisik, tezgah)), null);
+    // Az örnek ya da sayaç hiç değişmemiş: karar verilmez.
+    assert.equal(tanimliSayacFarki(sayacFarkDagilimi(artiBir.slice(0, 5), tezgah)), null);
+    assert.equal(tanimliSayacFarki(sayacFarkDagilimi(artiBir.map((o) => ({ ...o, sayac: 101 })), tezgah.map((x) => ({ ...x, deger: 100 })))), null);
   });
 
   test('fark: durum, program, sayaç birebir; hız yüzde 2, yük 5 puan eşiğiyle; boş yan karşılaştırılmaz', () => {

@@ -896,6 +896,17 @@ export function makineBilgisiOku(s: TabloSatiri, m: AktifMakine): MakineOkumasi 
   };
 }
 
+// Tanı için ham alanlar (4128): SmartES'in verdiği metin, yorumsuz. "Alarm yok" ve durum kodu karşılıkları bu değerlerden belirlenir.
+export interface HamMakineOrnegi { zaman: string; alarmNo: string | null; alarmMetni: string | null; durumKodu: string | null; sayac: string | null }
+export const HAM_ORNEK_SINIRI = 20;
+// Boşluk da korunur (yer tutucu "   " olabilir); alan cevapta yoksa null.
+const hamAlan = (s: TabloSatiri, ad: string): string | null => s[ad]?.slice(0, 200) ?? null;
+export const hamMakineOrnegi = (s: TabloSatiri, zaman: Date): HamMakineOrnegi => ({
+  zaman: zaman.toISOString(), alarmNo: hamAlan(s, 'ALARMNO'), alarmMetni: hamAlan(s, 'ALARMTEXT'), durumKodu: hamAlan(s, 'CNCSTATE'), sayac: hamAlan(s, 'PARTS1'),
+});
+// Yeni örnek başa eklenir; liste sınırda kesilir.
+export const hamOrnekEkle = (liste: readonly HamMakineOrnegi[], yeni: HamMakineOrnegi, sinir = HAM_ORNEK_SINIRI): HamMakineOrnegi[] => [yeni, ...liste].slice(0, sinir);
+
 // Kesilen tur kaldığı makineden sürer: liste, verilen makine kimliğinden başlayacak biçimde döndürülür. Kimlik listede yoksa baştan başlanır.
 export function turSirasi<T extends { id: number }>(makineler: readonly T[], baslangicId: number | null): T[] {
   const i = baslangicId === null ? -1 : makineler.findIndex((m) => m.id === baslangicId);

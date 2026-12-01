@@ -3,13 +3,23 @@ export const DENEME_PENCERELERI = ['bugun', 'dun', 'yedi-gun'] as const;
 export type DenemePenceresi = (typeof DENEME_PENCERELERI)[number];
 
 export const VARSAYILAN_CEVRIMDE_PARCA = 1;
-// Program eşleşmesi (3811-2): kesin, adımın NC program alanıyla; tahmin, alan yokken programda parça no ve OP bulunarak.
+// Program eşleşmesi (3811-2, 4128): kesin, Proses'teki parça ve OP'nin NC program kaydıyla; tahmin, kayıt yokken programda parça no ve OP
+// bulunarak; uyusmuyor, kayıt var ama okunan program onlardan biri değil.
 export const PROGRAM_ESLESMELERI = ['kesin', 'tahmin', 'uyusmuyor', 'bilinmiyor'] as const;
 export type ProgramEslesmesi = (typeof PROGRAM_ESLESMELERI)[number];
 export const VARSAYILAN_DURUS_ESIGI_DK = 5;
 
+// Gerçek çevrim (4128): en az bu kadar üretim artışı ve geçerli çevrim aralığı yoksa hesaplanmaz ("örnek az"). Standart ile gerçek çevrim
+// arasında bu kattan büyük fark varsa performans "standart şüpheli" işaretlenir. Öneridir; değiştirilecekse yalnız burada.
+export const CEVRIM_ESIKLERI = { enAzArtis: 5, enAzAralik: 3, standartSupheKati: 2 } as const;
+
+// Heidenhain'de alarm okunamıyorsa geçişte alarmın alınacağı yer (4128); seçilmediyse null.
+export const ALARM_KAYNAKLARI = ['smartes', 'terminal'] as const;
+export type AlarmKaynagi = (typeof ALARM_KAYNAKLARI)[number];
+
 // Geçiş hazırlığı eşikleri öneridir ve yalnız burada durur (sunucu hesabı ve ekran metni bunları okur).
 export const GECIS_ESIKLERI = { veriBoslugu: 0.02, sayacFarki: 0.01, enAzIs: 3, programEslesmesi: 0.95, saatFarkiSn: 60, isEslesmesi: 0.95, uyusmazlik: 0.02 } as const;
-// a-f ilk tanım; g (üretim artışlarının işe bağlanması) ve h (uyuşmayan program oranı) 3811-2.
+// a-f ilk tanım; g (üretim artışlarının işe bağlanması) ve h (uyuşmayan program oranı) 3811-2. Ölçüt "ölçülemez" olabilir (4128): kaynak
+// o bilgiyi hiç vermiyor; eksik sayılmaz.
 export const GECIS_OLCUTLERI = ['esleme', 'veri-boslugu', 'sayac-farki', 'program-eslesmesi', 'alarm-okunuyor', 'saat-farki', 'is-eslesmesi', 'uyusmazlik'] as const;
 export type GecisOlcutu = (typeof GECIS_OLCUTLERI)[number];

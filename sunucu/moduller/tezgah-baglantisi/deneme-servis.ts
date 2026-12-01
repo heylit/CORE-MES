@@ -2,16 +2,18 @@ import type { Db } from '#cekirdek/db.ts';
 import { bulunamadi, dogrulama } from '#cekirdek/hata.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
 import { VARSAYILAN_CEVRIMDE_PARCA, VARSAYILAN_DURUS_ESIGI_DK } from '#paylasilan/sozlesme/tezgah-deneme-sabitleri.ts';
-import type { DenemePenceresi } from '#paylasilan/sozlesme/tezgah-deneme-sabitleri.ts';
+import type { AlarmKaynagi, DenemePenceresi } from '#paylasilan/sozlesme/tezgah-deneme-sabitleri.ts';
 import type { TezgahDurusCevabi, TezgahEslemeCevabi, TezgahGecisCevabi, TezgahOeeCevabi, TezgahSayimCevabi } from '#paylasilan/sozlesme/tezgah-deneme.ts';
 import { tesisGunu } from '#paylasilan/zaman.ts';
 import { makineler as coreMakineleri } from '../istasyonlar/disari.ts';
 import { kisiAdlari } from '../kisiler/disari.ts';
+import { malzemeNoKoddan } from '../malzemeler/disari.ts';
 import { makineOeeleri } from '../oee/disari.ts';
 import { makineIsAraliklari, makineSayimAnlari } from '../uretim-emirleri/disari.ts';
 import { calismaTakvimleri } from '../vardiya/disari.ts';
 import {
-  artislar, bolum, durumCizgisi, duruslar, enSikAlarmlar, gecisOlcutleri, gercekCevrim, hizDusurme, isEmriAninda, isSayimlari, kes, programKullanimi, sure,
+  artislar, bolum, durumCizgisi, duruslar, enSikAlarmlar, gecisOlcutleri, gercekCevrim, hazirMi, hizDusurme, isEmriAninda, isSayimlari, kes, programKullanimi,
+  standartSupheliMi, sure,
 } from './deneme-kurallar.ts';
 import type { AlarmOlayi, Aralik, Artis, CizgiParcasi, IsAraligi, IsSayimi, ProgramSurumu, SayimAni } from './deneme-kurallar.ts';
 import { pencereAraligi } from './deneme-kurallar.ts';
@@ -39,6 +41,7 @@ export async function esleme(db: Db): Promise<TezgahEslemeCevabi> {
         oneriMakineId: eslemeOnerisi(cihazAdi, makineler),
         cevrimdeParca: e?.cevrimdeParca ?? VARSAYILAN_CEVRIMDE_PARCA,
         durusEsigiDk: e?.durusEsigiDk ?? VARSAYILAN_DURUS_ESIGI_DK,
+        alarmKaynagi: e?.alarmKaynagi ?? null,
         degistiren: e === undefined ? null : adlar.get(e.degistirenKisiId) ?? null,
         degisti: e?.degisti ?? null,
       };
@@ -59,12 +62,19 @@ export async function eslemeKaydet(
   return esleme(db);
 }
 
+// Heidenhain'de alarm okunamıyorsa geçişte alarmın alınacağı kaynak (4128); yalnız bu modülün eşleme tablosuna yazar.
+export async function alarmKaynagiKaydet(db: Db, kullanici: Kullanici, cihazAdi: string, alarmKaynagi: AlarmKaynagi | null): Promise<TezgahEslemeCevabi> {
+  if (await s.okumaGetir(db, cihazAdi) === null) throw bulunamadi('Tezgâh bulunamadı.');
+  await s.alarmKaynagiYaz(db, cihazAdi, alarmKaynagi, kullanici.id);
+  return esleme(db);
+}
+
 /* ---------------- sayım, duruş, OEE, geçiş (gölge hesap; hiçbir yere yazmaz) ---------------- */
 const GUN_MS = 86_400_000;
 const iso = (ms: number): string => new Date(ms).toISOString();
 const ms = (z: string): number => Date.parse(z);
 const gunEkle = (tarih: string, gun: number): string => new Date(Date.parse(`${tarih}T00:00:00Z`) + gun * GUN_MS).toISOString().slice(0, 10);
-const NC_ALANI_YOK = 'Rota adımında NC program alanı yok: program eşleşmesi tahmindir (parça no ve OP programda aranır), "uyuşmuyor" ölçülemez.';
+const NC_KAYDI_YOK = 'Proses’te NC programı kayıtlı olmayan işlerde program eşleşmesi tahmindir (parça no ve OP programda aranır).';
 
 interface Cihaz {
   cihazAdi: string;
@@ -72,6 +82,7 @@ interface Cihaz {
   makine: { id: number; kod: string; ad: string } | null;
   cevrimdeParca: number;
   durusEsigiDk: number;
+  alarmKaynagi: AlarmKaynagi | null;
 }
 
 interface Baglam {
@@ -84,6 +95,34 @@ interface Baglam {
   plan: Map<string, Aralik[] | null>;
   cizgi: Map<string, CizgiParcasi[]>;
   surumler: Map<string, ProgramSurumu[] | null>;
+  // Parça no ve OP anahtarıyla Proses'teki (eski olmayan) NC program adları; kayıt yoksa anahtar boş listeye düşer.
+  nc: Map<string, string[]>;
+}
+
+const ncAnahtari = (parcaNo: string, op: string | null): string => `${parcaNo}\u0000${op ?? ''}`;
+
+// İşlerin parçaları için Proses'teki NC programları (4128): parça no malzeme kartına çevrilir, parçanın kullanımdaki programları OP'ye göre
+// ayrılır. Kart bulunamazsa ya da OP yoksa liste boştur (eşleşme tahmine düşer). Yalnız okur.
+// Proses bu modülden üst kattadır (ADR 0006): programlar kablolamayla bağlanan çözücüden okunur. Çözücü yoksa kayıt yok sayılır.
+export type NcProgramCozucusu = (db: Db, malzemeId: number) => Promise<readonly { opNo: number | null; ad: string }[]>;
+let ncProgramCozucusu: NcProgramCozucusu | null = null;
+export const ncProgramCozucusuKaydet = (c: NcProgramCozucusu | null): void => { ncProgramCozucusu = c; };
+
+async function ncProgramlariOku(db: Db, isler: readonly IsAraligi[]): Promise<Map<string, string[]>> {
+  const sonuc = new Map<string, string[]>();
+  const cozucu = ncProgramCozucusu;
+  const parcalar = new Map<string, readonly { opNo: number | null; ad: string }[]>();
+  for (const i of isler) {
+    const k = ncAnahtari(i.parcaNo, i.op);
+    if (sonuc.has(k)) continue;
+    if (!parcalar.has(i.parcaNo)) {
+      const no = await malzemeNoKoddan(db, i.parcaNo);
+      parcalar.set(i.parcaNo, no === null || cozucu === null ? [] : await cozucu(db, no));
+    }
+    const op = i.op === null ? Number.NaN : Number(i.op);
+    sonuc.set(k, (parcalar.get(i.parcaNo) ?? []).filter((p) => p.opNo === op).map((p) => p.ad));
+  }
+  return sonuc;
 }
 
 async function cihazlariOku(db: Db): Promise<Cihaz[]> {
@@ -91,6 +130,7 @@ async function cihazlariOku(db: Db): Promise<Cihaz[]> {
   const makine = new Map(e.makineler.map((m) => [m.id, m]));
   return e.cihazlar.map((c) => ({
     cihazAdi: c.cihazAdi, kaynak: c.kaynak, makine: c.makineId === null ? null : makine.get(c.makineId) ?? null, cevrimdeParca: c.cevrimdeParca, durusEsigiDk: c.durusEsigiDk,
+    alarmKaynagi: c.alarmKaynagi,
   }));
 }
 
@@ -109,7 +149,7 @@ async function baglamKur(db: Db, ad: DenemePenceresi, simdi: number): Promise<Ba
   const surumSatirlari = await s.programSurumleri(db, cihazlar.filter((c) => c.kaynak === 'lsv2').map((c) => c.cihazAdi));
   const baglam: Baglam = {
     pencere: { ad, baslangic: bas, bitis: bit }, aralik, cihazlar,
-    isler: new Map(), sayimlar: new Map(), artis: new Map(), plan: new Map(), cizgi: new Map(), surumler: new Map(),
+    isler: new Map(), sayimlar: new Map(), artis: new Map(), plan: new Map(), cizgi: new Map(), surumler: new Map(), nc: new Map(),
   };
   for (const c of cihazlar) {
     const id = c.makine?.id;
@@ -127,15 +167,18 @@ async function baglamKur(db: Db, ad: DenemePenceresi, simdi: number): Promise<Ba
     baglam.cizgi.set(c.cihazAdi, durumCizgisi(ornekler.filter((o) => o.cihazAdi === c.cihazAdi).map((o) => ({ zaman: ms(o.zaman), durum: o.durum })), aralik, plan));
     baglam.surumler.set(c.cihazAdi, c.kaynak !== 'lsv2' ? null : surumSatirlari.filter((x) => x.cihazAdi === c.cihazAdi).map((x) => ({ ...x, ilkGoruldu: ms(x.ilkGoruldu) })));
   }
+  baglam.nc = await ncProgramlariOku(db, [...baglam.isler.values()].flat());
   return baglam;
 }
 
 const isSayimiOku = (b: Baglam, c: Cihaz): IsSayimi[] =>
-  isSayimlari(b.isler.get(c.cihazAdi) ?? [], b.artis.get(c.cihazAdi) ?? [], b.sayimlar.get(c.cihazAdi) ?? [], c.cevrimdeParca, b.aralik, b.surumler.get(c.cihazAdi) ?? null);
+  isSayimlari(b.isler.get(c.cihazAdi) ?? [], b.artis.get(c.cihazAdi) ?? [], b.sayimlar.get(c.cihazAdi) ?? [], c.cevrimdeParca, b.aralik, b.surumler.get(c.cihazAdi) ?? null,
+    (i) => b.nc.get(ncAnahtari(i.parcaNo, i.op)) ?? []);
 
 export async function sayim(db: Db, ad: DenemePenceresi, simdi = Date.now()): Promise<TezgahSayimCevabi> {
   const b = await baglamKur(db, ad, simdi);
-  const eksikler = [NC_ALANI_YOK];
+  const eksikler: string[] = [];
+  if ([...b.isler.values()].flat().some((i) => (b.nc.get(ncAnahtari(i.parcaNo, i.op)) ?? []).length === 0)) eksikler.push(NC_KAYDI_YOK);
   if (b.cihazlar.some((c) => c.makine === null)) eksikler.push('Eşlenmemiş tezgâhın işleri okunmaz: önce Makine eşleme.');
   return {
     pencere: b.pencere, eksikler,
@@ -161,6 +204,11 @@ function alarmTanisi(kaynak: Cihaz['kaynak'], ogeler: readonly TezgahOgesi[] | n
     return a.kosul === 'Unavailable' ? (a.deger ?? 'Alarm okunamıyor') : null;
   }
   return ogeler.some((o) => o.kosul !== null) ? null : 'Kumanda koşul (alarm) bilgisi vermiyor';
+}
+
+// Heidenhain kumandası alarm okumasını reddediyorsa (öğe Unavailable) bu kaynakta alarm ölçülemez (4128); geçişte başka kaynak seçilir.
+function alarmOlculemezMi(kaynak: Cihaz['kaynak'], ogeler: readonly TezgahOgesi[] | null): boolean {
+  return kaynak === 'lsv2' && ogeler !== null && ogeler.some((o) => o.kimlik === 'lsv2-alarm' && o.kosul === 'Unavailable');
 }
 
 export async function durus(db: Db, ad: DenemePenceresi, simdi = Date.now()): Promise<TezgahDurusCevabi> {
@@ -236,7 +284,8 @@ export async function oee(db: Db, kullanici: Kullanici, ad: DenemePenceresi, sim
     const kullanilabilirlik = bolum(calismaSaniye, planliSaniye);
     const performans = standartli ? bolum(standart, calismaSaniye) : null;
     const kalite = bolum(saglam, toplam);
-    const gercek = gercekCevrim(b.artis.get(c.cihazAdi) ?? []);
+    const cevrim = gercekCevrim(b.artis.get(c.cihazAdi) ?? [], cizgi, c.durusEsigiDk);
+    const gercek = cevrim.saniye;
     const standartCevrim = standartli && cevrimSayisi > 0 ? standart / cevrimSayisi : null;
     let hiz: number | null = null;
     if (gecmisBasi < b.aralik.bit) {
@@ -251,7 +300,8 @@ export async function oee(db: Db, kullanici: Kullanici, ad: DenemePenceresi, sim
       tezgah: { kullanilabilirlik, performans, kalite, oee: kullanilabilirlik === null || performans === null || kalite === null ? null : kullanilabilirlik * performans * kalite },
       modul: c.makine === null || modul === null ? null : modul.get(c.makine.id) ?? null,
       calismaSaniye, planliSaniye,
-      gercekCevrimSaniye: gercek, standartCevrimSaniye: standartCevrim,
+      gercekCevrimSaniye: gercek, cevrimOrnekAz: cevrim.ornekAz, standartCevrimSaniye: standartCevrim,
+      standartSupheli: standartSupheliMi(standartCevrim, gercek),
       // Gerçek çevrim standarttan %10'dan fazla saparsa önerilir; yazılmaz.
       onerilenStandartSaniye: gercek !== null && standartCevrim !== null && Math.abs(gercek - standartCevrim) / standartCevrim > 0.1 ? gercek : null,
       hizDusurmeSaniye: hiz,
@@ -291,13 +341,13 @@ export async function gecis(db: Db, simdi = Date.now()): Promise<TezgahGecisCeva
       baglantiYokMs: plan === null ? 0 : sure(cizgi.filter((p) => p.hal === 'baglanti-yok')),
       kapananlar: isler.flatMap((x) => (x.bitis !== null && x.tezgahAdedi !== null && x.saglam !== null ? [{ tezgah: x.tezgahAdedi, terminal: x.saglam + (x.hurda ?? 0) }] : [])),
       eslesmeler: isler.filter((x) => x.uretimArtisSayisi > 0).map((x) => x.programEslesmesi),
-      ncAlaniVar: false,
       alarmTani: alarmTanisi(c.kaynak, okuma?.ogeler ?? null),
+      alarmOlculemez: alarmOlculemezMi(c.kaynak, okuma?.ogeler ?? null), alarmKaynagi: c.alarmKaynagi,
       saatFarkiSn: saat.sn, saatTani: saat.tani,
       uretimArtisi: artis.length,
       iseBagliUretimArtisi: artis.filter((a) => isEmriAninda(a.zaman, isAraliklari, b.aralik.bit) !== null).length,
     });
-    makineler.push({ cihazAdi: c.cihazAdi, makine: c.makine, olcutler, hazir: olcutler.every((o) => o.tamam) });
+    makineler.push({ cihazAdi: c.cihazAdi, makine: c.makine, olcutler, alarmKaynagi: c.alarmKaynagi, hazir: hazirMi(olcutler, c.alarmKaynagi) });
   }
   return { pencere: b.pencere, makineler };
 }
