@@ -515,3 +515,18 @@ test.describe('Ön rota yazma yetkisi olmayan hesap', () => {
     expect(ag.hatalar).toEqual([]);
   });
 });
+
+// 4099: Şartname ve talimatlar Proses menüsündedir; kütüphaneler rota modülünden okunur (göçle gelen hazır kütüphane, KPL-GLV).
+test('Şartname ve talimatlar Proses menüsünde açılır; iki kütüphane sekmesi, yatay taşma yok', async ({ page, ag, ac }, bilgi) => {
+  await ac('/proses/sartnameler');
+  const serit = page.getByRole('navigation', { name: 'Proses menüsü' });
+  await expect(serit.getByRole('link', { name: /Şartname ve talimatlar/ })).toHaveAttribute('aria-current', 'page');
+  await expect(page.getByRole('heading', { name: 'Şartname ve talimatlar', level: 2 })).toBeVisible();
+  await expect(page.getByRole('tab', { name: /Şartnameler/ })).toBeVisible();
+  await expect(page.getByRole('tab', { name: /Talimat şablonları/ })).toBeVisible();
+  await expect(page.getByText('Sıcak daldırma galvaniz').first()).toBeVisible();
+  expect((await tasmaOlc(page)).belge, 'yatay taşma').toBeLessThanOrEqual(0);
+  await page.screenshot({ path: bilgi.outputPath('proses-sartnameler.png'), fullPage: false });
+  expect(ag.hatalar).toEqual([]);
+  expect(ag.yazmalar, 'sayfayı açmak yazmaz').toEqual([]);
+});

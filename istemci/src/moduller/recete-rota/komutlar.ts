@@ -14,10 +14,10 @@ export const komutlar: Komut[] = [
   },
   {
     anahtar: 'recete-rota-yeni-sartname', sira: 30, baslik: 'Yeni şartname', aciklama: 'Şartname ve talimatlarda yeni şartname penceresini açar.',
-    sozcukler: ['işlem şartnamesi', 'spesifikasyon'], simge: 'clipboard-check', yol: '/recete-rota/sartnameler?yeni=sartname', islem: 'rota.sartname-yaz',
+    sozcukler: ['işlem şartnamesi', 'spesifikasyon'], simge: 'clipboard-check', yol: '/proses/sartnameler?yeni=sartname', islem: 'rota.sartname-yaz',
   },
   {
     anahtar: 'recete-rota-yeni-talimat', sira: 40, baslik: 'Yeni talimat şablonu', aciklama: 'Şartname ve talimatlarda yeni talimat şablonu penceresini açar.',
-    sozcukler: ['iş talimatı', 'adım talimatı'], simge: 'plus', yol: '/recete-rota/sartnameler?yeni=talimat', islem: 'rota.talimat-yaz',
+    sozcukler: ['iş talimatı', 'adım talimatı'], simge: 'plus', yol: '/proses/sartnameler?yeni=talimat', islem: 'rota.talimat-yaz',
   },
 ];

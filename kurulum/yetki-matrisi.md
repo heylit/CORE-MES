@@ -618,12 +618,15 @@ Rol satırları modül başına bölümdedir; bir rolün yetkisi bütün bölüm
 
 | Rol | Ad | Sayfalar | İşlemler |
 |---|---|---|---|
+| `genel_mudur` | Genel Müdür | `sayfa.proses` | `proses.oku` |
+| `genel_mudur_yardimcisi` | Genel Müdür Yardımcısı | `sayfa.proses` | `proses.oku` |
 | `mudur` | Müdür | `sayfa.proses` | `proses.oku` |
 | `planlama_muduru` | Planlama Müdürü | `sayfa.proses` | `proses.oku` `proses.on-rota-yaz` |
 | `uretim_muduru` | Üretim Müdürü | `sayfa.proses` | `proses.oku` `proses.pfmea-yaz` `proses.nc-yaz` `proses.nc-onayla` `proses.sop-onayla` |
 | `planlama_proje` | Planlama ve Proje | `sayfa.proses` | `proses.oku` `proses.on-rota-yaz` |
 | `kalite` | Kalite | `sayfa.proses` | `proses.oku` `proses.pfmea-yaz` `proses.sop-yaz` |
 | `proses_muhendisi` | Proses Mühendisi | `sayfa.proses` | `proses.oku` `proses.nc-yaz` `proses.on-rota-yaz` `proses.pfmea-yaz` `proses.sop-yaz` |
+| `cam` | CAM | `sayfa.proses` | `proses.oku` |
 
 ### Reçete ve rota motoru (`recete-rota`)
 

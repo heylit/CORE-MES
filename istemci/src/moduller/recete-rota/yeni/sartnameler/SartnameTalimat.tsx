@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { hataIletisi } from '../../../../ortak/veri/api.ts';
 import { DurumKutusu, SayfaBasligi, Sekmeler } from '../../../../ortak/arayuz/index.ts';
-import type { EkranOzellikleri } from '../sekmeler.ts';
+import type { RrYetkisi } from '../yetki.ts';
 import { Sartnameler } from './Sartnameler.tsx';
 import { TalimatSablonlari } from './TalimatSablonlari.tsx';
 import { useSablonlar, useSartnameler } from './veri.ts';
@@ -12,7 +12,7 @@ type Sekme = 'sartname' | 'talimat';
 // Şartname ve talimatlar (989 a, prototip Main): şartname ne istendiğini, talimat nasıl yapılacağını söyler. İki kütüphane tek sayfada iki
 // sekmedir; şablon talimata kopyalanır, bağ kurulmaz. Okuma oturumla açıktır; yazma rota.sartname-yaz, yayın rota.sartname-yayinla,
 // şablon rota.talimat-yaz ister.
-export function SartnameTalimat(o: EkranOzellikleri) {
+export function SartnameTalimat(o: { yetki: Pick<RrYetkisi, 'sartnameYaz' | 'sartnameYayinla' | 'talimatYaz'> }) {
   const [sorgu] = useSearchParams();
   // Genel aramanın komutu (kart #1241): `?yeni=sartname` ya da `?yeni=talimat` o sekmenin yeni kayıt penceresini açar; yetki düğmeninkidir.
   const istenen = sorgu.get('yeni');
