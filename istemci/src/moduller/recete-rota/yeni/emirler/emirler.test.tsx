@@ -73,7 +73,7 @@ describe('R3 Üretim emirleri: okuma', () => {
     const b = await bolum('Üretim emirleri');
     const tablo = await within(b).findByRole('table', { name: 'Üretim emirleri' });
     expect([...tablo.querySelectorAll('thead tr:first-child th')].map((th) => th.textContent?.trim()).filter((t) => t && t !== 'Ayrıntı').slice(0, 8))
-      .toEqual(['Emir no', 'Malzeme no', 'Malzeme adı', 'Adet', 'İlerleme', 'Plan bitiş', 'Durum', 'Termin']);
+      .toEqual(['Emir no', 'Malzeme no', 'Malzeme adı', 'Durum', 'Adet', 'İlerleme', 'Plan bitiş', 'Termin']);
     const ac = within(tablo).getByRole('button', { name: /UE-0001/ });
     expect(ac.getAttribute('aria-expanded')).toBe('false');
     expect(within(b).queryByLabelText('UE-0001 ayrıntısı')).toBeNull();

@@ -183,6 +183,12 @@ function emirSutunlari(d: RrDurumu, sira: ReadonlyMap<string, number>): Sutun<Em
     },
     { anahtar: 'malzemeNo', baslik: 'Malzeme no', sirala: true, mono: true, kirilmaz: true, hucre: (s) => urunBul(s.emir)?.code ?? null, csv: (s) => urunBul(s.emir)?.code ?? null },
     { anahtar: 'malzemeAdi', baslik: 'Malzeme adı', sirala: true, kes: true, kartTamSatir: true, hucre: (s) => urunBul(s.emir)?.name ?? null, csv: (s) => urunBul(s.emir)?.name ?? null },
+    // Durum ad'dan hemen sonra: 1280'de kesilmeden, 768'de kaydırmadan görünür (Üretim Emirleri listesindeki sıra).
+    {
+      anahtar: 'durum', baslik: 'Durum', sirala: true, kartRozet: true,
+      hucre: (s) => <span className="tc-rr3-durum" data-durum={s.emir.status} data-ton={durumGosterimi(s.emir).ton}>{durumAdi(s.emir)}</span>,
+      csv: (s) => durumAdi(s.emir),
+    },
     {
       anahtar: 'adet', baslik: 'Adet', sirala: true, hizala: 'sag', mono: true, kirilmaz: true,
       hucre: (s) => `${sayi(s.emir.qty)} ${urunBul(s.emir)?.unit ?? ''}`.trim(), csv: (s) => s.emir.qty,
@@ -214,11 +220,6 @@ function emirSutunlari(d: RrDurumu, sira: ReadonlyMap<string, number>): Sutun<Em
         );
       },
       csv: (s) => planMetni(planOzeti(d, d.planYerlesim, s.emir, d.planCanli)).metin,
-    },
-    {
-      anahtar: 'durum', baslik: 'Durum', sirala: true, kartRozet: true,
-      hucre: (s) => <span className="tc-rr3-durum" data-durum={s.emir.status} data-ton={durumGosterimi(s.emir).ton}>{durumAdi(s.emir)}</span>,
-      csv: (s) => durumAdi(s.emir),
     },
     { anahtar: 'termin', baslik: 'Termin', sirala: true, mono: true, kirilmaz: true, hucre: (s) => (s.emir.due ? tarih(s.emir.due) : null), csv: (s) => s.emir.due },
     { anahtar: 'tur', baslik: 'Tür', sirala: true, kartta: false, hucre: (s) => turAdi(s.emir.tur), csv: (s) => turAdi(s.emir.tur) },

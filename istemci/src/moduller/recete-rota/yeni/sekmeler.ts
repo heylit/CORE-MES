@@ -1,4 +1,5 @@
 import { createElement, lazy, Suspense, type ComponentType } from 'react';
+import { Navigate } from 'react-router-dom';
 import { IKINCI_MENULER } from '#paylasilan/sayfalar.ts';
 import { DurumKutusu } from '../../../ortak/arayuz/index.ts';
 import type { SimgeAdi } from '../../../ortak/tasarim/simgeler.ts';
@@ -45,6 +46,12 @@ function tembel<M>(yukle: () => Promise<M>, sec: (m: M) => ComponentType<EkranOz
 const UretimEmirleri = tembel(yukleyiciler.emirler, (m) => m.UretimEmirleri);
 const Stok = tembel(yukleyiciler.emirler, (m) => m.Stok);
 const UrunVeRotalar = tembel(yukleyiciler.rotalar, (m) => m.UrunVeRotalar);
+const OPERASYON_TIPLERI = '/istasyonlar/operasyon-tipleri';
+const OperasyonKatalogu = tembel(yukleyiciler.rotalar, (m) => m.Operasyonlar);
+// 4101-2: katalog İstasyonlar > Operasyon tipleri'ndedir; o sayfayı açamayan rol (kalite, proses mühendisi) kataloğu burada görmeye devam eder.
+const Operasyonlar: ComponentType<EkranOzellikleri> = (o) => (o.yetki.istasyonSayfasi
+  ? createElement(Navigate, { to: OPERASYON_TIPLERI, replace: true })
+  : createElement(OperasyonKatalogu, o));
 const Sureler = tembel(yukleyiciler.kaynaklar, (m) => m.Sureler);
 const Malzemeler = tembel(yukleyiciler.kaynaklar, (m) => m.Malzemeler);
 const Kaynaklar = tembel(yukleyiciler.kaynaklar, (m) => m.Kaynaklar);
@@ -61,6 +68,7 @@ type Madde = (typeof menu)['gruplar'][0]['maddeler'][number];
 // 4101-2: menüden kalkan ama işlevi henüz sahibinin ekranına taşınmamış bölümler. Menüde görünmez; adresi ve iç bağlantıları (Takımhane,
 // Plan kokpiti, rota paneli) çalışır. İşlev taşınınca madde buradan silinir ve adres YONLENENLER'e geçer.
 export const GIZLI_SEKMELER = [
+  { anahtar: 'ops', baslik: 'Operasyonlar', yol: '/recete-rota/ops', simge: 'edit', islem: 'sayfa.recete-rota' },
   { anahtar: 'stock', baslik: 'Stok', yol: '/recete-rota/stock', simge: 'box', islem: 'sayfa.recete-rota' },
   { anahtar: 'items', baslik: 'Malzemeler', yol: '/recete-rota/items', simge: 'cube', islem: 'sayfa.recete-rota' },
   { anahtar: 'res', baslik: 'Kaynaklar', yol: '/recete-rota/res', simge: 'cpu', islem: 'sayfa.recete-rota' },
@@ -70,7 +78,6 @@ export const GIZLI_SEKMELER = [
 
 // 4101-2: içeriği başka sayfada olan bölümler; eski adres ve iç bağlantı oraya gider (yer imleri kırılmasın).
 export const YONLENENLER = {
-  ops: '/istasyonlar/operasyon-tipleri',
   kapanis: '/uretim-emirleri/kapanis',
 } as const;
 export type YonlenenAnahtar = keyof typeof YONLENENLER;
@@ -82,6 +89,7 @@ export const EKRANLAR: Record<SekmeAnahtari, { ekran: ComponentType<EkranOzellik
   orders: { ekran: UretimEmirleri, parca: 'R3' },
   stock: { ekran: Stok, parca: 'R3' },
   schema: { ekran: UrunVeRotalar, parca: 'R1' },
+  ops: { ekran: Operasyonlar, parca: 'R1' },
   sureler: { ekran: Sureler, parca: 'R2' },
   items: { ekran: Malzemeler, parca: 'R2' },
   res: { ekran: Kaynaklar, parca: 'R2' },

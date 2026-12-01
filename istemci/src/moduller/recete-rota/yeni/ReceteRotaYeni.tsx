@@ -26,6 +26,8 @@ export const BOLUM_ACIKLAMALARI: Readonly<Record<SekmeAnahtari, string | null>> 
     + 'arasında bu sırayla paylaştırılır. Taslak emirler plana girmez.',
   stock: 'Eldeki serbest stoktur; statülü miktar üretimdeki yarı parçadır ve aşağıda ayrıca görünür. Stok hareketleri Stok sayfasıyla ortaktır.',
   schema: null,
+  ops: 'Operasyon kataloğu İstasyonlar\'ın operasyon tiplerinden okunur ve 13 grupla gruplanır; ekle ve değiştir İstasyonlar kaydına yazılır. '
+    + 'Akış şemasında adım eklerken bu listeden seçersin; değerler adıma kopyalanır ve adımda ayrıca değiştirilebilir.',
   sureler: 'Her rota adımının teorik süresi ve gerçekleşen ölçümü. Çevrim = işlem + değişim; Değişim % = değişim ÷ işlem × 100 '
     + '(işlem boş ya da 0 ise boş). Plan teorik süreyle hesaplanır. Gerçekleşen değer elle girilir ya da terminalden gelir ve ölçüm olarak bekler; '
     + 'kabul edilince ürünün rota taslağına teorik süre olarak yazılır, taslak yürürlüğe girince plan onu kullanır.',
