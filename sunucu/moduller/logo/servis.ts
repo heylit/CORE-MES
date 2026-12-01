@@ -22,7 +22,7 @@ import {
 import type { GidenIzlemeDurumu, LogoCari, LogoKullanimSatiri, LogoMalzemeKarti, LogoStokSatiri, Sayfa } from './kurallar.ts';
 import type { FisDurumSorusu, GonderilecekKarsilama, GonderilecekMalzemeFisi, StokFisi, StokFisSatiri, GonderilecekSatisSiparisi, GonderilecekSatisTeklifi, GonderilecekSiparis, GonderilecekTalep, GuncellenecekSiparisSatiri, HizmetYonu, KopruSonucu } from './kurallar.ts';
 import * as s from './sorgular.ts';
-import { BELGE_ARAMA_GIDEN_TURU, BELGE_ARAMA_TURU, crmDurumu, crmKodlari, crmSorguyuKeser, crmSorunu, seciliCrmEngeli, crmSorulurMu, PROJE_AYARI, ROZET_BELGELERI, belgeRozetDurumu, teklifBeklerkenSiparisRozeti, bekleyenTaze, projeBekliyorMetni, projeBekliyorNedeni, projeliGovde, satisSiparisiProjesi } from './kurallar.ts';
+import { BELGE_ARAMA_GIDEN_TURU, BELGE_ARAMA_TURU, gonderilemiyorDurumu, crmDurumu, crmKodlari, crmSorguyuKeser, crmSorunu, seciliCrmEngeli, crmSorulurMu, PROJE_AYARI, ROZET_BELGELERI, belgeRozetDurumu, teklifBeklerkenSiparisRozeti, bekleyenTaze, projeBekliyorMetni, projeBekliyorNedeni, projeliGovde, satisSiparisiProjesi } from './kurallar.ts';
 import { projeGetir, siparisinProjeleri } from '../projeler/disari.ts';
 import { logoSiraBelgeleri, logoSiralari, logoSiparisTeklifSiralari } from '../siparisler/disari.ts';
 import { aramayiHatirla, baglanacakBelge, baglanacakOzeti, bulguBaglamasi, satisElleEngeli } from './elle-bag.ts';
@@ -1876,6 +1876,7 @@ export async function hazirlik(db: Db, kopru: KopruIstemcisi | null, ortam: Logo
     baglantiHatasi: sonBaglantiHatasi(),
     yazilamiyor: yazmaUyarisi(),
     yazmaAcik: yazmaAcikZamani(),
+    gonderilemiyor: gonderilemiyorDurumu(await s.gonderimNobeti(db), new Date()),
   };
 }
 

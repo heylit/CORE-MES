@@ -93,6 +93,8 @@ export const logoHazirlikCevabi = z.object({
   yazilamiyor: logoYardimciBaglantiHatasi.nullable().optional(),
   // 4092: yazma oturumunun son açık görüldüğü an (başarılı yazma ya da oturum denemesi); süreç yeniden başladıysa null. Alan sonradan eklendi.
   yazmaAcik: zamanSemasi.nullable().optional(),
+  // 4112: Logo'ya ulaşılamadan bekleyen belge varken son ulaşmadan 24 saatten uzun süre geçtiyse kaç gündür; yoksa null. Alan sonradan eklendi.
+  gonderilemiyor: z.object({ gun: z.number().int().min(0), sonUlasma: zamanSemasi.nullable(), bekleyen: z.number().int().min(1) }).nullable().optional(),
 });
 
 export const BAGLANTI_KONTROL_SONUCLARI = ['tamam', 'hata', 'atlandi'] as const;
