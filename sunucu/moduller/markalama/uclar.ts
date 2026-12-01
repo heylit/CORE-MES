@@ -1,11 +1,11 @@
 import { uc } from '#cekirdek/uc.ts';
 import {
   birimAyrintisiCevabi, birimSemasi, birimSorgusu, birimlerCevabi, dogrulaGovdesi, durumGovdesi, emirAraCevabi, emirAraSorgusu, emirOzetiCevabi,
-  emirOzetiSorgusu, emirParametresi, idParametresi, isTanimiCevabi, isTanimiSorgusu, malzemeParametresi, operasyonlarCevabi, markalaGovdesi, onizlemeCevabi, onizlemeSorgusu, tanimAktiflikGovdesi, tanimEkleGovdesi, tanimKaydetGovdesi, tanimSemasi, tanimSorgusu,
+  emirOzetiSorgusu, emirParametresi, idParametresi, istasyonOperasyonlariCevabi, isTanimiCevabi, isTanimiSorgusu, malzemeParametresi, operasyonlarCevabi, markalaGovdesi, onizlemeCevabi, onizlemeSorgusu, tanimAktiflikGovdesi, tanimEkleGovdesi, tanimKaydetGovdesi, tanimSemasi, tanimSorgusu,
   tanimEmirleriCevabi, tanimlarCevabi,
 } from '#paylasilan/sozlesme/markalama.ts';
 import {
-  birimGetir, birimler, dogrula, durumDegistir, emirAra, emirOperasyonlari, emirOzeti, isTanimi, malzemeOperasyonlari, markala, onizleme, tanimAktiflik, tanimEkle, tanimEmirleri, tanimGetir, tanimKaydet,
+  birimGetir, birimler, dogrula, durumDegistir, emirAra, emirOperasyonlari, emirOzeti, isTanimi, istasyonOperasyonlari, malzemeOperasyonlari, markala, onizleme, tanimAktiflik, tanimEkle, tanimEmirleri, tanimGetir, tanimKaydet,
   tanimlar,
 } from './servis.ts';
 
@@ -79,6 +79,10 @@ export const uclar = [
   uc({
     yontem: 'GET', yol: '/markalama/emirler/:emirId/tanim', yetki: OKUMA, parametre: emirParametresi, sorgu: isTanimiSorgusu, cevap: isTanimiCevabi,
     isle: ({ db, parametre, sorgu }) => isTanimi(db, parametre.emirId, sorgu.opNo),
+  }),
+  uc({
+    yontem: 'GET', yol: '/markalama/istasyon-operasyonlari', yetki: OKUMA, cevap: istasyonOperasyonlariCevabi,
+    isle: ({ db }) => istasyonOperasyonlari(db),
   }),
   uc({
     yontem: 'GET', yol: '/markalama/malzemeler/:malzemeId/operasyonlar', yetki: OKUMA, parametre: malzemeParametresi, cevap: operasyonlarCevabi,

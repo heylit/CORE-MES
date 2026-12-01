@@ -9,6 +9,9 @@ export const kayitAramaKaynaklari: readonly KayitAramaKaynagi<Db>[] = [
 export { malzemeKartiIzleri } from './sorgular.ts';
 // Tanımın rota operasyonu (3250 b): rota yürürlükteki operasyonları verir; bağı kablolama.ts kurar (ADR 0006 madde 6).
 export { operasyonCozucusuKaydet as markalamaOperasyonCozucusu } from './servis.ts';
+// 4072: markalama istasyonuna giden rota adımlarını rota verir; bağı kablolama/markalama.ts kurar.
+export { kaynakAdimCozucusuKaydet as markalamaKaynakAdimCozucusu } from './servis.ts';
+export type { KaynakAdimCozucusu as MarkalamaKaynakAdimCozucusu } from './servis.ts';
 export type { MarkalamaOperasyonu, OperasyonCozucusu } from './servis.ts';
 // Değişiklik Yönetimi konfigürasyon kilidi (3998-6; 3998 b): tanımların kayıtlı sürümleri (yeni önce); yetki denetlemez.
 export { parcaninMarkalamaSurumleri as parcaninMarkalamaTanimlari, type MarkalamaSurumKaydi } from './sorgular.ts';
