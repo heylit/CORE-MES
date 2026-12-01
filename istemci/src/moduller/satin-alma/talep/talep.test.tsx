@@ -76,6 +76,17 @@ const sar = (cocuk: ReactNode, adres = '/taleplerim') => render(
   </MemoryRouter>,
 );
 
+type Sorgu = Pick<typeof screen, 'getAllByRole'>;
+// Tablo satırında (ilk hücre metniyle bulunur) sütun anahtarının hücre metni; sütun yoksa null.
+function hucre(tablo: Sorgu, satir: string, sutun: string): string | null {
+  const tr = tablo.getAllByRole('row').find((r: HTMLElement) => [...r.querySelectorAll('td')].some((td) => td.textContent === satir));
+  if (!tr) throw new Error(`satır yok: ${satir}`);
+  return tr.querySelector(`td[data-sutun="${sutun}"]`)?.textContent ?? null;
+}
+// Tablo boş hücreye "—" ve ekran okuyucu için "Girilmemiş" yazar.
+const BOS = '—Girilmemiş';
+const basliklar = (tablo: Sorgu) => tablo.getAllByRole('columnheader').map((th: HTMLElement) => th.getAttribute('data-sutun')).filter(Boolean);
+
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); onListe = ON_TALEPLER; kartListesi = KARTLAR; });
 
 describe('Ana sayfadan talep (#375)', () => {
@@ -662,10 +673,63 @@ describe('Planlama menüsünde Taleplerim sayfası (12.10.2026)', () => {
     const satir = screen.getByRole('button', { name: 'Aç: ST-2026-001' });
     expect(screen.getByText('Fason adım')).toBeTruthy();
     fireEvent.click(satir);
-    // 3712: işlenen malzeme çerçeveli blokta: parça, Rev, adet ve rota adımı.
-    expect(document.querySelector('.sa-islenen')?.textContent).toBe('İşlenen malzemeDeneme flanşMM-00009Rev B2 adetUE-000031 · Op 30');
+    // 4086: işlenen malzeme (parça, kod, Rev), fason adım ve miktar kalem tablosunda ayrı sütunlardır.
+    const kalem = within(screen.getByRole('table', { name: 'ST-2026-001 kalemleri' }));
+    expect(hucre(kalem, 'Deneme serbest', 'islenen')).toBe('Deneme flanşMM-00009 · Rev B');
+    expect(hucre(kalem, 'Deneme serbest', 'fason')).toBe('UE-000031 · Op 30');
+    expect(hucre(kalem, 'Deneme serbest', 'miktar')).toBe('2 adet');
     fireEvent.click(screen.getByRole('button', { name: /^Hepsi/ }));
     fireEvent.change(screen.getByLabelText('Ara'), { target: { value: 'talep 12' } });
     await waitFor(() => expect(screen.getAllByRole('button', { name: /^(Aç|Kapat): ST-2026-0/ })).toHaveLength(1));
+  });
+});
+
+describe('4086: ön talepler ve kalem listesi tablodur', () => {
+  it('ön talepler türüne göre üç tablodur; her tür kendi sütunlarıyla, değer kendi hücresinde', async () => {
+    onListe = { onTalepler: [ON_TALEP, PLAN_TALEBI, SATIS_TALEBI], yoksayilanlar: [] };
+    sunucuKur();
+    sar(<TaleplerimSayfasi />);
+    const fason = within(await screen.findByRole('table', { name: 'Rotadaki fason adımlar' }));
+    expect(basliklar(fason)).toEqual(['sec', 'emir', 'adim', 'malzeme', 'miktar', 'gereken', 'firma', 'sure', 'gidis', 'eylem']);
+    expect(hucre(fason, 'UE-000031', 'malzeme')).toBe('MM-00009 Deneme flanş');
+    expect(hucre(fason, 'UE-000031', 'firma')).toBe('Deneme Fason A');
+    expect(hucre(fason, 'UE-000031', 'miktar')).toBe('12 adet');
+    const plan = within(screen.getByRole('table', { name: 'Plan ihtiyacı' }));
+    expect(basliklar(plan)).toEqual(['sec', 'malzeme', 'ad', 'miktar', 'gereken', 'emirler', 'hesap', 'talep', 'eylem']);
+    expect(hucre(plan, 'HM-00007', 'hesap')).toBe('Eksik 10 − açık sipariş 2 − açık talep 1,5 = 6,5 adet Stok kaydı yok');
+    expect(hucre(plan, 'HM-00007', 'emirler')).toBe('UE-000031, UE-000032');
+    const satis = within(screen.getByRole('table', { name: 'Satış siparişi kalemleri' }));
+    expect(hucre(satis, 'ORN-SS-008', 'musteri')).toBe('Deneme Müşteri');
+    expect(within(satis.getByRole('row', { name: /ORN-SS-008/ })).queryByRole('button', { name: 'Yoksay' }), 'satış kalemi yoksayılmaz').toBeNull();
+  });
+
+  it('ön talep tablosu Gereken sütununa göre sıralanır; boş tarih sonda kalır', async () => {
+    onListe = { onTalepler: [
+      { ...ON_TALEP, isEmriId: 1, emirNo: 'UE-000001', gerekenTarih: '2026-11-20' },
+      { ...ON_TALEP, isEmriId: 2, emirNo: 'UE-000002', gerekenTarih: null },
+      { ...ON_TALEP, isEmriId: 3, emirNo: 'UE-000003', gerekenTarih: '2026-11-05' },
+    ], yoksayilanlar: [] };
+    sunucuKur();
+    sar(<TaleplerimSayfasi />);
+    const fason = within(await screen.findByRole('table', { name: 'Rotadaki fason adımlar' }));
+    const sira = () => fason.getAllByRole('row').slice(1).map((r) => r.querySelector('td[data-sutun="emir"]')?.textContent);
+    expect(sira()).toEqual(['UE-000001', 'UE-000002', 'UE-000003']);
+    fireEvent.click(fason.getByRole('columnheader', { name: 'Gereken' }).querySelector('button')!);
+    await waitFor(() => expect(sira()).toEqual(['UE-000003', 'UE-000001', 'UE-000002']));
+  });
+
+  it('kalem tablosunda bütün kalemlerde boş sütun yoktur; onay bekleyen şartlı alternatif sütunda "Onayınızda" yazar', async () => {
+    const sartli = { teklifId: '00000000-0000-4000-8000-000000000901', alternatif: { kalite: '6082', durum: null, yuzey: null, olcu: {} }, nedenler: [], izin: null, izinZaman: null, izinNotu: null };
+    vi.stubGlobal('fetch', vi.fn(async () => json(200, { talepler: [talep(5, { kalemler: [
+      { id: '00000000-0000-4000-8000-000000000801', ad: 'Deneme çubuk', miktar: '6', birim: 'adet', kartBekliyor: false, uygulanan: null, fasonAdim: null, sartliAlternatifler: [sartli] },
+      { id: '00000000-0000-4000-8000-000000000802', ad: 'Deneme lama', miktar: '1', birim: 'adet', kartBekliyor: false, uygulanan: null, fasonAdim: null },
+    ] })], toplam: 1 } satisfies TaleplerimCevabi)));
+    sar(<Taleplerim tam />);
+    fireEvent.click(await screen.findByRole('button', { name: /^Aç: / }));
+    const kalem = within(await screen.findByRole('table', { name: 'ST-2026-005 kalemleri' }));
+    expect(basliklar(kalem)).toEqual(['kalem', 'miktar', 'alternatif']);
+    expect(hucre(kalem, 'Deneme çubuk', 'alternatif')).toBe('Onayınızda');
+    expect(hucre(kalem, 'Deneme lama', 'alternatif')).toBe(BOS);
+    expect(screen.getByText('Onayınızı bekliyor')).toBeTruthy();
   });
 });
