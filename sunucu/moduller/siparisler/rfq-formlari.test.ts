@@ -100,7 +100,11 @@ describe('siparisler RFQ formları (3902; gerçek PostgreSQL, gerçek giriş)', 
     assert.deepEqual(ticari?.sorular.find((q) => q.anahtar === 'teslim-sekli')?.secenekler,
       ['İşyerinde teslim (EXW)', 'Taşıyıcıya teslim (FCA)', 'Belirlenen yerde teslim (DAP)', 'Gümrük vergisi ödenmiş teslim (DDP)']);
     assert.deepEqual(ticari?.sorular.map((q) => q.anahtar), ['teslim-sekli', 'odeme', 'cerceve', 'fiyat-gecerlilik']);
-    assert.equal(rfqSablonu?.surum, 2);
+    // 4055 a: malzeme sertifikası EN 10204 belge adıyla, kod parantezde; ipucu yerinde. İki göç, şablon sürümü 3.
+    const teknik = rfqSablonu?.icerik.bolumler.find((b) => b.anahtar === 'teknik')?.sorular.find((q) => q.anahtar === 'malzeme-sertifikasi');
+    assert.deepEqual(teknik?.secenekler, ['Gerekmez', 'Uygunluk beyanı (2.1)', 'Deney raporu (2.2)', 'Muayene belgesi (3.1)', 'Bağımsız onaylı muayene belgesi (3.2)']);
+    assert.equal(teknik?.ipucu, 'EN 10204');
+    assert.equal(rfqSablonu?.surum, 3);
     assert.equal((await oku((await girisYap('satis')).cerez, '/siparisler/rfq-form-sablonlari')).statusCode, 200);
     assert.equal((await oku((await girisYap('operator')).cerez, '/siparisler/rfq-form-sablonlari')).statusCode, 403);
   });

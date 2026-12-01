@@ -2,7 +2,7 @@ import type { FormSablonIcerigi, FormSorusu, RfqFormTuru } from '#paylasilan/soz
 import type { RfqAyrintisi } from '#paylasilan/sozlesme/siparisler-rfq.ts';
 import type { BelgeBolumu, BelgeModeli } from '../../ortak/pdf/index.ts';
 import { miktarMetni, zamanMetni } from './gorunum.ts';
-import { EVET_HAYIR, RFQ_DURUMU, RFQ_FORMU, SORU_DURUMU, agirlikMetni, agirlikliPuan, bolumBasligi, puanAdi, puanCumlesi } from './rfq-gorunum.ts';
+import { EVET_HAYIR, RFQ_DURUMU, RFQ_FORMU, SORU_DURUMU, agirlikMetni, agirlikliPuan, bolumBasligi, listeIpucu, puanAdi, puanCumlesi, secimCevabi } from './rfq-gorunum.ts';
 
 // Kaydedilmiş RFQ formunun kağıdı: kaydın kendi soruları ve cevapları (şablon sonra değişse de belge aynı kalır).
 
@@ -13,7 +13,7 @@ function cevapDuz(q: FormSorusu, deger: string | null): string {
   if (q.tip === 'durum') return SORU_DURUMU[deger as keyof typeof SORU_DURUMU]?.etiket ?? deger;
   if (q.tip === 'evet-hayir') return EVET_HAYIR[deger as keyof typeof EVET_HAYIR] ?? deger;
   if (q.tip === 'puan') return `${deger} / 5${puanAdi(deger) === null ? '' : ` ${puanAdi(deger) ?? ''}`} (${agirlikMetni(q.agirlik)})`;
-  return deger;
+  return secimCevabi(q, deger);
 }
 
 export function rfqFormBelgesi(
@@ -36,7 +36,7 @@ export function rfqFormBelgesi(
     if (b.sorular.length === 0) continue;
     bolumler.push({ tur: 'baslik', metin: bolumBasligi(tur, b.anahtar) }, {
       tur: 'liste',
-      satirlar: b.sorular.map((q) => ({ etiket: q.metin, deger: cevapDuz(q, kayit.cevaplar[q.anahtar]?.deger ?? null), not: kayit.cevaplar[q.anahtar]?.not ?? null })),
+      satirlar: b.sorular.map((q) => ({ etiket: listeIpucu(q) === null ? q.metin : `${q.metin} (${listeIpucu(q) ?? ''})`, deger: cevapDuz(q, kayit.cevaplar[q.anahtar]?.deger ?? null), not: kayit.cevaplar[q.anahtar]?.not ?? null })),
     });
   }
   if (tur === 'go-no-go') {
