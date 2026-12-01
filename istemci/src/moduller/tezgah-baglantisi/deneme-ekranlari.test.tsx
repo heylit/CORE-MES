@@ -175,6 +175,26 @@ describe('Tezgâh deneme ölçütleri (kart 4128)', () => {
     expect(screen.getByText('ORN-P-330-OP30.NC')).toBeTruthy();
   });
 
+  it('Sayım: birden çok Proses NC adı ayrı ögelerde sarar; satır sarmayan (nowrap) not satırı değildir', async () => {
+    const asil = CEVAP['sayim']!;
+    const ADLAR = ['ORN-P-100-OP20-KABA-ISLEME.NC', 'ORN-P-100-OP20-INCE-ISLEME.NC', 'ORN-P-100-OP20-DELIK.NC'];
+    CEVAP['sayim'] = () => {
+      const v = ORNEK_SAYIM();
+      v.makineler[0]!.isler[0] = { ...v.makineler[0]!.isler[0]!, ncProgramlari: ADLAR };
+      return v;
+    };
+    try {
+      ac(<Sayim />);
+      await screen.findByText('ORN-IE-1042 · OP 20');
+      for (const ad of ADLAR) expect(screen.getAllByText(ad).every((e) => e.classList.contains('tc-tzb-nc-ad'))).toBe(true);
+      const satir = screen.getAllByText('Proses NC:')[0]!.parentElement!;
+      expect(satir.classList.contains('tc-tzb-nc')).toBe(true);
+      expect(satir.classList.contains('tc-tzb-not-satir')).toBe(false);
+    } finally {
+      CEVAP['sayim'] = asil;
+    }
+  });
+
   it('Geçiş: kumandanın vermediği alarm "Ölçülemez" yazar, eksik sayılmaz; kaynak seçimi kaydedilir', async () => {
     const govdeler: unknown[] = [];
     sunucuKur();

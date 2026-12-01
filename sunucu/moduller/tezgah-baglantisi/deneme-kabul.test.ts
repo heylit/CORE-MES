@@ -321,6 +321,7 @@ describe('Geçiş ölçütlerini ölçülebilir kılan düzeltmeler (kart 4128)'
 
   test('NC kaydıyla eşleşme: büyük-küçük harf ve Türkçe I/İ/ı farkı bozmaz; uzantı yalnız bir yanda varsa yok sayılır', () => {
     assert.equal(ncAdAnahtari('ORN-PIİı.H'), ncAdAnahtari('orn-piii.h'));
+    assert.equal(ncAdAnahtari('  ORN-P1.NC '), ncAdAnahtari('orn-p1.nc'), 'baş ve sondaki boşluk yok sayılır');
     assert.equal(programEslesmesi(['TNC:\\ORN\\orn-pıi-op10.h'], ['ORN-PII-OP10.H'], 'ORN-PII', '10'), 'kesin');
     assert.equal(programEslesmesi(['TNC:\\ORN\\ORN-PİI-OP10.H'], ['orn-pii-op10.h'], 'ORN-PII', '10'), 'kesin');
     assert.equal(programEslesmesi(['O1204'], ['O1204.NC'], 'ORN-P1', '10'), 'kesin');
@@ -414,5 +415,7 @@ describe('Heidenhain alarm kaynağı seçimi ve gölge mod (kart 4128, gerçek P
     assert.deepEqual([h1?.alarmKaynagi, h1?.olcutler.find((x) => x.olcut === 'alarm-okunuyor')?.olculemez], ['terminal', true]);
     assert.equal((await sec(null)).cihazlar.find((c) => c.cihazAdi === 'ORN-H1')?.alarmKaynagi, null);
     await assert.rejects(o().vt.tx((db) => alarmKaynagiYaz(db, 'ORN-H1', 'baska' as 'smartes', yoneticiId)), /tezgah_makine_esleme_alarm_kaynagi/);
+    await assert.rejects(o().vt.tx((db) => deneme.alarmKaynagiKaydet(db, yonetici, 'ORN-YOK', 'smartes')), /Tezgâh bulunamadı/);
+    assert.equal((await o().sahip.sorgu<{ n: number }>("SELECT count(*)::int AS n FROM tezgah_makine_esleme WHERE cihaz_adi = 'ORN-YOK'"))[0]?.n, 0, 'bilinmeyen cihaza satır yazılmaz');
   });
 });

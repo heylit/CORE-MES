@@ -75,6 +75,7 @@ describe('tezgah-baglantisi kuralları (kart 3373)', () => {
     assert.equal(varlikCoz('D&#xDC;&#350;&#xDC;K'), 'DÜŞÜK', 'tek kodlanmış');
     assert.equal(varlikCoz('D&amp;#220;&amp;#x15E;&amp;#xDC;K'), 'DÜŞÜK', 'ondalık ve onaltılık karışık');
     assert.equal(varlikCoz('A &amp;lt; B'), 'A &lt; B', 'adlı varlık ikinci turda çözülmez');
+    assert.equal(varlikCoz('&amp;#220; &amp;lt;'), 'Ü &lt;', 'ikinci tur yalnız sayısal: aynı metindeki adlı varlık kalır');
     assert.equal(varlikCoz('&amp;#38;#xDC;'), '&#xDC;', 'üçüncü tur yok: iki turdan sonra kalan kod bırakılır');
     assert.equal(varlikCoz('ORN &amp; DÜZ'), 'ORN & DÜZ');
   });

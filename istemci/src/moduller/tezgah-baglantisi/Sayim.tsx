@@ -61,7 +61,9 @@ const sutunlar = (tezgahK: number): Sutun<Is>[] => [
         <Rozet ton={ESLESME[i.programEslesmesi].ton}>{ESLESME[i.programEslesmesi].metin}</Rozet>
         {i.programDegisti === true && <span className="tc-tzb-alt tc-tzb-eski tc-tzb-not-satir tc-tzb-not-sol" title="Onaylı program dosyasının boyutu ya da tarihi sonradan değişti"><Simge ad="alert" boyut="k" /><span>Program değişti</span></span>}
         {i.programlar.length > 0 && <span className="tc-tzb-alt tc-tzb-mono">{i.programlar.join(', ')}</span>}
-        {i.ncProgramlari.length > 0 && <span className="tc-tzb-alt tc-tzb-not-satir"><span>Proses NC:</span> <span className="tc-tzb-mono">{i.ncProgramlari.join(', ')}</span></span>}
+        {i.ncProgramlari.length > 0 && (
+          <span className="tc-tzb-alt tc-tzb-nc"><span>Proses NC:</span>{i.ncProgramlari.map((ad) => <span key={ad} className="tc-tzb-mono tc-tzb-nc-ad">{ad}</span>)}</span>
+        )}
       </>
     ),
   },
