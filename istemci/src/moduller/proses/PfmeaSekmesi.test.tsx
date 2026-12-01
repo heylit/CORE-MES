@@ -120,7 +120,7 @@ describe('PFMEA tek matris (3848-2, 4053)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Yüksek · 1' }));
     expect(within(tablo).queryByText('Yüzey')).toBeNull();
     expect(within(tablo).queryByText('OP 40 · Son kontrol'), 'süzgeçte zincirsiz adım yok').toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'Fason · 1' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Fason zinciri · 1' }));
     expect(within(tablo).getByText('Sertlik düşük')).toBeTruthy();
     expect(within(tablo).queryByText('Çap büyük')).toBeNull();
   });
