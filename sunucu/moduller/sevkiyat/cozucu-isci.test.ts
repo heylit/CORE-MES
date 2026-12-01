@@ -60,3 +60,9 @@ test('4115: süre sırada beklerken de işler; sıradan düşen çözüm yer tut
   await Promise.all(ilkler);
   assert.equal((await ayriCoz({ ag, istekler: [istek('sure')] })).planlar.length, 1);
 });
+
+test('4115: sınırdan fazla eşzamanlı çözüm sırayla hepsi biter (yer bırakılınca bekleyen uyanır)', async () => {
+  const sonuclar = await Promise.all(Array.from({ length: 5 }, () => ayriCoz({ ag, istekler: [istek('sure')] })));
+  assert.equal(sonuclar.length, 5);
+  for (const s of sonuclar) assert.deepEqual(s.planlar[0], sonuclar[0]!.planlar[0]);
+});
