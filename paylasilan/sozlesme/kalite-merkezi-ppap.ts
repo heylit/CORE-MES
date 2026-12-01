@@ -17,7 +17,7 @@ export const PPAP_OGE_DURUMLARI = ['tamam', 'eksik', 'bekliyor', 'gerekmez'] as 
 // belirlenmemiş öğe `musteri` döner.
 export const PPAP_GEREKLERI = ['gonder', 'sakla', 'musteri'] as const;
 export const PPAP_MUSTERI_GEREKLERI = ['gonder', 'sakla'] as const;
-export const PPAP_KAYNAKLARI = ['resim', 'proses', 'msa', 'psw', 'elle'] as const;
+export const PPAP_KAYNAKLARI = ['resim', 'proses', 'pfmea', 'msa', 'psw', 'elle'] as const;
 
 const kimlik = z.coerce.number<number>().int().positive().max(2147483647);
 const istegeMetin = (azami: number) =>

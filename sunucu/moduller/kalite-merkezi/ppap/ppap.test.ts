@@ -15,8 +15,10 @@ import { rolAl, rolAta, yoneticiOlustur } from '../../kisiler/disari.ts';
 import { ornekMalzemeNo } from '../../malzemeler/disari.ts';
 import { kimlikCozucu } from '../../oturum/disari.ts';
 import { resimMerkezdenEkle } from '../studyo.ts';
-import { PPAP_ILETILER, halkadan, hazirlik, msadan, ogeDurumu, ogeGeregi, ogeYazmaReddi, pswden, resimden } from './kurallar.ts';
-import { ppapProsesCozucusuKaydet } from './servis.ts';
+import {
+  PPAP_ILETILER, halkadan, hazirlik, msadan, ogeDurumu, ogeGeregi, ogeKaynagi, ogeYazmaReddi, pfmeadan, pswden, resimden, yazmaReddi,
+} from './kurallar.ts';
+import { parcaninSonPpapDosyasi, ppapPfmeaCozucusuKaydet, ppapProsesCozucusuKaydet } from './servis.ts';
 
 // PPAP dosyası (3975-1): seviye öğenin gereğini belirler, durum kaynağından okunur, elle işaret yalnız kaynağı olmayan öğeyi kapatır.
 const PAROLA = 'dogru-parola-1';
@@ -62,6 +64,18 @@ describe('PPAP kuralları (saf)', () => {
     assert.equal(ogeYazmaReddi(3, 3, { durum: 'tamam', musteriGeregi: null }), null);
     assert.equal(ogeYazmaReddi(3, 3, { durum: null, musteriGeregi: 'gonder' }), 'musteriGeregiSeviye4');
     assert.equal(ogeYazmaReddi(3, 4, { durum: null, musteriGeregi: 'gonder' }), null);
+    assert.equal(ogeYazmaReddi(6, 3, { durum: 'tamam', musteriGeregi: null }), 'kaynakliTamam', 'PFMEA kaynaklıdır');
+  });
+  test('PPAP-12 PFMEA son yayından okunur; yayın yoksa bekliyor; okuma bağlı değilse bilinmez', () => {
+    assert.equal(ogeKaynagi(6).tur, 'pfmea');
+    assert.deepEqual(pfmeadan(null, 7), { durum: null, ozet: null, yol: null });
+    assert.deepEqual(pfmeadan([], 7), { durum: 'bekliyor', ozet: 'Yayınlanmış PFMEA yok', yol: '/proses/pfmea?malzemeNo=7' });
+    assert.deepEqual(pfmeadan([{ revizyon: 1 }, { revizyon: 3 }, { revizyon: 2 }], 7), { durum: 'tamam', ozet: 'Yayın 3', yol: '/proses/pfmea?malzemeNo=7' });
+    assert.deepEqual([2, 11, 14].map((n) => ogeKaynagi(n).tur), ['elle', 'elle', 'elle']);
+  });
+  test('PPAP-13 gönderilen dosyanın içeriği yazılmaz; kapalı dosyada hiçbir şey yazılmaz', () => {
+    assert.deepEqual(['hazirlaniyor', 'gonderildi', 'sartli', 'onaylandi', 'ret'].map((p) => yazmaReddi(p as 'ret')),
+      [null, 'gonderildi', null, 'kapali', 'kapali']);
   });
 });
 
@@ -155,7 +169,7 @@ describe('PPAP dosyası (akış)', () => {
     // Kablolamanın bağladığı gerçek proses okuması yerine boş halka: proses öğeleri bilinmez (null) kalır, sayılar kararlı.
     ppapProsesCozucusuKaydet(bosHalka);
   });
-  after(async () => { ppapProsesCozucusuKaydet(null); await app?.close(); await ortam?.kaldir(); });
+  after(async () => { ppapProsesCozucusuKaydet(null); ppapPfmeaCozucusuKaydet(null); await app?.close(); await ortam?.kaldir(); });
 
   test('PPAP-6 dosya açılır (varsayılan seviye 3), resim ve MSA kaynaktan okunur; aynı resme ikinci açık dosya 409; okur yazamaz, oturumsuz 401', async () => {
     const resimId = await resimAc('PPAP resmi', 3);
@@ -225,7 +239,12 @@ describe('PPAP dosyası (akış)', () => {
     const s = await yaz(yazar, `/kalite-merkezi/ppap/${String(id)}/seviye`, { seviye: 2, surum: 2 });
     assert.equal(s.statusCode, 400, s.body);
     assert.equal(ileti(s), PPAP_ILETILER.kapali);
-    assert.equal((await yaz(yazar, '/kalite-merkezi/ppap', { resimId, neden: 'proses-degisikligi' })).statusCode, 200);
+    const yeni = await yaz(yazar, '/kalite-merkezi/ppap', { resimId, neden: 'proses-degisikligi' });
+    assert.equal(yeni.statusCode, 200, yeni.body);
+    // 3975-2: APQP sekmesine parçanın en yeni dosyası (kapalı olan değil, sonra açılan) gider.
+    const son = await o().vt.tx((db) => parcaninSonPpapDosyasi(db, flans));
+    assert.deepEqual(son, { id: (yeni.json() as PpapDosyaCevabi).dosya.id, revizyon: (yeni.json() as PpapDosyaCevabi).dosya.revizyon, pswDurumu: 'hazirlaniyor' });
+    assert.equal(await o().vt.tx((db) => parcaninSonPpapDosyasi(db, 2147483647)), null);
   });
 
   test('PPAP-9 proses halkaları çözücüden okunur; kaynak-yok öğe elle işarete düşer; aynı dosyaya eşzamanlı iki yazmadan biri geçer', async () => {
@@ -247,6 +266,53 @@ describe('PPAP dosyası (akış)', () => {
       assert.equal((await dosyaOku(okur, id)).dosya.surum, 2);
     } finally {
       ppapProsesCozucusuKaydet(bosHalka);
+    }
+  });
+
+  test('PPAP-10 gönderilen dosyada seviye ve öğe 400; PSW hazırlanıyor\'a dönünce yazılır; şartlı onayda içerik yeniden yazılır', async () => {
+    const resimId = await resimAc('PPAP gonderim', 1);
+    const id = ((await yaz(yazar, '/kalite-merkezi/ppap', { resimId, neden: 'yeni-parca' })).json() as PpapDosyaCevabi).dosya.id;
+    const g = await yaz(kalite, `/kalite-merkezi/ppap/${String(id)}/psw`, { durum: 'gonderildi', surum: 1 });
+    assert.equal(g.statusCode, 200, g.body);
+    assert.deepEqual([(g.json() as PpapDosyaCevabi).dosya.kapali, (g.json() as PpapDosyaCevabi).dosya.surum], [false, 2]);
+    const s = await yaz(yazar, `/kalite-merkezi/ppap/${String(id)}/seviye`, { seviye: 2, surum: 2 });
+    assert.equal(s.statusCode, 400, s.body);
+    assert.equal(ileti(s), PPAP_ILETILER.gonderildi);
+    const e = await yaz(yazar, `/kalite-merkezi/ppap/${String(id)}/ogeler/3`, { durum: 'tamam', musteriGeregi: null, surum: 2 });
+    assert.equal(e.statusCode, 400, e.body);
+    assert.equal(ileti(e), PPAP_ILETILER.gonderildi);
+    assert.equal((await dosyaOku(okur, id)).dosya.surum, 2, 'reddedilen yazma sürümü artırmaz');
+    const geri = await yaz(kalite, `/kalite-merkezi/ppap/${String(id)}/psw`, { durum: 'hazirlaniyor', surum: 2 });
+    assert.equal(geri.statusCode, 200, geri.body);
+    const e2 = await yaz(yazar, `/kalite-merkezi/ppap/${String(id)}/ogeler/3`, { durum: 'tamam', musteriGeregi: null, surum: 3 });
+    assert.equal(e2.statusCode, 200, e2.body);
+    assert.equal((await yaz(kalite, `/kalite-merkezi/ppap/${String(id)}/psw`, { durum: 'sartli', surum: 4 })).statusCode, 200);
+    const e3 = await yaz(yazar, `/kalite-merkezi/ppap/${String(id)}/ogeler/3`, { durum: 'gerekmez', musteriGeregi: null, surum: 5 });
+    assert.equal(e3.statusCode, 200, e3.body);
+  });
+
+  test('PPAP-11 PFMEA öğesi parçanın PFMEA yayınından okunur; yayın yoksa bekliyor; elle tamam 400', async () => {
+    const istenen: number[] = [];
+    let yayinlar: { revizyon: number }[] = [];
+    ppapPfmeaCozucusuKaydet(async (_db, malzemeNo) => { istenen.push(malzemeNo); return yayinlar; });
+    try {
+      const resimId = await resimAc('PPAP PFMEA', 1);
+      const d = (await yaz(yazar, '/kalite-merkezi/ppap', { resimId, neden: 'yeni-parca' })).json() as PpapDosyaCevabi;
+      assert.deepEqual([oge(d, 6).kaynak, oge(d, 6).durum, oge(d, 6).ozet], ['pfmea', 'bekliyor', 'Yayınlanmış PFMEA yok']);
+      assert.ok(istenen.every((n) => n === flans) && istenen.length > 0, 'çözücü dosyanın parçasıyla çağrılır');
+      yayinlar = [{ revizyon: 1 }, { revizyon: 2 }];
+      const d2 = await dosyaOku(okur, d.dosya.id);
+      assert.deepEqual([oge(d2, 6).durum, oge(d2, 6).ozet, oge(d2, 6).yol], ['tamam', 'Yayın 2', `/proses/pfmea?malzemeNo=${String(flans)}`]);
+      assert.equal(d2.dosya.hazir, d.dosya.hazir + 1, 'gönderilecek PFMEA hazır sayılır');
+      const k = await yaz(yazar, `/kalite-merkezi/ppap/${String(d.dosya.id)}/ogeler/6`, { durum: 'tamam', musteriGeregi: null, surum: 1 });
+      assert.equal(k.statusCode, 400, k.body);
+      assert.equal(ileti(k), PPAP_ILETILER.kaynakliTamam);
+      // Bağ yokken PFMEA bilinmez: "bekliyor" uydurulmaz, durum boş kalır.
+      ppapPfmeaCozucusuKaydet(null);
+      const d3 = await dosyaOku(okur, d.dosya.id);
+      assert.deepEqual([oge(d3, 6).kaynak, oge(d3, 6).durum, oge(d3, 6).ozet, oge(d3, 6).yol], ['pfmea', null, null, null], 'bağ yokken bilinmez');
+    } finally {
+      ppapPfmeaCozucusuKaydet(null);
     }
   });
 });

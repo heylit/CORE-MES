@@ -9,7 +9,7 @@ export const DURUM_ADI: Readonly<Record<PpapOgeDurumu, { metin: string; ton: Roz
 };
 export const GEREK_ADI: Readonly<Record<PpapGeregi, string>> = { gonder: 'Gönder', sakla: 'Sakla', musteri: 'Müşteri belirler' };
 export const KAYNAK_ADI: Readonly<Record<PpapKaynagi, string>> = {
-  resim: 'Resim ve balonlar', proses: 'Proses dosyası', msa: 'MSA çalışmaları', psw: 'PSW durumu', elle: 'Elle (kanıt)',
+  resim: 'Resim ve balonlar', proses: 'Proses dosyası', pfmea: 'PFMEA yayını', msa: 'MSA çalışmaları', psw: 'PSW durumu', elle: 'Elle (kanıt)',
 };
 export const NEDEN_ADI: Readonly<Record<PpapNedeni, string>> = {
   'yeni-parca': 'Yeni parça', 'muhendislik-degisikligi': 'Mühendislik değişikliği', 'proses-degisikligi': 'Proses değişikliği',
@@ -41,3 +41,6 @@ export function ayracGruplari(ogeler: readonly PpapOgesi[], seviye: number): Ayr
 
 export const dosyaBasligi = (d: { id: number; parcaKodu: string | null; parcaAdi: string | null; revizyon: string | null }): string =>
   `PPAP-${String(d.id)} · ${[d.parcaKodu, d.parcaAdi].filter(Boolean).join(' ') || 'Parça'}${d.revizyon === null ? '' : `, Rev ${d.revizyon}`}`;
+
+// PSW "gönderildi" iken içerik gönderilen hâliyle kalır (sunucu PPAP-13); onaylanan ya da reddedilen dosya kapalıdır.
+export const icerikYazilir = (d: { kapali: boolean; pswDurumu: PpapPswDurumu }): boolean => !d.kapali && d.pswDurumu !== 'gonderildi';

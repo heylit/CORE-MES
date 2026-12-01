@@ -8,8 +8,8 @@ import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { tarihSaatMetni } from '../../ortak/veri/zaman-metni.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import {
-  APQP_KAPI, APQP_YAZ, FAZ_ADLARI, KARAR_METNI, KARAR_TONU, KAYNAK_METNI, OGE_METNI, PSW_METNI, TESLIMAT_METNI, TESLIMAT_TONU, acikMi, gecerliKapi,
-  seritDurumu,
+  APQP_KAPI, APQP_YAZ, FAZ_ADLARI, KARAR_METNI, KARAR_TONU, KAYNAK_METNI, OGE_METNI, PSW_METNI, PSW_TONU, TESLIMAT_METNI, TESLIMAT_TONU, acikMi,
+  gecerliKapi, seritDurumu,
 } from './apqp-gorunum.ts';
 import { ApqpGantt } from './ApqpGantt.tsx';
 import { SartSatiri } from './SartSatiri.tsx';
@@ -36,6 +36,41 @@ function OgeSecimi({ projeId, apqp, t, acik }: { projeId: number; apqp: ApqpCeva
         onChange={(e) => { if (e.target.value !== '') komut.mutate({ durum: e.target.value as PpapOgeDurumu, surum: apqp.apqp?.surum ?? 1 }); }} />
       {komut.isError && <span className="tc-prj-hata" role="alert">{hataIletisi(komut.error, 'Kaydedilemedi')}</span>}
     </span>
+  );
+}
+
+// 3975-2: parçanın Kalite Merkezi'ndeki PPAP dosyası (parça revizyonu başına, 3975 2 a). APQP'nin kendi öğe ve PSW kaydı değişmez;
+// satır yalnız dosyayı gösterir ve açar. Bilinmiyorsa (Kalite okuma yetkisi yok) satır görünmez.
+const PPAP_YOLU = '/kalite-merkezi/ppap';
+function PpapDosyalari({ parcalar }: { parcalar: ApqpCevabi['parcalar'] }) {
+  const acar = useIslemVar('kalite-merkezi.yaz');
+  const bilinen = parcalar.filter((p) => p.ppap !== null);
+  if (bilinen.length === 0) return null;
+  const coklu = parcalar.length > 1;
+  return (
+    <>
+      <dt className="tc-prj-apqp-ppap-alan">PPAP dosyası</dt>
+      <dd className="tc-prj-apqp-ppap-alan">
+        <ul className="tc-prj-apqp-ppap">
+          {bilinen.map((p) => {
+            const d = p.ppap?.dosya ?? null;
+            return (
+              <li key={p.no}>
+                {coklu && <span className="tc-prj-soluk">{p.kod}</span>}
+                {d === null
+                  ? <><span>Kalite'de dosya yok</span>{acar && <Link to={`${PPAP_YOLU}?yeni=1`}>PPAP dosyası aç</Link>}</>
+                  : (
+                    <>
+                      <Link to={`${PPAP_YOLU}?ac=${String(d.id)}`}>{`PPAP-${String(d.id)}${d.revizyon === null ? '' : ` · Rev ${d.revizyon}`}`}</Link>
+                      <Rozet ton={PSW_TONU[d.pswDurumu]}>{PSW_METNI[d.pswDurumu]}</Rozet>
+                    </>
+                  )}
+              </li>
+            );
+          })}
+        </ul>
+      </dd>
+    </>
   );
 }
 
@@ -130,6 +165,7 @@ export function ApqpSekmesi({ projeId, apqp, acik }: { projeId: number; apqp: Ap
             {apqp.parcalar.length > 1 && <span className="tc-prj-soluk"> (+{apqp.parcalar.length - 1} parça)</span>}</dd>
           <dt>PSW</dt>
           <dd>{kapici ? <PswSecimi projeId={projeId} apqp={apqp} acik={acik} /> : (kayit.pswDurumu === null ? '—' : PSW_METNI[kayit.pswDurumu])}</dd>
+          <PpapDosyalari parcalar={apqp.parcalar} />
           <dt>Açan</dt><dd>{kayit.acanAd ?? '—'} · {tarihSaatMetni(kayit.acilis)}</dd>
         </dl>
         <div className="tc-prj-apqp-serit"><AsamaSeridi etiket="APQP fazları" asamalar={FAZ_ADLARI} sira={sira} durdu={durdu} bilgi={bilgi} /></div>

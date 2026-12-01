@@ -13,7 +13,7 @@ import { denetimYaz } from '../denetim/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
-import { apqpParcaCozucusuKaydet, projeGoreviKademeKayitlari } from './disari.ts';
+import { apqpParcaCozucusuKaydet, apqpPpapCozucusuKaydet, projeGoreviKademeKayitlari } from './disari.ts';
 
 const PAROLA = 'dogru-parola-1';
 
@@ -135,7 +135,7 @@ describe('APQP kaydı ve faz kapısı (3845 dilim 3; gerçek PostgreSQL, gerçek
     apqpParcaCozucusuKaydet(sahteDosya);
     await siparisHazirla();
   });
-  after(async () => { apqpParcaCozucusuKaydet(null); await app?.close(); await ortam?.kaldir(); });
+  after(async () => { apqpParcaCozucusuKaydet(null); apqpPpapCozucusuKaydet(null); await app?.close(); await ortam?.kaldir(); });
 
   test('PRJ-30 APQP açma: aktif projede bir kez, seviye 1-5; açılmamış projede kayıt null; kapanmış projede açılmaz; olmayan proje 404', async () => {
     const p = await projeAc();
@@ -320,6 +320,51 @@ describe('APQP kaydı ve faz kapısı (3845 dilim 3; gerçek PostgreSQL, gerçek
     assert.ok(proses(kisitli).every((t) => t.ozet === null && t.yol === null && t.yolAdi === null));
     assert.ok(kisitli.parcalar.length > 0 && kisitli.parcalar.every((x) => x.parcaRevizyonu === null && x.rotaRevizyonu === null));
     assert.deepEqual(kisitli.teslimatlar.filter((t) => t.kaynak !== 'proses'), tam.teslimatlar.filter((t) => t.kaynak !== 'proses'));
+  });
+
+  test('3975-2 parçanın PPAP dosyası Kalite Merkezi çözücüsünden okunur; bağ yoksa ve Kalite okuması yoksa bilinmez (null)', async () => {
+    const p = await apqpliProje();
+    // Modül koşusunda kablolama gerçek çözücüyü bağlamış olabilir: bağsız durum açıkça kurulur.
+    apqpPpapCozucusuKaydet(null);
+    assert.ok((await apqp(p)).parcalar.every((x) => x.ppap === null), 'bağ yokken bilinmez');
+    const istenen: number[] = [];
+    apqpPpapCozucusuKaydet(async (_db, no) => { istenen.push(no); return Promise.resolve(no % 2 === 0 ? { id: 77, revizyon: 'C', pswDurumu: 'gonderildi' as const } : null); });
+    try {
+      const tam = await apqp(p);
+      assert.ok(tam.parcalar.length > 0);
+      assert.deepEqual(tam.parcalar.map((x) => x.ppap), tam.parcalar.map((x) => ({ dosya: x.no % 2 === 0 ? { id: 77, revizyon: 'C', pswDurumu: 'gonderildi' } : null })));
+      assert.deepEqual(istenen, tam.parcalar.map((x) => x.no));
+      const k = await oku(kalite, `/projeler/${p}/apqp`);
+      assert.equal(k.statusCode, 200, k.body);
+      assert.deepEqual(k.json<ApqpCevabi>().parcalar.map((x) => x.ppap), tam.parcalar.map((x) => x.ppap), 'Kalite okuyan dosyayı görür');
+      const s = await oku(satinAlma, `/projeler/${p}/apqp`);
+      assert.equal(s.statusCode, 200, s.body);
+      assert.ok(s.json<ApqpCevabi>().parcalar.every((x) => x.ppap === null), 'Kalite okuması olmayan görmez');
+      assert.deepEqual(s.json<ApqpCevabi>().teslimatlar.map((t) => t.durum), tam.teslimatlar.map((t) => t.durum), 'APQP teslimatı PPAP dosyasından etkilenmez');
+      // Gizleme Kalite okumasına bağlıdır, Proses okumasına değil: iki işlemi ayıran rollerle ayrı ayrı denenir.
+      const ayiranRol = async (var_: string, yok: string): Promise<string | null> => (await vt().tek<{ kod: string }>(
+        `SELECT r.kod FROM rol r WHERE r.kod <> 'yonetici'
+           AND EXISTS (SELECT 1 FROM rol_islemi i WHERE i.rol_id = r.id AND i.islem IN ('sayfa.projeler', 'projeler.oku'))
+           AND EXISTS (SELECT 1 FROM rol_islemi i WHERE i.rol_id = r.id AND i.islem = $1)
+           AND NOT EXISTS (SELECT 1 FROM rol_islemi i WHERE i.rol_id = r.id AND i.islem = $2)
+         ORDER BY r.kod LIMIT 1`, [var_, yok],
+      ))?.kod ?? null;
+      const yalnizProses = await ayiranRol('proses.oku', 'kalite-merkezi.oku');
+      const yalnizKalite = await ayiranRol('kalite-merkezi.oku', 'proses.oku');
+      assert.ok(yalnizProses !== null || yalnizKalite !== null, 'Proses ve Kalite okumasını ayıran bir rol bulunmalı');
+      if (yalnizProses !== null) {
+        const c = await oku((await girisYap(yalnizProses, yoneticiId)).cerez, `/projeler/${p}/apqp`);
+        assert.equal(c.statusCode, 200, c.body);
+        assert.ok(c.json<ApqpCevabi>().parcalar.every((x) => x.ppap === null), `${yalnizProses}: Proses okuyup Kalite okumayan dosyayı görmez`);
+      }
+      if (yalnizKalite !== null) {
+        const c = await oku((await girisYap(yalnizKalite, yoneticiId)).cerez, `/projeler/${p}/apqp`);
+        assert.equal(c.statusCode, 200, c.body);
+        assert.deepEqual(c.json<ApqpCevabi>().parcalar.map((x) => x.ppap), tam.parcalar.map((x) => x.ppap), `${yalnizKalite}: Kalite okuyup Proses okumayan dosyayı görür`);
+      }
+    } finally {
+      apqpPpapCozucusuKaydet(null);
+    }
   });
 
   test('PRJ-37 geçiş Kilometre taşlarındaki aynı kapının taşını kapatır; dur kapatmaz; başka ad eşleşmez', async () => {

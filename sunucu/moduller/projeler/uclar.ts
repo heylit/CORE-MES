@@ -26,7 +26,7 @@ import {
 } from '#paylasilan/sozlesme/projeler-apqp.ts';
 import type { ApqpCevabi } from '#paylasilan/sozlesme/projeler-apqp.ts';
 import {
-  apqpAc, apqpOku, prosesAyrintisiniGizle, apqpSeviye, kapiKarariVer, kapiYenidenAc, ppapOgeYaz, pswYaz, sartDurumuDegistir, sartlarim,
+  apqpAc, apqpOku, ppapDosyasiniGizle, prosesAyrintisiniGizle, apqpSeviye, kapiKarariVer, kapiYenidenAc, ppapOgeYaz, pswYaz, sartDurumuDegistir, sartlarim,
 } from './apqp-servis.ts';
 import { dagit, dagitilmamisProjeler, dagitimOnizleme } from './dagitim.ts';
 import { hazirlikGoreviAta } from './hazirlik-gorevleri.ts';
@@ -37,7 +37,8 @@ const OKUMA = { biri: ['sayfa.projeler', 'projeler.oku'] } as const;
 // Bütçe tutarı yalnız maliyet görene açılır (180); işlem uçta değil alan düzeyinde denetlenir.
 const maliyetGorur = (k: Kullanici): boolean => islemVarMi(k, 'finans.maliyet-oku');
 // APQP teslimatlarının proses özeti (revizyon, halka ayrıntısı, bağlantı) Proses'in okumasıdır: proses.oku olmayan durumu görür, ayrıntıyı görmez.
-const apqpGorunumu = async (cevap: Promise<ApqpCevabi>, k: Kullanici): Promise<ApqpCevabi> => prosesAyrintisiniGizle(await cevap, islemVarMi(k, 'proses.oku'));
+const apqpGorunumu = async (cevap: Promise<ApqpCevabi>, k: Kullanici): Promise<ApqpCevabi> =>
+  ppapDosyasiniGizle(prosesAyrintisiniGizle(await cevap, islemVarMi(k, 'proses.oku')), islemVarMi(k, 'kalite-merkezi.oku'));
 // 3269: görev işleyen ve kontrol eden yalnız kendisine düşen kaydı görür; kayıt düzeyi denetim serviste.
 const GOREVLERIM = { biri: ['sayfa.proje-gorevlerim', 'projeler.gorev-isle', 'projeler.gorev-kontrol'] } as const;
 // 4025 A2: şartı sorumlusu (Görevlerim'den ya da projeden) ya da kapı yetkilisi kapatır; kişi denetimi serviste (sorumlu mu, apqp-kapi mi).

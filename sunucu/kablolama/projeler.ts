@@ -1,3 +1,4 @@
+import { parcaninSonPpapDosyasi } from '../moduller/kalite-merkezi/disari.ts';
 import * as logo from '../moduller/logo/disari.ts';
 import { firmaOzeti } from '../moduller/musteri-tedarikci/disari.ts';
 import * as projeler from '../moduller/projeler/disari.ts';
@@ -28,6 +29,8 @@ export function projelerBaglari(): Bag[] {
     bag('proje emirleri -> projeler görev dağıtımı', projeler.hazirlikHedefCozucusuKaydet, uretimEmirleri.projeninHazirlikHedefleri),
     // 3845 dilim 2: APQP teslimatları parçanın proses halkalarından okunur.
     bag('proses parça dosyası -> projeler APQP teslimatları', projeler.apqpParcaCozucusuKaydet, prosesParcaDosyasi),
+    // 3975-2: APQP sekmesi parçanın Kalite PPAP dosyasını gösterir.
+    bag('kalite PPAP dosyası -> projeler APQP parçası', projeler.apqpPpapCozucusuKaydet, parcaninSonPpapDosyasi),
     bag('proje açıldı -> ortak dosyalar proje klasörü', projeler.projeAcildiDinle, (db: Db, o: { projeId: number; kisiId: number }) => projeEsitle(db, o.kisiId, o.projeId)),
     bag('proje değişti -> ortak dosyalar proje klasörü', projeler.projeDegistiDinle, (db: Db, o: { projeId: number; kisiId: number }) => projeEsitle(db, o.kisiId, o.projeId)),
     // 3315 madde 7: proje kartı kaydedilince Logo'nun reddettiği proje yeniden sıraya girer.
