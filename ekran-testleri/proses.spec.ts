@@ -420,7 +420,7 @@ test('Ön rota: matris ağaç sırasında, satır ayrıntıyı ve operasyon sır
 const OR_AKTARIM = {
   red: null, hedef: { rotaId: 5, acikTaslakVar: false, sonrakiHarf: 'B' }, hatalar: [], uyarilar: ['Deneme pim: parça kartı yok, girdi olarak aktarılmaz.'],
   adimlar: [
-    { opNo: 10, ad: 'Kaba torna', kaynak: 'ORN-TRN', ayarDk: 30, islemDk: 8, makineler: ['ORN-T01'], bilesenler: [] },
+    { opNo: 10, ad: 'Kaba torna', kaynak: 'ORN-TRN', ayarDk: 30, islemDk: 8, makineler: ['ORN-T01'], bilesenler: [{ kod: 'ORN-PRC-2088', miktar: 8.5 }] },
     { opNo: 20, ad: 'Sertleştirme', kaynak: 'Fason', ayarDk: null, islemDk: null, makineler: [], bilesenler: [] },
   ],
 };
@@ -433,6 +433,8 @@ test('Ön rota: onaylı ön rota Rotaya aktar penceresinde ağaç ve rota tasla�
   const pencere = page.getByRole('dialog', { name: 'Deneme gövde · rotaya aktar' });
   await expect(pencere.getByRole('region', { name: 'Ön rota ağacı' }).getByText('2 · Deneme pim')).toBeVisible();
   await expect(pencere.getByRole('table', { name: 'Açılacak rota adımları' }).getByText('Kaba torna')).toBeVisible();
+  // Arayüz bakışı 3958-3: girdi (bileşen) her genişlikte görünür; pencere dar olduğundan tablo kart kipinde de çizilir.
+  await expect(pencere.getByText('ORN-PRC-2088 × 8,5')).toBeVisible();
   await expect(pencere.getByRole('button', { name: 'Rotaya aktar' })).toBeEnabled();
   expect((await tasmaOlc(page)).belge, 'yatay taşma').toBeLessThanOrEqual(0);
   await page.screenshot({ path: bilgi.outputPath('proses-on-rota-aktar.png'), fullPage: true });

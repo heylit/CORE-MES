@@ -18,7 +18,7 @@ const SUTUNLAR: Sutun<Adim>[] = [
   { anahtar: 'kaynak', baslik: 'Kaynak', mono: true, hucre: (a) => (a.kaynak === 'Fason' ? <Rozet ton="uyari" gorunum="cizgi">Fason</Rozet> : a.kaynak ?? '—') },
   { anahtar: 'makineler', baslik: 'Aday makineler', mono: true, hucre: (a) => (a.makineler.length === 0 ? '—' : a.makineler.join(', ')) },
   { anahtar: 'sure', baslik: 'Ayar + işlem', kirilmaz: true, hucre: (a) => (a.ayarDk === null && a.islemDk === null ? '—' : `${dk(a.ayarDk)} + ${dk(a.islemDk)} dk`) },
-  { anahtar: 'girdi', baslik: 'Girdi', kartta: false, hucre: (a) => (a.bilesenler.length === 0 ? '—' : a.bilesenler.map((b) => `${b.kod} × ${dk(b.miktar)}`).join(', ')) },
+  { anahtar: 'girdi', baslik: 'Girdi', hucre: (a) => (a.bilesenler.length === 0 ? '—' : a.bilesenler.map((b) => `${b.kod} × ${dk(b.miktar)}`).join(', ')) },
 ];
 
 // Seçilen düğüm ve altındaki dallar, liste sırasıyla (liste ağaç sırasındadır).
