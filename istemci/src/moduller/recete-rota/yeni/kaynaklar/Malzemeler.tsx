@@ -116,7 +116,9 @@ function KartTablosu({ baslik, kartlar, durum, yetki, semadaAc }: {
     if (rotali(m.id)) return <span title="Rotaya giren malzemelerden hesaplanır">Rotadan hesaplanır</span>;
     const k = maliyet?.malzeme[m.id];
     if (maliyet === null) return <span title="Birim maliyetleri görme yetkin yok">{YOK}</span>;
-    return k ? `${sayi(Number(k.birimMaliyet))} ${k.paraBirimi}` : YOK;
+    // Finans > Malzeme maliyetleri ile aynı yazım (karar 2464: ₺, en çok dört ondalık).
+    if (!k) return 'Girilmedi';
+    return `${Number(k.birimMaliyet).toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 4 })} ${k.paraBirimi === 'TRY' ? '₺' : k.paraBirimi}`;
   };
 
   if (kartlar.length === 0) return <DurumKutusu durum="bos" mesaj="Bu süzgeçle kart yok." />;

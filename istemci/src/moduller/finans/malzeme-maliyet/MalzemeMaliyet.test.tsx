@@ -3,7 +3,7 @@ import { cleanup, fireEvent, render, screen, within } from '@testing-library/rea
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { BildirimSaglayici } from '../../../ortak/arayuz/index.ts';
 import { ISTEK_KIMLIGI_BASLIGI } from '../../../ortak/veri/api.ts';
-import { MalzemeMaliyet } from './MalzemeMaliyet.tsx';
+import { MalzemeMaliyet, malzemeSuz } from './MalzemeMaliyet.tsx';
 
 const json = (durum: number, govde: unknown) => new Response(JSON.stringify(govde), { status: durum });
 // Kart kodları ve tutarlar uydurmadır.
@@ -88,6 +88,40 @@ describe('Malzeme maliyetleri (4106 a)', () => {
     const k = istekler.find((i) => i.yol === '/finans/maliyetler/malzeme/7/kaldir');
     expect(k?.govde).toEqual({ surum: 1 });
     expect(k?.kimlik).toMatch(/^[0-9a-f-]{36}$/);
+  });
+
+  it('malzemeSuz: kod ya da ad (Türkçe harf farkı yok sayılır), tür ve girilmemiş birlikte süzer', () => {
+    expect(malzemeSuz(SATIRLAR, { arama: 'çubuk', tur: '', girilmemis: false }).map((x) => x.anahtar)).toEqual([1]);
+    expect(malzemeSuz(SATIRLAR, { arama: 'orn-0000', tur: 'hammadde', girilmemis: false }).map((x) => x.anahtar)).toEqual([1, 7]);
+    expect(malzemeSuz(SATIRLAR, { arama: '', tur: '', girilmemis: true }).map((x) => x.anahtar)).toEqual([4]);
+    expect(malzemeSuz(SATIRLAR, { arama: '', tur: 'sarf', girilmemis: true }).map((x) => x.anahtar)).toEqual([4]);
+  });
+
+  it('arama ve süzgeçler tabloyu daraltır; uyan yoksa ayrı ileti', async () => {
+    sunucuKur(['finans.maliyet-oku']);
+    ac();
+    const tablo = await screen.findByRole('table', { name: 'Malzeme maliyetleri' });
+    const tur = screen.getByRole('group', { name: 'Tür' });
+    expect(within(tur).getByRole('button', { name: 'Hammadde 2' })).toBeTruthy();
+    fireEvent.click(within(tur).getByRole('button', { name: 'Girilmedi 1' }));
+    expect(within(tablo).queryByText('HM-ORN-00001')).toBeNull();
+    expect(within(tablo).getByText('SR-ORN-00004')).toBeTruthy();
+    fireEvent.click(within(tur).getByRole('button', { name: 'Girilmedi 1' }));
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Malzeme ara' }), { target: { value: 'levha' } });
+    expect(within(screen.getByRole('table', { name: 'Malzeme maliyetleri' })).getByText('HM-ORN-00007')).toBeTruthy();
+    expect(screen.queryByText('HM-ORN-00001')).toBeNull();
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Malzeme ara' }), { target: { value: 'yok-boyle' } });
+    expect(await screen.findByText('Aramaya uyan malzeme yok.')).toBeTruthy();
+  });
+
+  it('düzenleme formu pencerede açılır, Vazgeç kapatır', async () => {
+    sunucuKur(['finans.maliyet-oku', 'finans.maliyet-yaz']);
+    ac();
+    fireEvent.click(await screen.findByRole('button', { name: 'HM-ORN-00001 maliyetini düzenle' }));
+    const pencere = await screen.findByRole('dialog', { name: 'HM-ORN-00001: birim maliyet' });
+    expect(within(pencere).getByRole('form', { name: 'HM-ORN-00001 birim maliyeti' })).toBeTruthy();
+    fireEvent.click(within(pencere).getByRole('button', { name: 'Vazgeç' }));
+    await vi.waitFor(() => expect(screen.queryByRole('dialog', { name: 'HM-ORN-00001: birim maliyet' })).toBeNull());
   });
 
   it('liste kesildiyse söylenir', async () => {

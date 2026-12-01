@@ -173,6 +173,20 @@ describe('R2 Malzemeler', () => {
     expect(yazmalar(istekler)).toHaveLength(1);
   });
 
+  it('4106: salt okunur maliyet Finans ile aynı yazılır (₺, dört ondalık), girilmemiş "Girilmedi"', async () => {
+    const d = statuluDurum();
+    d.maliyet = { yazabilir: true, malzeme: { 11: { birimMaliyet: '1234.5678', paraBirimi: 'TRY', surum: 1 } }, istasyon: {}, kisi: {} };
+    sunucuKur(MALIYETCI, { durum: d });
+    rrAc('/recete-rota/items');
+    const bolge = await bolumAc('Malzemeler');
+    expect(await within(bolge).findByText('1.234,5678 ₺')).toBeTruthy();
+    cleanup();
+    sunucuKur(MALIYETCI, { durum: statuluDurum() });
+    rrAc('/recete-rota/items');
+    const b2 = await bolumAc('Malzemeler');
+    expect((await within(b2).findAllByText('Girilmedi')).length).toBeGreaterThan(0);
+  });
+
   it('4106 a: sayfa.finans olmayan maliyet okuyan bağlantıyı görmez, yalnız nerede yazıldığını okur', async () => {
     sunucuKur(MALIYETCI, { durum: statuluDurum() });
     rrAc('/recete-rota/items');

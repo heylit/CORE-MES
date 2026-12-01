@@ -1,0 +1,7 @@
+.tc-mm-arac { display: grid; gap: var(--b-2); min-width: 0; }
+.tc-mm-arama { min-width: 0; }
+.tc-mm-cipler { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-2); min-width: 0; }
+.tc-mm-cipler [aria-pressed="true"] { border-color: var(--hazard-ink); }
+/* Düğme yazısı kırılmaz; tabloda iki düğme yan yana, telefondaki kayıt kartında sığmazsa alt satıra iner. */
+.tc-mm-eylem > * { white-space: nowrap; }
+@media (min-width: 768px) { .tc-mm-eylem { flex-wrap: nowrap; } }

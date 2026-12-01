@@ -1,14 +1,15 @@
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import type { FormEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { MalzemeMaliyetSatiri } from '#paylasilan/sozlesme/finans.ts';
-import { Dugme, DurumKutusu, Girdi, Kart, OnayPenceresi, Rozet, Tablo, useBildirim, type Sutun } from '../../../ortak/arayuz/index.ts';
+import { Dugme, DurumKutusu, Girdi, Kart, OnayPenceresi, Pencere, Rozet, Tablo, useBildirim, type Sutun } from '../../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../../ortak/veri/api.ts';
 import { yeniIstekKimligi } from '../../../ortak/veri/istek-kimligi.ts';
 import { useOturum } from '../../../ortak/veri/oturum.ts';
 import { tutarGirdisi } from '../saatlik-maliyet/SaatlikMaliyet.tsx';
 import '../finans.css';
 import '../saatlik-maliyet/saatlik-maliyet.css';
+import './malzeme-maliyet.css';
 
 const ANAHTAR = ['finans', 'malzeme-maliyetleri'] as const;
 const TUR_ADLARI: Readonly<Record<string, string>> = {
@@ -19,6 +20,13 @@ const tutar = (m: NonNullable<MalzemeMaliyetSatiri['maliyet']>): string =>
   `${Number(m.birimMaliyet).toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 4 })} ${m.paraBirimi === 'TRY' ? '₺' : m.paraBirimi}`;
 const zaman = (z: string): string => new Date(z).toLocaleString('tr-TR', { timeZone: 'Europe/Istanbul', dateStyle: 'short', timeStyle: 'short' });
 const adi = (s: MalzemeMaliyetSatiri): string => s.kod ?? s.ad ?? String(s.anahtar);
+const sade = (m: string): string => m.toLocaleLowerCase('tr').trim();
+
+// Liste 2000 karta kadar uzar (Arayüz 2): kod ya da adla arama, türe ve girilmemişe süzme. Saf, test edilir.
+export function malzemeSuz(satirlar: readonly MalzemeMaliyetSatiri[], s: { arama: string; tur: string; girilmemis: boolean }): MalzemeMaliyetSatiri[] {
+  const a = sade(s.arama);
+  return satirlar.filter((x) => (!a || sade(`${x.kod ?? ''} ${x.ad ?? ''}`).includes(a)) && (!s.tur || x.tur === s.tur) && (!s.girilmemis || x.maliyet === null));
+}
 
 // 4106 (a): satın alınan malzemenin birim maliyeti yalnız burada yazılır (Reçete ve Rota > Malzemeler'de salt okunur). Okuma
 // finans.maliyet-oku; yazma ve kaldırma finans.maliyet-yaz (sunucu denetler). Rotası olan kart listede yoktur: maliyeti rotadan
@@ -34,6 +42,9 @@ export function MalzemeMaliyet() {
   });
   const [duzenlenen, setDuzenlenen] = useState<MalzemeMaliyetSatiri | null>(null);
   const [kaldirilan, setKaldirilan] = useState<MalzemeMaliyetSatiri | null>(null);
+  const [arama, aramaYaz] = useState('');
+  const [tur, turYaz] = useState('');
+  const [girilmemis, girilmemisYaz] = useState(false);
 
   if (!okuyabilir) return <div className="tc-finans-durum"><DurumKutusu durum="hata" mesaj="Malzeme maliyetlerini görme yetkiniz yok." /></div>;
   const sutunlar: Sutun<MalzemeMaliyetSatiri>[] = [
@@ -46,13 +57,16 @@ export function MalzemeMaliyet() {
     ...(yazabilir ? [{
       anahtar: 'eylem', baslik: 'İşlem', hizala: 'sag' as const,
       hucre: (s: MalzemeMaliyetSatiri) => (
-        <span className="tc-sm-eylem">
+        <span className="tc-sm-eylem tc-mm-eylem">
           <Dugme simge="edit" onClick={() => setDuzenlenen(s)} aria-label={`${adi(s)} maliyetini ${s.maliyet ? 'düzenle' : 'gir'}`}>{s.maliyet ? 'Düzenle' : 'Gir'}</Dugme>
           {s.maliyet && <Dugme simge="trash" tur="tehlike" onClick={() => setKaldirilan(s)} aria-label={`${adi(s)} maliyetini kaldır`}>Kaldır</Dugme>}
         </span>
       ),
     }] : []),
   ];
+  const tumu = liste.data?.satirlar ?? [];
+  const turler = Object.keys(TUR_ADLARI).filter((t) => tumu.some((x) => x.tur === t));
+  const gorunen = malzemeSuz(tumu, { arama, tur, girilmemis });
   return (
     <div className="tc-gg">
       <Kart baslik="Malzeme maliyetleri">
@@ -65,18 +79,36 @@ export function MalzemeMaliyet() {
           {liste.isError && <DurumKutusu durum="hata" mesaj={hataIletisi(liste.error, 'Malzeme maliyetleri alınamadı')} yenile={() => { void liste.refetch(); }} />}
           {liste.data?.kesildi && <p className="tc-kf-not">Liste ilk 2000 aktif kartı gösteriyor.</p>}
           {liste.data && (
-            <Tablo etiket="Malzeme maliyetleri" sutunlar={sutunlar} satirlar={liste.data.satirlar} satirAnahtari={(s) => s.anahtar}
-              bosMesaj="Maliyeti girilecek malzeme yok." />
+            <>
+              <div className="tc-mm-arac">
+                <input
+                  className="tc-alan-kutu tc-mm-arama" type="search" value={arama} placeholder="Kod ya da ad ara…" aria-label="Malzeme ara"
+                  onChange={(o) => { aramaYaz(o.target.value); }}
+                />
+                <div className="tc-mm-cipler" role="group" aria-label="Tür">
+                  <Dugme aria-pressed={!tur} onClick={() => { turYaz(''); }}>Tümü {tumu.length}</Dugme>
+                  {turler.map((t) => (
+                    <Dugme key={t} aria-pressed={tur === t} onClick={() => { turYaz(t); }}>{TUR_ADLARI[t]} {tumu.filter((x) => x.tur === t).length}</Dugme>
+                  ))}
+                  <Dugme aria-pressed={girilmemis} onClick={() => { girilmemisYaz((g) => !g); }}>
+                    Girilmedi {tumu.filter((x) => x.maliyet === null).length}
+                  </Dugme>
+                </div>
+              </div>
+              <Tablo etiket="Malzeme maliyetleri" sutunlar={sutunlar} satirlar={gorunen} satirAnahtari={(s) => s.anahtar}
+                bosMesaj={tumu.length === 0 ? 'Maliyeti girilecek malzeme yok.' : 'Aramaya uyan malzeme yok.'} />
+            </>
           )}
         </div>
       </Kart>
-      {duzenlenen && <TutarFormu key={duzenlenen.anahtar} satir={duzenlenen} kapat={() => setDuzenlenen(null)} />}
+      {duzenlenen && <TutarPenceresi key={duzenlenen.anahtar} satir={duzenlenen} kapat={() => setDuzenlenen(null)} />}
       <KaldirOnayi satir={kaldirilan} kapat={() => setKaldirilan(null)} />
     </div>
   );
 }
 
-function TutarFormu({ satir, kapat }: { satir: MalzemeMaliyetSatiri; kapat: () => void }) {
+// Uzun listede form satırın yerini kaybettirmesin diye pencerede açılır (Arayüz 2).
+function TutarPenceresi({ satir, kapat }: { satir: MalzemeMaliyetSatiri; kapat: () => void }) {
   const istemci = useQueryClient();
   const { bildir } = useBildirim();
   const [ham, setHam] = useState(satir.maliyet ? String(Number(satir.maliyet.birimMaliyet)).replace('.', ',') : '');
@@ -97,19 +129,23 @@ function TutarFormu({ satir, kapat }: { satir: MalzemeMaliyetSatiri; kapat: () =
   };
   const sifir = tutarGirdisi(ham);
   const sifirIpucu = sifir.tamam && sifir.deger === 0 ? '0 "bedava" demektir. Maliyet bilinmiyorsa boş bırakıp "Kaldır"ı kullanın.' : undefined;
+  const formKimligi = useId();
   return (
-    <Kart baslik={`${adi(satir)}: birim maliyet`}>
-      <form className="tc-kf-form" onSubmit={gonder} aria-label={`${adi(satir)} birim maliyeti`}>
+    <Pencere acik kapat={kapat} baslik={`${adi(satir)}: birim maliyet`}
+      alt={(
+        <span className="tc-sm-eylem">
+          <Dugme onClick={kapat} disabled={yaz.isPending}>Vazgeç</Dugme>
+          <Dugme type="submit" form={formKimligi} tur="birincil" simge="check" yukleniyor={yaz.isPending}>Kaydet</Dugme>
+        </span>
+      )}>
+      <form id={formKimligi} className="tc-kf-form" onSubmit={gonder} aria-label={`${adi(satir)} birim maliyeti`}>
+        {satir.ad && <p className="tc-kf-not">{satir.ad}</p>}
         <Girdi
           etiket={`Birim maliyet (₺ / ${satir.birim ?? 'birim'})`} inputMode="decimal" required autoFocus value={ham} hata={hata} ipucu={sifirIpucu}
           onChange={(e) => { setHam(e.target.value); setHata(undefined); }}
         />
-        <span className="tc-sm-eylem">
-          <Dugme onClick={kapat} disabled={yaz.isPending}>Vazgeç</Dugme>
-          <Dugme type="submit" tur="birincil" simge="check" yukleniyor={yaz.isPending}>Kaydet</Dugme>
-        </span>
       </form>
-    </Kart>
+    </Pencere>
   );
 }
 

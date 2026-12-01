@@ -58,8 +58,8 @@ export function finansBaglari(): Bag[] {
     bag('malzeme kartları ve rotalı kartlar -> finans malzeme maliyetleri', malzemeKartlariCozucusu,
       [malzemeler.aktifMalzemelerSinirli, malzemeler.malzemeOzetleri, rota.yururluktekiRevizyonIdleri].every((f) => typeof f === 'function')
         ? async (db: Db, maliyetliIdler: readonly number[]) => {
-          const kart = (k: { id: number; kod: string; ad: string | null; tur: string; birim: string | null }): MalzemeKarti =>
-            ({ anahtar: k.id, kod: k.kod, ad: k.ad, tur: k.tur, birim: k.birim });
+          const kart = (k: { id: number; kod: string; ad: string | null; tur: string; birim: string | null; onayDurumu: string }): MalzemeKarti =>
+            ({ anahtar: k.id, kod: k.kod, ad: k.ad, tur: k.tur, birim: k.birim, aktif: k.onayDurumu === 'aktif' });
           const { kartlar, kesildi } = await malzemeler.aktifMalzemelerSinirli(db, MALZEME_MALIYETI_KART_SINIRI);
           const aktifIdler = new Set(kartlar.map((k) => k.id));
           const rotali = new Set((await rota.yururluktekiRevizyonIdleri(db, [...aktifIdler])).keys());

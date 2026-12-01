@@ -27,6 +27,9 @@ test('4106: aktif kart maliyetsiz de listede (null); rotalı kart yok; aktif lis
   assert.deepEqual(l.map((s) => [s.anahtar, s.kod, s.aktif, s.maliyet?.birimMaliyet ?? null]),
     [[2, 'HM-ORN-1', true, null], [1, 'HM-ORN-2', true, '42.5000'], [9, null, false, '42.5000'], [8, 'HM-ORN-8', false, '42.5000']]);
   assert.equal(l.find((s) => s.anahtar === 9)?.ad, 'Kayıt bulunamadı');
+  // Sınırı aşan aktif kart (aktif listede yok ama kartı aktif) pasif görünmez.
+  const s = malzemeMaliyetListesi([], new Set(), [maliyet(8)], new Map([[8, { ...kart(8, 'HM-ORN-8'), aktif: true }]]));
+  assert.equal(s[0]?.aktif, true);
 });
 
 describe('finans malzeme maliyet listesi (4106, gerçek PostgreSQL)', () => {

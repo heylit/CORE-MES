@@ -1,6 +1,7 @@
 import type { MaliyetSatiri, MalzemeMaliyetSatiri } from '#paylasilan/sozlesme/finans.ts';
 
-export interface MalzemeKarti { anahtar: number; kod: string; ad: string | null; tur: string; birim: string | null }
+// aktif yalnız aktif listede olmayan kartta anlamlıdır: sınırı aşan aktif kart pasif görünmesin (Risk 2 N1).
+export interface MalzemeKarti { anahtar: number; kod: string; ad: string | null; tur: string; birim: string | null; aktif?: boolean }
 
 // 4106 (a): her aktif kart listededir, yürürlükte Standart rotası olan hariç (maliyeti rotadan hesaplanır, burada girilmez).
 // Aktif listede olmayan maliyet kaybolmaz: kartı bulunursa pasif olarak, bulunamazsa kodsuz "Kayıt bulunamadı" ile gelir.
@@ -19,7 +20,7 @@ export function malzemeMaliyetListesi(
   for (const m of maliyetler) {
     if (gorulen.has(m.anahtar)) continue;
     const k = digerleri.get(m.anahtar);
-    satirlar.push(k ? { ...k, aktif: false, maliyet: m } : { anahtar: m.anahtar, kod: null, ad: 'Kayıt bulunamadı', tur: null, birim: null, aktif: false, maliyet: m });
+    satirlar.push(k ? { ...k, aktif: k.aktif ?? false, maliyet: m } : { anahtar: m.anahtar, kod: null, ad: 'Kayıt bulunamadı', tur: null, birim: null, aktif: false, maliyet: m });
   }
   return satirlar.sort((a, b) => Number(b.aktif) - Number(a.aktif) || (a.kod ?? '').localeCompare(b.kod ?? '', 'tr') || a.anahtar - b.anahtar);
 }
