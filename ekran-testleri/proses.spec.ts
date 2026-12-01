@@ -425,7 +425,9 @@ const OR_AKTARIM = {
   ],
 };
 test('Ön rota: onaylı ön rota Rotaya aktar penceresinde ağaç ve rota taslağıyla açılır; yatay taşma yok', async ({ page, ag, ac }, bilgi) => {
-  await page.route('**/api/proses/on-rotalar', (r) => r.fulfill({ json: { onRotalar: OR_LISTE.onRotalar.map((x) => (x.id === 10 ? { ...x, durum: 'onayli' } : x)) } }));
+  // Ağaçta kök satırın adı uzun: Arayüz fark bakışı 3958-3 rozetin sıkışıp kesildiğini gördü ("Onayl").
+  const UZUN = 'Deneme gövde uzun adlı hidrolik silindir ön kapak montaj grubu';
+  await page.route('**/api/proses/on-rotalar', (r) => r.fulfill({ json: { onRotalar: OR_LISTE.onRotalar.map((x) => (x.id === 10 ? { ...x, tanim: UZUN, durum: 'onayli' } : x)) } }));
   await page.route('**/api/proses/on-rotalar/10', (r) => r.fulfill({ json: { onRota: { ...OR_AYRINTI.onRota, durum: 'onayli', onay: '2026-11-30T05:10:00.000Z', onaylayan: 'Deneme Müdür' } } }));
   await page.route('**/api/proses/on-rotalar/10/aktarim', (r) => r.fulfill({ json: OR_AKTARIM }));
   await ac('/proses/on-rota?id=10');
@@ -433,6 +435,10 @@ test('Ön rota: onaylı ön rota Rotaya aktar penceresinde ağaç ve rota tasla�
   const pencere = page.getByRole('dialog', { name: 'Deneme gövde · rotaya aktar' });
   await expect(pencere.getByRole('region', { name: 'Ön rota ağacı' }).getByText('2 · Deneme pim')).toBeVisible();
   await expect(pencere.getByRole('table', { name: 'Açılacak rota adımları' }).getByText('Kaba torna')).toBeVisible();
+  const kokRozet = pencere.locator('.tc-proses-or-agac > li[data-secili] > :last-child');
+  await expect(kokRozet).toHaveText('Onaylı');
+  const rozetTasma = await kokRozet.evaluate((el) => el.scrollWidth - el.clientWidth);
+  expect(rozetTasma, 'uzun adlı satırda durum rozeti kesilmez').toBeLessThanOrEqual(0);
   // Arayüz bakışı 3958-3: girdi (bileşen) her genişlikte görünür; pencere dar olduğundan tablo kart kipinde de çizilir.
   await expect(pencere.getByText('ORN-PRC-2088 × 8,5')).toBeVisible();
   await expect(pencere.getByRole('button', { name: 'Rotaya aktar' })).toBeEnabled();

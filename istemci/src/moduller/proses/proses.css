@@ -322,4 +322,5 @@
 .tc-proses-or-agac > li { display: flex; flex-wrap: nowrap; align-items: center; justify-content: space-between; gap: var(--b-2); padding: var(--b-2); border-radius: var(--yari-2); min-width: 0; }
 .tc-proses-or-agac > li[data-secili] { background: var(--panel2); }
 @media (max-width: 767px) { .tc-proses-or-aktar { grid-template-columns: minmax(0, 1fr); } }
-.tc-proses-or-agac > li > .tc-proses-or-parca { flex: 1 1 auto; }
+.tc-proses-or-agac > li > .tc-proses-or-parca { flex: 1 1 auto; min-width: 0; }
+.tc-proses-or-agac > li > :not(.tc-proses-or-parca) { flex: none; }
