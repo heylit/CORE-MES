@@ -116,6 +116,34 @@ describe('TMI taşıyıcısı', () => {
     }
   });
 
+  it('4067: aynı talebin komutları sırayla gider; teslim yöntemi dönmeden basılan "Siparişi ver" yeni sürümle gider (409 yok)', async () => {
+    const yanitlar: (() => void)[] = [];
+    const govdeler: { url: string; surum: number }[] = [];
+    let surum = TALEP.surum;
+    const fetchSahte = vi.fn(async (url: string, istek: RequestInit) => {
+      govdeler.push({ url, surum: (JSON.parse(String(istek.body)) as { surum: number }).surum });
+      await new Promise<void>((coz) => yanitlar.push(coz));
+      surum += 1;
+      return new Response(JSON.stringify({ ...TALEP, surum }), { status: 200, headers: { 'content-type': 'application/json' } });
+    });
+    vi.stubGlobal('fetch', fetchSahte);
+    try {
+      talepEkrana(TALEP);
+      const yontem = backend.teslimYontemi(TALEP.id, 'firma_getirir');
+      const siparis = backend.siparisVer(TALEP.id, { satirlar: [], basliklar: [], gerekce: '' } as never);
+      await vi.waitFor(() => expect(govdeler).toHaveLength(1));
+      expect(govdeler[0]!.url).toContain('/teslim-yontemi');
+      yanitlar.shift()!();
+      expect(await yontem).toBe(true);
+      await vi.waitFor(() => expect(govdeler).toHaveLength(2));
+      expect(govdeler[1]).toEqual({ url: `/api/satin-alma-talepleri/${TALEP.id}/siparis-ver`, surum: TALEP.surum + 1 });
+      yanitlar.shift()!();
+      expect(await siparis).toBe('verildi');
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('2413 a: iptali geri al gerekçe ve son sürümle ayrı komutla gider; dönen durum ekrana yazılır, türetildiyse söylenir; 422 null döner', async () => {
     const iptal: Talep = { ...TALEP, durum: 'iptal', iptalNedeni: 'Deneme ihtiyaç kalktı', surum: 6 };
     const donen: Talep = { ...TALEP, durum: 'degerlendirme', iptalNedeni: '', surum: 7 };

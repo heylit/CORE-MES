@@ -332,6 +332,16 @@ async function kuyruk(coll: Coll | 'settings', id: string, w: Bekleyen): Promise
   for (const f of l) f();
 }
 
+// 4067: aynı talebin sürümlü komutları sırayla gider ve önce talebin kayıt kuyruğu boşalır; yoksa yanıtı sürümü henüz yenilememiş
+// bir kayıt varken sonraki komut eski sürümle gidip 409 alır (ör. "Tedarikçi getirir" dönmeden "Siparişi ver").
+const talepSirasi = new Map<string, Promise<unknown>>();
+function sirayla<T>(id: string, is: () => Promise<T>): Promise<T> {
+  const sonraki = (talepSirasi.get(id) ?? Promise.resolve()).catch(() => undefined).then(() => yazimBitti('requests', id)).then(is);
+  talepSirasi.set(id, sonraki);
+  void sonraki.catch(() => undefined).then(() => { if (talepSirasi.get(id) === sonraki) talepSirasi.delete(id); });
+  return sonraki;
+}
+
 // 3404: teklifin eki teklif sunucuya yazıldıktan sonra bağlanır; kuyruk boşalınca çözülür.
 function yazimBitti(coll: Coll, id: string): Promise<void> {
   const w = Q.get(`${coll}:${id}`);
@@ -491,120 +501,138 @@ const backend: Backend = {
     const gorulen = new Set<number>();
     return [...malzeme!.malzemeler, ...hizmet!.malzemeler].filter((m) => !gorulen.has(m.no) && gorulen.add(m.no));
   },
-  async siparisVer(id, govde) {
-    const sun = talepSunucu.get(id);
-    if (sun === undefined) return null;
-    try {
-      const t = await uc.post('/satin-alma-talepleri/:id/siparis-ver', { parametre: { id }, govde: { ...govde, surum: sun.surum }, ...sure });
-      applyLocal('requests', id, talepEkrana(t));
-      return t.siparisOnerisi ? 'onayda' : 'verildi';
-    } catch (h) {
-      await hata(h);
-      return null;
-    }
+  siparisVer(id, govde) {
+    return sirayla(id, async () => {
+      const sun = talepSunucu.get(id);
+      if (sun === undefined) return null;
+      try {
+        const t = await uc.post('/satin-alma-talepleri/:id/siparis-ver', { parametre: { id }, govde: { ...govde, surum: sun.surum }, ...sure });
+        applyLocal('requests', id, talepEkrana(t));
+        return t.siparisOnerisi ? 'onayda' : 'verildi';
+      } catch (h) {
+        await hata(h);
+        return null;
+      }
+    });
   },
-  async parcaliOnayaGonder(id, kalanKalemIdleri, talep) {
-    const sun = talepSunucu.get(id);
-    if (sun === undefined) return null;
-    const karar = talepSunucuya(talep).karar;
-    if (karar === null) return null;
-    try {
-      const ayrilanTalepId = yeniIstekKimligi();
-      const c = await korumali((deneme) => uc.post('/satin-alma-talepleri/:id/parcali-onaya-gonder', {
-        ...deneme, parametre: { id }, govde: { ayrilanTalepId, kalanKalemIdleri: [...kalanKalemIdleri], karar, surum: sun.surum },
-      }));
-      applyLocal('requests', c.ayrilan.id, talepEkrana(c.ayrilan));
-      applyLocal('requests', id, talepEkrana(c.kaynak));
-      return { ayrilanId: c.ayrilan.id, ayrilanNo: c.ayrilan.no };
-    } catch (h) {
-      await hata(h);
-      return null;
-    }
+  parcaliOnayaGonder(id, kalanKalemIdleri, talep) {
+    return sirayla(id, async () => {
+      const sun = talepSunucu.get(id);
+      if (sun === undefined) return null;
+      const karar = talepSunucuya(talep).karar;
+      if (karar === null) return null;
+      try {
+        const ayrilanTalepId = yeniIstekKimligi();
+        const c = await korumali((deneme) => uc.post('/satin-alma-talepleri/:id/parcali-onaya-gonder', {
+          ...deneme, parametre: { id }, govde: { ayrilanTalepId, kalanKalemIdleri: [...kalanKalemIdleri], karar, surum: sun.surum },
+        }));
+        applyLocal('requests', c.ayrilan.id, talepEkrana(c.ayrilan));
+        applyLocal('requests', id, talepEkrana(c.kaynak));
+        return { ayrilanId: c.ayrilan.id, ayrilanNo: c.ayrilan.no };
+      } catch (h) {
+        await hata(h);
+        return null;
+      }
+    });
   },
-  async siparisOnerisiKarari(id, sonuc, notlar) {
-    const sun = talepSunucu.get(id);
-    if (sun === undefined) return false;
-    try {
-      const t = await uc.post('/satin-alma-talepleri/:id/siparis-onerisi-karari', { parametre: { id }, govde: { sonuc, notlar, surum: sun.surum }, ...sure });
-      applyLocal('requests', id, talepEkrana(t));
-      return true;
-    } catch (h) {
-      await hata(h);
-      return false;
-    }
+  siparisOnerisiKarari(id, sonuc, notlar) {
+    return sirayla(id, async () => {
+      const sun = talepSunucu.get(id);
+      if (sun === undefined) return false;
+      try {
+        const t = await uc.post('/satin-alma-talepleri/:id/siparis-onerisi-karari', { parametre: { id }, govde: { sonuc, notlar, surum: sun.surum }, ...sure });
+        applyLocal('requests', id, talepEkrana(t));
+        return true;
+      } catch (h) {
+        await hata(h);
+        return false;
+      }
+    });
   },
-  async siparisDegistir(id, govde) {
-    const sun = talepSunucu.get(id);
-    if (sun === undefined) return null;
-    try {
-      const t = await uc.post('/satin-alma-talepleri/:id/siparis-degistir', { parametre: { id }, govde: { ...govde, surum: sun.surum }, ...sure });
-      applyLocal('requests', id, talepEkrana(t));
-      return t.siparisOnerisi ? 'onayda' : 'uygulandi';
-    } catch (h) {
-      await hata(h);
-      return null;
-    }
+  siparisDegistir(id, govde) {
+    return sirayla(id, async () => {
+      const sun = talepSunucu.get(id);
+      if (sun === undefined) return null;
+      try {
+        const t = await uc.post('/satin-alma-talepleri/:id/siparis-degistir', { parametre: { id }, govde: { ...govde, surum: sun.surum }, ...sure });
+        applyLocal('requests', id, talepEkrana(t));
+        return t.siparisOnerisi ? 'onayda' : 'uygulandi';
+      } catch (h) {
+        await hata(h);
+        return null;
+      }
+    });
   },
-  async siparisOnerisiGeriAl(id) {
-    const sun = talepSunucu.get(id);
-    if (sun === undefined) return false;
-    try {
-      const t = await uc.post('/satin-alma-talepleri/:id/siparis-onerisi-geri-al', { parametre: { id }, govde: { surum: sun.surum }, ...sure });
-      applyLocal('requests', id, talepEkrana(t));
-      return true;
-    } catch (h) {
-      await hata(h);
-      return false;
-    }
+  siparisOnerisiGeriAl(id) {
+    return sirayla(id, async () => {
+      const sun = talepSunucu.get(id);
+      if (sun === undefined) return false;
+      try {
+        const t = await uc.post('/satin-alma-talepleri/:id/siparis-onerisi-geri-al', { parametre: { id }, govde: { surum: sun.surum }, ...sure });
+        applyLocal('requests', id, talepEkrana(t));
+        return true;
+      } catch (h) {
+        await hata(h);
+        return false;
+      }
+    });
   },
-  async iptaliGeriAl(id, gerekce) {
-    const sun = talepSunucu.get(id);
-    if (sun === undefined) return null;
-    try {
-      const c = await uc.post('/satin-alma-talepleri/:id/iptali-geri-al', { parametre: { id }, govde: { gerekce, surum: sun.surum }, ...sure });
-      const t = talepEkrana(c.talep);
-      applyLocal('requests', id, t);
-      return { durum: t.status, turetildi: c.turetildi };
-    } catch (h) {
-      await hata(h);
-      return null;
-    }
+  iptaliGeriAl(id, gerekce) {
+    return sirayla(id, async () => {
+      const sun = talepSunucu.get(id);
+      if (sun === undefined) return null;
+      try {
+        const c = await uc.post('/satin-alma-talepleri/:id/iptali-geri-al', { parametre: { id }, govde: { gerekce, surum: sun.surum }, ...sure });
+        const t = talepEkrana(c.talep);
+        applyLocal('requests', id, t);
+        return { durum: t.status, turetildi: c.turetildi };
+      } catch (h) {
+        await hata(h);
+        return null;
+      }
+    });
   },
-  async teslimYontemi(id, teslimYontemi) {
-    const sun = talepSunucu.get(id);
-    if (sun === undefined) return false;
-    try {
-      const t = await uc.post('/satin-alma-talepleri/:id/teslim-yontemi', { parametre: { id }, govde: { teslimYontemi, surum: sun.surum }, ...sure });
-      applyLocal('requests', id, talepEkrana(t));
-      return true;
-    } catch (h) {
-      await hata(h);
-      return false;
-    }
+  teslimYontemi(id, teslimYontemi) {
+    return sirayla(id, async () => {
+      const sun = talepSunucu.get(id);
+      if (sun === undefined) return false;
+      try {
+        const t = await uc.post('/satin-alma-talepleri/:id/teslim-yontemi', { parametre: { id }, govde: { teslimYontemi, surum: sun.surum }, ...sure });
+        applyLocal('requests', id, talepEkrana(t));
+        return true;
+      } catch (h) {
+        await hata(h);
+        return false;
+      }
+    });
   },
-  async siparisKapat(id, teklifId, gerekce) {
-    const sun = talepSunucu.get(id);
-    if (sun === undefined) return false;
-    try {
-      const t = await uc.post('/satin-alma-talepleri/:id/siparis-kapat', { parametre: { id }, govde: { teklifId, gerekce, surum: sun.surum }, ...sure });
-      applyLocal('requests', id, talepEkrana(t));
-      return true;
-    } catch (h) {
-      await hata(h);
-      return false;
-    }
+  siparisKapat(id, teklifId, gerekce) {
+    return sirayla(id, async () => {
+      const sun = talepSunucu.get(id);
+      if (sun === undefined) return false;
+      try {
+        const t = await uc.post('/satin-alma-talepleri/:id/siparis-kapat', { parametre: { id }, govde: { teklifId, gerekce, surum: sun.surum }, ...sure });
+        applyLocal('requests', id, talepEkrana(t));
+        return true;
+      } catch (h) {
+        await hata(h);
+        return false;
+      }
+    });
   },
-  async siparisLogoBeklet(id, teklifId, istek) {
-    const sun = talepSunucu.get(id);
-    if (sun === undefined) return false;
-    try {
-      const t = await uc.post('/satin-alma-talepleri/:id/siparis-logo-beklet', { parametre: { id }, govde: { teklifId, istek, surum: sun.surum }, ...sure });
-      applyLocal('requests', id, talepEkrana(t));
-      return true;
-    } catch (h) {
-      await hata(h);
-      return false;
-    }
+  siparisLogoBeklet(id, teklifId, istek) {
+    return sirayla(id, async () => {
+      const sun = talepSunucu.get(id);
+      if (sun === undefined) return false;
+      try {
+        const t = await uc.post('/satin-alma-talepleri/:id/siparis-logo-beklet', { parametre: { id }, govde: { teklifId, istek, surum: sun.surum }, ...sure });
+        applyLocal('requests', id, talepEkrana(t));
+        return true;
+      } catch (h) {
+        await hata(h);
+        return false;
+      }
+    });
   },
   async siparisFaturalari(talepId, teklifId) {
     try {
