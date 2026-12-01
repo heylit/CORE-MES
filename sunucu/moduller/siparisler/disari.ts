@@ -73,3 +73,6 @@ export { rfqKalemKunyeleri, rfqOnRotaKaynagi } from './rfq-servis.ts';
 export type { RfqOnRotaKaynagi } from './rfq-servis.ts';
 export { rfqDegistiDinle } from './siparis-olaylari.ts';
 export type { RfqOlayi } from './siparis-olaylari.ts';
+// 4064 (4057 a): toplantı gündemi RFQ maddelerinden; madde toplantıda okunur ve yazılır. rfqMaddeYaz maddenin işlemini kendisi de denetler (403).
+export { rfqMaddeleri, rfqMaddeYaz, rfqMaddeYetkisi } from './rfq-maddeleri.ts';
+export type { RfqMaddeAnahtari, RfqMaddesi, RfqMaddeYazVerisi } from '#paylasilan/sozlesme/siparisler-rfq-formu.ts';

@@ -5,7 +5,8 @@ import type { KarsilamaYolu, TeklifFormuDili, TeklifFormuIcerigi, TeklifFormuKur
 import { BITEN_EMIR_DURUMLARI, type EmirDurumu } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { DEGERLENDIRME_BASLIKLARI } from '#paylasilan/sozlesme/siparisler-rfq.ts';
 import type { BaslikDurumu, DegerlendirmeBasligi, NoGoNedeni, RfqBelgeDurumu, RfqDurumu } from '#paylasilan/sozlesme/siparisler-rfq.ts';
-import { RFQ_FORM_BOLUMLERI, RFQ_FORM_TIPLERI, SORU_DURUMLARI } from '#paylasilan/sozlesme/siparisler-rfq-formu.ts';
+import { RFQ_FORM_BOLUMLERI, RFQ_FORM_TIPLERI, RFQ_MADDE_ANAHTARI_KALIBI, SORU_DURUMLARI } from '#paylasilan/sozlesme/siparisler-rfq-formu.ts';
+import type { Islem } from '#paylasilan/islemler.ts';
 import type { FormCevabi, FormSablonIcerigi, FormSorusu, RfqFormTuru } from '#paylasilan/sozlesme/siparisler-rfq-formu.ts';
 import type {
   AdetCarpani, AdetDenemesiSatiri, MaliyetKalemi, PlanBloguTuru, PlanSeridi, Siparis, SiparisAyrintisi, SiparisDurumu, TeklifAyrintiCevabi, TeklifAyrintisi, TeklifDurumu, TeklifSatiri, TerminDenemesiCevabi,
@@ -1115,6 +1116,73 @@ export function rfqAgirlikliPuan(icerik: FormSablonIcerigi, cevaplar: Readonly<R
   if (agirlik === 0) return { puan: null, oneri: null };
   const puan = Math.round((toplam / agirlik) * 100) / 100;
   return { puan: puan.toFixed(2), oneri: icerik.esik === null ? null : puan >= Number(icerik.esik) ? 'go' : 'no-go' };
+}
+
+
+// ---- 4064 (4057 a): RFQ maddeleri ----
+// Anahtar formun sorusunu, ön teknik başlığını ya da kalemin yapılabilirliğini gösterir. Yazma yetkisi uçtakiyle aynıdır: RFQ formu
+// rfq-yaz, ön teknik (form, başlık, kalem) rfq-degerlendir, GO / NO-GO rfq-karar.
+export type RfqMaddeYeri =
+  | { tur: 'form'; form: RfqFormTuru; soru: string }
+  | { tur: 'baslik'; baslik: DegerlendirmeBasligi }
+  | { tur: 'kalem'; kalemId: number };
+export const RFQ_MADDE_TANINMADI = 'RFQ maddesi tanınmadı; gündemi yenileyin.';
+export const RFQ_MADDESI_YOK = "Bu madde RFQ'da ya da formun güncel şablonunda yok; gündemi yenileyin.";
+
+export function rfqMaddeYeri(anahtar: string): RfqMaddeYeri | null {
+  if (!RFQ_MADDE_ANAHTARI_KALIBI.test(anahtar)) return null;
+  const ayrac = anahtar.indexOf(':');
+  const on = anahtar.slice(0, ayrac);
+  const son = anahtar.slice(ayrac + 1);
+  if (on === 'baslik') return { tur: 'baslik', baslik: son as DegerlendirmeBasligi };
+  if (on === 'kalem') {
+    const kalemId = Number(son);
+    return Number.isSafeInteger(kalemId) && kalemId <= 2147483647 ? { tur: 'kalem', kalemId } : null;
+  }
+  return { tur: 'form', form: on as RfqFormTuru, soru: son };
+}
+
+export const rfqMaddeAlani = (y: RfqMaddeYeri): RfqDuzenlemeAlani => (y.tur === 'form' ? y.form : 'on-teknik');
+const RFQ_MADDE_ISLEMLERI: Readonly<Record<RfqDuzenlemeAlani, Islem>> = {
+  rfq: 'siparisler.rfq-yaz', 'on-teknik': 'siparisler.rfq-degerlendir', 'go-no-go': 'siparisler.rfq-karar',
+};
+export const rfqMaddeIslemi = (y: RfqMaddeYeri): Islem => RFQ_MADDE_ISLEMLERI[rfqMaddeAlani(y)];
+
+// Seçenek adları ekrandakiyle aynıdır (rfq-gorunum.ts SORU_DURUMU, PUAN_OLCEGI ve kalem yapılabilirliği).
+export const RFQ_DURUM_SECENEKLERI = [
+  { deger: 'uygun', ad: 'Uygun' }, { deger: 'risk', ad: 'Risk' }, { deger: 'engel', ad: 'Engel' }, { deger: 'yok', ad: 'Uygulanmaz' },
+] as const;
+export const RFQ_BASLIK_SECENEKLERI = RFQ_DURUM_SECENEKLERI.filter((s) => s.deger !== 'yok');
+export const RFQ_KALEM_SECENEKLERI = [
+  { deger: 'yapilabilir', ad: 'Yapılabilir' }, { deger: 'sartli', ad: 'Şartlı' }, { deger: 'yapilamaz', ad: 'Yapılamaz' },
+] as const;
+export const RFQ_EVET_HAYIR_SECENEKLERI = [{ deger: 'evet', ad: 'Evet' }, { deger: 'hayir', ad: 'Hayır' }] as const;
+export const RFQ_PUAN_SECENEKLERI = [
+  { deger: '1', ad: 'Çok zayıf' }, { deger: '2', ad: 'Zayıf' }, { deger: '3', ad: 'Orta' }, { deger: '4', ad: 'İyi' }, { deger: '5', ad: 'Çok iyi' },
+] as const;
+
+export function rfqSoruSecenekleri(q: FormSorusu): { deger: string; ad: string }[] {
+  if (q.tip === 'evet-hayir') return [...RFQ_EVET_HAYIR_SECENEKLERI];
+  if (q.tip === 'durum') return [...RFQ_DURUM_SECENEKLERI];
+  if (q.tip === 'puan') return [...RFQ_PUAN_SECENEKLERI];
+  if (q.tip === 'secim') return q.secenekler.map((s) => ({ deger: s, ad: s }));
+  return [];
+}
+
+export function rfqSoruBul(icerik: FormSablonIcerigi, anahtar: string): { soru: FormSorusu; bolum: string } | null {
+  for (const b of icerik.bolumler) {
+    const soru = b.sorular.find((q) => q.anahtar === anahtar);
+    if (soru !== undefined) return { soru, bolum: b.anahtar };
+  }
+  return null;
+}
+
+// Başlık ve kalem değeri boş bırakılabilir (değerlendirme parça parça dolar); dolu değer listedekilerden biridir.
+export function rfqMaddeDegerReddi(y: RfqMaddeYeri, deger: string | null): string | null {
+  if (deger === null || y.tur === 'form') return null;
+  const liste: readonly { deger: string }[] = y.tur === 'baslik' ? RFQ_BASLIK_SECENEKLERI : RFQ_KALEM_SECENEKLERI;
+  if (liste.some((s) => s.deger === deger)) return null;
+  return y.tur === 'baslik' ? 'Uygun, Risk ya da Engel seçin.' : 'Yapılabilir, Şartlı ya da Yapılamaz seçin.';
 }
 
 

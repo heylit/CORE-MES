@@ -102,3 +102,36 @@ export type FormSablonu = z.output<typeof formSablonuSemasi>;
 export type FormSablonlariCevabi = z.output<typeof formSablonlariCevabi>;
 export type RfqFormu = z.output<typeof rfqFormuSemasi>;
 export type RfqFormlari = z.output<typeof rfqFormlariSemasi>;
+
+// ---- 4064 (4057 a): RFQ maddeleri ----
+// Toplantı gündemi RFQ'nun tek tek maddelerinden kurulur; madde toplantıda okunur ve yazılır, RFQ'ya yeniden girilmez. Anahtar
+// "<form türü>:<soru anahtarı>" (form sorusu), "baslik:<ön teknik başlığı>" ya da "kalem:<kalem kimliği>"dir.
+export const RFQ_MADDE_TIPLERI = ['evet-hayir', 'metin', 'secim', 'durum', 'puan', 'baslik', 'kalem'] as const;
+export type RfqMaddeTipi = (typeof RFQ_MADDE_TIPLERI)[number];
+export const RFQ_MADDE_ANAHTARI_KALIBI = /^(?:(?:rfq|on-teknik|go-no-go):[a-z0-9]+(?:-[a-z0-9]+)*|baslik:(?:geometri|tezgah|malzeme|fason|kalite|takim)|kalem:[1-9][0-9]{0,9})$/;
+export const rfqMaddeAnahtariSemasi = z.string().max(60, 'En çok 60 karakter.').regex(RFQ_MADDE_ANAHTARI_KALIBI, 'RFQ madde anahtarı tanınmadı.');
+export type RfqMaddeAnahtari = z.output<typeof rfqMaddeAnahtariSemasi>;
+
+// secenekler metin dışındaki her tipte doludur (deger saklanan, ad gösterilen). yazilir: kişinin yetkisi ve RFQ'nun aşaması izin veriyor.
+// islem maddeyi yazmak için gereken işlemdir; surum RFQ'nun sürümüdür (yazarken beklenen sürüm olarak geri gelir).
+export const rfqMaddesiSemasi = z.object({
+  anahtar: z.string(),
+  etiket: z.string(),
+  bolum: z.string().nullable(),
+  tip: z.enum(RFQ_MADDE_TIPLERI),
+  secenekler: z.array(z.object({ deger: z.string(), ad: z.string() })),
+  deger: z.string().nullable(),
+  not: z.string().nullable(),
+  islem: z.string(),
+  yazilir: z.boolean(),
+  surum: surumSemasi,
+});
+export type RfqMaddesi = z.output<typeof rfqMaddesiSemasi>;
+
+export const rfqMaddeYazGovdesi = z.object({
+  deger: z.string().trim().max(500, 'En çok 500 karakter.').nullish().transform((d) => (d ? d : null)),
+  not: istege(500),
+  ...beklenenSurum,
+});
+export type RfqMaddeYazVerisi = z.output<typeof rfqMaddeYazGovdesi>;
+export type RfqMaddeYazGovdesi = z.input<typeof rfqMaddeYazGovdesi>;
