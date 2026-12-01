@@ -229,3 +229,23 @@
 @media (max-width: 767px) {
   .tc-proses-pf-puan-dugmeler { grid-template-columns: repeat(5, minmax(0, 1fr)); }
 }
+
+/* Ön rota (3958): ağaç girintisi seviye başına bir boşluk; ayrıntı künyesi ve makine seçimi. */
+.tc-proses-or-parca { display: inline-flex; flex-direction: column; gap: var(--b-1); overflow-wrap: anywhere; }
+.tc-proses-or-parca small { color: var(--muted); font-size: var(--yazi-xs); }
+.tc-proses-or-parca[data-seviye="1"] { padding-left: var(--b-3); }
+.tc-proses-or-parca[data-seviye="2"] { padding-left: var(--b-5); }
+.tc-proses-or-parca[data-seviye="3"] { padding-left: var(--b-6); }
+.tc-proses-or-parca[data-seviye="4"], .tc-proses-or-parca[data-seviye="5"] { padding-left: calc(var(--b-6) * 1.5); }
+.tc-proses-or-ayrinti { display: flex; flex-direction: column; gap: var(--b-3); padding: var(--b-4); border: 1px solid var(--edge); border-radius: var(--yari-2); background: var(--panel); min-width: 0; }
+.tc-proses-or-baslik { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-2); min-width: 0; }
+.tc-proses-or-baslik > h2, .tc-proses-or-baslik > h3 { margin: 0; font-size: var(--yazi-m); overflow-wrap: anywhere; }
+.tc-proses-or-kunye { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, calc(var(--b-6) * 5)), 1fr)); gap: var(--b-2) var(--b-4); margin: 0; }
+.tc-proses-or-kunye dt { color: var(--muted); font-size: var(--yazi-xs); }
+.tc-proses-or-kunye dd { margin: 0; overflow-wrap: anywhere; }
+.tc-proses-or-makineler { display: flex; flex-wrap: wrap; gap: var(--b-1) var(--b-3); grid-column: 1 / -1; margin: 0; padding: 0; border: 0; min-width: 0; }
+.tc-proses-or-makineler label { display: inline-flex; align-items: center; gap: var(--b-1); min-height: var(--dokunma); }
+
+@media (max-width: 767px) {
+  .tc-proses-or-ayrinti { padding: var(--b-3); }
+}

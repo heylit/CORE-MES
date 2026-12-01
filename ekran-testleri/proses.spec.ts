@@ -352,3 +352,68 @@ test('Proses panosu: parçalar özetle ve sekiz halkayla, varsayılan AP notu, s
   expect(ag.hatalar).toEqual([]);
   expect(ag.yazmalar, 'pano yalnız okur').toEqual([]);
 });
+
+// Ön rota (3958): matris ağaç sırasında, satır ayrıntıyı adresle açar. Cevap sahte veridir; biçim on-rota.test.ts ile aynıdır.
+const OR_OZET = {
+  operasyon: 3, torna: 1, freze: 1, besEksen: 0, dis: { sayi: 1, islemler: ['Sertleştirme'] }, isilIslem: ['Sertleştirme'], yuzeyKaplama: [],
+  yeniAparat: 1, yeniTakim: 0, yeniNc: null, olcumAleti: 0, bilinmiyor: 1, ayarDk: '45', birimDk: '12.5', sureEksik: 1,
+  makineler: [{ id: 1, kod: 'ORN-T01' }, { id: 2, kod: 'ORN-F02' }], standartlar: ['ORN-STD-1'],
+};
+const orBaslik = (id: number, tanim: string, ek: Record<string, unknown> = {}) => ({
+  id, tanim, malzeme: { id: 1, kod: 'ORN-PRC-1042', ad: 'Deneme gövde flanşı' }, hamMalzeme: 'ORN-C45', hamOlcu: 'Ø60x120', sartnameNotu: null,
+  ustId: null, seviye: 0, balonNo: null, miktar: null, teminTipi: 'uretim', sertifikalar: ['en10204-3.1'], notlar: null, durum: 'taslak', surum: 2,
+  guncelleme: '2026-11-30T05:00:00.000Z', guncelleyen: 'Deneme Mühendis', onay: null, onaylayan: null, ozet: OR_OZET, ...ek,
+});
+const OR_LISTE = { onRotalar: [
+  orBaslik(10, 'Deneme gövde'),
+  orBaslik(11, 'Deneme pim', { malzeme: null, ustId: 10, seviye: 1, balonNo: 2, miktar: '4.000', teminTipi: 'alim', sertifikalar: [], ozet: { ...OR_OZET, operasyon: 0, torna: 0, freze: 0, dis: { sayi: 0, islemler: [] }, isilIslem: [], yeniAparat: 0, bilinmiyor: 0, ayarDk: null, birimDk: null, sureEksik: 0, makineler: [], standartlar: [] } }),
+] };
+const OR_AYRINTI = { onRota: { ...orBaslik(10, 'Deneme gövde'), operasyonlar: [
+  { opNo: 10, sinif: 'torna', operasyonTipi: null, tanim: 'Kaba torna', disIslem: null, disTur: null, standart: null, istasyon: { id: 1, kod: 'ORN-TRN', ad: 'Torna' },
+    makineler: [{ id: 1, kod: 'ORN-T01' }], aparat: 'mevcut', takim: 'mevcut', takimNotu: null, olcumAleti: null, ayarDk: '30', birimDk: '8', onayliNc: false },
+  { opNo: 30, sinif: 'dis', operasyonTipi: null, tanim: null, disIslem: 'Sertleştirme', disTur: 'isil-islem', standart: 'ORN-STD-1', istasyon: null,
+    makineler: [], aparat: null, takim: null, takimNotu: null, olcumAleti: null, ayarDk: null, birimDk: null, onayliNc: null },
+] } };
+const onRotaYonlendir = async (page: Page) => {
+  await page.route('**/api/proses/on-rotalar', (r) => r.fulfill({ json: OR_LISTE }));
+  await page.route('**/api/proses/on-rotalar/10', (r) => r.fulfill({ json: OR_AYRINTI }));
+};
+
+test('Ön rota: matris ağaç sırasında, satır ayrıntıyı ve operasyon sırasını açar, yazarda düğmeler; yatay taşma yok', async ({ page, ag, ac }, bilgi) => {
+  await onRotaYonlendir(page);
+  await ac('/proses/on-rota');
+  const tablo = page.getByRole('table', { name: 'Ön rota matrisi' });
+  await expect(tablo.getByText('2 · Deneme pim')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Yeni ön rota' })).toBeVisible();
+  // Arayüz bakışı 3958-1: 768 ve üstünde matris tablodur (sütun başlıklı), telefonda kart; parça kodu ad altında ayrı satır.
+  if (bilgi.project.name !== 'g360') await expect(tablo.getByRole('columnheader', { name: 'Parça' })).toBeVisible();
+  const ad = await tablo.getByText('Deneme gövde', { exact: true }).boundingBox();
+  const kod = await tablo.getByText(/^ORN-PRC-1042 · seviye 0/).boundingBox();
+  expect(kod!.y, 'kod satırı adın altında').toBeGreaterThanOrEqual(ad!.y + ad!.height - 1);
+  expect((await tasmaOlc(page)).belge, 'yatay taşma').toBeLessThanOrEqual(0);
+  expect(await kesilenIcerikBasliklari(page)).toEqual([]);
+  await page.screenshot({ path: bilgi.outputPath('proses-on-rota.png'), fullPage: true });
+  await tablo.getByText('Deneme gövde', { exact: true }).click();
+  await expect(page).toHaveURL(/\/proses\/on-rota\?id=10$/);
+  const ayrinti = page.getByRole('region', { name: 'Deneme gövde ön rotası' });
+  await expect(ayrinti.getByRole('table', { name: 'Operasyon sırası' }).getByText('Kaba torna')).toBeVisible();
+  await expect(ayrinti.getByRole('button', { name: 'Onayla' })).toBeVisible();
+  expect((await tasmaOlc(page)).belge, 'yatay taşma').toBeLessThanOrEqual(0);
+  await page.screenshot({ path: bilgi.outputPath('proses-on-rota-ayrinti.png'), fullPage: true });
+  expect(ag.hatalar).toEqual([]);
+  expect(ag.yazmalar, 'açıp bakmak yazmaz').toEqual([]);
+});
+
+test.describe('Ön rota yazma yetkisi olmayan hesap', () => {
+  // Müdür proses.oku alır, proses.on-rota-yaz almaz: matris ve ayrıntı okunur, ekleme, düzenleme ve onay çizilmez.
+  test.use({ hesap: 'ornek.mudur' });
+  test('matris ve ayrıntı okunur; Yeni ön rota, Alt parça ekle, Düzenle ve Onayla yok', async ({ page, ag, ac }) => {
+    await onRotaYonlendir(page);
+    await ac('/proses/on-rota?id=10');
+    const ayrinti = page.getByRole('region', { name: 'Deneme gövde ön rotası' });
+    await expect(ayrinti.getByRole('table', { name: 'Operasyon sırası' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Yeni ön rota' })).toHaveCount(0);
+    await expect(ayrinti.getByRole('button', { name: /Alt parça ekle|Düzenle|Onayla/ })).toHaveCount(0);
+    expect(ag.hatalar).toEqual([]);
+  });
+});

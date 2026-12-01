@@ -4,7 +4,11 @@ import {
   pfmeaParametresi, pfmeaPlanlamaGovdesi, pfmeaSorgusu, pfmeaYapiGovdesi, pfmeaYazmaCevabi, prosesPanoCevabi, prosesPanoHalkalariCevabi, prosesParcaCevabi, prosesParcaSorgusu,
   pfmeaYayinCevabi, pfmeaYayinlaCevabi, pfmeaYayinlaGovdesi, pfmeaYayinSorgusu,
 } from '#paylasilan/sozlesme/proses.ts';
-import { apKurallariKaydet, ncKutuphanesi, ncProgramEkle, ncProgramKaydet, ncProgramOnayla, parcaDosyasi, pfmeaGetir, pfmeaKaydet, pfmeaPlanlamaKaydet, pfmeaYapiKaydet, pfmeaYayinGetir, pfmeaYayinla, prosesPanoHalkalari, prosesPanosu } from './servis.ts';
+import {
+  onRotaCevabi, onRotaEkleGovdesi, onRotaKaydetGovdesi, onRotaListeCevabi, onRotaOnaylaGovdesi, onRotaParametresi, onRotaSecenekleriCevabi, onRotaYazmaCevabi,
+} from '#paylasilan/sozlesme/proses-on-rota.ts';
+import { apKurallariKaydet, ncKutuphanesi, ncProgramEkle, ncProgramKaydet, ncProgramOnayla, parcaDosyasi, pfmeaGetir, pfmeaKaydet, pfmeaPlanlamaKaydet, pfmeaYapiKaydet, pfmeaYayinGetir, pfmeaYayinla, prosesPanoHalkalari, prosesPanosu,
+  onRotaEkle, onRotaGetir, onRotaKaydet, onRotaListesi, onRotaOnayla, onRotaSecenekleri } from './servis.ts';
 
 export const uclar = [
   // Proses panosu (3923-1): kaydı ya da açık emri olan her parçanın rota, PFMEA ve NC özeti; yalnız okuma.
@@ -140,5 +144,57 @@ export const uclar = [
     govde: pfmeaApGovdesi,
     cevap: pfmeaApCevabi,
     isle: ({ db, kullanici, govde }) => apKurallariKaydet(db, kullanici.id, govde),
+  }),
+  // Ön rota (3958): proses dosyasını okuyan okur; proses mühendisi ve planlama yazar ve onaylar (3958-3 a). Gerçek rotayı yazmaz (3958-2 a).
+  uc({
+    yontem: 'GET',
+    yol: '/proses/on-rotalar',
+    yetki: 'proses.oku',
+    cevap: onRotaListeCevabi,
+    isle: ({ db }) => onRotaListesi(db),
+  }),
+  uc({
+    yontem: 'GET',
+    yol: '/proses/on-rota-secenekleri',
+    yetki: 'proses.oku',
+    cevap: onRotaSecenekleriCevabi,
+    isle: ({ db }) => onRotaSecenekleri(db),
+  }),
+  uc({
+    yontem: 'GET',
+    yol: '/proses/on-rotalar/:id',
+    yetki: 'proses.oku',
+    parametre: onRotaParametresi,
+    cevap: onRotaCevabi,
+    isle: ({ db, parametre }) => onRotaGetir(db, parametre.id),
+  }),
+  uc({
+    yontem: 'POST',
+    yol: '/proses/on-rotalar/ekle',
+    yetki: 'proses.on-rota-yaz',
+    tekrarKorumali: true,
+    govde: onRotaEkleGovdesi,
+    cevap: onRotaYazmaCevabi,
+    isle: ({ db, kullanici, govde }) => onRotaEkle(db, kullanici.id, govde),
+  }),
+  uc({
+    yontem: 'POST',
+    yol: '/proses/on-rotalar/:id/kaydet',
+    yetki: 'proses.on-rota-yaz',
+    tekrarKorumali: true,
+    parametre: onRotaParametresi,
+    govde: onRotaKaydetGovdesi,
+    cevap: onRotaYazmaCevabi,
+    isle: ({ db, kullanici, parametre, govde }) => onRotaKaydet(db, kullanici.id, parametre.id, govde),
+  }),
+  uc({
+    yontem: 'POST',
+    yol: '/proses/on-rotalar/:id/onayla',
+    yetki: 'proses.on-rota-yaz',
+    tekrarKorumali: true,
+    parametre: onRotaParametresi,
+    govde: onRotaOnaylaGovdesi,
+    cevap: onRotaYazmaCevabi,
+    isle: ({ db, kullanici, parametre, govde }) => onRotaOnayla(db, kullanici.id, parametre.id, govde.surum),
   }),
 ];

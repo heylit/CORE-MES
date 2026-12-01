@@ -3,7 +3,7 @@ import { describe, test } from 'node:test';
 import { PROSES_HALKALARI } from '#paylasilan/sozlesme/proses.ts';
 import {
   akisSayilari, ayniRevizyon, cizimHalkasi, gecerliProgramlar, ilkParcaHalkasi, kontrolHalkasi, ncHalkalari, operasyonlar, planKarakteristigi, plansizOperasyonlar,
-  ncOnayReddi, ncYazimDurumu, revizyonKoduGecerliMi, revizyonListesi, revizyonSec, rotaHalkasi, zincir, zincirNolariVer,
+  ncOnayReddi, ncYazimDurumu, revizyonKoduGecerliMi, revizyonListesi, revizyonSec, rotaHalkasi, zincir, zincirNolariVer, onRotaIstasyonu, onRotaOzeti, agacReddi, agacSirasi,
 } from './kurallar.ts';
 
 describe('proses: halka durumları (3290)', () => {
@@ -154,5 +154,46 @@ describe('Zincir numarası (3966)', () => {
     assert.equal(zincirNolariVer([{ zincirNo: 6 }], 5).tamam, false);
     const y = zincirNolariVer([{ zincirNo: 2 }, { zincirNo: 2 }], 5);
     assert.ok(!y.tamam && y.alan === 'satirlar.1.zincirNo');
+  });
+});
+
+describe('proses: ön rota matrisi (3958-4 a)', () => {
+  const op = { disIslem: null, disTur: null, standart: null, makineler: [], aparat: null, takim: null, olcumAleti: null, ayarDk: null, birimDk: null, onayliNc: null } as const;
+  test('yeni NC: kartlı parçada onaylı programı olmayan iç operasyonlar; dış operasyon sayılmaz; süre yoksa toplam null', () => {
+    const o = onRotaOzeti([
+      { ...op, opNo: 10, sinif: 'torna', onayliNc: true },
+      { ...op, opNo: 20, sinif: 'bes-eksen', onayliNc: false },
+      { ...op, opNo: 30, sinif: 'dis', disIslem: 'Isıl işlem', disTur: 'isil-islem' },
+    ], true);
+    assert.deepEqual([o.yeniNc, o.besEksen, o.dis.islemler, o.isilIslem, o.yuzeyKaplama, o.ayarDk, o.birimDk, o.sureEksik], [1, 1, ['Isıl işlem'], ['Isıl işlem'], [], null, null, 3]);
+    assert.equal(onRotaOzeti([{ ...op, opNo: 10, sinif: 'torna' }], false).yeniNc, null);
+  });
+  test('süreler kuruş hassasiyetiyle toplanır', () => {
+    const o = onRotaOzeti([{ ...op, opNo: 10, sinif: 'torna', ayarDk: '0.10', birimDk: '0.20' }, { ...op, opNo: 20, sinif: 'freze', ayarDk: '0.20', birimDk: '0.10' }], false);
+    assert.deepEqual([o.ayarDk, o.birimDk, o.sureEksik], ['0.30', '0.30', 0]);
+  });
+  test('istasyon makineden dolar: tek ortak istasyon varsa o; farklı istasyonlarda ya da dış operasyonda boş kalır', () => {
+    const m = new Map<number, number | null>([[1, 7], [2, 7], [3, 8]]);
+    assert.equal(onRotaIstasyonu(null, [1, 2], m, 'torna'), 7);
+    assert.equal(onRotaIstasyonu(null, [1, 3], m, 'torna'), null);
+    assert.equal(onRotaIstasyonu(null, [1], m, 'dis'), null);
+    assert.equal(onRotaIstasyonu(9, [1], m, 'torna'), 9);
+  });
+});
+
+describe('proses: ön rota ağacı (3958-5 b)', () => {
+  test('döngü, derinlik ve miktar kuralları', () => {
+    assert.equal(agacReddi({ id: null, ustId: null, miktar: null, ustZinciri: [], altDerinlik: 0 }), null);
+    assert.equal(agacReddi({ id: null, ustId: null, miktar: 2, ustZinciri: [], altDerinlik: 0 })?.alan, 'miktar');
+    assert.equal(agacReddi({ id: null, ustId: 5, miktar: null, ustZinciri: [5], altDerinlik: 0 })?.alan, 'miktar');
+    assert.equal(agacReddi({ id: 3, ustId: 5, miktar: 1, ustZinciri: [5, 3, 1], altDerinlik: 0 })?.ileti, 'Parça kendi altına bağlanamaz.');
+    assert.equal(agacReddi({ id: 9, ustId: 5, miktar: 1, ustZinciri: [5, 4, 3], altDerinlik: 3 })?.alan, 'ustId', 'kök + 2 üst + düğüm + 3 alt = 7 seviye');
+    assert.equal(agacReddi({ id: 9, ustId: 5, miktar: 1, ustZinciri: [5, 4, 3], altDerinlik: 2 }), null, '6 seviye');
+  });
+  test('sıra: kökün ardından altları balon sırasıyla; seviye derinliktir', () => {
+    const s = agacSirasi([
+      { id: 1, ustId: null, balonNo: null }, { id: 2, ustId: 1, balonNo: 2 }, { id: 3, ustId: 1, balonNo: 1 }, { id: 4, ustId: 3, balonNo: null }, { id: 5, ustId: null, balonNo: null },
+    ], (a, b) => a.id - b.id);
+    assert.deepEqual(s.map((x) => [x.id, x.seviye]), [[1, 0], [3, 1], [4, 2], [2, 1], [5, 0]]);
   });
 });

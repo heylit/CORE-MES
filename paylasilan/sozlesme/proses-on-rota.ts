@@ -1,0 +1,148 @@
+import { z } from 'zod';
+import { ondalikMetinSemasi } from '../ondalik.ts';
+import { surumSemasi } from '../surum.ts';
+import { zamanSemasi } from '../zaman.ts';
+import {
+  AZAMI_ON_ROTA_OPERASYONU, AZAMI_OPERASYON_MAKINESI, ON_ROTA_APARATLARI, ON_ROTA_DIS_TURLERI, ON_ROTA_DURUMLARI, ON_ROTA_OLCUM_ALETLERI,
+  ON_ROTA_SERTIFIKALARI, ON_ROTA_SINIFLARI, ON_ROTA_TAKIMLARI, ON_ROTA_TEMIN_TIPLERI,
+} from './proses-on-rota-sabitleri.ts';
+
+export * from './proses-on-rota-sabitleri.ts';
+
+// Ön rota (3958; kararlar 1 c, 2 a, 3 a, 4 a): parçanın nasıl yapılacağının rota tablolarına yazılmayan taslağı. Detay operasyon
+// satırında bir kez girilir; parça satırının sayıları (matris) sunucuda hesaplanır. "Bilinmiyor" ayrı değerdir, null "girilmedi" demektir.
+
+const kimlik = z.coerce.number<number>().int().positive().max(2147483647);
+const kayitKimligi = z.number().int().positive().max(2147483647);
+const metin = (azami: number) => z.string().trim().max(azami).nullable().transform((x) => (x === '' ? null : x));
+
+
+export const onRotaOperasyonGirdisi = z.object({
+  opNo: z.number().int().min(1).max(9999),
+  sinif: z.enum(ON_ROTA_SINIFLARI),
+  operasyonTipiId: kayitKimligi.nullable(),
+  tanim: metin(120),
+  disIslem: metin(120),
+  disTur: z.enum(ON_ROTA_DIS_TURLERI).nullable(),
+  standart: metin(120),
+  istasyonId: kayitKimligi.nullable(),
+  makineIdleri: z.array(kayitKimligi).max(AZAMI_OPERASYON_MAKINESI),
+  aparat: z.enum(ON_ROTA_APARATLARI).nullable(),
+  takim: z.enum(ON_ROTA_TAKIMLARI).nullable(),
+  takimNotu: metin(200),
+  olcumAleti: z.enum(ON_ROTA_OLCUM_ALETLERI).nullable(),
+  ayarDk: z.number().min(0, 'Ayar süresi eksi olamaz.').max(99_999).nullable(),
+  birimDk: z.number().positive('Birim süre sıfırdan büyük olmalı.').max(99_999).nullable(),
+});
+
+const onRotaAlanlari = {
+  tanim: z.string().trim().min(1, 'Parça tanımı boş olamaz.').max(200),
+  malzemeNo: kayitKimligi.nullable(),
+  hamMalzeme: metin(120),
+  hamOlcu: metin(120),
+  sartnameNotu: metin(500),
+  // Üst parça (ağaç); kökte null. Alt düğüm üst başına miktar taşır, balon isteğe bağlıdır.
+  ustId: kayitKimligi.nullable(),
+  balonNo: z.number().int().min(1).max(9999).nullable(),
+  miktar: z.number().positive('Miktar sıfırdan büyük olmalı.').max(1_000_000).nullable(),
+  teminTipi: z.enum(ON_ROTA_TEMIN_TIPLERI),
+  sertifikalar: z.array(z.enum(ON_ROTA_SERTIFIKALARI)).max(ON_ROTA_SERTIFIKALARI.length),
+  notlar: metin(1000),
+  operasyonlar: z.array(onRotaOperasyonGirdisi).max(AZAMI_ON_ROTA_OPERASYONU),
+};
+
+export const onRotaEkleGovdesi = z.object(onRotaAlanlari);
+export const onRotaKaydetGovdesi = z.object({ surum: surumSemasi, ...onRotaAlanlari });
+export const onRotaOnaylaGovdesi = z.object({ surum: surumSemasi });
+export const onRotaParametresi = z.object({ id: kimlik });
+export const onRotaYazmaCevabi = z.object({ id: z.number().int(), surum: z.number().int() });
+
+const kunye = z.object({ id: z.number().int(), kod: z.string(), ad: z.string().nullable() });
+
+// Parça satırının sayıları; operasyonlardan hesaplanır. yeniNc: kartı olan parçada onaylı NC programı olmayan iç operasyon sayısı
+// (kartsız parçada null). Süre toplamları yalnız girilmiş operasyonlardandır; süresi girilmemiş operasyon sureEksik'te sayılır.
+export const onRotaOzeti = z.object({
+  operasyon: z.number().int(),
+  torna: z.number().int(),
+  freze: z.number().int(),
+  besEksen: z.number().int(),
+  dis: z.object({ sayi: z.number().int(), islemler: z.array(z.string()) }),
+  isilIslem: z.array(z.string()),
+  yuzeyKaplama: z.array(z.string()),
+  yeniAparat: z.number().int(),
+  yeniTakim: z.number().int(),
+  yeniNc: z.number().int().nullable(),
+  olcumAleti: z.number().int(),
+  bilinmiyor: z.number().int(),
+  ayarDk: ondalikMetinSemasi.nullable(),
+  birimDk: ondalikMetinSemasi.nullable(),
+  sureEksik: z.number().int(),
+  makineler: z.array(z.object({ id: z.number().int(), kod: z.string() })),
+  standartlar: z.array(z.string()),
+});
+
+const onRotaBasligi = {
+  id: z.number().int(),
+  tanim: z.string(),
+  malzeme: kunye.nullable(),
+  hamMalzeme: z.string().nullable(),
+  hamOlcu: z.string().nullable(),
+  sartnameNotu: z.string().nullable(),
+  ustId: z.number().int().nullable(),
+  // Kök 0; ağaçtan hesaplanır.
+  seviye: z.number().int(),
+  balonNo: z.number().int().nullable(),
+  miktar: ondalikMetinSemasi.nullable(),
+  teminTipi: z.enum(ON_ROTA_TEMIN_TIPLERI),
+  sertifikalar: z.array(z.enum(ON_ROTA_SERTIFIKALARI)),
+  notlar: z.string().nullable(),
+  durum: z.enum(ON_ROTA_DURUMLARI),
+  surum: z.number().int(),
+  guncelleme: zamanSemasi,
+  guncelleyen: z.string().nullable(),
+  onay: zamanSemasi.nullable(),
+  onaylayan: z.string().nullable(),
+  ozet: onRotaOzeti,
+};
+
+// Liste ağaç sırasındadır: her kökün ardından alt düğümleri (balon, sonra kimlik sırasıyla).
+export const onRotaListeCevabi = z.object({ onRotalar: z.array(z.object(onRotaBasligi)) });
+
+export const onRotaOperasyonu = z.object({
+  opNo: z.number().int(),
+  sinif: z.enum(ON_ROTA_SINIFLARI),
+  operasyonTipi: kunye.nullable(),
+  tanim: z.string().nullable(),
+  disIslem: z.string().nullable(),
+  disTur: z.enum(ON_ROTA_DIS_TURLERI).nullable(),
+  standart: z.string().nullable(),
+  istasyon: kunye.nullable(),
+  makineler: z.array(z.object({ id: z.number().int(), kod: z.string() })),
+  aparat: z.enum(ON_ROTA_APARATLARI).nullable(),
+  takim: z.enum(ON_ROTA_TAKIMLARI).nullable(),
+  takimNotu: z.string().nullable(),
+  olcumAleti: z.enum(ON_ROTA_OLCUM_ALETLERI).nullable(),
+  ayarDk: ondalikMetinSemasi.nullable(),
+  birimDk: ondalikMetinSemasi.nullable(),
+  // Kartı olan parçada bu OP için onaylı NC programı var mı; kartsız parçada ve dış operasyonda null.
+  onayliNc: z.boolean().nullable(),
+});
+
+export const onRotaCevabi = z.object({ onRota: z.object({ ...onRotaBasligi, operasyonlar: z.array(onRotaOperasyonu) }) });
+
+// Seçim listeleri: istasyonlar katalogundan aktif istasyon, makine ve operasyon tipi (ön rota yeni kayıt tanımlamaz).
+export const onRotaSecenekleriCevabi = z.object({
+  istasyonlar: z.array(z.object({ id: z.number().int(), kod: z.string(), ad: z.string() })),
+  makineler: z.array(z.object({ id: z.number().int(), kod: z.string(), ad: z.string(), istasyonId: z.number().int().nullable() })),
+  operasyonTipleri: z.array(z.object({ id: z.number().int(), kod: z.string(), ad: z.string() })),
+});
+
+export type OnRotaOperasyonGirdisi = z.output<typeof onRotaOperasyonGirdisi>;
+export type OnRotaEkleGovdesi = z.input<typeof onRotaEkleGovdesi>;
+export type OnRotaKaydetGovdesi = z.input<typeof onRotaKaydetGovdesi>;
+export type OnRotaYazmaCevabi = z.output<typeof onRotaYazmaCevabi>;
+export type OnRotaOzeti = z.output<typeof onRotaOzeti>;
+export type OnRotaListeCevabi = z.output<typeof onRotaListeCevabi>;
+export type OnRotaOperasyonu = z.output<typeof onRotaOperasyonu>;
+export type OnRotaCevabi = z.output<typeof onRotaCevabi>;
+export type OnRotaSecenekleriCevabi = z.output<typeof onRotaSecenekleriCevabi>;
