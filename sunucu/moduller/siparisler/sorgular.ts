@@ -1379,15 +1379,6 @@ export interface RfqKalemSatiri {
   yapilabilirlik: 'yapilabilir' | 'sartli' | 'yapilamaz' | null; degerlendirme_notu: string | null;
 }
 
-export function rfqKalemKunyeleri(db: Db, idler: number[]): Promise<{ id: number; rfq_id: number; rfq_no: string; sira: number; tanim: string; malzeme_no: number | null }[]> {
-  return db.sorgu(
-    `SELECT k.id, k.rfq_id, r.no AS rfq_no, k.sira, k.tanim, k.malzeme_no
-       FROM siparisler_rfq_kalemi k JOIN siparisler_rfq r ON r.id = k.rfq_id
-      WHERE k.id = ANY($1::int[])`,
-    [idler],
-  );
-}
-
 export function rfqKalemleri(db: Db, rfqId: number): Promise<RfqKalemSatiri[]> {
   return db.sorgu<RfqKalemSatiri>(
     `SELECT id, sira, malzeme_no, tanim, miktar, birim, yillik_adet, parti_miktari, yapilabilirlik, degerlendirme_notu
