@@ -74,6 +74,10 @@ const sutunlar = (resimler: ReadonlyMap<number, KucukResim>, smartes: SmartesSut
       const d = durumGosterimi(e);
       return <><Rozet ton={d.ton}>{d.etiket}</Rozet>{e.bekletme && <> <Rozet ton="uyari">Beklemede</Rozet></>}{e.rotaBekliyor === true && <> <Rozet ton="uyari">Rota bekliyor</Rozet></>}</>;
     } },
+  // Planlamada en çok bakılan tarihler ilk ekranda, Durum'un hemen ardından (4081-2); termin telefon kartında da görünür.
+  { anahtar: 'termin', kartta: true, baslik: 'Termin', kirilmaz: true, sirala: true, csv: (e) => e.termin ?? null, hucre: (e) => (e.termin == null ? YOK : tarihMetni(e.termin)) },
+  zamanSutunu('planBaslangic', 'Planlanan başlangıç', (e) => e.planBaslangic ?? null),
+  zamanSutunu('planBitis', 'Planlanan bitiş', (e) => e.planBitis ?? null),
   { anahtar: 'adet', kartta: true, baslik: 'Emir adedi', hizala: 'sag', mono: true, kirilmaz: true, sirala: true, hucre: (e) => e.adet },
   { anahtar: 'saglam', kartta: true, baslik: 'Sağlam', hizala: 'sag', mono: true, kirilmaz: true, sirala: true, csv: saglamSayisi, hucre: (e) => sayiHucresi(saglamSayisi(e)) },
   { anahtar: 'hurda', baslik: 'Hurda', hizala: 'sag', mono: true, kirilmaz: true, sirala: true, csv: hurdaSayisi, hucre: (e) => {
@@ -85,10 +89,7 @@ const sutunlar = (resimler: ReadonlyMap<number, KucukResim>, smartes: SmartesSut
   { anahtar: 'istasyon', baslik: 'İstasyon', sirala: true, bossaGizle: true, csv: (e) => e.istasyon?.ad ?? null, hucre: (e) => e.istasyon?.ad ?? null },
   ...(smartes ? [{ anahtar: 'smartes', kartRozet: true, baslik: 'SmartES', suzgecsiz: true, csv: false as const, hucre: (e: IzlemeEmri) => <SmartesEmirHucresi bilgi={smartes.emir(e.id)} hata={smartes.hata} /> }] : []),
   { anahtar: 'acan', baslik: 'Açan', sirala: true, hucre: (e) => e.acan.ad },
-  { anahtar: 'termin', baslik: 'Termin', kirilmaz: true, sirala: true, csv: (e) => e.termin ?? null, hucre: (e) => (e.termin == null ? YOK : tarihMetni(e.termin)) },
   zamanSutunu('acilma', 'Açılma', (e) => e.acilma),
-  zamanSutunu('planBaslangic', 'Planlanan başlangıç', (e) => e.planBaslangic ?? null),
-  zamanSutunu('planBitis', 'Planlanan bitiş', (e) => e.planBitis ?? null),
   zamanSutunu('baslama', 'Üretim başlangıcı', (e) => e.baslama),
   zamanSutunu('bitis', 'Üretim bitişi', (e) => e.bitis),
   zamanSutunu('kapanis', 'Kapanış', (e) => e.kapanis ?? null, { bossaGizle: true, hucre: (e) => zamanMetni(e.kapanis ?? null) }),

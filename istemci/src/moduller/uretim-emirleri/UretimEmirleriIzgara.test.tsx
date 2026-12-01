@@ -34,7 +34,7 @@ describe('4070 Üretim emirleri ızgarası', () => {
     await screen.findByText('UE-1');
     const tablo = screen.getByRole('table', { name: 'Üretim emirleri' });
     const basliklar = within(tablo).getAllByRole('columnheader').map((b) => b.getAttribute('aria-label') ?? b.textContent);
-    expect(basliklar).toEqual(['Emir no', 'Malzeme no', 'Malzeme adı', 'Durum', 'Emir adedi', 'Sağlam', 'Hurda', 'Hatalı', 'Şu an', 'İstasyon', 'SmartES', 'Açan', 'Termin', 'Açılma', 'Planlanan başlangıç', 'Planlanan bitiş', 'Üretim başlangıcı', 'Üretim bitişi']);
+    expect(basliklar).toEqual(['Emir no', 'Malzeme no', 'Malzeme adı', 'Durum', 'Termin', 'Planlanan başlangıç', 'Planlanan bitiş', 'Emir adedi', 'Sağlam', 'Hurda', 'Hatalı', 'Şu an', 'İstasyon', 'SmartES', 'Açan', 'Açılma', 'Üretim başlangıcı', 'Üretim bitişi']);
     const satir = screen.getByText('UE-2').closest('tr')!;
     const h = (b: string) => satir.querySelector(`td[data-baslik="${b}"]`)?.textContent;
     expect([h('Malzeme no'), h('Malzeme adı'), h('Emir adedi'), h('Sağlam'), h('Hurda'), h('Açan')]).toEqual(['ORN-100', 'ORN mil', '10', '4', '1', 'ORN Planlamaci']);
@@ -88,6 +88,18 @@ describe('4070 Üretim emirleri ızgarası', () => {
       fireEvent.click(baslik.querySelector('.tc-tablo-sirala')!);
       expect(emirSirasi(), ad).toEqual(['UE-A', 'UE-B']);
     }
+  });
+
+  it('4081-2: telefon kartında termin görünür; hurda ve açan kartta yoktur', async () => {
+    vi.stubGlobal('matchMedia', (q: string) => ({ matches: q === '(max-width: 767px)' || q === '(max-width: 1023px)', addEventListener: () => undefined, removeEventListener: () => undefined }));
+    sunucuKur(OKUYUCU, { 'GET /uretim-emirleri': () => json(200, { emirler: [KASIM] } satisfies EmirlerCevabi) });
+    ac(ekran, '/uretim-emirleri');
+    await screen.findByText('UE-2');
+    const satir = screen.getByText('UE-2').closest('tr')!;
+    const gizli = (b: string) => satir.querySelector(`td[data-baslik="${b}"]`)?.hasAttribute('data-kart-gizli');
+    expect(satir.closest('[data-kip]')?.getAttribute('data-kip')).toBe('kart');
+    expect([gizli('Termin'), gizli('Emir adedi'), gizli('Hurda'), gizli('Açan')]).toEqual([false, false, true, true]);
+    expect(satir.querySelector('td[data-baslik="Termin"]')?.textContent).toBe('10.11.2026');
   });
 
   it('sütun süzgeci bütün listeye uyar; kapatınca süzgeç düşer', async () => {
