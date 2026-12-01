@@ -3,6 +3,7 @@ import { AZAMI_TAKVIM_GUNU } from '#paylasilan/sozlesme/vardiya.ts';
 import { tesisGunu } from '#paylasilan/zaman.ts';
 import { bulunamadi, UygulamaHatasi } from '#cekirdek/hata.ts';
 import { sayfaliListe } from '#cekirdek/liste.ts';
+import { EMIR_LISTESI_AZAMI_SAYFA } from '#paylasilan/sozlesme/akis.ts';
 import type {
   EmirAkisiCevabi, EmirListesiCevabi, KartAkisiCevabi, KartOzetleriCevabi, KonumHareketi, SiparisAkisEmri, SiparisAkisiCevabi, SiparisAsamalariCevabi, SureOzeti,
 } from '#paylasilan/sozlesme/akis.ts';
@@ -20,7 +21,7 @@ import { emrinAkisHareketleri, partiGirisZamanlari, refakatKartiKapsami, type Ak
 import { adimliEmirListesi, emirAkisKaydi, emirlerinIsEmriIdleri, siparisSatirlarininEmirleri, sureOzetiHesapla, uretimEmriOzeti } from '../uretim-emirleri/disari.ts';
 import { calismaTakvimleri } from '../vardiya/disari.ts';
 import {
-  aralikBirlesimi, aramaMetni, emirAkisi, enGecBitis, faturaDurumu, kalemSevki, kalemTerminRiski, siparisTerminRiski, kapanisEksikleri, kartAnlari, kartKonumu, kartPenceresi, kartSarfi, sevkAni, siparisAsamasi,
+  aralikBirlesimi, aramaMetni, emirAkisi, listeOzeti, enGecBitis, faturaDurumu, kalemSevki, kalemTerminRiski, siparisTerminRiski, kapanisEksikleri, kartAnlari, kartKonumu, kartPenceresi, kartSarfi, sevkAni, siparisAsamasi,
   type AkisGirdisi,
 } from './kurallar.ts';
 import * as sorgular from './sorgular.ts';
@@ -36,7 +37,17 @@ export async function emirListesi(db: Db, sorgu: { sayfa: number; sayfaBoyu?: nu
   const satirlar = emirler.map((e) => ({ id: e.id, emirNo: e.emirNo, urun: `${e.urun.kod} ${e.urun.ad}`.trim(), adet: e.adet, durum: e.durum, teslim: e.teslim }));
   const aranan = aramaMetni(sorgu.ara ?? '');
   const uyan = aranan === '' ? satirlar : satirlar.filter((e) => aramaMetni(`${e.emirNo} ${e.urun}`).includes(aranan));
-  return sayfaliListe(sorgu, { say: () => Promise.resolve(uyan.length), satirlar: (d) => Promise.resolve(uyan.slice(d.atla, d.atla + d.sinir)) });
+  // 4079: özet yalnız sayfadaki emirler için, emir yolculuğuyla aynı hesapla; sayfa boyu bu yüzden kısılır.
+  return sayfaliListe(sorgu, {
+    say: () => Promise.resolve(uyan.length),
+    satirlar: async (d) => {
+      const sayfa = uyan.slice(d.atla, d.atla + d.sinir);
+      const sonuc = [];
+      for (const e of sayfa) sonuc.push({ ...e, ozet: listeOzeti(emirAkisi((await akisGirdisi(db, e.id, null)).girdi)) });
+      return sonuc;
+    },
+    sayfaBoyu: { varsayilan: EMIR_LISTESI_AZAMI_SAYFA, azami: EMIR_LISTESI_AZAMI_SAYFA },
+  });
 }
 
 const GUN = 86_400_000;

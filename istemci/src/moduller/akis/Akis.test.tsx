@@ -4,13 +4,23 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import type { EmirAkisiCevabi, EmirListesiCevabi } from '#paylasilan/sozlesme/akis.ts';
 import { AkisEmirleri, EmirYolculugu } from './Akis.tsx';
-import { sureMetni } from './gorunum.ts';
+import { adimParcalari, parcalar, sureMetni, yolculukDagilimi } from './gorunum.ts';
+import { bilesimBasligi } from './Bilesim.tsx';
+
+type Ozet = EmirListesiCevabi['satirlar'][number]['ozet'];
+const BOS_DAGILIM = { hammadde: null, bekleme: null, hazirlik: null, isleme: null, duraklama: null, durus: null, fason: null, sevk: null };
+const OLCULU: Ozet = {
+  uctanUca: { dk: 4380, acik: false }, uretimAkis: { dk: 2880, acik: false }, akisVerimi: 0.25,
+  dagilim: { ...BOS_DAGILIM, hammadde: 1440, bekleme: 1800, isleme: 720, durus: 0, sevk: 60 },
+  enUzunBekleme: { opNo: 20, istasyon: 'Deneme Freze', dk: 1500 },
+};
+const OLCUSUZ: Ozet = { uctanUca: { dk: null, acik: false }, uretimAkis: { dk: 1440, acik: true }, akisVerimi: null, dagilim: BOS_DAGILIM, enUzunBekleme: null };
 
 const LISTE: EmirListesiCevabi = {
   toplam: 2, sayfa: 1, sayfaBoyu: 50,
   satirlar: [
-    { id: 5, emirNo: 'UE-000005', urun: 'DNM-1 Deneme mamul', adet: 10, durum: 'basladi', teslim: null },
-    { id: 6, emirNo: 'UE-000006', urun: 'DNM-2 Deneme flanş', adet: 4, durum: 'bitti', teslim: '2026-01-20' },
+    { id: 5, emirNo: 'UE-000005', urun: 'DNM-1 Deneme mamul', adet: 10, durum: 'basladi', teslim: null, ozet: OLCUSUZ },
+    { id: 6, emirNo: 'UE-000006', urun: 'DNM-2 Deneme flanş', adet: 4, durum: 'bitti', teslim: '2026-01-20', ozet: OLCULU },
   ],
 };
 
@@ -42,6 +52,18 @@ const AKIS: EmirAkisiCevabi = {
   hammadde: [{ partiId: 7, lotNo: 'LT-000007', malKabul: '2026-01-05T08:00:00.000Z', kullanim: '2026-01-06T08:00:00.000Z', beklemeDk: 1440 }],
 };
 
+// İki adımlı emir: OP20'nin beklemesi en uzun; hammadde ölçülü, sevk henüz yok.
+const AKIS_IKI: EmirAkisiCevabi = {
+  ...AKIS,
+  emir: { ...AKIS.emir, id: 7, emirNo: 'UE-000007' },
+  damgalar: { ...AKIS.damgalar, uretimBitti: null },
+  olculer: { ...AKIS.olculer, hammaddeBekleme: { dk: 1440, acik: false }, sevkBekleme: { dk: null, acik: false } },
+  adimlar: [
+    { ...AKIS.adimlar[0]!, isEmriId: 1, opNo: 10, beklemeDk: 60, hazirlikDk: 0, islemeDk: 300, durusDk: null },
+    { ...AKIS.adimlar[0]!, isEmriId: 2, opNo: 20, istasyon: 'Deneme Freze', beklemeDk: 960, hazirlikDk: 120, islemeDk: 420, cevrimBirimDk: 47, durusDk: null },
+  ],
+};
+
 const json = (durum: number, govde: unknown) => new Response(JSON.stringify(govde), { status: durum });
 
 function sunucuKur() {
@@ -55,6 +77,7 @@ function sunucuKur() {
       return json(200, { ...LISTE, toplam: 1, satirlar: LISTE.satirlar.filter((e) => ara === '' || e.urun.includes('flanş')) });
     }
     if (yol === '/akis/emirler/5') return json(200, AKIS);
+    if (yol === '/akis/emirler/7') return json(200, AKIS_IKI);
     if (yol === '/akis/emirler/8') return json(500, { kod: 'SUNUCU', mesaj: 'Sunucu hatası.' });
     return json(404, { kod: 'BULUNAMADI', mesaj: 'Üretim emri bulunamadı.' });
   }));
@@ -92,12 +115,54 @@ describe('Akış Süresi', () => {
     expect(istekler.some((y) => y.startsWith('/akis/emirler?') && new URLSearchParams(y.split('?')[1]).get('ara') === 'FLANS')).toBe(true);
   });
 
+  it('4079: listede akış ölçüleri; ölçülmeyen değer sıfır değil "Veri yok", süre çubuğu yalnız ölçülen parçalarla', async () => {
+    sunucuKur();
+    ac('/akis');
+    const tablo = await screen.findByRole('table', { name: 'Üretim emirleri' });
+    const satir5 = within(tablo).getByText('UE-000005').closest('tr');
+    const satir6 = within(tablo).getByText('UE-000006').closest('tr');
+    if (satir5 === null || satir6 === null) throw new Error('satır yok');
+    expect(within(satir5).getByText('Veri yok')).toBeTruthy();
+    expect(within(satir5).getByText('1 g 0 sa (sürüyor)')).toBeTruthy();
+    expect(within(satir5).getByText('Zaman kaydı yok')).toBeTruthy();
+    expect(within(satir5).queryByText('0 dk')).toBeNull();
+    expect(within(satir6).getByText('3 g 1 sa')).toBeTruthy();
+    expect(within(satir6).getByText('%25')).toBeTruthy();
+    expect(within(satir6).getByText('OP20 · 1 g 1 sa')).toBeTruthy();
+    // Çubukta ölçülmeyen ve sıfır olan tür yer almaz.
+    const cubuk = within(satir6).getByRole('img', { name: /^UE-000006:/ });
+    expect(cubuk.getAttribute('aria-label')).toBe('UE-000006: Hammadde bekleme 1 g 0 sa, Bekleme 1 g 6 sa, İşleme 12 sa 0 dk, Sevk bekleme 1 sa 0 dk');
+  });
+
+  it('4079: detayda süre bileşimi, kilometre taşları ve adım çubukları; en uzun bekleme işaretli, adımın sayıları açılır', async () => {
+    sunucuKur();
+    ac('/akis/7');
+    expect(await screen.findByText('Ölçülen 2 g 7 sa: işleme %21,8, bekleme %74,5')).toBeTruthy();
+    const taslar = screen.getByRole('list', { name: 'Yolculuk' });
+    expect(within(taslar).getAllByText('bekleniyor')).toHaveLength(3);
+    expect(within(taslar).getByText('1 g 0 sa')).toBeTruthy();
+    const darbo = screen.getByText('En uzun bekleme: OP20 önünde 16 sa 0 dk');
+    const adimlar = darbo.parentElement;
+    if (adimlar === null) throw new Error('adımlar yok');
+    const op20 = within(adimlar).getByText('OP20').closest('details');
+    const op10 = within(adimlar).getByText('OP10').closest('details');
+    expect(op20?.hasAttribute('data-darbogaz')).toBe(true);
+    expect(op10?.hasAttribute('data-darbogaz')).toBe(false);
+    if (op20 === null) throw new Error('adım yok');
+    expect(within(op20).queryByText('Çevrim / adet')).toBeNull();
+    const ozet = op20.querySelector('summary');
+    if (ozet === null) throw new Error('özet yok');
+    fireEvent.click(ozet);
+    expect(await within(op20).findByText('Çevrim / adet')).toBeTruthy();
+    expect(within(op20).getByText('47 dk')).toBeTruthy();
+  });
+
   it('emir yolculuğu: ölçüler, şerit, adım ve statü tabloları; ölçülemeyen değer "Veri yok" kalır', async () => {
     sunucuKur();
     ac('/akis/5');
     expect(await screen.findByRole('heading', { name: 'UE-000005' })).toBeTruthy();
     expect(screen.getAllByText('Veri yok').length).toBeGreaterThanOrEqual(2);
-    expect(screen.getByText('1 g 0 sa (sürüyor)')).toBeTruthy();
+    expect(screen.getAllByText('1 g 0 sa (sürüyor)').length).toBeGreaterThanOrEqual(1);
     // Damga tesis saatiyle ve yılıyla, durum adıyla (AKS-5 a).
     expect(screen.getAllByText('06.01.2026 11:00').length).toBeGreaterThanOrEqual(1);
     expect(screen.getByText('10 adet · Başladı')).toBeTruthy();
@@ -107,8 +172,11 @@ describe('Akış Süresi', () => {
     const serit = screen.getByRole('group', { name: 'Emir yolculuğu şeridi' });
     expect(within(serit).getByText('OP10')).toBeTruthy();
     expect(within(serit).getByRole('img', { name: 'OP10: İşleme' })).toBeTruthy();
-    const adimlar = screen.getByRole('table', { name: 'Adım süreleri' });
-    expect(within(adimlar).getByText('50 dk')).toBeTruthy();
+    const ozet = document.querySelector('.tc-akis-op summary');
+    if (ozet === null) throw new Error('adım yok');
+    fireEvent.click(ozet);
+    expect(await screen.findByText('Çevrim / adet')).toBeTruthy();
+    expect(screen.getByText('50 dk')).toBeTruthy();
     expect(within(screen.getByRole('table', { name: 'Statüde kalış' })).getByText('1 sa 30 dk')).toBeTruthy();
     expect(within(screen.getByRole('table', { name: 'Hammadde partileri' })).getByText('LT-000007')).toBeTruthy();
     // Ortak pano grafiğinin .tc-akis / .tc-akis-alt kuralları (flex-wrap) sayfayı dar ekranda yana taşırıyordu.
@@ -143,5 +211,27 @@ describe('sureMetni', () => {
     expect(sureMetni(12.5)).toBe('12,5 dk');
     expect(sureMetni(90)).toBe('1 sa 30 dk');
     expect(sureMetni(2900)).toBe('2 g 0 sa');
+  });
+});
+
+describe('4079 süre bileşimi', () => {
+  it('ölçülmeyen ve sıfır parça çubuğa girmez; paylar ölçülenlerin toplamına göredir', () => {
+    const p = parcalar({ hammadde: null, bekleme: 30, hazirlik: 0, isleme: 90, duraklama: null, durus: null, fason: null, sevk: null });
+    expect(p.map((x) => x.tur)).toEqual(['bekleme', 'isleme']);
+    expect(p.map((x) => x.pay)).toEqual([0.25, 0.75]);
+    expect(parcalar({ hammadde: null, bekleme: null, hazirlik: 0, isleme: null, duraklama: null, durus: null, fason: null, sevk: null })).toEqual([]);
+  });
+  it('dağılım adımları tür başına toplar; hiç ölçülmeyen tür null kalır', () => {
+    const d = yolculukDagilimi({ hammaddeBekleme: { dk: 10 }, sevkBekleme: { dk: null } }, [
+      { beklemeDk: 5, hazirlikDk: null, islemeDk: 20, duraklamaDk: null, durusDk: null, fasonDk: null },
+      { beklemeDk: 7, hazirlikDk: null, islemeDk: null, duraklamaDk: null, durusDk: null, fasonDk: 30 },
+    ]);
+    expect(d).toEqual({ hammadde: 10, bekleme: 12, hazirlik: null, isleme: 20, duraklama: null, durus: null, fason: 30, sevk: null });
+    expect(adimParcalari({ beklemeDk: 5, hazirlikDk: null, islemeDk: 15, duraklamaDk: 0, durusDk: null, fasonDk: null }).toplam).toBe(20);
+  });
+  it('başlık bulguyu söyler; ölçü yoksa uydurmaz', () => {
+    expect(bilesimBasligi([])).toBe('Bu emirde henüz ölçülen süre yok.');
+    expect(bilesimBasligi(parcalar({ hammadde: 60, bekleme: 60, hazirlik: null, isleme: 120, duraklama: null, durus: null, fason: null, sevk: null })))
+      .toBe('Ölçülen 4 sa 0 dk: işleme %50, bekleme %50');
   });
 });

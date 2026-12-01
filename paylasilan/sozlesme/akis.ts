@@ -240,6 +240,21 @@ export const kartOzetleriCevabi = z.object({
   kartlar: z.array(z.object({ id: KIMLIK, konum: kartKonumuSemasi, rota: kartRotasiSemasi, sonAn: kartAniSemasi.nullable(), lead: olcuSemasi })),
 });
 
+// 4079: liste satırındaki akış özeti, emir yolculuğuyla aynı hesaptan. Dağılım bölüm türü başına toplam dakikadır (hammadde ve sevk
+// beklemesi emrin, öteki türler adımların toplamı); hiç ölçülmeyen tür null. En uzun bekleme, beklemesi en uzun adımdır; yoksa null.
+export const listeOzetiSemasi = z.object({
+  uctanUca: olcuSemasi,
+  uretimAkis: olcuSemasi,
+  akisVerimi: z.number().min(0).max(1).nullable(),
+  dagilim: z.object({
+    hammadde: dakika.nullable(), bekleme: dakika.nullable(), hazirlik: dakika.nullable(), isleme: dakika.nullable(),
+    duraklama: dakika.nullable(), durus: dakika.nullable(), fason: dakika.nullable(), sevk: dakika.nullable(),
+  }),
+  enUzunBekleme: z.object({ opNo: z.number().int(), istasyon: z.string().nullable(), dk: dakika }).nullable(),
+});
+// Özet sayfadaki her emir için ayrı hesaplanır; sayfa boyu bu sınırla kısılır.
+export const EMIR_LISTESI_AZAMI_SAYFA = 50;
+
 export const EMIR_ARAMA_SINIRI = 100;
 // Sayfalı emir listesi (AKS-5 a); ara emir no ve ürün metninde Türkçe harfi düz harfle eşleyerek arar.
 export const emirListesiSorgusu = z.object({ ...sayfaSorguAlanlari, ara: z.string().trim().max(EMIR_ARAMA_SINIRI).optional() });
@@ -250,8 +265,10 @@ export const emirListesiCevabi = listeCevapSemasi(z.object({
   adet: z.number().int().positive(),
   durum: emirDurumu,
   teslim: tarihSemasi.nullable(),
+  ozet: listeOzetiSemasi,
 }));
 
+export type ListeOzeti = z.output<typeof listeOzetiSemasi>;
 export type Bolum = z.output<typeof bolumSemasi>;
 export type Serit = z.output<typeof seritSemasi>;
 export type AdimOlcusu = z.output<typeof adimOlcusuSemasi>;

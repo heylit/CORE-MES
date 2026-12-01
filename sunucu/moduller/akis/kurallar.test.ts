@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import {
-  adimAraliklari, aralikBirlesimi, aramaMetni, calisilanSure, emirAkisi, fasonAraligi, kartAnlari, kartKonumu, kartPenceresi, kartSarfi, sevkAni, statuKalislari, type AkisAdimi, type AkisGirdisi, type AkisHareketi,
+  adimAraliklari, aralikBirlesimi, listeOzeti, aramaMetni, calisilanSure, emirAkisi, fasonAraligi, kartAnlari, kartKonumu, kartPenceresi, kartSarfi, sevkAni, statuKalislari, type AkisAdimi, type AkisGirdisi, type AkisHareketi,
   enGecBitis, FATURA_EKSIGI, faturaDurumu, kalemSevki, kalemTerminRiski, kapanisEksikleri, siparisAsamasi, siparisTerminRiski, type AkisKalemi,
 } from './kurallar.ts';
 import type { SiparisAkisEmri } from '#paylasilan/sozlesme/akis.ts';
@@ -489,5 +489,25 @@ describe('satış siparişi akışı (3429-1)', () => {
     assert.equal(siparisTerminRiski('onayli', [{ terminRiski: 2 }, { terminRiski: null }, { terminRiski: 5 }]), 5);
     assert.equal(siparisTerminRiski('onayli', [{ terminRiski: null }]), null);
     assert.equal(siparisTerminRiski('kapandi', [{ terminRiski: 5 }]), null);
+  });
+});
+
+describe('4079 liste özeti', () => {
+  const olcu = (dk: number | null) => ({ dk, acik: false });
+  const adimOlcusu = (opNo: number, beklemeDk: number | null, islemeDk: number | null, fason = false) => ({
+    isEmriId: opNo, opNo, istasyon: 'Torna 1', fason, beklemeDk, hazirlikDk: null, islemeDk, duraklamaDk: null, durusDk: null, fasonDk: fason ? 60 : null,
+    saglamAdet: 0, cevrimBirimDk: null, standartBirimDk: null, standartHazirlikDk: null, terminGun: null,
+  });
+  const olculer = { uctanUca: olcu(null), hammaddeBekleme: olcu(30), uretimAkis: olcu(200), sevkBekleme: olcu(null), islemeToplamDk: 90, akisVerimi: 0.45 };
+  test('dağılım türü başına toplar; hiç ölçülmeyen tür null kalır, sıfır uydurulmaz', () => {
+    const o = listeOzeti({ olculer, adimlar: [adimOlcusu(10, 20, 50), adimOlcusu(20, null, 40)] });
+    assert.deepEqual(o.dagilim, { hammadde: 30, bekleme: 20, hazirlik: null, isleme: 90, duraklama: null, durus: null, fason: null, sevk: null });
+    assert.equal(o.uctanUca.dk, null);
+    assert.equal(o.akisVerimi, 0.45);
+  });
+  test('en uzun bekleme beklemesi en uzun adımdır; fason adımda yer "Fason"; bekleme yoksa null', () => {
+    assert.deepEqual(listeOzeti({ olculer, adimlar: [adimOlcusu(10, 20, 50), adimOlcusu(20, 70, null, true), adimOlcusu(30, 40, 10)] }).enUzunBekleme,
+      { opNo: 20, istasyon: 'Fason', dk: 70 });
+    assert.equal(listeOzeti({ olculer, adimlar: [adimOlcusu(10, null, 50), adimOlcusu(20, 0, 5)] }).enUzunBekleme, null);
   });
 });
