@@ -42,7 +42,7 @@ import {
   CIHAZ_ENGEL_KURALLARI, CIHAZ_ENGEL_KURAL_ADLARI, ENGEL_BASLIKLARI, cihazEngelAdaylari, cihazMuafMi, engelDuyuruMetni, engelKaynakAnahtari, engelKipiCoz,
   otomatikEngelMaddesi, SUREKLI_MUAF_ADRESLER, type CihazEngelKuralAdi,
 } from './kurallar.ts';
-import type { EngelKipi } from '#paylasilan/ayarlar/guvenlik.ts';
+import type { EngelKipi } from '#paylasilan/sozlesme/guvenlik.ts';
 import { denemeUyarisi, diskDurumu, diskOku, surecYedegi, yedekUyarisi, type DiskOlcusu, type YedekBilgisi } from '../saglik/disari.ts';
 import * as s from './sorgular.ts';
 

@@ -1,9 +1,8 @@
 import type { AyarSecenegi, AyarTanimi } from '../ayar-tanimi.ts';
 
-// Otomatik engel kipi (4119 a): her kural ayrı açılır. Kayıtlı ortak cihaz, VPN aralığı ve yöneticinin açık oturumlu cihazı
-// engellenmez; her engel Güvenlik Merkezi > Oturumlar ve kilitler > Otomatik engeller bölümünden tek tuşla kaldırılır.
-export const ENGEL_KIPLERI = ['kapali', 'kaydet', 'engelle'] as const;
-export type EngelKipi = (typeof ENGEL_KIPLERI)[number];
+// Otomatik engel kipi (4119 a; değerler sozlesme/guvenlik.ts ENGEL_KIPLERI): her kural ayrı açılır. Kayıtlı ortak cihaz, VPN
+// aralığı ve yöneticinin açık oturumlu cihazı engellenmez; her engel Güvenlik Merkezi > Oturumlar ve kilitler > Otomatik engeller
+// bölümünden tek tuşla kaldırılır. Bu dosya yalnız ayar tanımı dışarı verir (paylasilan/ayarlar.test.ts).
 const ENGEL_SECENEKLERI: readonly AyarSecenegi[] = [
   { deger: 'kapali', etiket: 'Kapalı' },
   { deger: 'kaydet', etiket: 'Yalnız kaydet' },

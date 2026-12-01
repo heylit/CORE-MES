@@ -1,8 +1,7 @@
 import { adresAraliktaMi } from '#paylasilan/ag-araligi.ts';
 import type { AgAraligi } from '#paylasilan/ag-araligi.ts';
-import type { EngelKipi } from '#paylasilan/ayarlar/guvenlik.ts';
 import type { GuncellemeKanali, PaketTaramasi, YedekDurumu } from '#paylasilan/sozlesme/ayarlar.ts';
-import type { AlarmDurumu, AyarDenetimiDurumu, KorumaDurumu, Onem, RetNedeni, Sinyal } from '#paylasilan/sozlesme/guvenlik.ts';
+import type { AlarmDurumu, AyarDenetimiDurumu, EngelKipi, KorumaDurumu, Onem, RetNedeni, Sinyal } from '#paylasilan/sozlesme/guvenlik.ts';
 import type { DiskDurumu, GeriYuklemeDenemesi } from '#paylasilan/sozlesme/saglik.ts';
 
 // Eşikler ekrandan değişmez (çok oturum eşiği hariç, GUV-6 a): kodda sabittir ve testle bağlıdır (VARSAYIM; ön paket Soru 3 ve 4).

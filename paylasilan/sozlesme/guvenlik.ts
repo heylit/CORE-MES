@@ -190,6 +190,8 @@ export const kurallarCevabi = z.object({
 
 // Otomatik engeller (4119 a). Kural adları göçteki listeyle aynıdır; ilk dilimde yalnız ilk ikisi yazılır. Kip "kaydet": engel
 // uygulanmadı, eşik aşıldı diye yazıldı (ölçüm). Durum sunucuda hesaplanır: etkin, süresi doldu ya da kaldırıldı.
+export const ENGEL_KIPLERI = ['kapali', 'kaydet', 'engelle'] as const;
+export type EngelKipi = (typeof ENGEL_KIPLERI)[number];
 export const ENGEL_KURALLARI = ['adres-taramasi', 'cok-ad', 'yetki-reddi', 'istek-siniri', 'toplu-islem', 'mesai-disi'] as const;
 export const ENGEL_KAPSAMLARI = ['tum', 'giris', 'kisi', 'islem'] as const;
 export const ENGEL_DURUMLARI = ['etkin', 'bitti', 'kaldirildi', 'kayit'] as const;
