@@ -70,6 +70,29 @@ describe('ortak PDF parçası (3902-3)', () => {
     for (let n = 20; n <= 40; n += 1) expect(await sonSayfaYazisi(n), `${String(n)} satır`).toBeGreaterThan(3);
   });
 
+  // 4016-4: şirket formunun kâğıt başlığı (logo, ad, kimlik tablosu ve sayfa) her sayfada; yatay kâğıt; bozuk logo belgeyi düşürmez.
+  it('kâğıt başlığı her sayfada logo ve sayfa satırıyla çizilir; yatay kâğıt yan döner; bozuk logo boş kutuya düşer', async () => {
+    // 1x1 saydam PNG.
+    const png = Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=='), (c) => c.charCodeAt(0));
+    const model: BelgeModeli = {
+      ...MODEL, yon: 'yatay',
+      kagitBasligi: { logo: { tur: 'png', veri: png }, ad: 'ORN-Giriş Kontrol Formu', kimlik: [{ etiket: 'Doküman no', deger: 'ORN-FR-021' }, { etiket: 'Rev no', deger: '01' }] },
+    };
+    const pdf = await PDFDocument.load(await belgePdf(model, 'yerlesik'));
+    expect(pdf.getTitle()).toBe('Ön teknik kontrol listesi');
+    expect(pdf.getPageCount()).toBeGreaterThan(1);
+    expect([Math.round(pdf.getPage(0).getWidth()), Math.round(pdf.getPage(0).getHeight())]).toEqual([842, 595]);
+    const sayfaMetni = (n: number) => {
+      const akis = pdf.getPage(n).node.Contents();
+      const akislar = akis instanceof PDFArray ? akis.asArray().map((r) => pdf.context.lookup(r)) : [akis];
+      return akislar.map((a) => (a instanceof PDFRawStream ? new TextDecoder('latin1').decode(decodePDFRawStream(a).decode()) : '')).join('');
+    };
+    for (let i = 0; i < pdf.getPageCount(); i += 1) expect((sayfaMetni(i).match(/ Do\b/g) ?? []).length, `${String(i + 1)}. sayfa logo`).toBe(1);
+
+    const bozuk = await PDFDocument.load(await belgePdf({ ...model, kagitBasligi: { ...model.kagitBasligi!, logo: { tur: 'jpg', veri: new Uint8Array([1, 2, 3]) } } }, 'yerlesik'));
+    expect(bozuk.getPageCount()).toBe(pdf.getPageCount());
+  });
+
   it('dosya adı Windows için temizlenir', () => {
     expect(pdfDosyaAdi('RFQ-2026-001 / Ön teknik: liste?')).toBe('RFQ-2026-001 - Ön teknik- liste-.pdf');
   });

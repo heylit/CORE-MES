@@ -1,7 +1,7 @@
 import fontkit from '@pdf-lib/fontkit';
-import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFPage } from 'pdf-lib';
+import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFImage, type PDFPage } from 'pdf-lib';
 
-// Belge modelinden A4 dikey PDF: ekranların kendi kağıdını çizmemesi için tek parça. Metin seçilebilir kalır; Türkçe harfler için
+// Belge modelinden A4 PDF (dikey ya da yatay): ekranların kendi kağıdını çizmemesi için tek parça. Metin seçilebilir kalır; Türkçe harfler için
 // sabit TTF gömülür (uygulamanın değişken woff2 yazı tipleri PDF'te çizilmiyor). Sayı ve tarih biçimi çağıranın işidir.
 
 export interface BelgeBilgisi { etiket: string; deger: string }
@@ -11,8 +11,15 @@ export type BelgeBolumu =
   | { tur: 'paragraf'; metin: string }
   | { tur: 'liste'; satirlar: { etiket: string; deger: string; not?: string | null }[] }
   | { tur: 'tablo'; sutunlar: BelgeSutunu[]; satirlar: string[][]; toplamlar?: BelgeBilgisi[] };
+// Kâğıt başlığı (4016-4, şirket formları): her sayfanın üstünde logo, belge adı ve kimlik tablosu; son satır sayfa numarasıdır.
+// Logo yalnız PNG ya da JPEG gömülür; başka biçim çağıranda dönüştürülür ya da null verilir (yerine boş kutu çizilir).
+export interface BelgeLogosu { tur: 'png' | 'jpg'; veri: Uint8Array | ArrayBuffer }
+export interface KagitBasligi { logo: BelgeLogosu | null; ad: string; kimlik: BelgeBilgisi[] }
 export interface BelgeModeli {
   baslik: string;
+  yon?: 'dikey' | 'yatay';
+  // Verilirse büyük başlık yerine her sayfada bu tablo çizilir; `baslik` belge adı (PDF bilgisi) olarak kalır.
+  kagitBasligi?: KagitBasligi | null;
   altBaslik?: string | null;
   bilgiler?: BelgeBilgisi[];
   bolumler: BelgeBolumu[];
@@ -23,7 +30,6 @@ export interface YaziTipleri { normal: Uint8Array | ArrayBuffer; kalin: Uint8Arr
 
 const A4: [number, number] = [595.28, 841.89];
 const KENAR = 40;
-const GENISLIK = A4[0] - 2 * KENAR;
 const BOYUT = { baslik: 16, altBaslik: 10, bolum: 12, metin: 9.5, kucuk: 8 } as const;
 const SATIR = 1.3;
 const HUCRE = 4;
@@ -67,21 +73,30 @@ class Kagit {
   readonly belge: PDFDocument;
   readonly normal: PDFFont;
   readonly kalin: PDFFont;
+  readonly boyut: [number, number];
+  // Kenar boşlukları dışındaki yazı genişliği.
+  readonly g: number;
+  // Her sayfanın üstünde kâğıt başlığına ayrılan yükseklik (başlık yoksa 0).
+  readonly ust: number;
   readonly sayfalar: PDFPage[] = [];
   sayfa: PDFPage;
-  y = A4[1] - KENAR;
-  constructor(belge: PDFDocument, normal: PDFFont, kalin: PDFFont) {
+  y: number;
+  constructor(belge: PDFDocument, normal: PDFFont, kalin: PDFFont, boyut: [number, number] = A4, ust = 0) {
     this.belge = belge;
     this.normal = normal;
     this.kalin = kalin;
-    this.sayfa = belge.addPage(A4);
+    this.boyut = boyut;
+    this.g = boyut[0] - 2 * KENAR;
+    this.ust = ust;
+    this.sayfa = belge.addPage(boyut);
     this.sayfalar.push(this.sayfa);
+    this.y = boyut[1] - KENAR - ust;
   }
 
   yeniSayfa(): void {
-    this.sayfa = this.belge.addPage(A4);
+    this.sayfa = this.belge.addPage(this.boyut);
     this.sayfalar.push(this.sayfa);
-    this.y = A4[1] - KENAR;
+    this.y = this.boyut[1] - KENAR - this.ust;
   }
   // Altta sayfa numarası için yer bırakılır.
   yer(yukseklik: number): boolean {
@@ -93,7 +108,7 @@ class Kagit {
     this.sayfa.drawText(metin, { x, y: this.y - boyut, size: boyut, font: yazi, color: renk });
   }
   // ek: son satırla aynı sayfada kalması gereken yükseklik (imza kutuları).
-  paragraf(metin: string, boyut: number, yazi: PDFFont = this.normal, renk = MUREKKEP, x = KENAR, genislik = GENISLIK, ek = 0): void {
+  paragraf(metin: string, boyut: number, yazi: PDFFont = this.normal, renk = MUREKKEP, x = KENAR, genislik = this.g, ek = 0): void {
     const satirlar = satirlaraBol(metin, yazi, boyut, genislik);
     for (const [i, s] of satirlar.entries()) {
       this.yer(boyut * SATIR + (i === satirlar.length - 1 ? ek : 0));
@@ -104,7 +119,7 @@ class Kagit {
 }
 
 function bilgiIzgarasi(k: Kagit, bilgiler: readonly BelgeBilgisi[]): void {
-  const sutun = GENISLIK / 2;
+  const sutun = k.g / 2;
   const etiketG = sutun * 0.38;
   for (let i = 0; i < bilgiler.length; i += 2) {
     const ikili = bilgiler.slice(i, i + 2).map((b) => ({ etiket: satirlaraBol(b.etiket, k.normal, BOYUT.metin, etiketG - HUCRE), deger: satirlaraBol(b.deger, k.kalin, BOYUT.metin, sutun - etiketG - HUCRE * 2) }));
@@ -121,20 +136,20 @@ function bilgiIzgarasi(k: Kagit, bilgiler: readonly BelgeBilgisi[]): void {
 
 function tablo(k: Kagit, b: Extract<BelgeBolumu, { tur: 'tablo' }>, ek = 0): void {
   const toplamOran = b.sutunlar.reduce((t, s) => t + (s.oran ?? 1), 0);
-  const genislikler = b.sutunlar.map((s) => (GENISLIK * (s.oran ?? 1)) / toplamOran);
+  const genislikler = b.sutunlar.map((s) => (k.g * (s.oran ?? 1)) / toplamOran);
   const xler = genislikler.map((_, i) => KENAR + genislikler.slice(0, i).reduce((t, g) => t + g, 0));
   const satirCiz = (hucreler: readonly string[], yazi: PDFFont, zemin: boolean, sonaEk = 0): void => {
     const satirlar = hucreler.map((h, i) => satirlaraBol(h, yazi, BOYUT.metin, (genislikler[i] ?? 0) - HUCRE * 2));
     const yukseklik = Math.max(1, ...satirlar.map((s) => s.length)) * BOYUT.metin * SATIR + HUCRE * 2;
     if (k.yer(yukseklik + sonaEk) && !zemin) satirCiz(b.sutunlar.map((s) => s.baslik), k.kalin, true);
-    if (zemin) k.sayfa.drawRectangle({ x: KENAR, y: k.y - yukseklik, width: GENISLIK, height: yukseklik, color: ZEMIN });
+    if (zemin) k.sayfa.drawRectangle({ x: KENAR, y: k.y - yukseklik, width: k.g, height: yukseklik, color: ZEMIN });
     satirlar.forEach((s, i) => s.forEach((metin, n) => {
       const sag = b.sutunlar[i]?.hiza === 'sag';
       const x = sag ? (xler[i] ?? 0) + (genislikler[i] ?? 0) - HUCRE - yazi.widthOfTextAtSize(metin, BOYUT.metin) : (xler[i] ?? 0) + HUCRE;
       k.sayfa.drawText(metin, { x, y: k.y - HUCRE - BOYUT.metin - n * BOYUT.metin * SATIR, size: BOYUT.metin, font: yazi, color: MUREKKEP });
     }));
     k.y -= yukseklik;
-    k.sayfa.drawLine({ start: { x: KENAR, y: k.y }, end: { x: KENAR + GENISLIK, y: k.y }, thickness: 0.5, color: CIZGI });
+    k.sayfa.drawLine({ start: { x: KENAR, y: k.y }, end: { x: KENAR + k.g, y: k.y }, thickness: 0.5, color: CIZGI });
   };
   satirCiz(b.sutunlar.map((s) => s.baslik), k.kalin, true);
   const toplamlar = b.toplamlar ?? [];
@@ -142,26 +157,26 @@ function tablo(k: Kagit, b: Extract<BelgeBolumu, { tur: 'tablo' }>, ek = 0): voi
   toplamlar.forEach((t, i) => {
     k.yer(BOYUT.metin * SATIR + HUCRE + (i === toplamlar.length - 1 ? ek : 0));
     const deger = temizle(t.deger, k.kalin);
-    k.sayfa.drawText(deger, { x: KENAR + GENISLIK - HUCRE - k.kalin.widthOfTextAtSize(deger, BOYUT.metin), y: k.y - HUCRE - BOYUT.metin, size: BOYUT.metin, font: k.kalin, color: MUREKKEP });
+    k.sayfa.drawText(deger, { x: KENAR + k.g - HUCRE - k.kalin.widthOfTextAtSize(deger, BOYUT.metin), y: k.y - HUCRE - BOYUT.metin, size: BOYUT.metin, font: k.kalin, color: MUREKKEP });
     const etiket = temizle(t.etiket, k.normal);
-    k.sayfa.drawText(etiket, { x: KENAR + GENISLIK * 0.6, y: k.y - HUCRE - BOYUT.metin, size: BOYUT.metin, font: k.normal, color: SOLUK });
+    k.sayfa.drawText(etiket, { x: KENAR + k.g * 0.6, y: k.y - HUCRE - BOYUT.metin, size: BOYUT.metin, font: k.normal, color: SOLUK });
     k.y -= BOYUT.metin * SATIR + HUCRE;
   });
 }
 
 function liste(k: Kagit, b: Extract<BelgeBolumu, { tur: 'liste' }>, ek = 0): void {
-  const etiketG = GENISLIK * 0.55;
+  const etiketG = k.g * 0.55;
   for (const [i, s] of b.satirlar.entries()) {
     const etiket = satirlaraBol(s.etiket, k.normal, BOYUT.metin, etiketG - HUCRE * 2);
-    const deger = satirlaraBol(s.deger, k.kalin, BOYUT.metin, GENISLIK - etiketG - HUCRE);
-    const not = s.not == null || s.not === '' ? [] : satirlaraBol(s.not, k.normal, BOYUT.kucuk, GENISLIK - etiketG - HUCRE);
+    const deger = satirlaraBol(s.deger, k.kalin, BOYUT.metin, k.g - etiketG - HUCRE);
+    const not = s.not == null || s.not === '' ? [] : satirlaraBol(s.not, k.normal, BOYUT.kucuk, k.g - etiketG - HUCRE);
     const yukseklik = Math.max(etiket.length, deger.length + not.length) * BOYUT.metin * SATIR + HUCRE * 2;
     k.yer(yukseklik + (i === b.satirlar.length - 1 ? ek : 0));
     etiket.forEach((m, n) => k.sayfa.drawText(m, { x: KENAR + HUCRE, y: k.y - HUCRE - BOYUT.metin - n * BOYUT.metin * SATIR, size: BOYUT.metin, font: k.normal, color: MUREKKEP }));
     deger.forEach((m, n) => k.sayfa.drawText(m, { x: KENAR + etiketG, y: k.y - HUCRE - BOYUT.metin - n * BOYUT.metin * SATIR, size: BOYUT.metin, font: k.kalin, color: MUREKKEP }));
     not.forEach((m, n) => k.sayfa.drawText(m, { x: KENAR + etiketG, y: k.y - HUCRE - BOYUT.metin - (deger.length + n) * BOYUT.metin * SATIR, size: BOYUT.kucuk, font: k.normal, color: SOLUK }));
     k.y -= yukseklik;
-    k.sayfa.drawLine({ start: { x: KENAR, y: k.y }, end: { x: KENAR + GENISLIK, y: k.y }, thickness: 0.5, color: CIZGI });
+    k.sayfa.drawLine({ start: { x: KENAR, y: k.y }, end: { x: KENAR + k.g, y: k.y }, thickness: 0.5, color: CIZGI });
   }
 }
 
@@ -171,13 +186,75 @@ function imzalar(k: Kagit, adlar: readonly string[]): void {
   const yukseklik = IMZA_YUKSEKLIGI;
   k.y -= IMZA_BOSLUGU;
   k.yer(yukseklik);
-  const g = (GENISLIK - (adlar.length - 1) * 16) / adlar.length;
+  const g = (k.g - (adlar.length - 1) * 16) / adlar.length;
   adlar.forEach((ad, i) => {
     const x = KENAR + i * (g + 16);
     k.sayfa.drawRectangle({ x, y: k.y - yukseklik, width: g, height: yukseklik, borderColor: CIZGI, borderWidth: 0.75 });
-    k.sayfa.drawText(temizle(ad, k.kalin), { x: x + HUCRE, y: k.y - HUCRE - BOYUT.metin, size: BOYUT.metin, font: k.kalin, color: MUREKKEP });
+    // İlk satır kutunun adı (kalın), sonrakiler doldurulmuş imza bilgisi (ad, tarih).
+    satirlaraBol(ad, k.kalin, BOYUT.metin, g - HUCRE * 2).slice(0, 3).forEach((m, n) => {
+      k.sayfa.drawText(m, { x: x + HUCRE, y: k.y - HUCRE - BOYUT.metin - n * BOYUT.metin * SATIR, size: BOYUT.metin, font: n === 0 ? k.kalin : k.normal, color: MUREKKEP });
+    });
   });
   k.y -= yukseklik;
+}
+
+// Kâğıt başlığı üç sütundur: logo, belge adı, kimlik tablosu (etiket ve değer). Yükseklik en uzun sütundan.
+const BASLIK_ORAN = { logo: 0.2, ad: 0.48, kimlik: 0.32 } as const;
+const BASLIK_SATIR = BOYUT.kucuk * SATIR + HUCRE;
+const BASLIK_AD = 13;
+function kagitBasligiYuksekligi(b: KagitBasligi, kalin: PDFFont, g: number): number {
+  const ad = satirlaraBol(b.ad, kalin, BASLIK_AD, g * BASLIK_ORAN.ad - HUCRE * 4).length * BASLIK_AD * SATIR + HUCRE * 4;
+  // Kimliğin sonuna sayfa satırı eklenir.
+  return Math.max(ad, (b.kimlik.length + 1) * BASLIK_SATIR, 48);
+}
+
+async function logoGom(belge: PDFDocument, logo: BelgeLogosu): Promise<PDFImage | null> {
+  try {
+    return logo.tur === 'png' ? await belge.embedPng(logo.veri) : await belge.embedJpg(logo.veri);
+  } catch {
+    // Bozuk resim belgeyi düşürmez: yerine boş logo kutusu çizilir.
+    return null;
+  }
+}
+
+function kagitBasligiCiz(k: Kagit, s: PDFPage, b: KagitBasligi, logo: PDFImage | null, sayfaMetni: string): void {
+  const h = k.ust - 10;
+  const ust = k.boyut[1] - KENAR;
+  const gLogo = k.g * BASLIK_ORAN.logo;
+  const gAd = k.g * BASLIK_ORAN.ad;
+  const gKimlik = k.g * BASLIK_ORAN.kimlik;
+  const xAd = KENAR + gLogo;
+  const xKimlik = xAd + gAd;
+  const cizgi = { borderColor: MUREKKEP, borderWidth: 0.75 } as const;
+  s.drawRectangle({ x: KENAR, y: ust - h, width: gLogo, height: h, ...cizgi });
+  s.drawRectangle({ x: xAd, y: ust - h, width: gAd, height: h, ...cizgi });
+  s.drawRectangle({ x: xKimlik, y: ust - h, width: gKimlik, height: h, ...cizgi });
+  if (logo === null) {
+    const bos = 'Logo';
+    s.drawText(bos, { x: KENAR + (gLogo - k.normal.widthOfTextAtSize(bos, BOYUT.kucuk)) / 2, y: ust - h / 2 - BOYUT.kucuk / 2, size: BOYUT.kucuk, font: k.normal, color: SOLUK });
+  } else {
+    const olcek = Math.min((gLogo - HUCRE * 2) / logo.width, (h - HUCRE * 2) / logo.height);
+    const w = logo.width * olcek;
+    const lh = logo.height * olcek;
+    s.drawImage(logo, { x: KENAR + (gLogo - w) / 2, y: ust - h + (h - lh) / 2, width: w, height: lh });
+  }
+  const adSatirlari = satirlaraBol(b.ad, k.kalin, BASLIK_AD, gAd - HUCRE * 4);
+  const adY = ust - (h - adSatirlari.length * BASLIK_AD * SATIR) / 2;
+  adSatirlari.forEach((m, n) => {
+    s.drawText(m, { x: xAd + (gAd - k.kalin.widthOfTextAtSize(m, BASLIK_AD)) / 2, y: adY - BASLIK_AD - n * BASLIK_AD * SATIR, size: BASLIK_AD, font: k.kalin, color: MUREKKEP });
+  });
+  const satirlar = [...b.kimlik, { etiket: 'Sayfa', deger: sayfaMetni.replace(/^Sayfa /, '') }];
+  const satirH = h / satirlar.length;
+  const gEtiket = gKimlik * 0.45;
+  satirlar.forEach((r, i) => {
+    const y = ust - i * satirH;
+    if (i > 0) s.drawLine({ start: { x: xKimlik, y }, end: { x: xKimlik + gKimlik, y }, thickness: 0.5, color: CIZGI });
+    const metinY = y - (satirH + BOYUT.kucuk) / 2 + 1;
+    const etiket = satirlaraBol(r.etiket, k.normal, BOYUT.kucuk, gEtiket - HUCRE * 2)[0] ?? '';
+    const deger = satirlaraBol(r.deger, k.kalin, BOYUT.kucuk, gKimlik - gEtiket - HUCRE * 2)[0] ?? '';
+    s.drawText(etiket, { x: xKimlik + HUCRE, y: metinY, size: BOYUT.kucuk, font: k.normal, color: SOLUK });
+    s.drawText(deger, { x: xKimlik + gEtiket, y: metinY, size: BOYUT.kucuk, font: k.kalin, color: MUREKKEP });
+  });
 }
 
 // 'yerlesik': pdf-lib'in Helvetica'sı; ğ, ş, ı, İ gibi harfler '?' olur. Yalnız dizgi ölçümü (test) içindir; belge gömülü TTF ile basılır.
@@ -190,12 +267,16 @@ export async function belgePdf(model: BelgeModeli, yaziTipleri?: YaziTipleri | '
   belge.setCreator('CORE MES');
   const normal = tipler === 'yerlesik' ? await belge.embedFont(StandardFonts.Helvetica) : await belge.embedFont(tipler.normal, { subset: true });
   const kalin = tipler === 'yerlesik' ? await belge.embedFont(StandardFonts.HelveticaBold) : await belge.embedFont(tipler.kalin, { subset: true });
-  const k = new Kagit(belge, normal, kalin);
+  const boyut: [number, number] = model.yon === 'yatay' ? [A4[1], A4[0]] : A4;
+  const ust = model.kagitBasligi ? kagitBasligiYuksekligi(model.kagitBasligi, kalin, boyut[0] - 2 * KENAR) + 10 : 0;
+  const k = new Kagit(belge, normal, kalin, boyut, ust);
 
-  k.paragraf(model.baslik, BOYUT.baslik, kalin);
+  if (!model.kagitBasligi) k.paragraf(model.baslik, BOYUT.baslik, kalin);
   if (model.altBaslik) k.paragraf(model.altBaslik, BOYUT.altBaslik, normal, SOLUK);
-  k.y -= 6;
-  k.sayfa.drawLine({ start: { x: KENAR, y: k.y }, end: { x: KENAR + GENISLIK, y: k.y }, thickness: 1, color: MUREKKEP });
+  if (!model.kagitBasligi) {
+    k.y -= 6;
+    k.sayfa.drawLine({ start: { x: KENAR, y: k.y }, end: { x: KENAR + k.g, y: k.y }, thickness: 1, color: MUREKKEP });
+  }
   k.y -= 8;
   if (model.bilgiler && model.bilgiler.length > 0) { bilgiIzgarasi(k, model.bilgiler); k.y -= 6; }
   // İmza kutuları son içerik satırıyla aynı sayfada kalır; sayfaya tek başına düşmez.
@@ -208,7 +289,7 @@ export async function belgePdf(model: BelgeModeli, yaziTipleri?: YaziTipleri | '
       k.paragraf(b.metin, BOYUT.bolum, kalin);
       k.y -= 2;
     } else if (b.tur === 'paragraf') {
-      k.paragraf(b.metin, BOYUT.metin, k.normal, MUREKKEP, KENAR, GENISLIK, ek + 4);
+      k.paragraf(b.metin, BOYUT.metin, k.normal, MUREKKEP, KENAR, k.g, ek + 4);
       k.y -= 4;
     } else if (b.tur === 'liste') liste(k, b, ek);
     else tablo(k, b, ek);
@@ -216,9 +297,11 @@ export async function belgePdf(model: BelgeModeli, yaziTipleri?: YaziTipleri | '
   if (model.imzalar && model.imzalar.length > 0) imzalar(k, model.imzalar);
 
   const toplam = k.sayfalar.length;
+  const logo = model.kagitBasligi?.logo ? await logoGom(belge, model.kagitBasligi.logo) : null;
   k.sayfalar.forEach((s, i) => {
     const sag = `Sayfa ${String(i + 1)} / ${String(toplam)}`;
-    s.drawText(sag, { x: A4[0] - KENAR - normal.widthOfTextAtSize(sag, BOYUT.kucuk), y: KENAR - BOYUT.kucuk, size: BOYUT.kucuk, font: normal, color: SOLUK });
+    if (model.kagitBasligi) kagitBasligiCiz(k, s, model.kagitBasligi, logo, sag);
+    s.drawText(sag, { x: k.boyut[0] - KENAR - normal.widthOfTextAtSize(sag, BOYUT.kucuk), y: KENAR - BOYUT.kucuk, size: BOYUT.kucuk, font: normal, color: SOLUK });
     if (model.altBilgi) s.drawText(temizle(model.altBilgi, normal).replace(/\n/g, ' '), { x: KENAR, y: KENAR - BOYUT.kucuk, size: BOYUT.kucuk, font: normal, color: SOLUK });
   });
   return belge.save({ useObjectStreams: false });
