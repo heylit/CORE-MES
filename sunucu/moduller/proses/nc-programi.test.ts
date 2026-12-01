@@ -175,6 +175,11 @@ describe('proses: NC/CAM programı (gerçek PostgreSQL)', () => {
     await tamam('yonetici', 'POST', '/proses/nc-programlari/ekle', program({ ad: 'ORN-AYNI.H' }));
     const ayni = await istek('yonetici', 'POST', '/proses/nc-programlari/ekle', program({ ad: 'orn-ayni.h' }));
     assert.equal(ayni.durum, 409, JSON.stringify(ayni.govde));
+    await tamam('yonetici', 'POST', '/proses/nc-programlari/ekle', program({ ad: 'ORN-ŞAFT-ÜST.H' }));
+    const turkce = await istek('yonetici', 'POST', '/proses/nc-programlari/ekle', program({ ad: 'orn-şaft-üst.h' }));
+    assert.equal(turkce.durum, 409, JSON.stringify(turkce.govde));
+    const noktasiz = await istek('yonetici', 'POST', '/proses/nc-programlari/ekle', program({ ad: 'orn-aynı.h' }));
+    assert.equal(noktasiz.durum, 409, JSON.stringify(noktasiz.govde));
     const t = await istek('yonetici', 'POST', '/proses/nc-programlari/ekle', program({ ad: 'ORN-T.H', takimlar: [
       { tNo: 'T1', malzemeId: takim, tutucu: null, cikintiMm: null, islem: null }, { tNo: '1', malzemeId: takim, tutucu: null, cikintiMm: null, islem: null }] }));
     assert.equal(t.durum, 409, JSON.stringify(t.govde));
