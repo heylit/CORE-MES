@@ -77,7 +77,9 @@ describe('proses: NC/CAM programı (gerçek PostgreSQL)', () => {
   }
   const oku = async (kim: string, rev?: string): Promise<ProsesParcaCevabi> =>
     prosesParcaCevabi.parse(await tamam(kim, 'GET', `/proses/parca?malzemeNo=${String(parca)}${rev === undefined ? '' : `&rev=${rev}`}`));
+  let kimlikSirasi = 4100;
   const program = (ek: Partial<NcProgramEkleGovdesi> = {}): NcProgramEkleGovdesi => ({
+    programKimligi: `O${String(kimlikSirasi++)}`, onRota: null,
     malzemeNo: parca, opNo: 10, revizyonKodu: null, ad: 'ORN1042_OP10.H', kontrol: 'heidenhain', makineId: makine, camYazilimi: 'ORN-CAM',
     camDosyasi: 'ORN-1042.cam', sifirNoktasi: 'Preset 1 üst yüzey', cevrimSuresiDk: 14.2, durum: 'dogrulandi', aciklama: null,
     takimlar: [{ tNo: '4', malzemeId: takim, tutucu: 'ORN-TUT-SK40', cikintiMm: 32, islem: 'Finiş' }],
@@ -135,7 +137,7 @@ describe('proses: NC/CAM programı (gerçek PostgreSQL)', () => {
     assert.deepEqual(p.aparatlar.map((a) => [a.kart.id, a.aciklama]), [[aparat, 'Dişli çene']]);
     assert.deepEqual([p.durum, p.onaylayan, p.onay !== null], ['onayli', 'Deneme mudur', true]);
     const k = ncKutuphaneCevabi.parse(await tamam('proses', 'GET', '/proses/nc-programlari')).programlar;
-    assert.deepEqual(k.map((x) => [x.id, x.malzeme.no, x.malzeme.kod, x.opNo, x.makine?.kod, x.durum, x.onaylayan]),
+    assert.deepEqual(k.map((x) => [x.id, x.malzeme?.no, x.malzeme?.kod, x.opNo, x.makine?.kod, x.durum, x.onaylayan]),
       [[e.id, parca, 'ORN-NC-00001', 10, 'ORN-5X-01', 'onayli', 'Deneme mudur']]);
     assert.equal((await istek('yok', 'GET', '/proses/nc-programlari')).durum, 401);
     assert.deepEqual(Object.fromEntries(d.halkalar.filter((h) => ['nc', 'takim', 'baglama'].includes(h.anahtar)).map((h) => [h.anahtar, h.durum])),

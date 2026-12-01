@@ -90,7 +90,7 @@ describe('akis haritasi duzenleme (3874 a)', () => {
     fireEvent.click(akis.getByRole('button', { name: 'Sayfa ekle' }));
     const secici = within(screen.getByRole('group', { name: 'Sayfa ekle' }));
     fireEvent.change(secici.getByRole('textbox', { name: 'Sayfa ara' }), { target: { value: 'sevkiyat' } });
-    fireEvent.click(secici.getAllByRole('button', { name: /Günlük sevkiyat/ })[0] as HTMLElement);
+    fireEvent.click(secici.getAllByRole('button', { name: /Sevk planı/ })[0] as HTMLElement);
     fireEvent.change(secici.getByRole('textbox', { name: 'Haritada görünecek ad' }), { target: { value: 'Sevk' } });
     fireEvent.click(secici.getByRole('button', { name: 'Ekle' }));
     fireEvent.click(screen.getByRole('button', { name: 'Teklif: sona al' }));

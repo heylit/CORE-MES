@@ -1,5 +1,5 @@
 // Tüm işler ekranının saf görünüm hesapları (960): gün, süzgeç, rozet ve depo metni. Aşama ve yetki sunucudandır; burada yalnız gösterilir.
-import type { KalemKaynagi, TumIsAsamasi, TumIsSatiri } from '#paylasilan/sozlesme/sevkiyat.ts';
+import type { IsGovdesi, KalemKaynagi, TumIsAsamasi, TumIsSatiri } from '#paylasilan/sozlesme/sevkiyat.ts';
 import type { RozetTonu } from '../../ortak/arayuz/index.ts';
 import type { SimgeAdi } from '../../ortak/tasarim/simgeler.ts';
 import { gunKaydir } from './bicim.ts';
@@ -83,8 +83,8 @@ export const gidisCiktiMi = (r: TumIsSatiri): boolean => r.ilerleme !== GIDIS_CI
 export const tetiklenebilir = (r: TumIsSatiri): boolean =>
   r.tasima === 'biz' && r.is !== null && r.is.tetiklendi === null && (r.asama === 'havuzda' || r.asama === 'planlandi' || r.asama === 'yolda');
 
-// Sayaçlar bu sayfanın kalemlerini sayar; Günlük sevkiyatta "Yeni iş" ile açılan iş kalem değildir. Kullanıcı iki ekranın sayısını karşılaştırırken bunu görsün.
-export const KAPSAM = 'Günlük sevkiyatta "Yeni iş" ile açılan işler burada sayılmaz.';
+// Sayaçlar bu sayfanın kalemlerini sayar; Sevk planında "Yeni iş" ile açılan iş kalem değildir. Kullanıcı iki ekranın sayısını karşılaştırırken bunu görsün.
+export const KAPSAM = 'Sevk planında "Yeni iş" ile açılan işler burada sayılmaz.';
 export const OZETLER = [
   { kod: 'hazir', gorunum: 'karar', ad: 'Sevkiyata hazır', ton: 'uyari', baslik: 'Bitmiş, sevkiyata henüz serbest bırakılmamış kalemler', suz: (r: TumIsSatiri) => r.asama === 'hazir' },
   { kod: 'gelecek', gorunum: 'karar', ad: '14 günde hazır', ton: null, baslik: 'Tahmini hazır günü 14 gün içinde olan kalemler',
@@ -164,3 +164,16 @@ export function serbestKapaliNedeni(r: TumIsSatiri): string | null {
 export const KALEM_SAHIBI: Record<KalemKaynagi, string> = {
   urun: 'uretim-emirleri.duzenle', fason: 'uretim-emirleri.fason', 'fason-donus': 'uretim-emirleri.fason', alim: 'satin-alma.yaz', elle: 'sevkiyat.is-yaz', siparis: 'sevkiyat.is-yaz',
 };
+
+// 4085 a: havuzdaki kalem Sevk taleplerinden doğrudan güne alınır (Hazırla adımının "güne ekle"siyle aynı uç ve aynı varsayılan yük:
+// 1 palet, ağırlık 0; planlayıcı satırdan düzeltir). Noktası olmayan, havuzda olmayan ya da kalemsiz satır alınmaz.
+export function guneAlGovdesi(r: TumIsSatiri, tarih: string): IsGovdesi | null {
+  if (r.asama !== 'havuzda' || r.kalemId === null || r.noktaId === null || r.is !== null) return null;
+  const gidis = r.yon === 'gidis';
+  const ad = r.malzemeAd ?? r.aciklama ?? (r.malzemeNo === null ? null : `Malzeme ${r.malzemeNo}`);
+  return {
+    tarih, tur: gidis ? 'teslimat' : 'alim', alisNoktasiId: gidis ? null : r.noktaId, birakisNoktasiId: gidis ? r.noktaId : null,
+    agirlikKilogram: 0, paletSayisi: 1, durakSuresiDakika: null, alisEnErken: null, alisEnGec: null, birakisEnErken: null, birakisEnGec: null,
+    belgeNo: null, aciklama: [ad, r.emirNo ?? r.siparisNo].filter(Boolean).join(' · ') || null, sabitAracId: null,
+  };
+}
