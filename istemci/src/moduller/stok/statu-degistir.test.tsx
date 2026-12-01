@@ -3,7 +3,8 @@ import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/re
 import type { BakiyeSatiri, MalzemeAyrintiCevabi, MalzemeStokSatiri } from '#paylasilan/sozlesme/stok.ts';
 import { DEPOCU, ac, json, sunucuKur } from './test-ortak.tsx';
 
-// 3999 b: depo statülü satırı Stok ayrıntısından serbeste çevirir; statülü satırda taşıma ve çıkış yine kapalıdır (STK-S3). Veriler uydurmadır.
+// 3999 b, 4105 a: depo Stok ayrıntısında statülü satırı başka statüye ya da serbeste, serbest satırı bir statüye geçirir; statülü satırda taşıma
+// ve çıkış yine kapalıdır (STK-S3). Veriler uydurmadır.
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 const SATIR: MalzemeStokSatiri = {
@@ -27,34 +28,64 @@ async function bakiyeSatirlari() {
   return within(tablo).getAllByText('IST-01').map((x) => x.closest('tr')!) as [HTMLTableRowElement, HTMLTableRowElement];
 }
 
-describe('Serbeste çevir (3999 b)', () => {
-  it('statülü satırda yalnız "Serbeste çevir" görünür; serbest satırda taşıma ve çıkış durur', async () => {
+describe('Statü değiştir (3999 b, 4105 a)', () => {
+  it('statülü satırda yalnız "Statü değiştir" görünür; serbest satırda taşıma, çıkış ve "Statüye al" durur', async () => {
     sunucuKur(DEPO_STATU, { 'GET /stok/malzemeler/901': () => json(200, AYRINTI), 'GET /stok/statuler': () => json(200, STATULER) });
     ac('/stok/malzemeler/901');
     const [serbest, statulu] = await bakiyeSatirlari();
-    expect(within(statulu).getByRole('button', { name: 'Serbeste çevir' })).toBeTruthy();
+    expect(within(statulu).getByRole('button', { name: 'Statü değiştir' })).toBeTruthy();
+    expect(within(statulu).queryByRole('button', { name: 'Statüye al' })).toBeNull();
     expect(within(statulu).queryByRole('button', { name: 'Taşı' })).toBeNull();
     expect(within(statulu).queryByRole('button', { name: 'Çıkış' })).toBeNull();
     expect(within(serbest).getByRole('button', { name: 'Taşı' })).toBeTruthy();
-    expect(within(serbest).queryByRole('button', { name: 'Serbeste çevir' })).toBeNull();
+    expect(within(serbest).getByRole('button', { name: 'Statüye al' })).toBeTruthy();
+    expect(within(serbest).queryByRole('button', { name: 'Statü değiştir' })).toBeNull();
   });
 
-  it('pencere statülü miktarı önerir ve statü değiştirme komutunu hedef statüsüz gönderir', async () => {
+  it('statülü satırın penceresi miktarı önerir; hedef Serbest seçiliyken komut hedef statüsüz gider', async () => {
     const istekler = sunucuKur(DEPO_STATU, {
       'GET /stok/malzemeler/901': () => json(200, AYRINTI), 'GET /stok/statuler': () => json(200, STATULER),
       'POST /stok/statu-degistir': () => json(201, { hareketIdler: [77], onayliEksi: false }),
     });
     ac('/stok/malzemeler/901');
     const [, statulu] = await bakiyeSatirlari();
-    fireEvent.click(within(statulu).getByRole('button', { name: 'Serbeste çevir' }));
+    fireEvent.click(within(statulu).getByRole('button', { name: 'Statü değiştir' }));
     const pencere = await screen.findByRole('dialog');
+    expect([...(within(pencere).getByLabelText(/^Nereye/) as HTMLSelectElement).options].map((o) => o.textContent)).toEqual(['Serbest']);
     expect(pencere.querySelector('.tc-stok-not')?.textContent).toMatch(/OP 10 Torna\) statüsünde 3 adet · parti LT-4/);
     expect((within(pencere).getByLabelText(/^Miktar/) as HTMLInputElement).value).toBe('3');
-    fireEvent.click(within(pencere).getByRole('button', { name: 'Serbeste çevir' }));
+    fireEvent.click(within(pencere).getByRole('button', { name: 'Statü değiştir' }));
     await waitFor(() => expect(istekler.some((i) => i.yontem === 'POST' && i.yol === '/stok/statu-degistir')).toBe(true));
     expect(istekler.find((i) => i.yol === '/stok/statu-degistir')?.govde).toEqual({
       malzemeId: 901, konumId: 3, partiId: 4, kaynakStatuId: 7, hedefStatuId: null, miktar: '3', aciklama: null,
     });
+  });
+
+  it('serbest satır "Statüye al" ile bu malzemenin statüsüne geçer; komut kaynak statüsüz, hedef statüyle gider', async () => {
+    const istekler = sunucuKur(DEPO_STATU, {
+      'GET /stok/malzemeler/901': () => json(200, AYRINTI), 'GET /stok/statuler': () => json(200, STATULER),
+      'POST /stok/statu-degistir': () => json(201, { hareketIdler: [78], onayliEksi: false }),
+    });
+    ac('/stok/malzemeler/901');
+    const [serbest] = await bakiyeSatirlari();
+    fireEvent.click(within(serbest).getByRole('button', { name: 'Statüye al' }));
+    const pencere = await screen.findByRole('dialog');
+    const nereye = within(pencere).getByLabelText(/^Nereye/) as HTMLSelectElement;
+    expect([...nereye.options].map((o) => o.value)).toEqual(['7']);
+    fireEvent.change(within(pencere).getByLabelText(/^Miktar/), { target: { value: '1' } });
+    fireEvent.click(within(pencere).getByRole('button', { name: 'Statüye al' }));
+    await waitFor(() => expect(istekler.some((i) => i.yontem === 'POST' && i.yol === '/stok/statu-degistir')).toBe(true));
+    expect(istekler.find((i) => i.yol === '/stok/statu-degistir')?.govde).toEqual({
+      malzemeId: 901, konumId: 3, partiId: 4, kaynakStatuId: null, hedefStatuId: 7, miktar: '1', aciklama: null,
+    });
+  });
+
+  it('malzemenin statüsü yoksa serbest satırda "Statüye al" yoktur', async () => {
+    sunucuKur(DEPO_STATU, { 'GET /stok/malzemeler/901': () => json(200, { ...AYRINTI, bakiyeler: [bakiye(31, {})], statuKirilimi: [] }), 'GET /stok/statuler': () => json(200, STATULER) });
+    ac('/stok/malzemeler/901');
+    const tablo = await screen.findByRole('table', { name: 'Bakiye satırları' });
+    expect(within(tablo).getByRole('button', { name: 'Taşı' })).toBeTruthy();
+    expect(within(tablo).queryByRole('button', { name: 'Statüye al' })).toBeNull();
   });
 
   it('stok.statu-degistir yoksa statülü satırda düğme yoktur', async () => {

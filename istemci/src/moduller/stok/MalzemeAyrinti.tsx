@@ -21,7 +21,7 @@ import { useStatuAdi, useStatuParcalari } from './statu.ts';
 import './stok.css';
 
 type Rezerve = MalzemeAyrintiCevabi['rezerveler'][number];
-type Islem = { tur: 'cikis' | 'tasima' | 'serbeste'; b: BakiyeSatiri } | { tur: 'uretim' } | { tur: 'ayar' } | { tur: 'sepet'; konumId?: number }
+type Islem = { tur: 'cikis' | 'tasima' | 'statu'; b: BakiyeSatiri } | { tur: 'uretim' } | { tur: 'ayar' } | { tur: 'sepet'; konumId?: number }
   | { tur: 'rezerve-et' } | { tur: 'rezerve-kaldir'; r: Rezerve };
 
 type SonParti = SonPartilerCevabi['partiler'][number];
@@ -139,17 +139,27 @@ export function TasimaFormu({ b, kapat }: { b: BakiyeSatiri; kapat: () => void }
 }
 
 // 3999 b: statülü stok taşımaya ve çıkışa kapalıdır (STK-S3); kapanışta istasyonda kalan adım parçası önce serbeste çevrilir.
-export function SerbesteCevirFormu({ b, birim, statuAdi, kapat }: { b: BakiyeSatiri; birim: string | null; statuAdi: string; kapat: () => void }) {
+// 4105 a: serbest stok bir statüye alınır, statülü stok başka statüye ya da serbeste geçer; konum ve parti satırdandır. Hedefler bu
+// malzemenin statüleridir (stoğu olan ve rotada tanımlı olan); başka malzemenin statüsünü sunucu da reddeder.
+export function StatuDegistirFormu({ b, birim, hedefler, kapat }: { b: BakiyeSatiri; birim: string | null; hedefler: (number | null)[]; kapat: () => void }) {
+  const statuAdi = useStatuAdi();
+  const secenekler = hedefler.filter((x) => x !== b.statuId);
   const [miktar, setMiktar] = useState(miktarMetni(b.miktar).replace(/\./g, ''));
+  const [hedef, setHedef] = useState(secenekler[0] === undefined ? '' : String(secenekler[0]));
   const [not, setNot] = useState('');
-  const { komut } = useStokKomutu((g: StatuDegistirGovdesi) => korumaliPost<HareketCevabi>('/stok/statu-degistir', g), 'Serbest stoğa çevrildi.', kapat);
+  const hedefStatuId = hedef === 'serbest' || hedef === 'null' ? null : hedef === '' ? undefined : Number(hedef);
+  const { komut } = useStokKomutu((g: StatuDegistirGovdesi) => korumaliPost<HareketCevabi>('/stok/statu-degistir', g), `${statuAdi(hedefStatuId ?? null)} statüsüne geçti.`, kapat);
+  const baslik = b.statuId === null ? 'Statüye al' : 'Statü değiştir';
   return (
-    <Pencere acik kapat={kapat} baslik={`Serbeste çevir: ${b.konumKod}`} tur="yan"
-      alt={<Dugme tur="birincil" simge="rotate" yukleniyor={komut.isPending} onClick={() => komut.mutate({
-        malzemeId: b.malzemeId, konumId: b.konumId, partiId: b.partiId, kaynakStatuId: b.statuId, hedefStatuId: null, miktar: miktarGirdisi(miktar), aciklama: not.trim() || null,
-      })}>Serbeste çevir</Dugme>}>
+    <Pencere acik kapat={kapat} baslik={`${baslik}: ${b.konumKod}`} tur="yan"
+      alt={<Dugme tur="birincil" simge="rotate" yukleniyor={komut.isPending} disabled={hedefStatuId === undefined} onClick={() => {
+        if (hedefStatuId === undefined) return;
+        komut.mutate({ malzemeId: b.malzemeId, konumId: b.konumId, partiId: b.partiId, kaynakStatuId: b.statuId, hedefStatuId, miktar: miktarGirdisi(miktar), aciklama: not.trim() || null });
+      }}>{baslik}</Dugme>}>
       <div className="tc-stok-form">
-        <p className="tc-stok-not">{statuAdi} statüsünde {birimliMiktar(b.miktar, birim)}{b.partiEtiketi ? ` · parti ${b.partiEtiketi}` : ''}. Serbest stoğa geçen parça taşınabilir ya da fire çıkışıyla düşülebilir.</p>
+        <p className="tc-stok-not">{statuAdi(b.statuId)}{b.statuId === null ? ' stokta' : ' statüsünde'} {birimliMiktar(b.miktar, birim)}{b.partiEtiketi ? ` · parti ${b.partiEtiketi}` : ''}. Serbest stok taşınabilir ya da fire çıkışıyla düşülebilir; statülü stok yalnız statü değiştirir.</p>
+        <Secim etiket="Nereye" value={hedef} onChange={(e) => setHedef(e.target.value)} required
+          secenekler={secenekler.map((x) => ({ deger: String(x), baslik: statuAdi(x) }))} />
         <Girdi etiket="Miktar" inputMode="decimal" value={miktar} onChange={(e) => setMiktar(e.target.value)} required />
         <Girdi etiket="Açıklama" value={not} onChange={(e) => setNot(e.target.value)} ipucu="İsteğe bağlı; harekette görünür." />
       </div>
@@ -222,12 +232,13 @@ export function MalzemeAyrinti() {
   if (m.isError) return <DurumKutusu durum="hata" mesaj={hataMetni(m.error)} yenile={() => void m.refetch()} />;
   const s = m.data.satir;
   // 3877: toplam kalite kararı bekleyen ve statülü stoğu da sayar; kullanılabilir (serbest) farklıysa yanında yazılır.
-  // Statülü stok çıkışa, taşımaya ve sepete kapalıdır (STK-S3); statülü satırda yalnız "Serbeste çevir" vardır (3999 b).
+  // Statülü stok çıkışa, taşımaya ve sepete kapalıdır (STK-S3); statülü satırda yalnız "Statü değiştir" vardır (3999 b, 4105 a).
   const serbestBakiyeler = m.data.bakiyeler.filter((b) => b.statuId === null);
   // Rota tanımında açılmış ama stoğu olmayan statü salt okunur satırdır: miktar uydurulmaz, işlem yoktur.
   type Kirilim = { statuId: number | null; miktar: string | null; ilkGiris: string | null };
   const kirilim: Kirilim[] = [...m.data.statuKirilimi, ...m.data.tanimliStatuler.map((t) => ({ statuId: t.statuId, miktar: null, ilkGiris: null }))];
   const statuluVar = kirilim.some((k) => k.statuId !== null);
+  const statuHedefleri: (number | null)[] = [null, ...new Set(kirilim.flatMap((k) => (k.statuId === null ? [] : [k.statuId])))];
   const kirilimSutunlari: Sutun<Kirilim>[] = [
     { anahtar: 'statu', baslik: 'Statü', sabit: 'sol', csv: (k) => statuAdi(k.statuId), hucre: (k) => (k.statuId === null ? 'Serbest' : statuHucresi(k.statuId)) },
     { anahtar: 'giris', baslik: 'Statüye giriş', kirilmaz: true, hucre: (k) => (k.ilkGiris === null ? '—' : zamanMetni(k.ilkGiris)) },
@@ -257,12 +268,13 @@ export function MalzemeAyrinti() {
     { anahtar: 'ambalaj', baslik: 'Ambalaj', hucre: (b) => (b.ambalaj ? <span className="tc-stok-ambalaj-hucre"><AmbalajIkonu tur={b.ambalaj.tur} />{`${b.ambalaj.olcu}${b.ambalaj.adet ? ` × ${b.ambalaj.adet}` : ''}`}</span> : '—') },
     { anahtar: 'miktar', baslik: 'Miktar', hizala: 'sag', hucre: (b) => <strong className={b.miktar.startsWith('-') ? 'tc-stok-eksi' : ''}>{miktarMetni(b.miktar)}</strong> },
     { anahtar: 'eylem', baslik: '', sabit: 'sag', hucre: (b) => ((b.kaliteDurumu ?? 'serbest') !== 'serbest' ? <span /> : b.statuId !== null ? (
-      ayirabilir && !b.miktar.startsWith('-') ? <span className="tc-stok-eylem"><Dugme simge="rotate" onClick={() => setIslem({ tur: 'serbeste', b })}>Serbeste çevir</Dugme></span> : <span />
+      ayirabilir && !b.miktar.startsWith('-') ? <span className="tc-stok-eylem"><Dugme simge="rotate" onClick={() => setIslem({ tur: 'statu', b })}>Statü değiştir</Dugme></span> : <span />
     ) :
       <span className="tc-stok-eylem">
         {tasiyabilir && <Dugme onClick={() => setIslem({ tur: 'tasima', b })}>Taşı</Dugme>}
         {cikabilir && <Dugme onClick={() => setIslem({ tur: 'cikis', b })}>Çıkış</Dugme>}
         {sepetYetkisi && !b.miktar.startsWith('-') && <Dugme onClick={() => setIslem({ tur: 'sepet', konumId: b.konumId })}>Sepete</Dugme>}
+        {ayirabilir && statuHedefleri.length > 1 && !b.miktar.startsWith('-') && <Dugme simge="rotate" onClick={() => setIslem({ tur: 'statu', b })}>Statüye al</Dugme>}
       </span>
     ) },
   ];
@@ -304,7 +316,7 @@ export function MalzemeAyrinti() {
       {islem?.tur === 'rezerve-kaldir' && <RezerveKaldirFormu malzemeId={id} r={islem.r} kapat={() => setIslem(null)} />}
       {islem?.tur === 'cikis' && <CikisFormu b={islem.b} kapat={() => setIslem(null)} />}
       {islem?.tur === 'tasima' && <TasimaFormu b={islem.b} kapat={() => setIslem(null)} />}
-      {islem?.tur === 'serbeste' && <SerbesteCevirFormu b={islem.b} birim={s.birim} statuAdi={statuAdi(islem.b.statuId)} kapat={() => setIslem(null)} />}
+      {islem?.tur === 'statu' && <StatuDegistirFormu b={islem.b} birim={s.birim} hedefler={statuHedefleri} kapat={() => setIslem(null)} />}
       {islem?.tur === 'uretim' && <UretimGirisiFormu malzemeId={id} mamul={s.tur === 'mamul'} kapat={() => setIslem(null)} />}
       {islem?.tur === 'ayar' && <AyarFormu id={id} ayar={m.data.ayar} kapat={() => setIslem(null)} />}
       {islem?.tur === 'sepet' && <SepeteEklePenceresi malzemeId={id} ad={s.ad ?? `Kart ${id}`} bakiyeler={serbestBakiyeler} {...(islem.konumId ? { kaynakKonumId: islem.konumId } : {})} kapat={() => setIslem(null)} />}

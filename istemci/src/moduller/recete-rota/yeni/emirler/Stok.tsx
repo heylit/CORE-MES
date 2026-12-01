@@ -5,24 +5,26 @@ import {
   Dugme, DurumKutusu, Girdi, IsaretKutusu, Rozet, SayiKarti, Secim, Simge, Tablo, type Sutun,
 } from '../../../../ortak/arayuz/index.ts';
 import type { StokBakiyesi } from '../../kopru.ts';
-import { miktar, sayi, YOK, zaman } from '../bicim.ts';
+import { sayi, YOK, zaman } from '../bicim.ts';
 import type { EkranOzellikleri } from '../sekmeler.ts';
 import { anahtarlar, useSahipsizStatulu, useStokOkumasi, type RrDurumu } from '../veri.ts';
 import { useEmirKomutu } from './komut.ts';
 import {
-  AZAMI_STOK_KARTI, miktarOku, sahipsizEkle, statuAdi, stokSurecSirala, statuHedefleri, statuluSatirlar, stokKartiIdleri, stokSatirlari, stokVeSurec, type StokSatiri, type StokSurecSatiri,
+  AZAMI_STOK_KARTI, miktarOku, sahipsizEkle, statuAdi, stokSurecSirala, statuluSatirlar, stokKartiIdleri, stokSatirlari, stokVeSurec, type StokSatiri, type StokSurecSatiri,
 } from './kurallar.ts';
 
 const AZAMI_HAREKET = 40;
 // Başka modülün sayfaları: Planlama'nın malzeme ihtiyacı ve Stok'un sahipsiz statülü listesi (2493). Yalnız yol; ithal yoktur.
 const MALZEME_IHTIYACI = '/plan/mrp';
 const SAHIPSIZ_STATULU = '/stok/sahipsiz-statulu';
+// 4105 a: statü değiştirme Stok Merkezi'nde malzeme ayrıntısının bakiye satırındadır.
+const STOK_MALZEMESI = '/stok/malzemeler/';
 type Hareket = NonNullable<RrDurumu['moves']>[number];
 const paraBicimi = new Intl.NumberFormat('tr-TR', { style: 'currency', currency: 'TRY' });
 const para = (v: number | null): string => (v === null ? YOK : paraBicimi.format(v));
 
-// Stok bölümü: serbest stok (durumdan), statülü stok ve bakiye satırları (stoktan, gösterilen kartlar için, en çok 200), statü atlatma ve
-// sayım düzeltmesi (stoğa yazılır), süreçteki malzeme ve son hareketler. Elle eldeki miktar, yerel statü atlatma ve hareket geri alma
+// Stok bölümü: serbest stok (durumdan), statülü stok ve bakiye satırları (stoktan, gösterilen kartlar için, en çok 200), Stok Merkezi'nde
+// statü değiştirme bağlantısı, sayım düzeltmesi (stoğa yazılır), süreçteki malzeme ve son hareketler. Elle eldeki miktar, yerel statü atlatma ve hareket geri alma
 // yoktur (208 a: yerel yol taşınmaz).
 export function Stok({ veri, yetki }: EkranOzellikleri) {
   const d = veri.durum;
@@ -97,9 +99,6 @@ function StatuluStok({ durum: d, yetki, idler, okuma, kalemSayisi }: {
   const [secili, setSecili] = useState<string>('');
   const [nereden, setNereden] = useState<string>('');
   const [bakiye, setBakiye] = useState('0');
-  const [nereye, setNereye] = useState<string>('');
-  const [atlatMiktar, setAtlatMiktar] = useState('');
-  const [not, setNot] = useState('');
   const [sayilan, setSayilan] = useState('');
   const [sayimNotu, setSayimNotu] = useState('');
 
@@ -176,20 +175,9 @@ function StatuluStok({ durum: d, yetki, idler, okuma, kalemSayisi }: {
   const kaynakDeger = (x: number | null) => (x === null ? '' : String(x));
   const fr = kaynaklar.find((x) => kaynakDeger(x) === nereden) ?? kaynaklar[0] ?? null;
   const bakiyeler: StokBakiyesi[] = m ? m.bakiyeler.filter((b) => b.statuId === fr) : [];
-  const hedefler = kalem ? [null, ...statuHedefleri(okunan, kalem.code)].filter((x) => x !== fr) : [];
-  const to = hedefler.find((x) => kaynakDeger(x) === nereye) ?? hedefler[0] ?? null;
   const b = bakiyeler[Number(bakiye)] ?? bakiyeler[0] ?? null;
   const yenile = () => Promise.all([istemci.invalidateQueries({ queryKey: anahtarlar.stok(idler) }), istemci.invalidateQueries({ queryKey: anahtarlar.sahipsizStatulu })]);
 
-  const atlat = () => {
-    const q = miktarOku(atlatMiktar);
-    if (!kalem || !b) { komut.bildir('hata', 'Konum ya da parti seçin.'); return; }
-    if (!q.tamam || q.deger === null || !(q.deger > 0)) { komut.bildir('hata', 'Miktar girin.'); return; }
-    if (fr === to) { komut.bildir('hata', 'Nereden ve nereye aynı olamaz.'); return; }
-    void komut.calistir('statu-degistir', {
-      malzemeId: kalem.kayitNo, konumId: b.konumId, partiId: b.partiId, kaynakStatuId: fr, hedefStatuId: to, miktar: String(q.deger), aciklama: not.trim() || null,
-    }, `${miktar(q.deger, kalem.unit)} ${kalem.code} ${statuAdi(okunan, to)} statüsüne atladı.`).then((c) => { if (c.tamam) { setAtlatMiktar(''); setNot(''); } return yenile(); });
-  };
   const say = () => {
     const q = miktarOku(sayilan);
     if (!kalem || !b) { komut.bildir('hata', 'Konum ya da parti seçin.'); return; }
@@ -206,13 +194,19 @@ function StatuluStok({ durum: d, yetki, idler, okuma, kalemSayisi }: {
   return (
     <section className="tc-rr3-panel" aria-label="Statülü stok">
       {ust}
-      {(yetki.stokStatuDegistir || yetki.stokSayim) && kalem && (
+      {yetki.stokStatuDegistir && kalem && (
+        <p className="tc-rr3-ipucu">
+          Statü değiştirme Stok Merkezi'ndedir: malzemenin bakiye satırında "Statü değiştir" ya da "Statüye al".{' '}
+          <Link to={`${STOK_MALZEMESI}${String(kalem.kayitNo)}`}>{kalem.code} Stok Merkezi'nde aç</Link>
+        </p>
+      )}
+      {yetki.stokSayim && kalem && (
         <>
-          <h4>{yetki.stokStatuDegistir ? 'Statü atlat' : 'Konum ve parti'}</h4>
+          <h4>Konum ve parti</h4>
           <div className="tc-rr3-form">
             <Secim
               etiket="Malzeme" value={kalem.id} secenekler={kalemler.map((i) => ({ deger: i.id, baslik: `${i.code} ${i.name}` }))}
-              onChange={(o) => { setSecili(o.target.value); setNereden(''); setNereye(''); setBakiye('0'); }}
+              onChange={(o) => { setSecili(o.target.value); setNereden(''); setBakiye('0'); }}
             />
             {m ? (
               <>
@@ -221,22 +215,10 @@ function StatuluStok({ durum: d, yetki, idler, okuma, kalemSayisi }: {
                   secenekler={kaynaklar.length ? kaynaklar.map((x) => ({ deger: kaynakDeger(x), baslik: statuAdi(okunan, x) })) : [{ deger: '', baslik: 'Stok yok' }]}
                 />
                 <Secim etiket="Konum / parti" value={bakiye} onChange={(o) => { setBakiye(o.target.value); }} secenekler={bakiyeler.map((x, i) => ({ deger: String(i), baslik: bakiyeAdi(x) }))} />
-                {yetki.stokStatuDegistir && (
-                  <>
-                    <Secim etiket="Nereye" value={kaynakDeger(to)} onChange={(o) => { setNereye(o.target.value); }} secenekler={hedefler.map((x) => ({ deger: kaynakDeger(x), baslik: statuAdi(okunan, x) }))} />
-                    <Girdi etiket="Miktar" inputMode="decimal" value={atlatMiktar} onChange={(o) => { setAtlatMiktar(o.target.value); }} />
-                    <Girdi etiket="Not" maxLength={200} value={not} onChange={(o) => { setNot(o.target.value); }} />
-                  </>
-                )}
               </>
             ) : <p className="tc-rr3-ipucu">Bu kalemin stoğu okunamadı.</p>}
           </div>
-          {m && yetki.stokStatuDegistir && (
-            <div className="tc-rr3-arac">
-              <Dugme tur="birincil" simge="rotate" disabled={!b} yukleniyor={komut.mesgul} onClick={atlat}>Statü atlat</Dugme>
-            </div>
-          )}
-          {m && yetki.stokSayim && (
+          {m && (
             <>
               <h4>Sayım düzeltmesi</h4>
               <p className="tc-rr3-ipucu">Yukarıda seçilen malzeme, statü ve konum/parti için sayılan miktarı girin; fark sayım hareketi olarak stoğa yazılır.</p>

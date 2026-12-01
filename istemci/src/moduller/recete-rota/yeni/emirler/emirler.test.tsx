@@ -1028,30 +1028,27 @@ describe('R3 Stok', () => {
     expect(within(b).queryByRole('button', { name: 'Statü atlat' })).toBeNull();
   });
 
-  it('statü atlatma stoğa yazılır: seçilen bakiye satırı ve hedef statü (izinli)', async () => {
-    const istekler = sunucuKur(YONETICI, {
-      yazmalar: { 'GET /recete-rota/statuler': statuler, 'GET /stok/malzemeler/11': malzeme, 'POST /stok/statu-degistir': () => json(200, {}) },
-    });
+  it("4105 a: statü değiştirme Stok Merkezi'nde; bölümde form yok, seçili malzemeyi Stok Merkezi'nde açan bağlantı var (izinli)", async () => {
+    const istekler = sunucuKur(YONETICI, { yazmalar: { 'GET /recete-rota/statuler': statuler, 'GET /stok/malzemeler/11': malzeme } });
     rrAc('/recete-rota/stock');
     const b = await bolum('Stok');
     const tablo = await within(b).findByRole('table', { name: 'Statülü stok ve süreçteki malzeme' });
     await waitFor(() => { expect(tablo.textContent).toContain('Torna çıktısı'); });
-    fireEvent.change(within(b).getByLabelText('Miktar'), { target: { value: '2' } });
-    fireEvent.click(within(b).getByRole('button', { name: 'Statü atlat' }));
-    await waitFor(() => expect(istekler.some((i) => i.yol === '/stok/statu-degistir')).toBe(true));
-    expect(istekler.find((i) => i.yol === '/stok/statu-degistir')?.govde).toEqual({
-      malzemeId: 11, konumId: 3, partiId: null, kaynakStatuId: null, hedefStatuId: 7, miktar: '2', aciklama: null,
-    });
+    expect(within(b).queryByRole('button', { name: 'Statü atlat' })).toBeNull();
+    expect(within(b).queryByLabelText('Nereye')).toBeNull();
+    const bag = within(b).getByRole('link', { name: /Stok Merkezi'nde aç$/ });
+    expect(bag.getAttribute('href')).toBe('/stok/malzemeler/11');
+    expect(istekler.some((i) => i.yol === '/stok/statu-degistir')).toBe(false);
   });
 
-  it('sayım yalnız stok.sayim ile; statü atlatma işlemi olmayan atlatma düğmesini görmez', async () => {
+  it('sayım yalnız stok.sayim ile; statü değiştirme işlemi olmayan Stok Merkezi bağlantısını görmez', async () => {
     const istekler = sunucuKur(kisi(['stok.sayim']), {
       yazmalar: { 'GET /recete-rota/statuler': statuler, 'GET /stok/malzemeler/11': malzeme, 'POST /stok/sayim': () => json(200, {}) },
     });
     rrAc('/recete-rota/stock');
     const b = await bolum('Stok');
     fireEvent.change(await within(b).findByLabelText('Sayılan miktar'), { target: { value: '3' } });
-    expect(within(b).queryByRole('button', { name: 'Statü atlat' })).toBeNull();
+    expect(within(b).queryByRole('link', { name: /Stok Merkezi'nde aç$/ })).toBeNull();
     // 2553 b/4: notsuz sayım gitmez.
     fireEvent.click(within(b).getByRole('button', { name: 'Sayımı yaz' }));
     expect((await screen.findAllByText('Sayım notu girin: farkın nedeni hareketle birlikte yazılır.')).length).toBeGreaterThan(0);
