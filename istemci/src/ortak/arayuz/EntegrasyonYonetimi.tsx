@@ -1,5 +1,5 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { AyarDegistirGovdesi } from '#paylasilan/sozlesme/ayarlar.ts';
 import type {
   EntegrasyonAkisi, EntegrasyonGunlukCevabi, EntegrasyonGunlukSatiri, EntegrasyonKomutCevabi, EntegrasyonYonetimiCevabi, EntegrasyonYonu,
@@ -13,14 +13,17 @@ import { Secim } from './Alan.tsx';
 import { useBildirim } from './Bildirim.tsx';
 import { Dugme } from './Dugme.tsx';
 import { DurumKutusu } from './DurumKutusu.tsx';
+import { GunlukAyrintisi } from './GunlukAyrintisi.tsx';
 import { Kart } from './Kart.tsx';
 import { OnayPenceresi } from './OnayPenceresi.tsx';
 import { Rozet, type RozetTonu } from './Rozet.tsx';
 import { Simge } from './Simge.tsx';
-import { Tablo, type Sutun } from './Tablo.tsx';
+import { Tablo, type Sutun, type TabloSuzgeci } from './Tablo.tsx';
 import './entegrasyon-yonetimi.css';
 
-// 3445: dış sistem (Logo, SmartES) yönetim bölümü, liste ve ayrıntı yerleşimi. Ayar değişikliği genel ayar ucundan gider (ayarlar.yaz);
+// 3445: dış sistem (Logo, SmartES) yönetim bölümü. 4091 a: bağlantı tek şerit; akışlar tek tabloda (hatalılar üstte), aç/kapa,
+// sıklık ve "Şimdi oku" satırda; seçilen akışın ayrıntısı ve günlüğü tablonun altında. Yön sütunu yok (grup başlığı söyler):
+// tablo tam genişlikte kaydırmasız sığar, sığmayan genişlikte kart olur (Arayüz bakışı 4091). Ayar değişikliği genel ayar ucundan gider (ayarlar.yaz);
 // "Şimdi oku" ve bağlantı testi modülün yönetim ucundandır. Adres ve anahtar ekrana gelmez, ekrandan değişmez.
 
 interface Ozellikler {
@@ -28,6 +31,8 @@ interface Ozellikler {
   ad: string;
   // Modülün uç kökü: '/logo', '/smartes'.
   kok: string;
+  // Akış tablosunun araç çubuğunda modüle özgü düğmeler (Logo: tek kayıt oku).
+  araclar?: ReactNode;
 }
 
 const YON_ADI: Record<EntegrasyonYonu, string> = { okuma: 'Okuma', yazma: 'Yazma', istek: 'İstek üzerine' };
@@ -60,7 +65,7 @@ const GUNLUK_SUTUNLARI: readonly Sutun<EntegrasyonGunlukSatiri>[] = [
   { anahtar: 'akis', baslik: 'Akış', hucre: (g) => g.akisAdi },
   { anahtar: 'yon', baslik: 'Yön', hucre: (g) => GUNLUK_YON_ADI[g.yon] },
   { anahtar: 'sonuc', baslik: 'Sonuç', hucre: (g) => (g.sonuc === 'tamam' ? <Rozet ton="tamam">Tamam</Rozet> : <Rozet ton="hata">Hata</Rozet>) },
-  { anahtar: 'ayrinti', baslik: 'Ayrıntı', hucre: (g) => [g.sayi === null ? null : `${g.sayi.toLocaleString('tr-TR')} kayıt`, g.ileti].filter(Boolean).join(' · ') || '—' },
+  { anahtar: 'ayrinti', baslik: 'Ayrıntı', hucre: (g) => <GunlukAyrintisi satir={g} /> },
 ];
 
 function Gunluk({ kok, akis, baslik }: { kok: string; akis?: string; baslik: string }) {
@@ -100,12 +105,24 @@ function Gunluk({ kok, akis, baslik }: { kok: string; akis?: string; baslik: str
   );
 }
 
-export function EntegrasyonYonetimi({ ad, kok }: Ozellikler) {
+type AkisSuzgeci = 'hepsi' | EntegrasyonYonu | 'hatali' | 'kapali';
+const hataliMi = (a: EntegrasyonAkisi): boolean => a.acik && a.son?.sonuc === 'hata';
+const SUZGEC_ADI: Record<AkisSuzgeci, string> = { hepsi: 'Hepsi', okuma: 'Okuma', yazma: 'Yazma', istek: 'Tıklayınca', hatali: 'Hatalı', kapali: 'Kapalı' };
+const suzgeceUyar = (s: AkisSuzgeci, a: EntegrasyonAkisi): boolean =>
+  s === 'hepsi' ? true : s === 'hatali' ? hataliMi(a) : s === 'kapali' ? !a.acik : a.yon === s;
+// Grup başlığı: hatalı akış yönüne bakılmaksızın en üstte toplanır, kalanlar yön sırasıyla.
+const grupAdi = (a: EntegrasyonAkisi): string => (hataliMi(a) ? 'Hatalı' : GRUPLAR.find((g) => g.yon === a.yon)?.baslik ?? a.yon);
+const GRUP_SIRASI = ['Hatalı', ...GRUPLAR.map((g) => g.baslik)];
+
+export function EntegrasyonYonetimi({ ad, kok, araclar }: Ozellikler) {
   const istemci = useQueryClient();
   const { bildir } = useBildirim();
   const yazabilir = useOturum().data?.islemler.includes('ayarlar.yaz') === true;
   const [secili, setSecili] = useState<string | null>(null);
   const [kesOnayi, setKesOnayi] = useState(false);
+  const [arama, aramaYaz] = useState('');
+  const [suzgec, suzgecYaz] = useState<AkisSuzgeci>('hepsi');
+  const [tumGunluk, tumGunlukYaz] = useState(false);
   const ayrintiRef = useRef<HTMLElement>(null);
   const ilkSecim = useRef(true);
 
@@ -139,13 +156,13 @@ export function EntegrasyonYonetimi({ ad, kok }: Ozellikler) {
 
   const d = y.data;
   const akislar = d?.akislar ?? [];
-  const a = akislar.find((x) => x.anahtar === secili) ?? akislar[0];
+  const sirali = GRUP_SIRASI.flatMap((g) => akislar.filter((x) => grupAdi(x) === g));
+  const a = akislar.find((x) => x.anahtar === secili) ?? sirali[0];
 
-  // Dar ekranda liste üstte, ayrıntı altta: listeden seçince sayfa ayrıntıya kayar (ilk açılışta kaymaz).
+  // Ayrıntı tablonun altında: satır seçince sayfa ayrıntıya kayar (ilk açılışta kaymaz).
   useEffect(() => {
     if (ilkSecim.current) { ilkSecim.current = false; return; }
-    if (typeof window.matchMedia !== 'function' || !window.matchMedia('(max-width: 1279px)').matches) return;
-    ayrintiRef.current?.scrollIntoView?.({ block: 'start' });
+    ayrintiRef.current?.scrollIntoView?.({ block: 'nearest' });
   }, [secili]);
 
   if (y.isPending) return <DurumKutusu durum="yukleniyor" />;
@@ -159,42 +176,83 @@ export function EntegrasyonYonetimi({ ad, kok }: Ozellikler) {
   const yazmalar = akislar.filter((x) => x.yon === 'yazma');
   const bekleyen = yazmalar.reduce<number | null>((t, x) => (x.bekleyen === null ? t : (t ?? 0) + x.bekleyen), null);
   const ayarKilidi = !yazabilir || ayar.isPending;
+  const aranan = arama.trim().toLocaleLowerCase('tr');
+  const gorunen = sirali.filter((x) => suzgeceUyar(suzgec, x) && (aranan === '' || `${x.ad} ${x.ne}`.toLocaleLowerCase('tr').includes(aranan)));
+  const suzgecler: TabloSuzgeci[] = (['hepsi', 'okuma', 'yazma', 'istek', 'hatali', 'kapali'] as const)
+    .map((s) => ({ s, n: akislar.filter((x) => suzgeceUyar(s, x)).length }))
+    .filter(({ s, n }) => s === 'hepsi' || n > 0)
+    .map(({ s, n }) => ({ deger: s, baslik: `${SUZGEC_ADI[s]} ${String(n)}` }));
+
+  const sutunlar: readonly Sutun<EntegrasyonAkisi>[] = [
+    { anahtar: 'ad', baslik: 'Akış', hucre: (x) => <span className="tc-ey-satir-ad"><b>{x.ad}</b><small>{x.ne}</small></span>, csv: (x) => x.ad },
+    { anahtar: 'durum', baslik: 'Durum', hucre: (x) => { const r = akisRozeti(x); return <Rozet ton={r.ton}>{r.metin}</Rozet>; }, csv: (x) => akisRozeti(x).metin },
+    {
+      anahtar: 'siklik', baslik: 'Sıklık', kartta: true, csv: (x) => akisAlti(x),
+      hucre: (x) => (x.siklikAyari !== null && x.siklikSecenekleri.length > 0
+        ? (
+          <select
+            className="tc-alan-kutu tc-ey-siklik"
+            aria-label={`${x.ad} sıklığı`}
+            value={x.siklik ?? ''}
+            disabled={ayarKilidi || !x.acik}
+            title={x.acik ? undefined : 'Önce açın'}
+            onChange={(e) => ayar.mutate({ anahtar: x.siklikAyari!, deger: e.target.value as OkumaSikligi, beklenen: x.siklik })}
+          >
+            {x.siklikSecenekleri.map((s) => <option key={s} value={s}>{SIKLIK_ETIKETI[s]}</option>)}
+          </select>
+        )
+        : <span className="tc-ey-not">{akisAlti(x)}</span>),
+    },
+    {
+      anahtar: 'acik', baslik: 'Açık', kartta: true, csv: (x) => (x.acik ? 'Açık' : 'Kapalı'),
+      hucre: (x) => (x.acikAyari !== null
+        ? <AcKapa etiket={`${x.ad} açık`} acik={x.acik} disabled={ayarKilidi} degistir={(acik) => ayar.mutate({ anahtar: x.acikAyari!, deger: acik, beklenen: x.acik })} />
+        : <span className="tc-ey-not">Bağlantıyla</span>),
+    },
+    {
+      anahtar: 'eylem', baslik: '', kartta: true, kartTamSatir: true, csv: false,
+      hucre: (x) => (x.yon === 'okuma' && yazabilir
+        ? (
+          <Dugme
+            tur={hataliMi(x) ? 'birincil' : 'ikincil'}
+            simge="play"
+            aria-label={`Şimdi oku: ${x.ad}`}
+            disabled={!x.simdiOkunabilir || x.okunuyor}
+            yukleniyor={simdiOku.isPending && simdiOku.variables === x.anahtar}
+            onClick={() => simdiOku.mutate(x.anahtar)}
+          >
+            Şimdi oku
+          </Dugme>
+        )
+        : null),
+    },
+  ];
 
   return (
     <div className="tc-ey">
-      <Kart
-        baslik={`${ad} bağlantısı`}
-        simge="bolt"
-        baslikEki={<Rozet ton={durum.ton}>{durum.metin}</Rozet>}
-        sag={<Dugme simge="rotate" aria-label="Yenile" yukleniyor={y.isFetching} onClick={() => { void y.refetch(); }} />}
-      >
-        <div className="tc-ey-baglanti">
-          <dl className="tc-ey-alanlar">
-            <div><dt>Karşı uç</dt><dd>{b.karsiUc}</dd></div>
-            <div><dt>Adres ve anahtar</dt><dd>{b.tanimli ? 'Sunucu ayarında tanımlı' : 'Sunucu ayarında tanımlı değil'}</dd></div>
-            <div>
-              <dt>Son test</dt>
-              <dd>{b.sonTest === null ? '—' : <>{zamanMetni(b.sonTest.zaman)} <Rozet ton={b.sonTest.sonuc === 'tamam' ? 'tamam' : 'hata'}>{b.sonTest.sonuc === 'tamam' ? 'Tamam' : 'Hata'}</Rozet></>}</dd>
-            </div>
-          </dl>
-          {b.sonTest?.ileti && <p className="tc-ey-not">{b.sonTest.ileti}</p>}
-          <p className="tc-ey-ozet" role="status">
-            <span>{okumalar.filter((x) => x.acik).length}/{okumalar.length} okuma açık</span>
-            <span>{yazmalar.filter((x) => x.acik).length}/{yazmalar.length} yazma açık</span>
-            {bekleyen !== null && <span>{bekleyen} gönderim bekliyor</span>}
-            <span className={d.bugunHata > 0 ? 'tc-ey-hata' : undefined}>{d.bugunHata} hata bugün</span>
-          </p>
-          {yazabilir && (
-            <div className="tc-ey-dugmeler">
-              <Dugme simge="gauge" yukleniyor={test.isPending} disabled={!b.acik || !b.tanimli} onClick={() => test.mutate()}>Bağlantıyı test et</Dugme>
-              {b.acik
-                ? <Dugme tur="tehlike" simge="x" disabled={ayarKilidi} onClick={() => setKesOnayi(true)}>Bağlantıyı kes</Dugme>
-                : <Dugme simge="bolt" disabled={ayarKilidi} onClick={() => ayar.mutate({ anahtar: b.anaAyar, deger: true, beklenen: false })}>Bağlantıyı aç</Dugme>}
-            </div>
-          )}
-          <p className="tc-ey-not">Adres ve anahtar ekrandan değişmez; sunucu ayarındadır.</p>
+      <section className="tc-ey-serit-baglanti" aria-label={`${ad} bağlantısı`}>
+        <h2 className="tc-ey-altbaslik"><Simge ad="bolt" />{`${ad} bağlantısı`} <Rozet ton={durum.ton}>{durum.metin}</Rozet></h2>
+        <span className="tc-ey-oge" title="Adres ve anahtar ekrandan değişmez; sunucu ayarındadır.">
+          {b.karsiUc} · {b.tanimli ? 'Sunucu ayarında tanımlı' : 'Sunucu ayarında tanımlı değil'}
+        </span>
+        <span className="tc-ey-oge">
+          Son test {b.sonTest === null ? '—' : <>{zamanMetni(b.sonTest.zaman)} <Rozet ton={b.sonTest.sonuc === 'tamam' ? 'tamam' : 'hata'}>{b.sonTest.sonuc === 'tamam' ? 'Tamam' : 'Hata'}</Rozet></>}
+        </span>
+        <p className="tc-ey-ozet" role="status">
+          <span>{okumalar.filter((x) => x.acik).length}/{okumalar.length} okuma açık</span>
+          <span>{yazmalar.filter((x) => x.acik).length}/{yazmalar.length} yazma açık</span>
+          {bekleyen !== null && <span>{bekleyen} gönderim bekliyor</span>}
+          <span className={d.bugunHata > 0 ? 'tc-ey-hata' : undefined}>{d.bugunHata} hata bugün</span>
+        </p>
+        <div className="tc-ey-dugmeler tc-ey-serit-sag">
+          <Dugme simge="rotate" aria-label="Yenile" yukleniyor={y.isFetching} onClick={() => { void y.refetch(); }} />
+          {yazabilir && <Dugme simge="gauge" yukleniyor={test.isPending} disabled={!b.acik || !b.tanimli} onClick={() => test.mutate()}>Bağlantıyı test et</Dugme>}
+          {yazabilir && (b.acik
+            ? <Dugme tur="tehlike" simge="x" disabled={ayarKilidi} onClick={() => setKesOnayi(true)}>Bağlantıyı kes</Dugme>
+            : <Dugme simge="bolt" disabled={ayarKilidi} onClick={() => ayar.mutate({ anahtar: b.anaAyar, deger: true, beklenen: false })}>Bağlantıyı aç</Dugme>)}
         </div>
-      </Kart>
+        {b.sonTest?.ileti && <p className="tc-ey-not tc-ey-serit-tam">{b.sonTest.ileti}</p>}
+      </section>
       <OnayPenceresi
         acik={kesOnayi}
         baslik={`${ad} bağlantısı kesilsin mi?`}
@@ -209,32 +267,25 @@ export function EntegrasyonYonetimi({ ad, kok }: Ozellikler) {
 
       <div className="tc-ey-ikili">
         <Kart baslik="Akışlar" simge="layers">
-          <div className="tc-ey-liste">
-            {GRUPLAR.map((grup) => {
-              const ogeler = akislar.filter((x) => x.yon === grup.yon);
-              if (ogeler.length === 0) return null;
-              return (
-                <div key={grup.yon} className="tc-ey-grup" role="group" aria-label={grup.baslik}>
-                  <h3 className="tc-ey-altbaslik"><Simge ad={grup.simge} />{grup.baslik}</h3>
-                  {ogeler.map((x) => {
-                    const r = akisRozeti(x);
-                    return (
-                      <button
-                        key={x.anahtar}
-                        type="button"
-                        className="tc-ey-satir"
-                        aria-pressed={x.anahtar === a?.anahtar}
-                        onClick={() => setSecili(x.anahtar)}
-                      >
-                        <span className="tc-ey-satir-ad"><b>{x.ad}</b><small>{akisAlti(x)}</small></span>
-                        <Rozet ton={r.ton}>{r.metin}</Rozet>
-                      </button>
-                    );
-                  })}
-                </div>
-              );
-            })}
-          </div>
+          <Tablo
+            etiket="Akışlar"
+            sutunlar={sutunlar}
+            satirlar={gorunen}
+            satirAnahtari={(x) => x.anahtar}
+            satirSec={(x) => setSecili(x.anahtar)}
+            grup={{ yol: (x) => [grupAdi(x)], baslik: (yol) => yol[0] }}
+            bosMesaj="Aramaya uyan akış yok."
+            arac={{
+              arama: { deger: arama, degistir: aramaYaz, etiket: 'Akış ara', yerTutucu: 'Akış ara' },
+              suzgec: { etiket: 'Akış süzgeci', secenekler: suzgecler, secili: suzgec, sec: (s) => suzgecYaz(s as AkisSuzgeci) },
+              sag: (
+                <>
+                  {araclar}
+                  <Dugme simge="list" aria-pressed={tumGunluk} onClick={() => tumGunlukYaz((x) => !x)}>Bütün günlük</Dugme>
+                </>
+              ),
+            }}
+          />
         </Kart>
         {a && (
           <section ref={ayrintiRef} className="tc-ey-ayrinti" aria-label={`${a.ad} ayrıntısı`}>
@@ -247,37 +298,10 @@ export function EntegrasyonYonetimi({ ad, kok }: Ozellikler) {
                   {a.yon === 'yazma' && a.bekleyen !== null && <div><dt>Bekleyen</dt><dd>{a.bekleyen}</dd></div>}
                   <div><dt>Son</dt><dd>{a.son === null ? '—' : `${zamanMetni(a.son.zaman)}${a.son.ileti ? ` · ${a.son.ileti}` : ''}`}</dd></div>
                 </dl>
-                <div className="tc-ey-ayarlar">
-                  {a.acikAyari !== null
-                    ? <AcKapa etiket={`${a.ad} açık`} acik={a.acik} disabled={ayarKilidi} degistir={(acik) => ayar.mutate({ anahtar: a.acikAyari!, deger: acik, beklenen: a.acik })} />
-                    : <p className="tc-ey-not">Bu akış yalnız bağlantı anahtarıyla açılır.</p>}
-                  {a.siklikAyari !== null && a.siklikSecenekleri.length > 0 && (
-                    <Secim
-                      etiket="Sıklık"
-                      value={a.siklik ?? ''}
-                      disabled={ayarKilidi || !a.acik}
-                      ipucu={a.acik ? undefined : 'Önce açın'}
-                      onChange={(e) => ayar.mutate({ anahtar: a.siklikAyari!, deger: e.target.value as OkumaSikligi, beklenen: a.siklik })}
-                      secenekler={a.siklikSecenekleri.map((s) => ({ deger: s, baslik: SIKLIK_ETIKETI[s] }))}
-                    />
-                  )}
-                  {a.yon === 'okuma' && yazabilir && (
-                    <div className="tc-ey-dugmeler">
-                      <Dugme
-                        tur="birincil"
-                        simge="play"
-                        disabled={!a.simdiOkunabilir || a.okunuyor}
-                        yukleniyor={simdiOku.isPending && simdiOku.variables === a.anahtar}
-                        onClick={() => simdiOku.mutate(a.anahtar)}
-                      >
-                        Şimdi oku
-                      </Dugme>
-                      {!a.acik && <span className="tc-ey-not">Önce açın</span>}
-                    </div>
-                  )}
-                  {a.yon === 'yazma' && <p className="tc-ey-not">Yazmalar kayıt oluştuğunda gider (kuyruk); sıklık yoktur. Kapalıyken kayıt bekler, açılınca gider.</p>}
-                  {a.yon === 'istek' && <p className="tc-ey-not">Yalnız bir ekranda tıklayınca gider; sıklık yoktur.</p>}
-                </div>
+                {a.acikAyari === null && <p className="tc-ey-not">Bu akış yalnız bağlantı anahtarıyla açılır.</p>}
+                {a.yon === 'okuma' && !a.acik && <p className="tc-ey-not">Kapalı: sıklık ve "Şimdi oku" önce açınca çalışır.</p>}
+                {a.yon === 'yazma' && <p className="tc-ey-not">Yazmalar kayıt oluştuğunda gider (kuyruk); sıklık yoktur. Kapalıyken kayıt bekler, açılınca gider.</p>}
+                {a.yon === 'istek' && <p className="tc-ey-not">Yalnız bir ekranda tıklayınca gider; sıklık yoktur.</p>}
                 <Gunluk kok={kok} akis={a.anahtar} baslik="Bu akışın günlüğü" />
               </div>
             </Kart>
@@ -285,9 +309,11 @@ export function EntegrasyonYonetimi({ ad, kok }: Ozellikler) {
         )}
       </div>
 
-      <Kart baslik="Akış günlüğü" simge="list">
-        <Gunluk kok={kok} baslik="Bütün akışlar" />
-      </Kart>
+      {tumGunluk && (
+        <Kart baslik="Akış günlüğü" simge="list">
+          <Gunluk kok={kok} baslik="Bütün akışlar" />
+        </Kart>
+      )}
     </div>
   );
 }

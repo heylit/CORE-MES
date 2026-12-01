@@ -75,11 +75,20 @@ function ciz(gorunum: Gorunum = 'klasorler', adres = '/ortak-dosyalar', icerik =
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
+// 4096 a: ağaç katlıdır; derin klasöre dal dal açılarak gidilir.
+async function dalAc(...adlar: RegExp[]) {
+  for (const ad of adlar) {
+    const li = (await screen.findByRole('button', { name: ad })).closest('li') as HTMLElement;
+    fireEvent.click(within(li).getAllByRole('button', { name: 'Dalı aç' })[0] as HTMLElement);
+  }
+}
+
 describe('kayda bağlı klasörler (kart 3288)', () => {
   it('sistem klasörü "Kayda bağlı" işaretiyle çizilir; sipariş klasöründe kayda bağlantı vardır', async () => {
     sunucuKur();
     ciz();
     expect((await screen.findAllByLabelText(/Kayda bağlı/)).length).toBeGreaterThan(0);
+    await dalAc(/ORN-M001/);
     fireEvent.click(screen.getByRole('button', { name: /SS-2026-0412/ }));
     const bag = await screen.findByRole('link', { name: /Sipariş SS-2026-0412 aç/ });
     expect(bag.getAttribute('href')).toBe('/siparisler/77');
@@ -88,16 +97,16 @@ describe('kayda bağlı klasörler (kart 3288)', () => {
   it('ağaç araması uyan klasörü, üstlerini ve altlarını bırakır; eşleşme yoksa söyler', async () => {
     sunucuKur();
     ciz();
-    const agac = await screen.findByRole('tree', { name: 'Klasör ağacı' });
+    const agac = await screen.findByRole('navigation', { name: 'Klasör ağacı' });
     await within(agac).findByRole('button', { name: /ORN-M002/ });
     fireEvent.change(screen.getByLabelText('Klasör ara'), { target: { value: '0412' } });
-    const suzulmus = screen.getByRole('tree', { name: 'Klasör ağacı' });
+    const suzulmus = screen.getByRole('navigation', { name: 'Klasör ağacı' });
     expect(within(suzulmus).queryByRole('button', { name: /ORN-M002/ })).toBeNull();
     expect(within(suzulmus).getByRole('button', { name: /SS-2026-0412/ })).toBeTruthy();
     expect(within(suzulmus).getByRole('button', { name: /ORN-M001/ })).toBeTruthy();
     expect(within(suzulmus).getByRole('button', { name: /Çizim ve model/ })).toBeTruthy();
     fireEvent.change(screen.getByLabelText('Klasör ara'), { target: { value: 'ORN-M001' } });
-    const musteri = screen.getByRole('tree', { name: 'Klasör ağacı' });
+    const musteri = screen.getByRole('navigation', { name: 'Klasör ağacı' });
     expect(within(musteri).getByRole('button', { name: /SS-2026-0412/ })).toBeTruthy();
     expect(within(musteri).getByRole('button', { name: /Çizim ve model/ })).toBeTruthy();
     expect(within(musteri).queryByRole('button', { name: /ORN-M002/ })).toBeNull();
@@ -108,6 +117,7 @@ describe('kayda bağlı klasörler (kart 3288)', () => {
   it('tek dosyada ad önerisi gelir; kişi değiştirebilir; yükleme verilen adla gider', async () => {
     const cagrilar = sunucuKur();
     ciz();
+    await dalAc(/ORN-M001/, /SS-2026-0412/);
     fireEvent.click(await screen.findByRole('button', { name: /Çizim ve model/ }));
     await screen.findByRole('button', { name: /Dosya yükle/ });
     const girdi = document.querySelector('input[type="file"][multiple]');
@@ -128,6 +138,7 @@ describe('kayda bağlı klasörler (kart 3288)', () => {
   it('kayda bağlı klasörde birden çok dosya pencere açmadan kendi adlarıyla yüklenir (3443 a, 2)', async () => {
     const cagrilar = sunucuKur();
     ciz();
+    await dalAc(/ORN-M001/, /SS-2026-0412/);
     fireEvent.click(await screen.findByRole('button', { name: /Çizim ve model/ }));
     await screen.findByRole('button', { name: /Dosya yükle/ });
     const f = (ad: string) => Object.assign(new File(['x'], ad), { arrayBuffer: async () => new ArrayBuffer(1) });

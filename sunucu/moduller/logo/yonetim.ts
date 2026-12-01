@@ -7,7 +7,7 @@ import { GUNLUK_SAYFA_BOYU, type EntegrasyonAkisi, type EntegrasyonGunlukCevabi,
 import { sistemAyariOku } from '../ayarlar/disari.ts';
 import { ortamKoprusu } from './baglanti.ts';
 import type { KopruIstemcisi } from './kopru.ts';
-import { YONETIM_AKISLARI, yonetimAkisi, type YonetimAkisi } from './kurallar.ts';
+import { YONETIM_AKISLARI, gunlukTekrarlariniTopla, yonetimAkisi, type YonetimAkisi } from './kurallar.ts';
 import { gunlugeYaz, kapiDurumu, simdiOkuIste, siraliOturumDene, siraliYardimciSurumu } from './isler.ts';
 import type { TxAcan } from './servis.ts';
 import * as s from './sorgular.ts';
@@ -24,7 +24,9 @@ function siklikSecenekleri(anahtar: string): OkumaSikligi[] {
 }
 
 const gunlukAdi = (akis: string): string => (akis === 'baglanti' ? 'Bağlantı testi' : akis === 'dis-duzeltme' ? 'Sipariş düzeltme' : (yonetimAkisi(akis)?.ad ?? akis));
-const gunlukSatiri = (g: s.GunlukSatiri): EntegrasyonGunlukSatiri => ({ ...g, akisAdi: gunlukAdi(g.akis) });
+const gunlukSatiri = (g: s.GunlukSatiri & Pick<EntegrasyonGunlukSatiri, 'tekrar'>): EntegrasyonGunlukSatiri => ({ ...g, akisAdi: gunlukAdi(g.akis) });
+// 4092: art arda aynı bağlantı hatası tek satır (yalnız gösterim).
+const gunlukSatirlari = (l: readonly s.GunlukSatiri[]): EntegrasyonGunlukSatiri[] => gunlukTekrarlariniTopla(l).map(gunlukSatiri);
 
 async function akisOzeti(db: Db, a: YonetimAkisi, baglantiAcik: boolean, sonlar: Map<string, s.GunlukSatiri>, bekleyen: Map<string, number>): Promise<EntegrasyonAkisi> {
   // Akışın kendi anahtarı; anahtarı olmayan akış ana bağlantıyla açılır.
@@ -70,14 +72,14 @@ export async function yonetimOzeti(db: Db, simdi: Date, kopru: KopruIstemcisi | 
       sonTest: surum === null ? null : { zaman: surum.sonBakis, sonuc: surum.durum === 'bilinmiyor' ? 'hata' : 'tamam', ileti: surum.ileti },
     },
     akislar,
-    gunluk: (await s.gunlukOku(db, { akis: null, yalnizHata: false, once: null, sinir: 20 })).map(gunlukSatiri),
+    gunluk: gunlukSatirlari(await s.gunlukOku(db, { akis: null, yalnizHata: false, once: null, sinir: 20 })),
     bugunHata: await s.gunlukHataSayisi(db, new Date(tesisGunBasi(tesisGunu(simdi)))),
   };
 }
 
 export async function gunlukListesi(db: Db, o: { akis?: string; yalnizHata?: 'evet' | 'hayir'; once?: number }): Promise<EntegrasyonGunlukCevabi> {
   const satirlar = await s.gunlukOku(db, { akis: o.akis ?? null, yalnizHata: o.yalnizHata === 'evet', once: o.once ?? null, sinir: GUNLUK_SAYFA_BOYU + 1 });
-  return { satirlar: satirlar.slice(0, GUNLUK_SAYFA_BOYU).map(gunlukSatiri), dahaVar: satirlar.length > GUNLUK_SAYFA_BOYU };
+  return { satirlar: gunlukSatirlari(satirlar.slice(0, GUNLUK_SAYFA_BOYU)), dahaVar: satirlar.length > GUNLUK_SAYFA_BOYU };
 }
 
 const KAPALI = 'Logo bağlantısı kapalı; önce bağlantıyı açın.';

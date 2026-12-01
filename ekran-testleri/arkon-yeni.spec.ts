@@ -317,14 +317,14 @@ test.describe('A1 Operatör', () => {
           expect(sira[3]!.boy, s).toBe(sira[2]!.boy);
           const o = await page.evaluate(() => {
             const k = (s: string) => { const b = document.querySelector(s)!.getBoundingClientRect(); return { ust: Math.round(b.top), alt: Math.round(b.bottom), boy: Math.round(b.height) }; };
-            return { simdi: k('.tc-ay1-sahne > :first-child'), sayac: k('.tc-ay1-sahne > .tc-ay1-sayac'), tuslar: k('.tc-ay1-sahne > .tc-ay1-sayac .tc-ay1-tuslar'), kadran: k('.tc-ay1-sahne > .tc-ay1-sayac .tc-ay1-kadran') };
+            return { simdi: k('.tc-ay1-sahne > :first-child'), sayac: k('.tc-ay1-sahne > .tc-ay1-sayac'), tuslar: k('.tc-ay1-sahne > .tc-ay1-sayac .tc-ay1-tuslar'), sayi: k('.tc-ay1-sahne > .tc-ay1-sayac .tc-sp-sayi') };
           });
           const m = JSON.stringify(o);
           expect(o.tuslar.ust, m).toBeGreaterThanOrEqual(o.sayac.ust);
           expect(o.tuslar.alt, m).toBeLessThanOrEqual(o.sayac.alt);
           expect(o.tuslar.ust, m).toBeGreaterThanOrEqual(o.simdi.alt);
-          // Kadran en az iki tuş sırası boyundadır; daha küçükte etiket, sayı ve hurda satırı üst üste biniyordu.
-          expect(o.kadran.boy, m).toBeGreaterThanOrEqual(150);
+          // Sayı paneli tuşlarla sıkışsa da büyük sayı okunur boyda kalır (4052 a).
+          expect(o.sayi.boy, m).toBeGreaterThanOrEqual(24);
           expect(await tasma(page)).toBeLessThanOrEqual(0);
           expect(yazmalar(ag.yazmalar)).toEqual([]);
           expect(ag.hatalar).toEqual([]);
@@ -480,42 +480,59 @@ for (const [parca, sayfalar] of [
 }
 
 test.describe('A3 Pano ve kuyruk · yetki', () => {
-  test('yönetici Plan Kuyruğu\'nda planlı duruş ekleyebilir; Kuyruk salt okunurdur', async ({ page, ac }) => {
+  test('yönetici Plan Kuyruğu\'nda planlı duruş ekleyebilir; eski Kuyruk adresi düzenlenebilir Plan Kuyruğu\'nu açar', async ({ page, ac }) => {
     await ac('/arkon/planlama');
     const bolum = page.getByRole('region', { name: 'Plan Kuyruğu' });
     await bolum.getByRole('button', { name: /Planlı duruşlar/ }).click();
     await expect(bolum.getByRole('button', { name: 'Planlı duruş ekle' })).toBeVisible();
     await ac('/kuyruk');
-    await expect(page.getByRole('region', { name: 'Kuyruk' }).getByRole('button', { name: /^(Yukarı|Aşağı)$/ })).toHaveCount(0);
+    await expect(page).toHaveURL(/\/arkon\/planlama$/);
+    await expect(page.getByRole('region', { name: 'Plan Kuyruğu' }).getByRole('button', { name: /Planlı duruşlar/ })).toBeVisible();
   });
 });
 
-// Kuyruk eski adresine geçti (541, 527 1 a): /kuyruk yeni ekrandır. Eski çerçeve kalktı (1418, karar 1392 a): /kuyruk/eski yer imi
-// için /kuyruk'a gider; kişi menüsünde görünüm geçişi operatörde yoktur.
+// Kuyruk'un ayrı ekranı yok: /kuyruk ve /kuyruk/eski yer imleri Üretim Hazırlık > Plan Kuyruğu'na gider. Ana menüde Kuyruk satırı yoktur;
+// operatör Plan Kuyruğu'nu Üretim Hazırlık altında Kuyruk yetkisiyle salt okunur görür. Çerçeve açılmaz (1392 a).
 test.describe('541 Kuyruk eski adreste', () => {
-  test('yönetici eski Kuyruk adresinden yeni Kuyruk\'a gelir; çerçeve yok', async ({ page, ag, ac }) => {
-    await ac('/kuyruk/eski');
-    await expect(page).toHaveURL(/\/kuyruk$/);
-    await expect(page.getByRole('region', { name: 'Kuyruk' })).toBeVisible();
-    await expect(page.locator('iframe')).toHaveCount(0);
+  test('yönetici eski Kuyruk adreslerinden Plan Kuyruğu\'na gelir; çerçeve yok', async ({ page, ag, ac }) => {
+    for (const yol of ['/kuyruk', '/kuyruk/eski']) {
+      await ac(yol);
+      await expect(page, yol).toHaveURL(/\/arkon\/planlama$/);
+      await expect(page.getByRole('region', { name: 'Plan Kuyruğu' })).toBeVisible();
+      await expect(page.locator('iframe')).toHaveCount(0);
+    }
     expect(ag.hatalar).toEqual([]);
   });
 
   test.describe('operatör', () => {
     test.use({ hesap: 'ornek.operator1' });
-    test('operatör /kuyruk\'ta yeni Kuyruk\'u görür; görünüm geçişi yoktur, eski adres çerçeve açmaz', async ({ page, ag, ac }) => {
+    test('operatör /kuyruk\'ta salt okunur Plan Kuyruğu\'na gelir; menüde Kuyruk satırı yoktur, görünüm geçişi yoktur', async ({ page, ag, ac }) => {
       await ac('/kuyruk');
-      await expect(page.getByRole('region', { name: 'Kuyruk' })).toBeVisible();
+      await expect(page).toHaveURL(/\/arkon\/planlama$/);
+      await expect(page.getByRole('region', { name: 'Plan Kuyruğu' }).getByText('Salt okunur')).toBeVisible();
       await expect(page.locator('iframe')).toHaveCount(0);
-      // Eski sayfadaki tek maddelik şerit durur (553 1 a); telefonda çizilmez, sayfa kendi başlığını taşır (618c).
-      await tekSerit(page, 'Kuyruk');
+      await expect(page.locator('a[href="/kuyruk"]')).toHaveCount(0);
       await page.getByRole('button', { name: 'Hesap' }).click();
       await expect(page.getByRole('menuitem').first()).toBeVisible();
       await expect(page.getByRole('menuitem', { name: /görünüm$/ })).toHaveCount(0);
       expect(ag.hatalar).toEqual([]);
       await ac('/kuyruk/eski');
-      await expect(page.getByRole('heading', { name: 'Yetkiniz yok' }).or(page.getByRole('region', { name: 'Kuyruk' })).first()).toBeVisible();
+      await expect(page).toHaveURL(/\/arkon\/planlama$/);
       await expect(page.locator('iframe')).toHaveCount(0);
+    });
+
+    // 4082: Kuyruk yetkisi Üretim Hazırlık'ı da açar; Üretim Hazırlık sayfası olmayan operatör içinde yalnız salt okunur Plan Kuyruğu'nu görür.
+    test('4082: operatör Üretim Hazırlık\'ta yalnız salt okunur Plan Kuyruğu\'nu görür', async ({ page, ag, ac }) => {
+      await ac('/arkon');
+      await expect(page).toHaveURL(/\/arkon\/planlama$/);
+      const bolum = page.getByRole('region', { name: 'Plan Kuyruğu' });
+      await expect(bolum.getByText('Salt okunur')).toBeVisible();
+      await expect(bolum.getByRole('button', { name: /^(Yukarı|Aşağı)$/ })).toHaveCount(0);
+      await expect(bolum.getByRole('button', { name: /Planlı duruşlar/ })).toHaveCount(0);
+      // Öteki maddeler adresle de açılmaz (kabuk, 195 a).
+      await ac('/arkon/ayarlar');
+      await expect(page.getByRole('heading', { name: 'Yetkiniz yok' })).toBeVisible();
+      expect(ag.hatalar).toEqual([]);
     });
   });
 });
@@ -612,10 +629,11 @@ test.describe('541 Üretim Hazırlık ve Üretim Terminali eski adreste', () => 
 
 // Her rolde görünürlük (553 2): yeni ekranda açılan sayfalar, eski görünümle yapılan eşitlik ölçümünün listesidir; liste değişirse
 // görünürlük değişmiştir (3815: Kalite onayları yalnız onay verebilene). Eski çerçeve kalktı (1418, karar 1392 a); yönetici, A1-A6'daki gibi her sayfayı açar. Açılmak,
-// adresin değişmeden o sayfanın bölümünü açmasıdır. Üretim Terminali ve Kuyruk ayrı sayfadır: menü satırı yerine kendi adresi denenir.
+// adresin değişmeden o sayfanın bölümünü açmasıdır. Üretim Terminali ayrı sayfadır: menü satırı yerine kendi adresi denenir.
+// Kuyruk'un ayrı ekranı yoktur; Kuyruk yetkisi Plan Kuyruğu'nu açar.
 // Ölçü tek genişlikte alınır: görünürlük genişliğe bağlı değildir.
 const HAZIRLIK_SAYFALARI = ['pano', 'planlama', 'hazirlik', 'anomali', 'kalite', 'bakim', 'raporlar', 'cizim', 'ayarlar'] as const;
-const AYRI_SAYFALAR = [['operator', '/uretim-terminali'], ['kuyruk', '/kuyruk']] as const;
+const AYRI_SAYFALAR = [['operator', '/uretim-terminali']] as const;
 
 // Kabuğun kapalı sayfa yanıtları: sayfa işlemi yok (Yetkiniz yok) ya da ekran sayfayı tanımıyor ya da açmıyor.
 const kapali = (page: Page) => page.getByRole('heading', { name: 'Yetkiniz yok' }).or(page.getByText('Bu sayfa bulunamadı ya da size açık değil.'));
@@ -627,12 +645,13 @@ async function yeniAcilan(page: Page, adres: string): Promise<string | null> {
   return bolum.first().getAttribute('data-sayfa');
 }
 
+// Operatör Plan Kuyruğu'nu Kuyruk yetkisiyle salt okunur açar (4082).
 const YENIDE_ACILAN: Readonly<Record<Hesap, readonly string[]>> = {
-  'ornek.yonetici': [...HAZIRLIK_SAYFALARI, 'operator', 'kuyruk'],
-  'ornek.mudur': ['pano', 'planlama', 'anomali', 'bakim', 'raporlar', 'ayarlar', 'operator', 'kuyruk'],
-  'ornek.planlama': ['pano', 'planlama', 'hazirlik', 'anomali', 'raporlar', 'cizim', 'ayarlar', 'kuyruk'],
-  'ornek.operator1': ['operator', 'kuyruk'],
-  'ornek.operator2': ['operator', 'kuyruk'],
+  'ornek.yonetici': [...HAZIRLIK_SAYFALARI, 'operator'],
+  'ornek.mudur': ['pano', 'planlama', 'anomali', 'bakim', 'raporlar', 'ayarlar', 'operator'],
+  'ornek.planlama': ['pano', 'planlama', 'hazirlik', 'anomali', 'raporlar', 'cizim', 'ayarlar'],
+  'ornek.operator1': ['planlama', 'operator'],
+  'ornek.operator2': ['planlama', 'operator'],
   'ornek.kalite': ['pano', 'kalite', 'raporlar', 'ayarlar', 'operator'],
   'ornek.depo': ['operator'],
   'ornek.satis': [],

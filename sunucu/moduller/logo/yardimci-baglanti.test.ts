@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { beforeEach, describe, test } from 'node:test';
-import { baglantiHatasiniTemizle, oturumAcildi, sonBaglantiHatasi, yardimciCevabiniIzle, YAZMA_UYARISI_PENCERESI_MS, yazmaUyarisi } from './yardimci-baglanti.ts';
+import { baglantiHatasiniTemizle, oturumAcildi, sonBaglantiHatasi, yardimciCevabiniIzle, YAZMA_UYARISI_PENCERESI_MS, yazmaAcikZamani, yazmaUyarisi } from './yardimci-baglanti.ts';
 
 const GOVDE = { neden: 'baglanamadi', adim: 'UserLogin', kod: -93, ileti: '[code=-93] Kullanıcı sayısı limiti aşılmıştır', beklemeSn: 240 };
 const T = new Date('2026-11-25T09:00:00.000Z');
@@ -36,5 +36,25 @@ describe('Logo yardımcısı yazma uyarısı', () => {
     yardimciCevabiniIzle('POST', 200, { success: true }, sonra(1000));
     assert.equal(yazmaUyarisi(sonra(2000)), null);
     assert.equal(sonBaglantiHatasi(), null);
+  });
+
+  test('4092: eski yardımcının lisans metni de yazılamıyor sayılır; tanınmayan eski 503 kaydedilmez', () => {
+    yardimciCevabiniIzle('POST', 503, { success: false, error: 'Logo Connect false: Kullanıcı sayısı limiti aşılmıştır.' }, T);
+    assert.equal(yazmaUyarisi(sonra(1000))?.ileti, 'Logo Connect false: Kullanıcı sayısı limiti aşılmıştır.');
+    baglantiHatasiniTemizle();
+    yardimciCevabiniIzle('POST', 503, { success: false, error: 'Logo CompanyLogin false' }, T);
+    assert.equal(yazmaUyarisi(sonra(1000)), null);
+  });
+
+  test('4092: yazma oturumu son açık görüldüğü an: başarılı yazma ya da oturum denemesi; okuma ve 503 bunu yazmaz', () => {
+    assert.equal(yazmaAcikZamani(), null);
+    yardimciCevabiniIzle('GET', 200, {}, T);
+    assert.equal(yazmaAcikZamani(), null);
+    yardimciCevabiniIzle('POST', 200, { success: true }, sonra(1000));
+    assert.equal(yazmaAcikZamani(), sonra(1000).toISOString());
+    yardimciCevabiniIzle('POST', 503, GOVDE, sonra(2000));
+    assert.equal(yazmaAcikZamani(), sonra(1000).toISOString(), 'son açık an kalır; hata yazilamiyor alanında');
+    oturumAcildi(sonra(3000));
+    assert.equal(yazmaAcikZamani(), sonra(3000).toISOString());
   });
 });

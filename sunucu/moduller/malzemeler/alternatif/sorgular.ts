@@ -222,16 +222,21 @@ export interface SetKaydi {
   id: number; anaNo: number; ad: string; tur: MuadilTuru; sira: number; kullanimYerleri: KullanimYeri[]; notu: string | null; uyanSayi: number;
   genisOnay: boolean; surum: number; guncelleme: string;
   nitelikler: SetNiteligiKaydi[];
+  // 4089 a: bağlı ortak alternatif kartı.
+  ortakKart: { id: number; ad: string } | null;
 }
 export interface SetNiteligiKaydi {
   nitelik: SetNiteligi; kip: SetKipi | null; degerler: string[] | null; alt: number | null; ust: number | null; payAlt: number | null; payUst: number | null;
 }
+const NITELIK_SIRASI = `ARRAY['form', 'kalite', 'durum', 'standart', 'yuzey', 'islem', 'tolerans', 'd', 's', 'a', 'b', 't', 'D', 'h', 'l']`;
+const nitelikJsonu = (tablo: string, anahtar: string, kimlik: string) => `COALESCE((SELECT json_agg(json_build_object('nitelik', n.nitelik, 'kip', n.kip,
+       'degerler', n.degerler, 'alt', n.alt::float8, 'ust', n.ust::float8, 'payAlt', n.pay_alt::float8, 'payUst', n.pay_ust::float8)
+     ORDER BY array_position(${NITELIK_SIRASI}, n.nitelik))
+     FROM ${tablo} n WHERE n.${anahtar} = ${kimlik}), '[]')`;
 const SET_SUTUNLARI = `t.id, t.ana_no AS "anaNo", t.ad, t.tur, t.sira, t.kullanim_yerleri AS "kullanimYerleri", t.notu, t.uyan_sayi AS "uyanSayi",
   t.genis_onay AS "genisOnay", t.surum, ${zamanMetni('t.guncelleme')} AS guncelleme,
-  COALESCE((SELECT json_agg(json_build_object('nitelik', n.nitelik, 'kip', n.kip, 'degerler', n.degerler, 'alt', n.alt::float8, 'ust', n.ust::float8,
-       'payAlt', n.pay_alt::float8, 'payUst', n.pay_ust::float8)
-     ORDER BY array_position(ARRAY['form', 'kalite', 'durum', 'standart', 'yuzey', 'islem', 'd', 's', 'a', 'b', 't', 'D', 'h', 'l'], n.nitelik))
-     FROM malzeme_alternatif_seti_niteligi n WHERE n.set_id = t.id), '[]') AS nitelikler`;
+  ${nitelikJsonu('malzeme_alternatif_seti_niteligi', 'set_id', 't.id')} AS nitelikler,
+  (SELECT json_build_object('id', o.id, 'ad', o.ad) FROM malzeme_ortak_alternatif_karti o WHERE o.id = t.ortak_kart_id) AS "ortakKart"`;
 
 export function setler(db: Db, anaNo: number): Promise<SetKaydi[]> {
   return db.sorgu<SetKaydi>(`SELECT ${SET_SUTUNLARI} FROM malzeme_alternatif_seti t WHERE t.ana_no = $1 ORDER BY t.sira, t.id`, [anaNo]);
@@ -239,8 +244,8 @@ export function setler(db: Db, anaNo: number): Promise<SetKaydi[]> {
 export function butunSetler(db: Db): Promise<SetKaydi[]> {
   return db.sorgu<SetKaydi>(`SELECT ${SET_SUTUNLARI} FROM malzeme_alternatif_seti t ORDER BY t.ana_no, t.sira, t.id`);
 }
-export function setGetir(db: Db, id: number): Promise<{ id: number; anaNo: number; surum: number } | null> {
-  return db.tek(`SELECT id, ana_no AS "anaNo", surum FROM malzeme_alternatif_seti WHERE id = $1`, [id]);
+export function setGetir(db: Db, id: number): Promise<{ id: number; anaNo: number; surum: number; ortakKartId: number | null } | null> {
+  return db.tek(`SELECT id, ana_no AS "anaNo", surum, ortak_kart_id AS "ortakKartId" FROM malzeme_alternatif_seti WHERE id = $1`, [id]);
 }
 
 export async function sonrakiSira(db: Db, anaNo: number): Promise<number> {
@@ -251,10 +256,18 @@ export async function sonrakiSira(db: Db, anaNo: number): Promise<number> {
 
 export interface SetYazimi { anaNo: number; ad: string; tur: MuadilTuru; kullanimYerleri: readonly KullanimYeri[]; notu: string | null; uyanSayi: number; genisOnay: boolean }
 
-export async function setEkle(db: Db, s: SetYazimi, sira: number, kisiId: number): Promise<number> {
-  const r = await db.tek<{ id: number }>(`INSERT INTO malzeme_alternatif_seti (ana_no, ad, tur, sira, kullanim_yerleri, notu, uyan_sayi, genis_onay, guncelleyen_kisi_id)
-    VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING id`, [s.anaNo, s.ad, s.tur, sira, [...s.kullanimYerleri], s.notu, s.uyanSayi, s.genisOnay, kisiId]);
+export async function setEkle(db: Db, s: SetYazimi, sira: number, kisiId: number, ortakKartId: number | null = null): Promise<number> {
+  const r = await db.tek<{ id: number }>(`INSERT INTO malzeme_alternatif_seti (ana_no, ad, tur, sira, kullanim_yerleri, notu, uyan_sayi, genis_onay, guncelleyen_kisi_id,
+      ortak_kart_id)
+    VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING id`,
+  [s.anaNo, s.ad, s.tur, sira, [...s.kullanimYerleri], s.notu, s.uyanSayi, s.genisOnay, kisiId, ortakKartId]);
   return r!.id;
+}
+
+// 4089 a: Ayır bağı kaldırır; set o anki haliyle malzemenin kendi kartı kalır (sürüm artar, Geçmiş'e düşer).
+export async function setAyir(db: Db, id: number, surum: number, kisiId: number): Promise<boolean> {
+  return (await db.tek(`UPDATE malzeme_alternatif_seti SET ortak_kart_id = NULL, guncelleyen_kisi_id = $3, guncelleme = now(), surum = surum + 1
+    WHERE id = $1 AND surum = $2 AND ortak_kart_id IS NOT NULL RETURNING id`, [id, surum, kisiId])) !== null;
 }
 
 // Ana kart değişmez; sürüm koşullu. Nitelik satırları ayrıca yeniden yazılır, setin sürümü yine artar.
@@ -334,10 +347,11 @@ export async function siraYaz(db: Db, anaNo: number, tur: 'set' | 'kart', no: nu
 
 // Sete aday kartlar: aktif hammadde, standartları ve son 7 günde onaylanıp onaylanmadığıyla.
 // 3593: işlemler kartın opts.islem dizisidir (ısıl işlem, kaplama).
-export interface SetAdaySatiri extends ZarfKartSatiri { standartlar: string[]; islemler: string[]; yeni: boolean }
+export interface SetAdaySatiri extends ZarfKartSatiri { standartlar: string[]; islemler: string[]; tolerans: string | null; yeni: boolean }
 const SET_KART_SUTUNLARI = `${KART_SUTUNLARI},
   ARRAY(SELECT DISTINCT x FROM unnest(${KATALOG_DIZI('stds')} || ARRAY[${KATALOG_METIN('com,std')}]) x WHERE x IS NOT NULL ORDER BY x) AS standartlar,
   ARRAY(SELECT DISTINCT x FROM unnest(${KATALOG_DIZI('opts,islem')}) x ORDER BY x) AS islemler,
+  ${KATALOG_METIN('tol')} AS tolerans,
   COALESCE(k.onaylama > now() - interval '7 days', false) AS yeni`;
 export function setAdaylari(db: Db): Promise<SetAdaySatiri[]> {
   return db.sorgu<SetAdaySatiri>(`SELECT ${SET_KART_SUTUNLARI} FROM malzeme_katalog_karti k WHERE k.onay_durumu = 'aktif' AND k.tur = 'hammadde' ORDER BY k.no`);
@@ -352,4 +366,54 @@ export function seciliAdayi(db: Db, anaNo: number, no: number): Promise<{ aktif:
   return db.tek(`SELECT k.onay_durumu = 'aktif' AS aktif,
       EXISTS (SELECT 1 FROM malzeme_esdeger_bagi a JOIN malzeme_esdeger_bagi b ON b.grup = a.grup WHERE a.kart_no = $1 AND b.kart_no = k.no) AS esdeger
     FROM malzeme_katalog_karti k WHERE k.no = $2 AND k.onay_durumu <> 'iptal'`, [anaNo, no]);
+}
+
+// 4089 a: ortak alternatif kartları. Tablo küçüktür (elle yazılan şablonlar); liste bağlı setleriyle bir kez okunur.
+export const ortakKartKilidi = (db: Db, id: number): Promise<void> => islemKilidiAl(db, 'malzeme_ortak_alternatif_karti', id);
+export interface OrtakKartKaydi {
+  id: number; ad: string; tur: MuadilTuru; kullanimYerleri: KullanimYeri[]; notu: string | null; surum: number; guncelleme: string;
+  nitelikler: SetNiteligiKaydi[];
+}
+const ORTAK_SUTUNLARI = `o.id, o.ad, o.tur, o.kullanim_yerleri AS "kullanimYerleri", o.notu, o.surum, ${zamanMetni('o.guncelleme')} AS guncelleme,
+  ${nitelikJsonu('malzeme_ortak_alternatif_karti_niteligi', 'kart_id', 'o.id')} AS nitelikler`;
+export function ortakKartlar(db: Db): Promise<OrtakKartKaydi[]> {
+  return db.sorgu<OrtakKartKaydi>(`SELECT ${ORTAK_SUTUNLARI} FROM malzeme_ortak_alternatif_karti o ORDER BY lower(o.ad), o.id`);
+}
+export function ortakKart(db: Db, id: number): Promise<OrtakKartKaydi | null> {
+  return db.tek<OrtakKartKaydi>(`SELECT ${ORTAK_SUTUNLARI} FROM malzeme_ortak_alternatif_karti o WHERE o.id = $1`, [id]);
+}
+export interface OrtakKartYazimi { ad: string; tur: MuadilTuru; kullanimYerleri: readonly KullanimYeri[]; notu: string | null }
+export async function ortakKartEkle(db: Db, o: OrtakKartYazimi, kisiId: number): Promise<number> {
+  const r = await db.tek<{ id: number }>(`INSERT INTO malzeme_ortak_alternatif_karti (ad, tur, kullanim_yerleri, notu, guncelleyen_kisi_id)
+    VALUES ($1, $2, $3, $4, $5) RETURNING id`, [o.ad, o.tur, [...o.kullanimYerleri], o.notu, kisiId]);
+  return r!.id;
+}
+export async function ortakKartGuncelle(db: Db, id: number, o: OrtakKartYazimi, surum: number, kisiId: number): Promise<boolean> {
+  return (await db.tek(`UPDATE malzeme_ortak_alternatif_karti SET ad = $2, tur = $3, kullanim_yerleri = $4, notu = $5, guncelleyen_kisi_id = $6,
+      guncelleme = now(), surum = surum + 1
+    WHERE id = $1 AND surum = $7 RETURNING id`, [id, o.ad, o.tur, [...o.kullanimYerleri], o.notu, kisiId, surum])) !== null;
+}
+// Değişmeyen nitelik satırına dokunulmaz (Geçmiş yalnız değişeni gösterir).
+export async function ortakKartNitelikleriYaz(db: Db, id: number, n: readonly SetNiteligiYazimi[]): Promise<void> {
+  await db.sorgu(`DELETE FROM malzeme_ortak_alternatif_karti_niteligi WHERE kart_id = $1 AND NOT (nitelik = ANY($2::text[]))`, [id, n.map((x) => x.nitelik)]);
+  for (const x of n) {
+    await db.sorgu(`INSERT INTO malzeme_ortak_alternatif_karti_niteligi AS m (kart_id, nitelik, kip, degerler, alt, ust, pay_alt, pay_ust)
+      VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+      ON CONFLICT (kart_id, nitelik) DO UPDATE SET kip = EXCLUDED.kip, degerler = EXCLUDED.degerler, alt = EXCLUDED.alt, ust = EXCLUDED.ust,
+        pay_alt = EXCLUDED.pay_alt, pay_ust = EXCLUDED.pay_ust
+      WHERE (m.kip, m.degerler, m.alt, m.ust, m.pay_alt, m.pay_ust)
+        IS DISTINCT FROM (EXCLUDED.kip, EXCLUDED.degerler, EXCLUDED.alt, EXCLUDED.ust, EXCLUDED.pay_alt, EXCLUDED.pay_ust)`,
+    [id, x.nitelik, x.kip ?? null, x.degerler === null ? null : [...x.degerler], x.alt, x.ust, x.payAlt ?? null, x.payUst ?? null]);
+  }
+}
+export async function ortakKartSil(db: Db, id: number, surum: number): Promise<boolean> {
+  return (await db.tek(`DELETE FROM malzeme_ortak_alternatif_karti WHERE id = $1 AND surum = $2 RETURNING id`, [id, surum])) !== null;
+}
+// Ortak karta bağlı setler ve malzemeleri (ana kart kodu ve adıyla).
+export interface OrtakBagSatiri { ortakKartId: number; setId: number; anaNo: number; kod: string | null; ad: string | null; tur: MuadilTuru; uyanSayi: number; surum: number }
+export function ortakBaglari(db: Db, ortakKartId: number | null = null): Promise<OrtakBagSatiri[]> {
+  return db.sorgu<OrtakBagSatiri>(`SELECT t.ortak_kart_id AS "ortakKartId", t.id AS "setId", t.ana_no AS "anaNo", k.stok_kodu AS kod,
+      ${KATALOG_AD.replaceAll('kayit', 'k.kayit')} AS ad, t.tur, t.uyan_sayi AS "uyanSayi", t.surum
+    FROM malzeme_alternatif_seti t JOIN malzeme_katalog_karti k ON k.no = t.ana_no
+    WHERE t.ortak_kart_id IS NOT NULL AND ($1::int IS NULL OR t.ortak_kart_id = $1) ORDER BY k.stok_kodu NULLS LAST, t.ana_no`, [ortakKartId]);
 }

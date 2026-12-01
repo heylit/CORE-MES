@@ -320,14 +320,14 @@ describe('Bağlantı izleme (3313)', () => {
       sunucuKur();
       cizdir(yalnizGoren);
       const kart = await screen.findByRole('region', { name: 'Logo yardımcısı' });
-      await waitFor(() => expect(within(kart).getByText('Oturum açılamadı')).toBeTruthy());
+      await waitFor(() => expect(within(kart).getByText('Lisans dolu')).toBeTruthy());
       expect(within(kart).getByText(/25\.11\.2026 12:14 · UserLogin · kod -93 · Logo: .*Yeniden deneme: 12:19/)).toBeTruthy();
       cleanup();
       delete logoHazirlik.baglantiHatasi;
       cizdir(yalnizGoren);
       const kart2 = await screen.findByRole('region', { name: 'Logo yardımcısı' });
       await waitFor(() => expect(within(kart2).getByText('Açık')).toBeTruthy());
-      expect(within(kart2).queryByText('Oturum açılamadı')).toBeNull();
+      expect(within(kart2).queryByText('Lisans dolu')).toBeNull();
     } finally {
       delete logoHazirlik.baglantiHatasi;
     }
@@ -342,10 +342,11 @@ describe('Bağlantı izleme (3313)', () => {
     try {
       sunucuKur();
       cizdir(yalnizGoren);
-      await screen.findByText("Logo'ya yazılamıyor: oturum açılamıyor, giden belgeler bekliyor.");
+      await screen.findByText('Logo lisansı dolu: okuma sürüyor, giden belgeler bekliyor.');
       expect(screen.getByText(/Neden: Logo lisansı dolu ya da oturum başka yerde açık\./)).toBeTruthy();
       const kart = screen.getByRole('region', { name: 'Logo yardımcısı' });
-      expect(within(kart).getByText('Oturum açılamadı')).toBeTruthy();
+      expect(within(kart).getByText('Lisans dolu')).toBeTruthy();
+      expect(within(kart).getByText(/^Yazma oturumu: lisans dolu \(son deneme 12:14\)\. Okuma .*ayrıca sürer/)).toBeTruthy();
       expect(within(kart).queryByText(/UserLogin · kod -93/), 'aynı ayrıntı kartta ikinci kez yazılmaz').toBeNull();
       cleanup();
       delete logoHazirlik.yazilamiyor;

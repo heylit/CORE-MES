@@ -149,6 +149,19 @@ export const operasyonSemasi = z.object({
 });
 export const operasyonlarCevabi = z.object({ operasyonlar: z.array(operasyonSemasi) });
 export const malzemeParametresi = z.object({ malzemeId: id });
+// 4072: yürürlükteki rotalarda markalama istasyonuna giden operasyonlar ve tanım durumu. Tanımlar emrin ve revizyonun
+// özelinde de olabilir; burada yalnız sayısı ve en son yazılanın kimliği verilir.
+export const istasyonOperasyonuSemasi = z.object({
+  malzemeId: z.number().int(),
+  malzemeKodu: z.string().nullable(),
+  opNo: z.number().int(),
+  ad: z.string(),
+  istasyonKodu: z.string().nullable(),
+  tanimSayisi: z.number().int(),
+  tanimId: z.number().int().nullable(),
+});
+export const istasyonOperasyonlariCevabi = z.object({ operasyonlar: z.array(istasyonOperasyonuSemasi) });
+
 
 // İşin tanımı: emir ve operasyon için geçerli tanım. Sıra: bu emre özel, emrin teknik resim revizyonuna ait, revizyonsuz genel.
 // Başka revizyonun tanımı kullanılmaz. Bulunamazsa neden döner; terminal seri vermez ve nedeni yazar.
@@ -244,6 +257,8 @@ export type EmirSecimi = z.output<typeof emirSecimiSemasi>;
 export type EmirAraCevabi = z.output<typeof emirAraCevabi>;
 export type MarkalamaOperasyonSecimi = z.output<typeof operasyonSemasi>;
 export type OperasyonlarCevabi = z.output<typeof operasyonlarCevabi>;
+export type IstasyonOperasyonu = z.output<typeof istasyonOperasyonuSemasi>;
+export type IstasyonOperasyonlariCevabi = z.output<typeof istasyonOperasyonlariCevabi>;
 export type IsTanimiDurumu = (typeof IS_TANIMI_DURUMLARI)[number];
 export type IsTanimiCevabi = z.output<typeof isTanimiCevabi>;
 export type DogrulaGovdesi = z.output<typeof dogrulaGovdesi>;

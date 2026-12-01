@@ -69,6 +69,8 @@ export type AlternatifIzni = (typeof ALTERNATIF_IZINLERI)[number];
 const sinirAnaKarti = z.object({
   form: z.string().nullable(), kalite: z.string().nullable(), durum: z.string().nullable(), yuzey: z.string().nullable(),
   standartlar: z.array(z.string()), islemler: z.array(z.string()), olcu: z.record(z.string(), z.number()),
+  // 4089: tolerans niteliğinden önce dondurulan sınırda yoktur.
+  tolerans: z.string().nullable().optional(),
 });
 export const teklifAlternatifKarti = z.object({
   setId: z.number().int().nullable(), ad: z.string(), tur: z.enum(MUADIL_TURLERI), ozet: z.string(),

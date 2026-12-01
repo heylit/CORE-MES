@@ -7,14 +7,14 @@ import { kodTuru } from '#paylasilan/kod-sozlugu.ts';
 import { ACIK_EMIR_DURUMLARI } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import type {
   BirimAyrintisi, BirimDurumu, BirimlerCevabi, DogrulaGovdesi, DurumGovdesi, EmirAraCevabi, EmirOzetiCevabi, EmirSecimi, IsTanimiCevabi,
-  MarkalaGovdesi, MarkalamaBirimi, MarkalamaTanimi, OnizlemeCevabi, OperasyonlarCevabi, TanimAktiflikGovdesi, TanimEkleGovdesi,
+  MarkalaGovdesi, MarkalamaBirimi, MarkalamaTanimi, IstasyonOperasyonlariCevabi, OnizlemeCevabi, OperasyonlarCevabi, TanimAktiflikGovdesi, TanimEkleGovdesi,
   TanimEmirleriCevabi, TanimKaydetGovdesi, TanimlarCevabi,
 } from '#paylasilan/sozlesme/markalama.ts';
 import type { KayitAramaSonucu } from '#paylasilan/sayfa-tanimi.ts';
 import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
 import { kaydaBagliBelgeler } from '../belge-merkezi/disari.ts';
 import { hurdaNedeniGetir } from '../durus-nedenleri/disari.ts';
-import { istasyonGetir, istasyonlar as istasyonListesi } from '../istasyonlar/disari.ts';
+import { istasyonGetir, istasyonlar as istasyonListesi, makineler as makineListesi, operasyonTipleri } from '../istasyonlar/disari.ts';
 import { kisiAdlari } from '../kisiler/disari.ts';
 import { malzemeOzeti, malzemeOzetleri } from '../malzemeler/disari.ts';
 import { acikEmirler, emirAdimlari, emirNolari, parcaRevizyonuMetni, uretimEmriOzeti } from '../uretim-emirleri/disari.ts';
@@ -320,6 +320,45 @@ export async function emirOperasyonlari(db: Db, emirId: number): Promise<Operasy
       return { opNo: a.opNo, ad: a.ad, istasyonKodu: i?.kod ?? null, markalama: i === undefined ? null : i.tip === 'markalama' };
     }),
   };
+}
+
+// 4072: markalama istasyonuna giden operasyonlar, tanımı olmasa da Markalama ekranına gelir. Adım istasyona, o istasyonun
+// makinesine ya da kaynağı boşsa varsayılan istasyonu markalama olan operasyon tipine bağlıysa sayılır (kişi ve fason adımı
+// sayılmaz). Rota aynı kattadır (ADR 0006): adımları rota verir, bağı kablolama/markalama.ts kurar; bağ yoksa liste boştur.
+export interface KaynakAdimi extends MarkalamaOperasyonu { istasyonId: number | null; makineId: number | null; operasyonTipiId: number }
+export type KaynakAdimCozucusu = (
+  db: Db, k: { istasyonIdleri: readonly number[]; makineIdleri: readonly number[]; operasyonTipiIdleri: readonly number[] },
+) => Promise<readonly KaynakAdimi[]>;
+let kaynakAdimlari: KaynakAdimCozucusu | null = null;
+export function kaynakAdimCozucusuKaydet(cozucu: KaynakAdimCozucusu | null): KaynakAdimCozucusu | null {
+  const onceki = kaynakAdimlari;
+  kaynakAdimlari = cozucu;
+  return onceki;
+}
+
+export async function istasyonOperasyonlari(db: Db): Promise<IstasyonOperasyonlariCevabi> {
+  const istasyonlar = (await istasyonListesi(db, { pasiflerDahil: false })).filter((i) => i.tip === 'markalama');
+  if (kaynakAdimlari === null || istasyonlar.length === 0) return { operasyonlar: [] };
+  const kod = new Map(istasyonlar.map((i): [number, string] => [i.id, i.kod]));
+  const makineIstasyonu = new Map((await makineListesi(db, { pasiflerDahil: false }))
+    .flatMap((m): [number, number][] => (m.istasyonId !== null && kod.has(m.istasyonId) ? [[m.id, m.istasyonId]] : [])));
+  const tipIstasyonu = new Map((await operasyonTipleri(db))
+    .flatMap((t): [number, number][] => (t.varsayilanIstasyonId !== null && kod.has(t.varsayilanIstasyonId) ? [[t.id, t.varsayilanIstasyonId]] : [])));
+  const adimlar = await kaynakAdimlari(db, { istasyonIdleri: [...kod.keys()], makineIdleri: [...makineIstasyonu.keys()], operasyonTipiIdleri: [...tipIstasyonu.keys()] });
+  const malzemeIdleri = [...new Set(adimlar.map((a) => a.malzemeId))];
+  const malzemeler = await malzemeOzetleri(db, malzemeIdleri);
+  const tanimlar = malzemeIdleri.length === 0 ? [] : await s.tanimlariOku(db, null);
+  const operasyonlar = adimlar.map((a) => {
+    const istasyonId = a.istasyonId ?? (a.makineId === null ? undefined : makineIstasyonu.get(a.makineId)) ?? tipIstasyonu.get(a.operasyonTipiId) ?? null;
+    // Operasyonu bilinmeyen eski tanım kayıtlı numarasıyla eşlenir (tanimlariKur ile aynı kural).
+    const bagli = tanimlar.filter((t) => t.malzemeId === a.malzemeId && (t.operasyonId === null ? t.opNo === a.kayitliOpNo : t.operasyonId === a.operasyonId));
+    const son = bagli.filter((t) => t.aktif).at(-1) ?? bagli.at(-1);
+    return {
+      malzemeId: a.malzemeId, malzemeKodu: malzemeler.get(a.malzemeId)?.kod ?? null, opNo: a.opNo, ad: a.ad ?? `Op ${String(a.opNo)}`,
+      istasyonKodu: istasyonId === null ? null : kod.get(istasyonId) ?? null, tanimSayisi: bagli.length, tanimId: son?.id ?? null,
+    };
+  });
+  return { operasyonlar };
 }
 
 // Emirsiz tanım: malzemenin yürürlükteki rotası. Rota istasyonu buradan okunmaz; markalama işareti boştur.

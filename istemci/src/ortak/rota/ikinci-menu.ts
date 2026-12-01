@@ -1,6 +1,6 @@
 import type { Islem } from '#paylasilan/islemler.ts';
 import type { IkinciMenuMaddesi, IkinciMenuTanimi } from '#paylasilan/sayfa-tanimi.ts';
-import { IKINCI_MENULER, TUM_IKINCI_MENULER, maddeGorunurMu } from '#paylasilan/sayfalar.ts';
+import { IKINCI_MENULER, SAYFALAR, TUM_IKINCI_MENULER, kokIslemleri, maddeGorunurMu } from '#paylasilan/sayfalar.ts';
 import type { SimgeAdi } from '../tasarim/simgeler.ts';
 
 // Kabuğun çizdiği menü: simgesi setten. İşlem burada yalın metindir; kayıtlı olduğu aşağıdaki atamada denetlenir.
@@ -15,9 +15,16 @@ export const IKINCI_MENU_TANIMLARI: readonly IkinciMenu[] = IKINCI_MENULER;
 
 // Menü yalnız maddenin kendi işlemlerinden (işlemi ya da veya listesinden biri) süzülür (ana menüdeki sayfa süzgeciyle aynı kaynak: kullanıcının işlem
 // listesi; bayraklı yöneticinin listesi bütün işlemleri taşır). Maddesi kalmayan grup düşer; grubu kalmayan menü yoktur.
+// Kökü yalnız `veya` işlemiyle görülen sayfada maddeler yalnız o işlemle süzülür (4082, `kokIslemleri`).
+export function menuIslemleri(kok: string, islemler: readonly string[]): readonly string[] {
+  const sayfa = SAYFALAR.find((s) => s.yol === kok);
+  return sayfa === undefined ? islemler : kokIslemleri(sayfa, islemler);
+}
+
 export function ikinciMenuyuSuz(tanim: IkinciMenu, islemler: readonly string[]): IkinciMenu | null {
+  const gecerli = menuIslemleri(tanim.kok, islemler);
   const gruplar = tanim.gruplar
-    .map((g) => ({ ...g, maddeler: g.maddeler.filter((m) => maddeGorunurMu(m, islemler)) }))
+    .map((g) => ({ ...g, maddeler: g.maddeler.filter((m) => maddeGorunurMu(m, gecerli)) }))
     .filter((g) => g.maddeler.length > 0);
   return gruplar.length === 0 ? null : { ...tanim, gruplar };
 }
@@ -56,5 +63,5 @@ export function adresMaddesiKapaliMi(tanimlar: readonly IkinciMenu[], adres: str
   }
   if (tanim === null) return false;
   const madde = etkinMadde(menuMaddeleri(tanim), adres);
-  return madde !== null && madde.yol !== tanim.kok && !maddeGorunurMu(madde, islemler);
+  return madde !== null && madde.yol !== tanim.kok && !maddeGorunurMu(madde, menuIslemleri(tanim.kok, islemler));
 }

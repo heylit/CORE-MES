@@ -6,7 +6,8 @@ import './cikis-temizligi.ts';
 
 // 3688: "Hazırlık durumu" sayfası kalktı; matris Üretim Hazırlık listesinde ve Adım Durumu'ndadır. Eski adres ve yer imleri Adım Durumu'na gider.
 const HazirlikDurumuAdresi = () => <Navigate replace to="/adim-durumu" />;
-const YeniKuyruk = () => <ArkonAyriSayfa sayfa="kuyruk" />;
+// Kuyruk'un ayrı ekranı yok; yer imleri Üretim Hazırlık > Plan Kuyruğu'na gider (Kuyruk yetkisiyle salt okunur).
+const KuyrukAdresi = () => <Navigate replace to="/arkon/planlama" />;
 const YeniTerminal = () => <ArkonAyriSayfa sayfa="operator" />;
 
 // Eski çerçevenin adresleri (`<kök>/eski/...`) kalktı (1418, karar 1392 a); yer imleri aynı yolun yeni adresine gider, sorgu ve işaret korunur.
@@ -26,7 +27,7 @@ export const rotalar: ModulRotasi[] = [
   // Operatör menüde gezip döndüğünde terminal yeniden kurulmaz, yarım iş yerinde kalır.
   { yol: '/uretim-terminali', ekran: YeniTerminal, kalici: true },
   { yol: '/uretim-terminali/eski', ekran: EskiAdres },
-  { yol: '/kuyruk', ekran: YeniKuyruk },
+  { yol: '/kuyruk', ekran: KuyrukAdresi },
   { yol: '/kuyruk/eski', ekran: EskiAdres },
   // Sabit yollar /arkon/:sayfa'dan önce eşlenir.
   { yol: '/arkon/tmi-yansimalari', ekran: TmiYansimalari },

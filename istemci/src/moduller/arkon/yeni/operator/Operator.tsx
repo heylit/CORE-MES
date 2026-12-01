@@ -81,7 +81,7 @@ import {
 } from './kurallar.ts';
 import {
   BilgiCipi, CagriCipi, etiketSayisi, DurumDugmeleri, EtkinKart, GorevKarti, IsEtiketleri, IsSatiri, Konfeti, NumuneSeridi, PlanBandi,
-  SayacKadrani, SayimTuslari, TopluGiris, UyariSeridi, type CevrimOlcer, type IsYeriBilgisi, type SayimTusu, type TerminalUyarisi,
+  SayimTuslari, TopluGiris, UyariSeridi, type CevrimOlcer, type IsYeriBilgisi, type SayimTusu, type TerminalUyarisi,
 } from './Parcalar.tsx';
 import {
   IstasyonEylemi, IstasyonKarti, MakineEylemi, MakineKarti, type CarkMakinesi,
@@ -117,6 +117,7 @@ import { BitenSepet, SepetTupu, Sepetler } from './Sepetler.tsx';
 import { UzakMod } from './UzakMod.tsx';
 import { baytiVar, hazirPdfGoruntusu, useCozulmus } from '../veri/dosyalar.ts';
 import { ikiliOku } from '../../baglanti.ts';
+import { SayiPaneli } from './SayiPaneli.tsx';
 import { MalzemeGostergesi, UretimGostergesi } from './YanGostergeler.tsx';
 import { useEkranGorunur } from '../../../../ortak/rota/kalici.tsx';
 import type { Cagri, DurumParcasi, Gorev, GorevEylemi, Is, KontrolTakvimi, Meas, Pkg, Result, SampleRequest, Ton } from './tipler.ts';
@@ -1624,11 +1625,17 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
     <>
     {dar ? null : <SayacCipi liste={bekleyen.liste} kopuk={bekleyen.kopuk} ac={() => bkAcikYaz(true)} />}
     <div className="tc-ay1-sayac">
-      {/* Kadranın solunda istasyondaki malzeme (azalır), sağında üretilen (artar); boş işte ve önizlemede çizilmez. */}
-      <div className="tc-ay1-kadran-kanat">
-        {o.empty || pv ? null : <div className="tc-ay1-kanat-cift"><MalzemeGostergesi istasyon={MACHINE} emirId={tmiEmirId(o.pkg)} /><SepetTupu istasyon={MACHINE} emirId={tmiEmirId(o.pkg)} urunKodu={o.pkg?.partNo || null} yon="gelen" hedef={Math.max(0, o.target - o.good)} /></div>}
-        <SayacKadrani is={o} etiket={kabulAdimi ? 'Kabul' : OT.cnt} birim={kabulAdimi ? 'adet' : OT.unit} cevrim={cevrim} {...(hataliSayisi === undefined ? {} : { hatali: hataliSayisi })} duzelt={eylemVar('sayim-duzelt') ? () => { if (iyiSayimOk('prod.fix')) ovYaz('num'); } : null} />
-        {o.empty || pv ? null : <div className="tc-ay1-kanat-cift"><UretimGostergesi is={o} /><SepetTupu istasyon={MACHINE} emirId={tmiEmirId(o.pkg)} urunKodu={o.pkg?.partNo || null} yon="cikan" hedef={o.target} /></div>}
+      {/* 4052 a: sayı paneli; altında dört kutu (Elde, Gelecek, Üretilen, Teslim edilecek), boş işte ve önizlemede çizilmez. */}
+      <div className="tc-sp-alan">
+        <SayiPaneli is={o} etiket={kabulAdimi ? 'Kabul' : OT.cnt} birim={kabulAdimi ? 'adet' : OT.unit} cevrim={cevrim} {...(hataliSayisi === undefined ? {} : { hatali: hataliSayisi })} duzelt={eylemVar('sayim-duzelt') ? () => { if (iyiSayimOk('prod.fix')) ovYaz('num'); } : null} />
+        {o.empty || pv ? null : (
+          <div className="tc-sp-kutular">
+            <MalzemeGostergesi istasyon={MACHINE} emirId={tmiEmirId(o.pkg)} />
+            <SepetTupu istasyon={MACHINE} emirId={tmiEmirId(o.pkg)} urunKodu={o.pkg?.partNo || null} yon="gelen" hedef={Math.max(0, o.target - o.good)} />
+            <UretimGostergesi is={o} />
+            <SepetTupu istasyon={MACHINE} emirId={tmiEmirId(o.pkg)} urunKodu={o.pkg?.partNo || null} yon="cikan" hedef={o.target} />
+          </div>
+        )}
       </div>
       {/* 693: telefonda İyi +1 ve Hurda +1 alttaki eylem çubuğunda; sayacın altında yalnız düzeltme (−1) tuşları kalır. */}
       <SayimTuslari tuslar={dar && uretir ? tuslar.filter((t) => t.simge === 'minus' || t.simge === 'layers') : tuslar} />

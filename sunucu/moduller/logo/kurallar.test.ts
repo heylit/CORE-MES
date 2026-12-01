@@ -86,7 +86,7 @@ describe('köprü cevabı (kart #207)', () => {
     assert.equal(r.tur, 'ulasilamadi');
     assert.equal(kopruBeklemesi(r), 120_000);
     assert.ok('baglanti' in r && r.baglanti?.kod === -93 && r.baglanti.adim === 'UserLogin');
-    assert.match(r.tur === 'ulasilamadi' ? r.ileti : '', /^Logo oturumu açılamadı \(UserLogin, kod -93\), belge gönderilmedi; kendiliğinden yeniden denenir\. Logo lisansı dolu ya da oturum başka yerde açık.* Logo: \[code=-93\]/);
+    assert.match(r.tur === 'ulasilamadi' ? r.ileti : '', /^Logo lisansı dolu\. Logo'da boş kullanıcı lisansı yok; .*\(UserLogin, kod -93\) Logo: \[code=-93\]/, '4092');
     const bilinmeyen = cevabiYorumla(503, { success: false, neden: 'baglanamadi', adim: 'CompanyLogin', kod: -7, ileti: 'x', beklemeSn: 0 } as never);
     assert.equal(kopruBeklemesi(bilinmeyen), undefined, 'bekleme sıfırsa belgenin artan beklemesi geçerli');
     assert.match(bilinmeyen.tur === 'ulasilamadi' ? bilinmeyen.ileti : '', /\(CompanyLogin, kod -7\).*firması açılamadı/);

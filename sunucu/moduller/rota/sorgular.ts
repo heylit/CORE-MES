@@ -797,6 +797,25 @@ export function yururlukteOperasyonlar(db: Db, malzemeIdleri: readonly number[])
   );
 }
 
+// 4072: yürürlükteki rotalarda verilen kaynaklara giden adımlar (istasyon, o istasyonun makinesi; kaynağı boş adımda operasyon
+// tipi). Kaynak kimliklerini çağıran bulur (istasyon tablosu bu modülün değil); kişi ve fason kaynaklı adım gelmez.
+export interface KaynakAdimi extends YururlukteOperasyon { istasyonId: number | null; makineId: number | null; operasyonTipiId: number }
+export function yururlukteKaynakAdimlari(
+  db: Db, k: { istasyonIdleri: readonly number[]; makineIdleri: readonly number[]; operasyonTipiIdleri: readonly number[] },
+): Promise<KaynakAdimi[]> {
+  return db.sorgu(
+    `SELECT r.malzeme_id AS "malzemeId", a.operasyon_id AS "operasyonId", a.op_no AS "opNo", o.op_no AS "kayitliOpNo", a.ad AS "ad",
+            a.istasyon_id AS "istasyonId", a.makine_id AS "makineId", a.operasyon_tipi_id AS "operasyonTipiId"
+       FROM rota_adimi a JOIN rota_revizyonu r ON r.id = a.revizyon_id JOIN rota_op_numarasi o ON o.id = a.operasyon_id
+      WHERE r.durum = 'yururlukte'
+        AND (a.istasyon_id = ANY($1::int[]) OR a.makine_id = ANY($2::int[])
+             OR (num_nonnulls(a.istasyon_id, a.makine_id, a.kisi_id, a.fason_firma_id) = 0 AND NOT a.fason_firmasiz
+                 AND a.operasyon_tipi_id = ANY($3::int[])))
+      ORDER BY r.malzeme_id, a.sira`,
+    [k.istasyonIdleri, k.makineIdleri, k.operasyonTipiIdleri],
+  );
+}
+
 export interface TalimatSatiri { id: number; surum: number; metin: string; yazanKisiId: number; yazma: string }
 
 export function talimatlar(db: Db, operasyonId: OperasyonKimligi): Promise<TalimatSatiri[]> {

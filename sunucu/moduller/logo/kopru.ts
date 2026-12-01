@@ -205,7 +205,7 @@ export function kopruIstemcisiKur(ayar: LogoAyari, secenek: KopruSecenegi = {}):
     }
   };
   const yorumla = (c: { durum: number; govde: unknown } | KopruSonucu): KopruSonucu =>
-    'tur' in c ? c : cevabiYorumla(c.durum, zarfMi(c.govde) ? c.govde : null);
+    'tur' in c ? c : cevabiYorumla(c.durum, zarfMi(c.govde) ? c.govde : null, new Date());
   // Bulma uçlarında 404 "kayıt yok"tur (VARSAYIM: köprü bulamayınca 404 ya da logicalRef 0 döner).
   const bul = async (yol: string): Promise<KopruSonucu> => {
     const c = await istek('GET', yol);
@@ -236,7 +236,7 @@ export function kopruIstemcisiKur(ayar: LogoAyari, secenek: KopruSecenegi = {}):
       if (veri !== null) return { tur: 'basarili', veri };
       return { tur: 'belirsiz', ileti: 'Köprü cevabı beklenen biçimde değil; okunan kayıt yazılmadı.' };
     }
-    const r = cevabiYorumla(c.durum, zarfMi(c.govde) ? c.govde : null);
+    const r = cevabiYorumla(c.durum, zarfMi(c.govde) ? c.govde : null, new Date());
     return r.tur === 'basarili' ? { tur: 'belirsiz', ileti: `Köprü ${c.durum} döndü.` } : r;
   };
 
@@ -289,7 +289,7 @@ export function kopruIstemcisiKur(ayar: LogoAyari, secenek: KopruSecenegi = {}):
         const kodlar = malzemeKodlariniAyikla(c.govde);
         if (kodlar !== null) return { tur: 'basarili', kodlar };
       }
-      const sonuc = cevabiYorumla(c.durum, zarfMi(c.govde) ? c.govde : null);
+      const sonuc = cevabiYorumla(c.durum, zarfMi(c.govde) ? c.govde : null, new Date());
       return sonuc.tur === 'basarili' ? { tur: 'belirsiz', ileti: 'Malzeme kodu listesi okunamadı.' } : sonuc;
     },
     async malzemeEkle(govde) {
@@ -302,7 +302,7 @@ export function kopruIstemcisiKur(ayar: LogoAyari, secenek: KopruSecenegi = {}):
         const setler = birimSetleriniAyikla(c.govde);
         if (setler !== null) return { tur: 'basarili', setler };
       }
-      const sonuc = cevabiYorumla(c.durum, zarfMi(c.govde) ? c.govde : null);
+      const sonuc = cevabiYorumla(c.durum, zarfMi(c.govde) ? c.govde : null, new Date());
       return sonuc.tur === 'basarili' ? { tur: 'belirsiz', ileti: 'Birim seti listesi okunamadı.' } : sonuc;
     },
     async hizmetVarMi(yon, kod) {
@@ -343,7 +343,7 @@ export function kopruIstemcisiKur(ayar: LogoAyari, secenek: KopruSecenegi = {}):
       if ('tur' in c) return c.tur === 'basarili' ? { tur: 'belirsiz', ileti: 'Beklenmeyen cevap.' } : c;
       if (c.durum === 404) return { tur: 'basarili', govde: [] };
       if (c.durum >= 200 && c.durum < 300) return { tur: 'basarili', govde: c.govde };
-      const r = cevabiYorumla(c.durum, zarfMi(c.govde) ? c.govde : null);
+      const r = cevabiYorumla(c.durum, zarfMi(c.govde) ? c.govde : null, new Date());
       return r.tur === 'basarili' ? { tur: 'belirsiz', ileti: 'Karşılama listesi okunamadı.' } : r;
     },
     async karsilamaEkle(govde) {

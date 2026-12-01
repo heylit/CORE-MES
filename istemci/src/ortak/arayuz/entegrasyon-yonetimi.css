@@ -14,22 +14,19 @@
 .tc-ey-altbaslik { display: flex; align-items: center; gap: var(--b-2); margin: 0; font-size: var(--yazi-m); font-weight: 700; }
 .tc-ey-altbaslik .tc-simge { color: var(--muted); }
 
+/* 4091 a: bağlantı tek şerit; akış tablosu tam genişlikte, seçilen akışın ayrıntısı altında. */
+.tc-ey-serit-baglanti {
+  display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-2) var(--b-5); min-width: 0;
+  padding: var(--b-3) var(--b-4); border: 1px solid var(--edge); border-radius: var(--yari-2); background: var(--panel);
+}
+.tc-ey-serit-baglanti .tc-ey-altbaslik { flex: none; }
+.tc-ey-oge { font-size: var(--yazi-s); color: var(--muted); overflow-wrap: anywhere; }
+.tc-ey-serit-sag { margin-left: auto; }
+.tc-ey-serit-tam { flex-basis: 100%; }
 .tc-ey-ikili { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--b-4); }
-@media (min-width: 1280px) {
-  .tc-ey-ikili { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); align-items: start; }
-}
-.tc-ey-liste, .tc-ey-grup { display: flex; flex-direction: column; gap: var(--b-2); }
-.tc-ey-liste { gap: var(--b-4); }
-.tc-ey-satir {
-  display: flex; align-items: center; justify-content: space-between; gap: var(--b-3); min-width: 0; min-height: var(--dokunma);
-  padding: var(--b-3) var(--b-4); border: 1px solid var(--edge); border-radius: var(--yari-2); background: var(--panel2);
-  color: var(--ink); font: inherit; text-align: left; cursor: pointer;
-}
-.tc-ey-satir:hover { border-color: var(--edge2); }
-.tc-ey-satir[aria-pressed="true"] { background: var(--secili-zemin); color: var(--secili-yazi); border-color: var(--done); }
 .tc-ey-satir-ad { display: flex; flex-direction: column; min-width: 0; overflow-wrap: anywhere; }
 .tc-ey-satir-ad small { color: var(--muted); font-size: var(--yazi-xs); }
-.tc-ey-satir[aria-pressed="true"] .tc-ey-satir-ad small { color: inherit; }
+.tc-ey-siklik { width: auto; max-width: 100%; }
 .tc-ey-ayrinti { min-width: 0; scroll-margin-top: var(--b-5); }
 .tc-ey-gunluk-ust { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: var(--b-3); }
 /* 3737: özet şeridi. Geniş ekranda dört kutu yan yana, dar ekranda ikişer; kutu iç düzeni sayı kartınındır. */

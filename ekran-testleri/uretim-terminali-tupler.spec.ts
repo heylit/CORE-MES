@@ -1,8 +1,9 @@
 import { expect, test } from './ortak.ts';
 import type { Page } from '@playwright/test';
 
-// 3742 A, 3986 a: sayacın iki yanında ikişer yatay tüp (solda Elde ve Gelecek, sağda Üretilen ve Teslim edilecek); Gelecek ve Teslim
-// edilecek tüpün kendisi düğmedir (Teslim al, Teslim et). Adlar her düzende görünür, kesilmez. Tüpler kadranın üstüne binmez, sayfa yatay taşmaz; telefonda ileti İyi +1 ve Hatalı düğmelerini örtmez.
+// 4052 a (3742 A, 3986 a yerine): sayı panelinin altında dört kutu (Elde, Gelecek, Üretilen, Teslim edilecek); Gelecek ve Teslim edilecek
+// kutunun kendisi düğmedir (Teslim al, Teslim et). Adlar her düzende tam görünür, kesilmez; kutular panele binmez, yazı kutusundan taşmaz,
+// sayfa yatay taşmaz.
 // Paket, adım durumu ve sepet sayıları tarayıcıda uydurulur (ORN- sentetik); yazma gitmez.
 const paket = (isEmriId: number, op: string) => ({
   id: `ekran-tup-${String(isEmriId)}`, no: 'UE-ORN-TUP', opType: 'cnc', st: {}, partNo: 'ORN-PRC-1', part: 'ORN gövde', rev: 'A', op,
@@ -39,6 +40,41 @@ async function kur(page: Page, malzemeli: boolean): Promise<void> {
 type Kutu = { x: number; y: number; width: number; height: number };
 const kesisir = (a: Kutu, b: Kutu) => a.x < b.x + b.width - 1 && b.x < a.x + a.width - 1 && a.y < b.y + b.height - 1 && b.y < a.y + a.height - 1;
 
+// Panelin ve kutuların içindeki her yazı öğesi kutusunun sınırında kalır ve kendi içinde kesilmez (4052 a).
+async function yaziTasmasi(page: Page): Promise<string[]> {
+  return page.evaluate(() => {
+    const hatalar: string[] = [];
+    for (const kutu of document.querySelectorAll<HTMLElement>('.tc-sp, .tc-sp-kutular > .tc-ay1-gosterge:not([data-bos])')) {
+      const k = kutu.getBoundingClientRect();
+      for (const y of kutu.querySelectorAll<HTMLElement>('.tc-sp-etiket, .tc-sp-sayi, .tc-sp-hedef, .tc-sp-yuzde, .tc-sp-yan, .tc-ay1-gosterge-ad, b, small, .tc-ay1-tup-eylem')) {
+        const r = y.getBoundingClientRect();
+        if (r.width === 0 || r.height === 0) continue;
+        if (r.left < k.left - 1 || r.right > k.right + 1 || r.top < k.top - 1 || r.bottom > k.bottom + 1 || y.scrollWidth > y.clientWidth + 1) hatalar.push(y.textContent ?? '');
+      }
+    }
+    return hatalar;
+  });
+}
+
+// Panel ve kutular sayacın içinde kalır: hiçbir köşesi tuşların, üstteki iş satırının ya da alttaki çubuğun altında kalmaz (4052 a).
+// kaydirma false: sayfa kaydırılmadan bakılır (alçak pencerede sol sütun sığar); tuşlar da sayılır.
+async function ortulme(page: Page, kaydirma = true): Promise<string[]> {
+  const hatalar: string[] = [];
+  const secici = kaydirma ? '.tc-sp, .tc-sp-kutular > .tc-ay1-gosterge:not([data-bos])' : '.tc-sp, .tc-sp-kutular > .tc-ay1-gosterge:not([data-bos]), .tc-ay1-sayac .tc-ay1-tus';
+  for (const kutu of await page.locator(secici).all()) {
+    if (kaydirma) await kutu.evaluate((el) => { el.scrollIntoView({ block: 'center', inline: 'nearest' }); });
+    hatalar.push(...await kutu.evaluate((el) => {
+      const r = el.getBoundingClientRect();
+      // Köşe yuvarlağının dışında kalmamak için noktalar kenardan içeride alınır.
+      const p = 12;
+      const noktalar: [number, number][] = [[r.left + p, r.top + p], [r.right - p, r.top + p], [r.left + p, r.bottom - p], [r.right - p, r.bottom - p], [(r.left + r.right) / 2, (r.top + r.bottom) / 2]];
+      return noktalar.filter(([x, y]) => { const ust = document.elementFromPoint(x, y); return !ust || !el.contains(ust); })
+        .map(([x, y]) => `${el.className} (${String(Math.round(x))},${String(Math.round(y))}) üstünde: ${document.elementFromPoint(x, y)?.className ?? 'yok'}`);
+    }));
+  }
+  return hatalar;
+}
+
 async function olc(page: Page): Promise<void> {
   const terminal = page.getByRole('region', { name: 'Üretim Terminali' });
   const al = terminal.getByRole('button', { name: /^Teslim al: gelecek 6 adet$/ });
@@ -48,23 +84,23 @@ async function olc(page: Page): Promise<void> {
   await expect(al).toContainText('Gelecek');
   await expect(al).toContainText('6');
   await expect(et).toContainText('4');
-  const kadran = await terminal.locator('.tc-ay1-kadran').first().boundingBox();
-  expect(kadran).not.toBeNull();
-  const parcalar = await terminal.locator('.tc-ay1-kanat-cift > .tc-ay1-gosterge:not([data-bos])').evaluateAll(
+  const panel = await terminal.locator('.tc-sp').first().boundingBox();
+  expect(panel).not.toBeNull();
+  const kutular = await terminal.locator('.tc-sp-kutular > .tc-ay1-gosterge:not([data-bos])').evaluateAll(
     (l) => l.map((e) => { const r = e.getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height }; }),
   );
-  expect(parcalar.length).toBeGreaterThanOrEqual(3);
-  for (const p of parcalar) expect(kadran !== null && kesisir(p, kadran), 'tüp ya da düğme kadranın üstüne biniyor').toBe(false);
+  expect(kutular.length).toBeGreaterThanOrEqual(3);
+  for (const p of kutular) expect(panel !== null && kesisir(p, panel), 'kutu sayı paneline biniyor').toBe(false);
+  for (const [i, a] of kutular.entries()) for (const b of kutular.slice(i + 1)) expect(kesisir(a, b), 'kutular birbirine biniyor').toBe(false);
   for (const d of [al, et]) expect((await d.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44);
-  // Tüp adları her düzende görünür (3986 a), birbirine bitişmez, kesilmez.
-  const adlar = await terminal.locator('.tc-ay1-kanat-cift .tc-ay1-gosterge-ad:visible').evaluateAll(
-    (l) => l.map((e) => { const r = e.getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height, tasma: e.scrollWidth - e.clientWidth }; }),
-  );
-  expect(adlar.length, 'tüp adları görünür').toBeGreaterThanOrEqual(3);
-  for (const [i, a] of adlar.entries()) {
-    expect(a.tasma, 'tüp adı kesiliyor').toBeLessThanOrEqual(0);
-    for (const b of adlar.slice(i + 1)) expect(kesisir(a, b), 'tüp adları bitişiyor').toBe(false);
-  }
+  // Adlar tam görünür (kısaltma yok) ve yazı kutusundan, panel yazısı panelden taşmaz.
+  // Ad öğesi uzun ve kısa iki yazı taşır; görünen uzun addır.
+  await expect(al.locator('.tc-ay1-gosterge-ad .tc-ay1-tup-uzun')).toBeVisible();
+  await expect(al.locator('.tc-ay1-gosterge-ad .tc-ay1-tup-uzun')).toHaveText('Gelecek');
+  await expect(et.locator('.tc-ay1-gosterge-ad .tc-ay1-tup-uzun')).toBeVisible();
+  await expect(et.locator('.tc-ay1-gosterge-ad .tc-ay1-tup-uzun')).toHaveText('Teslim edilecek');
+  expect(await yaziTasmasi(page), 'yazı kutusundan taşıyor').toEqual([]);
+  expect(await ortulme(page), 'panel ya da kutu başka öğenin altında').toEqual([]);
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
 }
 
@@ -72,35 +108,35 @@ test.describe('sayaç tüpleri ve teslim düğmeleri', () => {
   test.use({ hesap: 'ornek.operator1' });
 
   for (const malzemeli of [true, false]) {
-    test(`ikişer tüp, Teslim al ve Teslim et kadrana binmez (${malzemeli ? 'malzemeli' : 'malzemesiz'})`, async ({ page, ag, ac }, bilgi) => {
+    test(`dört kutu, Teslim al ve Teslim et sayı paneline binmez (${malzemeli ? 'malzemeli' : 'malzemesiz'})`, async ({ page, ag, ac }, bilgi) => {
       await kur(page, malzemeli);
       await ac('/uretim-terminali');
       await olc(page);
       const klasor = process.env['TMIV2_EKRAN_GORUNTU']?.trim();
       if (klasor && malzemeli) await page.getByRole('region', { name: 'Üretim Terminali' }).locator('.tc-ay1-sayac').first().screenshot({ path: `${klasor}/tupler-${bilgi.project.name}.png` });
       if (malzemeli) await expect(page.getByRole('region', { name: 'Üretim Terminali' }).getByRole('meter', { name: /^Elde %/ })).toBeVisible();
-      // Hatalı etiketi kadranın altındadır; telefonda tüplerin üstüne binmez.
+      // Hatalı sayısı panelin alt satırındadır; kutuların üstüne binmez.
       const terminal = page.getByRole('region', { name: 'Üretim Terminali' });
-      const hatali = await terminal.locator('.tc-ay1-kadran-sol').first().boundingBox();
-      const tupler = await terminal.locator('.tc-ay1-kanat-cift > .tc-ay1-gosterge:not([data-bos])').evaluateAll(
+      const hatali = await terminal.locator('.tc-sp-yan').first().boundingBox();
+      const tupler = await terminal.locator('.tc-sp-kutular > .tc-ay1-gosterge:not([data-bos])').evaluateAll(
         (l) => l.map((e) => { const r = e.getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height }; }),
       );
-      if (hatali !== null) for (const t of tupler) expect(kesisir(hatali, t), 'Hatalı etiketi tüpe biniyor').toBe(false);
+      if (hatali !== null) for (const t of tupler) expect(kesisir(hatali, t), 'Hatalı yazısı kutuya biniyor').toBe(false);
       expect(ag.hatalar).toEqual([]);
     });
   }
 
-  // Düzeltme tuşlu sayaçta (yönetici) 1600x1000'de sayaç sütunu dardır: kadran üstte, haplar altta; adlar görünür, birbirine binmez.
+  // Düzeltme tuşlu sayaçta (yönetici) 1600x1000'de sayaç sütunu dardır: kutu yazıları görünür, birbirine binmez.
   test.describe('düzeltme tuşlarıyla', () => {
     test.use({ hesap: 'ornek.yonetici' });
-    test('1600x1000: tüp adları ve altyazıları birbirine binmez', async ({ page, ac }, bilgi) => {
+    test('1600x1000: kutu adları ve sayıları birbirine binmez', async ({ page, ac }, bilgi) => {
       test.skip(bilgi.project.name !== 'g1280', 'pencere boyu testin kendisinde');
       await page.setViewportSize({ width: 1600, height: 1000 });
       await page.addInitScript(() => { localStorage.setItem('arkon:station', JSON.stringify('ORN-TORNA-1')); });
       await kur(page, true);
       await ac('/uretim-terminali');
       await olc(page);
-      const yazilar = await page.getByRole('region', { name: 'Üretim Terminali' }).locator('.tc-ay1-kanat-cift .tc-ay1-gosterge > :is(.tc-ay1-gosterge-ad, small, b):visible').evaluateAll(
+      const yazilar = await page.getByRole('region', { name: 'Üretim Terminali' }).locator('.tc-sp-kutular .tc-ay1-gosterge > :is(.tc-ay1-gosterge-ad, small, b, .tc-ay1-tup-eylem):visible').evaluateAll(
         (l) => l.map((e) => { const r = e.getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height, t: e.textContent }; }),
       );
       for (const [i, a] of yazilar.entries()) for (const b of yazilar.slice(i + 1)) expect(kesisir(a, b), `${a.t ?? ''} / ${b.t ?? ''} biniyor`).toBe(false);
@@ -139,11 +175,48 @@ test.describe('sayaç tüpleri ve teslim düğmeleri', () => {
     });
   }
 
-  test('%130 yazıda tüp adları ve düğmeler okunur, ekrandan taşmaz', async ({ page, ac }, bilgi) => {
-    test.skip(bilgi.project.name !== 'g360', 'telefon düzeni');
+  // 4052 a: dizüstü boyunda ve %130 yazıda sol sütun kaydırmadan sığar; panel, kutular ve sayım tuşları birbirine binmez.
+  for (const [en, boy, buyuk, hesap] of [[1280, 800, false, 'ornek.operator1'], [1366, 768, false, 'ornek.operator1'], [1280, 720, false, 'ornek.operator1'], [1280, 800, true, 'ornek.operator1'], [1280, 900, true, 'ornek.operator1'], [1366, 768, true, 'ornek.operator1'], [1280, 720, true, 'ornek.operator1'], [1366, 657, false, 'ornek.operator1'], [1366, 657, false, 'ornek.yonetici'], [1366, 768, false, 'ornek.yonetici']] as const) {
+    test.describe(`${String(en)}x${String(boy)}${buyuk ? ' %130 yazı' : ''} ${hesap}`, () => {
+      test.use({ hesap });
+      test('sayaç sütunu sığar, kutu düğmeye binmez', async ({ page, ac }, bilgi) => {
+        test.skip(bilgi.project.name !== 'g1280', 'pencere boyu testin kendisinde');
+        await page.setViewportSize({ width: en, height: boy });
+        if (hesap === 'ornek.yonetici') await page.addInitScript(() => { localStorage.setItem('arkon:station', JSON.stringify('ORN-TORNA-1')); });
+        // %130 yazı kullanıcı ayarı gibi ilk çizimden önce gelir; sonradan eklenen stil düzeni ilk boyuta göre bırakabilir.
+        if (buyuk) {
+          await page.addInitScript(() => document.addEventListener('DOMContentLoaded', () => {
+            const st = document.createElement('style');
+            st.textContent = ':root { --yazi-xs: 15.6px; --yazi-s: 18.2px; --yazi-m: 20.8px; --yazi-l: 23.4px; --yazi-xl: 31.2px; }';
+            document.head.appendChild(st);
+          }));
+        }
+        await kur(page, true);
+        await ac('/uretim-terminali');
+        await olc(page);
+        await page.evaluate(() => { for (const e of document.querySelectorAll('*')) if (e.scrollTop) e.scrollTop = 0; window.scrollTo(0, 0); });
+        expect(await yaziTasmasi(page), 'yazı kutusundan taşıyor').toEqual([]);
+        expect(await ortulme(page, false), 'kaydırmadan görünmüyor ya da başka öğenin altında').toEqual([]);
+        // İçerik sayacın kutusundan taşmaz (ortalanmış taşma üstteki Şimdi satırına ve alttaki düğmelere biner).
+        const tasan = await page.evaluate(() => {
+          const s = document.querySelector('.tc-ay1-sayac')!.getBoundingClientRect();
+          return [...document.querySelectorAll('.tc-ay1-sayac > *, .tc-sp-alan > *')].map((e) => ({ ad: String(e.className), r: e.getBoundingClientRect() }))
+            .filter(({ r }) => r.height > 0 && (r.top < s.top - 1 || r.bottom > s.bottom + 1)).map(({ ad, r }) => `${ad} ${String(Math.round(r.top))}-${String(Math.round(r.bottom))} / ${String(Math.round(s.top))}-${String(Math.round(s.bottom))}`);
+        });
+        expect(tasan, 'sayaç kutusundan taşıyor').toEqual([]);
+      });
+    });
+  }
+
+  // 4052 a: %130 yazıda da panel ve kutu yazıları kutusunda kalır; her düzende (1280, 768, 360).
+  test('%130 yazıda kutu adları, sayılar ve düğmeler okunur, taşmaz', async ({ page, ac }) => {
+    await page.addInitScript(() => document.addEventListener('DOMContentLoaded', () => {
+      const st = document.createElement('style');
+      st.textContent = ':root { --yazi-xs: 15.6px; --yazi-s: 18.2px; --yazi-m: 20.8px; --yazi-l: 23.4px; --yazi-xl: 31.2px; }';
+      document.head.appendChild(st);
+    }));
     await kur(page, true);
     await ac('/uretim-terminali');
-    await page.addStyleTag({ content: ':root { --yazi-xs: 15.6px; --yazi-s: 18.2px; --yazi-m: 20.8px; --yazi-l: 23.4px; --yazi-xl: 31.2px; }' });
     await olc(page);
   });
 

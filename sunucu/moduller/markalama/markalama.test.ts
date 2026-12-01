@@ -8,7 +8,7 @@ import { uygulamaKur } from '#cekirdek/uygulama.ts';
 import { ISTEK_KIMLIGI_BASLIGI } from '#paylasilan/istek-kimligi.ts';
 import { aramaSade, basDeseni, icindeDeseni, KAYIT_TURLERI } from '#paylasilan/kayit-aramasi.ts';
 import { kayitYoluMu } from '#paylasilan/sayfa-tanimi.ts';
-import { birimAyrintisiCevabi, birimSemasi, emirAraCevabi, emirOzetiCevabi, isTanimiCevabi, operasyonlarCevabi, tanimSemasi } from '#paylasilan/sozlesme/markalama.ts';
+import { birimAyrintisiCevabi, birimSemasi, emirAraCevabi, emirOzetiCevabi, isTanimiCevabi, istasyonOperasyonlariCevabi, operasyonlarCevabi, tanimSemasi } from '#paylasilan/sozlesme/markalama.ts';
 import type { MarkalamaBirimi, MarkalamaTanimi } from '#paylasilan/sozlesme/markalama.ts';
 import { denetimYaz } from '../denetim/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
@@ -696,6 +696,74 @@ describe('markalama (gerçek PostgreSQL)', () => {
     assert.equal((await istek('operator', 'GET', `/markalama/emirler/${e}/tanim?opNo=50`)).durum, 200, 'tanımsız operasyon hata değil');
     assert.equal(isTanimiCevabi.parse((await istek('operator', 'GET', `/markalama/emirler/${e}/tanim?opNo=50`)).govde).durum, 'tanim-yok');
     assert.equal((await istek('operator', 'GET', '/markalama/emirler/2147483647/tanim?opNo=40')).durum, 404);
+  });
+
+  test('MRK-U21 (4072): markalama istasyonuna giden yürürlükteki operasyonlar tanımı olmasa da listelenir; başka istasyon, kişi, pasif makine ve taslak rota gelmez', async () => {
+    const m = await malzemeAc();
+    const makineId = await makineKur();
+    const ist = (await o().sahip.tek<{ istasyon_id: number; kod: string }>('SELECT m.istasyon_id, i.kod FROM makine m JOIN istasyon i ON i.id = m.istasyon_id WHERE m.id = $1', [makineId]))!;
+    const pasifMakine = await makineKur();
+    await o().sahip.sorgu('UPDATE makine SET aktif = false WHERE id = $1', [pasifMakine]);
+    const talasli = (await o().sahip.tek<{ id: number }>(
+      "INSERT INTO istasyon (kod, ad, is_merkezi_id, tip) SELECT $1, 'Deneme torna', is_merkezi_id, 'talasli' FROM istasyon WHERE id = $2 RETURNING id", [`MKT${sayac}`, ist.istasyon_id]))!.id;
+    const varsayilanli = (await o().sahip.tek<{ id: number }>(
+      "INSERT INTO istasyonlar_operasyon_tipi (kod, ad, grup, varsayilan_istasyon_id) VALUES ($1, 'Deneme damga', 'MRK', $2) RETURNING id", [`MK-V${sayac}`, ist.istasyon_id]))!.id;
+    // [bugünkü op, kayıtlı op (numara defteri), ad, tip, istasyon, makine, kişi]
+    type Adim = [number, number, string, 'tip' | 'varsayilanli', number | null, number | null, number | null];
+    const rotaKur = async (durum: string, harf: string, adimlar: Adim[]) => {
+      const rev = (await o().sahip.tek<{ id: number }>(
+        `INSERT INTO rota_revizyonu (malzeme_id, malzeme_turu, harf, durum, acan_kisi_id, onaylayan_kisi_id, onaylama, yururluge_alan_kisi_id, yururluge_alma)
+         VALUES ($1, 'mamul', $3, $4, $2, $2, now(), $2, now()) RETURNING id`, [m, yoneticiId, harf, durum]))!.id;
+      await o().sahip.sorgu('ALTER TABLE rota_adimi DISABLE TRIGGER USER');
+      try {
+        for (const [sira, [op, kayitli, ad, tip, istasyonId, makine, kisi]] of adimlar.map((a, i) => [i + 1, a] as const)) {
+          await o().sahip.sorgu('INSERT INTO rota_op_numarasi (malzeme_id, op_no, ilk_revizyon_id) VALUES ($1, $2, $3), ($1, $4, $3) ON CONFLICT DO NOTHING', [m, op, rev, kayitli]);
+          await o().sahip.sorgu(
+            `INSERT INTO rota_adimi (revizyon_id, malzeme_id, op_no, operasyon_id, sira, operasyon_tipi_id, ad, istasyon_id, makine_id, kisi_id)
+             VALUES ($1, $2, $3, (SELECT id FROM rota_op_numarasi WHERE malzeme_id = $2 AND op_no = $10), $4, $5, $6, $7, $8, $9)`,
+            [rev, m, op, sira, tip === 'varsayilanli' ? varsayilanli : tipId, ad, istasyonId, makine, kisi, kayitli]);
+        }
+      } finally {
+        await o().sahip.sorgu('ALTER TABLE rota_adimi ENABLE TRIGGER USER');
+      }
+    };
+    await rotaKur('yururlukte', 'A', [
+      [10, 10, 'Tornalama', 'tip', talasli, null, null],
+      [20, 20, 'Lazer markalama', 'tip', null, makineId, null],
+      [30, 30, 'Seri no damga', 'varsayilanli', null, null, null],
+      [40, 40, 'Markalama', 'tip', ist.istasyon_id, null, null],
+      // Kişi adımı varsayılan istasyonu markalama olan tiple: kaynağı dolu olduğu için tipten sayılmaz.
+      [50, 50, 'Elle markalama', 'varsayilanli', null, null, yoneticiId],
+      [60, 60, 'Paketleme', 'tip', null, null, null],
+      // Aşama 2'de numarası değişmiş operasyon: bugün OP85, numara defterinde OP80.
+      [85, 80, 'Yeniden numaralı markalama', 'tip', ist.istasyon_id, null, null],
+      [90, 90, 'Pasif lazer', 'tip', null, pasifMakine, null],
+    ]);
+    await rotaKur('taslak', 'B', [[70, 70, 'Taslak markalama', 'tip', ist.istasyon_id, null, null]]);
+    const pasif = await tanimAc(m);
+    const etkin = await tanimAc(m, {}, { cizimRevizyonKodu: 'Z', seriSablonu: '{PARCA}-Z-{SEQ:5}' });
+    await o().sahip.sorgu('UPDATE markalama_tanimi SET aktif = false WHERE id = $1', [pasif.id]);
+    const numarali = await tanimAc(m, {}, { opNo: 85, seriSablonu: '{PARCA}-N-{SEQ:5}' });
+
+    const c = await istek('operator', 'GET', '/markalama/istasyon-operasyonlari');
+    assert.equal(c.durum, 200, JSON.stringify(c.govde));
+    const bu = istasyonOperasyonlariCevabi.parse(c.govde).operasyonlar.filter((x) => x.malzemeId === m);
+    assert.deepEqual(bu.map((x) => [x.opNo, x.ad, x.istasyonKodu, x.tanimSayisi, x.tanimId]), [
+      [20, 'Lazer markalama', ist.kod, 0, null],
+      [30, 'Seri no damga', ist.kod, 0, null],
+      [40, 'Markalama', ist.kod, 2, etkin.id],
+      [85, 'Yeniden numaralı markalama', ist.kod, 1, numarali.id],
+    ], 'makine, operasyon tipi ve istasyon kaynağı sayılır; talaşlı istasyon, kişi, pasif makine, kaynaksız tip ve taslak rota gelmez; etkin tanım önce, numarası değişen operasyon tanımını bulur');
+    assert.ok(bu.every((x) => x.malzemeKodu !== null));
+    assert.equal((await istek('yetkisiz', 'GET', '/markalama/istasyon-operasyonlari')).durum, 403);
+
+    await o().sahip.sorgu('UPDATE istasyon SET aktif = false WHERE id = $1', [ist.istasyon_id]);
+    try {
+      const kapali = istasyonOperasyonlariCevabi.parse((await istek('operator', 'GET', '/markalama/istasyon-operasyonlari')).govde).operasyonlar;
+      assert.deepEqual(kapali.filter((x) => x.malzemeId === m), [], 'pasif istasyonun operasyonu gelmez');
+    } finally {
+      await o().sahip.sorgu('UPDATE istasyon SET aktif = true WHERE id = $1', [ist.istasyon_id]);
+    }
   });
 
   test('MRK-U6: birim olay defteri yalnız eklenir', async () => {

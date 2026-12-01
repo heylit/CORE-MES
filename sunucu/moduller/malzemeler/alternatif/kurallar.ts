@@ -308,9 +308,11 @@ export interface SetNiteligiSatiri {
 export interface SetKarti {
   form: string | null; kalite: string | null; durum: string | null; yuzey: string | null; standartlar: readonly string[];
   islemler: readonly string[]; olcu: Readonly<Record<string, number>>;
+  // 4089: tolerans eklenmeden dondurulmuş teklif sınırında alan yoktur; yok, toleransı boş kart gibi okunur.
+  tolerans?: string | null;
 }
 const SET_LISTESI = new Set<string>(SET_LISTE_NITELIKLERI);
-const SET_ADI: Record<string, string> = { form: 'form', kalite: 'kalite', durum: 'durum', standart: 'standart', yuzey: 'yüzey', islem: 'işlem' };
+const SET_ADI: Record<string, string> = { form: 'form', kalite: 'kalite', durum: 'durum', standart: 'standart', yuzey: 'yüzey', islem: 'işlem', tolerans: 'tolerans' };
 
 export function setHatasi(n: readonly SetNiteligiSatiri[]): { ileti: string; alan: string } | null {
   if (n.length === 0) return { ileti: 'Sette en az bir alan doldurun.', alan: 'nitelikler' };
@@ -348,7 +350,7 @@ export function setHatasi(n: readonly SetNiteligiSatiri[]): { ileti: string; ala
 const tek = (v: string | null): readonly string[] => (v === null ? [] : [v]);
 const LISTE_DEGERI: Record<(typeof SET_LISTE_NITELIKLERI)[number], (k: SetKarti) => readonly string[]> = {
   form: (k) => tek(k.form), kalite: (k) => tek(k.kalite), durum: (k) => tek(k.durum), yuzey: (k) => tek(k.yuzey), standart: (k) => k.standartlar,
-  islem: (k) => k.islemler,
+  islem: (k) => k.islemler, tolerans: (k) => tek(k.tolerans ?? null),
 };
 const ayniKume = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((x) => b.includes(x)) && b.every((x) => a.includes(x));
 

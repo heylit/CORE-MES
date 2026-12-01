@@ -2,6 +2,9 @@ import { createHash } from 'node:crypto';
 import { LOGO_IRSALIYE_TURLERI, type IRSALIYE_ESLESME_DURUMLARI, type SiparisLogoKalemDurumu } from '#paylasilan/sozlesme/logo.ts';
 import type { FisGonderimSekli, LogoFisBilgisi, LogoFisDurumu, MalzemeFisiTuru } from '#paylasilan/sozlesme/stok.ts';
 import type { LogoBelgeAramaTuru, LogoRozetDurumu, LogoRozetTuru } from '#paylasilan/sozlesme/logo.ts';
+import { LISANS_DOLU_BASLIGI, LISANS_DOLU_ILETISI, lisansDoluMetniMi, lisansDoluMu } from '#paylasilan/logo-baglanti-metni.ts';
+import type { EntegrasyonGunlukSatiri } from '#paylasilan/sozlesme/entegrasyon.ts';
+import { tesisSaati } from '#paylasilan/tesis-zamani.ts';
 
 // Logo bağlantısı kuralları (kart #207). Saf: saat ve ağ dışarıdan gelir.
 // Köprü sözleşmesinin bilinen kısmı yalnız burada ve kopru.ts'tedir; kılavuzun kendisi depoya girmez.
@@ -139,18 +142,41 @@ export function baglantiHatasiAciklamasi(h: Pick<LogoBaglantiHatasi, 'adim' | 'k
   return h.adim === null ? null : ADIM_ACIKLAMALARI[h.adim] ?? null;
 }
 
-function baglanamadiSonucu(durum: number, govde: KopruZarfi | null): KopruSonucu {
+// 4092: lisans dolu ayrı başlıkla yazılır; sonuç türü (ulasilamadi) ve yeniden deneme aynı kalır. İleti başlıkla başlar: belge rozeti, izleme ve
+// günlük aynı metni okur (sonucBasligi). Yeniden deneme saati yardımcının bildirdiği beklemeden; eski yardımcıda metindeki süreden (yalnız gösterim).
+const BEKLEME_METNI = /(\d+)\s*(sn|saniye|dk|dakika)\b/iu;
+function eskiBeklemeSn(metin: string): number | null {
+  if (!/bırakılması bekleniyor/iu.test(metin)) return null;
+  const m = BEKLEME_METNI.exec(metin);
+  if (m === null) return null;
+  const n = Number(m[1]);
+  return Math.min(/^d/iu.test(m[2]!) ? n * 60 : n, BEKLEME_SN_EN_COK);
+}
+export function lisansDoluIletisi(beklemeSn: number | null, simdi: Date | null, ayrinti: string | null): string {
+  const saat = beklemeSn !== null && beklemeSn > 0 && simdi !== null ? ` · yeniden deneme ${tesisSaati(new Date(simdi.getTime() + beklemeSn * 1000)).slice(11)}` : '';
+  return kirp(`${LISANS_DOLU_BASLIGI}${saat}. ${LISANS_DOLU_ILETISI}${ayrinti ? ` ${ayrinti}` : ''}`);
+}
+
+function baglanamadiSonucu(durum: number, govde: KopruZarfi | null, simdi: Date | null): KopruSonucu {
   const b = baglantiHatasiniAyikla(govde);
   if (b === null) {
-    const eski = metinMi(govde?.error) ? ` ${govde.error.trim()}` : '';
+    const hata = metinMi(govde?.error) ? govde.error.trim() : '';
+    if (lisansDoluMetniMi(hata)) return { tur: 'ulasilamadi', ileti: lisansDoluIletisi(eskiBeklemeSn(hata), simdi, `Logo: ${hata}`) };
+    const eski = hata === '' ? '' : ` ${hata}`;
     return { tur: 'ulasilamadi', ileti: kirp(`Köprü ${durum} verdi: Logo oturumu açılamadı, belge gönderilmedi; kendiliğinden yeniden denenir.${eski}`) };
   }
   const nerede = [b.adim, b.kod === null ? null : `kod ${b.kod}`].filter((p) => p !== null).join(', ');
+  const bekleme = b.beklemeSn === null || b.beklemeSn === 0 ? {} : { beklemeMs: b.beklemeSn * 1000 };
+  // Bekleme cevabı önceki hatanın kodunu ve metnini taşır (ComLogo.cs Bagla): asıl neden bekleme penceresinde de görünür.
+  if (lisansDoluMu(b) || lisansDoluMetniMi(metinMi(govde?.error) ? govde.error : null)) {
+    const ileti = lisansDoluIletisi(b.beklemeSn, simdi, `(${nerede || 'oturum'})${b.ileti ? ` Logo: ${b.ileti}` : ''}`);
+    return { tur: 'ulasilamadi', ileti, baglanti: b, ...bekleme };
+  }
   const aciklama = baglantiHatasiAciklamasi(b);
   const ileti = kirp(
     `Logo oturumu açılamadı${nerede ? ` (${nerede})` : ''}, belge gönderilmedi; kendiliğinden yeniden denenir.${aciklama ? ` ${aciklama}` : ''}${b.ileti ? ` Logo: ${b.ileti}` : ''}`,
   );
-  return { tur: 'ulasilamadi', ileti, baglanti: b, ...(b.beklemeSn === null || b.beklemeSn === 0 ? {} : { beklemeMs: b.beklemeSn * 1000 }) };
+  return { tur: 'ulasilamadi', ileti, baglanti: b, ...bekleme };
 }
 
 // Yeniden deneme gecikmesi: yardımcının bildirdiği kalan bekleme varsa o; yoksa belgenin artan beklemesi.
@@ -158,9 +184,10 @@ export const kopruBeklemesi = (r: { tur: string }): number | undefined => ('bekl
 
 // HTTP durumu ve gövdeden sonuç. govde null: gövde JSON değildi.
 // 503 = oturum açılamadı = istek Logo'ya gitmedi (yardımcı sözleşmesi); öteki 5xx, 408 ve 429 sonucu bilinmez.
-export function cevabiYorumla(durum: number, govde: KopruZarfi | null): KopruSonucu {
+// simdi: yalnız lisans dolu iletisindeki yeniden deneme saati için (null: saat yazılmaz).
+export function cevabiYorumla(durum: number, govde: KopruZarfi | null, simdi: Date | null = null): KopruSonucu {
   if (durum === 401 || durum === 403) return { tur: 'yetkisiz', ileti: `Köprü anahtarı reddedildi (${durum}).` };
-  if (durum === 503) return baglanamadiSonucu(durum, govde);
+  if (durum === 503) return baglanamadiSonucu(durum, govde, simdi);
   if (durum >= 500 || durum === 408 || durum === 429) return { tur: 'belirsiz', ileti: `Köprü hata verdi (${durum}); işlenip işlenmediği bilinmiyor.` };
   if (govde === null) {
     return durum >= 200 && durum < 300
@@ -2507,9 +2534,19 @@ const SONUC_ADI: Readonly<Record<string, string>> = {
   belirsiz: 'Sonuç belirsiz; Logo\'da kontrol edin', yazilamadi: 'CORE\'a yazılamadı', silindi: 'Silindi', 'zaten-vardi': 'Logo\'da zaten vardı',
 };
 
+// 4092: "ulaşılamadı" sonucunun başlığı nedene göre: lisans dolu, yardımcıya ulaşılıp Logo oturumu açılamadı, yardımcıya gerçekten ulaşılamadı
+// (ağ hatası, yardımcı kapalı). Sonuç türü ve yeniden deneme aynıdır; ayrım yalnız iletiden (eski kayıtlar da aynı başlığı alır).
+export const OTURUM_ACILAMADI_BASLIGI = 'Logo oturumu açılamadı';
+export function sonucBasligi(sonuc: string | undefined, ileti: string | null | undefined): string | undefined {
+  const m = ileti?.trim() ?? '';
+  if (sonuc === 'ulasilamadi' && (m.startsWith(LISANS_DOLU_BASLIGI) || lisansDoluMetniMi(m))) return LISANS_DOLU_BASLIGI;
+  if (sonuc === 'ulasilamadi' && (m.startsWith(OTURUM_ACILAMADI_BASLIGI) || /^Köprü 503 verdi/u.test(m))) return OTURUM_ACILAMADI_BASLIGI;
+  return SONUC_ADI[sonuc ?? ''];
+}
+
 // 3453: okuma reddinin nedeni günlükte ve ekranda görünür (eski yardımcının 404'ü gibi); köprünün iletisi yoksa sonucun adı yazılır.
 export function okumaHataIletisi(sonuc: string | undefined, ileti: string | undefined): string {
-  const ad = SONUC_ADI[sonuc ?? ''] ?? 'Okunamadı';
+  const ad = sonucBasligi(sonuc, ileti) ?? 'Okunamadı';
   const neden = ileti?.trim() ?? '';
   if (neden === ESKI_YARDIMCI_ILETISI) return ESKI_YARDIMCI_OKUMA_ILETISI;
   if (neden === '' || neden.startsWith(ad)) return neden === '' ? ad : neden;
@@ -2542,8 +2579,38 @@ export function gunlukSatiri(
   if (tamam) return { akis, yon: 'yazma', sonuc: 'tamam', sayi: null, ileti: r.sonuc === 'gonderildi' ? no : `${no}: ${SONUC_ADI[r.sonuc]}` };
   // 3736: giden kutusuna yazılan neden (Logo'nun ya da CORE'un iletisi) günlükte de görünür; yoksa yalnız sonucun adı.
   const neden = r.ileti?.trim() ?? '';
-  const ad = SONUC_ADI[r.sonuc] ?? r.sonuc;
+  const ad = sonucBasligi(r.sonuc, neden) ?? r.sonuc;
   return { akis, yon: 'yazma', sonuc: 'hata', sayi: null, ileti: `${no}: ${neden === '' ? ad : okumaHataIletisi(r.sonuc, neden)}` };
+}
+
+// 4092: günlükte art arda (zamana göre bitişik) aynı akışın aynı bağlantı hatası tek satıra toplanır; yalnız gösterimdir, kayıtlar tek tek
+// tutulur. Bağlantı hatası = lisans dolu, oturum açılamadı ya da yardımcıya ulaşılamadı başlıklı hata. Lisans dolu iletisindeki saat ve Logo
+// metni denemeden denemeye değişebilir: anahtar yalnız başlıktır; ötekinde sayılar dışında metin aynı olmalıdır. Satırlar yeniden eskiye gelir.
+type GunlukTopluSatir = Pick<EntegrasyonGunlukSatiri, 'id' | 'zaman' | 'akis' | 'sonuc' | 'ileti'>;
+const BELGE_ONEKI = /^(Belge \d+): /u;
+function baglantiHatasiAnahtari(g: GunlukTopluSatir): string | null {
+  if (g.sonuc !== 'hata' || g.ileti === null) return null;
+  const govde = g.ileti.replace(BELGE_ONEKI, '');
+  const baslik = [LISANS_DOLU_BASLIGI, OTURUM_ACILAMADI_BASLIGI, SONUC_ADI['ulasilamadi']!].find((b) => govde.startsWith(b));
+  if (baslik === undefined) return null;
+  return `${g.akis}\u0000${baslik === LISANS_DOLU_BASLIGI ? baslik : govde.replace(/\d+/gu, '#')}`;
+}
+export function gunlukTekrarlariniTopla<T extends GunlukTopluSatir>(satirlar: readonly T[]): (T & { tekrar?: EntegrasyonGunlukSatiri['tekrar'] })[] {
+  const sonuc: (T & { tekrar?: EntegrasyonGunlukSatiri['tekrar'] })[] = [];
+  let i = 0;
+  while (i < satirlar.length) {
+    const ilk = satirlar[i]!;
+    const a = baglantiHatasiAnahtari(ilk);
+    let j = i + 1;
+    while (a !== null && j < satirlar.length && baglantiHatasiAnahtari(satirlar[j]!) === a) j += 1;
+    if (j - i < 2) { sonuc.push(ilk); i += 1; continue; }
+    const grup = satirlar.slice(i, j);
+    const belgeler = [...new Set(grup.map((g) => BELGE_ONEKI.exec(g.ileti ?? '')?.[1]).filter((b): b is string => b !== undefined))];
+    const enEski = grup.at(-1)!;
+    sonuc.push({ ...ilk, id: enEski.id, ileti: ilk.ileti?.replace(BELGE_ONEKI, '') ?? null, tekrar: { ilk: enEski.zaman, deneme: grup.length, belgeler } });
+    i = j;
+  }
+  return sonuc;
 }
 
 // 3736: hatalı yazma turunun nedeni hangi giden satırından okunur: kutu, belge türleri ve işlem (logo_giden'de kart gönderimi ile pasife alma

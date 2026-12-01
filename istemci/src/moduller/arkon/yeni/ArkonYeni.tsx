@@ -27,7 +27,7 @@ import { sayfaGorunur, yetkiVar } from './cekirdek/yetki.ts';
 import { ArkonBaglamiKaynagi, ArkonDarAlanKaynagi, useCakismaUyarisi, type ArkonBaglami, type TmiHedefi } from './veri/baglam.ts';
 import { depoyuBaslat, type ArkonDeposu, type ArkonDurumu } from './veri/depo.ts';
 import { tasiyiciYap } from './veri/tasiyici.ts';
-import { KOK, SAYFALAR, SAYFA_DISI, arkonGirisSayfasi, sayfaAdresi, sayfaMi, sekmeMaddeleri, type ArkonSayfasi, type SayfaTanimi, type SekmeMaddesi } from './sayfalar.ts';
+import { KOK, SAYFALAR, SAYFA_DISI, arkonGirisSayfasi, arkonIslemleri, planKuyruguSaltMi, sayfaAdresi, sayfaMi, sekmeMaddeleri, type ArkonSayfasi, type SayfaTanimi, type SekmeMaddesi } from './sayfalar.ts';
 import './arkon-yeni.css';
 
 // TS geçişinin Arkon ekranı (Soru 271 c): Üretim Terminali ve Üretim Hazırlık kabuğun içinde, çerçevesiz. Eski adresine geçti (541, 527 1 a):
@@ -257,8 +257,12 @@ function AcikEkran({ depo, sabitSayfa, islemler, arkonRolu, saltOkunur, onizleme
   if (baglam === null) return <DurumKutusu durum="yukleniyor" />;
 
   // Madde hem TMI menüsünde (işlemle) hem Arkon'un sayfa yetkisinde görünür olmalı; TMI ekranı olan madde yalnız TMI işlemine bakar.
+  // Plan Kuyruğu'nu Kuyruk yetkisiyle gören Arkon sayfa yetkisi olmadan da görür, salt okunur (4082).
+  const gecerli = arkonIslemleri(islemler);
+  const planSalt = planKuyruguSaltMi(islemler, baglam.sayfaGorunur('planlama'));
   const gorunur = (m: SekmeMaddesi): boolean =>
-    maddeGorunurMu(m, islemler) && (Object.hasOwn(SAYFA_DISI, m.anahtar) || baglam.sayfaGorunur(m.anahtar));
+    maddeGorunurMu(m, gecerli)
+    && (Object.hasOwn(SAYFA_DISI, m.anahtar) || baglam.sayfaGorunur(m.anahtar) || (m.anahtar === 'planlama' && planSalt));
   const sekmeler = maddeler.filter(gorunur);
 
   // Ayrı sayfa (Üretim Terminali, Kuyruk) sekmede değil; kuralı sayfaAcilabilir'dedir.
@@ -284,14 +288,14 @@ function AcikEkran({ depo, sabitSayfa, islemler, arkonRolu, saltOkunur, onizleme
   const ayri = sayfa !== null && tanim?.ayri === true;
   const acik = sayfa !== null && (ayri
     ? ayriAcik(sayfa)
-    : secili !== null && sekmeler.some((m) => m.anahtar === secili) && baglam.sayfaGorunur(sayfa));
+    : secili !== null && sekmeler.some((m) => m.anahtar === secili) && (baglam.sayfaGorunur(sayfa) || (sayfa === 'planlama' && planSalt)));
   const etiket = ayri ? tanim?.baslik : maddeler.find((m) => m.anahtar === secili)?.baslik;
   if (!acik && !ayri && sayfa !== null && sabitSayfa === undefined) {
     const hedef = girisHedefi();
     if (hedef !== null && hedef !== sayfaAdresi(sayfa)) return <Navigate replace to={hedef} />;
   }
 
-  const Ekran = tanim?.ekran;
+  const Ekran = sayfa === 'planlama' && planSalt ? SAYFALAR.kuyruk.ekran : tanim?.ekran;
   return (
     <ArkonBaglamiKaynagi.Provider value={baglam}>
       <ArkonCizimOrtami>
@@ -529,5 +533,6 @@ export function sayfaAcilabilir(s: string, maddeler: readonly SekmeMaddesi[], is
   if (t.ayri === true) return t.islem !== undefined && islemler.includes(t.islem) && (s === 'kuyruk' || arkonGorur(s));
   const sekme = t.ust ?? s;
   const madde = maddeler.find((m) => m.anahtar === sekme);
-  return madde !== undefined && maddeGorunurMu(madde, islemler) && arkonGorur(sekme) && arkonGorur(s);
+  if (madde === undefined || !maddeGorunurMu(madde, arkonIslemleri(islemler))) return false;
+  return (s === 'planlama' && planKuyruguSaltMi(islemler, arkonGorur('planlama'))) || (arkonGorur(sekme) && arkonGorur(s));
 }

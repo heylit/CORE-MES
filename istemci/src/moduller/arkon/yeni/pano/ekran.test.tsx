@@ -11,6 +11,8 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.restoreAllMocks(); window
 const HAZIRLIK: Deneme = { rol: 'prep', kullanici: { id: 5, ad: 'Deneme Hazirlik', islemler: ['sayfa.arkon', 'arkon.hazirlik', YENI_EKRAN_ISLEMI] } };
 const AMIR: Deneme = { rol: 'lead', kullanici: { id: 6, ad: 'Deneme Amir', islemler: ['sayfa.arkon', 'arkon.amir', YENI_EKRAN_ISLEMI] } };
 const KALITECI: Deneme = { rol: 'quality', kullanici: { id: 7, ad: 'Deneme Kalite', islemler: ['sayfa.arkon', 'arkon.kalite', YENI_EKRAN_ISLEMI] } };
+// Kuyruk yetkisiyle Üretim Hazırlık'ı gören (4082): Plan Kuyruğu salt okunur açılır (ayrı Kuyruk sayfası 4071'de kalktı).
+const KUYRUKCU: Deneme = { rol: 'operator', kullanici: { id: 8, ad: 'Deneme Kuyrukcu', islemler: ['sayfa.kuyruk', YENI_EKRAN_ISLEMI] } };
 const bolum = async (ad: string) => screen.findByRole('region', { name: ad }, { timeout: 10000 });
 const yazmalar = (l: Istek[]) => l.filter((i) => i.yontem === 'POST' && /\/(yaz|sil)$/.test(i.yol));
 const bekle = () => new Promise((r) => { setTimeout(r, 400); });
@@ -344,18 +346,18 @@ describe('A3 sayfaları', () => {
     expect(k2.style.getPropertyValue('--kayma-y')).toBe('100px');
   }, 30000);
 
-  it('Kuyruk salt okunurdur: yönetici de taşıyamaz', async () => {
-    sunucuKur(YONETICI, { belgeler });
-    arkonAc('/kuyruk');
-    const b = await bolum('Kuyruk');
+  it('salt okunur Plan Kuyruğu (Kuyruk yetkisi, 4082): taşıma, sıra ve atama düğmesi yok', async () => {
+    sunucuKur(KUYRUKCU, { belgeler });
+    arkonAc('/arkon/planlama');
+    const b = await bolum('Plan Kuyruğu');
     expect(await within(b).findByText('E-2', { exact: false }, { timeout: 10000 })).toBeTruthy();
     expect(within(b).queryAllByRole('button', { name: /aşağı|yukarı|Taşı/i })).toEqual([]);
   }, 20000);
 
   it('Kuyruk şeridi: istasyon kodu kendi satırında, boş istasyonda "İş yok" kutusu; dolu şeritte kutu yok', async () => {
-    sunucuKur(YONETICI, { belgeler });
-    arkonAc('/kuyruk');
-    const b = await bolum('Kuyruk');
+    sunucuKur(KUYRUKCU, { belgeler });
+    arkonAc('/arkon/planlama');
+    const b = await bolum('Plan Kuyruğu');
     const bos = await within(b).findByRole('region', { name: 'Şerit S2' }, { timeout: 10000 });
     expect(bos.querySelector('.tc-ay3-serit-bas > b')?.textContent).toBe('S2');
     expect(within(bos).getByText('İş yok').classList.contains('tc-ay3-serit-bos')).toBe(true);
@@ -367,9 +369,9 @@ describe('A3 sayfaları', () => {
     vi.stubGlobal('innerWidth', 360);
     localStorage.setItem('arkon:station', JSON.stringify('S2'));
     try {
-      sunucuKur(YONETICI, { belgeler });
-      arkonAc('/kuyruk');
-      const b = await bolum('Kuyruk');
+      sunucuKur(KUYRUKCU, { belgeler });
+      arkonAc('/arkon/planlama');
+      const b = await bolum('Plan Kuyruğu');
       const gorunum = await within(b).findByRole('button', { name: 'Görünüm' }, { timeout: 10000 });
       expect(within(b).queryByRole('checkbox', { name: 'Tamamlananları göster' })).toBeNull();
       fireEvent.click(gorunum);
@@ -384,9 +386,9 @@ describe('A3 sayfaları', () => {
   }, 20000);
 
   it('Kuyruk genişte: "Görünüm" düğmesi yok, seçenekler ve şerit sırası olduğu gibi', async () => {
-    sunucuKur(YONETICI, { belgeler });
-    arkonAc('/kuyruk');
-    const b = await bolum('Kuyruk');
+    sunucuKur(KUYRUKCU, { belgeler });
+    arkonAc('/arkon/planlama');
+    const b = await bolum('Plan Kuyruğu');
     expect(await within(b).findByRole('checkbox', { name: 'Tamamlananları göster' }, { timeout: 10000 })).toBeTruthy();
     expect(within(b).queryByRole('button', { name: 'Görünüm' })).toBeNull();
     const seritler = await within(b).findAllByRole('region', { name: /^Şerit / });
@@ -394,9 +396,9 @@ describe('A3 sayfaları', () => {
   }, 20000);
 
   it('bant "Diğer" düğmesi araç menüsünü açar, Escape ile kapanır', async () => {
-    sunucuKur(YONETICI, { belgeler });
-    arkonAc('/kuyruk');
-    const b = await bolum('Kuyruk');
+    sunucuKur(KUYRUKCU, { belgeler });
+    arkonAc('/arkon/planlama');
+    const b = await bolum('Plan Kuyruğu');
     const diger = await within(b).findByRole('button', { name: 'Diğer' }, { timeout: 10000 });
     const bant = diger.closest('.tc-ay-bant')!;
     expect(diger.getAttribute('aria-expanded')).toBe('false');

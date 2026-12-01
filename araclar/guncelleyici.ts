@@ -286,6 +286,62 @@ export async function yedegiGeriYukle(
   }
 }
 
+// 4110: paket sonrası adımların yeni sürümdeki giriş dosyası. Yoksa (bu dosyadan eski paket) adımlar bu güncelleyicinin kodundan koşar.
+export const PAKET_SONRASI_DOSYASI = 'araclar/paket-sonrasi.ts';
+// Logo yardımcısı derlenip testleri koşar, eski kapanır, yenisi açılır (en çok ~2,5 dk); asılı kalan süreç güncelleyiciyi bekletmesin.
+export const PAKET_SONRASI_SURESI_MS = 15 * 60_000;
+
+export function paketSonrasiPlani(klasor: string, surum: string, varMi: (yol: string) => boolean): string[] | null {
+  if (!varMi(join(klasor, ...PAKET_SONRASI_DOSYASI.split('/')))) return null;
+  return ['--import', './araclar/ortam-yukle.ts', PAKET_SONRASI_DOSYASI, surum];
+}
+
+// Paket sonrası adımlar yalnız yeni sürüm kurulup açıldıysa koşar; başarısız ya da geri alınmış pakette yardımcıya dokunulmaz.
+export const paketSonrasiKossunMu = (sonuc: string): boolean => sonuc === 'kuruldu';
+
+export interface PaketSonrasiDisi {
+  varMi(yol: string): boolean;
+  calistir(komut: string, argumanlar: readonly string[], secenek: { cwd: string; env: NodeJS.ProcessEnv }, sureMs: number): Promise<void>;
+  icerde(klasor: string, surum: string): Promise<{ sonuc: string; ileti: string }>;
+  yaz(satir: string): void;
+}
+
+const gercekPaketSonrasi: PaketSonrasiDisi = {
+  varMi: existsSync,
+  calistir: (komut, argumanlar, secenek, sureMs) => sureliCalistir(komut, argumanlar, secenek, sureMs),
+  icerde: (klasor, surum) => paketSonrasiYardimci(process.env, klasor, surum),
+  yaz: (satir) => { console.log(satir); },
+};
+
+// 4110: yeni sürüm bu adımları taşıyorsa onun kodu ayrı süreçle koşar (bu güncelleyicinin kodu ilk kurulum klasöründendir, eski
+// olabilir); taşımıyorsa adım bu koddan. .env varken TMIV2_ değişkenleri alt sürece geçmez: süreç onları yeni sürümün .env'inden
+// okur (sunucuyla aynı kural). Hiçbir hata dışarı çıkmaz: paket geri alınmaz, yalnız satır yazılır.
+export async function paketSonrasiKos(
+  klasor: string, surum: string, env: NodeJS.ProcessEnv, envVar: boolean, d: PaketSonrasiDisi = gercekPaketSonrasi,
+): Promise<void> {
+  const plan = paketSonrasiPlani(klasor, surum, d.varMi);
+  if (plan === null) {
+    const y = await d.icerde(klasor, surum).catch((hata: unknown) => ({ sonuc: 'hata', ileti: hataMetni(hata) }));
+    d.yaz(`Logo yardımcısı: ${y.sonuc}. ${y.ileti}`);
+    return;
+  }
+  await d.calistir(process.execPath, plan, { cwd: klasor, env: altSurecOrtami(env, envVar) }, PAKET_SONRASI_SURESI_MS)
+    .catch((hata: unknown) => { d.yaz(`Paket sonrası adımlar: ${hataMetni(hata)}`); });
+}
+
+// Süre dolarsa süreç durdurulur ve hata verilir; çıktı güncelleyicinin çıktısına gider.
+export function sureliCalistir(komut: string, argumanlar: readonly string[], secenek: { cwd: string; env: NodeJS.ProcessEnv }, sureMs: number): Promise<void> {
+  return new Promise((coz, reddet) => {
+    const surec = spawn(komut, argumanlar, { cwd: secenek.cwd, env: secenek.env, stdio: ['ignore', 'inherit', 'inherit'], windowsHide: true });
+    const zaman = setTimeout(() => { surec.kill(); reddet(new Error(`${String(sureMs / 60_000)} dakikada bitmedi, durduruldu`)); }, sureMs);
+    surec.on('error', (h) => { clearTimeout(zaman); reddet(new Error(`${basename(komut)} başlatılamadı: ${h.message}`)); });
+    surec.on('close', (kod) => {
+      clearTimeout(zaman);
+      if (kod === 0) coz(); else reddet(new Error(`çıkış kodu ${String(kod)}`));
+    });
+  });
+}
+
 // `topla` verilirse standart çıktı ekrana değil sonuca gider (psql sorgu cevabı, pg_restore listesi).
 function calistir(komut: string, argumanlar: readonly string[], secenek: { cwd: string; env: NodeJS.ProcessEnv }, topla = false): Promise<string> {
   return new Promise((coz, reddet) => {
@@ -602,11 +658,7 @@ export class Guncelleyici {
       return;
     }
     // 3314: yeni sürüm açıldıktan sonra Logo yardımcısı da yenilenir; olmazsa paket geri alınmaz, sürüm uyarısı Bağlantı izlemede kalır.
-    if (sonuc.sonuc === 'kuruldu') {
-      const y = await paketSonrasiYardimci(process.env, this.surumKlasoru(istek.commit), sonuc.surum)
-        .catch((hata: unknown) => ({ sonuc: 'hata' as const, ileti: hataMetni(hata) }));
-      console.log(`Logo yardımcısı: ${y.sonuc}. ${y.ileti}`);
-    }
+    if (paketSonrasiKossunMu(sonuc.sonuc)) await paketSonrasiKos(this.surumKlasoru(istek.commit), sonuc.surum, process.env, this.envVar);
   }
 
   // Önceki güncelleyici uygulama ortasında öldürüldüyse durum dosyası kalır. Dönen değer açılacak sürümdür; null ise sunucu açılmaz.

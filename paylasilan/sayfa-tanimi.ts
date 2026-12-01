@@ -7,6 +7,9 @@ export type SayfaGrubu = (typeof SAYFA_GRUPLARI)[number];
 export interface SayfaTanimi {
   yol: `/${string}`;
   islem: `sayfa.${string}`;
+  // Sayfayı bunlardan biri de açar (4082). Kökü yalnız bunlarla gören kişi ikinci menüde yalnız bu işlemleri taşıyan maddeleri görür
+  // (`kokIslemleri`): Üretim Hazırlık'ı Kuyruk yetkisiyle gören operatör yalnız salt okunur Plan Kuyruğu'nu görür.
+  veya?: readonly `sayfa.${string}`[];
   baslik: string;
   simge: string;
   grup: SayfaGrubu;
@@ -20,6 +23,19 @@ export interface SayfaTanimi {
   // Sayfayı görmeyen ama bu veri işlemini taşıyan kişi de arama ucunu kullanır (operatör emirleri kendi istasyonunda arar).
   // Neyi bulacağını uç daraltır; kabuk yalnız kaynağı açar.
   aramaIslemi?: `${string}.${string}`;
+}
+
+export const sayfaIslemleri = (sayfa: Pick<SayfaTanimi, 'islem' | 'veya'>): readonly string[] => [sayfa.islem, ...(sayfa.veya ?? [])];
+
+export const sayfaGorunurMu = (sayfa: Pick<SayfaTanimi, 'islem' | 'veya'>, islemler: readonly string[]): boolean =>
+  sayfaIslemleri(sayfa).some((i) => islemler.includes(i));
+
+// Sayfanın içinde (ikinci menüsünde) geçerli işlemler: sayfayı yalnız `veya` ile görende yalnız o `veya` işlemleri, ötekinde hepsi.
+// Böylece veya ile açılan sayfa, kişinin öteki işlemleriyle (ör. telefon profilinde düşen sayfa.arkon'a rağmen kalan arkon.amir)
+// bütün maddelerini açmaz. Sayfayı hiç görmeyenin süzgeci değişmez.
+export function kokIslemleri(sayfa: Pick<SayfaTanimi, 'islem' | 'veya'>, islemler: readonly string[]): readonly string[] {
+  const veyaIle = (sayfa.veya ?? []).filter((i) => islemler.includes(i));
+  return islemler.includes(sayfa.islem) || veyaIle.length === 0 ? islemler : veyaIle;
 }
 
 export const menudeGorunur = (sayfa: Pick<SayfaTanimi, 'yol' | 'menudeGizli'>): boolean => sayfa.menudeGizli !== true;
