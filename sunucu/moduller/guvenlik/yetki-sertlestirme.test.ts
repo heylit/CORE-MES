@@ -30,6 +30,7 @@ describe('guvenlik: yetki sertleştirmesi (4119)', () => {
   let ayarciCerezi = '';
   let yoneticiId = 0;
   let ayarciId = 0;
+  let rolId = 0;
   const o = (): TestVeritabani => {
     if (!ortam) throw new Error('Test veritabanı açılamadı (TMIV2_PG_* ve TMIV2_PG_TEST_DATABASE ayarlarını denetleyin).');
     return ortam;
@@ -64,6 +65,7 @@ describe('guvenlik: yetki sertleştirmesi (4119)', () => {
     // Ayar yazma yetkisi olan, güvenlik yöneticisi olmayan rol; kişi yönetici rolüyle doğar, rolü uçtan değişir.
     const rol = await ortam.vt.tek<{ id: number }>("INSERT INTO rol (kod, ad) VALUES ('orn_ayar_yazici', 'ORN Ayar Yazıcı') RETURNING id");
     assert.ok(rol);
+    rolId = rol.id;
     await ortam.vt.sorgu("INSERT INTO rol_islemi (rol_id, islem) VALUES ($1, 'ayarlar.yaz')", [rol.id]);
     const yoneticiRolu = await ortam.vt.tek<{ id: number }>("SELECT id FROM rol WHERE kod = 'yonetici'");
     assert.ok(yoneticiRolu);
@@ -102,14 +104,17 @@ describe('guvenlik: yetki sertleştirmesi (4119)', () => {
     assert.equal(await ayarDegeri('guvenlik.engel-adres-taramasi'), 'kaydet');
   });
 
-  test('rol ve güvenlik ayarı değişikliği yapan kişiye yüksek önemli alarm açar; güvenlik dışı ayar alarm açmaz', async () => {
+  test('rol, rol yetkisi, ek yetki ve güvenlik ayarı değişikliği yapan kişiye yüksek önemli alarm açar; güvenlik dışı ayar açmaz', async () => {
+    // Rol yetki matrisi ve kişiye ek yetki (Test1 D2): ikisi de alarm sayısına girer.
+    assert.equal((await istek(yoneticiCerezi, 'POST', `/roller/${String(rolId)}/islem-degistir`, { islem: 'kisiler.oku', verildi: true })).durum, 200);
+    assert.equal((await istek(yoneticiCerezi, 'POST', `/kisiler/${String(ayarciId)}/ek-islem-degistir`, { islem: 'kisiler.oku', verildi: true })).durum, 200);
     await tara();
     const alarmlar = await degisimAlarmlari();
     const yonetici = alarmlar.find((a) => a.kisiId === yoneticiId);
     assert.ok(yonetici, JSON.stringify(alarmlar));
     assert.equal(yonetici.onem, 'yuksek');
-    // Kurulumdaki rol atama ve alma ile önceki testteki güvenlik ayarı: üç değişiklik.
-    assert.ok(yonetici.gozlenenSayi >= 3, String(yonetici.gozlenenSayi));
+    // Kurulumdaki rol atama ve alma, önceki testteki güvenlik ayarı, rol yetkisi ve ek yetki: beş değişiklik.
+    assert.equal(yonetici.gozlenenSayi, 5);
     // Ayarcı yalnız güvenlik dışı ayarı yazdı (güvenlik ayarı denemeleri reddedildi): alarm yok.
     assert.equal(alarmlar.filter((a) => a.kisiId === ayarciId).length, 0);
   });
