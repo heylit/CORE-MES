@@ -1,6 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Link, Navigate, useLocation, useParams, useSearchParams } from 'react-router-dom';
+import { Link, Navigate, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import type {
   GeometriAnalizCevabi, GeometriDurumu, GeometriGuncelRevizyonCevabi, GeometriHamCevabi, GeometriModelListeCevabi, GeometriModelSatiri, GeometriOzellik,
   GeometriOzellikCevabi, HamStokOnerisi,
@@ -41,7 +41,7 @@ async function ikiliOku(yol: string, sinyal?: AbortSignal): Promise<Uint8Array> 
 const yetkiyse = (hata: unknown, ekran: string): string =>
   hata instanceof ApiHatasi && hata.durum === 403 ? '3D Atölyesi için yetkiniz yok.' : hataIletisi(hata, ekran);
 
-function ModelListesi({ secili, sec }: { secili: number | null; sec: (s: GeometriModelSatiri) => void }) {
+function ModelListesi({ secili, sec, bulundu }: { secili: number | null; sec: (s: GeometriModelSatiri) => void; bulundu: (s: GeometriModelSatiri) => void }) {
   const [sayfa, sayfaYaz] = useState(1);
   const [ara, araYaz] = useState('');
   const [durum, durumYaz] = useState('');
@@ -59,6 +59,9 @@ function ModelListesi({ secili, sec }: { secili: number | null; sec: (s: Geometr
   // Listedeki önizleme karesi (2396): malzemenin küçük resmi, sayfa için tek istekle; resmi olmayan satırda yer tutucu ikon
   // (kare yokken revizyon başına istek atılıp 404 alınmaz).
   const kareler = useKucukResimler('malzemeler', sorgu.data?.satirlar.map((s) => s.malzemeNo) ?? []);
+  // Adresten ya da saklanan seçimden açılan model tıklanmadan seçilir; satırı listede görünürse başlığa verilir.
+  const bulunan = sorgu.data?.satirlar.find((s) => s.revizyonId === secili) ?? null;
+  useEffect(() => { if (bulunan !== null) bulundu(bulunan); }, [bulunan, bulundu]);
   return (
     <section className="tc-g3b-liste" aria-label="Modeller">
       <div className="tc-g3b-suzgec">
@@ -566,6 +569,25 @@ function ModelAyrintisi({ satir, revizyonId, yonlendir, calisma }: {
   );
 }
 
+// 3846 b: seçili parçanın rotası Ürün ve Rotalar'da açılır; Talimat Stüdyosu orada adımın Belgeler bölümünden açılır (yayında
+// talimatı olmayan adımda da). Düğme Reçete ve Rota sayfasını görebilene çıkar; stüdyoda yazma yine rota.talimat-yaz ister.
+const URUN_VE_ROTALAR = '/recete-rota/schema';
+function StudyoKisayolu({ satir }: { satir: GeometriModelSatiri }) {
+  const git = useNavigate();
+  const { bildir } = useBildirim();
+  return (
+    <Yetkili islem="sayfa.recete-rota">
+      <Dugme tur="ikincil" simge="cube" title={`${satir.malzemeKodu} rotasını Ürün ve Rotalar'da açar`}
+        onClick={() => {
+          bildir('bilgi', `${satir.malzemeKodu} rotası açıldı. Adımı seçin; Talimat Stüdyosu adımın Belgeler bölümündedir.`);
+          void git(`${URUN_VE_ROTALAR}?urun=${String(satir.malzemeNo)}`);
+        }}>
+        Talimat Stüdyosu
+      </Dugme>
+    </Yetkili>
+  );
+}
+
 // Alt menü bağlantısı sorgu taşımaz (kabuk maddenin yolunu açar): seçili model sekme boyunca saklanır, çalışma değişince geri yazılır.
 const SON_REV = 'geometri.son-rev';
 function sonRevOku(): number | null {
@@ -597,6 +619,9 @@ export function Atolye3B() {
   const { ekler } = useModelYetkisi();
   const [ekleAcik, ekleAcikYaz] = useState(false);
   const sec = (s: GeometriModelSatiri) => { bosaldiYaz(false); satirYaz(s); adresYaz({ rev: String(s.revizyonId) }); };
+  // Tıklanmadan açılan modelin listedeki satırı yalnız başlıktaki kısa yol içindir; ayrıntının açılışını değiştirmez.
+  const [bulunan, bulunanYaz] = useState<GeometriModelSatiri | null>(null);
+  const bulundu = useCallback((s: GeometriModelSatiri) => { bulunanYaz(s); }, []);
   const yonlendir = useCallback((rev: number) => { satirYaz(null); adresYaz({ rev: String(rev) }, { replace: true }); }, [adresYaz]);
   useEffect(() => {
     if (revizyonId === null) return;
@@ -606,13 +631,15 @@ export function Atolye3B() {
   if (calisma === null) return <Navigate to={`${KOK}${search}`} replace />;
   const c = CALISMALAR[calisma];
   const taslak = satir !== null && satir.revizyonId === revizyonId && satir.yayinda === false ? satir : null;
+  const seciliSatir = [satir, bulunan].find((x) => x !== null && x.revizyonId === revizyonId) ?? null;
   return (
     <div className="tc-g3b">
       <SayfaBasligi baslik="3D Atölyesi" simge="expand" alt={`${c.baslik}: ${c.alt}`}
+        {...(seciliSatir === null ? {} : { ek: <StudyoKisayolu satir={seciliSatir} /> })}
         {...(ekler ? { birincil: { etiket: 'Model ekle', simge: 'plus' as const, yap: () => { ekleAcikYaz(true); } } } : {})} />
       {ekleAcik && <ModelEkle kapat={() => { ekleAcikYaz(false); }} eklendi={() => undefined} />}
       <div className={`tc-g3b-izgara${revizyonId === null ? '' : ' tc-g3b-secili'}`}>
-        <ModelListesi secili={revizyonId} sec={sec} />
+        <ModelListesi secili={revizyonId} sec={sec} bulundu={bulundu} />
         <section className="tc-g3b-sag" aria-label="Model ayrıntısı">
           {revizyonId === null ? <DurumKutusu durum="bos" mesaj="Soldan bir model seçin." /> : (
             <>

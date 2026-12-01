@@ -27,6 +27,23 @@ const menuSec = (bolge: HTMLElement, ad: string) => {
 const tabloyuKapat = (bolge: HTMLElement) => { fireEvent.click(within(bolge).getByRole('button', { name: /Akış şeması/ })); };
 
 describe('R1 Ürün ve rotalar: izinli', () => {
+  it('başka modülden gelen ?urun= bağlantısı o ürünün rotasını açar; bilinmeyen ürün yok sayılır (3846 b)', async () => {
+    const d = rotaDurumu();
+    const ikinci = { ...d.items![0]!, id: '13', kayitNo: 13, code: 'ORN-0013', name: 'Örnek kapak' };
+    const rev13 = { ...revizyonOrnegi('72', 'A', 'yururlukte', 1, [adimOrnegi({ id: 'o20', seq: 20, opNo: 20, name: 'Frezeleme' })]), itemId: '13' };
+    const durum = { ...d, items: [...d.items!, ikinci], routes: { ...d.routes, 13: rev13.data }, routeRevs: [...d.routeRevs!, rev13] };
+    sunucuKur(YONETICI, { durum: () => json(200, durum) });
+    rrAc('/recete-rota/schema?urun=13');
+    const bolge = await bolumAc();
+    expect((within(bolge).getByRole('combobox', { name: 'Şemadaki ürün' }) as HTMLSelectElement).value).toBe('13');
+    expect(await within(bolge).findByRole('button', { name: /^OP 20 / })).toBeTruthy();
+    cleanup();
+    sunucuKur(YONETICI, { durum: () => json(200, durum) });
+    rrAc('/recete-rota/schema?urun=999');
+    const bolge2 = await bolumAc();
+    expect((within(bolge2).getByRole('combobox', { name: 'Şemadaki ürün' }) as HTMLSelectElement).value).toBe('11');
+  });
+
   it('tam ekran düğmesi şemada ve tabloda durur; "Tam ekrandan çık" ve Esc tam ekrandan çıkarır (B-2482-R3)', async () => {
     sunucuKur(YONETICI, { durum: () => json(200, rotaDurumu()) });
     rrAc('/recete-rota/schema');

@@ -420,6 +420,32 @@ describe('3B adım stüdyosu (3209 a, A Adım şeridi)', () => {
     expect(yazilan[0]).toMatchObject({ taslakSurum: 3, sahne: { adimlar: [{ sira: 3, hareket: { parcalar: [2], yon: '+X' } }] } });
   });
 
+  it('yayında talimat yokken yazabilen stüdyoyu açar: Metin sekmesinde adım eklenir, ilk taslak sürümsüz kaydedilir (3846 b)', async () => {
+    const bos: TalimatlarCevabi = { surumler: [], taslak: null };
+    const yazilan = kur(YAZAN, { talimat: bos });
+    const pencere = await studyoAc('3B adım stüdyosu');
+    expect(within(pencere).getByText(/Talimat stüdyosu · yayında sürüm yok/)).toBeTruthy();
+    expect(await within(pencere).findByText(/yayında talimat yok, ilk taslak burada yazılır/)).toBeTruthy();
+    expect(within(pencere).getByRole('tab', { name: /Metin ve kontrol/ }).getAttribute('aria-selected')).toBe('true');
+    expect(within(pencere).getByText('En az bir adım gerekir.')).toBeTruthy();
+    fireEvent.click(within(pencere).getByRole('button', { name: 'Adım ekle' }));
+    fireEvent.change(within(pencere).getByLabelText(/^Başlık/), { target: { value: 'ORN pimi tak' } });
+    fireEvent.click(within(pencere).getByRole('button', { name: 'Taslağı kaydet' }));
+    await waitFor(() => { expect(yazilan).toHaveLength(1); });
+    expect(yazilan[0]).toMatchObject({ opNo: 10, okunanSurum: null, taslakSurum: null, adimlar: [{ baslik: 'ORN pimi tak' }], sahne: null });
+  });
+
+  it('yayında talimat yokken yalnız okuyan stüdyo düğmesini görmez (3846 b)', async () => {
+    kur({ ...OKUYAN, islemler: [...OKUYAN.islemler, 'geometri.oku'] }, { talimat: { surumler: [], taslak: null } });
+    rrAc('/recete-rota/schema');
+    const bolge = await screen.findByRole('region', { name: 'Ürün ve rotalar' });
+    fireEvent.click(await within(bolge).findByRole('button', { name: 'OP 10 Tornalama' }));
+    const panel = within(bolge).getByRole('complementary', { name: 'Düzenleme paneli' });
+    fireEvent.click(within(panel).getByRole('tab', { name: /^Belgeler/ }));
+    await within(panel).findByText(/Yayında talimat yok/);
+    expect(within(panel).queryByRole('button', { name: /3B/ })).toBeNull();
+  });
+
   it('talimat yazma yetkisi olmayan sahneyi yalnız izler: düzenleme paneli ve kayıt yok', async () => {
     kur({ ...OKUYAN, islemler: [...OKUYAN.islemler, 'geometri.oku'] });
     const pencere = await studyoAc('3B sahneyi izle');
