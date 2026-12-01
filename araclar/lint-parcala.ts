@@ -7,7 +7,7 @@ import { ESLint } from 'eslint';
 // Tek eslint süreci tip bilgili kurallar için bütün tsconfig programlarını aynı bellekte kurar ve 4 GB yığını aşar (kart #143).
 // Dosyalar parçalara bölünür, her parça kendi sürecinde koşar: CI'da paralel işler, yerelde sırayla.
 
-export const PARCA_SAYISI = 4;
+export const PARCA_SAYISI = 5;
 const YIGIN_MB = 4096;
 
 // Dosyanın tip programı: eslint.config.js'deki parserOptions.project sırasıyla, ilk kapsayan tsconfig. paylasilan iki
@@ -30,8 +30,9 @@ interface Parca {
   dosyalar: string[];
 }
 
-// Programlara parça sayısı dosya payıyla verilir. Payı yarım parçadan küçük program kendi parçasını almaz, en hafif
-// parçaya eklenir: iki program kurar ama küçük programın maliyeti düşüktür. Grup, programının en hafif parçasına girer.
+// Programlara parça sayısı dosya payıyla verilir; grup, programının en hafif parçasına girer. Parça sayısı yettiğinde her
+// program en az bir parça alır: az dosyalı program da bütün programını kurar, ekran programı sunucu parçasına katılınca
+// yığın 4 GB'yi aşıyordu. Yetmezse payı yarım parçadan küçük program en hafif parçaya eklenir.
 export function parcala(dosyalar: readonly string[], n: number): string[][] {
   if (!Number.isInteger(n) || n < 1) throw new Error(`Parça sayısı geçersiz: ${String(n)}`);
   const gruplar = new Map<string, string[]>();
@@ -53,6 +54,14 @@ export function parcala(dosyalar: readonly string[], n: number): string[][] {
   // Yuvarlama toplamı n'den saptırır; fark en büyük programdan alınır ya da ona verilir.
   const fark = n - paylar.reduce((s, p) => s + p, 0);
   if (paylar.length > 0) paylar[0] = Math.max(1, (paylar[0] ?? 0) + fark);
+  if (n >= paylar.length) {
+    paylar.forEach((pay, i) => {
+      if (pay > 0) return;
+      const veren = paylar.indexOf(Math.max(...paylar));
+      paylar[veren] = (paylar[veren] ?? 0) - 1;
+      paylar[i] = 1;
+    });
+  }
 
   const parcalar: Parca[] = [];
   const kucukler: string[][] = [];
