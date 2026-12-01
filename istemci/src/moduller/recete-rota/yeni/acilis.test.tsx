@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, screen, waitFor } from '@testing-library/react';
 import type { Kullanici } from '#paylasilan/kullanici.ts';
-import { json, OKUYAN, rrAc, sunucuKur, YONETICI } from './test-ortak.tsx';
+import { json, OKUYAN, rrAc, SAYFASIZ, sunucuKur, YONETICI } from './test-ortak.tsx';
 
 // Genel arama ve komutların açtığı adresler (kart #1241, 1230 a): `?kayit=` seçili kaydı, `?yeni=` bölümün yeni kayıt penceresini açar.
 // Pencere yalnız düğmesini gören kişiye açılır; yazma yine pencerenin ucundadır.
@@ -44,6 +44,21 @@ describe('Reçete ve Rota adresle açılış: izinli', () => {
     sunucuKur(YAZAN, { yazmalar: KUTUPHANE });
     rrAc('/proses/sartnameler?yeni=talimat');
     expect(await screen.findByRole('dialog', { name: 'Yeni talimat şablonu' })).toBeTruthy();
+  });
+});
+
+describe('4099: Şartname ve talimatlar Proses adresinde', () => {
+  it('eski adres sorgusuyla birlikte yeni adrese yönlenir: ?yeni=sartname pencereyi açar', async () => {
+    sunucuKur(YAZAN, { yazmalar: KUTUPHANE });
+    rrAc('/recete-rota/sartnameler?yeni=sartname');
+    expect(await screen.findByRole('dialog', { name: 'Yeni şartname' })).toBeTruthy();
+  });
+
+  it('rota okuma yetkisi olmayana sayfa yerine yetki iletisi çıkar', async () => {
+    sunucuKur(SAYFASIZ);
+    rrAc('/proses/sartnameler');
+    expect(await screen.findByText('Şartname ve talimatlar için yetkiniz yok.')).toBeTruthy();
+    expect(screen.queryByRole('heading', { name: 'Şartname ve talimatlar', level: 2 })).toBeNull();
   });
 });
 
