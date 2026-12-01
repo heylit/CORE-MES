@@ -193,3 +193,27 @@ test.describe('dokunmatik', () => {
     expect(ag.yazmalar, 'paneli açmak yazmaz').toEqual([]);
   });
 });
+
+// 3950 b: Transfer'de Ekle düğmesi arama kutusunun yanında ve hizasındadır (telefonda da); ipucu boyunca uzamaz.
+test('Transfer: Ekle düğmesi Malzeme ekle kutusunun yanında, aynı hizada', async ({ page, ag, ac }) => {
+  await ac('/stok/sepet');
+  const kutu = page.getByLabel('Malzeme ekle', { exact: true });
+  const ekle = page.getByRole('button', { name: 'Ekle', exact: true });
+  await expect(kutu).toBeVisible();
+  const hizali = async (ad: string) => {
+    const [k, e] = [await kutu.boundingBox(), await ekle.boundingBox()];
+    expect(k !== null && e !== null, ad).toBe(true);
+    if (k === null || e === null) return;
+    expect(e.x, `${ad}: Ekle kutunun sağında`).toBeGreaterThanOrEqual(k.x + k.width);
+    expect(Math.abs((e.y + e.height / 2) - (k.y + k.height / 2)), `${ad}: Ekle kutuyla aynı hizada`).toBeLessThanOrEqual(k.height / 2);
+    expect(e.height, `${ad}: Ekle ipucu boyunca uzamaz`).toBeLessThanOrEqual(k.height * 1.5);
+  };
+  await hizali('genişlik');
+  // 360'ta %130 yazı ≈ 277 px: etiket kırılırsa Ekle kutudan kayar.
+  if ((page.viewportSize()?.width ?? 0) === 360) {
+    await page.setViewportSize({ width: 277, height: 600 });
+    await hizali('277 px');
+  }
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), 'sayfa yana taşıyor').toBeLessThanOrEqual(0);
+  expect(ag.hatalar).toEqual([]);
+});

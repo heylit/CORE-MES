@@ -603,6 +603,14 @@ a.tc-stok-kpi:hover, a.tc-stok-kpi:focus-visible { background: var(--panel2); }
   ol.tc-stok-akis { display: flex; overflow-x: auto; scroll-snap-type: x proximity; overscroll-behavior-x: contain; padding-block-end: var(--b-1); }
   ol.tc-stok-akis > li { flex: 0 0 min(80%, 15rem); scroll-snap-align: start; }
 }
+/* Transfer'in Malzeme ekle satırı: Ekle arama kutusunun hizasında, telefonda da kutunun yanında (3950 b). Görünmez ilk satır
+   etiketin yerini tutar; etiket tek satırda kalır ki büyük yazıda hiza bozulmasın. Hata kutusu ve pencere iki sütuna yayılır. */
+.tc-stok-ekle-satir { align-items: start; }
+.tc-stok-ekle-satir > .tc-stok-eylem { flex-direction: column; align-items: flex-start; gap: var(--b-1); }
+.tc-stok-ekle-satir > .tc-stok-eylem::before { content: "\00a0"; font-size: var(--yazi-s); font-weight: 700; }
+.tc-stok-ekle-satir .tc-alan-etiket { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tc-stok-ekle-satir > :nth-child(n + 3) { grid-column: 1 / -1; }
+@media (max-width: 767px) { .tc-stok-ekle-satir { grid-template-columns: minmax(0, 1fr) auto; } }
 
 /* Refakat kartları sade düzen (2907, 2912 a): yere göre süzgeç, panelde işlemler ve rota adımları; analiz istenince açılır. */
 .tc-refakat-kumeler { display: flex; flex-wrap: wrap; gap: var(--b-1); padding: var(--b-2) var(--b-4); border-block-end: var(--cizgi-ince) solid var(--edge); }
