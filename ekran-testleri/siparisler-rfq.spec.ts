@@ -114,8 +114,16 @@ test('Dilim 3 ve 4001-1: değerlendirme ve GO / NO-GO kartta yerinde açılır, 
   const d = await rfqHazirla('degerlendirmede');
   test.skip(d === null, 'örnek veride müşteri firması yok');
   await ac(`/siparisler/rfq/${String(d?.id)}`);
-  await expect(page.getByText(/^Bitirmek için eksik: /)).toBeVisible();
+  // 4054: eksikler bitir düğmesinin yanında uyarı kutusunda; kutu 360, 768 ve 1280'de taşmadan okunur.
+  const eksik = page.getByRole('status').filter({ hasText: 'Değerlendirmeyi bitirmek için eksik' });
+  await expect(eksik).toBeVisible();
+  expect(await eksik.evaluate((o) => o.scrollWidth - o.clientWidth), 'eksik kutusu yatay taşma').toBeLessThanOrEqual(0);
   await expect(page.getByRole('button', { name: 'Değerlendirmeyi bitir' })).toBeDisabled();
+  await page.getByRole('tab', { name: 'GO/NO-GO' }).click();
+  await expect(page.getByText('Değerlendirme bitmedi; eksik:')).toBeVisible();
+  expect((await tasmaOlc(page)).belge, 'GO/NO-GO eksik listesi yatay taşma').toBeLessThanOrEqual(0);
+  await page.getByRole('button', { name: 'Ön teknik sekmesine git' }).click();
+  await expect(page.getByRole('tab', { name: 'Ön teknik' })).toHaveAttribute('aria-selected', 'true');
   // Arayüz dilim 3 ORTA 1: kart başlığı ve iki işlem 360'ta sarar, sayfa yatay taşmaz.
   expect((await tasmaOlc(page)).belge, 'değerlendirmedeki kayıt yatay taşma').toBeLessThanOrEqual(0);
   await page.getByRole('button', { name: 'Değerlendir', exact: true }).click();
@@ -126,6 +134,14 @@ test('Dilim 3 ve 4001-1: değerlendirme ve GO / NO-GO kartta yerinde açılır, 
   expect((await tasmaOlc(page)).belge, 'yerinde değerlendirme yatay taşma').toBeLessThanOrEqual(0);
   const pencereTasma = await pencere.evaluate((o) => o.scrollWidth - o.clientWidth);
   expect(pencereTasma, 'form içi yatay taşma').toBeLessThanOrEqual(0);
+  // 4056: düzenleme açıkken başka sekmeye geçince yalnız seçili panel görünür; form gizli durur, geri dönünce açık.
+  await page.getByRole('tab', { name: 'GO/NO-GO' }).click();
+  await expect(page.getByText(/^Kaydedilmemiş düzenleme: Ön teknik/)).toBeVisible();
+  await expect(pencere).toBeHidden();
+  const gorunenPanel = await page.locator('[role="tabpanel"]').evaluateAll((p) => p.filter((o) => (o as HTMLElement).offsetHeight > 0).length);
+  expect(gorunenPanel, 'görünen sekme paneli').toBe(1);
+  await page.getByRole('button', { name: 'Düzenlemeye dön' }).click();
+  await expect(pencere).toBeVisible();
   await pencere.getByRole('button', { name: 'Vazgeç' }).click();
   await expect(pencere).toHaveCount(0);
 
