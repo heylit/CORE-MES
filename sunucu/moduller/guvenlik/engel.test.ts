@@ -165,11 +165,47 @@ describe('guvenlik: otomatik cihaz engeli (4119)', () => {
     }
   });
 
+  test('sürekli muafiyet: bu makine (::1) ve ters vekil adresi, yönetici oturumu olmadan da engellenmez', async () => {
+    // ::1'den yönetici oturumu yoktur (yönetici 127.0.0.1'den girdi); muafiyet yalnız sürekli listeden gelir.
+    const vekil = '10.67.0.5';
+    const onceki = process.env.TMIV2_VEKIL_ADRESI;
+    process.env.TMIV2_VEKIL_ADRESI = vekil;
+    try {
+      const kontrol = yeniIp();
+      await tarama('::1');
+      await tarama(vekil);
+      await tarama(kontrol);
+      await tara();
+      assert.equal((await ipEngelleri('::1')).length, 0);
+      assert.equal((await ipEngelleri(vekil)).length, 0);
+      assert.equal((await ipEngelleri(kontrol)).length, 1);
+      assert.equal((await istek('GET', '/oturum', '::1')).durum, 200);
+      assert.equal((await istek('GET', '/oturum', vekil)).durum, 200);
+    } finally {
+      if (onceki === undefined) delete process.env.TMIV2_VEKIL_ADRESI;
+      else process.env.TMIV2_VEKIL_ADRESI = onceki;
+    }
+  });
+
+  test('giriş engeli ilk PIN belirleme kapısında da 429 verir', async () => {
+    const ip = yeniIp();
+    await cokAd(ip);
+    await tara();
+    const c = await istek('POST', '/oturum/pin-belirle', ip, { govde: { kullaniciAdi: 'yonetici', geciciPin: '1234', yeniPin: '5678' } });
+    assert.deepEqual([c.durum, c.govde], [429, { kod: 'COK_ISTEK', mesaj: ENGEL_ILETISI }]);
+    // Engelsiz cihazdan aynı istek kapıdan geçer (kural reddi 429 değildir).
+    const serbest = await istek('POST', '/oturum/pin-belirle', yeniIp(), { govde: { kullaniciAdi: 'yonetici', geciciPin: '1234', yeniPin: '5678' } });
+    assert.notEqual(serbest.durum, 429, JSON.stringify(serbest.govde));
+  });
+
   test('kip: yalnız kaydet engellemez ama listeye yazar, tekrar yazmaz; kapalı hiçbir şey yazmaz', async () => {
     await ayar('guvenlik.engel-adres-taramasi', 'kaydet');
     const ip = yeniIp();
     await tarama(ip);
     await tara();
+    await tara();
+    // Kayıt sürerken gelen yeni olay ikinci kayıt açmaz.
+    await tarama(ip, 1);
     await tara();
     const kayitlar = await ipEngelleri(ip);
     assert.deepEqual(kayitlar.map((e) => [e.kip, e.durum]), [['kaydet', 'kayit']]);
