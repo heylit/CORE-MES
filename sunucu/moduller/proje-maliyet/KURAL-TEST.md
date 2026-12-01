@@ -21,7 +21,7 @@
 | PM-17 | Defterdeki bitmiş iş emri defterden okunur, açık iş güncel fiyatla | kurallar.test.ts "PM-17" |
 | PM-18 | Dondur ucu yok (236 a): ekran deftere yazamaz, 404 | proje-maliyet.test.ts "PM-18" |
 | PM-19 | Defter yalnız ekleme; aynı iş emri ikinci kez yazılmaz; ücretler satırda | proje-maliyet.test.ts "PM-19"; ekran yalnız okur: ProjeMaliyeti.test.tsx |
-| PM-18 (kural) | İş emri kaydı: plan rota süresi x istasyon saat maliyeti, gerçek ölçülen süre; başlamamış iş 0, ayar olayı yoksa ayar null, işçilik planı null; fason siparişten | kurallar.test.ts "PM-18" |
+| PM-18 (kural) | İş emri kaydı: plan rota süresi x istasyon saat maliyeti, gerçek ölçülen süre; başlamamış iş 0, ayar olayı yoksa ayar null, işçilik planı null; fason planı siparişten, gerçeği sipariş x tamamlanma (4113) | kurallar.test.ts "PM-18", "4113" |
 | PM-20 | Projenin iş emri bağlı: istasyon maliyeti yoksa eksik bildirilir; varsa plan 900, gerçek 0 | proje-maliyet.test.ts "PM-20" |
 | PM-21 (kural) | Genel gider (206 a): makine ya da makinesi atanmamış istasyon adımına (işleme + ayar) saati x saat başı oran; kişi ve fason adımı yük almaz; oran ya da süre yoksa null. H8: kural tek yerde (`genelGiderYukAlir`, `genelGiderTutari`), `disari.ts` ile teklif maliyetine de verilir | kurallar.test.ts "PM-21", "H8 tek genel gider kuralı" |
 | PM-22 | Finans oranı girilince genel gider kalemi toplama girer; oran yoksa `genel_gider_orani_yok` ve kalem toplam dışı | proje-maliyet.test.ts "PM-20", "PM-22"; kurallar.test.ts "H8 genel gider eksikleri" |

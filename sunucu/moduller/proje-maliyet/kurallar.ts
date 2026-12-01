@@ -348,8 +348,9 @@ export interface IsEmriGirdisi {
 
 // PM-18: iş emrinin maliyet kaydı. Plan: işleme = birim süre x adet x istasyon saat maliyeti, ayar = rota ayar süresi x aynı maliyet;
 // işçiliğin planı yoktur (null, toplamdan çıkar). Gerçek: makine kullanımı ve ayar süresi x istasyon maliyeti, katılım x kişi maliyeti.
-// Başlamamış işin gerçeği sıfırdır; başlamış işte ayar olayı yoksa ayar bilinmez. Fasonun planı da gerçeği de bağlı fason siparişidir;
-// fason adımında sipariş yoksa plan bilinmez, gerçek sıfırdır.
+// Başlamamış işin gerçeği sıfırdır; başlamış işte ayar olayı yoksa ayar bilinmez. Fasonun planı bağlı fason siparişidir; gerçeği
+// siparişin adımın tamamlanma oranı kadarıdır (4113): sipariş açılınca tamamı gerçek yazılsaydı aynı tutar kalan planda da durur, katkıdan
+// iki kez düşer ve başlamamış fason sahte aşım gösterirdi. Fason adımında sipariş yoksa plan bilinmez, gerçek sıfırdır.
 // Genel gider PM-21 işlevleriyle yüklenir.
 export function isEmriKaydi(g: IsEmriGirdisi, bugun: string): MaliyetKaydi {
   const basladi = g.durum !== 'bekliyor';
@@ -373,7 +374,7 @@ export function isEmriKaydi(g: IsEmriGirdisi, bugun: string): MaliyetKaydi {
   }
   if (g.fason.satirlar.length > 0) {
     plan.fason = g.fason.toplam;
-    gercek.fason = g.fason.toplam;
+    gercek.fason = g.fason.toplam === null ? null : g.fason.toplam * tamamlanmaOrani({ bitti: g.durum === 'tamam', adet: g.adet, saglam: g.saglam });
   } else if (g.kaynakTur === 'fason') {
     plan.fason = null;
     gercek.fason = 0;
