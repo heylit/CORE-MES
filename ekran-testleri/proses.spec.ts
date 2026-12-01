@@ -365,6 +365,39 @@ test('Proses panosu: parçalar özetle ve sekiz halkayla, varsayılan AP notu, s
   expect(ag.yazmalar, 'pano yalnız okur').toEqual([]);
 });
 
+// 4075: PFMEA sayfası parça seçilmeden PFMEA listesiyle açılır; satır matrisi açar, "PFMEA listesi" geri döner.
+const PFMEA_LISTESI = {
+  apVarsayilan: false,
+  satirlar: [
+    ...PANO.satirlar,
+    { malzeme: { no: 3, kod: 'ORN-PRC-2210', ad: 'Deneme yatak kapağı' }, rotaRevizyonu: 'A', acikEmir: 0,
+      pfmea: { zincir: 7, yuksek: 0, orta: 3, dusuk: 4, yuksekAcik: 0, oncelikYok: 0, acikAksiyon: 2 }, nc: null },
+    { malzeme: { no: 4, kod: 'ORN-PRC-3105', ad: 'Deneme mil burcu' }, rotaRevizyonu: 'C', acikEmir: 3,
+      pfmea: { zincir: 0, yuksek: 0, orta: 0, dusuk: 0, yuksekAcik: 0, oncelikYok: 0, acikAksiyon: 0 }, nc: { program: 1, onaysiz: 0 } },
+    { malzeme: { no: 5, kod: 'ORN-PRC-4410', ad: 'Deneme pompa gövdesi' }, rotaRevizyonu: 'B', acikEmir: 1,
+      pfmea: { zincir: 12, yuksek: 3, orta: 5, dusuk: 4, yuksekAcik: 2, oncelikYok: 1, acikAksiyon: 4 }, nc: { program: 3, onaysiz: 0 } },
+  ],
+};
+
+test('PFMEA listesi (4075): parçasız açılışta tablo, süzgeç sayılı, satır matrisi açar, geri dönülür; yatay taşma yok', async ({ page, ag, ac }, bilgi) => {
+  await page.route('**/api/proses/pano', (r) => r.fulfill({ json: PFMEA_LISTESI }));
+  await page.route('**/api/proses/parca?*', (r) => r.fulfill({ json: CEVAP }));
+  await page.route('**/api/proses/pfmea?*', (r) => r.fulfill({ json: PFMEA }));
+  await ac('/proses/pfmea');
+  const tablo = page.getByRole('table', { name: 'PFMEA listesi' });
+  await expect(tablo.getByText('ORN-PRC-4410')).toBeVisible();
+  await expect(tablo.getByText('Başlatılmadı')).toBeVisible();
+  await expect(page.getByRole('button', { name: /Yüksek AP açık \(2\)/ }).or(page.getByRole('radio', { name: /Yüksek AP açık \(2\)/ })).first()).toBeVisible();
+  expect((await tasmaOlc(page)).belge, 'yatay taşma').toBeLessThanOrEqual(0);
+  await page.screenshot({ path: bilgi.outputPath('proses-pfmea-listesi.png'), fullPage: true });
+  await tablo.getByText('ORN-PRC-1042').click();
+  await expect(page.getByText('Cep derinliği üst sınır dışı').first()).toBeVisible();
+  await page.getByRole('button', { name: 'PFMEA listesi' }).click();
+  await expect(tablo).toBeVisible();
+  expect(ag.hatalar).toEqual([]);
+  expect(ag.yazmalar).toEqual([]);
+});
+
 // Ön rota (3958): matris ağaç sırasında, satır ayrıntıyı adresle açar. Cevap sahte veridir; biçim on-rota.test.ts ile aynıdır.
 const OR_OZET = {
   operasyon: 3, torna: 1, freze: 1, besEksen: 0, dis: { sayi: 1, islemler: ['Sertleştirme'] }, isilIslem: ['Sertleştirme'], yuzeyKaplama: [],

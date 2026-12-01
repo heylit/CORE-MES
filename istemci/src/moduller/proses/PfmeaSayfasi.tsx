@@ -14,6 +14,7 @@ import { useYetki } from '../../ortak/veri/yetki.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { ApTablosuFormu, PfmeaFormu, pfmeaYaz } from './PfmeaFormu.tsx';
 import { PfmeaMatrisi, pfmeaCsv } from './PfmeaSekmesi.tsx';
+import { PfmeaListesi } from './PfmeaListesi.tsx';
 import { PfmeaSonuc } from './PfmeaSonuc.tsx';
 import { IS_OGESI_TURU, listeKur, rotaAdimlari, yeniSira, type RotaAdimi } from './pfmea.ts';
 import { adrestekiParca } from './yollar.ts';
@@ -346,9 +347,10 @@ export function PfmeaSayfasi() {
     <Kart baslik={m === undefined || m.no !== no ? 'PFMEA' : `PFMEA · ${m.kod}`} simge="alert">
       <div className="tc-proses">
         <div className="tc-proses-secim">
-          <MalzemeSecici etiket="Parça" deger={parca} sec={(k) => sec(k === null ? null : { id: k.id, kod: k.kod, ad: k.ad })} yerTutucu="Parça seçin" />
+          <MalzemeSecici etiket="Parça" deger={parca} sec={(k) => sec(k === null ? null : { id: k.id, kod: k.kod, ad: k.ad })} yerTutucu="Listede yoksa parça arayın" />
         </div>
-        {no === null ? <DurumKutusu durum="bos" mesaj="PFMEA'sını görmek için parça seçin." />
+        {no !== null && <div><Dugme simge="chev-left" onClick={() => { sec(null); }}>PFMEA listesi</Dugme></div>}
+        {no === null ? <PfmeaListesi ac={(r) => { sec({ id: r.malzeme.no, kod: r.malzeme.kod, ad: r.malzeme.ad ?? '' }); }} />
           : hata !== null ? <DurumKutusu durum="hata" hata={hata} yenile={() => { void parcaSorgusu.refetch(); void pfmeaSorgusu.refetch(); }} />
           : parcaSorgusu.data === undefined || pfmeaSorgusu.data === undefined ? <DurumKutusu durum="yukleniyor" />
           : <PfmeaEkrani key={no} parca={parcaSorgusu.data} veri={pfmeaSorgusu.data} />}

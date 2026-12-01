@@ -3,8 +3,9 @@ import { cleanup, fireEvent, render, screen, within } from '@testing-library/rea
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router-dom';
 import { BildirimSaglayici } from '../../ortak/arayuz/index.ts';
-import type { PfmeaCevabi, ProsesParcaCevabi } from '#paylasilan/sozlesme/proses.ts';
+import type { PfmeaCevabi, ProsesPanoCevabi, ProsesPanoSatiri, ProsesParcaCevabi } from '#paylasilan/sozlesme/proses.ts';
 import { PfmeaSayfasi } from './PfmeaSayfasi.tsx';
+import { pfmeaListeSay, pfmeaListeSuz } from './pano.ts';
 
 const islemler = vi.hoisted(() => ({ liste: ['proses.oku'] as string[] }));
 vi.mock('../../ortak/veri/yetki.ts', async (asil) => ({
@@ -37,6 +38,20 @@ const dolu: PfmeaCevabi = {
   balonlar: [{ no: 1, nominal: 'Ø42 H7', sinif: null, kritik: false }],
 };
 
+// Pano biçimi (pfmea.test.ts PN-2); 4075 PFMEA girişi bu listeyi kullanır.
+const panoSatiri = (no: number, kod: string, ek: Partial<ProsesPanoSatiri> = {}): ProsesPanoSatiri => ({
+  malzeme: { no, kod, ad: `ORN parça ${String(no)}` }, rotaRevizyonu: 'B', acikEmir: 0, pfmea: null, nc: null, ...ek,
+});
+const ozet = (ek: Partial<NonNullable<ProsesPanoSatiri['pfmea']>> = {}) => ({ zincir: 3, yuksek: 1, orta: 1, dusuk: 1, yuksekAcik: 0, oncelikYok: 0, acikAksiyon: 0, ...ek });
+const pano: ProsesPanoCevabi = {
+  apVarsayilan: false,
+  satirlar: [
+    panoSatiri(3, 'ORN-P-0877', { acikEmir: 1 }),
+    panoSatiri(5, 'ORN-P-2210', { pfmea: ozet({ acikAksiyon: 2 }) }),
+    panoSatiri(7, 'ORN-PRC-1042', { pfmea: ozet({ yuksekAcik: 1, acikAksiyon: 1 }) }),
+  ],
+};
+
 const json = (durum: number, govde: unknown) => new Response(JSON.stringify(govde), { status: durum });
 
 function sunucuKur(cevap: PfmeaCevabi) {
@@ -46,6 +61,7 @@ function sunucuKur(cevap: PfmeaCevabi) {
     const yol = adres.replace('/api', '');
     yollar.push(yol);
     if (istek?.method === 'POST') { govdeler.push(JSON.parse(String(istek.body))); return json(200, yol.endsWith('/yayinla') ? { revizyon: 1 } : { surum: 5 }); }
+    if (yol === '/proses/pano') return json(200, pano);
     if (yol.startsWith('/proses/parca?')) return json(200, parca);
     if (yol.startsWith('/proses/pfmea?')) return json(200, cevap);
     return json(404, { kod: 'BULUNAMADI', mesaj: 'Adres bulunamadı.' });
@@ -62,11 +78,28 @@ beforeEach(() => { islemler.liste = ['proses.oku', 'proses.pfmea-yaz']; });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 describe('PFMEA sayfası (3923-2)', () => {
-  it('parçasız açılış seçim ister; başlatılmamış parçada planlama formu PFMEA\'yı sürümsüz başlatır', async () => {
-    sunucuKur({ ...dolu, pfmea: null });
+  it('4075: liste PFMEA\'lı ve açık yüksek öncelikli parçayı önce dizer; süzgeç sayıları', () => {
+    expect(pfmeaListeSuz(pano.satirlar, 'hepsi', '').map((x) => x.malzeme.kod)).toEqual(['ORN-PRC-1042', 'ORN-P-2210', 'ORN-P-0877']);
+    expect(pfmeaListeSuz(pano.satirlar, 'yok', '').map((x) => x.malzeme.no)).toEqual([3]);
+    expect(pfmeaListeSuz(pano.satirlar, 'aksiyon', 'parça 5').map((x) => x.malzeme.no)).toEqual([5]);
+    expect([pfmeaListeSay(pano.satirlar, 'var'), pfmeaListeSay(pano.satirlar, 'yuksek-acik')]).toEqual([2, 1]);
+  });
+
+  it('4075: parçasız açılış PFMEA listesini gösterir; satır o parçanın matrisini açar, "PFMEA listesi" geri döner', async () => {
+    const yollar = sunucuKur(dolu);
     cizdir('/proses/pfmea');
-    expect(await screen.findByText("PFMEA'sını görmek için parça seçin.")).toBeTruthy();
-    cleanup();
+    const tablo = await screen.findByRole('table', { name: 'PFMEA listesi' });
+    expect(within(tablo).getAllByRole('row').slice(1).map((r) => within(r).getAllByRole('cell')[0]!.textContent)).toEqual(['ORN-PRC-1042ORN parça 7', 'ORN-P-2210ORN parça 5', 'ORN-P-0877ORN parça 3']);
+    expect(within(tablo).getByText('Başlatılmadı')).toBeTruthy();
+    expect(yollar.some((y) => y.startsWith('/proses/pfmea?')), 'liste PFMEA istemez').toBe(false);
+    fireEvent.click(within(tablo).getByText('ORN-PRC-1042'));
+    expect(await screen.findByRole('table', { name: 'PFMEA matrisi' })).toBeTruthy();
+    expect(yollar).toContain('/proses/pfmea?malzemeNo=7');
+    fireEvent.click(screen.getByRole('button', { name: 'PFMEA listesi' }));
+    expect(await screen.findByRole('table', { name: 'PFMEA listesi' })).toBeTruthy();
+  });
+
+  it('başlatılmamış parçada planlama formu PFMEA\'yı sürümsüz başlatır', async () => {
     const yollar = sunucuKur({ ...dolu, pfmea: null });
     cizdir();
     fireEvent.click(await screen.findByRole('button', { name: 'PFMEA başlat' }));

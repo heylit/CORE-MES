@@ -25,3 +25,31 @@ export function panoSuz(satirlar: readonly ProsesPanoSatiri[], suzgec: PanoSuzge
   return satirlar.filter((s) => UYAR[suzgec](s)
     && (a === '' || s.malzeme.kod.toLocaleLowerCase('tr').includes(a) || (s.malzeme.ad ?? '').toLocaleLowerCase('tr').includes(a)));
 }
+
+// PFMEA girişindeki liste (4075): PFMEA durumuna göre.
+export const PFMEA_SUZGECLERI = [
+  { deger: 'hepsi', baslik: 'Hepsi' },
+  { deger: 'var', baslik: 'PFMEA var' },
+  { deger: 'yuksek-acik', baslik: 'Yüksek AP açık' },
+  { deger: 'aksiyon', baslik: 'Aksiyon açık' },
+  { deger: 'yok', baslik: 'Başlatılmadı' },
+] as const;
+export type PfmeaListeSuzgeci = (typeof PFMEA_SUZGECLERI)[number]['deger'];
+
+const PFMEA_UYAR: Record<PfmeaListeSuzgeci, (s: ProsesPanoSatiri) => boolean> = {
+  hepsi: () => true,
+  var: (s) => s.pfmea !== null,
+  'yuksek-acik': (s) => (s.pfmea?.yuksekAcik ?? 0) > 0,
+  aksiyon: (s) => (s.pfmea?.acikAksiyon ?? 0) > 0,
+  yok: (s) => s.pfmea === null,
+};
+
+export const pfmeaListeSay = (satirlar: readonly ProsesPanoSatiri[], suzgec: PfmeaListeSuzgeci): number => satirlar.filter(PFMEA_UYAR[suzgec]).length;
+
+// PFMEA'sı olan parça önce, içinde açık yüksek öncelik çok olan önce; sonra parça koduna göre.
+export function pfmeaListeSuz(satirlar: readonly ProsesPanoSatiri[], suzgec: PfmeaListeSuzgeci, arama: string): ProsesPanoSatiri[] {
+  return panoSuz(satirlar, 'hepsi', arama).filter(PFMEA_UYAR[suzgec]).sort((a, b) =>
+    Number(b.pfmea !== null) - Number(a.pfmea !== null)
+    || (b.pfmea?.yuksekAcik ?? 0) - (a.pfmea?.yuksekAcik ?? 0)
+    || a.malzeme.kod.localeCompare(b.malzeme.kod, 'tr'));
+}
