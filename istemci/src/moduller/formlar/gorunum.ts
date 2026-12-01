@@ -1,8 +1,7 @@
 import type { SimgeAdi } from '../../ortak/tasarim/simgeler.ts';
 import type { Oge, OgeTuru } from '#paylasilan/sozlesme/formlar.ts';
-import { BAGLI_TUR, type ALAN_TIPLERI, type BAGLI_KAYNAKLAR, type KAYIT_DURUMLARI, type SUTUN_TURLERI } from '#paylasilan/sozlesme/formlar-sabitleri.ts';
+import { type ALAN_TIPLERI, type BAGLI_KAYNAKLAR, type KAYIT_DURUMLARI, type SUTUN_TURLERI } from '#paylasilan/sozlesme/formlar-sabitleri.ts';
 import type { RozetTonu } from '../../ortak/arayuz/index.ts';
-import { KAYIT_TURLERI, type GenelAramaSonucu, type KayitTuru } from '#paylasilan/kayit-aramasi.ts';
 
 // Tasarlayıcının sekiz öğesi: palet sırası ve adı.
 export const OGE_BILGISI: Record<OgeTuru, { ad: string; ipucu: string; simge: SimgeAdi }> = {
@@ -82,29 +81,25 @@ export const zamanMetni = (iso: string | null): string => (iso === null ? '—' 
 
 type BagliKaynak = (typeof BAGLI_KAYNAKLAR)[number];
 
-// Bağlı alan genel aramanın (Ctrl K) türüyle seçilir: arama o türün önekiyle yalnız o türde arar ve kişinin okuma yetkisini
-// sunucuda uygular. Formlar sunucusu malzeme ve iş emrini katman kuralı yüzünden kendisi okuyamaz (ADR 0006).
-export const bagliSorgusu = (kaynak: BagliKaynak, metin: string): string => `${KAYIT_TURLERI[BAGLI_TUR[kaynak]].onek}:${metin.trim()}`;
+export interface BagliSecenegi { id: number; ad: string; aciklama: string | null }
+interface SahipSecimi { sonuclar: readonly { id: number; kod: string; ad: string; aktif: boolean }[] }
 
-// Satırın anahtarı `<tür>#<kaynağın anahtarı>`; kaynağın anahtarı kimliği taşır, biçimi kaynağındır. İstasyon araması makineyi,
-// ölçü aleti araması kalibrasyon formunu açan eylem satırını da verir: bunlar kayıt kimliği değildir, seçilmez.
-const KIMLIK_DESENI: Partial<Record<KayitTuru, RegExp>> = {
-  kisi: /^(\d+)$/, firma: /^(\d+)$/, malzeme: /^(\d+)$/, emir: /^(\d+)$/, istasyon: /^istasyon-(\d+)$/, olcuAleti: /^alet-(\d+)$/,
-};
-// Firma kodu olan satırda açıklamanın ilk parçası firma adıdır; kodsuz satırda başlık zaten addır ve ilk parça türdür.
-const FIRMA_TURU = new Set(['Müşteri', 'Tedarikçi', 'Müşteri ve tedarikçi']);
-const BAGLI_AD_EN_UZUN = 200;
+// Malzeme ve iş emri katman kuralı yüzünden (ADR 0006) formlar sunucusundan okunamaz: sahibinin seçim ucundan, yalnız kod ve
+// adla gelir (4016-3 b). Öbür kaynaklar formun kendi ucundan: o uç dolduranın taslağını ve öğenin kaynağını denetler.
+const SAHIP_UCU: Partial<Record<BagliKaynak, string>> = { malzeme: '/malzemeler/secim-ara', 'is-emri': '/uretim-emirleri/secim-ara' };
 
-// Kayda yazılan ad, seçim anındaki kopyadır (kaynak sonra değişse de form o günkü adı gösterir). Kod tek başına okunmayan
-// kaynaklarda (malzeme, firma) adın ilk parçası eklenir.
-export function bagliSecim(kaynak: BagliKaynak, satir: Pick<GenelAramaSonucu, 'anahtar' | 'baslik' | 'aciklama'> & { tur: KayitTuru | null }): { id: number; ad: string } | null {
-  const tur = BAGLI_TUR[kaynak];
-  const onek = `${tur}#`;
-  if (satir.tur !== tur || !satir.anahtar.startsWith(onek)) return null;
-  const parca = KIMLIK_DESENI[tur]?.exec(satir.anahtar.slice(onek.length));
-  const id = parca ? Number(parca[1]) : NaN;
-  if (!Number.isSafeInteger(id)) return null;
-  const ilk = satir.aciklama?.split(' · ')[0]?.trim() ?? '';
-  const ek = (kaynak === 'malzeme' || (kaynak === 'firma' && !FIRMA_TURU.has(ilk))) && ilk !== '' ? ` ${ilk}` : '';
-  return { id, ad: `${satir.baslik}${ek}`.slice(0, BAGLI_AD_EN_UZUN) };
+export function bagliAdresi(kaynak: BagliKaynak, kayitId: number, oge: string, metin: string): string {
+  const q = encodeURIComponent(metin.trim());
+  const sahip = SAHIP_UCU[kaynak];
+  return sahip === undefined ? `/formlar/kayitlar/${String(kayitId)}/secim-ara?oge=${encodeURIComponent(oge)}&q=${q}` : `${sahip}?q=${q}`;
+}
+
+// Kayda yazılan ad seçim anındaki kopyadır. Malzemede kod tek başına okunmaz, ad eklenir; iş emrinde emir no yeter.
+export function bagliSecenekleri(kaynak: BagliKaynak, cevap: unknown): BagliSecenegi[] {
+  if (SAHIP_UCU[kaynak] === undefined) return (cevap as { sonuclar: BagliSecenegi[] }).sonuclar;
+  return (cevap as SahipSecimi).sonuclar.map((s) => {
+    if (kaynak === 'malzeme') return { id: s.id, ad: `${s.kod} ${s.ad}`.trim().slice(0, 200), aciklama: s.aktif ? null : 'Pasif' };
+    const parcalar = [s.ad.trim(), s.aktif ? '' : 'Kapalı'].filter((p) => p !== '');
+    return { id: s.id, ad: s.kod, aciklama: parcalar.length > 0 ? parcalar.join(' · ') : null };
+  });
 }

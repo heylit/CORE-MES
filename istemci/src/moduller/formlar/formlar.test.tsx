@@ -10,7 +10,7 @@ import { FormListesi, KayitListesi } from './Formlar.tsx';
 import { FormTasarlayici } from './FormTasarlayici.tsx';
 import { ayarEkranlari } from './ayar-ekranlari.tsx';
 import { KaydaBagliFormlar } from './disari.ts';
-import { bagliSecim } from './gorunum.ts';
+import { bagliAdresi, bagliSecenekleri } from './gorunum.ts';
 
 // Yalnız Formlar bölümü yetkiye bakar; işlem listesi testte verilir (asıl denetim sunucudadır).
 const yetki = vi.hoisted(() => ({ liste: [] as string[] }));
@@ -183,22 +183,22 @@ describe('Ortak Formlar (4016)', () => {
     expect((gonderilen[0] as { cevaplar: unknown }).cevaplar).toEqual({ kontrol: { maddeler: [{ cevap: 'uygun-degil', aciklama: null }] } });
   });
 
-  it('arama satırından yalnız o türün kaydı seçilir; istasyonda makine, ölçü aletinde eylem satırı seçilmez', () => {
-    const satir = (tur: 'firma' | 'istasyon' | 'olcuAleti' | 'malzeme', anahtar: string, baslik: string, aciklama: string | null = null) => ({ tur, anahtar, baslik, aciklama });
-    expect(bagliSecim('firma', satir('firma', 'firma#9', 'ORN-TED-01', 'Ornek Tedarikci A · Tedarikçi'))).toEqual({ id: 9, ad: 'ORN-TED-01 Ornek Tedarikci A' });
-    expect(bagliSecim('firma', satir('firma', 'firma#10', 'Ornek Kodsuz', 'Müşteri · Pasif'))).toEqual({ id: 10, ad: 'Ornek Kodsuz' });
-    expect(bagliSecim('malzeme', satir('malzeme', 'malzeme#4', 'ORN-MLZ-04', 'ORN-Flanş · Yarı mamul'))).toEqual({ id: 4, ad: 'ORN-MLZ-04 ORN-Flanş' });
-    expect(bagliSecim('istasyon', satir('istasyon', 'istasyon#istasyon-3', 'ORN-IST-3 Torna'))).toEqual({ id: 3, ad: 'ORN-IST-3 Torna' });
-    expect(bagliSecim('istasyon', satir('istasyon', 'istasyon#makine-3', 'ORN-M-3 Tezgah'))).toBeNull();
-    expect(bagliSecim('olcu-aleti', satir('olcuAleti', 'olcuAleti#alet-8', 'ORN-KMP-8'))).toEqual({ id: 8, ad: 'ORN-KMP-8' });
-    expect(bagliSecim('olcu-aleti', satir('olcuAleti', 'olcuAleti#kalibrasyon-kaydet-8', 'ORN-KMP-8'))).toBeNull();
-    expect(bagliSecim('firma', satir('malzeme', 'malzeme#4', 'ORN-MLZ-04'))).toBeNull();
-    // Satırın türü ve anahtarın öneki birlikte denetlenir: başka türün anahtarı kimlik sayılmaz.
-    expect(bagliSecim('kisi', { tur: 'kisi', anahtar: 'emir#5', baslik: 'ORN-E-5', aciklama: null })).toBeNull();
-    expect(bagliSecim('kisi', { tur: 'emir', anahtar: 'kisi#5', baslik: 'ORN-Kişi', aciklama: null })).toBeNull();
+  it('bağlı alan formun seçim ucundan; malzeme ve iş emri sahibinin seçim ucundan yalnız kod ve adla seçilir', () => {
+    expect(bagliAdresi('firma', 7, 'tedarikci', ' ORN ')).toBe('/formlar/kayitlar/7/secim-ara?oge=tedarikci&q=ORN');
+    expect(bagliAdresi('kisi', 7, 'dof', 'kal')).toBe('/formlar/kayitlar/7/secim-ara?oge=dof&q=kal');
+    expect(bagliAdresi('malzeme', 7, 'parca', 'ORN-MLZ')).toBe('/malzemeler/secim-ara?q=ORN-MLZ');
+    expect(bagliAdresi('is-emri', 7, 'emir', 'E 1&')).toBe('/uretim-emirleri/secim-ara?q=E%201%26');
+    const formun = { sonuclar: [{ id: 9, ad: 'ORN-TED-01 Ornek Tedarikci A', aciklama: null }] };
+    expect(bagliSecenekleri('firma', formun)).toEqual(formun.sonuclar);
+    const sahip = (aktif: boolean, ad: string) => ({ sonuclar: [{ id: 4, kod: 'ORN-04', ad, aktif, ust: null }], dahaVar: false });
+    expect(bagliSecenekleri('malzeme', sahip(true, 'ORN-Flanş'))).toEqual([{ id: 4, ad: 'ORN-04 ORN-Flanş', aciklama: null }]);
+    expect(bagliSecenekleri('malzeme', sahip(false, 'ORN-Flanş'))).toEqual([{ id: 4, ad: 'ORN-04 ORN-Flanş', aciklama: 'Pasif' }]);
+    // İş emrinde kayda emir no yazılır; parça ve kapalılık yalnız seçenekte görünür.
+    expect(bagliSecenekleri('is-emri', sahip(true, 'ORN-P-1 ORN-Mil'))).toEqual([{ id: 4, ad: 'ORN-04', aciklama: 'ORN-P-1 ORN-Mil' }]);
+    expect(bagliSecenekleri('is-emri', sahip(false, ''))).toEqual([{ id: 4, ad: 'ORN-04', aciklama: 'Kapalı' }]);
   });
 
-  it('bağlı alan ve faaliyet sorumlusu genel aramanın türüyle seçilir, adıyla kaydedilir; kayda bağlı form bağlı kaydı gösterir', async () => {
+  it('bağlı alan ve faaliyet sorumlusu formun seçim ucundan seçilir, adıyla kaydedilir; kayda bağlı form bağlı kaydı gösterir', async () => {
     const gonderilen: unknown[] = [];
     const aranan: string[] = [];
     const kayit = {
@@ -210,12 +210,11 @@ describe('Ortak Formlar (4016)', () => {
       ] } },
     } satisfies KayitCevabi;
     vi.stubGlobal('fetch', vi.fn(async (adres: string, secenek?: RequestInit) => {
-      if (adres.startsWith('/api/arama?')) {
-        aranan.push(decodeURIComponent(adres.slice('/api/arama?q='.length)));
-        const kisi = adres.includes('k%3A');
-        return json(200, { eksik: [], sonuclar: kisi
-          ? [{ tur: 'kisi', anahtar: 'kisi#3', baslik: 'ORN-Kalite Teknikeri', aciklama: 'S-003', yol: '/kisiler?kisi=3' }]
-          : [{ tur: 'firma', anahtar: 'firma#9', baslik: 'ORN-TED-01', aciklama: 'Ornek Tedarikci A · Tedarikçi', yol: '/musteri-tedarikci?firma=9' }] });
+      if (adres.startsWith('/api/formlar/kayitlar/7/secim-ara?')) {
+        aranan.push(adres.slice('/api/formlar/kayitlar/7/secim-ara?'.length));
+        return json(200, { sonuclar: adres.includes('oge=dof')
+          ? [{ id: 3, ad: 'ORN-Kalite Teknikeri', aciklama: null }]
+          : [{ id: 9, ad: 'ORN-TED-01 Ornek Tedarikci A', aciklama: null }] });
       }
       if (adres.endsWith('/formlar/kayitlar/7')) return json(200, kayit);
       if (adres.endsWith('/formlar/kayitlar/7/kaydet')) { gonderilen.push(JSON.parse(String(secenek?.body))); return json(200, { ...kayit, surum: 2 }); }
@@ -232,7 +231,7 @@ describe('Ortak Formlar (4016)', () => {
     fireEvent.change(screen.getByRole('combobox', { name: '1. faaliyet sorumlusu ara' }), { target: { value: 'kal' } });
     fireEvent.keyDown(await screen.findByRole('option', { name: /ORN-Kalite Teknikeri/ }), { key: 'ArrowDown' });
     fireEvent.keyDown(screen.getByRole('combobox', { name: '1. faaliyet sorumlusu ara' }), { key: 'Enter' });
-    expect(aranan).toEqual(['f:ORN', 'k:kal']);
+    expect(aranan).toEqual(['oge=tedarikci&q=ORN', 'oge=dof&q=kal']);
     fireEvent.click(screen.getByRole('button', { name: 'Taslağı kaydet' }));
     await waitFor(() => expect(gonderilen).toHaveLength(1));
     expect((gonderilen[0] as { cevaplar: unknown }).cevaplar).toEqual({
