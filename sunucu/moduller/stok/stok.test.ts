@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
-import { after, before, describe, test } from 'node:test';
+import { after, before, beforeEach, describe, test } from 'node:test';
 import type { FastifyInstance } from 'fastify';
 import { testVeritabaniKur } from '#cekirdek/test-vt.ts';
 import type { TestVeritabani } from '#cekirdek/test-vt.ts';
@@ -136,6 +136,9 @@ describe('stok (gerçek PostgreSQL)', () => {
     await kisiEkle('depo_kisitli', 'depo');
   });
   after(async () => { await ortam?.kaldir(); });
+  // Sepet kişiye özeldir ve testler aynı kişilerle koşar: yarıda kalan bir testin sepet satırı sonraki testin sepetine
+  // karışıp onu da kırmasın diye her test boş sepetle başlar.
+  beforeEach(async () => { if (ortam) await ortam.sahip.sorgu('DELETE FROM stok_sepet_satiri'); });
 
   test('statü adları stoğun kendi ucundan gelir: reçete-rota yetkisi olmayan depocu 200 alır; çözücü yokken liste boş, oturumsuz 401', async () => {
     assert.equal((await istek(null, 'GET', '/stok/statuler')).durum, 401);
