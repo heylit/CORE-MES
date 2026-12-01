@@ -580,25 +580,56 @@ const FASON_ISI = {
 // Talebin siparişi firmadan alım olarak bekler (kart #1310): satırlar talebin alım listesine eşitlenir. İşe çevrilmiş satıra dokunulmaz
 // (iş sevkiyatın kaydıdır); listeden çıkan firmanın bekleyen satırı kaldırılır, günü değişenin günü yazılır. Teslim yöntemi kalemin
 // taşımasıdır (959 b): "firma getirir" kalemi kaldırmaz, taşıması firma olur; son yazan satın almadır.
+// 4068: fason sipariş satırının alımı satırla eşleşir ve emir, kart, adet taşır. Firmanın işe çevrilmiş satırsız (eski) alımı varsa o
+// firmanın fason alımı yeniden açılmaz: yük zaten iştedir.
 type TasimaliAlim = AlimOlayi['alimlar'][number] & { tasima?: Tasima };
+// Fason alımı satırıyla eşleşir. Firma alımı aynı firmanın, fason adımı taşımayan kaydıyla eşleşir (Tüm işler'den satırla açılan alım
+// dahil); satırı silinmiş eski fason kaydı firma alımına geçmez, kaldırılır.
+const alimEsleyici = (alimlar: readonly TasimaliAlim[]) => {
+  const fasonSatirlari = new Set(alimlar.flatMap((a) => (a.siparisSatiriId === undefined ? [] : [a.siparisSatiriId])));
+  return (a: TasimaliAlim, sat: sorgu.TalepAlimSatiri): boolean => (a.siparisSatiriId !== undefined
+    ? a.siparisSatiriId === sat.siparisSatiriId
+    : a.firmaId === sat.firmaId && sat.isEmriId === null && (sat.siparisSatiriId === null || !fasonSatirlari.has(sat.siparisSatiriId)));
+};
+const alimAlanlari = (a: TasimaliAlim) => ({
+  uretimEmriId: a.uretimEmriId ?? null, isEmriId: a.isEmriId ?? null, malzemeNo: a.malzemeNo ?? null, adet: a.adet ?? null,
+});
+// Uygulanan parçası yazılmamış fason kaleminde dönen parça emrin parçasıdır.
+async function emirParcasiyla(db: Db, alimlar: readonly TasimaliAlim[]): Promise<TasimaliAlim[]> {
+  const sonuc: TasimaliAlim[] = [];
+  for (const a of alimlar) {
+    sonuc.push(a.malzemeNo != null || a.uretimEmriId == null ? a : { ...a, malzemeNo: (await uretimEmriOzeti(db, a.uretimEmriId))?.malzemeNo ?? null });
+  }
+  return sonuc;
+}
 export async function alimYansit(db: Db, olay: AlimOlayi): Promise<void> {
-  const alimlar: readonly TasimaliAlim[] = olay.alimlar;
+  const alimlar: readonly TasimaliAlim[] = await emirParcasiyla(db, olay.alimlar);
   const satirlar = await sorgu.talebinAlimlari(db, olay.talepId);
+  const alimEsler = alimEsleyici(alimlar);
   for (const sat of satirlar) {
     if (sat.isId !== null) continue;
-    const alim = alimlar.find((a) => a.firmaId === sat.firmaId);
+    const alim = alimlar.find((a) => alimEsler(a, sat));
     if (alim === undefined) {
       await sorgu.bekleyeniKaldir(db, sat.id, olay.kisiId);
       continue;
     }
     if (alim.istenenTarih !== sat.istenenTarih) await sorgu.bekleyenTarihiYaz(db, sat.id, alim.istenenTarih);
+    const alan = alimAlanlari(alim);
+    if (alim.siparisSatiriId !== undefined && (alan.uretimEmriId !== sat.uretimEmriId || alan.isEmriId !== sat.isEmriId || alan.malzemeNo !== sat.malzemeNo
+      || (alan.adet === null ? sat.adet !== null : sat.adet === null || Number(alan.adet) !== Number(sat.adet)))) {
+      await sorgu.bekleyenAlimiYaz(db, sat.id, alan);
+    }
     const tasima = alim.tasima ?? 'biz';
     if (sat.tasima !== tasima) await tasimaDegistir(db, olay.kisiId, sat.id, tasima, 'satin-alma');
   }
-  for (const a of alimlar.filter((x) => !satirlar.some((sat) => sat.firmaId === x.firmaId))) {
+  const eskiIstekiler = new Set(satirlar.filter((x) => x.isId !== null && x.siparisSatiriId === null && x.isEmriId === null).map((x) => x.firmaId));
+  for (const a of alimlar.filter((x) => !satirlar.some((sat) => alimEsler(x, sat)))) {
+    if (a.siparisSatiriId !== undefined && eskiIstekiler.has(a.firmaId)) continue;
+    const alan = alimAlanlari(a);
     await sorgu.bekleyenEkle(db, {
-      kaynak: 'alim', yon: 'gelis', uretimEmriId: null, fasonHareketId: null, talepId: olay.talepId, firmaId: a.firmaId, malzemeNo: null,
-      adet: null, istenenTarih: a.istenenTarih, isId: null, serbest: { tasima: a.tasima ?? 'biz', yer: 'satin-alma', kisiId: olay.kisiId, erken: null },
+      kaynak: 'alim', yon: 'gelis', uretimEmriId: alan.uretimEmriId, fasonHareketId: null, talepId: olay.talepId, firmaId: a.firmaId, malzemeNo: alan.malzemeNo,
+      adet: alan.adet, istenenTarih: a.istenenTarih, isId: null, isEmriId: alan.isEmriId, siparisSatiriId: a.siparisSatiriId ?? null,
+      serbest: { tasima: a.tasima ?? 'biz', yer: 'satin-alma', kisiId: olay.kisiId, erken: null },
     });
   }
 }

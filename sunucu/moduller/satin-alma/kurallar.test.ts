@@ -410,6 +410,27 @@ test('kart #1310, 959 b: alım yöntemi seçilmiş siparişli talepte, taşıma 
   assert.deepEqual(talebinAlimlari({ ...t, durum: 'onayda' }), []);
 });
 
+test('4068: fason iş emrine bağlı sipariş satırı ayrı alımdır (emir, parça, adet, satır günü); bağsız satır firma alımında kalır', () => {
+  const satir = (id: number, kalemId: string, beklenenTeslim: string | null = null) => ({ id, kalemId, miktar: '12', beklenenTeslim });
+  const fason = (kalemId: string, uygulanan: number | null) => ({
+    kalemId, uygulanan: uygulanan === null ? null : { no: uygulanan, kod: null, ad: null },
+    fason: { isEmriId: 7, uretimEmriId: 70, emirNo: null, opNo: 30, adim: null, firmaId: 1, firmaAdi: null },
+  });
+  const t = {
+    durum: 'siparis_verildi', teslimYontemi: 'biz_alacagiz', ihtiyacTarihi: '2026-10-30', teklifler: [{ id: 'a', firmaId: 1 }, { id: 'b', firmaId: 2 }],
+    karar: { siparisler: [
+      { teklifId: 'a', beklenenTeslim: '2026-10-25', satirlar: [satir(11, 'k1', '2026-10-21'), satir(12, 'k2')] },
+      { teklifId: 'b', beklenenTeslim: null, satirlar: [satir(21, 'k3')] },
+    ] },
+    kalemBaglari: [fason('k1', 5), fason('k3', null), { kalemId: 'k2', uygulanan: { no: 9, kod: null, ad: null }, fason: null }],
+  } as unknown as Parameters<typeof talebinAlimlari>[0];
+  assert.deepEqual(talebinAlimlari(t), [
+    { firmaId: 1, istenenTarih: '2026-10-25', tasima: 'biz' },
+    { firmaId: 1, istenenTarih: '2026-10-21', tasima: 'biz', siparisSatiriId: 11, isEmriId: 7, uretimEmriId: 70, malzemeNo: 5, adet: '12' },
+    { firmaId: 2, istenenTarih: '2026-10-30', tasima: 'biz', siparisSatiriId: 21, isEmriId: 7, uretimEmriId: 70, malzemeNo: null, adet: '12' },
+  ]);
+});
+
 test('SAT-70: limit tablosu boşken geçerli varsayılan onay limitleri ekranın varsayılanıyla aynıdır (istemci merkez/constants.ts aynı değerleri ayrıca sabitler)', () => {
   assert.deepEqual(VARSAYILAN_ONAY_LIMITLERI, [
     { azamiTutar: '50000', seviye: 'Satın alma uzmanı' },
