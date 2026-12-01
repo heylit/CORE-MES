@@ -1,4 +1,5 @@
-import { useMemo, useState, type MouseEvent } from 'react';
+import { useMemo, useState, type MouseEvent, type ReactNode } from 'react';
+import type { SimgeAdi } from '../../ortak/tasarim/simgeler.ts';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Dugme, Girdi, Pencere, Rozet, Secim, Tablo, useBildirim, type Sutun } from '../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
@@ -6,6 +7,8 @@ import { yeniIstekKimligi } from '../../ortak/veri/istek-kimligi.ts';
 import { useYetki } from '../../ortak/veri/yetki.ts';
 import type { GirisCevabi, KartAcCevabi, RafGozleriCevabi, TakimSatiri } from '#paylasilan/sozlesme/takimhane.ts';
 import { anahtarlar } from './anahtarlar.ts';
+import { teslimAlinir, teslimEdilir } from './envanter.ts';
+import { useGenis } from './genis.ts';
 import { adetMetni } from './gosterim.ts';
 import { IkiGorunum, KompaktListe } from './KompaktListe.tsx';
 import {
@@ -15,7 +18,7 @@ import {
 import './takimhane.css';
 
 const SAYFA_BOYU = 50;
-export type PencereTuru = 'giris' | 'bagla' | 'kart-ac';
+export type PencereTuru = 'giris' | 'bagla' | 'kart-ac' | 'teslim-et' | 'teslim-al';
 
 const gozMetni = (t: TakimSatiri | null) => {
   const ilk = t?.gozler[0];
@@ -35,17 +38,40 @@ function DurumRozeti({ s }: { s: KutuphaneSatiri }) {
 }
 
 // Satır düğmesi yetkiye göre görünür; asıl denetim sunucudadır.
-// Düğme satırın içindedir: tıklama satır seçimine (ayrıntı penceresi) geçmez.
-function SatirDugmesi({ s, ac }: { s: KutuphaneSatiri; ac: (s: KutuphaneSatiri, e: PencereTuru) => void }) {
+// Düğme satırın içindedir: tıklama satır seçimine (ayrıntı penceresi) geçmez. Tabloda düğmeler yalnız simgedir (adı ipucu ve
+// ekran okuyucu adıdır) ve sütun sağa sabittir: tablo yana kaysa da, yanında ayrıntı açık olsa da satırın eylemi görünür kalır.
+function SatirDugmesi({ s, ac, simgeli = false }: { s: KutuphaneSatiri; ac: (s: KutuphaneSatiri, e: PencereTuru) => void; simgeli?: boolean }) {
   const yetki = useYetki();
   const e = satirEylemi(s);
   const tikla = (tur: PencereTuru) => (olay: MouseEvent) => { olay.stopPropagation(); ac(s, tur); };
-  if (e === 'kart-ac') return yetki.var('malzemeler.yaz') ? <Dugme simge="plus" onClick={tikla('kart-ac')}>Kart aç</Dugme> : null;
-  if (e === 'bagla') return yetki.var('malzemeler.yaz') ? <Dugme simge="tag" onClick={tikla('bagla')}>Kaleme bağla</Dugme> : null;
-  if (e === 'acilis') return yetki.var('stok.giris') ? <Dugme simge="plus" onClick={tikla('giris')}>Açılış gir</Dugme> : null;
-  if (e === 'sayim') return yetki.herhangi('stok.sayim', 'stok.giris') ? <Dugme simge="box" onClick={tikla('giris')}>Sayım</Dugme> : null;
+  const teslim = yetki.var('takimhane.cikis-iade');
+  const dugme = (simge: SimgeAdi, ad: string, tur: PencereTuru) => (simgeli
+    ? <Dugme simge={simge} aria-label={ad} title={ad} onClick={tikla(tur)} />
+    : <Dugme simge={simge} onClick={tikla(tur)}>{ad}</Dugme>);
+  const giris = girisDugmesi(e, yetki, dugme);
+  // 4090: teslim düğmeleri yalnız yapılabilen işte görünür (rafta adet / dışarıda adet).
+  const et = teslim && teslimEdilir(s.takim);
+  const al = teslim && teslimAlinir(s.takim);
+  if (!et && !al) return giris;
+  return (
+    <span className="tc-tkm-satir-eylem">
+      {et && dugme('upload', 'Teslim et', 'teslim-et')}
+      {al && dugme('download', 'Teslim al', 'teslim-al')}
+      {giris}
+    </span>
+  );
+}
+
+function girisDugmesi(e: ReturnType<typeof satirEylemi>, yetki: ReturnType<typeof useYetki>, dugme: (simge: SimgeAdi, ad: string, tur: PencereTuru) => ReactNode) {
+  if (e === 'kart-ac') return yetki.var('malzemeler.yaz') ? dugme('plus', 'Kart aç', 'kart-ac') : null;
+  if (e === 'bagla') return yetki.var('malzemeler.yaz') ? dugme('tag', 'Kaleme bağla', 'bagla') : null;
+  if (e === 'acilis') return yetki.var('stok.giris') ? dugme('plus', 'Açılış gir', 'giris') : null;
+  if (e === 'sayim') return yetki.herhangi('stok.sayim', 'stok.giris') ? dugme('box', 'Sayım', 'giris') : null;
   return null;
 }
+
+const DAR_GIZLI = new Set(['goz', 'tezgah', 'kisi', 'bileme', 'omur', 'durum']);
+const disarida = (t: TakimSatiri | null) => (t ? adetMetni(t.konumlar.tezgah === null && t.konumlar.kisi === null ? null : (t.konumlar.tezgah ?? 0) + (t.konumlar.kisi ?? 0)) : null);
 
 // Takımhane listesi: CNC kütüphanesinin rafları; her adet bir Stok raf gözündedir. Raf başlıkları katlanır.
 export function KutuphaneListesi({ satirlar, satirSec, ac }: {
@@ -61,9 +87,12 @@ export function KutuphaneListesi({ satirlar, satirSec, ac }: {
   const liste = useMemo(() => suz(satirlar, { suzgec, raf, ara }), [satirlar, suzgec, raf, ara]);
   const gorunen = liste.slice((sayfa - 1) * SAYFA_BOYU, sayfa * SAYFA_BOYU);
   const degisti = <T,>(yaz: (v: T) => void) => (v: T) => { yaz(v); sayfaYaz(1); };
-  const sutunlar: readonly Sutun<KutuphaneSatiri>[] = [
+  // 1024 altında (tablet) ortak Tablo sütun sabitlemez: ikincil sütunlar gizlenir ki satır eylemi kaydırmadan görünsün.
+  // Gizlenenler (raf gözü, bilemede, ömür) ayrıntıda durur; tezgâh ve kişi tek "Dışarıda" sütununda, durum kalemin altında.
+  const genis = useGenis();
+  const tumSutunlar: readonly Sutun<KutuphaneSatiri>[] = [
     {
-      anahtar: 'kalem', baslik: 'Kalem',
+      anahtar: 'kalem', baslik: 'Kalem', sabit: 'sol',
       hucre: (s) => (
         <span className="tc-tkm-ad">
           <span>{s.ad}{s.ornek && <> <OrnekRozeti /></>}</span>
@@ -78,8 +107,13 @@ export function KutuphaneListesi({ satirlar, satirSec, ac }: {
     { anahtar: 'bileme', baslik: 'Bilemede', hizala: 'sag', mono: true, hucre: (s) => (s.takim ? adetMetni(s.takim.konumlar.bileme) : null) },
     { anahtar: 'omur', baslik: 'Ömür', hizala: 'sag', mono: true, hucre: (s) => omurMetni(s.takim) },
     { anahtar: 'durum', baslik: 'Durum', kartTamSatir: true, hucre: (s) => <DurumRozeti s={s} /> },
-    { anahtar: 'eylem', baslik: '', csv: false, kartTamSatir: true, hucre: (s) => <SatirDugmesi s={s} ac={ac} /> },
+    { anahtar: 'eylem', baslik: '', sabit: 'sag', csv: false, kartTamSatir: true, hucre: (s) => <SatirDugmesi s={s} ac={ac} simgeli /> },
   ];
+  const sutunlar = genis ? tumSutunlar : tumSutunlar.flatMap((c): Sutun<KutuphaneSatiri>[] => {
+    if (c.anahtar === 'kisi') return [{ anahtar: 'disarida', baslik: 'Dışarıda', hizala: 'sag', mono: true, hucre: (s) => disarida(s.takim) }];
+    if (c.anahtar === 'kalem') return [{ ...c, hucre: (s) => <span className="tc-tkm-ad">{c.hucre(s)}<DurumRozeti s={s} /></span> }];
+    return DAR_GIZLI.has(c.anahtar) ? [] : [c];
+  });
   const rafSecimi = (
     <Secim
       etiket="Kütüphane rafı" value={raf} onChange={(e) => { degisti(rafYaz)(e.target.value); }} bosSecenek="Bütün raflar"
@@ -93,7 +127,7 @@ export function KutuphaneListesi({ satirlar, satirSec, ac }: {
       <IkiGorunum
         masa={(
           <Tablo
-            etiket="Takım kütüphanesi" sutunlar={sutunlar} satirlar={gorunen} satirAnahtari={(s) => s.anahtar}
+            etiket="Envanter" kip="kaydir" sutunlar={sutunlar} satirlar={gorunen} satirAnahtari={(s) => s.anahtar}
             satirSec={satirSec} sayfalama={sayfalama}
             grup={{ yol: (s) => [s.raf], baslik: (y) => y[0] ?? '' }}
             bosMesaj={suzgec === 'kartli' ? 'Kartı olan takım yok. "Tümü" ile kütüphanenin bütün kalemleri görünür.' : 'Bu süzgeçte kalem yok.'}
@@ -115,7 +149,7 @@ export function KutuphaneListesi({ satirlar, satirSec, ac }: {
             </div>
             {gorunen.length === 0 ? <p className="tc-tkm-bos">Bu süzgeçte kalem yok.</p> : (
               <KompaktListe
-                etiket="Takım kütüphanesi" satirlar={gorunen} satirAnahtari={(s) => s.anahtar}
+                etiket="Envanter" satirlar={gorunen} satirAnahtari={(s) => s.anahtar}
                 baslik={(s) => (
                   <>
                     <button type="button" className="tc-tkm-kompakt-dugme" onClick={() => { satirSec(s); }}>{s.ad}</button>

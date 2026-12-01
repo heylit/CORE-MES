@@ -22,7 +22,8 @@ import { talepNolari } from '../satin-alma/disari.ts';
 import type { AlimOlayi } from '../satin-alma/disari.ts';
 import { ara, ARAMA_SINIRI, aramaDiziniKur, konumCoz } from './arama.ts';
 import type { AramaDizini, AramaSonucu, AramaVerisi } from './arama.ts';
-import { filoPlani, YOL_BAGLANTISI_NEDENLERI } from './cozucu.ts';
+import { YOL_BAGLANTISI_NEDENLERI } from './cozucu.ts';
+import { ayriCoz } from './cozucu-isci.ts';
 import type { CozucuAraci, CozucuIsi, CozucuNoktasi, CozumKipi, FiloPlani, FiloRotasi, Matris } from './cozucu.ts';
 import {
   AKTIF_FABRIKA_KALDIRILAMAZ, FABRIKA_KONUMU_AYARDA, AMACLAR, bolmeIhlali, kapanisSevki, DUZENLENEMEZ_IS, durumGecisiIhlali, firmaBaglanabilir, ileriSonucIhlali, isDuzenlenebilir, yeniIsDurumu, VARSAYILAN_MALIYET, fabrikaKaldirilir, onayliPlanIletisi, aracIhlalleri, araDonusleriTemizle, cozucuOgeleri, fabrikayaCevrilemez, gunTipi, ikinciFabrikaMi, isDegistirilebilir, isIhlalleri,
@@ -755,13 +756,16 @@ function cozucuGirdisi(v: GunVerisi) {
   };
 }
 
-function coz(paket: HaritaPaketi, v: GunVerisi, amac: Amac, kip: CozumKipi, kilitli: readonly number[]): FiloPlani {
+// Amaçlar sırayla, tek iş parçacığında çözülür (4115); ana iş parçacığı beklemez.
+async function coz(paket: HaritaPaketi, v: GunVerisi, amaclar: readonly Amac[], kip: CozumKipi, kilitli: readonly number[]): Promise<FiloPlani[]> {
   const girdi = cozucuGirdisi(v), gun = gunTipi(v.tarih);
-  const sonuc = filoPlani(paket.ag, girdi.fabrika, girdi.noktalar, girdi.isler, girdi.araclar, {
-    gun, amac, kip, baslangic: girdi.baslangic, kilitliAraclar: kilitli.map(String), yinelemeSiniri: yinelemeButcesi(v.isler.length), sureSiniriMs: COZUCU_SURE_SINIRI_MS,
-  }, matrisAl(paket, gun));
-  matrisSakla(paket, gun, sonuc.matris);
-  return sonuc;
+  const istekler = amaclar.map((amac) => ({
+    fabrika: girdi.fabrika, noktalar: girdi.noktalar, isler: girdi.isler, araclar: girdi.araclar,
+    secenek: { gun, amac, kip, baslangic: girdi.baslangic, kilitliAraclar: kilitli.map(String), yinelemeSiniri: yinelemeButcesi(v.isler.length), sureSiniriMs: COZUCU_SURE_SINIRI_MS },
+  }));
+  const sonuc = await ayriCoz({ ag: paket.ag, istekler, matris: matrisAl(paket, gun) });
+  if (sonuc.matris) matrisSakla(paket, gun, sonuc.matris);
+  return sonuc.planlar;
 }
 
 function rotaHesabi(paket: HaritaPaketi, v: GunVerisi, r: FiloRotasi): RotaHesabi {
@@ -794,11 +798,10 @@ async function gunPlaniCevabi(v: GunVerisi, kaynak: HaritaKaynagi): Promise<GunP
   const aracAdi = new Map(v.araclar.map((a) => [a.id, a.ad]));
   let hesap: FiloPlani | null = null, karsilastirma: GunPlaniCevabi['karsilastirma'] = [];
   if (paket) {
-    hesap = coz(paket, v, amac, 'degerlendir', []);
-    karsilastirma = AMACLAR.filter((a) => a !== amac).map((a) => {
-      const p = coz(paket, v, a, 'degerlendir', []);
-      return { amac: a, kilometre: p.kilometre, surusDakika: p.surusDakika, maliyet: p.maliyet };
-    });
+    const digerleri = AMACLAR.filter((a) => a !== amac);
+    const [ilk, ...diger] = await coz(paket, v, [amac, ...digerleri], 'degerlendir', []);
+    hesap = ilk!;
+    karsilastirma = digerleri.map((a, i) => ({ amac: a, kilometre: diger[i]!.kilometre, surusDakika: diger[i]!.surusDakika, maliyet: diger[i]!.maliyet }));
   }
   const hesapBul = new Map((hesap?.rotalar ?? []).map((r) => [Number(r.arac), r]));
   const rotalar = v.araclar.map((a) => {
@@ -863,7 +866,8 @@ export async function dagit(db: Db, tarih: string, govde: DagitGovdesi, kip: Exc
   if (!paket) throw gecersiz('Harita paketi yüklü değil; otomatik dağıtma yapılamıyor.');
   const aktif = new Set(v.araclar.map((a) => a.id));
   const kilitli = govde.kilitliAraclar.filter((id) => aktif.has(id));
-  const sonuc = coz(paket, v, govde.amac, kip, kilitli);
+  const [sonuc] = await coz(paket, v, [govde.amac], kip, kilitli);
+  if (!sonuc) throw new Error('Rota çözücüsü sonuç vermedi.');
   const yeni = new Map<number, PlanRotasiGirdisi>();
   for (const r of sonuc.rotalar) {
     const aracId = Number(r.arac);

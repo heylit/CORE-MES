@@ -31,6 +31,7 @@ export interface Sutun<S> {
   // Yalnız `kip="kaydir"` tabloda: sütun yatay kayarken yerinde kalır. 'sol' yalnız ilk sütunda, 'sag' yalnız son sütunda anlamlıdır.
   sabit?: 'sol' | 'sag';
   // Yalnız `kip="kaydir"` tabloda: uzun yazı tek satırda sütun genişliğinde "…" ile kesilir; tamamı imlecin ipucunda (CSV değeri).
+  // Verilmezse (ve `kirilmaz` değilse) ızgarada uzun düz yazı varsayılan üst genişlikte alt satıra iner; tek sütun tabloyu ekrandan itmez.
   kes?: boolean;
   // Hücresi birkaç parçadan oluşan sütun (rozet, kod, düğme birlikte): kart kipinde değer başlığın yanına sıkışmaz, altında tam satıra iner.
   kartTamSatir?: boolean;
@@ -191,6 +192,12 @@ const KAYDIRMA_ESIGI_PX = 48;
 const SURUKLEME_PX = 8;
 
 // Kesilen hücrenin tam metni: yazı ya da sayıysa kendisi, değilse sütunun CSV değeri.
+// Varsayılan üst genişlik yalnız düz yazıya uygulanır: kendi düzeni olan hücre (ad + kod satırı, rozetler, resim) olduğu gibi
+// kalır; böyle sütun uzun olabilecekse kendi sınırını ya da `kes`i taşır.
+function duzMetin(icerik: ReactNode): boolean {
+  return typeof icerik === 'string' || typeof icerik === 'number';
+}
+
 function kesIpucu<S>(s: Sutun<S>, satir: S, icerik: ReactNode): string | undefined {
   if (typeof icerik === 'string' || typeof icerik === 'number') return String(icerik);
   const d = typeof s.csv === 'function' ? s.csv(satir) : null;
@@ -676,7 +683,8 @@ export function Tablo<S>({
                 return (
                   <td key={s.anahtar} data-sutun={s.anahtar} data-baslik={s.baslik} data-kart-gizli={kartGizli(s) ? '' : undefined} data-kart-rozet={kayitKarti && rozetMi(s) && s !== kartBasligi ? '' : undefined} className={sinif || undefined}>
                     {bosDeger(icerik) ? <BosHucre />
-                      : kaydir && s.kes ? <span className="tc-tablo-kes" title={kesIpucu(s, satir, icerik)}>{icerik}</span> : icerik}
+                      : kaydir && s.kes ? <span className="tc-tablo-kes" title={kesIpucu(s, satir, icerik)}>{icerik}</span>
+                        : kaydir && !s.kirilmaz && duzMetin(icerik) ? <span className="tc-tablo-sinir">{icerik}</span> : icerik}
                   </td>
                 );
               })}
