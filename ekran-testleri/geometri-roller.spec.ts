@@ -40,23 +40,26 @@ async function sunucu(page: Page): Promise<void> {
 
 const beklenmeyen = (hatalar: readonly string[]) => hatalar.filter((h) => !h.includes('404'));
 
-async function bak(page: Page, ac: (yol: string) => Promise<void>): Promise<{ hesapla: number; kaydet: number; salt: number }> {
+async function bak(page: Page, ac: (yol: string) => Promise<void>): Promise<{ hesapla: number; kaydet: number; salt: number; studyo: number }> {
   await sunucu(page);
   await ac('/geometri?rev=8');
   await expect(page.getByText('9.000 mm³')).toBeVisible();
   const hesapla = await page.getByRole('button', { name: /Yeniden hesapla/ }).count();
+  // 3846 b: başlıktaki kısa yol sayfa.recete-rota ister (üç rolde de var); model satırı liste gelince bulunur.
+  await expect(page.getByRole('button', { name: 'Talimat Stüdyosu' })).toHaveCount(1);
+  const studyo = await page.getByRole('button', { name: 'Talimat Stüdyosu' }).count();
   await ac('/geometri/yuzey?rev=8');
   await expect(page.getByText(/Yüz listesi/)).toBeVisible();
   const kaydet = await page.getByRole('button', { name: /^Kaydet/ }).count();
   const salt = await page.getByText('Yalnız okuma: işaretleri değiştirme yetkiniz yok.').count();
   expect((await tasmaOlc(page)).belge).toBe(0);
-  return { hesapla, kaydet, salt };
+  return { hesapla, kaydet, salt, studyo };
 }
 
 test.describe('3D Atölyesi rolleri (3030 a): yönetici', () => {
   test.use({ hesap: 'ornek.yonetici' });
   test('yetkili kişi "Yeniden hesapla" ve boya "Kaydet" düğmelerini görür (sabit cevapların düğmeyi gösterdiğinin kanıtı)', async ({ page, ac, ag }) => {
-    expect(await bak(page, ac)).toEqual({ hesapla: 1, kaydet: 1, salt: 0 });
+    expect(await bak(page, ac)).toEqual({ hesapla: 1, kaydet: 1, salt: 0, studyo: 1 });
     expect(beklenmeyen(ag.hatalar)).toEqual([]);
   });
 });
@@ -64,7 +67,7 @@ test.describe('3D Atölyesi rolleri (3030 a): yönetici', () => {
 test.describe('3D Atölyesi rolleri (3030 a): Kalite', () => {
   test.use({ hesap: 'ornek.kalite' });
   test('Kalite "Yeniden hesapla"yı görür; boya kaydı yok, yalnız okuma yazılı', async ({ page, ac, ag }) => {
-    expect(await bak(page, ac)).toEqual({ hesapla: 1, kaydet: 0, salt: 1 });
+    expect(await bak(page, ac)).toEqual({ hesapla: 1, kaydet: 0, salt: 1, studyo: 1 });
     expect(beklenmeyen(ag.hatalar)).toEqual([]);
   });
 });
@@ -72,7 +75,7 @@ test.describe('3D Atölyesi rolleri (3030 a): Kalite', () => {
 test.describe('3D Atölyesi rolleri (3030 a): Müdür', () => {
   test.use({ hesap: 'ornek.mudur' });
   test('Müdür 3D Atölyesi\'ni açar ve ölçüleri görür; "Yeniden hesapla" ve boya kaydı yok', async ({ page, ac, ag }) => {
-    expect(await bak(page, ac)).toEqual({ hesapla: 0, kaydet: 0, salt: 1 });
+    expect(await bak(page, ac)).toEqual({ hesapla: 0, kaydet: 0, salt: 1, studyo: 1 });
     expect(beklenmeyen(ag.hatalar)).toEqual([]);
   });
 });
