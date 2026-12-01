@@ -227,6 +227,30 @@ describe('proje-maliyet kuralları', () => {
     assert.deepEqual([siparissiz.plan, siparissiz.gercek], [{ fason: null }, { fason: 0 }]);
   });
 
+  test('4113: fason gerçeği adımın tamamlanma oranı kadardır; açık sipariş kalan planla birlikte iki kez sayılmaz, sahte aşım yok', () => {
+    const fasonGirdi = (durum: IsEmriGirdisi['durum'], saglam: number | null, toplam: number | null = 10_000): IsEmriGirdisi => ({
+      isEmri: isEmri(7), kaynakTur: 'fason', durum, adet: 10, saglam, birimSureDk: null, ayarSureDk: null, sure: null, istasyonSaat: null,
+      kisiSaat: new Map(), genelGider: null, fason: { satirlar: [{ tutar: '10000', paraBirimi: 'TRY' }], toplam },
+      planBitisGunu: '2026-12-10', bitisGunu: durum === 'tamam' ? '2026-12-09' : null,
+    });
+    const baslamamis = isEmriKaydi(fasonGirdi('bekliyor', null), '2026-12-01');
+    assert.deepEqual([baslamamis.plan, baslamamis.gercek], [{ fason: 10_000 }, { fason: 0 }]);
+    assert.equal(isEmriKaydi(fasonGirdi('calisiyor', 4), '2026-12-01').gercek.fason, 4_000);
+    assert.equal(isEmriKaydi(fasonGirdi('tamam', 10), '2026-12-01').gercek.fason, 10_000);
+    // Bitmiş adımda sayım eksik olsa da (8/10) fasonun tamamı gerçekleşmiştir.
+    assert.equal(isEmriKaydi(fasonGirdi('tamam', 8), '2026-12-01').gercek.fason, 10_000);
+    assert.equal(isEmriKaydi(fasonGirdi('bekliyor', null, null), '2026-12-01').gercek.fason, null);
+
+    const dahil = ['fason'] as const;
+    const g = gostergeler([baslamamis], dahil, 30_000, null, true);
+    assert.deepEqual([g.gerceklesen, g.kalanPlan, g.sapma, g.katkiPayi], [0, 10_000, 0, 20_000]);
+    assert.deepEqual(sapanIsEmirleri([baslamamis], dahil), []);
+    const yarida = gostergeler([isEmriKaydi(fasonGirdi('calisiyor', 4), '2026-12-01')], dahil, 30_000, null, true);
+    assert.deepEqual([yarida.gerceklesen, yarida.kalanPlan, yarida.sapma, yarida.katkiPayi], [4_000, 6_000, 0, 20_000]);
+    const biten = gostergeler([isEmriKaydi(fasonGirdi('tamam', 10), '2026-12-01')], dahil, 30_000, null, true);
+    assert.deepEqual([biten.gerceklesen, biten.kalanPlan, biten.sapma, biten.katkiPayi], [10_000, 0, 0, 20_000]);
+  });
+
   test('PM-21: genel gider makine ya da makinesi atanmamış istasyon adımına, (işleme + ayar) saati x saat başı oran; oran ya da ayar süresi bilinmiyorsa null', () => {
     const girdi = (g: Partial<IsEmriGirdisi>): IsEmriGirdisi => ({
       isEmri: isEmri(1), kaynakTur: 'makine', durum: 'calisiyor', adet: 10, saglam: 4, birimSureDk: 6, ayarSureDk: 30,
