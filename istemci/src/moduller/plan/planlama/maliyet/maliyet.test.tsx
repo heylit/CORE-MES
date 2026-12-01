@@ -166,8 +166,8 @@ describe('P3 Genel gider', () => {
     expect(screen.queryByRole('button', { name: 'Genel gider: diğer işlemler' })).toBeNull();
     fireEvent.click(screen.getByText('Tüm satırlar'));
     const f = await screen.findByRole('form', { name: 'Gider kalemi ekle' });
-    fireEvent.change(within(f).getByLabelText('Kalem adı'), { target: { value: 'Kira' } });
-    fireEvent.change(within(f).getByLabelText('Aylık TL'), { target: { value: '3000' } });
+    fireEvent.change(within(f).getByLabelText(/^Kalem adı/), { target: { value: 'Kira' } });
+    fireEvent.change(within(f).getByLabelText(/^Aylık TL/), { target: { value: '3000' } });
     fireEvent.click(within(f).getByRole('button', { name: 'Ekle' }));
     expect(await screen.findByText('Gider kalemi eklendi.')).toBeTruthy();
     expect(screen.getByText('Kira', { selector: '.tc-pyk-ad b' })).toBeTruthy();

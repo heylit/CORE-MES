@@ -179,7 +179,7 @@ describe('Veri ve kısıtlar', () => {
     const form = screen.getByRole('form', { name: 'Aparat' });
     fireEvent.change(within(form).getByRole('textbox', { name: /^Kod/ }), { target: { value: 'AP1' } });
     fireEvent.submit(form);
-    expect(within(form).getByRole('alert').textContent).toBe('Ad boş olamaz. AP1 zaten var.');
+    expect(within(form).getAllByRole('alert').map((a) => a.textContent)).toEqual(['AP1 zaten var.', 'Ad boş olamaz.']);
     fireEvent.change(within(form).getByRole('textbox', { name: /^Kod/ }), { target: { value: 'AP2' } });
     fireEvent.change(within(form).getByRole('textbox', { name: /^Ad/ }), { target: { value: 'Deneme ikinci' } });
     fireEvent.submit(form);
