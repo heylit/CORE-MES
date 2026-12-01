@@ -2,7 +2,7 @@ import { uc } from '#cekirdek/uc.ts';
 import {
   idParametresi, kayitAcGovdesi, kayitGeriGonderGovdesi, kayitOnaylaGovdesi, kayitCevabi, kayitListesiCevabi, kayitListesiSorgusu, kayitYazGovdesi, sablonArsivleGovdesi, sablonEkleGovdesi, sablonKaydetGovdesi, sablonListesiCevabi, sablonTasarimCevabi, sablonYayinlaGovdesi,
   secimAraCevabi, secimAraSorgusu, yayinlanmisSablonCevabi,
-  revizyonParametresi, temelSablonlarCevabi, formAyariCevabi, formAyariGovdesi, kategoriEkleGovdesi, kategoriKaydetGovdesi, kategorilerCevabi, numaraCevabi, numaraSorgusu,
+  revizyonParametresi, temelSablonlarCevabi, formAyariCevabi, formAyariGovdesi, ortakDosyaCevabi, ortakDosyaGovdesi, kategoriEkleGovdesi, kategoriKaydetGovdesi, kategorilerCevabi, numaraCevabi, numaraSorgusu,
 } from '#paylasilan/sozlesme/formlar.ts';
 import * as servis from './servis.ts';
 
@@ -141,6 +141,17 @@ export const uclar = [
     parametre: revizyonParametresi,
     cevap: yayinlanmisSablonCevabi,
     isle: ({ db, parametre }) => servis.revizyonKagidi(db, parametre.id, parametre.revId),
+  }),
+  uc({
+    yontem: 'POST',
+    yol: '/formlar/tasarim/:id/revizyonlar/:revId/ortak-dosya',
+    yetki: 'formlar.sablon-yaz',
+    // Sürüm ekler: yinelenen istek ikinci sürüm açmamalı.
+    tekrarKorumali: true,
+    parametre: revizyonParametresi,
+    govde: ortakDosyaGovdesi,
+    cevap: ortakDosyaCevabi,
+    isle: ({ db, kullanici, parametre, govde, denetimEki }) => servis.ortakDosyayaEkle(db, kullanici, parametre.id, parametre.revId, govde.ozet, denetimEki),
   }),
   uc({
     yontem: 'POST',

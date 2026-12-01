@@ -1,6 +1,6 @@
 // 4102 dilim 1: bölümler, sıradaki form numarası ve şirket öneki gerçek giriş ve gerçek PostgreSQL ile.
 import assert from 'node:assert/strict';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { after, before, describe, test } from 'node:test';
 import type { FastifyInstance } from 'fastify';
 import { rolluGiris } from '#cekirdek/test-yetki.ts';
@@ -128,5 +128,83 @@ describe('formlar bölüm ve numara (gerçek giriş, gerçek PostgreSQL)', () =>
     await bekleme(300);
     birak();
     assert.deepEqual([await ilk, await ikinci], ['PYP.FR.001', 'PYP.FR.002']);
+  });
+
+  test('son yayınlanan revizyonun PDF\'i Form şablonları > bölüm klasörüne aynı dosyanın yeni sürümü olarak eklenir; bölüm adı klasörü izler (4102-5)', async () => {
+    const b = await bolumEkle('KYS', 'ORN-Kalite Sistemi');
+    const ac_ = await istek(tasarimci, 'POST', '/formlar/tasarim/ekle', { bilgi: { ...bilgi(b.id), ad: 'ORN-Giriş: kontrol' } });
+    const s = ac_.json() as { id: number; surum: number; bilgi: Record<string, unknown> & { kod: string } };
+    const icerik = { ogeler: [{ anahtar: 'a', baslik: 'A', tur: 'alan', tip: 'metin' }] };
+    const yayinla = async (revNo: string) => {
+      const g = (await istek(tasarimci, 'GET', `/formlar/tasarim/${String(s.id)}`)).json() as { surum: number; bilgi: unknown };
+      const k = await istek(tasarimci, 'POST', `/formlar/tasarim/${String(s.id)}/kaydet`, { bilgi: g.bilgi, icerik, surum: g.surum });
+      const y = await istek(tasarimci, 'POST', `/formlar/tasarim/${String(s.id)}/yayinla`, { revNo, revTarihi: '2026-12-01', ozet: 'ORN-yayın', surum: (k.json() as { surum: number }).surum });
+      assert.equal(y.statusCode, 200, y.body);
+      return (y.json() as { revizyonlar: { id: number }[] }).revizyonlar[0]?.id ?? 0;
+    };
+    const yukle = async (cerez: string, metin: string) => {
+      const veri = Buffer.from(`%PDF-1.4 ${metin}`);
+      const ozet = createHash('sha256').update(veri).digest('hex');
+      const r = await app.inject({ method: 'POST', url: `/api/dosyalar/${ozet}/parca`, payload: { sira: 0, toplam: 1, veri: veri.toString('base64') }, headers: { cookie: cerez } });
+      assert.equal(r.statusCode, 200, r.body);
+      return ozet;
+    };
+    const ilk = await yayinla('00');
+    const ozet1 = await yukle(tasarimci, 'rev00');
+    // Aynı istek kimliğiyle yinelenen gönderim ikinci sürüm açmaz.
+    const tekKimlik = { cookie: tasarimci, [ISTEK_KIMLIGI_BASLIGI]: randomUUID() };
+    const ortakUrl = `/api/formlar/tasarim/${String(s.id)}/revizyonlar/${String(ilk)}/ortak-dosya`;
+    const e1 = await app.inject({ method: 'POST', url: ortakUrl, headers: tekKimlik, payload: { ozet: ozet1 } });
+    assert.equal(e1.statusCode, 200, e1.body);
+    const c1 = e1.json() as { klasorId: number; dosyaAdi: string; surumSirasi: number };
+    const tekrar = await app.inject({ method: 'POST', url: ortakUrl, headers: tekKimlik, payload: { ozet: ozet1 } });
+    assert.equal(tekrar.statusCode, 200, tekrar.body);
+    assert.equal((tekrar.json() as typeof c1).surumSirasi, c1.surumSirasi);
+    // Aynı kimlikle başka içerik gönderilemez: uç tekrar korumalıdır, kimlik ikinci bir sürüme dönüşmez.
+    const baska = await app.inject({ method: 'POST', url: ortakUrl, headers: tekKimlik, payload: { ozet: await yukle(tasarimci, 'rev00-baska') } });
+    assert.notEqual(baska.statusCode, 200, baska.body);
+    assert.equal(c1.dosyaAdi, `${s.bilgi.kod} ORN-Giriş- kontrol.pdf`);
+    const yer = await ortam.vt.tx((db) => db.tek<{ bolum: string; kok: string; kok_tur: string; tur: string; kaynak_id: number }>(
+      `SELECT k.ad AS bolum, u.ad AS kok, u.kaynak_tur AS kok_tur, k.kaynak_tur AS tur, k.kaynak_id FROM ortak_dosyalar_klasor k JOIN ortak_dosyalar_klasor u ON u.id = k.ust_id WHERE k.id = $1`,
+      [c1.klasorId],
+    ));
+    assert.deepEqual(yer, { bolum: 'ORN-Kalite Sistemi', kok: 'Form şablonları', kok_tur: 'form-sablonlari', tur: 'form-bolumu', kaynak_id: b.id });
+
+    // Eski revizyon gönderilmez; yeni revizyon aynı dosyanın ikinci sürümü olur.
+    const ikinci = await yayinla('01');
+    const ozet2 = await yukle(tasarimci, 'rev01');
+    assert.equal((await istek(tasarimci, 'POST', `/formlar/tasarim/${String(s.id)}/revizyonlar/${String(ilk)}/ortak-dosya`, { ozet: ozet2 })).statusCode, 422);
+    const e2 = await istek(tasarimci, 'POST', `/formlar/tasarim/${String(s.id)}/revizyonlar/${String(ikinci)}/ortak-dosya`, { ozet: ozet2 });
+    assert.equal(e2.statusCode, 200, e2.body);
+    assert.deepEqual([(e2.json() as typeof c1).klasorId, (e2.json() as typeof c1).surumSirasi], [c1.klasorId, c1.surumSirasi + 1]);
+    // Başkasının yüklediği içerik ve yetkisiz kişi reddedilir.
+    const yabanci = await yukle(okuyucu, 'baskasi');
+    assert.notEqual((await istek(tasarimci, 'POST', `/formlar/tasarim/${String(s.id)}/revizyonlar/${String(ikinci)}/ortak-dosya`, { ozet: yabanci })).statusCode, 200);
+    assert.equal((await istek(okuyucu, 'POST', `/formlar/tasarim/${String(s.id)}/revizyonlar/${String(ikinci)}/ortak-dosya`, { ozet: ozet2 })).statusCode, 403);
+
+    // Hizmete özel form herkesin gördüğü klasöre gitmez.
+    const gizliRev = await (async () => {
+      const g2 = (await istek(tasarimci, 'GET', `/formlar/tasarim/${String(s.id)}`)).json() as { surum: number; bilgi: unknown };
+      const k = await istek(tasarimci, 'POST', `/formlar/tasarim/${String(s.id)}/kaydet`, { bilgi: g2.bilgi, icerik: { ...icerik, gizlilik: 'hizmete-ozel' }, surum: g2.surum });
+      const y = await istek(tasarimci, 'POST', `/formlar/tasarim/${String(s.id)}/yayinla`, { revNo: '02', revTarihi: '2026-12-01', ozet: 'ORN-gizli', surum: (k.json() as { surum: number }).surum });
+      return (y.json() as { revizyonlar: { id: number }[] }).revizyonlar[0]?.id ?? 0;
+    })();
+    const gizli = await istek(tasarimci, 'POST', `/formlar/tasarim/${String(s.id)}/revizyonlar/${String(gizliRev)}/ortak-dosya`, { ozet: await yukle(tasarimci, 'rev02') });
+    assert.equal(gizli.statusCode, 422, gizli.body);
+    assert.match(gizli.body, /Hizmete özel/);
+
+    // Bölüm adı değişince Ortak Dosyalar'daki klasör adı da değişir.
+    const g = (await istek(tasarimci, 'GET', '/formlar/kategoriler')).json() as { kategoriler: Bolum[] };
+    const guncel = g.kategoriler.find((x) => x.id === b.id);
+    assert.equal((await istek(tasarimci, 'POST', `/formlar/tasarim/kategoriler/${String(b.id)}/kaydet`, { kod: 'KYS', ad: 'ORN-KYS', surum: guncel?.surum })).statusCode, 200);
+    const ad = await ortam.vt.tx((db) => db.tek<{ ad: string }>('SELECT ad FROM ortak_dosyalar_klasor WHERE id = $1', [c1.klasorId]));
+    assert.equal(ad?.ad, 'ORN-KYS');
+
+    // Bölümü olmayan form Ortak Dosyalar'a eklenmez.
+    const bolumsuzRev = await yayinla('03');
+    await ortam.vt.tx((db) => db.sorgu('UPDATE formlar_sablon SET kategori_id = NULL WHERE id = $1', [s.id]));
+    const bolumsuz = await istek(tasarimci, 'POST', `/formlar/tasarim/${String(s.id)}/revizyonlar/${String(bolumsuzRev)}/ortak-dosya`, { ozet: await yukle(tasarimci, 'rev03') });
+    assert.equal(bolumsuz.statusCode, 422, bolumsuz.body);
+    assert.match(bolumsuz.body, /bölümü yok/);
   });
 });

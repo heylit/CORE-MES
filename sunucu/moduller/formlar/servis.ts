@@ -2,23 +2,25 @@ import type { Db } from '#cekirdek/db.ts';
 import { bulunamadi, dogrulama, gecersiz, yetkiYok } from '#cekirdek/hata.ts';
 import { kisitKorumali } from '#cekirdek/kisit.ts';
 import { surumluGuncelle } from '#cekirdek/surum.ts';
+import type { DenetimSecimi } from '#cekirdek/uc.ts';
 import { islemVarMi } from '#cekirdek/yetki.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
 import { baglamSemasi, ogeCevabiSemasi, sablonIcerigiSemasi } from '#paylasilan/sozlesme/formlar.ts';
 import type {
-  FormAyariCevabi, FormAyariVerisi, KategoriEkleVerisi, KategoriKaydetVerisi, KategorilerCevabi, NumaraCevabi,
+  FormAyariCevabi, FormAyariVerisi, OrtakDosyaCevabi, KategoriEkleVerisi, KategoriKaydetVerisi, KategorilerCevabi, NumaraCevabi,
   KayitBaglami, KayitCevabi, KayitGeriGonderVerisi, KayitListesiCevabi, SecimAraCevabi, KayitYazVerisi, OgeCevabi, SablonIcerigi, SablonBilgisi, SablonKaydetVerisi, SablonListesiCevabi, SablonTasarimCevabi, SablonYayinlaVerisi, YayinlanmisSablonCevabi, SablonEkleVerisi, TemelSablonlarCevabi,
 } from '#paylasilan/sozlesme/formlar.ts';
 import { basDeseni, icindeDeseni, aramaSade, type KayitAramaKaynagi } from '#paylasilan/kayit-aramasi.ts';
 import type { BagliKaynak } from '#paylasilan/sozlesme/formlar-sabitleri.ts';
 import { numaraAl } from '../ayarlar/disari.ts';
+import { formBolumuAdiniEsitle, formBolumuneDosyaEkle } from '../ortak-dosyalar/disari.ts';
 import { kayitAramaKaynaklari as istasyonKaynaklari } from '../istasyonlar/disari.ts';
 import { kayitAramaKaynaklari as olcuAletiKaynaklari } from '../kalibrasyon/disari.ts';
 import { kayitAramaKaynaklari as kisiKaynaklari } from '../kisiler/disari.ts';
 import { kayitAramaKaynaklari as firmaKaynaklari } from '../musteri-tedarikci/disari.ts';
 import { kisiAdlari, kisininRolleri } from '../kisiler/disari.ts';
 import {
-  KATEGORI_YOK, KAYIT_YOK, SABLON_YOK, numaraBasi, siradakiNumara, baglamCevaplari, cevapHatalari, dolduranRolReddi, onayReddi, secimKaynagi, secimSatiri, doldurmaReddi, sablonHatalari, satirSonuclari, yazmaReddi,
+  KATEGORI_YOK, KAYIT_YOK, SABLON_YOK, numaraBasi, ortakDosyaAdi, ortakDosyayaGider, HIZMETE_OZEL_ILETISI, siradakiNumara, baglamCevaplari, cevapHatalari, dolduranRolReddi, onayReddi, secimKaynagi, secimSatiri, doldurmaReddi, sablonHatalari, satirSonuclari, yazmaReddi,
 } from './kurallar.ts';
 import * as sorgular from './sorgular.ts';
 import { TEMEL_SABLONLAR, temelSablon } from './temel-sablonlar.ts';
@@ -125,6 +127,8 @@ export async function kategoriKaydet(db: Db, k: Kullanici, id: number, g: Katego
     bulunamadiIletisi: KATEGORI_YOK,
   }));
   await sorgular.kategoriAdiniYay(db, id, g.ad, k.id);
+  // Ortak Dosyalar'daki bölüm klasörü adı da izler; ad çakışması bölüm kaydını durdurmaz.
+  await formBolumuAdiniEsitle(db, { bolumId: id, ad: g.ad });
   return kategoriListesi(db);
 }
 
@@ -187,6 +191,22 @@ export async function yayinlanmisSablon(db: Db, id: number): Promise<Yayinlanmis
     sablonId: v.sablon_id, surumId: v.surum_id, kod: v.kod, ad: v.ad, kategori: v.kategori, yon: v.yon, revNo: v.rev_no, revTarihi: v.rev_tarihi,
     icerik: icerikOku(v.icerik),
   };
+}
+
+// 4102-5: yalnız son yayınlanmış revizyon gönderilir (eskisi en yeni sürüm olup yanıltmasın). Dosya adı form numarası ve adıdır;
+// her yeni revizyon aynı dosyanın yeni sürümü olur. Klasör düzeyi Ortak Dosyalar'da aranmaz: yetki bu ucun formlar.sablon-yaz'ıdır.
+export async function ortakDosyayaEkle(
+  db: Db, k: Kullanici, sablonId: number, revId: number, ozet: string, denetimEki: (satirlar: readonly DenetimSecimi[]) => void,
+): Promise<OrtakDosyaCevabi> {
+  const s = await sorgular.sablon(db, sablonId);
+  if (s === null) throw bulunamadi(SABLON_YOK);
+  const son = await sorgular.sonYayin(db, sablonId);
+  if (son === null || son.surum_id !== revId) throw gecersiz('Yalnız son yayınlanan revizyon Ortak Dosyalar\'a eklenir.');
+  if (!ortakDosyayaGider(icerikOku(son.icerik))) throw gecersiz(HIZMETE_OZEL_ILETISI);
+  if (s.kategori_id === null) throw gecersiz('Formun bölümü yok; önce bölüm seçin.');
+  const dosyaAdi = ortakDosyaAdi(son.kod, son.ad);
+  const r = await formBolumuneDosyaEkle(db, k, { bolumId: s.kategori_id, ad: s.kategori }, { ad: dosyaAdi, ozet }, denetimEki);
+  return { klasorId: r.klasorId, dosyaAdi, surumSirasi: r.surumSirasi };
 }
 
 // Tasarlayıcı yayınlanmış her revizyonu (arşivdeki şablonunki de) kendi değişmez içeriğiyle açar.

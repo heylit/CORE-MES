@@ -33,6 +33,7 @@ const BEKLENEN: BeklenenYetkiler = {
   'POST /formlar/tasarim/ekle': 'formlar.sablon-yaz',
   'POST /formlar/tasarim/:id/kaydet': 'formlar.sablon-yaz',
   'GET /formlar/tasarim/:id/revizyonlar/:revId': 'formlar.sablon-yaz',
+  'POST /formlar/tasarim/:id/revizyonlar/:revId/ortak-dosya': 'formlar.sablon-yaz',
   'GET /formlar/tasarim/temel-sablonlar': 'formlar.sablon-yaz',
   'POST /formlar/tasarim/:id/yayinla': 'formlar.sablon-yaz',
   'POST /formlar/tasarim/:id/arsivle': 'formlar.sablon-yaz',

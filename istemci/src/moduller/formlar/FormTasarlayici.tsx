@@ -11,6 +11,7 @@ import { anahtarlar } from './anahtarlar.ts';
 import { FormBasligi } from './FormBasligi.tsx';
 import { ImzaBlogu, OgeGovdesi, ogeSinifi } from './FormOnizleme.tsx';
 import { sablonPdf, type SablonKagidi } from './form-pdf.ts';
+import { ortakDosyaGondericisi } from './ortak-kayit.ts';
 import { RevizyonPenceresi } from './RevizyonPenceresi.tsx';
 import {
   ALAN_TIPI_ADI, GIZLILIK_ADI, KAYNAK_ADI, OGE_BILGISI, OGE_SIRASI, OLCUM_SUTUNLARI, SUTUN_TURU_ADI, bosOge, ogeNumaralari, siradakiRevNo, tarihMetni,
@@ -195,9 +196,35 @@ function Tasarlayici({ veri, geri, turet }: { veri: SablonTasarimCevabi; geri: (
       return api.post<SablonTasarimCevabi>(`/formlar/tasarim/${String(veri.id)}/yayinla`, { ...rev, surum: c.surum });
     },
     // Yayın sürümü artırır; stüdyo yeni sürümle yeniden kurulur ve sıradaki rev no yeni revizyon listesinden önerilir.
-    onSuccess: (c) => sonuc(c, `Rev ${c.revizyonlar[0]?.revNo ?? ''} yayınlandı.`),
+    onSuccess: (c) => { sonuc(c, `Rev ${c.revizyonlar[0]?.revNo ?? ''} yayınlandı.`); ortakKaydet(c); },
     onError: (h) => hatada(h, 'Şablon yayınlanamadı.'),
   });
+  // 4102-5: yayınlanan revizyonun PDF'i Ortak Dosyalar > Form şablonları > <bölüm> klasörüne gider. Stüdyo yayından sonra
+  // yeniden kurulduğu için iş bileşen durumuna değil bildirime bağlıdır; hata yayını geri almaz, "Yeniden dene" ile tekrarlanır.
+  const kurumLogosu = useKurumLogosu();
+  const ortakKaydet = (c: SablonTasarimCevabi) => {
+    const revId = c.revizyonlar[0]?.id;
+    if (revId === undefined) return;
+    const bolumAdi = bolumler.data?.kategoriler.find((k) => k.id === c.bilgi.kategoriId)?.ad ?? null;
+    const gonder = ortakDosyaGondericisi(c.id, revId, (r) => sablonPdf(
+      { ad: r.ad, kod: r.kod, yon: r.yon, revNo: r.revNo, revTarihi: r.revTarihi, bolum: bolumAdi, taslak: false, icerik: r.icerik }, kurumLogosu.data?.logo ?? null,
+    ));
+    const dene = () => {
+      gonder().then(
+        (sonuc_) => {
+          if (sonuc_ === null) bildir('bilgi', "Hizmete özel form olduğu için PDF Ortak Dosyalar'a eklenmedi.");
+          else bildir('tamam', `PDF Ortak Dosyalar'da Form şablonları${bolumAdi === null ? '' : ` / ${bolumAdi}`} klasörüne eklendi.`);
+        },
+        (h: unknown) => {
+          const ileti = hataIletisi(h, "PDF Ortak Dosyalar'a eklenemedi.");
+          // Sunucunun reddi (yetki, bölümsüz form) tekrarla düzelmez; yalnız ağ ya da sunucu hatası yeniden denenir.
+          if (h instanceof ApiHatasi && h.durum < 500) bildir('hata', ileti);
+          else bildir('hata', ileti, { eylem: { etiket: 'Yeniden dene', yap: dene } });
+        },
+      );
+    };
+    dene();
+  };
   const arsivle = useMutation({
     mutationFn: () => api.post<SablonTasarimCevabi>(`/formlar/tasarim/${String(veri.id)}/arsivle`, { surum: veri.surum }),
     onSuccess: (c) => sonuc(c, 'Şablon arşive alındı.'),

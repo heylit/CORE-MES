@@ -6,6 +6,16 @@ import type { KayitBaglami, Oge, OgeCevabi, SablonIcerigi } from '#paylasilan/so
 export const SABLON_YOK = 'Form şablonu bulunamadı.';
 export const KAYIT_YOK = 'Form kaydı bulunamadı.';
 
+// 4102-5: Ortak Dosyalar'daki dosya adı form numarası ve adıdır; revizyon adda yoktur, her revizyon aynı dosyanın yeni sürümüdür.
+// Dosya sisteminde geçersiz karakterler tireye döner; ad Ortak Dosyalar sınırına (120) sığar.
+// Form şablonları klasörünü Ortak Dosyalar'ı kullanan herkes görür (4102-5 yetki b); hizmete özel formun PDF'i oraya gitmez.
+export const ortakDosyayaGider = (icerik: SablonIcerigi): boolean => icerik.gizlilik !== 'hizmete-ozel';
+export const HIZMETE_OZEL_ILETISI = "Hizmete özel form Ortak Dosyalar'a eklenmez.";
+
+export function ortakDosyaAdi(kod: string, ad: string): string {
+  return `${`${kod} ${ad}`.replace(/[\\/:*?"<>|]+/g, '-').replace(/\s+/g, ' ').trim().slice(0, 115)}.pdf`;
+}
+
 export { olcumSonucu, puanOrtalamasi, sayiOku, satirSonuclari } from '#paylasilan/sozlesme/formlar-olcum.ts';
 export type { OlcumSonucu } from '#paylasilan/sozlesme/formlar-olcum.ts';
 

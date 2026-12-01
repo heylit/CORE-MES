@@ -4,6 +4,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import type { KayitCevabi, KayitListesiCevabi, SablonListesiCevabi, SablonTasarimCevabi } from '#paylasilan/sozlesme/formlar.ts';
+import { ISTEK_KIMLIGI_BASLIGI } from '#paylasilan/istek-kimligi.ts';
 import { BildirimSaglayici } from '../../ortak/arayuz/index.ts';
 import { KayitSayfasi } from './FormDoldur.tsx';
 import { FormListesi, KayitListesi } from './Formlar.tsx';
@@ -904,5 +905,78 @@ describe('Temel şablonlar ve türetme (4102-4)', () => {
     fireEvent.click(await screen.findByRole('button', { name: /ORN-Giriş Kontrol Formu/ }));
     await screen.findByRole('region', { name: 'Form' });
     expect(screen.queryByRole('button', { name: 'Bundan türet' })).toBeNull();
+  });
+});
+
+describe('Ortak Dosyalar kaydı (4102-5)', () => {
+  const YENI_REV = { id: 10, revNo: '04', revTarihi: '2026-12-01', yayinlayan: 'ORN-Yönetici', zaman: '2026-12-01T12:00:00Z', ozet: 'ORN-Ek' };
+  const REV_04 = { sablonId: 3, surumId: 10, kod: 'ORN-FR-021', ad: 'ORN-Giriş Kontrol Formu', kategori: 'ORN-Kalite', yon: 'dikey', revNo: '04', revTarihi: '2026-12-01',
+    icerik: { ogeler: [TASARIM.icerik.ogeler[0]], gizlilik: 'tasnif-disi' } };
+  // ortakDurum sırayla her ortak-dosya isteğinin cevabıdır.
+  // kimlikler her ortak-dosya isteğinin istek kimliği başlığıdır.
+  const kimlikler: (string | undefined)[] = [];
+  const sahte = (gonderilen: { adres: string; govde: unknown }[], rev: unknown = REV_04, ortakDurum: number[] = [200]) => vi.fn(async (adres: string, secenek?: RequestInit) => {
+    if (secenek?.method === 'POST' && !adres.endsWith('/yayinla')) gonderilen.push({ adres, govde: JSON.parse(String(secenek.body)) });
+    if (adres.endsWith('/ortak-dosya')) kimlikler.push((secenek?.headers as Record<string, string> | undefined)?.[ISTEK_KIMLIGI_BASLIGI]);
+    if (adres.endsWith('/formlar/tasarim')) return json(200, LISTE);
+    if (adres.endsWith('/formlar/tasarim/3')) return json(200, TASARIM);
+    if (adres.endsWith('/formlar/tasarim/3/yayinla')) return json(200, { ...TASARIM, revizyonlar: [YENI_REV, ...TASARIM.revizyonlar], surum: 5 });
+    if (adres.endsWith('/formlar/tasarim/3/revizyonlar/10')) return json(200, rev);
+    if (adres.endsWith('/dosyalar/eksikler')) return json(200, { eksikler: [] });
+    if (adres.endsWith('/revizyonlar/10/ortak-dosya')) {
+      const durum = ortakDurum.shift() ?? 200;
+      return durum === 200 ? json(200, { klasorId: 70, dosyaAdi: 'ORN-FR-021 ORN-Giriş Kontrol Formu.pdf', surumSirasi: 2 }) : json(durum, { kod: 'HATA', mesaj: `ORN-sunucu ${String(durum)}` });
+    }
+    if (adres.endsWith('/formlar/kategoriler')) return json(200, BOLUMLER);
+    if (adres.endsWith('/kurum-logosu')) return json(200, { logo: null });
+    if (adres.endsWith('/roller')) return json(200, { roller: [] });
+    return json(404, { kod: 'BULUNAMADI', mesaj: 'yok' });
+  });
+  const yayinla = async () => {
+    ac(<FormTasarlayici />);
+    fireEvent.click(await screen.findByRole('button', { name: /ORN-Giriş Kontrol Formu/ }));
+    fireEvent.change(await screen.findByRole('textbox', { name: /Değişiklik özeti/ }), { target: { value: 'ORN-Ek' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Yayınla' }));
+  };
+  const ortakIstekleri = <T extends { adres: string }>(g: T[]) => g.filter((x) => x.adres.endsWith('/ortak-dosya'));
+
+  it('yayından sonra yeni revizyonun kendi içeriğinden PDF üretilir, Form şablonları > bölüm klasörüne eklenir ve bildirilir', async () => {
+    const g: { adres: string; govde: unknown }[] = [];
+    vi.stubGlobal('fetch', sahte(g));
+    pdfCagrilari.length = 0;
+    await yayinla();
+    expect(await screen.findByText("PDF Ortak Dosyalar'da Form şablonları / ORN-Kalite klasörüne eklendi.")).toBeTruthy();
+    expect(ortakIstekleri(g)).toEqual([{ adres: '/api/formlar/tasarim/3/revizyonlar/10/ortak-dosya', govde: { ozet: expect.stringMatching(/^[0-9a-f]{64}$/) as string } }]);
+    const giden = pdfCagrilari.at(-1) as { revNo: string; taslak: boolean; bolum: string; icerik: { ogeler: unknown[] } };
+    expect([giden.revNo, giden.taslak, giden.bolum, giden.icerik.ogeler.length]).toEqual(['04', false, 'ORN-Kalite', 1]);
+  });
+
+  it('hizmete özel form gönderilmez ve nedeni söylenir', async () => {
+    const g: { adres: string; govde: unknown }[] = [];
+    vi.stubGlobal('fetch', sahte(g, { ...REV_04, icerik: { ...REV_04.icerik, gizlilik: 'hizmete-ozel' } }));
+    await yayinla();
+    expect(await screen.findByText("Hizmete özel form olduğu için PDF Ortak Dosyalar'a eklenmedi.")).toBeTruthy();
+    expect(ortakIstekleri(g)).toEqual([]);
+  });
+
+  it('sunucu hatasında Yeniden dene ile tekrar gönderilir; sunucunun reddinde yeniden deneme sunulmaz', async () => {
+    const g: { adres: string; govde: unknown }[] = [];
+    vi.stubGlobal('fetch', sahte(g, REV_04, [500, 200]));
+    kimlikler.length = 0;
+    await yayinla();
+    fireEvent.click(await screen.findByRole('button', { name: 'Yeniden dene' }));
+    expect(await screen.findByText("PDF Ortak Dosyalar'da Form şablonları / ORN-Kalite klasörüne eklendi.")).toBeTruthy();
+    expect(ortakIstekleri(g)).toHaveLength(2);
+    // Yeniden deneme aynı istek kimliği ve aynı yüklenmiş dosyayla gider: sunucu ikinci sürüm açmaz.
+    expect(kimlikler).toHaveLength(2);
+    expect(kimlikler[0]).toMatch(/^[0-9a-f-]{36}$/);
+    expect(kimlikler[1]).toBe(kimlikler[0]);
+    expect(ortakIstekleri(g)[1]?.govde).toEqual(ortakIstekleri(g)[0]?.govde);
+    cleanup();
+    const g2: { adres: string; govde: unknown }[] = [];
+    vi.stubGlobal('fetch', sahte(g2, REV_04, [422]));
+    await yayinla();
+    expect(await screen.findByText('ORN-sunucu 422')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Yeniden dene' })).toBeNull();
   });
 });
