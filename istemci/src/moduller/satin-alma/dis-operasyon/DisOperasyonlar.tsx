@@ -97,7 +97,7 @@ export function disOperasyonSuz(liste: readonly DisOperasyon[], metin: string, d
 
 // 4000: gidiş yazılır ama istasyonda parça yoksa stok taşınmaz (borç #440); metin üretim emri panelindeki Fasona gönder ile aynıdır.
 const tasinamayanUyarisi = (emirNo: string, adet: number): string =>
-  `${emirNo} fasona gönderildi; ${String(adet)} adet stoktan taşınamadı (istasyonda parça yoktu). Dönüş mal kabulden girmeden önce parça, fasona giden adımın statüsüyle firmanın Yolda konumuna alınmalı (statü, üretim emri sayfasının Stok bölümünde "Statü atlat" ile değişir).`;
+  `${emirNo} fasona gönderildi; ${String(adet)} adet stoktan taşınamadı (istasyonda parça yoktu). Dönüş mal kabulden girmeden önce parça, fasona giden adımın statüsüyle firmanın Yolda konumuna alınmalı (statü, Stok Merkezi'nde malzemenin bakiye satırındaki "Statü değiştir" ile değişir).`;
 const sayi = (m: string): number | null => (/^\d+$/.test(m.trim()) ? Number(m.trim()) : null);
 
 // Gidiş ve tamamlama üretim emirlerinin komutlarıdır (kart #995); adet sınırlarını sunucu denetler, ekran iletisini gösterir. Dönüş
