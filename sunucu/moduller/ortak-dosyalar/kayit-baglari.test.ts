@@ -305,6 +305,53 @@ describe('kayıt olayları klasör açar (kart 3288-2; gerçek PostgreSQL, gerç
     assert.equal((await ac(cerez, 'siparis', 2147483000)).json<{ klasorId: number | null }>().klasorId, null);
   });
 
+  test('KB-10 (4038) Fiyatlı formlar kitlesi kişinin o anki fiyat hakkıdır; kayıt klasörünü görmeyene alt klasör açılmaz', async () => {
+    const f = await firmaAc('musteri', `ORN-M96${sayac}`);
+    const sp = await siparisAc(f.id);
+    const sk = await klasor('siparis', sp.id);
+    const ac = async (c: string, id: number) => app.inject({
+      method: 'POST', url: `/api/ortak-dosyalar/kayit/siparis/${id}/fiyatli-formlar-ac`, headers: { cookie: c, [ISTEK_KIMLIGI_BASLIGI]: randomUUID() },
+    });
+    const ff = (await ac(cerez, sp.id)).json<{ klasorId: number }>().klasorId;
+    // Hak değişikliği girişten önce yapılır: kişinin işlemleri girişte okunur.
+    const kisiAc = async (rolKodu: string, yol: 'ek-islem-degistir' | 'islem-kisiti-degistir', govde: object): Promise<string> => {
+      const kullaniciAdi = `kb10-${rolKodu.replaceAll('_', '-')}-${(sayac += 1)}`;
+      const yeni = await o().vt.tx(async (db) => {
+        const id = await yoneticiOlustur(db, { ad: `Deneme ${kullaniciAdi}`, kullaniciAdi, parola: PAROLA });
+        const rol = await db.tek<{ id: number }>('SELECT id FROM rol WHERE kod = $1', [rolKodu]);
+        const yon = await db.tek<{ id: number }>("SELECT id FROM rol WHERE kod = 'yonetici'");
+        await rolAta(db, kisiId, id, rol?.id ?? 0);
+        await rolAl(db, kisiId, id, yon?.id ?? 0);
+        return id;
+      });
+      await tamam(`/kisiler/${yeni}/${yol}`, govde);
+      const g = await app.inject({ method: 'POST', url: '/api/oturum/giris', payload: { kullaniciAdi, parola: PAROLA } });
+      assert.equal(g.statusCode, 200, g.body);
+      return String(g.headers['set-cookie']).split(';')[0] ?? '';
+    };
+    const gorulen = async (c: string): Promise<number[]> =>
+      (await app.inject({ method: 'GET', url: '/api/ortak-dosyalar/klasorler', headers: { cookie: c } })).json<{ klasorler: { id: number }[] }>().klasorler.map((k) => k.id);
+
+    // Satış rolünün satırı (yonetir) durur ama fiyat hakkı kişiden alındı: kayıt klasörünü görür, Fiyatlı formlar'ı görmez.
+    const kisitli = await kisiAc('satis', 'islem-kisiti-degistir', { islem: 'siparisler.fiyat-oku', alindi: true });
+    const lk = await gorulen(kisitli);
+    assert.ok(lk.includes(sk?.id ?? 0), 'kayıt klasörünü görür');
+    assert.equal(lk.includes(ff), false, 'fiyat hakkı alınan Fiyatlı formlar\'ı görmez');
+    assert.equal((await ac(kisitli, sp.id)).statusCode, 403);
+    // Fiyat hakkı sonradan verilen, klasörde satırı olmayan rol: görür, ekleyemez (yükleme başlamaz).
+    const ekli = await kisiAc('planlama_muduru', 'ek-islem-degistir', { islem: 'siparisler.fiyat-oku', verildi: true });
+    assert.ok((await gorulen(ekli)).includes(ff), 'fiyat hakkı sonradan verilen görür');
+    assert.equal((await ac(ekli, sp.id)).json<{ klasorId: number | null }>().klasorId, null, 'görür ama eklemez');
+    // Fiyat hakkı olup kayıt klasörünü görmeyen kişi (Müşteriler kökünde satırı olmayan rol): null döner, alt klasör açılmaz.
+    const sp2 = await siparisAc(f.id);
+    const sk2 = await klasor('siparis', sp2.id);
+    const operator = await kisiAc('operator', 'ek-islem-degistir', { islem: 'siparisler.fiyat-oku', verildi: true });
+    const r = await ac(operator, sp2.id);
+    assert.equal(r.statusCode, 200, r.body);
+    assert.equal(r.json<{ klasorId: number | null }>().klasorId, null);
+    assert.equal(await klasor('fiyatli-formlar', sk2?.id ?? 0), null, 'kayıt klasörünü görmeyen alt klasör açtıramaz');
+  });
+
   test('KB-9 (4026 a) Fiyatlı formlar düzey listesi satış fiyatını gören rollerle aynıdır (yetki matrisi değişirse liste de değişir)', () => {
     const fiyatGorenler = ROL_KODLARI.filter((k) => k !== 'yonetici' && rolunIslemleri(k).includes('siparisler.fiyat-oku')).sort();
     assert.deepEqual(Object.keys(FIYATLI_FORMLAR_DUZEYLERI).sort(), fiyatGorenler);

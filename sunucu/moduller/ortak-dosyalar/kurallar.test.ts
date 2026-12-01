@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import type { VerilenDuzey } from '#paylasilan/sozlesme/ortak-dosyalar.ts';
 import {
-  adAnahtari, adOneki, arsivdeMi, duzeyCoz, enAzMi, firmaKlasorAdi, gorunurMu, planSaati, projeKlasorAdi, rfqKlasorAdi, sablonDenetle, siparisKlasorAdi, sistemAdi, yetkiKaynagi,
+  adAnahtari, adOneki, arsivdeMi, duzeyCoz, enAzMi, firmaKlasorAdi, fiyatliFormlarDuzeyi, gorunurMu, planSaati, projeKlasorAdi, rfqKlasorAdi, sablonDenetle, siparisKlasorAdi, sistemAdi, yetkiKaynagi,
 } from './kurallar.ts';
 import type { KlasorDugumu } from './kurallar.ts';
 
@@ -119,5 +119,15 @@ describe('plan saati (kart 3390-2)', () => {
   test('tesis saatinde gün adı ve kısa tarih; gece yarısı UTC gününü değil tesis gününü yazar', () => {
     assert.equal(planSaati(new Date('2026-11-17T06:00:00Z')), 'Sal 17.11 09:00');
     assert.equal(planSaati(new Date('2026-11-21T22:30:00Z')), 'Paz 22.11 01:30');
+  });
+});
+
+describe('Fiyatlı formlar kitlesi (kart 4038; ADR 0030 K3, 4026 a)', () => {
+  test('KK-9 fiyat hakkı yoksa satır ne olursa olsun yok; varsa satırdaki düzey, satırı yoksa görür; yönetici yönetir', () => {
+    for (const d of ['gorur', 'ekler', 'yonetir', 'yok'] as const) assert.equal(fiyatliFormlarDuzeyi(d, false, false), 'yok', `hakkı alınan ${d} satırıyla görmez`);
+    assert.equal(fiyatliFormlarDuzeyi('yok', true, false), 'gorur', 'hakkı sonradan alan, satırı olmayan rol görür');
+    assert.equal(fiyatliFormlarDuzeyi('ekler', true, false), 'ekler');
+    assert.equal(fiyatliFormlarDuzeyi('yonetir', true, false), 'yonetir');
+    assert.equal(fiyatliFormlarDuzeyi('yok', false, true), 'yonetir', 'yönetici her klasörde yönetir');
   });
 });

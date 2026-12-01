@@ -199,6 +199,17 @@ export const RFQ_ANLASMA_DUZEYLERI: Readonly<Record<string, VerilenDuzey>> = {
 export const FIYATLI_FORMLAR_DUZEYLERI: Readonly<Record<string, VerilenDuzey>> = {
   satis: 'yonetir', mudur: 'yonetir', genel_mudur: 'yonetir', genel_mudur_yardimcisi: 'yonetir', muhasebe_finans: 'gorur',
 };
+export const FIYATLI_FORMLAR_KAYNAGI = 'fiyatli-formlar';
+export const FIYATLI_FORMLAR_ISLEMI = 'siparisler.fiyat-oku';
+
+// 4038 (ADR 0030 karar 5 K3; 4026 a): "Fiyatlı formlar"ın kitlesi kişinin o anki satış fiyatı hakkıdır, açılışta yazılan rol listesi
+// değil. Hakkı rolünden ya da kişiden alınan kişi klasörü hemen göremez; hakkı sonradan alan kişi (yeni rol, kişiye ek işlem) satırı
+// yoksa `gorur` alır, varsa satırdaki düzeyi. Yetkiler sekmesi düzeyi değiştirir, kitleyi fiyat hakkının dışına genişletemez.
+export function fiyatliFormlarDuzeyi(satirDuzeyi: KlasorDuzeyi, fiyatGorur: boolean, yonetici: boolean): KlasorDuzeyi {
+  if (yonetici) return 'yonetir';
+  if (!fiyatGorur) return 'yok';
+  return satirDuzeyi === 'yok' ? 'gorur' : satirDuzeyi;
+}
 
 // Kullanıcı kararı 2067-5 a: "Müşteriler" kökünün rol düzeyleri; alt klasörler miras alır (ADR 0030, 4). Listede olmayan rol `yok`tur,
 // yönetici her klasörde `yonetir`dir. Kök açılırken bir kez yazılır; sonra Yetkiler sekmesinden değişir.
