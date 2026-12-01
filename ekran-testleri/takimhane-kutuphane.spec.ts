@@ -109,6 +109,31 @@ test.describe('Takımhane kütüphanesi (3762)', () => {
     expect(ag.hatalar).toEqual([]);
   });
 
+  // 4073: CNC Kurulum'un hazır kütüphanesi Takımhane'de örnek katalogdur; kartsız kalem "Referans" rozetiyle ayrılır ve seçilince
+  // CNC kütüphanesindeki çizimi (2B; 3D seçiliyse model) gösterilir. Yazma yoktur.
+  test('örnek kalem Referans rozetiyle görünür; seçilince çizimi açılır', async ({ page, ac, ag }) => {
+    const genislik = page.viewportSize()?.width ?? 0;
+    const klasor = process.env['TMIV2_EKRAN_GORUNTU_KLASORU'];
+    await ac('/takimhane');
+    const tumu = page.getByRole('group', { name: 'Görünüm' }).filter({ visible: true }).first().getByRole('button', { name: 'Tümü', exact: true });
+    await tumu.click();
+    await expect(tumu).toHaveAttribute('aria-pressed', 'true');
+    await page.getByLabel('Kalem ara').filter({ visible: true }).first().fill('Parmak Freze Ø16');
+    const s = satir(page, 'Parmak Freze Ø16');
+    await expect(s).toBeVisible();
+    await expect(s.getByText('Referans', { exact: true })).toBeVisible();
+    if (klasor) await page.screenshot({ path: `${klasor}/5-ornek-liste-${String(genislik)}.png` });
+    await s.getByText('Parmak Freze Ø16').first().click();
+    const p = page.getByRole('dialog');
+    await expect(p.getByRole('heading', { name: 'Görünüm' })).toBeVisible();
+    await expect(p.getByText(/referans kütüphanesindeki kalem/)).toBeVisible();
+    await expect(p.locator('[data-cizim="2b"] svg')).toBeVisible();
+    expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
+    if (klasor) await page.screenshot({ path: `${klasor}/6-ornek-cizim-${String(genislik)}.png` });
+    expect(ag.yazmalar).toEqual([]);
+    expect(ag.hatalar).toEqual([]);
+  });
+
   test('Açılış ve sayım sayfası şablon ve dosya seçimiyle açılır', async ({ page, ac, ag }) => {
     await ac('/takimhane/baslangic');
     await expect(page.getByRole('button', { name: 'Şablonu indir' })).toBeVisible();

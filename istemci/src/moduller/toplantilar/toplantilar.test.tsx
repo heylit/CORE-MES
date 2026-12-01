@@ -332,6 +332,22 @@ describe('Şablonlu toplantı (3842 a)', () => {
     expect(screen.getByText(/RFQ alanı görünmüyor/)).toBeTruthy();
   });
 
+  it('form açıkken ayrıntı yenilense de RFQ yazımı formun açıldığı andaki değeri bekler (4057-2)', async () => {
+    const gonderilen: string[] = [];
+    sunucu(gonderilen);
+    const rfq = { anahtar: 'rfq:odeme', etiket: 'Ödeme şartı', bolum: null, tip: 'metin' as const, deger: '30 gün', not: null, yazilir: true, islem: 'siparisler.rfq-degerlendir', surum: 1, secenekler: [] };
+    const t = sablonlu({ gundem: ['Ödeme şartı'] });
+    const gorunum = (deger: string) => ({ ...t, gundemMaddeleri: [{ sira: 1, metin: 'Ödeme şartı', rfqMadde: 'rfq:odeme', rfq: { ...rfq, deger }, yazabilir: true }] });
+    const istemci = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const sar = (deger: string) => <QueryClientProvider client={istemci}><BildirimSaglayici><MemoryRouter><ToplantiGorunumu t={gorunum(deger)} eposta={false} /></MemoryRouter></BildirimSaglayici></QueryClientProvider>;
+    const { rerender } = render(sar('30 gün'));
+    fireEvent.click(screen.getByRole('button', { name: 'Ödeme şartı: formda aç' }));
+    rerender(sar('45 gün'));
+    fireEvent.change(screen.getByLabelText(/Ödeme şartı · RFQ'ya yazılır/), { target: { value: '60 gün' } });
+    fireEvent.click(screen.getByRole('button', { name: "RFQ'ya kaydet" }));
+    await waitFor(() => expect(gonderilen).toContain('/toplantilar/7/gundem/1/rfq-yaz {"deger":"60 gün","not":"","beklenen":{"deger":"30 gün","not":null}}'));
+  });
+
   it('RFQ seçeneğinin adı değiştiyse eski kısa cevap yeni seçeneğe eşlenir (4055)', () => {
     const secenekler = [{ deger: 'Muayene belgesi (3.1)', ad: 'Muayene belgesi (3.1)' }, { deger: 'Uygunluk belgesi (2.2)', ad: 'Uygunluk belgesi (2.2)' }];
     expect(rfqSecenegi({ deger: '3.1', secenekler })?.deger).toBe('Muayene belgesi (3.1)');

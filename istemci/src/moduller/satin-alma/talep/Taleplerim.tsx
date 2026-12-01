@@ -8,7 +8,7 @@ import { useGrupSecimi } from '../../../ortak/veri/tablo-tercihi.ts';
 import { ayrintiyiBirlestir, useKartSatirlari } from '../merkez/kart-satirlari.ts';
 import { fmtDate, tsDate } from '../merkez/util.ts';
 import { TalepCizimleri } from './Cizimler.tsx';
-import { IslenenMalzeme } from './IslenenMalzeme.tsx';
+import { revYaz } from '../rev-yaz.ts';
 
 // 3437-2: kalemin daraltılmış kabul sınırı tek satırda; sınırsız kalemde (kartın sınırı) satır yok.
 const kabulOzeti = (k: NonNullable<Talebim['kalemler'][number]['kabul']>): string => (k.yalnizAyni ? 'yalnız aynı malzeme' : [
@@ -42,18 +42,18 @@ export function suzgeceUyar(t: Talebim, s: DurumSuzgeci): boolean {
 type Ozellik = NonNullable<Talebim['kalemler'][number]['malzeme']>;
 type OzellikAlani = 'kalite' | 'durum' | 'islem' | 'olcu' | 'aciklama';
 const OZELLIKLER: readonly [OzellikAlani, string][] = [['kalite', 'Kalite'], ['durum', 'Durum'], ['islem', 'İşlem'], ['olcu', 'Ölçü'], ['aciklama', 'Açıklama']];
-// 3133: malzeme kartının föyündeki ayrıntılar kalem hücresinde açılır.
-function KartAyrintisi({ m }: { m: Ozellik | null }) {
-  useKartSatirlari(m?.kart); // hazır olunca yeniden çizilir
-  const satirlar = m ? ayrintiyiBirlestir(m.ayrinti, m.kart) : [];
-  if (!satirlar.length) return null;
+// 3133: malzeme kartının föyündeki ayrıntılar; 4086'dan beri kalem satırı açılınca görünür.
+function KartAyrintisi({ m }: { m: Ozellik }) {
+  useKartSatirlari(m.kart); // hazır olunca yeniden çizilir
+  const satirlar = ayrintiyiBirlestir(m.ayrinti, m.kart);
+  if (!satirlar.length) return <p className="sa-talep-not">Kart ayrıntısı yok.</p>;
   return (
-    <details className="sa-talep-ayrinti">
-      <summary><Simge ad="list" boyut="k" /> Kart ayrıntısı</summary>
+    <div className="sa-talep-ayrinti">
+      <span className="sa-talep-not"><Simge ad="list" boyut="k" /> Kart ayrıntısı</span>
       <dl>
         {satirlar.map((x) => <Fragment key={x.ad}><dt>{x.ad}</dt><dd>{x.deger}</dd></Fragment>)}
       </dl>
-    </details>
+    </div>
   );
 }
 
@@ -76,32 +76,26 @@ export type Duzenleme = 'duzenle' | 'guncelle';
 type Kalem = Talebim['kalemler'][number];
 const miktarYaz = (m: string) => { const n = Number(m); return Number.isFinite(n) ? n.toLocaleString('tr-TR', { maximumFractionDigits: 4 }) : m; };
 const ozellikSutunu = ([k, b]: readonly [OzellikAlani, string]): Sutun<Kalem> => ({ anahtar: k, baslik: b, bossaGizle: true, hucre: (x) => x.malzeme?.[k] ?? null });
+// 4086: kalem listesi ızgara tablodur; her değer kendi sütunundadır (işlenen malzeme, fason adım, karşılık, kabul sınırı, not).
+// Bütün kalemlerde boş olan sütun gizlenir; kart ayrıntısı satır açılınca, şartlı alternatif onayı tablonun altında durur.
+const KALEM_TABLOSU = 'taleplerim-kalemler';
+const islenenMetni = (x: Kalem) => (x.uygulanan ? [x.uygulananKod, x.uygulananAd].filter(Boolean).join(' ') || x.uygulanan : null);
 function KalemTablosu({ t }: { t: Talebim }) {
   const sutunlar: Sutun<Kalem>[] = [
-    {
-      anahtar: 'kalem', baslik: 'Kalem', kartTamSatir: true, csv: (x) => x.ad,
-      hucre: (x) => (
-        <div className="sa-talep-kalem-hucre">
-          <span>{x.ad}</span>
-          <IslenenMalzeme uygulanan={x.uygulanan} kod={x.uygulananKod} ad={x.uygulananAd} revizyon={x.uygulananRevizyon} adet={x.miktar === null ? null : `${miktarYaz(x.miktar)} ${x.birim}`} fasonAdim={x.fasonAdim} />
-          {!x.uygulanan && x.fasonAdim && <span className="sa-talep-not">Fason: {x.fasonAdim}</span>}
-          {x.aciklama && <span className="sa-talep-not">{x.aciklama}</span>}
-          {x.kabul && <span className="sa-talep-not">Kabul sınırı: {kabulOzeti(x.kabul)}</span>}
-          <KartAyrintisi m={x.malzeme ?? null} />
-          <SartliAlternatifler talepId={t.id} kalem={x} />
-        </div>
-      ),
-    },
+    { anahtar: 'kalem', baslik: 'Kalem', sabit: 'sol', kes: true, csv: (x) => x.ad, hucre: (x) => x.ad },
+    { anahtar: 'islenen', baslik: 'İşlenen malzeme', kes: true, bossaGizle: true, csv: islenenMetni, hucre: (x) => (x.uygulanan ? (
+      <span className="sa-talep-kalem-hucre">
+        <span>{x.uygulananAd || x.uygulananKod || x.uygulanan}</span>
+        {(x.uygulananKod && x.uygulananAd) || x.uygulananRevizyon
+          ? <span className="sa-talep-not">{[x.uygulananAd ? x.uygulananKod : null, revYaz(x.uygulananRevizyon)].filter(Boolean).join(' · ')}</span> : null}
+      </span>
+    ) : null) },
+    { anahtar: 'fason', baslik: 'Fason adım', bossaGizle: true, hucre: (x) => x.fasonAdim },
     ...OZELLIKLER.map(ozellikSutunu),
-    {
-      anahtar: 'miktar', baslik: 'Miktar', hizala: 'sag', kirilmaz: true, csv: (x) => (x.miktar === null ? null : `${x.miktar} ${x.birim}`),
-      hucre: (x) => (x.miktar === null ? null : (
-        <span className="sa-talep-kalem-hucre">
-          <span>{`${miktarYaz(x.miktar)} ${x.birim}`}</span>
-          {x.karsilik && <span className="sa-talep-not">{karsilikYaz(x.karsilik)}</span>}
-        </span>
-      )),
-    },
+    { anahtar: 'miktar', baslik: 'Miktar', hizala: 'sag', mono: true, kirilmaz: true, csv: (x) => (x.miktar === null ? null : `${x.miktar} ${x.birim}`),
+      hucre: (x) => (x.miktar === null ? null : `${miktarYaz(x.miktar)} ${x.birim}`) },
+    { anahtar: 'karsilik', baslik: 'Karşılık', hizala: 'sag', mono: true, kirilmaz: true, bossaGizle: true,
+      csv: (x) => (x.karsilik ? karsilikYaz(x.karsilik) : null), hucre: (x) => (x.karsilik ? karsilikYaz(x.karsilik) : null) },
     {
       anahtar: 'termin', baslik: 'Termin', kirilmaz: true, bossaGizle: true, csv: (x) => x.siparisTermini ?? x.ihtiyacTarihi ?? null,
       hucre: (x) => (x.siparisTermini ? (
@@ -111,10 +105,27 @@ function KalemTablosu({ t }: { t: Talebim }) {
         </span>
       ) : x.ihtiyacTarihi ? gunYaz(x.ihtiyacTarihi) : null),
     },
-    { anahtar: 'emir', baslik: 'Üretim emri', kirilmaz: true, bossaGizle: true, hucre: (x) => x.uretimEmriNo ?? null },
+    { anahtar: 'emir', baslik: 'Üretim emri', mono: true, kirilmaz: true, bossaGizle: true, hucre: (x) => x.uretimEmriNo ?? null },
+    { anahtar: 'kabul', baslik: 'Kabul sınırı', kes: true, bossaGizle: true, csv: (x) => (x.kabul ? kabulOzeti(x.kabul) : null), hucre: (x) => (x.kabul ? kabulOzeti(x.kabul) : null) },
+    { anahtar: 'not', baslik: 'Not', kes: true, bossaGizle: true, hucre: (x) => x.aciklama || null },
+    { anahtar: 'alternatif', baslik: 'Alternatif', bossaGizle: true, csv: (x) => (bekleyen(x) > 0 ? 'Onayınızda' : null),
+      hucre: (x) => (bekleyen(x) > 0 ? <Rozet ton="uyari">Onayınızda</Rozet> : null) },
   ];
-  return <Tablo etiket={`${t.no} kalemleri`} sutunlar={sutunlar} satirlar={t.kalemler} satirAnahtari={(x) => x.id ?? `${x.ad}:${x.miktar ?? ''}`} />;
+  const sartlilar = t.kalemler.filter((x) => (x.sartliAlternatifler ?? []).length > 0);
+  return (
+    <>
+      <Tablo etiket={`${t.no} kalemleri`} kip="kaydir" izgara={{ anahtar: KALEM_TABLOSU }} sutunlar={sutunlar} satirlar={t.kalemler}
+        satirAnahtari={(x) => x.id ?? `${x.ad}:${x.miktar ?? ''}`} ayrinti={(x) => (x.malzeme ? <KartAyrintisi m={x.malzeme} /> : null)} />
+      {sartlilar.map((x) => (
+        <div key={x.id ?? x.ad} className="sa-talep-sartli-kalem">
+          <span className="sa-talep-not">{x.ad}</span>
+          <SartliAlternatifler talepId={t.id} kalem={x} />
+        </div>
+      ))}
+    </>
+  );
 }
+const bekleyen = (x: Kalem) => (x.sartliAlternatifler ?? []).filter((s) => s.izin === null).length;
 
 // 3797: Taleplerim sayfası tek tablodur: başlıklı sütunlar, durum süzgeci, Görünüm'de gruplama; satır açılınca kalemler,
 // çizim ve düzenleme satırın altında. Telefonda kayıt kartı, dokununca açılır.

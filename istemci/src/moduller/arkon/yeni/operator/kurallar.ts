@@ -663,5 +663,9 @@ export function uzakKendiligindenAcilir(d: { onizleme: boolean; rol: string | nu
 
 // Numune kalitedeyken iş sürer; durum üstteki Bildirimler satırında da yazar (yalnız etkin kartta kalınca gözden kaçıyordu). Bekleme
 // süresi kartta akar; bildirim metni sabit ve kısadır ki satır her saniye değişmesin, telefonda kesilmesin (kartın başlığıyla aynı).
+// 4051: eylemsiz bilgi görevi (numune kalitede, ilk parça kararı bekliyor, ilk parçayı say) bir bildirimdir; "Şimdi" yuvasında değil
+// üstteki Bildirimler satırında görünür. Eylemli görev ve istasyonun boş hâli Şimdi'de kalır.
+export const bildirimGorevi = (g: { quiet?: boolean; act?: unknown; key?: string } | null | undefined): boolean =>
+  !!g && g.quiet === true && !g.act && typeof g.key === 'string';
 export const numuneBildirimi = (o: { pendingReq?: unknown; pendingItems?: readonly unknown[] | null }): string | null =>
   o.pendingReq ? `Numune kalitede · ${String((o.pendingItems ?? []).length)} ölçü` : null;

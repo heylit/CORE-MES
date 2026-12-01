@@ -153,8 +153,9 @@ describe('3437-2: talep formunda kabul sınırları', () => {
     ])], toplam: 1 } satisfies TaleplerimCevabi)));
     sar(<Taleplerim tam />);
     fireEvent.click(await screen.findByRole('button', { name: /^Aç: / }));
-    expect(await screen.findByText('Kabul sınırı: kalite muadili 6061 · durum yalnız istenen · ölçü en çok +2 mm')).toBeTruthy();
-    expect(screen.getAllByText(/^Kabul sınırı:/)).toHaveLength(1);
+    // 4086: sınır kalem tablosunda kendi sütunundadır; sınırsız kalemin hücresi boştur.
+    const satirlar = (await screen.findByRole('table', { name: /kalemleri$/ })).querySelectorAll('td[data-sutun="kabul"]');
+    expect([...satirlar].map((td) => td.textContent)).toEqual(['kalite muadili 6061 · durum yalnız istenen · ölçü en çok +2 mm', '—Girilmemiş']);
   });
 });
 

@@ -16,6 +16,8 @@ interface TakimSatiri { tNo: string; kart: SeciliKayit | null; tutucu: string; c
 interface AparatSatiri { kart: SeciliKayit | null; aciklama: string }
 
 interface Degerler {
+  programKimligi: string;
+  parca: SeciliKayit | null;
   revizyonKodu: string;
   ad: string;
   kontrol: string;
@@ -34,15 +36,20 @@ const metin = (x: string | null): string => x ?? '';
 const ondalik = (x: string | null): string => (x === null ? '' : String(Number(x)).replace('.', ','));
 const kartSecimi = (k: { id: number; kod: string; ad: string | null }): SeciliKayit => ({ id: k.id, kod: k.kod, ad: k.ad ?? '' });
 
-function ilkDegerler(p: ProsesNcProgrami | null, revizyon: string | null): Degerler {
+// Formun düzenlediği alanlar: parça görünümünün programı da tek program okuması da (4077 a) bu biçimi taşır.
+export type NcFormProgrami = Pick<ProsesNcProgrami,
+  'id' | 'surum' | 'programKimligi' | 'revizyonKodu' | 'ad' | 'kontrol' | 'makine' | 'camYazilimi' | 'camDosyasi' | 'sifirNoktasi' | 'cevrimSuresiDk' | 'durum'
+  | 'aciklama' | 'takimlar' | 'aparatlar'>;
+
+function ilkDegerler(p: NcFormProgrami | null, revizyon: string | null): Degerler {
   if (p === null) {
     return {
-      revizyonKodu: revizyon ?? '', ad: '', kontrol: '', makine: null, camYazilimi: '', camDosyasi: '', sifirNoktasi: '', cevrimSuresiDk: '',
+      programKimligi: '', parca: null, revizyonKodu: revizyon ?? '', ad: '', kontrol: '', makine: null, camYazilimi: '', camDosyasi: '', sifirNoktasi: '', cevrimSuresiDk: '',
       durum: 'taslak', aciklama: '', takimlar: [], aparatlar: [],
     };
   }
   return {
-    revizyonKodu: metin(p.revizyonKodu), ad: p.ad, kontrol: metin(p.kontrol),
+    programKimligi: metin(p.programKimligi), parca: null, revizyonKodu: metin(p.revizyonKodu), ad: p.ad, kontrol: metin(p.kontrol),
     makine: p.makine === null ? null : { id: p.makine.id, kod: p.makine.kod, ad: '' },
     camYazilimi: metin(p.camYazilimi), camDosyasi: metin(p.camDosyasi), sifirNoktasi: metin(p.sifirNoktasi),
     cevrimSuresiDk: ondalik(p.cevrimSuresiDk), durum: p.durum, aciklama: metin(p.aciklama),
@@ -54,9 +61,11 @@ function ilkDegerler(p: ProsesNcProgrami | null, revizyon: string | null): Deger
 const sayiYaz = (x: string): number | null => (x.trim() === '' ? null : Number(x.replace(',', '.')));
 const sayiGecersiz = (x: string): boolean => x.trim() !== '' && !(Number(x.replace(',', '.')) > 0);
 
-function dogrula(d: Degerler): Record<string, string> {
+function dogrula(d: Degerler, parcaGerekli: boolean): Record<string, string> {
   const h: Record<string, string> = {};
-  if (d.ad.trim() === '') h['ad'] = 'Program adı boş olamaz.';
+  // Eski yapılan eski kayıt kimliksiz kalabilir; sunucu aynı kuralı uygular (4077 a).
+  if (d.programKimligi.trim() === '' && d.durum !== 'eski') h['programKimligi'] = 'Program kimliği boş olamaz.';
+  if (parcaGerekli && d.parca === null) h['parca'] = 'Parça seçin.';
   if (sayiGecersiz(d.cevrimSuresiDk)) h['cevrimSuresiDk'] = 'Çevrim süresi sıfırdan büyük bir sayı olmalı.';
   d.takimlar.forEach((t, i) => {
     if (!/^T?[0-9]{1,4}$/i.test(t.tNo.trim())) h[`takimlar.${String(i)}.tNo`] = 'T ve en çok dört rakam (T12).';
@@ -67,9 +76,11 @@ function dogrula(d: Degerler): Record<string, string> {
   return h;
 }
 
+// Program adı boşsa kimlik tezgâhtaki ad sayılır: çoğu tezgâhta numara ile dosya adı aynıdır.
 function govdeKur(d: Degerler): Omit<NcProgramKaydetGovdesi, 'surum'> {
   return {
-    revizyonKodu: d.revizyonKodu === '' ? null : d.revizyonKodu, ad: d.ad,
+    programKimligi: d.programKimligi.trim() === '' ? null : d.programKimligi.trim(),
+    revizyonKodu: d.revizyonKodu === '' ? null : d.revizyonKodu, ad: d.ad.trim() === '' ? d.programKimligi.trim() : d.ad,
     kontrol: d.kontrol === '' ? null : (d.kontrol as NcKontrolu), makineId: d.makine?.id ?? null,
     camYazilimi: d.camYazilimi, camDosyasi: d.camDosyasi, sifirNoktasi: d.sifirNoktasi, cevrimSuresiDk: sayiYaz(d.cevrimSuresiDk),
     durum: d.durum, aciklama: d.aciklama,
@@ -89,12 +100,20 @@ function Alan({ etiket, secili, children }: { etiket: string; secili: SeciliKayi
   );
 }
 
+// Yeni programın yeri (4077 a): rota operasyonu, ön rota (eBOM) operasyonu ya da yalnız parça (kütüphaneden eklenir, sonra seçilir).
+// parcaSec: parça bilinmiyor, formda seçilir.
+export interface NcHedefi {
+  malzemeNo: number | null;
+  opNo: number | null;
+  onRota: { onRotaId: number; opNo: number } | null;
+  baslik: string;
+  parcaSec?: boolean;
+}
+
 interface Ozellikler {
-  malzemeNo: number;
-  opNo: number;
-  opAdi: string;
+  hedef: NcHedefi;
   // Düzenlenen program; null yeni program.
-  program: ProsesNcProgrami | null;
+  program: NcFormProgrami | null;
   revizyonlar: readonly ProsesRevizyonu[];
   seciliRevizyon: string | null;
   kapat: () => void;
@@ -102,24 +121,27 @@ interface Ozellikler {
 
 // NC/CAM programı formu (3800): program, takım listesi ve aparatlar tek kayıtta. Takım ve aparat kartı Malzemeler'den seçilir
 // (Takımhane kütüphanesinin kartları); kopya kütüphane yoktur.
-export function NcFormu({ malzemeNo, opNo, opAdi, program, revizyonlar, seciliRevizyon, kapat }: Ozellikler) {
+export function NcFormu({ hedef, program, revizyonlar, seciliRevizyon, kapat }: Ozellikler) {
   const istemci = useQueryClient();
   const bildirim = useBildirim();
   const [istekKimligi] = useState(yeniIstekKimligi);
+  const parcaGerekli = program === null && hedef.parcaSec === true;
   const form = useForm<Degerler, NcProgramYazmaCevabi>({
     ilk: ilkDegerler(program, seciliRevizyon),
     hataIletisi: 'NC programı kaydedilemedi.',
-    dogrula,
+    dogrula: (d) => dogrula(d, parcaGerekli),
     kaydet: async (d) => {
       const govde = govdeKur(d);
+      const malzemeNo = parcaGerekli ? d.parca?.id ?? null : hedef.malzemeNo;
       const cevap = await tekrarKorumaliGonder((deneme) => {
         const secenek = { istekKimligi: deneme.istekKimligi, zamanAsimiMs: deneme.zamanAsimiMs, ...(deneme.sinyal ? { sinyal: deneme.sinyal } : {}) };
         return program === null
-          ? api.post<NcProgramYazmaCevabi>('/proses/nc-programlari/ekle', { malzemeNo, opNo, ...govde } satisfies NcProgramEkleGovdesi, secenek)
+          ? api.post<NcProgramYazmaCevabi>('/proses/nc-programlari/ekle', { malzemeNo, opNo: hedef.opNo, onRota: hedef.onRota, ...govde } satisfies NcProgramEkleGovdesi, secenek)
           : api.post<NcProgramYazmaCevabi>(`/proses/nc-programlari/${String(program.id)}/kaydet`, { surum: program.surum, ...govde } satisfies NcProgramKaydetGovdesi, secenek);
       }, { istekKimligi });
-      await istemci.invalidateQueries({ queryKey: anahtarlar.parca(malzemeNo) });
-      void istemci.invalidateQueries({ queryKey: anahtarlar.ncKutuphanesi() });
+      if (malzemeNo !== null) await istemci.invalidateQueries({ queryKey: anahtarlar.parca(malzemeNo) });
+      if (program !== null) void istemci.invalidateQueries({ queryKey: anahtarlar.ncProgram(program.id) });
+      await istemci.invalidateQueries({ queryKey: anahtarlar.ncKutuphanesi() });
       return cevap;
     },
     basarili: () => { bildirim.bildir('tamam', 'NC programı kaydedildi.'); kapat(); },
@@ -130,10 +152,17 @@ export function NcFormu({ malzemeNo, opNo, opAdi, program, revizyonlar, seciliRe
   const sonrakiT = (): string => `T${String(Math.max(0, ...d.takimlar.map((t) => Number(t.tNo.replace(/\D/g, '')) || 0)) + 1)}`;
 
   return (
-    <FormPenceresi acik kapat={kapat} baslik={program === null ? `OP ${String(opNo)} için NC programı` : `${program.ad} · OP ${String(opNo)}`} form={form}>
-      <p className="tc-proses-not">OP {opNo} · {opAdi}</p>
+    <FormPenceresi acik kapat={kapat} baslik={program === null ? 'Yeni NC programı' : `${program.programKimligi ?? program.ad} düzenle`} form={form}>
+      <p className="tc-proses-not">{hedef.baslik}</p>
       <div className="tc-proses-form-iki">
-        <Girdi etiket="Program adı" ipucu="Tezgâhtaki dosya adı" required {...form.alan('ad')} />
+        <Girdi etiket="Program kimliği" ipucu="Tezgâhtaki numara ya da dosya adı; bütün programlarda tekil" required {...form.alan('programKimligi')} />
+        <Girdi etiket="Program adı" ipucu="Tezgâhtaki dosya adı; boşsa kimlik" {...form.alan('ad')} />
+        {parcaGerekli && (
+          <Alan etiket="Parça" secili={d.parca}>
+            <MalzemeSecici etiket="Parça" deger={d.parca} sec={(k) => { form.degistir({ parca: k === null ? null : { id: k.id, kod: k.kod, ad: k.ad } }); }} />
+            {form.hata('parca') !== undefined && <p className="tc-proses-form-hata" role="alert">{form.hata('parca')}</p>}
+          </Alan>
+        )}
         <Secim etiket="Teknik resim revizyonu" {...form.alan('revizyonKodu')}
           secenekler={[{ deger: '', baslik: TUM_REVIZYONLAR }, ...revizyonlar.map((r) => ({ deger: r.kod, baslik: `Rev ${r.kod}` }))]} />
         {/* Onay ayrı adımdır (3923 a): "Onaylı" yalnız onaylı programda seçenekte kalır; kaydedince onay düşer, program yeniden onay ister. */}
@@ -192,6 +221,6 @@ export function NcFormu({ malzemeNo, opNo, opAdi, program, revizyonlar, seciliRe
 }
 
 // "Eski olarak işaretle" bütün kaydı aynı alanlarla, yalnız durumu değiştirerek yazar (kaydet tam kayıt ister).
-export function eskiGovdesi(p: ProsesNcProgrami): NcProgramKaydetGovdesi {
+export function eskiGovdesi(p: NcFormProgrami): NcProgramKaydetGovdesi {
   return { surum: p.surum, ...govdeKur(ilkDegerler(p, null)), durum: 'eski' };
 }

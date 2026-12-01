@@ -17,7 +17,7 @@ const takim = (t: Partial<TakimSatiri> = {}): TakimSatiri => ({
 });
 const raflar = [
   { anahtar: 'tm_end', baslik: 'Freze · Parmak frezeler', kalemler: [
-    { kimlik: 'orn-pf-10', ad: 'ORN Freze 10', kod: 'ORN-PF-10' }, { kimlik: 'orn-pf-12', ad: 'ORN Freze 12', kod: 'ORN-PF-12' },
+    { kimlik: 'orn-pf-10', ad: 'ORN Freze 10', kod: 'ORN-PF-10', ornek: true }, { kimlik: 'orn-pf-12', ad: 'ORN Freze 12', kod: 'ORN-PF-12', ornek: true },
   ] },
 ];
 const json = (govde: unknown) => new Response(JSON.stringify(govde), { status: 200, headers: { 'content-type': 'application/json' } });
@@ -54,7 +54,7 @@ describe('Takımhane kütüphanesi (3762)', () => {
     expect(kalemBul(s, 'ORN-PF-10').takim?.kartKimlik).toBe(1);
     expect(kalemBul(s, 'ORN-PF-12').hata).toBe('Kalemin stok kartı yok.');
     expect(kalemBul(s, 'ORN-XX').hata).toBe('Kütüphanede yok.');
-    const ayniKod = kutuphaneSatirlari([{ anahtar: 'r', baslik: 'R', kalemler: [{ kimlik: 'a1', ad: 'A', kod: 'Karbür' }, { kimlik: 'a2', ad: 'B', kod: 'Karbür' }] }], []);
+    const ayniKod = kutuphaneSatirlari([{ anahtar: 'r', baslik: 'R', kalemler: [{ kimlik: 'a1', ad: 'A', kod: 'Karbür', ornek: true }, { kimlik: 'a2', ad: 'B', kod: 'Karbür', ornek: true }] }], []);
     expect(kalemBul(ayniKod, 'karbür').hata).toMatch(/birden çok/);
   });
 
@@ -114,11 +114,11 @@ describe('Takımhane kütüphanesi (3762)', () => {
 
   it('kart yalnız kesici raflardaki kartsız kalemde açılır; takım türü addan ve raftan önerilir', () => {
     const s = kutuphaneSatirlari([
-      { anahtar: 'tm_hole', baslik: 'Freze · Delik işleme', kalemler: [{ kimlik: 'dr1', ad: 'ORN Matkap Ø8,5', kod: null }, { kimlik: 'tp1', ad: 'ORN Kılavuz M8', kod: null }] },
-      { anahtar: 'ins', baslik: 'Kesici uçlar', kalemler: [{ kimlik: 'i1', ad: 'ORN CNMG', kod: 'ORN-CNMG' }] },
-      { anahtar: 'tl_ext', baslik: 'Torna · dış çap', kalemler: [{ kimlik: 'ex1', ad: 'ORN Dış Çap Kaba', kod: null }] },
-      { anahtar: 'h_bt40', baslik: 'Tutucular · BT40', kalemler: [{ kimlik: 'h1', ad: 'ORN Tutucu', kod: null }] },
-      { anahtar: 'tm_ind', baslik: 'Freze · Uçlu frezeler', kalemler: [{ kimlik: 'f1', ad: 'ORN Alın Frezesi', kod: null }] },
+      { anahtar: 'tm_hole', baslik: 'Freze · Delik işleme', kalemler: [{ kimlik: 'dr1', ad: 'ORN Matkap Ø8,5', kod: null, ornek: true }, { kimlik: 'tp1', ad: 'ORN Kılavuz M8', kod: null, ornek: true }] },
+      { anahtar: 'ins', baslik: 'Kesici uçlar', kalemler: [{ kimlik: 'i1', ad: 'ORN CNMG', kod: 'ORN-CNMG', ornek: true }] },
+      { anahtar: 'tl_ext', baslik: 'Torna · dış çap', kalemler: [{ kimlik: 'ex1', ad: 'ORN Dış Çap Kaba', kod: null, ornek: true }] },
+      { anahtar: 'h_bt40', baslik: 'Tutucular · BT40', kalemler: [{ kimlik: 'h1', ad: 'ORN Tutucu', kod: null, ornek: true }] },
+      { anahtar: 'tm_ind', baslik: 'Freze · Uçlu frezeler', kalemler: [{ kimlik: 'f1', ad: 'ORN Alın Frezesi', kod: null, ornek: true }] },
     ], []);
     expect(s.map(satirEylemi)).toEqual(['kart-ac', 'kart-ac', 'kart-ac', 'kart-ac', null, 'kart-ac']);
     expect(s.map(takimTuruOnerisi)).toEqual(['Matkap', 'Kılavuz', 'Kesici uç (insert)', 'Torna kalemi', null, null]);

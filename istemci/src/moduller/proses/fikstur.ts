@@ -22,7 +22,7 @@ export const ORNEK_PARCA: ProsesParcaCevabi = {
   revizyonlar: [{ kod: 'C', durum: 'yururlukte' }, { kod: 'B', durum: 'eski' }],
   seciliRevizyon: 'C',
   ncProgramlari: [{
-    id: 41, opNo: 20, revizyonKodu: null, ad: 'ORN-1042-OP20', kontrol: 'heidenhain', makine: { id: 3, kod: 'ORN-F2' },
+    id: 41, opNo: 20, programKimligi: 'O4120', revizyonKodu: null, ad: 'ORN-1042-OP20', kontrol: 'heidenhain', makine: { id: 3, kod: 'ORN-F2' },
     camYazilimi: 'ORN-CAM', camDosyasi: 'ornek/op20.cam', sifirNoktasi: 'Üst yüzey merkezi', cevrimSuresiDk: '11.70', durum: 'taslak',
     aciklama: null, surum: 4, guncelleme: '2026-11-27T08:00:00.000Z', onay: null, onaylayan: null,
     takimlar: [
