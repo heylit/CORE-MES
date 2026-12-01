@@ -694,11 +694,22 @@ export function okutulanSevkler(db: Db, s: { uretimEmriId: number | null; malzem
   );
 }
 
-// Talebin bekleme listesindeki alım satırları (kart #1310); listeden kaldırılanlar yok sayılır, işe çevrilenler de döner.
-export function talebinAlimlari(db: Db, talepId: string): Promise<{ id: number; firmaId: number | null; istenenTarih: string | null; isId: number | null; tasima: 'biz' | 'firma' | null }[]> {
+// Talebin bekleme listesindeki alım satırları (kart #1310); listeden kaldırılanlar yok sayılır, işe çevrilenler de döner. 4068: fason
+// sipariş satırının alımı satırla eşleşir; diğerleri firmayla.
+export interface TalepAlimSatiri {
+  id: number; firmaId: number | null; istenenTarih: string | null; isId: number | null; tasima: 'biz' | 'firma' | null;
+  siparisSatiriId: number | null; uretimEmriId: number | null; isEmriId: number | null; malzemeNo: number | null; adet: string | null;
+}
+export function talebinAlimlari(db: Db, talepId: string): Promise<TalepAlimSatiri[]> {
   return db.sorgu(
-    `SELECT id, firma_id AS "firmaId", istenen_tarih::text AS "istenenTarih", is_id AS "isId", tasima FROM sevkiyat_bekleyen
+    `SELECT id, firma_id AS "firmaId", istenen_tarih::text AS "istenenTarih", is_id AS "isId", tasima, siparis_satiri_id AS "siparisSatiriId",
+            uretim_emri_id AS "uretimEmriId", is_emri_id AS "isEmriId", malzeme_no AS "malzemeNo", adet::text AS adet FROM sevkiyat_bekleyen
       WHERE kaynak = 'alim' AND talep_id = $1 AND kaldirildi IS NULL ORDER BY id FOR UPDATE`, [talepId]);
+}
+// 4068: fason alımının emri, kartı ve adedi satın almadaki satırı izler; işe çevrilmiş kayda dokunulmaz.
+export function bekleyenAlimiYaz(db: Db, id: number, a: { uretimEmriId: number | null; isEmriId: number | null; malzemeNo: number | null; adet: string | null }): Promise<unknown> {
+  return db.sorgu('UPDATE sevkiyat_bekleyen SET uretim_emri_id = $2, is_emri_id = $3, malzeme_no = $4, adet = $5 WHERE id = $1 AND is_id IS NULL',
+    [id, a.uretimEmriId, a.isEmriId, a.malzemeNo, a.adet]);
 }
 export function bekleyenTarihiYaz(db: Db, id: number, istenenTarih: string | null): Promise<unknown> {
   return db.sorgu('UPDATE sevkiyat_bekleyen SET istenen_tarih = $2 WHERE id = $1 AND is_id IS NULL', [id, istenenTarih]);
@@ -870,7 +881,7 @@ export function donusleri(db: Db, gidisIdleri: readonly number[]): Promise<{ id:
 export async function talepAlimlari(db: Db): Promise<Set<string>> {
   const satirlar = await db.sorgu<{ talepId: string; firmaId: number }>(
     `SELECT DISTINCT talep_id AS "talepId", firma_id AS "firmaId" FROM sevkiyat_bekleyen
-      WHERE kaynak = 'alim' AND siparis_satiri_id IS NULL AND kaldirildi IS NULL AND firma_id IS NOT NULL`,
+      WHERE kaynak = 'alim' AND siparis_satiri_id IS NULL AND is_emri_id IS NULL AND kaldirildi IS NULL AND firma_id IS NOT NULL`,
   );
   return new Set(satirlar.map((s) => `${s.talepId}:${String(s.firmaId)}`));
 }

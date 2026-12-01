@@ -299,6 +299,60 @@ describe('satin-alma fason talebi ve dış işlem emri (2428, gerçek PostgreSQL
   });
 
   // 3712 (Test2): Taleplerim bloğu parça bağlı kalemde kod, ad ve yürürlükteki revizyonu taşır; parçasız kalemde alanlar gelmez.
+  test('4068: emre bağlı fason sipariş satırı sevkiyata emir, parça ve adetle ayrı alım düşer; bağsız satır firma alımında kalır', async () => {
+    const { isEmriId, emirId } = await fasonIsEmri();
+    const r = await istek(cerezTalep, 'POST', '/satin-alma-talepleri/hizli-ac', fasonTalebi([emirKalemi(isEmriId, { miktar: '12' })]));
+    assert.equal(r.statusCode, 200, r.body);
+    const t = r.json() as Talebim;
+    const s = ortam!.sahip;
+    const kalemId = (await s.tek<{ id: string }>('SELECT id FROM satin_alma_talep_kalemi WHERE talep_id = $1', [t.id]))!.id;
+    const duzKalem = crypto.randomUUID();
+    await s.sorgu("INSERT INTO satin_alma_talep_kalemi (talep_id, id, sira, ad, miktar, birim) VALUES ($1, $2, 2, 'Deneme ambalaj', 4, 'adet')", [t.id, duzKalem]);
+    const teklif = crypto.randomUUID();
+    await s.sorgu('INSERT INTO satin_alma_tedarikci (firma_id) VALUES ($1) ON CONFLICT DO NOTHING', [firmaId]);
+    await s.sorgu("INSERT INTO satin_alma_teklif (talep_id, id, tedarikci_adi, firma_id, teklif_tarihi, para_birimi, kur) VALUES ($1, $2, 'Deneme fasoncu', $3, current_date, 'TRY', 1)", [t.id, teklif, firmaId]);
+    for (const k of [kalemId, duzKalem]) await s.sorgu('INSERT INTO satin_alma_teklif_satiri (talep_id, teklif_id, kalem_id, birim_fiyat) VALUES ($1, $2, $3, 10)', [t.id, teklif, k]);
+    await s.sorgu("INSERT INTO satin_alma_karar (talep_id, mod, teklif_id, karar_tarihi) VALUES ($1, 'tek', $2, current_date)", [t.id, teklif]);
+    await s.sorgu("INSERT INTO satin_alma_siparis (talep_id, teklif_id, no, siparis_no, siparis_tarihi, beklenen_teslim) VALUES ($1, $2, 'SA-FT-9', 'SA-FT-9', current_date, '2026-12-10')", [t.id, teklif]);
+    const satir = (await s.tek<{ id: number }>(
+      "INSERT INTO satin_alma_siparis_satiri (talep_id, teklif_id, kalem_id, miktar, birim, beklenen_teslim) VALUES ($1, $2, $3, 12, 'adet', '2026-12-08') RETURNING id", [t.id, teklif, kalemId]))!.id;
+    await s.sorgu("INSERT INTO satin_alma_siparis_satiri (talep_id, teklif_id, kalem_id, miktar, birim) VALUES ($1, $2, $3, 4, 'adet')", [t.id, teklif, duzKalem]);
+    await s.sorgu("UPDATE satin_alma_talep SET durum = 'siparis_verildi' WHERE id = $1", [t.id]);
+    const alimlar = async () => s.sorgu<{ firma: number; gun: string; satir: number | null; emir: number | null; is: number | null; malzeme: number | null; adet: string | null }>(
+      `SELECT firma_id AS firma, istenen_tarih::text AS gun, siparis_satiri_id AS satir, uretim_emri_id AS emir, is_emri_id AS is, malzeme_no AS malzeme, adet::text AS adet
+         FROM sevkiyat_bekleyen WHERE kaynak = 'alim' AND talep_id = $1 AND kaldirildi IS NULL ORDER BY id`, [t.id]);
+    const surum = async () => (await s.tek<{ surum: number }>('SELECT surum FROM satin_alma_talep WHERE id = $1', [t.id]))!.surum;
+    const y = await istek(cerezYonetici, 'POST', `/satin-alma-talepleri/${t.id}/teslim-yontemi`, { teslimYontemi: 'biz_alacagiz', surum: await surum() });
+    assert.equal(y.statusCode, 200, y.body);
+    assert.deepEqual(await alimlar(), [
+      { firma: firmaId, gun: '2026-12-10', satir: null, emir: null, is: null, malzeme: null, adet: null },
+      { firma: firmaId, gun: '2026-12-08', satir, emir: emirId, is: isEmriId, malzeme: parcaNo, adet: '12.0000' },
+    ]);
+    // Satırın adedi değişince alım izler; yöntem kalkınca ikisi de düşer.
+    await s.sorgu('UPDATE satin_alma_siparis_satiri SET miktar = 10 WHERE id = $1', [satir]);
+    const z = await istek(cerezYonetici, 'POST', `/satin-alma-talepleri/${t.id}/teslim-yontemi`, { teslimYontemi: 'firma_getirir', surum: await surum() });
+    assert.equal(z.statusCode, 200, z.body);
+    assert.deepEqual((await alimlar()).map((x) => [x.satir, x.adet]), [[null, null], [satir, '10.0000']]);
+    // Sipariş değişikliğiyle fason kalemi çıkınca satır silinir (bağı boşalır), fason alımı düşer, firma alımı kalır.
+    const tt = ((await istek(cerezYonetici, 'GET', '/satin-alma-acilis')).json() as AcilisCevabi).talepler.find((x) => x.id === t.id)!;
+    const sp = tt.karar!.siparisler[0]!;
+    const q = tt.teklifler.find((x) => x.id === teklif)!;
+    const d = await istek(cerezYonetici, 'POST', `/satin-alma-talepleri/${t.id}/siparis-degistir`, {
+      teklifId: teklif,
+      satirlar: sp.satirlar.map((r) => ({
+        kalemId: r.kalemId, miktar: r.miktar, birim: r.birim, birimFiyat: q.fiyatlar.find((f) => f.kalemId === r.kalemId)!.birimFiyat,
+        beklenenTeslim: r.beklenenTeslim ?? null, notlar: r.notlar ?? '', iptal: r.kalemId === kalemId,
+      })),
+      baslik: { vadeGun: q.vadeGun, kdvOrani: sp.kdvOrani ?? null, teslimYeri: sp.teslimYeri ?? '', tedarikciNotu: sp.tedarikciNotu ?? '', icNot: sp.icNot ?? '' },
+      gerekce: 'Deneme gerekçe', teyitKisi: 'Deneme telefon', teyitTarihi: '2026-11-24', surum: tt.surum,
+    });
+    assert.equal(d.statusCode, 200, d.body);
+    assert.deepEqual((await alimlar()).map((x) => [x.satir, x.emir]), [[null, null]]);
+    const b = await istek(cerezYonetici, 'POST', `/satin-alma-talepleri/${t.id}/teslim-yontemi`, { teslimYontemi: null, surum: await surum() });
+    assert.equal(b.statusCode, 200, b.body);
+    assert.deepEqual(await alimlar(), []);
+  });
+
   test('3712: talebim kalemi işlenen parçanın kodunu, adını ve revizyonunu taşır; parçasız kalemde alan yok', async () => {
     servis.parcaRevizyonuCozucusuKaydet(async (_db, nolar) => new Map(nolar.flatMap((n): [number, string][] => (n === parcaNo ? [[n, 'B']] : []))));
     try {
