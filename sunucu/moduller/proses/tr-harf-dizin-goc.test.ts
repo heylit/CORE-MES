@@ -11,7 +11,7 @@ import type { TestVeritabani } from '#cekirdek/test-vt.ts';
 // 4045: lower() Türkçe yerel ayarda I'yi ı'ya çevirdiği için harf farkıyla aynı ad iki kez girilebiliyordu.
 // Tekil dizinler Türkçe büyük harfleri önce translate ile küçültür; sonuç harmanlama ayarına bağlı kalmaz.
 const GERCEK_KLASOR = fileURLToPath(new URL('../../gocler/', import.meta.url));
-const GOC = '20261201091001_kalibrasyon_olcu_aleti_turu_ad_tek_tr_harf.sql';
+const GOC = '20261201100612_kalibrasyon_olcu_aleti_turu_ad_tek_tr_harf.sql';
 
 describe('4045: Türkçe harfli tekil dizinler (gerçek PostgreSQL)', () => {
   let ortam: TestVeritabani | undefined;
