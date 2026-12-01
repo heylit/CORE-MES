@@ -19,6 +19,13 @@ export const YETKI_REDDI_SERISI = { pencereSn: 15 * 60, farkliUc: 5, kapsam: 10 
 export const SAYILAN_RET_NEDENLERI: readonly RetNedeni[] = ['yetki', 'kapsam', 'dis-izleyici'];
 // Kapalı iç sistemde bir cihazdan beş farklı var olmayan API adresi tarama aracıdır; oturumu biten ekranın 401'i sayılmaz.
 export const ADRES_TARAMASI = { pencereSn: 15 * 60, farkliYol: 5 } as const;
+// 4119 yetki sertleştirmesi: rol, rolün işlemleri, kişinin rolleri ve ek işlemleri ile güvenlik ayarlarındaki her değişiklik,
+// yapan kişi başına alarm açar (değişiklik defterinden; göçün yaptığı kişisiz değişiklik sayılmaz). Açık alarm sayacını büyütür.
+export const YETKI_DEGISIMI = { pencereSn: 24 * 60 * 60 } as const;
+// Değişiklik defterinde izlenen tablolar ve gösterilecek sütunlar (denetim modülünün akış sözlüğü).
+export const YETKI_TABLOLARI = { rol: ['ad', 'yonetici'], rol_islemi: [], kisi_rolu: [], kisi_islemi: [], ayar: ['deger'] } as const;
+export const GUVENLIK_AYAR_ONEKI = 'guvenlik.';
+
 // Göçteki tetikleyiciyle aynı süre (1363 a).
 export const RED_SAKLAMA_GUN = 90;
 // VPN adres aralığı doluyken bu kurallarda o aralıktan gelen deneme sayılmaz (cihaz adresi kişiyi ayırt etmez).
@@ -61,6 +68,11 @@ export const SINYAL_TANIMLARI: Readonly<Record<Sinyal, { onem: Onem; baslik: str
     baslik: 'Yetkisiz işlem denemesi',
     kosul: `Bir kişi ${YETKI_REDDI_SERISI.pencereSn / 60} dakikada ${YETKI_REDDI_SERISI.farkliUc} ya da daha çok farklı işlemde yetki reddi `
       + `aldı ya da kapsamı dışındaki kayda ${YETKI_REDDI_SERISI.kapsam} kez erişmeye çalıştı. Telefon ve cihaz kısıtı sayılmaz.`,
+  },
+  'yetki-degisimi': {
+    onem: 'yuksek',
+    baslik: 'Yetki değişikliği',
+    kosul: `Bir kişi ${YETKI_DEGISIMI.pencereSn / 3600} saat içinde rol, rolün yetkileri, kişiye ek yetki ya da güvenlik ayarı değiştirdi.`,
   },
   'adres-taramasi': {
     onem: 'kritik',
@@ -326,6 +338,20 @@ export function adresTaramasiBulgulari(satirlar: readonly CihazTaramaOzeti[]): B
   return satirlar
     .filter((r) => r.farkliYol >= ADRES_TARAMASI.farkliYol)
     .map((r) => bulgu('adres-taramasi', { kullaniciAdi: null, ip: r.ip, kisiId: null }, r.farkliYol, r.sonRet));
+}
+
+export interface YetkiDegisikligi { kisiId: number | null; tablo: string; anahtar: Readonly<Record<string, unknown>>; zaman: string }
+
+// Ayar tablosunda yalnız güvenlik ayarları sayılır; öbür ayarlar yetki değildir.
+export function yetkiDegisimiBulgulari(satirlar: readonly YetkiDegisikligi[]): Bulgu[] {
+  const kisiler = new Map<number, { sayi: number; son: string }>();
+  for (const d of satirlar) {
+    if (d.kisiId === null) continue;
+    if (d.tablo === 'ayar' && !String(d.anahtar.anahtar ?? '').startsWith(GUVENLIK_AYAR_ONEKI)) continue;
+    const k = kisiler.get(d.kisiId);
+    kisiler.set(d.kisiId, k === undefined ? { sayi: 1, son: d.zaman } : { sayi: k.sayi + 1, son: enYeni(k.son, d.zaman) });
+  }
+  return [...kisiler].map(([kisiId, k]) => bulgu('yetki-degisimi', { kullaniciAdi: null, ip: null, kisiId }, k.sayi, k.son));
 }
 
 // 1365 a: kritik alarm yöneticiye bildirilir ve olay günlüğüne yazılır. Otomatik engel ayrıdır (4119 a, aşağıda).

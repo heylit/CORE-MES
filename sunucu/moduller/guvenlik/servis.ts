@@ -25,7 +25,7 @@ import { yaziciBaglantisiAcikMi } from '../etiket-merkezi/disari.ts';
 import { logoBaglantisiAcikMi } from '../logo/disari.ts';
 import { smartesBaglantisiAcikMi } from '../smartes/disari.ts';
 import { bildirimGonder } from '../bildirim/disari.ts';
-import { denetimDurumu } from '../denetim/disari.ts';
+import { degisiklikAkisi, denetimDurumu } from '../denetim/disari.ts';
 import { kisiAdlari, kisiSecenekleri, kisilerinIslemleri } from '../kisiler/disari.ts';
 import {
   acikOturumlar, acikOturumlariSay, etkinHesapKilidiSay, kayitliCihazDenetcisi, etkinHesapKilitleri, girisDenemeleriListesi, girisDenemeleriniOzetle, hesapKilidiniKaldir,
@@ -41,7 +41,7 @@ import {
   COK_OTURUM, alarmGuncellemesi, cokOturumBulgulari, cokOturumKosulu, hataliSeriBulgulari, hedefliHesapBulgulari, hesapKilidiBulgulari, kapatilabilirMi, kaynakAnahtari,
   onaylanabilirMi, taramaDurduMu, vpnDisindakiler, yayilanDenemeBulgulari, yeniOlayliBulgular,
   CIHAZ_ENGEL_KURALLARI, CIHAZ_ENGEL_KURAL_ADLARI, ENGEL_BASLIKLARI, cihazEngelAdaylari, cihazMuafMi, engelDuyuruMetni, engelKaynakAnahtari, engelKipiCoz,
-  otomatikEngelMaddesi, SUREKLI_MUAF_ADRESLER, type CihazEngelKuralAdi, ISTEK_SINIRI_AYARI, ISTEK_SINIRI_BASLIGI, istekSiniriDuyuruMetni,
+  otomatikEngelMaddesi, SUREKLI_MUAF_ADRESLER, YETKI_DEGISIMI, YETKI_TABLOLARI, yetkiDegisimiBulgulari, type YetkiDegisikligi, type CihazEngelKuralAdi, ISTEK_SINIRI_AYARI, ISTEK_SINIRI_BASLIGI, istekSiniriDuyuruMetni,
 } from './kurallar.ts';
 import type { EngelKipi } from '#paylasilan/sozlesme/guvenlik.ts';
 import { denemeUyarisi, diskDurumu, diskOku, surecYedegi, yedekUyarisi, type DiskOlcusu, type YedekBilgisi } from '../saglik/disari.ts';
@@ -68,6 +68,14 @@ async function cokOturumEsigi(db: Db): Promise<number> {
   return (await sistemAyariOku(db, 'guvenlik.cok-oturum-esigi')) ?? COK_OTURUM.esik;
 }
 
+// Değişiklik defteri denetim modülünündür; akış dışa açılımıyla okunur. Sınır akışın en çoğudur: daha çok değişiklikte sayı
+// eksik kalır ama alarm yine açılır (VARSAYIM: bir günde 500'den çok yetki değişikliği olağan değildir).
+async function yetkiDegisiklikleri(db: Db, simdi: string): Promise<YetkiDegisikligi[]> {
+  const baslangic = new Date(Date.parse(simdi) - YETKI_DEGISIMI.pencereSn * 1000).toISOString();
+  return (await degisiklikAkisi(db, { tablolar: YETKI_TABLOLARI, baslangic, sinir: 500 }))
+    .map((d) => ({ kisiId: d.kisiId, tablo: d.tablo, anahtar: d.anahtar, zaman: d.zaman }));
+}
+
 // Tek tarama turu (zamanlayıcı her dakika çağırır). Kilit alınamazsa hiçbir şey yazmadan null döner (G-15).
 export async function taramaYap(db: Db): Promise<TaramaSonucu | null> {
   if (!(await s.taramaKilidiAl(db))) return null;
@@ -87,6 +95,7 @@ export async function taramaYap(db: Db): Promise<TaramaSonucu | null> {
       await sonHesapKilitleri(db, { sonSn: HESAP_KILIDI.pencereSn }),
       await s.kapanmisKilitAlarmlari(db, HESAP_KILIDI.pencereSn),
     ),
+    ...yetkiDegisimiBulgulari(await yetkiDegisiklikleri(db, simdi)),
   ];
   const acik = new Map((await s.kapanmamisAlarmlar(db)).map((a) => [kaynakAnahtari(a), a]));
   const acilabilir = new Set(yeniOlayliBulgular(bulgular, await s.kapanmisAlarmlar(db, KAPANAN_ALARM_PENCERESI_SN)));

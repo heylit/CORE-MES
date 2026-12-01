@@ -12,7 +12,7 @@ import {
 } from '#paylasilan/sozlesme/ayarlar.ts';
 import { ilerlemeOku, ortamdanOku, paketiSil, paketleriListele, parcaYaz, surumuSil, uygulamaIste, yuklemeyiBitir } from './guncelleme.ts';
 import {
-  ayarDegistir, ayarlariListele, firmaKoduDuzenle, firmaKoduEkle, firmaKodlari, girisLogosuOku, girisSesiOku, gorunumOku, isAkislariniDegistir, isAkislariniOku, kapaliSayfalariDegistir, kapaliSayfalariOku, karsilamaOku, kurumLogosuDegistir, kurumOku, kurumLogosuOku, numaraSayaclari,
+  ayarDegistir, ayarYazmaYetkisiniDenetle, ayarlariListele, firmaKoduDuzenle, firmaKoduEkle, firmaKodlari, girisLogosuOku, girisSesiOku, gorunumOku, isAkislariniDegistir, isAkislariniOku, kapaliSayfalariDegistir, kapaliSayfalariOku, karsilamaOku, kurumLogosuDegistir, kurumOku, kurumLogosuOku, numaraSayaclari,
 } from './servis.ts';
 import { sunucuSureciOku, yenidenBaslatIste } from './sunucu-sureci.ts';
 import { yedekDiziniDegistir, yedekOrtaminiKur } from './yedek-dizini.ts';
@@ -25,7 +25,7 @@ export const uclar = [
     yol: '/ayarlar',
     yetki: 'ayarlar.yaz',
     cevap: ayarlarCevabi,
-    isle: ({ db }) => ayarlariListele(db),
+    isle: ({ db, kullanici }) => ayarlariListele(db, kullanici.islemler),
   }),
   uc({
     yontem: 'GET',
@@ -74,7 +74,10 @@ export const uclar = [
     parametre: ayarParametresi,
     govde: ayarDegistirGovdesi,
     cevap: ayarSemasi,
-    isle: ({ db, parametre, govde, kullanici }) => ayarDegistir(db, kullanici.id, parametre.anahtar, govde.deger, govde.beklenen),
+    isle: ({ db, parametre, govde, kullanici }) => {
+      ayarYazmaYetkisiniDenetle(kullanici.islemler, parametre.anahtar);
+      return ayarDegistir(db, kullanici.id, parametre.anahtar, govde.deger, govde.beklenen);
+    },
   }),
   uc({
     yontem: 'GET',

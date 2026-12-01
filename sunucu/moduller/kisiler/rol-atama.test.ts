@@ -354,6 +354,15 @@ describe('rol atama (gerçek PostgreSQL, gerçek giriş)', () => {
     assert.equal((await o.istek(yetkiliCerezi, 'POST', `/kisiler/${hedef}/rol-ata`, { rolId: operatorRolu })).statusCode, 200);
     assert.equal((await o.istek(yetkiliCerezi, 'POST', `/kisiler/${hedef}/rol-al`, { rolId: operatorRolu })).statusCode, 200);
 
+    // 4119: rol yönetme yetkisi veren rolü bayraksız rol yöneticisi başkasına da veremez (iki hesapla yetki merdiveni);
+    // bayraklı kişi verir.
+    const merdiven = await o.istek(yetkiliCerezi, 'POST', `/kisiler/${hedef}/rol-ata`, { rolId: gecici.id });
+    assert.equal(merdiven.statusCode, 403);
+    assert.deepEqual(merdiven.json(), { kod: 'YETKI_YOK', mesaj: ILETILER.yetkiRoluYetkisiz });
+    assert.deepEqual(await roller(yoneticiCerezi, hedef), ['Depo']);
+    assert.equal((await o.istek(yoneticiCerezi, 'POST', `/kisiler/${hedef}/rol-ata`, { rolId: gecici.id })).statusCode, 200);
+    assert.equal((await o.istek(yoneticiCerezi, 'POST', `/kisiler/${hedef}/rol-al`, { rolId: gecici.id })).statusCode, 200);
+
     // Bayraklı kişi bayraklı rolü atar ve alır.
     assert.equal((await o.istek(yoneticiCerezi, 'POST', `/kisiler/${hedef}/rol-ata`, { rolId: yoneticiRolu })).statusCode, 200);
     assert.equal((await o.istek(yoneticiCerezi, 'POST', `/kisiler/${hedef}/rol-al`, { rolId: yoneticiRolu })).statusCode, 200);
