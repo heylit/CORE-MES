@@ -372,4 +372,3 @@ export async function formBolumuneDosyaEkle(
   const klasorId = await formBolumuKlasoru(db, kullanici.id, b);
   return { klasorId, ...(await sistemYukle(db, kullanici, klasorId, dosya, denetimEki)) };
 }
-

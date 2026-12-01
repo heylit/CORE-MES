@@ -194,4 +194,3 @@ describe('form şablonları klasörü (4102-5; gerçek PostgreSQL, gerçek giri�
     assert.equal(dar.get(bolum?.id ?? 0), false);
   });
 });
-
