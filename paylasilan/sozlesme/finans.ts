@@ -590,6 +590,15 @@ export const saatlikMaliyetSatiri = z.object({
 });
 export type SaatlikMaliyetSatiri = z.output<typeof saatlikMaliyetSatiri>;
 export const saatlikMaliyetListesiCevabi = z.object({ satirlar: z.array(saatlikMaliyetSatiri) });
+// 4106 (a): satın alınan malzemenin birim maliyeti Finans'ın Malzeme maliyetleri sayfasında yazılır. Liste her aktif kartı taşır;
+// yürürlükte Standart rotası olan kart listede yoktur (maliyeti rotadan hesaplanır). Maliyeti olan pasif ya da bulunamayan kart da
+// görünür ki kaldırılabilsin (aktif false). kesildi: aktif kart sınırı aşıldı, liste eksiktir.
+export const malzemeMaliyetSatiri = z.object({
+  anahtar: z.number().int(), kod: z.string().nullable(), ad: z.string().nullable(), tur: z.string().nullable(), birim: z.string().nullable(),
+  aktif: z.boolean(), maliyet: maliyetSatiri.nullable(),
+});
+export type MalzemeMaliyetSatiri = z.output<typeof malzemeMaliyetSatiri>;
+export const malzemeMaliyetListesiCevabi = z.object({ satirlar: z.array(malzemeMaliyetSatiri), kesildi: z.boolean() });
 export const maliyetCevabi = z.object({ maliyet: maliyetSatiri });
 export const maliyetListesiCevabi = listeCevapSemasi(maliyetSatiri);
 

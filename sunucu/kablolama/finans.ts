@@ -1,9 +1,12 @@
-import { dolayliPersonelCozucusu, emilmeyenDogrudanCozucusu, genelGiderOraniCozucusu, projeMasrafiCozucusu, satisSevkleriCozucusu, satisSiparisleriCozucusu, sevkIsiOzetiCozucusu, siparisOzetiCozucusu, stokCikisiCozucusu } from '../moduller/finans/disari.ts';
+import { dolayliPersonelCozucusu, emilmeyenDogrudanCozucusu, genelGiderOraniCozucusu, malzemeKartlariCozucusu, projeMasrafiCozucusu, satisSevkleriCozucusu, satisSiparisleriCozucusu, sevkIsiOzetiCozucusu, siparisOzetiCozucusu, stokCikisiCozucusu } from '../moduller/finans/disari.ts';
+import type { MalzemeKarti } from '../moduller/finans/disari.ts';
 import * as ik from '../moduller/ik/disari.ts';
+import * as malzemeler from '../moduller/malzemeler/disari.ts';
 import { projedeSayilanBelgeler } from '../moduller/proje-maliyet/disari.ts';
 import { belgeGenelGiderOranlari } from '../moduller/satin-alma/disari.ts';
 import * as sevkiyat from '../moduller/sevkiyat/disari.ts';
 import { siparisAyrintisi, siparisListesi } from '../moduller/siparisler/disari.ts';
+import * as rota from '../moduller/rota/disari.ts';
 import * as stok from '../moduller/stok/disari.ts';
 import * as uretimEmirleri from '../moduller/uretim-emirleri/disari.ts';
 import type { Db } from '#cekirdek/db.ts';
@@ -11,6 +14,8 @@ import { UygulamaHatasi } from '#cekirdek/hata.ts';
 import { siparisListesiSorgusu } from '#paylasilan/sozlesme/siparisler.ts';
 import type { Bag } from './bag.ts';
 import { bag } from './bag.ts';
+
+const MALZEME_MALIYETI_KART_SINIRI = 2000;
 
 // `finans` modülünün kancalarına bağlananlar (olayını dinleyenler, istediği çözücüler). Sıra aynı olayın dinleyici sırasıdır.
 export function finansBaglari(): Bag[] {
@@ -49,5 +54,17 @@ export function finansBaglari(): Bag[] {
     bag('İK emilmeyen doğrudan işçilik -> finans genel gider', emilmeyenDogrudanCozucusu,
       [ik.dogrudanEmilmeyenToplamiYalnizHesapIcin, uretimEmirleri.katilimSureleri].every((f) => typeof f === 'function')
         ? (db: Db, ay: string) => ik.dogrudanEmilmeyenToplamiYalnizHesapIcin(db, ay, uretimEmirleri.katilimSureleri) : undefined),
+    // 4106 (a): Malzeme maliyetleri listesi Reçete ve Rota'nın malzeme sınırıyla (2000 aktif kart); rotalı kart listeden düşer.
+    bag('malzeme kartları ve rotalı kartlar -> finans malzeme maliyetleri', malzemeKartlariCozucusu,
+      [malzemeler.aktifMalzemelerSinirli, malzemeler.malzemeOzetleri, rota.yururluktekiRevizyonIdleri].every((f) => typeof f === 'function')
+        ? async (db: Db, maliyetliIdler: readonly number[]) => {
+          const kart = (k: { id: number; kod: string; ad: string | null; tur: string; birim: string | null }): MalzemeKarti =>
+            ({ anahtar: k.id, kod: k.kod, ad: k.ad, tur: k.tur, birim: k.birim });
+          const { kartlar, kesildi } = await malzemeler.aktifMalzemelerSinirli(db, MALZEME_MALIYETI_KART_SINIRI);
+          const aktifIdler = new Set(kartlar.map((k) => k.id));
+          const rotali = new Set((await rota.yururluktekiRevizyonIdleri(db, [...aktifIdler])).keys());
+          const digerleri = await malzemeler.malzemeOzetleri(db, maliyetliIdler.filter((a) => !aktifIdler.has(a)));
+          return { aktifler: kartlar.map(kart), kesildi, rotali, digerleri: new Map([...digerleri].map(([id, k]) => [id, kart(k)])) };
+        } : undefined),
   ];
 }
