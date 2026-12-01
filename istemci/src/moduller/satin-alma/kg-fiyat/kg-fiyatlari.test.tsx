@@ -137,10 +137,10 @@ describe('Malzeme kg fiyatları (SAT-77, 2455 Teslim A)', () => {
     const p = screen.getByRole('dialog');
     expect((within(p).getByLabelText(/işlem katsayısı/i) as HTMLInputElement).value).toBe('1,15');
     fireEvent.change(within(p).getByLabelText(/Kg fiyatı/), { target: { value: '130' } });
-    fireEvent.change(within(p).getByLabelText(/Talaş/), { target: { value: '0' } });
+    fireEvent.change(within(p).getByLabelText(/Talaş satış/), { target: { value: '0' } });
     fireEvent.click(within(p).getByRole('button', { name: /Kaydet/ }));
     expect(within(p).getByRole('alert').textContent).toContain('Talaş');
-    fireEvent.change(within(p).getByLabelText(/Talaş/), { target: { value: '22,5' } });
+    fireEvent.change(within(p).getByLabelText(/Talaş satış/), { target: { value: '22,5' } });
     fireEvent.change(within(p).getByLabelText(/Aracı maliyeti/), { target: { value: '0' } });
     fireEvent.click(within(p).getByRole('button', { name: /Kaydet/ }));
     expect(within(p).getByRole('alert').textContent).toContain('Aracı katsayısını');
@@ -148,6 +148,47 @@ describe('Malzeme kg fiyatları (SAT-77, 2455 Teslim A)', () => {
     fireEvent.click(within(p).getByRole('button', { name: /Kaydet/ }));
     await waitFor(() => expect(istekler.some((i) => i.yol === '/satin-alma-kg-fiyatlari/ekle')).toBe(true));
     expect(istekler.find((i) => i.yol === '/satin-alma-kg-fiyatlari/ekle')!.govde).toMatchObject({ satirlar: [{ kgFiyati: '130', talasKgFiyati: '22.5', islemKatsayisi: '1.15', araciKatsayisi: null }] });
+  });
+
+  it('4093 ortak form penceresi: Vazgeç solda, Kaydet sağda; boş fiyatta hata alanın altında, imleç orada, istek gitmez', async () => {
+    const istekler = ac([satir({})]);
+    fireEvent.click(await satirDugmesi('DENEME-AL · Çubuk: Fiyat gir'));
+    const p = screen.getByRole('dialog');
+    expect([...p.querySelectorAll('footer button')].map((b) => b.textContent)).toEqual(['Vazgeç', 'Kaydet']);
+    expect(within(p).getAllByRole('region').map((r) => r.getAttribute('aria-label'))).toEqual(['Fiyat', 'Talaş ve katsayılar']);
+    fireEvent.change(within(p).getByLabelText(/Talaş satış/), { target: { value: '0' } });
+    fireEvent.click(within(p).getByRole('button', { name: /Kaydet/ }));
+    const fiyat = within(p).getByLabelText<HTMLInputElement>(/Kg fiyatı/);
+    expect(fiyat.getAttribute('aria-invalid')).toBe('true');
+    expect(document.getElementById(fiyat.getAttribute('aria-describedby')!)!.textContent).toContain('Kg fiyatını');
+    expect(within(p).getByLabelText(/Talaş satış/).getAttribute('aria-invalid')).toBe('true');
+    await waitFor(() => expect(document.activeElement).toBe(fiyat));
+    expect(istekler.some((i) => i.yol === '/satin-alma-kg-fiyatlari/ekle')).toBe(false);
+  });
+
+  it('4093: fiyat penceresinde sunucu iletisi formun üstünde kalır', async () => {
+    ac([satir({})], undefined, () => json(422, { kod: 'GECERSIZ', mesaj: 'ORN sunucu reddetti.' }));
+    fireEvent.click(await satirDugmesi('DENEME-AL · Çubuk: Fiyat gir'));
+    const p = screen.getByRole('dialog');
+    fireEvent.change(within(p).getByLabelText(/Kg fiyatı/), { target: { value: '12' } });
+    fireEvent.click(within(p).getByRole('button', { name: /Kaydet/ }));
+    const kutu = (await within(p).findByText('ORN sunucu reddetti.')).closest('[role="alert"]')!;
+    expect(kutu.compareDocumentPosition(p.querySelector('form')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('4093: iptal ve toplu girişte Vazgeç solda; gerekçe hatası alanın altında', async () => {
+    ac([satir({ id: 7, kaliteKodu: 'DENEME-YT', kartta: false })]);
+    fireEvent.click(await satirDugmesi('DENEME-YT · Çubuk: İptal et'));
+    let p = screen.getByRole('dialog');
+    expect([...p.querySelectorAll('footer button')].map((b) => b.textContent)).toEqual(['Vazgeç', 'İptal et']);
+    fireEvent.click(within(p).getByRole('button', { name: /İptal et/ }));
+    const gerekce = within(p).getByLabelText<HTMLInputElement>(/Gerekçe/);
+    expect(gerekce.getAttribute('aria-invalid')).toBe('true');
+    fireEvent.click(within(p).getByRole('button', { name: 'Vazgeç' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await toplu();
+    p = screen.getByRole('dialog');
+    expect([...p.querySelectorAll('footer button')].map((b) => b.textContent)).toEqual(['Vazgeç', 'Kaydet']);
   });
 
   it('iptal: gerekçe zorunlu; gerekçeyle tekrar kimliği taşıyan tek istek gider, cevap listeyi yeniler', async () => {

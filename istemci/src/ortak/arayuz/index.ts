@@ -27,6 +27,7 @@ export { SayfaBasligi, type BirincilEylem, type GeriBaglantisi } from './SayfaBa
 export { Yenile, gecenMetni, type YenilenenSorgu } from './Yenile.tsx';
 export { Sayfalama, type SayfalamaOzellikleri } from './Sayfalama.tsx';
 export { CokSatir, Girdi, IsaretKutusu, Secim, type Secenek } from './Alan.tsx';
+export { FormBolumu, FormEylemleri, FormHucre, FormIzgara, ZorunluNotu, type FormGenisligi, type FormHatasi } from './FormDuzeni.tsx';
 export { AcKapa } from './AcKapa.tsx';
 export { AsamaSeridi } from './AsamaSeridi.tsx';
 export { Pencere } from './Pencere.tsx';

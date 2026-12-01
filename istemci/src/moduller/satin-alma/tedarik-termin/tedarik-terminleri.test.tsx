@@ -159,12 +159,23 @@ describe('Termin takibi (2433)', () => {
     expect(screen.queryByRole('button', { name: /Talep aç|Termin gir|Siparişe git/ })).toBeNull();
   });
 
+  it('4093 ortak form penceresi: Vazgeç solda, Kaydet sağda; sunucu iletisi formun üstünde', async () => {
+    ac([satir({})], ['satin-alma.oku', 'satin-alma.yaz'], () => json(409, { kod: 'CAKISMA', mesaj: 'ORN sunucu reddetti.' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'HM-DEN-00001: Termin gir' }));
+    const p = screen.getByRole('dialog');
+    expect([...p.querySelectorAll('footer button')].map((b) => b.textContent)).toEqual(['Vazgeç', 'Kaydet']);
+    fireEvent.change(within(p).getByLabelText(/^Termin$/), { target: { value: '2026-11-04' } });
+    fireEvent.click(within(p).getByRole('button', { name: /Kaydet/ }));
+    const kutu = (await within(p).findByText('ORN sunucu reddetti.')).closest('[role="alert"]')!;
+    expect(kutu.compareDocumentPosition(p.querySelector('form')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
   it('termin girişi sürümle gider; boş termin null gönderir; 409 iletisi görünür', async () => {
     const elle = { malzemeNo: 11, termin: '2026-11-09', gerekenTarih: '2026-11-06', aciklama: '', surum: 4, guncelleme: '2026-10-25T08:00:00.000Z' };
     const istekler = ac([satir({ durum: 'zamaninda', elleTermin: elle, eksik: '0' })], ['satin-alma.oku', 'satin-alma.yaz']);
     fireEvent.click(await screen.findByRole('tab', { name: /Tümü/ }));
     fireEvent.click(await screen.findByRole('button', { name: 'HM-DEN-00001: Termin gir' }));
-    fireEvent.change(within(screen.getByRole('dialog')).getByLabelText(/^Termin/), { target: { value: '' } });
+    fireEvent.change(within(screen.getByRole('dialog')).getByLabelText(/^Termin$/), { target: { value: '' } });
     fireEvent.click(screen.getByRole('button', { name: /Kaydet/ }));
     await waitFor(() => expect(istekler.some((i) => i.yontem === 'POST')).toBe(true));
     expect(istekler.find((i) => i.yontem === 'POST')).toEqual({
@@ -173,7 +184,7 @@ describe('Termin takibi (2433)', () => {
     cleanup();
     ac([satir({})], ['satin-alma.oku', 'satin-alma.yaz'], () => json(409, { kod: 'CAKISMA', mesaj: 'Kayıt başka biri tarafından değiştirildi.' }));
     fireEvent.click(await screen.findByRole('button', { name: 'HM-DEN-00001: Termin gir' }));
-    fireEvent.change(within(screen.getByRole('dialog')).getByLabelText(/^Termin/), { target: { value: '2026-11-04' } });
+    fireEvent.change(within(screen.getByRole('dialog')).getByLabelText(/^Termin$/), { target: { value: '2026-11-04' } });
     fireEvent.click(screen.getByRole('button', { name: /Kaydet/ }));
     expect((await screen.findByRole('alert')).textContent).toContain('başka biri');
   });

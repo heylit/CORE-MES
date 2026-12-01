@@ -106,6 +106,8 @@ function IslemPenceresi({ x, islem, kapat }: { x: DisOperasyon; islem: Islem; ka
   const istemci = useQueryClient();
   const { bildir } = useBildirim();
   const [gonderilen, gonderilenYaz] = useState('');
+  // 4093: istemci denetimi alanın altında, sunucu iletisi pencerenin üstünde (ortak form penceresi gibi).
+  const [alanHatasi, alanHatasiYaz] = useState<string | null>(null);
   const [hata, hataYaz] = useState<string | null>(null);
   const [uyari, uyariYaz] = useState<string | null>(null);
   // Pencere açıkken kimlik korunur: ağ kopup yeniden basılan gidiş adedi iki kez saymaz.
@@ -131,20 +133,22 @@ function IslemPenceresi({ x, islem, kapat }: { x: DisOperasyon; islem: Islem; ka
     // Uyarı görünürken gönderim yazılmıştır: Enter yeni gidiş göndermez.
     if (uyari) return;
     hataYaz(null);
+    alanHatasiYaz(null);
     if (islem === 'tamamla') return gonder.mutate(undefined);
     const a = sayi(gonderilen);
-    if (a === null || a === 0) return hataYaz('Gönderilen adedi sıfırdan büyük tam sayı olarak yazın.');
+    if (a === null || a === 0) return alanHatasiYaz('Gönderilen adedi sıfırdan büyük tam sayı olarak yazın.');
     gonder.mutate({ adet: a });
   };
   return (
     <Pencere acik kapat={kapat} baslik={BASLIK[islem]}
       alt={uyari ? <Dugme tur="birincil" onClick={kapat}>Tamam</Dugme>
-        : <><Dugme tur="birincil" simge="check" yukleniyor={gonder.isPending} onClick={kaydet}>Kaydet</Dugme><Dugme onClick={kapat}>Vazgeç</Dugme></>}>
+        : <><Dugme onClick={kapat}>Vazgeç</Dugme><Dugme tur="birincil" simge="check" yukleniyor={gonder.isPending} onClick={kaydet}>Kaydet</Dugme></>}>
+      {hata && <div className="tc-fpencere-hata" role="alert"><p>{hata}</p></div>}
       <form onSubmit={(e) => { e.preventDefault(); kaydet(); }} noValidate>
         <p>{x.emirNo}, adım {x.opNo}{x.adim ? ` ${x.adim}` : ''}{x.firmaAdi ? `, ${x.firmaAdi}` : ''}. Giden {adet(x.gonderilen)}, dönen {adet(x.donen)}, hurda {adet(x.hurda)}.</p>
-        {islem === 'gidis' && <Girdi etiket="Gönderilen adet" inputMode="numeric" value={gonderilen} onChange={(e) => gonderilenYaz(e.target.value)} required autoFocus readOnly={uyari !== null} />}
+        {islem === 'gidis' && <Girdi etiket="Gönderilen adet" inputMode="numeric" value={gonderilen} hata={alanHatasi ?? undefined}
+          onChange={(e) => { gonderilenYaz(e.target.value); alanHatasiYaz(null); }} required autoFocus readOnly={uyari !== null} />}
         {islem === 'tamamla' && <p>Adım dönen sağlam adetle ({adet(x.donen)}) biter; sonraki adıma geçilir.</p>}
-        {hata && <p role="alert">{hata}</p>}
         {uyari && <p role="alert" className="sa-gidis-uyari">{uyari}</p>}
       </form>
     </Pencere>

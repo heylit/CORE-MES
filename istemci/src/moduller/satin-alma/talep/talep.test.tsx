@@ -379,7 +379,7 @@ describe('Ana sayfadan talep (#375)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Talebi gönder' }));
     expect((await screen.findByRole('alert')).textContent).toMatch(/malzemeyi seçin/);
     expect(cagrilar.some((c) => c.yol === '/satin-alma-talepleri/hizli-ac')).toBe(false);
-    const bag = screen.getByRole('link');
+    const bag = screen.getByRole('link', { name: /Kataloğu/ });
     expect([bag.getAttribute('target'), bag.getAttribute('rel')]).toEqual(['_blank', 'noopener']);
   });
 

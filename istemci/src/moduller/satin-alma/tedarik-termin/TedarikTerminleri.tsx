@@ -1,11 +1,12 @@
 import { useMemo, useState, type ReactNode } from 'react';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import type { TALEP_DURUMLARI, TerminDurumu, TerminKarsilayani, TerminTakipSatiri } from '#paylasilan/sozlesme/satin-alma.ts';
 import {
-  DurumKutusu, Dugme, Girdi, Menu, Pencere, Rozet, SayfaBasligi, SayiKarti, Secim, Sekmeler, Tablo, useBildirim, type MenuOgesi, type RozetTonu, type Sutun,
+  DurumKutusu, Dugme, FormPenceresi, Girdi, Menu, Pencere, Rozet, SayfaBasligi, SayiKarti, Secim, Sekmeler, Tablo, useBildirim, type MenuOgesi, type RozetTonu, type Sutun,
 } from '../../../ortak/arayuz/index.ts';
 import { ApiHatasi } from '../../../ortak/veri/api.ts';
+import { useForm } from '../../../ortak/veri/form.ts';
 import { useOturum } from '../../../ortak/veri/oturum.ts';
 import { SURE, cagri } from '../talep/ortak.ts';
 import './termin-takibi.css';
@@ -72,38 +73,37 @@ function karsilayanHucresi(x: Satir) {
   return ikili(<><span className="mono">{no}</span> · {ne}</>, `${miktar(k.miktar, k.birim)}${fazla > 0 ? ` · +${fazla} daha` : ''}`);
 }
 
-const hataMetni = (h: unknown) => (h instanceof ApiHatasi && h.sunucuIletisi ? h.sunucuIletisi : 'Kaydedilemedi; yeniden deneyin.');
-
 // 2433-3 a: elle termin yalnız siparişsiz malzeme satırında girilir.
 function TerminPenceresi({ x, kapat }: { x: Satir & { malzemeNo: number }; kapat: () => void }) {
   const istemci = useQueryClient();
   const { bildir } = useBildirim();
   const e = x.elleTermin;
-  const [termin, terminYaz] = useState(e?.termin ?? '');
-  const [aciklama, aciklamaYaz] = useState(e?.aciklama ?? '');
-  const kaydet = useMutation({
-    mutationFn: () => cagri.post('/satin-alma-tedarik-terminleri/kaydet', {
-      govde: { malzemeNo: x.malzemeNo, termin: termin === '' ? null : termin, aciklama: aciklama.trim(), surum: e?.surum ?? null }, ...SURE,
-    }),
-    onSuccess: () => {
-      bildir('tamam', termin === '' ? 'Termin kaldırıldı.' : 'Termin kaydedildi.');
+  // 4093: ortak form penceresi; Vazgeç solda, Kaydet sağda, sunucu iletisi üstte.
+  const form = useForm({
+    ilk: { termin: e?.termin ?? '', aciklama: e?.aciklama ?? '' },
+    kaydet: async (d) => {
+      const c = await cagri.post('/satin-alma-tedarik-terminleri/kaydet', {
+        govde: { malzemeNo: x.malzemeNo, termin: d.termin === '' ? null : d.termin, aciklama: d.aciklama.trim(), surum: e?.surum ?? null }, ...SURE,
+      });
+      // Liste pencere kapandıktan sonra gelen cevapta da yenilenir.
       void istemci.invalidateQueries({ queryKey: ANAHTAR });
+      return c;
+    },
+    basarili: (_c, d) => {
+      bildir('tamam', d.termin === '' ? 'Termin kaldırıldı.' : 'Termin kaydedildi.');
       kapat();
     },
     // Başkası (satın alma ya da planlama) araya girdiyse liste yenilenir; pencere eski sürümle yeniden göndermez.
-    onError: (h) => { if (h instanceof ApiHatasi && h.durum === 409) void istemci.invalidateQueries({ queryKey: ANAHTAR }); },
+    hatada: (h) => { if (h instanceof ApiHatasi && h.durum === 409) void istemci.invalidateQueries({ queryKey: ANAHTAR }); },
+    hataIletisi: 'Kaydedilemedi; yeniden deneyin.',
   });
   return (
-    <Pencere acik kapat={kapat} baslik={`Termin: ${x.kod ?? x.ad}`}
-      alt={<><Dugme tur="birincil" simge="check" yukleniyor={kaydet.isPending} onClick={() => kaydet.mutate()}>Kaydet</Dugme><Dugme onClick={kapat}>Vazgeç</Dugme></>}>
-      <form onSubmit={(ev) => { ev.preventDefault(); kaydet.mutate(); }} noValidate>
-        <p>{x.ad}. Gereken: {gun(x.gerekenTarih)}.</p>
-        <Girdi etiket="Termin" type="date" ipucu="Sipariş verilince siparişin teslim tarihi geçerlidir. Boş bırakılırsa termin kaldırılır." value={termin}
-          onChange={(ev) => terminYaz(ev.target.value)} autoFocus />
-        <Girdi etiket="Açıklama" value={aciklama} onChange={(ev) => aciklamaYaz(ev.target.value)} maxLength={200} />
-        {kaydet.isError && <p role="alert">{hataMetni(kaydet.error)}</p>}
-      </form>
-    </Pencere>
+    <FormPenceresi acik kapat={kapat} baslik={`Termin: ${x.kod ?? x.ad}`} form={form}>
+      <p>{x.ad}. Gereken: {gun(x.gerekenTarih)}.</p>
+      <Girdi etiket="Termin" type="date" ipucu="Sipariş verilince siparişin teslim tarihi geçerlidir. Boş bırakılırsa termin kaldırılır."
+        {...form.alan('termin')} autoFocus />
+      <Girdi etiket="Açıklama" {...form.alan('aciklama')} maxLength={200} />
+    </FormPenceresi>
   );
 }
 
