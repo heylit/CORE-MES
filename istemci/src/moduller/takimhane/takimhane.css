@@ -159,3 +159,8 @@
 .tc-tkm-nerede li { display: flex; align-items: center; justify-content: space-between; gap: var(--b-2); padding: var(--b-2) 0; border-top: var(--cizgi-ince) solid var(--edge); }
 .tc-tkm-nerede li[data-uzun] .tc-tkm-soluk { color: var(--stop); }
 .tc-tkm-nerede-ne { display: flex; flex-direction: column; min-width: 0; }
+
+/* 4107 aparat kapasitesi: satırdaki adet kutusu dar; kesinti satırı alanları yan yana, dar ekranda alt alta. */
+.tc-tkm-adet-girdi { width: 100%; max-width: var(--dokunma-x24); text-align: right; }
+.tc-tkm-kesinti { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--b-2); padding-top: var(--b-2); border-top: var(--cizgi-ince) solid var(--edge); }
+.tc-tkm-kesinti > * { flex: 1 1 10rem; min-width: 0; }

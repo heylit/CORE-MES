@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useNavigate } from 'react-router-dom';
+import { useSearchParams } from 'react-router-dom';
 import type { AparatCevabi, AparatKarsilastirma, AparatSatiri, EmirAparatCevabi, EmirAparatSatiri, SeceneklerCevabi } from '#paylasilan/sozlesme/takimhane.ts';
 import { Dugme, DurumKutusu, GrupluSecim, Kart, Rozet, SayfaBasligi, Secim, Sekmeler, Simge, Tablo, useBildirim, type Sutun, type TabloAraci } from '../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
@@ -10,12 +10,12 @@ import {
   APARAT_ASAMA_ADI, APARAT_DURUMU_ADI, APARAT_DURUMU_TONU, APARAT_UYUMU_ADI, APARAT_UYUMU_TONU, KONUM_ADI, KONUM_SIMGESI, adetMetni, pencereMetni,
 } from './gosterim.ts';
 import { IkiGorunum, KompaktListe } from './KompaktListe.tsx';
+import { AparatKapasitesiBolumu } from './Kapasite.tsx';
 import { BekleyenIadeCipi } from './Parcalar.tsx';
 import './takimhane.css';
 
-type Bolum = 'stok' | 'karsilastir';
-// Reçete ve Rota > Kaynaklar'ın alt sekme tercihi (kaynaklar/Kaynaklar.tsx ALT_SEKME_ANAHTARI ile aynı).
-const RR_ALT_SEKME_ANAHTARI = 'tmi.recete-rota.yeni.kaynak-sekmesi';
+type Bolum = 'stok' | 'karsilastir' | 'kapasite';
+const BOLUMLER: readonly Bolum[] = ['stok', 'karsilastir', 'kapasite'];
 const KONUMLAR = ['raf', 'tezgah', 'kisi', 'bileme', 'ara'] as const;
 // Aparat bilemeye değil bakıma gider; sayılar aynı konum türünden gelir (fason), yalnız adı değişir.
 const APARAT_KONUM_ADI = { ...KONUM_ADI, bileme: 'Bakımda' } as const;
@@ -111,17 +111,17 @@ function UyumRozeti({ a }: { a: AparatKarsilastirma }) {
 
 // Aparat ekranı: stok ve konum (kart 3651 A) ve planın kapasitesiyle yan yana okuma (C). Ayırma yazılmaz, plan penceresinden türetilir.
 export function AparatSayfasi() {
-  const git = useNavigate();
   const bildirim = useBildirim();
   const sorgu = useQuery({ queryKey: anahtarlar.aparat, queryFn: () => api.get<AparatCevabi>('/takimhane/aparat') });
-  // Aparat kapasitesi Reçete ve Rota > Kaynaklar > İkincil kaynaklar'da yazılır; o ekran alt sekmeyi adresten değil cihaz tercihinden seçer,
-  // bu yüzden tercih yazılıp sayfa açılır. Satır bağlamı o ekranda arama ile bulunur: kod bildirimde yazılır.
+  // Bölüm adreste (?bolum=kapasite): Plan ile karşılaştır'daki satır ve başka ekranlar kapasiteyi doğrudan açar.
+  const [adres, adresYaz] = useSearchParams();
+  const istenen = adres.get('bolum');
+  const bolum: Bolum = BOLUMLER.find((b) => b === istenen) ?? 'stok';
+  const bolumYaz = (b: Bolum) => { adresYaz(b === 'stok' ? {} : { bolum: b }, { replace: true }); };
   const kapasiteyiAc = (a: AparatKarsilastirma) => {
-    try { window.localStorage.setItem(RR_ALT_SEKME_ANAHTARI, 'ikincil'); } catch { /* depo kapalı: Genel bakış açılır, sekme elle seçilir */ }
-    bildirim.bildir('bilgi', `${a.kod}${a.istasyon === null ? '' : ` · ${a.istasyon}`}: kapasite İkincil kaynaklar sekmesinde.`);
-    void git('/recete-rota/res');
+    bolumYaz('kapasite');
+    bildirim.bildir('bilgi', `${a.kod}${a.istasyon === null ? '' : ` · ${a.istasyon}`}: kapasite aşağıdaki listede.`);
   };
-  const [bolum, bolumYaz] = useState<Bolum>('stok');
   const [ara, araYaz] = useState('');
   const [suzgec, suzgecYaz] = useState('hepsi');
   const [acik, acikYaz] = useState<AparatSatiri | null>(null);
@@ -150,7 +150,10 @@ export function AparatSayfasi() {
       <Kart baslik="Şu an nerede" simge="pin"><AparatKonumlari konumlar={v.konumlar} /></Kart>
       <Sekmeler
         etiket="Aparat görünümü" secili={bolum} sec={bolumYaz}
-        sekmeler={[{ anahtar: 'stok', baslik: 'Stok', simge: 'box' }, { anahtar: 'karsilastir', baslik: 'Plan ile karşılaştır', simge: 'gantt' }]}
+        sekmeler={[
+          { anahtar: 'stok', baslik: 'Stok', simge: 'box' }, { anahtar: 'karsilastir', baslik: 'Plan ile karşılaştır', simge: 'gantt' },
+          { anahtar: 'kapasite', baslik: 'Kapasite ve kesinti', simge: 'calendar' },
+        ]}
       />
       {bolum === 'stok' ? (
         <>
@@ -169,7 +172,7 @@ export function AparatSayfasi() {
             </Kart>
           )}
         </>
-      ) : (
+      ) : bolum === 'kapasite' ? <AparatKapasitesiBolumu /> : (
         <Kart baslik="Plan kapasitesi ve stok" simge="gantt" baslikEki={<span className="tc-tkm-soluk">Yalnız okunur; plan etkilenmez</span>}>
           <KarsilastirmaListesi satirlar={v.karsilastirma} ac={kapasiteyiAc} />
         </Kart>
