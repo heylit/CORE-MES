@@ -18,7 +18,7 @@ const dogrulanmis: ProsesParcaCevabi = { ...ORNEK_PARCA, ncProgramlari: [{ ...pr
 
 // Biçim sunucunun cevabından (nc-programi.test.ts kütüphane); örnek veri uydurmadır.
 const satir = (id: number, durum: NcKutuphaneCevabi['programlar'][number]['durum'], ad: string): NcKutuphaneCevabi['programlar'][number] => ({
-  id, malzeme: { no: 7, kod: 'ORN-PRC-1042', ad: 'Gövde flanşı' }, opNo: 20, revizyonKodu: id === 42 ? 'C' : null, ad, kontrol: 'heidenhain',
+  id, programKimligi: `O${String(id)}`, onRota: null, malzeme: { no: 7, kod: 'ORN-PRC-1042', ad: 'Gövde flanşı' }, opNo: 20, revizyonKodu: id === 42 ? 'C' : null, ad, kontrol: 'heidenhain',
   makine: { id: 3, kod: 'ORN-F2' }, durum, guncelleme: '2026-11-27T08:00:00.000Z',
   onay: durum === 'onayli' ? '2026-11-28T09:30:00.000Z' : null, onaylayan: durum === 'onayli' ? 'Örnek Müdür' : null,
 });
@@ -104,13 +104,14 @@ describe('NC/CAM sayfası (3923-5)', () => {
     const yollar = sunucuKur();
     cizdir('/proses/nc?malzemeNo=7');
     fireEvent.click(await screen.findByRole('button', { name: /Program ekle.*OP 10 için program yok/ }));
-    expect(await screen.findByRole('dialog', { name: /OP 10 için NC programı/ })).toBeTruthy();
+    const pencere = await screen.findByRole('dialog', { name: /Yeni NC programı/ });
+    expect(within(pencere).getByText(/ORN-PRC-1042 · OP 10/)).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Vazgeç' }));
     fireEvent.click(screen.getByRole('button', { name: 'ORN-1042-OP20 için diğer işlemler' }));
     fireEvent.click(await screen.findByRole('menuitem', { name: /Eski olarak işaretle/ }));
     await vi.waitFor(() => { expect(yollar).toContain('/proses/nc-programlari/41/kaydet'); });
     expect(yollar.govdeler[0]).toMatchObject({
-      surum: 4, durum: 'eski', revizyonKodu: null, ad: 'ORN-1042-OP20', makineId: 3, cevrimSuresiDk: 11.7,
+      surum: 4, durum: 'eski', programKimligi: 'O4120', revizyonKodu: null, ad: 'ORN-1042-OP20', makineId: 3, cevrimSuresiDk: 11.7,
       takimlar: [{ tNo: 'T1', malzemeId: 81, cikintiMm: 35 }, { tNo: 'T7', malzemeId: 82, cikintiMm: null }], aparatlar: [{ malzemeId: 91 }],
     });
     expect(screen.queryByRole('button', { name: 'Onayla' })).toBeNull();

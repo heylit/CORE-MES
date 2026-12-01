@@ -66,6 +66,8 @@ const ncTakimGirdisi = z.object({
 const ncAparatGirdisi = z.object({ malzemeId: kayitKimligi, aciklama: istegeBagliMetin(200) });
 
 const ncProgramAlanlari = {
+  // 4077 a: tezgâhtaki numara ya da dosya adı; bütün programlarda tekil. Eski kayıtta boş olabilir, yazılırken istenir (eski yapma hariç).
+  programKimligi: z.string().trim().max(60, 'Program kimliği en çok 60 karakterdir.').nullable().transform((x) => (x === '' ? null : x)),
   revizyonKodu,
   ad: z.string().trim().min(1, 'Program adı boş olamaz.').max(120),
   kontrol: z.enum(NC_KONTROLLERI).nullable(),
@@ -80,18 +82,26 @@ const ncProgramAlanlari = {
   aparatlar: z.array(ncAparatGirdisi).max(50),
 };
 
-export const ncProgramEkleGovdesi = z.object({ malzemeNo: kayitKimligi, opNo: z.number().int().positive().max(2147483647), ...ncProgramAlanlari });
+// Ön rota (eBOM) operasyonu bağı (4077 a): program ön rotanın serbest operasyon dizisindeki bir OP'ye bağlanır.
+const onRotaBagi = z.object({ onRotaId: kayitKimligi, opNo: z.number().int().min(1).max(9999) });
+// Parça kartı ya da ön rota bağından biri gerekir; rota operasyonu (opNo) parça kartıyla verilir.
+export const ncProgramEkleGovdesi = z.object({
+  malzemeNo: kayitKimligi.nullable(), opNo: z.number().int().positive().max(2147483647).nullable(), onRota: onRotaBagi.nullable(), ...ncProgramAlanlari,
+});
 export const ncProgramKaydetGovdesi = z.object({ surum: surumSemasi, ...ncProgramAlanlari });
 export const ncProgramParametresi = z.object({ id: z.coerce.number<number>().int().positive().max(2147483647) });
 export const ncProgramYazmaCevabi = z.object({ id: z.number().int(), surum: z.number().int() });
 // Onay (3923-5): okunan sürümle; yalnız doğrulanmış program.
 export const ncProgramOnaylaGovdesi = z.object({ surum: surumSemasi });
+// Ön rota operasyonuna bağla ya da bağı kaldır (null); programın içeriği ve onayı değişmez.
+export const ncProgramOnRotaBaglaGovdesi = z.object({ surum: surumSemasi, onRota: onRotaBagi.nullable() });
 
 const kartOzeti = z.object({ id: z.number().int(), kod: z.string(), ad: z.string().nullable() });
 
 export const prosesNcProgrami = z.object({
   id: z.number().int(),
   opNo: z.number().int(),
+  programKimligi: z.string().nullable(),
   // null: tüm revizyonlar.
   revizyonKodu: z.string().nullable(),
   ad: z.string(),
@@ -115,16 +125,31 @@ export const prosesNcProgrami = z.object({
   // Seçili revizyona özel kayıt olmadığı için gösterilen tüm revizyonlar kaydı.
   genelYerine: z.boolean(),
 });
+// Tek program (4077 a): ön rota görünümünde düzenleme için; parçası ya da rota operasyonu olmayabilir.
+export const ncProgramCevabi = z.object({
+  program: prosesNcProgrami.omit({ genelYerine: true, opNo: true }).extend({
+    opNo: z.number().int().nullable(),
+    malzemeNo: z.number().int().nullable(),
+    onRota: onRotaBagi.nullable(),
+  }),
+});
+export type NcProgramCevabi = z.output<typeof ncProgramCevabi>;
 // NC/CAM program kütüphanesi (3923-5): bütün parçaların programları, takımsız özet.
 export const ncKutuphaneCevabi = z.object({
   programlar: z.array(z.object({
-    id: z.number().int(), malzeme: z.object({ no: z.number().int(), kod: z.string(), ad: z.string().nullable() }), opNo: z.number().int(),
+    id: z.number().int(), programKimligi: z.string().nullable(),
+    // Kartı olmayan eBOM parçasının programında null (parça ön rotadan bilinir).
+    malzeme: z.object({ no: z.number().int(), kod: z.string(), ad: z.string().nullable() }).nullable(),
+    // Rota operasyonu bağı yoksa null.
+    opNo: z.number().int().nullable(),
+    onRota: z.object({ id: z.number().int(), tanim: z.string(), opNo: z.number().int() }).nullable(),
     revizyonKodu: z.string().nullable(), ad: z.string(), kontrol: z.enum(NC_KONTROLLERI).nullable(),
     makine: z.object({ id: z.number().int(), kod: z.string() }).nullable(), durum: z.enum(NC_DURUMLARI), guncelleme: zamanSemasi,
     onay: zamanSemasi.nullable(), onaylayan: z.string().nullable(),
   })),
 });
 export type NcKutuphaneCevabi = z.output<typeof ncKutuphaneCevabi>;
+export type NcProgramOnRotaBaglaGovdesi = z.input<typeof ncProgramOnRotaBaglaGovdesi>;
 export type NcProgramOnaylaGovdesi = z.input<typeof ncProgramOnaylaGovdesi>;
 
 
