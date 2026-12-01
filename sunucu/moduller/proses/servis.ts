@@ -7,7 +7,10 @@ import type {
 import { pfmeaYayinCevabi } from '#paylasilan/sozlesme/proses.ts';
 import type { ncProgramEkleGovdesi, ncProgramKaydetGovdesi, pfmeaApGovdesi, pfmeaKaydetGovdesi, pfmeaPlanlamaGovdesi, pfmeaYapiGovdesi } from '#paylasilan/sozlesme/proses.ts';
 import { VARSAYILAN_AP_KURALLARI } from '#paylasilan/pfmea.ts';
-import type { OnRotaCevabi, OnRotaListeCevabi, OnRotaSecenekleriCevabi, OnRotaYazmaCevabi, onRotaEkleGovdesi, onRotaKaydetGovdesi } from '#paylasilan/sozlesme/proses-on-rota.ts';
+import type {
+  OnRotaAktarCevabi, OnRotaAktarimCevabi, OnRotaCevabi, OnRotaListeCevabi, OnRotaSecenekleriCevabi, OnRotaYazmaCevabi, onRotaEkleGovdesi, onRotaKaydetGovdesi,
+} from '#paylasilan/sozlesme/proses-on-rota.ts';
+import type { Kullanici } from '#cekirdek/yetki.ts';
 import { malzemelerinParcaCizimleri } from '../belge-merkezi/disari.ts';
 import { yururluktekiParcaRevizyonlari } from '../degisiklik-yonetimi/disari.ts';
 import { ilkParcaKararlari, studyoParcasi } from '../kalite-merkezi/disari.ts';
@@ -15,12 +18,12 @@ import { aktifIstasyonlar, aktifMakineler, istasyonAdlari, istasyonlar as istasy
 import { kisiAdlari } from '../kisiler/disari.ts';
 import { malzemeOzetleri } from '../malzemeler/disari.ts';
 import {
-  durumRevizyonlari, gecerliTalimatlarToplu, revizyonOperasyonKimlikleri, revizyonYururlukleri, sureler, yururluktekiRevizyon, yururluktekiRevizyonIdleri, yururlukteOperasyonlar,
+  durumRevizyonlari, gecerliTalimatlarToplu, onRotadanTaslakAc, onRotadanTaslakOnizle, type OnRotaAktarimi, revizyonOperasyonKimlikleri, revizyonYururlukleri, sureler, yururluktekiRevizyon, yururluktekiRevizyonIdleri, yururlukteOperasyonlar,
 } from '../rota/disari.ts';
 import { acikEmirler, malzemelerinAcikEmirleri } from '../uretim-emirleri/disari.ts';
 import {
   akisSayilari, apKurallariReddi, ncOnayReddi, ncYazimDurumu, pfmeaPanoOzeti, yayinEksikleri, YAYIN_EKSIK_ILETISI, pfmeaYapiReddi, zincirOgeReddi, ayniRevizyon, cizimHalkasi, eylemOnceligi, pfmeaReddi, gecerliProgramlar, ilkParcaHalkasi, kontrolHalkasi, ncHalkalari, operasyonlar, planKarakteristigi, plansizOperasyonlar, revizyonKoduGecerliMi,
-  revizyonListesi, revizyonSec, rotaHalkasi, zincir, zincirNolariVer, agacReddi, agacSirasi, onRotaIstasyonu, onRotaOnayReddi, onRotaOzeti, onRotaReddi, onRotaYazimReddi,
+  revizyonListesi, revizyonSec, rotaHalkasi, zincir, zincirNolariVer, agacReddi, agacSirasi, aktarimGirdisi, aktarimReddi, onRotaIstasyonu, onRotaOnayReddi, onRotaOzeti, onRotaReddi, onRotaYazimReddi,
 } from './kurallar.ts';
 import * as sorgular from './sorgular.ts';
 import type { OperasyonGirdisi } from './kurallar.ts';
@@ -641,4 +644,54 @@ export async function onRotaOnayla(db: Db, kisiId: number, id: number, surum: nu
   const s = await sorgular.onRotaOnayla(db, id, surum, kisiId);
   if (s === null) throw eskiSurum();
   return s;
+}
+
+/* ---------------- Rotaya aktarım (3958-6 b) ---------------- */
+
+// Aktarım girdisi ön rotanın bugünkü hâlinden kurulur; rota tarafı (Reçete ve Rota) aynı girdiyle önizler ve açar.
+async function aktarimKur(db: Db, s: sorgular.OnRotaSatiri): Promise<{ g: OnRotaAktarimi | null; uyarilar: string[] }> {
+  if (s.malzemeNo === null) return { g: null, uyarilar: [] };
+  const [ops, makineler] = [await sorgular.onRotaOperasyonlari(db, [s.id]), await sorgular.onRotaMakineleri(db, [s.id])];
+  const k = aktarimGirdisi(ops.map((o) => ({ ...o, makineIdleri: makineler.filter((m) => m.opNo === o.opNo).map((m) => m.makineId) })), await sorgular.onRotaAltlari(db, s.id));
+  return {
+    g: { urunId: s.malzemeNo, rotaId: null, kaynak: { onRotaId: s.id, onRotaSurumu: s.surum }, adimlar: k.adimlar, bilesenler: k.bilesenler },
+    uyarilar: k.uyarilar,
+  };
+}
+
+export async function onRotaAktarimOnizlemesi(db: Db, id: number): Promise<OnRotaAktarimCevabi> {
+  const s = await sorgular.onRotaBul(db, id);
+  if (s === null) throw bulunamadi('Ön rota bulunamadı.');
+  const red = aktarimReddi(s);
+  const { g, uyarilar } = await aktarimKur(db, s);
+  if (red !== null || g === null) return { red: red ?? 'Parça kartı yok.', hedef: null, adimlar: [], hatalar: [], uyarilar };
+  const o = await onRotadanTaslakOnizle(db, g);
+  const istasyonIdleri = o.adimlar.flatMap((a) => (a.kaynak?.tur === 'istasyon' ? [a.kaynak.id] : []));
+  const istasyonlar = new Map((await istasyonlarListesi(db, { pasiflerDahil: true })).filter((i) => istasyonIdleri.includes(i.id)).map((i) => [i.id, i.kod]));
+  const makineler = await makineKodlari(db, o.adimlar.flatMap((a) => a.makineIdleri));
+  const kartlar = await malzemeOzetleri(db, o.adimlar.flatMap((a) => a.bilesenler.map((b) => b.malzemeId)));
+  return {
+    red: null, hedef: o.hedef, hatalar: o.hatalar, uyarilar,
+    adimlar: o.adimlar.map((a) => ({
+      opNo: a.opNo, ad: a.ad, ayarDk: a.ayarDk, islemDk: a.islemDk,
+      kaynak: a.kaynak === null ? null : a.kaynak.tur === 'fason' ? 'Fason' : istasyonlar.get(a.kaynak.id) ?? `#${String(a.kaynak.id)}`,
+      makineler: a.makineIdleri.map((m) => makineler.get(m) ?? `#${String(m)}`),
+      bilesenler: a.bilesenler.map((b) => ({ kod: kartlar.get(b.malzemeId)?.kod ?? `#${String(b.malzemeId)}`, miktar: b.miktar })),
+    })),
+  };
+}
+
+// Rota taslağı ve "aktarıldı" aynı işlemde: biri kalıp öteki düşmez. Rota yetkisini (rota.taslak-ac) Reçete ve Rota denetler.
+export async function onRotaAktar(db: Db, kullanici: Kullanici, id: number, surum: number): Promise<OnRotaAktarCevabi> {
+  const s = await sorgular.onRotaBul(db, id, true);
+  if (s === null) throw bulunamadi('Ön rota bulunamadı.');
+  if (s.surum !== surum) throw eskiSurum();
+  const red = aktarimReddi(s);
+  if (red !== null) throw dogrulama(red, 'durum');
+  const { g } = await aktarimKur(db, s);
+  if (g === null) throw dogrulama('Parça kartı yok.', 'malzemeNo');
+  const r = await onRotadanTaslakAc(db, kullanici, g);
+  const y = await sorgular.onRotaAktarildi(db, id, surum, kullanici.id);
+  if (y === null) throw eskiSurum();
+  return { ...y, revizyonId: r.revizyonId, rotaId: r.rotaId };
 }

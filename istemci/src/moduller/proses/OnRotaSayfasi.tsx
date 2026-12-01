@@ -9,6 +9,7 @@ import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { tekrarKorumaliGonder, yeniIstekKimligi } from '../../ortak/veri/istek-kimligi.ts';
 import { useYetki } from '../../ortak/veri/yetki.ts';
 import { anahtarlar } from './anahtarlar.ts';
+import { OnRotaAktarPenceresi } from './OnRotaAktarPenceresi.tsx';
 import { OnRotaFormu } from './OnRotaFormu.tsx';
 import { APARAT_ADI, DIS_TUR_ADI, makineOzeti, OLCUM_ADI, ON_ROTA_DURUM, SERTIFIKA_ADI, SINIF_ADI, sureOzeti, TAKIM_ADI, TEMIN_ADI } from './on-rota.ts';
 import { adrestekiParca } from './yollar.ts';
@@ -65,6 +66,7 @@ function Ayrinti({ id, liste: tumu, yazabilir, duzenle, altEkle, kapat }: {
   const bildirim = useBildirim();
   const sorgu = useQuery({ queryKey: anahtarlar.onRota(id), queryFn: () => api.get<OnRotaCevabi>(`/proses/on-rotalar/${String(id)}`) });
   const [onayAcik, onayAcikYaz] = useState(false);
+  const [aktarAcik, aktarAcikYaz] = useState(false);
   const [gonderiliyor, gonderiliyorYaz] = useState(false);
   const [istekKimligi, istekKimligiYaz] = useState(yeniIstekKimligi);
   if (sorgu.isPending) return <DurumKutusu durum="yukleniyor" />;
@@ -110,6 +112,9 @@ function Ayrinti({ id, liste: tumu, yazabilir, duzenle, altEkle, kapat }: {
           {yazabilir && r.durum === 'taslak' && r.operasyonlar.length > 0 && (
             <Dugme tur="birincil" simge="check" onClick={() => { istekKimligiYaz(yeniIstekKimligi()); onayAcikYaz(true); }}>Onayla</Dugme>
           )}
+          {yazabilir && r.durum === 'onayli' && r.teminTipi !== 'alim' && (
+            <Dugme tur="birincil" simge="route" onClick={() => { aktarAcikYaz(true); }}>Rotaya aktar</Dugme>
+          )}
           <Dugme simge="x" aria-label="Ayrıntıyı kapat" onClick={kapat} />
         </div>
       </div>
@@ -130,6 +135,7 @@ function Ayrinti({ id, liste: tumu, yazabilir, duzenle, altEkle, kapat }: {
         onayla={() => { void onayla(); }} vazgec={() => { onayAcikYaz(false); }}>
         <p>Ön rota adınızla onaylanır. Onaylı ön rota sonradan kaydedilirse taslağa döner. Gerçek rotayı bu sayfa yazmaz.</p>
       </OnayPenceresi>
+      {aktarAcik && <OnRotaAktarPenceresi onRota={r} liste={tumu} kapat={() => { aktarAcikYaz(false); }} />}
     </section>
   );
 }
@@ -176,7 +182,7 @@ export function OnRotaSayfasi() {
                 bosMesaj={tumu.length === 0 ? 'Henüz ön rota yazılmadı.' : 'Bu süzgece uyan ön rota yok.'} />
               <p className="tc-proses-not">
                 Detay operasyon satırında bir kez girilir; torna, freze, dış operasyon, yeni aparat, takım ve NC sayıları ondan hesaplanır.
-                Ön rota gerçek rotayı yazmaz; onaylı ön rota Reçete ve Rota'ya taslak olarak aktarılır (ayrı adım).
+                Ön rota gerçek rotayı yazmaz; onaylı ön rota "Rotaya aktar" ile Reçete ve Rota'ya taslak olarak aktarılır, aktarılan ön rota donar.
               </p>
             </>
           )}

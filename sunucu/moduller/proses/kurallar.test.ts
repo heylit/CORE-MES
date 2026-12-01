@@ -3,7 +3,7 @@ import { describe, test } from 'node:test';
 import { PROSES_HALKALARI } from '#paylasilan/sozlesme/proses.ts';
 import {
   akisSayilari, ayniRevizyon, cizimHalkasi, gecerliProgramlar, ilkParcaHalkasi, kontrolHalkasi, ncHalkalari, operasyonlar, planKarakteristigi, plansizOperasyonlar,
-  ncOnayReddi, ncYazimDurumu, revizyonKoduGecerliMi, revizyonListesi, revizyonSec, rotaHalkasi, zincir, zincirNolariVer, onRotaIstasyonu, onRotaOzeti, agacReddi, agacSirasi,
+  ncOnayReddi, ncYazimDurumu, revizyonKoduGecerliMi, revizyonListesi, revizyonSec, rotaHalkasi, zincir, zincirNolariVer, onRotaIstasyonu, onRotaOzeti, agacReddi, agacSirasi, aktarimGirdisi, aktarimReddi,
 } from './kurallar.ts';
 
 describe('proses: halka durumları (3290)', () => {
@@ -195,5 +195,29 @@ describe('proses: ön rota ağacı (3958-5 b)', () => {
       { id: 1, ustId: null, balonNo: null }, { id: 2, ustId: 1, balonNo: 2 }, { id: 3, ustId: 1, balonNo: 1 }, { id: 4, ustId: 3, balonNo: null }, { id: 5, ustId: null, balonNo: null },
     ], (a, b) => a.id - b.id);
     assert.deepEqual(s.map((x) => [x.id, x.seviye]), [[1, 0], [3, 1], [4, 2], [2, 1], [5, 0]]);
+  });
+});
+
+describe('proses: rotaya aktarım (3958-6 b)', () => {
+  test('yalnız onaylı, kartlı ve alım olmayan ön rota aktarılır', () => {
+    assert.equal(aktarimReddi({ durum: 'onayli', malzemeNo: 5, teminTipi: 'uretim' }), null);
+    assert.equal(aktarimReddi({ durum: 'onayli', malzemeNo: 5, teminTipi: 'fason' }), null);
+    assert.match(aktarimReddi({ durum: 'taslak', malzemeNo: 5, teminTipi: 'uretim' }) ?? '', /onaylı/);
+    assert.match(aktarimReddi({ durum: 'aktarildi', malzemeNo: 5, teminTipi: 'uretim' }) ?? '', /zaten/);
+    assert.match(aktarimReddi({ durum: 'onayli', malzemeNo: null, teminTipi: 'uretim' }) ?? '', /kart/);
+    assert.match(aktarimReddi({ durum: 'onayli', malzemeNo: 5, teminTipi: 'alim' }) ?? '', /Alım/);
+  });
+
+  test('operasyonlar OP sırasıyla adım olur; dış operasyon istasyonsuz, işlemiyle; kartlı alt parça bileşen, kartsız uyarı', () => {
+    const g = aktarimGirdisi([
+      { opNo: 20, sinif: 'dis', operasyonTipiId: 4, tanim: null, istasyonId: null, disIslem: 'ORN eloksal', disTur: 'yuzey-kaplama', makineIdleri: [], ayarDk: null, birimDk: null },
+      { opNo: 10, sinif: 'torna', operasyonTipiId: 3, tanim: 'Kaba torna', istasyonId: 7, disIslem: null, disTur: null, makineIdleri: [1, 2], ayarDk: '30.00', birimDk: '4.50' },
+    ], [{ tanim: 'ORN pim', malzemeNo: 9, miktar: '2.000' }, { tanim: 'ORN conta', malzemeNo: null, miktar: '1.000' }]);
+    assert.deepEqual(g.adimlar, [
+      { opNo: 10, operasyonTipiId: 3, tanim: 'Kaba torna', istasyonId: 7, makineIdleri: [1, 2], ayarDk: 30, birimDk: 4.5, dis: null },
+      { opNo: 20, operasyonTipiId: 4, tanim: null, istasyonId: null, makineIdleri: [], ayarDk: null, birimDk: null, dis: { islem: 'ORN eloksal', tur: 'yuzey-kaplama' } },
+    ]);
+    assert.deepEqual(g.bilesenler, [{ malzemeId: 9, miktar: 2 }]);
+    assert.deepEqual(g.uyarilar, ['ORN conta: parça kartı yok, girdi olarak aktarılmaz.']);
   });
 });

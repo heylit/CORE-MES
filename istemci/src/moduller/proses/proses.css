@@ -315,3 +315,10 @@
   .tc-proses-pf-suzgec:nth-child(-n+2) { border-top: 0; }
   .tc-proses-pf-suzgec:nth-child(2n+1) { border-left: 0; }
 }
+.tc-proses-or-aktar { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: var(--b-4); min-width: 0; }
+.tc-proses-or-aktar > section { display: flex; flex-direction: column; gap: var(--b-2); min-width: 0; }
+.tc-proses-or-aktar h4 { margin: 0; font-size: var(--yazi-s); }
+.tc-proses-or-agac { display: flex; flex-direction: column; gap: var(--b-1); margin: 0; padding: 0; list-style: none; }
+.tc-proses-or-agac > li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--b-2); padding: var(--b-2); border-radius: var(--yari-2); min-width: 0; }
+.tc-proses-or-agac > li[data-secili] { background: var(--panel2); }
+@media (max-width: 767px) { .tc-proses-or-aktar { grid-template-columns: minmax(0, 1fr); } }

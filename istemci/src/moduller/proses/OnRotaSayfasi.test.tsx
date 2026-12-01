@@ -44,13 +44,25 @@ const AYRINTI: OnRotaCevabi = {
 
 const json = (durum: number, govde: unknown) => new Response(JSON.stringify(govde), { status: durum });
 
-function sunucuKur() {
+function sunucuKur(ayrinti: OnRotaCevabi = AYRINTI) {
   const govdeler: { yol: string; govde: unknown }[] = [];
   vi.stubGlobal('fetch', vi.fn(async (adres: string, istek?: RequestInit) => {
     const yol = adres.replace('/api', '');
-    if (istek?.method === 'POST') { govdeler.push({ yol, govde: JSON.parse(String(istek.body)) }); return json(200, { id: 10, surum: 3 }); }
+    if (istek?.method === 'POST') {
+      govdeler.push({ yol, govde: JSON.parse(String(istek.body)) });
+      return json(200, yol.endsWith('/aktar') ? { id: 10, surum: 4, revizyonId: 50, rotaId: 5 } : { id: 10, surum: 3 });
+    }
+    if (yol === '/proses/on-rotalar/10/aktarim') {
+      return json(200, {
+        red: null, hedef: { rotaId: 5, acikTaslakVar: false, sonrakiHarf: 'B' }, hatalar: [], uyarilar: ['ORN pim: parça kartı yok, girdi olarak aktarılmaz.'],
+        adimlar: [
+          { opNo: 10, ad: 'Kaba torna', kaynak: 'ORN-TRN', ayarDk: 30, islemDk: 8, makineler: ['ORN-T1'], bilesenler: [] },
+          { opNo: 20, ad: 'Sertleştirme', kaynak: 'Fason', ayarDk: null, islemDk: null, makineler: [], bilesenler: [] },
+        ],
+      });
+    }
     if (yol === '/proses/on-rotalar') return json(200, LISTE);
-    if (yol === '/proses/on-rotalar/10') return json(200, AYRINTI);
+    if (yol === '/proses/on-rotalar/10') return json(200, ayrinti);
     return json(404, { kod: 'BULUNAMADI', mesaj: 'Adres bulunamadı.' });
   }));
   return govdeler;
@@ -103,5 +115,30 @@ describe('Ön rota sayfası (3958)', () => {
     fireEvent.click(within(ayrinti).getByRole('button', { name: 'Onayla' }));
     fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Onayla' }));
     await vi.waitFor(() => { expect(govdeler).toEqual([{ yol: '/proses/on-rotalar/10/onayla', govde: { surum: 2 } }]); });
+  });
+
+  it('onaylı ön rota rotaya aktarılır: solda ağaç, sağda açılacak adımlar ve uyarı; aktarım sürümle gider', async () => {
+    islemler.liste = ['proses.oku', 'proses.on-rota-yaz'];
+    const govdeler = sunucuKur({ onRota: { ...AYRINTI.onRota, durum: 'onayli', surum: 3, malzeme: { id: 5, kod: 'ORN-P-005', ad: null } } });
+    cizdir('/proses/on-rota?id=10');
+    const ayrinti = await screen.findByRole('region', { name: 'ORN gövde ön rotası' });
+    fireEvent.click(within(ayrinti).getByRole('button', { name: 'Rotaya aktar' }));
+    const pencere = await screen.findByRole('dialog', { name: 'ORN gövde · rotaya aktar' });
+    const agac = within(pencere).getByRole('region', { name: 'Ön rota ağacı' });
+    expect(within(agac).getByText('2 · ORN pim')).toBeTruthy();
+    const adimlar = await within(pencere).findByRole('table', { name: 'Açılacak rota adımları' });
+    expect(within(adimlar).getByText('Kaba torna')).toBeTruthy();
+    expect(within(adimlar).getByText('Fason')).toBeTruthy();
+    expect(within(pencere).getByText('ORN pim: parça kartı yok, girdi olarak aktarılmaz.')).toBeTruthy();
+    fireEvent.click(within(pencere).getByRole('button', { name: 'Rotaya aktar' }));
+    await vi.waitFor(() => { expect(govdeler).toEqual([{ yol: '/proses/on-rotalar/10/aktar', govde: { surum: 3 } }]); });
+  });
+
+  it('taslak ön rotada aktarım düğmesi yok', async () => {
+    islemler.liste = ['proses.oku', 'proses.on-rota-yaz'];
+    sunucuKur();
+    cizdir('/proses/on-rota?id=10');
+    const ayrinti = await screen.findByRole('region', { name: 'ORN gövde ön rotası' });
+    expect(within(ayrinti).queryByRole('button', { name: 'Rotaya aktar' })).toBeNull();
   });
 });
