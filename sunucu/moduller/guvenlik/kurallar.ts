@@ -505,11 +505,19 @@ export function engelDuyuruMetni(a: Pick<CihazEngelAdayi, 'ip' | 'sayi' | 'sureS
   return `${a.ip} (${String(a.sayi)}); ${String(a.sureSn / 60)} dakika. Güvenlik Merkezi > Oturumlar ve kilitler > Otomatik engeller'den kaldırılabilir.`;
 }
 
+// Genel istek sınırı (kural 4): sayım çekirdekte (cekirdek/istek-siniri.ts); tarama kipi oraya verir, aşımları buraya yazar.
+export const ISTEK_SINIRI_AYARI = 'guvenlik.engel-istek-siniri';
+
+export function istekSiniriDuyuruMetni(a: { ip: string | null; sayi: number }, kisiAdi: string | null): string {
+  return `${kisiAdi ?? a.ip ?? 'bilinmeyen kaynak'} (bir dakikada ${String(a.sayi)} istek); 1 dakika. Güvenlik Merkezi > Oturumlar ve kilitler > Otomatik engeller'den kaldırılabilir.`;
+}
+export const ISTEK_SINIRI_BASLIGI = 'İstek hızı sınırını aşan kaynak durduruldu';
+
 // Koruma maddesi: en az bir kural engelliyorsa açık; yalnız kaydediyorsa uyarı (engel yok, ölçüm var); hepsi kapalıysa kapalı.
 export function otomatikEngelMaddesi(kipler: readonly EngelKipi[], etkinEngel: number): KorumaDegeri {
   const deger = `${String(etkinEngel)} etkin engel`;
   if (kipler.includes('engelle')) {
-    return { durum: 'acik', deger, aciklama: 'Eşiği aşan cihaz süreyle engellenir; kayıtlı ortak cihaz, VPN aralığı ve yönetici cihazı engellenmez.' };
+    return { durum: 'acik', deger, aciklama: 'Eşiği aşan kaynak süreyle engellenir; kayıtlı ortak cihaz, VPN aralığı ve son etkin yöneticinin cihazı cihaz engelinden muaftır.' };
   }
   if (kipler.includes('kaydet')) return { durum: 'uyari', deger, aciklama: 'Otomatik engel yalnız kaydediyor; engel uygulanmıyor.' };
   return { durum: 'kapali', deger, aciklama: 'Otomatik engel kapalı; alarm yalnız duyurur.' };

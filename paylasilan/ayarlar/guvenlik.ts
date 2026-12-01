@@ -1,7 +1,7 @@
 import type { AyarSecenegi, AyarTanimi } from '../ayar-tanimi.ts';
 
 // Otomatik engel kipi (4119 a; değerler sozlesme/guvenlik.ts ENGEL_KIPLERI): her kural ayrı açılır. Kayıtlı ortak cihaz, VPN
-// aralığı ve yöneticinin açık oturumlu cihazı engellenmez; her engel Güvenlik Merkezi > Oturumlar ve kilitler > Otomatik engeller
+// aralığı ve son etkin yöneticinin açık oturumlu cihazı cihaz engelinden muaftır (4119 eki 2); her engel Güvenlik Merkezi > Oturumlar ve kilitler > Otomatik engeller
 // bölümünden tek tuşla kaldırılır. Bu dosya yalnız ayar tanımı dışarı verir (paylasilan/ayarlar.test.ts).
 const ENGEL_SECENEKLERI: readonly AyarSecenegi[] = [
   { deger: 'kapali', etiket: 'Kapalı' },
@@ -39,7 +39,7 @@ export const GUVENLIK_AYARLARI = {
     varsayilan: 'engelle',
     secenekler: ENGEL_SECENEKLERI,
     baslik: 'Otomatik engel: adres taraması',
-    aciklama: 'Bir cihaz 15 dakikada 5 ya da daha çok farklı var olmayan adres isterse o cihazın bütün istekleri 60 dakika reddedilir. Yalnız kaydet: engel uygulanmaz, Güvenlik Merkezi Otomatik engeller listesine yazılır. Kayıtlı ortak cihaz, VPN aralığı ve yöneticinin açık oturumlu cihazı engellenmez.',
+    aciklama: 'Bir cihaz 15 dakikada 5 ya da daha çok farklı var olmayan adres isterse o cihazın bütün istekleri 60 dakika reddedilir. Yalnız kaydet: engel uygulanmaz, Güvenlik Merkezi Otomatik engeller listesine yazılır. Kayıtlı ortak cihaz, VPN aralığı ve son etkin yöneticinin açık oturumlu cihazı engellenmez.',
   },
   'guvenlik.engel-cok-ad': {
     modul: 'guvenlik',
@@ -47,6 +47,14 @@ export const GUVENLIK_AYARLARI = {
     varsayilan: 'engelle',
     secenekler: ENGEL_SECENEKLERI,
     baslik: 'Otomatik engel: bir cihazdan çok adla giriş',
-    aciklama: 'Bir cihazdan 1 saatte 3 ya da daha çok farklı kullanıcı adıyla hatalı giriş olursa o cihazdan giriş 30 dakika reddedilir. Yalnız kaydet: engel uygulanmaz, Güvenlik Merkezi Otomatik engeller listesine yazılır. Kayıtlı ortak cihaz, VPN aralığı ve yöneticinin açık oturumlu cihazı engellenmez.',
+    aciklama: 'Bir cihazdan 1 saatte 3 ya da daha çok farklı kullanıcı adıyla hatalı giriş olursa o cihazdan giriş 30 dakika reddedilir. Yalnız kaydet: engel uygulanmaz, Güvenlik Merkezi Otomatik engeller listesine yazılır. Kayıtlı ortak cihaz, VPN aralığı ve son etkin yöneticinin açık oturumlu cihazı engellenmez.',
+  },
+  'guvenlik.engel-istek-siniri': {
+    modul: 'guvenlik',
+    tur: 'secim',
+    varsayilan: 'kaydet',
+    secenekler: ENGEL_SECENEKLERI,
+    baslik: 'Otomatik engel: genel istek hızı sınırı',
+    aciklama: 'Bir kişi (oturumsuz istekte cihaz) bir dakikada 600 istekten çok gönderirse aşan istekleri 1 dakika reddedilir. Yalnız kaydet: istek reddedilmez, aşım Güvenlik Merkezi Otomatik engeller listesine yazılır (ölçüm). Muafiyet yoktur; kayıtlı ortak cihaz da sayılır.',
   },
 } as const satisfies Record<string, AyarTanimi>;

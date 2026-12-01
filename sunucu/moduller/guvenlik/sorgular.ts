@@ -300,7 +300,8 @@ export async function engelEkle(
 export function uygulananCihazEngelleri(db: Db): Promise<{ id: number; ip: string; kapsam: 'tum' | 'giris'; bitis: string }[]> {
   return db.sorgu(
     `SELECT id::int AS id, ip, kapsam, ${zamanMetni('bitis')} AS bitis FROM guvenlik_engeli
-      WHERE kip = 'engelle' AND kaldirildi IS NULL AND bitis > now() AND ip IS NOT NULL AND kapsam IN ('tum', 'giris')`,
+      WHERE kip = 'engelle' AND kaldirildi IS NULL AND bitis > now() AND ip IS NOT NULL AND kapsam IN ('tum', 'giris')
+        AND kural <> 'istek-siniri'`,
   );
 }
 
@@ -338,11 +339,11 @@ export function engelSatirlari(db: Db, gorunum: keyof typeof ENGEL_GORUNUM_SUZGE
 }
 
 // Yalnız uygulanmakta olan engel kaldırılır; biten, kaldırılmış ya da kaydet kipindeki satır null döner (404).
-export function engelKaldir(db: Db, id: number, kisiId: number): Promise<{ ip: string | null; kapsam: string } | null> {
+export function engelKaldir(db: Db, id: number, kisiId: number): Promise<{ kural: string; ip: string | null; kisiId: number | null; kapsam: string } | null> {
   return db.tek(
     `UPDATE guvenlik_engeli SET kaldirildi = now(), kaldiran_kisi_id = $2
       WHERE id = $1 AND kip = 'engelle' AND kaldirildi IS NULL AND bitis > now()
-      RETURNING ip, kapsam`,
+      RETURNING kural, ip, kisi_id AS "kisiId", kapsam`,
     [id, kisiId],
   );
 }
