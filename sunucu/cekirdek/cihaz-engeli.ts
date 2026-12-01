@@ -24,18 +24,45 @@ export interface CihazEngeli {
 export type CerezOkuyucu = (ad: string) => string | null;
 export type MuafMi = (cerez: CerezOkuyucu) => boolean;
 
+// Kişi engeli (kural 3, yetki reddi serisi): kişi süre boyunca giremez ve oturumlu ucu kullanamaz. Cihaz muafiyeti kişiye
+// uygulanmaz (4119 eki 2); son etkin yönetici muafiyetini tarama verir (o kişiye engel yazılmaz).
+export interface KisiEngeli {
+  kisiId: number;
+  bitisMs: number;
+  kod: string;
+}
+
 interface Durum {
   engeller: ReadonlyMap<string, readonly CihazEngeli[]>;
   muafMi: MuafMi;
+  kisiler: ReadonlyMap<number, KisiEngeli>;
 }
 
-const BOS: Durum = { engeller: new Map(), muafMi: () => false };
+const BOS: Durum = { engeller: new Map(), muafMi: () => false, kisiler: new Map() };
 let durum: Durum = BOS;
 
 export function cihazEngelleriniKur(engeller: readonly CihazEngeli[], muafMi: MuafMi): void {
   const harita = new Map<string, CihazEngeli[]>();
   for (const e of engeller) harita.set(e.ip, [...(harita.get(e.ip) ?? []), e]);
-  durum = { engeller: harita, muafMi };
+  durum = { ...durum, engeller: harita, muafMi };
+}
+
+export function kisiEngelleriniKur(engeller: readonly KisiEngeli[]): void {
+  const harita = new Map<number, KisiEngeli>();
+  // Aynı kişiye iki engel varsa geç biten geçerlidir.
+  for (const e of engeller) if ((harita.get(e.kisiId)?.bitisMs ?? 0) < e.bitisMs) harita.set(e.kisiId, e);
+  durum = { ...durum, kisiler: harita };
+}
+
+export function kisiEngeliniKaldir(kisiId: number): void {
+  const harita = new Map(durum.kisiler);
+  harita.delete(kisiId);
+  durum = { ...durum, kisiler: harita };
+}
+
+export function kisiEngeliBul(kisiId: number, simdiMs: number = Date.now()): KisiEngeli | null {
+  const e = durum.kisiler.get(kisiId);
+  return e !== undefined && e.bitisMs > simdiMs ? e : null;
 }
 
 // Yöneticinin kaldırdığı engel bir sonraki taramayı beklemeden kalkar.
@@ -68,7 +95,7 @@ export const ENGEL_DURUMU = HATA_DURUMU.YETKI_YOK;
 
 export const engelIletisi = (kod: string): string => `${ENGEL_ILETISI} Başvuru kodu: ${kod}`;
 
-export function engelGovdesi(engel: CihazEngeli): HataGovdesi {
+export function engelGovdesi(engel: Pick<CihazEngeli, 'kod'>): HataGovdesi {
   return { kod: 'YETKI_YOK', mesaj: engelIletisi(engel.kod) };
 }
 

@@ -343,8 +343,9 @@ describe('Oturumlar ve koruma', () => {
       basladi: T, bitis: T, durum: 'etkin', kaldiranAdi: null, kaldirildi: null, ...o,
     });
     const engelCevabi: EngelListeCevabi = {
-      satirlar: [engel({}), engel({ id: 22, basvuruKodu: 'G-0022', kural: 'cok-ad', kapsam: 'giris', ip: '10.66.0.2', durum: 'kaldirildi', kaldiranAdi: 'Deneme', kaldirildi: T })],
-      toplam: 2, sayfa: 1, sayfaBoyu: 50,
+      satirlar: [engel({}), engel({ id: 22, basvuruKodu: 'G-0022', kural: 'cok-ad', kapsam: 'giris', ip: '10.66.0.2', durum: 'kaldirildi', kaldiranAdi: 'Deneme', kaldirildi: T }),
+        engel({ id: 23, basvuruKodu: 'G-0023', kural: 'yetki-reddi', kip: 'kaydet', kapsam: 'kisi', ip: null, kisiId: 7, kisiAdi: 'ORN Vardiya Sorumlusu Yardımcısı Uzun Ad', durum: 'kayit' })],
+      toplam: 3, sayfa: 1, sayfaBoyu: 50,
     };
     const bos = { satirlar: [], toplam: 0, sayfa: 1, sayfaBoyu: 50 };
     const cagrilar = sunucuKur({
@@ -359,7 +360,14 @@ describe('Oturumlar ve koruma', () => {
     // Kullanıcının söylediği başvuru kodu satırda görünür ve dar ekranda kırılmaz.
     expect(within(tablo).getByText('G-0021').closest('td')?.classList.contains('tc-tablo-kirilmaz')).toBe(true);
     // Arayüz bakışı (4119-2): adres dar ekranda ortadan kırılırsa okunmaz; hücre kırılmaz sınıfı taşır.
-    expect(within(tablo).getByText('10.66.0.1').closest('td')?.classList.contains('tc-tablo-kirilmaz')).toBe(true);
+    expect(within(tablo).getByText('10.66.0.1').classList.contains('tc-guvenlik-adres')).toBe(true);
+    // Arayüz bakışı (4119-8): kişi adı kırılmaz değildir, dar ekranda sarar.
+    const kisi = within(tablo).getByText('ORN Vardiya Sorumlusu Yardımcısı Uzun Ad');
+    expect(kisi.closest('td')?.classList.contains('tc-tablo-kirilmaz')).toBe(false);
+    expect(kisi.classList.contains('tc-guvenlik-adres')).toBe(false);
+    // Kart görünümünde değer etiketin altında tam satır alır: adres kesilmez, kişi adı sarar.
+    expect(kisi.closest('td')?.classList.contains('tc-tablo-tam')).toBe(true);
+    expect(within(tablo).getByText('10.66.0.1').closest('td')?.classList.contains('tc-tablo-tam')).toBe(true);
     expect(within(tablo).getAllByRole('button', { name: 'Kaldır' })).toHaveLength(1);
     fireEvent.click(within(tablo).getByRole('button', { name: 'Kaldır' }));
     fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Engeli kaldır' }));

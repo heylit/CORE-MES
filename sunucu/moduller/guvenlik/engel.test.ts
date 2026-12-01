@@ -291,7 +291,11 @@ describe('guvenlik: otomatik cihaz engeli (4119)', () => {
     // Genel istek sınırı (kural 4) varsayılanı yalnız kaydettir: madde uyarıda kalır.
     assert.equal((await madde())?.durum, 'uyari');
     await ayar('guvenlik.engel-istek-siniri', 'kapali');
+    // Yetki reddi serisi (kural 3) varsayılanı da yalnız kaydettir.
+    assert.equal((await madde())?.durum, 'uyari');
+    await ayar('guvenlik.engel-yetki-reddi', 'kapali');
     assert.equal((await madde())?.durum, 'kapali');
     await ayar('guvenlik.engel-istek-siniri', 'kaydet');
+    await ayar('guvenlik.engel-yetki-reddi', 'kaydet');
   });
 });

@@ -20,7 +20,7 @@ export const ENGEL_KURALI_ADI = {
 export const ENGEL_DURUMU_ADI = { etkin: 'Etkin', bitti: 'Süresi doldu', kaldirildi: 'Kaldırıldı', kayit: 'Yalnız kayıt' } as const satisfies Record<EngelDurumu, string>;
 const ENGEL_DURUMU_TONU = { etkin: 'hata', bitti: 'pasif', kaldirildi: 'pasif', kayit: 'bilgi' } as const satisfies Record<EngelDurumu, RozetTonu>;
 const KAPSAM_ADI = { tum: 'Bütün istekler', giris: 'Giriş', kisi: 'Kişi', islem: 'İşlem' } as const satisfies Record<Engel['kapsam'], string>;
-const GORUNUM_ADI = { etkin: 'Etkin engeller', hepsi: 'Hepsi (kayıtlar ve bitenler)' } as const satisfies Record<EngelGorunumu, string>;
+const GORUNUM_ADI = { etkin: 'Etkin engeller', hepsi: 'Hepsi' } as const satisfies Record<EngelGorunumu, string>;
 
 export function OtomatikEngeller({ yonetir }: { yonetir: boolean }) {
   const istemci = useQueryClient();
@@ -42,7 +42,8 @@ export function OtomatikEngeller({ yonetir }: { yonetir: boolean }) {
     // Engellenen kullanıcı yöneticiye bu kodu söyler (4119 eki 1); satır bununla bulunur.
     { anahtar: 'basvuruKodu', baslik: 'Başvuru kodu', mono: true, kirilmaz: true, hucre: (e) => e.basvuruKodu },
     { anahtar: 'kural', baslik: 'Neden', hucre: (e) => ENGEL_KURALI_ADI[e.kural] },
-    { anahtar: 'kaynak', baslik: 'Cihaz ya da kişi', mono: true, kirilmaz: true, hucre: (e) => e.ip ?? e.kisiAdi ?? BOS },
+    // Adres ortadan kırılırsa okunmaz; kişi adı uzun olabilir, dar ekranda sarar (Arayüz bakışı 4119-8).
+    { anahtar: 'kaynak', baslik: 'Cihaz ya da kişi', mono: true, kartTamSatir: true, hucre: (e) => (e.ip === null ? e.kisiAdi ?? BOS : <span className="tc-guvenlik-adres">{e.ip}</span>) },
     { anahtar: 'kapsam', baslik: 'Engellenen', hucre: (e) => KAPSAM_ADI[e.kapsam] },
     { anahtar: 'sayi', baslik: 'Ölçü', hizala: 'sag', hucre: (e) => String(e.sayi) },
     { anahtar: 'basladi', baslik: 'Başladı', kirilmaz: true, hucre: (e) => zamanMetni(e.basladi) },

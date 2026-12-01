@@ -283,6 +283,23 @@ export async function cihazEngelKaynaklari(db: Db, kurallar: readonly string[], 
   };
 }
 
+// Kişi kuralının kaynakları: kişi ve süre (kısa ve uzun pencere ayrı kaynaktır). Etkinlik ve son an cihaz kuralındaki gibidir.
+export async function kisiEngelKaynaklari(db: Db, kural: string, anahtar: (kisiId: number, sureSn: number) => string): Promise<EngelKaynaklari> {
+  const satirlar = await db.sorgu<{ kisiId: number; sureSn: number; etkin: boolean; son: string }>(
+    `SELECT kisi_id AS "kisiId", round(extract(epoch FROM bitis - basladi))::int AS "sureSn",
+            bool_or(kaldirildi IS NULL AND bitis > now()) AS etkin,
+            ${zamanMetni('max(greatest(basladi, coalesce(kaldirildi, basladi)))')} AS son
+       FROM guvenlik_engeli
+      WHERE kural = $1 AND kisi_id IS NOT NULL
+      GROUP BY 1, 2`,
+    [kural],
+  );
+  return {
+    etkin: new Set(satirlar.filter((r) => r.etkin).map((r) => anahtar(r.kisiId, r.sureSn))),
+    sonEngel: new Map(satirlar.map((r) => [anahtar(r.kisiId, r.sureSn), r.son])),
+  };
+}
+
 export async function engelEkle(
   db: Db, e: { kural: string; kip: string; kapsam: string; ip: string | null; kisiId: number | null; sayi: number; sureSn: number },
 ): Promise<{ id: number; bitis: string }> {
@@ -301,6 +318,15 @@ export function uygulananCihazEngelleri(db: Db): Promise<{ id: number; ip: strin
   return db.sorgu(
     `SELECT id::int AS id, ip, kapsam, ${zamanMetni('bitis')} AS bitis FROM guvenlik_engeli
       WHERE kip = 'engelle' AND kaldirildi IS NULL AND bitis > now() AND ip IS NOT NULL AND kapsam IN ('tum', 'giris')
+        AND kural <> 'istek-siniri'`,
+  );
+}
+
+// Uygulanan kişi engelleri (kural 3); istek sınırının kişi durdurması çekirdeğin kendi belleğindedir.
+export function uygulananKisiEngelleri(db: Db): Promise<{ id: number; kisiId: number; bitis: string }[]> {
+  return db.sorgu(
+    `SELECT id::int AS id, kisi_id AS "kisiId", ${zamanMetni('bitis')} AS bitis FROM guvenlik_engeli
+      WHERE kip = 'engelle' AND kaldirildi IS NULL AND bitis > now() AND kisi_id IS NOT NULL AND kapsam = 'kisi'
         AND kural <> 'istek-siniri'`,
   );
 }

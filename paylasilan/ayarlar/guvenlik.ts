@@ -62,4 +62,13 @@ export const GUVENLIK_AYARLARI = {
     baslik: 'Otomatik engel: genel istek hızı sınırı',
     aciklama: 'Bir kişi (oturumsuz istekte cihaz) bir dakikada 600 istekten çok gönderirse aşan istekleri 1 dakika reddedilir. Yalnız kaydet: istek reddedilmez, aşım Güvenlik Merkezi Otomatik engeller listesine yazılır (ölçüm). Kayıtlı ortak cihaz ve VPN de sayılır; yalnız sunucunun ve önündeki vekilin kendi adresi (oturumsuz istekte) sayılmaz.',
   },
+  'guvenlik.engel-yetki-reddi': {
+    modul: 'guvenlik',
+    yazmaIslemi: 'guvenlik.yonet',
+    tur: 'secim',
+    varsayilan: 'kaydet',
+    secenekler: ENGEL_SECENEKLERI,
+    baslik: 'Otomatik engel: yetki reddi serisi',
+    aciklama: 'Bir kişi 15 dakikada 5 farklı işlemde yetki reddi alır ya da kapsamı dışındaki kayda 10 kez erişmeye çalışırsa oturumları kapanır ve 15 dakika giremez. Yalnız kaydet: engel uygulanmaz, Güvenlik Merkezi Otomatik engeller listesine yazılır. Kapalı değilse 24 saat ve 7 gün boyunca biriken seri de yalnız kaydedilir ve alarm açar. Kişi kuralıdır: kayıtlı cihaz ve VPN muaf değildir; yalnız son etkin yönetici engellenmez.',
+  },
 } as const satisfies Record<string, AyarTanimi>;

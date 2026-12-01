@@ -1,4 +1,4 @@
-import { cihazEngeliBul, engelIletisi } from '#cekirdek/cihaz-engeli.ts';
+import { cihazEngeliBul, engelIletisi, kisiEngeliBul } from '#cekirdek/cihaz-engeli.ts';
 import { yetkiYok } from '#cekirdek/hata.ts';
 import { uc } from '#cekirdek/uc.ts';
 import {
@@ -26,6 +26,13 @@ import type { Simdi } from './sorgular.ts';
 // muaftır (muafiyet çekirdeğin listesindedir); kartla giriş zaten yalnız kayıtlı cihazdadır. Cevap kapının cevabıyla aynıdır.
 function girisEngeliniDenetle(istek: IstekBilgisi): void {
   const engel = cihazEngeliBul(istek.ip, 'giris', (ad) => istek.cerez(ad));
+  if (engel !== null) throw yetkiYok(engelIletisi(engel.kod));
+}
+
+// Kişi engeli (4119 kural 3): parola doğrulandıktan sonra sorulur; yanlış parolayla engel öğrenilmez. Atılan hata işlemi geri
+// alır, oturum açılmaz. Cevap cihaz engeliyle aynıdır.
+function kisiEngeliniDenetle(kisiId: number): void {
+  const engel = kisiEngeliBul(kisiId);
   if (engel !== null) throw yetkiYok(engelIletisi(engel.kod));
 }
 
@@ -61,6 +68,7 @@ export function oturumUclari(simdi: () => Simdi = () => null) {
         girisEngeliniDenetle(istek);
         const sonuc = await girisYap(db, { ...govde, ip: istek.ip, tarayici: istek.tarayici, gunluk }, simdi());
         if (sonuc.anahtar === null) return { kullanici: null, pinBelirlenecek: true as const };
+        kisiEngeliniDenetle(sonuc.kullanici.id);
         await sinirliGirisiDenetle(db, sonuc.kullanici, istek.cerez(CIHAZ_CEREZI));
         // Bu tarayıcının eski anahtarı kapanır (2226-5 a): kopyalanmış çerez sahibi yeniden girince ölür; öbür cihazlar açık kalır.
         await cikisYap(db, istek.cerez(CEREZ_ADI));
@@ -79,6 +87,7 @@ export function oturumUclari(simdi: () => Simdi = () => null) {
         if (!(await cihazDurumu(db, istek.cerez(CIHAZ_CEREZI))).ortak) throw yetkiYok('Kartla giriş yalnız istasyon olarak kayıtlı cihazda yapılır.');
         const { anahtar, kullanici } = await kartlaGirisYap(db, { ...govde, ip: istek.ip, tarayici: istek.tarayici, gunluk }, simdi());
         // Oturum açıkken okutulan kart kişiyi değiştirir (1898 a): öncekinin oturumu kapanır, istasyonda iki oturum kalmaz.
+        kisiEngeliniDenetle(kullanici.id);
         await sinirliGirisiDenetle(db, kullanici, istek.cerez(CIHAZ_CEREZI));
         await cikisYap(db, istek.cerez(CEREZ_ADI));
         oturumCereziYaz(istek, anahtar, oturumCerezSn(kullanici));
@@ -94,6 +103,7 @@ export function oturumUclari(simdi: () => Simdi = () => null) {
       isle: async ({ db, govde, istek, gunluk }) => {
         girisEngeliniDenetle(istek);
         const { anahtar, kullanici } = await ilkPiniBelirle(db, { ...govde, ip: istek.ip, tarayici: istek.tarayici, gunluk }, simdi());
+        kisiEngeliniDenetle(kullanici.id);
         await sinirliGirisiDenetle(db, kullanici, istek.cerez(CIHAZ_CEREZI));
         await cikisYap(db, istek.cerez(CEREZ_ADI));
         oturumCereziYaz(istek, anahtar, oturumCerezSn(kullanici));

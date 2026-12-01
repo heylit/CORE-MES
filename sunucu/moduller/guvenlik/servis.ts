@@ -16,7 +16,7 @@ import { GUNLUK_SAKLAMA_GUN, sonHatalariOku, surecGunlukDurumu, type GunlukDurum
 import { httpsDurumuOku, izlenenSertifikaOku } from '#cekirdek/https-durumu.ts';
 import { surecGuvenlikAlarmiYaz, surecOlayDurumu, type OlayDurumu } from '#cekirdek/olay-gunlugu.ts';
 import { retOlaylariniBosalt } from '#cekirdek/red-kaydi.ts';
-import { cihazEngelleriniKur, cihazEngeliniKaldir } from '#cekirdek/cihaz-engeli.ts';
+import { cihazEngelleriniKur, cihazEngeliniKaldir, kisiEngelleriniKur, kisiEngeliniKaldir } from '#cekirdek/cihaz-engeli.ts';
 import { istekSiniriAsimlariniBosalt, istekSiniriDurdurmasiniKaldir, istekSiniriniKur } from '#cekirdek/istek-siniri.ts';
 import type { GuncellemeKanali } from '#paylasilan/sozlesme/ayarlar.ts';
 import { ayarOku } from '#cekirdek/ayar.ts';
@@ -41,6 +41,7 @@ import {
   COK_OTURUM, alarmGuncellemesi, cokOturumBulgulari, cokOturumKosulu, hataliSeriBulgulari, hedefliHesapBulgulari, hesapKilidiBulgulari, kapatilabilirMi, kaynakAnahtari,
   onaylanabilirMi, taramaDurduMu, vpnDisindakiler, yayilanDenemeBulgulari, yeniOlayliBulgular,
   CIHAZ_ENGEL_KURALLARI, CIHAZ_ENGEL_KURAL_ADLARI, ENGEL_BASLIKLARI, cihazEngelAdaylari, cihazMuafMi, engelDuyuruMetni, engelKaynakAnahtari, engelKipiCoz,
+  UZUN_PENCERELER, YETKI_REDDI_ENGELI, YETKI_REDDI_ENGEL_BASLIGI, kisiEngelAdaylari, kisiEngelDuyuruMetni, kisiEngelKaynakAnahtari, uzunPencereBulgulari, type KisiRetOzeti,
   otomatikEngelMaddesi, SUREKLI_MUAF_ADRESLER, YETKI_DEGISIMI, YETKI_TABLOLARI, yetkiDegisimiBulgulari, type YetkiDegisikligi, type CihazEngelKuralAdi, ISTEK_SINIRI_AYARI, ISTEK_SINIRI_BASLIGI, istekSiniriDuyuruMetni,
 } from './kurallar.ts';
 import type { EngelKipi } from '#paylasilan/sozlesme/guvenlik.ts';
@@ -84,8 +85,13 @@ export async function taramaYap(db: Db): Promise<TaramaSonucu | null> {
   const vpn = (await vpnAraliklari(db)).araliklar;
   const uzun = vpnDisindakiler(await girisDenemeleriniOzetle(db, { sonSn: YAYILAN_DENEME.pencereSn }), vpn);
   await reddedilenleriYaz(db);
+  const kisaRet = await s.kisiRetOzetleri(db, YETKI_REDDI_SERISI.pencereSn, SAYILAN_RET_NEDENLERI);
+  const yetkiReddiKipi = engelKipiCoz(await sistemAyariOku(db, YETKI_REDDI_ENGELI.ayar));
+  const uzunRet = await uzunPencereOzetleri(db, yetkiReddiKipi);
+  const yetkiReddi = yetkiReddiBulgulari(kisaRet);
   const bulgular = [
-    ...yetkiReddiBulgulari(await s.kisiRetOzetleri(db, YETKI_REDDI_SERISI.pencereSn, SAYILAN_RET_NEDENLERI)),
+    ...yetkiReddi,
+    ...uzunPencereBulgulari(yetkiReddi, uzunRet),
     ...adresTaramasiBulgulari(await s.cihazTaramaOzetleri(db, ADRES_TARAMASI.pencereSn)),
     ...hataliSeriBulgulari(kisa),
     ...yayilanDenemeBulgulari(uzun),
@@ -115,7 +121,8 @@ export async function taramaYap(db: Db): Promise<TaramaSonucu | null> {
     if (guncelleme !== null && (await s.alarmSayaclariniYaz(db, mevcut.id, guncelleme))) guncellenenAlarm += 1;
   }
   if (yeniAlarm > 0) await s.taramaDefterineYaz(db, yeniAlarm, guncellenenAlarm);
-  const yeniEngel = (await cihazEngelleriniYaz(db, bulgular, vpn)) + (await istekSiniriAsimlariniYaz(db));
+  const yeniEngel = (await cihazEngelleriniYaz(db, bulgular, vpn)) + (await istekSiniriAsimlariniYaz(db))
+    + (await kisiEngelleriniYaz(db, yetkiReddiKipi, { kisa: kisaRet, uzun: uzunRet }));
   await cihazEngelListesiniYenile(db);
   await s.taramaDurumunuYaz(db);
   const silinen = (await s.eskileriSil(db, SAKLAMA_GUN)) + (await s.eskiRetleriSil(db, RED_SAKLAMA_GUN)) + (await s.eskiEngelleriSil(db, SAKLAMA_GUN));
@@ -144,15 +151,50 @@ async function engelKipleri(db: Db): Promise<Record<CihazEngelKuralAdi, EngelKip
   return kipler;
 }
 
-// Yalnız son etkin yöneticinin (Güvenlik Merkezi'ni yöneten tek etkin kişi) açık oturumlu adresi muaftır (4119 eki 2): kendini
-// dışarıda bırakırsa engeli kaldıracak kimse kalmaz. Birden çok yönetici varken biri ötekinin engelini kaldırır.
-async function yoneticiAdresleri(db: Db): Promise<Set<string>> {
+// Son etkin yönetici: Güvenlik Merkezi'ni yöneten tek etkin kişi (4119 eki 2). Kendini dışarıda bırakırsa engeli kaldıracak
+// kimse kalmaz. Birden çok yönetici varken biri ötekinin engelini kaldırır; muafiyet yoktur.
+async function sonYonetici(db: Db): Promise<number | null> {
   const islemler = await kisilerinIslemleri(db);
   const yoneticiler = (await kisiSecenekleri(db)).filter((k) => (islemler.get(k.id) ?? []).includes('guvenlik.yonet'));
   const [son] = yoneticiler;
-  if (son === undefined || yoneticiler.length > 1) return new Set();
+  return son === undefined || yoneticiler.length > 1 ? null : son.id;
+}
+
+// Cihaz kuralında son etkin yöneticinin açık oturumlu adresi muaftır.
+async function yoneticiAdresleri(db: Db): Promise<Set<string>> {
+  const son = await sonYonetici(db);
+  if (son === null) return new Set();
   const oturumlar = await acikOturumlar(db, { cerez: () => null });
-  return new Set(oturumlar.flatMap((o) => (o.ip !== null && o.kisiId === son.id ? [o.ip] : [])));
+  return new Set(oturumlar.flatMap((o) => (o.ip !== null && o.kisiId === son ? [o.ip] : [])));
+}
+
+// Uzun pencere özetleri (4119 eki 4) yalnız kural açıkken okunur: 7 günlük özet her dakika boşuna sorulmaz.
+async function uzunPencereOzetleri(db: Db, kip: ReturnType<typeof engelKipiCoz>): Promise<KisiRetOzeti[][]> {
+  if (kip === 'kapali') return [];
+  const ozetler: KisiRetOzeti[][] = [];
+  for (const p of UZUN_PENCERELER) ozetler.push(await s.kisiRetOzetleri(db, p.pencereSn, SAYILAN_RET_NEDENLERI));
+  return ozetler;
+}
+
+// Kural 3: "engelle"de kişinin bütün oturumları kapanır, çekirdek kişiyi süre boyunca giriş ve uçta durdurur; yöneticilere
+// bildirim ve olay günlüğü. "Kaydet" (ve uzun pencere) sessizce yazılır; alarm alarm tarafında açılır.
+async function kisiEngelleriniYaz(
+  db: Db, kip: ReturnType<typeof engelKipiCoz>, ozetler: { kisa: readonly KisiRetOzeti[]; uzun: readonly KisiRetOzeti[][] },
+): Promise<number> {
+  if (kip === 'kapali') return 0;
+  const kaynak = await s.kisiEngelKaynaklari(db, 'yetki-reddi', kisiEngelKaynakAnahtari);
+  if (kisiEngelAdaylari(ozetler, kip, kaynak, null).length === 0) return 0;
+  const adaylar = kisiEngelAdaylari(ozetler, kip, kaynak, await sonYonetici(db));
+  for (const a of adaylar) {
+    const { id } = await s.engelEkle(db, { kural: a.kural, kip: a.kip, kapsam: a.kapsam, ip: null, kisiId: a.kisiId, sayi: a.sayi, sureSn: a.sureSn });
+    if (a.kip !== 'engelle') continue;
+    const istek = { cerez: () => null };
+    for (const o of await acikOturumlar(db, istek)) if (o.kisiId === a.kisiId) await oturumuKapat(db, o.id, istek);
+    const metin = kisiEngelDuyuruMetni(a, (await kisiAdlari(db, [a.kisiId])).get(a.kisiId) ?? null);
+    await bildirimGonder(db, { tur: 'guvenlik.kritik-alarm', baslik: YETKI_REDDI_ENGEL_BASLIGI, metin, yol: '/guvenlik/oturumlar', kaynakKimlik: `engel-${String(id)}` });
+    olayaYaz(`CORE guvenlik engeli: ${YETKI_REDDI_ENGEL_BASLIGI}: ${metin}`);
+  }
+  return adaylar.length;
 }
 
 // Bulgudan engel: kip "engelle" ise yöneticilere bildirim ve olay günlüğü; "kaydet" sessizce yazılır (ölçüm).
@@ -200,6 +242,7 @@ async function istekSiniriAsimlariniYaz(db: Db): Promise<number> {
 export async function cihazEngelListesiniYenile(db: Db): Promise<void> {
   const engeller = (await s.uygulananCihazEngelleri(db)).map((e) => ({ ip: e.ip, kapsam: e.kapsam, bitisMs: Date.parse(e.bitis), kod: basvuruKodu(e.id) }));
   cihazEngelleriniKur(engeller, await kayitliCihazDenetcisi(db));
+  kisiEngelleriniKur((await s.uygulananKisiEngelleri(db)).map((e) => ({ kisiId: e.kisiId, bitisMs: Date.parse(e.bitis), kod: basvuruKodu(e.id) })));
 }
 
 export function engelListesi(db: Db, sorgu: { sayfa: number; sayfaBoyu?: number | undefined; gorunum: EngelGorunumu }): Promise<SayfaliListe<Engel>> {
@@ -219,6 +262,7 @@ export async function engelKaldir(db: Db, kisiId: number, id: number): Promise<{
   const r = await s.engelKaldir(db, id, kisiId);
   if (r === null) throw bulunamadi('Kaldırılacak etkin engel bulunamadı.');
   if (r.kural === 'istek-siniri') istekSiniriDurdurmasiniKaldir(r);
+  else if (r.kisiId !== null && r.kapsam === 'kisi') kisiEngeliniKaldir(r.kisiId);
   else if (r.ip !== null && (r.kapsam === 'tum' || r.kapsam === 'giris')) cihazEngeliniKaldir(r.ip, r.kapsam);
   return { id };
 }
@@ -412,7 +456,10 @@ export async function koruma(db: Db, kaynak: KorumaKaynagi = SUREC_KORUMA_KAYNAG
       madde('sertifika', 'Sertifika süresi', sertifikaMaddesi(https, simdi)),
       madde('denetim', 'Denetim kaydı', denetimMaddesi(await guvenliOku(() => denetimDurumu(db)))),
       madde('otomatik-engel', 'Otomatik engel', otomatikEngelMaddesi(
-        [...Object.values(await engelKipleri(db)), engelKipiCoz(await sistemAyariOku(db, ISTEK_SINIRI_AYARI))], await s.etkinEngelSay(db),
+        [
+          ...Object.values(await engelKipleri(db)), engelKipiCoz(await sistemAyariOku(db, ISTEK_SINIRI_AYARI)),
+          engelKipiCoz(await sistemAyariOku(db, YETKI_REDDI_ENGELI.ayar)),
+        ], await s.etkinEngelSay(db),
       )),
     ],
   };

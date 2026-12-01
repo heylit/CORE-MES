@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { after, before, describe, test } from 'node:test';
 import Fastify from 'fastify';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
+import { ENGEL_ILETISI, cihazEngelleriniSifirla, kisiEngelleriniKur } from '#cekirdek/cihaz-engeli.ts';
 import { testVeritabaniKur } from '#cekirdek/test-vt.ts';
 import type { TestVeritabani } from '#cekirdek/test-vt.ts';
 import { uclariKaydet } from '#cekirdek/uc.ts';
@@ -163,5 +164,29 @@ describe('istasyonda PIN\'siz kart girişi (gerçek PostgreSQL, saat elde)', () 
     assert.equal(ikinci.json().kullanici.id, b.id);
     assert.equal(await oturumu(aCerezi), null);
     assert.equal(await oturumu(cerezAl(ikinci)), b.id);
+  });
+
+  // 4119 kural 3 (Test1 D1, D2): kişi engeli kartla girişte ve ilk PIN belirlemede de aynı cevabı verir; hata işlemi geri alır.
+  test('engelli kişi istasyonda kartla giremez ve ilk PIN\'ini belirleyemez (tek tip 403, oturum ve PIN yazılmaz)', async () => {
+    const kartli = await kartliOperator();
+    const pinsiz = await kartliOperator(false);
+    const kod = 'G-0042';
+    const bekleyen = { statusCode: 403, govde: { kod: 'YETKI_YOK', mesaj: `${ENGEL_ILETISI} Başvuru kodu: ${kod}` } };
+    const oturumSayisi = async (id: number): Promise<number> => (await vt().tek<{ sayi: number }>('SELECT count(*)::int AS sayi FROM oturum WHERE kisi_id = $1', [id]))!.sayi;
+    const once = [await oturumSayisi(kartli.id), await oturumSayisi(pinsiz.id)];
+    kisiEngelleriniKur([{ kisiId: kartli.id, bitisMs: Date.now() + 60_000, kod }, { kisiId: pinsiz.id, bitisMs: Date.now() + 60_000, kod }]);
+    try {
+      const kart = await kartGiris(kartli.kart, istasyon, '10.8.4.1');
+      assert.deepEqual({ statusCode: kart.statusCode, govde: kart.json() }, bekleyen);
+      const pin = await app.inject({ method: 'POST', url: '/api/oturum/pin-belirle', payload: { kullaniciAdi: pinsiz.ad, geciciPin: GECICI, yeniPin: PIN }, remoteAddress: '10.8.4.2' });
+      assert.deepEqual({ statusCode: pin.statusCode, govde: pin.json() }, bekleyen);
+      assert.deepEqual([await oturumSayisi(kartli.id), await oturumSayisi(pinsiz.id)], once);
+    } finally {
+      cihazEngelleriniSifirla();
+    }
+    // Engel kalkınca geçici PIN hâlâ geçerlidir: reddedilen istek PIN'i değiştirmemişti.
+    const sonra = await app.inject({ method: 'POST', url: '/api/oturum/pin-belirle', payload: { kullaniciAdi: pinsiz.ad, geciciPin: GECICI, yeniPin: PIN }, remoteAddress: '10.8.4.2' });
+    assert.equal(sonra.statusCode, 200, sonra.body);
+    assert.equal((await kartGiris(kartli.kart, istasyon, '10.8.4.1')).statusCode, 200);
   });
 });
