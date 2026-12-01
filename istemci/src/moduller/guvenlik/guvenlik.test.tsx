@@ -365,6 +365,9 @@ describe('Oturumlar ve koruma', () => {
     const kisi = within(tablo).getByText('ORN Vardiya Sorumlusu Yardımcısı Uzun Ad');
     expect(kisi.closest('td')?.classList.contains('tc-tablo-kirilmaz')).toBe(false);
     expect(kisi.classList.contains('tc-guvenlik-adres')).toBe(false);
+    // Kart görünümünde değer etiketin altında tam satır alır: adres kesilmez, kişi adı sarar.
+    expect(kisi.closest('td')?.classList.contains('tc-tablo-tam')).toBe(true);
+    expect(within(tablo).getByText('10.66.0.1').closest('td')?.classList.contains('tc-tablo-tam')).toBe(true);
     expect(within(tablo).getAllByRole('button', { name: 'Kaldır' })).toHaveLength(1);
     fireEvent.click(within(tablo).getByRole('button', { name: 'Kaldır' }));
     fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Engeli kaldır' }));

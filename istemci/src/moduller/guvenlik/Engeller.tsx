@@ -43,7 +43,7 @@ export function OtomatikEngeller({ yonetir }: { yonetir: boolean }) {
     { anahtar: 'basvuruKodu', baslik: 'Başvuru kodu', mono: true, kirilmaz: true, hucre: (e) => e.basvuruKodu },
     { anahtar: 'kural', baslik: 'Neden', hucre: (e) => ENGEL_KURALI_ADI[e.kural] },
     // Adres ortadan kırılırsa okunmaz; kişi adı uzun olabilir, dar ekranda sarar (Arayüz bakışı 4119-8).
-    { anahtar: 'kaynak', baslik: 'Cihaz ya da kişi', mono: true, hucre: (e) => (e.ip === null ? e.kisiAdi ?? BOS : <span className="tc-guvenlik-adres">{e.ip}</span>) },
+    { anahtar: 'kaynak', baslik: 'Cihaz ya da kişi', mono: true, kartTamSatir: true, hucre: (e) => (e.ip === null ? e.kisiAdi ?? BOS : <span className="tc-guvenlik-adres">{e.ip}</span>) },
     { anahtar: 'kapsam', baslik: 'Engellenen', hucre: (e) => KAPSAM_ADI[e.kapsam] },
     { anahtar: 'sayi', baslik: 'Ölçü', hizala: 'sag', hucre: (e) => String(e.sayi) },
     { anahtar: 'basladi', baslik: 'Başladı', kirilmaz: true, hucre: (e) => zamanMetni(e.basladi) },
