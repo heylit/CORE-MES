@@ -182,7 +182,7 @@ describe('Adım Durumu matrisi (3604)', () => {
     expect(within(tablo).getAllByRole('columnheader').map((h) => h.textContent)).toEqual(['Emir', 'OP 10Kesim', 'OP 20Tornalama', 'OP 30Frezeleme']);
     fireEvent.click(within(tablo).getByRole('button', { name: /UE-1, OP 20 Tornalama/ }));
     const panel = await screen.findByRole('complementary', { name: 'Adım ayrıntısı' });
-    expect(within(panel).getByRole('list').querySelectorAll('li')).toHaveLength(5);
+    expect(within(within(panel).getByRole('region', { name: 'Hazırlık maddeleri' })).getAllByRole('listitem')).toHaveLength(5);
     // Çoklu seç kapalıyken ikinci hücre ilkinin yerine geçer; açıkken seçime eklenir.
     fireEvent.click(within(tablo).getByRole('button', { name: /UE-1, OP 30 Frezeleme/ }));
     // Telefonda tek dokunuş yalnız paneli açar: toplu şerit yok.
@@ -238,17 +238,22 @@ describe('Adım Durumu matrisi (3604)', () => {
     const panel = await screen.findByRole('complementary', { name: 'Adım ayrıntısı' });
     const liste = within(panel).getByRole('region', { name: 'Hazırlık maddeleri' });
     const satirlar = within(liste).getAllByRole('listitem');
-    expect(satirlar.map((x) => x.querySelector('b')?.textContent)).toEqual(['CNC kurulumu', 'Çizim revizyonu', 'Rota yürürlükte', 'Malzeme (girdi stoğu)', 'Takım ömrü']);
+    // 4076-1: gerekmeyen madde gerekli maddelerin altında, katlı ayrı listededir.
+    expect(satirlar.map((x) => x.querySelector('b')?.textContent)).toEqual(['CNC kurulumu', 'Çizim revizyonu', 'Malzeme (girdi stoğu)', 'Takım ömrü', 'Rota yürürlükte']);
+    expect(within(liste).getByText('Hazırlık maddeleri · 4 gerekli')).toBeTruthy();
+    const katli = within(liste).getByText('Gerekmeyen 1 madde').closest('details');
+    expect(katli?.open).toBe(false);
+    expect(within(katli as HTMLElement).getByText('Rota yürürlükte')).toBeTruthy();
     expect(within(satirlar[0]!).getByText('durduran')).toBeTruthy();
     expect(within(satirlar[0]!).getByText('Sistem: eksik')).toBeTruthy();
-    expect(within(satirlar[2]!).getByText('Bu OP\'de gerekmiyor')).toBeTruthy();
-    expect(within(satirlar[3]!).queryByText('durduran')).toBeNull();
-    expect(within(satirlar[4]!).getByText(/Elle hazır: ORN-Kişi .* Program elde denendi/)).toBeTruthy();
+    expect(within(satirlar[4]!).getByText('Bu OP\'de gerekmiyor')).toBeTruthy();
+    expect(within(satirlar[2]!).queryByText('durduran')).toBeNull();
+    expect(within(satirlar[3]!).getByText(/Elle hazır: ORN-Kişi .* Program elde denendi/)).toBeTruthy();
     // Gerekmeyen maddede hiçbir işlem yok; hazır maddeye onay, elle değersize geri al yok.
     const dugme = (i: number, ad: RegExp) => within(satirlar[i]!).getByRole('button', { name: ad }) as HTMLButtonElement;
-    expect([dugme(2, /onayla/).disabled, dugme(2, /eksik işaretle/).disabled, dugme(2, /geri al/).disabled]).toEqual([true, true, true]);
+    expect([dugme(4, /onayla/).disabled, dugme(4, /eksik işaretle/).disabled, dugme(4, /geri al/).disabled]).toEqual([true, true, true]);
     expect([dugme(1, /onayla/).disabled, dugme(1, /eksik işaretle/).disabled, dugme(1, /geri al/).disabled]).toEqual([true, false, true]);
-    expect(dugme(4, /geri al/).disabled).toBe(false);
+    expect(dugme(3, /geri al/).disabled).toBe(false);
   });
 
   it('okuyucu ya da yazma yetkisiz: maddelerin işlem düğmeleri kapalı', async () => {
