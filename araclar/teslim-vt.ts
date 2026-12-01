@@ -4,6 +4,7 @@ import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { kabuksuzArgv } from './paket-bin.ts';
+import { ekranTarayicisiSec, secimSatiri } from './ekran-tarayicisi.ts';
 import { devirMetni, EKRAN_SINIRI, ekranAdimlari, ekranOrtami, ekranSecimiOku, korumaDenetimiKos, korumaSatirlari } from './teslim-ci-adimlari.ts';
 import { modulTestKomutlari } from './test-modul.ts';
 
@@ -391,6 +392,7 @@ export async function vtDenemesi(g: VtGirdisi): Promise<{ sonuc: VtSonuc; satirl
   let gecti = true;
   let korumaKostu = false;
   let ekranDosyalari: string[] = [];
+  let ekranTarayicisi: string | null = null;
   try {
     // Klon, git worktree değildir: ana ağacın .env'i bulunmaz ve deneme yazarın veritabanına bağlanamaz.
     const tabanSha = execFileSync('git', ['rev-parse', `${g.dal}^{commit}`], { cwd: g.kok, encoding: 'utf8' }).trim();
@@ -436,7 +438,16 @@ export async function vtDenemesi(g: VtGirdisi): Promise<{ sonuc: VtSonuc; satirl
     if (ekran.ortak.length > 0) yaz(`UYARI   ekran: modül dışı arayüz dosyası değişti (${ekran.ortak.slice(0, 3).join(', ')}${ekran.ortak.length > 3 ? ' …' : ''}); yerel ekran seçimi onu kapsamaz, CI'yı bekleyin`);
     if (ekran.listeli > 0) yaz(`UYARI   ekran: CI'nın her çekme isteğinde koşturduğu ${String(ekran.listeli)} ekran testi (sayfası modüle bağlanamayan) yerelde koşmadı; CI'da koşar`);
     if (ekran.atlanan > 0) yaz(`UYARI   ekran: ${String(ekran.atlanan)} bağlı test sınırı (${String(EKRAN_SINIRI)}) aştı ve koşmadı, yalnız değişen ekran testleri koşar; tam seçim CI'da`);
-    if (kisa && ekran.dosyalar.length > 0) {
+    // Tarayıcı küme açılmadan seçilir: bulunamazsa ekran adımı açık hatayla kırmızıdır, testler tek tek düşmez.
+    if (ekran.dosyalar.length > 0) {
+      const secim = ekranTarayicisiSec(g.kok);
+      yaz(secimSatiri(secim));
+      if ('hata' in secim) {
+        gecti = false;
+        ekranDosyalari = [];
+      } else ekranTarayicisi = secim.yol;
+    }
+    if (kisa && ekranDosyalari.length > 0) {
       kisa = false;
       yaz('Tam deneme: ekran testi seçildi, örnek veri ve sunucu için küme açılır.');
     }
@@ -513,7 +524,7 @@ export async function vtDenemesi(g: VtGirdisi): Promise<{ sonuc: VtSonuc; satirl
       else if (ekranDosyalari.length > 0) {
         const ekranGecici = join(gecici, 'tmp');
         mkdirSync(ekranGecici, { recursive: true });
-        for (const adim of ekranAdimlari(ekranDosyalari)) if (gecti) kos(adim.ad, adim.argv, ekranOrtami(ortam, ekranGecici));
+        for (const adim of ekranAdimlari(ekranDosyalari)) if (gecti) kos(adim.ad, adim.argv, ekranOrtami(ortam, ekranGecici, ekranTarayicisi));
       }
     }
   } catch (hata) {
