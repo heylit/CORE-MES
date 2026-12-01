@@ -112,7 +112,7 @@ function Pano({ veri }: { veri: ProsesPanoCevabi }) {
         satirSec={(s) => { void git(`${PARCA_DOSYASI_YOLU}?malzemeNo=${String(s.malzeme.no)}`); }}
         bosMesaj={veri.satirlar.length === 0 ? 'Henüz PFMEA, NC programı ya da açık emri olan parça yok.' : 'Bu süzgece uyan parça yok.'} />
       <p className="tc-proses-not">
-        Listede PFMEA'sı, NC programı ya da açık üretim emri olan parçalar vardır. Başka bir parçayı Parça dosyası'nda seçerek açabilirsiniz.
+        Listede PFMEA'sı, NC programı ya da açık üretim emri olan parçalar vardır. Listede olmayan parçayı, açtığınız parça dosyasındaki Parça seçicisinden açabilirsiniz.
       </p>
     </>
   );
