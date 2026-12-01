@@ -2,18 +2,17 @@ import type { FormSablonIcerigi, FormSorusu, RfqFormTuru } from '#paylasilan/soz
 import type { RfqAyrintisi } from '#paylasilan/sozlesme/siparisler-rfq.ts';
 import type { BelgeBolumu, BelgeModeli } from '../../ortak/pdf/index.ts';
 import { miktarMetni, zamanMetni } from './gorunum.ts';
-import { EVET_HAYIR, ONERI, RFQ_DURUMU, RFQ_FORMU, SORU_DURUMU, agirlikliPuan, bolumBasligi } from './rfq-gorunum.ts';
+import { EVET_HAYIR, RFQ_DURUMU, RFQ_FORMU, SORU_DURUMU, agirlikMetni, agirlikliPuan, bolumBasligi, puanAdi, puanCumlesi } from './rfq-gorunum.ts';
 
 // Kaydedilmiş RFQ formunun kağıdı: kaydın kendi soruları ve cevapları (şablon sonra değişse de belge aynı kalır).
 
 const IMZALAR: Record<RfqFormTuru, string[]> = { rfq: ['Hazırlayan'], 'on-teknik': ['Değerlendiren', 'Onaylayan'], 'go-no-go': ['Karar veren'] };
-const puanMetni = (p: number): string => p.toFixed(2).replace('.', ',');
 
 function cevapDuz(q: FormSorusu, deger: string | null): string {
   if (deger === null) return 'Cevaplanmadı';
   if (q.tip === 'durum') return SORU_DURUMU[deger as keyof typeof SORU_DURUMU]?.etiket ?? deger;
   if (q.tip === 'evet-hayir') return EVET_HAYIR[deger as keyof typeof EVET_HAYIR] ?? deger;
-  if (q.tip === 'puan') return `${deger} / 5 (ağırlık ${String(q.agirlik ?? '—')})`;
+  if (q.tip === 'puan') return `${deger} / 5${puanAdi(deger) === null ? '' : ` ${puanAdi(deger) ?? ''}`} (${agirlikMetni(q.agirlik)})`;
   return deger;
 }
 
@@ -46,7 +45,7 @@ export function rfqFormBelgesi(
       tur: 'paragraf',
       metin: puan === null
         ? 'Puan verilen kriter yok; öneri hesaplanmadı.'
-        : `Ağırlıklı puan ${puanMetni(puan)} / 5 · eşik ${kayit.icerik.esik === null ? '—' : puanMetni(Number(kayit.icerik.esik))}${oneri === null ? '' : ` · öneri ${ONERI[oneri]}`}. Öneri bağlamaz; kararı yetkili verir.`,
+        : `${puanCumlesi(puan, kayit.icerik.esik, oneri)} Öneri bağlamaz; kararı yetkili verir.`,
     });
   }
   return {

@@ -53,8 +53,8 @@ describe('3902 RFQ formları', () => {
     sunucuKur(KARARCI, (yontem, yol) => (yontem === 'GET' && yol === '/siparisler/rfq/41' ? json(200, kayitli) : undefined));
     ac('/siparisler/rfq/41?sekme=go-no-go');
     const kart = (await screen.findByRole('heading', { name: 'GO / NO-GO' })).closest('.tc-kart') as HTMLElement;
-    expect(within(kart).getByRole('status').textContent).toMatch(/Ağırlıklı puan 4,00 \/ 5.*eşik 3,50.*Öneri GO.*Öneri bağlamaz/);
-    expect(within(kart).getByText('4 / 5 · ağırlık 2')).toBeTruthy();
+    expect(within(kart).getByRole('status').textContent).toMatch(/^Ağırlıklı puan 4,00 \/ 5 \(1 çok zayıf, 5 çok iyi\), eşik 3,50: puan eşiğin üstünde, öneri GO\. Öneri bağlamaz/);
+    expect(within(kart).getByText('4 / 5 İyi · ×2 önemli')).toBeTruthy();
     expect(within(kart).getByText('Deneme not')).toBeTruthy();
   });
 
@@ -135,7 +135,9 @@ describe('3902 RFQ formları', () => {
     ]);
     const gng = SABLONLAR.sablonlar[2]!.icerik;
     const k = rfqFormBelgesi(KARAR_BEKLEYEN, 'go-no-go', { icerik: gng, cevaplar: { 'termin-riski': { deger: '3', not: null } }, yazan: null, zaman: '2026-11-29T10:00:00+03:00', sablonSurum: 1 });
-    expect(k.bolumler.at(-1)).toEqual({ tur: 'paragraf', metin: 'Ağırlıklı puan 3,00 / 5 · eşik 3,50 · öneri NO-GO. Öneri bağlamaz; kararı yetkili verir.' });
+    expect(k.bolumler.at(-1)).toEqual({ tur: 'paragraf', metin: 'Ağırlıklı puan 3,00 / 5 (1 çok zayıf, 5 çok iyi), eşik 3,50: puan eşiğin altında, öneri NO-GO. Öneri bağlamaz; kararı yetkili verir.' });
+    const kriter = k.bolumler.find((b) => b.tur === 'liste');
+    expect(kriter?.tur === 'liste' && kriter.satirlar).toEqual([{ etiket: 'Termin riski', deger: '3 / 5 Orta (×2 önemli)', not: null }]);
     expect(k.imzalar).toEqual(['Karar veren']);
   });
 });

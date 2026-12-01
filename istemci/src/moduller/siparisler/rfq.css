@@ -50,7 +50,26 @@
 .tc-sp-rfq-form-liste div { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: var(--b-3); align-items: start; padding-block: var(--b-2); border-top: var(--cizgi-ince) solid var(--edge); }
 .tc-sp-rfq-form-liste dt { min-width: 0; overflow-wrap: anywhere; }
 .tc-sp-rfq-form-liste dd { margin: 0; display: grid; gap: var(--b-1); min-width: 0; overflow-wrap: anywhere; }
-.tc-sp-rfq-puan { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-2) var(--b-3); margin: 0; }
+.tc-sp-rfq-puan { display: grid; gap: var(--b-1); margin: 0; }
+.tc-sp-rfq-puan p { margin: 0; overflow-wrap: anywhere; }
+/* 4058 a: puan çubuğu; eşiğin altı durdurma, üstü çalışma renginde, puanın yeri koyu çizgi. */
+.tc-sp-rfq-puan-cubuk { display: block; width: 100%; height: var(--b-4); }
+.tc-sp-rfq-puan-bos { fill: var(--panel2); }
+.tc-sp-rfq-puan-alt { fill: color-mix(in srgb, var(--stop) 30%, transparent); }
+.tc-sp-rfq-puan-ust { fill: color-mix(in srgb, var(--run) 30%, transparent); }
+.tc-sp-rfq-puan-esik { fill: var(--ink); }
+.tc-sp-rfq-puan-yer { fill: var(--run); }
+.tc-sp-rfq-puan-yer-alt { fill: var(--stop); }
+.tc-sp-rfq-puan-eksen { display: flex; justify-content: space-between; gap: var(--b-2); color: var(--muted); font-size: var(--yazi-xs); }
+.tc-sp-rfq-olcek { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: var(--b-1); }
+.tc-sp-rfq-olcek-dugme {
+  display: grid; justify-items: center; align-content: center; min-width: 0; min-height: var(--dokunma); padding: var(--b-1);
+  border: 1px solid var(--edge); border-radius: var(--yari-1); background: var(--panel2); color: var(--ink); font-family: inherit; cursor: pointer;
+}
+.tc-sp-rfq-olcek-dugme small { color: var(--muted); font-size: var(--yazi-xs); line-height: 1.2; text-align: center; overflow-wrap: anywhere; }
+.tc-sp-rfq-olcek-dugme:hover { border-color: var(--edge2); }
+.tc-sp-rfq-olcek-secili { border-color: var(--hazard); background: color-mix(in srgb, var(--hazard) 18%, var(--panel2)); }
+.tc-sp-rfq-olcek-secili small { color: var(--ink); }
 @media (max-width: 479px) {
   .tc-sp-rfq-form-liste div { grid-template-columns: minmax(0, 1fr); gap: var(--b-1); }
 }

@@ -62,7 +62,12 @@ describe('4001 yerinde düzenleme', () => {
     ac('/siparisler/rfq/41');
     fireEvent.click(await screen.findByRole('button', { name: 'Karar ver' }));
     const alan = await screen.findByRole('form', { name: 'GO / NO-GO' });
-    fireEvent.change(within(alan).getByLabelText(/^Termin riski$/), { target: { value: '4' } });
+    // 4058 a: puan adı yazan düğmeyle seçilir; ölçek ve ağırlık sözle yazar.
+    const termin = within(alan).getByRole('radiogroup', { name: 'Termin riski' });
+    expect(within(termin).getAllByRole('radio').map((d) => d.textContent)).toEqual(['1Çok zayıf', '2Zayıf', '3Orta', '4İyi', '5Çok iyi']);
+    fireEvent.click(within(termin).getByRole('radio', { name: '4 İyi' }));
+    expect(within(termin).getByRole('radio', { name: '4 İyi' }).getAttribute('aria-checked')).toBe('true');
+    expect(within(alan).getByRole('status').textContent).toMatch(/^Ağırlıklı puan 4,00 \/ 5 \(1 çok zayıf, 5 çok iyi\), eşik 3,50: puan eşiğin üstünde, öneri GO\./);
     fireEvent.click(within(alan).getByRole('button', { name: /^GO/ }));
     fireEvent.click(within(alan).getByRole('button', { name: 'GO ver' }));
     fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'GO ver' }));
@@ -238,7 +243,8 @@ describe('4001 yerinde düzenleme', () => {
     expect(within(alan).getByText(/^Bu aşama geçti; RFQ şu an "GO"/)).toBeTruthy();
     expect(within(alan).queryByRole('button', { name: /^NO-GO/ })).toBeNull();
     expect(within(alan).queryByRole('button', { name: /ver$/ })).toBeNull();
-    fireEvent.change(within(alan).getByLabelText(/^Termin riski$/), { target: { value: '2' } });
+    fireEvent.click(within(within(alan).getByRole('radiogroup', { name: 'Termin riski' })).getByRole('radio', { name: '2 Zayıf' }));
+    expect(within(alan).getByText(/eşiğin altında, öneri NO-GO/)).toBeTruthy();
     fireEvent.click(within(alan).getByRole('button', { name: 'Puanları kaydet' }));
     await waitFor(() => expect(yazmalar(istekler)).toHaveLength(1));
     expect(yazmalar(istekler)[0]).toMatchObject({ yol: '/siparisler/rfq/41/go-no-go-formu-yaz', govde: { cevaplar: { 'termin-riski': { deger: '2' } }, surum: 4 } });
