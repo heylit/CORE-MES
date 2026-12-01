@@ -33,7 +33,7 @@ describe('Reçete ve Rota adresle açılış: izinli', () => {
     sunucuKur(YONETICI);
     rrAc('/recete-rota?kayit=61');
     const bolge = await screen.findByRole('region', { name: 'Üretim emirleri' });
-    await waitFor(() => { expect(bolge.querySelector('[data-secili]')).not.toBeNull(); });
+    await waitFor(() => { expect(bolge.querySelector('tr[data-satir="61"][data-acik]')).not.toBeNull(); });
   });
 
   it('?yeni=sartname ve ?yeni=talimat kendi sekmesinin yeni penceresini açar', async () => {

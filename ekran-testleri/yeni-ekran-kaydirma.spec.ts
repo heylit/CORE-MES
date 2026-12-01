@@ -12,6 +12,7 @@ const YENI_EKRANLAR = [
 ].filter((yol) => !kapaliModulYoluMu(yol));
 
 // İçerik alanında alanın altına taşan ve kaydırılabilen hiçbir atasının içinde olmayan görünür öğeler: bunlara ulaşılamaz.
+// Kapalı <details> içeriği görünmez ama Chromium kutusunu yine ölçer (Görünüm menüsü); checkVisibility onu ayırır.
 async function ulasilamayanlar(page: Page): Promise<string[]> {
   return page.evaluate(() => {
     const alan = document.querySelector('main.tc-kabuk-icerik');
@@ -21,7 +22,7 @@ async function ulasilamayanlar(page: Page): Promise<string[]> {
     const sonuc: string[] = [];
     for (const e of alan.querySelectorAll('*')) {
       const k = e.getBoundingClientRect();
-      if (k.height === 0 || k.width === 0 || k.top < alt + 1 || getComputedStyle(e).position === 'fixed') continue;
+      if (k.height === 0 || k.width === 0 || k.top < alt + 1 || getComputedStyle(e).position === 'fixed' || !e.checkVisibility()) continue;
       let ata = e.parentElement;
       let ulasilir = false;
       while (ata !== null && !ulasilir) { ulasilir = kayar(ata); if (ata === alan) break; ata = ata.parentElement; }
