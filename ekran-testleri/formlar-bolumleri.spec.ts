@@ -48,10 +48,10 @@ test('Form bölümleri: ipucu olan Kod ve Ad kutuları ile Kaydet düğmesi ayn�
   await ayniHizada([yeni.getByRole('textbox', { name: /Kod/ }), yeni.getByRole('textbox', { name: /Ad/ }), yeni.getByRole('button', { name: 'Bölüm ekle' })]);
 });
 
-test('Yeni şablon: Bölüm, Form adı ve ipucu olan Doküman no aynı hizada', async ({ page, ac }) => {
+test('Yeni form: Bölüm, Form adı ve ipucu olan Doküman no aynı hizada', async ({ page, ac }) => {
   await sahteUclar(page);
   await ayarEkrani(page, ac, 'Şirket formları');
-  await page.getByRole('button', { name: 'Yeni şablon' }).click();
+  await page.getByRole('button', { name: 'Yeni form' }).click();
   await page.getByRole('combobox', { name: /Bölüm/ }).selectOption('1');
   await expect(page.getByText('Boş bırakılırsa ORN.KAL.FR.003 verilir.')).toBeVisible();
   await ayniHizada([

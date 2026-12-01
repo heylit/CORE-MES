@@ -3,7 +3,7 @@ import { Simge } from '../../ortak/arayuz/index.ts';
 import { ALAN_TIPI_ADI, KAYNAK_ADI, OGE_BILGISI } from './gorunum.ts';
 
 // Şablonun kâğıt düzeninde salt okunur görünümü (karar 4016 a: A kâğıt düzeni): başlıktan sonra öğeler sırayla, altta imza bloğu.
-function OgeGovdesi({ oge }: { oge: Oge }) {
+export function OgeGovdesi({ oge }: { oge: Oge }) {
   switch (oge.tur) {
     case 'alan':
       return <div className="tc-frm-kutu">{ALAN_TIPI_ADI[oge.tip]}{oge.birim ? ` (${oge.birim})` : ''}{oge.secenekler.length > 0 ? `: ${oge.secenekler.join(', ')}` : ''}</div>;
@@ -53,7 +53,7 @@ function OgeGovdesi({ oge }: { oge: Oge }) {
 }
 
 export function FormOgeleri({ ogeler }: { ogeler: readonly Oge[] }) {
-  if (ogeler.length === 0) return <p className="tc-frm-soluk">Şablonda henüz öğe yok. Soldaki listeden öğe ekleyin.</p>;
+  if (ogeler.length === 0) return <p className="tc-frm-soluk">Şablonda henüz öğe yok. Öğe ekle düğmeleriyle ekleyin.</p>;
   let no = 0;
   return (
     <ol className="tc-frm-ogeler">

@@ -134,3 +134,74 @@ export async function formPdfIndir(kayit: KayitCevabi, logoVeriAdresi: string | 
   const veri = await belgePdf(kayitBelgesi(kayit, await logoHazirla(logoVeriAdresi)));
   pdfIndir(veri, pdfDosyaAdi(`${kayit.sablon.kod} ${kayit.no}`));
 }
+
+// 4102-2: şablonun boş kâğıdı (PDF ön izleme). Doldurulacak yerler boş satırdır; tablo ve faaliyet tablosu birkaç boş satırla,
+// kontrol maddeleri ve puan tablosu kendi satırlarıyla basılır. Yayınlanmamış şablonda bilgi satırı TASLAK der.
+export const BOS_SATIR = 5;
+export interface SablonKagidi {
+  ad: string; kod: string; yon: 'dikey' | 'yatay'; revNo: string | null; revTarihi: string | null; bolum: string | null; taslak: boolean;
+  icerik: { ogeler: readonly Oge[] };
+}
+const bosSatirlar = (n: number, sutun: number): string[][] => Array.from({ length: n }, () => Array.from({ length: sutun }, () => ''));
+function bosBolumler(oge: Oge, no: string): BelgeBolumu[] {
+  const baslik: BelgeBolumu = { tur: 'baslik', metin: `${no}${oge.baslik}` };
+  switch (oge.tur) {
+    case 'alan': case 'bagli-alan': case 'ek': return [{ tur: 'liste', satirlar: [{ etiket: `${no}${oge.baslik}`, deger: '' }] }];
+    case 'kontrol-maddeleri':
+      return [baslik, {
+        tur: 'tablo',
+        sutunlar: [{ baslik: 'Madde', oran: 4 }, { baslik: 'Uygun', oran: 1 }, { baslik: 'Uygun değil', oran: 1.2 }, ...(oge.udVar ? [{ baslik: 'UD', oran: 0.8 }] : []), { baslik: 'Açıklama', oran: 3 }],
+        satirlar: oge.maddeler.map((m) => [m, '', '', ...(oge.udVar ? [''] : []), '']),
+      }];
+    case 'puan-tablosu':
+      return [baslik, {
+        tur: 'tablo',
+        sutunlar: [{ baslik: 'Ölçüt', oran: 4 }, { baslik: 'Ağırlık', oran: 1, hiza: 'sag' }, { baslik: `Puan (1-${String(oge.olcek)})`, oran: 1, hiza: 'sag' }],
+        satirlar: oge.olcutler.map((o) => [o.ad, String(o.agirlik), '']),
+      }];
+    case 'tablo': {
+      const olcum = oge.sutunlar.some((s) => s.tur === 'olculen') && oge.sutunlar.some((s) => s.tur === 'nominal');
+      const sutunlar = [...oge.sutunlar.map((s) => ({ baslik: s.ad })), ...(olcum ? [{ baslik: 'Sonuç' }] : [])];
+      return [baslik, { tur: 'tablo', sutunlar, satirlar: bosSatirlar(Math.min(BOS_SATIR, oge.satirEnCok), sutunlar.length) }];
+    }
+    case 'faaliyet-tablosu':
+      return [baslik, {
+        tur: 'tablo',
+        sutunlar: [{ baslik: 'Faaliyet', oran: 4 }, { baslik: 'Sorumlu', oran: 2 }, { baslik: 'Termin', oran: 1.3 }, { baslik: 'Durum', oran: 1 }],
+        satirlar: bosSatirlar(3, 4),
+      }];
+    case 'sabit-metin': return [{ tur: 'paragraf', metin: oge.metin }];
+  }
+}
+
+export function sablonBelgesi(s: SablonKagidi, logo: BelgeLogosu | null): BelgeModeli {
+  const bolumler: BelgeBolumu[] = [];
+  let no = 0;
+  for (const o of s.icerik.ogeler) {
+    if (o.tur !== 'sabit-metin') no += 1;
+    for (const b of bosBolumler(o, o.tur === 'sabit-metin' ? '' : `${String(no)}. `)) {
+      const onceki = bolumler.at(-1);
+      if (b.tur === 'liste' && onceki?.tur === 'liste') onceki.satirlar.push(...b.satirlar);
+      else bolumler.push(b);
+    }
+  }
+  return {
+    baslik: s.ad,
+    yon: s.yon,
+    kagitBasligi: {
+      logo, ad: s.ad,
+      kimlik: [{ etiket: 'Doküman no', deger: s.kod }, { etiket: 'Rev no', deger: s.revNo ?? BOS }, { etiket: 'Rev tarihi', deger: tarihMetni(s.revTarihi) }],
+    },
+    bilgiler: [
+      ...(s.bolum === null ? [] : [{ etiket: 'Bölüm', deger: s.bolum }]),
+      ...(s.taslak ? [{ etiket: 'Durum', deger: 'TASLAK (yayınlanmadı)' }] : []),
+    ],
+    bolumler,
+    imzalar: ['Hazırlayan', 'Onaylayan'],
+    altBilgi: `CORE MES · ${s.kod}`,
+  };
+}
+
+export async function sablonPdf(s: SablonKagidi, logoVeriAdresi: string | null): Promise<Uint8Array> {
+  return belgePdf(sablonBelgesi(s, await logoHazirla(logoVeriAdresi)));
+}
