@@ -13,3 +13,6 @@
 .tc-ay1-tts-okudum:disabled { opacity: .6; cursor: progress; }
 .tc-ay1-tl-tamsayfa { justify-self: start; }
 .tc-ay1-tts-alt .tc-dugme { min-block-size: var(--dokunma); }
+/* Geniş düzende sağ bölmenin ilk satırı (tek resim için) esner; Talimatlar'da ilk satır Tam sayfa düğmesidir ve liste uzunken sıfıra
+   ezilip ilk talimat başlığının üstüne biniyordu. Talimatlar bölmesinde satırlar içerik boyundadır, bölme kayar. */
+.tc-ay1-genis .tc-ay1-sag .tc-ay1-bolme:has(> .tc-ay1-tl-tamsayfa) { grid-template-rows: none; align-content: start; }
