@@ -148,8 +148,46 @@ export async function kayitVarMi(db: Db, id: number): Promise<boolean> {
   return (await db.tek('SELECT 1 AS var FROM formlar_kayit WHERE id = $1', [id])) !== null;
 }
 
-export async function olayYaz(db: Db, kayitId: number, olay: 'olusturdu' | 'kaydetti', kisiId: number): Promise<void> {
-  await db.sorgu(`INSERT INTO formlar_kayit_olayi (kayit_id, olay, kisi_id) VALUES ($1, $2, $3)`, [kayitId, olay, kisiId]);
+// Onaya gönderirken son cevaplar da yazılır: kaydedilmemiş değişiklik onaya eksik gitmesin.
+export function onayaGonder(db: Db, id: number, cevaplar: unknown, surum: number): Promise<{ id: number } | null> {
+  return db.tek<{ id: number }>(
+    `UPDATE formlar_kayit SET cevaplar = $2::jsonb, durum = 'onay-bekliyor', onaya_gonderme = now(), guncelleme = now(), surum = surum + 1
+      WHERE id = $1 AND surum = $3 RETURNING id`,
+    [id, JSON.stringify(cevaplar), surum],
+  );
+}
+
+export function geriGonder(db: Db, id: number, surum: number): Promise<{ id: number } | null> {
+  return db.tek<{ id: number }>(
+    `UPDATE formlar_kayit SET durum = 'geri-gonderildi', guncelleme = now(), surum = surum + 1 WHERE id = $1 AND surum = $2 RETURNING id`,
+    [id, surum],
+  );
+}
+
+export function onayla(db: Db, id: number, kisiId: number, surum: number): Promise<{ id: number } | null> {
+  return db.tek<{ id: number }>(
+    `UPDATE formlar_kayit SET durum = 'onaylandi', onaylayan_id = $2, onay_zamani = now(), guncelleme = now(), surum = surum + 1
+      WHERE id = $1 AND surum = $3 RETURNING id`,
+    [id, kisiId, surum],
+  );
+}
+
+// Rol listeleri şablonun güncel hâlinden okunur: kayıt açıldıktan sonra daraltılan liste kaydetmede ve onayda da geçerlidir.
+export function sablonRolleri(db: Db, sablonId: number): Promise<{ dolduran_roller: number[]; onaylayan_roller: number[] } | null> {
+  return db.tek(`SELECT dolduran_roller, onaylayan_roller FROM formlar_sablon WHERE id = $1`, [sablonId]);
+}
+
+export type KayitOlayi = 'olusturdu' | 'kaydetti' | 'onaya-gonderdi' | 'geri-gonderdi' | 'onayladi';
+export async function olayYaz(db: Db, kayitId: number, olay: KayitOlayi, kisiId: number, neden: string | null = null): Promise<void> {
+  await db.sorgu(`INSERT INTO formlar_kayit_olayi (kayit_id, olay, kisi_id, neden) VALUES ($1, $2, $3, $4)`, [kayitId, olay, kisiId, neden]);
+}
+
+export function sonGeriGonderme(db: Db, kayitId: number): Promise<{ neden: string | null; kisi_id: number; zaman: string } | null> {
+  return db.tek(
+    `SELECT neden, kisi_id, ${zamanMetni('zaman')} AS zaman FROM formlar_kayit_olayi
+      WHERE kayit_id = $1 AND olay = 'geri-gonderdi' ORDER BY id DESC LIMIT 1`,
+    [kayitId],
+  );
 }
 
 export interface KayitListeSatiri {

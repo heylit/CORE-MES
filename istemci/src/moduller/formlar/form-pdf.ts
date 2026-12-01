@@ -1,0 +1,136 @@
+import { cokluAyir, puanOrtalamasi } from '#paylasilan/sozlesme/formlar-olcum.ts';
+import { KAYIT_TURLERI } from '#paylasilan/kayit-aramasi.ts';
+import type { KayitCevabi, Oge, OgeCevabi } from '#paylasilan/sozlesme/formlar.ts';
+import { belgePdf, pdfDosyaAdi, pdfIndir, type BelgeBolumu, type BelgeLogosu, type BelgeModeli } from '../../ortak/pdf/index.ts';
+import { KAYIT_DURUMU, tarihMetni, zamanMetni } from './gorunum.ts';
+
+// 4016-4: doldurulan formun kâğıdı. Başlık tablosu (logo, form adı, doküman no, rev, rev tarihi, sayfa) her sayfada; öğeler
+// ekrandaki sırayla numaralı; altta hazırlayan ve onaylayan imza kutuları. Onaylanmamış kayıtta durum bilgi satırında yazar.
+
+const BOS = '—';
+const MADDE_ADI = { uygun: 'Uygun', 'uygun-degil': 'Uygun değil', ud: 'UD' } as const;
+
+function alanDegeri(oge: Extract<Oge, { tur: 'alan' }>, c: OgeCevabi | undefined): string {
+  const d = c !== undefined && 'deger' in c ? c.deger : null;
+  if (d === null || d.trim() === '') return BOS;
+  switch (oge.tip) {
+    case 'evet-hayir': return d === 'evet' ? 'Evet' : d === 'hayir' ? 'Hayır' : d;
+    case 'coklu': return cokluAyir(d).join(', ') || BOS;
+    case 'tarih': return tarihMetni(d);
+    case 'sayi': return oge.birim ? `${d} ${oge.birim}` : d;
+    case 'metin': case 'cok-satir': case 'saat': case 'secim': return d;
+  }
+}
+
+function ogeBolumleri(oge: Oge, no: string, c: OgeCevabi | undefined, kayit: KayitCevabi): BelgeBolumu[] {
+  const baslik: BelgeBolumu = { tur: 'baslik', metin: `${no}${oge.baslik}` };
+  switch (oge.tur) {
+    case 'alan': return [{ tur: 'liste', satirlar: [{ etiket: `${no}${oge.baslik}`, deger: alanDegeri(oge, c) }] }];
+    case 'bagli-alan': return [{ tur: 'liste', satirlar: [{ etiket: `${no}${oge.baslik}`, deger: c !== undefined && 'bagli' in c && c.bagli !== null ? c.bagli.ad : BOS }] }];
+    case 'kontrol-maddeleri': {
+      const m = c !== undefined && 'maddeler' in c ? c.maddeler : [];
+      return [baslik, {
+        tur: 'tablo',
+        sutunlar: [{ baslik: 'Madde', oran: 4 }, { baslik: 'Sonuç', oran: 1.4 }, { baslik: 'Açıklama', oran: 3 }],
+        satirlar: oge.maddeler.map((ad, i) => {
+          const s = m[i];
+          return [ad, s?.cevap ? MADDE_ADI[s.cevap] : BOS, s?.aciklama ?? ''];
+        }),
+      }];
+    }
+    case 'puan-tablosu': {
+      const p = oge.olcutler.map((_, i) => (c !== undefined && 'puanlar' in c ? (c.puanlar[i] ?? null) : null));
+      const ort = puanOrtalamasi(oge.olcutler.map((o) => o.agirlik), p);
+      const ortMetni = ort === null ? BOS : String(ort).replace('.', ',');
+      const esik = oge.esik === null || ort === null ? [] : [{ etiket: 'Eşik', deger: ort >= oge.esik ? `${String(oge.esik)} ve üstü` : `${String(oge.esik)} altında` }];
+      return [baslik, {
+        tur: 'tablo',
+        sutunlar: [{ baslik: 'Ölçüt', oran: 4 }, { baslik: 'Ağırlık', oran: 1, hiza: 'sag' }, { baslik: `Puan (1-${String(oge.olcek)})`, oran: 1, hiza: 'sag' }],
+        satirlar: oge.olcutler.map((o, i) => [o.ad, String(o.agirlik), p[i] === null || p[i] === undefined ? BOS : String(p[i])]),
+        toplamlar: [{ etiket: 'Ağırlıklı ortalama', deger: ortMetni }, ...esik],
+      }];
+    }
+    case 'tablo': {
+      const satirlar = c !== undefined && 'satirlar' in c ? c.satirlar : [];
+      const sonuclar = kayit.olcumSonuclari[oge.anahtar] ?? [];
+      const olcum = oge.sutunlar.some((s) => s.tur === 'olculen') && oge.sutunlar.some((s) => s.tur === 'nominal');
+      return [baslik, {
+        tur: 'tablo',
+        sutunlar: [...oge.sutunlar.map((s) => ({ baslik: s.ad })), ...(olcum ? [{ baslik: 'Sonuç' }] : [])],
+        satirlar: satirlar.map((s, i) => [...oge.sutunlar.map((_, j) => s[j] ?? ''), ...(olcum ? [sonuclar[i] ?? BOS] : [])]),
+      }];
+    }
+    case 'faaliyet-tablosu': {
+      const f = c !== undefined && 'faaliyetler' in c ? c.faaliyetler : [];
+      return [baslik, {
+        tur: 'tablo',
+        sutunlar: [{ baslik: 'Faaliyet', oran: 4 }, { baslik: 'Sorumlu', oran: 2 }, { baslik: 'Termin', oran: 1.3 }, { baslik: 'Durum', oran: 1 }],
+        satirlar: f.map((x) => [x.faaliyet, x.sorumluAd ?? BOS, tarihMetni(x.termin), x.durum === 'tamam' ? 'Tamam' : 'Açık']),
+      }];
+    }
+    case 'sabit-metin': return [{ tur: 'paragraf', metin: oge.metin }];
+    case 'ek': return [{ tur: 'liste', satirlar: [{ etiket: `${no}${oge.baslik}`, deger: BOS }] }];
+  }
+}
+
+// Ardışık tek satırlık öğeler (alan, bağlı alan, ek) tek listede birleşir; tablolar kendi başlığıyla gelir.
+export function kayitBelgesi(kayit: KayitCevabi, logo: BelgeLogosu | null): BelgeModeli {
+  const s = kayit.sablon;
+  const bolumler: BelgeBolumu[] = [];
+  let no = 0;
+  for (const o of s.icerik.ogeler) {
+    if (o.tur !== 'sabit-metin') no += 1;
+    for (const b of ogeBolumleri(o, o.tur === 'sabit-metin' ? '' : `${String(no)}. `, kayit.cevaplar[o.anahtar], kayit)) {
+      const onceki = bolumler.at(-1);
+      if (b.tur === 'liste' && onceki?.tur === 'liste') onceki.satirlar.push(...b.satirlar);
+      else bolumler.push(b);
+    }
+  }
+  const imza = (ad: string, kisi: { ad: string } | null, zaman: string | null) => (kisi === null ? ad : `${ad}\n${kisi.ad}\n${zamanMetni(zaman)}`);
+  return {
+    baslik: `${s.ad} ${kayit.no}`,
+    yon: s.yon,
+    kagitBasligi: {
+      logo, ad: s.ad,
+      kimlik: [{ etiket: 'Doküman no', deger: s.kod }, { etiket: 'Rev no', deger: s.revNo }, { etiket: 'Rev tarihi', deger: tarihMetni(s.revTarihi) }],
+    },
+    bilgiler: [
+      { etiket: 'Kayıt no', deger: kayit.no },
+      { etiket: 'Durum', deger: KAYIT_DURUMU[kayit.durum].ad },
+      ...(kayit.baglam === null ? [] : [{ etiket: KAYIT_TURLERI[kayit.baglam.tur].ad, deger: kayit.baglam.ad }]),
+    ],
+    bolumler,
+    imzalar: [imza('Hazırlayan', kayit.hazirlayan, kayit.olusturma), imza('Onaylayan', kayit.onaylayan, kayit.onayZamani)],
+    altBilgi: `CORE MES · ${kayit.no}`,
+  };
+}
+
+const VERI_ADRESI = /^data:image\/(png|jpeg|webp);base64,(.+)$/;
+const ikili = (b64: string): Uint8Array => Uint8Array.from(atob(b64), (h) => h.charCodeAt(0));
+
+// Kurum logosu PNG, JPEG ya da WebP veri adresidir. PDF yalnız PNG ve JPEG gömer: WebP tarayıcıda PNG'ye çevrilir;
+// çevrilemezse logo kutusu boş kalır, belge yine basılır.
+export async function logoHazirla(veriAdresi: string | null): Promise<BelgeLogosu | null> {
+  const m = veriAdresi === null ? null : VERI_ADRESI.exec(veriAdresi);
+  if (m === null || veriAdresi === null) return null;
+  if (m[1] === 'png') return { tur: 'png', veri: ikili(m[2] ?? '') };
+  if (m[1] === 'jpeg') return { tur: 'jpg', veri: ikili(m[2] ?? '') };
+  try {
+    const resim = new Image();
+    resim.src = veriAdresi;
+    await resim.decode();
+    const tuval = document.createElement('canvas');
+    tuval.width = resim.naturalWidth;
+    tuval.height = resim.naturalHeight;
+    tuval.getContext('2d')?.drawImage(resim, 0, 0);
+    const png = VERI_ADRESI.exec(tuval.toDataURL('image/png'));
+    return png?.[1] === 'png' ? { tur: 'png', veri: ikili(png[2] ?? '') } : null;
+  } catch {
+    return null;
+  }
+}
+
+export async function formPdfIndir(kayit: KayitCevabi, logoVeriAdresi: string | null): Promise<void> {
+  const veri = await belgePdf(kayitBelgesi(kayit, await logoHazirla(logoVeriAdresi)));
+  pdfIndir(veri, pdfDosyaAdi(`${kayit.sablon.kod} ${kayit.no}`));
+}

@@ -163,3 +163,11 @@
 .tc-frm-bagli-sikisik .tc-frm-bagli-deger { flex: 1; min-inline-size: 0; }
 .tc-frm-bagli-ac { font: inherit; text-align: start; cursor: pointer; overflow-wrap: break-word; }
 .tc-frm-bagli-ac:hover { border-color: var(--edge2); }
+
+/* 4016-4: geri gönderilen formun nedeni formun üstünde; hazırlayan neyi düzelteceğini görür. */
+.tc-frm-geri {
+  display: flex; gap: var(--b-2); align-items: flex-start; padding: var(--b-3);
+  border: var(--cizgi-orta) solid var(--stop); border-radius: var(--yari-2); background: var(--panel-solid);
+}
+.tc-frm-geri > div { min-width: 0; }
+.tc-frm-geri p { margin: var(--b-1) 0 0; overflow-wrap: anywhere; }

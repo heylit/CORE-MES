@@ -10,6 +10,7 @@ import { FormListesi, KayitListesi } from './Formlar.tsx';
 import { FormTasarlayici } from './FormTasarlayici.tsx';
 import { ayarEkranlari } from './ayar-ekranlari.tsx';
 import { KaydaBagliFormlar } from './disari.ts';
+import { kayitBelgesi } from './form-pdf.ts';
 import { bagliAdresi, bagliSecenekleri } from './gorunum.ts';
 
 // Yalnız Formlar bölümü yetkiye bakar; işlem listesi testte verilir (asıl denetim sunucudadır).
@@ -56,7 +57,7 @@ const KAYIT = {
   },
   cevaplar: {}, olcumSonuclari: {},
   hazirlayan: { id: 4, ad: 'ORN-Kalite Teknikeri' }, olusturma: '2026-11-30T09:15:00+03:00', guncelleme: null, onaylayan: null, onayZamani: null,
-  yazabilir: true, baglam: null, surum: 1,
+  yazabilir: true, onaylayabilir: false, geriGonderme: null, baglam: null, surum: 1,
 } satisfies KayitCevabi;
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
@@ -148,6 +149,90 @@ describe('Ortak Formlar (4016)', () => {
     expect((miktar as HTMLInputElement).value).toBe('5');
     expect(screen.getByText('Onay bekliyor')).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Taslağı kaydet' })).toBeNull();
+  });
+
+  // 4016-4: hazırlayan onaya gönderir (son cevaplarla); onaylayan onaylar ya da nedenle geri gönderir.
+  it('hazırlayan formu son cevaplarla onaya gönderir', async () => {
+    const gonderilen: [string, unknown][] = [];
+    vi.stubGlobal('fetch', vi.fn(async (adres: string, secenek?: RequestInit) => {
+      if (adres.endsWith('/formlar/kayitlar/7')) return json(200, KAYIT);
+      if (adres.endsWith('/onaya-gonder')) { gonderilen.push([adres, JSON.parse(String(secenek?.body))]); return json(200, { ...KAYIT, durum: 'onay-bekliyor', yazabilir: false, surum: 2 }); }
+      return json(200, { logo: null });
+    }));
+    ac(<Routes><Route path="/formlar/kayitlar/:id" element={<KayitSayfasi />} /></Routes>, '/formlar/kayitlar/7');
+    fireEvent.change(await screen.findByRole('textbox', { name: /^Miktar/ }), { target: { value: '3' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Onaya gönder' }));
+    await waitFor(() => expect(gonderilen).toHaveLength(1));
+    expect(gonderilen[0]).toEqual(['/api/formlar/kayitlar/7/onaya-gonder', { surum: 1, cevaplar: { miktar: { deger: '3' } } }]);
+    expect(await screen.findByText('Onay bekliyor')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Onaya gönder' })).toBeNull();
+  });
+
+  it('onaylayan onaylar; geri göndermek neden ister ve nedenle gider', async () => {
+    const gonderilen: [string, unknown][] = [];
+    const bekleyen = { ...KAYIT, durum: 'onay-bekliyor', yazabilir: false, onaylayabilir: true, surum: 3 } satisfies KayitCevabi;
+    vi.stubGlobal('fetch', vi.fn(async (adres: string, secenek?: RequestInit) => {
+      if (adres.endsWith('/formlar/kayitlar/7')) return json(200, bekleyen);
+      if (adres.endsWith('/geri-gonder') || adres.endsWith('/onayla')) {
+        gonderilen.push([adres.split('/').at(-1) ?? '', JSON.parse(String(secenek?.body))]);
+        return json(200, { ...bekleyen, onaylayabilir: false, surum: 4 });
+      }
+      return json(200, { logo: null });
+    }));
+    ac(<Routes><Route path="/formlar/kayitlar/:id" element={<KayitSayfasi />} /></Routes>, '/formlar/kayitlar/7');
+    expect(screen.queryByRole('button', { name: 'Taslağı kaydet' })).toBeNull();
+    fireEvent.click(await screen.findByRole('button', { name: 'Geri gönder' }));
+    const kutu = screen.getByRole('textbox', { name: /Hazırlayan neyi düzeltmeli/ });
+    const gonder = () => screen.getAllByRole('button', { name: 'Geri gönder' }).at(-1) as HTMLButtonElement;
+    expect(gonder().disabled).toBe(true);
+    fireEvent.change(kutu, { target: { value: 'ORN-Ölçüm eksik' } });
+    fireEvent.click(gonder());
+    await waitFor(() => expect(gonderilen).toEqual([['geri-gonder', { neden: 'ORN-Ölçüm eksik', surum: 3 }]]));
+    cleanup();
+    gonderilen.length = 0;
+    ac(<Routes><Route path="/formlar/kayitlar/:id" element={<KayitSayfasi />} /></Routes>, '/formlar/kayitlar/7');
+    fireEvent.click(await screen.findByRole('button', { name: 'Onayla' }));
+    await waitFor(() => expect(gonderilen).toEqual([['onayla', { surum: 3 }]]));
+  });
+
+  it('geri gönderilen formda neden, gönderen ve zaman formun üstünde görünür', async () => {
+    const geri = { ...KAYIT, durum: 'geri-gonderildi', geriGonderme: { neden: 'ORN-Fotoğraf ekleyin', kisi: { id: 2, ad: 'ORN-Kalite Müdürü' }, zaman: '2026-12-01T10:05:00+03:00' } } satisfies KayitCevabi;
+    vi.stubGlobal('fetch', vi.fn(async (adres: string) => (adres.endsWith('/formlar/kayitlar/7') ? json(200, geri) : json(200, { logo: null }))));
+    ac(<Routes><Route path="/formlar/kayitlar/:id" element={<KayitSayfasi />} /></Routes>, '/formlar/kayitlar/7');
+    const not = await screen.findByRole('note');
+    expect(not.textContent).toContain('Geri gönderildi · ORN-Kalite Müdürü · 01.12.2026 10:05');
+    expect(not.textContent).toContain('ORN-Fotoğraf ekleyin');
+    expect(screen.getByRole('button', { name: 'PDF indir' })).toBeTruthy();
+  });
+
+  it('PDF kâğıdı: başlık tablosu doküman no ve revizyonla, tek satırlık öğeler tek listede, kontrol ve ölçüm tabloları, imzalarda adlar', () => {
+    const k = {
+      ...KAYIT, durum: 'onaylandi',
+      sablon: { ...KAYIT.sablon, yon: 'yatay', icerik: { ogeler: [
+        { anahtar: 'tedarikci', baslik: 'Tedarikçi', ipucu: null, tur: 'bagli-alan', kaynak: 'firma', zorunlu: true },
+        ...KAYIT.sablon.icerik.ogeler,
+      ] } },
+      cevaplar: {
+        tedarikci: { bagli: { id: 9, ad: 'ORN-TED-01' } }, miktar: { deger: '12' },
+        kontrol: { maddeler: [{ cevap: 'uygun-degil', aciklama: 'ORN-Ezik' }] }, olcum: { satirlar: [['Çap', '40', '-0,1', '+0,1', '40,2']] },
+      },
+      olcumSonuclari: { olcum: ['RED'] },
+      onaylayan: { id: 2, ad: 'ORN-Kalite Müdürü' }, onayZamani: '2026-12-01T10:05:00+03:00',
+    } satisfies KayitCevabi;
+    const m = kayitBelgesi(k, null);
+    expect(m.yon).toBe('yatay');
+    expect(m.kagitBasligi).toEqual({ logo: null, ad: 'ORN-Giriş Kontrol Formu', kimlik: [
+      { etiket: 'Doküman no', deger: 'ORN-FR-021' }, { etiket: 'Rev no', deger: '03' }, { etiket: 'Rev tarihi', deger: '12.09.2026' },
+    ] });
+    expect(m.bilgiler).toEqual([{ etiket: 'Kayıt no', deger: 'FK-2026-0007' }, { etiket: 'Durum', deger: 'Onaylandı' }]);
+    expect(m.bolumler).toEqual([
+      { tur: 'liste', satirlar: [{ etiket: '1. Tedarikçi', deger: 'ORN-TED-01' }, { etiket: '2. Miktar', deger: '12 adet' }] },
+      { tur: 'baslik', metin: '3. Kontrol maddeleri' },
+      { tur: 'tablo', sutunlar: expect.any(Array) as unknown, satirlar: [['ORN-Ambalaj hasarsız', 'Uygun değil', 'ORN-Ezik']] },
+      { tur: 'baslik', metin: '4. Ölçüm sonuçları' },
+      { tur: 'tablo', sutunlar: ['Ölçü', 'Nominal', 'Alt', 'Üst', 'Ölçülen', 'Sonuç'].map((baslik) => ({ baslik })), satirlar: [['Çap', '40', '-0,1', '+0,1', '40,2', 'RED']] },
+    ]);
+    expect(m.imzalar).toEqual(['Hazırlayan\nORN-Kalite Teknikeri\n30.11.2026 09:15', 'Onaylayan\nORN-Kalite Müdürü\n01.12.2026 10:05']);
   });
 
   it('kayıt listesi adresteki süzgeçle ister ve kayda bağlanır', async () => {

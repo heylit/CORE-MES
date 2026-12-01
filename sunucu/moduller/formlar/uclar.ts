@@ -1,6 +1,6 @@
 import { uc } from '#cekirdek/uc.ts';
 import {
-  idParametresi, kayitAcGovdesi, kayitCevabi, kayitListesiCevabi, kayitListesiSorgusu, kayitYazGovdesi, sablonArsivleGovdesi, sablonEkleGovdesi, sablonKaydetGovdesi, sablonListesiCevabi, sablonTasarimCevabi, sablonYayinlaGovdesi,
+  idParametresi, kayitAcGovdesi, kayitGeriGonderGovdesi, kayitOnaylaGovdesi, kayitCevabi, kayitListesiCevabi, kayitListesiSorgusu, kayitYazGovdesi, sablonArsivleGovdesi, sablonEkleGovdesi, sablonKaydetGovdesi, sablonListesiCevabi, sablonTasarimCevabi, sablonYayinlaGovdesi,
   secimAraCevabi, secimAraSorgusu, yayinlanmisSablonCevabi,
 } from '#paylasilan/sozlesme/formlar.ts';
 import * as servis from './servis.ts';
@@ -56,6 +56,33 @@ export const uclar = [
     govde: kayitYazGovdesi,
     cevap: kayitCevabi,
     isle: ({ db, kullanici, parametre, govde }) => servis.kayitKaydet(db, kullanici, parametre.id, govde),
+  }),
+  uc({
+    yontem: 'POST',
+    yol: '/formlar/kayitlar/:id/onaya-gonder',
+    yetki: 'formlar.doldur',
+    parametre: idParametresi,
+    govde: kayitYazGovdesi,
+    cevap: kayitCevabi,
+    isle: ({ db, kullanici, parametre, govde }) => servis.kayitOnayaGonder(db, kullanici, parametre.id, govde),
+  }),
+  uc({
+    yontem: 'POST',
+    yol: '/formlar/kayitlar/:id/onayla',
+    yetki: 'formlar.onayla',
+    parametre: idParametresi,
+    govde: kayitOnaylaGovdesi,
+    cevap: kayitCevabi,
+    isle: ({ db, kullanici, parametre, govde }) => servis.kayitOnayla(db, kullanici, parametre.id, govde.surum),
+  }),
+  uc({
+    yontem: 'POST',
+    yol: '/formlar/kayitlar/:id/geri-gonder',
+    yetki: 'formlar.onayla',
+    parametre: idParametresi,
+    govde: kayitGeriGonderGovdesi,
+    cevap: kayitCevabi,
+    isle: ({ db, kullanici, parametre, govde }) => servis.kayitGeriGonder(db, kullanici, parametre.id, govde),
   }),
   uc({
     yontem: 'GET',

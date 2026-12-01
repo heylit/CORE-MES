@@ -209,6 +209,10 @@ export const kayitCevabi = z.object({
   onayZamani: zamanSemasi.nullable(),
   // Bu kişi şimdi yazabilir mi; ekran düğmeleri buna göre, sunucu yine kendisi denetler.
   yazabilir: z.boolean(),
+  // Bu kişi şimdi onaylayabilir ya da geri gönderebilir mi (işlem, şablonun onaylayan rolleri, kendi hazırladığı değil).
+  onaylayabilir: z.boolean(),
+  // Geri gönderilmiş formda son geri gönderme: hazırlayan neyi düzelteceğini görür.
+  geriGonderme: z.object({ neden: z.string().nullable(), kisi: kisiAdi, zaman: zamanSemasi }).nullable(),
   baglam: baglamSemasi.nullable(),
   surum: surumSemasi,
 });
@@ -223,6 +227,8 @@ export type SecimAraCevabi = z.output<typeof secimAraCevabi>;
 export const kayitAcGovdesi = z.object({ baglam: baglamSemasi.optional() });
 export type KayitAcVerisi = z.output<typeof kayitAcGovdesi>;
 export type KayitYazVerisi = z.output<typeof kayitYazGovdesi>;
+export type KayitGeriGonderVerisi = z.output<typeof kayitGeriGonderGovdesi>;
+export const kayitOnaylaGovdesi = z.object({ ...beklenenSurum });
 
 export const sablonEkleGovdesi = z.object({ bilgi: sablonBilgisiSemasi });
 export const sablonArsivleGovdesi = z.object({ ...beklenenSurum });

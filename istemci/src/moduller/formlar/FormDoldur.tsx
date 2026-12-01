@@ -4,12 +4,14 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { cokluAyir, cokluBirlestir, puanOrtalamasi, satirSonuclari } from '#paylasilan/sozlesme/formlar-olcum.ts';
 import { KAYIT_TURLERI } from '#paylasilan/kayit-aramasi.ts';
 import type { KayitCevabi, Oge, OgeCevabi } from '#paylasilan/sozlesme/formlar.ts';
-import { Dugme, DurumKutusu, Kart, Rozet, SabitEylem, SayfaBasligi, Simge, useBildirim } from '../../ortak/arayuz/index.ts';
+import { CokSatir, Dugme, DurumKutusu, Kart, Rozet, SabitEylem, SayfaBasligi, Simge, useBildirim } from '../../ortak/arayuz/index.ts';
 import { ApiHatasi, api, hataIletisi } from '../../ortak/veri/api.ts';
+import { useKurumLogosu } from '../../ortak/veri/kurum-logosu.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { FormBasligi } from './FormBasligi.tsx';
 import { ImzaBlogu } from './FormOnizleme.tsx';
 import { BagliSecici } from './BagliSecici.tsx';
+import { formPdfIndir } from './form-pdf.ts';
 import { KAYIT_DURUMU, zamanMetni } from './gorunum.ts';
 import { useKayit } from './veri.ts';
 import './formlar.css';
@@ -290,28 +292,54 @@ function gonderilecek(c: Cevaplar): Cevaplar {
   return sonuc;
 }
 
+type Islem = 'kaydet' | 'onaya-gonder' | 'onayla' | 'geri-gonder';
+const ISLEM_ILETISI: Record<Islem, { tamam: string; hata: string }> = {
+  kaydet: { tamam: 'Taslak kaydedildi.', hata: 'Taslak kaydedilemedi.' },
+  'onaya-gonder': { tamam: 'Form onaya gönderildi.', hata: 'Form onaya gönderilemedi.' },
+  onayla: { tamam: 'Form onaylandı.', hata: 'Form onaylanamadı.' },
+  'geri-gonder': { tamam: 'Form hazırlayana geri gönderildi.', hata: 'Form geri gönderilemedi.' },
+};
+
 function KayitFormu({ kayit }: { kayit: KayitCevabi }) {
   const istemci = useQueryClient();
   const { bildir } = useBildirim();
   const [cevaplar, cevaplarYaz] = useState<Cevaplar>(kayit.cevaplar);
   const [hata, hataYaz] = useState<string | null>(null);
+  // Geri gönderme nedeni sorulurken null değil.
+  const [neden, nedenYaz] = useState<string | null>(null);
   const degisti = JSON.stringify(cevaplar) !== JSON.stringify(kayit.cevaplar);
-  const kaydet = useMutation({
-    mutationFn: () => api.post<KayitCevabi>(`/formlar/kayitlar/${String(kayit.id)}/kaydet`, { cevaplar: gonderilecek(cevaplar), surum: kayit.surum }),
-    onSuccess: (c) => {
+  const islem = useMutation({
+    mutationFn: (i: Islem) => {
+      const yol = `/formlar/kayitlar/${String(kayit.id)}/${i}`;
+      if (i === 'kaydet' || i === 'onaya-gonder') return api.post<KayitCevabi>(yol, { cevaplar: gonderilecek(cevaplar), surum: kayit.surum });
+      if (i === 'geri-gonder') return api.post<KayitCevabi>(yol, { neden: neden ?? '', surum: kayit.surum });
+      return api.post<KayitCevabi>(yol, { surum: kayit.surum });
+    },
+    onSuccess: (c, i) => {
       istemci.setQueryData(anahtarlar.kayit(c.id), c);
       void istemci.invalidateQueries({ queryKey: anahtarlar.kayitlarKoku });
       hataYaz(null);
-      bildir('tamam', 'Taslak kaydedildi.');
+      nedenYaz(null);
+      bildir('tamam', ISLEM_ILETISI[i].tamam);
     },
-    onError: (h) => {
-      hataYaz(h instanceof ApiHatasi && h.durum === 409 ? 'Form bu arada başka bir pencereden kaydedilmiş; sayfayı yenileyin.' : hataIletisi(h, 'Taslak kaydedilemedi.'));
+    onError: (h, i) => {
+      hataYaz(h instanceof ApiHatasi && h.durum === 409 ? 'Form bu arada başka bir pencereden değişmiş; sayfayı yenileyin.' : hataIletisi(h, ISLEM_ILETISI[i].hata));
     },
   });
   const s = kayit.sablon;
   const kapali = !kayit.yazabilir;
+  const bekleyen = islem.isPending ? islem.variables : null;
   return (
     <>
+      {kayit.geriGonderme !== null && (
+        <div className="tc-frm-geri" role="note">
+          <Simge ad="back" boyut="k" />
+          <div>
+            <strong>{`Geri gönderildi · ${kayit.geriGonderme.kisi?.ad ?? '—'} · ${zamanMetni(kayit.geriGonderme.zaman)}`}</strong>
+            {kayit.geriGonderme.neden !== null && <p>{kayit.geriGonderme.neden}</p>}
+          </div>
+        </div>
+      )}
       <Kart>
         <div className={`tc-frm-kagit tc-frm-kagit-${s.yon}`}>
           <FormBasligi ad={s.ad} kod={s.kod} revNo={s.revNo} revTarihi={s.revTarihi} />
@@ -327,11 +355,33 @@ function KayitFormu({ kayit }: { kayit: KayitCevabi }) {
           />
         </div>
       </Kart>
-      {!kapali && (
+      {(kayit.yazabilir || kayit.onaylayabilir) && (
         <div className="tc-frm-yigin">
           {hata !== null && <p className="tc-frm-hata" role="alert">{hata}</p>}
+          {neden !== null && (
+            <Kart baslik="Geri gönderme nedeni">
+              <div className="tc-frm-yigin">
+                <CokSatir etiket="Hazırlayan neyi düzeltmeli?" required maxLength={500} value={neden} autoFocus onChange={(e) => nedenYaz(e.target.value)} />
+                <span className="tc-frm-satir">
+                  <Dugme simge="x" onClick={() => nedenYaz(null)} disabled={islem.isPending}>Vazgeç</Dugme>
+                  <Dugme tur="tehlike" simge="back" disabled={neden.trim() === ''} yukleniyor={bekleyen === 'geri-gonder'} onClick={() => islem.mutate('geri-gonder')}>Geri gönder</Dugme>
+                </span>
+              </div>
+            </Kart>
+          )}
           <SabitEylem>
-            <Dugme tur="birincil" boyut="ana" simge="check" disabled={!degisti} yukleniyor={kaydet.isPending} onClick={() => kaydet.mutate()}>Taslağı kaydet</Dugme>
+            {kayit.yazabilir && (
+              <>
+                <Dugme simge="check" disabled={!degisti || islem.isPending} yukleniyor={bekleyen === 'kaydet'} onClick={() => islem.mutate('kaydet')}>Taslağı kaydet</Dugme>
+                <Dugme tur="birincil" boyut="ana" simge="next" disabled={islem.isPending} yukleniyor={bekleyen === 'onaya-gonder'} onClick={() => islem.mutate('onaya-gonder')}>Onaya gönder</Dugme>
+              </>
+            )}
+            {kayit.onaylayabilir && neden === null && (
+              <>
+                <Dugme simge="back" disabled={islem.isPending} onClick={() => { hataYaz(null); nedenYaz(''); }}>Geri gönder</Dugme>
+                <Dugme tur="birincil" boyut="ana" simge="check" disabled={islem.isPending} yukleniyor={bekleyen === 'onayla'} onClick={() => islem.mutate('onayla')}>Onayla</Dugme>
+              </>
+            )}
           </SabitEylem>
         </div>
       )}
@@ -343,13 +393,24 @@ export function KayitSayfasi() {
   const { id } = useParams();
   const git = useNavigate();
   const q = useKayit(Number(id));
+  const logo = useKurumLogosu();
+  const { bildir } = useBildirim();
+  const [pdfHazirlaniyor, pdfHazirlaniyorYaz] = useState(false);
   if (q.isError) return <DurumKutusu durum="hata" mesaj={hataIletisi(q.error, 'Form kaydı alınamadı')} yenile={() => { void q.refetch(); }} />;
   if (q.data === undefined) return <DurumKutusu durum="yukleniyor" mesaj="Form kaydı yükleniyor" />;
   const k = q.data;
+  // Kâğıt sunucudaki kayıttan basılır: kaydedilmemiş değişiklik PDF'e girmez.
+  const pdf = () => {
+    pdfHazirlaniyorYaz(true);
+    formPdfIndir(k, logo.data?.logo ?? null)
+      .catch((h: unknown) => { bildir('hata', `PDF hazırlanamadı: ${hataIletisi(h, 'bilinmeyen hata')}`); })
+      .finally(() => { pdfHazirlaniyorYaz(false); });
+  };
   return (
     <div className="tc-frm-sayfa">
       <SayfaBasligi baslik={k.sablon.ad} simge="file" alt={`${k.no} · ${k.sablon.kod} Rev ${k.sablon.revNo}`}
-        geri={{ etiket: 'Kayıtlar', yap: () => { void git('/formlar/kayitlar'); } }} />
+        geri={{ etiket: 'Kayıtlar', yap: () => { void git('/formlar/kayitlar'); } }}
+        ek={<Dugme simge="download" yukleniyor={pdfHazirlaniyor} onClick={pdf}>PDF indir</Dugme>} />
       <KayitFormu key={`${String(k.id)}-${String(k.surum)}`} kayit={k} />
     </div>
   );
