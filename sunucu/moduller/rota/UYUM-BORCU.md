@@ -19,7 +19,7 @@ Kaynak: tanı raporu `tur4-raporlar/rota-tani.md`. Ekrana dokunanlar ayrıca iş
 
 | No | Borç | Ekrana dokunur | Kapanış |
 |---|---|---|---|
-| B11 | Okuma uçları (10 GET) `yetki: 'oturum'`; ADR 0007 kalıbı `yetki: { biri: [...] }` (ör. `sayfa.rota`). Bugün her oturum rotayı okur | Hayır | Bağlamada rol matrisiyle |
+| B11 | KAPANDI (2494, 294a0185): okuma uçları rota ile çalışan rollerin `yetki: { biri: [...] }` kalıbıyla; `uclar.ts`'de `yetki: 'oturum'` kalmadı | Hayır | - |
 | B12 | KAPANDI (bağlama A, R5): eski sürüm `eskiSurum()` ile (neden `eski-surum`), revizyon ve talimatta | Hayır | - |
 | B13 | KAPANDI (borç değerlendirmesi 17.10.2026, geçersiz; karar 41, #1645): eski rota tanım adresleri ve ana sayfa kartları Reçete ve Rota'ya gider; madde eski ekranın. Reçete ve Rota'da dilim yetkisi "Modül yetkisi" (`recete-rota/NOTLAR.md`). Eski metin: Yazma KAPANDI (bağlama A, R4): iş merkezi ve istasyon güncellemesi sürüm gönderir, istasyonun sorumlusu ve kapasite kaynağı korunur. Kalan: okuma uçları (`/istasyonlar`, `/makineler`, `/operasyon-tipleri`) `sayfa.istasyonlar` ya da `istasyonlar.yaz` ister; yalnız rota sayfası olan 403 alır | Evet | Rol turunda (B21) |
 | B14 | KAPANDI (bağlama A, R2): Operasyonlar bölümü istasyonlar kataloğu sözleşmesiyle okur; güncelleme ad, grup ve sürüm gönderir, kod #460'tan beri düzenlenir (istasyonlar ucu kod alır). Yeni operasyon grup `TAL` (talaşlı imalat) ile açılır, grup İstasyonlar ekranında değişir (VARSAYIM; geri alma: tek satır) | Evet | - |
@@ -65,7 +65,7 @@ Yazılan: adımın kaynağı fason firma olabilir (`rota_adimi.fason_firma_id` -
 | B42 | Kısmen kapandı (881 a, 27.10.2026; ölçüm `origin/main` db65d16): `POST /rota/adimlar/:id/gerceklesen-sure` Reçete ve Rota'dan çağrılıyor (`istemci/src/moduller/recete-rota/rota-komutlari.ts` `olcumYolu`). Kalan: `GET /rota/revizyon-kunyeleri` hiçbir ekranda ve sunucu yolunda kullanılmıyor; uç kalır (139 a), ekrana eklemek prototip farkıdır | Hayır | Ekran isterse sorulur |
 | B43 | İşlem şartnamesi (971 a): revizyon farkı (`/fark`) şartname bağlarını göstermez | Fark kuralına şartname satırı |
 | B44 | Başka ürüne kopyada (`kopyala` başka ürün, kopya isteği, `urun` kaynaklı taslak) şartname bağı taşınmaz: OP numarası değişebilir | Numara eşlemiyle bağ kopyası |
-| B45 | Emre sabitlenen şartnameyi terminal (Arkon, iç adım) ve fason iş emri belgesi (fason adım) henüz göstermez; `disari.ts` `isEmriSartnameleri` ve `GET /rota/is-emri-sartnameleri` hazır | Bağlama: Arkon ve fason belgesi akışları (BASKA-MODUL-ISTEKLERI) |
+| B45 | KISMEN KAPANDI: terminal (Arkon) tarafı borç değil; şartname kartı 3983 ile geldi (#2745), 4050 kullanıcı isteğiyle kaldırdı (terminal yalnız talimat gösterir). Kalan: fason iş emri belgesi (fason adım) emre sabitlenen şartnameyi henüz göstermez; `disari.ts` `isEmriSartnameleri` hazır | Bağlama: fason belgesi akışı (BASKA-MODUL-ISTEKLERI) |
 | B46 | Şartname işlemleri rol satırsız gelir (976 a, yalnız yönetici); kalite ve planlama rolleri ortak yetki matrisinden verilir | Bağlama, rol matrisi |
 | B47 | Adımlı talimat (989 a): terminal (Arkon) adımları ve kontrol noktalarını henüz göstermez, zorunlu nokta engeli terminalde yok; `disari.ts` `talimatSurumuAdimlari` hazır | Bağlama: Arkon akışı (BASKA-MODUL-ISTEKLERI) |
 | B48 | Talimat videosu yalnız disk deposu açıkken bağlanır; canlıda yedek aynası gelene kadar kapalı (dosya UYUM-BORCU DSK-B2) | Ayna birleşince |
