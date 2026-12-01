@@ -357,6 +357,10 @@ test('Proses panosu: parçalar özetle ve sekiz halkayla, varsayılan AP notu, s
   await expect(tablo.getByText('1 Yüksek açık')).toBeVisible();
   await expect(tablo.getByRole('img', { name: /^Çizim: Tamam/ })).toBeVisible();
   await expect(page.getByText(/varsayılan AP tablosuyla/)).toBeVisible();
+  // Kullanıcı 01.12: parça pano satırından seçilir; ikinci menüde ayrı "Parça dosyası" sekmesi yok.
+  const serit = page.getByRole('navigation', { name: 'Proses menüsü' });
+  await expect(serit.getByRole('link', { name: /^Ön rota/ })).toBeAttached();
+  await expect(serit.getByRole('link', { name: /Parça dosyası/ })).toHaveCount(0);
   expect((await tasmaOlc(page)).belge, 'yatay taşma').toBeLessThanOrEqual(0);
   await page.screenshot({ path: bilgi.outputPath('proses-panosu.png'), fullPage: true });
   await tablo.getByText('ORN-PRC-1042').click();
