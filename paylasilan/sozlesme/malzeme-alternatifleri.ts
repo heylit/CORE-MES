@@ -236,6 +236,8 @@ export const alternatifSeti = z.object({
   // Şimdi hesaplanan uyan kart sayısı ve ilk kartlar (en çok 50).
   uyanSayisi: z.number().int(),
   uyanlar: z.array(setUyanKarti),
+  // 4089 a: ortak alternatif kartına bağlıysa kartın kimliği ve adı; bağlı set yalnız ortak karttan değişir.
+  ortakKart: z.object({ id: z.number().int(), ad: z.string() }).nullable(),
   surum: surumSemasi,
   guncelleme: zamanSemasi,
 });
@@ -298,6 +300,56 @@ export const alternatifKartiSecenegi = z.object({
 });
 export type AlternatifKartiSecenegi = z.output<typeof alternatifKartiSecenegi>;
 export const alternatifSetiKaydetCevabi = z.object({ id: z.number().int(), tur: z.enum(MUADIL_TURLERI), uyanSayisi: z.number().int() });
+
+// 4089 a (elle bağlama): ortak alternatif kartı bir kez yazılır, malzeme kartlarına elle bağlanır. Bağlı malzemenin alternatif kartı
+// ortak kartın içeriğini taşır; ortak kart değişince bağlı her malzemede aynı işlemde değişir. Ayır bağı kaldırır, kart kopya olarak kalır.
+export const ortakKartBagi = z.object({
+  setId: z.number().int(), anaNo: z.number().int(), kod: z.string().nullable(), ad: z.string().nullable(),
+  // Bağlı malzemede şimdi hesaplanan uyan kart sayısı; tür malzemenin kendi kabul sınırına göre (şartlıya dönebilir).
+  uyanSayisi: z.number().int(), tur: z.enum(MUADIL_TURLERI),
+});
+export type OrtakKartBagi = z.output<typeof ortakKartBagi>;
+export const ortakAlternatifKarti = z.object({
+  id: z.number().int(),
+  ad: z.string(),
+  tur: z.enum(MUADIL_TURLERI),
+  kullanimYerleri: z.array(z.enum(KULLANIM_YERLERI)),
+  notu: z.string().nullable(),
+  nitelikler: alternatifSeti.shape.nitelikler,
+  bagli: z.array(ortakKartBagi),
+  surum: surumSemasi,
+  guncelleme: zamanSemasi,
+});
+export type OrtakAlternatifKarti = z.output<typeof ortakAlternatifKarti>;
+export const ortakKartlarCevabi = z.object({ kartlar: z.array(ortakAlternatifKarti) });
+export type OrtakKartlarCevabi = z.output<typeof ortakKartlarCevabi>;
+export const ortakKartParametresi = z.object({ id: z.coerce.number<number>().int().positive() });
+export const ortakKartKaydetGovdesi = z.object({
+  id: kartNo.optional(),
+  surum: surumSemasi.optional(),
+  ad: z.string().trim().min(1).max(80),
+  tur: z.enum(MUADIL_TURLERI),
+  kullanimYerleri,
+  notu: kisaNot,
+  nitelikler: z.array(setNiteligi).min(1).max(SET_NITELIKLERI.length),
+  // Bağlı malzemelerden birinde eşik üstü kart uyarsa işaret ister (K5; hedef başına).
+  genisOnay: z.boolean(),
+}).strict();
+export type OrtakKartKaydetGovdesi = z.input<typeof ortakKartKaydetGovdesi>;
+export const ortakKartKaydetCevabi = z.object({ id: z.number().int(), bagli: z.array(ortakKartBagi) });
+export type OrtakKartKaydetCevabi = z.output<typeof ortakKartKaydetCevabi>;
+export const ortakKartKaldirGovdesi = z.object({ ...beklenenSurum }).strict();
+// Bağla: her hedef malzemenin okunan sürümü gelir; biri değiştiyse ya da biri tutmazsa hiçbiri bağlanmaz.
+export const ortakKartBaglaGovdesi = z.object({
+  surum: surumSemasi,
+  hedefler: z.array(z.object({ no: kartNo, surum: surumSemasi }).strict()).min(1).max(200)
+    .refine((l) => new Set(l.map((h) => h.no)).size === l.length, 'Aynı kart iki kez seçilmiş.'),
+  genisOnay: z.boolean(),
+}).strict();
+export type OrtakKartBaglaGovdesi = z.input<typeof ortakKartBaglaGovdesi>;
+export const ortakKartBaglaCevabi = z.object({ baglar: z.array(ortakKartBagi) });
+export type OrtakKartBaglaCevabi = z.output<typeof ortakKartBaglaCevabi>;
+export const alternatifSetiAyirGovdesi = z.object({ ...beklenenSurum }).strict();
 
 export const seciliAlternatifKaydetGovdesi = z.object({
   anaNo: kartNo, alternatifNo: kartNo, tur: z.enum(MUADIL_TURLERI), kullanimYerleri, notu: kisaNot, surum: surumSemasi.optional(),

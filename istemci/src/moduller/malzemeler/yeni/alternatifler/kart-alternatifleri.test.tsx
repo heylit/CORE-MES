@@ -40,7 +40,7 @@ const BOLUM: KartAlternatifleriCevabi = {
 };
 // 3572-1: bir set (iki uyan kart, biri tekil satırlı), bir elle kart, bir önerilmeyen.
 const SET: KartAlternatifleriCevabi['setler'][number] = {
-  id: 7, ad: 'ORN Kalın çubuk', tur: 'tam', sira: 0, kullanimYerleri: ['talep', 'satin_alma', 'uretim'], notu: 'ORN fazla talaş', genisOnay: false,
+  id: 7, ad: 'ORN Kalın çubuk', tur: 'tam', sira: 0, kullanimYerleri: ['talep', 'satin_alma', 'uretim'], notu: 'ORN fazla talaş', genisOnay: false, ortakKart: null,
   nitelikler: [{ nitelik: 'form', kip: null, degerler: ['cubuk'], alt: null, ust: null, payAlt: null, payUst: null }, { nitelik: 'd', kip: null, degerler: null, alt: 50, ust: 56, payAlt: null, payUst: null }],
   uyanSayisi: 2, surum: 2, guncelleme: '2026-11-22T18:00:00Z',
   uyanlar: [

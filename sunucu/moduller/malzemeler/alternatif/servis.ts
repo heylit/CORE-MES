@@ -6,7 +6,8 @@ import type {
   AlternatifBaglami, AlternatifKarti, AlternatifKuraliKaydetGovdesi, AlternatifSeti, AlternatifSetiKaydetGovdesi, AlternatifSetiKopyalaCevabi,
   AlternatifSetiKopyalaGovdesi, AlternatifSirasiGovdesi,
   AlternatifTanimlariCevabi, AlternatifZarfi, KabulSiniriKaydetGovdesi, GrupSinirlariCevabi, KartAlternatifleriCevabi, KartZarfiCevabi,
-  KullanimYeri, MuadilTuru, OnerilmesinGovdesi, SeciliAlternatif, SeciliAlternatifKaydetGovdesi, SetNiteligiYazimi, SetOnizlemeCevabi, SetUyanKarti,
+  KullanimYeri, MuadilTuru, OnerilmesinGovdesi, OrtakKartBaglaCevabi, OrtakKartBaglaGovdesi, OrtakKartBagi, OrtakKartKaydetCevabi,
+  OrtakKartKaydetGovdesi, OrtakKartlarCevabi, SeciliAlternatif, SeciliAlternatifKaydetGovdesi, SetNiteligiYazimi, SetOnizlemeCevabi, SetUyanKarti,
 } from '#paylasilan/sozlesme/malzeme-alternatifleri.ts';
 import { GENIS_SET_ESIGI, SINIR_NITELIKLERI, type AlternatifKartiSecenegi } from '#paylasilan/sozlesme/malzeme-alternatifleri.ts';
 import { alternatifOzeti } from '#paylasilan/malzeme-alternatif-ozeti.ts';
@@ -19,6 +20,8 @@ import {
 import * as s from './sorgular.ts';
 
 const KAPSAM_ADI = { aile: 'Aile', sinif: 'Sınıf', kalite: 'Kalite' } as const;
+// 4089 a: bağlı set yalnız ortak karttan değişir; malzemeye özel değişiklik için önce ayrılır.
+export const ORTAK_BAGLI = 'Bu alternatif kartı ortak karta bağlı; ortak kartı değiştirin ya da önce Ayır deyin.';
 
 const KISITLAR = {
   malzeme_alternatif_kurali_kapsam_tek: { ileti: 'Bu kapsam için kural zaten var.', alan: 'kapsam' },
@@ -260,6 +263,7 @@ const SET_KISITLARI = {
 export async function setKaydet(db: Db, k: Kullanici, g: AlternatifSetiKaydetGovdesi): Promise<{ id: number; tur: MuadilTuru; uyanSayisi: number }> {
   if ((g.id === undefined) !== (g.surum === undefined)) throw dogrulama('Var olan seti değiştirirken kimlik ve sürüm birlikte gelir.', 'surum');
   await s.anaKilidi(db, g.anaNo);
+  if (g.id !== undefined && ((await s.setGetir(db, g.id))?.ortakKartId ?? null) !== null) throw dogrulama(ORTAK_BAGLI, 'id');
   const r = await setAnaKarti(db, g.anaNo);
   const hata = setHatasi(g.nitelikler);
   if (hata) throw dogrulama(hata.ileti, hata.alan === 'nitelikler' ? 'nitelikler' : `nitelikler.${hata.alan}`);
@@ -479,4 +483,131 @@ export async function grupSinirlari(db: Db): Promise<GrupSinirlariCevabi> {
     siniri: (await s.siniri(db)).filter((x) => x.kapsamTuru !== 'kart').map((x) => ({ ...x, degerler: x.degerler === null ? null : [...x.degerler] })),
     kapsamlar: await s.kapsamSayilari(db),
   };
+}
+
+// 4089 a (elle bağlama): ortak alternatif kartları. Ortak kart bir kez yazılır; bağlı her malzemede bir alternatif kartı (set) içeriğini
+// taşır. Ortak kart değişince bağlı setler aynı işlemde yeniden yazılır; motor, talep, satın alma ve üretim seti okumaya devam eder.
+// Birebir ve Pay her malzemenin kendi değerini izler; Aralık mutlak kalır ve her malzemenin ölçüsünü içermelidir (kopyadaki K1 kuralı).
+// Uyan sayımı, geniş eşik ve tür (malzemenin kabul sınırında şartlıysa şartlı) malzeme başına; biri tutmazsa hiçbiri yazılmaz.
+const ORTAK_KISITLARI = {
+  ...SET_KISITLARI,
+  malzeme_ortak_alternatif_karti_ad_tek: { ileti: 'Bu adla ortak kart zaten var.', alan: 'ad' },
+  malzeme_ortak_alternatif_karti_niteligi_sira: { ileti: 'En az en çoktan büyük olamaz.', alan: 'nitelikler' },
+  malzeme_ortak_alternatif_karti_niteligi_bicim: { ileti: 'Liste alanına değer, ölçüye en az ya da en çok girilir.', alan: 'nitelikler' },
+  malzeme_alternatif_seti_ortak_tek: { ileti: 'Ortak kart bu malzemeye zaten bağlı.', alan: 'hedefler' },
+} as const;
+
+interface OrtakIcerik { ad: string; tur: MuadilTuru; kullanimYerleri: readonly KullanimYeri[]; notu: string | null; nitelikler: readonly SetNiteligiSatiri[] }
+
+// Bir malzeme için ortak kartın set yazımı; tutmazsa malzemenin kodu iletide.
+async function ortakHedefYazimi(db: Db, o: OrtakIcerik, anaNo: number, adaylar: readonly s.SetAdaySatiri[], ana: SetKarti | null,
+  genisOnay: boolean): Promise<s.SetYazimi> {
+  const h = await s.zarfKarti(db, anaNo);
+  if (!h || h.tur !== 'hammadde') throw dogrulama(`#${String(anaNo)} hammadde kartı değil ya da bulunamadı.`, 'hedefler');
+  const etiket = h.kod ?? `#${String(anaNo)}`;
+  const aralik = kopyaAralikHatasi(o.nitelikler, ana?.olcu ?? {});
+  if (aralik !== null) throw dogrulama(`${etiket}: ${aralik}.`, 'hedefler');
+  const uyanSayi = setUyanlari(o.nitelikler, anaNo, adaylar, ana).length;
+  if (uyanSayi > GENIS_SET_ESIGI && !genisOnay) {
+    throw dogrulama(`${etiket} için ${String(uyanSayi)} kart uyar; kaydetmek için "Bu kadar geniş olduğunu biliyorum" işaretleyin.`, 'genisOnay');
+  }
+  return {
+    anaNo, ad: o.ad, tur: setTuru(o.tur, o.nitelikler, await zarfOku(db, h)), kullanimYerleri: o.kullanimYerleri, notu: o.notu, uyanSayi,
+    genisOnay: uyanSayi > GENIS_SET_ESIGI,
+  };
+}
+
+const bagCevabi = (b: s.OrtakBagSatiri): OrtakKartBagi => ({ setId: b.setId, anaNo: b.anaNo, kod: b.kod, ad: b.ad, uyanSayisi: b.uyanSayi, tur: b.tur });
+
+export async function ortakKartlar(db: Db): Promise<OrtakKartlarCevabi> {
+  const kartlar = await s.ortakKartlar(db);
+  const baglar = await s.ortakBaglari(db);
+  return {
+    kartlar: kartlar.map((o) => ({ ...o, bagli: baglar.filter((b) => b.ortakKartId === o.id).map(bagCevabi) })),
+  };
+}
+
+export async function ortakKartKaydet(db: Db, k: Kullanici, g: OrtakKartKaydetGovdesi): Promise<OrtakKartKaydetCevabi> {
+  if ((g.id === undefined) !== (g.surum === undefined)) throw dogrulama('Var olan ortak kartı değiştirirken kimlik ve sürüm birlikte gelir.', 'surum');
+  const nitelikler = g.nitelikler.map((x) => ({ ...x, kip: x.kip ?? null, payAlt: x.payAlt ?? null, payUst: x.payUst ?? null }));
+  const hata = setHatasi(nitelikler);
+  if (hata) throw dogrulama(hata.ileti, hata.alan === 'nitelikler' ? 'nitelikler' : `nitelikler.${hata.alan}`);
+  const icerik: OrtakIcerik = { ad: g.ad, tur: g.tur, kullanimYerleri: g.kullanimYerleri, notu: g.notu, nitelikler };
+  return kisitKorumali(ORTAK_KISITLARI, async () => {
+    if (g.id === undefined) {
+      const id = await s.ortakKartEkle(db, icerik, k.id);
+      await s.ortakKartNitelikleriYaz(db, id, nitelikler);
+      return { id, bagli: [] };
+    }
+    const id = g.id;
+    await s.ortakKartKilidi(db, id);
+    if (!(await s.ortakKartGuncelle(db, id, icerik, g.surum!, k.id))) throw (await s.ortakKart(db, id)) ? eskiSurum() : bulunamadi('Ortak kart bulunamadı.');
+    await s.ortakKartNitelikleriYaz(db, id, nitelikler);
+    const baglar = await s.ortakBaglari(db, id);
+    if (baglar.length > 0) {
+      const analar = baglar.map((b) => b.anaNo).sort((a, b) => a - b);
+      for (const no of analar) await s.anaKilidi(db, no);
+      const adaylar = await s.setAdaylari(db);
+      const anaKartlar = await anaSetKartlari(db, analar);
+      for (const b of baglar) {
+        const yazim = await ortakHedefYazimi(db, icerik, b.anaNo, adaylar, anaKartlar.get(b.anaNo) ?? null, g.genisOnay);
+        // Bağlı set yalnız buradan yazılır; satır ana kilidin altında okunduğu için sürümü güncel.
+        const guncel = (await s.setGetir(db, b.setId))!;
+        if (!(await s.setGuncelle(db, b.setId, yazim, guncel.surum, k.id))) throw eskiSurum();
+        await s.setNitelikleriYaz(db, b.anaNo, b.setId, nitelikler);
+      }
+    }
+    return { id, bagli: (await s.ortakBaglari(db, id)).map(bagCevabi) };
+  });
+}
+
+// Ortak kart kalkınca bağlı setler silinmez: her biri o anki haliyle malzemenin kendi kartı kalır (Ayır ile aynı).
+export async function ortakKartKaldir(db: Db, k: Kullanici, id: number, surum: number): Promise<{ tamam: true }> {
+  await s.ortakKartKilidi(db, id);
+  const o = await s.ortakKart(db, id);
+  if (!o) throw bulunamadi('Ortak kart bulunamadı.');
+  if (o.surum !== surum) throw eskiSurum();
+  for (const b of await s.ortakBaglari(db, id)) {
+    await s.anaKilidi(db, b.anaNo);
+    if (!(await s.setAyir(db, b.setId, (await s.setGetir(db, b.setId))!.surum, k.id))) throw eskiSurum();
+  }
+  if (!(await s.ortakKartSil(db, id, surum))) throw eskiSurum();
+  return { tamam: true };
+}
+
+// Elle bağlama: seçilen her malzemede ortak karta bağlı yeni alternatif kartı açılır (yeni malzeme kendiliğinden bağlanmaz).
+export async function ortakKartBagla(db: Db, k: Kullanici, id: number, g: OrtakKartBaglaGovdesi): Promise<OrtakKartBaglaCevabi> {
+  await s.ortakKartKilidi(db, id);
+  const o = await s.ortakKart(db, id);
+  if (!o) throw bulunamadi('Ortak kart bulunamadı.');
+  if (o.surum !== g.surum) throw eskiSurum();
+  const okunan = new Map(g.hedefler.map((h) => [h.no, h.surum]));
+  const hedefler = [...okunan.keys()].sort((a, b) => a - b);
+  for (const no of hedefler) await s.anaKilidi(db, no);
+  for (const no of hedefler) {
+    const surum = await s.kartSurumu(db, no);
+    if (surum === null) throw bulunamadi(`#${String(no)} bulunamadı.`);
+    if (surum !== okunan.get(no)) throw eskiSurum();
+  }
+  const adaylar = await s.setAdaylari(db);
+  const anaKartlar = await anaSetKartlari(db, hedefler);
+  const yeni: number[] = [];
+  await kisitKorumali(ORTAK_KISITLARI, async () => {
+    for (const no of hedefler) {
+      const yazim = await ortakHedefYazimi(db, o, no, adaylar, anaKartlar.get(no) ?? null, g.genisOnay);
+      const setId = await s.setEkle(db, yazim, await s.sonrakiSira(db, no), k.id, id);
+      await s.setNitelikleriYaz(db, no, setId, o.nitelikler);
+      yeni.push(setId);
+    }
+  });
+  return { baglar: (await s.ortakBaglari(db, id)).filter((b) => yeni.includes(b.setId)).map(bagCevabi) };
+}
+
+export async function setAyir(db: Db, k: Kullanici, id: number, surum: number): Promise<{ tamam: true }> {
+  const var_ = await s.setGetir(db, id);
+  if (!var_) throw bulunamadi('Alternatif kartı bulunamadı.');
+  await s.anaKilidi(db, var_.anaNo);
+  if (var_.ortakKartId === null) throw dogrulama('Bu alternatif kartı ortak karta bağlı değil.', 'id');
+  if (!(await s.setAyir(db, id, surum, k.id))) throw eskiSurum();
+  return { tamam: true };
 }
