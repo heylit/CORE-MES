@@ -32,6 +32,11 @@ for (const l of LISTELER) {
     });
     await ac(l.yol);
     const dugme = page.getByRole('button', { name: "Logo'da ara" });
+    // Satın alma listeleri düğmeyi merkezin ilk yüklemesi (açılış + onaylı liste) bitince çizer; CI yükünde bu `ac`
+    // döndükten sonra 10 sn'yi aşabildi (4040). Yükleme hatası zaman aşımı gibi değil, adıyla düşsün.
+    const baglanamadi = page.getByRole('heading', { name: 'Sunucuya bağlanılamadı' });
+    await expect(dugme.or(baglanamadi)).toBeVisible({ timeout: 25_000 });
+    await expect(baglanamadi, 'satın alma merkezi yüklenemedi').toHaveCount(0);
     await expect(dugme).toHaveCount(1);
     await expect(dugme).toBeVisible();
     expect((await tasmaOlc(page)).belge, 'yatay taşma').toBeLessThanOrEqual(0);
