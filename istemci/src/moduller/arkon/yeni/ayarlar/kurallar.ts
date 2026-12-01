@@ -1,7 +1,7 @@
 import { cagriBanaMi, type CagriEkiplerim } from '../../../../../../arkon/web/src/data/cagri-ekiplerim.ts';
 import { tesisListesi, tmiListesiSaltOkunur } from '../../../../../../arkon/web/src/data/tmi-listeleri.ts';
 import { ROLLER } from '../cekirdek/sabitler.ts';
-import type { Perm, Role, User } from '../cekirdek/tipler.ts';
+import type { Perm, Policy, Role, User } from '../cekirdek/tipler.ts';
 
 // Ayarlar ve çağrı bandının saf kuralları (giris-ayarlar-spc.ts SettingsApp, callForMe; ayarlar-uretim.ts AuditView).
 // Yeni ekran hep sunucuya bağlıdır: yerel kipin düzenleyicileri (tesis, nedenler, vardiya, sunucu adresi) burada yoktur.
@@ -96,4 +96,11 @@ export function gunlukSuz<S extends GunlukSatiri>(satirlar: readonly S[], alan: 
   const q = kucuk(ara);
   return satirlar.filter((r) => (!alan || r.area === alan)
     && (!q || kucuk([r.action, r.target, r.detail, r.userName].join(' ')).includes(q)));
+}
+
+// Kayıtlı kurallardan farklı ayar sayısı (kayıt çubuğu). Ara onay kaydı yoksa açık sayılır (ekran da öyle gösterir).
+export function kuralFarki(kayitli: Policy, yeni: Policy): number {
+  const anahtarlar = new Set([...Object.keys(kayitli), ...Object.keys(yeni)] as (keyof Policy)[]);
+  const deger = (p: Policy, k: keyof Policy) => (k === 'fpRestart' ? p.fpRestart !== false : p[k]);
+  return [...anahtarlar].filter((k) => deger(kayitli, k) !== deger(yeni, k)).length;
 }

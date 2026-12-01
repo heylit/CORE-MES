@@ -7,7 +7,7 @@ import { ELLE_YAZILIR, STATU, STATU_KAYNAGI } from './adim-durumu.ts';
 import { useAdimKomutu } from './adim-komutu.ts';
 import { GEREKCE_EN_AZ, hedefMesaji } from './adim-tablosu.ts';
 import {
-  emirKapali, gerekceYeterli, gorunenStatu, hazirlikOzeti, hazirlikOzetMetni, maddeDugmeleri, maddeGeriAlKomutu, maddeIslemi, statuKisaAdi,
+  emirKapali, gerekceYeterli, gorunenStatu, hazirlikOzeti, maddeleriAyir, hazirlikOzetMetni, maddeDugmeleri, maddeGeriAlKomutu, maddeIslemi, statuKisaAdi,
   type Kalem, type MatrisMaddesi,
 } from './adim-matrisi.ts';
 import { HazirlikCubugu } from './HazirlikCubugu.tsx';
@@ -112,41 +112,55 @@ export function HucrePaneli({ kalem, yazabilir, katli, statuYaz, mesgul, kapat, 
   };
 
   const ozet = hazirlikOzeti(adim);
+  const { gerekli, gerekmez } = maddeleriAyir(adim.maddeler);
+  // 4076-1: panel matrisin altında tam genişlikte açılır; solda emir ve statü, sağda hazırlık maddeleri. Gerekmeyen maddeler tek satırda katlıdır.
   const icerik = (
-    <>
-      {/* Başlığın hemen altında: geç yüklenen "Bu OP'ye özel" bölümü aşağıda büyür, bağlantı yerinden kaymaz. */}
-      <Link className="tc-dugme tc-dugme-ikincil tc-dugme-normal tc-am-emri-ac" to={`/adim-durumu?emir=${String(emir.emirId)}`}>Emri aç</Link>
-      <p className="tc-emir-not">{emir.urun.ad}{emir.teslim === null ? '' : ` · termin ${tarihMetni(emir.teslim)}`}</p>
-      <div className="tc-am-panel-durum">
-        <Rozet ton={STATU[g].ton}><Simge ad={STATU[g].simge} boyut="k" />{katli ? statuKisaAdi(g, STATU[g].ad) : STATU[g].ad}</Rozet>
-        <Rozet ton="pasif">{adim.elle === null ? 'otomatik' : 'elle yazıldı'}</Rozet>
-        <span className="tc-am-panel-hz" aria-label={hazirlikOzetMetni(ozet)}><HazirlikCubugu adim={adim} /></span>
-      </div>
-      {duzenler && (
-        <div className="tc-am-panel-statu">
-          <Secim etiket="Statü değiştir" bosSecenek="Otomatik (sistem)" value={adim.elle?.statu ?? ''} disabled={mesgul}
-            onChange={(o) => {
-              const v = o.target.value as ElleYazilanStatu | '';
-              if (v === '') { if (adim.elle !== null) statuYaz(kalem, null); } else statuYaz(kalem, v);
-            }}
-            secenekler={ELLE_YAZILIR.map((x) => ({ deger: x, baslik: STATU[x].ad }))} />
-          <Dugme simge="rotate" disabled={mesgul || adim.elle === null} onClick={() => { statuYaz(kalem, null); }}>Otomatiğe dön</Dugme>
+    <div className="tc-am-panel-ic">
+      <div className="tc-am-panel-sol">
+        {/* Başlığın hemen altında: geç yüklenen "Bu OP'ye özel" bölümü aşağıda büyür, bağlantı yerinden kaymaz. */}
+        <Link className="tc-dugme tc-dugme-ikincil tc-dugme-normal tc-am-emri-ac" to={`/adim-durumu?emir=${String(emir.emirId)}`}>Emri aç</Link>
+        <p className="tc-emir-not">{emir.urun.ad}{emir.teslim === null ? '' : ` · termin ${tarihMetni(emir.teslim)}`}</p>
+        <div className="tc-am-panel-durum">
+          <Rozet ton={STATU[g].ton}><Simge ad={STATU[g].simge} boyut="k" />{katli ? statuKisaAdi(g, STATU[g].ad) : STATU[g].ad}</Rozet>
+          <Rozet ton="pasif">{adim.elle === null ? 'otomatik' : 'elle yazıldı'}</Rozet>
+          <span className="tc-am-panel-hz" aria-label={hazirlikOzetMetni(ozet)}><HazirlikCubugu adim={adim} /></span>
         </div>
-      )}
-      <dl className="tc-am-ayrinti">
-        <dt>Sistem</dt><dd>{STATU[adim.sistemStatusu].ad}<small>{STATU_KAYNAGI[adim.sistemStatusu]}</small></dd>
-        <dt>İlerleme</dt><dd>{adim.yapilan} / {adim.hedef}</dd>
-        <dt>Elle</dt>
-        <dd>{adim.elle === null ? 'Yok (otomatik)' : <>{STATU[adim.elle.statu].ad}<small>{adim.elle.kisiAdi ?? 'Kişi'} · {zamanMetni(adim.elle.zaman)}{adim.elle.not === null || adim.elle.not === '' ? '' : ` · ${adim.elle.not}`}</small></>}</dd>
-      </dl>
-      {kapali && <p className="tc-emir-not">Emir bitti; elle statü ve hazırlık yazılmaz.</p>}
-      {!yazabilir && <p className="tc-emir-not"><Simge ad="lock" boyut="k" /> Yazma yetkiniz yok.</p>}
-      <section className="tc-am-bolum" aria-label="Hazırlık maddeleri">
-        <h4>Hazırlık maddeleri</h4>
-        {adim.maddeler.length === 0 ? <p className="tc-emir-not">Bu adımın hazırlık maddesi yok.</p> : <ul className="tc-am-maddeler">{adim.maddeler.map(maddeSatiri)}</ul>}
-      </section>
-      <OpOzelBolumu emirId={emir.emirId} isEmriId={adim.isEmriId} duzenler={duzenler} maddeler={adim.maddeler} yenile={yenile} />
-    </>
+        {duzenler && (
+          <div className="tc-am-panel-statu">
+            <Secim etiket="Statü değiştir" bosSecenek="Otomatik (sistem)" value={adim.elle?.statu ?? ''} disabled={mesgul}
+              onChange={(o) => {
+                const v = o.target.value as ElleYazilanStatu | '';
+                if (v === '') { if (adim.elle !== null) statuYaz(kalem, null); } else statuYaz(kalem, v);
+              }}
+              secenekler={ELLE_YAZILIR.map((x) => ({ deger: x, baslik: STATU[x].ad }))} />
+            <Dugme simge="rotate" disabled={mesgul || adim.elle === null} onClick={() => { statuYaz(kalem, null); }}>Otomatiğe dön</Dugme>
+          </div>
+        )}
+        <dl className="tc-am-ayrinti">
+          <dt>Sistem</dt><dd>{STATU[adim.sistemStatusu].ad}<small>{STATU_KAYNAGI[adim.sistemStatusu]}</small></dd>
+          <dt>İlerleme</dt><dd>{adim.yapilan} / {adim.hedef}</dd>
+          <dt>Elle</dt>
+          <dd>{adim.elle === null ? 'Yok (otomatik)' : <>{STATU[adim.elle.statu].ad}<small>{adim.elle.kisiAdi ?? 'Kişi'} · {zamanMetni(adim.elle.zaman)}{adim.elle.not === null || adim.elle.not === '' ? '' : ` · ${adim.elle.not}`}</small></>}</dd>
+        </dl>
+        {kapali && <p className="tc-emir-not">Emir bitti; elle statü ve hazırlık yazılmaz.</p>}
+        {!yazabilir && <p className="tc-emir-not"><Simge ad="lock" boyut="k" /> Yazma yetkiniz yok.</p>}
+      </div>
+      <div className="tc-am-panel-sag">
+        <section className="tc-am-bolum" aria-label="Hazırlık maddeleri">
+          <h4>Hazırlık maddeleri{adim.maddeler.length > 0 ? ` · ${String(gerekli.length)} gerekli` : ''}</h4>
+          {adim.maddeler.length === 0 ? <p className="tc-emir-not">Bu adımın hazırlık maddesi yok.</p>
+            : gerekli.length === 0 ? <p className="tc-emir-not">Bu adımda gerekli madde yok.</p>
+              : <ul className="tc-am-maddeler">{gerekli.map(maddeSatiri)}</ul>}
+          {gerekmez.length > 0 && (
+            <details className="tc-am-gerekmez">
+              <summary>Gerekmeyen {gerekmez.length} madde</summary>
+              <ul className="tc-am-maddeler" aria-label="Gerekmeyen maddeler">{gerekmez.map(maddeSatiri)}</ul>
+            </details>
+          )}
+        </section>
+        <OpOzelBolumu emirId={emir.emirId} isEmriId={adim.isEmriId} duzenler={duzenler} maddeler={adim.maddeler} yenile={yenile} />
+      </div>
+    </div>
   );
   if (katli) {
     return (

@@ -59,7 +59,10 @@ test.describe('planlama', () => {
     await expect(farklar.getByText("Bu OP'de gerekmez")).toBeVisible();
     await expect(hucre).toHaveAttribute('aria-label', /şablondan 2 fark/);
     // K1: OP'de gerekmez yazılan madde panelde "Bu OP'de gerekmiyor" olur ve hücredeki hazırlık sayısından düşer; seçim listesi etkisiz maddeyi sunmaz.
-    await expect(page.getByRole('region', { name: 'Hazırlık maddeleri' }).getByText("Bu OP'de gerekmiyor").first()).toBeVisible();
+    // 4076-1: gerekmeyen madde katlı listededir; açılınca görünür.
+    const maddeler = page.getByRole('region', { name: 'Hazırlık maddeleri' });
+    await maddeler.getByText(/^Gerekmeyen \d+ madde$/).click();
+    await expect(maddeler.getByRole('list', { name: 'Gerekmeyen maddeler' }).getByText("Bu OP'de gerekmiyor").first()).toBeVisible();
     await expect(fark.getByLabel('Şablon maddesi').locator('option', { hasText: maddeAdi })).toHaveCount(0);
     await expect(page.getByRole('list', { name: 'Hazırlık kareleri' })).toContainText('şablondan N fark');
     await farklar.scrollIntoViewIfNeeded();

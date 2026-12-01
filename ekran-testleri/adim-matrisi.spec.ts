@@ -110,6 +110,44 @@ test.describe('kalite (yalniz okur)', () => {
 });
 
 // Düzeltme turu (3604): çoklu seçimde panel kapanır, toplu şerit ile sonuç şeridi aynı kapta durur, emir sütunu sabittir.
+// 4076-1: ayrıntı matrisin altında tam genişlikte açılır ve ekranın yarısını geçmez (yanda aşağı uzayan panel kullanılamıyordu);
+// gerekmeyen maddeler tek satırda katlıdır, açılınca görünür.
+test('Panel: matrisin altında tam genişlikte, ekranın yarısını geçmez; gerekmeyen maddeler katlı', async ({ page, ac }) => {
+  await ac('/adim-durumu');
+  const { width: genislik, height: yukseklik } = page.viewportSize() ?? { width: 0, height: 0 };
+  const hucre = page.getByRole('table').getByRole('button', { name: /^\S+, OP \d+/ }).first();
+  await hucre.click();
+  const panel = page.getByRole('complementary', { name: 'Adım ayrıntısı' });
+  await expect(panel).toBeVisible();
+  if (genislik >= 768) {
+    // Arayüz 2 bakışı: panel matrisi örtmez; seçili hücre panel açıkken görünür ve tıklanabilir kalır, panelin başı da ekrandadır.
+    await expect.poll(async () => hucre.evaluate((h) => {
+      const k = h.getBoundingClientRect();
+      const ust = document.elementFromPoint(k.left + k.width / 2, k.top + k.height / 2);
+      return ust !== null && h.contains(ust);
+    }), { message: 'seçili hücre örtülmez' }).toBe(true);
+    const ph = await panel.boundingBox();
+    expect(ph?.y ?? yukseklik, 'panelin başı ekranda').toBeLessThan(yukseklik);
+  }
+  const maddeler = panel.getByRole('region', { name: 'Hazırlık maddeleri' });
+  if (genislik < 768) await expect(maddeler).toBeVisible();
+  else {
+    const matris = (await page.getByRole('region', { name: 'Adım matrisi' }).boundingBox()) ?? { x: 0, y: 0, width: 0, height: 0 };
+    const p = (await panel.boundingBox()) ?? { x: 0, y: 0, width: 0, height: 0 };
+    expect(p.width, 'panel matris kadar geniş').toBeGreaterThanOrEqual(matris.width * 0.95);
+    expect(Math.abs(p.x - matris.x), 'panel matrisle aynı hizada başlar').toBeLessThanOrEqual(8);
+    expect(p.y + p.height / 2, 'panel matrisin yanında değil altında').toBeGreaterThan(matris.y + matris.height / 2);
+    expect(p.height, 'panel ekranın yarısını çok geçmez').toBeLessThanOrEqual(yukseklik * 0.55);
+  }
+  const ozet = maddeler.getByText(/^Gerekmeyen \d+ madde$/);
+  await expect(ozet).toBeVisible();
+  const gerekmeyenler = maddeler.getByRole('list', { name: 'Gerekmeyen maddeler' });
+  await expect(gerekmeyenler).toBeHidden();
+  await ozet.click();
+  await expect(gerekmeyenler.getByText("Bu OP'de gerekmiyor").first()).toBeVisible();
+  await sayfaTasmaz(page);
+});
+
 test('Çoklu seçimde panel kapanır; seçili şerit ve sonuç şeridi aynı yerde; görüntü alınır', async ({ page, ac }) => {
   const genislik = page.viewportSize()?.width ?? 0;
   const klasor = process.env['TMIV2_EKRAN_GORUNTU_KLASORU'];
@@ -131,17 +169,18 @@ test('Çoklu seçimde panel kapanır; seçili şerit ve sonuç şeridi aynı yer
   await hucre.click();
   const panel = page.getByRole('complementary', { name: 'Adım ayrıntısı' });
   await expect(panel).toBeVisible();
-  // "Emri aç" başlığın hemen altında: geç yüklenen bölümler onu aşağı itmez; 44 px dokunma hedefi.
+  // "Emri aç" başlığın hemen altında: geç yüklenen bölümler onu aşağı itmez; 44 px dokunma hedefi. 768 ve üstünde maddeler sağ sütundadır (4076-1),
+  // "Emri aç" sol sütunun başında, madde başlığıyla aynı hizada ya da üstünde kalır.
   const emriAc = await panel.getByRole('link', { name: 'Emri aç' }).boundingBox();
-  const maddeBasligi = await panel.getByRole('heading', { name: 'Hazırlık maddeleri' }).boundingBox();
-  expect(emriAc !== null && maddeBasligi !== null && emriAc.y < maddeBasligi.y).toBe(true);
+  const maddeBasligi = await panel.getByRole('heading', { name: /^Hazırlık maddeleri/ }).boundingBox();
+  expect(emriAc !== null && maddeBasligi !== null && emriAc.y <= maddeBasligi.y + (telefon ? -1 : 8)).toBe(true);
   expect(emriAc?.height ?? 0).toBeGreaterThanOrEqual(44);
   if (telefon) {
     // 360: ayrıntı alttaki yapışan şeridin içinde, katlanır.
     expect(await panel.evaluate((e) => e.closest('.tc-am-seritlar') !== null)).toBe(true);
-    await panel.locator('summary').click();
+    await panel.locator('summary').first().click();
     await expect(panel.getByRole('link', { name: 'Emri aç' })).toBeHidden();
-    await panel.locator('summary').click();
+    await panel.locator('summary').first().click();
     await expect(panel.getByRole('link', { name: 'Emri aç' })).toBeVisible();
   }
   await resim('1-tek-secim-panel');

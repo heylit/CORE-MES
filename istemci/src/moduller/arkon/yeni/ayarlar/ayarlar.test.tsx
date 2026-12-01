@@ -54,8 +54,15 @@ describe('A6 Ayarlar', () => {
     const b = await bolum();
     await altSekmeler(b);
     const anahtar = await within(b).findByRole('switch', { name: 'Terminale göndermede kalite onayı' });
+    const cubuk = within(b).getByRole('region', { name: 'Kaydedilmemiş kurallar' });
+    expect(cubuk.textContent).toContain('Değişiklik yok.');
     fireEvent.click(anahtar);
-    fireEvent.click(within(b).getByRole('button', { name: 'Kaydet' }));
+    expect(cubuk.textContent).toContain('1 değişiklik kaydedilmedi');
+    fireEvent.click(within(cubuk).getByRole('button', { name: 'Vazgeç' }));
+    expect(cubuk.textContent).toContain('Değişiklik yok.');
+    expect(within(cubuk).getByRole('button', { name: 'Kaydet' }).hasAttribute('disabled')).toBe(true);
+    fireEvent.click(anahtar);
+    fireEvent.click(within(cubuk).getByRole('button', { name: 'Kaydet' }));
     await waitFor(() => { expect(istekler.some((i) => i.yontem === 'POST' && i.yol === '/arkon/belgeler/kv/policy/yaz')).toBe(true); }, { timeout: 10000 });
     const yaz = istekler.find((i) => i.yol === '/arkon/belgeler/kv/policy/yaz');
     expect((yaz?.govde as { govde: { v: { approval: boolean } } }).govde.v.approval).toBe(true);

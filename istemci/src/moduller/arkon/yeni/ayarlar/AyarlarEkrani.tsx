@@ -16,7 +16,7 @@ import { ArkonBandi } from '../ortak/SaatSeridi.tsx';
 import { useArkon } from '../veri/baglam.ts';
 import {
   AYAR_SEKMELERI, GUNLUK_ALANLARI, GUNLUK_GOSTERIM, GUNLUK_GUNLERI, ayarGorunurlugu, gunlukSuz, ilkAyarSekmesi, kisiSirasi,
-  type AyarSekmesi, type GunlukSatiri,
+  kuralFarki, type AyarSekmesi, type GunlukSatiri,
 } from './kurallar.ts';
 import { TALIMAT_ONAYI_ACIKLAMASI, TALIMAT_ONAYI_ETIKETI, useTalimatOnayAyari } from '../../../uretim-emirleri/disari.ts';
 import './ayarlar.css';
@@ -279,7 +279,7 @@ function VardiyaListesi() {
 function DurusNedenleri() {
   const { ayarlar } = useArkon();
   return (
-    <div className="tc-ay6-liste">
+    <div className="tc-ay6-liste tc-ay6-cok">
       {ayarlar.durusNedenleri.map((r) => (
         <div key={r.code} className="tc-ay6-neden">
           <b className="tc-ay6-mono">{r.code}</b><span>{r.l}</span><Rozet ton={r.cat === 'p' ? 'tamam' : 'uyari'}>{r.cat === 'p' ? 'Planlı' : 'Plansız'}</Rozet>
@@ -293,7 +293,7 @@ function DurusNedenleri() {
 function HurdaNedenleri() {
   const { ayarlar } = useArkon();
   return (
-    <div className="tc-ay6-liste">
+    <div className="tc-ay6-liste tc-ay6-cok">
       {ayarlar.hurdaNedenleri.map((r) => (
         <div key={r.code} className="tc-ay6-neden"><b className="tc-ay6-mono">{r.code}</b><span>{r.l}</span></div>
       ))}
@@ -311,16 +311,15 @@ function KuralDuzenleyici() {
   const { ayarlar, depo, ayarlariYenile } = useArkon();
   const { bildir } = useBildirim();
   const [p, pYaz] = useState<Policy>(() => ({ ...ayarlar.kurallar }));
-  const [degisti, degistiYaz] = useState(false);
   const [mesgul, mesgulYaz] = useState(false);
-  const S = <K extends keyof Policy>(k: K, v: Policy[K]) => { pYaz((o) => ({ ...o, [k]: v })); degistiYaz(true); };
+  const S = <K extends keyof Policy>(k: K, v: Policy[K]) => { pYaz((o) => ({ ...o, [k]: v })); };
+  const degisen = kuralFarki(ayarlar.kurallar, p);
   const kaydet = async () => {
     mesgulYaz(true);
     try {
       await depo.DB.put('kv', p, 'policy');
       depo.Bus.send({ type: 'cfg' });
       ayarlariYenile();
-      degistiYaz(false);
       bildir('tamam', 'Çalışma kuralları kaydedildi');
     } catch (h) {
       bildir('hata', `Kaydedilemedi: ${h instanceof Error ? h.message : String(h)}`);
@@ -337,6 +336,7 @@ function KuralDuzenleyici() {
         <div key={k} className="tc-ay6-satir">
           <div className="tc-ay6-metin"><b>{l}</b><small>{d}</small></div>
           <div className="tc-ay6-sayi">
+            {/* Ad soldaki metinde yazılı; kutunun etiketi yalnız ekran okuyucuya kalır, rakamın üstüne binmez. */}
             <Girdi etiket={`${l} (dk)`} type="number" min={0} inputMode="numeric" value={p[k]} onChange={(e) => S(k, Math.max(0, Number(e.target.value) || 0))} />
           </div>
         </div>
@@ -356,7 +356,11 @@ function KuralDuzenleyici() {
         aciklama="Çalışmış işte son numune reddedilir, revizyon, istasyon, makine ya da paket içeriği (kontrol planı, adımlar, dokümanlar, süreler) değişirse Hazırlık yeniden başlatmada ilk parça onayı istenip istenmeyeceğine karar verir."
         acik={p.fpRestart !== false} degistir={(v) => S('fpRestart', v)}
       />
-      <div><Dugme tur="birincil" simge="check" disabled={!degisti} yukleniyor={mesgul} onClick={() => { void kaydet(); }}>Kaydet</Dugme></div>
+      <div className="tc-ay6-kaydet" role="region" aria-label="Kaydedilmemiş kurallar">
+        <b>{degisen === 0 ? 'Değişiklik yok.' : `${String(degisen)} değişiklik kaydedilmedi`}</b>
+        {degisen > 0 && <Dugme disabled={mesgul} onClick={() => { pYaz({ ...ayarlar.kurallar }); }}>Vazgeç</Dugme>}
+        <Dugme tur="birincil" simge="check" disabled={degisen === 0} yukleniyor={mesgul} onClick={() => { void kaydet(); }}>Kaydet</Dugme>
+      </div>
     </>
   );
 }
