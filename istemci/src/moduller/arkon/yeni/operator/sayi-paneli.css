@@ -71,33 +71,35 @@ button.tc-sp-govde { cursor: pointer; }
 }
 
 /* Alçak sayaçta (dizüstü, %130 yazı) sütun kaymadan sığar: önce kutular tek sıraya iner (geniş panelde), sonra panel ve kutular
-   sıkışır. Eşikler sayacın gerçek boyudur; sığmayan içerik tuşların altına binerdi (ekran testi ölçer). */
-@container sp-sayac (max-height: 340px) {
+   sıkışır. Eşikler sayacın gerçek boyudur ve %130 yazıda da sığacak kadar erken düşer; sığmayan içerik tuşların altına binerdi
+   (ekran testi ölçer). */
+@container sp-sayac (max-height: 460px) {
   .tc-sp-kutular .tc-ay1-tup-eylem .tc-ay1-tup-uzun { display: none; }
   .tc-sp-kutular .tc-ay1-tup-eylem .tc-ay1-tup-kisa { display: inline; }
   .tc-sp-alan { gap: var(--b-1); }
   .tc-sp { padding-block: var(--b-1); }
 }
-@container sp-sayac (max-height: 340px) {
+@container sp-sayac (max-height: 460px) {
   @container sp-alan (min-width: 400px) {
     .tc-sp-kutular { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--b-1); }
     .tc-ay1-sayac .tc-sp-kutular > .tc-ay1-gosterge { padding-inline: var(--b-2); }
   }
 }
-@container sp-sayac (max-height: 250px) {
+@container sp-sayac (max-height: 330px) {
   .tc-sp-etiket { display: none; }
   .tc-sp { gap: var(--pay-ince); }
   .tc-ay1-sayac .tc-sp-kutular > .tc-ay1-gosterge { min-block-size: 0; row-gap: 0; padding-block: var(--pay-ince); }
   .tc-ay1-sayac .tc-sp-kutular > .tc-ay1-gosterge > b { font-size: var(--yazi-m); }
 }
 
-/* En alçak sayaçta (1366x657 tarayıcı) yüzde ve Hatalı büyük sayının yanına çıkar, çubuk altta kalır. */
-@container sp-sayac (max-height: 230px) {
+/* En alçak sayaçta (1366x657 tarayıcı, dizüstünde %130 yazı) yüzde ve Hatalı büyük sayının yanına çıkar, sayı küçülür, çubuk altta kalır. */
+@container sp-sayac (max-height: 300px) {
   .tc-sp { grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: var(--b-2); }
   .tc-sp > :is(.tc-sp-cubuk, .tc-sp-cevrim) { grid-column: 1 / -1; }
-  .tc-sp-alt { grid-column: 2; grid-row: 1; flex-direction: column; align-items: flex-end; gap: 0; }
+  .tc-sp-alt { grid-column: 2; grid-row: 1; justify-content: flex-end; gap: 0 var(--b-2); }
   .tc-sp-alan, .tc-sp-kutular { gap: var(--pay-ince); }
   .tc-sp { padding-block: var(--pay-ince); }
+  .tc-sp-sayi { font-size: var(--yazi-xl); }
 }
 
 @media (prefers-reduced-motion: reduce) {

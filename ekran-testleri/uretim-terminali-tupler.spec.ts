@@ -176,16 +176,23 @@ test.describe('sayaç tüpleri ve teslim düğmeleri', () => {
   }
 
   // 4052 a: dizüstü boyunda ve %130 yazıda sol sütun kaydırmadan sığar; panel, kutular ve sayım tuşları birbirine binmez.
-  for (const [en, boy, buyuk, hesap] of [[1280, 800, false, 'ornek.operator1'], [1366, 768, false, 'ornek.operator1'], [1280, 720, false, 'ornek.operator1'], [1280, 800, true, 'ornek.operator1'], [1366, 657, false, 'ornek.operator1'], [1366, 657, false, 'ornek.yonetici'], [1366, 768, false, 'ornek.yonetici']] as const) {
+  for (const [en, boy, buyuk, hesap] of [[1280, 800, false, 'ornek.operator1'], [1366, 768, false, 'ornek.operator1'], [1280, 720, false, 'ornek.operator1'], [1280, 800, true, 'ornek.operator1'], [1280, 900, true, 'ornek.operator1'], [1366, 768, true, 'ornek.operator1'], [1280, 720, true, 'ornek.operator1'], [1366, 657, false, 'ornek.operator1'], [1366, 657, false, 'ornek.yonetici'], [1366, 768, false, 'ornek.yonetici']] as const) {
     test.describe(`${String(en)}x${String(boy)}${buyuk ? ' %130 yazı' : ''} ${hesap}`, () => {
       test.use({ hesap });
       test('sayaç sütunu sığar, kutu düğmeye binmez', async ({ page, ac }, bilgi) => {
         test.skip(bilgi.project.name !== 'g1280', 'pencere boyu testin kendisinde');
         await page.setViewportSize({ width: en, height: boy });
         if (hesap === 'ornek.yonetici') await page.addInitScript(() => { localStorage.setItem('arkon:station', JSON.stringify('ORN-TORNA-1')); });
+        // %130 yazı kullanıcı ayarı gibi ilk çizimden önce gelir; sonradan eklenen stil düzeni ilk boyuta göre bırakabilir.
+        if (buyuk) {
+          await page.addInitScript(() => document.addEventListener('DOMContentLoaded', () => {
+            const st = document.createElement('style');
+            st.textContent = ':root { --yazi-xs: 15.6px; --yazi-s: 18.2px; --yazi-m: 20.8px; --yazi-l: 23.4px; --yazi-xl: 31.2px; }';
+            document.head.appendChild(st);
+          }));
+        }
         await kur(page, true);
         await ac('/uretim-terminali');
-        if (buyuk) await page.addStyleTag({ content: ':root { --yazi-xs: 15.6px; --yazi-s: 18.2px; --yazi-m: 20.8px; --yazi-l: 23.4px; --yazi-xl: 31.2px; }' });
         await olc(page);
         await page.evaluate(() => { for (const e of document.querySelectorAll('*')) if (e.scrollTop) e.scrollTop = 0; window.scrollTo(0, 0); });
         expect(await yaziTasmasi(page), 'yazı kutusundan taşıyor').toEqual([]);
@@ -203,9 +210,13 @@ test.describe('sayaç tüpleri ve teslim düğmeleri', () => {
 
   // 4052 a: %130 yazıda da panel ve kutu yazıları kutusunda kalır; her düzende (1280, 768, 360).
   test('%130 yazıda kutu adları, sayılar ve düğmeler okunur, taşmaz', async ({ page, ac }) => {
+    await page.addInitScript(() => document.addEventListener('DOMContentLoaded', () => {
+      const st = document.createElement('style');
+      st.textContent = ':root { --yazi-xs: 15.6px; --yazi-s: 18.2px; --yazi-m: 20.8px; --yazi-l: 23.4px; --yazi-xl: 31.2px; }';
+      document.head.appendChild(st);
+    }));
     await kur(page, true);
     await ac('/uretim-terminali');
-    await page.addStyleTag({ content: ':root { --yazi-xs: 15.6px; --yazi-s: 18.2px; --yazi-m: 20.8px; --yazi-l: 23.4px; --yazi-xl: 31.2px; }' });
     await olc(page);
   });
 
