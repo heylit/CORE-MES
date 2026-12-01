@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import type { PlanlanabilirlikCevabi, RotaPlanlanabilirlikCevabi } from '#paylasilan/sozlesme/plan.ts';
@@ -17,6 +17,20 @@ import {
 // Veri sağlığı sayfasının bölümüdür (4109 B).
 
 type Gorunum = 'emir' | 'rota';
+
+// Adım paneli tablonun altında açılır; uzun listede ekran dışında kalmasın diye açılınca görünüme kaydırılır, kapanınca listeye dönülür
+// (Arayüz 2, 4109).
+function usePanelKaydirma(acik: number | null) {
+  const panel = useRef<HTMLElement>(null);
+  const govde = useRef<HTMLDivElement>(null);
+  const once = useRef<number | null>(null);
+  useEffect(() => {
+    if (acik !== null) panel.current?.scrollIntoView?.({ block: 'start' });
+    else if (once.current !== null) govde.current?.scrollIntoView?.({ block: 'nearest' });
+    once.current = acik;
+  }, [acik]);
+  return { panel, govde };
+}
 type Urun = RotaPlanlanabilirlikCevabi['urunler'][number];
 
 export const EMIR_YOLU = '/plan/planlanabilirlik';
@@ -39,6 +53,7 @@ function EmirGorunumu() {
   const q = useQuery({ queryKey: ['plan', 'planlanabilirlik'], queryFn: () => api.get<PlanlanabilirlikCevabi>(EMIR_YOLU) });
   const [suzgec, suzgecYaz] = useState<PlanlanamamaNedeni | null>(null);
   const [acik, acikYaz] = useState<number | null>(null);
+  const kaydir = usePanelKaydirma(acik);
   if (q.isPending) return <DurumKutusu durum="yukleniyor" />;
   if (q.isError) return <DurumKutusu durum="hata" mesaj="Planlanabilirlik alınamadı" hata={q.error} yenile={() => { void q.refetch(); }} />;
   const c = q.data;
@@ -59,7 +74,7 @@ function EmirGorunumu() {
     },
   ];
   return (
-    <div className="tc-vsp-govde">
+    <div className="tc-vsp-govde" ref={kaydir.govde}>
       <p className="tc-vsp-soluk">
         {c.motorZamani === null ? 'Plan motoru henüz çalışmadı: ufuk ve önceki adım kontrolleri ölçülemez.' : `Son plan: ${zaman(c.motorZamani)}.`}
         {' '}{`${sayi(c.acikEmir)} açık emirden ${sayi(c.emirler.length)} emir planlanamıyor.`}
@@ -75,7 +90,7 @@ function EmirGorunumu() {
         arac={{ csv: { ad: 'planlanamayan-emirler' } }}
       />
       {secili !== null && (
-        <section className="tc-vsp-panel" aria-label={`${secili.emirNo} adımları`}>
+        <section ref={kaydir.panel} className="tc-vsp-panel" aria-label={`${secili.emirNo} adımları`}>
           <h3 className="tc-vsp-baslik">
             <span>{secili.emirNo} <small className="tc-vsp-soluk">{secili.urunKodu} {secili.urunAdi}</small></span>
             <Dugme simge="x" onClick={() => { acikYaz(null); }} aria-label="Kapat" />
@@ -108,6 +123,7 @@ function RotaGorunumu() {
   const q = useQuery({ queryKey: ['plan', 'planlanabilirlik', 'rotalar'], queryFn: () => api.get<RotaPlanlanabilirlikCevabi>(ROTA_YOLU) });
   const [hepsi, hepsiYaz] = useState(false);
   const [acik, acikYaz] = useState<number | null>(null);
+  const kaydir = usePanelKaydirma(acik);
   if (q.isPending) return <DurumKutusu durum="yukleniyor" />;
   if (q.isError) return <DurumKutusu durum="hata" mesaj="Rota kontrolleri alınamadı" hata={q.error} yenile={() => { void q.refetch(); }} />;
   const eksikli = q.data.urunler.filter((u) => eksikAdimlar(u.adimlar).length > 0);
@@ -120,7 +136,7 @@ function RotaGorunumu() {
     { anahtar: 'emir', baslik: 'Açık emir', hizala: 'sag', hucre: (u) => sayi(u.acikEmir) },
   ];
   return (
-    <div className="tc-vsp-govde">
+    <div className="tc-vsp-govde" ref={kaydir.govde}>
       <p className="tc-vsp-soluk">
         Yürürlükteki rotalar emir olmadan denetlenir: süre, istasyon, makine, yetkin kişi ve vardiya. Malzeme, ufuk ve önceki adım emre bağlıdır, burada ölçülmez.
       </p>
@@ -140,7 +156,7 @@ function RotaGorunumu() {
         }}
       />
       {secili !== null && (
-        <section className="tc-vsp-panel" aria-label={`${secili.urunKodu} rotası`}>
+        <section ref={kaydir.panel} className="tc-vsp-panel" aria-label={`${secili.urunKodu} rotası`}>
           <h3 className="tc-vsp-baslik">
             <span>{secili.urunKodu} <small className="tc-vsp-soluk">{secili.urunAdi}</small></span>
             <Dugme simge="x" onClick={() => { acikYaz(null); }} aria-label="Kapat" />

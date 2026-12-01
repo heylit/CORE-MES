@@ -72,6 +72,26 @@ describe('Planlanamayan emirler (2779, 4109 B)', () => {
     await waitFor(() => { expect(screen.getByTestId('adres').textContent).toBe('/vardiya/personel'); });
   });
 
+  it('açılan adım paneli görünüme kaydırılır, kapanınca listeye dönülür (Arayüz 2)', async () => {
+    const kaydir = vi.fn();
+    Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', { value: kaydir, configurable: true, writable: true });
+    try {
+      ac(PLANCI);
+      fireEvent.click(await screen.findByText('UE-0101'));
+      const panel = screen.getByRole('region', { name: 'UE-0101 adımları' });
+      await waitFor(() => { expect(kaydir.mock.contexts).toContain(panel); });
+      expect(kaydir).toHaveBeenLastCalledWith({ block: 'start' });
+      fireEvent.click(within(panel).getByRole('button', { name: 'Kapat' }));
+      await waitFor(() => { expect(kaydir).toHaveBeenLastCalledWith({ block: 'nearest' }); });
+      fireEvent.click(screen.getByRole('tab', { name: /Ürün ve rotalar/ }));
+      fireEvent.click(await screen.findByText('MM-0002'));
+      const rota = screen.getByRole('region', { name: 'MM-0002 rotası' });
+      await waitFor(() => { expect(kaydir.mock.contexts).toContain(rota); });
+    } finally {
+      delete (HTMLElement.prototype as { scrollIntoView?: unknown }).scrollIntoView;
+    }
+  });
+
   it('Reçete ve Rota\'daki düzeltme yeri o bölümün adresini açar', async () => {
     ac(RR_VARDIYA);
     fireEvent.click(await screen.findByText('UE-0102'));
