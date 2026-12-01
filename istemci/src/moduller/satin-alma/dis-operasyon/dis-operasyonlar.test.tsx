@@ -143,6 +143,24 @@ describe('Dış operasyonlarda gidiş ve tamamla (#995); dönüş mal kabulde', 
     expect(yazilar[1]!.kimlik).toBe(yazilar[0]!.kimlik);
   });
 
+  it('4093 ortak form: Vazgeç solda, Kaydet sağda; adet hatası alanın altında, sunucu iletisi formun üstünde', async () => {
+    ac(liste(satir({ gonderilen: null, gerceklesenGidis: null })), ['uretim-emirleri.fason'], () => json(409, { kod: 'CAKISMA', mesaj: 'ORN sunucu reddetti.' }));
+    fireEvent.click(await within(await waitFor(() => satirOf('UE-2026-001'))).findByRole('button', { name: 'UE-2026-001 Op 30: Gönder' }));
+    const pencere = await screen.findByRole('dialog');
+    expect([...pencere.querySelectorAll('footer button')].map((b) => b.textContent)).toEqual(['Vazgeç', 'Kaydet']);
+    fireEvent.click(within(pencere).getByRole('button', { name: /Kaydet/ }));
+    const girdi = within(pencere).getByLabelText<HTMLInputElement>(/Gönderilen adet/);
+    expect(girdi.getAttribute('aria-invalid')).toBe('true');
+    expect(document.getElementById(girdi.getAttribute('aria-describedby')!)!.textContent).toContain('sıfırdan büyük');
+    fireEvent.change(girdi, { target: { value: '15' } });
+    expect(girdi.getAttribute('aria-invalid')).toBeNull();
+    fireEvent.click(within(pencere).getByRole('button', { name: /Kaydet/ }));
+    const ileti = await within(pencere).findByText('ORN sunucu reddetti.');
+    const kutu = ileti.closest('[role="alert"]')!;
+    expect(kutu.compareDocumentPosition(girdi.closest('form')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(girdi.getAttribute('aria-invalid')).toBeNull();
+  });
+
   it('4000: istasyonda parça yokken gönderim yazılır; pencere kapanmaz, taşınamayan adet uyarısı kalır', async () => {
     const istekler = ac(liste(satir({ gonderilen: null, gerceklesenGidis: null })), ['uretim-emirleri.fason'], () => json(200, { hareketId: 5, tasinamayan: 15 }));
     fireEvent.click(await within(await waitFor(() => satirOf('UE-2026-001'))).findByRole('button', { name: 'UE-2026-001 Op 30: Gönder' }));

@@ -3,10 +3,11 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { FiyatsizKalite, GuncelKgFiyatiSatiri, KgFiyatiSatiri, KgStokDegeri } from '#paylasilan/sozlesme/satin-alma.ts';
 import { tesisGunu, tesisSaati } from '#paylasilan/tesis-zamani.ts';
 import {
-  CokSatir, DurumKutusu, Dugme, Girdi, KilitliDeger, Menu, Pencere, Rozet, SayfaBasligi, SayiKarti, Secim, Sekmeler, Simge, Tablo, useBildirim, YETKI_ADI, type Sekme, type Sutun,
+  CokSatir, DurumKutusu, Dugme, FormBolumu, FormPenceresi, Girdi, KilitliDeger, Menu, Pencere, Rozet, SayfaBasligi, SayiKarti, Secim, Sekmeler, Simge, Tablo, useBildirim, YETKI_ADI, type Sekme, type Sutun,
 } from '../../../ortak/arayuz/index.ts';
 import { ApiHatasi } from '../../../ortak/veri/api.ts';
 import { csvIndir } from '../../../ortak/veri/csv.ts';
+import { useForm } from '../../../ortak/veri/form.ts';
 import { tekrarKorumaliGonder, yeniIstekKimligi } from '../../../ortak/veri/istek-kimligi.ts';
 import { useOturum } from '../../../ortak/veri/oturum.ts';
 import { KG_FIYATI_OKUR, useYetkiVarMi } from '../fiyat-yetkisi.ts';
@@ -88,67 +89,71 @@ function kaliteSecenekleri(satirlar: readonly Satir[]): Secenek[] {
   return sira.map((x) => ({ deger: x.anahtar, kaliteKodu: x.kaliteKodu, form: x.form, baslik: x.fiyat === null ? `${satirAdi(x)} (fiyatı yok)` : satirAdi(x) }));
 }
 
+interface FiyatDegerleri {
+  secili: string; kaynak: string; fiyat: string; talas: string; islem: string; araci: string; pb: string; gecerlilik: string; aciklama: string;
+}
+
+// 4093: ortak form penceresi (Vazgeç solda, Kaydet sağda; hata alanın altında, ilk hatalı alana gider; kaydedilmemiş değişiklik sorulur).
 function FiyatPenceresi({ ilk, secenekler, kapat }: { ilk: Baslangic | null; secenekler: readonly Secenek[]; kapat: () => void }) {
   const bugun = tesisGunu(Date.now());
-  const [secili, seciliYaz] = useState(secenekler[0]?.deger ?? '');
-  const [kaynak, kaynakYaz] = useState<string>(ilk?.kaynak ?? '');
-  const [fiyat, fiyatYaz] = useState('');
-  const [talas, talasYaz] = useState('');
-  const [islem, islemYaz] = useState(ilk?.islemKatsayisi?.replace('.', ',') ?? '');
-  const [araci, araciYaz] = useState(ilk?.araciKatsayisi?.replace('.', ',') ?? '');
-  const [pb, pbYaz] = useState<string>(ilk?.paraBirimi ?? 'TRY');
-  const [gecerlilik, gecerlilikYaz] = useState(bugun);
-  const [aciklama, aciklamaYaz] = useState('');
-  const [hata, hataYaz] = useState<string | null>(null);
   const ekle = useEkle(kapat);
-  const hedef = ilk ?? secenekler.find((x) => x.deger === secili) ?? null;
-  const kaydet = () => {
-    hataYaz(null);
-    const kgFiyati = ondalikOku(fiyat);
-    const tarih = tarihOku(gecerlilik, bugun);
-    if (hedef === null) return hataYaz('Kalite ve formu seçin.');
-    if (kgFiyati === null) return hataYaz('Kg fiyatını sıfırdan büyük sayı olarak yazın.');
-    const talasKgFiyati = talas.trim() === '' ? null : ondalikOku(talas);
-    if (talas.trim() !== '' && talasKgFiyati === null) return hataYaz('Talaş fiyatını sıfırdan büyük sayı olarak yazın ya da boş bırakın.');
-    const islemKatsayisi = islem.trim() === '' ? null : katsayiOku(islem);
-    const araciKatsayisi = araci.trim() === '' ? null : katsayiOku(araci);
-    if (islem.trim() !== '' && islemKatsayisi === null) return hataYaz('İşlem katsayısını 0 ile 100 arasında yazın (ör. 1,15) ya da boş bırakın.');
-    if (araci.trim() !== '' && araciKatsayisi === null) return hataYaz('Aracı katsayısını 0 ile 100 arasında yazın (ör. 1,05) ya da boş bırakın.');
-    if (tarih === null) return hataYaz('Geçerlilik tarihini seçin.');
-    ekle.mutate([{
-      kaliteKodu: hedef.kaliteKodu, form: hedef.form, kgFiyati, talasKgFiyati, paraBirimi: pb as KgFiyatiGirdisi['paraBirimi'], gecerlilik: tarih,
-      aciklama: aciklama.trim(), islemKatsayisi, araciKatsayisi, kaynak: kaynak === '' ? null : kaynak as Kaynak,
-    }]);
-  };
+  const hedefi = (d: FiyatDegerleri) => ilk ?? secenekler.find((x) => x.deger === d.secili) ?? null;
+  const form = useForm<FiyatDegerleri>({
+    ilk: {
+      secili: secenekler[0]?.deger ?? '', kaynak: ilk?.kaynak ?? '', fiyat: '', talas: '', islem: ilk?.islemKatsayisi?.replace('.', ',') ?? '',
+      araci: ilk?.araciKatsayisi?.replace('.', ',') ?? '', pb: ilk?.paraBirimi ?? 'TRY', gecerlilik: bugun, aciklama: '',
+    },
+    dogrula: (d) => {
+      const h: Record<string, string> = {};
+      if (hedefi(d) === null) h.secili = 'Kalite ve formu seçin.';
+      if (ondalikOku(d.fiyat) === null) h.fiyat = 'Kg fiyatını sıfırdan büyük sayı olarak yazın.';
+      if (tarihOku(d.gecerlilik, bugun) === null) h.gecerlilik = 'Geçerlilik tarihini seçin.';
+      if (d.talas.trim() !== '' && ondalikOku(d.talas) === null) h.talas = 'Talaş fiyatını sıfırdan büyük sayı olarak yazın ya da boş bırakın.';
+      if (d.islem.trim() !== '' && katsayiOku(d.islem) === null) h.islem = 'İşlem katsayısını 0 ile 100 arasında yazın (ör. 1,15) ya da boş bırakın.';
+      if (d.araci.trim() !== '' && katsayiOku(d.araci) === null) h.araci = 'Aracı katsayısını 0 ile 100 arasında yazın (ör. 1,05) ya da boş bırakın.';
+      return h;
+    },
+    kaydet: (d) => {
+      const hedef = hedefi(d)!;
+      return ekle.mutateAsync([{
+        kaliteKodu: hedef.kaliteKodu, form: hedef.form, kgFiyati: ondalikOku(d.fiyat)!, talasKgFiyati: d.talas.trim() === '' ? null : ondalikOku(d.talas),
+        paraBirimi: d.pb as KgFiyatiGirdisi['paraBirimi'], gecerlilik: tarihOku(d.gecerlilik, bugun)!, aciklama: d.aciklama.trim(),
+        islemKatsayisi: d.islem.trim() === '' ? null : katsayiOku(d.islem), araciKatsayisi: d.araci.trim() === '' ? null : katsayiOku(d.araci),
+        kaynak: d.kaynak === '' ? null : d.kaynak as Kaynak,
+      }]);
+    },
+    hataIletisi: 'Kaydedilemedi; yeniden deneyin.',
+  });
   return (
-    <Pencere acik kapat={kapat} baslik={ilk ? `Fiyat gir: ${satirAdi(ilk)}` : 'Fiyat gir'}
-      alt={<><Dugme tur="birincil" simge="check" yukleniyor={ekle.isPending} onClick={kaydet}>Kaydet</Dugme><Dugme onClick={kapat}>Vazgeç</Dugme></>}>
-      <form className="sa-kg-form" onSubmit={(e) => { e.preventDefault(); kaydet(); }} noValidate>
+    <FormPenceresi acik kapat={kapat} baslik={ilk ? `Fiyat gir: ${satirAdi(ilk)}` : 'Fiyat gir'} form={form}>
+      <FormBolumu baslik="Fiyat">
         {!ilk && (secenekler.length === 0
           ? <p role="alert">Malzeme kartlarında kullanılan kalite yok. Yeni kalite önce malzeme kartında açılır.</p>
-          : <Secim etiket="Kalite ve form" value={secili} onChange={(e) => seciliYaz(e.target.value)} secenekler={secenekler.map(({ deger, baslik }) => ({ deger, baslik }))}
+          : <Secim etiket="Kalite ve form" {...form.alan('secili')} secenekler={secenekler.map(({ deger, baslik }) => ({ deger, baslik }))}
             ipucu="Yalnız malzeme kartlarında kullanılan kalite ve formlar; fiyatı olmayanlar üstte. Yeni kalite önce malzeme kartında açılır." />)}
-        <Secim etiket="Kaynak" value={kaynak} onChange={(e) => kaynakYaz(e.target.value)} bosSecenek="Belirtilmedi"
-          secenekler={KAYNAKLAR.map((k) => ({ deger: k, baslik: KAYNAK_ADI[k] }))} />
         <div className="sa-kg-yan">
-          <Girdi etiket="Kg fiyatı" inputMode="decimal" value={fiyat} onChange={(e) => fiyatYaz(e.target.value)} required autoFocus={ilk !== null} />
-          <Secim etiket="Para birimi" value={pb} onChange={(e) => pbYaz(e.target.value)} secenekler={PARA_BIRIMLERI.map((p) => ({ deger: p, baslik: p }))} />
+          <Girdi etiket="Kg fiyatı" inputMode="decimal" {...form.alan('fiyat')} required autoFocus={ilk !== null} />
+          <Secim etiket="Para birimi" {...form.alan('pb')} secenekler={PARA_BIRIMLERI.map((p) => ({ deger: p, baslik: p }))} />
         </div>
-        <Girdi etiket="Geçerlilik" type="date" value={gecerlilik} onChange={(e) => gecerlilikYaz(e.target.value)} required />
-        <Girdi etiket="Açıklama" value={aciklama} onChange={(e) => aciklamaYaz(e.target.value)} maxLength={500} />
-        <Girdi etiket="Talaş satış fiyatı (kg)" ipucu="Talaşın kg başına satış fiyatı, aynı para biriminde. Bilinmiyorsa boş bırakın." inputMode="decimal"
-          value={talas} onChange={(e) => talasYaz(e.target.value)} />
         <div className="sa-kg-yan">
-          <Girdi etiket="Endüstriyel işlem katsayısı" ipucu="Çarpan: 1 etkisiz, 1,15 yüzde 15 ek." inputMode="decimal" value={islem} onChange={(e) => islemYaz(e.target.value)} />
-          <Girdi etiket="Aracı maliyeti katsayısı" ipucu="Çarpan: 1 etkisiz." inputMode="decimal" value={araci} onChange={(e) => araciYaz(e.target.value)} />
+          <Girdi etiket="Geçerlilik" type="date" {...form.alan('gecerlilik')} required />
+          <Secim etiket="Kaynak" {...form.alan('kaynak')} bosSecenek="Belirtilmedi" secenekler={KAYNAKLAR.map((k) => ({ deger: k, baslik: KAYNAK_ADI[k] }))} />
         </div>
-        {(hata ?? (ekle.isError ? hataMetni(ekle.error) : null)) && <p role="alert">{hata ?? hataMetni(ekle.error)}</p>}
-      </form>
-    </Pencere>
+        <Girdi etiket="Açıklama" {...form.alan('aciklama')} maxLength={500} />
+      </FormBolumu>
+      <FormBolumu baslik="Talaş ve katsayılar" aciklama="İsteğe bağlı; bilinmiyorsa boş bırakın.">
+        <Girdi etiket="Talaş satış fiyatı (kg)" ipucu="Talaşın kg başına satış fiyatı, aynı para biriminde." inputMode="decimal" {...form.alan('talas')} />
+        <div className="sa-kg-iki-alan">
+          <Girdi etiket="Endüstriyel işlem katsayısı" ipucu="Çarpan: 1 etkisiz, 1,15 yüzde 15 ek." inputMode="decimal" {...form.alan('islem')} />
+          <Girdi etiket="Aracı maliyeti katsayısı" ipucu="Çarpan: 1 etkisiz." inputMode="decimal" {...form.alan('araci')} />
+        </div>
+      </FormBolumu>
+    </FormPenceresi>
   );
 }
 
 // İptal yeni bir kayıttır: giriş silinmez, güncel fiyattan düşer (bir önceki giriş geçerli olur), geçmişte "İptal edildi" görünür.
+// Tehlikeli iş olduğundan ortak form penceresinin sarı Kaydet'i yerine kırmızı "İptal et" kalır; sıra ve hata yeri ortak düzendedir.
 function IptalPenceresi({ x, kapat }: { x: GuncelKgFiyatiSatiri; kapat: () => void }) {
   const istemci = useQueryClient();
   const { bildir } = useBildirim();
@@ -172,13 +177,13 @@ function IptalPenceresi({ x, kapat }: { x: GuncelKgFiyatiSatiri; kapat: () => vo
   };
   return (
     <Pencere acik kapat={kapat} baslik={`İptal et: ${satirAdi(x)}`}
-      alt={<><Dugme tur="tehlike" simge="x" yukleniyor={iptal.isPending} onClick={gonder}>İptal et</Dugme><Dugme onClick={kapat}>Vazgeç</Dugme></>}>
+      alt={<><Dugme onClick={kapat}>Vazgeç</Dugme><Dugme tur="tehlike" simge="x" yukleniyor={iptal.isPending} onClick={gonder}>İptal et</Dugme></>}>
+      {iptal.isError && <div className="tc-fpencere-hata" role="alert"><p>{hataMetni(iptal.error, 'İptal edilemedi; yeniden deneyin.')}</p></div>}
       <form className="sa-kg-form" onSubmit={(e) => { e.preventDefault(); gonder(); }} noValidate>
         <p>{`${satirAdi(x)}, ${kgPara(x.kgFiyati, x.paraBirimi)}/kg, ${gun(x.gecerlilik)}.`}{!x.kartta && ' Bu kalite hiçbir malzeme kartında yok.'}</p>
         <p className="sa-kg-not">Giriş silinmez: güncel fiyattan düşer, bir önceki giriş geçerli olur; geçmişte "İptal edildi" görünür.</p>
-        <Girdi etiket="Gerekçe" ipucu="Zorunlu, en çok 500 karakter." value={gerekce} onChange={(e) => gerekceYaz(e.target.value)} maxLength={500} required autoFocus />
-        {(hata ?? (iptal.isError ? hataMetni(iptal.error, 'İptal edilemedi; yeniden deneyin.') : null))
-          && <p role="alert">{hata ?? hataMetni(iptal.error, 'İptal edilemedi; yeniden deneyin.')}</p>}
+        <Girdi etiket="Gerekçe" ipucu="En çok 500 karakter." hata={hata ?? undefined} value={gerekce}
+          onChange={(e) => { gerekceYaz(e.target.value); hataYaz(null); }} maxLength={500} required autoFocus />
       </form>
     </Pencere>
   );
@@ -220,8 +225,9 @@ function TopluGirisPenceresi({ sablon, kapat }: { sablon: Parameters<typeof sabl
   };
   return (
     <Pencere acik kapat={kapat} baslik="Toplu giriş"
-      alt={<><Dugme tur="birincil" simge="upload" disabled={!gonderilir} yukleniyor={ekle.isPending} onClick={() => ekle.mutate(okunan.satirlar)}>
-        {okunan.satirlar.length > 0 ? `${okunan.satirlar.length} fiyatı kaydet` : 'Kaydet'}</Dugme><Dugme onClick={kapat}>Vazgeç</Dugme></>}>
+      alt={<><Dugme onClick={kapat}>Vazgeç</Dugme><Dugme tur="birincil" simge="upload" disabled={!gonderilir} yukleniyor={ekle.isPending} onClick={() => ekle.mutate(okunan.satirlar)}>
+        {okunan.satirlar.length > 0 ? `${okunan.satirlar.length} fiyatı kaydet` : 'Kaydet'}</Dugme></>}>
+      {ekle.isError && <div className="tc-fpencere-hata" role="alert"><p>{hataMetni(ekle.error)}</p></div>}
       <div className="sa-kg-dugmeler sa-kg-sablon">
         <Dugme simge="download" onClick={() => csvIndir('kg-fiyat-sablonu', SABLON_BASLIKLARI, sablonSatirlari(...sablon))}>Şablonu indir</Dugme>
         <label className="sa-kg-dosya">
@@ -236,7 +242,6 @@ function TopluGirisPenceresi({ sablon, kapat }: { sablon: Parameters<typeof sabl
       {okunan.satirlar.length > 0 && (
         <Tablo etiket="Kaydedilecek fiyatlar" sutunlar={ONIZLEME} satirlar={okunan.satirlar} satirAnahtari={(x) => `${x.kaliteKodu}|${x.form ?? ''}|${x.gecerlilik}|${x.kgFiyati}|${x.aciklama ?? ''}`} />
       )}
-      {ekle.isError && <p role="alert">{hataMetni(ekle.error)}</p>}
     </Pencere>
   );
 }
