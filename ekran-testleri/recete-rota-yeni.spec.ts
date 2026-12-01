@@ -7,10 +7,11 @@ import { expect, tasmaOlc, test } from './ortak.ts';
 const BOLUMLER = [
   { sekme: 'Üretim emirleri', parca: 'R3' }, { sekme: 'Ürün ve rotalar', parca: 'R1' }, { sekme: 'Süreler', parca: 'R2' },
 ] as const;
-// 4101-2: menüden kalkan bölümler. İşlevi taşınmayanlar adresle açılır; Operasyonlar ve Kapanış onayları içeriklerinin yerine yönlenir.
+// 4101-2: menüden kalkan bölümler. İşlevi taşınmayanlar adresle açılır; Operasyonlar, Kapanış onayları ve Planlanabilirlik içeriklerinin
+// yerine yönlenir.
 const GIZLI = [
   { yol: 'stock', sekme: 'Stok', parca: 'R3' }, { yol: 'items', sekme: 'Malzemeler', parca: 'R2' }, { yol: 'res', sekme: 'Kaynaklar', parca: 'R2' },
-  { yol: 'planlanabilirlik', sekme: 'Planlanabilirlik', parca: null }, { yol: 'ayarlar', sekme: 'Ayarlar', parca: 'R2' },
+  { yol: 'ayarlar', sekme: 'Ayarlar', parca: 'R2' },
 ] as const;
 const KALKAN = ['Stok', 'Operasyonlar', 'Malzemeler', 'Kaynaklar', 'Planlanabilirlik', 'Kapanış onayları', 'Ayarlar'];
 
@@ -55,12 +56,16 @@ test.describe('R0 iskelet', () => {
     for (const g of GIZLI) {
       await ac(`/recete-rota/${g.yol}`);
       const bolge = page.getByRole('region', { name: g.sekme });
-      await expect(g.parca === null ? bolge : bolge.locator(`[data-parca="${g.parca}"]`)).toBeVisible({ timeout: 15_000 });
+      await expect(bolge.locator(`[data-parca="${g.parca}"]`)).toBeVisible({ timeout: 15_000 });
     }
     await ac('/recete-rota/ops');
     await expect(page).toHaveURL(/\/istasyonlar\/operasyon-tipleri$/);
     await ac('/recete-rota/kapanis');
     await expect(page).toHaveURL(/\/uretim-emirleri\/kapanis$/);
+    // 4109 B: planlanamayan emirler Plan > Veri sağlığı sayfasının bölümüdür.
+    await ac('/recete-rota/planlanabilirlik');
+    await expect(page).toHaveURL(/\/plan\/veri-sagligi$/);
+    await expect(page.getByRole('region', { name: 'Planlanamayan emirler' })).toBeVisible({ timeout: 15_000 });
     expect(ag.hatalar).toEqual([]);
   });
 

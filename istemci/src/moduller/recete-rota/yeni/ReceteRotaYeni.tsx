@@ -34,8 +34,6 @@ export const BOLUM_ACIKLAMALARI: Readonly<Record<SekmeAnahtari, string | null>> 
   items: 'Kalemler Malzeme Kataloğu kartlarından okunur; kod, ad, birim ve kategori orada değişir. Stok miktarı salt '
     + 'okunurdur. Birim maliyet Finans\'ta tutulur: rotası olan yarı mamul ve mamullerin malzeme maliyeti adımlara giren malzemelerden toplanır.',
   res: null,
-  planlanabilirlik: 'Plana girmeyen adımın her kontrolü ayrı satırdır: süre, istasyon, makine, yetkin kişi, vardiya, malzeme, ufuk ve önceki adım. '
-    + 'Kırmızı satırdaki düğme düzeltileceği sayfayı açar; önceki adımı bekleyen adımlar o adım düzelince kendiliğinden yerleşir.',
   sartnameler: null,
   'rota-sablonlari': 'Boş rotada önerilen hazır operasyon sıraları. Ürün adında öneri sözcüğü geçen şablon önce gelir; adımların istasyon ve süresi '
     + 'her kullanımda operasyon kataloğundan alınır (tahmini). Kullanılmış şablon silinmez, kullanımdan kaldırılır.',

@@ -3,10 +3,9 @@ import type { PlanlanabilirlikCevabi } from '#paylasilan/sozlesme/plan.ts';
 import { NEDEN_DUZELTME_YERI, type DuzeltmeYeri, type PlanlanamamaNedeni } from '#paylasilan/sozlesme/planlanamama-sabitleri.ts';
 import type { SimgeAdi } from '../../../../ortak/tasarim/simgeler.ts';
 import type { RozetTonu } from '../../../../ortak/arayuz/index.ts';
-import type { SekmeAnahtari } from '../sekmeler.ts';
 
-// Planlanabilirlik sayfasının saf kuralları (2779, 2781): kontrolleri sunucu ölçer (plan modülü, 2780 ile aynı kurallar); ekran yalnız
-// adlandırır, kök nedenleri sayar, öncül zincirini katlar ve düzeltme yerini kendi sayfa adresine çevirir.
+// Planlanamayan emirlerin saf kuralları (2779, 2781): kontrolleri sunucu ölçer (2780 ile aynı kurallar); ekran yalnız adlandırır, kök
+// nedenleri sayar, öncül zincirini katlar ve düzeltme yerini sayfa adresine çevirir.
 
 export type Emir = PlanlanabilirlikCevabi['emirler'][number];
 export type Adim = Emir['adimlar'][number];
@@ -137,21 +136,23 @@ export function eksikAdimlar(adimlar: readonly Adim[]): Adim[] {
   return adimlar.filter((a) => a.kontroller.some((k) => k.durum === 'eksik'));
 }
 
-// Düzeltme yerinin bu ekrandaki karşılığı: Reçete ve Rota bölümü (sekme, ürün seçili) ya da başka sayfanın adresi ve görme işlemi.
-export type Gecis =
-  | { tur: 'sekme'; anahtar: SekmeAnahtari; baslik: string; urunlu: boolean }
-  | { tur: 'adres'; yol: string; islem: Islem; baslik: string };
+// Düzeltme yerinin adresi ve o sayfayı açma işlemi. Reçete ve Rota bölümleri ürün seçili açılabilir (`?kayit=`).
+export interface Gecis { yol: string; islem: Islem; baslik: string; urunlu: boolean }
+const RR = (yol: string, baslik: string, urunlu = false): Gecis => ({ yol: `/recete-rota/${yol}`, islem: 'sayfa.recete-rota', baslik, urunlu });
 const GECISLER: Readonly<Record<DuzeltmeYeri, Gecis>> = {
-  sureler: { tur: 'sekme', anahtar: 'sureler', baslik: 'Süreler', urunlu: false },
-  kaynaklar: { tur: 'sekme', anahtar: 'res', baslik: 'Kaynaklar', urunlu: false },
-  'urun-rotalar': { tur: 'sekme', anahtar: 'schema', baslik: 'Ürün ve rotalar', urunlu: true },
-  stok: { tur: 'sekme', anahtar: 'stock', baslik: 'Stok', urunlu: false },
-  'vardiya-personel': { tur: 'adres', yol: '/vardiya/personel', islem: 'sayfa.vardiya', baslik: 'Vardiya başına personel' },
-  vardiyalar: { tur: 'adres', yol: '/vardiya', islem: 'sayfa.vardiya', baslik: 'Vardiyalar ve tatiller' },
-  'plan-ayarlari': { tur: 'adres', yol: '/plan/motor-ayarlari', islem: 'plan.planlama-oku', baslik: 'Motor ayarları' },
-  plan: { tur: 'adres', yol: '/plan', islem: 'plan.planlama-oku', baslik: 'Planlama Kokpiti' },
+  sureler: RR('sureler', 'Süreler'),
+  kaynaklar: RR('res', 'Kaynaklar'),
+  'urun-rotalar': RR('schema', 'Ürün ve rotalar', true),
+  stok: RR('stock', 'Stok'),
+  'vardiya-personel': { yol: '/vardiya/personel', islem: 'sayfa.vardiya', baslik: 'Vardiya başına personel', urunlu: false },
+  vardiyalar: { yol: '/vardiya', islem: 'sayfa.vardiya', baslik: 'Vardiyalar ve tatiller', urunlu: false },
+  'plan-ayarlari': { yol: '/plan/motor-ayarlari', islem: 'plan.planlama-oku', baslik: 'Motor ayarları', urunlu: false },
+  plan: { yol: '/plan', islem: 'plan.planlama-oku', baslik: 'Planlama Kokpiti', urunlu: false },
 };
 export function gecis(kod: PlanlanamamaNedeni): Gecis | null {
   const yer: DuzeltmeYeri | null = NEDEN_DUZELTME_YERI[kod];
   return yer === null ? null : GECISLER[yer];
 }
+
+// Düğmenin gittiği adres: ürünlü geçişte ürün seçili açılır.
+export const gecisAdresi = (g: Gecis, urunId: number): string => (g.urunlu ? `${g.yol}?kayit=${String(urunId)}` : g.yol);

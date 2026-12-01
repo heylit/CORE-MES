@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { derle, girdiKur, planOku, plandanBitenler } from '../motor/kurallar.ts';
 import { ornekCalisma } from '../motor/ornek.ts';
-import { engelOzeti, engeller } from './engeller.ts';
+import { DUZELTME_YERLERI, engelOzeti, engeller } from './engeller.ts';
 import { modelKur } from './kurallar.ts';
 
 // Örnek çalışma uydurmadır: ORN-2'nin dört adımı var (10, 20, 30 fason, 40); planın tek uyarısı "Vardiyası olan ayarcı yok".
@@ -83,7 +83,7 @@ describe('Engeller (3457-1 A)', () => {
   // Test T1: her alt neden kendi grubuna, kendi düzeltme yerleriyle düşer.
   it.each([
     ['sure', ['Süreleri aç', 'Vardiya takvimini aç']], ['dolu', ['Ek mesai aç']], ['vardiya', ['Vardiya takvimini aç']], ['kisi', ['Vardiya personelini aç']],
-    ['ayarci', ['Vardiya personelini aç']], ['hazirlik', ['Süreleri aç']], ['malzeme', ['Stoku aç']], ['bilinmiyor', ['Planlanabilirliği aç']],
+    ['ayarci', ['Vardiya personelini aç']], ['hazirlik', ['Süreleri aç']], ['malzeme', ['Stoku aç']], ['bilinmiyor', ['Planlanamayan emirleri aç']],
   ] as const)('%s tanısı kendi grubundadır', (alt, dugmeler) => {
     const { p, m, cx } = kur((plan) => {
       delete plan.ops['2.40']; plan.fail = ['2.40']; plan.warn = [];
@@ -92,6 +92,10 @@ describe('Engeller (3457-1 A)', () => {
     const g = engeller(p, m, cx, 1e9, zaman);
     expect(g.map((x) => x.tur)).toEqual([alt]);
     expect(g[0]?.engeller[0]?.duzelt.map((d) => d.baslik)).toEqual(dugmeler);
+  });
+
+  it('nedeni ölçülemeyen adım Veri sağlığı sayfasının planlanamayan emirlerine gider (4109 B)', () => {
+    expect(DUZELTME_YERLERI.bilinmiyor).toEqual([{ tur: 'adres', baslik: 'Planlanamayan emirleri aç', sayfa: 'Veri sağlığı', yol: '/plan/veri-sagligi', islem: 'plan.planlama-oku' }]);
   });
 
   it('ufka taşan adımın ardılları onun satırında sayılır; plansız emir termin satırına girmez; ufuk uyarısı ayrı satır olmaz', () => {
