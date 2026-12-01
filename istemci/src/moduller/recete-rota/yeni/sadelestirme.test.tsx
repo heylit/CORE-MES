@@ -6,9 +6,9 @@ import { rotalar } from '../rotalar.tsx';
 import { GIZLI_SEKMELER, sekmeAdresi, sekmeBul, YONLENENLER } from './sekmeler.ts';
 import { OKUYAN, ornekDurum, rrAc, sunucuKur } from './test-ortak.tsx';
 
-// 4101-2 (2a, fark a): menüde yalnız dört madde kalır (Şartname ve talimatlar Proses'te, 4099); Stok, Malzemeler, Kaynaklar
-// ve Ayarlar adresle açılır, Kapanış onayları Üretim Emirleri'ne, Planlanabilirlik Plan > Veri sağlığı'na (4109 B) yönlenir;
-// Operasyonlar İstasyonlar'ı açabilene oraya yönlenir, açamayana (kalite, proses mühendisi) kataloğu burada gösterir.
+// 4101-2 (2a, fark a): menüde yalnız dört madde kalır (Şartname ve talimatlar Proses'te, 4099); Stok, Malzemeler ve Kaynaklar
+// adresle açılır, Kapanış onayları Üretim Emirleri'ne, Planlanabilirlik Plan > Veri sağlığı'na (4109 B), Ayarlar Stok ayarlarına
+// (4108 a) yönlenir; Operasyonlar İstasyonlar'ı açabilene oraya yönlenir, açamayana (kalite, proses mühendisi) kataloğu burada gösterir.
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 function Adres() {
@@ -36,8 +36,8 @@ describe('4101-2 Reçete ve Rota menüsü sadeleşir', () => {
     expect(maddeler('/proses').find((m) => m.anahtar === 'sartnameler')).toMatchObject({ baslik: 'Şartname ve talimatlar', yol: '/proses/sartnameler' });
   });
 
-  it('menüden kalkan ve işlevi taşınmayan beş bölüm adresle açılır', () => {
-    expect(GIZLI_SEKMELER.map((s) => s.anahtar)).toEqual(['ops', 'stock', 'items', 'res', 'ayarlar']);
+  it('menüden kalkan ve işlevi taşınmayan dört bölüm adresle açılır', () => {
+    expect(GIZLI_SEKMELER.map((s) => s.anahtar)).toEqual(['ops', 'stock', 'items', 'res']);
     for (const s of GIZLI_SEKMELER) expect(sekmeBul(s.yol)?.anahtar).toBe(s.anahtar);
   });
 
@@ -54,6 +54,13 @@ describe('4101-2 Reçete ve Rota menüsü sadeleşir', () => {
     expect(screen.getByTestId('adres').textContent).toBe('/plan/veri-sagligi');
     expect(sekmeAdresi('planlanabilirlik')).toBe('/plan/veri-sagligi');
     expect(sekmeBul('/recete-rota/planlanabilirlik')).toBeUndefined();
+  });
+
+  it('Ayarlar (statü tanımları) Stok ayarlarına yönlenir (4108 a)', () => {
+    ac('/recete-rota/ayarlar');
+    expect(screen.getByTestId('adres').textContent).toBe('/stok/ayarlar');
+    expect(sekmeAdresi('ayarlar')).toBe('/stok/ayarlar');
+    expect(sekmeBul('/recete-rota/ayarlar')).toBeUndefined();
   });
 
   it('Operasyonlar: İstasyonlar sayfası açılabilen kişi Operasyon tipleri\'ne gider, açılamayan kataloğu burada görür (Risk 4101 R1)', async () => {

@@ -7,11 +7,10 @@ import { expect, tasmaOlc, test } from './ortak.ts';
 const BOLUMLER = [
   { sekme: 'Üretim emirleri', parca: 'R3' }, { sekme: 'Ürün ve rotalar', parca: 'R1' }, { sekme: 'Süreler', parca: 'R2' },
 ] as const;
-// 4101-2: menüden kalkan bölümler. İşlevi taşınmayanlar adresle açılır; Operasyonlar, Kapanış onayları ve Planlanabilirlik içeriklerinin
-// yerine yönlenir.
+// 4101-2: menüden kalkan bölümler. İşlevi taşınmayanlar adresle açılır; Operasyonlar, Kapanış onayları, Planlanabilirlik ve Ayarlar
+// içeriklerinin yerine yönlenir.
 const GIZLI = [
   { yol: 'stock', sekme: 'Stok', parca: 'R3' }, { yol: 'items', sekme: 'Malzemeler', parca: 'R2' }, { yol: 'res', sekme: 'Kaynaklar', parca: 'R2' },
-  { yol: 'ayarlar', sekme: 'Ayarlar', parca: 'R2' },
 ] as const;
 const KALKAN = ['Stok', 'Operasyonlar', 'Malzemeler', 'Kaynaklar', 'Planlanabilirlik', 'Kapanış onayları', 'Ayarlar'];
 
@@ -66,6 +65,9 @@ test.describe('R0 iskelet', () => {
     await ac('/recete-rota/planlanabilirlik');
     await expect(page).toHaveURL(/\/plan\/veri-sagligi$/);
     await expect(page.getByRole('region', { name: 'Planlanamayan emirler' })).toBeVisible({ timeout: 15_000 });
+    // 4108 a: elle statü tanımı ekranı kalktı; eski adres Stok ayarlarını açar.
+    await ac('/recete-rota/ayarlar');
+    await expect(page).toHaveURL(/\/stok\/ayarlar$/);
     expect(ag.hatalar).toEqual([]);
   });
 
@@ -241,29 +243,6 @@ test.describe('R2 kaynaklar', () => {
     await kaynaklar.getByRole('button', { name: 'Bu düzeni diğerlerine kopyala' }).first().click();
     await expect(page).toHaveURL(/\/vardiya$/);
     expect(yazmalar(ag.yazmalar)).toEqual([]);
-    expect(ag.hatalar).toEqual([]);
-  });
-});
-
-// 2584 a: statü tanımları Ayarlar'dadır; "Statü" önce adı sorar, ad yazılmadan Ekle pasiftir. Pencere vazgeçilerek kapanır: yazma gitmez.
-test.describe('R2 ayarlar', () => {
-  test('Ayarlar statüleri gösterir; Malzemeler\'de statü yoktur; Yeni statü önce ad sorar; yatay taşma yok', async ({ page, ag, ac }) => {
-    await ac('/recete-rota/items');
-    const malzeme = page.getByRole('region', { name: 'Malzemeler' });
-    await expect(malzeme.locator('[data-parca="R2"]')).toBeVisible({ timeout: 15_000 });
-    await expect(malzeme.getByRole('region', { name: 'Statüler' })).toHaveCount(0);
-    await ac('/recete-rota/ayarlar');
-    const ayar = page.getByRole('region', { name: 'Ayarlar' });
-    await expect(ayar.getByRole('region', { name: 'Statüler' })).toBeVisible({ timeout: 15_000 });
-    await ayar.getByRole('button', { name: /^Yeni statü$/ }).click();
-    const pencere = page.getByRole('dialog', { name: 'Yeni statü' });
-    await expect(pencere.getByRole('button', { name: /Ekle/ })).toBeDisabled();
-    await pencere.getByRole('textbox', { name: /Statü adı/ }).fill('Deneme statüsü');
-    await expect(pencere.getByRole('button', { name: /Ekle/ })).toBeEnabled();
-    await pencere.getByRole('button', { name: 'Vazgeç' }).click();
-    await expect(pencere).toHaveCount(0);
-    expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
-    expect(ag.yazmalar).toEqual([]);
     expect(ag.hatalar).toEqual([]);
   });
 });
