@@ -196,8 +196,8 @@ describe('Entegrasyon yönetimi (3445, 4091 a)', () => {
       dahaVar: false,
     });
     ac();
-    const ayrinti = await screen.findByRole('region', { name: 'Mal kabul ayrıntısı' });
-    const ozet = (await within(ayrinti).findAllByText(/20 belge · 50 deneme · ilk/))[0]!;
+    // Hangi akışın seçili açıldığına bağlı değil (4091 tek tabloda hatalı akış öne gelir): günlük satırı aranır.
+    const ozet = (await screen.findAllByText(/20 belge · 50 deneme · ilk/))[0]!;
     const satir = ozet.closest('details')!;
     expect(satir.textContent).toContain('Logo lisansı dolu');
     expect(satir.open).toBe(false);
