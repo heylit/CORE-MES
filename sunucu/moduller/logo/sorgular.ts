@@ -1353,3 +1353,22 @@ export function irsaliyeGidenDurumlari(db: Db, belgeNolar: readonly number[]): P
     `SELECT belge_turu AS "belgeTuru", ${zamanMetni('sonraki_deneme')} AS "sonrakiDenemeMetni", ${ALANLAR} FROM logo_irsaliye_giden
       WHERE belge_turu IN ('satis-irsaliyesi', 'konsinye-irsaliyesi') AND belge_no = ANY($1::int[]) ORDER BY belge_no, belge_turu`, [belgeNolar]);
 }
+
+/* ---------------- 4112: Logo'ya kaç gündür belge gönderilemiyor ---------------- */
+
+export interface GonderimNobetiHam { sonUlasma: Date | null; sonTakilma: Date | null; ilkTakilma: Date | null; bekleyen: number }
+
+// Üç giden kutusunun gönderim satırları (pasife alma izi sayılmaz). Ulaşma: Logo cevap verdi (açıldı, vardı ya da belgeyi reddetti).
+// Takılma: bağlantı, lisans ya da anahtar yüzünden gitmedi ya da sonucu bilinmiyor; belge Logo'ya ulaşamadı.
+export async function gonderimNobeti(db: Db): Promise<GonderimNobetiHam> {
+  const r = await db.tek<GonderimNobetiHam>(
+    `SELECT max(son_deneme) FILTER (WHERE son_sonuc IN ('gonderildi', 'zaten-vardi', 'reddedildi')) AS "sonUlasma",
+            max(son_deneme) FILTER (WHERE son_sonuc IN ('ulasilamadi', 'yazilamadi', 'belirsiz', 'yetkisiz')) AS "sonTakilma",
+            min(son_deneme) FILTER (WHERE son_sonuc IN ('ulasilamadi', 'yazilamadi', 'belirsiz', 'yetkisiz')) AS "ilkTakilma",
+            count(*) FILTER (WHERE son_sonuc IN ('ulasilamadi', 'yazilamadi', 'belirsiz', 'yetkisiz'))::int AS bekleyen
+       FROM (SELECT son_sonuc, son_deneme FROM logo_giden WHERE islem = 'gonder'
+             UNION ALL SELECT son_sonuc, son_deneme FROM logo_malzeme_fisi_giden
+             UNION ALL SELECT son_sonuc, son_deneme FROM logo_irsaliye_giden) g`,
+  );
+  return r ?? { sonUlasma: null, sonTakilma: null, ilkTakilma: null, bekleyen: 0 };
+}

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { LogoBelirsizKontrolCevabi, LogoGidenIzlemeCevabi, LogoHazirlikCevabi, LogoKontrolCevabi, LogoKontrolluGonderCevabi, LogoYardimciBaglantiHatasi, LogoYardimciSurumu, LogoYenidenGonderCevabi } from '#paylasilan/sozlesme/logo.ts';
-import { OKUMA_SURUYOR, baglantiHatasiMetni, baglantiHatasiSatirlari, lisansDoluMu, yazilamiyorSatirlari, yazmaOturumu } from '#paylasilan/logo-baglanti-metni.ts';
+import { OKUMA_SURUYOR, baglantiHatasiMetni, baglantiHatasiSatirlari, gonderilemiyorMetni, lisansDoluMu, yazilamiyorSatirlari, yazmaOturumu } from '#paylasilan/logo-baglanti-metni.ts';
 import type { HataSatirlari } from '#paylasilan/logo-baglanti-metni.ts';
 import type { SmartesGidenIzlemeCevabi, SmartesHazirlikCevabi, SmartesYenidenGonderCevabi } from '#paylasilan/sozlesme/smartes.ts';
 import { Dugme, DurumKutusu, IsaretKutusu, MerkezBaglantisi, Pencere, Rozet, Simge, Tablo, useBildirim, type RozetTonu, type Sutun } from '../../ortak/arayuz/index.ts';
@@ -103,6 +103,11 @@ export function BaglantiIzleme({ kaynak }: { kaynak?: 'Logo' | 'SmartES' } = {})
           {gonderir && gruplar.length > 0 && <Dugme simge="next" onClick={() => topluYaz(true)}>Düzelttiklerimi yeniden gönder…</Dugme>}
         </div>
       </div>
+      {logoAcik && logoHazirlik.data?.gonderilemiyor && (
+        <DurumKutusu durum="hata" mesaj={gonderilemiyorMetni(logoHazirlik.data.gonderilemiyor)}>
+          <p className="tc-guvenlik-not">Bekleyen belgeler Logo'ya ulaşınca kendiliğinden gider. Logo yardımcısının açık ve Logo lisansının boşta olduğunu denetleyin.</p>
+        </DurumKutusu>
+      )}
       {logoAcik && logoHazirlik.data?.yazilamiyor && <HataKutusu satirlar={yazilamiyorSatirlari(logoHazirlik.data.yazilamiyor)} />}
       <div className="tc-izleme-kartlar">
         {logoAcik && (
