@@ -163,23 +163,35 @@ netstat -ano | findstr /r /c:"127.0.0.1:4195 .*LISTENING" >nul && exit /b 0
 start "" /b "%LOGO_YARDIMCI_EXE%" --ayar "<kurulum>\gizli\logo-yardimcisi.ayar" >> "<kurulum>\gunluk\logo-yardimcisi.log" 2>&1
 ```
 
+Betik `.ps1` olabilir (4111): güncelleyici onu `powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File <betik>` ile
+çalıştırır (PowerShell Windows klasöründen alınır); `.cmd` ve `.bat` `cmd.exe /d /c` ile. Başka uzantı ayar hatasıdır, yardımcıya
+dokunulmaz. `.ps1` betiği de aynı üç şeyi yapar: exe yolunu gösterge dosyasından yukarıdaki desen denetimiyle okur (satır CRLF ile biter,
+`.Trim()`), 4195 kapısı doluysa ikinci yardımcıyı açmaz, exe'yi `Start-Process` ile ayrık açıp hemen biter. Bekçi aynı betiği çağırmayı
+sürdürebilir. Kerelik ilk geçiş ve `logo-yardimci-ayar` aracı yalnız `.cmd`/`.bat` betiği yeniden yazar; `.ps1` betiğinde bu ayar elle yapılır.
+
 DOĞRULANMADI (4126): iki örnek Windows'ta koşturulmadı; ilk uygulamada gösterge dosyasına kurulum dışı bir yol yazılıp betiğin önceki
 exe'yi açtığı ve uyarıyı yazdığı denenmeli. 3432 aracının ilk sürümüyle `set /p` satırı eklenmiş betikte araç uyarır: betik `--geri-al`
 ile geri alınıp araç yeniden uygulanır ya da satırlar elle değiştirilir.
 
 ### Klasör izinleri (4126)
 
-Sınır ancak gösterge dosyası, betik ve kurulum klasörü yetkisiz kişilerce değiştirilemezse işe yarar. Bilgi işlem, kurulum klasörünü
-(`<kurulum>`, içindeki `gizli\`, `gunluk\`, betik ve gösterge dosyası) yalnız yöneticiler, SYSTEM ve "TMIV2 Bekci" görevinin hesabı
-yazabilecek biçimde ayarlar; öteki kullanıcılar okuyamaz da (`gizli\` anahtar taşır). Önce bugünkü hali görülür, sonra değiştirilir:
+Bu adım zorunludur: desen her `logo-yardimcisi-*` klasörünü kabul eder, asıl sınır klasöre kimin yazabildiğidir. Kurulum klasörüne yazabilen
+biri yeni bir `logo-yardimcisi-*` klasörü açıp göstergeyi ona çevirebilir. Bilgi işlem, kurulum klasörünü (`<kurulum>`, içindeki `gizli\`,
+`gunluk\`, betik ve gösterge dosyası) yalnız yöneticiler, SYSTEM, "TMIV2 Bekci" görevinin hesabı ve yardımcıyı çalıştıran hesap (çoğunlukla
+aynısı) yazabilecek biçimde ayarlar; öteki kullanıcılar okuyamaz da (`gizli\` anahtar taşır). Önce bugünkü hal görülür ve yedeklenir, sonra
+değiştirilir; sorun çıkarsa yedekten geri konur:
 
 ```
 icacls "<kurulum>"
+icacls "<kurulum>" /save "<yedek klasörü>\tmiv2-izin-yedegi.txt" /T
 icacls "<kurulum>" /inheritance:r /grant:r "*S-1-5-32-544:(OI)(CI)F" "*S-1-5-18:(OI)(CI)F" "<görev hesabı>:(OI)(CI)M" /T
+rem Geri dönüş: icacls "<kurulumun üst klasörü>" /restore "<yedek klasörü>\tmiv2-izin-yedegi.txt"
 ```
 
-`<görev hesabı>` Görev Zamanlayıcı'da "TMIV2 Bekci" görevinin "Çalıştıran kullanıcı" alanıdır; güncelleyici başka hesapla koşuyorsa o da
-eklenir. Değişiklikten sonra görev bir kez elle çalıştırılıp yardımcının açıldığı ve günlüğe yazdığı görülür. Canlıdaki bugünkü izinler
+Yedek kurulum klasörünün dışına yazılır (`/restore` yedek dosyasındaki göreli adları verilen üst klasöre uygular; DOĞRULANMADI, ilk kez
+deneme klasöründe denenir). `<görev hesabı>` Görev
+Zamanlayıcı'da "TMIV2 Bekci" görevinin "Çalıştıran kullanıcı" alanıdır; güncelleyici ya da yardımcı başka hesapla koşuyorsa o da eklenir.
+Değişiklikten sonra görev bir kez elle çalıştırılıp yardımcının açıldığı ve günlüğe yazdığı görülür. Canlıdaki bugünkü izinler
 BİLMİYORUM (güvenlik denetimi 01.12 B8).
 
 DOĞRULANMADI: güncelleyicinin açtığı ayrık sürecin oturum 0'da güncelleyici ve sunucu yeniden başlarken yaşamaya devam etmesi; ilk
