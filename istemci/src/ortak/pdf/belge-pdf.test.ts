@@ -88,6 +88,14 @@ describe('ortak PDF parçası (3902-3)', () => {
       return akislar.map((a) => (a instanceof PDFRawStream ? new TextDecoder('latin1').decode(decodePDFRawStream(a).decode()) : '')).join('');
     };
     for (let i = 0; i < pdf.getPageCount(); i += 1) expect((sayfaMetni(i).match(/ Do\b/g) ?? []).length, `${String(i + 1)}. sayfa logo`).toBe(1);
+    // Başlık tablosunun son satırı sayfa numarasıdır (Test1 4016-4 N3): "n / N" altta ve başlıkta, iki kez.
+    const y = await yaziTipi();
+    const toplam = pdf.getPageCount();
+    for (let i = 0; i < toplam; i += 1) {
+      const hex = y.encodeText(`${String(i + 1)} / ${String(toplam)}`).toString();
+      const sayi = sayfaMetni(i).split(hex).length - 1;
+      expect(sayi, `${String(i + 1)}. sayfa numarası başlıkta`).toBe(1);
+    }
 
     const bozuk = await PDFDocument.load(await belgePdf({ ...model, kagitBasligi: { ...model.kagitBasligi!, logo: { tur: 'jpg', veri: new Uint8Array([1, 2, 3]) } } }, 'yerlesik'));
     expect(bozuk.getPageCount()).toBe(pdf.getPageCount());
