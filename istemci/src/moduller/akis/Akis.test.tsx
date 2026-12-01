@@ -64,6 +64,11 @@ const AKIS_IKI: EmirAkisiCevabi = {
   ],
 };
 
+const AKIS_FASON: EmirAkisiCevabi = {
+  ...AKIS_IKI,
+  adimlar: [AKIS_IKI.adimlar[0]!, { ...AKIS_IKI.adimlar[1]!, istasyon: null, fason: true, islemeDk: 5, hazirlikDk: null, fasonDk: 2880 }],
+};
+
 const json = (durum: number, govde: unknown) => new Response(JSON.stringify(govde), { status: durum });
 
 function sunucuKur() {
@@ -78,6 +83,7 @@ function sunucuKur() {
     }
     if (yol === '/akis/emirler/5') return json(200, AKIS);
     if (yol === '/akis/emirler/7') return json(200, AKIS_IKI);
+    if (yol === '/akis/emirler/9001') return json(200, AKIS_FASON);
     if (yol === '/akis/emirler/8') return json(500, { kod: 'SUNUCU', mesaj: 'Sunucu hatası.' });
     return json(404, { kod: 'BULUNAMADI', mesaj: 'Üretim emri bulunamadı.' });
   }));
@@ -119,6 +125,9 @@ describe('Akış Süresi', () => {
     sunucuKur();
     ac('/akis');
     const tablo = await screen.findByRole('table', { name: 'Üretim emirleri' });
+    // Ölçüler ilk ekranda görünsün diye Emir ve Durum'dan hemen sonra gelir; Ürün, Adet, Teslim sondadır.
+    expect(within(tablo).getAllByRole('columnheader').map((h) => h.textContent?.replace(/\s+/g, ' ').trim()).filter((m) => m !== '').slice(0, 5)
+      .map((m) => m?.replace(/[^A-Za-zÇĞİÖŞÜçğıöşü ]/g, '').trim())).toEqual(['Emir', 'Durum', 'Süre nereye gitti', 'Uçtan uca', 'Üretim akışı']);
     const satir5 = within(tablo).getByText('UE-000005').closest('tr');
     const satir6 = within(tablo).getByText('UE-000006').closest('tr');
     if (satir5 === null || satir6 === null) throw new Error('satır yok');
@@ -154,7 +163,31 @@ describe('Akış Süresi', () => {
     if (ozet === null) throw new Error('özet yok');
     fireEvent.click(ozet);
     expect(await within(op20).findByText('Çevrim / adet')).toBeTruthy();
+    // Ölçek en uzun adım; parçalar yan yana (ikincinin başı birincinin sonu).
+    const genislik = (d: Element) => [...d.querySelectorAll('summary svg rect')].filter((r) => !r.classList.contains('tc-akis-cubuk-vurgu'))
+      .reduce((t, r) => t + Number(r.getAttribute('width')), 0);
+    if (op10 === null) throw new Error('adım yok');
+    expect(genislik(op20)).toBeCloseTo(100);
+    expect(genislik(op10)).toBeCloseTo((60 + 300) / (960 + 120 + 420) * 100);
+    const r20 = [...op20.querySelectorAll('summary svg rect')];
+    expect(Number(r20[1]?.getAttribute('x'))).toBeCloseTo(Number(r20[0]?.getAttribute('width')));
+    // Ara süre iki damganın arasında: hammadde beklemesi "Mal kabul"ün altında, üretim akışı "Üretim başladı"nın altında.
+    expect(within(within(taslar).getByText('Mal kabul').closest('li')!).getByText('1 g 0 sa')).toBeTruthy();
+    expect(within(within(taslar).getByText('Üretim başladı').closest('li')!).getByText('1 g 0 sa (sürüyor)')).toBeTruthy();
     expect(within(op20).getByText('47 dk')).toBeTruthy();
+  });
+
+  it('4079: fason adımın çubuğu ve sayısı fasonda geçen süredir, işleme değil', async () => {
+    sunucuKur();
+    ac('/akis/9001');
+    const darbo = await screen.findByText(/En uzun bekleme: OP20/);
+    const op20 = within(darbo.parentElement!).getByText('OP20').closest('details');
+    if (op20 === null) throw new Error('adım yok');
+    expect(within(op20).getByText('Fason')).toBeTruthy();
+    fireEvent.click(op20.querySelector('summary')!);
+    const dt = await within(op20).findByText('Fasonda');
+    expect(dt.nextElementSibling?.textContent).toBe('2 g 0 sa');
+    expect(within(op20).queryByText('İşleme')).toBeNull();
   });
 
   it('emir yolculuğu: ölçüler, şerit, adım ve statü tabloları; ölçülemeyen değer "Veri yok" kalır', async () => {
@@ -227,6 +260,9 @@ describe('4079 süre bileşimi', () => {
       { beklemeDk: 7, hazirlikDk: null, islemeDk: null, duraklamaDk: null, durusDk: null, fasonDk: 30 },
     ]);
     expect(d).toEqual({ hammadde: 10, bekleme: 12, hazirlik: null, isleme: 20, duraklama: null, durus: null, fason: 30, sevk: null });
+    const t = (k: number) => ({ beklemeDk: 1 * k, hazirlikDk: 2 * k, islemeDk: 3 * k, duraklamaDk: 4 * k, durusDk: 5 * k, fasonDk: 6 * k });
+    expect(yolculukDagilimi({ hammaddeBekleme: { dk: 7 }, sevkBekleme: { dk: 8 } }, [t(1), t(10)]))
+      .toEqual({ hammadde: 7, bekleme: 11, hazirlik: 22, isleme: 33, duraklama: 44, durus: 55, fason: 66, sevk: 8 });
     expect(adimParcalari({ beklemeDk: 5, hazirlikDk: null, islemeDk: 15, duraklamaDk: 0, durusDk: null, fasonDk: null }).toplam).toBe(20);
   });
   it('başlık bulguyu söyler; ölçü yoksa uydurmaz', () => {

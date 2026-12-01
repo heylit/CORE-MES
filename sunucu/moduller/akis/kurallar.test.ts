@@ -505,6 +505,18 @@ describe('4079 liste özeti', () => {
     assert.equal(o.uctanUca.dk, null);
     assert.equal(o.akisVerimi, 0.45);
   });
+  test('sekiz türün her biri kendi alanından gelir; üretim akışı ve uçtan uca ayrı ölçülerdir', () => {
+    const tam = (opNo: number, k: number) => ({
+      ...adimOlcusu(opNo, 1 * k, 2 * k), hazirlikDk: 3 * k, duraklamaDk: 4 * k, durusDk: 5 * k, fasonDk: 6 * k,
+    });
+    const o = listeOzeti({
+      olculer: { ...olculer, uctanUca: { dk: 900, acik: false }, uretimAkis: { dk: 700, acik: true }, sevkBekleme: olcu(80) },
+      adimlar: [tam(10, 1), tam(20, 10)],
+    });
+    assert.deepEqual(o.dagilim, { hammadde: 30, bekleme: 11, hazirlik: 33, isleme: 22, duraklama: 44, durus: 55, fason: 66, sevk: 80 });
+    assert.deepEqual(o.uctanUca, { dk: 900, acik: false });
+    assert.deepEqual(o.uretimAkis, { dk: 700, acik: true });
+  });
   test('en uzun bekleme beklemesi en uzun adımdır; fason adımda yer "Fason"; bekleme yoksa null', () => {
     assert.deepEqual(listeOzeti({ olculer, adimlar: [adimOlcusu(10, 20, 50), adimOlcusu(20, 70, null, true), adimOlcusu(30, 40, 10)] }).enUzunBekleme,
       { opNo: 20, istasyon: 'Fason', dk: 70 });

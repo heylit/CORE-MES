@@ -20,8 +20,6 @@ const olcuMetni = (o: Olcu): string => (o.dk === null ? 'Veri yok' : `${sureMetn
 
 const EMIR_SUTUNLARI: readonly Sutun<EmirSatiri>[] = [
   { anahtar: 'no', baslik: 'Emir', mono: true, kirilmaz: true, hucre: (e) => <Link to={`/akis/${String(e.id)}`}>{e.emirNo}</Link> },
-  { anahtar: 'urun', baslik: 'Ürün', kartta: true, hucre: (e) => e.urun },
-  { anahtar: 'adet', baslik: 'Adet', hizala: 'sag', hucre: (e) => e.adet },
   { anahtar: 'durum', baslik: 'Durum', hucre: (e) => <Rozet ton={EMIR_DURUMU[e.durum].ton}>{EMIR_DURUMU[e.durum].etiket}</Rozet> },
   // 4079: akış ölçüleri sunucuda sayfa başına hesaplanır; liste sayfalı olduğu için sıralanmaz.
   { anahtar: 'dagilim', baslik: 'Süre nereye gitti', kartta: true, kartTamSatir: true, suzgecsiz: true, csv: false,
@@ -35,6 +33,8 @@ const EMIR_SUTUNLARI: readonly Sutun<EmirSatiri>[] = [
   { anahtar: 'enUzun', baslik: 'En uzun bekleme', kirilmaz: true, suzgecsiz: true,
     hucre: (e) => (e.ozet.enUzunBekleme === null ? '–' : <span className="tc-akis-enuzun">OP{e.ozet.enUzunBekleme.opNo} · {sureMetni(e.ozet.enUzunBekleme.dk)}</span>),
     csv: (e) => (e.ozet.enUzunBekleme === null ? '' : `OP${String(e.ozet.enUzunBekleme.opNo)} ${String(e.ozet.enUzunBekleme.dk)}`) },
+  { anahtar: 'urun', baslik: 'Ürün', kartta: true, kes: true, hucre: (e) => e.urun },
+  { anahtar: 'adet', baslik: 'Adet', hizala: 'sag', hucre: (e) => e.adet },
   { anahtar: 'teslim', baslik: 'Teslim', kirilmaz: true, hucre: (e) => tarihMetni(e.teslim), csv: (e) => e.teslim ?? '' },
 ];
 const IZGARA = 'akis-emirler';
