@@ -111,6 +111,18 @@ export const SORU_DURUMU: Record<'uygun' | 'risk' | 'engel' | 'yok', { etiket: s
 };
 export const EVET_HAYIR: Record<'evet' | 'hayir', string> = { evet: 'Evet', hayir: 'Hayır' };
 
+// 4058 a: GO/NO-GO puanının anlamı ekranda ve kağıtta yazar; yüksek puan iyidir (ağırlıklı ortalama eşiği geçerse öneri GO).
+export const PUAN_OLCEGI: Readonly<Record<'1' | '2' | '3' | '4' | '5', string>> = { 1: 'Çok zayıf', 2: 'Zayıf', 3: 'Orta', 4: 'İyi', 5: 'Çok iyi' };
+export const puanAdi = (p: string): string | null => PUAN_OLCEGI[p as keyof typeof PUAN_OLCEGI] ?? null;
+export const agirlikMetni = (a: number | null): string => (a === null ? 'ağırlık —' : `×${String(a)} ${a <= 1 ? 'normal' : a === 2 ? 'önemli' : 'çok önemli'}`);
+export const puanSayisi = (p: number): string => p.toFixed(2).replace('.', ',');
+// Özetin tek cümlesi; eşik yoksa öneri hesaplanmaz.
+export function puanCumlesi(puan: number, esik: string | null, oneri: 'go' | 'no-go' | null): string {
+  const ana = `Ağırlıklı puan ${puanSayisi(puan)} / 5 (1 çok zayıf, 5 çok iyi)`;
+  if (esik === null || oneri === null) return `${ana}. Eşik tanımlı değil; öneri hesaplanmadı.`;
+  return `${ana}, eşik ${puanSayisi(Number(esik))}: puan eşiğin ${oneri === 'go' ? 'üstünde, öneri GO' : 'altında, öneri NO-GO'}.`;
+}
+
 // Sunucudaki ağırlıklı puanla aynı hesap; pencerede yazarken canlı gösterilir (kayıtta sunucunun değeri esastır).
 export function agirlikliPuan(icerik: FormSablonIcerigi, cevaplar: Readonly<Record<string, { deger: string | null } | undefined>>): { puan: number | null; oneri: 'go' | 'no-go' | null } {
   let toplam = 0;

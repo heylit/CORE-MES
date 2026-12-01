@@ -9,7 +9,7 @@ import { useYetki } from '../../ortak/veri/yetki.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { GonderimHatasi } from './GonderimHatasi.tsx';
 import { bosYap, zamanMetni } from './gorunum.ts';
-import { EVET_HAYIR, ONERI, RFQ_FORMU, SORU_DURUMU, agirlikliPuan, bolumBasligi, eskiSecenekCevabi, gecmisAsamaUyarisi } from './rfq-gorunum.ts';
+import { EVET_HAYIR, PUAN_OLCEGI, RFQ_FORMU, SORU_DURUMU, agirlikMetni, agirlikliPuan, bolumBasligi, eskiSecenekCevabi, gecmisAsamaUyarisi, puanAdi, puanCumlesi, puanSayisi } from './rfq-gorunum.ts';
 import { FORM_ANAHTARI, rfqFormPdfIndir, rfqFormPdfKaydet } from './rfq-pdf-kaydet.ts';
 import { eskiyseYenile } from './yazma.ts';
 import { YerindeForm } from './YerindeForm.tsx';
@@ -25,8 +25,6 @@ export function useRfqFormSablonlari() {
   });
 }
 
-const puanMetni = (p: number): string => p.toFixed(2).replace('.', ',');
-const esikMetni = (e: string | null): string => (e === null ? '—' : puanMetni(Number(e)));
 
 export function cevapMetni(q: FormSorusu, deger: string | null) {
   if (deger === null) return <span className="tc-sp-soluk">Cevaplanmadı</span>;
@@ -35,21 +33,64 @@ export function cevapMetni(q: FormSorusu, deger: string | null) {
     return d === undefined ? deger : <Rozet ton={d.ton}>{d.etiket}</Rozet>;
   }
   if (q.tip === 'evet-hayir') return EVET_HAYIR[deger as keyof typeof EVET_HAYIR] ?? deger;
-  if (q.tip === 'puan') return `${deger} / 5 · ağırlık ${String(q.agirlik ?? '—')}`;
+  if (q.tip === 'puan') return `${deger} / 5${puanAdi(deger) === null ? '' : ` ${puanAdi(deger) ?? ''}`} · ${agirlikMetni(q.agirlik)}`;
   return deger;
 }
 
-// GO/NO-GO önerisi: "3,80 / 5 · eşik 3,50 · öneri GO". Öneri bağlamaz (3902 madde 5 a).
+// 1-5 eksende 0-100 yer (çubuk çizimi).
+const eksenYeri = (p: number): number => Math.min(100, Math.max(0, ((p - 1) / 4) * 100));
+
+// GO/NO-GO önerisi (3902 madde 5 a, bağlamaz). 4058 a: tek cümle ve eşik çizgili çubuk; puanın nerede durduğu ve ne demek olduğu yazar.
 export function PuanOzeti({ icerik, cevaplar }: { icerik: FormSablonIcerigi; cevaplar: Readonly<Record<string, { deger: string | null } | undefined>> }) {
   const { puan, oneri } = agirlikliPuan(icerik, cevaplar);
   if (puan === null) return <p className="tc-sp-ipucu">Puan verilen kriter yok; öneri hesaplanmadı.</p>;
+  const esik = icerik.esik === null ? null : eksenYeri(Number(icerik.esik));
+  const yer = eksenYeri(puan);
   return (
-    <p className="tc-sp-rfq-puan" role="status">
-      <strong>{`Ağırlıklı puan ${puanMetni(puan)} / 5`}</strong>
-      <span>{`eşik ${esikMetni(icerik.esik)}`}</span>
-      {oneri !== null && <Rozet ton={oneri === 'go' ? 'tamam' : 'hata'}>{`Öneri ${ONERI[oneri]}`}</Rozet>}
-      <span className="tc-sp-soluk">Öneri bağlamaz; kararı yetkili verir.</span>
-    </p>
+    <div className="tc-sp-rfq-puan" role="status">
+      <p>
+        <strong>{puanCumlesi(puan, icerik.esik, oneri)}</strong>
+        {' '}<span className="tc-sp-soluk">Öneri bağlamaz; kararı yetkili verir.</span>
+      </p>
+      <svg className="tc-sp-rfq-puan-cubuk" viewBox="0 0 100 10" preserveAspectRatio="none" aria-hidden="true">
+        {esik === null
+          ? <rect className="tc-sp-rfq-puan-bos" x="0" y="3" width="100" height="4" />
+          : (
+            <>
+              <rect className="tc-sp-rfq-puan-alt" x="0" y="3" width={esik} height="4" />
+              <rect className="tc-sp-rfq-puan-ust" x={esik} y="3" width={100 - esik} height="4" />
+              <rect className="tc-sp-rfq-puan-esik" x={Math.max(0, esik - 0.3)} y="0" width="0.6" height="10" />
+            </>
+          )}
+        <rect className={oneri === 'no-go' ? 'tc-sp-rfq-puan-yer tc-sp-rfq-puan-yer-alt' : 'tc-sp-rfq-puan-yer'} x={Math.min(98.6, Math.max(0, yer - 0.7))} y="1" width="1.4" height="8" />
+      </svg>
+      <div className="tc-sp-rfq-puan-eksen" aria-hidden="true">
+        <span>1 çok zayıf</span>
+        {icerik.esik !== null && <span>{`eşik ${puanSayisi(Number(icerik.esik))}`}</span>}
+        <span>5 çok iyi</span>
+      </div>
+    </div>
+  );
+}
+
+// 4058 a: puan listeden değil, adı yazan düğmelerden seçilir; ağırlık sözle yazar.
+function PuanSecimi({ q, deger, sec, ipucu, hata }: { q: FormSorusu; deger: string; sec: (d: string) => void; ipucu: string | null; hata: string | undefined }) {
+  return (
+    <div className={`tc-alan${hata === undefined ? '' : ' tc-alan-hatali'}`}>
+      <span className="tc-alan-etiket">{q.metin} <Rozet ton="pasif">{agirlikMetni(q.agirlik)}</Rozet></span>
+      <div className="tc-sp-rfq-olcek" role="radiogroup" aria-label={q.metin}>
+        {(Object.keys(PUAN_OLCEGI) as (keyof typeof PUAN_OLCEGI)[]).map((p) => (
+          <button
+            key={p} type="button" role="radio" aria-checked={deger === p} aria-label={`${p} ${PUAN_OLCEGI[p]}`}
+            className={deger === p ? 'tc-sp-rfq-olcek-dugme tc-sp-rfq-olcek-secili' : 'tc-sp-rfq-olcek-dugme'}
+            onClick={() => sec(deger === p ? '' : p)}
+          >
+            <b>{p}</b><small>{PUAN_OLCEGI[p]}</small>
+          </button>
+        ))}
+      </div>
+      {(hata ?? ipucu) !== null && <p className="tc-alan-alt" role={hata === undefined ? undefined : 'alert'}>{hata ?? ipucu}</p>}
+    </div>
   );
 }
 
@@ -84,7 +125,9 @@ export function SoruAlanlari({ q, d, yaz, hata, notlu, oneri }: {
   const ipucu = oneri !== undefined && oneri === deger ? `Önerilen: ${oneri}${q.tip === 'puan' ? ' / 5' : ''} (değiştirebilirsiniz)` : q.ipucu;
   return (
     <div className={notlu ? 'tc-sp-rfq-satir' : undefined}>
-      {q.tip === 'metin'
+      {q.tip === 'puan'
+        ? <PuanSecimi q={q} deger={deger} sec={(v) => yaz(q.anahtar, { deger: v })} ipucu={ipucu} hata={hata(`cevaplar.${q.anahtar}.deger`)} />
+        : q.tip === 'metin'
         ? (
           <Girdi
             etiket={q.metin} autoComplete="off" maxLength={500} value={deger} {...(q.ipucu === null ? {} : { placeholder: q.ipucu })}
