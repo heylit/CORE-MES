@@ -12,7 +12,7 @@ import { denetimYaz } from '../denetim/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { kullaniciYukle, rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
-import { formBolumuAdiniEsitle, formBolumuKlasoru, formBolumuneDosyaEkle } from './disari.ts';
+import { formBolumuAdiniEsitle, formBolumuKlasoru, formBolumuneDosyaEkle, kisininSecebildigiKlasorler } from './disari.ts';
 import { FORM_SABLONLARI_DUZEYLERI, KAYIT_ILETILERI } from './kurallar.ts';
 
 // 4102-5 b (ADR 0030 eki): "Form şablonları" sistem klasörü. Sentetik veri: ORN- adlar uydurmadır. Formlar'ın ucu yerine işlevler
@@ -182,4 +182,16 @@ describe('form şablonları klasörü (4102-5; gerçek PostgreSQL, gerçek giri�
     assert.equal((await kaynakli('form-bolumu', 41))?.ad, 'ORN Kalite Kontrol');
     assert.deepEqual(await vt().tx((db) => formBolumuAdiniEsitle(db, { bolumId: 999, ad: 'ORN Yok' })), { tamam: false, neden: KAYIT_ILETILERI.formKlasoruYok });
   });
+
+  test('FS-9 seçicide form ağacı dar değildir: satırı olmayan rol de gördüğü için "talebi gören herkes görür" uyarısı çıkmaz', async () => {
+    const kok = await kaynakli('form-sablonlari', null);
+    const bolum = await kaynakli('form-bolumu', 41);
+    const k = await kisi(operator);
+    const liste = await vt().tx((db) => kisininSecebildigiKlasorler(db, k));
+    assert.ok(liste);
+    const dar = new Map(liste.map((x) => [x.id, x.dar]));
+    assert.equal(dar.get(kok?.id ?? 0), false);
+    assert.equal(dar.get(bolum?.id ?? 0), false);
+  });
 });
+

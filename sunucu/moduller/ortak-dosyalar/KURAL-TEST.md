@@ -63,3 +63,4 @@ Test adları başlığın başıdır.
 | FS-4/5/8 Kitle (karar b): satırı olmayan rol görür, ekleyemez; kalite ekler ve yönetir; yönetici yönetir; satır yükseltir, görmenin altına indirmez | `FS-4`, `FS-5`, `kurallar.test.ts` `FS-8` | operatör yüklemesi 403 |
 | FS-6 Sistem yüklemesi düzeye takılmaz; içerik çağıranın olmalı | `FS-6` | başkasının özeti reddedilir, klasör de açılmaz |
 | FS-7 Bölüm adı değişince klasör adı izler; çakışma bölüm kaydını durdurmaz | `FS-7` | çakışmada `{ tamam: false }` |
+| FS-9 Seçicide form ağacı dar değil (her rol görür) | `form-sablonlari.test.ts` `FS-9` | kural kaldırılınca dar=true |
