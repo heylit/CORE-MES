@@ -150,6 +150,32 @@ describe('talep değişince sipariş satırları taslağı (4048)', () => {
     expect(kok.querySelector('[data-sp-yenilendi]')!.textContent).toContain('Girdikleriniz korundu');
   });
 
+  it('dokunulmamış miktar girilmiş sayılmaz: talepte artan miktar yeni değerle gelir, yazılan not korunur', () => {
+    const r = talep();
+    const t = taslak(r);
+    t.pays.find((p) => p.itemId === 'k1')!.note = 'ORN not';
+    const r2 = { ...r, version: 4, items: r.items.map((x) => (x.id === 'k1' ? { ...x, qty: 12 } : x)) } as PurchaseRequest;
+    const t2 = taslak(r2);
+    expect(t2.yenilendi).toBe(true);
+    expect(t2.pays.find((p) => p.itemId === 'k1')!.qty).toBe(12);
+    expect(t2.pays.find((p) => p.itemId === 'k1')!.note).toBe('ORN not');
+  });
+
+  it('iki ardışık değişiklikte dokunulmamış miktar, fiyat ve termin her seferinde yeni talepten gelir; elle yazılan korunur', () => {
+    const r = talep();
+    const t = taslak(r);
+    t.pays.find((p) => p.itemId === 'k2')!.qty = 3;
+    const fiyatli = (x: PurchaseRequest, k1: number, gun: number) => ({ ...x, quotes: x.quotes.map((q) => ({ ...q, prices: { ...q.prices, k1 }, leadDays: gun })) });
+    const r2 = { ...fiyatli(r, 11, 9), version: 4, items: r.items.map((x) => (x.id === 'k1' ? { ...x, qty: 12 } : x)) } as PurchaseRequest;
+    const t2 = taslak(r2);
+    const r3 = { ...fiyatli(r2, 13, 11), version: 5, items: r2.items.map((x) => (x.id === 'k1' ? { ...x, qty: 15 } : x)) } as PurchaseRequest;
+    const t3 = taslak(r3);
+    const k1 = t3.pays.find((p) => p.itemId === 'k1')!;
+    expect([t2.pays.find((p) => p.itemId === 'k1')!.qty, k1.qty, k1.price, k1.exp]).toEqual([12, 15, 13, taslakKur(r3).pays.find((p) => p.itemId === 'k1')!.exp]);
+    expect(t3.pays.find((p) => p.itemId === 'k2')!.qty).toBe(3);
+    expect(t3.yenilendi).toBe(true);
+  });
+
   it('teklif kalkınca o firmanın payı taşınmaz, karardaki firmadan yeniden kurulur', () => {
     const r = talep();
     const t = taslak(r);

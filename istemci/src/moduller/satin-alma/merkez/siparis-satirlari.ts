@@ -84,11 +84,19 @@ export function taslak(r: PurchaseRequest): Taslak {
 export const taslagiBirak = (talepId: string): void => { TASLAKLAR.delete(talepId); };
 
 /** Eski taslaktan yeniye: kapsamda kalan kalemin payları (firması teklifte ya da eski taslakta açılmış yeni firma olarak duruyorsa)
- *  eskisinden gelir; düşen kalem ya da teklif taşınmaz. Kalem sırası talepteki sıradır. */
+ *  eskisinden gelir; düşen kalem ya da teklif taşınmaz. Kalem sırası talepteki sıradır. Kullanıcının dokunmadığı miktar, fiyat ve
+ *  termin (kurulduğu andaki değeri duran) girilmiş sayılmaz: yeni talepten gelen değer yazılır. */
 function tasi(r: PurchaseRequest, eski: Taslak, yeni: Taslak): void {
+  const taze = { pays: yeni.pays, heads: yeni.heads };
   const kalemler = new Set(yeni.pays.map((p) => p.itemId));
   const firmalar = new Set([...r.quotes.map((q) => q.id), ...eski.heads.filter((h) => h.yeni).map((h) => h.quoteId)]);
-  const tasinan = eski.pays.filter((p) => kalemler.has(p.itemId) && firmalar.has(p.quoteId));
+  const ilkPaylar = new Map(((JSON.parse(eski.ilk ?? "[[]]") as [Pay[]])[0]).map((p) => [p.id, p]));
+  const tasinan = eski.pays.filter((p) => kalemler.has(p.itemId) && firmalar.has(p.quoteId)).map((p) => {
+    const ilk = ilkPaylar.get(p.id);
+    const taze = yeni.pays.find((x) => x.itemId === p.itemId && x.quoteId === p.quoteId);
+    if (!ilk || !taze) return p;
+    return { ...p, qty: p.qty === ilk.qty ? taze.qty : p.qty, price: p.price === ilk.price ? taze.price : p.price, exp: p.exp === ilk.exp ? taze.exp : p.exp };
+  });
   const tasinanKalemler = new Set(tasinan.map((p) => p.itemId));
   const sira = new Map(r.items.map((it, i) => [it.id, i]));
   yeni.pays = [...tasinan, ...yeni.pays.filter((p) => !tasinanKalemler.has(p.itemId))]
@@ -97,6 +105,13 @@ function tasi(r: PurchaseRequest, eski: Taslak, yeni: Taslak): void {
   yeni.heads = [...new Set(yeni.pays.map((p) => p.quoteId))]
     .map((qid) => eski.heads.find((h) => h.quoteId === qid) ?? yeni.heads.find((h) => h.quoteId === qid) ?? yeniBaslik(qid, bugun));
   yeni.gerekce = eski.gerekce;
+  // Bir sonraki değişiklikte "dokunulmamış" yeni talebin değeridir: taşınan payın kimliğiyle taze değerler yazılır.
+  const tazeBasliklar = new Map(taze.heads.map((h) => [h.quoteId, h]));
+  const ilkPaylar2 = yeni.pays.map((p) => {
+    const t = taze.pays.find((x) => x.itemId === p.itemId && x.quoteId === p.quoteId);
+    return t ? { ...t, id: p.id } : p;
+  });
+  yeni.ilk = JSON.stringify([ilkPaylar2, yeni.heads.map((h) => tazeBasliklar.get(h.quoteId) ?? h), ""]);
 }
 
 /** Firma seçeneğinin değeri: "q:<teklif>" var olan teklif, "f:<tedarikçi>" başka firma. */
