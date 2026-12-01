@@ -50,3 +50,13 @@ test('4115: süre aşılırsa iş parçacığı durur, meşgul hatası döner; s
   const { planlar } = await ayriCoz({ ag, istekler: [istek('sure')] });
   assert.equal(planlar.length, 1);
 });
+
+test('4115: süre sırada beklerken de işler; sıradan düşen çözüm yer tutmaz', async () => {
+  const uzun = () => ayriCoz({ ag, istekler: [istek('sure'), istek('mesafe'), istek('maliyet')] });
+  const ilkler = [uzun(), uzun()];
+  const once = performance.now();
+  await assert.rejects(ayriCoz({ ag, istekler: [istek('sure')] }, 50), /saniyede hesaplanamadı/);
+  assert.ok(performance.now() - once < 250, 'sıradaki çözüm süresi dolunca öndekileri beklemeden döner');
+  await Promise.all(ilkler);
+  assert.equal((await ayriCoz({ ag, istekler: [istek('sure')] })).planlar.length, 1);
+});

@@ -29,8 +29,10 @@ if (!isMainThread && parentPort && (workerData as { isaret?: unknown } | null)?.
   parentPort.postMessage(sirayiCoz((workerData as { girdi: CozumGirdisi }).girdi));
 }
 
-// Dış sınır: çözücünün kendi arama sınırı (COZUCU_SURE_SINIRI_MS) matris kurulumunu kapsamaz; bu süreyi aşan iş parçacığı durdurulur.
-export const ISCI_SURE_SINIRI_MS = 30_000;
+// Dış sınır, sırada bekleme dahil: yazma uçları bu sürede plan kilidini ve işlemi tutar; boş işlem sınırının
+// (TMIV2_PG_BOS_TX_SURE_MS, varsayılan 30 sn) altında kalır ki kullanıcı veritabanı kesintisi yerine "meşgul" görsün.
+// Çözücünün kendi arama sınırı (COZUCU_SURE_SINIRI_MS) matris kurulumunu kapsamaz; bu süreyi aşan iş parçacığı durdurulur.
+export const ISCI_SURE_SINIRI_MS = 20_000;
 // Bellek sınırı: aşan yalnız kendisi düşer, süreç sürer. Ölçülen hesap birkaç on MB'dir; 512 VARSAYIM, canlıda ölçülmedi.
 export const ISCI_BELLEK_MB = 512;
 // Aynı anda en çok iki çözüm; fazlası geliş sırasıyla bekler (gün planı her açılışta bir çözüm ister).
@@ -38,10 +40,6 @@ export const ESZAMANLI_COZUM = 2;
 
 let calisan = 0;
 const sira: (() => void)[] = [];
-function yerAl(): Promise<void> {
-  if (calisan < ESZAMANLI_COZUM) { calisan++; return Promise.resolve(); }
-  return new Promise((coz) => sira.push(() => { calisan++; coz(); }));
-}
 function yerBirak(): void {
   calisan--;
   sira.shift()?.();
@@ -49,20 +47,30 @@ function yerBirak(): void {
 
 const yetismedi = (sureMs: number) =>
   mesgul(`Rota ${String(Math.max(1, Math.round(sureMs / 1000)))} saniyede hesaplanamadı; plan değişmedi. Biraz sonra yeniden deneyin.`);
+const bellekHatasi = (e: unknown) => typeof e === 'object' && e !== null && (e as { code?: unknown }).code === 'ERR_WORKER_OUT_OF_MEMORY';
 
-export async function ayriCoz(girdi: CozumGirdisi, sureMs: number = ISCI_SURE_SINIRI_MS): Promise<CozumSonucu> {
-  await yerAl();
-  try {
-    return await new Promise<CozumSonucu>((coz, reddet) => {
-      const isci = new Worker(new URL(import.meta.url), { workerData: { isaret: ISCI_ISARETI, girdi }, resourceLimits: { maxOldGenerationSizeMb: ISCI_BELLEK_MB } });
-      let bitti = false;
-      const sonlan = (f: () => void) => { if (bitti) return; bitti = true; clearTimeout(sayac); f(); void isci.terminate(); };
-      const sayac = setTimeout(() => sonlan(() => reddet(yetismedi(sureMs))), sureMs);
-      isci.once('message', (s: CozumSonucu) => sonlan(() => coz(s)));
-      isci.once('error', (e) => sonlan(() => reddet(e)));
-      isci.once('exit', (kodu) => sonlan(() => reddet(new Error(`Rota çözücüsü iş parçacığı ${String(kodu)} koduyla kapandı.`))));
-    });
-  } finally {
-    yerBirak();
-  }
+export function ayriCoz(girdi: CozumGirdisi, sureMs: number = ISCI_SURE_SINIRI_MS): Promise<CozumSonucu> {
+  return new Promise<CozumSonucu>((coz, reddet) => {
+    let isci: Worker | null = null, yerde = false, bitti = false;
+    const basla = () => { calisan++; yerde = true; calistir(); };
+    const sonlan = (f: () => void) => {
+      if (bitti) return;
+      bitti = true;
+      clearTimeout(sayac);
+      if (yerde) yerBirak();
+      else { const i = sira.indexOf(basla); if (i >= 0) sira.splice(i, 1); }
+      f();
+      if (isci !== null) void isci.terminate();
+    };
+    const sayac = setTimeout(() => sonlan(() => reddet(yetismedi(sureMs))), sureMs);
+    function calistir(): void {
+      const w = new Worker(new URL(import.meta.url), { workerData: { isaret: ISCI_ISARETI, girdi }, resourceLimits: { maxOldGenerationSizeMb: ISCI_BELLEK_MB } });
+      isci = w;
+      w.once('message', (s: CozumSonucu) => sonlan(() => coz(s)));
+      w.once('error', (e) => sonlan(() => reddet(bellekHatasi(e) ? mesgul('Rota hesabı bellek sınırını aştı; plan değişmedi. Daha az işle yeniden deneyin.') : e)));
+      w.once('exit', (kodu) => sonlan(() => reddet(new Error(`Rota çözücüsü iş parçacığı ${String(kodu)} koduyla kapandı.`))));
+    }
+    if (calisan < ESZAMANLI_COZUM && sira.length === 0) basla();
+    else sira.push(basla);
+  });
 }
