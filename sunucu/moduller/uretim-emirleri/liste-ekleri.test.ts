@@ -1,0 +1,133 @@
+import assert from 'node:assert/strict';
+import { after, before, describe, test } from 'node:test';
+import { testVeritabaniKur } from '#cekirdek/test-vt.ts';
+import type { TestVeritabani } from '#cekirdek/test-vt.ts';
+import type { Kullanici } from '#cekirdek/yetki.ts';
+import { izlemeEmirSemasi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
+import { kullaniciYukle, rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
+import { planZamaniCozucusu, uretimEmriAc } from './disari.ts';
+import type { IsEmriGirdisi } from './disari.ts';
+import { emirAc, izlemeListesi } from './servis.ts';
+import { HATALI_LISTE_SINIRI } from './sorgular.ts';
+
+// 4081: izleme listesi planlanan başlangıç ve bitişi (canlı plan, çözücüyle), termini, kapanış anını ve hatalı adedi taşır; olmayan değer null.
+describe('uretim-emirleri liste ekleri (4081, gerçek PostgreSQL)', () => {
+  let ortam: TestVeritabani | undefined;
+  let yoneticiId = 0;
+  let projeId = 0;
+  let tipId = 0;
+  let urunNo = 0;
+  let revId = 0;
+  let istasyonId = 0;
+  let makineId = 0;
+  let planlamaci: Kullanici;
+
+  const o = (): TestVeritabani => {
+    if (!ortam) throw new Error('Test veritabanı açılamadı (TMIV2_PG_* ve TMIV2_PG_TEST_DATABASE ayarlarını denetleyin).');
+    return ortam;
+  };
+  const adim = (sira: number): IsEmriGirdisi => ({
+    sira, opNo: sira * 10, ad: `Adım ${sira}`, operasyonTipiId: tipId, kaynak: { tur: 'makine', id: makineId },
+    ayarSuresiDk: '10', birimSureDk: '1.5', terminGun: null, bagimlilik: 'bekleyen', devirAdedi: null, talimatSurumu: null, kontrolListesi: [],
+  });
+  const listedeki = async (id: number) => {
+    const { emirler } = await o().vt.tx((db) => izlemeListesi(db, undefined, true, true));
+    const e = emirler.find((x) => x.id === id);
+    assert.ok(e, 'emir listede');
+    return izlemeEmirSemasi.parse(e);
+  };
+
+  before(async () => {
+    ortam = await testVeritabaniKur('uretim_liste_ekleri');
+    yoneticiId = await ortam.vt.tx((db) => yoneticiOlustur(db, { ad: 'Deneme Yönetici', kullaniciAdi: 'yonetici', parola: 'dogru-parola-1' }));
+    projeId = (await ortam.sahip.tek<{ id: number }>(
+      "INSERT INTO projeler_proje (kod, ad, olusturan_id) VALUES ('UE.LEK', 'Deneme proje', $1) RETURNING id", [yoneticiId]))!.id;
+    const rol = await ortam.vt.tek<{ id: number }>("SELECT id FROM rol WHERE kod = 'planlama_proje'");
+    const yoneticiRolu = await ortam.vt.tek<{ id: number }>("SELECT id FROM rol WHERE kod = 'yonetici'");
+    planlamaci = (await ortam.vt.tx(async (db) => {
+      const yeni = await yoneticiOlustur(db, { ad: 'Deneme Planlamacı', kullaniciAdi: 'planlama', parola: 'dogru-parola-1' });
+      await rolAta(db, yoneticiId, yeni, rol!.id);
+      await rolAl(db, yoneticiId, yeni, yoneticiRolu!.id);
+      return kullaniciYukle(db, yeni);
+    }))!;
+    tipId = (await ortam.sahip.tek<{ id: number }>("INSERT INTO istasyonlar_operasyon_tipi (kod, ad, grup) VALUES ('LEK-T', 'Deneme tipi', 'TAL') RETURNING id"))!.id;
+    await ortam.sahip.sorgu("INSERT INTO malzeme_katalog_kod_sirasi (onek, son_sira) VALUES ('LEK-DNM-', 0) ON CONFLICT (onek) DO NOTHING");
+    urunNo = (await ortam.sahip.tek<{ no: number }>(
+      `INSERT INTO malzeme_katalog_karti (kimlik, tur, onek, sira_no, onay_durumu, kayit, acan_kisi_id, guncelleyen_kisi_id)
+       VALUES ('lek-dnm-1', 'mamul', 'LEK-DNM-', 1, 'aktif', $1, $2, $2) RETURNING no`,
+      [JSON.stringify({ id: 'lek-dnm-1', com: { ad: 'Deneme mamul' } }), yoneticiId]))!.no;
+    revId = (await ortam.sahip.tek<{ id: number }>(
+      "INSERT INTO rota_revizyonu (malzeme_id, malzeme_turu, harf, durum, acan_kisi_id, iptal_eden_kisi_id, iptal_etme) VALUES ($1, 'mamul', 'ZZ', 'iptal', $2, $2, now()) RETURNING id",
+      [urunNo, yoneticiId]))!.id;
+    const im = await ortam.sahip.tek<{ id: number }>("INSERT INTO is_merkezi (kod, ad) VALUES ('LEKM', 'Deneme Merkezi') RETURNING id");
+    istasyonId = (await ortam.sahip.tek<{ id: number }>("INSERT INTO istasyon (kod, ad, is_merkezi_id) VALUES ('LEKI', 'Deneme İstasyonu', $1) RETURNING id", [im?.id]))!.id;
+    makineId = (await ortam.sahip.tek<{ id: number }>("INSERT INTO makine (kod, ad, istasyon_id) VALUES ('LEKMK', 'Tezgah', $1) RETURNING id", [istasyonId]))!.id;
+    await ortam.sahip.sorgu('INSERT INTO istasyonlar_yetkinlik (kisi_id, istasyon_id) SELECT id, $1 FROM kisi', [istasyonId]);
+  });
+  after(async () => { planZamaniCozucusu(null); await ortam?.kaldir(); });
+
+  test('iş emirli emir: planlanan zaman adımların canlı plandaki ilk başlangıcı ve son bitişidir; termin teslim günüdür; hatalı kaydı yoksa 0', async () => {
+    const { uretimEmriId: id } = await o().vt.tx((db) => uretimEmriAc(db, planlamaci, {
+      malzemeNo: urunNo, adet: 10, teslim: '2026-12-20', kaynakRotaRevizyonId: revId, projeId, isEmirleri: [1, 2, 3, 4, 5].map(adim),
+    }));
+    const [ie1, ie2, ...kaliteAdimlari] = (await o().sahip.sorgu<{ id: number }>('SELECT id FROM uretim_emirleri_is_emri WHERE uretim_emri_id = $1 ORDER BY sira', [id])).map((r) => r.id);
+    const istenen: number[][] = [];
+    planZamaniCozucusu(async (_db, idler) => {
+      istenen.push([...idler]);
+      // İlk satır ne en erken başlangıç ne en geç bitiş: ikisi de karşılaştırmayla bulunmalı.
+      return [
+        { isEmriId: ie2!, baslangic: '2026-12-05T10:00:00.000Z', bitis: '2026-12-05T12:00:00.000Z' },
+        { isEmriId: ie1!, baslangic: '2026-12-04T06:00:00.000Z', bitis: '2026-12-05T11:00:00.000Z' },
+        { isEmriId: ie2!, baslangic: '2026-12-05T08:00:00.000Z', bitis: '2026-12-06T15:00:00.000Z' },
+        { isEmriId: 999_999, baslangic: '2026-01-01T00:00:00.000Z', bitis: '2027-01-01T00:00:00.000Z' },
+      ];
+    });
+    const e = await listedeki(id);
+    assert.equal(e.planBaslangic, '2026-12-04T06:00:00.000Z');
+    assert.equal(e.planBitis, '2026-12-06T15:00:00.000Z');
+    assert.equal(e.termin, '2026-12-20');
+    assert.equal(e.kapanis, null);
+    assert.equal(e.hataliAdet, 0);
+    assert.ok(istenen.some((l) => l.includes(ie1!) && l.includes(ie2!)), 'çözücüye emrin iş emirleri gider');
+    // Hatalı adet adımlar boyunca adetlerin toplamıdır (kayıt sayısı ya da tek adımın adedi değil): 2 + 1 + 2 = 5, 3 kayıt.
+    const neden = (await o().sahip.tek<{ id: number }>("INSERT INTO hurda_nedeni (kod, ad, sira) VALUES ('LEK-H1', 'Ölçü dışı', 961) RETURNING id"))!.id;
+    for (const [i, [ie, adet]] of ([[ie1!, 2], [ie1!, 1], [ie2!, 2]] as const).entries()) {
+      // Her kaydın kendi kalite adımı vardır (kalite_is_emri_id tekil).
+      await o().sahip.sorgu(
+        `INSERT INTO uretim_emirleri_hatali_kaydi (uretim_emri_id, is_emri_id, hedef_emir_id, kalite_is_emri_id, hurda_nedeni_id, adet, kisi_id)
+         VALUES ($1, $2, $1, $3, $4, $5, $6)`, [id, ie, kaliteAdimlari[i]!, neden, adet, yoneticiId]);
+    }
+    assert.equal((await listedeki(id)).hataliAdet, 5);
+    planZamaniCozucusu(null);
+    const kayitsiz = await listedeki(id);
+    assert.deepEqual([kayitsiz.planBaslangic, kayitsiz.planBitis], [null, null], 'çözücü kayıtsızken planlanan yok');
+  });
+
+  test('hatalı kayıt sayısı liste sınırına ulaşınca hatalı adet null (eksik toplam gösterilmez)', async () => {
+    const { uretimEmriId: id } = await o().vt.tx((db) => uretimEmriAc(db, planlamaci, {
+      malzemeNo: urunNo, adet: 10, teslim: null, kaynakRotaRevizyonId: revId, projeId,
+      isEmirleri: Array.from({ length: HATALI_LISTE_SINIRI + 1 }, (_, i) => adim(i + 1)),
+    }));
+    // İlk adım hatalının adımı; kalanlar kayıt başına bir kalite adımı (kalite_is_emri_id tekil).
+    const [ie1, ...kaliteAdimlari] = (await o().sahip.sorgu<{ id: number }>('SELECT id FROM uretim_emirleri_is_emri WHERE uretim_emri_id = $1 ORDER BY sira', [id])).map((r) => r.id);
+    const neden = (await o().sahip.tek<{ id: number }>("INSERT INTO hurda_nedeni (kod, ad, sira) VALUES ('LEK-H2', 'Çapak', 962) RETURNING id"))!.id;
+    const ekle = (kalite: readonly number[]) => o().sahip.sorgu(
+      `INSERT INTO uretim_emirleri_hatali_kaydi (uretim_emri_id, is_emri_id, hedef_emir_id, kalite_is_emri_id, hurda_nedeni_id, adet, kisi_id)
+       SELECT $1, $2, $1, k, $3, 1, $4 FROM unnest($5::int[]) AS k`, [id, ie1!, neden, yoneticiId, [...kalite]]);
+    await ekle(kaliteAdimlari.slice(0, HATALI_LISTE_SINIRI - 1));
+    assert.equal((await listedeki(id)).hataliAdet, HATALI_LISTE_SINIRI - 1, 'sınırın altında toplam');
+    await ekle(kaliteAdimlari.slice(HATALI_LISTE_SINIRI - 1));
+    assert.equal((await listedeki(id)).hataliAdet, null, 'sınıra ulaşınca null');
+  });
+
+  test('iş emirsiz emir: hatalı adet, termin ve plan null; tamamlanmış kapanışın anı gelir, açık kapanışta null', async () => {
+    const { emir } = await o().vt.tx((db) => emirAc(db, yoneticiId, { parcaNo: 'ORN-1', parcaAd: 'Deneme Parçası', adet: 5, istasyonId }));
+    let e = await listedeki(emir.id);
+    assert.deepEqual([e.hataliAdet, e.termin, e.planBaslangic, e.kapanis], [null, null, null, null]);
+    await o().sahip.sorgu("INSERT INTO uretim_emirleri_kapanis (uretim_emri_id, durum) VALUES ($1, 'acik')", [emir.id]);
+    assert.equal((await listedeki(emir.id)).kapanis, null, 'açık kapanış');
+    await o().sahip.sorgu("UPDATE uretim_emirleri_kapanis SET durum = 'tamam', eski = true, tamamlanma = '2026-11-30T14:00:00Z' WHERE uretim_emri_id = $1", [emir.id]);
+    e = await listedeki(emir.id);
+    assert.equal(e.kapanis !== null && e.kapanis !== undefined ? new Date(e.kapanis).toISOString() : null, '2026-11-30T14:00:00.000Z');
+  });
+});

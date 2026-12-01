@@ -1,7 +1,7 @@
 import * as arkon from '../moduller/arkon/disari.ts';
 import * as cncKurulum from '../moduller/cnc-kurulum/disari.ts';
 import * as kaliteMerkezi from '../moduller/kalite-merkezi/disari.ts';
-import { isEmriTakimHazirlaDurumlari, bayatAdimBittiYansit, bayatEmirBittiYansit, bayatEmirIptalYansit, bayatFasonHareketiYansit, bayatIsEmirleriDegistiYansit, canliMakineAyrimlari, canliPaylar } from '../moduller/plan/disari.ts';
+import { isEmriTakimHazirlaDurumlari, bayatAdimBittiYansit, bayatEmirBittiYansit, bayatEmirIptalYansit, bayatFasonHareketiYansit, bayatIsEmirleriDegistiYansit, canliMakineAyrimlari, canliPaylar, canliPlan } from '../moduller/plan/disari.ts';
 import * as projeler from '../moduller/projeler/disari.ts';
 import { emreKopyala as rotaEmreKopyala, siparisAcilisiRotasi as rotaSiparisAcilisiRotasi, revizyonunRotasi as rotaRevizyonunRotasi, emreGelenSablonOzetleri, emreGelenSablonaAdimEkle, emirBittiYansit as rotaEmirBittiYansit, adimBittiYansit as rotaAdimBittiYansit, emirRotaHazirliklari, isEmriAparatHazirliklari, isEmriOperasyonKodlari, isEmriKopyalandiYansit, isEmriOlcuAletiHazirliklari, revizyonYururlukleri as rotaRevizyonYururlukleri, isEmriSartnameleri as rotaIsEmriSartnameleri, talimatOkumaDurumlari as rotaTalimatOkumaDurumlari, talimatOkunduYaz as rotaTalimatOkunduYaz, type TalimatKunyesi as RotaTalimatKunyesi } from '../moduller/rota/disari.ts';
 import { emirTedarikDurumlari } from '../moduller/satin-alma/disari.ts';
@@ -44,6 +44,8 @@ export function uretimEmirleriBaglari(): Bag[] {
     bag('fason hareketi -> sevkiyat', uretimEmirleri.fasonHareketiDinle, sevkiyat.fasonHareketiYansit),
     bag('fason tamamlandı -> sevkiyat kalemleri', uretimEmirleri.fasonTamamlandiDinle, sevkiyat.fasonTamamlandiYansit),
     bag('plan makine ayrımı -> üretim emirleri', uretimEmirleri.planAyrimiCozucusu, canliMakineAyrimlari),
+    // 4081: izleme listesinin planlanan başlangıç ve bitişi canlı plandan.
+    bag('canlı plan -> üretim emirleri listesinin planlanan zamanı', uretimEmirleri.planZamaniCozucusu, canliPlan),
     // 3784 dilim 2: Hazırlık'ın parça ataması planın payını ezer (sayım ve makine ekleme atanana bakar).
     bag('plan payları -> üretim emirleri terminali', uretimEmirleri.planPaylariCozucusu, async (db: Db, isEmriId: number) => arkon.sahaliPaylar(db, isEmriId, await canliPaylar(db, isEmriId))),
     bag('arkon saha ataması -> üretim emirleri başlatma', uretimEmirleri.sahaAtamasiCozucusu, arkon.sahaAtamasiHedefi),
