@@ -366,7 +366,7 @@ export function TumIsler() {
       <div className="tc-ti-sayfa">
         <header className="tc-sbaslik tc-ti-baslik">
           <div className="tc-sbaslik-bas">
-            <h2 className="tc-sbaslik-ad" title="Tüm işler"><Simge ad="layers" /><span className="tc-sbaslik-metin">Tüm işler</span></h2>
+            <h2 className="tc-sbaslik-ad" title="Sevk talepleri"><Simge ad="layers" /><span className="tc-sbaslik-metin">Sevk talepleri</span></h2>
             <div className="tc-sbaslik-alt">{aday
               ? 'Sevke ya da almaya aday bütün kalemler. Serbest bırakılan kalem sevkiyata iş olarak düşer.'
               : 'Sevkiyat sevk mi alım mı olacağını seçer ve tetikler; depo son çıkışı ya da kabulü yapar.'}</div>
