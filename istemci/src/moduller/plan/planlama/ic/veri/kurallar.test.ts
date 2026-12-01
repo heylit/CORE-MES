@@ -101,7 +101,7 @@ describe('Veri ve kısıtlar hesapları', () => {
 
   it('planlamaya özgü liste: zorunlu alan, kod tekrarı, düzenlemede formda olmayan alan korunur; silme engeli', () => {
     const c = calismaKur();
-    expect(listeFormuOku(c, 'aparat', { id: 'AP1', ad: '', adet: '0' }, null)).toEqual({ hata: ['Ad boş olamaz.', 'Adet en az 1.', 'AP1 zaten var.'] });
+    expect(listeFormuOku(c, 'aparat', { id: 'AP1', ad: '', adet: '0' }, null)).toEqual({ hata: { ad: 'Ad boş olamaz.', adet: 'Adet en az 1.', id: 'AP1 zaten var.' } });
     const o = listeFormuOku(c, 'tedarikci', { id: 'TD1', ad: 'Yeni ad', ortGecikmeGun: '2', sapmaGun: '' }, 'TD1');
     if (!('kayit' in o)) throw new Error('form');
     (c.D.tedarikciler as Record<string, unknown>[])[0]!.not = 'kalır';

@@ -1,5 +1,6 @@
-import { useState, type FormEvent } from 'react';
-import { Dugme, Simge } from '../../../../../ortak/arayuz/index.ts';
+import type { FormEvent } from 'react';
+import { Dugme, Girdi, Secim, Simge } from '../../../../../ortak/arayuz/index.ts';
+import { SatirFormu, useSatirHatalari, type SatirHatalari } from '../../ortak/satir-formu/SatirFormu.tsx';
 import type { PlanlamaGorunumu } from '../../gorunumler.ts';
 import type { PlanlamaCalismasi } from '../../tipler.ts';
 import {
@@ -124,24 +125,25 @@ function KalemKarti({ c, kapali, y }: { c: PlanlamaCalismasi; kapali: boolean; y
 function deger(f: HTMLFormElement, k: string): string { return (f.elements.namedItem(k) as HTMLInputElement | HTMLSelectElement | null)?.value ?? ''; }
 
 function KalemFormu({ y }: { y: Y }) {
-  const [hata, hataYaz] = useState<string | null>(null);
+  const { hatalar, goster, temizle } = useSatirHatalari();
   const gonder = (o: FormEvent<HTMLFormElement>) => {
     o.preventDefault();
     const f = o.currentTarget;
     const ad = deger(f, 'ad').trim(); const t = sayiGirdisi(deger(f, 'aylik'));
-    if (!ad || !t.tamam || t.deger === null) { hataYaz('Kalem adı ve aylık tutar girin.'); return; }
-    const a = t.deger;
-    if (y((z) => kalemEkleYaz(z, { ad, tur: deger(f, 'tur'), aylik: a, anahtar: deger(f, 'anahtar') }))) { hataYaz(null); f.reset(); }
+    const a = t.tamam ? t.deger : null;
+    const h: SatirHatalari = {};
+    if (!ad) h.ad = 'Kalem adı girin.';
+    if (a === null) h.aylik = 'Aylık tutarı sayı olarak girin.';
+    if (!goster(f, h) || a === null) return;
+    if (y((z) => kalemEkleYaz(z, { ad, tur: deger(f, 'tur'), aylik: a, anahtar: deger(f, 'anahtar') }))) f.reset();
   };
   return (
-    <form className="tc-pyk-yeni" noValidate onSubmit={gonder} aria-label="Gider kalemi ekle">
-      <input className="tc-alan-kutu" name="ad" placeholder="Kalem adı" aria-label="Kalem adı" required />
-      <select className="tc-alan-kutu" name="tur" aria-label="Tür">{MS_TUR.map(([k, n]) => <option key={k} value={k}>{n}</option>)}</select>
-      <input className="tc-alan-kutu" name="aylik" inputMode="decimal" placeholder="Aylık TL" aria-label="Aylık TL" required />
-      <select className="tc-alan-kutu" name="anahtar" aria-label="Dağıtım">{MS_ANAHTAR.map(([k, n]) => <option key={k} value={k}>{n}</option>)}</select>
-      <Dugme type="submit" tur="birincil" simge="plus">Ekle</Dugme>
-      {hata && <p className="tc-pyk-ileti" role="alert"><Simge ad="alert" boyut="k" />{hata}</p>}
-    </form>
+    <SatirFormu ad="Gider kalemi ekle" gonder={gonder} dugme={<Dugme type="submit" tur="birincil" simge="plus">Ekle</Dugme>}>
+      <Girdi etiket="Kalem adı" name="ad" required hata={hatalar.ad} onChange={() => { temizle('ad'); }} />
+      <Secim etiket="Tür" name="tur" secenekler={MS_TUR.map(([k, n]) => ({ deger: k, baslik: n }))} />
+      <Girdi etiket="Aylık TL" name="aylik" inputMode="decimal" required hata={hatalar.aylik} onChange={() => { temizle('aylik'); }} />
+      <Secim etiket="Dağıtım" name="anahtar" secenekler={MS_ANAHTAR.map(([k, n]) => ({ deger: k, baslik: n }))} />
+    </SatirFormu>
   );
 }
 
@@ -149,13 +151,13 @@ function KalemFormu({ y }: { y: Y }) {
 function DolayliKarti({ c, kapali, y }: { c: PlanlamaCalismasi; kapali: boolean; y: Y }) {
   const D = c.D;
   const M = maliyetSistemi(D);
-  const [hata, hataYaz] = useState<string | null>(null);
+  const { hatalar, goster, temizle } = useSatirHatalari();
   const gonder = (o: FormEvent<HTMLFormElement>) => {
     o.preventDefault();
     const f = o.currentTarget;
     const g = deger(f, 'gorev').trim();
-    if (!g) { hataYaz('Görev girin.'); return; }
-    if (y((z) => dolayliEkleYaz(z, g))) { hataYaz(null); f.reset(); }
+    if (!goster(f, g ? {} : { gorev: 'Görev girin.' })) return;
+    if (y((z) => dolayliEkleYaz(z, g))) f.reset();
   };
   return (
     <AsilKart simge="user" baslik="Dolaylı personel">
@@ -173,11 +175,9 @@ function DolayliKarti({ c, kapali, y }: { c: PlanlamaCalismasi; kapali: boolean;
         </table>
       </div>
       {!kapali && (
-        <form className="tc-pyk-yeni" noValidate onSubmit={gonder} aria-label="Dolaylı personel ekle">
-          <input className="tc-alan-kutu" name="gorev" placeholder="Görev" aria-label="Görev" required />
-          <Dugme type="submit" tur="birincil" simge="plus">Ekle</Dugme>
-          {hata && <p className="tc-pyk-ileti" role="alert"><Simge ad="alert" boyut="k" />{hata}</p>}
-        </form>
+        <SatirFormu ad="Dolaylı personel ekle" gonder={gonder} dugme={<Dugme type="submit" tur="birincil" simge="plus">Ekle</Dugme>}>
+          <Girdi etiket="Görev" name="gorev" required hata={hatalar.gorev} onChange={() => { temizle('gorev'); }} />
+        </SatirFormu>
       )}
       <Not>Üretimde doğrudan çalışmayan kişiler genel gidere girer; tutarları Finans'ın genel gider oranındadır, burada ücret tutulmaz. Liste yalnız bilgidir.</Not>
     </AsilKart>

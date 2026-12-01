@@ -1,6 +1,7 @@
-import { useState, type FormEvent } from 'react';
+import type { FormEvent } from 'react';
 import { Link } from 'react-router-dom';
-import { Dugme, Rozet, Simge } from '../../../../../ortak/arayuz/index.ts';
+import { Dugme, Girdi, Rozet, Secim, Simge } from '../../../../../ortak/arayuz/index.ts';
+import { SatirFormu, useSatirHatalari, type SatirHatalari } from '../../ortak/satir-formu/SatirFormu.tsx';
 import { planGuncel } from '../../durum.ts';
 import type { PlanlamaGorunumu } from '../../gorunumler.ts';
 import type { PlanlamaCalismasi } from '../../tipler.ts';
@@ -242,28 +243,28 @@ function KgKarti({ c, kapali, y, kim }: { c: PlanlamaCalismasi; kapali: boolean;
 }
 
 function KgFormu({ c, y, kim }: { c: PlanlamaCalismasi; y: Y; kim: string }) {
-  const [hata, hataYaz] = useState<string | null>(null);
+  const { hatalar, goster, temizle } = useSatirHatalari();
   const gonder = (o: FormEvent<HTMLFormElement>) => {
     o.preventDefault();
     const f = o.currentTarget;
     const al = (k: string): string => (f.elements.namedItem(k) as HTMLInputElement | HTMLSelectElement | null)?.value ?? '';
     const kal = al('kalite').trim(), fo = al('form');
     const fi = sayiGirdisi(al('fire'));
-    if (!kal) { hataYaz('Kalite yazın.'); return; }
-    if (!fi.tamam || fi.deger === null || fi.deger < 0 || fi.deger > 200) { hataYaz('Fire payı girin (0-200).'); return; }
-    if (kgVarMi(c.D, kal, fo)) { hataYaz('Bu kalite ve form için fire payı zaten var.'); return; }
-    const v = fi.deger;
-    if (y((z) => kgEkleYaz(z, { cins: al('cins'), kalite: kal, form: fo, fire: v }, kim))) { hataYaz(null); f.reset(); }
+    const v = fi.tamam ? fi.deger : null;
+    const h: SatirHatalari = {};
+    if (!kal) h.kalite = 'Kalite yazın.';
+    else if (kgVarMi(c.D, kal, fo)) h.kalite = 'Bu kalite ve form için fire payı zaten var.';
+    if (v === null || v < 0 || v > 200) h.fire = 'Fire payı girin (0-200).';
+    if (!goster(f, h) || v === null) return;
+    if (y((z) => kgEkleYaz(z, { cins: al('cins'), kalite: kal, form: fo, fire: v }, kim))) f.reset();
   };
   return (
-    <form className="tc-pyk-yeni" noValidate onSubmit={gonder} aria-label="Fire payı ekle">
-      <select className="tc-alan-kutu" name="cins" aria-label="Cins">{ML_CINS.map((x) => <option key={x}>{x}</option>)}</select>
-      <input className="tc-alan-kutu" name="kalite" placeholder="Kalite" aria-label="Kalite" required />
-      <select className="tc-alan-kutu" name="form" aria-label="Form"><option value="">Her form</option>{ML_FORM.map((x) => <option key={x}>{x}</option>)}</select>
-      <input className="tc-alan-kutu" name="fire" inputMode="decimal" placeholder="Fire %" aria-label="Fire %" required />
-      <Dugme type="submit" tur="birincil" simge="plus">Ekle</Dugme>
-      {hata && <p className="tc-pyk-ileti" role="alert"><Simge ad="alert" boyut="k" />{hata}</p>}
-    </form>
+    <SatirFormu ad="Fire payı ekle" gonder={gonder} dugme={<Dugme type="submit" tur="birincil" simge="plus">Ekle</Dugme>}>
+      <Secim etiket="Cins" name="cins" secenekler={ML_CINS.map((x) => ({ deger: x, baslik: x }))} />
+      <Girdi etiket="Kalite" name="kalite" required hata={hatalar.kalite} onChange={() => { temizle('kalite'); }} />
+      <Secim etiket="Form" name="form" bosSecenek="Her form" secenekler={ML_FORM.map((x) => ({ deger: x, baslik: x }))} onChange={() => { temizle('kalite'); }} />
+      <Girdi etiket="Fire %" name="fire" inputMode="decimal" required hata={hatalar.fire} onChange={() => { temizle('fire'); }} />
+    </SatirFormu>
   );
 }
 
