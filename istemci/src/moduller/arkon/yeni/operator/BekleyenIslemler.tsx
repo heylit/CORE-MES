@@ -57,6 +57,9 @@ export const bekleyenSayilari = (l: readonly Pick<Bekleyen, 'durum'>[]): Bekleye
   kesin: l.filter((x) => x.durum === 'kesin').length,
 });
 
+// Sayaç çipi yalnız bekleyen, karar bekleyen ya da reddedilen işlem varken görünür (dar ekranda üst çubuktaki kısa çip de).
+export const cipGorunur = (s: BekleyenSayilari): boolean => s.bekliyor > 0 || s.karar > 0 || s.reddedildi > 0;
+
 // Kuyruk boşalınca tek seferlik özet ve penceredeki özet satırı; yalnız kesinleşen, reddedilen ya da karar bekleyen varsa.
 export function kesinlesmeOzeti(o: { kesin: number; karar: number; reddedildi?: number }): string | null {
   const parcalar = [
@@ -177,7 +180,8 @@ function Satir({ k, coz }: { k: Bekleyen; coz: (k: Bekleyen, y: CozumYolu, adet?
         <span className="tc-bk-soluk">{[is, saatMetni(k.zaman)].filter(Boolean).join(' · ')}</span>
         <span className="tc-bk-isaret"><Simge ad={durum.simge} boyut="k" /><span>{durum.ad}</span></span>
       </div>
-      {(k.durum === 'karar' || k.durum === 'reddedildi') && k.neden ? <p className="tc-bk-neden"><Simge ad="alert" boyut="k" />{k.neden}</p> : null}
+      {/* 4049 a: bağlantı gelince kurala takılan kayıt "Karar bekliyor" kalır (3154 a, 3158 a); satır reddedildiğini nedeniyle söyler. */}
+      {(k.durum === 'karar' || k.durum === 'reddedildi') && k.neden ? <p className="tc-bk-neden"><Simge ad="alert" boyut="k" />{k.durum === 'karar' ? `Reddedildi · ${k.neden}` : k.neden}</p> : null}
       {ipucu ? <p className="tc-bk-soluk">{ipucu}</p> : null}
       {k.durum === 'karar' && duzelt !== null ? (
         <div className="tc-bk-duzelt">
@@ -235,7 +239,7 @@ export function SayacCipi({ liste, kopuk, ac, kisa = false }: { liste: readonly 
       </button>
     );
   }
-  if (s.bekliyor === 0) return null;
+  if (!cipGorunur(s)) return null;
   return (
     <button type="button" className="tc-bk-cip" data-ton={kopuk ? 'bekliyor' : 'gonderiliyor'} onClick={ac} aria-label={`${String(s.bekliyor)} işlem bekliyor`}>
       <Simge ad={kopuk ? 'clock' : 'rotate'} boyut="k" />

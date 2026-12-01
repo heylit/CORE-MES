@@ -104,7 +104,7 @@ import { GUVENCE_EYLEMLERI, KartIstePenceresi, useKisiGuvencesi, type GuvenceEyl
 import { YerSecimi } from './YerSecimi.tsx';
 import { kabulAdimiMi, kabulHesabi } from '../hazirlik/kabul-adimi.ts';
 import { KabulNotu, KabulYazma } from './KabulYazma.tsx';
-import { BekleyenPenceresi, SayacCipi, bekleyenSayilari, kesinlesmeOzeti, useBekleyenIslemler, type Bekleyen, type CozumYolu } from './BekleyenIslemler.tsx';
+import { BekleyenPenceresi, cipGorunur, SayacCipi, bekleyenSayilari, kesinlesmeOzeti, useBekleyenIslemler, type Bekleyen, type CozumYolu } from './BekleyenIslemler.tsx';
 import { MalzemeCipi } from './MalzemeCipi.tsx';
 import { HAZIRLIK_MADDE_BILGISI, RotaAkisi, TALIMAT_OKUNDU_MADDESI } from '../../../uretim-emirleri/disari.ts';
 import { TalimatTamSayfa } from './TalimatTamSayfa.tsx';
@@ -1934,7 +1934,7 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
           <CagriCipi cagri={call} ac={() => ovYaz('calltrack')} />
           {/* Darda saat yok; kopukluk ve kayıt riski operatörden saklanmasın diye durum üst çubukta kalır. */}
           {/* Bekleyen işlem varken çip bağlantı rozetinin yerini alır; rozet kabuğa kuyruğu bildirmek için takılı kalır. */}
-          {bkSayi.bekliyor > 0 || bkSayi.karar > 0
+          {cipGorunur(bkSayi)
             ? <><span hidden><BaglantiDurumu /></span><SayacCipi liste={bekleyen.liste} kopuk={bekleyen.kopuk} ac={() => bkAcikYaz(true)} kisa /></>
             : <BaglantiDurumu />}
           {!pv ? <button type="button" className="tc-ay1-simge-dugme" onClick={kartiKameraylaOkut} title={KART_OKUT_IPUCU} aria-label="İş kartı okut"><Simge ad="file" /></button> : null}

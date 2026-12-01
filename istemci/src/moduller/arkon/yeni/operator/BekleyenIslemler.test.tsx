@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { BekleyenPenceresi, SayacCipi, bekleyenSayilari, cozumYollari, islemAdi, kesinlesenleriKat, kesinlesmeOzeti, yolIpucu, type Bekleyen, type DusenSonucu } from './BekleyenIslemler.tsx';
+import { BekleyenPenceresi, SayacCipi, cipGorunur, bekleyenSayilari, cozumYollari, islemAdi, kesinlesenleriKat, kesinlesmeOzeti, yolIpucu, type Bekleyen, type DusenSonucu } from './BekleyenIslemler.tsx';
 
 // Bağlantı yokken bekleyen işlemler (3158 a, 3167 b). Emir numaraları uydurmadır (ORN-).
 
@@ -89,6 +89,10 @@ describe('sayaç çipi ve pencere', () => {
     const { rerender } = render(<SayacCipi liste={[red(1), red(2), red(3), kayit({ anahtar: 4, durum: 'kesin' })]} kopuk={false} ac={() => undefined} />);
     expect(screen.getByRole('button', { name: '3 işlem reddedildi' })).toBeTruthy();
     expect(screen.queryByText(/Kesinleşiyor/)).toBeNull();
+    expect(cipGorunur(bekleyenSayilari([red(1)]))).toBe(true);
+    expect(cipGorunur(bekleyenSayilari([kayit({ durum: 'kesin' })]))).toBe(false);
+    rerender(<SayacCipi liste={[red(1), red(2)]} kopuk={false} kisa ac={() => undefined} />);
+    expect(screen.getByRole('button', { name: '2 işlem reddedildi' }).textContent).toContain('2 ret');
     rerender(<SayacCipi liste={[kayit({ anahtar: 4, durum: 'kesin' })]} kopuk={false} ac={() => undefined} />);
     expect(screen.queryByRole('button')).toBeNull();
   });
@@ -113,7 +117,8 @@ describe('sayaç çipi ve pencere', () => {
     render(<BekleyenPenceresi acik kapat={() => undefined} kopuk={false} coz={coz}
       liste={[kayit({ durum: 'karar', neden: 'Hedef aşılıyor.', yenidenDenenir: false }), kayit({ anahtar: 2, durum: 'vazgecildi' }), kayit({ anahtar: 3, durum: 'kesin' })]} />);
     const pencere = await screen.findByRole('dialog', { name: 'Bekleyen işlemlerim' });
-    expect(within(pencere).getByText('Hedef aşılıyor.')).toBeTruthy();
+    expect(within(pencere).getByText('Reddedildi · Hedef aşılıyor.')).toBeTruthy();
+    expect(within(pencere).getByText('Karar bekliyor')).toBeTruthy();
     expect(within(pencere).queryByRole('button', { name: /Yeniden dene/ })).toBeNull();
     expect(within(pencere).getAllByRole('listitem')).toHaveLength(2);
     expect(within(pencere).getByText('Kesinleşti')).toBeTruthy();
