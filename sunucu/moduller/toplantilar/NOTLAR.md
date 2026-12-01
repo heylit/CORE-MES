@@ -61,3 +61,10 @@
 - `konu-ara` `id` alır, yalnız RFQ konusunda (başka türde 400).
 - İptal RFQ konu olarak bağlanamaz (400 "RFQ bulunamadı."), aramada da gelmez.
 - `disari.ts` `rfqToplantilari(db, kullanici, rfqId)`: `{ id, baslik, baslangic, durum }[]`, okuyanın görebildikleri (toplantilar.oku hepsini, diğeri düzenlediği ya da katıldığı), başlangıç yeniden eskiye.
+
+## 4057 a: RFQ maddelerinden toplantı, toplantıda formu aç (RFQ yazarı 4064 ile)
+- RFQ sayfası "Toplantı planla (n)" ile `/toplantilar/yeni?rfq=<id>&madde=<anahtar>...` açar; form üretilebilirlik GG şablonu, Konu=RFQ ve gündemi seçilen maddelerle dolu açılır (`GET /toplantilar/rfq-maddeleri`, okuyana göre; bilinmeyen ve tekrarlanan düşer). Elle madde eklenir; konu RFQ'dan çıkınca bağ düşer, metin kalır.
+- `toplantilar_gundem.rfq_madde` (göç 20261201075656, boş olabilen, yalnız ekleme): anahtar `<tür>:<ad>` (rfq, on-teknik, go-no-go, baslik, kalem; anlamı siparisler/disari'da). Gövdede madde düz metin ya da `{ metin, rfqMadde }`; cevapta `gundem` (metin) aynı, yanında `gundemMaddeleri` (sıra, bağ, RFQ'daki güncel hali, yazabilir).
+- `POST /toplantilar/:id/gundem/:sira/rfq-yaz` `{ deger, not }`: aynı işlemde siparisler/disari `rfqMaddeYaz` ve o maddeye tutanak notu ("RFQ'ya yazıldı · <etiket>: <değer adı> · <not>"). Toplantı RFQ sürümünü taşımaz; aynı işlemde okunan sürümle yazılır, arada başkası yazdıysa 409 (RFQ yazarıyla uzlaşı, 4064).
+- Varsayım: tutanak kapanınca (Yapıldı) toplantıdan RFQ'ya yazılmaz; kapanmış toplantı sonrası düzeltme RFQ ekranından yapılır. Geri alma ucuz (kural tek satır).
+- Varsayım: RFQ'dan madde seçilince şablonun genel gündemi gelmez, gündem yalnız seçilen maddelerdir (ön izleme A). Geri alma ucuz (istemci).

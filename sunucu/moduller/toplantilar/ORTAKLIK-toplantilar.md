@@ -15,3 +15,4 @@
 | girdi görüntüsü | `toplantilar_girdi_goruntusu` | toplantilar | yalnız eklenir; içerik oee, uretim-emirleri ve kalite-merkezi özetlerinden |
 | OEE, duruş, açık uygunsuzluk | — | oee, uretim-emirleri, kalite-merkezi | `istasyonOeeleri`, `istasyonDurusSureleri` disari.ts; kalite özeti kablolamayla |
 
+| RFQ maddesi | `toplantilar_gundem.rfq_madde` | toplantilar (bağ), siparisler (madde) | 4057 a; anahtar `<tür>:<ad>` siparisler'in RFQ form sorusu, değerlendirme başlığı ya da kalemidir (yabancı anahtar değil); okuma ve yazma `rfqMaddeleri`, `rfqMaddeYaz`, `rfqMaddeYetkisi` disari.ts |

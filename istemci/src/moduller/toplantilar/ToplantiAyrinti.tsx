@@ -14,6 +14,7 @@ import { anahtarlar } from './anahtarlar.ts';
 import { useToplantiKomutu } from './komut.ts';
 import { GirdilerPaneli, KatilimIsareti, NotPenceresi, TutanakKarti } from './Tutanak.tsx';
 import { AKSIYON_TONU, DURUM_TONU, gunMetni, konuYolu, zamanMetni } from './gosterim.ts';
+import { RfqMaddesi } from './RfqMaddesi.tsx';
 import { ToplantiFormu } from './ToplantiFormu.tsx';
 import './toplantilar.css';
 
@@ -198,7 +199,7 @@ export function ToplantiGorunumu({ t, eposta }: { t: Toplanti; eposta: boolean }
         ) : (
           <div className="tc-top-sutun">
             <Kart baslik="Gündem" simge="list">
-              {t.gundem.length === 0 ? <p className="tc-top-ipucu">Gündem yazılmadı.</p> : <ol className="tc-top-gundem">{t.gundem.map((g, i) => <li key={`${String(i)}-${g}`}>{g}</li>)}</ol>}
+              {t.gundem.length === 0 ? <p className="tc-top-ipucu">Gündem yazılmadı.</p> : <ol className="tc-top-gundem">{t.gundemMaddeleri.map((g) => <li key={g.sira}>{g.metin}<RfqMaddesi t={t} m={g} /></li>)}</ol>}
             </Kart>
             <Kart baslik="Kararlar" simge="check" sag={tutanakYaz && <Dugme simge="plus" onClick={() => acikYaz({ tur: 'karar', sira: null })}>Karar ekle</Dugme>}>
               {t.kararlar.length === 0 ? <p className="tc-top-ipucu">Henüz karar yok.</p> : (

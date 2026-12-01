@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import type { Toplanti, ToplantiKapsami, ToplantiListesiCevabi, ToplantiOzeti } from '#paylasilan/sozlesme/toplantilar.ts';
-import { KONU_TUR_ADLARI, SABLON_TANIMLARI, TOPLANTI_DURUM_ADLARI, TOPLANTI_TUR_ADLARI } from '#paylasilan/sozlesme/toplanti-sabitleri.ts';
+import { GUNDEM_EN_COK, KONU_TUR_ADLARI, SABLON_TANIMLARI, TOPLANTI_DURUM_ADLARI, TOPLANTI_TUR_ADLARI } from '#paylasilan/sozlesme/toplanti-sabitleri.ts';
 import { DurumKutusu, Kart, Rozet, Sekmeler, Tablo, Dugme, type Sutun } from '../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { anahtarlar } from './anahtarlar.ts';
@@ -29,7 +29,9 @@ const SUTUNLAR: Sutun<ToplantiOzeti>[] = [
 
 // Yönetim sayfası (/toplantilar, ikinci menü yaklaşan ve geçmiş) ile katılımcının sayfası (/profil/toplantilarim, Profilim altı) aynı listedir;
 // katılımcı kendi toplantılarını görür, yazma düğmesi yalnız `toplantilar.yaz` ile gelir (sunucunun izni).
-export function Toplantilar({ kapsam: verilen, kok = '/toplantilar', yeni = false, rfqId }: { kapsam?: ToplantiKapsami; kok?: string; yeni?: boolean; rfqId?: number }) {
+export function Toplantilar({ kapsam: verilen, kok = '/toplantilar', yeni = false, rfqId, rfqMaddeleri }: {
+  kapsam?: ToplantiKapsami; kok?: string; yeni?: boolean; rfqId?: number; rfqMaddeleri?: readonly string[];
+}) {
   const git = useNavigate();
   const [secilen, secilenYaz] = useState<ToplantiKapsami>('yaklasan');
   const kapsam = verilen ?? secilen;
@@ -65,7 +67,7 @@ export function Toplantilar({ kapsam: verilen, kok = '/toplantilar', yeni = fals
         {kapsam === 'gecmis' && <p className="tc-top-ipucu">Son 200 toplantı gösterilir.</p>}
       </div>
       {formAcik && izin?.yaz === true && (
-        <ToplantiFormu toplanti={null} eposta={izin.eposta} rfqId={rfqId} kapat={() => formAcikYaz(false)} kaydedildi={(t: Toplanti) => { formAcikYaz(false); ac(t.id); }} />
+        <ToplantiFormu toplanti={null} eposta={izin.eposta} rfqId={rfqId} rfqMaddeleri={rfqMaddeleri} kapat={() => formAcikYaz(false)} kaydedildi={(t: Toplanti) => { formAcikYaz(false); ac(t.id); }} />
       )}
     </Kart>
   );
@@ -73,10 +75,12 @@ export function Toplantilar({ kapsam: verilen, kok = '/toplantilar', yeni = fals
 
 export const YaklasanToplantilar = () => <Toplantilar kapsam="yaklasan" />;
 export const GecmisToplantilar = () => <Toplantilar kapsam="gecmis" />;
-// 3904-3: RFQ sayfasının "Toplantı aç" düğmesi /toplantilar/yeni?rfq=<id> açar; konu o RFQ olur.
+// 3904-3: RFQ sayfası /toplantilar/yeni?rfq=<id> açar; konu o RFQ olur.
 export function YeniToplanti() {
   const [ara] = useSearchParams();
   const rfq = Number(ara.get('rfq'));
-  return <Toplantilar kapsam="yaklasan" yeni rfqId={Number.isInteger(rfq) && rfq > 0 ? rfq : undefined} />;
+  const rfqId = Number.isInteger(rfq) && rfq > 0 ? rfq : undefined;
+  // 4057 a: "Toplantı planla" seçilen RFQ maddelerini &madde= ile getirir; bilinmeyen anahtarı sunucu düşürür.
+  return <Toplantilar kapsam="yaklasan" yeni rfqId={rfqId} rfqMaddeleri={rfqId === undefined ? [] : ara.getAll('madde').slice(0, GUNDEM_EN_COK)} />;
 }
 export const Toplantilarim = () => <Toplantilar kok="/profil/toplantilarim" />;

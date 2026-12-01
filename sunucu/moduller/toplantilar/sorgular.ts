@@ -161,15 +161,19 @@ export function katilimYaz(db: Db, toplantiId: number, kisiId: number, katilim: 
 }
 
 export async function gundem(db: Db, toplantiId: number): Promise<string[]> {
-  return (await db.sorgu<{ metin: string }>('SELECT metin FROM toplantilar_gundem WHERE toplanti_id = $1 ORDER BY sira', [toplantiId])).map((r) => r.metin);
+  return (await gundemSatirlari(db, toplantiId)).map((r) => r.metin);
 }
-export async function gundemiYaz(db: Db, toplantiId: number, maddeler: readonly string[]): Promise<void> {
+export interface GundemSatiri { sira: number; metin: string; rfqMadde: string | null }
+export function gundemSatirlari(db: Db, toplantiId: number): Promise<GundemSatiri[]> {
+  return db.sorgu<GundemSatiri>('SELECT sira, metin, rfq_madde AS "rfqMadde" FROM toplantilar_gundem WHERE toplanti_id = $1 ORDER BY sira', [toplantiId]);
+}
+export async function gundemiYaz(db: Db, toplantiId: number, maddeler: readonly { metin: string; rfqMadde: string | null }[]): Promise<void> {
   await db.sorgu('DELETE FROM toplantilar_gundem WHERE toplanti_id = $1', [toplantiId]);
   if (maddeler.length === 0) return;
   await db.sorgu(
-    `INSERT INTO toplantilar_gundem (toplanti_id, sira, metin)
-     SELECT $1, m.sira::int, m.metin FROM unnest($2::text[]) WITH ORDINALITY AS m(metin, sira)`,
-    [toplantiId, maddeler],
+    `INSERT INTO toplantilar_gundem (toplanti_id, sira, metin, rfq_madde)
+     SELECT $1, m.sira::int, m.metin, m.rfq_madde FROM unnest($2::text[], $3::text[]) WITH ORDINALITY AS m(metin, rfq_madde, sira)`,
+    [toplantiId, maddeler.map((m) => m.metin), maddeler.map((m) => m.rfqMadde)],
   );
 }
 

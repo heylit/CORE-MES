@@ -49,3 +49,11 @@ export function bitisiKaydir(eskiBaslangic: string, eskiBitis: string, yeniBasla
 
 // Girdi bloğunun tonu rozete: iyi yeşil, uyarı sarı, kötü kırmızı; nötr bilgi.
 export const GIRDI_TONU: Readonly<Record<GirdiBloguVerisi['ton'], RozetTonu>> = { iyi: 'tamam', uyari: 'uyari', kotu: 'hata', notr: 'bilgi' };
+
+// Seçeneğin adı değişip eski kısaltması parantezde kaldıysa (4055: "3.1" -> "Muayene belgesi (3.1)") eski cevap yeni seçeneğe eşlenir;
+// formda yeni değer seçili gelir ve kaydedilince RFQ'ya yeni değer yazılır. Eşleşmeyen eski değer ham gösterilir.
+export function rfqSecenegi(r: { deger: string | null; secenekler: readonly { deger: string; ad: string }[] }): { deger: string; ad: string } | undefined {
+  const d = r.deger;
+  if (d === null) return undefined;
+  return r.secenekler.find((x) => x.deger === d) ?? r.secenekler.find((x) => x.deger.endsWith(`(${d})`) || x.ad.endsWith(`(${d})`));
+}

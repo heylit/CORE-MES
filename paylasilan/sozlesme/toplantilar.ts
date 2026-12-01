@@ -5,6 +5,7 @@ import {
   AKSIYON_DURUMLARI, GIRDI_BLOKLARI, GUNDEM_EN_COK, KATILIM_DURUMLARI, KATILIMCI_EN_COK, KONU_TURLERI, TOPLANTI_DURUMLARI, TOPLANTI_KAPSAMLARI, TOPLANTI_SABLONLARI,
   TOPLANTI_TURLERI,
 } from './toplanti-sabitleri.ts';
+import { rfqMaddeAnahtariSemasi, rfqMaddesiSemasi } from './siparisler-rfq-formu.ts';
 
 // Toplantılar (3448, onay a; 3842 a şablon ve tutanak): toplantı, katılımcılar, gündem, notlar, kararlar ve aksiyonlar. Açma ve değiştirme `toplantilar.yaz`;
 // düzenleyen ve katılımcı kendi toplantısını görür, bütün toplantıları `toplantilar.oku` görür (3448-2 a).
@@ -20,6 +21,7 @@ const kimlikParametresi = z.coerce.number<number>().int().positive().max(2147483
 export const toplantiParametresi = z.object({ id: kimlikParametresi });
 export const aksiyonParametresi = z.object({ id: kimlikParametresi, aksiyonId: kimlikParametresi });
 export const notParametresi = z.object({ id: kimlikParametresi, notId: kimlikParametresi });
+export const gundemParametresi = z.object({ id: kimlikParametresi, sira: kimlikParametresi });
 
 const zorunluMetin = (en: number, bos: string) => z.string().trim().min(1, bos).max(en, `En çok ${String(en)} karakter olur.`);
 const istegeBagli = (en: number) => z.preprocess(
@@ -33,6 +35,12 @@ const konuGovdesi = z.discriminatedUnion('tur', [
 ]);
 export type KonuGovdesi = z.output<typeof konuGovdesi>;
 
+const gundemMetni = zorunluMetin(300, 'Gündem maddesi boş olamaz.');
+const gundemMaddesiGovdesi = z.union([
+  gundemMetni.transform((metin) => ({ metin, rfqMadde: null })),
+  z.object({ metin: gundemMetni, rfqMadde: rfqMaddeAnahtariSemasi.nullable().prefault(null) }),
+]);
+
 const katilimciGovdesi = z.object({ kisiId: KIMLIK, zorunlu: z.boolean() });
 
 const toplantiAlanlari = {
@@ -44,7 +52,8 @@ const toplantiAlanlari = {
   konu: konuGovdesi,
   katilimcilar: z.array(katilimciGovdesi).max(KATILIMCI_EN_COK, `En çok ${String(KATILIMCI_EN_COK)} katılımcı olur.`)
     .refine((l) => new Set(l.map((k) => k.kisiId)).size === l.length, 'Aynı kişi iki kez eklenemez.'),
-  gundem: z.array(zorunluMetin(300, 'Gündem maddesi boş olamaz.')).max(GUNDEM_EN_COK, `En çok ${String(GUNDEM_EN_COK)} gündem maddesi olur.`),
+  // 4057 a: madde düz metin ya da RFQ maddesine bağlı ({ metin, rfqMadde }); bağ yalnız RFQ konulu toplantıda olur (serviste).
+  gundem: z.array(gundemMaddesiGovdesi).max(GUNDEM_EN_COK, `En çok ${String(GUNDEM_EN_COK)} gündem maddesi olur.`),
   // 3842 a: tür şablonu; şablonsuz toplantıda null.
   sablon: z.enum(TOPLANTI_SABLONLARI).nullable().prefault(null),
   // E-posta kanalı sistemde kapalıysa yok sayılır (ADR 0015 md 5).
@@ -63,11 +72,25 @@ export const aksiyonEkleGovdesi = z.object({ metin: zorunluMetin(200, 'Aksiyon b
 export const notEkleGovdesi = z.object({ metin: zorunluMetin(1000, 'Not boş olamaz.'), gundemSira: gundemSirasi });
 export const notDegistirGovdesi = z.object({ metin: zorunluMetin(1000, 'Not boş olamaz.'), ...beklenenSurum });
 export const notSilGovdesi = z.object({ ...beklenenSurum });
+// 4057 a: gündem maddesinin bağlı olduğu RFQ alanı toplantıdan yazılır; RFQ'ya kaydolur, tutanağa o maddeye not düşer.
+export const rfqMaddeYazGovdesi = z.object({
+  deger: z.string().trim().max(500, 'En çok 500 karakter olur.').nullish().transform((d) => (d ? d : null)),
+  not: z.string().trim().max(500, 'En çok 500 karakter olur.').nullish().transform((d) => (d ? d : null)),
+  // Kullanıcının formu açarken gördüğü değer: arada RFQ'da aynı alan değiştiyse yazma reddedilir (alan düzeyinde; diğer maddeler etkilenmez).
+  beklenen: z.object({ deger: z.string().max(500).nullable(), not: z.string().max(500).nullable() }),
+});
 // Katılım durumu; null işareti kaldırır.
 export const katilimGovdesi = z.object({ kisiId: KIMLIK, katilim: z.enum(KATILIM_DURUMLARI).nullable() });
 export const aksiyonDurumGovdesi = z.object({ durum: z.enum(AKSIYON_DURUMLARI), ...beklenenSurum });
 export const aksiyonGorevGovdesi = z.object({ ...beklenenSurum });
 
+// 4057 a: RFQ sayfasından seçilen maddeler (/toplantilar/yeni?rfq=&madde=) yeni toplantının gündemine bu okumayla gelir; okuyamayana boş.
+export const rfqMaddeSorgusu = z.object({
+  rfq: z.coerce.number().int().positive().max(2147483647),
+  madde: z.preprocess((m) => (m === undefined ? [] : Array.isArray(m) ? m : [m]), z.array(rfqMaddeAnahtariSemasi).max(GUNDEM_EN_COK)),
+});
+export const rfqMaddeleriCevabi = z.object({ maddeler: z.array(rfqMaddesiSemasi) });
+export type RfqMaddeleriCevabi = z.output<typeof rfqMaddeleriCevabi>;
 export const toplantiListeSorgusu = z.object({ kapsam: z.enum(TOPLANTI_KAPSAMLARI).prefault('yaklasan') });
 export const konuAramaSorgusu = z.object({
   tur: z.enum(['proje', 'uretim-emri', 'firma', 'rfq']),
@@ -139,6 +162,11 @@ export const toplantiSemasi = z.object({
   konu: konuSemasi.nullable(),
   katilimcilar: z.array(z.object({ kisiId: z.number().int(), ad: z.string(), zorunlu: z.boolean(), katilim: z.enum(KATILIM_DURUMLARI).nullable() })),
   gundem: z.array(z.string()),
+  // 4057 a: gündem sırasıyla RFQ bağı. rfq: maddenin RFQ'daki güncel hali (okuyamayana ya da madde artık yoksa null); yazabilir: okuyan bu
+  // alanı toplantıdan yazabilir (toplantilar.yaz, maddenin RFQ yetkisi, açık tutanak ve RFQ durumu).
+  gundemMaddeleri: z.array(z.object({
+    sira: z.number().int(), metin: z.string(), rfqMadde: z.string().nullable(), rfq: rfqMaddesiSemasi.nullable(), yazabilir: z.boolean(),
+  })),
   kararlar: z.array(z.object({ id: z.number().int(), metin: z.string(), gundemSira: z.number().int().nullable(), yazan: kisiSemasi, yazildi: zamanSemasi })),
   // Tutanak notu; degistirebilir: okuyan yazarıdır ve toplantı kapanmamıştır.
   notlar: z.array(z.object({
@@ -192,3 +220,6 @@ export type NotEkleGovdesi = z.input<typeof notEkleGovdesi>;
 export type NotDegistirGovdesi = z.input<typeof notDegistirGovdesi>;
 export type KatilimGovdesi = z.input<typeof katilimGovdesi>;
 export type ToplantiNotu = Toplanti['notlar'][number];
+export type ToplantiGundemMaddesi = Toplanti['gundemMaddeleri'][number];
+export type RfqMaddeYazGovdesi = z.input<typeof rfqMaddeYazGovdesi>;
+export type GundemMaddesiGovdesi = z.input<typeof gundemMaddesiGovdesi>;

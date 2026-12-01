@@ -6,4 +6,5 @@ export const anahtarlar = {
   ayrinti: (id: number) => ['toplantilar', 'ayrinti', id] as const,
   girdiler: (id: number) => ['toplantilar', 'girdiler', id] as const,
   rfqKonusu: (rfqId: number) => ['toplantilar', 'rfq-konusu', rfqId] as const,
+  rfqMaddeleri: (adres: string) => ['toplantilar', 'rfq-maddeleri', adres] as const,
 };

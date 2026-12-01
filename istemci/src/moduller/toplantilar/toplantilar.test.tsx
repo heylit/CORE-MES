@@ -8,15 +8,18 @@ import { BildirimSaglayici } from '../../ortak/arayuz/index.ts';
 import { ToplantiGorunumu } from './ToplantiAyrinti.tsx';
 import { ToplantiFormu } from './ToplantiFormu.tsx';
 import { Toplantilar } from './Toplantilar.tsx';
-import { anOlustur, bitisiKaydir, zamanMetni } from './gosterim.ts';
+import { anOlustur, bitisiKaydir, rfqSecenegi, zamanMetni } from './gosterim.ts';
 import { rotalar } from './rotalar.tsx';
 import { ustEylemler } from './ust-eylem.tsx';
 
 const json = (durum: number, govde: unknown) => new Response(JSON.stringify(govde), { status: durum });
 const SAAT = 3_600_000;
 
+const maddeleri = (gundem: readonly string[]): Toplanti['gundemMaddeleri'] => gundem.map((metin, i) => ({ sira: i + 1, metin, rfqMadde: null, rfq: null, yazabilir: false }));
+
 function toplanti(t: Partial<Toplanti> = {}): Toplanti {
   return {
+    gundemMaddeleri: maddeleri(t.gundem ?? ['Açık aksiyonlar']),
     id: 7, baslik: 'ORN-Haftalık termin', tur: 'proje', sablon: null, baslangic: new Date(Date.now() + SAAT).toISOString(), bitis: new Date(Date.now() + 2 * SAAT).toISOString(),
     yer: 'ORN-Salon 1', durum: 'planlandi', iptalNedeni: null, duzenleyen: { id: 1, ad: 'ORN-Düzenleyen' },
     konuTuru: 'proje', konu: { tur: 'proje', id: 3, no: 'ORN-PRJ-0042', ad: 'ORN-Proje', durum: 'aktif', tarih: null },
@@ -264,6 +267,77 @@ describe('Şablonlu toplantı (3842 a)', () => {
     ac(<ToplantiFormu toplanti={null} eposta={false} rfqId={99} kapat={() => {}} kaydedildi={() => {}} />);
     expect(await screen.findByText('RFQ bulunamadı ya da görme yetkin yok.')).toBeTruthy();
     expect((screen.getByLabelText(/^Konu$/) as HTMLSelectElement).value).toBe('rfq');
+  });
+
+  it('RFQ maddelerinden toplantı (4057 a): seçilen maddeler gündemin kendisi olur ve bağıyla gider; konu değişince bağ düşer', async () => {
+    const gonderilen: unknown[] = [];
+    const istekler: string[] = [];
+    vi.stubGlobal('fetch', vi.fn(async (adres: string, init?: RequestInit) => {
+      const yol = new URL(adres, 'http://yerel');
+      if (yol.pathname.endsWith('/konu-ara')) return json(200, { sonuclar: [{ id: 12, kod: 'ORN-RFQ-12', ad: 'ORN Flanş', aktif: true, ust: null }], dahaVar: false });
+      if (yol.pathname.endsWith('/rfq-maddeleri')) {
+        istekler.push(yol.search);
+        return json(200, { maddeler: [
+          { anahtar: 'baslik:tezgah', etiket: 'Tezgah ve kapasite', bolum: null, tip: 'baslik', secenekler: [], deger: 'engel', not: null, yazilir: true },
+          { anahtar: 'rfq:odeme', etiket: 'Ödeme şartı', bolum: 'ticari', tip: 'metin', secenekler: [], deger: null, not: null, yazilir: true },
+        ] });
+      }
+      if (init?.method === 'POST') gonderilen.push(JSON.parse(String(init.body)));
+      return json(200, sablonlu());
+    }));
+    ac(<ToplantiFormu toplanti={null} eposta={false} rfqId={12} rfqMaddeleri={['baslik:tezgah', 'rfq:odeme', 'rfq:yok']} kapat={() => {}} kaydedildi={() => {}} />);
+    expect(await screen.findByText('Tezgah ve kapasite')).toBeTruthy();
+    expect(istekler).toEqual(['?rfq=12&madde=baslik%3Atezgah&madde=rfq%3Aodeme&madde=rfq%3Ayok']);
+    expect(screen.getAllByText('RFQ', { selector: '.tc-rozet' })).toHaveLength(2);
+    expect(screen.getByText('RFQ\'dan seçilen maddelerin bir kısmı bulunamadı ya da görme yetkin yok.')).toBeTruthy();
+    // Elle eklenen madde bağsız gider.
+    fireEvent.change(screen.getByLabelText(/^Yeni madde/), { target: { value: 'ORN-Genel' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Madde ekle' }));
+    await screen.findByText(/ORN-RFQ-12 ORN Flanş/);
+    fireEvent.click(screen.getByRole('button', { name: 'Kaydet ve davet et' }));
+    await waitFor(() => expect(gonderilen).toHaveLength(1));
+    expect(gonderilen[0]).toMatchObject({
+      konu: { tur: 'rfq', id: 12 },
+      gundem: [{ metin: 'Tezgah ve kapasite', rfqMadde: 'baslik:tezgah' }, { metin: 'Ödeme şartı', rfqMadde: 'rfq:odeme' }, 'ORN-Genel'],
+    });
+    fireEvent.change(screen.getByLabelText(/^Konu$/), { target: { value: 'serbest' } });
+    expect(screen.queryAllByText('RFQ', { selector: '.tc-rozet' })).toHaveLength(0);
+    expect(screen.getByText('Tezgah ve kapasite')).toBeTruthy();
+  });
+
+  it('RFQ bağlı maddede "Formda aç" alanı yerinde açar, RFQ\'ya yazar ve "Kaydedildi" der; yetkisi olmayan düğme görmez (4057 a)', async () => {
+    const gonderilen: string[] = [];
+    sunucu(gonderilen);
+    const rfq = { anahtar: 'baslik:tezgah', etiket: 'Tezgah ve kapasite', bolum: null, tip: 'baslik' as const, deger: 'engel', not: 'ORN-5 eksen boşluğu yok', yazilir: true, islem: 'siparisler.rfq-degerlendir', surum: 3,
+      secenekler: [{ deger: 'uygun', ad: 'Uygun' }, { deger: 'risk', ad: 'Risk' }, { deger: 'engel', ad: 'Engel' }] };
+    const t = sablonlu({ gundem: ['Tezgah ve kapasite', 'Genel konu'] });
+    const bagli = { ...t, gundemMaddeleri: [{ sira: 1, metin: 'Tezgah ve kapasite', rfqMadde: 'baslik:tezgah', rfq, yazabilir: true }, t.gundemMaddeleri[1]!] };
+    ac(<ToplantiGorunumu t={bagli} eposta={false} />);
+    const madde = screen.getByRole('heading', { name: '1. Tezgah ve kapasite' }).closest('li')!;
+    expect(within(madde).getByText('Engel')).toBeTruthy();
+    expect(within(madde).getByText('ORN-5 eksen boşluğu yok')).toBeTruthy();
+    expect(within(screen.getByRole('heading', { name: '2. Genel konu' }).closest('li')!).queryByRole('button', { name: /formda aç/ })).toBeNull();
+    fireEvent.click(within(madde).getByRole('button', { name: 'Tezgah ve kapasite: formda aç' }));
+    fireEvent.change(within(madde).getByLabelText(/Tezgah ve kapasite · RFQ'ya yazılır/), { target: { value: 'risk' } });
+    fireEvent.change(within(madde).getByLabelText(/^Not/), { target: { value: 'ORN-DMU vardiya 2' } });
+    fireEvent.click(within(madde).getByRole('button', { name: "RFQ'ya kaydet" }));
+    await waitFor(() => expect(gonderilen).toContain('/toplantilar/7/gundem/1/rfq-yaz {"deger":"risk","not":"ORN-DMU vardiya 2","beklenen":{"deger":"engel","not":"ORN-5 eksen boşluğu yok"}}'));
+    expect(await screen.findByText('Kaydedildi · RFQ güncel')).toBeTruthy();
+    cleanup();
+    ac(<ToplantiGorunumu t={{ ...bagli, gundemMaddeleri: [{ ...bagli.gundemMaddeleri[0]!, yazabilir: false, rfq: { ...rfq, yazilir: false } }, bagli.gundemMaddeleri[1]!] }} eposta={false} />);
+    expect(screen.queryByRole('button', { name: /formda aç/ })).toBeNull();
+    expect(screen.getByText('RFQ bu aşamada bu alanın değişmesine izin vermiyor.')).toBeTruthy();
+    cleanup();
+    ac(<ToplantiGorunumu t={{ ...bagli, gundemMaddeleri: [{ ...bagli.gundemMaddeleri[0]!, yazabilir: false, rfq: null }, bagli.gundemMaddeleri[1]!] }} eposta={false} />);
+    expect(screen.getByText(/RFQ alanı görünmüyor/)).toBeTruthy();
+  });
+
+  it('RFQ seçeneğinin adı değiştiyse eski kısa cevap yeni seçeneğe eşlenir (4055)', () => {
+    const secenekler = [{ deger: 'Muayene belgesi (3.1)', ad: 'Muayene belgesi (3.1)' }, { deger: 'Uygunluk belgesi (2.2)', ad: 'Uygunluk belgesi (2.2)' }];
+    expect(rfqSecenegi({ deger: '3.1', secenekler })?.deger).toBe('Muayene belgesi (3.1)');
+    expect(rfqSecenegi({ deger: 'Uygunluk belgesi (2.2)', secenekler })?.ad).toBe('Uygunluk belgesi (2.2)');
+    expect(rfqSecenegi({ deger: 'ORN-eski', secenekler })).toBeUndefined();
+    expect(rfqSecenegi({ deger: null, secenekler })).toBeUndefined();
   });
 
   it('iptal toplantıda tutanak düğmeleri ve kapatma yoktur', () => {
