@@ -123,3 +123,57 @@ export function sonCanliyaAlmaMetni(canli: PlanCanliOzeti): string {
   if (!s) return 'Plan henüz hiç canlıya alınmadı';
   return `Son canlıya alma: ${planZamani(s.zaman)}${s.kisi ? `, ${s.kisi}` : ''}`;
 }
+
+// 4101-3 (1 a): şeridin tek satırlık özeti ve "Ayrıntı" maddeleri. "Canlı" sözü tek başına planın güncel olduğunu söylemez: rozet
+// canlıya almanın tazeliğini ve motorun bugünkü önerisiyle farkını birlikte söyler. Gün farkı yerel takvimle sayılır.
+export type SeritTonu = 'guncel' | 'dun' | 'eski' | 'yok' | 'degisti';
+export interface SeritMaddesi { baslik: string | null; metin: string; uyari: boolean }
+export interface SeritOzeti { ton: SeritTonu; rozet: string; ana: string; ek: string | null; motor: string | null; planlamaBagi: boolean; maddeler: SeritMaddesi[] }
+
+const NEDIR = 'Terminal ve Üretim Hazırlık\'ın iş sırasıdır. Planlama\'da "Canlıya al" denince değişir; bu ekran planı değiştirmez.';
+
+export function gunFarki(zaman: string, simdi: Date): number | null {
+  const t = new Date(zaman);
+  if (Number.isNaN(t.getTime())) return null;
+  const gun = (d: Date) => Date.UTC(d.getFullYear(), d.getMonth(), d.getDate());
+  return Math.max(0, Math.round((gun(simdi) - gun(t)) / 86_400_000));
+}
+
+function kisaZaman(z: string): string {
+  const t = new Date(z);
+  if (Number.isNaN(t.getTime())) return '';
+  const iki = (n: number) => String(n).padStart(2, '0');
+  return `${iki(t.getDate())}.${iki(t.getMonth() + 1)} ${iki(t.getHours())}:${iki(t.getMinutes())}`;
+}
+
+const gunMetni = (g: number): string => (g === 0 ? 'bugün' : g === 1 ? 'dün' : `${String(g)} gün önce`);
+
+export function seritOzeti(s: SeritDurumu, canli: PlanCanliOzeti, simdi: Date): SeritOzeti {
+  const uyarilar: SeritMaddesi[] = s.uyarilar.map((metin) => ({ baslik: null, metin, uyari: true }));
+  if (s.tur === 'degisti') return { ton: 'degisti', rozet: 'Plan değişti', ana: s.metin, ek: null, motor: null, planlamaBagi: false, maddeler: [] };
+  const nedir: SeritMaddesi = { baslik: 'Canlı plan nedir?', metin: `${NEDIR} ${sonCanliyaAlmaMetni(canli)}.`, uyari: false };
+  if (s.tur === 'bekliyor') {
+    return {
+      ton: 'yok', rozet: 'Canlı plan yok', ana: 'Plan hiç canlıya alınmadı; terminal ve Üretim Hazırlık iş sırası göstermez.', ek: null,
+      motor: s.degisiklik > 0 ? `Motor ${String(s.degisiklik)} iş öneriyor` : null, planlamaBagi: s.degisiklik > 0,
+      maddeler: [nedir, ...(s.parca ? [{ baslik: 'Motor önerisi', metin: `${s.parca}. Planlama'da canlıya alınınca terminale düşer.`, uyari: false }] : []), ...uyarilar],
+    };
+  }
+  const son = canli.sonCanliyaAlma;
+  const gun = son ? gunFarki(son.zaman, simdi) : null;
+  const fark = s.motorFarki;
+  const ton: SeritTonu = fark > 0 || (gun !== null && gun >= 2) ? 'eski' : gun === 1 ? 'dun' : 'guncel';
+  const rozet = ton === 'eski' ? 'Plan güncel değil' : ton === 'dun' ? 'Plan dünden' : 'Plan güncel';
+  const ana = son
+    ? `Terminaller ${kisaZaman(son.zaman)}'te canlıya alınan planı kullanıyor`
+    : 'Terminaller canlı planı kullanıyor; canlıya alma zamanı kayıtlı değil';
+  return {
+    ton, rozet, ana, ek: gun === null ? null : gunMetni(gun),
+    motor: fark > 0 ? `Motor bugün ${String(fark)} işi farklı diziyor` : null, planlamaBagi: fark > 0,
+    maddeler: [
+      nedir,
+      ...(fark > 0 ? [{ baslik: `Motor önerisi ${String(fark)} iş farklı:`, metin: `${s.parca}. Planlama'da öneriyi gözden geçirip canlıya alınca terminale düşer.`, uyari: false }] : []),
+      ...uyarilar,
+    ],
+  };
+}
