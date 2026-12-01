@@ -354,3 +354,22 @@ small.tc-rr3-plan-alt[data-ton="uyari"] { color: var(--hold); }
 .tc-rr3-rev-kod { padding: 0 var(--b-1); border: thin solid var(--edge); border-radius: var(--yari-1); font-size: var(--yazi-s); }
 .tc-rr3-rev-kod[data-bos] { border-style: dashed; color: var(--muted); font-weight: 400; }
 .tc-rr3-rev-rota { color: var(--muted); font-size: var(--yazi-s); }
+
+/* 4101-1: ortak tablodaki emir no hücresi; alt emir girintiyle, plan sırası rengi solda ince çizgiyle. */
+.tc-rr3-no-hucre { --serit: transparent; display: inline-flex; align-items: center; gap: var(--b-1); padding-left: var(--b-2); border-left: calc(var(--cizgi) + var(--cizgi-ince)) solid var(--serit); }
+.tc-rr3-no-hucre[data-serit="0"] { --serit: var(--grafik); }
+.tc-rr3-no-hucre[data-serit="1"] { --serit: var(--grafik-2); }
+.tc-rr3-no-hucre[data-serit="2"] { --serit: var(--grafik-3); }
+.tc-rr3-no-hucre[data-serit="3"] { --serit: color-mix(in oklab, var(--hazard) 55%, var(--hold)); }
+.tc-rr3-no-hucre[data-serit="4"] { --serit: color-mix(in oklab, var(--grafik) 50%, var(--grafik-2)); }
+.tc-rr3-no-hucre[data-serit="5"] { --serit: color-mix(in oklab, var(--hold) 80%, var(--stop)); }
+.tc-rr3-no-hucre[data-serit="6"] { --serit: color-mix(in oklab, var(--run) 50%, var(--grafik)); }
+.tc-rr3-no-hucre[data-serit="7"] { --serit: color-mix(in oklab, var(--hazard) 50%, var(--run)); }
+.tc-rr3-no-hucre[data-serit="8"] { --serit: color-mix(in oklab, var(--grafik-2) 75%, var(--done)); }
+.tc-rr3-no-hucre[data-serit="9"] { --serit: color-mix(in oklab, var(--idle) 60%, var(--grafik)); }
+.tc-rr3-no-hucre[data-derinlik="1"] { margin-left: var(--b-4); }
+.tc-rr3-no-hucre[data-derinlik="2"] { margin-left: calc(2 * var(--b-4)); }
+.tc-rr3-no-hucre[data-derinlik="3"] { margin-left: calc(3 * var(--b-4)); }
+.tc-rr3-no-hucre[data-gec] { --serit: var(--stop); }
+.tc-rr3-tablo { min-width: 0; }
+.tc-rr3-tablo .tc-tablo-ayrinti > td { padding: var(--b-2); background: var(--panel2); }

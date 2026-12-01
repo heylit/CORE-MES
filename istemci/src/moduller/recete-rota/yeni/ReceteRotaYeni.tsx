@@ -9,7 +9,7 @@ import { useYetki } from '../../../ortak/veri/yetki.ts';
 import { EmirProjeSecimi } from '../EmirProjeSecimi.tsx';
 import { kopruKur, type EmirSecimi } from '../kopru.ts';
 import { PlanSeridi } from './PlanSeridi.tsx';
-import { EKRANLAR, SEKMELER, sekmeBul, type SekmeAnahtari } from './sekmeler.ts';
+import { EKRANLAR, sekmeAdresi, sekmeBul, YONLENENLER, type SekmeAnahtari, type YonlenenAnahtar } from './sekmeler.ts';
 import { RrBaglamKaynagi, useRrVerisi, type RrBaglami, type RrDurumu } from './veri.ts';
 import { useRrYetkisi } from './yetki.ts';
 import './recete-rota-yeni.css';
@@ -38,18 +38,17 @@ export const BOLUM_ACIKLAMALARI: Readonly<Record<SekmeAnahtari, string | null>> 
     + 'Kırmızı satırdaki düğme düzeltileceği sayfayı açar; önceki adımı bekleyen adımlar o adım düzelince kendiliğinden yerleşir.',
   'rota-sablonlari': 'Boş rotada önerilen hazır operasyon sıraları. Ürün adında öneri sözcüğü geçen şablon önce gelir; adımların istasyon ve süresi '
     + 'her kullanımda operasyon kataloğundan alınır (tahmini). Kullanılmış şablon silinmez, kullanımdan kaldırılır.',
-  kapanis: null,
   ayarlar: 'Operasyona bağlı olmayan statüler (karantina, giriş onaylı, ret gibi) burada tanımlanır; operasyon statüleri rotadan otomatik gelir.',
 };
-// Kapanış onayları kendi başlığını çizer.
-const BASLIKSIZ: ReadonlySet<SekmeAnahtari> = new Set(['schema', 'kapanis']);
-// Kütüphaneler, kapanış ve ayarlar sayfası planla ilgisizdir: plan şeridi çizilmez.
-const PLANSIZ: ReadonlySet<SekmeAnahtari> = new Set(['rota-sablonlari', 'kapanis', 'ayarlar']);
+// Ürün ve rotalar kendi başlığını çizer.
+const BASLIKSIZ: ReadonlySet<SekmeAnahtari> = new Set(['schema']);
+// Kütüphaneler ve ayarlar sayfası planla ilgisizdir: plan şeridi çizilmez.
+const PLANSIZ: ReadonlySet<SekmeAnahtari> = new Set(['rota-sablonlari', 'ayarlar']);
 
 // İkinci menü sayıları, eski ekranın kuralıyla (Sayaclar.hesapla): aktif emir (serbest ve üretimde), minimumun altındaki kalem, onayda
 // (yoksa taslak) rota revizyonu, operasyon ve malzeme sayısı. Okunamayan dilimin sayısı null'dır. Eski ekran boş stoğu 0 sayardı; burada
 // stoğu ya da minimumu boş kalem sayılmaz (veri yoksa sıfır uydurulmaz).
-export function menuSayaclari(d: Pick<RrDurumu, 'emirler' | 'items' | 'routeRevs' | 'opdefs'>): Partial<Record<SekmeAnahtari, number | null>> {
+export function menuSayaclari(d: Pick<RrDurumu, 'emirler' | 'items' | 'routeRevs'>): Partial<Record<SekmeAnahtari, number | null>> {
   const revler = d.routeRevs;
   const onayda = revler?.filter((r) => r.status === 'onay').length ?? 0;
   const taslak = revler?.filter((r) => r.status === 'taslak').length ?? 0;
@@ -57,7 +56,6 @@ export function menuSayaclari(d: Pick<RrDurumu, 'emirler' | 'items' | 'routeRevs
     orders: d.emirler ? d.emirler.orders.filter((o) => o.status === 'serbest' || o.status === 'uretimde').length : null,
     stock: d.items ? d.items.filter((i) => i.min !== null && i.stock !== null && i.min > 0 && i.stock < i.min).length : null,
     schema: revler ? onayda || taslak : null,
-    ops: d.opdefs ? d.opdefs.length : null,
     items: d.items ? d.items.length : null,
   };
 }
@@ -127,10 +125,10 @@ function Ekran({ motorOkunamadi, planVerisiEksik }: { motorOkunamadi: boolean; p
     return <div className="tc-rry-govde"><DurumKutusu durum="bos" mesaj={`${sekme.baslik} için yetkiniz yok.`} /></div>;
   }
 
-  const git = (anahtar: SekmeAnahtari, k?: string) => {
-    setKimlik(k ?? null);
-    const hedef = SEKMELER.find((s) => s.anahtar === anahtar);
-    if (hedef) void yonlen(hedef.yol);
+  const git = (anahtar: SekmeAnahtari | YonlenenAnahtar, k?: string) => {
+    const hedef = sekmeAdresi(anahtar);
+    if (!(anahtar in YONLENENLER)) setKimlik(k ?? null);
+    if (hedef !== null) void yonlen(hedef);
   };
   const Bolum = EKRANLAR[sekme.anahtar].ekran;
 

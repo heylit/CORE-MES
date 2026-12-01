@@ -2,6 +2,7 @@
 .tc-tkm-soluk { color: var(--muted); font-size: var(--yazi-xs); }
 .tc-tkm-bos { color: var(--muted); }
 .tc-tkm-ad { display: flex; flex-direction: column; min-width: 0; }
+.tc-tkm-ad > .tc-rozet { align-self: flex-start; }
 
 .tc-tkm-kategoriler { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr)); gap: var(--b-3); }
 .tc-tkm-kategori {
@@ -151,3 +152,15 @@
 .tc-tkm-iso > [data-g='H'][data-var], .tc-tkm-ref-iso [data-g='H'][aria-pressed='true'] { background: var(--muted); }
 .tc-tkm-ref-iso [aria-pressed='true'] { color: var(--panel); }
 .tc-tkm-iso > [data-g='M'][data-var], .tc-tkm-ref-iso [data-g='M'][aria-pressed='true'] { color: var(--on-hazard); }
+.tc-tkm-envanter { display: grid; gap: var(--b-4); grid-template-columns: minmax(0, 1fr); align-items: start; }
+@media (min-width: 1024px) { .tc-tkm-envanter[data-yan] { grid-template-columns: minmax(0, 1fr) minmax(0, 24rem); } }
+.tc-tkm-satir-eylem { display: inline-flex; flex-wrap: wrap; gap: var(--b-1); }
+.tc-tkm-nerede { list-style: none; margin: 0; padding: 0; }
+.tc-tkm-nerede li { display: flex; align-items: center; justify-content: space-between; gap: var(--b-2); padding: var(--b-2) 0; border-top: var(--cizgi-ince) solid var(--edge); }
+.tc-tkm-nerede li[data-uzun] .tc-tkm-soluk { color: var(--stop); }
+.tc-tkm-nerede-ne { display: flex; flex-direction: column; min-width: 0; }
+
+/* 4107 aparat kapasitesi: satırdaki adet kutusu dar; kesinti satırı alanları yan yana, dar ekranda alt alta. */
+.tc-tkm-adet-girdi { width: 100%; max-width: var(--dokunma-x24); text-align: right; }
+.tc-tkm-kesinti { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--b-2); padding-top: var(--b-2); border-top: var(--cizgi-ince) solid var(--edge); }
+.tc-tkm-kesinti > * { flex: 1 1 10rem; min-width: 0; }

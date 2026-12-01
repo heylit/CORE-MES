@@ -1,11 +1,11 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link, useNavigate } from 'react-router-dom';
 import { EMIR_TURU_ADLARI } from '#paylasilan/sozlesme/emir-turleri.ts';
 import type { AcilisSecenekleri, EmirRevizyonu } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import type { UrunRevizyonlariCevabi } from '#paylasilan/sozlesme/rota.ts';
 import { api } from '../../../../ortak/veri/api.ts';
-import { Dugme, DurumKutusu, Girdi, IsaretKutusu, Pencere, Secim, Simge } from '../../../../ortak/arayuz/index.ts';
+import { Dugme, DurumKutusu, Girdi, IsaretKutusu, Pencere, Secim, Simge, Tablo, useIzgaraListesi, useTelefon, type Sutun } from '../../../../ortak/arayuz/index.ts';
 import { sayi, tarih } from '../bicim.ts';
 import type { EkranOzellikleri } from '../sekmeler.ts';
 import { RR_ANAHTARI, usePatlatmaOnizlemesi, type RrDurumu } from '../veri.ts';
@@ -46,12 +46,38 @@ export function UretimEmirleri({ veri, yetki: tamYetki, git, kimlik }: EkranOzel
   const [arama, setArama] = useState('');
   // Ürün ve rotalar'dan gelen "urun:<id>" yeni emir formunu o ürünle açar; ürün ve emir kimlikleri ayrı sayaçtır, çıplak kimlik emirdir.
   const yeniUrun = kimlik?.startsWith(URUN_ONEKI) ? kimlik.slice(URUN_ONEKI.length) : null;
-  const [acik, setAcik] = useState<string | null>(yeniUrun === null ? kimlik : null);
+  const kap = useRef<HTMLDivElement>(null);
   const komut = useEmirKomutu();
   const emirler = useMemo(() => d.emirler?.orders ?? [], [d.emirler]);
   const acabilir = tamYetki.oku && (tamYetki.emirRotasizAc || tamYetki.rotaEmreKopyala);
   // "Ürün ve rotalar"dan gelen "Üretim emri oluştur" emri açma penceresine gider.
   useEffect(() => { if (yeniUrun !== null && acabilir) void yonlen(ueYeniAdresi(yeniUrun), { replace: true }); }, [yeniUrun, acabilir]);
+
+  const urunBul = (o: Emir) => d.items?.find((i) => i.id === o.itemId) ?? null;
+  const turUyar = (o: Emir) => turSuzgeci === 'tum' || o.tur === turSuzgeci;
+  const sira = useMemo(() => new Map(planSirasi(d).map((o, i) => [o.id, i])), [d]);
+  const satirlar: EmirSatiri[] = emirAgaci(emirler, (o) => turUyar(o) && durumUyar(o, durumSuzgeci) && aramaUyar(o, urunBul(o), arama));
+  const sutunlar = useMemo(() => emirSutunlari(d, sira), [d, sira]);
+  const siraDegeri = useMemo(() => siraDegerleri(d), [d]);
+  const izgara = useIzgaraListesi({ anahtar: 'recete-rota-uretim-emirleri', sutunlar, satirlar, siraDegeri });
+  const telefon = useTelefon();
+  const suzgecDugmesi = telefon ? undefined : (
+    <Dugme simge="search" title="Sütun süzgeci" aria-pressed={izgara.suzgecAcik} onClick={() => { izgara.suzgecAc(!izgara.suzgecAcik); }}>Süzgeç satırı</Dugme>
+  );
+  // Ayrıntının açık durumu tablonundur; başka bölümden seçilerek gelen emir (kimlik), alt emre geçiş ve "Ayrıntıyı kapat" satırın
+  // kendi aç-kapa düğmesine basar. Tablo açık satırı dışarıdan almaz; böylece ortak tabloya dokunulmaz.
+  const satiriAc = (id: string, ac: boolean): boolean => {
+    const satir = [...(kap.current?.querySelectorAll<HTMLTableRowElement>('tr[data-satir]') ?? [])].find((t) => t.dataset.satir === id);
+    const dugme = satir?.querySelector<HTMLButtonElement>('.tc-tablo-ac-dugme');
+    if (!dugme) return false;
+    if ((dugme.getAttribute('aria-expanded') === 'true') !== ac) dugme.click();
+    return true;
+  };
+  const ilkAcilan = useRef(false);
+  useEffect(() => {
+    if (ilkAcilan.current || yeniUrun !== null || kimlik === null || !d.emirler) return;
+    ilkAcilan.current = satiriAc(kimlik, true);
+  });
 
   if (!d.emirler) {
     return (
@@ -64,11 +90,6 @@ export function UretimEmirleri({ veri, yetki: tamYetki, git, kimlik }: EkranOzel
     );
   }
 
-  const urunBul = (o: Emir) => d.items?.find((i) => i.id === o.itemId) ?? null;
-  const turUyar = (o: Emir) => turSuzgeci === 'tum' || o.tur === turSuzgeci;
-  const sira = new Map(planSirasi(d).map((o, i) => [o.id, i]));
-  const satirlar = emirAgaci(emirler, (o) => turUyar(o) && durumUyar(o, durumSuzgeci) && aramaUyar(o, urunBul(o), arama));
-  const acikEmir = acik === null ? null : emirler.find((o) => o.id === acik) ?? null;
   // Tür listesinde yalnız emri olan türler (ve seçili olan) çıkar; sayı açılır listenin metnindedir.
   const turSayisi = (t: string) => emirler.filter((o) => t === 'tum' || o.tur === t).length;
   const turSecenekleri = [
@@ -109,80 +130,108 @@ export function UretimEmirleri({ veri, yetki: tamYetki, git, kimlik }: EkranOzel
           <Simge ad="clock" boyut="k" />Kapanan emirlerden son 30 gündekiler ve plandakiler görünür; daha eskiler <Link to="/uretim-emirleri">Üretim Emirleri</Link> sayfasının biten listesindedir.
         </p>
       )}
-      {/* 1100 B: liste solda, seçili emrin ayrıntısı sağ panelde; dar alanda liste ve ayrıntı ayrı görünür (CSS kap sorgusu). */}
-      <div className="tc-rr3-cift" data-secili={acikEmir ? '' : undefined}>
-        <div className="tc-rr3-sol">
-          {satirlar.length === 0
-            ? <DurumKutusu durum="bos" mesaj="Bu süzgeçte emir yok." />
-            : (
-              <ul className="tc-rr3-liste" aria-label="Üretim emirleri">
-                {satirlar.map((s) => (
-                  <EmirSatiri
-                    key={s.emir.id} durum={d} emir={s.emir} derinlik={s.derinlik} secili={acik === s.emir.id} sira={sira.get(s.emir.id) ?? null}
-                    sec={() => { setAcik(acik === s.emir.id ? null : s.emir.id); }}
-                  />
-                ))}
-              </ul>
-            )}
-        </div>
-        {acikEmir
-          ? <EmirAyrintisi key={acikEmir.id} durum={d} emir={acikEmir} yetki={yetki} git={git} komut={komut} emirAc={setAcik} kapat={() => { setAcik(null); }} />
-          : <div className="tc-rr3-bos-panel"><DurumKutusu durum="bos" mesaj="Ayrıntı için listeden bir emir seçin." /></div>}
+      {/* 4101-1 (3 b): emirler ortak tabloda (sütun süzgeci, sıralama, Görünüm, CSV; telefonda kayıt kartı); ayrıntı satırın altında açılır. */}
+      <div ref={kap} className="tc-rr3-tablo">
+        <Tablo
+          etiket="Üretim emirleri" kip="kayit" serit={(s) => durumGosterimi(s.emir).ton} sutunlar={sutunlar} satirlar={izgara.satirlar}
+          satirAnahtari={(s) => s.emir.id}
+          ayrinti={(s) => (
+            <EmirAyrintisi durum={d} emir={s.emir} yetki={yetki} git={git} komut={komut} emirAc={(id) => { satiriAc(id, true); }} kapat={() => { satiriAc(s.emir.id, false); }} />
+          )}
+          bosMesaj={izgara.suzuluyor ? 'Sütun süzgeciyle eşleşen emir yok' : 'Bu süzgeçte emir yok.'}
+          bosEylem={izgara.suzuluyor ? <Dugme simge="x" onClick={izgara.suzgeciTemizle}>Süzgeci temizle</Dugme> : undefined}
+          siralama={izgara.siralama} siralamaDegistir={izgara.siralamaDegistir} izgara={izgara.izgara}
+          arac={{ gorunum: izgara.gorunum, csv: { ad: 'recete-rota-uretim-emirleri', satirlar: izgara.satirlar }, sag: suzgecDugmesi }}
+        />
       </div>
     </div>
   );
 }
 
-// Sol şerit emrin plan sırasından renk alır (plandaki emirler ayırt edilsin); plan dışı emirde şerit çizgi rengidir.
-// Satır emri seçer; ayrıntı satırın altında değil sağ paneldedir. Öncelik yalnız Acil ve Yüksek ise etiket olur (Normal varsayılandır).
-function EmirSatiri({ durum: d, emir: o, derinlik, secili, sira, sec }: {
-  durum: RrDurumu; emir: Emir; derinlik: number; secili: boolean; sira: number | null; sec: () => void;
-}) {
-  const urun = d.items?.find((i) => i.id === o.itemId) ?? null;
-  const il = ilerleme(d, o);
+interface EmirSatiri { emir: Emir; derinlik: number }
+
+const gecikiyorMu = (d: RrDurumu, o: Emir): boolean => {
   const ozet = planOzeti(d, d.planYerlesim, o, d.planCanli);
-  const plan = planMetni(ozet);
-  const tampon = tamponRozeti(ozet);
-  const gecikiyor = ozet.tur === 'planlanamiyor' || (ozet.tur === 'plan' && ozet.gecikiyor);
-  const ana = o.parentId === null ? null : d.emirler?.orders.find((x) => x.id === o.parentId) ?? null;
-  const rev = o.rev === null ? null : d.routeRevs?.find((r) => r.id === o.rev) ?? null;
-  const yuzde = il.toplam ? Math.round((il.biten / il.toplam) * 100) : o.status === 'tamam' ? 100 : 0;
-  const alt = [
-    ana ? `${o.kol ? `Kol ${String(o.kol.n)}→${String(o.kol.m)}` : 'Alt emir'} · ${ana.no}` : null,
-    turAdi(o.tur),
-    revMetni(o.parcaRev),
-    rev ? `Rota ${rev.no}${rev.status === 'yururlukte' ? '' : ', eski rota'}` : null,
-  ].filter(Boolean).join(' · ');
-  return (
-    <li
-      className="tc-rr3-satir-kap" data-acik={secili ? '' : undefined} data-gec={gecikiyor ? '' : undefined}
-      data-serit={sira === null ? undefined : String(seritNo(sira))} data-derinlik={derinlik > 0 ? String(Math.min(derinlik, 3)) : undefined}
-    >
-      <button type="button" className="tc-rr3-emir" aria-pressed={secili} onClick={sec}>
-        <span className="tc-rr3-no">
-          <span className="tc-rr3-etiketler">
-            {derinlik > 0 && <Simge ad={o.kol ? 'route' : 'layers'} boyut="k" />}
-            <b className="tc-rr3-emirno" title={o.no}>{o.no}</b>
-            {o.priority <= 2 && <span className="tc-rr3-oncelik" data-oncelik={String(o.priority)}>{ONCELIK_ADI[o.priority] ?? ''}</span>}
-          </span>
-          <span className="tc-rr3-urun-ad">
-            {urun ? <span><b>{urun.code}</b> <small>{urun.name}</small></span> : <small>Ürün okunamadı</small>}
-            <small>{sayi(o.qty)} {urun?.unit ?? ''} · {alt}</small>
-          </span>
+  return ozet.tur === 'planlanamiyor' || (ozet.tur === 'plan' && ozet.gecikiyor);
+};
+
+// Ekrandaki metin sıraya uymayan sütunların sıra değeri: ilerleme yüzdesi, planın bitişi (ISO), termin (ISO gün), adet sayısı.
+function siraDegerleri(d: RrDurumu): Readonly<Record<string, (s: EmirSatiri) => string | number | null>> {
+  return {
+    adet: (s) => s.emir.qty,
+    ilerleme: (s) => { const il = ilerleme(d, s.emir); return il.toplam ? il.biten / il.toplam : null; },
+    planBitis: (s) => { const o = planOzeti(d, d.planYerlesim, s.emir, d.planCanli); return o.tur === 'plan' ? o.bitis : null; },
+    termin: (s) => s.emir.due,
+  };
+}
+
+// Sütunlar: emir ve malzeme kimliği önde, sonra ilerleme, plan, durum ve termin (Üretim Emirleri tablosunun sırası). Alt emir girintiyle
+// ve simgeyle ana emrinin altında durur; sıralama seçilince ağaç sırası bırakılır.
+function emirSutunlari(d: RrDurumu, sira: ReadonlyMap<string, number>): Sutun<EmirSatiri>[] {
+  const urunBul = (o: Emir) => d.items?.find((i) => i.id === o.itemId) ?? null;
+  return [
+    {
+      anahtar: 'no', baslik: 'Emir no', sirala: true, mono: true, kirilmaz: true, csv: (s) => s.emir.no,
+      hucre: ({ emir: o, derinlik }) => (
+        <span className="tc-rr3-no-hucre" data-derinlik={derinlik > 0 ? String(Math.min(derinlik, 3)) : undefined} data-gec={gecikiyorMu(d, o) ? '' : undefined}
+          data-serit={sira.has(o.id) ? String(seritNo(sira.get(o.id) ?? 0)) : undefined}>
+          {derinlik > 0 && <Simge ad={o.kol ? 'route' : 'layers'} boyut="k" />}
+          <b title={o.no}>{o.no}</b>
+          {o.priority <= 2 && <span className="tc-rr3-oncelik" data-oncelik={String(o.priority)}>{ONCELIK_ADI[o.priority] ?? ''}</span>}
+        </span>
+      ),
+    },
+    { anahtar: 'malzemeNo', baslik: 'Malzeme no', sirala: true, mono: true, kirilmaz: true, hucre: (s) => urunBul(s.emir)?.code ?? null, csv: (s) => urunBul(s.emir)?.code ?? null },
+    { anahtar: 'malzemeAdi', baslik: 'Malzeme adı', sirala: true, kes: true, kartTamSatir: true, hucre: (s) => urunBul(s.emir)?.name ?? null, csv: (s) => urunBul(s.emir)?.name ?? null },
+    // Durum ad'dan hemen sonra: 1280'de kesilmeden, 768'de kaydırmadan görünür (Üretim Emirleri listesindeki sıra).
+    {
+      anahtar: 'durum', baslik: 'Durum', sirala: true, kartRozet: true,
+      hucre: (s) => <span className="tc-rr3-durum" data-durum={s.emir.status} data-ton={durumGosterimi(s.emir).ton}>{durumAdi(s.emir)}</span>,
+      csv: (s) => durumAdi(s.emir),
+    },
+    {
+      anahtar: 'adet', baslik: 'Adet', sirala: true, hizala: 'sag', mono: true, kirilmaz: true,
+      hucre: (s) => `${sayi(s.emir.qty)} ${urunBul(s.emir)?.unit ?? ''}`.trim(), csv: (s) => s.emir.qty,
+    },
+    {
+      anahtar: 'ilerleme', baslik: 'İlerleme', sirala: true, kirilmaz: true,
+      hucre: (s) => {
+        const il = ilerleme(d, s.emir);
+        const yuzde = il.toplam ? Math.round((il.biten / il.toplam) * 100) : s.emir.status === 'tamam' ? 100 : 0;
+        return (
           <span className="tc-rr3-ilerleme">
             <progress max={100} value={yuzde} aria-label={`İlerleme ${String(il.biten)}/${String(il.toplam)}`} />
             <small>{il.toplam ? `${String(il.biten)}/${String(il.toplam)}` : ''}</small>
           </span>
-        </span>
-        <span data-baslik="Plan bitiş" className="tc-rr3-plan-hucre">
-          <PlanHucresi plan={plan} tampon={tampon} />
-          {plan.alt && <small className="tc-rr3-plan-alt" data-ton={plan.altTon ?? undefined} title={plan.alt}>{plan.alt}</small>}
-        </span>
-        <span className="tc-rr3-durum-hucre"><span className="tc-rr3-durum" data-durum={o.status} data-ton={durumGosterimi(o).ton}>{durumAdi(o)}</span></span>
-        <Simge ad="chev-right" boyut="k" />
-      </button>
-    </li>
-  );
+        );
+      },
+      csv: (s) => { const il = ilerleme(d, s.emir); return il.toplam ? `${String(il.biten)}/${String(il.toplam)}` : null; },
+    },
+    {
+      anahtar: 'planBitis', baslik: 'Plan bitiş', sirala: true,
+      hucre: (s) => {
+        const ozet = planOzeti(d, d.planYerlesim, s.emir, d.planCanli);
+        const plan = planMetni(ozet);
+        return (
+          <span className="tc-rr3-plan-hucre">
+            <PlanHucresi plan={plan} tampon={tamponRozeti(ozet)} />
+            {plan.alt && <small className="tc-rr3-plan-alt" data-ton={plan.altTon ?? undefined} title={plan.alt}>{plan.alt}</small>}
+          </span>
+        );
+      },
+      csv: (s) => planMetni(planOzeti(d, d.planYerlesim, s.emir, d.planCanli)).metin,
+    },
+    { anahtar: 'termin', baslik: 'Termin', sirala: true, mono: true, kirilmaz: true, hucre: (s) => (s.emir.due ? tarih(s.emir.due) : null), csv: (s) => s.emir.due },
+    { anahtar: 'tur', baslik: 'Tür', sirala: true, kartta: false, hucre: (s) => turAdi(s.emir.tur), csv: (s) => turAdi(s.emir.tur) },
+    {
+      anahtar: 'rota', baslik: 'Rota', sirala: true, kartta: false,
+      hucre: (s) => {
+        const rev = s.emir.rev === null ? null : d.routeRevs?.find((r) => r.id === s.emir.rev) ?? null;
+        const parca = revMetni(s.emir.parcaRev);
+        return [rev ? `Rota ${rev.no}${rev.status === 'yururlukte' ? '' : ', eski rota'}` : null, parca].filter(Boolean).join(' · ') || null;
+      },
+    },
+  ];
 }
 
 // K19 a: bugünden önceki teslim uyarı ve onayla açılır, engellenmez. İki değer de ISO gün ("2026-11-02"); boş ya da bozuk teslim geçmiş sayılmaz.

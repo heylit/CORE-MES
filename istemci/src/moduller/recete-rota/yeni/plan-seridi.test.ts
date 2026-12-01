@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { PlanCanliOzeti } from '#paylasilan/sozlesme/plan.ts';
-import { planFarki, seritDurumu, sonCanliyaAlmaMetni } from './plan-seridi.ts';
+import { gunFarki, planFarki, seritDurumu, seritOzeti, sonCanliyaAlmaMetni } from './plan-seridi.ts';
 import type { EkranYerlesimi } from './veri.ts';
 
 const is = (anahtar: string, ek: Partial<PlanCanliOzeti['kuyruklar'][number]['isler'][number]> = {}) => ({ anahtar, dondurulmus: false, sabit: false, ...ek });
@@ -88,5 +88,31 @@ describe('plan şeridi: durum', () => {
   it('son canlıya alma metni', () => {
     expect(sonCanliyaAlmaMetni(c)).toBe('Plan henüz hiç canlıya alınmadı');
     expect(sonCanliyaAlmaMetni({ ...c, sonCanliyaAlma: { zaman: '2026-10-24T09:30:00.000Z', kisi: 'Deneme 1' } })).toMatch(/^Son canlıya alma: 24\.10\.2026 \d\d:30, Deneme 1$/);
+  });
+});
+
+describe('4101-3 şerit özeti: canlı planın tazeliği ve motor farkı birlikte söylenir', () => {
+  const simdi = new Date(2026, 11, 1, 14, 0);
+  const alinan = (gun: number) => canli([{ makineId: 1, isler: [is('A|10')] }], { sonCanliyaAlma: { zaman: new Date(2026, 11, 1 - gun, 10, 55).toISOString(), kisi: 'Deneme 1' } });
+  const durumu = (c: PlanCanliOzeti, fark: number) => ({ ...seritDurumu(c, null, null), uyarilar: [], motorFarki: fark, parca: fark ? `${String(fark)} iş canlı planda yok` : '' });
+
+  it('bugün alınan ve motorla aynı plan "Plan güncel"; dün alınan "Plan dünden"; iki gün ve üstü "Plan güncel değil"', () => {
+    expect(seritOzeti(durumu(alinan(0), 0), alinan(0), simdi)).toMatchObject({ ton: 'guncel', rozet: 'Plan güncel', ek: 'bugün', motor: null, planlamaBagi: false });
+    expect(seritOzeti(durumu(alinan(1), 0), alinan(1), simdi)).toMatchObject({ ton: 'dun', rozet: 'Plan dünden', ek: 'dün' });
+    expect(seritOzeti(durumu(alinan(2), 0), alinan(2), simdi)).toMatchObject({ ton: 'eski', rozet: 'Plan güncel değil', ek: '2 gün önce' });
+    const eski = seritOzeti(durumu(alinan(4), 0), alinan(4), simdi);
+    expect(eski).toMatchObject({ ton: 'eski', rozet: 'Plan güncel değil', ek: '4 gün önce' });
+    expect(eski.ana).toMatch(/^Terminaller 27\.11 10:55'te canlıya alınan planı kullanıyor$/);
+  });
+
+  it('bugün alınmış olsa da motor farkı varsa "Plan güncel değil", fark tek satırda ve Planlama bağı', () => {
+    const o = seritOzeti(durumu(alinan(0), 9), alinan(0), simdi);
+    expect(o).toMatchObject({ ton: 'eski', motor: 'Motor bugün 9 işi farklı diziyor', planlamaBagi: true });
+    expect(o.maddeler.map((m) => m.baslik)).toEqual(['Canlı plan nedir?', 'Motor önerisi 9 iş farklı:']);
+  });
+
+  it('gün farkı yerel takvimle: gece yarısından sonra dünkü alma "dün" sayılır', () => {
+    expect(gunFarki(new Date(2026, 10, 30, 23, 50).toISOString(), new Date(2026, 11, 1, 0, 10))).toBe(1);
+    expect(gunFarki('bozuk', simdi)).toBeNull();
   });
 });

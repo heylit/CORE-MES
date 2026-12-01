@@ -1,4 +1,4 @@
-import { useMemo, useState, useSyncExternalStore } from 'react';
+import { useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { DurumKutusu, Dugme, Girdi, Kart, Pencere, Rozet, SayfaBasligi, Secim, Tablo, type Sutun } from '../../ortak/arayuz/index.ts';
 import { api } from '../../ortak/veri/api.ts';
@@ -6,6 +6,7 @@ import { useYetki } from '../../ortak/veri/yetki.ts';
 import type { TakimSatiri } from '#paylasilan/sozlesme/takimhane.ts';
 import { KutuphaneKalemGorunumu, referansKatalogu, type ReferansTakimi } from '../cnc-kurulum/disari.ts';
 import { anahtarlar } from './anahtarlar.ts';
+import { useGenis } from './genis.ts';
 import { KompaktListe } from './KompaktListe.tsx';
 import { KartAcPenceresi } from './Kutuphane.tsx';
 import type { KutuphaneSatiri } from './kutuphane.ts';
@@ -13,16 +14,6 @@ import { BOS_SUZGEC, ISO_GRUPLARI, kartHaritasi, kutuphaneSatiriOlarak, referans
 import './takimhane.css';
 
 const SAYFA_BOYU = 50;
-
-// Masaüstünde ayrıntı sağda sabit durur; daha darda yan pencerede açılır.
-const GENIS = '(min-width: 1024px)';
-function useGenis(): boolean {
-  return useSyncExternalStore(
-    (d) => { const m = typeof window.matchMedia === 'function' ? window.matchMedia(GENIS) : null; m?.addEventListener('change', d); return () => { m?.removeEventListener('change', d); }; },
-    () => typeof window.matchMedia === 'function' && window.matchMedia(GENIS).matches,
-    () => false,
-  );
-}
 
 export function IsoCipleri({ gruplar }: { gruplar: string }) {
   return (
