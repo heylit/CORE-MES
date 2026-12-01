@@ -10,6 +10,7 @@ import type { DurumCevabi } from '#paylasilan/sozlesme/planlama.ts';
 import { BildirimSaglayici } from '../../../ortak/arayuz/index.ts';
 import { ReceteRotaYeni } from './ReceteRotaYeni.tsx';
 import { SEKMELER } from './sekmeler.ts';
+import { ProsesSartnameleri } from './sartnameler/ProsesSartnameleri.tsx';
 import { EmirAlani, EmirParcasi, YeniEmirPenceresi } from './emirler/UretimEmirleriIcin.tsx';
 
 // Yeni Reçete ve Rota ekranı testlerinin ortak kurulumu (R1-R3 de kullanır). Kullanıcılar ve kayıtlar uydurmadır.
@@ -112,6 +113,8 @@ export function rrAc(adres = '/recete-rota') {
           <nav aria-label="Deneme şeridi">{SEKMELER.map((s) => <Link key={s.yol} to={s.yol}>{s.baslik}</Link>)}</nav>
           <Routes>
             {SEKMELER.map((s) => <Route key={s.yol} path={s.yol} element={<ReceteRotaYeni />} />)}
+            {/* 4099: Şartname ve talimatlar Proses menüsündedir; sayfa bu modülün bileşenidir. */}
+            <Route path="/proses/sartnameler" element={<ProsesSartnameleri />} />
             {/* Yönlendiricide bölümü olmayan adres yoktur; ekranın kendi reddi bununla sınanır. */}
             <Route path="/recete-rota/bilinmeyen" element={<ReceteRotaYeni />} />
             {/* Emrin ana yeri Üretim Emirleri'dir (3039): oraya giden yönlendirme adresiyle görünür. */}

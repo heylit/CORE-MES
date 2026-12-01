@@ -38,11 +38,11 @@ describe('Reçete ve Rota adresle açılış: izinli', () => {
 
   it('?yeni=sartname ve ?yeni=talimat kendi sekmesinin yeni penceresini açar', async () => {
     sunucuKur(YAZAN, { yazmalar: KUTUPHANE });
-    rrAc('/recete-rota/sartnameler?yeni=sartname');
+    rrAc('/proses/sartnameler?yeni=sartname');
     expect(await screen.findByRole('dialog', { name: 'Yeni şartname' })).toBeTruthy();
     cleanup();
     sunucuKur(YAZAN, { yazmalar: KUTUPHANE });
-    rrAc('/recete-rota/sartnameler?yeni=talimat');
+    rrAc('/proses/sartnameler?yeni=talimat');
     expect(await screen.findByRole('dialog', { name: 'Yeni talimat şablonu' })).toBeTruthy();
   });
 });
@@ -60,7 +60,7 @@ describe('Reçete ve Rota adresle açılış: reddedilen', () => {
     expect(screen.queryByRole('button', { name: /Yeni emir formunu kapat|Yeni üretim emri/ })).toBeNull();
     cleanup();
     sunucuKur(YONETICI, { yazmalar: KUTUPHANE });
-    rrAc('/recete-rota/sartnameler?yeni=sartname');
+    rrAc('/proses/sartnameler?yeni=sartname');
     await screen.findByRole('heading', { name: 'Şartname ve talimatlar', level: 2 });
     expect(screen.queryByRole('dialog', { name: 'Yeni şartname' })).toBeNull();
   });

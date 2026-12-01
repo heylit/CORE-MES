@@ -68,7 +68,7 @@ describe('3494-2 a: operasyon başına işaretlenecekler talimat şablonundan, t
     expect(within(tablo).queryByText(/Deneme kopya şablon|Deneme kapalı şablon/)).toBeNull();
     expect(istenen.filter((y) => y.startsWith('/rota/talimat-sablonlari/'))).toEqual(['/rota/talimat-sablonlari/7']);
     fireEvent.click(within(tablo).getByRole('button', { name: 'Deneme CNC hazırlığı: talimatta düzenle' }));
-    expect(await screen.findByText('gidilen /recete-rota/sartnameler?sablon=7')).toBeTruthy();
+    expect(await screen.findByText('gidilen /proses/sartnameler?sablon=7')).toBeTruthy();
   });
 
   it('reçete-rota sayfası yoksa düzenle düğmesi yoktur', async () => {
