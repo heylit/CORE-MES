@@ -130,6 +130,27 @@ export const onRotaOperasyonu = z.object({
 
 export const onRotaCevabi = z.object({ onRota: z.object({ ...onRotaBasligi, operasyonlar: z.array(onRotaOperasyonu) }) });
 
+// Rotaya aktarım (3958-6 b): önizleme, açılacak rota taslağının kendisidir (Reçete ve Rota aynı eşlemeyle açar). OP numaralarını
+// rota verir. Hata varsa aktarılamaz; uyarı aktarımı durdurmaz (kartsız alt parça girdi olmaz).
+export const onRotaAktarimCevabi = z.object({
+  red: z.string().nullable(),
+  hedef: z.object({ rotaId: z.number().int().nullable(), acikTaslakVar: z.boolean(), sonrakiHarf: z.string().nullable() }).nullable(),
+  adimlar: z.array(z.object({
+    opNo: z.number().int(),
+    ad: z.string(),
+    // İstasyon kodu, fason için "Fason"; kaynağı yoksa null.
+    kaynak: z.string().nullable(),
+    ayarDk: z.number().nullable(),
+    islemDk: z.number().nullable(),
+    makineler: z.array(z.string()),
+    bilesenler: z.array(z.object({ kod: z.string(), miktar: z.number() })),
+  })),
+  hatalar: z.array(z.object({ alan: z.string(), ileti: z.string() })),
+  uyarilar: z.array(z.string()),
+});
+export const onRotaAktarGovdesi = z.object({ surum: surumSemasi });
+export const onRotaAktarCevabi = z.object({ id: z.number().int(), surum: z.number().int(), revizyonId: z.number().int(), rotaId: z.number().int() });
+
 // Seçim listeleri: istasyonlar katalogundan aktif istasyon, makine ve operasyon tipi (ön rota yeni kayıt tanımlamaz).
 export const onRotaSecenekleriCevabi = z.object({
   istasyonlar: z.array(z.object({ id: z.number().int(), kod: z.string(), ad: z.string() })),
@@ -146,3 +167,5 @@ export type OnRotaListeCevabi = z.output<typeof onRotaListeCevabi>;
 export type OnRotaOperasyonu = z.output<typeof onRotaOperasyonu>;
 export type OnRotaCevabi = z.output<typeof onRotaCevabi>;
 export type OnRotaSecenekleriCevabi = z.output<typeof onRotaSecenekleriCevabi>;
+export type OnRotaAktarimCevabi = z.output<typeof onRotaAktarimCevabi>;
+export type OnRotaAktarCevabi = z.output<typeof onRotaAktarCevabi>;

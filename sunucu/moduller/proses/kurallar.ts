@@ -504,3 +504,36 @@ export function agacSirasi<T extends { id: number; ustId: number | null; balonNo
   for (const k of satirlar.filter((s) => s.ustId === null || !idler.has(s.ustId)).sort(kokSirasi)) gez(k, 0);
   return sonuc;
 }
+
+/* ---------------- Rotaya aktarım (3958-6 b) ---------------- */
+
+// Yalnız onaylı, kartı olan, alım olmayan ön rota aktarılır. Alım parçasının rotası olmaz; üstünün girdisidir.
+export function aktarimReddi(g: { durum: OnRotaDurumu; malzemeNo: number | null; teminTipi: OnRotaTeminTipi }): string | null {
+  if (g.durum === 'aktarildi') return 'Bu ön rota rotaya zaten aktarıldı.';
+  if (g.durum !== 'onayli') return 'Yalnız onaylı ön rota aktarılır.';
+  if (g.malzemeNo === null) return 'Parça kartı olmayan ön rota aktarılamaz; önce parçayı karta bağlayın.';
+  if (g.teminTipi === 'alim') return 'Alım parçasının rotası olmaz; üst parçanın girdisidir.';
+  return null;
+}
+
+export interface AktarimAdimi {
+  opNo: number; operasyonTipiId: number | null; tanim: string | null; istasyonId: number | null; makineIdleri: number[];
+  ayarDk: number | null; birimDk: number | null; dis: { islem: string; tur: OnRotaDisTuru } | null;
+}
+
+// Ön rota operasyonları rota adımlarına; doğrudan alt parçalardan kartı olanlar bileşen olur (üst başına miktar), kartsız alt
+// parça bileşen olamaz ve uyarı olarak döner (aktarımı durdurmaz). Aparat, takım ve ölçüm durumları rotaya taşınmaz.
+export function aktarimGirdisi(
+  operasyonlar: readonly (Pick<OnRotaOperasyonGirdisi, 'opNo' | 'sinif' | 'operasyonTipiId' | 'tanim' | 'istasyonId' | 'disIslem' | 'disTur'> & { makineIdleri: readonly number[]; ayarDk: string | null; birimDk: string | null })[],
+  altlar: readonly { tanim: string; malzemeNo: number | null; miktar: string | null }[],
+): { adimlar: AktarimAdimi[]; bilesenler: { malzemeId: number; miktar: number }[]; uyarilar: string[] } {
+  const sayi = (x: string | null) => (x === null ? null : Number(x));
+  return {
+    adimlar: [...operasyonlar].sort((a, b) => a.opNo - b.opNo).map((o) => ({
+      opNo: o.opNo, operasyonTipiId: o.operasyonTipiId, tanim: o.tanim, istasyonId: o.sinif === 'dis' ? null : o.istasyonId, makineIdleri: [...o.makineIdleri],
+      ayarDk: sayi(o.ayarDk), birimDk: sayi(o.birimDk), dis: o.sinif === 'dis' ? { islem: o.disIslem ?? o.tanim ?? 'Dış operasyon', tur: o.disTur ?? 'diger' } : null,
+    })),
+    bilesenler: altlar.flatMap((a) => (a.malzemeNo === null || a.miktar === null ? [] : [{ malzemeId: a.malzemeNo, miktar: Number(a.miktar) }])),
+    uyarilar: altlar.filter((a) => a.malzemeNo === null).map((a) => `${a.tanim}: parça kartı yok, girdi olarak aktarılmaz.`),
+  };
+}

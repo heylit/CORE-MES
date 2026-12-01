@@ -416,6 +416,38 @@ test('Ön rota: matris ağaç sırasında, satır ayrıntıyı ve operasyon sır
   expect(ag.yazmalar, 'açıp bakmak yazmaz').toEqual([]);
 });
 
+// Rotaya aktar (3958-6 b): solda ön rota ağacı, sağda açılacak rota adımları; dar ekranda alt alta, taşma yok.
+const OR_AKTARIM = {
+  red: null, hedef: { rotaId: 5, acikTaslakVar: false, sonrakiHarf: 'B' }, hatalar: [], uyarilar: ['Deneme pim: parça kartı yok, girdi olarak aktarılmaz.'],
+  adimlar: [
+    { opNo: 10, ad: 'Kaba torna', kaynak: 'ORN-TRN', ayarDk: 30, islemDk: 8, makineler: ['ORN-T01'], bilesenler: [{ kod: 'ORN-PRC-2088', miktar: 8.5 }] },
+    { opNo: 20, ad: 'Sertleştirme', kaynak: 'Fason', ayarDk: null, islemDk: null, makineler: [], bilesenler: [] },
+  ],
+};
+test('Ön rota: onaylı ön rota Rotaya aktar penceresinde ağaç ve rota taslağıyla açılır; yatay taşma yok', async ({ page, ag, ac }, bilgi) => {
+  // Ağaçta kök satırın adı uzun: Arayüz fark bakışı 3958-3 rozetin sıkışıp kesildiğini gördü ("Onayl").
+  const UZUN = 'Deneme gövde uzun adlı hidrolik silindir ön kapak montaj grubu';
+  await page.route('**/api/proses/on-rotalar', (r) => r.fulfill({ json: { onRotalar: OR_LISTE.onRotalar.map((x) => (x.id === 10 ? { ...x, tanim: UZUN, durum: 'onayli' } : x)) } }));
+  await page.route('**/api/proses/on-rotalar/10', (r) => r.fulfill({ json: { onRota: { ...OR_AYRINTI.onRota, durum: 'onayli', onay: '2026-11-30T05:10:00.000Z', onaylayan: 'Deneme Müdür' } } }));
+  await page.route('**/api/proses/on-rotalar/10/aktarim', (r) => r.fulfill({ json: OR_AKTARIM }));
+  await ac('/proses/on-rota?id=10');
+  await page.getByRole('region', { name: 'Deneme gövde ön rotası' }).getByRole('button', { name: 'Rotaya aktar' }).click();
+  const pencere = page.getByRole('dialog', { name: 'Deneme gövde · rotaya aktar' });
+  await expect(pencere.getByRole('region', { name: 'Ön rota ağacı' }).getByText('2 · Deneme pim')).toBeVisible();
+  await expect(pencere.getByRole('table', { name: 'Açılacak rota adımları' }).getByText('Kaba torna')).toBeVisible();
+  const kokRozet = pencere.locator('.tc-proses-or-agac > li[data-secili] > :last-child');
+  await expect(kokRozet).toHaveText('Onaylı');
+  const rozetTasma = await kokRozet.evaluate((el) => el.scrollWidth - el.clientWidth);
+  expect(rozetTasma, 'uzun adlı satırda durum rozeti kesilmez').toBeLessThanOrEqual(0);
+  // Arayüz bakışı 3958-3: girdi (bileşen) her genişlikte görünür; pencere dar olduğundan tablo kart kipinde de çizilir.
+  await expect(pencere.getByText('ORN-PRC-2088 × 8,5')).toBeVisible();
+  await expect(pencere.getByRole('button', { name: 'Rotaya aktar' })).toBeEnabled();
+  expect((await tasmaOlc(page)).belge, 'yatay taşma').toBeLessThanOrEqual(0);
+  await page.screenshot({ path: bilgi.outputPath('proses-on-rota-aktar.png'), fullPage: true });
+  expect(ag.hatalar).toEqual([]);
+  expect(ag.yazmalar, 'pencereyi açmak yazmaz').toEqual([]);
+});
+
 test.describe('Ön rota yazma yetkisi olmayan hesap', () => {
   // Müdür proses.oku alır, proses.on-rota-yaz almaz: matris ve ayrıntı okunur, ekleme, düzenleme ve onay çizilmez.
   test.use({ hesap: 'ornek.mudur' });
@@ -425,7 +457,7 @@ test.describe('Ön rota yazma yetkisi olmayan hesap', () => {
     const ayrinti = page.getByRole('region', { name: 'Deneme gövde ön rotası' });
     await expect(ayrinti.getByRole('table', { name: 'Operasyon sırası' })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Yeni ön rota' })).toHaveCount(0);
-    await expect(ayrinti.getByRole('button', { name: /Alt parça ekle|Düzenle|Onayla/ })).toHaveCount(0);
+    await expect(ayrinti.getByRole('button', { name: /Alt parça ekle|Düzenle|Onayla|Rotaya aktar/ })).toHaveCount(0);
     expect(ag.hatalar).toEqual([]);
   });
 });

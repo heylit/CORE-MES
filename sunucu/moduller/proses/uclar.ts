@@ -5,10 +5,10 @@ import {
   pfmeaYayinCevabi, pfmeaYayinlaCevabi, pfmeaYayinlaGovdesi, pfmeaYayinSorgusu,
 } from '#paylasilan/sozlesme/proses.ts';
 import {
-  onRotaCevabi, onRotaEkleGovdesi, onRotaKaydetGovdesi, onRotaListeCevabi, onRotaOnaylaGovdesi, onRotaParametresi, onRotaSecenekleriCevabi, onRotaYazmaCevabi,
+  onRotaAktarCevabi, onRotaAktarGovdesi, onRotaAktarimCevabi, onRotaCevabi, onRotaEkleGovdesi, onRotaKaydetGovdesi, onRotaListeCevabi, onRotaOnaylaGovdesi, onRotaParametresi, onRotaSecenekleriCevabi, onRotaYazmaCevabi,
 } from '#paylasilan/sozlesme/proses-on-rota.ts';
 import { apKurallariKaydet, ncKutuphanesi, ncProgramEkle, ncProgramKaydet, ncProgramOnayla, parcaDosyasi, pfmeaGetir, pfmeaKaydet, pfmeaPlanlamaKaydet, pfmeaYapiKaydet, pfmeaYayinGetir, pfmeaYayinla, prosesPanoHalkalari, prosesPanosu,
-  onRotaEkle, onRotaGetir, onRotaKaydet, onRotaListesi, onRotaOnayla, onRotaSecenekleri } from './servis.ts';
+  onRotaAktar, onRotaAktarimOnizlemesi, onRotaEkle, onRotaGetir, onRotaKaydet, onRotaListesi, onRotaOnayla, onRotaSecenekleri } from './servis.ts';
 
 export const uclar = [
   // Proses panosu (3923-1): kaydı ya da açık emri olan her parçanın rota, PFMEA ve NC özeti; yalnız okuma.
@@ -196,5 +196,24 @@ export const uclar = [
     govde: onRotaOnaylaGovdesi,
     cevap: onRotaYazmaCevabi,
     isle: ({ db, kullanici, parametre, govde }) => onRotaOnayla(db, kullanici.id, parametre.id, govde.surum),
+  }),
+  // Rotaya aktarım (3958-6 b): ön rota yazan önizler ve aktarır; rota taslağını açma yetkisini (rota.taslak-ac) Reçete ve Rota ayrıca ister.
+  uc({
+    yontem: 'GET',
+    yol: '/proses/on-rotalar/:id/aktarim',
+    yetki: 'proses.on-rota-yaz',
+    parametre: onRotaParametresi,
+    cevap: onRotaAktarimCevabi,
+    isle: ({ db, parametre }) => onRotaAktarimOnizlemesi(db, parametre.id),
+  }),
+  uc({
+    yontem: 'POST',
+    yol: '/proses/on-rotalar/:id/aktar',
+    yetki: 'proses.on-rota-yaz',
+    tekrarKorumali: true,
+    parametre: onRotaParametresi,
+    govde: onRotaAktarGovdesi,
+    cevap: onRotaAktarCevabi,
+    isle: ({ db, kullanici, parametre, govde }) => onRotaAktar(db, kullanici, parametre.id, govde.surum),
   }),
 ];

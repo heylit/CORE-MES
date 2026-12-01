@@ -7,7 +7,7 @@ import type { TestVeritabani } from '#cekirdek/test-vt.ts';
 import { uygulamaKur } from '#cekirdek/uygulama.ts';
 import { ISTEK_KIMLIGI_BASLIGI } from '#paylasilan/istek-kimligi.ts';
 import {
-  onRotaCevabi, onRotaListeCevabi, onRotaSecenekleriCevabi, type OnRotaEkleGovdesi, type OnRotaOperasyonGirdisi,
+  onRotaAktarCevabi, onRotaAktarimCevabi, onRotaCevabi, onRotaListeCevabi, onRotaSecenekleriCevabi, type OnRotaEkleGovdesi, type OnRotaOperasyonGirdisi,
 } from '#paylasilan/sozlesme/proses-on-rota.ts';
 import { denetimYaz } from '../denetim/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
@@ -170,5 +170,42 @@ describe('proses: ön rota (gerçek PostgreSQL)', () => {
       [[kok.id, 0, null, null, 'uretim'], [alt.id, 1, 1, '2.000', 'uretim'], [civata.id, 1, 3, '6.000', 'alim']]);
     const a = onRotaCevabi.parse(await tamam('proses', 'GET', `/proses/on-rotalar/${String(alt.id)}`)).onRota;
     assert.deepEqual([a.seviye, a.ustId, a.sertifikalar], [1, kok.id, ['en10204-3.1', 'fai']]);
+  });
+
+  test('rotaya aktarım (3958-6 b): yalnız onaylı ve kartlı; önizleme taslağın kendisi; aktarınca rota taslağı açılır, ön rota donar', async () => {
+    const tip = onRotaSecenekleriCevabi.parse(await tamam('proses', 'GET', '/proses/on-rota-secenekleri')).operasyonTipleri[0];
+    assert.ok(tip !== undefined, 'katalogda operasyon tipi olmalı');
+    const ops = [
+      op({ opNo: 10, sinif: 'torna', operasyonTipiId: tip.id, tanim: 'Kaba torna', istasyonId: istasyonA, makineIdleri: [makineA1], ayarDk: 30, birimDk: 4.5 }),
+      op({ opNo: 20, sinif: 'dis', operasyonTipiId: tip.id, disIslem: 'ORN eloksal', disTur: 'yuzey-kaplama' }),
+    ];
+    const kartsiz = await tamam<{ id: number; surum: number }>('proses', 'POST', '/proses/on-rotalar/ekle', govde({ tanim: 'ORN kartsız', operasyonlar: ops }));
+    const k1 = await tamam<{ id: number; surum: number }>('proses', 'POST', `/proses/on-rotalar/${String(kartsiz.id)}/onayla`, { surum: kartsiz.surum });
+    assert.match(onRotaAktarimCevabi.parse(await tamam('proses', 'GET', `/proses/on-rotalar/${String(kartsiz.id)}/aktarim`)).red ?? '', /kart/);
+    assert.equal((await istek('proses', 'POST', `/proses/on-rotalar/${String(kartsiz.id)}/aktar`, { surum: k1.surum })).durum, 400);
+
+    const e = await tamam<{ id: number; surum: number }>('proses', 'POST', '/proses/on-rotalar/ekle', govde({ tanim: 'ORN aktarılan', malzemeNo: parca, operasyonlar: ops }));
+    await tamam('proses', 'POST', '/proses/on-rotalar/ekle', govde({ tanim: 'ORN alt kartsız', ustId: e.id, miktar: 2, operasyonlar: [] }));
+    const yol = `/proses/on-rotalar/${String(e.id)}`;
+    assert.match(onRotaAktarimCevabi.parse(await tamam('proses', 'GET', `${yol}/aktarim`)).red ?? '', /onaylı/, 'taslak aktarılmaz');
+    assert.equal((await istek('kalite', 'GET', `${yol}/aktarim`)).durum, 403);
+    const onay = await tamam<{ id: number; surum: number }>('proses', 'POST', `${yol}/onayla`, { surum: e.surum });
+    const on = onRotaAktarimCevabi.parse(await tamam('proses', 'GET', `${yol}/aktarim`));
+    assert.deepEqual([on.red, on.hatalar, on.hedef?.acikTaslakVar], [null, [], false]);
+    assert.deepEqual(on.adimlar.map((a) => [a.ad, a.kaynak, a.ayarDk, a.islemDk, a.makineler]), [
+      ['Kaba torna', 'OR-TORNA', 30, 4.5, ['ORN-T-01']], ['ORN eloksal', 'Fason', null, null, []],
+    ]);
+    assert.deepEqual(on.uyarilar, ['ORN alt kartsız: parça kartı yok, girdi olarak aktarılmaz.']);
+
+    assert.equal((await istek('kalite', 'POST', `${yol}/aktar`, { surum: onay.surum })).durum, 403);
+    assert.equal((await istek('proses', 'POST', `${yol}/aktar`, { surum: onay.surum - 1 })).durum, 409);
+    const a = onRotaAktarCevabi.parse(await tamam('proses', 'POST', `${yol}/aktar`, { surum: onay.surum }));
+    const rev = await o().sahip.tek<{ kaynak_on_rota_id: number; kaynak_on_rota_surumu: number; rota_id: number }>(
+      'SELECT kaynak_on_rota_id, kaynak_on_rota_surumu, rota_id FROM rota_revizyonu WHERE id = $1', [a.revizyonId]);
+    assert.deepEqual([rev?.kaynak_on_rota_id, rev?.kaynak_on_rota_surumu, rev?.rota_id], [e.id, onay.surum, a.rotaId]);
+    const t = onRotaCevabi.parse(await tamam('proses', 'GET', yol)).onRota;
+    assert.deepEqual([t.durum, t.surum], ['aktarildi', a.surum]);
+    assert.equal((await istek('proses', 'POST', `${yol}/kaydet`, { surum: a.surum, ...govde({ malzemeNo: parca }) })).durum, 400, 'aktarılan düzenlenmez');
+    assert.equal((await istek('proses', 'POST', `${yol}/aktar`, { surum: a.surum })).durum, 400, 'ikinci kez aktarılmaz');
   });
 });

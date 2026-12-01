@@ -514,6 +514,19 @@ export function onRotaOnayla(db: Db, id: number, surum: number, kisiId: number):
       WHERE id = $1 AND surum = $2 AND durum = 'taslak' RETURNING id, surum`, [id, surum, kisiId]);
 }
 
+// Doğrudan alt parçalar (aktarımda girdi olur).
+export function onRotaAltlari(db: Db, id: number): Promise<{ tanim: string; malzemeNo: number | null; miktar: string | null }[]> {
+  return db.sorgu<{ tanim: string; malzemeNo: number | null; miktar: string | null }>(
+    `SELECT tanim, malzeme_no AS "malzemeNo", miktar FROM proses_on_rota WHERE ust_id = $1 ORDER BY balon_no NULLS LAST, id`, [id]);
+}
+
+// Aktarılan ön rota donar: yalnız onaylıdan, sürüm koşullu.
+export function onRotaAktarildi(db: Db, id: number, surum: number, kisiId: number): Promise<{ id: number; surum: number } | null> {
+  return db.tek<{ id: number; surum: number }>(
+    `UPDATE proses_on_rota SET durum = 'aktarildi', guncelleyen_kisi_id = $3, guncelleme = now(), surum = surum + 1
+      WHERE id = $1 AND surum = $2 AND durum = 'onayli' RETURNING id, surum`, [id, surum, kisiId]);
+}
+
 export interface OnRotaOperasyonYazimi {
   opNo: number; sinif: OnRotaSinifi; operasyonTipiId: number | null; tanim: string | null; disIslem: string | null; disTur: OnRotaDisTuru | null; standart: string | null;
   istasyonId: number | null; makineIdleri: readonly number[]; aparat: OnRotaAparati | null; takim: OnRotaTakimi | null; takimNotu: string | null;
