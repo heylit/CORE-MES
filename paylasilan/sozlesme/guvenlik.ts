@@ -201,8 +201,12 @@ export type EngelDurumu = (typeof ENGEL_DURUMLARI)[number];
 // Liste görünümü: "etkin" yalnız uygulanmakta olanlar (varsayılan); "hepsi" kaydet kipi ve bitenler dahil.
 export const ENGEL_GORUNUMLERI = ['etkin', 'hepsi'] as const;
 
+// Engellenen kullanıcıya gösterilen başvuru kodu (4119 eki 1): kaydın kimliğidir, neden ve tür taşımaz.
+export const basvuruKodu = (id: number): string => `G-${String(id).padStart(4, '0')}`;
+
 export const engelSemasi = z.object({
   id: z.number().int(),
+  basvuruKodu: z.string(),
   kural: z.enum(ENGEL_KURALLARI),
   kip: z.enum(['kaydet', 'engelle']),
   kapsam: z.enum(ENGEL_KAPSAMLARI),

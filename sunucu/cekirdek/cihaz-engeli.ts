@@ -15,6 +15,8 @@ export interface CihazEngeli {
   ip: string;
   kapsam: CihazEngelKapsami;
   bitisMs: number;
+  // Başvuru kodu: kullanıcı yöneticiye bunu söyler, yönetici kaydı Güvenlik Merkezi'nde bununla bulur.
+  kod: string;
 }
 
 // Kayıtlı ortak cihaz (istasyon, atölye tableti) engellenmez: paylaşılan terminal durursa üretim durur. Hangi çerezin kayıtlı
@@ -57,14 +59,17 @@ export function cihazEngeliBul(ip: string | null, kapsam: CihazEngelKapsami, cer
   return durum.muafMi(cerez) ? null : etkin;
 }
 
-// Engellenen tarafa neden, eşik, kalan süre ya da sayaç söylenmez (kullanıcı kararı 01.12): sınırı öğrenen onun altında kalır.
-// Bütün engel türleri aynı durum, kod ve iletiyle döner; tür cevaptan ayırt edilemez. Ayrıntı yalnız Güvenlik Merkezi kaydındadır.
-// 429 seçildi: 403 hata işleyicisinde yetki reddi olarak deftere düşer, kişisiz giriş reddi oraya yazılamaz.
-export const ENGEL_ILETISI = 'Erişim geçici olarak kısıtlandı. Yöneticinize başvurun.';
-export const ENGEL_DURUMU = HATA_DURUMU.COK_ISTEK;
+// Engellenen tarafa neden, eşik, kalan süre ya da sayaç söylenmez (kullanıcı kararı 01.12, 4119 eki 1): sınırı öğrenen onun
+// altında kalır. Bütün engel türleri aynı durum, kod ve iletiyle döner; iletide yalnız başvuru kodu değişir, tür ayırt edilemez.
+// 403: 429 istemcide eş zamanlı giriş sayılıp yeniden denenir. Kapı cevabı hata işleyicisine uğramaz; giriş ucundaki ret
+// kişisiz olduğundan yetki reddi defterine de düşmez (red-kaydi.ts isleyiciReddiniKaydet).
+export const ENGEL_ILETISI = 'Bu cihazdan erişim geçici olarak durduruldu. Yöneticinize başvurun.';
+export const ENGEL_DURUMU = HATA_DURUMU.YETKI_YOK;
 
-export function engelGovdesi(): HataGovdesi {
-  return { kod: 'COK_ISTEK', mesaj: ENGEL_ILETISI };
+export const engelIletisi = (kod: string): string => `${ENGEL_ILETISI} Başvuru kodu: ${kod}`;
+
+export function engelGovdesi(engel: CihazEngeli): HataGovdesi {
+  return { kod: 'YETKI_YOK', mesaj: engelIletisi(engel.kod) };
 }
 
 // Kapı ret kaydı yazmaz: engellenen cihazın her isteği deftere düşseydi saldırı defteri şişirirdi; engel kendi tablosundadır.
@@ -72,6 +77,6 @@ export function cihazEngeliKapisiniKur(app: FastifyInstance): void {
   app.addHook('onRequest', async (istek, yanit) => {
     const engel = cihazEngeliBul(istek.ip, 'tum', (ad) => cerezOku(istek.headers.cookie, ad));
     if (engel === null) return undefined;
-    return yanit.code(ENGEL_DURUMU).send(engelGovdesi());
+    return yanit.code(ENGEL_DURUMU).send(engelGovdesi(engel));
   });
 }

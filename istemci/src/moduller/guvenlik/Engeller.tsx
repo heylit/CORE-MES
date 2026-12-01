@@ -39,6 +39,8 @@ export function OtomatikEngeller({ yonetir }: { yonetir: boolean }) {
     onError: async (h) => { bildir('hata', hataIletisi(h, 'Engel kaldırılamadı.')); kalkacakYaz(null); await istemci.invalidateQueries({ queryKey: anahtarlar.kok }); },
   });
   const sutunlar: readonly Sutun<Engel>[] = [
+    // Engellenen kullanıcı yöneticiye bu kodu söyler (4119 eki 1); satır bununla bulunur.
+    { anahtar: 'basvuruKodu', baslik: 'Başvuru kodu', mono: true, kirilmaz: true, hucre: (e) => e.basvuruKodu },
     { anahtar: 'kural', baslik: 'Neden', hucre: (e) => ENGEL_KURALI_ADI[e.kural] },
     { anahtar: 'kaynak', baslik: 'Cihaz ya da kişi', mono: true, kirilmaz: true, hucre: (e) => e.ip ?? e.kisiAdi ?? BOS },
     { anahtar: 'kapsam', baslik: 'Engellenen', hucre: (e) => KAPSAM_ADI[e.kapsam] },

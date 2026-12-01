@@ -2,12 +2,12 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { after, before, beforeEach, describe, test } from 'node:test';
 import type { FastifyInstance } from 'fastify';
-import { ENGEL_ILETISI, cihazEngelleriniSifirla } from '#cekirdek/cihaz-engeli.ts';
+import { ENGEL_DURUMU, ENGEL_ILETISI, cihazEngelleriniSifirla } from '#cekirdek/cihaz-engeli.ts';
 import { testVeritabaniKur } from '#cekirdek/test-vt.ts';
 import type { TestVeritabani } from '#cekirdek/test-vt.ts';
 import { uygulamaKur } from '#cekirdek/uygulama.ts';
 import { ISTEK_KIMLIGI_BASLIGI } from '#paylasilan/istek-kimligi.ts';
-import { engelListeCevabi, korumaCevabi } from '#paylasilan/sozlesme/guvenlik.ts';
+import { engelListeCevabi, korumaCevabi, retListeCevabi } from '#paylasilan/sozlesme/guvenlik.ts';
 import type { Engel } from '#paylasilan/sozlesme/guvenlik.ts';
 import { denetimYaz } from '../denetim/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
@@ -98,15 +98,15 @@ describe('guvenlik: otomatik cihaz engeli (4119)', () => {
     assert.ok(engel);
     assert.deepEqual([engel.kural, engel.kip, engel.kapsam, engel.durum, engel.sayi], ['adres-taramasi', 'engelle', 'tum', 'etkin', ADRES_TARAMASI.farkliYol]);
     assert.equal(Date.parse(engel.bitis) - Date.parse(engel.basladi), 60 * 60 * 1000);
-    assert.equal((await istek('GET', '/oturum', ip)).durum, 429);
-    assert.equal((await istek('POST', '/oturum/giris', ip, { govde: { kullaniciAdi: 'yonetici', parola: PAROLA } })).durum, 429);
-    assert.notEqual((await istek('GET', '/oturum', yeniIp())).durum, 429);
+    assert.equal((await istek('GET', '/oturum', ip)).durum, ENGEL_DURUMU);
+    assert.equal((await istek('POST', '/oturum/giris', ip, { govde: { kullaniciAdi: 'yonetici', parola: PAROLA } })).durum, ENGEL_DURUMU);
+    assert.notEqual((await istek('GET', '/oturum', yeniIp())).durum, ENGEL_DURUMU);
     assert.ok(olaylar.some((m) => m.includes('engeli') && m.includes(ip)), olaylar.join('\n'));
     const bildirimler = (await yonetici('GET', '/bildirimler')).govde as { satirlar: { tur: string; yol: string | null }[] };
     assert.ok(bildirimler.satirlar.some((b) => b.tur === 'guvenlik.kritik-alarm' && b.yol === '/guvenlik/oturumlar'), JSON.stringify(bildirimler));
   });
 
-  test('engellenen tarafa neden, eşik, süre ya da sayaç gitmez; iki engel türünün cevabı birebir aynıdır', async () => {
+  test('engellenen tarafa neden, eşik, süre ya da sayaç gitmez; iki engel türünün cevabı başvuru kodu dışında birebir aynıdır', async () => {
     const tumIp = yeniIp();
     const girisIp = yeniIp();
     await tarama(tumIp);
@@ -114,12 +114,35 @@ describe('guvenlik: otomatik cihaz engeli (4119)', () => {
     await tara();
     const tum = await istek('POST', '/oturum/giris', tumIp, { govde: { kullaniciAdi: 'yonetici', parola: PAROLA } });
     const giris = await istek('POST', '/oturum/giris', girisIp, { govde: { kullaniciAdi: 'yonetici', parola: PAROLA } });
-    assert.deepEqual(tum.govde, { kod: 'COK_ISTEK', mesaj: ENGEL_ILETISI });
-    assert.deepEqual([giris.durum, giris.govde], [tum.durum, tum.govde]);
+    const [tumEngel] = await ipEngelleri(tumIp);
+    const [girisEngel] = await ipEngelleri(girisIp);
+    assert.ok(tumEngel && girisEngel);
+    // 403: 429 istemcide eş zamanlı giriş sayılıp yeniden denenirdi (istemci oturum.ts girisCakismasiMi).
+    assert.equal(tum.durum, 403);
+    assert.deepEqual(tum.govde, { kod: 'YETKI_YOK', mesaj: `${ENGEL_ILETISI} Başvuru kodu: ${tumEngel.basvuruKodu}` });
+    assert.deepEqual(giris.govde, { kod: 'YETKI_YOK', mesaj: `${ENGEL_ILETISI} Başvuru kodu: ${girisEngel.basvuruKodu}` });
+    assert.match(tumEngel.basvuruKodu, /^G-\d{4,}$/);
+    const kodsuz = (c: Cevap) => [c.durum, JSON.stringify(c.govde).replace(/G-\d+/, 'G-?')];
+    assert.deepEqual(kodsuz(giris), kodsuz(tum));
     for (const c of [tum, giris]) {
       assert.equal(c.basliklar['retry-after'], undefined);
-      assert.doesNotMatch(JSON.stringify(c.govde), /\d|tarama|ad|dakika|sure|süre|esik|eşik/i);
+      assert.doesNotMatch(JSON.stringify(c.govde).replace(/G-\d+/, ''), /\d|tarama|adla|dakika|sure|süre|esik|eşik|sayı|kural/i);
     }
+  });
+
+  test('giriş ucundaki engel reddi yetki reddi defterine düşmez (kişili istekte de)', async () => {
+    // Oturum başka adresten açılır: tek yöneticinin oturum adresi muaftır, engellenen adres o değildir.
+    const giris = await istek('POST', '/oturum/giris', yeniIp(), { govde: { kullaniciAdi: 'yonetici', parola: PAROLA } });
+    assert.equal(giris.durum, 200, JSON.stringify(giris.govde));
+    const cerez = String(giris.basliklar['set-cookie']).split(';')[0] ?? '';
+    const ip = yeniIp();
+    await cokAd(ip);
+    await tara();
+    const c = await istek('POST', '/oturum/giris', ip, { cerez, govde: { kullaniciAdi: 'yonetici', parola: PAROLA } });
+    assert.equal(c.durum, ENGEL_DURUMU);
+    await tara();
+    const retler = retListeCevabi.parse((await yonetici('GET', '/guvenlik/reddedilen-istekler?neden=yetki&sayfaBoyu=200')).govde).satirlar;
+    assert.equal(retler.filter((r) => r.yol.startsWith('/oturum')).length, 0, JSON.stringify(retler));
   });
 
   test('çok adla giriş: cihazdan yalnız giriş reddedilir; öbür istekler sürer; süre 30 dakika', async () => {
@@ -130,7 +153,7 @@ describe('guvenlik: otomatik cihaz engeli (4119)', () => {
     assert.ok(engel);
     assert.deepEqual([engel.kural, engel.kapsam, engel.durum], ['cok-ad', 'giris', 'etkin']);
     assert.equal(Date.parse(engel.bitis) - Date.parse(engel.basladi), 30 * 60 * 1000);
-    assert.equal((await istek('POST', '/oturum/giris', ip, { govde: { kullaniciAdi: 'yonetici', parola: PAROLA } })).durum, 429);
+    assert.equal((await istek('POST', '/oturum/giris', ip, { govde: { kullaniciAdi: 'yonetici', parola: PAROLA } })).durum, ENGEL_DURUMU);
     assert.equal((await istek('GET', '/oturum', ip)).durum, 200);
   });
 
@@ -144,11 +167,24 @@ describe('guvenlik: otomatik cihaz engeli (4119)', () => {
     await tarama(ip);
     await tara();
     assert.equal((await ipEngelleri(ip)).length, 1);
-    assert.equal((await istek('GET', '/oturum', ip)).durum, 429);
+    assert.equal((await istek('GET', '/oturum', ip)).durum, ENGEL_DURUMU);
     assert.equal((await istek('GET', '/oturum', ip, { cerez })).durum, 200);
     assert.equal((await istek('POST', '/oturum/giris', ip, { cerez, govde: { kullaniciAdi: 'yonetici', parola: PAROLA } })).durum, 200);
     // Uydurma çerez muaf değildir.
-    assert.equal((await istek('GET', '/oturum', ip, { cerez: `${CIHAZ_CEREZI}=uydurma-belirtec` })).durum, 429);
+    assert.equal((await istek('GET', '/oturum', ip, { cerez: `${CIHAZ_CEREZI}=uydurma-belirtec` })).durum, ENGEL_DURUMU);
+  });
+
+  test('muafiyet: yalnız son etkin yöneticinin açık oturumlu cihazı muaftır; ikinci yönetici gelince muafiyet kalkar', async () => {
+    const adres = yeniIp();
+    const giris = await istek('POST', '/oturum/giris', adres, { govde: { kullaniciAdi: 'yonetici', parola: PAROLA } });
+    assert.equal(giris.durum, 200, JSON.stringify(giris.govde));
+    await tarama(adres);
+    await tara();
+    assert.equal((await ipEngelleri(adres)).length, 0);
+    await o().vt.tx((db) => yoneticiOlustur(db, { ad: 'Deneme Yönetici 2', kullaniciAdi: 'yonetici2', parola: PAROLA }));
+    await tarama(adres, 1);
+    await tara();
+    assert.equal((await ipEngelleri(adres)).length, 1);
   });
 
   test('muafiyet: VPN aralığındaki ve yöneticinin açık oturumlu cihazı engellenmez', async () => {
@@ -187,15 +223,17 @@ describe('guvenlik: otomatik cihaz engeli (4119)', () => {
     }
   });
 
-  test('giriş engeli ilk PIN belirleme kapısında da 429 verir', async () => {
+  test('giriş engeli ilk PIN belirleme kapısında da aynı cevabı verir', async () => {
     const ip = yeniIp();
     await cokAd(ip);
     await tara();
     const c = await istek('POST', '/oturum/pin-belirle', ip, { govde: { kullaniciAdi: 'yonetici', geciciPin: '1234', yeniPin: '5678' } });
-    assert.deepEqual([c.durum, c.govde], [429, { kod: 'COK_ISTEK', mesaj: ENGEL_ILETISI }]);
-    // Engelsiz cihazdan aynı istek kapıdan geçer (kural reddi 429 değildir).
+    const [engel] = await ipEngelleri(ip);
+    assert.ok(engel);
+    assert.deepEqual([c.durum, c.govde], [ENGEL_DURUMU, { kod: 'YETKI_YOK', mesaj: `${ENGEL_ILETISI} Başvuru kodu: ${engel.basvuruKodu}` }]);
+    // Engelsiz cihazdan aynı istek kapıdan geçer (kural reddi engel cevabı değildir).
     const serbest = await istek('POST', '/oturum/pin-belirle', yeniIp(), { govde: { kullaniciAdi: 'yonetici', geciciPin: '1234', yeniPin: '5678' } });
-    assert.notEqual(serbest.durum, 429, JSON.stringify(serbest.govde));
+    assert.notEqual(serbest.durum, ENGEL_DURUMU, JSON.stringify(serbest.govde));
   });
 
   test('kip: yalnız kaydet engellemez ama listeye yazar, tekrar yazmaz; kapalı hiçbir şey yazmaz', async () => {
@@ -228,7 +266,7 @@ describe('guvenlik: otomatik cihaz engeli (4119)', () => {
     await tara();
     const [engel] = await ipEngelleri(ip);
     assert.ok(engel);
-    assert.equal((await istek('GET', '/oturum', ip)).durum, 429);
+    assert.equal((await istek('GET', '/oturum', ip)).durum, ENGEL_DURUMU);
     assert.equal((await yonetici('POST', `/guvenlik/engeller/${String(engel.id)}/kaldir`, {})).durum, 200);
     assert.equal((await istek('GET', '/oturum', ip)).durum, 200);
     const [kalkan] = await ipEngelleri(ip);

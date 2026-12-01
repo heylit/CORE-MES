@@ -339,11 +339,11 @@ describe('Oturumlar ve koruma', () => {
 
   it('otomatik engeller (4119): neden ve cihaz yöneticide görünür; yalnız etkin engelde Kaldır var, okuyan düğme görmez', async () => {
     const engel = (o: Partial<Engel>): Engel => ({
-      id: 21, kural: 'adres-taramasi', kip: 'engelle', kapsam: 'tum', ip: '10.66.0.1', kisiId: null, kisiAdi: null, sayi: 5,
+      id: 21, basvuruKodu: 'G-0021', kural: 'adres-taramasi', kip: 'engelle', kapsam: 'tum', ip: '10.66.0.1', kisiId: null, kisiAdi: null, sayi: 5,
       basladi: T, bitis: T, durum: 'etkin', kaldiranAdi: null, kaldirildi: null, ...o,
     });
     const engelCevabi: EngelListeCevabi = {
-      satirlar: [engel({}), engel({ id: 22, kural: 'cok-ad', kapsam: 'giris', ip: '10.66.0.2', durum: 'kaldirildi', kaldiranAdi: 'Deneme', kaldirildi: T })],
+      satirlar: [engel({}), engel({ id: 22, basvuruKodu: 'G-0022', kural: 'cok-ad', kapsam: 'giris', ip: '10.66.0.2', durum: 'kaldirildi', kaldiranAdi: 'Deneme', kaldirildi: T })],
       toplam: 2, sayfa: 1, sayfaBoyu: 50,
     };
     const bos = { satirlar: [], toplam: 0, sayfa: 1, sayfaBoyu: 50 };
@@ -356,6 +356,8 @@ describe('Oturumlar ve koruma', () => {
     expect(within(tablo).getByText('Adres taraması')).toBeTruthy();
     expect(within(tablo).getByText('Bir cihazdan çok adla giriş')).toBeTruthy();
     expect(within(tablo).getByText('Bütün istekler')).toBeTruthy();
+    // Kullanıcının söylediği başvuru kodu satırda görünür ve dar ekranda kırılmaz.
+    expect(within(tablo).getByText('G-0021').closest('td')?.classList.contains('tc-tablo-kirilmaz')).toBe(true);
     // Arayüz bakışı (4119-2): adres dar ekranda ortadan kırılırsa okunmaz; hücre kırılmaz sınıfı taşır.
     expect(within(tablo).getByText('10.66.0.1').closest('td')?.classList.contains('tc-tablo-kirilmaz')).toBe(true);
     expect(within(tablo).getAllByRole('button', { name: 'Kaldır' })).toHaveLength(1);

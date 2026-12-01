@@ -10,7 +10,7 @@ import type {
   Alarm, AlarmGorunumu, Engel, EngelGorunumu, AlarmKapatGovdesi, AlarmOnaylaGovdesi, AyarDenetimiCevabi, GirisListeCevabi, KilitAcCevabi, KilitListeCevabi, KorumaCevabi, KurallarCevabi,
   OturumlarCevabi, OzetCevabi, RetListeCevabi, RetNedeni, SunucuDurumuCevabi,
 } from '#paylasilan/sozlesme/guvenlik.ts';
-import { SINYALLER } from '#paylasilan/sozlesme/guvenlik.ts';
+import { SINYALLER, basvuruKodu } from '#paylasilan/sozlesme/guvenlik.ts';
 import { pgVeriDiziniOku } from '#cekirdek/ayar.ts';
 import { GUNLUK_SAKLAMA_GUN, sonHatalariOku, surecGunlukDurumu, type GunlukDurumu, type HataSatiri } from '#cekirdek/gunluk-dosyasi.ts';
 import { httpsDurumuOku, izlenenSertifikaOku } from '#cekirdek/https-durumu.ts';
@@ -135,10 +135,15 @@ async function engelKipleri(db: Db): Promise<Record<CihazEngelKuralAdi, EngelKip
 }
 
 // Yöneticinin (guvenlik.yonet) açık oturumunun cihazları: engellenirse engeli kaldıracak kişi de dışarıda kalır.
+// Yalnız son etkin yöneticinin (Güvenlik Merkezi'ni yöneten tek etkin kişi) açık oturumlu adresi muaftır (4119 eki 2): kendini
+// dışarıda bırakırsa engeli kaldıracak kimse kalmaz. Birden çok yönetici varken biri ötekinin engelini kaldırır.
 async function yoneticiAdresleri(db: Db): Promise<Set<string>> {
   const islemler = await kisilerinIslemleri(db);
+  const yoneticiler = (await kisiSecenekleri(db)).filter((k) => (islemler.get(k.id) ?? []).includes('guvenlik.yonet'));
+  const [son] = yoneticiler;
+  if (son === undefined || yoneticiler.length > 1) return new Set();
   const oturumlar = await acikOturumlar(db, { cerez: () => null });
-  return new Set(oturumlar.flatMap((o) => (o.ip !== null && (islemler.get(o.kisiId) ?? []).includes('guvenlik.yonet') ? [o.ip] : [])));
+  return new Set(oturumlar.flatMap((o) => (o.ip !== null && o.kisiId === son.id ? [o.ip] : [])));
 }
 
 // Bulgudan engel: kip "engelle" ise yöneticilere bildirim ve olay günlüğü; "kaydet" sessizce yazılır (ölçüm).
@@ -165,7 +170,7 @@ async function cihazEngelleriniYaz(db: Db, bulgular: readonly Bulgu[], vpn: read
 
 // Çekirdeğin kapısı veritabanına gitmez: uygulanan engeller ve kayıtlı cihaz muafiyeti her taramada belleğe kurulur.
 export async function cihazEngelListesiniYenile(db: Db): Promise<void> {
-  const engeller = (await s.uygulananCihazEngelleri(db)).map((e) => ({ ip: e.ip, kapsam: e.kapsam, bitisMs: Date.parse(e.bitis) }));
+  const engeller = (await s.uygulananCihazEngelleri(db)).map((e) => ({ ip: e.ip, kapsam: e.kapsam, bitisMs: Date.parse(e.bitis), kod: basvuruKodu(e.id) }));
   cihazEngelleriniKur(engeller, await kayitliCihazDenetcisi(db));
 }
 
@@ -176,7 +181,7 @@ export function engelListesi(db: Db, sorgu: { sayfa: number; sayfaBoyu?: number 
       const satirlar = await s.engelSatirlari(db, sorgu.gorunum, dilim);
       const adlar = await kisiAdlari(db, satirlar.flatMap((e) => [e.kisiId, e.kaldiranKisiId]).filter((id): id is number => id !== null));
       const ad = (id: number | null): string | null => (id === null ? null : adlar.get(id) ?? null);
-      return satirlar.map(({ kaldiranKisiId, ...e }) => ({ ...e, kural: e.kural as Engel['kural'], kapsam: e.kapsam as Engel['kapsam'], kisiAdi: ad(e.kisiId), kaldiranAdi: ad(kaldiranKisiId) }));
+      return satirlar.map(({ kaldiranKisiId, ...e }) => ({ ...e, basvuruKodu: basvuruKodu(e.id), kural: e.kural as Engel['kural'], kapsam: e.kapsam as Engel['kapsam'], kisiAdi: ad(e.kisiId), kaldiranAdi: ad(kaldiranKisiId) }));
     },
   });
 }

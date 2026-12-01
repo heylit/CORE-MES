@@ -297,9 +297,9 @@ export async function engelEkle(
 }
 
 // Kapının uyguladığı engeller: engelle kipinde, kaldırılmamış, süresi sürmekte olan cihaz engelleri.
-export function uygulananCihazEngelleri(db: Db): Promise<{ ip: string; kapsam: 'tum' | 'giris'; bitis: string }[]> {
+export function uygulananCihazEngelleri(db: Db): Promise<{ id: number; ip: string; kapsam: 'tum' | 'giris'; bitis: string }[]> {
   return db.sorgu(
-    `SELECT ip, kapsam, ${zamanMetni('bitis')} AS bitis FROM guvenlik_engeli
+    `SELECT id::int AS id, ip, kapsam, ${zamanMetni('bitis')} AS bitis FROM guvenlik_engeli
       WHERE kip = 'engelle' AND kaldirildi IS NULL AND bitis > now() AND ip IS NOT NULL AND kapsam IN ('tum', 'giris')`,
   );
 }

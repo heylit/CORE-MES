@@ -10,6 +10,9 @@ const OPERATOR: Kullanici = { id: 7, ad: 'Deneme Operatör', islemler: ['sayfa.k
 
 interface Cagri { yol: string; govde: Record<string, unknown> }
 
+// Güvenlik Merkezi cihaz engelinin cevabı (4119 eki 1; sunucu/cekirdek/cihaz-engeli.ts engelIletisi).
+const ENGEL = 'Bu cihazdan erişim geçici olarak durduruldu. Yöneticinize başvurun. Başvuru kodu: G-0042';
+
 // Sunucunun giriş uçlarını taklit eder: geçici PIN 482913, kişinin kendi PIN'i 730514, parola "dogru".
 function sunucuKur() {
   const cagrilar: Cagri[] = [];
@@ -20,6 +23,7 @@ function sunucuKur() {
     cagrilar.push({ yol, govde });
     if (yol === '/oturum/giris') {
       if (govde.pin === '482913') return cevap(200, { kullanici: null, pinBelirlenecek: true } satisfies GirisCevabi);
+      if (govde.pin === '999999') return cevap(403, { kod: 'YETKI_YOK', mesaj: ENGEL });
       if (govde.pin === '730514' || govde.parola === 'dogru') return cevap(200, { kullanici: OPERATOR } satisfies GirisCevabi);
       return cevap(401, { kod: 'OTURUM_YOK', mesaj: 'Kullanıcı adı, PIN ya da parola hatalı.' });
     }
@@ -100,6 +104,16 @@ describe('Giris', () => {
     kur();
     fireEvent.change(screen.getByLabelText(/^PIN/), { target: { value: '7a3-0514 9' } });
     expect((screen.getByLabelText(/^PIN/) as HTMLInputElement).value).toBe('730514');
+  });
+
+  it('4119: engellenen cihaz engel iletisini basvuru koduyla gorur; giris yeniden denenmez', async () => {
+    const cagrilar = sunucuKur();
+    kur();
+    kullaniciAdiYaz();
+    tuslaraBas('999999');
+    fireEvent.click(girisDugmesi());
+    expect((await screen.findByRole('alert')).textContent).toBe(ENGEL);
+    expect(cagrilar.filter((c) => c.yol === '/oturum/giris')).toHaveLength(1);
   });
 
   it('hatali PIN sunucunun iletisini gosterir ve PIN alanini bosaltir', async () => {

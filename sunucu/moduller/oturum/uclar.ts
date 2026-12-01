@@ -1,5 +1,5 @@
-import { ENGEL_ILETISI, cihazEngeliBul } from '#cekirdek/cihaz-engeli.ts';
-import { cokIstek, yetkiYok } from '#cekirdek/hata.ts';
+import { cihazEngeliBul, engelIletisi } from '#cekirdek/cihaz-engeli.ts';
+import { yetkiYok } from '#cekirdek/hata.ts';
 import { uc } from '#cekirdek/uc.ts';
 import {
   cikisCevabi, girisCevabi, girisGovdesi,
@@ -25,7 +25,8 @@ import type { Simdi } from './sorgular.ts';
 // Otomatik cihaz engeli (4119 a, Güvenlik Merkezi kararı): engellenen cihazdan giriş ve ilk PIN reddedilir. Kayıtlı ortak cihaz
 // muaftır (muafiyet çekirdeğin listesindedir); kartla giriş zaten yalnız kayıtlı cihazdadır. Cevap kapının cevabıyla aynıdır.
 function girisEngeliniDenetle(istek: IstekBilgisi): void {
-  if (cihazEngeliBul(istek.ip, 'giris', (ad) => istek.cerez(ad)) !== null) throw cokIstek(ENGEL_ILETISI);
+  const engel = cihazEngeliBul(istek.ip, 'giris', (ad) => istek.cerez(ad));
+  if (engel !== null) throw yetkiYok(engelIletisi(engel.kod));
 }
 
 // Yeni oturum çerezi ve tarayıcıya cihaz bağı daveti (2226-6 a); önceki oturumun bağ çerezi artık geçmez, silinir.
