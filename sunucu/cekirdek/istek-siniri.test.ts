@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { afterEach, describe, test } from 'node:test';
 import {
-  ISTEK_SINIRI, istekSay, istekSiniriAdresDurdurulduMu, istekSiniriAsimlariniBosalt, istekSiniriDurdurmasiniKaldir,
+  ISTEK_SINIRI, istekSay, istekSiniriAdresDurdurulduMu, istekSiniriAsimlariniBosalt, istekSiniriDurdurmaSayisi, istekSiniriDurdurmasiniKaldir,
   istekSiniriKisiDurdurulduMu, istekSiniriniKur, istekSiniriniSifirla,
 } from './istek-siniri.ts';
 
@@ -58,6 +58,24 @@ describe('istek sınırı (4119 a kural 4)', () => {
     assert.equal(istekSiniriAdresDurdurulduMu('10.9.9.9', T0), false);
     say(ISTEK_SINIRI.esik + 1, 9, '10.9.9.9');
     assert.equal(istekSiniriKisiDurdurulduMu(9, T0), true);
+  });
+
+  test('sabit pencere: dakika dolunca sayaç sıfırlanır; aynı pencerede eşiği aşan yine yazılır', () => {
+    istekSiniriniKur('kaydet', []);
+    say(ISTEK_SINIRI.esik, null, '10.0.0.7');
+    say(1, null, '10.0.0.7', T0 + ISTEK_SINIRI.pencereMs);
+    assert.deepEqual(istekSiniriAsimlariniBosalt(), []);
+    say(ISTEK_SINIRI.esik, null, '10.0.0.7', T0 + ISTEK_SINIRI.pencereMs);
+    assert.deepEqual(istekSiniriAsimlariniBosalt(T0).map((a) => a.sayi), [ISTEK_SINIRI.esik + 1]);
+  });
+
+  test('süresi geçen durdurma taramada bellekten silinir', () => {
+    istekSiniriniKur('engelle', []);
+    say(ISTEK_SINIRI.esik + 1, null, '10.0.0.8');
+    istekSiniriAsimlariniBosalt(T0);
+    assert.equal(istekSiniriDurdurmaSayisi(), 1);
+    istekSiniriAsimlariniBosalt(T0 + ISTEK_SINIRI.cezaMs);
+    assert.equal(istekSiniriDurdurmaSayisi(), 0);
   });
 
   test('kip engelleden çıkınca durdurmalar kalkar', () => {

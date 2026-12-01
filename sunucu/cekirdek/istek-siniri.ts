@@ -76,11 +76,16 @@ function durdurulduMu(anahtar: string, simdiMs: number): boolean {
   return false;
 }
 
+// Bellekteki durdurma sayısı (test ve izleme için).
+export const istekSiniriDurdurmaSayisi = (): number => durum.durdurulan.size;
+
 export const istekSiniriKisiDurdurulduMu = (kisiId: number, simdiMs: number = Date.now()): boolean => durdurulduMu(kisiAnahtari(kisiId), simdiMs);
 export const istekSiniriAdresDurdurulduMu = (ip: string, simdiMs: number = Date.now()): boolean => durdurulduMu(adresAnahtari(ip), simdiMs);
 
 // Tarama tamponu boşaltıp Güvenlik Merkezi'ne yazar; tampon taramalar arası dolanı tutar (anahtar başına pencerede bir satır).
-export function istekSiniriAsimlariniBosalt(): IstekAsimi[] {
+// Süresi geçmiş durdurmalar da burada silinir: geri dönmeyen anahtar bellekte kalmaz.
+export function istekSiniriAsimlariniBosalt(simdiMs: number = Date.now()): IstekAsimi[] {
+  for (const [anahtar, bitis] of durum.durdurulan) if (bitis <= simdiMs) durum.durdurulan.delete(anahtar);
   const asimlar = durum.asimlar;
   durum.asimlar = [];
   return asimlar;

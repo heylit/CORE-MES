@@ -55,6 +55,6 @@ export const GUVENLIK_AYARLARI = {
     varsayilan: 'kaydet',
     secenekler: ENGEL_SECENEKLERI,
     baslik: 'Otomatik engel: genel istek hızı sınırı',
-    aciklama: 'Bir kişi (oturumsuz istekte cihaz) bir dakikada 600 istekten çok gönderirse aşan istekleri 1 dakika reddedilir. Yalnız kaydet: istek reddedilmez, aşım Güvenlik Merkezi Otomatik engeller listesine yazılır (ölçüm). Muafiyet yoktur; kayıtlı ortak cihaz da sayılır.',
+    aciklama: 'Bir kişi (oturumsuz istekte cihaz) bir dakikada 600 istekten çok gönderirse aşan istekleri 1 dakika reddedilir. Yalnız kaydet: istek reddedilmez, aşım Güvenlik Merkezi Otomatik engeller listesine yazılır (ölçüm). Kayıtlı ortak cihaz ve VPN de sayılır; yalnız sunucunun ve önündeki vekilin kendi adresi (oturumsuz istekte) sayılmaz.',
   },
 } as const satisfies Record<string, AyarTanimi>;
