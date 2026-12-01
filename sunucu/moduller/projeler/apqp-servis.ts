@@ -25,6 +25,11 @@ export type ApqpParcaCozucusu = (db: Db, malzemeNo: number) => Promise<ApqpParca
 let parcaCozucusu: ApqpParcaCozucusu | null = null;
 export const apqpParcaCozucusuKaydet = (c: ApqpParcaCozucusu | null): void => { parcaCozucusu = c; };
 
+// 3975-2: parçanın en yeni PPAP dosyası Kalite Merkezi'nden okunur (Kalite Merkezi üst kattadır; bağ kablolamada). Bağ yoksa bilinmez.
+export type ApqpPpapCozucusu = (db: Db, malzemeNo: number) => Promise<{ id: number; revizyon: string | null; pswDurumu: PswDurumu } | null>;
+let ppapCozucusu: ApqpPpapCozucusu | null = null;
+export const apqpPpapCozucusuKaydet = (c: ApqpPpapCozucusu | null): void => { ppapCozucusu = c; };
+
 async function parcaDosyalari(db: Db, projeId: number): Promise<{ siparisli: boolean; dosyalar: ApqpParcaDosyasi[] | null }> {
   const k = await projeSiparisKalemleri(db, projeId);
   const siparisli = k.siparisler.length > 0;
@@ -85,10 +90,15 @@ const sartGorunumu = (s: KapiSartiSatiri, ad: (id: number | null) => string | nu
 async function teslimatOku(db: Db, projeId: number, psw: string | null): Promise<{ parcalar: ApqpCevabi['parcalar']; teslimat: TeslimatSonucu[] }> {
   const { siparisli, dosyalar } = await parcaDosyalari(db, projeId);
   const elle = new Map((await sorgular.ppapOgeleri(db, projeId)).map((o) => [o.oge, o.durum]));
-  return {
-    parcalar: (dosyalar ?? []).map((d) => ({
+  const parcalar: ApqpCevabi['parcalar'] = [];
+  for (const d of dosyalar ?? []) {
+    parcalar.push({
       no: d.malzeme.no, kod: d.malzeme.kod, ad: d.malzeme.ad, parcaRevizyonu: d.parcaRevizyonu, rotaRevizyonu: d.rota?.revizyon ?? null,
-    })),
+      ppap: ppapCozucusu === null ? null : { dosya: await ppapCozucusu(db, d.malzeme.no) },
+    });
+  }
+  return {
+    parcalar,
     teslimat: teslimatlar({ siparisli, psw, parcaHalkalari: dosyalar === null ? null : dosyalar.map((d) => d.halkalar), elle }),
   };
 }
@@ -205,6 +215,11 @@ export async function sartlarim(db: Db, kisiId: number): Promise<SartlarimCevabi
       projeId: s.proje_id, projeKod: s.proje_kod, faz: s.faz, sira: s.sira, metin: s.metin, sonGun: s.son_gun,
     })),
   };
+}
+
+// Kalite Merkezi'ni okuyamayan PPAP dosyasını görmez: bilinmez (null), dosya yok değil.
+export function ppapDosyasiniGizle(c: ApqpCevabi, kaliteGorur: boolean): ApqpCevabi {
+  return kaliteGorur ? c : { ...c, parcalar: c.parcalar.map((p) => ({ ...p, ppap: null })) };
 }
 
 // Proses okuma yetkisi olmayan teslimatın durumunu görür; özet, bağlantı ve parça revizyonları gizlenir (veri yok değil, yetki yok: null).

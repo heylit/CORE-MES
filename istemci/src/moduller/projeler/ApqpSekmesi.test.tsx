@@ -29,7 +29,7 @@ const apqp = (ek: Partial<ApqpCevabi> = {}): ApqpCevabi => ({
     yenidenAcanAd: null, yenidenAcmaGerekcesi: null, yenidenAcmaAn: null,
   }],
   ogeler: Array.from({ length: 18 }, (_, i) => ({ oge: i + 1, durum: null, aciklama: null, guncelleyenAd: null, guncelleme: null })),
-  parcalar: [{ no: 5, kod: 'ORN-P-001', ad: 'ORN- flanş', parcaRevizyonu: 'C', rotaRevizyonu: 'B' }],
+  parcalar: [{ no: 5, kod: 'ORN-P-001', ad: 'ORN- flanş', parcaRevizyonu: 'C', rotaRevizyonu: 'B', ppap: null }],
   teslimatlar: [
     t('siparis', 1, 'Müşteri siparişi', 'tamam', { kaynak: 'proje' }),
     t('ppap-1', 2, 'Tasarım kayıtları (teknik resim)', 'tamam', { ppapOge: 1, kaynak: 'proses', ozet: 'Rev C alındı', yol: '/kalite-merkezi/parcalar', yolAdi: 'Çizimi aç' }),
@@ -123,6 +123,31 @@ describe('APQP sekmesi (3845 dilim 2)', () => {
     expect(screen.queryByLabelText(/durumu$/)).toBeNull();
     expect(screen.getAllByText('—').length).toBeGreaterThan(0);
     expect(screen.queryByRole('button', { name: 'APQP aç' })).toBeNull();
+    expect(screen.queryByText('PPAP dosyası')).toBeNull();
+  });
+
+  it('3975-2 parçanın Kalite PPAP dosyası bağlantıyla görünür; dosyası olmayan parçada açma bağlantısı yalnız Kalite yazana', async () => {
+    const parca = (no: number, kod: string, ppap: ApqpCevabi['parcalar'][number]['ppap']) =>
+      ({ no, kod, ad: null, parcaRevizyonu: null, rotaRevizyonu: null, ppap });
+    const kayit = apqp({ parcalar: [
+      parca(5, 'ORN-P-001', { dosya: { id: 12, revizyon: 'C', pswDurumu: 'gonderildi' } }),
+      parca(6, 'ORN-P-002', { dosya: null }),
+      parca(7, 'ORN-P-003', null),
+    ] });
+    sunucuKur({ ...KALITE, islemler: [...KALITE.islemler, 'kalite-merkezi.oku', 'kalite-merkezi.yaz'] }, kayit);
+    ac();
+    fireEvent.click(await screen.findByRole('tab', { name: /APQP/ }));
+    const baglanti = await screen.findByRole('link', { name: 'PPAP-12 · Rev C' });
+    expect(baglanti.getAttribute('href')).toBe('/kalite-merkezi/ppap?ac=12');
+    const satirlar = within(baglanti.closest('ul')!).getAllByRole('listitem');
+    expect(satirlar.map((l) => l.textContent)).toEqual(['ORN-P-001PPAP-12 · Rev CGönderildi', "ORN-P-002Kalite'de dosya yokPPAP dosyası aç"]);
+    expect(screen.getByRole('link', { name: 'PPAP dosyası aç' }).getAttribute('href')).toBe('/kalite-merkezi/ppap?yeni=1');
+    cleanup();
+    sunucuKur(OKUR, kayit);
+    ac();
+    fireEvent.click(await screen.findByRole('tab', { name: /APQP/ }));
+    expect(await screen.findByRole('link', { name: 'PPAP-12 · Rev C' })).toBeTruthy();
+    expect(screen.queryByRole('link', { name: 'PPAP dosyası aç' })).toBeNull();
   });
 });
 

@@ -138,6 +138,11 @@ export const apqpParcasiSemasi = z.object({
   ad: z.string().nullable(),
   parcaRevizyonu: z.string().nullable(),
   rotaRevizyonu: z.string().nullable(),
+  // 3975-2: parçanın Kalite Merkezi'ndeki en yeni PPAP dosyası (dosya null: dosya yok). Okuma bağlı değilse ya da kişi Kalite
+  // Merkezi'ni okuyamıyorsa bilinmez (null). APQP'nin kendi öğe ve PSW kaydı bundan etkilenmez.
+  ppap: z.object({
+    dosya: z.object({ id: z.number().int(), revizyon: z.string().nullable(), pswDurumu: z.enum(PSW_DURUMLARI) }).nullable(),
+  }).nullable(),
 });
 
 // APQP açılmamış projede `apqp` null; kapı, öğe, parça ve teslimat listeleri boştur.
