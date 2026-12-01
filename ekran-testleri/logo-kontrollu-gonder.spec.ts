@@ -32,6 +32,8 @@ test('3626 tek kayıt oku: kısa kodda düğme kapalı ve nedeni yazılı; sonu�
   await page.route('**/api/logo/yonetim/akislar/malzeme-karti/kayit-yaz', (r) => r.fulfill({ json: { sonuc: 'okundu', ileti: 'ORN-MLZ-1 (ORN mil): aynaya yeni eklendi.' } }));
   await ac('/logo');
   const kart = page;
+  // 4091 a: bölüm akış tablosunun araç çubuğundaki düğmeyle açılır.
+  await page.getByRole('button', { name: 'Tek kayıt oku' }).click();
   await page.getByRole('heading', { name: 'Tek kayıt oku' }).scrollIntoViewIfNeeded();
   await expect(kart.getByText('En az 3 karakter yazın.')).toBeVisible();
   await expect(kart.getByRole('button', { name: "Logo'dan oku" })).toBeDisabled();
