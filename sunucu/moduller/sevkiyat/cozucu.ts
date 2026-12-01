@@ -43,7 +43,7 @@ export interface FiloSecenegi {
   baslangic?: readonly AracRotasi[];
   kilitliAraclar?: readonly string[];
   yinelemeSiniri?: number; tohum?: number;
-  // Arama için duvar saati sınırı (ms): hesap Node'un tek iş parçacığında koşar, uzarsa bütün sunucu bekler.
+  // Arama için duvar saati sınırı (ms); sunucu hesabı ayrı iş parçacığında koşar (cozucu-isci.ts), sınır isteğin süresini tutar.
   sureSiniriMs?: number;
 }
 

@@ -279,6 +279,11 @@ test('SVK-17, SVK-34: gün planı: dağıt, sürüm denetimi, kaydet, onayla, on
   assert.deepEqual(p1.onayEngelleri, []);
   assert.ok(p1.toplam && p1.toplam.kullanilanArac >= 1);
   assert.equal(p1.karsilastirma.length, 2);
+  // 4115: karşılaştırma her amacın kendi hesabıdır (tek iş parçacığında sırayla çözülür, sıra karışmaz).
+  const kars = new Map(p1.karsilastirma.map((k) => [k.amac, k]));
+  assert.deepEqual([...kars.keys()], ['mesafe', 'maliyet']);
+  assert.ok(kars.get('mesafe')!.kilometre <= p1.toplam.kilometre && kars.get('mesafe')!.kilometre < kars.get('maliyet')!.kilometre + 1e-9);
+  assert.ok(kars.get('mesafe')!.surusDakika >= p1.toplam.surusDakika);
   for (const r of p1.rotalar) if (r.ogeler.length) assert.equal(r.hesap!.duraklar.length, r.ogeler.length);
 
   // Başkası arada yazdıysa (sürüm farklı) komut reddedilir.
