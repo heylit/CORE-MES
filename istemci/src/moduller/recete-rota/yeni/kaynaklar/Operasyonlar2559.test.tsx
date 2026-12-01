@@ -3,6 +3,14 @@ import { cleanup, fireEvent, screen, within } from '@testing-library/react';
 import type { DurumCevabi } from '#paylasilan/sozlesme/planlama.ts';
 import type { SurelerCevabi } from '#paylasilan/sozlesme/rota.ts';
 import { json, ornekDurum, rrAc, sunucuKur, YONETICI } from '../test-ortak.tsx';
+// 4097: Süreler ortak ızgaradır; adım satırı Tablo'nun satır anahtarıyla (adım kimliği) bulunur.
+const satirAl = (tablo: HTMLElement, adimId: number): HTMLElement | null => tablo.querySelector<HTMLElement>(`tr[data-satir="${String(adimId)}"]`);
+const satirBekle = (tablo: HTMLElement, adimId: number): Promise<HTMLElement> => vi.waitFor(() => {
+  const s = satirAl(tablo, adimId);
+  if (s === null) throw new Error(`adım ${String(adimId)} satırı yok`);
+  return s;
+});
+
 
 // 2559 a/3: Operasyonlar'daki "Kullanım: n adım" Süreler'i o operasyona süzülmüş açar; süzgeç ürünleri ve adım satırlarını daraltır. Veriler uydurmadır.
 beforeEach(() => { try { window.localStorage.clear(); } catch { /* depo kapalı */ } });
@@ -55,12 +63,12 @@ describe('2559 Süreler operasyon süzgeci', () => {
     fireEvent.click(await within(ops).findByRole('button', { name: '1 adım' }));
     const bolge = await screen.findByRole('region', { name: 'Süreler' });
     const tablo = await within(bolge).findByRole('table', { name: 'Süreler' });
-    await within(tablo).findByRole('row', { name: 'MM-0001 OP 10 süreleri' });
-    expect(within(tablo).queryByRole('row', { name: 'MM-0001 OP 20 süreleri' })).toBeNull();
-    expect(within(tablo).queryByRole('rowgroup', { name: 'MM-0013 Örnek flanş' })).toBeNull();
+    await satirBekle(tablo, 41);
+    expect(satirAl(tablo, 42)).toBeNull();
+    expect(satirAl(tablo, 43)).toBeNull();
     fireEvent.change(within(bolge).getByRole('combobox', { name: 'Operasyon' }), { target: { value: '' } });
-    await within(tablo).findByRole('row', { name: 'MM-0001 OP 20 süreleri' });
-    await within(tablo).findByRole('row', { name: 'MM-0013 OP 10 süreleri' });
+    await satirBekle(tablo, 42);
+    await satirBekle(tablo, 43);
   });
 
   it('Süreler\'de elle seçilen operasyon iki ürünün o adımlarını gösterir', async () => {
@@ -69,8 +77,8 @@ describe('2559 Süreler operasyon süzgeci', () => {
     const bolge = await screen.findByRole('region', { name: 'Süreler' });
     fireEvent.change(await within(bolge).findByRole('combobox', { name: 'Operasyon' }), { target: { value: '22' } });
     const tablo = within(bolge).getByRole('table', { name: 'Süreler' });
-    await within(tablo).findByRole('row', { name: 'MM-0001 OP 20 süreleri' });
-    await within(tablo).findByRole('row', { name: 'MM-0013 OP 10 süreleri' });
-    expect(within(tablo).queryByRole('row', { name: 'MM-0001 OP 10 süreleri' })).toBeNull();
+    await satirBekle(tablo, 42);
+    await satirBekle(tablo, 43);
+    expect(satirAl(tablo, 41)).toBeNull();
   });
 });

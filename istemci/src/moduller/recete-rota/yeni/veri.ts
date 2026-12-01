@@ -1,5 +1,5 @@
 import { createContext, useContext } from 'react';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { MotorYerlesimiCevabi } from '#paylasilan/sozlesme/plan.ts';
 import type { Kayit, KayitlarCevabi } from '#paylasilan/sozlesme/recete-rota.ts';
 import type { DurumCevabi } from '#paylasilan/sozlesme/planlama.ts';
@@ -123,6 +123,18 @@ export function useSureler(revizyonId: number | null, makineId: number | null = 
     queryKey: anahtarlar.sureler(revizyonId ?? 0, makineId),
     enabled: revizyonId !== null,
     queryFn: () => cagir<SurelerCevabi>(kopru, 'sure-oku', { revizyonId, makineId }),
+  });
+}
+
+// Süreler sayfası (4097): sayfadaki ürünlerin yürürlükteki revizyonlarının süreleri tek listede; anahtar useSureler'inkidir, süre komutu
+// ikisini birlikte yeniler.
+export function useSurelerListesi(revizyonIdler: readonly number[]) {
+  const { kopru } = useRrBaglami();
+  return useQueries({
+    queries: revizyonIdler.map((revizyonId) => ({
+      queryKey: anahtarlar.sureler(revizyonId, null),
+      queryFn: () => cagir<SurelerCevabi>(kopru, 'sure-oku', { revizyonId, makineId: null }),
+    })),
   });
 }
 
