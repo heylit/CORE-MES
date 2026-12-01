@@ -34,7 +34,7 @@ describe('4112: gönderim kesintisi kuralı', () => {
   test('hiç ulaşılmadıysa ilk takılmadan sayılır; metin bunu söyler', () => {
     const d = gonderilemiyorDurumu(h({ sonTakilma: once(SAAT), ilkTakilma: once(3 * GUN), bekleyen: 2 }), SIMDI);
     assert.deepEqual(d, { gun: 3, sonUlasma: null, bekleyen: 2 });
-    assert.equal(gonderilemiyorMetni(d!), "Logo'ya 3 gündür belge gönderilemiyor (son 30 günde hiç ulaşılmadı; bekleyen 2 belge).");
+    assert.equal(gonderilemiyorMetni(d!), "Logo'ya 3 gündür belge gönderilemiyor (giden kutularında hiç ulaşma yok; bekleyen 2 belge).");
     assert.match(gonderilemiyorMetni({ gun: 8, sonUlasma: '2026-11-23T11:02:00Z', bekleyen: 37 }),
       /^Logo'ya 8 gündür belge gönderilemiyor \(son ulaşma 23\.11\.2026 \d\d:02; bekleyen 37 belge\)\.$/);
   });
@@ -79,6 +79,13 @@ describe('4112: giden kutuları ve nöbet işi (gerçek PostgreSQL)', () => {
     const d = await o().vt.tx(async (db) => (await hazirlik(db, null, { adres: null, anahtarTanimli: false })).gonderilemiyor);
     assert.equal(d?.bekleyen, 3);
     assert.equal(d?.sonUlasma, once(8 * GUN).toISOString());
+  });
+
+  test("'zaten-vardi' ulaşma, 'yetkisiz' takılma sayılır", async () => {
+    await giden('logo_giden', 'malzeme', 1, 'gonderildi', once(9 * GUN));
+    await giden('logo_malzeme_fisi_giden', 'sarf-fisi', 2, 'zaten-vardi', once(2 * GUN));
+    await giden('logo_irsaliye_giden', 'satis-irsaliyesi', 3, 'yetkisiz', once(SAAT));
+    assert.deepEqual(await o().vt.tx((db) => s.gonderimNobeti(db)), { sonUlasma: once(2 * GUN), sonTakilma: once(SAAT), ilkTakilma: once(SAAT), bekleyen: 1 });
   });
 
   test('(ret) süren kesinti işi metniyle hata verir; bildirim kaydı açılmaz (4112 b)', async () => {
