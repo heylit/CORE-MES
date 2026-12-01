@@ -15,6 +15,12 @@
 .tc-tablo-kap[data-kaydir] .tc-tablo thead th:is(.tc-tablo-sec, .tc-tablo-sabit-sol, .tc-tablo-sabit-sag) { z-index: 3; }
 .tc-tablo-kap[data-kaydir] .tc-tablo-secilir:hover > td { background: color-mix(in srgb, var(--panel-solid) 94%, var(--ink)); }
 .tc-tablo-kap[data-kaydir] .tc-tablo tr[data-secili] > td { background: color-mix(in srgb, var(--panel-solid) 90%, var(--hazard)); }
+/* Varsayılan üst genişlik (4083): genişliği kullanıcı vermemiş ızgarada tek uzun düz yazı sütunu, öteki sütunları ekrandan itecek
+   kadar açmaz; yazı üst genişlikte alt satıra iner. Kullanıcı genişlik verince sabit düzende "…" ile kesilir. */
+.tc-tablo-kap[data-kaydir] .tc-tablo:not([data-genislikli]) .tc-tablo-sinir {
+  display: block; max-inline-size: var(--tablo-sutun-encok); white-space: normal; overflow-wrap: break-word;
+}
+.tc-tablo-kap[data-kaydir] .tc-tablo[data-genislikli] .tc-tablo-sinir { display: block; overflow: hidden; text-overflow: ellipsis; }
 /* Tek satır: uzun yazı sütun genişliğinde "…" ile biter. */
 .tc-tablo-kap[data-kaydir] .tc-tablo-kes { display: block; max-inline-size: var(--menu-genis); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* Yapışık sütunlar kabın çoğunu tutunca aradaki sütunlar hiç tam görünmez: orta ekranda sağdaki sütun satırla birlikte akar
