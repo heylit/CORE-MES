@@ -67,17 +67,24 @@ describe('R3 Üretim emirleri: okuma', () => {
     expect(within(ayrinti).getByRole('button', { name: "Üretim Emirleri'nde aç" })).toBeTruthy();
   });
 
-  it('seçilen satır basılı görünür; kapatınca boş panel döner', async () => {
+  it('4101-1 (3 b): emirler ortak tabloda; ayrıntı satırın hemen altında açılır, "Ayrıntıyı kapat" satırı kapatır', async () => {
     sunucuKur(OKUYAN);
     rrAc();
     const b = await bolum('Üretim emirleri');
-    const satir = await within(b).findByRole('button', { name: /UE-0001/, pressed: false });
-    expect(within(b).getByText('Ayrıntı için listeden bir emir seçin.')).toBeTruthy();
-    fireEvent.click(satir);
-    expect(satir.getAttribute('aria-pressed')).toBe('true');
+    const tablo = await within(b).findByRole('table', { name: 'Üretim emirleri' });
+    expect([...tablo.querySelectorAll('thead tr:first-child th')].map((th) => th.textContent?.trim()).filter((t) => t && t !== 'Ayrıntı').slice(0, 8))
+      .toEqual(['Emir no', 'Malzeme no', 'Malzeme adı', 'Adet', 'İlerleme', 'Plan bitiş', 'Durum', 'Termin']);
+    const ac = within(tablo).getByRole('button', { name: /UE-0001/ });
+    expect(ac.getAttribute('aria-expanded')).toBe('false');
+    expect(within(b).queryByLabelText('UE-0001 ayrıntısı')).toBeNull();
+    fireEvent.click(ac);
+    expect(ac.getAttribute('aria-expanded')).toBe('true');
+    const satir = ac.closest('tr')!;
+    expect(satir.nextElementSibling?.classList.contains('tc-tablo-ayrinti')).toBe(true);
+    expect(within(satir.nextElementSibling as HTMLElement).getByLabelText('UE-0001 ayrıntısı')).toBeTruthy();
     fireEvent.click(within(b).getByRole('button', { name: 'Ayrıntıyı kapat' }));
     expect(within(b).queryByLabelText('UE-0001 ayrıntısı')).toBeNull();
-    expect(satir.getAttribute('aria-pressed')).toBe('false');
+    expect(ac.getAttribute('aria-expanded')).toBe('false');
   });
 
   it('arama emir no, ürün ve notta arar; tür açılır listesinde yalnız emri olan türler (1101 a)', async () => {
@@ -169,18 +176,18 @@ describe('R3 Üretim emirleri: plan bitiş', () => {
     sunucuKur(OKUYAN, { durum: planli('2026-11-02'), motorYerlesimi: motor });
     rrAc();
     const b = await bolum('Üretim emirleri');
-    const satir = (await within(b).findByRole('button', { name: /UE-0001/ })).closest('li')!;
+    const satir = (await within(b).findByRole('button', { name: /UE-0001/ })).closest('tr')!;
     expect(satir.querySelector('[data-baslik="Plan bitiş"]')).not.toBeNull();
     await waitFor(() => { expect(within(satir).getByText('03.11.2026')).toBeTruthy(); });
     expect(within(satir).getByText(/^Gecikiyor, -/)).toBeTruthy();
-    expect(satir.hasAttribute('data-gec')).toBe(true);
+    expect(satir.querySelector('[data-gec]')).not.toBeNull();
   });
 
   it('teslimden önce biten emir gecikmez, tampon rozeti görünür; teslimsiz emirde gecikme ve tampon rozeti yok', async () => {
     sunucuKur(OKUYAN, { durum: planli('2026-11-05'), motorYerlesimi: motor });
     rrAc();
     const b = await bolum('Üretim emirleri');
-    const satir = (await within(b).findByRole('button', { name: /UE-0001/ })).closest('li')!;
+    const satir = (await within(b).findByRole('button', { name: /UE-0001/ })).closest('tr')!;
     await waitFor(() => { expect(within(satir).getByText('03.11.2026')).toBeTruthy(); });
     expect(within(satir).queryByText(/Gecikiyor/)).toBeNull();
     expect(within(satir).getByText(/^Tampon (yeterli|azaldı|kritik), \+/)).toBeTruthy();
@@ -188,7 +195,7 @@ describe('R3 Üretim emirleri: plan bitiş', () => {
     sunucuKur(OKUYAN, { durum: planli(null), motorYerlesimi: motor });
     rrAc();
     const b2 = await bolum('Üretim emirleri');
-    const satir2 = (await within(b2).findByRole('button', { name: /UE-0001/ })).closest('li')!;
+    const satir2 = (await within(b2).findByRole('button', { name: /UE-0001/ })).closest('tr')!;
     await waitFor(() => { expect(within(satir2).getByText('03.11.2026')).toBeTruthy(); });
     expect(within(satir2).queryByText(/Gecikiyor|Tampon/)).toBeNull();
   });
@@ -206,11 +213,11 @@ describe('R3 Üretim emirleri: planlanamayan emir', () => {
     sunucuKur(OKUYAN, { durum: d, motorYerlesimi: { ekranYerlesimi: {}, yerlesimler: [], yerlesmeyen: [{ isEmriId: 1, emirNo: 'UE-0001', opNo: 10, neden: 'Uygun makine yok.' }] } });
     rrAc();
     const b = await bolum('Üretim emirleri');
-    const satir = (await within(b).findByRole('button', { name: /UE-0001/ })).closest('li')!;
+    const satir = (await within(b).findByRole('button', { name: /UE-0001/ })).closest('tr')!;
     await waitFor(() => { expect(within(satir).getByText('Planlanamıyor')).toBeTruthy(); });
     expect(within(satir).getByText('OP 10: Uygun makine yok.')).toBeTruthy();
     expect(within(satir).queryByText(/Tampon|Gecikiyor/)).toBeNull();
-    expect(satir.hasAttribute('data-gec')).toBe(true);
+    expect(satir.querySelector('[data-gec]')).not.toBeNull();
   });
 });
 
@@ -232,7 +239,7 @@ describe('R3 Üretim emirleri: plana girmeyen çalışan adım (487/2 b)', () =>
     } });
     rrAc();
     const b = await bolum('Üretim emirleri');
-    const satir = (await within(b).findByRole('button', { name: /UE-0001/ })).closest('li')!;
+    const satir = (await within(b).findByRole('button', { name: /UE-0001/ })).closest('tr')!;
     await waitFor(() => { expect(within(satir).getByText('03.11.2026')).toBeTruthy(); });
     const alt = within(satir).getByText('OP 10 çalışıyor, planda yok');
     expect(alt.getAttribute('data-ton')).toBe('uyari');
