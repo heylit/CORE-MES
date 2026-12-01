@@ -6,7 +6,7 @@
 | OE-02 | OEE = sağlam standart / planlı; A, P, Q; payda yoksa null, üretimsiz planlı makinede gerçek sıfır | kurallar.test.ts "OE-02..." (iki test); oee.test.ts "OE-01, OE-02..." |
 | OE-03 | TEEP aynı payın takvim süresine oranıdır | kurallar.test.ts "OE-03..." |
 | OE-04 | Üst düzey ham değerlerin toplamıdır; bilinmeyen üste taşınır | kurallar.test.ts "OE-04..." |
-| OE-05 | Kişi payı = makinedeki yüzde / makine yüzdeleri toplamı | kurallar.test.ts "OE-05..."; oee.test.ts "OE-05, OE-07, OE-08..." |
+| OE-05 | Kişi payı = makinedeki yüzde / kişinin bütün makine atamalarının yüzde toplamı (kapsam dışı ve listelenmeyen makineler dahil) | kurallar.test.ts "OE-05..."; oee.test.ts "OE-05, OE-07, OE-08...", "OE-05: kişinin payı..." |
 | OE-06 | Makine maliyeti = planlı saat x istasyon saat maliyeti | kurallar.test.ts "OE-06..." |
 | OE-07 | İşçilik = kişi mesaisi x pay x saat maliyeti; eksikte null | kurallar.test.ts "OE-07..."; oee.test.ts "OE-05, OE-07, OE-08..." |
 | OE-08 | Birim maliyet = (makine + işçilik) / sağlam | kurallar.test.ts "OE-08..."; oee.test.ts "OE-05, OE-07, OE-08..." |
@@ -20,3 +20,4 @@
 | OE-17 | Pencere sınırına (tesis gece yarısı) denk gelen sayım tek pencereye düşer: sınırda biten vardiya varsa o vardiyanın penceresine, yoksa başlayan pencereye; günlerin toplamı aralığa eşittir | kurallar.test.ts "OE-17..."; oee.test.ts "OE-17..." |
 | OE-18 | Pasif makine yalnız pencerede çalışması ya da sayımı varsa listelenir (`aktif: false`) ve toplamlara girer; izi olmayan pasif makine listelenmez | oee.test.ts "OE-18..."; Oee.test.tsx "pasif makine..." |
 | OE-19 | Dövizli istasyon ve kişi saat ücreti bugünün kuruyla (finans kur çifti, satış) TRY'ye çevrilir, proje maliyetiyle aynı; kuru olmayan ücret bilinmez (null) ve üst toplamı boş yapar | kurallar.test.ts "OE-19..."; oee.test.ts "OE-19..." |
+| OE-20 | Çok günlük pencerede makine-kişi ataması her gün o gün geçerli olanla sayılır (son günle değil): işçilik günlerin toplamı (gün içinde OE-07), kişi payı günlerin takvim süresiyle ağırlıklı ortalaması; ataması olmayan gün işçilik getirmez, hiçbir gün atama yoksa ikisi de bilinmez | kurallar.test.ts "OE-20..."; oee.test.ts "OE-20..." |

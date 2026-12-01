@@ -1,27 +1,30 @@
 import { useState } from 'react';
-import { DurumKutusu, Dugme, Rozet, Tablo, useBildirim, type Sutun } from '../../../../ortak/arayuz/index.ts';
+import { DurumKutusu, Dugme, Rozet, Tablo, type Sutun } from '../../../../ortak/arayuz/index.ts';
+import { useOturum } from '../../../../ortak/veri/oturum.ts';
 import { sayi, YOK } from '../bicim.ts';
 import type { EkranOzellikleri } from '../sekmeler.ts';
 import { useEskiKayit, useStokOkumasi, type RrDurumu } from '../veri.ts';
 import type { RrYetkisi } from '../yetki.ts';
 import {
-  eskiKalemler, kategoriler, malzemeSuz, MALZEME_TURLERI, minimumAltinda, sayiGirdisi, statuluKartlar, turAdi, type EskiKalem,
+  eskiKalemler, kategoriler, malzemeSuz, MALZEME_TURLERI, minimumAltinda, statuluKartlar, turAdi, type EskiKalem,
 } from './kurallar.ts';
-import { SahibindeDuzenle, SatirGirdisi, useR2Komutu } from './parcalar.tsx';
+import { SahibindeDuzenle } from './parcalar.tsx';
 
 // Malzemeler (envanter 2.6): kartlar Malzeme Kataloğu'ndan okunur, burada yalnız okunur. Bu bölümde yazılanlar sahibinin
-// komutlarıdır: birim maliyet (finans) ve elle tanımlanan statü (Reçete ve Rota'nın kendi tablosu). Hammadde, yarı mamul ve mamulün
-// altında statülü kartları yalnız okunur (eski ekranın satırı). Kayıt belgesindeki kartı olmayan eski kalemler yalnız okunur (204 a).
+// komutlarıdır: elle tanımlanan statü (Reçete ve Rota'nın kendi tablosu). Birim maliyet salt okunurdur; Finans > Malzeme
+// maliyetleri'nde yazılır (4106 a). Hammadde, yarı mamul ve mamulün altında statülü kartları yalnız okunur (eski ekranın satırı).
+// Kayıt belgesindeki kartı olmayan eski kalemler yalnız okunur (204 a).
 type Malzeme = NonNullable<RrDurumu['items']>[number];
 
 export const MALZEMELER_ACIKLAMASI = 'Kalemler Malzeme Kataloğu kartlarından okunur; kod, ad, birim ve kategori orada değişir. Stok miktarı salt '
-  + 'okunurdur. Birim maliyet Finans\'ta tutulur: rotası olan yarı mamul ve mamullerin malzeme maliyeti adımlara giren malzemelerden toplanır.';
+  + 'okunurdur. Birim maliyet Finans > Malzeme maliyetleri\'nde yazılır: rotası olan yarı mamul ve mamullerin malzeme maliyeti adımlara giren malzemelerden toplanır.';
 
 export function Malzemeler({ veri, yetki, git }: EkranOzellikleri) {
   const { durum } = veri;
   const [arama, aramaYaz] = useState('');
   const [tur, turYaz] = useState('');
   const [kategori, kategoriYaz] = useState('');
+  const finansAcar = (useOturum().data?.islemler ?? []).includes('sayfa.finans');
 
   if (durum.items === null) {
     return (
@@ -45,6 +48,11 @@ export function Malzemeler({ veri, yetki, git }: EkranOzellikleri) {
         />
         <SahibindeDuzenle sahip="malzeme" />
       </div>
+      {durum.maliyet !== null && (
+        <p className="tc-rr2-not">
+          Birim maliyet Finans &gt; Malzeme maliyetleri&apos;nde yazılır.{finansAcar && <> <SahibindeDuzenle sahip="maliyet" /></>}
+        </p>
+      )}
       <div className="tc-rr2-cipler" role="group" aria-label="Tür">
         <Dugme aria-pressed={!tur} onClick={() => { turYaz(''); kategoriYaz(''); }}>Tümü {kartlar.length}</Dugme>
         {MALZEME_TURLERI.map(([t, ad]) => (
@@ -89,10 +97,7 @@ const AZAMI_STOK_KARTI = 200;
 function KartTablosu({ baslik, kartlar, durum, yetki, semadaAc }: {
   baslik: string; kartlar: readonly Malzeme[]; durum: RrDurumu; yetki: RrYetkisi; semadaAc: (id: string) => void;
 }) {
-  const { calistir } = useR2Komutu();
-  const { bildir } = useBildirim();
   const maliyet = durum.maliyet;
-  const maliyetYazar = maliyet !== null && maliyet.yazabilir && yetki.maliyetYaz;
   const rotali = (id: string) => durum.routes?.[id] !== undefined;
   const statulu = kartlar.filter((m) => STATULU_TURLER.has(m.type));
   const stok = useStokOkumasi(statulu.slice(0, AZAMI_STOK_KARTI).map((m) => m.kayitNo), yetki.stokOku);
@@ -107,20 +112,13 @@ function KartTablosu({ baslik, kartlar, durum, yetki, semadaAc }: {
     },
   };
 
-  const maliyetYaz = async (m: Malzeme, ham: string): Promise<boolean> => {
-    const eski = maliyet?.malzeme[m.id] ?? null;
-    const g = sayiGirdisi(ham, 1_000_000_000);
-    if (!g.tamam) { bildir('hata', g.ileti); return false; }
-    if (g.deger === null) { if (eski !== null) bildir('hata', 'Maliyet boş bırakılamaz; kaldırmak için 0 gir.'); return false; }
-    return (await calistir('maliyet-yaz', { tur: 'malzeme', anahtar: m.id, birimMaliyet: g.deger })) === null;
-  };
   const maliyetHucresi = (m: Malzeme) => {
     if (rotali(m.id)) return <span title="Rotaya giren malzemelerden hesaplanır">Rotadan hesaplanır</span>;
     const k = maliyet?.malzeme[m.id];
-    const deger = k ? String(Number(k.birimMaliyet)) : '';
-    if (maliyetYazar) return <SatirGirdisi sayi deger={deger} etiket={`${m.code} birim maliyet`} kaydet={(v) => maliyetYaz(m, v)} />;
     if (maliyet === null) return <span title="Birim maliyetleri görme yetkin yok">{YOK}</span>;
-    return k ? `${sayi(Number(k.birimMaliyet))} ${k.paraBirimi}` : YOK;
+    // Finans > Malzeme maliyetleri ile aynı yazım (karar 2464: ₺, en çok dört ondalık).
+    if (!k) return 'Girilmedi';
+    return `${Number(k.birimMaliyet).toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 4 })} ${k.paraBirimi === 'TRY' ? '₺' : k.paraBirimi}`;
   };
 
   if (kartlar.length === 0) return <DurumKutusu durum="bos" mesaj="Bu süzgeçle kart yok." />;

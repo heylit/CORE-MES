@@ -39,6 +39,7 @@ const yukleyiciler = {
   logoUyum: () => import('./logo-uyum/index.tsx'),
   genelGider: () => import('./genel-gider.tsx'),
   saatlikMaliyet: () => import('../saatlik-maliyet/SaatlikMaliyet.tsx'),
+  malzemeMaliyet: () => import('../malzeme-maliyet/MalzemeMaliyet.tsx'),
 };
 let hepsi: Promise<unknown> | null = null;
 // İndirilemeyen bölüm (bağlantı koptu) burada sessiz kalır: açıldığında kendi beklemesi hatayı gösterir, sonraki açılış yeniden dener.
@@ -72,8 +73,9 @@ const Tahminler = tembel(yukleyiciler.raporlar, (m) => m.Tahminler);
 const LogoUyumu = tembel(yukleyiciler.logoUyum, (m) => m.LogoUyumu);
 const GenelGider = tembel(yukleyiciler.genelGider, (m) => m.GenelGider);
 const SaatlikMaliyet = tembel(yukleyiciler.saatlikMaliyet, (m) => m.SaatlikMaliyet);
+const MalzemeMaliyet = tembel(yukleyiciler.malzemeMaliyet, (m) => m.MalzemeMaliyet);
 
-// Sekme -> ekran ve sahibi parça. Firmalar, Genel gider ve Saatlik maliyetler rakam yetkisi istemez (kendi işlemiyle açılır).
+// Sekme -> ekran ve sahibi parça. Firmalar, Genel gider, Saatlik ve Malzeme maliyetleri rakam yetkisi istemez (kendi işlemiyle açılır).
 export const EKRANLAR: Record<SekmeAnahtari, { ekran: ComponentType<EkranOzellikleri>; parca: 'F1' | 'F2' | 'F3' | 'F4' | 'var' }> = {
   'ana-sayfa': { ekran: AnaSayfa, parca: 'F4' },
   kayitlar: { ekran: Kayitlar, parca: 'F1' },
@@ -91,11 +93,12 @@ export const EKRANLAR: Record<SekmeAnahtari, { ekran: ComponentType<EkranOzellik
   'logo-uyum': { ekran: LogoUyumu, parca: 'var' },
   'genel-gider': { ekran: GenelGider, parca: 'var' },
   'saatlik-maliyet': { ekran: SaatlikMaliyet, parca: 'var' },
+  'malzeme-maliyet': { ekran: MalzemeMaliyet, parca: 'var' },
   ayarlar: { ekran: Ayarlar, parca: 'F4' },
 };
 
 // Finans verisini beklemeden açılan sekmeler: kendi verisini kendisi okur.
-export const VERISIZ: ReadonlySet<SekmeAnahtari> = new Set<SekmeAnahtari>(['firmalar', 'genel-gider', 'saatlik-maliyet', 'logo-uyum', 'onaylar']);
+export const VERISIZ: ReadonlySet<SekmeAnahtari> = new Set<SekmeAnahtari>(['firmalar', 'genel-gider', 'saatlik-maliyet', 'malzeme-maliyet', 'logo-uyum', 'onaylar']);
 
 export interface YeniSekme {
   anahtar: SekmeAnahtari;

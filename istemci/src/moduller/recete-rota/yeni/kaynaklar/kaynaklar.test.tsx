@@ -150,13 +150,10 @@ describe('R2 Malzemeler', () => {
     expect(yazmalar(istekler)).toEqual([]);
   });
 
-  it('2584 a: statüler Ayarlar\'dadır, Malzemeler\'de yoktur; recete-rota.yaz statü tanımını sürümüyle yazar; finans.maliyet-yaz birim maliyeti yazar', async () => {
-    const istekler = sunucuKur(MALIYETCI, {
+  it('2584 a: statüler Ayarlar\'dadır, Malzemeler\'de yoktur; recete-rota.yaz statü tanımını sürümüyle yazar; 4106 a: birim maliyet burada yazılmaz, Finans\'a bağlanır', async () => {
+    const istekler = sunucuKur({ ...MALIYETCI, islemler: [...MALIYETCI.islemler, 'sayfa.finans'] } as Kullanici, {
       durum: statuluDurum(),
-      yazmalar: {
-        'POST /recete-rota/statu-tanimlari/S1/kaydet': () => json(200, { statuses: [] }),
-        'POST /finans/maliyetler/malzeme/yaz': () => json(200, {}),
-      },
+      yazmalar: { 'POST /recete-rota/statu-tanimlari/S1/kaydet': () => json(200, { statuses: [] }) },
     });
     rrAc('/recete-rota/ayarlar');
     const ayar = await bolumAc('Ayarlar');
@@ -169,9 +166,33 @@ describe('R2 Malzemeler', () => {
     rrAc('/recete-rota/items');
     const bolge = await bolumAc('Malzemeler');
     expect(within(bolge).queryByRole('region', { name: 'Statüler' })).toBeNull();
-    yaz(await within(bolge).findByRole('textbox', { name: 'MM-0001 birim maliyet' }), '12,5');
-    await waitFor(() => expect(yazmalar(istekler)).toHaveLength(2));
-    expect(yazmalar(istekler)[1]).toMatchObject({ yol: '/finans/maliyetler/malzeme/yaz', govde: { anahtar: 11, birimMaliyet: 12.5, paraBirimi: 'TRY', surum: null } });
+    expect(await within(bolge).findByText(/Birim maliyet Finans > Malzeme maliyetleri/)).toBeTruthy();
+    expect(within(bolge).queryByRole('textbox', { name: 'MM-0001 birim maliyet' })).toBeNull();
+    fireEvent.click(within(bolge).getByRole('button', { name: "Finans'ta düzenle" }));
+    expect(await screen.findByText('Başka sayfa')).toBeTruthy();
+    expect(yazmalar(istekler)).toHaveLength(1);
+  });
+
+  it('4106: salt okunur maliyet Finans ile aynı yazılır (₺, dört ondalık), girilmemiş "Girilmedi"', async () => {
+    const d = statuluDurum();
+    d.maliyet = { yazabilir: true, malzeme: { 11: { birimMaliyet: '1234.5678', paraBirimi: 'TRY', surum: 1 } }, istasyon: {}, kisi: {} };
+    sunucuKur(MALIYETCI, { durum: d });
+    rrAc('/recete-rota/items');
+    const bolge = await bolumAc('Malzemeler');
+    expect(await within(bolge).findByText('1.234,5678 ₺')).toBeTruthy();
+    cleanup();
+    sunucuKur(MALIYETCI, { durum: statuluDurum() });
+    rrAc('/recete-rota/items');
+    const b2 = await bolumAc('Malzemeler');
+    expect((await within(b2).findAllByText('Girilmedi')).length).toBeGreaterThan(0);
+  });
+
+  it('4106 a: sayfa.finans olmayan maliyet okuyan bağlantıyı görmez, yalnız nerede yazıldığını okur', async () => {
+    sunucuKur(MALIYETCI, { durum: statuluDurum() });
+    rrAc('/recete-rota/items');
+    const bolge = await bolumAc('Malzemeler');
+    expect(await within(bolge).findByText(/Birim maliyet Finans > Malzeme maliyetleri/)).toBeTruthy();
+    expect(within(bolge).queryByRole('button', { name: "Finans'ta düzenle" })).toBeNull();
   });
 
   it('2584 a: "Yeni statü" düğmesi önce adı sorar; boş adla eklenmez, yazılan adla eklenir', async () => {

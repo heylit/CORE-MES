@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import {
-  iscilikMaliyeti, kisiPayiToplami, kisiPaylari, makineMaliyeti, maliyetsiz, olcuHesapla, ortalamayaGirenler, penceredekiDakika, penceredekiSayimlar, saatUcretiTl, topla,
+  donemIsciligi, iscilikMaliyeti, kisiPayiToplami, kisiPaylari, makineMaliyeti, maliyetsiz, olcuHesapla, ortalamayaGirenler, penceredekiDakika, penceredekiSayimlar, saatUcretiTl, topla,
   vardiyaIleAyir,
 } from './kurallar.ts';
 import type { HamOlcu } from './kurallar.ts';
@@ -104,6 +104,24 @@ describe('oee kuralları', () => {
     assert.equal(saatUcretiTl('600.00', 'TRY', kurlar), 600);
     assert.equal(saatUcretiTl('20.00', 'EUR', kurlar), 700);
     assert.equal(saatUcretiTl('20.00', 'USD', kurlar), null);
+  });
+
+  test('OE-20: çok günlük pencerede atama günü gününe sayılır; işçilik günlerin toplamı, kişi payı süreyle ağırlıklı', () => {
+    const gun = (kisiler: { pay: number; mesaiDk: number | null; saatMaliyeti: number | null }[]) => ({ sureDk: 1440, kisiler });
+    // Pazartesi üçte bir, salı yarım: son güne bakılsaydı iki gün de yarım sayılırdı.
+    const d = donemIsciligi([gun([{ pay: 1 / 3, mesaiDk: 480, saatMaliyeti: 300 }]), gun([{ pay: 1 / 2, mesaiDk: 480, saatMaliyeti: 300 }])]);
+    assert.equal(d.iscilikMaliyeti, 800 + 1200);
+    assert.equal(Math.round(d.kisiPayi! * 1000) / 1000, 0.417);
+    // Ataması olmayan gün işçilik getirmez, payı sıfır sayılır; hiçbir gün ataması yoksa ikisi de bilinmez.
+    const bos = donemIsciligi([gun([{ pay: 1 / 3, mesaiDk: 480, saatMaliyeti: 300 }]), gun([])]);
+    assert.equal(bos.iscilikMaliyeti, 800);
+    assert.equal(Math.round(bos.kisiPayi! * 1000) / 1000, 0.167);
+    assert.deepEqual(donemIsciligi([gun([]), gun([])]), { kisiPayi: null, iscilikMaliyeti: null });
+    // Bir günün mesaisi ya da ücreti bilinmiyorsa dönemin işçiliği bilinmez.
+    assert.equal(donemIsciligi([gun([{ pay: 1, mesaiDk: 480, saatMaliyeti: 300 }]), gun([{ pay: 1, mesaiDk: null, saatMaliyeti: 300 }])]).iscilikMaliyeti, null);
+    // Tek gün OE-05 ve OE-07 ile aynıdır.
+    assert.deepEqual(donemIsciligi([gun([{ pay: 1 / 3, mesaiDk: 450, saatMaliyeti: 300 }, { pay: 1, mesaiDk: 450, saatMaliyeti: 300 }])]),
+      { kisiPayi: kisiPayiToplami([{ pay: 1 / 3, mesaiDk: 450, saatMaliyeti: 300 }, { pay: 1, mesaiDk: 450, saatMaliyeti: 300 }]), iscilikMaliyeti: 750 + 2250 });
   });
 
   test('OE-07: işçilik payla bölünür (1:3\'te üçte bir); ataması ya da maliyeti eksikse null', () => {

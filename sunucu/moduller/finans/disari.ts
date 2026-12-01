@@ -50,6 +50,10 @@ export {
   dolayliPersonelCozucusuKaydet as dolayliPersonelCozucusu, emilmeyenDogrudanCozucusuKaydet as emilmeyenDogrudanCozucusu, genelGiderOraniCozucusuKaydet as genelGiderOraniCozucusu,
   projeMasrafiCozucusuKaydet as projeMasrafiCozucusu, stokCikisiCozucusuKaydet as stokCikisiCozucusu,
 } from './genel-gider/servis.ts';
+// 4106 (a): Malzeme maliyetleri listesinin kartları ve rota bilgisi kablolamada bağlanır; finans malzemeler ve rotayı ithal etmez.
+export { malzemeKartlariCozucusuKaydet as malzemeKartlariCozucusu } from './malzeme-maliyet/servis.ts';
+export type { MalzemeKartlariCozucusu } from './malzeme-maliyet/servis.ts';
+export type { MalzemeKarti } from './malzeme-maliyet/kurallar.ts';
 export type { AylikTutarCozucusu, BelgeSiparisi, DolayliPersonelCozucusu, FaturaEslemesi, PersonelTutariCozucusu, GenelGiderOraniCozucusu, ProjeMasrafiCozucusu } from './genel-gider/servis.ts';
 // 2642 b: fatura eşlemesi (satın alma) belgenin siparişini ve tutarını okur; kilit seçeneği aynı işlem içindir.
 export { belgelerinSiparisleri } from './genel-gider/servis.ts';

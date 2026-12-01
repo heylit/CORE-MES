@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, 
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, test } from 'node:test';
-import { DURUM_DOSYASI, EXE_DEGISKENI, ayarPlani, kos } from './logo-yardimci-ayar.ts';
+import { DURUM_DOSYASI, EXE_DEGISKENI, GOSTERGE_SATIRI, KURULUM_DEGISKENI, ayarPlani, kos } from './logo-yardimci-ayar.ts';
 import { GOSTERGE_DOSYASI } from './logo-yardimcisi-guncelle.ts';
 
 const ZAMAN = new Date('2026-11-19T05:00:00Z');
@@ -63,9 +63,12 @@ describe('logo-yardimci-ayar (3432)', () => {
     assert.equal(yeni[0], '@echo off');
     // Değişken betiğin başında atanır, exe okunamazsa önceki sabit yol kalır.
     assert.equal(yeni[2], `set "${EXE_DEGISKENI}=${exe}"`);
-    assert.equal(yeni[3], `if exist "${join(kurulum, GOSTERGE_DOSYASI)}" set /p ${EXE_DEGISKENI}=<"${join(kurulum, GOSTERGE_DOSYASI)}"`);
-    assert.equal(yeni[4], `if not exist "%${EXE_DEGISKENI}%" set "${EXE_DEGISKENI}=${exe}"`);
-    const kalan = yeni.slice(5);
+    // 4126: gösterge set /p ile okunmaz; yol PowerShell'de kurulum deseniyle denetlenir, cmd'ye yalnız for değişkeni olarak döner.
+    assert.equal(yeni[3], `set "${KURULUM_DEGISKENI}=${kurulum}"`);
+    assert.equal(yeni[4], GOSTERGE_SATIRI);
+    assert.equal(yeni[5], `if not exist "%${EXE_DEGISKENI}%" set "${EXE_DEGISKENI}=${exe}"`);
+    assert.ok(!yeni.some((x) => /set \/p/i.test(x)), 'gösterge set /p ile okunmaz');
+    const kalan = yeni.slice(6);
     assert.equal(kalan.length, eski.length - 1);
     assert.deepEqual(kalan.filter((x) => !x.includes(EXE_DEGISKENI)), eski.slice(1).filter((x) => !x.includes('logo-yardimcisi.exe')));
     const exeSatiri = kalan.find((x) => x.includes(EXE_DEGISKENI)) ?? '';
@@ -157,6 +160,34 @@ describe('logo-yardimci-ayar (3432)', () => {
     const s = await kos([...temel(), '--uygula'], ZAMAN);
     assert.equal(s.kod, 0, s.cikti.join('\n'));
     assert.equal(okunan(join(kurulum, GOSTERGE_DOSYASI)), `${diger}\r\n`);
+  });
+
+  test('4126 gösterge kurulum klasörü dışını gösteriyorsa bugünkü exe ile yeniden yazılır', async () => {
+    writeFileSync(join(kurulum, GOSTERGE_DOSYASI), `${join(kok, 'ORN-baska', 'program.exe')}\r\n`);
+    const s = await kos([...temel(), '--uygula'], ZAMAN);
+    assert.equal(s.kod, 0, s.cikti.join('\n'));
+    assert.match(s.cikti.join('\n'), /kurulum klasörü dışını gösteriyordu/);
+    assert.equal(okunan(join(kurulum, GOSTERGE_DOSYASI)), `${exe}\r\n`);
+  });
+
+  test('4126 eski set /p okuması olan betikte uyarır', async () => {
+    writeFileSync(betik, `@echo off\r\nset /p ${EXE_DEGISKENI}=<"${join(kurulum, GOSTERGE_DOSYASI)}"\r\nstart "" /b "%${EXE_DEGISKENI}%"\r\n`);
+    writeFileSync(join(kurulum, GOSTERGE_DOSYASI), `${exe}\r\n`);
+    const s = await kos([...temel(), '--kurulum', kurulum], ZAMAN);
+    assert.equal(s.kod, 0, s.cikti.join('\n'));
+    assert.match(s.cikti.join('\n'), /set \/p ile, yol sınırı olmadan okuyor \(4126\)/);
+  });
+
+  test('4126 denetim satırı: yol komut metnine girmez, cmd özel karakteri ve % yok', () => {
+    const komut = /-Command "([^"]*)"/.exec(GOSTERGE_SATIRI)?.[1] ?? '';
+    assert.notEqual(komut, '');
+    assert.doesNotMatch(komut, /[%&|<>]/);
+    assert.match(komut, /\$env:LOGO_YARDIMCI_KURULUM/);
+    assert.match(komut, /\\\\logo-yardimcisi-\[0-9A-Za-z\.-\]\+\\\\cikti\\\\logo-yardimcisi\\\.exe\$/);
+    assert.match(komut, /GetFullPath\(\$s\) -eq \$s/);
+    assert.match(komut, /Test-Path -LiteralPath \$s -PathType Leaf/);
+    assert.ok(readFileSync(join(import.meta.dirname, '..', 'kurulum', 'logo-yardimcisi.md'), 'utf8').includes(GOSTERGE_SATIRI), 'kurulum belgesindeki .cmd örneği araçla aynı');
+    assert.match(GOSTERGE_SATIRI, /^for \/f "usebackq delims=" %%E in \(`%SystemRoot%\\System32\\/);
   });
 
   test('kapı denetimi olmayan betikte uyarır', async () => {

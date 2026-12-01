@@ -5,6 +5,7 @@ import { kimlikParametresi, tedarikciAlacagiCevabi, tedarikciAlacagiDurumGovdesi
 import * as genelGider from './genel-gider/servis.ts';
 import * as servis from './servis.ts';
 import { maliyetKaldir } from './maliyet-kaldir/servis.ts';
+import { malzemeMaliyetleri } from './malzeme-maliyet/servis.ts';
 import { saatlikMaliyetler } from './saatlik-maliyet/servis.ts';
 import { z as zod } from 'zod';
 import { ikinciMenuSayacSemasi } from '#paylasilan/ikinci-menu.ts';
@@ -15,7 +16,7 @@ import {
   aylikSeriCevabi, aylikSeriSorgusu, beklenenOdemelerCevabi, beklenenTahsilatlarCevabi, esitlemeListesiCevabi, finansListeSorgusu, finansOzetiCevabi, hesapCevabi, hesapEkleGovdesi, hesapGuncelleGovdesi, hesapListesiCevabi, donemAcGovdesi, donemKilidiDurumuCevabi, donemKilitleGovdesi, donemKilitleriCevabi, iptalGovdesi, kapanisGovdesi, onayAyariCevabi, onayAyariGovdesi, onayKararGovdesi, onayRedGovdesi, onayTalepGovdesi, onayTalepleriCevabi, onayTalepleriSorgusu, onayTalebiCevabi, onayVazgecGovdesi, onayliBosGovdesi, onayliSurumGovdesi,
   kapanisListesiCevabi, faizEkleGovdesi, faizListesiCevabi, genelGiderOraniEkleGovdesi, genelGiderOraniListesiCevabi, genelGiderOnerisiSorgusu, genelGiderOnerisiCevabi, genelGiderBelgedenEkleGovdesi, kdvOraniEkleGovdesi, kdvOraniKapatGovdesi, kdvOraniListesiCevabi, kurFaizAraligiCevabi, kurFaizAraligiSorgusu, kurFaizOzetiCevabi, kurFaizTopluCevabi, kurFaizTopluGovdesi, kurListesiCevabi, kurCiftiGovdesi, kurCiftiGuncelleGovdesi, kurCiftiListesiCevabi, oranAraligiCevabi, oranEkleGovdesi, oranListesiCevabi, oranOzetiCevabi, oranTopluCevabi, oranTopluGovdesi,
   mahsupCevabi, mahsupEkleGovdesi, mahsupListesiCevabi, odemeCevabi, odemeEkleGovdesi, odemeListesiCevabi, oneriDurumuGovdesi, oneriListesiCevabi,
-  maliyetCevabi, maliyetKaldirCevabi, maliyetKaldirGovdesi, maliyetKaldirParametresi, maliyetListesiCevabi, saatlikMaliyetListesiCevabi, saatlikMaliyetTuruParametresi, maliyetTuruParametresi, maliyetYazGovdesi, amortismanCevabi, sabitKiymetCevabi, sabitKiymetEkleGovdesi, sabitKiymetGuncelleGovdesi, sabitKiymetListesiCevabi, sabitKiymetPasifGovdesi, makineIdParametresi, makineSabitKiymetleriCevabi,
+  maliyetCevabi, maliyetKaldirCevabi, maliyetKaldirGovdesi, maliyetKaldirParametresi, maliyetListesiCevabi, saatlikMaliyetListesiCevabi, saatlikMaliyetTuruParametresi, malzemeMaliyetListesiCevabi, maliyetTuruParametresi, maliyetYazGovdesi, amortismanCevabi, sabitKiymetCevabi, sabitKiymetEkleGovdesi, sabitKiymetGuncelleGovdesi, sabitKiymetListesiCevabi, sabitKiymetPasifGovdesi, makineIdParametresi, makineSabitKiymetleriCevabi,
   skorListesiCevabi, vergiBeyaniGovdesi, vergiBeyaniSorgusu, vergiBeyanlariCevabi, topluAktarCevabi, topluAktarGovdesi, virmanEkleGovdesi, virmanListesiCevabi, virmanSemasi,
 } from '#paylasilan/sozlesme/finans.ts';
 import type { ListeAdi } from './sorgular.ts';
@@ -211,6 +212,9 @@ export const paraUclari = [
   // 2593 (2589 b): istasyon saatlik maliyeti Finans sayfasında; kaynak listesi adlarıyla, maliyeti yoksa null. Kişi türü yok (2598 c).
   uc({ yontem: 'GET', yol: '/finans/saatlik-maliyetler/:tur', yetki: 'finans.maliyet-oku', parametre: saatlikMaliyetTuruParametresi, cevap: saatlikMaliyetListesiCevabi,
     isle: async ({ db, parametre }) => ({ satirlar: await saatlikMaliyetler(db, parametre.tur) }) }),
+  // 4106 (a): satın alınan malzemenin birim maliyeti Finans sayfasında; rotalı kart listede yok. Yazma ve kaldırma /finans/maliyetler/malzeme uçlarıdır.
+  uc({ yontem: 'GET', yol: '/finans/malzeme-maliyetleri', yetki: 'finans.maliyet-oku', cevap: malzemeMaliyetListesiCevabi,
+    isle: ({ db }) => malzemeMaliyetleri(db) }),
   // 2574: kaldırılan maliyet yeniden bilinmiyordur; yetki yazmayla aynı. Silinen değer denetim ekindedir.
   uc({ yontem: 'POST', yol: '/finans/maliyetler/:tur/:anahtar/kaldir', yetki: 'finans.maliyet-yaz', tekrarKorumali: true, parametre: maliyetKaldirParametresi, govde: maliyetKaldirGovdesi, cevap: maliyetKaldirCevabi,
     isle: async ({ db, parametre, govde, denetimEki }) => ({ kaldirilan: await maliyetKaldir(db, parametre.tur, parametre.anahtar, govde.surum, denetimEki) }) }),
