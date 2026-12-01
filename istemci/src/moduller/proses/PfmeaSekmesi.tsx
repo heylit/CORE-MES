@@ -197,7 +197,7 @@ export function PfmeaMatrisi({ parca, veri, pfmea, yazabilir, duzenle, ekle, sil
   ));
   const suzgecler: { s: PfmeaSuzgeci; metin: string }[] = [
     { s: 'hepsi', metin: `Hepsi · ${String(say.hepsi)}` }, { s: 'yuksek', metin: `Yüksek · ${String(say.yuksek)}` },
-    { s: 'acik', metin: `Aksiyon açık · ${String(say.acik)}` }, { s: 'fason', metin: `Fason · ${String(say.fason)}` },
+    { s: 'acik', metin: `Aksiyon açık · ${String(say.acik)}` }, { s: 'fason', metin: `Fason zinciri · ${String(say.fason)}` },
   ];
   const sutunSayisi = yazabilir ? 17 : 16;
 
@@ -279,7 +279,7 @@ export function PfmeaMatrisi({ parca, veri, pfmea, yazabilir, duzenle, ekle, sil
                     <th scope="col" className="tc-proses-pf-sabit">İş öğesi</th><th scope="col">İşlev</th><th scope="col">Hata etkisi</th>
                     <th scope="col" className="tc-proses-pf-n" title="Şiddet">S</th><th scope="col">Hata türü</th><th scope="col">Neden</th><th scope="col">Önleme</th>
                     <th scope="col" className="tc-proses-pf-n" title="Olasılık">O</th><th scope="col">Tespit</th><th scope="col" className="tc-proses-pf-n" title="Tespit puanı">D</th>
-                    <th scope="col" className="tc-proses-pf-n" title="Eylem önceliği">AP</th><th scope="col">Aksiyon</th>
+                    <th scope="col" className="tc-proses-pf-n tc-proses-pf-ap" title="Eylem önceliği">AP</th><th scope="col">Aksiyon</th>
                     <th scope="col" className="tc-proses-pf-n" title="Aksiyon sonrası şiddet">S</th><th scope="col" className="tc-proses-pf-n" title="Aksiyon sonrası olasılık">O</th>
                     <th scope="col" className="tc-proses-pf-n" title="Aksiyon sonrası tespit">D</th><th scope="col" className="tc-proses-pf-n" title="Aksiyon sonrası öncelik">AP</th>
                     {yazabilir && <th scope="col"><span className="tc-gizli-etiket">İşlem</span></th>}
@@ -307,7 +307,7 @@ export function PfmeaMatrisi({ parca, veri, pfmea, yazabilir, duzenle, ekle, sil
                           {hucre(s, 'olasilik', <Puan deger={s.olasilik} />, 'tc-proses-pf-n')}
                           {hucre(s, 'tespit', metin(s.tespit))}
                           {hucre(s, 'tespitPuani', <Puan deger={s.tespitPuani} />, 'tc-proses-pf-n')}
-                          <td className="tc-proses-pf-n">{apRozeti(s.oncelik)}</td>
+                          <td className="tc-proses-pf-n tc-proses-pf-ap">{apRozeti(s.oncelik)}</td>
                           {yazabilir ? (
                             <td>
                               <button type="button" className="tc-proses-pf-hucre" disabled={mesgul} aria-label={`Aksiyon · ${s.hataTuru} · tam formda düzenle`} onClick={() => { duzenle(s); }}>{aksiyonIcerigi(s)}</button>
@@ -341,8 +341,8 @@ export function PfmeaMatrisi({ parca, veri, pfmea, yazabilir, duzenle, ekle, sil
             </div>
             <p className="tc-proses-pf-ipucu">
               <Simge ad="chev-right" />
-              {yazabilir ? 'Tablo sağa kayar; iş öğesi sütunu sabit kalır. Hücreye tıklayınca yerinde yazılır: Enter kaydeder, Esc vazgeçer. İş öğesi ve aksiyon tam formda.'
-                : 'Tablo sağa kayar; iş öğesi sütunu sabit kalır.'}
+              {yazabilir ? 'Tablo sağa kayar; iş öğesi solda, öncelik (AP) sağda görünür kalır. Hücreye tıklayınca yerinde yazılır: Enter kaydeder, Esc vazgeçer. İş öğesi ve aksiyon tam formda.'
+                : 'Tablo sağa kayar; iş öğesi solda, öncelik (AP) sağda görünür kalır.'}
             </p>
           </>
         )}

@@ -272,6 +272,23 @@ test('PFMEA sayfası (4053): planlama, rota ve hata zincirleri tek sayfada; faso
     expect(k!.x + k!.width, 'süzgeç düğmesi ekranda').toBeLessThanOrEqual(genislik);
   }
   await page.screenshot({ path: bilgi.outputPath('proses-pfmea.png'), fullPage: true });
+  if (dar) {
+    // Arayüz bakışı 4053-2: %130 yazıda (277 px) zincir kartı ve rota kartı taşmaz.
+    await page.setViewportSize({ width: 277, height: 780 });
+    await expect.poll(() => page.locator('main.tc-kabuk-icerik').evaluate((m) => [...m.querySelectorAll('.tc-proses-pf-zk, .tc-proses-pf-adim')]
+      .filter((e) => e.scrollWidth > e.clientWidth).map((e) => `${(e.textContent ?? '').slice(0, 30)} ${String(e.scrollWidth)}>${String(e.clientWidth)}`)), { message: 'kart yatay taşıyor' }).toEqual([]);
+    await page.screenshot({ path: bilgi.outputPath('proses-pfmea-277.png'), fullPage: true });
+    await page.setViewportSize({ width: 360, height: 780 });
+  } else {
+    // Arayüz bakışı 4053-2: öncelik (AP) sütunu kaydırmadan görünür; kaydırınca sabit iş öğesi sütununun altından metin görünmez.
+    const kaydir = page.getByRole('region', { name: 'PFMEA matrisi, sağa kayar' });
+    const [k, ap] = await Promise.all([kaydir.boundingBox(), zincirler.getByRole('columnheader', { name: 'AP' }).first().boundingBox()]);
+    expect(ap!.x + ap!.width, 'AP sütunu ilk ekranda').toBeLessThanOrEqual(k!.x + k!.width + 1);
+    await kaydir.screenshot({ path: bilgi.outputPath('proses-pfmea-tablo.png') });
+    await kaydir.evaluate((e) => { e.scrollLeft = 300; });
+    await kaydir.screenshot({ path: bilgi.outputPath('proses-pfmea-kaydir.png') });
+    await kaydir.evaluate((e) => { e.scrollLeft = 0; });
+  }
   await page.getByRole('group', { name: 'Göster' }).getByRole('button', { name: /^Fason/ }).click();
   await expect(zincirler.getByText('Cep derinliği üst sınır dışı'), 'fason süzgeci yalnız fason adım').toHaveCount(0);
   await page.getByRole('group', { name: 'Göster' }).getByRole('button', { name: /^Hepsi/ }).click();
