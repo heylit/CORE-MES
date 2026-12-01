@@ -4,7 +4,8 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router-dom';
 import { BildirimSaglayici } from '../../ortak/arayuz/index.ts';
 import type { PfmeaCevabi, ProsesParcaCevabi } from '#paylasilan/sozlesme/proses.ts';
-import { PfmeaSekmesi } from './PfmeaSekmesi.tsx';
+import { PfmeaSayfasi } from './PfmeaSayfasi.tsx';
+import { hucreYaz, rotaAdimlari } from './pfmea.ts';
 
 const islemler = vi.hoisted(() => ({ liste: ['proses.oku'] as string[] }));
 vi.mock('../../ortak/veri/yetki.ts', async (asil) => ({
@@ -18,6 +19,8 @@ const parca = {
   operasyonlar: [
     { opNo: 10, ad: 'Torna', fason: false, tezgah: null, ayarSuresiDk: null, birimSureDk: null, gercek: null, karakteristik: null, talimat: false, numunePlani: false, olusan: 0, kontrolEdilen: 0 },
     { opNo: 20, ad: 'Freze', fason: false, tezgah: null, ayarSuresiDk: null, birimSureDk: null, gercek: null, karakteristik: null, talimat: false, numunePlani: false, olusan: 0, kontrolEdilen: 0 },
+    { opNo: 30, ad: 'Isıl işlem', fason: true, tezgah: null, ayarSuresiDk: null, birimSureDk: null, gercek: null, karakteristik: null, talimat: false, numunePlani: false, olusan: 0, kontrolEdilen: 0 },
+    { opNo: 40, ad: 'Son kontrol', fason: false, tezgah: 'ORN-KK', ayarSuresiDk: null, birimSureDk: null, gercek: null, karakteristik: null, talimat: false, numunePlani: false, olusan: 0, kontrolEdilen: 0 },
   ],
 } as unknown as ProsesParcaCevabi;
 
@@ -33,6 +36,7 @@ const dolu: PfmeaCevabi = {
       { ...bos, sira: 2, zincirNo: 2, opNo: 20, hataTuru: 'Çap büyük', etki: 'Montaj olmaz', siddet: 9, olasilik: 5, tespitPuani: 5, balonNo: 1, oncelik: 'yuksek' },
       { ...bos, sira: 3, zincirNo: 4, hataTuru: 'Yüzey', siddet: 7, olasilik: 3, tespitPuani: 4, balonNo: 2, oncelik: 'orta',
         aksiyonlar: [{ tur: 'onleme', metin: 'Takım ömrü', sorumlu: 'ORN Kalite', sonGun: '2026-12-15', durum: 'acik', tamamlanma: null, kanit: null }] },
+      { ...bos, sira: 4, zincirNo: 5, opNo: 30, hataTuru: 'Sertlik düşük', siddet: 8, olasilik: 3, tespitPuani: 4, onleme: 'Parti sertifikası', oncelik: 'dusuk' },
     ],
   },
   apKurallari: [
@@ -52,6 +56,7 @@ function sunucuKur(cevap: PfmeaCevabi) {
     const yol = adres.replace('/api', '');
     yollar.push(yol);
     if (istek?.method === 'POST') { govdeler.push(JSON.parse(String(istek.body))); return json(200, yol.includes('pfmea-ap') ? { kurallar: [] } : { surum: 4 }); }
+    if (yol.startsWith('/proses/parca?')) return json(200, parca);
     if (yol.startsWith('/proses/pfmea?')) return json(200, cevap);
     return json(404, { kod: 'BULUNAMADI', mesaj: 'Adres bulunamadı.' });
   }));
@@ -60,55 +65,111 @@ function sunucuKur(cevap: PfmeaCevabi) {
 
 const cizdir = () => {
   const istemci = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(<MemoryRouter><QueryClientProvider client={istemci}><BildirimSaglayici><PfmeaSekmesi parca={parca} /></BildirimSaglayici></QueryClientProvider></MemoryRouter>);
+  return render(<MemoryRouter initialEntries={['/proses/pfmea?malzemeNo=7']}><QueryClientProvider client={istemci}><BildirimSaglayici><PfmeaSayfasi /></BildirimSaglayici></QueryClientProvider></MemoryRouter>);
 };
 
 beforeEach(() => { islemler.liste = ['proses.oku']; });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
-describe('PFMEA sekmesi (3848-2)', () => {
-  it('başlatılmamış: zorunlu olmadığı söylenir; okuyan rol başlatamaz, yazan rol bos listeyle başlatır', async () => {
+describe('PFMEA tek matris (4053, saf)', () => {
+  it('rota adımları fason dahil ve rotadan kalkmış verili operasyonla sıralı; hücre değeri sınırlarla yazılır', () => {
+    const p = { ...dolu.pfmea!, satirlar: [...dolu.pfmea!.satirlar, { ...dolu.pfmea!.satirlar[0]!, sira: 9, opNo: 25 }] };
+    expect(rotaAdimlari(parca.operasyonlar, p).map((a) => [a.opNo, a.fason, a.rotadaYok])).toEqual([[10, false, false], [20, false, false], [25, false, true], [30, true, false], [40, false, false]]);
+    const s = dolu.pfmea!.satirlar[0]!;
+    expect(hucreYaz(s, 'etki', '  Montaj zor  ')).toMatchObject({ etki: 'Montaj zor', hataTuru: 'Çapak', zincirNo: 1 });
+    expect(hucreYaz(s, 'etki', ' ')).toMatchObject({ etki: null });
+    expect(hucreYaz(s, 'hataTuru', '')).toBe('Hata türü boş bırakılamaz.');
+    expect(hucreYaz(s, 'siddet', '8')).toMatchObject({ siddet: 8 });
+    expect(hucreYaz(s, 'siddet', '')).toMatchObject({ siddet: null });
+    expect(hucreYaz(s, 'olasilik', '11')).toBe('Puan 1-10 arasında olmalı.');
+    expect(hucreYaz(s, 'neden', 'x'.repeat(201))).toBe('En çok 200 karakter yazılır.');
+  });
+});
+
+describe('PFMEA tek matris (3848-2, 4053)', () => {
+  it('başlatılmamış: zorunlu olmadığı söylenir; okuyan rol başlatamaz, öncelik tablosu yalnız yöneticide', async () => {
     sunucuKur({ pfmea: null, apKurallari: [], apVarsayilan: false, balonlar: [] });
     cizdir();
     expect(await screen.findByText(/PFMEA zorunlu değildir/)).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'PFMEA başlat' })).toBeNull();
-    cleanup();
-    islemler.liste = ['proses.oku', 'proses.pfmea-yaz'];
-    const yollar = sunucuKur({ pfmea: null, apKurallari: [], apVarsayilan: false, balonlar: [] });
-    cizdir();
-    fireEvent.click(await screen.findByRole('button', { name: 'PFMEA başlat' }));
-    await vi.waitFor(() => { expect(yollar).toContain('/proses/pfmea/7/kaydet'); });
-    expect(yollar.govdeler[0]).toEqual({ surum: null, satirlar: [] });
     expect(screen.queryByRole('button', { name: 'Öncelik tablosu' })).toBeNull();
   });
 
-  it('tek matris: operasyon grubunda, grup başlığında sayılar, grup içinde Yüksek önce; süzgeç; satır paneli uyarıyla açar; okuyanda düzenleme yok', async () => {
+  it('tek tablo: bütün rota adımları fason dahil grup satırı, zincirsiz adım uyarır; grup içinde Yüksek önce; süzgeç; okuyanda düzenleme yok', async () => {
     sunucuKur(dolu);
     cizdir();
     const tablo = await screen.findByRole('table', { name: 'PFMEA matrisi' });
     const metin = tablo.textContent ?? '';
     expect(metin.indexOf('OP 10 · Torna')).toBeLessThan(metin.indexOf('OP 20 · Freze'));
+    expect(metin.indexOf('OP 20 · Freze')).toBeLessThan(metin.indexOf('OP 30 · Isıl işlem'));
     expect(metin.indexOf('Yüzey')).toBeLessThan(metin.indexOf('Çapak'));
-    expect(within(tablo).getByText(/OP 20 · Freze · 1 zincir · 1 Yüksek · en yüksek S 9/)).toBeTruthy();
-    expect(within(tablo).getByText(/OP 10 · Torna · 2 zincir · en yüksek S 7 · 1 açık aksiyon/)).toBeTruthy();
+    const fason = within(tablo).getByText('OP 30 · Isıl işlem').closest('tr')!;
+    expect(within(fason).getByText('Fason')).toBeTruthy();
+    expect(within(fason).getByText(/tedarikçi şartı/)).toBeTruthy();
+    expect(within(tablo).getByText('Sertlik düşük')).toBeTruthy();
+    expect(within(within(tablo).getByText('OP 40 · Son kontrol').closest('tr')!).getByText('Zincir yok')).toBeTruthy();
+    expect(within(tablo).getAllByRole('columnheader').map((h) => h.textContent).slice(0, 5)).toEqual(['2-3Yapı ve işlev', '4Hata zinciri', '5Risk', '6Aksiyon', 'Aksiyon sonrası']);
     expect(within(tablo).getByText('SC')).toBeTruthy();
-    expect(within(tablo).getByText('Açık: Takım ömrü')).toBeTruthy();
-    expect(screen.queryByRole('button', { name: 'Hata zinciri ekle' })).toBeNull();
+    expect(within(tablo).getByText('Takım ömrü')).toBeTruthy();
+    const rota = screen.getByRole('list', { name: 'Rota adımları' });
+    expect(within(rota).getAllByRole('listitem')).toHaveLength(4);
+    expect(within(rota).getByText('Fason')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Zincir ekle' })).toBeNull();
     expect(screen.queryByRole('button', { name: /diğer işlemler/ })).toBeNull();
-    fireEvent.click(within(tablo).getByText('Çap büyük'));
-    expect(screen.queryByRole('region', { name: 'Çap büyük formu' }), 'okuyan rolde form paneli yok').toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'Yalnız Yüksek (1)' }));
+    expect(screen.queryByRole('button', { name: /düzenle$/ })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Yüksek · 1' }));
     expect(within(tablo).queryByText('Yüzey')).toBeNull();
+    expect(within(tablo).queryByText('OP 40 · Son kontrol'), 'süzgeçte zincirsiz adım yok').toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Fason · 1' }));
+    expect(within(tablo).getByText('Sertlik düşük')).toBeTruthy();
+    expect(within(tablo).queryByText('Çap büyük')).toBeNull();
   });
 
-  it('yazan rol: yeni zincir pencerede; S/O/D düğmeyle, öncelik anında; aksiyon tamamlanınca sonraki puan açılır; yeni zincir numarasız, var olanlar numarasıyla gider', async () => {
+  it('hücrede yazma: Enter yalnız o alanı yazıp bütün listeyi gönderir; Esc ve değişmeyen değer göndermez; boş hata türü reddedilir; puan seçimle', async () => {
     islemler.liste = ['proses.oku', 'proses.pfmea-yaz'];
     const yollar = sunucuKur(dolu);
     cizdir();
-    fireEvent.click(await screen.findByRole('button', { name: 'Hata zinciri ekle' }));
+    const tablo = await screen.findByRole('table', { name: 'PFMEA matrisi' });
+    fireEvent.click(within(tablo).getByRole('button', { name: 'Hata etkisi: Montaj olmaz · düzenle' }));
+    const girdi = within(tablo).getByRole('textbox', { name: 'Hata etkisi · Çap büyük' });
+    fireEvent.change(girdi, { target: { value: 'ORN montaj olmaz' } });
+    fireEvent.keyDown(girdi, { key: 'Escape' });
+    expect(within(tablo).queryByRole('textbox')).toBeNull();
+    fireEvent.click(within(tablo).getByRole('button', { name: 'Hata etkisi: Montaj olmaz · düzenle' }));
+    fireEvent.keyDown(within(tablo).getByRole('textbox'), { key: 'Enter' });
+    expect(yollar.govdeler, 'değişmeyen değer gitmez').toHaveLength(0);
+    fireEvent.click(within(tablo).getByRole('button', { name: 'Hata türü: Çapak · düzenle' }));
+    fireEvent.change(within(tablo).getByRole('textbox'), { target: { value: ' ' } });
+    fireEvent.keyDown(within(tablo).getByRole('textbox'), { key: 'Enter' });
+    expect(await screen.findByText('Hata türü boş bırakılamaz.')).toBeTruthy();
+    fireEvent.keyDown(within(tablo).getByRole('textbox'), { key: 'Escape' });
+    fireEvent.click(within(tablo).getByRole('button', { name: 'Hata etkisi: Montaj olmaz · düzenle' }));
+    fireEvent.change(within(tablo).getByRole('textbox'), { target: { value: ' ORN montaj olmaz ' } });
+    fireEvent.keyDown(within(tablo).getByRole('textbox'), { key: 'Enter' });
+    await vi.waitFor(() => { expect(yollar.govdeler).toHaveLength(1); });
+    expect(yollar.at(-1)).toBe('/proses/pfmea/7/kaydet');
+    const g = yollar.govdeler[0] as { surum: number; satirlar: { zincirNo: number; etki: string | null; siddet: number | null }[] };
+    expect(g.surum).toBe(3);
+    expect(g.satirlar.map((x) => [x.zincirNo, x.etki])).toEqual([[1, null], [2, 'ORN montaj olmaz'], [4, null], [5, null]]);
+    expect(await screen.findByText('Hata etkisi kaydedildi.')).toBeTruthy();
+    fireEvent.click(within(tablo).getByRole('button', { name: 'Şiddet: 4 · düzenle' }));
+    const secim = within(tablo).getByRole('combobox', { name: 'Şiddet · Çapak' });
+    fireEvent.change(secim, { target: { value: '6' } });
+    fireEvent.blur(secim);
+    await vi.waitFor(() => { expect(yollar.govdeler).toHaveLength(2); });
+    expect((yollar.govdeler[1] as typeof g).satirlar[0]).toMatchObject({ zincirNo: 1, siddet: 6 });
+  });
+
+  it('yazan rol: operasyon grubundan yeni zincir o operasyonla açılır, fason adım seçilebilir; S/O/D düğmeyle; aksiyon tamamlanınca sonraki puan açılır; yeni zincir numarasız gider', async () => {
+    islemler.liste = ['proses.oku', 'proses.pfmea-yaz'];
+    const yollar = sunucuKur(dolu);
+    cizdir();
+    fireEvent.click(await screen.findByRole('button', { name: 'OP 20 için zincir ekle' }));
     const pencere = await screen.findByRole('dialog', { name: 'Hata zinciri ekle' });
+    const opSecimi = within(pencere).getByLabelText('Operasyon') as HTMLSelectElement;
+    expect(opSecimi.value).toBe('20');
+    expect([...opSecimi.options].map((o) => o.textContent)).toContain('OP 30 · Isıl işlem · fason');
     fireEvent.change(within(pencere).getByLabelText(/Hata türü/), { target: { value: 'Delik kaymış' } });
-    fireEvent.change(within(pencere).getByLabelText('Operasyon'), { target: { value: '20' } });
     fireEvent.click(within(pencere).getByRole('button', { name: 'Şiddet (1-10): 9' }));
     fireEvent.click(within(pencere).getByRole('button', { name: 'Olasılık (1-10): 2' }));
     expect(within(pencere).getByText(/girilince hesaplanır/)).toBeTruthy();
@@ -132,42 +193,31 @@ describe('PFMEA sekmesi (3848-2)', () => {
     await vi.waitFor(() => { expect(yollar).toContain('/proses/pfmea/7/kaydet'); });
     const g = yollar.govdeler[0] as { surum: number; satirlar: { hataTuru: string; zincirNo: number | null }[] };
     expect(g.surum).toBe(3);
-    expect(g.satirlar.map((x) => [x.hataTuru, x.zincirNo])).toEqual([['Çapak', 1], ['Çap büyük', 2], ['Yüzey', 4], ['Delik kaymış', null]]);
-    expect(g.satirlar[3]).toMatchObject({
+    expect(g.satirlar.map((x) => [x.hataTuru, x.zincirNo])).toEqual([['Çapak', 1], ['Çap büyük', 2], ['Yüzey', 4], ['Sertlik düşük', 5], ['Delik kaymış', null]]);
+    expect(g.satirlar[4]).toMatchObject({
       opNo: 20, siddet: 9, sonraSiddet: 5, sonraOlasilik: 2, sonraTespit: 3,
       aksiyonlar: [{ tur: 'tespit', metin: 'Delik ölçüm fikstürü', sorumlu: null, sonGun: null, durum: 'tamam', tamamlanma: '2026-12-05', kanit: null }],
     });
     expect(g.satirlar[2]).toMatchObject({ aksiyonlar: [{ metin: 'Takım ömrü', sorumlu: 'ORN Kalite', sonGun: '2026-12-15', durum: 'acik' }] });
   });
 
-  it('panelde düzenleme: gerekçe gider, seçili puana yeniden basmak boşaltır; kaydedilmemiş değişiklikle başka zincire geçmek sorar (3923-4, 3966)', async () => {
+  it('tam form: aksiyon hücresinden pencerede açılır, uyarı gösterir; gerekçe gider, seçili puana yeniden basmak boşaltır (3923-4)', async () => {
     islemler.liste = ['proses.oku', 'proses.pfmea-yaz'];
     const yollar = sunucuKur(dolu);
     cizdir();
-    fireEvent.click(within(await screen.findByRole('table', { name: 'PFMEA matrisi' })).getByText('Çap büyük'));
-    const p = await screen.findByRole('region', { name: 'Çap büyük formu' });
-    expect(within(p).getByText(/OP 20 · Freze · zincir 3\/3/)).toBeTruthy();
+    fireEvent.click(within(await screen.findByRole('table', { name: 'PFMEA matrisi' })).getByRole('button', { name: 'Aksiyon · Çap büyük · tam formda düzenle' }));
+    const p = await screen.findByRole('dialog', { name: 'Hata zinciri · Çap büyük' });
     expect(within(p).getByText('Öncelik Yüksek ama aksiyon ya da aksiyonsuz bırakma gerekçesi yazılmadı.')).toBeTruthy();
     fireEvent.change(within(p).getByLabelText(/Aksiyonsuz bırakma gerekçesi/), { target: { value: ' ORN mevcut kontrol yeterli ' } });
-    fireEvent.click(within(p).getByRole('button', { name: 'Önceki zincir' }));
-    const soru = await screen.findByRole('dialog', { name: 'Kaydedilmemiş değişiklikler' });
-    fireEvent.click(within(soru).getByRole('button', { name: 'Vazgeç' }));
-    expect(screen.getByRole('region', { name: 'Çap büyük formu' })).toBeTruthy();
     fireEvent.click(within(p).getByRole('button', { name: 'Olasılık (1-10): 5' }));
     expect(within(p).getByRole('button', { name: 'Olasılık (1-10): 5' }).getAttribute('aria-pressed')).toBe('false');
     fireEvent.click(within(p).getByRole('button', { name: 'Olasılık (1-10): 5' }));
     fireEvent.click(within(p).getByRole('button', { name: 'Kaydet' }));
     await vi.waitFor(() => { expect(yollar.govdeler).toHaveLength(1); });
     const g = yollar.govdeler[0] as { satirlar: { gerekce: string | null; zincirNo: number | null; olasilik: number | null }[] };
-    expect(g.satirlar.map((x) => x.gerekce)).toEqual([null, 'ORN mevcut kontrol yeterli', null]);
+    expect(g.satirlar.map((x) => x.gerekce)).toEqual([null, 'ORN mevcut kontrol yeterli', null, null]);
     expect(g.satirlar[1]).toMatchObject({ zincirNo: 2, olasilik: 5 });
     expect(await screen.findByText('Hata zinciri kaydedildi.')).toBeTruthy();
-    expect(p.isConnected, 'panel kayıttan sonra açık kalır').toBe(true);
-    fireEvent.click(within(p).getByRole('button', { name: 'Aksiyon ekle' }));
-    expect(within(p).queryByLabelText(/Aksiyonsuz bırakma gerekçesi/)).toBeNull();
-    fireEvent.click(within(p).getByRole('button', { name: 'Önceki zincir' }));
-    fireEvent.click(within(await screen.findByRole('dialog', { name: 'Kaydedilmemiş değişiklikler' })).getByRole('button', { name: 'Kaydetmeden geç' }));
-    expect(await screen.findByRole('region', { name: 'Çapak formu' })).toBeTruthy();
   });
 
   it('silme onayla bütün listeyi satırsız yazar; öncelik tablosu yalnız yöneticide ve kuralları sırayla gönderir', async () => {
@@ -178,7 +228,7 @@ describe('PFMEA sekmesi (3848-2)', () => {
     fireEvent.click(await screen.findByRole('menuitem', { name: /Zinciri sil/ }));
     fireEvent.click(within(await screen.findByRole('dialog', { name: 'Hata zinciri silinsin mi?' })).getByRole('button', { name: 'Sil' }));
     await vi.waitFor(() => { expect(screen.queryByRole('dialog', { name: 'Hata zinciri silinsin mi?' })).toBeNull(); });
-    expect((yollar.govdeler[0] as { satirlar: { hataTuru: string }[] }).satirlar.map((x) => x.hataTuru)).toEqual(['Çap büyük', 'Yüzey']);
+    expect((yollar.govdeler[0] as { satirlar: { hataTuru: string }[] }).satirlar.map((x) => x.hataTuru)).toEqual(['Çap büyük', 'Yüzey', 'Sertlik düşük']);
     fireEvent.click(screen.getByRole('button', { name: 'Öncelik tablosu' }));
     const p = await screen.findByRole('dialog', { name: 'Eylem önceliği tablosu' });
     fireEvent.click(within(p).getByRole('button', { name: 'Kural 2 yukarı' }));

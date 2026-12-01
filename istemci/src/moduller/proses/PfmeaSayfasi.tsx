@@ -2,24 +2,24 @@ import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useSearchParams } from 'react-router-dom';
 import type {
-  PfmeaCevabi, PfmeaIsOgesiTuru, PfmeaPlanlamaGovdesi, PfmeaYapiGovdesi, ProsesOperasyonu, ProsesParcaCevabi,
+  PfmeaCevabi, PfmeaIsOgesiTuru, PfmeaPlanlamaGovdesi, PfmeaSatiri, PfmeaYapiGovdesi, ProsesParcaCevabi,
 } from '#paylasilan/sozlesme/proses.ts';
 import {
-  AsamaSeridi, CokSatir, Dugme, DurumKutusu, FormPenceresi, Girdi, Kart, MalzemeSecici, Rozet, Secim, Sekmeler, useBildirim, type SeciliKayit,
+  CokSatir, Dugme, DurumKutusu, FormPenceresi, Girdi, Kart, MalzemeSecici, OnayPenceresi, Pencere, Secim, Simge, useBildirim, type SeciliKayit,
 } from '../../ortak/arayuz/index.ts';
-import { api } from '../../ortak/veri/api.ts';
+import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { useForm } from '../../ortak/veri/form.ts';
 import { tekrarKorumaliGonder, yeniIstekKimligi } from '../../ortak/veri/istek-kimligi.ts';
 import { useYetki } from '../../ortak/veri/yetki.ts';
 import { anahtarlar } from './anahtarlar.ts';
-import { PfmeaSekmesi } from './PfmeaSekmesi.tsx';
+import { ApTablosuFormu, PfmeaFormu, pfmeaYaz } from './PfmeaFormu.tsx';
+import { PfmeaMatrisi, pfmeaCsv } from './PfmeaSekmesi.tsx';
 import { PfmeaSonuc } from './PfmeaSonuc.tsx';
-import { ADIMLAR, IS_OGESI_TURU, adimDurumu, yeniSira } from './pfmea.ts';
+import { IS_OGESI_TURU, listeKur, rotaAdimlari, yeniSira, type RotaAdimi } from './pfmea.ts';
 import { adrestekiParca } from './yollar.ts';
 import './proses.css';
 
 type Pfmea = NonNullable<PfmeaCevabi['pfmea']>;
-type Adim = 'planlama' | 'yapi' | 'risk' | 'sonuc';
 
 // Adım uçları sürümle yazar; aynı istek kimliği yeniden denemede çift yazımı önler.
 async function adimYaz(no: number, adim: 'planlama' | 'yapi', govde: PfmeaPlanlamaGovdesi | PfmeaYapiGovdesi, istekKimligi: string) {
@@ -86,28 +86,22 @@ function PlanlamaFormu({ no, pfmea, kapat }: { no: number; pfmea: Pfmea | null; 
   );
 }
 
-function Planlama({ pfmea, yazabilir, ac }: { pfmea: Pfmea | null; yazabilir: boolean; ac: () => void }) {
-  if (pfmea === null) {
-    return (
-      <div className="tc-proses-pf">
-        <DurumKutusu durum="bos" mesaj="Bu parçada PFMEA başlatılmadı. PFMEA zorunlu değildir; müşteri ya da APQP projesi isterse başlatılır." />
-        {yazabilir && <div className="tc-proses-pf-arac"><Dugme tur="birincil" simge="plus" onClick={ac}>PFMEA başlat</Dugme></div>}
-      </div>
-    );
-  }
+// Planlama (adım 1) eşit kutularda: etiket üstte, değer altta (4053).
+function Planlama({ pfmea, yazabilir, ac }: { pfmea: Pfmea; yazabilir: boolean; ac: () => void }) {
+  const son = pfmea.yayinlar.at(-1);
+  const ekip = pfmea.ekip.length === 0 ? '—' : pfmea.ekip.map((e) => (e.gorev === null ? e.ad : `${e.ad} (${e.gorev})`)).join(', ');
+  const kutular: { etiket: string; deger: string }[] = [
+    { etiket: 'Kapsam', deger: pfmea.kapsam ?? '—' },
+    { etiket: 'Ekip', deger: ekip },
+    { etiket: 'Başlangıç · hedef', deger: `${gun(pfmea.baslangic)} · ${gun(pfmea.hedefTarih)}` },
+    { etiket: 'Sürüm', deger: `${String(pfmea.surum)} · ${new Date(pfmea.guncelleme).toLocaleDateString('tr-TR')}` },
+    { etiket: 'Son yayın', deger: son === undefined ? 'Yayın yok' : son.pfmeaSurum === pfmea.surum ? `Rev ${String(son.revizyon)}` : `Rev ${String(son.revizyon)} · sonra değişti` },
+  ];
   return (
-    <div className="tc-proses-pf">
-      <dl className="tc-proses-alanlar">
-        <div className="tc-proses-alan-genis"><dt>Kapsam</dt><dd>{pfmea.kapsam ?? '—'}</dd></div>
-        <div><dt>Başlangıç</dt><dd>{gun(pfmea.baslangic)}</dd></div>
-        <div><dt>Hedef tarih</dt><dd>{gun(pfmea.hedefTarih)}</dd></div>
-        <div className="tc-proses-alan-genis">
-          <dt>Ekip</dt>
-          <dd>{pfmea.ekip.length === 0 ? '—' : pfmea.ekip.map((e) => (e.gorev === null ? e.ad : `${e.ad} (${e.gorev})`)).join(', ')}</dd>
-        </div>
-      </dl>
-      {yazabilir && <div className="tc-proses-pf-arac"><Dugme simge="edit" onClick={ac}>Planlamayı düzenle</Dugme></div>}
-    </div>
+    <dl className="tc-proses-pf-bilgi">
+      {kutular.map((k) => <div key={k.etiket}><dt>{k.etiket}</dt><dd title={k.deger}>{k.deger}</dd></div>)}
+      {yazabilir && <div className="tc-proses-pf-bilgi-eylem"><Dugme simge="edit" onClick={ac}>Düzenle</Dugme></div>}
+    </dl>
   );
 }
 
@@ -197,43 +191,32 @@ function YapiFormu({ no, veri, pfmea, op, kapat }: { no: number; veri: PfmeaCeva
   );
 }
 
-function Yapi({ veri, pfmea, operasyonlar, yazabilir, duzenle }: {
-  veri: PfmeaCevabi; pfmea: Pfmea; operasyonlar: readonly ProsesOperasyonu[]; yazabilir: boolean; duzenle: (op: { opNo: number; ad: string }) => void;
+// Rota (4053): bütün adımlar aynı boyda kutu, fason dahil; zincirsiz adım uyarır. Yapı (adım 2-3) adımın kutusundan düzenlenir.
+function Rota({ adimlar, pfmea, yazabilir, yapi }: {
+  adimlar: readonly RotaAdimi[]; pfmea: Pfmea; yazabilir: boolean; yapi: (a: RotaAdimi) => void;
 }) {
-  // Rotadan kalkmış operasyonun yapısı da görünür, silinebilsin diye.
-  const ops = operasyonlar.filter((o) => !o.fason).map((o) => ({ opNo: o.opNo, ad: o.ad }));
-  for (const n of new Set([...pfmea.isOgeleri, ...pfmea.islevler].map((x) => x.opNo))) if (!ops.some((o) => o.opNo === n)) ops.push({ opNo: n, ad: 'rotada yok' });
-  ops.sort((a, b) => a.opNo - b.opNo);
-  if (ops.length === 0) return <DurumKutusu durum="bos" mesaj="Yürürlükte rota yok: yapı operasyonlardan kurulur." />;
-  const balon = (no: number | null) => (no === null ? null : veri.balonlar.find((b) => b.no === no) ?? null);
-  const islevMetni = (i: Pfmea['islevler'][number]) => {
-    const b = balon(i.balonNo);
-    return <>{i.metin}{i.balonNo !== null && <small> · karakteristik {i.balonNo}{b === null ? '' : ` ${b.nominal}`}</small>}</>;
-  };
+  if (adimlar.length === 0) return <DurumKutusu durum="bos" mesaj="Yürürlükte rota yok: PFMEA rota adımlarından kurulur." />;
   return (
-    <ol className="tc-proses-pf-agac" aria-label="Yapı ağacı">
-      {ops.map((op) => {
-        const ogeler = pfmea.isOgeleri.filter((o) => o.opNo === op.opNo);
-        const opIslevleri = pfmea.islevler.filter((i) => i.opNo === op.opNo && i.isOgesiSira === null);
+    <ol className="tc-proses-pf-rota" aria-label="Rota adımları">
+      {adimlar.map((a) => {
+        const zs = pfmea.satirlar.filter((s) => s.opNo === a.opNo);
+        const yuksek = zs.filter((s) => s.oncelik === 'yuksek').length;
+        const oge = pfmea.isOgeleri.filter((o) => o.opNo === a.opNo).length;
+        const islev = pfmea.islevler.filter((i) => i.opNo === a.opNo).length;
         return (
-          <li key={op.opNo} className="tc-proses-pf-agac-op">
-            <div className="tc-proses-pf-agac-baslik">
-              <h4>OP {op.opNo} · {op.ad}</h4>
-              {yazabilir && <Dugme simge="edit" aria-label={`OP ${String(op.opNo)} yapısını düzenle`} onClick={() => { duzenle(op); }} />}
-            </div>
-            {ogeler.length === 0 && opIslevleri.length === 0 ? <p className="tc-proses-not">Öğe ve işlev yok.</p> : (
-              <ul>
-                {opIslevleri.map((i) => <li key={`i${String(i.sira)}`} className="tc-proses-pf-agac-islev">{islevMetni(i)}</li>)}
-                {ogeler.map((o) => (
-                  <li key={`o${String(o.sira)}`}>
-                    <span className="tc-proses-pf-agac-oge"><Rozet ton="bilgi" gorunum="cizgi">{IS_OGESI_TURU[o.tur]}</Rozet>{o.ad}</span>
-                    <ul>
-                      {pfmea.islevler.filter((i) => i.isOgesiSira === o.sira).map((i) => <li key={i.sira} className="tc-proses-pf-agac-islev">{islevMetni(i)}</li>)}
-                    </ul>
-                  </li>
-                ))}
-              </ul>
-            )}
+          <li key={a.opNo} className="tc-proses-pf-adim" data-fason={a.fason ? '' : undefined} data-yok={zs.length === 0 ? '' : undefined}>
+            <span className="tc-proses-pf-adim-ust">
+              <span className="tc-proses-pf-adim-no">OP {a.opNo}</span>
+              {yazabilir && <Dugme simge="layers" aria-label={`OP ${String(a.opNo)} yapı ve işlev`} title="Yapı ve işlev" onClick={() => { yapi(a); }} />}
+            </span>
+            <b className="tc-proses-pf-adim-ad" title={a.ad}>{a.ad}</b>
+            <span className="tc-proses-pf-adim-alt" title={a.tezgah ?? undefined}>{a.fason ? 'Dış işlem' : a.rotadaYok ? 'Rotadan kalktı' : (a.tezgah ?? 'Kaynak yok')}</span>
+            <span className="tc-proses-pf-adim-alt">{oge} öğe · {islev} işlev</span>
+            <span className="tc-proses-pf-adim-say">
+              {a.fason && <span className="tc-proses-pf-adim-fason"><Simge ad="truck" />Fason</span>}
+              {zs.length === 0 ? <span className="tc-proses-pf-yok"><Simge ad="alert" />Zincir yok</span> : <span className="tc-proses-pf-adim-sayi">{zs.length} zincir</span>}
+              {yuksek > 0 && <span className="tc-proses-pf-adim-sayi" data-yuksek="">{yuksek} Yüksek</span>}
+            </span>
           </li>
         );
       })}
@@ -243,45 +226,104 @@ function Yapi({ veri, pfmea, operasyonlar, yazabilir, duzenle }: {
 
 /* ---------------- Sayfa ---------------- */
 
-type Pencere = { tur: 'planlama' } | { tur: 'yapi'; op: { opNo: number; ad: string } } | null;
+type Pencere = { tur: 'planlama' } | { tur: 'yapi'; op: { opNo: number; ad: string } } | { tur: 'satir'; satir: PfmeaSatiri | null; opNo: number | null }
+  | { tur: 'sil'; satir: PfmeaSatiri } | { tur: 'ap' } | { tur: 'yayin' } | null;
 
-function Adimlar({ parca, veri }: { parca: ProsesParcaCevabi; veri: PfmeaCevabi }) {
-  const yazabilir = useYetki().var('proses.pfmea-yaz');
-  const [adim, adimYazdir] = useState<Adim>(veri.pfmea === null ? 'planlama' : 'risk');
+// Tek ekran (4053 a): 1 planlama, 2 rota, 3 hata zincirleri tek tabloda; yayın ve revizyonlar yan pencerede.
+function PfmeaEkrani({ parca, veri }: { parca: ProsesParcaCevabi; veri: PfmeaCevabi }) {
+  const yetki = useYetki();
+  const yazabilir = yetki.var('proses.pfmea-yaz');
+  const istemci = useQueryClient();
+  const bildirim = useBildirim();
   const [pencere, pencereYaz] = useState<Pencere>(null);
+  const [siliniyor, siliniyorYaz] = useState(false);
   const pfmea = veri.pfmea;
-  const durum = adimDurumu(pfmea);
   const no = parca.malzeme.no;
-  return (
+  const apDugmesi = yetki.var('proses.pfmea-ap-ayar') && (
+    <Dugme simge="gear" onClick={() => { pencereYaz({ tur: 'ap' }); }}>Öncelik tablosu</Dugme>
+  );
+  const pencereler = (
     <>
-      {/* Dar ekranda yedi satırlık şerit içeriği ilk ekrandan iter: yerine tek satır sıradaki adım. */}
-      <div className="tc-proses-pf-serit"><AsamaSeridi etiket="PFMEA adımları" asamalar={ADIMLAR} sira={durum.sira} bilgi={durum.bilgi} /></div>
-      <p className="tc-proses-pf-adim-ozet">
-        <b>{Math.min(durum.sira, ADIMLAR.length)}/{ADIMLAR.length} adım</b>
-        {durum.sira < ADIMLAR.length && (() => {
-          const sirada = `Sırada: ${ADIMLAR[durum.sira] ?? ''}${durum.bilgi[durum.sira] === null ? '' : ` · ${String(durum.bilgi[durum.sira])}`}`;
-          return <span title={sirada}>{sirada}</span>;
-        })()}
-      </p>
-      <Sekmeler etiket="PFMEA adımı" secili={adim} sec={adimYazdir} sekmeler={[
-        { anahtar: 'planlama', baslik: '1 Planlama', simge: 'flag' },
-        { anahtar: 'yapi', baslik: '2-3 Yapı ve işlev', simge: 'layers' },
-        { anahtar: 'risk', baslik: '4-6 Hata, risk, aksiyon', simge: 'alert' },
-        { anahtar: 'sonuc', baslik: '7 Sonuç', simge: 'lock' },
-      ]} />
-      {adim === 'planlama' && <Planlama pfmea={pfmea} yazabilir={yazabilir} ac={() => { pencereYaz({ tur: 'planlama' }); }} />}
-      {adim === 'yapi' && (pfmea === null ? <DurumKutusu durum="bos" mesaj="Yapı için önce PFMEA'yı planlamayla başlatın." />
-        : <Yapi veri={veri} pfmea={pfmea} operasyonlar={parca.operasyonlar} yazabilir={yazabilir} duzenle={(op) => { pencereYaz({ tur: 'yapi', op }); }} />)}
-      {adim === 'risk' && <PfmeaSekmesi parca={parca} />}
-      {adim === 'sonuc' && (pfmea === null ? <DurumKutusu durum="bos" mesaj="Sonuç için önce PFMEA'yı planlamayla başlatın." />
-        : <PfmeaSonuc no={no} veri={veri} pfmea={pfmea} yazabilir={yazabilir} />)}
       {pencere?.tur === 'planlama' && <PlanlamaFormu no={no} pfmea={pfmea} kapat={() => { pencereYaz(null); }} />}
-      {pencere?.tur === 'yapi' && pfmea !== null && <YapiFormu no={no} veri={veri} pfmea={pfmea} op={pencere.op} kapat={() => { pencereYaz(null); }} />}
+      {pencere?.tur === 'ap' && <ApTablosuFormu kurallar={veri.apKurallari} kapat={() => { pencereYaz(null); }} />}
+      {pfmea !== null && pencere?.tur === 'yapi' && <YapiFormu no={no} veri={veri} pfmea={pfmea} op={pencere.op} kapat={() => { pencereYaz(null); }} />}
+      {pencere?.tur === 'satir' && (
+        <PfmeaFormu malzemeNo={no} veri={veri} operasyonlar={parca.operasyonlar} satir={pencere.satir} {...(pencere.opNo === null ? {} : { opNo: pencere.opNo })}
+          kapat={() => { pencereYaz(null); }} />
+      )}
+      {pfmea !== null && pencere?.tur === 'sil' && (
+        <OnayPenceresi acik baslik="Hata zinciri silinsin mi?" onayMetni="Sil" tehlikeli yukleniyor={siliniyor} vazgec={() => { pencereYaz(null); }}
+          onayla={() => {
+            siliniyorYaz(true);
+            void pfmeaYaz(no, { surum: pfmea.surum, satirlar: listeKur(pfmea.satirlar, pencere.satir.sira, null) })
+              .then(async () => { await istemci.invalidateQueries({ queryKey: anahtarlar.pfmea(no) }); bildirim.bildir('tamam', 'Hata zinciri silindi.'); pencereYaz(null); })
+              .catch((e: unknown) => { bildirim.bildir('hata', hataIletisi(e, 'PFMEA kaydedilemedi.')); })
+              .finally(() => { siliniyorYaz(false); });
+          }}>
+          <p>"{pencere.satir.hataTuru}" zinciri PFMEA'dan çıkar; kayıt yeni sürüm açar.</p>
+        </OnayPenceresi>
+      )}
+      {pfmea !== null && (
+        <Pencere acik={pencere?.tur === 'yayin'} kapat={() => { pencereYaz(null); }} baslik="Yayın ve revizyonlar" tur="yan">
+          <PfmeaSonuc no={no} veri={veri} pfmea={pfmea} yazabilir={yazabilir} />
+        </Pencere>
+      )}
     </>
+  );
+
+  if (pfmea === null) {
+    return (
+      <div className="tc-proses-pf">
+        <DurumKutusu durum="bos" mesaj="Bu parçada PFMEA başlatılmadı. PFMEA zorunlu değildir; müşteri ya da APQP projesi isterse başlatılır." />
+        <div className="tc-proses-pf-arac">
+          {yazabilir && <Dugme tur="birincil" simge="plus" onClick={() => { pencereYaz({ tur: 'planlama' }); }}>PFMEA başlat</Dugme>}
+          {apDugmesi}
+        </div>
+        {pencereler}
+      </div>
+    );
+  }
+
+  const adimlar = rotaAdimlari(parca.operasyonlar, pfmea);
+  const son = pfmea.yayinlar.at(-1);
+  return (
+    <div className="tc-proses-pf">
+      <div className="tc-proses-pf-arac tc-proses-pf-ust">
+        <Dugme simge="download" disabled={pfmea.satirlar.length === 0} onClick={() => { pfmeaCsv(veri, parca, pfmea.satirlar); }}>CSV</Dugme>
+        {apDugmesi}
+        <Dugme simge="lock" onClick={() => { pencereYaz({ tur: 'yayin' }); }}>{yazabilir ? 'Yayınla' : 'Revizyonlar'}</Dugme>
+        {yazabilir && <Dugme tur="birincil" simge="plus" onClick={() => { pencereYaz({ tur: 'satir', satir: null, opNo: null }); }}>Zincir ekle</Dugme>}
+      </div>
+      {veri.apKurallari.length === 0 && (
+        <p className="tc-proses-uyari" data-ton="bilgi">
+          <Simge ad="help" />Eylem önceliği tablosu boş: öncelik hesaplanmaz. Tabloyu yönetici "Öncelik tablosu" düğmesiyle girer.
+        </p>
+      )}
+      <section className="tc-proses-pf-bolum" aria-labelledby="pf-b1">
+        <h3 id="pf-b1" className="tc-proses-pf-bolum-bas">1 · Planlama</h3>
+        <Planlama pfmea={pfmea} yazabilir={yazabilir} ac={() => { pencereYaz({ tur: 'planlama' }); }} />
+      </section>
+      <section className="tc-proses-pf-bolum" aria-labelledby="pf-b2">
+        <h3 id="pf-b2" className="tc-proses-pf-bolum-bas">
+          2 · Rota <small>{adimlar.length} adım · fason {adimlar.filter((a) => a.fason).length} · zincirsiz {adimlar.filter((a) => !pfmea.satirlar.some((s) => s.opNo === a.opNo)).length}</small>
+        </h3>
+        <Rota adimlar={adimlar} pfmea={pfmea} yazabilir={yazabilir} yapi={(a) => { pencereYaz({ tur: 'yapi', op: { opNo: a.opNo, ad: a.ad } }); }} />
+      </section>
+      <section className="tc-proses-pf-bolum" aria-labelledby="pf-b3">
+        <h3 id="pf-b3" className="tc-proses-pf-bolum-bas">3 · Hata zincirleri <small>adım 4-6 tek tabloda{son === undefined ? '' : ` · son yayın Rev ${String(son.revizyon)}`}</small></h3>
+        {pfmea.satirlar.length === 0 && adimlar.length === 0 ? <DurumKutusu durum="bos" mesaj="PFMEA'da henüz hata zinciri yok." /> : (
+          <PfmeaMatrisi parca={parca} veri={veri} pfmea={pfmea} yazabilir={yazabilir}
+            duzenle={(s) => { pencereYaz({ tur: 'satir', satir: s, opNo: null }); }}
+            ekle={(opNo) => { pencereYaz({ tur: 'satir', satir: null, opNo }); }}
+            sil={(s) => { pencereYaz({ tur: 'sil', satir: s }); }} />
+        )}
+      </section>
+      {pencereler}
+    </div>
   );
 }
 
-// PFMEA sayfası (3923-2, 3923-4): AIAG-VDA yedi adım; parça adreste (?malzemeNo=).
+// PFMEA sayfası (3923-2, 3923-4, 4053): AIAG-VDA yedi adım tek ekranda; parça adreste (?malzemeNo=).
 export function PfmeaSayfasi() {
   const [arama, aramaYaz] = useSearchParams();
   const no = adrestekiParca(arama.get('malzemeNo'));
@@ -309,7 +351,7 @@ export function PfmeaSayfasi() {
         {no === null ? <DurumKutusu durum="bos" mesaj="PFMEA'sını görmek için parça seçin." />
           : hata !== null ? <DurumKutusu durum="hata" hata={hata} yenile={() => { void parcaSorgusu.refetch(); void pfmeaSorgusu.refetch(); }} />
           : parcaSorgusu.data === undefined || pfmeaSorgusu.data === undefined ? <DurumKutusu durum="yukleniyor" />
-          : <Adimlar key={no} parca={parcaSorgusu.data} veri={pfmeaSorgusu.data} />}
+          : <PfmeaEkrani key={no} parca={parcaSorgusu.data} veri={pfmeaSorgusu.data} />}
       </div>
     </Kart>
   );

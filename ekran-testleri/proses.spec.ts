@@ -249,49 +249,44 @@ const PFMEA = {
   balonlar: [{ no: 3, nominal: '12 +0,1', sinif: null, kritik: false }, { no: 4, nominal: 'Ra 0,8', sinif: 'SC', kritik: false }],
 };
 
-test('PFMEA sayfası: tek matris operasyon grubunda, satır geniş ekranda yan panelde, telefonda pencerede; S/O/D düğmeleri; yatay taşma yok', async ({ page, ag, ac }, bilgi) => {
+test('PFMEA sayfası (4053): planlama, rota ve hata zincirleri tek sayfada; fason adım matriste; geniş ekranda tablo, telefonda kart; yatay taşma yok', async ({ page, ag, ac }, bilgi) => {
   await page.route('**/api/proses/parca?*', (r) => r.fulfill({ json: CEVAP }));
   await page.route('**/api/proses/pfmea?*', (r) => r.fulfill({ json: PFMEA }));
   await ac('/proses/pfmea?malzemeNo=1');
-  const matris = page.getByRole('table', { name: 'PFMEA matrisi' });
-  await expect(matris.getByText(/OP 30 · Freze son işleme · 1 zincir · 1 Yüksek/)).toBeVisible();
-  await expect(matris.getByText('Cep derinliği üst sınır dışı')).toBeVisible();
+  const dar = bilgi.project.name === 'g360';
+  await expect(page.getByRole('heading', { name: /1 · Planlama/ })).toBeVisible();
+  await expect(page.getByRole('heading', { name: /3 · Hata zincirleri/ })).toBeVisible();
+  const rota = page.getByRole('list', { name: 'Rota adımları' });
+  await expect(rota.getByRole('listitem')).toHaveCount(3);
+  await expect(rota.getByRole('listitem').filter({ hasText: 'Isıl işlem' }).getByText('Fason', { exact: true })).toBeVisible();
+  const zincirler = dar ? page.locator('[aria-label="PFMEA zincirleri"]') : page.getByRole('table', { name: 'PFMEA matrisi' });
+  await expect(zincirler.getByText('OP 30 · Freze son işleme').first()).toBeVisible();
+  await expect(zincirler.getByText('OP 20 · Isıl işlem').first(), 'fason adım matriste').toBeVisible();
+  await expect(zincirler.getByText('Cep derinliği üst sınır dışı')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Öncelik tablosu' })).toBeVisible();
-  // Arayüz bakışı 3923-3: dar ekranda araç düğmeleri tek satır, matris ilk ekranda başlar.
-  const ilk = await matris.boundingBox();
-  if (bilgi.project.name === 'g360') expect(ilk!.y, 'matris ilk ekranda').toBeLessThan(560);
   expect((await tasmaOlc(page)).belge, 'yatay taşma').toBeLessThanOrEqual(0);
   expect(await kesilenIcerikBasliklari(page)).toEqual([]);
-  // Arayüz bakışı 3966: süzgeç düğmeleri sarar, iç kaydırıcıya taşmaz.
   const genislik = page.viewportSize()!.width;
   for (const d of await page.getByRole('group', { name: 'Göster' }).getByRole('button').all()) {
     const k = await d.boundingBox();
     expect(k!.x + k!.width, 'süzgeç düğmesi ekranda').toBeLessThanOrEqual(genislik);
   }
   await page.screenshot({ path: bilgi.outputPath('proses-pfmea.png'), fullPage: true });
-  await matris.getByText('Cep derinliği üst sınır dışı').click();
-  const form = bilgi.project.name === 'g360'
-    ? page.getByRole('dialog', { name: /Hata zinciri · Cep derinliği/ })
-    : page.getByRole('region', { name: 'Cep derinliği üst sınır dışı formu' });
-  await expect(form.getByText('Yüksek', { exact: true })).toBeVisible();
-  if (bilgi.project.name !== 'g360') {
-    await expect(form.getByText('Öncelik Yüksek ama aksiyon ya da aksiyonsuz bırakma gerekçesi yazılmadı.')).toBeVisible();
-    await expect(matris, 'panel açıkken matris görünür').toBeVisible();
+  await page.getByRole('group', { name: 'Göster' }).getByRole('button', { name: /^Fason/ }).click();
+  await expect(zincirler.getByText('Cep derinliği üst sınır dışı'), 'fason süzgeci yalnız fason adım').toHaveCount(0);
+  await page.getByRole('group', { name: 'Göster' }).getByRole('button', { name: /^Hepsi/ }).click();
+  if (dar) {
+    await zincirler.getByRole('article').filter({ hasText: 'Cep derinliği üst sınır dışı' }).getByRole('button', { name: 'Düzenle' }).click();
+  } else {
+    await zincirler.getByRole('button', { name: 'Aksiyon · Cep derinliği üst sınır dışı · tam formda düzenle' }).click();
   }
+  const form = page.getByRole('dialog', { name: /Hata zinciri · Cep derinliği/ });
+  await expect(form.getByText('Öncelik Yüksek ama aksiyon ya da aksiyonsuz bırakma gerekçesi yazılmadı.').first()).toBeVisible();
   await expect(form.getByRole('button', { name: 'Şiddet (1-10): 9' })).toHaveAttribute('aria-pressed', 'true');
-  // Arayüz bakışı 3966: puan düğmeleri tam satır, ezilmez; 768'de form görünür alana gelir; 1280'de yan panelle AP sütunu görünür.
   const puan = await form.getByRole('button', { name: 'Şiddet (1-10): 9' }).boundingBox();
   expect(puan!.width, 'puan düğmesi genişliği').toBeGreaterThanOrEqual(24);
-  const sonraPuan = await form.getByRole('button', { name: 'Sonra şiddet: 10' }).boundingBox();
-  expect(sonraPuan!.width, 'sonraki puan düğmesi genişliği').toBeGreaterThanOrEqual(24);
-  if (bilgi.project.name === 'g768') expect((await form.boundingBox())!.y, 'form görünür alanda').toBeLessThan(page.viewportSize()!.height / 2);
-  if (bilgi.project.name === 'g1280') {
-    const ap = await matris.getByRole('columnheader', { name: 'AP' }).boundingBox();
-    expect(ap!.x + ap!.width, 'AP sütunu kaydırmadan görünür').toBeLessThanOrEqual((await form.boundingBox())!.x);
-  }
   await form.getByRole('button', { name: 'Aksiyon ekle' }).click();
   await expect(form.getByRole('group', { name: 'Aksiyon 1' })).toBeVisible();
-  // Aksiyon alanları kesilmez: tarih alanı en az 140 piksel (gg.aa.yyyy okunur).
   const tarih = await form.getByRole('group', { name: 'Aksiyon 1' }).getByLabel('Son gün').boundingBox();
   expect(tarih!.width, 'son gün alanı genişliği').toBeGreaterThanOrEqual(140);
   expect((await tasmaOlc(page)).belge, 'formda yatay taşma').toBeLessThanOrEqual(0);
@@ -303,24 +298,24 @@ test('PFMEA sayfası: tek matris operasyon grubunda, satır geniş ekranda yan p
 test.describe('PFMEA yazma yetkisi olmayan hesap', () => {
   // Planlama proses.oku alır, proses.pfmea-yaz ve proses.pfmea-ap-ayar almaz (3848-2 a): PFMEA okunur, ekleme ve düzenleme çizilmez.
   test.use({ hesap: 'ornek.planlama' });
-  test('zincirler, yapı ve planlama okunur; Hata zinciri ekle, düzenle, diğer işlemler, Öncelik tablosu, yapı ve planlama düzenleme yok', async ({ page, ag, ac }) => {
+  test('planlama, rota ve zincirler okunur; zincir ekle, hücre düzenleme, diğer işlemler, Öncelik tablosu, yapı ve yayınlama yok', async ({ page, ag, ac }, bilgi) => {
     await page.route('**/api/proses/parca?*', (r) => r.fulfill({ json: CEVAP }));
     await page.route('**/api/proses/pfmea?*', (r) => r.fulfill({ json: PFMEA }));
     await ac('/proses/pfmea?malzemeNo=1');
-    const matris = page.getByRole('table', { name: 'PFMEA matrisi' });
-    await expect(matris.getByText('Ön yüzde çapak')).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Hata zinciri ekle' })).toHaveCount(0);
-    await expect(matris.getByRole('button', { name: /diğer işlemler/ }), 'matriste diğer işlemler yok').toHaveCount(0);
-    await expect(page.getByRole('button', { name: 'Öncelik tablosu' })).toHaveCount(0);
-    await page.getByRole('tab', { name: /Yapı ve işlev/ }).click();
-    await expect(page.getByRole('list', { name: 'Yapı ağacı' }).getByText('ORN-F02 freze')).toBeVisible();
-    await expect(page.getByRole('button', { name: /yapısını düzenle/ })).toHaveCount(0);
-    await page.getByRole('tab', { name: /Planlama/ }).click();
+    const zincirler = bilgi.project.name === 'g360' ? page.locator('[aria-label="PFMEA zincirleri"]') : page.getByRole('table', { name: 'PFMEA matrisi' });
+    await expect(zincirler.getByText('Ön yüzde çapak')).toBeVisible();
     await expect(page.getByText('Deneme Proses (Lider), Deneme Kalite')).toBeVisible();
-    await expect(page.getByRole('button', { name: /Planlamayı düzenle|PFMEA başlat/ })).toHaveCount(0);
-    await page.getByRole('tab', { name: /7 Sonuç/ }).click();
-    await expect(page.getByRole('heading', { name: 'Revizyonlar' })).toBeVisible();
-    await expect(page.getByRole('button', { name: /olarak yayınla/ })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Zincir ekle' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: /için zincir ekle/ })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: /· düzenle$|tam formda düzenle/ })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: /diğer işlemler/ })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Öncelik tablosu' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: /yapı ve işlev/ })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Düzenle', exact: true })).toHaveCount(0);
+    await page.getByRole('button', { name: 'Revizyonlar' }).click();
+    const yayin = page.getByRole('dialog', { name: 'Yayın ve revizyonlar' });
+    await expect(yayin.getByRole('heading', { name: 'Revizyonlar', exact: true })).toBeVisible();
+    await expect(yayin.getByRole('button', { name: /olarak yayınla/ })).toHaveCount(0);
     expect(ag.hatalar).toEqual([]);
     expect(ag.yazmalar).toEqual([]);
   });

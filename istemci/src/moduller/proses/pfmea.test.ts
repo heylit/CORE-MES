@@ -16,7 +16,9 @@ describe('PFMEA yardımcıları (3848-2)', () => {
     expect(pfmeaSuz(liste, 'yuksek').map((x) => x.sira)).toEqual([3, 4]);
     expect(pfmeaSuz(liste, 'acik').map((x) => x.sira)).toEqual([4]);
     expect(pfmeaSuz(liste, 'hepsi').map((x) => x.sira)).toEqual([1, 2, 3, 4]);
-    expect(sayac(liste)).toEqual({ yuksek: 2, acik: 1, hepsi: 4 });
+    expect(sayac(liste)).toEqual({ yuksek: 2, acik: 1, fason: 0, hepsi: 4 });
+    expect(pfmeaSuz(liste, 'fason', new Set([10]))).toHaveLength(4);
+    expect(pfmeaSuz(liste, 'fason', new Set([20]))).toEqual([]);
   });
   it('PFM-2 uyarılar: Yüksek ve aksiyonsuz; Yüksek ve sınıfsız balon (kritik değil); rotada olmayan operasyon', () => {
     const balonlar = [{ no: 1, nominal: 'Ø10', sinif: null, kritik: false }, { no: 2, nominal: 'Ø20', sinif: 'CC' as const, kritik: false }, { no: 3, nominal: 'Ø30', sinif: null, kritik: true }];
