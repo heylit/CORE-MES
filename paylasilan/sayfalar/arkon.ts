@@ -2,7 +2,8 @@ import type { IkinciMenuTanimi, SayfaTanimi } from '../sayfa-tanimi.ts';
 
 // Arkon MES tek sayfadır; Arkon'un kendi sayfaları bu sayfanın ikinci menüsündedir (/arkon/<sayfa>).
 export const ARKON_SAYFALARI = [
-  { yol: '/arkon', islem: 'sayfa.arkon', baslik: 'Üretim Hazırlık', simge: 'cube', grup: 'Üretim', sira: 30 },
+  // Kuyruk yetkisi de açar (4082): sayfa.arkon'u olmayan (operatör) içinde yalnız salt okunur Plan Kuyruğu'nu görür.
+  { yol: '/arkon', islem: 'sayfa.arkon', veya: ['sayfa.kuyruk'], baslik: 'Üretim Hazırlık', simge: 'cube', grup: 'Üretim', sira: 30 },
   // Arkon'un operatör ekranı ana menüde kendi adıyla: operatör Arkon MES menüsünden geçmeden açar.
   { yol: '/uretim-terminali', islem: 'sayfa.uretim-terminali', baslik: 'Üretim Terminali', simge: 'gauge', grup: 'Üretim', sira: 25 },
 ] as const satisfies readonly SayfaTanimi[];
@@ -14,15 +15,6 @@ export const URETIM_TERMINALI_IKINCI_MENU = {
   simge: 'gauge',
   cerceveli: true,
   gruplar: [{ maddeler: [{ anahtar: 'operator', baslik: 'Operatör', yol: '/uretim-terminali', simge: 'gauge', islem: 'sayfa.uretim-terminali' }] }],
-} as const satisfies IkinciMenuTanimi;
-
-// Kuyruk sayfası (paylasilan/sayfalar/kuyruk.ts) Arkon'un Plan Kuyruğu'nu salt okunur açar; çerçeveli menü boşluksuz ve tam ekran düğmeli açmak içindir.
-export const KUYRUK_IKINCI_MENU = {
-  kok: '/kuyruk',
-  baslik: 'Kuyruk',
-  simge: 'layers',
-  cerceveli: true,
-  gruplar: [{ maddeler: [{ anahtar: 'kuyruk', baslik: 'Plan Kuyruğu', yol: '/kuyruk', simge: 'list', islem: 'sayfa.kuyruk' }] }],
 } as const satisfies IkinciMenuTanimi;
 
 // Madde anahtarı Arkon'daki adres işaretidir (operatör ekranınınki boştur, burada `operator`). Madde, sayfayı Arkon'un
@@ -39,7 +31,8 @@ export const ARKON_IKINCI_MENU = {
   gruplar: [
     { maddeler: [
       { anahtar: 'pano', baslik: 'Pano', yol: '/arkon/pano', simge: 'grid', islem: 'arkon.planlama', veya: PANO_ROLLERI },
-      { anahtar: 'planlama', baslik: 'Plan Kuyruğu', yol: '/arkon/planlama', simge: 'list', islem: 'arkon.planlama', veya: ['arkon.hazirlik', 'arkon.amir', 'arkon.yonetici'] },
+      // Kuyruk yetkisiyle gören, sıra yetkisi yoksa salt okunur görür (4082; ekran istemci arkon/yeni/sayfalar.ts planKuyruguSaltMi).
+      { anahtar: 'planlama', baslik: 'Plan Kuyruğu', yol: '/arkon/planlama', simge: 'list', islem: 'arkon.planlama', veya: ['arkon.hazirlik', 'arkon.amir', 'arkon.yonetici', 'sayfa.kuyruk'] },
     ] },
     { baslik: 'Hazırlık', maddeler: [
       { anahtar: 'hazirlik', baslik: 'Üretim Terminali Hazırlık', yol: '/arkon/hazirlik', simge: 'layers', islem: 'arkon.hazirlik', veya: ['arkon.planlama', 'arkon.yonetici'] },

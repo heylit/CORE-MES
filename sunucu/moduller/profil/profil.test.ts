@@ -297,6 +297,19 @@ describe('profil ve şikayet/istek/öneri kutusu (gerçek PostgreSQL, gerçek gi
       /profil_menu_tercihi_sayfalar_sinir/,
     );
   });
+  // 4082: Üretim Hazırlık'ı Kuyruk yetkisi de açar (sayfanın `veya` işlemi); sık kullanılanlar istemci menüsüyle aynı ölçüdedir.
+  test('4082: yalnız Kuyruk yetkisi olan Üretim Hazırlık\'ı sık kullanılanlara ekler; ikisi de olmayanda düşer', async () => {
+    await kisiEkle('kuyrukcu', 'operator');
+    await kisiEkle('sevkiyatci', 'sevkiyat');
+    const kuyrukcu = await menuSec('kuyrukcu', { sayfalar: ['/arkon'], surum: 0 });
+    assert.equal(kuyrukcu.durum, 200, JSON.stringify(kuyrukcu.govde));
+    assert.deepEqual(kuyrukcu.govde, { sayfalar: ['/arkon'], surum: 1 });
+    assert.deepEqual((await menu('kuyrukcu')).sayfalar, ['/arkon']);
+    const sevkiyatci = await menuSec('sevkiyatci', { sayfalar: ['/arkon'], surum: 0 });
+    assert.equal(sevkiyatci.durum, 200, JSON.stringify(sevkiyatci.govde));
+    assert.deepEqual(sevkiyatci.govde, { sayfalar: [], surum: 1 });
+  });
+
   test('PRF-7: iki uç yalnız oturumdaki kişinin kaydını okur ve yazar; başkasının kimliği yolda, sorguda ya da gövdede seçilemez', async () => {
     const camOnce = await menu('cam');
     const satir = (ad: string) => o().sahip.tek<{ sayfalar: string[]; surum: number }>('SELECT sayfalar, surum FROM profil_menu_tercihi WHERE kisi_id = $1', [kisiler.get(ad)]);

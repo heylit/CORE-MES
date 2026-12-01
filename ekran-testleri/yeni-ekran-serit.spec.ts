@@ -46,16 +46,15 @@ for (const [yol, madde] of [['/recete-rota', 'Üretim emirleri'], ['/recete-rota
   });
 }
 
-// Üretim Hazırlık, Üretim Terminali, Kuyruk, Malzemeler ve Kalite Merkezi de öyle (553 1 a, 2; 979 a). Eski `/eski` adreslerinin
+// Üretim Hazırlık, Üretim Terminali, Malzemeler ve Kalite Merkezi de öyle (553 1 a, 2; 979 a). Eski `/eski` adreslerinin
 // yeni adrese gitmesi arkon, arkon-yeni ve uretim-terminali testlerinde sınanır (1392 a).
 const SERITLI = [
   ['/arkon/pano', 'Üretim Hazırlık', 'Pano'], ['/arkon/kalite', 'Üretim Hazırlık', 'Kalite onayları'],
   ['/uretim-terminali', 'Üretim Terminali', 'Operatör'],
-  ['/kuyruk', 'Kuyruk', 'Plan Kuyruğu'],
   ['/malzemeler', 'Malzeme Kataloğu', 'Katalog'], ['/malzemeler/ayarlar', 'Malzeme Kataloğu', 'Malzeme ayarları'],
   ['/kalite-merkezi/dof', 'Kalite Merkezi', 'DÖF'],
 ] as const;
-const TEK_MADDELI = new Set<string>(['Üretim Terminali', 'Kuyruk']);
+const TEK_MADDELI = new Set<string>(['Üretim Terminali']);
 for (const [yol, menuAdi, madde] of SERITLI) {
   test(`${yol}: yeni ekranda kabuğun şeridi durur`, async ({ page, ac }) => {
     await ac(yol);

@@ -4,7 +4,7 @@ import type { IkinciMenuTanimi } from './sayfa-tanimi.ts';
 import { AKIS_IKINCI_MENU, AKIS_SAYFALARI } from './sayfalar/akis.ts';
 import { MALZEME_IZI_IKINCI_MENU, MALZEME_IZI_SAYFALARI } from './sayfalar/malzeme-izi.ts';
 import { KAYNAK_IZI_IKINCI_MENU, KAYNAK_IZI_SAYFALARI } from './sayfalar/kaynak-izi.ts';
-import { ARKON_IKINCI_MENU, ARKON_SAYFALARI, KUYRUK_IKINCI_MENU, URETIM_TERMINALI_IKINCI_MENU } from './sayfalar/arkon.ts';
+import { ARKON_IKINCI_MENU, ARKON_SAYFALARI, URETIM_TERMINALI_IKINCI_MENU } from './sayfalar/arkon.ts';
 import { ATOLYE_IKINCI_MENU, ATOLYE_SAYFALARI } from './sayfalar/atolye.ts';
 import { AYARLAR_IKINCI_MENU, AYARLAR_SAYFALARI } from './sayfalar/ayarlar.ts';
 import { CIZELGE_SAYFALARI } from './sayfalar/cizelge.ts';
@@ -149,7 +149,6 @@ export const TUM_IKINCI_MENULER = [
   ROTA_IKINCI_MENU,
   VARDIYA_IKINCI_MENU,
   URETIM_TERMINALI_IKINCI_MENU,
-  KUYRUK_IKINCI_MENU,
   SEVKIYAT_IKINCI_MENU,
   SIPARISLER_IKINCI_MENU,
   BELGE_MERKEZI_IKINCI_MENU,
@@ -194,7 +193,7 @@ export const SAYFA_YOLLARI: readonly SayfaYolu[] = SAYFALAR.map((s) => s.yol);
 export const SAYFA_ISLEMLERI: readonly SayfaIslemi[] = TUM_SAYFALAR.map((s) => s.islem);
 
 // İstemci simge setiyle aynı doğrulamayı koşar; değer olarak yalnız bu dosyayı ithal edebilir.
-export { ikinciMenulerinHatalari, maddeGorunurMu, menudeGorunur } from './sayfa-tanimi.ts';
+export { ikinciMenulerinHatalari, kokIslemleri, maddeGorunurMu, menudeGorunur, sayfaGorunurMu, sayfaIslemleri } from './sayfa-tanimi.ts';
 export { acikModulDosyalari, kapaliModulYoluMu } from './kapali-moduller.ts';
 
 // Sistem Ayarları'ndan kapatılan sayfalar: yalnız görünürlüktür (menü, ana sayfa kartı, adresle açılış); uçlara dokunmaz.

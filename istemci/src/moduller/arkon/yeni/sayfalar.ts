@@ -2,6 +2,7 @@ import { lazy, type ComponentType, type LazyExoticComponent } from 'react';
 import type { IkinciMenuMaddesi } from '#paylasilan/sayfa-tanimi.ts';
 import { IKINCI_MENULER, maddeGorunurMu } from '#paylasilan/sayfalar.ts';
 import type { ArkonRolu } from '#paylasilan/sozlesme/arkon.ts';
+import { menuIslemleri } from '../../../ortak/rota/ikinci-menu.ts';
 import type { SimgeAdi } from '../../../ortak/tasarim/simgeler.ts';
 
 // Yeni Arkon ekranının sayfaları. Anahtar adres parçasıdır (/arkon/<anahtar>) ve eski Arkon'un adres işaretiyle aynıdır
@@ -72,9 +73,22 @@ export function sekmeMaddeleri(): SekmeMaddesi[] {
     .map((m) => ({ anahtar: m.anahtar, baslik: m.baslik, simge: m.simge as SimgeAdi, islem: m.islem, ...(m.veya ? { veya: m.veya } : {}) }));
 }
 
+// 4082: Üretim Hazırlık içinde geçerli işlemler. Kökü yalnız Kuyruk yetkisiyle (sayfa.kuyruk) gören (operatör; Telefon ya da İstasyon
+// profilli cihazda sayfa.arkon'u düşen kişi) yalnız Plan Kuyruğu'nu görür.
+export const KUYRUK_ISLEMI = 'sayfa.kuyruk';
+export const arkonIslemleri = (islemler: readonly string[]): readonly string[] => menuIslemleri(KOK, islemler);
+
+// 4082: Plan Kuyruğu'nu Kuyruk yetkisiyle gören, Üretim Hazırlık sayfası (sayfa.arkon) ya da Arkon'da Plan Kuyruğu sayfa yetkisi
+// (page.plan) yoksa salt okunur görür. Sıra ve istasyon yazımını yine sunucu arkon.kuyruk-sirala ve arkon.kuyruk-ata ile denetler.
+export function planKuyruguSaltMi(islemler: readonly string[], planSayfasiGorur: boolean): boolean {
+  return islemler.includes(KUYRUK_ISLEMI) && (!planSayfasiGorur || !islemler.includes('sayfa.arkon'));
+}
+
 // Rolün giriş sayfası kişinin Arkon rolündendir (sunucu rolü kişinin TMI rolünden çözer; ek Arkon işlemi değiştirmez, soru 38/49 A):
 // operatör operatör ekranından, Pano'yu görebilen öteki roller Pano'dan girer.
+// Üretim Hazırlık'ı yalnız Kuyruk yetkisiyle gören Plan Kuyruğu'ndan girer (4082): operatör terminale yönlenmez.
 export function arkonGirisSayfasi(rol: ArkonRolu, islemler: readonly string[]): ArkonSayfasi {
+  if (!islemler.includes('sayfa.arkon') && islemler.includes(KUYRUK_ISLEMI)) return 'planlama';
   if (rol === 'operator') return 'operator';
   const pano = sekmeMaddeleri().find((m) => m.anahtar === 'pano');
   return pano !== undefined && maddeGorunurMu(pano, islemler) ? 'pano' : 'operator';

@@ -188,14 +188,14 @@ describe('Kabuk', () => {
 
   it('bekletilen sayfanin ana menude, alt gezinmede ve Tumu listesinde baglantisi yoktur; adresinde basligi gorunur', () => {
     const bekletilen = SAYFALAR.filter((s) => !menudeGorunur(s));
-    expect(bekletilen.map((s) => s.yol)).toEqual(['/emirler', '/terminal', '/cizelge', '/matris', '/mesai', '/rota']);
+    expect(bekletilen.map((s) => s.yol)).toEqual(['/emirler', '/terminal', '/kuyruk', '/cizelge', '/matris', '/mesai', '/rota']);
     // Yalnız bekletilen ve bir görünür sayfa verilir: alt gezinmenin ilk dört yeri bekletileni dışarıda bırakamaz.
-    ciz(SAYFALAR.filter((s) => s.yol === '/terminal' || s.yol === '/kuyruk'), undefined, '/terminal');
+    ciz(SAYFALAR.filter((s) => s.yol === '/terminal' || s.yol === '/uretim-terminali'), undefined, '/terminal');
     const adresler = (kutu: HTMLElement) => within(kutu).getAllByRole('link').map((b) => b.getAttribute('href'));
-    expect(adresler(screen.getByRole('navigation', { name: 'Ana menü' }))).toEqual(['/', '/kuyruk']);
-    expect(adresler(screen.getByRole('navigation', { name: 'Alt gezinme' }))).toEqual(['/', '/kuyruk']);
+    expect(adresler(screen.getByRole('navigation', { name: 'Ana menü' }))).toEqual(['/', '/uretim-terminali']);
+    expect(adresler(screen.getByRole('navigation', { name: 'Alt gezinme' }))).toEqual(['/', '/uretim-terminali']);
     fireEvent.click(screen.getByRole('button', { name: 'Tümü' }));
-    expect(adresler(screen.getByRole('dialog', { name: 'Tüm sayfalar' }))).toEqual(['/', '/kuyruk']);
+    expect(adresler(screen.getByRole('dialog', { name: 'Tüm sayfalar' }))).toEqual(['/', '/uretim-terminali']);
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Terminal');
   });
 
@@ -302,12 +302,7 @@ describe('Kabuk', () => {
       expect(secili('Reçete ve Rota')).toBeNull();
       unmount();
     }
-    // Kuyruk ve Üretim Terminali'nin yeni ekranı (541) kendi ana menü satırını seçili tutar.
-    const { unmount: kuyrukKapat } = yeniCiz('/kuyruk');
-    expect(baslik()).toBe('Kuyruk');
-    expect(secili('Kuyruk')).toBe('page');
-    expect(secili('Üretim Hazırlık')).toBeNull();
-    kuyrukKapat();
+    // Üretim Terminali'nin yeni ekranı (541) kendi ana menü satırını seçili tutar (ayrı Kuyruk sayfası 4071'de kalktı).
     const { unmount: terminalKapat } = yeniCiz('/uretim-terminali');
     expect(baslik()).toBe('Üretim Terminali');
     expect(secili('Üretim Terminali')).toBe('page');
@@ -334,10 +329,10 @@ describe('Kabuk', () => {
 
   it('menu yalniz verilen sayfalari gosterir; kullanici adi ve cikis ust cubuktadir', () => {
     const cikis = vi.fn();
-    const gorunen = SAYFALAR.filter((s) => s.yol === '/arkon' || s.yol === '/kuyruk');
+    const gorunen = SAYFALAR.filter((s) => s.yol === '/arkon' || s.yol === '/uretim-terminali');
     ciz(gorunen, cikis);
     const menu = within(screen.getByRole('navigation', { name: 'Ana menü' }));
-    expect(menu.getAllByRole('link').map((b) => b.getAttribute('href'))).toEqual(['/', '/arkon', '/kuyruk']);
+    expect(menu.getAllByRole('link').map((b) => b.getAttribute('href'))).toEqual(['/', '/is-akisi', '/uretim-terminali', '/arkon']);
     expect(screen.getByText('Deneme Kişi')).toBeTruthy();
     // Seyrek kullanılanlar üst çubukta ayrı simge değildir, Hesap menüsündedir.
     const ust = within(screen.getByRole('banner'));
@@ -348,10 +343,10 @@ describe('Kabuk', () => {
   });
 
   it('rol listesi menude ayri durmaz: butun sayfalar acilir gruplardadir; sik kullanilan yoksa alt cubuk rol sirasini kullanir (1390 a, 2951)', () => {
-    const gorunen = SAYFALAR.filter((s) => ['/arkon', '/kuyruk', '/stok', '/plan'].includes(s.yol));
+    const gorunen = SAYFALAR.filter((s) => ['/arkon', '/uretim-terminali', '/stok', '/plan'].includes(s.yol));
     render(
       <MemoryRouter>
-        <Kabuk sayfalar={gorunen} kullaniciAdi="Deneme Kişi" cikis={() => undefined} menuSirasi={['/stok', '/kuyruk', '/cnc-kurulum']}><p>icerik</p></Kabuk>
+        <Kabuk sayfalar={gorunen} kullaniciAdi="Deneme Kişi" cikis={() => undefined} menuSirasi={['/stok', '/uretim-terminali', '/cnc-kurulum']}><p>icerik</p></Kabuk>
       </MemoryRouter>,
     );
     const menu = within(screen.getByRole('navigation', { name: 'Ana menü' }));
@@ -367,16 +362,16 @@ describe('Kabuk', () => {
     }
     // Görünmeyen sayfa rol listesinde olsa da çıkmaz.
     const alt = within(screen.getByRole('navigation', { name: 'Alt gezinme' }));
-    expect(alt.getAllByRole('link').map((b) => b.getAttribute('href'))).toEqual(['/', '/stok', '/kuyruk']);
+    expect(alt.getAllByRole('link').map((b) => b.getAttribute('href'))).toEqual(['/', '/stok', '/uretim-terminali']);
     fireEvent.click(screen.getByRole('button', { name: 'Tümü' }));
     const liste = within(screen.getByRole('dialog', { name: 'Tüm sayfalar' }));
     for (const s of gorunen) expect(liste.getByRole('link', { name: s.baslik })).toBeTruthy();
   });
 
   it('sik kullanilanlar menunun ustunde kisinin sirasiyla durur, gruplarda da kalir; acamadigi sayfa cikmaz; Kayit gir olmayan kiside alt cubuk ilk ucunu alir (2951)', () => {
-    const gorunen = SAYFALAR.filter((s) => ['/arkon', '/kuyruk', '/stok', '/plan'].includes(s.yol));
+    const gorunen = SAYFALAR.filter((s) => ['/arkon', '/uretim-terminali', '/stok', '/plan'].includes(s.yol));
     const istemci = new QueryClient();
-    istemci.setQueryData(menuTercihiAnahtari, { sayfalar: ['/plan', '/cnc-kurulum', '/kuyruk', '/arkon', '/stok'], surum: 3 });
+    istemci.setQueryData(menuTercihiAnahtari, { sayfalar: ['/plan', '/cnc-kurulum', '/uretim-terminali', '/arkon', '/stok'], surum: 3 });
     render(
       <QueryClientProvider client={istemci}>
         <MemoryRouter>
@@ -385,22 +380,22 @@ describe('Kabuk', () => {
       </QueryClientProvider>,
     );
     const sik = within(screen.getByRole('group', { name: 'Sık kullanılanlar' }));
-    expect(sik.getAllByRole('link').map((b) => b.getAttribute('href'))).toEqual(['/plan', '/kuyruk', '/arkon', '/stok']);
+    expect(sik.getAllByRole('link').map((b) => b.getAttribute('href'))).toEqual(['/plan', '/uretim-terminali', '/arkon', '/stok']);
     const menu = within(screen.getByRole('navigation', { name: 'Ana menü' }));
     for (const s of gorunen) expect(menu.getAllByRole('link', { name: s.baslik })).toHaveLength(2);
     const alt = within(screen.getByRole('navigation', { name: 'Alt gezinme' }));
-    expect(alt.getAllByRole('link').map((b) => b.getAttribute('href'))).toEqual(['/', '/plan', '/kuyruk', '/arkon']);
+    expect(alt.getAllByRole('link').map((b) => b.getAttribute('href'))).toEqual(['/', '/plan', '/uretim-terminali', '/arkon']);
   });
 
   it('Menuyu duzenle: secim, siralama ve rol onerisi; Kaydet secimi surumuyle gonderir; yalniz kisinin sayfalari listelenir (2951)', async () => {
-    const gorunen = SAYFALAR.filter((s) => ['/arkon', '/kuyruk', '/stok', '/plan'].includes(s.yol));
+    const gorunen = SAYFALAR.filter((s) => ['/arkon', '/uretim-terminali', '/stok', '/plan'].includes(s.yol));
     const istemci = new QueryClient();
     istemci.setQueryData(menuTercihiAnahtari, { sayfalar: [], surum: 2 });
-    const post = vi.spyOn(api, 'post').mockResolvedValue({ sayfalar: ['/kuyruk', '/stok', '/plan'], surum: 3 });
+    const post = vi.spyOn(api, 'post').mockResolvedValue({ sayfalar: ['/uretim-terminali', '/stok', '/plan'], surum: 3 });
     render(
       <QueryClientProvider client={istemci}>
         <MemoryRouter>
-          <Kabuk sayfalar={gorunen} kullaniciAdi="Deneme Kişi" cikis={() => undefined} menuSirasi={['/stok', '/kuyruk', '/cnc-kurulum']}><p>icerik</p></Kabuk>
+          <Kabuk sayfalar={gorunen} kullaniciAdi="Deneme Kişi" cikis={() => undefined} menuSirasi={['/stok', '/uretim-terminali', '/cnc-kurulum']}><p>icerik</p></Kabuk>
         </MemoryRouter>
       </QueryClientProvider>,
     );
@@ -415,16 +410,16 @@ describe('Kabuk', () => {
     fireEvent.click(pencere.getByRole('button', { name: 'Rolümün önerisi' }));
     const sira = () => within(pencere.getByRole('list')).getAllByRole('listitem').map((l) => l.textContent);
     const ad = (yol: string) => gorunen.find((s) => s.yol === yol)?.baslik ?? '';
-    expect(sira()).toEqual([ad('/stok'), ad('/kuyruk')]);
+    expect(sira()).toEqual([ad('/stok'), ad('/uretim-terminali')]);
     fireEvent.click(pencere.getByRole('checkbox', { name: ad('/plan') }));
-    fireEvent.click(pencere.getByRole('button', { name: `${ad('/kuyruk')} yukarı` }));
-    expect(sira()).toEqual([ad('/kuyruk'), ad('/stok'), ad('/plan')]);
+    fireEvent.click(pencere.getByRole('button', { name: `${ad('/uretim-terminali')} yukarı` }));
+    expect(sira()).toEqual([ad('/uretim-terminali'), ad('/stok'), ad('/plan')]);
     expect(pencere.queryByRole('status')).toBeNull();
     await act(async () => { fireEvent.click(pencere.getByRole('button', { name: 'Kaydet' })); });
-    expect(post).toHaveBeenCalledWith('/profil/menu-sec', { sayfalar: ['/kuyruk', '/stok', '/plan'], surum: 2 }, expect.objectContaining({ istekKimligi: expect.any(String) }));
+    expect(post).toHaveBeenCalledWith('/profil/menu-sec', { sayfalar: ['/uretim-terminali', '/stok', '/plan'], surum: 2 }, expect.objectContaining({ istekKimligi: expect.any(String) }));
     expect(screen.queryByRole('dialog', { name: 'Menüyü düzenle' })).toBeNull();
     const sik = within(screen.getByRole('group', { name: 'Sık kullanılanlar' }));
-    expect(sik.getAllByRole('link').map((b) => b.getAttribute('href'))).toEqual(['/kuyruk', '/stok', '/plan']);
+    expect(sik.getAllByRole('link').map((b) => b.getAttribute('href'))).toEqual(['/uretim-terminali', '/stok', '/plan']);
     post.mockRestore();
   });
 
@@ -460,11 +455,11 @@ describe('Kabuk', () => {
   });
 
   it('acik sayfanin grubu acik gelir (2946)', () => {
-    const gorunen = SAYFALAR.filter((s) => ['/kuyruk', '/stok', '/plan'].includes(s.yol));
+    const gorunen = SAYFALAR.filter((s) => ['/uretim-terminali', '/stok', '/plan'].includes(s.yol));
     const plan = gorunen.find((s) => s.yol === '/plan');
     render(
       <MemoryRouter initialEntries={['/plan']}>
-        <Kabuk sayfalar={gorunen} kullaniciAdi="Deneme Kişi" cikis={() => undefined} menuSirasi={['/stok', '/kuyruk']}><p>icerik</p></Kabuk>
+        <Kabuk sayfalar={gorunen} kullaniciAdi="Deneme Kişi" cikis={() => undefined} menuSirasi={['/stok', '/uretim-terminali']}><p>icerik</p></Kabuk>
       </MemoryRouter>,
     );
     const menu = within(screen.getByRole('navigation', { name: 'Ana menü' }));
@@ -478,11 +473,11 @@ describe('Kabuk', () => {
   });
 
   it('grup basligi simgeli seritte de dugmedir: adi ipucu ve erisilebilir ad, grubun simgesiyle cizilir (2946)', () => {
-    const gorunen = SAYFALAR.filter((s) => ['/kuyruk', '/stok', '/plan'].includes(s.yol));
+    const gorunen = SAYFALAR.filter((s) => ['/uretim-terminali', '/stok', '/plan'].includes(s.yol));
     const plan = gorunen.find((s) => s.yol === '/plan');
     render(
       <MemoryRouter>
-        <Kabuk sayfalar={gorunen} kullaniciAdi="Deneme Kişi" cikis={() => undefined} menuSirasi={['/stok', '/kuyruk']}><p>icerik</p></Kabuk>
+        <Kabuk sayfalar={gorunen} kullaniciAdi="Deneme Kişi" cikis={() => undefined} menuSirasi={['/stok', '/uretim-terminali']}><p>icerik</p></Kabuk>
       </MemoryRouter>,
     );
     const grup = within(screen.getByRole('navigation', { name: 'Ana menü' })).getByRole('button', { name: plan?.grup ?? '' });
@@ -589,8 +584,8 @@ describe('Kabuk', () => {
       r.unmount();
       return sonuc;
     };
-    expect(tekMi('/kuyruk', ['ornek.oku'])).toEqual([true, true]);
-    expect(tekMi('/kuyruk', ['ornek.oku', 'ornek.ek'])).toEqual([true, false]);
+    expect(tekMi('/uretim-terminali', ['ornek.oku'])).toEqual([true, true]);
+    expect(tekMi('/uretim-terminali', ['ornek.oku', 'ornek.ek'])).toEqual([true, false]);
     expect(tekMi('/stok', ['ornek.oku'])).toEqual([true, false]);
   });
   it('menuyu daralt dugmesi ve Ctrl+B ana menuyu simge seridine daraltir, geri acar; tercih tarayicida kalir (682 a)', () => {

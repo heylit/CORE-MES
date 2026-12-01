@@ -38,7 +38,8 @@ describe('yeni ekran menü satırları', () => {
     for (const ad of ['Kuyruk (yeni)', 'Reçete ve Rota (yeni)', 'Planlama (yeni)', 'Üretim Terminali (yeni)', 'Üretim Hazırlık (yeni)']) {
       expect(within(menu).queryByRole('link', { name: ad }), ad).toBeNull();
     }
-    expect(within(menu).getByRole('link', { name: 'Kuyruk' }).getAttribute('href')).toBe('/kuyruk');
+    // Ayrı Kuyruk sayfası kalktı (4071): ana menüde /kuyruk satırı yoktur.
+    expect(within(menu).queryAllByRole('link').some((b) => b.getAttribute('href') === '/kuyruk')).toBe(false);
   });
 
   it('yönetici olmayan kişi, modül sayfalarının işlemleri olsa da satırları görmez', () => {
