@@ -22,7 +22,8 @@ function ProgramKarti({ p, op, seciliRevizyon, yazabilir, onaylayabilir, geri, d
     <section className="tc-proses-nc-kart" aria-label={`${p.ad} programı`}>
       <div className="tc-proses-nc-kb">
         <Dugme simge="back" className="tc-proses-geri" onClick={geri}>Liste</Dugme>
-        <h3 className="tc-proses-nc-ad"><Simge ad="file" /><span>{p.ad}</span></h3>
+        <h3 className="tc-proses-nc-ad"><Simge ad="file" /><span>{p.programKimligi ?? p.ad}</span></h3>
+        {p.programKimligi === null && <Rozet ton="uyari" gorunum="cizgi">Kimlik yok</Rozet>}
         <Rozet ton={NC_DURUM[p.durum].ton} gorunum="cizgi">{NC_DURUM[p.durum].metin}</Rozet>
         {kapsam(p)}
         {(yazabilir || (onaylayabilir && p.durum === 'dogrulandi')) && (
@@ -42,6 +43,7 @@ function ProgramKarti({ p, op, seciliRevizyon, yazabilir, onaylayabilir, geri, d
       <dl className="tc-proses-alanlar">
         {p.durum === 'onayli' && <div><dt>Onay</dt><dd>{p.onay === null ? 'Onaylayan kayıtlı değil' : `${p.onaylayan ?? '—'} · ${zaman(p.onay)}`}</dd></div>}
         {p.durum === 'dogrulandi' && <div><dt>Onay</dt><dd>Üretim müdürü onayı bekliyor</dd></div>}
+        {p.programKimligi !== null && p.programKimligi !== p.ad && <div><dt>Tezgâhtaki ad</dt><dd className="tc-proses-mono">{p.ad}</dd></div>}
         <div><dt>Operasyon</dt><dd>OP {p.opNo}{op === null ? ' · rotada yok' : ` · ${op.ad}`}</dd></div>
         <div><dt>Tezgâh · kontrol</dt><dd>{p.makine?.kod ?? '—'} · {p.kontrol === null ? '—' : NC_KONTROL[p.kontrol]}</dd></div>
         <div><dt>CAM</dt><dd>{p.camYazilimi ?? '—'}{p.camDosyasi !== null && <><br /><span className="tc-proses-mono">{p.camDosyasi}</span></>}</dd></div>
@@ -100,7 +102,7 @@ export function NcSekmesi({ veri, eskiYap, onayla }: { veri: ProsesParcaCevabi; 
             {g.programlar.map((p) => (
               <button key={p.id} type="button" className="tc-proses-nc-satir" aria-pressed={secili?.id === p.id}
                 onClick={() => { secilenYaz(p.id); ayrintiYaz(true); }}>
-                <span className="tc-proses-mono">{p.ad}</span>
+                <span className="tc-proses-mono">{p.programKimligi ?? p.ad}</span>
                 <Rozet ton={NC_DURUM[p.durum].ton} gorunum="cizgi">{NC_DURUM[p.durum].metin}</Rozet>
                 <small>{p.makine?.kod ?? 'Tezgâh yok'} · {p.takimlar.length} takım · {p.revizyonKodu === null ? TUM_REVIZYONLAR : `Rev ${p.revizyonKodu}`}</small>
               </button>
@@ -129,7 +131,8 @@ export function NcSekmesi({ veri, eskiYap, onayla }: { veri: ProsesParcaCevabi; 
           )}
       </div>
       {pencere !== null && (
-        <NcFormu malzemeNo={veri.malzeme.no} opNo={pencere.opNo} opAdi={pencere.opAdi} program={pencere.program}
+        <NcFormu hedef={{ malzemeNo: veri.malzeme.no, opNo: pencere.opNo, onRota: null, baslik: `${veri.malzeme.kod} · OP ${String(pencere.opNo)}${pencere.opAdi === '' ? '' : ` · ${pencere.opAdi}`}` }}
+          program={pencere.program}
           revizyonlar={veri.revizyonlar} seciliRevizyon={veri.seciliRevizyon} kapat={() => { pencereYaz(null); }} />
       )}
     </div>
