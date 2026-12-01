@@ -20,7 +20,7 @@ import { kayitAramaKaynaklari as kisiKaynaklari } from '../kisiler/disari.ts';
 import { kayitAramaKaynaklari as firmaKaynaklari } from '../musteri-tedarikci/disari.ts';
 import { kisiAdlari, kisininRolleri } from '../kisiler/disari.ts';
 import {
-  KATEGORI_YOK, KAYIT_YOK, SABLON_YOK, numaraBasi, ortakDosyaAdi, ortakDosyayaGider, HIZMETE_OZEL_ILETISI, siradakiNumara, baglamCevaplari, cevapHatalari, dolduranRolReddi, onayReddi, secimKaynagi, secimSatiri, doldurmaReddi, sablonHatalari, satirSonuclari, yazmaReddi,
+  KATEGORI_YOK, KAYIT_YOK, SABLON_YOK, numaraBasi, ortakDosyaAdi, siradakiNumara, baglamCevaplari, cevapHatalari, dolduranRolReddi, onayReddi, secimKaynagi, secimSatiri, doldurmaReddi, sablonHatalari, satirSonuclari, yazmaReddi,
 } from './kurallar.ts';
 import * as sorgular from './sorgular.ts';
 import { TEMEL_SABLONLAR, temelSablon } from './temel-sablonlar.ts';
@@ -202,7 +202,6 @@ export async function ortakDosyayaEkle(
   if (s === null) throw bulunamadi(SABLON_YOK);
   const son = await sorgular.sonYayin(db, sablonId);
   if (son === null || son.surum_id !== revId) throw gecersiz('Yalnız son yayınlanan revizyon Ortak Dosyalar\'a eklenir.');
-  if (!ortakDosyayaGider(icerikOku(son.icerik))) throw gecersiz(HIZMETE_OZEL_ILETISI);
   if (s.kategori_id === null) throw gecersiz('Formun bölümü yok; önce bölüm seçin.');
   const dosyaAdi = ortakDosyaAdi(son.kod, son.ad);
   const r = await formBolumuneDosyaEkle(db, k, { bolumId: s.kategori_id, ad: s.kategori }, { ad: dosyaAdi, ozet }, denetimEki);

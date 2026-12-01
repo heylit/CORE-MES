@@ -951,12 +951,14 @@ describe('Ortak Dosyalar kaydı (4102-5)', () => {
     expect([giden.revNo, giden.taslak, giden.bolum, giden.icerik.ogeler.length]).toEqual(['04', false, 'ORN-Kalite', 1]);
   });
 
-  it('hizmete özel form gönderilmez ve nedeni söylenir', async () => {
+  it('hizmete özel form da gizlilik damgasıyla Form şablonları klasörüne gönderilir', async () => {
     const g: { adres: string; govde: unknown }[] = [];
     vi.stubGlobal('fetch', sahte(g, { ...REV_04, icerik: { ...REV_04.icerik, gizlilik: 'hizmete-ozel' } }));
+    pdfCagrilari.length = 0;
     await yayinla();
-    expect(await screen.findByText("Hizmete özel form olduğu için PDF Ortak Dosyalar'a eklenmedi.")).toBeTruthy();
-    expect(ortakIstekleri(g)).toEqual([]);
+    expect(await screen.findByText("PDF Ortak Dosyalar'da Form şablonları / ORN-Kalite klasörüne eklendi.")).toBeTruthy();
+    expect(ortakIstekleri(g)).toHaveLength(1);
+    expect((pdfCagrilari.at(-1) as { icerik: { gizlilik?: string } }).icerik.gizlilik).toBe('hizmete-ozel');
   });
 
   it('sunucu hatasında Yeniden dene ile tekrar gönderilir; sunucunun reddinde yeniden deneme sunulmaz', async () => {

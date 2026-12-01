@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import { sablonIcerigiSemasi } from '#paylasilan/sozlesme/formlar.ts';
-import { baglamCevaplari, cevapHatalari, ortakDosyaAdi, ortakDosyayaGider, siradakiNumara, secimKaynagi, secimSatiri, doldurmaReddi, dolduranRolReddi, olcumSonucu, onayReddi, puanOrtalamasi, sablonHatalari, satirSonuclari, sayiOku, yazmaReddi } from './kurallar.ts';
+import { baglamCevaplari, cevapHatalari, ortakDosyaAdi, siradakiNumara, secimKaynagi, secimSatiri, doldurmaReddi, dolduranRolReddi, olcumSonucu, onayReddi, puanOrtalamasi, sablonHatalari, satirSonuclari, sayiOku, yazmaReddi } from './kurallar.ts';
 import { TEMEL_SABLONLAR } from './temel-sablonlar.ts';
 
 const icerik = sablonIcerigiSemasi.parse({ ogeler: [
@@ -226,8 +226,3 @@ test('Ortak Dosyalar dosya adı numara ve addır; geçersiz karakter tireye dön
   assert.equal(ortakDosyaAdi('K', 'a'.repeat(300)).length, 119);
 });
 
-test('hizmete özel formun PDF\'i herkesin gördüğü Form şablonları klasörüne gitmez (4102-5)', () => {
-  assert.equal(ortakDosyayaGider({ ogeler: [] }), true);
-  assert.equal(ortakDosyayaGider({ ogeler: [], gizlilik: 'tasnif-disi' }), true);
-  assert.equal(ortakDosyayaGider({ ogeler: [], gizlilik: 'hizmete-ozel' }), false);
-});

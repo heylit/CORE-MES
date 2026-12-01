@@ -182,7 +182,7 @@ describe('formlar bölüm ve numara (gerçek giriş, gerçek PostgreSQL)', () =>
     assert.notEqual((await istek(tasarimci, 'POST', `/formlar/tasarim/${String(s.id)}/revizyonlar/${String(ikinci)}/ortak-dosya`, { ozet: yabanci })).statusCode, 200);
     assert.equal((await istek(okuyucu, 'POST', `/formlar/tasarim/${String(s.id)}/revizyonlar/${String(ikinci)}/ortak-dosya`, { ozet: ozet2 })).statusCode, 403);
 
-    // Hizmete özel form herkesin gördüğü klasöre gitmez.
+    // Hizmete özel form da klasöre gider (Soru Merkezi 18:11Z, b); aynı dosyanın yeni sürümü olur.
     const gizliRev = await (async () => {
       const g2 = (await istek(tasarimci, 'GET', `/formlar/tasarim/${String(s.id)}`)).json() as { surum: number; bilgi: unknown };
       const k = await istek(tasarimci, 'POST', `/formlar/tasarim/${String(s.id)}/kaydet`, { bilgi: g2.bilgi, icerik: { ...icerik, gizlilik: 'hizmete-ozel' }, surum: g2.surum });
@@ -190,8 +190,8 @@ describe('formlar bölüm ve numara (gerçek giriş, gerçek PostgreSQL)', () =>
       return (y.json() as { revizyonlar: { id: number }[] }).revizyonlar[0]?.id ?? 0;
     })();
     const gizli = await istek(tasarimci, 'POST', `/formlar/tasarim/${String(s.id)}/revizyonlar/${String(gizliRev)}/ortak-dosya`, { ozet: await yukle(tasarimci, 'rev02') });
-    assert.equal(gizli.statusCode, 422, gizli.body);
-    assert.match(gizli.body, /Hizmete özel/);
+    assert.equal(gizli.statusCode, 200, gizli.body);
+    assert.deepEqual([(gizli.json() as typeof c1).klasorId, (gizli.json() as typeof c1).surumSirasi], [c1.klasorId, c1.surumSirasi + 2]);
 
     // Bölüm adı değişince Ortak Dosyalar'daki klasör adı da değişir.
     const g = (await istek(tasarimci, 'GET', '/formlar/kategoriler')).json() as { kategoriler: Bolum[] };

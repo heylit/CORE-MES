@@ -211,10 +211,7 @@ function Tasarlayici({ veri, geri, turet }: { veri: SablonTasarimCevabi; geri: (
     ));
     const dene = () => {
       gonder().then(
-        (sonuc_) => {
-          if (sonuc_ === null) bildir('bilgi', "Hizmete özel form olduğu için PDF Ortak Dosyalar'a eklenmedi.");
-          else bildir('tamam', `PDF Ortak Dosyalar'da Form şablonları${bolumAdi === null ? '' : ` / ${bolumAdi}`} klasörüne eklendi.`);
-        },
+        () => { bildir('tamam', `PDF Ortak Dosyalar'da Form şablonları${bolumAdi === null ? '' : ` / ${bolumAdi}`} klasörüne eklendi.`); },
         (h: unknown) => {
           const ileti = hataIletisi(h, "PDF Ortak Dosyalar'a eklenemedi.");
           // Sunucunun reddi (yetki, bölümsüz form) tekrarla düzelmez; yalnız ağ ya da sunucu hatası yeniden denenir.
