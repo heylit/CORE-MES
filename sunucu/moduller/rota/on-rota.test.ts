@@ -33,7 +33,7 @@ describe('ön rotadan taslak eşlemesi (saf kural)', () => {
     ], [], 99, tipler);
     assert.deepEqual(r.hatalar, []);
     assert.deepEqual(r.adimlar.map((a) => a.ad), ['Torna', 'İkinci bağlama', 'Isıl işlem']);
-    assert.deepEqual(r.adimlar[0], { operasyonTipiId: 1, ad: 'Torna', kaynak: { tur: 'istasyon', id: 5 }, ayarDk: 20, islemDk: 3, makineIdleri: [7, 8] });
+    assert.deepEqual(r.adimlar[0], { onRotaOpNo: 10, operasyonTipiId: 1, ad: 'Torna', kaynak: { tur: 'istasyon', id: 5 }, ayarDk: 20, islemDk: 3, makineIdleri: [7, 8] });
     assert.deepEqual(r.adimlar[2]?.kaynak, { tur: 'fason', id: null });
   });
 
@@ -106,8 +106,8 @@ describe('ön rotadan taslak (gerçek PostgreSQL)', () => {
   const aktarim = (urunId: number, ek: Partial<OnRotaAktarimi> = {}): OnRotaAktarimi => ({
     urunId, rotaId: null, kaynak: { onRotaId: 41, onRotaSurumu: 3 },
     adimlar: [
-      { opNo: 20, operasyonTipiId: tip('TRN'), tanim: null, istasyonId: null, makineIdleri: [], ayarDk: null, birimDk: null, dis: { islem: 'Isıl işlem', tur: 'isil-islem' } },
-      { opNo: 10, operasyonTipiId: tip('TRN'), tanim: 'Ön torna', istasyonId: istasyon, makineIdleri: [makine], ayarDk: 30, birimDk: 2.5, dis: null },
+      { opNo: 7, operasyonTipiId: tip('TRN'), tanim: null, istasyonId: null, makineIdleri: [], ayarDk: null, birimDk: null, dis: { islem: 'Isıl işlem', tur: 'isil-islem' } },
+      { opNo: 5, operasyonTipiId: tip('TRN'), tanim: 'Ön torna', istasyonId: istasyon, makineIdleri: [makine], ayarDk: 30, birimDk: 2.5, dis: null },
     ],
     ...ek,
   });
@@ -139,7 +139,8 @@ describe('ön rotadan taslak (gerçek PostgreSQL)', () => {
     assert.deepEqual(onizleme.adimlar.map((a) => [a.opNo, a.ad, a.kaynak?.tur ?? null]), [[10, 'Ön torna', 'istasyon'], [20, 'Isıl işlem', 'fason']]);
     assert.equal(await revizyonSayisi(urun), 0);
 
-    const { revizyonId, rotaId } = await vt().tx((db) => onRotadanTaslakAc(db, kisi(['rota.taslak-ac']), g));
+    const { revizyonId, rotaId, opEslemesi } = await vt().tx((db) => onRotadanTaslakAc(db, kisi(['rota.taslak-ac']), g));
+    assert.deepEqual(opEslemesi, [{ onRotaOpNo: 5, rotaOpNo: 10 }, { onRotaOpNo: 7, rotaOpNo: 20 }]);
     const r = await vt().tx((db) => revizyonGetir(db, revizyonId));
     assert.ok(r);
     assert.equal(r.durum, 'taslak');

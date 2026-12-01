@@ -18,6 +18,7 @@ export interface OnRotaAktarimi {
 
 export interface OnRotaOnizlemeAdimi {
   opNo: number;
+  onRotaOpNo: number;
   ad: string;
   operasyonTipiId: number;
   kaynak: { tur: 'istasyon'; id: number } | { tur: 'fason'; id: null } | null;
@@ -87,7 +88,10 @@ export async function onRotadanTaslakOnizle(db: Db, g: OnRotaAktarimi): Promise<
 }
 
 // Proses'in aktarım komutu kendi işleminde çağırır; yetki burada denetlenir (rota.taslak-ac). Hata önizlemedekiyle aynıdır.
-export async function onRotadanTaslakAc(db: Db, kullanici: Kullanici, g: OnRotaAktarimi): Promise<{ revizyonId: number; rotaId: number }> {
+// opEslemesi: ön rota OP -> rota OP (aktarımdan sonra ön rotaya bağlı kayıtlar, ör. NC programı, rota numarasına geçer).
+export interface OnRotaAktarimSonucu { revizyonId: number; rotaId: number; opEslemesi: { onRotaOpNo: number; rotaOpNo: number }[] }
+
+export async function onRotadanTaslakAc(db: Db, kullanici: Kullanici, g: OnRotaAktarimi): Promise<OnRotaAktarimSonucu> {
   if (!islemVarMi(kullanici, 'rota.taslak-ac')) throw yetkiYok();
   const { onizleme, yeniAdimlar } = await hazirla(db, g);
   const ilk = onizleme.hatalar[0];
@@ -97,5 +101,5 @@ export async function onRotadanTaslakAc(db: Db, kullanici: Kullanici, g: OnRotaA
   }
   const cevap = await taslagiAc(db, kullanici.id, g.urunId, { tur: 'on-rota', onRotaId: g.kaynak.onRotaId, onRotaSurumu: g.kaynak.onRotaSurumu, adimlar: yeniAdimlar }, g.rotaId);
   const r = await s.revizyonOku(db, cevap.id);
-  return { revizyonId: cevap.id, rotaId: r!.rotaId };
+  return { revizyonId: cevap.id, rotaId: r!.rotaId, opEslemesi: onizleme.adimlar.map((a) => ({ onRotaOpNo: a.onRotaOpNo, rotaOpNo: a.opNo })) };
 }
