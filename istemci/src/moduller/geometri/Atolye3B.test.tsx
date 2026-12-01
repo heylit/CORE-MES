@@ -264,6 +264,37 @@ describe('3D Atölyesi', () => {
     expect(screen.queryByText(/Rev [AB]\b/)).toBeNull();
   });
 
+  it('3846 b: seçili parçada başlıktaki "Talimat Stüdyosu" parçanın rotasını Ürün ve Rotalar\'da açar; adresten açılan modelde de görünür', async () => {
+    sunucuKur({
+      'GET /oturum': oturum([...TUM_ISLEMLER, 'sayfa.recete-rota']),
+      'GET /geometri/modeller': () => json(200, LISTE),
+      'GET /geometri/analizler/41': () => json(200, ANALIZ),
+      'GET /geometri/modeller/41/dosya': DOSYA,
+    });
+    ac('/geometri?rev=41');
+    const baslik = within(screen.getByRole('banner'));
+    fireEvent.click(await baslik.findByRole('button', { name: 'Talimat Stüdyosu' }));
+    await waitFor(() => { expect(adresIzi.son).toBe('/recete-rota/schema?urun=7'); });
+  });
+
+  it('3846 b: model seçilmeden ya da Reçete ve Rota sayfası yetkisi yoksa "Talimat Stüdyosu" görünmez', async () => {
+    sunucuKur({
+      'GET /geometri/modeller': () => json(200, LISTE),
+      'GET /geometri/analizler/41': () => json(200, ANALIZ),
+      'GET /geometri/modeller/41/dosya': DOSYA,
+    });
+    ac();
+    fireEvent.click(await screen.findByRole('button', { name: /MLZ-0007/ }));
+    expect(await screen.findByText('Rev 03 · Model mil.step')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Talimat Stüdyosu' })).toBeNull();
+    cleanup();
+    sessionStorage.clear();
+    sunucuKur({ 'GET /oturum': oturum([...TUM_ISLEMLER, 'sayfa.recete-rota']), 'GET /geometri/modeller': () => json(200, LISTE) });
+    ac();
+    expect(await screen.findByText('MLZ-0007')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Talimat Stüdyosu' })).toBeNull();
+  });
+
   it('yeniden hesapla okunan sürümle ve istek kimliğiyle gider; kuyruğa alınınca durum değişir', async () => {
     const istekler = sunucuKur({
       'GET /geometri/modeller': () => json(200, LISTE),

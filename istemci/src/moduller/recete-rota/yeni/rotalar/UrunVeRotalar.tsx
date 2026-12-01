@@ -40,7 +40,11 @@ export function UrunVeRotalar(o: EkranOzellikleri) {
   const urunler = useMemo(() => [...h.malzeme.values()]
     .filter((m) => rotaSahibiOlur(m, o.veri.durum.routes?.[m.id]?.steps.length ?? 0, (o.veri.durum.routeRevs ?? []).filter((r) => r.itemId === m.id).length))
     .sort((a, b) => a.code.localeCompare(b.code, 'tr')), [h, o.veri.durum]);
-  const [kok, setKok] = useState<string | null>(() => (o.kimlik !== null && h.malzeme.has(o.kimlik) ? o.kimlik : tercihOku('kok', '') || null));
+  // 3846 b: başka modülden gelen bağlantı ürünü `?urun=<malzeme no>` ile seçer (ör. 3D Atölyesi'nin Talimat Stüdyosu düğmesi).
+  const [kok, setKok] = useState<string | null>(() => {
+    const gelen = o.kimlik ?? sorgu.get('urun');
+    return gelen !== null && h.malzeme.has(gelen) ? gelen : tercihOku('kok', '') || null;
+  });
   const kokId = kok !== null && h.malzeme.has(kok) ? kok : urunler[0]?.id ?? null;
   const [revUrun, setRevUrun] = useState<string | null>(null);
   const [liste, setListe] = useState(false);

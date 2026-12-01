@@ -12,6 +12,7 @@ import { Bolme } from './ortak.tsx';
 
 // Rota adımının adım adım talimatı (989 a, 1193 a): panelde yayındaki sürümün özeti ve taslağın durumu; düzenleyici tam pencerede
 // (prototip Duzenleyici). Talimat önce taslakta yazılır, yayınlanınca yeni sürüm olur ve bundan sonra açılan emre geçer (1194 b).
+// 3846 b: yazabilen, yayında talimat yokken de stüdyoyu açar; okuyan izleyecek sahne olmadığı için düğmeyi görmez.
 
 type Talimat = TalimatlarCevabi['surumler'][number];
 type Taslak = NonNullable<TalimatlarCevabi['taslak']>;
@@ -44,10 +45,10 @@ export function AdimTalimati({ urunId, opNo, revizyonId }: { urunId: number; opN
       {talimat.isSuccess && (yazabilir || son) && (
         <div className="tc-rr1-btnrow">
           {yazabilir && <Dugme tur="ikincil" simge="edit" onClick={() => { setAcik(true); }}>{taslak ? 'Taslağı düzenle' : son ? 'Talimatı düzenle' : 'Talimat yaz'}</Dugme>}
-          {son && <Dugme tur="ikincil" simge="cube" onClick={() => { setStudyo(true); }}>{yazabilir ? '3B adım stüdyosu' : '3B sahneyi izle'}</Dugme>}
+          {(son || yazabilir) && <Dugme tur="ikincil" simge="cube" onClick={() => { setStudyo(true); }}>{yazabilir ? '3B adım stüdyosu' : '3B sahneyi izle'}</Dugme>}
         </div>
       )}
-      {studyo && son && <Studyo urunId={urunId} opNo={opNo} revizyonId={revizyonId} talimat={son} yazabilir={yazabilir} kapat={() => { setStudyo(false); }} />}
+      {studyo && (son || yazabilir) && <Studyo urunId={urunId} opNo={opNo} revizyonId={revizyonId} talimat={son} yazabilir={yazabilir} kapat={() => { setStudyo(false); }} />}
       {acik && talimat.data && (
         <TalimatPenceresi urunId={urunId} opNo={opNo} revizyonId={revizyonId} son={son} taslak={taslak} kapat={() => { setAcik(false); }} />
       )}
