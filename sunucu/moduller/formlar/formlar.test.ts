@@ -33,6 +33,7 @@ const BEKLENEN: BeklenenYetkiler = {
   'POST /formlar/tasarim/ekle': 'formlar.sablon-yaz',
   'POST /formlar/tasarim/:id/kaydet': 'formlar.sablon-yaz',
   'GET /formlar/tasarim/:id/revizyonlar/:revId': 'formlar.sablon-yaz',
+  'GET /formlar/tasarim/temel-sablonlar': 'formlar.sablon-yaz',
   'POST /formlar/tasarim/:id/yayinla': 'formlar.sablon-yaz',
   'POST /formlar/tasarim/:id/arsivle': 'formlar.sablon-yaz',
   // 4102: bölüm listesi okunur; bölüm, numara ve önek tasarımcınındır.
@@ -484,5 +485,52 @@ describe('formlar (gerçek giriş, gerçek PostgreSQL)', () => {
     assert.equal(kayit.sablon.icerik.gizlilik, 'hizmete-ozel');
     const gonder = await istek(okuyucu, 'POST', `/formlar/kayitlar/${String(kayit.id)}/onaya-gonder`, { cevaplar: {}, surum: kayit.surum });
     assert.equal(gonder.statusCode, 200, gonder.body);
+  });
+
+  test('yeni şablon temel aileden ya da başka şablonun son yayınlanmış revizyonundan başlar; kaynak şablonda görünür (4102-4)', async () => {
+    const temel = await istek(tasarimci, 'GET', '/formlar/tasarim/temel-sablonlar');
+    assert.equal(temel.statusCode, 200, temel.body);
+    const aileler = (temel.json() as { sablonlar: { anahtar: string }[] }).sablonlar.map((s) => s.anahtar);
+    assert.equal(aileler.length, 8);
+    assert.equal((await istek(okuyucu, 'GET', '/formlar/tasarim/temel-sablonlar')).statusCode, 403);
+
+    const cizelge = await istek(tasarimci, 'POST', '/formlar/tasarim/ekle', { bilgi: { ...BILGI, kod: 'ORN-FR-101', ad: 'ORN-Sıcaklık takibi' }, kaynak: { tur: 'temel', anahtar: 'takip-cizelgesi' } });
+    assert.equal(cizelge.statusCode, 200, cizelge.body);
+    const c = cizelge.json() as { bilgi: { yon: string }; durum: string; icerik: { ogeler: { tur: string }[] }; kaynak: unknown };
+    assert.equal(c.durum, 'taslak');
+    assert.equal(c.bilgi.yon, 'yatay');
+    assert.deepEqual(c.icerik.ogeler.map((o) => o.tur), ['alan', 'bagli-alan', 'tablo']);
+    assert.deepEqual(c.kaynak, { tur: 'temel', anahtar: 'takip-cizelgesi', ad: 'Takip çizelgesi' });
+    assert.equal((await istek(tasarimci, 'POST', '/formlar/tasarim/ekle', { bilgi: { ...BILGI, kod: 'ORN-FR-102' }, kaynak: { tur: 'temel', anahtar: 'yok' } })).statusCode, 400);
+
+    // Yayınlanmamış şablondan türetilmez; yayınlanınca son revizyon kopyalanır, sonraki taslak değişikliği alınmaz.
+    const kaynakId = (cizelge.json() as { id: number }).id;
+    const erken = await istek(tasarimci, 'POST', '/formlar/tasarim/ekle', { bilgi: { ...BILGI, kod: 'ORN-FR-103' }, kaynak: { tur: 'sablon', sablonId: kaynakId } });
+    assert.equal(erken.statusCode, 400, erken.body);
+    const y = await istek(tasarimci, 'POST', `/formlar/tasarim/${String(kaynakId)}/yayinla`, { revNo: '00', revTarihi: '2026-12-01', ozet: 'ORN-İlk yayın', surum: (cizelge.json() as { surum: number }).surum });
+    assert.equal(y.statusCode, 200, y.body);
+    const ys = y.json() as { surum: number; bilgi: Record<string, unknown> };
+    const k2 = await istek(tasarimci, 'POST', `/formlar/tasarim/${String(kaynakId)}/kaydet`, { bilgi: ys.bilgi, icerik: { ogeler: [{ anahtar: 'yeni', baslik: 'Yeni', tur: 'alan', tip: 'metin' }] }, surum: ys.surum });
+    assert.equal(k2.statusCode, 200, k2.body);
+    const turev = await istek(tasarimci, 'POST', '/formlar/tasarim/ekle', { bilgi: { ...BILGI, kod: 'ORN-FR-104', ad: 'ORN-Nem takibi', yon: 'dikey' }, kaynak: { tur: 'sablon', sablonId: kaynakId } });
+    assert.equal(turev.statusCode, 200, turev.body);
+    const tv = turev.json() as { bilgi: { yon: string; kod: string }; icerik: { ogeler: { anahtar: string }[] }; kaynak: unknown; revizyonlar: unknown[] };
+    assert.equal(tv.bilgi.kod, 'ORN-FR-104');
+    assert.equal(tv.bilgi.yon, 'yatay');
+    assert.deepEqual(tv.icerik.ogeler.map((o) => o.anahtar), ['donem', 'sorumlu', 'cizelge']);
+    assert.deepEqual(tv.kaynak, { tur: 'sablon', sablonId: kaynakId, kod: 'ORN-FR-101', ad: 'ORN-Sıcaklık takibi', revNo: '00' });
+    assert.deepEqual(tv.revizyonlar, []);
+    // Kaynak yeniden yayınlanınca türetme SON yayını (01) alır, ilkini (00) değil.
+    const y2 = await istek(tasarimci, 'POST', `/formlar/tasarim/${String(kaynakId)}/yayinla`, { revNo: '01', revTarihi: '2026-12-02', ozet: 'ORN-İkinci yayın', surum: (k2.json() as { surum: number }).surum });
+    assert.equal(y2.statusCode, 200, y2.body);
+    const turev2 = (await istek(tasarimci, 'POST', '/formlar/tasarim/ekle', { bilgi: { ...BILGI, kod: 'ORN-FR-105' }, kaynak: { tur: 'sablon', sablonId: kaynakId } })).json() as typeof tv;
+    assert.deepEqual(turev2.icerik.ogeler.map((o) => o.anahtar), ['yeni']);
+    assert.deepEqual(turev2.kaynak, { tur: 'sablon', sablonId: kaynakId, kod: 'ORN-FR-101', ad: 'ORN-Sıcaklık takibi', revNo: '01' });
+
+    // Bir şablonun iki kaynağı olamaz (veritabanı kısıtı).
+    const iki = await ortam.vt.tx((db) => db.tek(
+      `UPDATE formlar_sablon SET temel = 'tutanak' WHERE turedigi_surum_id IS NOT NULL`,
+    )).then(() => 'gecti', (h: unknown) => String((h as { constraint?: string }).constraint));
+    assert.equal(iki, 'formlar_sablon_tek_kaynak');
   });
 });

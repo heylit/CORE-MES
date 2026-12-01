@@ -4,11 +4,11 @@ import { zamanMetni } from '#cekirdek/zaman.ts';
 export interface SablonSatiri {
   id: number; kod: string; ad: string; kategori: string; kategori_id: number | null; durum: 'taslak' | 'yayinda' | 'arsiv'; yon: 'dikey' | 'yatay';
   dolduran_roller: number[]; onaylayan_roller: number[]; taslak: unknown; guncelleme: string | null; surum: number;
-  rev_no: string | null; rev_tarihi: string | null;
+  rev_no: string | null; rev_tarihi: string | null; temel: string | null; turedigi_surum_id: number | null;
 }
 
 const SABLON_SUTUNLARI = `s.id, s.kod, s.ad, s.kategori, s.kategori_id, s.durum, s.yon, s.dolduran_roller, s.onaylayan_roller, s.taslak,
-  ${zamanMetni('s.guncelleme')} AS guncelleme, s.surum, r.rev_no, r.rev_tarihi::text AS rev_tarihi`;
+  ${zamanMetni('s.guncelleme')} AS guncelleme, s.surum, r.rev_no, r.rev_tarihi::text AS rev_tarihi, s.temel, s.turedigi_surum_id`;
 const SON_REV = `LEFT JOIN LATERAL (SELECT rev_no, rev_tarihi FROM formlar_sablon_surumu WHERE sablon_id = s.id ORDER BY id DESC LIMIT 1) r ON true`;
 
 export function sablonlar(db: Db, yalnizYayinda: boolean): Promise<SablonSatiri[]> {
@@ -32,11 +32,12 @@ export interface SablonBilgiSatiri {
   kod: string; ad: string; kategori: string; kategoriId: number; yon: 'dikey' | 'yatay'; dolduranRoller: readonly number[]; onaylayanRoller: readonly number[];
 }
 
-export async function sablonEkle(db: Db, b: SablonBilgiSatiri, kisiId: number): Promise<number> {
+export interface SablonBaslangici { taslak: unknown; temel: string | null; turedigiSurumId: number | null }
+export async function sablonEkle(db: Db, b: SablonBilgiSatiri, bas: SablonBaslangici, kisiId: number): Promise<number> {
   const satir = await db.tek<{ id: number }>(
-    `INSERT INTO formlar_sablon (kod, ad, kategori, kategori_id, yon, dolduran_roller, onaylayan_roller, olusturan_id)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id`,
-    [b.kod, b.ad, b.kategori, b.kategoriId, b.yon, b.dolduranRoller, b.onaylayanRoller, kisiId],
+    `INSERT INTO formlar_sablon (kod, ad, kategori, kategori_id, yon, dolduran_roller, onaylayan_roller, olusturan_id, taslak, temel, turedigi_surum_id)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9::jsonb, $10, $11) RETURNING id`,
+    [b.kod, b.ad, b.kategori, b.kategoriId, b.yon, b.dolduranRoller, b.onaylayanRoller, kisiId, JSON.stringify(bas.taslak), bas.temel, bas.turedigiSurumId],
   );
   return (satir as { id: number }).id;
 }

@@ -2,7 +2,7 @@ import { uc } from '#cekirdek/uc.ts';
 import {
   idParametresi, kayitAcGovdesi, kayitGeriGonderGovdesi, kayitOnaylaGovdesi, kayitCevabi, kayitListesiCevabi, kayitListesiSorgusu, kayitYazGovdesi, sablonArsivleGovdesi, sablonEkleGovdesi, sablonKaydetGovdesi, sablonListesiCevabi, sablonTasarimCevabi, sablonYayinlaGovdesi,
   secimAraCevabi, secimAraSorgusu, yayinlanmisSablonCevabi,
-  revizyonParametresi, formAyariCevabi, formAyariGovdesi, kategoriEkleGovdesi, kategoriKaydetGovdesi, kategorilerCevabi, numaraCevabi, numaraSorgusu,
+  revizyonParametresi, temelSablonlarCevabi, formAyariCevabi, formAyariGovdesi, kategoriEkleGovdesi, kategoriKaydetGovdesi, kategorilerCevabi, numaraCevabi, numaraSorgusu,
 } from '#paylasilan/sozlesme/formlar.ts';
 import * as servis from './servis.ts';
 
@@ -116,7 +116,7 @@ export const uclar = [
     tekrarKorumali: true,
     govde: sablonEkleGovdesi,
     cevap: sablonTasarimCevabi,
-    isle: ({ db, kullanici, govde }) => servis.sablonEkle(db, kullanici, govde.bilgi),
+    isle: ({ db, kullanici, govde }) => servis.sablonEkle(db, kullanici, govde),
   }),
   uc({
     yontem: 'POST',
@@ -126,6 +126,13 @@ export const uclar = [
     govde: sablonKaydetGovdesi,
     cevap: sablonTasarimCevabi,
     isle: ({ db, kullanici, parametre, govde }) => servis.sablonKaydet(db, kullanici, parametre.id, govde),
+  }),
+  uc({
+    yontem: 'GET',
+    yol: '/formlar/tasarim/temel-sablonlar',
+    yetki: 'formlar.sablon-yaz',
+    cevap: temelSablonlarCevabi,
+    isle: () => servis.temelSablonlar(),
   }),
   uc({
     yontem: 'GET',

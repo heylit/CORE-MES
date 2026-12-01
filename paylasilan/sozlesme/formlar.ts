@@ -156,6 +156,11 @@ export const sablonTasarimCevabi = z.object({
   durum: z.enum(SABLON_DURUMLARI),
   icerik: sablonIcerigiSemasi,
   revizyonlar: z.array(revizyonSemasi),
+  // 4102-4: şablonun başladığı temel aile ya da türetildiği şablon revizyonu; eski şablonlarda yoktur.
+  kaynak: z.discriminatedUnion('tur', [
+    z.object({ tur: z.literal('temel'), anahtar: z.string(), ad: z.string() }),
+    z.object({ tur: z.literal('sablon'), sablonId: z.number().int(), kod: z.string(), ad: z.string(), revNo: z.string() }),
+  ]).nullish(),
   surum: surumSemasi,
 });
 export type SablonTasarimCevabi = z.output<typeof sablonTasarimCevabi>;
@@ -249,7 +254,19 @@ export type KayitGeriGonderVerisi = z.output<typeof kayitGeriGonderGovdesi>;
 export const kayitOnaylaGovdesi = z.object({ ...beklenenSurum });
 
 // 4102: doküman no boş bırakılırsa sunucu bölümün sıradaki numarasını verir.
-export const sablonEkleGovdesi = z.object({ bilgi: sablonBilgisiSemasi.extend({ kod: z.string().trim().max(40, 'En çok 40 karakter.').prefault('') }) });
+// 4102-4: yeni şablon boş, bir temel şablon ailesinden ya da başka şablonun son yayınlanmış revizyonundan (türetme) başlar.
+export const sablonKaynagiSemasi = z.discriminatedUnion('tur', [
+  z.object({ tur: z.literal('temel'), anahtar }),
+  z.object({ tur: z.literal('sablon'), sablonId: z.number().int().positive().max(2147483647) }),
+]);
+export const sablonEkleGovdesi = z.object({
+  bilgi: sablonBilgisiSemasi.extend({ kod: z.string().trim().max(40, 'En çok 40 karakter.').prefault('') }),
+  kaynak: sablonKaynagiSemasi.nullish().transform((k) => k ?? null),
+});
+export const temelSablonlarCevabi = z.object({
+  sablonlar: z.array(z.object({ anahtar: z.string(), ad: z.string(), aciklama: z.string(), yon: z.enum(SAYFA_YONLERI), icerik: sablonIcerigiSemasi })),
+});
+export type TemelSablonlarCevabi = z.output<typeof temelSablonlarCevabi>;
 export const sablonArsivleGovdesi = z.object({ ...beklenenSurum });
 export const idParametresi = z.object({ id: z.coerce.number<number>().int().positive().max(2147483647) });
 // 4102-3: tasarlayıcı eski bir revizyonu kâğıt olarak açar; revizyon o şablonun olmalıdır.
@@ -258,6 +275,7 @@ export const revizyonParametresi = idParametresi.extend({ revId: z.coerce.number
 export type SablonBilgisi = z.output<typeof sablonBilgisiSemasi>;
 export type SablonKaydetVerisi = z.output<typeof sablonKaydetGovdesi>;
 export type SablonYayinlaVerisi = z.output<typeof sablonYayinlaGovdesi>;
+export type SablonEkleVerisi = z.output<typeof sablonEkleGovdesi>;
 
 // ---- 4102: bölümler ve form numarası ----
 // Bölüm kodu ve şirket öneki numaranın parçasıdır (<önek>.<kod>.FR.<NNN>); Türkçe büyük harf ve rakam.

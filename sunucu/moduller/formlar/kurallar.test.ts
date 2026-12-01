@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import { sablonIcerigiSemasi } from '#paylasilan/sozlesme/formlar.ts';
 import { baglamCevaplari, cevapHatalari, siradakiNumara, secimKaynagi, secimSatiri, doldurmaReddi, dolduranRolReddi, olcumSonucu, onayReddi, puanOrtalamasi, sablonHatalari, satirSonuclari, sayiOku, yazmaReddi } from './kurallar.ts';
+import { TEMEL_SABLONLAR } from './temel-sablonlar.ts';
 
 const icerik = sablonIcerigiSemasi.parse({ ogeler: [
   { anahtar: 'tedarikci', baslik: 'Tedarikçi', tur: 'bagli-alan', kaynak: 'firma', zorunlu: true },
@@ -205,5 +206,17 @@ describe('yeni öğe türleri ve gizlilik (4102-2b)', () => {
     const h = cevapHatalari(s, { giris: { deger: 'x' }, imzalar: { deger: 'x' } }, false).map((x) => x.anahtar);
     assert.deepEqual(h.sort(), ['giris', 'imzalar']);
     assert.deepEqual(cevapHatalari(s, {}, true), []);
+  });
+});
+
+describe('temel şablonlar (4102-4)', () => {
+  test('sekiz aile, anahtarlar tekil; her biri hatasız yayınlanabilir ve örnek dışı veri taşımaz', () => {
+    assert.equal(TEMEL_SABLONLAR.length, 8);
+    assert.equal(new Set(TEMEL_SABLONLAR.map((t) => t.anahtar)).size, 8);
+    for (const t of TEMEL_SABLONLAR) {
+      assert.ok(t.icerik.ogeler.length > 0, t.anahtar);
+      assert.deepEqual(sablonHatalari(t.icerik), [], t.anahtar);
+    }
+    assert.equal(TEMEL_SABLONLAR.find((t) => t.anahtar === 'takip-cizelgesi')?.yon, 'yatay');
   });
 });

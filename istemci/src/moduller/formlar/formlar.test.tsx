@@ -771,13 +771,15 @@ describe('Revizyon geçmişi (4102-3)', () => {
     expect(within(kagit).queryByText('Kontrol maddeleri')).toBeNull();
     expect(within(pencere).getByText('ORN-Ölçüm tablosu eklendi')).toBeTruthy();
     const farklar = within(pencere).getByRole('region', { name: 'Farklar' });
+    expect(farklar.textContent).toContain('Değişiklikler: Rev 03 → şimdiki taslak');
     expect(farklar.textContent).toContain('Gizlilik derecesi');
     expect(farklar.textContent).toContain('Eklendi Kontrol maddeleri');
     // Açık revizyon kendisiyle karşılaştırılmaz.
     expect(within(farklar).getAllByRole('option').map((o) => o.textContent)).toEqual(['Şimdiki taslak', 'Rev 02']);
     fireEvent.change(within(farklar).getByRole('combobox', { name: /Karşılaştır/ }), { target: { value: '8' } });
-    await waitFor(() => expect(farklar.textContent).toContain('Çıkarıldı'));
-    expect(farklar.textContent).toContain('Tedarikçi');
+    // Önceki revizyonla karşılaştırma eskiden yeniye okunur: Rev 02'de olmayan Tedarikçi Rev 03'te eklendi.
+    await waitFor(() => expect(farklar.textContent).toContain('Eklendi Tedarikçi'));
+    expect(farklar.textContent).toContain('Değişiklikler: Rev 02 → Rev 03');
     expect(istenen.filter((a) => a.endsWith('/revizyonlar/8'))).toHaveLength(1);
     fireEvent.click(within(pencere).getByRole('button', { name: 'PDF indir' }));
     await waitFor(() => expect(pdfCagrilari).toHaveLength(1));
@@ -816,5 +818,91 @@ describe('Revizyon geçmişi (4102-3)', () => {
     await waitFor(() => expect((screen.getByRole('textbox', { name: /Yeni rev no/ }) as HTMLInputElement).value).toBe('05'));
     expect((screen.getByRole('textbox', { name: /Değişiklik özeti/ }) as HTMLTextAreaElement).value).toBe('');
     expect(screen.getByRole('list', { name: 'Revizyonlar' }).textContent).toContain('ORN-Ambalaj maddesi eklendi');
+  });
+});
+
+describe('Temel şablonlar ve türetme (4102-4)', () => {
+  const TEMEL = { sablonlar: [
+    { anahtar: 'tutanak', ad: 'Tutanak', aciklama: 'Olay, tespit ve imzalar', yon: 'dikey', icerik: { ogeler: [] } },
+    { anahtar: 'takip-cizelgesi', ad: 'Takip çizelgesi', aciklama: 'Yatay sayfada satır satır kayıt', yon: 'yatay', icerik: { ogeler: [] } },
+  ] };
+  const TASLAK_LISTE = { sablonlar: [...LISTE.sablonlar, { ...LISTE.sablonlar[0], id: 4, kod: 'ORN-FR-022', ad: 'ORN-Taslak form', durum: 'taslak', revNo: null, revTarihi: null }] };
+  const sahte = (gonderilen: unknown[], tasarim: unknown = TASARIM) => vi.fn(async (adres: string, secenek?: RequestInit) => {
+    if (adres.endsWith('/formlar/tasarim')) return json(200, TASLAK_LISTE);
+    if (adres.endsWith('/formlar/tasarim/temel-sablonlar')) return json(200, TEMEL);
+    if (adres.endsWith('/formlar/tasarim/3')) return json(200, tasarim);
+    if (adres.endsWith('/formlar/kategoriler')) return json(200, BOLUMLER);
+    if (adres.includes('/formlar/tasarim/siradaki-no')) return json(200, { numara: 'ORN.KAL.FR.002' });
+    if (adres.endsWith('/roller')) return json(200, { roller: [] });
+    if (adres.endsWith('/kurum-logosu')) return json(200, { logo: null });
+    if (adres.endsWith('/formlar/tasarim/ekle')) {
+      gonderilen.push(JSON.parse(String(secenek?.body)));
+      return json(200, { ...TASARIM, id: 9, durum: 'taslak', revizyonlar: [], kaynak: { tur: 'temel', anahtar: 'tutanak', ad: 'Tutanak' } });
+    }
+    if (adres.endsWith('/formlar/tasarim/9')) return json(200, { ...TASARIM, id: 9, durum: 'taslak', revizyonlar: [], kaynak: { tur: 'temel', anahtar: 'tutanak', ad: 'Tutanak' } });
+    return json(404, { kod: 'BULUNAMADI', mesaj: 'yok' });
+  });
+  const baslangic = () => screen.getByRole('combobox', { name: /^Başlangıç/ }) as HTMLSelectElement;
+
+  it('yeni form boş, temel aileden ya da yayınlanmış formdan başlar; seçilen kaynak gider, stüdyo kaynağı gösterir', async () => {
+    const gonderilen: unknown[] = [];
+    vi.stubGlobal('fetch', sahte(gonderilen));
+    ac(<FormTasarlayici />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Yeni form' }));
+    await screen.findByRole('option', { name: 'Temel: Tutanak' });
+    // Yayınlanmış revizyonu olmayan taslak form türetme listesinde yoktur.
+    expect([...baslangic().options].map((o) => o.textContent)).toEqual([
+      'Boş form', 'Temel: Tutanak', 'Temel: Takip çizelgesi', 'Türet: ORN-FR-021 ORN-Giriş Kontrol Formu · Rev 03',
+    ]);
+    expect(baslangic().value).toBe('');
+    expect(screen.getByText('Boş kâğıtla başlar.')).toBeTruthy();
+    fireEvent.change(await screen.findByRole('combobox', { name: /^Bölüm/ }), { target: { value: '1' } });
+    fireEvent.change(screen.getByRole('textbox', { name: /^Form adı/ }), { target: { value: 'ORN-Olay tutanağı' } });
+    fireEvent.change(baslangic(), { target: { value: 'temel:tutanak' } });
+    // Ailenin açıklaması seçenek metninde değil, seçimin altındaki ipucundadır.
+    expect(screen.getByText('Olay, tespit ve imzalar')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Taslak aç' }));
+    await waitFor(() => expect(gonderilen).toHaveLength(1));
+    expect((gonderilen[0] as { kaynak: unknown }).kaynak).toEqual({ tur: 'temel', anahtar: 'tutanak' });
+    expect(await screen.findByText('Başlangıç: temel şablon Tutanak')).toBeTruthy();
+  });
+
+  it('boş form kaynaksız gider; türetme seçilirse şablon kimliğiyle gider', async () => {
+    const gonderilen: unknown[] = [];
+    vi.stubGlobal('fetch', sahte(gonderilen));
+    ac(<FormTasarlayici />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Yeni form' }));
+    fireEvent.change(await screen.findByRole('combobox', { name: /^Bölüm/ }), { target: { value: '1' } });
+    fireEvent.change(screen.getByRole('textbox', { name: /^Form adı/ }), { target: { value: 'ORN-Form' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Taslak aç' }));
+    await waitFor(() => expect(gonderilen).toHaveLength(1));
+    expect((gonderilen[0] as { kaynak: unknown }).kaynak).toBeNull();
+  });
+
+  it('yayınlanmış formda Bundan türet yeni formu aynı bölüm ve bu form kaynağıyla açar; kaydedilmemiş değişiklikte önce sorar', async () => {
+    const gonderilen: unknown[] = [];
+    vi.stubGlobal('fetch', sahte(gonderilen, { ...TASARIM, kaynak: { tur: 'sablon', sablonId: 1, kod: 'ORN-FR-001', ad: 'ORN-Ana form', revNo: '02' } }));
+    ac(<FormTasarlayici />);
+    fireEvent.click(await screen.findByRole('button', { name: /ORN-Giriş Kontrol Formu/ }));
+    expect(await screen.findByText('Türetildiği: ORN-FR-001 ORN-Ana form · Rev 02')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /Sabit metin/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Bundan türet' }));
+    const soru = await screen.findByRole('dialog', { name: 'Kaydedilmemiş değişiklikler var' });
+    fireEvent.click(within(soru).getByRole('button', { name: 'Kaydetmeden çık' }));
+    await screen.findByRole('option', { name: /^Türet: ORN-FR-021/ });
+    expect(baslangic().value).toBe('sablon:3');
+    expect((screen.getByRole('combobox', { name: /^Bölüm/ }) as HTMLSelectElement).value).toBe('1');
+    fireEvent.change(screen.getByRole('textbox', { name: /^Form adı/ }), { target: { value: 'ORN-Türev form' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Taslak aç' }));
+    await waitFor(() => expect(gonderilen).toHaveLength(1));
+    expect((gonderilen[0] as { kaynak: unknown; bilgi: { kategoriId: number } })).toMatchObject({ kaynak: { tur: 'sablon', sablonId: 3 }, bilgi: { kategoriId: 1 } });
+  });
+
+  it('yayınlanmamış formda Bundan türet yok', async () => {
+    vi.stubGlobal('fetch', sahte([], { ...TASARIM, durum: 'taslak', revizyonlar: [] }));
+    ac(<FormTasarlayici />);
+    fireEvent.click(await screen.findByRole('button', { name: /ORN-Giriş Kontrol Formu/ }));
+    await screen.findByRole('region', { name: 'Form' });
+    expect(screen.queryByRole('button', { name: 'Bundan türet' })).toBeNull();
   });
 });

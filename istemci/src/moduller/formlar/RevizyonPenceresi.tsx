@@ -25,7 +25,12 @@ export function RevizyonPenceresi({ veri, revId, taslak, bolum, kapat }: {
   const [pdfHata, pdfHataYaz] = useState(false);
   const r = rev.data;
   const karsiIcerik = karsi === TASLAK ? taslak : karsiRev.data?.icerik;
-  const farklar = r && karsiIcerik ? revizyonFarki(r.icerik, karsiIcerik) : null;
+  // Fark her zaman eskiden yeniye okunur: taslak ve sonraki revizyon açık revizyondan yenidir, önceki revizyon eskidir.
+  const karsiOnce = karsi !== TASLAK && Number(karsi) < revId;
+  const karsiAdi = karsi === TASLAK ? 'şimdiki taslak' : `Rev ${digerleri.find((d) => String(d.id) === karsi)?.revNo ?? ''}`;
+  const acikAdi = `Rev ${veri.revizyonlar.find((x) => x.id === revId)?.revNo ?? ''}`;
+  const yon = karsiOnce ? `${karsiAdi} → ${acikAdi}` : `${acikAdi} → ${karsiAdi}`;
+  const farklar = r && karsiIcerik ? (karsiOnce ? revizyonFarki(karsiIcerik, r.icerik) : revizyonFarki(r.icerik, karsiIcerik)) : null;
   const indir = async () => {
     if (!r) return;
     pdfHataYaz(false);
@@ -49,6 +54,7 @@ export function RevizyonPenceresi({ veri, revId, taslak, bolum, kapat }: {
           <section className="tc-frm-fark" aria-label="Farklar">
             <Secim etiket="Karşılaştır" value={karsi} onChange={(e) => karsiYaz(e.target.value)}
               secenekler={[{ deger: TASLAK, baslik: 'Şimdiki taslak' }, ...digerleri.map((d) => ({ deger: String(d.id), baslik: `Rev ${d.revNo}` }))]} />
+            <p className="tc-frm-soluk">{`Değişiklikler: ${yon}`}</p>
             {farklar === null
               ? <p className="tc-frm-soluk">Karşılaştırılan revizyon yükleniyor.</p>
               : farklar.length === 0

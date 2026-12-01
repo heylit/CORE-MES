@@ -7,7 +7,7 @@ import type { Kullanici } from '#cekirdek/yetki.ts';
 import { baglamSemasi, ogeCevabiSemasi, sablonIcerigiSemasi } from '#paylasilan/sozlesme/formlar.ts';
 import type {
   FormAyariCevabi, FormAyariVerisi, KategoriEkleVerisi, KategoriKaydetVerisi, KategorilerCevabi, NumaraCevabi,
-  KayitBaglami, KayitCevabi, KayitGeriGonderVerisi, KayitListesiCevabi, SecimAraCevabi, KayitYazVerisi, OgeCevabi, SablonIcerigi, SablonBilgisi, SablonKaydetVerisi, SablonListesiCevabi, SablonTasarimCevabi, SablonYayinlaVerisi, YayinlanmisSablonCevabi,
+  KayitBaglami, KayitCevabi, KayitGeriGonderVerisi, KayitListesiCevabi, SecimAraCevabi, KayitYazVerisi, OgeCevabi, SablonIcerigi, SablonBilgisi, SablonKaydetVerisi, SablonListesiCevabi, SablonTasarimCevabi, SablonYayinlaVerisi, YayinlanmisSablonCevabi, SablonEkleVerisi, TemelSablonlarCevabi,
 } from '#paylasilan/sozlesme/formlar.ts';
 import { basDeseni, icindeDeseni, aramaSade, type KayitAramaKaynagi } from '#paylasilan/kayit-aramasi.ts';
 import type { BagliKaynak } from '#paylasilan/sozlesme/formlar-sabitleri.ts';
@@ -21,6 +21,7 @@ import {
   KATEGORI_YOK, KAYIT_YOK, SABLON_YOK, numaraBasi, siradakiNumara, baglamCevaplari, cevapHatalari, dolduranRolReddi, onayReddi, secimKaynagi, secimSatiri, doldurmaReddi, sablonHatalari, satirSonuclari, yazmaReddi,
 } from './kurallar.ts';
 import * as sorgular from './sorgular.ts';
+import { TEMEL_SABLONLAR, temelSablon } from './temel-sablonlar.ts';
 
 const KISITLAR = {
   formlar_sablon_kod_tek: { ileti: 'Bu doküman no başka bir şablonda kullanılıyor.', alan: 'bilgi.kod' },
@@ -63,16 +64,32 @@ export async function sablonTasarimi(db: Db, id: number): Promise<SablonTasarimC
     durum: s.durum,
     icerik: icerikOku(s.taslak),
     revizyonlar: revler.map((r) => ({ id: r.id, revNo: r.rev_no, revTarihi: r.rev_tarihi, yayinlayan: adlar.get(r.yayinlayan_id) ?? null, zaman: r.zaman, ozet: r.ozet })),
+    kaynak: await sablonKaynagi(db, s),
     surum: s.surum,
   };
 }
 
 // 4102: doküman no boşsa bölümün sıradaki numarası verilir; yeni şablon taslak açılır.
-export async function sablonEkle(db: Db, k: Kullanici, bilgi: SablonBilgisi): Promise<SablonTasarimCevabi> {
-  const kod = bilgi.kod === '' ? await yeniNumara(db, bilgi.kategoriId) : bilgi.kod;
-  const satir = await bilgiSatiri(db, { ...bilgi, kod });
-  const id = await kisitKorumali(KISITLAR, () => sorgular.sablonEkle(db, satir, k.id));
+export async function sablonEkle(db: Db, k: Kullanici, g: SablonEkleVerisi): Promise<SablonTasarimCevabi> {
+  const bas = await baslangic(g.kaynak);
+  const kod = g.bilgi.kod === '' ? await yeniNumara(db, g.bilgi.kategoriId) : g.bilgi.kod;
+  // Sayfa yönü kaynaktan gelir (takip çizelgesi yatay); boş başlangıçta formdaki seçim geçerlidir.
+  const satir = await bilgiSatiri(db, { ...g.bilgi, kod, yon: bas.yon ?? g.bilgi.yon });
+  const id = await kisitKorumali(KISITLAR, () => sorgular.sablonEkle(db, satir, bas, k.id));
   return sablonTasarimi(db, id);
+
+  // 4102-4: türetme kaynağın son yayınlanmış revizyonunu kopyalar; taslak hâli yayınlanmadığı için alınmaz.
+  async function baslangic(kaynak: SablonEkleVerisi['kaynak']): Promise<sorgular.SablonBaslangici & { yon: 'dikey' | 'yatay' | null }> {
+    if (kaynak === null) return { taslak: { ogeler: [] }, temel: null, turedigiSurumId: null, yon: null };
+    if (kaynak.tur === 'temel') {
+      const t = temelSablon(kaynak.anahtar);
+      if (t === null) throw dogrulama('Böyle bir temel şablon yok.', 'kaynak.anahtar');
+      return { taslak: t.icerik, temel: t.anahtar, turedigiSurumId: null, yon: t.yon };
+    }
+    const v = await sorgular.sonYayin(db, kaynak.sablonId);
+    if (v === null) throw dogrulama('Kaynak şablonun yayınlanmış revizyonu yok; önce yayınlayın.', 'kaynak.sablonId');
+    return { taslak: icerikOku(v.icerik), temel: null, turedigiSurumId: v.surum_id, yon: v.yon };
+  }
 }
 
 async function yeniNumara(db: Db, kategoriId: number): Promise<string> {
@@ -181,6 +198,15 @@ export async function revizyonKagidi(db: Db, sablonId: number, revId: number): P
     icerik: icerikOku(v.icerik),
   };
 }
+
+async function sablonKaynagi(db: Db, s: sorgular.SablonSatiri): Promise<SablonTasarimCevabi['kaynak']> {
+  if (s.temel !== null) return { tur: 'temel', anahtar: s.temel, ad: temelSablon(s.temel)?.ad ?? s.temel };
+  if (s.turedigi_surum_id === null) return null;
+  const v = await sorgular.yayinSurumu(db, s.turedigi_surum_id);
+  return v === null ? null : { tur: 'sablon', sablonId: v.sablon_id, kod: v.kod, ad: v.ad, revNo: v.rev_no };
+}
+
+export const temelSablonlar = (): TemelSablonlarCevabi => ({ sablonlar: [...TEMEL_SABLONLAR] });
 
 // ---- Kayıt ----
 const cevaplarOku = (ham: unknown): Record<string, OgeCevabi> => {

@@ -122,9 +122,9 @@ describe('formlar bölüm ve numara (gerçek giriş, gerçek PostgreSQL)', () =>
     const bekle = new Promise<void>((coz) => { birak = coz; });
     const bekleme = (ms: number) => new Promise((coz) => setTimeout(coz, ms));
     // İlk transaction numarayı alıp açık kalır; ikincisi o sırada başlar.
-    const ilk = ortam.vt.tx(async (db) => { const r = await servis.sablonEkle(db, k, bilgi(b.id) as never); await bekle; return r.bilgi.kod; });
+    const ilk = ortam.vt.tx(async (db) => { const r = await servis.sablonEkle(db, k, { bilgi: bilgi(b.id), kaynak: null } as never); await bekle; return r.bilgi.kod; });
     await bekleme(150);
-    const ikinci = ortam.vt.tx(async (db) => (await servis.sablonEkle(db, k, bilgi(b.id) as never)).bilgi.kod);
+    const ikinci = ortam.vt.tx(async (db) => (await servis.sablonEkle(db, k, { bilgi: bilgi(b.id), kaynak: null } as never)).bilgi.kod);
     await bekleme(300);
     birak();
     assert.deepEqual([await ilk, await ikinci], ['PYP.FR.001', 'PYP.FR.002']);
