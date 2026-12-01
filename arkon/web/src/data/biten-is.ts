@@ -149,6 +149,16 @@ export const KUYRUK_BITTI_OLAYI = 'arkon-kuyruk-bitti';
 // Yeniden denenen sayım yazıldı ya da sunucuda yeniden sıraya girdi: ret anında geri alınan adet ekranda yeniden eklenir.
 export const SAYIM_YENIDEN_YAZILDI_OLAYI = 'arkon-sayim-yeniden-yazildi';
 const COZULMUS_IZ_SURESI_MS = 24 * 3600e3;
+// Üretim kaydı kuyruktan düştükten sonra sunucunun kararı (4049): ekran düşen kaydı ancak bu olayla "kesin" ya da "reddedildi" yazar.
+// 200 cevabın `reddedilen` listesindeki kayıt da reddedilmiştir; cevap gelmeden düşen kaydın sonucu bilinmez sayılır.
+export const KAYIT_SONUCU_OLAYI = 'arkon-kayit-sonucu';
+export interface KayitSonucu { cid: string; sonuc: 'kesin' | 'reddedildi'; neden: string | null }
+
+export function kayitSonucu(detay: unknown): KayitSonucu | null {
+  const d = detay as { cid?: unknown; sonuc?: unknown; neden?: unknown } | null | undefined;
+  if (typeof d?.cid !== 'string' || (d.sonuc !== 'kesin' && d.sonuc !== 'reddedildi')) return null;
+  return { cid: d.cid, sonuc: d.sonuc, neden: typeof d.neden === 'string' && d.neden !== '' ? d.neden : null };
+}
 
 export const kararBekler = (oge: unknown): boolean => !!(oge as KuyrukKaydi | null | undefined)?.red;
 

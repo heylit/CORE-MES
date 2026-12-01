@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { BekleyenPenceresi, SayacCipi, bekleyenSayilari, cozumYollari, islemAdi, kesinlesenleriKat, kesinlesmeOzeti, yolIpucu, type Bekleyen } from './BekleyenIslemler.tsx';
+import { BekleyenPenceresi, SayacCipi, cipGorunur, bekleyenSayilari, cozumYollari, islemAdi, kesinlesenleriKat, kesinlesmeOzeti, yolIpucu, type Bekleyen, type DusenSonucu } from './BekleyenIslemler.tsx';
 
 // Bağlantı yokken bekleyen işlemler (3158 a, 3167 b). Emir numaraları uydurmadır (ORN-).
 
@@ -32,18 +32,45 @@ describe('bekleyen işlem kuralları', () => {
   });
 
   it('sayılar ve kesinleşme özeti', () => {
-    expect(bekleyenSayilari([kayit(), kayit({ durum: 'gonderiliyor' }), kayit({ durum: 'karar' }), kayit({ durum: 'vazgecildi' })])).toEqual({ bekliyor: 2, karar: 1 });
+    expect(bekleyenSayilari([kayit(), kayit({ durum: 'gonderiliyor' }), kayit({ durum: 'karar' }), kayit({ durum: 'vazgecildi' }), kayit({ durum: 'reddedildi' }), kayit({ durum: 'kesin' })]))
+      .toEqual({ bekliyor: 2, karar: 1, reddedildi: 1, kesin: 1 });
     expect(kesinlesmeOzeti({ kesin: 0, karar: 0 })).toBeNull();
     expect(kesinlesmeOzeti({ kesin: 3, karar: 0 })).toBe('3 işlem kesinleşti');
     expect(kesinlesmeOzeti({ kesin: 0, karar: 2 })).toBe('2 işlem karar bekliyor');
+    expect(kesinlesmeOzeti({ kesin: 2, karar: 0, reddedildi: 4 })).toBe('2 işlem kesinleşti, 4 işlem reddedildi');
+    expect(kesinlesmeOzeti({ kesin: 0, karar: 1, reddedildi: 3 })).toBe('3 işlem reddedildi, 1 işlem karar bekliyor');
   });
 
-  it('kuyruktan karar beklemeden düşen kayıt "kesin" olur; vazgeçilen iz ve karar bekleyen olduğu gibi kalır', () => {
-    const onceki = [kayit({ anahtar: 1 }), kayit({ anahtar: 2, durum: 'vazgecildi' }), kayit({ anahtar: 3, durum: 'karar' })];
-    const sonra = kesinlesenleriKat(onceki, [kayit({ anahtar: 3, durum: 'karar' })]);
-    expect(sonra.map((k) => [k.anahtar, k.durum])).toEqual([[1, 'kesin'], [3, 'karar']]);
-    expect(kesinlesenleriKat(sonra, []).map((k) => [k.anahtar, k.durum])).toEqual([[1, 'kesin'], [3, 'kesin']]);
-    expect(bekleyenSayilari(sonra)).toEqual({ bekliyor: 0, karar: 1 });
+  it('kuyruktan düşen kayıt yalnız sunucu kabul ettiyse "kesin" olur; sonucu bilinmeyen "Kesinleşiyor" kalır (4049)', () => {
+    const sonuc = new Map<string, DusenSonucu>([['c1', { durum: 'kesin', neden: null, yenidenDenendi: false }]]);
+    const onceki = [kayit({ anahtar: 1 }), kayit({ anahtar: 2, durum: 'vazgecildi' }), kayit({ anahtar: 3, durum: 'karar' }), kayit({ anahtar: 4, satir: { cid: 'c4' } })];
+    const sonra = kesinlesenleriKat(onceki, [kayit({ anahtar: 3, durum: 'karar' })], sonuc);
+    expect(sonra.map((k) => [k.anahtar, k.durum])).toEqual([[1, 'kesin'], [4, 'gonderiliyor'], [3, 'karar']]);
+    expect(bekleyenSayilari(sonra)).toEqual({ bekliyor: 1, karar: 1, reddedildi: 0, kesin: 1 });
+  });
+
+  it('kurala takılıp reddedilen kayıt "reddedildi" olur, nedeniyle; kesinleşmiş görünen kayıt da sonra gelen retle döner (4049)', () => {
+    const sonuc = new Map<string, DusenSonucu>();
+    const sayimlar = ['r1', 'r2', 'r3'].map((cid, i) => kayit({ anahtar: i + 1, satir: { cid, kind: 'good', delta: 1, orderNo: 'ORN-UE-1' }, durum: 'gonderiliyor' }));
+    for (const k of sayimlar) sonuc.set(String(k.satir['cid']), { durum: 'reddedildi', neden: 'Hammadde ORN-HM-1 bu istasyonda yetmiyor.', yenidenDenendi: false });
+    const sonra = kesinlesenleriKat(sayimlar, [], sonuc);
+    expect(sonra.map((k) => k.durum)).toEqual(['reddedildi', 'reddedildi', 'reddedildi']);
+    expect(sonra.every((k) => k.neden === 'Hammadde ORN-HM-1 bu istasyonda yetmiyor.' && k.yenidenDenenir)).toBe(true);
+
+    sonuc.set('r1', { durum: 'kesin', neden: null, yenidenDenendi: true });
+    sonuc.set('r2', { durum: 'reddedildi', neden: 'Yine yetmiyor.', yenidenDenendi: true });
+    const tekrar = kesinlesenleriKat(sonra, [], sonuc);
+    expect(tekrar.map((k) => [k.durum, k.neden, k.yenidenDenenir])).toEqual([['kesin', null, false], ['reddedildi', 'Yine yetmiyor.', false], ['reddedildi', 'Hammadde ORN-HM-1 bu istasyonda yetmiyor.', true]]);
+  });
+
+  it('reddedilen işlemde yol: malzeme nedeninde ipucu; yeniden deneme yalnız hakkı olan sayımda', () => {
+    const red = (ek: Partial<Bekleyen>) => kayit({ durum: 'reddedildi', neden: 'Hammadde ORN-HM-1 bu istasyonda yetmiyor.', yenidenDenenir: true, ...ek });
+    expect(yolIpucu(red({}))).toBe('Malzeme gelince yeniden sayın.');
+    expect(yolIpucu(red({ neden: 'Malzeme kabulü bekleniyor.' }))).toBe('Malzeme gelince yeniden sayın.');
+    expect(yolIpucu(red({ neden: 'Hedef aşılıyor.' }))).toMatch(/güncel hâline göre/);
+    expect(yolIpucu(red({ neden: 'Hedef aşılıyor.', yenidenDenenir: false }))).toMatch(/kaydedilmedi/);
+    expect(cozumYollari(red({}))).toEqual(['yeniden']);
+    expect(cozumYollari(red({ yenidenDenenir: false }))).toEqual([]);
   });
 });
 
@@ -57,12 +84,41 @@ describe('sayaç çipi ve pencere', () => {
     expect(screen.getByRole('button', { name: '1 işlem karar bekliyor' })).toBeTruthy();
   });
 
+  it('son ret gelince çip "Kesinleşiyor" değil ret sayısını gösterir (4049)', () => {
+    const red = (anahtar: number) => kayit({ anahtar, durum: 'reddedildi', neden: 'Hammadde yetmiyor.' });
+    const { rerender } = render(<SayacCipi liste={[red(1), red(2), red(3), kayit({ anahtar: 4, durum: 'kesin' })]} kopuk={false} ac={() => undefined} />);
+    expect(screen.getByRole('button', { name: '3 işlem reddedildi' })).toBeTruthy();
+    expect(screen.queryByText(/Kesinleşiyor/)).toBeNull();
+    expect(cipGorunur(bekleyenSayilari([red(1)]))).toBe(true);
+    expect(cipGorunur(bekleyenSayilari([kayit({ durum: 'kesin' })]))).toBe(false);
+    rerender(<SayacCipi liste={[red(1), red(2)]} kopuk={false} kisa ac={() => undefined} />);
+    expect(screen.getByRole('button', { name: '2 işlem reddedildi' }).textContent).toContain('2 ret');
+    rerender(<SayacCipi liste={[kayit({ anahtar: 4, durum: 'kesin' })]} kopuk={false} ac={() => undefined} />);
+    expect(screen.queryByRole('button')).toBeNull();
+  });
+
+  it('pencerede reddedilen sayım "Reddedildi" ve nedeniyle görünür; özet sayar, "Kesinleşti" yazmaz', async () => {
+    const coz = vi.fn(async () => undefined);
+    const red = (anahtar: number) => kayit({ anahtar, satir: { cid: `r${String(anahtar)}`, kind: 'good', delta: 1, orderNo: 'ORN-UE-1' }, durum: 'reddedildi', neden: 'Hammadde ORN-HM-1 bu istasyonda yetmiyor.', yenidenDenenir: true });
+    render(<BekleyenPenceresi acik kapat={() => undefined} kopuk={false} coz={coz} liste={[red(1), red(2), red(3)]} />);
+    const pencere = await screen.findByRole('dialog', { name: 'Bekleyen işlemlerim' });
+    expect(within(pencere).getAllByText('Reddedildi')).toHaveLength(3);
+    expect(within(pencere).queryByText('Kesinleşti')).toBeNull();
+    expect(within(pencere).getAllByText('Hammadde ORN-HM-1 bu istasyonda yetmiyor.')).toHaveLength(3);
+    expect(within(pencere).getAllByText('Malzeme gelince yeniden sayın.')).toHaveLength(3);
+    expect(within(pencere).getByText(/3 işlem reddedildi/)).toBeTruthy();
+    expect(within(pencere).queryByRole('button', { name: /Vazgeç|Düzelterek/ })).toBeNull();
+    fireEvent.click(within(pencere).getAllByRole('button', { name: /Yeniden dene/ })[0]!);
+    await waitFor(() => { expect(coz).toHaveBeenCalledWith(expect.objectContaining({ durum: 'reddedildi' }), 'yeniden', undefined); });
+  });
+
   it('pencerede karar bekleyen nedenini ve yollarını gösterir; düzelterek gönder adet sorar', async () => {
     const coz = vi.fn(async () => undefined);
     render(<BekleyenPenceresi acik kapat={() => undefined} kopuk={false} coz={coz}
       liste={[kayit({ durum: 'karar', neden: 'Hedef aşılıyor.', yenidenDenenir: false }), kayit({ anahtar: 2, durum: 'vazgecildi' }), kayit({ anahtar: 3, durum: 'kesin' })]} />);
     const pencere = await screen.findByRole('dialog', { name: 'Bekleyen işlemlerim' });
-    expect(within(pencere).getByText('Hedef aşılıyor.')).toBeTruthy();
+    expect(within(pencere).getByText('Reddedildi · Hedef aşılıyor.')).toBeTruthy();
+    expect(within(pencere).getByText('Karar bekliyor')).toBeTruthy();
     expect(within(pencere).queryByRole('button', { name: /Yeniden dene/ })).toBeNull();
     expect(within(pencere).getAllByRole('listitem')).toHaveLength(2);
     expect(within(pencere).getByText('Kesinleşti')).toBeTruthy();

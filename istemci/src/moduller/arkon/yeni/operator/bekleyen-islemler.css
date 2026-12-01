@@ -1,8 +1,9 @@
-/* Bekleyen işlem işaretleri. Ton: bekliyor (saat), kesinleşiyor, kesin, karar; renk tek başına anlam taşımaz, durum metniyle yazılır. */
+/* Bekleyen işlem işaretleri. Ton: bekliyor (saat), kesinleşiyor, kesin, karar, reddedildi; renk tek başına anlam taşımaz, durum metniyle yazılır. */
 [data-ton="bekliyor"] { --bk: var(--hold); }
 [data-ton="gonderiliyor"] { --bk: var(--done); }
 [data-ton="kesin"] { --bk: var(--run); }
 [data-ton="karar"] { --bk: var(--stop); }
+[data-ton="reddedildi"] { --bk: var(--stop); }
 [data-ton="vazgecildi"] { --bk: var(--idle); }
 
 .tc-bk-isaret { display: inline-flex; align-items: center; gap: var(--b-1); color: var(--bk); font-size: var(--yazi-xs); font-weight: 700; white-space: nowrap; }
