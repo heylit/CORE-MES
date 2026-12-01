@@ -69,7 +69,8 @@ export type SablonIcerigi = z.output<typeof sablonIcerigiSemasi>;
 export const sablonBilgisiSemasi = z.object({
   kod: metin(40),
   ad: metin(120),
-  kategori: metin(60),
+  // 4102: bölüm yönetilen listedendir; şablonun kategori yazısı bölüm adının kopyasıdır.
+  kategoriId: z.number().int().positive(),
   yon: z.enum(SAYFA_YONLERI).prefault('dikey'),
   dolduranRoller: z.array(z.number().int().positive()).max(60).prefault([]),
   onaylayanRoller: z.array(z.number().int().positive()).max(60).prefault([]),
@@ -87,6 +88,7 @@ export const sablonOzetiSemasi = z.object({
   kod: z.string(),
   ad: z.string(),
   kategori: z.string(),
+  kategoriId: z.number().int().nullable(),
   durum: z.enum(SABLON_DURUMLARI),
   yon: z.enum(SAYFA_YONLERI),
   revNo: z.string().nullable(),
@@ -230,10 +232,46 @@ export type KayitYazVerisi = z.output<typeof kayitYazGovdesi>;
 export type KayitGeriGonderVerisi = z.output<typeof kayitGeriGonderGovdesi>;
 export const kayitOnaylaGovdesi = z.object({ ...beklenenSurum });
 
-export const sablonEkleGovdesi = z.object({ bilgi: sablonBilgisiSemasi });
+// 4102: doküman no boş bırakılırsa sunucu bölümün sıradaki numarasını verir.
+export const sablonEkleGovdesi = z.object({ bilgi: sablonBilgisiSemasi.extend({ kod: z.string().trim().max(40, 'En çok 40 karakter.').prefault('') }) });
 export const sablonArsivleGovdesi = z.object({ ...beklenenSurum });
 export const idParametresi = z.object({ id: z.coerce.number<number>().int().positive().max(2147483647) });
 
 export type SablonBilgisi = z.output<typeof sablonBilgisiSemasi>;
 export type SablonKaydetVerisi = z.output<typeof sablonKaydetGovdesi>;
 export type SablonYayinlaVerisi = z.output<typeof sablonYayinlaGovdesi>;
+
+// ---- 4102: bölümler ve form numarası ----
+// Bölüm kodu ve şirket öneki numaranın parçasıdır (<önek>.<kod>.FR.<NNN>); Türkçe büyük harf ve rakam.
+const buyukKod = (en: number, ileti: string) => z.string().trim().transform((m) => m.toLocaleUpperCase('tr'))
+  .pipe(z.string().regex(new RegExp(`^[A-ZÇĞİÖŞÜ0-9]{${en === 6 ? '2,6' : '1,10'}}$`), ileti));
+export const BOLUM_KODU_ILETISI = 'Kod 2-6 büyük harf ya da rakam.';
+export const ONEK_ILETISI = 'Önek en çok 10 büyük harf ya da rakam.';
+export const bolumKoduSemasi = buyukKod(6, BOLUM_KODU_ILETISI);
+
+export const kategoriSemasi = z.object({
+  id: z.number().int(),
+  kod: z.string(),
+  ad: z.string(),
+  sablonSayisi: z.number().int(),
+  surum: surumSemasi,
+});
+export type Kategori = z.output<typeof kategoriSemasi>;
+export const kategorilerCevabi = z.object({ kategoriler: z.array(kategoriSemasi) });
+export type KategorilerCevabi = z.output<typeof kategorilerCevabi>;
+export const kategoriEkleGovdesi = z.object({ kod: bolumKoduSemasi, ad: metin(60) });
+export const kategoriKaydetGovdesi = z.object({ kod: bolumKoduSemasi, ad: metin(60), ...beklenenSurum });
+export type KategoriEkleVerisi = z.output<typeof kategoriEkleGovdesi>;
+export type KategoriKaydetVerisi = z.output<typeof kategoriKaydetGovdesi>;
+
+export const numaraSorgusu = z.object({ kategoriId: z.coerce.number<number>().int().positive().max(2147483647) });
+export const numaraCevabi = z.object({ numara: z.string() });
+export type NumaraCevabi = z.output<typeof numaraCevabi>;
+
+export const formAyariCevabi = z.object({ numaraOneki: z.string().nullable(), surum: surumSemasi });
+export type FormAyariCevabi = z.output<typeof formAyariCevabi>;
+export const formAyariGovdesi = z.object({
+  numaraOneki: z.union([buyukKod(10, ONEK_ILETISI), z.literal('').transform(() => null), z.null()]),
+  ...beklenenSurum,
+});
+export type FormAyariVerisi = z.output<typeof formAyariGovdesi>;

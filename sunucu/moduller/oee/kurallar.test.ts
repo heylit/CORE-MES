@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import {
-  iscilikMaliyeti, kisiPayiToplami, kisiPaylari, makineMaliyeti, maliyetsiz, olcuHesapla, ortalamayaGirenler, penceredekiDakika, penceredekiSayimlar, topla,
+  iscilikMaliyeti, kisiPayiToplami, kisiPaylari, makineMaliyeti, maliyetsiz, olcuHesapla, ortalamayaGirenler, penceredekiDakika, penceredekiSayimlar, saatUcretiTl, topla,
   vardiyaIleAyir,
 } from './kurallar.ts';
 import type { HamOlcu } from './kurallar.ts';
@@ -97,6 +97,13 @@ describe('oee kuralları', () => {
     assert.equal(makineMaliyeti(450, 600), 4500);
     assert.equal(makineMaliyeti(null, 600), null);
     assert.equal(makineMaliyeti(450, null), null);
+  });
+
+  test('OE-19: dövizli saat ücreti kurla TRY olur; kuru yoksa null', () => {
+    const kurlar = new Map([['TRY', 1], ['EUR', 35]]);
+    assert.equal(saatUcretiTl('600.00', 'TRY', kurlar), 600);
+    assert.equal(saatUcretiTl('20.00', 'EUR', kurlar), 700);
+    assert.equal(saatUcretiTl('20.00', 'USD', kurlar), null);
   });
 
   test('OE-07: işçilik payla bölünür (1:3\'te üçte bir); ataması ya da maliyeti eksikse null', () => {
