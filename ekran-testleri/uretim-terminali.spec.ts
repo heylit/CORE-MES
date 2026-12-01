@@ -33,8 +33,8 @@ test.describe('operatör', () => {
     const terminal = page.getByRole('region', { name: 'Üretim Terminali' });
     await expect(terminal.getByText('Bu istasyonda iş yok').first()).toBeVisible();
     await expect(terminal.getByRole('button', { name: /İşi Başlat/ })).toBeDisabled();
-    await expect(terminal.locator('.tc-ay1-kadran-hedef')).toHaveText('/ — adet');
-    await expect(terminal.locator('.tc-ay1-kadran')).not.toContainText('kaldı');
+    await expect(terminal.locator('.tc-sp-hedef')).toHaveText('/ — adet');
+    await expect(terminal.locator('.tc-sp')).not.toContainText('kaldı');
   });
 
   // 3298: üst şeritte tema, Menü ve vardiya kişi düğmesi yok; Vardiya özeti ve devir kabuğun Hesap menüsünden açılır.
