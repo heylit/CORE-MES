@@ -104,3 +104,6 @@
   .tc-kalt-kip { display: flex; justify-self: stretch; }
   .tc-kalt-kip > button { flex: 1 1 0; }
 }
+/* 4089: ortak kart seçimi; her seçenek tam satır, ad, tür ve özet birlikte okunur. */
+.tc-kalt-dikey { flex-direction: column; align-items: stretch; }
+.tc-kalt-dikey > .tc-kalt-cip { padding-block: var(--b-2); text-align: start; overflow-wrap: anywhere; }
