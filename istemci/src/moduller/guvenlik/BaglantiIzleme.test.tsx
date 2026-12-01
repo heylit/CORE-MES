@@ -365,8 +365,11 @@ describe('Bağlantı izleme (3313)', () => {
     try {
       sunucuKur();
       cizdir(yalnizGoren);
-      expect(await screen.findByText("Logo'ya 8 gündür belge gönderilemiyor (son 30 günde hiç ulaşılmadı; bekleyen 37 belge).")).toBeTruthy();
+      expect(await screen.findByText("Logo'ya 8 gündür belge gönderilemiyor (giden kutularında hiç ulaşma yok; bekleyen 37 belge).")).toBeTruthy();
       expect(screen.getByText(/kendiliğinden gider/)).toBeTruthy();
+      const kutu = screen.getByText(/gündür belge gönderilemiyor/);
+      const merkez = screen.getByRole('button', { name: 'Yenile' });
+      expect(kutu.compareDocumentPosition(merkez) & Node.DOCUMENT_POSITION_FOLLOWING, 'kesinti kutusu sayfanın en üstünde').toBeTruthy();
       cleanup();
       delete logoHazirlik.gonderilemiyor;
       cizdir(yalnizGoren);
