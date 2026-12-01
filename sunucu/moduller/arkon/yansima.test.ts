@@ -2276,6 +2276,28 @@ describe('arkon sayım ve olayları CORE üretim emrine yansır (gerçek Postgre
     }
   });
 
+  // 4039 (3991 a): yayını elle onaylı iş emrinde hiç yayınlanmamış TMI taslağı başlar (2893-2 b); Hazırlık'ta yayınlanıp geri çekilen paket
+  // elle onaya rağmen başlamaz (geri çekme bilerek yapılır).
+  test('4039: elle yayın onayı taslağı açar, geri çekilen paketi açmaz', async () => {
+    const r = await rotaliEmirKur({ plansiz: true });
+    const [ie1, ie2] = await isEmriIdleri(r.emirId);
+    for (const ie of [ie1!, ie2!]) {
+      await ortam!.sahip.sorgu(
+        'INSERT INTO uretim_emirleri_hazirlik_onayi (is_emri_id, madde, olay, sistem_hali, kisi_id) VALUES ($1, $2, $3, $4, $5)',
+        [ie, 'yayin', 'onay', 'eksik', yoneticiId]);
+    }
+    const geriCekilen = (await paketler()).get(ieKimligi(ie2!))!.govde;
+    const y = await paketYaz(ieKimligi(ie2!), null, { ...geriCekilen, status: 'draft', version: 1, publishedAt: 1764500000000, steps: [{ id: 's1' }] });
+    assert.equal(y.durum, 200, JSON.stringify(y.govde));
+    const ret = await ekle(operator, 'events', ieOlay(ie2!, 'running', { machine: r.ilk }));
+    assert.equal(ret.durum, 400, JSON.stringify(ret.govde));
+    assert.match(JSON.stringify(ret.govde), /Terminale gönderilmedi/);
+    const satir = ieOlay(ie1!, 'running', { machine: r.ilk });
+    const c = await ekle(operator, 'events', satir);
+    assert.equal(c.durum, 200, JSON.stringify(c.govde));
+    assert.equal((await emirOku(r.emirId)).durum, 'basladi');
+  });
+
   // Kart #1257: rotasız emrin adımı Hazırlık'a iş emri paketi olarak gelir; plan durumu yoktur, ayar açıkken de başlar. Kaynaksız adım istasyonsuz
   // pakettir: Hazırlık'ta görünür, yayını reddedilir.
   test('rotasız emrin adımları Hazırlık\'ta paket olur, ayar açıkken de başlar; kaynaksız adım istasyonsuz paket olur ve yayınlanamaz', async (t) => {

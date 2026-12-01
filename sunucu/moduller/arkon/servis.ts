@@ -59,7 +59,7 @@ import type { ArkonDurusHedefi, PlanliDurusKaydi } from '../vardiya/disari.ts';
 import {
   ILETILER, ILETI_YENIDEN_YUKLE, cagriBildirimi, belgedenDurusa, durusBelgeKimligi, durusBelgeKimligindenId, durustenBelgeye, iletiBasi, iletiKacirildi, KONUMLU_DEPOLAR, KONUMLU_KAYITLAR, KONUMSUZ, arkonRoluSec, belgeBicimiHatasi, belgeKonumu, kayitBicimiHatasi, durusNedenleriniCevir,
   adimEmirDurumu, emirPaketKimligi, hazirlikEksigi, parcaPaketKimligi, paketParcasi, butunPaketSablonu, parcaYayini, parcaSayimReddi, parcaOlayKarari, emirdenTaslakPaket, isEmriPaketKimligi, isEmrindenTaslakPaket, depoArdiliVar, paketTuru, paketinEmri, paketIsEmri, PAKET_ADIM_SIRASI, ROTALI_EMIR_PAKETI,
-  ADIMSIZ_YAYIN, ISTASYONSUZ_YAYIN, PLANSIZ, partiKomutu, planBaslatmaReddi, yayinDenetlenir, yayinlanmamis, cizimOnayiGecer, planDurumlari, planSiralayabilirMi, planSirasiReddi, planSirasiTasinacaklar, siraOnaylari, siraOnayiniYaz, kisiAdlariniYaz, kisiKaynaklari,
+  ADIMSIZ_YAYIN, ISTASYONSUZ_YAYIN, PLANSIZ, partiKomutu, planBaslatmaReddi, yayinDenetlenir, yayinKapali, cizimOnayiGecer, planDurumlari, planSiralayabilirMi, planSirasiReddi, planSirasiTasinacaklar, siraOnaylari, siraOnayiniYaz, kisiAdlariniYaz, kisiKaynaklari,
   KUYRUK_ILETILERI, SAHA_ATAMASI_ILETILERI, eksiAlaniniEkle, hataliAlaniniEkle, saglamAlaniniEkle, kuyrukAlanlariniEkle, kuyrukSirasiReddi, planSaatleri,
   plansizKaynak, rotaAnahtari, sablonPaket, tabanCoz, tmiAlanlariniYaz, tmiBirlesikSurum, hurdaNedenleriniCevir, stokaBagliMi, stokDurumuyla, stokIstegiKaynagi, stokIstegiKarari, numuneTeslimGirdisi, numuneTesliminiKoru, numuneTeslimAlma, numuneTeslimAlindiDamgala, kaliteIstasyonuSec, tekKaliteIstasyonu, lotKarariGirdisi, lotKarariKoru, lotPaketi, lotKarariDamgala, KALITE_KARARI_ROLLERI,
   icerikSurumu, planYokDamgala, uyariBirlestir, baslatmaKaydiKarti, guvensizCizimleriAyikla, acikIstekMi, alanOku, istekKmPlani, istekKarari, kmKarariniAynala, periyodikNumuneler, periyodikRetAcik, numuneTeslimKaynagi, kmOlcumGruplari, kmUyarisiniYaz, KM_UYARILARI, ilkParcaGereksinimi, ilkParcaSecimiCoz, ilkParcaKuraliDegisti, ilkParcaKuraliOku, tmiAqlPlani, iletiKonumu, kapsamdaMiKisitli, konumBosMu, kayitKonumu, kayitSutunlari, konumKimlikleri, ikinciKontrolEksik, ilkParcaOlculeri, gizliYansimaTuru, gecikmeliSayimReddi, tmiRetIletisi, ilkParcaSayimiAsildi, kararBekleyenAdet, KARAR_BEKLIYOR_ALANI, yenidenIlkParcaTabani, ILK_PARCA_ADEDI, ilkParcaYenidenSorulur, yenidenIlkParcaAcik, yenidenKarariDamgala, yenidenKarariDegisti, kodlarAyir, konumCoz, okuyabilirMi, paketEmri, paketIstasyonuReddi, paketKonumu, paketMakinesi, tesisHaritasiKur, kayitGovdesi, kayitReddi, gunlukSatirlari, paketSuzgeciVar, silmeCakisiyorMu, sunucuIletisiMi, tesisKur, tmiAyariMi, yazimCakisiyorMu, arkonVardiyalari, arkonTatilleri, arkonAletleri, TMI_AYARLARI,
@@ -74,7 +74,7 @@ import {
   emekVerimi, mesaiSaniyesi,
 } from './kurallar.ts';
 import type { AdimGireni, DepoBaglami, AnomaliDonemi, YoklamaDenetimi, DonemSatiri, IsEmriPaketGirdisi, DonemToplami, RotaAnahtari, NetAralik, OzetGunu, SahaAtamasiIzi, TmiPlanDurumu } from './kurallar.ts';
-import type { ArkonDurumu, BelgeEylemi, DurusKimlikleri, DurusKodlari, GunlukSatiri, KatilimDurumu, KatilimYolu, KayitSutunlari, Konum, KonumKimlikleri, NumuneTeslimGirdisi, StokIstegiGirdisi, TmiAyari, YansimaKarari } from './kurallar.ts';
+import type { ArkonDurumu, BelgeEylemi, DurusKimlikleri, DurusKodlari, GunlukSatiri, KatilimDurumu, KatilimYolu, KayitSutunlari, Konum, KonumKimlikleri, NumuneTeslimGirdisi, PaketYayini, StokIstegiGirdisi, TmiAyari, YansimaKarari } from './kurallar.ts';
 import * as sorgular from './sorgular.ts';
 
 export const SURUM = '26';
@@ -2232,9 +2232,11 @@ function parcaOkuyucu(db: Db) {
     bilgi: async (kimlik: string) => ((await paket(kimlik))?.['tmi'] as { parca?: { no: number; adet: number; toplam: number } } | undefined)?.parca ?? null,
     // Paketin Hazırlık durumu (draft, review, published…): kayıtlı paketinki; kaydı yoksa TMI taslağınınki (bölünmüş işin parçası
     // bütünün yayınıyla açılır, `parcaYayini`).
-    durum: async (kimlik: string): Promise<unknown> => {
+    durum: async (kimlik: string): Promise<PaketYayini> => {
       const kayitli = await sorgular.belge(db, 'pkgs', kimlik);
-      return kayitli !== null ? alanOku(kayitli.govde, 'status') : (await paket(kimlik))?.['status'];
+      if (kayitli !== null) return { status: alanOku(kayitli.govde, 'status'), version: alanOku(kayitli.govde, 'version'), publishedAt: alanOku(kayitli.govde, 'publishedAt') };
+      const taslak = await paket(kimlik);
+      return { status: taslak?.['status'], version: taslak?.['version'], publishedAt: taslak?.['publishedAt'] };
     },
   };
 }
@@ -2287,7 +2289,7 @@ export async function kayitEkle(
       const elle = await onbellek.oku(`elle-eksik:${isEmriId}`, () => elleDurdurmaNedeni(db, isEmriId));
       if (elle !== null) throw cakisma(elle);
     }
-    if (isEmriId !== null && yayinDenetlenir(tur, satir, bag?.durum ?? null, elleOnay?.has('yayin')) && yayinlanmamis(await parcalar.durum(String(satir['pkgId'])))) {
+    if (isEmriId !== null && yayinDenetlenir(tur, satir, bag?.durum ?? null) && yayinKapali(await parcalar.durum(String(satir['pkgId'])), elleOnay?.has('yayin') === true)) {
       throw dogrulama(ILETILER.paketYayinlanmadi, `satirlar.${sira}.state`);
     }
     const parcaBilgisi = parca?.no == null ? null : await parcalar.bilgi(String(satir['pkgId']));

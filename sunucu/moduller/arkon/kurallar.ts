@@ -616,6 +616,11 @@ export function planBaslatmaReddi(
 export const yayinDenetlenir = (tur: ArkonKayitTuru, satir: Readonly<Record<string, unknown>>, isEmriDurumu: string | null, elleOnayli = false): boolean =>
   !elleOnayli && tur === 'events' && satir['state'] === 'running' && paketIsEmri(satir['pkgId']) !== null && isEmriDurumu === 'bekliyor';
 export const yayinlanmamis = (paketDurumu: unknown): boolean => paketDurumu === 'draft';
+// 4039 (3991 a): elle yayın onayı yalnız hiç yayınlanmamış taslağı açar; Hazırlık'ta geri çekilen paket (sürümü ya da yayın anı olan
+// taslak) bilerek kapatılmıştır, elle onayla da başlatılmaz. Terminal aynı kuralı uygular (arkon/web tmi-plan.ts `yayinda`).
+export interface PaketYayini { status: unknown; version: unknown; publishedAt: unknown }
+export const yayinKapali = (p: PaketYayini, elleOnayli: boolean): boolean =>
+  yayinlanmamis(p.status) && (!elleOnayli || (typeof p.version === 'number' && p.version > 0) || p.publishedAt != null);
 // Hazırlık matrisinde iş emrinin yayını (2227): bütün paketin kaydı varsa o, yoksa bölünmüş işin kayıtlı parçaları; hiç kayıt yoksa
 // TMI taslağıdır, yayınlanmamış.
 export function isEmriYayinda(paketler: readonly { parca: boolean; durum: unknown }[]): boolean {
