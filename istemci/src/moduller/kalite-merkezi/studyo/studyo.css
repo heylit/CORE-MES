@@ -218,9 +218,9 @@
   flex: none; display: grid; place-items: center; block-size: var(--b-4); margin-block: calc(var(--b-1) * -1); cursor: row-resize;
   touch-action: none; border-radius: var(--yari-2);
 }
-/* Görünen tutamaç ince; dokunma alanı görünümü değiştirmeden var(--dokunma) yüksekliğindedir. */
-.km-st-ayirici { position: relative; }
-.km-st-ayirici::before { content: ""; position: absolute; inset-inline: 0; inset-block: calc((var(--dokunma) - var(--b-4)) / -2); }
+/* Görünen tutamaç ince. Dokunmatik ekranda ayırıcının kendisi var(--dokunma) yüksekliğindedir: komşu sekme ve resim şeridi
+   dokunma alanını örtmez (4061-3). Farede ince kalır. */
+@media (pointer: coarse) { .km-st-ayirici { block-size: var(--dokunma); margin-block: 0; } }
 .km-st-ayirici > span { inline-size: calc(var(--b-6) * 1.5); block-size: var(--b-1); border-radius: var(--yari-tam); background: var(--edge2); }
 .km-st-ayirici:hover > span, .km-st-ayirici:focus-visible > span { background: var(--muted); }
 .km-st-is {
