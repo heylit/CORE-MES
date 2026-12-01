@@ -1,5 +1,6 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useSearchParams } from 'react-router-dom';
 import type { FormSablonIcerigi, FormSorusu } from '#paylasilan/sozlesme/siparisler-rfq-formu.ts';
 import type { DegerlendirmeBasligi, NoGoNedeni, RfqAyrintisi } from '#paylasilan/sozlesme/siparisler-rfq.ts';
 import { CokSatir, Dugme, FormPenceresi, GrupluSecim, Girdi, Kart, OnayPenceresi, Rozet, Secim, Tablo, useBildirim, type Sutun } from '../../ortak/arayuz/index.ts';
@@ -109,7 +110,7 @@ function bolumSorulari(icerik: FormSablonIcerigi | null): BolumSorulari {
 
 // 4001-1 a ve 4001-2 a: ön teknik değerlendirme ve ön teknik formu tek kartta, yerinde, tek kayıtla. Her başlığın altında o bölümün
 // soruları durur; başlık sonucu, kişi elle seçmedikçe soruların en kötüsünü izler.
-function DegerlendirmeAlani({ rfq, sablon, kapat }: { rfq: RfqAyrintisi; sablon: FormSablonIcerigi | null; kapat: () => void }) {
+function DegerlendirmeAlani({ rfq, sablon, kapat, odak = null }: { rfq: RfqAyrintisi; sablon: FormSablonIcerigi | null; kapat: () => void; odak?: string | null }) {
   const { bildir } = useBildirim();
   const istemci = useQueryClient();
   const yerlestir = useYerlestir(rfq);
@@ -155,7 +156,10 @@ function DegerlendirmeAlani({ rfq, sablon, kapat }: { rfq: RfqAyrintisi; sablon:
       yerlestir(cevap);
       kapat();
       if (formVar) pdfKaydet(cevap, 'on-teknik');
-      else bildir('tamam', 'Ön teknik kaydedildi.');
+      // 4054: kayıt engellenmez (4001-1 a); bitirmeyi neyin engellediği kaydın hemen ardından adıyla söylenir.
+      const kalan = cevap.durum === 'degerlendirmede' ? degerlendirmeEksikleri(cevap) : [];
+      if (kalan.length > 0) bildir('bilgi', `Kaydedildi. Bitirmek için eksik: ${kalan.join(', ')}.`);
+      else if (!formVar) bildir('tamam', 'Ön teknik kaydedildi.');
     },
     hatada: (h) => eskiyseYenile(istemci, anahtarlar.rfq(rfq.id), h),
   });
@@ -172,6 +176,13 @@ function DegerlendirmeAlani({ rfq, sablon, kapat }: { rfq: RfqAyrintisi; sablon:
   const kalemYaz = (i: number, yama: Partial<{ yapilabilirlik: string; not: string }>) =>
     form.degistir({ kalemler: d.kalemler.map((k, j) => (j === i ? { ...k, ...yama } : k)) });
   const hataProp = (yol: string) => (form.hata(yol) === undefined ? {} : { hata: form.hata(yol) });
+  // 4054: uyarı kutusundaki eksik tıklanınca form o alanla açılır.
+  useEffect(() => {
+    if (odak === null) return;
+    const el = document.querySelector<HTMLElement>(`form[aria-label="Ön teknik değerlendirme"] [name="${odak}"]`);
+    el?.scrollIntoView?.({ block: 'center' });
+    el?.focus();
+  }, [odak]);
 
   return (
     <YerindeForm baslik="Ön teknik değerlendirme" form={form} vazgec={kapat} kaydetMetni="Ön tekniği kaydet" uyari={gecmisAsamaUyarisi(rfq, 'on-teknik')}>
@@ -181,20 +192,24 @@ function DegerlendirmeAlani({ rfq, sablon, kapat }: { rfq: RfqAyrintisi; sablon:
       </p>
       {DEGERLENDIRME_BASLIKLARI.map((b) => {
         const onerilen = oneri(b, d.cevaplar);
+        const durum = d.basliklar[b].durum;
+        // 4054: sonuç sorulardan geldiyse işaretlenir; kişi sonucun kendiliğinden değiştiğini görür.
+        const sorulardan = !elle[b] && onerilen !== null && durum === onerilen;
         return (
           <fieldset key={b} className="tc-sp-rfq-grup tc-sp-rfq-baslik-grup">
-            <legend>{BASLIK_ETIKETLERI[b].baslik}</legend>
+            <legend>{BASLIK_ETIKETLERI[b].baslik}{sorulardan && <> <Rozet ton="bilgi">Sorulardan</Rozet></>}</legend>
             {sorular[b].map((q) => (
               <SoruAlanlari key={q.anahtar} q={q} d={d.cevaplar} yaz={cevapYaz(b)} hata={(y) => form.hata(y)} notlu />
             ))}
             <div className="tc-sp-rfq-satir">
               <Secim
                 etiket={`${BASLIK_ETIKETLERI[b].baslik} sonucu`} bosSecenek="Seçilmedi" secenekler={DURUM_SECENEKLERI}
-                ipucu={onerilen === null ? BASLIK_ETIKETLERI[b].ipucu : `Sorulardan önerilen: ${BASLIK_DURUMU[onerilen].etiket}`}
-                value={d.basliklar[b].durum} onChange={(o) => baslikYaz(b, { durum: o.target.value })} {...hataProp(`basliklar.${b}.durum`)}
+                ipucu={onerilen === null ? BASLIK_ETIKETLERI[b].ipucu : sorulardan ? `Sorulardan geldi: ${BASLIK_DURUMU[onerilen].etiket}. Elle seçerseniz sabitlenir.` : `Sorulardan önerilen: ${BASLIK_DURUMU[onerilen].etiket}`}
+                name={`basliklar.${b}.durum`} value={durum} onChange={(o) => baslikYaz(b, { durum: o.target.value })} {...hataProp(`basliklar.${b}.durum`)}
               />
               <Girdi
-                etiket={`${BASLIK_ETIKETLERI[b].baslik} notu`} autoComplete="off" maxLength={500} value={d.basliklar[b].not}
+                etiket={`${BASLIK_ETIKETLERI[b].baslik} notu`} autoComplete="off" maxLength={500} name={`basliklar.${b}.not`} value={d.basliklar[b].not}
+                {...(durum === 'risk' || durum === 'engel' ? { ipucu: NOT_GEREKLI } : {})}
                 onChange={(o) => baslikYaz(b, { not: o.target.value })} {...hataProp(`basliklar.${b}.not`)}
               />
             </div>
@@ -207,10 +222,11 @@ function DegerlendirmeAlani({ rfq, sablon, kapat }: { rfq: RfqAyrintisi; sablon:
           <div key={k.id} className="tc-sp-rfq-satir">
             <Secim
               etiket={`Kalem ${String(k.sira)}: ${k.tanim}`} bosSecenek="Seçilmedi" secenekler={YAPILABILIRLIK_SECENEKLERI}
-              value={k.yapilabilirlik} onChange={(o) => kalemYaz(i, { yapilabilirlik: o.target.value })} {...hataProp(`kalemler.${i}.yapilabilirlik`)}
+              name={`kalemler.${String(i)}.yapilabilirlik`} value={k.yapilabilirlik} onChange={(o) => kalemYaz(i, { yapilabilirlik: o.target.value })} {...hataProp(`kalemler.${i}.yapilabilirlik`)}
             />
             <Girdi
-              etiket={`Kalem ${String(k.sira)} notu`} autoComplete="off" maxLength={500} value={k.not}
+              etiket={`Kalem ${String(k.sira)} notu`} autoComplete="off" maxLength={500} name={`kalemler.${String(i)}.not`} value={k.not}
+              {...(k.yapilabilirlik === 'sartli' || k.yapilabilirlik === 'yapilamaz' ? { ipucu: NOT_GEREKLI } : {})}
               onChange={(o) => kalemYaz(i, { not: o.target.value })} {...hataProp(`kalemler.${i}.not`)}
             />
           </div>
@@ -230,21 +246,45 @@ function DegerlendirmeAlani({ rfq, sablon, kapat }: { rfq: RfqAyrintisi; sablon:
   );
 }
 
+const NOT_GEREKLI = 'Bitirmek için gerekli';
+
 // Bitir düğmesinin pasif nedeni: seçilmemiş başlık, kalem ve öneri ile eksik notlar, adlarıyla (sunucu aynı kuralı yeniden denetler).
-export function degerlendirmeEksikleri(rfq: RfqAyrintisi): string[] {
+// `alan` düzenleme formundaki alanın adıdır; uyarı kutusu formu o alanla açar.
+export interface DegerlendirmeEksigi { metin: string; alan: string }
+export function degerlendirmeEksikListesi(rfq: RfqAyrintisi): DegerlendirmeEksigi[] {
   const d = rfq.degerlendirme;
-  const eksik: string[] = [];
+  const eksik: DegerlendirmeEksigi[] = [];
   for (const b of DEGERLENDIRME_BASLIKLARI) {
     const x = d?.basliklar[b];
-    if (x?.durum == null) eksik.push(`${BASLIK_ETIKETLERI[b].baslik} seçilmedi`);
-    else if (x.durum !== 'uygun' && x.not == null) eksik.push(`${BASLIK_ETIKETLERI[b].baslik} notu`);
+    if (x?.durum == null) eksik.push({ metin: `${BASLIK_ETIKETLERI[b].baslik} seçilmedi`, alan: `basliklar.${b}.durum` });
+    else if (x.durum !== 'uygun' && x.not == null) eksik.push({ metin: `${BASLIK_ETIKETLERI[b].baslik} notu`, alan: `basliklar.${b}.not` });
   }
-  for (const k of rfq.kalemler) {
-    if (k.yapilabilirlik === null) eksik.push(`Kalem ${String(k.sira)} seçilmedi`);
-    else if (k.yapilabilirlik !== 'yapilabilir' && k.degerlendirmeNotu === null) eksik.push(`Kalem ${String(k.sira)} notu`);
-  }
-  if (d?.oneri == null) eksik.push('Öneri seçilmedi');
+  rfq.kalemler.forEach((k, i) => {
+    if (k.yapilabilirlik === null) eksik.push({ metin: `Kalem ${String(k.sira)} seçilmedi`, alan: `kalemler.${String(i)}.yapilabilirlik` });
+    else if (k.yapilabilirlik !== 'yapilabilir' && k.degerlendirmeNotu === null) eksik.push({ metin: `Kalem ${String(k.sira)} notu`, alan: `kalemler.${String(i)}.not` });
+  });
+  if (d?.oneri == null) eksik.push({ metin: 'Öneri seçilmedi', alan: 'oneri' });
   return eksik;
+}
+export const degerlendirmeEksikleri = (rfq: RfqAyrintisi): string[] => degerlendirmeEksikListesi(rfq).map((e) => e.metin);
+
+// 4054: bitirmeyi engelleyen eksikler soluk ipucu değil, uyarı kutusu. `ac` verilirse her eksik formu o alanla açar.
+function EksikKutusu({ baslik, eksik, ac, ek }: { baslik: string; eksik: readonly DegerlendirmeEksigi[]; ac?: ((alan: string) => void) | null; ek?: ReactNode }) {
+  return (
+    <div className="tc-sp-bildirim tc-sp-bildirim-uyari tc-sp-rfq-uyari" role="status">
+      <strong>{baslik}</strong>
+      {eksik.length > 0 && (
+        <ul>
+          {eksik.map((e) => (
+            <li key={e.alan}>
+              {ac == null ? e.metin : <button type="button" className="tc-sp-rfq-baglanti tc-sp-rfq-eksik" onClick={() => ac(e.alan)}>{e.metin}</button>}
+            </li>
+          ))}
+        </ul>
+      )}
+      {ek}
+    </div>
+  );
 }
 
 // Kart başlığının altındaki tek satır: kaç başlık uygun, riskli, engelli.
@@ -293,13 +333,17 @@ export function DegerlendirmeKarti({ rfq, duzenle }: { rfq: RfqAyrintisi; duzenl
   const onTeknikSablonu = sablonlar.data?.sablonlar.find((s) => s.tur === 'on-teknik') ?? null;
   const pdf = useFormPdfIndir(rfq, 'on-teknik');
   const [bitir, bitirYaz] = useState(false);
+  const [odak, odakYaz] = useState<string | null>(null);
   const d = rfq.degerlendirme;
   const kayit = rfq.formlar.onTeknik;
   // 4001-8 a: değerlendirme bittikten sonra da uyarıyla düzeltilir; bitirmek yalnız değerlendirmede.
   const yazilir = degerlendirir && rfqDuzenlenir(rfq, 'on-teknik');
   const bitirilir = degerlendirir && rfq.durum === 'degerlendirmede';
-  const eksik = degerlendirmeEksikleri(rfq);
+  const eksikler = degerlendirmeEksikListesi(rfq);
+  const eksik = eksikler.map((e) => e.metin);
   const ozet = degerlendirmeOzeti(rfq);
+  const duzenleAc = () => { odakYaz(null); duzenle.ac?.(); };
+  const eksigeGit = yazilir && duzenle.ac !== null && !sablonlar.isPending ? (alan: string) => { odakYaz(alan); duzenle.ac?.(); } : null;
   const icerik = kayit?.icerik ?? onTeknikSablonu?.icerik ?? null;
   return (
     <Kart
@@ -307,17 +351,17 @@ export function DegerlendirmeKarti({ rfq, duzenle }: { rfq: RfqAyrintisi; duzenl
       sag={!duzenle.acik && (yazilir || kayit !== null) && (
         <span className="tc-sp-islemler">
           {kayit !== null && <Dugme simge="download" yukleniyor={pdf.hazirlaniyor} onClick={pdf.indir}>PDF indir</Dugme>}
-          {yazilir && <Dugme simge="edit" disabled={duzenle.ac === null || sablonlar.isPending} onClick={() => duzenle.ac?.()}>{d === null ? 'Değerlendir' : 'Düzenle'}</Dugme>}
+          {yazilir && <Dugme simge="edit" disabled={duzenle.ac === null || sablonlar.isPending} onClick={duzenleAc}>{d === null ? 'Değerlendir' : 'Düzenle'}</Dugme>}
           {bitirilir && <Dugme tur="birincil" simge="check" disabled={eksik.length > 0 || duzenle.ac === null} onClick={() => bitirYaz(true)}>Değerlendirmeyi bitir</Dugme>}
         </span>
       )}
     >
       {duzenle.acik
-        ? <DegerlendirmeAlani rfq={rfq} sablon={onTeknikSablonu?.icerik ?? null} kapat={duzenle.kapat} />
+        ? <DegerlendirmeAlani rfq={rfq} sablon={onTeknikSablonu?.icerik ?? null} kapat={duzenle.kapat} odak={odak} />
         : (
           <>
             {ozet !== null && <p className="tc-sp-rfq-ozet">{ozet}</p>}
-            {bitirilir && eksik.length > 0 && <p className="tc-sp-ipucu">{`Bitirmek için eksik: ${eksik.join(', ')}.`}</p>}
+            {bitirilir && eksik.length > 0 && <EksikKutusu baslik="Değerlendirmeyi bitirmek için eksik" eksik={eksikler} ac={eksigeGit} />}
             {rfq.durum === 'taslak'
               ? <p className="tc-sp-ipucu">RFQ değerlendirmeye gönderilince açılır.</p>
               : (
@@ -504,6 +548,18 @@ export function BekletPenceresi({ rfq, kapat }: { rfq: RfqAyrintisi; kapat: () =
   );
 }
 
+// 4054: değerlendirmedeki RFQ'da GO / NO-GO neden açılmadığını söyler; eksik yoksa bitir düğmesine yönlendirir.
+function DegerlendirmeBitmedi({ rfq, git }: { rfq: RfqAyrintisi; git: () => void }) {
+  const eksik = degerlendirmeEksikListesi(rfq);
+  return (
+    <EksikKutusu
+      baslik={eksik.length > 0 ? 'Değerlendirme bitmedi; eksik:' : 'Değerlendirme bitirilmedi; Ön teknik sekmesinde \'Değerlendirmeyi bitir\'e basın.'}
+      eksik={eksik}
+      ek={<span><Dugme simge="wrench" onClick={git}>Ön teknik sekmesine git</Dugme></span>}
+    />
+  );
+}
+
 export function KararKarti({ rfq, duzenle }: { rfq: RfqAyrintisi; duzenle: Duzenleme }) {
   const kararVerir = useRfqKararVerir();
   const sablonlar = useRfqFormSablonlari();
@@ -511,6 +567,8 @@ export function KararKarti({ rfq, duzenle }: { rfq: RfqAyrintisi; duzenle: Duzen
   const kriterVar = gngSablonu !== null && gngSablonu.icerik.bolumler.some((b) => b.sorular.length > 0);
   const pdf = useFormPdfIndir(rfq, 'go-no-go');
   const [yeniden, yenidenYaz] = useState(false);
+  const [, adresYaz] = useSearchParams();
+  const onTeknigeGit = () => { adresYaz((a) => { const y = new URLSearchParams(a); y.set('sekme', 'on-teknik'); return y; }, { replace: true }); };
   const k = rfq.karar;
   const kayit = rfq.formlar.goNoGo;
   const acik = rfq.durum === 'karar-bekliyor' || (rfq.durum === 'beklemede' && rfq.oncekiDurum === 'karar-bekliyor');
@@ -545,6 +603,8 @@ export function KararKarti({ rfq, duzenle }: { rfq: RfqAyrintisi; duzenle: Duzen
                 <div><dt>Veren</dt><dd>{`${k.veren ?? '—'} · ${zamanMetni(k.zaman)}`}</dd></div>
                 {k.aciklama !== null && <div><dt>Açıklama</dt><dd>{k.aciklama}</dd></div>}
               </dl>
+            ) : rfq.durum === 'degerlendirmede' ? (
+              <DegerlendirmeBitmedi rfq={rfq} git={onTeknigeGit} />
             ) : (
               <p className="tc-sp-ipucu">
                 {acik ? (kararVerir ? 'Değerlendirme bitti; karar sizde.' : 'Değerlendirme bitti; karar yetkilisinde.') : 'Değerlendirme bitince açılır.'}

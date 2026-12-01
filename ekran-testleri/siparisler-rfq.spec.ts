@@ -114,8 +114,16 @@ test('Dilim 3 ve 4001-1: değerlendirme ve GO / NO-GO kartta yerinde açılır, 
   const d = await rfqHazirla('degerlendirmede');
   test.skip(d === null, 'örnek veride müşteri firması yok');
   await ac(`/siparisler/rfq/${String(d?.id)}`);
-  await expect(page.getByText(/^Bitirmek için eksik: /)).toBeVisible();
+  // 4054: eksikler bitir düğmesinin yanında uyarı kutusunda; kutu 360, 768 ve 1280'de taşmadan okunur.
+  const eksik = page.getByRole('status').filter({ hasText: 'Değerlendirmeyi bitirmek için eksik' });
+  await expect(eksik).toBeVisible();
+  expect(await eksik.evaluate((o) => o.scrollWidth - o.clientWidth), 'eksik kutusu yatay taşma').toBeLessThanOrEqual(0);
   await expect(page.getByRole('button', { name: 'Değerlendirmeyi bitir' })).toBeDisabled();
+  await page.getByRole('tab', { name: 'GO/NO-GO' }).click();
+  await expect(page.getByText('Değerlendirme bitmedi; eksik:')).toBeVisible();
+  expect((await tasmaOlc(page)).belge, 'GO/NO-GO eksik listesi yatay taşma').toBeLessThanOrEqual(0);
+  await page.getByRole('button', { name: 'Ön teknik sekmesine git' }).click();
+  await expect(page.getByRole('tab', { name: 'Ön teknik' })).toHaveAttribute('aria-selected', 'true');
   // Arayüz dilim 3 ORTA 1: kart başlığı ve iki işlem 360'ta sarar, sayfa yatay taşmaz.
   expect((await tasmaOlc(page)).belge, 'değerlendirmedeki kayıt yatay taşma').toBeLessThanOrEqual(0);
   await page.getByRole('button', { name: 'Değerlendir', exact: true }).click();

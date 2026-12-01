@@ -38,7 +38,11 @@ describe('3829 Satış RFQ', () => {
       return undefined;
     });
     ac('/siparisler/rfq/41');
-    expect(await screen.findByText(/^Bitirmek için eksik: Geometri ve tolerans seçilmedi, .*Kalem 1 seçilmedi, Öneri seçilmedi\.$/)).toBeTruthy();
+    // 4054: eksikler soluk ipucu değil, bitir düğmesinin yanındaki uyarı kutusunda, adlarıyla.
+    const kutu = (await screen.findByText('Değerlendirmeyi bitirmek için eksik')).closest('[role="status"]') as HTMLElement;
+    expect(within(kutu).getByRole('button', { name: 'Geometri ve tolerans seçilmedi' })).toBeTruthy();
+    expect(within(kutu).getByRole('button', { name: 'Kalem 1 seçilmedi' })).toBeTruthy();
+    expect(within(kutu).getByRole('button', { name: 'Öneri seçilmedi' })).toBeTruthy();
     expect((screen.getByRole('button', { name: 'Değerlendirmeyi bitir' }) as HTMLButtonElement).disabled).toBe(true);
     expect(screen.queryByRole('button', { name: 'Düzenle' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'İptal et' })).toBeNull();
@@ -136,5 +140,94 @@ describe('3829 Satış RFQ', () => {
     const durdu = within(s2).getAllByRole('listitem').map((l) => l.className.includes('tc-asama-durdu'));
     expect(durdu).toEqual([false, false, true, false]);
     expect(within(s2).getAllByRole('listitem')[2]?.textContent).toContain('İptal edildi');
+  });
+
+  // 4054: değerlendirmeyi neyin engellediği kişinin bulunduğu yerde görünür.
+  const ENGELLI = {
+    ...RFQ, durum: 'degerlendirmede',
+    degerlendirme: { ...DEGERLENDIRME, basliklar: { ...BASLIKLAR_UYGUN, tezgah: { durum: 'engel', not: null } } },
+    kalemler: RFQ.kalemler.map((k) => ({ ...k, yapilabilirlik: 'yapilabilir' as const })),
+  } satisfies RfqAyrintisi;
+
+  it('4054: soru "engel" olunca başlık sorulardan engel olur, not "Bitirmek için gerekli" der; eksik notla kayıt geçer, bildirim eksiği adıyla söyler', async () => {
+    const DEG = { ...RFQ, durum: 'degerlendirmede', kalemler: ENGELLI.kalemler } satisfies RfqAyrintisi;
+    const istekler = sunucuKur(DEGERLENDIRICI, (yontem, yol) => {
+      if (yontem === 'GET' && yol === '/siparisler/rfq/41') return json(200, DEG);
+      if (yontem === 'POST' && yol === '/siparisler/rfq/41/on-teknik-yaz') return json(200, { ...ENGELLI, surum: 2 } satisfies RfqAyrintisi);
+      return undefined;
+    });
+    ac('/siparisler/rfq/41');
+    fireEvent.click(await screen.findByRole('button', { name: 'Değerlendir' }));
+    const alan = await screen.findByRole('form', { name: 'Ön teknik değerlendirme' });
+    const not = within(alan).getByLabelText(/^Tezgah ve kapasite notu/);
+    expect(not.getAttribute('aria-describedby')).toBeNull();
+    fireEvent.change(within(alan).getByLabelText(/^Uygun tezgah var mı\?$/), { target: { value: 'engel' } });
+    expect((within(alan).getByLabelText(/^Tezgah ve kapasite sonucu/) as HTMLSelectElement).value).toBe('engel');
+    const grup = within(alan).getByText('Tezgah ve kapasite', { selector: 'legend' });
+    expect(within(grup).getByText('Sorulardan')).toBeTruthy();
+    const ipucu = document.getElementById(within(alan).getByLabelText(/^Tezgah ve kapasite notu/).getAttribute('aria-describedby') ?? '');
+    expect(ipucu?.textContent).toBe('Bitirmek için gerekli');
+    // Elle seçilen sonuç artık sorulardan gelmez; işaret kalkar.
+    fireEvent.change(within(alan).getByLabelText(/^Tezgah ve kapasite sonucu/), { target: { value: 'risk' } });
+    expect(within(grup).queryByText('Sorulardan')).toBeNull();
+    fireEvent.change(within(alan).getByLabelText(/^Tezgah ve kapasite sonucu/), { target: { value: 'engel' } });
+    // Risk başlığı ve şartlı kalem de not ister; uygun başlık ve yapılabilir kalem istemez.
+    const ipucuMetni = (etiket: RegExp) => document.getElementById(within(alan).getByLabelText(etiket).getAttribute('aria-describedby') ?? '')?.textContent ?? null;
+    fireEvent.change(within(alan).getByLabelText(/^Malzeme ve temin sonucu/), { target: { value: 'risk' } });
+    expect(ipucuMetni(/^Malzeme ve temin notu/)).toBe('Bitirmek için gerekli');
+    fireEvent.change(within(alan).getByLabelText(/^Malzeme ve temin sonucu/), { target: { value: 'uygun' } });
+    expect(ipucuMetni(/^Malzeme ve temin notu/)).toBeNull();
+    fireEvent.change(within(alan).getByLabelText(/^Kalem 1: Deneme Mil 20mm/), { target: { value: 'sartli' } });
+    expect(ipucuMetni(/^Kalem 1 notu/)).toBe('Bitirmek için gerekli');
+    fireEvent.change(within(alan).getByLabelText(/^Kalem 1: Deneme Mil 20mm/), { target: { value: 'yapilabilir' } });
+    expect(ipucuMetni(/^Kalem 1 notu/)).toBeNull();
+    fireEvent.change(within(alan).getByLabelText(/^Malzeme ve temin sonucu/), { target: { value: '' } });
+    fireEvent.click(within(alan).getByRole('button', { name: 'Ön tekniği kaydet' }));
+    await waitFor(() => expect(yazmalar(istekler)).toHaveLength(1));
+    expect(await screen.findByText('Kaydedildi. Bitirmek için eksik: Tezgah ve kapasite notu.')).toBeTruthy();
+    // Uyarı kutusundaki eksik formu o alanla açar.
+    const kutu = (await screen.findByText('Değerlendirmeyi bitirmek için eksik')).closest('[role="status"]') as HTMLElement;
+    expect((screen.getByRole('button', { name: 'Değerlendirmeyi bitir' }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(within(kutu).getByRole('button', { name: 'Tezgah ve kapasite notu' }));
+    const yeniden = await screen.findByRole('form', { name: 'Ön teknik değerlendirme' });
+    await waitFor(() => expect(document.activeElement).toBe(within(yeniden).getByLabelText(/^Tezgah ve kapasite notu/)));
+  });
+
+  it('4054: kalem notu eksiği tıklanınca form o kalemin notuna odaklanır', async () => {
+    const KALEM = { ...ENGELLI, degerlendirme: DEGERLENDIRME, kalemler: RFQ.kalemler.map((k) => ({ ...k, yapilabilirlik: 'sartli' as const })) } satisfies RfqAyrintisi;
+    sunucuKur(DEGERLENDIRICI, (yontem, yol) => (yontem === 'GET' && yol === '/siparisler/rfq/41' ? json(200, KALEM) : undefined));
+    ac('/siparisler/rfq/41');
+    const kutu = (await screen.findByText('Değerlendirmeyi bitirmek için eksik')).closest('[role="status"]') as HTMLElement;
+    fireEvent.click(within(kutu).getByRole('button', { name: 'Kalem 1 notu' }));
+    const alan = await screen.findByRole('form', { name: 'Ön teknik değerlendirme' });
+    await waitFor(() => expect(document.activeElement).toBe(within(alan).getByLabelText(/^Kalem 1 notu/)));
+  });
+
+  it('4054: GO / NO-GO sekmesi değerlendirmedeki RFQ\'nun eksiklerini listeler, Ön teknik bağlantısı sekmeyi açar; eksik kalmayınca bitir açılır ve karar verilir', async () => {
+    let rfq: RfqAyrintisi = ENGELLI;
+    sunucuKur(KARARCI, (yontem, yol) => {
+      if (yontem === 'GET' && yol === '/siparisler/rfq/41') return json(200, rfq);
+      if (yontem === 'POST' && yol === '/siparisler/rfq/41/degerlendirmeyi-bitir') return json(200, { ...KARAR_BEKLEYEN, surum: 3 } satisfies RfqAyrintisi);
+      return undefined;
+    });
+    ac('/siparisler/rfq/41?sekme=go-no-go');
+    const kutu = (await screen.findByText('Değerlendirme bitmedi; eksik:')).closest('[role="status"]') as HTMLElement;
+    expect(within(kutu).getByText('Tezgah ve kapasite notu')).toBeTruthy();
+    expect(screen.queryByText('Değerlendirme bitince açılır.')).toBeNull();
+    fireEvent.click(within(kutu).getByRole('button', { name: 'Ön teknik sekmesine git' }));
+    expect((await screen.findByRole('tab', { name: 'Ön teknik' })).getAttribute('aria-selected')).toBe('true');
+    cleanup();
+
+    rfq = { ...ENGELLI, degerlendirme: DEGERLENDIRME };
+    ac('/siparisler/rfq/41?sekme=go-no-go');
+    expect(await screen.findByText('Değerlendirme bitirilmedi; Ön teknik sekmesinde \'Değerlendirmeyi bitir\'e basın.')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Ön teknik sekmesine git' }));
+    const bitir = await screen.findByRole('button', { name: 'Değerlendirmeyi bitir' });
+    expect((bitir as HTMLButtonElement).disabled).toBe(false);
+    expect(screen.queryByText('Değerlendirmeyi bitirmek için eksik')).toBeNull();
+    fireEvent.click(bitir);
+    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Bitir ve karara gönder' }));
+    fireEvent.click(await screen.findByRole('tab', { name: 'GO/NO-GO' }));
+    expect(await screen.findByRole('button', { name: 'Karar ver' })).toBeTruthy();
   });
 });
