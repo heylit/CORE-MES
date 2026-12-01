@@ -9,7 +9,7 @@ import { useYetki } from '../../ortak/veri/yetki.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { GonderimHatasi } from './GonderimHatasi.tsx';
 import { bosYap, zamanMetni } from './gorunum.ts';
-import { EVET_HAYIR, PUAN_OLCEGI, RFQ_FORMU, SORU_DURUMU, agirlikMetni, agirlikliPuan, bolumBasligi, eskiSecenekCevabi, gecmisAsamaUyarisi, puanAdi, puanCumlesi } from './rfq-gorunum.ts';
+import { EVET_HAYIR, PUAN_OLCEGI, RFQ_FORMU, SORU_DURUMU, agirlikMetni, agirlikliPuan, bolumBasligi, eskiSecenekCevabi, gecmisAsamaUyarisi, listeIpucu, puanAdi, puanCumlesi, secimCevabi } from './rfq-gorunum.ts';
 import { FORM_ANAHTARI, rfqFormPdfIndir, rfqFormPdfKaydet } from './rfq-pdf-kaydet.ts';
 import { eskiyseYenile } from './yazma.ts';
 import { YerindeForm } from './YerindeForm.tsx';
@@ -34,7 +34,7 @@ export function cevapMetni(q: FormSorusu, deger: string | null) {
   }
   if (q.tip === 'evet-hayir') return EVET_HAYIR[deger as keyof typeof EVET_HAYIR] ?? deger;
   if (q.tip === 'puan') return `${deger} / 5${puanAdi(deger) === null ? '' : ` ${puanAdi(deger) ?? ''}`} · ${agirlikMetni(q.agirlik)}`;
-  return deger;
+  return secimCevabi(q, deger);
 }
 
 // 1-5 eksende 0-100 yer (çubuk çizimi).
@@ -209,7 +209,7 @@ export function FormCevapListesi({ bolumler, cevaplar, baslik }: {
           <dl className="tc-sp-rfq-form-liste">
             {b.sorular.map((q) => (
               <div key={q.anahtar}>
-                <dt>{q.metin}</dt>
+                <dt>{q.metin}{listeIpucu(q) !== null && <small className="tc-sp-soluk tc-sp-rfq-form-ipucu">{listeIpucu(q)}</small>}</dt>
                 <dd>
                   {cevapMetni(q, cevaplar[q.anahtar]?.deger ?? null)}
                   {cevaplar[q.anahtar]?.not != null && <span className="tc-sp-soluk tc-sp-rfq-form-not">{cevaplar[q.anahtar]?.not}</span>}

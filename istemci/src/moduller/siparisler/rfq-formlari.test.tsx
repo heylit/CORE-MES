@@ -5,8 +5,9 @@ import type { Kullanici } from '#paylasilan/kullanici.ts';
 import type { RfqAyrintisi } from '#paylasilan/sozlesme/siparisler-rfq.ts';
 import type { FormSablonlariCevabi } from '#paylasilan/sozlesme/siparisler-rfq-formu.ts';
 import { BildirimSaglayici } from '../../ortak/arayuz/index.ts';
+import { FormCevapListesi } from './RfqFormlari.tsx';
 import { RfqFormSablonlari } from './RfqFormSablonlari.tsx';
-import { agirlikMetni, eskiSecenekCevabi, puanCumlesi } from './rfq-gorunum.ts';
+import { agirlikMetni, eskiSecenekCevabi, listeIpucu, puanCumlesi, secimCevabi } from './rfq-gorunum.ts';
 import { rfqFormBelgesi } from './rfq-pdf.ts';
 import { YAZAR, DEGERLENDIRICI, KARARCI, RFQ, KARAR_BEKLEYEN, SABLONLAR, json, sunucuKur, ac, yazmalar } from './test-ortak.tsx';
 
@@ -25,6 +26,35 @@ describe('3902 RFQ formları', () => {
     expect(eskiSecenekCevabi(soru, 'DDP')).toBe('DDP');
     expect(eskiSecenekCevabi(soru, null)).toBe('');
     expect(eskiSecenekCevabi({ ...soru, tip: 'metin' as const, secenekler: [] }, 'EXW')).toBe('EXW');
+  });
+
+  it('4055 a: EN 10204 kodu belge adıyla okunur (eski kaydın kopyası da); ipucu yalnız seçimli soruda listeye çıkar', () => {
+    const eski = { anahtar: 'malzeme-sertifikasi', metin: 'Malzeme sertifikası', ipucu: 'EN 10204', tip: 'secim' as const, secenekler: ['Gerekmez', '2.1', '2.2', '3.1', '3.2'], agirlik: null };
+    const yeni = { ...eski, secenekler: ['Gerekmez', 'Uygunluk beyanı (2.1)', 'Deney raporu (2.2)', 'Muayene belgesi (3.1)', 'Bağımsız onaylı muayene belgesi (3.2)'] };
+    expect(['2.1', '2.2', '3.1', '3.2', 'Gerekmez'].map((d) => secimCevabi(eski, d))).toEqual(['Uygunluk beyanı (2.1)', 'Deney raporu (2.2)', 'Muayene belgesi (3.1)', 'Bağımsız onaylı muayene belgesi (3.2)', 'Gerekmez']);
+    expect(secimCevabi(yeni, '3.1')).toBe('Muayene belgesi (3.1)');
+    expect(secimCevabi(yeni, 'Muayene belgesi (3.1)')).toBe('Muayene belgesi (3.1)');
+    expect(eskiSecenekCevabi(yeni, '3.1')).toBe('Muayene belgesi (3.1)');
+    expect(secimCevabi({ ...eski, ipucu: null }, '3.1')).toBe('3.1');
+    expect(secimCevabi({ ...eski, tip: 'metin' as const, secenekler: [] }, '3.1')).toBe('3.1');
+    expect(listeIpucu(eski)).toBe('EN 10204');
+    expect(listeIpucu({ ...eski, tip: 'metin' as const, secenekler: [], ipucu: 'Örnek: 60 gün' })).toBeNull();
+  });
+
+  it('4055 a: cevap listesi ve PDF eski "3.1" cevabını belge adıyla, soruyu EN 10204 ipucuyla yazar', () => {
+    const icerik = { esik: null, bolumler: [
+      { anahtar: 'teknik', sorular: [{ anahtar: 'malzeme-sertifikasi', metin: 'Malzeme sertifikası', ipucu: 'EN 10204', tip: 'secim' as const, secenekler: ['Gerekmez', '2.1', '2.2', '3.1', '3.2'], agirlik: null },
+        { anahtar: 'odeme', metin: 'Ödeme şartı', ipucu: 'Örnek: 60 gün', tip: 'metin' as const, secenekler: [], agirlik: null }] },
+    ] };
+    const cevaplar = { 'malzeme-sertifikasi': { deger: '3.1', not: null }, odeme: { deger: 'ORN-60 gün', not: null } };
+    render(<FormCevapListesi bolumler={icerik.bolumler} cevaplar={cevaplar} baslik={() => 'Teknik gereksinimler'} />);
+    const satirlar = screen.getAllByRole('term').map((t) => [t.textContent, t.nextElementSibling?.textContent]);
+    expect(satirlar).toEqual([['Malzeme sertifikasıEN 10204', 'Muayene belgesi (3.1)'], ['Ödeme şartı', 'ORN-60 gün']]);
+    const m = rfqFormBelgesi(RFQ, 'rfq', { icerik, cevaplar, yazan: null, zaman: '2026-11-29T10:00:00+03:00', sablonSurum: 2 });
+    const liste = m.bolumler.find((b) => b.tur === 'liste');
+    expect(liste?.tur === 'liste' && liste.satirlar).toEqual([
+      { etiket: 'Malzeme sertifikası (EN 10204)', deger: 'Muayene belgesi (3.1)', not: null }, { etiket: 'Ödeme şartı', deger: 'ORN-60 gün', not: null },
+    ]);
   });
 
   it('4058 a: puan cümlesi eşiğin altı, eşiği ve üstünü ayrı söyler; eşik yoksa öneri hesaplanmadı; ağırlık sözle', () => {

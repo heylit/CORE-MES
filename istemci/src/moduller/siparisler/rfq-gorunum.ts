@@ -178,6 +178,20 @@ export function eskiSecenekCevabi(q: FormSorusu, deger: string | null): string {
   return q.secenekler.find((s) => s.endsWith(`(${deger})`)) ?? deger;
 }
 
+// 4055 a: EN 10204 belge türü adıyla gösterilir. Eski kayıtlar kendi soru kopyalarını taşır ("3.1" seçeneğiyle); şablon yeni adı
+// taşısa da taşımasa da ipucu EN 10204 olan seçimde çıplak kod adıyla okunur. Başka soruya ve listede olmayan koda dokunulmaz.
+const EN_10204_ADLARI: Readonly<Record<string, string>> = {
+  '2.1': 'Uygunluk beyanı (2.1)', '2.2': 'Deney raporu (2.2)', '3.1': 'Muayene belgesi (3.1)', '3.2': 'Bağımsız onaylı muayene belgesi (3.2)',
+};
+export function secimCevabi(q: FormSorusu, deger: string): string {
+  if (q.tip !== 'secim') return deger;
+  if (q.ipucu?.includes('EN 10204') === true && deger in EN_10204_ADLARI) return EN_10204_ADLARI[deger] ?? deger;
+  return eskiSecenekCevabi(q, deger);
+}
+// Seçimli soruda ipucu standardı ya da ölçütü adlandırır (EN 10204 gibi); cevap listesinde ve PDF'te soruyla görünür. Metin
+// sorusunun ipucu yazma örneğidir ("Örnek: 60 gün"), listede gösterilmez.
+export const listeIpucu = (q: FormSorusu): string | null => (q.tip === 'secim' ? q.ipucu : null);
+
 const AGIRLIK_SIRASI: Record<string, number> = { uygun: 1, risk: 2, engel: 3 };
 
 // 4001-2 a: başlığın sonucu altındaki soruların en kötüsünden önerilir (Engel > Risk > Uygun; "Yok" ve boş sayılmaz). Kişi değiştirebilir.
