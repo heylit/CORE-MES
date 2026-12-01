@@ -11,7 +11,7 @@ import { ImzaBlogu } from './FormOnizleme.tsx';
 import {
   ALAN_TIPI_ADI, KAYNAK_ADI, OGE_BILGISI, OGE_SIRASI, OLCUM_SUTUNLARI, SUTUN_TURU_ADI, bosOge, ogeOzeti, tarihMetni,
 } from './gorunum.ts';
-import { useRoller, useTasarim, useTasarimListesi } from './veri.ts';
+import { useKategoriler, useRoller, useSiradakiNo, useTasarim, useTasarimListesi } from './veri.ts';
 import './formlar.css';
 
 // Sistem Ayarları > Formlar > Şirket formları (4016; yalnız yönetici, formlar.sablon-yaz). Solda sekiz öğe, ortada kâğıt düzeninde
@@ -252,7 +252,7 @@ function Tasarlayici({ veri }: { veri: SablonTasarimCevabi }) {
           <div className="tc-frm-yigin">
             <Girdi etiket="Doküman no" required maxLength={40} value={bilgi.kod} onChange={(e) => bilgiYaz({ ...bilgi, kod: e.target.value })} />
             <Girdi etiket="Form adı" required maxLength={120} value={bilgi.ad} onChange={(e) => bilgiYaz({ ...bilgi, ad: e.target.value })} />
-            <Girdi etiket="Kategori" required maxLength={60} value={bilgi.kategori} onChange={(e) => bilgiYaz({ ...bilgi, kategori: e.target.value })} />
+            <BolumSecimi deger={bilgi.kategoriId} yaz={(kategoriId) => bilgiYaz({ ...bilgi, kategoriId })} />
             <Secim etiket="Sayfa" secenekler={[{ deger: 'dikey', baslik: 'A4 dikey' }, { deger: 'yatay', baslik: 'A4 yatay' }]} value={bilgi.yon}
               onChange={(e) => bilgiYaz({ ...bilgi, yon: e.target.value === 'yatay' ? 'yatay' : 'dikey' })} />
             <RolSecimi etiket="Kim doldurur" secili={bilgi.dolduranRoller} yaz={(r) => bilgiYaz({ ...bilgi, dolduranRoller: r })} />
@@ -265,20 +265,44 @@ function Tasarlayici({ veri }: { veri: SablonTasarimCevabi }) {
   );
 }
 
+// 4102: bölümler yönetilen listedir; seçenekte kod ve ad birlikte görünür.
+function BolumSecimi({ deger, yaz }: { deger: number | null; yaz: (id: number) => void }) {
+  const q = useKategoriler();
+  const liste = q.data?.kategoriler ?? [];
+  return (
+    <Secim etiket="Bölüm" required value={deger === null ? '' : String(deger)} bosSecenek={deger === null ? 'Bölüm seçin' : undefined}
+      onChange={(e) => { if (e.target.value !== '') yaz(Number(e.target.value)); }}
+      ipucu={q.isSuccess && liste.length === 0 ? 'Önce Form bölümleri ayarında bölüm ekleyin.' : undefined}
+      secenekler={liste.map((k) => ({ deger: String(k.id), baslik: `${k.kod} · ${k.ad}` }))} />
+  );
+}
+
+// 4102: doküman no boş bırakılırsa sunucu bölümün sıradaki numarasını verir; yeni form taslak açılır.
 function YeniSablon({ acildi }: { acildi: (id: number) => void }) {
   const istemci = useQueryClient();
-  const [bilgi, bilgiYaz] = useState<SablonBilgisi>({ kod: '', ad: '', kategori: '', yon: 'dikey', dolduranRoller: [], onaylayanRoller: [] });
+  const [bilgi, bilgiYaz] = useState<{ kod: string; ad: string; kategoriId: number | null }>({ kod: '', ad: '', kategoriId: null });
+  const siradaki = useSiradakiNo(bilgi.kategoriId);
   const ekle = useMutation({
-    mutationFn: () => api.post<SablonTasarimCevabi>('/formlar/tasarim/ekle', { bilgi }, { istekKimligi: yeniIstekKimligi() }),
-    onSuccess: (c) => { istemci.setQueryData(anahtarlar.tasarim(c.id), c); void istemci.invalidateQueries({ queryKey: anahtarlar.tasarimListesi }); acildi(c.id); },
+    mutationFn: () => api.post<SablonTasarimCevabi>('/formlar/tasarim/ekle', {
+      bilgi: { ...bilgi, yon: 'dikey', dolduranRoller: [], onaylayanRoller: [] },
+    }, { istekKimligi: yeniIstekKimligi() }),
+    onSuccess: (c) => {
+      istemci.setQueryData(anahtarlar.tasarim(c.id), c);
+      void istemci.invalidateQueries({ queryKey: anahtarlar.tasarimListesi });
+      void istemci.invalidateQueries({ queryKey: anahtarlar.kategoriler });
+      void istemci.invalidateQueries({ queryKey: ['formlar', 'siradaki-no'] });
+      acildi(c.id);
+    },
   });
-  const dolu = bilgi.kod.trim() !== '' && bilgi.ad.trim() !== '' && bilgi.kategori.trim() !== '';
+  const dolu = bilgi.ad.trim() !== '' && bilgi.kategoriId !== null;
   return (
     <form className="tc-frm-yeni" onSubmit={(e) => { e.preventDefault(); if (dolu) ekle.mutate(); }}>
-      <Girdi etiket="Doküman no" required maxLength={40} value={bilgi.kod} onChange={(e) => bilgiYaz({ ...bilgi, kod: e.target.value })} />
+      <BolumSecimi deger={bilgi.kategoriId} yaz={(kategoriId) => bilgiYaz({ ...bilgi, kategoriId })} />
       <Girdi etiket="Form adı" required maxLength={120} value={bilgi.ad} onChange={(e) => bilgiYaz({ ...bilgi, ad: e.target.value })} />
-      <Girdi etiket="Kategori" required maxLength={60} value={bilgi.kategori} onChange={(e) => bilgiYaz({ ...bilgi, kategori: e.target.value })} />
-      <Dugme tur="birincil" type="submit" simge="plus" disabled={!dolu} yukleniyor={ekle.isPending}>Şablon aç</Dugme>
+      <Girdi etiket="Doküman no" maxLength={40} value={bilgi.kod} placeholder={siradaki.data?.numara ?? ''}
+        ipucu={siradaki.data ? `Boş bırakılırsa ${siradaki.data.numara} verilir.` : 'Boş bırakılırsa bölümün sıradaki numarası verilir.'}
+        onChange={(e) => bilgiYaz({ ...bilgi, kod: e.target.value })} />
+      <div className="tc-frm-yeni-dugme"><Dugme tur="birincil" type="submit" simge="plus" disabled={!dolu} yukleniyor={ekle.isPending}>Taslak aç</Dugme></div>
       {ekle.isError && <p className="tc-frm-hata" role="alert">{hataIletisi(ekle.error, 'Şablon açılamadı.')}</p>}
     </form>
   );

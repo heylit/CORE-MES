@@ -9,4 +9,7 @@ export const anahtarlar = {
   kayitlarKoku: ['formlar', 'kayitlar'] as const,
   baglamKayitlari: (tur: string, id: number) => ['formlar', 'kayitlar', 'baglam', tur, id] as const,
   kayit: (id: number) => ['formlar', 'kayit', id] as const,
+  kategoriler: ['formlar', 'kategoriler'] as const,
+  siradakiNo: (kategoriId: number) => ['formlar', 'siradaki-no', kategoriId] as const,
+  ayar: ['formlar', 'ayar'] as const,
 };
