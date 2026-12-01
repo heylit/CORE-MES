@@ -20,4 +20,5 @@ export const anahtarlar = {
   yetkinlikler: ['istasyonlar', 'yetkinlikler'] as const,
   panoOzeti: ['istasyonlar', 'pano-ozeti'] as const,
   rotaKullanimi: ['istasyonlar', 'rota-kullanimi'] as const,
+  sorumluluk: (kapsam: string) => ['istasyonlar', 'sorumluluk', kapsam] as const,
 };
