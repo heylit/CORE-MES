@@ -11,6 +11,7 @@ import type { KmKoleksiyonu } from './tipler.ts';
 import {
   gunEkle, hizliTarihler, maddeNotu, maddeYaniti, oneriler, otomatikMi, secimDugmeleri, sorular, soruGorunur, yanitMetni, zorunluSoru, type KmSoru,
 } from './tektek.ts';
+import { emirBul, emirdenDoldur, emirOzeti, emirSecimAlani, type EmirAlani } from './uretimden.ts';
 import { kisileriHatirla, kmTercihi, tercihYaz, useKmVerisi } from './veri.ts';
 
 export type KmSecenek = string | number | readonly [string | number, string];
@@ -32,6 +33,8 @@ export interface KmAlan {
   enAz?: number;
   enCok?: number;
   adim?: string;
+  // 4060: iş emri seçilince bu alana emrin hangi bilgisi yazılır; yoksa alan adından (uretimden.ts).
+  emirden?: EmirAlani;
   // Formun kendi gizlediği alan (bugün türe göre gizlenen FAI alanları gibi): iki kipte de çizilmez, sorulmaz, zorunlu sayılmaz.
   gorunur?: (d: FormVerisi) => boolean;
 }
@@ -143,6 +146,7 @@ export function AdimliForm({ baslik, alanlar, ilk, adimlar, kaydet, topla, denet
   const [gecmisAcik, gecmisAcikYaz] = useState(false);
   const [onizlemeAcik, onizlemeAcikYaz] = useState(false);
   const govde = useRef<HTMLDivElement>(null);
+  const bolumler = useRef<(HTMLElement | null)[]>([]);
 
   const tekAdim = !adimlar && alanlar.length < 4;
   const isAdimlari: readonly KmAdim[] = adimlar ?? [{ baslik: baslik.replace(/ düzenle$/, ''), alanlar: alanlar.map((a) => a.k) }];
@@ -162,7 +166,9 @@ export function AdimliForm({ baslik, alanlar, ilk, adimlar, kaydet, topla, denet
   const onDolgu = ilk && typeof ilk._id !== 'string' ? ilk : null;
   const [otomatik] = useState(() => new Set(soruListesi.flatMap((q, i) => (otomatikMi(q, yeni, acilis, onDolgu) ? [i] : []))));
   const sira = soruListesi.flatMap((q, i) => (soruGorunur(q, d) && !otomatik.has(i) ? [i] : []));
-  const [tekTek, tekTekYaz] = useState(() => !tekAdim && kmTercihi().formMode !== 'liste');
+  // 4060 a: varsayılan bütün adımların açık aktığı tek sayfa; "Tek tek sor" kişinin seçtiği ikinci kiptir.
+  const [tekTek, tekTekYaz] = useState(() => !tekAdim && kmTercihi().formMode === 'tek');
+  const akis = !tekAdim && !tekTek;
   const [soru, soruYaz] = useState(() => (tekTek ? (yeni ? sira[0] ?? OZET : OZET) : -1));
   const siradaki = sira.indexOf(soru);
   const [adim, adimYaz] = useState(() => (soru === OZET ? sonAdim : soru >= 0 ? soruListesi[soru]?.adim ?? 0 : 0));
@@ -173,19 +179,42 @@ export function AdimliForm({ baslik, alanlar, ilk, adimlar, kaydet, topla, denet
     return () => clearTimeout(z);
   }, [d, soru, taslakAnahtari, taslakTeklifi, kirli]);
 
+  // Akışta yan listedeki etkin adım, ekranın üst kısmına giren bölümdür. Listeden adıma gidilirken kaydırma sürdükçe aradaki bölümler
+  // seçimi değiştirmez (son bölüm ekranın üstüne çıkamasa da seçili kalır).
+  const gidilen = useRef<{ n: number; bitis: number } | null>(null);
+  useEffect(() => {
+    if (!akis || typeof IntersectionObserver === 'undefined') return;
+    const gozcu = new IntersectionObserver((girdiler) => {
+      if (gidilen.current && Date.now() < gidilen.current.bitis) return;
+      gidilen.current = null;
+      const ust = girdiler.filter((g) => g.isIntersecting).sort((x, y) => x.boundingClientRect.top - y.boundingClientRect.top)[0];
+      const n = ust ? bolumler.current.indexOf(ust.target as HTMLElement) : -1;
+      if (n >= 0) adimYaz(n);
+    }, { rootMargin: '0px 0px -60% 0px' });
+    bolumler.current.forEach((b) => { if (b) gozcu.observe(b); });
+    return () => gozcu.disconnect();
+  }, [akis, isAdimlari.length]);
+
   const toplanan = (): FormVerisi => (topla ? topla(d) : d);
   const eksik = eksikler(alanlar, d);
   const ekSorun = denetle ? denetle(toplanan()) : [];
   const zorunluSayisi = alanlar.filter((a) => a.zorunlu).length;
 
+  const [emirdenDolan, emirdenDolanYaz] = useState<ReadonlySet<string>>(new Set());
   const degistir = (k: string, v: unknown) => {
     dYaz((o) => ({ ...o, [k]: v }));
+    if (emirdenDolan.has(k)) emirdenDolanYaz((s) => new Set([...s].filter((x) => x !== k)));
     if (hatali.has(k)) hataliYaz((h) => new Set([...h].filter((x) => x !== k)));
   };
   const git = (i: number, alan?: string) => {
-    adimYaz(Math.max(0, Math.min(sonAdim, i)));
-    govde.current?.scrollTo?.({ top: 0 });
-    if (alan) setTimeout(() => govde.current?.querySelector<HTMLElement>(`[name="${alan}"]`)?.focus(), 0);
+    const n = Math.max(0, Math.min(sonAdim, i));
+    adimYaz(n);
+    if (akis) {
+      gidilen.current = { n, bitis: Date.now() + 1000 };
+      bolumler.current[n]?.scrollIntoView?.({ block: 'start', behavior: 'smooth' });
+    }
+    else govde.current?.scrollTo?.({ top: 0 });
+    if (alan) setTimeout(() => govde.current?.querySelector<HTMLElement>(`[name="${alan}"]`)?.focus({ preventScroll: !akis }), akis ? 250 : 0);
   };
   const soruyaGit = (i: number) => {
     const n = Math.max(0, Math.min(OZET, i));
@@ -225,7 +254,7 @@ export function AdimliForm({ baslik, alanlar, ilk, adimlar, kaydet, topla, denet
   const atla = () => soruyaGit(siradaki < sira.length - 1 ? sira[siradaki + 1]! : OZET);
   const kipDegistir = (acik: boolean) => {
     tekTekYaz(acik);
-    tercihYaz({ formMode: acik ? 'tek' : 'liste' });
+    tercihYaz({ formMode: acik ? 'tek' : 'akis' });
     if (acik) soruyaGit(soru < 0 ? 0 : soru);
   };
   // Seçim düğmesine basınca bugünkü gibi kısa bir gecikmeyle sonraki soruya geçilir.
@@ -317,8 +346,7 @@ export function AdimliForm({ baslik, alanlar, ilk, adimlar, kaydet, topla, denet
     }
     if ((o.ctrlKey || o.metaKey) && o.key === 'Enter') {
       o.preventDefault();
-      if (adim < sonAdim) git(adim + 1);
-      else void kaydetDene();
+      void kaydetDene();
     }
   };
 
@@ -338,6 +366,30 @@ export function AdimliForm({ baslik, alanlar, ilk, adimlar, kaydet, topla, denet
     };
   }, [veri]);
 
+  // 4060: iş emri seçilince boş alanlar emirden dolar; İş emirleri'nden emirle açılan yeni kayıt da veri gelince bir kez dolar.
+  const emirAlani = useMemo(() => emirSecimAlani(alanlar), [alanlar]);
+  const emirler = veri?.emir ?? [];
+  const emirUygula = (no: unknown) => {
+    // Emir silinir ya da bilinmeyen no yazılırsa önceki emirden dolan alanlar boşalır.
+    const e = emirBul(emirler, no);
+    if (!e && emirdenDolan.size === 0) return;
+    const { degisen, dolan } = emirdenDoldur(alanlar, d, e, emirdenDolan);
+    dYaz((o) => ({ ...o, ...degisen }));
+    emirdenDolanYaz(dolan);
+  };
+  const alanaYaz = (a: KmAlan, v: unknown) => {
+    degistir(a.k, v);
+    if (a === emirAlani) emirUygula(v);
+  };
+  const emirIlk = useRef(false);
+  useEffect(() => {
+    if (emirIlk.current || !veri || !yeni || !emirAlani) return;
+    emirIlk.current = true;
+    emirUygula(d[emirAlani.k]);
+  // Açılışta bir kez, emir listesi geldiğinde.
+  }, [veri]);
+  const secilenEmir = emirAlani ? emirBul(emirler, d[emirAlani.k]) : undefined;
+
   // Parça no seçilince parça adı boşsa bilinen adla dolar (uygulamadaki PARTS).
   const parcaSecildi = (pn: string) => {
     const ad = listeler.parca.find((p) => p.deger === pn.trim())?.baslik;
@@ -346,9 +398,10 @@ export function AdimliForm({ baslik, alanlar, ilk, adimlar, kaydet, topla, denet
 
   const alanCiz = (a: KmAlan) => {
     if (a.gorunur && !a.gorunur(d)) return null;
+    if (akis && a === emirAlani) return null;
     const v = d[a.k];
     const hata = hatali.has(a.k) ? 'Bu alan zorunlu.' : undefined;
-    const ortak = { etiket: a.etiket, ipucu: a.ipucu, hata, name: a.k, required: a.zorunlu };
+    const ortak = { etiket: a.etiket, ipucu: emirdenDolan.has(a.k) ? 'İş emrinden dolduruldu' : a.ipucu, hata, name: a.k, required: a.zorunlu };
     const q = soruListesi[soru];
     const simdiki = tekTek && q?.tur === 'alan' && q.alan.k === a.k;
     const dugmeler = simdiki ? secimDugmeleri(a) : null;
@@ -388,7 +441,7 @@ export function AdimliForm({ baslik, alanlar, ilk, adimlar, kaydet, topla, denet
       case 'metin': case undefined:
       default:
         ic = <Girdi {...ortak} value={String(v ?? '')} placeholder={a.yerTutucu} list={listeKimligi(a.liste ?? (a.k === 'parcaNo' ? 'parca' : undefined))}
-          autoComplete={a.liste ? 'off' : undefined} onChange={(o) => degistir(a.k, o.target.value)}
+          autoComplete={a.liste ? 'off' : undefined} onChange={(o) => alanaYaz(a, o.target.value)}
           onBlur={a.k === 'parcaNo' ? (o) => parcaSecildi(o.target.value) : undefined} />;
     }
     const liste = a.liste ?? (a.k === 'parcaNo' ? 'parca' : undefined);
@@ -416,7 +469,7 @@ export function AdimliForm({ baslik, alanlar, ilk, adimlar, kaydet, topla, denet
         {simdiki && liste && (
           <div className="tc-km-fq-secim tc-km-fq-kisa">
             {oneriler(listeler[liste].map((o) => o.deger), String(v ?? '')).map((o) => (
-              <button key={o} type="button" onClick={() => { if (a.k === 'parcaNo') parcaSecildi(o); secVeIlerle(a.k, o); }}>{o}</button>
+              <button key={o} type="button" onClick={() => { if (a.k === 'parcaNo') parcaSecildi(o); if (a === emirAlani) emirUygula(o); secVeIlerle(a.k, o); }}>{o}</button>
             ))}
           </div>
         )}
@@ -439,9 +492,7 @@ export function AdimliForm({ baslik, alanlar, ilk, adimlar, kaydet, topla, denet
       {onizleme && <Dugme tur="ikincil" simge="eye" aria-pressed={onizlemeAcik} onClick={() => onizlemeAcikYaz(!onizlemeAcik)}
         className={tekTek ? 'tc-km-fq-dar-gizli' : undefined}>Önizle</Dugme>}
       <span className="tc-km-bosluk" />
-      {!tekAdim && !tekTek && <Dugme tur="ikincil" simge="chev-left" disabled={adim === 0} onClick={() => git(adim - 1)}>Geri</Dugme>}
-      {!tekTek && adim < sonAdim && <Dugme simge="chev-right" onClick={() => git(adim + 1)}>İleri</Dugme>}
-      <Dugme tur={adim === sonAdim ? 'birincil' : 'ikincil'} yukleniyor={kaydediliyor} onClick={() => void kaydetDene()}
+      <Dugme tur={!tekTek || soru === OZET ? 'birincil' : 'ikincil'} yukleniyor={kaydediliyor} onClick={() => void kaydetDene()}
         className={tekTek && soru !== OZET ? 'tc-km-fq-dar-gizli' : undefined}>{kaydetMetni}</Dugme>
       {tekTek && (
         <span className="tc-km-fq-gezinme">
@@ -464,8 +515,8 @@ export function AdimliForm({ baslik, alanlar, ilk, adimlar, kaydet, topla, denet
   return (
     <>
       <Pencere acik kapat={kapatmayiDene} baslik={baslik} tur={pencere} genis alt={alt}>
-        <div ref={govde} className={`tc-km-form${tekTek ? ' tc-km-fq-acik' : ''}`} onKeyDown={tus}>
-          {!tekAdim && (
+        <div ref={govde} className={`tc-km-form${tekTek ? ' tc-km-fq-acik' : ''}${akis ? ' tc-km-akis' : ''}`} onKeyDown={tus}>
+          {tekTek && (
             <div className="tc-km-fq-ust">
               <div className="tc-km-fq-durum">
                 <span className="tc-km-fq-bolum">{soru === OZET ? 'Özet ve kaydet' : soruListesi[soru] ? isAdimlari[soruListesi[soru]!.adim]?.baslik : ''}</span>
@@ -474,7 +525,7 @@ export function AdimliForm({ baslik, alanlar, ilk, adimlar, kaydet, topla, denet
                   {eksikGorunur > 0 && <> | <b className="tc-km-fq-kotu">{eksikGorunur} zorunlu boş</b></>}
                 </span>
               </div>
-              <button type="button" className="tc-km-fq-kip" onClick={() => kipDegistir(!tekTek)}>{tekTek ? 'Tüm alanları göster' : 'Tek tek sor'}</button>
+              <button type="button" className="tc-km-fq-kip" onClick={() => kipDegistir(false)}>Tüm alanları göster</button>
               <div className="tc-km-fq-noktalar">
                 {sira.map((i, n) => {
                   const q = soruListesi[i]!;
@@ -482,98 +533,114 @@ export function AdimliForm({ baslik, alanlar, ilk, adimlar, kaydet, topla, denet
                   const durum = i === soru ? 'simdi' : zorunluSoru(q) && !y ? 'eksik' : y && q.tur !== 'ek' ? 'tamam' : undefined;
                   return (
                     <button key={i} type="button" data-durum={durum} aria-current={i === soru ? 'step' : undefined}
-                      title={q.tur === 'alan' ? q.alan.etiket : q.tur === 'madde' ? 'Kontrol maddesi' : 'Ek bilgiler'} onClick={() => { if (!tekTek) kipDegistir(true); soruyaGit(i); }}>{n + 1}</button>
+                      title={q.tur === 'alan' ? q.alan.etiket : q.tur === 'madde' ? 'Kontrol maddesi' : 'Ek bilgiler'} onClick={() => soruyaGit(i)}>{n + 1}</button>
                   );
                 })}
-                <button type="button" className="tc-km-fq-ozet" data-durum={soru === OZET ? 'simdi' : undefined}
-                  onClick={() => { if (!tekTek) kipDegistir(true); soruyaGit(OZET); }}>Özet</button>
+                <button type="button" className="tc-km-fq-ozet" data-durum={soru === OZET ? 'simdi' : undefined} onClick={() => soruyaGit(OZET)}>Özet</button>
               </div>
               {taslakBandi}
             </div>
           )}
-          {tekAdim && taslakBandi}
-          {!tekAdim && !tekTek && (
-            <div className="tc-km-form-ust">
+          <div className="tc-km-akis-kap">
+          {akis && (
+            <nav className="tc-km-akis-yan" aria-label="Adımlar">
               <p className="tc-km-ilerleme">{zorunluSayisi ? `${dolu} / ${zorunluSayisi} zorunlu alan dolu` : 'Zorunlu alan yok'}</p>
               <ol className="tc-km-adimlar">
                 {adimlarCubugu.map((b, i) => {
-                  const n = i < isAdimlari.length ? adimEksigi(i) : 0;
-                  const tamam = i < isAdimlari.length ? n === 0 : sorunlar.length === 0;
+                  const n = i < isAdimlari.length ? adimEksigi(i) : sorunlar.length;
+                  const tamam = n === 0;
                   return (
                     <li key={b}>
                       <button type="button" aria-current={i === adim ? 'step' : undefined} data-tamam={tamam || undefined} onClick={() => git(i)}>
-                        <span className="tc-km-adim-no">{i + 1}</span>{b}{n > 0 && <Rozet ton="uyari">{n}</Rozet>}
+                        <span className="tc-km-adim-no">{i + 1}</span><span className="tc-km-adim-ad">{b}</span>{n > 0 && <Rozet ton="uyari">{n}</Rozet>}
                       </button>
                     </li>
                   );
                 })}
               </ol>
-            </div>
+              <button type="button" className="tc-km-fq-kip" onClick={() => kipDegistir(true)}>Tek tek sor</button>
+            </nav>
           )}
-          {isAdimlari.map((s, i) => (
-            <section key={s.baslik} hidden={i !== adim} className="tc-km-adim">
-              {!tekAdim && (
-                <div className="tc-km-adim-bas">
-                  <h3 className="tc-km-soru">{s.baslik}</h3>
-                  {!!s.maddeler?.length && <Dugme tur="ikincil" onClick={() => hepsiEvet(s)}>Yanıtsızları "Evet" yap</Dugme>}
+          <div className="tc-km-akis-govde">
+            {!tekTek && taslakBandi}
+            {akis && emirAlani && (
+              <section className="tc-km-uretim" aria-label="Üretimden">
+                <div className="tc-km-uretim-bas">
+                  <b>Üretimden</b>
+                  {secilenEmir && <Rozet ton="bilgi">İş emri seçildi</Rozet>}
                 </div>
-              )}
-              {s.ipucu && <p className="tc-km-ipucu">{s.ipucu}</p>}
-              <div className="tc-km-alanlar">{alanlar.filter((a) => alanAdimi.get(a.k) === i).sort((x, y) => {
-                const K = s.alanlar ?? [];
-                const a = K.indexOf(x.k);
-                const b = K.indexOf(y.k);
-                return (a < 0 ? 999 : a) - (b < 0 ? 999 : b);
-              }).map(alanCiz)}</div>
-              {!!s.maddeler?.length && (
-                <div className="tc-km-maddeler">
-                  {s.maddeler.map((m, no) => {
-                    const y = maddeYaniti(d, m.k);
-                    const q = soruListesi[soru];
-                    const simdi = tekTek && q?.tur === 'madde' && q.madde.k === m.k;
-                    return (
-                      <div key={m.k} className={`tc-km-madde${simdi ? ' tc-km-fq-cur' : ''}`} data-hayir={y === 'Hayır' || undefined}>
-                        <div className="tc-km-madde-metin">{no + 1}. {m.metin}</div>
-                        <div className="tc-km-madde-yanit" role="radiogroup" aria-label={`Madde ${no + 1}`}>
-                          {MADDE_YANITLARI.map((o) => (
-                            <label key={o} data-yanit={o}>
-                              <input type="radio" name={`q_${m.k}`} value={o} checked={y === o} onChange={() => maddeYanitla(m.k, o)} />
-                              <span>{o}</span>
-                            </label>
-                          ))}
-                        </div>
-                        <input className="tc-km-madde-not" name={`qn_${m.k}`} placeholder="Ne bulundu, ne yapıldı? (zorunlu)" aria-label={`Madde ${no + 1} açıklaması`}
-                          hidden={y !== 'Hayır'} value={maddeNotu(d, m.k)} onChange={(e) => maddeNotuYaz(m.k, e.target.value)} />
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
-              {s.icerik && (
-                <div className={`tc-km-fq-ek${tekTek && soruListesi[soru]?.tur === 'ek' && soruListesi[soru]?.adim === i ? ' tc-km-fq-cur' : ''}`}>{s.icerik(d, degistir)}</div>
-              )}
-            </section>
-          ))}
-          {kontrolVar && adim === sonAdim && (
-            <section className="tc-km-adim">
-              <h3 className="tc-km-soru">Kontrol ve kaydet</h3>
-              {tekTek && <Ozet sorular={soruListesi} d={d} adimlar={isAdimlari} otomatik={otomatik} sec={soruyaGit} />}
-              {sonuc && <div className="tc-km-sonuc">{sonuc(toplanan())}</div>}
-              {sorunlar.length
-                ? (
-                  <div className="tc-km-not tc-km-not-kotu">
-                    <p><b>Kaydetmeden önce kontrol edin: {sorunlar.length} madde.</b> Zorunlu alanlar tamamlanmadan kayıt oluşmaz.</p>
-                    <ul className="tc-km-sorunlar">
-                      {sorunlar.map((s) => (
-                        <li key={`${s.adim}-${s.metin}`}><span>{s.metin}</span><Dugme tur="ikincil" onClick={() => git(s.adim, s.alan)}>Düzelt</Dugme></li>
-                      ))}
-                    </ul>
+                <Girdi etiket={emirAlani.etiket} name={emirAlani.k} value={String(d[emirAlani.k] ?? '')} list={listeKimligi('emir')} autoComplete="off"
+                  placeholder="İş emri ya da sipariş no" onChange={(o) => alanaYaz(emirAlani, o.target.value)}
+                  ipucu={secilenEmir ? emirOzeti(secilenEmir) : veri?.emirKaynagiHatasi ? 'İş emirleri okunamadı; alanlar elle doldurulur.' : 'Seçince parça ve ilgili alanlar kendiliğinden dolar.'} />
+                {emirdenDolan.size > 0 && <p className="tc-km-ipucu">{emirdenDolan.size} alan iş emrinden dolduruldu; değiştirebilirsiniz.</p>}
+              </section>
+            )}
+            {isAdimlari.map((s, i) => (
+              <section key={s.baslik} hidden={tekTek && i !== adim} className="tc-km-adim" ref={(el) => { bolumler.current[i] = el; }}>
+                {!tekAdim && (
+                  <div className="tc-km-adim-bas">
+                    <h3 className="tc-km-soru">{akis && <span className="tc-km-adim-no">{i + 1}</span>}{s.baslik}</h3>
+                    {!!s.maddeler?.length && <Dugme tur="ikincil" onClick={() => hepsiEvet(s)}>Yanıtsızları "Evet" yap</Dugme>}
                   </div>
-                )
-                : <div className="tc-km-not tc-km-not-iyi"><b>Her şey tamam.</b> Kaydet ile kaydı oluşturun.</div>}
-            </section>
-          )}
-          {onizleme && onizlemeAcik && <div className="tc-km-onizleme">{onizleme(toplanan())}</div>}
+                )}
+                {s.ipucu && <p className="tc-km-ipucu">{s.ipucu}</p>}
+                <div className="tc-km-alanlar">{alanlar.filter((a) => alanAdimi.get(a.k) === i).sort((x, y) => {
+                  const K = s.alanlar ?? [];
+                  const a = K.indexOf(x.k);
+                  const b = K.indexOf(y.k);
+                  return (a < 0 ? 999 : a) - (b < 0 ? 999 : b);
+                }).map(alanCiz)}</div>
+                {!!s.maddeler?.length && (
+                  <div className="tc-km-maddeler">
+                    {s.maddeler.map((m, no) => {
+                      const y = maddeYaniti(d, m.k);
+                      const q = soruListesi[soru];
+                      const simdi = tekTek && q?.tur === 'madde' && q.madde.k === m.k;
+                      return (
+                        <div key={m.k} className={`tc-km-madde${simdi ? ' tc-km-fq-cur' : ''}`} data-hayir={y === 'Hayır' || undefined}>
+                          <div className="tc-km-madde-metin">{no + 1}. {m.metin}</div>
+                          <div className="tc-km-madde-yanit" role="radiogroup" aria-label={`Madde ${no + 1}`}>
+                            {MADDE_YANITLARI.map((o) => (
+                              <label key={o} data-yanit={o}>
+                                <input type="radio" name={`q_${m.k}`} value={o} checked={y === o} onChange={() => maddeYanitla(m.k, o)} />
+                                <span>{o}</span>
+                              </label>
+                            ))}
+                          </div>
+                          <input className="tc-km-madde-not" name={`qn_${m.k}`} placeholder="Ne bulundu, ne yapıldı? (zorunlu)" aria-label={`Madde ${no + 1} açıklaması`}
+                            hidden={y !== 'Hayır'} value={maddeNotu(d, m.k)} onChange={(e) => maddeNotuYaz(m.k, e.target.value)} />
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+                {s.icerik && (
+                  <div className={`tc-km-fq-ek${tekTek && soruListesi[soru]?.tur === 'ek' && soruListesi[soru]?.adim === i ? ' tc-km-fq-cur' : ''}`}>{s.icerik(d, degistir)}</div>
+                )}
+              </section>
+            ))}
+            {kontrolVar && (akis || adim === sonAdim) && (
+              <section className="tc-km-adim" ref={(el) => { bolumler.current[isAdimlari.length] = el; }}>
+                <h3 className="tc-km-soru">{akis && <span className="tc-km-adim-no">{isAdimlari.length + 1}</span>}Kontrol ve kaydet</h3>
+                {tekTek && <Ozet sorular={soruListesi} d={d} adimlar={isAdimlari} otomatik={otomatik} sec={soruyaGit} />}
+                {sonuc && <div className="tc-km-sonuc">{sonuc(toplanan())}</div>}
+                {sorunlar.length
+                  ? (
+                    <div className="tc-km-not tc-km-not-kotu">
+                      <p><b>Kaydetmeden önce kontrol edin: {sorunlar.length} madde.</b> Zorunlu alanlar tamamlanmadan kayıt oluşmaz.</p>
+                      <ul className="tc-km-sorunlar">
+                        {sorunlar.map((s) => (
+                          <li key={`${s.adim}-${s.metin}`}><span>{s.metin}</span><Dugme tur="ikincil" onClick={() => git(s.adim, s.alan)}>Düzelt</Dugme></li>
+                        ))}
+                      </ul>
+                    </div>
+                  )
+                  : <div className="tc-km-not tc-km-not-iyi"><b>Her şey tamam.</b> Kaydet ile kaydı oluşturun.</div>}
+              </section>
+            )}
+            {onizleme && onizlemeAcik && <div className="tc-km-onizleme">{onizleme(toplanan())}</div>}
+          </div>
+          </div>
           {(['parca', 'kisi', 'emir'] as const).map((l) => (
             <datalist key={l} id={listeKimligi(l)}>
               {listeler[l].map((o) => <option key={o.deger} value={o.deger}>{o.baslik}</option>)}

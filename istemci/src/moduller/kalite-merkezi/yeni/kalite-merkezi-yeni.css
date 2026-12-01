@@ -211,3 +211,35 @@
   padding: var(--b-2) var(--b-3); border: var(--cizgi-ince) solid var(--edge); border-radius: var(--yari-1); background: var(--panel);
   box-shadow: var(--shadow); color: var(--ink); font-size: var(--yazi-s); pointer-events: none;
 }
+
+/* 4060 a: bütün adımlar açık akar; yan liste adıma götürür ve eksiği sayar. Dar ekranda liste üstte yatay şerit olur. */
+.tc-km-akis { container-type: inline-size; }
+.tc-km-akis-kap { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--b-3); align-items: start; }
+.tc-km-akis-govde { display: grid; gap: var(--b-4); min-width: 0; }
+.tc-km-akis .tc-km-adim { scroll-margin-top: var(--b-6); padding-bottom: var(--b-4); border-bottom: var(--cizgi-ince) solid var(--edge); }
+.tc-km-akis .tc-km-soru { display: flex; align-items: center; gap: var(--b-2); }
+.tc-km-akis-yan {
+  position: sticky; top: 0; z-index: 1; display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "ilerleme kip" "adimlar adimlar";
+  align-items: center; gap: var(--b-1) var(--b-2); padding: var(--b-1) 0 var(--b-2);
+  border-bottom: var(--cizgi-ince) solid var(--edge); background: var(--panel-solid);
+}
+.tc-km-akis-yan > .tc-km-ilerleme { grid-area: ilerleme; margin: 0; }
+.tc-km-akis-yan > .tc-km-adimlar { grid-area: adimlar; }
+.tc-km-akis-yan > .tc-km-fq-kip { grid-area: kip; display: inline-flex; align-items: center; min-block-size: var(--dokunma); padding-inline: var(--b-2); }
+.tc-km-akis-yan .tc-km-adimlar { flex-wrap: nowrap; overflow-x: auto; }
+.tc-km-akis-yan .tc-km-adimlar button { white-space: nowrap; }
+.tc-km-akis-yan .tc-km-adimlar button[aria-current='step'] { background: var(--secili-zemin); color: var(--secili-yazi); }
+.tc-km-uretim {
+  display: grid; gap: var(--b-2); padding: var(--b-3); border: var(--cizgi-ince) solid var(--edge2); border-radius: var(--yari-2); background: var(--panel2);
+}
+.tc-km-uretim-bas { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-2); }
+@container (min-width: 760px) {
+  .tc-km-akis-kap { grid-template-columns: calc(var(--b-6) * 6) minmax(0, 1fr); gap: var(--b-5); }
+  .tc-km-akis-yan {
+    align-self: start; grid-template-columns: minmax(0, 1fr); grid-template-areas: "ilerleme" "adimlar" "kip"; padding: 0; border-bottom: 0; background: transparent;
+  }
+  .tc-km-akis-yan > .tc-km-fq-kip { justify-self: start; padding-inline: 0; }
+  .tc-km-akis-yan .tc-km-adimlar { flex-direction: column; overflow-x: visible; }
+  .tc-km-akis-yan .tc-km-adimlar button { width: 100%; justify-content: flex-start; white-space: normal; text-align: start; border-color: transparent; }
+  .tc-km-akis-yan .tc-km-adimlar .tc-rozet { margin-inline-start: auto; }
+}

@@ -49,7 +49,7 @@ function doldurulan(f: ListedekiForm | undefined, rec: FormKaydi | null): Doldur
 }
 
 type Pencereler =
-  | { tur: 'doldur'; sablon: DoldurulanSablon; rec: FormKaydi | null }
+  | { tur: 'doldur'; sablon: DoldurulanSablon; rec: FormKaydi | null; on?: Record<string, unknown> }
   | { tur: 'tasarla'; form: ListedekiForm | undefined }
   | { tur: 'onayla'; rec: FormKaydi }
   | { tur: 'geri-al'; rec: FormKaydi }
@@ -72,11 +72,11 @@ export function Formlar({ veri, yetki, gecis, gecisTamam, git }: EkranOzellikler
   const liste = useMemo(() => formListesi(veri.tpl, veri.ayarlar), [veri.tpl, veri.ayarlar]);
   const kapat = () => pencereYaz(null);
 
-  const doldur = (f: ListedekiForm) => {
+  const doldur = (f: ListedekiForm, on?: Record<string, unknown>) => {
     if (f.gkk) { git('giris-kontrolu'); return; }
-    if (f.bagli) { git(f.bagli.gorunum as Parameters<typeof git>[0], { ac: YENI_KAYIT, ...(f.bagli.on ? { on: f.bagli.on } : {}) }); return; }
+    if (f.bagli) { git(f.bagli.gorunum as Parameters<typeof git>[0], { ac: YENI_KAYIT, ...(f.bagli.on || on ? { on: { ...(on ?? {}), ...(f.bagli.on ?? {}) } } : {}) }); return; }
     const s = doldurulan(f, null);
-    if (s) pencereYaz({ tur: 'doldur', sablon: s, rec: null });
+    if (s) pencereYaz({ tur: 'doldur', sablon: s, rec: null, ...(on ? { on } : {}) });
   };
   const bosForm = (f: ListedekiForm) => onizle(`${f.kod} boş form`, `${f.kod}_bos`,
     f.bagli ? <BosModulFormu veri={veri} form={f} /> : <BosDslFormu veri={veri} form={f} />);
@@ -91,7 +91,7 @@ export function Formlar({ veri, yetki, gecis, gecisTamam, git }: EkranOzellikler
     if (!gecis?.ac) return;
     if (gecis.ac === YENI_KAYIT) {
       const f = typeof gecis.on?.kod === 'string' ? formBul(liste, gecis.on.kod) : undefined;
-      if (f && yetki.yaz) doldur(f);
+      if (f && yetki.yaz) doldur(f, typeof gecis.on?.emir === 'string' ? { emir: gecis.on.emir } : undefined);
     } else {
       const r = veri.frm.find((x) => x._id === gecis.ac);
       if (r) goruntule(r);
@@ -265,7 +265,7 @@ export function Formlar({ veri, yetki, gecis, gecisTamam, git }: EkranOzellikler
           altMetin={'Kontrol listelerinde "Hayır" yanıtı veya ret kararı içeren kayıtlar ikinci seride'} noktalar={grafik} />
       )}
 
-      {pencere?.tur === 'doldur' && <FormDoldur veri={veri} yetki={yetki} sablon={pencere.sablon} rec={pencere.rec} kapat={kapat} />}
+      {pencere?.tur === 'doldur' && <FormDoldur veri={veri} yetki={yetki} sablon={pencere.sablon} rec={pencere.rec} on={pencere.on} kapat={kapat} />}
       {pencere?.tur === 'tasarla' && <FormTasarla veri={veri} yetki={yetki} form={pencere.form} kapat={kapat} />}
       <OnayPenceresi acik={pencere?.tur === 'onayla'} baslik={`${pencere?.tur === 'onayla' ? pencere.rec.kod ?? '' : ''} onayı`} onayMetni="Kaydet" yukleniyor={mesgul}
         onayla={() => { if (pencere?.tur === 'onayla') onayla(pencere.rec); }} vazgec={kapat}>

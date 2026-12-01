@@ -75,6 +75,8 @@ export interface Tedarikci extends KmKayit {
 export interface FormKaydi extends KmKayit {
   kod?: string; ad?: string; tarih?: string; dolduran?: string; onaylayan?: string; onayTarihi?: string; durum?: string;
   veri?: Record<string, unknown>; liste?: unknown; rev?: string;
+  // 4060: formun doldurulduğu iş emri ya da sipariş ve parçası (üretim bağı).
+  emir?: string; parcaNo?: string;
 }
 
 export interface Sablon extends KmKayit {

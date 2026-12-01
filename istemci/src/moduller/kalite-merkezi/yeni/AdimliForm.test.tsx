@@ -1,9 +1,11 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { BildirimSaglayici } from '../../../ortak/arayuz/Bildirim.tsx';
 import { AdimliForm, TASLAK_ONEKI, eksikler, ilkDegerler, taslakOku, type KmAlan } from './AdimliForm.tsx';
-import { YONETICI, sunucuKur } from './test-ortak.tsx';
+import { YONETICI, sunucuKur, type SunucuSecenegi } from './test-ortak.tsx';
+import { emirAlaniEtiketten, emirdenDoldur } from './uretimden.ts';
+import type { Emir } from './tipler.ts';
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); localStorage.clear(); });
 
@@ -12,8 +14,8 @@ const ALANLAR: KmAlan[] = [
   { k: 'aciklama', etiket: 'Açıklama', tur: 'cokSatir' },
 ];
 
-function ac(kaydet = vi.fn(), ozellik: Partial<Parameters<typeof AdimliForm>[0]> = {}) {
-  sunucuKur(YONETICI);
+function ac(kaydet = vi.fn(), ozellik: Partial<Parameters<typeof AdimliForm>[0]> = {}, secenek: SunucuSecenegi = {}) {
+  sunucuKur(YONETICI, {}, secenek);
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={qc}>
@@ -49,19 +51,78 @@ describe('AdimliForm', () => {
     expect(kaydet.mock.calls[0]?.[0]).toMatchObject({ parcaNo: 'P-1' });
   });
 
-  it('tüm alanlar kipinde adımlı form İleri ile ilerler', async () => {
-    localStorage.setItem('kym-me', JSON.stringify({ formMode: 'liste' }));
+  it('4060 a: varsayılan akışta bütün adımlar açık; yan liste adımları ve eksiği gösterir, İleri yoktur', async () => {
     ac(vi.fn(), { adimlar: [{ baslik: 'Birinci', alanlar: ['parcaNo'] }, { baslik: 'İkinci', alanlar: ['aciklama'] }] });
-    fireEvent.click(await screen.findByRole('button', { name: 'İleri' }));
-    expect(await screen.findByLabelText(/Açıklama/)).toBeTruthy();
+    expect(await screen.findByLabelText(/Parça no/)).toBeTruthy();
+    expect(screen.getByLabelText(/Açıklama/)).toBeTruthy();
+    expect(screen.getByText('Kontrol ve kaydet', { selector: 'h3' })).toBeTruthy();
+    const adimlar = screen.getByRole('navigation', { name: 'Adımlar' });
+    expect(adimlar.textContent).toContain('0 / 1 zorunlu alan dolu');
+    expect(screen.getByRole('button', { name: /^1\s*Birinci\s*1$/ })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'İleri' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /^2\s*İkinci/ }));
+    expect(screen.getByRole('button', { name: /^2\s*İkinci/ }).getAttribute('aria-current')).toBe('step');
+    fireEvent.click(screen.getByRole('button', { name: 'Tek tek sor' }));
+    expect(JSON.parse(localStorage.getItem('kym-me') ?? '{}')).toMatchObject({ formMode: 'tek' });
+    expect(screen.getByText(/Soru 1 \/ 2/)).toBeTruthy();
+  });
+
+  it('4060: iş emri seçilince boş alanlar emirden dolar, yazılan değer ezilmez', async () => {
+    const kaydet = ac(vi.fn(), {
+      alanlar: [{ k: 'emir', etiket: 'İş emri / sipariş', liste: 'emir' }, ...ALANLAR, { k: 'parcaAdi', etiket: 'Parça adı' }, { k: 'aciklama2', etiket: 'Not' }],
+      adimlar: [{ baslik: 'Birinci', alanlar: ['emir', 'parcaNo', 'parcaAdi'] }, { baslik: 'İkinci', alanlar: ['aciklama', 'aciklama2'] }],
+    }, { emirler: [{ kimlik: 'ue-6', no: 'ORN-UE-6', tip: 'İş emri', acik: true, parcaNo: 'ORN-P-7', parcaAdi: 'ORN mil', miktar: 10, termin: null, firmaId: null, firmaAd: null }] });
+    const uretim = await screen.findByRole('region', { name: 'Üretimden' });
+    expect(uretim).toBeTruthy();
+    fireEvent.change(screen.getByLabelText(/Parça adı/), { target: { value: 'Elle yazıldı' } });
+    await waitFor(() => expect(document.querySelector('datalist option[value="ORN-UE-6"]')).toBeTruthy());
+    fireEvent.change(screen.getByLabelText(/İş emri \/ sipariş/), { target: { value: 'ORN-UE-6' } });
+    expect((screen.getByLabelText(/Parça no/) as HTMLInputElement).value).toBe('ORN-P-7');
+    expect((screen.getByLabelText(/Parça adı/) as HTMLInputElement).value).toBe('Elle yazıldı');
+    expect(screen.getByText(/İş emri · ORN-P-7 ORN mil · 10 adet/)).toBeTruthy();
+    expect(screen.getByText('İş emrinden dolduruldu')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Kaydet' }));
+    await waitFor(() => expect(kaydet).toHaveBeenCalledTimes(1));
+    expect(kaydet.mock.calls[0]?.[0]).toMatchObject({ emir: 'ORN-UE-6', parcaNo: 'ORN-P-7', parcaAdi: 'Elle yazıldı' });
+  });
+
+  it('4060: emir değişince ya da silinince önceki emirden dolan alan eski değerle kalmaz', async () => {
+    ac(vi.fn(), {
+      alanlar: [{ k: 'emir', etiket: 'İş emri / sipariş', liste: 'emir' }, ...ALANLAR, { k: 'parcaAdi', etiket: 'Parça adı' }],
+      adimlar: [{ baslik: 'Birinci', alanlar: ['emir', 'parcaNo', 'parcaAdi'] }, { baslik: 'İkinci', alanlar: ['aciklama'] }],
+    }, { emirler: [
+      { kimlik: 'ue-1', no: 'ORN-UE-1', tip: 'İş emri', acik: true, parcaNo: 'ORN-P-1', parcaAdi: 'ORN mil', miktar: 5, termin: null, firmaId: null, firmaAd: null },
+      { kimlik: 'ue-2', no: 'ORN-UE-2', tip: 'İş emri', acik: true, parcaNo: 'ORN-P-2', parcaAdi: null, miktar: 5, termin: null, firmaId: null, firmaAd: null },
+    ] });
+    await waitFor(() => expect(document.querySelector('datalist option[value="ORN-UE-2"]')).toBeTruthy());
+    const emir = screen.getByLabelText(/İş emri \/ sipariş/);
+    const deger = (r: RegExp) => (screen.getByLabelText(r) as HTMLInputElement).value;
+    fireEvent.change(emir, { target: { value: 'ORN-UE-1' } });
+    expect([deger(/Parça no/), deger(/Parça adı/)]).toEqual(['ORN-P-1', 'ORN mil']);
+    fireEvent.change(emir, { target: { value: 'ORN-UE-2' } });
+    expect([deger(/Parça no/), deger(/Parça adı/)]).toEqual(['ORN-P-2', '']);
+    expect(screen.getAllByText('İş emrinden dolduruldu')).toHaveLength(1);
+    fireEvent.change(emir, { target: { value: '' } });
+    expect([deger(/Parça no/), deger(/Parça adı/)]).toEqual(['', '']);
+    expect(screen.queryByText('İş emrinden dolduruldu')).toBeNull();
+  });
+
+  it('4060: emirle açılan yeni kayıt emir listesi gelince dolar', async () => {
+    ac(vi.fn(), {
+      alanlar: [{ k: 'emir', etiket: 'İş emri / sipariş', liste: 'emir' }, ...ALANLAR],
+      adimlar: [{ baslik: 'Birinci', alanlar: ['emir', 'parcaNo'] }, { baslik: 'İkinci', alanlar: ['aciklama'] }],
+      ilk: { emir: 'ORN-UE-6' },
+    }, { emirler: [{ kimlik: 'ue-6', no: 'ORN-UE-6', tip: 'İş emri', acik: true, parcaNo: 'ORN-P-7', parcaAdi: null, miktar: null, termin: null, firmaId: null, firmaAd: null }] });
+    await waitFor(() => expect((screen.getByLabelText(/Parça no/) as HTMLInputElement).value).toBe('ORN-P-7'));
   });
 });
 
 describe('AdimliForm tek tek sor', () => {
+  beforeEach(() => { localStorage.setItem('kym-me', JSON.stringify({ formMode: 'tek' })); });
   const ADIMLAR = [{ baslik: 'Birinci', alanlar: ['parcaNo', 'karar'] }, { baslik: 'İkinci', alanlar: ['aciklama'] }];
   const UC: KmAlan[] = [...ALANLAR, { k: 'karar', etiket: 'Karar', tur: 'secim', secenekler: ['Kabul', 'Ret'] }];
 
-  it('bugünkü gibi varsayılan açık: sorular sırayla, zorunlu atlanmaz, seçim düğmesi ilerletir, özetten kaydedilir', async () => {
+  it('seçilince açık: sorular sırayla, zorunlu atlanmaz, seçim düğmesi ilerletir, özetten kaydedilir', async () => {
     const kaydet = ac(vi.fn(), { alanlar: UC, adimlar: ADIMLAR });
     expect(await screen.findByText(/Soru 1 \/ 3/)).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Atla' })).toBeNull();
@@ -84,14 +145,15 @@ describe('AdimliForm tek tek sor', () => {
     ac(vi.fn(), { alanlar: UC, adimlar: ADIMLAR, ilk: { _id: 'x', parcaNo: 'P-2' } });
     expect(await screen.findByText(/Yanıtlarınız/)).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Tüm alanları göster' }));
-    expect(JSON.parse(localStorage.getItem('kym-me') ?? '{}')).toMatchObject({ formMode: 'liste' });
+    expect(JSON.parse(localStorage.getItem('kym-me') ?? '{}')).toMatchObject({ formMode: 'akis' });
     expect(screen.getByRole('button', { name: 'Tek tek sor' })).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Geri' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Geri' })).toBeNull();
     expect(screen.getByText('Kontrol ve kaydet', { selector: 'h3' })).toBeTruthy();
   });
 });
 
 describe('AdimliForm kontrol maddeleri ve taslak', () => {
+  beforeEach(() => { localStorage.setItem('kym-me', JSON.stringify({ formMode: 'tek' })); });
   const MADDELI = [{ baslik: 'Bilgi', alanlar: ['parcaNo'] }, { baslik: 'Kontrol', maddeler: [{ k: '0_0', metin: 'Etiket var mı' }, { k: '0_1', metin: 'Ambalaj sağlam mı' }] }];
 
   it('maddeler tek tek sorulur; Hayır not ister, Evet ilerler; yanıtlar liste ve listeNot olarak kaydedilir', async () => {
@@ -127,10 +189,13 @@ describe('AdimliForm kontrol maddeleri ve taslak', () => {
     expect(localStorage.getItem(`${TASLAK_ONEKI}t`)).toBeNull();
   });
 
-  it('tüm alanlar kipinde sayaç bugünkü gibi Soru 0 / N', async () => {
+  it('akışta maddeler de açık; eski "liste" tercihi akış açar', async () => {
     localStorage.setItem('kym-me', JSON.stringify({ formMode: 'liste' }));
     ac(vi.fn(), { alanlar: [ALANLAR[0]!], adimlar: MADDELI });
-    expect(await screen.findByText(/Soru 0 \/ 3/)).toBeTruthy();
+    expect(await screen.findByText('1. Etiket var mı')).toBeTruthy();
+    expect(screen.getByText('2. Ambalaj sağlam mı')).toBeTruthy();
+    expect(screen.getByLabelText(/Parça no/)).toBeTruthy();
+    expect(screen.queryByText(/Soru \d+ \//)).toBeNull();
   });
 });
 
@@ -175,5 +240,46 @@ describe('AdimliForm formun gizlediği alan', () => {
     fireEvent.change(screen.getByLabelText(/Tür/), { target: { value: 'Giriş' } });
     fireEvent.click(screen.getByRole('button', { name: 'Kaydet' }));
     await waitFor(() => expect(kaydet).toHaveBeenCalledTimes(1));
+  });
+});
+
+describe('uretimden', () => {
+  const E: Emir = { _id: 'sa-3', no: 'ORN-SA-3', tip: 'Satınalma siparişi', parcaNo: 'ORN-P-1', parcaAdi: 'ORN flans', miktar: 40, tedarikci: 'sup-1', firmaAd: 'ORN-FIRMA-1' };
+  const A: KmAlan[] = [
+    { k: 'emir', etiket: 'Emir', liste: 'emir' }, { k: 'parcaNo', etiket: 'P' }, { k: 'parcaAdi', etiket: 'A' },
+    { k: 'miktar', etiket: 'Etkilenen', tur: 'sayi' }, { k: 'N', etiket: 'N', tur: 'sayi', emirden: 'miktar' },
+    { k: 'tedarikci', etiket: 'T', tur: 'secim', secenekler: [['', '—'], ['sup-1', 'ORN']] }, { k: 'musteri', etiket: 'M' },
+  ];
+  it('yalnız boş ve eşlenen alanı doldurur; anlamı farklı miktar eşlenmez; seçenekte olmayan değer yazılmaz', () => {
+    const { degisen, dolan } = emirdenDoldur(A, { parcaAdi: 'elle' }, E, new Set());
+    expect(degisen).toEqual({ parcaNo: 'ORN-P-1', N: 40, tedarikci: 'sup-1' });
+    expect([...dolan].sort()).toEqual(['N', 'parcaNo', 'tedarikci']);
+    expect(emirdenDoldur(A, {}, { ...E, tedarikci: 'yok' }, new Set()).degisen.tedarikci).toBeUndefined();
+  });
+  it('önceki emirden dolan alanı yeni emirle günceller; müşteri siparişinde firma müşteridir', () => {
+    const { degisen } = emirdenDoldur(A, { parcaNo: 'ORN-P-1' }, { ...E, tip: 'Müşteri siparişi', parcaNo: 'ORN-P-2', tedarikci: undefined }, new Set(['parcaNo']));
+    expect(degisen).toMatchObject({ parcaNo: 'ORN-P-2', musteri: 'ORN-FIRMA-1' });
+  });
+  it('önceki emirden dolan alan yeni emirde boşsa boşalır; emir yoksa önceki emirden dolanlar boşalır, elle yazılan kalır', () => {
+    const d = { parcaNo: 'ORN-P-1', parcaAdi: 'ORN flans', N: 40 };
+    const y = emirdenDoldur(A, d, { ...E, parcaNo: 'ORN-P-2', parcaAdi: undefined }, new Set(['parcaNo', 'parcaAdi', 'N']));
+    expect(y.degisen).toMatchObject({ parcaNo: 'ORN-P-2', parcaAdi: '' });
+    expect([...y.dolan].sort()).toEqual(['N', 'parcaNo', 'tedarikci']);
+    const yok = emirdenDoldur(A, { ...d, tedarikci: 'elle' }, undefined, new Set(['parcaNo', 'parcaAdi']));
+    expect(yok.degisen).toEqual({ parcaNo: '', parcaAdi: '' });
+    expect(yok.dolan.size).toBe(0);
+  });
+  it('şablon etiketi: parça no, parça adı, müşteri ve proje tanınır; parça adedi ve müşteri numara alanları tanınmaz', () => {
+    expect(emirAlaniEtiketten('Parça no')).toBe('parcaNo');
+    expect(emirAlaniEtiketten('Parça numarası')).toBe('parcaNo');
+    expect(emirAlaniEtiketten('Parça adı')).toBe('parcaAdi');
+    expect(emirAlaniEtiketten('Parça ismi')).toBe('parcaAdi');
+    expect(emirAlaniEtiketten('Parça adedi')).toBeUndefined();
+    expect(emirAlaniEtiketten('Müşteri')).toBe('musteri');
+    expect(emirAlaniEtiketten('Müşteri adı')).toBe('musteri');
+    expect(emirAlaniEtiketten('Müşteri şikayet no')).toBeUndefined();
+    expect(emirAlaniEtiketten('Müşteri sipariş no')).toBeUndefined();
+    expect(emirAlaniEtiketten('Proje')).toBe('proje');
+    expect(emirAlaniEtiketten('Ölçüm sonucu')).toBeUndefined();
   });
 });

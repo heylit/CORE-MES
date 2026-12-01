@@ -74,6 +74,7 @@ describe('Muayeneler', () => {
     expect(govde.satirlar).toBeUndefined();
   });
   it('tek tek sor kipinde FAI nedeni ve kapsamı ayrı sorulur, yalnız FAI türünde', async () => {
+    localStorage.setItem('kym-me', JSON.stringify({ formMode: 'tek' }));
     kmAc('muayeneler', YONETICI, KAYITLAR);
     fireEvent.click(await screen.findByRole('button', { name: /Muayene kaydet/ }));
     fireEvent.click(await screen.findByRole('button', { name: 'Özet' }));

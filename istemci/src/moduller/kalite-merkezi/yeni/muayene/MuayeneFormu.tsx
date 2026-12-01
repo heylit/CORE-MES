@@ -30,7 +30,7 @@ function alanlar(veri: KmVerisi): KmAlan[] {
     { k: 'rev', etiket: 'Revizyon', zorunlu: true, ipucu: 'Konfigürasyon izlenebilirliği için zorunlu' },
     { k: 'lot', etiket: 'Lot / seri no' },
     { k: 'emir', etiket: 'İş emri / sipariş', liste: 'emir' },
-    { k: 'miktar', etiket: 'Parti miktarı', tur: 'sayi' },
+    { k: 'miktar', etiket: 'Parti miktarı', tur: 'sayi', emirden: 'miktar' },
     { k: 'numune', etiket: 'Numune sayısı', tur: 'sayi' },
     {
       k: 'tedarikci', etiket: 'Tedarikçi', tur: 'secim', genis: 'tam',
