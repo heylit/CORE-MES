@@ -37,7 +37,7 @@ import {
 } from '../belge-merkezi/disari.ts';
 import { kisininGorebildigiDosya, kisininKlasorDosyalari, kisininSecebildigiKlasorler } from '../ortak-dosyalar/disari.ts';
 import {
-  talepEmirSecenekleri, dieAc, dieListesi, dieOku, emirDurumlari, emirlerinProjeleri, emirNolari, fasonFirmasiniSiparistenYaz, fasonGecmisi, fasonGonderimleri, fasonIsEmirleri, isEmriOzetleri,
+  talepEmirSecenekleri, dieAc, dieIptal, dieListesi, dieOku, emirDurumlari, emirlerinProjeleri, emirNolari, fasonFirmasiniSiparistenYaz, fasonGecmisi, fasonGonderimleri, fasonIsEmirleri, isEmriOzetleri,
   bilesenIkamesiGeriAl, bilesenIkamesiYap, emirMalzemeIhtiyaci, ikameIcinEmriKilitle,
 } from '../uretim-emirleri/disari.ts';
 import { operasyonTipleri } from '../istasyonlar/disari.ts';
@@ -1243,6 +1243,33 @@ async function fasonDieleriAc(db: Db, k: Kullanici, g: HizliAcYazimi, terminler:
   return idler;
 }
 
+// 4047: talepten açılan partideki belge talebe aittir; talep iptal edilir, silinir ya da kalem çıkarılırsa belge açıkta kalmasın diye iptal
+// edilir. Gidişi olan belgede parça firmadadır, dönüşle kapanır; emre bağlı belge adımla kapanır (UE-DIE-5). İkisine dokunulmaz.
+async function talepDieleriniKapat(db: Db, k: Kullanici, dieIdleri: readonly (number | null)[]): Promise<void> {
+  for (const id of new Set(dieIdleri.flatMap((x) => (x === null ? [] : [x])))) {
+    const d = await dieOku(db, id);
+    if (d.kaynak.tur !== 'parti' || d.acilis !== 'talep' || d.durum !== 'acik') continue;
+    await dieIptal(db, k.id, id, d.surum);
+  }
+}
+
+// 4047: iptali geri alınan talepte kalemin iptal edilmiş parti belgesi aynı bilgilerle yeniden açılır ve kaleme bağlanır; iptal edilmiş
+// belge geçmiş olarak kalır, yeniden açılmaz.
+async function talepDieleriniYenile(db: Db, k: Kullanici, talepId: string): Promise<void> {
+  const yeniler: s.KalemBagSatiri[] = [];
+  for (const b of await s.kalemBaglariOku(db, [talepId])) {
+    if (b.dieId === null) continue;
+    const d = await dieOku(db, b.dieId);
+    if (d.kaynak.tur !== 'parti' || d.acilis !== 'talep' || d.durum !== 'iptal' || d.malzeme === null || d.adet === null) continue;
+    const acilan = await dieAc(db, k.id, {
+      kaynak: 'parti', malzemeNo: d.malzeme.no, partiId: d.kaynak.partiId, konumId: d.kaynak.konumId, operasyonTipiId: d.operasyonTipi?.id ?? null,
+      hizmetNo: d.hizmet?.no ?? null, adet: d.adet, firmaId: d.firmaId, planlananGidis: d.planlananGidis, termin: d.termin, aciklama: d.aciklama,
+    }, { acilis: 'talep' });
+    yeniler.push({ ...b, dieId: acilan.id });
+  }
+  await s.kalemBaglariYaz(db, talepId, yeniler);
+}
+
 export async function hizliAc(db: Db, k: Kullanici, g: HizliAcYazimi, izYaz: FiyatIziYazici): Promise<Talebim> {
   g.kalemler.forEach((x, i) => {
     const red = hizliKalemReddi(x);
@@ -1493,7 +1520,12 @@ export async function talepKaydet(db: Db, k: Kullanici, id: string, g: TalepKayd
   // 2642 b, Veri 2: faturaya eşlenmiş satır (kaldırılmış eşleme dahil) ve onun siparişi silinmez (RESTRICT).
   const oncekiSatirlar = await s.siparisSatirIdleri(db, id);
   const oncekiAlternatifler = await s.alternatifSiparisSatirlari(db, id);
+  const kalanKalemler = new Set(yazilacak.kalemler.map((x) => x.id));
+  const iptaleGirdi = yazilacak.durum === 'iptal' && eski.durum !== 'iptal';
+  const kapanacakDieler = (await s.kalemBaglariOku(db, [id])).filter((b) => iptaleGirdi || !kalanKalemler.has(b.kalemId)).map((b) => b.dieId);
   await kisitKorumali({ satin_alma_fatura_eslemesi_satir: ILETILER.eslemeliSatir }, () => s.altKayitlariYaz(db, yazilacak, siparisNoVerici(db)));
+  await talepDieleriniKapat(db, k, kapanacakDieler);
+  if (eski.durum === 'iptal' && yazilacak.durum !== 'iptal') await talepDieleriniYenile(db, k, id);
   if (siparisDuzeni !== undefined) await siparisDuzeni.altKayitlardanSonra();
   await alternatifIkameleriniEsitle(db, k, id, eski.no, eski.durum, oncekiAlternatifler);
   await siparisRevizyonlariniYaz(db, id, oncekiSatirlar);
@@ -1643,7 +1675,10 @@ async function degisikligiUygula(db: Db, k: Kullanici, eski: Talep, g: DegistirG
   for (const r of p.satirlar) await s.siparisKalemiYaz(db, id, r.kalemId, r.miktar, r.birim);
   await s.teklifFiyatlariYaz(db, id, g.teklifId, p.satirlar.map((r) => ({ kalemId: r.kalemId, birimFiyat: r.birimFiyat })));
   await s.siparisSatirBilgileriYaz(db, id, p.satirlar.map((r) => ({ teklifId: g.teklifId, kalemId: r.kalemId, beklenenTeslim: r.beklenenTeslim, notlar: r.notlar })));
+  const silinecek = new Set(p.silinecekKalemler);
+  const silinenDieler = (await s.kalemBaglariOku(db, [id])).filter((b) => silinecek.has(b.kalemId)).map((b) => b.dieId);
   await kisitKorumali({ satin_alma_fatura_eslemesi_satir: ILETILER.eslemeliSatir }, () => s.talepKalemleriniSil(db, id, p.silinecekKalemler));
+  await talepDieleriniKapat(db, k, silinenDieler);
   if (p.ozet.some((x) => x.alan === 'vadeGun')) await s.teklifVadesiYaz(db, id, g.teklifId, g.baslik.vadeGun);
   const no = await s.siparisBasligiYaz(db, id, g.teklifId, g.baslik);
   await s.siparisDegisikligiEkle(db, {
@@ -2333,9 +2368,11 @@ export async function talepSil(db: Db, k: Kullanici, id: string, surum: number):
   if ((eski.kaynaklar ?? []).length > 0) throw gecersiz(ILETILER.birlesikSilinmez);
   // Tetikleyici yine son sözdür; burada açık ileti verilir, tetikleyicinin genel 422 iletisi kullanıcıya yol göstermez.
   if (eski.durum !== 'taslak') throw gecersiz(ILETILER.yalnizTaslakSilinir);
+  const dieler = (await s.kalemBaglariOku(db, [id])).map((b) => b.dieId);
   // 2876 (Veri): güncelleme talebinin kökü silinmez (RESTRICT); kök taslağa dönemez, kısıt yine de açık iletiyle karşılanır.
   await kisitKorumali({ satin_alma_talep_guncellenen: ILETILER.guncellemesiOlanSilinmez },
     () => surumluGuncelle({ guncelle: () => s.talepSil(db, id, surum), varMi: () => s.talepVarMi(db, id), bulunamadiIletisi: ILETILER.talepYok }));
+  await talepDieleriniKapat(db, k, dieler);
   await teklifEkleriniBirak(db, id, eski.teklifler.map((q) => q.id));
   await teklifTutamagi.bagKaldir(db, talepCizimiKaydi(id), null);
   return { tamam: true };
