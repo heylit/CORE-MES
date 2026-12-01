@@ -167,13 +167,15 @@ describe('Sistem Ayarları, ortak cihazlar', () => {
     fireEvent.click(await screen.findByRole('tab', { name: 'Ortak cihazlar' }));
     const kaydet = await screen.findByRole('button', { name: 'Telefon sayfalarını kaydet' }) as HTMLButtonElement;
     expect(kaydet.disabled).toBe(true);
-    const kutular = screen.getAllByRole('checkbox', { name: 'Kuyruk' }) as HTMLInputElement[];
+    // Menüde gizli sayfanın (Plan Kuyruğu, sayfa.kuyruk) kutusu yoktur; kaydetmek onu profilden düşürmez.
+    expect(screen.queryAllByRole('checkbox', { name: /Kuyru/ })).toEqual([]);
+    const kutular = screen.getAllByRole('checkbox', { name: 'Stok Merkezi' }) as HTMLInputElement[];
     expect(kutular.length).toBe(2);
     fireEvent.click(kutular[1]!);
     fireEvent.click(kaydet);
     await waitFor(() => {
       expect(istekler.filter((i) => i.yontem === 'POST')).toEqual([
-        { yontem: 'POST', yol: '/oturum/cihaz-profilleri/telefon/sayfalar', govde: { sayfalar: ['sayfa.uretim-terminali', 'sayfa.stok'], surum: 4 } },
+        { yontem: 'POST', yol: '/oturum/cihaz-profilleri/telefon/sayfalar', govde: { sayfalar: ['sayfa.uretim-terminali', 'sayfa.kuyruk'], surum: 4 } },
       ]);
     });
     fireEvent.change(screen.getByLabelText('Kayıtsız cihaz'), { target: { value: 'telefon' } });

@@ -5,7 +5,7 @@ import { expect, test } from './ortak.ts';
 // Ciddi ve daha hafif ihlaller testi düşürmez, sayısı test notuna yazılır: önce kritikler sıfırlanır, eşik sonra daraltılır.
 // Liste yöneticinin ana menüsüdür (her modülün ana sayfası); kapalı modülün sayfası menüde yoktur.
 const SAYFALAR = [
-  '/', '/uretim-emirleri', '/uretim-terminali', '/arkon', '/kuyruk', '/cnc-kurulum', '/geometri', '/markalama', '/atolye', '/akis',
+  '/', '/uretim-emirleri', '/uretim-terminali', '/arkon', '/cnc-kurulum', '/geometri', '/markalama', '/atolye', '/akis',
   '/oee', '/kaynak-izi', '/projeler', '/takvim', '/plan', '/vardiya', '/siparisler', '/sevkiyat', '/taleplerim', '/stok',
   '/malzemeler', '/malzeme-izi', '/etiket-merkezi', '/satin-alma', '/kalite-merkezi', '/kalibrasyon', '/denetim-hazirlik',
   '/degisiklik-yonetimi', '/recete-rota', '/istasyonlar', '/durus-nedenleri', '/personel', '/musteri-tedarikci', '/cizimler',

@@ -130,8 +130,8 @@ describe('App oturum akisi', () => {
     girisYap('dogru');
 
     const menu = within(await screen.findByRole('navigation', { name: 'Ana menü' }));
-    // Kuyruk yetkisi Üretim Hazırlık'ı da açar (4082): içinde yalnız salt okunur Plan Kuyruğu.
-    expect(menu.getAllByRole('link').map((b) => b.getAttribute('href'))).toEqual(['/', '/arkon', '/kuyruk']);
+    // Kuyruk yetkisi Üretim Hazırlık'ı açar, içinde yalnız salt okunur Plan Kuyruğu (4082); ayrı Kuyruk satırı yok (4071).
+    expect(menu.getAllByRole('link').map((b) => b.getAttribute('href'))).toEqual(['/', '/arkon']);
     expect(cagrilar.find((c) => c.yol === '/oturum/giris')?.govde).toEqual({ kullaniciAdi: 'operator1', parola: 'dogru' });
 
     fireEvent.click(screen.getByRole('button', { name: 'Hesap' }));
@@ -267,8 +267,8 @@ describe('App modul rotalari', () => {
     expect(screen.queryByText(/yapım aşamasında/)).toBeNull();
     // Bekletilen sayfa: adresi açılır, menüde bağlantısı yoktur.
     const menu = within(screen.getByRole('navigation', { name: 'Ana menü' }));
-    // Kuyruk yetkisi Üretim Hazırlık'ı da açar (4082): içinde yalnız salt okunur Plan Kuyruğu.
-    expect(menu.getAllByRole('link').map((b) => b.getAttribute('href'))).toEqual(['/', '/arkon', '/kuyruk']);
+    // Kuyruk yetkisi Üretim Hazırlık'ı açar, içinde yalnız salt okunur Plan Kuyruğu (4082); ayrı Kuyruk satırı yok (4071).
+    expect(menu.getAllByRole('link').map((b) => b.getAttribute('href'))).toEqual(['/', '/arkon']);
   });
 
   it('rota verilmeyen gorunur sayfa yer tutucuda kalir', async () => {
@@ -307,7 +307,7 @@ describe('App modul rotalari', () => {
     const menu = () => within(screen.getByRole('navigation', { name: 'Ana menü' }));
     const adresler = () => menu().getAllByRole('link').map((b) => b.getAttribute('href'));
     // Veri işlemleri yeni ekran kapısını da (kisiler.rol-yonet) taşır; Kuyruk'un deneme satırı yoktur, ana menüdeki satırı yeni ekranı açar (541).
-    expect(adresler()).toEqual(['/', '/arkon', '/kuyruk']);
+    expect(adresler()).toEqual(['/', '/arkon']);
     cleanup();
 
     await ac({ ...YALNIZ_VERI, islemler: [...VERI_ISLEMLERI] }, '/');

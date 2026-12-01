@@ -54,7 +54,7 @@ describe('rol görünümleri (1390 a)', () => {
 
   test('etkin görünüm: birden çok rol birleşir; yönetici, listesiz rol ya da rol bilgisi yoksa tam görünüm', () => {
     const iki = etkinGorunum(['operator', 'depo']);
-    assert.deepEqual(iki.sayfaSirasi.slice(0, 3), ['/uretim-terminali', '/kuyruk', '/ik-islemlerim']);
+    assert.deepEqual(iki.sayfaSirasi.slice(0, 3), ['/uretim-terminali', '/ik-islemlerim', '/idari-isler']);
     assert.ok(iki.sayfalar?.has('/stok'));
     assert.ok(iki.kartlar?.has('arkon-ozetim') && iki.kartlar.has('stok-sayim'));
     for (const roller of [undefined, [], ['yonetici'], ['operator', 'yonetici'], ['ozel_rol']]) {

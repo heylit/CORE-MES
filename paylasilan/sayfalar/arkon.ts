@@ -17,15 +17,6 @@ export const URETIM_TERMINALI_IKINCI_MENU = {
   gruplar: [{ maddeler: [{ anahtar: 'operator', baslik: 'Operatör', yol: '/uretim-terminali', simge: 'gauge', islem: 'sayfa.uretim-terminali' }] }],
 } as const satisfies IkinciMenuTanimi;
 
-// Kuyruk sayfası (paylasilan/sayfalar/kuyruk.ts) Arkon'un Plan Kuyruğu'nu salt okunur açar; çerçeveli menü boşluksuz ve tam ekran düğmeli açmak içindir.
-export const KUYRUK_IKINCI_MENU = {
-  kok: '/kuyruk',
-  baslik: 'Kuyruk',
-  simge: 'layers',
-  cerceveli: true,
-  gruplar: [{ maddeler: [{ anahtar: 'kuyruk', baslik: 'Plan Kuyruğu', yol: '/kuyruk', simge: 'list', islem: 'sayfa.kuyruk' }] }],
-} as const satisfies IkinciMenuTanimi;
-
 // Madde anahtarı Arkon'daki adres işaretidir (operatör ekranınınki boştur, burada `operator`). Madde, sayfayı Arkon'un
 // sunucudaki sabit matrisinde (sunucu/moduller/arkon/kurallar.ts ARKON_VARSAYILAN_YETKILER) açabilen rollerin işlemleriyle
 // görünür; eşitliği kurallar testi denetler. Ayarlar her Arkon rolünde açıktır. Operatör ekranı menüde yoktur:

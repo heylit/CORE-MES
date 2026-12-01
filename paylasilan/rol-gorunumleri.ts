@@ -24,13 +24,13 @@ const KISISEL = '/ik-islemlerim';
 
 const TEMEL_GORUNUMLER: Readonly<Record<string, RolGorunumu>> = {
   operator: {
-    sayfalar: ['/uretim-terminali', '/kuyruk', KISISEL, '/idari-isler'],
+    sayfalar: ['/uretim-terminali', KISISEL, '/idari-isler'],
     kartlar: ['arkon-ozetim', 'uretim-emirleri-kuyrugum', 'vardiya-vardiyam', 'istasyonlar-duran-makine'],
     kaynaklar: ['uretim-emirleri-kuyrugum-is', 'istasyonlar-duran-is', 'arkon-gunum-olcu'],
   },
   vardiya_sorumlusu: {
     // Adım Durumu'nun işlemi vardiya sorumlusunda yok; satır bu görünümü alan üretim müdüründe çizilir.
-    sayfalar: ['/uretim-terminali', '/kuyruk', '/arkon', '/vardiya', '/adim-durumu', '/istasyonlar', '/cnc-kurulum', KISISEL],
+    sayfalar: ['/uretim-terminali', '/arkon', '/vardiya', '/adim-durumu', '/istasyonlar', '/cnc-kurulum', KISISEL],
     kartlar: [
       'arkon-ozetim', 'uretim-emirleri-kuyrugum', 'vardiya-secilmeyen', 'vardiya-bugun', 'vardiya-planli-durus',
       'istasyonlar-duran-makine', 'istasyonlar-calisan-makine', 'istasyonlar-personel', 'oee-tesis',
@@ -38,7 +38,7 @@ const TEMEL_GORUNUMLER: Readonly<Record<string, RolGorunumu>> = {
     kaynaklar: ['uretim-emirleri-kuyrugum-is', 'istasyonlar-duran-is', 'vardiya-vardiyasiz-is', 'istasyonlar-makine-olcu', 'arkon-gunum-olcu'],
   },
   planlama_proje: {
-    sayfalar: ['/plan', '/recete-rota', '/uretim-emirleri', '/adim-durumu', '/kuyruk', '/arkon', '/siparisler', '/malzemeler', '/akis', KISISEL],
+    sayfalar: ['/plan', '/recete-rota', '/uretim-emirleri', '/adim-durumu', '/arkon', '/siparisler', '/malzemeler', '/akis', KISISEL],
     kartlar: [
       'uretim-emirleri-planlanacak', 'uretim-emirleri-acik', 'plan-geciken-emir', 'plan-girmeyen-emir', 'plan-istasyon-dolulugu',
       'rota-acik-revizyon', 'rota-onay-bekleyen', 'siparisler-geciken', 'siparisler-yaklasan-termin', 'stok-eksik-emir',

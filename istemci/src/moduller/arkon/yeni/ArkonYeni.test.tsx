@@ -130,33 +130,29 @@ describe('Yeni Arkon ekranı (iskelet)', () => {
     expect(vardiyaOzetiAcilabilirMi()).toBe(false);
   }, 20000);
 
-  it('Kuyruk ayrı sayfadır: sekme şeridi olmadan açılır', async () => {
+  // 4071: ayrı Kuyruk sayfası kalktı; /kuyruk yer imi Üretim Hazırlık > Plan Kuyruğu'na gider.
+  it('/kuyruk yer imi Plan Kuyruğu\'na gider; yöneticide düzenlenebilir', async () => {
     sunucuKur(YONETICI);
     arkonAc('/kuyruk');
-    expect((await bolum('Kuyruk')).getAttribute('data-sayfa')).toBe('kuyruk');
-    expect(screen.queryByRole('tablist', { name: 'Üretim Hazırlık' })).toBeNull();
+    const b = await bolum('Plan Kuyruğu');
+    expect(b.getAttribute('data-sayfa')).toBe('planlama');
+    expect(adres()).toBe('/arkon/planlama');
+    expect(within(b).queryByText('Salt okunur')).toBeNull();
   }, 20000);
 
-  it('Kuyruk eski adresinde (/kuyruk) yeni ekranla, yönetici kapısı olmadan açılır (541)', async () => {
-    sunucuKur(KAPISIZ);
-    arkonAc('/kuyruk');
-    expect((await bolum('Kuyruk')).getAttribute('data-sayfa')).toBe('kuyruk');
-    expect(screen.queryByText(YENI_EKRAN_ILETISI, { exact: false })).toBeNull();
-    expect(screen.queryByRole('tablist', { name: 'Üretim Hazırlık' })).toBeNull();
-    expect(adres()).toBe('/kuyruk');
-  }, 20000);
-
-  it('Kuyruk, Plan Kuyruğu yetkisi olmayan operatöre de açılır (eskisi gibi yalnız CORE işlemiyle)', async () => {
+  it('Üretim Hazırlık sayfası olup Plan Kuyruğu sayfa yetkisi olmayan operatör, Kuyruk yetkisiyle salt okunur görür', async () => {
     sunucuKur({ ...OPERATOR, kullanici: { ...OPERATOR.kullanici, islemler: [...OPERATOR.kullanici.islemler, 'sayfa.kuyruk'] } });
     arkonAc('/kuyruk');
-    expect((await bolum('Kuyruk')).getAttribute('data-sayfa')).toBe('kuyruk');
+    const b = await bolum('Plan Kuyruğu');
+    expect(adres()).toBe('/arkon/planlama');
+    expect(await within(b).findByText('Salt okunur', {}, { timeout: 10000 })).toBeTruthy();
   }, 20000);
 
-  it('Kuyruk işlemi olmayan kişide /kuyruk bölüm açmaz', async () => {
+  it('Kuyruk işlemi olmayan kişide /kuyruk Plan Kuyruğu açmaz', async () => {
     sunucuKur(OPERATOR);
     arkonAc('/kuyruk');
-    expect(await screen.findByText('Bu sayfa bulunamadı ya da size açık değil.', {}, { timeout: 10000 })).toBeTruthy();
-    expect(document.querySelector('[data-sayfa]')).toBeNull();
+    await waitFor(() => { expect(adres()).not.toBe('/arkon/planlama'); }, { timeout: 10000 });
+    expect(document.querySelector('[data-sayfa="planlama"]')).toBeNull();
   }, 20000);
 
   it('bilinmeyen sayfa bölüm açmaz', async () => {
@@ -241,8 +237,8 @@ describe('Eski görünüm adresleri', () => {
   it('eski Kuyruk ve eski terminal adresi yeni ekranı açar; terminalde iş emri seçimi korunur', async () => {
     sunucuKur(YONETICI);
     arkonAc('/kuyruk/eski');
-    expect((await bolum('Kuyruk')).getAttribute('data-sayfa')).toBe('kuyruk');
-    expect(adres()).toBe('/kuyruk');
+    expect((await bolum('Plan Kuyruğu')).getAttribute('data-sayfa')).toBe('planlama');
+    expect(adres()).toBe('/arkon/planlama');
     cleanup();
     const w = window as unknown as { __tmiEmirSec?: number };
     const secilen: (number | undefined)[] = [];
