@@ -86,7 +86,7 @@ export const tetiklenebilir = (r: TumIsSatiri): boolean =>
 // Sayaçlar bu sayfanın kalemlerini sayar; Sevk planında "Yeni iş" ile açılan iş kalem değildir. Kullanıcı iki ekranın sayısını karşılaştırırken bunu görsün.
 export const KAPSAM = 'Sevk planında "Yeni iş" ile açılan işler burada sayılmaz.';
 export const OZETLER = [
-  { kod: 'hazir', gorunum: 'karar', ad: 'Sevkiyata hazır', ton: 'uyari', baslik: 'Bitmiş, sevkiyata henüz serbest bırakılmamış kalemler', suz: (r: TumIsSatiri) => r.asama === 'hazir' },
+  { kod: 'hazir', gorunum: 'karar', ad: 'Sevkiyata hazır', ton: 'uyari', baslik: 'Bitmiş, sevke henüz gönderilmemiş kalemler', suz: (r: TumIsSatiri) => r.asama === 'hazir' },
   { kod: 'gelecek', gorunum: 'karar', ad: '14 günde hazır', ton: null, baslik: 'Tahmini hazır günü 14 gün içinde olan kalemler',
     suz: (r: TumIsSatiri, b: string) => r.asama === 'hazir-degil' && gunu(r) !== null && fark(gunu(r)!, b) <= 14 },
   { kod: 'gecikmis', gorunum: 'sevkiyat', ad: 'Geciken iş', ton: 'hata', baslik: `İstenen günü geçmiş kalemler. ${KAPSAM}`, suz: (r: TumIsSatiri, b: string) => !adayMi(r) && geciktiMi(r, b) },

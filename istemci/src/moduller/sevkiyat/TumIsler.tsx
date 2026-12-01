@@ -24,7 +24,7 @@ const YON_ADI: Record<Yon, { etiket: string; tetik: string; simge: 'upload' | 'd
   gidis: { etiket: 'Giden', tetik: 'Sevk', simge: 'upload', aciklama: 'Biz götürürüz: plan onaylanınca depo son çıkışı yapar' },
   gelis: { etiket: 'Gelen', tetik: 'Alım', simge: 'download', aciklama: 'Biz gidip alırız: plan onaylanınca depo kabulü bekler' },
 };
-const YER_ADI: Record<SonYazanYeri, string> = { 'tum-isler': 'Tüm işler', 'satin-alma': 'Satın alma siparişi teslim yöntemi', sevkiyat: 'Sevkiyat', otomatik: 'Otomatik (eski kayıt)' };
+const YER_ADI: Record<SonYazanYeri, string> = { 'tum-isler': 'Sevk talepleri', 'satin-alma': 'Satın alma siparişi teslim yöntemi', sevkiyat: 'Sevkiyat', otomatik: 'Otomatik (eski kayıt)' };
 const ilkHali = { hazirlik: new Set<Hazirlik>(['hazir', 'gelecek']), asamalar: new Set<TumIsAsamasi>(ASAMALAR.filter((a) => a.kod !== 'tamamlandi').map((a) => a.kod)) };
 // Genel aramadan gelen (932 a, `?ara=<emir no>&gorunum=`): o emrin bütün kalemleri görünsün diye dönem ve durum süzgeçleri açılır.
 const aramadanGelen = (p: URLSearchParams): { ara: string; gorunum: Gorunum } | null => {
@@ -113,7 +113,7 @@ export function TumIsler() {
     komut.mutate({ tur: 'serbest-birak', govde: { anahtarlar, tasima, erkenGerekce } }, {
       onSuccess: () => {
         const n = anahtarlar.length;
-        bildir('tamam', tasima === 'firma' ? `${n} kalem: sevk yok; depo hareketi bekliyor.` : `${n} kalem serbest bırakıldı.`);
+        bildir('tamam', tasima === 'firma' ? `${n} kalem: sevk yok; depo hareketi bekliyor.` : `${n} kalem sevke gönderildi.`);
         setSecili(new Set()); sonra?.();
       },
       onError: (h) => hata(h, 'Sevke gönderilemedi'),
@@ -247,7 +247,7 @@ export function TumIsler() {
       <span className="tc-ti-karar">
         <Dugme simge="route" className="tc-ti-serbest" data-karar={r.yon === 'gelis' ? 'al' : 'birak'} yukleniyor={komut.isPending && komut.variables?.tur === 'serbest-birak' && komut.variables.govde.anahtarlar.includes(r.anahtar)}
           disabled={serbestKapaliNedeni(r) !== null}
-          title={serbestKapaliNedeni(r) ?? `${r.yon === 'gelis' ? 'Almaya' : 'Sevke'} serbest bırak; sevk mi alım mı olacağını sevkiyat seçer`}
+          title={serbestKapaliNedeni(r) ?? `${r.yon === 'gelis' ? 'Almaya' : 'Sevke'} gönder; sevk mi alım mı olacağını sevkiyat seçer`}
           onClick={durdur(() => serbestBirak([r.anahtar], 'biz'))}>Sevke gönder</Dugme>
         <Dugme simge="more" className="tc-ti-diger" aria-label="Diğer seçenekler" title={r.asama === 'hazir' ? 'Sevk yok' : 'Hazır olmadan sevke çıkar'}
           onClick={durdur(() => setDiger(r.anahtar))} />
@@ -286,7 +286,7 @@ export function TumIsler() {
             yukleniyor={isKomutu.isPending && isKomutu.variables?.tur === 'ise-cevir' && isKomutu.variables.bekleyenId === r.kalemId}
             onClick={durdur(() => guneAl(r))}>Bugüne al</Dugme>
         ) : r.is === null ? (
-          <Dugme tur="birincil" simge="list" className="tc-ti-tetik" title="Havuzdaki kalem Günlük sevkiyattaki bekleme listesinden işe çevrilir; tetik işe verilir"
+          <Dugme tur="birincil" simge="list" className="tc-ti-tetik" title="Sevk noktası olmayan kalem Sevk planındaki bekleme listesinden işe çevrilir"
             onClick={durdur(() => { void yonlendir('/sevkiyat'); })}>İşe çevir</Dugme>
         ) : (
           <Dugme simge="expand" className="tc-ti-tetik" title={kapaliTetik ? 'Gidiş henüz depodan çıkmadı; çıkınca alınır' : 'Plan onaylanınca depoya düşer'}
@@ -457,12 +457,12 @@ export function TumIsler() {
         </div>
 
         {sorgu.isPending ? <DurumKutusu durum="yukleniyor" />
-          : sorgu.isError ? <DurumKutusu durum="hata" mesaj={hataIletisi(sorgu.error, 'Tüm işler alınamadı')} yenile={() => void sorgu.refetch()} />
+          : sorgu.isError ? <DurumKutusu durum="hata" mesaj={hataIletisi(sorgu.error, 'Sevk talepleri alınamadı')} yenile={() => void sorgu.refetch()} />
             : liste.length === 0 ? (
               <div className="tc-ti-bos-durum">
                 <Simge ad={aday ? 'check' : 'search'} boyut="b" />
                 <b>{aday ? 'Karar bekleyen kalem yok' : 'Bu süzgeçle iş yok'}</b>
-                <span>{aday ? 'Hazır ve gelecek kalemlerin hepsi serbest bırakıldı.' : 'Durum, kaynak ya da dönemi değiştirin.'}</span>
+                <span>{aday ? 'Hazır ve gelecek kalemlerin hepsi sevke gönderildi.' : 'Durum, kaynak ya da dönemi değiştirin.'}</span>
               </div>
             ) : (
               <>
@@ -502,7 +502,7 @@ export function TumIsler() {
                   <span>{liste.length} {aday ? 'kalem' : 'iş'}</span>
                   {aday ? <>
                     <span className="tc-ti-lejant"><i />hazır değil: gün tahmindir</span>
-                    <span>Sevke gönderilen iş sevkiyata düşer; sevk mi alım mı olacağını sevkiyat seçer. Fason önceki adım, ürün bütün adımlar bitince serbest bırakılır; beklemeden çıkarmak için ⋯.</span>
+                    <span>Sevke gönderilen iş sevkiyata düşer; sevk mi alım mı olacağını sevkiyat seçer. Fason önceki adım, ürün bütün adımlar bitince sevke gönderilebilir; beklemeden çıkarmak için ⋯.</span>
                   </> : <>
                     <span className="tc-ti-lejant"><i data-gecikti />geciken</span>
                     <span>Sevkiyat planı onaylanınca iş depoya düşer; depo son çıkışı ya da kabulü yapar.</span>
