@@ -13,6 +13,7 @@ import { yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
 import { binde } from './kurallar.ts';
 import { bakiyeDegistir } from './servis/ortak.ts';
+import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
 
 // 3429-3 F4b: satış siparişi kaleminin ("Stoktan") depo son çıkışı malzemenin stokunu sevk çıkışıyla düşer ve satırın ayırma
 // isteğini teslim eder; çıkışın geri alınması stoğu ve isteği geri getirir. Stok yoksa çıkış reddedilir, eksik stok eksiye düşer.
@@ -77,7 +78,7 @@ describe('stok: satış siparişi kaleminin depo çıkışı (3429-3 F4b, gerçe
     assert.equal(r.durum, 200, JSON.stringify(r.govde));
     return { id, satir };
   };
-  const gun = (ek: number): string => new Date(Date.now() + ek * 86_400_000).toISOString().slice(0, 10);
+  const gun = (ek: number): string => tesisGunu(Date.now() + ek * 86_400_000);
   // Aday bırakılır, işe çevrilir, tetiklenir: kalem depoda son çıkışı bekler.
   const depoya = async (satirId: number): Promise<number> => {
     const b = await istek<Hata & { kalemIdleri: number[] }>('POST', '/sevkiyat/tum-isler/serbest-birak', { anahtarlar: [`siparis:${satirId}`], tasima: 'biz' });

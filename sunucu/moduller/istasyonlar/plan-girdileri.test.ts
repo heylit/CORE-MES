@@ -14,6 +14,7 @@ import {
   calisirMakineler, isMerkeziPersonelSayilari, istasyonKapasitesi, istasyonKisileri, istasyonYetkinlikleri, kisilerinIzinliIsMerkezleri, makineDurumuYaz, planAyarlari, yetkinMi,
 } from './disari.ts';
 import { butunOlaylariVeEskiKademeleriAc } from '../bildirim/disari.ts';
+import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
 
 const PAROLA = 'dogru-parola-1';
 
@@ -273,7 +274,7 @@ describe('istasyonlar T2: plan ayarı, makine durumu, yetkinlik, kişinin istasy
     await ata(pasif, ucuncu, '90');
     await ata(kucuk, ucuncu, '5');
     await istasyonuPasifeAl(pasif, im, kodPasif);
-    const ileri = new Date(Date.now() + 10 * 86_400_000).toISOString().slice(0, 10);
+    const ileri = tesisGunu(Date.now() + 10 * 86_400_000);
     await ata(buyuk, ucuncu, '5', ileri);
 
     const harita = new Map((await vt().tx((db) => istasyonKisileri(db))).map((s) => [s.kisiId, s.istasyonId]));

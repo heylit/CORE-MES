@@ -7,6 +7,7 @@ import { PERSONEL_TANIMSIZ } from './kurallar.ts';
 import type { TestVeritabani } from '#cekirdek/test-vt.ts';
 import { anSabit, gunduzde } from './plan-saat.test.ts';
 import { planTestOrtami } from './plan-ortak.test.ts';
+import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
 
 describe('plan (gerçek PostgreSQL): öncelik, bedel ve maliyet', () => {
   const { c, girisCerezi, kisiEkle, istek, tamam, motorAyariYaz, yeniAdim, isEmirleriAc, planOku, yer, taslaktaOner, durum } = planTestOrtami();
@@ -206,7 +207,7 @@ describe('plan (gerçek PostgreSQL): öncelik, bedel ve maliyet', () => {
   }));
 
   test('284 a: gecikme cezası sipariş satırının termininden işler, emrin tesliminden değil', async () => {
-    const gun = (fark: number) => new Date(Date.now() + fark * 86_400_000).toISOString().slice(0, 10);
+    const gun = (fark: number) => tesisGunu(Date.now() + fark * 86_400_000);
     // Emrin teslimi ileride, satırın termini iki gün önce geçti: günlük %1 cezalı 2.400.000 TL'lik satır saatte 1.000 TL öder.
     const [b] = await isEmirleriAc([yeniAdim()], 10, gun(30));
     await ortam!.sahip.tx(async (db) => {

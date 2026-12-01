@@ -13,6 +13,7 @@ import { yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
 import { sevkIsiOzeti, siparisinSevkleri } from './disari.ts';
 import { TESLIM_DEPOSUZ } from './kurallar.ts';
+import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
 
 // 3429-3 F4: onaylı siparişin emirsiz kalemi ("Stoktan", "Satın al") Tüm işlerde sipariş kalemi adayıdır; bırakılan kalem işe girer,
 // sevki siparişin akışında kaleme sayılır, kapanış eksiğinden düşer. Sipariş onaylı değilse işe girmemiş kalem kaldırılır; işe girmiş
@@ -75,7 +76,7 @@ describe('sevkiyat sipariş kalemi (3429-3 F4, gerçek PostgreSQL)', () => {
     const r = await istek('POST', '/stok/baslangic-stogu', { dosyaOzeti: ozet, dosyaAdi: 'ORN-sayim.xlsx', satirlar, duzeltmeler: [] });
     assert.equal(r.durum, 200, JSON.stringify(r.govde));
   };
-  const gun = (ek: number): string => new Date(Date.now() + ek * 86_400_000).toISOString().slice(0, 10);
+  const gun = (ek: number): string => tesisGunu(Date.now() + ek * 86_400_000);
   const tumIsler = async (): Promise<TumIsSatiri[]> => {
     const r = await istek<{ satirlar: TumIsSatiri[] }>('GET', `/sevkiyat/tum-isler?baslangic=${gun(-1)}&bitis=${gun(10)}`);
     assert.equal(r.durum, 200, JSON.stringify(r.govde));
