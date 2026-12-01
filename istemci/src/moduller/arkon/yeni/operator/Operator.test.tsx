@@ -1282,6 +1282,8 @@ describe('A1 Üretim Terminali bilgi görevleri üstte (4051)', () => {
     expect(simdi?.querySelector('.tc-ay1-gorev')).toBeNull();
     // Numune şeridi ("İlk parça · Numune kalitede") da bildirimdir; Şimdi yuvasında çizilmez.
     expect(simdi?.querySelector('.tc-ay1-numune-serit')).toBeNull();
+    // Görev üste taşınınca boş yuva kendi dilini yazar.
+    expect(simdi?.textContent).toContain('Şimdi: görev yok');
   }, 40000);
 });
 
