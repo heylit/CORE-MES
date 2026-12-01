@@ -16,6 +16,8 @@ export const ISTASYONLAR_IKINCI_MENU = {
       { anahtar: 'makineler', baslik: 'Makineler', yol: '/istasyonlar/makineler', simge: 'cpu', islem: 'sayfa.istasyonlar' },
       { anahtar: 'personel', baslik: 'Personel', yol: '/istasyonlar/personel', simge: 'user', islem: 'sayfa.istasyonlar' },
       { anahtar: 'yetkinlik', baslik: 'Yetkinlik', yol: '/istasyonlar/yetkinlik', simge: 'clipboard-check', islem: 'sayfa.istasyonlar' },
+      // Sorumluluk matrisinin okuma görünümü (3974 a); matris kisiler'indir, personeli gören okur.
+      { anahtar: 'sorumluluk', baslik: 'Sorumluluk (RACI)', yol: '/istasyonlar/sorumluluk', simge: 'users', islem: 'kisiler.oku' },
       { anahtar: 'vardiyalar', baslik: 'Vardiyalar', yol: '/istasyonlar/vardiyalar', simge: 'clock', islem: 'sayfa.istasyonlar' },
     ] },
     { baslik: 'Yönetim', maddeler: [

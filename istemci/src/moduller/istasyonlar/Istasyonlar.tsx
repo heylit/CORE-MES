@@ -9,6 +9,7 @@ import { MakineSekmesi } from './MakineSekmesi.tsx';
 import { MerkezIstasyonlari } from './MerkezIstasyonlari.tsx';
 import { OperasyonTipleri } from './OperasyonTipleri.tsx';
 import { PersonelSekmesi } from './PersonelSekmesi.tsx';
+import { Sorumluluk } from './Sorumluluk.tsx';
 import { saatMetni } from './tesis.ts';
 import { useTesisVerisi, useTesisYaz, type TesisVerisi } from './tesisVerisi.ts';
 import { YetkinlikMatrisi } from './YetkinlikMatrisi.tsx';
@@ -21,7 +22,7 @@ const MENU = IKINCI_MENU_TANIMLARI.find((m) => m.kok === KOK);
 const BOLUMLER: ReadonlyMap<string, MenuMaddesi> = new Map(
   (MENU === undefined ? [] : menuMaddeleri(MENU)).map((m) => [m.yol === KOK ? 'genel' : m.yol.slice(KOK.length + 1), m]),
 );
-type Bolum = 'genel' | 'is-merkezleri' | 'makineler' | 'personel' | 'yetkinlik' | 'vardiyalar' | 'operasyon-tipleri';
+type Bolum = 'genel' | 'is-merkezleri' | 'makineler' | 'personel' | 'yetkinlik' | 'sorumluluk' | 'vardiyalar' | 'operasyon-tipleri';
 // Eski adresler (yer imi, paylaşılan bağlantı) yeni bölüme gider: ekipler ve kişi kısıtları Personel'in içindedir.
 const TASINAN: Record<string, Exclude<Bolum, 'genel'>> = { ekipler: 'personel', 'kisi-kisitlari': 'personel' };
 
@@ -87,8 +88,8 @@ export function Istasyonlar() {
     kisiAta: var_('istasyonlar.kisi-ata'), ekip: var_('istasyonlar.ekip-yaz'), yetkinlik: var_('istasyonlar.yetkinlik-yaz'), tanim: var_('istasyonlar.tanim-yaz'),
   };
   const kisiSecer = ISTASYON_KISI_SECEN_ISLEMLER.some(var_);
-  // Operasyon tipleri kendi verisini okur; tesis verisi orada istenmez.
-  const v = useTesisVerisi(kisiSecer, adresteki !== 'operasyon-tipleri');
+  // Operasyon tipleri ve sorumluluk kendi verisini okur; tesis verisi orada istenmez.
+  const v = useTesisVerisi(kisiSecer, adresteki !== 'operasyon-tipleri' && adresteki !== 'sorumluluk');
   const y = useTesisYaz();
 
   if (!oturum.data) return null;
@@ -113,6 +114,7 @@ export function Istasyonlar() {
           <PersonelSekmesi v={v} y={y} yazabilir={yaz.kisiAta} yetkinlikYazabilir={yaz.yetkinlik} ekipYazabilir={yaz.ekip} kisitYazabilir={yaz.kisiAta || var_('arkon.amir')} benId={oturum.data.id} kisiAcabilir={islemler.includes('ik.personel-yaz')} vardiyaYazabilir={islemler.includes('vardiya.yaz')} />
         )}
         {bolum === 'yetkinlik' && <YetkinlikMatrisi v={v} yazabilir={yaz.yetkinlik} />}
+        {bolum === 'sorumluluk' && <Sorumluluk />}
         {bolum === 'vardiyalar' && <VardiyaBolumu v={v} sayfaVar={islemler.includes('sayfa.vardiya')} />}
         {bolum === 'operasyon-tipleri' && <OperasyonTipleri yazabilir={yaz.tanim} />}
       </div>
