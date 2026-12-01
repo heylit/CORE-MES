@@ -94,7 +94,8 @@ export const sablonKaydetGovdesi = z.object({
   icerik: sablonIcerigiSemasi,
   ...beklenenSurum,
 });
-export const sablonYayinlaGovdesi = z.object({ revNo: metin(10), revTarihi: z.iso.date(), ...beklenenSurum });
+// 4102-3: her yeni revizyon değişiklik özetiyle yayınlanır.
+export const sablonYayinlaGovdesi = z.object({ revNo: metin(10), revTarihi: z.iso.date(), ozet: metin(500), ...beklenenSurum });
 
 export const sablonOzetiSemasi = z.object({
   id: z.number().int(),
@@ -144,6 +145,8 @@ export const revizyonSemasi = z.object({
   revTarihi: z.iso.date(),
   yayinlayan: z.string().nullable(),
   zaman: zamanSemasi,
+  // Özet sütunundan önce yayınlanan revizyonlarda boştur.
+  ozet: z.string().nullable(),
 });
 
 // Tasarlayıcının okuduğu: şablon bilgisi, düzenlenen taslak ve yayınlanmış revizyonlar.

@@ -62,7 +62,7 @@ export async function sablonTasarimi(db: Db, id: number): Promise<SablonTasarimC
     bilgi: { kod: s.kod, ad: s.ad, kategoriId: s.kategori_id ?? 0, yon: s.yon, dolduranRoller: s.dolduran_roller, onaylayanRoller: s.onaylayan_roller },
     durum: s.durum,
     icerik: icerikOku(s.taslak),
-    revizyonlar: revler.map((r) => ({ id: r.id, revNo: r.rev_no, revTarihi: r.rev_tarihi, yayinlayan: adlar.get(r.yayinlayan_id) ?? null, zaman: r.zaman })),
+    revizyonlar: revler.map((r) => ({ id: r.id, revNo: r.rev_no, revTarihi: r.rev_tarihi, yayinlayan: adlar.get(r.yayinlayan_id) ?? null, zaman: r.zaman, ozet: r.ozet })),
     surum: s.surum,
   };
 }
@@ -148,7 +148,7 @@ export async function sablonYayinla(db: Db, k: Kullanici, id: number, g: SablonY
     varMi: () => sorgular.sablonVarMi(db, id),
     bulunamadiIletisi: SABLON_YOK,
   });
-  await kisitKorumali(KISITLAR, () => sorgular.surumEkle(db, { sablonId: id, revNo: g.revNo, revTarihi: g.revTarihi, kod: s.kod, ad: s.ad, yon: s.yon, icerik }, k.id));
+  await kisitKorumali(KISITLAR, () => sorgular.surumEkle(db, { sablonId: id, revNo: g.revNo, revTarihi: g.revTarihi, ozet: g.ozet, kod: s.kod, ad: s.ad, yon: s.yon, icerik }, k.id));
   return sablonTasarimi(db, id);
 }
 

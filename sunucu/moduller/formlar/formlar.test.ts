@@ -102,7 +102,7 @@ describe('formlar (gerçek giriş, gerçek PostgreSQL)', () => {
     assert.equal((await istek(okuyucu, 'GET', `/formlar/sablonlar/${id}`)).statusCode, 404);
 
     // Boş şablon yayınlanmaz.
-    const bos = await istek(tasarimci, 'POST', `/formlar/tasarim/${id}/yayinla`, { revNo: '01', revTarihi: '2026-11-30', surum });
+    const bos = await istek(tasarimci, 'POST', `/formlar/tasarim/${id}/yayinla`, { revNo: '01', revTarihi: '2026-11-30', ozet: 'ORN-İlk yayın', surum });
     assert.equal(bos.statusCode, 400, bos.body);
 
     const kaydet = await istek(tasarimci, 'POST', `/formlar/tasarim/${id}/kaydet`, { bilgi: BILGI, icerik: ICERIK, surum });
@@ -111,7 +111,7 @@ describe('formlar (gerçek giriş, gerçek PostgreSQL)', () => {
     // Eski sürümle yazma çakışır.
     assert.equal((await istek(tasarimci, 'POST', `/formlar/tasarim/${id}/kaydet`, { bilgi: BILGI, icerik: ICERIK, surum })).statusCode, 409);
 
-    const yayin = await istek(tasarimci, 'POST', `/formlar/tasarim/${id}/yayinla`, { revNo: '01', revTarihi: '2026-11-30', surum: s2 });
+    const yayin = await istek(tasarimci, 'POST', `/formlar/tasarim/${id}/yayinla`, { revNo: '01', revTarihi: '2026-11-30', ozet: 'ORN-İlk yayın', surum: s2 });
     assert.equal(yayin.statusCode, 200, yayin.body);
     const yayinlanan = yayin.json() as { durum: string; revizyonlar: { revNo: string }[]; surum: number };
     assert.equal(yayinlanan.durum, 'yayinda');
@@ -131,7 +131,7 @@ describe('formlar (gerçek giriş, gerçek PostgreSQL)', () => {
 
     // Aynı rev no ikinci kez yayınlanmaz.
     const s3 = (k2.json() as { surum: number }).surum;
-    const ayniRev = await istek(tasarimci, 'POST', `/formlar/tasarim/${id}/yayinla`, { revNo: '01', revTarihi: '2026-12-01', surum: s3 });
+    const ayniRev = await istek(tasarimci, 'POST', `/formlar/tasarim/${id}/yayinla`, { revNo: '01', revTarihi: '2026-12-01', ozet: 'ORN-İlk yayın', surum: s3 });
     assert.equal(ayniRev.statusCode, 409, ayniRev.body);
 
     // Arşivlenen şablon doldurmaya kapanır.
@@ -151,7 +151,7 @@ describe('formlar (gerçek giriş, gerçek PostgreSQL)', () => {
     const { id, surum } = ilk.json() as { id: number; surum: number };
     const eksik = { ogeler: [{ anahtar: 'olcum', baslik: 'Ölçüm', tur: 'tablo', sutunlar: [{ ad: 'Ölçülen', tur: 'olculen' }] }] };
     const k = await istek(tasarimci, 'POST', `/formlar/tasarim/${id}/kaydet`, { bilgi, icerik: eksik, surum });
-    const y = await istek(tasarimci, 'POST', `/formlar/tasarim/${id}/yayinla`, { revNo: '00', revTarihi: '2026-11-30', surum: (k.json() as { surum: number }).surum });
+    const y = await istek(tasarimci, 'POST', `/formlar/tasarim/${id}/yayinla`, { revNo: '00', revTarihi: '2026-11-30', ozet: 'ORN-İlk yayın', surum: (k.json() as { surum: number }).surum });
     assert.equal(y.statusCode, 400, y.body);
   });
 
@@ -184,7 +184,7 @@ describe('formlar (gerçek giriş, gerçek PostgreSQL)', () => {
     const { id, surum } = e.json() as { id: number; surum: number };
     const k = await istek(tasarimci, 'POST', `/formlar/tasarim/${id}/kaydet`, { bilgi, icerik, surum });
     assert.equal(k.statusCode, 200, k.body);
-    const y = await istek(tasarimci, 'POST', `/formlar/tasarim/${id}/yayinla`, { revNo: '01', revTarihi: '2026-11-30', surum: (k.json() as { surum: number }).surum });
+    const y = await istek(tasarimci, 'POST', `/formlar/tasarim/${id}/yayinla`, { revNo: '01', revTarihi: '2026-11-30', ozet: 'ORN-İlk yayın', surum: (k.json() as { surum: number }).surum });
     assert.equal(y.statusCode, 200, y.body);
     return { id, surum: (y.json() as { surum: number }).surum, bilgi };
   };
@@ -451,7 +451,17 @@ describe('formlar (gerçek giriş, gerçek PostgreSQL)', () => {
     assert.equal(okunan.icerik.gizlilik, 'hizmete-ozel');
     assert.deepEqual(okunan.icerik.ogeler.map((o) => o.tur), ['alan', 'bolum-basligi', 'alan', 'imza-kutulari']);
     assert.equal(okunan.icerik.ogeler[0]?.yarim, true);
-    const yayin = await istek(tasarimci, 'POST', `/formlar/tasarim/${id}/yayinla`, { revNo: '01', revTarihi: '2026-12-01', surum: okunan.surum });
+    // 4102-3: özetsiz ya da boş özetle yayın reddedilir; özet revizyonla saklanır.
+    assert.equal((await istek(tasarimci, 'POST', `/formlar/tasarim/${id}/yayinla`, { revNo: '01', revTarihi: '2026-12-01', surum: okunan.surum })).statusCode, 400);
+    assert.equal((await istek(tasarimci, 'POST', `/formlar/tasarim/${id}/yayinla`, { revNo: '01', revTarihi: '2026-12-01', ozet: '  ', surum: okunan.surum })).statusCode, 400);
+    const yayin = await istek(tasarimci, 'POST', `/formlar/tasarim/${id}/yayinla`, { revNo: '01', revTarihi: '2026-12-01', ozet: ' ORN-Gizlilik ve imza kutuları eklendi ', surum: okunan.surum });
+    assert.equal((yayin.json() as { revizyonlar: { ozet: string | null }[] }).revizyonlar[0]?.ozet, 'ORN-Gizlilik ve imza kutuları eklendi');
+    // Veritabanı da boş özeti reddeder (uç dışından yazılsa bile).
+    const bosOzet = await ortam.vt.tx((db) => db.tek(
+      `INSERT INTO formlar_sablon_surumu (sablon_id, rev_no, rev_tarihi, degisiklik_ozeti, kod, ad, yon, icerik, yayinlayan_id)
+       SELECT sablon_id, '99', rev_tarihi, ' ', kod, ad, yon, icerik, yayinlayan_id FROM formlar_sablon_surumu WHERE sablon_id = $1 LIMIT 1`, [id],
+    )).then(() => 'eklendi', (h: unknown) => String((h as { constraint?: string }).constraint));
+    assert.equal(bosOzet, 'formlar_sablon_surumu_ozet_dolu');
     assert.equal(yayin.statusCode, 200, yayin.body);
     const k2 = await istek(tasarimci, 'POST', `/formlar/tasarim/${id}/kaydet`, { bilgi, icerik: { ...icerik, gizlilik: null }, surum: (yayin.json() as { surum: number }).surum });
     assert.equal(k2.statusCode, 200, k2.body);

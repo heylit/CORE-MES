@@ -256,3 +256,6 @@
 .tc-frm-fark-liste strong { display: inline-block; min-inline-size: 6rem; }
 .tc-frm-fark-eklendi strong { color: var(--done); }
 .tc-frm-fark-cikti strong { color: var(--stop); }
+.tc-frm-revler li > span { display: flex; flex-direction: column; min-width: 0; }
+.tc-frm-revler small { color: var(--ink); overflow-wrap: anywhere; }
+.tc-frm-rev-ozet { margin: 0; overflow-wrap: anywhere; }

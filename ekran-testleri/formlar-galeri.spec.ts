@@ -107,7 +107,7 @@ test('yarım alanlar geniş ekranda yan yana, dar ekranda alt alta; bölüm baş
 test('revizyon geçmişi: sonraki rev no önerilir, eski revizyon fark listesiyle açılır', async ({ page, ac }) => {
   await sahteUclar(page);
   await page.route('**/api/formlar/tasarim/31', (r) => r.fulfill({ json: { ...TASARIM, durum: 'yayinda', revizyonlar: [
-    { id: 7, revNo: '01', revTarihi: '2026-11-20', yayinlayan: 'ORN-Yönetici', zaman: '2026-11-20T08:00:00Z' },
+    { id: 7, revNo: '01', revTarihi: '2026-11-20', yayinlayan: 'ORN-Yönetici', zaman: '2026-11-20T08:00:00Z', ozet: 'ORN-İlk yayın, tedarikçi alanı' },
   ] } }));
   await page.route('**/api/formlar/tasarim/31/revizyonlar/7', (r) => r.fulfill({ json: {
     sablonId: 31, surumId: 7, kod: 'ORN.KAL.FR.001', ad: 'ORN-Giriş Kontrol Formu', kategori: 'ORN-Kalite', yon: 'dikey', revNo: '01', revTarihi: '2026-11-20',
@@ -121,6 +121,8 @@ test('revizyon geçmişi: sonraki rev no önerilir, eski revizyon fark listesiyl
   await page.getByRole('button', { name: 'Rev 01 aç' }).click();
   const pencere = page.getByRole('dialog', { name: /Rev 01/ });
   await expect(pencere.getByRole('region', { name: 'Farklar' })).toContainText('Eklendi Kontrol maddeleri');
+  await expect(pencere).toContainText('ORN-İlk yayın, tedarikçi alanı');
+  await expect(page.getByRole('button', { name: 'Yayınla' })).toBeDisabled();
   await expect(pencere.getByRole('region', { name: 'Revizyon kâğıdı' })).toContainText('Tedarikçi');
   await expect(pencere.getByRole('button', { name: 'PDF indir' })).toBeEnabled();
   const kagitKutu = await pencere.getByRole('region', { name: 'Revizyon kâğıdı' }).boundingBox();
@@ -128,10 +130,10 @@ test('revizyon geçmişi: sonraki rev no önerilir, eski revizyon fark listesiyl
   // Arayüz bakışı (4102-3a): içerik pencere kenarına yapışmaz; geniş ekranda kâğıt ortalı bir kolonda kalır.
   expect(kagitKutu?.x ?? 0, 'kâğıdın sol kenar boşluğu').toBeGreaterThan(0);
   expect(kagitKutu?.width ?? Infinity, 'kâğıt kolonu').toBeLessThanOrEqual(960);
-  // Yayın kartında revizyon satırı tek satır: Aç düğmesi metnin yanında.
+  // Yayın kartında Aç düğmesi metnin yanında (satırın sağ yarısında); özet metnin altında kalsa da düğme alta düşmez.
   const satir = await page.getByRole('list', { name: 'Revizyonlar' }).getByRole('listitem').first().boundingBox();
   const ac01 = await page.getByRole('button', { name: 'Rev 01 aç' }).boundingBox();
-  expect((ac01?.height ?? 0) * 1.5, 'Aç düğmesi satırda').toBeGreaterThanOrEqual(satir?.height ?? Infinity);
+  expect(ac01?.x ?? 0, 'Aç düğmesi satırda').toBeGreaterThan((satir?.x ?? 0) + (satir?.width ?? 0) / 2);
   await tasmaYok(page);
   await page.keyboard.press('Escape');
   await expect(pencere).toHaveCount(0);

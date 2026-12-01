@@ -41,7 +41,7 @@ const TASARIM = {
     { anahtar: 'tedarikci', baslik: 'Tedarikçi', ipucu: null, tur: 'bagli-alan', kaynak: 'firma', zorunlu: true },
     { anahtar: 'kontrol', baslik: 'Kontrol maddeleri', ipucu: null, tur: 'kontrol-maddeleri', maddeler: ['ORN-Ambalaj hasarsız'], udVar: true },
   ] },
-  revizyonlar: [{ id: 9, revNo: '03', revTarihi: '2026-09-12', yayinlayan: 'ORN-Yönetici', zaman: '2026-09-12T08:00:00Z' }],
+  revizyonlar: [{ id: 9, revNo: '03', revTarihi: '2026-09-12', yayinlayan: 'ORN-Yönetici', zaman: '2026-09-12T08:00:00Z', ozet: 'ORN-Ölçüm tablosu eklendi' }],
   surum: 4,
 } satisfies SablonTasarimCevabi;
 
@@ -753,7 +753,7 @@ describe('Revizyon geçmişi (4102-3)', () => {
     vi.stubGlobal('fetch', vi.fn(async (adres: string) => {
       istenen.push(adres);
       if (adres.endsWith('/formlar/tasarim')) return json(200, LISTE);
-      if (adres.endsWith('/formlar/tasarim/3')) return json(200, { ...TASARIM, revizyonlar: [...TASARIM.revizyonlar, { id: 8, revNo: '02', revTarihi: '2026-08-01', yayinlayan: null, zaman: '2026-08-01T08:00:00Z' }] });
+      if (adres.endsWith('/formlar/tasarim/3')) return json(200, { ...TASARIM, revizyonlar: [...TASARIM.revizyonlar, { id: 8, revNo: '02', revTarihi: '2026-08-01', yayinlayan: null, zaman: '2026-08-01T08:00:00Z', ozet: null }] });
       if (adres.endsWith('/formlar/tasarim/3/revizyonlar/9')) return json(200, REV_03);
       if (adres.endsWith('/formlar/tasarim/3/revizyonlar/8')) return json(200, REV_02);
       if (adres.endsWith('/roller')) return json(200, { roller: [] });
@@ -769,6 +769,7 @@ describe('Revizyon geçmişi (4102-3)', () => {
     const kagit = await within(pencere).findByRole('region', { name: 'Revizyon kâğıdı' });
     expect(within(kagit).getByText('HİZMETE ÖZEL')).toBeTruthy();
     expect(within(kagit).queryByText('Kontrol maddeleri')).toBeNull();
+    expect(within(pencere).getByText('ORN-Ölçüm tablosu eklendi')).toBeTruthy();
     const farklar = within(pencere).getByRole('region', { name: 'Farklar' });
     expect(farklar.textContent).toContain('Gizlilik derecesi');
     expect(farklar.textContent).toContain('Eklendi Kontrol maddeleri');
@@ -784,14 +785,15 @@ describe('Revizyon geçmişi (4102-3)', () => {
     expect([giden.revNo, giden.taslak, giden.icerik.ogeler.length, giden.icerik.gizlilik]).toEqual(['03', false, 1, 'hizmete-ozel']);
   });
 
-  it('yayından sonra stüdyo yeni revizyon listesinden sıradaki rev no önerir', async () => {
+  it('yayın değişiklik özeti ister; özet ve önerilen rev no gider, listede özet görünür, sonra sıradaki rev no önerilir', async () => {
     const gonderilen: unknown[] = [];
-    const yeniRev = { id: 10, revNo: '04', revTarihi: '2026-12-01', yayinlayan: 'ORN-Yönetici', zaman: '2026-12-01T12:00:00Z' };
-    const yayinlanmis = { ...TASARIM, revizyonlar: [yeniRev, ...TASARIM.revizyonlar], surum: 5 };
+    const yeniRev = { id: 10, revNo: '04', revTarihi: '2026-12-01', yayinlayan: 'ORN-Yönetici', zaman: '2026-12-01T12:00:00Z', ozet: 'ORN-Ambalaj maddesi eklendi' };
     vi.stubGlobal('fetch', vi.fn(async (adres: string, secenek?: RequestInit) => {
       if (adres.endsWith('/formlar/tasarim')) return json(200, LISTE);
-      if (adres.endsWith('/formlar/tasarim/3')) return json(200, gonderilen.length === 0 ? TASARIM : yayinlanmis);
-      if (adres.endsWith('/formlar/tasarim/3/yayinla')) { gonderilen.push(JSON.parse(String(secenek?.body))); return json(200, yayinlanmis); }
+      // Yayından sonra şablon yeniden okunursa yeni revizyonla gelir.
+      const guncel = gonderilen.length === 0 ? TASARIM : { ...TASARIM, revizyonlar: [yeniRev, ...TASARIM.revizyonlar], surum: 5 };
+      if (adres.endsWith('/formlar/tasarim/3')) return json(200, guncel);
+      if (adres.endsWith('/formlar/tasarim/3/yayinla')) { gonderilen.push(JSON.parse(String(secenek?.body))); return json(200, { ...TASARIM, revizyonlar: [yeniRev, ...TASARIM.revizyonlar], surum: 5 }); }
       if (adres.endsWith('/roller')) return json(200, { roller: [] });
       if (adres.endsWith('/kurum-logosu')) return json(200, { logo: null });
       if (adres.endsWith('/formlar/kategoriler')) return json(200, BOLUMLER);
@@ -799,11 +801,20 @@ describe('Revizyon geçmişi (4102-3)', () => {
     }));
     ac(<FormTasarlayici />);
     fireEvent.click(await screen.findByRole('button', { name: /ORN-Giriş Kontrol Formu/ }));
-    expect((await screen.findByRole('textbox', { name: /Yeni rev no/ }) as HTMLInputElement).value).toBe('04');
-    fireEvent.click(screen.getByRole('button', { name: 'Yayınla' }));
+    const revler = await screen.findByRole('list', { name: 'Revizyonlar' });
+    expect(revler.textContent).toContain('ORN-Ölçüm tablosu eklendi');
+    const yayinla = screen.getByRole('button', { name: 'Yayınla' }) as HTMLButtonElement;
+    expect(yayinla.disabled).toBe(true);
+    const ozet = screen.getByRole('textbox', { name: /Değişiklik özeti/ });
+    fireEvent.change(ozet, { target: { value: '   ' } });
+    expect(yayinla.disabled).toBe(true);
+    fireEvent.change(ozet, { target: { value: 'ORN-Ambalaj maddesi eklendi' } });
+    expect(yayinla.disabled).toBe(false);
+    fireEvent.click(yayinla);
     await waitFor(() => expect(gonderilen).toHaveLength(1));
-    expect(gonderilen[0]).toMatchObject({ revNo: '04', surum: 4 });
+    expect(gonderilen[0]).toMatchObject({ revNo: '04', ozet: 'ORN-Ambalaj maddesi eklendi', surum: 4 });
     await waitFor(() => expect((screen.getByRole('textbox', { name: /Yeni rev no/ }) as HTMLInputElement).value).toBe('05'));
-    expect(screen.getByRole('button', { name: 'Rev 04 aç' })).toBeTruthy();
+    expect((screen.getByRole('textbox', { name: /Değişiklik özeti/ }) as HTMLTextAreaElement).value).toBe('');
+    expect(screen.getByRole('list', { name: 'Revizyonlar' }).textContent).toContain('ORN-Ambalaj maddesi eklendi');
   });
 });

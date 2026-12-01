@@ -164,7 +164,7 @@ function Tasarlayici({ veri, geri }: { veri: SablonTasarimCevabi; geri: () => vo
   const [bilgi, bilgiYaz] = useState<SablonBilgisi>(veri.bilgi);
   const [icerik, icerikYaz] = useState<SablonIcerigi>(veri.icerik);
   const [secili, seciliYaz] = useState<string | null>(veri.icerik.ogeler[0]?.anahtar ?? null);
-  const [rev, revYaz] = useState({ revNo: siradakiRevNo(veri.revizyonlar), revTarihi: bugun() });
+  const [rev, revYaz] = useState({ revNo: siradakiRevNo(veri.revizyonlar), revTarihi: bugun(), ozet: '' });
   const [acikRev, acikRevYaz] = useState<number | null>(null);
   const [hata, hataYaz] = useState<string | null>(null);
   const [pdfAcik, pdfAcikYaz] = useState(false);
@@ -308,8 +308,10 @@ function Tasarlayici({ veri, geri }: { veri: SablonTasarimCevabi; geri: () => vo
               <Girdi etiket="Yeni rev no" required maxLength={10} value={rev.revNo} onChange={(e) => revYaz({ ...rev, revNo: e.target.value })} />
               <Girdi etiket="Rev tarihi" type="date" required value={rev.revTarihi} onChange={(e) => revYaz({ ...rev, revTarihi: e.target.value })} />
             </div>
+            <CokSatir etiket="Değişiklik özeti" required rows={2} maxLength={500} ipucu="Bu revizyonda ne değişti; revizyon geçmişinde görünür."
+              value={rev.ozet} onChange={(e) => revYaz({ ...rev, ozet: e.target.value })} />
             <span className="tc-frm-satir">
-              <Dugme tur="birincil" simge="upload" disabled={rev.revNo.trim() === '' || rev.revTarihi === '' || bekliyor} yukleniyor={yayinla.isPending} onClick={() => yayinla.mutate()}>Yayınla</Dugme>
+              <Dugme tur="birincil" simge="upload" disabled={rev.revNo.trim() === '' || rev.revTarihi === '' || rev.ozet.trim() === '' || bekliyor} yukleniyor={yayinla.isPending} onClick={() => yayinla.mutate()}>Yayınla</Dugme>
               {veri.durum === 'yayinda' && <Dugme simge="box" disabled={bekliyor} yukleniyor={arsivle.isPending} onClick={() => arsivle.mutate()}>Arşive al</Dugme>}
             </span>
             <p className="tc-frm-soluk">Yayınlanan revizyon değişmez; doldurulmuş formlar kendi revizyonlarıyla kalır.</p>
@@ -317,7 +319,7 @@ function Tasarlayici({ veri, geri }: { veri: SablonTasarimCevabi; geri: () => vo
               <ul className="tc-frm-revler" aria-label="Revizyonlar">
                 {veri.revizyonlar.map((r) => (
                   <li key={r.id}>
-                    <span>{`Rev ${r.revNo} · ${tarihMetni(r.revTarihi)} · ${r.yayinlayan ?? '—'}`}</span>
+                    <span>{`Rev ${r.revNo} · ${tarihMetni(r.revTarihi)} · ${r.yayinlayan ?? '—'}`}{r.ozet !== null && <small>{r.ozet}</small>}</span>
                     <Dugme simge="eye" aria-label={`Rev ${r.revNo} aç`} onClick={() => acikRevYaz(r.id)}>Aç</Dugme>
                   </li>
                 ))}

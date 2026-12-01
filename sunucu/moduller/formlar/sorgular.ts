@@ -62,19 +62,19 @@ export async function sablonVarMi(db: Db, id: number): Promise<boolean> {
 }
 
 export function surumEkle(
-  db: Db, s: { sablonId: number; revNo: string; revTarihi: string; kod: string; ad: string; yon: string; icerik: unknown }, kisiId: number,
+  db: Db, s: { sablonId: number; revNo: string; revTarihi: string; ozet: string; kod: string; ad: string; yon: string; icerik: unknown }, kisiId: number,
 ): Promise<{ id: number } | null> {
   return db.tek<{ id: number }>(
-    `INSERT INTO formlar_sablon_surumu (sablon_id, rev_no, rev_tarihi, kod, ad, yon, icerik, yayinlayan_id)
-     VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb, $8) RETURNING id`,
-    [s.sablonId, s.revNo, s.revTarihi, s.kod, s.ad, s.yon, JSON.stringify(s.icerik), kisiId],
+    `INSERT INTO formlar_sablon_surumu (sablon_id, rev_no, rev_tarihi, degisiklik_ozeti, kod, ad, yon, icerik, yayinlayan_id)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8::jsonb, $9) RETURNING id`,
+    [s.sablonId, s.revNo, s.revTarihi, s.ozet, s.kod, s.ad, s.yon, JSON.stringify(s.icerik), kisiId],
   );
 }
 
-export interface RevizyonSatiri { id: number; rev_no: string; rev_tarihi: string; yayinlayan_id: number; zaman: string }
+export interface RevizyonSatiri { id: number; rev_no: string; rev_tarihi: string; yayinlayan_id: number; zaman: string; ozet: string | null }
 export function revizyonlar(db: Db, sablonId: number): Promise<RevizyonSatiri[]> {
   return db.sorgu<RevizyonSatiri>(
-    `SELECT id, rev_no, rev_tarihi::text AS rev_tarihi, yayinlayan_id, ${zamanMetni('zaman')} AS zaman
+    `SELECT id, rev_no, rev_tarihi::text AS rev_tarihi, yayinlayan_id, ${zamanMetni('zaman')} AS zaman, degisiklik_ozeti AS ozet
        FROM formlar_sablon_surumu WHERE sablon_id = $1 ORDER BY id DESC`,
     [sablonId],
   );

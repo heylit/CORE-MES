@@ -45,6 +45,7 @@ export function RevizyonPenceresi({ veri, revId, taslak, bolum, kapat }: {
       {r && (
         <div className="tc-frm-rev-pencere">
           {pdfHata && <p className="tc-frm-hata" role="alert">PDF hazırlanamadı.</p>}
+          <p className="tc-frm-rev-ozet"><strong>Değişiklik özeti</strong> {baslik?.ozet ?? '—'}</p>
           <section className="tc-frm-fark" aria-label="Farklar">
             <Secim etiket="Karşılaştır" value={karsi} onChange={(e) => karsiYaz(e.target.value)}
               secenekler={[{ deger: TASLAK, baslik: 'Şimdiki taslak' }, ...digerleri.map((d) => ({ deger: String(d.id), baslik: `Rev ${d.revNo}` }))]} />
