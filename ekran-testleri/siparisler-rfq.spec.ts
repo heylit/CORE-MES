@@ -134,6 +134,14 @@ test('Dilim 3 ve 4001-1: değerlendirme ve GO / NO-GO kartta yerinde açılır, 
   expect((await tasmaOlc(page)).belge, 'yerinde değerlendirme yatay taşma').toBeLessThanOrEqual(0);
   const pencereTasma = await pencere.evaluate((o) => o.scrollWidth - o.clientWidth);
   expect(pencereTasma, 'form içi yatay taşma').toBeLessThanOrEqual(0);
+  // 4056: düzenleme açıkken başka sekmeye geçince yalnız seçili panel görünür; form gizli durur, geri dönünce açık.
+  await page.getByRole('tab', { name: 'GO/NO-GO' }).click();
+  await expect(page.getByText(/^Kaydedilmemiş düzenleme: Ön teknik/)).toBeVisible();
+  await expect(pencere).toBeHidden();
+  const gorunenPanel = await page.locator('[role="tabpanel"]').evaluateAll((p) => p.filter((o) => (o as HTMLElement).offsetHeight > 0).length);
+  expect(gorunenPanel, 'görünen sekme paneli').toBe(1);
+  await page.getByRole('button', { name: 'Düzenlemeye dön' }).click();
+  await expect(pencere).toBeVisible();
   await pencere.getByRole('button', { name: 'Vazgeç' }).click();
   await expect(pencere).toHaveCount(0);
 

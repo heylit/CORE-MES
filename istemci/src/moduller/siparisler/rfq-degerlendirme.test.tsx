@@ -230,4 +230,20 @@ describe('3829 Satış RFQ', () => {
     fireEvent.click(await screen.findByRole('tab', { name: 'GO/NO-GO' }));
     expect(await screen.findByRole('button', { name: 'Karar ver' })).toBeTruthy();
   });
+
+  it('4056: düzenleme açıkken sekme değişince girilenler kaybolmaz; sekmelerin üstü kaydedilmemiş düzenlemeyi söyler', async () => {
+    sunucuKur(DEGERLENDIRICI, (yontem, yol) => (yontem === 'GET' && yol === '/siparisler/rfq/41' ? json(200, ENGELLI) : undefined));
+    ac('/siparisler/rfq/41');
+    fireEvent.click(await screen.findByRole('button', { name: 'Düzenle' }));
+    const alan = await screen.findByRole('form', { name: 'Ön teknik değerlendirme' });
+    fireEvent.change(within(alan).getByLabelText(/^Tezgah ve kapasite notu/), { target: { value: 'Deneme fikstür gerekli' } });
+    fireEvent.click(screen.getByRole('tab', { name: 'GO/NO-GO' }));
+    expect(await screen.findByText('Kaydedilmemiş düzenleme: Ön teknik değerlendirme. Girdikleriniz duruyor.')).toBeTruthy();
+    expect(screen.queryByRole('form', { name: 'Ön teknik değerlendirme' })).toBeNull();
+    fireEvent.click(screen.getByRole('tab', { name: 'RFQ' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Düzenlemeye dön' }));
+    const geri = await screen.findByRole('form', { name: 'Ön teknik değerlendirme' });
+    expect((within(geri).getByLabelText(/^Tezgah ve kapasite notu/) as HTMLInputElement).value).toBe('Deneme fikstür gerekli');
+    expect(screen.queryByText(/^Kaydedilmemiş düzenleme/)).toBeNull();
+  });
 });

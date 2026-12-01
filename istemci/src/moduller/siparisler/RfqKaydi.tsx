@@ -31,6 +31,8 @@ const idOku = (ham: string | undefined): number | null => (ham === undefined ? n
 type Pencere = 'iptal' | 'gonder' | 'beklet' | 'devam' | 'teklif';
 
 type DuzenlenenKart = 'bilgi' | 'rfq-formu' | 'on-teknik' | 'go-no-go';
+const DUZENLENEN_SEKMESI: Record<DuzenlenenKart, RfqAsamaSekmesi> = { bilgi: 'rfq', 'rfq-formu': 'rfq', 'on-teknik': 'on-teknik', 'go-no-go': 'go-no-go' };
+const DUZENLENEN_ADI: Record<DuzenlenenKart, string> = { bilgi: 'RFQ bilgileri', 'rfq-formu': 'RFQ formu', 'on-teknik': 'Ön teknik değerlendirme', 'go-no-go': 'GO / NO-GO' };
 
 function Ayrinti({ rfq, bilgiDuzenle = false }: { rfq: RfqAyrintisi; bilgiDuzenle?: boolean }) {
   const gezin = useNavigate();
@@ -53,6 +55,7 @@ function Ayrinti({ rfq, bilgiDuzenle = false }: { rfq: RfqAyrintisi; bilgiDuzenl
   const istenen = adres.get('sekme');
   const sekme: RfqAsamaSekmesi = rfqAsamaSekmesiMi(istenen) ? istenen : rfqAcilisSekmesi(rfq.durum, rfq.oncekiDurum);
   const sekmeSec = (s: RfqAsamaSekmesi) => { adresYaz((a) => { const y = new URLSearchParams(a); y.set('sekme', s); return y; }, { replace: true }); };
+  const acikSekme = duzenlenen === null ? null : DUZENLENEN_SEKMESI[duzenlenen];
   const kapat = () => pencereYaz(null);
   const durum = RFQ_DURUMU[rfq.durum];
   const serit = rfqSeridi(rfq.durum, rfq.oncekiDurum);
@@ -86,12 +89,21 @@ function Ayrinti({ rfq, bilgiDuzenle = false }: { rfq: RfqAyrintisi; bilgiDuzenl
         <KlasorBaglantisi tur="rfq" id={rfq.id} />
       </div>
       <Sekmeler etiket="RFQ aşamaları sekmeleri" sekmeler={RFQ_ASAMA_SEKMELERI} secili={sekme} sec={sekmeSec} kimlik="tc-sp-rfq" />
-      <div className="tc-sp-yigin" role="tabpanel" id={panelKimligi('tc-sp-rfq', sekme)} aria-labelledby={sekmeKimligi('tc-sp-rfq', sekme)}>
-        {sekme === 'rfq' && <RfqBilgiSekmesi rfq={rfq} yazar={yazar} bilgi={duzenleme('bilgi')} rfqFormu={duzenleme('rfq-formu')} gonder={() => pencereYaz('gonder')} />}
-        {sekme === 'on-teknik' && <DegerlendirmeKarti rfq={rfq} duzenle={duzenleme('on-teknik')} />}
-        {sekme === 'go-no-go' && <KararKarti rfq={rfq} duzenle={duzenleme('go-no-go')} />}
-        {sekme === 'teklif' && <RfqTeklifSekmesi rfq={rfq} teklifAcar={teklifAcar} hazirla={() => pencereYaz('teklif')} />}
-      </div>
+      {acikSekme !== null && acikSekme !== sekme && duzenlenen !== null && (
+        <div className="tc-sp-bildirim tc-sp-rfq-bekleme" role="status">
+          <span>{`Kaydedilmemiş düzenleme: ${DUZENLENEN_ADI[duzenlenen]}. Girdikleriniz duruyor.`}</span>
+          <Dugme simge="edit" onClick={() => sekmeSec(acikSekme)}>Düzenlemeye dön</Dugme>
+        </div>
+      )}
+      {/* 4056: düzenlenen kartın sekmesi başka sekmeye geçilince gizlenir, kaldırılmaz; girilenler kaybolmaz. */}
+      {RFQ_ASAMA_SEKMELERI.map(({ anahtar: s }) => (s === sekme || s === acikSekme) && (
+        <div key={s} className="tc-sp-yigin" role="tabpanel" hidden={s !== sekme} id={panelKimligi('tc-sp-rfq', s)} aria-labelledby={sekmeKimligi('tc-sp-rfq', s)}>
+          {s === 'rfq' && <RfqBilgiSekmesi rfq={rfq} yazar={yazar} bilgi={duzenleme('bilgi')} rfqFormu={duzenleme('rfq-formu')} gonder={() => pencereYaz('gonder')} />}
+          {s === 'on-teknik' && <DegerlendirmeKarti rfq={rfq} duzenle={duzenleme('on-teknik')} />}
+          {s === 'go-no-go' && <KararKarti rfq={rfq} duzenle={duzenleme('go-no-go')} />}
+          {s === 'teklif' && <RfqTeklifSekmesi rfq={rfq} teklifAcar={teklifAcar} hazirla={() => pencereYaz('teklif')} />}
+        </div>
+      ))}
       {pencere === 'iptal' && <IptalPenceresi rfq={rfq} kapat={kapat} />}
       {pencere === 'beklet' && <BekletPenceresi rfq={rfq} kapat={kapat} />}
       {pencere === 'teklif' && <TeklifHazirlaPenceresi rfq={rfq} kapat={kapat} />}
