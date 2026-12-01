@@ -8,10 +8,10 @@ import { isMerkezleri, istasyonlar, kisininIzinliIsMerkezleri, makineKisiAtamala
 import { makineKullanimAraliklari, makineSayimAnlari } from '../uretim-emirleri/disari.ts';
 import { calismaTakvimleri } from '../vardiya/disari.ts';
 import {
-  iscilikMaliyeti, kisiPayiToplami, kisiPaylari, makineMaliyeti, maliyetsiz, olcuHesapla, ortalamayaGirenler, penceredekiDakika, penceredekiSayimlar, saatUcretiTl, topla,
+  donemIsciligi, kisiPaylari, makineMaliyeti, maliyetsiz, olcuHesapla, ortalamayaGirenler, penceredekiDakika, penceredekiSayimlar, saatUcretiTl, topla,
   vardiyaIleAyir,
 } from './kurallar.ts';
-import type { Aralik, HamOlcu, Iscilik } from './kurallar.ts';
+import type { Aralik, GunlukIscilik, HamOlcu } from './kurallar.ts';
 
 const GUN_MS = 86_400_000;
 const gunEkle = (tarih: string, gun: number): string => new Date(Date.parse(`${tarih}T00:00:00Z`) + gun * GUN_MS).toISOString().slice(0, 10);
@@ -54,12 +54,17 @@ export async function oee(db: Db, kullanici: Kullanici, sorgu: OeeSorgusu, simdi
   const makineler = adaylar.filter((m) => m.aktif || kullanimlar.has(m.id) || sayimlar.has(m.id));
   const makineIdleri = makineler.map((m) => m.id);
 
-  // Atamalar pencerenin son gününde geçerli olanlardır (gelecek günse bugün).
-  const atamaGunu = sorgu.bitis < tesisGunu(simdi) ? sorgu.bitis : tesisGunu(simdi);
+  // OE-20: atama her gün o gün geçerli olandır; pencere okuma anında bittiğinden gelmemiş gün okunmaz.
   const makineSet = new Set(makineIdleri);
-  const atamalar = (await makineKisiAtamalari(db, { tarih: atamaGunu })).filter((a) => makineSet.has(a.makineId));
-  const paylar = kisiPaylari(atamalar.map((a) => ({ kisiId: a.kisiId, makineId: a.makineId, yuzde: Number(a.yuzde) })));
-  const kisiIdleri = [...new Set(atamalar.map((a) => a.kisiId))];
+  const gunler: { bas: number; bit: number; paylar: ReturnType<typeof kisiPaylari> }[] = [];
+  for (let g = sorgu.baslangic; g <= sorgu.bitis; g = gunEkle(g, 1)) {
+    const gunBas = Math.max(bas, tesisGunBasi(g));
+    const gunBit = Math.min(bit, tesisGunBasi(gunEkle(g, 1)));
+    if (gunBit <= gunBas) continue;
+    const atamalar = (await makineKisiAtamalari(db, { tarih: g })).filter((a) => makineSet.has(a.makineId));
+    gunler.push({ bas: gunBas, bit: gunBit, paylar: kisiPaylari(atamalar.map((a) => ({ kisiId: a.kisiId, makineId: a.makineId, yuzde: Number(a.yuzde) }))) });
+  }
+  const kisiIdleri = [...new Set(gunler.flatMap((g) => [...g.paylar.values()].flat().map((p) => p.kisiId)))];
 
   // Önceki gün de okunur: pencere başında biten vardiya (OE-17) ancak öyle görülür. Dakikalar pencereyle kırpıldığından planlı süre değişmez.
   const takvimAraligi = { baslangic: gunEkle(sorgu.baslangic, -1), bitis: gunEkle(sorgu.bitis, 1) };
@@ -79,14 +84,19 @@ export async function oee(db: Db, kullanici: Kullanici, sorgu: OeeSorgusu, simdi
   const kurlar = new Map([...await gecerliKurlar(db, tesisGunu(simdi))].map(([pb, k]) => [pb, Number(k.kur)]));
   const istasyonMaliyeti = await saatMaliyetleri(db, 'istasyon', kurlar);
   const kisiMaliyeti = await saatMaliyetleri(db, 'kisi', kurlar);
-  const kisiMesaisi = new Map(kisiIdleri.map((k) => [k, pencereDk(`kisi:${k}`)]));
+  const kisiPlani = new Map(kisiIdleri.map((k) => [k, planAraliklari(`kisi:${k}`)]));
+  const kisiMesaisi = (kisiId: number, b: number, s: number): number | null => {
+    const plan = kisiPlani.get(kisiId) ?? null;
+    return plan === null ? null : penceredekiDakika(plan, b, s);
+  };
   const takvimDk = (bit - bas) / 60_000;
 
   const hamlar = new Map<number, HamOlcu>(makineler.map((m) => {
     const planliDk = pencereDk(`makine:${m.id}`);
-    const kisiler: Iscilik[] = (paylar.get(m.id) ?? []).map((p) => ({
-      pay: p.pay, mesaiDk: kisiMesaisi.get(p.kisiId) ?? null, saatMaliyeti: kisiMaliyeti.get(p.kisiId) ?? null,
-    }));
+    const iscilik = donemIsciligi(gunler.map((g): GunlukIscilik => ({
+      sureDk: (g.bit - g.bas) / 60_000,
+      kisiler: (g.paylar.get(m.id) ?? []).map((p) => ({ pay: p.pay, mesaiDk: kisiMesaisi(p.kisiId, g.bas, g.bit), saatMaliyeti: kisiMaliyeti.get(p.kisiId) ?? null })),
+    })));
     const plan = planAraliklari(`makine:${m.id}`);
     const { ici, disi } = vardiyaIleAyir(
       plan,
@@ -98,9 +108,9 @@ export async function oee(db: Db, kullanici: Kullanici, sorgu: OeeSorgusu, simdi
       takvimDk,
       ...ici,
       vardiyaDisi: disi,
-      kisiPayi: kisiPayiToplami(kisiler),
+      kisiPayi: iscilik.kisiPayi,
       makineMaliyeti: makineMaliyeti(planliDk, istasyonMaliyeti.get(m.istasyonId) ?? null),
-      iscilikMaliyeti: iscilikMaliyeti(kisiler),
+      iscilikMaliyeti: iscilik.iscilikMaliyeti,
     }];
   }));
 
