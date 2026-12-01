@@ -66,7 +66,7 @@ describe('Yükleme sayfası (4085 a)', () => {
     const ozet = screen.getByLabelText('Yükleme özeti');
     expect(within(ozet).getByText('yüklenecek durak').previousSibling?.textContent).toBe('2');
     expect(within(ozet).getByText('irsaliye no eksik').previousSibling?.textContent).toBe('1');
-    for (const ad of [/Planı onayla/, /Otomatik dağıt/, /Yeni iş/, /Serbest bırak/]) expect(screen.queryByRole('button', { name: ad })).toBeNull();
+    for (const ad of [/Planı onayla/, /Otomatik dağıt/, /Yeni iş/, /Serbest bırak|Sevke gönder/]) expect(screen.queryByRole('button', { name: ad })).toBeNull();
     fireEvent.click(within(duraklar[2]!).getByRole('button', { name: 'Yüklendi +1' }));
     const pencere = await screen.findByRole('dialog');
     fireEvent.click(within(pencere).getByRole('button', { name: 'Çıkışı yaz' }));

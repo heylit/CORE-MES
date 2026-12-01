@@ -85,7 +85,7 @@ export function Yukleme() {
 
   return (
     <div className="tc-sevkiyat tc-sevkiyat-yk">
-      <Kart baslik="Yükleme · bugün" simge="upload" sag={<Link className="tc-sevkiyat-baglanti-yazisi" to="/stok/depo-sevk">Gelen kalemin kabulü: Depo sevk</Link>}>
+      <Kart baslik="Yükleme · bugün" simge="upload" sag={<Link className="tc-sevkiyat-baglanti-yazisi" to="/stok/depo-sevk" title="Gelen kalemin (alım, dönüş) kabulü Stok · Depo sevk ekranındadır">Kabul: Depo sevk</Link>}>
         <p className="tc-sevkiyat-ince">Bugünün onaylı planı durak durak. Kalemin çıkışını yazın, irsaliye no gereken durakta yazıp durağı bitirin. Plan ve onay Sevk planındadır.</p>
         {govde}
       </Kart>

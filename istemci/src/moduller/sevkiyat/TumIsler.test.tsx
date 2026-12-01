@@ -70,7 +70,7 @@ describe('Tüm işler', () => {
     const istekler = sunucuKur(SEVKIYATCI);
     ac();
     const tablo = await screen.findByRole('table', { name: 'Karar bekleyen kalemler' });
-    fireEvent.click(within(satirOf(tablo, 'DENEME-UE-11')).getByRole('button', { name: 'Serbest bırak' }));
+    fireEvent.click(within(satirOf(tablo, 'DENEME-UE-11')).getByRole('button', { name: 'Sevke gönder' }));
     await waitFor(() => expect(yazmalar(istekler)).toHaveLength(1));
     expect(yazmalar(istekler)[0]).toMatchObject({ yol: '/sevkiyat/tum-isler/serbest-birak', govde: { anahtarlar: ['urun:11'], tasima: 'biz', erkenGerekce: null } });
 
@@ -96,7 +96,7 @@ describe('Tüm işler', () => {
     expect(within(sat).getByText('Sevkiyata hazır')).toBeTruthy();
     // 3925: miktar kalemin birimiyle yazılır (adet sanılmaz).
     expect(within(sat).getByText('5 kg')).toBeTruthy();
-    fireEvent.click(within(sat).getByRole('button', { name: 'Serbest bırak' }));
+    fireEvent.click(within(sat).getByRole('button', { name: 'Sevke gönder' }));
     await waitFor(() => expect(yazmalar(istekler)).toHaveLength(1));
     expect(yazmalar(istekler)[0]).toMatchObject({ yol: '/sevkiyat/tum-isler/serbest-birak', govde: { anahtarlar: ['siparis:21'], tasima: 'biz' } });
   });
@@ -106,7 +106,7 @@ describe('Tüm işler', () => {
     ac();
     const tablo = await screen.findByRole('table', { name: 'Karar bekleyen kalemler' });
     expect(within(satirOf(tablo, 'DENEME-UE-11')).getByText('Sevkiyata hazır')).toBeTruthy();
-    const kapali = within(satirOf(tablo, 'DENEME-UE-12')).getByRole('button', { name: 'Serbest bırak' }) as HTMLButtonElement;
+    const kapali = within(satirOf(tablo, 'DENEME-UE-12')).getByRole('button', { name: 'Sevke gönder' }) as HTMLButtonElement;
     expect(kapali.disabled).toBe(true);
     expect(kapali.title).toBe('Önceki adım bitince açılır (OP 30 bitti)');
     fireEvent.click(within(satirOf(tablo, 'DENEME-UE-12')).getByRole('button', { name: 'Diğer seçenekler' }));
@@ -116,7 +116,7 @@ describe('Tüm işler', () => {
 
     fireEvent.click(within(tablo).getByRole('checkbox', { name: 'Hepsini seç' }));
     const toplu = screen.getByRole('region', { name: 'Toplu karar' });
-    fireEvent.click(within(toplu).getByRole('button', { name: 'Serbest bırak (1)' }));
+    fireEvent.click(within(toplu).getByRole('button', { name: 'Sevke gönder (1)' }));
     await waitFor(() => expect(yazmalar(istekler)).toHaveLength(1));
     expect(yazmalar(istekler)[0]!.govde).toMatchObject({ anahtarlar: ['urun:11'], tasima: 'biz' });
   });
@@ -136,12 +136,12 @@ describe('Tüm işler', () => {
     const hazirDegilKutu = within(satirOf(tablo2, 'DENEME-UE-12')).getByRole('checkbox');
     if (!(hazirDegilKutu as HTMLInputElement).checked) fireEvent.click(hazirDegilKutu);
     const toplu = screen.getByRole('region', { name: 'Toplu karar' });
-    expect((within(toplu).getByRole('button', { name: 'Serbest bırak (0)' }) as HTMLButtonElement).disabled).toBe(true);
+    expect((within(toplu).getByRole('button', { name: 'Sevke gönder (0)' }) as HTMLButtonElement).disabled).toBe(true);
     expect((within(toplu).getByRole('button', { name: 'Sevk yok (0)' }) as HTMLButtonElement).disabled).toBe(true);
 
     fireEvent.click(within(satirOf(tablo2, 'DENEME-UE-12')).getByText('DENEME-UE-12'));
     const yan = await screen.findByRole('dialog');
-    const birak = within(yan).getByRole('button', { name: 'Serbest bırak' }) as HTMLButtonElement;
+    const birak = within(yan).getByRole('button', { name: 'Sevke gönder' }) as HTMLButtonElement;
     expect([birak.disabled, birak.title]).toEqual([true, 'Önceki adım bitince açılır (OP 30 bitti)']);
     expect(yazmalar(istekler)).toHaveLength(1);
   });
@@ -160,7 +160,7 @@ describe('Tüm işler', () => {
     sunucuKur(PLANCI);
     ac();
     const tablo = await screen.findByRole('table', { name: 'Karar bekleyen kalemler' });
-    expect(within(satirOf(tablo, 'DENEME-UE-11')).queryByRole('button', { name: 'Serbest bırak' })).toBeNull();
+    expect(within(satirOf(tablo, 'DENEME-UE-11')).queryByRole('button', { name: 'Sevke gönder' })).toBeNull();
     fireEvent.click(within(satirOf(tablo, 'DENEME-UE-12')).getByRole('button', { name: 'Diğer seçenekler' }));
     const pencere = await screen.findByRole('dialog');
     expect(within(pencere).getByText(/yalnız sevkiyat sorumlusu ya da yönetici yapar/)).toBeTruthy();
@@ -193,7 +193,7 @@ describe('Tüm işler', () => {
     const istekler = sunucuKur(DEPOCU);
     ac();
     await screen.findByRole('table', { name: 'Karar bekleyen kalemler' });
-    expect(screen.queryByRole('button', { name: 'Serbest bırak' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Sevke gönder' })).toBeNull();
     fireEvent.click(screen.getByRole('tab', { name: /Sevkiyattaki/ }));
     const tablo = await screen.findByRole('table', { name: 'Sevkiyattaki işler' });
     expect(within(tablo).queryByRole('button', { name: 'Sevk et' })).toBeNull();
@@ -204,7 +204,7 @@ describe('Tüm işler', () => {
     sunucuKur(OKUYUCU);
     ac();
     await screen.findByRole('table', { name: 'Karar bekleyen kalemler' });
-    expect(screen.queryAllByRole('button', { name: /Serbest bırak|Diğer seçenekler/ })).toHaveLength(0);
+    expect(screen.queryAllByRole('button', { name: /Sevke gönder|Diğer seçenekler/ })).toHaveLength(0);
     expect(screen.queryByRole('checkbox')).toBeNull();
     fireEvent.click(screen.getByRole('tab', { name: /Sevkiyattaki/ }));
     const okunan = await screen.findByRole('table', { name: 'Sevkiyattaki işler' });
@@ -270,5 +270,37 @@ describe('Tüm işler adresten açılan form (1239)', () => {
     ac('/sevkiyat/tum-isler?elle=1');
     await screen.findByRole('table', { name: 'Karar bekleyen kalemler' });
     expect(screen.queryByRole('dialog')).toBeNull();
+  });
+});
+
+describe('Sevk talepleri: güne alma ve gönderen (4085 a)', () => {
+  const HAVUZ = {
+    satirlar: [
+      satir({ anahtar: 'kalem:51', kalemId: 51, kaynak: 'urun', yon: 'gidis', asama: 'havuzda', emirNo: 'DENEME-UE-51', tasima: 'biz',
+        sonYazan: { zaman: `${BUGUN}T08:00:00+03:00`, kisiAd: 'Deneme Planlayıcı', yer: 'tum-isler' } }),
+      satir({ anahtar: 'kalem:52', kalemId: 52, kaynak: 'alim', yon: 'gelis', asama: 'havuzda', siparisNo: 'DENEME-SA-52', tasima: 'biz', noktaId: null }),
+    ],
+  } satisfies TumIslerCevabi;
+
+  it('havuzdaki talep "Bugüne al" ile bugünün planına iş olarak girer; noktasız talep plana gönderilir; gönderen görünür', async () => {
+    const istekler = sunucuKur(SEVKIYATCI, HAVUZ);
+    ac();
+    fireEvent.click(await screen.findByRole('tab', { name: /Sevkiyattaki/ }));
+    const tablo = await screen.findByRole('table', { name: 'Sevkiyattaki işler' });
+    const sat = satirOf(tablo, 'DENEME-UE-51');
+    expect(within(sat).getByText('Gönderen: Deneme Planlayıcı')).toBeTruthy();
+    expect(within(satirOf(tablo, 'DENEME-SA-52')).queryByRole('button', { name: 'Bugüne al' })).toBeNull();
+    expect(within(satirOf(tablo, 'DENEME-SA-52')).getByRole('button', { name: 'İşe çevir' })).toBeTruthy();
+    fireEvent.click(within(sat).getByRole('button', { name: 'Bugüne al' }));
+    await waitFor(() => expect(yazmalar(istekler).map((i) => i.yol)).toEqual(['/sevkiyat/bekleyenler/51/ise-cevir']));
+    expect(yazmalar(istekler)[0]!.govde).toMatchObject({ tarih: BUGUN, tur: 'teslimat', birakisNoktasiId: 3, alisNoktasiId: null, paletSayisi: 1 });
+  });
+
+  it('iş yazamayan "Bugüne al" görmez', async () => {
+    sunucuKur(OKUYUCU, HAVUZ);
+    ac();
+    fireEvent.click(await screen.findByRole('tab', { name: /Sevkiyattaki/ }));
+    const tablo = await screen.findByRole('table', { name: 'Sevkiyattaki işler' });
+    expect(within(tablo).queryAllByRole('button', { name: 'Bugüne al' })).toHaveLength(0);
   });
 });
