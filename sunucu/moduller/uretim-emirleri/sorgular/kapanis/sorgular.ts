@@ -1,7 +1,7 @@
 import type { Db } from '#cekirdek/db.ts';
 import type { Dilim } from '#cekirdek/liste.ts';
 import type { EmirDurumu, EmirTuru, HataliKarari } from '#paylasilan/sozlesme/uretim-emirleri.ts';
-import { ARAMA, ISO, NULLU_ISO } from '../ortak/sorgular.ts';
+import { ARAMA, ISO, NULLU_ISO, TARIH } from '../ortak/sorgular.ts';
 
 /* ---------------- hatalı parça (1034) ---------------- */
 
@@ -272,6 +272,17 @@ export function hataliAdimAdetleri(db: Db, emirIdleri: readonly number[]): Promi
   return db.sorgu(
     `SELECT h.uretim_emri_id AS "emirId", h.is_emri_id AS "isEmriId", sum(h.adet)::int AS adet
        FROM ${HATALI_KAYNAK} WHERE h.uretim_emri_id = ANY($1::int[]) GROUP BY 1, 2`,
+    [[...emirIdleri]],
+  );
+}
+
+// 4081: listenin termin ve kapanış anı (tamamlanmış kapanış), emir başına tek sorguda.
+export function listeTarihleri(db: Db, emirIdleri: readonly number[]): Promise<{ id: number; termin: string | null; kapanis: string | null }[]> {
+  return db.sorgu(
+    `SELECT e.id, CASE WHEN e.teslim IS NULL THEN NULL ELSE ${TARIH('e.teslim')} END AS termin,
+            ${NULLU_ISO("CASE WHEN k.durum = 'tamam' THEN k.tamamlanma END")} AS kapanis
+       FROM uretim_emri e LEFT JOIN uretim_emirleri_kapanis k ON k.uretim_emri_id = e.id
+      WHERE e.id = ANY($1::int[])`,
     [[...emirIdleri]],
   );
 }

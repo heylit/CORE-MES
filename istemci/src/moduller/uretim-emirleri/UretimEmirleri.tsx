@@ -5,6 +5,7 @@ import type { KucukResim } from '#paylasilan/sozlesme/belge-merkezi.ts';
 import type { BitenEmirlerCevabi, EmirDurumu, IzlemeEmri, IzlemeListeCevabi, KapanisListeCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { Dugme, DurumKutusu, Kart, Rozet, Sekmeler, Tablo, useIzgaraListesi, useTelefon, Yenile, type Sutun } from '../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
+import { tarihMetni } from '../../ortak/veri/zaman-metni.ts';
 import { KucukResimKutusu, useKucukResimler } from '../belge-merkezi/disari.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { ADIMLI_OKUMA_ISLEMLERI, durumGosterimi, parcaRevMetni, saglamSayisi, seritTonu, zamanMetni } from './gorunum.ts';
@@ -38,12 +39,13 @@ function suAnMetni(e: IzlemeEmri): ReactNode {
 // Parça adının yanında malzeme kartının küçük resmi (kart #688); resim çizim merkezinden tek istekte gelir.
 // 3346: açık emirlerde "SmartES" sütunu (emrin SmartES'e giden adımlarının toplamı); `smartes` yoksa sütun yoktur.
 // 4070: liste Malzeme kataloğu gibi ızgaradır (sütun genişliği, sırası, gizleme, sıralama, sütun süzgeci); her değer kendi sütunundadır.
-// Planlanan başlangıç ve bitiş, kapanış onay tarihi ve termin bu okumada yoktur; uydurulmaz (sunucu işi ayrı karttır).
+// 4081: planlanan başlangıç ve bitiş (canlı plan), termin, kapanış anı ve hatalı adet sunucudan gelir; yoksa çizgi, uydurulmaz.
 // Telefonda kayıt kartıdır (3676): başlık emir no, rozet durum, altında malzeme no ve adı, emir adedi, sağlam ve "Şu an".
 type SmartesSutunu = { emir: (id: number) => Parameters<typeof SmartesEmirHucresi>[0]['bilgi']; hata: boolean };
 const YOK = '—';
 const IZGARA = 'uretim-emirleri-liste';
 const hurdaSayisi = (e: IzlemeEmri): number | null => e.canli?.hurda ?? null;
+const hataliSayisi = (e: IzlemeEmri): number | null => e.hataliAdet ?? null;
 const sayiHucresi = (n: number | null) => (n === null ? YOK : n);
 const zamanHucresi = (iso: string | null) => zamanMetni(iso) ?? YOK;
 const zamanSutunu = (anahtar: string, baslik: string, al: (e: IzlemeEmri) => string | null, ek?: Partial<Sutun<IzlemeEmri>>): Sutun<IzlemeEmri> => ({
@@ -52,13 +54,14 @@ const zamanSutunu = (anahtar: string, baslik: string, al: (e: IzlemeEmri) => str
 // Tarih sütunları ekranda yerel metindir; sıra ISO zamanla yapılır.
 const SIRA_DEGERLERI: Readonly<Record<string, (e: IzlemeEmri) => string | number | null>> = {
   acilma: (e) => e.acilma, baslama: (e) => e.baslama, bitis: (e) => e.bitis, iptal: (e) => e.iptal,
-  saglam: saglamSayisi, hurda: hurdaSayisi, durum: (e) => durumGosterimi(e).etiket,
+  planBaslangic: (e) => e.planBaslangic ?? null, planBitis: (e) => e.planBitis ?? null, termin: (e) => e.termin ?? null, kapanis: (e) => e.kapanis ?? null,
+  saglam: saglamSayisi, hurda: hurdaSayisi, hatali: hataliSayisi, durum: (e) => durumGosterimi(e).etiket,
 };
 const sutunlar = (resimler: ReadonlyMap<number, KucukResim>, smartes: SmartesSutunu | null, acik: boolean): Sutun<IzlemeEmri>[] => [
   { anahtar: 'emirNo', baslik: 'Emir no', sabit: 'sol', kirilmaz: true, sirala: true, csv: (e) => e.emirNo,
     hucre: (e) => <Link to={`/uretim-emirleri/${e.id}`} className="tc-emir-kod tc-emir-no">{e.emirNo}</Link> },
   { anahtar: 'malzemeNo', kartta: true, baslik: 'Malzeme no', mono: true, kirilmaz: true, sirala: true, hucre: (e) => e.parcaNo },
-  { anahtar: 'parca', kartta: true, baslik: 'Malzeme adı', sirala: true, csv: (e) => e.parcaAd, hucre: (e) => (
+  { anahtar: 'parca', kartta: true, kartTamSatir: true, baslik: 'Malzeme adı', sirala: true, csv: (e) => e.parcaAd, hucre: (e) => (
     <span className="tc-emir-parca">
       {e.malzemeNo != null && <KucukResimKutusu resim={resimler.get(e.malzemeNo)} ad={e.parcaAd} />}
       <span>
@@ -77,13 +80,18 @@ const sutunlar = (resimler: ReadonlyMap<number, KucukResim>, smartes: SmartesSut
       const h = hurdaSayisi(e);
       return h !== null && h > 0 ? <span className="tc-emir-hurda-sayi">{h}</span> : sayiHucresi(h);
     } },
+  { anahtar: 'hatali', baslik: 'Hatalı', hizala: 'sag', mono: true, kirilmaz: true, sirala: true, csv: hataliSayisi, hucre: (e) => sayiHucresi(hataliSayisi(e)) },
   ...(acik ? [{ anahtar: 'suAn', kartta: true, baslik: 'Şu an', suzgecsiz: true, csv: false as const, hucre: suAnMetni }] : []),
   { anahtar: 'istasyon', baslik: 'İstasyon', sirala: true, bossaGizle: true, csv: (e) => e.istasyon?.ad ?? null, hucre: (e) => e.istasyon?.ad ?? null },
   ...(smartes ? [{ anahtar: 'smartes', kartRozet: true, baslik: 'SmartES', suzgecsiz: true, csv: false as const, hucre: (e: IzlemeEmri) => <SmartesEmirHucresi bilgi={smartes.emir(e.id)} hata={smartes.hata} /> }] : []),
   { anahtar: 'acan', baslik: 'Açan', sirala: true, hucre: (e) => e.acan.ad },
+  { anahtar: 'termin', baslik: 'Termin', kirilmaz: true, sirala: true, csv: (e) => e.termin ?? null, hucre: (e) => (e.termin == null ? YOK : tarihMetni(e.termin)) },
   zamanSutunu('acilma', 'Açılma', (e) => e.acilma),
+  zamanSutunu('planBaslangic', 'Planlanan başlangıç', (e) => e.planBaslangic ?? null),
+  zamanSutunu('planBitis', 'Planlanan bitiş', (e) => e.planBitis ?? null),
   zamanSutunu('baslama', 'Üretim başlangıcı', (e) => e.baslama),
   zamanSutunu('bitis', 'Üretim bitişi', (e) => e.bitis),
+  zamanSutunu('kapanis', 'Kapanış', (e) => e.kapanis ?? null, { bossaGizle: true, hucre: (e) => zamanMetni(e.kapanis ?? null) }),
   zamanSutunu('iptal', 'İptal', (e) => e.iptal, { bossaGizle: true, hucre: (e) => zamanMetni(e.iptal) }),
 ];
 

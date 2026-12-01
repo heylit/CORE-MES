@@ -767,6 +767,8 @@ export async function calismayaGecisAnlari(db: Db, emirIdleri: readonly number[]
 
 // 393 d: plan, makinelerin canlı ayrımlarını verir (kablolama.ts).
 export const planAyrimiCozucusu = (cozucu: servis.PlanAyrimiCozucusu | null): void => servis.planAyrimiCozucusuKaydet(cozucu);
+// 4081: plan, iş emirlerinin güncel canlı yerleşimini verir (kablolama.ts); izleme listesinin planlanan başlangıç ve bitişi.
+export const planZamaniCozucusu = (cozucu: servis.PlanZamaniCozucusu | null): void => servis.planZamaniCozucusuKaydet(cozucu);
 // 1979 (2003 c): plan, adımın canlı paylarını verir (kablolama.ts); payı olan kişi katılır, payı olan makine çalışan adıma eklenir.
 export const planPaylariCozucusu = (cozucu: servis.PlanPaylariCozucusu | null): void => servis.planPaylariCozucusuKaydet(cozucu);
 // 3784: Arkon'un saha ataması (kablolama.ts kaydeder); başlatma, devam ve makine seçicisi atanan yeri kullanır.

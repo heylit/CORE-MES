@@ -317,6 +317,16 @@ export const kayitSemasi = z.object({
 export const izlemeEmirSemasi = emirSemasi.extend({
   istasyon: adliKayit.nullable(),
   birlestigiEmir: z.object({ id: KIMLIK, emirNo: z.string() }).nullable().optional(),
+  // 4081: listenin planlanan ve kapanış alanları. Hepsi isteğe bağlı: izleme okumaları yazar, bu alanlardan önce yazılmış istemci verisi geçerli kalır.
+  // Planlanan: emrin adımlarının güncel canlı plandaki ilk başlangıcı ve son bitişi; canlı planda adımı yoksa null.
+  planBaslangic: zaman.nullable().optional(),
+  planBitis: zaman.nullable().optional(),
+  // Emrin teslim (termin) günü; girilmemişse null.
+  termin: tarihSemasi.nullable().optional(),
+  // Kapanışın iki onayla tamamlandığı an; kapanışı tamamlanmamış emirde null.
+  kapanis: zaman.nullable().optional(),
+  // Adımlarda girilmiş hatalı parça kayıtlarının adet toplamı (kol açılsa da, karar verilse de); kaydı yoksa 0. İş emirsiz emirde null.
+  hataliAdet: z.number().int().nonnegative().nullable().optional(),
 });
 export const emirlerCevabi = z.object({ emirler: z.array(emirSemasi) });
 export const izlemeListeCevabi = z.object({ emirler: z.array(izlemeEmirSemasi) });
