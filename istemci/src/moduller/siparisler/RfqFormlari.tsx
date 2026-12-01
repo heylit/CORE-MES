@@ -9,7 +9,7 @@ import { useYetki } from '../../ortak/veri/yetki.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { GonderimHatasi } from './GonderimHatasi.tsx';
 import { bosYap, zamanMetni } from './gorunum.ts';
-import { EVET_HAYIR, PUAN_OLCEGI, RFQ_FORMU, SORU_DURUMU, agirlikMetni, agirlikliPuan, bolumBasligi, eskiSecenekCevabi, gecmisAsamaUyarisi, puanAdi, puanCumlesi, puanSayisi } from './rfq-gorunum.ts';
+import { EVET_HAYIR, PUAN_OLCEGI, RFQ_FORMU, SORU_DURUMU, agirlikMetni, agirlikliPuan, bolumBasligi, eskiSecenekCevabi, gecmisAsamaUyarisi, puanAdi, puanCumlesi } from './rfq-gorunum.ts';
 import { FORM_ANAHTARI, rfqFormPdfIndir, rfqFormPdfKaydet } from './rfq-pdf-kaydet.ts';
 import { eskiyseYenile } from './yazma.ts';
 import { YerindeForm } from './YerindeForm.tsx';
@@ -66,7 +66,6 @@ export function PuanOzeti({ icerik, cevaplar }: { icerik: FormSablonIcerigi; cev
       </svg>
       <div className="tc-sp-rfq-puan-eksen" aria-hidden="true">
         <span>1 çok zayıf</span>
-        {icerik.esik !== null && <span>{`eşik ${puanSayisi(Number(icerik.esik))}`}</span>}
         <span>5 çok iyi</span>
       </div>
     </div>
@@ -78,7 +77,7 @@ function PuanSecimi({ q, deger, sec, ipucu, hata }: { q: FormSorusu; deger: stri
   return (
     <div className={`tc-alan${hata === undefined ? '' : ' tc-alan-hatali'}`}>
       <span className="tc-alan-etiket">{q.metin} <Rozet ton="pasif">{agirlikMetni(q.agirlik)}</Rozet></span>
-      <div className="tc-sp-rfq-olcek" role="radiogroup" aria-label={q.metin}>
+      <div className="tc-sp-rfq-olcek" role="radiogroup" aria-label={q.metin} aria-invalid={hata === undefined ? undefined : true}>
         {(Object.keys(PUAN_OLCEGI) as (keyof typeof PUAN_OLCEGI)[]).map((p) => (
           <button
             key={p} type="button" role="radio" aria-checked={deger === p} aria-label={`${p} ${PUAN_OLCEGI[p]}`}

@@ -6,7 +6,7 @@ import type { RfqAyrintisi } from '#paylasilan/sozlesme/siparisler-rfq.ts';
 import type { FormSablonlariCevabi } from '#paylasilan/sozlesme/siparisler-rfq-formu.ts';
 import { BildirimSaglayici } from '../../ortak/arayuz/index.ts';
 import { RfqFormSablonlari } from './RfqFormSablonlari.tsx';
-import { eskiSecenekCevabi } from './rfq-gorunum.ts';
+import { agirlikMetni, eskiSecenekCevabi, puanCumlesi } from './rfq-gorunum.ts';
 import { rfqFormBelgesi } from './rfq-pdf.ts';
 import { YAZAR, DEGERLENDIRICI, KARARCI, RFQ, KARAR_BEKLEYEN, SABLONLAR, json, sunucuKur, ac, yazmalar } from './test-ortak.tsx';
 
@@ -25,6 +25,14 @@ describe('3902 RFQ formları', () => {
     expect(eskiSecenekCevabi(soru, 'DDP')).toBe('DDP');
     expect(eskiSecenekCevabi(soru, null)).toBe('');
     expect(eskiSecenekCevabi({ ...soru, tip: 'metin' as const, secenekler: [] }, 'EXW')).toBe('EXW');
+  });
+
+  it('4058 a: puan cümlesi eşiğin altı, eşiği ve üstünü ayrı söyler; eşik yoksa öneri hesaplanmadı; ağırlık sözle', () => {
+    expect(puanCumlesi(3.5, '3.5', 'go')).toBe('Ağırlıklı puan 3,50 / 5 (1 çok zayıf, 5 çok iyi), eşik 3,50: puan eşikte, öneri GO.');
+    expect(puanCumlesi(3.51, '3.5', 'go')).toMatch(/puan eşiğin üstünde, öneri GO\.$/);
+    expect(puanCumlesi(3.49, '3.5', 'no-go')).toMatch(/puan eşiğin altında, öneri NO-GO\.$/);
+    expect(puanCumlesi(2, null, null)).toBe('Ağırlıklı puan 2,00 / 5 (1 çok zayıf, 5 çok iyi). Eşik tanımlı değil; öneri hesaplanmadı.');
+    expect([1, 2, 3, 10, null].map(agirlikMetni)).toEqual(['×1 normal', '×2 önemli', '×3 çok önemli', '×10 çok önemli', 'ağırlık —']);
   });
 
   it('RFQ sekmesinde şablonun soruları "Cevaplanmadı" görünür; yazar formu doldurur ve cevaplar anahtarla gider', async () => {
