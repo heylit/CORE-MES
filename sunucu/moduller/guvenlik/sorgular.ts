@@ -262,3 +262,91 @@ export function retSatirlari(db: Db, s: RetSuzgeci, dilim: Dilim): Promise<RetLi
     [s.neden, s.ara, s.kisiIdleri, dilim.sinir, dilim.atla],
   );
 }
+
+// --- Otomatik engel (4119 a) ---------------------------------------------------------------------------------------------------
+export interface EngelKaynaklari { etkin: Set<string>; sonEngel: Map<string, string> }
+
+// Cihaz kurallarının etkin kaynakları ve her kaynağın son engel anı (başlangıç ya da kaldırma, hangisi yeniyse). Kaydet kipindeki
+// kayıt da süresi boyunca etkindir: her tur yeni satır yazılmaz.
+export async function cihazEngelKaynaklari(db: Db, kurallar: readonly string[], anahtar: (kural: string, ip: string) => string): Promise<EngelKaynaklari> {
+  const satirlar = await db.sorgu<{ kural: string; ip: string; etkin: boolean; son: string }>(
+    `SELECT kural, ip, bool_or(kaldirildi IS NULL AND bitis > now()) AS etkin,
+            ${zamanMetni('max(greatest(basladi, coalesce(kaldirildi, basladi)))')} AS son
+       FROM guvenlik_engeli
+      WHERE kural = ANY($1::text[]) AND ip IS NOT NULL
+      GROUP BY kural, ip`,
+    [kurallar],
+  );
+  return {
+    etkin: new Set(satirlar.filter((r) => r.etkin).map((r) => anahtar(r.kural, r.ip))),
+    sonEngel: new Map(satirlar.map((r) => [anahtar(r.kural, r.ip), r.son])),
+  };
+}
+
+export async function engelEkle(
+  db: Db, e: { kural: string; kip: string; kapsam: string; ip: string | null; kisiId: number | null; sayi: number; sureSn: number },
+): Promise<{ id: number; bitis: string }> {
+  const r = await db.tek<{ id: number; bitis: string }>(
+    `INSERT INTO guvenlik_engeli (kural, kip, kapsam, ip, kisi_id, sayi, basladi, bitis)
+     VALUES ($1, $2, $3, $4, $5, $6, now(), now() + make_interval(secs => $7))
+     RETURNING id::int AS id, ${zamanMetni('bitis')} AS bitis`,
+    [e.kural, e.kip, e.kapsam, e.ip, e.kisiId, e.sayi, e.sureSn],
+  );
+  if (r === null) throw new Error('Engel yazılamadı.');
+  return r;
+}
+
+// Kapının uyguladığı engeller: engelle kipinde, kaldırılmamış, süresi sürmekte olan cihaz engelleri.
+export function uygulananCihazEngelleri(db: Db): Promise<{ ip: string; kapsam: 'tum' | 'giris'; bitis: string }[]> {
+  return db.sorgu(
+    `SELECT ip, kapsam, ${zamanMetni('bitis')} AS bitis FROM guvenlik_engeli
+      WHERE kip = 'engelle' AND kaldirildi IS NULL AND bitis > now() AND ip IS NOT NULL AND kapsam IN ('tum', 'giris')`,
+  );
+}
+
+export async function etkinEngelSay(db: Db): Promise<number> {
+  const r = await db.tek<{ sayi: number }>(
+    "SELECT count(*)::int AS sayi FROM guvenlik_engeli WHERE kip = 'engelle' AND kaldirildi IS NULL AND bitis > now()",
+  );
+  return r?.sayi ?? 0;
+}
+
+export interface EngelSatiri {
+  id: number; kural: string; kip: 'kaydet' | 'engelle'; kapsam: string; ip: string | null; kisiId: number | null; sayi: number;
+  basladi: string; bitis: string; durum: 'etkin' | 'bitti' | 'kaldirildi' | 'kayit'; kaldiranKisiId: number | null; kaldirildi: string | null;
+}
+
+const ENGEL_GORUNUM_SUZGECI = {
+  etkin: "kip = 'engelle' AND kaldirildi IS NULL AND bitis > now()",
+  hepsi: 'true',
+} as const;
+
+export async function engelSay(db: Db, gorunum: keyof typeof ENGEL_GORUNUM_SUZGECI): Promise<number> {
+  const r = await db.tek<{ sayi: number }>(`SELECT count(*)::int AS sayi FROM guvenlik_engeli WHERE ${ENGEL_GORUNUM_SUZGECI[gorunum]}`);
+  return r?.sayi ?? 0;
+}
+
+export function engelSatirlari(db: Db, gorunum: keyof typeof ENGEL_GORUNUM_SUZGECI, dilim: Dilim): Promise<EngelSatiri[]> {
+  return db.sorgu<EngelSatiri>(
+    `SELECT id::int AS id, kural, kip, kapsam, ip, kisi_id AS "kisiId", sayi, ${zamanMetni('basladi')} AS basladi, ${zamanMetni('bitis')} AS bitis,
+            CASE WHEN kip = 'kaydet' THEN 'kayit' WHEN kaldirildi IS NOT NULL THEN 'kaldirildi' WHEN bitis <= now() THEN 'bitti' ELSE 'etkin' END AS durum,
+            kaldiran_kisi_id AS "kaldiranKisiId", ${zamanMetni('kaldirildi')} AS kaldirildi
+       FROM guvenlik_engeli WHERE ${ENGEL_GORUNUM_SUZGECI[gorunum]}
+      ORDER BY basladi DESC, id DESC LIMIT $1 OFFSET $2`,
+    [dilim.sinir, dilim.atla],
+  );
+}
+
+// Yalnız uygulanmakta olan engel kaldırılır; biten, kaldırılmış ya da kaydet kipindeki satır null döner (404).
+export function engelKaldir(db: Db, id: number, kisiId: number): Promise<{ ip: string | null; kapsam: string } | null> {
+  return db.tek(
+    `UPDATE guvenlik_engeli SET kaldirildi = now(), kaldiran_kisi_id = $2
+      WHERE id = $1 AND kip = 'engelle' AND kaldirildi IS NULL AND bitis > now()
+      RETURNING ip, kapsam`,
+    [id, kisiId],
+  );
+}
+
+export async function eskiEngelleriSil(db: Db, gun: number): Promise<number> {
+  return (await db.sorgu('DELETE FROM guvenlik_engeli WHERE bitis < now() - make_interval(days => $1) RETURNING id', [gun])).length;
+}

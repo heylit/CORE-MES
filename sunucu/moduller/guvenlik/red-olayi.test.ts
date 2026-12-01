@@ -144,17 +144,19 @@ describe('guvenlik: reddedilen istekler, yeni sinyaller ve kritik alarm duyurusu
     const alarm = (await alarmlar()).find((a) => a.sinyal === 'adres-taramasi' && a.ip === '10.0.0.66');
     assert.equal(alarm?.onem, 'kritik');
     assert.equal(alarm?.gozlenenSayi, ADRES_TARAMASI.farkliYol);
-    assert.deepEqual(olaylar.filter((m) => m.includes('10.0.0.66')), [`CORE guvenlik alarmi: Adres taraması: 10.0.0.66 (${String(ADRES_TARAMASI.farkliYol)})`]);
+    // 4119 a: alarmla birlikte cihaz engeli de açılır (varsayılan Engelle); engelin kendi duyurusu ve bildirimi vardır (engel.test.ts).
+    const alarmOlaylari = () => olaylar.filter((m) => m.includes('10.0.0.66') && m.startsWith('CORE guvenlik alarmi'));
+    assert.deepEqual(alarmOlaylari(), [`CORE guvenlik alarmi: Adres taraması: 10.0.0.66 (${String(ADRES_TARAMASI.farkliYol)})`]);
 
     const bildirimler = await istek<{ satirlar: { tur: string; yol: string | null }[] }>('yonetici', 'GET', '/bildirimler');
-    assert.deepEqual(bildirimler.govde.satirlar.filter((b) => b.tur === 'guvenlik.kritik-alarm').map((b) => b.yol), ['/guvenlik/alarmlar']);
+    assert.deepEqual(bildirimler.govde.satirlar.filter((b) => b.tur === 'guvenlik.kritik-alarm').map((b) => b.yol).sort(), ['/guvenlik/alarmlar', '/guvenlik/oturumlar']);
     const mudurun = await istek<{ satirlar: { tur: string }[] }>('mudur', 'GET', '/bildirimler');
     assert.equal(mudurun.govde.satirlar.some((b) => b.tur === 'guvenlik.kritik-alarm'), false);
 
     // Koşul sürdükçe aynı alarm güncellenir; yeni duyuru gitmez.
     await istek(null, 'GET', '/tarama-yeni', '10.0.0.66');
     await tara();
-    assert.equal(olaylar.filter((m) => m.includes('10.0.0.66')).length, 1);
+    assert.equal(alarmOlaylari().length, 1);
   });
 
   test('saklama: satır değişmez, genç satır silinmez, boşaltılamaz; süresi geçeni tarama siler; sınır kod sabitiyle aynıdır', async () => {

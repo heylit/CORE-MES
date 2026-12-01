@@ -440,10 +440,10 @@ describe('guvenlik: alarm defteri, tarama ve uçlar (gerçek PostgreSQL, gerçek
     assert.deepEqual(okunamayan.sonHatalar, []);
   });
 
-  test('ayar denetimi (2164): sekiz madde sırasıyla, cevap şemaya uyar; bağlantılar yalnız açık/kapalı taşır', async () => {
+  test('ayar denetimi (2164, 4123): dokuz madde sırasıyla, cevap şemaya uyar; bağlantılar yalnız açık/kapalı taşır', async () => {
     const c = ayarDenetimiCevabi.parse((await istek('yonetici', 'GET', '/guvenlik/ayar-denetimi')).govde);
     assert.deepEqual(c.maddeler.map((m) => m.anahtar),
-      ['gece-yedegi', 'yedek-anahtari', 'yedek-diski', 'geri-yukleme', 'dis-baglantilar', 'ortam', 'calisan-surum', 'guncelleme-anahtari']);
+      ['gece-yedegi', 'yedek-anahtari', 'yedek-diski', 'geri-yukleme', 'dis-baglantilar', 'ortam', 'https', 'calisan-surum', 'guncelleme-anahtari']);
     assert.match(c.maddeler.find((m) => m.anahtar === 'dis-baglantilar')?.aciklama ?? '', /^Logo (açık|kapalı) · SmartES (açık|kapalı) · Etiket yazıcısı (açık|kapalı)$/);
   });
 
@@ -462,17 +462,26 @@ describe('guvenlik: alarm defteri, tarama ve uçlar (gerçek PostgreSQL, gerçek
       etiketYazicisi: () => false,
       ortam: () => 'canli',
       robotAnahtariVar: () => false,
+      https: () => ({ acik: true, sertifikaBitis: null }),
+      izlenenSertifika: () => ({ tanimli: false, bitis: null }),
     };
     const c = await o().vt.tx((db) => ayarDenetimi(db, kaynak));
-    assert.deepEqual(c.maddeler.map((m) => m.durum), ['uygun', 'uygun', 'uygun', 'uygun', 'bilgi', 'uygun', 'uygun', 'uygun']);
+    assert.deepEqual(c.maddeler.map((m) => m.durum), ['uygun', 'uygun', 'uygun', 'uygun', 'bilgi', 'uygun', 'uygun', 'uygun', 'uygun']);
+    // 4123: geliştirme kipi ve düz HTTP uyarıdır; vekil HTTPS'i bitiriyorsa düz kapı bilgi olarak geçer.
+    const gelistirme = await o().vt.tx((db) => ayarDenetimi(db, { ...kaynak, ortam: () => 'gelistirme', https: () => ({ acik: false, sertifikaBitis: null }) }));
+    assert.deepEqual(['ortam', 'https'].map((a) => gelistirme.maddeler.find((m) => m.anahtar === a)?.durum), ['uyari', 'uyari']);
+    const vekil = await o().vt.tx((db) => ayarDenetimi(db, {
+      ...kaynak, https: () => ({ acik: false, sertifikaBitis: null }), izlenenSertifika: () => ({ tanimli: true, bitis: null }),
+    }));
+    assert.equal(vekil.maddeler.find((m) => m.anahtar === 'https')?.durum, 'bilgi');
     const robot = await o().vt.tx((db) => ayarDenetimi(db, { ...kaynak, robotAnahtariVar: () => true }));
     assert.equal(robot.maddeler.find((m) => m.anahtar === 'ortam')?.durum, 'hata');
 
     const hata = (): never => { throw new Error('okunamadı'); };
     const okunamayan = await o().vt.tx((db) => ayarDenetimi(db, {
-      ...kaynak, yedek: async () => hata(), yedekDizini: async () => hata(), kanal: async () => hata(), calisan: async () => hata(), logo: hata, smartes: hata, etiketYazicisi: hata, ortam: hata,
+      ...kaynak, yedek: async () => hata(), yedekDizini: async () => hata(), kanal: async () => hata(), calisan: async () => hata(), logo: hata, smartes: hata, etiketYazicisi: hata, ortam: hata, https: hata, izlenenSertifika: hata,
     }));
-    assert.deepEqual(okunamayan.maddeler.map((m) => m.durum), Array(8).fill('bilinmiyor'));
+    assert.deepEqual(okunamayan.maddeler.map((m) => m.durum), Array(9).fill('bilinmiyor'));
   });
 
   test('zamanlanmış iş: tarama her dakika koşan iş olarak bulunur; tek turu durum satırını yazar', async () => {

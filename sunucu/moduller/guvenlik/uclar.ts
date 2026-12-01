@@ -2,7 +2,7 @@ import { uc } from '#cekirdek/uc.ts';
 import { ikinciMenuSayacSemasi } from '#paylasilan/ikinci-menu.ts';
 import {
   alarmKapatGovdesi, alarmListeCevabi, ayarDenetimiCevabi, alarmListeSorgusu, alarmOnaylaGovdesi, alarmSemasi, girisListeCevabi, girisListeSorgusu,
-  guvenlikKimligi, kilitAcCevabi, kilitAcGovdesi, kilitListeCevabi, kilitListeSorgusu, korumaCevabi, kurallarCevabi, oturumKapatCevabi, oturumKapatGovdesi, oturumListeSorgusu, oturumlarCevabi,
+  engelKaldirGovdesi, engelListeCevabi, engelListeSorgusu, guvenlikKimligi, kilitAcCevabi, kilitAcGovdesi, kilitListeCevabi, kilitListeSorgusu, korumaCevabi, kurallarCevabi, oturumKapatCevabi, oturumKapatGovdesi, oturumListeSorgusu, oturumlarCevabi,
   ozetCevabi, retListeCevabi, retListeSorgusu, sunucuDurumuCevabi,
 } from '#paylasilan/sozlesme/guvenlik.ts';
 import * as servis from './servis.ts';
@@ -66,5 +66,16 @@ export const uclar = [
   uc({ yontem: 'GET', yol: '/guvenlik/sunucu-durumu', yetki: 'guvenlik.oku', cevap: sunucuDurumuCevabi, isle: ({ db }) => servis.sunucuDurumu(db) }),
   // Ayar denetimi (2164): yalnız okur; okuma guvenlik.oku, Durum sayfasıyla aynı.
   uc({ yontem: 'GET', yol: '/guvenlik/ayar-denetimi', yetki: 'guvenlik.oku', cevap: ayarDenetimiCevabi, isle: ({ db }) => servis.ayarDenetimi(db) }),
+  // Otomatik engeller (4119 a): okuma guvenlik.oku; kaldırma kilit açma gibi guvenlik.yonet (yeni işlem yok).
+  uc({
+    yontem: 'GET', yol: '/guvenlik/engeller', yetki: 'guvenlik.oku', sorgu: engelListeSorgusu, cevap: engelListeCevabi,
+    isle: ({ db, sorgu }) => servis.engelListesi(db, sorgu),
+  }),
+  // Kaldırma durum komutudur: yinelenen istek kaldıracak engel bulamaz, 404 alır.
+  uc({
+    yontem: 'POST', yol: '/guvenlik/engeller/:id/kaldir', yetki: 'guvenlik.yonet', parametre: guvenlikKimligi, govde: engelKaldirGovdesi,
+    cevap: oturumKapatCevabi,
+    isle: ({ db, kullanici, parametre }) => servis.engelKaldir(db, kullanici.id, parametre.id),
+  }),
   uc({ yontem: 'GET', yol: '/guvenlik/kurallar', yetki: 'guvenlik.oku', cevap: kurallarCevabi, isle: ({ db }) => servis.kurallar(db) }),
 ];

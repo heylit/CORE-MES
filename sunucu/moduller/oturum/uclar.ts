@@ -1,4 +1,5 @@
-import { yetkiYok } from '#cekirdek/hata.ts';
+import { ENGEL_ILETISI, cihazEngeliBul } from '#cekirdek/cihaz-engeli.ts';
+import { cokIstek, yetkiYok } from '#cekirdek/hata.ts';
 import { uc } from '#cekirdek/uc.ts';
 import {
   cikisCevabi, girisCevabi, girisGovdesi,
@@ -20,6 +21,12 @@ import {
   cihazBagiDaveti, cihazBaginiKaydet, cihazBaginiYenile, acikOturumlarim, digerOturumlarimiKapat,
 } from './servis.ts';
 import type { Simdi } from './sorgular.ts';
+
+// Otomatik cihaz engeli (4119 a, Güvenlik Merkezi kararı): engellenen cihazdan giriş ve ilk PIN reddedilir. Kayıtlı ortak cihaz
+// muaftır (muafiyet çekirdeğin listesindedir); kartla giriş zaten yalnız kayıtlı cihazdadır. Cevap kapının cevabıyla aynıdır.
+function girisEngeliniDenetle(istek: IstekBilgisi): void {
+  if (cihazEngeliBul(istek.ip, 'giris', (ad) => istek.cerez(ad)) !== null) throw cokIstek(ENGEL_ILETISI);
+}
 
 // Yeni oturum çerezi ve tarayıcıya cihaz bağı daveti (2226-6 a); önceki oturumun bağ çerezi artık geçmez, silinir.
 function oturumCereziYaz(istek: IstekBilgisi, anahtar: string, azamiSn: number): void {
@@ -50,6 +57,7 @@ export function oturumUclari(simdi: () => Simdi = () => null) {
       govde: girisGovdesi,
       cevap: girisCevabi,
       isle: async ({ db, govde, istek, gunluk }) => {
+        girisEngeliniDenetle(istek);
         const sonuc = await girisYap(db, { ...govde, ip: istek.ip, tarayici: istek.tarayici, gunluk }, simdi());
         if (sonuc.anahtar === null) return { kullanici: null, pinBelirlenecek: true as const };
         await sinirliGirisiDenetle(db, sonuc.kullanici, istek.cerez(CIHAZ_CEREZI));
@@ -83,6 +91,7 @@ export function oturumUclari(simdi: () => Simdi = () => null) {
       govde: pinBelirleGovdesi,
       cevap: oturumCevabi,
       isle: async ({ db, govde, istek, gunluk }) => {
+        girisEngeliniDenetle(istek);
         const { anahtar, kullanici } = await ilkPiniBelirle(db, { ...govde, ip: istek.ip, tarayici: istek.tarayici, gunluk }, simdi());
         await sinirliGirisiDenetle(db, kullanici, istek.cerez(CIHAZ_CEREZI));
         await cikisYap(db, istek.cerez(CEREZ_ADI));

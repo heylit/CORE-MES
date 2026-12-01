@@ -1,4 +1,14 @@
-import type { AyarTanimi } from '../ayar-tanimi.ts';
+import type { AyarSecenegi, AyarTanimi } from '../ayar-tanimi.ts';
+
+// Otomatik engel kipi (4119 a): her kural ayrı açılır. Kayıtlı ortak cihaz, VPN aralığı ve yöneticinin açık oturumlu cihazı
+// engellenmez; her engel Güvenlik Merkezi > Oturumlar ve kilitler > Otomatik engeller bölümünden tek tuşla kaldırılır.
+export const ENGEL_KIPLERI = ['kapali', 'kaydet', 'engelle'] as const;
+export type EngelKipi = (typeof ENGEL_KIPLERI)[number];
+const ENGEL_SECENEKLERI: readonly AyarSecenegi[] = [
+  { deger: 'kapali', etiket: 'Kapalı' },
+  { deger: 'kaydet', etiket: 'Yalnız kaydet' },
+  { deger: 'engelle', etiket: 'Engelle' },
+];
 
 // Güvenlik Merkezi'nin ayarları: değeri ayarlar modülü saklar, guvenlik taraması okur.
 export const GUVENLIK_AYARLARI = {
@@ -23,5 +33,21 @@ export const GUVENLIK_AYARLARI = {
     ondalik: 0,
     baslik: 'Çok oturum alarmı eşiği',
     aciklama: 'Bir kişinin aynı anda bu kadar ya da daha çok geçerli oturumu olursa Güvenlik Merkezi orta önemli alarm açar. Bilgisayar, tablet ve telefonu birlikte kullanan kişiler yanlış alarm üretiyorsa yükseltin.',
+  },
+  'guvenlik.engel-adres-taramasi': {
+    modul: 'guvenlik',
+    tur: 'secim',
+    varsayilan: 'engelle',
+    secenekler: ENGEL_SECENEKLERI,
+    baslik: 'Otomatik engel: adres taraması',
+    aciklama: 'Bir cihaz 15 dakikada 5 ya da daha çok farklı var olmayan adres isterse o cihazın bütün istekleri 60 dakika reddedilir. Yalnız kaydet: engel uygulanmaz, Güvenlik Merkezi Otomatik engeller listesine yazılır. Kayıtlı ortak cihaz, VPN aralığı ve yöneticinin açık oturumlu cihazı engellenmez.',
+  },
+  'guvenlik.engel-cok-ad': {
+    modul: 'guvenlik',
+    tur: 'secim',
+    varsayilan: 'engelle',
+    secenekler: ENGEL_SECENEKLERI,
+    baslik: 'Otomatik engel: bir cihazdan çok adla giriş',
+    aciklama: 'Bir cihazdan 1 saatte 3 ya da daha çok farklı kullanıcı adıyla hatalı giriş olursa o cihazdan giriş 30 dakika reddedilir. Yalnız kaydet: engel uygulanmaz, Güvenlik Merkezi Otomatik engeller listesine yazılır. Kayıtlı ortak cihaz, VPN aralığı ve yöneticinin açık oturumlu cihazı engellenmez.',
   },
 } as const satisfies Record<string, AyarTanimi>;

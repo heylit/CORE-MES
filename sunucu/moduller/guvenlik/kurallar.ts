@@ -1,5 +1,6 @@
 import { adresAraliktaMi } from '#paylasilan/ag-araligi.ts';
 import type { AgAraligi } from '#paylasilan/ag-araligi.ts';
+import type { EngelKipi } from '#paylasilan/ayarlar/guvenlik.ts';
 import type { GuncellemeKanali, PaketTaramasi, YedekDurumu } from '#paylasilan/sozlesme/ayarlar.ts';
 import type { AlarmDurumu, AyarDenetimiDurumu, KorumaDurumu, Onem, RetNedeni, Sinyal } from '#paylasilan/sozlesme/guvenlik.ts';
 import type { DiskDurumu, GeriYuklemeDenemesi } from '#paylasilan/sozlesme/saglik.ts';
@@ -328,7 +329,7 @@ export function adresTaramasiBulgulari(satirlar: readonly CihazTaramaOzeti[]): B
     .map((r) => bulgu('adres-taramasi', { kullaniciAdi: null, ip: r.ip, kisiId: null }, r.farkliYol, r.sonRet));
 }
 
-// 1362 a, 1365 a: kritik alarm yöneticiye bildirilir ve olay günlüğüne yazılır; otomatik engel yoktur.
+// 1365 a: kritik alarm yöneticiye bildirilir ve olay günlüğüne yazılır. Otomatik engel ayrıdır (4119 a, aşağıda).
 export const duyurulurMu = (b: Pick<Bulgu, 'onem'>): boolean => b.onem === 'kritik';
 
 export function alarmDuyuruMetni(b: Pick<Bulgu, 'sinyal' | 'kullaniciAdi' | 'ip' | 'sayi'>, kisiAdi: string | null): string {
@@ -393,9 +394,16 @@ export function disBaglantiDenetimi(b: DisBaglantilar): AyarSonucu {
   };
 }
 
-// Test robotu anahtarı canlı ortamda bulunmaz (ADR 0019); bulunursa hatadır.
+// Test robotu anahtarı canlı ortamda bulunmaz (ADR 0019); bulunursa hatadır. Geliştirme kipi uyarıdır (4123): bu kipte kapı bütün
+// ağa açılır ve oturum çerezi şifreli bağlantı istemez; gerçek veriyle bu kipte çalışan sunucu "bilgi" diye geçilmemeli.
 export function ortamDenetimi(ortam: string | null, robotAnahtariVar: boolean): AyarSonucu {
   if (ortam === null) return BILINMIYOR('Çalışma ortamı okunamadı.');
+  if (ortam === 'gelistirme') {
+    return {
+      durum: 'uyari',
+      aciklama: 'Geliştirme kipi: uygulama kapısı bütün ağa açık, oturum çerezi şifreli bağlantı istemiyor. Gerçek veri varsa ortamı canlı yapın (TMIV2_ORTAM=canli).',
+    };
+  }
   if (ortam !== 'canli') return { durum: 'bilgi', aciklama: `Canlı olmayan ortam (${ortam}).` };
   if (robotAnahtariVar) return { durum: 'hata', aciklama: 'Canlı ortamda test robotu anahtarı tanımlı; kaldırılmalı.' };
   return { durum: 'uygun', aciklama: 'Canlı; test robotu anahtarı tanımlı değil.' };
@@ -417,6 +425,15 @@ export function calisanSurumDenetimi(
   return { durum: 'uygun', aciklama: `${bas} · paket taramasında kritik ya da yüksek açık yok` };
 }
 
+// 4123: düz HTTP'de parola, PIN ve oturum çerezi ağda açık gider. HTTPS'i önündeki vekil bitiriyorsa (izlenen sertifika tanımlı)
+// kapı düz HTTP olsa da bağlantı şifrelidir; bu durum bilgi olarak geçer.
+export function httpsDenetimi(h: HttpsBilgisi | null, vekilSertifikasi: boolean | null): AyarSonucu {
+  if (h === null) return BILINMIYOR('HTTPS ayarı okunamadı.');
+  if (h.acik) return { durum: 'uygun', aciklama: 'Arayüz kapısı HTTPS ile sunuluyor.' };
+  if (vekilSertifikasi === true) return { durum: 'bilgi', aciklama: 'Kapı düz HTTP; HTTPS önündeki vekilde bitiyor (izlenen sertifika tanımlı).' };
+  return { durum: 'uyari', aciklama: 'Düz HTTP: parola, PIN ve oturum çerezi ağda şifresiz gider. HTTPS kurun (kurulum/https.md).' };
+}
+
 export function guncellemeAnahtariDenetimi(kanal: GuncellemeKanali | null): AyarSonucu {
   switch (kanal) {
     case null: return BILINMIYOR('Güncelleme kanalı okunamadı.');
@@ -425,4 +442,76 @@ export function guncellemeAnahtariDenetimi(kanal: GuncellemeKanali | null): Ayar
     case 'anahtar-yok': return { durum: 'uyari', aciklama: 'Anahtar tanımlı değil; güncelleme paketi yüklenemez.' };
     case 'dizin-yok': return { durum: 'uyari', aciklama: 'Güncelleme klasörü tanımlı değil; güncelleme paketi yüklenemez.' };
   }
+}
+
+// --- Otomatik engel (4119 a; 1362 a'nın yerine) -----------------------------------------------------------------------------------
+// Engel, alarmı açan bulgunun kendisinden doğar: eşik alarm kuralıyla aynıdır, ayrı sayım yoktur. Kip Sistem Ayarları'ndandır.
+export interface CihazEngelKurali { sinyal: Sinyal; kapsam: 'tum' | 'giris'; sureSn: number; ayar: 'guvenlik.engel-adres-taramasi' | 'guvenlik.engel-cok-ad' }
+
+export const CIHAZ_ENGEL_KURALLARI = {
+  'adres-taramasi': { sinyal: 'adres-taramasi', kapsam: 'tum', sureSn: 60 * 60, ayar: 'guvenlik.engel-adres-taramasi' },
+  'cok-ad': { sinyal: 'yayilan-deneme', kapsam: 'giris', sureSn: 30 * 60, ayar: 'guvenlik.engel-cok-ad' },
+} as const satisfies Record<string, CihazEngelKurali>;
+export type CihazEngelKuralAdi = keyof typeof CIHAZ_ENGEL_KURALLARI;
+export const CIHAZ_ENGEL_KURAL_ADLARI = Object.keys(CIHAZ_ENGEL_KURALLARI) as CihazEngelKuralAdi[];
+
+// Ayarda tanınmayan değer engel koymaz (kapalı sayılır): yanlış engel üretimi durdurur, eksik engel yalnız alarmda kalır.
+export const engelKipiCoz = (deger: unknown): EngelKipi => (deger === 'kaydet' || deger === 'engelle' ? deger : 'kapali');
+
+export interface CihazEngelAdayi { kural: CihazEngelKuralAdi; kip: 'kaydet' | 'engelle'; kapsam: 'tum' | 'giris'; ip: string; sayi: number; sureSn: number }
+
+export const engelKaynakAnahtari = (kural: string, ip: string): string => JSON.stringify([kural, ip]);
+
+// Muafiyet (kurgu ortak kuralı): VPN aralığı kişiyi ayırt etmez; yöneticinin açık oturumu olan cihaz engellenirse engeli kaldıracak
+// kişi de dışarıda kalır. Kayıtlı ortak cihaz kapıda (çerezle) muaftır, adresle değil: aynı adresteki kayıtsız istek engellenir.
+export const SUREKLI_MUAF_ADRESLER: readonly string[] = ['127.0.0.1', '::1'];
+
+export function cihazMuafMi(ip: string, vpn: readonly AgAraligi[], yoneticiAdresleri: ReadonlySet<string>): boolean {
+  return yoneticiAdresleri.has(ip) || (vpn.length > 0 && adresAraliktaMi(ip, vpn));
+}
+
+// Aynı kaynağa etkin engel (ya da kaydet kipinde süresi sürmekte olan kayıt) varsa yenisi yazılmaz. Engel bittikten ya da
+// kaldırıldıktan sonra yeni engel yalnız o andan sonra görülen olayla gelir: kaldırılan engel aynı eski olaylarla dakikasında
+// geri gelmez (K27 a ile aynı ilke). sonEngel: kaynağın son engelinin başlangıç ya da kaldırılma anının yenisi.
+export function cihazEngelAdaylari(
+  bulgular: readonly Bulgu[],
+  kipler: Readonly<Record<CihazEngelKuralAdi, EngelKipi>>,
+  kaynak: { etkin: ReadonlySet<string>; sonEngel: ReadonlyMap<string, string> },
+  muafMi: (ip: string) => boolean,
+): CihazEngelAdayi[] {
+  const adaylar: CihazEngelAdayi[] = [];
+  for (const kural of CIHAZ_ENGEL_KURAL_ADLARI) {
+    const tanim = CIHAZ_ENGEL_KURALLARI[kural];
+    const kip = kipler[kural];
+    if (kip === 'kapali') continue;
+    for (const b of bulgular) {
+      if (b.sinyal !== tanim.sinyal || b.ip === null) continue;
+      const anahtar = engelKaynakAnahtari(kural, b.ip);
+      if (kaynak.etkin.has(anahtar)) continue;
+      const son = kaynak.sonEngel.get(anahtar);
+      if (son !== undefined && an(b.sonOlay) <= an(son)) continue;
+      if (muafMi(b.ip)) continue;
+      adaylar.push({ kural, kip, kapsam: tanim.kapsam, ip: b.ip, sayi: b.sayi, sureSn: tanim.sureSn });
+    }
+  }
+  return adaylar;
+}
+
+export const ENGEL_BASLIKLARI: Readonly<Record<CihazEngelKuralAdi, string>> = {
+  'adres-taramasi': 'Adres taraması yapan cihaz engellendi',
+  'cok-ad': 'Çok adla giriş deneyen cihazın girişi engellendi',
+};
+
+export function engelDuyuruMetni(a: Pick<CihazEngelAdayi, 'ip' | 'sayi' | 'sureSn'>): string {
+  return `${a.ip} (${String(a.sayi)}); ${String(a.sureSn / 60)} dakika. Güvenlik Merkezi > Oturumlar ve kilitler > Otomatik engeller'den kaldırılabilir.`;
+}
+
+// Koruma maddesi: en az bir kural engelliyorsa açık; yalnız kaydediyorsa uyarı (engel yok, ölçüm var); hepsi kapalıysa kapalı.
+export function otomatikEngelMaddesi(kipler: readonly EngelKipi[], etkinEngel: number): KorumaDegeri {
+  const deger = `${String(etkinEngel)} etkin engel`;
+  if (kipler.includes('engelle')) {
+    return { durum: 'acik', deger, aciklama: 'Eşiği aşan cihaz süreyle engellenir; kayıtlı ortak cihaz, VPN aralığı ve yönetici cihazı engellenmez.' };
+  }
+  if (kipler.includes('kaydet')) return { durum: 'uyari', deger, aciklama: 'Otomatik engel yalnız kaydediyor; engel uygulanmıyor.' };
+  return { durum: 'kapali', deger, aciklama: 'Otomatik engel kapalı; alarm yalnız duyurur.' };
 }
