@@ -6,7 +6,7 @@ import {
   cagriTonu, cubukDugmeleri, durumDugmeleri, sabitDugmeler, numuneAraligi, durusOnerileri, hurdaUyarisi, kalanSure, kaliteIstasyonuNumuneleri, kontrolTakvimi, lotKarariEksigi, lotKarariOku, lotSayisi, tonDurumu, vardiyaHesabi, vardiyaOzeti, type VardiyaOzetGirdisi,
   uzakKendiligindenAcilir, sekmeKarari,
   isBasladiMi, basladiIletisi, sahaDevriIletisi,
-  numuneBildirimi,
+  numuneBildirimi, bildirimGorevi,
 } from './kurallar.ts';
 import type { Is, KontrolTakvimi } from './tipler.ts';
 
@@ -315,5 +315,17 @@ describe('Numune kalitede bildirimi (Bildirimler satırı)', () => {
     expect(numuneBildirimi({ pendingReq: { id: 1 }, pendingItems: [1, 2, 3, 4] })).toBe('Numune kalitede · 4 ölçü');
     expect(numuneBildirimi({ pendingReq: { id: 1 }, pendingItems: null })).toBe('Numune kalitede · 0 ölçü');
     expect(numuneBildirimi({ pendingReq: null, pendingItems: [1] })).toBeNull();
+  });
+});
+
+describe('4051: bilgi görevi üstteki Bildirimler satırında', () => {
+  it('eylemsiz ve anahtarlı sessiz görev bildirimdir; eylemli görev ve boş istasyon Şimdi yuvasında kalır', () => {
+    expect(bildirimGorevi({ quiet: true, act: null, key: 'pend' })).toBe(true);
+    expect(bildirimGorevi({ quiet: true, act: null, key: 'kbt' })).toBe(true);
+    expect(bildirimGorevi({ quiet: true, key: 'ilk' })).toBe(true);
+    expect(bildirimGorevi({ quiet: true })).toBe(false);
+    expect(bildirimGorevi({ quiet: true, act: 'prepnext', key: 'prep' })).toBe(false);
+    expect(bildirimGorevi({ act: null, key: 'beklet' })).toBe(false);
+    expect(bildirimGorevi(null)).toBe(false);
   });
 });

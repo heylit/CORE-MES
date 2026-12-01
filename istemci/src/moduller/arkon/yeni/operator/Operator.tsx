@@ -77,7 +77,7 @@ import {
   type EkranSekmesi,
   hataliNedenleri, hataliUstSiniri, sekmeKarari,
   isBasladiMi, basladiIletisi, BASLADI_ILETI_SURESI_MS, paketIletisiYenilemeIster, GIZLI_SAAT_MS, sahaDevriIletisi,
-  numuneBildirimi,
+  bildirimGorevi, numuneBildirimi,
 } from './kurallar.ts';
 import {
   BilgiCipi, CagriCipi, etiketSayisi, DurumDugmeleri, EtkinKart, GorevKarti, IsEtiketleri, IsSatiri, Konfeti, NumuneSeridi, PlanBandi,
@@ -1556,7 +1556,9 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
   if (bekletme && task?.key !== 'beklet') uyarilar.push({ anahtar: 'beklet', simge: 'clock', metin: `Emir beklemede · ${bekletme}`, ton: 'durakli' });
   if (durduranlar.length > 0) uyarilar.push({ anahtar: 'hz', simge: 'x', metin: `Başlatılamaz · eksik: ${durduranlar.map((x) => HAZIRLIK_MADDE_BILGISI[x.madde].ad).join(', ')}`, ton: 'durdu' });
   const numuneMetni = numuneBildirimi(o);
-  if (numuneMetni) uyarilar.push({ anahtar: 'numune', simge: 'target', metin: numuneMetni, ton: 'sirada' });
+  // 4051: bilgi görevi Şimdi yuvasında çizilmez, burada görünür; numune görevi numune bildiriminin yerine geçer (aynı bilgiyi iki kez yazmaz).
+  if (task && bildirimGorevi(task)) uyarilar.push({ anahtar: `gorev:${task.key ?? ''}`, simge: task.icon, metin: task.t, ton: task.key === 'pend' ? 'sirada' : 'ayar' });
+  if (numuneMetni && !(task && bildirimGorevi(task) && task.key === 'pend')) uyarilar.push({ anahtar: 'numune', simge: 'target', metin: numuneMetni, ton: 'sirada' });
   if (hazirlikUyarisi(o.pkg)) uyarilar.push({ anahtar: 'hazirlik', simge: 'alert', metin: hazirlikUyarisi(o.pkg)!, ton: 'ayar' });
   if (sahaDevri) uyarilar.push({ anahtar: 'saha', simge: 'user', metin: sahaDevri, ton: 'durakli' });
   if (planliDurus) {
@@ -1675,7 +1677,7 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
   const simdiSeridi = (mobil: boolean) => {
     const sr = kaliteGorunumu ? null : serit;
     // 3760: SmartES'ten üretilen işte başlat, bitir gibi görevler terminalden yapılamaz; Şimdi yuvasında düğme olarak çıkmaz.
-    const g = (!mobil && o.state === 'queued' && task?.act === 'start') || (smartesIs && typeof task?.act === 'string' && URETIM_EYLEMLERI.includes(task.act)) ? null : task;
+    const g = bildirimGorevi(task) || (!mobil && o.state === 'queued' && task?.act === 'start') || (smartesIs && typeof task?.act === 'string' && URETIM_EYLEMLERI.includes(task.act)) ? null : task;
     // 3583: Şimdi yuvası görev olmasa da yerinde durur; yükseklik görevin gelip gitmesiyle oynamaz.
     return <div className="tc-ay1-simdi" data-bos={g || sr ? undefined : ''}>{g ? gorev(mobil, sr) : sr}{!g && !sr && !task ? <p className="tc-ay1-soluk"><Simge ad="clock" boyut="k" />Şimdi: görev yok</p> : null}</div>;
   };
