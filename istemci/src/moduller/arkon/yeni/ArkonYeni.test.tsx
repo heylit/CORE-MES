@@ -4,7 +4,7 @@ import { rotalariTopla } from '../../../ortak/rota/kesif.ts';
 import { YENI_EKRAN_ILETISI } from '../../../ortak/rota/yeni-ekran.tsx';
 import { eskiAdresinYenisi, rotalar } from '../rotalar.tsx';
 import { baglantiOzeti } from './ortak/BaglantiDurumu.tsx';
-import { yalnizMalKabul, yalnizYukle } from './ArkonYeni.tsx';
+import { sayfaAcilabilir, yalnizMalKabul, yalnizYukle } from './ArkonYeni.tsx';
 import { SAYFALAR, SAYFA_DISI, arkonGirisSayfasi, sekmeMaddeleri } from './sayfalar.ts';
 import { arkonAc, KAPISIZ, OPERATOR, sunucuKur, YONETICI, type Deneme } from './test-ortak.tsx';
 import { YENI_EKRAN_ISLEMI } from '../../../ortak/rota/yeni-ekran.tsx';
@@ -361,6 +361,13 @@ describe('4082: Kuyruk yetkisiyle Üretim Hazırlık', () => {
   it('giriş sayfası: yalnız Kuyruk yetkisi olan Plan Kuyruğu\'ndan girer, terminale yönlenmez', () => {
     expect(arkonGirisSayfasi('operator', KUYRUKCU.kullanici.islemler)).toBe('planlama');
     expect(arkonGirisSayfasi('operator', OPERATOR.kullanici.islemler)).toBe('operator');
+  });
+
+  it('sayfa içi bağlantı kuralı (sayfaAcilabilir): Plan Kuyruğu Kuyruk yetkisiyle Arkon sayfa yetkisi olmadan açılır, öteki sayfalar açılmaz', () => {
+    const arkonGormez = () => false;
+    expect(sayfaAcilabilir('planlama', sekmeMaddeleri(), ['sayfa.kuyruk'], arkonGormez)).toBe(true);
+    expect(sayfaAcilabilir('pano', sekmeMaddeleri(), ['sayfa.kuyruk', 'arkon.amir'], () => true)).toBe(false);
+    expect(sayfaAcilabilir('planlama', sekmeMaddeleri(), ['sayfa.arkon', 'arkon.operator'], arkonGormez)).toBe(false);
   });
 
   it('operatör kök adreste Plan Kuyruğu\'nu salt okunur açar', async () => {
