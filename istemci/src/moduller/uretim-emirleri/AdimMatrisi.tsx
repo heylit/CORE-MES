@@ -104,6 +104,14 @@ export function AdimMatrisi() {
   const sayim = statu === '' ? null : secimiSay(seciliKalemler, statu);
 
   useEffect(() => () => { if (sonSayac.current !== null) clearTimeout(sonSayac.current); }, []);
+  // 4076-1: panel matrisin altında akışta açılır; seçili hücre ve panel birlikte görünsün diye ikisi de görünür alana kaydırılır.
+  const aktifAnahtar = aktifKalem?.anahtar ?? null;
+  useEffect(() => {
+    if (aktifAnahtar === null || genislik === 'dar') return;
+    const hucre = [...document.querySelectorAll<HTMLElement>('[data-am-k]')].find((e) => e.dataset.amK === aktifAnahtar);
+    hucre?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+    document.querySelector<HTMLElement>('.tc-am-govde > .tc-am-panel')?.scrollIntoView?.({ block: 'nearest' });
+  }, [aktifAnahtar, genislik]);
 
   const yenile = async () => {
     await Promise.all([
@@ -415,7 +423,7 @@ export function AdimMatrisi() {
   const farkVar = emirler.some((e) => e.adimlar.some((a) => a.sablondanFark > 0));
   const lejant = [...new Set(emirler.flatMap((e) => e.adimlar.map((a) => gorunenStatu(a))))];
   return (
-    <div className={`tc-am tc-am-${genislik}`}>
+    <div className={`tc-am tc-am-${genislik}${aktifKalem === null ? '' : ' tc-am-acik'}`}>
       <div className="tc-am-mercek" role="group" aria-label="Mercek">
         <span className="tc-am-mercek-ad">Mercek</span>
         <Dugme aria-pressed={mercek === 'durum'} simge="gauge" onClick={() => { mercekSec('durum'); }}>Durum</Dugme>

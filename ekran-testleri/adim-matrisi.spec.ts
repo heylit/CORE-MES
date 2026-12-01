@@ -115,9 +115,20 @@ test.describe('kalite (yalniz okur)', () => {
 test('Panel: matrisin altında tam genişlikte, ekranın yarısını geçmez; gerekmeyen maddeler katlı', async ({ page, ac }) => {
   await ac('/adim-durumu');
   const { width: genislik, height: yukseklik } = page.viewportSize() ?? { width: 0, height: 0 };
-  await page.getByRole('table').getByRole('button', { name: /^\S+, OP \d+/ }).first().click();
+  const hucre = page.getByRole('table').getByRole('button', { name: /^\S+, OP \d+/ }).first();
+  await hucre.click();
   const panel = page.getByRole('complementary', { name: 'Adım ayrıntısı' });
   await expect(panel).toBeVisible();
+  if (genislik >= 768) {
+    // Arayüz 2 bakışı: panel matrisi örtmez; seçili hücre panel açıkken görünür ve tıklanabilir kalır, panelin başı da ekrandadır.
+    await expect.poll(async () => hucre.evaluate((h) => {
+      const k = h.getBoundingClientRect();
+      const ust = document.elementFromPoint(k.left + k.width / 2, k.top + k.height / 2);
+      return ust !== null && h.contains(ust);
+    }), { message: 'seçili hücre örtülmez' }).toBe(true);
+    const ph = await panel.boundingBox();
+    expect(ph?.y ?? yukseklik, 'panelin başı ekranda').toBeLessThan(yukseklik);
+  }
   const maddeler = panel.getByRole('region', { name: 'Hazırlık maddeleri' });
   if (genislik < 768) await expect(maddeler).toBeVisible();
   else {
