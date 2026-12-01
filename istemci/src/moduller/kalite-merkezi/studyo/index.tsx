@@ -240,6 +240,11 @@ export function ResimVeModeller({ veri, yetki, gecis, gecisTamam, atolye, ustEyl
   const isAdres = adres.get('is');
   const isIstenen = IS_SEKMELERI.find((k) => k === isAdres) ?? null;
   const isSekme: IsSekmesi = isIstenen !== null && (resimMi || !RESIM_SEKMELERI.includes(isIstenen)) ? isIstenen : resimMi ? 'kp' : 'numune';
+  // Açılmış sekmeler gizli kalır, kapanmaz: matris, kontrol planı, MSA ve grup taslağı sekme değişince kaybolmaz. Başka resme geçince sıfırlanır.
+  const [ziyaret, ziyaretYaz] = useState<{ resim: number | undefined; sekmeler: readonly IsSekmesi[] }>(() => ({ resim: resim?.id, sekmeler: [isSekme] }));
+  if (ziyaret.resim !== resim?.id) ziyaretYaz({ resim: resim?.id, sekmeler: [isSekme] });
+  else if (!ziyaret.sekmeler.includes(isSekme)) ziyaretYaz({ resim: ziyaret.resim, sekmeler: [...ziyaret.sekmeler, isSekme] });
+  const acikPaneller = ziyaret.sekmeler.filter((k) => resimMi || !RESIM_SEKMELERI.includes(k));
   const isRef = useRef<HTMLElement>(null);
   const isSec = (k: IsSekmesi) => {
     const y = new URLSearchParams(adres);
@@ -250,7 +255,7 @@ export function ResimVeModeller({ veri, yetki, gecis, gecisTamam, atolye, ustEyl
   // Balon -> satır: açık tabloda balonun satırları işaretlenir ve görünür alana kaydırılır (tablo geç yüklenebilir: değişiklik izlenir).
   const kayanBalon = useRef<number | null>(null);
   useEffect(() => {
-    const panel = isRef.current?.querySelector('[role="tabpanel"]');
+    const panel = isRef.current?.querySelector('[role="tabpanel"]:not([hidden])');
     if (!panel) return undefined;
     const isaretle = () => {
       const bagli = seciliBalon !== null && BALONLU_SEKMELER.includes(isSekme);
@@ -422,15 +427,16 @@ export function ResimVeModeller({ veri, yetki, gecis, gecisTamam, atolye, ustEyl
           <section ref={isRef} className="km-st-is" aria-label="Çalışma alanı">
             <Sekmeler etiket="Çalışma alanı" kimlik="km-st-is" sekmeler={isSekmeleri} secili={isSekme} sec={isSec} />
             {/* Satıra basmak resimde balonu seçer; aynı iş klavyede satırdaki ilk düğmeyle ya da balon numarasıyla resimden yapılır. */}
-            <div role="tabpanel" id={panelKimligi('km-st-is', isSekme)} aria-labelledby={sekmeKimligi('km-st-is', isSekme)} className="km-st-is-panel"
-              data-balonlu={BALONLU_SEKMELER.includes(isSekme) ? '' : undefined} onClick={satirdanBalon}>
-              {isSekme === 'gruplar' ? (
+            {acikPaneller.map((k) => (
+            <div key={k} role="tabpanel" id={panelKimligi('km-st-is', k)} aria-labelledby={sekmeKimligi('km-st-is', k)} className="km-st-is-panel" hidden={k !== isSekme}
+              data-balonlu={BALONLU_SEKMELER.includes(k) ? '' : undefined} onClick={satirdanBalon}>
+              {k === 'gruplar' ? (
                 resim && resim.tur === 'resim' ? (
                   <GrupPaneli key={`${String(resim.id)}-${String(resim.gruplarSurum ?? 0)}`} resim={resim} rota={parca.data?.operasyonlar ?? []} duzenler={duzenler} secili={secili}
                     secimTemizle={() => { secimAnahtariYaz((n) => n + 1); }} />
                 ) : <span className="km-st-soluk">Gruplar yalnız teknik resimde tanımlanır.</span>
               ) : null}
-              {isSekme === 'numune' ? (
+              {k === 'numune' ? (
                 <div className="km-st-is-numune">
                   <section className="km-st-kart">
                     <span className="km-st-baslik">Numune planı · ilk parça kaynağı</span>
@@ -446,17 +452,18 @@ export function ResimVeModeller({ veri, yetki, gecis, gecisTamam, atolye, ustEyl
                   </section>
                 </div>
               ) : null}
-              {resim && resimMi && isSekme === 'matris' ? (
+              {resim && resimMi && k === 'matris' ? (
                 <KarakteristikMatrisi key={`${String(resim.id)}-${String(resim.karakteristikSurum ?? 0)}`} gomulu acik kapat={bosKapat} resim={resim}
                   rota={parca.data?.operasyonlar ?? []} duzenler={duzenler} />
               ) : null}
-              {resim && resimMi && isSekme === 'kp' ? (
+              {resim && resimMi && k === 'kp' ? (
                 <KontrolPlani key={`${String(resim.id)}-${String(resim.kontrolTablosuSurum ?? 0)}`} gomulu acik kapat={bosKapat} resim={resim}
                   rota={parca.data?.operasyonlar ?? []} planlar={parca.data?.numunePlanlari ?? []} duzenler={duzenler} />
               ) : null}
-              {resim && resimMi && isSekme === 'msa' ? <MsaPenceresi key={resim.id} gomulu acik kapat={bosKapat} resim={resim} duzenler={duzenler} /> : null}
-              {resim && resimMi && isSekme === 'cpk' ? <YeterlilikPenceresi key={resim.id} gomulu acik kapat={bosKapat} resim={resim} /> : null}
+              {resim && resimMi && k === 'msa' ? <MsaPenceresi key={resim.id} gomulu acik kapat={bosKapat} resim={resim} duzenler={duzenler} /> : null}
+              {resim && resimMi && k === 'cpk' ? <YeterlilikPenceresi key={resim.id} gomulu acik kapat={bosKapat} resim={resim} /> : null}
             </div>
+            ))}
           </section>
         </>
       ) : null}
