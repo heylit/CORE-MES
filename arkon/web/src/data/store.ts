@@ -18,7 +18,7 @@ import { sunucuyaGonderilir } from './kayit-gonderimi';
 import { KAYIT_REDDI_OLAYI, gonderimSonucu, iletiHataKarari } from './gonderim-hatasi';
 import { baskasininKayitSayisi } from './bekleyen-kayit';
 import { kuyrukGonderilir } from './kuyruk';
-import { bekleyenKayitlar, cozulmusEskidi, gecikmeliRet, kararBekler, kararBekleyenKayitMi, KUYRUK_BITTI_OLAYI, logRetleri, SAYIM_YENIDEN_YAZILDI_OLAYI, type BekleyenKayit, type KuyrukReddi } from './biten-is';
+import { bekleyenKayitlar, cozulmusEskidi, gecikmeliRet, KAYIT_SONUCU_OLAYI, kararBekler, kararBekleyenKayitMi, KUYRUK_BITTI_OLAYI, logRetleri, SAYIM_YENIDEN_YAZILDI_OLAYI, type BekleyenKayit, type KuyrukReddi } from './biten-is';
 import { oturumKisisi } from './oturum-kisisi';
 import { ORTAK_CIHAZDA_KALAN_DEPOLAR, anahtarKalir, bekleyenKuyrukVar, yerelVeriyiTemizle, type KuyrukOgesi } from './yerel-temizlik';
 import { anilanOzetler, silinecekDosyalar } from './dosya-temizligi';
@@ -259,30 +259,38 @@ export interface Status { mode: 'server' | 'local'; base: string | null; online:
   }
   // Sunucuda yazılmış ama CORE'un reddettiği sayım (3167 b): sunucu kişinin kendi kaydını güncel kurallarla yeniden dener, sonuç cevaptadır.
   // Yazılırsa kuyruktan düşer ve geri alınan adet ekrana döner; yine kesinleşmezse nedeni güncellenir ve bir daha denenmez. Bağlantı yoksa değişmez.
+  // null: sonuç bilinmez (bağlantı yok, sunucu meşgul ya da kayıt sunucuda bulunamadı); hak yanmaz, kayıt değişmez.
+  // "bekliyor": sunucu sayımı yeniden sıraya aldı (erteleme ya da geçici hata) ve sonra kendisi işler; reddederse gecikmeli ret iletisi
+  // sayıyı normal yoldan bir kez geri alır. Kayıt cihazda tutulsaydı "Düzelterek gönder" aynı adedi ikinci kez yazdırabilirdi.
+  async function sayimYenidenDeneIstegi(cid: string): Promise<{ yazildi: boolean; neden: string | null } | null> {
+    let cevap: any;
+    try { cevap = await api('POST', '/log/counts/' + encodeURIComponent(cid) + '/yeniden-dene'); }
+    catch (e: any) {
+      if (gonderimSonucu(e) === 'kuyruk') return null;
+      return { yazildi: false, neden: e.message || null };
+    }
+    if (cevap === undefined || cevap === null) return null;
+    return { yazildi: cevap.sonuc === 'yazildi' || cevap.sonuc === 'bekliyor', neden: cevap.neden || null };
+  }
   async function sayimiYenidenDene(anahtar: Key, it: OutboxItem): Promise<boolean> {
     if (it.op !== 'log' || !it.red) return false;
     const red = it.red, cid = it.row.cid;
     if (it.kind !== 'counts' || typeof cid !== 'string') return false;
-    let cevap: any;
-    try { cevap = await api('POST', '/log/counts/' + encodeURIComponent(cid) + '/yeniden-dene'); }
-    catch (e: any) {
-      // Bağlantı yok ya da sunucu meşgul: sonuç bilinmez, kayıt ve deneme hakkı olduğu gibi kalır.
-      if (gonderimSonucu(e) === 'kuyruk') return false;
-      cevap = { sonuc: 'reddedildi', neden: e.message || null };
-    }
-    // Kayıt sunucuda bulunamadı (404): hak yanmaz, kayıt değişmez.
-    if (cevap === undefined || cevap === null) return false;
-    // "bekliyor": sunucu sayımı yeniden sıraya aldı (erteleme ya da geçici hata) ve sonra kendisi işler; reddederse gecikmeli ret iletisi
-    // sayıyı normal yoldan bir kez geri alır. Kayıt burada tutulsaydı "Düzelterek gönder" aynı adedi ikinci kez yazdırabilirdi.
-    if (cevap.sonuc === 'yazildi' || cevap.sonuc === 'bekliyor') {
+    const s = await sayimYenidenDeneIstegi(cid);
+    if (s === null) return false;
+    if (s.yazildi) {
       await L.del('outbox', anahtar);
       try { window.dispatchEvent(new CustomEvent(SAYIM_YENIDEN_YAZILDI_OLAYI, { detail: { kind: 'counts', cid, row: it.row } })); } catch (x) {}
     } else {
-      await L.put('outbox', Object.assign({}, it, { red: Object.assign({}, red, { ileti: (cevap && cevap.neden) || red.ileti, yenidenDenendi: true }) }), anahtar);
+      await L.put('outbox', Object.assign({}, it, { red: Object.assign({}, red, { ileti: s.neden || red.ileti, yenidenDenendi: true }) }), anahtar);
     }
     kuyrukDegisti();
     return true;
   }
+  const kayitSonucuBildir = (cid: unknown, sonuc: 'kesin' | 'reddedildi', neden: string | null): void => {
+    if (typeof cid !== 'string') return;
+    try { window.dispatchEvent(new CustomEvent(KAYIT_SONUCU_OLAYI, { detail: { cid, sonuc, neden } })); } catch (x) {}
+  };
   async function gecikmeliRetDagit(ret: { cid: string } & Record<string, unknown>): Promise<void> {
     if (kararBekleyenKayitMi(await L.all('outbox').catch(() => []), ret.cid)) return;
     try { window.dispatchEvent(new CustomEvent('arkon-rejected', { detail: ret })); } catch (x) {}
@@ -292,6 +300,7 @@ export interface Status { mode: 'server' | 'local'; base: string | null; online:
   async function flush() {
     if (!SRV.on || flushing || !session) return; flushing = true;
     let kesin = 0, karar = 0;
+    const kesinlesen: unknown[] = [];
     try {
       for (const [k, it] of await L.entries('outbox')) {
         // başka kişinin kuyruğa aldığı öğe: o kişi yeniden girene kadar bekler (sıra kişi başına korunur)
@@ -306,7 +315,7 @@ export interface Status { mode: 'server' | 'local'; base: string | null; online:
             const ret = logRetleri(cevap).find(r => r.cid === it.row.cid);
             // Sunucu kaydı yazdı ama CORE'a işlemedi: aynı kimlikle yeniden gönderim sunucuda elenir, yeniden denenmez.
             if (ret) { await L.put('outbox', Object.assign({}, it, { red: { ileti: ret.ileti, at: Date.now(), yazildi: true, yenidenDenendi: !!it.yeniden } }), k); karar++; continue; }
-            kesin++;
+            kesin++; kesinlesen.push(it.row.cid);
             if (it.yeniden && it.kind === 'counts') { try { window.dispatchEvent(new CustomEvent(SAYIM_YENIDEN_YAZILDI_OLAYI, { detail: { kind: 'counts', cid: it.row.cid, row: it.row } })); } catch (x) {} }
           }
         } catch (e: any) {
@@ -323,6 +332,7 @@ export interface Status { mode: 'server' | 'local'; base: string | null; online:
     } catch (e: any) { /* bağlantı yine koptu: sonra */ }
     finally {
       SRV.pending = await bekleyenSay(); flushing = false; emit();
+      for (const cid of kesinlesen) kayitSonucuBildir(cid, 'kesin', null);
       if (kesin + karar > 0) { try { window.dispatchEvent(new CustomEvent(KUYRUK_BITTI_OLAYI, { detail: { kesin, karar } })); } catch (x) {} }
     }
   }
@@ -453,8 +463,21 @@ export interface Status { mode: 'server' | 'local'; base: string | null; online:
       const u = session && session.user;
       const r = Object.assign({ cid: uid(), at: Date.now(), userId: u ? u.id : null, userName: u ? u.name : (LS.get('opName') || null) }, row);
       await L.add('log_' + kind, r).catch(() => {});
-      if (SRV.on && session && sunucuyaGonderilir(kind)) { try { await gonder({ op: 'log', kind, row: r }, u ? u.id : undefined, async () => retleriBildir(kind, [r], await api('POST', '/log/' + kind, [r]))); }
-        catch (e: any) { console.warn('sunucu kaydı reddetti', kind, e.message); try { window.dispatchEvent(new CustomEvent('arkon-rejected', { detail: { store: 'log_' + kind, kind, id: r.cid, cid: r.cid, row: r, msg: e.message } })); } catch (x) {} }
+      if (SRV.on && session && sunucuyaGonderilir(kind)) {
+        // Sonuç kayıt kuyruktan düştükten sonra bildirilir; cevap gelmediyse (kuyrukta kaldı) bildirilmez.
+        const sonuc: { ret?: { ileti: string } | null } = {};
+        try {
+          await gonder({ op: 'log', kind, row: r }, u ? u.id : undefined, async () => {
+            const cevap = await api('POST', '/log/' + kind, [r]);
+            retleriBildir(kind, [r], cevap);
+            sonuc.ret = logRetleri(cevap).find(x => x.cid === r.cid) || null;
+          });
+          if (sonuc.ret !== undefined) kayitSonucuBildir(r.cid, sonuc.ret ? 'reddedildi' : 'kesin', sonuc.ret ? sonuc.ret.ileti : null);
+        }
+        catch (e: any) {
+          console.warn('sunucu kaydı reddetti', kind, e.message); try { window.dispatchEvent(new CustomEvent('arkon-rejected', { detail: { store: 'log_' + kind, kind, id: r.cid, cid: r.cid, row: r, msg: e.message } })); } catch (x) {}
+          if (gonderimSonucu(e) !== 'kuyruk') kayitSonucuBildir(r.cid, 'reddedildi', e.message || null);
+        }
       }
       logSubs.forEach(f => { try { f(kind, r); } catch (e: any) {} });
       return r;
@@ -462,6 +485,17 @@ export interface Status { mode: 'server' | 'local'; base: string | null; online:
     // Oturumdaki kişinin bu cihazda bekleyen ve karar bekleyen üretim kayıtları, kuyruk sırasıyla.
     async bekleyenler(): Promise<BekleyenKayit[]> {
       return bekleyenKayitlar(await L.entries('outbox'), oturumSahibi(), yolda, flushing);
+    },
+    // Bağlantı varken reddedilip kuyruktan düşen sayım (4049): kuyrukta kaydı yoktur, sunucudaki kayıt kimliğiyle yeniden denenir.
+    // Yazılırsa geri alınan adet ekrana döner. null: sonuç bilinmez, kişi sonra yeniden deneyebilir.
+    async reddedilenSayimiDene(row: Record<string, unknown>): Promise<{ yazildi: boolean; neden: string | null } | null> {
+      const cid = row && row.cid;
+      if (!SRV.on || !session || typeof cid !== 'string') return null;
+      const s = await sayimYenidenDeneIstegi(cid);
+      if (s === null) return null;
+      if (s.yazildi) { try { window.dispatchEvent(new CustomEvent(SAYIM_YENIDEN_YAZILDI_OLAYI, { detail: { kind: 'counts', cid, row } })); } catch (x) {} }
+      kayitSonucuBildir(cid, s.yazildi ? 'kesin' : 'reddedildi', s.neden);
+      return s;
     },
     // Karar bekleyen kaydı çözer. 'yeniden': yalnız sunucuda yazılmamış kayıt kuyruğa döner ve yeniden denetlenir. 'vazgec' ve 'duzelt':
     // kayıt gönderilmez, ne yapıldığı kuyrukta iz olarak kalır (düzeltilmiş adet ayrı kayıt olarak `add` ile gider).

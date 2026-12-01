@@ -8,7 +8,11 @@ interface Depo {
   init(): Promise<unknown>; status(): { pending: number };
   local: { add(s: string, v: unknown): Promise<unknown> };
   Server: { flush(): Promise<void> };
-  Log: { bekleyenler(): Promise<Bekleyen[]>; kararCoz(a: number, yol: 'yeniden' | 'vazgec' | 'duzelt'): Promise<boolean> };
+  Log: {
+    add(tur: string, satir: Record<string, unknown>): Promise<Record<string, unknown>>;
+    bekleyenler(): Promise<Bekleyen[]>; kararCoz(a: number, yol: 'yeniden' | 'vazgec' | 'duzelt'): Promise<boolean>;
+    reddedilenSayimiDene(satir: Record<string, unknown>): Promise<{ yazildi: boolean; neden: string | null } | null>;
+  };
 }
 
 type Anahtar = number | string;
@@ -251,5 +255,55 @@ describe('kuyruk gönderimi: reddedilen bekleyen kayıt düşmez', () => {
     await bekle(60);
     expect((await AKStore.Log.bekleyenler()).map((x) => x.durum)).toEqual(['vazgecildi']);
     expect(gonderilen).toEqual(['yazilmadi-1']);
+  });
+});
+
+// 4049: kuyruktan düşen kaydın sunucudaki sonucu ekrana olayla bildirilir; 200 cevabın `reddedilen` listesindeki kayıt "kesin" sayılmaz.
+describe('kayıt sonucu bildirimi (4049)', () => {
+  it('bağlantı varken: kabul edilen "kesin", kurala takılan "reddedildi" ve nedeniyle; olay kayıt kuyruktan düştükten sonra gelir', async () => {
+    const { AKStore } = (await import(/* @vite-ignore */ STORE_YOLU)) as { AKStore: Depo };
+    await AKStore.init(); await bekle(120);
+    const olaylar: { cid: string; sonuc: string; neden: string | null; kuyrukta: boolean }[] = [];
+    const dinle = (e: Event) => {
+      const d = (e as CustomEvent<{ cid: string; sonuc: string; neden: string | null }>).detail;
+      void AKStore.Log.bekleyenler().then((b) => olaylar.push({ ...d, kuyrukta: b.some((x) => x.satir.cid === d.cid) }));
+    };
+    window.addEventListener('arkon-kayit-sonucu', dinle);
+    await AKStore.Log.add('counts', { cid: 'tamam-1', kind: 'good', delta: 1, orderNo: 'ORN-UE-1', pkgId: null });
+    await AKStore.Log.add('counts', { cid: 'yazildi-1', kind: 'good', delta: 1, orderNo: 'ORN-UE-1', pkgId: null });
+    await AKStore.Log.add('counts', { cid: 'yazilmadi-1', kind: 'good', delta: 1, orderNo: 'ORN-UE-1', pkgId: null });
+    await bekle(60);
+    window.removeEventListener('arkon-kayit-sonucu', dinle);
+    expect(olaylar.map((o) => [o.cid, o.sonuc, o.neden, o.kuyrukta])).toEqual([
+      ['tamam-1', 'kesin', null, false], ['yazildi-1', 'reddedildi', 'Emir beklemede.', false], ['yazilmadi-1', 'reddedildi', 'Hedef aşılıyor.', false]]);
+    expect(await AKStore.Log.bekleyenler()).toEqual([]);
+  });
+
+  it('bağlantı gelince gönderilen: kabul edilen "kesin" bildirilir; reddedilen karar bekler ("Karar bekliyor" akışı değişmez)', async () => {
+    const { AKStore } = (await import(/* @vite-ignore */ STORE_YOLU)) as { AKStore: Depo };
+    for (const cid of ['tamam-1', 'yazildi-1']) await AKStore.local.add('outbox', say(cid));
+    const olaylar: { cid: string; sonuc: string }[] = [];
+    window.addEventListener('arkon-kayit-sonucu', (e) => olaylar.push((e as CustomEvent).detail));
+    await AKStore.init(); await bekle(120);
+    expect(olaylar.map((o) => [o.cid, o.sonuc])).toEqual([['tamam-1', 'kesin']]);
+    expect((await AKStore.Log.bekleyenler()).map((x) => [x.satir.cid, x.durum])).toEqual([['yazildi-1', 'karar']]);
+  });
+
+  it('kuyrukta olmayan reddedilen sayım kimliğiyle yeniden denenir; yazılırsa "kesin", yine reddedilirse nedeniyle; meşgulse sonuç bilinmez', async () => {
+    const { AKStore } = (await import(/* @vite-ignore */ STORE_YOLU)) as { AKStore: Depo };
+    await AKStore.init(); await bekle(120);
+    const olaylar: { cid: string; sonuc: string; neden: string | null }[] = [];
+    const donen: string[] = [];
+    window.addEventListener('arkon-kayit-sonucu', (e) => olaylar.push((e as CustomEvent).detail));
+    window.addEventListener('arkon-sayim-yeniden-yazildi', (e) => donen.push((e as CustomEvent).detail.cid));
+    const satir = (cid: string) => ({ cid, kind: 'good', delta: 1, orderNo: 'ORN-UE-1', pkgId: null });
+
+    kabul.add('r-1');
+    expect(await AKStore.Log.reddedilenSayimiDene(satir('r-1'))).toEqual({ yazildi: true, neden: null });
+    expect(await AKStore.Log.reddedilenSayimiDene(satir('r-2'))).toEqual({ yazildi: false, neden: expect.stringMatching(/sonradan yeniden sayım/) });
+    ozelCevap.set('r-3', { durum: 503, govde: { error: 'ORN' } });
+    expect(await AKStore.Log.reddedilenSayimiDene(satir('r-3'))).toBeNull();
+    expect(olaylar.map((o) => [o.cid, o.sonuc])).toEqual([['r-1', 'kesin'], ['r-2', 'reddedildi']]);
+    expect(donen).toEqual(['r-1']);
   });
 });

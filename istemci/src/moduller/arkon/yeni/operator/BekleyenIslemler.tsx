@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Dugme, Pencere, Simge } from '../../../../ortak/arayuz/index.ts';
 import type { SimgeAdi } from '../../../../ortak/tasarim/simgeler.ts';
-import { KUYRUK_BITTI_OLAYI, SAYIM_YENIDEN_YAZILDI_OLAYI, type BekleyenDurumu, type BekleyenKayit } from '../../../../../../arkon/web/src/data/biten-is.ts';
+import { KAYIT_SONUCU_OLAYI, KUYRUK_BITTI_OLAYI, SAYIM_YENIDEN_YAZILDI_OLAYI, kayitSonucu, type BekleyenDurumu, type BekleyenKayit } from '../../../../../../arkon/web/src/data/biten-is.ts';
 import { useArkon, useArkonDurumu } from '../veri/baglam.ts';
 import './bekleyen-islemler.css';
 
@@ -9,8 +9,8 @@ import './bekleyen-islemler.css';
 // Liste gönderim kuyruğundan okunur; yalnız oturumdaki kişinin işlemleri görünür.
 
 export type CozumYolu = 'yeniden' | 'duzelt' | 'vazgec';
-// "kesin": bu oturumda kesinleşip kuyruktan düşen işlem; cihazda tutulmaz, yalnız ekranda kalır.
-export type Bekleyen = Omit<BekleyenKayit<number | string>, 'durum'> & { durum: BekleyenDurumu | 'kesin' };
+// "kesin" ve "reddedildi" (4049): bu oturumda kuyruktan düşen işlemin sunucudaki sonucu; cihazda tutulmaz, yalnız ekranda kalır.
+export type Bekleyen = Omit<BekleyenKayit<number | string>, 'durum'> & { durum: BekleyenDurumu | 'kesin' | 'reddedildi' };
 
 const DURUM_ADLARI: Record<string, string> = {
   running: 'Başlatıldı', setup: 'Hazırlığa geçildi', paused: 'Duraklatıldı', stopped: 'Durduruldu', done: 'Bitirildi',
@@ -28,54 +28,122 @@ export function islemAdi(k: Pick<Bekleyen, 'tur' | 'satir'>): string {
 
 // Sistemin kaydettikten sonra reddettiği işlemden yalnız sayım yeniden denenir (3167 b); adet yalnız sayımda düzeltilir.
 export function cozumYollari(k: Pick<Bekleyen, 'tur' | 'durum' | 'yenidenDenenir'>): CozumYolu[] {
+  // Reddedilen işlem cihazda beklemez: vazgeçilecek ya da düzeltilecek kayıt yoktur, yalnız sayım yeniden denenir.
+  if (k.durum === 'reddedildi') return k.yenidenDenenir ? ['yeniden'] : [];
   if (k.durum !== 'karar') return [];
   return [...(k.yenidenDenenir ? ['yeniden' as const] : []), ...(k.tur === 'counts' ? ['duzelt' as const] : []), 'vazgec'];
 }
 
 // Karar bekleyen satırda nedenin altındaki yol cümlesi; yalnız sunulan yollara göre (neden metni yorumlanmaz: ne yapılacağını sunucu nedeni söyler).
-export function yolIpucu(k: Pick<Bekleyen, 'tur' | 'durum' | 'yenidenDenenir'>): string | null {
+export function yolIpucu(k: Pick<Bekleyen, 'tur' | 'durum' | 'yenidenDenenir' | 'neden'>): string | null {
+  if (k.durum === 'reddedildi') {
+    // Kullanıcı kararı (4049): malzeme nedeniyle reddedilen sayımda yol malzemenin gelmesidir. Sunucu metni "Hammadde ..." diye başlar.
+    const neden = (k.neden ?? '').toLocaleLowerCase('tr-TR');
+    if (neden.includes('malzeme') || neden.includes('hammadde')) return 'Malzeme gelince yeniden sayın.';
+    if (k.yenidenDenenir) return 'Yeniden denerseniz kayıt emrin güncel hâline göre denetlenir.';
+    return 'Bu işlem kaydedilmedi. Gerekirse terminalden yeniden yapın.';
+  }
   if (k.durum !== 'karar') return null;
   if (k.yenidenDenenir) return 'Yeniden denerseniz kayıt emrin güncel hâline göre denetlenir.';
   if (k.tur === 'counts') return 'Gerçekte yaptığınız adedi yazıp gönderin ya da vazgeçin.';
   return 'Bu işlem buradan yeniden denenmez. İşi terminalden yeniden yapın ya da vazgeçin.';
 }
 
-export interface BekleyenSayilari { bekliyor: number; karar: number }
+export interface BekleyenSayilari { bekliyor: number; karar: number; reddedildi: number; kesin: number }
 export const bekleyenSayilari = (l: readonly Pick<Bekleyen, 'durum'>[]): BekleyenSayilari => ({
   bekliyor: l.filter((x) => x.durum === 'bekliyor' || x.durum === 'gonderiliyor').length,
   karar: l.filter((x) => x.durum === 'karar').length,
+  reddedildi: l.filter((x) => x.durum === 'reddedildi').length,
+  kesin: l.filter((x) => x.durum === 'kesin').length,
 });
 
-// Kuyruk boşalınca tek seferlik özet; yalnız kesinleşen ya da karar bekleyen varsa.
-export function kesinlesmeOzeti(o: { kesin: number; karar: number }): string | null {
-  if (o.karar > 0) return o.kesin > 0 ? `${String(o.kesin)} işlem kesinleşti, ${String(o.karar)} işlem karar bekliyor` : `${String(o.karar)} işlem karar bekliyor`;
-  return o.kesin > 0 ? `${String(o.kesin)} işlem kesinleşti` : null;
+// Kuyruk boşalınca tek seferlik özet ve penceredeki özet satırı; yalnız kesinleşen, reddedilen ya da karar bekleyen varsa.
+export function kesinlesmeOzeti(o: { kesin: number; karar: number; reddedildi?: number }): string | null {
+  const parcalar = [
+    o.kesin > 0 ? `${String(o.kesin)} işlem kesinleşti` : null,
+    (o.reddedildi ?? 0) > 0 ? `${String(o.reddedildi)} işlem reddedildi` : null,
+    o.karar > 0 ? `${String(o.karar)} işlem karar bekliyor` : null,
+  ].filter((x): x is string => x !== null);
+  return parcalar.length > 0 ? parcalar.join(', ') : null;
 }
+
+// Kuyruktan düşen kaydın sunucudaki sonucu (kayıt kimliğiyle). `yenidenDenendi`: reddedilen sayım bu oturumda bir kez yeniden denendi.
+export interface DusenSonucu { durum: 'kesin' | 'reddedildi'; neden: string | null; yenidenDenendi: boolean }
 
 const KESIN_SATIR_SINIRI = 20;
-// Kuyruktan karar beklemeden düşen kayıt kesinleşmiştir; vazgeçilen ya da düzeltilen iz olarak kuyrukta kalır.
-export function kesinlesenleriKat(onceki: readonly Bekleyen[], yeni: readonly Bekleyen[]): Bekleyen[] {
+const kayitKimligi = (k: Pick<Bekleyen, 'satir'>): string | null => (typeof k.satir['cid'] === 'string' ? k.satir['cid'] : null);
+
+// Kuyruktan düşen kayıt yalnız sunucunun kararıyla "kesin" ya da "reddedildi" olur (4049): 200 cevabın `reddedilen` listesindeki kayıt da
+// kuyruktan düşer. Sonucu henüz gelmemiş kayıt "Kesinleşiyor" kalır. Vazgeçilen ya da düzeltilen iz olarak kuyrukta kalır.
+export function kesinlesenleriKat(onceki: readonly Bekleyen[], yeni: readonly Bekleyen[], sonuclar: ReadonlyMap<string, DusenSonucu> = new Map()): Bekleyen[] {
   const kalan = new Set(yeni.map((k) => k.anahtar));
   const dusen = onceki.filter((k) => !kalan.has(k.anahtar) && k.durum !== 'vazgecildi' && k.durum !== 'duzeltildi');
-  return [...dusen.slice(-KESIN_SATIR_SINIRI).map((k) => ({ ...k, durum: 'kesin' as const, neden: null, yenidenDenenir: false })), ...yeni];
+  return [...dusen.slice(-KESIN_SATIR_SINIRI).map((k): Bekleyen => {
+    const cid = kayitKimligi(k);
+    const s = cid === null ? undefined : sonuclar.get(cid);
+    if (s?.durum === 'reddedildi') return { ...k, durum: 'reddedildi', neden: s.neden, yenidenDenenir: k.tur === 'counts' && !s.yenidenDenendi };
+    if (s?.durum === 'kesin') return { ...k, durum: 'kesin', neden: null, yenidenDenenir: false };
+    return { ...k, durum: 'gonderiliyor', neden: null, yenidenDenenir: false };
+  }), ...yeni];
 }
 
-export function useBekleyenIslemler(): { liste: readonly Bekleyen[]; kopuk: boolean; yenile: () => void } {
+export function useBekleyenIslemler(): {
+  liste: readonly Bekleyen[]; kopuk: boolean; yenile: () => void; reddedileniDene: (k: Bekleyen) => Promise<boolean>;
+} {
   const { depo } = useArkon();
   const d = useArkonDurumu();
   const sunucuda = d.mode === 'server';
   const [liste, listeYaz] = useState<readonly Bekleyen[]>([]);
+  const sonuclar = useRef(new Map<string, DusenSonucu>());
   const yenile = useCallback(() => {
     if (!sunucuda) { listeYaz([]); return; }
-    void depo.Log.bekleyenler().then((yeni) => { listeYaz((onceki) => kesinlesenleriKat(onceki, yeni)); }, () => undefined);
+    void depo.Log.bekleyenler().then((yeni) => { listeYaz((onceki) => kesinlesenleriKat(onceki, yeni, sonuclar.current)); }, () => undefined);
   }, [depo, sunucuda]);
   useEffect(() => { yenile(); }, [yenile, d.pending, d.online]);
   useEffect(() => {
-    const olaylar = [KUYRUK_BITTI_OLAYI, SAYIM_YENIDEN_YAZILDI_OLAYI, 'arkon-rejected'];
-    for (const o of olaylar) window.addEventListener(o, yenile);
-    return () => { for (const o of olaylar) window.removeEventListener(o, yenile); };
+    const yaz = (cid: string, durum: DusenSonucu['durum'], neden: string | null) => {
+      sonuclar.current.set(cid, { durum, neden, yenidenDenendi: sonuclar.current.get(cid)?.yenidenDenendi ?? false });
+    };
+    // Sonuç olayı kayıt kuyruktan düştükten sonra gelir; liste o an yenilenir, son satır "Kesinleşiyor"da kalmaz.
+    const sonucOlayi = (e: Event) => {
+      const s = kayitSonucu((e as CustomEvent).detail);
+      if (s) yaz(s.cid, s.sonuc, s.neden);
+      yenile();
+    };
+    // Gecikmeli ret ($tmiRet) kesinleşmiş görünen sayımı da "reddedildi" yapar; kuyruktaki karar bekleyen kayıt kendi durumunu korur.
+    const retOlayi = (e: Event) => {
+      const r = (e as CustomEvent<{ cid?: unknown; msg?: unknown } | null>).detail;
+      if (typeof r?.cid === 'string') yaz(r.cid, 'reddedildi', typeof r.msg === 'string' && r.msg !== '' ? r.msg : null);
+      yenile();
+    };
+    const yazildiOlayi = (e: Event) => {
+      const c = (e as CustomEvent<{ cid?: unknown } | null>).detail?.cid;
+      if (typeof c === 'string') yaz(c, 'kesin', null);
+      yenile();
+    };
+    window.addEventListener(KUYRUK_BITTI_OLAYI, yenile);
+    window.addEventListener(KAYIT_SONUCU_OLAYI, sonucOlayi);
+    window.addEventListener('arkon-rejected', retOlayi);
+    window.addEventListener(SAYIM_YENIDEN_YAZILDI_OLAYI, yazildiOlayi);
+    return () => {
+      window.removeEventListener(KUYRUK_BITTI_OLAYI, yenile);
+      window.removeEventListener(KAYIT_SONUCU_OLAYI, sonucOlayi);
+      window.removeEventListener('arkon-rejected', retOlayi);
+      window.removeEventListener(SAYIM_YENIDEN_YAZILDI_OLAYI, yazildiOlayi);
+    };
   }, [yenile]);
-  return { liste, kopuk: sunucuda && !d.online, yenile };
+  // Reddedilen sayım sunucudaki kayıt kimliğiyle bir kez yeniden denenir (yenidenDenenir kuralı, 3167 b). false: sonuç bilinmez, hak yanmaz.
+  const reddedileniDene = useCallback(async (k: Bekleyen): Promise<boolean> => {
+    const cid = kayitKimligi(k);
+    if (cid === null || k.durum !== 'reddedildi' || !k.yenidenDenenir) return false;
+    const s = await depo.Log.reddedilenSayimiDene(k.satir);
+    if (s === null) return false;
+    const eski = sonuclar.current.get(cid);
+    sonuclar.current.set(cid, { durum: s.yazildi ? 'kesin' : 'reddedildi', neden: s.yazildi ? null : s.neden ?? eski?.neden ?? null, yenidenDenendi: true });
+    yenile();
+    return true;
+  }, [depo, yenile]);
+  return { liste, kopuk: sunucuda && !d.online, yenile, reddedileniDene };
 }
 
 const DURUMLAR: Record<Bekleyen['durum'], { ad: string; simge: SimgeAdi; ton: string }> = {
@@ -83,6 +151,7 @@ const DURUMLAR: Record<Bekleyen['durum'], { ad: string; simge: SimgeAdi; ton: st
   bekliyor: { ad: 'Bekliyor', simge: 'clock', ton: 'bekliyor' },
   gonderiliyor: { ad: 'Kesinleşiyor', simge: 'rotate', ton: 'gonderiliyor' },
   karar: { ad: 'Karar bekliyor', simge: 'alert', ton: 'karar' },
+  reddedildi: { ad: 'Reddedildi', simge: 'x', ton: 'reddedildi' },
   vazgecildi: { ad: 'Vazgeçildi', simge: 'x', ton: 'vazgecildi' },
   duzeltildi: { ad: 'Düzeltildi', simge: 'edit', ton: 'kesin' },
 };
@@ -108,7 +177,7 @@ function Satir({ k, coz }: { k: Bekleyen; coz: (k: Bekleyen, y: CozumYolu, adet?
         <span className="tc-bk-soluk">{[is, saatMetni(k.zaman)].filter(Boolean).join(' · ')}</span>
         <span className="tc-bk-isaret"><Simge ad={durum.simge} boyut="k" /><span>{durum.ad}</span></span>
       </div>
-      {k.durum === 'karar' && k.neden ? <p className="tc-bk-neden"><Simge ad="alert" boyut="k" />{k.neden}</p> : null}
+      {(k.durum === 'karar' || k.durum === 'reddedildi') && k.neden ? <p className="tc-bk-neden"><Simge ad="alert" boyut="k" />{k.neden}</p> : null}
       {ipucu ? <p className="tc-bk-soluk">{ipucu}</p> : null}
       {k.durum === 'karar' && duzelt !== null ? (
         <div className="tc-bk-duzelt">
@@ -120,7 +189,7 @@ function Satir({ k, coz }: { k: Bekleyen; coz: (k: Bekleyen, y: CozumYolu, adet?
         <div className="tc-bk-yollar">
           {yollar.includes('yeniden') ? <Dugme tur="birincil" simge="rotate" yukleniyor={mesgul} onClick={() => yap('yeniden')}>Yeniden dene</Dugme> : null}
           {yollar.includes('duzelt') ? <Dugme tur={yollar.includes('yeniden') ? 'ikincil' : 'birincil'} simge="edit" disabled={mesgul} onClick={() => duzeltYaz(delta)}>Düzelterek gönder</Dugme> : null}
-          <Dugme tur="ikincil" simge="x" disabled={mesgul} onClick={() => yap('vazgec')}>Vazgeç</Dugme>
+          {yollar.includes('vazgec') ? <Dugme tur="ikincil" simge="x" disabled={mesgul} onClick={() => yap('vazgec')}>Vazgeç</Dugme> : null}
         </div>
       ) : null}
     </li>
@@ -137,7 +206,7 @@ export function BekleyenPenceresi({ acik, kapat, liste, kopuk, coz }: {
     <Pencere acik={acik} kapat={kapat} baslik="Bekleyen işlemlerim" tur="yan">
       <p className="tc-bk-ozet">
         {kopuk ? <><Simge ad="clock" boyut="k" /> Bağlantı yok. Yaptıklarınız bu cihazda tutuluyor; bağlantı gelince sistem kurallarla kesinleştirir. Yeniden girmeyin.</>
-          : s.karar > 0 ? <><Simge ad="alert" boyut="k" /> {s.karar} işlem kesinleşmedi.</>
+          : s.karar + s.reddedildi > 0 ? <><Simge ad="alert" boyut="k" /> {kesinlesmeOzeti(s)}.</>
             : s.bekliyor > 0 ? <><Simge ad="rotate" boyut="k" /> Bağlantı geldi, işlemler kesinleşiyor.</>
               : <><Simge ad="check" boyut="k" /> Bütün işlemler kesinleşti.</>}
       </p>
@@ -148,13 +217,21 @@ export function BekleyenPenceresi({ acik, kapat, liste, kopuk, coz }: {
   );
 }
 
-// Sayacın üstünde tek çip (3158 a): yalnız bekleyen ya da karar bekleyen işlem varken görünür.
+// Sayacın üstünde tek çip (3158 a): yalnız bekleyen, karar bekleyen ya da bu oturumda reddedilen işlem varken görünür.
+// Ret, bekleyen gönderimden önce gelir (4049): operatör sayımın kaydedilmediğini hemen görür.
 export function SayacCipi({ liste, kopuk, ac, kisa = false }: { liste: readonly Bekleyen[]; kopuk: boolean; ac: () => void; kisa?: boolean }) {
   const s = bekleyenSayilari(liste);
   if (s.karar > 0) {
     return (
       <button type="button" className="tc-bk-cip" data-ton="karar" onClick={ac} aria-label={`${String(s.karar)} işlem karar bekliyor`}>
         <Simge ad="alert" boyut="k" /><b>{kisa ? `${String(s.karar)} karar` : `${String(s.karar)} işlem karar bekliyor`}</b>{kisa ? null : <span>Aç ›</span>}
+      </button>
+    );
+  }
+  if (s.reddedildi > 0) {
+    return (
+      <button type="button" className="tc-bk-cip" data-ton="reddedildi" onClick={ac} aria-label={`${String(s.reddedildi)} işlem reddedildi`}>
+        <Simge ad="x" boyut="k" /><b>{kisa ? `${String(s.reddedildi)} ret` : `${String(s.reddedildi)} işlem reddedildi`}</b>{kisa ? null : <span>Aç ›</span>}
       </button>
     );
   }

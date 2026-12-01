@@ -55,6 +55,7 @@ export interface ArkonDeposu {
     on(f: (tur: string, satir: Record<string, unknown> | null) => void): () => void;
     bekleyenler(): Promise<BekleyenKayit<number | string>[]>;
     kararCoz(anahtar: number | string, yol: 'yeniden' | 'vazgec' | 'duzelt'): Promise<boolean>;
+    reddedilenSayimiDene(satir: Record<string, unknown>): Promise<{ yazildi: boolean; neden: string | null } | null>;
   };
   Auth: { current(): User | null; logout(): Promise<void> };
   Server: {

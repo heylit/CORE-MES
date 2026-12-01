@@ -1068,6 +1068,10 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
     return () => window.removeEventListener(KUYRUK_BITTI_OLAYI, f);
   }, []);
   const bekleyenCoz = async (k: Bekleyen, y: CozumYolu, adet?: number): Promise<void> => {
+    if (k.durum === 'reddedildi') {
+      if (y === 'yeniden' && !(await bekleyen.reddedileniDene(k))) say('Şimdi denenemedi; bağlantı gelince yeniden deneyin.', 'alert', 'hold');
+      return;
+    }
     const tamam = await depo.Log.kararCoz(k.anahtar, y);
     if (!tamam && y === 'yeniden') say('Şimdi denenemedi; bağlantı gelince yeniden deneyin.', 'alert', 'hold');
     if (tamam && y === 'duzelt' && adet !== undefined && adet > 0) {
