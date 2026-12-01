@@ -2,7 +2,7 @@ import { Suspense, useEffect, useRef, useState, type ReactNode } from 'react';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { BrowserRouter, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { etkinGorunum } from '#paylasilan/rol-gorunumleri.ts';
-import { SAYFALAR, yolKapaliMi } from '#paylasilan/sayfalar.ts';
+import { SAYFALAR, sayfaGorunurMu, yolKapaliMi } from '#paylasilan/sayfalar.ts';
 import { AcilisGosterisi, AnaSayfa, BildirimSaglayici, BildirimSayfaIzleyici, DurumKutusu, HataSiniri, Kabuk, Karsilama, Kart, useBildirim } from './ortak/arayuz/index.ts';
 import { anaSayfaKaynaklari, anaSayfaKartlari, rolKaynaklari, rolKartlari, type AnaSayfaKarti } from './ortak/rota/ana-sayfa.ts';
 import { YonetimPanosu } from './ortak/arayuz/YonetimPanosu.tsx';
@@ -66,7 +66,7 @@ function AdresKorumasi({ islemler, children }: { islemler: readonly string[]; ch
 function SayfaYok({ islemler }: { islemler: readonly string[] }) {
   const { pathname } = useLocation();
   const sayfa = SAYFALAR.find((s) => pathname === s.yol || pathname.startsWith(`${s.yol}/`));
-  if (sayfa !== undefined && !islemler.includes(sayfa.islem)) {
+  if (sayfa !== undefined && !sayfaGorunurMu(sayfa, islemler)) {
     return <Kart baslik="Yetkiniz yok"><DurumKutusu durum="bos" mesaj="Bu sayfayı görme yetkiniz yok." /></Kart>;
   }
   return <Kart baslik="Sayfa bulunamadı"><DurumKutusu durum="bos" mesaj="Aradığınız sayfa yok ya da yetkiniz yok" /></Kart>;

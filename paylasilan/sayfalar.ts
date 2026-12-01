@@ -194,7 +194,7 @@ export const SAYFA_YOLLARI: readonly SayfaYolu[] = SAYFALAR.map((s) => s.yol);
 export const SAYFA_ISLEMLERI: readonly SayfaIslemi[] = TUM_SAYFALAR.map((s) => s.islem);
 
 // İstemci simge setiyle aynı doğrulamayı koşar; değer olarak yalnız bu dosyayı ithal edebilir.
-export { ikinciMenulerinHatalari, maddeGorunurMu, menudeGorunur } from './sayfa-tanimi.ts';
+export { ikinciMenulerinHatalari, kokIslemleri, maddeGorunurMu, menudeGorunur, sayfaGorunurMu, sayfaIslemleri } from './sayfa-tanimi.ts';
 export { acikModulDosyalari, kapaliModulYoluMu } from './kapali-moduller.ts';
 
 // Sistem Ayarları'ndan kapatılan sayfalar: yalnız görünürlüktür (menü, ana sayfa kartı, adresle açılış); uçlara dokunmaz.

@@ -11,7 +11,7 @@ import type {
   MenuSecGovdesi, MenuTercihiCevabi, MiniPanoCevabi, MiniPanoSecGovdesi, ProfilCevabi, TemaCevabi, TemaSecGovdesi,
 } from '#paylasilan/sozlesme/profil.ts';
 import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
-import { SAYFALAR } from '#paylasilan/sayfalar.ts';
+import { SAYFALAR, type Sayfa, type SayfaIslemi } from '#paylasilan/sayfalar.ts';
 import { bildirimGonder } from '../bildirim/disari.ts';
 import { kisininFazlaMesaisi, kisininIzinleri, kisininKalanIzni, kisininPersonelKarti } from '../ik/disari.ts';
 import { kisiAdlari, kisiGorevi, kisilerinIslemleri, kisininRolleri, rollerVeBayraklari } from '../kisiler/disari.ts';
@@ -267,9 +267,11 @@ export async function miniPanoSec(db: Db, kullanici: Kullanici, govde: MiniPanoS
 }
 
 const MENU_SAYFALARI: ReadonlySet<string> = new Set(SAYFALAR.map((sayfa) => sayfa.yol));
+// Sayfayı kendi işlemi ya da `veya` işlemlerinden biri açar (4082).
+const sayfaninIslemleri = (s: Sayfa): readonly SayfaIslemi[] => [s.islem, ...('veya' in s ? s.veya : [])];
 // Kişinin bu oturumda açabildiği sayfalar: istemcinin menüsüyle aynı ölçü (sayfanın işlemi kişinin listesinde).
 const acabildigiYollar = (kullanici: Kullanici): ReadonlySet<string> =>
-  new Set(SAYFALAR.filter((sayfa) => islemVarMi(kullanici, sayfa.islem)).map((sayfa) => sayfa.yol));
+  new Set(SAYFALAR.filter((sayfa) => sayfaninIslemleri(sayfa).some((i) => islemVarMi(kullanici, i))).map((sayfa) => sayfa.yol));
 
 // Sık kullanılanlar kişinin kendi menüsüdür (2951): okuma ve seçme yalnız oturumdaki kişinin kendi kaydınadır; mini pano gibi
 // sürümle yazılır. Liste kişinin açabildiği sayfalara süzülür (PRF-9); yetki modeli değişmez.

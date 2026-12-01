@@ -517,6 +517,20 @@ test.describe('541 Kuyruk eski adreste', () => {
       await expect(page.getByRole('heading', { name: 'Yetkiniz yok' }).or(page.getByRole('region', { name: 'Kuyruk' })).first()).toBeVisible();
       await expect(page.locator('iframe')).toHaveCount(0);
     });
+
+    // 4082: Kuyruk yetkisi Üretim Hazırlık'ı da açar; Üretim Hazırlık sayfası olmayan operatör içinde yalnız salt okunur Plan Kuyruğu'nu görür.
+    test('4082: operatör Üretim Hazırlık\'ta yalnız salt okunur Plan Kuyruğu\'nu görür', async ({ page, ag, ac }) => {
+      await ac('/arkon');
+      await expect(page).toHaveURL(/\/arkon\/planlama$/);
+      const bolum = page.getByRole('region', { name: 'Plan Kuyruğu' });
+      await expect(bolum.getByText('Salt okunur')).toBeVisible();
+      await expect(bolum.getByRole('button', { name: /^(Yukarı|Aşağı)$/ })).toHaveCount(0);
+      await expect(bolum.getByRole('button', { name: /Planlı duruşlar/ })).toHaveCount(0);
+      // Öteki maddeler adresle de açılmaz (kabuk, 195 a).
+      await ac('/arkon/ayarlar');
+      await expect(page.getByRole('heading', { name: 'Yetkiniz yok' })).toBeVisible();
+      expect(ag.hatalar).toEqual([]);
+    });
   });
 });
 
@@ -591,12 +605,13 @@ async function yeniAcilan(page: Page, adres: string): Promise<string | null> {
   return bolum.first().getAttribute('data-sayfa');
 }
 
+// Operatör Plan Kuyruğu'nu Kuyruk yetkisiyle salt okunur açar (4082).
 const YENIDE_ACILAN: Readonly<Record<Hesap, readonly string[]>> = {
   'ornek.yonetici': [...HAZIRLIK_SAYFALARI, 'operator', 'kuyruk'],
   'ornek.mudur': ['pano', 'planlama', 'anomali', 'bakim', 'raporlar', 'ayarlar', 'operator', 'kuyruk'],
   'ornek.planlama': ['pano', 'planlama', 'hazirlik', 'anomali', 'raporlar', 'cizim', 'ayarlar', 'kuyruk'],
-  'ornek.operator1': ['operator', 'kuyruk'],
-  'ornek.operator2': ['operator', 'kuyruk'],
+  'ornek.operator1': ['planlama', 'operator', 'kuyruk'],
+  'ornek.operator2': ['planlama', 'operator', 'kuyruk'],
   'ornek.kalite': ['pano', 'kalite', 'raporlar', 'ayarlar', 'operator'],
   'ornek.depo': ['operator'],
   'ornek.satis': [],

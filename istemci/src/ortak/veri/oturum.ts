@@ -1,7 +1,7 @@
 import { useEffect } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { Kullanici } from '#paylasilan/kullanici.ts';
-import { SAYFALAR, type Sayfa } from '#paylasilan/sayfalar.ts';
+import { SAYFALAR, sayfaGorunurMu, type Sayfa } from '#paylasilan/sayfalar.ts';
 import type { GorunumCevabi, KurumLogosuCevabi } from '#paylasilan/sozlesme/ayarlar.ts';
 import type { CikisCevabi, GirisGovdesi, OturumCevabi } from '#paylasilan/sozlesme/oturum.ts';
 import { ApiHatasi, OTURUM_BITTI, api } from './api.ts';
@@ -15,7 +15,7 @@ export type { Kullanici };
 // Menü yalnız sayfanın kendi işleminden süzülür: veri okuma yetkisi sayfayı menüye getirmez,
 // menüde görünmek de veri yetkisi vermez; o karar sunucudadır.
 export function gorunurSayfalar(kullanici: Kullanici): readonly Sayfa[] {
-  return SAYFALAR.filter((s) => kullanici.islemler.includes(s.islem));
+  return SAYFALAR.filter((s) => sayfaGorunurMu(s, kullanici.islemler));
 }
 
 // 1930: giriş ekranı istasyonda kartla açılır. Cihazın istasyon olduğunu sunucu çerezden bilir; oturum yokken istemci bilemez, bu yüzden
