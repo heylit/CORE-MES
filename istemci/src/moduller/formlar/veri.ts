@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import type { KayitBaglami, KayitCevabi, KayitListesiCevabi, SablonListesiCevabi, SablonTasarimCevabi, YayinlanmisSablonCevabi } from '#paylasilan/sozlesme/formlar.ts';
+import type { FormAyariCevabi, KategorilerCevabi, KayitBaglami, KayitCevabi, KayitListesiCevabi, NumaraCevabi, SablonListesiCevabi, SablonTasarimCevabi, YayinlanmisSablonCevabi } from '#paylasilan/sozlesme/formlar.ts';
 import type { rollerCevabi } from '#paylasilan/sozlesme/kisiler.ts';
 import type { z } from 'zod';
 import { api } from '../../ortak/veri/api.ts';
@@ -33,3 +33,11 @@ export const useBaglamKayitlari = (b: Pick<KayitBaglami, 'tur' | 'id'>, etkin = 
   enabled: etkin,
   queryFn: () => api.get<KayitListesiCevabi>(`/formlar/kayitlar?${new URLSearchParams({ baglamTur: b.tur, baglamId: String(b.id) }).toString()}`),
 });
+// 4102: bölümler (doldurma tarafı da okur), sıradaki numara ve şirket öneki (tasarımcı).
+export const useKategoriler = () => useQuery({ queryKey: anahtarlar.kategoriler, queryFn: () => api.get<KategorilerCevabi>('/formlar/kategoriler') });
+export const useSiradakiNo = (kategoriId: number | null) => useQuery({
+  queryKey: anahtarlar.siradakiNo(kategoriId ?? 0),
+  queryFn: () => api.get<NumaraCevabi>(`/formlar/tasarim/siradaki-no?kategoriId=${String(kategoriId)}`),
+  enabled: kategoriId !== null,
+});
+export const useFormAyari = () => useQuery({ queryKey: anahtarlar.ayar, queryFn: () => api.get<FormAyariCevabi>('/formlar/tasarim/ayar') });
