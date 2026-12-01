@@ -7,6 +7,7 @@ import { Dugme, DurumKutusu, Girdi, Kart, OnayPenceresi, Rozet, Secim, Tablo, us
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { useOturum } from '../../ortak/veri/oturum.ts';
 import { anahtarlar } from './anahtarlar.ts';
+import { OtomatikEngeller } from './Engeller.tsx';
 import { BOS, RET_NEDENI_ADI, RET_NEDENI_TONU, SONUC_ADI, tarayiciOzeti, zamanMetni } from './gorunum.ts';
 import './guvenlik.css';
 
@@ -152,6 +153,7 @@ export function GuvenlikOturumlar() {
   return (
     <div className="tc-guvenlik">
       <KilitliHesaplar yonetir={yonetir} />
+      <OtomatikEngeller yonetir={yonetir} />
       <div className="tc-guvenlik-suzgec">
         <Girdi etiket="Ara" type="search" placeholder="Kişi, cihaz ya da tarayıcı" value={ara} maxLength={80}
           onChange={(o) => { araYaz(o.target.value); sayfaYaz(1); }} />

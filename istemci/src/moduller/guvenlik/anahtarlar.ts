@@ -7,6 +7,7 @@ export const anahtarlar = {
   oturumListesi: (sayfa: number, ara: string) => ['guvenlik', 'oturumlar', sayfa, ara] as const,
   reddedilen: (sayfa: number, neden: string, ara: string) => ['guvenlik', 'reddedilen', sayfa, neden, ara] as const,
   kilitler: (sayfa: number) => ['guvenlik', 'kilitler', sayfa] as const,
+  engeller: (gorunum: string, sayfa: number) => ['guvenlik', 'engeller', gorunum, sayfa] as const,
   koruma: ['guvenlik', 'koruma'] as const,
   kurallar: ['guvenlik', 'kurallar'] as const,
   sunucuDurumu: ['guvenlik', 'sunucu-durumu'] as const,
