@@ -17,8 +17,20 @@ test('önerilen liste yüklenir; kalite türünde CNC ve aparat gerekmez olur, �
   await expect(turKutusu(page, /^Giriş kalite kontrol.*: CNC kurulumu$/).first()).not.toBeChecked();
   await expect(turKutusu(page, /^Giriş kalite kontrol.*: Aparat/).first()).not.toBeChecked();
   await expect(turKutusu(page, /^Giriş kalite kontrol.*: Ölçü aleti/).first()).toBeChecked();
+  // Arayüz 2 bakışı: hücrenin tamamı (44 px) tıklama alanıdır; kutunun dışına, hücre köşesine dokunmak da işareti değiştirir.
+  const olcu = turKutusu(page, /^Giriş kalite kontrol.*: Ölçü aleti/).first();
+  const alan = page.locator('label.tc-hs-kutu').filter({ has: olcu });
+  const a = await alan.boundingBox();
+  expect(Math.min(a?.width ?? 0, a?.height ?? 0), 'işaret alanı parmak boyunda').toBeGreaterThanOrEqual(44);
+  await alan.click({ position: { x: 3, y: 3 } });
+  await expect(olcu).not.toBeChecked();
+  await alan.click({ position: { x: 3, y: 3 } });
+  await expect(olcu).toBeChecked();
   const cubuk = page.getByRole('region', { name: 'Kaydedilmemiş değişiklikler' });
-  await expect(cubuk.getByText(/Başlatmayı durduran madde kapanıyor/)).toBeVisible();
+  await expect(cubuk.getByText(/Durduran madde kapanıyor/)).toBeVisible();
+  const yuk = page.viewportSize()?.height ?? 0;
+  const cb = await cubuk.boundingBox();
+  if ((page.viewportSize()?.width ?? 0) >= 768) expect(cb?.height ?? yuk, 'yapışık kayıt çubuğu ekranın dörtte birini geçmez').toBeLessThanOrEqual(yuk / 4);
   await expect(cubuk.getByLabel(/Gerekçe/)).toHaveValue('Önerilen liste');
   await expect(cubuk.getByRole('button', { name: /türe kaydet$/ })).toBeEnabled();
   for (const d of [oneri, page.getByRole('button', { name: /^Kalite, \d+ tür$/ }), ...await cubuk.getByRole('button').all()]) {
@@ -45,5 +57,5 @@ test('grup kutusu gruptaki bütün türleri birlikte değiştirir; kayıt çubu�
   const cubuk = page.getByRole('region', { name: 'Kaydedilmemiş değişiklikler' });
   await expect(cubuk.getByRole('button', { name: /^\d+ türe kaydet$/ })).toBeVisible();
   await cubuk.getByRole('button', { name: 'Vazgeç' }).click();
-  await expect(cubuk).toContainText('Değişiklik yok.');
+  await expect(cubuk, 'değişiklik yokken kayıt çubuğu çıkmaz').toBeHidden();
 });

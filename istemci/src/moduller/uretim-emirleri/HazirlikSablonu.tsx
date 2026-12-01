@@ -102,8 +102,10 @@ function Tablo({ veri, maddeler, gorunum }: { veri: HazirlikSablonuCevabi; madde
     const degisti = isaret[turAnahtari(t)]?.[m.kod] !== undefined && deger !== (t.satirlar.find((s) => s.madde === m.kod)?.gerekli ?? grupIcinde(m, t));
     return (
       <td key={m.kod} data-degisti={degisti ? '' : undefined}>
-        <input type="checkbox" aria-label={`${t.ad}: ${ad(m)}`} checked={deger} disabled={!yazar || mesgul || kilitli(m, t, isaret, durduranAcabilir)}
-          onChange={(o) => { degistir([t], m, o.target.checked); }} />
+        <label className="tc-hs-kutu">
+          <input type="checkbox" aria-label={`${t.ad}: ${ad(m)}`} checked={deger} disabled={!yazar || mesgul || kilitli(m, t, isaret, durduranAcabilir)}
+            onChange={(o) => { degistir([t], m, o.target.checked); }} />
+        </label>
       </td>
     );
   };
@@ -113,8 +115,10 @@ function Tablo({ veri, maddeler, gorunum }: { veri: HazirlikSablonuCevabi; madde
     const hepsiKilitli = g.turler.filter((t) => grupIcinde(m, t)).every((t) => kilitli(m, t, isaret, durduranAcabilir));
     return (
       <td key={m.kod}>
-        <input type="checkbox" aria-label={`${g.ad} grubundaki bütün türler: ${ad(m)}`} checked={h === 'hepsi'} disabled={!yazar || mesgul || (h === 'hepsi' && hepsiKilitli)}
-          ref={(o) => { if (o) o.indeterminate = h === 'karisik'; }} onChange={() => { degistir(g.turler, m, h !== 'hepsi'); }} />
+        <label className="tc-hs-kutu">
+          <input type="checkbox" aria-label={`${g.ad} grubundaki bütün türler: ${ad(m)}`} checked={h === 'hepsi'} disabled={!yazar || mesgul || (h === 'hepsi' && hepsiKilitli)}
+            ref={(o) => { if (o) o.indeterminate = h === 'karisik'; }} onChange={() => { degistir(g.turler, m, h !== 'hepsi'); }} />
+        </label>
       </td>
     );
   };
@@ -182,22 +186,21 @@ function Tablo({ veri, maddeler, gorunum }: { veri: HazirlikSablonuCevabi; madde
           <Dugme onClick={() => { vazgec(); void istemci.invalidateQueries({ queryKey: sablonAnahtari }); }}>Güncel şablonu yükle (işaretlerim silinir)</Dugme>
         </div>
       )}
-      {yazar ? (
+      {/* Kayıt çubuğu yalnız kaydedilecek değişiklik varken çıkar; boşken tablonun altını örtmesin. */}
+      {!yazar ? <p className="tc-hs-not">Şablonu yalnız yetkili kişiler değiştirebilir.</p> : (kayitlar.length > 0 || mesgul) && (
         <div className="tc-hs-cubuk" role="region" aria-label="Kaydedilmemiş değişiklikler">
-          <p className="tc-hs-alt-ozet" role="status">
-            {kayitlar.length === 0 ? 'Değişiklik yok.' : `${String(kayitlar.length)} türde ${String(farkToplam)} değişiklik`}
-          </p>
-          {durduranKapanan && <p className="tc-hs-durdur-uyari" role="status">Başlatmayı durduran madde kapanıyor: o türlerdeki adımlar bu madde olmadan başlatılabilir.</p>}
+          <p className="tc-hs-alt-ozet" role="status">{`${String(kayitlar.length)} türde ${String(farkToplam)} değişiklik`}</p>
+          {durduranKapanan && <p className="tc-hs-durdur-uyari" role="status">Durduran madde kapanıyor; o türlerde adım bu madde olmadan başlar.</p>}
           <CokSatir etiket={durduranKapanan ? 'Gerekçe (zorunlu)' : 'Gerekçe (isteğe bağlı)'} rows={1} maxLength={GEREKCE_EN_COK} value={gerekce} onChange={(o) => { gerekceYaz(o.target.value); }} />
           <div className="tc-hs-dugmeler">
-            {kayitlar.length > 0 && <Dugme disabled={mesgul} onClick={vazgec}>Vazgeç</Dugme>}
+            <Dugme disabled={mesgul} onClick={vazgec}>Vazgeç</Dugme>
             <Dugme tur="birincil" simge="check" disabled={neden !== null} yukleniyor={mesgul} title={neden ?? undefined} onClick={() => { void kaydet(); }}>
               {kayitlar.length === 0 ? 'Kaydet' : `${String(kayitlar.length)} türe kaydet`}
             </Dugme>
           </div>
           {neden !== null && kayitlar.length > 0 && <span className="tc-hs-not" role="status">{neden}</span>}
         </div>
-      ) : <p className="tc-hs-not">Şablonu yalnız yetkili kişiler değiştirebilir.</p>}
+      )}
     </div>
   );
 }

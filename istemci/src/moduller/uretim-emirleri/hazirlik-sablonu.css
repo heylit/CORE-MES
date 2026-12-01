@@ -27,6 +27,8 @@
 .tc-hs-tablo th, .tc-hs-tablo td { border-bottom: var(--cizgi-ince) solid var(--edge); padding: 0; text-align: center; background: var(--panel-solid); }
 .tc-hs-tablo td { min-inline-size: var(--dokunma); block-size: var(--dokunma); }
 .tc-hs-tablo td input { inline-size: var(--b-4); block-size: var(--b-4); margin: 0; cursor: pointer; }
+/* Hücrenin tamamı (44 px) kutuyu açıp kapatır; yalnız 16 px'lik kutu hedef olmaz. */
+.tc-hs-kutu { display: grid; place-items: center; min-inline-size: var(--dokunma); min-block-size: var(--dokunma); cursor: pointer; }
 .tc-hs-tablo td input:disabled { cursor: default; }
 .tc-hs-tablo td[data-degisti] { background: color-mix(in srgb, var(--hazard) 22%, var(--panel-solid)); }
 .tc-hs-tablo thead th { position: sticky; top: 0; z-index: 2; vertical-align: bottom; font-weight: 600; }
@@ -43,11 +45,13 @@
 .tc-hs-grup-ad small { color: var(--muted); font-weight: 400; margin-inline-start: var(--b-1); white-space: nowrap; }
 .tc-hs-oneri-dugme { min-block-size: var(--dokunma); }
 .tc-hs-cubuk { position: sticky; bottom: 0; z-index: 4; display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--b-2) var(--b-3); padding: var(--b-3); background: var(--panel-solid); border: var(--cizgi-ince) solid var(--edge); border-radius: var(--yari-2); box-shadow: 0 calc(var(--b-1) * -1) var(--b-3) color-mix(in srgb, var(--ink) 12%, transparent); }
-.tc-hs-cubuk > .tc-alan { flex: 1 1 16rem; }
-.tc-hs-alt-ozet { margin: 0; font-weight: 700; flex: 1 1 100%; }
-.tc-hs-cubuk .tc-hs-durdur-uyari { margin: 0; }
+.tc-hs-cubuk > .tc-alan { flex: 1 1 14rem; }
+.tc-hs-alt-ozet { margin: 0; font-weight: 700; flex: 0 1 auto; align-self: center; }
+.tc-hs-cubuk .tc-hs-durdur-uyari { flex: 1 1 100%; order: -1; margin: 0; }
 .tc-hs-cubuk .tc-dugme { min-block-size: var(--dokunma); }
 @media (max-width: 767px) {
+  /* Dar ekranda çubuk tablonun altında akışta durur; yapışık olsa ekranın çoğunu kaplardı. */
+  .tc-hs-cubuk { position: static; }
   .tc-hs-tablo .tc-hs-tur { min-inline-size: calc(var(--b-6) * 3.5); max-inline-size: calc(var(--b-6) * 4.5); padding-inline: var(--b-2); }
   .tc-hs-kaydir { max-block-size: 60vh; }
 }

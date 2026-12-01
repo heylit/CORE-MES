@@ -57,8 +57,8 @@ describe('3688 hazırlık şablonu sayfası (4076-2 tür × madde tablosu)', () 
     expect(kutu('Varsayılan (türü olmayan adım): Aparat').checked).toBe(true);
     expect(within(tablo).getByText('v2')).toBeTruthy();
     expect(within(tablo).getAllByText('şablon yok')).toHaveLength(3);
-    expect(kaydetDugmesi().disabled).toBe(true);
-    expect(screen.getByText('Değişiklik yok.')).toBeTruthy();
+    // Değişiklik yokken kayıt çubuğu çıkmaz (tablonun altını örtmez).
+    expect(screen.queryByRole('region', { name: 'Kaydedilmemiş değişiklikler' })).toBeNull();
   });
 
   it('hücre değişir, yalnız değişen tür beklenen sürümle ve istek kimliğiyle PUT olur', async () => {
@@ -133,7 +133,7 @@ describe('3688 hazırlık şablonu sayfası (4076-2 tür × madde tablosu)', () 
     const cnc = await screen.findByRole('checkbox', { name: 'ORN freze: CNC kurulumu' }) as HTMLInputElement;
     expect(cnc.disabled).toBe(false);
     fireEvent.click(cnc);
-    expect(screen.getByText(/Başlatmayı durduran madde kapanıyor/)).toBeTruthy();
+    expect(screen.getByText(/Durduran madde kapanıyor/)).toBeTruthy();
     expect(kaydetDugmesi().disabled).toBe(true);
     expect(screen.getByText('Başlatmayı durduran maddeyi kapatmak için gerekçe yazın.')).toBeTruthy();
     fireEvent.change(screen.getByLabelText('Gerekçe (zorunlu)'), { target: { value: 'Bu tür programsız çalışır' } });
