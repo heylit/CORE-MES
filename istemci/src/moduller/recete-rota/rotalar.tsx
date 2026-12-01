@@ -2,7 +2,7 @@ import { Navigate, useParams } from 'react-router-dom';
 import type { ModulRotasi } from '../../ortak/rota/kesif.ts';
 import { PLANLAMA_ANAHTARLARI } from './planlama-menusu.ts';
 import { ReceteRotaYeni } from './yeni/ReceteRotaYeni.tsx';
-import { SEKMELER } from './yeni/sekmeler.ts';
+import { SEKMELER, YONLENENLER } from './yeni/sekmeler.ts';
 import { EmirAyrintiSayfasi, UretimEmirleriSayfasi } from './UretimEmirleriSayfasi.tsx';
 
 // Reçete ve Rota maddeleri yeni ekranı açar (541, 527 1 a; eski çerçeve 805 ile kalktı). Planlama plan modülünün sayfasıdır (658 b):
@@ -14,6 +14,8 @@ function PlanlamayaYonlen() {
 
 export const rotalar: ModulRotasi[] = [
   ...SEKMELER.map((s) => ({ yol: s.yol, ekran: ReceteRotaYeni })),
+  // 4101-2: menüden kalkan ve içeriği başka sayfada olan bölümlerin eski adresleri.
+  ...Object.entries(YONLENENLER).map(([a, hedef]) => ({ yol: `/recete-rota/${a}`, ekran: () => <Navigate to={hedef} replace /> })),
   ...PLANLAMA_ANAHTARLARI.map((a) => ({ yol: `/recete-rota/${a}`, ekran: () => <Navigate to={a === 'plan' ? '/plan' : `/plan/${a}`} replace /> })),
   { yol: '/recete-rota/planlama-yeni', ekran: PlanlamayaYonlen },
   { yol: '/recete-rota/planlama-yeni/:gorunum', ekran: PlanlamayaYonlen },

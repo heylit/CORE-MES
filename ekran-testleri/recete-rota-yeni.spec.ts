@@ -5,19 +5,20 @@ import { expect, tasmaOlc, test } from './ortak.ts';
 // sekmesini çizmez (553 1 a). Parça yazarları (R1-R3) kendi describe bloğunu ekler.
 // Bölümler parçalarca doldurulur: iskelet testi yer tutucu metnine değil, bölgeye ve parçanın işaretine bakar.
 const BOLUMLER = [
-  { sekme: 'Üretim emirleri', parca: 'R3' }, { sekme: 'Stok', parca: 'R3' }, { sekme: 'Ürün ve rotalar', parca: 'R1' },
-  { sekme: 'Operasyonlar', parca: 'R1' }, { sekme: 'Süreler', parca: 'R2' }, { sekme: 'Malzemeler', parca: 'R2' }, { sekme: 'Kaynaklar', parca: 'R2' },
-  // Emrin evi (1416 a): kapanış onayları burada verilir.
-  { sekme: 'Kapanış onayları', parca: 'R3' },
-  // 2584 a: elle tanımlanan statüler.
-  { sekme: 'Ayarlar', parca: 'R2' },
+  { sekme: 'Üretim emirleri', parca: 'R3' }, { sekme: 'Ürün ve rotalar', parca: 'R1' }, { sekme: 'Süreler', parca: 'R2' },
 ] as const;
+// 4101-2: menüden kalkan bölümler. İşlevi taşınmayanlar adresle açılır; Operasyonlar ve Kapanış onayları içeriklerinin yerine yönlenir.
+const GIZLI = [
+  { yol: 'stock', sekme: 'Stok', parca: 'R3' }, { yol: 'items', sekme: 'Malzemeler', parca: 'R2' }, { yol: 'res', sekme: 'Kaynaklar', parca: 'R2' },
+  { yol: 'planlanabilirlik', sekme: 'Planlanabilirlik', parca: null }, { yol: 'ayarlar', sekme: 'Ayarlar', parca: 'R2' },
+] as const;
+const KALKAN = ['Stok', 'Operasyonlar', 'Malzemeler', 'Kaynaklar', 'Planlanabilirlik', 'Kapanış onayları', 'Ayarlar'];
 
 // Şerit maddesinin adı sayı rozeti taşıyabilir (Üretim emirleri 2): ad baştan eşlenir.
 const seritte = (page: Page, ad: string) => page.getByRole('navigation', { name: 'Reçete ve Rota menüsü' }).getByRole('link', { name: new RegExp(`^${ad}`) });
 
 test.describe('R0 iskelet', () => {
-  test('yönetici açar: başlık, şeritteki yedi bölüm ve her bölüm; yatay taşma yok', async ({ page, ag, ac }) => {
+  test('yönetici açar: başlık, şeritteki bölümler ve her bölüm; kalkan bölümler şeritte yok ama adresle açılır; yatay taşma yok', async ({ page, ag, ac }) => {
     await ac('/recete-rota');
     const ekran = page.locator('.tc-rry');
     await expect(ekran.getByRole('heading', { name: 'Üretim emirleri', level: 2 })).toBeVisible();
@@ -26,8 +27,14 @@ test.describe('R0 iskelet', () => {
     await expect(serit).toBeVisible();
     const onaya = serit.getByRole('button', { name: 'Onaya gönder' });
     if (await onaya.count()) await expect(onaya).toBeDisabled();
-    // Plan canlıyken "değişiklik bekliyor" denmez; motor farkı ayrı satırdır (500 a).
-    if (await serit.getByText('PLAN CANLI').count()) await expect(serit.getByText(/değişiklik bekliyor/)).toHaveCount(0);
+    // 4101-3: şerit kapalıyken tek satırdır; açıklama "Ayrıntı" ile açılır ve "Gizle" ile kapanır.
+    await expect(serit.getByText('Canlı plan nedir?')).toHaveCount(0);
+    const ayrinti = serit.getByRole('button', { name: /^Ayrıntı/ });
+    if (await ayrinti.count()) {
+      await ayrinti.click();
+      await expect(serit.getByText('Canlı plan nedir?')).toBeVisible();
+      await serit.getByRole('button', { name: 'Gizle' }).click();
+    }
     const menu = page.getByRole('navigation', { name: 'Reçete ve Rota menüsü' });
     await expect(page.getByRole('tablist', { name: 'Reçete ve Rota bölümleri' })).toHaveCount(0);
     // Eski ekranın sırası (497/1 a): kabuğun şeridi en üstte, altında plan şeridi, sonra bölüm başlığı.
@@ -44,6 +51,16 @@ test.describe('R0 iskelet', () => {
       await expect(bolge.locator(`[data-parca="${b.parca}"]`)).toBeVisible({ timeout: 15_000 });
       expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
     }
+    for (const ad of KALKAN) await expect(seritte(page, ad)).toHaveCount(0);
+    for (const g of GIZLI) {
+      await ac(`/recete-rota/${g.yol}`);
+      const bolge = page.getByRole('region', { name: g.sekme });
+      await expect(g.parca === null ? bolge : bolge.locator(`[data-parca="${g.parca}"]`)).toBeVisible({ timeout: 15_000 });
+    }
+    await ac('/recete-rota/ops');
+    await expect(page).toHaveURL(/\/istasyonlar\/operasyon-tipleri$/);
+    await ac('/recete-rota/kapanis');
+    await expect(page).toHaveURL(/\/uretim-emirleri\/kapanis$/);
     expect(ag.hatalar).toEqual([]);
   });
 
@@ -67,7 +84,7 @@ test.describe('R0 iskelet', () => {
   });
 });
 
-test.describe('R1 Ürün ve rotalar, Operasyonlar', () => {
+test.describe('R1 Ürün ve rotalar', () => {
   // 3295: içerik tek dikey kaydırmayla kayar. Kabuğun yan menüsü ve sabit çekmeceler ayrı katmandır, sayılmaz; yan sütundaki
   // palet ve panel listesi kendi içinde kayabilir.
   test('her görünümde içerik tek dikey kaydırmayla kayar', async ({ page, ac }) => {
@@ -118,14 +135,6 @@ test.describe('R1 Ürün ve rotalar, Operasyonlar', () => {
     await page.getByRole('menuitem', { name: 'Ürün listesi' }).click();
     await expect(sema.getByRole('table', { name: 'Ürünler ve rotaları' }).or(sema.getByText('Henüz ürün yok', { exact: false }))).toBeVisible();
     expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
-    await seritte(page, 'Operasyonlar').click();
-    const ops = page.getByRole('region', { name: 'Operasyonlar' });
-    await expect(ops.locator('[data-parca="R1"]')).toBeVisible({ timeout: 15_000 });
-    // 2559 a: revizyon listesi bu bölümden kalktı; katalog araması ve varsayılan açık "Pasifleri gizle" kalır.
-    await expect(ops.getByRole('searchbox', { name: 'Operasyon ara' })).toBeVisible();
-    await expect(ops.getByRole('checkbox', { name: 'Pasifleri gizle' })).toBeChecked();
-    await expect(ops.getByRole('table', { name: 'Rota revizyonları' })).toHaveCount(0);
-    expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
     expect(yazmalar).toEqual([]);
     expect(ag.hatalar).toEqual([]);
   });
@@ -171,7 +180,7 @@ test.describe('R3 Üretim emirleri ve Stok', () => {
       }
     }
     expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
-    await seritte(page, 'Stok').click();
+    await ac('/recete-rota/stock');
     const stok = page.getByRole('region', { name: 'Stok' });
     await expect(stok.locator('[data-parca="R3"]')).toBeVisible({ timeout: 15_000 });
     expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
@@ -190,14 +199,14 @@ test.describe('R2 kaynaklar', () => {
     await expect(sureler.getByRole('searchbox', { name: 'Ürün ara' })).toBeVisible();
     expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
 
-    await seritte(page, 'Malzemeler').click();
+    await ac('/recete-rota/items');
     const malzemeler = page.getByRole('region', { name: 'Malzemeler' });
     await expect(malzemeler.getByRole('searchbox', { name: 'Malzeme ara' })).toBeVisible({ timeout: 15_000 });
     await expect(malzemeler.getByRole('group', { name: 'Tür' })).toBeVisible();
     await expect(malzemeler.getByRole('region', { name: 'Statüler' })).toHaveCount(0);
     expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
 
-    await seritte(page, 'Kaynaklar').click();
+    await ac('/recete-rota/res');
     const kaynaklar = page.getByRole('region', { name: 'Kaynaklar' });
     const alt = kaynaklar.getByRole('tablist', { name: 'Kaynak türü' });
     await expect(alt.getByRole('tab')).toHaveCount(7, { timeout: 15_000 });
@@ -268,7 +277,7 @@ test.describe('R2 ayarlar', () => {
     const malzeme = page.getByRole('region', { name: 'Malzemeler' });
     await expect(malzeme.locator('[data-parca="R2"]')).toBeVisible({ timeout: 15_000 });
     await expect(malzeme.getByRole('region', { name: 'Statüler' })).toHaveCount(0);
-    await seritte(page, 'Ayarlar').click();
+    await ac('/recete-rota/ayarlar');
     const ayar = page.getByRole('region', { name: 'Ayarlar' });
     await expect(ayar.getByRole('region', { name: 'Statüler' })).toBeVisible({ timeout: 15_000 });
     await ayar.getByRole('button', { name: /^Yeni statü$/ }).click();
