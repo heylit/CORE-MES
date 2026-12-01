@@ -1481,3 +1481,70 @@ export function turunRotasiSec(adaylar: readonly TurunRotasiAdayi[], emirTuru: s
   const seriyeDustu = sec.standart && emirTuru !== null && emirTuru !== 'seri';
   return { rotaId: sec.rotaId, ad: sec.ad, standart: sec.standart, revizyonId: sec.revizyonId, seriyeDustu, turunRotasi: seriyeDustu ? turun?.ad ?? null : null };
 }
+
+/* ---------------- ön rotadan taslak (3958-6 b) ---------------- */
+
+// Ön rota Proses'indir; rota yalnız adımları alır ve kaynağı (ön rota, sürüm) yazar. Ön rotanın aparat, takım ve ölçüm aleti
+// durumları taşınmaz: rota ekipmanı kart ister. OP numarasını rota verir; sıra ön rotanın OP numarasıdır.
+export const ON_ROTA_AZAMI_AD = 80;
+export const ON_ROTA_AZAMI_ADAY = 10;
+export interface OnRotaAdimGirdisi {
+  opNo: number;
+  operasyonTipiId: number | null;
+  tanim: string | null;
+  istasyonId: number | null;
+  makineIdleri: readonly number[];
+  ayarDk: number | null;
+  birimDk: number | null;
+  dis: { islem: string; tur: string } | null;
+}
+export interface OnRotaBilesenGirdisi { malzemeId: number; miktar: number }
+export interface OnRotaTipi { ad: string; aktif: boolean }
+export interface OnRotaAdimi {
+  operasyonTipiId: number;
+  ad: string;
+  kaynak: { tur: 'istasyon'; id: number } | { tur: 'fason'; id: null } | null;
+  ayarDk: number | null;
+  islemDk: number | null;
+  makineIdleri: number[];
+}
+export interface OnRotaHatasi { alan: string; ileti: string }
+
+export function onRotaAdimlariniKur(
+  adimlar: readonly OnRotaAdimGirdisi[], bilesenler: readonly OnRotaBilesenGirdisi[], urunId: number, tipler: ReadonlyMap<number, OnRotaTipi>,
+): { adimlar: OnRotaAdimi[]; hatalar: OnRotaHatasi[] } {
+  const hatalar: OnRotaHatasi[] = [];
+  if (adimlar.length === 0) hatalar.push({ alan: 'adimlar', ileti: 'Ön rotada operasyon yok.' });
+  const sirali = adimlar.map((a, i) => ({ a, i })).sort((x, y) => x.a.opNo - y.a.opNo);
+  const sonuc: OnRotaAdimi[] = [];
+  for (const { a, i } of sirali) {
+    const yer = `adimlar.${String(i)}`;
+    const op = `OP ${String(a.opNo)}`;
+    const tip = a.operasyonTipiId === null ? undefined : tipler.get(a.operasyonTipiId);
+    if (a.operasyonTipiId === null) hatalar.push({ alan: `${yer}.operasyonTipiId`, ileti: `${op}: operasyon tipi seçilmemiş.` });
+    else if (tip === undefined) hatalar.push({ alan: `${yer}.operasyonTipiId`, ileti: `${op}: operasyon tipi bulunamadı.` });
+    else if (!tip.aktif) hatalar.push({ alan: `${yer}.operasyonTipiId`, ileti: `${op}: operasyon tipi kullanımdan kaldırılmış.` });
+    const ad = (a.tanim ?? a.dis?.islem ?? tip?.ad ?? '').trim();
+    if (ad.length > ON_ROTA_AZAMI_AD) hatalar.push({ alan: `${yer}.tanim`, ileti: `${op}: ad rotada en çok ${String(ON_ROTA_AZAMI_AD)} karakter olabilir.` });
+    const makineler = [...new Set(a.makineIdleri)];
+    if (a.dis !== null && makineler.length > 0) hatalar.push({ alan: `${yer}.makineIdleri`, ileti: `${op}: dış operasyonun makinesi olmaz.` });
+    if (makineler.length > ON_ROTA_AZAMI_ADAY) hatalar.push({ alan: `${yer}.makineIdleri`, ileti: `${op}: en çok ${String(ON_ROTA_AZAMI_ADAY)} makine seçilebilir.` });
+    if (a.operasyonTipiId === null || tip === undefined || ad === '') continue;
+    sonuc.push({
+      operasyonTipiId: a.operasyonTipiId,
+      ad,
+      kaynak: a.dis !== null ? { tur: 'fason', id: null } : a.istasyonId === null ? null : { tur: 'istasyon', id: a.istasyonId },
+      ayarDk: a.ayarDk,
+      islemDk: a.birimDk,
+      makineIdleri: a.dis !== null ? [] : makineler,
+    });
+  }
+  const gorulen = new Set<number>();
+  for (const [i, b] of bilesenler.entries()) {
+    if (b.malzemeId === urunId) hatalar.push({ alan: `bilesenler.${String(i)}.malzemeId`, ileti: 'Ürün kendi reçetesinde bileşen olamaz.' });
+    else if (gorulen.has(b.malzemeId)) hatalar.push({ alan: `bilesenler.${String(i)}.malzemeId`, ileti: 'Aynı bileşen iki kez verildi.' });
+    if (!(b.miktar > 0)) hatalar.push({ alan: `bilesenler.${String(i)}.miktar`, ileti: 'Bileşen miktarı sıfırdan büyük olmalı.' });
+    gorulen.add(b.malzemeId);
+  }
+  return { adimlar: sonuc, hatalar };
+}

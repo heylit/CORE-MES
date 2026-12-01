@@ -319,7 +319,7 @@ export async function patlat(db: Db, kisiId: number, revizyonId: number, kokMalz
 
 /* ---------------- komutlar ---------------- */
 
-type YeniAdim = Omit<s.AdimYazimi, 'opNo' | 'sira' | 'operasyonId'> & { opNo: number | null };
+export type YeniAdim = Omit<s.AdimYazimi, 'opNo' | 'sira' | 'operasyonId'> & { opNo: number | null };
 
 export function icerikYazimlari(icerik: Icerik): (YeniAdim & { opNo: number })[] {
   return icerik.adimlar.map((a) => ({
@@ -386,7 +386,9 @@ export const ROTA_VAR = 'Bu ürünün rotası var; başka üründen kopya yalnı
 
 export type TaslakKaynagi =
   | { tur: 'revizyon'; revizyonId: number } | { tur: 'standart' } | { tur: 'bos' } | { tur: 'kart' } | { tur: 'sablon'; sablonId: number }
-  | { tur: 'urun'; urunId: number };
+  | { tur: 'urun'; urunId: number }
+  // Ön rotadan (3958-6 b): adımlar Proses'in girdisinden kurallar.ts onRotaAdimlariniKur ile kurulmuştur; rota kaynağı yazar.
+  | { tur: 'on-rota'; onRotaId: number; onRotaSurumu: number; adimlar: readonly YeniAdim[] };
 
 // Başka ürünün revizyonu hedefe taşınırken hedefte kullanılmış numara boşaltılır (yeni numara alır); hedef kendi reçetesinde bileşen olamaz.
 // Ara adım çıktısı (3320 a) kaynak ürünün akışına aittir, taşınmaz: adımlar statülü başlar.
@@ -469,8 +471,11 @@ export async function taslagiAc(db: Db, acanKisiId: number, urunId: number, kayn
     kaynakId = await s.yururluktekiRevizyonId(db, kaynak.urunId);
     if (kaynakId === null) throw gecersiz('Kaynak ürünün yürürlükte rotası yok.');
     adimlar = await baskaUruneAdimlar(db, kaynakId, urunId);
+  } else if (kaynak.tur === 'on-rota') {
+    adimlar = [...kaynak.adimlar];
   }
-  const id = await s.revizyonEkle(db, { malzemeId: urunId, malzemeTuru: turu(urun), harf, acanKisiId, kaynakRevizyonId: kaynakId, rotaId: hedefRota, kaynakSablonId });
+  const kaynakOnRota = kaynak.tur === 'on-rota' ? { id: kaynak.onRotaId, surum: kaynak.onRotaSurumu } : null;
+  const id = await s.revizyonEkle(db, { malzemeId: urunId, malzemeTuru: turu(urun), harf, acanKisiId, kaynakRevizyonId: kaynakId, rotaId: hedefRota, kaynakSablonId, kaynakOnRota });
   await adimlariYaz(db, id, urunId, adimlar, kaynak.tur === 'revizyon' && kaynakId !== null ? await revizyonKimlikleri(db, kaynakId) : new Map());
   // Şartname bağı operasyonla eşlenir: yalnız aynı ürünün revizyonundan açılan taslak bağları alır.
   if (kaynak.tur === 'revizyon' && kaynakId !== null) await s.adimSartnameleriniKopyala(db, kaynakId, id);

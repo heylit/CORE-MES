@@ -150,3 +150,7 @@ export { ROTA_OKUMA_ISLEMLERI } from './kurallar.ts';
 
 // Talimat okuma defteri (3968 a): Terminal başlatma kapısı ve Üretim Hazırlık sütunu; yetki denetlemez, çağıran korur.
 export { talimatOkunduYaz, talimatOkunmamisMi, talimatOkumaDurumlari, type TalimatKunyesi } from './servis/talimat-okuma.ts';
+// Ön rotadan rota taslağı (3958-6 b): Proses'in "Rotaya aktar" komutu kendi işleminde çağırır (rota Proses'i ithal etmez). Açma
+// rota.taslak-ac ister; önizleme yetki denetlemez, yazmaz ve açmayla aynı eşlemeyi kullanır.
+export { onRotadanTaslakAc, onRotadanTaslakOnizle, type OnRotaAktarimi, type OnRotaOnizlemesi, type OnRotaOnizlemeAdimi } from './servis/on-rota.ts';
+export type { OnRotaAdimGirdisi, OnRotaBilesenGirdisi, OnRotaHatasi } from './kurallar.ts';
