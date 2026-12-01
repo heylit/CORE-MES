@@ -13,8 +13,8 @@ CREATE TABLE malzeme_ortak_alternatif_karti (
   guncelleyen_kisi_id int NOT NULL REFERENCES kisi,
   guncelleme timestamptz NOT NULL DEFAULT now()
 );
--- Listede ad ile seçilir; aynı adla iki ortak kart karışır.
-CREATE UNIQUE INDEX malzeme_ortak_alternatif_karti_ad_tek ON malzeme_ortak_alternatif_karti (lower(ad));
+-- Listede ad ile seçilir; aynı adla iki ortak kart karışır. Türkçe harfler 4045 kalıbıyla küçültülür (İ ve I aynı sayılır).
+CREATE UNIQUE INDEX malzeme_ortak_alternatif_karti_ad_tek ON malzeme_ortak_alternatif_karti (lower(translate(ad, 'IİıŞĞÜÖÇ', 'iiişğüöç')));
 
 -- Set niteliğiyle aynı biçim (3593 kipleri): Birebir ve Pay bağlı her malzemenin kendi değerini izler.
 CREATE TABLE malzeme_ortak_alternatif_karti_niteligi (
