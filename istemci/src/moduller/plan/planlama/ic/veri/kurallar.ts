@@ -334,6 +334,12 @@ export function durusDenetle(a: number | null, b: number | null): string | null 
   if (a < 0) return 'Plan başlangıcından önce olamaz.';
   return null;
 }
+// Formda hatanın altında durduğu alan: eksik ya da plan başından önceki başlangıç başlangıçta, öbürü bitişte.
+export function durusHatasi(a: number | null, b: number | null): { alan: 'bas' | 'bit'; ileti: string } | null {
+  const ileti = durusDenetle(a, b);
+  if (ileti === null) return null;
+  return { alan: a === null || (b !== null && b > a) ? 'bas' : 'bit', ileti };
+}
 export function ekMesaiDenetle(c: PlanlamaCalismasi, e: { m: string; gun: number | null; vardiya: string }): string | null {
   if (e.gun === null || !(e.gun >= 0 && e.gun < ufukGunu())) return 'Gün plan ufku içinde olmalı.';
   if (ekMesailer(c).some((x) => x.m === e.m && x.gun === e.gun && x.vardiya === e.vardiya)) return 'Bu ek mesai zaten var.';
@@ -353,21 +359,24 @@ export const LISTE_TANIMI: Record<ListeTuru, { ad: string; alan: 'aparatlar' | '
   ] },
 };
 // Form değerlerini okur (02-orta.betik formOku): boş zorunlu alan, sayı ve sınır hatası, kod tekrarı.
-export function listeFormuOku(c: PlanlamaCalismasi, tur: ListeTuru, girdi: Record<string, string>, eski: string | null): { kayit: Record<string, string | number> } | { hata: string[] } {
-  const T = LISTE_TANIMI[tur]; const kayit: Record<string, string | number> = {}; const hata: string[] = [];
+// Hata alan anahtarıyla döner (form hatayı o alanın altında gösterir); sıra formdaki alan sırasıdır.
+export function listeFormuOku(c: PlanlamaCalismasi, tur: ListeTuru, girdi: Record<string, string>, eski: string | null): { kayit: Record<string, string | number> } | { hata: Record<string, string> } {
+  const T = LISTE_TANIMI[tur]; const kayit: Record<string, string | number> = {}; const hata: Record<string, string> = {};
   for (const a of T.alanlar) {
     const v = (girdi[a.k] ?? '').trim();
-    if (v === '') { if (a.zorunlu) hata.push(`${a.ad} boş olamaz.`); continue; }
+    if (v === '') { if (a.zorunlu) hata[a.k] = `${a.ad} boş olamaz.`; continue; }
     if (a.tur === 'sayi') {
       const n = Number(v);
-      if (!Number.isFinite(n)) { hata.push(`${a.ad} sayı olmalı.`); continue; }
-      if (a.min != null && n < a.min) hata.push(`${a.ad} en az ${a.min}.`);
+      if (!Number.isFinite(n)) { hata[a.k] = `${a.ad} sayı olmalı.`; continue; }
+      if (a.min != null && n < a.min) hata[a.k] = `${a.ad} en az ${a.min}.`;
       kayit[a.k] = n;
     } else kayit[a.k] = v;
   }
   const liste = nesneler(c.D[T.alan]);
-  if (typeof kayit.id === 'string' && kayit.id !== eski && liste.some((x) => x.id === kayit.id)) hata.push(`${kayit.id} zaten var.`);
-  return hata.length ? { hata } : { kayit };
+  if (typeof kayit.id === 'string' && kayit.id !== eski && liste.some((x) => x.id === kayit.id)) hata.id = `${kayit.id} zaten var.`;
+  if (!Object.keys(hata).length) return { kayit };
+  // İmleç ilk hatalı alana gider: sıra formdaki alan sırası (kod tekrarı da kod alanında).
+  return { hata: Object.fromEntries(T.alanlar.flatMap((a) => (a.k in hata ? [[a.k, hata[a.k]!]] : []))) };
 }
 export function listeYaz(t: PlanlamaCalismasi, tur: ListeTuru, kayit: Record<string, string | number>, eski: string | null): void {
   const T = LISTE_TANIMI[tur]; const D = t.D as Record<string, unknown>;

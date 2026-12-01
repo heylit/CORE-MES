@@ -332,7 +332,7 @@ export function tekRotaIhlalleri(duraklar: readonly TekRotaDuragiGirdisi[]): Kur
 
 // Çözücü bütçesi: iş sayısıyla artar, üst sınırlı (istek süresini sınırlar).
 export const yinelemeButcesi = (isSayisi: number): number => Math.min(4000, 1500 + 150 * isSayisi);
-// Otomatik dağıtımda aramanın en çok süresi (ms): kalabalık günde yineleme bütçesi saniyelerce sürebilir ve o sürede bütün sunucu bekler.
+// Otomatik dağıtımda aramanın en çok süresi (ms): kalabalık günde yineleme bütçesi saniyelerce sürebilir; istek o kadar bekler.
 export const COZUCU_SURE_SINIRI_MS = 2000;
 
 // ---------- iş durumu ----------

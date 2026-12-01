@@ -1,6 +1,6 @@
 import type { Db } from '#cekirdek/db.ts';
 import { zamanMetni } from '#cekirdek/zaman.ts';
-import type { DefterSatiri, MaliyetKaydi } from './kurallar.ts';
+import type { DefterSatiri, MalzemeDefterSatiri, MaliyetKaydi } from './kurallar.ts';
 
 export async function defterOku(db: Db, projeId: number): Promise<Map<number, DefterSatiri>> {
   const satirlar = await db.sorgu<DefterSatiri>(
@@ -28,6 +28,36 @@ export async function defterYaz(db: Db, projeId: number, kisiId: number | null, 
        ON CONFLICT ON CONSTRAINT proje_maliyet_defteri_is_emri_tekil DO NOTHING
        RETURNING id::text`,
       [projeId, k.isEmri.isEmriId, JSON.stringify(k.plan), JSON.stringify(k.gercek), JSON.stringify(k.ucretler), k.adet, k.saglam, k.isEmri.bitisZamani, kisiId],
+    );
+    if (satir !== null) yazilan += 1;
+  }
+  return yazilan;
+}
+
+// 4116: bitmiş üretim emrinin malzeme kaydı; yalnız ekleme, aynı emir ikinci kez yazılmaz.
+export async function malzemeDefteriOku(db: Db, projeId: number): Promise<Map<number, MalzemeDefterSatiri>> {
+  const satirlar = await db.sorgu<MalzemeDefterSatiri>(
+    'SELECT uretim_emri_id AS "uretimEmriId", plan, gercek FROM proje_maliyet_malzeme_defteri WHERE proje_id = $1',
+    [projeId],
+  );
+  return new Map(satirlar.map((s) => [s.uretimEmriId, s]));
+}
+
+export async function malzemeDefterindekiEmirler(db: Db): Promise<Set<number>> {
+  const satirlar = await db.sorgu<{ uretimEmriId: number }>('SELECT uretim_emri_id AS "uretimEmriId" FROM proje_maliyet_malzeme_defteri');
+  return new Set(satirlar.map((s) => s.uretimEmriId));
+}
+
+export async function malzemeDefterYaz(db: Db, projeId: number, kayitlar: readonly MaliyetKaydi[]): Promise<number> {
+  let yazilan = 0;
+  for (const k of kayitlar) {
+    if (k.uretimEmriId === undefined) continue;
+    const satir = await db.tek<{ id: string }>(
+      `INSERT INTO proje_maliyet_malzeme_defteri (proje_id, uretim_emri_id, plan, gercek, adet, saglam)
+       VALUES ($1, $2, $3, $4, $5, $6)
+       ON CONFLICT ON CONSTRAINT proje_maliyet_malzeme_defteri_emir_tekil DO NOTHING
+       RETURNING id::text`,
+      [projeId, k.uretimEmriId, JSON.stringify(k.plan), JSON.stringify(k.gercek), k.adet, k.saglam],
     );
     if (satir !== null) yazilan += 1;
   }

@@ -1,0 +1,10 @@
+.tc-psf { display: grid; gap: var(--b-3); margin-top: var(--b-3); }
+.tc-psf-alanlar {
+  display: grid; gap: var(--b-3); align-items: start;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, calc(var(--b-6) * 6)), 1fr));
+}
+.tc-psf-eylem { display: flex; justify-content: flex-end; }
+
+@media (max-width: 767px) {
+  .tc-psf-eylem > .tc-dugme { flex: 1 1 auto; }
+}

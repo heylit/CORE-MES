@@ -3,7 +3,7 @@ import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/re
 import { IKINCI_MENULER } from '#paylasilan/sayfalar.ts';
 import { YENI_EKRAN_ILETISI } from '../../../ortak/rota/yeni-ekran.tsx';
 import { BOLUM_ACIKLAMALARI, menuSayaclari, MOTOR_OKUNAMADI } from './ReceteRotaYeni.tsx';
-import { EKRANLAR, SEKMELER, sekmeBul } from './sekmeler.ts';
+import { EKRANLAR, GIZLI_SEKMELER, SEKMELER, sekmeBul } from './sekmeler.ts';
 import { json, KAPISIZ, OKUYAN, ornekDurum, PLANCI, rrAc, SAYFASIZ, sunucuKur, YONETICI, type Istek } from './test-ortak.tsx';
 
 // Kabuk testte yoktur: ekranın kabuğa yazdığı sekme sayıları burada yakalanır.
@@ -47,8 +47,9 @@ describe('plan şeridi yalnız planı yazana (RR-9)', () => {
 describe('sekme tablosu', () => {
   it('sekmeler ikinci menünün Reçete ve Rota grubudur, aynı sıra ve adla; her sekmenin ekranı ve parçası var', () => {
     const grup = IKINCI_MENULER.find((m) => m.kok === '/recete-rota')!.gruplar[0].maddeler;
-    expect(SEKMELER.map((s) => [s.anahtar, s.baslik, s.yol])).toEqual(grup.map((m) => [m.anahtar, m.baslik, m.yol]));
-    expect(Object.keys(EKRANLAR).sort()).toEqual(grup.map((m) => m.anahtar).sort());
+    const gizli = GIZLI_SEKMELER.map((m) => [m.anahtar, m.baslik, m.yol]);
+    expect(SEKMELER.map((s) => [s.anahtar, s.baslik, s.yol])).toEqual([...grup.map((m) => [m.anahtar, m.baslik, m.yol]), ...gizli]);
+    expect(Object.keys(EKRANLAR).sort()).toEqual([...grup, ...GIZLI_SEKMELER].map((m) => m.anahtar).sort());
     expect(new Set(Object.values(EKRANLAR).map((e) => e.parca))).toEqual(new Set(['R1', 'R2', 'R3']));
   });
 
@@ -162,7 +163,7 @@ describe('yeni Reçete ve Rota ekranı: bölüm başı ve sekme sayıları (805 
     const istekler = sunucuKur(OKUYAN);
     rrAc();
     await durumOkundu(istekler);
-    await waitFor(() => expect(sayacYazici.yaz).toHaveBeenCalledWith({ orders: 0, stock: 0, schema: 0, ops: 1, items: 1 }));
+    await waitFor(() => expect(sayacYazici.yaz).toHaveBeenCalledWith({ orders: 0, stock: 0, schema: 0, items: 1 }));
   });
 
   it('sayılar eski ekranın kuralıyladır; okunamayan dilimin sayısı null, boş stok ya da minimum sayılmaz', () => {
@@ -175,8 +176,8 @@ describe('yeni Reçete ve Rota ekranı: bölüm başı ve sekme sayıları (805 
       items: [{ ...kalem, stock: 1, min: 5 }, { ...kalem, id: '12', stock: null, min: 5 }, { ...kalem, id: '13', stock: 9, min: 5 }, { ...kalem, id: '14', stock: 0, min: null }],
       emirler: { ...d.emirler!, orders: [emir, { ...emir, id: '62', status: 'serbest' }, { ...emir, id: '63', status: 'uretimde' }, { ...emir, id: '64', status: 'tamam' }] },
       routeRevs: [rev('taslak'), rev('taslak'), rev('onayli')],
-    })).toEqual({ orders: 2, stock: 1, schema: 2, ops: 1, items: 4 });
+    })).toEqual({ orders: 2, stock: 1, schema: 2, items: 4 });
     expect(menuSayaclari({ ...d, routeRevs: [rev('taslak'), rev('onay')] }).schema).toBe(1);
-    expect(menuSayaclari({ ...d, items: null, opdefs: null, routeRevs: null, emirler: null })).toEqual({ orders: null, stock: null, schema: null, ops: null, items: null });
+    expect(menuSayaclari({ ...d, items: null, routeRevs: null, emirler: null })).toEqual({ orders: null, stock: null, schema: null, items: null });
   });
 });

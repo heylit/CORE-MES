@@ -24,18 +24,10 @@ export const ONERILEN_IKINCI_MENU = {
   gruplar: [
     { baslik: 'Reçete ve Rota', maddeler: [
       { anahtar: 'orders', baslik: 'Üretim emirleri', yol: '/recete-rota', simge: 'list', islem: 'sayfa.recete-rota' },
-      { anahtar: 'stock', baslik: 'Stok', yol: '/recete-rota/stock', simge: 'box', islem: 'sayfa.recete-rota' },
       { anahtar: 'schema', baslik: 'Ürün ve rotalar', yol: '/recete-rota/schema', simge: 'layers', islem: 'sayfa.recete-rota' },
-      { anahtar: 'ops', baslik: 'Operasyonlar', yol: '/recete-rota/ops', simge: 'edit', islem: 'sayfa.recete-rota' },
       { anahtar: 'sureler', baslik: 'Süreler', yol: '/recete-rota/sureler', simge: 'clock', islem: 'sayfa.recete-rota' },
-      { anahtar: 'items', baslik: 'Malzemeler', yol: '/recete-rota/items', simge: 'cube', islem: 'sayfa.recete-rota' },
-      { anahtar: 'res', baslik: 'Kaynaklar', yol: '/recete-rota/res', simge: 'cpu', islem: 'sayfa.recete-rota' },
-      { anahtar: 'planlanabilirlik', baslik: 'Planlanabilirlik', yol: '/recete-rota/planlanabilirlik', simge: 'gauge', islem: 'sayfa.recete-rota' },
       { anahtar: 'sartnameler', baslik: 'Şartname ve talimatlar', yol: '/recete-rota/sartnameler', simge: 'clipboard-check', islem: 'sayfa.recete-rota' },
       { anahtar: 'rota-sablonlari', baslik: 'Rota şablonları', yol: '/recete-rota/rota-sablonlari', simge: 'route', islem: 'sayfa.recete-rota' },
-      { anahtar: 'kapanis', baslik: 'Kapanış onayları', yol: '/recete-rota/kapanis', simge: 'check', islem: 'uretim-emirleri.kapanis-oku' },
-      // 2584 a: Reçete ve Rota'nın kendi ayarları (elle tanımlanan statüler); yazma recete-rota.yaz ile.
-      { anahtar: 'ayarlar', baslik: 'Ayarlar', yol: '/recete-rota/ayarlar', simge: 'gear', islem: 'sayfa.recete-rota' },
     ] },
   ],
 } as const satisfies IkinciMenuTanimi;

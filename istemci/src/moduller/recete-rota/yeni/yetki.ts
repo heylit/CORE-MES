@@ -6,6 +6,8 @@ import { useYetki, type Yetki } from '../../../ortak/veri/yetki.ts';
 // (statü tanımı ve statülü kart).
 export interface RrYetkisi {
   oku: boolean;
+  // İstasyonlar sayfası açılabiliyor mu: Operasyonlar bölümü oraya yönlenir, açılamıyorsa katalog burada kalır.
+  istasyonSayfasi: boolean;
   yaz: boolean;
   // Rota yazımı beş eylemdir (3165 a): revizyon düzenleme, onaya gönderme, taslak açma, gerçekleşen süre (şablonun ekranı burada değil).
   rotaYaz: boolean;
@@ -76,6 +78,7 @@ export function yetkiHesapla(y: Pick<Yetki, 'var' | 'herhangi'>): RrYetkisi {
   };
   return {
     oku: y.herhangi(...OKUMA_ISLEMLERI),
+    istasyonSayfasi: y.var('sayfa.istasyonlar'),
     stokOku: y.herhangi(...STOK_OKUMA),
     maliyetOku: y.var('finans.maliyet-oku'),
     // Yalnız Şartname ve talimatlar sayfasının düğmeleridir; öteki bölümlerin salt okunurluğunu (herhangiYazma) değiştirmez.

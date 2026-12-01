@@ -1,5 +1,5 @@
 import { useState, type FormEvent, type ReactNode } from 'react';
-import { Dugme, OnayPenceresi, Pencere, Rozet } from '../../../../../ortak/arayuz/index.ts';
+import { Dugme, Girdi, OnayPenceresi, Pencere, Rozet } from '../../../../../ortak/arayuz/index.ts';
 import type { CalismaKomutu } from '../../kayit.ts';
 import { saatYaz, type Derleme, type OkunanPlan } from '../../motor/kurallar.ts';
 import type { PlanlamaCalismasi, Siparis, Tezgah } from '../../tipler.ts';
@@ -163,16 +163,22 @@ export function PersonelListesi({ c }: ListeOzellikleri) {
 function ListeFormu({ c, tur, eski, kapat, komut }: { c: PlanlamaCalismasi; tur: ListeTuru; eski: Record<string, unknown> | null; kapat: () => void; komut: CalismaKomutu }) {
   const T = LISTE_TANIMI[tur];
   const [deger, degerYaz] = useState<Record<string, string>>(() => Object.fromEntries(T.alanlar.map((a) => [a.k, String((eski ? eski[a.k] : a.vars) ?? '')])));
-  const [hata, hataYaz] = useState<string[]>([]);
+  const [hata, hataYaz] = useState<Record<string, string>>({});
   const eskiId = eski && typeof eski.id === 'string' ? eski.id : null;
-  const gonder = (e: FormEvent) => {
+  const formId = `tc-pyi-form-${tur}`;
+  const gonder = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     const o = listeFormuOku(c, tur, deger, eskiId);
-    if ('hata' in o) { hataYaz(o.hata); return; }
+    if ('hata' in o) {
+      hataYaz(o.hata);
+      const ilk = Object.keys(o.hata)[0];
+      const alan = ilk === undefined ? null : e.currentTarget.elements.namedItem(ilk);
+      if (alan instanceof HTMLElement) alan.focus();
+      return;
+    }
     const ok = komut.degistir(eskiId ? `${T.ad} güncellendi` : `${T.ad} eklendi`, (t) => { listeYaz(t, tur, o.kayit, eskiId); }, { ayrinti: String(o.kayit.id ?? '') });
     if (ok) kapat();
   };
-  const formId = `tc-pyi-form-${tur}`;
   return (
     <Pencere
       acik kapat={kapat} tur="yan" baslik={eskiId ? `${T.ad} · ${eskiId}` : `Yeni ${T.ad.toLocaleLowerCase('tr-TR')}`}
@@ -180,16 +186,17 @@ function ListeFormu({ c, tur, eski, kapat, komut }: { c: PlanlamaCalismasi; tur:
     >
       <form id={formId} className="tc-form tc-pyi-form" noValidate onSubmit={gonder} aria-label={T.ad}>
         {T.alanlar.map((a) => (
-          <label key={a.k} className="tc-alan">
-            <span className="tc-alan-etiket">{a.ad}{a.zorunlu && <span className="tc-alan-zorunlu"> *</span>}</span>
-            <input
-              className="tc-alan-kutu" name={a.k} type={a.tur === 'sayi' ? 'number' : 'text'} min={a.min} step={a.tur === 'sayi' ? a.adim ?? 'any' : undefined}
-              value={deger[a.k] ?? ''} readOnly={a.k === 'id' && eskiId !== null} title={a.k === 'id' && eskiId !== null ? 'Kod değişmez; yeni kayıt açın' : undefined}
-              onChange={(e) => { degerYaz((d) => ({ ...d, [a.k]: e.target.value })); }}
-            />
-          </label>
+          <Girdi
+            key={a.k} etiket={a.ad} required={a.zorunlu} hata={hata[a.k]}
+            name={a.k} type={a.tur === 'sayi' ? 'number' : 'text'} min={a.min} step={a.tur === 'sayi' ? a.adim ?? 'any' : undefined}
+            value={deger[a.k] ?? ''} readOnly={a.k === 'id' && eskiId !== null} ipucu={a.k === 'id' && eskiId !== null ? 'Kod değişmez; yeni kayıt açın.' : undefined}
+            onChange={(e) => {
+              const v = e.target.value;
+              degerYaz((d) => ({ ...d, [a.k]: v }));
+              hataYaz((h) => { if (!(a.k in h)) return h; const kalan = { ...h }; delete kalan[a.k]; return kalan; });
+            }}
+          />
         ))}
-        {hata.length > 0 && <p className="tc-pyi-hata" role="alert">{hata.join(' ')}</p>}
       </form>
     </Pencere>
   );

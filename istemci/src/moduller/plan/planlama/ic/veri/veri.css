@@ -153,8 +153,4 @@ input.tc-pyi-ara { max-width: calc(var(--b-6) * 10); }
 .tc-pyi-ok[data-tip="o"] i { border-top-style: dashed; }
 
 /* satır formu (arıza, ek mesai) ve yan pencere formu */
-.tc-pyi-satir-form { display: grid; gap: var(--b-3); grid-template-columns: repeat(auto-fit, minmax(min(100%, calc(var(--b-6) * 6)), 1fr)); margin-top: var(--b-3); }
-.tc-pyi-form-son { justify-content: end; }
-.tc-pyi-form-tam { grid-column: 1 / -1; margin: 0; }
 .tc-pyi-form { display: grid; gap: var(--b-3); }
-.tc-pyi-hata { margin: 0; color: var(--stop); font-size: var(--yazi-s); font-weight: 700; }

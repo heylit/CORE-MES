@@ -2788,3 +2788,23 @@ export function faturaEslesmeleri(logo: readonly EslesmeLogoFaturasi[], finans: 
   }
   return sonuc.sort((a, b) => (a.tarih < b.tarih ? 1 : a.tarih > b.tarih ? -1 : a.faturaNo.localeCompare(b.faturaNo)));
 }
+
+/* ---------------- 4112: Logo'ya N gündür belge gönderilemiyor ---------------- */
+
+// 23.11-01.12 canlıda lisans başka uygulamadaydı, bir hafta hiçbir belge gitmedi ve fark edilmedi. Uyarı yalnız Logo'ya ulaşılamadan
+// bekleyen belge varken ve son ulaşmadan (ya da hiç ulaşılmadıysa ilk takılmadan) bu kadar süre geçtiyse çıkar; kısa kesinti uyarı değildir.
+export const GONDERILEMIYOR_ESIGI_MS = 24 * 3_600_000;
+
+export interface GonderilemiyorDurumu { gun: number; sonUlasma: string | null; bekleyen: number }
+
+export function gonderilemiyorDurumu(
+  h: { sonUlasma: Date | null; sonTakilma: Date | null; ilkTakilma: Date | null; bekleyen: number }, simdi: Date,
+): GonderilemiyorDurumu | null {
+  if (h.bekleyen <= 0 || h.sonTakilma === null) return null;
+  if (h.sonUlasma !== null && h.sonUlasma.getTime() >= h.sonTakilma.getTime()) return null;
+  const dayanak = h.sonUlasma ?? h.ilkTakilma;
+  if (dayanak === null) return null;
+  const gecen = simdi.getTime() - dayanak.getTime();
+  if (gecen < GONDERILEMIYOR_ESIGI_MS) return null;
+  return { gun: Math.floor(gecen / 86_400_000), sonUlasma: h.sonUlasma?.toISOString() ?? null, bekleyen: h.bekleyen };
+}

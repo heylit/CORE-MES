@@ -19,6 +19,7 @@ import type { KopruIstemcisi } from './kopru.ts';
 import { IS_ARALIGI_MS, OKUMA_ISI_ARALIGI_MS, gunlukGidenKaynagi, gunlukSatiri, kapiSonucu, yonetimAkisi } from './kurallar.ts';
 import type { YonetimAkisi } from './kurallar.ts';
 import { cariHareketTuru, faturaListesiTuru } from './fatura-cari.ts';
+import { GONDERIM_NOBETI_ARALIGI_MS, gonderimNobetiIsi } from './gonderim-nobeti.ts';
 import { irsaliyeTuru } from './irsaliye.ts';
 import { sonAlisTuru } from './son-alis.ts';
 import { BEKLEME_NEDENLERI, faturaTuru, listeOkumaTuru, malKabulTuru, malzemeFisiTuru, malzemeKartiOkumaTuru, malzemeKoduTuru, malzemeTuru, stokOkumaTuru, kullanimOkumaTuru, satinAlmaTuru, satisTuru, stokMalzemeFisiKaynagi, yeniSurecBellegi } from './servis.ts';
@@ -249,6 +250,8 @@ export const isler = [
   kopruIsi('logo-cari-hareket-okumasi', OKUMA_ISI_ARALIGI_MS, (vt, z) => cariHareketTuru(vt, okumaOrtami(z)), kapisi('cari-hareket')),
   // 3314: çalışan yardımcının sürümü saatte bir sorulur (yalnız GET); bağlantı kapalıyken ya da köprü yokken istek atılmaz.
   isTanimi({ ad: 'logo-yardimci-surumu', aralikMs: YARDIMCI_SURUM_ARALIGI_MS, txDisi: (vt) => sirali(() => yardimciSurumIsi(vt, ortamKoprusu)) }),
+  // 4112: süren gönderim kesintisi (Logo'ya istek atmaz; yalnız giden kutularını okur).
+  isTanimi({ ad: 'logo-gonderim-nobeti', aralikMs: GONDERIM_NOBETI_ARALIGI_MS, txDisi: (vt) => gonderimNobetiIsi(vt, ortamKoprusu !== null) }),
   // D7: Logo'da açılmış siparişin düzeltmesi; istek ancak TMIV2_LOGO_SIPARIS_DUZELTME=acik ve "Logo bağlantısı" açıkken çıkar.
   kopruIsi('logo-dis-siparis-duzeltme', IS_ARALIGI_MS, (vt) => disDuzeltmeTuru(vt, disDuzeltmeIsOrtami())),
 ];
