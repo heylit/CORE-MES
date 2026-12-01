@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router-dom';
 import type { AyniDosyaYeri } from '#paylasilan/sozlesme/dosya.ts';
@@ -10,11 +10,15 @@ import { ISTEK_KIMLIGI_BASLIGI } from '../../ortak/veri/api.ts';
 import { OrtakDosyalar, type Gorunum } from './OrtakDosyalar.tsx';
 
 // Aynı dosya uyarısı (3468-1): yer listesi testte verilir, pencere gerçek bileşendir.
-const { ayniDosyaYerleri } = vi.hoisted(() => ({ ayniDosyaYerleri: vi.fn(async (): Promise<AyniDosyaYeri[]> => []) }));
+const { ayniDosyaYerleri, ikiliOku, dosyaYukle } = vi.hoisted(() => ({
+  ayniDosyaYerleri: vi.fn(async (): Promise<AyniDosyaYeri[]> => []),
+  ikiliOku: vi.fn(async (): Promise<Uint8Array> => new Uint8Array([37, 80, 68, 70])),
+  dosyaYukle: vi.fn(async (_v: Uint8Array, ilerleme: (oran: number) => void) => { ilerleme(0.5); ilerleme(1); return 'a'.repeat(64); }),
+}));
 vi.mock('../belge-merkezi/disari.ts', async () => {
   const { AyniDosyaPenceresi } = await vi.importActual<typeof CizimDisari>('../belge-merkezi/disari.ts');
   return {
-    DosyaHatasi: class extends Error {}, dosyaYukle: vi.fn(async () => 'a'.repeat(64)), sha256: vi.fn(async () => 'a'.repeat(64)), ayniDosyaYerleri, AyniDosyaPenceresi,
+    DosyaHatasi: class extends Error {}, dosyaYukle, sha256: vi.fn(async () => 'a'.repeat(64)), ayniDosyaYerleri, AyniDosyaPenceresi, ikiliOku,
   };
 });
 
@@ -54,6 +58,10 @@ function sunucuKur(yonetici: boolean, duzey: Klasor['duzey']) {
       return json(200, { olaylar: [{ olay: 'klasor-acildi', kisiAd: 'Kişi A', zaman: '2026-11-01T08:00:00Z', dosyaAdi: null, surumSirasi: null }] } satisfies GecmisCevabi);
     }
     if (yol === '/ortak-dosyalar/son-eklenenler') return json(200, { dosyalar: [DOSYA] });
+    if (yol === '/ortak-dosyalar/klasorler/2/dosyalar/9/surumler') {
+      return json(200, { surumler: [{ sira: 2, boyut: 182000, yukleyenAd: 'Kişi A', zaman: '2026-11-03T08:12:00Z' }, { sira: 1, boyut: 90000, yukleyenAd: 'Kişi B', zaman: '2026-11-01T08:12:00Z' }] });
+    }
+    if (yol.endsWith('/yukle') && yontem === 'POST') return json(200, DOSYA);
     if (yol === '/ortak-dosyalar/arsiv') return json(200, { dosyalar: [] });
     return json(404, { kod: 'BULUNAMADI', mesaj: yol });
   }));
@@ -71,7 +79,7 @@ function ciz(gorunum: Gorunum = 'klasorler') {
   );
 }
 
-afterEach(() => { cleanup(); vi.unstubAllGlobals(); ayniDosyaYerleri.mockReset(); ayniDosyaYerleri.mockResolvedValue([]); });
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); ayniDosyaYerleri.mockReset(); ayniDosyaYerleri.mockResolvedValue([]); ikiliOku.mockClear(); });
 
 describe('Ortak Dosyalar ekranı', () => {
   it('ağaç sunucunun verdiği klasörleri çizer; Yetkiler sekmesi yalnız yöneticide', async () => {
@@ -116,11 +124,110 @@ describe('Ortak Dosyalar ekranı', () => {
     expect(post?.govde).toEqual({ surum: 4, ozelYetki: true, satirlar: [{ rolId: 5, duzey: 'ekler' }] });
   });
 
-  it('Son eklenenler klasör yolunu gösterir; sürümü birden çok olan dosyada sürüm listesi açılır', async () => {
+  it('Son eklenenler klasör yolunu gösterir; satıra basınca önizleme sürümleri listeler', async () => {
     sunucuKur(false, 'gorur');
     ciz('son');
     expect(await screen.findByText('Ortak / Duyurular')).toBeTruthy();
-    expect(screen.getByRole('button', { name: 's2' })).toBeTruthy();
+    fireEvent.click(screen.getByText('Plan.pdf'));
+    const panel = await screen.findByRole('complementary', { name: 'Plan.pdf önizleme' });
+    expect(await within(panel).findByRole('button', { name: 's1 indir' })).toBeTruthy();
+    expect(within(panel).getByText('Ortak / Duyurular')).toBeTruthy();
+  });
+
+  describe('4096 a: gezgin ve önizleme', () => {
+    it('satıra basınca yanda PDF önizlemesi indirme ucundan okunur; satırdaki İndir önizlemeyi açmaz; Kapat kapatır', async () => {
+      sunucuKur(false, 'gorur');
+      ciz();
+      fireEvent.click(await screen.findByRole('button', { name: /Duyurular/ }));
+      fireEvent.click(await screen.findByRole('button', { name: 'Plan.pdf indir' }));
+      expect(screen.queryByRole('complementary', { name: 'Plan.pdf önizleme' })).toBeNull();
+      fireEvent.click(screen.getByText('Plan.pdf'));
+      const panel = await screen.findByRole('complementary', { name: 'Plan.pdf önizleme' });
+      await waitFor(() => expect(ikiliOku).toHaveBeenCalledWith('/ortak-dosyalar/klasorler/2/dosyalar/9/surumler/2/dosya', expect.anything()));
+      expect(within(panel).queryByRole('button', { name: /Yeni sürüm/ })).toBeNull();
+      fireEvent.click(within(panel).getByRole('button', { name: 'Önizlemeyi kapat' }));
+      expect(screen.queryByRole('complementary', { name: 'Plan.pdf önizleme' })).toBeNull();
+    });
+
+    it('önizlenemeyen türde içerik okunmaz, indirme önerilir', async () => {
+      sunucuKur(false, 'gorur');
+      const eski = DOSYA.ad;
+      DOSYA.ad = 'ORN-govde.step';
+      try {
+        ciz('son');
+        fireEvent.click(await screen.findByText('ORN-govde.step'));
+        const panel = await screen.findByRole('complementary', { name: 'ORN-govde.step önizleme' });
+        expect(within(panel).getByText(/tarayıcıda gösterilmez/)).toBeTruthy();
+        expect(ikiliOku).not.toHaveBeenCalled();
+      } finally { DOSYA.ad = eski; }
+    });
+
+    it('ağaç katlanır: dal kapanınca alt klasör gizlenir, açınca döner; dosya sayısı görünür', async () => {
+      sunucuKur(false, 'gorur');
+      ciz();
+      const duyuru = await screen.findByRole('button', { name: /Duyurular/ });
+      expect(within(duyuru).getByText('1')).toBeTruthy();
+      fireEvent.click(screen.getByRole('button', { name: 'Dalı kapat' }));
+      expect(screen.queryByRole('button', { name: /Duyurular/ })).toBeNull();
+      fireEvent.click(screen.getByRole('button', { name: 'Dalı aç' }));
+      expect(screen.getByRole('button', { name: /Duyurular/ })).toBeTruthy();
+    });
+
+    it('sürükle-bırakılan dosyalar yükleme penceresinden geçer, yüklenir ve ilerlemesi Bitti olur', async () => {
+      const cagrilar = sunucuKur(false, 'ekler');
+      ciz();
+      await screen.findByText(/Dosyaları buraya bırakın/);
+      const alan = document.querySelector('.tc-od-birakma') as HTMLElement;
+      const dosya = Object.assign(new File(['x'], 'ORN-c.pdf'), { arrayBuffer: async () => new ArrayBuffer(1) });
+      fireEvent.drop(alan, { dataTransfer: { files: [dosya], types: ['Files'] } });
+      fireEvent.click(await screen.findByRole('button', { name: /^Yükle$/ }));
+      await waitFor(() => expect(cagrilar.filter((c) => c.yol.endsWith('/yukle'))).toHaveLength(1));
+      expect(cagrilar.find((c) => c.yol.endsWith('/yukle'))?.yol).toBe('/ortak-dosyalar/klasorler/1/yukle');
+      const durum = await screen.findByRole('status', { name: 'Yükleme durumu' });
+      expect(await within(durum).findByText('Bitti')).toBeTruthy();
+    });
+
+    it('dosya olmayan sürükleme (yazı) yükleme başlatmaz', async () => {
+      const cagrilar = sunucuKur(false, 'ekler');
+      ciz();
+      await screen.findByText(/Dosyaları buraya bırakın/);
+      const alan = document.querySelector('.tc-od-birakma') as HTMLElement;
+      fireEvent.dragOver(alan, { dataTransfer: { files: [], types: ['text/plain'] } });
+      expect(alan.hasAttribute('data-ustunde')).toBe(false);
+      fireEvent.drop(alan, { dataTransfer: { files: [], types: ['text/plain'] } });
+      expect(screen.queryByRole('button', { name: /^Yükle$/ })).toBeNull();
+      expect(cagrilar.filter((c) => c.yol.endsWith('/yukle'))).toHaveLength(0);
+    });
+
+    it('yüklenemeyen dosyanın satırı süre dolunca da kalır', async () => {
+      sunucuKur(false, 'ekler');
+      dosyaYukle.mockRejectedValueOnce(new Error('ORN ağ hatası'));
+      const zamanlayici = vi.spyOn(globalThis, 'setTimeout');
+      ciz();
+      await screen.findByText(/Dosyaları buraya bırakın/);
+      const alan = document.querySelector('.tc-od-birakma') as HTMLElement;
+      const dosya = Object.assign(new File(['x'], 'ORN-e.pdf'), { arrayBuffer: async () => new ArrayBuffer(1) });
+      fireEvent.drop(alan, { dataTransfer: { files: [dosya], types: ['Files'] } });
+      fireEvent.click(await screen.findByRole('button', { name: /^Yükle$/ }));
+      const durum = await screen.findByRole('status', { name: 'Yükleme durumu' });
+      expect(await within(durum).findByText('Yüklenemedi')).toBeTruthy();
+      const sil = zamanlayici.mock.calls.find((c) => c[1] === 4000)?.[0];
+      expect(sil).toBeTypeOf('function');
+      act(() => { (sil as () => void)(); });
+      expect(within(screen.getByRole('status', { name: 'Yükleme durumu' })).getByText('Yüklenemedi')).toBeTruthy();
+      zamanlayici.mockRestore();
+    });
+
+    it('Görür düzeyinde bırakma alanı yok: bırakılan dosya yüklenmez', async () => {
+      const cagrilar = sunucuKur(false, 'gorur');
+      ciz();
+      await screen.findByRole('button', { name: /Dosya yükle/ });
+      expect(screen.queryByText(/Dosyaları buraya bırakın/)).toBeNull();
+      const alan = document.querySelector('.tc-od-birakma') as HTMLElement;
+      fireEvent.drop(alan, { dataTransfer: { files: [new File(['x'], 'ORN-d.pdf')], types: ['Files'] } });
+      expect(screen.queryByRole('button', { name: /^Yükle$/ })).toBeNull();
+      expect(cagrilar.filter((c) => c.yol.endsWith('/yukle'))).toHaveLength(0);
+    });
   });
 
   it('Geçmiş sekmesi olayları kişisiyle listeler', async () => {
