@@ -1,8 +1,8 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { Vector3 } from 'three';
 import type {
-  AlanGovdesi, EmirSecimi, MarkalamaTanimi, OnizlemeCevabi, SayacKapsami, TanimAktiflikGovdesi, TanimEkleGovdesi, TanimKaydetGovdesi, TanimlarCevabi,
+  AlanGovdesi, EmirSecimi, IstasyonOperasyonlariCevabi, IstasyonOperasyonu, MarkalamaTanimi, OnizlemeCevabi, SayacKapsami, TanimAktiflikGovdesi, TanimEkleGovdesi, TanimKaydetGovdesi, TanimlarCevabi,
 } from '#paylasilan/sozlesme/markalama.ts';
 import {
   Dugme, DurumKutusu, Girdi, IsaretKutusu, Kart, Rozet, Secim, Tablo, useBildirim, type Sutun,
@@ -64,15 +64,34 @@ const bosOlur = (metin: string): string | null => (metin.trim() === '' ? null : 
 
 const secenekler = <T extends string>(degerler: readonly T[], adlar: Readonly<Record<T, string>>) => degerler.map((deger) => ({ deger, baslik: adlar[deger] }));
 
-const SUTUNLAR: readonly Sutun<MarkalamaTanimi>[] = [
-  { anahtar: 'malzeme', baslik: 'Malzeme', mono: true, hucre: (t) => t.malzemeKodu ?? `#${t.malzemeId}` },
-  { anahtar: 'op', baslik: 'Op', mono: true, hucre: (t) => t.opNo },
-  { anahtar: 'rev', baslik: 'Teknik resim', hucre: (t) => (t.cizimRevizyonKodu === null ? 'Bütün revizyonlar' : <span className="mono">Rev {t.cizimRevizyonKodu}</span>) },
-  { anahtar: 'emir', baslik: 'Emir', hucre: (t) => (t.uretimEmriId === null ? 'Bütün emirler' : <Rozet ton="uyari">{t.emirNo ?? `#${t.uretimEmriId}`}</Rozet>) },
-  { anahtar: 'sablon', baslik: 'Seri şablonu', mono: true, hucre: (t) => t.seriSablonu },
-  { anahtar: 'marka', baslik: 'Marka', hucre: (t) => t.alanlar.length },
-  { anahtar: 'model', baslik: '3B', hucre: (t) => (t.model ? <Rozet ton="tamam">Model var</Rozet> : <Rozet ton="pasif">Yok</Rozet>) },
-  { anahtar: 'aktif', baslik: 'Durum', hucre: (t) => (t.aktif ? <Rozet ton="tamam">Etkin</Rozet> : <Rozet ton="pasif">Pasif</Rozet>) },
+// 4072: liste markalama istasyonuna giden operasyonlarla birleşir; tanımı olmayan operasyon kendi satırıyla gelir.
+type Satir =
+  | { tur: 'tanim'; t: MarkalamaTanimi; op: IstasyonOperasyonu | undefined }
+  | { tur: 'operasyon'; op: IstasyonOperasyonu };
+const SUZGECLER = [
+  { deger: 'hepsi', baslik: 'Tümü' }, { deger: 'tanimsiz', baslik: 'Tanım yok' }, { deger: 'tanimli', baslik: 'Tanımlı' },
+] as const;
+type Suzgec = (typeof SUZGECLER)[number]['deger'];
+const opAnahtari = (malzemeId: number, opNo: number) => `${String(malzemeId)}:${String(opNo)}`;
+
+const sutunlar = (yazabilir: boolean, tanimAc: (o: IstasyonOperasyonu) => void): readonly Sutun<Satir>[] => [
+  { anahtar: 'malzeme', baslik: 'Malzeme', mono: true, kirilmaz: true, hucre: (r) => (r.tur === 'tanim' ? r.t.malzemeKodu ?? `#${r.t.malzemeId}` : r.op.malzemeKodu ?? `#${r.op.malzemeId}`) },
+  { anahtar: 'op', baslik: 'Op', mono: true, kirilmaz: true, hucre: (r) => (r.tur === 'tanim' ? r.t.opNo : r.op.opNo) },
+  { anahtar: 'operasyon', baslik: 'Operasyon', hucre: (r) => r.op?.ad ?? null },
+  { anahtar: 'istasyon', baslik: 'İstasyon', mono: true, hucre: (r) => r.op?.istasyonKodu ?? null },
+  { anahtar: 'rev', baslik: 'Teknik resim', hucre: (r) => (r.tur === 'operasyon' ? null : r.t.cizimRevizyonKodu === null ? 'Bütün revizyonlar' : <span className="mono">Rev {r.t.cizimRevizyonKodu}</span>) },
+  { anahtar: 'emir', baslik: 'Emir', hucre: (r) => (r.tur === 'operasyon' ? null : r.t.uretimEmriId === null ? 'Bütün emirler' : <Rozet ton="uyari">{r.t.emirNo ?? `#${r.t.uretimEmriId}`}</Rozet>) },
+  { anahtar: 'sablon', baslik: 'Seri şablonu', mono: true, hucre: (r) => (r.tur === 'tanim' ? r.t.seriSablonu : null) },
+  { anahtar: 'marka', baslik: 'Marka', hucre: (r) => (r.tur === 'tanim' ? r.t.alanlar.length : null) },
+  { anahtar: 'model', baslik: '3B', hucre: (r) => (r.tur === 'operasyon' ? null : r.t.model ? <Rozet ton="tamam">Model var</Rozet> : <Rozet ton="pasif">Yok</Rozet>) },
+  {
+    anahtar: 'aktif', baslik: 'Durum', hucre: (r) => {
+      if (r.tur === 'tanim') return r.t.aktif ? <Rozet ton="tamam">Etkin</Rozet> : <Rozet ton="pasif">Pasif</Rozet>;
+      return yazabilir
+        ? <span className="tc-mrk-tanimsiz"><Rozet ton="uyari">Tanım yok</Rozet><Dugme simge="plus" onClick={() => tanimAc(r.op)}>Tanım aç</Dugme></span>
+        : <Rozet ton="uyari">Tanım yok</Rozet>;
+    },
+  },
 ];
 
 // Kutu yazılan metni tutar: "0," ya da "0,0" yazılırken değer 0'dır ve metin değerden yeniden yazılsaydı ondalık girilemezdi.
@@ -434,28 +453,63 @@ export function Tanimlar() {
   const oturum = useOturum();
   const yazabilir = oturum.data?.islemler.includes('markalama.tanim-yaz') === true;
   const [secim, secimYaz] = useState<number | 'yeni' | null>(null);
+  const [yeni, yeniYaz] = useState<Taslak>(YENI);
+  const [suzgec, suzgecYaz] = useState<Suzgec>('hepsi');
   const liste = useQuery({ queryKey: anahtarlar.tanimlar, queryFn: () => api.get<TanimlarCevabi>('/markalama/tanimlar') });
+  // Düzenleyici uzun tablonun altında açılır: açılınca ona kaydırılır ve odak verilir, yoksa düğme bir şey yapmamış görünür.
+  const formYeri = useRef<HTMLDivElement>(null);
+  const acilan = secim === 'yeni' ? `yeni:${String(yeni.malzemeId)}:${yeni.opNo}` : secim;
+  useEffect(() => {
+    if (acilan === null || formYeri.current === null) return;
+    formYeri.current.scrollIntoView?.({ block: 'start' });
+    formYeri.current.focus({ preventScroll: true });
+  }, [acilan]);
+  const operasyonlar = useQuery({
+    queryKey: anahtarlar.istasyonOperasyonlari, queryFn: () => api.get<IstasyonOperasyonlariCevabi>('/markalama/istasyon-operasyonlari'),
+  });
   if (liste.isPending) return <DurumKutusu durum="yukleniyor" />;
   if (liste.isError) return <DurumKutusu durum="hata" yenile={() => { void liste.refetch(); }} />;
   const secili = typeof secim === 'number' ? liste.data.tanimlar.find((t) => t.id === secim) : undefined;
+  const ops = operasyonlar.data?.operasyonlar ?? [];
+  const opBul = new Map(ops.map((o) => [opAnahtari(o.malzemeId, o.opNo), o]));
+  const tanimsizlar: Satir[] = ops.filter((o) => o.tanimSayisi === 0).map((op) => ({ tur: 'operasyon', op }));
+  const tanimlilar: Satir[] = liste.data.tanimlar.map((t) => ({ tur: 'tanim', t, op: opBul.get(opAnahtari(t.malzemeId, t.opNo)) }));
+  const satirlar = suzgec === 'tanimsiz' ? tanimsizlar : suzgec === 'tanimli' ? tanimlilar : [...tanimsizlar, ...tanimlilar];
+  const tanimAc = (o: IstasyonOperasyonu) => {
+    yeniYaz({ ...YENI, malzemeId: o.malzemeId, malzemeKodu: o.malzemeKodu ?? `#${String(o.malzemeId)}`, opNo: String(o.opNo) });
+    secimYaz('yeni');
+  };
   return (
     <div className="tc-mrk-sayfa">
       <Kart
         baslik="Markalama tanımları"
         simge="target"
-        sag={yazabilir ? <Dugme tur="birincil" simge="plus" onClick={() => secimYaz('yeni')}>Yeni tanım</Dugme> : undefined}
+        sag={yazabilir ? <Dugme tur="birincil" simge="plus" onClick={() => { yeniYaz(YENI); secimYaz('yeni'); }}>Yeni tanım</Dugme> : undefined}
       >
+        <div className="tc-mrk-liste">
         <Tablo
           etiket="Markalama tanımları"
-          sutunlar={SUTUNLAR}
-          satirlar={liste.data.tanimlar}
-          satirAnahtari={(t) => t.id}
-          satirSec={(t) => secimYaz(t.id)}
-          bosMesaj="Henüz markalama tanımı yok"
+          sutunlar={sutunlar(yazabilir, tanimAc)}
+          satirlar={satirlar}
+          satirAnahtari={(r) => (r.tur === 'tanim' ? `t${String(r.t.id)}` : `o${opAnahtari(r.op.malzemeId, r.op.opNo)}`)}
+          satirSec={(r) => { if (r.tur === 'tanim') secimYaz(r.t.id); else if (yazabilir) tanimAc(r.op); }}
+          bosMesaj={suzgec === 'tanimsiz' ? 'Tanımı eksik markalama operasyonu yok' : 'Henüz markalama tanımı yok'}
+          arac={{
+            suzgec: {
+              etiket: 'Tanım durumu', secili: suzgec, sec: (d) => suzgecYaz(d as Suzgec),
+              secenekler: SUZGECLER.map((x) => ({
+                deger: x.deger, baslik: `${x.baslik} ${String(x.deger === 'tanimsiz' ? tanimsizlar.length : x.deger === 'tanimli' ? tanimlilar.length : tanimsizlar.length + tanimlilar.length)}`,
+              })),
+            },
+          }}
         />
+        </div>
+        {operasyonlar.isError && <p className="tc-mrk-hata" role="alert">{hataIletisi(operasyonlar.error, 'Markalama istasyonundaki operasyonlar okunamadı')}</p>}
       </Kart>
-      {secim === 'yeni' && <Duzenleyici key="yeni" ilk={YENI} yazabilir={yazabilir} kaydedildi={secimYaz} tanimlar={liste.data.tanimlar} />}
-      {secili && <Duzenleyici key={secili.id} ilk={taslakYap(secili)} yazabilir={yazabilir} kaydedildi={secimYaz} tanimlar={liste.data.tanimlar} />}
+      <div ref={formYeri} tabIndex={-1} className="tc-mrk-form-yeri">
+        {secim === 'yeni' && <Duzenleyici key={`yeni:${String(yeni.malzemeId)}:${yeni.opNo}`} ilk={yeni} yazabilir={yazabilir} kaydedildi={secimYaz} tanimlar={liste.data.tanimlar} />}
+        {secili && <Duzenleyici key={secili.id} ilk={taslakYap(secili)} yazabilir={yazabilir} kaydedildi={secimYaz} tanimlar={liste.data.tanimlar} />}
+      </div>
     </div>
   );
 }

@@ -10,7 +10,7 @@ import type { HurdaNedenleriCevabi } from '#paylasilan/sozlesme/durus-nedenleri.
 import type { IstasyonSecimiCevabi } from '#paylasilan/sozlesme/istasyonlar.ts';
 import type {
   BirimAyrintisi, BirimlerCevabi, EmirAraCevabi, EmirOzetiCevabi, EmirSecimi, IsTanimiCevabi, MarkalamaBirimi, MarkalamaTanimi, OnizlemeCevabi,
-  OperasyonlarCevabi, TanimlarCevabi,
+  OperasyonlarCevabi, TanimlarCevabi, IstasyonOperasyonlariCevabi
 } from '#paylasilan/sozlesme/markalama.ts';
 import type { OturumCevabi } from '#paylasilan/sozlesme/oturum.ts';
 import type { MalzemeAraCevabi } from '#paylasilan/sozlesme/rota.ts';
@@ -40,6 +40,14 @@ const birim = (b: Partial<MarkalamaBirimi> = {}): MarkalamaBirimi => ({
 });
 
 const EMIR: EmirSecimi = { id: 5, emirNo: 'UE-DNM-1', malzemeId: 11, malzemeKodu: 'ORN-A', adet: 10, durum: 'acik', cizimRevizyonKodu: 'B' };
+
+// 4072: markalama istasyonuna giden operasyonlar; OP40'ın tanımı var, OP30'un yok.
+const ISTASYON_OPERASYONLARI: IstasyonOperasyonlariCevabi = {
+  operasyonlar: [
+    { malzemeId: 11, malzemeKodu: 'ORN-A', opNo: 30, ad: 'Deneme damga', istasyonKodu: 'DNM-1', tanimSayisi: 0, tanimId: null },
+    { malzemeId: 11, malzemeKodu: 'ORN-A', opNo: 40, ad: 'Deneme lazer', istasyonKodu: 'DNM-1', tanimSayisi: 1, tanimId: 7 },
+  ],
+};
 
 const OPERASYONLAR: OperasyonlarCevabi = {
   operasyonlar: [
@@ -77,6 +85,7 @@ function sunucuKur(
     cagrilar.push({ yol, yontem, govde: typeof istek?.body === 'string' ? JSON.parse(istek.body) : undefined, kimlik: basliklar.get(ISTEK_KIMLIGI_BASLIGI) });
     if (yol === '/oturum') return json(200, { kullanici } satisfies OturumCevabi);
     if (yol === '/istasyonlar/secim') return json(200, istasyonlar);
+    if (yol === '/markalama/istasyon-operasyonlari') return json(200, ISTASYON_OPERASYONLARI);
     if (yol === '/markalama/tanimlar') return json(200, { tanimlar: [TANIM, { ...TANIM, id: 8, opNo: 50, seriSablonu: '{PARCA}-{SEQ:6}', aktif: false, model: { belgeId: 5, revizyon: 'A' } }] } satisfies TanimlarCevabi);
     if (yol === '/markalama/tanimlar/7/aktiflik') return json(200, { ...TANIM, aktif: false, surum: 4 });
     if (yol.startsWith('/markalama/tanimlar/7/onizleme')) return json(200, { numaralar: ['ORN-A-00005', 'ORN-A-00006'] } satisfies OnizlemeCevabi);
@@ -275,6 +284,28 @@ describe('Markalama tanımları', () => {
     fireEvent.click(screen.getByRole('button', { name: /Kaydet/ }));
     expect((await screen.findByRole('alert')).textContent).toBe('1. marka (Seri no): Yazı yüksekliği 0\'dan büyük olmalı.');
     expect(cagrilar.some((c) => c.yontem === 'POST')).toBe(false);
+  });
+
+  it('4072: markalama istasyonundaki tanımsız operasyon listeye gelir, süzülür; Tanım aç malzeme ve operasyonu dolu açar', async () => {
+    sunucuKur(YONETICI);
+    ac(<Tanimlar />);
+    const satir = (await screen.findByText('Deneme damga')).closest('tr')!;
+    expect(within(satir).getByText('Tanım yok')).toBeTruthy();
+    expect(within(satir).getByText('DNM-1')).toBeTruthy();
+    expect(within((screen.getByText('Deneme lazer')).closest('tr')!).getByText('Etkin')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Tanım yok 1' }));
+    expect(screen.queryByText('{PARCA}-{SEQ:5}')).toBeNull();
+    expect(screen.getByText('Deneme damga')).toBeTruthy();
+    fireEvent.click(within(satir).getByRole('button', { name: /Tanım aç/ }));
+    expect(await screen.findByLabelText('Teknik resim revizyonu')).toBeTruthy();
+    expect((await screen.findByRole('option', { name: /OP30/ })).getAttribute('aria-selected')).toBe('true');
+  });
+
+  it('4072: tanım yazamayan kişi tanımsız operasyonu görür, Tanım aç düğmesi yoktur', async () => {
+    sunucuKur(IZLEYICI);
+    ac(<Tanimlar />);
+    expect(await screen.findByText('Deneme damga')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /Tanım aç/ })).toBeNull();
   });
 
   it('düzenleme yetkisi olmayan kişi tanımı görür, kaydedemez', async () => {

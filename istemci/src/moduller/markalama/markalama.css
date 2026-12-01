@@ -128,3 +128,11 @@
   .tc-mrk-op { grid-template-columns: max-content minmax(0, 1fr); }
   .tc-mrk-op > :last-child { grid-column: 2; justify-self: start; }
 }
+
+/* 4072: tanımı olmayan operasyon satırında rozet ve düğme yan yana, dar ekranda alt alta. */
+.tc-mrk-tanimsiz { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-2); }
+/* 4072: kart görünümünde boş hücre satırı yazılmaz; tanımsız operasyon kartı yalnız dolu alanlarla kalır. */
+.tc-mrk-liste .tc-tablo-kap[data-kip="kart"] td:has(> .tc-tablo-yok) { display: none; }
+.tc-mrk-form-yeri { display: flex; flex-direction: column; gap: var(--b-4); min-width: 0; scroll-margin-top: var(--b-4); }
+.tc-mrk-form-yeri:focus { outline: none; }
+.tc-mrk-form-yeri:empty { display: none; }
