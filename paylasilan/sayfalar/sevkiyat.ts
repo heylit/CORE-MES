@@ -4,16 +4,20 @@ export const SEVKIYAT_SAYFALARI = [
   { yol: '/sevkiyat', islem: 'sayfa.sevkiyat', baslik: 'Sevkiyat', simge: 'route', grup: 'Planlama', sira: 50 },
 ] as const satisfies readonly SayfaTanimi[];
 
-// Bölümlerin hepsi sayfayı gören herkese açıktır; yazma uçta ayrıca sevkiyat işlemlerini ister. Tüm işler plan gününü de gösterir (946 a).
+// 4085 a: satın alma ve mal kabulle aynı kalıp; planlama (talep, plan, onay) ile depo (yükleme) ayrı gruptadır. Planlama bölümleri
+// sayfayı gören herkese açıktır (okuyan da görür); yazma uçta ayrıca sevkiyat işlemlerini ister. Yükleme depo çıkışı ister.
 export const SEVKIYAT_IKINCI_MENU = {
   kok: '/sevkiyat',
   baslik: 'Sevkiyat',
   simge: 'route',
   gruplar: [
-    { maddeler: [
-      { anahtar: 'gunluk', baslik: 'Günlük sevkiyat', yol: '/sevkiyat', simge: 'list', islem: 'sayfa.sevkiyat' },
-      { anahtar: 'tum-isler', baslik: 'Tüm işler', yol: '/sevkiyat/tum-isler', simge: 'layers', islem: 'sayfa.sevkiyat' },
+    { baslik: 'Planlama', maddeler: [
+      { anahtar: 'tum-isler', baslik: 'Sevk talepleri', yol: '/sevkiyat/tum-isler', simge: 'layers', islem: 'sayfa.sevkiyat' },
+      { anahtar: 'gunluk', baslik: 'Sevk planı', yol: '/sevkiyat', simge: 'list', islem: 'sayfa.sevkiyat' },
       { anahtar: 'tek-rota', baslik: 'Rota hesapla', yol: '/sevkiyat/tek-rota', simge: 'target', islem: 'sayfa.sevkiyat' },
+    ] },
+    { baslik: 'Depo', maddeler: [
+      { anahtar: 'yukleme', baslik: 'Yükleme', yol: '/sevkiyat/yukleme', simge: 'upload', islem: 'stok.cikis' },
     ] },
     { baslik: 'Tanımlar', maddeler: [
       { anahtar: 'noktalar', baslik: 'Noktalar', yol: '/sevkiyat/noktalar', simge: 'flag', islem: 'sayfa.sevkiyat' },

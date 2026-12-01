@@ -3,12 +3,14 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import type { NcDurumu, NcKutuphaneCevabi, NcProgramYazmaCevabi, ProsesNcProgrami, ProsesParcaCevabi } from '#paylasilan/sozlesme/proses.ts';
 import {
-  DurumKutusu, Kart, MalzemeSecici, OnayPenceresi, Rozet, Tablo, useBildirim, type SeciliKayit, type Sutun, type TabloAraci, type TabloSuzgeci,
+  DurumKutusu, Dugme, Kart, MalzemeSecici, OnayPenceresi, Rozet, Sekmeler, Tablo, useBildirim, type SeciliKayit, type Sutun, type TabloAraci, type TabloSuzgeci,
 } from '../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { tekrarKorumaliGonder, yeniIstekKimligi } from '../../ortak/veri/istek-kimligi.ts';
 import { anahtarlar } from './anahtarlar.ts';
-import { eskiGovdesi } from './NcFormu.tsx';
+import { useYetki } from '../../ortak/veri/yetki.ts';
+import { eskiGovdesi, NcFormu } from './NcFormu.tsx';
+import { OnRotaNc, ProgramDuzenle } from './OnRotaNc.tsx';
 import { NcSekmesi } from './NcSekmesi.tsx';
 import { RevizyonSecici } from './ParcaDosyasi.tsx';
 import { NC_DURUM, NC_KONTROL, TUM_REVIZYONLAR } from './nc.ts';
@@ -29,13 +31,30 @@ type Suzgec = (typeof SUZGECLER)[number]['deger'];
 
 const zaman = (t: string): string => new Date(t).toLocaleString('tr-TR', { dateStyle: 'short', timeStyle: 'short' });
 
+// Programın operasyonu (4077 a): rota OP'si, yoksa ön rota (eBOM) OP'si, hiçbiri yoksa kütüphanede seçilmeyi bekler.
+const opMetni = (p: KutuphaneSatiri): string =>
+  (p.opNo !== null ? `OP ${String(p.opNo)}` : p.onRota !== null ? `Ön rota OP ${String(p.onRota.opNo)}` : 'Seçilmedi');
+
 const SUTUNLAR: Sutun<KutuphaneSatiri>[] = [
   {
-    anahtar: 'parca', baslik: 'Parça', csv: (p) => p.malzeme.kod,
-    hucre: (p) => <span className="tc-proses-pano-parca"><b className="tc-proses-mono">{p.malzeme.kod}</b>{p.malzeme.ad !== null && <small>{p.malzeme.ad}</small>}</span>,
+    anahtar: 'kimlik', baslik: 'Kimlik', csv: (p) => p.programKimligi ?? '',
+    hucre: (p) => (
+      <span className="tc-proses-pano-parca">
+        {p.programKimligi === null ? <Rozet ton="uyari" gorunum="cizgi">Kimlik yok</Rozet> : <b className="tc-proses-mono">{p.programKimligi}</b>}
+        {p.ad !== p.programKimligi && <small className="tc-proses-mono">{p.ad}</small>}
+      </span>
+    ),
   },
-  { anahtar: 'program', baslik: 'Program', mono: true, csv: (p) => p.ad, hucre: (p) => p.ad },
-  { anahtar: 'op', baslik: 'Op', mono: true, kirilmaz: true, hucre: (p) => p.opNo },
+  {
+    anahtar: 'parca', baslik: 'Parça', csv: (p) => p.malzeme?.kod ?? p.onRota?.tanim ?? '',
+    hucre: (p) => (p.malzeme === null
+      ? <span className="tc-proses-pano-parca"><b>{p.onRota?.tanim ?? '—'}</b><small>kart yok · ön rota</small></span>
+      : <span className="tc-proses-pano-parca"><b className="tc-proses-mono">{p.malzeme.kod}</b>{p.malzeme.ad !== null && <small>{p.malzeme.ad}</small>}</span>),
+  },
+  {
+    anahtar: 'op', baslik: 'Operasyon', kirilmaz: true, csv: opMetni,
+    hucre: (p) => (p.opNo === null && p.onRota === null ? <Rozet ton="uyari" gorunum="cizgi">Seçilmedi</Rozet> : opMetni(p)),
+  },
   { anahtar: 'rev', baslik: 'Revizyon', kirilmaz: true, kartta: false, csv: (p) => p.revizyonKodu ?? '', hucre: (p) => (p.revizyonKodu === null ? TUM_REVIZYONLAR : `Rev ${p.revizyonKodu}`) },
   { anahtar: 'tezgah', baslik: 'Tezgâh', mono: true, csv: (p) => p.makine?.kod ?? '', hucre: (p) => `${p.makine?.kod ?? '—'}${p.kontrol === null ? '' : ` · ${NC_KONTROL[p.kontrol]}`}` },
   { anahtar: 'durum', baslik: 'Durum', csv: (p) => NC_DURUM[p.durum].metin, hucre: (p) => <Rozet ton={NC_DURUM[p.durum].ton} gorunum="cizgi">{NC_DURUM[p.durum].metin}</Rozet> },
@@ -46,8 +65,11 @@ const SUTUNLAR: Sutun<KutuphaneSatiri>[] = [
   { anahtar: 'guncelleme', baslik: 'Güncelleme', kirilmaz: true, kartta: false, csv: (p) => p.guncelleme, hucre: (p) => zaman(p.guncelleme) },
 ];
 
-function Kutuphane() {
+function Kutuphane({ onRotaSec }: { onRotaSec: (id: number) => void }) {
   const git = useNavigate();
+  const yazabilir = useYetki().var('proses.nc-yaz');
+  const [yeni, yeniYaz] = useState(false);
+  const [duzenlenen, duzenlenenYaz] = useState<number | null>(null);
   const sorgu = useQuery({ queryKey: anahtarlar.ncKutuphanesi(), queryFn: () => api.get<NcKutuphaneCevabi>('/proses/nc-programlari') });
   const [arama, aramaYaz] = useState('');
   const [suzgec, suzgecYaz] = useState<Suzgec>('dogrulandi');
@@ -55,26 +77,43 @@ function Kutuphane() {
   const satirlar = useMemo(() => {
     const a = arama.trim().toLocaleLowerCase('tr');
     return programlar.filter((p) => (suzgec === 'hepsi' || p.durum === suzgec)
-      && (a === '' || [p.malzeme.kod, p.malzeme.ad ?? '', p.ad, p.makine?.kod ?? ''].some((x) => x.toLocaleLowerCase('tr').includes(a))));
+      && (a === '' || [p.programKimligi ?? '', p.malzeme?.kod ?? '', p.malzeme?.ad ?? '', p.onRota?.tanim ?? '', p.ad, p.makine?.kod ?? ''].some((x) => x.toLocaleLowerCase('tr').includes(a))));
   }, [programlar, suzgec, arama]);
   if (sorgu.isPending) return <DurumKutusu durum="yukleniyor" />;
   if (sorgu.isError) return <DurumKutusu durum="hata" hata={sorgu.error} yenile={() => { void sorgu.refetch(); }} />;
   const say = (d: Suzgec) => (d === 'hepsi' ? programlar.length : programlar.filter((p) => p.durum === d).length);
   const secenekler: TabloSuzgeci[] = SUZGECLER.map((x) => ({ deger: x.deger, baslik: `${x.baslik} (${String(say(x.deger))})` }));
   const arac: TabloAraci<KutuphaneSatiri> = {
-    arama: { deger: arama, degistir: aramaYaz, etiket: 'Program ara', yerTutucu: 'Parça, program ya da tezgâh' },
+    arama: { deger: arama, degistir: aramaYaz, etiket: 'Program ara', yerTutucu: 'Kimlik, parça ya da tezgâh' },
     suzgec: { etiket: 'Göster', secenekler, secili: suzgec, sec: (d) => { suzgecYaz(d as Suzgec); } },
     csv: { ad: 'nc-programlari' },
     gorunum: { anahtar: 'proses-nc-kutuphanesi' },
   };
   return (
     <>
+      {yazabilir && (
+        <div className="tc-proses-arac">
+          <Dugme tur="birincil" simge="plus" onClick={() => { yeniYaz(true); }}>Yeni program</Dugme>
+        </div>
+      )}
       <Tablo etiket="NC program kütüphanesi" sutunlar={SUTUNLAR} satirlar={satirlar} satirAnahtari={(p) => p.id} arac={arac}
-        satirSec={(p) => { void git(ncAdresi(p.malzeme.no, p.revizyonKodu)); }}
+        satirSec={(p) => {
+          if (p.malzeme !== null && p.opNo !== null) void git(ncAdresi(p.malzeme.no, p.revizyonKodu));
+          else if (p.onRota !== null) onRotaSec(p.onRota.id);
+          else if (yazabilir) duzenlenenYaz(p.id);
+        }}
         bosMesaj={programlar.length === 0 ? 'Henüz NC programı yazılmadı.' : 'Bu süzgece uyan program yok.'} />
       <p className="tc-proses-not">
-        Program parçanın rotasındaki operasyona yazılır. Doğrulanan programı üretim müdürü onaylar; onaylı program kaydedilince onay düşer.
+        Program önce kimliğiyle eklenir, sonra ön rotada (eBOM) ya da rotada operasyona seçilir. Doğrulanan programı üretim müdürü onaylar;
+        onay için program rotadaki bir operasyona bağlı olmalıdır. Onaylı program kaydedilince onay düşer.
       </p>
+      {yeni && (
+        <NcFormu hedef={{ malzemeNo: null, opNo: null, onRota: null, parcaSec: true, baslik: 'Program kütüphaneye eklenir; operasyon ön rotada ya da rotada sonra seçilir.' }}
+          program={null} revizyonlar={[]} seciliRevizyon={null} kapat={() => { yeniYaz(false); }} />
+      )}
+      {duzenlenen !== null && (
+        <ProgramDuzenle id={duzenlenen} hedef={{ malzemeNo: null, opNo: null, onRota: null, baslik: 'Operasyon seçilmedi.' }} kapat={() => { duzenlenenYaz(null); }} />
+      )}
     </>
   );
 }
@@ -124,33 +163,45 @@ function Parca({ no, veri, revSec }: { no: number; veri: ProsesParcaCevabi; revS
   );
 }
 
+type Gorunum = 'parca' | 'ebom';
+const GORUNUMLER = [{ anahtar: 'parca', baslik: 'Parça', simge: 'list' }, { anahtar: 'ebom', baslik: 'eBOM', simge: 'layers' }] as const;
+
 // NC/CAM (3923-5): parçasız açılışta bütün programların kütüphanesi (onay bekleyen önce); parça seçilince operasyona göre programlar ve onay.
+// eBOM görünümü (4077 a): ön rotanın serbest operasyon dizisinde program eklenir ya da kütüphaneden seçilir.
 export function NcSayfasi() {
   const [arama, aramaYaz] = useSearchParams();
   const no = adrestekiParca(arama.get('malzemeNo'));
+  const onRota = adrestekiParca(arama.get('onRota'));
+  const gorunum: Gorunum = arama.get('gorunum') === 'ebom' || onRota !== null ? 'ebom' : 'parca';
   const rev = arama.get('rev');
   const [secilen, secilenYaz] = useState<SeciliKayit | null>(null);
   const sorgu = useQuery({
     queryKey: anahtarlar.parca(no ?? 0, rev),
     queryFn: () => api.get<ProsesParcaCevabi>(`/proses/parca?${new URLSearchParams({ malzemeNo: String(no ?? 0), ...(rev === null ? {} : { rev }) }).toString()}`),
-    enabled: no !== null,
+    enabled: no !== null && gorunum === 'parca',
   });
   const m = sorgu.data?.malzeme;
   const parca: SeciliKayit | null = no === null ? null
     : secilen?.id === no ? secilen : m !== undefined ? { id: m.no, kod: m.kod, ad: m.ad ?? '' } : null;
   const sec = (k: SeciliKayit | null) => { secilenYaz(k); aramaYaz(k === null ? {} : { malzemeNo: String(k.id) }); };
   const revSec = (kod: string) => { if (no !== null) aramaYaz({ malzemeNo: String(no), rev: kod }); };
-  const baslik = parca === null ? 'NC/CAM programları' : `NC/CAM · ${parca.kod}`;
+  const onRotaSec = (id: number | null) => { aramaYaz(id === null ? { gorunum: 'ebom' } : { onRota: String(id) }); };
+  const baslik = gorunum === 'ebom' ? 'NC/CAM · eBOM' : parca === null ? 'NC/CAM programları' : `NC/CAM · ${parca.kod}`;
   return (
     <Kart baslik={baslik} simge="list">
       <div className="tc-proses">
-        <div className="tc-proses-secim">
-          <MalzemeSecici etiket="Parça" deger={parca} sec={(k) => sec(k === null ? null : { id: k.id, kod: k.kod, ad: k.ad })} yerTutucu="Bütün programlar" />
-        </div>
-        {no === null ? <Kutuphane />
-          : sorgu.isPending ? <DurumKutusu durum="yukleniyor" />
-          : sorgu.isError ? <DurumKutusu durum="hata" hata={sorgu.error} yenile={() => { void sorgu.refetch(); }} />
-          : <Parca no={no} veri={sorgu.data} revSec={revSec} />}
+        <Sekmeler etiket="NC/CAM görünümü" sekmeler={GORUNUMLER} secili={gorunum} sec={(g) => { aramaYaz(g === 'ebom' ? { gorunum: 'ebom' } : {}); }} />
+        {gorunum === 'ebom' ? <OnRotaNc id={onRota} sec={onRotaSec} /> : (
+          <>
+            <div className="tc-proses-secim">
+              <MalzemeSecici etiket="Parça" deger={parca} sec={(k) => sec(k === null ? null : { id: k.id, kod: k.kod, ad: k.ad })} yerTutucu="Bütün programlar" />
+            </div>
+            {no === null ? <Kutuphane onRotaSec={onRotaSec} />
+              : sorgu.isPending ? <DurumKutusu durum="yukleniyor" />
+              : sorgu.isError ? <DurumKutusu durum="hata" hata={sorgu.error} yenile={() => { void sorgu.refetch(); }} />
+              : <Parca no={no} veri={sorgu.data} revSec={revSec} />}
+          </>
+        )}
       </div>
     </Kart>
   );

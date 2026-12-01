@@ -3,11 +3,13 @@ import type { SayfaRehberi } from '../../ortak/rota/rehber.ts';
 export const rehber: readonly SayfaRehberi[] = [
   {
     yol: '/sevkiyat',
-    ozet: 'Günlük sevkiyat işlerini araçlara dağıtır, rotayı hesaplar, planı onaylar ve sonucu kaydeder.',
+    ozet: 'Sevkiyat satın almayla aynı sırayla ilerler: Sevk talepleri (nereden geldi, kim gönderdi), Sevk planı (araca ver, onayla), Yükleme (depo), Teslim (sürücü).',
     nasil: [
-      '"Günlük sevkiyat"ta günü seçin, "Yeni iş" ile iş ekleyin.',
+      '"Sevk talepleri"nde havuzdaki talebi "Bugüne al" ile plana alın.',
+      '"Sevk planı"nda günü seçin, gerekirse "Yeni iş" ile iş ekleyin.',
       '"Otomatik dağıt" ile işleri araçlara yerleştirin, sonra "Planı onayla".',
       'Yoldaki işi "Tamamlandı olarak kapat" ya da "Yapılamadı" ile kapatın.',
+      'Depo, onaylı planı "Yükleme"de durak durak yükler; terminaldeki Yükle sekmesi aynı listedir.',
       'Tek seferlik güzergâh için "Rota hesapla"; nokta ve araçlar "Tanımlar"da.',
     ],
     sinirlar: [
@@ -15,6 +17,6 @@ export const rehber: readonly SayfaRehberi[] = [
       'Onaylı planda yeni iş ve dağıtım kapalıdır; yoldaki ya da tamamlanmış iş değiştirilemez.',
       '"Yapılamadı" seçilen iş ertesi günün havuzuna geçer.',
     ],
-    sozcukler: ['sevk', 'araç', 'şoför', 'teslimat', 'güzergah', 'rota'],
+    sozcukler: ['sevk', 'sevk talebi', 'yükleme', 'araç', 'şoför', 'teslimat', 'güzergah', 'rota'],
   },
 ];
