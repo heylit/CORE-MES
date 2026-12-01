@@ -176,17 +176,28 @@ test.describe('sayaç tüpleri ve teslim düğmeleri', () => {
   }
 
   // 4052 a: dizüstü boyunda ve %130 yazıda sol sütun kaydırmadan sığar; panel, kutular ve sayım tuşları birbirine binmez.
-  for (const [en, boy, buyuk] of [[1280, 800, false], [1366, 768, false], [1280, 720, false], [1280, 800, true]] as const) {
-    test(`${String(en)}x${String(boy)}${buyuk ? ' %130 yazı' : ''}: sayaç sütunu sığar, kutu düğmeye binmez`, async ({ page, ac }, bilgi) => {
-      test.skip(bilgi.project.name !== 'g1280', 'pencere boyu testin kendisinde');
-      await page.setViewportSize({ width: en, height: boy });
-      await kur(page, true);
-      await ac('/uretim-terminali');
-      if (buyuk) await page.addStyleTag({ content: ':root { --yazi-xs: 15.6px; --yazi-s: 18.2px; --yazi-m: 20.8px; --yazi-l: 23.4px; --yazi-xl: 31.2px; }' });
-      await olc(page);
-      await page.evaluate(() => { for (const e of document.querySelectorAll('*')) if (e.scrollTop) e.scrollTop = 0; window.scrollTo(0, 0); });
-      expect(await yaziTasmasi(page), 'yazı kutusundan taşıyor').toEqual([]);
-      expect(await ortulme(page, false), 'kaydırmadan görünmüyor ya da başka öğenin altında').toEqual([]);
+  for (const [en, boy, buyuk, hesap] of [[1280, 800, false, 'ornek.operator1'], [1366, 768, false, 'ornek.operator1'], [1280, 720, false, 'ornek.operator1'], [1280, 800, true, 'ornek.operator1'], [1366, 657, false, 'ornek.operator1'], [1366, 657, false, 'ornek.yonetici'], [1366, 768, false, 'ornek.yonetici']] as const) {
+    test.describe(`${String(en)}x${String(boy)}${buyuk ? ' %130 yazı' : ''} ${hesap}`, () => {
+      test.use({ hesap });
+      test('sayaç sütunu sığar, kutu düğmeye binmez', async ({ page, ac }, bilgi) => {
+        test.skip(bilgi.project.name !== 'g1280', 'pencere boyu testin kendisinde');
+        await page.setViewportSize({ width: en, height: boy });
+        if (hesap === 'ornek.yonetici') await page.addInitScript(() => { localStorage.setItem('arkon:station', JSON.stringify('ORN-TORNA-1')); });
+        await kur(page, true);
+        await ac('/uretim-terminali');
+        if (buyuk) await page.addStyleTag({ content: ':root { --yazi-xs: 15.6px; --yazi-s: 18.2px; --yazi-m: 20.8px; --yazi-l: 23.4px; --yazi-xl: 31.2px; }' });
+        await olc(page);
+        await page.evaluate(() => { for (const e of document.querySelectorAll('*')) if (e.scrollTop) e.scrollTop = 0; window.scrollTo(0, 0); });
+        expect(await yaziTasmasi(page), 'yazı kutusundan taşıyor').toEqual([]);
+        expect(await ortulme(page, false), 'kaydırmadan görünmüyor ya da başka öğenin altında').toEqual([]);
+        // İçerik sayacın kutusundan taşmaz (ortalanmış taşma üstteki Şimdi satırına ve alttaki düğmelere biner).
+        const tasan = await page.evaluate(() => {
+          const s = document.querySelector('.tc-ay1-sayac')!.getBoundingClientRect();
+          return [...document.querySelectorAll('.tc-ay1-sayac > *, .tc-sp-alan > *')].map((e) => ({ ad: String(e.className), r: e.getBoundingClientRect() }))
+            .filter(({ r }) => r.height > 0 && (r.top < s.top - 1 || r.bottom > s.bottom + 1)).map(({ ad, r }) => `${ad} ${String(Math.round(r.top))}-${String(Math.round(r.bottom))} / ${String(Math.round(s.top))}-${String(Math.round(s.bottom))}`);
+        });
+        expect(tasan, 'sayaç kutusundan taşıyor').toEqual([]);
+      });
     });
   }
 

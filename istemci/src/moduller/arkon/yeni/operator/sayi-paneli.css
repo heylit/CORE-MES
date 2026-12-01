@@ -5,9 +5,10 @@
   display: flex; flex-direction: column; justify-content: center; gap: var(--b-2);
   flex: 1 1 0; align-self: stretch; inline-size: 100%; min-width: 0;
 }
-/* Halka boyunu sayacın yüksekliğinden alıyordu (boyut kabı); sayı paneli ve kutular küçülmez. Sayaç boyunu içerikten alır,
-   yoksa sığmayan içerik ortalanıp üstteki ve alttaki satırların altına taşar. Uzun içerik sütunun kendi kaydırmasıyla okunur. */
-:is(.tc-ay1-genis .tc-ay1-sahne, .tc-ay1-dar .tc-ay1-uretim) > .tc-ay1-sayac:has(> .tc-sp-alan) { flex: 1 0 auto; container-type: normal; }
+/* Sayaç geniş düzende boyunu sütundan alır (operator.css, boyut kabı); panel ve kutular bu boya göre sıkışır (aşağıda sp-sayac). */
+.tc-ay1-sayac:has(> .tc-sp-alan) { container-name: sp-sayac; }
+/* Telefonda ve dar düzende sütun kayar: sayaç boyunu içerikten alır, sığmayan içerik ortalanıp üstteki satırların altına binmez. */
+.tc-ay1-dar .tc-ay1-uretim > .tc-ay1-sayac:has(> .tc-sp-alan) { flex: 1 0 auto; container-type: normal; }
 .tc-sp {
   display: grid; gap: var(--b-1); padding: var(--b-2) var(--b-3); min-width: 0;
   border: var(--cizgi-ince) solid var(--edge); border-radius: var(--yari-3); background: var(--panel2);
@@ -69,16 +70,34 @@ button.tc-sp-govde { cursor: pointer; }
   .tc-sp-kutular .tc-ay1-tup-eylem .tc-ay1-tup-kisa { display: inline; }
 }
 
-/* Alçak pencerede (dizüstü, %130 yazı) sol sütun sığsın: dört kutu tek sırada, adın altında sayı ve eylem alt alta; büyük sayı
-   pencere boyuyla küçülür. Yine sığmayan içerik sayacın altına binmez, sütun kayar (yukarıdaki kural). */
-@media (max-height: 860px) {
-  .tc-ay1-genis .tc-sp-kutular { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--b-1); }
-  .tc-ay1-genis.tc-ay1-genis .tc-sp-kutular > .tc-ay1-gosterge { grid-template-columns: minmax(0, 1fr); row-gap: 0; padding: var(--b-1) var(--b-2); }
-  .tc-ay1-genis.tc-ay1-genis .tc-sp-kutular > .tc-ay1-gosterge > :is(small, .tc-ay1-tup-eylem) { justify-self: start; }
-  .tc-ay1-genis .tc-sp-kutular .tc-ay1-tup-eylem .tc-ay1-tup-uzun { display: none; }
-  .tc-ay1-genis .tc-sp-kutular .tc-ay1-tup-eylem .tc-ay1-tup-kisa { display: inline; }
-  .tc-ay1-genis .tc-sp { padding-block: var(--b-1); }
-  .tc-ay1-genis .tc-sp-sayi { font-size: clamp(var(--yazi-xl), min(7vh, 24cqw), calc(var(--sayi-dev) * 1.5)); }
+/* Alçak sayaçta (dizüstü, %130 yazı) sütun kaymadan sığar: önce kutular tek sıraya iner (geniş panelde), sonra panel ve kutular
+   sıkışır. Eşikler sayacın gerçek boyudur; sığmayan içerik tuşların altına binerdi (ekran testi ölçer). */
+@container sp-sayac (max-height: 340px) {
+  .tc-sp-kutular .tc-ay1-tup-eylem .tc-ay1-tup-uzun { display: none; }
+  .tc-sp-kutular .tc-ay1-tup-eylem .tc-ay1-tup-kisa { display: inline; }
+  .tc-sp-alan { gap: var(--b-1); }
+  .tc-sp { padding-block: var(--b-1); }
+}
+@container sp-sayac (max-height: 340px) {
+  @container sp-alan (min-width: 400px) {
+    .tc-sp-kutular { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--b-1); }
+    .tc-ay1-sayac .tc-sp-kutular > .tc-ay1-gosterge { padding-inline: var(--b-2); }
+  }
+}
+@container sp-sayac (max-height: 250px) {
+  .tc-sp-etiket { display: none; }
+  .tc-sp { gap: var(--pay-ince); }
+  .tc-ay1-sayac .tc-sp-kutular > .tc-ay1-gosterge { min-block-size: 0; row-gap: 0; padding-block: var(--pay-ince); }
+  .tc-ay1-sayac .tc-sp-kutular > .tc-ay1-gosterge > b { font-size: var(--yazi-m); }
+}
+
+/* En alçak sayaçta (1366x657 tarayıcı) yüzde ve Hatalı büyük sayının yanına çıkar, çubuk altta kalır. */
+@container sp-sayac (max-height: 230px) {
+  .tc-sp { grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: var(--b-2); }
+  .tc-sp > :is(.tc-sp-cubuk, .tc-sp-cevrim) { grid-column: 1 / -1; }
+  .tc-sp-alt { grid-column: 2; grid-row: 1; flex-direction: column; align-items: flex-end; gap: 0; }
+  .tc-sp-alan, .tc-sp-kutular { gap: var(--pay-ince); }
+  .tc-sp { padding-block: var(--pay-ince); }
 }
 
 @media (prefers-reduced-motion: reduce) {
