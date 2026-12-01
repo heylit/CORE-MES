@@ -7,7 +7,7 @@ const once = (sn: number): string => new Date(Date.now() - sn * 1000).toISOStrin
 const tezgah = (cihazAdi: string, ek: Partial<Tezgah> = {}): Tezgah => ({
   cihazAdi, durum: 'calisiyor', calisma: 'ACTIVE', mod: 'AUTOMATIC', program: 'O1204', sayac: 148, takim: '7', isMiliHizi: 2350, isMiliYuku: 42,
   ilerleme: 180, alarm: null, okundu: once(3), eski: false,
-  smartes: { durum: 'calisiyor', program: 'O1204', sayac: 148, isMiliHizi: 2350, isMiliYuku: 41, okundu: once(30) }, farklar: [],
+  smartes: { durum: 'calisiyor', durumKodu: null, tanimliSayacFarki: null, program: 'O1204', sayac: 148, isMiliHizi: 2350, isMiliYuku: 41, okundu: once(30) }, farklar: [],
   kaynak: 'mtconnect', uyari: null, ...ek,
 });
 
@@ -18,16 +18,16 @@ export const ORNEK_DURUM = (): TezgahBaglantisiDurumCevabi => ({
     tezgah('ORN-T01'),
     tezgah('ORN-T04', {
       durum: 'bekliyor', calisma: 'READY', program: 'O0871', sayac: 63, takim: '2', isMiliHizi: 0, isMiliYuku: 0, ilerleme: 0,
-      smartes: { durum: 'calisiyor', program: 'O0871', sayac: 62, isMiliHizi: 0, isMiliYuku: 0, okundu: once(30) }, farklar: ['durum', 'sayac'],
+      smartes: { durum: 'calisiyor', durumKodu: null, tanimliSayacFarki: null, program: 'O0871', sayac: 62, isMiliHizi: 0, isMiliYuku: 0, okundu: once(30) }, farklar: ['durum', 'sayac'],
     }),
     tezgah('ORN-T05', {
       durum: 'alarm', calisma: 'STOPPED', mod: 'MANUAL_DATA_INPUT', program: 'O3310', sayac: 17, takim: '21', isMiliHizi: 0, isMiliYuku: 0, ilerleme: 0,
-      alarm: 'MOTION_PROGRAM: ORN hata', smartes: { durum: 'alarm', program: 'O3310', sayac: 17, isMiliHizi: 0, isMiliYuku: 0, okundu: once(30) },
+      alarm: 'MOTION_PROGRAM: ORN hata', smartes: { durum: 'alarm', durumKodu: null, tanimliSayacFarki: null, program: 'O3310', sayac: 17, isMiliHizi: 0, isMiliYuku: 0, okundu: once(30) },
     }),
     tezgah('ORN-T06', { program: 'O5502', sayac: 402, takim: '11', isMiliHizi: 1800, isMiliYuku: 55, ilerleme: 120, smartes: null }),
     tezgah('ORN-T09', {
       durum: 'baglanti-yok', calisma: null, mod: null, program: null, sayac: null, takim: null, isMiliHizi: null, isMiliYuku: null, ilerleme: null,
-      okundu: once(1700), eski: true, smartes: { durum: 'kapali', program: null, sayac: null, isMiliHizi: null, isMiliYuku: null, okundu: once(30) },
+      okundu: once(1700), eski: true, smartes: { durum: 'kapali', durumKodu: null, tanimliSayacFarki: null, program: null, sayac: null, isMiliHizi: null, isMiliYuku: null, okundu: once(30) },
     }),
   ],
 });
@@ -36,7 +36,7 @@ export const ORNEK_DURUM = (): TezgahBaglantisiDurumCevabi => ({
 export const ORNEK_LSV2_TEZGAHI = (): Tezgah => tezgah('ORN-H01', {
   kaynak: 'lsv2', program: 'TNC:/ORN/P100.h', sayac: null, takim: '12', isMiliHizi: null, isMiliYuku: null, ilerleme: null,
   uyari: 'Sayaç için yetki yok (PLC okuması daha yüksek giriş düzeyi istiyor)',
-  smartes: { durum: 'calisiyor', program: 'TNC:/ORN/P100.h', sayac: 31, isMiliHizi: null, isMiliYuku: null, okundu: once(30) },
+  smartes: { durum: 'calisiyor', durumKodu: null, tanimliSayacFarki: null, program: 'TNC:/ORN/P100.h', sayac: 31, isMiliHizi: null, isMiliYuku: null, okundu: once(30) },
 });
 
 type Egri = TezgahAyrintisiCevabi['alanlar'][number]['egri'];
@@ -81,6 +81,15 @@ export const ORNEK_AYRINTI = (): TezgahAyrintisiCevabi => {
     ],
     bosluklar: [{ zaman: dakika(25), neden: 'tampon-asildi' }, { zaman: dakika(240), neden: 'servis-yeniden-basladi' }],
     egriBasi: dakika(60), egriSonu: new Date(simdi).toISOString(),
+    smartes: {
+      hamOrnekler: [
+        { zaman: dakika(1), alarmNo: '0', alarmMetni: '   ', durumKodu: 'ORN-3', sayac: '149' },
+        { zaman: dakika(2), alarmNo: '0', alarmMetni: '   ', durumKodu: 'ORN-3', sayac: '148' },
+        { zaman: dakika(3), alarmNo: '0', alarmMetni: null, durumKodu: 'ORN-1', sayac: '148' },
+      ],
+      sayacFarklari: [{ fark: 1, adet: 1312 }, { fark: 0, adet: 21 }],
+      tanimliSayacFarki: 1,
+    },
   };
 };
 

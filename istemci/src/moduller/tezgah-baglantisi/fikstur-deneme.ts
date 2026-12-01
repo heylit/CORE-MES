@@ -10,9 +10,9 @@ const M2 = { id: 2, kod: 'ORN-M-002', ad: 'ORN Heidenhain 5 eksen' };
 export const ORNEK_ESLEME = (): TezgahEslemeCevabi => ({
   makineler: [M1, M2, { id: 3, kod: 'ORN-M-003', ad: 'ORN torna 1' }],
   cihazlar: [
-    { cihazAdi: 'ORN-T01', kaynak: 'mtconnect', makineId: 1, oneriMakineId: 1, cevrimdeParca: 1, durusEsigiDk: 5, degistiren: 'ORN Yönetici', degisti: saat(8, 12) },
-    { cihazAdi: 'ORNM002', kaynak: 'lsv2', makineId: null, oneriMakineId: 2, cevrimdeParca: 2, durusEsigiDk: 5, degistiren: null, degisti: null },
-    { cihazAdi: 'ORN-T09', kaynak: 'mtconnect', makineId: null, oneriMakineId: null, cevrimdeParca: 1, durusEsigiDk: 5, degistiren: null, degisti: null },
+    { cihazAdi: 'ORN-T01', kaynak: 'mtconnect', makineId: 1, oneriMakineId: 1, cevrimdeParca: 1, durusEsigiDk: 5, alarmKaynagi: null, degistiren: 'ORN Yönetici', degisti: saat(8, 12) },
+    { cihazAdi: 'ORNM002', kaynak: 'lsv2', makineId: null, oneriMakineId: 2, cevrimdeParca: 2, durusEsigiDk: 5, alarmKaynagi: null, degistiren: null, degisti: null },
+    { cihazAdi: 'ORN-T09', kaynak: 'mtconnect', makineId: null, oneriMakineId: null, cevrimdeParca: 1, durusEsigiDk: 5, alarmKaynagi: null, degistiren: null, degisti: null },
   ],
 });
 
@@ -25,15 +25,15 @@ export const ORNEK_SAYIM = (): TezgahSayimCevabi => ({
       isler: [
         {
           baslangic: saat(8), bitis: saat(10, 30), isEmriNo: 'ORN-IE-1042', op: '20', parcaNo: 'ORN-P-100', cevrimdeParca: 2, cevrimdeParcaKaynagi: 'emir', sayacFarki: 45, tezgahAdedi: 90, denemeAyarAdedi: 4, ayarAdedi: 2,
-          saglam: 86, hurda: 2, farkAdet: 2, farkYuzde: 2.3, programlar: ['ORN-P-100-OP20.NC'], programEslesmesi: 'kesin', sayacGeriGitti: false, programDegisti: false, golgeOneri: 88,
+          saglam: 86, hurda: 2, farkAdet: 2, farkYuzde: 2.3, programlar: ['ORN-P-100-OP20.NC'], programEslesmesi: 'kesin', ncProgramlari: ['ORN-P-100-OP20.NC'], sayacGeriGitti: false, programDegisti: false, golgeOneri: 88,
         },
         {
           baslangic: saat(10, 40), bitis: saat(12, 10), isEmriNo: 'ORN-IE-1043', op: '10', parcaNo: 'ORN-P-210', cevrimdeParca: 1, cevrimdeParcaKaynagi: 'emir', sayacFarki: 41, tezgahAdedi: 41, denemeAyarAdedi: null, ayarAdedi: null,
-          saglam: 40, hurda: 0, farkAdet: 1, farkYuzde: 2.5, programlar: ['ORN-P-210-OP10.NC'], programEslesmesi: 'tahmin', sayacGeriGitti: false, programDegisti: true, golgeOneri: 41,
+          saglam: 40, hurda: 0, farkAdet: 1, farkYuzde: 2.5, programlar: ['ORN-P-210-OP10.NC'], programEslesmesi: 'tahmin', ncProgramlari: [], sayacGeriGitti: false, programDegisti: true, golgeOneri: 41,
         },
         {
           baslangic: saat(12, 20), bitis: null, isEmriNo: 'ORN-IE-1044', op: '30', parcaNo: 'ORN-P-330', cevrimdeParca: 1, cevrimdeParcaKaynagi: 'tezgah', sayacFarki: 12, tezgahAdedi: 12, denemeAyarAdedi: 0, ayarAdedi: null,
-          saglam: 11, hurda: 0, farkAdet: 1, farkYuzde: 8.3, programlar: ['O1204'], programEslesmesi: 'uyusmuyor', sayacGeriGitti: true, programDegisti: null, golgeOneri: 12,
+          saglam: 11, hurda: 0, farkAdet: 1, farkYuzde: 8.3, programlar: ['O1204'], programEslesmesi: 'uyusmuyor', ncProgramlari: ['ORN-P-330-OP30.NC'], sayacGeriGitti: true, programDegisti: null, golgeOneri: 12,
         },
       ],
       programKullanimi: [
@@ -97,11 +97,11 @@ export const ORNEK_OEE = (): TezgahOeeCevabi => ({
   makineler: [
     {
       cihazAdi: 'ORN-T01', makine: M1, tezgah: oranlar(0.86, 0.91, 0.98), modul: oranlar(0.93, 0.84, 0.98),
-      calismaSaniye: 26_640, planliSaniye: 30_600, gercekCevrimSaniye: 100, standartCevrimSaniye: 110, onerilenStandartSaniye: 100, hizDusurmeSaniye: 1_380,
+      calismaSaniye: 26_640, planliSaniye: 30_600, gercekCevrimSaniye: 100, cevrimOrnekAz: false, standartCevrimSaniye: 110, standartSupheli: false, onerilenStandartSaniye: 100, hizDusurmeSaniye: 1_380,
     },
     {
       cihazAdi: 'ORNM002', makine: null, tezgah: oranlar(null, null, null), modul: null,
-      calismaSaniye: null, planliSaniye: null, gercekCevrimSaniye: null, standartCevrimSaniye: null, onerilenStandartSaniye: null, hizDusurmeSaniye: null,
+      calismaSaniye: null, planliSaniye: null, gercekCevrimSaniye: null, cevrimOrnekAz: true, standartCevrimSaniye: null, standartSupheli: false, onerilenStandartSaniye: null, hizDusurmeSaniye: null,
     },
   ],
 });
@@ -110,29 +110,29 @@ export const ORNEK_GECIS = (): TezgahGecisCevabi => ({
   pencere: { ad: 'yedi-gun', baslangic: saat(-144), bitis: saat(24) },
   makineler: [
     {
-      cihazAdi: 'ORN-T01', makine: M1, hazir: false,
+      cihazAdi: 'ORN-T01', makine: M1, alarmKaynagi: null, hazir: false,
       olcutler: [
-        { olcut: 'esleme', tamam: true, deger: 'ORN-M-001', neden: null },
-        { olcut: 'veri-boslugu', tamam: true, deger: '%0,9', neden: null },
-        { olcut: 'sayac-farki', tamam: false, deger: '%2,3 · 2 iş', neden: 'en az 3 kapanan iş gerekir' },
-        { olcut: 'program-eslesmesi', tamam: false, deger: '%50', neden: '1 işte program adında parça numarası yok' },
-        { olcut: 'alarm-okunuyor', tamam: true, deger: 'Fault koşulları okunuyor', neden: null },
-        { olcut: 'saat-farki', tamam: true, deger: '2 sn', neden: null },
-        { olcut: 'is-eslesmesi', tamam: false, deger: '%88', neden: '1 üretim artışı hiçbir işe bağlanmadı' },
-        { olcut: 'uyusmazlik', tamam: false, deger: null, neden: 'NC program alanı yok; ölçülemiyor' },
+        { olcut: 'esleme', tamam: true, olculemez: false, deger: 'ORN-M-001', neden: null },
+        { olcut: 'veri-boslugu', tamam: true, olculemez: false, deger: '%0,9', neden: null },
+        { olcut: 'sayac-farki', tamam: false, olculemez: false, deger: '%2,3 · 2 iş', neden: 'en az 3 kapanan iş gerekir' },
+        { olcut: 'program-eslesmesi', tamam: false, olculemez: false, deger: '%50', neden: '1 işte program adında parça numarası yok' },
+        { olcut: 'alarm-okunuyor', tamam: true, olculemez: false, deger: 'Fault koşulları okunuyor', neden: null },
+        { olcut: 'saat-farki', tamam: true, olculemez: false, deger: '2 sn', neden: null },
+        { olcut: 'is-eslesmesi', tamam: false, olculemez: false, deger: '%88', neden: '1 üretim artışı hiçbir işe bağlanmadı' },
+        { olcut: 'uyusmazlik', tamam: false, olculemez: false, deger: '%33,3 · 3 iş', neden: '“Uyuşmuyor” oranı eşiğin üstünde' },
       ],
     },
     {
-      cihazAdi: 'ORNM002', makine: null, hazir: false,
+      cihazAdi: 'ORNM002', makine: null, alarmKaynagi: null, hazir: false,
       olcutler: [
-        { olcut: 'esleme', tamam: false, deger: null, neden: 'öneri ORN-M-002, onay bekliyor' },
-        { olcut: 'veri-boslugu', tamam: true, deger: '%0,2', neden: null },
-        { olcut: 'sayac-farki', tamam: false, deger: null, neden: 'eşleme onaylı değil' },
-        { olcut: 'program-eslesmesi', tamam: false, deger: null, neden: 'eşleme onaylı değil' },
-        { olcut: 'alarm-okunuyor', tamam: false, deger: null, neden: 'kumanda desteklemiyor (kod 22)' },
-        { olcut: 'saat-farki', tamam: false, deger: '59 dk', neden: 'kumanda saati ileri' },
-        { olcut: 'is-eslesmesi', tamam: false, deger: null, neden: 'eşleme onaylı değil' },
-        { olcut: 'uyusmazlik', tamam: false, deger: null, neden: 'eşleme onaylı değil' },
+        { olcut: 'esleme', tamam: false, olculemez: false, deger: null, neden: 'öneri ORN-M-002, onay bekliyor' },
+        { olcut: 'veri-boslugu', tamam: true, olculemez: false, deger: '%0,2', neden: null },
+        { olcut: 'sayac-farki', tamam: false, olculemez: false, deger: null, neden: 'eşleme onaylı değil' },
+        { olcut: 'program-eslesmesi', tamam: false, olculemez: false, deger: null, neden: 'eşleme onaylı değil' },
+        { olcut: 'alarm-okunuyor', tamam: false, olculemez: true, deger: null, neden: 'Alarm: kumanda desteklemiyor (kod 22); alarmın alınacağı kaynak seçilmedi' },
+        { olcut: 'saat-farki', tamam: false, olculemez: false, deger: '59 dk', neden: 'kumanda saati ileri' },
+        { olcut: 'is-eslesmesi', tamam: false, olculemez: false, deger: null, neden: 'eşleme onaylı değil' },
+        { olcut: 'uyusmazlik', tamam: false, olculemez: false, deger: null, neden: 'eşleme onaylı değil' },
       ],
     },
   ],

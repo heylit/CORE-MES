@@ -8,12 +8,13 @@ import { kullaniciYukle, rolAl, rolAta, yoneticiOlustur } from '../kisiler/disar
 import { uretimEmriAc } from '../uretim-emirleri/disari.ts';
 import type { IsEmriGirdisi } from '../uretim-emirleri/disari.ts';
 import {
-  artislar, durumCizgisi, duruslar, gecisOlcutleri, gercekCevrim, isSayimlari, pencereAraligi, programDegistiMi, programEslesmesi, programKullanimi,
+  artislar, durumCizgisi, duruslar, gecisOlcutleri, gercekCevrim, hazirMi, isSayimlari, ncAdAnahtari, pencereAraligi, programDegistiMi, programEslesmesi,
+  programKullanimi, standartSupheliMi,
 } from './deneme-kurallar.ts';
 import type { Artis, GecisGirdisi, IsAraligi, SayacDegisimi } from './deneme-kurallar.ts';
 import * as deneme from './deneme-servis.ts';
 import { uretimArtisiMi } from './kurallar.ts';
-import { eslemeYaz } from './sorgular.ts';
+import { alarmKaynagiYaz, eslemeYaz } from './sorgular.ts';
 
 // Kart 3811 ve 3811-2 kabul: gölge hesaplar. Makine, iş ve program adları uydurmadır (ORN-).
 const t = (hhmmss: string) => Date.parse(`2026-04-10T${hhmmss}+03:00`);
@@ -52,10 +53,11 @@ describe('Deneme kuralları (kart 3811, 3811-2)', () => {
     assert.deepEqual([emirdeBir?.tezgahAdedi, emirdeBir?.cevrimdeParcaKaynagi], [2, 'emir'], 'emrin 1 değeri tezgâh ayarını ezer (tek mengeneli iş)');
   });
 
-  test('program eşleşmesi: NC alanı varsa kesin ya da uyuşmuyor; yoksa parça no ve OP ile tahmin, bulunmazsa bilinmiyor', () => {
+  test('program eşleşmesi: NC kaydı varsa kesin ya da uyuşmuyor; yoksa parça no ve OP ile tahmin, bulunmazsa bilinmiyor', () => {
     const p = ['TNC:\\ORN\\ORN-P100-OP10.H'];
-    assert.equal(programEslesmesi(p, 'ORN-P100-OP10.H', 'ORN-P100', '10'), 'kesin');
-    assert.equal(programEslesmesi(p, 'ORN-P999.H', 'ORN-P100', '10'), 'uyusmuyor');
+    assert.equal(programEslesmesi(p, ['ORN-P100-OP10.H'], 'ORN-P100', '10'), 'kesin');
+    assert.equal(programEslesmesi(p, ['ORN-P999.H'], 'ORN-P100', '10'), 'uyusmuyor');
+    assert.equal(programEslesmesi(p, [], 'ORN-P100', '10'), 'tahmin', 'kayıt yoksa bugünkü tahmin');
     assert.equal(programEslesmesi(p, null, 'ORN-P100', '10'), 'tahmin');
     assert.equal(programEslesmesi(p, null, 'ORN-P100', '20'), 'bilinmiyor');
     assert.equal(programEslesmesi(['O1204'], null, 'ORN-P100', '10'), 'bilinmiyor');
@@ -76,8 +78,8 @@ describe('Deneme kuralları (kart 3811, 3811-2)', () => {
     const a: Artis[] = [];
     for (let k = 0; k < 10; k += 1) a.push({ zaman: t('08:00:00') + k * 100_000, adet: 1, uretim: true, program: 'P', geriGitti: false });
     for (let k = 0; k < 13; k += 1) a.push({ zaman: t('08:30:00') + k * 100_000, adet: 1, uretim: true, program: 'P', geriGitti: false });
-    assert.equal(gercekCevrim(a), 100);
-    assert.equal(gercekCevrim([a[0]!, { ...a[1]!, uretim: false }, a[2]!]), null);
+    assert.deepEqual(gercekCevrim(a), { saniye: 100, ornekAz: false });
+    assert.deepEqual(gercekCevrim([a[0]!, { ...a[1]!, uretim: false }, a[2]!]), { saniye: null, ornekAz: true });
   });
 
   test('duruş: plan içinde eşikten uzun alarm arıza adayı, kısa duruş toplanır, işte açık duruş kayıtsız sayılır', () => {
@@ -143,7 +145,7 @@ describe('Durum çizgisi, duruş sınıfı ve geçiş ölçütü sınırları (k
   test('sayaç farkı ölçütü fark küçük olsa da en az 3 kapanan iş ister', () => {
     const g = (n: number): GecisGirdisi => ({
       eslendi: true, planliMs: 1000, baglantiYokMs: 0, kapananlar: Array.from({ length: n }, () => ({ tezgah: 10, terminal: 10 })), eslesmeler: ['tahmin'],
-      ncAlaniVar: false, alarmTani: null, saatFarkiSn: 0, saatTani: null, uretimArtisi: 1, iseBagliUretimArtisi: 1,
+      alarmTani: null, alarmOlculemez: false, alarmKaynagi: null, saatFarkiSn: 0, saatTani: null, uretimArtisi: 1, iseBagliUretimArtisi: 1,
     });
     const fark = (n: number) => gecisOlcutleri(g(n)).find((o) => o.olcut === 'sayac-farki')!;
     assert.deepEqual([fark(2).tamam, fark(2).neden], [false, 'En az 3 kapanan iş gerekir']);
@@ -203,6 +205,11 @@ describe('Deneme sayfası kabul senaryosu (kart 3811, gerçek PostgreSQL)', () =
     emirNo = emir.no;
     ilkIsEmri = i1!;
     parcaNo = emir.parca;
+    // Proses'te OP 10 için NC programı (küçük harfle: ad karşılaştırması büyük-küçük harfe bakmaz); OP 20 kayıtsız.
+    await ortam.sahip.sorgu('INSERT INTO rota_op_numarasi (malzeme_id, op_no, ilk_revizyon_id) VALUES ($1, 10, $2) ON CONFLICT DO NOTHING', [urunNo, revId]);
+    await ortam.sahip.sorgu(
+      `INSERT INTO proses_nc_programi (malzeme_id, op_no, ad, durum, olusturan_kisi_id, guncelleyen_kisi_id) VALUES ($1, 10, $2, 'onayli', $3, $3)`,
+      [urunNo, `${parcaNo.toLowerCase()}-op10.h`, yoneticiId]);
     const kullanim = (isEmriId: number, bas: string, bit: string) => ortam!.sahip.sorgu(
       `INSERT INTO uretim_emirleri_makine_kullanimi (emir_id, is_emri_id, istasyon_id, makine_id, kisi_id, baslama, bitis, kapatan_id)
        VALUES ($1, $2, $3, $4, $5, $6::timestamptz, $7::timestamptz, $5)`, [e, isEmriId, istasyonId, makineId, yoneticiId, bas, bit]);
@@ -264,12 +271,13 @@ describe('Deneme sayfası kabul senaryosu (kart 3811, gerçek PostgreSQL)', () =
 
     const m = sy.makineler.find((x) => x.cihazAdi === 'ORN-T1')!;
     assert.deepEqual(m.isler.map((i) => [i.isEmriNo, i.op, i.tezgahAdedi, i.denemeAyarAdedi, i.saglam, i.farkAdet, i.programEslesmesi]), [
-      [emirNo, '10', 23, 0, 23, 0, 'tahmin'],
+      [emirNo, '10', 23, 0, 23, 0, 'kesin'],
       [emirNo, '20', 3, 2, 12, -9, 'tahmin'],
     ]);
+    assert.deepEqual(m.isler.map((i) => i.ncProgramlari), [[`${parcaNo.toLowerCase()}-op10.h`], []], 'OP 10 Proses kaydıyla, OP 20 kayıtsız');
     assert.equal(m.isler[0]?.ayarAdedi, 2, 'ilk sağlam 08:05 öncesi iki artış');
     assert.deepEqual(m.programKullanimi.map((p) => [p.uretimArtisi, p.denemeArtisi, p.isEmirleri]), [[23, 0, [emirNo]], [3, 2, [emirNo]]]);
-    assert.ok(sy.eksikler.some((e) => e.includes('NC program alanı yok')));
+    assert.ok(sy.eksikler.some((e) => e.includes('NC programı kayıtlı olmayan işlerde')));
 
     const d = du.makineler.find((x) => x.cihazAdi === 'ORN-T1')!;
     const ariza = d.adaylar.find((a) => a.sinif === 'ariza');
@@ -279,14 +287,14 @@ describe('Deneme sayfası kabul senaryosu (kart 3811, gerçek PostgreSQL)', () =
     assert.equal(d.alarmTani, 'Kumanda koşul (alarm) bilgisi vermiyor');
 
     const oo = oe.makineler.find((x) => x.cihazAdi === 'ORN-T1')!;
-    assert.equal(oo.gercekCevrimSaniye, 100);
+    assert.deepEqual([oo.gercekCevrimSaniye, oo.cevrimOrnekAz, oo.standartSupheli], [100, false, false]);
     assert.equal(oo.standartCevrimSaniye, 60, 'birim süre 1 dk');
     assert.equal(oo.planliSaniye, null, 'vardiya takvimi yok');
 
     const g = ge.makineler.find((x) => x.cihazAdi === 'ORN-T1')!;
     const olcut = new Map(g.olcutler.map((x) => [x.olcut, x]));
-    assert.deepEqual([olcut.get('esleme')?.tamam, olcut.get('is-eslesmesi')?.tamam, olcut.get('uyusmazlik')?.tamam, olcut.get('uyusmazlik')?.neden, g.hazir],
-      [true, true, false, 'NC program alanı yok; ölçülemiyor', false]);
+    assert.deepEqual([olcut.get('esleme')?.tamam, olcut.get('is-eslesmesi')?.tamam, olcut.get('uyusmazlik')?.tamam, olcut.get('uyusmazlik')?.deger, g.hazir],
+      [true, true, true, '%0 · 1 iş', false], 'uyuşmazlık yalnız NC kaydı olan işte ölçülür');
     assert.equal(olcut.get('sayac-farki')?.tamam, false, 'iki kapanan iş üçten az');
   });
 
@@ -305,5 +313,109 @@ describe('Deneme sayfası kabul senaryosu (kart 3811, gerçek PostgreSQL)', () =
     } finally {
       await o().sahip.sorgu('UPDATE uretim_emirleri_is_emri SET cevrimde_parca = 1 WHERE id = $1', [ilkIsEmri]);
     }
+  });
+});
+
+describe('Geçiş ölçütlerini ölçülebilir kılan düzeltmeler (kart 4128)', () => {
+  const uretim = (sn: number): Artis => ({ zaman: t('08:00:00') + sn * 1000, adet: 1, uretim: true, program: 'P', geriGitti: false });
+
+  test('NC kaydıyla eşleşme: büyük-küçük harf ve Türkçe I/İ/ı farkı bozmaz; uzantı yalnız bir yanda varsa yok sayılır', () => {
+    assert.equal(ncAdAnahtari('ORN-PIİı.H'), ncAdAnahtari('orn-piii.h'));
+    assert.equal(ncAdAnahtari('  ORN-P1.NC '), ncAdAnahtari('orn-p1.nc'), 'baş ve sondaki boşluk yok sayılır');
+    assert.equal(programEslesmesi(['TNC:\\ORN\\orn-pıi-op10.h'], ['ORN-PII-OP10.H'], 'ORN-PII', '10'), 'kesin');
+    assert.equal(programEslesmesi(['TNC:\\ORN\\ORN-PİI-OP10.H'], ['orn-pii-op10.h'], 'ORN-PII', '10'), 'kesin');
+    assert.equal(programEslesmesi(['O1204'], ['O1204.NC'], 'ORN-P1', '10'), 'kesin');
+    assert.equal(programEslesmesi(['TNC:\\ORN\\ORN-P1.I'], ['ORN-P1.H'], 'ORN-P1', '10'), 'uyusmuyor', 'iki yanda uzantı varsa uzantı da tutmalı');
+    assert.equal(programEslesmesi(['TNC:\\ORN\\ORN-P1-ESKI.H', 'TNC:\\ORN\\ORN-P1.H'], ['ORN-P1.H'], 'ORN-P1', '10'), 'kesin', 'okunanlardan biri yeter');
+    assert.equal(programEslesmesi([], ['ORN-P1.H'], 'ORN-P1', '10'), 'bilinmiyor', 'program görülmediyse bilinmiyor');
+  });
+
+  test('uyuşmazlık ölçütü yalnız NC kaydı olan işlerde ölçülür; kayıtlı iş yoksa değer yok', () => {
+    const g = (eslesmeler: GecisGirdisi['eslesmeler']): GecisGirdisi => ({
+      eslendi: true, planliMs: 1000, baglantiYokMs: 0, kapananlar: [], eslesmeler, alarmTani: null, alarmOlculemez: false, alarmKaynagi: null,
+      saatFarkiSn: 0, saatTani: null, uretimArtisi: 1, iseBagliUretimArtisi: 1,
+    });
+    const u = (e: GecisGirdisi['eslesmeler']) => gecisOlcutleri(g(e)).find((o) => o.olcut === 'uyusmazlik')!;
+    assert.deepEqual([u(['kesin', 'tahmin', 'tahmin']).tamam, u(['kesin', 'tahmin', 'tahmin']).deger], [true, '%0 · 1 iş']);
+    assert.deepEqual([u(['kesin', 'uyusmuyor']).tamam, u(['kesin', 'uyusmuyor']).deger], [false, '%50 · 2 iş']);
+    assert.deepEqual([u(['tahmin']).tamam, u(['tahmin']).deger, u(['tahmin']).neden], [false, null, 'NC programı Proses’te kayıtlı parçada sayaç artışı olan iş yok']);
+  });
+
+  test('Heidenhain alarmı ölçülemez: eksik sayılmaz; kaynak seçilmeden hazır değil, seçilince tek başına düşürmez', () => {
+    const g = (alarmKaynagi: 'smartes' | null): GecisGirdisi => ({
+      eslendi: true, planliMs: 1000, baglantiYokMs: 0, kapananlar: Array.from({ length: 3 }, () => ({ tezgah: 10, terminal: 10 })), eslesmeler: ['kesin'],
+      alarmTani: 'Alarm: kumanda desteklemiyor (kod 22)', alarmOlculemez: true, alarmKaynagi, saatFarkiSn: 0, saatTani: null, uretimArtisi: 1, iseBagliUretimArtisi: 1,
+    });
+    const secimsiz = gecisOlcutleri(g(null));
+    const alarm = secimsiz.find((o) => o.olcut === 'alarm-okunuyor')!;
+    assert.deepEqual([alarm.tamam, alarm.olculemez], [false, true]);
+    assert.equal(secimsiz.filter((o) => !o.tamam && !o.olculemez).length, 0, 'öteki ölçütler tamam; ölçülemez eksik değil');
+    assert.equal(hazirMi(secimsiz, null), false, 'kaynak seçilmedi');
+    const secili = gecisOlcutleri(g('smartes'));
+    assert.deepEqual([hazirMi(secili, 'smartes'), secili.find((o) => o.olcut === 'alarm-okunuyor')?.deger], [true, 'Alarm SmartES’ten alınacak']);
+    // MTConnect'te alarm okunmuyorsa bugünkü gibi eksiktir (ölçülemez yalnız kumanda reddediyorsa).
+    const mt = gecisOlcutleri({ ...g(null), alarmOlculemez: false, alarmTani: 'Kumanda koşul (alarm) bilgisi vermiyor' }).find((o) => o.olcut === 'alarm-okunuyor')!;
+    assert.deepEqual([mt.tamam, mt.olculemez], [false, false]);
+  });
+
+  test('gerçek çevrim: 2 artışta null ve örnek az; 10 artışta ortanca, eşikten uzun duruşlu aralıklar dışarıda', () => {
+    assert.deepEqual(gercekCevrim([uretim(0), uretim(95_483)], [], 5), { saniye: null, ornekAz: true }, 'iki artıştan saatlerce süren çevrim çıkmaz');
+    const on = [0, 100, 200, 300, 400, 4000, 4100, 4200, 4300, 4400].map(uretim);
+    const cizgi = [
+      { bas: t('08:00:00'), bit: t('08:00:00') + 410_000, hal: 'calisiyor' as const },
+      { bas: t('08:00:00') + 410_000, bit: t('08:00:00') + 3_990_000, hal: 'bekliyor' as const },
+      { bas: t('08:00:00') + 3_990_000, bit: t('09:30:00'), hal: 'calisiyor' as const },
+    ];
+    assert.deepEqual(gercekCevrim(on, cizgi, 5), { saniye: 100, ornekAz: false }, '400-4000 aralığı (60 dk bekleme) çevrim değil');
+    assert.deepEqual(gercekCevrim(on, [], 5), { saniye: 100, ornekAz: false }, 'ortanca tek uzun aralıktan etkilenmez');
+    // 5 artış var ama duruş yüzünden geçerli aralık 2: örnek az.
+    const az = [0, 100, 200, 4000, 8000].map(uretim);
+    const durus = [{ bas: t('08:00:00') + 250_000, bit: t('08:00:00') + 7_900_000, hal: 'alarm' as const }];
+    assert.deepEqual(gercekCevrim(az, durus, 5), { saniye: null, ornekAz: true });
+    // 3 aralık var ama üretim artışı 4: en az 5 artış gerekir.
+    assert.deepEqual(gercekCevrim([0, 100, 200, 300].map(uretim)), { saniye: null, ornekAz: true });
+    assert.deepEqual(gercekCevrim([0, 100, 200, 300, 400].map(uretim)), { saniye: 100, ornekAz: false });
+  });
+
+  test('standart şüpheli: standart / gerçek oranı 2,4 işaretlenir, 1,5 işaretlenmez; değer yoksa işaret yok', () => {
+    assert.equal(standartSupheliMi(3000, 1250), true);
+    assert.equal(standartSupheliMi(1250, 3000), true, 'iki yönde');
+    assert.equal(standartSupheliMi(150, 100), false);
+    assert.equal(standartSupheliMi(null, 100), false);
+    assert.equal(standartSupheliMi(3000, null), false);
+  });
+});
+
+describe('Heidenhain alarm kaynağı seçimi ve gölge mod (kart 4128, gerçek PostgreSQL)', () => {
+  let ortam: TestVeritabani | undefined;
+  let yoneticiId = 0;
+  const simdi = Date.parse('2026-04-11T12:00:00+03:00');
+  const o = (): TestVeritabani => {
+    if (!ortam) throw new Error('Test veritabanı açılamadı (TMIV2_PG_* ve TMIV2_PG_TEST_DATABASE ayarlarını denetleyin).');
+    return ortam;
+  };
+  before(async () => {
+    ortam = await testVeritabaniKur('tezalarm');
+    yoneticiId = await ortam.vt.tx((db) => yoneticiOlustur(db, { ad: 'Deneme Yönetici', kullaniciAdi: 'yonetici', parola: 'dogru-parola-1' }));
+    await ortam.sahip.sorgu("INSERT INTO ayar (anahtar, deger, guncelleyen_kisi_id) VALUES ('tezgah-baglantisi.lsv2-makineleri', to_jsonb('ORN-H1=10.250.0.11'::text), $1)",
+      [yoneticiId]);
+    const ogeler = JSON.stringify([{ tur: 'Alarm', ad: null, bilesen: null, deger: 'Alarm: kumanda desteklemiyor (kod 22)', zaman: null, kosul: 'Unavailable', kimlik: 'lsv2-alarm', sira: null }]);
+    await ortam.sahip.sorgu(
+      `INSERT INTO tezgah_okuma (cihaz_adi, durum, calisma, mod, program, sayac, takim, is_mili_hizi, is_mili_yuku, ilerleme, alarm, ogeler, okundu)
+       VALUES ('ORN-H1', 'bekliyor', NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, $1::jsonb, now())`, [ogeler]);
+  });
+  after(async () => { await ortam?.kaldir(); });
+
+  test('kaynak seçimi yalnız eşleme tablosuna yazar; seçim kaldırılabilir; geçiş yanıtı seçimi taşır', async () => {
+    const yonetici = (await o().vt.tx((db) => kullaniciYukle(db, yoneticiId)))!;
+    const sec = (k: 'smartes' | 'terminal' | null) => o().vt.tx((db) => deneme.alarmKaynagiKaydet(db, yonetici, 'ORN-H1', k));
+    assert.equal((await sec('terminal')).cihazlar.find((c) => c.cihazAdi === 'ORN-H1')?.alarmKaynagi, 'terminal');
+    const g = tezgahGecisCevabi.parse(await o().vt.tx((db) => deneme.gecis(db, simdi)));
+    const h1 = g.makineler.find((m) => m.cihazAdi === 'ORN-H1');
+    assert.deepEqual([h1?.alarmKaynagi, h1?.olcutler.find((x) => x.olcut === 'alarm-okunuyor')?.olculemez], ['terminal', true]);
+    assert.equal((await sec(null)).cihazlar.find((c) => c.cihazAdi === 'ORN-H1')?.alarmKaynagi, null);
+    await assert.rejects(o().vt.tx((db) => alarmKaynagiYaz(db, 'ORN-H1', 'baska' as 'smartes', yoneticiId)), /tezgah_makine_esleme_alarm_kaynagi/);
+    await assert.rejects(o().vt.tx((db) => deneme.alarmKaynagiKaydet(db, yonetici, 'ORN-YOK', 'smartes')), /Tezgâh bulunamadı/);
+    assert.equal((await o().sahip.sorgu<{ n: number }>("SELECT count(*)::int AS n FROM tezgah_makine_esleme WHERE cihaz_adi = 'ORN-YOK'"))[0]?.n, 0, 'bilinmeyen cihaza satır yazılmaz');
   });
 });

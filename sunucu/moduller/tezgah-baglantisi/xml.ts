@@ -14,8 +14,18 @@ export class XmlHatasi extends Error {}
 
 const VARLIKLAR: Record<string, string> = { lt: '<', gt: '>', amp: '&', quot: '"', apos: "'" };
 
-function varlikCoz(metin: string): string {
+const SAYISAL_VARLIK = /&#(x[0-9a-fA-F]{1,6}|[0-9]{1,7});/;
+
+// İki kez kodlanmış metin ("&amp;#xDC;") bir çözümde "&#xDC;" kalır (4128): sonuçta hâlâ sayısal karakter kodu varsa yalnız sayısal kodlar
+// bir kez daha çözülür; en çok iki tur. Adlı varlık (&amp;lt; gibi) ikinci turda çözülmez.
+export function varlikCoz(metin: string): string {
+  const ilk = varlikTuru(metin, true);
+  return SAYISAL_VARLIK.test(ilk) ? varlikTuru(ilk, false) : ilk;
+}
+
+function varlikTuru(metin: string, adlilar: boolean): string {
   return metin.replace(/&(#x[0-9a-fA-F]{1,6}|#[0-9]{1,7}|[a-zA-Z]+);/g, (tam, ad: string) => {
+    if (!adlilar && !ad.startsWith('#')) return tam;
     if (ad.startsWith('#')) {
       const n = ad[1] === 'x' ? Number.parseInt(ad.slice(2), 16) : Number.parseInt(ad.slice(1), 10);
       const gecerli = Number.isInteger(n) && n >= 0x20 && n <= 0x10ffff && !(n >= 0xd800 && n <= 0xdfff);

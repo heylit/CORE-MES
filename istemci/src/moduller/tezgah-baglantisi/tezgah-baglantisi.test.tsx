@@ -331,3 +331,62 @@ describe('Örnek veri kararlılığı (kart 3822)', () => {
     }
   });
 });
+
+describe('Tezgâh ayrıntısı ve karşılaştırma (kart 4128)', () => {
+  const ayrintiKur = (ayrinti: () => unknown, durum = ORNEK_DURUM()) => {
+    vi.stubGlobal('fetch', vi.fn(async (adres: string) => {
+      const yol = adres.replace('/api', '');
+      if (yol === '/tezgah-baglantisi/durum') return json(200, durum);
+      if (yol.startsWith('/tezgah-baglantisi/tezgahlar/')) return json(200, ayrinti());
+      return json(404, { kod: 'BULUNAMADI', mesaj: 'Adres bulunamadı.' } satisfies HataGovdesi);
+    }));
+  };
+
+  it('değeri gelmeyen MTConnect alanı "ajan göndermiyor" yazar, sıfır ya da tire yazmaz', async () => {
+    ayrintiKur(() => {
+      const a = ORNEK_AYRINTI();
+      return { ...a, alanlar: a.alanlar.map((x) => (x.tur === 'SpindleSpeed' ? { ...x, deger: null, egri: [] } : x)) };
+    });
+    ac(<TezgahAyrintisi />);
+    const donel = await screen.findByRole('group', { name: 'Dönel eksen · S' });
+    const satir = within(donel).getByText('İş mili hızı').closest('li') as HTMLElement;
+    expect(within(satir).getByText('ajan göndermiyor')).toBeTruthy();
+    expect(within(satir).queryByText(/^0|—/)).toBeNull();
+    expect(screen.queryByText('kumanda vermiyor')).toBeNull();
+  });
+
+  it('Heidenhain makinesinde değeri gelmeyen alan "kumanda vermiyor" yazar', async () => {
+    ayrintiKur(ORNEK_LSV2_AYRINTI, { ...ORNEK_DURUM(), lsv2Baglanti: 'acik', tezgahlar: [ORNEK_LSV2_TEZGAHI()] });
+    ac(<TezgahAyrintisi />);
+    await screen.findByRole('group', { name: 'Takım' });
+    expect(screen.getAllByText('kumanda vermiyor').length).toBeGreaterThan(0);
+    expect(screen.queryByText('ajan göndermiyor')).toBeNull();
+  });
+
+  it('SmartES tanısı ham okumaları olduğu gibi gösterir; boşluk ve eksik alan ayrı yazılır; tutarlı sayaç farkı söylenir', async () => {
+    ayrintiKur(ORNEK_AYRINTI);
+    ac(<TezgahAyrintisi />);
+    const tablo = await screen.findByRole('table', { name: 'SmartES ham okumaları' });
+    expect(within(tablo).getAllByRole('columnheader').map((h) => h.textContent)).toEqual(['Okuma', 'ALARMNO', 'ALARMTEXT', 'CNCSTATE', 'PARTS1']);
+    expect(within(tablo).getAllByText('“ ” (boş)')).toHaveLength(2);
+    expect(within(tablo).getByText('alan yok')).toBeTruthy();
+    expect(within(tablo).getAllByText('ORN-3')).toHaveLength(2);
+    expect(screen.getByText(/Sayaç farkı \(SmartES − tezgâh\), son 24 saat: \+1 → 1312 örnek, 0 → 21 örnek\. Fark tutarlı \(\+1\)/)).toBeTruthy();
+  });
+
+  it('karşılaştırmada tanımlı sayaç farkı değerin yanında yazar; karşılığı bilinmeyen SmartES durumu ham koduyla yazılır', async () => {
+    const d = ORNEK_DURUM();
+    d.tezgahlar = d.tezgahlar.map((t) => (t.cihazAdi === 'ORN-T04' && t.smartes !== null
+      ? { ...t, farklar: ['durum'], smartes: { ...t.smartes, durum: 'bilinmiyor', durumKodu: 'ORN-7', tanimliSayacFarki: -1 } }
+      : t));
+    sunucuKur(d);
+    ac(<Karsilastirma />);
+    const satir = (await screen.findByRole('rowheader', { name: /ORN-T04/ })).closest('tr') as HTMLElement;
+    expect(within(satir).getByText('SmartES: 62 (tanımlı fark -1)')).toBeTruthy();
+    expect(within(satir).getByText('SmartES: Bilinmiyor (kod ORN-7)')).toBeTruthy();
+    expect(within(satir).getAllByText('≠ fark')).toHaveLength(1);
+    const ilk = screen.getByRole('rowheader', { name: /ORN-T01/ }).closest('tr') as HTMLElement;
+    expect(within(ilk).queryByText(/tanımlı fark/)).toBeNull();
+  });
+});
+

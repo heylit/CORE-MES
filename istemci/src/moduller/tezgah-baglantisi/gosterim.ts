@@ -15,7 +15,9 @@ export const DURUM: Record<TezgahDurumu, { metin: string; ton: RozetTonu }> = {
 
 // SmartES kendi durum adlarını verir; "kapalı" yalnız SmartES'te vardır.
 const SMARTES_DURUM: Record<string, string> = { ...Object.fromEntries(Object.entries(DURUM).map(([k, v]) => [k, v.metin])), kapali: 'Kapalı' };
-export const smartesDurumMetni = (d: string): string => SMARTES_DURUM[d] ?? d;
+// Karşılığı bilinmeyen SmartES durumu ham koduyla gösterilir (4128): "alarm yok" ve durum kodu karşılıkları bu kodlardan belirlenir.
+export const smartesDurumMetni = (d: string, kod: string | null = null): string =>
+  d === 'bilinmiyor' && kod !== null && kod.trim() !== '' ? `${SMARTES_DURUM[d] ?? d} (kod ${kod.trim()})` : SMARTES_DURUM[d] ?? d;
 
 export const ALAN_ADI: Record<TezgahKarsilastirmaAlani, string> = {
   durum: 'Durum', program: 'Program', sayac: 'Sayaç', isMiliHizi: 'İş mili', isMiliYuku: 'Yük',
@@ -23,6 +25,9 @@ export const ALAN_ADI: Record<TezgahKarsilastirmaAlani, string> = {
 
 const SAYI = new Intl.NumberFormat('tr-TR', { maximumFractionDigits: 0 });
 export const sayiMetni = (n: number | null, birim = ''): string => (n === null ? YOK : `${SAYI.format(n)}${birim}`);
+// Son 24 saatte hep aynı kalan sayaç farkı (SmartES − tezgâh) tanımlı farktır; değerin yanında yazar (4128).
+export const sayacMetni = (n: number | null, tanimliFark: number | null): string =>
+  n === null || tanimliFark === null ? sayiMetni(n) : `${sayiMetni(n)} (tanımlı fark ${tanimliFark > 0 ? '+' : ''}${String(tanimliFark)})`;
 export const yukMetni = (n: number | null): string => (n === null ? YOK : `%${SAYI.format(n)}`);
 const SAAT = new Intl.DateTimeFormat('tr-TR', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
 export const saatMetni = (z: string | null): string => (z === null ? YOK : SAAT.format(new Date(z)));

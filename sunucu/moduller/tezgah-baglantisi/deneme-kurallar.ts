@@ -1,5 +1,5 @@
-import { GECIS_ESIKLERI } from '#paylasilan/sozlesme/tezgah-deneme-sabitleri.ts';
-import type { DenemePenceresi, GecisOlcutu, ProgramEslesmesi } from '#paylasilan/sozlesme/tezgah-deneme-sabitleri.ts';
+import { CEVRIM_ESIKLERI, GECIS_ESIKLERI } from '#paylasilan/sozlesme/tezgah-deneme-sabitleri.ts';
+import type { AlarmKaynagi, DenemePenceresi, GecisOlcutu, ProgramEslesmesi } from '#paylasilan/sozlesme/tezgah-deneme-sabitleri.ts';
 import { tesisGunBasi, tesisGunu } from '#paylasilan/zaman.ts';
 import { adAnahtari, uretimArtisiMi } from './kurallar.ts';
 
@@ -41,14 +41,31 @@ export function artislar(satirlar: readonly SayacDegisimi[]): Artis[] {
 // Program yolunun dosya adı (son ayraçtan sonrası).
 export const dosyaAdi = (yol: string): string => yol.split(/[\\/]/).pop() ?? yol;
 
-// 3811-2: adımın NC program alanı doluysa program onu içeriyor ya da onunla bitiyorsa kesin, değilse uyuşmuyor; alan yoksa programda
-// parça no (harf ve rakamla) ve varsa OP numarası aranır: bulunursa tahmin, bulunmazsa bilinmiyor. Program hiç görülmediyse bilinmiyor.
-export function programEslesmesi(programlar: readonly string[], ncProgram: string | null, parcaNo: string | null, op: string | null): ProgramEslesmesi {
+// NC program adı anahtarı (4044'teki kuralla): I, İ ve ı i'ye indirilir, sonra küçük harfe çevrilir; sonuç yerel ayardan bağımsızdır
+// (tr-TR'de "I" noktasız ı olurdu) ve Ş, Ü gibi harfler yine katlanır. Ayraç ve boşluk kırpılır.
+export const ncAdAnahtari = (ad: string): string => ad.trim().replace(/[Iİı]/g, 'i').toLowerCase();
+const uzantisiz = (ad: string): string => {
+  const i = ad.lastIndexOf('.');
+  return i <= 0 ? ad : ad.slice(0, i);
+};
+const uzantiliMi = (ad: string): boolean => ad.lastIndexOf('.') > 0;
+
+// Okunan program (kumandanın verdiği yol ya da ad) kayıtlı NC programı mı: dosya adları anahtarla aynıysa evet. Yalnız bir yanda uzantı
+// varsa (ör. Fanuc "O1204" ile kayıttaki "O1204.NC") uzantısız adlar karşılaştırılır; iki yanda da uzantı varsa uzantı da tutmalıdır.
+export function ncProgramiMi(program: string, ad: string): boolean {
+  const p = ncAdAnahtari(dosyaAdi(program)), a = ncAdAnahtari(dosyaAdi(ad));
+  if (p === '' || a === '') return false;
+  if (p === a) return true;
+  return uzantiliMi(p) !== uzantiliMi(a) && uzantisiz(p) === uzantisiz(a);
+}
+
+// 4128: işin parça ve OP'si için Proses'te NC program kaydı varsa (ncAdlari dolu) okunan programlardan biri kayıtlı adlardan biriyse kesin
+// (uyuşuyor), değilse uyuşmuyor. Kayıt yoksa (boş liste ya da null) programda parça no (harf ve rakamla) ve varsa OP numarası aranır:
+// bulunursa tahmin, bulunmazsa bilinmiyor. Program hiç görülmediyse bilinmiyor.
+export function programEslesmesi(programlar: readonly string[], ncAdlari: readonly string[] | null, parcaNo: string | null, op: string | null): ProgramEslesmesi {
   if (programlar.length === 0) return 'bilinmiyor';
-  if (ncProgram !== null && ncProgram.trim() !== '') {
-    const alan = ncProgram.trim().toUpperCase();
-    return programlar.some((p) => p.toUpperCase().endsWith(alan) || p.toUpperCase().includes(alan)) ? 'kesin' : 'uyusmuyor';
-  }
+  const adlar = (ncAdlari ?? []).filter((a) => a.trim() !== '');
+  if (adlar.length > 0) return programlar.some((p) => adlar.some((a) => ncProgramiMi(p, a))) ? 'kesin' : 'uyusmuyor';
   if (parcaNo === null || adAnahtari(parcaNo) === '') return 'bilinmiyor';
   const parca = adAnahtari(parcaNo);
   const opNo = op === null ? null : op.replace(/\D/g, '');
@@ -70,7 +87,7 @@ export interface IsSayimi {
   cevrimdeParca: number; cevrimdeParcaKaynagi: 'emir' | 'tezgah';
   sayacFarki: number | null; tezgahAdedi: number | null; denemeAyarAdedi: number | null; ayarAdedi: number | null;
   saglam: number | null; hurda: number | null; farkAdet: number | null; farkYuzde: number | null;
-  programlar: string[]; programEslesmesi: ProgramEslesmesi; sayacGeriGitti: boolean; programDegisti: boolean | null; golgeOneri: number | null;
+  programlar: string[]; programEslesmesi: ProgramEslesmesi; ncProgramlari: string[]; sayacGeriGitti: boolean; programDegisti: boolean | null; golgeOneri: number | null;
   // Hesap için: işin üretim artışları (OEE ve geçiş kullanır).
   uretimArtisSayisi: number; ilkEslesme: number | null;
 }
@@ -95,7 +112,7 @@ export function programDegistiMi(program: string | null, ilkEslesme: number | nu
 
 export function isSayimlari(
   isler: readonly IsAraligi[], artis: readonly Artis[], sayimlar: readonly SayimAni[], cevrimdeParca: number, pencere: Aralik,
-  surumler: readonly ProgramSurumu[] | null, ncProgrami: (i: IsAraligi) => string | null = () => null,
+  surumler: readonly ProgramSurumu[] | null, ncProgramlari: (i: IsAraligi) => readonly string[] = () => [],
 ): IsSayimi[] {
   return isler.map((i) => {
     const k = i.cevrimdeParca ?? cevrimdeParca;
@@ -111,7 +128,8 @@ export function isSayimlari(
     const terminal = saglam === null ? null : saglam + (hurda ?? 0);
     const farkAdet = tezgahAdedi === null || terminal === null ? null : tezgahAdedi - terminal;
     const programlar = [...new Set(ici.flatMap((a) => (a.program === null ? [] : [a.program])))];
-    const eslesme = programEslesmesi(programlar, ncProgrami(i), i.parcaNo, i.op);
+    const nc = [...ncProgramlari(i)];
+    const eslesme = programEslesmesi(programlar, nc, i.parcaNo, i.op);
     const ilkEslesme = eslesme === 'kesin' || eslesme === 'tahmin' ? (uretim.find((a) => a.program !== null)?.zaman ?? null) : null;
     const ilkProgram = uretim.find((a) => a.program !== null)?.program ?? null;
     return {
@@ -123,7 +141,7 @@ export function isSayimlari(
       ayarAdedi: i.ilkParcaOnayi === null || !sayaciVar ? null : toplam(uretim.filter((a) => a.zaman < (i.ilkParcaOnayi ?? 0))) * k,
       saglam, hurda, farkAdet,
       farkYuzde: farkAdet === null || terminal === null || terminal === 0 ? null : (farkAdet / terminal) * 100,
-      programlar, programEslesmesi: eslesme, sayacGeriGitti: ici.some((a) => a.geriGitti),
+      programlar, programEslesmesi: eslesme, ncProgramlari: nc, sayacGeriGitti: ici.some((a) => a.geriGitti),
       programDegisti: eslesme === 'kesin' || eslesme === 'tahmin' ? programDegistiMi(ilkProgram, ilkEslesme, surumler) : null,
       // Geçiş açık olsaydı operatöre düşecek öneri: tezgâh adedinden terminale girilmiş olanı çıkan kalan (eksi olmaz).
       golgeOneri: tezgahAdedi === null ? null : Math.max(0, tezgahAdedi - (terminal ?? 0)),
@@ -257,15 +275,28 @@ export const ortanca = (l: readonly number[]): number | null => {
   return s.length % 2 === 1 ? s[o]! : (s[o - 1]! + s[o]!) / 2;
 };
 
-// Gerçek çevrim: ardışık iki üretim artışı arasındaki sürenin artış adedine bölümünün ortancası (saniye, çevrim başına). Araya
-// deneme/ayar artışı ya da sayaç geri gidişi girerse o çift sayılmaz.
-export function gercekCevrim(artis: readonly Artis[]): number | null {
+// Gerçek çevrim (4128): ardışık iki üretim artışı arasındaki sürenin artış adedine bölümünün ortancası (saniye, çevrim başına). Araya
+// deneme/ayar artışı ya da sayaç geri gidişi girerse o çift sayılmaz; aralığın içinde duruş eşiğinden uzun bir çalışmama parçası (bekleme,
+// alarm, bağlantı yok, vardiya dışı) varsa o aralık çevrim değildir. En az CEVRIM_ESIKLERI.enAzArtis üretim artışı ve enAzAralik geçerli
+// aralık yoksa sonuç null ve "örnek az"dır.
+export function gercekCevrim(artis: readonly Artis[], cizgi: readonly CizgiParcasi[] = [], durusEsigiDk: number | null = null): { saniye: number | null; ornekAz: boolean } {
+  const uretimSayisi = artis.filter((a) => a.uretim && !a.geriGitti && a.adet > 0).length;
+  const esikMs = durusEsigiDk === null ? null : durusEsigiDk * 60_000;
+  const durusVar = (bas: number, bit: number): boolean =>
+    esikMs !== null && cizgi.some((p) => p.hal !== 'calisiyor' && sure(kes([p], { bas, bit })) >= esikMs);
   const farklar: number[] = [];
   for (let i = 1; i < artis.length; i += 1) {
     const a = artis[i - 1]!, b = artis[i]!;
-    if (a.uretim && b.uretim && !b.geriGitti && b.adet > 0) farklar.push((b.zaman - a.zaman) / 1000 / b.adet);
+    if (a.uretim && b.uretim && !b.geriGitti && b.adet > 0 && !durusVar(a.zaman, b.zaman)) farklar.push((b.zaman - a.zaman) / 1000 / b.adet);
   }
-  return ortanca(farklar);
+  if (uretimSayisi < CEVRIM_ESIKLERI.enAzArtis || farklar.length < CEVRIM_ESIKLERI.enAzAralik) return { saniye: null, ornekAz: true };
+  return { saniye: ortanca(farklar), ornekAz: false };
+}
+
+// Standart ile gerçek çevrim arasında CEVRIM_ESIKLERI.standartSupheKati'ndan büyük oran (iki yönde) varsa standart şüphelidir.
+export function standartSupheliMi(standart: number | null, gercek: number | null): boolean {
+  if (standart === null || gercek === null || standart <= 0 || gercek <= 0) return false;
+  return Math.max(standart / gercek, gercek / standart) > CEVRIM_ESIKLERI.standartSupheKati;
 }
 
 // İlerleme oranının %100'ün altında kaldığı çalışma süresi (saniye). Oran örnekleri bir sonraki örneğe kadar geçerlidir.
@@ -282,7 +313,7 @@ export function hizDusurme(oranlar: readonly { zaman: number; deger: number }[],
 export const bolum = (a: number | null, b: number | null): number | null => (a === null || b === null || b <= 0 ? null : a / b);
 
 /* ---------------- geçiş hazırlığı ---------------- */
-export interface Olcut { olcut: GecisOlcutu; tamam: boolean; deger: string | null; neden: string | null }
+export interface Olcut { olcut: GecisOlcutu; tamam: boolean; olculemez: boolean; deger: string | null; neden: string | null }
 const yuzdeMetni = (n: number) => `%${(Math.round(n * 1000) / 10).toLocaleString('tr-TR')}`;
 
 export interface GecisGirdisi {
@@ -291,10 +322,12 @@ export interface GecisGirdisi {
   baglantiYokMs: number;
   // Kapanan işlerde tezgâh adedi ve terminal toplamı.
   kapananlar: { tezgah: number; terminal: number }[];
-  // Üretim artışı olan işlerin program eşleşmeleri.
+  // Üretim artışı olan işlerin program eşleşmeleri (NC kaydı olanlarda kesin ya da uyuşmuyor).
   eslesmeler: ProgramEslesmesi[];
-  ncAlaniVar: boolean;
   alarmTani: string | null;
+  // Alarm bu kaynakta hiç okunamıyor (Heidenhain kumandası reddediyor): ölçüt ölçülemez; seçilen başka kaynak varsa hazırlığı düşürmez.
+  alarmOlculemez: boolean;
+  alarmKaynagi: AlarmKaynagi | null;
   saatFarkiSn: number | null;
   saatTani: string | null;
   uretimArtisi: number;
@@ -303,14 +336,15 @@ export interface GecisGirdisi {
 
 export function gecisOlcutleri(g: GecisGirdisi): Olcut[] {
   const E = GECIS_ESIKLERI;
-  const olcut = (olcut: GecisOlcutu, tamam: boolean, deger: string | null, neden: string | null): Olcut => ({ olcut, tamam, deger, neden: tamam ? null : neden });
+  const olcut = (olcut: GecisOlcutu, tamam: boolean, deger: string | null, neden: string | null): Olcut => ({ olcut, tamam, olculemez: false, deger, neden: tamam ? null : neden });
   const bosluk = bolum(g.baglantiYokMs, g.planliMs);
   const tezgah = g.kapananlar.reduce((t, k) => t + Math.abs(k.tezgah - k.terminal), 0);
   const terminal = g.kapananlar.reduce((t, k) => t + k.terminal, 0);
   const fark = bolum(tezgah, terminal);
   const eslesen = bolum(g.eslesmeler.filter((e) => e === 'kesin' || e === 'tahmin').length, g.eslesmeler.length);
   const iseBagli = bolum(g.iseBagliUretimArtisi, g.uretimArtisi);
-  const uyusmayan = bolum(g.eslesmeler.filter((e) => e === 'uyusmuyor').length, g.eslesmeler.length);
+  const kayitli = g.eslesmeler.filter((e) => e === 'kesin' || e === 'uyusmuyor');
+  const uyusmayan = bolum(kayitli.filter((e) => e === 'uyusmuyor').length, kayitli.length);
   return [
     olcut('esleme', g.eslendi, g.eslendi ? 'Onaylı' : null, 'Makine eşlemesi onaylanmadı'),
     olcut('veri-boslugu', bosluk !== null && bosluk < E.veriBoslugu, bosluk === null ? null : yuzdeMetni(bosluk),
@@ -320,12 +354,21 @@ export function gecisOlcutleri(g: GecisGirdisi): Olcut[] {
       g.kapananlar.length < E.enAzIs ? `En az ${String(E.enAzIs)} kapanan iş gerekir` : fark === null ? 'Terminal sayımı yok' : 'Sayaç farkı eşiğin üstünde'),
     olcut('program-eslesmesi', eslesen !== null && eslesen > E.programEslesmesi, eslesen === null ? null : yuzdeMetni(eslesen),
       eslesen === null ? 'Sayaç artışı olan iş yok' : 'Programı işle eşleşmeyen iş çok'),
-    olcut('alarm-okunuyor', g.alarmTani === null, g.alarmTani === null ? 'Okunuyor' : null, g.alarmTani === null ? null : `Ölçülemiyor: ${g.alarmTani}`),
+    g.alarmOlculemez
+      ? { olcut: 'alarm-okunuyor', tamam: false, olculemez: true, deger: g.alarmKaynagi === null ? null : `Alarm ${ALARM_KAYNAGI_ADI[g.alarmKaynagi]}`,
+        neden: g.alarmKaynagi === null ? `${g.alarmTani ?? 'Kumanda alarm vermiyor'}; alarmın alınacağı kaynak seçilmedi` : `${g.alarmTani ?? 'Kumanda alarm vermiyor'}` }
+      : olcut('alarm-okunuyor', g.alarmTani === null, g.alarmTani === null ? 'Okunuyor' : null, g.alarmTani === null ? null : `Ölçülemiyor: ${g.alarmTani}`),
     olcut('saat-farki', g.saatFarkiSn !== null && Math.abs(g.saatFarkiSn) < E.saatFarkiSn, g.saatFarkiSn === null ? null : `${String(Math.round(g.saatFarkiSn))} sn`,
       g.saatFarkiSn === null ? (g.saatTani ?? 'Kumanda saati okunamadı') : 'Saat farkı eşiğin üstünde'),
     olcut('is-eslesmesi', iseBagli !== null && iseBagli > E.isEslesmesi, iseBagli === null ? null : yuzdeMetni(iseBagli),
       iseBagli === null ? 'Üretim artışı yok' : 'İşe bağlanmayan üretim artışı çok'),
-    olcut('uyusmazlik', g.ncAlaniVar && uyusmayan !== null && uyusmayan < E.uyusmazlik, g.ncAlaniVar && uyusmayan !== null ? yuzdeMetni(uyusmayan) : null,
-      !g.ncAlaniVar ? 'NC program alanı yok; ölçülemiyor' : uyusmayan === null ? 'Sayaç artışı olan iş yok' : '“Uyuşmuyor” oranı eşiğin üstünde'),
+    olcut('uyusmazlik', uyusmayan !== null && uyusmayan < E.uyusmazlik, uyusmayan === null ? null : `${yuzdeMetni(uyusmayan)} · ${String(kayitli.length)} iş`,
+      uyusmayan === null ? 'NC programı Proses’te kayıtlı parçada sayaç artışı olan iş yok' : '“Uyuşmuyor” oranı eşiğin üstünde'),
   ];
 }
+
+export const ALARM_KAYNAGI_ADI: Record<AlarmKaynagi, string> = { smartes: 'SmartES’ten alınacak', terminal: 'terminalden alınacak' };
+
+// Hazır: her ölçüt tamam; ölçülemeyen ölçüt yalnız başka kaynak seçildiyse geçer.
+export const hazirMi = (olcutler: readonly Olcut[], alarmKaynagi: AlarmKaynagi | null): boolean =>
+  olcutler.every((o) => o.tamam || (o.olculemez && o.olcut === 'alarm-okunuyor' && alarmKaynagi !== null));
