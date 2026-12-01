@@ -3,17 +3,29 @@ import { copyFile, readFile, rename, writeFile } from 'node:fs/promises';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseEnv, parseArgs } from 'node:util';
-import { GOSTERGE_DOSYASI, yardimciGuncellemeAyariOku } from './logo-yardimcisi-guncelle.ts';
+import { GOSTERGE_DOSYASI, gostergeExeGecerliMi, yardimciGuncellemeAyariOku } from './logo-yardimcisi-guncelle.ts';
 
 // 3432: 3314'ün canlıda bir kez elle yapılan ayarını tek komuta toplar. Yardımcıyı durdurmaz, başlatmaz, Logo'ya bağlanmaz:
 // aynı anda iki yardımcı (tek Logo lisansı) ancak betik çalışınca olabilir, betiğin kapı denetimine dokunulmaz. Elle yazılmış
 // betik yeniden yazılmaz; yalnız exe yolunu taşıyan tek satır değişir, gösterge okunamazsa betik bugünkü exe'yi açar.
 export const DURUM_DOSYASI = 'logo-yardimci-ayar.json';
 export const EXE_DEGISKENI = 'LOGO_YARDIMCI_EXE';
-// cmd `set /p` dosyayı konsol kod sayfasıyla okur; ASCII dışı harf ya da cmd'nin özel karakteri yolu bozar, yardımcı açılmaz.
+// cmd yolu konsol kod sayfasıyla okur; ASCII dışı harf ya da cmd'nin özel karakteri yolu bozar, yardımcı açılmaz.
 const GUVENLI_YOL = /^[A-Za-z0-9 _.\-:\\/()]+$/;
 const EXE_SATIRI = /logo-yardimcisi\.exe/i;
 const TIRNAKLI_EXE = /"([^"]*logo-yardimcisi\.exe)"/gi;
+export const KURULUM_DEGISKENI = 'LOGO_YARDIMCI_KURULUM';
+// 4126: gösterge dosyası cmd'de `set /p` ile okunmaz: içerik %...% açılımında komut olarak çalışabilir (& ya da " taşırsa) ve yol
+// sınırsızdır. PowerShell okur, yalnız <kurulum>\logo-yardimcisi-<ad>\cikti\logo-yardimcisi.exe desenine uyan, var olan dosyayı
+// yazar; yoksa önceki sabit yolu. Yollar komut metnine değil ortam değişkenine girer; for değişkeni cmd tarafından yeniden çözülmez.
+// Metinde cmd'nin çift tırnak dışında özel saydığı ve % karakteri yoktur.
+export const GOSTERGE_DENETIMI = `$k=$env:${KURULUM_DEGISKENI}; $e=$env:${EXE_DEGISKENI}; try { `
+  + `$s=(Get-Content -LiteralPath (Join-Path $k '${GOSTERGE_DOSYASI}') -TotalCount 1 -ErrorAction Stop).Trim(); `
+  + String.raw`$d='^'+[regex]::Escape($k.TrimEnd('\'))+'\\logo-yardimcisi-[0-9A-Za-z.-]+\\cikti\\logo-yardimcisi\.exe$'; `
+  + 'if (($s -match $d) -and ([IO.Path]::GetFullPath($s) -eq $s) -and (Test-Path -LiteralPath $s -PathType Leaf)) { $e=$s } } catch {}; $e';
+export const GOSTERGE_SATIRI = `for /f "usebackq delims=" %%E in (\`%SystemRoot%\\System32\\WindowsPowerShell\\v1.0\\powershell.exe -NoProfile -NonInteractive -Command "${GOSTERGE_DENETIMI}"\`) do set "${EXE_DEGISKENI}=%%E"`;
+// 3432'nin ilk sürümünün eklediği sınırsız okuma satırı.
+const ESKI_OKUMA = new RegExp(`set /p ${EXE_DEGISKENI}=<`, 'i');
 
 export interface AyarGirdisi {
   betikYolu: string;
@@ -51,6 +63,9 @@ export function ayarPlani(g: AyarGirdisi): AyarPlani {
   let eskiExe: string | null = null;
   let yeniBetik: string | null = null;
   const betikHazir = g.betik.toLowerCase().includes(GOSTERGE_DOSYASI.toLowerCase());
+  if (betikHazir && ESKI_OKUMA.test(g.betik)) {
+    uyarilar.push(`Betik gösterge dosyasını set /p ile, yol sınırı olmadan okuyor (4126). O satırı kurulum/logo-yardimcisi.md'deki sınırlı okumayla değiştirin: önce betiği yedekten geri alın (--geri-al), sonra bu aracı yeniden uygulayın.`);
+  }
 
   if (!betikHazir) {
     const yer = satirlar.flatMap((s, i) => (EXE_SATIRI.test(s) ? [i] : []));
@@ -73,9 +88,10 @@ export function ayarPlani(g: AyarGirdisi): AyarPlani {
 
   if (!betikHazir && eskiExe !== null) {
     const ek = [
-      'rem Logo yardimcisi exe yolu gosterge dosyasindan okunur (kurulum/logo-yardimcisi.md); okunamazsa onceki sabit yol acilir.',
+      'rem Logo yardimcisi exe yolu gosterge dosyasindan, yalniz kurulum klasoru deseniyle okunur (kurulum/logo-yardimcisi.md); uymazsa onceki sabit yol acilir.',
       `set "${EXE_DEGISKENI}=${eskiExe}"`,
-      `if exist "${gostergeYolu}" set /p ${EXE_DEGISKENI}=<"${gostergeYolu}"`,
+      `set "${KURULUM_DEGISKENI}=${kurulum}"`,
+      GOSTERGE_SATIRI,
       `if not exist "%${EXE_DEGISKENI}%" set "${EXE_DEGISKENI}=${eskiExe}"`,
     ];
     const yer = satirlar.findIndex((s) => EXE_SATIRI.test(s));
@@ -86,6 +102,9 @@ export function ayarPlani(g: AyarGirdisi): AyarPlani {
     yeni.splice(bas, 0, ...ek);
     yeniBetik = yeni.join(eol);
     ozet.push(`Betik: exe satırı gösterge dosyasından okur, okunamazsa ${eskiExe} açılır (${g.betikYolu}).`);
+    if (!gostergeExeGecerliMi(kurulum, eskiExe)) {
+      uyarilar.push(`Betikteki exe (${eskiExe}) ${kurulum}\\logo-yardimcisi-<ad>\\cikti\\logo-yardimcisi.exe düzeninde değil; betik yalnız bu düzendeki exe'yi gösterge dosyasından açar.`);
+    }
     if (!/4195|LISTENING|tasklist/i.test(g.betik)) {
       uyarilar.push('Betikte yardımcının zaten çalışıp çalışmadığına bakan bir denetim görülmedi (ör. 4195 kapısı). Bugünkü gibi kalır; iki yardımcı açılmaması betiğe bağlıdır.');
     }
@@ -96,6 +115,10 @@ export function ayarPlani(g: AyarGirdisi): AyarPlani {
     if (eskiExe === null) return red(`Betik gösterge dosyasını okuyor ama ${gostergeYolu} yok ya da boş.`);
     yeniGosterge = `${eskiExe}\r\n`;
     ozet.push(`Gösterge: ${gostergeYolu} bugünkü exe ile yazılır.`);
+  } else if (!gostergeExeGecerliMi(kurulum, gosterge)) {
+    if (eskiExe === null) return red(`Gösterge dosyasındaki yol ${kurulum} altındaki yardımcı exe'si değil (${gosterge}); elle bakılmalı.`);
+    yeniGosterge = `${eskiExe}\r\n`;
+    ozet.push(`Gösterge: ${gostergeYolu} kurulum klasörü dışını gösteriyordu (${gosterge}); bugünkü exe ile yazılır.`);
   } else if (!g.dosyaVarMi(gosterge)) {
     uyarilar.push(`Gösterge dosyasındaki exe yok (${gosterge}); betik ${eskiExe ?? 'önceki sabit yol'} açar.`);
   }

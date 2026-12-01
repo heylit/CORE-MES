@@ -1,7 +1,7 @@
 import { spawn } from 'node:child_process';
 import { cp, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { connect } from 'node:net';
-import { extname, isAbsolute, join, sep } from 'node:path';
+import path, { extname, isAbsolute, join, sep, type PlatformPath } from 'node:path';
 import { pakettekiOzet } from '../sunucu/moduller/logo/disari.ts';
 
 // 3314 (Dilim 2 a): güncelleyici paketi uyguladıktan sonra Logo yardımcısını da yeniler. Aynı anda iki yardımcı olmaz (tek Logo
@@ -49,6 +49,16 @@ export function yardimciGuncellemeAyariOku(env: Ortamlar): YardimciGuncellemeAya
   // Yardımcı yalnız aynı makinede dinler (ADR 0017); güncelleyici anahtarı başka adrese göndermez.
   if (!/^http:\/\/127\.0\.0\.1(:\d+)?$/.test(adres)) return { hata: 'TMIV2_LOGO_KOPRU_ADRESI yalnız http://127.0.0.1:<port> olabilir.' };
   return { kurulum, baslat, adres, anahtar };
+}
+
+// 4126: gösterge dosyasına yazabilen biri başlatma betiğinin hesabıyla istediği programı açtırmasın. Yalnız
+// <kurulum>\logo-yardimcisi-<ad>\cikti\logo-yardimcisi.exe kabul edilir; betik örnekleri (kurulum/logo-yardimcisi.md) aynı deseni uygular.
+const YARDIMCI_KLASORU = /^logo-yardimcisi-[0-9A-Za-z.-]+$/i;
+export function gostergeExeGecerliMi(kurulum: string, exe: string, p: PlatformPath = path): boolean {
+  const ayni = (a: string, b: string) => (p.sep === '\\' ? a.toLowerCase() === b.toLowerCase() : a === b);
+  if (!p.isAbsolute(exe) || !p.isAbsolute(kurulum) || !ayni(p.normalize(exe), exe)) return false;
+  const [klasor = '', cikti = '', ad = '', ...fazla] = p.relative(kurulum, exe).split(p.sep);
+  return fazla.length === 0 && YARDIMCI_KLASORU.test(klasor) && ayni(cikti, 'cikti') && ayni(ad, 'logo-yardimcisi.exe');
 }
 
 // Klasör adı sürümden ve özetten: aynı sürüm adı farklı kaynakla yeniden uygulanırsa çalışan klasörün üstüne yazılmaz.
@@ -156,8 +166,9 @@ export function yardimciAdimlari(ayar: YardimciGuncellemeAyari, kaynak: string, 
   const basliklar = { 'X-Api-Key': ayar.anahtar };
   const gostergeOku = async (): Promise<string | null> => {
     const metin = await readFile(join(ayar.kurulum, GOSTERGE_DOSYASI), 'utf8').catch(() => null);
-    const exe = metin?.trim() ?? '';
-    return exe === '' ? null : exe;
+    const exe = metin?.split(/\r?\n/)[0]?.trim() ?? '';
+    // Desene uymayan yol yok sayılır: eskisine dönüşte geri yazılıp açılmaz.
+    return exe === '' || !gostergeExeGecerliMi(ayar.kurulum, exe) ? null : exe;
   };
   return {
     surumOku: async () => {
@@ -185,6 +196,7 @@ export function yardimciAdimlari(ayar: YardimciGuncellemeAyari, kaynak: string, 
     },
     gostergeOku,
     gostergeYaz: async (exe) => {
+      if (!gostergeExeGecerliMi(ayar.kurulum, exe)) throw new Error(`gösterge yalnız ${ayar.kurulum} altındaki yardımcı exe'sini taşıyabilir: ${exe}`);
       const yol = join(ayar.kurulum, GOSTERGE_DOSYASI);
       await writeFile(`${yol}.yeni`, `${exe}\r\n`, 'utf8');
       await rename(`${yol}.yeni`, yol);
