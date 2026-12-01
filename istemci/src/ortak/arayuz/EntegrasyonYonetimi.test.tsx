@@ -37,7 +37,7 @@ const GUNLUK: EntegrasyonGunlukCevabi = {
 const json = (durum: number, govde: unknown) => new Response(JSON.stringify(govde), { status: durum });
 interface Cagri { yol: string; yontem: string; govde: unknown }
 
-function sunucuKur(kullanici: Kullanici, yonetim: EntegrasyonYonetimiCevabi = YONETIM) {
+function sunucuKur(kullanici: Kullanici, yonetim: EntegrasyonYonetimiCevabi = YONETIM, gunluk: EntegrasyonGunlukCevabi = GUNLUK) {
   const cagrilar: Cagri[] = [];
   vi.stubGlobal('fetch', vi.fn(async (adres: string, secenek?: RequestInit) => {
     const yol = adres.replace('/api', '');
@@ -45,7 +45,7 @@ function sunucuKur(kullanici: Kullanici, yonetim: EntegrasyonYonetimiCevabi = YO
     cagrilar.push({ yol, yontem, govde: typeof secenek?.body === 'string' ? JSON.parse(secenek.body) : undefined });
     if (yol === '/oturum') return json(200, { kullanici } satisfies OturumCevabi);
     if (yol === '/logo/yonetim') return json(200, yonetim);
-    if (yol.startsWith('/logo/yonetim/gunluk')) return json(200, GUNLUK);
+    if (yol.startsWith('/logo/yonetim/gunluk')) return json(200, gunluk);
     if (yol === '/logo/yonetim/akislar/mal-kabul/simdi-oku') return json(200, { sonuc: 'tamam', ileti: 'Mal kabul bir dakika içinde okunacak.' } satisfies EntegrasyonKomutCevabi);
     if (yol === '/logo/yonetim/baglanti-testi') return json(200, { sonuc: 'tamam', ileti: 'Yardımcı bu paketin kaynağından derlenmiş.' } satisfies EntegrasyonKomutCevabi);
     if (yol.startsWith('/ayarlar/') && yontem === 'POST') return json(200, {});
@@ -118,5 +118,28 @@ describe('Entegrasyon yönetimi (3445)', () => {
     expect(screen.queryByRole('button', { name: /Bağlantıyı kes/ })).toBeNull();
     expect(within(ayrinti).queryByRole('button', { name: /Şimdi oku/ })).toBeNull();
     expect((within(ayrinti).getByRole('switch', { name: 'Mal kabul açık' }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it('4092: art arda aynı bağlantı hatası tek satırda "20 belge" görünür; satır açılınca belgeler listelenir', async () => {
+    const belgeler = Array.from({ length: 20 }, (_, i) => `Belge ${900 + i}`);
+    sunucuKur(YONETICI, YONETIM, {
+      satirlar: [{
+        id: 5, zaman: '2026-12-01T11:32:00.000Z', akis: 'mal-kabul', akisAdi: 'Mal kabul', yon: 'yazma', sonuc: 'hata', sayi: null,
+        ileti: "Logo lisansı dolu. Logo'da boş kullanıcı lisansı yok; okuma sürüyor, yazmalar bekliyor.",
+        tekrar: { ilk: '2026-12-01T10:01:00.000Z', deneme: 50, belgeler },
+      }],
+      dahaVar: false,
+    });
+    ac();
+    const ayrinti = await screen.findByRole('region', { name: 'Mal kabul ayrıntısı' });
+    const ozet = (await within(ayrinti).findAllByText(/20 belge · 50 deneme · ilk/))[0]!;
+    const satir = ozet.closest('details')!;
+    expect(satir.textContent).toContain('Logo lisansı dolu');
+    expect(satir.open).toBe(false);
+    fireEvent.click(satir.querySelector('summary')!);
+    expect(satir.open).toBe(true);
+    const liste = within(satir).getByRole('list', { name: 'Etkilenen belgeler' });
+    expect(within(liste).getAllByRole('listitem')).toHaveLength(20);
+    expect(within(liste).getByText('Belge 919')).toBeTruthy();
   });
 });

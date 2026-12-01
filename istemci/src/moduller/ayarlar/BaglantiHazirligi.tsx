@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import type { BaglantiAkisDurumu, LogoHazirlikCevabi, LogoKontrolCevabi, LogoYardimciSurumu } from '#paylasilan/sozlesme/logo.ts';
-import { baglantiHatasiSatirlari, yazilamiyorSatirlari } from '#paylasilan/logo-baglanti-metni.ts';
+import { OKUMA_SURUYOR, baglantiHatasiSatirlari, yazilamiyorSatirlari, yazmaOturumu } from '#paylasilan/logo-baglanti-metni.ts';
 import type { HataSatirlari } from '#paylasilan/logo-baglanti-metni.ts';
 import type { SmartesHazirlikCevabi, SmartesKontrolCevabi } from '#paylasilan/sozlesme/smartes.ts';
 import { Dugme, DurumKutusu, Kart, MerkezBaglantisi, Rozet, Simge, type RozetTonu } from '../../ortak/arayuz/index.ts';
@@ -185,6 +185,7 @@ export function LogoHazirligi() {
         ['Köprü adresi', d.ortam.adres ?? 'Tanımlı değil (TMIV2_LOGO_KOPRU_ADRESI)'],
         ['Köprü anahtarı', d.ortam.anahtarTanimli ? 'Tanımlı' : 'Tanımlı değil (TMIV2_LOGO_KOPRU_ANAHTARI)'],
         ['Yardımcı sürümü', yardimciSurumMetni(d.yardimci ?? null)],
+        ['Yazma oturumu', `${yazmaOturumu({ yazilamiyor: d.yazilamiyor, yardimciEski: d.yardimci?.durum === 'eski', yazmaAcik: d.yazmaAcik }).metin}. ${OKUMA_SURUYOR}`],
       ]}
       uyari={d.yazilamiyor ? yazilamiyorSatirlari(d.yazilamiyor) : d.baglantiHatasi ? baglantiHatasiSatirlari(d.baglantiHatasi, 'Logo oturumu açılamadı.') : null}
       ayarlar={d.ayarlar.map((a) => [a.baslik, a.acik] as const)}

@@ -48,6 +48,9 @@ export const entegrasyonGunlukSatiri = z.object({
   sonuc: z.enum(ENTEGRASYON_SONUCLARI),
   sayi: z.number().int().nullable(),
   ileti: z.string().nullable(),
+  // 4092: art arda aynı bağlantı hatası tek satırda (yalnız gösterim; kayıtlar tek tek kalır). zaman en yeni denemedir, ilk en eskisi; belgeler
+  // satır açılınca listelenir. id grubun en eski kaydıdır ("Daha eski" oradan sürer). Alan sonradan eklendi; yoksa satır tek kayıttır.
+  tekrar: z.object({ ilk: zamanSemasi, deneme: z.number().int().positive(), belgeler: z.array(z.string()) }).strict().nullable().optional(),
 }).strict();
 
 export const entegrasyonYonetimiCevabi = z.object({

@@ -10,6 +10,17 @@ const ekranSaati = (an: Date): string => {
   return `${gun}.${ay}.${yil} ${saat}`;
 };
 
+// 4092: Logo kullanıcı lisansı dolu. Okuma yardımcıda SQL'ledir, yazma Logo Objects oturumuyla (araclar/logo-yardimcisi SqlOkuma.cs, ComLogo.cs):
+// lisans dolu iken okuma sürer, yalnız yazma bekler. Kaynağı olan tek kod -93'tür (ComLogo.cs, Testler.cs örneği); eski yardımcı kod göndermez,
+// Logo'nun metni tanınır. Başka lisans kodu çıkarsa listeye eklenir.
+export const LISANS_DOLU_BASLIGI = 'Logo lisansı dolu';
+export const LISANS_DOLU_ILETISI = "Logo'da boş kullanıcı lisansı yok; okuma sürüyor, yazmalar bekliyor. Bir Logo oturumu kapanınca kendiliğinden gönderilir.";
+const LISANS_DOLU_KODLARI: ReadonlySet<number> = new Set([-93]);
+const LISANS_DOLU_METNI = /\[code=-93\]|kullan[ıi]c[ıi] say[ıi]s[ıi] limiti/iu;
+export const lisansDoluMetniMi = (metin: string | null | undefined): boolean => typeof metin === 'string' && LISANS_DOLU_METNI.test(metin);
+export const lisansDoluMu = (h: { kod: number | null; ileti?: string | null }): boolean =>
+  (h.kod !== null && LISANS_DOLU_KODLARI.has(h.kod)) || lisansDoluMetniMi(h.ileti);
+
 export interface BaglantiHatasiMetni {
   // "25.11.2026 12:14 · UserLogin · kod -93"
   baslik: string;
@@ -48,10 +59,28 @@ export function baglantiHatasiSatirlari(h: LogoYardimciBaglantiHatasi, ozet: str
 
 // Son 15 dakikada yazmadan 503 gelmişse hazırlık kutusunda ve bağlantı izlemenin üstünde görünen uyarı. Okumaların çalışması bunu gizlemez.
 export const yazilamiyorSatirlari = (h: LogoYardimciBaglantiHatasi, simdi: Date = new Date()): HataSatirlari =>
-  baglantiHatasiSatirlari(h, "Logo'ya yazılamıyor: oturum açılamıyor, giden belgeler bekliyor.", simdi);
+  baglantiHatasiSatirlari(
+    h, lisansDoluMu(h) ? `${LISANS_DOLU_BASLIGI}: okuma sürüyor, giden belgeler bekliyor.` : "Logo'ya yazılamıyor: oturum açılamıyor, giden belgeler bekliyor.", simdi,
+  );
 
 // Tek satır özet (günlük ve kontrol adımı iletisi).
 export const baglantiHatasiOzeti = (h: LogoYardimciBaglantiHatasi, simdi: Date = new Date()): string => {
   const s = baglantiHatasiSatirlari(h, '', simdi);
   return `${s.neden === null ? '' : `${s.neden}. `}${s.teknik}`;
 };
+
+// 4092: bağlantı ve hazırlık ekranlarında yazma oturumunun tek satırı. Okuma ayrı yoldan (SQL) gittiği için ayrıca yazılır.
+// Sıra: lisans dolu, eski yardımcı, açılamıyor (son 15 dakikada yazmadan 503), açık (son başarılı yazma ya da oturum denemesi), bilinmiyor.
+export type YazmaOturumuDurumu = 'lisans-dolu' | 'eski-yardimci' | 'acilamiyor' | 'acik' | 'bilinmiyor';
+export const OKUMA_SURUYOR = "Okuma (Logo'nun veritabanından) ayrıca sürer; lisanstan etkilenmez.";
+export function yazmaOturumu(
+  d: { yazilamiyor?: LogoYardimciBaglantiHatasi | null; yardimciEski: boolean; yazmaAcik?: string | null },
+): { durum: YazmaOturumuDurumu; metin: string } {
+  const saat = (z: string): string => tesisSaati(new Date(z)).slice(11);
+  const h = d.yazilamiyor ?? null;
+  if (h !== null && lisansDoluMu(h)) return { durum: 'lisans-dolu', metin: `lisans dolu (son deneme ${saat(h.zaman)})` };
+  if (d.yardimciEski) return { durum: 'eski-yardimci', metin: 'eski yardımcı (oturum durumunu bildirmiyor)' };
+  if (h !== null) return { durum: 'acilamiyor', metin: `açılamıyor (son deneme ${saat(h.zaman)})` };
+  if (d.yazmaAcik) return { durum: 'acik', metin: `açık (son ${saat(d.yazmaAcik)})` };
+  return { durum: 'bilinmiyor', metin: 'henüz denenmedi' };
+}

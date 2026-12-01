@@ -720,7 +720,7 @@ describe('Logo satın alma gönderimi (sipariş, talep, karşılama), sahte köp
     const g = await giden('siparis', s.id);
     assert.equal(g?.son_sonuc, 'ulasilamadi');
     assert.equal(g?.niyet, false, 'istek Logo\'ya gitmedi: niyet kalmaz');
-    assert.match(g?.son_hata ?? '', /^Logo oturumu açılamadı \(UserLogin, kod -93\), belge gönderilmedi; kendiliğinden yeniden denenir\. Logo lisansı dolu/);
+    assert.match(g?.son_hata ?? '', /^Logo lisansı dolu · yeniden deneme \d\d:\d\d\. Logo'da boş kullanıcı lisansı yok; okuma sürüyor.*\(UserLogin, kod -93\)/, '4092');
     const sonraki = await vt().tek<{ sonraki: Date }>(`SELECT sonraki_deneme AS sonraki FROM logo_giden WHERE belge_turu = 'siparis' AND belge_no = $1`, [s.id]);
     assert.equal(sonraki?.sonraki.getTime(), simdi + 240_000, 'yardımcının bildirdiği kalan bekleme kadar sonra');
     const izleme = await vt().tx((db) => gidenIzleme(db, new Date(simdi)));
