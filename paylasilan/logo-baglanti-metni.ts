@@ -84,3 +84,10 @@ export function yazmaOturumu(
   if (d.yazmaAcik) return { durum: 'acik', metin: `açık (son ${saat(d.yazmaAcik)})` };
   return { durum: 'bilinmiyor', metin: 'henüz denenmedi' };
 }
+
+// 4112: süren gönderim kesintisinin tek cümlesi (Bağlantı izleme, sistem sağlığı uyarısı, yönetici bildirimi aynı metni kullanır).
+export function gonderilemiyorMetni(d: { gun: number; sonUlasma: string | null; bekleyen: number }): string {
+  const sure = d.gun >= 1 ? `${String(d.gun)} gündür` : 'bir günden uzun süredir';
+  const son = d.sonUlasma === null ? 'son 30 günde hiç ulaşılmadı' : `son ulaşma ${ekranSaati(new Date(d.sonUlasma))}`;
+  return `Logo'ya ${sure} belge gönderilemiyor (${son}; bekleyen ${String(d.bekleyen)} belge).`;
+}

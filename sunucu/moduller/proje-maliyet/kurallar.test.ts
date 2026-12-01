@@ -8,7 +8,7 @@ import type { FaturaDurumu, GelirPayi, IsEmriGirdisi, MaliyetKaydi } from './kur
 import { butceTl, iscilikPlaniEksik, planTarihiEksik, beklemeFinansmani, genelGiderEksikleri, genelGiderTutari, genelGiderYukAlir, gercekTalasAdedi, gunlukFaizOrani, malzemePlani, tahminiIsEmriMaliyeti } from './kurallar.ts';
 import { MALIYET_KALEMLERI, PROJE_MASRAF_KATEGORILERI } from '#paylasilan/sozlesme/proje-maliyet.ts';
 import type { MalzemeBileseni } from './kurallar.ts';
-import { MASRAF_KAPALI_PROJE, projeMasrafReddi } from './kurallar.ts';
+import { MASRAF_KAPALI_PROJE, dondurulacakMalzemeler, katkiKalemleri, projeMasrafReddi } from './kurallar.ts';
 
 const isEmri = (id: number, bitisZamani: string | null = null) => ({ isEmriId: id, emirNo: `UE-${id}`, opNo: 10, istasyonAd: null, bitisZamani });
 const kayit = (k: Partial<MaliyetKaydi>): MaliyetKaydi => ({
@@ -227,6 +227,30 @@ describe('proje-maliyet kuralları', () => {
     assert.deepEqual([siparissiz.plan, siparissiz.gercek], [{ fason: null }, { fason: 0 }]);
   });
 
+  test('4113: fason gerçeği adımın tamamlanma oranı kadardır; açık sipariş kalan planla birlikte iki kez sayılmaz, sahte aşım yok', () => {
+    const fasonGirdi = (durum: IsEmriGirdisi['durum'], saglam: number | null, toplam: number | null = 10_000): IsEmriGirdisi => ({
+      isEmri: isEmri(7), kaynakTur: 'fason', durum, adet: 10, saglam, birimSureDk: null, ayarSureDk: null, sure: null, istasyonSaat: null,
+      kisiSaat: new Map(), genelGider: null, fason: { satirlar: [{ tutar: '10000', paraBirimi: 'TRY' }], toplam },
+      planBitisGunu: '2026-12-10', bitisGunu: durum === 'tamam' ? '2026-12-09' : null,
+    });
+    const baslamamis = isEmriKaydi(fasonGirdi('bekliyor', null), '2026-12-01');
+    assert.deepEqual([baslamamis.plan, baslamamis.gercek], [{ fason: 10_000 }, { fason: 0 }]);
+    assert.equal(isEmriKaydi(fasonGirdi('calisiyor', 4), '2026-12-01').gercek.fason, 4_000);
+    assert.equal(isEmriKaydi(fasonGirdi('tamam', 10), '2026-12-01').gercek.fason, 10_000);
+    // Bitmiş adımda sayım eksik olsa da (8/10) fasonun tamamı gerçekleşmiştir.
+    assert.equal(isEmriKaydi(fasonGirdi('tamam', 8), '2026-12-01').gercek.fason, 10_000);
+    assert.equal(isEmriKaydi(fasonGirdi('bekliyor', null, null), '2026-12-01').gercek.fason, null);
+
+    const dahil = ['fason'] as const;
+    const g = gostergeler([baslamamis], dahil, 30_000, null, true);
+    assert.deepEqual([g.gerceklesen, g.kalanPlan, g.sapma, g.katkiPayi], [0, 10_000, 0, 20_000]);
+    assert.deepEqual(sapanIsEmirleri([baslamamis], dahil), []);
+    const yarida = gostergeler([isEmriKaydi(fasonGirdi('calisiyor', 4), '2026-12-01')], dahil, 30_000, null, true);
+    assert.deepEqual([yarida.gerceklesen, yarida.kalanPlan, yarida.sapma, yarida.katkiPayi], [4_000, 6_000, 0, 20_000]);
+    const biten = gostergeler([isEmriKaydi(fasonGirdi('tamam', 10), '2026-12-01')], dahil, 30_000, null, true);
+    assert.deepEqual([biten.gerceklesen, biten.kalanPlan, biten.sapma, biten.katkiPayi], [10_000, 0, 0, 20_000]);
+  });
+
   test('PM-21: genel gider makine ya da makinesi atanmamış istasyon adımına, (işleme + ayar) saati x saat başı oran; oran ya da ayar süresi bilinmiyorsa null', () => {
     const girdi = (g: Partial<IsEmriGirdisi>): IsEmriGirdisi => ({
       isEmri: isEmri(1), kaynakTur: 'makine', durum: 'calisiyor', adet: 10, saglam: 4, birimSureDk: 6, ayarSureDk: 30,
@@ -389,6 +413,9 @@ test('PM-48 (PM-1 a): işçiliğin planı yoksa bildirilir; işçilik kalemi olm
   assert.equal(iscilikPlaniEksik([kayit({ plan: { fason: 100 } })]), false);
   assert.equal(iscilikPlaniEksik([kayit({ plan: { isleme: 100, iscilik: 50 } })]), false);
   assert.equal(iscilikPlaniEksik([kayit({ plan: { fason: 100 } }), kayit({ plan: { isleme: 100, iscilik: null } })]), true);
+  // 4118 a: bitmiş kayıtta kalan plan yok; uyarı yalnız açık kayıtta.
+  assert.equal(iscilikPlaniEksik([kayit({ bitti: true, plan: { isleme: 100, iscilik: null } })]), false);
+  assert.equal(iscilikPlaniEksik([kayit({ bitti: true, plan: { isleme: 100, iscilik: null } }), kayit({ plan: { isleme: 100, iscilik: null } })]), true);
 });
 
 test('PM-49 (2599 a): sayılmayan türdeki eski bağ ve sonradan siparişe bağlanan belge toplama ve farka girmez', () => {
@@ -464,4 +491,29 @@ test('PM-53 (2733 a): sipariş teslim miktarına kadar sipariş fiyatı, fazlas�
   // Kesirli miktar binde tam sayıyla: 0,3 + 0,3 + 0,4 teslim kapasitesi kaymaz.
   const k = gercekCiftTutarlari([cikis(1, '0.3', '0.00'), cikis(2, '0.3', '0.00'), cikis(3, '0.4', '0.00')], [siparis('proje', 3, '10', '1')], 3);
   assert.deepEqual([k.get('1|1'), k.get('2|1'), k.get('3|1')], [3, 3, 4]);
+});
+
+test('4118 a: bütün kayıtları bitmiş projede katkı gerçek işçilikle hesaplanır; açık kayıtta işçilik planı yoksa katkı bilinmez', () => {
+  const tumKalemler = (t: Record<string, number | null>) => Object.fromEntries(MALIYET_KALEMLERI.map((k) => [k, k in t ? t[k] : 0]));
+  const biten = kayit({ bitti: true, plan: tumKalemler({ isleme: 1_000, iscilik: null }), gercek: tumKalemler({ isleme: 1_200, iscilik: 300 }) });
+  const acik = kayit({ saglam: 5, plan: tumKalemler({ isleme: 1_000, iscilik: null }), gercek: tumKalemler({ isleme: 400, iscilik: 100 }) });
+  assert.ok(katkiKalemleri([biten]).includes('iscilik'));
+  assert.ok(!katkiKalemleri([biten, acik]).includes('iscilik'));
+  const dahil = MALIYET_KALEMLERI.filter((k) => k !== 'iscilik');
+  const g = gostergeler([biten], dahil, 5_000, null, false, katkiKalemleri([biten]).length === MALIYET_KALEMLERI.length);
+  // Katkı işçiliği içerir (5.000 - 1.200 - 300); plan, gerçekleşen ve sapma işçiliksiz kalır.
+  assert.deepEqual([g.katkiPayi, g.katkiOrani, g.gerceklesen, g.sapma], [3_500, 0.7, 1_200, 200]);
+  const a = gostergeler([biten, acik], dahil, 5_000, null, false, katkiKalemleri([biten, acik]).length === MALIYET_KALEMLERI.length);
+  assert.equal(a.katkiPayi, null);
+});
+
+test('4116: bitmiş üretim emrinin malzeme kaydı dondurulur ve defterden okunur; açık emir ve iş emri kaydı malzeme defterinden etkilenmez', () => {
+  const biten = kayit({ isEmri: null, uretimEmriId: 7, bitti: true, plan: { malzeme: 300 }, gercek: { malzeme: 280 } });
+  const acik = kayit({ isEmri: null, uretimEmriId: 8, plan: { malzeme: 500 }, gercek: { malzeme: 100 } });
+  const isKaydi = kayit({ bitti: true, plan: { isleme: 50 }, gercek: { isleme: 60 } });
+  assert.deepEqual(dondurulacakMalzemeler([biten, acik, isKaydi], new Set()), [biten]);
+  assert.deepEqual(dondurulacakMalzemeler([biten], new Set([7])), []);
+  const defter = new Map([[7, { uretimEmriId: 7, plan: { malzeme: 200 }, gercek: { malzeme: 250 } }], [8, { uretimEmriId: 8, plan: { malzeme: 1 }, gercek: { malzeme: 1 } }]]);
+  const uygulanan = defteriUygula([biten, acik, isKaydi], new Map(), defter);
+  assert.deepEqual(uygulanan.map((k) => [k.plan, k.gercek]), [[{ malzeme: 200 }, { malzeme: 250 }], [acik.plan, acik.gercek], [isKaydi.plan, isKaydi.gercek]]);
 });

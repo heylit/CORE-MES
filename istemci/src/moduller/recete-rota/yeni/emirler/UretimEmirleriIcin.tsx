@@ -4,7 +4,7 @@ import { useNavigate } from 'react-router-dom';
 import { Dugme, DurumKutusu, Pencere, type MenuOgesi } from '../../../../ortak/arayuz/index.ts';
 import { useYetki } from '../../../../ortak/veri/yetki.ts';
 import { RrSaglayici } from '../ReceteRotaYeni.tsx';
-import { SEKMELER, type SekmeAnahtari } from '../sekmeler.ts';
+import { sekmeAdresi, type SekmeAnahtari, type YonlenenAnahtar } from '../sekmeler.ts';
 import { anahtarlar, useRrVerisi, type RrVerisi } from '../veri.ts';
 import { useRrYetkisi } from '../yetki.ts';
 import type { AdimTablosuYuvasi } from '../../../uretim-emirleri/disari.ts';
@@ -21,9 +21,9 @@ import './emirler.css';
 // Başka bölüme geçiş (ör. "Rotasını kur") Reçete ve Rota'nın o sekmesini açar.
 function useSekmeyeGit() {
   const yonlen = useNavigate();
-  return (anahtar: SekmeAnahtari) => {
-    const hedef = SEKMELER.find((s) => s.anahtar === anahtar);
-    if (hedef) void yonlen(hedef.yol);
+  return (anahtar: SekmeAnahtari | YonlenenAnahtar) => {
+    const hedef = sekmeAdresi(anahtar);
+    if (hedef !== null) void yonlen(hedef);
   };
 }
 

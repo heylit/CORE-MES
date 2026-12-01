@@ -360,6 +360,23 @@ describe('Bağlantı izleme (3313)', () => {
     }
   });
 
+  it('4112 Logo\'ya günlerdir belge ulaşmıyorsa ekranın üstünde gün sayısı, son ulaşma ve bekleyen sayısı görünür; yoksa görünmez', async () => {
+    logoHazirlik.gonderilemiyor = { gun: 8, sonUlasma: null, bekleyen: 37 };
+    try {
+      sunucuKur();
+      cizdir(yalnizGoren);
+      expect(await screen.findByText("Logo'ya 8 gündür belge gönderilemiyor (son 30 günde hiç ulaşılmadı; bekleyen 37 belge).")).toBeTruthy();
+      expect(screen.getByText(/kendiliğinden gider/)).toBeTruthy();
+      cleanup();
+      delete logoHazirlik.gonderilemiyor;
+      cizdir(yalnizGoren);
+      await screen.findByRole('region', { name: 'Logo yardımcısı' });
+      expect(screen.queryByText(/gündür belge gönderilemiyor/)).toBeNull();
+    } finally {
+      delete logoHazirlik.gonderilemiyor;
+    }
+  });
+
   it('akışlar: okunmamış gelen akış "Henüz okunmadı", sıfır uydurulmaz', async () => {
     sunucuKur();
     cizdir(yalnizGoren);

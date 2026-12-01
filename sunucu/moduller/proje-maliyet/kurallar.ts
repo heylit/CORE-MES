@@ -21,8 +21,9 @@ export interface Ucretler {
 }
 
 export interface MaliyetKaydi {
-  // Üretim emri düzeyindeki kayıt (malzeme) iş emrine bağlı değildir; sapan iş emirleri tablosuna girmez ve dondurulmaz.
+  // Üretim emri düzeyindeki kayıt (malzeme) iş emrine bağlı değildir; sapan iş emirleri tablosuna girmez, üretim emriyle dondurulur (4116).
   isEmri: { isEmriId: number; emirNo: string; opNo: number; istasyonAd: string | null; bitisZamani: string | null } | null;
+  uretimEmriId?: number;
   ucretler: Ucretler;
   bitti: boolean;
   adet: number;
@@ -66,6 +67,12 @@ const kalemDegeri = (t: KalemTutarlari, kalem: MaliyetKalemi): number | null => 
 // PM-03: bir kayıtta planı ya da gerçekleşeni bilinmeyen kalem toplamlara girmez; iki taraf aynı kalemlerle karşılaştırılır.
 export function eksikKalemler(kayitlar: readonly MaliyetKaydi[]): MaliyetKalemi[] {
   return MALIYET_KALEMLERI.filter((kalem) => kayitlar.some((k) => kalemDegeri(k.plan, kalem) === null || kalemDegeri(k.gercek, kalem) === null));
+}
+
+// 4118 a: katkıya giren kalemler. Bitmiş kayıtta kalan plan yoktur; planı bilinmeyen kalem (işçilik, PM-B10) katkıyı bozmaz, gerçekleşeni
+// yeter. Açık kayıtta planı ya da herhangi bir kayıtta gerçekleşeni bilinmeyen kalem girmez.
+export function katkiKalemleri(kayitlar: readonly MaliyetKaydi[]): MaliyetKalemi[] {
+  return MALIYET_KALEMLERI.filter((kalem) => kayitlar.every((k) => kalemDegeri(k.gercek, kalem) !== null && (k.bitti || kalemDegeri(k.plan, kalem) !== null)));
 }
 
 export interface KayitToplami { plan: number; gerceklesen: number; bugunePlan: number; kalanPlan: number }
@@ -207,10 +214,12 @@ export interface Gostergeler {
 }
 
 // PM-12: göstergeler. Hedef = bütçe, yoksa plan. Katkı payı = gelir - (gerçekleşen + kalan plan); oranlar gelire bölünür.
+// 4118 a: katkı `katkiTam` ile ve katkiKalemleri üzerinden hesaplanır: bütün kayıtları bitmiş projede planı olmayan işçilik gerçekleşeniyle girer.
 // Kayıt yoksa maliyet bilinmez (sıfır proje maliyeti uydurulmaz). Maliyet tam değilse (bir kalem bilinmiyor) katkı bilinmez: eksik
 // maliyetle katkı gelirin tamamına yaklaşır ve yanıltır (#10).
 export function gostergeler(
   kayitlar: readonly MaliyetKaydi[], dahil: readonly MaliyetKalemi[], gelir: number | null, butce: number | null, tam: boolean,
+  katkiTam: boolean = tam,
 ): Gostergeler {
   // 3765 (CLAUDE.md kural 5): maliyet tam değilken toplama giren kalemlerin hiçbirinde tutar yoksa toplam bilinmez; dahil kalemlerin
   // sıfırı "proje maliyeti 0 TL" diye gösterilmez. Bütün kalemler bilinip sıfırsa toplam gerçekten sıfırdır.
@@ -225,7 +234,9 @@ export function gostergeler(
     { plan: 0, gerceklesen: 0, bugunePlan: 0, kalanPlan: 0 },
   );
   const hedef = butce ?? t.plan;
-  const katkiPayi = gelir === null || !tam ? null : gelir - (t.gerceklesen + t.kalanPlan);
+  const katkiDahil = katkiKalemleri(kayitlar);
+  const maliyet = kayitlar.reduce((s, k) => { const kt = kayitToplami(k, katkiDahil); return s + kt.gerceklesen + kt.kalanPlan; }, 0);
+  const katkiPayi = gelir === null || !katkiTam ? null : gelir - maliyet;
   return {
     ...t,
     hedef,
@@ -290,10 +301,23 @@ export function dondurulacaklar(kayitlar: readonly MaliyetKaydi[], defterde: Rea
 }
 
 export interface DefterSatiri { isEmriId: number; plan: KalemTutarlari; gercek: KalemTutarlari; genelGiderGizli: boolean }
+export interface MalzemeDefterSatiri { uretimEmriId: number; plan: KalemTutarlari; gercek: KalemTutarlari }
 
-// PM-17 (199 a): defterdeki iş emrinin planı ve gerçekleşeni güncel hesap yerine defterden okunur; açık iş emri güncel hesapla kalır.
-export function defteriUygula(kayitlar: readonly MaliyetKaydi[], defter: ReadonlyMap<number, DefterSatiri>): MaliyetKaydi[] {
+// 4116: dondurulacak malzeme kayıtları: bitmiş (bütün iş emirleri tamam), üretim emrine bağlı ve malzeme defterinde olmayan.
+export function dondurulacakMalzemeler(kayitlar: readonly MaliyetKaydi[], defterde: ReadonlySet<number>): MaliyetKaydi[] {
+  return kayitlar.filter((k) => k.bitti && k.isEmri === null && k.uretimEmriId !== undefined && !defterde.has(k.uretimEmriId));
+}
+
+// PM-17 (199 a, 4116): defterdeki iş emrinin ve bitmiş üretim emrinin malzemesinin planı ve gerçekleşeni güncel hesap yerine defterden okunur;
+// açık kayıt güncel hesapla kalır.
+export function defteriUygula(
+  kayitlar: readonly MaliyetKaydi[], defter: ReadonlyMap<number, DefterSatiri>, malzemeDefteri: ReadonlyMap<number, MalzemeDefterSatiri> = new Map(),
+): MaliyetKaydi[] {
   return kayitlar.map((k) => {
+    if (k.isEmri === null) {
+      const m = k.bitti && k.uretimEmriId !== undefined ? malzemeDefteri.get(k.uretimEmriId) : undefined;
+      return m === undefined ? k : { ...k, plan: m.plan, gercek: m.gercek };
+    }
     const d = k.isEmri === null || !k.bitti ? undefined : defter.get(k.isEmri.isEmriId);
     if (d === undefined) return k;
     // 2661 a: dondurulan iş emrinin gizliliği dondurma anındakidir; bugünün oranı gizli olsa da olmasa da defterdeki geçerlidir.
@@ -348,8 +372,9 @@ export interface IsEmriGirdisi {
 
 // PM-18: iş emrinin maliyet kaydı. Plan: işleme = birim süre x adet x istasyon saat maliyeti, ayar = rota ayar süresi x aynı maliyet;
 // işçiliğin planı yoktur (null, toplamdan çıkar). Gerçek: makine kullanımı ve ayar süresi x istasyon maliyeti, katılım x kişi maliyeti.
-// Başlamamış işin gerçeği sıfırdır; başlamış işte ayar olayı yoksa ayar bilinmez. Fasonun planı da gerçeği de bağlı fason siparişidir;
-// fason adımında sipariş yoksa plan bilinmez, gerçek sıfırdır.
+// Başlamamış işin gerçeği sıfırdır; başlamış işte ayar olayı yoksa ayar bilinmez. Fasonun planı bağlı fason siparişidir; gerçeği
+// siparişin adımın tamamlanma oranı kadarıdır (4113): sipariş açılınca tamamı gerçek yazılsaydı aynı tutar kalan planda da durur, katkıdan
+// iki kez düşer ve başlamamış fason sahte aşım gösterirdi. Fason adımında sipariş yoksa plan bilinmez, gerçek sıfırdır.
 // Genel gider PM-21 işlevleriyle yüklenir.
 export function isEmriKaydi(g: IsEmriGirdisi, bugun: string): MaliyetKaydi {
   const basladi = g.durum !== 'bekliyor';
@@ -373,7 +398,7 @@ export function isEmriKaydi(g: IsEmriGirdisi, bugun: string): MaliyetKaydi {
   }
   if (g.fason.satirlar.length > 0) {
     plan.fason = g.fason.toplam;
-    gercek.fason = g.fason.toplam;
+    gercek.fason = g.fason.toplam === null ? null : g.fason.toplam * tamamlanmaOrani({ bitti: g.durum === 'tamam', adet: g.adet, saglam: g.saglam });
   } else if (g.kaynakTur === 'fason') {
     plan.fason = null;
     gercek.fason = 0;
@@ -637,9 +662,10 @@ export function planTarihiEksik(kayitlar: readonly MaliyetKaydi[]): boolean {
   return kayitlar.some((k) => k.planTarihi === null);
 }
 
-// PM-48 (PM-1 a): işçiliğin planı yoksa (rotada kişi süresi yok, PM-B10) maliyet tam değildir; katkı ve kâr riski uydurulmaz, nedeni bildirilir.
+// PM-48 (PM-1 a, 4118 a): açık kayıtta işçiliğin planı yoksa (rotada kişi süresi yok, PM-B10) kalan maliyet bilinmez; katkı ve kâr riski
+// uydurulmaz, nedeni bildirilir. Bitmiş kayıtta kalan plan olmadığı için bildirilmez.
 export function iscilikPlaniEksik(kayitlar: readonly MaliyetKaydi[]): boolean {
-  return kayitlar.some((k) => 'iscilik' in k.plan && k.plan.iscilik === null);
+  return kayitlar.some((k) => !k.bitti && 'iscilik' in k.plan && k.plan.iscilik === null);
 }
 
 // Seçici araması: joker karakterler kaçırılır; boş arama süzmez.

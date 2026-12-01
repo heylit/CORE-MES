@@ -22,14 +22,15 @@ interface Sayfa {
 }
 
 const RECETE_ROTA = /^\/recete-rota(\/[a-z]+)?$/;
-const RECETE_ROTA_BOLUMLERI = ['schema', 'plan', 'kanban', 'items', 'ops', 'res', 'stock', 'studio', 'sureler'] as const;
+const RECETE_ROTA_BOLUMLERI = ['schema', 'plan', 'kanban', 'items', 'res', 'stock', 'studio', 'sureler'] as const;
+// Operasyonlar ve Kapanış onayları içeriklerinin sayfasına yönlenir (4101-2); yönlenme recete-rota-yeni.spec.ts'te sınanır.
 // Planlama plan modülünün sayfasıdır (658 b): bu eski adresler Planlama'ya yönlenir. Planlamacının reddi recete-rota.spec.ts'te sınanır.
 const PLANLAMA_BOLUMLERI: readonly string[] = ['plan', 'kanban', 'studio'];
 const PLANLAMA = /^\/plan(\/[a-z]+)?$/;
 // Yeni ekranın başlığı bölümün adıdır (kabuğun başlığı dar ekranda görünmez). Ürün ve rotalar eski ekrandaki gibi başlıksızdır (805):
 // bölümü bölgesinin adıyla bulunur, sayfa başlığı kabukta.
 const YENI_BOLUM_BASLIGI: Readonly<Record<string, string>> = {
-  items: 'Malzemeler', ops: 'Operasyonlar', res: 'Kaynaklar', stock: 'Stok', sureler: 'Süreler',
+  items: 'Malzemeler', res: 'Kaynaklar', stock: 'Stok', sureler: 'Süreler',
 };
 const yeniBolum = (b: string): Pick<Sayfa, 'baslik' | 'bolum'> =>
   (b === 'schema' ? { baslik: 'Reçete ve Rota', bolum: 'Ürün ve rotalar' } : { baslik: YENI_BOLUM_BASLIGI[b] ?? b });
