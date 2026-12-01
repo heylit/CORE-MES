@@ -1,7 +1,7 @@
 import { spawn } from 'node:child_process';
 import { cp, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { connect } from 'node:net';
-import { isAbsolute, join, sep } from 'node:path';
+import { extname, isAbsolute, join, sep } from 'node:path';
 import { pakettekiOzet } from '../sunucu/moduller/logo/disari.ts';
 
 // 3314 (Dilim 2 a): güncelleyici paketi uyguladıktan sonra Logo yardımcısını da yeniler. Aynı anda iki yardımcı olmaz (tek Logo
@@ -12,6 +12,17 @@ export const KAPANMA_SURESI_MS = 30_000;
 export const ACILMA_SURESI_MS = 60_000;
 // Ortamdan gelen kabuk yolu yerine sabit: güncelleyici yalnız Windows'ta koşar ve cmd.exe her zaman PATH'tedir.
 const CMD = 'cmd.exe';
+// PowerShell PATH'ten değil Windows klasöründen: PATH'e konmuş aynı adlı dosya çalışmasın.
+const POWERSHELL = join(process.env['SystemRoot'] ?? 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
+const BETIK_UZANTILARI = ['.cmd', '.bat', '.ps1'];
+
+// 4111: canlıdaki betik .ps1 olabilir; cmd onu çalıştırmaz, dosya ilişkilendirmesiyle açar. Uzantıya göre kabuk seçilir.
+export function baslatmaKomutu(betik: string, powershell = POWERSHELL): { komut: string; argumanlar: string[] } {
+  if (extname(betik).toLowerCase() === '.ps1') {
+    return { komut: powershell, argumanlar: ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', betik] };
+  }
+  return { komut: CMD, argumanlar: ['/d', '/c', betik] };
+}
 
 export interface YardimciGuncellemeAyari {
   kurulum: string;
@@ -31,6 +42,9 @@ export function yardimciGuncellemeAyariOku(env: Ortamlar): YardimciGuncellemeAya
   const anahtar = env['TMIV2_LOGO_KOPRU_ANAHTARI']?.trim() ?? '';
   if (!isAbsolute(kurulum)) return { hata: 'TMIV2_LOGO_YARDIMCI_KURULUM mutlak yol olmalı.' };
   if (baslat === '' || !isAbsolute(baslat)) return { hata: 'TMIV2_LOGO_YARDIMCI_BASLAT (yardımcıyı başlatan betiğin mutlak yolu) eksik.' };
+  if (!BETIK_UZANTILARI.includes(extname(baslat).toLowerCase())) {
+    return { hata: `TMIV2_LOGO_YARDIMCI_BASLAT .cmd, .bat ya da .ps1 olmalı: ${baslat}` };
+  }
   if (adres === '' || anahtar === '') return { hata: 'TMIV2_LOGO_KOPRU_ADRESI ve TMIV2_LOGO_KOPRU_ANAHTARI olmadan yardımcı kapatılamaz.' };
   // Yardımcı yalnız aynı makinede dinler (ADR 0017); güncelleyici anahtarı başka adrese göndermez.
   if (!/^http:\/\/127\.0\.0\.1(:\d+)?$/.test(adres)) return { hata: 'TMIV2_LOGO_KOPRU_ADRESI yalnız http://127.0.0.1:<port> olabilir.' };
@@ -130,7 +144,13 @@ function calistir(komut: string, argumanlar: readonly string[], cwd: string): Pr
 }
 
 // Gerçek adımlar (Windows). Kaynak yeni sürüm klasöründeki araclar/logo-yardimcisi'dir; derleme kurulum klasöründe yapılır.
-export function yardimciAdimlari(ayar: YardimciGuncellemeAyari, kaynak: string, klasorAdi: string): YardimciGuncellemeAdimlari {
+// `ac` yalnız testte verilir: başlatmanın hangi kabukla ve hangi bağımsız değişkenlerle açıldığı ölçülür.
+export type AyrikAcici = (komut: string, argumanlar: readonly string[]) => void;
+const ayrikAc: AyrikAcici = (komut, argumanlar) => {
+  spawn(komut, argumanlar, { detached: true, stdio: 'ignore', windowsHide: true }).unref();
+};
+
+export function yardimciAdimlari(ayar: YardimciGuncellemeAyari, kaynak: string, klasorAdi: string, ac: AyrikAcici = ayrikAc): YardimciGuncellemeAdimlari {
   const url = new URL(ayar.adres);
   const kapi = { host: url.hostname.replace(/^\[|\]$/g, ''), port: Number(url.port || '80') };
   const basliklar = { 'X-Api-Key': ayar.anahtar };
@@ -178,9 +198,9 @@ export function yardimciAdimlari(ayar: YardimciGuncellemeAyari, kaynak: string, 
       s.once('error', () => { coz(true); });
     }),
     baslat: () => {
-      // Ayrık ve kabuksuz değil: betik cmd ister. Güncelleyici kapansa da yardımcı yaşar (DOĞRULANMADI: Windows'ta denenmeli).
-      const s = spawn(CMD, ['/d', '/c', ayar.baslat], { detached: true, stdio: 'ignore', windowsHide: true });
-      s.unref();
+      // Ayrık ve kabuksuz değil: betik cmd ya da PowerShell ister. Güncelleyici kapansa da yardımcı yaşar (DOĞRULANMADI: Windows'ta denenmeli).
+      const { komut, argumanlar } = baslatmaKomutu(ayar.baslat);
+      ac(komut, argumanlar);
     },
     bekle: (ms) => new Promise((coz) => setTimeout(coz, ms)),
   };
