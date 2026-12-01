@@ -104,7 +104,7 @@ export function HazirlaAdimi({ tarih, isYazabilir, iseCevir }: { tarih: string; 
           </ul>
         </section>
       )}
-      <p className="tc-sevkiyat-ince"><Link to="/sevkiyat/tum-isler">Tüm işler</Link>'de bütün kalemler, süzgeç ve geçmiş durur.</p>
+      <p className="tc-sevkiyat-ince"><Link to="/sevkiyat/tum-isler">Sevk talepleri</Link>'nde bütün kalemler, süzgeç ve geçmiş durur.</p>
     </div>
   );
 }

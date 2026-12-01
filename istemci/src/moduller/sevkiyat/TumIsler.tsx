@@ -24,7 +24,7 @@ const YON_ADI: Record<Yon, { etiket: string; tetik: string; simge: 'upload' | 'd
   gidis: { etiket: 'Giden', tetik: 'Sevk', simge: 'upload', aciklama: 'Biz götürürüz: plan onaylanınca depo son çıkışı yapar' },
   gelis: { etiket: 'Gelen', tetik: 'Alım', simge: 'download', aciklama: 'Biz gidip alırız: plan onaylanınca depo kabulü bekler' },
 };
-const YER_ADI: Record<SonYazanYeri, string> = { 'tum-isler': 'Tüm işler', 'satin-alma': 'Satın alma siparişi teslim yöntemi', sevkiyat: 'Sevkiyat', otomatik: 'Otomatik (eski kayıt)' };
+const YER_ADI: Record<SonYazanYeri, string> = { 'tum-isler': 'Sevk talepleri', 'satin-alma': 'Satın alma siparişi teslim yöntemi', sevkiyat: 'Sevkiyat', otomatik: 'Otomatik (eski kayıt)' };
 const ilkHali = { hazirlik: new Set<Hazirlik>(['hazir', 'gelecek']), asamalar: new Set<TumIsAsamasi>(ASAMALAR.filter((a) => a.kod !== 'tamamlandi').map((a) => a.kod)) };
 // Genel aramadan gelen (932 a, `?ara=<emir no>&gorunum=`): o emrin bütün kalemleri görünsün diye dönem ve durum süzgeçleri açılır.
 const aramadanGelen = (p: URLSearchParams): { ara: string; gorunum: Gorunum } | null => {
@@ -286,7 +286,7 @@ export function TumIsler() {
             yukleniyor={isKomutu.isPending && isKomutu.variables?.tur === 'ise-cevir' && isKomutu.variables.bekleyenId === r.kalemId}
             onClick={durdur(() => guneAl(r))}>Bugüne al</Dugme>
         ) : r.is === null ? (
-          <Dugme tur="birincil" simge="list" className="tc-ti-tetik" title="Havuzdaki kalem Günlük sevkiyattaki bekleme listesinden işe çevrilir; tetik işe verilir"
+          <Dugme tur="birincil" simge="list" className="tc-ti-tetik" title="Sevk noktası olmayan kalem Sevk planındaki bekleme listesinden işe çevrilir"
             onClick={durdur(() => { void yonlendir('/sevkiyat'); })}>İşe çevir</Dugme>
         ) : (
           <Dugme simge="expand" className="tc-ti-tetik" title={kapaliTetik ? 'Gidiş henüz depodan çıkmadı; çıkınca alınır' : 'Plan onaylanınca depoya düşer'}
@@ -457,7 +457,7 @@ export function TumIsler() {
         </div>
 
         {sorgu.isPending ? <DurumKutusu durum="yukleniyor" />
-          : sorgu.isError ? <DurumKutusu durum="hata" mesaj={hataIletisi(sorgu.error, 'Tüm işler alınamadı')} yenile={() => void sorgu.refetch()} />
+          : sorgu.isError ? <DurumKutusu durum="hata" mesaj={hataIletisi(sorgu.error, 'Sevk talepleri alınamadı')} yenile={() => void sorgu.refetch()} />
             : liste.length === 0 ? (
               <div className="tc-ti-bos-durum">
                 <Simge ad={aday ? 'check' : 'search'} boyut="b" />
