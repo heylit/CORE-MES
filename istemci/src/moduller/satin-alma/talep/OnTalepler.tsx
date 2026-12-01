@@ -1,7 +1,7 @@
-import { useState } from 'react';
+import { useState, useSyncExternalStore } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { FasonOnTalep, OnTalep, OnTalepleriCevabi, PlanOnTalep, SiparisOnTalep, Talebim } from '#paylasilan/sozlesme/satin-alma.ts';
-import { Dugme, DurumKutusu, Girdi, IsaretKutusu, Kart, Pencere, Rozet, Secim, Simge, Tablo, useBildirim, useIzgaraListesi, type SiraDegeri, type Sutun } from '../../../ortak/arayuz/index.ts';
+import { Dugme, DurumKutusu, Girdi, IsaretKutusu, Kart, Pencere, Rozet, Secim, Simge, Tablo, useBildirim, useIzgaraListesi, useTelefon, type SiraDegeri, type Sutun } from '../../../ortak/arayuz/index.ts';
 import { ApiHatasi } from '../../../ortak/veri/api.ts';
 import { DURUM, SURE, anahtarlar, cagri, gunYaz } from './ortak.ts';
 import { GidisSatiri } from '../gidis/gidis.tsx';
@@ -36,7 +36,8 @@ function AciliyetRozeti({ a }: { a: 'gec' | 'bugun' | null }) {
 function Eylemler({ cevir, yoksay }: { cevir: () => void; yoksay?: () => void }) {
   return (
     <span className="sa-ot-eylem">
-      {yoksay && <Dugme simge="x" onClick={yoksay}>Yoksay</Dugme>}
+      {/* Telefonda yalnız simge kalır ki "Talebe çevir" dar kapta görünsün; ad düğmenin erişilebilir adıdır. */}
+      {yoksay && <Dugme simge="x" aria-label="Yoksay" title="Yoksay" onClick={yoksay}><span className="sa-ot-dar-gizli">Yoksay</span></Dugme>}
       <Dugme tur="birincil" simge="check" onClick={cevir}>Talebe çevir</Dugme>
     </span>
   );
@@ -69,13 +70,45 @@ const SIRA: Readonly<Record<string, (o: OnTalep) => SiraDegeri>> = {
   miktar: (o) => Number(o.miktar), gereken: (o) => o.gerekenTarih,
 };
 
+// Ortak tablo 1024 altında sağa yapışık sütunu satırla akıtır (kayan-tablo.css); İşlem sütunu orada en sonda kalıp ekran dışına
+// düşmesin diye dar ekranda seçimin hemen sağına alınır.
+const DAR = '(max-width: 1023px)';
+const darAbone = (f: () => void) => {
+  if (typeof window.matchMedia !== 'function') return () => undefined;
+  const m = window.matchMedia(DAR);
+  m.addEventListener?.('change', f);
+  return () => m.removeEventListener?.('change', f);
+};
+const darMi = () => typeof window.matchMedia === 'function' && window.matchMedia(DAR).matches;
+function darDuzen<S>(sutunlar: readonly Sutun<S>[]): readonly Sutun<S>[] {
+  const eylem = sutunlar.find((s) => s.anahtar === 'eylem');
+  if (!eylem) return sutunlar;
+  const geri = sutunlar.filter((s) => s !== eylem);
+  const i = geri.findIndex((s) => s.anahtar === 'sec') + 1;
+  return [...geri.slice(0, i), { ...eylem, sabit: undefined }, ...geri.slice(i)];
+}
+
+// Telefonda ön talep kayıt kartıdır (kip kayit): başlık talebin kimliği (emir, malzeme ya da sipariş no), altında seçim ve ana
+// alanlar, eylemler kartın altında. Tablo dar kapta kimliği göstermeden düğmeye bastırırdı.
+const KARTTA = new Set(['sec', 'adim', 'ad', 'malzeme', 'miktar', 'gereken', 'eylem']);
+// Uzun ad dar kartta harf harf kırılmasın: etiketin altında tam satır.
+const TAM_SATIR = new Set(['ad', 'malzeme']);
+function kartDuzeni<S>(sutunlar: readonly Sutun<S>[]): readonly Sutun<S>[] {
+  const sec = sutunlar.find((s) => s.anahtar === 'sec');
+  const geri = sutunlar.filter((s) => s !== sec).map((s, i) => (i === 0 ? s : { ...s, kartta: KARTTA.has(s.anahtar), kartTamSatir: TAM_SATIR.has(s.anahtar) }));
+  return sec ? [geri[0]!, { ...sec, sabit: undefined, kartta: true }, ...geri.slice(1)] : geri;
+}
+
 function OnTalepTablosu<S extends OnTalep>({ tablo, etiket, sutunlar, satirlar, bos }: {
   tablo: string; etiket: string; sutunlar: readonly Sutun<S>[]; satirlar: readonly S[]; bos: string;
 }) {
-  const izgara = useIzgaraListesi<S>({ anahtar: tablo, sutunlar, satirlar, siraDegeri: SIRA });
+  const dar = useSyncExternalStore(darAbone, darMi, () => false);
+  const telefon = useTelefon();
+  const gorunen = telefon ? kartDuzeni(sutunlar) : dar ? darDuzen(sutunlar) : sutunlar;
+  const izgara = useIzgaraListesi<S>({ anahtar: tablo, sutunlar: gorunen, satirlar, siraDegeri: SIRA });
   return (
     <div className="sa-ot-tablo">
-      <Tablo etiket={etiket} kip="kaydir" izgara={izgara.izgara} sutunlar={sutunlar} satirlar={izgara.satirlar}
+      <Tablo etiket={etiket} kip="kayit" izgara={izgara.izgara} sutunlar={gorunen} satirlar={izgara.satirlar}
         satirAnahtari={anahtar} siralama={izgara.siralama} siralamaDegistir={izgara.siralamaDegistir} bosMesaj={bos} arac={{ gorunum: izgara.gorunum }} />
     </div>
   );

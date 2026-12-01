@@ -46,6 +46,7 @@
 .sa-ot-tarih, .sa-ot-hesap, .sa-ot-gonderildi { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--b-1); }
 .sa-ot-gonderildi > .tc-rozet { flex: none; }
 .sa-ot-eylem { display: flex; flex-wrap: nowrap; gap: var(--b-2); justify-content: flex-end; }
+@media (max-width: 599px) { .sa-ot-dar-gizli { display: none; } }
 .sa-ot-grup { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-2); margin: var(--b-3) 0 var(--b-2); font-size: var(--yazi-m); }
 .sa-ot-serit {
   position: sticky; bottom: var(--b-3); display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--b-2);
@@ -94,7 +95,7 @@
   .sa-talep-kt .sa-talep-oz-alt { display: block; }
 }
 /* 3133: kart ayrıntısı kalem hücresinde açılır. */
-.sa-talep-ayrinti summary { display: inline-flex; align-items: center; gap: var(--b-1); cursor: pointer; color: var(--muted); font-size: var(--yazi-s); }
+.sa-talep-ayrinti > .sa-talep-not { display: inline-flex; align-items: center; gap: var(--b-1); }
 .sa-talep-ayrinti dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: var(--b-1) var(--b-2); margin: var(--b-1) 0 0; font-size: var(--yazi-s); }
 .sa-talep-ayrinti dt { color: var(--muted); }
 .sa-talep-ayrinti dd { margin: 0; overflow-wrap: anywhere; }
