@@ -22,6 +22,7 @@ export { Karsilama } from './Karsilama.tsx';
 export { AcilisGosterisi, AcilisOnizleme } from './Acilis.tsx';
 export { csvHucresi, Tablo, tabloCsvSatirlari, type Sutun, type TabloAraci, type TabloGrupSecenegi, type TabloSuzgeci } from './Tablo.tsx';
 export { sutunSuzgeciUygula, type TabloIzgarasi } from './tablo-izgara.tsx';
+export { sutunaGoreSirala, useIzgaraListesi, type IzgaraListesi, type IzgaraListesiSecenegi, type SiraDegeri } from './izgara-listesi.ts';
 export { SayfaBasligi, type BirincilEylem, type GeriBaglantisi } from './SayfaBasligi.tsx';
 export { Yenile, gecenMetni, type YenilenenSorgu } from './Yenile.tsx';
 export { Sayfalama, type SayfalamaOzellikleri } from './Sayfalama.tsx';
