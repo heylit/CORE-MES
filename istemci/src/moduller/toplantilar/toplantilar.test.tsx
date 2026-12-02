@@ -18,6 +18,8 @@ vi.mock('./Cizimler.tsx', () => ({ ToplantiCizimleri: () => null, CizimEklePence
 
 const json = (durum: number, govde: unknown) => new Response(JSON.stringify(govde), { status: durum });
 const SAAT = 3_600_000;
+// Kaydeden form testleri saate bağlı olmasın: "şimdi + 1 saat" tesis saatinde gece yarısını aşınca bitiş başlangıçtan önce görünür.
+const SABIT_SAAT = { baslangic: '2030-01-15T06:00:00Z', bitis: '2030-01-15T07:00:00Z' } as const;
 
 const maddeleri = (gundem: readonly string[]): Toplanti['gundemMaddeleri'] => gundem.map((metin, i) => ({ sira: i + 1, metin, rfqMadde: null, rfq: null, yazabilir: false }));
 
@@ -324,7 +326,7 @@ describe('Şablonlu toplantı (3842 a)', () => {
       const sonuc = tur === 'malzeme' ? { id: 21, kod: 'ORN-MLZ-21', ad: 'ORN Pens' } : { id: 5, kod: 'ORN-SP-0005', ad: 'ORN Müşteri' };
       return json(200, { sonuclar: [{ ...sonuc, aktif: true, ust: null }], dahaVar: false });
     }));
-    ac(<ToplantiFormu toplanti={toplanti()} eposta={false} kapat={() => {}} kaydedildi={() => {}} />);
+    ac(<ToplantiFormu toplanti={toplanti(SABIT_SAAT)} eposta={false} kapat={() => {}} kaydedildi={() => {}} />);
     expect(screen.getByText('Diğer ilgili kayıtlar (0)')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: /^Sipariş/ }));
     fireEvent.click(await screen.findByText('ORN-SP-0005'));
@@ -349,7 +351,7 @@ describe('Şablonlu toplantı (3842 a)', () => {
       return json(200, { sonuclar: [], dahaVar: false });
     }));
     ac(<ToplantiFormu toplanti={toplanti({
-      konuTuru: 'siparis', konu: null,
+      ...SABIT_SAAT, konuTuru: 'siparis', konu: null,
       ilgililer: [
         { tur: 'siparis', id: null, no: null, ad: null, durum: null, tarih: null, ana: true },
         { tur: 'firma', id: 8, no: 'ORN-F-8', ad: 'ORN Firma', durum: 'aktif', tarih: null, ana: false },
