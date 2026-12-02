@@ -145,7 +145,7 @@ export async function emirTamamlamaOku(db: Db, emirId: number): Promise<EmirTama
     const k = ikameler.find((x) => x.alternatifMalzemeNo === b.malzemeId);
     const alinan = k === undefined ? undefined : ozet.get(k.alternatifMalzemeNo);
     const istenen = k === undefined ? undefined : ozet.get(k.anaMalzemeNo);
-    return { ...b, ikame: alinan === undefined || istenen === undefined ? null : { kod: alinan.kod, istenenKod: istenen.kod } };
+    return { ...b, ikame: alinan === undefined || istenen === undefined ? null : { kod: alinan.kod, istenenKod: istenen.kod, kart: k!.kart?.metin ?? null } };
   });
   return { ...cevap, bilesenler };
 }

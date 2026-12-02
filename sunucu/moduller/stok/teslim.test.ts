@@ -1205,11 +1205,13 @@ describe('stok: malzeme · teslim (gerçek PostgreSQL)', () => {
       projeId: denemeProjeId, malzemeNo: ym, adet: 2, teslim: null, kaynakRotaRevizyonId: await revizyon(ym),
       isEmirleri: [adim([{ malzemeNo: hm, miktar: '2' }, { malzemeNo: diger, miktar: '1' }])],
     }))).uretimEmriId;
-    const [e, ikamesiz] = [await ac(), await ac()];
+    const [e, ikamesiz, kartli] = [await ac(), await ac(), await ac()];
     await o().vt.tx((db) => bilesenIkamesiYap(db, kisiler.get('yonetici')!, { uretimEmriId: e, anaNo: hm, alternatifNo: alt, kaynak: 'Satın alma ST-DENEME' }));
+    await o().vt.tx((db) => bilesenIkamesiYap(db, kisiler.get('yonetici')!, { uretimEmriId: kartli, anaNo: hm, alternatifNo: alt, kaynak: 'Satın alma ST-DENEME', kart: { setId: null, metin: 'ORN Alüminyum mil · 6082' } }));
     const kodlar = new Map((await o().vt.sorgu<{ no: number; kod: string }>('SELECT no, stok_kodu AS kod FROM malzeme_katalog_karti WHERE no = ANY($1::int[])', [[hm, alt]])).map((x) => [x.no, x.kod]));
     const ikameler = async (emirId: number) => (await o().vt.tx((db) => emirTamamlamaOku(db, emirId))).bilesenler.map((b) => [b.malzemeId, b.ikame ?? null]);
-    assert.deepEqual(await ikameler(e), [[alt, { kod: kodlar.get(alt), istenenKod: kodlar.get(hm) }], [diger, null]], 'ikameli bileşen alınan ve istenen kodla');
+    assert.deepEqual(await ikameler(e), [[alt, { kod: kodlar.get(alt), istenenKod: kodlar.get(hm), kart: null }], [diger, null]], 'ikameli bileşen alınan ve istenen kodla; kartsız ikamede kart null');
+    assert.deepEqual(await ikameler(kartli), [[alt, { kod: kodlar.get(alt), istenenKod: kodlar.get(hm), kart: 'ORN Alüminyum mil · 6082' }], [diger, null]], '4143: kartla ikamede kartın metni');
     assert.deepEqual(await ikameler(ikamesiz), [[hm, null], [diger, null]], 'başka emrin ikamesi bu emre geçmez');
   });
 
