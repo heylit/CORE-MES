@@ -46,6 +46,7 @@ const BEKLENEN: BeklenenYetkiler = {
   'POST /toplantilar/:id/cizimler/:cizimId/isaretler': 'toplantilar.yaz',
   'POST /toplantilar/:id/cizimler/:cizimId/isaretler/:isaretId/degistir': 'toplantilar.yaz',
   'POST /toplantilar/:id/cizimler/:cizimId/isaretler/:isaretId/sil': 'toplantilar.yaz',
+  'POST /toplantilar/:id/cizimler/:cizimId/kopya': 'toplantilar.yaz',
 };
 
 describe('toplantılar uç yetkileri (gerçek giriş, gerçek PostgreSQL)', () => {
