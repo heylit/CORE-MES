@@ -38,6 +38,7 @@ import {
 
 export type TahtaGozu = 'T' | 'S';
 import { MakasSimgesi } from './BolOnayi.tsx';
+import { gunIsaretleri, saatAdimi as eksenSaatAdimi, saatIsaretleri } from '../../../../ortak/gantt/eksen.ts';
 import { bolOkYolu, type BolOnizlemesi } from './bol-onizleme.ts';
 export interface CanliYer { m: string; S: number; C: number }
 export interface TahtaOzellikleri {
@@ -128,9 +129,6 @@ export type OkKipi = 'is' | 'siparis' | 'yok';
 export const ODAK_PAYI = 80;
 interface Ok extends AdimBagi { yol: string; uc: string }
 
-const SAATLER = [4, 8, 12, 16, 20] as const;
-// Saat yazısının sığması için iki çizgi arasında gereken en az genişlik (px; yazı iki hane).
-const SAAT_YAZISI = 26;
 const yerYaz = (el: HTMLElement | null, x: number, w?: number): void => {
   if (!el) return;
   el.style.setProperty('--x', `${String(Math.round(x * 10) / 10)}px`);
@@ -923,8 +921,7 @@ export function Tahta(o: TahtaOzellikleri) {
     return k;
   }, [m, cx, goz, olcek]);
   const gunSayisi = Math.round((m.son - m.bas) / 24);
-  // Saat çizgileri yalnız yazısı sığan ölçekte: Gün'de dört saatte bir, 3 gün'de sekiz saatte bir.
-  const saatAdimi = uzak ? 0 : px * 4 >= SAAT_YAZISI ? 4 : px * 8 >= SAAT_YAZISI ? 8 : 0;
+  const saatAdimi = eksenSaatAdimi(uzak, px);
   const gunler = Array.from({ length: gunSayisi }, (_, g) => g);
   const eksen = (
     <div className="tc-pyq-satir tc-pyq-eksen" data-saatli={saatAdimi > 0 ? '' : undefined}>
@@ -939,15 +936,15 @@ export function Tahta(o: TahtaOzellikleri) {
         )
         : <div className="tc-pyq-bas">{goz === 'T' || isi ? 'Tezgâh' : kad === 'siparis' ? 'Sipariş' : 'Emir'}</div>}
       <div className="tc-pyq-alan" role={tabloKipi ? 'presentation' : undefined}>
-        {gunler.filter((g) => !uzak || g % 7 === 0).map((g) => (
+        {gunIsaretleri(gunSayisi, uzak, px).map(({ gun: g, sol, en }) => (
           <button
-            type="button" key={g} className="tc-pyq-gun" ref={(el) => { yerYaz(el, g * 24 * px, (uzak ? 7 : 1) * 24 * px); }}
+            type="button" key={g} className="tc-pyq-gun" ref={(el) => { yerYaz(el, sol, en); }}
             title="Bu güne yakınlaş" onDoubleClick={() => { gunAc(g); }} onClick={() => { if (uzak) gunAc(g); }}
           >{zaman(m.bas + g * 24).slice(0, olcek === 'G' || olcek === '3' ? 9 : 5)}</button>
         ))}
-        {saatAdimi > 0 && gunler.flatMap((g) => SAATLER.filter((h) => h % saatAdimi === 0).map((h) => (
-          <span className="tc-pyq-saat" key={`${String(g)}.${String(h)}`} ref={(el) => { yerYaz(el, (g * 24 + h) * px); }}>{String(h).padStart(2, '0')}</span>
-        )))}
+        {saatIsaretleri(gunSayisi, uzak, px).map(({ gun: g, saat: h, sol }) => (
+          <span className="tc-pyq-saat" key={`${String(g)}.${String(h)}`} ref={(el) => { yerYaz(el, sol); }}>{String(h).padStart(2, '0')}</span>
+        ))}
         <span className="tc-pyq-simdi-et" ref={(el) => { yerYaz(el, (m.simdi - m.bas) * px); }}>Şimdi {zaman(m.simdi).slice(-5)}</span>
         {ufuk !== null && <span className="tc-pyq-ufuk-et" data-ufuk="" ref={(el) => { yerYaz(el, (ufuk - m.bas) * px); }}>{ufukYazisi(zaman, ufuk)}</span>}
       </div>
