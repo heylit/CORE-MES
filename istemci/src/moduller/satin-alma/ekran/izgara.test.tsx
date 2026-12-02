@@ -43,26 +43,28 @@ const gorunen = () => satirlar().filter((t) => t.includes('ORN-'));
 
 afterEach(() => { cleanup(); localStorage.clear(); tabloTercihleriniSifirla(); });
 
-describe('3906 b: Satın Alma ızgarası (süzgeç satırı ve kayıtlı görünüm)', () => {
-  it('başlıkta sütun menüsü var; süzgeç satırı açılınca sütuna göre süzer, kapanınca süzgeç temizlenir', () => {
+describe('3906 b: Satın Alma ızgarası (sütun süzgeci ve kayıtlı görünüm)', () => {
+  it('başlıktaki sütun menüsünde süzgeç sütuna göre süzer, Süzgeci temizle kaldırır', () => {
     render(<Kok />);
-    expect(screen.getByRole('button', { name: 'Ad sütunu' })).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: /Süzgeç satırı/ }));
+    expect(screen.queryByRole('button', { name: /Süzgeç satırı/ })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Ad sütunu' }));
     fireEvent.change(screen.getByRole('searchbox', { name: 'Ad süzgeci' }), { target: { value: 'levha' } });
     expect(gorunen()).toEqual([expect.stringContaining('ORN-2')]);
-    fireEvent.click(screen.getByRole('button', { name: /Süzgeç satırı/ }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Süzgeci temizle' }));
     expect(gorunen()).toHaveLength(3);
   });
 
   it('kayıtlı görünüm ekranın durumunu (arama) ve sütun süzgecini geri kurar', () => {
     render(<Kok />);
     fireEvent.change(screen.getByRole('searchbox', { name: 'Ara' }), { target: { value: 'ORN' } });
-    fireEvent.click(screen.getByRole('button', { name: /Süzgeç satırı/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Ad sütunu' }));
     fireEvent.change(screen.getByRole('searchbox', { name: 'Ad süzgeci' }), { target: { value: 'boru' } });
+    fireEvent.keyDown(screen.getByRole('searchbox', { name: 'Ad süzgeci' }), { key: 'Enter' });
     fireEvent.click(screen.getByRole('button', { name: /Görünümü kaydet/ }));
     fireEvent.change(screen.getByRole('textbox', { name: 'Görünüm adı' }), { target: { value: 'Borular' } });
     fireEvent.click(screen.getByRole('button', { name: 'Kaydet' }));
-    fireEvent.click(screen.getByRole('button', { name: /Süzgeç satırı/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Ad sütunu' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Süzgeci temizle' }));
     fireEvent.change(screen.getByRole('searchbox', { name: 'Ara' }), { target: { value: 'Levha' } });
     expect(gorunen()).toEqual([expect.stringContaining('ORN-2')]);
     fireEvent.click(screen.getByRole('button', { name: 'Borular' }));

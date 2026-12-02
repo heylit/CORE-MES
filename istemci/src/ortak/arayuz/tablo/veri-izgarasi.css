@@ -1,5 +1,5 @@
 /* 3881 veri ızgarası: genişliği verilmiş tablo sabit düzendedir, sığmayan yazı "…" ile kesilir. Tutamak başlığın sağ
-   kenarındadır; dokunmatikte geniş tutulur. Başlık menüsü sade simgedir; süzgeç satırı başlığın altına yapışır. */
+   kenarındadır; dokunmatikte geniş tutulur. Başlık menüsü sade simgedir; sütun süzgeci o menünün üstündeki girdidir, süzülen sütunun başlığında işaret çıkar. */
 .tc-tablo-kap[data-kaydir] .tc-tablo[data-genislikli] { table-layout: fixed; }
 .tc-tablo-kap[data-kaydir] .tc-tablo[data-genislikli] :is(th, td) { overflow: hidden; text-overflow: ellipsis; }
 .tc-tablo-baslik-ic { display: inline-flex; align-items: center; gap: var(--b-1); max-inline-size: 100%; min-inline-size: 0; }
@@ -20,12 +20,22 @@
 .tc-tablo-kap[data-kaydir] .tc-tablo thead th[draggable="true"] { cursor: grab; }
 .tc-tablo-kap[data-kaydir] .tc-tablo thead th[data-suruklenen] { opacity: .5; }
 .tc-tablo-kap[data-kaydir] .tc-tablo thead th[data-birak] { box-shadow: inset var(--cizgi-kalin) 0 0 var(--hazard-ink); }
-.tc-tablo tr.tc-tablo-suzgec > th { padding: var(--b-1); background: var(--panel-solid); border-block-end: var(--cizgi-ince) solid var(--edge2); }
+.tc-tablo-menu-suzgec {
+  display: flex; align-items: center; gap: var(--b-2); padding: var(--b-1) var(--b-2) var(--b-2);
+  border-block-end: var(--cizgi-ince) solid var(--edge2); color: var(--muted);
+}
+.tc-tablo-suzuluyor { display: inline-flex; flex: none; color: var(--hazard-ink); }
+.tc-tablo th[data-suzuluyor] .tc-tablo-sutun-menu .tc-dugme.tc-menu-dugme-simge { color: var(--hazard-ink); border-color: var(--edge2); }
 .tc-tablo-suzgec-girdi {
-  inline-size: 100%; min-inline-size: 0; block-size: var(--alan-boy); padding: 0 var(--b-2); font: inherit; font-size: var(--yazi-s); font-weight: 400;
+  flex: 1; inline-size: 100%; min-inline-size: 0; block-size: var(--alan-boy); padding: 0 var(--b-2); font: inherit; font-size: var(--yazi-s); font-weight: 400;
   color: var(--ink); background: var(--bg2); border: var(--cizgi-ince) solid var(--edge2); border-radius: var(--yari-1);
 }
 .tc-tablo-suzgec-girdi:focus-visible { outline: var(--cizgi) solid var(--hazard-ink); outline-offset: 0; }
 /* Yapışık pay dolunca (kabın %60'ı) sonraki sabit sütun yerinde durmaz, satırla kayar; başlığı yalnız üstte yapışık kalır. */
 .tc-tablo-kap[data-kaydir] .tc-tablo td[data-serbest] { position: static; }
 .tc-tablo-kap[data-kaydir] .tc-tablo thead th[data-serbest] { left: auto; right: auto; z-index: 2; }
+/* Sütun süzgeci boşalttığında ileti gövdededir; yana kaydırılmış tabloda görünür kalsın diye sola yapışır. */
+.tc-tablo tr.tc-tablo-bos-satir > td { padding: 0; }
+.tc-tablo tr.tc-tablo-bos-satir > td > * { position: sticky; inset-inline-start: 0; inline-size: fit-content; max-inline-size: 100%; }
+/* Tarayıcının ipucu rengi açık zeminde 4.5:1'in altında kalıyordu. */
+.tc-tablo-suzgec-girdi::placeholder { color: var(--muted); }

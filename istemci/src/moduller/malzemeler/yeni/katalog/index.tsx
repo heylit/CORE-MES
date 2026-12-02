@@ -222,7 +222,6 @@ export function Katalog({ ortam, yetki, git }: EkranOzellikleri) {
   const [gizliListe, gizliYaz] = useGizliSutunlar();
   const [siralama, siralamaYaz] = useState<Siralama | null>(donus?.siralama ?? null);
   const gizli = useMemo(() => new Set(gizliListe), [gizliListe]);
-  const [suzgecAcik, suzgecAcikYaz] = useState(false);
   const [sutunSuzgeci, sutunSuzgeciYaz] = useState<SutunSuzgeci>(BOS_SUZGEC);
   const [duzen, duzenYaz] = useTabloDuzeni(IZGARA);
 
@@ -307,7 +306,6 @@ export function Katalog({ ortam, yetki, git }: EkranOzellikleri) {
   const gorunenKayitlar = liste.map((k) => k.kayit);
   const bosKatalog = kartlar.length === 0;
   const suzgecDegistir = (a: string, v: string) => { sutunSuzgeciYaz((o) => ({ ...o, [a]: v })); };
-  const suzgecSatiri = (acik: boolean) => { suzgecAcikYaz(acik); if (!acik) sutunSuzgeciYaz(BOS_SUZGEC); };
   // Kayıtlı görünüm: arama, süzgeçler, gruplama, sıralama, gizli sütunlar ve sütun düzeni.
   const simdikiGorunum = () => ({ ara, sec, gruplama, siralama, sutunSuzgeci, gizli: gizliListe, duzen });
   const gorunumUygula = (d: unknown) => {
@@ -316,7 +314,7 @@ export function Katalog({ ortam, yetki, git }: EkranOzellikleri) {
     if (nesneMi(d.sec)) secYaz(d.sec as FiltreSecimi);
     if (gruplamaMi(d.gruplama)) gruplamaYaz(d.gruplama);
     if (d.siralama === null || siralamaMi(d.siralama)) siralamaYaz(d.siralama);
-    if (metinKaydi(d.sutunSuzgeci)) { sutunSuzgeciYaz(d.sutunSuzgeci); if (Object.values(d.sutunSuzgeci).some((v) => v.trim())) suzgecAcikYaz(true); }
+    if (metinKaydi(d.sutunSuzgeci)) sutunSuzgeciYaz(d.sutunSuzgeci);
     if (Array.isArray(d.gizli)) gizliYaz(d.gizli.filter((a): a is string => typeof a === 'string'));
     if (nesneMi(d.duzen)) duzenYaz(duzenCoz(JSON.stringify(d.duzen)));
   };
@@ -390,11 +388,6 @@ export function Katalog({ ortam, yetki, git }: EkranOzellikleri) {
             <button type="button" className="tc-mk-bag" onClick={() => { duzenYaz(null); gizliYaz(['guncelleme']); }}>Sütun düzenini sıfırla</button>
           </fieldset>}
         </details>
-        {!bosKatalog && (
-          <Dugme simge="search" title="Süzgeç satırı" aria-pressed={suzgecAcik} onClick={() => suzgecSatiri(!suzgecAcik)}>
-            <span className="tc-mk-dar-gizli">Süzgeç satırı</span>
-          </Dugme>
-        )}
         <div className="tc-mk-aktarma">
           <Menu etiket="Dışa aktar" ipucu="Dışa aktar" metin={<span className="tc-mk-dar-gizli">Dışa aktar</span>} simge="download" ogeler={aktarmaOgeleri} />
         </div>
@@ -430,7 +423,7 @@ export function Katalog({ ortam, yetki, git }: EkranOzellikleri) {
                 anahtar: IZGARA,
                 gizle: (a) => gizliYaz([...gizliListe.filter((g) => g !== a), a]),
                 grupla: { secenekler: SUTUN_GRUBU, sec: (a) => gruplamaYaz(a === 'tur' ? 'tur' : 'tur-kategori') },
-                suzgec: suzgecAcik ? { degerler: sutunSuzgeci, degistir: suzgecDegistir } : undefined,
+                suzgec: { degerler: sutunSuzgeci, degistir: suzgecDegistir },
               }}
               siralama={siralama}
               siralamaDegistir={siralamaYaz}

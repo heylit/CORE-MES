@@ -295,10 +295,7 @@ function DosyaTablosu({ dosyalar, klasorSutunu, musteriProje, duzey, bosMesaj, y
           bosMesaj={izgara.suzuluyor ? 'Sütun süzgeciyle eşleşen dosya yok.' : bosMesaj}
           bosEylem={izgara.suzuluyor ? <Dugme simge="x" onClick={izgara.suzgeciTemizle}>Süzgeci temizle</Dugme> : undefined}
           siralama={izgara.siralama} siralamaDegistir={izgara.siralamaDegistir} izgara={izgara.izgara}
-          arac={{
-            gorunum: izgara.gorunum,
-            sag: <Dugme simge="search" title="Sütun süzgeci" aria-pressed={izgara.suzgecAcik} onClick={() => { izgara.suzgecAc(!izgara.suzgecAcik); }}>Süzgeç satırı</Dugme>,
-          }}
+          arac={{ gorunum: izgara.gorunum }}
         />
       </div>
       {seciliDosya !== null && (

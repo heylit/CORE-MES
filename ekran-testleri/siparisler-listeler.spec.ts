@@ -51,8 +51,9 @@ for (const l of LISTELER) {
       const kayar = await kap.evaluate((el) => { el.scrollLeft = 160; return el.scrollLeft; });
       if (kayar > 0) expect(Math.abs(((await ilk.boundingBox())?.x ?? -999) - once), `${l.ilk} başlığı yerinde`).toBeLessThanOrEqual(1);
       await kap.evaluate((el) => { el.scrollLeft = 0; });
-      await page.getByRole('button', { name: 'Süzgeç satırı' }).click();
-      await expect(page.getByRole('searchbox', { name: `${l.ilk} süzgeci` })).toBeVisible();
+      await page.getByRole('button', { name: `${l.ilk} sütunu` }).click();
+      await expect(page.getByRole('searchbox', { name: `${l.ilk} süzgeci` })).toBeFocused();
+      await page.keyboard.press('Escape');
       if (l.yol === '/siparisler/rfq') await expect(kap.getByText('ORN-LISTE-1').first()).toBeVisible();
     }
     expect((await tasmaOlc(page)).belge, 'yatay taşma').toBeLessThanOrEqual(0);

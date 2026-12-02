@@ -10,7 +10,7 @@ import { duzenCoz, useGizliSutunlar, useKayitliGorunumler, useTabloDuzeni } from
 import { FirmaSecici, type SecilenFirma } from './FirmaSecici.tsx';
 
 // 3903-2: satış listeleri (siparişler, teklifler, RFQ) malzeme kataloğu gibi veri ızgarasıdır: sütun genişliği, sırası,
-// sabitleme, gizleme, sütun süzgeç satırı, kayıtlı görünüm ve CSV. Liste sunucuda sayfalanır; süzgeç satırı yüklü sayfada
+// sabitleme, gizleme, sütun süzgeci (başlık menüsünde), kayıtlı görünüm ve CSV. Liste sunucuda sayfalanır; sütun süzgeci yüklü sayfada
 // süzer (sunucu yalnız arama, durum ve firma ile süzer), sayfa boyu 200'e kadar büyütülür.
 export const SAYFA_BOYLARI = [50, 100, 200] as const;
 
@@ -53,7 +53,6 @@ export interface ListeIzgarasi<S> {
 export function useListeIzgarasi<S, E extends object>({
   anahtar, etiket, sutunlar, satirlar, siralama, siralamaDegistir, sayfaBoyu, sayfaBoyuDegistir, gorunum,
 }: Secenekler<S, E>): ListeIzgarasi<S> {
-  const [suzgecAcik, suzgecAcikYaz] = useState(false);
   const [sutunSuzgeci, sutunSuzgeciYaz] = useState<SutunSuzgeci>(BOS_SUZGEC);
   const [gizli, gizle] = useGizliSutunlar(anahtar);
   const [duzen, duzenYaz] = useTabloDuzeni(anahtar);
@@ -69,7 +68,6 @@ export function useListeIzgarasi<S, E extends object>({
     [sutunlar, satirlar, sutunSuzgeci],
   );
   const suzgecli = Object.values(sutunSuzgeci).some((v) => v.trim() !== '');
-  const suzgecSatiri = (acik: boolean) => { suzgecAcikYaz(acik); if (!acik) sutunSuzgeciYaz(BOS_SUZGEC); };
 
   const simdiki = () => ({ ...gorunum.simdiki(), siralama, sayfaBoyu, sutunSuzgeci, gizli: [...gizli], duzen });
   const uygula = (d: unknown) => {
@@ -80,7 +78,6 @@ export function useListeIzgarasi<S, E extends object>({
     if (boy !== (sayfaBoyu ?? SAYFA_BOYLARI[0])) sayfaBoyuDegistir(boy);
     const suzgec = metinKaydi(d.sutunSuzgeci) ? d.sutunSuzgeci : BOS_SUZGEC;
     sutunSuzgeciYaz(suzgec);
-    suzgecAcikYaz(Object.values(suzgec).some((v) => v.trim() !== ''));
     // Hazır görünüm sütun düzenine ve gizli sütunlara dokunmaz; kayıtlı görünüm kendi düzenini geri kurar.
     if (Array.isArray(d.gizli)) {
       const yeni = new Set(d.gizli.filter((a): a is string => typeof a === 'string'));
@@ -95,7 +92,7 @@ export function useListeIzgarasi<S, E extends object>({
     suzgecTemizle: () => { sutunSuzgeciYaz(BOS_SUZGEC); },
     izgara: {
       anahtar,
-      suzgec: suzgecAcik ? { degerler: sutunSuzgeci, degistir: (a, v) => { sutunSuzgeciYaz((o) => ({ ...o, [a]: v })); } } : undefined,
+      suzgec: { degerler: sutunSuzgeci, degistir: (a, v) => { sutunSuzgeciYaz((o) => ({ ...o, [a]: v })); } },
     },
     arac: {
       gorunum: { anahtar },
@@ -107,9 +104,6 @@ export function useListeIzgarasi<S, E extends object>({
               <span className="tc-sp-dar-gizli">Görünümü kaydet</span>
             </Dugme>
           )}
-          <Dugme simge="search" title="Süzgeç satırı" aria-pressed={suzgecAcik} onClick={() => { suzgecSatiri(!suzgecAcik); }}>
-            <span className="tc-sp-dar-gizli">Süzgeç satırı</span>
-          </Dugme>
           <Secim
             etiket="Sayfa boyu" value={String(sayfaBoyu ?? SAYFA_BOYLARI[0])} onChange={(o) => { sayfaBoyuDegistir(Number(o.target.value)); }}
             secenekler={SAYFA_BOYLARI.map((b) => ({ deger: String(b), baslik: `${String(b)} satır` }))}
@@ -125,7 +119,7 @@ export function useListeIzgarasi<S, E extends object>({
       />
     ),
     suzgecNotu: suzgecli
-      ? <p className="tc-sp-soluk tc-sp-suzgec-notu" role="status">Süzgeç satırı bu sayfadaki {satirlar.length} satırda süzer: {suzulmus.length} satır uyuyor.</p>
+      ? <p className="tc-sp-soluk tc-sp-suzgec-notu" role="status">Sütun süzgeci bu sayfadaki {satirlar.length} satırda süzer: {suzulmus.length} satır uyuyor.</p>
       : null,
   };
 }

@@ -5,7 +5,7 @@ import { EMIR_TURU_ADLARI } from '#paylasilan/sozlesme/emir-turleri.ts';
 import type { AcilisSecenekleri, EmirRevizyonu } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import type { UrunRevizyonlariCevabi } from '#paylasilan/sozlesme/rota.ts';
 import { api } from '../../../../ortak/veri/api.ts';
-import { Dugme, DurumKutusu, Girdi, IsaretKutusu, Pencere, Secim, Simge, Tablo, useIzgaraListesi, useTelefon, type Sutun } from '../../../../ortak/arayuz/index.ts';
+import { Dugme, DurumKutusu, Girdi, IsaretKutusu, Pencere, Secim, Simge, Tablo, useIzgaraListesi, type Sutun } from '../../../../ortak/arayuz/index.ts';
 import { sayi, tarih } from '../bicim.ts';
 import type { EkranOzellikleri } from '../sekmeler.ts';
 import { RR_ANAHTARI, usePatlatmaOnizlemesi, type RrDurumu } from '../veri.ts';
@@ -60,10 +60,6 @@ export function UretimEmirleri({ veri, yetki: tamYetki, git, kimlik }: EkranOzel
   const sutunlar = useMemo(() => emirSutunlari(d, sira), [d, sira]);
   const siraDegeri = useMemo(() => siraDegerleri(d), [d]);
   const izgara = useIzgaraListesi({ anahtar: 'recete-rota-uretim-emirleri', sutunlar, satirlar, siraDegeri });
-  const telefon = useTelefon();
-  const suzgecDugmesi = telefon ? undefined : (
-    <Dugme simge="search" title="Sütun süzgeci" aria-pressed={izgara.suzgecAcik} onClick={() => { izgara.suzgecAc(!izgara.suzgecAcik); }}>Süzgeç satırı</Dugme>
-  );
   // Ayrıntının açık durumu tablonundur; başka bölümden seçilerek gelen emir (kimlik), alt emre geçiş ve "Ayrıntıyı kapat" satırın
   // kendi aç-kapa düğmesine basar. Tablo açık satırı dışarıdan almaz; böylece ortak tabloya dokunulmaz.
   const satiriAc = (id: string, ac: boolean): boolean => {
@@ -141,7 +137,7 @@ export function UretimEmirleri({ veri, yetki: tamYetki, git, kimlik }: EkranOzel
           bosMesaj={izgara.suzuluyor ? 'Sütun süzgeciyle eşleşen emir yok' : 'Bu süzgeçte emir yok.'}
           bosEylem={izgara.suzuluyor ? <Dugme simge="x" onClick={izgara.suzgeciTemizle}>Süzgeci temizle</Dugme> : undefined}
           siralama={izgara.siralama} siralamaDegistir={izgara.siralamaDegistir} izgara={izgara.izgara}
-          arac={{ gorunum: izgara.gorunum, csv: { ad: 'recete-rota-uretim-emirleri', satirlar: izgara.satirlar }, sag: suzgecDugmesi }}
+          arac={{ gorunum: izgara.gorunum, csv: { ad: 'recete-rota-uretim-emirleri', satirlar: izgara.satirlar } }}
         />
       </div>
     </div>

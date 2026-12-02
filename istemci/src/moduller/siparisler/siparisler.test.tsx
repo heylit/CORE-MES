@@ -2923,19 +2923,22 @@ describe('Sipariş formu tek akış ve özet (3903 E)', () => {
 describe('Satış listeleri veri ızgarası (3903-2)', () => {
   afterEach(() => { tabloTercihleriniSifirla(); });
 
-  it('sipariş listesi ızgaradır: sütun menüsü ve genişlik tutamağı var; süzgeç satırı yüklü sayfada süzer; sayfa boyu isteğe gider', async () => {
+  it('sipariş listesi ızgaradır: sütun menüsü ve genişlik tutamağı var; başlık menüsündeki süzgeç yüklü sayfada süzer; sayfa boyu isteğe gider', async () => {
     const istekler = sunucuKur(OKUYUCU);
     ac('/siparisler');
     await screen.findByText('SS-2026-0005');
     expect(screen.getByRole('button', { name: 'Firma sütunu' })).toBeTruthy();
     expect(screen.getByRole('separator', { name: 'Firma sütun genişliği' })).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Süzgeç satırı' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Firma sütunu' }));
     fireEvent.change(screen.getByRole('searchbox', { name: 'Firma süzgeci' }), { target: { value: 'musteri b' } });
+    fireEvent.keyDown(screen.getByRole('searchbox', { name: 'Firma süzgeci' }), { key: 'Enter' });
     await waitFor(() => expect(screen.queryByText('SS-2026-0005')).toBeNull());
     expect(screen.getByText('SS-2026-0006')).toBeTruthy();
     expect(screen.getByText(/bu sayfadaki 2 satırda süzer: 1 satır uyuyor/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Sipariş sütunu' }));
     fireEvent.change(screen.getByRole('searchbox', { name: 'Sipariş süzgeci' }), { target: { value: 'yok-boyle' } });
-    expect(await screen.findByText('Süzgeç satırına uyan sipariş yok.')).toBeTruthy();
+    fireEvent.keyDown(screen.getByRole('searchbox', { name: 'Sipariş süzgeci' }), { key: 'Enter' });
+    expect(await screen.findByText('Sütun süzgecine uyan sipariş yok.')).toBeTruthy();
     fireEvent.change(screen.getByRole('combobox', { name: 'Sayfa boyu' }), { target: { value: '100' } });
     await waitFor(() => expect(istekler.some((i) => i.yol.startsWith('/siparisler?') && i.yol.includes('sayfaBoyu=100'))).toBe(true));
   });

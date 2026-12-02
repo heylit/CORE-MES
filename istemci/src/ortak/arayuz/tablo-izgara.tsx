@@ -2,10 +2,12 @@ import { useLayoutEffect, useRef, useState, type DragEvent, type KeyboardEvent, 
 import type { Siralama } from '../veri/liste-durumu.ts';
 import type { SutunSabiti, TabloDuzeni } from '../veri/tablo-tercihi.ts';
 import { Menu, type MenuOgesi } from './Menu.tsx';
+import { Simge } from './Simge.tsx';
 
 // 3881: veri ızgarası. Tabloya `izgara` verilince yana kayan (kaydir) tabloda sütun genişliği sürükleyerek, sütun sırası
 // sürükleyerek ya da başlık menüsüyle, sabitleme başlık menüsüyle değişir; düzen tabloya göre tarayıcıda saklanır.
-// Sütun süzgeç satırı denetimlidir: değerleri ekran tutar ve `sutunSuzgeciUygula` ile bütün listeye (sayfalamadan önce) uygular.
+// Sütun süzgeci başlık menüsünün üstündeki girdidir (ayrı satır yok, 4133); denetimlidir: değerleri ekran tutar ve
+// `sutunSuzgeciUygula` ile bütün listeye (sayfalamadan önce) uygular. Süzülen sütunun başlığında süzgeç işareti çıkar.
 export interface TabloIzgarasi {
   // Düzenin saklandığı tablo adı (ekranlar arasında tekil).
   anahtar: string;
@@ -13,7 +15,7 @@ export interface TabloIzgarasi {
   gizle?: (sutun: string) => void;
   // Sütun anahtarı -> menü metni ("Türe göre grupla"); seçilince ekran gruplamayı değiştirir.
   grupla?: { secenekler: Readonly<Record<string, string>>; sec: (sutun: string) => void };
-  // Verilince başlığın altında sütun süzgeç satırı çizilir.
+  // Verilince süzülebilen her sütunun başlık menüsünde süzgeç girdisi çıkar.
   suzgec?: { degerler: Readonly<Record<string, string>>; degistir: (sutun: string, deger: string) => void };
 }
 
@@ -81,7 +83,7 @@ export function sutunSuzgeciUygula<S, T extends { anahtar: string }>(
 }
 
 // Genişlik verilmiş sütun varsa tablo sabit düzene geçer: önce doğal genişlikler ölçülür, saklananlar üstüne yazılır.
-// Birden çok sabit sütunun yapışık kenarı öncekilerin genişliğinden hesaplanır; sütun süzgeç satırı başlığın altına yapışır.
+// Birden çok sabit sütunun yapışık kenarı öncekilerin genişliğinden hesaplanır.
 export function useIzgaraOlcusu(kap: RefObject<HTMLDivElement | null>, etkin: boolean, duzen: TabloDuzeni, imza: string, satirlar: unknown): void {
   useLayoutEffect(() => {
     const el = kap.current;
@@ -143,12 +145,6 @@ function yapisikKenarlar(kap: HTMLElement, tablo: HTMLTableElement, basliklar: r
   };
   yan(basliklar.filter((th) => th.classList.contains('tc-tablo-sabit-sol')), 'left');
   yan(basliklar.filter((th) => th.classList.contains('tc-tablo-sabit-sag')).reverse(), 'right');
-  const ilkSatir = basliklar[0]?.parentElement;
-  const suzgec = tablo.querySelector<HTMLTableRowElement>(':scope > thead > tr.tc-tablo-suzgec');
-  if (ilkSatir && suzgec) {
-    const ust = `${String(ilkSatir.getBoundingClientRect().height)}px`;
-    for (const th of suzgec.children) (th as HTMLElement).style.setProperty('top', ust);
-  }
 }
 
 // Başlığın sağ kenarındaki tutamak: sürükleyince genişlik canlı değişir, bırakınca saklanır; çift tık içeriğe sığdırır.
@@ -243,12 +239,16 @@ export interface BaslikMenusuSecenekleri {
   sigdir: () => void;
   gizle?: () => void;
   grupla?: { metin: string; sec: () => void };
+  // Sütun süzgeci: menünün üstünde girdi; dolu süzgeç menüde "Süzgeci temizle" öğesi de verir.
+  suzgec?: { deger: string; degistir: (deger: string) => void };
   // Sabitlenince yerinde durmayacak taraf (yapışık pay dolu ya da dar ekranda sağ sütun yapışmaz): öğe pasif görünür.
   sigmaz?: { sol: boolean; sag: boolean };
 }
 
 export function baslikMenusuOgeleri(m: BaslikMenusuSecenekleri): MenuOgesi[] {
   const o: MenuOgesi[] = [];
+  const sz = m.suzgec;
+  if (sz && sz.deger !== '') o.push({ anahtar: 'suzgec-temizle', baslik: 'Süzgeci temizle', simge: 'x', sec: () => { sz.degistir(''); } });
   if (m.siralanir && m.siralamaDegistir) {
     const d = m.siralamaDegistir;
     o.push({ anahtar: 'artan', baslik: 'Artan sırala', simge: 'up', sec: () => { d({ alan: m.sutun, yon: 'artan' }); } });
@@ -285,10 +285,27 @@ export function sabitSigmaz(oge: HTMLElement): { sol: boolean; sag: boolean } | 
 export function BaslikMenusu(m: BaslikMenusuSecenekleri) {
   const [sigmaz, sigmazYaz] = useState<{ sol: boolean; sag: boolean } | undefined>(undefined);
   const olc = (o: { currentTarget: HTMLElement }) => { sigmazYaz(sabitSigmaz(o.currentTarget)); };
+  const sz = m.suzgec;
   return (
     <span className="tc-tablo-sutun-menu" onPointerDownCapture={olc} onKeyDownCapture={olc}>
-      <Menu etiket={`${m.baslik} sütunu`} ogeler={baslikMenusuOgeleri({ ...m, sigmaz })} />
+      <Menu
+        etiket={`${m.baslik} sütunu`} ogeler={baslikMenusuOgeleri({ ...m, sigmaz })}
+        ust={sz ? () => <SutunSuzgeci baslik={m.baslik} deger={sz.deger} degistir={sz.degistir} /> : undefined}
+      />
     </span>
+  );
+}
+
+// Menü açılınca odak girdidedir; yazdıkça liste süzülür, Enter ya da Esc menüyü kapatır, süzgeç kalır.
+function SutunSuzgeci({ baslik, deger, degistir }: { baslik: string; deger: string; degistir: (deger: string) => void }) {
+  return (
+    <label className="tc-tablo-menu-suzgec">
+      <Simge ad="search" boyut="k" />
+      <input
+        type="search" className="tc-tablo-suzgec-girdi" aria-label={`${baslik} süzgeci`} placeholder="Bu sütunda süz" data-ilk-odak
+        value={deger} onChange={(o) => { degistir(o.target.value); }}
+      />
+    </label>
   );
 }
 

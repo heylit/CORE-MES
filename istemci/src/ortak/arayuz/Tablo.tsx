@@ -44,7 +44,7 @@ export interface Sutun<S> {
   kartRozet?: boolean;
   // 3748: listedeki bütün satırlarda boşsa (null, undefined, '') sütun çizilmez; CSV'de kalır.
   bossaGizle?: boolean;
-  // 3881: ızgaranın sütun süzgeç satırında bu sütunun girdisi yoktur (metni sayfaya göre gelen sütun).
+  // 3881: bu sütunun başlık menüsünde süzgeç girdisi yoktur (metni sayfaya göre gelen sütun).
   suzgecsiz?: boolean;
 }
 
@@ -61,7 +61,9 @@ export interface TabloAraci<S> {
   // Ekranda görünen satırlar aktarılır; sayfalı listede bütün liste isteniyorsa `satirlar` verilir.
   csv?: { ad: string; satirlar?: readonly S[] };
   sag?: ReactNode;
-  // 3748: "Görünüm" menüsü: satır aralığı (bütün tablolar) ve bu tablonun sütunları. `anahtar` gizlenen sütunların saklandığı
+  // 4133: araç satırının solunda ekranın kendi süzgeç çipleri ve sayacı; tablo üstü tek satır kalsın diye burada çizilir.
+  sol?: ReactNode;
+  // 3748: "Görünüm" menüsü (4133'ten beri tek "Tablo seçenekleri" menüsünün bölümü): satır aralığı (bütün tablolar) ve bu tablonun sütunları. `anahtar` gizlenen sütunların saklandığı
   // tablo adıdır (ekranlar arasında tekil). İlk sütun gizlenmez; gizlenen sütun CSV'de kalır.
   // 3797: `gruplar` verilince menüde "Grupla" seçimi çıkar (Yok + seçenekler); seçim tabloya göre saklanır, ilk açılışta
   // `varsayilanGrup` (verilmezse Yok) geçer. Tabloya ayrıca `grup` verilmişse o geçerlidir, seçim çıkmaz.
@@ -159,7 +161,7 @@ interface Ozellikler<S> {
   // 3797: verilince satırın solunda açma oku çıkar; açılan satırın altında tam genişlikte bu içerik durur (kalem alt tablosu gibi).
   // null dönen satırda ok yoktur. `satirSec` verilmemişse satıra basmak da açar ve kapatır.
   ayrinti?: (satir: S) => ReactNode;
-  // 3881: veri ızgarası (sütun genişliği, sırası, sabitleme, başlık menüsü, sütun süzgeç satırı); yalnız yana kayan tabloda etkilidir.
+  // 3881: veri ızgarası (sütun genişliği, sırası, sabitleme, başlık menüsü ve içindeki sütun süzgeci); yalnız yana kayan tabloda etkilidir.
   izgara?: TabloIzgarasi;
 }
 
@@ -224,9 +226,12 @@ export function tabloCsvSatirlari<S>(sutunlar: readonly Sutun<S>[], satirlar: re
 const GRUPSUZ = 'yok';
 const YOGUNLUK_SECENEKLERI: readonly [Yogunluk | null, string][] = [[null, 'Cihaza göre'], ['rahat', 'Rahat'], ['yogun', 'Yoğun']];
 
-function GorunumMenusu<S>({ sutunlar, gizli, gizle, gruplar, grupSecili, grupSec }: {
+// 4133: araç satırının sağında tek 3 nokta "Tablo seçenekleri": CSV indirme, satır aralığı, gruplama ve sütunlar.
+// `gorunum` verilmemiş tabloda yalnız CSV çıkar.
+function TabloSecenekleri<S>({ sutunlar, gizli, gizle, gruplar, grupSecili, grupSec, gorunum, csv }: {
   sutunlar: readonly Sutun<S>[]; gizli: ReadonlySet<string>; gizle: (anahtar: string, gizli: boolean) => void;
   gruplar: readonly TabloGrupSecenegi<S>[]; grupSecili: string; grupSec: (secim: string) => void;
+  gorunum: boolean; csv?: { pasif: boolean; indir: () => void };
 }) {
   const [yogunluk, yogunlukYaz] = useYogunluk();
   const kok = useRef<HTMLDetailsElement>(null);
@@ -240,18 +245,27 @@ function GorunumMenusu<S>({ sutunlar, gizli, gizle, gruplar, grupSecili, grupSec
     document.addEventListener('keydown', tus);
     return () => { document.removeEventListener('pointerdown', dis); document.removeEventListener('keydown', tus); };
   }, [acik]);
-  const secilir = sutunlar.filter((s, i) => i > 0 && s.baslik !== '');
+  const secilir = gorunum ? sutunlar.filter((s, i) => i > 0 && s.baslik !== '') : [];
   const kimlik = useId();
   return (
-    <details ref={kok} className="tc-tablo-gorunum" open={acik} onToggle={(o) => { acikYaz(o.currentTarget.open); }}>
-      <summary className="tc-dugme tc-dugme-ikincil tc-dugme-normal"><Simge ad="eye" boyut="k" /> Görünüm</summary>
-      <div className="tc-tablo-gorunum-panel">
-        <fieldset>
-          <legend>Satır aralığı</legend>
-          {YOGUNLUK_SECENEKLERI.map(([d, b]) => (
-            <label key={b}><input type="radio" name="tc-tablo-yogunluk" checked={yogunluk === d} onChange={() => { yogunlukYaz(d); }} /> {b}</label>
-          ))}
-        </fieldset>
+    <details
+      ref={kok} className="tc-tablo-gorunum" open={acik} onToggle={(o) => { acikYaz(o.currentTarget.open); }}
+      // Esc açılır açılmaz da kapatır: belge dinleyicisi açılış olayından sonra bağlanır, araya basılan Esc kaçıyordu.
+      onKeyDown={(o) => { if (o.key === 'Escape' && o.currentTarget.open) { o.currentTarget.open = false; acikYaz(false); o.currentTarget.querySelector('summary')?.focus(); } }}
+    >
+      <summary className="tc-dugme tc-dugme-ikincil tc-dugme-normal" aria-label="Tablo seçenekleri" title="Tablo seçenekleri"><Simge ad="more" /></summary>
+      <div className="tc-tablo-gorunum-panel" role="group" aria-label="Tablo seçenekleri">
+        {csv && (
+          <Dugme simge="download" disabled={csv.pasif} onClick={() => { csv.indir(); acikYaz(false); }}>CSV dışa aktar</Dugme>
+        )}
+        {gorunum && (
+          <fieldset>
+            <legend>Satır aralığı</legend>
+            {YOGUNLUK_SECENEKLERI.map(([d, b]) => (
+              <label key={b}><input type="radio" name="tc-tablo-yogunluk" checked={yogunluk === d} onChange={() => { yogunlukYaz(d); }} /> {b}</label>
+            ))}
+          </fieldset>
+        )}
         {gruplar.length > 0 && (
           <fieldset>
             <legend>Grupla</legend>
@@ -278,10 +292,11 @@ function AracCubugu<S>({ arac, sutunlar, satirlar, gizli, gizle, grupSecili, gru
   gizli: ReadonlySet<string>; gizle: (anahtar: string, gizli: boolean) => void;
   grupSecili: string; grupSec: (secim: string) => void; grupSecilir: boolean;
 }) {
-  const { arama, suzgec, csv, sag, gorunum } = arac;
+  const { arama, suzgec, csv, sag, sol, gorunum } = arac;
   const aktarilan = csv?.satirlar ?? satirlar;
   return (
     <div className="tc-tablo-arac">
+      {sol}
       {arama && (
         <div className="tc-tablo-arama">
           <Girdi
@@ -302,17 +317,18 @@ function AracCubugu<S>({ arac, sutunlar, satirlar, gizli, gizle, grupSecili, gru
       {(csv || sag || gorunum) && (
         <div className="tc-tablo-arac-sag">
           {sag}
-          {gorunum && <GorunumMenusu sutunlar={sutunlar} gizli={gizli} gizle={gizle} gruplar={grupSecilir ? (gorunum.gruplar ?? []) : []} grupSecili={grupSecili} grupSec={grupSec} />}
-          {csv && (
-            <Dugme
-              simge="download" disabled={aktarilan.length === 0}
-              onClick={() => {
-                const { basliklar, satirlar: veri } = tabloCsvSatirlari(sutunlar, aktarilan);
-                csvIndir(csv.ad, basliklar, veri);
+          {(gorunum || csv) && (
+            <TabloSecenekleri
+              sutunlar={sutunlar} gizli={gizli} gizle={gizle} gruplar={gorunum && grupSecilir ? (gorunum.gruplar ?? []) : []}
+              grupSecili={grupSecili} grupSec={grupSec} gorunum={gorunum !== undefined}
+              csv={csv && {
+                pasif: aktarilan.length === 0,
+                indir: () => {
+                  const { basliklar, satirlar: veri } = tabloCsvSatirlari(sutunlar, aktarilan);
+                  csvIndir(csv.ad, basliklar, veri);
+                },
               }}
-            >
-              CSV
-            </Dugme>
+            />
           )}
         </div>
       )}
@@ -448,7 +464,7 @@ export function Tablo<S>({
   const kap = useRef<HTMLDivElement>(null);
   const [kart, kartYaz] = useState(false);
   const kaydirma = useSatirKaydirma(kart && satirEylemi !== undefined);
-  useIzgaraOlcusu(kap, izgaraEtkin && !kart, duzen, `${sutunlar.map((s) => s.anahtar).join(',')}|${String(izgara?.suzgec !== undefined)}|${yogunluk ?? ''}`, satirlar);
+  useIzgaraOlcusu(kap, izgaraEtkin && !kart, duzen, `${sutunlar.map((s) => s.anahtar).join(',')}|${yogunluk ?? ''}`, satirlar);
   const imzalar = useRef<Map<string, string | null> | null>(null);
   const topluAcik = toplu !== undefined && toplu.eylemler.length > 0 && etkiAcik('toplu-islem');
   const [secili, seciliYaz] = useState<ReadonlySet<string>>(() => new Set());
@@ -557,7 +573,10 @@ export function Tablo<S>({
   if (bos && yukleniyor) {
     return <>{ust}{etkiAcik('tablo-iskelet') ? <TabloIskeleti etiket={etiket} sutunlar={sutunlar} /> : <DurumKutusu durum="yukleniyor" />}</>;
   }
-  if (bos) return <>{ust}<DurumKutusu durum="bos" mesaj={bosMesaj}>{bosEylem}</DurumKutusu>{alt}</>;
+  // Sütun süzgeci hiçbir satıra uymazsa başlık (ve açık süzgeç menüsü) yerinde kalır; boş iletisi gövdede çıkar (4133).
+  // Izgara yalnız kaydırma kipinde etkindir; kart kipinde süzgeç yoktur, ayrıca denetlenmez.
+  const suzgecBos = bos && izgaraEtkin && Object.values(izgara.suzgec?.degerler ?? {}).some((d) => d.trim() !== '');
+  if (bos && !suzgecBos) return <>{ust}<DurumKutusu durum="bos" mesaj={bosMesaj}>{bosEylem}</DurumKutusu>{alt}</>;
 
   const sabitSinif = (s: Sutun<S>) => (kaydir && s.sabit ? `tc-tablo-sabit-${s.sabit}` : undefined);
   const siralanan = siralamaDegistir ? sutunlar.filter((s) => s.sirala) : [];
@@ -569,6 +588,9 @@ export function Tablo<S>({
     return <span className="tc-tablo-sirasiz"><Simge ad="sort" boyut="k" /></span>;
   };
 
+  // Başlıksız, CSV'ye girmeyen (eylem, simge) ve süzgeçsiz işaretli sütun süzülmez.
+  const suzulebilir = (s: Sutun<S>) => s.baslik !== '' && s.csv !== false && !s.suzgecsiz;
+  const suzuluyor = (s: Sutun<S>) => izgaraEtkin && suzulebilir(s) && (izgara?.suzgec?.degerler[s.anahtar] ?? '').trim() !== '';
   const izgaraMenusu = (s: Sutun<S>, i: number) => {
     if (!izgara) return null;
     const komsu = (yon: -1 | 1) => {
@@ -578,6 +600,7 @@ export function Tablo<S>({
     const gizle = izgara.gizle ? () => { izgara.gizle?.(s.anahtar); }
       : arac?.gorunum ? () => { sutunGizle(s.anahtar, true); } : undefined;
     const grupMetni = izgara.grupla?.secenekler[s.anahtar];
+    const sz = izgara.suzgec;
     return (
       <BaslikMenusu
         baslik={s.baslik} sutun={s.anahtar} ilk={s.anahtar === tumSutunlar[0]?.anahtar} sabit={s.sabit}
@@ -589,6 +612,7 @@ export function Tablo<S>({
         sigdir={() => { duzenYaz(duzenGenislik(duzen, s.anahtar, null)); }}
         gizle={gizle}
         grupla={grupMetni !== undefined && izgara.grupla ? { metin: grupMetni, sec: () => { izgara.grupla?.sec(s.anahtar); } } : undefined}
+        suzgec={sz && suzulebilir(s) ? { deger: sz.degerler[s.anahtar] ?? '', degistir: (d) => { sz.degistir(s.anahtar, d); } } : undefined}
       />
     );
   };
@@ -753,12 +777,14 @@ export function Tablo<S>({
                     aria-label={ac ? s.baslik : undefined}
                     className={[s.hizala === 'sag' && 'tc-tablo-sag', sabitSinif(s)].filter(Boolean).join(' ') || undefined}
                     aria-sort={siralanir ? (y ? ARIA_SIRA[y] : 'none') : undefined}
+                    data-suzuluyor={suzuluyor(s) || undefined}
                     {...(ac ? surukleme(s.anahtar, s.anahtar !== tumSutunlar[0]?.anahtar && !s.sabit) : {})}
                   >
                     {ac ? (
                       <>
                         <span className="tc-tablo-baslik-ic">
                           {baslik}
+                          {suzuluyor(s) && <span className="tc-tablo-suzuluyor" title="Süzülüyor"><Simge ad="search" boyut="k" /><span className="tc-gizli-etiket">süzülüyor</span></span>}
                           {izgaraMenusu(s, i)}
                         </span>
                         <GenislikTutamagi
@@ -771,25 +797,11 @@ export function Tablo<S>({
                 );
               })}
             </tr>
-            {izgaraEtkin && !kart && izgara.suzgec && (
-              <tr className="tc-tablo-suzgec">
-                {topluAcik && <th scope="col" className="tc-tablo-sec"><span className="tc-gizli-etiket">Süzgeç</span></th>}
-                {acilir && <th scope="col" className="tc-tablo-ac" />}
-                {sutunlar.map((s) => (
-                  <th key={s.anahtar} scope="col" data-sutun={s.anahtar} className={sabitSinif(s)}>
-                    {s.baslik !== '' && s.csv !== false && !s.suzgecsiz && (
-                      <input
-                        type="search" className="tc-tablo-suzgec-girdi" aria-label={`${s.baslik} süzgeci`} placeholder="Süz" size={1}
-                        value={izgara.suzgec?.degerler[s.anahtar] ?? ''}
-                        onChange={(o) => { izgara.suzgec?.degistir(s.anahtar, o.target.value); }}
-                      />
-                    )}
-                  </th>
-                ))}
-              </tr>
-            )}
           </thead>
           <tbody>
+            {suzgecBos && (
+              <tr className="tc-tablo-bos-satir"><td colSpan={sutunSayisi}><DurumKutusu durum="bos" mesaj={bosMesaj}>{bosEylem}</DurumKutusu></td></tr>
+            )}
             {ogeler.map((o) => (o.tur === 'satir' ? satirCiz(o.satir) : grupCiz(o.yol, o.satirlar)))}
           </tbody>
         </table>

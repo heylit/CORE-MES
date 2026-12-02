@@ -14,6 +14,7 @@
   box-shadow: var(--shadow);
 }
 .tc-menu:focus { outline: none; }
+.tc-menu-ogeler { display: flex; flex-direction: column; gap: var(--pay-ince); }
 .tc-menu-oge {
   display: flex; align-items: center; gap: var(--b-3);
   min-height: var(--dokunma); padding: var(--b-2) var(--b-3);

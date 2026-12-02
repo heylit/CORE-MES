@@ -43,9 +43,9 @@ describe('Malzemeler ızgarası', () => {
     const tablo = screen.getByRole('table', { name: 'Malzemeler' });
     expect(within(tablo).getByText('ORN çubuk')).toBeTruthy();
     expect(within(tablo).getByText('ORN levha')).toBeTruthy();
-    // Sütun başı menüsü (3881 ızgarası) ve Süzgeç satırı düğmesi.
+    // Sütun başı menüsü (3881 ızgarası); sütun süzgeci bu menüdedir, ayrı düğme yoktur (4133).
     expect(within(tablo).getByRole('button', { name: 'Malzeme sütunu' })).toBeTruthy();
-    expect(screen.getByRole('button', { name: /Süzgeç satırı/ })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /Süzgeç satırı/ })).toBeNull();
 
     fireEvent.click(within(screen.getByRole('group', { name: 'Kategori' })).getByRole('button', { name: 'Çelik' }));
     expect(V.mcat).toBe('Çelik');

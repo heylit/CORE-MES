@@ -2,7 +2,7 @@ import { useMemo, useState, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import type { OeeCevabi, OeeOlcusu } from '#paylasilan/sozlesme/oee.ts';
 import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
-import { Dugme, DurumKutusu, Girdi, Kart, Rozet, SayiKarti, Sekmeler, Tablo, useIzgaraListesi, useTelefon, type Sutun } from '../../ortak/arayuz/index.ts';
+import { Dugme, DurumKutusu, Girdi, Kart, Rozet, SayiKarti, Sekmeler, Tablo, useIzgaraListesi, type Sutun } from '../../ortak/arayuz/index.ts';
 import type { TabloGrubu } from '../../ortak/arayuz/Tablo.tsx';
 import { ApiHatasi, api } from '../../ortak/veri/api.ts';
 import { anahtarlar } from './anahtarlar.ts';
@@ -171,10 +171,6 @@ function Liste({ veri }: { veri: OeeCevabi }) {
   const gruplamaSec = (g: Gruplama) => { gruplamaSakla(g); sonGruplama = g; };
   const grup = useMemo(() => grubu(veri, gruplama), [veri, gruplama]);
   const izgara = useIzgaraListesi({ anahtar: IZGARA, sutunlar: sut, satirlar: tumu, siraDegeri: SIRA_DEGERLERI });
-  const telefon = useTelefon();
-  const suzgecDugmesi = telefon ? undefined : (
-    <Dugme simge="search" title="Sütun süzgeci" aria-pressed={izgara.suzgecAcik} onClick={() => { izgara.suzgecAc(!izgara.suzgecAcik); }}>Süzgeç satırı</Dugme>
-  );
   return (
     <div className="tc-oee-liste">
       <Sekmeler etiket="Grupla" sekmeler={GRUPLAMALAR} secili={gruplama} sec={gruplamaSec} />
@@ -182,7 +178,7 @@ function Liste({ veri }: { veri: OeeCevabi }) {
         bosMesaj={izgara.suzuluyor ? 'Sütun süzgeciyle eşleşen makine yok' : 'Görebileceğin istasyonda makine yok'}
         bosEylem={izgara.suzuluyor ? <Dugme simge="x" onClick={izgara.suzgeciTemizle}>Süzgeci temizle</Dugme> : undefined}
         siralama={izgara.siralama} siralamaDegistir={izgara.siralamaDegistir} izgara={izgara.izgara} grup={grup}
-        arac={{ gorunum: izgara.gorunum, csv: { ad: 'oee-makineler', satirlar: izgara.satirlar }, sag: suzgecDugmesi }} />
+        arac={{ gorunum: izgara.gorunum, csv: { ad: 'oee-makineler', satirlar: izgara.satirlar } }} />
     </div>
   );
 }

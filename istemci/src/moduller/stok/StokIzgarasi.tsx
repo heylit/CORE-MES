@@ -5,7 +5,7 @@ import { duzenCoz, useKayitliGorunumler, useTabloDuzeni } from '../../ortak/veri
 import '../../ortak/arayuz/gorunum-sekmeleri.css';
 
 // 3911 b: Stok Merkezi listeleri Malzeme Kataloğu'nun veri ızgarasıyla (3881) çizilir: her genişlikte tablo, sütun başı
-// menüsü, genişlik ve sıra, üstte kayıtlı görünümler, araç çubuğunda Süzgeç satırı, Sütunlar ve CSV. Hazır görünümler
+// menüsü (sütun süzgeci dahil), genişlik ve sıra, üstte kayıtlı görünümler, araç çubuğunda Sütunlar ve CSV. Hazır görünümler
 // ekranın kendi süzgecini kurar (istemcide ya da sunucuda); kayıtlı görünüm ayrıca sütun süzgecini ve düzeni saklar.
 
 type TabloOzellikleri<S> = Parameters<typeof Tablo<S>>[0];
@@ -24,7 +24,7 @@ type Ozellikler<S> = Omit<TabloOzellikleri<S>, 'kip' | 'izgara'> & {
   // Düzenin ve kayıtlı görünümlerin saklandığı tablo adı (ekranlar arasında tekil, `stok:` önekli).
   anahtar: string;
   gorunumler?: StokGorunumleri;
-  // Sunucuda sayfalanan listede sütun süzgeci yalnız görünen sayfayı süzerdi; bu listelerde süzgeç satırı yoktur.
+  // Sunucuda sayfalanan listede sütun süzgeci yalnız görünen sayfayı süzerdi; bu listelerde başlık menüsünde süzgeç yoktur.
   sayfali?: boolean;
   // Ekranın kendi sütun seçicisi varsa başlık menüsündeki "Gizle" onu kullanır; yoksa tablonun Görünüm menüsü.
   gizle?: (sutun: string) => void;
@@ -41,13 +41,11 @@ const metinKaydi = (d: unknown): d is SutunSuzgeci => nesneMi(d) && Object.value
 
 export function StokIzgarasi<S>({ anahtar, gorunumler, sayfali = false, gizle, csvYok = false, arac, sutunlar, satirlar, ...tablo }: Ozellikler<S>) {
   const [duzen, duzenYaz] = useTabloDuzeni(anahtar);
-  const [suzgecAcik, suzgecAcikYaz] = useState(false);
   const [sutunSuzgeci, sutunSuzgeciYaz] = useState<SutunSuzgeci>(BOS);
   const suzulen = useMemo(
     () => (sayfali ? satirlar : sutunSuzgeciUygula(sutunlar.filter((s) => !s.suzgecsiz), satirlar, sutunSuzgeci, (s, r) => String(csvHucresi(s, r) ?? ''))),
     [sayfali, satirlar, sutunlar, sutunSuzgeci],
   );
-  const suzgecSatiri = (acik: boolean) => { suzgecAcikYaz(acik); if (!acik) sutunSuzgeciYaz(BOS); };
   // Süzgeç hiçbir satıra uymazsa tablo boş durumunu (ve süzgeç kutularını) gösterir; ekranın "kayıt yok" iletisi yanıltır.
   const suzgecBosaltti = !sayfali && satirlar.length > 0 && suzulen.length === 0;
   const hazir = gorunumler?.hazir ?? TUMU;
@@ -58,16 +56,10 @@ export function StokIzgarasi<S>({ anahtar, gorunumler, sayfali = false, gizle, c
     if (metinKaydi(d.sutunSuzgeci)) {
       const dolu = Object.values(d.sutunSuzgeci).some((v) => v.trim());
       sutunSuzgeciYaz(dolu ? d.sutunSuzgeci : BOS);
-      if (dolu) suzgecAcikYaz(true);
     }
     // Hazır görünüm düzene dokunmaz; kayıtlı görünüm kendi düzenini geri kurar.
     if (nesneMi(d.duzen)) duzenYaz(duzenCoz(JSON.stringify(d.duzen)));
   };
-  const suzgecDugmesi = !sayfali && (
-    <Dugme simge="search" title="Süzgeç satırı" aria-label="Süzgeç satırı" aria-pressed={suzgecAcik} onClick={() => { suzgecSatiri(!suzgecAcik); }}>
-      <span className="tc-stok-dar-gizli">Süzgeç satırı</span>
-    </Dugme>
-  );
   return (
     <div className="tc-stok-izgara">
       <Sekmeler etiket={`${tablo.etiket} görünümleri`} tablo={anahtar} hazir={hazir} simdiki={simdiki} uygula={uygula} hazirSec={(g) => { uygula({ sayfa: g.deger, sutunSuzgeci: BOS }); }} />
@@ -76,20 +68,19 @@ export function StokIzgarasi<S>({ anahtar, gorunumler, sayfali = false, gizle, c
         sutunlar={sutunlar}
         satirlar={suzulen}
         {...(suzgecBosaltti ? {
-          bosMesaj: 'Süzgeç satırına uyan kayıt yok.',
+          bosMesaj: 'Sütun süzgecine uyan kayıt yok.',
           bosEylem: <Dugme simge="x" onClick={() => { sutunSuzgeciYaz(BOS); }}>Süzgeci temizle</Dugme>,
         } : {})}
         kip="kaydir"
         izgara={{
           anahtar,
           ...(gizle ? { gizle } : {}),
-          ...(suzgecAcik && !sayfali ? { suzgec: { degerler: sutunSuzgeci, degistir: (a: string, v: string) => { sutunSuzgeciYaz((o) => ({ ...o, [a]: v })); } } } : {}),
+          ...(!sayfali ? { suzgec: { degerler: sutunSuzgeci, degistir: (a: string, v: string) => { sutunSuzgeciYaz((o) => ({ ...o, [a]: v })); } } } : {}),
         }}
         arac={{
           ...arac,
           ...(gizle || arac?.gorunum ? {} : { gorunum: { anahtar } }),
           ...(csvYok ? {} : { csv: arac?.csv ?? { ad: anahtar.replace(/[^a-z0-9-]+/giu, '-') } }),
-          sag: <>{arac?.sag}{suzgecDugmesi}</>,
         }}
       />
     </div>

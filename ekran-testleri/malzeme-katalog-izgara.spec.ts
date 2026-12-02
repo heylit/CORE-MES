@@ -79,7 +79,7 @@ test('sütun genişliği sürüklenerek değişir, yeniden açınca kalır; çif
   expect(ag.hatalar).toEqual([]);
 });
 
-test('başlık menüsü sütunu sağa sabitler (dar ekranda öğe pasif); süzgeç satırı başlığın altında listeyi süzer', async ({ page, ag, ac }) => {
+test('başlık menüsü sütunu sağa sabitler (dar ekranda öğe pasif); sütun süzgeci başlık menüsünde listeyi süzer (4133)', async ({ page, ag, ac }) => {
   await ac('/malzemeler');
   await page.getByRole('button', { name: 'Onay sütunu' }).click();
   const sag = page.getByRole('menuitem', { name: 'Sağa sabitle' });
@@ -95,16 +95,29 @@ test('başlık menüsü sütunu sağa sabitler (dar ekranda öğe pasif); süzge
     await sag.click();
     await expect(page.locator(baslik('Onay'))).toHaveClass(/tc-tablo-sabit-sag/);
   }
-  await page.getByRole('button', { name: 'Süzgeç satırı' }).click();
+  // Ayrı süzgeç satırı ve düğmesi yoktur; süzgeç sütunun 3 nokta menüsünün üstündedir, menü açılınca odak girdidedir.
+  await expect(page.getByRole('button', { name: 'Süzgeç satırı' })).toHaveCount(0);
+  await expect(page.locator(`${kap} thead tr`)).toHaveCount(1);
+  await page.getByRole('button', { name: 'Malzeme sütunu' }).click();
   const girdi = page.getByRole('searchbox', { name: 'Malzeme süzgeci' });
-  await expect(girdi).toBeVisible();
-  const ust = await page.locator(`${kap} thead tr:first-child`).boundingBox();
-  const suz = await page.locator(`${kap} thead tr.tc-tablo-suzgec`).boundingBox();
-  expect(Math.abs((suz?.y ?? 0) - ((ust?.y ?? 0) + (ust?.height ?? 0))), 'süzgeç satırı başlığın hemen altında').toBeLessThanOrEqual(1);
-  await girdi.fill('ORNEK Yuvarlak');
+  await expect(girdi).toBeFocused();
+  const kutu = (await page.getByRole('dialog', { name: 'Malzeme sütunu' }).boundingBox())!;
+  const ekran = page.viewportSize()!;
+  expect(kutu.x >= 0 && kutu.x + kutu.width <= ekran.width, 'menü ekrana sığar').toBe(true);
+  await page.keyboard.type('ORNEK Yuvarlak');
   const satirlar = page.locator(`${kap} tbody tr[data-satir]`);
   await expect(satirlar.first()).toContainText('ORNEK Yuvarlak');
   for (const metin of await satirlar.allTextContents()) expect(metin).toContain('ORNEK Yuvarlak');
+  await page.keyboard.press('Enter');
+  await expect(girdi).toHaveCount(0);
+  await expect(page.locator(baslik('Malzeme'))).toHaveAttribute('data-suzuluyor');
+  // Hiçbir satıra uymayan süzgeçte başlık ve açık menü yerinde kalır, yazmak kesilmez.
+  await page.getByRole('button', { name: 'Malzeme sütunu' }).click();
+  await page.keyboard.type('zzz-yok');
+  await expect(page.getByRole('searchbox', { name: 'Malzeme süzgeci' })).toHaveValue('ORNEK Yuvarlakzzz-yok');
+  await expect(page.locator(`${kap} tbody tr.tc-tablo-bos-satir`)).toBeVisible();
+  await page.getByRole('menuitem', { name: 'Süzgeci temizle' }).click();
+  await expect(page.locator(baslik('Malzeme'))).not.toHaveAttribute('data-suzuluyor');
   expect((await tasmaOlc(page)).belge, 'yatay taşma').toBeLessThanOrEqual(0);
   expect(ag.hatalar).toEqual([]);
 });
@@ -112,16 +125,21 @@ test('başlık menüsü sütunu sağa sabitler (dar ekranda öğe pasif); süzge
 test('kayıtlı görünüm saklanır, sayfa yeniden açılınca seçilip süzgeci geri kurar', async ({ page, ag, ac }) => {
   await ac('/malzemeler');
   const gorunumler = page.getByRole('group', { name: 'Kayıtlı görünümler' });
-  await page.getByRole('button', { name: 'Süzgeç satırı' }).click();
+  await page.getByRole('button', { name: 'Malzeme sütunu' }).click();
   await page.getByRole('searchbox', { name: 'Malzeme süzgeci' }).fill('ORNEK Yuvarlak');
+  await page.keyboard.press('Enter');
   await gorunumler.getByRole('button', { name: 'Görünümü kaydet' }).click();
   await page.getByRole('textbox', { name: 'Görünüm adı' }).fill('Yuvarlaklar');
   await page.getByRole('button', { name: 'Kaydet' }).click();
   await page.reload();
   const yeni = page.getByRole('group', { name: 'Kayıtlı görünümler' });
   await yeni.getByRole('button', { name: 'Yuvarlaklar', exact: true }).click();
+  await expect(page.locator(baslik('Malzeme'))).toHaveAttribute('data-suzuluyor');
+  await page.getByRole('button', { name: 'Malzeme sütunu' }).click();
   await expect(page.getByRole('searchbox', { name: 'Malzeme süzgeci' })).toHaveValue('ORNEK Yuvarlak');
+  await page.keyboard.press('Escape');
   await yeni.getByRole('button', { name: 'Tümü' }).click();
+  await page.getByRole('button', { name: 'Malzeme sütunu' }).click();
   await expect(page.getByRole('searchbox', { name: 'Malzeme süzgeci' })).toHaveValue('');
   expect((await tasmaOlc(page)).belge, 'yatay taşma').toBeLessThanOrEqual(0);
   expect(ag.hatalar).toEqual([]);

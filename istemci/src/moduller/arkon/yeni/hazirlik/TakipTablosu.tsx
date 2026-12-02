@@ -168,7 +168,7 @@ function SutunSecici({ gizli, gizliYaz, sorunluGizli }: { gizli: ReadonlySet<Sut
 
 // 3884 A: veri ızgarası (Malzeme Kataloğu ile aynı ortak Tablo). Emir satırı ve altında operasyon satırları aynı sütunlardadır;
 // Seç, Emir · adım ve Durum sabit, başlık tek satır; sütun genişliği, sırası ve sabitleme başlık menüsünden, düzen tarayıcıda.
-// Süzgeç satırına yazılan metin emir ya da operasyon satırında aranır; eşleşen operasyonu olan emir açık gelir.
+// Sütun süzgecine (başlık menüsü) yazılan metin emir ya da operasyon satırında aranır; eşleşen operasyonu olan emir açık gelir.
 const IZGARA = 'arkon-hazirlik-takip';
 type SutunSuzgeci = Readonly<Record<string, string>>;
 const BOS_SUZGEC: SutunSuzgeci = {};
@@ -211,7 +211,6 @@ export function TakipTablosu({
   const [gizli, gizliYaz] = useState<ReadonlySet<SutunAnahtari>>(gizliYukle);
   const gizliKaydet = (g: ReadonlySet<SutunAnahtari>) => { gizliYaz(g); try { window.localStorage.setItem(GIZLI_ANAHTARI, gizliYazi(g)); } catch { /* tarayıcı saklamıyorsa bu oturumda kalır */ } };
   const gorunenSecenekler = SUTUNLAR.filter((k) => !gizli.has(k.anahtar));
-  const [suzgecAcik, suzgecAcikYaz] = useState(false);
   const [sutunSuzgeci, sutunSuzgeciYaz] = useState<SutunSuzgeci>(BOS_SUZGEC);
   const [duzen, duzenYaz] = useTabloDuzeni(IZGARA);
   const opBilgileri = (satirlar: readonly TakipSatiri[]): OpBilgisi[] => satirlar.map((s) => {
@@ -564,14 +563,13 @@ export function TakipTablosu({
     if (p) ac(p, undefined, [...document.querySelectorAll<HTMLElement>('tr[data-satir]')].find((el) => el.dataset.satir === r.anahtar));
   };
   const suzgecDegistir = (a: string, d: string) => { sutunSuzgeciYaz((o) => ({ ...o, [a]: d })); };
-  const suzgecSatiri = (on: boolean) => { suzgecAcikYaz(on); if (!on) sutunSuzgeciYaz(BOS_SUZGEC); };
   // Kayıtlı görünüm: iş durumu, sütun süzgeci, gizli sütunlar ve sütun düzeni.
   const simdikiGorunum = () => ({ suz, sutunSuzgeci, gizli: JSON.parse(gizliYazi(gizli)) as unknown, duzen });
   const gorunumUygula = (d: unknown) => {
     if (typeof d !== 'object' || d === null) return;
     const g = d as Record<string, unknown>;
     if (typeof g.suz === 'string') suzYaz(takipSuzgeciOku(g.suz));
-    if (metinKaydi(g.sutunSuzgeci)) { sutunSuzgeciYaz(g.sutunSuzgeci); suzgecAcikYaz(Object.values(g.sutunSuzgeci).some((x) => x.trim())); }
+    if (metinKaydi(g.sutunSuzgeci)) sutunSuzgeciYaz(g.sutunSuzgeci);
     if (Array.isArray(g.gizli)) gizliKaydet(gizliOku(JSON.stringify(g.gizli)));
     if (typeof g.duzen === 'object' && g.duzen !== null) duzenYaz(duzenCoz(JSON.stringify(g.duzen)));
   };
@@ -601,7 +599,6 @@ export function TakipTablosu({
       {emirler.length === 0 ? <p className="tc-ay2-soluk tc-ay2-bos-satir">{paketler.length ? 'Bu durumda iş yok.' : 'Paket yok.'}</p> : null}
       <div className="tc-ay2-takip-ust">
         <SutunSecici gizli={gizli} gizliYaz={gizliKaydet} sorunluGizli={sorunluGizli} />
-        <Dugme simge="search" title="Süzgeç satırı" aria-label="Süzgeç satırı" aria-pressed={suzgecAcik} onClick={() => suzgecSatiri(!suzgecAcik)}><span className="tc-ay2-takip-dar-gizli">Süzgeç satırı</span></Dugme>
         {emirler.length > 1 ? (
           <button
             type="button" className="tc-ay2-takip-hepsi" aria-pressed={hepsiAcik} aria-label={hepsiAcik ? 'Operasyonları kapat' : 'Bütün operasyonları aç'}
@@ -624,7 +621,7 @@ export function TakipTablosu({
             izgara={{
               anahtar: IZGARA,
               gizle: (a) => { if (SUTUNLAR.some((k) => k.anahtar === a)) gizliKaydet(new Set([...gizli, a as SutunAnahtari])); },
-              suzgec: suzgecAcik ? { degerler: sutunSuzgeci, degistir: suzgecDegistir } : undefined,
+              suzgec: { degerler: sutunSuzgeci, degistir: suzgecDegistir },
             }}
           />
         </div>
