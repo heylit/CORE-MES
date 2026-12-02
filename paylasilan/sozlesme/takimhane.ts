@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { HAREKET_TURLERI, KONUM_TURLERI } from './stok.ts';
 
 // Takım stoğunun bakiyesi Stok'tadır (tek defter); bu sözleşme takıma özgü özelliği ve takımhane görünümünü taşır (kart 3613).
 export const TAKIM_SINIFLARI = ['kesici-uc', 'freze', 'matkap', 'rayba', 'tutucu', 'olcu-ucu', 'diger'] as const;
@@ -108,6 +109,24 @@ export const acikTeslimSemasi = z.object({
 });
 export type AcikTeslim = z.infer<typeof acikTeslimSemasi>;
 export const acikTeslimlerCevabi = z.object({ teslimler: z.array(acikTeslimSemasi) });
+
+// Geçmiş (4090): kartın son hareketleri, yeniden eskiye (en çok 50). Uç: raf gözü, kişi ya da istasyon konumu; bilinmiyorsa null.
+// Ekran olayı (giriş, teslim, iade, sayım, çıkış) tür ve uçların türünden kurar; geri alınan hareket işaretli gelir.
+const hareketUcu = z.object({ kod: z.string(), ad: z.string().nullable(), tur: z.enum(KONUM_TURLERI) }).nullable();
+export const takimHareketiSemasi = z.object({
+  id: z.number().int(),
+  zaman: z.string(),
+  tur: z.enum(HAREKET_TURLERI),
+  adet: z.number().int(),
+  emirNo: z.string().nullable(),
+  kisiAd: z.string().nullable(),
+  geriAlindi: z.boolean(),
+  kaynak: hareketUcu,
+  hedef: hareketUcu,
+});
+export type TakimHareketi = z.infer<typeof takimHareketiSemasi>;
+export const takimGecmisiCevabi = z.object({ hareketler: z.array(takimHareketiSemasi) });
+export type TakimGecmisiCevabi = z.infer<typeof takimGecmisiCevabi>;
 
 // Takım özelliği (sınıf, çap, ISO kodu...). Takım kartı katalogdadır; burada yalnız takıma özgü alan durur.
 export const ozellikGovdesi = z.object({

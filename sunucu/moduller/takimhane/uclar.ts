@@ -3,7 +3,7 @@ import { teslimCevabi } from '#paylasilan/sozlesme/stok.ts';
 import {
   acikTeslimlerCevabi, cikisGovdesi, emirParametresi, emirTakimListesiSemasi, emirTakimiGovdesi, girisCevabi, girisGovdesi, kartAcCevabi, kartAcGovdesi, kutuphaneBagGovdesi, kutuphaneCevabi,
   rafGozleriCevabi, rafGozuSorgusu, topluGirisCevabi, topluGirisGovdesi,
-  aparatCevabi as aparatCevapSemasi, emirAparatCevabi as emirAparatCevapSemasi, iadeGovdesi, kartParametresi, ozellikGovdesi, seceneklerCevabi, takimSorgusu, takimhaneOzetiSemasi, takimlarCevabi,
+  aparatCevabi as aparatCevapSemasi, emirAparatCevabi as emirAparatCevapSemasi, iadeGovdesi, kartParametresi, takimGecmisiCevabi, ozellikGovdesi, seceneklerCevabi, takimSorgusu, takimhaneOzetiSemasi, takimlarCevabi,
 } from '#paylasilan/sozlesme/takimhane.ts';
 import { z } from 'zod';
 import * as ap from './aparat.ts';
@@ -22,6 +22,10 @@ export const uclar = [
   uc({
     yontem: 'POST', tekrarKorumali: true, yol: '/takimhane/takimlar/:kart/ozellik', yetki: 'stok.malzeme-ayari', parametre: kartParametresi, govde: ozellikGovdesi, cevap: tamam,
     isle: ({ db, parametre, govde }) => s.ozellikYaz(db, parametre.kart, govde),
+  }),
+  uc({
+    yontem: 'GET', yol: '/takimhane/takimlar/:kart/gecmis', yetki: OKUMA, parametre: kartParametresi, cevap: takimGecmisiCevabi,
+    isle: async ({ db, parametre }) => ({ hareketler: await s.gecmis(db, parametre.kart) }),
   }),
   uc({ yontem: 'GET', yol: '/takimhane/secenekler', yetki: 'takimhane.cikis-iade', cevap: seceneklerCevabi, isle: ({ db }) => s.secenekler(db) }),
   uc({

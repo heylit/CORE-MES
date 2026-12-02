@@ -172,4 +172,11 @@
 .tc-tkm-yer-satir > .tc-tkm-kritik-ad { flex: 1 1 12rem; }
 .tc-tkm-yer-satir > .tc-tkm-kritik-adet { flex-wrap: wrap; justify-content: flex-end; flex-shrink: 1; max-inline-size: 100%; margin-left: auto; }
 @media (max-width: 1279px) { .tc-tkm-yer-satir button { min-block-size: var(--dokunma); } }
+.tc-tkm-gecmis { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.tc-tkm-gecmis-satir { display: flex; align-items: flex-start; gap: var(--b-2); padding: var(--b-2) 0; border-bottom: 1px solid var(--edge); }
+.tc-tkm-gecmis-satir:last-child { border-bottom: 0; }
+.tc-tkm-gecmis-satir[data-geri-alindi] .tc-tkm-gecmis-ne > :first-child b { text-decoration: line-through; }
+.tc-tkm-gecmis-ne { display: flex; flex-direction: column; min-width: 0; overflow-wrap: anywhere; }
+.tc-tkm-gecmis-daha { align-self: flex-start; margin-top: var(--b-2); }
+@media (max-width: 1279px) { .tc-tkm-gecmis-daha { min-block-size: var(--dokunma); } }
 .tc-tkm-yer-emirler { display: flex; flex-wrap: wrap; gap: var(--b-1); }

@@ -45,6 +45,9 @@ test('envanterde satırdan teslim et; ayrıntıda nerede ve ne zamandır', async
     await satir(page, AD).getByText(AD).first().click();
     const yer = page.getByRole('dialog');
     await expect(yer.getByRole('heading', { name: 'Nerede' })).toBeVisible();
+    // Geçmiş (4090-4): kartın hareketleri ayrıntının sonunda; paralel genişlikte henüz hareket olmayabilir.
+    await expect(yer.getByRole('heading', { name: 'Geçmiş' })).toBeVisible();
+    await expect(yer.getByRole('list', { name: 'Geçmiş' }).or(yer.getByText('Bu kartın hareketi yok.'))).toBeVisible();
     await resim('13-envanter-ayrinti');
     expect(ag.yazmalar).toEqual([]);
     expect(ag.hatalar).toEqual([]);
@@ -74,6 +77,8 @@ test('envanterde satırdan teslim et; ayrıntıda nerede ve ne zamandır', async
   const nerede = yan.getByRole('list', { name: 'Nerede, ne zamandır' });
   await expect(nerede.getByText(/OA-02-02/)).toBeVisible();
   await expect(yan.getByRole('heading', { name: 'Nerede' })).toBeVisible();
+  // Geçmiş: teslim kabul edilene kadar stok yazılmaz; rafa açılış girişi (bu ya da önceki koşudan) listededir.
+  await expect(yan.getByRole('list', { name: 'Geçmiş' }).getByText(/OA-02-02/).first()).toBeVisible();
   // Ayrıntı açıkken tablo daralır; satırın eylemi sağa sabit olduğundan kaydırmadan görünür kalır.
   if (genis) await eylemGorunur();
   expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
