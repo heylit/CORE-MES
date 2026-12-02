@@ -2747,6 +2747,125 @@ test('Kokpit 3532: gelen değişiklik işareti ve balonu ekranın içinde; telef
   expect(ag.hatalar).toEqual([]);
 });
 
+// Emirler Gantt'ında çizelge yatay kayınca çubuk ve işaretleri (gelen değişiklik, hiza) yapışık ad sütununun altından geçer; sütunun
+// üstünde görünmez. Saat ekseni de ad sütununun üstünde kalır. Bekleyen değişiklik uydurmadır (S2'yi etkiler).
+test('Kokpit Gantt: kayınca çubuk işaretleri ad sütununun altında kalır, eksen sütunun üstünde; yatay taşma yok', async ({ page, ac, ag }, bilgi) => {
+  test.skip(bilgi.project.name === 'g360', 'telefonda tahta yerine liste');
+  const gelen = [{ id: 'ORN-g', ne: 'Rota değişti ORN-R1', ayrinti: 'ORN-ayrinti', kim: '', t: 0, isler: ['S2'], geri: null }];
+  await taslakSunucusu(page, (d) => ({ ...calismaKur(d), dataVer: 4, bekleyen: gelen }));
+  await page.clock.setSystemTime(new Date('2026-10-19T07:00:00+03:00'));
+  await ac('/plan/kokpit');
+  const kokpit = page.locator('.tc-pyq');
+  await expect(kokpit).toBeVisible({ timeout: 20_000 });
+  const karsilama = page.getByRole('button', { name: 'Başlayalım' });
+  if (await karsilama.isVisible()) await karsilama.click();
+  const tahta = kokpit.getByRole('region', { name: 'Emirler' }).locator('.tc-pyq-tahta');
+  const isaret = tahta.locator('[data-gelen-is]').first();
+  await expect(isaret).toBeVisible();
+  // İşaretin ortası ad sütununun sağ kenarının biraz soluna gelecek kadar kaydırılır; o noktada en üstte ad sütunu vardır.
+  const ust = await tahta.evaluate((k, id) => {
+    const el = k.querySelector<HTMLElement>(`[data-gelen-is="${id}"]`), bas = k.querySelector<HTMLElement>('.tc-pyq-satir:not(.tc-pyq-eksen) > .tc-pyq-bas');
+    if (!el || !bas) return 'yok';
+    const r0 = el.getBoundingClientRect(), b0 = bas.getBoundingClientRect();
+    k.scrollLeft += r0.left + r0.width / 2 - (b0.right - 12);
+    const r = el.getBoundingClientRect(), b = bas.getBoundingClientRect();
+    if (r.left + r.width / 2 > b.right - 4) return 'kaymadi';
+    const h = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+    return h?.closest('.tc-pyq-gelen') ? 'isaret' : h?.closest('.tc-pyq-bas') ? 'sutun' : (h?.className ?? 'bos');
+  }, (await isaret.getAttribute('data-gelen-is')) ?? '');
+  expect(ust).toBe('sutun');
+  // Termin işareti, şimdi çizgisi ve öteki işaretler de ad sütununun altından geçer: sütunun içindeki her nokta sütuna aittir.
+  const sutunTemiz = await tahta.evaluate((k) => {
+    const satirlar = [...k.querySelectorAll<HTMLElement>('.tc-pyq-satir:not(.tc-pyq-eksen) > .tc-pyq-bas')], t = k.getBoundingClientRect();
+    return satirlar.every((bas) => {
+      const b = bas.getBoundingClientRect(), s = bas.parentElement?.getBoundingClientRect();
+      // Sütun satırın çizgisini de örter: çizgi aralığından alttaki işaret sızmaz (işaret satırın üst kenarına taşar).
+      if (!s || b.top > s.top + 0.01 || b.bottom < s.bottom - 0.01) return false;
+      return [0.25, 0.5, 0.75].map((oran) => [b.right - 6, b.top + b.height * oran] as const).filter(([, y]) => y > t.top && y < Math.min(t.bottom, innerHeight)).every(([x, y]) => {
+        const h = document.elementFromPoint(x, y);
+        return !h || !k.contains(h) || h.closest('.tc-pyq-bas') !== null || h.closest('.tc-pyq-eksen') !== null || h.closest('.tc-pyq-balon, .tc-pyq-menu, .tc-pyq-ipucu') !== null;
+      });
+    });
+  });
+  expect(sutunTemiz).toBe(true);
+  // Eksenin ad hücresi sütunun ve çizelgenin üstündedir.
+  const eksen = await tahta.evaluate((k) => {
+    const b = k.querySelector<HTMLElement>('.tc-pyq-eksen > .tc-pyq-bas')?.getBoundingClientRect();
+    if (!b) return false;
+    return document.elementFromPoint(b.right - 6, b.top + b.height / 2)?.closest('.tc-pyq-eksen') !== null;
+  });
+  expect(eksen).toBe(true);
+  expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
+  await page.screenshot({ path: `/tmp/tmiv2-ekran/gantt-katman-${bilgi.project.name}.png` });
+  expect(ag.hatalar).toEqual([]);
+});
+
+// 4151 dilim 2: Emirler tahtası sayfayla kayar (3493 b); sayfa aşağı kayınca saat ekseni kaydıran kabın üst kenarında kalır, açılan emrin adımları
+// zaman çizgisiyle birlikte okunur. Tahtanın sonunda eksen tahtadan taşmaz.
+test('Kokpit 4151: sayfa kayınca tarih ekseni görünür kalır, tahtanın sonunda durur; yatay taşma yok', async ({ page, ac, ag }, bilgi) => {
+  test.skip(bilgi.project.name === 'g360', 'telefonda tahta yerine liste');
+  await taslakSunucusu(page, (d) => calismaKur(d));
+  await page.clock.setSystemTime(new Date('2026-10-19T07:00:00+03:00'));
+  await page.setViewportSize({ width: page.viewportSize()?.width ?? 1280, height: 560 });
+  await ac('/plan/kokpit');
+  const kokpit = page.locator('.tc-pyq');
+  await expect(kokpit).toBeVisible({ timeout: 20_000 });
+  const karsilama = page.getByRole('button', { name: 'Başlayalım' });
+  if (await karsilama.isVisible()) await karsilama.click();
+  const bolum = kokpit.getByRole('region', { name: 'Emirler' });
+  const tahta = bolum.locator('.tc-pyq-tahta');
+  for (const id of ['S1', 'S2', 'S3']) await bolum.locator(`button[data-agac="${id}"]`).click();
+  const olc = () => tahta.evaluate((k) => {
+    let kabi: HTMLElement | null = k.parentElement;
+    while (kabi && !/(auto|scroll)/.test(getComputedStyle(kabi).overflowY)) kabi = kabi.parentElement;
+    const e = k.querySelector<HTMLElement>('.tc-pyq-eksen')!.getBoundingClientRect(), t = k.getBoundingClientRect();
+    return { ust: kabi ? kabi.getBoundingClientRect().top + kabi.clientTop : 0, e: { top: e.top, bottom: e.bottom }, t: { top: t.top, bottom: t.bottom } };
+  });
+  const kaydir = (y: number) => tahta.evaluate((k, y) => {
+    let kabi: HTMLElement | null = k.parentElement;
+    while (kabi && !/(auto|scroll)/.test(getComputedStyle(kabi).overflowY)) kabi = kabi.parentElement;
+    const hedef = (kabi ?? document.scrollingElement)!;
+    hedef.scrollTop += k.getBoundingClientRect().top - (kabi ? kabi.getBoundingClientRect().top : 0) + y;
+  }, y);
+  // Tahtanın ortasına kadar kayınca eksen kabın üst kenarındadır; altındaki adım satırı eksenin hemen altında görünür.
+  await kaydir(120);
+  await expect.poll(async () => { const o = await olc(); return Math.abs(o.e.top - o.ust); }).toBeLessThanOrEqual(1);
+  const o = await olc();
+  expect(o.t.top).toBeLessThan(o.ust);
+  // İtilmiş eksen altına gelen satırların üstündedir: ad sütununda da zaman alanında da en üstte eksen vardır.
+  const ustteEksen = await tahta.evaluate((k) => {
+    const e = k.querySelector<HTMLElement>('.tc-pyq-eksen')!, b = e.querySelector<HTMLElement>(':scope > .tc-pyq-bas')!.getBoundingClientRect(), r = e.getBoundingClientRect();
+    return [[b.left + b.width / 2, r.top + r.height / 2], [(b.right + Math.min(k.getBoundingClientRect().right, innerWidth)) / 2, r.top + r.height / 2]].map(([x = 0, y = 0]) => document.elementFromPoint(x, y)?.closest('.tc-pyq-eksen') === e);
+  });
+  expect(ustteEksen).toEqual([true, true]);
+  await expect(tahta.locator('.tc-pyq-eksen')).toHaveAttribute('data-kayik', '');
+  await page.screenshot({ path: `/tmp/tmiv2-ekran/4151-kayik-${bilgi.project.name}.png` });
+  // Tahtanın altında içerik varken tahtanın sonu kabın üst kenarına gelir: eksen tahtanın içinde durur, alttaki içeriğin üstüne taşmaz.
+  await tahta.evaluate((k) => {
+    let kabi: HTMLElement | null = k.parentElement;
+    while (kabi && !/(auto|scroll)/.test(getComputedStyle(kabi).overflowY)) kabi = kabi.parentElement;
+    const dolgu = document.createElement('div');
+    dolgu.setAttribute('data-dolgu', '');
+    dolgu.style.height = '2000px';
+    (kabi ?? document.body).append(dolgu);
+  });
+  const boy = await tahta.evaluate((k) => k.getBoundingClientRect().height);
+  await kaydir(boy - 6);
+  // Eksen kaydırmadan sonraki karede yerleşir; beklenen yer kabın üst kenarı ile tahtanın sonu arasındaki küçüğüdür. Eski yer de, sınırsız
+  // itilmiş yer de bu değere eşit olmaz: yoklama ancak doğru yerde geçer.
+  await expect.poll(async () => {
+    const s = await olc(), boyu = s.e.bottom - s.e.top;
+    return s.t.bottom <= s.ust + 10 && Math.abs(s.e.top - Math.max(s.t.top, Math.min(s.ust, s.t.bottom - boyu))) <= 1;
+  }).toBe(true);
+  await page.locator('[data-dolgu]').evaluate((el) => { el.remove(); });
+  // Başa dönünce eksen yerine oturur.
+  await kaydir(-10_000);
+  await expect.poll(async () => { const s = await olc(); return Math.abs(s.e.top - s.t.top) <= 2; }).toBe(true);
+  await expect(tahta.locator('.tc-pyq-eksen')).not.toHaveAttribute('data-kayik');
+  expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
+  expect(ag.hatalar).toEqual([]);
+});
+
 // 3532 b (Arayüz Z4): "Planı güncelle" ortak çalışmaya yazar (gerçek istemci yolu: kayıt, değerlendirme); sonra tahtanın üstünde sonuç çubuğu
 // (Geri al, Kapat), kayan işin eski yeri hayalet ve çubukta "+3 sa"; telefonda satırda "3 sa ileri". Değerlendirme uydurmadır: S2'nin adımı
 // üç saat kayar. Yatay taşma yok.

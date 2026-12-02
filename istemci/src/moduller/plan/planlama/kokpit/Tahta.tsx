@@ -935,6 +935,33 @@ export function Tahta(o: TahtaOzellikleri) {
       s.toggleAttribute('data-ortulu', b.right > e.left && b.left < e.right);
     }
   }, [px, m.bas, m.simdi, gunSayisi, uzak]);
+  // 4151: Emirler ve Tezgâhlar tahtası kendi içinde değil sayfayla kayar (3493 b); eksenin yapışıklığı yalnız tahtanın kendi kaydırmasını
+  // görür. Sayfa kayınca eksen, kaydıran kabın üst kenarında kalacak kadar aşağı itilir; tahtanın sonunda durur.
+  // Dinleyici bir kez kurulur (kaydırma olayı yakalama evresinde, hangi kap kayarsa kaysın); tahta ve eksen her ölçümde yeniden okunur, çünkü
+  // görünüm değişince (Ay, Yıl) başka öğeler çizilir. Her çizimden sonra bir ölçüm istenir: yerleşim değişmiş olabilir.
+  const eksenIste = useRef<() => void>(() => undefined);
+  useEffect(() => {
+    let istek = 0;
+    const yaz = () => {
+      istek = 0;
+      const k = kap.current, e = eksenKap.current;
+      if (!k || !e) return;
+      if (k.scrollHeight > k.clientHeight + 1) { e.style.removeProperty('--eksen-kay'); e.removeAttribute('data-kayik'); return; }
+      let kabi: HTMLElement | null = k.parentElement;
+      while (kabi && !/(auto|scroll)/.test(getComputedStyle(kabi).overflowY)) kabi = kabi.parentElement;
+      const ust = kabi ? kabi.getBoundingClientRect().top + kabi.clientTop : 0, t = k.getBoundingClientRect();
+      const kay = Math.max(0, Math.min(ust - t.top - k.clientTop, k.clientHeight - e.offsetHeight));
+      if (kay > 0) e.style.setProperty('--eksen-kay', `${String(kay)}px`); else e.style.removeProperty('--eksen-kay');
+      e.toggleAttribute('data-kayik', kay > 0);
+    };
+    const iste = () => { if (!istek) istek = requestAnimationFrame(yaz); };
+    eksenIste.current = iste;
+    yaz();
+    window.addEventListener('scroll', iste, { capture: true, passive: true });
+    window.addEventListener('resize', iste);
+    return () => { eksenIste.current = () => undefined; window.removeEventListener('scroll', iste, { capture: true }); window.removeEventListener('resize', iste); if (istek) cancelAnimationFrame(istek); };
+  }, []);
+  useEffect(() => { eksenIste.current(); });
   const eksen = (
     <div className="tc-pyq-satir tc-pyq-eksen" data-saatli={saatAdimi > 0 ? '' : undefined} ref={eksenKap}>
       {tabloKipi && tablo
