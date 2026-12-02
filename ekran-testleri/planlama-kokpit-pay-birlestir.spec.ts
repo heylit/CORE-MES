@@ -173,6 +173,8 @@ for (const buyukYazi of [false, true]) {
     // 3808: açık küçük kart kardeş payı örtebilir; boş tık yalnız kartı kapatır.
     await page.locator('.tc-pyq-ust').first().click({ position: { x: 4, y: 4 } });
     await expect(page.locator('.tc-pyq-pano[data-kip="kart"]')).toHaveCount(0);
+    // 4132: sade düzende ölçek şeridi genel bakış satırında; 1280x800'de pay ilk ekranın altında kalabilir, fare görünen yerden tutar.
+    await p3.scrollIntoViewIfNeeded();
     const kutu = await p3.boundingBox();
     if (!kutu) throw new Error('pay çubuğu yok');
     // Dar payın sol ucu sol bölmenin altında kalabilir: çubuğun sağ ucundan tutulur.
