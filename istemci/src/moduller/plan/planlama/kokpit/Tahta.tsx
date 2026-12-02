@@ -1150,7 +1150,7 @@ export function Tahta(o: TahtaOzellikleri) {
       case 'adet': { const t = g.emirler.reduce((a, e) => a + e.adet, 0); return <span className="tc-pyq-h-veri" title="Emirlerin toplam adedi">{t}</span>; }
       case 'termin': return g.termin === null ? <Bos ad="Termin yok" /> : <span className="tc-pyq-h-veri" title={`En erken termin ${zaman(g.termin)}`}>{tarihSaat(zaman, g.termin)}</span>;
       case 'bitis': return oz.bitis === null ? <Bos ad="Plan bitişi yok" /> : <span className="tc-pyq-h-veri" title={`Son plan bitişi ${zaman(oz.bitis)}`}>{tarihSaat(zaman, oz.bitis)}</span>;
-      case 'fark': return <FarkRozeti f={farkOlustur({ gecikme: oz.gecikme })} ipucu="En çok gecikecek emrin farkı" kisa={o.satirBoyu === 'siki'} />;
+      case 'fark': return <FarkRozeti f={farkOlustur({ gecikme: oz.gecikme })} ipucu="En çok gecikecek emrin farkı" kisa />;
       case 'ilerleme': { const s = bitenAdim(g.emirler, m.isler); return s ? <Halka i={{ biten: s.biten, toplam: s.toplam, oran: s.biten / s.toplam, tam: s.biten === s.toplam }} /> : null; }
     }
   };
@@ -1198,7 +1198,7 @@ export function Tahta(o: TahtaOzellikleri) {
       case 'adet': return <span className="tc-pyq-h-veri">{String(e.adet)}</span>;
       case 'termin': return e.termin === null ? <Bos ad="Termin yok" /> : <span className="tc-pyq-h-veri" title={`Termin ${zaman(e.termin)}`}>{tarihSaat(zaman, e.termin)}</span>;
       case 'bitis': return e.bitis === null ? <Bos ad="Plan bitişi yok" /> : <span className="tc-pyq-h-veri" title={`Plan bitişi ${zaman(e.bitis)}`}>{tarihSaat(zaman, e.bitis)}</span>;
-      case 'fark': return <FarkRozeti f={farkOlustur(e)} ipucu={e.bitis !== null && e.termin !== null ? `${durumYazisi(e)} · plan bitişi ${zaman(e.bitis)} · termin ${zaman(e.termin)}` : durumYazisi(e)} kisa={o.satirBoyu === 'siki'} />;
+      case 'fark': return <FarkRozeti f={farkOlustur(e)} ipucu={e.bitis !== null && e.termin !== null ? `${durumYazisi(e)} · plan bitişi ${zaman(e.bitis)} · termin ${zaman(e.termin)}` : durumYazisi(e)} kisa />;
       case 'ilerleme': { const i = ilerleme(e, m.isler); return i ? <Halka i={i} /> : null; }
     }
   };

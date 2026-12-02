@@ -3556,6 +3556,66 @@ for (const buyukYazi of [false, true]) {
   });
 }
 
+// 4132 (karar D, fark kartı 4132-2 a): sade düzende ölçek şeridi genel bakışın satırındadır; Bugün tahtayı şimdiye getirir; sürgü masaüstünde
+// vardır, tablette (768-1023) gizlidir. Diğer masaüstünde yazısıyla görünür (yazının kutusu ölçülür: gizli yazı 1 px'tir). Saatli eksende gün başlığı
+// dokunma yüksekliğindedir (32 px). Kokpit'te 12 px'ten küçük yazı yoktur (ilerleme halkası, plansız fişin termini dahil). Telefonda tahta ve
+// şerit yoktur, orada yalnız taşma ve yazı boyu ölçülür.
+const kucukYazilar = (kok: Locator) => kok.evaluate((k) => {
+  const l: string[] = [];
+  for (const el of k.querySelectorAll('*')) {
+    if (el.children.length > 0 || !(el.textContent ?? '').trim()) continue;
+    const b = el.getBoundingClientRect();
+    if (b.width === 0 || b.height === 0) continue;
+    const f = parseFloat(getComputedStyle(el).fontSize);
+    if (f < 12) l.push(`${el.tagName.toLowerCase()}.${String(el.getAttribute('class'))} ${String(f)}px`);
+  }
+  return l;
+});
+test('Kokpit 4132: sade düzende ölçek şeridi ve Bugün, Diğer yazısı, gün başlığı 32 px, 12 px altında yazı yok; yatay taşma yok', async ({ page, ac, ag }, bilgi) => {
+  const proje: string = bilgi.project.name;
+  await taslakSunucusu(page);
+  await temizOnizleme(page);
+  await page.clock.setSystemTime(new Date('2026-10-19T07:00:00+03:00'));
+  await ac('/plan/kokpit');
+  const kokpit = page.locator('.tc-pyq');
+  await expect(kokpit).toBeVisible({ timeout: 20_000 });
+  const karsilama = page.getByRole('button', { name: 'Başlayalım' });
+  if (await karsilama.isVisible()) await karsilama.click();
+  expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
+  expect(await kucukYazilar(kokpit)).toEqual([]);
+  if (proje === 'g360') { expect(ag.hatalar).toEqual([]); return; }
+  const diger = kokpit.locator('.tc-pyq-ust').getByRole('button', { name: 'Diğer', exact: true });
+  const digerYazi = await diger.getByText('Diğer', { exact: true }).boundingBox();
+  expect(digerYazi?.width ?? 0).toBeGreaterThan(20);
+  const serit = kokpit.locator('[data-genel-kap]').getByRole('group', { name: 'Ölçek' });
+  const surgu = serit.getByRole('slider', { name: 'Yakınlaştırma' });
+  if (proje === 'g768') await expect(surgu).toBeHidden(); else await expect(surgu).toBeVisible();
+  await serit.getByRole('button', { name: 'Gün', exact: true }).click();
+  await expect(serit.getByRole('button', { name: 'Gün', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  const gun = kokpit.locator('.tc-pyq-eksen[data-saatli] .tc-pyq-gun').first();
+  await expect(gun).toBeVisible();
+  const kutu = await gun.boundingBox();
+  expect(kutu?.height ?? 0).toBeGreaterThanOrEqual(31.5);
+  // Bugün: tahta en sağa kaydırılınca şimdi çizgisi görünümden çıkar; Bugün onu tahtanın görünen alanına geri getirir.
+  const tahta = kokpit.locator('.tc-pyq-tahta').first();
+  const simdi = kokpit.locator('.tc-pyq-simdi-et').first();
+  const gorunurMu = async () => {
+    const [t, s] = await Promise.all([tahta.boundingBox(), simdi.boundingBox()]);
+    return t !== null && s !== null && s.x + s.width > t.x && s.x < t.x + t.width;
+  };
+  await tahta.evaluate((t) => { t.scrollLeft = t.scrollWidth; });
+  await expect.poll(gorunurMu).toBe(false);
+  await serit.getByRole('button', { name: 'Bugün' }).click();
+  await expect.poll(gorunurMu).toBe(true);
+  // Tezgâhlar: plansız fişler ve halkalar bu görünümde de 12 px'ten küçük değildir.
+  await kokpit.getByRole('button', { name: 'Tezgâhlar' }).first().click();
+  await page.waitForTimeout(600);
+  expect(await kucukYazilar(kokpit)).toEqual([]);
+  await page.screenshot({ path: `/tmp/tmiv2-ekran/4132-sade-${proje}.png` });
+  expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
+  expect(ag.hatalar).toEqual([]);
+});
+
 // 3746: plan şeridindeki değişiklik özetinin "Aç" düğmesi dar ekranda büyük yazıda (%130) kırpılmamalı. Ölçü: düğmenin kutusu, taşanı
 // kırpan her atanın (overflow görünür değil) ve pencerenin içinde. Özet tek satırda nowrap kalınca 360 %130'da düğme 28 px dışarıda kalıyordu.
 for (const buyukYazi of [false, true]) {

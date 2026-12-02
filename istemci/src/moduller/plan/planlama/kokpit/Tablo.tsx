@@ -98,7 +98,7 @@ export function Halka({ i, kucuk = false }: { i: Ilerleme; kucuk?: boolean }) {
       <title>{yazi}</title>
       <circle className="tc-pyq-halka-z" cx="16" cy="16" r={R} />
       {i.oran > 0 && <circle className="tc-pyq-halka-d" cx="16" cy="16" r={R} strokeDasharray={`${String(ET * i.oran)} ${String(ET)}`} />}
-      {i.tam ? <path className="tc-pyq-halka-onay" d="M11 16.5l3.6 3.6 6.4-7.2" /> : <text x="16" y="16" textAnchor="middle" dominantBaseline="central" fontSize={10}>{String(Math.round(i.oran * 100))}</text>}
+      {i.tam ? <path className="tc-pyq-halka-onay" d="M11 16.5l3.6 3.6 6.4-7.2" /> : <text x="16" y="16" textAnchor="middle" dominantBaseline="central" fontSize={12}>{String(Math.round(i.oran * 100))}</text>}
     </svg>
   );
 }
