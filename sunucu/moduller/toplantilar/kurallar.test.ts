@@ -1,3 +1,4 @@
+import type { IlgiliKayitTuru } from '#paylasilan/sozlesme/toplantilar.ts';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
@@ -5,7 +6,7 @@ import {
   ilgiliListesi, konuSutunlari, planlandiMi, yeniIlgililer, tekGunMu, zamanAraligi,
   RFQ_MADDESI_KONUSUZ, RFQ_MADDESI_TEKRAR, gundemRfqReddi, rfqDegisirMi, rfqTutanakNotu, rfqYazabilirMi, yeniRfqMaddeleri,
   blokGorurMu, devredenVardiya, goruntuyuSuz, isEtiketi, isleriAyir, mesajSatiri, oncekiKaynaklari, oncekiSatirlariniSuz, gundemSirasiGecerliMi, hatirlatmaBasligi, notDegistirirMi, notYazilirMi, oeeTonu, oncekiGun, sureMetni, yuzde, hazirlikGoruntuBlogu, hazirlikKaynaklari, hazirlikSatirlariniSuz, projeHazirlikBlogu, projesizHazirlikBlogu,
-  rfqDosyaBlogu, rfqOnTeknikBlogu, rfqOzetBlogu, rfqsizBlok,
+  rfqDosyaBlogu, rfqOnTeknikBlogu, rfqOzetBlogu, rfqsizBlok, kopyaDosyaAdi, kopyaKaydi, kopyaYazilirMi,
 } from './kurallar.ts';
 import { uretimBlogu } from './girdiler.ts';
 import type { GirdiBloguVerisi } from '#paylasilan/sozlesme/toplantilar.ts';
@@ -255,4 +256,24 @@ test('üretim girdisi bütün sayılanı yazar: vardiyası girilmemiş makinenin
   const istasyon = { saglam: 0, hurda: 0, red: 0, sayilan: { saglam: 12, hurda: 5 } } as Parameters<typeof uretimBlogu>[0][number];
   const b = uretimBlogu([istasyon, { ...istasyon, saglam: 80, sayilan: { saglam: 80, hurda: 3 } }]);
   assert.deepEqual([b.ozet, ...b.satirlar.map((x) => x.deger)], ['92 sağlam', '92', '8', '%8']);
+});
+
+test('TOP-28 (4129-5): kopya yalnız yapılmış toplantıda; dosya adı tarih, başlık, madde ve çizimdir, Windows\'ta geçersiz harf kalmaz; kayıt RFQ, proje, firma sırasıyla', () => {
+  assert.deepEqual((['planlandi', 'yapildi', 'iptal'] as const).map(kopyaYazilirMi), [false, true, false]);
+  assert.equal(kopyaDosyaAdi({ gun: '2026-12-01', baslik: 'ORN-Teknik: gözden/geçirme?' }, { gundemSira: 2, ad: 'ORN-PRC  1042', revKodu: 'C' }),
+    '2026-12-01 ORN-Teknik- gözden-geçirme- - Madde 2 - ORN-PRC 1042 Rev C (işaretli).pdf');
+  assert.equal(kopyaDosyaAdi({ gun: '2026-12-01', baslik: 'ORN' }, { gundemSira: null, ad: 'ORN-model', revKodu: null }), '2026-12-01 ORN - Genel - ORN-model (işaretli).pdf');
+  const uzun = kopyaDosyaAdi({ gun: '2026-12-01', baslik: 'x'.repeat(400) }, { gundemSira: null, ad: 'y', revKodu: null });
+  assert.equal(uzun.length, 244);
+  assert.ok(uzun.endsWith('.pdf'));
+  // Klasör ana kayıttandır (4142 ilgili listesinin başı); öteki kayıtlar yer seçmez.
+  const i = (tur: IlgiliKayitTuru, kayitId: number, ana = false) => ({ tur, kayitId, ana });
+  assert.deepEqual(kopyaKaydi([i('proje', 3), i('rfq', 5, true), i('firma', 4)]), { tur: 'rfq', id: 5 });
+  assert.deepEqual(kopyaKaydi([i('siparis', 8, true), i('rfq', 5)]), { tur: 'siparis', id: 8 });
+  assert.deepEqual(kopyaKaydi([i('proje', 3, true)]), { tur: 'proje', id: 3 });
+  assert.deepEqual(kopyaKaydi([i('firma', 4, true)]), { tur: 'firma', id: 4 });
+  assert.equal(kopyaKaydi([i('uretim-emri', 2, true), i('rfq', 5)]), null);
+  assert.equal(kopyaKaydi([i('malzeme', 7, true)]), null);
+  assert.equal(kopyaKaydi([i('rfq', 5)]), null);
+  assert.equal(kopyaKaydi([]), null);
 });

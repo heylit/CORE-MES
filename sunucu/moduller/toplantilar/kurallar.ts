@@ -411,3 +411,25 @@ export const ISARET_YAZANIN = 'Yalnız işareti koyan değiştirir ya da siler.'
 export const CIZIM_ISARETLI = 'Bu çizimde işaret var; önce işaretleri silin.';
 export const isaretYazilirMi = (durum: ToplantiDurumu): boolean => notYazilirMi(durum);
 export const isaretDegistirirMi = (durum: ToplantiDurumu, yazanKisiId: number, kisiId: number): boolean => notDegistirirMi(durum, yazanKisiId, kisiId);
+
+// TOP-28 (4129-5, KARAR 4129 md1 a): toplantı yapıldı denince her bağlı çizimin işaretli kopyası Ortak Dosyalar'a, toplantının kaydının
+// klasörüne sistemce yazılır. Kopyayı yazmak toplantilar.yaz ve çizim okuma işlemi ister; yalnız yapılmış toplantıda (açıkken işaret
+// değişebilir, iptalde tutanak yoktur). Dosya adı tarih, başlık, madde ve çizimdir: aynı çizim yeniden yazılınca yeni sürüm olur.
+export const KOPYA_ACIK = 'İşaretli kopya toplantı yapıldı olunca yazılır.';
+export const kopyaYazilirMi = (durum: ToplantiDurumu): boolean => durum === 'yapildi';
+const dosyaAdiParcasi = (s: string): string => s.replace(/[\\/:*?"<>|]+/g, '-').replace(/\s+/g, ' ').trim();
+// Kopya toplantının ana kaydının klasörüne gider (KARAR 4129 md1 a; ana kayıt 4142 ilgili listesinin başıdır). Ortak Dosyalar'da
+// klasörü açılan kayıt RFQ, sipariş, proje ya da firmadır; ana kaydı üretim emri, malzeme olan ya da serbest konulu toplantı kök yoluna yazar.
+export type KopyaKaydi = { tur: 'rfq' | 'siparis' | 'proje' | 'firma'; id: number } | null;
+const KLASORLU_TURLER: readonly IlgiliKayitTuru[] = ['rfq', 'siparis', 'proje', 'firma'];
+export function kopyaKaydi(ilgililer: readonly { ana: boolean; tur: IlgiliKayitTuru; kayitId: number }[]): KopyaKaydi {
+  const ana = ilgililer.find((i) => i.ana);
+  if (ana === undefined || !KLASORLU_TURLER.includes(ana.tur)) return null;
+  return { tur: ana.tur as 'rfq' | 'siparis' | 'proje' | 'firma', id: ana.kayitId };
+}
+export function kopyaDosyaAdi(t: { gun: string; baslik: string }, c: { gundemSira: number | null; ad: string; revKodu: string | null }): string {
+  const madde = c.gundemSira === null ? 'Genel' : `Madde ${String(c.gundemSira)}`;
+  const rev = c.revKodu === null ? '' : ` Rev ${c.revKodu}`;
+  const govde = dosyaAdiParcasi(`${t.gun} ${t.baslik} - ${madde} - ${c.ad}${rev} (işaretli)`).slice(0, 240);
+  return `${govde}.pdf`;
+}

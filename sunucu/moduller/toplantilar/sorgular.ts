@@ -350,6 +350,26 @@ export async function cizimSil(db: Db, toplantiId: number, cizimId: number): Pro
   return r !== null;
 }
 
+// 4129-5: çizimin Ortak Dosyalar'a yazılan işaretli kopyası; her çizimin yalnız son yazımı okunur.
+export interface KopyaSatiri { cizimId: number; klasorId: number; dosyaId: number; surumSirasi: number; dosyaAdi: string; yazildi: string }
+export function cizimKopyalari(db: Db, toplantiId: number): Promise<KopyaSatiri[]> {
+  return db.sorgu<KopyaSatiri>(
+    `SELECT DISTINCT ON (cizim_id) cizim_id AS "cizimId", klasor_id AS "klasorId", dosya_id AS "dosyaId", surum_sirasi AS "surumSirasi",
+            dosya_adi AS "dosyaAdi", ${zamanMetni('yazildi')} AS yazildi
+       FROM toplantilar_cizim_kopya WHERE toplanti_id = $1 ORDER BY cizim_id, id DESC`,
+    [toplantiId],
+  );
+}
+export async function cizimKopyasiEkle(
+  db: Db, toplantiId: number, cizimId: number, k: { klasorId: number; dosyaId: number; surumSirasi: number; dosyaAdi: string }, kisiId: number,
+): Promise<void> {
+  await db.sorgu(
+    `INSERT INTO toplantilar_cizim_kopya (toplanti_id, cizim_id, klasor_id, dosya_id, surum_sirasi, dosya_adi, yazan_kisi_id)
+     VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+    [toplantiId, cizimId, k.klasorId, k.dosyaId, k.surumSirasi, k.dosyaAdi, kisiId],
+  );
+}
+
 // 4129-3: çizim üzerindeki işaretler. PDF işaretinde sayfa ve isaret, 3B raptiyede (4129-4) uc_boyut doludur.
 export interface IsaretSatiri {
   id: number; cizimId: number; sayfa: number | null; isaret: unknown; ucBoyut: unknown; notMetni: string | null; yazanKisiId: number; yazildi: string; surum: number;
