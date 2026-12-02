@@ -3,6 +3,7 @@ import { appendFile, cp, readFile, rename, rm, stat, writeFile } from 'node:fs/p
 import { connect } from 'node:net';
 import path, { extname, isAbsolute, join, sep, type PlatformPath } from 'node:path';
 import { tesisGunu } from '../paylasilan/tesis-zamani.ts';
+import { YENILEME_GUNLUGU } from './logo-yardimci-ilk-gecis-tetik.ts';
 import { pakettekiOzet, YENILEME_KAYDI, yenilemeKaydiSemasi, type YenilemeKaydi } from '../sunucu/moduller/logo/disari.ts';
 
 // 3314 (Dilim 2 a): güncelleyici paketi uyguladıktan sonra Logo yardımcısını da yeniler. Aynı anda iki yardımcı olmaz (tek Logo
@@ -226,7 +227,7 @@ export function yardimciAdimlari(ayar: YardimciGuncellemeAyari, kaynak: string, 
 // sonrası adımı. İkisi aynı kilitle tek koşar; ikinci gelen kilidi bekler, sonra özet aynı olduğundan bir şey yapmaz. Sonuç güncelleme
 // klasöründeki kayda (ekran okur) ve günlüğe yazılır. Başarısız deneme aynı paket için aynı tesis gününde yinelenmez.
 export const YENILEME_KILIDI = 'logo-yardimci-yenileme.kilit';
-export const YENILEME_GUNLUGU = 'logo-yardimci-yenileme.log';
+export { YENILEME_GUNLUGU };
 // Paket sonrası adım en çok 15 dk koşar (araclar/guncelleyici.ts PAKET_SONRASI_SURESI_MS); daha eski kilit yarıda kalmış koşunundur.
 export const KILIT_BAYATLIK_MS = 20 * 60_000;
 export const KILIT_BEKLEME_MS = 20 * 60_000;
