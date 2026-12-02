@@ -31,7 +31,8 @@ test('envanterde satırdan teslim et; ayrıntıda nerede ve ne zamandır', async
   await page.getByRole('heading', { name: 'Envanter' }).scrollIntoViewIfNeeded();
   // Satırın eylemi sağa sabittir: satır kaydırmadan görünür olunca düğme de tam görünür (tablo yana kaysa da).
   const eylemGorunur = async (): Promise<void> => {
-    await satir(page, AD).getByText(AD).first().scrollIntoViewIfNeeded();
+    // Satır dikeyde ortaya alınır (düğme ilk ekranın alt kenarında yarım kalmasın); yatayda kaydırılmaz, yoksa sabitlik ölçülmez.
+    await satir(page, AD).getByText(AD).first().evaluate((el) => { el.scrollIntoView({ block: 'center', inline: 'nearest' }); });
     await expect(satir(page, AD).getByRole('button', { name: /Teslim et|Açılış gir/ }).first()).toBeInViewport({ ratio: 1 });
   };
   // Tablet (768) tabloda ikincil sütunlar gizlenir; eylem orada da kaydırmadan görünür.
