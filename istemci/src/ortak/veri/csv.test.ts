@@ -1,6 +1,11 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
 import { csvHucresi, csvIndir, formulKoru, csvMetni, ondalik } from './csv.ts';
+
+// Saat sabit (4155): tarih, "bugün" ve "x dakika önce" beklentileri gece yarısı, ay ya da yıl başında kaymaz. Yalnız Date sahtedir.
+const SABIT_AN = Date.parse('2026-03-04T10:00:00+03:00');
+beforeEach(() => { vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(SABIT_AN); });
+afterEach(() => { vi.useRealTimers(); });
 
 describe('ortak CSV metni', () => {
   it('başlık ve satırlar noktalı virgülle, BOM ile; sayı ondalık virgülle, boş değer boş alan', () => {

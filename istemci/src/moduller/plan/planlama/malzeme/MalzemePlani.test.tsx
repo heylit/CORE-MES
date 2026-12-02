@@ -10,15 +10,20 @@ import type { PlanlamaEkranOzellikleri } from '../gorunumler.ts';
 import { MalzemePlani } from './MalzemePlani.tsx';
 import { OneCekme, oneCekmeAdresi, SURUM_YOK } from './OneCekme.tsx';
 
+// Saat sabit (4155): tarih, "bugün" ve "x dakika önce" beklentileri gece yarısı, ay ya da yıl başında kaymaz. Yalnız Date sahtedir.
+const SABIT_AN = Date.parse('2026-03-04T10:00:00+03:00');
+beforeEach(() => { vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(SABIT_AN); });
+afterEach(() => { vi.useRealTimers(); });
+
 // Veri uydurmadır. Plan bugünden başlar; saatler bugünün 00:00'ından (UTC).
-const bugun = new Date().toISOString().slice(0, 10);
+const bugun = new Date(SABIT_AN).toISOString().slice(0, 10);
 const G = 24;
 
 function calisma(plan: boolean, geriGun = 0) {
   return {
     surum: 2, dataVer: 1, down: [], ekMesai: [], locks: {}, pref: {}, kapali: [], olaylar: [], senaryolar: [], canli: null, iz: [],
     D: {
-      meta: { baslangic: geriGun === 0 ? bugun : new Date(Date.now() - geriGun * 86400000).toISOString().slice(0, 10) },
+      meta: { baslangic: geriGun === 0 ? bugun : new Date(SABIT_AN - geriGun * 86400000).toISOString().slice(0, 10) },
       siparisler: [{ id: 'E-1', urun: 'U1', adet: 10, termin: null, malzeme: [{ kod: '11', miktar: 2 }] }],
       urunler: [{ id: 'U1' }], tezgahlar: [],
       malzemeler: [{ kod: '11', ad: 'Deneme cubuk', birim: 'kg', stok: 5, birimFiyat: 10, tedarikGun: 2, muayeneGun: 0 }],

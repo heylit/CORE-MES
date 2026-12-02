@@ -364,7 +364,7 @@ describe('sayaç biçimi', () => {
     for (const deger of [-1, 1.5, Infinity, Number.NaN, '3', { a: 1 }, [1], true, undefined, Number.MAX_SAFE_INTEGER + 1]) {
       expect(cerceveSayaclariMi({ is: deger }), String(deger)).toBe(false);
     }
-    for (const eslem of [null, undefined, [], [1], 3, 'is', new Map([['is', 1]]), new Date()]) {
+    for (const eslem of [null, undefined, [], [1], 3, 'is', new Map([['is', 1]]), new Date('2026-03-04T10:00:00Z')]) {
       expect(cerceveSayaclariMi(eslem), String(eslem)).toBe(false);
     }
     expect(cerceveSayaclariMi(anahtarlar(SAYAC_ANAHTAR_SINIRI + 1))).toBe(false);

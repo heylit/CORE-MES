@@ -1,11 +1,16 @@
 import { createElement, type ReactNode } from 'react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, renderHook, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { adimEksigi, bosIcerik, formAdimlari, kararEksigi, terminalFormKaydi, useKaliteKarari, useKaliteKuyrugu, useTerminalFormlari, type HataliBekleyeni, type TerminalFormu } from './terminal.ts';
 import { dslCoz } from './yeni/formlar/dsl.ts';
 import { formListesi } from './yeni/formlar/sablonlar.ts';
 import { MUAYENECI, MUHENDIS, sunucuKur, type TestKayitlari, type TestKullanicisi } from './yeni/test-ortak.tsx';
+
+// Saat sabit (4155): tarih, "bugün" ve "x dakika önce" beklentileri gece yarısı, ay ya da yıl başında kaymaz. Yalnız Date sahtedir.
+const SABIT_AN = Date.parse('2026-03-04T10:00:00+03:00');
+beforeEach(() => { vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(SABIT_AN); });
+afterEach(() => { vi.useRealTimers(); });
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); localStorage.clear(); });
 

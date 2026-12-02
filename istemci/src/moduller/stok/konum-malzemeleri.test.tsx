@@ -1,13 +1,18 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import type { BakiyeSatiri, Konum, KonumAyrintiCevabi, KonumlarCevabi, KonumMalzemeleriCevabi, KonumMalzemesi } from '#paylasilan/sozlesme/stok.ts';
 import { beklemeMetni } from './gorunum.ts';
 import { OKUYUCU, ac, json, sunucuKur } from './test-ortak.tsx';
 
+// Saat sabit (4155): tarih, "bugün" ve "x dakika önce" beklentileri gece yarısı, ay ya da yıl başında kaymaz. Yalnız Date sahtedir.
+const SABIT_AN = Date.parse('2026-03-04T10:00:00+03:00');
+beforeEach(() => { vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(SABIT_AN); });
+afterEach(() => { vi.useRealTimers(); });
+
 // 2224: konumdaki malzeme ve bekleme süresi. "Bu konumda" konuma gelişten, "Depoya ilk giriş" FIFO zamanından yazılır; geliş
 // bilinmiyorsa "—" (sıfır uydurulmaz).
 const GUN = 86_400_000;
-const once = (gun: number): string => new Date(Date.now() - gun * GUN).toISOString();
+const once = (gun: number): string => new Date(SABIT_AN - gun * GUN).toISOString();
 const BAKIYE: BakiyeSatiri = {
   id: 1, malzemeId: 901, malzemeAd: 'Deneme sac', konumId: 5, konumKod: 'D-Z1', partiId: null, partiEtiketi: null, miktar: '3',
   ilkGiris: once(40), ambalaj: null, statuId: null, konumaGelis: once(3),

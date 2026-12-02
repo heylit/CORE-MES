@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter, useLocation } from 'react-router-dom';
@@ -10,6 +10,11 @@ import { ISTEK_KIMLIGI_BASLIGI } from '#paylasilan/istek-kimligi.ts';
 import { AletTurleri, OlcuAletleri } from './OlcuAletleri.tsx';
 import { aletlerCsv, gunOncesi } from './gosterim.ts';
 import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
+
+// Saat sabit (4155): tarih, "bugün" ve "x dakika önce" beklentileri gece yarısı, ay ya da yıl başında kaymaz. Yalnız Date sahtedir.
+const SABIT_AN = Date.parse('2026-03-04T10:00:00+03:00');
+beforeEach(() => { vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(SABIT_AN); });
+afterEach(() => { vi.useRealTimers(); });
 
 const YAZAR: Kullanici = { id: 1, ad: 'Deneme Kalite', islemler: ['kalibrasyon.oku', 'kalibrasyon.yaz'] };
 const OKUR: Kullanici = { id: 2, ad: 'Deneme Müdür', islemler: ['kalibrasyon.oku'] };

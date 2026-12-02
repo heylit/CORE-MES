@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router-dom';
@@ -7,9 +7,14 @@ import type { DisBaglantilarCevabi, EkranHatalariCevabi, GunlukCevabi, KapanmaAy
 import '../../ortak/rota/ust-eylemler.ts';
 import { ustEylemler } from './ust-eylem.tsx';
 
+// Saat sabit (4155): tarih, "bugün" ve "x dakika önce" beklentileri gece yarısı, ay ya da yıl başında kaymaz. Yalnız Date sahtedir.
+const SABIT_AN = Date.parse('2026-03-04T10:00:00+03:00');
+beforeEach(() => { vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(SABIT_AN); });
+afterEach(() => { vi.useRealTimers(); });
+
 const YONETICI: Kullanici = { id: 1, ad: 'Deneme Yönetici', islemler: ['saglik.ayrinti-oku'] };
 const json = (durum: number, govde: unknown) => new Response(JSON.stringify(govde), { status: durum });
-const simdi = Date.now();
+const simdi = SABIT_AN;
 const once = (gun: number): string => new Date(simdi - gun * 86_400_000).toISOString();
 
 const KAPANMALAR: KapanmalarCevabi = {

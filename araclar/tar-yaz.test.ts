@@ -17,5 +17,5 @@ test('yazılan arşiv okuyucudan aynı girdilerle döner; 100 baytı aşan ve T�
 });
 
 test('güvensiz yol yazılmaz', () => {
-  assert.throws(() => tarYaz([{ yol: '../dis', tur: 'dosya', veri: Buffer.alloc(1) }], new Date()), /güvensiz yol/);
+  assert.throws(() => tarYaz([{ yol: '../dis', tur: 'dosya', veri: Buffer.alloc(1) }], new Date('2026-03-04T10:00:00Z')), /güvensiz yol/);
 });

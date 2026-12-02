@@ -1,0 +1,185 @@
+import { readFile } from 'node:fs/promises';
+import { existsSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
+// Saate bağlı test yasağı (02.12 kullanıcı kararı, kart 4155): test, gerçek saatten bir iş anı ya da takvim değeri türetmez.
+// Gece yarısı, mesai sınırı ya da hafta sonu geçince kırılan testler ana dalı tıkıyordu. Bu denetim saatin bir iş değerine
+// dönüştüğü kalıpları yakalar; benzersiz ad, geçen süre ve "önce/sonra" aralığı gibi saatten bağımsız kullanımlara karışmaz.
+//
+// Yakalanan kalıplar (yorum dışı satırda):
+//   - argümansız `new Date()` (o anın kendisi bir iş değeri olur: olay zamanı, kayıt anı)
+//   - `new Date(Date.now() ...)` ve `new Date(<Date.now()'tan atanan ad> ...)` (şimdiye göre an)
+//   - `Temporal.Now`
+//   - `Date.now()` ile birlikte takvim işlemi: toISOString, getHours/getDay..., setHours..., toLocale*, tesisGunu/tesisSaati
+// Geçerli sayılan:
+//   - dosyada saat bir ana sabitleniyorsa (vi.setSystemTime, useFakeTimers({ now }), mock.timers.enable({ now }),
+//     page.clock.install({ time }) / setFixedTime / setSystemTime, planlama saatiSabitle); sabitleme argümanı gerçek saatse sayılmaz
+//   - an gelecek bir tesis gününün belirli saatine bağlanıyorsa (tesisGunBasi(tesisGunu(Date.now() + n gün)) + saat): sunucu saati
+//     sabitlenemeyen ekran testinde yol budur; bugüne bağlanan an (ofsetsiz) yakalanır
+//   - satırda ya da hemen üstünde `saat-serbest: <neden>` yorumu (neden boş olamaz)
+
+export interface SaatIhlali { dosya: string; satir: number; mesaj: string }
+
+export const SAAT_TEST_KLASORLERI = ['sunucu', 'paylasilan', 'istemci', 'araclar', 'ekran-testleri'];
+export const saatTestDosyasiMi = (dosya: string): boolean => /\.(test|spec)\.tsx?$/.test(dosya) && !dosya.split('/').includes('node_modules');
+
+const GERCEK_AN = /\bnew\s+Date\s*\(\s*\)|\bDate\.now\s*\(\s*\)|\bTemporal\.Now\b/;
+const ARGUMANSIZ_DATE = /\bnew\s+Date\s*\(\s*\)/;
+const SIMDIYE_GORE_DATE = /\bnew\s+Date\s*\(\s*Date\.now\s*\(\s*\)/;
+const TEMPORAL = /\bTemporal\.Now\b/;
+const TAKVIM_ISLEMI = /\.(?:toISOString|toJSON|toDateString|toTimeString|toLocale\w*|get(?:UTC)?(?:FullYear|Month|Date|Day|Hours|Minutes)|set(?:UTC)?(?:FullYear|Month|Date|Hours|Minutes))\s*\(|\btesis(?:Gunu|Saati)\s*\(/;
+// "Şimdi" adı: `const an = Date.now()` ya da ofsetli `const an = Date.now() + 3_600_000` (yeniden atama da sayılır).
+const SIMDI_ATAMASI = /\b(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*Date\.now\s*\(\s*\)\s*(?:[-+][^;]*)?;?\s*$|^\s*([A-Za-z_$][\w$]*)\s*=\s*Date\.now\s*\(\s*\)\s*(?:[-+][^;]*)?;?\s*$/;
+// Gelecek güne bağlanan an: tesisGunBasi(tesisGunu(<şimdi> + n gün)) + saat. Bugüne bağlanan (ofsetsiz) an akşam geçmişte kalır, sayılmaz.
+const GELECEK_GUNE_BAGLI = /\btesisGunBasi\s*\(\s*tesisGunu\s*\(\s*(?:Date\.now\s*\(\s*\)|[A-Za-z_$][\w$]*)\s*\+\s*(?:\d+\s*\*\s*)?(?:86_?400_?000|GUN\b|24\s*\*\s*(?:60\s*\*\s*60\s*\*\s*1000|3_?600_?000))/;
+// Sabitleme: dosyada en az bir yerde saat belirli bir ana kurulur.
+const SABITLEME = /\bvi\.setSystemTime\s*\(|useFakeTimers\s*\(\s*\{[^}]*\bnow\s*:|mock\.timers\.(?:enable\s*\(\s*\{[^}]*\bnow\s*:|setTime\s*\()|\.clock\.(?:install\s*\(\s*\{[^}]*\btime\s*:|setFixedTime\s*\(|setSystemTime\s*\()|\bsaatiSabitle\s*\(/;
+const SABITLEME_SATIRI = /\bvi\.setSystemTime\s*\(|useFakeTimers\s*\(|mock\.timers\.(?:enable|setTime)\s*\(|\.clock\.(?:install|setFixedTime|setSystemTime)\s*\(/;
+const SERBEST = /saat-serbest\s*:\s*\S/;
+
+const yorumMu = (satir: string): boolean => /^\s*(?:\/\/|\/\*|\*)/.test(satir);
+
+export const SAAT_IHLALI_ACIKLAMASI = 'test gerçek saatten iş anı ya da takvim değeri türetiyor; saati sabitle (vi.setSystemTime, mock.timers.enable({ now }), page.clock) ya da sabit tarih kullan; saatten bağımsızsa satıra "// saat-serbest: <neden>" yaz';
+
+interface DosyaBilgisi { sabit: boolean; sabitAn: boolean; adDeseni: RegExp | null; adTakvim: RegExp | null }
+
+function dosyaBilgisi(satirlar: readonly string[]): DosyaBilgisi {
+  const sabit = satirlar.some((s) => !yorumMu(s) && SABITLEME.test(s));
+  // Gerçek saat okumadan sabit bir ana kurulum var mı: varsa sonraki `setSystemTime(Date.now() + n)` sahte saati ilerletir.
+  const sabitAn = satirlar.some((s) => {
+    const yer = s.search(SABITLEME_SATIRI);
+    return !yorumMu(s) && SABITLEME.test(s) && yer >= 0 && !GERCEK_AN.test(s.slice(yer));
+  });
+  const adlar = new Set<string>();
+  for (const s of satirlar) {
+    const m = SIMDI_ATAMASI.exec(s);
+    const ad = m?.[1] ?? m?.[2];
+    if (ad) adlar.add(ad);
+  }
+  const adGrubu = [...adlar].map((a) => a.replace(/\$/g, '\\$')).join('|');
+  const adDeseni = adlar.size ? new RegExp(`\\bnew\\s+Date\\s*\\(\\s*(?:${adGrubu})\\b`) : null;
+  // Ad takvim işlemine verilir: tesisGunu(simdi), tesisSaati(an + 60_000).
+  const adTakvim = adlar.size ? new RegExp(`\\btesis(?:Gunu|Saati)\\s*\\(\\s*(?:${adGrubu})\\b`) : null;
+  return { sabit, sabitAn, adDeseni, adTakvim };
+}
+
+function satirIhlali(satir: string, onceki: string, b: DosyaBilgisi): string | null {
+  if (yorumMu(satir) || SERBEST.test(satir) || SERBEST.test(onceki)) return null;
+  // Tek ve çift tırnaklı metin boşaltılır (SQL, örnek metin); şablon metni kalır, `${Date.now()}` kodu taşır.
+  const kod = satir.replace(/'(?:[^'\\]|\\.)*'|"(?:[^"\\]|\\.)*"/g, "''").replace(/\/\/.*$/, '');
+  // Sabitleme satırının kendisi gerçek saatle kuruluyorsa saat sabitlenmiş sayılmaz (gün yine değişir).
+  const yer = kod.search(SABITLEME_SATIRI);
+  if (yer >= 0 && !b.sabitAn && GERCEK_AN.test(kod.slice(yer))) return 'saat gerçek saatten sabitleniyor; sabit bir an ver (ör. Date.parse(\'2026-03-04T10:00:00+03:00\'))';
+  if (b.sabit) return null;
+  // Tesis gününün belirli saatine bağlanan an (ör. yarın 10:00) gece yarısı ya da mesai sınırına düşmez.
+  if (GELECEK_GUNE_BAGLI.test(kod)) return null;
+  const riskli = ARGUMANSIZ_DATE.test(kod) || SIMDIYE_GORE_DATE.test(kod) || TEMPORAL.test(kod) ||
+    (/\bDate\.now\s*\(\s*\)/.test(kod) && TAKVIM_ISLEMI.test(kod)) || (b.adDeseni !== null && b.adDeseni.test(kod)) ||
+    (b.adTakvim !== null && b.adTakvim.test(kod));
+  return riskli ? SAAT_IHLALI_ACIKLAMASI : null;
+}
+
+export function saatIhlalleri(dosya: string, icerik: string): SaatIhlali[] {
+  if (!saatTestDosyasiMi(dosya)) return [];
+  const satirlar = icerik.split(/\r?\n/);
+  const b = dosyaBilgisi(satirlar);
+  const ihlaller: SaatIhlali[] = [];
+  satirlar.forEach((satir, i) => {
+    const mesaj = satirIhlali(satir, satirlar[i - 1] ?? '', b);
+    if (mesaj) ihlaller.push({ dosya, satir: i + 1, mesaj });
+  });
+  return ihlaller;
+}
+
+export interface YamaSatiri { no: number; metin: string; eklendi: boolean }
+
+// Yamanın her dosyası için görünen satırlar (bağlam ve eklenen), yeni dosyadaki numarasıyla.
+export function yamaSatirlari(yama: string): Map<string, YamaSatiri[]> {
+  const sonuc = new Map<string, YamaSatiri[]>();
+  let dosya: string | null = null;
+  let no = 0;
+  for (const satir of yama.split('\n')) {
+    if (satir.startsWith('diff --git ')) { dosya = null; continue; }
+    const d = /^\+\+\+ (?:b\/(.+)|\/dev\/null)$/.exec(satir);
+    if (d) { dosya = d[1] ?? null; continue; }
+    if (satir.startsWith('--- ')) continue;
+    const h = /^@@ -\d+(?:,\d+)? \+(\d+)(?:,\d+)? @@/.exec(satir);
+    if (h) { no = Number(h[1]); continue; }
+    if (!dosya || !(satir.startsWith('+') || satir.startsWith(' '))) continue;
+    const liste = sonuc.get(dosya) ?? [];
+    liste.push({ no, metin: satir.slice(1), eklendi: satir.startsWith('+') });
+    sonuc.set(dosya, liste);
+    no += 1;
+  }
+  return sonuc;
+}
+
+// Teslimde yalnız yamanın eklediği satırlar denetlenir. Dosya düzeyindeki bilgi (saat sabitleniyor mu, "şimdi" adları) ana
+// daldaki hal ile yamanın eklediği satırların birleşiminden okunur: yama sabitlemeyi silerse bu bilgi iyimser kalır.
+export function yamaSaatIhlalleri(yamalar: readonly string[], anaDalHali: (dosya: string) => string | null): SaatIhlali[] {
+  const ihlaller: SaatIhlali[] = [];
+  for (const yama of yamalar) {
+    for (const [dosya, satirlar] of yamaSatirlari(yama)) {
+      if (!saatTestDosyasiMi(dosya)) continue;
+      const b = dosyaBilgisi([...(anaDalHali(dosya) ?? '').split(/\r?\n/), ...satirlar.map((s) => s.metin)]);
+      satirlar.forEach((s, i) => {
+        if (!s.eklendi) return;
+        const onceki = satirlar[i - 1];
+        const mesaj = satirIhlali(s.metin, onceki && onceki.no === s.no - 1 ? onceki.metin : '', b);
+        if (mesaj) ihlaller.push({ dosya, satir: s.no, mesaj });
+      });
+    }
+  }
+  return ihlaller;
+}
+
+async function topla(kok: string, goreli: string, dosyalar: string[]): Promise<void> {
+  const { readdir } = await import('node:fs/promises');
+  for (const g of await readdir(join(kok, goreli), { withFileTypes: true })) {
+    if (g.name === 'node_modules' || g.name === 'dist' || g.name.startsWith('.')) continue;
+    const yol = `${goreli}/${g.name}`;
+    if (g.isDirectory()) await topla(kok, yol, dosyalar);
+    else if (saatTestDosyasiMi(yol)) dosyalar.push(yol);
+  }
+}
+
+export async function depoSaatDenetimi(kok: string): Promise<{ dosyaSayisi: number; ihlaller: SaatIhlali[] }> {
+  const dosyalar: string[] = [];
+  for (const k of SAAT_TEST_KLASORLERI) if (existsSync(join(kok, k))) await topla(kok, k, dosyalar);
+  dosyalar.sort();
+  const ihlaller: SaatIhlali[] = [];
+  for (const d of dosyalar) ihlaller.push(...saatIhlalleri(d, await readFile(join(kok, d), 'utf8')));
+  return { dosyaSayisi: dosyalar.length, ihlaller };
+}
+
+// Ana daldaki eski ihlaller (4155 öncesi) dosya başına sayıyla borçtur: CI yeni ihlali ve borcu aşan dosyayı durdurur.
+// Borç yalnız azalır; düzeltilen dosya listede kalsa bile kırmızı değildir (liste araclar/ altındadır, her düzeltmede onay istemesin).
+export const SAAT_BORCU_DOSYASI = 'araclar/saat-borcu.json';
+
+export function borcaGore(ihlaller: readonly SaatIhlali[], borc: Readonly<Record<string, number>>): { yeni: SaatIhlali[]; borclu: number; azalan: string[] } {
+  const dosyaBasina = new Map<string, SaatIhlali[]>();
+  for (const i of ihlaller) dosyaBasina.set(i.dosya, [...(dosyaBasina.get(i.dosya) ?? []), i]);
+  const yeni: SaatIhlali[] = [];
+  let borclu = 0;
+  for (const [dosya, liste] of dosyaBasina) {
+    const izin = borc[dosya] ?? 0;
+    if (liste.length > izin) yeni.push(...liste.map((i) => ({ ...i, mesaj: `${i.mesaj}${izin ? ` (dosyanın borcu ${String(izin)}, şimdi ${String(liste.length)})` : ''}` })));
+    else borclu += liste.length;
+  }
+  const azalan = Object.entries(borc).filter(([d, n]) => (dosyaBasina.get(d)?.length ?? 0) < n).map(([d]) => d).sort();
+  return { yeni, borclu, azalan };
+}
+
+export function borcOku(kok: string): Record<string, number> {
+  const yol = join(kok, SAAT_BORCU_DOSYASI);
+  if (!existsSync(yol)) return {};
+  const veri = JSON.parse(readFileSync(yol, 'utf8')) as unknown;
+  if (typeof veri !== 'object' || veri === null || Array.isArray(veri)) throw new Error(`${SAAT_BORCU_DOSYASI} nesne olmalı`);
+  const borc: Record<string, number> = {};
+  for (const [d, n] of Object.entries(veri)) {
+    if (d.startsWith('$')) continue;
+    if (!Number.isInteger(n) || (n as number) < 1) throw new Error(`${SAAT_BORCU_DOSYASI}: ${d} için pozitif tam sayı olmalı`);
+    borc[d] = n as number;
+  }
+  return borc;
+}

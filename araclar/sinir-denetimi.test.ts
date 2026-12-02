@@ -285,6 +285,7 @@ test('araç alt süreç olarak: taraf yol denetimine ulaşır, çıkış kodu ih
     writeFileSync(join(depo, 'package.json'), '{ "type": "module" }\n');
     mkdirSync(join(depo, 'araclar'));
     copyFileSync(fileURLToPath(new URL('./sinir-denetimi.ts', import.meta.url)), join(depo, 'araclar/sinir-denetimi.ts'));
+    copyFileSync(fileURLToPath(new URL('./saat-denetimi.ts', import.meta.url)), join(depo, 'araclar/saat-denetimi.ts'));
     isle('istemci/src/moduller/mesaj/Eski.tsx');
     git('switch', '-q', '-c', 'b-sunucu');
     isle('sunucu/moduller/mesaj/uclar.ts');
@@ -469,6 +470,7 @@ test('göç damgası uçtan uca: iki dal aynı anda göç ekler; geç birleşen 
     writeFileSync(join(depo, 'package.json'), '{ "type": "module" }\n');
     mkdirSync(join(depo, 'araclar'));
     copyFileSync(fileURLToPath(new URL('./sinir-denetimi.ts', import.meta.url)), join(depo, 'araclar/sinir-denetimi.ts'));
+    copyFileSync(fileURLToPath(new URL('./saat-denetimi.ts', import.meta.url)), join(depo, 'araclar/saat-denetimi.ts'));
     isle('sunucu/gocler/20200101000000_ilk.sql');
     git('switch', '-q', '-c', 'a');
     isle('sunucu/gocler/20200301000000_a_tablo.sql');
@@ -934,6 +936,7 @@ test('araç alt süreç olarak: döngü kural f ile çıkış kodunu bozar; mod�
     writeFileSync(join(depo, 'package.json'), '{ "type": "module" }\n');
     mkdirSync(join(depo, 'araclar'));
     copyFileSync(fileURLToPath(new URL('./sinir-denetimi.ts', import.meta.url)), join(depo, 'araclar/sinir-denetimi.ts'));
+    copyFileSync(fileURLToPath(new URL('./saat-denetimi.ts', import.meta.url)), join(depo, 'araclar/saat-denetimi.ts'));
     yaz('sunucu/moduller/stok/servis.ts', ithal('../rota/disari.ts'));
     yaz('sunucu/moduller/rota/servis.ts', ithal('../stok/disari.ts'));
     yaz('sunucu/moduller/plan/servis.ts', ithal('../stok/disari.ts'));

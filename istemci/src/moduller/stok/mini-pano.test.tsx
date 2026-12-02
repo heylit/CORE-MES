@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
@@ -7,11 +7,16 @@ import { gorunenMiniPanolar, miniPanolar } from '../../ortak/rota/mini-pano.ts';
 import { StokPanosu, gecenSure } from './mini-pano.tsx';
 import { DEPOCU, OKUYUCU, json, sunucuKur } from './test-ortak.tsx';
 
+// Saat sabit (4155): tarih, "bugün" ve "x dakika önce" beklentileri gece yarısı, ay ya da yıl başında kaymaz. Yalnız Date sahtedir.
+const SABIT_AN = Date.parse('2026-03-04T10:00:00+03:00');
+beforeEach(() => { vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(SABIT_AN); });
+afterEach(() => { vi.useRealTimers(); });
+
 const KUTU: IsKutusuCevabi = {
   kabuldeBekleyen: 2, eksiBakiye: 1, kritik: 0, sayimBekleyen: 4, logoFarki: 0, logoHatasi: 2, fasondaEksik: 0, fasonEksikGonderimi: 0,
   teslimBekleyenIstek: 5, depoyaGelenTeslim: 0, defterFarki: null,
 };
-const saatOnce = (s: number) => new Date(Date.now() - s * 3_600_000).toISOString();
+const saatOnce = (s: number) => new Date(SABIT_AN - s * 3_600_000).toISOString();
 const satir = (kalemId: number, is: 'cikis' | 'kabul', saat: number): DepoSevkCevabi['satirlar'][number] => ({
   kalemId, is, kaynak: 'urun', uretimEmriId: null, emirNo: null, isEmriId: null, opNo: null, malzemeId: null, malzemeAd: null,
   adet: null, kabulAdet: null, firmaId: null, firmaAd: null, tasima: 'biz', tetiklendi: saatOnce(saat), erken: false, siparisSatirId: null,

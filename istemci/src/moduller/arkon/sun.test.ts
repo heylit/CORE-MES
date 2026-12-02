@@ -262,7 +262,7 @@ describe('Arkon dosyaları önbellek ve sıkıştırmayla sunulur (Üretim Termi
     expect((await iste('/vendor/kutuphane.js', { 'if-none-match': etiket })).statusCode).toBe(200);
     const yeni = `${BETIK} var yeni = 2;`;
     await writeFile(join(kok, 'vendor', 'kutuphane.js'), yeni);
-    await utimes(join(kok, 'vendor', 'kutuphane.js'), new Date(Date.now() + 5000), new Date(Date.now() + 5000));
+    await utimes(join(kok, 'vendor', 'kutuphane.js'), new Date('2030-01-01T00:00:05Z'), new Date('2030-01-01T00:00:05Z'));
     const degisik = await iste('/vendor/kutuphane.js', { 'accept-encoding': 'gzip', 'if-none-match': etiket });
     expect(degisik.statusCode).toBe(200);
     expect(degisik.basliklar['etag']).not.toBe(etiket);

@@ -32,7 +32,7 @@ test('kaynak değişmedikçe derleme güncel sayılır; değişen, eklenen dosya
   assert.equal(derlemeGuncelMi(kok, girdiler, cikti, {}), true);
 
   // git pull dosyanın zamanını değiştirir: aynı boyda içerik de yeniden derletir.
-  utimesSync(path.join(kok, 'istemci/src/a.ts'), new Date(), new Date(Date.now() + 5000));
+  utimesSync(path.join(kok, 'istemci/src/a.ts'), new Date('2030-01-01T00:00:00Z'), new Date('2030-01-01T00:00:05Z'));
   assert.equal(derlemeGuncelMi(kok, girdiler, cikti, {}), false);
   imzayiYaz(cikti, derlemeImzasi(kok, girdiler, {}));
   yaz('paylasilan/yeni.ts', 'y');
