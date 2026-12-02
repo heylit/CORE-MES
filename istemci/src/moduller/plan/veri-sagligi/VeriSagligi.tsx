@@ -1,3 +1,4 @@
+import { lazy, Suspense } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import type { VeriSagligiCevabi } from '#paylasilan/sozlesme/plan.ts';
@@ -7,11 +8,15 @@ import { Rozet } from '../../../ortak/arayuz/Rozet.tsx';
 import { SayfaBasligi } from '../../../ortak/arayuz/SayfaBasligi.tsx';
 import { Tablo } from '../../../ortak/arayuz/Tablo.tsx';
 import { api } from '../../../ortak/veri/api.ts';
-import { useYetki } from '../../../ortak/veri/yetki.ts';
+import { useYetki, Yetkili } from '../../../ortak/veri/yetki.ts';
 import { DUZELTME_YERI, durumu, ozet, type VeriSagligiKategorisi } from './kurallar.ts';
 
+// Planlanamayan emirler uçlarının işlemleri (sunucu plan/uclar.ts PLANLANABILIRLIK_OKUR).
+const PLANLANAMAYAN_GOREN = ['plan.planlama-oku', 'sayfa.recete-rota', 'recete-rota.oku', 'recete-rota.yaz'] as const;
+const PlanlanamayanEmirler = lazy(() => import('./planlanamayan/index.tsx').then((m) => ({ default: m.PlanlanamayanEmirler })));
+
 // Veri sağlığı (782): plana giden verinin kaynağında boş olan yerler ve motorun o boşlukta bugün ne varsaydığı. Yalnız okur; düzeltme
-// verinin sahibi ekranda yapılır.
+// verinin sahibi ekranda yapılır. Altında planlanamayan emirler ve nedenleri durur (4109 B).
 export const VERI_SAGLIGI_YOLU = '/plan/veri-sagligi';
 
 export function VeriSagligi() {
@@ -24,6 +29,9 @@ export function VeriSagligi() {
       {q.isPending ? <DurumKutusu durum="yukleniyor" />
         : q.isError ? <DurumKutusu durum="hata" mesaj="Veri sağlığı alınamadı" hata={q.error} yenile={yenile} />
           : <Rapor c={q.data} />}
+      <Yetkili islem={PLANLANAMAYAN_GOREN}>
+        <Suspense fallback={<DurumKutusu durum="yukleniyor" />}><PlanlanamayanEmirler /></Suspense>
+      </Yetkili>
     </div>
   );
 }

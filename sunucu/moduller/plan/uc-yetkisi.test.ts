@@ -21,6 +21,8 @@ const PLAN_OKUR = { biri: ['plan.oku', 'plan.yaz'] } as const;
 const PLAN_BEDELI_OKUR = { biri: ['finans.maliyet-oku', 'plan.bedel-ayari'] } as const;
 const PLAN_AYARI_OKUR = { biri: ['plan.yaz', 'finans.maliyet-oku', 'plan.bedel-ayari'] } as const;
 const KAYNAK_OKUR = { biri: ['sayfa.recete-rota', 'recete-rota.oku', 'recete-rota.yaz'] } as const;
+// 4109 B: planlanamayan emirler Veri sağlığı sayfasındadır; planlamayı okuyan da görür.
+const PLANLANABILIRLIK_OKUR = { biri: [...KAYNAK_OKUR.biri, 'plan.planlama-oku'] } as const;
 const KAYIT_YAZAR = { biri: ['recete-rota.yaz', 'plan.yaz'] } as const;
 // Motor yerleşimi ve uyarıları bugün bir sayfa işlemiyle (sayfa.recete-rota) açılır; plan okuma işlemi (plan.oku) bu iki uca girmez.
 // Bugünkü davranış olarak belgelenir; sayfa işleminden veri işlemine geçiş canlı sonrası ayrı kartla yapılır (2320, Güvenlik). O kart
@@ -87,8 +89,8 @@ const BEKLENEN: BeklenenYetkiler = {
   'POST /plan/senaryolar/:id/ek-mesai': 'plan.yaz',
   'POST /plan/senaryolar/:id/vazgec': 'plan.studyo',
   'GET /plan/planlama-kaynagi': KAYNAK_OKUR,
-  'GET /plan/planlanabilirlik': KAYNAK_OKUR,
-  'GET /plan/planlanabilirlik/rotalar': KAYNAK_OKUR,
+  'GET /plan/planlanabilirlik': PLANLANABILIRLIK_OKUR,
+  'GET /plan/planlanabilirlik/rotalar': PLANLANABILIRLIK_OKUR,
   'GET /plan/planlama-kapasitesi': KAYNAK_OKUR,
   'GET /plan/satin-alma-eki': KAYNAK_OKUR,
   'GET /plan/planlama-kayitlari': KAYNAK_OKUR,

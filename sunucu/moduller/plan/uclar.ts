@@ -56,6 +56,7 @@ const PLAN_OKUR = { biri: PLAN_OKUMA_ISLEMLERI } as const;
 // Reçete ve Rota ekranı da birleşik durumu buradan okur.
 const KAYNAK_OKUR = { biri: ['sayfa.recete-rota', 'recete-rota.oku', 'recete-rota.yaz'] } as const;
 const PLANLAMA_OKUR = 'plan.planlama-oku';
+const PLANLANABILIRLIK_OKUR = { biri: [...KAYNAK_OKUR.biri, PLANLAMA_OKUR] } as const;
 // 933 a: projenin plan ve gerçekleşenini projeyi okuyan görür (Projeler'in okuma yetkisiyle aynı); salt okunur, plan yetkisi istemez.
 const PROJEYI_OKUR = { biri: ['sayfa.projeler', 'projeler.oku'] } as const;
 // Planlama kayıtlarına yazma (925 a): çalışma anahtarı plan.yaz, öteki anahtarlar recete-rota.yaz ister; ayrımı servis yapar.
@@ -209,9 +210,9 @@ export const uclar = [
 
   // ----- Planlama sayfası ve ortak motor (658 b): Reçete ve Rota'dan taşındı; yollar /plan altında, yetkiler aynı (işlem adı 663 a). -----
   uc({ yontem: 'GET', yol: '/plan/planlama-kaynagi', yetki: KAYNAK_OKUR, cevap: durumCevabi, isle: ({ db, kullanici }) => planlama.planlamaKaynagi(db, kullanici) }),
-  // 2779: Reçete ve Rota planlanabilirlik sayfası; kaynak okumasıyla aynı yetki (sayfa.recete-rota okuyan görür), hiçbir şey yazılmaz.
-  uc({ yontem: 'GET', yol: '/plan/planlanabilirlik', yetki: KAYNAK_OKUR, cevap: planlanabilirlikCevabi, isle: ({ db, kullanici }) => servis.planlanabilirlik(db, kullanici) }),
-  uc({ yontem: 'GET', yol: '/plan/planlanabilirlik/rotalar', yetki: KAYNAK_OKUR, cevap: rotaPlanlanabilirlikCevabi, isle: ({ db, kullanici }) => servis.rotaPlanlanabilirligi(db, kullanici) }),
+  // 2779: planlanamayan emirler (Plan > Veri sağlığı bölümü, 4109 B); kaynak okuyan ya da planlamayı okuyan görür, hiçbir şey yazılmaz.
+  uc({ yontem: 'GET', yol: '/plan/planlanabilirlik', yetki: PLANLANABILIRLIK_OKUR, cevap: planlanabilirlikCevabi, isle: ({ db, kullanici }) => servis.planlanabilirlik(db, kullanici) }),
+  uc({ yontem: 'GET', yol: '/plan/planlanabilirlik/rotalar', yetki: PLANLANABILIRLIK_OKUR, cevap: rotaPlanlanabilirlikCevabi, isle: ({ db, kullanici }) => servis.rotaPlanlanabilirligi(db, kullanici) }),
   // Plan kapasitesi (kart #1324): izin, fazla mesai ve atama payı; köprü kaynak okumasında ister.
   uc({ yontem: 'GET', yol: '/plan/planlama-kapasitesi', yetki: KAYNAK_OKUR, cevap: kapasiteCevabi, isle: ({ db, kullanici }) => planlama.kapasite(db, kullanici) }),
   // 525 1 a, 533 a: planın satın alma eki (açık sipariş gelişi, tedarik termini); çerçevenin kaynak okuması ister.

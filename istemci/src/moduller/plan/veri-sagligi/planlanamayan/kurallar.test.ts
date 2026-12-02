@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { PLANLANAMAMA_NEDENLERI } from '#paylasilan/sozlesme/planlanamama-sabitleri.ts';
-import { adimSatirlari, eksikAdimlar, emirNedenleri, gecis, KONTROL_ADLARI, NEDEN_ADLARI, ozet, suzgeceUyar, zincirMetni } from './kurallar.ts';
+import { adimSatirlari, eksikAdimlar, emirNedenleri, gecis, gecisAdresi, KONTROL_ADLARI, NEDEN_ADLARI, ozet, suzgeceUyar, zincirMetni } from './kurallar.ts';
 import { ornekEmirler, ornekRotalar } from './ornek.ts';
 
-describe('planlanabilirlik kuralları (2779)', () => {
+describe('planlanamayan emir kuralları (2779, 4109)', () => {
   const [e1, e2] = ornekEmirler().emirler as [ReturnType<typeof ornekEmirler>['emirler'][number], ReturnType<typeof ornekEmirler>['emirler'][number]];
 
   it('her nedenin adı ve kontrol adı var', () => {
@@ -62,11 +62,13 @@ describe('planlanabilirlik kuralları (2779)', () => {
     expect(eksikAdimlar(u2?.adimlar ?? [])).toEqual([]);
   });
 
-  it('düzeltme yeri sekmeye ya da başka sayfanın adresine çevrilir; yeri olmayan neden geçişsizdir', () => {
-    expect(gecis('sure-bos')).toMatchObject({ tur: 'sekme', anahtar: 'sureler' });
-    expect(gecis('istasyon-yok')).toMatchObject({ tur: 'sekme', anahtar: 'schema', urunlu: true });
-    expect(gecis('kisi-vardiyasiz')).toMatchObject({ tur: 'adres', yol: '/vardiya/personel', islem: 'sayfa.vardiya' });
-    expect(gecis('ufuk')).toMatchObject({ tur: 'adres', yol: '/plan/motor-ayarlari' });
+  it('düzeltme yeri sayfa adresine çevrilir, ürün ve rotalar ürün seçili açılır; yeri olmayan neden geçişsizdir', () => {
+    expect(gecis('sure-bos')).toMatchObject({ yol: '/recete-rota/sureler', islem: 'sayfa.recete-rota', urunlu: false });
+    const adres = (k: Parameters<typeof gecis>[0]) => { const g = gecis(k); return g === null ? null : gecisAdresi(g, 11); };
+    expect(adres('sure-bos')).toBe('/recete-rota/sureler');
+    expect(adres('istasyon-yok')).toBe('/recete-rota/schema?kayit=11');
+    expect(gecis('kisi-vardiyasiz')).toMatchObject({ yol: '/vardiya/personel', islem: 'sayfa.vardiya' });
+    expect(gecis('ufuk')).toMatchObject({ yol: '/plan/motor-ayarlari' });
     expect(gecis('oncul')).toBeNull();
     expect(gecis('yetki-disi')).toBeNull();
   });

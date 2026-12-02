@@ -23,12 +23,12 @@ const PERSONEL: DuzeltmeYeri = { tur: 'adres', baslik: 'Vardiya personelini aç'
 const KAYNAKLAR: DuzeltmeYeri = { tur: 'adres', baslik: 'Kaynakları aç', sayfa: 'Kaynaklar', yol: '/recete-rota/res', islem: 'sayfa.recete-rota' };
 const STOK: DuzeltmeYeri = { tur: 'adres', baslik: 'Stoku aç', sayfa: 'Stok', yol: '/recete-rota/stock', islem: 'sayfa.recete-rota' };
 const ROTALAR: DuzeltmeYeri = { tur: 'adres', baslik: 'Ürün ve rotaları aç', sayfa: 'Ürün ve rotalar', yol: '/recete-rota/schema', islem: 'sayfa.recete-rota' };
-const PLANLANABILIRLIK: DuzeltmeYeri = { tur: 'adres', baslik: 'Planlanabilirliği aç', sayfa: 'Planlanabilirlik', yol: '/recete-rota/planlanabilirlik', islem: 'sayfa.recete-rota' };
+const PLANLANAMAYAN: DuzeltmeYeri = { tur: 'adres', baslik: 'Planlanamayan emirleri aç', sayfa: 'Veri sağlığı', yol: '/plan/veri-sagligi', islem: 'plan.planlama-oku' };
 const MOTOR: DuzeltmeYeri = { tur: 'adres', baslik: 'Motor ayarlarını aç', sayfa: 'Motor ayarları', yol: '/plan/motor-ayarlari', islem: 'plan.planlama-oku' };
 const MESAI: DuzeltmeYeri = { tur: 'kapasite', baslik: 'Ek mesai aç' };
 export const DUZELTME_YERLERI: Readonly<Record<EngelTuru, readonly DuzeltmeYeri[]>> = {
   sure: [SURELER, VARDIYA], dolu: [MESAI], vardiya: [VARDIYA], kisi: [PERSONEL], ayarci: [PERSONEL], hazirlik: [SURELER], malzeme: [STOK],
-  aday: [KAYNAKLAR], ufuk: [MOTOR, SURELER], siparis: [ROTALAR], bilinmiyor: [PLANLANABILIRLIK], termin: [MOTOR], uyari: [],
+  aday: [KAYNAKLAR], ufuk: [MOTOR, SURELER], siparis: [ROTALAR], bilinmiyor: [PLANLANAMAYAN], termin: [MOTOR], uyari: [],
 };
 const UYARI_YERI: Readonly<Record<string, readonly DuzeltmeYeri[]>> = { malzeme: [STOK], takim: [KAYNAKLAR], ikincil: [KAYNAKLAR], 'Ayarcı': [PERSONEL] };
 const UYARI_ONERISI: Readonly<Record<string, string>> = {

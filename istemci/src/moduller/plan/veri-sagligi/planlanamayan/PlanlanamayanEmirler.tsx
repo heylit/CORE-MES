@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import type { PlanlanabilirlikCevabi, RotaPlanlanabilirlikCevabi } from '#paylasilan/sozlesme/plan.ts';
@@ -6,39 +6,54 @@ import type { PlanlanamamaNedeni } from '#paylasilan/sozlesme/planlanamama-sabit
 import { Dugme, DurumKutusu, Rozet, Sekmeler, Simge, Tablo, type Sutun } from '../../../../ortak/arayuz/index.ts';
 import { api } from '../../../../ortak/veri/api.ts';
 import { useYetki } from '../../../../ortak/veri/yetki.ts';
-import { sayi, tarih, zaman } from '../bicim.ts';
-import type { EkranOzellikleri } from '../sekmeler.ts';
+import { sayi, tarih, zaman } from './bicim.ts';
 import {
-  adimSatirlari, DURUM_GOSTERIMI, eksikAdimlar, emirNedenleri, gecis, KONTROL_ADLARI, NEDEN_ADLARI, ozet, suzgeceUyar, zincirMetni,
+  adimSatirlari, DURUM_GOSTERIMI, eksikAdimlar, emirNedenleri, gecis, gecisAdresi, KONTROL_ADLARI, NEDEN_ADLARI, ozet, suzgeceUyar, zincirMetni,
   type Adim, type Emir, type Kontrol,
 } from './kurallar.ts';
 
-// 2779 (2781): neden planlanamıyor? Emir sekmesi planlanamayan açık emirleri ve kök nedenlerin özetini, Ürün ve rotalar sekmesi emir
+// 2779 (2781): neden planlanamıyor? Emir görünümü planlanamayan açık emirleri ve kök nedenlerin özetini, Ürün ve rotalar görünümü emir
 // yokken rotanın kendi eksiklerini gösterir. Kontrolleri plan sunucusu ölçer; ekran yalnız okur, her eksikten düzeltme yerine geçer.
+// Veri sağlığı sayfasının bölümüdür (4109 B).
 
 type Gorunum = 'emir' | 'rota';
+
+// Adım paneli tablonun altında açılır; uzun listede ekran dışında kalmasın diye açılınca görünüme kaydırılır, kapanınca listeye dönülür
+// (Arayüz 2, 4109).
+function usePanelKaydirma(acik: number | null) {
+  const panel = useRef<HTMLElement>(null);
+  const govde = useRef<HTMLDivElement>(null);
+  const once = useRef<number | null>(null);
+  useEffect(() => {
+    if (acik !== null) panel.current?.scrollIntoView?.({ block: 'start' });
+    else if (once.current !== null) govde.current?.scrollIntoView?.({ block: 'nearest' });
+    once.current = acik;
+  }, [acik]);
+  return { panel, govde };
+}
 type Urun = RotaPlanlanabilirlikCevabi['urunler'][number];
-type Git = EkranOzellikleri['git'];
 
 export const EMIR_YOLU = '/plan/planlanabilirlik';
 export const ROTA_YOLU = '/plan/planlanabilirlik/rotalar';
 
-export function Planlanabilirlik({ git, kimlik }: EkranOzellikleri) {
+export function PlanlanamayanEmirler() {
   const [gorunum, gorunumYaz] = useState<Gorunum>('emir');
   return (
-    <div className="tc-rry-bolum tc-rrp" data-parca="R3">
-      <p className="tc-rrp-ipucu"><Simge ad="help" boyut="k" />Planlanamayan adımın her kontrolü ayrı satırdır; kırmızı satırdan düzeltileceği sayfaya geçin.</p>
+    <section className="tc-vsp" aria-labelledby="tc-vsp-baslik">
+      <h2 id="tc-vsp-baslik" className="tc-vsp-bolum-basligi">Planlanamayan emirler</h2>
+      <p className="tc-vsp-ipucu"><Simge ad="help" boyut="k" />Planlanamayan adımın her kontrolü ayrı satırdır; kırmızı satırdan düzeltileceği sayfaya geçin.</p>
       <Sekmeler<Gorunum> etiket="Planlanabilirlik görünümü" secili={gorunum} sec={gorunumYaz}
         sekmeler={[{ anahtar: 'emir', baslik: 'Üretim emirleri', simge: 'list' }, { anahtar: 'rota', baslik: 'Ürün ve rotalar', simge: 'layers' }]} />
-      {gorunum === 'emir' ? <EmirGorunumu git={git} kimlik={kimlik} /> : <RotaGorunumu git={git} />}
-    </div>
+      {gorunum === 'emir' ? <EmirGorunumu /> : <RotaGorunumu />}
+    </section>
   );
 }
 
-function EmirGorunumu({ git, kimlik }: { git: Git; kimlik: string | null }) {
+function EmirGorunumu() {
   const q = useQuery({ queryKey: ['plan', 'planlanabilirlik'], queryFn: () => api.get<PlanlanabilirlikCevabi>(EMIR_YOLU) });
   const [suzgec, suzgecYaz] = useState<PlanlanamamaNedeni | null>(null);
-  const [acik, acikYaz] = useState<number | null>(() => (kimlik !== null && Number.isFinite(Number(kimlik)) ? Number(kimlik) : null));
+  const [acik, acikYaz] = useState<number | null>(null);
+  const kaydir = usePanelKaydirma(acik);
   if (q.isPending) return <DurumKutusu durum="yukleniyor" />;
   if (q.isError) return <DurumKutusu durum="hata" mesaj="Planlanabilirlik alınamadı" hata={q.error} yenile={() => { void q.refetch(); }} />;
   const c = q.data;
@@ -53,14 +68,14 @@ function EmirGorunumu({ git, kimlik }: { git: Git; kimlik: string | null }) {
       anahtar: 'neden', baslik: 'Düzeltilecek', csv: (e) => emirNedenleri(e).map((k) => NEDEN_ADLARI[k]).join('; '),
       hucre: (e) => {
         const l = emirNedenleri(e);
-        return l.length === 0 ? <span className="tc-rrp-soluk">Ölçülemedi</span>
-          : <span className="tc-rrp-cipler">{l.map((k) => <Rozet key={k} ton="hata" gorunum="cizgi">{NEDEN_ADLARI[k]}</Rozet>)}</span>;
+        return l.length === 0 ? <span className="tc-vsp-soluk">Ölçülemedi</span>
+          : <span className="tc-vsp-cipler">{l.map((k) => <Rozet key={k} ton="hata" gorunum="cizgi">{NEDEN_ADLARI[k]}</Rozet>)}</span>;
       },
     },
   ];
   return (
-    <div className="tc-rrp-govde">
-      <p className="tc-rrp-soluk">
+    <div className="tc-vsp-govde" ref={kaydir.govde}>
+      <p className="tc-vsp-soluk">
         {c.motorZamani === null ? 'Plan motoru henüz çalışmadı: ufuk ve önceki adım kontrolleri ölçülemez.' : `Son plan: ${zaman(c.motorZamani)}.`}
         {' '}{`${sayi(c.acikEmir)} açık emirden ${sayi(c.emirler.length)} emir planlanamıyor.`}
       </p>
@@ -75,12 +90,12 @@ function EmirGorunumu({ git, kimlik }: { git: Git; kimlik: string | null }) {
         arac={{ csv: { ad: 'planlanamayan-emirler' } }}
       />
       {secili !== null && (
-        <section className="tc-rrp-panel" aria-label={`${secili.emirNo} adımları`}>
-          <h3 className="tc-rrp-baslik">
-            <span>{secili.emirNo} <small className="tc-rrp-soluk">{secili.urunKodu} {secili.urunAdi}</small></span>
+        <section ref={kaydir.panel} className="tc-vsp-panel" aria-label={`${secili.emirNo} adımları`}>
+          <h3 className="tc-vsp-baslik">
+            <span>{secili.emirNo} <small className="tc-vsp-soluk">{secili.urunKodu} {secili.urunAdi}</small></span>
             <Dugme simge="x" onClick={() => { acikYaz(null); }} aria-label="Kapat" />
           </h3>
-          <Adimlar adimlar={secili.adimlar} emirNo={secili.emirNo} urunId={secili.urunId} git={git} />
+          <Adimlar adimlar={secili.adimlar} emirNo={secili.emirNo} urunId={secili.urunId} />
         </section>
       )}
     </div>
@@ -92,9 +107,9 @@ function Ozet({ emirler, secili, sec }: { emirler: readonly Emir[]; secili: Plan
   const satirlar = ozet(emirler);
   if (satirlar.length === 0) return null;
   return (
-    <div className="tc-rrp-ozet" role="group" aria-label="Neden türüne göre">
+    <div className="tc-vsp-ozet" role="group" aria-label="Neden türüne göre">
       {satirlar.map((s) => (
-        <button key={s.kod} type="button" className="tc-rrp-ozet-kart" aria-pressed={secili === s.kod} onClick={() => { sec(secili === s.kod ? null : s.kod); }}>
+        <button key={s.kod} type="button" className="tc-vsp-ozet-kart" aria-pressed={secili === s.kod} onClick={() => { sec(secili === s.kod ? null : s.kod); }}>
           <b>{`${sayi(s.emir)} emir`}</b>
           <span>{NEDEN_ADLARI[s.kod]}</span>
           <small>{`${sayi(s.adim)} adım`}</small>
@@ -104,10 +119,11 @@ function Ozet({ emirler, secili, sec }: { emirler: readonly Emir[]; secili: Plan
   );
 }
 
-function RotaGorunumu({ git }: { git: Git }) {
+function RotaGorunumu() {
   const q = useQuery({ queryKey: ['plan', 'planlanabilirlik', 'rotalar'], queryFn: () => api.get<RotaPlanlanabilirlikCevabi>(ROTA_YOLU) });
   const [hepsi, hepsiYaz] = useState(false);
   const [acik, acikYaz] = useState<number | null>(null);
+  const kaydir = usePanelKaydirma(acik);
   if (q.isPending) return <DurumKutusu durum="yukleniyor" />;
   if (q.isError) return <DurumKutusu durum="hata" mesaj="Rota kontrolleri alınamadı" hata={q.error} yenile={() => { void q.refetch(); }} />;
   const eksikli = q.data.urunler.filter((u) => eksikAdimlar(u.adimlar).length > 0);
@@ -120,8 +136,8 @@ function RotaGorunumu({ git }: { git: Git }) {
     { anahtar: 'emir', baslik: 'Açık emir', hizala: 'sag', hucre: (u) => sayi(u.acikEmir) },
   ];
   return (
-    <div className="tc-rrp-govde">
-      <p className="tc-rrp-soluk">
+    <div className="tc-vsp-govde" ref={kaydir.govde}>
+      <p className="tc-vsp-soluk">
         Yürürlükteki rotalar emir olmadan denetlenir: süre, istasyon, makine, yetkin kişi ve vardiya. Malzeme, ufuk ve önceki adım emre bağlıdır, burada ölçülmez.
       </p>
       <Tablo<Urun>
@@ -140,29 +156,29 @@ function RotaGorunumu({ git }: { git: Git }) {
         }}
       />
       {secili !== null && (
-        <section className="tc-rrp-panel" aria-label={`${secili.urunKodu} rotası`}>
-          <h3 className="tc-rrp-baslik">
-            <span>{secili.urunKodu} <small className="tc-rrp-soluk">{secili.urunAdi}</small></span>
+        <section ref={kaydir.panel} className="tc-vsp-panel" aria-label={`${secili.urunKodu} rotası`}>
+          <h3 className="tc-vsp-baslik">
+            <span>{secili.urunKodu} <small className="tc-vsp-soluk">{secili.urunAdi}</small></span>
             <Dugme simge="x" onClick={() => { acikYaz(null); }} aria-label="Kapat" />
           </h3>
-          {secili.acikEmir > 0 && <p className="tc-rrp-soluk">{`Buradaki eksik bu ürünün ${sayi(secili.acikEmir)} açık emrini etkiler.`}</p>}
-          <Adimlar adimlar={hepsi ? secili.adimlar : eksikAdimlar(secili.adimlar)} emirNo={null} urunId={secili.urunId} git={git} />
+          {secili.acikEmir > 0 && <p className="tc-vsp-soluk">{`Buradaki eksik bu ürünün ${sayi(secili.acikEmir)} açık emrini etkiler.`}</p>}
+          <Adimlar adimlar={hepsi ? secili.adimlar : eksikAdimlar(secili.adimlar)} emirNo={null} urunId={secili.urunId} />
         </section>
       )}
     </div>
   );
 }
 
-function Adimlar({ adimlar, emirNo, urunId, git }: { adimlar: readonly Adim[]; emirNo: string | null; urunId: number; git: Git }) {
+function Adimlar({ adimlar, emirNo, urunId }: { adimlar: readonly Adim[]; emirNo: string | null; urunId: number }) {
   return (
-    <ol className="tc-rrp-adimlar">
+    <ol className="tc-vsp-adimlar">
       {adimSatirlari(adimlar, emirNo).map((s) => (s.tur === 'zincir'
-        ? <li key={`z${s.oplar.join('-')}`} className="tc-rrp-zincir"><Simge ad="clock" boyut="k" />{zincirMetni(s)}</li>
+        ? <li key={`z${s.oplar.join('-')}`} className="tc-vsp-zincir"><Simge ad="clock" boyut="k" />{zincirMetni(s)}</li>
         : (
-          <li key={s.adim.opNo} className="tc-rrp-adim">
-            <h4>{`OP ${String(s.adim.opNo)} ${s.adim.ad}`}{s.adim.istasyon !== null && <small className="tc-rrp-soluk"> · {s.adim.istasyon}</small>}</h4>
-            <ul className="tc-rrp-kontroller">
-              {s.adim.kontroller.map((k) => <KontrolSatiri key={k.kod} k={k} urunId={urunId} git={git} />)}
+          <li key={s.adim.opNo} className="tc-vsp-adim">
+            <h4>{`OP ${String(s.adim.opNo)} ${s.adim.ad}`}{s.adim.istasyon !== null && <small className="tc-vsp-soluk"> · {s.adim.istasyon}</small>}</h4>
+            <ul className="tc-vsp-kontroller">
+              {s.adim.kontroller.map((k) => <KontrolSatiri key={k.kod} k={k} urunId={urunId} />)}
             </ul>
           </li>
         )))}
@@ -170,30 +186,27 @@ function Adimlar({ adimlar, emirNo, urunId, git }: { adimlar: readonly Adim[]; e
   );
 }
 
-function KontrolSatiri({ k, urunId, git }: { k: Kontrol; urunId: number; git: Git }) {
+function KontrolSatiri({ k, urunId }: { k: Kontrol; urunId: number }) {
   const g = DURUM_GOSTERIMI[k.durum];
   return (
-    <li className="tc-rrp-kontrol" data-durum={k.durum}>
-      <span className="tc-rrp-durum" role="img" aria-label={g.ad} title={g.ad}><Simge ad={g.simge} boyut="k" /></span>
-      <span className="tc-rrp-kontrol-metin">
+    <li className="tc-vsp-kontrol" data-durum={k.durum}>
+      <span className="tc-vsp-durum" role="img" aria-label={g.ad} title={g.ad}><Simge ad={g.simge} boyut="k" /></span>
+      <span className="tc-vsp-kontrol-metin">
         <b>{KONTROL_ADLARI[k.kod]}</b>
         {k.yaklasik === true && <Rozet ton="bilgi" gorunum="cizgi">yaklaşık</Rozet>}
         <span>{k.metin}</span>
       </span>
-      {k.durum === 'eksik' && <Duzelt kod={k.kod} urunId={urunId} git={git} />}
+      {k.durum === 'eksik' && <Duzelt kod={k.kod} urunId={urunId} />}
     </li>
   );
 }
 
 // Geçiş yetkisi yoksa düğme yerine sayfanın adı yazılır: kullanıcı kime başvuracağını bilir.
-function Duzelt({ kod, urunId, git }: { kod: PlanlanamamaNedeni; urunId: number; git: Git }) {
+function Duzelt({ kod, urunId }: { kod: PlanlanamamaNedeni; urunId: number }) {
   const g = gecis(kod);
   const yetki = useYetki();
-  const git2 = useNavigate();
+  const git = useNavigate();
   if (g === null) return null;
-  if (g.tur === 'sekme') {
-    return <Dugme simge="next" onClick={() => { if (g.urunlu) git(g.anahtar, String(urunId)); else git(g.anahtar); }}>{g.baslik}</Dugme>;
-  }
-  if (!yetki.var(g.islem)) return <span className="tc-rrp-soluk">{g.baslik}</span>;
-  return <Dugme simge="next" onClick={() => { void git2(g.yol); }}>{g.baslik}</Dugme>;
+  if (!yetki.var(g.islem)) return <span className="tc-vsp-soluk">{g.baslik}</span>;
+  return <Dugme simge="next" onClick={() => { void git(gecisAdresi(g, urunId)); }}>{g.baslik}</Dugme>;
 }

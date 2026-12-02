@@ -57,8 +57,6 @@ const Malzemeler = tembel(yukleyiciler.kaynaklar, (m) => m.Malzemeler);
 const Kaynaklar = tembel(yukleyiciler.kaynaklar, (m) => m.Kaynaklar);
 const Ayarlar = tembel(yukleyiciler.kaynaklar, (m) => m.Ayarlar);
 const RotaSablonlari = tembel(yukleyiciler.sablonlar, (m) => m.RotaSablonlari);
-// Planlanabilirlik ön yüklemeye girmez: yalnız açılınca indirilir, öteki bölümlerin ilk açılışını ağırlaştırmaz.
-const Planlanabilirlik = tembel(() => import('./planlanabilirlik/index.tsx'), (m) => m.Planlanabilirlik);
 
 const menu = IKINCI_MENULER.find((m) => m.kok === '/recete-rota');
 if (!menu) throw new Error('Reçete ve Rota ikinci menüsü bulunamadı');
@@ -71,13 +69,14 @@ export const GIZLI_SEKMELER = [
   { anahtar: 'stock', baslik: 'Stok', yol: '/recete-rota/stock', simge: 'box', islem: 'sayfa.recete-rota' },
   { anahtar: 'items', baslik: 'Malzemeler', yol: '/recete-rota/items', simge: 'cube', islem: 'sayfa.recete-rota' },
   { anahtar: 'res', baslik: 'Kaynaklar', yol: '/recete-rota/res', simge: 'cpu', islem: 'sayfa.recete-rota' },
-  { anahtar: 'planlanabilirlik', baslik: 'Planlanabilirlik', yol: '/recete-rota/planlanabilirlik', simge: 'gauge', islem: 'sayfa.recete-rota' },
   { anahtar: 'ayarlar', baslik: 'Ayarlar', yol: '/recete-rota/ayarlar', simge: 'gear', islem: 'sayfa.recete-rota' },
 ] as const;
 
 // 4101-2: içeriği başka sayfada olan bölümler; eski adres ve iç bağlantı oraya gider (yer imleri kırılmasın).
 export const YONLENENLER = {
   kapanis: '/uretim-emirleri/kapanis',
+  // 4109 B: planlanamayan emirler Plan > Veri sağlığı sayfasının bölümüdür.
+  planlanabilirlik: '/plan/veri-sagligi',
 } as const;
 export type YonlenenAnahtar = keyof typeof YONLENENLER;
 
@@ -92,8 +91,6 @@ export const EKRANLAR: Record<SekmeAnahtari, { ekran: ComponentType<EkranOzellik
   sureler: { ekran: Sureler, parca: 'R2' },
   items: { ekran: Malzemeler, parca: 'R2' },
   res: { ekran: Kaynaklar, parca: 'R2' },
-  // 2779: planlanabilirlik; Plan kokpitinin "nedeni ölçülemedi" engeli buraya bağlanır (yalnız okur).
-  planlanabilirlik: { ekran: Planlanabilirlik, parca: 'R3' },
   // 3273 a: rota şablonları kütüphanesi (rota tarafı).
   'rota-sablonlari': { ekran: RotaSablonlari, parca: 'R1' },
   ayarlar: { ekran: Ayarlar, parca: 'R2' },
