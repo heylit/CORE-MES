@@ -296,7 +296,9 @@ export async function mesaiDisiAyari(db: Db): Promise<MesaiDisiCevabi> {
   };
 }
 
-// Üç ayar tek işlemde yazılır; biri reddedilirse (409, doğrulama) hiçbiri yazılmaz. Çekirdek hemen yeni ayarla kurulur.
+// Üç ayar tek işlemde yazılır; biri reddedilirse (409, doğrulama) hiçbiri yazılmaz. Çekirdek hemen yeni ayarla kurulur; kurulum
+// işleyicinin son adımıdır ki ondan önceki bir hata çekirdeği değiştirmesin. Kayıt sonrası denetim satırı ya da commit düşerse
+// çekirdek en çok bir tarama turu (1 dk) yeni ayarla kalır, tur veritabanındakini yeniden kurar (4119-13 Risk N8).
 export async function mesaiDisiAyariniDegistir(db: Db, kisiId: number, g: MesaiDisiAyari & { beklenen: MesaiDisiAyari }): Promise<MesaiDisiCevabi> {
   const kodlar = new Set((await rolSecenekleri(db)).map((r) => r.kod));
   const bilinmeyen = g.muafRoller.filter((k) => !kodlar.has(k));
@@ -305,8 +307,9 @@ export async function mesaiDisiAyariniDegistir(db: Db, kisiId: number, g: MesaiD
   await modulAyariDegistir(db, kisiId, MESAI_DISI_AYARI, g.kip, g.beklenen.kip, MESAI_KAYNAGI);
   await modulAyariDegistir(db, kisiId, 'guvenlik.mesai-penceresi', g.pencere, g.beklenen.pencere, MESAI_KAYNAGI);
   await modulAyariDegistir(db, kisiId, 'guvenlik.mesai-muaf-roller', muaf, g.beklenen.muafRoller.join(','), MESAI_KAYNAGI);
+  const cevap = await mesaiDisiAyari(db);
   await mesaiDisiniHazirla(db);
-  return mesaiDisiAyari(db);
+  return cevap;
 }
 
 async function mesaiDisiGirisleriniYaz(db: Db, girisler: readonly MesaiDisiGirisi[]): Promise<number> {

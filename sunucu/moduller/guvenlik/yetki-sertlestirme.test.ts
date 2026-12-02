@@ -95,10 +95,16 @@ describe('guvenlik: yetki sertleştirmesi (4119)', () => {
       assert.equal(c.durum, 200, JSON.stringify(c.govde));
       return ayarlarCevabi.parse(c.govde).ayarlar.filter((a) => a.anahtar.startsWith('guvenlik.')).map((a) => [a.anahtar, a.degistirenEkran]);
     };
+    // Mesai dışı üç ayarı yalnız kendi kartından yazılır (4119-15, Risk N3): ikisine de o ekran gösterilir.
+    const mesai = (a: [string, unknown]): boolean => a[0] === 'guvenlik.engel-mesai-disi' || a[0].startsWith('guvenlik.mesai-');
     const ayarciGorur = await salt(ayarciCerezi);
     assert.ok(ayarciGorur.length >= 3);
-    assert.ok(ayarciGorur.every(([, e]) => e === 'güvenlik yöneticisi yetkisi gerekir'), JSON.stringify(ayarciGorur));
-    assert.ok((await salt(yoneticiCerezi)).every(([, e]) => e === undefined));
+    assert.ok(ayarciGorur.filter((a) => !mesai(a)).every(([, e]) => e === 'güvenlik yöneticisi yetkisi gerekir'), JSON.stringify(ayarciGorur));
+    const yoneticiGorur = await salt(yoneticiCerezi);
+    assert.ok(yoneticiGorur.filter((a) => !mesai(a)).every(([, e]) => e === undefined));
+    for (const gorulen of [ayarciGorur, yoneticiGorur]) {
+      assert.deepEqual(gorulen.filter(mesai).map(([, e]) => e), Array<string>(3).fill('Sistem Ayarları > Otomatik engel: mesai dışı kullanım'));
+    }
     assert.equal((await istek(ayarciCerezi, 'POST', '/ayarlar/arkon.yalniz-canli-plan/degistir', { deger: true })).durum, 200);
     assert.equal((await istek(yoneticiCerezi, 'POST', '/ayarlar/guvenlik.engel-adres-taramasi/degistir', { deger: 'engelle' })).durum, 200);
     assert.equal(await ayarDegeri('guvenlik.engel-adres-taramasi'), 'engelle');

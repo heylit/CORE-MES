@@ -103,6 +103,15 @@ describe('guvenlik: mesai dışı giriş (4119 dilim 4c)', () => {
     assert.equal((await kaydet({ muafRoller: ['orn-olmayan-rol'] })).durum, 400);
   });
 
+  test('üç ayar genel ayar ucundan tek tek yazılamaz (422, değer değişmez); yalnız kartın komutu yazar (Risk N3)', async () => {
+    const once = await oku();
+    for (const [anahtar, deger] of [['guvenlik.engel-mesai-disi', 'engelle'], ['guvenlik.mesai-penceresi', '08:00-17:00'], ['guvenlik.mesai-muaf-roller', 'mudur']] as const) {
+      const c = await istek(yoneticiCerezi, 'POST', `/ayarlar/${anahtar}/degistir`, { deger });
+      assert.equal(c.durum, 422, `${anahtar}: ${JSON.stringify(c.govde)}`);
+    }
+    assert.deepEqual(await oku(), once);
+  });
+
   test('üç ayar birlikte yazılır: biri eskiyse (409) hiçbiri yazılmaz', async () => {
     const beklenen = await oku();
     const c = await istek(yoneticiCerezi, 'POST', '/guvenlik/mesai-disi/degistir', {
