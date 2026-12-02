@@ -576,6 +576,43 @@ describe('takimhane (gerçek PostgreSQL)', () => {
       assert.equal((await istek('depo', 'POST', '/takimhane/iade', { kartKimlik: k, konumKimligi: ist, adet: 1, durum: 'saglam', neden: null, istekKimligi: randomUUID() })).durum, 200);
     });
 
+    test('teslimdekiler emre bağlı çıkışın emirlerini sırayla yazar; emir bitince ya da iptalde kapandı; iade edilen emir satırdan düşer; emirsiz çıkış boş liste (4090 Yerleşim)', async () => {
+      canliPlanOkuyucusu(async (_db, idler) => idler.flatMap((i) => { const p = pencere.get(i); return p === undefined ? [] : [{ isEmriId: i, ...p }]; }));
+      const k = await aparatKarti();
+      await rafaKoy(k, '4');
+      // Kapasite satırı aparatı kümede tutar: emirler kapanıp hepsi iade edildikten sonra emirsiz çıkış yazılabilsin.
+      await o().sahip.sorgu('INSERT INTO istasyonlar_aparat_kapasitesi (aparat_karti_id, istasyon_id, adet, degistiren_kisi_id) VALUES ($1, $2, 2, $3)', [k, istasyonId, kisiler.get('depo')]);
+      const a = await emirAc(k, 1, '2026-11-28T08:00:00Z', '2026-11-28T14:00:00Z');
+      const b = await emirAc(k, 1, '2026-11-28T15:00:00Z', '2026-11-28T18:00:00Z');
+      const emreCikis = async (emirId: number | null): Promise<void> => {
+        const r = await istek('depo', 'POST', '/takimhane/cikis', { kartKimlik: k, adet: 1, kisiId: null, istasyonId, uretimEmriId: emirId, istekKimligi: randomUUID() });
+        assert.equal(r.durum, 200, JSON.stringify(r.govde));
+        assert.equal((await teslimAl('kisi-a', teslimCevabi.parse(r.govde).teslim, '1')).durum, 200);
+      };
+      // İkinci emir önce çıkar: liste emir kimliğine göre sıralıdır, çıkış sırasına göre değil.
+      await emreCikis(b.emirId);
+      await emreCikis(a.emirId);
+      type T = { kartKimlik: number; alanTuru: string; emirler: { id: number; no: string; kapandi: boolean }[] };
+      const oku = async (): Promise<T[]> => (await istek<{ teslimler: T[] }>('depo', 'GET', '/takimhane/teslimdekiler')).govde.teslimler.filter((x) => x.kartKimlik === k);
+      const no = async (id: number): Promise<string> => (await o().sahip.tek<{ no: string }>('SELECT emir_no AS no FROM uretim_emri WHERE id = $1', [id]))!.no;
+      assert.deepEqual((await oku()).map((x) => [x.alanTuru, x.emirler]), [['istasyon', [{ id: a.emirId, no: await no(a.emirId), kapandi: false }, { id: b.emirId, no: await no(b.emirId), kapandi: false }]]]);
+      await o().sahip.sorgu("UPDATE uretim_emri SET durum = 'bitti', baslama = now() - interval '2 hours', bitis = now(), saglam_adet = 5 WHERE id = $1", [a.emirId]);
+      await o().sahip.sorgu("UPDATE uretim_emri SET durum = 'iptal', iptal = now() WHERE id = $1", [b.emirId]);
+      assert.deepEqual((await oku()).map((x) => x.emirler.map((e) => [e.id, e.kapandi])), [[[a.emirId, true], [b.emirId, true]]], 'emir bitti ya da iptal: kapandı');
+      // İade edilen emir konumda kalan başka takımın satırına geçmez.
+      const ist = await istasyonKonumu();
+      assert.equal((await istek('depo', 'POST', '/takimhane/iade', { kartKimlik: k, konumKimligi: ist, adet: 2, durum: 'saglam', neden: null, istekKimligi: randomUUID() })).durum, 200);
+      await emreCikis(null);
+      assert.deepEqual((await oku()).map((x) => [x.alanTuru, x.emirler]), [['istasyon', []]], 'iade edilen emir düşer; emirsiz çıkış boş liste');
+      // Kabul edilmemiş teslim konuma girmiş sayılmaz: C kabul edildi, D yolda; satır yalnız C'yi taşır.
+      const c = await emirAc(k, 1, '2026-11-29T08:00:00Z', '2026-11-29T12:00:00Z');
+      const d = await emirAc(k, 1, '2026-11-29T13:00:00Z', '2026-11-29T16:00:00Z');
+      await emreCikis(c.emirId);
+      const yolda = await istek('depo', 'POST', '/takimhane/cikis', { kartKimlik: k, adet: 1, kisiId: null, istasyonId, uretimEmriId: d.emirId, istekKimligi: randomUUID() });
+      assert.equal(yolda.durum, 200, JSON.stringify(yolda.govde));
+      assert.deepEqual((await oku()).map((x) => x.emirler.map((e) => e.id)), [[c.emirId]], 'yoldaki teslimin emri satıra yazılmaz');
+    });
+
     test('yazma ucu yoktur: ayırma plandan türetilir', async () => {
       assert.equal((await istek('depo', 'POST', '/takimhane/aparat', {})).durum, 404);
     });

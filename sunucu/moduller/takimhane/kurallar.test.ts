@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { aparatAyirmalari, ozelKalemler, takimKartiMi, aparatUyumu, planKaydiMi, type AparatIstegi, bosDagilim, dagilimToplami, dagilimaEkle, konumGrubu, stokDurumu, takimKoduMu } from './kurallar.ts';
+import { aparatAyirmalari, ozelKalemler, takimKartiMi, aparatUyumu, planKaydiMi, type AparatIstegi, bosDagilim, dagilimToplami, dagilimaEkle, konumGrubu, konumdakiEmirler, stokDurumu, takimKoduMu } from './kurallar.ts';
 
 describe('takimhane kuralları (saf)', () => {
   test('sipariş noktası yoksa durum uydurulmaz: yalnız sıfır bilinir, kalan eşiksiz', () => {
@@ -77,6 +77,25 @@ describe('takimhane kuralları (saf)', () => {
 
     test('plan kapasitesi stoğu aşarsa işaretlenir; bakımdaki ayrıca not edilir', () => {
       assert.deepEqual([aparatUyumu(4, 3, 0), aparatUyumu(1, 1, 1), aparatUyumu(2, 5, 0)], ['plan-fazla', 'bakimda', 'uyumlu']);
+    });
+  });
+
+  describe('konumdaki emirler (4090 Yerleşim)', () => {
+    const g = (emirId: number | null, adet: number) => ({ emirId, adet });
+    test('giren emirler kimlik sırasıyla; emirsiz birim emir yazmaz', () => {
+      assert.deepEqual(konumdakiEmirler([g(9, 1), g(8, 1), g(null, 1)], 3), [8, 9]);
+    });
+    test('emirsiz iade en eski birimden düşer (ilk giren ilk döner)', () => {
+      assert.deepEqual(konumdakiEmirler([g(9, 1), g(8, 1), g(null, -1)], 1), [8]);
+    });
+    test('emirli iade önce kendi emrinden, artanı en eskiden düşer; sonra gelen emirsiz takım iade edilen emri taşımaz', () => {
+      assert.deepEqual(konumdakiEmirler([g(9, 1), g(8, 1), g(8, -2), g(null, 1)], 1), []);
+      assert.deepEqual(konumdakiEmirler([g(8, 1), g(9, 1), g(9, -1)], 1), [8]);
+    });
+    test('defter bakiyesi teslimden azsa (teslim dışı tüketim) en eski birim düşer; bakiye yoksa emir yok', () => {
+      assert.deepEqual(konumdakiEmirler([g(9, 1), g(8, 1)], 1), [8]);
+      assert.deepEqual(konumdakiEmirler([g(9, 1)], 0), []);
+      assert.deepEqual(konumdakiEmirler([], 2), []);
     });
   });
 });

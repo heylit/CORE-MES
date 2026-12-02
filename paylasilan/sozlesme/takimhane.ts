@@ -103,6 +103,8 @@ export const acikTeslimSemasi = z.object({
   alan: z.string(),
   alanTuru: z.enum(['kisi', 'istasyon']),
   verildi: z.string().nullable(),
+  // Emre bağlı çıkışta o konumda dışarıda duran emir(ler); emir bitmiş ya da iptalse takım iade bekler (4090 Yerleşim).
+  emirler: z.array(z.object({ id: z.number().int(), no: z.string(), kapandi: z.boolean() })),
 });
 export type AcikTeslim = z.infer<typeof acikTeslimSemasi>;
 export const acikTeslimlerCevabi = z.object({ teslimler: z.array(acikTeslimSemasi) });
