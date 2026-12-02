@@ -368,4 +368,37 @@ describe('3458 dilim 2 Görevleri dağıt (gerçek PostgreSQL, gerçek giriş)',
     assert.equal(zil?.n, 1, 'roldeki diğer kişiye bildirim gider');
     assert.equal(await vt().tx((db) => kabulSuresiDolanlariDusur(db)), 0, 'ikinci tur bir şey düşürmez');
   });
+
+  // 4141-2 Risk D1, D2: bitirilip yeniden açılan görevde eski son gün kalmaz; süresi dolan kişinin atama bildirimi kapanır.
+  test('4141-2 Risk: yeniden açılan görevde eski kabul süresi kalmaz; düşen görevde kişinin bildirimi kapanır', async () => {
+    const p = await projeAc();
+    const ekle = async (ad: string) => {
+      const c = await gonder(planlama, `/projeler/${p}/gorevler`, { ad, sorumluKisiId: kalite.id, planBaslangic: '2026-12-01', planBitis: '2026-12-10' });
+      assert.equal(c.statusCode, 200, c.body);
+      const g = await vt().tek<{ id: number }>('SELECT id FROM projeler_gorev WHERE proje_id = $1 AND ad = $2', [p, ad]);
+      // Kişi + rol görevi ve son gün, dağıtımın yazdığı hâliyle (tekil görev ekleme süre almaz).
+      await vt().sorgu('UPDATE projeler_gorev SET ustlenilen_rol_id = $2, kabul_son = current_date + 3 WHERE id = $1', [g?.id ?? 0, rolId('kalite')]);
+      return g?.id ?? 0;
+    };
+    const surum = async (id: number) => (await vt().tek<{ surum: number }>('SELECT surum FROM projeler_gorev WHERE id = $1', [id]))?.surum ?? 0;
+    const kabulSon = async (id: number) => (await vt().tek<{ k: string | null }>('SELECT kabul_son::text AS k FROM projeler_gorev WHERE id = $1', [id]))?.k ?? null;
+
+    const yeniden = await ekle('Yeniden açılan');
+    const bitir = await gonder(kalite, `/projeler/gorevler/${yeniden}/bitir`, { surum: await surum(yeniden) });
+    assert.equal(bitir.statusCode, 200, bitir.body);
+    const ac = await gonder(planlama, `/projeler/gorevler/${yeniden}/guncelle`, {
+      kilometreTasiId: null, ad: 'Yeniden açılan', aciklama: null, sorumluKisiId: kalite.id, planBaslangic: '2026-12-01', planBitis: '2026-12-10',
+      oncekiGorevId: null, gercekBaslangic: null, gercekBitis: null, ilerleme: 0, durum: 'yapilacak', surum: await surum(yeniden),
+    });
+    assert.equal(ac.statusCode, 200, ac.body);
+    assert.equal(await kabulSon(yeniden), null, 'bitmiş görev yeniden açılınca eski son gün kalmaz');
+
+    const dusen = await ekle('Süresi dolan');
+    const anahtar = `projeler.gorev-atandi:gorev-${String(dusen)}`;
+    const okundu = async () => (await vt().tek<{ o: boolean }>('SELECT okundu IS NOT NULL AS o FROM bildirim_kaydi WHERE kisi_id = $1 AND tekil_anahtar = $2', [kalite.id, anahtar]))?.o;
+    assert.equal(await okundu(), false, 'kişiye görev bildirimi açık');
+    await vt().sorgu('UPDATE projeler_gorev SET kabul_son = current_date - 1 WHERE id = $1', [dusen]);
+    assert.equal(await vt().tx((db) => kabulSuresiDolanlariDusur(db)), 1);
+    assert.equal(await okundu(), true, 'süresi dolan kişinin atama bildirimi kapanır');
+  });
 });

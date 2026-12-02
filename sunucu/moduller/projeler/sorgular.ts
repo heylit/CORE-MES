@@ -413,7 +413,7 @@ export function gorevGuncelle(
             asama = $15, yapan_rol_id = $16, kontrol_kisi_id = $17, kontrol_rol_id = $18, yedek_kontrol_kisi_id = $19, yedek_kontrol_rol_id = $20,
             onaylandi = onaylandi AND $12 = 'bitti', kanit_zorunlu = COALESCE($21, kanit_zorunlu),
             ustlenilen_rol_id = CASE WHEN sorumlu_kisi_id IS NOT DISTINCT FROM $5::int AND $16::int IS NULL THEN ustlenilen_rol_id END,
-            kabul_son = CASE WHEN sorumlu_kisi_id IS NOT DISTINCT FROM $5::int AND $16::int IS NULL AND $12 = 'yapilacak' THEN kabul_son END
+            kabul_son = CASE WHEN sorumlu_kisi_id IS NOT DISTINCT FROM $5::int AND $16::int IS NULL AND durum = 'yapilacak' AND $12 = 'yapilacak' THEN kabul_son END
       WHERE id = $1 AND surum = $14 RETURNING id`,
     [id, g.kilometreTasiId, g.ad, g.aciklama, g.sorumluKisiId, g.planBaslangic, g.planBitis, g.oncekiGorevId,
       g.gercekBaslangic, g.gercekBitis, g.ilerleme, g.durum, kisiId, surum,

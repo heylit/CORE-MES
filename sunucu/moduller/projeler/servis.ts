@@ -1115,6 +1115,8 @@ export async function kabulSuresiDolanlariDusur(db: Db): Promise<number> {
   const dolanlar = await sorgular.kabulSuresiDolanlar(db);
   for (const s of dolanlar) {
     await sorgular.gorevOlayiEkle(db, s.id, 'sure', s.kisi_id, null);
+    // Süresi dolan kişinin atama bildirimi kapanır (geri çevir yolundaki gibi); görev artık onda değil.
+    await atamaKapat(db, s.id);
     await atamaBildir(db, s.proje_id, [{ sorumluKisiId: null, yapanRolId: s.rol_id }], s.kisi_id, s.id);
   }
   return dolanlar.length;
