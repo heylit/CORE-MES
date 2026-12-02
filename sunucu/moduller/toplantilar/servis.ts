@@ -299,10 +299,10 @@ export async function toplantiDegistir(db: Db, k: Kullanici, id: number, g: Topl
   if (!planlandiMi(eski.durum)) throw cakisma(PLANLANMADI);
   if (!tekGunMu(g.baslangic, g.bitis)) throw dogrulama(TEK_GUN, 'bitis');
   const eskiIlgili = await s.ilgililer(db, id);
-  // Okuyanın göremediği eski öteki kayıtlar formda yoktur; silinmesin diye korunur (TOP-25).
+  // Okuyanın göremediği eski öteki kayıtlar formda yoktur; silinmesin diye korunur (TOP-26).
   const korunan: IlgiliGovdesi[] = [];
   for (const i of eskiIlgili) if (!i.ana && await ilgiliOku(db, k, i.tur, i.kayitId) === null) korunan.push({ tur: i.tur, id: i.kayitId });
-  // Göremediği ana kaydı yazar ne kaldırır ne değiştirir: form "gizli" gönderir, ana olduğu gibi kalır (TOP-25).
+  // Göremediği ana kaydı yazar ne kaldırır ne değiştirir: form "gizli" gönderir, ana olduğu gibi kalır (TOP-26).
   const eskiAna = eskiIlgili.find((i) => i.ana);
   const anaGizli = eskiAna !== undefined && await ilgiliOku(db, k, eskiAna.tur, eskiAna.kayitId) === null;
   // Aynı kaydı kimliğiyle göndermek de değişiklik değildir (RFQ sayfasından açılan form kimliği bilir).

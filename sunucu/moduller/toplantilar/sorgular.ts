@@ -350,15 +350,21 @@ export async function cizimSil(db: Db, toplantiId: number, cizimId: number): Pro
   return r !== null;
 }
 
-// 4129-3: çizim üzerindeki işaretler (PDF; 3B alanları 4129-4'te okunur).
+// 4129-3: çizim üzerindeki işaretler. PDF işaretinde sayfa ve isaret, 3B raptiyede (4129-4) uc_boyut doludur.
 export interface IsaretSatiri {
-  id: number; cizimId: number; sayfa: number | null; isaret: unknown; notMetni: string | null; yazanKisiId: number; yazildi: string; surum: number;
+  id: number; cizimId: number; sayfa: number | null; isaret: unknown; ucBoyut: unknown; notMetni: string | null; yazanKisiId: number; yazildi: string; surum: number;
 }
-const ISARET_SUTUNLARI = `id, cizim_id AS "cizimId", sayfa, isaret, not_metni AS "notMetni", yazan_kisi_id AS "yazanKisiId",
+const ISARET_SUTUNLARI = `id, cizim_id AS "cizimId", sayfa, isaret, uc_boyut AS "ucBoyut", not_metni AS "notMetni", yazan_kisi_id AS "yazanKisiId",
   ${zamanMetni('yazildi')} AS yazildi, surum`;
 export function isaretler(db: Db, toplantiId: number, cizimId: number): Promise<IsaretSatiri[]> {
   return db.sorgu<IsaretSatiri>(
     `SELECT ${ISARET_SUTUNLARI} FROM toplantilar_isaret WHERE toplanti_id = $1 AND cizim_id = $2 AND sayfa IS NOT NULL ORDER BY id`,
+    [toplantiId, cizimId],
+  );
+}
+export function raptiyeler3B(db: Db, toplantiId: number, cizimId: number): Promise<IsaretSatiri[]> {
+  return db.sorgu<IsaretSatiri>(
+    `SELECT ${ISARET_SUTUNLARI} FROM toplantilar_isaret WHERE toplanti_id = $1 AND cizim_id = $2 AND uc_boyut IS NOT NULL ORDER BY id`,
     [toplantiId, cizimId],
   );
 }
@@ -376,6 +382,22 @@ export async function isaretEkle(
     [toplantiId, cizimId, g.tur, g.sayfa, JSON.stringify(g.isaret), g.not, kisiId],
   );
   return r!.id;
+}
+export async function raptiye3BEkle(
+  db: Db, toplantiId: number, cizimId: number, g: { ucBoyut: object; not: string | null }, kisiId: number,
+): Promise<number> {
+  const r = await db.tek<{ id: number }>(
+    `INSERT INTO toplantilar_isaret (toplanti_id, cizim_id, tur, uc_boyut, not_metni, yazan_kisi_id)
+     VALUES ($1, $2, 'raptiye', $3::jsonb, $4, $5) RETURNING id`,
+    [toplantiId, cizimId, JSON.stringify(g.ucBoyut), g.not, kisiId],
+  );
+  return r!.id;
+}
+export function raptiye3BDegistir(db: Db, isaretId: number, g: { ucBoyut: object; not: string | null }, surum: number): Promise<{ id: number } | null> {
+  return db.tek<{ id: number }>(
+    `UPDATE toplantilar_isaret SET uc_boyut = $2::jsonb, not_metni = $3, surum = surum + 1 WHERE id = $1 AND surum = $4 AND uc_boyut IS NOT NULL RETURNING id`,
+    [isaretId, JSON.stringify(g.ucBoyut), g.not, surum],
+  );
 }
 export function isaretDegistir(
   db: Db, isaretId: number, g: { tur: string; isaret: object; not: string | null }, surum: number,

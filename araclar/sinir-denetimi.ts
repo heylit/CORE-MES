@@ -419,7 +419,7 @@ export const KATMANLAR: Katmanlar = {
     /* 6 */ ['geometri', 'idari-isler', 'oturum', 'projeler'],
     /* 7 */ ['uretim-emirleri'],
     /* 8 */ ['atolye', 'markalama', 'oee', 'rota', 'satin-alma', 'smartes'],
-    /* 9 */ ['kaynak-izi', 'portal', 'sevkiyat', 'tezgah-baglantisi', 'toplantilar'],
+    /* 9 */ ['portal', 'sevkiyat', 'tezgah-baglantisi', 'toplantilar'],
     /* 10 */ ['stok', 'takvim'],
     /* 11 */ ['cnc-kurulum', 'degisiklik-yonetimi', 'etiket-merkezi', 'kalite-merkezi', 'logo', 'recete-rota'],
     /* 12 */ ['guvenlik', 'malzeme-izi', 'plan', 'proses', 'takimhane'],
@@ -429,7 +429,7 @@ export const KATMANLAR: Katmanlar = {
   istemci: [
     /* 0 */ [
       'akis', 'atolye', 'bildirim', 'degisiklik-yonetimi', 'denetim', 'denetim-hazirlik', 'durus-nedenleri', 'etiket-merkezi',
-      'finans', 'idari-isler', 'kalibrasyon', 'kaynak-izi', 'logo', 'malzeme-izi', 'mesaj', 'nizamiye', 'oee',
+      'finans', 'idari-isler', 'kalibrasyon', 'logo', 'malzeme-izi', 'mesaj', 'nizamiye', 'oee',
       'oturum', 'plan', 'portal', 'profil', 'proje-maliyet', 'proses', 'rota', 'sevkiyat', 'sistem', 'smartes', 'takvim', 'terminal',
       'tezgah-baglantisi', 'toplantilar',
     ],

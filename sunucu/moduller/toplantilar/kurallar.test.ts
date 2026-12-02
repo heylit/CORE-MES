@@ -43,7 +43,7 @@ test('TOP-7: eski konu sütunu ana kaydı taşır; sipariş, malzeme ve serbest 
   }
 });
 
-test('TOP-25: ilgili liste ana kayıtla başlar, öteki kayıtlar sırasıyla, korunan sona; tekrar düşer; yalnız yeni bağ denetlenir', () => {
+test('TOP-26: ilgili liste ana kayıtla başlar, öteki kayıtlar sırasıyla, korunan sona; tekrar düşer; yalnız yeni bağ denetlenir', () => {
   const liste = ilgiliListesi({ tur: 'rfq', id: 1 }, [{ tur: 'malzeme', id: 9 }, { tur: 'siparis', id: 4 }, { tur: 'rfq', id: 1 }], [{ tur: 'siparis', id: 5 }, { tur: 'malzeme', id: 9 }]);
   assert.deepEqual(liste, [
     { tur: 'rfq', kayitId: 1, ana: true }, { tur: 'malzeme', kayitId: 9, ana: false }, { tur: 'siparis', kayitId: 4, ana: false }, { tur: 'siparis', kayitId: 5, ana: false },

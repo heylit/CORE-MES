@@ -305,9 +305,29 @@ export const isaretSemasi = z.discriminatedUnion('tur', [
 ]);
 export type ToplantiIsareti = z.output<typeof isaretSemasi>;
 const isaretNotu = z.string().trim().max(ISARET_NOT_SINIRI, `En çok ${String(ISARET_NOT_SINIRI)} karakter olur.`).nullish().transform((d) => (d ? d : null));
+// 4129-4: 3B modelde yüzeye raptiye. Nokta ve yüzey yönü modelin kendi koordinatındadır (STEP birimi); kamera notla saklanır, not
+// seçilince model o açıya döner. Noktanın modelin kutusunda olması ekranda denetlenir (kutu sunucuda bilinmez); sunucu sonlu ve
+// sınırlı sayı, sıfır olmayan yüzey yönü ve hedefin üstünde durmayan kamera ister (ortak/cizim/isaret/raptiye3b.ts ile aynı).
+export const ISARET_3B_SINIRI = 1e7;
+const eksen = z.number().finite('Yer geçersiz.').min(-ISARET_3B_SINIRI, 'Yer geçersiz.').max(ISARET_3B_SINIRI, 'Yer geçersiz.');
+const vektor = z.tuple([eksen, eksen, eksen]);
+const uzunluk = (v: readonly number[]): number => Math.hypot(...v);
+export const ucBoyutSemasi = z.object({
+  nokta: vektor,
+  normal: vektor.refine((v) => uzunluk(v) > 1e-9, 'Yüzey yönü geçersiz.'),
+  kamera: z.object({ konum: vektor, hedef: vektor }).refine((k) => uzunluk(k.konum.map((n, i) => n - k.hedef[i]!)) > 1e-9, 'Görüş açısı geçersiz.'),
+});
+export type UcBoyutluRaptiye = z.output<typeof ucBoyutSemasi>;
 export const isaretParametresi = z.object({ id: kimlikParametresi, cizimId: kimlikParametresi, isaretId: kimlikParametresi });
-export const isaretEkleGovdesi = z.object({ sayfa: z.number().int().min(1).max(100000), isaret: isaretSemasi, not: isaretNotu });
-export const isaretDegistirGovdesi = z.object({ isaret: isaretSemasi, not: isaretNotu, ...beklenenSurum });
+// PDF işareti sayfa ve işaretle, 3B raptiye ucBoyut ile gelir; ikisi birden gelmez (tablonun pdf_ya_da_3b kısıtı).
+export const isaretEkleGovdesi = z.union([
+  z.strictObject({ sayfa: z.number().int().min(1).max(100000), isaret: isaretSemasi, not: isaretNotu }),
+  z.strictObject({ ucBoyut: ucBoyutSemasi, not: isaretNotu }),
+]);
+export const isaretDegistirGovdesi = z.union([
+  z.strictObject({ isaret: isaretSemasi, not: isaretNotu, ...beklenenSurum }),
+  z.strictObject({ ucBoyut: ucBoyutSemasi, not: isaretNotu, ...beklenenSurum }),
+]);
 export const isaretSilGovdesi = z.object({ ...beklenenSurum });
 export const toplantiIsaretiSemasi = z.object({
   id: z.number().int(),
@@ -322,9 +342,23 @@ export const toplantiIsaretiSemasi = z.object({
   degistirebilir: z.boolean(),
 });
 export type ToplantiIsaretiKaydi = z.output<typeof toplantiIsaretiSemasi>;
+export const toplantiRaptiye3BSemasi = z.object({
+  id: z.number().int(),
+  cizimId: z.number().int(),
+  ucBoyut: ucBoyutSemasi,
+  not: z.string().nullable(),
+  yazan: kisiSemasi,
+  yazildi: zamanSemasi,
+  surum: surumSemasi,
+  degistirebilir: z.boolean(),
+});
+export type ToplantiRaptiye3B = z.output<typeof toplantiRaptiye3BSemasi>;
 export const toplantiIsaretleriCevabi = z.object({
   durum: z.enum(['tamam', 'yetkisiz']),
+  // PDF işaretleri (teknik resim); 3B modelde boştur.
   isaretler: z.array(toplantiIsaretiSemasi),
+  // 3B model raptiyeleri (4129-4), konma sırasıyla; PDF'te boştur.
+  raptiyeler3B: z.array(toplantiRaptiye3BSemasi),
   // yaz: işaret ekler (toplantilar.yaz, çizim okuma işlemi ve açık tutanak).
   izinler: z.object({ yaz: z.boolean() }),
 });

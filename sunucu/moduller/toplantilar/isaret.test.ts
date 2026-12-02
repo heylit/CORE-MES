@@ -123,10 +123,10 @@ describe('toplantı çizim işaretleri (4129-3, gerçek PostgreSQL)', () => {
     assert.deepEqual([okuyan.isaretler.length, okuyan.isaretler.some((i) => i.degistirebilir), okuyan.izinler.yaz], [5, false, false]);
     assert.equal((await istek(cizimsizKatilimci.cerez, 'GET', yol)).durum, 403);
     assert.equal((await istek(yabanci.cerez, 'GET', yol)).durum, 403);
-    // 3B çizime PDF işareti konmaz (3B işaret 4129-4).
+    // 3B çizime PDF işareti konmaz; 3B modelde yalnız yüzey raptiyesi (4129-4) konur.
     const modelYol = `${h.yol}/${String(h.modelId)}/isaretler`;
     assert.equal((await istek(yazar.cerez, 'POST', modelYol, { sayfa: 1, isaret: RAPTIYE, not: null })).durum, 400);
-    assert.equal((await tamam<ToplantiIsaretleriCevabi>(yazar.cerez, 'GET', modelYol)).izinler.yaz, false);
+    assert.equal((await tamam<ToplantiIsaretleriCevabi>(yazar.cerez, 'GET', modelYol)).izinler.yaz, true);
     // Toplantıda olmayan çizim 404.
     assert.equal((await istek(yazar.cerez, 'POST', `${h.yol}/999999/isaretler`, { sayfa: 1, isaret: RAPTIYE, not: null })).durum, 404);
   });
@@ -193,6 +193,64 @@ describe('toplantı çizim işaretleri (4129-3, gerçek PostgreSQL)', () => {
     assert.equal((await istek(yazar.cerez, 'POST', `${yol}/${String(i.id)}/sil`, { surum: i.surum + 1 })).durum, 409);
     const kapali = await tamam<ToplantiIsaretleriCevabi>(yazar.cerez, 'GET', yol);
     assert.deepEqual([kapali.isaretler.length, kapali.izinler.yaz, kapali.isaretler[0]!.degistirebilir], [1, false, false]);
+  });
+
+  const UC = { nokta: [10, 5, 2], normal: [0, 0, 1], kamera: { konum: [80, 60, 90], hedef: [10, 5, 0] } } as const;
+
+  test('TOP-25 (4129-4): 3B modele yüzey raptiyesi notla konur ve kamerasıyla okunur; PDF listesine karışmaz; okuyan görür, değiştiremez', async () => {
+    const h = await hazirla(yazar);
+    const modelYol = `${h.yol}/${String(h.modelId)}/isaretler`, pdfYol = `${h.yol}/${String(h.pdfId)}/isaretler`;
+    await tamam(yazar.cerez, 'POST', modelYol, { ucBoyut: UC, not: 'ORN-Ø8 delik derinliği 25 olsun' });
+    await tamam(yazar.cerez, 'POST', pdfYol, { sayfa: 1, isaret: RAPTIYE, not: null });
+    const m = await tamam<ToplantiIsaretleriCevabi>(yazar.cerez, 'GET', modelYol);
+    assert.deepEqual(m.raptiyeler3B.map((r) => [r.ucBoyut, r.not, r.degistirebilir, r.yazan.id]), [[UC, 'ORN-Ø8 delik derinliği 25 olsun', true, yazar.id]]);
+    assert.deepEqual(m.isaretler, []);
+    const p = await tamam<ToplantiIsaretleriCevabi>(yazar.cerez, 'GET', pdfYol);
+    assert.deepEqual([p.isaretler.length, p.raptiyeler3B.length], [1, 0]);
+    const okuyan = await tamam<ToplantiIsaretleriCevabi>(okuyanKatilimci.cerez, 'GET', modelYol);
+    assert.deepEqual([okuyan.raptiyeler3B.length, okuyan.raptiyeler3B[0]!.degistirebilir, okuyan.izinler.yaz], [1, false, false]);
+    assert.equal((await istek(cizimsizKatilimci.cerez, 'GET', modelYol)).durum, 403);
+  });
+
+  test('TOP-25: 3B raptiye kuralları sunucuda: PDF çizime ucBoyut 400, ikisi birden 400, sıfır yüzey yönü 400, hedefin üstünde kamera 400, sınır dışı 400', async () => {
+    const h = await hazirla(yazar);
+    const modelYol = `${h.yol}/${String(h.modelId)}/isaretler`, pdfYol = `${h.yol}/${String(h.pdfId)}/isaretler`;
+    const red = async (yol: string, govde: object) => (await istek(yazar.cerez, 'POST', yol, govde)).durum;
+    assert.equal(await red(pdfYol, { ucBoyut: UC, not: null }), 400);
+    assert.equal(await red(modelYol, { ucBoyut: UC, sayfa: 1, isaret: RAPTIYE, not: null }), 400);
+    assert.equal(await red(modelYol, { ucBoyut: { ...UC, normal: [0, 0, 0] }, not: null }), 400);
+    assert.equal(await red(modelYol, { ucBoyut: { ...UC, kamera: { konum: [1, 2, 3], hedef: [1, 2, 3] } }, not: null }), 400);
+    assert.equal(await red(modelYol, { ucBoyut: { ...UC, nokta: [1e8, 0, 0] }, not: null }), 400);
+    assert.equal(await red(modelYol, { ucBoyut: { ...UC, nokta: [1, 2] }, not: null }), 400);
+    assert.equal((await tamam<ToplantiIsaretleriCevabi>(yazar.cerez, 'GET', modelYol)).raptiyeler3B.length, 0);
+  });
+
+  test('TOP-25: 3B raptiyenin notunu yalnız koyan değiştirir ve siler; PDF gövdesiyle değiştirme 400; eski sürüm 409; kapanınca 409', async () => {
+    const h = await hazirla(yazar, { baslangic: an(gun(-1), '09:30'), bitis: an(gun(-1), '10:15'), katilimcilar: [okuyanKatilimci, yazar2Kisi()].map((k) => ({ kisiId: k.id, zorunlu: true })) });
+    const modelYol = `${h.yol}/${String(h.modelId)}/isaretler`;
+    const r = (await tamam<ToplantiIsaretleriCevabi>(yazar.cerez, 'POST', modelYol, { ucBoyut: UC, not: 'ORN-ilk' })).raptiyeler3B[0]!;
+    const ryol = `${modelYol}/${String(r.id)}`;
+    const turlu = await istek<{ mesaj: string }>(yazar.cerez, 'POST', `${ryol}/degistir`, { isaret: RAPTIYE, not: 'ORN-x', surum: r.surum });
+    assert.deepEqual([turlu.durum, turlu.govde.mesaj], [400, 'İşaretin türü değiştirilemez.']);
+    assert.equal((await istek(yazar2.cerez, 'POST', `${ryol}/degistir`, { ucBoyut: UC, not: 'ORN-x', surum: r.surum })).durum, 403);
+    // Değiştirme yeri ve notu birlikte yazar; dönen kayıt yeni yerdedir.
+    const yeniYer = { nokta: [20, 8, 2], normal: [0, 1, 0], kamera: { konum: [0, 150, 40], hedef: [20, 8, 0] } };
+    const d = (await tamam<ToplantiIsaretleriCevabi>(yazar.cerez, 'POST', `${ryol}/degistir`, { ucBoyut: yeniYer, not: 'ORN-ikinci', surum: r.surum })).raptiyeler3B[0]!;
+    assert.deepEqual([d.not, d.surum, d.ucBoyut], ['ORN-ikinci', r.surum + 1, yeniYer]);
+    assert.deepEqual((await tamam<ToplantiIsaretleriCevabi>(yazar.cerez, 'GET', modelYol)).raptiyeler3B[0]!.ucBoyut, yeniYer);
+    // Eski sürümle değiştirme 409; kayıt yerinde kalır.
+    assert.equal((await istek(yazar.cerez, 'POST', `${ryol}/degistir`, { ucBoyut: UC, not: 'ORN-eski', surum: r.surum })).durum, 409);
+    assert.equal((await tamam<ToplantiIsaretleriCevabi>(yazar.cerez, 'GET', modelYol)).raptiyeler3B[0]!.not, 'ORN-ikinci');
+    // Olmayan raptiye 404 (tür denetimine takılmaz).
+    assert.equal((await istek(yazar.cerez, 'POST', `${modelYol}/999999/sil`, { surum: 1 })).durum, 404);
+    assert.equal((await istek(yazar.cerez, 'POST', `${ryol}/sil`, { surum: r.surum })).durum, 409);
+    assert.equal((await istek(yazar2.cerez, 'POST', `${ryol}/sil`, { surum: d.surum })).durum, 403);
+    assert.deepEqual((await tamam<ToplantiIsaretleriCevabi>(yazar.cerez, 'POST', `${ryol}/sil`, { surum: d.surum })).raptiyeler3B, []);
+    const r2 = (await tamam<ToplantiIsaretleriCevabi>(yazar.cerez, 'POST', modelYol, { ucBoyut: UC, not: null })).raptiyeler3B[0]!;
+    const g = await tamam<Toplanti>(yazar.cerez, 'GET', `/toplantilar/${String(h.t.id)}`);
+    await tamam(yazar.cerez, 'POST', `/toplantilar/${String(h.t.id)}/yapildi`, { surum: g.surum });
+    assert.equal((await istek(yazar.cerez, 'POST', modelYol, { ucBoyut: UC, not: null })).durum, 409);
+    assert.equal((await istek(yazar.cerez, 'POST', `${modelYol}/${String(r2.id)}/degistir`, { ucBoyut: UC, not: 'ORN-z', surum: r2.surum })).durum, 409);
   });
 
   test('TOP-23: işaretli çizim bağı kaldırılamaz (not kaybolmaz); işaretler silinince kaldırılır', async () => {
