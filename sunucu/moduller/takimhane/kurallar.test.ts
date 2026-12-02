@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { aparatAyirmalari, ozelKalemler, takimKartiMi, aparatUyumu, planKaydiMi, type AparatIstegi, bosDagilim, dagilimToplami, dagilimaEkle, konumGrubu, konumdakiEmirler, stokDurumu, takimKoduMu } from './kurallar.ts';
+import { aparatAyirmalari, ozelKalemler, takimKartiMi, aparatUyumu, planKaydiMi, type AparatIstegi, bosDagilim, dagilimToplami, dagilimaEkle, konumGrubu, konumdakiEmirler, stokDurumu, takimKoduMu, toplamaPlani, gonderimKalemleri } from './kurallar.ts';
 
 describe('takimhane kuralları (saf)', () => {
   test('sipariş noktası yoksa durum uydurulmaz: yalnız sıfır bilinir, kalan eşiksiz', () => {
@@ -96,6 +96,25 @@ describe('takimhane kuralları (saf)', () => {
       assert.deepEqual(konumdakiEmirler([g(9, 1), g(8, 1)], 1), [8]);
       assert.deepEqual(konumdakiEmirler([g(9, 1)], 0), []);
       assert.deepEqual(konumdakiEmirler([], 2), []);
+    });
+  });
+
+  describe('Hazırla toplama planı (4090-5)', () => {
+    const gozler = new Map([[1, [{ konumId: 10, kod: 'ORN-A', adet: 4 }, { konumId: 11, kod: 'ORN-B', adet: 1 }]], [2, [{ konumId: 12, kod: 'ORN-C', adet: 1 }]]]);
+    test('en dolu gözden başlar; aynı kart ikinci cepte kalandan alır; tezgâhtaki satır toplanmaz; yetmeyen eksik', () => {
+      const p = toplamaPlani([
+        { kartNo: 1, adet: 3, tezgahta: false }, { kartNo: 1, adet: 2, tezgahta: false }, { kartNo: 2, adet: 1, tezgahta: true }, { kartNo: 2, adet: 2, tezgahta: false },
+      ], gozler);
+      assert.deepEqual(p.map((x) => [x.gozler.map((g) => `${g.kod}:${String(g.adet)}`), x.eksik]), [
+        [['ORN-A:3'], 0], [['ORN-A:1', 'ORN-B:1'], 0], [[], 0], [['ORN-C:1'], 1],
+      ]);
+      assert.equal(gozler.get(1)![0]!.adet, 4, 'girdi değişmez');
+      assert.deepEqual(toplamaPlani([{ kartNo: 3, adet: 1, tezgahta: false }], gozler), [{ gozler: [], eksik: 1 }]);
+    });
+    test('gönderim aynı kart ve gözü tek kalemde toplar', () => {
+      assert.deepEqual(gonderimKalemleri([
+        { kartNo: 1, gozler: [{ konumId: 10, kod: 'ORN-A', adet: 3 }] }, { kartNo: 1, gozler: [{ konumId: 10, kod: 'ORN-A', adet: 1 }, { konumId: 11, kod: 'ORN-B', adet: 1 }] },
+      ]), [{ kartNo: 1, konumId: 10, adet: 4 }, { kartNo: 1, konumId: 11, adet: 1 }]);
     });
   });
 });

@@ -1,7 +1,7 @@
 import { uc } from '#cekirdek/uc.ts';
 import { teslimCevabi } from '#paylasilan/sozlesme/stok.ts';
 import {
-  acikTeslimlerCevabi, cikisGovdesi, emirParametresi, emirTakimListesiSemasi, emirTakimiGovdesi, girisCevabi, girisGovdesi, kartAcCevabi, kartAcGovdesi, kutuphaneBagGovdesi, kutuphaneCevabi,
+  acikTeslimlerCevabi, cikisGovdesi, emirGonderimGovdesi, emirParametresi, hazirlanacaklarCevabi, emirTakimListesiSemasi, emirTakimiGovdesi, girisCevabi, girisGovdesi, kartAcCevabi, kartAcGovdesi, kutuphaneBagGovdesi, kutuphaneCevabi,
   rafGozleriCevabi, rafGozuSorgusu, topluGirisCevabi, topluGirisGovdesi,
   aparatCevabi as aparatCevapSemasi, emirAparatCevabi as emirAparatCevapSemasi, iadeGovdesi, kartParametresi, takimGecmisiCevabi, ozellikGovdesi, seceneklerCevabi, takimSorgusu, takimhaneOzetiSemasi, takimlarCevabi,
 } from '#paylasilan/sozlesme/takimhane.ts';
@@ -48,6 +48,17 @@ export const uclar = [
     yontem: 'POST', tekrarKorumali: true, yol: '/takimhane/emirler/:id/takimlar', yetki: 'takimhane.cikis-iade', parametre: emirParametresi, govde: emirTakimiGovdesi, cevap: emirTakimListesiSemasi,
     isle: ({ db, parametre, govde }) => s.emirTakimListesiYaz(db, parametre.id, govde),
   }),
+  // 4090-5 Hazırla: set toplandı işareti ve tezgâha tek tuşla gönderim. Çıkışla aynı işlem (yeni yetki yok).
+  uc({
+    yontem: 'POST', tekrarKorumali: true, yol: '/takimhane/emirler/:id/hazirla', yetki: 'takimhane.cikis-iade', parametre: emirParametresi, govde: z.object({}), cevap: emirTakimListesiSemasi,
+    isle: ({ db, kullanici, parametre }) => s.hazirla(db, kullanici, parametre.id),
+  }),
+  uc({
+    yontem: 'POST', tekrarKorumali: true, kilitlenmedeYinele: true, yol: '/takimhane/emirler/:id/tezgaha-gonder', yetki: 'takimhane.cikis-iade', parametre: emirParametresi,
+    govde: emirGonderimGovdesi, cevap: emirTakimListesiSemasi,
+    isle: ({ db, kullanici, parametre, govde }) => s.tezgahaGonder(db, kullanici, parametre.id, govde),
+  }),
+  uc({ yontem: 'GET', yol: '/takimhane/hazirlanacaklar', yetki: OKUMA, cevap: hazirlanacaklarCevabi, isle: ({ db }) => s.hazirlanacaklar(db) }),
   // Aparat (3651): ayırma yazılmaz, plan penceresinden türetilir; yazan uç yoktur (çıkış ve iade yukarıdaki uçlardır).
   uc({ yontem: 'GET', yol: '/takimhane/aparat', yetki: OKUMA, cevap: aparatCevapSemasi, isle: ({ db }) => ap.aparatCevabi(db) }),
   uc({

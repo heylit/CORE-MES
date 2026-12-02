@@ -1,7 +1,8 @@
 import { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import type {
-  AcikTeslim, AparatCevabi, EmirTakimListesi, KutuphaneCevabi, SeceneklerCevabi, TakimSatiri, TakimhaneOzeti,
+  AcikTeslim, AparatCevabi, EmirTakimListesi, HazirlanacaklarCevabi, KutuphaneCevabi, SeceneklerCevabi, TakimSatiri, TakimhaneOzeti,
 } from '#paylasilan/sozlesme/takimhane.ts';
 import { DurumKutusu, Dugme, Kart, Pencere, SayfaBasligi, Secim, useBildirim } from '../../ortak/arayuz/index.ts';
 import { useYetki } from '../../ortak/veri/yetki.ts';
@@ -167,6 +168,15 @@ export function TakimhaneGenel() {
   const aparat = useQuery({ queryKey: anahtarlar.aparat, queryFn: () => api.get<AparatCevabi>('/takimhane/aparat') });
   const teslimYetkisi = yetki.var('takimhane.cikis-iade');
   const t = useTeslimPencereleri(teslimYetkisi);
+  const git = useNavigate();
+  // 4090-5: kart -> listesinde olduğu ilk gönderilmemiş açık emir (satırdaki Hazırla oraya gider).
+  const hazirlanacaklar = useQuery({ queryKey: anahtarlar.hazirlanacaklar, enabled: teslimYetkisi, queryFn: () => api.get<HazirlanacaklarCevabi>('/takimhane/hazirlanacaklar') });
+  const hazirlanacakEmir = useMemo(() => {
+    const m = new Map<number, number>();
+    for (const e of hazirlanacaklar.data?.emirler ?? []) for (const k of e.kartlar) if (!m.has(k)) m.set(k, e.id);
+    return m;
+  }, [hazirlanacaklar.data]);
+  const hazirlanacakKartlar = useMemo(() => new Set(hazirlanacakEmir.keys()), [hazirlanacakEmir]);
   const [acik, acikYaz] = useState<KutuphaneSatiri | null>(null);
   const [pencere, pencereYaz] = useState<{ tur: 'giris' | 'bagla'; takim: TakimSatiri } | null>(null);
   const [kartAcilacak, kartAcilacakYaz] = useState<KutuphaneSatiri | null>(null);
@@ -180,6 +190,10 @@ export function TakimhaneGenel() {
     if (tur === 'kart-ac') kartAcilacakYaz(s);
     else if (!s.takim) return;
     else if (tur === 'teslim-et') t.teslimEt(s.takim);
+    else if (tur === 'hazirla') {
+      const emir = hazirlanacakEmir.get(s.takim.kartKimlik);
+      if (emir !== undefined) void git(`/takimhane/emirler?emir=${String(emir)}`);
+    }
     else if (tur === 'teslim-al') {
       // Tek açık teslim doğrudan alınır; birden çoksa hangisinin alınacağı ayrıntıda seçilir.
       const acikTeslimler = kartTeslimleri(teslimler, s.takim.kartKimlik);
@@ -219,7 +233,7 @@ export function TakimhaneGenel() {
           baslik="Envanter" simge="list" baslikEki={<span className="tc-tkm-soluk">{satirlar.length} kalem · {kartli} kartlı</span>}
           sag={yetki.var('stok.giris') ? <Dugme simge="file" onClick={() => { topluYaz(true); }}>Excel'den giriş</Dugme> : undefined}
         >
-          <KutuphaneListesi satirlar={satirlar} satirSec={acikYaz} ac={ac} />
+          <KutuphaneListesi satirlar={satirlar} satirSec={acikYaz} ac={ac} hazirlanacak={hazirlanacakKartlar} />
         </Kart>
         <TakimAyrinti satir={seciliSatir} ozelKalemler={k.ozelKalemler} kapat={() => { acikYaz(null); }} islem={islem} yerinde={genis} />
       </div>
@@ -248,7 +262,10 @@ export function EmirTakimlariSayfasi() {
   const yetki = useYetki();
   const secenekler = useQuery({ queryKey: [...anahtarlar.ozet, 'secenekler-emir'], queryFn: () => api.get<SeceneklerCevabi>('/takimhane/secenekler') });
   const takimlar = useTakimlar();
-  const [emirId, emirYaz] = useState('');
+  // Envanter satırındaki Hazırla emri adresle getirir (?emir=).
+  const [adres, adresYaz] = useSearchParams();
+  const emirId = adres.get('emir') ?? '';
+  const emirYaz = (id: string) => { adresYaz(id === '' ? {} : { emir: id }, { replace: true }); };
   const [duzen, duzenYaz] = useState(false);
   const liste = useQuery({
     queryKey: anahtarlar.emirListesi(emirId), enabled: emirId !== '',
@@ -261,6 +278,24 @@ export function EmirTakimlariSayfasi() {
     },
     onSuccess: (c) => { istemci.setQueryData(anahtarlar.emirListesi(emirId), c); duzenYaz(false); bildirim.bildir('tamam', 'Takım listesi kaydedildi.'); },
     onError: (h) => { bildirim.bildir('hata', hataIletisi(h, 'Takım listesi kaydedilemedi.')); },
+  });
+  // 4090-5 Hazırla: set toplandı işareti, sonra tezgâha tek tuşla gönderim (emre bağlı Takımhane çıkışı; tezgâh alınca stok yürür).
+  const yenile = (c: EmirTakimListesi) => {
+    istemci.setQueryData(anahtarlar.emirListesi(emirId), c);
+    void istemci.invalidateQueries({ queryKey: ['takimhane'], predicate: (q) => q.queryKey[1] !== 'emir' });
+  };
+  const hazirla = useMutation({
+    mutationFn: () => api.post<EmirTakimListesi>(`/takimhane/emirler/${emirId}/hazirla`, {}, { istekKimligi: yeniIstekKimligi() }),
+    onSuccess: (c) => { yenile(c); bildirim.bildir('tamam', 'Takımlar hazırlandı.'); },
+    onError: (h) => { bildirim.bildir('hata', hataIletisi(h, 'Hazırlandı işareti konamadı.')); void liste.refetch(); },
+  });
+  const gonder = useMutation({
+    mutationFn: (surum: number) => {
+      const istekKimligi = yeniIstekKimligi();
+      return api.post<EmirTakimListesi>(`/takimhane/emirler/${emirId}/tezgaha-gonder`, { surum, istekKimligi }, { istekKimligi });
+    },
+    onSuccess: (c) => { yenile(c); bildirim.bildir('tamam', `Takımlar ${c.istasyon} tezgâhına gönderildi; tezgâh alınca stoğa geçer.`); },
+    onError: (h) => { bildirim.bildir('hata', hataIletisi(h, 'Takımlar gönderilemedi.')); void liste.refetch(); },
   });
   const duzenlenir = yetki.var('takimhane.cikis-iade') && takimlar.data !== undefined;
   const t = useTeslimPencereleri(yetki.var('takimhane.cikis-iade'));
@@ -282,7 +317,13 @@ export function EmirTakimlariSayfasi() {
         </Kart>
       ) : (
         <Kart sag={duzenlenir ? <Dugme simge="edit" onClick={() => { duzenYaz(true); }}>{liste.data.satirlar.length === 0 ? 'Liste gir' : 'Düzenle'}</Dugme> : undefined}>
-          {liste.data.satirlar.length === 0 ? <p className="tc-tkm-bos">Bu emir için takım listesi girilmemiş.</p> : <EmirTakimlari liste={liste.data} />}
+          {liste.data.satirlar.length === 0 ? <p className="tc-tkm-bos">Bu emir için takım listesi girilmemiş.</p> : (
+            <EmirTakimlari
+              liste={liste.data} mesgul={hazirla.isPending || gonder.isPending}
+              hazirla={yetki.var('takimhane.cikis-iade') ? () => { hazirla.mutate(); } : undefined}
+              gonder={yetki.var('takimhane.cikis-iade') ? (surum) => { gonder.mutate(surum); } : undefined}
+            />
+          )}
         </Kart>
       ))}
       {emirId !== '' && <EmirAparatlari emirId={emirId} cikar={(kart) => { t.cikisAc(kart, emirId); }} iade={t.kartIadesi} />}

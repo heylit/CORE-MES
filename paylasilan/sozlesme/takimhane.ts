@@ -151,16 +151,34 @@ export const emirTakimSatiriSemasi = z.object({
   adet: z.number().int(),
   durum: z.enum(LISTE_DURUMLARI),
   eksik: z.number().int(),
+  // 4090-5 Hazırla: raftan toplanacak göz ve adet (en dolu gözden); tezgâhta duran satırda boş.
+  gozler: z.array(z.object({ kod: z.string(), adet: z.number().int() })),
 });
 export type EmirTakimSatiri = z.infer<typeof emirTakimSatiriSemasi>;
+// Hazırlık: kim, ne zaman hazırladı ve tezgâha gönderdi. Hazırlanmamış emirde null.
+export const emirHazirligiSemasi = z.object({
+  hazirlayan: z.string().nullable(),
+  hazirlandi: z.string(),
+  teslimEden: z.string().nullable(),
+  teslimEdildi: z.string().nullable(),
+  surum: z.number().int(),
+});
+export type EmirHazirligi = z.infer<typeof emirHazirligiSemasi>;
 export const emirTakimListesiSemasi = z.object({
   emirNo: z.string(),
   parca: z.string(),
   istasyon: z.string(),
   hazir: z.boolean(),
   satirlar: z.array(emirTakimSatiriSemasi),
+  hazirlik: emirHazirligiSemasi.nullable(),
 });
 export type EmirTakimListesi = z.infer<typeof emirTakimListesiSemasi>;
+// Tezgâha gönderim: hazırlığın sürümüyle (iki kişi aynı anda göndermez); istekKimligi çift basışı tek gönderime indirir.
+export const emirGonderimGovdesi = z.object({ surum: z.number().int().positive(), istekKimligi: z.string().trim().min(3).max(80) });
+export type EmirGonderimGovdesi = z.infer<typeof emirGonderimGovdesi>;
+// Envanter satırındaki Hazırla: takım listesi olup tezgâha gönderilmemiş açık emirler ve listedeki kartlar.
+export const hazirlanacaklarCevabi = z.object({ emirler: z.array(z.object({ id: z.number().int(), emirNo: z.string(), kartlar: z.array(z.number().int()) })) });
+export type HazirlanacaklarCevabi = z.infer<typeof hazirlanacaklarCevabi>;
 
 
 
