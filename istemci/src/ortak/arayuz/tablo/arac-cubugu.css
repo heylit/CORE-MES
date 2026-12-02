@@ -6,6 +6,9 @@
 /* 4133: süzgeç çipleri küçük ve kenarsız; seçili çip koyu dolgulu. Tablo üstü tek satırda kalsın, göz tabloya gitsin. */
 /* Araç satırında çipler kalan genişlikte kendi içinde kırılır; sayaç ve sağdaki menü ilk satırda yerinde kalır. */
 .tc-tablo-arac > .tc-tablo-cipler { flex: 1 1 0; }
+/* Arama kutusu varken çipler kendi genişliğini korur: sığmazsa bütün olarak alt satıra geçer, arama kutusunun yanında dar bir
+   sütuna sıkışıp satır satır dizilmez (4145). */
+.tc-tablo-arac:has(> .tc-tablo-arama) > .tc-tablo-cipler { flex-basis: auto; }
 .tc-tablo-cipler > .tc-dugme { min-block-size: var(--dugme-boy); padding-block: 0; padding-inline: var(--b-3); font-size: var(--yazi-s); border-color: transparent; background: color-mix(in srgb, var(--ink) 6%, transparent); }
 /* Kontrast temada zemin farkı yetmez; seçili olmayan çip kenarını geri alır. */
 [data-kontrast] .tc-tablo-cipler > .tc-dugme { border-color: var(--edge2); }
