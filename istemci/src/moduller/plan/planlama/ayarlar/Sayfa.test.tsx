@@ -204,13 +204,14 @@ describe('Planlama ayarları sayfası (3561)', () => {
     expect(screen.queryByText('Bu ayarı sistem yöneticisi değiştirir.')).toBeNull();
   });
 
-  it('öncelik ve bedel: para alanı maliyet göremeyene "Yetkin yok" yazılır; yazma düğmesi yok, düzenleme Reçete ve Rota\'da', async () => {
+  it('öncelik ve bedel: para alanı maliyet göremeyene "Yetkin yok" yazılır; yazma düğmesi yok; kalkan Reçete ve Rota ayarlarına bağlantı yok (4108)', async () => {
     kur([...PLAN_YAZAR, 'sayfa.recete-rota'], 'oncelik');
     expect(await screen.findByText('Taban bedel')).toBeTruthy();
     expect(screen.getAllByText('Yetkin yok')).toHaveLength(3);
     expect(screen.getByText('Yüksek öncelik eşiği').nextSibling!.textContent).toBe('1,5');
     expect(screen.getByText(/Bu bölümü müdür ve üstü değiştirir/)).toBeTruthy();
-    expect(screen.getByRole('link', { name: /Reçete ve Rota/ }).getAttribute('href')).toBe('/recete-rota/ayarlar');
+    expect(screen.queryByRole('link', { name: /Reçete ve Rota/ })).toBeNull();
+    expect(document.querySelector('a[href="/recete-rota/ayarlar"]')).toBeNull();
   });
 
   it('planlama çalışması yoksa çalışma bölümleri yazılmaz ama motor ve sistem bölümleri açılır', async () => {
