@@ -593,6 +593,39 @@ describe('toplantılar (gerçek PostgreSQL)', () => {
     assert.deepEqual(await oku(kisi.yabanci, []), []);
   });
 
+  test('ilgili kayıt araması (4142-1): sipariş ve malzeme sahibinin aramasıyla bulunur; okuma işlemi olmayana ve iki harften kısa aramada boş', async () => {
+    const siparisId = await ortam!.vt.tx(async (db) => {
+      const firma = (await db.tek<{ id: number }>("INSERT INTO musteri_tedarikci_firma (ad, tur, olusturan_id) VALUES ('ORN Müşteri 42', 'musteri', $1) RETURNING id", [kisi.yonetici]))!.id;
+      const sp = (await db.tek<{ id: number }>(
+        `INSERT INTO siparisler_siparis (no, durum, firma_id, siparis_tarihi, termin, kdv_orani, olusturan_id)
+         VALUES ('ORN-SP-4142', 'taslak', $1, current_date, current_date + 3, 20, $2) RETURNING id`, [firma, kisi.yonetici]))!.id;
+      return sp;
+    });
+    await ortam!.sahip.sorgu("INSERT INTO malzeme_katalog_kod_sirasi (onek, son_sira) VALUES ('ORNTOP-', 0) ON CONFLICT (onek) DO NOTHING");
+    const mNo = (await ortam!.sahip.tek<{ no: number }>(
+      `INSERT INTO malzeme_katalog_karti (kimlik, tur, onek, sira_no, onay_durumu, kayit, acan_kisi_id, guncelleyen_kisi_id)
+       VALUES ('orntop-1', 'sarf', 'ORNTOP-', 1, 'aktif', $1, $2, $2) RETURNING no`,
+      [JSON.stringify({ id: 'orntop-1', com: { ad: 'ORN Matkap', birim: 'adet' } }), kisi.yonetici]))!.no;
+    const ara = (k: string, sorgu: string) => tamam<{ sonuclar: { id: number; kod: string; ad: string }[] }>(k, 'GET', `/toplantilar/konu-ara?${sorgu}`);
+    const sp = (await ara(c.yonetici, 'tur=siparis&q=ORN-SP-4142')).sonuclar;
+    assert.deepEqual(sp.map((x) => [x.id, x.kod]), [[siparisId, 'ORN-SP-4142']]);
+    assert.ok(sp[0]!.ad.includes('ORN Müşteri 42'), sp[0]!.ad);
+    const mz = (await ara(c.yonetici, 'tur=malzeme&q=ORNTOP')).sonuclar;
+    assert.deepEqual(mz.map((x) => x.id), [mNo]);
+    assert.ok(mz[0]!.ad.includes('ORN Matkap'), mz[0]!.ad);
+    assert.deepEqual((await ara(c.yonetici, 'tur=siparis&q=O')).sonuclar, []);
+    // Sipariş ve malzeme okuması olmayan toplantı yazarı bu türlerde hiçbir kayıt görmez (varlık sızmaz).
+    const yazar = await rolluGiris({ giris: app, vt: ortam!.vt, kisiOlustur: yoneticiOlustur })(['sayfa.toplantilar', 'toplantilar.yaz']);
+    assert.deepEqual((await ara(yazar, 'tur=siparis&q=ORN-SP-4142')).sonuclar, []);
+    assert.deepEqual((await ara(yazar, 'tur=malzeme&q=ORNTOP')).sonuclar, []);
+    const okur = await rolluGiris({ giris: app, vt: ortam!.vt, kisiOlustur: yoneticiOlustur })(['sayfa.toplantilar', 'toplantilar.yaz', 'siparisler.oku']);
+    assert.deepEqual((await ara(okur, 'tur=siparis&q=ORN-SP-4142')).sonuclar.map((x) => x.id), [siparisId]);
+    assert.deepEqual((await ara(okur, 'tur=malzeme&q=ORNTOP')).sonuclar, []);
+    // Arama ucu toplantı yazma işlemi ister.
+    const okuyucu = await rolluGiris({ giris: app, vt: ortam!.vt, kisiOlustur: yoneticiOlustur })(['sayfa.toplantilar', 'toplantilar.oku', 'siparisler.oku']);
+    assert.equal((await istek(okuyucu, 'GET', '/toplantilar/konu-ara?tur=siparis&q=ORN-SP-4142')).durum, 403);
+  });
+
   test("RFQ maddelerinden toplantı (4057 a): gündem RFQ maddesine bağlanır; toplantıda yazılan RFQ'ya kaydolur ve tutanağa düşer; yetki ve RFQ aşaması sunucuda", async () => {
     const rfqId = (await ortam!.vt.tx(async (db) => {
       const firma = (await db.tek<{ id: number }>("INSERT INTO musteri_tedarikci_firma (ad, tur, olusturan_id) VALUES ('ORN Müşteri 57', 'musteri', $1) RETURNING id", [kisi.yonetici]))!.id;
