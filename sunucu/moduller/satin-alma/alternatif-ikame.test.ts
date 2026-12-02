@@ -105,6 +105,8 @@ describe('3437-3b-3b: alternatifli sipariş emrin bileşenini ikame eder (gerçe
   const bilesenKartlari = async (emirId: number) => (await o().sahip.sorgu<{ no: number }>(
     `SELECT b.malzeme_no AS no FROM uretim_emirleri_is_emri_bileseni b JOIN uretim_emirleri_is_emri i ON i.id = b.is_emri_id
       WHERE i.uretim_emri_id = $1 ORDER BY i.sira, b.malzeme_no`, [emirId])).map((x) => x.no);
+  const ikameKarti = (emirId: number) => o().sahip.sorgu<{ set: number | null; kart: string | null }>(
+    'SELECT alternatif_seti_id AS set, alternatif_karti AS kart FROM uretim_emirleri_bilesen_ikamesi WHERE uretim_emri_id = $1', [emirId]);
   const ikameler = (emirId: number) => o().sahip.sorgu<{ ana: number; alt: number; kaynak: string }>(
     'SELECT ana_malzeme_no AS ana, alternatif_malzeme_no AS alt, kaynak FROM uretim_emirleri_bilesen_ikamesi WHERE uretim_emri_id = $1', [emirId]);
 
@@ -181,6 +183,7 @@ describe('3437-3b-3b: alternatifli sipariş emrin bileşenini ikame eder (gerçe
     assert.deepEqual(await bilesenKartlari(e.id), [x.kartNo]);
     const t = r.json() as Talep;
     assert.deepEqual(await ikameler(e.id), [{ ana, alt: x.kartNo, kaynak: `Satın alma ${t.no}` }]);
+    assert.deepEqual(await ikameKarti(e.id), [{ set: null, kart: null }], '4104: kartsız alternatifte iz yok');
     assert.ok(t.hareketler.some((h) => h.metin.includes(`yerine alternatif ${kod} kullanılır`)), JSON.stringify(t.hareketler.map((h) => h.metin)));
     // K1, C2: emir istenen kartı artık beklemez; tek kart (alternatif) ihtiyaçta, yolda ve tedarik durumunda görünür.
     assert.deepEqual(((await o().vt.tx((db) => emirMalzemeIhtiyaci(db, e.id))) ?? []).map((m) => [m.malzemeNo, Number(m.brut)]), [[x.kartNo, 10]]);
@@ -351,5 +354,67 @@ describe('3437-3b-3b: alternatifli sipariş emrin bileşenini ikame eder (gerçe
     const iptal2 = await kaydet({ ...govde(r2.json() as Talep), durum: 'iptal', iptalNedeni: 'Deneme iptal' });
     assert.equal(iptal2.statusCode, 200, iptal2.body);
     assert.deepEqual(await bilesenKartlari(e2.id), [x2.kartNo], 'teslim varken ikame kalır (varsayım)');
+  });
+
+  test('4104: teklif satırı alternatif kartına dayanıyorsa emrin ikame kaydı kartın dondurulan adını ve özetini taşır', async () => {
+    const e = await emir(5, [[1, ana, '2']]);
+    const x = await onayli(e.id, 3300);
+    await kartiOnayla(x.kartNo);
+    // Dondurulan sınır (3593 S3) teklif satırında; kart sonra silinmiş sayılır (set kimliği boş), ad ve özet kalır.
+    await o().sahip.sorgu(`UPDATE satin_alma_teklif_satiri SET alternatif_siniri = $3::jsonb WHERE talep_id = $1 AND teklif_id = $2`,
+      [x.t.id, x.q, JSON.stringify({ ad: 'ORN Alüminyum mil', tur: 'ust', ozet: '6082 · Ø 50–55 (−0/+5)', nitelikler: [{ nitelik: 'd', kip: 'aralik', degerler: null, alt: 50, ust: 55, payAlt: null, payUst: null }],
+        ana: { form: 'cubuk', kalite: '6082', durum: 'T6', yuzey: 'Ham', standartlar: [], islemler: [], olcu: { d: 50, l: 3000 } } })]);
+    const r = await siparisVer(x);
+    assert.equal(r.statusCode, 200, r.body);
+    assert.deepEqual(await ikameKarti(e.id), [{ set: null, kart: 'ORN Alüminyum mil · 6082 · Ø 50–55 (−0/+5)' }]);
+  });
+
+  const dondurulmusSinir = (ozet: string) => JSON.stringify({ ad: 'ORN Alüminyum mil', tur: 'ust', ozet: ozet, nitelikler: [{ nitelik: 'd', kip: 'aralik', degerler: null, alt: 50, ust: 55, payAlt: null, payUst: null }],
+        ana: { form: 'cubuk', kalite: '6082', durum: 'T6', yuzey: 'Ham', standartlar: [], islemler: [], olcu: { d: 50, l: 3000 } } });
+
+  test('4104 (Test2 T1, D1): kart silinmemişse ikame kaydı teklif satırının set kimliğini taşır; özet boşsa metin yalnız ad', async () => {
+    const set = await post(c.yonetici, '/malzeme-alternatifleri/setler/kaydet', { anaNo: ana, ad: 'ORN AIK kartı', tur: 'ust', kullanimYerleri: ['talep', 'satin_alma'], notu: null, genisOnay: false,
+      nitelikler: [{ nitelik: 'd', kip: 'pay', degerler: null, alt: null, ust: null, payAlt: 0, payUst: 5 }] });
+    assert.equal(set.statusCode, 200, set.body);
+    const setId = (set.json() as { id: number }).id;
+    const e = await emir(5, [[1, ana, '2']]);
+    const a = (await post(c.talep, '/satin-alma-talepleri/hizli-ac', { id: randomUUID(), kalemler: [{ malzemeNo: ana, miktar: '10', alternatifKartlari: [setId] }] })).json() as Talebim;
+    await o().sahip.sorgu('UPDATE satin_alma_talep SET uretim_emri_id = $2 WHERE id = $1', [a.id, e.id]);
+    const t1 = (await kaydet({ ...govde(await satinAlmaGorur(a.id)), durum: 'degerlendirme' })).json() as Talep;
+    const q = teklif([{ kalemId: t1.kalemler[0]!.id, birimFiyat: '12', alternatif: { kalite: null, durum: null, yuzey: null, olcu: { d: 52, l: 3600 }, kartId: setId } }]);
+    const t2 = await kaydet({ ...govde(t1), teklifler: [q] });
+    assert.equal(t2.statusCode, 200, t2.body);
+    const g = await kaydet({ ...govde(t2.json() as Talep), durum: 'onayda', karar: karar(q.id) });
+    assert.equal(g.statusCode, 200, g.body);
+    const r = await post(c.mudur, `/satin-alma-talepleri/${a.id}/kaydet`, { ...govde(g.json() as Talep), onaylar: [{ id: randomUUID(), zaman: '', kisiId: null, kisiAdi: null, sonuc: 'onay', dortGozsuz: false, notlar: '' }] });
+    assert.equal(r.statusCode, 200, r.body);
+    const t = r.json() as Talep;
+    await kartiOnayla(t.teklifler[0]!.fiyatlar[0]!.alternatifSonucu!.kartNo!);
+    // D1: dondurulan özet boşsa metin ayırıcısız yalnız ad olur.
+    await o().sahip.sorgu(`UPDATE satin_alma_teklif_satiri SET alternatif_siniri = jsonb_set(alternatif_siniri, '{ozet}', '""') WHERE talep_id = $1 AND alternatif_seti_id = $2`, [a.id, setId]);
+    const s = await siparisVer({ t, q: q.id });
+    assert.equal(s.statusCode, 200, s.body);
+    assert.deepEqual(await ikameKarti(e.id), [{ set: setId, kart: 'ORN AIK kartı' }]);
+  });
+
+  test('4104 (Test2 T2): aynı kaleme kartlı ve kartsız iki teklif; sipariş kartsızdan verilirse iz boş, ikame ve sipariş satırı tek', async () => {
+    const e = await emir(5, [[1, ana, '2']]);
+    const a = (await post(c.talep, '/satin-alma-talepleri/hizli-ac', { id: randomUUID(), kalemler: [{ malzemeNo: ana, miktar: '10' }] })).json() as Talebim;
+    await o().sahip.sorgu('UPDATE satin_alma_talep SET uretim_emri_id = $2 WHERE id = $1', [a.id, e.id]);
+    const t1 = (await kaydet({ ...govde(await satinAlmaGorur(a.id)), durum: 'degerlendirme' })).json() as Talep;
+    const fiyat = { kalemId: t1.kalemler[0]!.id, birimFiyat: '12', alternatif: { kalite: null, durum: null, yuzey: null, olcu: { d: 52, l: 3500 } } };
+    const [kartli, kartsiz] = [teklif([fiyat]), teklif([fiyat])];
+    const t2 = (await kaydet({ ...govde(t1), teklifler: [kartli, kartsiz] })).json() as Talep;
+    await o().sahip.sorgu('UPDATE satin_alma_teklif_satiri SET alternatif_siniri = $3::jsonb WHERE talep_id = $1 AND teklif_id = $2', [a.id, kartli.id, dondurulmusSinir('6082')]);
+    const g = await kaydet({ ...govde(t2), durum: 'onayda', karar: karar(kartsiz.id) });
+    assert.equal(g.statusCode, 200, g.body);
+    const r = await post(c.mudur, `/satin-alma-talepleri/${a.id}/kaydet`, { ...govde(g.json() as Talep), onaylar: [{ id: randomUUID(), zaman: '', kisiId: null, kisiAdi: null, sonuc: 'onay', dortGozsuz: false, notlar: '' }] });
+    assert.equal(r.statusCode, 200, r.body);
+    const t = r.json() as Talep;
+    await kartiOnayla(t.teklifler.find((q) => q.id === kartsiz.id)!.fiyatlar[0]!.alternatifSonucu!.kartNo!);
+    const s = await siparisVer({ t, q: kartsiz.id });
+    assert.equal(s.statusCode, 200, s.body);
+    assert.deepEqual(await ikameKarti(e.id), [{ set: null, kart: null }], 'kartsız tekliften verilen siparişte iz yok');
+    assert.equal((await o().sahip.sorgu('SELECT 1 FROM satin_alma_siparis_satiri WHERE talep_id = $1', [a.id])).length, 1, 'sipariş satırı çoğalmaz');
   });
 });
