@@ -153,8 +153,8 @@ export function rolIslemSatirlari(db: Db): Promise<RolIslemSatiri[]> {
 }
 
 // Rol "rol yönet" işlemini taşıyor mu (bayraklı rol ayrıca bütün işlemleri verir; o ayrı denetlenir).
-export async function rolYetkiVerirMi(db: Db, rolId: number): Promise<boolean> {
-  const r = await db.tek<{ var: boolean }>("SELECT EXISTS (SELECT 1 FROM rol_islemi WHERE rol_id = $1 AND islem = 'kisiler.rol-yonet') AS var", [rolId]);
+export async function rolYetkiVerirMi(db: Db, rolId: number, islemler: readonly string[]): Promise<boolean> {
+  const r = await db.tek<{ var: boolean }>('SELECT EXISTS (SELECT 1 FROM rol_islemi WHERE rol_id = $1 AND islem = ANY($2::text[])) AS var', [rolId, islemler]);
   return r?.var === true;
 }
 
