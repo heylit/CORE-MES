@@ -10,11 +10,13 @@ import { tekrarKorumaliGonder, yeniIstekKimligi } from '../../ortak/veri/istek-k
 import { useYetki } from '../../ortak/veri/yetki.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import {
-  IsaretAraclari, IsaretKatmani, IsaretNotlari, IsaretNotuPenceresi, IsaretSilPenceresi, isaretHatasi, useCizimIsaretleri, useIsaretKomutu, yeniKimlik,
-  type Arac,
+  IsaretAraclari, IsaretKatmani, IsaretNotlari, IsaretNotuPenceresi, IsaretSilPenceresi, Raptiye3BNotlari, Raptiye3BNotuPenceresi, isaretHatasi,
+  raptiye3BAdi, useCizimIsaretleri, useIsaretKomutu, yeniKimlik, type Arac,
 } from './Isaretler.tsx';
+import { ISARET_TURU_ADI } from '../../ortak/cizim/isaret/isaret.ts';
+import { raptiye3BReddi, type Kamera3B, type Raptiye3B, type Vektor3 } from '../../ortak/cizim/isaret/raptiye3b.ts';
 import type { Isaret, IsaretRengi } from '../../ortak/cizim/isaret/isaret.ts';
-import type { ToplantiIsaretiKaydi } from '#paylasilan/sozlesme/toplantilar.ts';
+import type { ToplantiIsaretiKaydi, ToplantiRaptiye3B, UcBoyutluRaptiye } from '#paylasilan/sozlesme/toplantilar.ts';
 
 // 4129-2 (yerleşim D): toplantıya bağlı teknik resim ve 3B model yan yana açılır. Dosya Çizim Merkezi'nin revizyon ucundan okunur;
 // bağlanan revizyon sabittir. Ağır kitaplıklar (pdf.js, geometri çekirdeği, three) yalnız çizim açılınca yüklenir.
@@ -97,9 +99,18 @@ function PdfPaneli({ c, sayfa, sayfaYaz, ust, katman }: {
   );
 }
 
+const uc = (v: Vektor3): [number, number, number] => [v[0], v[1], v[2]];
 const BOS_ONBELLEK = { Cache: { get: async () => undefined, put: async () => undefined } };
 
-function ModelPaneli({ c }: { c: ToplantiCizimi }) {
+export interface ModelRaptiyeleri {
+  raptiyeler: readonly Raptiye3B[];
+  // Verilmezse raptiye kipi açılmaz (yazma izni yok). Nokta modelin kutusunda değilse çağrılmaz.
+  koy?: (r: UcBoyutluRaptiye) => void;
+  sec: (id: Raptiye3B['id']) => void;
+  kamera: Kamera3B | null;
+}
+
+function ModelPaneli({ c, raptiye }: { c: ToplantiCizimi; raptiye?: ModelRaptiyeleri }) {
   const [gorunum, gorunumYaz] = useState<{ data: Gorunum3B; fa: number } | null>(null), [hata, hataYaz] = useState<string | null>(null);
   useEffect(() => {
     let canli = true;
@@ -118,7 +129,21 @@ function ModelPaneli({ c }: { c: ToplantiCizimi }) {
         <span className="tc-top-cizim-baslik"><Simge ad="cube" boyut="k" />3B model · {c.ad}{revMetni(c)}</span><Rozet ton="bilgi">3B</Rozet>
       </header>
       <div className="tc-top-cizim-alan tc-top-cizim-3b">
-        {gorunum !== null && <Suspense fallback={<DurumKutusu durum="yukleniyor" />}><Model3B data={gorunum.data} fa={gorunum.fa} /></Suspense>}
+        {gorunum !== null && (
+          <Suspense fallback={<DurumKutusu durum="yukleniyor" />}>
+            <Model3B
+              data={gorunum.data} fa={gorunum.fa}
+              {...(raptiye === undefined ? {} : {
+                raptiyeler: raptiye.raptiyeler, raptiyeSec: raptiye.sec, kamera: raptiye.kamera,
+                ...(raptiye.koy === undefined ? {} : {
+                  raptiyeKoy: (r: { nokta: Vektor3; normal: Vektor3; kamera: Kamera3B }) => {
+                    if (raptiye3BReddi(r, gorunum.data.bbox) === null) raptiye.koy?.({ nokta: uc(r.nokta), normal: uc(r.normal), kamera: { konum: uc(r.kamera.konum), hedef: uc(r.kamera.hedef) } });
+                  },
+                }),
+              })}
+            />
+          </Suspense>
+        )}
         {gorunum === null && hata === null && <DurumKutusu durum="yukleniyor" />}
         {hata !== null && <DurumKutusu durum="hata" mesaj={hata} />}
       </div>
@@ -238,7 +263,75 @@ function PdfIsaretPaneli({ t, c, tutanakYaz, tutanakEylemi }: { t: Toplanti; c: 
       )}
       {pencere?.tur === 'sil' && (
         <IsaretSilPenceresi
-          i={pencere.kayit} yukleniyor={komut.isPending}
+          ad={ISARET_TURU_ADI[pencere.kayit.isaret.tur]} yukleniyor={komut.isPending}
+          sil={() => gonder(`/${String(pencere.kayit.id)}/sil`, { surum: pencere.kayit.surum }, false)} kapat={kapat}
+        />
+      )}
+    </>
+  );
+}
+
+type RaptiyePenceresi = { tur: 'yeni'; ucBoyut: UcBoyutluRaptiye } | { tur: 'degistir' | 'sil'; kayit: ToplantiRaptiye3B; no: number } | null;
+
+// 4129-4: 3B model, araç çubuğunda raptiye kipi, altında 3B notları. Raptiye yalnız sunucu izniyle (izinler.yaz) konur; nota
+// tıklayınca model raptiyenin konduğu açıya döner.
+function ModelIsaretPaneli({ t, c, tutanakYaz, tutanakEylemi }: { t: Toplanti; c: ToplantiCizimi; tutanakYaz: boolean; tutanakEylemi?: TutanakEylemi }) {
+  const sorgu = useCizimIsaretleri(t.id, c.id);
+  const komut = useIsaretKomutu(t.id, c.id);
+  const [kamera, kameraYaz] = useState<Kamera3B | null>(null), [pencere, pencereYaz] = useState<RaptiyePenceresi>(null);
+  const [kimlik, kimlikYaz] = useState(yeniKimlik);
+  const veri = sorgu.data;
+  const yaz = veri?.durum === 'tamam' && veri.izinler.yaz;
+  const liste = veri?.durum === 'tamam' ? veri.raptiyeler3B : [];
+  const no = new Map(liste.map((r, k) => [r.id, k + 1]));
+  const kapat = () => { pencereYaz(null); komut.reset(); };
+  const gonder = (ek: string, govde: unknown, yeniIstek: boolean) => komut.mutate(
+    { ek, govde, ...(yeniIstek ? { kimlik } : {}) },
+    { onSuccess: () => { pencereYaz(null); if (yeniIstek) kimlikYaz(yeniKimlik()); } },
+  );
+  const goster = (r: ToplantiRaptiye3B) => {
+    // Her seçimde yeni nesne: aynı nota ikinci tıklama da modeli o açıya geri döndürür.
+    kameraYaz({ konum: [...r.ucBoyut.kamera.konum], hedef: [...r.ucBoyut.kamera.hedef] });
+    document.getElementById(`tc-top-3b-${String(c.id)}`)?.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' });
+  };
+  return (
+    <>
+      <div id={`tc-top-3b-${String(c.id)}`} className="tc-top-3b-sarmal">
+        <ModelPaneli
+          c={c}
+          raptiye={{
+            raptiyeler: liste.map((r) => ({ id: r.id, no: no.get(r.id) ?? 0, nokta: r.ucBoyut.nokta, normal: r.ucBoyut.normal, kamera: r.ucBoyut.kamera })),
+            sec: (id) => { const r = liste.find((x) => x.id === id); if (r !== undefined) goster(r); },
+            kamera,
+            ...(yaz ? { koy: (u: UcBoyutluRaptiye) => pencereYaz({ tur: 'yeni', ucBoyut: u }) } : {}),
+          }}
+        />
+      </div>
+      <section className="tc-top-isaret-bolum" aria-label="3B notları">
+        <h3 className="tc-top-isaret-baslik"><Simge ad="cube" boyut="k" />3B notları · {c.ad}</h3>
+        {yaz && liste.length === 0 && <p className="tc-top-ipucu">Raptiye koymak için modelin altındaki raptiye düğmesine basıp yüzeye dokunun.</p>}
+        {komut.isError && pencere === null && <p className="tc-top-hata" role="alert">{isaretHatasi(komut.error)}</p>}
+        <Raptiye3BNotlari
+          c={c} liste={liste} tutanakYaz={tutanakYaz && tutanakEylemi !== undefined} sec={goster}
+          kararYap={(m) => tutanakEylemi?.('karar', c.gundemSira, m)} aksiyonYap={(m) => tutanakEylemi?.('aksiyon', c.gundemSira, m)}
+          degistir={(r) => pencereYaz({ tur: 'degistir', kayit: r, no: no.get(r.id) ?? 0 })} sil={(r) => pencereYaz({ tur: 'sil', kayit: r, no: no.get(r.id) ?? 0 })}
+        />
+      </section>
+      {pencere?.tur === 'yeni' && (
+        <Raptiye3BNotuPenceresi
+          baslik="3B raptiye notu" notMetni={null} yukleniyor={komut.isPending} hata={komut.isError ? isaretHatasi(komut.error) : null}
+          kaydet={(not) => gonder('', { ucBoyut: pencere.ucBoyut, not }, true)} kapat={kapat}
+        />
+      )}
+      {pencere?.tur === 'degistir' && (
+        <Raptiye3BNotuPenceresi
+          baslik="Notu değiştir" notMetni={pencere.kayit.not} yukleniyor={komut.isPending} hata={komut.isError ? isaretHatasi(komut.error) : null}
+          kaydet={(not) => gonder(`/${String(pencere.kayit.id)}/degistir`, { ucBoyut: pencere.kayit.ucBoyut, not, surum: pencere.kayit.surum }, false)} kapat={kapat}
+        />
+      )}
+      {pencere?.tur === 'sil' && (
+        <IsaretSilPenceresi
+          ad={raptiye3BAdi(pencere.no)} yukleniyor={komut.isPending}
           sil={() => gonder(`/${String(pencere.kayit.id)}/sil`, { surum: pencere.kayit.surum }, false)} kapat={kapat}
         />
       )}
@@ -293,7 +386,7 @@ export function ToplantiCizimleri({ t, tutanakYaz = false, tutanakEylemi }: { t:
       <div className={pdf !== undefined && model !== undefined ? 'tc-top-cizim-yan' : 'tc-top-cizim-tek'}>
         {/* Yerleşim D: PDF ve 3B yan yana, işaret notları altta tam genişlikte (notlar bölümü ızgarada iki sütunu kaplar). */}
         {pdf !== undefined && <PdfIsaretPaneli key={pdf.id} t={t} c={pdf} tutanakYaz={tutanakYaz} {...(tutanakEylemi ? { tutanakEylemi } : {})} />}
-        {model !== undefined && <ModelPaneli key={model.id} c={model} />}
+        {model !== undefined && <ModelIsaretPaneli key={model.id} t={t} c={model} tutanakYaz={tutanakYaz} {...(tutanakEylemi ? { tutanakEylemi } : {})} />}
       </div>
     </section>
   );
