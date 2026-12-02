@@ -3,8 +3,10 @@ import {
   aksiyonDurumGovdesi, aksiyonEkleGovdesi, aksiyonGorevGovdesi, aksiyonParametresi, girdilerCevabi, kararEkleGovdesi, katilimGovdesi, konuAramaCevabi,
   konuAramaSorgusu, gundemParametresi, notDegistirGovdesi, rfqMaddeleriCevabi, rfqMaddeSorgusu, rfqMaddeYazGovdesi, notEkleGovdesi, notParametresi, notSilGovdesi, toplantiAcGovdesi, toplantiDegistirGovdesi, toplantiIptalGovdesi, toplantiListeSorgusu, toplantiListesiCevabi, toplantiParametresi,
   toplantiSemasi, toplantiYapildiGovdesi, cizimEkleGovdesi, cizimParametresi, cizimSeciciCevabi, cizimSeciciSorgusu, toplantiCizimleriCevabi,
+  isaretParametresi, isaretEkleGovdesi, isaretDegistirGovdesi, isaretSilGovdesi, toplantiIsaretleriCevabi,
 } from '#paylasilan/sozlesme/toplantilar.ts';
 import { cizimBagla, cizimKaldir, cizimSecicisi, toplantiCizimleri } from './cizim-servis.ts';
+import { isaretiDegistir, isaretiSil, isaretKoy, toplantiIsaretleri } from './isaret-servis.ts';
 import { CIZIM_GOREN_ISLEMLER, GIRDI_OKUMA_ISLEMLERI } from '#paylasilan/sozlesme/toplanti-sabitleri.ts';
 import {
   aksiyonDurumuYaz, aksiyonuGorevYap, aksiyonYaz, gundemRfqYaz, kararYaz, rfqGundemMaddeleri, katilimYaz, konuAra, notDegistir, notuSil, notYaz, toplantiAc, toplantiAyrintisi,
@@ -105,5 +107,25 @@ export const uclar = [
   uc({
     yontem: 'POST', yol: '/toplantilar/:id/cizimler/:cizimId/kaldir', yetki: 'toplantilar.yaz', parametre: cizimParametresi,
     cevap: toplantiCizimleriCevabi, isle: ({ db, kullanici, parametre }) => cizimKaldir(db, kullanici, parametre.id, parametre.cizimId),
+  }),
+  // 4129-3 (TOP-23): çizim üzerine işaret ve not.
+  uc({
+    yontem: 'GET', yol: '/toplantilar/:id/cizimler/:cizimId/isaretler', yetki: { biri: CIZIM_GOREN_ISLEMLER }, parametre: cizimParametresi,
+    cevap: toplantiIsaretleriCevabi, isle: ({ db, kullanici, parametre }) => toplantiIsaretleri(db, kullanici, parametre.id, parametre.cizimId),
+  }),
+  uc({
+    yontem: 'POST', yol: '/toplantilar/:id/cizimler/:cizimId/isaretler', yetki: 'toplantilar.yaz', tekrarKorumali: true, parametre: cizimParametresi,
+    govde: isaretEkleGovdesi, cevap: toplantiIsaretleriCevabi,
+    isle: ({ db, kullanici, parametre, govde }) => isaretKoy(db, kullanici, parametre.id, parametre.cizimId, govde),
+  }),
+  uc({
+    yontem: 'POST', yol: '/toplantilar/:id/cizimler/:cizimId/isaretler/:isaretId/degistir', yetki: 'toplantilar.yaz', parametre: isaretParametresi,
+    govde: isaretDegistirGovdesi, cevap: toplantiIsaretleriCevabi,
+    isle: ({ db, kullanici, parametre, govde }) => isaretiDegistir(db, kullanici, parametre.id, parametre.cizimId, parametre.isaretId, govde),
+  }),
+  uc({
+    yontem: 'POST', yol: '/toplantilar/:id/cizimler/:cizimId/isaretler/:isaretId/sil', yetki: 'toplantilar.yaz', parametre: isaretParametresi,
+    govde: isaretSilGovdesi, cevap: toplantiIsaretleriCevabi,
+    isle: ({ db, kullanici, parametre, govde }) => isaretiSil(db, kullanici, parametre.id, parametre.cizimId, parametre.isaretId, govde),
   }),
 ];

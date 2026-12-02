@@ -6,7 +6,7 @@ import { kisininGuncelRevizyonlari, kisininMalzemeCizimleri, kisininSecebildigiC
 import { kisiAdlari } from '../kisiler/disari.ts';
 import { emirMalzemeleri } from '../uretim-emirleri/disari.ts';
 import {
-  CIZIM_KAPALI, CIZIM_KAYNAK_YOK, CIZIM_TEKRAR, CIZIM_TURU_DISI, CIZIM_YOK, GUNDEMDE_YOK, cizimYazilirMi, gundemSirasiGecerliMi, toplantiCizimTuruMu,
+  CIZIM_ISARETLI, CIZIM_KAPALI, CIZIM_KAYNAK_YOK, CIZIM_TEKRAR, CIZIM_TURU_DISI, CIZIM_YOK, GUNDEMDE_YOK, cizimYazilirMi, gundemSirasiGecerliMi, toplantiCizimTuruMu,
 } from './kurallar.ts';
 import { gorunurToplanti, kilitli } from './servis.ts';
 import * as s from './sorgular.ts';
@@ -55,6 +55,7 @@ export async function cizimBagla(
 
 export async function cizimKaldir(db: Db, k: Kullanici, id: number, cizimId: number): Promise<ToplantiCizimleriCevabi> {
   await yazilabilir(db, k, id);
+  if (await s.cizimIsaretliMi(db, id, cizimId)) throw cakisma(CIZIM_ISARETLI);
   if (!(await s.cizimSil(db, id, cizimId))) throw bulunamadi(CIZIM_YOK);
   return toplantiCizimleri(db, k, id);
 }

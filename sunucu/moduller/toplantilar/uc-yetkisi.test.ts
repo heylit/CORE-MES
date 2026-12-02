@@ -41,6 +41,11 @@ const BEKLENEN: BeklenenYetkiler = {
   'GET /toplantilar/:id/cizim-secici': 'toplantilar.yaz',
   'POST /toplantilar/:id/cizimler': 'toplantilar.yaz',
   'POST /toplantilar/:id/cizimler/:cizimId/kaldir': 'toplantilar.yaz',
+  // 4129-3 (TOP-23): işaret; görmek uçta çizim okuma işlemiyle, yazmak ayrıca serviste çizim okuma işlemi ister.
+  'GET /toplantilar/:id/cizimler/:cizimId/isaretler': { biri: CIZIM_GOREN_ISLEMLER },
+  'POST /toplantilar/:id/cizimler/:cizimId/isaretler': 'toplantilar.yaz',
+  'POST /toplantilar/:id/cizimler/:cizimId/isaretler/:isaretId/degistir': 'toplantilar.yaz',
+  'POST /toplantilar/:id/cizimler/:cizimId/isaretler/:isaretId/sil': 'toplantilar.yaz',
 };
 
 describe('toplantılar uç yetkileri (gerçek giriş, gerçek PostgreSQL)', () => {

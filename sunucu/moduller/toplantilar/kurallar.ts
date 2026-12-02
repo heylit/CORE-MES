@@ -378,3 +378,14 @@ export const CIZIM_KAPALI = 'Tutanak kapandı; çizim bağlanamaz ve kaldırıla
 const CIZIM_TURLERI: readonly string[] = TOPLANTI_CIZIM_TURLERI;
 export const toplantiCizimTuruMu = (t: string | null): t is ToplantiCizimTuru => t !== null && CIZIM_TURLERI.includes(t);
 export const cizimYazilirMi = (durum: ToplantiDurumu): boolean => notYazilirMi(durum);
+
+// TOP-23 (4129-3): çizim üzerine işaret ve not. Görmek çizimi görmekle aynıdır (TOP-22); eklemek toplantilar.yaz, çizim okuma işlemi
+// ve açık tutanak ister; değiştirmek ve silmek ayrıca yazanın kendisi olmayı (TOP-13 not kuralı). İşaret yalnız PDF çizime konur
+// (3B işaret 4129-4). İşaretli çizim bağı kaldırılmaz; önce işaretler silinir (not kaybolmasın).
+export const ISARET_YOK = 'İşaret bulunamadı.';
+export const ISARET_PDF_DEGIL = 'İşaret yalnız teknik resme (PDF) konur.';
+export const ISARET_KAPALI = 'Tutanak kapandı; işaret eklenemez, değiştirilemez.';
+export const ISARET_YAZANIN = 'Yalnız işareti koyan değiştirir ya da siler.';
+export const CIZIM_ISARETLI = 'Bu çizimde işaret var; önce işaretleri silin.';
+export const isaretYazilirMi = (durum: ToplantiDurumu): boolean => notYazilirMi(durum);
+export const isaretDegistirirMi = (durum: ToplantiDurumu, yazanKisiId: number, kisiId: number): boolean => notDegistirirMi(durum, yazanKisiId, kisiId);

@@ -9,4 +9,5 @@ export const anahtarlar = {
   rfqMaddeleri: (adres: string) => ['toplantilar', 'rfq-maddeleri', adres] as const,
   cizimler: (id: number) => ['toplantilar', 'cizimler', id] as const,
   cizimSecici: (id: number, ara: string) => ['toplantilar', 'cizim-secici', id, ara] as const,
+  isaretler: (id: number, cizimId: number) => ['toplantilar', 'isaretler', id, cizimId] as const,
 };
