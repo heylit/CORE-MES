@@ -27,6 +27,7 @@ function toplanti(t: Partial<Toplanti> = {}): Toplanti {
     id: 7, baslik: 'ORN-Haftalık termin', tur: 'proje', sablon: null, baslangic: new Date(Date.now() + SAAT).toISOString(), bitis: new Date(Date.now() + 2 * SAAT).toISOString(),
     yer: 'ORN-Salon 1', durum: 'planlandi', iptalNedeni: null, duzenleyen: { id: 1, ad: 'ORN-Düzenleyen' },
     konuTuru: 'proje', konu: { tur: 'proje', id: 3, no: 'ORN-PRJ-0042', ad: 'ORN-Proje', durum: 'aktif', tarih: null },
+    ilgililer: [{ tur: 'proje', id: 3, no: 'ORN-PRJ-0042', ad: 'ORN-Proje', durum: 'aktif', tarih: null, ana: true }],
     katilimcilar: [{ kisiId: 2, ad: 'ORN-Şef', zorunlu: true, katilim: null }, { kisiId: 4, ad: 'ORN-Uzman', zorunlu: false, katilim: null }],
     gundem: ['Açık aksiyonlar'], kararlar: [], notlar: [],
     aksiyonlar: [{ id: 11, metin: 'Planı yayınla', sorumlu: { id: 2, ad: 'ORN-Şef' }, sonTarih: '2026-11-22', gundemSira: null, durum: 'acik', gorev: null, surum: 1 }],
@@ -277,6 +278,47 @@ describe('Şablonlu toplantı (3842 a)', () => {
     ac(<Sarmal tur="yok" />);
     expect(screen.getByText('ORN kayıtsız açıklama')).toBeTruthy();
     expect(screen.queryByRole('button', { name: /Sipariş|Malzeme/ })).toBeNull();
+  });
+
+  it('çoklu ilgili kayıt (4142-2): ana kayıt seçilince öteki kayıtlar eklenir, kaldırılır ve sırasıyla gider; serbest konuda bölüm yok', async () => {
+    const gonderilen: unknown[] = [];
+    vi.stubGlobal('fetch', vi.fn(async (adres: string, init?: RequestInit) => {
+      const yol = new URL(adres, 'http://x');
+      if (init?.method === 'PUT') { gonderilen.push(JSON.parse(String(init.body))); return json(200, toplanti()); }
+      const tur = yol.searchParams.get('tur');
+      const sonuc = tur === 'malzeme' ? { id: 21, kod: 'ORN-MLZ-21', ad: 'ORN Pens' } : { id: 5, kod: 'ORN-SP-0005', ad: 'ORN Müşteri' };
+      return json(200, { sonuclar: [{ ...sonuc, aktif: true, ust: null }], dahaVar: false });
+    }));
+    ac(<ToplantiFormu toplanti={toplanti()} eposta={false} kapat={() => {}} kaydedildi={() => {}} />);
+    expect(screen.getByText('Diğer ilgili kayıtlar (0)')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /^Sipariş/ }));
+    fireEvent.click(await screen.findByText('ORN-SP-0005'));
+    await screen.findByText('Diğer ilgili kayıtlar (1)');
+    fireEvent.change(screen.getByLabelText('Eklenecek kayıt türü'), { target: { value: 'malzeme' } });
+    fireEvent.click(screen.getByRole('button', { name: /^Malzeme/ }));
+    fireEvent.click(await screen.findByText('ORN-MLZ-21'));
+    await screen.findByText('Diğer ilgili kayıtlar (2)');
+    fireEvent.click(screen.getByRole('button', { name: 'Kaydet' }));
+    await waitFor(() => expect(gonderilen).toHaveLength(1));
+    expect(gonderilen[0]).toMatchObject({ konu: { tur: 'proje', id: 3 }, ilgililer: [{ tur: 'siparis', id: 5 }, { tur: 'malzeme', id: 21 }] });
+    fireEvent.click(screen.getByRole('button', { name: 'ORN-SP-0005 kaldır' }));
+    expect(screen.getByText('Diğer ilgili kayıtlar (1)')).toBeTruthy();
+    fireEvent.change(screen.getByLabelText(/^Konu$/), { target: { value: 'serbest' } });
+    expect(screen.queryByText(/Diğer ilgili kayıtlar/)).toBeNull();
+  });
+
+  it('ayrıntıda öteki ilgili kayıtlar bağlantıyla, okuyamadığı kayıt "Kayıt gizli" diye görünür (4142-2)', () => {
+    sunucu([]);
+    ac(<ToplantiGorunumu eposta={false} t={toplanti({
+      ilgililer: [
+        { tur: 'proje', id: 3, no: 'ORN-PRJ-0042', ad: 'ORN-Proje', durum: 'aktif', tarih: null, ana: true },
+        { tur: 'siparis', id: 5, no: 'ORN-SP-0005', ad: 'ORN Müşteri', durum: 'Taslak', tarih: null, ana: false },
+        { tur: 'rfq', id: null, no: null, ad: null, durum: null, tarih: null, ana: false },
+      ],
+    })} />);
+    expect(screen.getByText('Diğer ilgili kayıtlar')).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'ORN-SP-0005' }).getAttribute('href')).toBe('/siparisler/5');
+    expect(screen.getByText('Kayıt gizli')).toBeTruthy();
   });
 
   it('RFQ sayfasından açılan form (3904-3): şablon üretilebilirlik GG, Konu=RFQ ve RFQ seçili; bulunamazsa konu boş ve ileti', async () => {

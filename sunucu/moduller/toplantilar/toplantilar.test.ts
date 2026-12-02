@@ -584,7 +584,8 @@ describe('toplantılar (gerçek PostgreSQL)', () => {
     // Geç başlayan önce açılır: sıra kimliğe değil başlangıca göredir.
     const yeni = await ac('ORN GG yeni', 3, []);
     const eski = await ac('ORN GG eski', 1, [{ kisiId: kisi.katilimci, zorunlu: true }]);
-    await ac('ORN GG diger', 2, []).then((t) => ortam!.vt.tx((db) => db.sorgu('UPDATE toplantilar_toplanti SET rfq_id = $1 WHERE id = $2', [digerId, t.id])));
+    await ac('ORN GG diger', 2, []).then((t) => ortam!.vt.tx((db) => db.sorgu(
+      'WITH u AS (UPDATE toplantilar_toplanti SET rfq_id = $1 WHERE id = $2) UPDATE toplantilar_ilgili SET rfq_id = $1 WHERE toplanti_id = $2 AND ana', [digerId, t.id])));
     const oku = (id: number, islemler: string[]) => ortam!.vt.tx((db) => rfqToplantilari(db, { id, ad: 'x', islemler } as never, rfqId));
     const hepsi = await oku(kisi.yonetici, ['toplantilar.oku']);
     assert.deepEqual(hepsi.map((x) => [x.id, x.baslik, x.durum]), [[yeni.id, 'ORN GG yeni', 'planlandi'], [eski.id, 'ORN GG eski', 'planlandi']]);
@@ -624,6 +625,66 @@ describe('toplantılar (gerçek PostgreSQL)', () => {
     // Arama ucu toplantı yazma işlemi ister.
     const okuyucu = await rolluGiris({ giris: app, vt: ortam!.vt, kisiOlustur: yoneticiOlustur })(['sayfa.toplantilar', 'toplantilar.oku', 'siparisler.oku']);
     assert.equal((await istek(okuyucu, 'GET', '/toplantilar/konu-ara?tur=siparis&q=ORN-SP-4142')).durum, 403);
+  });
+
+  test('çoklu ilgili kayıt (4142-2): ana kayıt ve öteki kayıtlar sırasıyla saklanır; okuyamayana gizli, değiştirmede korunur; RFQ sayfası öteki kaydı da görür', async () => {
+    const [firma, rfqId, siparisId, siparis2] = await ortam!.vt.tx(async (db) => {
+      const f = (await db.tek<{ id: number }>("INSERT INTO musteri_tedarikci_firma (ad, tur, olusturan_id) VALUES ('ORN Müşteri 43', 'musteri', $1) RETURNING id", [kisi.yonetici]))!.id;
+      const r = (await db.tek<{ id: number }>("INSERT INTO siparisler_rfq (no, firma_id, konu, olusturan_id) VALUES ('ORN-RFQ-43', $1, 'ORN Burç', $2) RETURNING id", [f, kisi.yonetici]))!.id;
+      const sp = (await db.tek<{ id: number }>(
+        `INSERT INTO siparisler_siparis (no, durum, firma_id, siparis_tarihi, termin, kdv_orani, olusturan_id)
+         VALUES ('ORN-SP-4143', 'taslak', $1, current_date, current_date + 3, 20, $2) RETURNING id`, [f, kisi.yonetici]))!.id;
+      const sp2 = (await db.tek<{ id: number }>(
+        `INSERT INTO siparisler_siparis (no, durum, firma_id, siparis_tarihi, termin, kdv_orani, olusturan_id)
+         VALUES ('ORN-SP-4144', 'taslak', $1, current_date, current_date + 3, 20, $2) RETURNING id`, [f, kisi.yonetici]))!.id;
+      return [f, r, sp, sp2] as const;
+    });
+    await ortam!.sahip.sorgu("INSERT INTO malzeme_katalog_kod_sirasi (onek, son_sira) VALUES ('ORNTIG-', 0) ON CONFLICT (onek) DO NOTHING");
+    const malzeme = (await ortam!.sahip.tek<{ no: number }>(
+      `INSERT INTO malzeme_katalog_karti (kimlik, tur, onek, sira_no, onay_durumu, kayit, acan_kisi_id, guncelleyen_kisi_id)
+       VALUES ('orntig-1', 'sarf', 'ORNTIG-', 1, 'aktif', $1, $2, $2) RETURNING no`,
+      [JSON.stringify({ id: 'orntig-1', com: { ad: 'ORN Pens', birim: 'adet' } }), kisi.yonetici]))!.no;
+
+    // Kurallar sözleşmede: ana kayıtsız öteki kayıt, ana kaydı tekrar eden ve iki kez eklenen reddedilir.
+    for (const g of [
+      { konu: { tur: 'serbest' as const }, ilgililer: [{ tur: 'firma' as const, id: firma }] },
+      { konu: { tur: 'firma' as const, id: firma }, ilgililer: [{ tur: 'firma' as const, id: firma }] },
+      { konu: { tur: 'firma' as const, id: firma }, ilgililer: [{ tur: 'rfq' as const, id: rfqId }, { tur: 'rfq' as const, id: rfqId }] },
+    ]) assert.equal((await istek(c.yonetici, 'POST', '/toplantilar', govde(g))).durum, 400, JSON.stringify(g));
+
+    const t = await tamam<Toplanti>(c.yonetici, 'POST', '/toplantilar', govde({
+      konu: { tur: 'siparis', id: siparisId }, ilgililer: [{ tur: 'rfq', id: rfqId }, { tur: 'malzeme', id: malzeme }, { tur: 'firma', id: firma }],
+    }));
+    assert.deepEqual([t.konuTuru, t.konu?.no, t.konu?.ad], ['siparis', 'ORN-SP-4143', 'ORN Müşteri 43']);
+    assert.deepEqual(t.ilgililer.map((i) => [i.tur, i.id, i.no, i.ana]), [
+      ['siparis', siparisId, 'ORN-SP-4143', true], ['rfq', rfqId, 'ORN-RFQ-43', false], ['malzeme', malzeme, t.ilgililer[2]!.no, false], ['firma', firma, null, false],
+    ]);
+    const eskiSutun = await ortam!.vt.tx((db) => db.tek<{ n: number }>('SELECT num_nonnulls(proje_id, uretim_emri_id, firma_id, rfq_id)::int AS n FROM toplantilar_toplanti WHERE id = $1', [t.id]));
+    assert.equal(eskiSutun!.n, 0, 'sipariş ana kayıt eski sütunlara yazılmaz');
+    const liste = await tamam<ToplantiListesiCevabi>(c.yonetici, 'GET', '/toplantilar?kapsam=yaklasan');
+    assert.equal(liste.toplantilar.find((x) => x.id === t.id)?.konuTuru, 'siparis');
+
+    // Okuma işlemi olmayan katılımcı yazar: sipariş, RFQ ve malzeme gizli (yalnız tür); eklediği firma görünür.
+    const yazar = await rolluGiris({ giris: app, vt: ortam!.vt, kisiOlustur: yoneticiOlustur })(['sayfa.toplantilar', 'toplantilar.yaz']);
+    const yazarId = (await ortam!.vt.tx((db) => db.tek<{ id: number }>("SELECT id FROM kisi WHERE ad = 'Yetki Denemesi' ORDER BY id DESC LIMIT 1")))!.id;
+    const t2 = await tamam<Toplanti>(c.yonetici, 'PUT', `/toplantilar/${String(t.id)}`, {
+      ...govde({ konu: { tur: 'firma', id: firma }, ilgililer: [{ tur: 'siparis', id: siparisId }, { tur: 'rfq', id: rfqId }, { tur: 'malzeme', id: malzeme }] }),
+      katilimcilar: [{ kisiId: yazarId, zorunlu: true }], surum: t.surum,
+    });
+    assert.deepEqual(t2.ilgililer.map((i) => [i.tur, i.ana]), [['firma', true], ['siparis', false], ['rfq', false], ['malzeme', false]]);
+    assert.equal((await ortam!.vt.tx((db) => db.tek<{ firma_id: number }>('SELECT firma_id FROM toplantilar_toplanti WHERE id = $1', [t.id])))!.firma_id, firma);
+    const gorunen = await tamam<Toplanti>(yazar, 'GET', `/toplantilar/${String(t.id)}`);
+    assert.deepEqual(gorunen.ilgililer.map((i) => [i.tur, i.id, i.no, i.ad]), [['firma', firma, null, 'ORN Müşteri 43'], ['siparis', null, null, null], ['rfq', null, null, null], ['malzeme', null, null, null]]);
+    // Formda gizli kayıt yoktur; yazar yalnız başlığı değiştirse de gizli kayıtlar korunur. Okuyamadığı siparişi ekleyemez.
+    const yazarGovdesi = { ...govde({ baslik: 'ORN değişti', konu: { tur: 'firma', id: firma } }), katilimcilar: [{ kisiId: yazarId, zorunlu: true }], surum: gorunen.surum };
+    const sonra = await tamam<Toplanti>(yazar, 'PUT', `/toplantilar/${String(t.id)}`, yazarGovdesi);
+    assert.deepEqual(sonra.ilgililer.map((i) => i.tur), ['firma', 'siparis', 'rfq', 'malzeme']);
+    const sipRed = await istek(yazar, 'PUT', `/toplantilar/${String(t.id)}`, { ...yazarGovdesi, ilgililer: [{ tur: 'siparis', id: siparis2 }], surum: sonra.surum });
+    assert.deepEqual([sipRed.durum, JSON.stringify(sipRed.govde).includes('Sipariş bulunamadı.')], [400, true]);
+
+    // RFQ sayfası RFQ'nun öteki ilgili kayıt olduğu toplantıyı da listeler.
+    const rfqdekiler = await ortam!.vt.tx((db) => rfqToplantilari(db, { id: kisi.yonetici, ad: 'x', islemler: ['toplantilar.oku'] } as never, rfqId));
+    assert.deepEqual(rfqdekiler.map((x) => x.id), [t.id]);
   });
 
   test("RFQ maddelerinden toplantı (4057 a): gündem RFQ maddesine bağlanır; toplantıda yazılan RFQ'ya kaydolur ve tutanağa düşer; yetki ve RFQ aşaması sunucuda", async () => {

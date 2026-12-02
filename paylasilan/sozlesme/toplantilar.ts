@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { beklenenSurum, surumSemasi } from '../surum.ts';
 import { tarihSemasi, zamanSemasi } from '../zaman.ts';
 import {
-  AKSIYON_DURUMLARI, GIRDI_BLOKLARI, GUNDEM_EN_COK, ILGILI_KAYIT_TURLERI, KATILIM_DURUMLARI, KATILIMCI_EN_COK, KONU_TURLERI, TOPLANTI_DURUMLARI, TOPLANTI_KAPSAMLARI, TOPLANTI_SABLONLARI,
+  AKSIYON_DURUMLARI, GIRDI_BLOKLARI, GUNDEM_EN_COK, ILGILI_EN_COK, ILGILI_KAYIT_TURLERI, KATILIM_DURUMLARI, KATILIMCI_EN_COK, KONU_TURLERI, TOPLANTI_DURUMLARI, TOPLANTI_KAPSAMLARI, TOPLANTI_SABLONLARI,
   TOPLANTI_TURLERI,
 } from './toplanti-sabitleri.ts';
 import { rfqMaddeAnahtariSemasi, rfqMaddesiSemasi } from './siparisler-rfq-formu.ts';
@@ -13,7 +13,7 @@ import { rfqMaddeAnahtariSemasi, rfqMaddesiSemasi } from './siparisler-rfq-formu
 export {
   TOPLANTI_TURLERI, TOPLANTI_TUR_ADLARI, TOPLANTI_DURUMLARI, TOPLANTI_DURUM_ADLARI, KONU_TURLERI, KONU_TUR_ADLARI, AKSIYON_DURUMLARI, AKSIYON_DURUM_ADLARI, TOPLANTI_KAPSAMLARI, KATILIMCI_EN_COK, GUNDEM_EN_COK,
   TOPLANTI_SABLONLARI, SABLON_TANIMLARI, GIRDI_BLOKLARI, GIRDI_BLOK_ADLARI, KATILIM_DURUMLARI, KATILIM_DURUM_ADLARI,
-  ILGILI_KAYIT_TURLERI, ILGILI_KAYIT_TUR_ADLARI,
+  ILGILI_KAYIT_TURLERI, ILGILI_KAYIT_TUR_ADLARI, ILGILI_EN_COK,
 } from './toplanti-sabitleri.ts';
 export type { ToplantiTuru, ToplantiDurumu, KonuTuru, AksiyonDurumu, ToplantiKapsami, ToplantiSablonu, GirdiBlogu, KatilimDurumu, SablonTanimi, IlgiliKayitTuru } from './toplanti-sabitleri.ts';
 
@@ -30,11 +30,12 @@ const istegeBagli = (en: number) => z.preprocess(
   z.string().trim().max(en, `En çok ${String(en)} karakter olur.`).nullable().prefault(null),
 );
 
-const konuGovdesi = z.discriminatedUnion('tur', [
-  z.object({ tur: z.literal('serbest') }),
-  z.object({ tur: z.enum(['proje', 'uretim-emri', 'firma', 'rfq']), id: KIMLIK }),
-]);
+const ilgiliGovdesi = z.object({ tur: z.enum(ILGILI_KAYIT_TURLERI), id: KIMLIK });
+// Konu toplantının ana ilgili kaydıdır (4142); serbest konuda bağ yoktur.
+const konuGovdesi = z.discriminatedUnion('tur', [z.object({ tur: z.literal('serbest') }), ilgiliGovdesi]);
 export type KonuGovdesi = z.output<typeof konuGovdesi>;
+export type IlgiliGovdesi = z.output<typeof ilgiliGovdesi>;
+const ilgiliAnahtari = (i: { tur: string; id: number }): string => `${i.tur}:${String(i.id)}`;
 
 const gundemMetni = zorunluMetin(300, 'Gündem maddesi boş olamaz.');
 const gundemMaddesiGovdesi = z.union([
@@ -51,6 +52,9 @@ const toplantiAlanlari = {
   bitis: zamanSemasi,
   yer: istegeBagli(120),
   konu: konuGovdesi,
+  // 4142 (md1 a): ana kayıt dışındaki ilgili kayıtlar, sırasıyla. Okuyanın göremediği eski kayıtlar değiştirmede sunucuda korunur.
+  ilgililer: z.array(ilgiliGovdesi).max(ILGILI_EN_COK - 1, `En çok ${String(ILGILI_EN_COK)} ilgili kayıt olur.`).prefault([])
+    .refine((l) => new Set(l.map(ilgiliAnahtari)).size === l.length, 'Aynı kayıt iki kez eklenemez.'),
   katilimcilar: z.array(katilimciGovdesi).max(KATILIMCI_EN_COK, `En çok ${String(KATILIMCI_EN_COK)} katılımcı olur.`)
     .refine((l) => new Set(l.map((k) => k.kisiId)).size === l.length, 'Aynı kişi iki kez eklenemez.'),
   // 4057 a: madde düz metin ya da RFQ maddesine bağlı ({ metin, rfqMadde }); bağ yalnız RFQ konulu toplantıda olur (serviste).
@@ -62,8 +66,12 @@ const toplantiAlanlari = {
 };
 const sureDogru = (g: { baslangic: string; bitis: string }) => Date.parse(g.bitis) > Date.parse(g.baslangic);
 const SURE_HATASI = { message: 'Bitiş başlangıçtan sonra olmalı.', path: ['bitis'] };
-export const toplantiAcGovdesi = z.object(toplantiAlanlari).refine(sureDogru, SURE_HATASI);
-export const toplantiDegistirGovdesi = z.object({ ...toplantiAlanlari, ...beklenenSurum }).refine(sureDogru, SURE_HATASI);
+// Öteki ilgili kayıtlar ana kayıt varken olur ve ana kaydı tekrar etmez.
+const ilgiliDogru = (g: { konu: KonuGovdesi; ilgililer: readonly IlgiliGovdesi[] }) =>
+  g.ilgililer.length === 0 || (g.konu.tur !== 'serbest' && !g.ilgililer.some((i) => ilgiliAnahtari(i) === ilgiliAnahtari(g.konu as IlgiliGovdesi)));
+const ILGILI_HATASI = { message: 'İlgili kayıt ana kayıtla birlikte ve ondan ayrı seçilir.', path: ['ilgililer'] };
+export const toplantiAcGovdesi = z.object(toplantiAlanlari).refine(sureDogru, SURE_HATASI).refine(ilgiliDogru, ILGILI_HATASI);
+export const toplantiDegistirGovdesi = z.object({ ...toplantiAlanlari, ...beklenenSurum }).refine(sureDogru, SURE_HATASI).refine(ilgiliDogru, ILGILI_HATASI);
 export const toplantiIptalGovdesi = z.object({ neden: zorunluMetin(300, 'İptal nedeni zorunlu.'), ...beklenenSurum });
 export const toplantiYapildiGovdesi = z.object({ ...beklenenSurum });
 // Gündem maddesinin sırası (1'den); null: genel (maddeye bağlı değil).
@@ -102,7 +110,7 @@ export const konuAramaSorgusu = z.object({
 
 const kisiSemasi = z.object({ id: z.number().int(), ad: z.string() });
 export const konuSemasi = z.object({
-  tur: z.enum(['proje', 'uretim-emri', 'firma', 'rfq']),
+  tur: z.enum(ILGILI_KAYIT_TURLERI),
   id: z.number().int(),
   // Belge numarası ya da kodu (proje kodu, emir no, firma kodu, RFQ no); kodu olmayan firmada null.
   no: z.string().nullable(),
@@ -112,6 +120,10 @@ export const konuSemasi = z.object({
   tarih: tarihSemasi.nullable(),
 });
 export type ToplantiKonusu = z.output<typeof konuSemasi>;
+// 4142: toplantının ilgili kayıtları, ana kayıt başta. Okuyanın göremediği kayıtta (RFQ, sipariş, malzeme okuma işlemi yok) yalnız tür
+// gelir: kimlik, no ve ad null ("Kayıt gizli").
+export const ilgiliKayitSemasi = konuSemasi.extend({ id: z.number().int().nullable(), ana: z.boolean() });
+export type ToplantiIlgiliKaydi = z.output<typeof ilgiliKayitSemasi>;
 
 export const toplantiOzetiSemasi = z.object({
   id: z.number().int(),
@@ -161,6 +173,7 @@ export const toplantiSemasi = z.object({
   duzenleyen: kisiSemasi,
   konuTuru: z.enum(KONU_TURLERI),
   konu: konuSemasi.nullable(),
+  ilgililer: z.array(ilgiliKayitSemasi),
   katilimcilar: z.array(z.object({ kisiId: z.number().int(), ad: z.string(), zorunlu: z.boolean(), katilim: z.enum(KATILIM_DURUMLARI).nullable() })),
   gundem: z.array(z.string()),
   // 4057 a: gündem sırasıyla RFQ bağı. rfq: maddenin RFQ'daki güncel hali (okuyamayana ya da madde artık yoksa null); yazabilir: okuyan bu

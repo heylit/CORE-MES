@@ -1,7 +1,7 @@
 import { KAPANISTA_CANLI_BLOKLAR } from '#paylasilan/sozlesme/toplanti-sabitleri.ts';
 import { tesisGunBasi, tesisGunu, tesisSaati } from '#paylasilan/tesis-zamani.ts';
 import { TOPLANTI_CIZIM_TURLERI } from '#paylasilan/sozlesme/toplantilar.ts';
-import type { AksiyonDurumu, GirdiBlogu, GirdiBloguVerisi, KonuGovdesi, KonuTuru, ToplantiCizimTuru, ToplantiDurumu } from '#paylasilan/sozlesme/toplantilar.ts';
+import type { AksiyonDurumu, GirdiBlogu, GirdiBloguVerisi, IlgiliGovdesi, IlgiliKayitTuru, KonuGovdesi, ToplantiCizimTuru, ToplantiDurumu } from '#paylasilan/sozlesme/toplantilar.ts';
 
 // TOP-1: toplantı tek günlüktür (başlangıç ve bitiş tesis saatiyle aynı gün); en çok 24 saat kısıtı veritabanındadır.
 export const TEK_GUN = 'Toplantı tek günlüktür: bitiş başlangıçla aynı gün olmalı.';
@@ -30,7 +30,8 @@ export function goreveCevirmeReddi(a: { aksiyonDurumu: AksiyonDurumu; gorevVar: 
 export const goruntulerMi = (k: { id: number; islemler: readonly string[] }, duzenleyenId: number, katilimci: boolean): boolean =>
   k.islemler.includes('toplantilar.oku') || k.id === duzenleyenId || katilimci;
 
-// TOP-7: konu bağı tek sütundur; serbest konuda hepsi boş.
+// TOP-7: eski konu sütunları ana kaydı taşır (4142'de ilgili kayıtlarla aynı tutulur); sipariş ve malzeme bu sütunlarda yoktur, serbest
+// konuda hepsi boş.
 export interface KonuSutunlari { projeId: number | null; uretimEmriId: number | null; firmaId: number | null; rfqId: number | null }
 export function konuSutunlari(k: KonuGovdesi): KonuSutunlari {
   return {
@@ -40,11 +41,28 @@ export function konuSutunlari(k: KonuGovdesi): KonuSutunlari {
     rfqId: k.tur === 'rfq' ? k.id : null,
   };
 }
-export function konuTuru(s: KonuSutunlari): KonuTuru {
-  if (s.projeId !== null) return 'proje';
-  if (s.uretimEmriId !== null) return 'uretim-emri';
-  if (s.rfqId !== null) return 'rfq';
-  return s.firmaId !== null ? 'firma' : 'serbest';
+
+// TOP-25 (4142): yazılacak ilgili liste ana kayıtla başlar, istenen öteki kayıtlar sırasıyla gelir; okuyanın göremediği eski öteki
+// kayıtlar (korunan) sona eklenir, değiştirmede kaybolmaz. Aynı kayıt bir kez.
+export interface IlgiliYazisi { tur: IlgiliKayitTuru; kayitId: number; ana: boolean }
+export function ilgiliListesi(konu: KonuGovdesi, ek: readonly IlgiliGovdesi[], korunan: readonly IlgiliGovdesi[]): IlgiliYazisi[] {
+  const sonuc: IlgiliYazisi[] = [];
+  const gorulen = new Set<string>();
+  const ekle = (i: IlgiliGovdesi, ana: boolean) => {
+    const anahtar = `${i.tur}:${String(i.id)}`;
+    if (gorulen.has(anahtar)) return;
+    gorulen.add(anahtar);
+    sonuc.push({ tur: i.tur, kayitId: i.id, ana });
+  };
+  if (konu.tur !== 'serbest') ekle(konu, true);
+  for (const i of ek) ekle(i, false);
+  for (const i of korunan) ekle(i, false);
+  return sonuc;
+}
+// Yazmadan önce denetlenecekler: listede olup eskide olmayanlar (eski bağ yeniden denetlenmez, RFQ konusu gibi).
+export function yeniIlgililer(liste: readonly IlgiliYazisi[], eski: readonly { tur: IlgiliKayitTuru; kayitId: number }[]): IlgiliYazisi[] {
+  const onceki = new Set(eski.map((e) => `${e.tur}:${String(e.kayitId)}`));
+  return liste.filter((l) => !onceki.has(`${l.tur}:${String(l.kayitId)}`));
 }
 
 // TOP-8: e-posta ve takvim için saat aralığı "21.11.2026 09:30-10:15" (tesis saati).

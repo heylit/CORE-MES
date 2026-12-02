@@ -8,17 +8,19 @@ export const TOPLANTI_TUR_ADLARI: Readonly<Record<ToplantiTuru, string>> = {
 export const TOPLANTI_DURUMLARI = ['planlandi', 'yapildi', 'iptal'] as const;
 export type ToplantiDurumu = (typeof TOPLANTI_DURUMLARI)[number];
 export const TOPLANTI_DURUM_ADLARI: Readonly<Record<ToplantiDurumu, string>> = { planlandi: 'Planlandı', yapildi: 'Yapıldı', iptal: 'İptal' };
-// Konu bağı en çok birdir; serbest konuda bağ yoktur, konu başlıktır.
-export const KONU_TURLERI = ['proje', 'uretim-emri', 'firma', 'rfq', 'serbest'] as const;
+// Konu toplantının ana ilgili kaydıdır (4142); serbest konuda bağ yoktur, konu başlıktır. Öteki ilgili kayıtlar ayrıca tutulur.
+export const KONU_TURLERI = ['proje', 'uretim-emri', 'firma', 'rfq', 'siparis', 'malzeme', 'serbest'] as const;
 export type KonuTuru = (typeof KONU_TURLERI)[number];
-export const KONU_TUR_ADLARI: Readonly<Record<KonuTuru, string>> = { proje: 'Proje', 'uretim-emri': 'Üretim emri', firma: 'Firma', rfq: 'RFQ', serbest: 'Serbest konu' };
-// 4142: toplantının ilgili kaydı olabilen türler (seçici ve konu araması). Sipariş ve malzeme bugün yalnız aranır; toplantıda
-// saklanmaları çoklu ilgili kayıtla (4142-2) gelir. Sıra seçicideki sıradır.
+export const KONU_TUR_ADLARI: Readonly<Record<KonuTuru, string>> = {
+  proje: 'Proje', 'uretim-emri': 'Üretim emri', firma: 'Firma', rfq: 'RFQ', siparis: 'Sipariş', malzeme: 'Malzeme', serbest: 'Serbest konu',
+};
+// 4142: toplantının ilgili kaydı olabilen türler (seçici ve konu araması). Sıra seçicideki sıradır. Ana kayıt dahil en çok ILGILI_EN_COK.
 export const ILGILI_KAYIT_TURLERI = ['rfq', 'siparis', 'uretim-emri', 'proje', 'malzeme', 'firma'] as const;
 export type IlgiliKayitTuru = (typeof ILGILI_KAYIT_TURLERI)[number];
 export const ILGILI_KAYIT_TUR_ADLARI: Readonly<Record<IlgiliKayitTuru, string>> = {
   rfq: 'RFQ', siparis: 'Sipariş', 'uretim-emri': 'Üretim emri', proje: 'Proje', malzeme: 'Malzeme', firma: 'Firma',
 };
+export const ILGILI_EN_COK = 10;
 export const AKSIYON_DURUMLARI = ['acik', 'bitti', 'iptal'] as const;
 export type AksiyonDurumu = (typeof AKSIYON_DURUMLARI)[number];
 export const AKSIYON_DURUM_ADLARI: Readonly<Record<AksiyonDurumu, string>> = { acik: 'Açık', bitti: 'Bitti', iptal: 'İptal' };

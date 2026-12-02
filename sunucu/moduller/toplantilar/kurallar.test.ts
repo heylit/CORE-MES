@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
   GOREVI_VAR, KAPALI_AKSIYON, baslamisMi, degisiklikOzeti, goreveCevirmeReddi, goruntulerMi, gorevTarihleri, katilimciFarki,
-  konuSutunlari, konuTuru, planlandiMi, tekGunMu, zamanAraligi,
+  ilgiliListesi, konuSutunlari, planlandiMi, yeniIlgililer, tekGunMu, zamanAraligi,
   RFQ_MADDESI_KONUSUZ, RFQ_MADDESI_TEKRAR, gundemRfqReddi, rfqDegisirMi, rfqTutanakNotu, rfqYazabilirMi, yeniRfqMaddeleri,
   blokGorurMu, devredenVardiya, goruntuyuSuz, isEtiketi, isleriAyir, mesajSatiri, oncekiKaynaklari, oncekiSatirlariniSuz, gundemSirasiGecerliMi, hatirlatmaBasligi, notDegistirirMi, notYazilirMi, oeeTonu, oncekiGun, sureMetni, yuzde, hazirlikGoruntuBlogu, hazirlikKaynaklari, hazirlikSatirlariniSuz, projeHazirlikBlogu, projesizHazirlikBlogu,
   rfqDosyaBlogu, rfqOnTeknikBlogu, rfqOzetBlogu, rfqsizBlok,
@@ -36,12 +36,20 @@ test('TOP-6: düzenleyen, katılımcı ve toplantilar.oku görür; başkası gö
   assert.equal(goruntulerMi({ id: 7, islemler: ['toplantilar.yaz'] }, 8, false), false);
 });
 
-test('TOP-7: konu tek sütundur, geri okunur', () => {
-  for (const konu of [{ tur: 'proje', id: 3 }, { tur: 'uretim-emri', id: 4 }, { tur: 'firma', id: 5 }, { tur: 'serbest' }] as const) {
+test('TOP-7: eski konu sütunu ana kaydı taşır; sipariş, malzeme ve serbest konuda boş', () => {
+  for (const konu of [{ tur: 'proje', id: 3 }, { tur: 'uretim-emri', id: 4 }, { tur: 'firma', id: 5 }, { tur: 'serbest' }, { tur: 'siparis', id: 6 }, { tur: 'malzeme', id: 7 }] as const) {
     const sutun = konuSutunlari(konu);
-    assert.equal(Object.values(sutun).filter((v) => v !== null).length, konu.tur === 'serbest' ? 0 : 1);
-    assert.equal(konuTuru(sutun), konu.tur);
+    assert.equal(Object.values(sutun).filter((v) => v !== null).length, ['serbest', 'siparis', 'malzeme'].includes(konu.tur) ? 0 : 1);
   }
+});
+
+test('TOP-25: ilgili liste ana kayıtla başlar, öteki kayıtlar sırasıyla, korunan sona; tekrar düşer; yalnız yeni bağ denetlenir', () => {
+  const liste = ilgiliListesi({ tur: 'rfq', id: 1 }, [{ tur: 'malzeme', id: 9 }, { tur: 'siparis', id: 4 }, { tur: 'rfq', id: 1 }], [{ tur: 'siparis', id: 5 }, { tur: 'malzeme', id: 9 }]);
+  assert.deepEqual(liste, [
+    { tur: 'rfq', kayitId: 1, ana: true }, { tur: 'malzeme', kayitId: 9, ana: false }, { tur: 'siparis', kayitId: 4, ana: false }, { tur: 'siparis', kayitId: 5, ana: false },
+  ]);
+  assert.deepEqual(ilgiliListesi({ tur: 'serbest' }, [], []), []);
+  assert.deepEqual(yeniIlgililer(liste, [{ tur: 'rfq', kayitId: 1 }, { tur: 'siparis', kayitId: 5 }]).map((l) => `${l.tur}:${String(l.kayitId)}`), ['malzeme:9', 'siparis:4']);
 });
 
 test('TOP-8, TOP-9: zaman aralığı tesis saatiyle; saat değişince önceki aralık yazılır', () => {
@@ -221,7 +229,6 @@ test('TOP-19 (3904-1 a): RFQ blokları; özet, dosya ve ön teknik satırları; 
   assert.deepEqual(rfqsizBlok('rfq-ozet').satirlar.map((x) => x.etiket), ['Konu RFQ değil; RFQ seçilince dolar']);
   assert.deepEqual([blokGorurMu('rfq-ozet', ['siparisler.oku']), blokGorurMu('rfq-ozet', ['siparisler.rfq-degerlendir']), blokGorurMu('rfq-ozet', ['projeler.oku'])], [true, true, false]);
   assert.deepEqual(konuSutunlari({ tur: 'rfq', id: 7 }), { projeId: null, uretimEmriId: null, firmaId: null, rfqId: 7 });
-  assert.equal(konuTuru({ projeId: null, uretimEmriId: null, firmaId: null, rfqId: 7 }), 'rfq');
 });
 
 test('TOP-21 (4057 a): RFQ bağı yalnız RFQ konusunda ve tek; önceki bağ yeniden denetlenmez; yazma dört koşulla; tutanak satırı adla', () => {

@@ -22,7 +22,7 @@ const toplanti = {
   gundemMaddeleri: [{ sira: 1, metin: 'ORN-Flanş toleransı', rfqMadde: null, rfq: null, yazabilir: false }],
   id: 77, baslik: 'ORN-Teknik gözden geçirme', tur: 'uretim', sablon: null,
   baslangic: new Date(Date.now() - SAAT / 4).toISOString(), bitis: new Date(Date.now() + SAAT).toISOString(),
-  yer: null, durum: 'planlandi', iptalNedeni: null, duzenleyen: { id: 1, ad: 'ORN-Düzenleyen' }, konuTuru: 'serbest', konu: null,
+  yer: null, durum: 'planlandi', iptalNedeni: null, duzenleyen: { id: 1, ad: 'ORN-Düzenleyen' }, konuTuru: 'serbest', konu: null, ilgililer: [],
   katilimcilar: [], gundem: ['ORN-Flanş toleransı'], kararlar: [], notlar: [], aksiyonlar: [], izinler: { yaz: true, gorevAc: false }, surum: 1,
 };
 const cizim = {

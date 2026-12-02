@@ -7,7 +7,8 @@
 | gündem, karar | `toplantilar_gundem`, `toplantilar_karar` | toplantilar | karar yalnız eklenir |
 | toplantı aksiyonu | `toplantilar_aksiyon` | toplantilar | tek sorumlu, son tarih; Görevler'deki görevle aynı kavram değildir (3448-4 b: projesiz aksiyon 3. dilimde Görevler'e) |
 | proje görevi | `projeler_gorev.toplanti_aksiyon_id` | projeler | aksiyondan açılan görevin bağı; `toplantiAksiyonundanGorevAc` |
-| proje, üretim emri, firma | — | projeler, uretim-emirleri, musteri-tedarikci | yalnız `disari.ts` ile okunur |
+| ilgili kayıt | `toplantilar_ilgili` | toplantilar (bağ); siparisler (RFQ, sipariş), uretim-emirleri, projeler, malzemeler, musteri-tedarikci (kayıt) | 4142 (md1 a); toplantının birden çok ilgili kaydı, biri ana; her tür kendi sütununda sahibinin tablosuna yabancı anahtar (`rfq_id`, `siparis_id`, `uretim_emri_id`, `proje_id`, `malzeme_no`, `firma_id`); `toplantilar_toplanti` eski konu sütunları ana kayıtla aynı tutulur, kaldırılması ayrı göç |
+| proje, üretim emri, firma, RFQ, sipariş, malzeme | — | projeler, uretim-emirleri, musteri-tedarikci, siparisler, malzemeler | yalnız `disari.ts` ile okunur (`siparisAyrintisi`, `malzemeOzetleri`, `kayitAramaKaynaklari`) |
 | bildirim ve e-posta | `bildirim_kaydi`, `bildirim_eposta_kuyrugu` (kayit_basligi, zaman_araligi, yer, duzenleyen) | bildirim | türler `toplantilar.davet/degisti/iptal/aksiyon/aksiyon-yaklasti/aksiyon-gecikti/tutanak` |
 | takvim kaydı | — | takvim | `takvimKayitlari` (kaynak `toplanti`) |
 | tutanak notu | `toplantilar_not` | toplantilar | 3842 a; gündem sırası `gundem_sira` (yabancı anahtar değil) |
