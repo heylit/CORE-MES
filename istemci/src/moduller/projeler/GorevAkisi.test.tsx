@@ -20,7 +20,7 @@ const gorev = (ek: Partial<Gorev>): Gorev => ({
   planBaslangic: '2026-12-01', planBitis: '2099-12-03', gercekBaslangic: '2026-12-01', gercekBitis: null, ilerleme: 50, durum: 'kontrolde',
   oncekiGorevId: null, asama: 'Mühendislik', yapanRolId: null, yapanRolAd: null, kontrolKisiId: null, kontrolKisiAd: null, kontrolRolId: 2,
   kontrolRolAd: 'Kalite', yedekKontrolKisiId: null, yedekKontrolKisiAd: null, yedekKontrolRolId: null, yedekKontrolRolAd: null, onaylandi: false, hazirlikMaddesi: null,
-  kanitZorunlu: false, adimToplam: 0, adimYapilan: 0, surum: 4, ...ek,
+  kanitZorunlu: false, kabulSon: null, adimToplam: 0, adimYapilan: 0, surum: 4, ...ek,
 });
 const IZIN = { ustlenebilir: false, baslayabilir: false, bitirebilir: false, onaylayabilir: true, geriCevirebilir: false };
 const satir = (ek: Partial<GorevlerimSatiri>): GorevlerimSatiri => ({
@@ -221,6 +221,55 @@ describe('3269 proje görevlerim ve şablon', () => {
     await waitFor(() => { expect(cagrilar.some((c) => c.yontem === 'POST')).toBe(true); });
     const govde = cagrilar.find((c) => c.yontem === 'POST')?.govde as { kalemler: Record<string, unknown>[] };
     expect(govde.kalemler[0]).toMatchObject({ yapanRolId: 2, yapanKisiId: 10, kontrolRolId: 2, kontrolKisiId: null });
+  });
+
+  // 4141-2: kabul süresi alanı yalnız rol ve rolden kişi birlikteyken görünür; kişi kalkınca süre gönderilmez.
+  it('4141-2: kabul süresi yalnız rol ve kişi seçiliyken açılır, cümleye girer ve gövdeye gider', async () => {
+    const cagrilar = sunucuKur(SABLONCU);
+    ac('/projeler/sablonlar');
+    fireEvent.click(await screen.findByRole('button', { name: /Şablon ekle/ }));
+    const pencere = await screen.findByRole('dialog');
+    fireEvent.change(within(pencere).getByLabelText(/Şablon adı/), { target: { value: 'Süreli şablon' } });
+    fireEvent.click(within(pencere).getByRole('button', { name: /Görev ekle/ }));
+    const blok = within(pencere).getAllByRole('group').find((g) => g.tagName === 'FIELDSET');
+    if (!blok) throw new Error('kalem yok');
+    fireEvent.change(within(blok).getByLabelText(/Görev adı/), { target: { value: 'Çizim incelemesi' } });
+    await within(blok).findAllByRole('option', { name: 'Kalite' });
+    const sure = () => within(blok).queryByLabelText(/Kabul süresi/) as HTMLInputElement | null;
+    fireEvent.change(within(blok).getByLabelText(/^Yapan rol/), { target: { value: '2' } });
+    expect(sure()).toBeNull();
+    fireEvent.change(within(blok).getByLabelText(/^Yapan kişi/), { target: { value: '10' } });
+    fireEvent.change(sure()!, { target: { value: '3' } });
+    expect(within(blok).getByText(/3 gün içinde başlatmazsa ya da geri çevirirse Kalite rolünün havuzuna düşer/)).toBeTruthy();
+    fireEvent.change(sure()!, { target: { value: '31' } });
+    expect(within(blok).getByText('1 ile 30 gün arasında olmalı.')).toBeTruthy();
+    fireEvent.click(within(pencere).getByRole('button', { name: 'Kaydet' }));
+    expect(cagrilar.some((c) => c.yontem === 'POST')).toBe(false);
+    fireEvent.change(sure()!, { target: { value: '3' } });
+    fireEvent.click(within(pencere).getByRole('button', { name: 'Kaydet' }));
+    await waitFor(() => { expect(cagrilar.some((c) => c.yontem === 'POST')).toBe(true); });
+    expect((cagrilar.find((c) => c.yontem === 'POST')?.govde as { kalemler: Record<string, unknown>[] }).kalemler[0]).toMatchObject({ yapanRolId: 2, yapanKisiId: 10, kabulGun: 3 });
+  });
+
+  it('4141-2: kişi kaldırılınca kabul süresi alanı kapanır ve süre gönderilmez', async () => {
+    const cagrilar = sunucuKur(SABLONCU);
+    ac('/projeler/sablonlar');
+    fireEvent.click(await screen.findByRole('button', { name: /Şablon ekle/ }));
+    const pencere = await screen.findByRole('dialog');
+    fireEvent.change(within(pencere).getByLabelText(/Şablon adı/), { target: { value: 'Süresiz şablon' } });
+    fireEvent.click(within(pencere).getByRole('button', { name: /Görev ekle/ }));
+    const blok = within(pencere).getAllByRole('group').find((g) => g.tagName === 'FIELDSET');
+    if (!blok) throw new Error('kalem yok');
+    fireEvent.change(within(blok).getByLabelText(/Görev adı/), { target: { value: 'Çizim incelemesi' } });
+    await within(blok).findAllByRole('option', { name: 'Kalite' });
+    fireEvent.change(within(blok).getByLabelText(/^Yapan rol/), { target: { value: '2' } });
+    fireEvent.change(within(blok).getByLabelText(/^Yapan kişi/), { target: { value: '10' } });
+    fireEvent.change(within(blok).getByLabelText(/Kabul süresi/), { target: { value: '5' } });
+    fireEvent.change(within(blok).getByLabelText(/^Yapan kişi/), { target: { value: '' } });
+    expect(within(blok).queryByLabelText(/Kabul süresi/)).toBeNull();
+    fireEvent.click(within(pencere).getByRole('button', { name: 'Kaydet' }));
+    await waitFor(() => { expect(cagrilar.some((c) => c.yontem === 'POST')).toBe(true); });
+    expect((cagrilar.find((c) => c.yontem === 'POST')?.govde as { kalemler: Record<string, unknown>[] }).kalemler[0]).toMatchObject({ yapanRolId: 2, yapanKisiId: null, kabulGun: null });
   });
 
   it('yeni şablon talaşlı imalat örneğiyle dolar; açık olmayan madde proje başına kalır, yapan boş', async () => {

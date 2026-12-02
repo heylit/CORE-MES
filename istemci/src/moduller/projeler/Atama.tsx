@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import type { KisiSecenekleriCevabi, RolSecenekleriCevabi } from '#paylasilan/sozlesme/projeler.ts';
-import { Secim, type Secenek } from '../../ortak/arayuz/index.ts';
+import { Girdi, Secim, type Secenek } from '../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { anahtarlar } from './anahtarlar.ts';
 
@@ -84,24 +84,42 @@ export function rolDegisti(veri: RolKisiVerisi, onceki: RolKisi, rol: string): R
 }
 
 // Seçimin sonucu tek cümle: kişiye mi, rolün havuzuna mı gider.
-export function rolKisiSonucu(tur: 'yapan' | 'kontrol', d: RolKisi, ad: { rol: string | undefined; kisi: string | undefined }): string | null {
+export function rolKisiSonucu(
+  tur: 'yapan' | 'kontrol', d: RolKisi, ad: { rol: string | undefined; kisi: string | undefined }, kabulGun: number | null = null,
+): string | null {
   if (rolKisiBos(d)) return null;
   if (tur === 'yapan') {
     if (d.kisi === '') return `${ad.rol ?? 'Rol'} rolünden biri üstlenir.`;
     const kisi = `Görev kişiye gider: ${ad.kisi ?? 'seçilen kişi'}.`;
-    return d.rol === '' ? kisi : `${kisi} Geri çevirirse ${ad.rol ?? 'rolün'} rolünün havuzuna düşer.`;
+    if (d.rol === '') return kisi;
+    const kosul = kabulGun === null ? 'Geri çevirirse' : `${String(kabulGun)} gün içinde başlatmazsa ya da geri çevirirse`;
+    return `${kisi} ${kosul} ${ad.rol ?? 'rolün'} rolünün havuzuna düşer.`;
   }
   return d.kisi === '' ? `Kontrolü ${ad.rol ?? 'rol'} rolündeki herhangi biri onaylar.` : `Kontrolü yalnız ${ad.kisi ?? 'seçilen kişi'} onaylar.`;
 }
 
-export function RolKisiSecimi({ tur, deger, adlar, veri, kilitli = false, degistir }: {
-  tur: 'yapan' | 'kontrol'; deger: RolKisi; adlar: RolKisiAdlari; veri: RolKisiVerisi; kilitli?: boolean; degistir: (d: RolKisi) => void;
+// 4141: kabul süresi yalnız rol ve o rolden kişi birlikte seçiliyken anlamlıdır (sunucu da yalnız o durumda kabul eder).
+export const kabulAcik = (d: RolKisi): boolean => d.rol !== '' && d.kisi !== '';
+export function kabulGunCoz(d: RolKisi, gun: string): number | null {
+  if (!kabulAcik(d) || gun.trim() === '') return null;
+  return Number(gun);
+}
+export const kabulGunHatasi = (gun: string): string | undefined => {
+  if (gun.trim() === '') return undefined;
+  const n = Number(gun);
+  return Number.isInteger(n) && n >= 1 && n <= 30 ? undefined : '1 ile 30 gün arasında olmalı.';
+};
+
+export function RolKisiSecimi({ tur, deger, adlar, veri, kilitli = false, kabul, degistir }: {
+  tur: 'yapan' | 'kontrol'; deger: RolKisi; adlar: RolKisiAdlari; veri: RolKisiVerisi; kilitli?: boolean;
+  kabul?: { gun: string; degistir: (gun: string) => void };
+  degistir: (d: RolKisi) => void;
 }) {
   const s = rolKisiSecenekleri(veri, deger, adlar);
   const yapan = tur === 'yapan';
   const sonuc = rolKisiSonucu(tur, deger, {
     rol: s.roller.find((r) => r.deger === deger.rol)?.baslik, kisi: s.kisiler.find((k) => k.deger === deger.kisi)?.baslik,
-  });
+  }, kabul === undefined || kabulGunHatasi(kabul.gun) !== undefined ? null : kabulGunCoz(deger, kabul.gun));
   return (
     <>
       <Secim
@@ -114,6 +132,13 @@ export function RolKisiSecimi({ tur, deger, adlar, veri, kilitli = false, degist
         {...(sonuc === null ? {} : { ipucu: sonuc })}
         onChange={(e) => { degistir({ ...deger, kisi: e.target.value }); }}
       />
+      {yapan && kabul !== undefined && kabulAcik(deger) && (
+        <Girdi
+          etiket="Kabul süresi (gün)" type="number" inputMode="numeric" min={1} max={30} step={1} value={kabul.gun} disabled={kilitli}
+          ipucu="1 ile 30 gün. Boş: süre yok, görev kişide bekler." hata={kabulGunHatasi(kabul.gun)}
+          onChange={(e) => { kabul.degistir(e.target.value); }}
+        />
+      )}
     </>
   );
 }

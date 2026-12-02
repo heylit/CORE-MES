@@ -308,6 +308,11 @@ const gorevPlanAlanlari = {
 };
 const planSirasi = (g: { planBaslangic: string; planBitis: string }) => g.planBitis >= g.planBaslangic;
 const PLAN_SIRASI = { message: 'Plan bitişi başlangıçtan önce olamaz.', path: ['planBitis'] };
+// 4141: kabul süresi 1-30 gün; boş süre yok demektir.
+const kabulGunSemasi = z.number().int().min(1, 'Kabul süresi en az 1 gün.').max(30, 'Kabul süresi en çok 30 gün.').nullish().transform((v) => v ?? null);
+const KABUL_ROLLU = { message: 'Kabul süresi yalnız rol ve o rolden kişi birlikte seçiliyken verilir.', path: ['kabulGun'] };
+const kabulRollu = (k: { kabulGun: number | null; yapanKisiId: number | null; yapanRolId: number | null }) =>
+  k.kabulGun === null || (k.yapanKisiId !== null && k.yapanRolId !== null);
 const TEK_YAPAN = { message: 'Görev ya bir kişiye ya da bir role atanır.', path: ['yapanRolId'] };
 const TEK_KONTROL = { message: 'Kontrol eden ya bir kişi ya da bir roldür.', path: ['kontrolRolId'] };
 const TEK_YEDEK = { message: 'Yedek kontrol eden ya bir kişi ya da bir roldür.', path: ['yedekKontrolRolId'] };
@@ -362,6 +367,8 @@ export const gorevSemasi = z.object({
   hazirlikMaddesi: z.string().nullable(),
   // 3458: kanıt zorunluluğu ve yapılacak adımların sayısı (adımı olan görevde ilerleme bunlardan gelir).
   kanitZorunlu: z.boolean(),
+  // 4141: kişi bu güne kadar başlatmazsa görev rolün havuzuna düşer; süresiz görevde null.
+  kabulSon: tarihSemasi.nullable(),
   adimToplam: z.number().int(),
   adimYapilan: z.number().int(),
   surum: surumSemasi,
@@ -409,7 +416,8 @@ export const geriCevirGovdesi = z.object({
 });
 export type GeriCevirGovdesi = z.input<typeof geriCevirGovdesi>;
 // 3580: iptal gerekçeli bir olaydır; tekli ve toplu iptal aynı gerekçe kuralını kullanır (3-500 karakter).
-export const GOREV_OLAYLARI = ['ustlen', 'basla', 'bitti', 'onay', 'geri', 'cevir', 'iptal'] as const;
+// 4141: 'sure' kişinin kabul süresi doldu, görev rolün havuzuna düştü (sunucu yazar; kişi, süresi dolan kişidir).
+export const GOREV_OLAYLARI = ['ustlen', 'basla', 'bitti', 'onay', 'geri', 'cevir', 'iptal', 'sure'] as const;
 export const IPTAL_GEREKCE_EN_AZ = 3;
 export const IPTAL_GEREKCE_EN_COK = 500;
 export const TOPLU_IPTAL_EN_COK = 200;
@@ -510,12 +518,14 @@ export const sablonKalemiGovdesi = z.object({
   // 3458: kalemden açılan görevin yapılacak adımları ve kanıt zorunluluğu.
   adimlar: z.array(zorunluMetin(200, 'Adım adı boş olamaz.')).max(SABLON_ADIM_EN_COK, `Bir görevde en çok ${SABLON_ADIM_EN_COK} adım olur.`).default([]),
   kanitZorunlu: z.boolean().default(false),
+  // 4141: kabul süresi (gün); yalnız rol ve rolden kişi birlikte seçiliyken. Boş: süre yok.
+  kabulGun: kabulGunSemasi,
   // 3611-1: boş dizi hepsi demektir. Emir türü emrin türüne, operasyon tipi iş emrinin tipine bakar (yalnız iş emri düzeyindeki maddede etkilidir).
   emirTurleri: z.array(z.enum(EMIR_TURLERI)).max(EMIR_TURLERI.length).default([]),
   operasyonTipleri: z.array(z.number().int().positive()).max(50).default([]),
 })
   // 4141 a: yapan ve kontrol edende rol ile o rolden kişi birlikte seçilebilir (kişinin rolde olduğu sunucuda denetlenir); yedek tek kalır.
-  .refine((k) => tekYedek(k), TEK_YEDEK).refine((k) => yedekKontrollu(k), YEDEK_KONTROLLU);
+  .refine((k) => tekYedek(k), TEK_YEDEK).refine(kabulRollu, KABUL_ROLLU).refine((k) => yedekKontrollu(k), YEDEK_KONTROLLU);
 const sablonAlanlari = {
   ad: zorunluMetin(120, 'Şablon adı zorunlu.'),
   varsayilan: z.boolean(),
@@ -543,6 +553,7 @@ export const sablonKalemiSemasi = z.object({
   kontrolKosulu: z.enum(KONTROL_KOSULLARI),
   adimlar: z.array(z.string()),
   kanitZorunlu: z.boolean(),
+  kabulGun: z.number().int().nullable(),
   emirTurleri: z.array(z.enum(EMIR_TURLERI)),
   operasyonTipleri: z.array(z.number().int()),
 });
@@ -566,7 +577,7 @@ export const dagitimSatiriSemasi = z.object({
   hazirlikMaddesi: z.string().nullable(), hazirlikAd: z.string().nullable(),
   yapanKisiId: z.number().int().nullable(), yapanRolId: z.number().int().nullable(),
   kontrolKisiId: z.number().int().nullable(), kontrolRolId: z.number().int().nullable(),
-  planBaslangic: tarihSemasi, planBitis: tarihSemasi, kanitZorunlu: z.boolean(), adimlar: z.array(z.string()),
+  planBaslangic: tarihSemasi, planBitis: tarihSemasi, kanitZorunlu: z.boolean(), adimlar: z.array(z.string()), kabulGun: z.number().int().nullable(),
   // Hazırlık satırında projedeki açık emirlere göre kaç görev doğacağı; proje görevinde 1. Emir bilgisi okunamazsa null.
   dogacak: z.number().int().nullable(),
 });
@@ -581,10 +592,13 @@ export const dagitimCevabi = z.object({
 });
 const dagitAtamasi = {
   yapanKisiId: kimlikYaDaYok, yapanRolId: kimlikYaDaYok, kontrolKisiId: kimlikYaDaYok, kontrolRolId: kimlikYaDaYok, kanitZorunlu: z.boolean(),
+  kabulGun: kabulGunSemasi,
 };
 // 4141 a: satırda rol ile o rolden kişi birlikte seçilebilir (kişinin rolde olduğu sunucuda denetlenir).
-export const dagitSatiriGovdesi = z.object({ kalemId: z.number().int().positive(), dahil: z.boolean(), ...dagitAtamasi, planBitis: tarihSemasi });
-export const dagitOzelGovdesi = z.object({ ad: zorunluMetin(200, 'Görev adı zorunlu.'), ...dagitAtamasi, planBitis: tarihSemasi });
+export const dagitSatiriGovdesi = z.object({ kalemId: z.number().int().positive(), dahil: z.boolean(), ...dagitAtamasi, planBitis: tarihSemasi })
+  .refine(kabulRollu, KABUL_ROLLU);
+export const dagitOzelGovdesi = z.object({ ad: zorunluMetin(200, 'Görev adı zorunlu.'), ...dagitAtamasi, planBitis: tarihSemasi })
+  .refine(kabulRollu, KABUL_ROLLU);
 export const dagitGovdesi = z.object({
   sablonId: z.number().int().positive().max(2147483647).nullable(),
   // Verilmezse şablonun satırları olduğu gibi dağıtılır.
