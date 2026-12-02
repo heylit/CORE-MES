@@ -19,11 +19,13 @@ const POWERSHELL = join(process.env['SystemRoot'] ?? 'C:\\Windows', 'System32', 
 const BETIK_UZANTILARI = ['.cmd', '.bat', '.ps1'];
 
 // 4111: canlıdaki betik .ps1 olabilir; cmd onu çalıştırmaz, dosya ilişkilendirmesiyle açar. Uzantıya göre kabuk seçilir.
-export function baslatmaKomutu(betik: string, powershell = POWERSHELL): { komut: string; argumanlar: string[] } {
+// 4148: PowerShell ayrık (DETACHED_PROCESS, konsolsuz) açılınca betiği koşmadan 0 ile çıkar (Windows CI'da ölçüldü); .ps1 ayrık açılmaz.
+// Windows'ta üst süreç kapanınca alt süreç kapanmaz; betiğin Start-Process ile açtığı yardımcı ayrı süreçtir.
+export function baslatmaKomutu(betik: string, powershell = POWERSHELL): { komut: string; argumanlar: string[]; ayrik: boolean } {
   if (extname(betik).toLowerCase() === '.ps1') {
-    return { komut: powershell, argumanlar: ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', betik] };
+    return { komut: powershell, argumanlar: ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', betik], ayrik: false };
   }
-  return { komut: CMD, argumanlar: ['/d', '/c', betik] };
+  return { komut: CMD, argumanlar: ['/d', '/c', betik], ayrik: true };
 }
 
 export interface YardimciGuncellemeAyari {
@@ -160,9 +162,9 @@ function calistir(komut: string, argumanlar: readonly string[], cwd: string): Pr
 
 // Gerçek adımlar (Windows). Kaynak yeni sürüm klasöründeki araclar/logo-yardimcisi'dir; derleme kurulum klasöründe yapılır.
 // `ac` yalnız testte verilir: başlatmanın hangi kabukla ve hangi bağımsız değişkenlerle açıldığı ölçülür.
-export type AyrikAcici = (komut: string, argumanlar: readonly string[]) => void;
-const ayrikAc: AyrikAcici = (komut, argumanlar) => {
-  spawn(komut, argumanlar, { detached: true, stdio: 'ignore', windowsHide: true }).unref();
+export type AyrikAcici = (komut: string, argumanlar: readonly string[], ayrik: boolean) => void;
+const ayrikAc: AyrikAcici = (komut, argumanlar, ayrik) => {
+  spawn(komut, argumanlar, { detached: ayrik, stdio: 'ignore', windowsHide: true }).unref();
 };
 
 export function yardimciAdimlari(ayar: YardimciGuncellemeAyari, kaynak: string, klasorAdi: string, ac: AyrikAcici = ayrikAc): YardimciGuncellemeAdimlari {
@@ -215,9 +217,9 @@ export function yardimciAdimlari(ayar: YardimciGuncellemeAyari, kaynak: string, 
       s.once('error', () => { coz(true); });
     }),
     baslat: () => {
-      // Ayrık ve kabuksuz değil: betik cmd ya da PowerShell ister. Güncelleyici kapansa da yardımcı yaşar (DOĞRULANMADI: Windows'ta denenmeli).
-      const { komut, argumanlar } = baslatmaKomutu(ayar.baslat);
-      ac(komut, argumanlar);
+      // Kabuksuz değil: betik cmd ya da PowerShell ister. .ps1 yolu Windows CI kabul testinde ölçülür; .cmd ayrık açılır (DOĞRULANMADI: Windows'ta denenmeli).
+      const { komut, argumanlar, ayrik } = baslatmaKomutu(ayar.baslat);
+      ac(komut, argumanlar, ayrik);
     },
     bekle: (ms) => new Promise((coz) => setTimeout(coz, ms)),
   };
