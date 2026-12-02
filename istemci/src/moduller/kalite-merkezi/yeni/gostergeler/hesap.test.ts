@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ayEkle } from '../kurallar.ts';
 import type { KmVerisi } from '../veri.ts';
 import { arsivAdaylari } from '../arsiv/hesap.ts';
@@ -8,6 +8,11 @@ import { kalibrasyonYuku } from '../cihazlar/index.tsx';
 import { izCsvSatirlari } from '../iz/index.tsx';
 import { aylar } from './Grafik.tsx';
 import { aylikIlkGecis, gostergeleriHesapla, oranTonu, pareto, ppmTonu } from './hesap.ts';
+
+// Saat sabit (4155): tarih, "bugün" ve "x dakika önce" beklentileri gece yarısı, ay ya da yıl başında kaymaz. Yalnız Date sahtedir.
+const SABIT_AN = Date.parse('2026-03-04T10:00:00+03:00');
+beforeEach(() => { vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(SABIT_AN); });
+afterEach(() => { vi.useRealTimers(); });
 
 const BUGUN = '2026-06-15';
 const bos: KmVerisi = {

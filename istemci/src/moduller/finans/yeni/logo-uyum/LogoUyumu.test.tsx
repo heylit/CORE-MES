@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router-dom';
@@ -7,6 +7,11 @@ import type { FaturaEslesmeCevabi, FaturaEslesmeSatiri } from '#paylasilan/sozle
 import type { OturumCevabi } from '#paylasilan/sozlesme/oturum.ts';
 import { aciklama, bayatMi, farkKurusu, farkMetni, turAdi } from './kurallar.ts';
 import { LogoUyumu } from './LogoUyumu.tsx';
+
+// Saat sabit (4155): tarih, "bugün" ve "x dakika önce" beklentileri gece yarısı, ay ya da yıl başında kaymaz. Yalnız Date sahtedir.
+const SABIT_AN = Date.parse('2026-03-04T10:00:00+03:00');
+beforeEach(() => { vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(SABIT_AN); });
+afterEach(() => { vi.useRealTimers(); });
 
 // 3675 D3: Logo uyumu ekranı. Değerler sentetiktir (ORN-); ekran yalnız GET atar.
 const OKUYAN: Kullanici = { id: 1, ad: 'Deneme Finans', islemler: ['sayfa.finans', 'finans.oku'] };
@@ -43,7 +48,7 @@ const KODSUZ: FaturaEslesmeSatiri = {
   logo: null, finans: finansTarafi('3000.00', '540.00', '3540.00', { belgeId: 6 }), farklar: [], farkTutari: null,
 };
 const SATIRLAR = [IPTAL_FARKI, KDV_FARKI, PARA_FARKI, YALNIZ_LOGO, YALNIZ_FINANS, KODSUZ, ESLESTI];
-const simdi = Date.now();
+const simdi = SABIT_AN;
 const SAYAC: FaturaEslesmeCevabi['durumlar'] = [
   { durum: 'eslesti', sayi: 41 }, { durum: 'farkli', sayi: 3 }, { durum: 'logoda-var-finansta-yok', sayi: 1 },
   { durum: 'finansta-var-logoda-yok', sayi: 1 }, { durum: 'cari-kodu-yok', sayi: 1 },

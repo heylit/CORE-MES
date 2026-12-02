@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router-dom';
@@ -12,6 +12,11 @@ import type { Kullanici } from '../../ortak/veri/oturum.ts';
 import { BaglantiIzleme } from './BaglantiIzleme.tsx';
 import { LogoGitmeyenSayfasi, SmartesGitmeyenSayfasi } from './MerkezBolumleri.tsx';
 import { duranGruplari, izlemeSatirlari, parcalara } from './baglanti-izleme.ts';
+
+// Saat sabit (4155): tarih, "bugün" ve "x dakika önce" beklentileri gece yarısı, ay ya da yıl başında kaymaz. Yalnız Date sahtedir.
+const SABIT_AN = Date.parse('2026-03-04T10:00:00+03:00');
+beforeEach(() => { vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(SABIT_AN); });
+afterEach(() => { vi.useRealTimers(); });
 
 // Biçim sunucu cevabından (logo/yeniden-gonder.test.ts T9); değerler uydurma deneme değerleridir.
 const T = '2099-11-16T08:00:00.000Z';

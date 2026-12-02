@@ -87,7 +87,7 @@ describe('yedek uygulama kullanıcısıyla gerçek pg_dump ile alınır (gerçek
   test('yedek alınır, şifresi çözülür; içinde ara toplam tablosu dahil şemanın tabloları vardır', async (t) => {
     if (surumEngeli !== null) { t.skip(surumEngeli); return; }
     const { yedekOrtami: yo } = acik();
-    const dosya = await yedekAl(yo, dizin, 'elle', new Date(), bosYerBilinmiyor);
+    const dosya = await yedekAl(yo, dizin, 'elle', new Date('2026-03-04T10:00:00Z'), bosYerBilinmiyor);
     const duz = path.join(dizin, 'duz.dump');
     await yedekSifresiniCoz(anahtar, path.join(dizin, dosya.ad), duz);
     const icerik = await readFile(duz);
@@ -103,7 +103,7 @@ describe('yedek uygulama kullanıcısıyla gerçek pg_dump ile alınır (gerçek
     const once = await readdir(dizin);
     await o.sahip.sorgu(`REVOKE SELECT ON stok_bakiye_defter_bekleyen FROM ${rol}`);
     try {
-      await assert.rejects(yedekAl(yo, dizin, 'elle', new Date(Date.now() + 1000), bosYerBilinmiyor), /permission denied for table stok_bakiye_defter_bekleyen/);
+      await assert.rejects(yedekAl(yo, dizin, 'elle', new Date('2026-03-04T10:00:01Z'), bosYerBilinmiyor), /permission denied for table stok_bakiye_defter_bekleyen/);
     } finally {
       await o.sahip.sorgu(`GRANT SELECT ON stok_bakiye_defter_bekleyen TO ${rol}`);
     }

@@ -8,6 +8,8 @@ import type { VtSonuc, VtYamasi } from './teslim-vt.ts';
 import { SONUC_DOSYASI } from './teslim-vt.ts';
 import { depoKaynaklari, kontrolEt, komsuModuller, onizlemeFarkiOku, vtModulleri, yamaAyrintisi, yetkiDegisimi } from './teslim-kontrolleri.ts';
 import type { Komsu, OnizlemeFarki } from './teslim-kontrolleri.ts';
+import { yamaSaatIhlalleri } from './saat-denetimi.ts';
+import type { SaatIhlali } from './saat-denetimi.ts';
 
 // Yazarın bıraktığı yama klasörünü (format-patch + DEVIR.md) kapının beş maddesine göre tek seferde denetler.
 // Aynı denetim yazar, koordinatör ve Birleştirici'de elle üç kez yapılıyordu ve maddeler yine kaçıyordu;
@@ -149,6 +151,8 @@ export interface TeslimGirdisi {
   // Başlıktaki `ustune:` zincirinin bugünkü yama sha'ları (en alttaki önce); zincir okunamazsa hata (3046 a).
   dayanak?: { shalar: string[]; hata: string | null };
   ek?: { yamaTarihi: number | null; komsular: Komsu[]; vtModuller: string[]; yetkiKapilari: string[]; yetkisizTestler: string[] };
+  // 4155: yamanın test dosyalarına eklediği, gerçek saatten iş anı türeten satırlar (saat-denetimi.ts). Verilmezse koşmaz.
+  saat?: SaatIhlali[];
 }
 
 export function denetle(g: TeslimGirdisi): Bulgu[] {
@@ -200,6 +204,8 @@ export function denetle(g: TeslimGirdisi): Bulgu[] {
     else if (g.enBuyukGoc && damga <= g.enBuyukGoc) u('goc-damgasi', `${f}: damga ana daldaki en büyük göçten (${g.enBuyukGoc}) küçük ya da eşit; Birleştirici birleşmede yeniden damgalar (node araclar/goc-damgala.ts)`);
   }
 
+  // Saate bağlı test (02.12 kullanıcı kararı): ana dalı gece ya da mesai sınırında tıkadığı için teslim burada durur.
+  for (const x of g.saat ?? []) k('saat', `${x.dosya}:${String(x.satir)} ${x.mesaj}`);
   if (!d.taramaSatiri) k('tarama', 'açık depo taraması satırı yok');
   if (!d.testSatiri) k('test', 'koşulan komutların son satırı yok');
   if (g.dayanak?.hata) k('dayanak', g.dayanak.hata);
@@ -342,6 +348,7 @@ export function klasorOku(kok: string, klasor: string, dal: string): TeslimGirdi
     dayanak: { shalar: zincir.zincir.flatMap((d) => d.yamalar.map((y) => y.sha256)), hata: zincir.hata },
     klasor, devir, yamalar, tabanGeride: tabanGeride(kok, devir?.taban ?? null, dal), enBuyukGoc: enBuyukGoc(gocler), anaDaldakiGocler: gocler,
     vtSonuc: sonucuYukle(klasor),
+    saat: yamaSaatIhlalleri(metinler, (y) => gitSatir(kok, ['show', `${dal}:${y}`])),
     ek: {
       // Bir yama bile tarihsizse ya da karardan sonra yazıldıysa geçiş sayılmaz.
       yamaTarihi: tarihler.some((t) => t === null) ? null : tarihler.length ? Math.max(...(tarihler as number[])) : null,

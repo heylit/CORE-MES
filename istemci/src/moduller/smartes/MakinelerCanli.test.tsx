@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
@@ -7,8 +7,13 @@ import type { CanliMakineAyrintisiCevabi, CanliMakinelerCevabi } from '#paylasil
 import { BildirimSaglayici } from '../../ortak/arayuz/index.ts';
 import { MakinelerCanli } from './MakinelerCanli.tsx';
 
+// Saat sabit (4155): tarih, "bugün" ve "x dakika önce" beklentileri gece yarısı, ay ya da yıl başında kaymaz. Yalnız Date sahtedir.
+const SABIT_AN = Date.parse('2026-03-04T10:00:00+03:00');
+beforeEach(() => { vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(SABIT_AN); });
+afterEach(() => { vi.useRealTimers(); });
+
 type Makine = CanliMakinelerCevabi['makineler'][number];
-const once = (sn: number) => new Date(Date.now() - sn * 1000).toISOString();
+const once = (sn: number) => new Date(SABIT_AN - sn * 1000).toISOString();
 const makine = (makineKodu: string, ek: Partial<Makine> = {}): Makine => ({
   makineKodu, makineAdi: `ORN ${makineKodu}`, marka: null, model: null, kontrolUnitesi: null, istasyonKodu: 'ORN-T1', istasyonAdi: 'ORN torna hücresi', durum: 'calisiyor', durumKodu: null,
   durumBaslangic: once(600), mod: 'AUTO', alarm: null, uyari: null, programNo: 'O1001', programAdi: 'ORN-PROGRAM', sayac: 12, spindleYuku: 45,

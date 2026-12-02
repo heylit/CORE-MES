@@ -13,6 +13,11 @@ import { anOlustur, bitisiKaydir, rfqSecenegi, zamanMetni } from './gosterim.ts'
 import { rotalar } from './rotalar.tsx';
 import { ustEylemler } from './ust-eylem.tsx';
 
+// Saat sabit (4155): tarih, "bugün" ve "x dakika önce" beklentileri gece yarısı, ay ya da yıl başında kaymaz. Yalnız Date sahtedir.
+const SABIT_AN = Date.parse('2026-03-04T10:00:00+03:00');
+beforeEach(() => { vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(SABIT_AN); });
+afterEach(() => { vi.useRealTimers(); });
+
 // Çizim bölümü (4129-2) kendi dosyasında sınanır; buradaki sahte sunucular onun ucunu tanımaz.
 vi.mock('./Cizimler.tsx', () => ({ ToplantiCizimleri: () => null, CizimEklePenceresi: () => null, useToplantiCizimleri: () => ({ data: undefined }) }));
 

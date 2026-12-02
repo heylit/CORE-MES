@@ -722,6 +722,16 @@ if (dogrudanKosuyor) {
   console.log(`Sınır denetimi: ${dosyaSayisi} dosya, ${ihlaller.length} ihlal.`);
   if (ihlaller.length > 0) process.exitCode = 1;
 
+  // Kural l (4155): test saati sabitler; eski ihlaller saat-borcu.json'da dosya başına sayıyla durur, yenisi durdurur.
+  // Yalnız komut olarak koşarken yüklenir: kütüphane olarak ithal eden araçlar (durum, göç damgası) bu dosyaya bağlanmaz.
+  const { borcaGore, borcOku, depoSaatDenetimi, SAAT_BORCU_DOSYASI } = await import('./saat-denetimi.ts');
+  const saat = await depoSaatDenetimi(kok);
+  const { yeni, borclu, azalan } = borcaGore(saat.ihlaller, borcOku(kok));
+  for (const i of yeni) console.error(`${i.dosya}:${String(i.satir)} [kural l] ${i.mesaj}`);
+  if (azalan.length) console.log(`Saat borcu azaldı (${SAAT_BORCU_DOSYASI} düşürülebilir): ${azalan.join(', ')}`);
+  console.log(`Saat denetimi (kural l): ${saat.dosyaSayisi} test dosyası, ${yeni.length} ihlal, ${borclu} borçta.`);
+  if (yeni.length > 0) process.exitCode = 1;
+
   try {
     argumanlariDogrula(process.argv.slice(2));
     const modul = modulSec(process.argv);

@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AcilisCevabi, Talep } from '#paylasilan/sozlesme/satin-alma.ts';
 // Uygulamadaki yükleme sırası: store önce (store ile taşıyıcı birbirini döngüsel ithal eder).
 import './store.ts';
@@ -7,6 +7,11 @@ import { acilisOku, merkezAc } from './bagla.ts';
 import { jobs } from './roles.ts';
 import { nextStep } from './views.ts';
 import type { PurchaseRequest } from './tipler.ts';
+
+// Saat sabit (4155): tarih, "bugün" ve "x dakika önce" beklentileri gece yarısı, ay ya da yıl başında kaymaz. Yalnız Date sahtedir.
+const SABIT_AN = Date.parse('2026-03-04T10:00:00+03:00');
+beforeEach(() => { vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(SABIT_AN); });
+afterEach(() => { vi.useRealTimers(); });
 
 // 3467: Teklif al adımının girişleri, e-posta taslağının kenar durumları, form yolu ve taslağın sıfırlanması.
 const LOGO = 'data:image/png;base64,iVBORw0KGgo=';

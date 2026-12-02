@@ -27,7 +27,7 @@ test('zaman: saat dilimi taşımayan, tarih olmayan ve veritabanının düz meti
     'infinity', '', 'Wed Oct 07 2026',
   ];
   for (const deger of gecersizler) assert.equal(zamanMi(deger), false, JSON.stringify(deger));
-  for (const deger of [null, undefined, 1791372600000, new Date()]) assert.equal(zamanMi(deger), false, String(deger));
+  for (const deger of [null, undefined, 1791372600000, new Date('2026-10-07T14:30:00Z')]) assert.equal(zamanMi(deger), false, String(deger));
 });
 
 test('zaman: takvimde ya da saatte olmayan değer biçime uysa da reddedilir', () => {

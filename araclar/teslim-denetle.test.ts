@@ -242,3 +242,30 @@ test('denetle: dayanak zinciri okunamazsa kırmızı; deneme dayanılan teslimin
   assert.deepEqual(etiketler(girdi({ ...zincirli, tabanGeride: null })), ['uyari:taban-dayanak']);
   assert.deepEqual(etiketler(girdi({ tabanGeride: -1 })), ['kirmizi:taban']);
 });
+
+test('4155: yamanın test dosyasına eklediği saate bağlı satır teslimi kırmızı yapar; ana daldaki dosya saati sabitliyorsa geçer', () => {
+  const kok = realpathSync.native(mkdtempSync(join(tmpdir(), 'core-teslim-saat-')));
+  try {
+    const git = (...a: string[]) => execFileSync('git', ['-c', 'user.name=deneme', '-c', 'user.email=deneme@example.invalid', ...a], { cwd: kok, encoding: 'utf8' }).trim();
+    git('init', '-q', '-b', 'main');
+    mkdirSync(join(kok, 'sunucu/moduller/stok'), { recursive: true });
+    writeFileSync(join(kok, 'sunucu/moduller/stok/a.test.ts'), 'const x = 1;\n');
+    writeFileSync(join(kok, 'sunucu/moduller/stok/b.test.ts'), "mock.timers.enable({ apis: ['Date'], now: Date.parse('2026-03-04T07:00:00Z') });\n");
+    git('add', '-A');
+    git('commit', '-q', '-m', 'a');
+    const taban = git('rev-parse', '--short', 'HEAD');
+    const parca = (y: string, ilk: string) => `diff --git a/${y} b/${y}\n--- a/${y}\n+++ b/${y}\n@@ -1 +1,2 @@\n ${ilk}\n+const an = new Date();\n`;
+    const icerik = parca('sunucu/moduller/stok/a.test.ts', 'const x = 1;') + parca('sunucu/moduller/stok/b.test.ts', "mock.timers.enable({ apis: ['Date'], now: Date.parse('2026-03-04T07:00:00Z') });");
+    const klasor = join(kok, 'teslim');
+    mkdirSync(klasor);
+    writeFileSync(join(klasor, '0001.patch'), icerik);
+    const sha = createHash('sha256').update(icerik).digest('hex');
+    writeFileSync(join(klasor, 'DEVIR.md'), `<!-- teslim\ntaban: ${taban}\nkilit: stok/\nsade: evet\n-->\n${sha}\ntarama temiz\n# pass 3\n`);
+    writeFileSync(join(klasor, 'VT-SONUC.md'), sonucMetni({ pg: 18, yamalar: [sha], gecti: true, koruma: true }, []));
+    const g = klasorOku(kok, klasor, 'main');
+    assert.deepEqual(g.saat?.map((x) => `${x.dosya}:${String(x.satir)}`), ['sunucu/moduller/stok/a.test.ts:2']);
+    assert.deepEqual(etiketler(g), ['kirmizi:saat']);
+  } finally {
+    rmSync(kok, { recursive: true, force: true });
+  }
+});
