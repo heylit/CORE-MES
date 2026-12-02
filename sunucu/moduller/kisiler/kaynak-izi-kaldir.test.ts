@@ -49,7 +49,7 @@ describe('4078: Kaynak 360 kaldırma göçü (gerçek PostgreSQL, göçten önce
       const rol = await db.tek<{ id: number }>("SELECT id FROM rol WHERE kod = 'depo'");
       await db.sorgu('INSERT INTO rol_islemi (rol_id, islem) VALUES ($1, $2) ON CONFLICT DO NOTHING', [rol?.id, ISLEM]);
       await db.sorgu('INSERT INTO kisi_islemi (kisi_id, islem, veren_id) VALUES ($1, $2, $1), ($1, $3, $1)', [kisi, ISLEM, 'sayfa.ayarlar']);
-      await db.sorgu('INSERT INTO kisi_islem_kisiti (kisi_id, islem, alan_id) VALUES ($1, $2, $1)', [kisi, ISLEM]);
+      await db.sorgu('INSERT INTO kisi_islem_kisiti (kisi_id, islem, alan_id) VALUES ($1, $2, $1), ($1, $3, $1)', [kisi, ISLEM, 'sayfa.ayarlar']);
     });
     const oncekiOee = await say('rol_islemi', 'sayfa.oee');
 
@@ -59,6 +59,7 @@ describe('4078: Kaynak 360 kaldırma göçü (gerçek PostgreSQL, göçten önce
     for (const t of TABLOLAR) assert.equal(await say(t, ISLEM), 0, `${t} temizlenmeli`);
     assert.equal(await say('rol_islemi', 'sayfa.oee'), oncekiOee, 'başka rol işlemi kalır');
     assert.equal(await say('kisi_islemi', 'sayfa.ayarlar'), 1, 'başka ek işlem kalır');
+    assert.equal(await say('kisi_islem_kisiti', 'sayfa.ayarlar'), 1, 'başka kişi kısıtı kalır');
     const yedek = await vt().sorgu<{ tablo: string }>("SELECT tablo FROM kisiler_islem_goc_yedek WHERE goc = '4078' ORDER BY tablo");
     assert.deepEqual(yedek.map((y) => y.tablo), ['kisi_islem_kisiti', 'kisi_islemi', 'rol_islemi']);
 
