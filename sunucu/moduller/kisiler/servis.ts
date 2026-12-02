@@ -220,7 +220,7 @@ export async function rolAta(db: Db, aktorId: number, kisiId: number, rolId: num
   await surumDenetle(db, kisiId, beklenen);
   const rol = await kisiVeRol(db, kisiId, rolId);
   const ret = atamaReddi({
-    rolBayrakli: rol.yonetici, aktorBayrakli: await kisiBayrakliMi(db, aktorId), kendiKendine: aktorId === kisiId, rolYetkiVerir: await rolYetkiVerirMi(db, rolId),
+    rolBayrakli: rol.yonetici, aktorBayrakli: await kisiBayrakliMi(db, aktorId), kendiKendine: aktorId === kisiId, rolYetkiVerir: await rolYetkiVerirMi(db, rolId, DEVREDILMEZ_ISLEMLER),
   })
     ?? sinirliRolReddi({ rolBayrakli: rol.yonetici, hedefSinirli: await hedefSinirliMi(db, kisiId) });
   if (ret !== null) reddet(ret);
@@ -515,7 +515,7 @@ export async function hesapAc(
     rolBayrakli: rol.yonetici,
     hedefBayrakli: hedef?.roller.some((r) => r.yonetici) === true,
     aktorBayrakli: await kisiBayrakliMi(db, aktorId),
-    rolYetkiVerir: await rolYetkiVerirMi(db, girdi.rolId),
+    rolYetkiVerir: await rolYetkiVerirMi(db, girdi.rolId, DEVREDILMEZ_ISLEMLER),
   }) ?? sinirliRolReddi({ rolBayrakli: rol.yonetici, hedefSinirli: hedef?.sinirli_bitis != null });
   if (ret !== null) reddet(ret);
   const kullaniciAdi = kullaniciAdiniDuzelt(girdi.kullaniciAdi);
