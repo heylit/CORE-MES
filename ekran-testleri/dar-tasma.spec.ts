@@ -33,6 +33,24 @@ for (const [yol, hazir] of SAYFALAR) {
   });
 }
 
+// 4139: Ortak Dosyalar ayarlarında "Açılamayan klasörler" satırı başka testlerin kayıtlarından gelir; boşluksuz uzun kayıt etiketi
+// 277 px'te tabloyu genişletip ana içeriği taşırıyordu. Satır burada sabitlenir ki taşma koşu sırasına bağlı kalmasın.
+test('/ortak-dosyalar/ayarlar açılamayan klasör satırı uzun etiketle telefonda taşmaz', async ({ page, ag, ac }) => {
+  test.skip(page.viewportSize()!.width !== 360, 'telefon ölçüsü');
+  await page.route('**/ortak-dosyalar/ayarlar', async (r) => {
+    if (r.request().method() !== 'GET' || !['fetch', 'xhr'].includes(r.request().resourceType())) { await r.continue(); return; }
+    const yanit = await r.fetch();
+    const ayar = await yanit.json() as Record<string, unknown>;
+    ayar.acilamayan = [{ tur: 'firma', id: 1, etiket: 'Müşteri ORN_MUSTERI_ANONIM_SIRKETI_COK_UZUN_KLASOR_ADI_2026', neden: 'ORN neden', zaman: new Date().toISOString() }];
+    await r.fulfill({ response: yanit, json: ayar });
+  });
+  await ac('/ortak-dosyalar/ayarlar');
+  await expect(page.getByRole('button', { name: 'Yeniden dene' })).toBeVisible();
+  await page.setViewportSize({ width: 277, height: page.viewportSize()!.height });
+  await expect.poll(() => page.locator('main.tc-kabuk-icerik').evaluate((m) => m.scrollWidth - m.clientWidth), { message: "277 px'te ana içerik yatay taşıyor" }).toBeLessThanOrEqual(0);
+  expect(ag.hatalar).toEqual([]);
+});
+
 // 4035: telefonda raf şeridindeki raf düğmesi şeritten geniş değildir; kenarlığı görünür, yanındaki raf kenardan görünür.
 test('/atolye/depo raf düğmesi telefonda raf şeridine sığar', async ({ page, ag, ac }) => {
   test.skip(page.viewportSize()!.width > 1023, 'şerit yalnız 1023 px altında yatay');
