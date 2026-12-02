@@ -5,7 +5,7 @@ import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
 import { testVeritabaniKur } from '#cekirdek/test-vt.ts';
 import type { TestVeritabani } from '#cekirdek/test-vt.ts';
 import { uygulamaKur } from '#cekirdek/uygulama.ts';
-import type { DagitCevabi, DagitilmamisCevabi, DagitimCevabi, GorevAyrintisiCevabi, SablonListesiCevabi } from '#paylasilan/sozlesme/projeler.ts';
+import type { DagitCevabi, DagitilmamisCevabi, DagitimCevabi, GorevAyrintisiCevabi, RolSecenekleriCevabi, SablonListesiCevabi } from '#paylasilan/sozlesme/projeler.ts';
 import { denetimYaz } from '../denetim/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
@@ -255,5 +255,55 @@ describe('3458 dilim 2 Görevleri dağıt (gerçek PostgreSQL, gerçek giriş)',
     const p2 = await projeAc();
     const ozelRed = await gonder(planlama, `/projeler/${p2}/dagit`, { sablonId: null, ozel: [{ ad: 'Özel', yapanKisiId: planlama.id, yapanRolId: rolId('kalite'), kontrolKisiId: null, kontrolRolId: null, planBitis: '2026-12-05', kanitZorunlu: false }] });
     assert.equal(ozelRed.statusCode, 400, ozelRed.body);
+  });
+
+  // 4141 a (Test1 bakışı): rol + kişi üç yolda da (şablon satırı, özel görev, hazırlık görevi) aynı eşlenir ve yalnız kişiye bildirim
+  // gider; rol seçenekleri rolün kişilerini taşır; rolde olmayan kişi düzenlemede ve dağıtım satırında da 400.
+  test('4141 a: rol + kişi şablon, özel ve hazırlık görevinde kişiye gider, role bildirim gitmez; rol seçenekleri ve red yolları', async () => {
+    const kalite2 = await girisYap('kalite', yonetici.id);
+    const roller = (await oku(planlama, '/projeler/rol-secenekleri')).json<RolSecenekleriCevabi>().roller;
+    const kaliteRolu = roller.find((r) => r.id === rolId('kalite'));
+    assert.ok(kaliteRolu?.kisiler.includes(kalite.id) === true && kaliteRolu.kisiler.includes(kalite2.id), 'rol seçeneği rolün kişilerini taşır');
+    assert.ok(kaliteRolu?.kisiler.includes(planlama.id) === false, 'rolde olmayan kişi listede yok');
+
+    const kalem = (ad: string, yapanKisiId: number, ek: Record<string, unknown> = {}) => ({
+      ad, dayanak: 'baslangic', gun: 0, sureGun: 2, yapanRolId: rolId('kalite'), yapanKisiId, kontrolRolId: null, kontrolKisiId: null, ...ek,
+    });
+    const c = await gonder(yonetici, '/projeler/sablonlar', {
+      ad: 'Üç yol', varsayilan: false, etkin: true, kalemler: [kalem('Proje işi', kalite.id), kalem('Hazırlık işi', kalite.id, { hazirlikMaddesi: 'cnc' })],
+    });
+    assert.equal(c.statusCode, 200, c.body);
+    const s = c.json<SablonListesiCevabi>().sablonlar.find((x) => x.ad === 'Üç yol')!;
+    const duzenRed = await gonder(yonetici, `/projeler/sablonlar/${s.id}/guncelle`, {
+      ad: s.ad, varsayilan: false, etkin: true, surum: s.surum, kalemler: [kalem('Proje işi', planlama.id), kalem('Hazırlık işi', kalite.id, { hazirlikMaddesi: 'cnc' })],
+    });
+    assert.equal(duzenRed.statusCode, 400, duzenRed.body);
+    assert.match(duzenRed.body, /seçilen rolde değil/);
+
+    const p = await projeAc();
+    const satirlar = s.kalemler.map((k) => ({
+      kalemId: k.id, dahil: true, yapanKisiId: kalite.id, yapanRolId: rolId('kalite'), kontrolKisiId: null, kontrolRolId: null, planBitis: '2026-12-05', kanitZorunlu: false,
+    }));
+    const satirRed = await gonder(planlama, `/projeler/${p}/dagit`, { sablonId: s.id, satirlar: satirlar.map((x, i) => (i === 0 ? { ...x, yapanKisiId: planlama.id } : x)) });
+    assert.equal(satirRed.statusCode, 400, satirRed.body);
+    assert.match(satirRed.body, /seçilen rolde değil/);
+    const d = await gonder(planlama, `/projeler/${p}/dagit`, {
+      sablonId: s.id, satirlar,
+      ozel: [{ ad: 'Özel iş', yapanKisiId: kalite.id, yapanRolId: rolId('kalite'), kontrolKisiId: null, kontrolRolId: null, planBitis: '2026-12-05', kanitZorunlu: false }],
+    });
+    assert.equal(d.statusCode, 200, d.body);
+    await vt().tx((db) => hazirlikGorevleriAc(db, yonetici.id, {
+      projeId: p, sablonId: null, hedefler: [{ emriId: EMIR + 41, emirNo: 'ORN-UE-41', isEmirleri: [] }],
+      maddeler: new Map([['cnc', { ad: 'CNC kurulumu', isEmriDuzeyi: true }]]), tarih: { baslangic: null, bitis: null },
+    }));
+    const g = await vt().sorgu<{ ad: string; sorumlu_kisi_id: number | null; yapan_rol_id: number | null; ustlenilen_rol_id: number | null }>(
+      'SELECT ad, sorumlu_kisi_id, yapan_rol_id, ustlenilen_rol_id FROM projeler_gorev WHERE proje_id = $1 ORDER BY ad', [p]);
+    assert.deepEqual(g.map((x) => [x.ad.split(' ')[0], x.sorumlu_kisi_id, x.yapan_rol_id, x.ustlenilen_rol_id]), [
+      ['Hazırlık', kalite.id, null, rolId('kalite')], ['Proje', kalite.id, null, rolId('kalite')], ['Özel', kalite.id, null, rolId('kalite')],
+    ], 'üç yolda da görev kişide, rol üstlenilen rol');
+    const zil = async (kisiId: number) => (await vt().tek<{ n: number }>(
+      "SELECT count(*)::int AS n FROM bildirim_kaydi WHERE kisi_id = $1 AND tur = 'projeler.gorev-atandi'", [kisiId]))?.n ?? -1;
+    assert.equal(await zil(kalite2.id), 0, 'kişi seçiliyken roldeki diğer kişiye atama bildirimi gitmez');
+    assert.ok((await zil(kalite.id)) >= 1, 'seçilen kişiye gider');
   });
 });
