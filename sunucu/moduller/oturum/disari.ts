@@ -1,10 +1,10 @@
 import type { Db } from '#cekirdek/db.ts';
 import type { SayfaliListe } from '#paylasilan/liste.ts';
 import { sayfaliListe } from '#cekirdek/liste.ts';
-import { AZAMI_SN, BOSTA_SN } from './kurallar.ts';
+import { AZAMI_SN, BOSTA_SN, CIHAZ_CEREZI, anahtarOzeti } from './kurallar.ts';
 import { hesapKilidiniAc, hesapKilitleri, istektekiOturumOzeti } from './servis.ts';
 import {
-  acikOturumSatirlari, acikOturumSayilari, denemeOzetiBul, denemeSatirlari, denemeSay, etkinKilitSay, oturumKimlikleKapat, saatlikDenemeBul,
+  acikOrtakCihazlar, acikOturumSatirlari, acikOturumSayilari, denemeOzetiBul, denemeSatirlari, denemeSay, etkinKilitSay, oturumKimlikleKapat, saatlikDenemeBul,
   sonKilitOzeti,
 } from './sorgular.ts';
 import type {
@@ -72,4 +72,14 @@ export function sonHesapKilitleri(db: Db, aralik: { sonSn: number }): Promise<Ki
 // Kilidin adındaki etkin kilitleri açar; açan kişi ve an sunucudan. Etkin kilit yoksa 404 (oturum ucuyla aynı).
 export function hesapKilidiniKaldir(db: Db, id: number, acanKisiId: number): Promise<{ acilan: number }> {
   return hesapKilidiniAc(db, id, acanKisiId);
+}
+
+// Otomatik cihaz engelinin muafiyeti (4119 a): kayıtlı açık ortak cihazın çerezini taşıyan istek engellenmez. Özetler bir kez
+// okunur; dönen denetçi veritabanına gitmez (çekirdeğin kapısı her istekte çağırır). Çerez adı ve özet burada kalır.
+export async function kayitliCihazDenetcisi(db: Db): Promise<(cerez: (ad: string) => string | null) => boolean> {
+  const ozetler = new Set((await acikOrtakCihazlar(db)).map((c) => c.ozet));
+  return (cerez) => {
+    const belirtec = cerez(CIHAZ_CEREZI);
+    return belirtec !== null && ozetler.has(anahtarOzeti(belirtec));
+  };
 }

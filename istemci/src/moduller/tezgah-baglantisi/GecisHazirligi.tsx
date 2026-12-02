@@ -1,6 +1,8 @@
-import { GECIS_ESIKLERI, type GecisOlcutu } from '#paylasilan/sozlesme/tezgah-deneme-sabitleri.ts';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { ALARM_KAYNAKLARI, GECIS_ESIKLERI, type AlarmKaynagi, type GecisOlcutu } from '#paylasilan/sozlesme/tezgah-deneme-sabitleri.ts';
 import type { TezgahGecisCevabi } from '#paylasilan/sozlesme/tezgah-deneme.ts';
-import { Kart, Rozet, Simge } from '../../ortak/arayuz/index.ts';
+import { Kart, Rozet, Simge, useBildirim } from '../../ortak/arayuz/index.ts';
+import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { GOLGE_NOTU, Kirilmaz, makineMetni, SorguDurumu, useDeneme } from './deneme-ortak.tsx';
 import './tezgah-baglantisi.css';
 
@@ -17,20 +19,54 @@ export const OLCUT_ADI: Record<GecisOlcutu, string> = {
 };
 
 type Makine = TezgahGecisCevabi['makineler'][number];
+type Olcut = Makine['olcutler'][number];
+
+export const ALARM_KAYNAGI_SECENEGI: Record<AlarmKaynagi, string> = { smartes: 'SmartES’ten alınacak', terminal: 'Terminalden alınacak' };
+const durumMetni = (o: Olcut): string => (o.tamam ? 'Tamam' : o.olculemez ? 'Ölçülemez' : 'Eksik');
+
+// Kumandanın vermediği alarm (Heidenhain kod 22) bu kaynakta ölçülemez (4128): eksik sayılmaz; alarmın alınacağı kaynak seçilince hazırlığı
+// düşürmez. Seçim yalnız bu ekranın eşleme kaydına yazılır, geçişi açmaz.
+function AlarmKaynagiSecimi({ m }: { m: Makine }) {
+  const istemci = useQueryClient();
+  const { bildir } = useBildirim();
+  const kaydet = useMutation({
+    mutationFn: (alarmKaynagi: AlarmKaynagi | null) =>
+      api.post(`/tezgah-baglantisi/deneme/esleme/${encodeURIComponent(m.cihazAdi)}/alarm-kaynagi`, { alarmKaynagi }),
+    onSuccess: () => {
+      void istemci.invalidateQueries({ queryKey: ['tezgah-baglantisi', 'deneme'] });
+      bildir('tamam', `${m.cihazAdi} alarm kaynağı kaydedildi`);
+    },
+    onError: (h) => { bildir('hata', hataIletisi(h, 'Alarm kaynağı kaydedilemedi')); },
+  });
+  return (
+    <label className="tc-tzb-alt tc-tzb-secim-satir">
+      <span>Alarm</span>
+      <select className="tc-alan-kutu" aria-label={`${m.cihazAdi} alarm kaynağı`} value={m.alarmKaynagi ?? ''} disabled={kaydet.isPending}
+        onChange={(o) => kaydet.mutate(o.target.value === '' ? null : (o.target.value as AlarmKaynagi))}>
+        <option value="">Kaynak seçilmedi</option>
+        {ALARM_KAYNAKLARI.map((k) => <option key={k} value={k}>{ALARM_KAYNAGI_SECENEGI[k]}</option>)}
+      </select>
+    </label>
+  );
+}
 
 function MakineHazirligi({ m }: { m: Makine }) {
+  const eksik = m.olcutler.filter((o) => !o.tamam && !o.olculemez).length;
+  const secimBekliyor = m.olcutler.some((o) => o.olculemez) && m.alarmKaynagi === null;
   return (
     <section className="tc-tzb-kart" aria-label={makineMetni(m.makine, m.cihazAdi)}>
       <span className="tc-tzb-kart-ust">
         <Kirilmaz>{makineMetni(m.makine, m.cihazAdi)}</Kirilmaz>
-        {m.hazir ? <Rozet ton="tamam">Geçişe hazır</Rozet> : <Rozet ton="pasif">{m.olcutler.filter((o) => !o.tamam).length} eksik</Rozet>}
+        {m.hazir ? <Rozet ton="tamam">Geçişe hazır</Rozet> : eksik > 0 ? <Rozet ton="pasif">{eksik} eksik</Rozet> : null}
+        {!m.hazir && secimBekliyor && <Rozet ton="uyari">Alarm kaynağı seçilmeli</Rozet>}
       </span>
       <ul className="tc-tzb-olcutler">
         {m.olcutler.map((o) => (
-          <li key={o.olcut} className={o.tamam ? undefined : 'tc-tzb-eksik'}>
-            <Simge ad={o.tamam ? 'check' : 'x'} boyut="k" />
+          <li key={o.olcut} className={o.tamam ? undefined : o.olculemez ? 'tc-tzb-olculemez' : 'tc-tzb-eksik'}>
+            <Simge ad={o.tamam ? 'check' : o.olculemez ? 'minus' : 'x'} boyut="k" />
             <span>{OLCUT_ADI[o.olcut]}</span>
-            <span className="tc-tzb-alt">{o.tamam ? 'Tamam' : 'Eksik'} · {o.deger ?? 'değer yok'}{o.neden !== null && ` · ${o.neden}`}</span>
+            <span className="tc-tzb-alt">{durumMetni(o)} · {o.deger ?? 'değer yok'}{o.neden !== null && ` · ${o.neden}`}</span>
+            {o.olculemez && o.olcut === 'alarm-okunuyor' && <AlarmKaynagiSecimi m={m} />}
           </li>
         ))}
       </ul>
@@ -45,7 +81,10 @@ export function GecisHazirligi() {
     <Kart baslik="Geçiş hazırlığı">
       <div className="tc-tzb">
         <p className="tc-tzb-not">{GOLGE_NOTU}</p>
-        <p className="tc-tzb-not">Son 7 gün, makine başına. Rozet hiçbir şey açmaz; geçiş kararı ve anahtarı ayrı karttır. Eşikler öneridir.</p>
+        <p className="tc-tzb-not">
+          Son 7 gün, makine başına. Rozet hiçbir şey açmaz; geçiş kararı ve anahtarı ayrı karttır. Eşikler öneridir.
+          “Ölçülemez”: kaynak bu bilgiyi hiç vermiyor (ör. Heidenhain kumandası alarmı vermiyor); eksik sayılmaz, alarmın alınacağı kaynak seçilince hazırlığı düşürmez.
+        </p>
         <SorguDurumu sorgu={sorgu} baslik="Geçiş hazırlığı" />
         {v && <div className="tc-tzb-kartlar-hep">{v.makineler.map((m) => <MakineHazirligi key={m.cihazAdi} m={m} />)}</div>}
       </div>

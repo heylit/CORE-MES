@@ -1,15 +1,20 @@
+import { CEVRIM_ESIKLERI } from '#paylasilan/sozlesme/tezgah-deneme-sabitleri.ts';
 import type { TezgahOeeCevabi } from '#paylasilan/sozlesme/tezgah-deneme.ts';
-import { Kart, Tablo, type Sutun } from '../../ortak/arayuz/index.ts';
+import { Kart, Rozet, Tablo, type Sutun } from '../../ortak/arayuz/index.ts';
 import { Eksikler, GOLGE_NOTU, Kirilmaz, makineMetni, oranMetni, PencereSecimi, SorguDurumu, sureMetni, useDeneme, usePencere } from './deneme-ortak.tsx';
 import { YOK } from './gosterim.ts';
 import './tezgah-baglantisi.css';
 
 type Makine = TezgahOeeCevabi['makineler'][number];
+export const ORNEK_AZ = 'örnek az';
 type Bilesen = 'kullanilabilirlik' | 'performans' | 'kalite' | 'oee';
 
 // 5 puandan büyük fark renkle ve "≠" ile gösterilir; renk tek başına anlam taşımaz.
 const FARK_ESIGI = 0.05;
 const FARK_ACIKLAMASI = 'OEE modülünden 5 puandan fazla farklı';
+// Standart ile gerçek çevrim CEVRIM_ESIKLERI.standartSupheKati'ndan fazla ayrışıyorsa performans güvenilmez (4128): işaret performans ve OEE'de.
+export const STANDART_SUPHELI = 'Standart şüpheli';
+const SUPHE_ACIKLAMASI = `Rotadaki standart çevrim ile gerçek çevrim arasında ${String(CEVRIM_ESIKLERI.standartSupheKati)} kattan büyük fark var; performans güvenilmez.`;
 function Oran({ m, b }: { m: Makine; b: Bilesen }) {
   const t = m.tezgah[b], o = m.modul?.[b] ?? null;
   const farkli = t !== null && o !== null && Math.abs(t - o) > FARK_ESIGI;
@@ -19,6 +24,7 @@ function Oran({ m, b }: { m: Makine; b: Bilesen }) {
         {oranMetni(t)}
         {farkli && <span role="img" aria-label={FARK_ACIKLAMASI} title={FARK_ACIKLAMASI}> ≠</span>}
       </span>
+      {m.standartSupheli && t !== null && (b === 'performans' || b === 'oee') && <span className="tc-tzb-not-satir" title={SUPHE_ACIKLAMASI}><Rozet ton="uyari">{STANDART_SUPHELI}</Rozet></span>}
       {m.modul !== null && <span className="tc-tzb-alt tc-tzb-kirilmaz">OEE modülü {oranMetni(o)}</span>}
     </>
   );
@@ -34,7 +40,7 @@ const sutunlar: Sutun<Makine>[] = [
     anahtar: 'cevrim', baslik: 'Gerçek / standart çevrim', hizala: 'sag', kartTamSatir: true,
     hucre: (m) => (
       <>
-        <Kirilmaz>{sureMetni(m.gercekCevrimSaniye === null ? null : Math.round(m.gercekCevrimSaniye))} / {sureMetni(m.standartCevrimSaniye === null ? null : Math.round(m.standartCevrimSaniye))}</Kirilmaz>
+        <Kirilmaz>{m.cevrimOrnekAz ? ORNEK_AZ : sureMetni(m.gercekCevrimSaniye === null ? null : Math.round(m.gercekCevrimSaniye))} / {sureMetni(m.standartCevrimSaniye === null ? null : Math.round(m.standartCevrimSaniye))}</Kirilmaz>
         {m.onerilenStandartSaniye !== null && <span className="tc-tzb-alt tc-tzb-kirilmaz">Önerilen standart {sureMetni(Math.round(m.onerilenStandartSaniye))}</span>}
       </>
     ),
@@ -59,7 +65,9 @@ export function Oee() {
         {v && (
           <p className="tc-tzb-not">
             Kullanılabilirlik: tezgâhın çalıştığı süre / vardiyadaki planlı süre. Performans: rotadaki standart çevrim × tezgâh adedi / çalışılan süre. Kalite: terminaldeki sağlam / toplam.
-            Gerçek çevrim, ardışık sayaç artışları arasındaki sürelerin ortancasıdır; önerilen standart yalnız gösterilir, yazılmaz. Hız düşürme: ilerleme oranının %100’ün altında kaldığı süre.
+            Gerçek çevrim, ardışık sayaç artışları arasındaki sürelerin ortancasıdır; içinde duruş eşiğinden uzun duruş olan aralık çevrim sayılmaz.
+            En az {CEVRIM_ESIKLERI.enAzArtis} üretim artışı ve {CEVRIM_ESIKLERI.enAzAralik} geçerli aralık yoksa “örnek az” yazar. Önerilen standart yalnız gösterilir, yazılmaz.
+            “Standart şüpheli”: standart ile gerçek çevrim arasında {CEVRIM_ESIKLERI.standartSupheKati} kattan büyük fark var; performans güvenilmez. Hız düşürme: ilerleme oranının %100’ün altında kaldığı süre.
             “≠”: OEE modülünden 5 puandan fazla farklı.
           </p>
         )}

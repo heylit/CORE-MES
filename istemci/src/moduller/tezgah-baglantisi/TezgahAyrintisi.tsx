@@ -44,12 +44,18 @@ function ortakDegisme(alanlar: readonly Alan[]): string | null {
   return alanlar.every((x) => x.sonDegisme === ilk && x.egri.length === 0) ? ilk : null;
 }
 
-function AlanSatiri({ a, ayrinti, zamanYok = false }: { a: Alan; ayrinti: Ayrinti; zamanYok?: boolean }) {
+// Değeri gelmeyen alan (MTConnect UNAVAILABLE ya da boş) sıfır sayılmaz; kaynağın göndermediği yazılır (4128). Ajan ayarı kod dışıdır.
+export const AJAN_GONDERMIYOR = 'ajan göndermiyor';
+export const KUMANDA_VERMIYOR = 'kumanda vermiyor';
+
+function AlanSatiri({ a, ayrinti, zamanYok = false, heidenhain = false }: { a: Alan; ayrinti: Ayrinti; zamanYok?: boolean; heidenhain?: boolean }) {
   const uzun = uzunMu(a);
   return (
     <li className={uzun ? 'tc-tzb-alan tc-tzb-alan-uzun' : 'tc-tzb-alan'}>
       <span className="tc-tzb-alan-ad" title={a.tur}>{alanAdi(a)}</span>
-      <span className={uzun ? 'tc-tzb-alan-deger' : 'tc-tzb-alan-deger tc-tzb-mono'} title={a.deger ?? undefined}>{degerMetni(degerAdi(a.tur, a.deger), a.birim)}</span>
+      {a.deger === null
+        ? <span className="tc-tzb-alan-deger tc-tzb-alt" title="Değer gelmiyor; sıfır sayılmaz">{heidenhain ? KUMANDA_VERMIYOR : AJAN_GONDERMIYOR}</span>
+        : <span className={uzun ? 'tc-tzb-alan-deger' : 'tc-tzb-alan-deger tc-tzb-mono'} title={a.deger}>{degerMetni(degerAdi(a.tur, a.deger), a.birim)}</span>}
       <span className="tc-tzb-alan-egri">
         {a.egri.length > 0 && <Egri nokta={a.egri} basi={ayrinti.egriBasi} sonu={ayrinti.egriSonu} bosluklar={ayrinti.bosluklar} />}
       </span>
@@ -129,7 +135,7 @@ function Icerik({ a, takimTablosunuAc }: { a: Ayrinti; takimTablosunuAc?: () => 
             return (
               <div key={g.anahtar} className="tc-tzb-grup" role="group" aria-label={g.baslik}>
                 <h4 className="tc-tzb-grup-baslik">{g.baslik}{ortak !== null && <span className="tc-tzb-alt">Değişti {saatMetni(ortak)}</span>}</h4>
-                <ul className="tc-tzb-alanlar">{g.alanlar.map((x) => <AlanSatiri key={`${x.kimlik ?? ''}-${x.tur}-${x.ad ?? ''}`} a={x} ayrinti={a} zamanYok={ortak !== null} />)}</ul>
+                <ul className="tc-tzb-alanlar">{g.alanlar.map((x) => <AlanSatiri key={`${x.kimlik ?? ''}-${x.tur}-${x.ad ?? ''}`} a={x} ayrinti={a} zamanYok={ortak !== null} heidenhain={takimTablosunuAc !== undefined} />)}</ul>
               </div>
             );
           })}
@@ -166,7 +172,41 @@ function Icerik({ a, takimTablosunuAc }: { a: Ayrinti; takimTablosunuAc?: () => 
             </ul>
           )}
       </Bolum>
+      {a.smartes !== null && <SmartesTanisi s={a.smartes} />}
     </>
+  );
+}
+
+// SmartES tanısı (4128): son ham okumalar SmartES'in verdiği gibi gösterilir; "alarm yok" ve durum kodu karşılıkları buradan belirlenir.
+type HamOrnek = NonNullable<Ayrinti['smartes']>['hamOrnekler'][number];
+const ham = (d: string | null): string => (d === null ? 'alan yok' : d.trim() === '' ? `“${d}” (boş)` : d);
+const HAM_SUTUNLARI: Sutun<HamOrnek>[] = [
+  { anahtar: 'zaman', baslik: 'Okuma', hucre: (h) => saatMetni(h.zaman), kirilmaz: true, csv: (h) => h.zaman },
+  { anahtar: 'alarmNo', baslik: 'ALARMNO', hucre: (h) => ham(h.alarmNo), mono: true, csv: (h) => h.alarmNo },
+  { anahtar: 'alarmMetni', baslik: 'ALARMTEXT', hucre: (h) => ham(h.alarmMetni), mono: true, csv: (h) => h.alarmMetni },
+  { anahtar: 'durumKodu', baslik: 'CNCSTATE', hucre: (h) => ham(h.durumKodu), mono: true, csv: (h) => h.durumKodu },
+  { anahtar: 'sayac', baslik: 'PARTS1', hucre: (h) => ham(h.sayac), mono: true, hizala: 'sag', csv: (h) => h.sayac },
+];
+const isaretli = (n: number): string => `${n > 0 ? '+' : ''}${String(n)}`;
+
+function SmartesTanisi({ s }: { s: NonNullable<Ayrinti['smartes']> }) {
+  const toplam = s.sayacFarklari.reduce((t, x) => t + x.adet, 0);
+  return (
+    <Bolum simge="list" baslik="SmartES tanısı">
+      <p className="tc-tzb-not">
+        Aynı kodlu SmartES makinesinin son okumaları, SmartES’in verdiği gibi (yeni önce). Liste sunucu belleğindedir; sunucu yeniden başlayınca boşalır.
+      </p>
+      <Tablo etiket="SmartES ham okumaları" sutunlar={HAM_SUTUNLARI} satirlar={s.hamOrnekler} satirAnahtari={(h) => h.zaman} bosMesaj="Sunucu açıldığından beri SmartES okuması yok." />
+      <p className="tc-tzb-not" role="status">
+        {toplam === 0
+          ? 'Sayaç farkı: son 24 saatte karşılaştırılacak örnek yok.'
+          : `Sayaç farkı (SmartES − tezgâh), son 24 saat: ${s.sayacFarklari.map((x) => `${isaretli(x.fark)} → ${String(x.adet)} örnek`).join(', ')}.`}
+        {' '}
+        {s.tanimliSayacFarki === null
+          ? 'Tutarlı tek fark yok: fark karşılaştırmada fark sayılır.'
+          : `Fark tutarlı (${isaretli(s.tanimliSayacFarki)}): karşılaştırmada “tanımlı fark” gösterilir, hata sayılmaz.`}
+      </p>
+    </Bolum>
   );
 }
 

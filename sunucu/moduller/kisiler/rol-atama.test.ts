@@ -354,6 +354,23 @@ describe('rol atama (gerçek PostgreSQL, gerçek giriş)', () => {
     assert.equal((await o.istek(yetkiliCerezi, 'POST', `/kisiler/${hedef}/rol-ata`, { rolId: operatorRolu })).statusCode, 200);
     assert.equal((await o.istek(yetkiliCerezi, 'POST', `/kisiler/${hedef}/rol-al`, { rolId: operatorRolu })).statusCode, 200);
 
+    // 4119: rol yönetme yetkisi veren rolü bayraksız rol yöneticisi başkasına da veremez (iki hesapla yetki merdiveni);
+    // bayraklı kişi verir.
+    const merdiven = await o.istek(yetkiliCerezi, 'POST', `/kisiler/${hedef}/rol-ata`, { rolId: gecici.id });
+    assert.equal(merdiven.statusCode, 403);
+    assert.deepEqual(merdiven.json(), { kod: 'YETKI_YOK', mesaj: ILETILER.yetkiRoluYetkisiz });
+    assert.deepEqual(await roller(yoneticiCerezi, hedef), ['Depo']);
+    assert.equal((await o.istek(yoneticiCerezi, 'POST', `/kisiler/${hedef}/rol-ata`, { rolId: gecici.id })).statusCode, 200);
+    assert.equal((await o.istek(yoneticiCerezi, 'POST', `/kisiler/${hedef}/rol-al`, { rolId: gecici.id })).statusCode, 200);
+    // Güvenlik yönetimi veren bayraksız rol de devredilmez: ikinci hesapla güvenlik ayarı koruması aşılmaz.
+    const guvenlikRolu = await o.vt().tek<{ id: number }>("INSERT INTO rol (kod, ad) VALUES ('orn_guvenlik_yonetimi', 'ORN Güvenlik Yönetimi') RETURNING id");
+    assert.ok(guvenlikRolu);
+    await o.vt().sorgu("INSERT INTO rol_islemi (rol_id, islem) VALUES ($1, 'guvenlik.yonet'), ($1, 'guvenlik.oku')", [guvenlikRolu.id]);
+    const guvenlikAtama = await o.istek(yetkiliCerezi, 'POST', `/kisiler/${hedef}/rol-ata`, { rolId: guvenlikRolu.id });
+    assert.equal(guvenlikAtama.statusCode, 403);
+    assert.deepEqual(guvenlikAtama.json(), { kod: 'YETKI_YOK', mesaj: ILETILER.yetkiRoluYetkisiz });
+    assert.deepEqual(await roller(yoneticiCerezi, hedef), ['Depo']);
+
     // Bayraklı kişi bayraklı rolü atar ve alır.
     assert.equal((await o.istek(yoneticiCerezi, 'POST', `/kisiler/${hedef}/rol-ata`, { rolId: yoneticiRolu })).statusCode, 200);
     assert.equal((await o.istek(yoneticiCerezi, 'POST', `/kisiler/${hedef}/rol-al`, { rolId: yoneticiRolu })).statusCode, 200);

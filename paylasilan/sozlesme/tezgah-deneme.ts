@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { zamanSemasi } from '../zaman.ts';
-import { DENEME_PENCERELERI, GECIS_OLCUTLERI, PROGRAM_ESLESMELERI } from './tezgah-deneme-sabitleri.ts';
+import { ALARM_KAYNAKLARI, DENEME_PENCERELERI, GECIS_OLCUTLERI, PROGRAM_ESLESMELERI } from './tezgah-deneme-sabitleri.ts';
 
 export * from './tezgah-deneme-sabitleri.ts';
 
@@ -25,6 +25,7 @@ export const tezgahEslemeCevabi = z.object({
     oneriMakineId: z.number().int().nullable(),
     cevrimdeParca: z.number().int().positive(),
     durusEsigiDk: z.number().int().positive(),
+    alarmKaynagi: z.enum(ALARM_KAYNAKLARI).nullable(),
     degistiren: z.string().nullable(),
     degisti: zamanSemasi.nullable(),
   })),
@@ -35,6 +36,8 @@ export const tezgahEslemeGovdesi = z.object({
   cevrimdeParca: z.number().int().min(1).max(1000),
   durusEsigiDk: z.number().int().min(1).max(240),
 });
+// Alarmı okunamayan tezgâhta geçişte alarmın alınacağı kaynak (4128); null seçimi kaldırır.
+export const tezgahAlarmKaynagiGovdesi = z.object({ alarmKaynagi: z.enum(ALARM_KAYNAKLARI).nullable() });
 
 /* ---------------- Sayım ---------------- */
 export const tezgahSayimCevabi = z.object({
@@ -68,6 +71,8 @@ export const tezgahSayimCevabi = z.object({
       farkYuzde: z.number().nullable(),
       programlar: z.array(z.string()),
       programEslesmesi: z.enum(PROGRAM_ESLESMELERI),
+      // Proses'te parça ve OP için kayıtlı (eski olmayan) NC program adları; kayıt yoksa boş (eşleşme tahmindir).
+      ncProgramlari: z.array(z.string()),
       sayacGeriGitti: z.boolean(),
       // Heidenhain: işin onaylı program dosyasının boyutu ya da tarihi sonradan değişti; ölçülemiyorsa (MTConnect, liste yok) null.
       programDegisti: z.boolean().nullable(),
@@ -126,8 +131,12 @@ export const tezgahOeeCevabi = z.object({
     modul: oranlar.nullable(),
     calismaSaniye: z.number().int().nullable(),
     planliSaniye: z.number().int().nullable(),
-    // Ardışık sayaç artışları arasındaki sürelerin ortancası.
+    // Ardışık sayaç artışları arasındaki sürelerin ortancası; içinde eşikten uzun duruş olan aralık sayılmaz. Örnek azsa null.
     gercekCevrimSaniye: z.number().nullable(),
+    // Gerçek çevrim için yeterli artış ya da aralık yok (CEVRIM_ESIKLERI).
+    cevrimOrnekAz: z.boolean(),
+    // Standart ile gerçek çevrim arasında CEVRIM_ESIKLERI.standartSupheKati'ndan büyük fark var: performans güvenilmez.
+    standartSupheli: z.boolean(),
     standartCevrimSaniye: z.number().nullable(),
     // Önerilir, yazılmaz.
     onerilenStandartSaniye: z.number().nullable(),
@@ -145,10 +154,14 @@ export const tezgahGecisCevabi = z.object({
     olcutler: z.array(z.object({
       olcut: z.enum(GECIS_OLCUTLERI),
       tamam: z.boolean(),
+      // Kaynak bu bilgiyi vermiyor (ör. Heidenhain alarmı); eksik sayılmaz, tamam da değildir.
+      olculemez: z.boolean(),
       // Ölçülen değer metni ("%0,4", "3 iş") ve eksikse nedeni.
       deger: z.string().nullable(),
       neden: z.string().nullable(),
     })),
+    // Ölçülemeyen alarm için seçilen başka kaynak; seçilince ölçüt hazırlığı düşürmez.
+    alarmKaynagi: z.enum(ALARM_KAYNAKLARI).nullable(),
     hazir: z.boolean(),
   })),
 });

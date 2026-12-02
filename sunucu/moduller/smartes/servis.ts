@@ -35,7 +35,8 @@ import {
   makineBilgiParametreleri, makineBilgisiOku, turSirasi, adAnahtari, adDurumu, kodOnerileri, LISTE_METOTLARI, LISTE_TURLERI, listeKayitlari, listeOkunmaliMi,
   listeParametreleri, nedenOnerisi, gelenKalemleri, hamAlanlari, cevrimOku, cevrimSaniyesi, HESAP_METOTLARI, HESAP_TURLERI, hesapOkunmaliMi,
   hesapParametreleri, OEE_PENCERESI_GUN, oeeOku, oeeYuzdeleri, tanimliAnahtari, tanimliSaniyeler, zorlaOkunabilirMi, adetOnayFarklari, ONAY_ILETILERI, SAYIM_AKTARIMI_AYARI,
-  onayaGirerMi, koddanTekKayit, parametreAdlariniUydur, aktarimPlani, HAREKET_ILETILERI, yeniHareketler, hurdaOnayTuru,
+  onayaGirerMi, koddanTekKayit, parametreAdlariniUydur, aktarimPlani, HAREKET_ILETILERI, yeniHareketler, hurdaOnayTuru, hamMakineOrnegi, hamOrnekEkle,
+  type HamMakineOrnegi,
 } from './kurallar.ts';
 import type { AktarimSatiri } from './kurallar.ts';
 import type {
@@ -1262,6 +1263,10 @@ export async function gelenler(db: Db, istemci: SmartesIstemcisi | null): Promis
 
 // Süreç belleği: makine listesi saatte bir yenilenir; kesilen tur `sonraki` makineden sürer. Yeniden başlayan süreçte boştur.
 export interface MakineBellegi { makineler: AktifMakine[] | null; listeZamani: number; sonraki: number | null }
+
+// Makine okumalarının ham alanları (4128) yalnız bellekte tutulur: tanı içindir, tabloya yazılmaz; sunucu yeniden başlayınca boşalır.
+const hamOrnekDeposu = new Map<string, HamMakineOrnegi[]>();
+export const smartesHamOrnekleri = (makineKodu: string): HamMakineOrnegi[] => hamOrnekDeposu.get(makineKodu.trim().toLowerCase()) ?? [];
 export const yeniMakineBellegi = (): MakineBellegi => ({ makineler: null, listeZamani: 0, sonraki: null });
 
 export type MakineOkumaSonucu = Engel | { tur: 'islendi'; okunan: number; makineSayisi: number; kesildi: boolean; hata: string | null };
@@ -1310,11 +1315,13 @@ export async function makineTuru(
     }
     const satir = r.deger[0];
     const okuma = satir === undefined ? null : makineBilgisiOku(satir, m);
-    if (okuma === null) {
+    if (okuma === null || satir === undefined) {
       hata = kirp(`${MAKINE_BILGI_METODU} cevabında makine kodu bulunamadı; alan adı doğrulanana kadar o makine yazılmaz.`);
       continue;
     }
     const zaman = o.saat();
+    const anahtar = okuma.makineKodu.trim().toLowerCase();
+    hamOrnekDeposu.set(anahtar, hamOrnekEkle(hamOrnekDeposu.get(anahtar) ?? [], hamMakineOrnegi(satir, zaman)));
     // Son okuma üstüne yazılır; geçmiş (3192) aynı transaction'da örnek olarak eklenir, silinmez (3200 c).
     await vt.tx(async (db) => { await s.makineYaz(db, okuma, zaman); await s.ornekYaz(db, okuma, zaman); });
     okunan += 1;
@@ -1962,6 +1969,8 @@ export async function adetReddet(db: Db, kisiId: number, idler: readonly number[
 
 // Tezgah bağlantısı denemesi (3373): makine başına son okunan değerler, yalnız okuma.
 export const smartesMakineDegerleri = (db: Db): Promise<s.MakineDegeri[]> => s.makineDegerleri(db);
+// Sayaç karşılaştırması (4128): makinenin pencere içindeki örnekleri (zaman, sayaç); yalnız okur.
+export const smartesSayacOrnekleri = (db: Db, makineKodu: string, bas: Date, son: Date): Promise<s.OrnekSatiri[]> => s.ornekler(db, makineKodu, bas, son);
 
 /* ---------------- Hareket aktarımı (3760) ---------------- */
 

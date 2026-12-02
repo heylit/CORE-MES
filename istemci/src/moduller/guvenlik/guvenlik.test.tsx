@@ -5,7 +5,7 @@ import { MemoryRouter } from 'react-router-dom';
 import type { HataGovdesi } from '#paylasilan/hata.ts';
 import type { Islem } from '#paylasilan/islemler.ts';
 import type {
-  Alarm, AlarmListeCevabi, AyarDenetimiCevabi, KilitListeCevabi, KorumaCevabi, KurallarCevabi, OturumlarCevabi, OzetCevabi, RetListeCevabi, SunucuDurumuCevabi,
+  Alarm, AlarmListeCevabi, AyarDenetimiCevabi, Engel, EngelListeCevabi, KilitListeCevabi, KorumaCevabi, KurallarCevabi, OturumlarCevabi, OzetCevabi, RetListeCevabi, SunucuDurumuCevabi,
 } from '#paylasilan/sozlesme/guvenlik.ts';
 import type { Ayrinti, MetriklerCevabi, SaglikCevabi } from '#paylasilan/sozlesme/saglik.ts';
 import { BildirimSaglayici } from '../../ortak/arayuz/index.ts';
@@ -335,6 +335,49 @@ describe('Oturumlar ve koruma', () => {
     const okunan = await screen.findByRole('table', { name: 'Kilitli hesaplar' });
     expect(within(okunan).getByText('deneme-kilit')).toBeTruthy();
     expect(within(okunan).queryByRole('button', { name: 'Kilidi aç' })).toBeNull();
+  });
+
+  it('otomatik engeller (4119): neden ve cihaz yöneticide görünür; yalnız etkin engelde Kaldır var, okuyan düğme görmez', async () => {
+    const engel = (o: Partial<Engel>): Engel => ({
+      id: 21, basvuruKodu: 'G-0021', kural: 'adres-taramasi', kip: 'engelle', kapsam: 'tum', ip: '10.66.0.1', kisiId: null, kisiAdi: null, sayi: 5,
+      basladi: T, bitis: T, durum: 'etkin', kaldiranAdi: null, kaldirildi: null, ...o,
+    });
+    const engelCevabi: EngelListeCevabi = {
+      satirlar: [engel({}), engel({ id: 22, basvuruKodu: 'G-0022', kural: 'cok-ad', kapsam: 'giris', ip: '10.66.0.2', durum: 'kaldirildi', kaldiranAdi: 'Deneme', kaldirildi: T }),
+        engel({ id: 23, basvuruKodu: 'G-0023', kural: 'yetki-reddi', kip: 'kaydet', kapsam: 'kisi', ip: null, kisiId: 7, kisiAdi: 'ORN Vardiya Sorumlusu Yardımcısı Uzun Ad', durum: 'kayit' })],
+      toplam: 3, sayfa: 1, sayfaBoyu: 50,
+    };
+    const bos = { satirlar: [], toplam: 0, sayfa: 1, sayfaBoyu: 50 };
+    const cagrilar = sunucuKur({
+      'GET /guvenlik/oturumlar': () => json(200, bos), 'GET /guvenlik/kilitler': () => json(200, kilitler([])),
+      'GET /guvenlik/engeller': () => json(200, engelCevabi), 'POST /guvenlik/engeller/21/kaldir': () => json(200, { id: 21 }),
+    });
+    cizdir(<GuvenlikOturumlar />);
+    const tablo = await screen.findByRole('table', { name: 'Otomatik engeller' });
+    expect(within(tablo).getByText('Adres taraması')).toBeTruthy();
+    expect(within(tablo).getByText('Bir cihazdan çok adla giriş')).toBeTruthy();
+    expect(within(tablo).getByText('Bütün istekler')).toBeTruthy();
+    // Kullanıcının söylediği başvuru kodu satırda görünür ve dar ekranda kırılmaz.
+    expect(within(tablo).getByText('G-0021').closest('td')?.classList.contains('tc-tablo-kirilmaz')).toBe(true);
+    // Arayüz bakışı (4119-2): adres dar ekranda ortadan kırılırsa okunmaz; hücre kırılmaz sınıfı taşır.
+    expect(within(tablo).getByText('10.66.0.1').classList.contains('tc-guvenlik-adres')).toBe(true);
+    // Arayüz bakışı (4119-8): kişi adı kırılmaz değildir, dar ekranda sarar.
+    const kisi = within(tablo).getByText('ORN Vardiya Sorumlusu Yardımcısı Uzun Ad');
+    expect(kisi.closest('td')?.classList.contains('tc-tablo-kirilmaz')).toBe(false);
+    expect(kisi.classList.contains('tc-guvenlik-adres')).toBe(false);
+    // Kart görünümünde değer etiketin altında tam satır alır: adres kesilmez, kişi adı sarar.
+    expect(kisi.closest('td')?.classList.contains('tc-tablo-tam')).toBe(true);
+    expect(within(tablo).getByText('10.66.0.1').closest('td')?.classList.contains('tc-tablo-tam')).toBe(true);
+    expect(within(tablo).getAllByRole('button', { name: 'Kaldır' })).toHaveLength(1);
+    fireEvent.click(within(tablo).getByRole('button', { name: 'Kaldır' }));
+    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Engeli kaldır' }));
+    await waitFor(() => expect(cagrilar.some((c) => c.yontem === 'POST' && c.yol === '/guvenlik/engeller/21/kaldir')).toBe(true));
+    cleanup();
+    sunucuKur({ 'GET /guvenlik/oturumlar': () => json(200, bos), 'GET /guvenlik/kilitler': () => json(200, kilitler([])), 'GET /guvenlik/engeller': () => json(200, engelCevabi) });
+    cizdir(<GuvenlikOturumlar />, ['sayfa.guvenlik', 'guvenlik.oku']);
+    const okunan = await screen.findByRole('table', { name: 'Otomatik engeller' });
+    expect(within(okunan).getByText('10.66.0.1')).toBeTruthy();
+    expect(within(okunan).queryByRole('button', { name: 'Kaldır' })).toBeNull();
   });
 
   it('VPN aralığı doluysa kurallar muafiyeti ve muaf kuralları gösterir; boşken göstermez', async () => {

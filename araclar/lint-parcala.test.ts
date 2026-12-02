@@ -50,11 +50,14 @@ test('lint-parcala: her dosya tam bir parçada, modül bölünmez, büyük progr
       assert.equal(parcalar.filter((p) => p.some((d) => grubu(d) === grup)).length, 1, `${grup} bölündü (n=${String(n)})`);
     }
   }
-  const dort = parcala(ORNEK, 4);
-  for (const parca of dort) {
-    const buyuk = new Set(parca.map(programi).filter((p) => p !== 'ekran'));
-    assert.ok(buyuk.size <= 1, `parçada iki büyük program: ${[...buyuk].join(', ')}`);
+  // ORNEK'te üç program var: üç ve üstü parçada hiçbir parça iki program kurmaz, tek dosyalı ekran da ayrı kalır.
+  for (let n = 3; n <= 8; n++) {
+    for (const parca of parcala(ORNEK, n)) {
+      const programlar = new Set(parca.map(programi));
+      assert.ok(programlar.size <= 1, `parçada iki program: ${[...programlar].join(', ')} (n=${String(n)})`);
+    }
   }
+  for (const parca of parcala(ORNEK, 2)) assert.ok(parca.length > 0, 'iki parçada boş parça var');
   assert.deepEqual(parcala(ORNEK, 4), parcala([...ORNEK].reverse(), 4), 'sonuç girdi sırasına bağlı');
 });
 
@@ -72,6 +75,7 @@ test('lint-parcala: depodaki bütün lint dosyaları parçalara dağılır, yok 
   const parcalar = parcala(dosyalar, PARCA_SAYISI);
   kapsamaDenetle(dosyalar, parcalar);
   assert.ok(parcalar.every((p) => p.length > 0), 'boş parça var');
+  for (const parca of parcalar) assert.equal(new Set(parca.map(programi)).size, 1, 'CI parçası iki program kuruyor');
 });
 
 test('lint-parcala: CI matrisi PARCA_SAYISI kadar parça koşar, hepsi aynı bölmeyle', () => {

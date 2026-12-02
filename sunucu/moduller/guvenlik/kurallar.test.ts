@@ -286,6 +286,7 @@ describe('ayar denetimi (2164)', () => {
     assert.equal(durum(ortamDenetimi('canli', true)), 'hata');
     assert.equal(durum(ortamDenetimi('canli', false)), 'uygun');
     assert.equal(durum(ortamDenetimi('test', true)), 'bilgi');
+    assert.equal(durum(ortamDenetimi('gelistirme', false)), 'uyari');
     assert.equal(durum(ortamDenetimi(null, false)), 'bilinmiyor');
   });
 

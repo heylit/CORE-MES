@@ -189,13 +189,49 @@ export interface SmartesDegerleri {
 // SmartES "kapalı" ile tezgahın "bağlantı yok" hali aynı sayılır: ikisi de tezgahtan veri gelmediğini söyler.
 const durumSinifi = (d: string): string => (d === 'kapali' ? 'baglanti-yok' : d);
 
-// Karşılaştırma yalnız iki yanda da değer varken yapılır; tezgah bağlı değilken yalnız durum karşılaştırılır.
-export function farklar(t: TezgahOzeti, s: SmartesDegerleri): TezgahKarsilastirmaAlani[] {
+// Tanımlı sayaç farkı (4128): son 24 saatte her SmartES örneği, o andaki tezgâh sayacıyla eşlenir (örnekten önceki son tezgâh değeri).
+// En az enAzOrnek eşleşme ve tezgâh sayacının en az enAzDeger farklı değeri varken farkların pay kadarı aynı (sıfırdan farklı) değerse bu
+// fark tanımlıdır: iki sistem sayacı farklı yerden sayıyor demektir, hata sayılmaz. Okuma anları farklı olduğundan sayaç arttığı anda
+// birkaç örnek sapabilir; pay bunu karşılar.
+export const TANIMLI_FARK = { enAzOrnek: 10, enAzDeger: 3, pay: 0.9, pencereMs: 24 * 3_600_000, onbellekMs: 5 * 60_000 } as const;
+export interface SayacFarki { fark: number; adet: number }
+
+export function sayacFarkDagilimi(
+  smartes: readonly { zaman: number; sayac: number | null }[], tezgah: readonly { zaman: number; deger: number }[],
+): { dagilim: SayacFarki[]; tezgahDegerSayisi: number } {
+  const t = [...tezgah].sort((a, b) => a.zaman - b.zaman);
+  const sayim = new Map<number, number>();
+  const degerler = new Set<number>();
+  for (const o of smartes) {
+    if (o.sayac === null) continue;
+    let son: { zaman: number; deger: number } | undefined;
+    for (const x of t) {
+      if (x.zaman > o.zaman) break;
+      son = x;
+    }
+    if (son === undefined) continue;
+    degerler.add(son.deger);
+    const f = o.sayac - son.deger;
+    sayim.set(f, (sayim.get(f) ?? 0) + 1);
+  }
+  return { dagilim: [...sayim].map(([fark, adet]) => ({ fark, adet })).sort((a, b) => b.adet - a.adet || Math.abs(a.fark) - Math.abs(b.fark)), tezgahDegerSayisi: degerler.size };
+}
+
+export function tanimliSayacFarki(d: { dagilim: readonly SayacFarki[]; tezgahDegerSayisi: number }): number | null {
+  const toplam = d.dagilim.reduce((t, x) => t + x.adet, 0);
+  const en = d.dagilim[0];
+  if (en === undefined || en.fark === 0 || toplam < TANIMLI_FARK.enAzOrnek || d.tezgahDegerSayisi < TANIMLI_FARK.enAzDeger) return null;
+  return en.adet / toplam >= TANIMLI_FARK.pay ? en.fark : null;
+}
+
+// Karşılaştırma yalnız iki yanda da değer varken yapılır; tezgah bağlı değilken yalnız durum karşılaştırılır. Sayaçta fark yok ya da
+// tanımlı farka eşitse (SmartES − tezgâh) fark sayılmaz.
+export function farklar(t: TezgahOzeti, s: SmartesDegerleri, tanimliSayac: number | null = null): TezgahKarsilastirmaAlani[] {
   const sonuc: TezgahKarsilastirmaAlani[] = [];
   if (durumSinifi(t.durum) !== durumSinifi(s.durum)) sonuc.push('durum');
   if (t.durum === 'baglanti-yok') return sonuc;
   if (t.program !== null && s.program !== null && t.program.trim() !== s.program.trim()) sonuc.push('program');
-  if (t.sayac !== null && s.sayac !== null && t.sayac !== s.sayac) sonuc.push('sayac');
+  if (t.sayac !== null && s.sayac !== null && t.sayac !== s.sayac && s.sayac - t.sayac !== tanimliSayac) sonuc.push('sayac');
   if (t.isMiliHizi !== null && s.isMiliHizi !== null) {
     const buyuk = Math.max(Math.abs(t.isMiliHizi), Math.abs(s.isMiliHizi));
     if (Math.abs(t.isMiliHizi - s.isMiliHizi) > buyuk * HIZ_ESIGI_ORANI) sonuc.push('isMiliHizi');

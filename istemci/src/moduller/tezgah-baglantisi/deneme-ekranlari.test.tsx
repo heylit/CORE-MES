@@ -135,7 +135,7 @@ describe('Tezgâh bağlantısı deneme ekranları (kart 3811)', () => {
   it('Sayım: program eşleşmesi dört durumda ayrı rozet metni taşır, Deneme/ayar sütunu ve Program değişti notu görünür', async () => {
     ac(<Sayim />);
     await screen.findByText('ORN-IE-1042 · OP 20');
-    expect(screen.getByText('Uyuşuyor (kesin)')).toBeTruthy();
+    expect(screen.getByText('Uyuşuyor (NC kaydı)')).toBeTruthy();
     expect(screen.getByText('Uyuşuyor (tahmin)')).toBeTruthy();
     expect(screen.getByText('Uyuşmuyor')).toBeTruthy();
     expect(screen.getAllByRole('columnheader', { name: 'Deneme/ayar' }).length).toBeGreaterThan(0);
@@ -143,7 +143,7 @@ describe('Tezgâh bağlantısı deneme ekranları (kart 3811)', () => {
     expect(degisti).toHaveLength(1);
     expect(degisti[0]!.parentElement?.querySelector('svg')).toBeTruthy();
     expect(screen.getByText(/Dryrun ve Singleblock kapalı/)).toBeTruthy();
-    expect(screen.getByText(/adımın NC program alanı yokken tahmindir/)).toBeTruthy();
+    expect(screen.getByText(/Proses'te NC programı kayıtlıysa o adlarla yapılır/)).toBeTruthy();
   });
 
   it('Sayım: program kullanımı bağlı işleri virgülle yazar, işe bağlanmayan programlar ayrı listededir; boş makinede bölüm yok', async () => {
@@ -162,6 +162,80 @@ describe('Tezgâh bağlantısı deneme ekranları (kart 3811)', () => {
     ac(<GecisHazirligi />);
     expect((await screen.findAllByText('Üretim artışlarının %95’inden fazlası bir iş emrine bağlı')).length).toBeGreaterThan(0);
     expect(screen.getAllByText('“Uyuşmuyor” oranı %2’nin altında').length).toBeGreaterThan(0);
-    expect(screen.getByText(/Eksik · değer yok · NC program alanı yok; ölçülemiyor/)).toBeTruthy();
+    expect(screen.getByText(/Eksik · %33,3 · 3 iş · “Uyuşmuyor” oranı eşiğin üstünde/)).toBeTruthy();
+  });
+});
+
+describe('Tezgâh deneme ölçütleri (kart 4128)', () => {
+  it('Sayım: Proses NC kaydı olan işte kayıtlı adlar yazılır; kaydı olmayan işte satır çıkmaz', async () => {
+    ac(<Sayim />);
+    await screen.findByText('ORN-IE-1042 · OP 20');
+    const ncler = screen.getAllByText('Proses NC:');
+    expect(ncler).toHaveLength(2);
+    expect(screen.getByText('ORN-P-330-OP30.NC')).toBeTruthy();
+  });
+
+  it('Sayım: birden çok Proses NC adı ayrı ögelerde sarar; satır sarmayan (nowrap) not satırı değildir', async () => {
+    const asil = CEVAP['sayim']!;
+    const ADLAR = ['ORN-P-100-OP20-KABA-ISLEME.NC', 'ORN-P-100-OP20-INCE-ISLEME.NC', 'ORN-P-100-OP20-DELIK.NC'];
+    CEVAP['sayim'] = () => {
+      const v = ORNEK_SAYIM();
+      v.makineler[0]!.isler[0] = { ...v.makineler[0]!.isler[0]!, ncProgramlari: ADLAR };
+      return v;
+    };
+    try {
+      ac(<Sayim />);
+      await screen.findByText('ORN-IE-1042 · OP 20');
+      for (const ad of ADLAR) expect(screen.getAllByText(ad).every((e) => e.classList.contains('tc-tzb-nc-ad'))).toBe(true);
+      const satir = screen.getAllByText('Proses NC:')[0]!.parentElement!;
+      expect(satir.classList.contains('tc-tzb-nc')).toBe(true);
+      expect(satir.classList.contains('tc-tzb-not-satir')).toBe(false);
+    } finally {
+      CEVAP['sayim'] = asil;
+    }
+  });
+
+  it('Geçiş: kumandanın vermediği alarm "Ölçülemez" yazar, eksik sayılmaz; kaynak seçimi kaydedilir', async () => {
+    const govdeler: unknown[] = [];
+    sunucuKur();
+    const asil = vi.mocked(fetch).getMockImplementation()!;
+    vi.mocked(fetch).mockImplementation(async (adres, init) => {
+      if (String(adres).endsWith('/alarm-kaynagi')) { govdeler.push(JSON.parse(String(init?.body))); return json(200, ORNEK_ESLEME()); }
+      return asil(adres, init);
+    });
+    const istemci = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(<MemoryRouter><QueryClientProvider client={istemci}><BildirimSaglayici><GecisHazirligi /></BildirimSaglayici></QueryClientProvider></MemoryRouter>);
+    const kart = await screen.findByRole('region', { name: /ORNM002/ });
+    expect(within(kart).getByText(/^Ölçülemez · değer yok · Alarm: kumanda desteklemiyor/)).toBeTruthy();
+    // Ölçülemeyen ölçüt eksik sayısına girmez: 8 ölçütten 1 tamam, 1 ölçülemez, 6 eksik.
+    expect(within(kart).getByText('6 eksik')).toBeTruthy();
+    expect(within(kart).getByText('Alarm kaynağı seçilmeli')).toBeTruthy();
+    const secim = within(kart).getByRole('combobox', { name: 'ORNM002 alarm kaynağı' });
+    expect(within(screen.getByRole('region', { name: /ORN-T01/ })).queryByRole('combobox')).toBeNull();
+    fireEvent.change(secim, { target: { value: 'smartes' } });
+    await vi.waitFor(() => { expect(govdeler).toEqual([{ alarmKaynagi: 'smartes' }]); });
+  });
+
+  it('OEE: örneği az makinede gerçek çevrim "örnek az" yazar; standart şüpheliyse performans ve OEE işaretlenir', async () => {
+    const asil = CEVAP['oee']!;
+    CEVAP['oee'] = () => {
+      const v = ORNEK_OEE();
+      v.makineler[0] = { ...v.makineler[0]!, standartSupheli: true };
+      return v;
+    };
+    try {
+      ac(<Oee />);
+      await screen.findByText('ORN-M-001 · ORN-T01');
+      expect(screen.getAllByText(/^örnek az \//)).toHaveLength(1);
+      expect(screen.getAllByText('Standart şüpheli')).toHaveLength(2);
+    } finally {
+      CEVAP['oee'] = asil;
+    }
+  });
+
+  it('OEE: standart şüpheli değilse işaret yoktur', async () => {
+    ac(<Oee />);
+    await screen.findByText('ORN-M-001 · ORN-T01');
+    expect(screen.queryByText('Standart şüpheli')).toBeNull();
   });
 });

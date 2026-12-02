@@ -28,6 +28,7 @@ import { ortakDosyalarBaglari } from './kablolama/ortak-dosyalar.ts';
 import { smartesBaglari } from './kablolama/smartes.ts';
 import { cekirdekBaglari } from './kablolama/cekirdek.ts';
 import { saglikBaglari } from './kablolama/saglik.ts';
+import { tezgahBaglantisiBaglari } from './kablolama/tezgah-baglantisi.ts';
 
 export { bag } from './kablolama/bag.ts';
 export type { Bag } from './kablolama/bag.ts';
@@ -71,6 +72,7 @@ export function sunucununBaglari(): Bag[] {
     ...smartesBaglari(),
     ...cekirdekBaglari(),
     ...saglikBaglari(),
+    ...tezgahBaglantisiBaglari(),
   ];
 }
 

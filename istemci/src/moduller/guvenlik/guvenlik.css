@@ -124,3 +124,4 @@
 .tc-izleme-kart > div { display: flex; flex-direction: column; gap: var(--b-2); min-width: 0; }
 .tc-izleme-belge { display: flex; flex-direction: column; min-width: 0; overflow-wrap: anywhere; }
 .tc-izleme-gruplar { display: flex; flex-direction: column; gap: var(--b-2); }
+.tc-guvenlik-adres { white-space: nowrap; }

@@ -6,6 +6,13 @@ import type { KayitBaglami, Oge, OgeCevabi, SablonIcerigi } from '#paylasilan/so
 export const SABLON_YOK = 'Form şablonu bulunamadı.';
 export const KAYIT_YOK = 'Form kaydı bulunamadı.';
 
+// 4102-5: Ortak Dosyalar'daki dosya adı form numarası ve adıdır; revizyon adda yoktur, her revizyon aynı dosyanın yeni sürümüdür.
+// Dosya sisteminde geçersiz karakterler tireye döner; ad Ortak Dosyalar sınırına (120) sığar.
+
+export function ortakDosyaAdi(kod: string, ad: string): string {
+  return `${`${kod} ${ad}`.replace(/[\\/:*?"<>|]+/g, '-').replace(/\s+/g, ' ').trim().slice(0, 115)}.pdf`;
+}
+
 export { olcumSonucu, puanOrtalamasi, sayiOku, satirSonuclari } from '#paylasilan/sozlesme/formlar-olcum.ts';
 export type { OlcumSonucu } from '#paylasilan/sozlesme/formlar-olcum.ts';
 

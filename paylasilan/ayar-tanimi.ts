@@ -1,3 +1,5 @@
+import type { Islem } from './islemler.ts';
+
 export interface TurDegerleri {
   boolean: boolean;
   // null "boş" demektir: değer girilmemiştir, sıfır uydurulmaz. Okuyan modül boşken ne yapacağını kendisi söyler.
@@ -29,6 +31,9 @@ interface OrtakAlanlar {
   // Değişikliği başka kayıtlarla aynı işlemde yapılması gereken ayar (3168, raf kodlama): genel ayar ucu yazmaz, yalnız sahibi
   // modülün komutu (modulAyariDegistir) yazar. Değer, ekranda ayarın değiştirildiği yerin adıdır; Sistem Ayarları salt okunur gösterir.
   degistirenEkran?: string;
+  // Genel uçtan yazmak için "ayar yazma"nın üstüne ayrıca istenen işlem (4119 yetki sertleştirmesi: güvenlik ayarlarını yalnız
+  // güvenlik yöneticisi değiştirir; ayar yazma yetkisi korumayı kapatmaya yetmez).
+  yazmaIslemi?: Islem;
 }
 
 export type AyarTanimi =

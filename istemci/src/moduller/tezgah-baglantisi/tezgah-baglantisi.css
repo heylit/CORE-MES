@@ -171,6 +171,9 @@
 .tc-tzb-olcutler li > span { color: var(--ink); }
 .tc-tzb-olcutler li > .tc-tzb-alt { grid-column: 2; color: var(--muted); overflow-wrap: anywhere; }
 .tc-tzb-olcutler li.tc-tzb-eksik { color: var(--hold); }
+.tc-tzb-olcutler li.tc-tzb-olculemez { color: var(--muted); }
+.tc-tzb-olcutler li > .tc-tzb-secim-satir { grid-column: 2; display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-2); margin-top: var(--b-1); }
+.tc-tzb-secim-satir select { max-width: 100%; }
 .tc-tzb-fark-deger { color: var(--hold); font-weight: 700; }
 .tc-tzb-sayi-girdi { width: 6rem; max-width: 100%; }
 
@@ -186,3 +189,6 @@
 .tc-tzb-not-satir.tc-tzb-not-sol { justify-content: flex-start; }
 .tc-tzb-altbolum { display: flex; flex-direction: column; gap: var(--b-2); min-width: 0; }
 .tc-tzb-altbaslik { margin: 0; font-size: var(--yazi-s); font-weight: 600; color: var(--muted); }
+/* Proses NC adları (4128): bir OP'ye birden çok uzun ad bağlı olabilir; sarar, hücreyi taşırmaz. */
+.tc-tzb-nc { display: flex; flex-wrap: wrap; justify-content: flex-start; column-gap: var(--b-1); min-width: 0; }
+.tc-tzb-nc-ad { min-width: 0; overflow-wrap: anywhere; }

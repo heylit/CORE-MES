@@ -19,6 +19,8 @@ import { govdeTuruReddedilirMi, GOVDE_TURU_REDDI, KAYNAK_REDDI, kaynakReddedilir
 import { baslikKimligi, istekOzeti } from './tekrar.ts';
 import type { SakliCevap, TekrarDeposu, TekrarIstegi } from './tekrar.ts';
 import { istekKisisiniIsaretle, istekReddiniKaydet, type RetNedeni } from './red-kaydi.ts';
+import { istekSiniriHatasi, istekSiniriKisiDurdurulduMu } from './istek-siniri.ts';
+import { engelIletisi, kisiEngeliBul } from './cihaz-engeli.ts';
 import { islemVarMi } from './yetki.ts';
 import type { Kullanici } from './yetki.ts';
 
@@ -571,6 +573,10 @@ export function uclariKaydet(app: FastifyInstance, uclar: readonly Uc[], secenek
             throw hata;
           };
           if (kullanici === null) return reddet('oturum-yok', oturumYok());
+          // Kişi engeli (kural 3): oturumları tarama kapatır; arada açılan oturum da burada durur. Cevap cihaz engeliyle aynıdır;
+          // ret yazılmadan döner: engelin reddi yetki reddi defterine düşüp seriyi kendisi uzatmaz.
+          const kisiEngeli = kisiEngeliBul(kullanici.id);
+          if (kisiEngeli !== null) throw yetkiYok(engelIletisi(kisiEngeli.kod));
           if (!yetkisiVarMi(kullanici, tanim.yetki)) reddet('yetki', yetkiYok());
           if (!disIzleyiciGirerMi(kullanici, modul)) reddet('dis-izleyici', yetkiYok());
           if (!cihazGirerMi(kullanici, modul)) reddet('cihaz', yetkiYok('Bu işlem bu cihazda yapılamaz.'));
@@ -578,6 +584,8 @@ export function uclariKaydet(app: FastifyInstance, uclar: readonly Uc[], secenek
             reddet('yetki', yetkiYok('Sınırlı hesap yalnız okur; bu işlem kapalıdır.'));
           }
           istekKisisiniIsaretle(istek, kullanici.id);
+          // Genel istek sınırı (4119 a kural 4): kişi ancak burada tanınır; ret yetki reddi değildir, deftere yazılmaz.
+          if (istekSiniriKisiDurdurulduMu(kullanici.id)) throw istekSiniriHatasi();
         }
         // Kayıtta durulmaz: uygulama bütün modüllerin uçlarını keşfeder, bayraklı tek uç deposuz kurulan her testi
         // düşürürdü. Deposuz kurulumda uç korumasız koşmaz, açık hatayla cevap verir.

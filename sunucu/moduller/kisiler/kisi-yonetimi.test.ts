@@ -308,6 +308,20 @@ describe('kişi yönetimi (gerçek PostgreSQL, gerçek giriş)', () => {
     assert.equal((await istek(await cerez('yonetici'), `/kisiler/${hedef}/hesap-ac`, govde)).statusCode, 200);
   });
 
+  test('4119: bayraksız rol yöneticisi rol yönetme yetkisi veren rolle hesap açamaz (hesap açılmaz); bayraklı kişi açar', async () => {
+    const rolYoneten = await rolAc('rol_yoneten_3', ['kisiler.rol-yonet', 'kisiler.oku']);
+    await kullanici('rol-yoneten-3', rolYoneten);
+    const hedef = await girissiz('Merdiven Personel');
+    const govde = { kullaniciAdi: 'orn.merdiven', parola: PAROLA, rolId: rolYoneten };
+
+    const red = await istek(await cerez('rol-yoneten-3'), `/kisiler/${hedef}/hesap-ac`, govde);
+    assert.equal(red.statusCode, 403);
+    assert.deepEqual(red.json(), { kod: 'YETKI_YOK', mesaj: ILETILER.yetkiRoluYetkisiz });
+    assert.equal((await kisi(await cerez('yonetici'), hedef)).girisVar, false);
+
+    assert.equal((await istek(await cerez('yonetici'), `/kisiler/${hedef}/hesap-ac`, govde)).statusCode, 200);
+  });
+
   test('iki yönetici birbirini aynı anda pasife alamaz: ikinci komut birincinin kilidini bekler ve reddedilir', async () => {
     const ikinci = await yoneticiKisi('es-zamanli-ikinci');
     let birak: () => void = () => undefined;

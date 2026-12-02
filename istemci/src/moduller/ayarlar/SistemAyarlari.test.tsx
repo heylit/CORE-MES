@@ -104,6 +104,15 @@ describe('Sistem Ayarları', () => {
     expect(within(satir).queryByRole('button')).toBeNull();
   });
 
+  it('4119: boş metinli salt okunur ayar "Boş" yazar', async () => {
+    const vpn: Ayar = { anahtar: 'guvenlik.vpn-adres-araligi', baslik: 'Deneme VPN aralığı', aciklama: 'VPN açıklaması.', tur: 'metin', deger: '', enUzun: 500, degistirenEkran: 'güvenlik yöneticisi yetkisi gerekir' };
+    sunucuKur({ liste: () => json(200, { ayarlar: [vpn] } satisfies AyarlarCevabi) });
+    ac(undefined, undefined, null);
+    const satir = (await screen.findByText(vpn.baslik)).closest('li') as HTMLElement;
+    expect(within(satir).getByText('Boş')).toBeTruthy();
+    expect(within(satir).queryByRole('textbox')).toBeNull();
+  });
+
   it('anahtara dokununca yeni değer o ayarın komutuna gider; sunucunun cevabıyla anahtar döner ve bildirim çıkar', async () => {
     const istekler = sunucuKur({ yazma: (_yol, govde) => json(200, { ...DORT_GOZ, deger: govde.deger as boolean } satisfies Ayar) });
     ac();

@@ -4,15 +4,20 @@ import { ILETILER, almaReddi, atamaReddi, islemDegistirmeReddi } from './kuralla
 
 describe('rol atama kuralları (saf)', () => {
   test('atama: bayraklı rolü yalnız bayraklı kişi atar; bayraksız rolü herkes başkasına atar', () => {
-    assert.deepEqual(atamaReddi({ rolBayrakli: true, aktorBayrakli: false, kendiKendine: false }), { tur: 'yetki', ileti: ILETILER.bayrakliYetkisiz });
-    assert.equal(atamaReddi({ rolBayrakli: true, aktorBayrakli: true, kendiKendine: false }), null);
-    assert.equal(atamaReddi({ rolBayrakli: false, aktorBayrakli: false, kendiKendine: false }), null);
+    assert.deepEqual(atamaReddi({ rolBayrakli: true, aktorBayrakli: false, kendiKendine: false, rolYetkiVerir: false }), { tur: 'yetki', ileti: ILETILER.bayrakliYetkisiz });
+    assert.equal(atamaReddi({ rolBayrakli: true, aktorBayrakli: true, kendiKendine: false, rolYetkiVerir: false }), null);
+    assert.equal(atamaReddi({ rolBayrakli: false, aktorBayrakli: false, kendiKendine: false, rolYetkiVerir: false }), null);
   });
 
   test('atama: bayraksız kişi kendine hiçbir rol atayamaz; bayraklı kişi atayabilir', () => {
-    assert.deepEqual(atamaReddi({ rolBayrakli: false, aktorBayrakli: false, kendiKendine: true }), { tur: 'yetki', ileti: ILETILER.kendiRol });
-    assert.deepEqual(atamaReddi({ rolBayrakli: true, aktorBayrakli: false, kendiKendine: true }), { tur: 'yetki', ileti: ILETILER.bayrakliYetkisiz });
-    assert.equal(atamaReddi({ rolBayrakli: false, aktorBayrakli: true, kendiKendine: true }), null);
+    assert.deepEqual(atamaReddi({ rolBayrakli: false, aktorBayrakli: false, kendiKendine: true, rolYetkiVerir: false }), { tur: 'yetki', ileti: ILETILER.kendiRol });
+    assert.deepEqual(atamaReddi({ rolBayrakli: true, aktorBayrakli: false, kendiKendine: true, rolYetkiVerir: false }), { tur: 'yetki', ileti: ILETILER.bayrakliYetkisiz });
+    assert.equal(atamaReddi({ rolBayrakli: false, aktorBayrakli: true, kendiKendine: true, rolYetkiVerir: false }), null);
+  });
+
+  test('atama (4119): rol yönetme yetkisi veren rolü bayraksız kişi başkasına da atayamaz; bayraklı kişi atar', () => {
+    assert.deepEqual(atamaReddi({ rolBayrakli: false, aktorBayrakli: false, kendiKendine: false, rolYetkiVerir: true }), { tur: 'yetki', ileti: ILETILER.yetkiRoluYetkisiz });
+    assert.equal(atamaReddi({ rolBayrakli: false, aktorBayrakli: true, kendiKendine: false, rolYetkiVerir: true }), null);
   });
 
   const alma = { rolBayrakli: true, aktorBayrakli: true, kendiKendine: false, kalanBayrakli: 1 };

@@ -1,10 +1,20 @@
-import type { AyarTanimi } from '../ayar-tanimi.ts';
+import type { AyarSecenegi, AyarTanimi } from '../ayar-tanimi.ts';
+
+// Otomatik engel kipi (4119 a; değerler sozlesme/guvenlik.ts ENGEL_KIPLERI): her kural ayrı açılır. Kayıtlı ortak cihaz, VPN
+// aralığı ve son etkin yöneticinin açık oturumlu cihazı cihaz engelinden muaftır (4119 eki 2); her engel Güvenlik Merkezi > Oturumlar ve kilitler > Otomatik engeller
+// bölümünden tek tuşla kaldırılır. Bu dosya yalnız ayar tanımı dışarı verir (paylasilan/ayarlar.test.ts).
+const ENGEL_SECENEKLERI: readonly AyarSecenegi[] = [
+  { deger: 'kapali', etiket: 'Kapalı' },
+  { deger: 'kaydet', etiket: 'Yalnız kaydet' },
+  { deger: 'engelle', etiket: 'Engelle' },
+];
 
 // Güvenlik Merkezi'nin ayarları: değeri ayarlar modülü saklar, guvenlik taraması okur.
 export const GUVENLIK_AYARLARI = {
   // Varsayılan boş: VPN kişi başına ayrı adres veriyorsa muafiyet gerekmez.
   'guvenlik.vpn-adres-araligi': {
     modul: 'guvenlik',
+    yazmaIslemi: 'guvenlik.yonet',
     tur: 'metin',
     varsayilan: '',
     enUzun: 1000,
@@ -16,6 +26,7 @@ export const GUVENLIK_AYARLARI = {
   // GUV-6 a: eşik sahada yanlış alarm sayısına göre ayarlanır.
   'guvenlik.cok-oturum-esigi': {
     modul: 'guvenlik',
+    yazmaIslemi: 'guvenlik.yonet',
     tur: 'sayi',
     varsayilan: 4,
     enAz: 2,
@@ -23,5 +34,41 @@ export const GUVENLIK_AYARLARI = {
     ondalik: 0,
     baslik: 'Çok oturum alarmı eşiği',
     aciklama: 'Bir kişinin aynı anda bu kadar ya da daha çok geçerli oturumu olursa Güvenlik Merkezi orta önemli alarm açar. Bilgisayar, tablet ve telefonu birlikte kullanan kişiler yanlış alarm üretiyorsa yükseltin.',
+  },
+  'guvenlik.engel-adres-taramasi': {
+    modul: 'guvenlik',
+    yazmaIslemi: 'guvenlik.yonet',
+    tur: 'secim',
+    varsayilan: 'engelle',
+    secenekler: ENGEL_SECENEKLERI,
+    baslik: 'Otomatik engel: adres taraması',
+    aciklama: 'Bir cihaz 15 dakikada 5 ya da daha çok farklı var olmayan adres isterse o cihazın bütün istekleri 60 dakika reddedilir. Yalnız kaydet: engel uygulanmaz, Güvenlik Merkezi Otomatik engeller listesine yazılır. Kayıtlı ortak cihaz, VPN aralığı ve son etkin yöneticinin açık oturumlu cihazı engellenmez.',
+  },
+  'guvenlik.engel-cok-ad': {
+    modul: 'guvenlik',
+    yazmaIslemi: 'guvenlik.yonet',
+    tur: 'secim',
+    varsayilan: 'engelle',
+    secenekler: ENGEL_SECENEKLERI,
+    baslik: 'Otomatik engel: bir cihazdan çok adla giriş',
+    aciklama: 'Bir cihazdan 1 saatte 3 ya da daha çok farklı kullanıcı adıyla hatalı giriş olursa o cihazdan giriş 30 dakika reddedilir. Yalnız kaydet: engel uygulanmaz, Güvenlik Merkezi Otomatik engeller listesine yazılır. Kayıtlı ortak cihaz, VPN aralığı ve son etkin yöneticinin açık oturumlu cihazı engellenmez.',
+  },
+  'guvenlik.engel-istek-siniri': {
+    modul: 'guvenlik',
+    yazmaIslemi: 'guvenlik.yonet',
+    tur: 'secim',
+    varsayilan: 'kaydet',
+    secenekler: ENGEL_SECENEKLERI,
+    baslik: 'Otomatik engel: genel istek hızı sınırı',
+    aciklama: 'Bir kişi (oturumsuz istekte cihaz) bir dakikada 600 istekten çok gönderirse aşan istekleri 1 dakika reddedilir. Yalnız kaydet: istek reddedilmez, aşım Güvenlik Merkezi Otomatik engeller listesine yazılır (ölçüm). Kayıtlı ortak cihaz ve VPN de sayılır; yalnız sunucunun ve önündeki vekilin kendi adresi (oturumsuz istekte) sayılmaz.',
+  },
+  'guvenlik.engel-yetki-reddi': {
+    modul: 'guvenlik',
+    yazmaIslemi: 'guvenlik.yonet',
+    tur: 'secim',
+    varsayilan: 'kaydet',
+    secenekler: ENGEL_SECENEKLERI,
+    baslik: 'Otomatik engel: yetki reddi serisi',
+    aciklama: 'Bir kişi 15 dakikada 5 farklı işlemde yetki reddi alır ya da kapsamı dışındaki kayda 10 kez erişmeye çalışırsa oturumları kapanır ve 15 dakika giremez. Yalnız kaydet: engel uygulanmaz, Güvenlik Merkezi Otomatik engeller listesine yazılır. Kapalı değilse 24 saat ve 7 gün boyunca biriken seri de yalnız kaydedilir ve alarm açar. Kişi kuralıdır: kayıtlı cihaz ve VPN muaf değildir; yalnız son etkin yönetici engellenmez.',
   },
 } as const satisfies Record<string, AyarTanimi>;

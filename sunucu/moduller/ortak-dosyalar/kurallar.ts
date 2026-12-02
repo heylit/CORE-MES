@@ -177,6 +177,8 @@ export const KAYIT_ILETILERI = {
   sablonAdiTekrar: 'Şablonda aynı ad iki kez olamaz.',
   topluIsYok: 'Bu toplu işle açılmış klasör yok.',
   beklenenFarkli: 'Klasörsüz kayıt sayısı siz onaylarken değişti; sayıyı yenileyip yeniden onaylayın.',
+  formKokAdiDolu: 'Üst düzeyde "Form şablonları" adlı başka bir klasör var; adını değiştirmeden sistem klasörü açılmaz.',
+  formKlasoruYok: 'Bu form bölümünün Ortak Dosyalar klasörü yok.',
 } as const;
 
 export const KOK_ADI = 'Müşteriler';
@@ -209,6 +211,32 @@ export function fiyatliFormlarDuzeyi(satirDuzeyi: KlasorDuzeyi, fiyatGorur: bool
   if (yonetici) return 'yonetir';
   if (!fiyatGorur) return 'yok';
   return satirDuzeyi === 'yok' ? 'gorur' : satirDuzeyi;
+}
+
+// 4102-5 b (01.12; ADR 0030 eki): yayınlanan form PDF'leri kökteki "Form şablonları" klasörünün bölüm alt klasörlerine sistemce
+// eklenir. Kök özel düzeylidir; altı miras alır. Kitle (kullanıcı kararı b): Ortak Dosyalar sayfası olan herkes görür, kalite rolü
+// ekler ve yönetir (satırla), yönetici yönetir. Görme tabanı satırdan değil kuraldan gelir: Yetkiler sekmesi düzeyi yükseltir,
+// kimseyi görmenin altına indiremez; sonradan açılan rol de görür.
+export const FORM_SABLONLARI_ADI = 'Form şablonları';
+export const FORM_SABLONLARI_KAYNAGI = 'form-sablonlari';
+export const FORM_BOLUMU_KAYNAGI = 'form-bolumu';
+export const FORM_SABLONLARI_DUZEYLERI: Readonly<Record<string, VerilenDuzey>> = { kalite: 'yonetir' };
+
+export function formSablonlariDuzeyi(satirDuzeyi: KlasorDuzeyi, yonetici: boolean): KlasorDuzeyi {
+  if (yonetici) return 'yonetir';
+  return satirDuzeyi === 'yok' ? 'gorur' : satirDuzeyi;
+}
+
+// Klasör ya da üstlerinden biri "Form şablonları" köküyse ağaçtadır (kişinin altında açtığı klasör de). Döngü ağaç dışı sayılır.
+export function formAgacindaMi(id: number, klasorler: ReadonlyMap<number, KlasorDugumu & { kaynakTur: string | null }>): boolean {
+  const gorulen = new Set<number>();
+  let k = klasorler.get(id);
+  while (k !== undefined && !gorulen.has(k.id)) {
+    if (k.kaynakTur === FORM_SABLONLARI_KAYNAGI) return true;
+    gorulen.add(k.id);
+    k = k.ustId === null ? undefined : klasorler.get(k.ustId);
+  }
+  return false;
 }
 
 // Kullanıcı kararı 2067-5 a: "Müşteriler" kökünün rol düzeyleri; alt klasörler miras alır (ADR 0030, 4). Listede olmayan rol `yok`tur,
@@ -255,6 +283,7 @@ export const firmaKlasorAdi = (f: FirmaBilgisi): string => {
 export const siparisKlasorAdi = (s: SiparisBilgisi): string =>
   sistemAdi(s.musteriSiparisNo?.trim() ? `${s.no} (${s.musteriSiparisNo.trim()})` : s.no, `S-${s.id}`);
 // KK-4: proje klasörü "<kod> <ad>".
+export const formBolumuKlasorAdi = (b: { id: number; ad: string }): string => sistemAdi(b.ad, `Bölüm ${b.id}`);
 export const projeKlasorAdi = (p: ProjeBilgisi): string => sistemAdi(`${p.kod} ${p.ad}`, p.kod.trim() || `P-${p.id}`);
 // 3829: RFQ klasörü "<RFQ no> · <konu>"; numara tekil olduğundan kardeş adı çakışmaz.
 // Müşterinin RFQ numarası varsa kendi numaramızdan sonra gelir: dosyalar müşterinin numarasıyla da bulunur (3902).

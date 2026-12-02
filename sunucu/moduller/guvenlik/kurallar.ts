@@ -1,7 +1,7 @@
 import { adresAraliktaMi } from '#paylasilan/ag-araligi.ts';
 import type { AgAraligi } from '#paylasilan/ag-araligi.ts';
 import type { GuncellemeKanali, PaketTaramasi, YedekDurumu } from '#paylasilan/sozlesme/ayarlar.ts';
-import type { AlarmDurumu, AyarDenetimiDurumu, KorumaDurumu, Onem, RetNedeni, Sinyal } from '#paylasilan/sozlesme/guvenlik.ts';
+import type { AlarmDurumu, AyarDenetimiDurumu, EngelKipi, KorumaDurumu, Onem, RetNedeni, Sinyal } from '#paylasilan/sozlesme/guvenlik.ts';
 import type { DiskDurumu, GeriYuklemeDenemesi } from '#paylasilan/sozlesme/saglik.ts';
 
 // Eşikler ekrandan değişmez (çok oturum eşiği hariç, GUV-6 a): kodda sabittir ve testle bağlıdır (VARSAYIM; ön paket Soru 3 ve 4).
@@ -19,6 +19,13 @@ export const YETKI_REDDI_SERISI = { pencereSn: 15 * 60, farkliUc: 5, kapsam: 10 
 export const SAYILAN_RET_NEDENLERI: readonly RetNedeni[] = ['yetki', 'kapsam', 'dis-izleyici'];
 // Kapalı iç sistemde bir cihazdan beş farklı var olmayan API adresi tarama aracıdır; oturumu biten ekranın 401'i sayılmaz.
 export const ADRES_TARAMASI = { pencereSn: 15 * 60, farkliYol: 5 } as const;
+// 4119 yetki sertleştirmesi: rol, rolün işlemleri, kişinin rolleri ve ek işlemleri ile güvenlik ayarlarındaki her değişiklik,
+// yapan kişi başına alarm açar (değişiklik defterinden; göçün yaptığı kişisiz değişiklik sayılmaz). Açık alarm sayacını büyütür.
+export const YETKI_DEGISIMI = { pencereSn: 24 * 60 * 60 } as const;
+// Değişiklik defterinde izlenen tablolar ve gösterilecek sütunlar (denetim modülünün akış sözlüğü).
+export const YETKI_TABLOLARI = { rol: ['ad', 'yonetici'], rol_islemi: [], kisi_rolu: [], kisi_islemi: [], ayar: ['deger'] } as const;
+export const GUVENLIK_AYAR_ONEKI = 'guvenlik.';
+
 // Göçteki tetikleyiciyle aynı süre (1363 a).
 export const RED_SAKLAMA_GUN = 90;
 // VPN adres aralığı doluyken bu kurallarda o aralıktan gelen deneme sayılmaz (cihaz adresi kişiyi ayırt etmez).
@@ -61,6 +68,11 @@ export const SINYAL_TANIMLARI: Readonly<Record<Sinyal, { onem: Onem; baslik: str
     baslik: 'Yetkisiz işlem denemesi',
     kosul: `Bir kişi ${YETKI_REDDI_SERISI.pencereSn / 60} dakikada ${YETKI_REDDI_SERISI.farkliUc} ya da daha çok farklı işlemde yetki reddi `
       + `aldı ya da kapsamı dışındaki kayda ${YETKI_REDDI_SERISI.kapsam} kez erişmeye çalıştı. Telefon ve cihaz kısıtı sayılmaz.`,
+  },
+  'yetki-degisimi': {
+    onem: 'yuksek',
+    baslik: 'Yetki değişikliği',
+    kosul: `Bir kişi ${YETKI_DEGISIMI.pencereSn / 3600} saat içinde rol, rolün yetkileri, kişiye ek yetki ya da güvenlik ayarı değiştirdi.`,
   },
   'adres-taramasi': {
     onem: 'kritik',
@@ -328,7 +340,21 @@ export function adresTaramasiBulgulari(satirlar: readonly CihazTaramaOzeti[]): B
     .map((r) => bulgu('adres-taramasi', { kullaniciAdi: null, ip: r.ip, kisiId: null }, r.farkliYol, r.sonRet));
 }
 
-// 1362 a, 1365 a: kritik alarm yöneticiye bildirilir ve olay günlüğüne yazılır; otomatik engel yoktur.
+export interface YetkiDegisikligi { kisiId: number | null; tablo: string; anahtar: Readonly<Record<string, unknown>>; zaman: string }
+
+// Ayar tablosunda yalnız güvenlik ayarları sayılır; öbür ayarlar yetki değildir.
+export function yetkiDegisimiBulgulari(satirlar: readonly YetkiDegisikligi[]): Bulgu[] {
+  const kisiler = new Map<number, { sayi: number; son: string }>();
+  for (const d of satirlar) {
+    if (d.kisiId === null) continue;
+    if (d.tablo === 'ayar' && !String(d.anahtar.anahtar ?? '').startsWith(GUVENLIK_AYAR_ONEKI)) continue;
+    const k = kisiler.get(d.kisiId);
+    kisiler.set(d.kisiId, k === undefined ? { sayi: 1, son: d.zaman } : { sayi: k.sayi + 1, son: enYeni(k.son, d.zaman) });
+  }
+  return [...kisiler].map(([kisiId, k]) => bulgu('yetki-degisimi', { kullaniciAdi: null, ip: null, kisiId }, k.sayi, k.son));
+}
+
+// 1365 a: kritik alarm yöneticiye bildirilir ve olay günlüğüne yazılır. Otomatik engel ayrıdır (4119 a, aşağıda).
 export const duyurulurMu = (b: Pick<Bulgu, 'onem'>): boolean => b.onem === 'kritik';
 
 export function alarmDuyuruMetni(b: Pick<Bulgu, 'sinyal' | 'kullaniciAdi' | 'ip' | 'sayi'>, kisiAdi: string | null): string {
@@ -393,9 +419,16 @@ export function disBaglantiDenetimi(b: DisBaglantilar): AyarSonucu {
   };
 }
 
-// Test robotu anahtarı canlı ortamda bulunmaz (ADR 0019); bulunursa hatadır.
+// Test robotu anahtarı canlı ortamda bulunmaz (ADR 0019); bulunursa hatadır. Geliştirme kipi uyarıdır (4123): bu kipte kapı bütün
+// ağa açılır ve oturum çerezi şifreli bağlantı istemez; gerçek veriyle bu kipte çalışan sunucu "bilgi" diye geçilmemeli.
 export function ortamDenetimi(ortam: string | null, robotAnahtariVar: boolean): AyarSonucu {
   if (ortam === null) return BILINMIYOR('Çalışma ortamı okunamadı.');
+  if (ortam === 'gelistirme') {
+    return {
+      durum: 'uyari',
+      aciklama: 'Geliştirme kipi: uygulama kapısı bütün ağa açık, oturum çerezi şifreli bağlantı istemiyor. Gerçek veri varsa ortamı canlı yapın (TMIV2_ORTAM=canli).',
+    };
+  }
   if (ortam !== 'canli') return { durum: 'bilgi', aciklama: `Canlı olmayan ortam (${ortam}).` };
   if (robotAnahtariVar) return { durum: 'hata', aciklama: 'Canlı ortamda test robotu anahtarı tanımlı; kaldırılmalı.' };
   return { durum: 'uygun', aciklama: 'Canlı; test robotu anahtarı tanımlı değil.' };
@@ -417,6 +450,15 @@ export function calisanSurumDenetimi(
   return { durum: 'uygun', aciklama: `${bas} · paket taramasında kritik ya da yüksek açık yok` };
 }
 
+// 4123: düz HTTP'de parola, PIN ve oturum çerezi ağda açık gider. HTTPS'i önündeki vekil bitiriyorsa (izlenen sertifika tanımlı)
+// kapı düz HTTP olsa da bağlantı şifrelidir; bu durum bilgi olarak geçer.
+export function httpsDenetimi(h: HttpsBilgisi | null, vekilSertifikasi: boolean | null): AyarSonucu {
+  if (h === null) return BILINMIYOR('HTTPS ayarı okunamadı.');
+  if (h.acik) return { durum: 'uygun', aciklama: 'Arayüz kapısı HTTPS ile sunuluyor.' };
+  if (vekilSertifikasi === true) return { durum: 'bilgi', aciklama: 'Kapı düz HTTP; HTTPS önündeki vekilde bitiyor (izlenen sertifika tanımlı).' };
+  return { durum: 'uyari', aciklama: 'Düz HTTP: parola, PIN ve oturum çerezi ağda şifresiz gider. HTTPS kurun (kurulum/https.md).' };
+}
+
 export function guncellemeAnahtariDenetimi(kanal: GuncellemeKanali | null): AyarSonucu {
   switch (kanal) {
     case null: return BILINMIYOR('Güncelleme kanalı okunamadı.');
@@ -425,4 +467,151 @@ export function guncellemeAnahtariDenetimi(kanal: GuncellemeKanali | null): Ayar
     case 'anahtar-yok': return { durum: 'uyari', aciklama: 'Anahtar tanımlı değil; güncelleme paketi yüklenemez.' };
     case 'dizin-yok': return { durum: 'uyari', aciklama: 'Güncelleme klasörü tanımlı değil; güncelleme paketi yüklenemez.' };
   }
+}
+
+// --- Otomatik engel (4119 a; 1362 a'nın yerine) -----------------------------------------------------------------------------------
+// Engel, alarmı açan bulgunun kendisinden doğar: eşik alarm kuralıyla aynıdır, ayrı sayım yoktur. Kip Sistem Ayarları'ndandır.
+export interface CihazEngelKurali { sinyal: Sinyal; kapsam: 'tum' | 'giris'; sureSn: number; ayar: 'guvenlik.engel-adres-taramasi' | 'guvenlik.engel-cok-ad' }
+
+export const CIHAZ_ENGEL_KURALLARI = {
+  'adres-taramasi': { sinyal: 'adres-taramasi', kapsam: 'tum', sureSn: 60 * 60, ayar: 'guvenlik.engel-adres-taramasi' },
+  'cok-ad': { sinyal: 'yayilan-deneme', kapsam: 'giris', sureSn: 30 * 60, ayar: 'guvenlik.engel-cok-ad' },
+} as const satisfies Record<string, CihazEngelKurali>;
+export type CihazEngelKuralAdi = keyof typeof CIHAZ_ENGEL_KURALLARI;
+export const CIHAZ_ENGEL_KURAL_ADLARI = Object.keys(CIHAZ_ENGEL_KURALLARI) as CihazEngelKuralAdi[];
+
+// Ayarda tanınmayan değer engel koymaz (kapalı sayılır): yanlış engel üretimi durdurur, eksik engel yalnız alarmda kalır.
+export const engelKipiCoz = (deger: unknown): EngelKipi => (deger === 'kaydet' || deger === 'engelle' ? deger : 'kapali');
+
+export interface CihazEngelAdayi { kural: CihazEngelKuralAdi; kip: 'kaydet' | 'engelle'; kapsam: 'tum' | 'giris'; ip: string; sayi: number; sureSn: number }
+
+export const engelKaynakAnahtari = (kural: string, ip: string): string => JSON.stringify([kural, ip]);
+
+// Muafiyet (kurgu ortak kuralı): VPN aralığı kişiyi ayırt etmez; yöneticinin açık oturumu olan cihaz engellenirse engeli kaldıracak
+// kişi de dışarıda kalır. Kayıtlı ortak cihaz kapıda (çerezle) muaftır, adresle değil: aynı adresteki kayıtsız istek engellenir.
+export const SUREKLI_MUAF_ADRESLER: readonly string[] = ['127.0.0.1', '::1'];
+
+export function cihazMuafMi(ip: string, vpn: readonly AgAraligi[], yoneticiAdresleri: ReadonlySet<string>): boolean {
+  return yoneticiAdresleri.has(ip) || (vpn.length > 0 && adresAraliktaMi(ip, vpn));
+}
+
+// Aynı kaynağa etkin engel (ya da kaydet kipinde süresi sürmekte olan kayıt) varsa yenisi yazılmaz. Engel bittikten ya da
+// kaldırıldıktan sonra yeni engel yalnız o andan sonra görülen olayla gelir: kaldırılan engel aynı eski olaylarla dakikasında
+// geri gelmez (K27 a ile aynı ilke). sonEngel: kaynağın son engelinin başlangıç ya da kaldırılma anının yenisi.
+export function cihazEngelAdaylari(
+  bulgular: readonly Bulgu[],
+  kipler: Readonly<Record<CihazEngelKuralAdi, EngelKipi>>,
+  kaynak: { etkin: ReadonlySet<string>; sonEngel: ReadonlyMap<string, string> },
+  muafMi: (ip: string) => boolean,
+): CihazEngelAdayi[] {
+  const adaylar: CihazEngelAdayi[] = [];
+  for (const kural of CIHAZ_ENGEL_KURAL_ADLARI) {
+    const tanim = CIHAZ_ENGEL_KURALLARI[kural];
+    const kip = kipler[kural];
+    if (kip === 'kapali') continue;
+    for (const b of bulgular) {
+      if (b.sinyal !== tanim.sinyal || b.ip === null) continue;
+      const anahtar = engelKaynakAnahtari(kural, b.ip);
+      if (kaynak.etkin.has(anahtar)) continue;
+      const son = kaynak.sonEngel.get(anahtar);
+      if (son !== undefined && an(b.sonOlay) <= an(son)) continue;
+      if (muafMi(b.ip)) continue;
+      adaylar.push({ kural, kip, kapsam: tanim.kapsam, ip: b.ip, sayi: b.sayi, sureSn: tanim.sureSn });
+    }
+  }
+  return adaylar;
+}
+
+// Kural 3, yetki reddi serisi (4119 a): eşik alarmla aynıdır (YETKI_REDDI_SERISI); "engelle"de kişinin oturumları kapanır ve kişi
+// 15 dakika giremez. Kişi kuralıdır: kayıtlı cihaz ve VPN muafiyeti uygulanmaz (4119 eki 2), yalnız son etkin yönetici muaftır.
+export const YETKI_REDDI_ENGELI = { ayar: 'guvenlik.engel-yetki-reddi', sureSn: 15 * 60 } as const;
+
+// Uzun pencere (4119 eki 4): yavaş yayılan seri kısa eşiğin altında kalır. Kişi başına 24 saat ve 7 gün birikimli eşik; kip her
+// zaman "yalnız kaydet" ve alarmdır (kural kapalıysa yazılmaz). Eşikler kısa pencerenin 3 ve 6 katı (VARSAYIM; ölçümle değişir).
+export const UZUN_PENCERELER = [
+  { pencereSn: 24 * 3600, farkliUc: YETKI_REDDI_SERISI.farkliUc * 3, kapsam: YETKI_REDDI_SERISI.kapsam * 3 },
+  { pencereSn: 7 * 24 * 3600, farkliUc: YETKI_REDDI_SERISI.farkliUc * 6, kapsam: YETKI_REDDI_SERISI.kapsam * 6 },
+] as const;
+
+export interface KisiEngelAdayi { kural: 'yetki-reddi'; kip: 'kaydet' | 'engelle'; kapsam: 'kisi'; kisiId: number; sayi: number; sureSn: number; sonOlay: string }
+
+// Kaynak kişi ve penceredir (süre): kısa pencerenin engeli uzun pencerenin kaydını, uzunun kaydı kısanın engelini bekletmez.
+export const kisiEngelKaynakAnahtari = (kisiId: number, sureSn: number): string => JSON.stringify(['yetki-reddi', kisiId, sureSn]);
+
+const esikAsildi = (r: KisiRetOzeti, e: { farkliUc: number; kapsam: number }): boolean => r.farkliUc >= e.farkliUc || r.kapsam >= e.kapsam;
+
+// Cihaz kuralıyla aynı ilke: etkin kayıt varken yenisi yazılmaz; biten ya da kaldırılan kaydın ardından yeni kayıt yalnız yeni
+// olayla gelir.
+export function kisiEngelAdaylari(
+  ozetler: { kisa: readonly KisiRetOzeti[]; uzun: readonly (readonly KisiRetOzeti[])[] },
+  kip: EngelKipi,
+  kaynak: { etkin: ReadonlySet<string>; sonEngel: ReadonlyMap<string, string> },
+  muafKisi: number | null,
+): KisiEngelAdayi[] {
+  if (kip === 'kapali') return [];
+  const pencereler = [
+    { esik: YETKI_REDDI_SERISI, kip, sureSn: YETKI_REDDI_ENGELI.sureSn, satirlar: ozetler.kisa },
+    ...UZUN_PENCERELER.map((p, i) => ({ esik: p, kip: 'kaydet' as const, sureSn: p.pencereSn, satirlar: ozetler.uzun[i] ?? [] })),
+  ];
+  const adaylar: KisiEngelAdayi[] = [];
+  for (const p of pencereler) {
+    for (const r of p.satirlar) {
+      if (!esikAsildi(r, p.esik)) continue;
+      const anahtar = kisiEngelKaynakAnahtari(r.kisiId, p.sureSn);
+      if (kaynak.etkin.has(anahtar)) continue;
+      const son = kaynak.sonEngel.get(anahtar);
+      if (son !== undefined && an(r.sonRet) <= an(son)) continue;
+      // Son etkin yönetici engellenmez; kaydı yine yazılır (ölçüm ve iz kalır, kendini dışarıda bırakmaz).
+      const adayKip = p.kip === 'engelle' && r.kisiId === muafKisi ? 'kaydet' : p.kip;
+      adaylar.push({ kural: 'yetki-reddi', kip: adayKip, kapsam: 'kisi', kisiId: r.kisiId, sayi: Math.max(r.farkliUc, r.kapsam), sureSn: p.sureSn, sonOlay: r.sonRet });
+    }
+  }
+  return adaylar;
+}
+
+// Uzun pencerenin alarmı: kısa pencerede bulgusu olmayan kişiye aynı sinyalle (kaynak kişi; açık alarm sayacı güncellenir).
+export function uzunPencereBulgulari(kisa: readonly Bulgu[], uzun: readonly (readonly KisiRetOzeti[])[]): Bulgu[] {
+  const gorulen = new Set(kisa.filter((b) => b.sinyal === 'yetki-reddi-serisi').map((b) => b.kisiId));
+  const bulgular: Bulgu[] = [];
+  UZUN_PENCERELER.forEach((p, i) => {
+    for (const r of uzun[i] ?? []) {
+      if (!esikAsildi(r, p) || gorulen.has(r.kisiId)) continue;
+      gorulen.add(r.kisiId);
+      bulgular.push(bulgu('yetki-reddi-serisi', { kullaniciAdi: null, ip: null, kisiId: r.kisiId }, Math.max(r.farkliUc, r.kapsam), r.sonRet));
+    }
+  });
+  return bulgular;
+}
+
+export const YETKI_REDDI_ENGEL_BASLIGI = 'Yetki reddi serisindeki kişi durduruldu';
+
+export function kisiEngelDuyuruMetni(a: Pick<KisiEngelAdayi, 'sayi' | 'sureSn'>, kisiAdi: string | null): string {
+  return `${kisiAdi ?? 'Bilinmeyen kişi'} (${String(a.sayi)}); oturumları kapandı, ${String(a.sureSn / 60)} dakika giremez. Güvenlik Merkezi > Oturumlar ve kilitler > Otomatik engeller'den kaldırılabilir.`;
+}
+
+export const ENGEL_BASLIKLARI: Readonly<Record<CihazEngelKuralAdi, string>> = {
+  'adres-taramasi': 'Adres taraması yapan cihaz engellendi',
+  'cok-ad': 'Çok adla giriş deneyen cihazın girişi engellendi',
+};
+
+export function engelDuyuruMetni(a: Pick<CihazEngelAdayi, 'ip' | 'sayi' | 'sureSn'>): string {
+  return `${a.ip} (${String(a.sayi)}); ${String(a.sureSn / 60)} dakika. Güvenlik Merkezi > Oturumlar ve kilitler > Otomatik engeller'den kaldırılabilir.`;
+}
+
+// Genel istek sınırı (kural 4): sayım çekirdekte (cekirdek/istek-siniri.ts); tarama kipi oraya verir, aşımları buraya yazar.
+export const ISTEK_SINIRI_AYARI = 'guvenlik.engel-istek-siniri';
+
+export function istekSiniriDuyuruMetni(a: { ip: string | null; sayi: number }, kisiAdi: string | null): string {
+  return `${kisiAdi ?? a.ip ?? 'bilinmeyen kaynak'} (bir dakikada ${String(a.sayi)} istek); 1 dakika. Güvenlik Merkezi > Oturumlar ve kilitler > Otomatik engeller'den kaldırılabilir.`;
+}
+export const ISTEK_SINIRI_BASLIGI = 'İstek hızı sınırını aşan kaynak durduruldu';
+
+// Koruma maddesi: en az bir kural engelliyorsa açık; yalnız kaydediyorsa uyarı (engel yok, ölçüm var); hepsi kapalıysa kapalı.
+export function otomatikEngelMaddesi(kipler: readonly EngelKipi[], etkinEngel: number): KorumaDegeri {
+  const deger = `${String(etkinEngel)} etkin engel`;
+  if (kipler.includes('engelle')) {
+    return { durum: 'acik', deger, aciklama: 'Eşiği aşan kaynak süreyle engellenir; kayıtlı ortak cihaz, VPN aralığı ve son etkin yöneticinin cihazı cihaz engelinden muaftır.' };
+  }
+  if (kipler.includes('kaydet')) return { durum: 'uyari', deger, aciklama: 'Otomatik engel yalnız kaydediyor; engel uygulanmıyor.' };
+  return { durum: 'kapali', deger, aciklama: 'Otomatik engel kapalı; alarm yalnız duyurur.' };
 }
