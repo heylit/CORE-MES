@@ -18,9 +18,10 @@ const hatali = {
   hurdaNedeni: { ad: 'Çapak' }, hedefEmir: { emirNo: 'E-2' },
 };
 
-function sunucu(islemler: string[], g: { ilk?: unknown[]; hatali?: unknown[]; tpl?: Record<string, unknown>[] } = {}) {
+function sunucu(islemler: string[], g: { ilk?: unknown[]; hatali?: unknown[]; tpl?: Record<string, unknown>[]; frm?: Record<string, unknown>[] } = {}) {
   const yazmalar: { yol: string; govde: unknown }[] = [];
-  const degisiklikler = (g.tpl ?? []).map(({ _id, ...govde }, i) => ({ koleksiyon: 'tpl', kimlik: String(_id), govde, surum: i + 1 }));
+  const degisiklikler = [...(g.tpl ?? []).map((k) => ['tpl', k] as const), ...(g.frm ?? []).map((k) => ['frm', k] as const)]
+    .map(([koleksiyon, { _id, ...govde }], i) => ({ koleksiyon, kimlik: String(_id), govde, surum: i + 1 }));
   const f = vi.fn(async (adres: string, istek?: RequestInit) => {
     const yol = adres.replace(/^\/api/, '');
     if ((istek?.method ?? 'GET') !== 'GET') {
@@ -93,7 +94,7 @@ describe('kalite terminali sekmeleri', () => {
 });
 
 describe('kalite terminali formu (2196-2 a)', () => {
-  it('işaretli şablon adım adım doldurulur; "Hayır" açıklama ister; onaya istasyon ve işle gider', async () => {
+  it('işaretli şablon akışta doldurulur; "Hayır" açıklama ister; onaya istasyon ve işle gider', async () => {
     const { yazmalar } = sunucu(KM_ONAY, { tpl: [
       { _id: 't1', kod: 'KF-40', ad: 'Son kontrol', rev: '01', dsl: '# Yüzey\n? Çapak yok', terminal: true },
       { _id: 't2', kod: 'KF-41', ad: 'Masa formu', rev: '00', dsl: '# A\n? B' },
@@ -113,5 +114,117 @@ describe('kalite terminali formu (2196-2 a)', () => {
     expect(JSON.stringify(y.govde)).toContain('"durum":"Onay bekliyor"');
     expect(JSON.stringify(y.govde)).toContain('"bolum":"KAL · IE-2 Op 40"');
     expect(JSON.stringify(y.govde)).toContain('"0_0":"Uygunsuzluk var"');
+  });
+
+  // 4060-3 a: bütün bölümler açık akar; zorunlu alan denetimi tek tek kiptekiyle aynı; tuş takımı yalnız seçili sayı alanının altında.
+  const AKIS_DSL = '# Genel\nVardiya * | seçim: 1, 2\n# Kontrol\n? Tezgah temiz\n? Takım ömrü uygun\n# Ölçüm\nÇap * | sayı\nBoy * | sayı';
+  async function akisAc(frm?: Record<string, unknown>[]) {
+    sunucu(KM_ONAY, { tpl: [{ _id: 't1', kod: 'ORN-KF-07', ad: 'Proses kontrol', rev: '02', dsl: AKIS_DSL, terminal: true }], ...(frm ? { frm } : {}) });
+    ac();
+    fireEvent.click(await screen.findByRole('tab', { name: 'Formlar' }));
+    fireEvent.click((await screen.findAllByRole('button', { name: frm ? /ORN-KF-07 · Proses kontrol.*Taslak/ : /ORN-KF-07 · Proses kontrol.*adım/ }))[0]!);
+  }
+  const bolumTusu = (ad: RegExp) => within(screen.getByRole('navigation', { name: 'Form bölümleri' })).getByRole('button', { name: ad });
+  const vardiya = (v: string) => within(screen.getByRole('group', { name: 'Vardiya' })).getByRole('button', { name: v });
+  const tus = (alan: string, t: string) => fireEvent.click(within(screen.getByRole('group', { name: `${alan} tuşları` })).getByRole('button', { name: t }));
+  const ozeteGec = () => screen.getByRole('button', { name: /Özete geç/ }) as HTMLButtonElement;
+
+  it('akışta bütün bölümler aynı anda açıktır; yan liste bölümleri ve eksik sayısını gösterir', async () => {
+    await akisAc();
+    expect(screen.getByRole('radio', { name: 'Akış' }).getAttribute('aria-checked')).toBe('true');
+    for (const ad of ['Genel', 'Kontrol', 'Ölçüm']) expect(screen.getByRole('region', { name: ad })).toBeTruthy();
+    expect(screen.getByText('Tezgah temiz')).toBeTruthy();
+    expect(screen.getByText('Takım ömrü uygun')).toBeTruthy();
+    const yan = screen.getByRole('navigation', { name: 'Form bölümleri' });
+    expect(within(yan).getByRole('button', { name: /Kontrol.*2 eksik/ })).toBeTruthy();
+    expect(within(yan).getByRole('button', { name: /Ölçüm.*2 eksik/ })).toBeTruthy();
+    expect(screen.getByRole('status').textContent).toMatch(/^5 eksik · Genel: Vardiya zorunlu/);
+    fireEvent.click(within(yan).getByRole('button', { name: /Ölçüm/ }));
+    expect(within(yan).getByRole('button', { name: /Ölçüm/ }).getAttribute('aria-current')).toBe('step');
+  });
+
+  it('akışta "Özete geç" bütün zorunlular dolana kadar kapalıdır (tek tek kiptekiyle aynı denetim)', async () => {
+    await akisAc();
+    fireEvent.click(vardiya('1'));
+    const [ilk, ikinci] = screen.getAllByRole('radiogroup', { name: /Tezgah temiz|Takım ömrü uygun/ });
+    fireEvent.click(within(ilk!).getByRole('radio', { name: /Evet/ }));
+    fireEvent.click(within(ikinci!).getByRole('radio', { name: /Hayır/ }));
+    for (const t of ['2', '4']) tus('Çap', t);
+    fireEvent.click(screen.getByRole('button', { name: /Boy: boş/ }));
+    tus('Boy', '9');
+    expect(ozeteGec().disabled).toBe(true);
+    expect(screen.getByRole('status').textContent).toContain('Takım ömrü uygun');
+    fireEvent.click(screen.getByRole('button', { name: 'Uygunsuzluk var' }));
+    expect(ozeteGec().disabled).toBe(false);
+    expect(screen.queryByRole('status')).toBeNull();
+    fireEvent.click(ozeteGec());
+    expect(await screen.findByRole('button', { name: /Onaya gönder/ })).toBeTruthy();
+  });
+
+  it('tuş takımı yalnız seçili sayı alanının altındadır; başka alana dokununca oraya geçer', async () => {
+    await akisAc();
+    expect(screen.getAllByRole('group', { name: /tuşları$/ })).toHaveLength(1);
+    expect(screen.getByRole('group', { name: 'Çap tuşları' })).toBeTruthy();
+    tus('Çap', '7');
+    expect(screen.getByRole('button', { name: 'Çap: 7' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /Boy: boş/ }));
+    expect(screen.queryByRole('group', { name: 'Çap tuşları' })).toBeNull();
+    tus('Boy', '5');
+    expect(screen.getByRole('button', { name: 'Boy: 5' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Çap: 7' })).toBeTruthy();
+  });
+
+  it('"Tek tek sor" bugünkü adım adım kipi açar; yanıtlar kipler arasında korunur', async () => {
+    await akisAc();
+    fireEvent.click(vardiya('2'));
+    fireEvent.click(screen.getByRole('radio', { name: 'Tek tek sor' }));
+    expect(screen.queryByRole('navigation', { name: 'Form bölümleri' })).toBeNull();
+    expect(screen.getByText('1 / 5')).toBeTruthy();
+    expect(vardiya('2').getAttribute('aria-pressed')).toBe('true');
+    fireEvent.click(screen.getByRole('button', { name: /Sonraki/ }));
+    expect(screen.getByText('Tezgah temiz')).toBeTruthy();
+    expect(screen.queryByText('Takım ömrü uygun')).toBeNull();
+    fireEvent.click(screen.getByRole('radio', { name: 'Akış' }));
+    expect(screen.getByText('Takım ömrü uygun')).toBeTruthy();
+  });
+
+  it('yan listede bölüm durumu: eksikte boş, tamamda "ok", "Hayır" yanıtlıda "nok"', async () => {
+    await akisAc();
+    expect(bolumTusu(/Kontrol/).getAttribute('data-durum')).toBeNull();
+    const [ilk, ikinci] = screen.getAllByRole('radiogroup', { name: /Tezgah temiz|Takım ömrü uygun/ });
+    fireEvent.click(within(ilk!).getByRole('radio', { name: /Evet/ }));
+    fireEvent.click(within(ikinci!).getByRole('radio', { name: /Evet/ }));
+    expect(bolumTusu(/Kontrol/).getAttribute('data-durum')).toBe('ok');
+    fireEvent.click(within(ikinci!).getByRole('radio', { name: /Hayır/ }));
+    expect(bolumTusu(/Kontrol/).getAttribute('data-durum')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Uygunsuzluk var' }));
+    expect(bolumTusu(/Kontrol/).getAttribute('data-durum')).toBe('nok');
+    expect(bolumTusu(/Genel/).getAttribute('data-durum')).toBeNull();
+  });
+
+  it('"Eksiğe git" ilk eksiğin bölümünü etkin yapar; dokunulan bölüm de etkin olur', async () => {
+    await akisAc();
+    fireEvent.click(vardiya('1'));
+    for (const y of screen.getAllByRole('radiogroup', { name: /Tezgah temiz|Takım ömrü uygun/ })) fireEvent.click(within(y).getByRole('radio', { name: /Evet/ }));
+    expect(screen.getByRole('status').textContent).toMatch(/^2 eksik · Ölçüm/);
+    fireEvent.click(screen.getByRole('button', { name: /Eksiğe git/ }));
+    expect(bolumTusu(/Ölçüm/).getAttribute('aria-current')).toBe('step');
+    fireEvent.pointerDown(screen.getByText('Tezgah temiz'));
+    expect(bolumTusu(/Kontrol/).getAttribute('aria-current')).toBe('step');
+  });
+
+  it('taslaktan açılan form da akışla başlar; özette kip seçimi yoktur', async () => {
+    await akisAc([{ _id: 'f1', kod: 'ORN-KF-07', ad: 'Proses kontrol', durum: 'Taslak', dolduran: 'Deneme Kalite', tarih: '2026-12-02', veri: { '0_0': '2' }, liste: {}, listeNot: {} }]);
+    expect(screen.getByRole('radio', { name: 'Akış' }).getAttribute('aria-checked')).toBe('true');
+    expect(screen.getByRole('navigation', { name: 'Form bölümleri' })).toBeTruthy();
+    expect(vardiya('2').getAttribute('aria-pressed')).toBe('true');
+    fireEvent.click(screen.getAllByRole('radiogroup', { name: /Tezgah temiz/ })[0]!.querySelector('[role="radio"]')!);
+    fireEvent.click(within(screen.getByRole('radiogroup', { name: /Takım ömrü uygun/ })).getByRole('radio', { name: /Evet/ }));
+    tus('Çap', '7');
+    fireEvent.click(screen.getByRole('button', { name: /Boy: boş/ }));
+    tus('Boy', '8');
+    fireEvent.click(ozeteGec());
+    await screen.findByRole('button', { name: /Onaya gönder/ });
+    expect(screen.queryByRole('radiogroup', { name: 'Form düzeni' })).toBeNull();
   });
 });

@@ -36,7 +36,7 @@ export function FormAdimlari({ adimlar, icerik, degistir, sira, siraYaz, bitir }
   );
 }
 
-function Madde({ a, icerik, degistir }: { a: Extract<FormAdimi, { tur: 'madde' }>; icerik: FormIcerigi; degistir: (ic: FormIcerigi) => void }) {
+export function Madde({ a, icerik, degistir }: { a: Extract<FormAdimi, { tur: 'madde' }>; icerik: FormIcerigi; degistir: (ic: FormIcerigi) => void }) {
   const y = icerik.liste[a.anahtar] ?? '';
   const not = icerik.listeNot[a.anahtar] ?? '';
   const yaz = (yanit: string) => degistir({ ...icerik, liste: { ...icerik.liste, [a.anahtar]: yanit } });
@@ -65,7 +65,10 @@ function Madde({ a, icerik, degistir }: { a: Extract<FormAdimi, { tur: 'madde' }
   );
 }
 
-function Alan({ a, icerik, degistir }: { a: Extract<FormAdimi, { tur: 'alan' }>; icerik: FormIcerigi; degistir: (ic: FormIcerigi) => void }) {
+// Akışta (4060-3) sayı alanının tuş takımı yalnız seçili alanın altında açılır; tek tek kipte alan zaten tek başınadır.
+export function Alan({ a, icerik, degistir, sayiSec }: {
+  a: Extract<FormAdimi, { tur: 'alan' }>; icerik: FormIcerigi; degistir: (ic: FormIcerigi) => void; sayiSec?: { secili: boolean; sec: () => void };
+}) {
   const v = icerik.veri[a.anahtar];
   const yaz = (d: unknown) => degistir({ ...icerik, veri: { ...icerik.veri, [a.anahtar]: d } });
   const metin = typeof v === 'string' ? v : '';
@@ -74,8 +77,8 @@ function Alan({ a, icerik, degistir }: { a: Extract<FormAdimi, { tur: 'alan' }>;
     return (
       <>
         <p className="tc-kt-soru">{etiket}</p>
-        <DegerKutusu etiket={a.alan.etiket} deger={metin} secili />
-        <OndalikTuslar etiket={a.alan.etiket} deger={metin} degistir={yaz} />
+        <DegerKutusu etiket={a.alan.etiket} deger={metin} secili={sayiSec?.secili ?? true} {...(sayiSec ? { sec: sayiSec.sec } : {})} />
+        {!sayiSec || sayiSec.secili ? <OndalikTuslar etiket={a.alan.etiket} deger={metin} degistir={yaz} /> : null}
       </>
     );
   }
@@ -105,7 +108,7 @@ function Alan({ a, icerik, degistir }: { a: Extract<FormAdimi, { tur: 'alan' }>;
   );
 }
 
-function TabloAdimi({ a, icerik, degistir }: { a: Extract<FormAdimi, { tur: 'tablo' }>; icerik: FormIcerigi; degistir: (ic: FormIcerigi) => void }) {
+export function TabloAdimi({ a, icerik, degistir }: { a: Extract<FormAdimi, { tur: 'tablo' }>; icerik: FormIcerigi; degistir: (ic: FormIcerigi) => void }) {
   const anahtar = String(a.bolum);
   const satirlar = icerik.tablo[anahtar] ?? [{}];
   const [satir, satirYaz] = useState(0);
