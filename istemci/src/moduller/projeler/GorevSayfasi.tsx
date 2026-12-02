@@ -18,6 +18,7 @@ import './projeler.css';
 const OLAY_METNI: Record<GorevOlayi['olay'], string> = {
   ustlen: 'üstlendi', basla: 'başladı', bitti: 'bitirdi', onay: 'onayladı', geri: 'geri gönderdi',
   cevir: 'geri çevirdi', iptal: 'iptal etti',
+  sure: 'kabul süresi içinde başlatmadı; görev rolün havuzuna düştü',
 };
 const anMetni = (an: string): string => `${tarihMetni(an.slice(0, 10))} ${an.slice(11, 16)}`;
 const KANIT_TURU = 'image/jpeg,image/png,image/webp,application/pdf';
@@ -178,6 +179,9 @@ export function GorevSayfasi() {
             <span className="tc-prj-soluk"> · yedek: {atamaMetni(g.yedekKontrolKisiAd, g.yedekKontrolRolAd)}</span>
           )}
         </dd>
+        {g.kabulSon !== null && g.durum === 'yapilacak' && (
+          <><dt>Kabul</dt><dd><Rozet ton="uyari">Kabul için son gün {tarihMetni(g.kabulSon)}</Rozet></dd></>
+        )}
         <dt>Plan</dt><dd className="tc-prj-mono">{tarihMetni(g.planBaslangic)} – {tarihMetni(g.planBitis)}</dd>
         <dt>İlerleme</dt><dd><Ilerleme deger={g.ilerleme} /></dd>
         <dt>Kanıt</dt><dd>{kanitlar.length} dosya · {g.kanitZorunlu ? 'bitirmek için zorunlu' : 'zorunlu değil'}</dd>

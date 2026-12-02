@@ -15,7 +15,7 @@ const gorev = (ek: Partial<Gorev>): Gorev => ({
   planBaslangic: '2026-12-01', planBitis: '2099-12-03', gercekBaslangic: '2026-12-01', gercekBitis: null, ilerleme: 50, durum: 'suruyor',
   oncekiGorevId: null, asama: null, yapanRolId: null, yapanRolAd: null, kontrolKisiId: null, kontrolKisiAd: null, kontrolRolId: 2,
   kontrolRolAd: 'Kalite', yedekKontrolKisiId: null, yedekKontrolKisiAd: null, yedekKontrolRolId: null, yedekKontrolRolAd: null, onaylandi: false, hazirlikMaddesi: null,
-  kanitZorunlu: false, adimToplam: 2, adimYapilan: 1, surum: 4, ...ek,
+  kanitZorunlu: false, kabulSon: null, adimToplam: 2, adimYapilan: 1, surum: 4, ...ek,
 });
 const ayrinti = (g: Gorev, ek: Partial<GorevAyrintisiCevabi> = {}): GorevAyrintisiCevabi => ({
   gorev: g, proje: { id: 1, kod: 'PRJ.01', ad: 'Deneme projesi' },
@@ -142,6 +142,15 @@ describe('3458 görev sayfası', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Notu ekle' }));
     await waitFor(() => { expect(postlar(cagrilar)).toHaveLength(1); });
     expect(postlar(cagrilar)[0]).toMatchObject({ yol: '/projeler/gorevler/7/notlar', govde: { metin: 'Malzeme geldi' } });
+  });
+
+  it('4141-2: süresi dolan görev geçmişte yazılır; kişide bekleyen görevde kabul için son gün görünür', async () => {
+    sunucuKur(ayrinti(gorev({ kabulSon: '2026-12-05', durum: 'yapilacak' }), {
+      olaylar: [{ olay: 'sure', kisiAd: 'Deneme Yapan', gerekce: null, an: '2026-12-01T12:00:00+03:00' }],
+    }));
+    ac();
+    expect(await screen.findByText(/Deneme Yapan kabul süresi içinde başlatmadı; görev rolün havuzuna düştü/)).toBeTruthy();
+    expect(screen.getByText('Kabul için son gün 05.12.2026')).toBeTruthy();
   });
 
   it('3458-4 a: Geri çevir gerekçesiz gitmez; gerekçe ve sürümle gider; geçmişte gerekçesiyle görünür; izin yoksa düğme yok', async () => {

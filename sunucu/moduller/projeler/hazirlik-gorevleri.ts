@@ -3,7 +3,7 @@ import { bulunamadi, dogrulama, eskiSurum } from '#cekirdek/hata.ts';
 import { kisitKorumali } from '#cekirdek/kisit.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
 import type { HazirlikAtaGovdesi } from '#paylasilan/sozlesme/projeler.ts';
-import { ADIM_EN_COK, adimIlerlemesi, gorevAtamasiCoz, hedefYerleri, sablonTarihleri } from './kurallar.ts';
+import { ADIM_EN_COK, adimIlerlemesi, gorevAtamasiCoz, hedefYerleri, kabulSonu, sablonTarihleri } from './kurallar.ts';
 import { operasyonTipiUyar } from './kurallar.ts';
 import type { HedefYeri, HedefIsEmri, KalemSuzgeci } from './kurallar.ts';
 import { YONETIM_KISITLARI, atamaBildir, gorunenGorevIdleri, projeKilitle, secilenSablon } from './servis.ts';
@@ -36,6 +36,8 @@ interface DonmusKalem {
   adimlar?: readonly string[]; kanitZorunlu?: boolean;
   // 3611-1: öncesinde donan kalemde yoktur: süzgeçsiz (hepsi) sayılır.
   emirTurleri?: readonly string[]; operasyonTipleri?: readonly number[];
+  // 4141: öncesinde donan kalemde yoktur: süresiz sayılır.
+  kabulGun?: number | null;
 }
 const hazirlikKalemi = (k: unknown): k is DonmusKalem & { hazirlikMaddesi: string } =>
   typeof k === 'object' && k !== null && typeof (k as { hazirlikMaddesi?: unknown }).hazirlikMaddesi === 'string';
@@ -51,7 +53,7 @@ const kalemdenDonmus = (k: sorgular.SablonKalemiSatiri): DonmusKalem => ({
   ad: k.ad, aciklama: k.aciklama, asama: k.asama, dayanak: k.dayanak, gun: k.gun, sureGun: k.sure_gun, yapanKisiId: k.yapan_kisi_id, yapanRolId: k.yapan_rol_id,
   kontrolKisiId: k.kontrol_kisi_id, kontrolRolId: k.kontrol_rol_id, yedekKontrolKisiId: k.yedek_kontrol_kisi_id, yedekKontrolRolId: k.yedek_kontrol_rol_id,
   hazirlikMaddesi: k.hazirlik_maddesi, adimlar: k.adimlar, kanitZorunlu: k.kanit_zorunlu,
-  emirTurleri: k.emir_turleri, operasyonTipleri: k.operasyon_tipleri,
+  emirTurleri: k.emir_turleri, operasyonTipleri: k.operasyon_tipleri, kabulGun: k.kabul_gun,
 });
 
 // Kalemin bir emirde açacağı yerler (var olan görev olan yer hariç). Yeni biçimde (iş emirleri adım) emirde maddenin herhangi bir görevi
@@ -121,7 +123,7 @@ export async function hazirlikGorevleriAc(
           ? !denenen.has(anahtar)
           : await gorevVeAdimlar(db, k.adimlar ?? [], y.adimlar, await kisitKorumali(HAZIRLIK_KISITLARI, () => sorgular.hazirlikGoreviEkle(db, v.projeId, {
             kilometreTasiId: null, ad: `${k.ad} · ${y.ek}`.slice(0, 200).trimEnd(), aciklama: k.aciklama,
-            planBaslangic: t.planBaslangic, planBitis: t.planBitis, oncekiGorevId: null, asama: k.asama ?? madde.ad, ...gorevAtamasiCoz(k), yedekKontrolKisiId: k.yedekKontrolKisiId, yedekKontrolRolId: k.yedekKontrolRolId,
+            planBaslangic: t.planBaslangic, planBitis: t.planBitis, oncekiGorevId: null, asama: k.asama ?? madde.ad, ...gorevAtamasiCoz(k), kabulSon: kabulSonu(k, k.kabulGun, bugun), yedekKontrolKisiId: k.yedekKontrolKisiId, yedekKontrolRolId: k.yedekKontrolRolId,
             hazirlikMaddesi: k.hazirlikMaddesi, emriId: h.emriId, isEmriId: y.isEmriId, kanitZorunlu: k.kanitZorunlu ?? false,
           }, kisiId)));
         denenen.add(anahtar);

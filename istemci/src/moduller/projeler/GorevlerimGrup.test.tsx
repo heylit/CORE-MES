@@ -11,7 +11,7 @@ const satir = (id: number, ad: string, ek: Partial<GorevlerimSatiri> = {}): Gore
   id, kilometreTasiId: null, ad, aciklama: null, sorumluKisiId: null, sorumluAd: null, planBaslangic: '2026-11-01', planBitis: '2099-12-31',
   gercekBaslangic: null, gercekBitis: null, ilerleme: 0, durum: 'yapilacak', oncekiGorevId: null, asama: null, yapanRolId: 1, yapanRolAd: 'ORN-Rol-Depo',
   kontrolKisiId: null, kontrolKisiAd: null, kontrolRolId: null, kontrolRolAd: null, yedekKontrolKisiId: null, yedekKontrolKisiAd: null, yedekKontrolRolId: null,
-  yedekKontrolRolAd: null, onaylandi: false, hazirlikMaddesi: 'malzeme', kanitZorunlu: false, adimToplam: 5, adimYapilan: 0, surum: 1,
+  yedekKontrolRolAd: null, onaylandi: false, hazirlikMaddesi: 'malzeme', kanitZorunlu: false, kabulSon: null, adimToplam: 5, adimYapilan: 0, surum: 1,
   tur: 'rolume', projeId: 1, projeKod: 'ORN-PRJ-1', projeAd: 'ORN', izinler: { gorevi: false, kontrol: false } as unknown as GorevlerimSatiri['izinler'], kademe: null, ...ek,
 });
 
@@ -90,5 +90,14 @@ describe('Görevlerim emre göre gruplama (3611)', () => {
     ac([satir(1, 'Malzeme · ORN-EMIR-001'), satir(2, 'Aparat · ORN-EMIR-001')]);
     expect(await screen.findByText(/2 görev · 5 iş emri/)).toBeTruthy();
     expect(screen.queryByLabelText('Emre göre grupla')).toBeNull();
+  });
+
+  it('4141-2: kişide bekleyen süreli görevde kabul için son gün rozeti; başlatılmış görevde yok', async () => {
+    ac([
+      satir(21, 'Süreli görev', { hazirlikMaddesi: null, tur: 'bana', kabulSon: '2026-12-05' }),
+      satir(22, 'Başlamış görev', { hazirlikMaddesi: null, tur: 'bana', durum: 'suruyor', kabulSon: '2026-12-06' }),
+    ]);
+    expect((await screen.findAllByText(/Kabul için son gün 05\.12\.2026/)).length).toBeGreaterThan(0);
+    expect(screen.queryByText(/Kabul için son gün 06\.12\.2026/)).toBeNull();
   });
 });

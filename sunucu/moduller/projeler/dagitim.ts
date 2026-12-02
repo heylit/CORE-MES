@@ -4,7 +4,7 @@ import { kisitKorumali } from '#cekirdek/kisit.ts';
 import type { DagitCevabi, DagitilmamisCevabi, DagitimCevabi, DagitimSatiri, DagitVerisi } from '#paylasilan/sozlesme/projeler.ts';
 import { acilacakYerler, hazirlikGorevleriAc } from './hazirlik-gorevleri.ts';
 import type { HazirlikHedefi, HazirlikMaddeBilgisi } from './hazirlik-gorevleri.ts';
-import { PROJE_YOK, gorevAtamasiCoz, sablonTarihleri } from './kurallar.ts';
+import { PROJE_YOK, gorevAtamasiCoz, kabulSonu, sablonTarihleri } from './kurallar.ts';
 import type { KalemSuzgeci } from './kurallar.ts';
 import { YONETIM_KISITLARI, atamaBildir, rolKisiDenetle, projeKilitle, sablonUygula, secilenSablon } from './servis.ts';
 import type { SatirDuzeni } from './servis.ts';
@@ -53,7 +53,7 @@ export async function dagitimOnizleme(db: Db, projeId: number, sablonId: number 
       kalemId: k.id, ad: k.ad, aciklama: k.aciklama, asama: k.asama, hazirlikMaddesi: madde,
       hazirlikAd: madde === null ? null : hedefler?.maddeler.get(madde)?.ad ?? madde,
       yapanKisiId: k.yapan_kisi_id, yapanRolId: k.yapan_rol_id, kontrolKisiId: k.kontrol_kisi_id, kontrolRolId: k.kontrol_rol_id,
-      planBaslangic: t.planBaslangic, planBitis: t.planBitis, kanitZorunlu: k.kanit_zorunlu, adimlar: k.adimlar,
+      planBaslangic: t.planBaslangic, planBitis: t.planBitis, kanitZorunlu: k.kanit_zorunlu, adimlar: k.adimlar, kabulGun: k.kabul_gun,
       dogacak: madde === null ? 1 : hedefler === null ? null : await dogacakSayisi(db, madde, hedefler, k.adimlar.length > 0, { emirTurleri: k.emir_turleri, operasyonTipleri: k.operasyon_tipleri }),
     });
   }
@@ -100,7 +100,7 @@ export async function dagit(db: Db, kisiId: number, projeId: number, g: DagitVer
   for (const o of g.ozel) {
     const id = await kisitKorumali(YONETIM_KISITLARI, () => sorgular.gorevEkle(db, projeId, {
       kilometreTasiId: null, ad: o.ad, aciklama: null, planBaslangic: bugun < o.planBitis ? bugun : o.planBitis, planBitis: o.planBitis,
-      oncekiGorevId: null, asama: null, ...gorevAtamasiCoz(o), yedekKontrolKisiId: null, yedekKontrolRolId: null, kanitZorunlu: o.kanitZorunlu,
+      oncekiGorevId: null, asama: null, ...gorevAtamasiCoz(o), kabulSon: kabulSonu(o, o.kabulGun, bugun), yedekKontrolKisiId: null, yedekKontrolRolId: null, kanitZorunlu: o.kanitZorunlu,
     }, kisiId));
     if (id > 0) projeGorevi += 1;
     atamalar.push({ sorumluKisiId: o.yapanKisiId, yapanRolId: o.yapanKisiId === null ? o.yapanRolId : null });

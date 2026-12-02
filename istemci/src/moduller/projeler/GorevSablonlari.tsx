@@ -9,7 +9,7 @@ import { HazirlikAdimlari } from './HazirlikAdimlari.tsx';
 import { SuzgecAlanlari, suzgecOzeti, useOperasyonTipleri } from './Suzgec.tsx';
 import { anahtarlar } from './anahtarlar.ts';
 import {
-  AtamaSecimi, BOS_ROL_KISI, RolKisiSecimi, atamaCoz, atamaDegeri, rolKisiBos, rolKisiCoz, rolKisiDegeri, useAtamaSecenekleri, useRolKisiSecenekleri,
+  AtamaSecimi, BOS_ROL_KISI, RolKisiSecimi, atamaCoz, kabulGunCoz, kabulGunHatasi, atamaDegeri, rolKisiBos, rolKisiCoz, rolKisiDegeri, useAtamaSecenekleri, useRolKisiSecenekleri,
 } from './Atama.tsx';
 import type { RolKisi, RolKisiAdlari } from './Atama.tsx';
 import { SIKLIK_METNI, siklik, useHazirlikMaddeleri } from './hazirlik-maddeleri.ts';
@@ -102,6 +102,8 @@ interface KalemTaslagi {
   yapan: RolKisi; kontrol: RolKisi; yedek: string; onceki: number | null; hazirlik: string; kosul: KontrolKosulu;
   // 3458 dilim 2: yapılacaklar her satırda bir adım; görev dağıtılınca adımlarıyla ve kanıt kuralıyla açılır.
   adimlar: string; kanitZorunlu: boolean;
+  // 4141: kabul süresi (gün), metin; boş süre yok demektir.
+  kabulGun: string;
   // 3611-1: boş = hepsi.
   emirTurleri: readonly string[]; operasyonTipleri: readonly number[];
   adlar: { yapan: RolKisiAdlari; kontrol: RolKisiAdlari; yedek: string | null };
@@ -118,7 +120,7 @@ function taslaklar(sablon: Sablon | null, yeniAnahtar: () => number): KalemTasla
     kontrol: rolKisiDegeri(k.kontrolKisiId, k.kontrolRolId),
     yedek: atamaDegeri({ kisiId: k.yedekKontrolKisiId, rolId: k.yedekKontrolRolId }),
     onceki: k.oncekiSira === null ? null : anahtarlar[k.oncekiSira] ?? null,
-    hazirlik: k.hazirlikMaddesi ?? '', kosul: k.kontrolKosulu, adimlar: k.adimlar.join('\n'), kanitZorunlu: k.kanitZorunlu,
+    hazirlik: k.hazirlikMaddesi ?? '', kosul: k.kontrolKosulu, adimlar: k.adimlar.join('\n'), kanitZorunlu: k.kanitZorunlu, kabulGun: k.kabulGun === null ? '' : String(k.kabulGun),
     emirTurleri: k.emirTurleri, operasyonTipleri: k.operasyonTipleri,
     adlar: {
       yapan: { rol: k.yapanRolAd, kisi: k.yapanKisiAd }, kontrol: { rol: k.kontrolRolAd, kisi: k.kontrolKisiAd },
@@ -140,7 +142,7 @@ function govdeKalemi(k: KalemTaslagi, sira: Map<number, number>, emirDuzeyi: boo
     yapanKisiId: y.kisiId, yapanRolId: y.rolId, kontrolKisiId: c.kisiId, kontrolRolId: c.rolId, yedekKontrolKisiId: yd.kisiId, yedekKontrolRolId: yd.rolId,
     oncekiSira: k.onceki === null ? null : sira.get(k.onceki) ?? null,
     hazirlikMaddesi: k.hazirlik === '' ? null : k.hazirlik as SablonKalemiGovdesi['hazirlikMaddesi'],
-    kontrolKosulu: k.kosul, adimlar: adimSatirlari(k.adimlar), kanitZorunlu: k.kanitZorunlu,
+    kontrolKosulu: k.kosul, adimlar: adimSatirlari(k.adimlar), kanitZorunlu: k.kanitZorunlu, kabulGun: kabulGunCoz(k.yapan, k.kabulGun),
     // Madde seçilmemişse (proje başına görev) süzgeç anlamsızdır; boş gider.
     emirTurleri: k.hazirlik === '' ? [] : k.emirTurleri as SablonKalemiGovdesi['emirTurleri'],
     // Emir düzeyindeki maddede operasyon seçimi görünmez; gizli kalan seçim kaydedilmez.
@@ -199,7 +201,7 @@ function SablonFormu({ sablon, kapat }: { sablon: Sablon | null; kapat: () => vo
     acikYaz((a) => new Set(a).add(anahtar));
     kalemlerYaz((l) => [...l, {
       anahtar, ad: '', aciklama: '', asama: '', dayanak: 'baslangic', gun: '0', sureGun: '1', yapan: BOS_ROL_KISI, kontrol: BOS_ROL_KISI, yedek: '',
-      onceki: null, hazirlik: '', kosul: 'her-zaman', adimlar: '', kanitZorunlu: false, emirTurleri: [], operasyonTipleri: [], adlar: { yapan: BOS_ADLAR, kontrol: BOS_ADLAR, yedek: null },
+      onceki: null, hazirlik: '', kosul: 'her-zaman', adimlar: '', kanitZorunlu: false, kabulGun: '', emirTurleri: [], operasyonTipleri: [], adlar: { yapan: BOS_ADLAR, kontrol: BOS_ADLAR, yedek: null },
     }]);
   };
   // Örnek yalnız boş yeni şablonu doldurur; açık olmayan madde proje başına satıra döner.
@@ -229,7 +231,7 @@ function SablonFormu({ sablon, kapat }: { sablon: Sablon | null; kapat: () => vo
       anahtar: anahtarlar[i] ?? 0, ad: o.ad, aciklama: '', asama: o.asama, dayanak: o.dayanak, gun: String(o.gun), sureGun: String(o.sureGun),
       yapan: BOS_ROL_KISI, kontrol: BOS_ROL_KISI, yedek: '', onceki: o.onceki === null ? null : anahtarlar[o.onceki] ?? null,
       hazirlik: o.madde !== null && acikMaddeler.has(o.madde) ? o.madde : '', kosul: 'her-zaman', adimlar: o.adimlar.join('\n'),
-      kanitZorunlu: o.kanitZorunlu, emirTurleri: [], operasyonTipleri: [], adlar: { yapan: BOS_ADLAR, kontrol: BOS_ADLAR, yedek: null },
+      kanitZorunlu: o.kanitZorunlu, kabulGun: '', emirTurleri: [], operasyonTipleri: [], adlar: { yapan: BOS_ADLAR, kontrol: BOS_ADLAR, yedek: null },
     })));
   };
   const ilet = (o: FormEvent) => {
@@ -237,6 +239,8 @@ function SablonFormu({ sablon, kapat }: { sablon: Sablon | null; kapat: () => vo
     const sira = new Map(kalemler.map((k, i) => [k.anahtar, i]));
     const geri = kalemler.findIndex((k, i) => k.onceki !== null && (sira.get(k.onceki) ?? i) >= i);
     if (geri >= 0) { hataYaz(`${geri + 1}. görev: önceki görev listede bu görevden önce olmalı.`); return; }
+    const kabulHatali = kalemler.findIndex((k) => kabulGunHatasi(k.kabulGun) !== undefined && kabulGunCoz(k.yapan, '1') !== null);
+    if (kabulHatali >= 0) { hataYaz(`${kabulHatali + 1}. görev: kabul süresi 1 ile 30 gün arasında olmalı.`); return; }
     hataYaz(null);
     komut.mutate({ ad: ad.trim(), varsayilan, etkin: varsayilan || etkin, kalemler: kalemler.map((k) => govdeKalemi(k, sira, maddeListesi?.find((m) => m.kod === k.hazirlik)?.isEmriDuzeyi === false)) });
   };
@@ -319,7 +323,11 @@ function SablonFormu({ sablon, kapat }: { sablon: Sablon | null; kapat: () => vo
                   degisti={(d) => { degistir(k.anahtar, { emirTurleri: d.emirTurleri, operasyonTipleri: d.operasyonTipleri }); }}
                 />
               )}
-              <RolKisiSecimi tur="yapan" deger={k.yapan} adlar={k.adlar.yapan} veri={rolKisi} degistir={(d) => { degistir(k.anahtar, { yapan: d }); }} />
+              <RolKisiSecimi
+                tur="yapan" deger={k.yapan} adlar={k.adlar.yapan} veri={rolKisi}
+                kabul={{ gun: k.kabulGun, degistir: (g) => { degistir(k.anahtar, { kabulGun: g }); } }}
+                degistir={(d) => { degistir(k.anahtar, { yapan: d }); }}
+              />
               <RolKisiSecimi tur="kontrol" deger={k.kontrol} adlar={k.adlar.kontrol} veri={rolKisi} degistir={(d) => { degistir(k.anahtar, { kontrol: d }); }} />
               {!rolKisiBos(k.kontrol) && (
                 <AtamaSecimi

@@ -96,8 +96,13 @@ test.describe('yönetici', () => {
     await expect(kisi.locator('option').first()).toHaveText('Rolden herkes');
     await kisi.selectOption((await kisi.locator('option').nth(1).getAttribute('value')) ?? '');
     await expect(pencere.getByText(/Geri çevirirse .* rolünün havuzuna düşer/)).toBeVisible();
+    // 4141-2: rol ve kişi birlikteyken kabul süresi açılır; süre cümleye girer.
+    await pencere.getByLabel(/Kabul süresi/).fill('3');
+    await expect(pencere.getByText(/3 gün içinde başlatmazsa ya da geri çevirirse .* rolünün havuzuna düşer/)).toBeVisible();
     expect(await tasmaOlc(page)).toMatchObject({ belge: 0 });
-    await pencere.screenshot({ path: test.info().outputPath('sablon-rol-kisi.png') });
+    await pencere.screenshot({ path: test.info().outputPath('sablon-kabul-suresi.png') });
+    await kisi.selectOption('');
+    await expect(pencere.getByLabel(/Kabul süresi/), 'kişi kalkınca süre alanı kapanır').toHaveCount(0);
     await pencere.getByRole('button', { name: 'Vazgeç' }).click();
     expect(ag.yazmalar).toEqual([]);
     expect(ag.hatalar).toEqual([]);

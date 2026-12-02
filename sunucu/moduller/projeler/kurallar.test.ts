@@ -4,7 +4,7 @@ import { projeKoduSemasi, statuYazGovdesi } from '#paylasilan/sozlesme/projeler.
 import {
   BITTI_GERCEK_BITIS, FIRMA_PASIF, FIRMA_SIPARISTEN, FIRMA_YOK, GERCEK_BASLANGIC_GEREKLI, GERCEK_SIRASI, PROJE_KAPALI, SERBEST_STATU_KAPALI,
   BASLANGIC_TERMINDEN_SONRA, KAPALI_BAGLANMAZ, SIPARISSIZ_BAGLANMAZ, SIPARIS_ONAYSIZ, STATU_ETKIN_DEGIL, acilisBitisi, bitisBaglaReddi, STATU_YOK, TABAN_AYNI, aramaKalibi, butce, firmaReddi, gorevDurumuDuzelt, oncekiDonguVarMi,
-  ADIM_EN_COK, ROLDE_DEGIL, gorevAtamasiCoz, rolKisiReddi, hedefYerleri, projeAcikReddi, projeIlerlemesi, siparisFirmasiReddi, siparisReddi, statuReddi, tabanReddi, YENIDEN_ACMA_GEREKCESI, yenidenAcmaMi, yenidenAcmaReddi,
+  ADIM_EN_COK, ROLDE_DEGIL, gorevAtamasiCoz, kabulSonu, rolKisiReddi, hedefYerleri, projeAcikReddi, projeIlerlemesi, siparisFirmasiReddi, siparisReddi, statuReddi, tabanReddi, YENIDEN_ACMA_GEREKCESI, yenidenAcmaMi, yenidenAcmaReddi,
 } from './kurallar.ts';
 import {
   APQP_DURDU, DUR_ACIKLAMA, GECISTE_SART_YOK, KAPI_KARARI_YOK, KAPI_VERILMIS, ONCEKI_KAPI_GECILMEDI, SARTLI_ACIKLAMA, SARTLI_SART, SONRAKI_KAPI_GECERLI,
@@ -266,5 +266,15 @@ describe('4141 a şablonda rol ve rolden kişi', () => {
     assert.equal(rolKisiReddi(9, 3, new Set([7])), ROLDE_DEGIL);
     assert.equal(rolKisiReddi(9, null, new Set()), null);
     assert.equal(rolKisiReddi(null, 3, new Set()), null);
+  });
+});
+
+describe('4141-2 kabul süresi', () => {
+  test('son gün yalnız rol ve kişi birlikteyken ve süre verilmişse hesaplanır; ay sonunu geçer', () => {
+    assert.equal(kabulSonu({ yapanKisiId: 7, yapanRolId: 3 }, 3, '2026-12-02'), '2026-12-05');
+    assert.equal(kabulSonu({ yapanKisiId: 7, yapanRolId: 3 }, 30, '2026-12-15'), '2027-01-14');
+    assert.equal(kabulSonu({ yapanKisiId: 7, yapanRolId: null }, 3, '2026-12-02'), null, 'rolsüz kişide düşeceği havuz yok');
+    assert.equal(kabulSonu({ yapanKisiId: null, yapanRolId: 3 }, 3, '2026-12-02'), null, 'rol havuzundaki görevde süre yok');
+    assert.equal(kabulSonu({ yapanKisiId: 7, yapanRolId: 3 }, null, '2026-12-02'), null, 'boş süre: süre yok');
   });
 });

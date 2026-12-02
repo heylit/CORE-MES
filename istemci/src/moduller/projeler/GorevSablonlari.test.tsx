@@ -140,7 +140,7 @@ describe('3494-1 a: şablonlar ve matris sütunları tek ekranda', () => {
     const kalem = {
       id: 1, ad: 'CNC programı', aciklama: null, asama: null, dayanak: 'baslangic' as const, gun: 0, sureGun: 2, yapanKisiId: null, yapanKisiAd: null, yapanRolId: null, yapanRolAd: null,
       kontrolKisiId: null, kontrolKisiAd: null, kontrolRolId: null, kontrolRolAd: null, yedekKontrolKisiId: null, yedekKontrolKisiAd: null, yedekKontrolRolId: null, yedekKontrolRolAd: null,
-      oncekiSira: null, hazirlikMaddesi: 'cnc' as const, kontrolKosulu: 'her-zaman' as const, adimlar: [], kanitZorunlu: false, emirTurleri: ['fai' as const], operasyonTipleri: [9],
+      oncekiSira: null, hazirlikMaddesi: 'cnc' as const, kontrolKosulu: 'her-zaman' as const, adimlar: [], kanitZorunlu: false, kabulGun: null, emirTurleri: ['fai' as const], operasyonTipleri: [9],
     };
     const cagrilar = kur(['projeler.sablon-yaz'], { tipler: 403, sablonlar: [{ id: 1, ad: 'ORN-Şablon', varsayilan: false, etkin: true, guncelleme: null, surum: 1, kalemler: [kalem] }] });
     fireEvent.click(await screen.findByText('ORN-Şablon'));

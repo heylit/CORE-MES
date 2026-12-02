@@ -28,7 +28,7 @@ import {
   YENIDEN_ACILDI, gorevDurumuDuzelt, oncekiDonguVarMi, projeAcikReddi, projeIlerlemesi, siparisFirmasiReddi, siparisReddi, statuReddi,
   tabanReddi, yenidenAcmaMi, yenidenAcmaReddi,
   BASKASI_USTLENDI, KENDI_ISIN, KONTROLUN_DEGIL, SABLON_KAPALI, SABLON_YOK, SANA_ATANMADI, USTLENILEMEZ, baslaReddi, bitirSonucu, duzenlemeDurumReddi,
-  cevirReddi, gorevAtamasiCoz, gorevIzinleri, rolKisiReddi, gorevlerimTuru, iptalReddi, kendiGoreviMi, kontrolluMu, kontroldeAtamaReddi, kontrolReddi, sablonTarihleri, ustlenReddi,
+  cevirReddi, gorevAtamasiCoz, gorevIzinleri, kabulSonu, rolKisiReddi, gorevlerimTuru, iptalReddi, kendiGoreviMi, kontrolluMu, kontroldeAtamaReddi, kontrolReddi, sablonTarihleri, ustlenReddi,
   ADIM_EN_COK, ADIM_ISARETLI_SILINMEZ, HAZIRLIK_ADIMI_SILINMEZ, ADIM_SINIRI, ADIM_YOK, KANIT_AZAMI_BAYT, KANIT_TURLERI, KANIT_YOK, adimIlerlemesi, adimListesiReddi,
   icerikReddi, kanitKaydi, kanitReddi, enGecTermin, siparisCikarReddi, siparisEkleReddi,
 } from './kurallar.ts';
@@ -316,7 +316,7 @@ const gorevCevir = (g: GorevSatiri, a: Adlar): Gorev => ({
   kontrolRolId: g.kontrol_rol_id, kontrolRolAd: ad(a.roller, g.kontrol_rol_id),
   yedekKontrolKisiId: g.yedek_kontrol_kisi_id, yedekKontrolKisiAd: ad(a.kisiler, g.yedek_kontrol_kisi_id),
   yedekKontrolRolId: g.yedek_kontrol_rol_id, yedekKontrolRolAd: ad(a.roller, g.yedek_kontrol_rol_id),
-  onaylandi: g.onaylandi, hazirlikMaddesi: g.hazirlik_maddesi, kanitZorunlu: g.kanit_zorunlu,
+  onaylandi: g.onaylandi, hazirlikMaddesi: g.hazirlik_maddesi, kanitZorunlu: g.kanit_zorunlu, kabulSon: g.kabul_son,
   adimToplam: a.adimlar.get(g.id)?.toplam ?? 0, adimYapilan: a.adimlar.get(g.id)?.yapilan ?? 0, surum: g.surum,
 });
 const gorevKisileri = (g: GorevSatiri): number[] =>
@@ -918,7 +918,7 @@ async function sablonlariCevir(db: Db, satirlar: readonly SablonSatiri[]): Promi
         yedekKontrolRolId: k.yedek_kontrol_rol_id, yedekKontrolRolAd: ad(roller, k.yedek_kontrol_rol_id),
         oncekiSira: k.onceki_kalem_id === null ? null : sira.get(k.onceki_kalem_id) ?? null,
         hazirlikMaddesi: k.hazirlik_maddesi as Sablon['kalemler'][number]['hazirlikMaddesi'], kontrolKosulu: k.kontrol_kosulu,
-        adimlar: k.adimlar, kanitZorunlu: k.kanit_zorunlu, emirTurleri: k.emir_turleri as Sablon['kalemler'][number]['emirTurleri'], operasyonTipleri: k.operasyon_tipleri,
+        adimlar: k.adimlar, kanitZorunlu: k.kanit_zorunlu, kabulGun: k.kabul_gun, emirTurleri: k.emir_turleri as Sablon['kalemler'][number]['emirTurleri'], operasyonTipleri: k.operasyon_tipleri,
       })),
     };
   });
@@ -986,7 +986,7 @@ export async function sablonDuzenle(db: Db, kisiId: number, id: number, g: Sablo
 // Dağıtımda bir şablon satırının değişen yanları (3458 dilim 2). Verilmeyen satır şablondaki hâliyle dağıtılır.
 export interface SatirDuzeni {
   dahil: boolean; yapanKisiId: number | null; yapanRolId: number | null; kontrolKisiId: number | null; kontrolRolId: number | null;
-  planBitis: string; kanitZorunlu: boolean;
+  planBitis: string; kanitZorunlu: boolean; kabulGun: number | null;
 }
 
 // Şablon projeye uygulanır: hazırlık maddesine bağlı olmayan kalemler proje görevi olur (hazırlık kalemleri emir açılınca, 3269-B).
@@ -1008,7 +1008,7 @@ export async function sablonUygula(
     return [{
       ...k, yapan_kisi_id: d.yapanKisiId, yapan_rol_id: d.yapanRolId, kontrol_kisi_id: d.kontrolKisiId, kontrol_rol_id: d.kontrolRolId,
       yedek_kontrol_kisi_id: kontrolYok ? null : k.yedek_kontrol_kisi_id, yedek_kontrol_rol_id: kontrolYok ? null : k.yedek_kontrol_rol_id,
-      kanit_zorunlu: d.kanitZorunlu, planBitis: d.planBitis,
+      kanit_zorunlu: d.kanitZorunlu, kabul_gun: d.kabulGun, planBitis: d.planBitis,
     }];
   });
   const bugun = await sorgular.bugun(db);
@@ -1025,6 +1025,7 @@ export async function sablonUygula(
       ...gorevAtamasiCoz({ yapanKisiId: k.yapan_kisi_id, yapanRolId: k.yapan_rol_id, kontrolKisiId: k.kontrol_kisi_id, kontrolRolId: k.kontrol_rol_id }),
       yedekKontrolKisiId: k.yedek_kontrol_kisi_id, yedekKontrolRolId: k.yedek_kontrol_rol_id,
       kanitZorunlu: k.kanit_zorunlu,
+      kabulSon: kabulSonu({ yapanKisiId: k.yapan_kisi_id, yapanRolId: k.yapan_rol_id }, k.kabul_gun, bugun),
     }, kisiId));
     await sorgular.adimlariEkle(db, id, k.adimlar);
     gorevIdleri.set(k.id, id);
@@ -1043,7 +1044,7 @@ const kalemDonmus = (k: SablonKalemiSatiri): Record<string, unknown> => ({
   kalemId: k.id, sira: k.sira, ad: k.ad, aciklama: k.aciklama, asama: k.asama, dayanak: k.dayanak, gun: k.gun, sureGun: k.sure_gun,
   yapanKisiId: k.yapan_kisi_id, yapanRolId: k.yapan_rol_id, kontrolKisiId: k.kontrol_kisi_id, kontrolRolId: k.kontrol_rol_id,
   yedekKontrolKisiId: k.yedek_kontrol_kisi_id, yedekKontrolRolId: k.yedek_kontrol_rol_id, oncekiKalemId: k.onceki_kalem_id,
-  hazirlikMaddesi: k.hazirlik_maddesi, kontrolKosulu: k.kontrol_kosulu, adimlar: k.adimlar, kanitZorunlu: k.kanit_zorunlu,
+  hazirlikMaddesi: k.hazirlik_maddesi, kontrolKosulu: k.kontrol_kosulu, adimlar: k.adimlar, kanitZorunlu: k.kanit_zorunlu, kabulGun: k.kabul_gun,
   emirTurleri: k.emir_turleri, operasyonTipleri: k.operasyon_tipleri,
 });
 
@@ -1106,4 +1107,15 @@ export async function projeAdlari(db: Db, idler: number[]): Promise<Map<number, 
 // Siparişin projeleri (176 a): açılış sırasıyla; projesi olmayan siparişte boş dizi.
 export async function siparisinProjeleri(db: Db, siparisId: number): Promise<ProjeOzeti[]> {
   return (await sorgular.siparisProjeleri(db, siparisId)).map(ozetle);
+}
+
+// 4141: kabul süresi dolan görev rolün havuzuna düşer; geçmişe süresi dolan kişiyle 'sure' olayı yazılır, roldekilere atama bildirimi
+// gider (süresi dolan kişi hariç). Zamanlayıcı 15 dakikada bir, kendi transaction'ında çağırır.
+export async function kabulSuresiDolanlariDusur(db: Db): Promise<number> {
+  const dolanlar = await sorgular.kabulSuresiDolanlar(db);
+  for (const s of dolanlar) {
+    await sorgular.gorevOlayiEkle(db, s.id, 'sure', s.kisi_id, null);
+    await atamaBildir(db, s.proje_id, [{ sorumluKisiId: null, yapanRolId: s.rol_id }], s.kisi_id, s.id);
+  }
+  return dolanlar.length;
 }

@@ -224,6 +224,12 @@ export function gorevAtamasiCoz(a: SablonAtamasi): {
     kontrolKisiId: a.kontrolKisiId, kontrolRolId: a.kontrolKisiId !== null ? null : a.kontrolRolId,
   };
 }
+// 4141: kabul süresi yalnız rol ve rolden kişi birlikte seçiliyken işler; son gün açılış günü + gün (takvim günü). Kişi bu gün bitene
+// kadar başlatmazsa görev rolün havuzuna düşer.
+export function kabulSonu(a: Pick<SablonAtamasi, 'yapanKisiId' | 'yapanRolId'>, kabulGun: number | null | undefined, bugun: string): string | null {
+  if (kabulGun === null || kabulGun === undefined || a.yapanKisiId === null || a.yapanRolId === null) return null;
+  return tarihEkle(bugun, kabulGun);
+}
 export const ROLDE_DEGIL = 'Seçilen kişi seçilen rolde değil; rolden bir kişi seçin ya da kişiyi boş bırakın.';
 // Rol ve kişi birlikte seçiliyse kişi o rolde olmalı (kayıt anında; sonradan rolden çıkarsa görev yine kişidedir).
 export function rolKisiReddi(kisiId: number | null, rolId: number | null, roldekiler: ReadonlySet<number>): string | null {

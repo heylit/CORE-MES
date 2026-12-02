@@ -5,7 +5,7 @@ import type { DagitCevabi, DagitGovdesi, DagitimCevabi, DagitimSatiri } from '#p
 import { Dugme, DurumKutusu, Girdi, IsaretKutusu, Kart, Rozet, Secim } from '../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { anahtarlar } from './anahtarlar.ts';
-import { BOS_ROL_KISI, RolKisiSecimi, rolKisiBos, rolKisiCoz, rolKisiDegeri, useRolKisiSecenekleri } from './Atama.tsx';
+import { BOS_ROL_KISI, RolKisiSecimi, kabulGunCoz, kabulGunHatasi, rolKisiBos, rolKisiCoz, rolKisiDegeri, useRolKisiSecenekleri } from './Atama.tsx';
 import type { RolKisi, RolKisiAdlari } from './Atama.tsx';
 import { SIKLIK_METNI, siklik, useHazirlikMaddeleri } from './hazirlik-maddeleri.ts';
 import { EksikEmirGorevleri } from './ProjeHazirlik.tsx';
@@ -13,8 +13,8 @@ import { useIstekKimligi } from './komut.ts';
 import './projeler.css';
 
 // Satırın ekranda düzenlenen hâli; yapan ve kontrol eden rol ve (isteğe bağlı) o rolden kişidir (4141 a).
-interface Duzen { dahil: boolean; yapan: RolKisi; kontrol: RolKisi; planBitis: string; kanitZorunlu: boolean }
-interface Ozel { anahtar: number; ad: string; yapan: RolKisi; kontrol: RolKisi; planBitis: string; kanitZorunlu: boolean }
+interface Duzen { dahil: boolean; yapan: RolKisi; kontrol: RolKisi; planBitis: string; kanitZorunlu: boolean; kabulGun: string }
+interface Ozel { anahtar: number; ad: string; yapan: RolKisi; kontrol: RolKisi; planBitis: string; kanitZorunlu: boolean; kabulGun: string }
 const ADSIZ: RolKisiAdlari = { rol: null, kisi: null };
 
 const ilkDuzen = (s: DagitimSatiri): Duzen => ({
@@ -23,6 +23,7 @@ const ilkDuzen = (s: DagitimSatiri): Duzen => ({
   kontrol: rolKisiDegeri(s.kontrolKisiId, s.kontrolRolId),
   planBitis: s.planBitis,
   kanitZorunlu: s.kanitZorunlu,
+  kabulGun: s.kabulGun === null ? '' : String(s.kabulGun),
 });
 const atamaAlanlari = (yapan: RolKisi, kontrol: RolKisi) => {
   const y = rolKisiCoz(yapan);
@@ -88,7 +89,7 @@ export function GorevDagit() {
     ozelYaz((l) => l.map((o) => (o.anahtar === anahtar ? { ...o, ...parca } : o)));
   };
   const ozelEkle = () => {
-    ozelYaz((l) => [...l, { anahtar: sayac, ad: '', yapan: BOS_ROL_KISI, kontrol: BOS_ROL_KISI, planBitis: d.satirlar[0]?.planBitis ?? '', kanitZorunlu: false }]);
+    ozelYaz((l) => [...l, { anahtar: sayac, ad: '', yapan: BOS_ROL_KISI, kontrol: BOS_ROL_KISI, planBitis: d.satirlar[0]?.planBitis ?? '', kanitZorunlu: false, kabulGun: '' }]);
     sayacYaz((n) => n + 1);
   };
 
@@ -97,6 +98,9 @@ export function GorevDagit() {
   const hazirlikSayisi = dahil.reduce((t, s) => t + (s.hazirlikMaddesi === null ? 0 : s.dogacak ?? 0), 0);
   const secilenDagitildi = d.sablonlar.find((x) => x.id === d.sablonId)?.dagitildi === true;
   const ozelEksik = ozel.some((o) => o.ad.trim() === '' || o.planBitis === '');
+  // 4141: geçersiz kabul süresi (1-30 dışı) olan satır varken dağıt kapalıdır; alan hatayı kendisi gösterir.
+  const kabulHatali = dahil.some((s) => kabulGunHatasi(satirDuzeni(s).kabulGun) !== undefined && kabulGunCoz(satirDuzeni(s).yapan, '1') !== null)
+    || ozel.some((o) => kabulGunHatasi(o.kabulGun) !== undefined && kabulGunCoz(o.yapan, '1') !== null);
   const bos = (d.sablonId === null || secilenDagitildi || dahil.length === 0) && ozel.length === 0;
 
   const gonder = () => {
@@ -106,10 +110,10 @@ export function GorevDagit() {
       ...(sablonVar ? {
         satirlar: d.satirlar.map((s) => {
           const x = satirDuzeni(s);
-          return { kalemId: s.kalemId, dahil: x.dahil, ...atamaAlanlari(x.yapan, x.kontrol), planBitis: x.planBitis, kanitZorunlu: x.kanitZorunlu };
+          return { kalemId: s.kalemId, dahil: x.dahil, ...atamaAlanlari(x.yapan, x.kontrol), planBitis: x.planBitis, kanitZorunlu: x.kanitZorunlu, kabulGun: kabulGunCoz(x.yapan, x.kabulGun) };
         }),
       } : {}),
-      ozel: ozel.map((o) => ({ ad: o.ad.trim(), ...atamaAlanlari(o.yapan, o.kontrol), planBitis: o.planBitis, kanitZorunlu: o.kanitZorunlu })),
+      ozel: ozel.map((o) => ({ ad: o.ad.trim(), ...atamaAlanlari(o.yapan, o.kontrol), planBitis: o.planBitis, kanitZorunlu: o.kanitZorunlu, kabulGun: kabulGunCoz(o.yapan, o.kabulGun) })),
     });
   };
   const sablonSecenekleri = d.sablonlar.map((x) => ({
@@ -161,7 +165,7 @@ export function GorevDagit() {
                       </div>
                       {x.dahil && (
                         <div className="tc-prj-dagit-alanlar">
-                          <RolKisiSecimi tur="yapan" deger={x.yapan} adlar={ADSIZ} veri={atama} degistir={(y) => { degistir(s, { yapan: y }); }} />
+                          <RolKisiSecimi tur="yapan" deger={x.yapan} adlar={ADSIZ} veri={atama} kabul={{ gun: x.kabulGun, degistir: (g) => { degistir(s, { kabulGun: g }); } }} degistir={(y) => { degistir(s, { yapan: y }); }} />
                           <RolKisiSecimi tur="kontrol" deger={x.kontrol} adlar={ADSIZ} veri={atama} degistir={(y) => { degistir(s, { kontrol: y }); }} />
                           {s.hazirlikMaddesi === null
                             ? <Girdi etiket="Bitiş" type="date" required value={x.planBitis} onChange={(e) => { degistir(s, { planBitis: e.target.value }); }} />
@@ -183,7 +187,7 @@ export function GorevDagit() {
                 <li key={o.anahtar} className="tc-prj-dagit-satir">
                   <div className="tc-prj-dagit-alanlar">
                     <Girdi etiket="Görev adı" required maxLength={200} value={o.ad} onChange={(e) => { ozelDegistir(o.anahtar, { ad: e.target.value }); }} />
-                    <RolKisiSecimi tur="yapan" deger={o.yapan} adlar={ADSIZ} veri={atama} degistir={(y) => { ozelDegistir(o.anahtar, { yapan: y }); }} />
+                    <RolKisiSecimi tur="yapan" deger={o.yapan} adlar={ADSIZ} veri={atama} kabul={{ gun: o.kabulGun, degistir: (g) => { ozelDegistir(o.anahtar, { kabulGun: g }); } }} degistir={(y) => { ozelDegistir(o.anahtar, { yapan: y }); }} />
                     <RolKisiSecimi tur="kontrol" deger={o.kontrol} adlar={ADSIZ} veri={atama} degistir={(y) => { ozelDegistir(o.anahtar, { kontrol: y }); }} />
                     <Girdi etiket="Bitiş" type="date" required value={o.planBitis} onChange={(e) => { ozelDegistir(o.anahtar, { planBitis: e.target.value }); }} />
                     <IsaretKutusu etiket="Kanıt ister" checked={o.kanitZorunlu} onChange={(e) => { ozelDegistir(o.anahtar, { kanitZorunlu: e.target.checked }); }} />
@@ -208,7 +212,7 @@ export function GorevDagit() {
             </span>
             <div className="tc-prj-gorunum">
               <Dugme onClick={() => { void yonlendir(`/projeler/${String(projeId)}`); }} disabled={dagit.isPending}>Şimdi değil</Dugme>
-              <Dugme tur="birincil" simge="users" disabled={bos || ozelEksik} yukleniyor={dagit.isPending} onClick={gonder}>Dağıt</Dugme>
+              <Dugme tur="birincil" simge="users" disabled={bos || ozelEksik || kabulHatali} yukleniyor={dagit.isPending} onClick={gonder}>Dağıt</Dugme>
             </div>
           </div>
           {dagit.isError && <p className="tc-prj-hata" role="alert">{hataIletisi(dagit.error, 'Görevler dağıtılamadı')}</p>}

@@ -14,7 +14,7 @@ const PLANLAMA: Kullanici = { id: 3, ad: 'Deneme Planlama', islemler: ['sayfa.pr
 const satir = (ek: Partial<DagitimSatiri>): DagitimSatiri => ({
   kalemId: 1, ad: 'Başlangıç toplantısı', aciklama: null, asama: null, hazirlikMaddesi: null, hazirlikAd: null,
   yapanKisiId: null, yapanRolId: 5, kontrolKisiId: null, kontrolRolId: null, planBaslangic: '2026-12-01', planBitis: '2026-12-02',
-  kanitZorunlu: false, adimlar: [], dogacak: 1, ...ek,
+  kanitZorunlu: false, kabulGun: null, adimlar: [], dogacak: 1, ...ek,
 });
 const cevap = (ek: Partial<DagitimCevabi> = {}): DagitimCevabi => ({
   proje: { id: 4, kod: 'ORN-PRJ-1', ad: 'Deneme projesi', aktif: true },
@@ -89,6 +89,9 @@ describe('3458-2 a Görevleri dağıt', () => {
     // 4141 a: satırın rolü kalır, o rolden kişi de seçilir.
     fireEvent.change(within(ikinci).getByLabelText(/^Yapan kişi/), { target: { value: '8' } });
     fireEvent.change(within(ikinci).getByLabelText(/^Kontrol eden kişi/), { target: { value: '8' } });
+    // 4141-2: rol ve kişi birlikteyken kabul süresi açılır; üçüncü satırda kişi yok, alan yok.
+    fireEvent.change(within(ikinci).getByLabelText(/Kabul süresi/), { target: { value: '4' } });
+    expect(within(within(liste).getAllByRole('listitem')[2]!).queryByLabelText(/Kabul süresi/)).toBeNull();
     fireEvent.change(within(ikinci).getByLabelText(/^Bitiş/), { target: { value: '2026-12-10' } });
 
     fireEvent.click(screen.getByRole('button', { name: 'Bu işe özel görev ekle' }));
@@ -106,8 +109,8 @@ describe('3458-2 a Görevleri dağıt', () => {
       sablonId: 2,
       satirlar: [
         { kalemId: 1, dahil: false },
-        { kalemId: 2, dahil: true, yapanRolId: 5, yapanKisiId: 8, kontrolKisiId: 8, kontrolRolId: null, planBitis: '2026-12-10', kanitZorunlu: true },
-        { kalemId: 3, dahil: true, yapanRolId: 5 },
+        { kalemId: 2, dahil: true, yapanRolId: 5, yapanKisiId: 8, kontrolKisiId: 8, kontrolRolId: null, planBitis: '2026-12-10', kanitZorunlu: true, kabulGun: 4 },
+        { kalemId: 3, dahil: true, yapanRolId: 5, kabulGun: null },
       ],
       ozel: [{ ad: 'Müşteri ile ölçü teyidi', yapanKisiId: null, yapanRolId: null, planBitis: '2026-12-02', kanitZorunlu: false }],
     });

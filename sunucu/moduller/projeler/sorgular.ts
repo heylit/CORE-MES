@@ -344,12 +344,12 @@ export interface GorevSatiri {
   onceki_gorev_id: number | null; surum: number;
   asama: string | null; yapan_rol_id: number | null; kontrol_kisi_id: number | null; kontrol_rol_id: number | null;
   yedek_kontrol_kisi_id: number | null; yedek_kontrol_rol_id: number | null; onaylandi: boolean; hazirlik_maddesi: string | null;
-  kanit_zorunlu: boolean; olusturan_id: number;
+  kanit_zorunlu: boolean; olusturan_id: number; kabul_son: string | null;
 }
 const GOREV_SUTUNLARI = [
   'id', 'proje_id', 'kilometre_tasi_id', 'ad', 'aciklama', 'sorumlu_kisi_id', 'plan_baslangic', 'plan_bitis', 'gercek_baslangic', 'gercek_bitis',
   'ilerleme', 'durum', 'onceki_gorev_id', 'surum', 'asama', 'yapan_rol_id', 'kontrol_kisi_id', 'kontrol_rol_id', 'yedek_kontrol_kisi_id',
-  'yedek_kontrol_rol_id', 'onaylandi', 'hazirlik_maddesi', 'kanit_zorunlu', 'olusturan_id',
+  'yedek_kontrol_rol_id', 'onaylandi', 'hazirlik_maddesi', 'kanit_zorunlu', 'olusturan_id', 'kabul_son',
 ] as const;
 const GOREV_ALANLARI = GOREV_SUTUNLARI.join(', ');
 const GOREV_SECIMI = `SELECT ${GOREV_ALANLARI} FROM projeler_gorev`;
@@ -383,17 +383,19 @@ export interface GorevAlanlari {
   kanitZorunlu?: boolean | undefined;
   // 4141 a: rol ve kişi birlikte seçilen görevde rol; kişi geri çevirince görev bu rolün havuzuna düşer.
   ustlenilenRolId?: number | null | undefined;
+  // 4141: kişi bu güne kadar başlatmazsa görev üstlenilen rolün havuzuna düşer (yalnız ustlenilenRolId ile).
+  kabulSon?: string | null | undefined;
 }
 
 export async function gorevEkle(db: Db, projeId: number, g: GorevAlanlari, kisiId: number): Promise<number> {
   const satir = await db.tek<{ id: number }>(
     `INSERT INTO projeler_gorev (proje_id, kilometre_tasi_id, ad, aciklama, sorumlu_kisi_id, plan_baslangic, plan_bitis, onceki_gorev_id, olusturan_id,
                                  asama, yapan_rol_id, kontrol_kisi_id, kontrol_rol_id, yedek_kontrol_kisi_id, yedek_kontrol_rol_id, kanit_zorunlu,
-                                 ustlenilen_rol_id)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17) RETURNING id`,
+                                 ustlenilen_rol_id, kabul_son)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18) RETURNING id`,
     [projeId, g.kilometreTasiId, g.ad, g.aciklama, g.sorumluKisiId, g.planBaslangic, g.planBitis, g.oncekiGorevId, kisiId,
       g.asama, g.yapanRolId, g.kontrolKisiId, g.kontrolRolId, g.yedekKontrolKisiId, g.yedekKontrolRolId, g.kanitZorunlu ?? false,
-      g.ustlenilenRolId ?? null],
+      g.ustlenilenRolId ?? null, g.kabulSon ?? null],
   );
   if (satir === null) throw new Error('Görev eklenemedi');
   return satir.id;
@@ -410,7 +412,8 @@ export function gorevGuncelle(
             gercek_baslangic = $9, gercek_bitis = $10, ilerleme = $11, durum = $12, guncelleyen_id = $13, guncelleme = now(), surum = surum + 1,
             asama = $15, yapan_rol_id = $16, kontrol_kisi_id = $17, kontrol_rol_id = $18, yedek_kontrol_kisi_id = $19, yedek_kontrol_rol_id = $20,
             onaylandi = onaylandi AND $12 = 'bitti', kanit_zorunlu = COALESCE($21, kanit_zorunlu),
-            ustlenilen_rol_id = CASE WHEN sorumlu_kisi_id IS NOT DISTINCT FROM $5::int AND $16::int IS NULL THEN ustlenilen_rol_id END
+            ustlenilen_rol_id = CASE WHEN sorumlu_kisi_id IS NOT DISTINCT FROM $5::int AND $16::int IS NULL THEN ustlenilen_rol_id END,
+            kabul_son = CASE WHEN sorumlu_kisi_id IS NOT DISTINCT FROM $5::int AND $16::int IS NULL AND $12 = 'yapilacak' THEN kabul_son END
       WHERE id = $1 AND surum = $14 RETURNING id`,
     [id, g.kilometreTasiId, g.ad, g.aciklama, g.sorumluKisiId, g.planBaslangic, g.planBitis, g.oncekiGorevId,
       g.gercekBaslangic, g.gercekBitis, g.ilerleme, g.durum, kisiId, surum,
@@ -438,7 +441,7 @@ export function gorevUstlen(db: Db, id: number, kisiId: number, surum: number): 
 
 export function gorevBasla(db: Db, id: number, kisiId: number, surum: number): Promise<{ id: number } | null> {
   return db.tek<{ id: number }>(
-    `UPDATE projeler_gorev SET durum = 'suruyor', gercek_baslangic = COALESCE(gercek_baslangic, current_date),
+    `UPDATE projeler_gorev SET durum = 'suruyor', gercek_baslangic = COALESCE(gercek_baslangic, current_date), kabul_son = NULL,
             guncelleyen_id = $2, guncelleme = now(), surum = surum + 1
       WHERE id = $1 AND surum = $3 RETURNING id`,
     [id, kisiId, surum],
@@ -512,7 +515,7 @@ export function gorevGeriGonder(db: Db, id: number, kisiId: number, surum: numbe
 // Durum ve ilerleme olduğu gibi kalır (sürüyorsa yeni yapan sürdürür).
 export function gorevGeriCevir(db: Db, id: number, kisiId: number, surum: number): Promise<{ yapan_rol_id: number | null } | null> {
   return db.tek<{ yapan_rol_id: number | null }>(
-    `UPDATE projeler_gorev SET sorumlu_kisi_id = NULL, yapan_rol_id = ustlenilen_rol_id, ustlenilen_rol_id = NULL,
+    `UPDATE projeler_gorev SET sorumlu_kisi_id = NULL, yapan_rol_id = ustlenilen_rol_id, ustlenilen_rol_id = NULL, kabul_son = NULL,
             guncelleyen_id = $2, guncelleme = now(), surum = surum + 1
       WHERE id = $1 AND surum = $3 AND sorumlu_kisi_id = $2 RETURNING yapan_rol_id`,
     [id, kisiId, surum],
@@ -607,12 +610,14 @@ export interface SablonKalemiSatiri {
   sure_gun: number; yapan_rol_id: number | null; yapan_kisi_id: number | null; kontrol_rol_id: number | null; kontrol_kisi_id: number | null;
   yedek_kontrol_rol_id: number | null; yedek_kontrol_kisi_id: number | null; onceki_kalem_id: number | null; hazirlik_maddesi: string | null;
   kontrol_kosulu: 'her-zaman' | 'yeni-revize'; adimlar: string[]; kanit_zorunlu: boolean; emir_turleri: string[]; operasyon_tipleri: number[];
+  kabul_gun: number | null;
 }
 export function sablonKalemleri(db: Db, sablonIdleri: readonly number[]): Promise<SablonKalemiSatiri[]> {
   if (sablonIdleri.length === 0) return Promise.resolve([]);
   return db.sorgu<SablonKalemiSatiri>(
     `SELECT id, sablon_id, sira, ad, aciklama, asama, dayanak, gun, sure_gun, yapan_rol_id, yapan_kisi_id, kontrol_rol_id, kontrol_kisi_id,
-            yedek_kontrol_rol_id, yedek_kontrol_kisi_id, onceki_kalem_id, hazirlik_maddesi, kontrol_kosulu, adimlar, kanit_zorunlu, emir_turleri, operasyon_tipleri
+            yedek_kontrol_rol_id, yedek_kontrol_kisi_id, onceki_kalem_id, hazirlik_maddesi, kontrol_kosulu, adimlar, kanit_zorunlu, emir_turleri, operasyon_tipleri,
+            kabul_gun
        FROM projeler_gorev_sablon_kalemi WHERE sablon_id = ANY($1::int[]) ORDER BY sablon_id, sira, id`,
     [sablonIdleri],
   );
@@ -649,16 +654,16 @@ export interface KalemAlanlari {
   ad: string; aciklama: string | null; asama: string | null; dayanak: string; gun: number; sureGun: number; yapanRolId: number | null;
   yapanKisiId: number | null; kontrolRolId: number | null; kontrolKisiId: number | null; yedekKontrolRolId: number | null;
   yedekKontrolKisiId: number | null; hazirlikMaddesi: string | null; kontrolKosulu: string; adimlar: readonly string[]; kanitZorunlu: boolean;
-  emirTurleri: readonly string[]; operasyonTipleri: readonly number[];
+  emirTurleri: readonly string[]; operasyonTipleri: readonly number[]; kabulGun: number | null;
 }
 export async function sablonKalemiEkle(db: Db, sablonId: number, sira: number, k: KalemAlanlari, oncekiId: number | null): Promise<number> {
   const s = await db.tek<{ id: number }>(
     `INSERT INTO projeler_gorev_sablon_kalemi (sablon_id, sira, ad, aciklama, asama, dayanak, gun, sure_gun, yapan_rol_id, yapan_kisi_id, kontrol_rol_id,
                                                kontrol_kisi_id, yedek_kontrol_rol_id, yedek_kontrol_kisi_id, onceki_kalem_id, hazirlik_maddesi, kontrol_kosulu,
-                                               adimlar, kanit_zorunlu, emir_turleri, operasyon_tipleri)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18::text[], $19, $20::text[], $21::int[]) RETURNING id`,
+                                               adimlar, kanit_zorunlu, emir_turleri, operasyon_tipleri, kabul_gun)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18::text[], $19, $20::text[], $21::int[], $22) RETURNING id`,
     [sablonId, sira, k.ad, k.aciklama, k.asama, k.dayanak, k.gun, k.sureGun, k.yapanRolId, k.yapanKisiId, k.kontrolRolId, k.kontrolKisiId,
-      k.yedekKontrolRolId, k.yedekKontrolKisiId, oncekiId, k.hazirlikMaddesi, k.kontrolKosulu, k.adimlar, k.kanitZorunlu, k.emirTurleri, k.operasyonTipleri],
+      k.yedekKontrolRolId, k.yedekKontrolKisiId, oncekiId, k.hazirlikMaddesi, k.kontrolKosulu, k.adimlar, k.kanitZorunlu, k.emirTurleri, k.operasyonTipleri, k.kabulGun],
   );
   if (s === null) throw new Error('Şablon kalemi eklenemedi');
   return s.id;
@@ -687,14 +692,14 @@ export async function hazirlikGoreviEkle(db: Db, projeId: number, g: HazirlikGor
   const satir = await db.tek<{ id: number }>(
     `INSERT INTO projeler_gorev (proje_id, kilometre_tasi_id, ad, aciklama, sorumlu_kisi_id, plan_baslangic, plan_bitis, onceki_gorev_id, olusturan_id,
                                  asama, yapan_rol_id, kontrol_kisi_id, kontrol_rol_id, yedek_kontrol_kisi_id, yedek_kontrol_rol_id,
-                                 hazirlik_maddesi, hazirlik_emri_id, hazirlik_is_emri_id, kanit_zorunlu, ustlenilen_rol_id)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20)
+                                 hazirlik_maddesi, hazirlik_emri_id, hazirlik_is_emri_id, kanit_zorunlu, ustlenilen_rol_id, kabul_son)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21)
      ON CONFLICT (hazirlik_emri_id, (COALESCE(hazirlik_is_emri_id, 0)), hazirlik_maddesi)
        WHERE hazirlik_maddesi IS NOT NULL AND durum <> 'iptal' DO NOTHING
      RETURNING id`,
     [projeId, g.kilometreTasiId, g.ad, g.aciklama, g.sorumluKisiId, g.planBaslangic, g.planBitis, g.oncekiGorevId, kisiId,
       g.asama, g.yapanRolId, g.kontrolKisiId, g.kontrolRolId, g.yedekKontrolKisiId, g.yedekKontrolRolId, g.hazirlikMaddesi, g.emriId, g.isEmriId,
-      g.kanitZorunlu ?? false, g.ustlenilenRolId ?? null],
+      g.kanitZorunlu ?? false, g.ustlenilenRolId ?? null, g.kabulSon ?? null],
   );
   return satir?.id ?? null;
 }
@@ -823,7 +828,7 @@ export function hazirlikGoreviAta(
   db: Db, id: number, g: { sorumluKisiId: number | null; yapanRolId: number | null }, surum: number, kisiId: number,
 ): Promise<{ id: number; proje_id: number; surum: number } | null> {
   return db.tek(
-    `UPDATE projeler_gorev SET sorumlu_kisi_id = $2, yapan_rol_id = $3, ustlenilen_rol_id = NULL, guncelleyen_id = $4, guncelleme = now(), surum = surum + 1
+    `UPDATE projeler_gorev SET sorumlu_kisi_id = $2, yapan_rol_id = $3, ustlenilen_rol_id = NULL, kabul_son = NULL, guncelleyen_id = $4, guncelleme = now(), surum = surum + 1
       WHERE id = $1 AND surum = $5 AND hazirlik_maddesi IS NOT NULL AND durum IN ('yapilacak', 'suruyor', 'bekliyor')
       RETURNING id, proje_id, surum`,
     [id, g.sorumluKisiId, g.yapanRolId, kisiId, surum],
@@ -1206,5 +1211,20 @@ export async function kapiTasiniKapat(db: Db, projeId: number, faz: number, kisi
     `UPDATE projeler_kilometre_tasi SET gercek_tarih = current_date, guncelleyen_id = $3, guncelleme = now(), surum = surum + 1
       WHERE ${KAPI_TASI_KOSULU}`,
     [projeId, faz, kisiId],
+  );
+}
+
+// 4141: kabul süresi dolan görevler (kişi son günü geçirdi, hâlâ başlatmadı) rolün havuzuna döner. Kilitli satır atlanır; bir sonraki
+// turda yeniden denenir. Dönen satır olay ve bildirim içindir.
+export function kabulSuresiDolanlar(db: Db): Promise<{ id: number; proje_id: number | null; kisi_id: number; rol_id: number }[]> {
+  return db.sorgu(
+    `WITH dolan AS (
+       SELECT id, sorumlu_kisi_id, ustlenilen_rol_id FROM projeler_gorev
+        WHERE kabul_son < current_date AND durum = 'yapilacak' AND sorumlu_kisi_id IS NOT NULL AND ustlenilen_rol_id IS NOT NULL
+        ORDER BY id LIMIT 500 FOR UPDATE SKIP LOCKED)
+     UPDATE projeler_gorev g SET sorumlu_kisi_id = NULL, yapan_rol_id = d.ustlenilen_rol_id, ustlenilen_rol_id = NULL, kabul_son = NULL,
+            guncelleme = now(), surum = g.surum + 1
+       FROM dolan d WHERE g.id = d.id
+     RETURNING g.id, g.proje_id, d.sorumlu_kisi_id AS kisi_id, d.ustlenilen_rol_id AS rol_id`,
   );
 }
