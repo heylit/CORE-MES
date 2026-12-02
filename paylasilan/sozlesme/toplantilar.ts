@@ -34,6 +34,9 @@ const ilgiliGovdesi = z.object({ tur: z.enum(ILGILI_KAYIT_TURLERI), id: KIMLIK }
 // Konu toplantının ana ilgili kaydıdır (4142); serbest konuda bağ yoktur.
 const konuGovdesi = z.discriminatedUnion('tur', [z.object({ tur: z.literal('serbest') }), ilgiliGovdesi]);
 export type KonuGovdesi = z.output<typeof konuGovdesi>;
+// Değiştirmede okuyanın göremediği ana kayıt "gizli" diye gelir ve olduğu gibi kalır (görmediği kaydı kaldıramaz, değiştiremez).
+const konuDegistirGovdesi = z.discriminatedUnion('tur', [z.object({ tur: z.literal('serbest') }), z.object({ tur: z.literal('gizli') }), ilgiliGovdesi]);
+export type KonuDegistirGovdesi = z.output<typeof konuDegistirGovdesi>;
 export type IlgiliGovdesi = z.output<typeof ilgiliGovdesi>;
 const ilgiliAnahtari = (i: { tur: string; id: number }): string => `${i.tur}:${String(i.id)}`;
 
@@ -67,11 +70,14 @@ const toplantiAlanlari = {
 const sureDogru = (g: { baslangic: string; bitis: string }) => Date.parse(g.bitis) > Date.parse(g.baslangic);
 const SURE_HATASI = { message: 'Bitiş başlangıçtan sonra olmalı.', path: ['bitis'] };
 // Öteki ilgili kayıtlar ana kayıt varken olur ve ana kaydı tekrar etmez.
-const ilgiliDogru = (g: { konu: KonuGovdesi; ilgililer: readonly IlgiliGovdesi[] }) =>
-  g.ilgililer.length === 0 || (g.konu.tur !== 'serbest' && !g.ilgililer.some((i) => ilgiliAnahtari(i) === ilgiliAnahtari(g.konu as IlgiliGovdesi)));
+const ilgiliDogru = (g: { konu: KonuDegistirGovdesi; ilgililer: readonly IlgiliGovdesi[] }) => {
+  const { konu } = g;
+  if (g.ilgililer.length === 0 || konu.tur === 'gizli') return true;
+  return konu.tur !== 'serbest' && !g.ilgililer.some((i) => ilgiliAnahtari(i) === ilgiliAnahtari(konu));
+};
 const ILGILI_HATASI = { message: 'İlgili kayıt ana kayıtla birlikte ve ondan ayrı seçilir.', path: ['ilgililer'] };
 export const toplantiAcGovdesi = z.object(toplantiAlanlari).refine(sureDogru, SURE_HATASI).refine(ilgiliDogru, ILGILI_HATASI);
-export const toplantiDegistirGovdesi = z.object({ ...toplantiAlanlari, ...beklenenSurum }).refine(sureDogru, SURE_HATASI).refine(ilgiliDogru, ILGILI_HATASI);
+export const toplantiDegistirGovdesi = z.object({ ...toplantiAlanlari, konu: konuDegistirGovdesi, ...beklenenSurum }).refine(sureDogru, SURE_HATASI).refine(ilgiliDogru, ILGILI_HATASI);
 export const toplantiIptalGovdesi = z.object({ neden: zorunluMetin(300, 'İptal nedeni zorunlu.'), ...beklenenSurum });
 export const toplantiYapildiGovdesi = z.object({ ...beklenenSurum });
 // Gündem maddesinin sırası (1'den); null: genel (maddeye bağlı değil).

@@ -622,6 +622,8 @@ describe('toplantılar (gerçek PostgreSQL)', () => {
     const okur = await rolluGiris({ giris: app, vt: ortam!.vt, kisiOlustur: yoneticiOlustur })(['sayfa.toplantilar', 'toplantilar.yaz', 'siparisler.oku']);
     assert.deepEqual((await ara(okur, 'tur=siparis&q=ORN-SP-4142')).sonuclar.map((x) => x.id), [siparisId]);
     assert.deepEqual((await ara(okur, 'tur=malzeme&q=ORNTOP')).sonuclar, []);
+    const malzemeci = await rolluGiris({ giris: app, vt: ortam!.vt, kisiOlustur: yoneticiOlustur })(['sayfa.toplantilar', 'toplantilar.yaz', 'sayfa.malzemeler']);
+    assert.deepEqual((await ara(malzemeci, 'tur=malzeme&q=ORNTOP')).sonuclar.map((x) => x.id), [mNo]);
     // Arama ucu toplantı yazma işlemi ister.
     const okuyucu = await rolluGiris({ giris: app, vt: ortam!.vt, kisiOlustur: yoneticiOlustur })(['sayfa.toplantilar', 'toplantilar.oku', 'siparisler.oku']);
     assert.equal((await istek(okuyucu, 'GET', '/toplantilar/konu-ara?tur=siparis&q=ORN-SP-4142')).durum, 403);
@@ -685,6 +687,59 @@ describe('toplantılar (gerçek PostgreSQL)', () => {
     // RFQ sayfası RFQ'nun öteki ilgili kayıt olduğu toplantıyı da listeler.
     const rfqdekiler = await ortam!.vt.tx((db) => rfqToplantilari(db, { id: kisi.yonetici, ad: 'x', islemler: ['toplantilar.oku'] } as never, rfqId));
     assert.deepEqual(rfqdekiler.map((x) => x.id), [t.id]);
+  });
+
+  test('gizli ana kayıt (4142-2): okuyamayan yazar ana kaydı ne kaldırır ne değiştirir, "gizli" gönderip başlığı değiştirir; görmediği malzemeyi ekleyemez; en çok 10 kayıt', async () => {
+    const [firma, siparisId, firmalar] = await ortam!.vt.tx(async (db) => {
+      const f = (await db.tek<{ id: number }>("INSERT INTO musteri_tedarikci_firma (ad, tur, olusturan_id) VALUES ('ORN Müşteri 45', 'musteri', $1) RETURNING id", [kisi.yonetici]))!.id;
+      const sp = (await db.tek<{ id: number }>(
+        `INSERT INTO siparisler_siparis (no, durum, firma_id, siparis_tarihi, termin, kdv_orani, olusturan_id)
+         VALUES ('ORN-SP-4145', 'taslak', $1, current_date, current_date + 3, 20, $2) RETURNING id`, [f, kisi.yonetici]))!.id;
+      const ek = await db.sorgu<{ id: number }>(
+        "INSERT INTO musteri_tedarikci_firma (ad, tur, olusturan_id) SELECT 'ORN Firma 45-' || n, 'musteri', $1 FROM generate_series(1, 9) n RETURNING id", [kisi.yonetici]);
+      return [f, sp, ek.map((x) => x.id)] as const;
+    });
+    await ortam!.sahip.sorgu("INSERT INTO malzeme_katalog_kod_sirasi (onek, son_sira) VALUES ('ORNTIH-', 0) ON CONFLICT (onek) DO NOTHING");
+    const malzeme = (await ortam!.sahip.tek<{ no: number }>(
+      `INSERT INTO malzeme_katalog_karti (kimlik, tur, onek, sira_no, onay_durumu, kayit, acan_kisi_id, guncelleyen_kisi_id)
+       VALUES ('ornTih-1', 'sarf', 'ORNTIH-', 1, 'aktif', $1, $2, $2) RETURNING no`,
+      [JSON.stringify({ id: 'ornTih-1', com: { ad: 'ORN Rakor', birim: 'adet' } }), kisi.yonetici]))!.no;
+    const yazar = await rolluGiris({ giris: app, vt: ortam!.vt, kisiOlustur: yoneticiOlustur })(['sayfa.toplantilar', 'toplantilar.yaz']);
+    const yazarId = (await ortam!.vt.tx((db) => db.tek<{ id: number }>("SELECT id FROM kisi WHERE ad = 'Yetki Denemesi' ORDER BY id DESC LIMIT 1")))!.id;
+    const katilan = { katilimcilar: [{ kisiId: yazarId, zorunlu: true }] };
+    const t = await tamam<Toplanti>(c.yonetici, 'POST', '/toplantilar', { ...govde({ konu: { tur: 'siparis', id: siparisId }, ilgililer: [{ tur: 'firma', id: firma }] }), ...katilan });
+    const gorunen = await tamam<Toplanti>(yazar, 'GET', `/toplantilar/${String(t.id)}`);
+    assert.deepEqual([gorunen.konu, gorunen.ilgililer.map((i) => [i.tur, i.id, i.ana])], [null, [['siparis', null, true], ['firma', firma, false]]]);
+    const red = async (cerez: string, ek: Record<string, unknown>, ileti: string, surum: number) => {
+      const r = await istek(cerez, 'PUT', `/toplantilar/${String(t.id)}`, { ...govde({ ilgililer: [{ tur: 'firma', id: firma }] }), ...katilan, surum, ...ek });
+      assert.deepEqual([r.durum, JSON.stringify(r.govde).includes(ileti)], [400, true], `${JSON.stringify(ek)} ${JSON.stringify(r.govde)}`);
+    };
+    // Serbest yapmak ya da başka ana seçmek gizli anayı silerdi: reddedilir.
+    await red(yazar, { konu: { tur: 'serbest' }, ilgililer: [] }, 'Göremediğiniz ana kayıt değiştirilemez.', gorunen.surum);
+    await red(yazar, { konu: { tur: 'firma', id: firmalar[0] } }, 'Göremediğiniz ana kayıt değiştirilemez.', gorunen.surum);
+    // "gizli" ana olduğu gibi kalır; başlık değişir.
+    const sonra = await tamam<Toplanti>(yazar, 'PUT', `/toplantilar/${String(t.id)}`, {
+      ...govde({ baslik: 'ORN gizli ana', konu: { tur: 'gizli' } as never, ilgililer: [{ tur: 'firma', id: firma }] }), ...katilan, surum: gorunen.surum,
+    });
+    assert.equal(sonra.baslik, 'ORN gizli ana');
+    const yazilan = await tamam<Toplanti>(c.yonetici, 'GET', `/toplantilar/${String(t.id)}`);
+    assert.deepEqual([yazilan.konuTuru, yazilan.ilgililer.map((i) => [i.tur, i.id, i.ana])], ['siparis', [['siparis', siparisId, true], ['firma', firma, false]]]);
+    // Görebilen yazar "gizli" gönderemez; okuyamayan yazar malzeme ekleyemez (sayfa.malzemeler).
+    await red(c.yonetici, { konu: { tur: 'gizli' } }, 'Konu seçin.', sonra.surum);
+    await red(yazar, { konu: { tur: 'gizli' }, ilgililer: [{ tur: 'malzeme', id: malzeme }] }, 'Malzeme bulunamadı.', sonra.surum);
+
+    // Ana görünür, öteki gizli: konu serbest olamaz (gizli öteki anasız kalırdı); gizli + formdakiler 10'u aşamaz.
+    const t2 = await tamam<Toplanti>(c.yonetici, 'POST', '/toplantilar', { ...govde({ konu: { tur: 'firma', id: firma }, ilgililer: [{ tur: 'siparis', id: siparisId }] }), ...katilan });
+    const red2 = async (ek: Record<string, unknown>, ileti: string) => {
+      const r = await istek(yazar, 'PUT', `/toplantilar/${String(t2.id)}`, { ...govde(), ...katilan, surum: t2.surum, ...ek });
+      assert.deepEqual([r.durum, JSON.stringify(r.govde).includes(ileti)], [400, true], `${JSON.stringify(ek)} ${JSON.stringify(r.govde)}`);
+    };
+    await red2({ konu: { tur: 'serbest' }, ilgililer: [] }, 'Göremediğiniz ilgili kayıtlar var; konu serbest yapılamaz.');
+    await red2({ konu: { tur: 'firma', id: firma }, ilgililer: firmalar.map((id) => ({ tur: 'firma', id })) }, 'En çok 10 ilgili kayıt olur.');
+    const dokuz = await tamam<Toplanti>(yazar, 'PUT', `/toplantilar/${String(t2.id)}`, {
+      ...govde({ konu: { tur: 'firma', id: firma }, ilgililer: firmalar.slice(0, 8).map((id) => ({ tur: 'firma' as const, id })) }), ...katilan, surum: t2.surum,
+    });
+    assert.equal(dokuz.ilgililer.length, 10);
   });
 
   test("RFQ maddelerinden toplantı (4057 a): gündem RFQ maddesine bağlanır; toplantıda yazılan RFQ'ya kaydolur ve tutanağa düşer; yetki ve RFQ aşaması sunucuda", async () => {

@@ -5,9 +5,9 @@ import { surumluGuncelle } from '#cekirdek/surum.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
 import type { BildirimTuru } from '#paylasilan/sozlesme/bildirim.ts';
 import type { TakvimKaydi } from '#paylasilan/sozlesme/takvim.ts';
-import { SABLON_TANIMLARI, TOPLANTI_DURUM_ADLARI } from '#paylasilan/sozlesme/toplantilar.ts';
+import { ILGILI_EN_COK, SABLON_TANIMLARI, TOPLANTI_DURUM_ADLARI } from '#paylasilan/sozlesme/toplantilar.ts';
 import type {
-  AksiyonDurumu, GirdilerCevabi, IlgiliGovdesi, IlgiliKayitTuru, KatilimDurumu, Toplanti, ToplantiIlgiliKaydi, ToplantiAcVerisi, ToplantiDegistirVerisi, ToplantiDurumu, ToplantiKapsami, ToplantiKonusu, ToplantiListesiCevabi, RfqMaddeleriCevabi,
+  AksiyonDurumu, GirdilerCevabi, IlgiliGovdesi, KonuGovdesi, IlgiliKayitTuru, KatilimDurumu, Toplanti, ToplantiIlgiliKaydi, ToplantiAcVerisi, ToplantiDegistirVerisi, ToplantiDurumu, ToplantiKapsami, ToplantiKonusu, ToplantiListesiCevabi, RfqMaddeleriCevabi,
 } from '#paylasilan/sozlesme/toplantilar.ts';
 import { aramaSade, basDeseni, icindeDeseni, type KayitAramaKaynagi } from '#paylasilan/kayit-aramasi.ts';
 import { KAYIT_ARAMA_EN_KISA } from '#paylasilan/sayfa-tanimi.ts';
@@ -30,6 +30,9 @@ import * as s from './sorgular.ts';
 import type { ToplantiSatiri } from './sorgular.ts';
 
 const TOPLANTI_YOK = 'Toplantı bulunamadı.';
+const GIZLI_ANA = 'Göremediğiniz ana kayıt değiştirilemez.';
+const KONU_SECILMEDI = 'Konu seçin.';
+const GIZLI_OTEKI = 'Göremediğiniz ilgili kayıtlar var; konu serbest yapılamaz.';
 const AKSIYON_YOK = 'Aksiyon bulunamadı.';
 const NOT_YOK = 'Not bulunamadı.';
 const KATILIMCI_YOK = 'Bu kişi toplantının katılımcısı değil.';
@@ -290,13 +293,25 @@ export async function toplantiDegistir(db: Db, k: Kullanici, id: number, g: Topl
   // Okuyanın göremediği eski öteki kayıtlar formda yoktur; silinmesin diye korunur (TOP-25).
   const korunan: IlgiliGovdesi[] = [];
   for (const i of eskiIlgili) if (!i.ana && await ilgiliOku(db, k, i.tur, i.kayitId) === null) korunan.push({ tur: i.tur, id: i.kayitId });
-  const ilgili = ilgiliListesi(g.konu, g.ilgililer, korunan);
+  // Göremediği ana kaydı yazar ne kaldırır ne değiştirir: form "gizli" gönderir, ana olduğu gibi kalır (TOP-25).
+  const eskiAna = eskiIlgili.find((i) => i.ana);
+  const anaGizli = eskiAna !== undefined && await ilgiliOku(db, k, eskiAna.tur, eskiAna.kayitId) === null;
+  // Aynı kaydı kimliğiyle göndermek de değişiklik değildir (RFQ sayfasından açılan form kimliği bilir).
+  const ayniAna = eskiAna !== undefined && g.konu.tur === eskiAna.tur && g.konu.id === eskiAna.kayitId;
+  if (g.konu.tur === 'gizli' && !anaGizli) throw dogrulama(KONU_SECILMEDI, 'konu');
+  if (anaGizli && g.konu.tur !== 'gizli' && !ayniAna) throw dogrulama(GIZLI_ANA, 'konu');
+  const konu: KonuGovdesi = g.konu.tur !== 'gizli' ? g.konu : { tur: eskiAna!.tur, id: eskiAna!.kayitId };
+  const gv = { ...g, konu };
+  // Göremediği öteki kayıtlar korunur; konu serbest olursa anasız kalırlardı, toplam da en çok ILGILI_EN_COK'tur.
+  if (konu.tur === 'serbest' && korunan.length > 0) throw dogrulama(GIZLI_OTEKI, 'konu');
+  const ilgili = ilgiliListesi(konu, g.ilgililer, korunan);
+  if (ilgili.length > ILGILI_EN_COK) throw dogrulama(`En çok ${String(ILGILI_EN_COK)} ilgili kayıt olur.`, 'ilgililer');
   await ilgiliDenetle(db, k, yeniIlgililer(ilgili, eskiIlgili), g.ilgililer);
   const eskiBaglar = new Set((await s.gundemSatirlari(db, id)).flatMap((m) => (m.rfqMadde === null ? [] : [m.rfqMadde])));
-  await gundemBaginiDenetle(db, k, g, { rfqId: eski.rfqId, baglar: eskiBaglar });
+  await gundemBaginiDenetle(db, k, gv, { rfqId: eski.rfqId, baglar: eskiBaglar });
   const eskiKatilanlar = (await s.katilimcilar(db, id)).map((x) => x.kisiId);
   await kisitKorumali(KISITLAR, async () => {
-    await surumluGuncelle({ guncelle: () => s.toplantiGuncelle(db, id, yaziya(g), g.surum, k.id), varMi: () => s.toplantiVarMi(db, id), bulunamadiIletisi: TOPLANTI_YOK });
+    await surumluGuncelle({ guncelle: () => s.toplantiGuncelle(db, id, yaziya(gv), g.surum, k.id), varMi: () => s.toplantiVarMi(db, id), bulunamadiIletisi: TOPLANTI_YOK });
     await s.katilimcilariYaz(db, id, g.katilimcilar);
     await s.gundemiYaz(db, id, g.gundem);
     await s.ilgilileriYaz(db, id, ilgili);

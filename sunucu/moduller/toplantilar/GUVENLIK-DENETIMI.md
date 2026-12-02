@@ -9,7 +9,7 @@ Bütün yazma uçları `toplantilar.yaz`; rol dağılımı yapılmadı, işlem y
 | GET /toplantilar/:id | oturum | TOP-6 | katılımcı ve düzenleyen açar | yabancı ve çıkarılan katılımcı 403 |
 | GET /toplantilar/konu-ara | toplantilar.yaz | yalnız açık kayıt, en çok 20; RFQ, sipariş ve malzeme okuyanın işlemine göre, yoksa boş liste (TOP-24) | uc-yetkisi | uc-yetkisi; toplantilar.test.ts "ilgili kayıt araması (4142-1)" |
 | POST /toplantilar | toplantilar.yaz | TOP-1, konu ve kişi FK; TOP-25 ilgili kayıt: RFQ, sipariş, malzeme okuma işlemi (yoksa 400, varlık sızmaz), tür FK; davet bildirimi | açılır, davet gider | tek gün dışı ve ters süre 400, olmayan proje reddedilir, katılımcı 403 |
-| PUT /toplantilar/:id | toplantilar.yaz | TOP-2, sürüm; TOP-25 yalnız yeni bağlanan ilgili kayıt denetlenir, okuyanın göremediği eski kayıt korunur; TOP-10 bildirimleri | değişir, sürüm artar | eski sürüm 409, yapılan toplantı 409 |
+| PUT /toplantilar/:id | toplantilar.yaz | TOP-2, sürüm; TOP-25 yalnız yeni bağlanan ilgili kayıt denetlenir, okuyanın göremediği eski kayıt korunur, göremediği ana kayıt yalnız "gizli" ile kalır (değiştirme 400), gizliler dahil en çok 10; TOP-10 bildirimleri | değişir, sürüm artar | eski sürüm 409, yapılan toplantı 409 |
 | POST /toplantilar/:id/iptal | toplantilar.yaz | TOP-2, neden zorunlu | iptal, katılımcıya bildirim | ikinci iptal 409 |
 | POST /toplantilar/:id/yapildi | toplantilar.yaz | TOP-3 | başlamış toplantı | başlamamış 400 |
 | POST /toplantilar/:id/kararlar, /aksiyonlar | toplantilar.yaz | TOP-4; karar yalnız eklenir (tetikleyici) | yazılır | iptalde 409, katılımcı 403 |

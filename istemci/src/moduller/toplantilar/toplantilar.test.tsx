@@ -307,6 +307,27 @@ describe('Şablonlu toplantı (3842 a)', () => {
     expect(screen.queryByText(/Diğer ilgili kayıtlar/)).toBeNull();
   });
 
+  it('göremediği ana kayıt formda değişmez: konu seçici yok, "gizli" gider, öteki kayıtlar eklenebilir (4142-2)', async () => {
+    const gonderilen: unknown[] = [];
+    vi.stubGlobal('fetch', vi.fn(async (_adres: string, init?: RequestInit) => {
+      if (init?.method === 'PUT') { gonderilen.push(JSON.parse(String(init.body))); return json(200, toplanti()); }
+      return json(200, { sonuclar: [], dahaVar: false });
+    }));
+    ac(<ToplantiFormu toplanti={toplanti({
+      konuTuru: 'siparis', konu: null,
+      ilgililer: [
+        { tur: 'siparis', id: null, no: null, ad: null, durum: null, tarih: null, ana: true },
+        { tur: 'firma', id: 8, no: 'ORN-F-8', ad: 'ORN Firma', durum: 'aktif', tarih: null, ana: false },
+      ],
+    })} eposta={false} kapat={() => {}} kaydedildi={() => {}} />);
+    expect(screen.getByText(/Sipariş · Kayıt gizli\. Göremediğiniz ana kayıt değiştirilemez/)).toBeTruthy();
+    expect(screen.queryByLabelText(/^Konu$/)).toBeNull();
+    expect(screen.getByText('Diğer ilgili kayıtlar (1)')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Kaydet' }));
+    await waitFor(() => expect(gonderilen).toHaveLength(1));
+    expect(gonderilen[0]).toMatchObject({ konu: { tur: 'gizli' }, ilgililer: [{ tur: 'firma', id: 8 }] });
+  });
+
   it('ayrıntıda öteki ilgili kayıtlar bağlantıyla, okuyamadığı kayıt "Kayıt gizli" diye görünür (4142-2)', () => {
     sunucu([]);
     ac(<ToplantiGorunumu eposta={false} t={toplanti({
