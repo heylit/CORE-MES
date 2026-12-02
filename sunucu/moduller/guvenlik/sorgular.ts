@@ -230,7 +230,7 @@ export function cihazTaramaOzetleri(db: Db, pencereSn: number): Promise<CihazTar
   return db.sorgu<CihazTaramaOzeti>(
     `SELECT ip, count(DISTINCT yol)::int AS "farkliYol", ${zamanMetni('max(zaman)')} AS "sonRet"
        FROM guvenlik_red_olayi
-      WHERE neden = 'adres-yok' AND ip IS NOT NULL AND zaman > now() - make_interval(secs => $1)
+      WHERE neden = 'adres-yok' AND kisi_id IS NULL AND ip IS NOT NULL AND zaman > now() - make_interval(secs => $1)
       GROUP BY ip`,
     [pencereSn],
   );

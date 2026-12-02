@@ -100,7 +100,8 @@ describe('guvenlik: reddedilen istekler, yeni sinyaller ve kritik alarm duyurusu
     const ozet = satirlar.map((r) => [r.neden, r.kisiAdi, r.yontem, r.yol, r.ip]);
     assert.deepEqual(ozet.find((r) => r[0] === 'yetki'), ['yetki', 'Deneme Müdür', 'GET', '/guvenlik/ozet', '10.0.0.20']);
     assert.deepEqual(ozet.find((r) => r[0] === 'oturum-yok'), ['oturum-yok', null, 'GET', '/guvenlik/ozet', '10.0.0.30']);
-    assert.deepEqual(ozet.find((r) => r[0] === 'adres-yok'), ['adres-yok', null, 'GET', '/yok-boyle-bir-adres', '10.0.0.31']);
+    // Oturumlu istek var olmayan adreste de kişisiyle yazılır (4119 N2 a).
+    assert.deepEqual(ozet.find((r) => r[0] === 'adres-yok'), ['adres-yok', 'Deneme Müdür', 'GET', '/yok-boyle-bir-adres', '10.0.0.31']);
 
     const suzulmus = retListeCevabi.parse((await istek('yonetici', 'GET', '/guvenlik/reddedilen-istekler?neden=adres-yok')).govde);
     assert.equal(suzulmus.satirlar.every((r) => r.neden === 'adres-yok'), true);
@@ -159,6 +160,35 @@ describe('guvenlik: reddedilen istekler, yeni sinyaller ve kritik alarm duyurusu
     assert.equal(alarmOlaylari().length, 1);
   });
 
+  test('oturumlu kişinin var olmayan adresleri adres taraması ve yetki reddi serisi sayılmaz, kişisiyle yazılır; aynı cihazdan oturumsuz istek sayılır (4119 N2)', async () => {
+    const calisanId = await o().vt.tx(async (db) => {
+      const rol = await db.tek<{ id: number }>("SELECT id FROM rol WHERE kod = 'mudur'");
+      const yoneticiRolu = await db.tek<{ id: number }>("SELECT id FROM rol WHERE kod = 'yonetici'");
+      if (!rol || !yoneticiRolu) throw new Error('rol yok');
+      const yeni = await yoneticiOlustur(db, { ad: 'Deneme Çalışan', kullaniciAdi: 'calisan', parola: PAROLA });
+      await rolAta(db, yoneticiId, yeni, rol.id);
+      await rolAl(db, yoneticiId, yeni, yoneticiRolu.id);
+      return yeni;
+    });
+    await giris('calisan');
+    for (let i = 0; i < ADRES_TARAMASI.farkliYol + 2; i += 1) assert.equal((await istek('calisan', 'GET', `/eski-baglanti-${String(i)}`, '10.0.0.67')).durum, 404);
+    // Bozuk çerez oturumsuz sayılır.
+    assert.equal((await app.inject({ method: 'GET', url: '/api/bozuk-cerez', headers: { cookie: 'tmiv2_oturum=bozuk' }, remoteAddress: '10.0.0.68' })).statusCode, 404);
+    await tara();
+    assert.equal((await alarmlar()).some((a) => a.sinyal === 'adres-taramasi' && a.ip === '10.0.0.67'), false);
+    // Kişili adres-yok satırı yetki reddi serisine girmez: çalışana alarm ve kişi engeli (kayıt kipinde de satır) yok.
+    assert.equal((await alarmlar()).some((a) => a.sinyal === 'yetki-reddi-serisi' && a.kisiId === calisanId), false);
+    assert.equal((await o().vt.sorgu('SELECT 1 FROM guvenlik_engeli WHERE kisi_id = $1', [calisanId])).length, 0);
+    const satirlar = retListeCevabi.parse((await istek('yonetici', 'GET', '/guvenlik/reddedilen-istekler?ara=/eski-baglanti&sayfaBoyu=200')).govde).satirlar;
+    assert.equal(satirlar.length, ADRES_TARAMASI.farkliYol + 2);
+    assert.ok(satirlar.every((r) => r.neden === 'adres-yok' && r.kisiAdi === 'Deneme Çalışan'), JSON.stringify(satirlar));
+    const bozuk = retListeCevabi.parse((await istek('yonetici', 'GET', '/guvenlik/reddedilen-istekler?ara=/bozuk-cerez')).govde).satirlar;
+    assert.deepEqual(bozuk.map((r) => [r.neden, r.kisiAdi]), [['adres-yok', null]]);
+    for (let i = 0; i < ADRES_TARAMASI.farkliYol; i += 1) await istek(null, 'GET', `/eski-baglanti-${String(i)}`, '10.0.0.67');
+    await tara();
+    assert.equal((await alarmlar()).some((a) => a.sinyal === 'adres-taramasi' && a.ip === '10.0.0.67'), true);
+  });
+
   test('saklama: satır değişmez, genç satır silinmez, boşaltılamaz; süresi geçeni tarama siler; sınır kod sabitiyle aynıdır', async () => {
     const kisitli = (ad: string) => (h: unknown) => (h as { constraint?: string }).constraint === ad;
     const ekle = async (gunOnce: number): Promise<number> => {
@@ -178,6 +208,12 @@ describe('guvenlik: reddedilen istekler, yeni sinyaller ve kritik alarm duyurusu
       o().vt.sorgu("INSERT INTO guvenlik_red_olayi (zaman, neden, yontem, yol) VALUES (now(), 'yetki', 'GET', '/x')"),
       kisitli('guvenlik_red_olayi_kisi_nedene_uygun'),
     );
+    await assert.rejects(
+      o().vt.sorgu("INSERT INTO guvenlik_red_olayi (zaman, neden, kisi_id, yontem, yol) VALUES (now(), 'oturum-yok', $1, 'GET', '/x')", [mudurId]),
+      kisitli('guvenlik_red_olayi_kisi_nedene_uygun'),
+    );
+    await o().vt.sorgu("INSERT INTO guvenlik_red_olayi (zaman, neden, kisi_id, yontem, yol) VALUES (now(), 'adres-yok', $1, 'GET', '/x')", [mudurId]);
+    await o().vt.sorgu("INSERT INTO guvenlik_red_olayi (zaman, neden, yontem, yol) VALUES (now(), 'adres-yok', 'GET', '/x')");
     await tara();
     const kalan = await o().vt.sorgu<{ id: number }>('SELECT id::int AS id FROM guvenlik_red_olayi WHERE id = ANY($1::int[])', [[genc, eski]]);
     assert.deepEqual(kalan.map((r) => r.id), [genc]);
