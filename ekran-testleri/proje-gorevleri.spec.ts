@@ -88,6 +88,16 @@ test.describe('yönetici', () => {
     await pencere.getByRole('button', { name: /Görev ekle/ }).click();
     await expect(pencere.getByLabel(/Görev adı/)).toBeVisible();
     expect(await tasmaOlc(page)).toMatchObject({ belge: 0 });
+    // 4141 a: yapan rol ve o rolden kişi ayrı alanlardır; kişi listesi role göre süzülür, sonuç cümlesi rol havuzunu söyler.
+    const rol = pencere.getByLabel(/^Yapan rol/);
+    await expect(rol.locator('option', { hasText: 'Kalite' }).first()).toBeAttached();
+    await rol.selectOption((await rol.locator('option', { hasText: 'Kalite' }).first().getAttribute('value')) ?? '');
+    const kisi = pencere.getByLabel(/^Yapan kişi/);
+    await expect(kisi.locator('option').first()).toHaveText('Rolden herkes');
+    await kisi.selectOption((await kisi.locator('option').nth(1).getAttribute('value')) ?? '');
+    await expect(pencere.getByText(/Geri çevirirse .* rolünün havuzuna düşer/)).toBeVisible();
+    expect(await tasmaOlc(page)).toMatchObject({ belge: 0 });
+    await pencere.screenshot({ path: test.info().outputPath('sablon-rol-kisi.png') });
     await pencere.getByRole('button', { name: 'Vazgeç' }).click();
     expect(ag.yazmalar).toEqual([]);
     expect(ag.hatalar).toEqual([]);

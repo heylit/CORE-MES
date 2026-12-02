@@ -381,7 +381,8 @@ export const projeYonetimiCevabi = z.object({
   serbestStatu: z.boolean(),
 });
 export const kisiSecenekleriCevabi = z.object({ kisiler: z.array(z.object({ id: z.number().int(), ad: z.string() })) });
-export const rolSecenekleriCevabi = z.object({ roller: z.array(z.object({ id: z.number().int(), ad: z.string() })) });
+// 4141 a: kisiler, rolün etkin kişileridir; ekranda rol seçilince kişi listesini süzer.
+export const rolSecenekleriCevabi = z.object({ roller: z.array(z.object({ id: z.number().int(), ad: z.string(), kisiler: z.array(z.number().int()) })) });
 
 // --- 3269: görev akışı (üstlen, başla, bitir, onayla, geri gönder) ---
 // Kişi yalnız kendisine ya da rolüne atanan görevi işler, yalnız kendisine ya da rolüne atanan kontrolü onaylar (sunucuda).
@@ -513,8 +514,8 @@ export const sablonKalemiGovdesi = z.object({
   emirTurleri: z.array(z.enum(EMIR_TURLERI)).max(EMIR_TURLERI.length).default([]),
   operasyonTipleri: z.array(z.number().int().positive()).max(50).default([]),
 })
-  .refine((k) => k.yapanKisiId === null || k.yapanRolId === null, { message: TEK_YAPAN.message, path: ['yapanRolId'] })
-  .refine((k) => tekKontrol(k), TEK_KONTROL).refine((k) => tekYedek(k), TEK_YEDEK).refine((k) => yedekKontrollu(k), YEDEK_KONTROLLU);
+  // 4141 a: yapan ve kontrol edende rol ile o rolden kişi birlikte seçilebilir (kişinin rolde olduğu sunucuda denetlenir); yedek tek kalır.
+  .refine((k) => tekYedek(k), TEK_YEDEK).refine((k) => yedekKontrollu(k), YEDEK_KONTROLLU);
 const sablonAlanlari = {
   ad: zorunluMetin(120, 'Şablon adı zorunlu.'),
   varsayilan: z.boolean(),
@@ -581,10 +582,9 @@ export const dagitimCevabi = z.object({
 const dagitAtamasi = {
   yapanKisiId: kimlikYaDaYok, yapanRolId: kimlikYaDaYok, kontrolKisiId: kimlikYaDaYok, kontrolRolId: kimlikYaDaYok, kanitZorunlu: z.boolean(),
 };
-export const dagitSatiriGovdesi = z.object({ kalemId: z.number().int().positive(), dahil: z.boolean(), ...dagitAtamasi, planBitis: tarihSemasi })
-  .refine((k) => k.yapanKisiId === null || k.yapanRolId === null, TEK_YAPAN).refine((k) => tekKontrol(k), TEK_KONTROL);
-export const dagitOzelGovdesi = z.object({ ad: zorunluMetin(200, 'Görev adı zorunlu.'), ...dagitAtamasi, planBitis: tarihSemasi })
-  .refine((k) => k.yapanKisiId === null || k.yapanRolId === null, TEK_YAPAN).refine((k) => tekKontrol(k), TEK_KONTROL);
+// 4141 a: satırda rol ile o rolden kişi birlikte seçilebilir (kişinin rolde olduğu sunucuda denetlenir).
+export const dagitSatiriGovdesi = z.object({ kalemId: z.number().int().positive(), dahil: z.boolean(), ...dagitAtamasi, planBitis: tarihSemasi });
+export const dagitOzelGovdesi = z.object({ ad: zorunluMetin(200, 'Görev adı zorunlu.'), ...dagitAtamasi, planBitis: tarihSemasi });
 export const dagitGovdesi = z.object({
   sablonId: z.number().int().positive().max(2147483647).nullable(),
   // Verilmezse şablonun satırları olduğu gibi dağıtılır.

@@ -5,7 +5,7 @@ import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
 import { testVeritabaniKur } from '#cekirdek/test-vt.ts';
 import type { TestVeritabani } from '#cekirdek/test-vt.ts';
 import { uygulamaKur } from '#cekirdek/uygulama.ts';
-import type { DagitCevabi, DagitilmamisCevabi, DagitimCevabi, GorevAyrintisiCevabi, SablonListesiCevabi } from '#paylasilan/sozlesme/projeler.ts';
+import type { DagitCevabi, DagitilmamisCevabi, DagitimCevabi, GorevAyrintisiCevabi, RolSecenekleriCevabi, SablonListesiCevabi } from '#paylasilan/sozlesme/projeler.ts';
 import { denetimYaz } from '../denetim/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
@@ -223,5 +223,88 @@ describe('3458 dilim 2 Görevleri dağıt (gerçek PostgreSQL, gerçek giriş)',
     assert.deepEqual(c.json<DagitCevabi>(), { projeGorevi: 1, hazirlikGorevi: 0 });
     await vt().sorgu("UPDATE projeler_proje SET durum = 'tamamlandi' WHERE id = $1", [p]);
     assert.equal((await gonder(planlama, `/projeler/${p}/dagit`, { sablonId: null, ozel: [{ ad: 'Geç', yapanKisiId: null, yapanRolId: null, kontrolKisiId: null, kontrolRolId: null, planBitis: '2026-12-05', kanitZorunlu: false }] })).statusCode, 400);
+  });
+
+  // 4141 a: rol ile o rolden kişi birlikte seçilir. Görev kişiye gider, rol üstlenilen rol olarak kalır; kişi geri çevirince görev
+  // rolün havuzuna düşer. Kontrol eden kişi seçiliyse kontrol rolü göreve yazılmaz. Rolde olmayan kişi şablonda ve dağıtımda 400.
+  test('4141 a: rol + kişi şablonu görevi kişiye verir; geri çevirince rol havuzuna düşer; rolde olmayan kişi reddedilir', async () => {
+    const kalem = (yapanKisiId: number, kontrolKisiId: number | null) => ({
+      ad: 'Rol ve kişi', dayanak: 'baslangic', gun: 0, sureGun: 2, yapanRolId: rolId('kalite'), yapanKisiId, kontrolRolId: rolId('planlama_proje'), kontrolKisiId,
+    });
+    const red = await gonder(yonetici, '/projeler/sablonlar', { ad: 'Rolde olmayan', varsayilan: false, etkin: true, kalemler: [kalem(planlama.id, null)] });
+    assert.equal(red.statusCode, 400, red.body);
+    assert.match(red.body, /seçilen rolde değil/);
+    const kontrolRed = await gonder(yonetici, '/projeler/sablonlar', { ad: 'Kontrol rolde değil', varsayilan: false, etkin: true, kalemler: [kalem(kalite.id, kalite.id)] });
+    assert.equal(kontrolRed.statusCode, 400, kontrolRed.body);
+    const c = await gonder(yonetici, '/projeler/sablonlar', { ad: 'Rol ve kişi', varsayilan: false, etkin: true, kalemler: [kalem(kalite.id, planlama.id)] });
+    assert.equal(c.statusCode, 200, c.body);
+    const s = c.json<SablonListesiCevabi>().sablonlar.find((x) => x.ad === 'Rol ve kişi');
+    assert.deepEqual([s?.kalemler[0]?.yapanRolId, s?.kalemler[0]?.yapanKisiId], [rolId('kalite'), kalite.id], 'şablonda ikisi birlikte durur');
+    const p = await projeAc();
+    const dagit = await gonder(planlama, `/projeler/${p}/dagit`, { sablonId: s?.id });
+    assert.equal(dagit.statusCode, 200, dagit.body);
+    const g = await vt().tek<{ id: number; sorumlu_kisi_id: number | null; yapan_rol_id: number | null; ustlenilen_rol_id: number | null; kontrol_kisi_id: number | null; kontrol_rol_id: number | null; surum: number }>(
+      'SELECT id, sorumlu_kisi_id, yapan_rol_id, ustlenilen_rol_id, kontrol_kisi_id, kontrol_rol_id, surum FROM projeler_gorev WHERE proje_id = $1', [p]);
+    assert.deepEqual([g?.sorumlu_kisi_id, g?.yapan_rol_id, g?.ustlenilen_rol_id, g?.kontrol_kisi_id, g?.kontrol_rol_id],
+      [kalite.id, null, rolId('kalite'), planlama.id, null]);
+    const cevir = await gonder(kalite, `/projeler/gorevler/${g?.id ?? 0}/geri-cevir`, { gerekce: 'Bu hafta yoğunum', surum: g?.surum });
+    assert.equal(cevir.statusCode, 200, cevir.body);
+    const sonra = await vt().tek<{ sorumlu_kisi_id: number | null; yapan_rol_id: number | null }>('SELECT sorumlu_kisi_id, yapan_rol_id FROM projeler_gorev WHERE id = $1', [g?.id ?? 0]);
+    assert.deepEqual([sonra?.sorumlu_kisi_id, sonra?.yapan_rol_id], [null, rolId('kalite')], 'geri çevrilen görev rol havuzunda');
+    // Dağıtım ekranında da rolde olmayan kişi reddedilir.
+    const p2 = await projeAc();
+    const ozelRed = await gonder(planlama, `/projeler/${p2}/dagit`, { sablonId: null, ozel: [{ ad: 'Özel', yapanKisiId: planlama.id, yapanRolId: rolId('kalite'), kontrolKisiId: null, kontrolRolId: null, planBitis: '2026-12-05', kanitZorunlu: false }] });
+    assert.equal(ozelRed.statusCode, 400, ozelRed.body);
+  });
+
+  // 4141 a (Test1 bakışı): rol + kişi üç yolda da (şablon satırı, özel görev, hazırlık görevi) aynı eşlenir ve yalnız kişiye bildirim
+  // gider; rol seçenekleri rolün kişilerini taşır; rolde olmayan kişi düzenlemede ve dağıtım satırında da 400.
+  test('4141 a: rol + kişi şablon, özel ve hazırlık görevinde kişiye gider, role bildirim gitmez; rol seçenekleri ve red yolları', async () => {
+    const kalite2 = await girisYap('kalite', yonetici.id);
+    const roller = (await oku(planlama, '/projeler/rol-secenekleri')).json<RolSecenekleriCevabi>().roller;
+    const kaliteRolu = roller.find((r) => r.id === rolId('kalite'));
+    assert.ok(kaliteRolu?.kisiler.includes(kalite.id) === true && kaliteRolu.kisiler.includes(kalite2.id), 'rol seçeneği rolün kişilerini taşır');
+    assert.ok(kaliteRolu?.kisiler.includes(planlama.id) === false, 'rolde olmayan kişi listede yok');
+
+    const kalem = (ad: string, yapanKisiId: number, ek: Record<string, unknown> = {}) => ({
+      ad, dayanak: 'baslangic', gun: 0, sureGun: 2, yapanRolId: rolId('kalite'), yapanKisiId, kontrolRolId: null, kontrolKisiId: null, ...ek,
+    });
+    const c = await gonder(yonetici, '/projeler/sablonlar', {
+      ad: 'Üç yol', varsayilan: false, etkin: true, kalemler: [kalem('Proje işi', kalite.id), kalem('Hazırlık işi', kalite.id, { hazirlikMaddesi: 'cnc' })],
+    });
+    assert.equal(c.statusCode, 200, c.body);
+    const s = c.json<SablonListesiCevabi>().sablonlar.find((x) => x.ad === 'Üç yol')!;
+    const duzenRed = await gonder(yonetici, `/projeler/sablonlar/${s.id}/guncelle`, {
+      ad: s.ad, varsayilan: false, etkin: true, surum: s.surum, kalemler: [kalem('Proje işi', planlama.id), kalem('Hazırlık işi', kalite.id, { hazirlikMaddesi: 'cnc' })],
+    });
+    assert.equal(duzenRed.statusCode, 400, duzenRed.body);
+    assert.match(duzenRed.body, /seçilen rolde değil/);
+
+    const p = await projeAc();
+    const satirlar = s.kalemler.map((k) => ({
+      kalemId: k.id, dahil: true, yapanKisiId: kalite.id, yapanRolId: rolId('kalite'), kontrolKisiId: null, kontrolRolId: null, planBitis: '2026-12-05', kanitZorunlu: false,
+    }));
+    const satirRed = await gonder(planlama, `/projeler/${p}/dagit`, { sablonId: s.id, satirlar: satirlar.map((x, i) => (i === 0 ? { ...x, yapanKisiId: planlama.id } : x)) });
+    assert.equal(satirRed.statusCode, 400, satirRed.body);
+    assert.match(satirRed.body, /seçilen rolde değil/);
+    const d = await gonder(planlama, `/projeler/${p}/dagit`, {
+      sablonId: s.id, satirlar,
+      ozel: [{ ad: 'Özel iş', yapanKisiId: kalite.id, yapanRolId: rolId('kalite'), kontrolKisiId: null, kontrolRolId: null, planBitis: '2026-12-05', kanitZorunlu: false }],
+    });
+    assert.equal(d.statusCode, 200, d.body);
+    await vt().tx((db) => hazirlikGorevleriAc(db, yonetici.id, {
+      projeId: p, sablonId: null, hedefler: [{ emriId: EMIR + 41, emirNo: 'ORN-UE-41', isEmirleri: [] }],
+      maddeler: new Map([['cnc', { ad: 'CNC kurulumu', isEmriDuzeyi: true }]]), tarih: { baslangic: null, bitis: null },
+    }));
+    const g = await vt().sorgu<{ ad: string; sorumlu_kisi_id: number | null; yapan_rol_id: number | null; ustlenilen_rol_id: number | null }>(
+      'SELECT ad, sorumlu_kisi_id, yapan_rol_id, ustlenilen_rol_id FROM projeler_gorev WHERE proje_id = $1', [p]);
+    // Sıra veritabanı harmanlamasına bağlı olmasın: görev adının ilk sözcüğüyle eşlenir.
+    assert.deepEqual(Object.fromEntries(g.map((x) => [x.ad.split(' ')[0], [x.sorumlu_kisi_id, x.yapan_rol_id, x.ustlenilen_rol_id]])), {
+      Hazırlık: [kalite.id, null, rolId('kalite')], Proje: [kalite.id, null, rolId('kalite')], Özel: [kalite.id, null, rolId('kalite')],
+    }, 'üç yolda da görev kişide, rol üstlenilen rol');
+    const zil = async (kisiId: number) => (await vt().tek<{ n: number }>(
+      "SELECT count(*)::int AS n FROM bildirim_kaydi WHERE kisi_id = $1 AND tur = 'projeler.gorev-atandi'", [kisiId]))?.n ?? -1;
+    assert.equal(await zil(kalite2.id), 0, 'kişi seçiliyken roldeki diğer kişiye atama bildirimi gitmez');
+    assert.ok((await zil(kalite.id)) >= 1, 'seçilen kişiye gider');
   });
 });

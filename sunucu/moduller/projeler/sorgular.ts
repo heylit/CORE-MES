@@ -381,15 +381,19 @@ export interface GorevAlanlari {
   yedekKontrolKisiId: number | null; yedekKontrolRolId: number | null;
   // 3458: verilmezse eklemede false, düzenlemede olduğu gibi kalır.
   kanitZorunlu?: boolean | undefined;
+  // 4141 a: rol ve kişi birlikte seçilen görevde rol; kişi geri çevirince görev bu rolün havuzuna düşer.
+  ustlenilenRolId?: number | null | undefined;
 }
 
 export async function gorevEkle(db: Db, projeId: number, g: GorevAlanlari, kisiId: number): Promise<number> {
   const satir = await db.tek<{ id: number }>(
     `INSERT INTO projeler_gorev (proje_id, kilometre_tasi_id, ad, aciklama, sorumlu_kisi_id, plan_baslangic, plan_bitis, onceki_gorev_id, olusturan_id,
-                                 asama, yapan_rol_id, kontrol_kisi_id, kontrol_rol_id, yedek_kontrol_kisi_id, yedek_kontrol_rol_id, kanit_zorunlu)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16) RETURNING id`,
+                                 asama, yapan_rol_id, kontrol_kisi_id, kontrol_rol_id, yedek_kontrol_kisi_id, yedek_kontrol_rol_id, kanit_zorunlu,
+                                 ustlenilen_rol_id)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17) RETURNING id`,
     [projeId, g.kilometreTasiId, g.ad, g.aciklama, g.sorumluKisiId, g.planBaslangic, g.planBitis, g.oncekiGorevId, kisiId,
-      g.asama, g.yapanRolId, g.kontrolKisiId, g.kontrolRolId, g.yedekKontrolKisiId, g.yedekKontrolRolId, g.kanitZorunlu ?? false],
+      g.asama, g.yapanRolId, g.kontrolKisiId, g.kontrolRolId, g.yedekKontrolKisiId, g.yedekKontrolRolId, g.kanitZorunlu ?? false,
+      g.ustlenilenRolId ?? null],
   );
   if (satir === null) throw new Error('Görev eklenemedi');
   return satir.id;
@@ -683,14 +687,14 @@ export async function hazirlikGoreviEkle(db: Db, projeId: number, g: HazirlikGor
   const satir = await db.tek<{ id: number }>(
     `INSERT INTO projeler_gorev (proje_id, kilometre_tasi_id, ad, aciklama, sorumlu_kisi_id, plan_baslangic, plan_bitis, onceki_gorev_id, olusturan_id,
                                  asama, yapan_rol_id, kontrol_kisi_id, kontrol_rol_id, yedek_kontrol_kisi_id, yedek_kontrol_rol_id,
-                                 hazirlik_maddesi, hazirlik_emri_id, hazirlik_is_emri_id, kanit_zorunlu)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19)
+                                 hazirlik_maddesi, hazirlik_emri_id, hazirlik_is_emri_id, kanit_zorunlu, ustlenilen_rol_id)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20)
      ON CONFLICT (hazirlik_emri_id, (COALESCE(hazirlik_is_emri_id, 0)), hazirlik_maddesi)
        WHERE hazirlik_maddesi IS NOT NULL AND durum <> 'iptal' DO NOTHING
      RETURNING id`,
     [projeId, g.kilometreTasiId, g.ad, g.aciklama, g.sorumluKisiId, g.planBaslangic, g.planBitis, g.oncekiGorevId, kisiId,
       g.asama, g.yapanRolId, g.kontrolKisiId, g.kontrolRolId, g.yedekKontrolKisiId, g.yedekKontrolRolId, g.hazirlikMaddesi, g.emriId, g.isEmriId,
-      g.kanitZorunlu ?? false],
+      g.kanitZorunlu ?? false, g.ustlenilenRolId ?? null],
   );
   return satir?.id ?? null;
 }

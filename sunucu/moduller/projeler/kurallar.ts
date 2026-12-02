@@ -212,6 +212,24 @@ export interface GorevAtamasi {
 }
 export interface Isleyen { kisiId: number; rolIdleri: readonly number[] }
 
+// 4141 a: şablonda (ve dağıtımda) rol ile o rolden kişi birlikte seçilebilir. Kişi varsa görev kişiye gider ve rol üstlenilen rol olarak
+// kalır: kişi geri çevirince görev rolün havuzuna düşer. Kontrol eden kişi seçiliyse kontrolü yalnız o yapar; rol yalnız seçimi süzer.
+export interface SablonAtamasi { yapanKisiId: number | null; yapanRolId: number | null; kontrolKisiId: number | null; kontrolRolId: number | null }
+export function gorevAtamasiCoz(a: SablonAtamasi): {
+  sorumluKisiId: number | null; yapanRolId: number | null; ustlenilenRolId: number | null; kontrolKisiId: number | null; kontrolRolId: number | null;
+} {
+  const kisili = a.yapanKisiId !== null;
+  return {
+    sorumluKisiId: a.yapanKisiId, yapanRolId: kisili ? null : a.yapanRolId, ustlenilenRolId: kisili ? a.yapanRolId : null,
+    kontrolKisiId: a.kontrolKisiId, kontrolRolId: a.kontrolKisiId !== null ? null : a.kontrolRolId,
+  };
+}
+export const ROLDE_DEGIL = 'Seçilen kişi seçilen rolde değil; rolden bir kişi seçin ya da kişiyi boş bırakın.';
+// Rol ve kişi birlikte seçiliyse kişi o rolde olmalı (kayıt anında; sonradan rolden çıkarsa görev yine kişidedir).
+export function rolKisiReddi(kisiId: number | null, rolId: number | null, roldekiler: ReadonlySet<number>): string | null {
+  return kisiId === null || rolId === null || roldekiler.has(kisiId) ? null : ROLDE_DEGIL;
+}
+
 export const kontrolluMu = (g: Pick<GorevAtamasi, 'kontrolKisiId' | 'kontrolRolId'>): boolean => g.kontrolKisiId !== null || g.kontrolRolId !== null;
 const kapaliMi = (durum: string): boolean => durum === 'bitti' || durum === 'iptal';
 // 3303-1 c: görev silinmez, iptal edilir; iptal görev listede kalır, proje ilerlemesine sayılmaz (PRJ-14). Kontrolde bekleyen de

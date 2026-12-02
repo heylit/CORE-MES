@@ -8,7 +8,10 @@ import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { HazirlikAdimlari } from './HazirlikAdimlari.tsx';
 import { SuzgecAlanlari, suzgecOzeti, useOperasyonTipleri } from './Suzgec.tsx';
 import { anahtarlar } from './anahtarlar.ts';
-import { AtamaSecimi, YAPAN_IPUCU, atamaCoz, atamaDegeri, useAtamaSecenekleri } from './Atama.tsx';
+import {
+  AtamaSecimi, BOS_ROL_KISI, RolKisiSecimi, atamaCoz, atamaDegeri, rolKisiBos, rolKisiCoz, rolKisiDegeri, useAtamaSecenekleri, useRolKisiSecenekleri,
+} from './Atama.tsx';
+import type { RolKisi, RolKisiAdlari } from './Atama.tsx';
 import { SIKLIK_METNI, siklik, useHazirlikMaddeleri } from './hazirlik-maddeleri.ts';
 import { HazirlikMaddeleri, MaddeFormu, sonrakiSira } from './HazirlikMaddeleri.tsx';
 import { HAZIRLIK_METNI, SABLON_ISLEMI, atamaMetni } from './gosterim.ts';
@@ -96,27 +99,29 @@ function SablonListesi() {
 // Kalem formda yerel anahtarla tutulur: sıra değişince "önceki görev" bağı anahtardan yeniden sıra numarasına çevrilir.
 interface KalemTaslagi {
   anahtar: number; ad: string; aciklama: string; asama: string; dayanak: SablonDayanagi; gun: string; sureGun: string;
-  yapan: string; kontrol: string; yedek: string; onceki: number | null; hazirlik: string; kosul: KontrolKosulu;
+  yapan: RolKisi; kontrol: RolKisi; yedek: string; onceki: number | null; hazirlik: string; kosul: KontrolKosulu;
   // 3458 dilim 2: yapılacaklar her satırda bir adım; görev dağıtılınca adımlarıyla ve kanıt kuralıyla açılır.
   adimlar: string; kanitZorunlu: boolean;
   // 3611-1: boş = hepsi.
   emirTurleri: readonly string[]; operasyonTipleri: readonly number[];
-  adlar: { yapan: string | null; kontrol: string | null; yedek: string | null };
+  adlar: { yapan: RolKisiAdlari; kontrol: RolKisiAdlari; yedek: string | null };
 }
+
+const BOS_ADLAR: RolKisiAdlari = { rol: null, kisi: null };
 
 function taslaklar(sablon: Sablon | null, yeniAnahtar: () => number): KalemTaslagi[] {
   const kalemler = sablon?.kalemler ?? [];
   const anahtarlar = kalemler.map(() => yeniAnahtar());
   return kalemler.map((k, i) => ({
     anahtar: anahtarlar[i] ?? 0, ad: k.ad, aciklama: k.aciklama ?? '', asama: k.asama ?? '', dayanak: k.dayanak, gun: String(k.gun), sureGun: String(k.sureGun),
-    yapan: atamaDegeri({ kisiId: k.yapanKisiId, rolId: k.yapanRolId }),
-    kontrol: atamaDegeri({ kisiId: k.kontrolKisiId, rolId: k.kontrolRolId }),
+    yapan: rolKisiDegeri(k.yapanKisiId, k.yapanRolId),
+    kontrol: rolKisiDegeri(k.kontrolKisiId, k.kontrolRolId),
     yedek: atamaDegeri({ kisiId: k.yedekKontrolKisiId, rolId: k.yedekKontrolRolId }),
     onceki: k.oncekiSira === null ? null : anahtarlar[k.oncekiSira] ?? null,
     hazirlik: k.hazirlikMaddesi ?? '', kosul: k.kontrolKosulu, adimlar: k.adimlar.join('\n'), kanitZorunlu: k.kanitZorunlu,
     emirTurleri: k.emirTurleri, operasyonTipleri: k.operasyonTipleri,
     adlar: {
-      yapan: atamaMetni(k.yapanKisiAd, k.yapanRolAd), kontrol: atamaMetni(k.kontrolKisiAd, k.kontrolRolAd),
+      yapan: { rol: k.yapanRolAd, kisi: k.yapanKisiAd }, kontrol: { rol: k.kontrolRolAd, kisi: k.kontrolKisiAd },
       yedek: atamaMetni(k.yedekKontrolKisiAd, k.yedekKontrolRolAd),
     },
   }));
@@ -127,9 +132,9 @@ const ADIM_EN_COK = 50;
 const adimSatirlari = (metin: string): string[] => metin.split('\n').map((x) => x.trim()).filter((x) => x !== '');
 
 function govdeKalemi(k: KalemTaslagi, sira: Map<number, number>, emirDuzeyi: boolean): SablonKalemiGovdesi {
-  const y = atamaCoz(k.yapan);
-  const c = atamaCoz(k.kontrol);
-  const yd = c.kisiId === null && c.rolId === null ? atamaCoz('') : atamaCoz(k.yedek);
+  const y = rolKisiCoz(k.yapan);
+  const c = rolKisiCoz(k.kontrol);
+  const yd = rolKisiBos(k.kontrol) ? atamaCoz('') : atamaCoz(k.yedek);
   return {
     ad: k.ad.trim(), aciklama: bosIseNull(k.aciklama), asama: bosIseNull(k.asama), dayanak: k.dayanak, gun: Number(k.gun), sureGun: Number(k.sureGun),
     yapanKisiId: y.kisiId, yapanRolId: y.rolId, kontrolKisiId: c.kisiId, kontrolRolId: c.rolId, yedekKontrolKisiId: yd.kisiId, yedekKontrolRolId: yd.rolId,
@@ -155,6 +160,7 @@ function SablonFormu({ sablon, kapat }: { sablon: Sablon | null; kapat: () => vo
   const [kalemler, kalemlerYaz] = useState<KalemTaslagi[]>(() => taslaklar(sablon, yeniAnahtar));
   const [hata, hataYaz] = useState<string | null>(null);
   const atamalar = useAtamaSecenekleri();
+  const rolKisi = useRolKisiSecenekleri();
   const hazirlikSecenekleri = useHazirlikSecenekleri(kalemler.map((k) => k.hazirlik));
   // Uzun şablonda görev blokları katlanır; yeni eklenen açık gelir, var olan ve örnekten gelen kapalı.
   const [aciklar, acikYaz] = useState<ReadonlySet<number>>(new Set());
@@ -192,8 +198,8 @@ function SablonFormu({ sablon, kapat }: { sablon: Sablon | null; kapat: () => vo
     const anahtar = yeniAnahtar();
     acikYaz((a) => new Set(a).add(anahtar));
     kalemlerYaz((l) => [...l, {
-      anahtar, ad: '', aciklama: '', asama: '', dayanak: 'baslangic', gun: '0', sureGun: '1', yapan: '', kontrol: '', yedek: '',
-      onceki: null, hazirlik: '', kosul: 'her-zaman', adimlar: '', kanitZorunlu: false, emirTurleri: [], operasyonTipleri: [], adlar: { yapan: null, kontrol: null, yedek: null },
+      anahtar, ad: '', aciklama: '', asama: '', dayanak: 'baslangic', gun: '0', sureGun: '1', yapan: BOS_ROL_KISI, kontrol: BOS_ROL_KISI, yedek: '',
+      onceki: null, hazirlik: '', kosul: 'her-zaman', adimlar: '', kanitZorunlu: false, emirTurleri: [], operasyonTipleri: [], adlar: { yapan: BOS_ADLAR, kontrol: BOS_ADLAR, yedek: null },
     }]);
   };
   // Örnek yalnız boş yeni şablonu doldurur; açık olmayan madde proje başına satıra döner.
@@ -201,7 +207,13 @@ function SablonFormu({ sablon, kapat }: { sablon: Sablon | null; kapat: () => vo
   const maddeListesi = maddeSorgusu.data?.maddeler;
   // Yeni sütun şablon formundan da açılır (3494-1 a); sütun yazma yetkisi yoksa düğme görünmez, sunucu da reddeder.
   const [yeniSutun, yeniSutunYaz] = useState<KalemTaslagi | null>(null);
-  const yapanAdi = (k: KalemTaslagi): string | null => (k.yapan === '' ? null : atamalar.secenekler.find((x) => x.deger === k.yapan)?.baslik ?? k.adlar.yapan);
+  // Özet: kişi varsa kişinin adı, yoksa "Rol: <ad>"; ikisi de boşsa "Yapan yok".
+  const yapanAdi = (k: KalemTaslagi): string | null => {
+    if (rolKisiBos(k.yapan)) return null;
+    const kisi = k.yapan.kisi === '' ? null : rolKisi.kisiler.find((x) => String(x.id) === k.yapan.kisi)?.ad ?? k.adlar.yapan.kisi;
+    const rol = k.yapan.rol === '' ? null : rolKisi.roller.find((x) => String(x.id) === k.yapan.rol)?.ad ?? k.adlar.yapan.rol;
+    return atamaMetni(kisi, rol);
+  };
   const siklikIpucu = (k: KalemTaslagi): string => {
     const m = maddeListesi?.find((x) => x.kod === k.hazirlik);
     if (k.hazirlik === '') return 'Projeyle bir kez açılır.';
@@ -215,9 +227,9 @@ function SablonFormu({ sablon, kapat }: { sablon: Sablon | null; kapat: () => vo
     if (ad.trim() === '') adYaz(ornekAdi);
     kalemlerYaz(satirlar.map((o, i) => ({
       anahtar: anahtarlar[i] ?? 0, ad: o.ad, aciklama: '', asama: o.asama, dayanak: o.dayanak, gun: String(o.gun), sureGun: String(o.sureGun),
-      yapan: '', kontrol: '', yedek: '', onceki: o.onceki === null ? null : anahtarlar[o.onceki] ?? null,
+      yapan: BOS_ROL_KISI, kontrol: BOS_ROL_KISI, yedek: '', onceki: o.onceki === null ? null : anahtarlar[o.onceki] ?? null,
       hazirlik: o.madde !== null && acikMaddeler.has(o.madde) ? o.madde : '', kosul: 'her-zaman', adimlar: o.adimlar.join('\n'),
-      kanitZorunlu: o.kanitZorunlu, emirTurleri: [], operasyonTipleri: [], adlar: { yapan: null, kontrol: null, yedek: null },
+      kanitZorunlu: o.kanitZorunlu, emirTurleri: [], operasyonTipleri: [], adlar: { yapan: BOS_ADLAR, kontrol: BOS_ADLAR, yedek: null },
     })));
   };
   const ilet = (o: FormEvent) => {
@@ -307,21 +319,15 @@ function SablonFormu({ sablon, kapat }: { sablon: Sablon | null; kapat: () => vo
                   degisti={(d) => { degistir(k.anahtar, { emirTurleri: d.emirTurleri, operasyonTipleri: d.operasyonTipleri }); }}
                 />
               )}
-              <AtamaSecimi
-                etiket="Yapan" deger={k.yapan} ad={k.adlar.yapan} secenekler={atamalar.secenekler} hata={atamalar.hata} bos="Atanmadı" ipucu={YAPAN_IPUCU}
-                degistir={(d) => { degistir(k.anahtar, { yapan: d }); }}
-              />
-              <AtamaSecimi
-                etiket="Kontrol eden" deger={k.kontrol} ad={k.adlar.kontrol} secenekler={atamalar.secenekler} hata={atamalar.hata} bos="Yok"
-                degistir={(d) => { degistir(k.anahtar, { kontrol: d }); }}
-              />
-              {k.kontrol !== '' && (
+              <RolKisiSecimi tur="yapan" deger={k.yapan} adlar={k.adlar.yapan} veri={rolKisi} degistir={(d) => { degistir(k.anahtar, { yapan: d }); }} />
+              <RolKisiSecimi tur="kontrol" deger={k.kontrol} adlar={k.adlar.kontrol} veri={rolKisi} degistir={(d) => { degistir(k.anahtar, { kontrol: d }); }} />
+              {!rolKisiBos(k.kontrol) && (
                 <AtamaSecimi
                   etiket="Yedek kontrol eden" deger={k.yedek} ad={k.adlar.yedek} secenekler={atamalar.secenekler} hata={atamalar.hata} bos="Yok"
                   degistir={(d) => { degistir(k.anahtar, { yedek: d }); }}
                 />
               )}
-              {k.kontrol !== '' && k.hazirlik !== '' && (
+              {!rolKisiBos(k.kontrol) && k.hazirlik !== '' && (
                 <Secim
                   etiket="Kontrol ne zaman" value={k.kosul} secenekler={KOSUL_SECENEKLERI}
                   onChange={(e) => { degistir(k.anahtar, { kosul: e.target.value as KontrolKosulu }); }}
