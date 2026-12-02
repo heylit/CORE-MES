@@ -186,7 +186,9 @@ describe('guvenlik: reddedilen istekler, yeni sinyaller ve kritik alarm duyurusu
     assert.equal((await alarmlar()).some((a) => a.sinyal === 'adres-taramasi' && a.ip === '10.0.0.67'), false);
     // Kişili adres-yok satırı yetki reddi serisine girmez: çalışana alarm ve kişi engeli (kayıt kipinde de satır) yok.
     assert.equal((await alarmlar()).some((a) => a.sinyal === 'yetki-reddi-serisi' && a.kisiId === calisanId), false);
-    assert.equal((await o().vt.sorgu('SELECT 1 FROM guvenlik_engeli WHERE kisi_id = $1', [calisanId])).length, 0);
+    // Yalnız yetki reddi kuralı sayılır: mesai dışı kuralı (varsayılan yalnız kaydet, 07:00-19:00) akşam koşan testte girişi
+    // kişiye yazar; o satır saate bağlıdır ve bu testin konusu değildir.
+    assert.equal((await o().vt.sorgu("SELECT 1 FROM guvenlik_engeli WHERE kisi_id = $1 AND kural = 'yetki-reddi'", [calisanId])).length, 0);
     const satirlar = retListeCevabi.parse((await istek('yonetici', 'GET', '/guvenlik/reddedilen-istekler?ara=/eski-baglanti&sayfaBoyu=200')).govde).satirlar;
     assert.equal(satirlar.length, ADRES_TARAMASI.farkliYol + 2);
     assert.ok(satirlar.every((r) => r.neden === 'adres-yok' && r.kisiAdi === 'Deneme Çalışan'), JSON.stringify(satirlar));
