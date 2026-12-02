@@ -21,7 +21,8 @@ import type { SakliCevap, TekrarDeposu, TekrarIstegi } from './tekrar.ts';
 import { istekKisisiniIsaretle, istekReddiniKaydet, type RetNedeni } from './red-kaydi.ts';
 import { istekSiniriHatasi, istekSiniriKisiDurdurulduMu } from './istek-siniri.ts';
 import { ENGEL_ILETISI, engelIletisi, kisiEngeliBul } from './cihaz-engeli.ts';
-import { silmeKomutuMu, silmeSay, topluIslemDurdurmasi } from './toplu-islem.ts';
+import { indirmeSay, indirmeSayilirMi, silmeKomutuMu, silmeSay, topluIslemDurdurmasi } from './toplu-islem.ts';
+import { okumaSay } from './okuma-hacmi.ts';
 import { islemVarMi } from './yetki.ts';
 import type { Kullanici } from './yetki.ts';
 
@@ -722,6 +723,8 @@ export function uclariKaydet(app: FastifyInstance, uclar: readonly Uc[], secenek
         if ('ret' in bitti) throw bitti.ret;
         const sonuc = bitti.cevap;
         if (silme && kullanici !== null) silmeSay(kullanici.id);
+        // Okuma hacmi (4119 eki 5): kişinin başarılı okuması sayılır; dosya ayrıca indirme olarak sayılır (aşağıda).
+        if (!yazma && kullanici !== null) okumaSay(kullanici.id);
 
         // 2158-4 a, 2158-8 a: sınırlı hesabın okuması cevap gitmeden kendi transaction'ında yazılır; yazılamazsa cevap verilmez
         // (500), kayıtsız okuma olmaz. Oturum modülü (kabuk, kendi hesabı) yazılmaz. Dosya sınırlı hesaba zaten kapalıdır.
@@ -752,6 +755,7 @@ export function uclariKaydet(app: FastifyInstance, uclar: readonly Uc[], secenek
               govde: undefined, yetki: yetkiMetni(tanim.yetki), ...(modul === undefined ? {} : { modul }), ek,
             }));
           }
+          if (kullanici !== null && indirmeSayilirMi(tanim.yol, tanim.kendiligindenYuklenir)) indirmeSay(kullanici.id);
           void yanit.code(200)
             .header('content-type', dosya.tur)
             .header('content-disposition', dosyaAdiBasligi(dosya.ad))

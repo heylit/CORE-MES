@@ -8,7 +8,7 @@ import { zamanSemasi } from '../zaman.ts';
 
 export const SINYALLER = [
   'hatali-giris-serisi', 'yayilan-deneme', 'hedefli-hesap', 'cok-oturum', 'hesap-kilidi', 'yetki-reddi-serisi', 'adres-taramasi',
-  'yetki-degisimi',
+  'yetki-degisimi', 'toplu-islem', 'okuma-hacmi',
 ] as const;
 export const ONEMLER = ['kritik', 'yuksek', 'orta'] as const;
 export const ALARM_DURUMLARI = ['acik', 'onaylandi', 'kapandi'] as const;

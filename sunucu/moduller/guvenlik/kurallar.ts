@@ -1,4 +1,5 @@
 import { adresAraliktaMi } from '#paylasilan/ag-araligi.ts';
+import { TOPLU_INDIRME, TOPLU_SILME } from '#cekirdek/toplu-islem.ts';
 import type { AgAraligi } from '#paylasilan/ag-araligi.ts';
 import type { GuncellemeKanali, PaketTaramasi, YedekDurumu } from '#paylasilan/sozlesme/ayarlar.ts';
 import type { AlarmDurumu, AyarDenetimiDurumu, EngelKipi, KorumaDurumu, Onem, RetNedeni, Sinyal } from '#paylasilan/sozlesme/guvenlik.ts';
@@ -19,6 +20,8 @@ export const YETKI_REDDI_SERISI = { pencereSn: 15 * 60, farkliUc: 5, kapsam: 10 
 export const SAYILAN_RET_NEDENLERI: readonly RetNedeni[] = ['yetki', 'kapsam', 'dis-izleyici'];
 // Kapalı iç sistemde bir cihazdan beş farklı var olmayan API adresi tarama aracıdır; oturumu biten ekranın 401'i sayılmaz.
 export const ADRES_TARAMASI = { pencereSn: 15 * 60, farkliYol: 5 } as const;
+// Okuma hacmi (4119 eki 5): kişinin 24 saatteki okuması rolünün ortalamasının 5 katını ve en az 2000'i geçerse yalnız alarm.
+export const OKUMA_HACMI = { kat: 5, enAz: 2000 } as const;
 // 4119 yetki sertleştirmesi: rol, rolün işlemleri, kişinin rolleri ve ek işlemleri ile güvenlik ayarlarındaki her değişiklik,
 // yapan kişi başına alarm açar (değişiklik defterinden; göçün yaptığı kişisiz değişiklik sayılmaz). Açık alarm sayacını büyütür.
 export const YETKI_DEGISIMI = { pencereSn: 24 * 60 * 60 } as const;
@@ -73,6 +76,17 @@ export const SINYAL_TANIMLARI: Readonly<Record<Sinyal, { onem: Onem; baslik: str
     onem: 'yuksek',
     baslik: 'Yetki değişikliği',
     kosul: `Bir kişi ${YETKI_DEGISIMI.pencereSn / 3600} saat içinde rol, rolün yetkileri, kişiye ek yetki ya da güvenlik ayarı değiştirdi.`,
+  },
+  'toplu-islem': {
+    onem: 'yuksek',
+    baslik: 'Toplu silme ya da dosya indirme',
+    kosul: `Bir kişi ${TOPLU_SILME.kisa.pencereMs / 60_000} dakikada ${TOPLU_SILME.kisa.esik}'den, 24 saatte ${TOPLU_SILME.uzun[0].esik}'den ya da 7 günde `
+      + `${TOPLU_SILME.uzun[1].esik}'den çok kayıt sildi ya da ${TOPLU_INDIRME.pencereMs / 60_000} dakikada ${TOPLU_INDIRME.esik}'den çok dosya indirdi.`,
+  },
+  'okuma-hacmi': {
+    onem: 'yuksek',
+    baslik: 'Olağandışı okuma hacmi',
+    kosul: `Bir kişinin 24 saatteki okuma sayısı rolünün ortalamasının ${OKUMA_HACMI.kat} katını ve en az ${OKUMA_HACMI.enAz} okumayı geçti.`,
   },
   'adres-taramasi': {
     onem: 'kritik',
@@ -180,7 +194,8 @@ export function yeniOlayliBulgular(
   return bulgular.filter((b) => {
     const k = kapanan.get(kaynakAnahtari(b));
     if (k === undefined) return true;
-    return b.sinyal === 'cok-oturum' ? b.sayi > k.gozlenenSayi : an(b.sonOlay) > an(k.sonGoruldu);
+    // Sürekli ölçülen sinyal (oturum sayısı, okuma hacmi) her taramada "şimdi" olur: kapanan alarm yalnız ölçü büyürse açılır.
+    return b.sinyal === 'cok-oturum' || b.sinyal === 'okuma-hacmi' ? b.sayi > k.gozlenenSayi : an(b.sonOlay) > an(k.sonGoruldu);
   });
 }
 
@@ -613,6 +628,39 @@ export const TOPLU_ISLEM_BASLIGI = 'Toplu silme yapan kişinin silme işlemleri 
 
 export function topluIslemDuyuruMetni(a: { sayi: number; pencereMs: number }, kisiAdi: string | null): string {
   return `${kisiAdi ?? 'Bilinmeyen kişi'} (${String(Math.round(a.pencereMs / 60_000))} dakikada ${String(a.sayi)} silme); silme işlemleri en çok 24 saat durur. Güvenlik Merkezi > Oturumlar ve kilitler > Otomatik engeller'den kaldırılabilir.`;
+}
+
+// Kural 5'in alarmı: çekirdeğin her aşımı (silme ya da indirme, her pencere) kişiye bir bulgudur.
+export function topluIslemBulgulari(asimlar: readonly { kisiId: number; sayi: number }[], simdi: string): Bulgu[] {
+  return asimlar.map((a) => bulgu('toplu-islem', { kullaniciAdi: null, ip: null, kisiId: a.kisiId }, a.sayi, simdi));
+}
+
+// Eki 5: rol ortalaması o rolde son 24 saatte okuyan öbür kişilerin ortalamasıdır (okumayan kişi ortalamayı düşürmez). Birden çok
+// rolü olan kişi en yüksek ortalamalı rolüyle karşılaştırılır (yanlış alarm azdır); rolünde başka okuyan yoksa ya da rolsüzse
+// öbür bütün okuyanlarla; kimse yoksa yalnız en az eşiği uygulanır.
+export function okumaHacmiBulgulari(
+  hacimler: readonly { kisiId: number; sayi: number }[], kisiRolleri: ReadonlyMap<number, readonly number[]>, simdi: string,
+): Bulgu[] {
+  // Kişi kendi ortalamasına girmez: yoksa az kişili rolde tek büyük okuma ortalamayı kendisi şişirir ve alarm hiç çıkmaz.
+  const roller = new Map<number, { toplam: number; adet: number }>();
+  for (const h of hacimler) {
+    for (const r of kisiRolleri.get(h.kisiId) ?? []) {
+      const g = roller.get(r) ?? { toplam: 0, adet: 0 };
+      roller.set(r, { toplam: g.toplam + h.sayi, adet: g.adet + 1 });
+    }
+  }
+  const genelToplam = hacimler.reduce((t, h) => t + h.sayi, 0);
+  const obur = (g: { toplam: number; adet: number }, kendi: number): number | null => (g.adet > 1 ? (g.toplam - kendi) / (g.adet - 1) : null);
+  return hacimler.flatMap((h) => {
+    const rolOrtalamalari = (kisiRolleri.get(h.kisiId) ?? []).flatMap((r) => {
+      const g = roller.get(r);
+      const o = g === undefined ? null : obur(g, h.sayi);
+      return o === null ? [] : [o];
+    });
+    const taban = rolOrtalamalari.length > 0 ? Math.max(...rolOrtalamalari) : (obur({ toplam: genelToplam, adet: hacimler.length }, h.sayi) ?? 0);
+    const esik = Math.max(OKUMA_HACMI.enAz, OKUMA_HACMI.kat * taban);
+    return h.sayi > esik ? [bulgu('okuma-hacmi', { kullaniciAdi: null, ip: null, kisiId: h.kisiId }, h.sayi, simdi)] : [];
+  });
 }
 
 // Koruma maddesi: en az bir kural engelliyorsa açık; yalnız kaydediyorsa uyarı (engel yok, ölçüm var); hepsi kapalıysa kapalı.

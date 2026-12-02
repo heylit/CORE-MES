@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { afterEach, describe, test } from 'node:test';
 import {
-  TOPLU_SILME, silmeKomutuMu, silmeSay, topluIslemAsimlariniBosalt, topluIslemDurdurmasi, topluIslemDurdurmasiniKaldir, topluIslemEngelleriniKur,
+  TOPLU_INDIRME, TOPLU_SILME, indirmeSay, indirmeSayilirMi, silmeKomutuMu, silmeSay, topluIslemAsimlariniBosalt, topluIslemAsimlariniGeriKoy, topluIslemDurdurmasi, topluIslemDurdurmasiniKaldir, topluIslemEngelleriniKur,
   topluIslemiKur, topluIslemiSifirla,
 } from './toplu-islem.ts';
 
@@ -60,6 +60,16 @@ describe('toplu silme sayacı (4119 a kural 5a, eki 4)', () => {
     assert.equal(topluIslemDurdurmasi(7, T0 + DK), null);
   });
 
+  test('tarama turu düşünce boşaltılan aşım tampona döner; durdurma liste kurulurken düşmez (Test1 bilgi notu)', () => {
+    topluIslemiKur('engelle', null);
+    sil(TOPLU_SILME.kisa.esik + 1, 7);
+    const asimlar = topluIslemAsimlariniBosalt();
+    topluIslemAsimlariniGeriKoy(asimlar);
+    topluIslemEngelleriniKur([]);
+    assert.deepEqual(topluIslemDurdurmasi(7, T0), { kod: null });
+    assert.deepEqual(ozet(), [['engelle', 7, TOPLU_SILME.kisa.esik + 1, TOPLU_SILME.kisa.pencereMs]]);
+  });
+
   test('engel en çok 24 saat sürer', () => {
     topluIslemiKur('engelle', null);
     sil(TOPLU_SILME.kisa.esik + 1, 7);
@@ -103,5 +113,27 @@ describe('toplu silme sayacı (4119 a kural 5a, eki 4)', () => {
     assert.deepEqual(ozet(), []);
     silmeSay(9, T0 + 6 * 24 * 60 * DK + 23 * 60 * DK);
     assert.deepEqual(ozet(), [['kaydet', 9, TOPLU_SILME.uzun[1].esik + 1, TOPLU_SILME.uzun[1].pencereMs]]);
+  });
+
+  test('indirme: kendiliğinden yüklenen, ön izleme, küçük resim, logo ve görsel sayılmaz; öbür dosya sayılır', () => {
+    assert.equal(indirmeSayilirMi('/belgeler/:id/dosya', false), true);
+    assert.equal(indirmeSayilirMi('/belgeler/:id/dosya', true), false);
+    for (const yol of ['/cizimler/:id/onizleme/:kare', '/cizimler/kucuk-resim/:id/:kare', '/kurum-logosu', '/bildirimler/yayinlar/:id/gorsel']) {
+      assert.equal(indirmeSayilirMi(yol, false), false, yol);
+    }
+  });
+
+  test('indirme: 15 dakikada 100\'den çok dosya pencerede bir kayıt; engel kipinde de durdurmaz; pencere dolunca yeniden sayar', () => {
+    topluIslemiKur('engelle', null);
+    for (let i = 0; i < TOPLU_INDIRME.esik; i += 1) indirmeSay(7, T0);
+    assert.deepEqual(ozet(), []);
+    for (let i = 0; i < 5; i += 1) indirmeSay(7, T0);
+    assert.deepEqual(ozet(), [['kaydet', 7, TOPLU_INDIRME.esik + 1, TOPLU_INDIRME.pencereMs]]);
+    assert.equal(topluIslemDurdurmasi(7, T0), null);
+    for (let i = 0; i < TOPLU_INDIRME.esik + 1; i += 1) indirmeSay(7, T0 + TOPLU_INDIRME.pencereMs);
+    assert.equal(ozet().length, 1);
+    topluIslemiKur('kapali', null);
+    for (let i = 0; i < TOPLU_INDIRME.esik + 1; i += 1) indirmeSay(8, T0);
+    assert.deepEqual(ozet(), []);
   });
 });

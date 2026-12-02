@@ -18,7 +18,8 @@ import { surecGuvenlikAlarmiYaz, surecOlayDurumu, type OlayDurumu } from '#cekir
 import { retOlaylariniBosalt } from '#cekirdek/red-kaydi.ts';
 import { cihazEngelleriniKur, cihazEngeliniKaldir, kisiEngelleriniKur, kisiEngeliniKaldir } from '#cekirdek/cihaz-engeli.ts';
 import { istekSiniriAsimlariniBosalt, istekSiniriDurdurmasiniKaldir, istekSiniriniKur } from '#cekirdek/istek-siniri.ts';
-import { TOPLU_SILME, topluIslemAsimlariniBosalt, topluIslemDurdurmasiniKaldir, topluIslemEngelleriniKur, topluIslemiKur } from '#cekirdek/toplu-islem.ts';
+import { okumaHacimleri, okumaHacminiKur } from '#cekirdek/okuma-hacmi.ts';
+import { TOPLU_SILME, type TopluIslemAsimi, topluIslemAsimlariniBosalt, topluIslemAsimlariniGeriKoy, topluIslemDurdurmasiniKaldir, topluIslemEngelleriniKur, topluIslemiKur } from '#cekirdek/toplu-islem.ts';
 import type { GuncellemeKanali } from '#paylasilan/sozlesme/ayarlar.ts';
 import { ayarOku } from '#cekirdek/ayar.ts';
 import { calisanPaketiOku, guncellemeKanaliDurumu, sistemAyariOku, yedekOrtaminiKur, type CalisanPaketBilgisi } from '../ayarlar/disari.ts';
@@ -27,7 +28,7 @@ import { logoBaglantisiAcikMi } from '../logo/disari.ts';
 import { smartesBaglantisiAcikMi } from '../smartes/disari.ts';
 import { bildirimGonder } from '../bildirim/disari.ts';
 import { degisiklikAkisi, denetimDurumu } from '../denetim/disari.ts';
-import { kisiAdlari, kisiSecenekleri, kisilerinIslemleri } from '../kisiler/disari.ts';
+import { kisiAdlari, kisiSecenekleri, kisilerinIslemleri, rolSecenekleri, rollerdekiKisiler } from '../kisiler/disari.ts';
 import {
   acikOturumlar, acikOturumlariSay, etkinHesapKilidiSay, kayitliCihazDenetcisi, etkinHesapKilitleri, girisDenemeleriListesi, girisDenemeleriniOzetle, hesapKilidiniKaldir,
   oturumuKapat, saatlikGirisDenemeleri, sonHesapKilitleri,
@@ -44,7 +45,7 @@ import {
   CIHAZ_ENGEL_KURALLARI, CIHAZ_ENGEL_KURAL_ADLARI, ENGEL_BASLIKLARI, cihazEngelAdaylari, cihazMuafMi, engelDuyuruMetni, engelKaynakAnahtari, engelKipiCoz,
   UZUN_PENCERELER, YETKI_REDDI_ENGELI, YETKI_REDDI_ENGEL_BASLIGI, kisiEngelAdaylari, kisiEngelDuyuruMetni, kisiEngelKaynakAnahtari, uzunPencereBulgulari, type KisiRetOzeti,
   otomatikEngelMaddesi, SUREKLI_MUAF_ADRESLER, YETKI_DEGISIMI, YETKI_TABLOLARI, yetkiDegisimiBulgulari, type YetkiDegisikligi, type CihazEngelKuralAdi, ISTEK_SINIRI_AYARI, ISTEK_SINIRI_BASLIGI, istekSiniriDuyuruMetni,
-  TOPLU_ISLEM_AYARI, TOPLU_ISLEM_BASLIGI, topluIslemDuyuruMetni,
+  TOPLU_ISLEM_AYARI, TOPLU_ISLEM_BASLIGI, topluIslemDuyuruMetni, topluIslemBulgulari, okumaHacmiBulgulari, OKUMA_HACMI,
 } from './kurallar.ts';
 import type { EngelKipi } from '#paylasilan/sozlesme/guvenlik.ts';
 import { denemeUyarisi, diskDurumu, diskOku, surecYedegi, yedekUyarisi, type DiskOlcusu, type YedekBilgisi } from '../saglik/disari.ts';
@@ -91,44 +92,57 @@ export async function taramaYap(db: Db): Promise<TaramaSonucu | null> {
   const yetkiReddiKipi = engelKipiCoz(await sistemAyariOku(db, YETKI_REDDI_ENGELI.ayar));
   const uzunRet = await uzunPencereOzetleri(db, yetkiReddiKipi);
   const yetkiReddi = yetkiReddiBulgulari(kisaRet);
-  const bulgular = [
-    ...yetkiReddi,
-    ...uzunPencereBulgulari(yetkiReddi, uzunRet),
-    ...adresTaramasiBulgulari(await s.cihazTaramaOzetleri(db, ADRES_TARAMASI.pencereSn)),
-    ...hataliSeriBulgulari(kisa),
-    ...yayilanDenemeBulgulari(uzun),
-    ...hedefliHesapBulgulari(uzun),
-    ...cokOturumBulgulari(await acikOturumlariSay(db), simdi, await cokOturumEsigi(db)),
-    ...hesapKilidiBulgulari(
-      await sonHesapKilitleri(db, { sonSn: HESAP_KILIDI.pencereSn }),
-      await s.kapanmisKilitAlarmlari(db, HESAP_KILIDI.pencereSn),
-    ),
-    ...yetkiDegisimiBulgulari(await yetkiDegisiklikleri(db, simdi)),
-  ];
-  const acik = new Map((await s.kapanmamisAlarmlar(db)).map((a) => [kaynakAnahtari(a), a]));
-  const acilabilir = new Set(yeniOlayliBulgular(bulgular, await s.kapanmisAlarmlar(db, KAPANAN_ALARM_PENCERESI_SN)));
-  let yeniAlarm = 0;
-  let guncellenenAlarm = 0;
-  for (const b of bulgular) {
-    const mevcut = acik.get(kaynakAnahtari(b));
-    if (mevcut === undefined) {
-      if (!acilabilir.has(b)) continue;
-      const id = await s.alarmAc(db, b);
-      if (id === null) continue;
-      yeniAlarm += 1;
-      if (duyurulurMu(b)) await alarmiDuyur(db, id, b);
-      continue;
+  // Kural 5: kip ve son yönetici çekirdeğe bir kez verilir; tampondaki aşımlar hem alarma hem engel defterine gider.
+  const topluKip = engelKipiCoz(await sistemAyariOku(db, TOPLU_ISLEM_AYARI));
+  topluIslemiKur(topluKip, topluKip === 'engelle' ? await sonYonetici(db) : null);
+  const topluAsimlar = topluIslemAsimlariniBosalt();
+  // Boşaltılan aşım bu turda hem alarma hem engel defterine gider; tur düşerse (transaction geri alınır) tampona geri döner,
+  // yoksa engelle kipinde bellekte durdurulan kişinin engel satırı ve kodu kaybolurdu.
+  try {
+    const bulgular = [
+      ...yetkiReddi,
+      ...uzunPencereBulgulari(yetkiReddi, uzunRet),
+      ...adresTaramasiBulgulari(await s.cihazTaramaOzetleri(db, ADRES_TARAMASI.pencereSn)),
+      ...hataliSeriBulgulari(kisa),
+      ...yayilanDenemeBulgulari(uzun),
+      ...hedefliHesapBulgulari(uzun),
+      ...cokOturumBulgulari(await acikOturumlariSay(db), simdi, await cokOturumEsigi(db)),
+      ...hesapKilidiBulgulari(
+        await sonHesapKilitleri(db, { sonSn: HESAP_KILIDI.pencereSn }),
+        await s.kapanmisKilitAlarmlari(db, HESAP_KILIDI.pencereSn),
+      ),
+      ...yetkiDegisimiBulgulari(await yetkiDegisiklikleri(db, simdi)),
+      ...topluIslemBulgulari(topluAsimlar, simdi),
+      ...(await okumaHacmiOzeti(db, topluKip, simdi)),
+    ];
+    const acik = new Map((await s.kapanmamisAlarmlar(db)).map((a) => [kaynakAnahtari(a), a]));
+    const acilabilir = new Set(yeniOlayliBulgular(bulgular, await s.kapanmisAlarmlar(db, KAPANAN_ALARM_PENCERESI_SN)));
+    let yeniAlarm = 0;
+    let guncellenenAlarm = 0;
+    for (const b of bulgular) {
+      const mevcut = acik.get(kaynakAnahtari(b));
+      if (mevcut === undefined) {
+        if (!acilabilir.has(b)) continue;
+        const id = await s.alarmAc(db, b);
+        if (id === null) continue;
+        yeniAlarm += 1;
+        if (duyurulurMu(b)) await alarmiDuyur(db, id, b);
+        continue;
+      }
+      const guncelleme = alarmGuncellemesi(mevcut, b);
+      if (guncelleme !== null && (await s.alarmSayaclariniYaz(db, mevcut.id, guncelleme))) guncellenenAlarm += 1;
     }
-    const guncelleme = alarmGuncellemesi(mevcut, b);
-    if (guncelleme !== null && (await s.alarmSayaclariniYaz(db, mevcut.id, guncelleme))) guncellenenAlarm += 1;
+    if (yeniAlarm > 0) await s.taramaDefterineYaz(db, yeniAlarm, guncellenenAlarm);
+    const yeniEngel = (await cihazEngelleriniYaz(db, bulgular, vpn)) + (await istekSiniriAsimlariniYaz(db)) + (await topluIslemAsimlariniYaz(db, topluAsimlar))
+      + (await kisiEngelleriniYaz(db, yetkiReddiKipi, { kisa: kisaRet, uzun: uzunRet }));
+    await cihazEngelListesiniYenile(db);
+    await s.taramaDurumunuYaz(db);
+    const silinen = (await s.eskileriSil(db, SAKLAMA_GUN)) + (await s.eskiRetleriSil(db, RED_SAKLAMA_GUN)) + (await s.eskiEngelleriSil(db, SAKLAMA_GUN));
+    return { yeniAlarm, guncellenenAlarm, yeniEngel, silinen };
+  } catch (hata) {
+    topluIslemAsimlariniGeriKoy(topluAsimlar);
+    throw hata;
   }
-  if (yeniAlarm > 0) await s.taramaDefterineYaz(db, yeniAlarm, guncellenenAlarm);
-  const yeniEngel = (await cihazEngelleriniYaz(db, bulgular, vpn)) + (await istekSiniriAsimlariniYaz(db)) + (await topluIslemAsimlariniYaz(db))
-    + (await kisiEngelleriniYaz(db, yetkiReddiKipi, { kisa: kisaRet, uzun: uzunRet }));
-  await cihazEngelListesiniYenile(db);
-  await s.taramaDurumunuYaz(db);
-  const silinen = (await s.eskileriSil(db, SAKLAMA_GUN)) + (await s.eskiRetleriSil(db, RED_SAKLAMA_GUN)) + (await s.eskiEngelleriSil(db, SAKLAMA_GUN));
-  return { yeniAlarm, guncellenenAlarm, yeniEngel, silinen };
 }
 
 // Çekirdeğin tamponundaki reddedilen istekler tabloya geçer. Kişisi silinmiş olamaz (kişi silinmez, pasifleşir); tampon boşaltılınca
@@ -240,12 +254,20 @@ async function istekSiniriAsimlariniYaz(db: Db): Promise<number> {
   return asimlar.length;
 }
 
-// Kural 5a: kip ve son etkin yönetici çekirdeğe verilir, tampondaki aşımlar kişiye "işlem" kapsamıyla yazılır. Kısa pencerenin
+// Eki 5: sayım kural 5 kapalı değilken açıktır. Rol üyelikleri yalnız eşiği (en az 2000) geçen kişi varken okunur: tarama her
+// dakika koşar.
+async function okumaHacmiOzeti(db: Db, kip: EngelKipi, simdi: string): Promise<Bulgu[]> {
+  okumaHacminiKur(kip !== 'kapali');
+  const hacimler = okumaHacimleri();
+  if (!hacimler.some((h) => h.sayi > OKUMA_HACMI.enAz)) return [];
+  const kisiRolleri = new Map<number, number[]>();
+  for (const r of await rolSecenekleri(db)) for (const k of await rollerdekiKisiler(db, [r.id])) kisiRolleri.set(k, [...(kisiRolleri.get(k) ?? []), r.id]);
+  return okumaHacmiBulgulari(hacimler, kisiRolleri, simdi);
+}
+
+// Kural 5a: tampondaki aşımlar kişiye "işlem" kapsamıyla yazılır (indirme her zaman yalnız kayıttır). Kısa pencerenin
 // engeli 24 saat sürer; uzun pencerenin kaydı pencere boyudur (Otomatik engeller listesinde süreden ayırt edilir).
-async function topluIslemAsimlariniYaz(db: Db): Promise<number> {
-  const kip = engelKipiCoz(await sistemAyariOku(db, TOPLU_ISLEM_AYARI));
-  topluIslemiKur(kip, kip === 'engelle' ? await sonYonetici(db) : null);
-  const asimlar = topluIslemAsimlariniBosalt();
+async function topluIslemAsimlariniYaz(db: Db, asimlar: readonly TopluIslemAsimi[]): Promise<number> {
   for (const a of asimlar) {
     const sureSn = a.kip === 'engelle' ? TOPLU_SILME.engelMs / 1000 : a.pencereMs / 1000;
     const { id } = await s.engelEkle(db, { kural: 'toplu-islem', kip: a.kip, kapsam: 'islem', ip: null, kisiId: a.kisiId, sayi: a.sayi, sureSn });
