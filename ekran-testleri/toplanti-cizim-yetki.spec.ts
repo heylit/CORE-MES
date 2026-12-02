@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { request } from '@playwright/test';
+import { tesisGunBasi, tesisGunu } from '#paylasilan/tesis-zamani.ts';
 import { ADRES, expect, test } from './ortak.ts';
 import { oturumDosyasi } from './yollar.ts';
 
@@ -13,7 +14,8 @@ test('çizim işlemi olmayan katılımcı çizim ucuna istek atmaz, yetki cümle
   const ben = await (await page.request.get(`${ADRES}/api/oturum`)).json() as { kullanici: { id: number; islemler: string[] } };
   expect(ben.kullanici.islemler.filter((i) => CIZIM_ISLEMLERI.includes(i)), 'ön koşul: satış hesabında çizim işlemi yok').toEqual([]);
   const yonetici = await request.newContext({ baseURL: ADRES, storageState: oturumDosyasi('ornek.yonetici') });
-  const baslangic = new Date(Date.now() + 3_600_000);
+  // Toplantı tek günlüktür: yarın tesis saatiyle 10:00-11:00; test hangi saatte koşarsa koşsun başlangıç ve bitiş aynı gündedir.
+  const baslangic = new Date(tesisGunBasi(tesisGunu(Date.now() + 86_400_000)) + 10 * 3_600_000);
   const c = await yonetici.post(`${ADRES}/api/toplantilar`, {
     headers: { 'istek-kimligi': randomUUID() },
     data: {
