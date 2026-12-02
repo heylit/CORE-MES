@@ -195,6 +195,9 @@ export const KAYIT_ILETILERI = {
   satinAlmaKokAdiDolu: 'Üst düzeyde "Satın alma" adlı başka bir klasör var; adını değiştirmeden sistem klasörü açılmaz.',
   formKokAdiDolu: 'Üst düzeyde "Form şablonları" adlı başka bir klasör var; adını değiştirmeden sistem klasörü açılmaz.',
   formKlasoruYok: 'Bu form bölümünün Ortak Dosyalar klasörü yok.',
+  toplantiKokAdiDolu: 'Üst düzeyde "Toplantılar" adlı başka bir klasör var; adını değiştirmeden sistem klasörü açılmaz.',
+  toplantiKlasoruYok: 'Bu toplantının Ortak Dosyalar klasörü yok.',
+  toplantiTarihi: 'Toplantı tarihi YYYY-AA-GG biçiminde olmalı.',
 } as const;
 
 export const KOK_ADI = 'Müşteriler';
@@ -300,6 +303,31 @@ export const KOK_DUZEYLERI: Readonly<Record<string, VerilenDuzey>> = {
   genel_mudur: 'yonetir', genel_mudur_yardimcisi: 'yonetir', mudur: 'yonetir', satis: 'yonetir', planlama_muduru: 'yonetir', planlama_proje: 'yonetir',
   uretim_muduru: 'ekler', kalite: 'ekler', cam: 'ekler', satin_alma_muduru: 'ekler', satin_alma: 'ekler', sevkiyat: 'ekler',
   depo: 'gorur', muhasebe_finans: 'gorur',
+};
+
+// 4146 (4129-5; KARAR 4129 md1 a, ADR 0030 eki): toplantının işaretli çizim kopyaları toplantının ana kaydının klasöründeki
+// "Toplantılar" altında, ana kaydı ya da klasörü yoksa üst düzeydeki "Toplantılar" > <yıl> altında "<tarih> <başlık>" klasörüne düşer.
+// Üst düzey kök özel düzeylidir ve "Müşteriler" kökünün varsayılan rol düzeyleriyle açılır; altındakiler miras alır. Açılırken bir kez
+// yazılır; sonra Yetkiler sekmesinden değişir.
+export const TOPLANTILAR_ADI = 'Toplantılar';
+export const TOPLANTILAR_KAYNAGI = 'toplantilar';
+export const TOPLANTI_YILI_KAYNAGI = 'toplanti-yili';
+export const TOPLANTI_KAYNAGI = 'toplanti';
+export const TOPLANTILAR_DUZEYLERI: Readonly<Record<string, VerilenDuzey>> = KOK_DUZEYLERI;
+
+// Tarih takvimde geçerli bir gün olmalıdır; yıl klasörü buradan gelir.
+export function toplantiYili(tarih: string): number | null {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(tarih);
+  if (m === null) return null;
+  const [y, a, g] = [Number(m[1]), Number(m[2]), Number(m[3])];
+  const d = new Date(Date.UTC(y, a - 1, g));
+  return d.getUTCFullYear() === y && d.getUTCMonth() === a - 1 && d.getUTCDate() === g ? y : null;
+}
+// Aynı gün aynı başlıklı iki toplantı aynı yerde çakışmasın diye ikinci ad toplantı numarasını taşır.
+export const toplantiKlasorAdi = (t: { toplantiId: number; tarih: string; baslik: string }, numarali = false): string => {
+  const yedek = `${t.tarih} Toplantı ${t.toplantiId}`;
+  const ad = sistemAdi(`${t.tarih} ${t.baslik}`, yedek);
+  return numarali ? sistemAdi(`${[...ad].slice(0, AZAMI_AD - 12).join('').trim()} (${t.toplantiId})`, yedek) : ad;
 };
 
 export interface FirmaBilgisi { id: number; kod: string | null; ad: string }

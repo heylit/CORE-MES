@@ -32,7 +32,8 @@ export const arsivSorgusu = z.object({ onayBekleyen: bayrak });
 
 // Kayda bağlı (sistem) klasörün kaynağı (kart 3288, ADR 0030 eki): adı kayıttan gelir, kişi adını değiştiremez.
 export const KAYNAK_TURLERI = ['kok', 'firmasiz-projeler', 'firma', 'siparissiz-projeler', 'siparis', 'proje', 'satis-rfq', 'rfq', 'rfq-anlasma', 'fiyatli-formlar',
-  'form-sablonlari', 'form-bolumu', 'satin-alma-kok', 'satin-alma-talebi', 'kalite-gkk-kok', 'kalite-gkk-ay'] as const;
+  'form-sablonlari', 'form-bolumu', 'satin-alma-kok', 'satin-alma-talebi', 'kalite-gkk-kok', 'kalite-gkk-ay',
+  'toplantilar', 'toplanti-yili', 'toplanti'] as const;
 export type KaynakTuru = (typeof KAYNAK_TURLERI)[number];
 // Klasörü açılan kayıt türleri; kayıt ekranındaki "Klasör" bağlantısı bunlarla sorulur.
 export const KAYIT_TURLERI = ['firma', 'siparis', 'proje', 'rfq'] as const;
