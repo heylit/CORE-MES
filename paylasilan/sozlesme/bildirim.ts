@@ -227,6 +227,10 @@ const ELLE_TANIMLI_TURLER = {
   'guvenlik.kritik-alarm': {
     baslik: 'Kritik güvenlik alarmı', onem: 'acil', alanIslemler: ['guvenlik.oku'], yol: '/guvenlik', varsayilan: { mesaj: false, eposta: false },
   },
+  // 4119 kural 7: yüksek önemli alarm da güvenliği okuyanlara uygulama içinde duyurulur; olay günlüğüne yalnız kritik yazılır.
+  'guvenlik.yuksek-alarm': {
+    baslik: 'Yüksek önemli güvenlik alarmı', onem: 'uyari', alanIslemler: ['guvenlik.oku'], yol: '/guvenlik', varsayilan: { mesaj: false, eposta: false },
+  },
   // 1663 (1618 a): ölçü eşiği aşılınca sistem durumunu okuyanlara uygulama içinde; e-posta yok (1061 a). Sistem durumu ayrı
   // sayfa değil, Hesap menüsündeki penceredir; yol bu yüzden yönetimin sayfasıdır.
   'saglik.esik-uyarisi': {

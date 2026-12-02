@@ -133,6 +133,11 @@ describe('guvenlik: reddedilen istekler, yeni sinyaller ve kritik alarm duyurusu
     assert.equal(alarm?.onem, 'yuksek');
     assert.equal(alarm?.kisiAdi, 'Deneme Müdür');
     assert.equal(olaylar.some((m) => m.includes('Yetkisiz')), false, 'yüksek alarm olay günlüğüne yazılmaz');
+    // 4119 kural 7: yüksek alarm güvenliği okuyana ayrı türle bildirilir; okumayana gitmez.
+    const bildirimler = await istek<{ satirlar: { tur: string; baslik: string; yol: string | null }[] }>('yonetici', 'GET', '/bildirimler');
+    assert.deepEqual(bildirimler.govde.satirlar.filter((b) => b.tur === 'guvenlik.yuksek-alarm' && b.baslik === 'Yetkisiz işlem denemesi').map((b) => b.yol), ['/guvenlik/alarmlar']);
+    const mudurun = await istek<{ satirlar: { tur: string }[] }>('mudur', 'GET', '/bildirimler');
+    assert.equal(mudurun.govde.satirlar.some((b) => b.tur === 'guvenlik.yuksek-alarm'), false);
   });
 
   test('adres taraması: bir cihazdan eşik kadar farklı var olmayan adres kritik alarm açar; yöneticiye bildirim ve olay günlüğü', async () => {

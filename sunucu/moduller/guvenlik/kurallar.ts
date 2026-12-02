@@ -369,8 +369,13 @@ export function yetkiDegisimiBulgulari(satirlar: readonly YetkiDegisikligi[]): B
   return [...kisiler].map(([kisiId, k]) => bulgu('yetki-degisimi', { kullaniciAdi: null, ip: null, kisiId }, k.sayi, k.son));
 }
 
-// 1365 a: kritik alarm yöneticiye bildirilir ve olay günlüğüne yazılır. Otomatik engel ayrıdır (4119 a, aşağıda).
-export const duyurulurMu = (b: Pick<Bulgu, 'onem'>): boolean => b.onem === 'kritik';
+// 1365 a: kritik alarm güvenliği okuyanlara bildirilir ve olay günlüğüne yazılır. 4119 kural 7: yüksek alarm da bildirilir, ayrı
+// türle (alıcısı Bildirim yönetiminden ayrı kapatılabilsin); olay günlüğüne yazılmaz. Orta alarm yalnız listede. Otomatik engel ayrıdır.
+export function alarmDuyurusu(b: Pick<Bulgu, 'onem'>): { tur: 'guvenlik.kritik-alarm' | 'guvenlik.yuksek-alarm'; olay: boolean } | null {
+  if (b.onem === 'kritik') return { tur: 'guvenlik.kritik-alarm', olay: true };
+  if (b.onem === 'yuksek') return { tur: 'guvenlik.yuksek-alarm', olay: false };
+  return null;
+}
 
 export function alarmDuyuruMetni(b: Pick<Bulgu, 'sinyal' | 'kullaniciAdi' | 'ip' | 'sayi'>, kisiAdi: string | null): string {
   const kaynak = b.kullaniciAdi ?? b.ip ?? kisiAdi ?? '-';

@@ -77,6 +77,7 @@ const METINLER: Readonly<Record<Exclude<BildirimTuru, KademeTuruAdi>, string>> =
   'arkon.bayat-plan': 'Plan canlıya alınmadan beklerken',
   'arkon.olcumsuz-is': 'Biten işin süresi ölçülmeyince',
   'guvenlik.kritik-alarm': 'Güvenlik merkezinde kritik alarm çıkınca',
+  'guvenlik.yuksek-alarm': 'Güvenlik merkezinde yüksek önemli alarm çıkınca',
   'saglik.esik-uyarisi': 'Sistem ölçüsü eşiği aşınca',
   'saglik.sunucu-kapandi': 'Sunucu kapanıp yeniden açılınca',
   'profil.geri-bildirim-geldi': 'Yeni şikayet, istek ya da öneri yazılınca',

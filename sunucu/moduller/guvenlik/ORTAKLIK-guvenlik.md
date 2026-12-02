@@ -15,4 +15,4 @@ Modülün kendi tabloları: `guvenlik_alarmi`, `guvenlik_taramasi`, `guvenlik_ta
 | önem listesi | `guvenlik_alarmi.onem` (kritik, yuksek, orta) | guvenlik | |
 | reddedilen istek | `guvenlik_red_olayi` (zaman, neden, kisi_id, yontem, yol, ip) | guvenlik (olayı çekirdek üretir) | çekirdek `retOlaylariniBosalt` |
 | kişi | `guvenlik_red_olayi.kisi_id` | kisiler | `kisiAdlari` |
-| bildirim | tutulmaz; `guvenlik.kritik-alarm` türü | bildirim | `bildirimGonder` |
+| bildirim | tutulmaz; `guvenlik.kritik-alarm` ve `guvenlik.yuksek-alarm` türleri | bildirim | `bildirimGonder` |

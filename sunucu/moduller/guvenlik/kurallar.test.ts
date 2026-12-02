@@ -7,7 +7,7 @@ import {
   hesapKilidiBulgulari, kapatilabilirMi, onaylanabilirMi, taramaDurduMu, vpnDisindakiler, yayilanDenemeBulgulari,
   SERTIFIKA_UYARI_GUN, denetimMaddesi, diskMaddesi, gunlukMaddesi, httpsMaddesi, imzaMaddesi, olayGunluguMaddesi, sertifikaMaddesi,
   sunucuSertifikaMaddesi, yedekMaddesi, ADRES_TARAMASI, SAYILAN_RET_NEDENLERI, YETKI_REDDI_SERISI, adresTaramasiBulgulari, alarmDuyuruMetni,
-  duyurulurMu, yetkiReddiBulgulari, yeniOlayliBulgular, okumaHacmiBulgulari, topluIslemBulgulari,
+  alarmDuyurusu, yetkiReddiBulgulari, yeniOlayliBulgular, okumaHacmiBulgulari, topluIslemBulgulari,
   calisanSurumDenetimi, disBaglantiDenetimi, geceYedegiDenetimi, geriYuklemeDenetimi, guncellemeAnahtariDenetimi, ortamDenetimi,
   yedekAnahtariDenetimi, yedekDiskiDenetimi,
 } from './kurallar.ts';
@@ -232,8 +232,10 @@ test('adres taraması kritiktir; yalnız kritik alarm duyurulur (1362 a, 1365 a)
     { ip: '10.0.0.2', farkliYol: ADRES_TARAMASI.farkliYol - 1, sonRet: t },
   ]);
   assert.deepEqual(b.map((x) => [x.ip, x.onem]), [['10.0.0.1', 'kritik']]);
-  assert.equal(duyurulurMu({ onem: 'kritik' }), true);
-  assert.equal(duyurulurMu({ onem: 'yuksek' }), false);
+  // 4119 kural 7: kritik bildirim ve olay günlüğü; yüksek ayrı türle yalnız bildirim; orta duyurulmaz.
+  assert.deepEqual(alarmDuyurusu({ onem: 'kritik' }), { tur: 'guvenlik.kritik-alarm', olay: true });
+  assert.deepEqual(alarmDuyurusu({ onem: 'yuksek' }), { tur: 'guvenlik.yuksek-alarm', olay: false });
+  assert.equal(alarmDuyurusu({ onem: 'orta' }), null);
   assert.equal(alarmDuyuruMetni({ sinyal: 'adres-taramasi', kullaniciAdi: null, ip: '10.0.0.1', sayi: 5 }, null), 'Adres taraması: 10.0.0.1 (5)');
 });
 
@@ -364,9 +366,9 @@ describe('okuma hacmi ve toplu işlem bulguları (4119 eki 5, dilim 4)', () => {
     assert.equal(yeniOlayliBulgular([{ ...b, sayi: 3001 }], kapanan).length, 1);
   });
 
-  test('toplu işlem: her aşım kişiye yüksek önemli bulgudur, duyurulmaz', () => {
+  test('toplu işlem: her aşım kişiye yüksek önemli bulgudur, yüksek alarm olarak bildirilir', () => {
     const b = topluIslemBulgulari([{ kisiId: 7, sayi: 51 }, { kisiId: 8, sayi: 101 }], SIMDI);
     assert.deepEqual(ozet(b), [['toplu-islem', 'yuksek', 7, 51], ['toplu-islem', 'yuksek', 8, 101]]);
-    assert.equal(b.some((x) => duyurulurMu(x)), false);
+    assert.deepEqual(b.map((x) => alarmDuyurusu(x)?.tur), ['guvenlik.yuksek-alarm', 'guvenlik.yuksek-alarm']);
   });
 });
