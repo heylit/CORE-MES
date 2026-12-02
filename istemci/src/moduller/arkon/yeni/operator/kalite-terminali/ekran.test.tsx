@@ -233,14 +233,14 @@ describe('kalite terminali formu (2196-2 a)', () => {
   });
 
   // 4060-3-3: jsdom yerleşim ölçmez; çubuğun ve tuş takımının kutusu verilir, sayfanın kaydırması izlenir.
-  function yerlesim(tusAlt: number, cubukUst: number, tusUst = tusAlt - 320) {
+  function yerlesim(tusAlt: number, cubukUst: number, tusUst = tusAlt - 320, kapUst = 0) {
     const gorunur = vi.fn();
     const kaydir = vi.fn();
     Object.defineProperty(Element.prototype, 'scrollIntoView', { value: gorunur, configurable: true, writable: true });
     const kok = document.scrollingElement ?? document.documentElement;
     Object.defineProperty(kok, 'scrollBy', { value: kaydir, configurable: true, writable: true });
     const kutu = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
-      const ust = this.classList.contains('tc-kt-akis-alt') ? cubukUst : this.classList.contains('tc-kt-tuslar') ? tusUst : 0;
+      const ust = this.classList.contains('tc-kt-akis-alt') ? cubukUst : this.classList.contains('tc-kt-tuslar') ? tusUst : this.hasAttribute('data-kap') ? kapUst : 0;
       const alt = this.classList.contains('tc-kt-tuslar') ? tusAlt : ust + 60;
       return { top: ust, bottom: alt, left: 0, right: 0, width: 0, height: alt - ust, x: 0, y: ust, toJSON: () => ({}) } as DOMRect;
     });
@@ -289,5 +289,20 @@ describe('kalite terminali formu (2196-2 a)', () => {
     expect(cubuk().hasAttribute('data-sikisik')).toBe(false);
     fireEvent.click(screen.getByRole('button', { name: /Çap: boş/ }));
     expect(cubuk().hasAttribute('data-sikisik')).toBe(true);
+  });
+
+  it('iç kaydırma kabında üst sınır kabın üst kenarıdır; kaydırılan o kaptır', async () => {
+    const { kaydir: sayfa } = yerlesim(587, 401, 252, 132);
+    await akisAc();
+    const kap = screen.getByRole('region', { name: /ORN-KF-07/ });
+    kap.setAttribute('data-kap', '');
+    kap.style.overflowY = 'auto';
+    Object.defineProperty(kap, 'scrollHeight', { value: 2000, configurable: true });
+    Object.defineProperty(kap, 'clientHeight', { value: 400, configurable: true });
+    const kapKaydir = vi.fn();
+    Object.defineProperty(kap, 'scrollBy', { value: kapKaydir, configurable: true });
+    fireEvent.click(screen.getByRole('button', { name: /Çap: boş/ }));
+    await waitFor(() => expect(kapKaydir).toHaveBeenCalledWith({ top: 120 }));
+    expect(sayfa).not.toHaveBeenCalled();
   });
 });
