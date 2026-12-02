@@ -934,7 +934,9 @@ async function alternatifIkameleriniEsitle(
       anaBirim: kartlar.get(x.anaNo)?.birim ?? null, siparisBirimi: x.birim, miktar: x.miktar, ihtiyac, kullanilan,
     });
     if (red !== null) throw gecersiz(red);
-    await bilesenIkamesiYap(db, k.id, { uretimEmriId: x.emirId!, anaNo: x.anaNo, alternatifNo: x.alternatifNo, kaynak: `Satın alma ${talepNo}` });
+    // 4104: alternatif kartla kabul edildiyse emrin ikame kaydına kartın kimliği ve dondurulan ad · özeti geçer (4103).
+    const kart = x.kartAdi === null ? null : { setId: x.kartSetId, metin: [x.kartAdi, x.kartOzeti].filter((v) => v !== null && v !== '').join(' · ') };
+    await bilesenIkamesiYap(db, k.id, { uretimEmriId: x.emirId!, anaNo: x.anaNo, alternatifNo: x.alternatifNo, kaynak: `Satın alma ${talepNo}`, kart });
     await s.hareketEkle(db, id, randomUUID(), `${x.ad}: ${emirNo} emrinde ${kartlar.get(x.anaNo)?.kod ?? ''} yerine alternatif ${alt!.kod} kullanılır.`, k.id);
   }
 }
