@@ -34,25 +34,30 @@ export function FormAkisi({ adimlar, icerik, degistir, bitir }: {
     const fark = tusKaydirmasi(tus.top, tus.bottom, alt.getBoundingClientRect().top, parseFloat(getComputedStyle(alt).paddingBlockStart) || 0, kapUst);
     if (fark !== 0) kap.scrollBy?.({ top: fark });
   }, [sayi, yeniden]);
-  const git = (n: number) => {
+  const kaydir = (n: number) => {
     etkinYaz(n);
     kutular.current[n]?.scrollIntoView?.({ block: 'start', behavior: 'smooth' });
   };
+  // Bölüme gitmek açık tuş takımını kapatır; çubuk iki satıra döner, kaydırma yerleşim güncellendikten sonra yapılır (aşağıdaki etki).
+  const git = (n: number) => {
+    if (sayi === null) { kaydir(n); return; }
+    etkinYaz(n);
+    sayiYaz(null);
+    gidilecekYaz({ n, sayac: Date.now() });
+  };
   const ilkEksik: AkisEksigi | undefined = eksikler[0];
-  // Eksiğe git: ilk eksik bir sayı alanıysa onun tuş takımı açılır ve görünür kılınır; değilse tuş takımı kapanır, bölüme gidilir.
+  // Eksiğe git: ilk eksik bir sayı alanıysa onun tuş takımı açılır ve görünür kılınır; değilse bölüme gidilir.
   const eksigeGit = (e: AkisEksigi) => {
-    etkinYaz(e.bolumSira);
     if (e.adim.tur === 'alan' && e.adim.alan.tur === 'sayi') {
+      etkinYaz(e.bolumSira);
       sayiYaz(e.adim.anahtar);
       yenidenYaz((n) => n + 1);
       return;
     }
-    // Tuş takımı kapanınca çubuk iki satıra döner; bölüme kaydırma yerleşim güncellendikten sonra yapılır (aşağıdaki etki).
-    sayiYaz(null);
-    gidilecekYaz({ n: e.bolumSira, sayac: Date.now() });
+    git(e.bolumSira);
   };
   useEffect(() => {
-    if (gidilecek) git(gidilecek.n);
+    if (gidilecek) kaydir(gidilecek.n);
   }, [gidilecek]);
   return (
     <div className="tc-kt-akis">

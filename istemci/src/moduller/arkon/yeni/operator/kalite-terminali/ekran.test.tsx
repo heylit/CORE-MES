@@ -359,4 +359,18 @@ describe('kalite terminali formu (2196-2 a)', () => {
     expect(gorunur.mock.contexts.at(-1)).toBe(screen.getByRole('region', { name: 'Genel' }));
     expect(bolumTusu(/Genel/).getAttribute('aria-current')).toBe('step');
   });
+  it('tuş takımı açıkken yan listeden bölüme gidince tuş takımı kapanır, sonra bölüme gidilir', async () => {
+    const { gorunur } = yerlesim(400, 700);
+    await akisAc();
+    fireEvent.click(screen.getByRole('button', { name: /Boy: boş/ }));
+    gorunur.mockClear();
+    const sikisikken: boolean[] = [];
+    gorunur.mockImplementation(() => { sikisikken.push(document.querySelector('.tc-kt-akis-alt')?.hasAttribute('data-sikisik') ?? true); });
+    fireEvent.click(bolumTusu(/Genel/));
+    expect(screen.queryAllByRole('group', { name: /tuşları$/ })).toHaveLength(0);
+    await waitFor(() => expect(gorunur).toHaveBeenCalledWith({ block: 'start', behavior: 'smooth' }));
+    expect(sikisikken).toEqual([false]);
+    expect(gorunur.mock.contexts.at(-1)).toBe(screen.getByRole('region', { name: 'Genel' }));
+    expect(bolumTusu(/Genel/).getAttribute('aria-current')).toBe('step');
+  });
 });
