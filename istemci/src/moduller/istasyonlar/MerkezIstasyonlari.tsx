@@ -115,7 +115,7 @@ export function MerkezIstasyonlari({ v, y, yazabilir, merkezYazabilir, sablonYaz
   const [cokluMerkez, cokluMerkezYaz] = useState<SurumluIsMerkezi | null>(null);
   // Tek tıkla açılan iş merkezi düzenleme kipinde gelir ve adı seçili olur (IST-5): kullanıcı "Yeni iş merkezi" adını hemen değiştirir.
   const [odak, odakYaz] = useState<string | null>(null);
-  // Tek istasyonun adresi (IST-5): /istasyonlar/is-merkezleri?istasyon=<id>. Başka ekran (Kaynak 360) bu adresle istasyonu açar:
+  // Tek istasyonun adresi (IST-5): /istasyonlar/is-merkezleri?istasyon=<id>. Başka ekran bu adresle istasyonu açar:
   // satır işaretlenir ve görünür kaydırılır; pasif istasyon için pasifler açılır.
   const [adres, adresYaz] = useSearchParams();
   const hedefIstasyon = Number(adres.get('istasyon')) || null;

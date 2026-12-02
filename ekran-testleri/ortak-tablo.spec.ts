@@ -45,3 +45,16 @@ test('ızgarada uzun yazılı sütun üst genişlikte alt satıra iner', async (
   expect(ic?.height ?? 0, 'yazı kesilmez, alt satıra iner').toBeGreaterThan(satirBoyu * 1.5);
   expect(ag.hatalar).toEqual([]);
 });
+
+// 4145: arama kutusu olan araç çubuğunda süzgeç çipleri arama kutusunun yanında dar bir sütuna sıkışıp satır satır dizilmez;
+// sığmazsa bütün olarak alt satıra geçer. Takımhane Envanter'de arama ve dört çip vardır (768'de dört satıra sarılıyordu).
+test('arama kutulu araç çubuğunda çipler tek satırda kalır', async ({ page, ag, ac }) => {
+  test.skip((page.viewportSize()?.width ?? 0) < 768, 'telefonda çipler zaten tek satırda yana kayar');
+  await ac('/takimhane');
+  const arac = page.locator('.tc-tablo-arac').filter({ has: page.locator('.tc-tablo-arama') }).filter({ has: page.getByRole('group', { name: 'Görünüm' }) }).first();
+  await expect(arac).toBeVisible();
+  const ustler = await arac.getByRole('group', { name: 'Görünüm' }).getByRole('button').evaluateAll((l) => l.map((d) => Math.round(d.getBoundingClientRect().top)));
+  expect(ustler.length).toBeGreaterThan(1);
+  expect(new Set(ustler).size, 'çipler tek satırda').toBe(1);
+  expect(ag.hatalar).toEqual([]);
+});

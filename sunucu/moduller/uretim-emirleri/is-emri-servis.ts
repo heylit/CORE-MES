@@ -904,7 +904,10 @@ export async function siparisTerminiYansit(db: Db, olay: { siparisId: number; ku
 // 3437-3b-3b (3437 a): satın almanın alternatifle verdiği sipariş emrin bileşenini (bütün iş emirlerinde) alternatif karta geçirir; miktar ve
 // fire aynıdır. Emir kilitlenir, sürüm artar, iş emirleri değişti olayı planı bayat işaretler. İkame kaydı kalıcıdır: bileşen yeniden yazılsa da
 // ana kart alternatifle girer (bilesenEkle). Aynı ikame ikinci kez gelirse değişmez. Yetki denetlemez; çağıran (satın alma siparişi) korur.
-export async function bilesenIkamesiYap(db: Db, kisiId: number, g: { uretimEmriId: number; anaNo: number; alternatifNo: number; kaynak: string }): Promise<void> {
+// 4103: alternatif kartla kabul edildiyse kartın kimliği ve adıyla özeti (kopya) kayda girer; boş metin ve 400'den uzunu kısaltılır.
+export async function bilesenIkamesiYap(db: Db, kisiId: number, g: {
+  uretimEmriId: number; anaNo: number; alternatifNo: number; kaynak: string; kart?: s.IkameKarti | null | undefined;
+}): Promise<void> {
   const e = await kilitliUstEmir(db, g.uretimEmriId);
   const acik = acikEmirIhlali(e.durum, e.arsiv);
   if (acik !== null) throw cakisma(acik);
@@ -916,7 +919,8 @@ export async function bilesenIkamesiYap(db: Db, kisiId: number, g: { uretimEmriI
   const aday = await s.ikameAdayBilesenleri(db, g.uretimEmriId, g.anaNo, g.alternatifNo);
   if (aday.ana === 0) throw cakisma(IKAME_BILESEN_YOK);
   if (aday.cakisan > 0) throw cakisma(IKAME_CAKISMA);
-  await s.bilesenIkamesiYaz(db, { ...g, kaynak: g.kaynak.slice(0, 200), kisiId });
+  const metin = g.kart?.metin.trim().slice(0, 400) ?? '';
+  await s.bilesenIkamesiYaz(db, { ...g, kaynak: g.kaynak.slice(0, 200), kisiId, kart: metin === '' ? null : { setId: g.kart?.setId ?? null, metin } });
   await s.emirSurumuArttir(db, g.uretimEmriId);
   await isEmirleriDegistiBildir(db, { uretimEmriId: g.uretimEmriId, kisiId });
 }

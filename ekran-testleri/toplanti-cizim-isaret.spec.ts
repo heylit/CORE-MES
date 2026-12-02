@@ -36,7 +36,7 @@ const isaret = (degistirebilir: boolean) => ({
 
 async function yonlendir(page: Page, yaz: boolean) {
   const yazmalar: string[] = [];
-  const isaretler = { durum: 'tamam', isaretler: [isaret(yaz)], izinler: { yaz } };
+  const isaretler = { durum: 'tamam', isaretler: [isaret(yaz)], raptiyeler3B: [], izinler: { yaz } };
   await page.route('**/api/toplantilar/77**', (r) => {
     const yol = new URL(r.request().url()).pathname.replace('/api', '');
     if (r.request().method() === 'POST') { yazmalar.push(yol); return r.fulfill({ json: isaretler }); }

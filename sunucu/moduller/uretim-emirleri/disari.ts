@@ -628,7 +628,7 @@ export const bilesenIkamesiYap = isEmri.bilesenIkamesiYap;
 export const bilesenIkamesiGeriAl = isEmri.bilesenIkamesiGeriAl;
 export const bilesenIkameleri = isEmri.bilesenIkameleri;
 export const ikameIcinEmriKilitle = isEmri.ikameIcinEmriKilitle;
-export type { BilesenIkamesi } from './sorgular.ts';
+export type { BilesenIkamesi, IkameKarti } from './sorgular.ts';
 export const emirlerinMalzemeIhtiyaci = isEmri.emirlerinMalzemeIhtiyaci;
 
 // Stok, emrin refakat kartlarına (Arkon kart listesi) sayılanı ve sınırı buradan alır; kartla verilen miktarı kendisi verir. Yetki denetlemez.

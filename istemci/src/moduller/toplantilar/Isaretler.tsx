@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type PointerEvent as TepkiIsaretcisi } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { ToplantiCizimi, ToplantiIsaretiKaydi, ToplantiIsaretleriCevabi } from '#paylasilan/sozlesme/toplantilar.ts';
+import type { ToplantiCizimi, ToplantiIsaretiKaydi, ToplantiIsaretleriCevabi, ToplantiRaptiye3B } from '#paylasilan/sozlesme/toplantilar.ts';
 import { CokSatir, Dugme, Girdi, OnayPenceresi, Pencere, Simge, Tablo, type Sutun } from '../../ortak/arayuz/index.ts';
 import type { SimgeAdi } from '../../ortak/tasarim/simgeler.ts';
 import {
@@ -194,11 +194,70 @@ export function IsaretNotlari({
   );
 }
 
-export function IsaretSilPenceresi({ i, yukleniyor, sil, kapat }: { i: ToplantiIsaretiKaydi; yukleniyor: boolean; sil: () => void; kapat: () => void }) {
+export function IsaretSilPenceresi({ ad, yukleniyor, sil, kapat }: { ad: string; yukleniyor: boolean; sil: () => void; kapat: () => void }) {
   return (
     <OnayPenceresi acik baslik="İşareti sil" tehlikeli onayMetni="Sil" yukleniyor={yukleniyor} vazgec={kapat} onayla={sil}>
-      <p className="tc-top-ipucu">{`${ISARET_TURU_ADI[i.isaret.tur]} ve notu silinir.`}</p>
+      <p className="tc-top-ipucu">{`${ad} ve notu silinir.`}</p>
     </OnayPenceresi>
+  );
+}
+
+// 4129-4: 3B modelin raptiye notları. Numara konma sırasıdır (modeldeki düğmeyle aynı); satır seçilince model raptiyenin
+// konduğu açıya döner.
+export const raptiye3BAdi = (no: number): string => `3B raptiye ${String(no)}`;
+
+export function Raptiye3BNotlari({
+  c, liste, sec, tutanakYaz, kararYap, aksiyonYap, degistir, sil,
+}: {
+  c: ToplantiCizimi; liste: readonly ToplantiRaptiye3B[]; sec: (r: ToplantiRaptiye3B) => void; tutanakYaz: boolean;
+  kararYap: (metin: string) => void; aksiyonYap: (metin: string) => void; degistir: (r: ToplantiRaptiye3B) => void; sil: (r: ToplantiRaptiye3B) => void;
+}) {
+  const no = new Map(liste.map((r, k) => [r.id, k + 1]));
+  const etiket = (r: ToplantiRaptiye3B): string => raptiye3BAdi(no.get(r.id) ?? 0);
+  const ozet = (r: ToplantiRaptiye3B): string => `${c.ad}${c.revKodu === null ? '' : ` Rev ${c.revKodu}`}, ${etiket(r)}: ${r.not ?? ''}`;
+  const sutunlar: Sutun<ToplantiRaptiye3B>[] = [
+    { anahtar: 'no', baslik: 'İşaret', kirilmaz: true, hucre: (r) => <span className="tc-top-isaret-ad"><Simge ad="pin" boyut="k" />{no.get(r.id)}</span> },
+    { anahtar: 'not', baslik: 'Not', kartta: true, hucre: (r) => r.not ?? <span className="tc-top-soluk">Not yok</span> },
+    { anahtar: 'yazan', baslik: 'Yazan', kartta: true, kirilmaz: true, hucre: (r) => r.yazan.ad },
+    {
+      anahtar: 'eylem', baslik: '', sabit: 'sag', csv: false, kartTamSatir: true,
+      hucre: (r) => (
+        <span className="tc-top-isaret-eylem">
+          {tutanakYaz && r.not !== null && <Dugme simge="check" aria-label={`${etiket(r)} notundan karar`} title="Karar yaz" onClick={() => kararYap(ozet(r))} />}
+          {tutanakYaz && r.not !== null && <Dugme simge="flag" aria-label={`${etiket(r)} notundan aksiyon`} title="Aksiyon yaz" onClick={() => aksiyonYap(ozet(r))} />}
+          {r.degistirebilir && <Dugme simge="edit" aria-label={`${etiket(r)} notunu değiştir`} title="Notu değiştir" onClick={() => degistir(r)} />}
+          {r.degistirebilir && <Dugme simge="trash" aria-label={`${etiket(r)} işaretini sil`} title="İşareti sil" onClick={() => sil(r)} />}
+        </span>
+      ),
+    },
+  ];
+  if (liste.length === 0) return <p className="tc-top-ipucu">Bu modelde raptiye yok.</p>;
+  return (
+    <div className="tc-top-isaret-notlari">
+      <Tablo etiket={`${c.ad} 3B notları`} sutunlar={sutunlar} satirlar={liste} satirAnahtari={(r) => r.id} satirSec={sec} />
+    </div>
+  );
+}
+
+// 3B raptiye notu: yalnız not sorulur (yer modelde seçilmiştir).
+export function Raptiye3BNotuPenceresi({ baslik, notMetni, yukleniyor, hata, kaydet, kapat }: {
+  baslik: string; notMetni: string | null; yukleniyor: boolean; hata: string | null; kaydet: (not: string | null) => void; kapat: () => void;
+}) {
+  const [not, notYaz] = useState(notMetni ?? '');
+  return (
+    <Pencere
+      acik kapat={kapat} baslik={baslik}
+      alt={(
+        <>
+          <Dugme onClick={kapat} disabled={yukleniyor}>Vazgeç</Dugme>
+          <Dugme tur="birincil" yukleniyor={yukleniyor} onClick={() => kaydet(not.trim() === '' ? null : not.trim())}>Kaydet</Dugme>
+        </>
+      )}
+    >
+      <CokSatir etiket="Not" maxLength={1000} value={not} onChange={(e) => notYaz(e.target.value)} />
+      <p className="tc-top-ipucu">Not, tutanağın çizim notlarında görünür; karar ya da aksiyona çevrilebilir. Notu seçince model bu açıya döner.</p>
+      {hata !== null && <p className="tc-top-hata" role="alert">{hata}</p>}
+    </Pencere>
   );
 }
 
