@@ -111,10 +111,19 @@
 .tc-od-acilamayan { width: 100%; border-collapse: collapse; font-size: var(--yazi-s); }
 .tc-od-acilamayan th { padding: var(--b-2) var(--b-3); color: var(--muted); font-size: var(--yazi-xs); font-weight: 600; text-align: left; border-bottom: 1px solid var(--edge); }
 .tc-od-acilamayan td { padding: var(--b-2) var(--b-3); border-bottom: 1px solid var(--edge); vertical-align: middle; }
+/* Kayıt etiketi (müşteri klasör adı, sipariş no) boşluksuz uzun olabilir; tabloyu kartın dışına itmesin diye her yerden bölünür. */
+.tc-od-acilamayan td:first-child strong { overflow-wrap: anywhere; }
 .tc-od-alt-satir { display: block; }
 .tc-od-hucre-is { text-align: right; }
 .tc-od-uyari { display: flex; align-items: center; gap: var(--b-2); margin: 0; padding: var(--b-2) var(--b-3); border-radius: var(--yari-1); color: var(--hold); background: color-mix(in srgb, var(--hold) 14%, transparent); }
-@media (max-width: 560px) { .tc-od-mobil-gizle { display: none; } }
+@media (max-width: 560px) {
+  .tc-od-mobil-gizle { display: none; }
+  /* Telefonda etiket satırın tamamını alır, "Yeniden dene" sığmazsa altına iner. */
+  .tc-od-acilamayan, .tc-od-acilamayan thead, .tc-od-acilamayan tbody { display: block; }
+  .tc-od-acilamayan tr { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--b-2); border-bottom: 1px solid var(--edge); }
+  .tc-od-acilamayan th, .tc-od-acilamayan td { border-bottom: 0; }
+  .tc-od-acilamayan td:first-child { flex: 1 1 auto; min-width: 0; }
+}
 @media (max-width: 900px) { .tc-od-ayarlar { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 560px) { .tc-od-sayilar { grid-template-columns: minmax(0, 1fr); } }
 
