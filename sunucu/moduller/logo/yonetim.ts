@@ -7,11 +7,12 @@ import { GUNLUK_SAYFA_BOYU, type EntegrasyonAkisi, type EntegrasyonGunlukCevabi,
 import { sistemAyariOku } from '../ayarlar/disari.ts';
 import { ortamKoprusu } from './baglanti.ts';
 import type { KopruIstemcisi } from './kopru.ts';
-import { YONETIM_AKISLARI, gunlukTekrarlariniTopla, yonetimAkisi, type YonetimAkisi } from './kurallar.ts';
+import { YONETIM_AKISLARI, gunlukTekrarlariniTopla, yonetimAkisi, type YonetimAkisi, yenilemeBakimi } from './kurallar.ts';
 import { gunlugeYaz, kapiDurumu, simdiOkuIste, siraliOturumDene, siraliYardimciSurumu } from './isler.ts';
 import type { TxAcan } from './servis.ts';
 import * as s from './sorgular.ts';
 import { yardimciSurumu } from './yardimci-surumu.ts';
+import { yenilemeKaydiOku } from './yardimci-yenileme.ts';
 
 // 3445 a: Logo yönetim sayfası. Okuma sayfa işlemiyle; ayar, "Şimdi oku" ve test ayarlar.yaz ister. Adres ve anahtar ekrana gelmez.
 
@@ -70,6 +71,7 @@ export async function yonetimOzeti(db: Db, simdi: Date, kopru: KopruIstemcisi | 
     baglanti: {
       anaAyar: 'logo.baglanti', acik: baglantiAcik, tanimli: kopru !== null, karsiUc: 'Logo yardımcısı (aynı bilgisayar, 127.0.0.1)',
       sonTest: surum === null ? null : { zaman: surum.sonBakis, sonuc: surum.durum === 'bilinmiyor' ? 'hata' : 'tamam', ileti: surum.ileti },
+      bakim: yenilemeBakimi(await yenilemeKaydiOku()),
     },
     akislar,
     gunluk: gunlukSatirlari(await s.gunlukOku(db, { akis: null, yalnizHata: false, once: null, sinir: 20 })),

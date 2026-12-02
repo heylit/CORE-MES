@@ -2808,3 +2808,14 @@ export function gonderilemiyorDurumu(
   if (gecen < GONDERILEMIYOR_ESIGI_MS) return null;
   return { gun: Math.floor(gecen / 86_400_000), sonUlasma: h.sonUlasma?.toISOString() ?? null, bekleyen: h.bekleyen };
 }
+
+// 4148: yardımcı yenilemesinin son sonucu yönetim sayfasının bağlantı şeridinde tek satırdır.
+const YENILEME_DURUMU = {
+  yenilendi: { ton: 'tamam', durum: 'Yenilendi' },
+  atlandi: { ton: 'bilgi', durum: 'Atlandı' },
+  'eskisine-donuldu': { ton: 'uyari', durum: 'Eskisine dönüldü' },
+  hata: { ton: 'hata', durum: 'Yenilenemedi' },
+} as const;
+export function yenilemeBakimi(k: { zaman: string; sonuc: keyof typeof YENILEME_DURUMU; ileti: string } | null) {
+  return k === null ? null : { baslik: 'Yardımcı yenileme', zaman: k.zaman, ...YENILEME_DURUMU[k.sonuc], ileti: k.ileti };
+}

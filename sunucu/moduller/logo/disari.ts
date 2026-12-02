@@ -21,5 +21,7 @@ export function logoBaglantisiAcikMi(env: Readonly<Record<string, string | undef
 }
 // 3314: güncelleyici (araclar/logo-yardimcisi-guncelle.ts) yeni paketteki yardımcı kaynağının özetini aynı kuralla hesaplar.
 export { pakettekiOzet } from './yardimci-surumu.ts';
+// 4148: yardımcıyı yenileyen adımlar (araclar/logo-yardimci-acilis.ts, paket sonrası) sonucu sunucunun okuduğu biçimde yazar.
+export { YENILEME_KAYDI, yenilemeKaydiSemasi, yenilemeKaydiYolu, type YenilemeKaydi } from './yardimci-yenileme.ts';
 // 3315 madde 7: proje değişti olayı (sunucu/kablolama.ts bağlar); duran proje yeniden sıraya girer.
 export { projeDegisti as logoProjesiDegisti } from './proje.ts';

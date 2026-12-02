@@ -51,6 +51,18 @@ export const logoYardimciSurumu = z.object({
 });
 export type LogoYardimciSurumu = z.output<typeof logoYardimciSurumu>;
 
+// 4148: Logo yardımcısının son kendiliğinden yenilenmesi (yeni sürümün ilk açılışında ya da paket sonrasında). Kayıt güncelleme
+// klasöründeki dosyadadır; ileti neden ve ne yapılacağını söyler, parola ve anahtar taşımaz.
+export const LOGO_YARDIMCI_YENILEME_SONUCLARI = ['yenilendi', 'atlandi', 'eskisine-donuldu', 'hata'] as const;
+export const logoYardimciYenilemesi = z.object({
+  zaman: zamanSemasi,
+  sonuc: z.enum(LOGO_YARDIMCI_YENILEME_SONUCLARI),
+  ileti: z.string(),
+  // Yenilemeyi deneyen paketin sürüm adı; bilinmiyorsa null.
+  surum: z.string().nullable(),
+});
+export type LogoYardimciYenilemesi = z.output<typeof logoYardimciYenilemesi>;
+
 // 3698: yardımcının son "Logo oturumu açılamadı" cevabı (503). adim Connect, UserLogin ya da CompanyLogin; kod Logo'nun hata kodu (okunamadıysa
 // null); aciklama yalnız kaynağı olan kod ve adım için doldurulur, başka kod düz kalır. Parola ve kullanıcı adı yardımcıda çıkarılır.
 export const logoYardimciBaglantiHatasi = z.object({
@@ -87,6 +99,8 @@ export const logoHazirlikCevabi = z.object({
   sonBirimSetiOkuma: zamanSemasi.nullable(),
   // 3314: son sürüm bakışı (saatte bir ve canlı kontrolde); henüz bakılmadıysa null. Alan sonradan eklendi, eski istemci görmezden gelir.
   yardimci: logoYardimciSurumu.nullable().optional(),
+  // 4148: yardımcının son kendiliğinden yenilenmesi; kayıt yoksa null. Alan sonradan eklendi.
+  yardimciYenileme: logoYardimciYenilemesi.nullable().optional(),
   // 3698: yardımcının son bağlantı hatası; yoksa null. Alan sonradan eklendi.
   baglantiHatasi: logoYardimciBaglantiHatasi.nullable().optional(),
   // 3698: son 15 dakikada Logo'ya yazmadan 503 geldiyse o hata ("Logo'ya yazılamıyor"); okumaların çalışması bunu gizlemez. Alan sonradan eklendi.
