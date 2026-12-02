@@ -49,7 +49,7 @@ const islemiVar = (k: Kullanici, islem: string): boolean => (k.islemler as reado
 const gorevAcarMi = (k: Kullanici): boolean => yazarMi(k) && k.islemler.includes('projeler.gorev-yaz');
 
 // TOP-6: düzenleyen, katılımcı ya da `toplantilar.oku` görür; başkası 403 alır (uç 'oturum', sahiplik 'kendi').
-async function gorunurToplanti(db: Db, k: Kullanici, id: number): Promise<ToplantiSatiri> {
+export async function gorunurToplanti(db: Db, k: Kullanici, id: number): Promise<ToplantiSatiri> {
   const t = await s.toplantiGetir(db, id);
   if (t === null) throw bulunamadi(TOPLANTI_YOK);
   if (!goruntulerMi(k, t.duzenleyenKisiId, await s.katiliyorMu(db, id, k.id))) throw yetkiYok();
@@ -64,7 +64,7 @@ async function yeniden(db: Db, id: number): Promise<ToplantiSatiri> {
 }
 
 // TOP-6 yazmada da geçer: `toplantilar.yaz` görmediği toplantıya yazamaz (yoksa cevaptaki ayrıntı okumayı deler).
-async function kilitli(db: Db, k: Kullanici, id: number): Promise<ToplantiSatiri> {
+export async function kilitli(db: Db, k: Kullanici, id: number): Promise<ToplantiSatiri> {
   const t = await s.toplantiKilitle(db, id);
   if (t === null) throw bulunamadi(TOPLANTI_YOK);
   if (!goruntulerMi(k, t.duzenleyenKisiId, await s.katiliyorMu(db, id, k.id))) throw yetkiYok();

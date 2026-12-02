@@ -2,8 +2,9 @@ import { uc } from '#cekirdek/uc.ts';
 import {
   aksiyonDurumGovdesi, aksiyonEkleGovdesi, aksiyonGorevGovdesi, aksiyonParametresi, girdilerCevabi, kararEkleGovdesi, katilimGovdesi, konuAramaCevabi,
   konuAramaSorgusu, gundemParametresi, notDegistirGovdesi, rfqMaddeleriCevabi, rfqMaddeSorgusu, rfqMaddeYazGovdesi, notEkleGovdesi, notParametresi, notSilGovdesi, toplantiAcGovdesi, toplantiDegistirGovdesi, toplantiIptalGovdesi, toplantiListeSorgusu, toplantiListesiCevabi, toplantiParametresi,
-  toplantiSemasi, toplantiYapildiGovdesi,
+  toplantiSemasi, toplantiYapildiGovdesi, cizimEkleGovdesi, cizimParametresi, cizimSeciciCevabi, cizimSeciciSorgusu, toplantiCizimleriCevabi,
 } from '#paylasilan/sozlesme/toplantilar.ts';
+import { cizimBagla, cizimKaldir, cizimSecicisi, toplantiCizimleri } from './cizim-servis.ts';
 import { GIRDI_OKUMA_ISLEMLERI } from '#paylasilan/sozlesme/toplanti-sabitleri.ts';
 import {
   aksiyonDurumuYaz, aksiyonuGorevYap, aksiyonYaz, gundemRfqYaz, kararYaz, rfqGundemMaddeleri, katilimYaz, konuAra, notDegistir, notuSil, notYaz, toplantiAc, toplantiAyrintisi,
@@ -87,5 +88,22 @@ export const uclar = [
   uc({
     yontem: 'POST', yol: '/toplantilar/:id/aksiyonlar/:aksiyonId/gorev', yetki: 'toplantilar.yaz', parametre: aksiyonParametresi, govde: aksiyonGorevGovdesi,
     cevap: toplantiSemasi, isle: ({ db, kullanici, parametre, govde }) => aksiyonuGorevYap(db, kullanici, parametre.id, parametre.aksiyonId, govde),
+  }),
+  // 4129-2 (TOP-22): çizim listesi ve dosya Çizim Merkezi okuma işlemini ister (serviste; yoksa "yetkisiz"); bağlama toplantilar.yaz.
+  uc({
+    yontem: 'GET', yol: '/toplantilar/:id/cizimler', yetki: 'oturum', sahiplik: 'kendi', parametre: toplantiParametresi, cevap: toplantiCizimleriCevabi,
+    isle: ({ db, kullanici, parametre }) => toplantiCizimleri(db, kullanici, parametre.id),
+  }),
+  uc({
+    yontem: 'GET', yol: '/toplantilar/:id/cizim-secici', yetki: 'toplantilar.yaz', parametre: toplantiParametresi, sorgu: cizimSeciciSorgusu, cevap: cizimSeciciCevabi,
+    isle: ({ db, kullanici, parametre, sorgu }) => cizimSecicisi(db, kullanici, parametre.id, sorgu.ara),
+  }),
+  uc({
+    yontem: 'POST', yol: '/toplantilar/:id/cizimler', yetki: 'toplantilar.yaz', tekrarKorumali: true, parametre: toplantiParametresi, govde: cizimEkleGovdesi,
+    cevap: toplantiCizimleriCevabi, isle: ({ db, kullanici, parametre, govde }) => cizimBagla(db, kullanici, parametre.id, govde),
+  }),
+  uc({
+    yontem: 'POST', yol: '/toplantilar/:id/cizimler/:cizimId/kaldir', yetki: 'toplantilar.yaz', parametre: cizimParametresi,
+    cevap: toplantiCizimleriCevabi, isle: ({ db, kullanici, parametre }) => cizimKaldir(db, kullanici, parametre.id, parametre.cizimId),
   }),
 ];

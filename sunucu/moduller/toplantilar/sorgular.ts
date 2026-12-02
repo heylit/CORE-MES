@@ -314,3 +314,32 @@ export function aksiyonSurumArtir(db: Db, aksiyonId: number, surum: number): Pro
     [aksiyonId, surum],
   );
 }
+
+// 4129-2: toplantıya bağlı çizimler (bağlandığı andaki revizyon; ad ve tür o anki hal).
+export interface CizimSatiri {
+  id: number; gundemSira: number | null; belgeId: number; revizyonId: number; ad: string; revKodu: string | null; dosyaTuru: string;
+  ekleyenKisiId: number; eklendi: string;
+}
+export function cizimler(db: Db, toplantiId: number): Promise<CizimSatiri[]> {
+  return db.sorgu<CizimSatiri>(
+    `SELECT id, gundem_sira AS "gundemSira", belge_id AS "belgeId", revizyon_id AS "revizyonId", ad, rev_kodu AS "revKodu", dosya_turu AS "dosyaTuru",
+            ekleyen_kisi_id AS "ekleyenKisiId", ${zamanMetni('eklendi')} AS eklendi
+       FROM toplantilar_cizim WHERE toplanti_id = $1 ORDER BY gundem_sira NULLS FIRST, id`,
+    [toplantiId],
+  );
+}
+// Aynı madde ve revizyon ikinci kez bağlanmaz (tekil kısıt); eklenmezse null döner.
+export async function cizimEkle(
+  db: Db, toplantiId: number, c: { gundemSira: number | null; belgeId: number; revizyonId: number; ad: string; revKodu: string | null; dosyaTuru: string }, kisiId: number,
+): Promise<number | null> {
+  const r = await db.tek<{ id: number }>(
+    `INSERT INTO toplantilar_cizim (toplanti_id, gundem_sira, belge_id, revizyon_id, ad, rev_kodu, dosya_turu, ekleyen_kisi_id)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8) ON CONFLICT ON CONSTRAINT toplantilar_cizim_tekil DO NOTHING RETURNING id`,
+    [toplantiId, c.gundemSira, c.belgeId, c.revizyonId, c.ad.slice(0, 300), c.revKodu === null ? null : c.revKodu.slice(0, 40), c.dosyaTuru, kisiId],
+  );
+  return r?.id ?? null;
+}
+export async function cizimSil(db: Db, toplantiId: number, cizimId: number): Promise<boolean> {
+  const r = await db.tek<{ id: number }>('DELETE FROM toplantilar_cizim WHERE toplanti_id = $1 AND id = $2 RETURNING id', [toplantiId, cizimId]);
+  return r !== null;
+}

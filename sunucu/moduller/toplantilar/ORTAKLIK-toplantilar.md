@@ -12,6 +12,7 @@
 | takvim kaydı | — | takvim | `takvimKayitlari` (kaynak `toplanti`) |
 | tutanak notu | `toplantilar_not` | toplantilar | 3842 a; gündem sırası `gundem_sira` (yabancı anahtar değil) |
 | katılım | `toplantilar_katilimci.katilim` | toplantilar | geldi, gelmedi, mazeretli; İK puantajıyla aynı kavram değildir |
+| toplantı çizimi | `toplantilar_cizim` | toplantilar (bağ), belge-merkezi (belge ve revizyon) | 4129-2; `(revizyon_id, belge_id)` belge-merkezi revizyonuna yabancı anahtar; ad, rev kodu ve dosya türü bağlanınca kopyalanır; okuma `kisininSecebildigiCizimler`, `kisininYayindakiCizimi`, `kisininGuncelRevizyonlari`, `kisininMalzemeCizimleri` disari.ts |
 | girdi görüntüsü | `toplantilar_girdi_goruntusu` | toplantilar | yalnız eklenir; içerik oee, uretim-emirleri ve kalite-merkezi özetlerinden |
 | OEE, duruş, açık uygunsuzluk | — | oee, uretim-emirleri, kalite-merkezi | `istasyonOeeleri`, `istasyonDurusSureleri` disari.ts; kalite özeti kablolamayla |
 

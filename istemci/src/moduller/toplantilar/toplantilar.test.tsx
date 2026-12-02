@@ -12,6 +12,9 @@ import { anOlustur, bitisiKaydir, rfqSecenegi, zamanMetni } from './gosterim.ts'
 import { rotalar } from './rotalar.tsx';
 import { ustEylemler } from './ust-eylem.tsx';
 
+// Çizim bölümü (4129-2) kendi dosyasında sınanır; buradaki sahte sunucular onun ucunu tanımaz.
+vi.mock('./Cizimler.tsx', () => ({ ToplantiCizimleri: () => null, CizimEklePenceresi: () => null, useToplantiCizimleri: () => ({ data: undefined }) }));
+
 const json = (durum: number, govde: unknown) => new Response(JSON.stringify(govde), { status: durum });
 const SAAT = 3_600_000;
 
