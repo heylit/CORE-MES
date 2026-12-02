@@ -5,11 +5,12 @@ import {
   GUNDEM_EN_COK, KATILIMCI_EN_COK, KONU_TUR_ADLARI, KONU_TURLERI, SABLON_TANIMLARI, TOPLANTI_SABLONLARI, TOPLANTI_TUR_ADLARI, TOPLANTI_TURLERI,
 } from '#paylasilan/sozlesme/toplanti-sabitleri.ts';
 import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
-import { Dugme, FormPenceresi, Girdi, IsaretKutusu, KayitSecici, KisiSecici, Rozet, Secim, type SecimAramaCevabi, type SeciliKayit } from '../../ortak/arayuz/index.ts';
+import { Dugme, FormPenceresi, Girdi, IsaretKutusu, KisiSecici, Rozet, Secim, type SecimAramaCevabi, type SeciliKayit } from '../../ortak/arayuz/index.ts';
 import { api } from '../../ortak/veri/api.ts';
 import { useForm } from '../../ortak/veri/form.ts';
 import { tekrarKorumaliGonder, yeniIstekKimligi } from '../../ortak/veri/istek-kimligi.ts';
 import { anahtarlar } from './anahtarlar.ts';
+import { IlgiliKayitSecici } from './IlgiliKayitSecici.tsx';
 import { anOlustur, bitisiKaydir, saatEkle, saati, tarihi } from './gosterim.ts';
 
 interface Katilimci { kisiId: number; ad: string; zorunlu: boolean }
@@ -34,7 +35,6 @@ const TUR_SECENEKLERI = TOPLANTI_TURLERI.map((t) => ({ deger: t, baslik: TOPLANT
 // Konu RFQ olmaktan çıkınca ya da başka RFQ seçilince bağlar düşer; madde metni kalır.
 const bagiDusur = (liste: readonly GundemOgesi[]): GundemOgesi[] => liste.map((g) => ({ ...g, rfqMadde: null }));
 const SABLON_SECENEKLERI = TOPLANTI_SABLONLARI.map((t) => ({ deger: t, baslik: SABLON_TANIMLARI[t].ad }));
-const KONU_SECENEKLERI = KONU_TURLERI.map((t) => ({ deger: t, baslik: KONU_TUR_ADLARI[t] }));
 
 function ilkDegerler(t: Toplanti | null): Degerler {
   if (t === null) {
@@ -186,17 +186,12 @@ export function ToplantiFormu({ toplanti, eposta, kapat, kaydedildi, rfqId, rfqM
       </div>
       <Secim etiket="Tür" value={d.tur} secenekler={TUR_SECENEKLERI} hata={form.hata('tur')} onChange={(e) => form.degistir({ tur: e.target.value as ToplantiTuru })} />
       <Girdi etiket="Yer" maxLength={120} {...form.alan('yer')} />
-      <Secim
-        etiket="Konu" value={d.konuTuru} secenekler={KONU_SECENEKLERI}
-        onChange={(e) => form.degistir({ konuTuru: e.target.value as KonuTuru, konu: null, gundem: bagiDusur(d.gundem) })}
+      <IlgiliKayitSecici
+        etiket="Konu" turler={KONU_TURLERI} turAdi={(t) => KONU_TUR_ADLARI[t]} tur={d.konuTuru} deger={d.konu}
+        turSec={(t) => form.degistir({ konuTuru: t, konu: null, gundem: bagiDusur(d.gundem) })}
+        sec={(k) => form.degistir({ konu: k === null ? null : { id: k.id, kod: k.kod, ad: k.ad }, ...(k?.id === d.konu?.id ? {} : { gundem: bagiDusur(d.gundem) }) })}
+        kayitsiz={<p className="tc-top-ipucu">Serbest konuda bağlı kayıt yoktur; konu başlıktır.</p>}
       />
-      {d.konuTuru !== 'serbest' ? (
-        <KayitSecici
-          etiket={KONU_TUR_ADLARI[d.konuTuru]} deger={d.konu} yol="/toplantilar/konu-ara" suzgec={{ tur: d.konuTuru }}
-          simge={d.konuTuru === 'proje' ? 'kanban' : d.konuTuru === 'firma' ? 'building' : d.konuTuru === 'rfq' ? 'clipboard-check' : 'file'}
-          sec={(k) => form.degistir({ konu: k === null ? null : { id: k.id, kod: k.kod, ad: k.ad }, ...(k?.id === d.konu?.id ? {} : { gundem: bagiDusur(d.gundem) }) })}
-        />
-      ) : <p className="tc-top-ipucu">Serbest konuda bağlı kayıt yoktur; konu başlıktır.</p>}
       {rfqBulunamadi && d.konuTuru === 'rfq' && d.konu === null && <p className="tc-top-ipucu" role="status">RFQ bulunamadı ya da görme yetkin yok.</p>}
       {form.hata('konu') !== undefined && <p className="tc-top-hata" role="alert">{form.hata('konu')}</p>}
 
