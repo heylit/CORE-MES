@@ -52,6 +52,19 @@ describe('Stoka tamamla', () => {
     expect(document.querySelectorAll('.tc-emir-ikame')).toHaveLength(1);
   });
 
+  it('4143: alternatif kartla kabul edilen ikamede kartın adı ve özeti ayrı satırda; kartsız ikamede kart satırı yok', async () => {
+    const kartli = { ...SARF, malzemeId: 602, malzemeAd: 'Deneme alternatif çubuk',
+      ikame: { kod: 'ORN-HM-002-A1', istenenKod: 'ORN-HM-002', kart: 'ORN Alüminyum mil · 6082 · Ø 50–55 (−0/+5)' } };
+    const kartsiz = { ...SARF, malzemeId: 603, malzemeAd: 'Deneme ikinci çubuk', ikame: { kod: 'ORN-HM-003-A1', istenenKod: 'ORN-HM-003', kart: null } };
+    sunucuKur({ ...OKUYUCU, islemler: [...OKUYUCU.islemler, 'stok.giris', 'stok.cikis'] }, {
+      ...yollar, 'GET /stok/uretim-emirleri/3/tamamlama': () => json(200, tamamlama('3', [kartli, kartsiz])),
+    });
+    ac(ev, '/ev/3');
+    expect(await screen.findByText('Kart: ORN Alüminyum mil · 6082 · Ø 50–55 (−0/+5)')).toBeTruthy();
+    expect(document.querySelectorAll('.tc-emir-ikame')).toHaveLength(2);
+    expect(document.querySelectorAll('.tc-emir-ikame-kart')).toHaveLength(1);
+  });
+
   it('yetkisiz kullanıcıda düğme yok ve stok ucu çağrılmaz; yalnız giriş yetkisi yetmez', async () => {
     for (const islemler of [OKUYUCU.islemler, [...OKUYUCU.islemler, 'stok.giris' as const]]) {
       const istekler = sunucuKur({ ...OKUYUCU, islemler: [...islemler] }, yollar);

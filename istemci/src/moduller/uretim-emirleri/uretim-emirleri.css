@@ -27,6 +27,7 @@
 /* 3437: ikame notu adın altında ayrı satır; kod bölünmez. */
 .tc-emir-ikame { display: block; }
 .tc-emir-ikame-kod { white-space: nowrap; }
+.tc-emir-ikame-kart { display: block; overflow-wrap: anywhere; }
 .tc-emir-hurda { color: var(--muted); font-size: var(--yazi-s); }
 .tc-emir-bolum-adim { margin: 0 0 var(--b-4); }
 .tc-emir-ikon { min-width: var(--dokunma); }
