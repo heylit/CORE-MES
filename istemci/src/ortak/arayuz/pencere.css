@@ -3,17 +3,16 @@
   display: flex; align-items: center; justify-content: center; padding: var(--b-5);
   background: color-mix(in srgb, var(--bg) 72%, transparent);
 }
-.tc-perde:has(.tc-pencere-yan) { justify-content: flex-end; align-items: stretch; padding: 0; }
+/* Büyük pencere (4149 a): form ve ayrıntı pencereleri ortada, kenarda ince boşlukla açılır; dar yan çekmece form ızgarasını
+   sıkıştırıyordu. Telefonda tam ekran kalır (aşağıdaki 767 px kuralı). */
+.tc-perde:has(.tc-pencere-yan) { align-items: stretch; }
 .tc-pencere {
   display: flex; flex-direction: column; min-width: 0; max-height: 100%;
   width: 100%; max-width: var(--pencere-genis);
   background: var(--panel-solid); border: 1px solid var(--edge2); border-radius: var(--yari-3);
   box-shadow: var(--shadow);
 }
-.tc-pencere-yan { max-width: var(--cekmece-genis); border-radius: 0; border-width: 0 0 0 1px; }
-/* Geniş çekmece: iki sütunlu uzun form (kalite formları) 440 px'te sütun başına çok dar kalır. */
-.tc-pencere { --cekmece-genis-l: 780px; }
-.tc-pencere-yan.tc-pencere-genis { max-width: var(--cekmece-genis-l); }
+.tc-pencere-yan { max-width: var(--pencere-buyuk); }
 /* Tam ekran: bütün görüntü, köşesiz ve çerçevesiz; üst satır (başlık ya da araç çubuğu) ve gövde. Gövde kendi düzenini kurar. */
 .tc-perde:has(.tc-pencere-tam) { align-items: stretch; justify-content: stretch; padding: 0; }
 .tc-pencere-tam {
@@ -68,16 +67,14 @@
   .tc-pencere[data-cekiliyor] { transition: none; }
 }
 
-/* Açılış ve kapanış kayması (kart 2090, karar 2081-11): orta pencere hafif büyüyerek, çekmece kenardan, telefonda ikisi
+/* Açılış ve kapanış kayması (kart 2090, karar 2081-11): orta ve büyük pencere hafif büyüyerek, telefonda ikisi
    alttan gelir. Tam ekran çalışma alanı kaymaz. Hareket kapalıysa ya da etki kapatıldıysa anında açılır ve kapanır. */
 .tc-perde[data-kapaniyor] { pointer-events: none; }
 @media (prefers-reduced-motion: no-preference) {
   :root:not([data-etki-kapali~="pencere-kayma"]) .tc-perde { animation: tc-perde-gir var(--hareket-panel) ease-out; }
   :root:not([data-etki-kapali~="pencere-kayma"]) .tc-perde[data-kapaniyor] { animation: tc-perde-cik var(--hareket-sure) ease-in forwards; }
-  :root:not([data-etki-kapali~="pencere-kayma"]) .tc-pencere-orta { animation: tc-pencere-gir var(--hareket-panel) var(--hareket-egri-panel); }
-  :root:not([data-etki-kapali~="pencere-kayma"]) .tc-pencere-yan { animation: tc-cekmece-gir var(--hareket-panel) var(--hareket-egri-panel); }
-  :root:not([data-etki-kapali~="pencere-kayma"]) [data-kapaniyor] > .tc-pencere-orta { animation: tc-pencere-cik var(--hareket-sure) ease-in forwards; }
-  :root:not([data-etki-kapali~="pencere-kayma"]) [data-kapaniyor] > .tc-pencere-yan { animation: tc-cekmece-cik var(--hareket-sure) ease-in forwards; }
+  :root:not([data-etki-kapali~="pencere-kayma"]) :is(.tc-pencere-orta, .tc-pencere-yan) { animation: tc-pencere-gir var(--hareket-panel) var(--hareket-egri-panel); }
+  :root:not([data-etki-kapali~="pencere-kayma"]) [data-kapaniyor] > :is(.tc-pencere-orta, .tc-pencere-yan) { animation: tc-pencere-cik var(--hareket-sure) ease-in forwards; }
   @media (max-width: 767px) {
     :root:not([data-etki-kapali~="pencere-kayma"]) :is(.tc-pencere-orta, .tc-pencere-yan) { animation-name: tc-pencere-alttan; }
     :root:not([data-etki-kapali~="pencere-kayma"]) [data-kapaniyor] > :is(.tc-pencere-orta, .tc-pencere-yan) { animation-name: tc-pencere-asagi; }
@@ -88,7 +85,5 @@
 @keyframes tc-perde-cik { to { opacity: 0; } }
 @keyframes tc-pencere-gir { from { opacity: 0; transform: translateY(var(--hareket-kayma)) scale(var(--hareket-kucul)); } }
 @keyframes tc-pencere-cik { to { opacity: 0; transform: scale(var(--hareket-kucul)); } }
-@keyframes tc-cekmece-gir { from { transform: translateX(100%); } }
-@keyframes tc-cekmece-cik { to { transform: translateX(100%); } }
 @keyframes tc-pencere-alttan { from { transform: translateY(100%); } }
 @keyframes tc-pencere-asagi { from { transform: translateY(var(--pencere-cek, 0px)); } to { transform: translateY(100%); } }

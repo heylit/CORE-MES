@@ -137,7 +137,7 @@
   --dokunma: 44px; --dokunma-ana: 56px; --kart-baslik-enaz: 7rem;
   --menu-genis: 248px; --menu-sabit: 200px; --menu-satir: 36px; --menu-serit: 72px; --ikinci-sutun: 200px; --alt-cubuk: 64px; --ust-cubuk: 56px;
   --ikinci-vurgu: 4px; --arama-genis: 360px; --pano-kart-enaz: 240px;
-  --pencere-genis: 520px; --cekmece-genis: 440px; --bildirim-genis: 380px;
+  --pencere-genis: 520px; --pencere-buyuk: 1200px; --cekmece-genis: 440px; --bildirim-genis: 380px;
   --acilir-enaz: 200px; --acilir-encok: 320px; --tablo-sutun-encok: 320px;
   --z-kabuk: 10; --z-ust: 20; --z-katman: 40; --z-bildirim: 60; --z-acilis: 70;
   --font-ana: 'Archivo', system-ui, sans-serif;
