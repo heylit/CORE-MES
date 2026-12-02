@@ -43,6 +43,10 @@ export type KopruSonucu =
   | { tur: 'ulasilamadi'; ileti: string; beklemeMs?: number; baglanti?: LogoBaglantiHatasi }
   | { tur: 'belirsiz'; ileti: string };
 
+// okuma-hatasi (4154): yalnız okumada; GET Logo'ya bir şey yazmadığı için "sonucu bilinmiyor" (belirsiz) değildir.
+export type OkumaHatasi = { tur: 'okuma-hatasi'; ileti: string };
+export type OkumaBasarisizligi = Exclude<KopruSonucu, { tur: 'basarili' }> | OkumaHatasi;
+
 export interface KopruZarfi {
   success?: unknown;
   logicalRef?: unknown;
@@ -100,6 +104,27 @@ function logoKayitNo(d: unknown): number | null {
 }
 
 export const ESKI_YARDIMCI_OKUMA_ILETISI = 'Logo yardımcısı eski sürümde (404), bu okumayı tanımıyor; Logo bilgisayarındaki yardımcı programı güncelleyin.';
+// 4154: güncel yardımcının tanımadığı okuma (uç yardımcıda hiç yazılmadı); "eski sürüm" yalnız sürüm özeti paketle farklıysa denir.
+export const YARDIMCIDA_YOK_ILETISI = 'Bu okuma yardımcıda henüz yok.';
+// Okuma ucunun 404 "Not found"u: yardımcının sürüm özeti paketle farklıysa (ya da sürüm bildirmiyorsa) yardımcı eskidir; aynıysa ya da
+// bilinmiyorsa uç yardımcıda yoktur (güncellemek işe yaramaz).
+export const tanimsizOkumaIletisi = (surumDurumu: string | null): string =>
+  surumDurumu === 'farkli' || surumDurumu === 'eski' ? ESKI_YARDIMCI_OKUMA_ILETISI : YARDIMCIDA_YOK_ILETISI;
+
+// 4154: GET bir şey yazmaz; 5xx, zaman aşımı ve kopan bağlantı okumada "sonucu bilinmiyor" değil okuma hatasıdır. Hata türü yardımcının
+// "beklenmeyen hata (<tür>)" cevabından (Islemler.cs Isle); yoksa durum kodu ya da ağ nedeni.
+export const OKUMA_HATASI_BASLIGI = 'Logo okuması başarısız';
+const BEKLENMEYEN_TUR = /beklenmeyen hata \(([A-Za-z0-9_.]{1,80})\)/u;
+export function okumaHatasiIletisi(neden: { durum: number; govde: KopruZarfi | null } | { zamanAsimi: boolean; kod: string | null }): string {
+  let tur: string;
+  if ('durum' in neden) {
+    const hata = metinMi(neden.govde?.error) ? neden.govde.error : '';
+    tur = BEKLENMEYEN_TUR.exec(hata)?.[1] ?? String(neden.durum);
+  } else {
+    tur = neden.zamanAsimi ? 'zaman aşımı' : (neden.kod ?? 'bağlantı kopması');
+  }
+  return `${OKUMA_HATASI_BASLIGI}: yardımcıda ${tur} hatası. Logo'ya bir şey yazılmadı; ayrıntı yardımcı günlüğünde.`;
+}
 export const ESKI_YARDIMCI_ILETISI = 'Logo bilgisayarındaki yardımcı program eski sürümde; bu işlem için güncellenmesi gerekir.';
 
 // Yardımcının 503 cevabı: Logo oturumu açılamadı, istek Logo'ya hiç gitmedi (kurulum/logo-yardimcisi.md). Gövde { neden: "baglanamadi", adim,
@@ -2483,6 +2508,8 @@ export interface YonetimAkisi {
   isAdi?: string;
   // Pencerede en az kaç tur koşar (irsaliye: yeni ve değişen başlıklar ayrı turdadır).
   enAzTur?: number;
+  // 4154: okumanın ucu yardımcıda henüz yazılmadı; tur koşmaz, istek çıkmaz, "Şimdi oku" kapalıdır. Uç yardımcıya yazılınca kaldırılır.
+  yardimcidaYok?: true;
   // Sayfalı tam okuma (malzeme kartı, stok, kullanım): sıklık yok, "Şimdi oku" tam turu yeniden başlatır.
   sayfali?: 'malzeme-karti' | 'stok' | 'kullanim';
   // Yazmanın giden kutusundaki belge türleri (bekleyen sayısı).
@@ -2531,7 +2558,7 @@ export const yonetimAkisi = (anahtar: string): YonetimAkisi | undefined => YONET
 
 const SONUC_ADI: Readonly<Record<string, string>> = {
   reddedildi: 'Logo reddetti', yetkisiz: 'Logo yardımcısı anahtarı kabul etmedi', ulasilamadi: 'Logo yardımcısına ulaşılamadı',
-  belirsiz: 'Sonuç belirsiz; Logo\'da kontrol edin', yazilamadi: 'CORE\'a yazılamadı', silindi: 'Silindi', 'zaten-vardi': 'Logo\'da zaten vardı',
+  belirsiz: 'Sonuç belirsiz; Logo\'da kontrol edin', 'okuma-hatasi': OKUMA_HATASI_BASLIGI, yazilamadi: 'CORE\'a yazılamadı', silindi: 'Silindi', 'zaten-vardi': 'Logo\'da zaten vardı',
 };
 
 // 4092: "ulaşılamadı" sonucunun başlığı nedene göre: lisans dolu, yardımcıya ulaşılıp Logo oturumu açılamadı, yardımcıya gerçekten ulaşılamadı
@@ -2549,6 +2576,7 @@ export function okumaHataIletisi(sonuc: string | undefined, ileti: string | unde
   const ad = sonucBasligi(sonuc, ileti) ?? 'Okunamadı';
   const neden = ileti?.trim() ?? '';
   if (neden === ESKI_YARDIMCI_ILETISI) return ESKI_YARDIMCI_OKUMA_ILETISI;
+  if (neden === ESKI_YARDIMCI_OKUMA_ILETISI || neden === YARDIMCIDA_YOK_ILETISI) return neden;
   if (neden === '' || neden.startsWith(ad)) return neden === '' ? ad : neden;
   return `${ad}: ${neden}`;
 }

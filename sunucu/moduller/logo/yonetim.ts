@@ -7,7 +7,7 @@ import { GUNLUK_SAYFA_BOYU, type EntegrasyonAkisi, type EntegrasyonGunlukCevabi,
 import { sistemAyariOku } from '../ayarlar/disari.ts';
 import { ortamKoprusu } from './baglanti.ts';
 import type { KopruIstemcisi } from './kopru.ts';
-import { YONETIM_AKISLARI, gunlukTekrarlariniTopla, yonetimAkisi, type YonetimAkisi, yenilemeBakimi } from './kurallar.ts';
+import { YARDIMCIDA_YOK_ILETISI, YONETIM_AKISLARI, gunlukTekrarlariniTopla, yonetimAkisi, type YonetimAkisi, yenilemeBakimi } from './kurallar.ts';
 import { gunlugeYaz, kapiDurumu, simdiOkuIste, siraliOturumDene, siraliYardimciSurumu } from './isler.ts';
 import type { TxAcan } from './servis.ts';
 import * as s from './sorgular.ts';
@@ -53,10 +53,11 @@ async function akisOzeti(db: Db, a: YonetimAkisi, baglantiAcik: boolean, sonlar:
     anahtar: a.anahtar, ad: a.ad, ne: a.ne, yon: a.yon, acikAyari: a.acikAyari, acik,
     siklikAyari: a.siklikAyari ?? null, siklik,
     siklikSecenekleri: a.siklikAyari !== undefined ? siklikSecenekleri(a.siklikAyari) : a.sayfali !== undefined ? ['elle'] : [],
-    simdiOkunabilir: a.yon === 'okuma' && acik && baglantiAcik,
+    simdiOkunabilir: a.yon === 'okuma' && acik && baglantiAcik && a.yardimcidaYok !== true,
     okunuyor, sonrakiTur: sonraki,
     son: son === undefined ? null : { zaman: son.zaman, sonuc: son.sonuc, ileti: son.ileti },
     bekleyen: say === undefined ? null : say,
+    ...(a.yardimcidaYok === true ? { yardimcidaYok: true } : {}),
   };
 }
 
@@ -95,6 +96,7 @@ export async function simdiOku(db: Db, anahtar: string, kopru: KopruIstemcisi | 
   if ((await sistemAyariOku(db, 'logo.baglanti')) !== true) throw cakisma(KAPALI);
   if (kopru === null) throw cakisma(TANIMSIZ);
   if (a.acikAyari !== null && (await ayarOku(db, a.acikAyari)) !== true) throw cakisma(`${a.ad} okuması kapalı; önce açın.`);
+  if (a.yardimcidaYok === true) throw cakisma(YARDIMCIDA_YOK_ILETISI);
   if (a.sayfali !== undefined) {
     await s.acilistaTurIste(db, a.sayfali);
     return { sonuc: 'tamam', ileti: `${a.ad} baştan okunacak.` };

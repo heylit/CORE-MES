@@ -1,8 +1,12 @@
 import { expect, test } from './ortak.ts';
 
 // 4004: ortak kayıt seçicide seçili kayıt tam metinle okunur: ipucu ve erişilebilir ad tam metindir; metin her genişlikte
-// "…" ile kesilmez, satıra sarar. Arama cevabı sahte ve uydurmadır (uzun ad örnek veride yok).
-const UZUN = { id: 9001, kod: 'ORN-F-01', ad: 'ORN Uzun Adlı Deneme Makine ve Kalıp Sanayi Ticaret Anonim Şirketi', aktif: true, ust: null };
+// "…" ile kesilmez, satıra sarar. Arama cevabı sahte ve uydurmadır (uzun ad örnek veride yok). Ad, en geniş pencerede de
+// (büyük pencere en çok 1200 px, 4149) tek satıra sığmayacak uzunluktadır.
+const UZUN = {
+  id: 9001, kod: 'ORN-F-01', aktif: true, ust: null,
+  ad: 'ORN Uzun Adlı Deneme Makine ve Kalıp Sanayi Ticaret Anonim Şirketi Organize Sanayi Bölgesi Üretim Tesisleri ve Yedek Parça Dağıtım Merkezi Şubesi',
+};
 
 test.use({ hesap: 'ornek.planlama' });
 
@@ -20,7 +24,7 @@ test('toplantı formunda seçili uzun firma adı tam okunur ve satıra sarar', a
   const metin = dugme.locator('.tc-ksecici-metin');
   await expect(metin).toHaveText(tam);
   const olcu = await metin.evaluate((e) => ({ sw: e.scrollWidth, cw: e.clientWidth, boy: e.getBoundingClientRect().height, satir: parseFloat(getComputedStyle(e).lineHeight) }));
-  // Seçici her genişlikte dar pencerededir (yan pencere); uzun ad her genişlikte satıra sarar.
+  // Uzun ad her genişlikte satıra sarar.
   expect(olcu.sw, 'metin kesiliyor').toBeLessThanOrEqual(olcu.cw);
   expect(olcu.boy, 'metin satıra sarmadı').toBeGreaterThan(olcu.satir * 1.5);
   await pencere.screenshot({ path: bilgi.outputPath('kayit-secici-uzun.png') });

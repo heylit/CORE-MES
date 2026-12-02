@@ -19,7 +19,7 @@
 .tc-od-agac ul { list-style: none; margin: 0; padding: var(--b-2); }
 .tc-od-agac ul ul { padding: 0 0 0 var(--b-3); }
 .tc-od-klasor {
-  display: flex; align-items: center; gap: var(--b-2); width: 100%; min-height: var(--dugme-boy); padding: 0 var(--b-2);
+  display: flex; align-items: center; gap: var(--b-2); width: 100%; min-height: var(--dugme-boy); padding: var(--b-1) var(--b-2);
   border: 0; border-radius: var(--yari-1); background: none; color: var(--ink); font: inherit; text-align: left; cursor: pointer;
 }
 .tc-od-klasor:hover { background: var(--panel2); }
@@ -212,7 +212,8 @@
 /* 4096 a: katlanır ağaç, dosya türü etiketi, yanda önizleme paneli, sürükle-bırak ve yükleme ilerlemesi. */
 .tc-od-dugum { display: flex; align-items: center; gap: var(--b-1); min-width: 0; }
 .tc-od-dugum .tc-od-klasor { flex: 1; min-width: 0; }
-.tc-od-klasor-ad { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Klasör adı müşteri kodu ve sipariş no ile başlar; ayırt eden kısım sonda kaldığı için kesilmez, satıra sarılır. */
+.tc-od-klasor-ad { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .tc-od-katla {
   display: inline-grid; place-items: center; flex: none; width: var(--dokunma-yogun); height: var(--dokunma-yogun); padding: 0;
   border: 0; border-radius: var(--yari-1); background: none; color: var(--muted); cursor: pointer;

@@ -945,14 +945,18 @@ export function siparisSatirlariOku(db: Db, idler: readonly number[] | null): Pr
 export interface AlternatifSiparisSatiri {
   satirId: number; kalemId: string; ad: string; anaNo: number; alternatifNo: number; emirId: number | null; fason: boolean;
   miktar: string; birim: string; teslim: string; talepDurumu: string;
+  // 4104: teklif satırına dondurulan alternatif kartı (3593); kartsız alternatifte null. Ad ve özet dondurma anındaki metindir.
+  kartSetId: number | null; kartAdi: string | null; kartOzeti: string | null;
 }
 export function alternatifSiparisSatirlari(db: Db, talepId: string): Promise<AlternatifSiparisSatiri[]> {
   return db.sorgu<AlternatifSiparisSatiri>(
     `SELECT s.id AS "satirId", k.id AS "kalemId", k.ad, c.malzeme_no AS "anaNo", s.alternatif_malzeme_no AS "alternatifNo", ${KALEM_EMRI} AS "emirId",
             (s.is_emri_id IS NOT NULL OR k.is_emri_id IS NOT NULL) AS fason, s.miktar::text AS miktar, s.birim,
-            coalesce((SELECT sum(x.miktar) FROM satin_alma_teslim x WHERE x.siparis_satiri_id = s.id), 0)::text AS teslim, t.durum AS "talepDurumu"
+            coalesce((SELECT sum(x.miktar) FROM satin_alma_teslim x WHERE x.siparis_satiri_id = s.id), 0)::text AS teslim, t.durum AS "talepDurumu",
+            f.alternatif_seti_id AS "kartSetId", f.alternatif_siniri ->> 'ad' AS "kartAdi", f.alternatif_siniri ->> 'ozet' AS "kartOzeti"
        FROM satin_alma_siparis_satiri s
        JOIN satin_alma_talep t ON t.id = s.talep_id
+       LEFT JOIN satin_alma_teklif_satiri f ON f.talep_id = s.talep_id AND f.teklif_id = s.teklif_id AND f.kalem_id = s.kalem_id
        JOIN satin_alma_talep_kalemi k ON k.talep_id = s.talep_id AND k.id = s.kalem_id
        LEFT JOIN satin_alma_talep kt ON kt.id = k.kaynak_talep_id
        JOIN satin_alma_katalog c ON c.id = k.katalog_id

@@ -789,6 +789,39 @@ namespace LogoYardimcisi
             return IrsaliyeKayitlari.Where(x => x.Tarih >= baslangic).Select(x => x.Ref).ToList();
         }
 
+        // 4154: dönem başına fatura başlıkları (0 = açık dönem) ve açık dönemin cari hareketleri; testler doğrudan doldurur. Dönemler istekleri kaydedilir.
+        public Dictionary<int, List<FaturaBasligiKaydi>> FaturaKayitlari = new Dictionary<int, List<FaturaBasligiKaydi>>();
+        public List<CariHareketKaydi> CariHareketKayitlari = new List<CariHareketKaydi>();
+        public List<int> FaturaDonemIstekleri = new List<int>();
+
+        List<FaturaBasligiKaydi> DonemFaturalari(int donem)
+        {
+            List<FaturaBasligiKaydi> l;
+            return FaturaKayitlari.TryGetValue(donem, out l) ? l : new List<FaturaBasligiKaydi>();
+        }
+
+        static bool TurdenMi(string tur, int trcode)
+        {
+            return Sorgular.FaturaTurKodlari[tur].Split(',').Any(k => int.Parse(k.Trim(), CultureInfo.InvariantCulture) == trcode);
+        }
+
+        public List<FaturaBasligiKaydi> FaturaBasliklari(string tur, int sonGorulen, DateTime baslangic, int donem, int enCok)
+        {
+            FaturaDonemIstekleri.Add(donem);
+            return DonemFaturalari(donem).Where(x => TurdenMi(tur, x.Tur) && x.Ref > sonGorulen && x.Tarih >= baslangic).OrderBy(x => x.Ref).Take(enCok).ToList();
+        }
+
+        public List<FaturaBasligiKaydi> DegisenFaturalar(DateTime sonra, int sonRef, DateTime baslangic, int enCok)
+        {
+            return DonemFaturalari(0).Where(x => Sorgular.FaturaTurAdi(x.Tur) != null && x.Tarih >= baslangic && x.Degisme.HasValue
+                && (x.Degisme.Value > sonra || (x.Degisme.Value == sonra && x.Ref > sonRef))).OrderBy(x => x.Degisme.Value).ThenBy(x => x.Ref).Take(enCok).ToList();
+        }
+
+        public List<CariHareketKaydi> CariHareketleri(int sonGorulen, DateTime baslangic, int enCok)
+        {
+            return CariHareketKayitlari.Where(x => x.Ref > sonGorulen && x.Tarih >= baslangic).OrderBy(x => x.Ref).Take(enCok).ToList();
+        }
+
         public List<MalKabulSatiri> MalKabul(int sonGorulen, int enCok)
         {
             return MalKabulSatirlari.Where(x => x.Ref > sonGorulen).OrderBy(x => x.Ref).Take(enCok).ToList();

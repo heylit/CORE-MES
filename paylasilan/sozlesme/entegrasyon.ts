@@ -28,6 +28,8 @@ export const entegrasyonAkisi = z.object({
   son: sonSonuc.nullable(),
   // Yazmada yeniden denenmeyi bekleyen belge sayısı; bilinmiyorsa null.
   bekleyen: z.number().int().nullable(),
+  // 4154: okumanın ucu karşı taraftaki yardımcıda henüz yok; tur koşmaz. Alan yoksa akış çalışır.
+  yardimcidaYok: z.literal(true).optional(),
 }).strict();
 
 export const entegrasyonBaglantisi = z.object({

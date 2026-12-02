@@ -2,10 +2,11 @@ import type { LogoAyari } from './ayar.ts';
 import { IRSALIYE_YAZMA_UCU } from './irsaliye-etiket-esleme.ts';
 import type { IrsaliyeGidenTuru } from './irsaliye-etiket-esleme.ts';
 import { yardimciCevabiniIzle } from './yardimci-baglanti.ts';
+import { yardimciSurumu } from './yardimci-surumu.ts';
 import { cariHareketSayfasiniAyikla, cariHareketYolu, faturaDegisenSayfasiniAyikla, faturaDegisenYolu, faturaListesiYolu, faturaSayfasiniAyikla } from './fatura-cari-sozlesmesi.ts';
 import type { CariHareketSayfasi, FaturaSayfasi, FaturaTuru } from './fatura-cari-sozlesmesi.ts';
-import { agHatasiniYorumla, belgeBulgulariniAyikla, ESKI_YARDIMCI_ILETISI, kirp, PROJE_KURULUM_ILETISI, alisFiyatlariniAyikla, topluAlisSayfasiniAyikla, geriHareketSayfasiniAyikla, malzemeHareketleriniAyikla, cariKaydiniAyikla, cariListesiniAyikla, cevabiYorumla, crmKodlariniAyikla, faturalariAyikla, malzemeKartlariniAyikla, stokToplamlariniAyikla, kullanimlariAyikla, malzemeAramasiniAyikla, ISTEK_SURESI_MS, listeKayitlariniAyikla, malKabulSatirlariniAyikla, irsaliyeRefleriniAyikla, irsaliyeSayfasiniAyikla, MALZEME_FISI_UCU, malzemeKodlariniAyikla, siparisIcerigiAyikla, varMiAdi } from './kurallar.ts';
-import type { LogoAlisFiyati, LogoBelgeBulgusuHam, LogoMalzemeHareketi, FaturaKaydi, HizmetYonu, KopruSonucu, LogoCari, LogoFisTuru, LogoMalzemeKarti, LogoStokSatiri, LogoKullanimSatiri, KopruZarfi, IrsaliyeSayfasi, TopluAlisSayfasi, ListeKaydi, MalKabulSatiri, MalzemeEklemeGovdesi, LogoSiparisIcerigi, Sayfa } from './kurallar.ts';
+import { agHatasiniYorumla, okumaHatasiIletisi, tanimsizOkumaIletisi, belgeBulgulariniAyikla, ESKI_YARDIMCI_ILETISI, kirp, PROJE_KURULUM_ILETISI, alisFiyatlariniAyikla, topluAlisSayfasiniAyikla, geriHareketSayfasiniAyikla, malzemeHareketleriniAyikla, cariKaydiniAyikla, cariListesiniAyikla, cevabiYorumla, crmKodlariniAyikla, faturalariAyikla, malzemeKartlariniAyikla, stokToplamlariniAyikla, kullanimlariAyikla, malzemeAramasiniAyikla, ISTEK_SURESI_MS, listeKayitlariniAyikla, malKabulSatirlariniAyikla, irsaliyeRefleriniAyikla, irsaliyeSayfasiniAyikla, MALZEME_FISI_UCU, malzemeKodlariniAyikla, siparisIcerigiAyikla, varMiAdi } from './kurallar.ts';
+import type { OkumaBasarisizligi, LogoAlisFiyati, LogoBelgeBulgusuHam, LogoMalzemeHareketi, FaturaKaydi, HizmetYonu, KopruSonucu, LogoCari, LogoFisTuru, LogoMalzemeKarti, LogoStokSatiri, LogoKullanimSatiri, KopruZarfi, IrsaliyeSayfasi, TopluAlisSayfasi, ListeKaydi, MalKabulSatiri, MalzemeEklemeGovdesi, LogoSiparisIcerigi, Sayfa } from './kurallar.ts';
 
 // Logo yardımcısıyla yalnız bu dosya konuşur (kart #207, ADR 0017; yardımcı araclar/logo-yardimcisi). Adres ve anahtar ayardan gelir; hata metnine girmez.
 export interface KopruIstemcisi {
@@ -104,7 +105,7 @@ const HIZMET_KOKU: Readonly<Record<HizmetYonu, string>> = { alinan: '/api/Purcha
 
 export type ProjeKurulumu = { tur: 'kurulum-bekliyor'; ileti: string };
 
-export type OkumaSonucu<T> = { tur: 'basarili'; veri: T } | Exclude<KopruSonucu, { tur: 'basarili' }>;
+export type OkumaSonucu<T> = { tur: 'basarili'; veri: T } | OkumaBasarisizligi;
 
 export interface BirimSeti {
   kod: string;
@@ -117,6 +118,8 @@ export interface KopruSecenegi {
   sureMs?: number;
   // Hizmet "var mı" ucunun yolu; verilmezse istek atılmaz. Sunucuda HIZMET_VAR_MI_YOLU, testte sahte köprünün test yolu verilir.
   hizmetVarMiYolu?: (yon: HizmetYonu, kod: string) => string;
+  // 4154: okuma ucunun 404'ünde yardımcının son bilinen sürüm durumu (yardimci-surumu.ts); testte değişir.
+  yardimciSurumDurumu?: () => string | null;
 }
 
 // Logo yardımcısının hizmet kartı "var mı" ucu (araclar/logo-yardimcisi Islemler.cs).
@@ -187,8 +190,10 @@ export function satirRefleriniAyikla(govde: unknown): number[] | null {
 export function kopruIstemcisiKur(ayar: LogoAyari, secenek: KopruSecenegi = {}): KopruIstemcisi {
   const cagir = secenek.fetch ?? fetch;
   const sureMs = secenek.sureMs ?? ISTEK_SURESI_MS;
+  const surumDurumu = secenek.yardimciSurumDurumu ?? ((): string | null => yardimciSurumu()?.durum ?? null);
 
-  const istek = async (yontem: 'GET' | 'POST' | 'DELETE', yol: string, govde?: unknown): Promise<{ durum: number; govde: unknown } | KopruSonucu> => {
+  // Ağ hatası ham döner (ag): okuma onu okuma hatasına, yazma "sonucu bilinmiyor"a çevirir (4154).
+  const hamIstek = async (yontem: 'GET' | 'POST' | 'DELETE', yol: string, govde?: unknown): Promise<{ durum: number; govde: unknown } | { ag: { zamanAsimi: boolean; kod: string | null } }> => {
     try {
       const cevap = await cagir(`${ayar.adres}${yol}`, {
         method: yontem,
@@ -201,8 +206,12 @@ export function kopruIstemcisiKur(ayar: LogoAyari, secenek: KopruSecenegi = {}):
       yardimciCevabiniIzle(yontem, cevap.status, govdesi);
       return { durum: cevap.status, govde: govdesi };
     } catch (hata) {
-      return agHatasiniYorumla(agHatasi(hata));
+      return { ag: agHatasi(hata) };
     }
+  };
+  const istek = async (yontem: 'GET' | 'POST' | 'DELETE', yol: string, govde?: unknown): Promise<{ durum: number; govde: unknown } | KopruSonucu> => {
+    const c = await hamIstek(yontem, yol, govde);
+    return 'ag' in c ? agHatasiniYorumla(c.ag) : c;
   };
   const yorumla = (c: { durum: number; govde: unknown } | KopruSonucu): KopruSonucu =>
     'tur' in c ? c : cevabiYorumla(c.durum, zarfMi(c.govde) ? c.govde : null, new Date());
@@ -227,16 +236,24 @@ export function kopruIstemcisiKur(ayar: LogoAyari, secenek: KopruSecenegi = {}):
   };
 
   // Okuma: 2xx ve ayıklanabilir cevap başarıdır; 2xx ama ayıklanamayan cevap belirsizdir (imleç ilerlemez); 404 `bos` verilmişse boş veridir.
+  // 4154: zaman aşımı, kopan bağlantı ve 5xx/408/429 okumada "okuma-hatasi"dır (GET Logo'ya yazmaz); yazmanın "belirsiz"i değişmez.
   const oku = async <T>(yol: string, ayikla: (govde: unknown) => T | null, bos?: T): Promise<OkumaSonucu<T>> => {
-    const c = await istek('GET', yol);
-    if ('tur' in c) return c.tur === 'basarili' ? { tur: 'belirsiz', ileti: 'Beklenmeyen cevap.' } : c;
+    const h = await hamIstek('GET', yol);
+    if ('ag' in h) {
+      const r = agHatasiniYorumla(h.ag);
+      return r.tur === 'ulasilamadi' ? r : { tur: 'okuma-hatasi', ileti: okumaHatasiIletisi(h.ag) };
+    }
+    const c = h;
     if (c.durum === 404 && bos !== undefined) return { tur: 'basarili', veri: bos };
     if (c.durum >= 200 && c.durum < 300) {
       const veri = ayikla(c.govde);
       if (veri !== null) return { tur: 'basarili', veri };
       return { tur: 'belirsiz', ileti: 'Köprü cevabı beklenen biçimde değil; okunan kayıt yazılmadı.' };
     }
-    const r = cevabiYorumla(c.durum, zarfMi(c.govde) ? c.govde : null, new Date());
+    const zarf = zarfMi(c.govde) ? c.govde : null;
+    const r = cevabiYorumla(c.durum, zarf, new Date());
+    if (r.tur === 'belirsiz' && (c.durum >= 500 || c.durum === 408 || c.durum === 429)) return { tur: 'okuma-hatasi', ileti: okumaHatasiIletisi({ durum: c.durum, govde: zarf }) };
+    if (r.tur === 'reddedildi' && r.ileti === ESKI_YARDIMCI_ILETISI) return { tur: 'reddedildi', ileti: tanimsizOkumaIletisi(surumDurumu()) };
     return r.tur === 'basarili' ? { tur: 'belirsiz', ileti: `Köprü ${c.durum} döndü.` } : r;
   };
 

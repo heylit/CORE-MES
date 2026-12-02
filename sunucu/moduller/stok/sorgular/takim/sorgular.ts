@@ -79,6 +79,21 @@ export const emirAparatCikislari = (db: Db, malzemeIdler: readonly number[]): Pr
             ${zamanMetni('max(gonderim)')} AS "sonCikis"
        FROM hareket GROUP BY emir, malzeme, konum, tur HAVING sum(giden) <> 0 OR sum(yolda) <> 0`, [[...malzemeIdler]]);
 
+// 4090 Yerleşim: kişiye ya da tezgâha giren (+) ve oradan dönen (-) kapanmış teslimler, alındıkları sırayla; hangi emirden çıktığı
+// (iade emirsizse null). Takımhane bu sırayı yeniden oynatıp konumda duran adedin hangi emirlerden kaldığını çıkarır.
+export interface AlanTeslimOlayi { malzemeId: number; konumId: number; emirId: number | null; adet: string }
+export const alanTeslimOlaylari = (db: Db, malzemeIdler: readonly number[]): Promise<AlanTeslimOlayi[]> =>
+  malzemeIdler.length === 0 ? Promise.resolve([]) : db.sorgu(
+    `SELECT o.malzeme AS "malzemeId", o.konum AS "konumId", o.emir AS "emirId", o.adet::text AS adet
+       FROM (SELECT t.id, t.malzeme_id AS malzeme, t.hedef_konum_id AS konum, t.uretim_emri_id AS emir, t.alinan AS adet, coalesce(t.kapanis, t.gonderim) AS an
+               FROM stok_teslim t JOIN stok_konum k ON k.id = t.hedef_konum_id
+              WHERE t.malzeme_id = ANY($1::int[]) AND k.tur IN ('kisi', 'istasyon') AND t.durum = 'teslim'
+             UNION ALL
+             SELECT t.id, t.malzeme_id, t.kaynak_konum_id, t.uretim_emri_id, -t.alinan, coalesce(t.kapanis, t.gonderim)
+               FROM stok_teslim t JOIN stok_konum k ON k.id = t.kaynak_konum_id
+              WHERE t.malzeme_id = ANY($1::int[]) AND k.tur IN ('kisi', 'istasyon') AND t.durum = 'teslim') o
+      ORDER BY o.an, o.id`, [[...malzemeIdler]]);
+
 // Kişide ya da tezgâhta bakiyesi duran her malzeme: kartı kümeden düşmüş (emir kapanmış, kapasite satırı silinmiş) aparatın iadesi yine alınabilir.
 export const konumlardakiMalzemeler = async (db: Db): Promise<number[]> =>
   (await db.sorgu<{ id: number }>(

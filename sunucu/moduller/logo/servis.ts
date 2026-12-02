@@ -20,7 +20,7 @@ import {
   FATURA_TUR_SINIRI, FATURA_YENIDEN_OKUMA_MS, FIS_GONDERIM_AYARI, gonderimSekli, LOGO_FIS_TURLERI, logoFisDurumu, STOK_FISI_LOGO_TURU, stokFisindenLogoFisi, kontrolAdiminiYorumla, listeOkunmaliMi, malzemeFisiGovdesi, malzemeFisiOzeti, eskiEmirFisiNo, FIS_NO_EN_COK, logoFisNumarasi, OKUMA_HATA_BEKLEME_MS, LOGO_AKISLARI, LOGO_KONTROL_ADIMLARI, logoAkisDurumu, satisSiparisiGovdesi, satisTeklifiGovdesi,
   belgeStokKodlari, CARI_ARAMA_EN_AZ, CARI_ARAMA_EN_COK, logoKodlarinaCevir, sayfaliOkumaSirasi,
 } from './kurallar.ts';
-import type { GidenIzlemeDurumu, LogoCari, LogoKullanimSatiri, LogoMalzemeKarti, LogoStokSatiri, Sayfa } from './kurallar.ts';
+import type { GidenIzlemeDurumu, OkumaBasarisizligi, LogoCari, LogoKullanimSatiri, LogoMalzemeKarti, LogoStokSatiri, Sayfa } from './kurallar.ts';
 import type { FisDurumSorusu, GonderilecekKarsilama, GonderilecekMalzemeFisi, StokFisi, StokFisSatiri, GonderilecekSatisSiparisi, GonderilecekSatisTeklifi, GonderilecekSiparis, GonderilecekTalep, GuncellenecekSiparisSatiri, HizmetYonu, KopruSonucu } from './kurallar.ts';
 import * as s from './sorgular.ts';
 import { BELGE_ARAMA_GIDEN_TURU, BELGE_ARAMA_TURU, gonderilemiyorDurumu, crmDurumu, crmKodlari, crmSorguyuKeser, crmSorunu, seciliCrmEngeli, crmSorulurMu, PROJE_AYARI, ROZET_BELGELERI, belgeRozetDurumu, teklifBeklerkenSiparisRozeti, bekleyenTaze, projeBekliyorMetni, projeBekliyorNedeni, projeliGovde, satisSiparisiProjesi } from './kurallar.ts';
@@ -134,7 +134,7 @@ export type TurSonucu =
   | { tur: 'kapali' }
   | { tur: 'ortam-degiskeni-yok' }
   | { tur: 'bos' }
-  | { tur: 'liste'; sonuc: 'okundu' | Exclude<KopruSonucu, { tur: 'basarili' }>['tur'] }
+  | { tur: 'liste'; sonuc: 'okundu' | OkumaBasarisizligi['tur'] }
   | { tur: 'niyet'; no: number }
   | { tur: 'gonderim'; no: number; sonuc: GidenSonucu }
   | { tur: 'satin-alma-kapali' }
@@ -142,7 +142,7 @@ export type TurSonucu =
   | { tur: 'pasif-niyet'; no: number }
   | { tur: 'satis-kapali' }
   | { tur: 'mal-kabul-kapali' | 'liste-kapali' | 'fatura-kapali' | 'malzeme-fisi-kapali' | 'malzeme-karti-kapali' | 'stok-kapali' | 'kullanim-kapali' | 'irsaliye-kapali' | 'son-alis-kapali' | 'fatura-listesi-kapali' | 'cari-hareket-kapali' }
-  | { tur: 'okuma'; akis: 'mal-kabul' | 'cari' | 'ambar' | 'fatura' | 'malzeme-kodu' | 'malzeme-karti' | 'stok' | 'kullanim' | 'irsaliye' | 'son-alis' | 'fatura-listesi' | 'cari-hareket'; sonuc: 'okundu' | Exclude<KopruSonucu, { tur: 'basarili' }>['tur']; sayi: number; ileti?: string }
+  | { tur: 'okuma'; akis: 'mal-kabul' | 'cari' | 'ambar' | 'fatura' | 'malzeme-kodu' | 'malzeme-karti' | 'stok' | 'kullanim' | 'irsaliye' | 'son-alis' | 'fatura-listesi' | 'cari-hareket'; sonuc: 'okundu' | OkumaBasarisizligi['tur']; sayi: number; ileti?: string }
   | { tur: 'malzeme-fisi-niyet'; no: number }
   | { tur: 'irsaliye-yazma-kapali' }
   | { tur: 'irsaliye-niyet'; no: number; belge: string }
@@ -1114,7 +1114,7 @@ export function logodaKullanilanMalzemeKodlari(db: Db, kodlar: readonly string[]
 // modülünün aynasına yazılır, TMI kartına ya da stoğuna işlenmez (2116-1 a, 2116-2 a); Logo'ya hiçbir şey gitmez.
 function sayfaliOkumaTuru<T>(
   akis: s.SayfaliAkis, ayar: LogoAyarAnahtari, kapali: 'malzeme-karti-kapali' | 'stok-kapali' | 'kullanim-kapali',
-  oku: (kopru: KopruIstemcisi, since: number) => Promise<{ tur: 'basarili'; veri: Sayfa<T> } | Exclude<KopruSonucu, { tur: 'basarili' }>>,
+  oku: (kopru: KopruIstemcisi, since: number) => Promise<{ tur: 'basarili'; veri: Sayfa<T> } | OkumaBasarisizligi>,
   yaz: (db: Db, kayitlar: readonly T[], zaman: Date) => Promise<void>,
 ): (vt: TxAcan, o: TurOrtami) => Promise<TurSonucu> {
   return (vt, o) => turuKos(vt, async (db) => {

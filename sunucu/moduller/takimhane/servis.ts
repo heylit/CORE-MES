@@ -3,6 +3,7 @@ import { islemKilidiAl } from '#cekirdek/kilit.ts';
 import { bulunamadi, dogrulama, yetkiYok } from '#cekirdek/hata.ts';
 import { islemVarMi, type Kullanici } from '#cekirdek/yetki.ts';
 import type { TeslimCevabi } from '#paylasilan/sozlesme/stok.ts';
+import { BITEN_EMIR_DURUMLARI } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import type {
   AcikTeslim, SeceneklerCevabi, CikisGovdesi, EmirTakimiGovdesi, EmirTakimListesi, GirisCevabi, GirisGovdesi, IadeGovdesi, KategoriOzeti, KutuphaneCevabi,
   KartAcCevabi, KartAcGovdesi, OzellikGovdesi, RafGozleriCevabi, TakimhaneOzeti, TakimSatiri, TopluGirisCevabi, TopluGirisGovdesi,
@@ -12,11 +13,11 @@ import { aktifIstasyonlar, istasyonAdlari } from '../istasyonlar/disari.ts';
 import { kisiAdlari, kisiSecenekleri } from '../kisiler/disari.ts';
 import { cncKimligiBagla, cncKimlikliMalzemeler, malzemeAra, takimKartiAc } from '../malzemeler/disari.ts';
 import {
-  aktifRafGozleri, alandakiTakimlar, emirAparatCikislari, takimAcilisi, takimCikisi, takimEsikleri, takimGozleri, takimGozTuru, takimIadesi, takimKonumTurToplamlari,
+  aktifRafGozleri, alandakiTakimlar, alanTeslimOlaylari, emirAparatCikislari, takimAcilisi, takimCikisi, takimEsikleri, takimGozleri, takimGozTuru, takimIadesi, takimKonumTurToplamlari,
   takimSayimi, takimTopluDenetle, takimTopluYaz,
 } from '../stok/disari.ts';
-import { acikEmir, acikEmirler } from '../uretim-emirleri/disari.ts';
-import { bosDagilim, dagilimToplami, dagilimaEkle, konumGrubu, kritikMi, ozelKalemler, stokDurumu, takimKoduMu } from './kurallar.ts';
+import { acikEmir, acikEmirler, emirDurumlari, emirNolari } from '../uretim-emirleri/disari.ts';
+import { bosDagilim, dagilimToplami, dagilimaEkle, konumGrubu, konumdakiEmirler, kritikMi, ozelKalemler, stokDurumu, takimKoduMu } from './kurallar.ts';
 import { aparatKartKimlikleri, aparatKartListesi } from './aparat.ts';
 import * as sorgular from './sorgular.ts';
 
@@ -120,12 +121,32 @@ export async function teslimdekiler(db: Db): Promise<AcikTeslim[]> {
   const satirlar = await alandakiTakimlar(db, [...harita.keys()]);
   const kisiler = await kisiAdlari(db, satirlar.flatMap((s) => (s.kisiId === null ? [] : [s.kisiId])));
   const istasyonlar = await istasyonAdlari(db, satirlar.flatMap((s) => (s.istasyonId === null ? [] : [s.istasyonId])));
+  // Emre bağlı çıkış: konumdaki adet teslim sırasıyla emirlere eşlenir (kurallar.konumdakiEmirler); iade edilen emir satırdan düşer.
+  const olaylar = new Map<string, { emirId: number | null; adet: number }[]>();
+  for (const o of await alanTeslimOlaylari(db, [...new Set(satirlar.map((s) => s.malzemeId))])) {
+    const anahtar = `${String(o.malzemeId)}:${String(o.konumId)}`;
+    olaylar.set(anahtar, [...olaylar.get(anahtar) ?? [], { emirId: o.emirId, adet: tamSayi(o.adet) }]);
+  }
+  const satirEmirleri = new Map(satirlar.map((s) => {
+    const anahtar = `${String(s.malzemeId)}:${String(s.konumId)}`;
+    return [anahtar, konumdakiEmirler(olaylar.get(anahtar) ?? [], tamSayi(s.miktar))] as const;
+  }));
+  const emirIdleri = [...new Set([...satirEmirleri.values()].flat())];
+  const nolar = await emirNolari(db, emirIdleri);
+  const durumlar = await emirDurumlari(db, emirIdleri);
+  const biten: readonly string[] = BITEN_EMIR_DURUMLARI;
+  const emir = (id: number): AcikTeslim['emirler'][number] => {
+    const durum = durumlar.get(id);
+    return { id, no: nolar.get(id) ?? `#${String(id)}`, kapandi: durum !== undefined && biten.includes(durum) };
+  };
   return satirlar.flatMap((s): AcikTeslim[] => {
     const kart = harita.get(s.malzemeId);
     if (kart === undefined) return [];
     const kisi = s.konumTur === 'kisi';
     const alan = (kisi ? kisiler.get(s.kisiId ?? -1) : istasyonlar.get(s.istasyonId ?? -1)) ?? s.konumAd ?? '—';
-    return [{ konumKimligi: s.konumId, kartKimlik: kart.id, kod: kart.kod, ad: kart.ad, adet: tamSayi(s.miktar), alan, alanTuru: kisi ? 'kisi' : 'istasyon', verildi: s.gelis }];
+    return [{ konumKimligi: s.konumId, kartKimlik: kart.id, kod: kart.kod, ad: kart.ad, adet: tamSayi(s.miktar), alan, alanTuru: kisi ? 'kisi' : 'istasyon', verildi: s.gelis,
+      emirler: (satirEmirleri.get(`${String(s.malzemeId)}:${String(s.konumId)}`) ?? []).map(emir),
+    }];
   });
 }
 

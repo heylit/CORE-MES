@@ -853,6 +853,156 @@ namespace LogoYardimcisi
             Esit(2, r.Length, "var olan kayıtlar");
         }
 
+        /* ---------------- 4154: fatura başlığı ve cari hareket okumaları ---------------- */
+
+        static FaturaBasligiKaydi Fatura(int kayit, int trcode, string tarih, string degisme)
+        {
+            var f = new FaturaBasligiKaydi { Ref = kayit, Tur = trcode, FaturaNo = "FTR-" + kayit, CariKodu = Satici, Brut = 120m, Kdv = 20m, Net = 100m };
+            f.Tarih = DateTime.ParseExact(tarih, "yyyy-MM-dd", CultureInfo.InvariantCulture);
+            f.Degisme = degisme == null ? (DateTime?)null : DateTime.ParseExact(degisme, "yyyy-MM-ddTHH:mm:ss.fff", CultureInfo.InvariantCulture);
+            return f;
+        }
+
+        static decimal Para(object o) { return Convert.ToDecimal(o, CultureInfo.InvariantCulture); }
+
+        static void T_fatura_listesi_turle_sayfali_since_ve_next_ilerler_period_o_donemi_okur()
+        {
+            var s = Logo();
+            var acik = new List<FaturaBasligiKaydi> { Fatura(10, 8, "2026-10-01", null), Fatura(11, 1, "2026-10-02", null), Fatura(12, 7, "2026-10-03", null), Fatura(13, 3, "2026-10-04", null) };
+            for (var i = 0; i < Islemler.FaturaSayfasi + 1; i++) acik.Add(Fatura(100 + i, 8, "2026-10-05", null));
+            acik.Add(Fatura(9, 8, "2025-01-01", null));
+            s.FaturaKayitlari[0] = acik;
+            s.FaturaKayitlari[2] = new List<FaturaBasligiKaydi> { Fatura(5, 8, "2026-10-01", null) };
+            var q = new Dictionary<string, string> { { "type", "satis" }, { "since", "0" }, { "from", "2026-09-01" } };
+            var c = C(s, "GET", "/api/Invoice/list", null, q);
+            Esit(200, c.Durum, "durum");
+            var z = Z(c);
+            Esit(1, z["firm"], "firma");
+            Esit(1, z["period"], "açık dönem");
+            var l = (object[])z["data"];
+            Esit(Islemler.FaturaSayfasi, l.Length, "sayfa en çok 500");
+            Esit(10, D(l[0])["logicalRef"], "kayıt sırası, from'dan eski gelmez");
+            Esit(12, D(l[1])["logicalRef"], "satış 7 ve 8; alış ve iade gelmez");
+            Esit("2026-10-01", D(l[0])["date"], "tarih");
+            Esit(Satici, D(l[0])["arpCode"], "cari");
+            Esit(100m, Para(D(l[0])["netAmount"]), "KDV hariç");
+            Esit(20m, Para(D(l[0])["vatAmount"]), "KDV");
+            Esit(120m, Para(D(l[0])["grossAmount"]), "KDV dahil");
+            Esit(false, D(l[0])["cancelled"], "iptal değil");
+            Dogru(!D(l[0]).ContainsKey("modifiedAt"), "liste ucunda değişme zamanı yok");
+            var son = (int)D(l[l.Length - 1])["logicalRef"];
+            Esit(son, z["next"], "dolu sayfada next son kayıt");
+            q["since"] = son.ToString(CultureInfo.InvariantCulture);
+            var z2 = Z(C(s, "GET", "/api/Invoice/list", null, q));
+            Esit(3, ((object[])z2["data"]).Length, "next'ten sonrası");
+            Esit(null, z2["next"], "son sayfa");
+            Esit(13, D(((object[])Z(C(s, "GET", "/api/Invoice/list", null, new Dictionary<string, string> { { "type", "satis-iade" }, { "from", "2026-09-01" } }))["data"])[0])["logicalRef"], "satış iadesi 3");
+            Esit(11, D(((object[])Z(C(s, "GET", "/api/Invoice/list", null, new Dictionary<string, string> { { "type", "alis" }, { "from", "2026-09-01" } }))["data"])[0])["logicalRef"], "alış 1");
+            var p = Z(C(s, "GET", "/api/Invoice/list", null, new Dictionary<string, string> { { "type", "satis" }, { "from", "2026-09-01" }, { "period", "2" } }));
+            Esit(2, p["period"], "cevap istenen dönemi yazar");
+            Esit(5, D(((object[])p["data"])[0])["logicalRef"], "o dönemin tablosu");
+            Esit(2, s.FaturaDonemIstekleri.Last(), "dönem okumaya iletildi");
+            Esit(400, C(s, "GET", "/api/Invoice/list", null, new Dictionary<string, string> { { "from", "2026-09-01" } }).Durum, "type zorunlu");
+            Esit(400, C(s, "GET", "/api/Invoice/list", null, new Dictionary<string, string> { { "type", "hizmet" }, { "from", "2026-09-01" } }).Durum, "bilinmeyen tür");
+            Esit(400, C(s, "GET", "/api/Invoice/list", null, new Dictionary<string, string> { { "type", "satis" } }).Durum, "from zorunlu");
+            Esit(400, C(s, "GET", "/api/Invoice/list", null, new Dictionary<string, string> { { "type", "satis" }, { "from", "2026-09-01" }, { "since", "-1" } }).Durum, "since");
+            Esit(400, C(s, "GET", "/api/Invoice/list", null, new Dictionary<string, string> { { "type", "satis" }, { "from", "2026-09-01" }, { "period", "x" } }).Durum, "period");
+            Esit(400, C(s, "GET", "/api/Invoice/list", null, new Dictionary<string, string> { { "type", "satis" }, { "from", "2026-09-01" }, { "period", "0" } }).Durum, "period 0");
+            Esit(404, C(s, "POST", "/api/Invoice/list", null, q).Durum, "yalnız GET");
+        }
+
+        static void T_degisen_faturalar_zaman_ve_kayitla_sayfalanir_tur_ve_dilimli_zaman_tasir()
+        {
+            var s = Logo();
+            var iptal = Fatura(30, 2, "2026-10-03", "2026-11-02T09:00:00.497");
+            iptal.Iptal = true;
+            s.FaturaKayitlari[0] = new List<FaturaBasligiKaydi> {
+                Fatura(10, 8, "2026-10-01", "2026-11-01T08:00:00.000"), Fatura(20, 1, "2026-10-02", "2026-11-02T09:00:00.497"), iptal,
+                Fatura(40, 4, "2026-10-04", "2026-11-03T09:00:00.000"), Fatura(50, 6, "2026-10-05", null),
+            };
+            s.FaturaKayitlari[2] = new List<FaturaBasligiKaydi> { Fatura(60, 8, "2026-10-01", "2026-11-05T09:00:00.000") };
+            var yerel = new DateTimeOffset(new DateTime(2026, 11, 1, 12, 0, 0, DateTimeKind.Local));
+            var q = new Dictionary<string, string> { { "after", yerel.ToString("yyyy-MM-ddTHH:mm:ss.fffzzz", CultureInfo.InvariantCulture) }, { "since", "0" }, { "from", "2026-09-01" } };
+            var z = Z(C(s, "GET", "/api/Invoice/changed", null, q));
+            Esit(1, z["period"], "yalnız açık dönem");
+            var l = (object[])z["data"];
+            Esit(2, l.Length, "öncekiler, okunmayan tür (4), değişmeyen ve önceki dönem gelmez");
+            Esit(20, D(l[0])["logicalRef"], "(değişme zamanı, kayıt) sırası");
+            Esit("alis", D(l[0])["type"], "tür adı");
+            Esit("satis-iade", D(l[1])["type"], "iade türü");
+            Esit(true, D(l[1])["cancelled"], "iptal edilen fatura");
+            var beklenen = new DateTimeOffset(new DateTime(2026, 11, 2, 9, 0, 0, 497, DateTimeKind.Local)).ToString("yyyy-MM-ddTHH:mm:ss.fffzzz", CultureInfo.InvariantCulture);
+            Esit(beklenen, D(l[0])["modifiedAt"], "dilimli ISO, milisaniyeyle");
+            // CORE imleci (değişme zamanı, kayıt) olarak geri gönderir: eşit zamanda yalnız sonraki kayıt gelir.
+            var d = Z(C(s, "GET", "/api/Invoice/changed", null, new Dictionary<string, string> { { "after", beklenen }, { "since", "20" }, { "from", "2026-09-01" } }));
+            Esit(1, ((object[])d["data"]).Length, "eşit zamanda sonraki kayıt");
+            Esit(30, D(((object[])d["data"])[0])["logicalRef"], "eşitte kayıt sırası");
+            var utc = new DateTimeOffset(new DateTime(2026, 11, 2, 9, 0, 0, 497, DateTimeKind.Local)).ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ss.fffZ", CultureInfo.InvariantCulture);
+            Esit(1, ((object[])Z(C(s, "GET", "/api/Invoice/changed", null, new Dictionary<string, string> { { "after", utc }, { "since", "20" }, { "from", "2026-09-01" } }))["data"]).Length, "UTC zaman da aynı ana çevrilir");
+            Esit(400, C(s, "GET", "/api/Invoice/changed", null, new Dictionary<string, string> { { "after", "dün" }, { "from", "2026-09-01" } }).Durum, "zaman biçimi");
+            Esit(400, C(s, "GET", "/api/Invoice/changed", null, new Dictionary<string, string> { { "after", "2026-11-01" }, { "from", "2026-09-01" } }).Durum, "yalnız gün yetmez");
+            Esit(400, C(s, "GET", "/api/Invoice/changed", null, new Dictionary<string, string> { { "from", "2026-09-01" } }).Durum, "after zorunlu");
+        }
+
+        static void T_cari_hareketler_sayfali_borc_alacak_negatif_degil_tur_adli()
+        {
+            var s = Logo();
+            for (var i = 0; i < Islemler.FaturaSayfasi + 2; i++)
+                s.CariHareketKayitlari.Add(new CariHareketKaydi { Ref = 10 + i, CariKodu = Satici, Tarih = new DateTime(2026, 10, 1), Modul = i == 0 ? 4 : i == 1 ? 33 : 10, BelgeNo = "B-" + i, Borc = i == 0 ? 50m : 0m, Alacak = i == 0 ? 0m : 7.5m, DovizTuru = 0 });
+            s.CariHareketKayitlari.Add(new CariHareketKaydi { Ref = 5, CariKodu = Satici, Tarih = new DateTime(2025, 1, 1) });
+            var q = new Dictionary<string, string> { { "since", "0" }, { "from", "2026-09-01" } };
+            var z = Z(C(s, "GET", "/api/Arp/movements", null, q));
+            Esit(1, z["firm"], "firma");
+            Esit(1, z["period"], "dönem");
+            var l = (object[])z["data"];
+            Esit(Islemler.FaturaSayfasi, l.Length, "sayfa");
+            var h = D(l[0]);
+            Esit(10, h["logicalRef"], "kayıt sırası, from'dan eski gelmez");
+            Esit("fatura", h["kind"], "modül 4");
+            Esit("modul-33", D(l[1])["kind"], "bilinmeyen modül sayısıyla");
+            Esit("kasa", D(l[2])["kind"], "modül 10");
+            Esit("B-0", h["documentNo"], "belge no");
+            Esit(50m, Para(h["debit"]), "borç");
+            Esit(0m, Para(h["credit"]), "alacak");
+            foreach (var o in l) Dogru(Para(D(o)["debit"]) >= 0 && Para(D(o)["credit"]) >= 0, "borç ve alacak negatif değil");
+            Esit(D(l[l.Length - 1])["logicalRef"], z["next"], "next");
+            q["since"] = Convert.ToString(z["next"], CultureInfo.InvariantCulture);
+            var z2 = Z(C(s, "GET", "/api/Arp/movements", null, q));
+            Esit(2, ((object[])z2["data"]).Length, "next'ten sonrası");
+            Esit(null, z2["next"], "son sayfa");
+            Esit(400, C(s, "GET", "/api/Arp/movements", null, new Dictionary<string, string> { { "since", "0" } }).Durum, "from zorunlu");
+            Esit(400, C(s, "GET", "/api/Arp/movements", null, new Dictionary<string, string> { { "since", "x" }, { "from", "2026-09-01" } }).Durum, "since");
+        }
+
+        static void T_fatura_ve_cari_hareket_sorgulari_yalniz_select_parametreli_tur_kodlari_sabit()
+        {
+            var q = new Sorgular(7, 3);
+            Icerir(q.FaturaSatis, "FROM LG_007_03_INVOICE V LEFT JOIN LG_007_CLCARD C ON C.LOGICALREF = V.CLIENTREF WHERE V.TRCODE IN (7, 8) AND V.DATE_ >= @baslangic");
+            Icerir(q.FaturaSatis, "V.LOGICALREF > @son ORDER BY V.LOGICALREF");
+            Icerir(q.FaturaAlis, "V.TRCODE IN (1) ");
+            Icerir(q.FaturaSatisIade, "V.TRCODE IN (2, 3) ");
+            Icerir(q.FaturaAlisIade, "V.TRCODE IN (6) ");
+            Icerir(q.DegisenFaturalar, "(V.CAPIBLOCK_MODIFIEDDATE > @sonra OR (V.CAPIBLOCK_MODIFIEDDATE = @sonra AND V.LOGICALREF > @son)) ORDER BY V.CAPIBLOCK_MODIFIEDDATE, V.LOGICALREF");
+            Icerir(q.DegisenFaturalar, "LG_007_03_INVOICE");
+            Icerir(q.CariHareketleri, "FROM LG_007_03_CLFLINE L LEFT JOIN LG_007_CLCARD C ON C.LOGICALREF = L.CLIENTREF WHERE L.CANCELLED = 0 AND L.DATE_ >= @baslangic AND L.LOGICALREF > @son ORDER BY L.LOGICALREF");
+            Icerir(new Sorgular(7, 2).FaturaListesi("satis"), "LG_007_02_INVOICE");
+            Esit(null, q.FaturaListesi("hizmet"), "bilinmeyen tür sorgu vermez");
+            foreach (var m in new[] { q.FaturaSatis, q.FaturaAlis, q.FaturaSatisIade, q.FaturaAlisIade, q.DegisenFaturalar, q.CariHareketleri })
+            {
+                Sorgular.YalnizOkuma(m);
+                Icermez(m, "'");
+            }
+            Esit("satis", Sorgular.FaturaTurAdi(8), "8 satış");
+            Esit("satis-iade", Sorgular.FaturaTurAdi(2), "2 satış iadesi");
+            Esit(null, Sorgular.FaturaTurAdi(4), "4 okunmaz");
+            var reddedildi = false;
+            try { Sorgular.YalnizOkuma(q.CariHareketleri.Replace("SELECT TOP", "UPDATE X SET A = 1; SELECT TOP")); }
+            catch (InvalidOperationException) { reddedildi = true; }
+            Dogru(reddedildi, "SELECT dışı metin reddedilir");
+            Dogru(Sorgular.Dogrulanmadi.Any(x => x.Contains("CLFLINE.SIGN")), "ölçülmeyen cari hareket sütunları listede");
+            Dogru(Sorgular.Dogrulanmadi.Any(x => x.Contains("INVOICE.TRCODE")), "tür kodları listede");
+        }
+
         /* ---------------- 2116 ve 2118: kart, stok ve cari okumaları ---------------- */
 
         static Dictionary<string, object> D(object o) { return (Dictionary<string, object>)o; }
@@ -1665,7 +1815,7 @@ namespace LogoYardimcisi
         {
             var q = new Sorgular(7, 3);
             var hepsi = q.Hepsi().ToList();
-            Esit(52, hepsi.Count, "sorgu sayısı");
+            Esit(58, hepsi.Count, "sorgu sayısı");
             Icerir(q.BelgeAraSatisSiparisi, "FROM LG_007_03_ORFICHE H");
             Icerir(q.BelgeAraSatisSiparisi, "H.TRCODE = 1 AND H.DATE_ >= @baslangic");
             Icerir(q.BelgeAraSatinAlmaSiparisi, "H.TRCODE = 2 AND H.DATE_ >= @baslangic");

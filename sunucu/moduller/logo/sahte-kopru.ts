@@ -145,6 +145,8 @@ export interface SahteKopru {
   projeNesnesi: boolean;
   // Proje uçları olmayan eski yardımcı gibi bilinmeyen yola 404 "Not found" döner.
   projeUcuYok: boolean;
+  // 4154: doluyken her GET yardımcının beklenmeyen hatası gibi 500 alır (Islemler.cs Isle; gövdede yalnız hata türü).
+  okumaHataTuru: string | null;
   kapat(): Promise<void>;
 }
 
@@ -193,6 +195,7 @@ export async function sahteKopruAc(secenek: { anahtar?: string; port?: number } 
     projeAcilan: new Map(),
     projeNesnesi: true,
     projeUcuYok: false,
+    okumaHataTuru: null,
     siparisAcilan: new Map(),
     iptaller: new Map(),
     cariler: new Set(),
@@ -264,6 +267,10 @@ export async function sahteKopruAc(secenek: { anahtar?: string; port?: number } 
       kopru.istekler.push({ yontem: istek.method ?? '', yol, anahtar, govde });
       if (kopru.senaryo === 'yetkisiz' || anahtar !== kopru.anahtar) {
         json(cevap, 401, { success: false, logicalRef: 0, error: 'Unauthorized', validate: null });
+        return;
+      }
+      if (istek.method === 'GET' && kopru.okumaHataTuru !== null) {
+        json(cevap, 500, { success: false, logicalRef: 0, error: `Yardımcıda beklenmeyen hata (${kopru.okumaHataTuru}); işlendiği bilinmiyor, yardımcı günlüğüne bakın.`, validate: null });
         return;
       }
       const varMi = /^\/api\/Material\/exists\/(.+)$/.exec(yol);

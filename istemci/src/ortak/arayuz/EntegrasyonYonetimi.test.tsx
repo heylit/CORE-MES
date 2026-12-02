@@ -117,6 +117,25 @@ describe('Entegrasyon yönetimi (3445, 4091 a)', () => {
     expect(within(ayrinti).getByText(/önce açınca çalışır/)).toBeTruthy();
   });
 
+  it('4154: ucu yardımcıda olmayan okuma "Yardımcıda yok" rozetiyle görünür, "Şimdi oku" pasif; ayrıntıda neden yazar', async () => {
+    sunucuKur(YONETICI, {
+      ...YONETIM,
+      akislar: [
+        ...YONETIM.akislar,
+        akis({ anahtar: 'fatura-listesi', ad: 'Fatura listesi', yon: 'okuma', siklikAyari: 'logo.fatura-listesi-sikligi', siklik: '15dk', siklikSecenekleri: ['elle', '15dk'], yardimcidaYok: true }),
+      ],
+    });
+    ac();
+    const tablo = await screen.findByRole('table', { name: 'Akışlar' });
+    const satir = within(tablo).getByText('Fatura listesi').closest('tr')!;
+    expect(within(satir).getByText('Yardımcıda yok')).toBeTruthy();
+    expect((screen.getByRole('button', { name: 'Şimdi oku: Fatura listesi' }) as HTMLButtonElement).disabled).toBe(true);
+    expect(within(within(tablo).getByText('Mal kabul').closest('tr')!).queryByText('Yardımcıda yok')).toBeNull();
+    fireEvent.click(within(tablo).getByText('Fatura listesi'));
+    const ayrinti = screen.getByRole('region', { name: 'Fatura listesi ayrıntısı' });
+    expect(within(ayrinti).getByText(/yardımcıda henüz yok/)).toBeTruthy();
+  });
+
   it('arama ve süzgeç tabloyu daraltır; "Bütün günlük" düğmesiyle açılır', async () => {
     sunucuKur(YONETICI);
     ac();

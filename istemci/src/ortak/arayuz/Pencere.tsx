@@ -9,10 +9,11 @@ interface Ozellikler {
   acik: boolean;
   kapat: () => void;
   baslik: string;
-  // orta: kısa form ve onay; yan: uzun form ve ayrıntı. Telefonda ikisi de tam genişliktir. tam: bütün görüntüyü kaplayan
-  // çalışma alanı (düzenleyici); Esc kapat'ı çağırır, kaydedilmemiş iş varsa önce onay sormak kapat'ın işidir.
+  // orta: kısa form ve onay; yan: uzun form ve ayrıntı, ortada kenarı ince boşluklu büyük pencere. Telefonda ikisi de tam
+  // genişliktir. tam: bütün görüntüyü kaplayan çalışma alanı (düzenleyici); Esc kapat'ı çağırır, kaydedilmemiş iş varsa önce
+  // onay sormak kapat'ın işidir.
   tur?: 'orta' | 'yan' | 'tam';
-  // Yalnız yan pencerede: iki sütunlu uzun form için geniş çekmece. Telefonda yine tam genişliktir.
+  // Yalnız yan pencerede sınıf olarak kalır; yan pencere zaten büyük olduğundan genişliği değiştirmez.
   genis?: boolean;
   // Başlık satırının yerine çizilen araç çubuğu; verilince başlık görünmez, pencerenin adı olarak kalır ve kapatma düğmesi
   // çubuğun işidir.
