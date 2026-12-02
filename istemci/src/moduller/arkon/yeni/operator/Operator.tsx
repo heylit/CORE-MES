@@ -1670,10 +1670,13 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
     <button type="button" className="tc-ay1-tl-not" onClick={talimatlaraGit}><Simge ad="alert" boyut="k" />{tlEksik.once.length} zorunlu madde eksik</button>
   ) : null;
   const smartesSeridi = smartesIs && !o.empty ? <p className="tc-ay1-smartes" role="status"><Simge ad="laptop" />{SMARTES_URETIM_ILETISI}</p> : null;
+  const erkenBirakti = (e: string) => { say(`${e} için 1,2 sn basılı tut`, 'alert', 'hold'); };
   const durumDugmeleri = (mobil: boolean) => (eylemVar('durum') ? (<>
     {mobil ? smartesSeridi : null}
-    <DurumDugmeleri durum={o.state} pasif={!!o.empty || smartesIs} beklemede={bekletme !== null} {...(mobil && !kaliteGorunumu ? { yuvalar: ['bitir' as const] } : {})} erken={(e) => say(`${e} için 1,2 sn basılı tut`, 'alert', 'hold')}
-      eylem={(d) => act(d.eylem)} />
+    {/* 4160: darda üç yuva da (Bitir dahil) alttaki sabit çubuktadır; kaydırılan sayfada düğme grubu yalnız çubuk yokken çizilir. */}
+    {mobil && uretir && !kaliteGorunumu ? null : (
+      <DurumDugmeleri durum={o.state} pasif={!!o.empty || smartesIs} beklemede={bekletme !== null} erken={erkenBirakti} eylem={(d) => act(d.eylem)} />
+    )}
     {mobil ? tlNotu : null}
   </>) : !pv ? <p className="tc-ay1-soluk tc-ay1-izin">Bu rol üretim kaydı yapamaz</p> : null);
   // 702: Şimdi kartı ve numune şeridi tek şeritte (şerit görevin başlığının altında); ikisi de yoksa şerit çizilmez.
@@ -1942,7 +1945,7 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
     MV.splice(Math.max(0, MV.findIndex((x) => x.id === 'steps')), 0, { id: 'tl', l: 'Talimat', simge: 'flag', n: tlSayisi || null });
     const gor = MV.some((x) => x.id === mv) ? mv : 'prod';
     const cubuk = gor === 'prod' && uretir && !kaliteGorunumu
-      ? <EylemCubugu durum={o.state} pasif={!!o.empty || smartesIs} beklemede={bekletme !== null} eylem={(d) => act(d.eylem)} tuslar={tuslar.filter((t) => t.simge !== 'minus' && t.simge !== 'layers' && !((smartesIs || smartesSayimi(o)) && t.ton === 'iyi'))} bilgi={smartesIs ? 'Üretim SmartES’ten' : smartesSayimi(o) ? 'Sayım SmartES’ten' : undefined} />
+      ? <EylemCubugu durum={o.state} pasif={!!o.empty || smartesIs} beklemede={bekletme !== null} eylem={(d) => act(d.eylem)} erken={erkenBirakti} tuslar={tuslar.filter((t) => t.simge !== 'minus' && t.simge !== 'layers' && !((smartesIs || smartesSayimi(o)) && t.ton === 'iyi'))} bilgi={smartesIs ? 'Üretim SmartES’ten' : smartesSayimi(o) ? 'Sayım SmartES’ten' : undefined} />
       : null;
     return (
       <div className="tc-ay1 tc-ay1-dar" data-durum={IS_DURUM_RENGI(o.state)} data-dokunmatik="" data-cubuk={cubuk || depoIsi ? '' : undefined}>
