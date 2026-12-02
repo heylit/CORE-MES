@@ -173,6 +173,19 @@ describe('akis emir yolculuğu (gerçek PostgreSQL)', () => {
     assert.equal((await istek('operator', 'GET', '/akis/emirler?sayfa=2')).durum, 403);
   });
 
+  test('4079: liste satırının özeti emir yolculuğuyla aynıdır; sayfa boyu 50 ile sınırlıdır', async () => {
+    const { id } = await fasonluEmir();
+    const liste = emirListesiCevabi.parse((await istek('yonetici', 'GET', `/akis/emirler?sayfaBoyu=200`)).govde);
+    assert.equal(liste.sayfaBoyu, 50);
+    const satir = liste.satirlar.find((e) => e.id === id);
+    assert.ok(satir !== undefined);
+    const yolculuk = emirAkisiCevabi.parse((await istek('yonetici', 'GET', `/akis/emirler/${id}`)).govde);
+    assert.deepEqual(satir.ozet.uctanUca, yolculuk.olculer.uctanUca);
+    assert.deepEqual(satir.ozet.uretimAkis, yolculuk.olculer.uretimAkis);
+    assert.equal(satir.ozet.akisVerimi, yolculuk.olculer.akisVerimi);
+    assert.equal(satir.ozet.dagilim.hammadde, yolculuk.olculer.hammaddeBekleme.dk);
+  });
+
   test('AKS-U2: emir yolculuğu adımların, fasonun ve sevke hazırın gerçek kayıtlarından kurulur', async () => {
     const { id, isEmriIdleri } = await fasonluEmir();
     const bas = await istek('yonetici', 'GET', `/akis/emirler/${id}`);

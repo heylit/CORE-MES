@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import type {
-  AdimOlcusu, EmirAkisiCevabi, EmirListesiCevabi, HammaddePartisi, Olcu, Serit, StatuKalisi,
+  EmirAkisiCevabi, EmirListesiCevabi, HammaddePartisi, Olcu, Serit, StatuKalisi,
 } from '#paylasilan/sozlesme/akis.ts';
 import { DurumKutusu, Girdi, Kart, Rozet, Sayfalama, SayiKarti, Tablo, type Sutun } from '../../ortak/arayuz/index.ts';
 import { api, ApiHatasi, hataIletisi } from '../../ortak/veri/api.ts';
@@ -10,18 +10,34 @@ import { EMIR_DURUMU } from '#paylasilan/sozlesme/emir-durumu.ts';
 import { sorguMetni, useListeDurumu } from '../../ortak/veri/liste-durumu.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { tarihMetni, tarihSaatMetni, zamanMetni } from '../../ortak/veri/zaman-metni.ts';
-import { BOLUM_ADLARI, BOLUM_SIRASI, eksen, sureMetni } from './gorunum.ts';
+import { BOLUM_ADLARI, BOLUM_SIRASI, eksen, parcalar, sureMetni, yolculukDagilimi, yuzdeMetni } from './gorunum.ts';
+import { AdimCubuklari, BilesimLejanti, bilesimBasligi, KilometreTaslari, SureCubugu } from './Bilesim.tsx';
 import './akis.css';
 
 type EmirSatiri = EmirListesiCevabi['satirlar'][number];
 
+const olcuMetni = (o: Olcu): string => (o.dk === null ? 'Veri yok' : `${sureMetni(o.dk)}${o.acik ? ' (sürüyor)' : ''}`);
+
 const EMIR_SUTUNLARI: readonly Sutun<EmirSatiri>[] = [
   { anahtar: 'no', baslik: 'Emir', mono: true, kirilmaz: true, hucre: (e) => <Link to={`/akis/${String(e.id)}`}>{e.emirNo}</Link> },
-  { anahtar: 'urun', baslik: 'Ürün', hucre: (e) => e.urun },
-  { anahtar: 'adet', baslik: 'Adet', hizala: 'sag', hucre: (e) => e.adet },
   { anahtar: 'durum', baslik: 'Durum', hucre: (e) => <Rozet ton={EMIR_DURUMU[e.durum].ton}>{EMIR_DURUMU[e.durum].etiket}</Rozet> },
-  { anahtar: 'teslim', baslik: 'Teslim', kirilmaz: true, hucre: (e) => tarihMetni(e.teslim) },
+  // 4079: akış ölçüleri sunucuda sayfa başına hesaplanır; liste sayfalı olduğu için sıralanmaz.
+  { anahtar: 'dagilim', baslik: 'Süre nereye gitti', kartta: true, kartTamSatir: true, suzgecsiz: true, csv: false,
+    hucre: (e) => { const p = parcalar(e.ozet.dagilim); return p.length === 0 ? <span className="tc-akis-not">Zaman kaydı yok</span> : <SureCubugu parcalar={p} etiket={e.emirNo} />; } },
+  { anahtar: 'uctanUca', baslik: 'Uçtan uca', hizala: 'sag', kirilmaz: true, kartta: true, suzgecsiz: true,
+    hucre: (e) => olcuMetni(e.ozet.uctanUca), csv: (e) => e.ozet.uctanUca.dk ?? '' },
+  { anahtar: 'uretimAkis', baslik: 'Üretim akışı', hizala: 'sag', kirilmaz: true, kartta: true, suzgecsiz: true,
+    hucre: (e) => olcuMetni(e.ozet.uretimAkis), csv: (e) => e.ozet.uretimAkis.dk ?? '' },
+  { anahtar: 'verim', baslik: 'Akış verimi', hizala: 'sag', kirilmaz: true, kartta: true, suzgecsiz: true,
+    hucre: (e) => (e.ozet.akisVerimi === null ? '–' : yuzdeMetni(e.ozet.akisVerimi)), csv: (e) => e.ozet.akisVerimi ?? '' },
+  { anahtar: 'enUzun', baslik: 'En uzun bekleme', kirilmaz: true, suzgecsiz: true,
+    hucre: (e) => (e.ozet.enUzunBekleme === null ? '–' : <span className="tc-akis-enuzun">OP{e.ozet.enUzunBekleme.opNo} · {sureMetni(e.ozet.enUzunBekleme.dk)}</span>),
+    csv: (e) => (e.ozet.enUzunBekleme === null ? '' : `OP${String(e.ozet.enUzunBekleme.opNo)} ${String(e.ozet.enUzunBekleme.dk)}`) },
+  { anahtar: 'urun', baslik: 'Ürün', kartta: true, kes: true, hucre: (e) => e.urun },
+  { anahtar: 'adet', baslik: 'Adet', hizala: 'sag', hucre: (e) => e.adet },
+  { anahtar: 'teslim', baslik: 'Teslim', kirilmaz: true, hucre: (e) => tarihMetni(e.teslim), csv: (e) => e.teslim ?? '' },
 ];
+const IZGARA = 'akis-emirler';
 
 // Sözleşmedeki EMIR_ARAMA_SINIRI; sözleşme zod taşıdığı için istemci değer olarak ithal edemez.
 const ARAMA_SINIRI = 100;
@@ -49,8 +65,10 @@ export function AkisEmirleri() {
       {l.isError && <Hata hata={l.error} ekranIletisi="Emir listesi alınamadı." yenile={() => { void l.refetch(); }} />}
       {l.data && (
         <>
-          <Tablo etiket="Üretim emirleri" sutunlar={EMIR_SUTUNLARI} satirlar={l.data.satirlar} satirAnahtari={(e) => e.id}
+          <Tablo etiket="Üretim emirleri" kip="kayit" izgara={{ anahtar: IZGARA }} arac={{ gorunum: { anahtar: IZGARA }, csv: { ad: 'akis-suresi' } }}
+            sutunlar={EMIR_SUTUNLARI} satirlar={l.data.satirlar} satirAnahtari={(e) => e.id}
             satirSec={(e) => { void git(`/akis/${String(e.id)}`); }} bosMesaj="Emir yok" />
+          <div className="tc-akis-lejant-liste"><Lejant hammadde /></div>
           <Sayfalama sayfa={l.data.sayfa} sayfaBoyu={l.data.sayfaBoyu} toplam={l.data.toplam} degistir={liste.sayfaDegistir} satirSayisi={l.data.satirlar.length} />
         </>
       )}
@@ -58,11 +76,10 @@ export function AkisEmirleri() {
   );
 }
 
-const olcuMetni = (o: Olcu): string => (o.dk === null ? 'Veri yok' : `${sureMetni(o.dk)}${o.acik ? ' (sürüyor)' : ''}`);
-
-function Lejant() {
+function Lejant({ hammadde = false }: { hammadde?: boolean }) {
   return (
     <div className="tc-akis-lejant" aria-hidden="true">
+      {hammadde && <span><svg viewBox="0 0 10 6"><rect className="tc-akis-bolum-hammadde" width={10} height={6} /></svg>Hammadde bekleme</span>}
       {BOLUM_SIRASI.map((t) => (
         <span key={t}><svg viewBox="0 0 10 6"><rect className={`tc-akis-bolum-${t}`} width={10} height={6} /></svg>{BOLUM_ADLARI[t]}</span>
       ))}
@@ -97,18 +114,6 @@ function Seritler({ seritler }: { seritler: readonly Serit[] }) {
   );
 }
 
-const ADIM_SUTUNLARI: readonly Sutun<AdimOlcusu>[] = [
-  { anahtar: 'op', baslik: 'Adım', mono: true, kirilmaz: true, hucre: (a) => `OP${String(a.opNo)}` },
-  { anahtar: 'yer', baslik: 'Yer', hucre: (a) => (a.fason ? 'Fason' : a.istasyon ?? '–') },
-  { anahtar: 'bekleme', baslik: 'Bekleme', hizala: 'sag', hucre: (a) => sureMetni(a.beklemeDk) },
-  { anahtar: 'hazirlik', baslik: 'Hazırlık', hizala: 'sag', hucre: (a) => sureMetni(a.hazirlikDk) },
-  { anahtar: 'isleme', baslik: 'İşleme', hizala: 'sag', hucre: (a) => (a.fason ? sureMetni(a.fasonDk) : sureMetni(a.islemeDk)) },
-  { anahtar: 'durus', baslik: 'Duruş', hizala: 'sag', hucre: (a) => sureMetni(a.durusDk) },
-  { anahtar: 'saglam', baslik: 'Sağlam', hizala: 'sag', hucre: (a) => a.saglamAdet },
-  { anahtar: 'cevrim', baslik: 'Çevrim / adet', hizala: 'sag', hucre: (a) => sureMetni(a.cevrimBirimDk) },
-  { anahtar: 'standart', baslik: 'Standart / adet', hizala: 'sag', hucre: (a) => sureMetni(a.standartBirimDk) },
-];
-
 const STATU_SUTUNLARI: readonly Sutun<StatuKalisi>[] = [
   { anahtar: 'ad', baslik: 'Statü', hucre: (s) => <>{s.ad} {s.tur !== null && <Rozet ton="bilgi">{s.tur}</Rozet>}</> },
   { anahtar: 'giren', baslik: 'Giren', hizala: 'sag', hucre: (s) => s.girenAdet },
@@ -127,7 +132,8 @@ const HAMMADDE_SUTUNLARI: readonly Sutun<HammaddePartisi>[] = [
 ];
 
 function Yolculuk({ a }: { a: EmirAkisiCevabi }) {
-  const { damgalar: d, olculer: o } = a;
+  const { olculer: o } = a;
+  const bilesim = parcalar(yolculukDagilimi(o, a.adimlar));
   return (
     <div className="tc-akis-sayfa">
       <div className="tc-akis-bas">
@@ -146,14 +152,16 @@ function Yolculuk({ a }: { a: EmirAkisiCevabi }) {
             ? `Vardiyadaki işleme ${sureMetni(o.islemeVardiyaDk ?? null)}`
             : `İşleme toplamı ${sureMetni(o.islemeToplamDk)}`} />
       </div>
-      <Kart baslik="Yolculuk">
-        <dl className="tc-akis-damgalar">
-          <div><dt>Mal kabul</dt><dd>{tarihSaatMetni(d.malKabul)}</dd></div>
-          <div><dt>Üretim başladı</dt><dd>{tarihSaatMetni(d.uretimBasladi)}</dd></div>
-          <div><dt>Üretim bitti</dt><dd>{tarihSaatMetni(d.uretimBitti)}</dd></div>
-          <div><dt>Sevke hazır</dt><dd>{tarihSaatMetni(d.sevkeHazir)}</dd></div>
-          <div><dt>Sevk</dt><dd>{tarihSaatMetni(d.sevk)}</dd></div>
-        </dl>
+      <Kart baslik="Süre nereye gitti">
+        <p className="tc-akis-bulgu">{bilesimBasligi(bilesim)}</p>
+        {bilesim.length > 0 && <><SureCubugu parcalar={bilesim} etiket="Süre bileşimi" buyuk /><BilesimLejanti parcalar={bilesim} /></>}
+        <KilometreTaslari a={a} />
+        <p className="tc-akis-not">Taşıma süresi ayrı ölçülmüyor: adımlar arası taşıma beklemenin içindedir.</p>
+      </Kart>
+      <Kart baslik="Adımlar">
+        <AdimCubuklari adimlar={a.adimlar} />
+      </Kart>
+      <Kart baslik="Zaman şeridi">
         <Seritler seritler={a.seritler} />
         <Lejant />
         <p className="tc-akis-not">
@@ -162,9 +170,6 @@ function Yolculuk({ a }: { a: EmirAkisiCevabi }) {
             : 'Vardiya takvimi tanımlı değil: süreler takvim saatiyle (gece ve hafta sonu dahil).'}
           {' '}Soluk bölüm sürüyor demektir.
         </p>
-      </Kart>
-      <Kart baslik="Adımlar">
-        <Tablo etiket="Adım süreleri" sutunlar={ADIM_SUTUNLARI} satirlar={a.adimlar} satirAnahtari={(x) => x.isEmriId} bosMesaj="Emirde adım yok" />
       </Kart>
       <Kart baslik="Statüde kalış">
         <p className="tc-akis-not">Parçanın bir statüye girdiği andan sonraki adımın onu tükettiği ana kadar; ilk giren ilk çıkar.</p>

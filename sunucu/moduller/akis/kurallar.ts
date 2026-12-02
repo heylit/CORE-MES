@@ -1,6 +1,6 @@
 import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
 import type {
-  AdimOlcusu, FaturaDurumu, SiparisAkisEmri, SiparisAsamasi, Bolum, BolumTuru, EmirAkisiCevabi, HammaddePartisi, KartAni, KartKonumu, KartRotasi, Olcu, Serit, StatuKalisi,
+  AdimOlcusu, FaturaDurumu, SiparisAkisEmri, SiparisAsamasi, Bolum, BolumTuru, EmirAkisiCevabi, HammaddePartisi, KartAni, KartKonumu, KartRotasi, ListeOzeti, Olcu, Serit, StatuKalisi,
 } from '#paylasilan/sozlesme/akis.ts';
 
 // Akış Süresi hesabı (kart #1338). Saf: veritabanı ve saat yok; "şimdi" girdidir. Kurallar AKS-<n> numarasıyla KURAL-TEST.md'dedir.
@@ -662,4 +662,24 @@ export function kapanisEksikleri(kalemler: readonly AkisKalemi[], fatura: Fatura
     .map((k) => `Kalem ${k.sira}: teslim edilen ${sayiMetni(k.sevkEdilen)} / ${sayiMetni(k.miktar)}.`);
   if (acikTalepler.length > 0) eksik.push(`${ACIK_TALEP_EKSIGI}: ${acikTalepler.join(', ')}.`);
   return fatura === 'tam' ? eksik : [...eksik, FATURA_EKSIGI[fatura]];
+}
+
+// 4079: liste satırının özeti emir yolculuğunun sonucundan çıkar; ayrı hesap yoktur. Ölçülmeyen alan null kalır, sıfır uydurulmaz.
+type AdimSuresi = 'beklemeDk' | 'hazirlikDk' | 'islemeDk' | 'duraklamaDk' | 'durusDk' | 'fasonDk';
+export function listeOzeti(a: Pick<EmirAkisiCevabi, 'olculer' | 'adimlar'>): ListeOzeti {
+  const topla = (alan: AdimSuresi): number | null => {
+    const d = a.adimlar.map((x) => x[alan]).filter((x): x is number => x !== null);
+    return d.length === 0 ? null : d.reduce((t, x) => t + x, 0);
+  };
+  const enUzun = a.adimlar.reduce<AdimOlcusu | null>((m, x) => (x.beklemeDk !== null && x.beklemeDk > 0 && (m === null || x.beklemeDk > (m.beklemeDk ?? 0)) ? x : m), null);
+  return {
+    uctanUca: a.olculer.uctanUca,
+    uretimAkis: a.olculer.uretimAkis,
+    akisVerimi: a.olculer.akisVerimi,
+    dagilim: {
+      hammadde: a.olculer.hammaddeBekleme.dk, bekleme: topla('beklemeDk'), hazirlik: topla('hazirlikDk'), isleme: topla('islemeDk'),
+      duraklama: topla('duraklamaDk'), durus: topla('durusDk'), fason: topla('fasonDk'), sevk: a.olculer.sevkBekleme.dk,
+    },
+    enUzunBekleme: enUzun === null || enUzun.beklemeDk === null ? null : { opNo: enUzun.opNo, istasyon: enUzun.fason ? 'Fason' : enUzun.istasyon, dk: enUzun.beklemeDk },
+  };
 }
