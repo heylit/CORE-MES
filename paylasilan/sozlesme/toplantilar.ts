@@ -255,3 +255,56 @@ export const cizimSeciciCevabi = z.object({
 });
 export type CizimSeciciCevabi = z.output<typeof cizimSeciciCevabi>;
 export type CizimEkleGovdesi = z.input<typeof cizimEkleGovdesi>;
+
+// 4129-3: toplantıda teknik resim (PDF) üzerine işaret ve not. İşaret çizimi değiştirmez; koordinat sayfanın 1 ölçekli görünüm
+// noktasındadır (ortak/cizim/isaret/sayfa.ts). Kurallar ekrandaki denetimin aynısıdır ve sunucuda da geçer (Risk 4129-1 N1): sonlu
+// sayı, sayfa sınırı, renk listesi, yazı uzunluğu, en çok 500 nokta, ölçüsüz daire ve kısa ok yok. Renk tasarım değişkeninin adıdır.
+export const TOPLANTI_ISARET_TURLERI = ['raptiye', 'ok', 'daire', 'cizgi', 'yazi'] as const;
+export const TOPLANTI_ISARET_RENKLERI = ['stop', 'hazard', 'run', 'done', 'ink'] as const;
+export const ISARET_KOORDINAT_SINIRI = 14400; // PDF'in en büyük sayfa kenarı (200 inç, 1 ölçekte nokta).
+export const ISARET_EN_KISA = 4;
+export const ISARET_YAZI_SINIRI = 200;
+export const ISARET_NOKTA_SINIRI = 500;
+export const ISARET_NOT_SINIRI = 1000;
+const koordinat = z.number().finite('Yer geçersiz.').min(0, 'Yer sayfanın dışında.').max(ISARET_KOORDINAT_SINIRI, 'Yer sayfanın dışında.');
+const renk = z.enum(TOPLANTI_ISARET_RENKLERI, 'Renk geçersiz.');
+export const isaretSemasi = z.discriminatedUnion('tur', [
+  z.object({ tur: z.literal('raptiye'), x: koordinat, y: koordinat, renk }),
+  z.object({ tur: z.literal('ok'), x0: koordinat, y0: koordinat, x1: koordinat, y1: koordinat, renk })
+    .refine((i) => Math.hypot(i.x1 - i.x0, i.y1 - i.y0) >= ISARET_EN_KISA, 'Ok çok kısa.'),
+  z.object({ tur: z.literal('daire'), x: koordinat, y: koordinat, g: koordinat, y2: koordinat, renk })
+    .refine((i) => i.g >= ISARET_EN_KISA && i.y2 >= ISARET_EN_KISA, 'Daire çok küçük.'),
+  z.object({
+    tur: z.literal('cizgi'),
+    noktalar: z.array(z.tuple([koordinat, koordinat])).min(2, 'Çizgi çok kısa.').max(ISARET_NOKTA_SINIRI, `Çizgi en çok ${String(ISARET_NOKTA_SINIRI)} nokta olabilir.`),
+    renk,
+  }).refine((i) => i.noktalar.reduce((t, n, k) => (k === 0 ? 0 : t + Math.hypot(n[0] - i.noktalar[k - 1]![0], n[1] - i.noktalar[k - 1]![1])), 0) >= ISARET_EN_KISA, 'Çizgi çok kısa.'),
+  z.object({ tur: z.literal('yazi'), x: koordinat, y: koordinat, metin: zorunluMetin(ISARET_YAZI_SINIRI, 'Yazı boş.'), renk }),
+]);
+export type ToplantiIsareti = z.output<typeof isaretSemasi>;
+const isaretNotu = z.string().trim().max(ISARET_NOT_SINIRI, `En çok ${String(ISARET_NOT_SINIRI)} karakter olur.`).nullish().transform((d) => (d ? d : null));
+export const isaretParametresi = z.object({ id: kimlikParametresi, cizimId: kimlikParametresi, isaretId: kimlikParametresi });
+export const isaretEkleGovdesi = z.object({ sayfa: z.number().int().min(1).max(100000), isaret: isaretSemasi, not: isaretNotu });
+export const isaretDegistirGovdesi = z.object({ isaret: isaretSemasi, not: isaretNotu, ...beklenenSurum });
+export const isaretSilGovdesi = z.object({ ...beklenenSurum });
+export const toplantiIsaretiSemasi = z.object({
+  id: z.number().int(),
+  cizimId: z.number().int(),
+  sayfa: z.number().int(),
+  isaret: isaretSemasi,
+  not: z.string().nullable(),
+  yazan: kisiSemasi,
+  yazildi: zamanSemasi,
+  surum: surumSemasi,
+  // Yazan kendi işaretini tutanak açıkken değiştirir ve siler (TOP-13 not kuralı).
+  degistirebilir: z.boolean(),
+});
+export type ToplantiIsaretiKaydi = z.output<typeof toplantiIsaretiSemasi>;
+export const toplantiIsaretleriCevabi = z.object({
+  durum: z.enum(['tamam', 'yetkisiz']),
+  isaretler: z.array(toplantiIsaretiSemasi),
+  // yaz: işaret ekler (toplantilar.yaz, çizim okuma işlemi ve açık tutanak).
+  izinler: z.object({ yaz: z.boolean() }),
+});
+export type ToplantiIsaretleriCevabi = z.output<typeof toplantiIsaretleriCevabi>;
+export type IsaretEkleGovdesi = z.input<typeof isaretEkleGovdesi>;

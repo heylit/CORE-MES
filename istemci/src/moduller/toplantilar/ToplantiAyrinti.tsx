@@ -20,7 +20,7 @@ import { ToplantiFormu } from './ToplantiFormu.tsx';
 import './toplantilar.css';
 
 // Karar, aksiyon ve not şablonlu toplantıda gündem maddesine bağlanır; sira null "Genel"dir.
-type Acik = { tur: 'duzenle' | 'iptal' | 'kapat' | 'cizim' } | { tur: 'karar' | 'aksiyon' | 'not'; sira: number | null } | { tur: 'not-degistir'; not: ToplantiNotu } | null;
+type Acik = { tur: 'duzenle' | 'iptal' | 'kapat' | 'cizim' } | { tur: 'karar' | 'aksiyon' | 'not'; sira: number | null; metin?: string } | { tur: 'not-degistir'; not: ToplantiNotu } | null;
 
 function IptalPenceresi({ t, kapat }: { t: Toplanti; kapat: () => void }) {
   const komut = useToplantiKomutu(t.id);
@@ -37,9 +37,9 @@ function IptalPenceresi({ t, kapat }: { t: Toplanti; kapat: () => void }) {
   );
 }
 
-function KararPenceresi({ t, sira, kapat }: { t: Toplanti; sira: number | null; kapat: () => void }) {
+function KararPenceresi({ t, sira, ilkMetin = '', kapat }: { t: Toplanti; sira: number | null; ilkMetin?: string; kapat: () => void }) {
   const komut = useToplantiKomutu(t.id);
-  const [metin, metinYaz] = useState('');
+  const [metin, metinYaz] = useState(ilkMetin);
   const [kimlik] = useState(yeniIstekKimligi);
   return (
     <Pencere
@@ -58,9 +58,10 @@ function KararPenceresi({ t, sira, kapat }: { t: Toplanti; sira: number | null; 
   );
 }
 
-function AksiyonPenceresi({ t, sira, kapat }: { t: Toplanti; sira: number | null; kapat: () => void }) {
+function AksiyonPenceresi({ t, sira, ilkMetin = '', kapat }: { t: Toplanti; sira: number | null; ilkMetin?: string; kapat: () => void }) {
   const komut = useToplantiKomutu(t.id);
-  const [metin, metinYaz] = useState('');
+  // Aksiyon metni 200 karakterle sınırlı; işaret notu daha uzunsa kesilir, kullanıcı düzeltir.
+  const [metin, metinYaz] = useState(ilkMetin.slice(0, 200));
   const [sorumlu, sorumluYaz] = useState<SeciliKayit | null>(null);
   const [sonTarih, sonTarihYaz] = useState(tesisGunu(Date.now()));
   const [kimlik] = useState(yeniIstekKimligi);
@@ -159,7 +160,7 @@ export function ToplantiGorunumu({ t, eposta }: { t: Toplanti; eposta: boolean }
       {yaz && planli && !basladi && <p className="tc-top-ipucu">"{kapatMetni}" başlama saatinden sonra çıkar.</p>}
       {yaz && planli && basladi && sablonlu && <p className="tc-top-ipucu">Kapanınca girdiler o anki haliyle saklanır, katılımcılara tutanak özeti gider; notlar değişmez.</p>}
 
-      <ToplantiCizimleri t={t} />
+      <ToplantiCizimleri t={t} tutanakYaz={tutanakYaz} tutanakEylemi={(tur, sira, metin) => acikYaz({ tur, sira, metin })} />
 
       <div className={sablonlu ? 'tc-top-iki tc-top-sablonlu' : 'tc-top-iki'}>
         <div className="tc-top-sutun">
@@ -245,8 +246,8 @@ export function ToplantiGorunumu({ t, eposta }: { t: Toplanti; eposta: boolean }
           {yapildi.hata !== null && <p className="tc-top-hata" role="alert">{yapildi.hata}</p>}
         </OnayPenceresi>
       )}
-      {acik?.tur === 'karar' && <KararPenceresi t={t} sira={acik.sira} kapat={kapat} />}
-      {acik?.tur === 'aksiyon' && <AksiyonPenceresi t={t} sira={acik.sira} kapat={kapat} />}
+      {acik?.tur === 'karar' && <KararPenceresi t={t} sira={acik.sira} {...(acik.metin !== undefined ? { ilkMetin: acik.metin } : {})} kapat={kapat} />}
+      {acik?.tur === 'aksiyon' && <AksiyonPenceresi t={t} sira={acik.sira} {...(acik.metin !== undefined ? { ilkMetin: acik.metin } : {})} kapat={kapat} />}
       {acik?.tur === 'not' && <NotPenceresi t={t} sira={acik.sira} not={null} kapat={kapat} />}
       {acik?.tur === 'not-degistir' && <NotPenceresi t={t} sira={acik.not.gundemSira} not={acik.not} kapat={kapat} />}
     </div>

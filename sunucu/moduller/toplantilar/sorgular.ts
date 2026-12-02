@@ -343,3 +343,47 @@ export async function cizimSil(db: Db, toplantiId: number, cizimId: number): Pro
   const r = await db.tek<{ id: number }>('DELETE FROM toplantilar_cizim WHERE toplanti_id = $1 AND id = $2 RETURNING id', [toplantiId, cizimId]);
   return r !== null;
 }
+
+// 4129-3: çizim üzerindeki işaretler (PDF; 3B alanları 4129-4'te okunur).
+export interface IsaretSatiri {
+  id: number; cizimId: number; sayfa: number | null; isaret: unknown; notMetni: string | null; yazanKisiId: number; yazildi: string; surum: number;
+}
+const ISARET_SUTUNLARI = `id, cizim_id AS "cizimId", sayfa, isaret, not_metni AS "notMetni", yazan_kisi_id AS "yazanKisiId",
+  ${zamanMetni('yazildi')} AS yazildi, surum`;
+export function isaretler(db: Db, toplantiId: number, cizimId: number): Promise<IsaretSatiri[]> {
+  return db.sorgu<IsaretSatiri>(
+    `SELECT ${ISARET_SUTUNLARI} FROM toplantilar_isaret WHERE toplanti_id = $1 AND cizim_id = $2 AND sayfa IS NOT NULL ORDER BY id`,
+    [toplantiId, cizimId],
+  );
+}
+export function isaret(db: Db, toplantiId: number, cizimId: number, isaretId: number): Promise<IsaretSatiri | null> {
+  return db.tek<IsaretSatiri>(
+    `SELECT ${ISARET_SUTUNLARI} FROM toplantilar_isaret WHERE toplanti_id = $1 AND cizim_id = $2 AND id = $3`, [toplantiId, cizimId, isaretId],
+  );
+}
+export async function isaretEkle(
+  db: Db, toplantiId: number, cizimId: number, g: { sayfa: number; tur: string; isaret: object; not: string | null }, kisiId: number,
+): Promise<number> {
+  const r = await db.tek<{ id: number }>(
+    `INSERT INTO toplantilar_isaret (toplanti_id, cizim_id, tur, sayfa, isaret, not_metni, yazan_kisi_id)
+     VALUES ($1, $2, $3, $4, $5::jsonb, $6, $7) RETURNING id`,
+    [toplantiId, cizimId, g.tur, g.sayfa, JSON.stringify(g.isaret), g.not, kisiId],
+  );
+  return r!.id;
+}
+export function isaretDegistir(
+  db: Db, isaretId: number, g: { tur: string; isaret: object; not: string | null }, surum: number,
+): Promise<{ id: number } | null> {
+  return db.tek<{ id: number }>(
+    `UPDATE toplantilar_isaret SET tur = $2, isaret = $3::jsonb, not_metni = $4, surum = surum + 1 WHERE id = $1 AND surum = $5 RETURNING id`,
+    [isaretId, g.tur, JSON.stringify(g.isaret), g.not, surum],
+  );
+}
+export function isaretSil(db: Db, isaretId: number, surum: number): Promise<{ id: number } | null> {
+  return db.tek<{ id: number }>('DELETE FROM toplantilar_isaret WHERE id = $1 AND surum = $2 RETURNING id', [isaretId, surum]);
+}
+export async function cizimIsaretliMi(db: Db, toplantiId: number, cizimId: number): Promise<boolean> {
+  return (await db.tek<{ var: boolean }>(
+    'SELECT EXISTS (SELECT 1 FROM toplantilar_isaret WHERE toplanti_id = $1 AND cizim_id = $2) AS var', [toplantiId, cizimId],
+  ))?.var === true;
+}

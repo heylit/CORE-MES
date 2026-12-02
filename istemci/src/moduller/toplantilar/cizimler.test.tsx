@@ -2,7 +2,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router-dom';
-import type { CizimSeciciCevabi, Toplanti, ToplantiCizimi, ToplantiCizimleriCevabi } from '#paylasilan/sozlesme/toplantilar.ts';
+import type {
+  CizimSeciciCevabi, Toplanti, ToplantiCizimi, ToplantiCizimleriCevabi, ToplantiIsaretiKaydi, ToplantiIsaretleriCevabi,
+} from '#paylasilan/sozlesme/toplantilar.ts';
 import { ISTEK_KIMLIGI_BASLIGI } from '#paylasilan/istek-kimligi.ts';
 import { BildirimSaglayici } from '../../ortak/arayuz/index.ts';
 
@@ -10,12 +12,21 @@ import { BildirimSaglayici } from '../../ortak/arayuz/index.ts';
 const izler = vi.hoisted(() => ({ okunan: [] as string[], model: [] as string[] }));
 vi.mock('../../ortak/veri/dosya-aktarimi.ts', () => ({ ikiliOku: async (yol: string) => { izler.okunan.push(yol); return new Uint8Array([1]); } }));
 vi.mock('../../ortak/cizim/pdf.ts', () => ({
-  pdfAc: async () => ({ numPages: 2, getPage: async () => ({ getViewport: () => ({ width: 600 }) }) }),
-  pdfGoruntu: async () => ({ width: 10, height: 10, data: new Uint8ClampedArray(400) }),
+  // Sayfa 640 nokta, tuval 320 piksel: ölçek 0,5; işaret sayfa noktasında saklanır (ekran pikselinin iki katı).
+  pdfAc: async () => ({ numPages: 2, getPage: async () => ({ getViewport: () => ({ width: 640 }) }) }),
+  pdfGoruntu: async () => ({ width: 320, height: 200, data: new Uint8ClampedArray(320 * 200 * 4) }),
 }));
 vi.mock('../../ortak/cizim/model.ts', () => ({ modelIsle: async (_d: unknown, _b: unknown, ad: string) => { izler.model.push(ad); return { V: {}, fa: 2 }; } }));
 vi.mock('../../ortak/cizim/Model3B.tsx', () => ({ Model3B: () => <div role="img" aria-label="3B model sahnesi" /> }));
-HTMLCanvasElement.prototype.getContext = (() => ({ putImageData: () => undefined })) as never;
+// Tuval çizimi sahte: her çağrı boş işlevdir. İşaretçi konumu tuvalin kendi piksel ölçüsüyle okunur.
+const sahteBaglam = new Proxy({}, { get: (_h, ad) => (ad === 'canvas' ? { width: 320, height: 200 } : () => undefined) });
+HTMLCanvasElement.prototype.getContext = (() => sahteBaglam) as never;
+// jsdom'da PointerEvent yok; fireEvent.pointer* konum taşısın diye MouseEvent üstüne kurulur.
+if (typeof globalThis.PointerEvent === 'undefined') {
+  class SahteIsaretci extends MouseEvent { readonly pointerId: number; constructor(tur: string, o: PointerEventInit = {}) { super(tur, o); this.pointerId = o.pointerId ?? 0; } }
+  Object.defineProperty(window, 'PointerEvent', { value: SahteIsaretci, configurable: true });
+}
+HTMLCanvasElement.prototype.getBoundingClientRect = function (this: HTMLCanvasElement) { return { left: 0, top: 0, width: this.width, height: this.height } as DOMRect; };
 
 const { ToplantiGorunumu } = await import('./ToplantiAyrinti.tsx');
 
@@ -34,13 +45,21 @@ const cizim = (c: Partial<ToplantiCizimi>): ToplantiCizimi => ({
 const liste = (cizimler: ToplantiCizimi[], ek = true): ToplantiCizimleriCevabi => ({ durum: 'tamam', cizimler, izinler: { ekle: ek } });
 
 const ISLEMLER = ['sayfa.toplantilar', 'toplantilar.yaz', 'sayfa.cizimler'];
+const isaretKaydi = (i: Partial<ToplantiIsaretiKaydi>): ToplantiIsaretiKaydi => ({
+  id: 1, cizimId: 1, sayfa: 1, isaret: { tur: 'raptiye', x: 40, y: 60, renk: 'stop' }, not: 'ORN-Pah ölçüsü 0,5 yerine 1 mm olacak',
+  yazan: { id: 1, ad: 'ORN-Düzenleyen' }, yazildi: '2026-12-02T06:40:00Z', surum: 1, degistirebilir: true, ...i,
+});
+const isaretListesi = (isaretler: ToplantiIsaretiKaydi[], yaz = true): ToplantiIsaretleriCevabi => ({ durum: 'tamam', isaretler, izinler: { yaz } });
 
-function ac(t: Toplanti, cizimCevabi: ToplantiCizimleriCevabi, secici?: CizimSeciciCevabi, islemler: string[] = ISLEMLER) {
+function ac(
+  t: Toplanti, cizimCevabi: ToplantiCizimleriCevabi, secici?: CizimSeciciCevabi, isaretCevabi: ToplantiIsaretleriCevabi = isaretListesi([], false), islemler: string[] = ISLEMLER,
+) {
   const gonderilen: string[] = [];
   vi.stubGlobal('fetch', vi.fn(async (adres: string, init?: RequestInit) => {
     const u = new URL(adres, 'http://yerel'), yol = u.pathname.replace('/api', '');
-    if (init?.method === 'POST') { gonderilen.push(`${yol} ${String(init.body)}`); return json(200, cizimCevabi); }
+    if (init?.method === 'POST') { gonderilen.push(`${yol} ${String(init.body)}`); return json(200, yol.includes('/isaretler') ? isaretCevabi : cizimCevabi); }
     if (yol === '/oturum') return json(200, { kullanici: { id: 1, ad: 'ORN-Düzenleyen', islemler } });
+    if (yol.endsWith('/isaretler')) return json(200, isaretCevabi);
     if (yol.endsWith('/cizim-secici')) return json(200, secici ?? { oneriler: [], bulunanlar: [] });
     if (yol.endsWith('/cizimler')) return json(200, cizimCevabi);
     return json(200, { toplantilar: [], izinler: { yaz: true, eposta: false } });
@@ -78,7 +97,7 @@ describe('Toplantı çizimleri (4129-2)', () => {
 
   it('çizim işlemi olmayana yetkisiz cümlesi; "Çizim ekle" ve kaldırma yalnız sunucu izniyle', async () => {
     // Çizim Merkezi okuma işlemi yoksa çizim ucuna istek gitmez (uç işlem ister), cümle gösterilir.
-    ac(toplanti(), liste([cizim({ id: 1 })]), undefined, ['sayfa.toplantilar', 'toplantilar.yaz']);
+    ac(toplanti(), liste([cizim({ id: 1 })]), undefined, undefined, ['sayfa.toplantilar', 'toplantilar.yaz']);
     expect(await screen.findByText(/Çizim Merkezi okuma yetkisi gerekir/)).toBeTruthy();
     await new Promise((r) => setTimeout(r, 50));
     expect(vi.mocked(fetch).mock.calls.some(([a]) => String(a).includes('/cizimler'))).toBe(false);
@@ -124,5 +143,112 @@ describe('Toplantı çizimleri (4129-2)', () => {
     // Bağlama tekrar korumalıdır: istek kimliği başlıkta gider (yeniden denemede aynı bağ iki kez kurulmaz).
     const post = vi.mocked(fetch).mock.calls.find(([, init]) => init?.method === 'POST');
     expect(new Headers(post?.[1]?.headers).get(ISTEK_KIMLIGI_BASLIGI)).toMatch(/.+/);
+  });
+});
+
+describe('Toplantı çizim işaretleri (4129-3)', () => {
+  const pdf = cizim({ id: 5, gundemSira: 1 });
+  const katman = async () => {
+    const k = await screen.findByRole('img', { name: /^İşaretler:/ });
+    await waitFor(() => { expect(k.closest('[hidden]')).toBeNull(); });
+    return k;
+  };
+
+  it('araçlar yalnız sunucu yazma izniyle görünür; izin yoksa işaret ve notlar okunur, değiştirilemez', async () => {
+    ac(toplanti(), liste([pdf]), undefined, isaretListesi([isaretKaydi({ degistirebilir: false })], false));
+    await katman();
+    expect(await screen.findAllByText('ORN-Pah ölçüsü 0,5 yerine 1 mm olacak')).not.toHaveLength(0);
+    expect(screen.queryByRole('toolbar', { name: 'İşaret araçları' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /notunu değiştir|işaretini sil/ })).toBeNull();
+    cleanup();
+    ac(toplanti(), liste([pdf]), undefined, isaretListesi([isaretKaydi({})], true));
+    expect(await screen.findByRole('toolbar', { name: 'İşaret araçları' })).toBeTruthy();
+    expect((await screen.findAllByRole('button', { name: 'Raptiye 1 notunu değiştir' })).length).toBeGreaterThan(0);
+  });
+
+  it('raptiye tıklanan noktaya konur, not penceresi açılır; kaydedince sayfa, işaret ve not tek istekle gider', async () => {
+    const gonderilen = ac(toplanti(), liste([pdf]), undefined, isaretListesi([], true));
+    const k = await katman();
+    fireEvent.click(await screen.findByRole('button', { name: 'Raptiye' }));
+    fireEvent.pointerDown(k, { clientX: 120, clientY: 80, pointerId: 1 });
+    const pencere = await screen.findByRole('dialog', { name: 'Raptiye notu' });
+    expect(gonderilen).toEqual([]);
+    fireEvent.change(within(pencere).getByLabelText('Not'), { target: { value: '  ORN-Delik konumu kontrol  ' } });
+    fireEvent.click(within(pencere).getByRole('button', { name: 'Kaydet' }));
+    await waitFor(() => {
+      expect(gonderilen).toEqual(['/toplantilar/7/cizimler/5/isaretler {"sayfa":1,"isaret":{"tur":"raptiye","x":240,"y":160,"renk":"stop"},"not":"ORN-Delik konumu kontrol"}']);
+    });
+    const post = vi.mocked(fetch).mock.calls.find(([, init]) => init?.method === 'POST');
+    expect(new Headers(post?.[1]?.headers).get(ISTEK_KIMLIGI_BASLIGI)).toMatch(/.+/);
+  });
+
+  it('ok sürüklenerek çizilir ve notsuz kaydedilir; seçilen renk gider; çok kısa ok gönderilmez', async () => {
+    const gonderilen = ac(toplanti(), liste([pdf]), undefined, isaretListesi([], true));
+    const k = await katman();
+    fireEvent.click(await screen.findByRole('button', { name: 'Ok' }));
+    fireEvent.click(screen.getByRole('radio', { name: 'Mavi' }));
+    fireEvent.pointerDown(k, { clientX: 10, clientY: 10, pointerId: 1 });
+    fireEvent.pointerMove(k, { clientX: 11, clientY: 11, pointerId: 1 });
+    fireEvent.pointerUp(k, { clientX: 11, clientY: 11, pointerId: 1 });
+    expect(gonderilen).toEqual([]);
+    fireEvent.pointerDown(k, { clientX: 10, clientY: 10, pointerId: 1 });
+    fireEvent.pointerMove(k, { clientX: 90, clientY: 50, pointerId: 1 });
+    fireEvent.pointerUp(k, { clientX: 90, clientY: 50, pointerId: 1 });
+    await waitFor(() => {
+      expect(gonderilen).toEqual(['/toplantilar/7/cizimler/5/isaretler {"sayfa":1,"isaret":{"tur":"ok","x0":20,"y0":20,"x1":180,"y1":100,"renk":"done"},"not":null}']);
+    });
+  });
+
+  it('nottan karar: karar penceresi çizim, sayfa ve notla dolu açılır ve çizimin gündem maddesine yazılır', async () => {
+    const gonderilen = ac(toplanti(), liste([pdf]), undefined, isaretListesi([isaretKaydi({})], true));
+    await katman();
+    fireEvent.click((await screen.findAllByRole('button', { name: 'Raptiye 1 notundan karar' }))[0]!);
+    const pencere = await screen.findByRole('dialog', { name: /^Karar ekle · 1\. ORN-Flanş toleransı/ });
+    expect((within(pencere).getByLabelText(/Karar/) as HTMLTextAreaElement).value).toBe('ORN-PRC-1042 Rev C, s.1 Raptiye 1: ORN-Pah ölçüsü 0,5 yerine 1 mm olacak');
+    fireEvent.click(within(pencere).getByRole('button', { name: 'Ekle' }));
+    await waitFor(() => { expect(gonderilen[0]).toMatch(/^\/toplantilar\/7\/kararlar .*"gundemSira":1/); });
+    cleanup();
+    ac(toplanti(), liste([pdf]), undefined, isaretListesi([isaretKaydi({})], true));
+    await katman();
+    fireEvent.click((await screen.findAllByRole('button', { name: 'Raptiye 1 notundan aksiyon' }))[0]!);
+    const aksiyon = await screen.findByRole('dialog', { name: /^Aksiyon ekle · 1\./ });
+    expect((within(aksiyon).getByLabelText(/Aksiyon/) as HTMLInputElement).value).toMatch(/^ORN-PRC-1042 Rev C, s\.1 Raptiye 1: ORN-Pah/);
+  });
+
+  it('nottan karar ve aksiyon yalnız tutanak yazılabilirken; notsuz işarette yoktur', async () => {
+    ac(toplanti({ durum: 'iptal' }), liste([pdf]), undefined, isaretListesi([isaretKaydi({})], false));
+    await katman();
+    await screen.findAllByText('ORN-Pah ölçüsü 0,5 yerine 1 mm olacak');
+    expect(screen.queryByRole('button', { name: /notundan karar/ })).toBeNull();
+    cleanup();
+    ac(toplanti(), liste([pdf]), undefined, isaretListesi([isaretKaydi({ not: null })], true));
+    await katman();
+    await screen.findAllByText('Not yok');
+    expect(screen.queryByRole('button', { name: /notundan karar/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /notundan aksiyon/ })).toBeNull();
+  });
+
+  it('not satırı seçilince resim görünür yere kaydırılır', async () => {
+    const kaydir = vi.fn();
+    HTMLElement.prototype.scrollIntoView = kaydir;
+    ac(toplanti(), liste([pdf]), undefined, isaretListesi([isaretKaydi({})], true));
+    await katman();
+    fireEvent.click((await screen.findAllByText('ORN-Pah ölçüsü 0,5 yerine 1 mm olacak'))[0]!);
+    await waitFor(() => { expect(kaydir).toHaveBeenCalledWith({ block: 'nearest', behavior: 'smooth' }); });
+    expect(kaydir.mock.contexts[0]).toBe(document.getElementById('tc-top-pdf-5'));
+  });
+
+  it('işaret onaydan sonra silinir; değiştirme sürümle gider', async () => {
+    const gonderilen = ac(toplanti(), liste([pdf]), undefined, isaretListesi([isaretKaydi({ id: 9, surum: 3 })], true));
+    await katman();
+    fireEvent.click((await screen.findAllByRole('button', { name: 'Raptiye 1 işaretini sil' }))[0]!);
+    expect(gonderilen).toEqual([]);
+    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Sil' }));
+    await waitFor(() => { expect(gonderilen).toEqual(['/toplantilar/7/cizimler/5/isaretler/9/sil {"surum":3}']); });
+    fireEvent.click((await screen.findAllByRole('button', { name: 'Raptiye 1 notunu değiştir' }))[0]!);
+    const pencere = await screen.findByRole('dialog', { name: 'Notu değiştir' });
+    fireEvent.change(within(pencere).getByLabelText('Not'), { target: { value: 'ORN-Yeni not' } });
+    fireEvent.click(within(pencere).getByRole('button', { name: 'Kaydet' }));
+    await waitFor(() => { expect(gonderilen[1]).toBe('/toplantilar/7/cizimler/5/isaretler/9/degistir {"isaret":{"tur":"raptiye","x":40,"y":60,"renk":"stop"},"not":"ORN-Yeni not","surum":3}'); });
   });
 });

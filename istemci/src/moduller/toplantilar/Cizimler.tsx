@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from 'react';
 import { CIZIM_GOREN_ISLEMLER } from '#paylasilan/sozlesme/toplanti-sabitleri.ts';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { CizimSeciciCevabi, Toplanti, ToplantiCizimi, ToplantiCizimleriCevabi } from '#paylasilan/sozlesme/toplantilar.ts';
@@ -9,6 +9,12 @@ import { ikiliOku } from '../../ortak/veri/dosya-aktarimi.ts';
 import { tekrarKorumaliGonder, yeniIstekKimligi } from '../../ortak/veri/istek-kimligi.ts';
 import { useYetki } from '../../ortak/veri/yetki.ts';
 import { anahtarlar } from './anahtarlar.ts';
+import {
+  IsaretAraclari, IsaretKatmani, IsaretNotlari, IsaretNotuPenceresi, IsaretSilPenceresi, isaretHatasi, useCizimIsaretleri, useIsaretKomutu, yeniKimlik,
+  type Arac,
+} from './Isaretler.tsx';
+import type { Isaret, IsaretRengi } from '../../ortak/cizim/isaret/isaret.ts';
+import type { ToplantiIsaretiKaydi } from '#paylasilan/sozlesme/toplantilar.ts';
 
 // 4129-2 (yerleşim D): toplantıya bağlı teknik resim ve 3B model yan yana açılır. Dosya Çizim Merkezi'nin revizyon ucundan okunur;
 // bağlanan revizyon sabittir. Ağır kitaplıklar (pdf.js, geometri çekirdeği, three) yalnız çizim açılınca yüklenir.
@@ -37,14 +43,17 @@ function useCizimKomutu(id: number) {
   });
 }
 
-function PdfPaneli({ c }: { c: ToplantiCizimi }) {
+export interface PdfOlcusu { en: number; boy: number; olcek: number }
+
+function PdfPaneli({ c, sayfa, sayfaYaz, ust, katman }: {
+  c: ToplantiCizimi; sayfa: number; sayfaYaz: (n: number) => void; ust?: ReactNode; katman?: (o: PdfOlcusu) => ReactNode;
+}) {
   const kutu = useRef<HTMLDivElement>(null), tuval = useRef<HTMLCanvasElement>(null);
-  const [sayfa, sayfaYaz] = useState(1), [sayfaSayisi, sayfaSayisiYaz] = useState(0), [hata, hataYaz] = useState<string | null>(null), [hazir, hazirYaz] = useState(false);
+  const [sayfaSayisi, sayfaSayisiYaz] = useState(0), [hata, hataYaz] = useState<string | null>(null), [olcu, olcuYaz] = useState<PdfOlcusu | null>(null);
   const belge = useRef<{ getPage: unknown; numPages: number } | null>(null);
-  useEffect(() => { sayfaYaz(1); }, [c.id]);
   useEffect(() => {
     let canli = true;
-    hazirYaz(false); hataYaz(null);
+    olcuYaz(null); hataYaz(null);
     void (async () => {
       const p = await import('../../ortak/cizim/pdf.ts');
       const bayt = await ikiliOku(dosyaYolu(c));
@@ -59,7 +68,7 @@ function PdfPaneli({ c }: { c: ToplantiCizimi }) {
       const t = tuval.current; if (!canli || !t) return;
       t.width = resim.width; t.height = resim.height;
       t.getContext('2d')?.putImageData(resim, 0, 0);
-      hazirYaz(true);
+      olcuYaz({ en: resim.width, boy: resim.height, olcek });
     })().catch((e: unknown) => { if (canli) hataYaz(hataIletisi(e, 'Teknik resim açılamadı')); });
     return () => { canli = false; };
   }, [c.id, c.belgeId, c.revizyonId, sayfa]);
@@ -75,9 +84,13 @@ function PdfPaneli({ c }: { c: ToplantiCizimi }) {
           </span>
         )}
       </header>
+      {ust}
       <div ref={kutu} className="tc-top-cizim-alan tc-top-cizim-pdf">
-        <canvas ref={tuval} role="img" aria-label={`${c.ad}${revMetni(c)}`} hidden={!hazir} />
-        {!hazir && hata === null && <DurumKutusu durum="yukleniyor" />}
+        <div className="tc-top-pdf-sahne" id={`tc-top-pdf-${String(c.id)}`} hidden={olcu === null}>
+          <canvas ref={tuval} role="img" aria-label={`${c.ad}${revMetni(c)}`} />
+          {olcu !== null && katman?.(olcu)}
+        </div>
+        {olcu === null && hata === null && <DurumKutusu durum="yukleniyor" />}
         {hata !== null && <DurumKutusu durum="hata" mesaj={hata} />}
       </div>
     </section>
@@ -163,8 +176,78 @@ export function CizimEklePenceresi({ t, kapat }: { t: Toplanti; kapat: () => voi
   );
 }
 
+export type TutanakEylemi = (tur: 'karar' | 'aksiyon', sira: number | null, metin: string) => void;
+type IsaretPenceresi = { tur: 'yeni'; isaret: Isaret } | { tur: 'degistir'; kayit: ToplantiIsaretiKaydi } | { tur: 'sil'; kayit: ToplantiIsaretiKaydi } | null;
+
+// 4129-3: teknik resim, üstünde işaret araçları ve katmanı, altında işaret notları. Araçlar yalnız sunucu izniyle (izinler.yaz) görünür.
+function PdfIsaretPaneli({ t, c, tutanakYaz, tutanakEylemi }: { t: Toplanti; c: ToplantiCizimi; tutanakYaz: boolean; tutanakEylemi?: TutanakEylemi }) {
+  const sorgu = useCizimIsaretleri(t.id, c.id);
+  const komut = useIsaretKomutu(t.id, c.id);
+  const [sayfa, sayfaYaz] = useState(1), [arac, aracYaz] = useState<Arac>('sec'), [renk, renkYaz] = useState<IsaretRengi>('stop');
+  const [secili, seciliYaz] = useState<number | null>(null), [pencere, pencereYaz] = useState<IsaretPenceresi>(null);
+  const [kimlik, kimlikYaz] = useState(yeniKimlik);
+  const veri = sorgu.data;
+  const yaz = veri?.durum === 'tamam' && veri.izinler.yaz;
+  const liste = veri?.durum === 'tamam' ? veri.isaretler : [];
+  const sayfadakiler = liste.filter((i) => i.sayfa === sayfa);
+  const kapat = () => { pencereYaz(null); komut.reset(); };
+  const gonder = (ek: string, govde: unknown, yeniIstek: boolean) => komut.mutate(
+    { ek, govde, ...(yeniIstek ? { kimlik } : {}) },
+    { onSuccess: () => { pencereYaz(null); if (yeniIstek) kimlikYaz(yeniKimlik()); } },
+  );
+  const koy = (i: Isaret) => {
+    if (i.tur === 'raptiye' || i.tur === 'yazi') pencereYaz({ tur: 'yeni', isaret: i });
+    else gonder('', { sayfa, isaret: i, not: null }, true);
+  };
+  return (
+    <>
+      <PdfPaneli
+        c={c} sayfa={sayfa} sayfaYaz={(n) => { sayfaYaz(n); seciliYaz(null); }}
+        ust={yaz && <IsaretAraclari arac={arac} aracYaz={aracYaz} renk={renk} renkYaz={renkYaz} />}
+        katman={(o) => (
+          <IsaretKatmani {...o} liste={sayfadakiler} arac={yaz ? arac : 'sec'} renk={renk} secili={secili} sec={seciliYaz} koy={koy} />
+        )}
+      />
+      <section className="tc-top-isaret-bolum" aria-label="İşaret notları">
+        <h3 className="tc-top-isaret-baslik"><Simge ad="pin" boyut="k" />İşaret notları · {c.ad}</h3>
+        {komut.isError && pencere === null && <p className="tc-top-hata" role="alert">{isaretHatasi(komut.error)}</p>}
+        <IsaretNotlari
+          c={c} liste={liste} secili={secili} tutanakYaz={tutanakYaz && tutanakEylemi !== undefined}
+          sec={(i) => {
+            sayfaYaz(i.sayfa); seciliYaz(i.id);
+            // Seçilen işaret resimde çerçevelenir; resim ekran dışındaysa görünür yere kaydırılır (geri bildirim kaybolmasın).
+            document.getElementById(`tc-top-pdf-${String(c.id)}`)?.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' });
+          }}
+          kararYap={(m) => tutanakEylemi?.('karar', c.gundemSira, m)} aksiyonYap={(m) => tutanakEylemi?.('aksiyon', c.gundemSira, m)}
+          degistir={(i) => pencereYaz({ tur: 'degistir', kayit: i })} sil={(i) => pencereYaz({ tur: 'sil', kayit: i })}
+        />
+      </section>
+      {pencere?.tur === 'yeni' && (
+        <IsaretNotuPenceresi
+          isaret={pencere.isaret} notMetni={null} baslik={pencere.isaret.tur === 'yazi' ? 'Yazı ekle' : 'Raptiye notu'}
+          yukleniyor={komut.isPending} hata={komut.isError ? isaretHatasi(komut.error) : null}
+          kaydet={(i, not) => gonder('', { sayfa, isaret: i, not }, true)} kapat={kapat}
+        />
+      )}
+      {pencere?.tur === 'degistir' && (
+        <IsaretNotuPenceresi
+          isaret={pencere.kayit.isaret as Isaret} notMetni={pencere.kayit.not} baslik="Notu değiştir"
+          yukleniyor={komut.isPending} hata={komut.isError ? isaretHatasi(komut.error) : null}
+          kaydet={(i, not) => gonder(`/${String(pencere.kayit.id)}/degistir`, { isaret: i, not, surum: pencere.kayit.surum }, false)} kapat={kapat}
+        />
+      )}
+      {pencere?.tur === 'sil' && (
+        <IsaretSilPenceresi
+          i={pencere.kayit} yukleniyor={komut.isPending}
+          sil={() => gonder(`/${String(pencere.kayit.id)}/sil`, { surum: pencere.kayit.surum }, false)} kapat={kapat}
+        />
+      )}
+    </>
+  );
+}
+
 // Toplantı ayrıntısında çizim bölümü: bağlı çizimler, seçilen teknik resim ve 3B model yan yana (1280'de iki sütun, altında alt alta).
-export function ToplantiCizimleri({ t }: { t: Toplanti }) {
+export function ToplantiCizimleri({ t, tutanakYaz = false, tutanakEylemi }: { t: Toplanti; tutanakYaz?: boolean; tutanakEylemi?: TutanakEylemi }) {
   const sorgu = useToplantiCizimleri(t.id);
   const komut = useCizimKomutu(t.id);
   const [pdfId, pdfIdYaz] = useState<number | null>(null), [modelId, modelIdYaz] = useState<number | null>(null);
@@ -208,7 +291,8 @@ export function ToplantiCizimleri({ t }: { t: Toplanti }) {
         </OnayPenceresi>
       )}
       <div className={pdf !== undefined && model !== undefined ? 'tc-top-cizim-yan' : 'tc-top-cizim-tek'}>
-        {pdf !== undefined && <PdfPaneli key={pdf.id} c={pdf} />}
+        {/* Yerleşim D: PDF ve 3B yan yana, işaret notları altta tam genişlikte (notlar bölümü ızgarada iki sütunu kaplar). */}
+        {pdf !== undefined && <PdfIsaretPaneli key={pdf.id} t={t} c={pdf} tutanakYaz={tutanakYaz} {...(tutanakEylemi ? { tutanakEylemi } : {})} />}
         {model !== undefined && <ModelPaneli key={model.id} c={model} />}
       </div>
     </section>
