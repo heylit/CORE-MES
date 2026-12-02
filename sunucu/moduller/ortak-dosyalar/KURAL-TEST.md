@@ -73,3 +73,8 @@ Test adları başlığın başıdır.
 | SA-7 İptal arşivler, geri alma çıkarır | `SA-7`, `satin-alma.test.ts` 3404 | arşiv bayrağı değişmez |
 | SA-8 Dosya adı temizlenir, uzantı korunur, 120 karakter | `SA-8` | uzantı kesilir |
 | SA-9 Fiyat işlemleri satın alma modülüyle eşit | `SA-9` | liste ayrışır |
+| TK-1 Göç (4146): `toplanti` ve `toplanti-yili` kimlikli; `toplantilar` kökte kimliksiz, kayıt altında kimlikli | `toplanti-klasorleri.test.ts` `TK-1` | kısıt ihlali |
+| TK-2/4 Kopya ana kaydın klasörü varsa onun "Toplantılar"ına, yoksa kökteki "Toplantılar" > yıl'a; "<tarih> <başlık>"; kök Müşteriler düzeyleriyle özel, altı miras; aynı ad yeni sürüm; kayıt klasörü toplantı adına açılmaz | `TK-2`, `TK-4` | yanlış üst, ikinci kopyada yeni dosya |
+| TK-3 Kitle kökten miras; sistem yüklemesi düzeye takılmaz | `TK-3` | satırı olmayan rol görür ya da elle ekler |
+| TK-5/6/8 Aynı gün aynı başlık numaralı ad alır; ad izler, çakışma toplantı kaydını durdurmaz; geçersiz tarih reddedilir | `TK-5`, `TK-6`, `kurallar.test.ts` `TK-8` | ad çakışmasında 409 |
+| TK-7 Üst düzeyde aynı adlı kişi klasörü varken kök açılmaz, birleştirilmez | `TK-7` | 409 iletisi |
