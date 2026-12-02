@@ -25,12 +25,15 @@ test('örnek kalemin 3D modeli çizilir', async ({ page, ac, ag }) => {
   await p.getByText('sürükle: döndür').scrollIntoViewIfNeeded();
   const tuval = p.locator('[data-cizim="3d"] .tc-cy-sahne-tuval');
   await expect(tuval).toBeVisible({ timeout: 60_000 });
+  // Tuval görüntüyü 'bitmaprenderer' ile alır: width/height öznitelikleri 300x150'de kalır, görüntü öğenin boyundadır. Kopya öğenin
+  // boyunda alınır; yoksa yalnız sol üst köşe okunur ve geniş pencerede ortadaki model kaçar (4149).
   await expect.poll(async () => tuval.evaluate((t: HTMLCanvasElement) => {
-    if (t.width === 0 || t.height === 0) return 0;
-    const k = document.createElement('canvas'); k.width = t.width; k.height = t.height;
+    const r = t.getBoundingClientRect();
+    if (r.width < 1 || r.height < 1) return 0;
+    const k = document.createElement('canvas'); k.width = Math.round(r.width); k.height = Math.round(r.height);
     const x = k.getContext('2d');
     if (x === null) return 0;
-    x.drawImage(t, 0, 0);
+    x.drawImage(t, 0, 0, k.width, k.height);
     const d = x.getImageData(0, 0, k.width, k.height).data;
     let dolu = 0;
     for (let i = 3; i < d.length; i += 4 * 97) if ((d[i] ?? 0) > 0) dolu++;
