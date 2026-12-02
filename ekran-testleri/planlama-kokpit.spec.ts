@@ -2838,6 +2838,7 @@ test('Kokpit 4151: sayfa kayınca tarih ekseni görünür kalır, tahtanın sonu
     return [[b.left + b.width / 2, r.top + r.height / 2], [(b.right + Math.min(k.getBoundingClientRect().right, innerWidth)) / 2, r.top + r.height / 2]].map(([x = 0, y = 0]) => document.elementFromPoint(x, y)?.closest('.tc-pyq-eksen') === e);
   });
   expect(ustteEksen).toEqual([true, true]);
+  await expect(tahta.locator('.tc-pyq-eksen')).toHaveAttribute('data-kayik', '');
   await page.screenshot({ path: `/tmp/tmiv2-ekran/4151-kayik-${bilgi.project.name}.png` });
   // Tahtanın altında içerik varken tahtanın sonu kabın üst kenarına gelir: eksen tahtanın içinde durur, alttaki içeriğin üstüne taşmaz.
   await tahta.evaluate((k) => {
@@ -2850,11 +2851,17 @@ test('Kokpit 4151: sayfa kayınca tarih ekseni görünür kalır, tahtanın sonu
   });
   const boy = await tahta.evaluate((k) => k.getBoundingClientRect().height);
   await kaydir(boy - 6);
-  await expect.poll(async () => { const s = await olc(); return s.t.bottom <= s.ust + 10 && s.e.bottom <= s.t.bottom + 1; }).toBe(true);
+  // Eksen kaydırmadan sonraki karede yerleşir; beklenen yer kabın üst kenarı ile tahtanın sonu arasındaki küçüğüdür. Eski yer de, sınırsız
+  // itilmiş yer de bu değere eşit olmaz: yoklama ancak doğru yerde geçer.
+  await expect.poll(async () => {
+    const s = await olc(), boyu = s.e.bottom - s.e.top;
+    return s.t.bottom <= s.ust + 10 && Math.abs(s.e.top - Math.max(s.t.top, Math.min(s.ust, s.t.bottom - boyu))) <= 1;
+  }).toBe(true);
   await page.locator('[data-dolgu]').evaluate((el) => { el.remove(); });
   // Başa dönünce eksen yerine oturur.
   await kaydir(-10_000);
   await expect.poll(async () => { const s = await olc(); return Math.abs(s.e.top - s.t.top) <= 2; }).toBe(true);
+  await expect(tahta.locator('.tc-pyq-eksen')).not.toHaveAttribute('data-kayik');
   expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
   expect(ag.hatalar).toEqual([]);
 });
