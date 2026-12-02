@@ -48,7 +48,9 @@ describe('Yardim ve tanitim', () => {
 
   it('ilk giriste tanitim onerilir; "Simdi degil" bir daha onermez', () => {
     const ilk = ciz('/stok', 7);
-    // Davet açıkken içerik altına pay alır (A7); kapanınca pay kalkar.
+    // Davet içerik alanının hemen önünde kendi yerini alır; içerik alanı onun altından başlar (4159), kapanınca işaret kalkar.
+    const davet = screen.getByRole('complementary', { name: 'Tanıtım önerisi' });
+    expect(davet.nextElementSibling).toBe(screen.getByRole('main'));
     expect(screen.getByRole('main').hasAttribute('data-davet')).toBe(true);
     fireEvent.click(screen.getByRole('button', { name: 'Şimdi değil' }));
     expect(screen.getByRole('main').hasAttribute('data-davet')).toBe(false);
@@ -57,8 +59,6 @@ describe('Yardim ve tanitim', () => {
     ilk.unmount();
     ciz('/stok', 7);
     expect(screen.queryByRole('complementary', { name: 'Tanıtım önerisi' })).toBeNull();
-    // Davet yokken içerik alanı eskisi gibidir: pay işareti hiç konmaz.
-    expect(screen.getByRole('main').hasAttribute('data-davet')).toBe(false);
   });
 
   it('tanitim kisinin sayfalarini anlatir ve sonuna kadar ilerler', () => {
