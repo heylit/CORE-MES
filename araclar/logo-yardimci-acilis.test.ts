@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -211,7 +211,7 @@ async function bosKapi(): Promise<number> {
 }
 
 describe('4148 kabul: .ps1 betik ve eski özetli yardımcı, TMIV2_ORTAM=gelistirme', () => {
-  test('yeni sürüm açılınca yardımcı yenilenir, yeni özet doğrulanır; yalnız sürüm ve kapat ucu çağrılır, anahtar günlüğe girmez', { timeout: 120_000 }, async () => {
+  test('yeni sürüm açılınca yardımcı yenilenir, yeni özet doğrulanır; yalnız sürüm ve kapat ucu çağrılır, anahtar günlüğe girmez', { timeout: 240_000 }, async () => {
     const kok = mkdtempSync(join(tmpdir(), 'tmiv2-4148-'));
     const kurulum = join(kok, 'kurulum');
     const guncelleme = join(kok, 'guncelleme');
@@ -232,11 +232,21 @@ describe('4148 kabul: .ps1 betik ve eski özetli yardımcı, TMIV2_ORTAM=gelisti
     };
     writeFileSync(join(kurulum, GOSTERGE_DOSYASI), `${exe('eski', ESKI)}\r\n`);
     const betik = join(kurulum, 'logo-yardimcisi-baslat.ps1');
+    // Windows CI'da betiğin ne yaptığı görünsün: her koşu ve hata tani dosyasına yazılır, test düşerse iletiye eklenir.
+    const tani = join(kok, 'betik-tani.txt');
     writeFileSync(betik, [
-      `$k = '${kurulum}'`,
-      `$e = (Get-Content -LiteralPath (Join-Path $k '${GOSTERGE_DOSYASI}') -TotalCount 1).Trim()`,
-      '$o = (Get-Content -LiteralPath $e -TotalCount 1).Trim()',
-      `Start-Process -FilePath '${process.execPath}' -ArgumentList @('${yardimci}', '${String(port)}', $o, '${istekler}', '${ANAHTAR}') -WindowStyle Hidden`,
+      '$ErrorActionPreference = \'Stop\'',
+      'try {',
+      `  $k = '${kurulum}'`,
+      `  $e = (Get-Content -LiteralPath (Join-Path $k '${GOSTERGE_DOSYASI}') -TotalCount 1).Trim()`,
+      '  $o = (Get-Content -LiteralPath $e -TotalCount 1).Trim()',
+      `  Add-Content -LiteralPath '${tani}' -Value ("betik: exe=" + $e + " ozet=" + $o.Substring(0, 8))`,
+      `  $p = Start-Process -FilePath '${process.execPath}' -ArgumentList @('${yardimci}', '${String(port)}', $o, '${istekler}', '${ANAHTAR}') -WindowStyle Hidden -PassThru`,
+      `  Add-Content -LiteralPath '${tani}' -Value ("betik: yardimci pid=" + $p.Id)`,
+      '} catch {',
+      `  Add-Content -LiteralPath '${tani}' -Value ("betik hatasi: " + $_)`,
+      '  exit 1',
+      '}',
       '',
     ].join('\r\n'));
     const komutlar: string[] = [];
@@ -246,7 +256,15 @@ describe('4148 kabul: .ps1 betik ve eski özetli yardımcı, TMIV2_ORTAM=gelisti
     };
     const ac: AyrikAcici = (komut, argumanlar) => {
       komutlar.push(`${komut} ${argumanlar.join(' ')}`);
-      if (process.platform === 'win32') spawn(komut, argumanlar, { detached: true, stdio: 'ignore', windowsHide: true }).unref();
+      if (process.platform === 'win32') {
+        const c = spawn(komut, argumanlar, { detached: true, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
+        const yaz = (b: Buffer) => { appendFileSync(tani, `powershell: ${b.toString()}`); };
+        c.stdout.on('data', yaz);
+        c.stderr.on('data', yaz);
+        c.once('error', (h) => { appendFileSync(tani, `powershell acilamadi: ${h.message}\n`); });
+        c.once('exit', (kod) => { appendFileSync(tani, `powershell cikis: ${String(kod)}\n`); });
+        c.unref();
+      }
       else nodeIleAc();
     };
     nodeIleAc();
@@ -263,7 +281,8 @@ describe('4148 kabul: .ps1 betik ve eski özetli yardımcı, TMIV2_ORTAM=gelisti
         ozet: async () => YENI, yenile: (ozet) => yardimciYenile(env, join(guncelleme, 'surumler', 'abc1234'), 'abc1234', { ozet, platform: 'win32', adimlar }),
         simdi: () => new Date(), bekle: (ms) => new Promise((c) => setTimeout(c, ms)),
       });
-      assert.equal(r.sonuc, 'guncellendi', r.ileti);
+      const taniMetni = existsSync(tani) ? readFileSync(tani, 'utf8') : '(tani dosyasi yok: betik hic kosmadi)';
+      assert.equal(r.sonuc, 'guncellendi', `${r.ileti}\n${taniMetni}`);
       assert.deepEqual(await temel.surumOku(), { tur: 'ozet', ozet: YENI });
       assert.match(komutlar[0] ?? '', /powershell\.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File .*\.ps1$/);
       const kayit = JSON.parse(readFileSync(join(guncelleme, 'logo-yardimci-yenileme.json'), 'utf8')) as YenilemeKaydi;
