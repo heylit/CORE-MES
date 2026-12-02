@@ -113,7 +113,7 @@ export function AyarlarGovdesi({ o, ortak, c, taslak }: { o: PlanlamaEkranOzelli
                 : <OkumaDurumu okuma={motor.okuma} yenile={motor.yenile} />}
             </section>
           )}
-          {bolum === 'oncelik' && <OncelikBolumu okuma={bedel.okuma} okuyabilir={BEDEL_OKUYAN.some(islemVar)} yazabilir={islemVar(BOLUM_KAPILARI.oncelik.islem)} yenile={bedel.yenile} oncelikSayfasi={islemVar('sayfa.recete-rota')} />}
+          {bolum === 'oncelik' && <OncelikBolumu okuma={bedel.okuma} okuyabilir={BEDEL_OKUYAN.some(islemVar)} yazabilir={islemVar(BOLUM_KAPILARI.oncelik.islem)} yenile={bedel.yenile} />}
           {bolum === 'sistem' && (
             <section className="tc-pya-bolum">
               <Baslik b="sistem" />
@@ -320,9 +320,9 @@ function CalismaFormu({ bolum, c, taslak, yazabilir, satirlar }: {
   );
 }
 
-// --- Öncelik ve bedel: okunur değerler; düzenleme Reçete ve Rota > Ayarlar'dadır (V6: o paneli çekmek modül sınırına takılır) ---
-function OncelikBolumu({ okuma, okuyabilir, yazabilir, yenile, oncelikSayfasi }: {
-  okuma: ReturnType<typeof useOku<Bedel>>['okuma']; okuyabilir: boolean; yazabilir: boolean; yenile: () => void; oncelikSayfasi: boolean;
+// --- Öncelik ve bedel: okunur değerler (V6: düzenleme paneli bu sayfaya çekilmez, modül sınırına takılır) ---
+function OncelikBolumu({ okuma, okuyabilir, yazabilir, yenile }: {
+  okuma: ReturnType<typeof useOku<Bedel>>['okuma']; okuyabilir: boolean; yazabilir: boolean; yenile: () => void;
 }) {
   const satirlar: BedelSatiri[] = okuma.durum === 'tamam' ? bedelSatirlari(okuma.veri) : [];
   return (
@@ -333,7 +333,7 @@ function OncelikBolumu({ okuma, okuyabilir, yazabilir, yenile, oncelikSayfasi }:
         : okuma.durum === 'tamam' ? (
           <dl className="tc-pya-salt">{satirlar.map((s) => <div key={s.ad}><dt>{s.ad}</dt><dd>{s.deger}</dd></div>)}</dl>
         ) : <OkumaDurumu okuma={okuma} yenile={yenile} />}
-      <p className="tc-pya-not">Öncelik ayarları bütün siparişlerin sırasını değiştirir; yalnız müdür ve üstü yazar. {oncelikSayfasi ? <>Değiştirmek için <Link to="/recete-rota/ayarlar">Reçete ve Rota &gt; Ayarlar</Link>.</> : null}</p>
+      <p className="tc-pya-not">Öncelik ayarları bütün siparişlerin sırasını değiştirir; yalnız müdür ve üstü yazar.</p>
     </section>
   );
 }
