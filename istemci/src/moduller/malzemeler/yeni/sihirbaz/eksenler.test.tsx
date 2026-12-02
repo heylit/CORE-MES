@@ -57,3 +57,41 @@ describe('3476 a: hammadde kartı eksen düzeni', () => {
     expect(tanim.textContent).toMatch(/Malzeme:\s*C45 \(AISI\/SAE 1045\)/);
   });
 });
+
+describe('4158 a: kompakt şerit düzeni', () => {
+  const deger = (ad: RegExp) => adimlar().getByRole('button', { name: ad }).querySelector('.tc-my-adim-deger')?.textContent;
+
+  test('gelinmemiş adımın altında değer yazmaz; adıma gelince yazar', async () => {
+    await ac();
+    fireEvent.click(adimlar().getByRole('button', { name: /Kalite ve standart/ }));
+    await screen.findByRole('heading', { name: 'Kalite ve standart', level: 2 });
+    expect(deger(/Kondisyon, üretim, yüzey/)).toBe('—');
+    fireEvent.click(adimlar().getByRole('button', { name: /Kondisyon, üretim, yüzey/ }));
+    await screen.findByRole('heading', { name: 'Kondisyon, üretim, yüzey', level: 2 });
+    expect(deger(/Kondisyon, üretim, yüzey/)).not.toBe('—');
+  });
+
+  test('"Adım n/N" listesi açılır, adıma basınca kapanır', async () => {
+    await ac();
+    const dar = adimlar().getByRole('button', { name: /adım listesi/ });
+    fireEvent.click(dar);
+    expect(dar.getAttribute('aria-expanded')).toBe('true');
+    fireEvent.click(adimlar().getByRole('button', { name: /Kalite ve standart/ }));
+    expect(dar.getAttribute('aria-expanded')).toBe('false');
+  });
+
+  test('alt çubuk eksik olanı yazar; yeni kartta üst baş tek satır, katalogda açıklama durur', async () => {
+    sunucuKur(YAZAN);
+    yeniEkranAc('/malzemeler/yeni');
+    const alt = await screen.findByRole('navigation', { name: 'Sihirbaz' });
+    await vi.waitFor(() => { expect(alt.textContent).toContain('Bir malzeme ailesi seç.'); });
+    expect(screen.getByRole('heading', { name: 'Malzeme Kataloğu', level: 1 }).getAttribute('title')).toMatch(/adım adım tanımla/);
+    expect(screen.queryByText(/Her kayıt kodlu bir katalog kalemine dönüşür/)).toBeNull();
+    expect(screen.queryByText('Kartlar CORE veritabanında')).toBeNull();
+    cleanup();
+    sunucuKur(YAZAN);
+    yeniEkranAc('/malzemeler');
+    expect(await screen.findByText(/Her kayıt kodlu bir katalog kalemine dönüşür/)).toBeTruthy();
+    expect(screen.getByText('Kartlar CORE veritabanında')).toBeTruthy();
+  });
+});
