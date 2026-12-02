@@ -1,4 +1,5 @@
 import type { Db } from '#cekirdek/db.ts';
+import { zamanMetni } from '#cekirdek/zaman.ts';
 
 // Takımhane'nin kendi tabloları (3613). Bakiye ve konum Stok'tadır; burada yalnız takıma özgü özellik ve emir takım listesi yazılır.
 export interface OzellikSatiri {
@@ -36,3 +37,29 @@ export const emirTakimiEkle = (db: Db, emirId: number, s: EmirTakimSatiri): Prom
 // Burada yalnız kartın mevcut olduğunu denetlemek için.
 export const kartVarMi = async (db: Db, kartNo: number): Promise<boolean> =>
   (await db.tek<{ no: number }>('SELECT no FROM malzeme_katalog_karti WHERE no = $1', [kartNo])) !== null;
+
+// 4090-5 Hazırla: emir başına tek satır; gönderim stokta Takımhane çıkışıdır, burada yalnız kim ve ne zaman.
+export interface HazirlikSatiri { hazirlayanKisiId: number; hazirlandi: string; teslimEdenKisiId: number | null; teslimEdildi: string | null; surum: number }
+export const hazirlik = (db: Db, emirId: number): Promise<HazirlikSatiri | null> =>
+  db.tek<HazirlikSatiri>(
+    `SELECT hazirlayan_kisi_id AS "hazirlayanKisiId", ${zamanMetni('hazirlandi')} AS hazirlandi, teslim_eden_kisi_id AS "teslimEdenKisiId",
+            ${zamanMetni('teslim_edildi')} AS "teslimEdildi", surum
+       FROM takimhane_emir_hazirligi WHERE uretim_emri_id = $1`, [emirId]);
+// Çift basış ya da iki kişi: ikinci işaret satır açmaz (boş döner).
+export const hazirlikAc = (db: Db, emirId: number, kisiId: number): Promise<unknown[]> =>
+  db.sorgu('INSERT INTO takimhane_emir_hazirligi (uretim_emri_id, hazirlayan_kisi_id) VALUES ($1, $2) ON CONFLICT (uretim_emri_id) DO NOTHING RETURNING uretim_emri_id', [emirId, kisiId]);
+export const hazirlikGonderildi = (db: Db, emirId: number, kisiId: number, surum: number): Promise<unknown[]> =>
+  db.sorgu(
+    `UPDATE takimhane_emir_hazirligi SET teslim_eden_kisi_id = $2, teslim_edildi = now(), surum = surum + 1
+      WHERE uretim_emri_id = $1 AND surum = $3 AND teslim_edildi IS NULL RETURNING uretim_emri_id`, [emirId, kisiId, surum]);
+// Liste değişince gönderilmemiş hazırlık düşer: işaret eski listeye aitti.
+export const gonderilmemisHazirligiSil = (db: Db, emirId: number): Promise<unknown[]> =>
+  db.sorgu('DELETE FROM takimhane_emir_hazirligi WHERE uretim_emri_id = $1 AND teslim_edildi IS NULL RETURNING uretim_emri_id', [emirId]);
+// Hazırlanacaklar: takım listesi olup tezgâha gönderilmemiş emirler ve listedeki kartlar (açık olup olmadığını çağıran süzer).
+export interface HazirlanacakSatiri { emirId: number; kartlar: number[] }
+export const hazirlanacaklar = (db: Db): Promise<HazirlanacakSatiri[]> =>
+  db.sorgu<HazirlanacakSatiri>(
+    `SELECT t.uretim_emri_id AS "emirId", array_agg(DISTINCT t.kart_no ORDER BY t.kart_no) AS kartlar
+       FROM takimhane_emir_takimi t LEFT JOIN takimhane_emir_hazirligi h ON h.uretim_emri_id = t.uretim_emri_id
+      WHERE h.teslim_edildi IS NULL
+      GROUP BY t.uretim_emri_id ORDER BY t.uretim_emri_id`, []);

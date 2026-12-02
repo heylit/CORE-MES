@@ -1,11 +1,11 @@
 import type { Db } from '#cekirdek/db.ts';
 import { islemKilidiAl } from '#cekirdek/kilit.ts';
-import { bulunamadi, dogrulama, yetkiYok } from '#cekirdek/hata.ts';
+import { bulunamadi, cakisma, dogrulama, eskiSurum, yetkiYok } from '#cekirdek/hata.ts';
 import { islemVarMi, type Kullanici } from '#cekirdek/yetki.ts';
 import type { TeslimCevabi } from '#paylasilan/sozlesme/stok.ts';
-import { BITEN_EMIR_DURUMLARI } from '#paylasilan/sozlesme/uretim-emirleri.ts';
+import { ACIK_EMIR_DURUMLARI, BITEN_EMIR_DURUMLARI } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import type {
-  AcikTeslim, SeceneklerCevabi, CikisGovdesi, EmirTakimiGovdesi, EmirTakimListesi, GirisCevabi, GirisGovdesi, IadeGovdesi, KategoriOzeti, KutuphaneCevabi,
+  AcikTeslim, SeceneklerCevabi, CikisGovdesi, EmirGonderimGovdesi, EmirTakimiGovdesi, HazirlanacaklarCevabi, EmirTakimListesi, GirisCevabi, GirisGovdesi, IadeGovdesi, KategoriOzeti, KutuphaneCevabi,
   KartAcCevabi, KartAcGovdesi, OzellikGovdesi, TakimHareketi, RafGozleriCevabi, TakimhaneOzeti, TakimSatiri, TopluGirisCevabi, TopluGirisGovdesi,
 } from '#paylasilan/sozlesme/takimhane.ts';
 import { cncKurulumDurumu, takimOmruDurumlari } from '../cnc-kurulum/disari.ts';
@@ -18,7 +18,9 @@ import {
   takimSayimi, takimTopluDenetle, takimTopluYaz,
 } from '../stok/disari.ts';
 import { acikEmir, acikEmirler, emirDurumlari, emirNolari } from '../uretim-emirleri/disari.ts';
-import { bosDagilim, dagilimToplami, dagilimaEkle, konumGrubu, konumdakiEmirler, kritikMi, ozelKalemler, stokDurumu, takimKoduMu } from './kurallar.ts';
+import {
+  bosDagilim, dagilimToplami, dagilimaEkle, gonderimKalemleri, konumGrubu, konumdakiEmirler, kritikMi, ozelKalemler, stokDurumu, takimKoduMu, toplamaPlani, type ToplamaGozu,
+} from './kurallar.ts';
 import { aparatKartKimlikleri, aparatKartListesi } from './aparat.ts';
 import * as sorgular from './sorgular.ts';
 
@@ -193,23 +195,82 @@ export async function ozellikYaz(db: Db, kartKimlik: number, g: OzellikGovdesi):
   return { tamam: true };
 }
 
-export async function emirTakimListesi(db: Db, emirId: number): Promise<EmirTakimListesi> {
+// Liste ve toplama planı birlikte hesaplanır: ekrandaki göz ile gönderimin çıktığı göz aynı kuraldan gelir.
+async function emirPlani(db: Db, emirId: number) {
   const emir = await acikEmir(db, emirId);
   if (emir === null) throw bulunamadi('Emir bulunamadı ya da açık değil.');
-  const satirlar = await sorgular.emirTakimlari(db, emirId);
+  const kayitlar = await sorgular.emirTakimlari(db, emirId);
   const kartlar = new Map((await takimKartlari(db, null)).map((k) => [k.id, k]));
   const dagilim = new Map((await takimlar(db, null)).map((t) => [t.kartKimlik, t.konumlar]));
-  const cikti = satirlar.flatMap((s): EmirTakimListesi['satirlar'] => {
+  const satirlar = kayitlar.flatMap((s) => {
     const kart = kartlar.get(s.kartNo);
     if (kart === undefined) return [];
     const d = dagilim.get(s.kartNo) ?? bosDagilim();
     const tezgahta = d.tezgah ?? 0;
     const rafta = d.raf ?? 0;
     const eksik = Math.max(0, s.adet - tezgahta - rafta);
-    const durum = eksik > 0 ? 'eksik' : tezgahta >= s.adet ? 'tezgahta' : 'rafta';
-    return [{ cep: s.cep, kod: kart.kod, ad: kart.ad, adet: s.adet, durum, eksik }];
+    const durum: EmirTakimListesi['satirlar'][number]['durum'] = eksik > 0 ? 'eksik' : tezgahta >= s.adet ? 'tezgahta' : 'rafta';
+    return [{ kartNo: s.kartNo, cep: s.cep, kod: kart.kod, ad: kart.ad, adet: s.adet, durum, eksik }];
   });
-  return { emirNo: emir.emirNo, parca: emir.parcaAd, istasyon: emir.istasyon.ad, hazir: cikti.length > 0 && cikti.every((s) => s.durum !== 'eksik'), satirlar: cikti };
+  const gozler = new Map<number, ToplamaGozu[]>();
+  for (const g of await takimGozleri(db, [...new Set(satirlar.map((s) => s.kartNo))])) {
+    const l = gozler.get(g.malzemeId) ?? [];
+    l.push({ konumId: g.konumId, kod: g.kod, adet: tamSayi(g.miktar) });
+    gozler.set(g.malzemeId, l);
+  }
+  const plan = toplamaPlani(satirlar.map((s) => ({ kartNo: s.kartNo, adet: s.adet, tezgahta: s.durum === 'tezgahta' })), gozler);
+  return { emir, satirlar: satirlar.map((s, i) => ({ ...s, toplama: plan[i]! })), hazirlik: await sorgular.hazirlik(db, emirId) };
+}
+
+export async function emirTakimListesi(db: Db, emirId: number): Promise<EmirTakimListesi> {
+  const { emir, satirlar, hazirlik } = await emirPlani(db, emirId);
+  const adlar = hazirlik === null ? new Map<number, string>()
+    : await kisiAdlari(db, [hazirlik.hazirlayanKisiId, ...(hazirlik.teslimEdenKisiId === null ? [] : [hazirlik.teslimEdenKisiId])]);
+  return {
+    emirNo: emir.emirNo, parca: emir.parcaAd, istasyon: emir.istasyon.ad,
+    hazir: satirlar.length > 0 && satirlar.every((s) => s.durum !== 'eksik'),
+    satirlar: satirlar.map((s) => ({ cep: s.cep, kod: s.kod, ad: s.ad, adet: s.adet, durum: s.durum, eksik: s.eksik, gozler: s.toplama.gozler.map((g) => ({ kod: g.kod, adet: g.adet })) })),
+    hazirlik: hazirlik === null ? null : {
+      hazirlayan: adlar.get(hazirlik.hazirlayanKisiId) ?? null, hazirlandi: hazirlik.hazirlandi,
+      teslimEden: hazirlik.teslimEdenKisiId === null ? null : adlar.get(hazirlik.teslimEdenKisiId) ?? null, teslimEdildi: hazirlik.teslimEdildi, surum: hazirlik.surum,
+    },
+  };
+}
+
+// 4090-5 Hazırla: set raftan toplandı. Eksik takımlı ya da boş liste hazırlanmaz; ikinci işaret çakışmadır (önce işaretleyen kalır).
+export async function hazirla(db: Db, k: Kullanici, emirId: number): Promise<EmirTakimListesi> {
+  const { satirlar } = await emirPlani(db, emirId);
+  if (satirlar.length === 0) throw dogrulama('Emrin takım listesi boş; önce liste girilir.');
+  if (satirlar.some((s) => s.toplama.eksik > 0)) throw dogrulama('Eksik takım var; set tamamlanmadan hazırlandı denmez.');
+  if ((await sorgular.hazirlikAc(db, emirId, k.id)).length === 0) throw cakisma('Bu emrin takımları zaten hazırlandı.');
+  return emirTakimListesi(db, emirId);
+}
+
+// Hazırlanan set tek tuşla emrin tezgâhına gider: her kart ve göz için Takımhane çıkışı (emre bağlı); tezgâh alınca stok yürür.
+export async function tezgahaGonder(db: Db, k: Kullanici, emirId: number, g: EmirGonderimGovdesi): Promise<EmirTakimListesi> {
+  const { emir, satirlar, hazirlik } = await emirPlani(db, emirId);
+  if (hazirlik === null) throw dogrulama('Önce takımlar hazırlanır.');
+  if (hazirlik.teslimEdildi !== null) throw cakisma('Bu emrin takımları tezgâha zaten gönderildi.');
+  if (hazirlik.surum !== g.surum) throw eskiSurum();
+  if (satirlar.some((s) => s.toplama.eksik > 0)) throw dogrulama('Hazırlıktan sonra raftaki adet düştü; eksik takım var.');
+  const kalemler = gonderimKalemleri(satirlar.map((s) => ({ kartNo: s.kartNo, gozler: s.toplama.gozler })));
+  for (const [i, c] of kalemler.entries()) {
+    await takimCikisi(db, k, {
+      malzemeId: c.kartNo, adet: c.adet, kisiId: null, istasyonId: emir.istasyon.id, uretimEmriId: emirId, kaynakKonumId: c.konumId,
+      kaynakKimligi: `tkm:hazir:${g.istekKimligi}:${String(i)}`.slice(0, 120),
+    });
+  }
+  if ((await sorgular.hazirlikGonderildi(db, emirId, k.id, g.surum)).length === 0) throw eskiSurum();
+  return emirTakimListesi(db, emirId);
+}
+
+// Envanter satırındaki Hazırla: kart, gönderilmemiş bir açık emrin listesinde mi.
+export async function hazirlanacaklar(db: Db): Promise<HazirlanacaklarCevabi> {
+  const satirlar = await sorgular.hazirlanacaklar(db);
+  const durumlar = await emirDurumlari(db, satirlar.map((s) => s.emirId));
+  const acik = satirlar.filter((s) => (ACIK_EMIR_DURUMLARI as readonly string[]).includes(durumlar.get(s.emirId) ?? ''));
+  const nolar = await emirNolari(db, acik.map((s) => s.emirId));
+  return { emirler: acik.map((s) => ({ id: s.emirId, emirNo: nolar.get(s.emirId) ?? String(s.emirId), kartlar: s.kartlar })) };
 }
 
 export async function emirTakimListesiYaz(db: Db, emirId: number, g: EmirTakimiGovdesi): Promise<EmirTakimListesi> {
@@ -223,6 +284,7 @@ export async function emirTakimListesiYaz(db: Db, emirId: number, g: EmirTakimiG
     anahtarlar.add(a);
   }
   await sorgular.emirTakimlariniSil(db, emirId);
+  await sorgular.gonderilmemisHazirligiSil(db, emirId);
   for (const s of g.satirlar) await sorgular.emirTakimiEkle(db, emirId, { cep: s.cep.trim(), kartNo: s.kartKimlik, adet: s.adet });
   return emirTakimListesi(db, emirId);
 }

@@ -1,5 +1,6 @@
-import { useState } from 'react';
+import { Fragment, useState } from 'react';
 import { AramaliSecim, Dugme, Girdi, Rozet, Simge, Tablo, type Sutun } from '../../ortak/arayuz/index.ts';
+import { tarihSaatMetni } from '../../ortak/veri/zaman-metni.ts';
 import { IkiGorunum, KompaktListe } from './KompaktListe.tsx';
 import type { EmirTakimListesi, EmirTakimSatiri, TakimSatiri } from '#paylasilan/sozlesme/takimhane.ts';
 import { LISTE_DURUMU_ADI, LISTE_DURUMU_TONU } from './gosterim.ts';
@@ -10,14 +11,35 @@ const SUTUNLAR: readonly Sutun<EmirTakimSatiri>[] = [
   { anahtar: 'kod', baslik: 'Kod', mono: true, kirilmaz: true, hucre: (s) => s.kod },
   { anahtar: 'ad', baslik: 'Takım', hucre: (s) => s.ad },
   { anahtar: 'adet', baslik: 'Adet', mono: true, hizala: 'sag', hucre: (s) => s.adet },
+  { anahtar: 'goz', baslik: 'Raftan al', mono: true, hucre: (s) => <GozParcalari s={s} /> },
   {
     anahtar: 'durum', baslik: 'Durum', kartTamSatir: true,
     hucre: (s) => <Rozet ton={LISTE_DURUMU_TONU[s.durum]}>{s.durum === 'eksik' ? `${LISTE_DURUMU_ADI.eksik}: ${s.eksik} adet` : LISTE_DURUMU_ADI[s.durum]}</Rozet>,
   },
 ];
 
+// 4090-5: toplama yeri, en dolu gözden; tezgâhta duran satır toplanmaz.
+// Göz kodu bölünmez: her göz kırılmaz bir parça, parçalar arası satır kırılabilir.
+function GozParcalari({ s }: { s: EmirTakimSatiri }) {
+  if (s.gozler.length === 0) return <>—</>;
+  return (
+    <span className="tc-tkm-gozler">
+      {s.gozler.map((g, i) => (
+        <Fragment key={g.kod}>{i > 0 && ' '}<span className="tc-tkm-goz-parca">{`${g.kod} × ${String(g.adet)}${i < s.gozler.length - 1 ? ',' : ''}`}</span></Fragment>
+      ))}
+    </span>
+  );
+}
+
 // Emrin takım listesi; eksik takım emir başlamadan görünür. Yalnız uyarır, başlatmayı engellemez.
-export function EmirTakimlari({ liste }: { liste: EmirTakimListesi }) {
+// 4090-5 Hazırla: set tamamsa "Hazırlandı" işaretlenir, sonra "Tezgâha gönder" emrin tezgâhına tek tuşla çıkış açar.
+export function EmirTakimlari({ liste, hazirla, gonder, mesgul = false }: {
+  liste: EmirTakimListesi;
+  hazirla?: () => void;
+  gonder?: (surum: number) => void;
+  mesgul?: boolean;
+}) {
+  const h = liste.hazirlik;
   // Eksik takımlar üstte; başlıktaki çip hangi cepte olduğunu da söyler.
   const eksikler = liste.satirlar.filter((s) => s.durum === 'eksik');
   const eksik = eksikler.length;
@@ -29,21 +51,41 @@ export function EmirTakimlari({ liste }: { liste: EmirTakimListesi }) {
           <span className="mono">{liste.emirNo}</span>
           <span className="tc-tkm-soluk">{liste.parca} · {liste.istasyon}</span>
         </div>
-        {liste.hazir
-          ? <Rozet ton="tamam">Takım hazır</Rozet>
-          : <Rozet ton={eksik > 0 ? 'hata' : 'uyari'}>{eksik > 0 ? `${eksikler.map((e) => e.cep).join(', ')} eksik` : 'Takım hazırlanıyor'}</Rozet>}
+        {h?.teslimEdildi ? <Rozet ton="tamam">Tezgâha gönderildi</Rozet>
+          : h ? <Rozet ton="bilgi">Hazırlandı</Rozet>
+          : liste.hazir
+            ? <Rozet ton="tamam">Takım hazır</Rozet>
+            : <Rozet ton={eksik > 0 ? 'hata' : 'uyari'}>{eksik > 0 ? `${eksikler.map((e) => e.cep).join(', ')} eksik` : 'Takım hazırlanıyor'}</Rozet>}
       </header>
+      {h && (
+        <ul className="tc-tkm-hazirlik" aria-label="Hazırlık">
+          <li><Simge ad="check" boyut="k" /><span className="tc-tkm-hazirlik-metin">Hazırlayan {h.hazirlayan ?? '—'} · <span className="mono">{tarihSaatMetni(h.hazirlandi)}</span></span></li>
+          {h.teslimEdildi && <li><Simge ad="truck" boyut="k" /><span className="tc-tkm-hazirlik-metin">Gönderen {h.teslimEden ?? '—'} · <span className="mono">{tarihSaatMetni(h.teslimEdildi)}</span></span></li>}
+          {h.teslimEdildi && <li className="tc-tkm-hazirlik-not">Tezgâh alınca stoğa geçer.</li>}
+        </ul>
+      )}
       <IkiGorunum
         masa={<Tablo etiket="Emrin takımları" sutunlar={SUTUNLAR} satirlar={sirali} satirAnahtari={(s) => `${s.cep}-${s.kod}`} />}
         kompakt={(
           <KompaktListe
             etiket="Emrin takımları" satirlar={sirali} satirAnahtari={(s) => `${s.cep}-${s.kod}`}
-            baslik={(s) => s.ad} sag={(s) => `${String(s.adet)} adet`} alt={(s) => `${s.cep} · ${s.kod}`}
+            baslik={(s) => s.ad} sag={(s) => `${String(s.adet)} adet`}
+            alt={(s) => (s.gozler.length === 0 ? `${s.cep} · ${s.kod}` : <>{`${s.cep} · ${s.kod} · raftan `}<GozParcalari s={s} /></>)}
             ek={(s) => <Rozet ton={LISTE_DURUMU_TONU[s.durum]}>{s.durum === 'eksik' ? `${LISTE_DURUMU_ADI.eksik}: ${String(s.eksik)} adet` : LISTE_DURUMU_ADI[s.durum]}</Rozet>}
           />
         )}
       />
       {!liste.hazir && eksik > 0 && <p className="tc-tkm-uyari"><Simge ad="alert" boyut="k" />Eksik takım, emir başlamadan önce takımhaneden istenmeli.</p>}
+      {h === null && liste.hazir && hazirla && (
+        <div className="tc-tkm-eylemler tc-tkm-hazirlik-eylem">
+          <Dugme tur="birincil" simge="check" disabled={mesgul} onClick={hazirla}>Hazırlandı</Dugme>
+        </div>
+      )}
+      {h !== null && h.teslimEdildi === null && gonder && (
+        <div className="tc-tkm-eylemler tc-tkm-hazirlik-eylem">
+          <Dugme tur="birincil" simge="truck" disabled={mesgul} onClick={() => { gonder(h.surum); }}>{`${liste.istasyon} tezgâhına gönder`}</Dugme>
+        </div>
+      )}
     </section>
   );
 }

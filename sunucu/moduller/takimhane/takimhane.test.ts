@@ -296,6 +296,105 @@ describe('takimhane (gerçek PostgreSQL)', () => {
     assert.equal((await istek('depo', 'GET', `/takimhane/emirler/${emir}/takimlar`)).durum, 200);
   });
 
+  test('Hazırla (4090-5): göz en doludan; eksikte hazırlanmaz; işaret bir kez; gönderim emre bağlı çıkış açar, bir kez; liste değişince gönderilmemiş işaret düşer', async () => {
+    type Liste = { hazir: boolean; satirlar: { cep: string; durum: string; eksik: number; gozler: { kod: string; adet: number }[] }[];
+      hazirlik: { hazirlayan: string | null; teslimEden: string | null; teslimEdildi: string | null; surum: number } | null };
+    const a = await kart(); const b = await kart();
+    await rafaKoy(a, '5');
+    const goz2 = await bosGoz(`TKR-H${String(sira)}`);
+    assert.equal((await istek('depo', 'POST', '/stok/tasima', { malzemeId: a, kaynakKonumId: rafKonumu, hedefKonumId: goz2, miktar: '4' })).durum, 200);
+    await rafaKoy(b, '1');
+    const emirAc = async () => (await o().sahip.tek<{ id: number }>(
+      "INSERT INTO uretim_emri (parca_no, parca_ad, adet, istasyon_id, acan_id) VALUES ('P-HZR', 'Deneme parça', 5, $1, $2) RETURNING id", [istasyonId, kisiler.get('depo')]))!.id;
+    const emir = await emirAc();
+    const yaz = (e: number, satirlar: unknown[]) => istek<Liste>('depo', 'POST', `/takimhane/emirler/${String(e)}/takimlar`, { satirlar });
+    const hazirla = (kim: string, e: number) => istek<Liste>(kim, 'POST', `/takimhane/emirler/${String(e)}/hazirla`, {});
+    const gonder = (e: number, surum: number) => istek<Liste>('depo', 'POST', `/takimhane/emirler/${String(e)}/tezgaha-gonder`, { surum, istekKimligi: randomUUID() });
+    const hazirlanacak = async () => (await istek<{ emirler: { id: number; kartlar: number[] }[] }>('takimci', 'GET', '/takimhane/hazirlanacaklar')).govde.emirler.find((x) => x.id === emir);
+
+    const eksikli = await yaz(emir, [{ cep: 'T1', kartKimlik: a, adet: 3 }, { cep: 'T2', kartKimlik: a, adet: 2 }, { cep: 'T3', kartKimlik: b, adet: 2 }]);
+    assert.equal(eksikli.durum, 200, JSON.stringify(eksikli.govde));
+    // Aynı kart iki cepte: ikinci cep ilkinin aldığından kalanı alır (en dolu göz önce).
+    assert.deepEqual(eksikli.govde.satirlar.map((x) => [x.cep, x.gozler.map((g) => `${g.kod}:${String(g.adet)}`).join(',')]),
+      [['T1', `TKR-H${String(sira)}:3`], ['T2', `TKR-H${String(sira)}:1,TKR-1:1`], ['T3', 'TKR-1:1']]);
+    assert.equal((await hazirla('depo', emir)).durum, 400);
+    assert.equal(eksikli.govde.hazirlik, null);
+    assert.deepEqual((await hazirlanacak())?.kartlar, [a, b].sort((x, y) => x - y));
+
+    assert.equal((await yaz(emir, [{ cep: 'T1', kartKimlik: a, adet: 3 }, { cep: 'T2', kartKimlik: a, adet: 2 }, { cep: 'T3', kartKimlik: b, adet: 1 }])).durum, 200);
+    // Sayfayı gören ama takım verme yetkisi olmayan hazırlayamaz ve gönderemez (403); satır açılmaz.
+    await o().vt.tx(async (db) => {
+      const rolId = (await db.tek<{ id: number }>("INSERT INTO rol (kod, ad, yerlesik, yonetici) VALUES ('tkm_okuyucu', 'Deneme okuyucu', false, false) RETURNING id"))!.id;
+      await db.sorgu("INSERT INTO rol_islemi (rol_id, islem) VALUES ($1, 'sayfa.takimhane')", [rolId]);
+      const id = await yoneticiOlustur(db, { ad: 'Deneme okuyucu', kullaniciAdi: 'okuyucu', parola: PAROLA });
+      const kisi = await rolAta(db, kisiler.get('depo')!, id, rolId);
+      for (const rol of kisi.roller) if (rol.id !== rolId) await rolAl(db, kisiler.get('depo')!, id, rol.id);
+    });
+    const og = await app.inject({ method: 'POST', url: '/api/oturum/giris', payload: { kullaniciAdi: 'okuyucu', parola: PAROLA } });
+    assert.equal(og.statusCode, 200);
+    cerez.set('okuyucu', String(og.headers['set-cookie']).split(';')[0] ?? '');
+    assert.equal((await hazirla('okuyucu', emir)).durum, 403);
+    assert.equal((await istek('okuyucu', 'POST', `/takimhane/emirler/${String(emir)}/tezgaha-gonder`, { surum: 1, istekKimligi: randomUUID() })).durum, 403);
+    assert.equal((await istek('okuyucu', 'GET', '/takimhane/hazirlanacaklar')).durum, 200, 'sayfayı gören hazırlanacakları okur');
+    assert.equal((await o().vt.tek<{ n: number }>('SELECT count(*)::int AS n FROM takimhane_emir_hazirligi WHERE uretim_emri_id = $1', [emir]))!.n, 0);
+    // Listesiz emir hazırlanmaz.
+    assert.equal((await hazirla('depo', await emirAc())).durum, 400);
+    // Hazırlanmamış emir gönderilmez; hiçbir çıkış açılmaz.
+    assert.equal((await gonder(emir, 1)).durum, 400);
+    assert.equal((await o().vt.tek<{ n: number }>('SELECT count(*)::int AS n FROM stok_teslim WHERE uretim_emri_id = $1', [emir]))!.n, 0);
+    const h = await hazirla('takimci', emir);
+    assert.equal(h.durum, 200, JSON.stringify(h.govde));
+    assert.equal(h.govde.hazirlik?.hazirlayan, 'Deneme operatör');
+    assert.equal(h.govde.hazirlik?.teslimEdildi, null);
+    assert.equal((await hazirla('depo', emir)).durum, 409);
+
+    assert.equal((await gonder(emir, h.govde.hazirlik!.surum + 1)).durum, 409);
+    assert.equal((await o().vt.tek<{ n: number }>('SELECT count(*)::int AS n FROM stok_teslim WHERE uretim_emri_id = $1', [emir]))!.n, 0, 'eski sürümle gönderim hiçbir çıkış bırakmaz');
+    const g = await gonder(emir, h.govde.hazirlik!.surum);
+    assert.equal(g.durum, 200, JSON.stringify(g.govde));
+    assert.equal(g.govde.hazirlik?.teslimEden, 'Deneme depo');
+    assert.notEqual(g.govde.hazirlik?.teslimEdildi, null);
+    const teslimler = await o().vt.sorgu<{ m: number; k: number; h: number; miktar: string; durum: string }>(
+      'SELECT malzeme_id AS m, kaynak_konum_id AS k, hedef_konum_id AS h, miktar::text, durum FROM stok_teslim WHERE uretim_emri_id = $1 ORDER BY malzeme_id, kaynak_konum_id', [emir]);
+    const ist = await istasyonKonumu();
+    assert.deepEqual(teslimler.map((t) => [t.m, t.k, t.h, Number(t.miktar), t.durum]),
+      [[a, rafKonumu, ist, 1, 'yolda'], [a, goz2, ist, 4, 'yolda'], [b, rafKonumu, ist, 1, 'yolda']].sort((x, y) => (x[0] as number) - (y[0] as number) || (x[1] as number) - (y[1] as number)));
+    assert.equal((await gonder(emir, g.govde.hazirlik!.surum)).durum, 409);
+    assert.equal(await hazirlanacak(), undefined);
+
+    // Liste değişince gönderilmemiş işaret düşer; gönderilmiş kayıt kalır.
+    const emir2 = await emirAc();
+    await rafaKoy(b, '2');
+    assert.equal((await yaz(emir2, [{ cep: 'T1', kartKimlik: b, adet: 1 }])).durum, 200);
+    assert.equal((await hazirla('depo', emir2)).durum, 200);
+    assert.equal((await yaz(emir2, [{ cep: 'T1', kartKimlik: b, adet: 2 }])).govde.hazirlik, null);
+    assert.notEqual((await yaz(emir, [{ cep: 'T1', kartKimlik: a, adet: 1 }])).govde.hazirlik?.teslimEdildi, null);
+    // Hazırlıktan sonra raftaki adet düşerse gönderim reddedilir ve hiçbir çıkış yazılmaz.
+    const emir4 = await emirAc();
+    const c = await kart();
+    await rafaKoy(c, '2');
+    assert.equal((await yaz(emir4, [{ cep: 'T1', kartKimlik: c, adet: 2 }])).durum, 200);
+    const h4 = await hazirla('depo', emir4);
+    assert.equal(h4.durum, 200, JSON.stringify(h4.govde));
+    assert.equal((await istek('depo', 'POST', '/stok/tasima', { malzemeId: c, kaynakKonumId: rafKonumu, hedefKonumId: araAlan, miktar: '1' })).durum, 200);
+    assert.equal((await gonder(emir4, h4.govde.hazirlik!.surum)).durum, 400);
+    assert.equal((await o().vt.tek<{ n: number }>('SELECT count(*)::int AS n FROM stok_teslim WHERE uretim_emri_id = $1', [emir4]))!.n, 0);
+    // Kapanmış emir ne hazırlanır ne gönderilir; hazırlanacaklardan düşer.
+    const listede = async (e: number) => (await istek<{ emirler: { id: number }[] }>('depo', 'GET', '/takimhane/hazirlanacaklar')).govde.emirler.some((x) => x.id === e);
+    assert.equal(await listede(emir4), true);
+    await o().sahip.sorgu("UPDATE uretim_emri SET durum = 'iptal', iptal = now() WHERE id = $1", [emir4]);
+    assert.equal(await listede(emir4), false, 'iptal emir hazırlanacaklardan düşer');
+    assert.equal((await hazirla('depo', emir4)).durum, 404);
+    assert.equal((await gonder(emir4, h4.govde.hazirlik!.surum)).durum, 404);
+    // Kısıt: gönderen ve gönderim zamanı birlikte yazılır; gönderim hazırlıktan önce olamaz.
+    const emir3 = await emirAc();
+    await assert.rejects(o().sahip.sorgu('INSERT INTO takimhane_emir_hazirligi (uretim_emri_id, hazirlayan_kisi_id, teslim_eden_kisi_id) VALUES ($1, $2, $2)', [emir3, kisiler.get('depo')]),
+      /takimhane_emir_hazirligi_teslim_butun/);
+    await assert.rejects(o().sahip.sorgu("INSERT INTO takimhane_emir_hazirligi (uretim_emri_id, hazirlayan_kisi_id, teslim_eden_kisi_id, teslim_edildi) VALUES ($1, $2, $2, now() - interval '1 hour')", [emir3, kisiler.get('depo')]),
+      /takimhane_emir_hazirligi_sira/);
+    await o().sahip.sorgu('INSERT INTO takimhane_emir_hazirligi (uretim_emri_id, hazirlayan_kisi_id, teslim_eden_kisi_id, teslim_edildi) VALUES ($1, $2, $2, now())', [emir3, kisiler.get('depo')]);
+  });
+
   // ---- 3762: tek kütüphane, raf gözü, açılış ve kör sayım ---------------------------------------------------------------------------
   async function bagliKart(kimlik: string, durum = 'aktif'): Promise<number> {
     sira += 1;

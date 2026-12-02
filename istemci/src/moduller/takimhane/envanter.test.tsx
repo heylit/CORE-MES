@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, useLocation } from 'react-router-dom';
 import type { AcikTeslim, TakimHareketi, TakimSatiri } from '#paylasilan/sozlesme/takimhane.ts';
 import { BildirimSaglayici } from '../../ortak/arayuz/index.ts';
 import { anahtarlar as ortakAnahtarlar } from '../../ortak/veri/anahtarlar.ts';
@@ -28,7 +28,8 @@ const hareket = (h: Partial<TakimHareketi> = {}): TakimHareketi => ({
 });
 const aparat = { kartKimlik: 50, kod: 'AP-ORN-0003', ad: 'ORN Mengene 125', konumlar: { raf: null, tezgah: 1, kisi: null, bileme: null, ara: null }, toplam: 1, ayrilan: 0, serbest: 0, bekleyenIade: 0, rafKodu: null };
 
-function ac(islemler: string[], takimlar: TakimSatiri[], teslimler: AcikTeslim[], bekleyenIade = 0, hareketler: TakimHareketi[] = []) {
+function Adres() { const l = useLocation(); return <output aria-label="Adres">{l.pathname + l.search}</output>; }
+function ac(islemler: string[], takimlar: TakimSatiri[], teslimler: AcikTeslim[], bekleyenIade = 0, hareketler: TakimHareketi[] = [], hazirlanacak: { id: number; emirNo: string; kartlar: number[] }[] = []) {
   const istemci = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
   istemci.setQueryData(ortakAnahtarlar.oturum, { id: 1, ad: 'ORN Kişi', islemler });
   istemci.setQueryData(anahtarlar.ozet, { kalem: 1, adet: 7, kritik: 0, sifir: 0, esiksiz: 1, konumlar: { raf: 4, tezgah: 3, kisi: 1, bileme: null, ara: null }, bekleyenIade, kategoriler: [] });
@@ -36,9 +37,10 @@ function ac(islemler: string[], takimlar: TakimSatiri[], teslimler: AcikTeslim[]
   istemci.setQueryData(anahtarlar.kutuphane, { ozelKalemler: [] });
   istemci.setQueryData(anahtarlar.aparat, { konumlar: aparat.konumlar, bekleyenIade: 0, satirlar: [aparat], karsilastirma: [] });
   istemci.setQueryData(anahtarlar.acikTeslimler, { teslimler });
+  istemci.setQueryData(anahtarlar.hazirlanacaklar, { emirler: hazirlanacak });
   for (const t of takimlar) istemci.setQueryData(anahtarlar.gecmis(t.kartKimlik), { hareketler });
   istemci.setQueryData([...anahtarlar.ozet, 'secenekler'], { kisiler: [{ id: 3, ad: 'ORN Kişi A' }], istasyonlar: [{ id: 4, ad: 'ORN-CNC-02' }], emirler: [] });
-  render(<QueryClientProvider client={istemci}><BildirimSaglayici><MemoryRouter><TakimhaneGenel /></MemoryRouter></BildirimSaglayici></QueryClientProvider>);
+  render(<QueryClientProvider client={istemci}><BildirimSaglayici><MemoryRouter><TakimhaneGenel /><Adres /></MemoryRouter></BildirimSaglayici></QueryClientProvider>);
 }
 function genisEkran(genis: boolean) {
   vi.stubGlobal('matchMedia', (q: string) => ({ matches: genis, media: q, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
@@ -180,6 +182,18 @@ describe('Takımhane envanteri (4090)', () => {
     expect(liste()).toHaveLength(9);
     fireEvent.click(within(yan).getByRole('button', { name: 'Daha az göster' }));
     expect(liste()).toHaveLength(6);
+  });
+
+  it('Hazırla (4090-5) yalnız tezgâha gönderilmemiş açık emrin listesindeki kartta ve teslim yetkisinde; emrin toplama listesine gider', () => {
+    genisEkran(true);
+    const emirler = [{ id: 7, emirNo: 'ORN-UE-7', kartlar: [1] }, { id: 9, emirNo: 'ORN-UE-9', kartlar: [1, 2] }];
+    ac(['sayfa.takimhane', 'takimhane.cikis-iade'], [takim(), takim({ kartKimlik: 3, kod: 'SF-ORN-00003', ad: 'ORN Matkap 6' })], [], 0, [], emirler);
+    expect(within(satir('ORN Matkap 6')).queryByRole('button', { name: 'Hazırla' })).toBeNull();
+    fireEvent.click(within(satir('ORN Freze 10')).getByRole('button', { name: 'Hazırla' }));
+    expect(screen.getByRole('status', { name: 'Adres' }).textContent).toBe('/takimhane/emirler?emir=7');
+    cleanup();
+    ac(['sayfa.takimhane'], [takim()], [], 0, [], emirler);
+    expect(within(satir('ORN Freze 10')).queryByRole('button', { name: 'Hazırla' })).toBeNull();
   });
 
   it('tek açık teslimde satırdaki Teslim al iade penceresini doğrudan açar; birden çoksa ayrıntı açılır', () => {

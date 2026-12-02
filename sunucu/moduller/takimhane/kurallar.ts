@@ -118,3 +118,39 @@ export function konumdakiEmirler(olaylar: readonly { emirId: number | null; adet
   dus(Math.max(0, toplam - Math.max(0, bakiye)), () => true);
   return [...new Set(sira.flatMap((b) => (b.adet > 0 && b.emirId !== null ? [b.emirId] : [])))].sort((a, b) => a - b);
 }
+
+// 4090-5 Hazırla: emrin takım listesi raftan hangi gözden kaç adet toplanır. Gözler kart başına en doludan boşa sıralı gelir; aynı kart
+// iki cepte geçerse ikinci satır ilkinin aldığından kalanı alır. Tezgâhta duran satır toplanmaz. Yetmeyen adet eksik olarak döner.
+export interface ToplamaGozu { konumId: number; kod: string; adet: number }
+export interface ToplamaIstegi { kartNo: number; adet: number; tezgahta: boolean }
+export interface ToplamaSonucu { gozler: ToplamaGozu[]; eksik: number }
+export function toplamaPlani(satirlar: readonly ToplamaIstegi[], gozler: ReadonlyMap<number, readonly ToplamaGozu[]>): ToplamaSonucu[] {
+  const kalan = new Map([...gozler].map(([kart, l]) => [kart, l.map((g) => ({ ...g }))]));
+  return satirlar.map((s) => {
+    if (s.tezgahta) return { gozler: [], eksik: 0 };
+    let istenen = s.adet;
+    const secim: ToplamaGozu[] = [];
+    for (const g of kalan.get(s.kartNo) ?? []) {
+      if (istenen === 0) break;
+      const al = Math.min(istenen, g.adet);
+      if (al <= 0) continue;
+      secim.push({ konumId: g.konumId, kod: g.kod, adet: al });
+      g.adet -= al;
+      istenen -= al;
+    }
+    return { gozler: secim, eksik: istenen };
+  });
+}
+
+// Tezgâha gönderim: aynı kart aynı gözden tek çıkışla gider (iki cepteki aynı takım iki teslim kaydı açmaz).
+export function gonderimKalemleri(satirlar: readonly { kartNo: number; gozler: readonly ToplamaGozu[] }[]): { kartNo: number; konumId: number; adet: number }[] {
+  const toplam = new Map<string, { kartNo: number; konumId: number; adet: number }>();
+  for (const s of satirlar) {
+    for (const g of s.gozler) {
+      const a = `${String(s.kartNo)}|${String(g.konumId)}`;
+      const v = toplam.get(a);
+      if (v === undefined) toplam.set(a, { kartNo: s.kartNo, konumId: g.konumId, adet: g.adet }); else v.adet += g.adet;
+    }
+  }
+  return [...toplam.values()];
+}

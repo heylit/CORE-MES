@@ -18,7 +18,8 @@ import {
 import './takimhane.css';
 
 const SAYFA_BOYU = 50;
-export type PencereTuru = 'giris' | 'bagla' | 'kart-ac' | 'teslim-et' | 'teslim-al';
+const BOS_KUME: ReadonlySet<number> = new Set();
+export type PencereTuru = 'giris' | 'bagla' | 'kart-ac' | 'teslim-et' | 'teslim-al' | 'hazirla';
 
 const gozMetni = (t: TakimSatiri | null) => {
   const ilk = t?.gozler[0];
@@ -40,7 +41,9 @@ function DurumRozeti({ s }: { s: KutuphaneSatiri }) {
 // Satır düğmesi yetkiye göre görünür; asıl denetim sunucudadır.
 // Düğme satırın içindedir: tıklama satır seçimine (ayrıntı penceresi) geçmez. Tabloda düğmeler yalnız simgedir (adı ipucu ve
 // ekran okuyucu adıdır) ve sütun sağa sabittir: tablo yana kaysa da, yanında ayrıntı açık olsa da satırın eylemi görünür kalır.
-function SatirDugmesi({ s, ac, simgeli = false }: { s: KutuphaneSatiri; ac: (s: KutuphaneSatiri, e: PencereTuru) => void; simgeli?: boolean }) {
+function SatirDugmesi({ s, ac, hazirlanacak, simgeli = false }: {
+  s: KutuphaneSatiri; ac: (s: KutuphaneSatiri, e: PencereTuru) => void; hazirlanacak: ReadonlySet<number>; simgeli?: boolean;
+}) {
   const yetki = useYetki();
   const e = satirEylemi(s);
   const tikla = (tur: PencereTuru) => (olay: MouseEvent) => { olay.stopPropagation(); ac(s, tur); };
@@ -52,9 +55,12 @@ function SatirDugmesi({ s, ac, simgeli = false }: { s: KutuphaneSatiri; ac: (s: 
   // 4090: teslim düğmeleri yalnız yapılabilen işte görünür (rafta adet / dışarıda adet).
   const et = teslim && teslimEdilir(s.takim);
   const al = teslim && teslimAlinir(s.takim);
-  if (!et && !al) return giris;
+  // 4090-5: takım, tezgâha gönderilmemiş açık bir emrin listesindeyse emrin toplama listesine gider.
+  const hz = teslim && s.takim !== null && hazirlanacak.has(s.takim.kartKimlik);
+  if (!et && !al && !hz && giris === null) return null;
   return (
     <span className="tc-tkm-satir-eylem">
+      {hz && dugme('clipboard-check', 'Hazırla', 'hazirla')}
       {et && dugme('upload', 'Teslim et', 'teslim-et')}
       {al && dugme('download', 'Teslim al', 'teslim-al')}
       {giris}
@@ -74,10 +80,11 @@ const DAR_GIZLI = new Set(['goz', 'tezgah', 'kisi', 'bileme', 'omur', 'durum']);
 const disarida = (t: TakimSatiri | null) => (t ? adetMetni(t.konumlar.tezgah === null && t.konumlar.kisi === null ? null : (t.konumlar.tezgah ?? 0) + (t.konumlar.kisi ?? 0)) : null);
 
 // Takımhane listesi: CNC kütüphanesinin rafları; her adet bir Stok raf gözündedir. Raf başlıkları katlanır.
-export function KutuphaneListesi({ satirlar, satirSec, ac }: {
+export function KutuphaneListesi({ satirlar, satirSec, ac, hazirlanacak = BOS_KUME }: {
   satirlar: readonly KutuphaneSatiri[];
   satirSec: (s: KutuphaneSatiri) => void;
   ac: (s: KutuphaneSatiri, e: PencereTuru) => void;
+  hazirlanacak?: ReadonlySet<number>;
 }) {
   const [suzgec, suzgecYaz] = useState<ListeSuzgeci>(() => ilkSuzgec(satirlar));
   const [raf, rafYaz] = useState('');
@@ -107,7 +114,7 @@ export function KutuphaneListesi({ satirlar, satirSec, ac }: {
     { anahtar: 'bileme', baslik: 'Bilemede', hizala: 'sag', mono: true, hucre: (s) => (s.takim ? adetMetni(s.takim.konumlar.bileme) : null) },
     { anahtar: 'omur', baslik: 'Ömür', hizala: 'sag', mono: true, hucre: (s) => omurMetni(s.takim) },
     { anahtar: 'durum', baslik: 'Durum', kartTamSatir: true, hucre: (s) => <DurumRozeti s={s} /> },
-    { anahtar: 'eylem', baslik: '', sabit: 'sag', csv: false, kartTamSatir: true, hucre: (s) => <SatirDugmesi s={s} ac={ac} simgeli /> },
+    { anahtar: 'eylem', baslik: '', sabit: 'sag', csv: false, kartTamSatir: true, hucre: (s) => <SatirDugmesi s={s} ac={ac} hazirlanacak={hazirlanacak} simgeli /> },
   ];
   const sutunlar = genis ? tumSutunlar : tumSutunlar.flatMap((c): Sutun<KutuphaneSatiri>[] => {
     if (c.anahtar === 'kisi') return [{ anahtar: 'disarida', baslik: 'Dışarıda', hizala: 'sag', mono: true, hucre: (s) => disarida(s.takim) }];
@@ -158,7 +165,7 @@ export function KutuphaneListesi({ satirlar, satirSec, ac }: {
                 )}
                 sag={(s) => (s.takim ? `${adetMetni(s.takim.konumlar.raf)} rafta` : '—')}
                 alt={(s) => [s.kod ?? s.takim?.kod, gozMetni(s.takim) ?? 'göz yok', s.raf === BAGSIZ_RAF ? null : s.raf].filter(Boolean).join(' · ')}
-                ek={(s) => <><DurumRozeti s={s} /><SatirDugmesi s={s} ac={ac} /></>}
+                ek={(s) => <><DurumRozeti s={s} /><SatirDugmesi s={s} ac={ac} hazirlanacak={hazirlanacak} /></>}
               />
             )}
             {liste.length > SAYFA_BOYU && (
