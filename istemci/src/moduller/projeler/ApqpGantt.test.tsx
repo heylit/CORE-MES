@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import type { ReactElement } from 'react';
+import { cleanup, fireEvent, render as ciz, screen, within } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
 import type { ProjeYonetimiCevabi } from '#paylasilan/sozlesme/projeler.ts';
 import type { ApqpCevabi } from '#paylasilan/sozlesme/projeler-apqp.ts';
 import { ApqpGantt } from './ApqpGantt.tsx';
@@ -25,6 +27,8 @@ const yonetim = (gorevler: Gorev[], gizliGorevVar = false): ProjeYonetimiCevabi 
 });
 
 afterEach(cleanup);
+// Görev adı görevin sayfasına bağlantıdır (4131): çizelge yönlendiricinin içinde çizilir.
+const render = (el: ReactElement) => ciz(<MemoryRouter>{el}</MemoryRouter>);
 
 describe('APQP Gantt (3976 a)', () => {
   it('faz başlıkları altında görevleri, kapı kararını ve gecikmeyi gösterir; faz kapanıp açılır', () => {
@@ -95,5 +99,46 @@ describe('APQP Gantt (3976 a)', () => {
     } finally {
       vi.unstubAllGlobals();
     }
+  });
+
+  it('4131: plan çizgisi gerçekleşenden ayrı, geciken görevde plandan bugüne taşma; görev adı görev sayfasına gider', () => {
+    const { container } = render(<ApqpGantt apqp={APQP} bugun="2026-11-30" yonetim={yonetim([
+      gorev(3, 'Özel karakteristikler', 'Faz 2 · Resim', '2026-11-01', '2026-11-19', { gercekBaslangic: '2026-11-03', ilerleme: 60 }),
+      gorev(4, 'Ön kontrol planı', 'Faz 3 · Proses', '2026-12-06', '2026-12-26', { oncekiGorevId: 3 }),
+      gorev(5, 'MSA', 'Faz 4 · Doğrulama', '2026-12-10', '2026-12-20'),
+    ])} />);
+    const tablo = screen.getByRole('table', { name: 'APQP zaman çizelgesi' });
+    expect(within(tablo).getByRole('link', { name: 'Özel karakteristikler' }).getAttribute('href')).toBe('/proje-gorevlerim/3');
+    expect(container.querySelectorAll('.tc-apqp-g-plan')).toHaveLength(3);
+    expect(container.querySelectorAll('.tc-apqp-g-tasma')).toHaveLength(1);
+    // Kritik zincir: en çok geciken görev ve ardılı; ilgisiz görev girmez.
+    expect(within(tablo).getByRole('img', { name: /Özel karakteristikler: .*kritik zincir/ })).toBeTruthy();
+    expect(within(tablo).getByRole('img', { name: /Ön kontrol planı: .*Başlamadı, kritik zincir/ })).toBeTruthy();
+    expect(within(tablo).getByRole('img', { name: /MSA: .*Başlamadı$/ })).toBeTruthy();
+  });
+
+  it('4131: Geciken ve Kritik süzgeci satırları daraltır; ölçek şeridi Gün, Hafta, Ay ile gelir', () => {
+    render(<ApqpGantt apqp={APQP} bugun="2026-11-30" yonetim={yonetim([
+      gorev(3, 'Özel karakteristikler', 'Faz 2 · Resim', '2026-11-01', '2026-11-19', { gercekBaslangic: '2026-11-03', ilerleme: 60 }),
+      gorev(4, 'Ön kontrol planı', 'Faz 3 · Proses', '2026-12-06', '2026-12-26', { oncekiGorevId: 3 }),
+      gorev(5, 'MSA', 'Faz 4 · Doğrulama', '2026-12-10', '2026-12-20'),
+    ])} />);
+    const olcek = screen.getByRole('group', { name: 'Ölçek' });
+    expect(within(olcek).getAllByRole('button').map((b) => b.textContent)).toEqual(['Bugün', 'Gün', 'Hafta', 'Ay', '']);
+    const tablo = () => screen.getByRole('table', { name: 'APQP zaman çizelgesi' });
+    fireEvent.click(screen.getByRole('button', { name: 'Geciken (1)' }));
+    expect(within(tablo()).queryByText('MSA')).toBeNull();
+    expect(within(tablo()).queryByText('Ön kontrol planı')).toBeNull();
+    expect(within(tablo()).getByText('Özel karakteristikler')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Kritik (2)' }));
+    expect(within(tablo()).getByText('Ön kontrol planı')).toBeTruthy();
+    expect(within(tablo()).queryByText('MSA')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Tümü' }));
+    expect(within(tablo()).getByText('MSA')).toBeTruthy();
+  });
+
+  it('4131: gecikme yoksa Kritik süzgeci kapalı', () => {
+    render(<ApqpGantt apqp={APQP} bugun="2026-11-30" yonetim={yonetim([gorev(5, 'MSA', 'Faz 4 · Doğrulama', '2026-12-10', '2026-12-20')])} />);
+    expect((screen.getByRole('button', { name: 'Kritik (0)' }) as HTMLButtonElement).disabled).toBe(true);
   });
 });

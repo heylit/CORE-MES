@@ -1,39 +1,73 @@
-import { useState } from 'react';
+import { useLayoutEffect, useRef, useState, type MutableRefObject } from 'react';
+import { Link } from 'react-router-dom';
 import type { ApqpCevabi } from '#paylasilan/sozlesme/projeler-apqp.ts';
 import type { ProjeYonetimiCevabi } from '#paylasilan/sozlesme/projeler.ts';
 import { Kart } from '../../ortak/arayuz/index.ts';
+import { ayIsaretleri, haftaIsaretleri } from '../../ortak/gantt/eksen.ts';
+import { okUcu, okYolu, type OkKutusu } from '../../ortak/gantt/ok-yolu.ts';
+import { OlcekSeridi } from '../../ortak/gantt/OlcekSeridi.tsx';
+import type { GanttOlcegi } from '../../ortak/gantt/olcek.ts';
 import { FAZ_ADLARI, KARAR_METNI, SART_METNI } from './apqp-gorunum.ts';
-import { ganttVerisi, haftaBaslari, konum, type GanttCubugu, type GanttFazi, type GanttGorevi, type GanttKapisi, type GanttVerisi } from './apqp-gantt.ts';
-import { tarihMetni } from './gosterim.ts';
+import { ganttVerisi, gunEkle, type GanttCubugu, type GanttFazi, type GanttGorevi, type GanttKapisi, type GanttVerisi } from './apqp-gantt.ts';
+import { gunFarki, tarihMetni } from './gosterim.ts';
+
+// 4131 (B): ölçekli Gantt. Plan ince çizgi, gerçekleşen çubuk; plandan bugüne taşan gecikme taralı; "önceki görev" bağı ok, en çok
+// geciken görevden başlayan zincir kırmızı. Ölçek şeridi, eksen ve ok ortak Gantt parçasındandır (4135). Salt okunur (3976 a):
+// tarih görev formundan değişir, görev adı görevin sayfasını açar. Telefonda (dar) çizelge yerine faz kartlı liste.
+
+type Olcek = Extract<GanttOlcegi, 'G' | 'H' | 'A'>;
+const OLCEKLER: readonly Olcek[] = ['G', 'H', 'A'];
+// Bir günün ekrandaki eni (px). Sığdır bu aralıkta kalır.
+const GUN_ENI: Record<Olcek, number> = { G: 28, H: 9, A: 3.2 };
+const EN_AZ = 2, EN_COK = 40;
+// Eksen, görevlerin dışında birkaç gün pay bırakır: ilk ve son çubuk kenara yapışmaz.
+const ON_PAY = 3, ARKA_PAY = 7;
+// Yazı enleri (px): ay adı, bugün etiketinin yarısı ve hafta tarihi; bundan dar yerde yazı çakışır.
+const AY_YAZISI = 72, BUGUN_YAZISI = 48, HAFTA_YAZISI = 44;
+type Suzgec = 'tumu' | 'gec' | 'kritik';
+const GOREV_YOLU = (id: number): string => `/proje-gorevlerim/${String(id)}`;
 
 const kisa = (t: string) => `${t.slice(8, 10)}.${t.slice(5, 7)}`;
-const yerlestir = (aralik: GanttCubugu, bas: string, bit?: string) => (el: HTMLElement | null) => {
+const enKucuk = (a: string, b: string): string => (a < b ? a : b);
+const enBuyuk = (a: string, b: string): string => (a > b ? a : b);
+const yakinOlcek = (en: number): Olcek => (en >= 18 ? 'G' : en >= 6 ? 'H' : 'A');
+
+interface Eksen { bas: string; gun: number; en: number }
+const x = (e: Eksen, t: string): number => (gunFarki(e.bas, t) ?? 0) * e.en;
+// Konum ve en ref ile --sol ve --en (px) olarak yazılır: satır içi stil lint'te yasak.
+const yerlestir = (e: Eksen, bas: string, bit: string = bas) => (el: HTMLElement | null) => {
   if (!el) return;
-  const k = konum(aralik, bas, bit);
-  el.style.setProperty('--sol', `${k.sol.toFixed(3)}%`);
-  el.style.setProperty('--en', `${k.en.toFixed(3)}%`);
+  el.style.setProperty('--sol', `${x(e, bas).toFixed(1)}px`);
+  el.style.setProperty('--en', `${Math.max(e.en, x(e, bit) - x(e, bas) + e.en).toFixed(1)}px`);
 };
 const doldur = (oran: number) => (el: HTMLElement | null) => { el?.style.setProperty('--oran', String(Math.min(1, Math.max(0, oran / 100)))); };
+const yuzde = (oran: number) => (el: HTMLElement | null) => { el?.style.setProperty('--oran', String(Math.min(1, Math.max(0, oran)))); };
 
-// Etiketli kapı yalnız kapı görevinin satırında (karar ve şart son günleri); faz başlığında yalnız elmas, yanında yüzde yazar.
+const gorevDurumu = (g: GanttGorevi): 'bitti' | 'gec' | 'surer' | 'bekler' => (g.bitti ? 'bitti' : g.gecikmeGun !== null ? 'gec' : g.baslamadi ? 'bekler' : 'surer');
+const durumMetni = (g: GanttGorevi): string =>
+  g.bitti ? 'Bitti' : g.gecikmeGun !== null ? `${String(g.gecikmeGun)} gün gecikti` : g.baslamadi ? 'Başlamadı' : `%${String(g.ilerleme)}`;
+const gorunur = (g: GanttGorevi, s: Suzgec): boolean => (s === 'gec' ? g.gecikmeGun !== null : s === 'kritik' ? g.kritik : true);
+
+// Etiketli kapı yalnız kapı görevinin satırında (karar ve şart son günleri); faz başlığında yalnız elmas.
 // sartNoktasi: kapalı fazın başlığında şart günleri kaybolmasın diye yalnız noktalar (yazısız) çizilir.
-function Kapi({ aralik, kapi, ad, etiketli = false, sartNoktasi = etiketli }: {
-  aralik: GanttCubugu; kapi: GanttKapisi; ad: string; etiketli?: boolean; sartNoktasi?: boolean;
+function Kapi({ e, kapi, ad, etiketli = false, sartNoktasi = etiketli, kimlik }: {
+  e: Eksen; kapi: GanttKapisi; ad: string; etiketli?: boolean; sartNoktasi?: boolean; kimlik?: number;
 }) {
   const karar = kapi.karar === null ? 'Karar yok' : KARAR_METNI[kapi.karar];
   return (
     <>
-      <span className="tc-apqp-g-kapi" data-karar={kapi.karar ?? 'yok'} ref={yerlestir(aralik, kapi.gun)} role="img" aria-label={`${ad}: ${karar}, ${tarihMetni(kapi.gun)}`} title={`${ad} · ${karar} · ${tarihMetni(kapi.gun)}`} />
+      <span className="tc-apqp-g-kapi" data-karar={kapi.karar ?? 'yok'} data-cubuk={kimlik} ref={yerlestir(e, kapi.gun)} role="img"
+        aria-label={`${ad}: ${karar}, ${tarihMetni(kapi.gun)}`} title={`${ad} · ${karar} · ${tarihMetni(kapi.gun)}`} />
       {etiketli && kapi.karar !== null && kapi.sartlar.length === 0 && (
-        <span className="tc-apqp-g-not tc-prj-soluk" ref={yerlestir(aralik, kapi.gun)} aria-hidden>{`${karar} · ${kisa(kapi.gun)}`}</span>
+        <span className="tc-apqp-g-not tc-prj-soluk" ref={yerlestir(e, kapi.gun)} aria-hidden>{`${karar} · ${kisa(kapi.gun)}`}</span>
       )}
       {sartNoktasi && kapi.sartlar.map((s, i) => (
-        <span key={`${s.gun}-${String(i)}`} className="tc-apqp-g-sart" data-durum={s.durum} ref={yerlestir(aralik, s.gun)} role="img"
+        <span key={`${s.gun}-${String(i)}`} className="tc-apqp-g-sart" data-durum={s.durum} ref={yerlestir(e, s.gun)} role="img"
           aria-label={`Şart son günü ${tarihMetni(s.gun)}, ${SART_METNI[s.durum]}: ${s.metin}`} title={`${s.metin} · son gün ${tarihMetni(s.gun)} · ${SART_METNI[s.durum]}`} />
       ))}
       {/* Yakın şart günleri üst üste binmesin: tek not son şartın sağında, bütün günleri sırayla yazar. */}
       {etiketli && kapi.sartlar.length > 0 && (
-        <span className="tc-apqp-g-not tc-prj-soluk" ref={yerlestir(aralik, kapi.sartlar.map((s) => s.gun).sort().at(-1) ?? kapi.gun)} aria-hidden>
+        <span className="tc-apqp-g-not tc-prj-soluk" ref={yerlestir(e, kapi.sartlar.map((s) => s.gun).sort().at(-1) ?? kapi.gun)} aria-hidden>
           {`Şart ${[...new Set(kapi.sartlar.map((s) => s.gun))].sort().map(kisa).join(' · ')}`}
         </span>
       )}
@@ -41,58 +75,75 @@ function Kapi({ aralik, kapi, ad, etiketli = false, sartNoktasi = etiketli }: {
   );
 }
 
-function Zemin({ aralik, haftalar, bugun }: { aralik: GanttCubugu; haftalar: string[]; bugun: string }) {
+function Zemin({ e, haftalar, bugun }: { e: Eksen; haftalar: string[]; bugun: string }) {
   return (
     <>
-      {haftalar.map((h) => <span key={h} className="tc-apqp-g-izgara" ref={yerlestir(aralik, h)} aria-hidden />)}
-      <span className="tc-apqp-g-bugun" ref={yerlestir(aralik, bugun)} aria-hidden />
+      {haftalar.map((h) => <span key={h} className="tc-apqp-g-izgara" ref={yerlestir(e, h)} aria-hidden />)}
+      <span className="tc-apqp-g-bugun" ref={yerlestir(e, bugun)} aria-hidden />
     </>
   );
 }
 
-function GorevSatiri({ g, aralik, haftalar, bugun }: { g: GanttGorevi; aralik: GanttCubugu; haftalar: string[]; bugun: string }) {
-  const durum = g.bitti ? 'Bitti' : g.gecikmeGun !== null ? `${String(g.gecikmeGun)} gün gecikti` : `%${String(g.ilerleme)}`;
+function GorevSatiri({ g, e, haftalar, bugun }: { g: GanttGorevi; e: Eksen; haftalar: string[]; bugun: string }) {
+  const durum = gorevDurumu(g);
+  // Geciken görevin gerçek çubuğu plan bitişinde durur; plan bitişinden bugüne kalan kısım taşmadır.
+  const bit = g.gecikmeGun !== null && !g.baslamadi ? enBuyuk(g.cubuk.bas, enKucuk(g.plan.bit, bugun)) : g.cubuk.bit;
+  const tasmaBas = gunEkle(g.plan.bit, 1);
   return (
-    <div className="tc-apqp-g-satir" role="row">
-      <div className="tc-apqp-g-ad" role="rowheader" title={g.sorumlu === null ? g.ad : `${g.ad} · ${g.sorumlu}`}><span>{g.ad}</span></div>
+    <div className="tc-apqp-g-satir" role="row" data-gec={g.gecikmeGun !== null ? '' : undefined}>
+      <div className="tc-apqp-g-ad" role="rowheader" title={g.sorumlu === null ? g.ad : `${g.ad} · ${g.sorumlu}`}>
+        <Link to={GOREV_YOLU(g.id)}>{g.ad}</Link>
+        {g.sorumlu !== null && <small className="tc-prj-soluk">{g.sorumlu}</small>}
+      </div>
       <div className="tc-apqp-g-zaman" role="cell">
-        <Zemin aralik={aralik} haftalar={haftalar} bugun={bugun} />
+        <Zemin e={e} haftalar={haftalar} bugun={bugun} />
         {g.kapi !== null
-          ? <Kapi aralik={aralik} kapi={g.kapi} ad={g.ad} etiketli />
+          ? <Kapi e={e} kapi={g.kapi} ad={g.ad} etiketli kimlik={g.id} />
           : (
-            <span className="tc-apqp-g-cubuk" data-durum={g.bitti ? 'bitti' : g.gecikmeGun !== null ? 'gec' : 'surer'} ref={yerlestir(aralik, g.cubuk.bas, g.cubuk.bit)}
-              role="img" aria-label={`${g.ad}: ${tarihMetni(g.cubuk.bas)} – ${tarihMetni(g.cubuk.bit)}, ${durum}`} title={`${tarihMetni(g.cubuk.bas)} – ${tarihMetni(g.cubuk.bit)} · ${durum}`}>
-              <i ref={doldur(g.ilerleme)} />
-            </span>
+            <>
+              <span className="tc-apqp-g-plan" ref={yerlestir(e, g.plan.bas, g.plan.bit)} aria-hidden title={`Plan ${tarihMetni(g.plan.bas)} – ${tarihMetni(g.plan.bit)}`} />
+              <span className="tc-apqp-g-cubuk" data-durum={durum} data-kritik={g.kritik ? '' : undefined} data-cubuk={g.id}
+                ref={yerlestir(e, g.cubuk.bas, g.baslamadi ? g.plan.bit : bit)} role="img"
+                aria-label={`${g.ad}: ${tarihMetni(g.cubuk.bas)} – ${tarihMetni(g.cubuk.bit)}, ${durumMetni(g)}${g.kritik ? ', kritik zincir' : ''}`}
+                title={`${g.ad} · plan ${tarihMetni(g.plan.bas)} – ${tarihMetni(g.plan.bit)} · ${durumMetni(g)}`}>
+                {durum !== 'bekler' && <i ref={doldur(g.ilerleme)} />}
+              </span>
+              {g.gecikmeGun !== null && tasmaBas <= bugun && (
+                <span className="tc-apqp-g-tasma" ref={yerlestir(e, tasmaBas, bugun)} aria-hidden title={`Plan bitişinden bugüne ${String(g.gecikmeGun)} gün`} />
+              )}
+            </>
           )}
-        {g.gecikmeGun !== null && g.kapi === null && (
-          <span className="tc-apqp-g-not tc-prj-gec" ref={yerlestir(aralik, g.cubuk.bit)}>{`+${String(g.gecikmeGun)} g gecikti`}</span>
+        {g.kapi === null && (g.gecikmeGun !== null || durum === 'surer') && (
+          <span className={`tc-apqp-g-not ${g.gecikmeGun !== null ? 'tc-prj-gec' : 'tc-prj-soluk'}`}
+            ref={yerlestir(e, g.gecikmeGun !== null ? enBuyuk(bugun, g.cubuk.bas) : g.cubuk.bit)}>
+            {g.gecikmeGun !== null ? `+${String(g.gecikmeGun)} g gecikti` : `%${String(g.ilerleme)}`}
+          </span>
         )}
       </div>
     </div>
   );
 }
 
-function FazBasligi({ f, acik, ac, aralik, haftalar, bugun }: {
-  f: GanttFazi; acik: boolean; ac: () => void; aralik: GanttCubugu; haftalar: string[]; bugun: string;
+function FazBasligi({ f, acik, ac, e, haftalar, bugun }: {
+  f: GanttFazi; acik: boolean; ac: () => void; e: Eksen; haftalar: string[]; bugun: string;
 }) {
   const kapiSatiriYok = !f.gorevler.some((g) => g.kapi !== null);
   return (
-    <div className="tc-apqp-g-satir tc-apqp-g-faz" role="row">
+    <div className="tc-apqp-g-satir tc-apqp-g-faz" role="row" data-gec={f.geciken > 0 ? '' : undefined}>
       <div className="tc-apqp-g-ad" role="rowheader">
         <button type="button" className="tc-apqp-g-ac" aria-expanded={acik} onClick={ac}>
-          <span aria-hidden>{acik ? '▾' : '▸'}</span><span>{f.ad}</span>
+          <span aria-hidden>{acik ? '▾' : '▸'}</span><span title={f.ad}>{f.ad}</span>
         </button>
+        {f.ilerleme !== null && (
+          <small className="tc-prj-soluk">{`%${String(f.ilerleme)}`}{f.geciken > 0 && <b className="tc-prj-gec">{` · ${String(f.geciken)} geç`}</b>}</small>
+        )}
       </div>
       <div className="tc-apqp-g-zaman" role="cell">
-        <Zemin aralik={aralik} haftalar={haftalar} bugun={bugun} />
-        {f.cubuk !== null && <span className="tc-apqp-g-ozet" ref={yerlestir(aralik, f.cubuk.bas, f.cubuk.bit)} aria-hidden />}
+        <Zemin e={e} haftalar={haftalar} bugun={bugun} />
+        {f.cubuk !== null && <span className="tc-apqp-g-ozet" ref={yerlestir(e, f.cubuk.bas, f.cubuk.bit)} aria-hidden />}
         {/* 4025 B1: fazda kapı görevi satırı yoksa (görevsiz ya da hepsi iptal) kapı ve şartlar başlıkta etiketiyle çizilir. */}
         {f.kapi !== null && (
-          <Kapi aralik={aralik} kapi={f.kapi} ad={`Kapı ${String(f.faz)}`} etiketli={kapiSatiriYok} sartNoktasi={!acik || kapiSatiriYok} />
-        )}
-        {f.ilerleme !== null && f.cubuk !== null && (
-          <span className="tc-apqp-g-not tc-prj-soluk" ref={yerlestir(aralik, f.kapi !== null && f.kapi.gun > f.cubuk.bit ? f.kapi.gun : f.cubuk.bit)}>{`%${String(f.ilerleme)}`}</span>
+          <Kapi e={e} kapi={f.kapi} ad={`Kapı ${String(f.faz)}`} etiketli={kapiSatiriYok} sartNoktasi={!acik || kapiSatiriYok} />
         )}
       </div>
     </div>
@@ -107,14 +158,54 @@ function bosIleti(v: GanttVerisi): string {
   return 'Bu projede tarihli görev yok. Görevler dağıtılınca zaman çizelgesi burada görünür.';
 }
 
-// 3976 a: faz gruplu Gantt; telefonda bitmiş fazlar kapalı açılır. Salt okunur: tarih görev formundan değişir.
+const darMi = (): boolean => typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(max-width: 599px)').matches;
+const telefonMu = (): boolean => typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(max-width: 767px)').matches;
+
 export function ApqpGantt({ apqp, yonetim, bugun }: { apqp: ApqpCevabi; yonetim: ProjeYonetimiCevabi; bugun: string }) {
   const v = ganttVerisi(apqp, yonetim.gorevler, yonetim.kilometreTaslari, bugun);
-  const dar = typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(max-width: 767px)').matches;
-  const [kapali, kapaliYaz] = useState<ReadonlySet<string>>(() => new Set(dar ? v.fazlar.filter((f) => f.bitti).map((f) => f.ad) : []));
+  const [kapali, kapaliYaz] = useState<ReadonlySet<string>>(() => new Set(telefonMu() ? v.fazlar.filter((f) => f.bitti).map((f) => f.ad) : []));
+  const [olcek, olcekYaz] = useState<Olcek>('H');
+  const [gunEni, gunEniYaz] = useState(GUN_ENI.H);
+  const [suzgec, suzgecYaz] = useState<Suzgec>('tumu');
+  const [dar] = useState(darMi);
+  const [alan, alanYaz] = useState(0);
+  const kaydirici = useRef<HTMLDivElement | null>(null);
   const ac = (ad: string) => { kapaliYaz((k) => { const y = new Set(k); if (y.has(ad)) y.delete(ad); else y.add(ad); return y; }); };
-  const aralik = v.aralik;
   const faz = FAZ_ADLARI[v.siradakiFaz - 1] ?? '';
+  const aralik = v.aralik;
+  const e: Eksen | null = aralik === null ? null : (() => {
+    const bas = gunEkle(aralik.bas, -ON_PAY), bit = gunEkle(aralik.bit, ARKA_PAY);
+    // Kısa projede eksen sağa doğru görünür alanı doldurur; ölçek değişmez.
+    return { bas, gun: Math.max((gunFarki(bas, bit) ?? 0) + 1, Math.ceil(alan / gunEni)), en: gunEni };
+  })();
+  useLayoutEffect(() => {
+    const olc = () => {
+      const el = kaydirici.current;
+      if (!el) return;
+      const adEn = el.querySelector<HTMLElement>('.tc-apqp-g-ad')?.offsetWidth ?? 0;
+      const yeni = Math.max(0, el.clientWidth - adEn);
+      alanYaz((eski) => (Math.abs(eski - yeni) < 1 ? eski : yeni));
+    };
+    olc();
+    const el = kaydirici.current;
+    if (el === null || typeof ResizeObserver === 'undefined') return;
+    const izle = new ResizeObserver(olc);
+    izle.observe(el);
+    return () => { izle.disconnect(); };
+  }, [dar]);
+  const bugunGit = () => {
+    const el = kaydirici.current;
+    if (!el || e === null) return;
+    const adEn = el.querySelector<HTMLElement>('.tc-apqp-g-ad')?.offsetWidth ?? 0;
+    el.scrollLeft = Math.max(0, x(e, bugun) - (el.clientWidth - adEn) / 3);
+  };
+  const sigdir = () => {
+    const el = kaydirici.current;
+    if (!el || e === null) return;
+    const adEn = el.querySelector<HTMLElement>('.tc-apqp-g-ad')?.offsetWidth ?? 0;
+    const en = Math.min(EN_COK, Math.max(EN_AZ, (el.clientWidth - adEn) / e.gun));
+    gunEniYaz(en); olcekYaz(yakinOlcek(en));
+  };
 
   return (
     <Kart baslik="APQP zaman çizelgesi" simge="gantt">
@@ -125,16 +216,34 @@ export function ApqpGantt({ apqp, yonetim, bugun }: { apqp: ApqpCevabi; yonetim:
           <dd className={v.enBuyukGecikme > 0 ? 'tc-prj-gec' : undefined}>{v.tahminiBitis === null ? '—' : <><span>{tarihMetni(v.tahminiBitis)}</span>{v.enBuyukGecikme > 0 && <> · <span>{`+${String(v.enBuyukGecikme)} g`}</span></>}</>}</dd></div>
         <div><dt>Geciken görev</dt><dd className={v.geciken > 0 ? 'tc-prj-gec' : undefined}>{String(v.geciken)}</dd></div>
       </dl>
-      {aralik === null
+      {aralik === null || e === null
         ? <p className="tc-prj-soluk">{bosIleti(v)}</p>
         : (
-          <GanttGovdesi v={v.fazlar} aralik={aralik} bugun={bugun} kapali={kapali} ac={ac} ilkIsaret={v.gorevSayisi === v.iptalSayisi ? ilkIsaret(v.fazlar) : null} />
+          <>
+            <div className="tc-apqp-g-arac">
+              {!dar && (
+                <OlcekSeridi olcek={olcek} olcekler={OLCEKLER} sec={(o) => { const k = o as Olcek; olcekYaz(k); gunEniYaz(GUN_ENI[k]); }} bugun={bugunGit} sigdir={sigdir} />
+              )}
+              <span className="tc-gantt-olcek" role="group" aria-label="Süzgeç">
+                {([['tumu', 'Tümü'], ['gec', `Geciken (${String(v.geciken)})`], ['kritik', `Kritik (${String(v.kritikSayisi)})`]] as const).map(([k, ad]) => (
+                  <button type="button" key={k} aria-pressed={suzgec === k} disabled={k === 'kritik' && v.kritikSayisi === 0} onClick={() => { suzgecYaz(k); }}>{ad}</button>
+                ))}
+              </span>
+            </div>
+            {dar
+              ? <GanttListesi v={v} bugun={bugun} kapali={kapali} ac={ac} suzgec={suzgec} />
+              : <GanttGovdesi v={v.fazlar} e={e} bugun={bugun} kapali={kapali} ac={ac} suzgec={suzgec} kaydirici={kaydirici}
+                  ilkIsaret={v.gorevSayisi === v.iptalSayisi ? ilkIsaret(v.fazlar) : null} />}
+          </>
         )}
       {yonetim.gizliGorevVar && <p className="tc-prj-soluk">Görme yetkiniz olmayan görevler çizelgede yok.</p>}
       <ul className="tc-apqp-g-lejant" aria-label="Açıklama">
         <li><span className="tc-apqp-g-ornek" data-durum="bitti" />Bitti</li>
-        <li><span className="tc-apqp-g-ornek" data-durum="surer" />Plan ve süren (dolu kısım ilerleme)</li>
-        <li><span className="tc-apqp-g-ornek" data-durum="gec" />Gecikti</li>
+        <li><span className="tc-apqp-g-ornek" data-durum="surer" />Süren (dolu kısım ilerleme)</li>
+        <li><span className="tc-apqp-g-ornek" data-durum="bekler" />Başlamadı</li>
+        <li><span className="tc-apqp-g-ornek-plan" />Plan</li>
+        <li><span className="tc-apqp-g-ornek-tasma" />Plandan taşan gecikme</li>
+        {v.kritikSayisi > 0 && <li><span className="tc-apqp-g-ornek" data-durum="surer" data-kritik="" />Kritik zincir: en çok gecikenden etkilenenler</li>}
         <li><span className="tc-apqp-g-ornek-kapi" />Kapı: yeşil geç, sarı şartlı, kırmızı dur, boş karar yok</li>
         <li><span className="tc-apqp-g-ornek-sart" />Şart son günü: turuncu açık, yeşil tamam, kırmızı gecikti</li>
         <li><span className="tc-apqp-g-ornek-bugun" />Bugün</li>
@@ -143,58 +252,144 @@ export function ApqpGantt({ apqp, yonetim, bugun }: { apqp: ApqpCevabi; yonetim:
   );
 }
 
-// 4025: görevsiz çizelgede yalnız kapı ve şart işaretleri var; telefonda ilk açılışta en erkeni (çoğu kez geciken şart) görünmeli.
+// 4025: görevsiz çizelgede yalnız kapı ve şart işaretleri var; ilk açılışta en erkeni (çoğu kez geciken şart) görünmeli.
 function ilkIsaret(fazlar: GanttFazi[]): string | null {
   return fazlar.flatMap((f) => (f.kapi === null ? [] : [f.kapi.gun, ...f.kapi.sartlar.map((s) => s.gun)])).sort()[0] ?? null;
 }
 
-function GanttGovdesi({ v, aralik, bugun, kapali, ac, ilkIsaret: erken }: {
-  v: GanttFazi[]; aralik: GanttCubugu; bugun: string; kapali: ReadonlySet<string>; ac: (ad: string) => void; ilkIsaret: string | null;
+interface Ok { d: string; uc: string; kritik: boolean }
+
+function GanttGovdesi({ v, e, bugun, kapali, ac, suzgec, kaydirici, ilkIsaret: erken }: {
+  v: GanttFazi[]; e: Eksen; bugun: string; kapali: ReadonlySet<string>; ac: (ad: string) => void; suzgec: Suzgec;
+  kaydirici: MutableRefObject<HTMLDivElement | null>; ilkIsaret: string | null;
 }) {
-  const haftalar = haftaBaslari(aralik);
-  const gunSayisi = Math.round((Date.parse(`${aralik.bit}T00:00:00Z`) - Date.parse(`${aralik.bas}T00:00:00Z`)) / 864e5) + 1;
-  const kaydir = (el: HTMLDivElement | null) => {
-    if (!el) return;
-    el.style.setProperty('--gun', String(gunSayisi));
-    const kayar = el.scrollWidth > el.clientWidth + 1;
-    el.parentElement?.toggleAttribute('data-kayar', kayar);
-    if (el.dataset.kaydi === undefined && kayar) {
-      el.dataset.kaydi = '1';
-      const k = konum(aralik, bugun);
-      // Bugün görünen zaman alanının sol ucuna yakın açılır: gelecek sağda görünür kalır.
-      const adEn = el.querySelector<HTMLElement>('.tc-apqp-g-ad')?.offsetWidth ?? 0;
-      const bugunX = (k.sol / 100) * (el.scrollWidth - adEn);
-      const gorunen = el.clientWidth - adEn;
-      const rozetPayi = el.querySelector<HTMLElement>('.tc-apqp-g-bugun-et')?.offsetWidth ?? 0;
-      let hedef = bugunX > gorunen * 0.6 ? Math.max(0, bugunX - Math.max(gorunen / 3, rozetPayi / 2 + 8)) : 0;
-      if (erken !== null && erken < bugun) hedef = Math.min(hedef, Math.max(0, (konum(aralik, erken).sol / 100) * (el.scrollWidth - adEn) - 16));
-      if (hedef > 0) el.scrollLeft = hedef;
+  // Eksenin başındaki yarım hafta (beş günden kısa) yazılmaz; yazısı bir sonraki pazartesininkiyle çakışır.
+  const haftalar = haftaIsaretleri(e.bas, e.gun, e.en / 24).filter((h, i) => i > 0 || h.en >= 5 * e.en).map((h) => h.tarih);
+  // Yarım ay ve bugün etiketinin altında kalan hafta yazısı gösterilmez (çizgisi kalır).
+  const aylar = ayIsaretleri(e.bas, e.gun, e.en / 24).filter((a, i) => i > 0 || a.en >= AY_YAZISI);
+  // Hafta yazısı yalnız haftalar arası yazıya yetiyorsa (Ay ölçeğinde yazılmaz) ve kutusu bugün etiketine değmiyorsa yazılır; çizgisi kalır.
+  const bugunOrta = x(e, bugun) + e.en / 2;
+  const haftaYazilari = 7 * e.en < HAFTA_YAZISI ? [] : haftalar.filter((h) => x(e, h) + HAFTA_YAZISI <= bugunOrta - BUGUN_YAZISI || x(e, h) >= bugunOrta + BUGUN_YAZISI);
+  const icerik = useRef<HTMLDivElement | null>(null);
+  const [oklar, oklarYaz] = useState<readonly Ok[]>([]);
+  const kayan = useRef(false);
+  const gorevler = v.flatMap((f) => f.gorevler);
+  // Oklar çizimden sonra çubukların gerçek yerinden kurulur (satır yüksekliği yazı boyuyla değişir).
+  useLayoutEffect(() => {
+    const kok = icerik.current;
+    if (!kok) return;
+    const ana = kok.getBoundingClientRect();
+    const kutu = (id: number): OkKutusu | null => {
+      const el = kok.querySelector<HTMLElement>(`[data-cubuk="${String(id)}"]`);
+      const satir = el?.closest<HTMLElement>('[role="row"]');
+      if (!el || !satir) return null;
+      const r = el.getBoundingClientRect();
+      return { x1: r.left - ana.left, x2: r.right - ana.left, y: r.top - ana.top + r.height / 2, h: r.height, satir: satir.offsetHeight };
+    };
+    const yeni: Ok[] = [];
+    for (const g of gorevler) {
+      if (g.onceki === null) continue;
+      const a = kutu(g.onceki), b = kutu(g.id);
+      if (a === null || b === null) continue;
+      const onceki = gorevler.find((o) => o.id === g.onceki);
+      yeni.push({ d: okYolu(a, b, 'b'), uc: okUcu(b), kritik: g.kritik && onceki?.kritik === true });
     }
-  };
+    const anahtar = (l: readonly Ok[]) => l.map((o) => o.d).join('|');
+    oklarYaz((eski) => (anahtar(eski) === anahtar(yeni) ? eski : yeni));
+  });
+  // Açılışta bugün görünen zaman alanının sol üçte birinde durur; görevsiz çizelgede en erken işaret görünür.
+  useLayoutEffect(() => {
+    const el = kaydirici.current;
+    if (!el || kayan.current || el.scrollWidth <= el.clientWidth + 1) return;
+    kayan.current = true;
+    const adEn = el.querySelector<HTMLElement>('.tc-apqp-g-ad')?.offsetWidth ?? 0;
+    let hedef = Math.max(0, x(e, bugun) - (el.clientWidth - adEn) / 3);
+    if (erken !== null && erken < bugun) hedef = Math.min(hedef, Math.max(0, x(e, erken) - 16));
+    el.scrollLeft = hedef;
+  });
+  const zEn = (el: HTMLDivElement | null) => { el?.style.setProperty('--zaman-en', `${String(Math.round(e.gun * e.en))}px`); };
   return (
     <div className="tc-apqp-g-kap">
-    <div className="tc-apqp-g" ref={kaydir} role="table" aria-label="APQP zaman çizelgesi" tabIndex={0}>
-      <div className="tc-apqp-g-satir tc-apqp-g-eksen" role="row">
-        <div className="tc-apqp-g-ad tc-prj-soluk" role="columnheader">Faz / görev</div>
-        <div className="tc-apqp-g-zaman" role="columnheader">
-          {haftalar.map((h) => <span key={h} className="tc-apqp-g-hafta" ref={yerlestir(aralik, h)}>{kisa(h)}</span>)}
-          <span className="tc-apqp-g-bugun-et" ref={yerlestir(aralik, bugun)}>{`Bugün ${kisa(bugun)}`}</span>
+      <div className="tc-apqp-g" ref={(el) => { kaydirici.current = el; }} role="table" aria-label="APQP zaman çizelgesi" tabIndex={0}>
+        <div className="tc-apqp-g-ic" ref={(el) => { icerik.current = el; zEn(el); }}>
+          <div className="tc-apqp-g-satir tc-apqp-g-eksen" role="row">
+            <div className="tc-apqp-g-ad tc-prj-soluk" role="columnheader">Faz / görev · sorumlu</div>
+            <div className="tc-apqp-g-zaman" role="columnheader">
+              {aylar.map((a) => <span key={a.tarih} className="tc-apqp-g-ay" ref={yerlestir(e, a.tarih)}>{AY_ADI[Number(a.tarih.slice(5, 7)) - 1]} {a.tarih.slice(0, 4)}</span>)}
+              {haftaYazilari.map((h) => <span key={h} className="tc-apqp-g-hafta" ref={yerlestir(e, h)}>{kisa(h)}</span>)}
+              <span className="tc-apqp-g-bugun-et" ref={yerlestir(e, bugun)}>{`Bugün ${kisa(bugun)}`}</span>
+            </div>
+          </div>
+          {v.map((f) => {
+            const gorunen = f.gorevler.filter((g) => gorunur(g, suzgec));
+            if (suzgec !== 'tumu' && gorunen.length === 0) return null;
+            const acik = suzgec !== 'tumu' || !kapali.has(f.ad);
+            return (
+              <div key={f.ad} role="rowgroup">
+                <FazBasligi f={f} acik={acik} ac={() => { ac(f.ad); }} e={e} haftalar={haftalar} bugun={bugun} />
+                {acik && gorunen.map((g) => <GorevSatiri key={g.id} g={g} e={e} haftalar={haftalar} bugun={bugun} />)}
+                {acik && f.gorevler.length === 0 && (
+                  <div className="tc-apqp-g-satir" role="row"><div className="tc-apqp-g-ad tc-prj-soluk" role="cell">Bu fazda görev yok</div><div className="tc-apqp-g-zaman" role="cell" /></div>
+                )}
+              </div>
+            );
+          })}
+          <svg className="tc-apqp-g-oklar" aria-hidden>
+            {oklar.map((o, i) => (
+              <g key={String(i)} data-kritik={o.kritik ? '' : undefined}><path d={o.d} /><path d={o.uc} className="tc-apqp-g-ok-ucu" /></g>
+            ))}
+          </svg>
         </div>
       </div>
-      {v.map((f) => {
-        const acik = !kapali.has(f.ad);
+      <p className="tc-apqp-g-ipucu tc-prj-soluk">Çizelge yana kayar: ileri tarihler sağda. Görev adı görevin sayfasını açar.</p>
+    </div>
+  );
+}
+
+const AY_ADI = ['Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran', 'Temmuz', 'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık'] as const;
+
+// Telefonda çizelge yerine faz kartlı liste: görev, durum, plan tarihi, sorumlu ve projenin tamamına göre mini çubuk.
+function GanttListesi({ v, bugun, kapali, ac, suzgec }: {
+  v: GanttVerisi; bugun: string; kapali: ReadonlySet<string>; ac: (ad: string) => void; suzgec: Suzgec;
+}) {
+  const ar: GanttCubugu = v.aralik ?? { bas: bugun, bit: bugun };
+  const toplam = (gunFarki(ar.bas, ar.bit) ?? 0) + 1;
+  const oran = (t: string) => (gunFarki(ar.bas, t) ?? 0) / toplam;
+  return (
+    <div className="tc-apqp-gl" role="table" aria-label="APQP zaman çizelgesi">
+      {v.fazlar.map((f) => {
+        const gorunen = f.gorevler.filter((g) => gorunur(g, suzgec));
+        if (suzgec !== 'tumu' && gorunen.length === 0) return null;
+        const acik = suzgec !== 'tumu' || !kapali.has(f.ad);
         return (
-          <div key={f.ad} role="rowgroup">
-            <FazBasligi f={f} acik={acik} ac={() => { ac(f.ad); }} aralik={aralik} haftalar={haftalar} bugun={bugun} />
-            {acik && f.gorevler.map((g) => <GorevSatiri key={g.id} g={g} aralik={aralik} haftalar={haftalar} bugun={bugun} />)}
-            {acik && f.gorevler.length === 0 && (
-              <div className="tc-apqp-g-satir" role="row"><div className="tc-apqp-g-ad tc-prj-soluk" role="cell">Bu fazda görev yok</div><div className="tc-apqp-g-zaman" role="cell" /></div>
-            )}
+          <div key={f.ad} className="tc-apqp-gl-faz" role="rowgroup">
+            <div role="row" className="tc-apqp-gl-bas">
+              <div role="rowheader">
+                <button type="button" className="tc-apqp-g-ac" aria-expanded={acik} onClick={() => { ac(f.ad); }}>
+                  <span aria-hidden>{acik ? '▾' : '▸'}</span><span title={f.ad}>{f.ad}</span>
+                </button>
+              </div>
+              <div role="cell" className="tc-prj-soluk">{f.geciken > 0 ? <b className="tc-prj-gec">{`${String(f.geciken)} geç`}</b> : `${String(f.gorevler.length)} görev`}</div>
+            </div>
+            {acik && gorunen.map((g) => {
+              const durum = gorevDurumu(g);
+              return (
+                <div key={g.id} role="row" className="tc-apqp-gl-gorev" data-gec={g.gecikmeGun !== null ? '' : undefined}>
+                  <div role="rowheader"><Link to={GOREV_YOLU(g.id)}>{g.ad}</Link></div>
+                  <div role="cell"><span className="tc-apqp-gl-rozet" data-durum={durum}>{durumMetni(g)}</span>{g.kritik && <span className="tc-apqp-gl-rozet" data-kritik="">Kritik</span>}</div>
+                  <div role="cell" className="tc-apqp-gl-tarih tc-prj-soluk">
+                    {`${tarihMetni(g.plan.bas)} – ${tarihMetni(g.plan.bit)}${g.sorumlu === null ? '' : ` · ${g.sorumlu}`}`}
+                  </div>
+                  <div role="cell" className="tc-apqp-gl-mini" aria-hidden>
+                    <i data-durum={durum} ref={(el) => { yuzde(oran(g.plan.bas))(el); el?.style.setProperty('--boy', String(Math.max(0.015, oran(gunEkle(g.plan.bit, 1)) - oran(g.plan.bas)))); }} />
+                    <b ref={yuzde(oran(bugun))} />
+                  </div>
+                </div>
+              );
+            })}
           </div>
         );
       })}
-    </div>
-    <p className="tc-apqp-g-ipucu tc-prj-soluk">Çizelge yana kayar: ileri tarihler sağda.</p>
     </div>
   );
 }

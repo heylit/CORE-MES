@@ -15,6 +15,8 @@ export interface GanttKapisi { gun: string; karar: KapiKarari | null; sartlar: G
 export interface GanttGorevi {
   id: number; ad: string; sorumlu: string | null; cubuk: GanttCubugu; ilerleme: number; bitti: boolean;
   gecikmeGun: number | null; kapi: GanttKapisi | null;
+  // 4131: plan çubuğu gerçekleşenden ayrı çizilir (geç başlayan görev planını kaybetmez); onceki bağ oku, kritik gecikme zinciridir.
+  plan: GanttCubugu; baslamadi: boolean; onceki: number | null; kritik: boolean;
 }
 export interface GanttFazi {
   faz: number | null; ad: string; cubuk: GanttCubugu | null; ilerleme: number | null; bitti: boolean; geciken: number;
@@ -22,7 +24,7 @@ export interface GanttFazi {
 }
 export interface GanttVerisi {
   fazlar: GanttFazi[]; aralik: GanttCubugu | null; planBitis: string | null; tahminiBitis: string | null; enBuyukGecikme: number;
-  geciken: number; siradakiFaz: number;
+  geciken: number; siradakiFaz: number; kritikSayisi: number;
   // 4025 B3: çizelge boşken iletinin nedeni (görev hiç yok ya da hepsi iptal).
   gorevSayisi: number; iptalSayisi: number;
 }
@@ -64,7 +66,8 @@ export function ganttVerisi(apqp: ApqpCevabi, gorevler: Gorev[], taslar: Tas[], 
     const gec = !bitti && bugun > g.planBitis ? gunFarki(g.planBitis, bugun) : null;
     return {
       id: g.id, ad: g.ad, sorumlu: g.sorumluAd ?? g.yapanRolAd, cubuk: gorevCubugu(g, bugun), ilerleme: bitti ? 100 : g.ilerleme, bitti,
-      gecikmeGun: gec, kapi,
+      gecikmeGun: gec, kapi, plan: { bas: g.planBaslangic, bit: g.planBitis }, baslamadi: !bitti && g.gercekBaslangic === null,
+      onceki: g.oncekiGorevId, kritik: false,
     };
   };
   const ozet = (gs: GanttGorevi[], hamlar: Gorev[]): Pick<GanttFazi, 'cubuk' | 'ilerleme' | 'bitti' | 'geciken'> => {
@@ -93,9 +96,11 @@ export function ganttVerisi(apqp: ApqpCevabi, gorevler: Gorev[], taslar: Tas[], 
     fazlar.push({ faz: null, ad: 'Diğer görevler', ...ozet(gs, digerHam), kapi: null, gorevler: gs });
   }
   const tumGorevler = fazlar.flatMap((f) => f.gorevler);
+  const kritik = kritikZincir(tumGorevler);
+  for (const g of tumGorevler) g.kritik = kritik.has(g.id);
   const kapiGunleri = fazlar.flatMap((f) => (f.kapi === null ? [] : [f.kapi.gun, ...f.kapi.sartlar.map((s) => s.gun)]));
-  const bas = enKucuk([...tumGorevler.map((g) => g.cubuk.bas), ...kapiGunleri]);
-  const bit = enBuyuk([...tumGorevler.map((g) => g.cubuk.bit), ...kapiGunleri]);
+  const bas = enKucuk([...tumGorevler.flatMap((g) => [g.cubuk.bas, g.plan.bas]), ...kapiGunleri]);
+  const bit = enBuyuk([...tumGorevler.flatMap((g) => [g.cubuk.bit, g.plan.bit]), ...kapiGunleri]);
   const planBitis = enBuyuk(etkin.map((g) => g.planBitis));
   const enBuyukGecikme = tumGorevler.reduce((m, g) => Math.max(m, g.gecikmeGun ?? 0), 0);
   // Tahmin: açık en büyük gecikme kalan işi aynı gün kadar kaydırır (bağımlılık zinciri hesaplanmaz).
@@ -106,9 +111,25 @@ export function ganttVerisi(apqp: ApqpCevabi, gorevler: Gorev[], taslar: Tas[], 
     aralik: bas === null || bit === null ? null : { bas: enKucuk([bas, bugun]) ?? bas, bit: enBuyuk([bit, bugun]) ?? bit },
     planBitis, tahminiBitis, enBuyukGecikme,
     geciken: tumGorevler.filter((g) => g.gecikmeGun !== null).length,
-    siradakiFaz: Math.min((apqp.apqp?.gecilenFaz ?? 0) + 1, FAZ_ADLARI.length),
+    siradakiFaz: Math.min((apqp.apqp?.gecilenFaz ?? 0) + 1, FAZ_ADLARI.length), kritikSayisi: kritik.size,
     gorevSayisi: gorevler.length, iptalSayisi: gorevler.length - etkin.length,
   };
+}
+
+// 4131: kritik zincir en çok geciken açık görevden (eşitlikte küçük kimlik) başlar ve "önceki görev" bağıyla ardılları izler: o gecikme
+// bunların hepsini iter. Gecikme yoksa zincir yoktur. Döngülü bağ (veride olmamalı) ikinci kez ziyaret edilmez.
+export function kritikZincir(gorevler: readonly Pick<GanttGorevi, 'id' | 'gecikmeGun' | 'onceki' | 'bitti'>[]): ReadonlySet<number> {
+  const bas = gorevler.filter((g) => g.gecikmeGun !== null && !g.bitti).sort((a, b) => (b.gecikmeGun ?? 0) - (a.gecikmeGun ?? 0) || a.id - b.id)[0];
+  const zincir = new Set<number>();
+  if (bas === undefined) return zincir;
+  const sira = [bas.id];
+  while (sira.length > 0) {
+    const id = sira.pop() as number;
+    if (zincir.has(id)) continue;
+    zincir.add(id);
+    for (const g of gorevler) if (g.onceki === id && !g.bitti) sira.push(g.id);
+  }
+  return zincir;
 }
 
 export function gunEkle(tarih: string, gun: number): string {

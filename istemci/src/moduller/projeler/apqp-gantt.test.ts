@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { ApqpCevabi } from '#paylasilan/sozlesme/projeler-apqp.ts';
 import type { ProjeYonetimiCevabi } from '#paylasilan/sozlesme/projeler.ts';
-import { ganttVerisi, gorevCubugu, gorevFazi, haftaBaslari, konum } from './apqp-gantt.ts';
+import { ganttVerisi, gorevCubugu, gorevFazi, haftaBaslari, konum, kritikZincir } from './apqp-gantt.ts';
 
 type Gorev = ProjeYonetimiCevabi['gorevler'][number];
 type Tas = ProjeYonetimiCevabi['kilometreTaslari'][number];
@@ -164,5 +164,40 @@ describe('APQP Gantt görevsiz kapı ve şart çizimi (4025 B)', () => {
     const bos = ganttVerisi(apqp(), [gorev(1, 'a', null, '2026-11-01', '2026-11-02', { durum: 'iptal' }), gorev(2, 'b', null, '2026-11-01', '2026-11-02', { durum: 'iptal' })], [], BUGUN);
     expect(bos.aralik).toBeNull();
     expect([bos.gorevSayisi, bos.iptalSayisi]).toEqual([2, 2]);
+  });
+
+  it('4131: plan çubuğu gerçekleşenden ayrı kalır; geç başlayan görev planını kaybetmez', () => {
+    const v = ganttVerisi(apqp(), [
+      gorev(1, 'Özel karakteristikler', 'Faz 2 · Resim', '2026-11-01', '2026-11-19', { gercekBaslangic: '2026-11-03', ilerleme: 60 }),
+      gorev(2, 'Ön kontrol planı', 'Faz 3 · Proses', '2026-12-06', '2026-12-26'),
+    ], [], BUGUN);
+    const [a, b] = v.fazlar.flatMap((f) => f.gorevler);
+    expect(a).toMatchObject({ plan: { bas: '2026-11-01', bit: '2026-11-19' }, cubuk: { bas: '2026-11-03', bit: BUGUN }, gecikmeGun: 11, baslamadi: false });
+    expect(b).toMatchObject({ plan: { bas: '2026-12-06', bit: '2026-12-26' }, baslamadi: true, gecikmeGun: null });
+    // Eksen planı da kapsar: gerçekleşenden önce başlayan plan çizelgenin dışında kalmaz.
+    expect(v.aralik?.bas).toBe('2026-11-01');
+  });
+
+  it('4131: kritik zincir en çok geciken açık görevden ardıllarına uzar; bitmiş ardıl ve ilgisiz görev girmez', () => {
+    const v = ganttVerisi(apqp(), [
+      gorev(1, 'Az geciken', 'Faz 2 · Resim', '2026-11-01', '2026-11-28', { gercekBaslangic: '2026-11-02' }),
+      gorev(2, 'Çok geciken', 'Faz 2 · Resim', '2026-11-01', '2026-11-19', { gercekBaslangic: '2026-11-02' }),
+      gorev(3, 'Ardıl', 'Faz 3 · Proses', '2026-12-06', '2026-12-26', { oncekiGorevId: 2 }),
+      gorev(4, 'Ardılın ardılı', 'Faz 4 · Doğrulama', '2026-12-28', '2027-01-10', { oncekiGorevId: 3 }),
+      gorev(5, 'Bitmiş ardıl', 'Faz 3 · Proses', '2026-11-20', '2026-11-22', { oncekiGorevId: 2, durum: 'bitti', gercekBaslangic: '2026-11-20', gercekBitis: '2026-11-22' }),
+      gorev(6, 'İlgisiz', 'Faz 3 · Proses', '2026-12-06', '2026-12-26', { oncekiGorevId: 1 }),
+    ], [], BUGUN);
+    const kritik = v.fazlar.flatMap((f) => f.gorevler).filter((g) => g.kritik).map((g) => g.id).sort();
+    expect(kritik).toEqual([2, 3, 4]);
+    expect(v.kritikSayisi).toBe(3);
+  });
+
+  it('4131: gecikme yoksa kritik zincir boştur; döngülü bağ sonsuz dönmez', () => {
+    expect(kritikZincir([{ id: 1, gecikmeGun: null, onceki: null, bitti: false }]).size).toBe(0);
+    const z = kritikZincir([
+      { id: 1, gecikmeGun: 3, onceki: 2, bitti: false },
+      { id: 2, gecikmeGun: null, onceki: 1, bitti: false },
+    ]);
+    expect([...z].sort()).toEqual([1, 2]);
   });
 });
