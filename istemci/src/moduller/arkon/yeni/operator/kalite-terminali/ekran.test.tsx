@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -149,6 +149,7 @@ describe('kalite terminali formu (2196-2 a)', () => {
     const [ilk, ikinci] = screen.getAllByRole('radiogroup', { name: /Tezgah temiz|Takım ömrü uygun/ });
     fireEvent.click(within(ilk!).getByRole('radio', { name: /Evet/ }));
     fireEvent.click(within(ikinci!).getByRole('radio', { name: /Hayır/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Çap: boş/ }));
     for (const t of ['2', '4']) tus('Çap', t);
     fireEvent.click(screen.getByRole('button', { name: /Boy: boş/ }));
     tus('Boy', '9');
@@ -161,8 +162,10 @@ describe('kalite terminali formu (2196-2 a)', () => {
     expect(await screen.findByRole('button', { name: /Onaya gönder/ })).toBeTruthy();
   });
 
-  it('tuş takımı yalnız seçili sayı alanının altındadır; başka alana dokununca oraya geçer', async () => {
+  it('tuş takımı baştan kapalıdır; yalnız dokunulan sayı alanının altında açılır, başka alana dokununca oraya geçer', async () => {
     await akisAc();
+    expect(screen.queryAllByRole('group', { name: /tuşları$/ })).toHaveLength(0);
+    fireEvent.click(screen.getByRole('button', { name: /Çap: boş/ }));
     expect(screen.getAllByRole('group', { name: /tuşları$/ })).toHaveLength(1);
     expect(screen.getByRole('group', { name: 'Çap tuşları' })).toBeTruthy();
     tus('Çap', '7');
@@ -220,11 +223,140 @@ describe('kalite terminali formu (2196-2 a)', () => {
     expect(vardiya('2').getAttribute('aria-pressed')).toBe('true');
     fireEvent.click(screen.getAllByRole('radiogroup', { name: /Tezgah temiz/ })[0]!.querySelector('[role="radio"]')!);
     fireEvent.click(within(screen.getByRole('radiogroup', { name: /Takım ömrü uygun/ })).getByRole('radio', { name: /Evet/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Çap: boş/ }));
     tus('Çap', '7');
     fireEvent.click(screen.getByRole('button', { name: /Boy: boş/ }));
     tus('Boy', '8');
     fireEvent.click(ozeteGec());
     await screen.findByRole('button', { name: /Onaya gönder/ });
     expect(screen.queryByRole('radiogroup', { name: 'Form düzeni' })).toBeNull();
+  });
+
+  // 4060-3-3: jsdom yerleşim ölçmez; çubuğun ve tuş takımının kutusu verilir, sayfanın kaydırması izlenir.
+  function yerlesim(tusAlt: number, cubukUst: number, tusUst = tusAlt - 320, kapUst = 0) {
+    const gorunur = vi.fn();
+    const kaydir = vi.fn();
+    Object.defineProperty(Element.prototype, 'scrollIntoView', { value: gorunur, configurable: true, writable: true });
+    const kok = document.scrollingElement ?? document.documentElement;
+    Object.defineProperty(kok, 'scrollBy', { value: kaydir, configurable: true, writable: true });
+    const kutu = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+      const ust = this.classList.contains('tc-kt-akis-alt') ? cubukUst : this.classList.contains('tc-kt-tuslar') ? tusUst : this.hasAttribute('data-kap') ? kapUst : 0;
+      const alt = this.classList.contains('tc-kt-tuslar') ? tusAlt : ust + 60;
+      return { top: ust, bottom: alt, left: 0, right: 0, width: 0, height: alt - ust, x: 0, y: ust, toJSON: () => ({}) } as DOMRect;
+    });
+    onTestFinished(() => {
+      delete (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView;
+      delete (kok as { scrollBy?: unknown }).scrollBy;
+      kutu.mockRestore();
+    });
+    return { gorunur, kaydir };
+  }
+
+  it('açılan tuş takımı görünür yere kayar; form açılışta kaymaz', async () => {
+    const { gorunur, kaydir } = yerlesim(400, 700);
+    await akisAc();
+    expect(gorunur).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: /Boy: boş/ }));
+    await waitFor(() => expect(gorunur).toHaveBeenCalledWith({ block: 'nearest' }));
+    expect(gorunur.mock.contexts.at(-1)).toBe(screen.getByRole('group', { name: 'Boy tuşları' }));
+    expect(kaydir).not.toHaveBeenCalled();
+  });
+
+  it('alttaki yapışık çubuk tuş takımını örtüyorsa sayfa örttüğü kadar daha kayar (son tuş satırı çubuğun üstünde kalır)', async () => {
+    const { kaydir } = yerlesim(587, 401);
+    await akisAc();
+    fireEvent.click(screen.getByRole('button', { name: /Çap: boş/ }));
+    await waitFor(() => expect(kaydir).toHaveBeenCalledWith({ top: 587 - 401 }));
+  });
+
+  it('çubuk örtse de tuş takımının üst satırı ekranın üstünden çıkacak kadar kaydırılmaz (büyük yazılı telefon)', async () => {
+    const { kaydir } = yerlesim(587, 401, 120);
+    await akisAc();
+    fireEvent.click(screen.getByRole('button', { name: /Çap: boş/ }));
+    await waitFor(() => expect(kaydir).toHaveBeenCalledWith({ top: 120 }));
+  });
+
+  it('kaba sığmayan tuş takımında üst satırı kesikse geri kaydırılır', async () => {
+    const { kaydir } = yerlesim(359, 434, -57);
+    await akisAc();
+    fireEvent.click(screen.getByRole('button', { name: /Çap: boş/ }));
+    await waitFor(() => expect(kaydir).toHaveBeenCalledWith({ top: -57 }));
+  });
+
+  it('tuş takımı açıkken alttaki çubuk sıkışık (tek satır) olur; kapalıyken değil', async () => {
+    await akisAc();
+    const cubuk = () => screen.getByRole('button', { name: /Özete geç/ }).closest('.tc-kt-akis-alt')!;
+    expect(cubuk().hasAttribute('data-sikisik')).toBe(false);
+    fireEvent.click(screen.getByRole('button', { name: /Çap: boş/ }));
+    expect(cubuk().hasAttribute('data-sikisik')).toBe(true);
+  });
+
+  it('iç kaydırma kabında üst sınır kabın üst kenarıdır; kaydırılan o kaptır', async () => {
+    const { kaydir: sayfa } = yerlesim(587, 401, 252, 132);
+    await akisAc();
+    const kap = screen.getByRole('region', { name: /ORN-KF-07/ });
+    kap.setAttribute('data-kap', '');
+    kap.style.overflowY = 'auto';
+    Object.defineProperty(kap, 'scrollHeight', { value: 2000, configurable: true });
+    Object.defineProperty(kap, 'clientHeight', { value: 400, configurable: true });
+    const kapKaydir = vi.fn();
+    Object.defineProperty(kap, 'scrollBy', { value: kapKaydir, configurable: true });
+    fireEvent.click(screen.getByRole('button', { name: /Çap: boş/ }));
+    await waitFor(() => expect(kapKaydir).toHaveBeenCalledWith({ top: 120 }));
+    expect(sayfa).not.toHaveBeenCalled();
+  });
+
+  it('tuş takımı açıkken çubukta iki düğme: "N eksik" (Eksiğe git) ve "Özete geç"; uzun açıklama yalnız ekran okuyucuda', async () => {
+    await akisAc();
+    fireEvent.click(screen.getByRole('button', { name: /Çap: boş/ }));
+    const eksik = screen.getByRole('button', { name: 'Eksiğe git: 5 eksik' });
+    expect(eksik.textContent).toBe('5 eksik');
+    expect(screen.getByRole('status').className).toBe('tc-gizli-etiket');
+    const cubuk = eksik.closest('.tc-kt-akis-alt')!;
+    expect(cubuk.querySelector('.tc-kt-bosluk')).toBeNull();
+    expect([...cubuk.querySelectorAll('button')].map((d) => d.textContent)).toEqual(['5 eksik', 'Özete geç']);
+  });
+
+  it('eksik yokken tuş takımı açık çubukta yalnız "Özete geç" vardır', async () => {
+    await akisAc();
+    fireEvent.click(vardiya('1'));
+    for (const y of screen.getAllByRole('radiogroup', { name: /Tezgah temiz|Takım ömrü uygun/ })) fireEvent.click(within(y).getByRole('radio', { name: /Evet/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Çap: boş/ }));
+    tus('Çap', '7');
+    fireEvent.click(screen.getByRole('button', { name: /Boy: boş/ }));
+    tus('Boy', '8');
+    const cubuk = screen.getByRole('button', { name: /Özete geç/ }).closest('.tc-kt-akis-alt')!;
+    expect([...cubuk.querySelectorAll('button')].map((d) => d.textContent)).toEqual(['Özete geç']);
+  });
+
+  it('tuş takımı açıkken Eksiğe git: ilk eksik sayı alanıysa onun tuş takımı açılır ve yeniden görünür kılınır', async () => {
+    const { gorunur } = yerlesim(400, 700);
+    await akisAc();
+    fireEvent.click(vardiya('1'));
+    for (const y of screen.getAllByRole('radiogroup', { name: /Tezgah temiz|Takım ömrü uygun/ })) fireEvent.click(within(y).getByRole('radio', { name: /Evet/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Boy: boş/ }));
+    await waitFor(() => expect(gorunur).toHaveBeenCalledTimes(1));
+    fireEvent.click(screen.getByRole('button', { name: 'Eksiğe git: 2 eksik' }));
+    expect(screen.getByRole('group', { name: 'Çap tuşları' })).toBeTruthy();
+    await waitFor(() => expect(gorunur.mock.contexts.at(-1)).toBe(screen.getByRole('group', { name: 'Çap tuşları' })));
+    gorunur.mockClear();
+    fireEvent.click(screen.getByRole('button', { name: 'Eksiğe git: 2 eksik' }));
+    await waitFor(() => expect(gorunur).toHaveBeenCalledWith({ block: 'nearest' }));
+  });
+
+  it('tuş takımı açıkken Eksiğe git: ilk eksik sayı alanı değilse tuş takımı kapanır, sonra bölüme gidilir', async () => {
+    const { gorunur } = yerlesim(400, 700);
+    await akisAc();
+    fireEvent.click(screen.getByRole('button', { name: /Boy: boş/ }));
+    gorunur.mockClear();
+    const sikisikken: boolean[] = [];
+    gorunur.mockImplementation(() => { sikisikken.push(document.querySelector('.tc-kt-akis-alt')?.hasAttribute('data-sikisik') ?? true); });
+    fireEvent.click(screen.getByRole('button', { name: 'Eksiğe git: 5 eksik' }));
+    expect(screen.queryAllByRole('group', { name: /tuşları$/ })).toHaveLength(0);
+    await waitFor(() => expect(gorunur).toHaveBeenCalledWith({ block: 'start', behavior: 'smooth' }));
+    // Bölüme kaydırma, çubuk iki satıra döndükten sonra olur; sıkışık çubukla ölçülen kaydırma hedefi kaydırır.
+    expect(sikisikken).toEqual([false]);
+    expect(gorunur.mock.contexts.at(-1)).toBe(screen.getByRole('region', { name: 'Genel' }));
+    expect(bolumTusu(/Genel/).getAttribute('aria-current')).toBe('step');
   });
 });

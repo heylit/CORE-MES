@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { FormKaydi, GirisBekleyeni, IlkParcaBekleyeni } from '../../../../kalite-merkezi/disari.ts';
 import { bosGerekce, gerekceNotu } from './KararGerekcesi.tsx';
-import { acilacakTur, akisEksikleri, formBolumleri, gkkBekliyor, gkkEksigi, kararSecenekleri, kuyrukOgeleri, kuyrukToplami, miktarMetni, taslakIcerigi, tusaBas, type KuyrukGirdisi } from './kurallar.ts';
+import { acilacakTur, akisEksikleri, formBolumleri, gkkBekliyor, gkkEksigi, kararSecenekleri, kuyrukOgeleri, kuyrukToplami, miktarMetni, taslakIcerigi, tusaBas, tusKaydirmasi, type KuyrukGirdisi } from './kurallar.ts';
 
 // 2196: kalite terminalinin saf kuralları. Değerler uydurmadır.
 const ilk: IlkParcaBekleyeni = { uretimEmriId: 3, isEmriId: 11, emirNo: 'E-1', parcaNo: 'P-1', parcaAd: 'Deneme', opNo: 20, adet: 5, kararBekleyenAdet: 1 };
@@ -83,5 +83,17 @@ describe('form akışı (4060-3 a)', () => {
     const ic = { ...bos, veri: { a1: '3' }, liste: { m1: 'Hayır' } };
     expect(akisEksikleri(g, ic).map((e) => e.metin)).toEqual(['"Hayır" için açıklama seçin ya da yazın.']);
     expect(akisEksikleri(g, { ...ic, listeNot: { m1: 'Yeniden yapıldı' } })).toEqual([]);
+  });
+});
+
+describe('tuş takımı kaydırması (4060-3-3)', () => {
+  it('çubuk örtmüyorsa 0; örtüyorsa örttüğü kadar ve pay kadar', () => {
+    expect(tusKaydirmasi(80, 400, 700, 8, 0)).toBe(0);
+    expect(tusKaydirmasi(267, 587, 401, 8, 0)).toBe(194);
+    expect(tusKaydirmasi(380, 700.2, 700, 0, 0)).toBe(1);
+  });
+  it('üst satırı kabın üstünden çıkaracak kadar kaydırmaz; kaba sığmayan tuş takımında üst satırlar öndedir', () => {
+    expect(tusKaydirmasi(252, 587, 401, 8, 132)).toBe(120);
+    expect(tusKaydirmasi(74, 490, 434, 8, 132)).toBe(-58);
   });
 });
