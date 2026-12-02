@@ -188,6 +188,12 @@ describe('Logo belge araması, sahte köprüyle (3360; gerçek PostgreSQL)', () 
     kopru.senaryo = 'yetkisiz';
     assert.equal((await logoBelgeAra(vt(), k(), 'satis-siparisi', 'ORN-MLZ-0042', true)).durum, 'hata');
     kopru.senaryo = 'basari';
+    // 4154: yardımcının okuma ucundaki beklenmeyen hata "okuma hatası"dır, hata türüyle; "işlenip işlenmediği bilinmiyor" denmez.
+    kopru.okumaHataTuru = 'SqlException';
+    const h = await logoBelgeAra(vt(), k(), 'satis-siparisi', 'ORN-MLZ-0042', true);
+    kopru.okumaHataTuru = null;
+    assert.equal(h.durum, 'hata');
+    assert.equal(h.ileti, "Logo okuması başarısız: yardımcıda SqlException hatası. Logo'ya bir şey yazılmadı; ayrıntı yardımcı günlüğünde.");
   });
 
   test('BA-3 uç: tür başına okuma yetkisi; fiyat yetkisi ayrı; kısa metin 400', async () => {

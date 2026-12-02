@@ -13,7 +13,7 @@ import { yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
 import { gunlugeYaz, kapiliTur, kapilariSifirla } from './isler.ts';
 import { kopruIstemcisiKur } from './kopru.ts';
-import { ESKI_YARDIMCI_OKUMA_ILETISI, cevabiYorumla, gunlukSatiri, yonetimAkisi } from './kurallar.ts';
+import { ESKI_YARDIMCI_OKUMA_ILETISI, YARDIMCIDA_YOK_ILETISI, cevabiYorumla, gunlukSatiri, yonetimAkisi } from './kurallar.ts';
 import { irsaliyeTuru } from './irsaliye.ts';
 import { sahteKopruAc } from './sahte-kopru.ts';
 import type { SahteKopru } from './sahte-kopru.ts';
@@ -52,7 +52,9 @@ describe('Logo yönetimi: sıklık kapısı, akış günlüğü ve sayfa uçlar�
     assert.equal(c.statusCode, 200, `${anahtar}: ${c.body}`);
   };
   const saat = () => new Date(simdi);
-  const istemci = () => kopruIstemcisiKur({ adres: kopru.adres, anahtar: kopru.anahtar }, { sureMs: 5000 });
+  // 4154: 404'ün iletisi yardımcının sürüm durumuna bağlıdır; testler durumu açıkça verir.
+  let surumDurumu: string | null = 'farkli';
+  const istemci = () => kopruIstemcisiKur({ adres: kopru.adres, anahtar: kopru.anahtar }, { sureMs: 5000, yardimciSurumDurumu: () => surumDurumu });
   const malKabulIsi = () =>
     kapiliTur(o().vt, 'logo-mal-kabul-okumasi', (vt, zorlaAni) => malKabulTuru(vt, { kopru: istemci(), bellek, saat, zorlaAni }), yonetimAkisi('mal-kabul'), saat);
   const istekSayisi = (): number => kopru.istekler.filter((x) => x.yol === '/api/PurchaseOrder/receipts').length;
@@ -171,6 +173,37 @@ describe('Logo yönetimi: sıklık kapısı, akış günlüğü ve sayfa uçlar�
     await irsaliyeIsi();
     assert.equal((await gunluk()).at(-1)?.sonuc, 'tamam');
     assert.equal((await liste()).okuma.sonHata, null, 'başarılı turdan sonra uyarı kalkar');
+  });
+
+  test('4154: güncel sürüm özetli yardımcının 404\'ü "eski sürüm" değil "yardımcıda henüz yok" der', async () => {
+    await ayar('logo.irsaliye-okumasi', true);
+    await ayar('logo.irsaliye-sikligi', '15dk');
+    surumDurumu = 'ayni';
+    kopru.irsaliyeUcuYok = true;
+    await kapiliTur(o().vt, 'logo-irsaliye-okumasi', (vt, zorlaAni) => irsaliyeTuru(vt, { kopru: istemci(), bellek, saat, zorlaAni }), yonetimAkisi('irsaliye'), saat);
+    kopru.irsaliyeUcuYok = false;
+    surumDurumu = 'farkli';
+    assert.deepEqual((await gunluk()).map((x) => [x.akis, x.sonuc, x.ileti]), [['irsaliye', 'hata', YARDIMCIDA_YOK_ILETISI]]);
+    assert.doesNotMatch(YARDIMCIDA_YOK_ILETISI, /eski|güncelle/);
+  });
+
+  test('4154: ucu yardımcıda olmayan fatura listesi ve cari hareketler tur koşmaz, istek atmaz, günlüğe yazmaz; sayfada "yardımcıda yok", "Şimdi oku" 409', async () => {
+    for (const a of ['fatura-listesi', 'cari-hareket'] as const) {
+      await ayar(`logo.${a}-okumasi`, true);
+      let tur = 0;
+      const r = await kapiliTur(o().vt, `logo-${a}-okumasi`, async () => { tur++; return { tur: 'okuma', akis: a, sonuc: 'okundu', sayi: 0 }; }, yonetimAkisi(a), saat);
+      assert.equal(tur, 0, `${a}: tur koşmadı`);
+      assert.match(JSON.stringify(r), /yardımcıda henüz yok/);
+      await assert.rejects(o().vt.tx((db) => simdiOku(db, a, istemci())), /yardımcıda henüz yok/);
+    }
+    assert.deepEqual(kopru.istekler, [], 'yardımcıya istek yok');
+    assert.deepEqual(await gunluk(), [], 'tur sayılmadı, günlük boş');
+    const ozet = (await oku('/logo/yonetim')).json<EntegrasyonYonetimiCevabi>();
+    for (const a of ['fatura-listesi', 'cari-hareket']) {
+      const x = ozet.akislar.find((y) => y.anahtar === a);
+      assert.deepEqual([x?.yardimcidaYok, x?.simdiOkunabilir], [true, false], a);
+    }
+    assert.equal(ozet.akislar.find((y) => y.anahtar === 'irsaliye')?.yardimcidaYok, undefined, 'öteki akışlar etkilenmez');
   });
 
   test('günlüğe giden hata tek satır ve kırpılır; köprü adresi ve anahtarı yazılmaz', async () => {
