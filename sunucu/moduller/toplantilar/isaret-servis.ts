@@ -58,14 +58,14 @@ export async function toplantiIsaretleri(db: Db, k: Kullanici, id: number, cizim
 }
 
 // PDF'e (sayfa ve işaret) yalnız teknik resimde, 3B raptiye (ucBoyut) yalnız 3B modelde yazılır. `uc` gövdenin türüdür; silmede
-// kaydın kendi türü verilir.
-async function yazilabilir(db: Db, k: Kullanici, id: number, cizimId: number, uc: boolean): Promise<{ durum: Parameters<typeof isaretYazilirMi>[0] }> {
+// kaydın kendi türü verilir; kayıt yoksa (null) tür denetlenmez, çağıran 404 verir.
+async function yazilabilir(db: Db, k: Kullanici, id: number, cizimId: number, uc: boolean | null): Promise<{ durum: Parameters<typeof isaretYazilirMi>[0] }> {
   const t = await kilitli(db, k, id);
   if (!(await cizimOkurMu(db, k))) throw yetkiYok(CIZIM_KAYNAK_YOK);
   const c = await cizimBul(db, id, cizimId);
   if (!isaretYazilirMi(t.durum)) throw cakisma(ISARET_KAPALI);
-  if (!uc && c.dosyaTuru !== 'pdf') throw dogrulama(ISARET_PDF_DEGIL, 'isaret');
-  if (uc && c.dosyaTuru === 'pdf') throw dogrulama(ISARET_3B_DEGIL, 'ucBoyut');
+  if (uc === false && c.dosyaTuru !== 'pdf') throw dogrulama(ISARET_PDF_DEGIL, 'isaret');
+  if (uc === true && c.dosyaTuru === 'pdf') throw dogrulama(ISARET_3B_DEGIL, 'ucBoyut');
   return t;
 }
 
@@ -87,7 +87,7 @@ async function degisirIsaret(db: Db, k: Kullanici, id: number, cizimId: number, 
   const i = await s.isaret(db, id, cizimId, isaretId);
   const kayitUc = i !== null && i.ucBoyut !== null;
   // Çizim türü denetimi kaydın kendi türüyle yapılır; gövde başka türdeyse ayrıca türü değişmez denir.
-  const t = await yazilabilir(db, k, id, cizimId, i === null ? (uc ?? false) : kayitUc);
+  const t = await yazilabilir(db, k, id, cizimId, i === null ? null : kayitUc);
   if (i === null) throw bulunamadi(ISARET_YOK);
   if (uc !== null && uc !== kayitUc) throw dogrulama(ISARET_TURU_DEGISMEZ, uc ? 'ucBoyut' : 'isaret');
   if (!isaretDegistirirMi(t.durum, i.yazanKisiId, k.id)) throw yetkiYok(ISARET_YAZANIN);

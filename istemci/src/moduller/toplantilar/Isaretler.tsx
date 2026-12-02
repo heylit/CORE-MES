@@ -217,7 +217,6 @@ export function Raptiye3BNotlari({
   const ozet = (r: ToplantiRaptiye3B): string => `${c.ad}${c.revKodu === null ? '' : ` Rev ${c.revKodu}`}, ${etiket(r)}: ${r.not ?? ''}`;
   const sutunlar: Sutun<ToplantiRaptiye3B>[] = [
     { anahtar: 'no', baslik: 'İşaret', kirilmaz: true, hucre: (r) => <span className="tc-top-isaret-ad"><Simge ad="pin" boyut="k" />{no.get(r.id)}</span> },
-    { anahtar: 'sayfa', baslik: 'Yer', kirilmaz: true, hucre: () => '3B' },
     { anahtar: 'not', baslik: 'Not', kartta: true, hucre: (r) => r.not ?? <span className="tc-top-soluk">Not yok</span> },
     { anahtar: 'yazan', baslik: 'Yazan', kartta: true, kirilmaz: true, hucre: (r) => r.yazan.ad },
     {

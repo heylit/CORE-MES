@@ -233,8 +233,16 @@ describe('toplantı çizim işaretleri (4129-3, gerçek PostgreSQL)', () => {
     const turlu = await istek<{ mesaj: string }>(yazar.cerez, 'POST', `${ryol}/degistir`, { isaret: RAPTIYE, not: 'ORN-x', surum: r.surum });
     assert.deepEqual([turlu.durum, turlu.govde.mesaj], [400, 'İşaretin türü değiştirilemez.']);
     assert.equal((await istek(yazar2.cerez, 'POST', `${ryol}/degistir`, { ucBoyut: UC, not: 'ORN-x', surum: r.surum })).durum, 403);
-    const d = (await tamam<ToplantiIsaretleriCevabi>(yazar.cerez, 'POST', `${ryol}/degistir`, { ucBoyut: UC, not: 'ORN-ikinci', surum: r.surum })).raptiyeler3B[0]!;
-    assert.deepEqual([d.not, d.surum], ['ORN-ikinci', r.surum + 1]);
+    // Değiştirme yeri ve notu birlikte yazar; dönen kayıt yeni yerdedir.
+    const yeniYer = { nokta: [20, 8, 2], normal: [0, 1, 0], kamera: { konum: [0, 150, 40], hedef: [20, 8, 0] } };
+    const d = (await tamam<ToplantiIsaretleriCevabi>(yazar.cerez, 'POST', `${ryol}/degistir`, { ucBoyut: yeniYer, not: 'ORN-ikinci', surum: r.surum })).raptiyeler3B[0]!;
+    assert.deepEqual([d.not, d.surum, d.ucBoyut], ['ORN-ikinci', r.surum + 1, yeniYer]);
+    assert.deepEqual((await tamam<ToplantiIsaretleriCevabi>(yazar.cerez, 'GET', modelYol)).raptiyeler3B[0]!.ucBoyut, yeniYer);
+    // Eski sürümle değiştirme 409; kayıt yerinde kalır.
+    assert.equal((await istek(yazar.cerez, 'POST', `${ryol}/degistir`, { ucBoyut: UC, not: 'ORN-eski', surum: r.surum })).durum, 409);
+    assert.equal((await tamam<ToplantiIsaretleriCevabi>(yazar.cerez, 'GET', modelYol)).raptiyeler3B[0]!.not, 'ORN-ikinci');
+    // Olmayan raptiye 404 (tür denetimine takılmaz).
+    assert.equal((await istek(yazar.cerez, 'POST', `${modelYol}/999999/sil`, { surum: 1 })).durum, 404);
     assert.equal((await istek(yazar.cerez, 'POST', `${ryol}/sil`, { surum: r.surum })).durum, 409);
     assert.equal((await istek(yazar2.cerez, 'POST', `${ryol}/sil`, { surum: d.surum })).durum, 403);
     assert.deepEqual((await tamam<ToplantiIsaretleriCevabi>(yazar.cerez, 'POST', `${ryol}/sil`, { surum: d.surum })).raptiyeler3B, []);
