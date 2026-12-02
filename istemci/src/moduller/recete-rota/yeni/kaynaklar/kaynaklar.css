@@ -21,7 +21,6 @@
 .tc-rr2-sure-kaynak { max-width: var(--damga-dar); }
 .tc-rr2-olcum-ozet { grid-column: 1 / -1; text-align: end; color: var(--muted); font-size: var(--yazi-xs); font-variant-numeric: tabular-nums; }
 .tc-rr2-olcum-az { color: var(--hazard-ink); font-weight: 600; }
-.tc-rr2-renk { min-height: var(--dokunma); min-width: var(--dokunma); padding: var(--b-1); border: var(--cizgi-ince) solid var(--edge); border-radius: var(--yari-1); background: var(--panel); }
 
 /* Kaynaklar */
 .tc-rr2-govde { display: flex; flex-direction: column; gap: var(--b-4); min-width: 0; }

@@ -107,11 +107,6 @@ export function eskiKalemler(belge: unknown, kartKimlikleri: ReadonlySet<string>
   return sonuc;
 }
 
-// Elle tanımlanan statünün türleri (tablonun kısıtı) ve yeni statünün varsayılan rengi. Statü rengi tabloda tutulan veridir (#RRGGBB),
-// ekranın rengi değildir; liste bugünkü ekranın sırasıdır.
-export const STATU_TURLERI = [['uretim', 'Üretim aşaması'], ['kalite', 'Kalite'], ['ret', 'Ret / hurda'], ['giris', 'Giriş']] as const;
-export const STATU_RENKLERI = ['#2F6FEB', '#0E7F81', '#C96A00', '#8A4FD3', '#C8102E', '#3E8E2E', '#9A7400', '#C2408A', '#4B5D7A', '#1F9E6A'] as const;
-
 // Statülü kart satırı (eski ekranın "Statülü kartlar" satırı). Kart üçlüdür: bu malzeme, hangi ürünün rotasında, hangi OP. Statü yalnız
 // rota tanımından gelir (256 a): rotanın son adımı dışındaki her adım taşıdığı malzemenin kartını kendiliğinden açar. Stokta bakiyesi olan
 // statü de karttır (bakiye Stok'tadır). Miktar yalnız stok okunduysa vardır; okunamadıysa null (sıfır yazılmaz). Ara kart adetle sayılır (520 1 a).

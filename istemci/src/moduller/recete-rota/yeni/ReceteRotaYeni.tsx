@@ -36,12 +36,11 @@ export const BOLUM_ACIKLAMALARI: Readonly<Record<SekmeAnahtari, string | null>> 
   res: null,
   'rota-sablonlari': 'Boş rotada önerilen hazır operasyon sıraları. Ürün adında öneri sözcüğü geçen şablon önce gelir; adımların istasyon ve süresi '
     + 'her kullanımda operasyon kataloğundan alınır (tahmini). Kullanılmış şablon silinmez, kullanımdan kaldırılır.',
-  ayarlar: 'Operasyona bağlı olmayan statüler (karantina, giriş onaylı, ret gibi) burada tanımlanır; operasyon statüleri rotadan otomatik gelir.',
 };
 // Ürün ve rotalar kendi başlığını çizer.
 const BASLIKSIZ: ReadonlySet<SekmeAnahtari> = new Set(['schema']);
-// Kütüphaneler ve ayarlar sayfası planla ilgisizdir: plan şeridi çizilmez.
-const PLANSIZ: ReadonlySet<SekmeAnahtari> = new Set(['rota-sablonlari', 'ayarlar']);
+// Kütüphaneler planla ilgisizdir: plan şeridi çizilmez.
+const PLANSIZ: ReadonlySet<SekmeAnahtari> = new Set(['rota-sablonlari']);
 
 // İkinci menü sayıları, eski ekranın kuralıyla (Sayaclar.hesapla): aktif emir (serbest ve üretimde), minimumun altındaki kalem, onayda
 // (yoksa taslak) rota revizyonu, operasyon ve malzeme sayısı. Okunamayan dilimin sayısı null'dır. Eski ekran boş stoğu 0 sayardı; burada

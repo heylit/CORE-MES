@@ -150,19 +150,8 @@ describe('R2 Malzemeler', () => {
     expect(yazmalar(istekler)).toEqual([]);
   });
 
-  it('2584 a: statüler Ayarlar\'dadır, Malzemeler\'de yoktur; recete-rota.yaz statü tanımını sürümüyle yazar; 4106 a: birim maliyet burada yazılmaz, Finans\'a bağlanır', async () => {
-    const istekler = sunucuKur({ ...MALIYETCI, islemler: [...MALIYETCI.islemler, 'sayfa.finans'] } as Kullanici, {
-      durum: statuluDurum(),
-      yazmalar: { 'POST /recete-rota/statu-tanimlari/S1/kaydet': () => json(200, { statuses: [] }) },
-    });
-    rrAc('/recete-rota/ayarlar');
-    const ayar = await bolumAc('Ayarlar');
-    yaz(await within(ayar).findByRole('textbox', { name: 'Statü adı' }), 'Karantinada');
-    await waitFor(() => expect(yazmalar(istekler)).toHaveLength(1));
-    expect(yazmalar(istekler)[0]).toMatchObject({
-      yol: '/recete-rota/statu-tanimlari/S1/kaydet', govde: { code: 'KAR', name: 'Karantinada', kind: 'kalite', color: '#336699', beklenenSurum: 3 },
-    });
-    cleanup();
+  it('4106 a: birim maliyet burada yazılmaz, Finans\'a bağlanır; Malzemeler\'de statü bölümü yoktur', async () => {
+    const istekler = sunucuKur({ ...MALIYETCI, islemler: [...MALIYETCI.islemler, 'sayfa.finans'] } as Kullanici, { durum: statuluDurum() });
     rrAc('/recete-rota/items');
     const bolge = await bolumAc('Malzemeler');
     expect(within(bolge).queryByRole('region', { name: 'Statüler' })).toBeNull();
@@ -170,7 +159,7 @@ describe('R2 Malzemeler', () => {
     expect(within(bolge).queryByRole('textbox', { name: 'MM-0001 birim maliyet' })).toBeNull();
     fireEvent.click(within(bolge).getByRole('button', { name: "Finans'ta düzenle" }));
     expect(await screen.findByText('Başka sayfa')).toBeTruthy();
-    expect(yazmalar(istekler)).toHaveLength(1);
+    expect(yazmalar(istekler)).toEqual([]);
   });
 
   it('4106: salt okunur maliyet Finans ile aynı yazılır (₺, dört ondalık), girilmemiş "Girilmedi"', async () => {
@@ -195,46 +184,6 @@ describe('R2 Malzemeler', () => {
     expect(within(bolge).queryByRole('button', { name: "Finans'ta düzenle" })).toBeNull();
   });
 
-  it('2584 a: "Yeni statü" düğmesi önce adı sorar; boş adla eklenmez, yazılan adla eklenir', async () => {
-    const istekler = sunucuKur(MALIYETCI, {
-      durum: statuluDurum(),
-      yazmalar: { 'POST /recete-rota/statu-tanimlari/S2/kaydet': () => json(200, { statuses: [] }) },
-    });
-    rrAc('/recete-rota/ayarlar');
-    const ayar = await bolumAc('Ayarlar');
-    fireEvent.click(await within(ayar).findByRole('button', { name: /^Yeni statü$/ }));
-    const pencere = await screen.findByRole('dialog', { name: 'Yeni statü' });
-    const ekle = within(pencere).getByRole('button', { name: /Ekle/ }) as HTMLButtonElement;
-    expect(ekle.disabled).toBe(true);
-    expect(yazmalar(istekler)).toEqual([]);
-    fireEvent.change(within(pencere).getByRole('textbox', { name: /Statü adı/ }), { target: { value: '  Kalite bekliyor ' } });
-    fireEvent.click(ekle);
-    await waitFor(() => expect(yazmalar(istekler)).toHaveLength(1));
-    expect(yazmalar(istekler)[0]).toMatchObject({ yol: '/recete-rota/statu-tanimlari/S2/kaydet', govde: { code: 'S2', name: 'Kalite bekliyor', beklenenSurum: null } });
-    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Yeni statü' })).toBeNull());
-  });
-
-  it('2584 Arayüz notu: aynı adla ikinci statü pencerede reddedilir; sunucu reddi de pencerede görünür, pencere açık kalır', async () => {
-    const istekler = sunucuKur(MALIYETCI, {
-      durum: statuluDurum(),
-      yazmalar: { 'POST /recete-rota/statu-tanimlari/S2/kaydet': () => json(409, { kod: 'CAKISMA', mesaj: 'S2 kimlikli statü zaten var; sayfayı yenileyin.' }) },
-    });
-    rrAc('/recete-rota/ayarlar');
-    const ayar = await bolumAc('Ayarlar');
-    fireEvent.click(await within(ayar).findByRole('button', { name: /^Yeni statü$/ }));
-    const pencere = await screen.findByRole('dialog', { name: 'Yeni statü' });
-    const ekle = within(pencere).getByRole('button', { name: /Ekle/ }) as HTMLButtonElement;
-    fireEvent.change(within(pencere).getByRole('textbox', { name: /Statü adı/ }), { target: { value: ' KARANTİNA' } });
-    expect(within(pencere).getByRole('alert').textContent).toBe('Bu adla bir statü zaten var.');
-    expect(ekle.disabled).toBe(true);
-    fireEvent.change(within(pencere).getByRole('textbox', { name: /Statü adı/ }), { target: { value: 'Ret' } });
-    expect(within(pencere).queryByRole('alert')).toBeNull();
-    fireEvent.click(ekle);
-    expect(await within(pencere).findByText('S2 kimlikli statü zaten var; sayfayı yenileyin.')).toBeTruthy();
-    expect(screen.getByRole('dialog', { name: 'Yeni statü' })).toBeTruthy();
-    expect(yazmalar(istekler)).toHaveLength(1);
-  });
-
   it('statülü kartlar ana kartın altında yalnız okunur satırdır; stok okunamazsa miktar boş', async () => {
     const d = statuluDurum();
     d.items = [...(d.items ?? []), { id: '12', kayitNo: 12, code: 'HM-0001', name: 'Örnek çubuk', type: 'ham', unit: 'kg', cost: null, stock: 10, min: null,
@@ -250,14 +199,8 @@ describe('R2 Malzemeler', () => {
     expect(yazmalar(istekler)).toEqual([]);
   });
 
-  it('reddedilen: yazma işlemi olmayan statü ve maliyet girdisi görmez; kart okuma yetkisi yoksa bölüm boştur', async () => {
+  it('reddedilen: yazma işlemi olmayan maliyet girdisi görmez; kart okuma yetkisi yoksa bölüm boştur', async () => {
     sunucuKur(OKUYAN, { durum: statuluDurum() });
-    rrAc('/recete-rota/ayarlar');
-    const ayar = await bolumAc('Ayarlar');
-    expect(await within(ayar).findByText('Karantina')).toBeTruthy();
-    expect(within(ayar).queryAllByRole('textbox')).toEqual([]);
-    expect(within(ayar).queryByRole('button', { name: /Statü$/ })).toBeNull();
-    cleanup();
     rrAc('/recete-rota/items');
     const bolge = await bolumAc('Malzemeler');
     expect(within(bolge).queryAllByRole('textbox')).toEqual([]);
