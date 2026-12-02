@@ -45,12 +45,17 @@ export type AyarPlani =
   | { tur: 'zaten'; ileti: string; uyarilar: string[] }
   | { tur: 'yaz'; kurulum: string; betik: string | null; env: string | null; gosterge: string | null; ozet: string[]; uyarilar: string[] };
 
+// 4148: araç yalnız cmd betiğinin exe satırını yeniden yazar; .ps1 betikte ayar elle yapılır (kurulum/logo-yardimcisi.md ".ps1 betik").
+export const PS1_ILETISI = (betik: string): string =>
+  `Betik .ps1 (${betik}): bu betikte ayar elle yapılır; gösterge okuması kurulum/logo-yardimcisi.md ".ps1 betik" örneğindeki gibi eklenir, iki değişken .env'e elle yazılır.`;
+
 const red = (ileti: string): AyarPlani => ({ tur: 'red', ileti: `${ileti} Hiçbir dosya değişmedi; elle adımlar: kurulum/logo-yardimcisi.md.` });
 
 function guvenliMi(yol: string): boolean { return GUVENLI_YOL.test(yol) && isAbsolute(yol); }
 
 // Saf: ne yazılacağını söyler, yazmaz. Önizleme ve uygulama aynı planı kullanır.
 export function ayarPlani(g: AyarGirdisi): AyarPlani {
+  if (g.betikYolu.toLowerCase().endsWith('.ps1')) return red(PS1_ILETISI(g.betikYolu));
   if (!guvenliMi(g.betikYolu)) return red(`Betik yolu mutlak olmalı ve yalnız İngilizce harf, rakam, boşluk ve . _ - \\ : ( ) içermeli: ${g.betikYolu}`);
   if (g.envYolu !== null && !guvenliMi(g.envYolu)) return red(`.env yolu mutlak olmalı ve yalnız İngilizce harf, rakam, boşluk ve . _ - \\ : ( ) içermeli: ${g.envYolu}`);
   // Sürüm klasöründeki .env ilk kurulumunkinin kopyasıdır; açılışta üzerine yazılır (araclar/guncelleyici.ts envKopyala).

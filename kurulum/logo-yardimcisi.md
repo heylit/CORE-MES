@@ -89,17 +89,22 @@ güncelleyici yardımcıya dokunmaz.
 gösterge dosyasına yeni exe yolunu yazın (güncelleyici yazmışsa olduğu gibi kalır), eski yardımcıyı Görev Zamanlayıcı'dan durdurup
 görevi yeniden çalıştırın ve Bağlantı izleme'de "Eski sürüm" uyarısının kalktığını görün. Sonraki güncellemeler kendiliğinden olur.
 
-Canlıda bu kerelik geçiş kendiliğinden olur (kart 3432-2): yeni sürüm güncelleyiciyle ilk açıldığında, Windows'ta ve `TMIV2_ORTAM=canli`
-iken, sunucu arka planda `araclar/logo-yardimci-ilk-gecis.ts`'yi bir kez başlatır. Güncelleme klasörüne `logo-yardimci-ilk-gecis.json`
-(işaret; varsa bir daha başlamaz) ve `logo-yardimci-ilk-gecis.log` yazar. Sıra: 4195'i dinleyen `logo-yardimcisi.exe` bulunur; betik,
-kurulum klasöründe ya da "TMIV2 Bekci" görevinin klasöründe bu exe yolunu içeren tek `.cmd`/`.bat`'tır; ilk kurulumun `.env`'i, içeriği
-sürüm klasöründeki kopyayla aynı olan klasördür. Aşağıdaki aracın `--uygula`'sı yapılır, yardımcı 3314 sırasıyla yenilenir; eski
-yardımcı kendi ucundan kapanmazsa yalnız o süreç (4195'i dinleyen `logo-yardimcisi.exe`) durdurulur. Bulunamayan ya da güvenli olmayan
-her durumda hiçbir dosyaya dokunulmaz, nedeni günlüğe yazılır ve "Eski sürüm" uyarısı kalır. Yenisi doğrulanmazsa 3314 eskisine döner,
-betik ve `.env` yedekten geri konur. Durdurma yetkisi yoksa yenisi açılmaz, eski çalışır (DOĞRULANMADI: aynı kullanıcının oturum 0
-sürecini yöneticisiz durdurabilmesi). İlk kurulum `.env`'i bulunamazsa yardımcı yine yenilenir ama sonraki paketler için `.env`
-satırları elle eklenir. Geçişi yeniden denemek için işaret dosyası silinip sunucu yeniden başlatılır. Geçiş sırasında Logo bağlantısı kısa süre kesilir; eski yardımcı zorla durdurulursa elindeki yazma "sonucu bilinmiyor" sayılır ve TMI önce
-"var mı" ile okur (yukarıda). Bu yüzden ilk geçişi taşıyan paketi mesai dışında uygulayın.
+Açılış yenilemesi (kart 4148): ilk kurulum yenilenmeden de paket yardımcıyı yeniler. Tek önkoşul `.env`'deki iki değişken
+(yukarıda) ve gösterge dosyasını okuyan başlatma betiğidir (`.cmd`, `.bat` ya da `.ps1`); `TMIV2_ORTAM`'a bakılmaz. Güncelleyicinin kurduğu
+sürüm klasöründen açılan sunucu, Windows'ta her açılışta arka planda `araclar/logo-yardimci-acilis.ts`'yi başlatır: değişkenlerden biri
+yoksa "Atlandı: değişken yok" yazar ve hiçbir şeye dokunmaz; yardımcının özeti paketteki özetle aynıysa hiçbir şey yapmaz (yardımcı
+kapatılmaz); değilse yukarıdaki 3314 sırasıyla yeniler. Sonuç güncelleme klasöründe `logo-yardimci-yenileme.json`'a (Logo yönetimi ve
+Bağlantı izleme'de "Yardımcı yenileme" satırı: zaman, Yenilendi / Atlandı / Eskisine dönüldü / Yenilenemedi ve nedeni) ve
+`logo-yardimci-yenileme.log`'a yazılır. Başarısız deneme aynı paket için aynı gün yinelenmez, ertesi günün ilk açılışında denenir.
+4110'u taşıyan güncelleyicinin paket sonrası adımı aynı kilidi (`logo-yardimci-yenileme.kilit`) kullanır: ikisinden yalnız biri
+yeniler, öteki kilidi bekleyip özetin aynı olduğunu görür. Adımı kapatmak için `TMIV2_LOGO_YARDIMCI_KURULUM` silinir.
+Yenileme sırasında Logo bağlantısı kısa süre kesilir (Logo Objects lisansı tekse ve başka uygulama tutuyorsa yardımcı lisansı geri
+alamayabilir; yazmalar bekler). Paketleri mesai dışında uygulayın.
+
+Kerelik ilk geçiş (`araclar/logo-yardimci-ilk-gecis.ts`, kart 3432-2) artık kendiliğinden başlamaz (4148 B a); gerekirse sürüm
+klasöründen elle koşulur. Betiği ve çalışan exe'yi bulur, aşağıdaki aracın `--uygula`'sını yapar ve yardımcıyı 3314 sırasıyla yeniler;
+eski yardımcı kendi ucundan kapanmazsa yalnız 4195'i dinleyen `logo-yardimcisi.exe` süreci durdurulur. Betik `.ps1` ise "bu betikte ayar
+elle yapılır" yazıp durur.
 
 Aynı ayar elle de yapılabilir: `logo-yardimci-ayar` aracı (kart 3432). Paketin kurulduğu sürüm klasöründe, yardımcıyı açan kullanıcıyla:
 
@@ -121,9 +126,8 @@ Betik o sırada çalışmıyorken uygulayın: cmd çalışan betiği satır sat�
 (yardımcı açıkken betik çoktan bitmiştir; Görev Zamanlayıcı görevi "Çalışıyor" görünüyorsa bitmesini bekleyin). `.env.yedek-<tarih>` dosyaları
 parola ve anahtar taşır: ayar doğrulanınca silin ya da yedeklerle aynı korumalı yere taşıyın.
 
-Güncelleyicinin kendi kodu ilk kurulum klasöründendir (kurulum/guncelleme.md): ilk kurulum klasörü 3314'ten eskiyse bu ayar yapılsa da
-paket yardımcıyı yenilemez; önce ilk kurulum klasörü yenilenir ya da yardımcı o pakette elle yenilenir. İlk kurulum 4110'u taşıyan bir
-sürümle yenilendikten sonra yardımcı adımı her paketin kendi kodundan koşar (`araclar/paket-sonrasi.ts`).
+Güncelleyicinin kendi kodu ilk kurulum klasöründendir (kurulum/guncelleme.md); 4148'den sonra yardımcı için bunun önemi yoktur: yenileme
+yeni sürümün açılış adımından koşar. İlk kurulum 4110'u taşıyorsa paket sonrası adım da koşar, kilit tek yenileme sağlar.
 
 Aracı kullanmadan elle: başlatma betiği exe yolunu sabit yazmak yerine gösterge dosyasından okur. Böylece bilgisayar yeniden açılınca da
 yeni exe gelir. Gösterge yalnız `<kurulum>\logo-yardimcisi-<ad>\cikti\logo-yardimcisi.exe` desenindeki, var olan dosyayı gösterebilir
@@ -167,7 +171,7 @@ Betik `.ps1` olabilir (4111): güncelleyici onu `powershell.exe -NoProfile -NonI
 çalıştırır (PowerShell Windows klasöründen alınır); `.cmd` ve `.bat` `cmd.exe /d /c` ile. Başka uzantı ayar hatasıdır, yardımcıya
 dokunulmaz. `.ps1` betiği de aynı üç şeyi yapar: exe yolunu gösterge dosyasından yukarıdaki desen denetimiyle okur (satır CRLF ile biter,
 `.Trim()`), 4195 kapısı doluysa ikinci yardımcıyı açmaz, exe'yi `Start-Process` ile ayrık açıp hemen biter. Bekçi aynı betiği çağırmayı
-sürdürebilir. Kerelik ilk geçiş ve `logo-yardimci-ayar` aracı yalnız `.cmd`/`.bat` betiği yeniden yazar; `.ps1` betiğinde bu ayar elle yapılır.
+sürdürebilir. Kerelik ilk geçiş ve `logo-yardimci-ayar` aracı yalnız `.cmd`/`.bat` betiği yeniden yazar; `.ps1` betikte "bu betikte ayar elle yapılır" deyip durur, ayar elle yapılır. Açılış yenilemesi `.ps1`'i aynı kabukla çalıştırır.
 
 DOĞRULANMADI (4126): iki örnek Windows'ta koşturulmadı; ilk uygulamada gösterge dosyasına kurulum dışı bir yol yazılıp betiğin önceki
 exe'yi açtığı ve uyarıyı yazdığı denenmeli. 3432 aracının ilk sürümüyle `set /p` satırı eklenmiş betikte araç uyarır: betik `--geri-al`

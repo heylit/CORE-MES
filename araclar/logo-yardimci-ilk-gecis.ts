@@ -4,7 +4,7 @@ import { writeFile } from 'node:fs/promises';
 import { basename, dirname, join, resolve, sep, win32 } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { pakettekiOzet } from '../sunucu/moduller/logo/disari.ts';
-import { ayarPlani, geriAl, uygula, type AyarPlani } from './logo-yardimci-ayar.ts';
+import { PS1_ILETISI, ayarPlani, geriAl, uygula, type AyarPlani } from './logo-yardimci-ayar.ts';
 import { ILK_GECIS_ISARETI } from './logo-yardimci-ilk-gecis-tetik.ts';
 import {
   yardimciAdimlari, yardimciKlasorAdi, yardimciyiGuncelle, type YardimciGuncellemeAdimlari, type YardimciGuncellemeAyari,
@@ -49,7 +49,7 @@ export function gorevKlasorleri(xml: string): string[] {
   return [...new Set(klasorler)];
 }
 
-// Betik: aday .cmd/.bat dosyalarından çalışan exe'nin yolunu içeren tek dosya. Birden çoksa hangisinin açtığı bilinemez.
+// Betik: aday .cmd/.bat/.ps1 dosyalarından çalışan exe'nin yolunu içeren tek dosya. Birden çoksa hangisinin açtığı bilinemez.
 export function betikSec(adaylar: readonly { yol: string; metin: string }[], exe: string): string | { hata: string } {
   const e = exe.toLowerCase();
   const bulunan = [...new Map(adaylar.filter((a) => a.metin.toLowerCase().includes(e)).map((a) => [a.yol.toLowerCase(), a.yol])).values()];
@@ -111,6 +111,8 @@ export async function ilkGecis(d: IlkGecisDisi, surum: string): Promise<IlkGecis
     .flatMap((yol) => { const metin = d.oku(yol); return metin === null ? [] : [{ yol, metin }]; });
   const betikYolu = betikSec(adaylar, calisan.exe);
   if (typeof betikYolu !== 'string') return atla(betikYolu.hata);
+  // 4148: .ps1 betiğe gösterge satırı otomatik yazılmaz; sessiz atlanmaz, neden günlüğe yazılır.
+  if (betikYolu.toLowerCase().endsWith('.ps1')) return atla(PS1_ILETISI(betikYolu));
   const betik = d.oku(betikYolu) ?? '';
 
   const surumEnv = d.oku(join(d.surumKlasoru, '.env'));
@@ -183,7 +185,7 @@ function gercekDis(surumKlasoru: string): IlkGecisDisi {
     gorevXml: () => komut(sistemAraci('schtasks.exe'), ['/Query', '/TN', GOREV_ADI, '/XML']),
     betikler: (k) => {
       try {
-        return readdirSync(k).filter((a) => /\.(cmd|bat)$/i.test(a)).map((a) => join(k, a));
+        return readdirSync(k).filter((a) => /\.(cmd|bat|ps1)$/i.test(a)).map((a) => join(k, a));
       } catch { return []; }
     },
     oku,

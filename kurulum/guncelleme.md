@@ -109,6 +109,9 @@ Sonuç Güncelleme sekmesinde "Son uygulama" ve "Uygulama geçmişi"nde görün�
   süreçle koşar (4110): bu adımlardaki düzeltme paketle gelir. Dosyayı taşımayan eski pakette adımlar güncelleyicinin kendi kodundan koşar.
   Ayrı süreç 15 dakikada bitmezse durdurulur; hiçbir hata paketi geri aldırmaz, günlüğe yazılır. Bu ayrım, ilk kurulum klasörü 4110'u
   taşıyan bir sürümle bir kez yenilendikten sonra geçerlidir.
+- Logo yardımcısı için ilk kurulumun yenilenmesi şart değildir (4148): yeni sürüm ilk açıldığında kendi kodundan yardımcıyı yeniler; tek
+  önkoşul `.env`'deki iki değişken ve gösterge (kurulum/logo-yardimcisi.md "Açılış yenilemesi"). İlk kurulumun yenilenmesi yedek, göç ve
+  geri alma düzeltmeleri için yine önerilir. Sonuç güncelleme klasöründeki `logo-yardimci-yenileme.log`'da ve Logo yönetimi ekranındadır.
 - Kesinti süresi: durdurmadan sağlık cevabına kadar (yedek ve göç süresi). Bu ortamda, neredeyse boş veritabanıyla birkaç saniyeydi;
   dolu veritabanında yedek süresi kadar uzar.
 

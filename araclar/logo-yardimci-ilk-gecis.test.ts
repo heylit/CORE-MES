@@ -213,6 +213,18 @@ describe('ilk geçiş akışı (3432-2)', () => {
     assert.equal(existsSync(join(kurulum, GOSTERGE_DOSYASI)), false);
   });
 
+  test('4148: betik .ps1 ise "bu betikte ayar elle yapılır" yazıp durur, hiçbir dosyaya dokunmaz', async () => {
+    writeFileSync(join(kurulum, 'logo-yardimcisi-baslat.ps1'), `Start-Process -FilePath "${eskiExe}"\r\n`);
+    const once = okunan(betik);
+    const s = sahte({ adaylar: ['logo-yardimcisi-baslat.ps1'] });
+    const r = await ilkGecis(s.d, 'abc1234');
+    assert.equal(r.sonuc, 'atlandi');
+    assert.match(r.satirlar.at(-1) ?? '', /bu betikte ayar elle yapılır/);
+    assert.deepEqual(s.olaylar, []);
+    assert.equal(okunan(betik), once);
+    assert.equal(existsSync(join(kurulum, GOSTERGE_DOSYASI)), false);
+  });
+
   test('köprü adresi yoksa ya da 3314 ayarı zaten varsa atlar', async () => {
     assert.equal((await ilkGecis(sahte({ env: { TMIV2_ORTAM: 'canli' } }).d, 'abc1234')).sonuc, 'atlandi');
     const env = { TMIV2_LOGO_KOPRU_ADRESI: 'http://127.0.0.1:4195', TMIV2_LOGO_KOPRU_ANAHTARI: 'ORN', TMIV2_LOGO_YARDIMCI_KURULUM: kurulum };

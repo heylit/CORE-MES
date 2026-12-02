@@ -38,7 +38,7 @@ test('Logo yönetimi: yardımcı yenilemesinin son sonucu şeritte, taşma yok',
 test('Bağlantı izleme: Logo kartında yardımcı yenilemesinin son sonucu, taşma yok', async ({ page, ag, ac }) => {
   await page.route('**/api/logo/hazirlik', async (r) => {
     const c = await r.fetch();
-    r.fulfill({ response: c, json: { ...(await c.json()), baglanti: 'acik', yardimciYenileme: yenileme } });
+    await r.fulfill({ response: c, json: { ...(await c.json()), baglanti: 'acik', yardimciYenileme: yenileme } });
   });
   await ac('/guvenlik/baglantilar');
   const kart = page.getByRole('region', { name: 'Logo yardımcısı' });

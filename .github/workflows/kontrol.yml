@@ -627,7 +627,7 @@ jobs:
           karantina_argv=$(node araclar/karantina.ts --dugum-argv)
           mapfile -t karantina < <(printf '%s\n' "$karantina_argv" | tr -d '\r' | grep -v '^$' || true)
           node --import ./araclar/ortam-yukle-goc.ts --import ./araclar/kablolama-yukle.ts --test --test-reporter=tap "${karantina[@]}" \
-            araclar/bekci.test.ts araclar/guncelleyici.test.ts araclar/yedek.test.ts 'ekran-testleri/benzetim/**/*.test.ts' 2>&1 | tee test-cikti.txt
+            araclar/bekci.test.ts araclar/guncelleyici.test.ts araclar/yedek.test.ts araclar/logo-yardimci-acilis.test.ts 'ekran-testleri/benzetim/**/*.test.ts' 2>&1 | tee test-cikti.txt
           test "${PIPESTATUS[0]}" -eq 0
           grep -qx '# skipped 0' test-cikti.txt && grep -qx '# todo 0' test-cikti.txt \
             || { echo 'Atlanan ya da yapılacak test var; Windows işinde kırmızı sayılır.'; exit 1; }
