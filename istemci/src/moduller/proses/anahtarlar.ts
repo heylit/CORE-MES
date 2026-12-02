@@ -9,6 +9,7 @@ export const anahtarlar = {
   onRotalar: () => ['proses', 'on-rota'] as const,
   onRota: (id: number) => ['proses', 'on-rota', id] as const,
   onRotaSecenekleri: () => ['proses', 'on-rota-secenekleri'] as const,
+  sop: (malzemeNo: number) => ['proses', 'sop', malzemeNo] as const,
   pfmea: (malzemeNo: number) => ['proses', 'pfmea', malzemeNo] as const,
   // Yayınlanmış revizyon değişmez: yazmalar bu anahtarı tazelemez.
   pfmeaYayin: (malzemeNo: number, revizyon: number) => ['proses', 'pfmea-yayin', malzemeNo, revizyon] as const,

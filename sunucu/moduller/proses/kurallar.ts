@@ -582,3 +582,15 @@ export function aktarimGirdisi(
     uyarilar: altlar.filter((a) => a.malzemeNo === null).map((a) => `${a.tanim}: parça kartı yok, girdi olarak aktarılmaz.`),
   };
 }
+
+/* ---------------- Parça SOP'si (3957) ---------------- */
+
+// Operasyonun SOP kaynağı: kendi talimatı varsa kökenine göre (varsayılan şablondan, başka şablondan ya da elle); yoksa emre operasyon
+// tipinin varsayılan şablonu gelir (rota 3249 b), o da yoksa kontrol listesi gitmez.
+export function sopKaynagi(
+  talimat: { koken: { sablonId: number } | null } | null, varsayilanId: number | null,
+): 'varsayilan' | 'baska-sablon' | 'elle' | 'sablon' | 'yok' {
+  if (talimat === null) return varsayilanId === null ? 'yok' : 'sablon';
+  if (talimat.koken === null) return 'elle';
+  return talimat.koken.sablonId === varsayilanId ? 'varsayilan' : 'baska-sablon';
+}

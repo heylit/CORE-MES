@@ -7,6 +7,8 @@ import {
 import {
   onRotaAktarCevabi, onRotaAktarGovdesi, onRotaAktarimCevabi, onRotaCevabi, onRotaEkleGovdesi, onRotaKaydetGovdesi, onRotaListeCevabi, onRotaOnaylaGovdesi, onRotaParametresi, onRotaSecenekleriCevabi, onRotaYazmaCevabi,
 } from '#paylasilan/sozlesme/proses-on-rota.ts';
+import { parcaSopCevabi, parcaSopSorgusu } from '#paylasilan/sozlesme/proses-sop.ts';
+import { parcaSop } from './sop.ts';
 import { apKurallariKaydet, ncKutuphanesi, ncProgramEkle, ncProgramGetir, ncProgramKaydet, ncProgramOnayla, ncProgramOnRotaBagla, parcaDosyasi, pfmeaGetir, pfmeaKaydet, pfmeaPlanlamaKaydet, pfmeaYapiKaydet, pfmeaYayinGetir, pfmeaYayinla, prosesPanoHalkalari, prosesPanosu,
   onRotaAktar, onRotaAktarimOnizlemesi, onRotaEkle, onRotaGetir, onRotaKaydet, onRotaListesi, onRotaOnayla, onRotaSecenekleri } from './servis.ts';
 
@@ -36,6 +38,15 @@ export const uclar = [
     sorgu: prosesParcaSorgusu,
     cevap: prosesParcaCevabi,
     isle: ({ db, sorgu }) => parcaDosyasi(db, sorgu.malzemeNo, sorgu.rev ?? null),
+  }),
+  // Parça SOP'si (3957 1 b): operasyonlar ve operatöre gidecek talimat adımları; yalnız okuma (talimat rota modülünde yazılır).
+  uc({
+    yontem: 'GET',
+    yol: '/proses/sop',
+    yetki: 'proses.oku',
+    sorgu: parcaSopSorgusu,
+    cevap: parcaSopCevabi,
+    isle: ({ db, sorgu }) => parcaSop(db, sorgu.malzemeNo),
   }),
   // NC/CAM program kaydı (3800 A): program, takım listesi ve aparatlar tek komutla yazılır.
   uc({

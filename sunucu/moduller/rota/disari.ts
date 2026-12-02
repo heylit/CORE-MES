@@ -28,6 +28,8 @@ export type { IsEmriSartnamesi } from '#paylasilan/sozlesme/rota.ts';
 export { talimatSurumuAdimlari } from './servis.ts';
 // 3249-2 a: Adım Durumu'nun "Şablona da ekle"si; bağı kablolama.ts kurar (uretim-emirleri rotayı ithal edemez). Yetki denetlemez.
 export { emreGelenSablonOzetleri, emreGelenSablonaAdimEkle } from './servis.ts';
+// 3957: parça SOP'si operasyonun talimat sürümlerini, taslağını ve varsayılan şablonun adımlarını okur; yetki denetlemez, yazmaz.
+export { talimatListesi, talimatSablonu } from './servis.ts';
 export type { KontrolNoktasi, TalimatAdimi } from '#paylasilan/sozlesme/rota.ts';
 export { acikRevizyonSayisi, adimBilesenleri, adimIlkParcaSecimleri, adimEtkinSureleri, adimEtkinSureleriToplu, durumRevizyonlari, emreKopyala, gecerliTalimat, gecerliTalimatlarToplu, revizyonOperasyonKimlikleri, girdisiEksikRevizyonlar, revizyonGetir, revizyonKunyeleri, revizyonlar, urunAgaci, yururluktekiRevizyon } from './servis.ts';
 // 3755: emrin parça revizyonu uyarısı (rotanın yürürlüğe alındığı andaki çizim); kablolamada uretim-emirleri'ne bağlanır.

@@ -6,6 +6,8 @@ export const PFMEA_YOLU = '/proses/pfmea';
 export const PFMEA_YAZDIR_YOLU = '/proses/pfmea/yazdir';
 export const NC_YOLU = '/proses/nc';
 export const ON_ROTA_YOLU = '/proses/on-rota';
+// Parça SOP'si (3957): operasyonlar ve talimatları; malzeme kartının Üretim sekmesinden de açılır.
+export const SOP_YOLU = '/proses/sop';
 
 // Seçili parça adreste durur (?malzemeNo=): yenileme ve başka modülden gelen bağlantı aynı parçayı açar.
 export const adrestekiParca = (deger: string | null): number | null => {
