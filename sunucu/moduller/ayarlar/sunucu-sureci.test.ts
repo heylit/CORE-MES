@@ -79,14 +79,14 @@ describe('yeniden başlatma isteği', () => {
     assert.deepEqual(kapanislar, []);
     await bekle();
     assert.deepEqual(kapanislar, ['Yeniden başlatma (kişi 7)']);
-    await assert.rejects(yenidenBaslatIste(o, 7, new Date(), b), (h: { durum?: number }) => h.durum === 409);
+    await assert.rejects(yenidenBaslatIste(o, 7, new Date('2026-11-19T05:10:00.000Z'), b), (h: { durum?: number }) => h.durum === 409);
   });
 
   test('bekçi yoksa ya da bilinmiyorsa reddedilir, kapanış istenmez', async () => {
-    await assert.rejects(yenidenBaslatIste(o, 7, new Date(), bagimlilik([SUNUCU, GUNCELLEYICI])), new RegExp(BEKCI_ILETISI.yok.slice(0, 30)));
-    await assert.rejects(yenidenBaslatIste(o, 7, new Date(), bagimlilik(null)), new RegExp(BEKCI_ILETISI.bilinmiyor.slice(0, 30)));
+    await assert.rejects(yenidenBaslatIste(o, 7, new Date('2026-11-19T05:10:00.000Z'), bagimlilik([SUNUCU, GUNCELLEYICI])), new RegExp(BEKCI_ILETISI.yok.slice(0, 30)));
+    await assert.rejects(yenidenBaslatIste(o, 7, new Date('2026-11-19T05:10:00.000Z'), bagimlilik(null)), new RegExp(BEKCI_ILETISI.bilinmiyor.slice(0, 30)));
     // Kapanış işi kurulmamış süreçte (ana.ts dışı açılış) bekçi olsa da kabul edilmez.
-    await assert.rejects(yenidenBaslatIste(o, 7, new Date(), bagimlilik(bekcili, false)), new RegExp(BEKCI_ILETISI.bilinmiyor.slice(0, 30)));
+    await assert.rejects(yenidenBaslatIste(o, 7, new Date('2026-11-19T05:10:00.000Z'), bagimlilik(bekcili, false)), new RegExp(BEKCI_ILETISI.bilinmiyor.slice(0, 30)));
     await bekle();
     assert.deepEqual(kapanislar, []);
   });
@@ -96,7 +96,7 @@ describe('yeniden başlatma isteği', () => {
     for (const dosya of [UYGULAMA_ISTEGI_DOSYASI, UYGULANIYOR_DOSYASI]) {
       await writeFile(path.join(dizin, dosya), istek);
       assert.equal((await sunucuSureciOku(o, bagimlilik(bekcili))).guncellemeSuruyor, true);
-      await assert.rejects(yenidenBaslatIste(o, 7, new Date(), bagimlilik(bekcili)), /Güncelleme istendi/);
+      await assert.rejects(yenidenBaslatIste(o, 7, new Date('2026-11-19T05:10:00.000Z'), bagimlilik(bekcili)), /Güncelleme istendi/);
       await rm(path.join(dizin, dosya));
     }
     assert.deepEqual(kapanislar, []);
@@ -104,9 +104,9 @@ describe('yeniden başlatma isteği', () => {
 
   test('kapanış işi bulunamazsa istek düşer, yeniden istenebilir', async () => {
     const b = { ...bagimlilik(bekcili), kapanisIste: () => false };
-    await yenidenBaslatIste(o, 7, new Date(), b);
+    await yenidenBaslatIste(o, 7, new Date('2026-11-19T05:10:00.000Z'), b);
     await bekle();
-    await yenidenBaslatIste(o, 7, new Date(), b);
+    await yenidenBaslatIste(o, 7, new Date('2026-11-19T05:10:00.000Z'), b);
   });
 
   test('durum: bekçi, güncelleme ve açılış anı', async () => {

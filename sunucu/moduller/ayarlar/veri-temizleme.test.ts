@@ -76,7 +76,9 @@ describe('veri temizleme (gerçek PostgreSQL)', () => {
     return temizlikEtkisiCevabi.parse(c.json());
   };
   // Elle yedek HTTP'de pg_dump koşar; testte tamamlanmış yedek dosyası sunucunun veritabanı adıyla yerleştirilir.
-  async function yedekKoy(zaman: Date): Promise<string> {
+  // Sunucu yedeğin yaşını şimdiye göre sınar (en çok bir saat): ad şimdiki andan kurulur; gün ve saat sonuca girmez.
+  // saat-serbest: yedeğin yalnız şimdiye göre yaşı sınanır
+  async function yedekKoy(zaman: Date = new Date()): Promise<string> {
     const ad = yedekAdi(String(process.env['TMIV2_PG_DATABASE']), 'elle', zaman);
     await writeFile(path.join(dizin, ad), 'yedek');
     return ad;
@@ -124,7 +126,7 @@ describe('veri temizleme (gerçek PostgreSQL)', () => {
       const r = await istek(planci, yontem, url, govde);
       assert.equal(r.statusCode, 403, `${url} ${r.body}`);
     }
-    const c = await temizleIstegi(planci, { secim: [{ tur: 'uretim_emri', kimlik: e }], ozet: 'a'.repeat(32), yedekAdi: await yedekKoy(new Date()), onay: 'TEMIZLE', parola: PAROLA });
+    const c = await temizleIstegi(planci, { secim: [{ tur: 'uretim_emri', kimlik: e }], ozet: 'a'.repeat(32), yedekAdi: await yedekKoy(), onay: 'TEMIZLE', parola: PAROLA });
     assert.equal(c.statusCode, 403, c.body);
     assert.equal(await varMi('uretim_emri', 'id', e), true);
     const roller = await o().sahip.sorgu<{ kod: string }>(
@@ -184,11 +186,12 @@ describe('veri temizleme (gerçek PostgreSQL)', () => {
     const denemeNo = (await o().sahip.tek<{ no: string }>('SELECT emir_no AS no FROM uretim_emri WHERE id = $1', [deneme]))!.no;
     await isaretle(secim);
     const { ozet } = await etki(secim);
-    const yedek = await yedekKoy(new Date());
+    const yedek = await yedekKoy();
     const govde = { secim, ozet, yedekAdi: yedek, onay: 'TEMIZLE', parola: PAROLA };
 
     assert.equal((await temizleIstegi(yonetici, { ...govde, parola: 'yanlis' })).statusCode, 400);
     assert.equal((await temizleIstegi(yonetici, { ...govde, onay: 'temizle' })).statusCode, 400);
+    // saat-serbest: yedek şimdiden iki saat eskidir; yalnız yaşı sınanır
     const eskiYedek = await yedekKoy(new Date(Date.now() - 2 * 60 * 60_000));
     assert.equal((await temizleIstegi(yonetici, { ...govde, yedekAdi: eskiYedek })).statusCode, 409);
     assert.equal((await temizleIstegi(yonetici, { ...govde, ozet: 'b'.repeat(32) })).statusCode, 409);
@@ -229,7 +232,7 @@ describe('veri temizleme (gerçek PostgreSQL)', () => {
     assert.deepEqual(ilk.kokler.find((k) => k.kimlik === logolu && k.tur === 'malzeme')!.kilitler, ["Logo'ya gönderildi"]);
     const kilitsiz = secim.slice(1);
     const { ozet } = await etki(kilitsiz);
-    const c = await temizleIstegi(yonetici, { secim: kilitsiz, ozet, yedekAdi: await yedekKoy(new Date()), onay: 'TEMIZLE', parola: PAROLA });
+    const c = await temizleIstegi(yonetici, { secim: kilitsiz, ozet, yedekAdi: await yedekKoy(), onay: 'TEMIZLE', parola: PAROLA });
     assert.equal(c.statusCode, 200, c.body);
     assert.equal(await varMi('malzeme_katalog_karti', 'no', mlz), false);
     assert.equal(await varMi('siparisler_siparis', 'id', sp), false);
@@ -243,7 +246,7 @@ describe('veri temizleme (gerçek PostgreSQL)', () => {
     const secim: TemizlikKoku[] = [{ tur: 'uretim_emri', kimlik: alt }, { tur: 'uretim_emri', kimlik: temiz }];
     await isaretle(secim);
     const { ozet } = await etki(secim);
-    const c = await temizleIstegi(yonetici, { secim, ozet, yedekAdi: await yedekKoy(new Date()), onay: 'TEMIZLE', parola: PAROLA });
+    const c = await temizleIstegi(yonetici, { secim, ozet, yedekAdi: await yedekKoy(), onay: 'TEMIZLE', parola: PAROLA });
     assert.equal(c.statusCode, 409, c.body);
     assert.equal(await varMi('uretim_emri', 'id', temiz), true);
     assert.equal(await varMi('uretim_emri', 'id', alt), true);
@@ -298,7 +301,7 @@ describe('veri temizleme (gerçek PostgreSQL)', () => {
     assert.ok(kok('uretim_emri', eskiUst).kilitler.some((k) => k.startsWith('İşaretsiz')), JSON.stringify(ilk.kokler));
     const secerek = await etki([{ tur: 'malzeme', kimlik: logolu }]);
     assert.deepEqual(secerek.kokler[0]!.kilitler, ["Logo'ya gönderildi"], 'seçerek yolda kilit kalır');
-    const govde = { tarih, ozet: ilk.ozet, yedekAdi: await yedekKoy(new Date()), onay: 'TEMIZLE', parola: PAROLA };
+    const govde = { tarih, ozet: ilk.ozet, yedekAdi: await yedekKoy(), onay: 'TEMIZLE', parola: PAROLA };
     assert.equal((await temizleIstegi(yonetici, govde)).statusCode, 409, 'işaretsize bağlı kök tarihle de temizlenmez');
     assert.equal((await temizleIstegi(yonetici, { ...govde, secim: [{ tur: 'uretim_emri', kimlik: eskiEmir }] })).statusCode, 400);
 
@@ -366,7 +369,7 @@ describe('veri temizleme (gerçek PostgreSQL)', () => {
     await isaretle(secim);
     const { ozet } = await etki(secim);
     await oncelikDegisimi(e);
-    const c = await temizleIstegi(yonetici, { secim, ozet, yedekAdi: await yedekKoy(new Date()), onay: 'TEMIZLE', parola: PAROLA });
+    const c = await temizleIstegi(yonetici, { secim, ozet, yedekAdi: await yedekKoy(), onay: 'TEMIZLE', parola: PAROLA });
     assert.equal(c.statusCode, 409, c.body);
     assert.equal(await varMi('uretim_emri', 'id', e), true);
     assert.equal(await varMi('uretim_emirleri_oncelik_degisimi', 'uretim_emri_id', e), true);
@@ -392,7 +395,7 @@ describe('veri temizleme (gerçek PostgreSQL)', () => {
     assert.equal(sonuc.kokler.find((k) => k.kimlik === gitmemis)!.tablolar['stok_malzeme_fisi'], 1);
     const temiz: TemizlikKoku[] = [{ tur: 'uretim_emri', kimlik: gitmemis }];
     const { ozet } = await etki(temiz);
-    const c = await temizleIstegi(yonetici, { secim: temiz, ozet, yedekAdi: await yedekKoy(new Date()), onay: 'TEMIZLE', parola: PAROLA });
+    const c = await temizleIstegi(yonetici, { secim: temiz, ozet, yedekAdi: await yedekKoy(), onay: 'TEMIZLE', parola: PAROLA });
     assert.equal(c.statusCode, 200, c.body);
     assert.equal(await varMi('stok_malzeme_fisi', 'id', gitmemisFis), false);
     assert.equal(await varMi('stok_malzeme_fisi', 'id', gitmisFis), true);
@@ -429,7 +432,7 @@ describe('veri temizleme (gerçek PostgreSQL)', () => {
       await isaretle(secim);
       const sonuc = await etki(secim);
       assert.deepEqual([...sonuc.kokler[0]!.kilitler].sort(), ['Sevkiyat kaydı var', 'Silme kuralı var (orn_sevk_kurali)'].sort(), JSON.stringify(sonuc.kokler));
-      const c = await temizleIstegi(yonetici, { secim, ozet: sonuc.ozet, yedekAdi: await yedekKoy(new Date()), onay: 'TEMIZLE', parola: PAROLA });
+      const c = await temizleIstegi(yonetici, { secim, ozet: sonuc.ozet, yedekAdi: await yedekKoy(), onay: 'TEMIZLE', parola: PAROLA });
       assert.equal(c.statusCode, 409, c.body);
       assert.equal(await varMi('uretim_emri', 'id', e), true);
       assert.equal(await varMi('orn_sevkiyat_bag', 'emir_id', e), true);
@@ -446,7 +449,7 @@ describe('veri temizleme (gerçek PostgreSQL)', () => {
       const tarihEtkisi = temizlikEtkisiCevabi.parse(t.json());
       assert.deepEqual(tarihEtkisi.kokler.map((k) => [k.kimlik, k.kilitler]), [[e, []]]);
       assert.equal(tarihEtkisi.tablolar['orn_sevkiyat_bag'], 1);
-      const d = await temizleIstegi(yonetici, { tarih, ozet: tarihEtkisi.ozet, yedekAdi: await yedekKoy(new Date()), onay: 'TEMIZLE', parola: PAROLA });
+      const d = await temizleIstegi(yonetici, { tarih, ozet: tarihEtkisi.ozet, yedekAdi: await yedekKoy(), onay: 'TEMIZLE', parola: PAROLA });
       assert.equal(d.statusCode, 200, d.body);
       assert.equal(await varMi('uretim_emri', 'id', e), false);
       assert.equal(await varMi('orn_sevkiyat_bag', 'emir_id', e), false);
@@ -545,6 +548,7 @@ describe('veri temizleme (gerçek PostgreSQL)', () => {
     assert.notEqual((await kart())?.kayit ?? null, null);
     await isaretle([{ tur: 'malzeme', kimlik: no }]);
     assert.equal((await kart())!.kayit, null, 'tam okumada kayıtsız');
+    // saat-serbest: "şu andan sonra değişenler" için şimdiden ileri bir an; gün ve saat sonuca girmez
     assert.equal((await kart(new Date(Date.now() + 3_600_000).toISOString()))!.kayit, null, 'değişenler okumasında da gelir');
     const an = (await istek(yonetici, 'GET', '/malzeme-katalogu-kartlari?sayfa=1&sayfaBoyu=1')).json<{ an: string }>().an;
     await isaretle([{ tur: 'malzeme', kimlik: no }], false);
@@ -706,7 +710,7 @@ describe('veri temizleme (gerçek PostgreSQL)', () => {
 
     const temiz: TemizlikKoku[] = [{ tur: 'uretim_emri', kimlik: giren }];
     const { ozet } = await etki(temiz);
-    const c = await temizleIstegi(yonetici, { secim: temiz, ozet, yedekAdi: await yedekKoy(new Date()), onay: 'TEMIZLE', parola: PAROLA });
+    const c = await temizleIstegi(yonetici, { secim: temiz, ozet, yedekAdi: await yedekKoy(), onay: 'TEMIZLE', parola: PAROLA });
     assert.equal(c.statusCode, 200, c.body);
     const denge = await o().sahip.tek<{ bakiye: string; defter: string }>(
       `SELECT (SELECT coalesce(sum(miktar), 0) FROM stok_bakiye WHERE malzeme_id = $1 AND konum_id = $2)::text AS bakiye,

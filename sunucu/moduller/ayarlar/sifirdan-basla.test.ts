@@ -50,6 +50,7 @@ describe('sıfırdan başla (gerçek PostgreSQL)', () => {
     return String(c.headers['set-cookie']).split(';')[0] ?? '';
   }
   async function yedekKoy(): Promise<string> {
+    // saat-serbest: sunucu yedeğin yalnız şimdiye göre yaşını sınar (en çok bir saat); gün ve saat sonuca girmez
     const ad = yedekAdi(String(process.env['TMIV2_PG_DATABASE']), 'elle', new Date());
     await writeFile(path.join(dizin, ad), 'yedek');
     return ad;
@@ -203,6 +204,7 @@ describe('sıfırdan başla (gerçek PostgreSQL)', () => {
     // Özet anahtarın parmak izini gösterir.
     const oz = sifirlamaOzetiCevabi.parse((await istek(yonetici, 'GET', '/veri-temizleme/sifirlama-ozeti?kullanicilar=0&tanimlar=0')).json());
     assert.match(String(oz.parmakIzi), /^[0-9A-F]{4}(-[0-9A-F]{4}){3}$/);
+    // saat-serbest: yedek şimdiden iki saat eskidir; yalnız yaşı sınanır
     assert.equal((await sifirla(secim, { yedekAdi: yedekAdi(String(process.env['TMIV2_PG_DATABASE']), 'elle', new Date(Date.now() - 2 * 3600_000)) })).statusCode, 409);
     const sonra = await sayilar();
     // İstekler yazılır ama hiçbiri kullanılmış sayılmaz: reddedilen sıfırlama izni tüketmez.

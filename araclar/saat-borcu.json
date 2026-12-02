@@ -26,13 +26,6 @@
  "sunucu/moduller/arkon/operator-ozeti-toplu.test.ts": 1,
  "sunucu/moduller/arkon/operator-ozeti.test.ts": 1,
  "sunucu/moduller/arkon/yansima.test.ts": 3,
- "sunucu/moduller/ayarlar/medya-yedek.test.ts": 7,
- "sunucu/moduller/ayarlar/sifirdan-basla-ornek.test.ts": 1,
- "sunucu/moduller/ayarlar/sifirdan-basla.test.ts": 2,
- "sunucu/moduller/ayarlar/sifirlama-izni.test.ts": 1,
- "sunucu/moduller/ayarlar/sunucu-sureci.test.ts": 7,
- "sunucu/moduller/ayarlar/veri-temizleme.test.ts": 12,
- "sunucu/moduller/ayarlar/yedek.test.ts": 5,
  "sunucu/moduller/bildirim/eposta.test.ts": 1,
  "sunucu/moduller/bildirim/posta.test.ts": 4,
  "sunucu/moduller/bildirim/yayin.test.ts": 3,
@@ -130,12 +123,6 @@
  "sunucu/moduller/toplantilar/isaret.test.ts": 1,
  "sunucu/moduller/toplantilar/toplantilar.test.ts": 1,
  "sunucu/moduller/uretim-emirleri/bekletme-kademe.test.ts": 3,
- "sunucu/moduller/uretim-emirleri/bekletme.test.ts": 2,
- "sunucu/moduller/uretim-emirleri/gecmis-giris.test.ts": 5,
- "sunucu/moduller/uretim-emirleri/iptal-ayrim.test.ts": 1,
- "sunucu/moduller/uretim-emirleri/is-emri.test.ts": 12,
- "sunucu/moduller/uretim-emirleri/kayit-ani.test.ts": 2,
- "sunucu/moduller/uretim-emirleri/makine-ayrimlari.test.ts": 1,
- "sunucu/moduller/uretim-emirleri/oee-verisi.test.ts": 2,
- "sunucu/moduller/uretim-emirleri/siparis-satiri.test.ts": 1
+ "sunucu/moduller/uretim-emirleri/gecmis-giris.test.ts": 2,
+ "sunucu/moduller/uretim-emirleri/is-emri.test.ts": 1
 }

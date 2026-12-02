@@ -122,6 +122,7 @@ describe('UE-SS emir sipariş satırına (gerçek PostgreSQL)', () => {
     const siparisId = await tek(
       `INSERT INTO siparisler_siparis (no, durum, firma_id, siparis_tarihi, termin, kdv_orani, olusturan_id, onaylayan_id, onay_zamani)
        VALUES ($1, $2, $3, current_date, current_date + 30, 20, $4, $5, $6) RETURNING id`,
+      // saat-serbest: onay anı yalnız kayıt anıdır; değeri sınanmaz
       [`SS-2026-${String(sayac).padStart(3, '0')}`, durum, firmaId, yoneticiId, onayli ? yoneticiId : null, onayli ? new Date().toISOString() : null]);
     const satirId = await tek('INSERT INTO siparisler_siparis_satiri (siparis_id, sira, malzeme_no, miktar, birim_fiyat) VALUES ($1, 1, $2, 10, 5) RETURNING id', [siparisId, malzemeNo]);
     return { siparisId, satirId };

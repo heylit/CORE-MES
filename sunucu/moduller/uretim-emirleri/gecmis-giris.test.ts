@@ -186,7 +186,9 @@ describe('3455-1 geçmiş adım girişi (gerçek PostgreSQL)', () => {
     const { id, istasyonlar } = await emirAc();
     const e = await ayrinti(id);
     const adimlar = e.isEmirleri.map((a) => a.id);
+    // saat-serbest: sayım penceresi şimdinin bir gün öncesi ve sonrası; gün ve saat sonuca girmez
     const bas = new Date(Date.now() - GUN_MS).toISOString();
+    // saat-serbest: sayım penceresinin sonu; gün ve saat sonuca girmez
     const bit = new Date(Date.now() + GUN_MS).toISOString();
     // Kişi ve gün toplamı başka testlerin terminal sayımını da taşır: girişten önceki ve sonraki değer aynı kalmalıdır.
     const kisiAdedi = async (): Promise<number> =>
@@ -250,6 +252,7 @@ describe('3455-1 geçmiş adım girişi (gerçek PostgreSQL)', () => {
     };
     await dene(girisGovdesi(e.surum, { adimlar: [tek(10), tek(20), tek(30)] }), 409, GECMIS_SON_ADIM);
     await dene(girisGovdesi(e.surum, { adimlar: [tek(20)] }), 409, GECMIS_SIRA);
+    // saat-serbest: bitiş şimdiden iki gün ileride; yalnız "ileri tarih" reddi sınanır
     await dene(girisGovdesi(e.surum, { bitis: tesisGunu(Date.now() + 2 * GUN_MS) }), 400, GECMIS_TARIH_ILERI);
     await dene(girisGovdesi(e.surum, { adimlar: [tek(10, { saglam: 5 }), tek(20, { saglam: 6 })] }), 400, GECMIS_ADET_ASIMI);
     await dene(girisGovdesi(e.surum, { adimlar: [tek(10, { hurda: 1 })] }), 400, GECMIS_HURDA_NEDENI);

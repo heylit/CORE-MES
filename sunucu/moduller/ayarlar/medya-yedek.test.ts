@@ -17,6 +17,8 @@ import type { YedekOrtami } from './yedek.ts';
 const ANAHTAR = Buffer.alloc(32, 7);
 const BASKA_ANAHTAR = Buffer.alloc(32, 9);
 const GUN = 24 * 60 * 60 * 1000;
+// Aynalamanın günü (silinenler klasörü ve 30 günlük süre) bu sabit andan sayılır; gerçek saat sonuca girmez (4155).
+const AN = new Date('2026-03-04T10:00:00+03:00');
 const VT = 'tmiv2';
 const BOL_YER = async (): Promise<number> => 100 * 1024 ** 3;
 
@@ -120,7 +122,7 @@ describe('medya aynası', () => {
     await writeFile(path.join(klasor, 'not.txt'), 'yabanci');
     await writeFile(path.join(medya, 'kok.txt'), 'yabanci');
 
-    const ilk = await medyaAynala(ANAHTAR, medya, yedek, new Date(), gunluk, BOL_YER);
+    const ilk = await medyaAynala(ANAHTAR, medya, yedek, AN, gunluk, BOL_YER);
     assert.equal(ilk.kopyalanan, 2);
     assert.equal(ilk.kopyalananBayt, 'resim-a'.length + 'video-b'.length);
     const sifreli = await baytOku(aynaYolu(a));
@@ -129,7 +131,7 @@ describe('medya aynası', () => {
     assert.deepEqual((await readdir(path.join(yedek, 'medya', ...altYol(a).slice(0, 2)))).sort(), [a].sort());
 
     await medyaYaz('resim-c');
-    const ikinci = await medyaAynala(ANAHTAR, medya, yedek, new Date(), gunluk, BOL_YER);
+    const ikinci = await medyaAynala(ANAHTAR, medya, yedek, AN, gunluk, BOL_YER);
     assert.equal(ikinci.kopyalanan, 1, 'yalnız yeni dosya');
     assert.equal(ikinci.zatenVar, 2);
     assert.equal(await varMi(aynaYolu(b)), true);
@@ -138,7 +140,7 @@ describe('medya aynası', () => {
   test('içeriği adıyla tutmayan dosya aynaya alınmaz ve günlüğe düşer', async () => {
     const ozet = await medyaYaz('saglam');
     await writeFile(path.join(medya, ...altYol(ozet)), 'bozulmus');
-    const sonuc = await medyaAynala(ANAHTAR, medya, yedek, new Date(), gunluk, BOL_YER);
+    const sonuc = await medyaAynala(ANAHTAR, medya, yedek, AN, gunluk, BOL_YER);
     assert.deepEqual(sonuc.bozuk, [ozet]);
     assert.equal(sonuc.kopyalanan, 0);
     assert.equal(await varMi(aynaYolu(ozet)), false);
@@ -176,7 +178,7 @@ describe('medya aynası', () => {
 
   test('yer yetmiyorsa hiçbir dosya kopyalanmaz', async () => {
     const ozet = await medyaYaz('buyuk');
-    await assert.rejects(medyaAynala(ANAHTAR, medya, yedek, new Date(), gunluk, async () => YEDEK_EN_AZ_BOS_BAYT), /yer yetmiyor/);
+    await assert.rejects(medyaAynala(ANAHTAR, medya, yedek, AN, gunluk, async () => YEDEK_EN_AZ_BOS_BAYT), /yer yetmiyor/);
     assert.equal(await varMi(aynaYolu(ozet)), false);
   });
 });
@@ -186,9 +188,9 @@ describe('medya geri yükleme', () => {
     const a = await medyaYaz('resim-a');
     const b = await medyaYaz('resim-b');
     const kalan = await medyaYaz('kalan');
-    await medyaAynala(ANAHTAR, medya, yedek, new Date(), gunluk, BOL_YER);
+    await medyaAynala(ANAHTAR, medya, yedek, AN, gunluk, BOL_YER);
     await rm(path.join(medya, ...altYol(b)));
-    await medyaAynala(ANAHTAR, medya, yedek, new Date(), gunluk, BOL_YER);
+    await medyaAynala(ANAHTAR, medya, yedek, AN, gunluk, BOL_YER);
     await rm(path.join(medya, ...altYol(a)));
     await writeFile(path.join(medya, ...altYol(kalan)), 'kalan');
 
@@ -201,7 +203,7 @@ describe('medya geri yükleme', () => {
 
   test('yanlış anahtarla hiçbir dosya yazılmaz, geçici dosya kalmaz', async () => {
     const a = await medyaYaz('resim-a');
-    await medyaAynala(ANAHTAR, medya, yedek, new Date(), gunluk, BOL_YER);
+    await medyaAynala(ANAHTAR, medya, yedek, AN, gunluk, BOL_YER);
     await rm(path.join(medya, ...altYol(a)));
     const sonuc = await medyaGeriYukle(BASKA_ANAHTAR, yedek, medya);
     assert.deepEqual(sonuc, { yazilan: 0, zatenVar: 0, bozuk: [a] });
