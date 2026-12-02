@@ -147,6 +147,46 @@ describe('takimhane (gerçek PostgreSQL)', () => {
     assert.deepEqual(d.map((x) => [x.adet, x.alanTuru]), [[3, 'kisi']]);
   });
 
+  test('geçmiş (4090): kartın hareketleri yeniden eskiye, uçlar kod, ad ve türüyle; başka kartın hareketi gelmez; olmayan kart bulunamaz', async () => {
+    const k = await kart();
+    const baska = await kart();
+    await rafaKoy(k, '4');
+    await rafaKoy(baska, '2');
+    const t = await cikis(k, 1, { kisiId: kisiler.get('kisi-a')!, istasyonId: null });
+    assert.equal((await teslimAl('kisi-a', t, '1')).durum, 200);
+    type H = { id: number; tur: string; adet: number; kaynak: { kod: string; ad: string | null; tur: string } | null; hedef: { kod: string; ad: string | null; tur: string } | null };
+    const r = await istek<{ hareketler: H[] }>('depo', 'GET', `/takimhane/takimlar/${String(k)}/gecmis`);
+    assert.equal(r.durum, 200, JSON.stringify(r.govde));
+    const h = r.govde.hareketler;
+    assert.ok(h.length >= 2, JSON.stringify(h));
+    assert.deepEqual(h.map((x) => x.id), [...h.map((x) => x.id)].sort((a, b) => b - a), 'yeniden eskiye');
+    assert.equal(h[0]!.hedef?.tur, 'kisi', 'en yeni: kabulle kişiye geçiş');
+    assert.equal(h[0]!.hedef?.ad, 'Deneme kisi-a');
+    assert.equal(h[0]!.adet, 1);
+    assert.ok(h.some((x) => x.hedef?.kod === 'TKR-1' && x.hedef.tur === 'raf_gozu'), 'rafa giriş raf gözü koduyla');
+    const b = (await istek<{ hareketler: H[] }>('depo', 'GET', `/takimhane/takimlar/${String(baska)}/gecmis`)).govde.hareketler;
+    assert.ok(b.every((x) => !h.some((y) => y.id === x.id)), 'başka kartın hareketi karışmaz');
+    assert.equal((await istek('takimci', 'GET', `/takimhane/takimlar/${String(k)}/gecmis`)).durum, 200, 'takımhane operatörü okur');
+    // Emre bağlı çıkış emir noyla, yapan kişi adıyla; geri alınan hareket işaretli gelir.
+    const emir = (await o().sahip.tek<{ id: number; no: string }>(
+      "INSERT INTO uretim_emri (parca_no, parca_ad, adet, istasyon_id, acan_id) VALUES ('P-GCM', 'Deneme parça', 1, $1, $2) RETURNING id, emir_no AS no", [istasyonId, kisiler.get('depo')]))!;
+    const ec = await istek('depo', 'POST', '/takimhane/cikis', { kartKimlik: k, adet: 1, kisiId: kisiler.get('kisi-b')!, istasyonId: null, uretimEmriId: emir.id, istekKimligi: randomUUID() });
+    assert.equal(ec.durum, 200, JSON.stringify(ec.govde));
+    assert.equal((await teslimAl('kisi-b', teslimCevabi.parse(ec.govde).teslim, '1')).durum, 200);
+    const goz = await bosGoz(`TKR-G${String(sira)}`);
+    assert.equal((await istek('depo', 'POST', '/stok/tasima', { malzemeId: k, kaynakKonumId: rafKonumu, hedefKonumId: goz, miktar: '1' })).durum, 200);
+    const tasima = (await o().vt.tek<{ id: string }>('SELECT max(id)::text AS id FROM stok_hareketi WHERE malzeme_id = $1', [k]))!.id;
+    assert.equal((await istek('depo', 'POST', `/stok/hareketler/${tasima}/geri-al`, {})).durum, 200);
+    type H2 = H & { emirNo: string | null; kisiAd: string | null; geriAlindi: boolean };
+    const h2 = (await istek<{ hareketler: H2[] }>('depo', 'GET', `/takimhane/takimlar/${String(k)}/gecmis`)).govde.hareketler;
+    const emirli = h2.find((x) => x.hedef?.ad === 'Deneme kisi-b');
+    assert.equal(emirli?.emirNo, emir.no, 'emre bağlı hareket emir noyla');
+    assert.equal(emirli?.kisiAd, 'Deneme kisi-b', 'yapan kişi adıyla');
+    assert.equal(h2.find((x) => String(x.id) === tasima)?.geriAlindi, true, 'geri alınan hareket işaretli');
+    assert.equal(h2.find((x) => x.id === h[0]!.id)?.geriAlindi, false);
+    assert.equal((await istek('depo', 'GET', '/takimhane/takimlar/2147483000/gecmis')).durum, 404);
+  });
+
   test('iade: durum hedefi belirler (sağlam raf, aşınmış ara alan, kırık hurda); kırık nedensiz olmaz; konumdan fazlası iade edilmez', async () => {
     const k = await kart();
     await rafaKoy(k, '6');

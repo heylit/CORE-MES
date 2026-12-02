@@ -4,6 +4,7 @@ export const anahtarlar = {
   kutuphane: ['takimhane', 'kutuphane'] as const,
   rafGozleri: (kart: number, metin: string) => ['takimhane', 'raf-gozleri', kart, metin] as const,
   acikTeslimler: ['takimhane', 'acik-teslimler'] as const,
+  gecmis: (kart: number) => ['takimhane', 'gecmis', kart] as const,
   aparat: ['takimhane', 'aparat'] as const,
   emirAparat: (emirId: string) => ['takimhane', 'emir-aparat', emirId] as const,
   emirListesi: (emirNo: string) => ['takimhane', 'emir', emirNo] as const,

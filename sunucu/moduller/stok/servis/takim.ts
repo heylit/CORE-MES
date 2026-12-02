@@ -2,12 +2,13 @@ import type { Db } from '#cekirdek/db.ts';
 import { createHash } from 'node:crypto';
 import { bulunamadi, cakisma, dogrulama, yetkiYok } from '#cekirdek/hata.ts';
 import { islemVarMi, type Kullanici } from '#cekirdek/yetki.ts';
-import type { BaslangicSatirDenetimi, SayimCevabi, TeslimCevabi } from '#paylasilan/sozlesme/stok.ts';
+import type { BaslangicSatirDenetimi, CikisNedeni, HareketTuru, KonumTuru, SayimCevabi, TeslimCevabi } from '#paylasilan/sozlesme/stok.ts';
 import { kisiAdlari } from '../../kisiler/disari.ts';
 import { iadeAdediEngeli, iadeEngeli, iadeHedefTuru, type IadeDurumu } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
 import { baslangicDenetle, baslangicYukle } from './baslangic.ts';
 import { anaDepo } from './depo.ts';
+import { hareketleriCevir } from './ortak.ts';
 import { sayimYap } from './hareket.ts';
 import { teslimGonder } from './uretim.ts';
 
@@ -149,4 +150,26 @@ export async function takimTopluYaz(db: Db, k: Kullanici, g: { satirlar: readonl
     sayim += 1;
   }
   return { sonuc, belgeNo, sayim };
+}
+
+// 4090 Takımhane Geçmiş: kartın son hareketleri, yeniden eskiye; her ucun kodu, adı ve türü (raf gözü, kişi, istasyon). Geri alınan hareket ve
+// geri alma satırı da gelir (ekran işaretler). En çok 50 satır. Yetki denetlemez; uç korur.
+export interface KartHareketiUcu { kod: string; ad: string | null; tur: KonumTuru }
+export interface KartHareketi {
+  id: number; zaman: string; tur: HareketTuru; miktar: string; emirNo: string | null; kisiAd: string | null; cikisNedeni: CikisNedeni | null;
+  geriAlindi: boolean; kaynak: KartHareketiUcu | null; hedef: KartHareketiUcu | null;
+}
+export async function kartHareketleri(db: Db, malzemeId: number, sinir: number): Promise<KartHareketi[]> {
+  const ham = await sorgular.hareketler(db, { malzemeId }, { sirala: 'zaman', yon: 'azalan' }, { sinir: Math.min(Math.max(1, Math.trunc(sinir)), 50), atla: 0 });
+  const cevrik = new Map((await hareketleriCevir(db, ham)).map((h) => [h.id, h]));
+  const idler = [...new Set(ham.flatMap((h) => [h.kaynakKonumId, h.hedefKonumId]).filter((x): x is number => x !== null))];
+  const uclar = new Map((await sorgular.teslimUclari(db, idler)).map((u) => [u.konumId, u]));
+  const uc = (id: number | null): KartHareketiUcu | null => {
+    const u = id === null ? undefined : uclar.get(id);
+    return u === undefined ? null : { kod: u.kod, ad: u.ad, tur: u.tur };
+  };
+  return ham.map((h) => ({
+    id: h.id, zaman: h.zaman, tur: h.tur, miktar: h.miktar, emirNo: cevrik.get(h.id)?.emirNo ?? null, kisiAd: cevrik.get(h.id)?.kisiAd ?? null,
+    cikisNedeni: h.cikisNedeni, geriAlindi: h.geriAlindi, kaynak: uc(h.kaynakKonumId), hedef: uc(h.hedefKonumId),
+  }));
 }

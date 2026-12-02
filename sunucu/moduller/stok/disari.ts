@@ -505,5 +505,8 @@ export const takimGozTuru = (db: Db, malzemeId: number, konumId: number) => serv
 export const takimAcilisi = (db: Db, kullanici: Kullanici, g: servis.TakimGirisi) => servis.takimAcilisi(db, kullanici, g);
 export const takimSayimi = (db: Db, kisiId: number, g: Omit<servis.TakimGirisi, 'istekKimligi'>) => servis.takimSayimi(db, kisiId, g);
 export const takimTopluDenetle = (db: Db, satirlar: readonly servis.TopluSatir[]) => servis.takimTopluDenetle(db, satirlar);
+// 4090 Geçmiş: kartın son hareketleri uçlarının ad ve türüyle (en çok 50). Yetki denetlemez.
+export type { KartHareketi, KartHareketiUcu } from './servis/takim.ts';
+export const kartHareketleri = (db: Db, malzemeId: number, sinir = 30) => servis.kartHareketleri(db, malzemeId, sinir);
 export const takimTopluYaz = (db: Db, kullanici: Kullanici, g: Parameters<typeof servis.takimTopluYaz>[2]) => servis.takimTopluYaz(db, kullanici, g);
 export type { IadeDurumu } from './kurallar.ts';

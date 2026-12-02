@@ -6,14 +6,15 @@ import type { TeslimCevabi } from '#paylasilan/sozlesme/stok.ts';
 import { BITEN_EMIR_DURUMLARI } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import type {
   AcikTeslim, SeceneklerCevabi, CikisGovdesi, EmirTakimiGovdesi, EmirTakimListesi, GirisCevabi, GirisGovdesi, IadeGovdesi, KategoriOzeti, KutuphaneCevabi,
-  KartAcCevabi, KartAcGovdesi, OzellikGovdesi, RafGozleriCevabi, TakimhaneOzeti, TakimSatiri, TopluGirisCevabi, TopluGirisGovdesi,
+  KartAcCevabi, KartAcGovdesi, OzellikGovdesi, TakimHareketi, RafGozleriCevabi, TakimhaneOzeti, TakimSatiri, TopluGirisCevabi, TopluGirisGovdesi,
 } from '#paylasilan/sozlesme/takimhane.ts';
 import { cncKurulumDurumu, takimOmruDurumlari } from '../cnc-kurulum/disari.ts';
 import { aktifIstasyonlar, istasyonAdlari } from '../istasyonlar/disari.ts';
 import { kisiAdlari, kisiSecenekleri } from '../kisiler/disari.ts';
 import { cncKimligiBagla, cncKimlikliMalzemeler, malzemeAra, takimKartiAc } from '../malzemeler/disari.ts';
 import {
-  aktifRafGozleri, alandakiTakimlar, alanTeslimOlaylari, emirAparatCikislari, takimAcilisi, takimCikisi, takimEsikleri, takimGozleri, takimGozTuru, takimIadesi, takimKonumTurToplamlari,
+  aktifRafGozleri, alandakiTakimlar, alanTeslimOlaylari, emirAparatCikislari, kartHareketleri, takimAcilisi, takimCikisi, takimEsikleri, takimGozleri, takimGozTuru,
+  takimIadesi, takimKonumTurToplamlari,
   takimSayimi, takimTopluDenetle, takimTopluYaz,
 } from '../stok/disari.ts';
 import { acikEmir, acikEmirler, emirDurumlari, emirNolari } from '../uretim-emirleri/disari.ts';
@@ -154,6 +155,14 @@ export async function teslimdekiler(db: Db): Promise<AcikTeslim[]> {
 async function kartiDenetle(db: Db, kartKimlik: number): Promise<void> {
   if ((await takimKartlari(db, null)).some((k) => k.id === kartKimlik)) return;
   if (!(await aparatKartKimlikleri(db)).has(kartKimlik)) throw bulunamadi('Takım ya da aparat kartı bulunamadı.');
+}
+
+// 4090 Geçmiş: takım ya da aparat kartının son hareketleri (Stok tek defterinden).
+export async function gecmis(db: Db, kartKimlik: number): Promise<TakimHareketi[]> {
+  await kartiDenetle(db, kartKimlik);
+  return (await kartHareketleri(db, kartKimlik, 30)).map((h) => ({
+    id: h.id, zaman: h.zaman, tur: h.tur, adet: tamSayi(h.miktar), emirNo: h.emirNo, kisiAd: h.kisiAd, geriAlindi: h.geriAlindi, kaynak: h.kaynak, hedef: h.hedef,
+  }));
 }
 
 export async function cikis(db: Db, k: Kullanici, g: CikisGovdesi): Promise<TeslimCevabi> {

@@ -1,6 +1,12 @@
-import { Dugme, Kart, Pencere, Rozet } from '../../ortak/arayuz/index.ts';
+import { useQuery } from '@tanstack/react-query';
+import { useState } from 'react';
+import { Dugme, DurumKutusu, Kart, Pencere, Rozet, Simge } from '../../ortak/arayuz/index.ts';
+import { api } from '../../ortak/veri/api.ts';
+import { tarihSaatMetni } from '../../ortak/veri/zaman-metni.ts';
 import { useYetki } from '../../ortak/veri/yetki.ts';
-import type { AcikTeslim, KutuphaneCevabi, TakimSatiri } from '#paylasilan/sozlesme/takimhane.ts';
+import type { AcikTeslim, KutuphaneCevabi, TakimGecmisiCevabi, TakimHareketi, TakimSatiri } from '#paylasilan/sozlesme/takimhane.ts';
+import { anahtarlar } from './anahtarlar.ts';
+import { OLAY_ADI, OLAY_SIMGESI, gozGelisi, hareketOlayi, ucMetni } from './gecmis.ts';
 import { aparatMi, kartTeslimleri, sureMetni, teslimEdilir, uzunTeslim } from './envanter.ts';
 import { KutuphaneKalemGorunumu } from '../cnc-kurulum/disari.ts';
 import type { KutuphaneSatiri } from './kutuphane.ts';
@@ -29,8 +35,8 @@ export interface TeslimIslemleri {
   teslimAl: (t: AcikTeslim) => void;
 }
 
-// 4090: nerede ve ne zamandır. Kişide ve tezgâhta duranın gelişi bilinir; raf gözünün gelişi Geçmiş diliminde (D3) gelir.
-function NeredeNeZamandir({ takim, islem }: { takim: TakimSatiri; islem: TeslimIslemleri }) {
+// 4090: nerede ve ne zamandır. Kişide ve tezgâhta duranın gelişi teslimden, raf gözününki geçmişten (gözü hedef alan son hareket) okunur.
+function NeredeNeZamandir({ takim, islem, hareketler }: { takim: TakimSatiri; islem: TeslimIslemleri; hareketler: readonly TakimHareketi[] }) {
   const yetki = useYetki();
   const simdi = new Date();
   const teslimler = kartTeslimleri(islem.teslimler, takim.kartKimlik);
@@ -50,15 +56,56 @@ function NeredeNeZamandir({ takim, islem }: { takim: TakimSatiri; islem: TeslimI
           </li>
         );
       })}
-      {takim.gozler.map((g) => (
-        <li key={g.konumKimligi}>
-          <span className="tc-tkm-nerede-ne">
-            <b className="mono">{g.kod}</b>
-            <span className="tc-tkm-soluk">Rafta · {adetMetni(g.adet)} adet</span>
-          </span>
-        </li>
-      ))}
+      {takim.gozler.map((g) => {
+        const sure = sureMetni(gozGelisi(hareketler, g.kod), simdi);
+        return (
+          <li key={g.konumKimligi}>
+            <span className="tc-tkm-nerede-ne">
+              <b className="mono">{g.kod}</b>
+              <span className="tc-tkm-soluk">Rafta · {adetMetni(g.adet)} adet{sure ? ` · ${sure}` : ''}</span>
+            </span>
+          </li>
+        );
+      })}
     </ul>
+  );
+}
+
+// 4090 Geçmiş: kartın son hareketleri (Stok tek defteri), yeniden eskiye. Geri alınan hareket üstü çizili ve işaretli.
+// Ayrıntıyı açan çoğunlukla özelliğe bakar: geçmiş ilk birkaç hareketle başlar, gerisi istenince açılır (Özellikler bir ekranda kalsın).
+export const GECMIS_ILK = 6;
+
+function Gecmis({ sorgu }: { sorgu: { isPending: boolean; isError: boolean; error: unknown; data: TakimGecmisiCevabi | undefined; refetch: () => unknown } }) {
+  const [tumu, tumuYaz] = useState(false);
+  if (sorgu.isPending) return <DurumKutusu durum="yukleniyor" />;
+  if (sorgu.isError || !sorgu.data) return <DurumKutusu durum="hata" hata={sorgu.error} mesaj="Geçmiş yüklenemedi." yenile={() => { void sorgu.refetch(); }} />;
+  const hepsi = sorgu.data.hareketler;
+  if (hepsi.length === 0) return <p className="tc-tkm-soluk">Bu kartın hareketi yok.</p>;
+  const gorunen = tumu ? hepsi : hepsi.slice(0, GECMIS_ILK);
+  return (
+    <>
+    <ol className="tc-tkm-gecmis" aria-label="Geçmiş">
+      {gorunen.map((h) => {
+        const olay = hareketOlayi(h);
+        const yol = h.kaynak === null ? (h.hedef === null ? null : ucMetni(h.hedef)) : h.hedef === null ? ucMetni(h.kaynak) : `${ucMetni(h.kaynak)} → ${ucMetni(h.hedef)}`;
+        return (
+          <li key={h.id} className="tc-tkm-gecmis-satir" data-geri-alindi={h.geriAlindi ? '' : undefined}>
+            <Simge ad={OLAY_SIMGESI[olay]} />
+            <span className="tc-tkm-gecmis-ne">
+              <span><b>{OLAY_ADI[olay]}</b> <span className="mono">{adetMetni(h.adet)} adet</span>{h.geriAlindi && <> <Rozet ton="pasif">Geri alındı</Rozet></>}</span>
+              {yol && <span className="tc-tkm-soluk">{yol}</span>}
+              <span className="tc-tkm-soluk mono">{[tarihSaatMetni(h.zaman), h.kisiAd, h.emirNo].filter((x) => x !== null).join(' · ')}</span>
+            </span>
+          </li>
+        );
+      })}
+    </ol>
+    {hepsi.length > GECMIS_ILK && (
+      <Dugme className="tc-tkm-gecmis-daha" simge={tumu ? 'up' : 'down'} aria-expanded={tumu} onClick={() => { tumuYaz((x) => !x); }}>
+        {tumu ? 'Daha az göster' : `Tümünü göster (${String(hepsi.length)})`}
+      </Dugme>
+    )}
+    </>
   );
 }
 
@@ -91,6 +138,11 @@ function AyrintiIcerigi({ satir, ozelKalemler, islem }: {
   const yetki = useYetki();
   const takim = satir?.takim ?? null;
   const d = takim ? stokDurumu(takim) : null;
+  const kart = takim?.kartKimlik ?? null;
+  const gecmis = useQuery({
+    queryKey: anahtarlar.gecmis(kart ?? 0), enabled: kart !== null,
+    queryFn: () => api.get<TakimGecmisiCevabi>(`/takimhane/takimlar/${String(kart)}/gecmis`),
+  });
   return (
     <>
       {satir && !takim && (
@@ -123,7 +175,9 @@ function AyrintiIcerigi({ satir, ozelKalemler, islem }: {
           </div>
           <h3 className="tc-tkm-bolum">Nerede</h3>
           <KonumDagilimi konumlar={takim.konumlar} />
-          {islem && <NeredeNeZamandir takim={takim} islem={islem} />}
+          {islem && <NeredeNeZamandir takim={takim} islem={islem} hareketler={gecmis.data?.hareketler ?? []} />}
+          <h3 className="tc-tkm-bolum">Geçmiş</h3>
+          <Gecmis sorgu={gecmis} />
           <h3 className="tc-tkm-bolum">Özellikler</h3>
           <dl className="tc-tkm-ozellik">
             <div><dt>Sınıf</dt><dd>{SINIF_ADI[takim.sinif]}</dd></div>
