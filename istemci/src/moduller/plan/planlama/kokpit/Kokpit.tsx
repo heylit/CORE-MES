@@ -624,11 +624,18 @@ function Sayfa(o: PlanlamaEkranOzellikleri & { c: PlanlamaCalismasi; taslak: Tas
       </div>
     </>
   );
-  const genelSerit = (
+  // Sade düzende ölçek şeridi genel bakışın satırındadır (4132 d): ayrı satır açmaz, klasik düzende üst çubuktadır.
+  const genelSerit = () => (
     <div className="tc-pyq-genel-kap" data-genel-kap="" data-acik={genelAcik ? '' : undefined}>
       <button type="button" className="tc-pyq-ok tc-pyq-genel-ac" aria-expanded={genelAcik} title={genelAcik ? 'Genel bakışı kapat' : 'Bütün planın genel bakışını aç'} onClick={() => { genelSec(!genelAcik); }}>
         <Simge ad="chev-right" boyut="k" />Genel bakış
       </button>
+      {!klasik && (
+        <OlcekSeridi
+          sinif="tc-pyq-seg tc-pyq-olcek tc-pyq-genel-olcek" surguSinifi="tc-pyq-yakin" olcek={olcek} sec={olcekSec} saatEni={simdikiEn} yakinlas={yakinlas}
+          sigdir={sigdir} bugun={() => { olcekSec(olcek, m.simdi); }}
+        />
+      )}
       {genelAcik && <GenelBakis m={m} cx={cx} ufukSonu={ufukSonu} zaman={zaman} depo={pencereDeposu} genislet={pencereGenislet} />}
     </div>
   );
@@ -1034,7 +1041,7 @@ function Sayfa(o: PlanlamaEkranOzellikleri & { c: PlanlamaCalismasi; taslak: Tas
   const listeTahtasiYap = (tezgahTablosu: boolean) => (
     <>
       {sonucCubugu}
-      {genelSerit}
+      {genelSerit()}
       {panelli(<Tahta
         hucreAc={tur ? null : hucreAc} hucreSecili={hucre} pencereDeposu={pencereDeposu} ufukSonu={ufukSonu} satirBoyu={satirBoyu} kumeAc={(S) => { olcekSec('G', S); }} adimSayim={adimSayim} m={mTahta} cx={cx} goz="T" olcek={olcek} emirler={gorunen} tablo={tezgahTablosu ? tablo : null} uyar={uyar} secEmir={secEmir} secIs={secIs} sec={sec} zaman={zaman}
         tasi={yazabilir && !tur && !salt ? tasiDene : null} planaAl={yazabilir && !tur && !salt ? planaAlDene : null} once={once} gunAc={gunAc} uyari={uyarYaz} goster={goster} odak={odak} oneri={tur ? oneri : null}
@@ -1270,7 +1277,7 @@ function Sayfa(o: PlanlamaEkranOzellikleri & { c: PlanlamaCalismasi; taslak: Tas
               {sonucCubugu}
               <TabloAraci tablo={tablo} />
               {yolIzi}
-              {genelSerit}
+              {genelSerit()}
               <Tahta
                 siparisler={siparisler} kademeZorla={eKademe} kademeIn={tur ? null : kademeIn} pencereDeposu={pencereDeposu} ufukSonu={ufukSonu} satirBoyu={satirBoyu} kumeAc={(S) => { olcekSec('G', S); }} adimSayim={adimSayim} m={mTahta} cx={cx} goz="S" olcek={olcek} emirler={emirSirali} tablo={tablo} uyar={uyar} secEmir={secEmir} secIs={secIs} sec={sec} zaman={zaman}
                 tasi={yazabilir && !tur && !salt ? tasiDene : null} planaAl={null} once={once} gunAc={gunAc} uyari={uyarYaz} goster={goster} odak={odak} oneri={tur ? oneri : null}
@@ -1345,7 +1352,7 @@ function Sayfa(o: PlanlamaEkranOzellikleri & { c: PlanlamaCalismasi; taslak: Tas
               <>
                 {sonucCubugu}
                 {goz !== 'T' && yolIzi}
-                {genelSerit}
+                {genelSerit()}
                 {panelli(<Tahta
                   siparisler={siparisler} kademeZorla={eKademe} kademeIn={tur ? null : kademeIn} hucreAc={tur ? null : hucreAc} hucreSecili={hucre} pencereDeposu={pencereDeposu} ufukSonu={ufukSonu} satirBoyu={satirBoyu} kumeAc={(S) => { olcekSec('G', S); }} adimSayim={adimSayim} m={mTahta} cx={cx} goz={goz} olcek={olcek} emirler={emirSirali} uyar={uyar} secEmir={secEmir} secIs={secIs} sec={sec} zaman={zaman}
                   tasi={yazabilir && !tur && !salt ? tasiDene : null} planaAl={yazabilir && !tur && !salt ? planaAlDene : null} once={once} gunAc={gunAc} uyari={uyarYaz} goster={goster} odak={odak} oneri={tur ? oneri : null}

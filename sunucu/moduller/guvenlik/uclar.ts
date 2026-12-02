@@ -3,7 +3,7 @@ import { ikinciMenuSayacSemasi } from '#paylasilan/ikinci-menu.ts';
 import {
   alarmKapatGovdesi, alarmListeCevabi, ayarDenetimiCevabi, alarmListeSorgusu, alarmOnaylaGovdesi, alarmSemasi, girisListeCevabi, girisListeSorgusu,
   engelKaldirGovdesi, engelListeCevabi, engelListeSorgusu, guvenlikKimligi, kilitAcCevabi, kilitAcGovdesi, kilitListeCevabi, kilitListeSorgusu, korumaCevabi, kurallarCevabi, oturumKapatCevabi, oturumKapatGovdesi, oturumListeSorgusu, oturumlarCevabi,
-  ozetCevabi, retListeCevabi, retListeSorgusu, sunucuDurumuCevabi,
+  ozetCevabi, retListeCevabi, retListeSorgusu, sunucuDurumuCevabi, mesaiDisiCevabi, mesaiDisiGovdesi,
 } from '#paylasilan/sozlesme/guvenlik.ts';
 import * as servis from './servis.ts';
 
@@ -76,6 +76,12 @@ export const uclar = [
     yontem: 'POST', yol: '/guvenlik/engeller/:id/kaldir', yetki: 'guvenlik.yonet', parametre: guvenlikKimligi, govde: engelKaldirGovdesi,
     cevap: oturumKapatCevabi,
     isle: ({ db, kullanici, parametre }) => servis.engelKaldir(db, kullanici.id, parametre.id),
+  }),
+  // Mesai dışı kullanım kartı (4119 dilim 4c): okuma ayar görüntüleme gibi guvenlik.oku; yazma güvenlik ayarı gibi guvenlik.yonet.
+  uc({ yontem: 'GET', yol: '/guvenlik/mesai-disi', yetki: 'guvenlik.oku', cevap: mesaiDisiCevabi, isle: ({ db }) => servis.mesaiDisiAyari(db) }),
+  uc({
+    yontem: 'POST', yol: '/guvenlik/mesai-disi/degistir', yetki: 'guvenlik.yonet', govde: mesaiDisiGovdesi, cevap: mesaiDisiCevabi,
+    isle: ({ db, kullanici, govde }) => servis.mesaiDisiAyariniDegistir(db, kullanici.id, govde),
   }),
   uc({ yontem: 'GET', yol: '/guvenlik/kurallar', yetki: 'guvenlik.oku', cevap: kurallarCevabi, isle: ({ db }) => servis.kurallar(db) }),
 ];

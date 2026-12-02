@@ -26,6 +26,7 @@ import { Yedekler } from './Yedekler.tsx';
 import { FirmaKodlari } from './FirmaKodlari.tsx';
 import { KurumLogosu, SurumBilgisi } from './KurumAyarlari.tsx';
 import { Lsv2MakineListesi } from './Lsv2MakineListesi.tsx';
+import { MesaiDisiKarti } from './MesaiDisiKarti.tsx';
 import './ayarlar.css';
 
 type SayiAyari = Extract<Ayar, { tur: 'sayi' }>;
@@ -241,7 +242,7 @@ function AyarSatiri({ ayar, mesgul, degistir }: { ayar: Ayar; mesgul: boolean; d
   );
 }
 
-export type AyarKategorisi = 'genel' | 'konum' | 'onay' | 'logo' | 'smartes' | 'pdks' | 'numara' | 'arkon' | 'gorunum' | 'eposta';
+export type AyarKategorisi = 'genel' | 'konum' | 'onay' | 'logo' | 'smartes' | 'pdks' | 'numara' | 'arkon' | 'gorunum' | 'eposta' | 'mesai';
 
 // Numara kalıpları türünden, ötekiler anahtardan ayrılır: dört göz ayarları `dort-goz` ile biter (modül adının ardından `.` ya da konu adının ardından `-`), dış bağlantıların (Logo,
 // SmartES) ayarları kendi adlarıyla başlar, PDKS kart okuyucu ayarı `nizamiye.pdks-` ile; hepsi Bağlantılar'da kendi alt sekmesine düşer. Arkon ayarları (üretim anomalisi eşikleri)
@@ -258,6 +259,8 @@ export function ayarKategorisi({ anahtar, tur }: { anahtar: string; tur: Ayar['t
   if (anahtar.startsWith('arkon.')) return 'arkon';
   // E-posta gönderim ayarları E-posta sekmesinin Sunucu bölümündedir (3397).
   if (anahtar.startsWith('bildirim.eposta')) return 'eposta';
+  // Mesai dışı kullanımın üç ayarı tek kartta birlikte kaydedilir (4119 dilim 4c); listede satır olarak çıkmaz.
+  if (anahtar === 'guvenlik.engel-mesai-disi' || anahtar.startsWith('guvenlik.mesai-')) return 'mesai';
   return 'genel';
 }
 
@@ -489,6 +492,7 @@ export function SistemAyarlari({ ekranlar = ayarEkranlari }: { ekranlar?: readon
             <KurumLogosu />
             <AyarListesi baslik="Firma konumu" kategori="konum" bossaGizle />
             <AyarListesi baslik="Genel ayarlar" kategori="genel" bossaGizle />
+            <MesaiDisiKarti />
             {genelde.map(([anahtar, l]) => l && <AyarListesi key={anahtar} baslik={l.baslik} kategori={l.kategori} bossaGizle />)}
             {!epostaYonetir && <AyarListesi baslik="E-posta gönderimi" kategori="eposta" bossaGizle />}
             <SurumBilgisi />

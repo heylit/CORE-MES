@@ -247,7 +247,9 @@
   font: inherit; font-size: var(--yazi-xs); font-weight: 700; text-align: left; white-space: nowrap; overflow: hidden; cursor: pointer;
 }
 .tc-pyq-gun:hover { color: var(--ink); }
-.tc-pyq-eksen[data-saatli] .tc-pyq-gun { bottom: 50%; }
+/* Gün başlığı basılabilir: saatli eksende de dokunma yüksekliğinde (4132 d); saatler altında kalır. */
+.tc-pyq-eksen[data-saatli] { min-height: calc(var(--dokunma-yogun) + var(--b-5)); }
+.tc-pyq-eksen[data-saatli] .tc-pyq-gun { bottom: auto; height: var(--dokunma-yogun); }
 .tc-pyq-saat { position: absolute; bottom: 0; left: var(--x); transform: translateX(-50%); color: var(--muted); font-family: var(--font-mono); font-size: var(--yazi-xs); pointer-events: none; }
 .tc-pyq-kapali {
   position: absolute; top: 0; bottom: 0; left: var(--x); width: var(--w); pointer-events: none;
@@ -462,6 +464,8 @@
   border: var(--cizgi-ince) dashed var(--edge2); border-radius: var(--yari-1); background: var(--panel-solid); color: var(--ink); font: inherit; font-size: var(--yazi-xs); text-align: left; cursor: pointer;
 }
 .tc-pyq-fis span, .tc-pyq-fis small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }
+/* small tarayıcıda bir boy küçülür (10 px); termin satırı okunur kalsın diye fişin yazı boyunda (4132 d). */
+.tc-pyq-fis small { font-size: var(--yazi-xs); }
 .tc-pyq-fis[aria-pressed="true"] { border-style: solid; border-color: var(--ink); }
 
 /* Ay ve Yıl: yük hücreleri. */
@@ -957,16 +961,20 @@
 .tc-pyq-ld-emir-bas b { overflow-wrap: anywhere; }
 .tc-pyq-ld-emir-bas small { color: var(--muted); font-size: var(--yazi-s); }
 .tc-pyq-ust-sade .tc-pyq-ara { flex: 1 1 calc(var(--b-6) * 6); }
-/* 3529: sade üst çubuk 1280'de tek satır. Diğer ve Engeller simgeyle (ad ipucunda ve ekran okuyucuda), arama daralabilir, bölmeler sıkı. */
+/* 3529: sade üst çubuk 1280'de tek satır. Engeller simgeyle (ad ipucunda ve ekran okuyucuda), Diğer masaüstünde yazısıyla (4132 d), arama daralabilir, bölmeler sıkı. */
 @media (max-width: 1439px) {
-  .tc-pyq-ust-sade > .tc-pyq-ok:not(.tc-pyq-ariza) > span, .tc-pyq-ust-sade .tc-pyq-diger > .tc-pyq-ok > span {
+  .tc-pyq-ust-sade > .tc-pyq-ok:not(.tc-pyq-ariza) > span {
     position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;
   }
   .tc-pyq-ust-sade .tc-pyq-ara { flex-basis: calc(var(--b-6) * 3); min-width: calc(var(--b-6) * 3); }
   .tc-pyq-ust-sade .tc-pyq-seg button, .tc-pyq-ust-sade .tc-pyq-suzgec button { padding: 0 var(--b-2); }
 }
-/* Telefon: arama, Plan ve Diğer ilk satırda; Canlıya al (değişiklik yokken ikincil) en altta, Engeller ve Geri al ile. */
+/* Telefon: arama, Plan ve Diğer ilk satırda; Canlıya al (değişiklik yokken ikincil) en altta, Engeller ve Geri al ile.
+   Diğer burada simgeyle: büyük yazıda yazısı çubuğa beşinci satırı açar (3529 sınırı dört). */
 @media (max-width: 767px) {
+  .tc-pyq-ust-sade .tc-pyq-diger > .tc-pyq-ok > span {
+    position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;
+  }
   .tc-pyq-ust-sade .tc-pyq-ara { flex-basis: calc(var(--b-6) * 4); }
   .tc-pyq-ust-sade .tc-pyq-acilir.tc-pyq-diger { order: -2; }
   .tc-pyq-ust-sade .tc-pyq-gonder { order: 3; }
@@ -1155,6 +1163,9 @@
 /* Dilim 3b (F): genel bakış şeridi. Bütün plan bir şeritte; gün sütununun boyu doluluk, rengi tahtanın yük basamağı. Telefonda tahta yok, şerit de yok. */
 .tc-pyq-genel-kap { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-1) var(--b-3); padding: 0 var(--b-2) var(--b-1); }
 .tc-pyq-genel-kap > .tc-pyq-genel { flex: 1 0 100%; }
+.tc-pyq-genel-olcek { margin-left: auto; }
+/* Tablette sürgü gizli: şerit genel bakış düğmesiyle aynı satırda kalır; yakınlaştırma ölçek düğmeleri ve Ctrl + tekerlekle. */
+@media (max-width: 1023px) { .tc-pyq-genel-olcek .tc-pyq-yakin { display: none; } }
 /* Arayüz 3b Z1: işaretlerin anlamı tek satırda; dar ekranda sarılır. */
 .tc-pyq-genel-lejant { display: flex; flex: 1 1 auto; flex-wrap: wrap; align-items: center; gap: var(--b-1) var(--b-3); margin: 0; color: var(--muted); font-size: var(--yazi-xs); }
 .tc-pyq-genel-lejant span { display: inline-flex; align-items: center; gap: var(--b-1); }

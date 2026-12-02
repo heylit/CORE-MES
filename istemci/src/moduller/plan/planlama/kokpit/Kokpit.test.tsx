@@ -2613,6 +2613,25 @@ describe('Kokpit tek görünüm', () => {
     return within(screen.getByRole('menu', { name: 'Diğer' })).getByText(ad).closest('button')!;
   };
 
+  it('ölçek şeridi genel bakışın satırındadır: Bugün, ölçekler ve sürgü; seçilen ölçek basılı görünür; emir farkı kısa yazılır', () => {
+    render(<MemoryRouter initialEntries={['/']}><BildirimSaglayici><Yuvali><SadeKokpit /></Yuvali></BildirimSaglayici></MemoryRouter>);
+    const serit = within(document.querySelector<HTMLElement>('[data-genel-kap]')!).getByRole('group', { name: 'Ölçek' });
+    expect(within(serit).getByRole('button', { name: 'Bugün' })).toBeTruthy();
+    expect(within(serit).getByRole('slider', { name: 'Yakınlaştırma' })).toBeTruthy();
+    fireEvent.click(within(serit).getByRole('button', { name: 'Ay' }));
+    expect(within(serit).getByRole('button', { name: 'Ay' }).getAttribute('aria-pressed')).toBe('true');
+    fireEvent.click(within(serit).getByRole('button', { name: 'Gün' }));
+    expect(within(serit).getByRole('button', { name: 'Gün' }).getAttribute('aria-pressed')).toBe('true');
+    const farklar = [...document.querySelectorAll('.tc-pyq-tahta .tc-pyq-fark')];
+    expect(farklar.length).toBeGreaterThan(0);
+    for (const f of farklar) expect(f.hasAttribute('data-kisa')).toBe(true);
+    // Uzak ölçekte satırlar sipariş özetidir; özetin farkı da kısa (en çok gecikecek emrin farkı).
+    fireEvent.click(within(serit).getByRole('button', { name: 'Ay' }));
+    const ozet = [...document.querySelectorAll('.tc-pyq-tahta [data-siparis]')].map((d) => d.closest('[role="row"]')?.querySelector('.tc-pyq-fark')).filter((f) => f != null);
+    expect(ozet.length).toBeGreaterThan(0);
+    for (const f of ozet) expect(f.hasAttribute('data-kisa')).toBe(true);
+  });
+
   it('"Diğer" menüsünde ayrıntılı Kokpit yoktur; Ayarlar sayfaya gider, Duruş ve mesai liste düzeninde panel olarak açılır', () => {
     sadeAc();
     fireEvent.click(screen.getByRole('button', { name: 'Diğer' }));
