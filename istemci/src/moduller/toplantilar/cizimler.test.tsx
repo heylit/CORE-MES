@@ -38,7 +38,7 @@ const SAAT = 3_600_000;
 const toplanti = (t: Partial<Toplanti> = {}): Toplanti => ({
   gundemMaddeleri: [{ sira: 1, metin: 'ORN-Flanş toleransı', rfqMadde: null, rfq: null, yazabilir: false }],
   id: 7, baslik: 'ORN-Teknik gözden geçirme', tur: 'uretim', sablon: null, baslangic: new Date(Date.now() + SAAT).toISOString(), bitis: new Date(Date.now() + 2 * SAAT).toISOString(),
-  yer: null, durum: 'planlandi', iptalNedeni: null, duzenleyen: { id: 1, ad: 'ORN-Düzenleyen' }, konuTuru: 'serbest', konu: null,
+  yer: null, durum: 'planlandi', iptalNedeni: null, duzenleyen: { id: 1, ad: 'ORN-Düzenleyen' }, konuTuru: 'serbest', konu: null, ilgililer: [],
   katilimcilar: [], gundem: ['ORN-Flanş toleransı'], kararlar: [], notlar: [], aksiyonlar: [], izinler: { yaz: true, gorevAc: false }, surum: 1, ...t,
 });
 const cizim = (c: Partial<ToplantiCizimi>): ToplantiCizimi => ({

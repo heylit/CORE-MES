@@ -1,7 +1,7 @@
 import type { Db } from '#cekirdek/db.ts';
 import { zamanMetni } from '#cekirdek/zaman.ts';
 import type {
-  AksiyonDurumu, GirdiBloguVerisi, KatilimDurumu, ToplantiDurumu, ToplantiSablonu, ToplantiTuru,
+  AksiyonDurumu, GirdiBloguVerisi, IlgiliKayitTuru, KatilimDurumu, ToplantiDurumu, ToplantiSablonu, ToplantiTuru,
 } from '#paylasilan/sozlesme/toplantilar.ts';
 
 // Ad alanları kişiler, projeler, üretim emirleri ve firmalar modülünden servis doldurur; burada yalnız kimlikler okunur.
@@ -21,10 +21,16 @@ export interface ToplantiSatiri {
   durum: ToplantiDurumu;
   iptalNedeni: string | null;
   surum: number;
+  // 4142: ana ilgili kaydın türü; ana kayıt yoksa (serbest konu) null.
+  anaTur: IlgiliKayitTuru | null;
 }
+// 4142: ilgili kaydın türü dolu sütunundan okunur (tablo kısıtı tam birini ister).
+const ILGILI_TURU = `CASE WHEN i.rfq_id IS NOT NULL THEN 'rfq' WHEN i.siparis_id IS NOT NULL THEN 'siparis' WHEN i.uretim_emri_id IS NOT NULL THEN 'uretim-emri'
+  WHEN i.proje_id IS NOT NULL THEN 'proje' WHEN i.malzeme_no IS NOT NULL THEN 'malzeme' ELSE 'firma' END`;
 const TOPLANTI_SUTUNLARI = `t.id, t.baslik, t.tur, t.sablon, ${zamanMetni('t.baslangic')} AS baslangic, ${zamanMetni('t.bitis')} AS bitis, t.yer,
   t.proje_id AS "projeId", t.uretim_emri_id AS "uretimEmriId", t.firma_id AS "firmaId", t.rfq_id AS "rfqId", t.duzenleyen_kisi_id AS "duzenleyenKisiId",
-  t.durum, t.iptal_nedeni AS "iptalNedeni", t.surum`;
+  t.durum, t.iptal_nedeni AS "iptalNedeni", t.surum,
+  (SELECT ${ILGILI_TURU} FROM toplantilar_ilgili i WHERE i.toplanti_id = t.id AND i.ana) AS "anaTur"`;
 
 export interface ToplantiYazisi {
   baslik: string; tur: ToplantiTuru; sablon: ToplantiSablonu | null; baslangic: string; bitis: string; yer: string | null;
@@ -72,12 +78,12 @@ export function aralikToplantilari(db: Db, baslangic: string, bitis: string, kis
   );
 }
 
-// 3904-3: RFQ'ya bağlı toplantılar, okuyanın görebildikleri (kişi null: hepsi); en yenisi önce.
+// 3904-3: RFQ'ya bağlı toplantılar (4142: RFQ ana ya da öteki ilgili kayıt), okuyanın görebildikleri (kişi null: hepsi); en yenisi önce.
 export function rfqToplantiSatirlari(db: Db, rfqId: number, kisiId: number | null): Promise<{ id: number; baslik: string; baslangic: string; durum: ToplantiDurumu }[]> {
   return db.sorgu(
     `SELECT t.id, t.baslik, ${zamanMetni('t.baslangic')} AS baslangic, t.durum
        FROM toplantilar_toplanti t
-      WHERE t.rfq_id = $1
+      WHERE EXISTS (SELECT 1 FROM toplantilar_ilgili i WHERE i.toplanti_id = t.id AND i.rfq_id = $1)
         AND ($2::int IS NULL OR t.duzenleyen_kisi_id = $2
              OR EXISTS (SELECT 1 FROM toplantilar_katilimci k WHERE k.toplanti_id = t.id AND k.kisi_id = $2))
       ORDER BY t.baslangic DESC, t.id DESC`,
@@ -408,4 +414,40 @@ export async function cizimIsaretliMi(db: Db, toplantiId: number, cizimId: numbe
   return (await db.tek<{ var: boolean }>(
     'SELECT EXISTS (SELECT 1 FROM toplantilar_isaret WHERE toplanti_id = $1 AND cizim_id = $2) AS var', [toplantiId, cizimId],
   ))?.var === true;
+}
+
+// 4142: toplantının ilgili kayıtları sırasıyla (ana kayıt sıra 1).
+export interface IlgiliSatiri { sira: number; ana: boolean; tur: IlgiliKayitTuru; kayitId: number }
+export function ilgililer(db: Db, toplantiId: number): Promise<IlgiliSatiri[]> {
+  return db.sorgu<IlgiliSatiri>(
+    `SELECT i.sira, i.ana, ${ILGILI_TURU} AS tur, COALESCE(i.rfq_id, i.siparis_id, i.uretim_emri_id, i.proje_id, i.malzeme_no, i.firma_id) AS "kayitId"
+       FROM toplantilar_ilgili i WHERE i.toplanti_id = $1 ORDER BY i.sira`,
+    [toplantiId],
+  );
+}
+
+// 4142-3: liste için bütün toplantıların ilgili kayıtları tek sorguda.
+export interface ListeIlgiliSatiri extends IlgiliSatiri { toplantiId: number }
+export function listeIlgilileri(db: Db, toplantiIdleri: readonly number[]): Promise<ListeIlgiliSatiri[]> {
+  if (toplantiIdleri.length === 0) return Promise.resolve([]);
+  return db.sorgu<ListeIlgiliSatiri>(
+    `SELECT i.toplanti_id AS "toplantiId", i.sira, i.ana, ${ILGILI_TURU} AS tur,
+            COALESCE(i.rfq_id, i.siparis_id, i.uretim_emri_id, i.proje_id, i.malzeme_no, i.firma_id) AS "kayitId"
+       FROM toplantilar_ilgili i WHERE i.toplanti_id = ANY($1::int[]) ORDER BY i.toplanti_id, i.sira`,
+    [toplantiIdleri],
+  );
+}
+
+// İlgili kayıtlar bütünüyle yeniden yazılır (gündem gibi); sıra listedeki sıradır, ana kayıt varsa ilk sıradadır.
+export async function ilgilileriYaz(db: Db, toplantiId: number, liste: readonly { tur: IlgiliKayitTuru; kayitId: number; ana: boolean }[]): Promise<void> {
+  await db.sorgu('DELETE FROM toplantilar_ilgili WHERE toplanti_id = $1', [toplantiId]);
+  if (liste.length === 0) return;
+  await db.sorgu(
+    `INSERT INTO toplantilar_ilgili (toplanti_id, sira, ana, rfq_id, siparis_id, uretim_emri_id, proje_id, malzeme_no, firma_id)
+     SELECT $1, l.sira::int, l.ana,
+            CASE WHEN l.tur = 'rfq' THEN l.kayit END, CASE WHEN l.tur = 'siparis' THEN l.kayit END, CASE WHEN l.tur = 'uretim-emri' THEN l.kayit END,
+            CASE WHEN l.tur = 'proje' THEN l.kayit END, CASE WHEN l.tur = 'malzeme' THEN l.kayit END, CASE WHEN l.tur = 'firma' THEN l.kayit END
+       FROM unnest($2::text[], $3::int[], $4::boolean[]) WITH ORDINALITY AS l(tur, kayit, ana, sira)`,
+    [toplantiId, liste.map((l) => l.tur), liste.map((l) => l.kayitId), liste.map((l) => l.ana)],
+  );
 }

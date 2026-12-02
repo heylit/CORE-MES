@@ -5,24 +5,24 @@ import { surumluGuncelle } from '#cekirdek/surum.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
 import type { BildirimTuru } from '#paylasilan/sozlesme/bildirim.ts';
 import type { TakvimKaydi } from '#paylasilan/sozlesme/takvim.ts';
-import { SABLON_TANIMLARI, TOPLANTI_DURUM_ADLARI } from '#paylasilan/sozlesme/toplantilar.ts';
+import { ILGILI_EN_COK, SABLON_TANIMLARI, TOPLANTI_DURUM_ADLARI } from '#paylasilan/sozlesme/toplantilar.ts';
 import type {
-  AksiyonDurumu, GirdilerCevabi, IlgiliKayitTuru, KatilimDurumu, Toplanti, ToplantiAcVerisi, ToplantiDegistirVerisi, ToplantiDurumu, ToplantiKapsami, ToplantiKonusu, ToplantiListesiCevabi, RfqMaddeleriCevabi,
+  AksiyonDurumu, GirdilerCevabi, IlgiliGovdesi, KonuGovdesi, IlgiliKayitTuru, KatilimDurumu, Toplanti, ToplantiIlgiliKaydi, ToplantiAcVerisi, ToplantiDegistirVerisi, ToplantiDurumu, ToplantiKapsami, ToplantiKonusu, ToplantiListesiCevabi, RfqMaddeleriCevabi,
 } from '#paylasilan/sozlesme/toplantilar.ts';
 import { aramaSade, basDeseni, icindeDeseni, type KayitAramaKaynagi } from '#paylasilan/kayit-aramasi.ts';
 import { KAYIT_ARAMA_EN_KISA } from '#paylasilan/sayfa-tanimi.ts';
 import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
 import { bildirimGonder, bildirimKapat, epostaGiderMi } from '../bildirim/disari.ts';
 import { kisiAdlari } from '../kisiler/disari.ts';
-import { kayitAramaKaynaklari as malzemeKaynaklari } from '../malzemeler/disari.ts';
+import { kayitAramaKaynaklari as malzemeKaynaklari, malzemeOzetleri } from '../malzemeler/disari.ts';
 import { firmaAra, firmaOzeti } from '../musteri-tedarikci/disari.ts';
 import { gorunenGorevIdleri, projeGetir, projeSecenekleri, toplantiAksiyonGorevleri, toplantiAksiyonundanGorevAc } from '../projeler/disari.ts';
-import { kayitAramaKaynaklari as siparisKaynaklari, rfqAra, rfqKonuOzeti, rfqMaddeleri, rfqMaddeYaz, rfqMaddeYetkisi } from '../siparisler/disari.ts';
+import { kayitAramaKaynaklari as siparisKaynaklari, siparisAyrintisi, rfqAra, rfqKonuOzeti, rfqMaddeleri, rfqMaddeYaz, rfqMaddeYetkisi } from '../siparisler/disari.ts';
 import { acikEmirler, uretimEmriOzeti } from '../uretim-emirleri/disari.ts';
 import { girdileriOku, rfqBloklariniCanliOku } from './girdiler.ts';
 import {
   BASKASININ_NOTU, BASLAMADI, GUNDEMDE_YOK, IPTAL_EDILDI, PLANLANMADI, TEK_GUN, TUTANAK_KAPALI, baslamisMi, degisiklikOzeti, goreveCevirmeReddi,
-  goruntulerMi, goruntuyuSuz, hazirlikKaynaklari, hazirlikSatirlariniSuz, gorenKisi, oncekiKaynaklari, oncekiSatirlariniSuz, gorevTarihleri, gundemSirasiGecerliMi, hatirlatmaBasligi, katilimciFarki, konuSutunlari, konuTuru, notDegistirirMi, RFQ_DURUM_ADI,
+  goruntulerMi, goruntuyuSuz, hazirlikKaynaklari, hazirlikSatirlariniSuz, gorenKisi, oncekiKaynaklari, oncekiSatirlariniSuz, gorevTarihleri, gundemSirasiGecerliMi, hatirlatmaBasligi, ilgiliListesi, katilimciFarki, konuSutunlari, notDegistirirMi, yeniIlgililer, RFQ_DURUM_ADI,
   notYazilirMi, oncekiGun, planlandiMi, tekGunMu, zamanAraligi, gundemRfqReddi, yeniRfqMaddeleri, rfqDegisirMi, rfqYazabilirMi, rfqTutanakNotu,
   RFQ_MADDESI_BAGSIZ, RFQ_MADDESI_DEGISTI, RFQ_MADDESI_YAZILMAZ, RFQ_MADDESI_YOK,
 } from './kurallar.ts';
@@ -30,15 +30,27 @@ import * as s from './sorgular.ts';
 import type { ToplantiSatiri } from './sorgular.ts';
 
 const TOPLANTI_YOK = 'Toplantı bulunamadı.';
+const GIZLI_ANA = 'Göremediğiniz ana kayıt değiştirilemez.';
+const KONU_SECILMEDI = 'Konu seçin.';
+const GIZLI_OTEKI = 'Göremediğiniz ilgili kayıtlar var; konu serbest yapılamaz.';
 const AKSIYON_YOK = 'Aksiyon bulunamadı.';
 const NOT_YOK = 'Not bulunamadı.';
 const KATILIMCI_YOK = 'Bu kişi toplantının katılımcısı değil.';
 const RFQ_YOK = 'RFQ bulunamadı.';
+const SIPARIS_YOK = 'Sipariş bulunamadı.';
+const MALZEME_YOK = 'Malzeme bulunamadı.';
+const SIPARIS_DURUM_ADI: Readonly<Record<string, string>> = { taslak: 'Taslak', onayli: 'Onaylı', kapandi: 'Kapandı', iptal: 'İptal' };
 const KISITLAR = {
   toplantilar_toplanti_proje: { ileti: 'Proje bulunamadı.', alan: 'konu' },
   toplantilar_toplanti_uretim_emri: { ileti: 'Üretim emri bulunamadı.', alan: 'konu' },
   toplantilar_toplanti_firma: { ileti: 'Firma bulunamadı.', alan: 'konu' },
   toplantilar_toplanti_rfq: { ileti: RFQ_YOK, alan: 'konu' },
+  toplantilar_ilgili_proje: { ileti: 'Proje bulunamadı.', alan: 'ilgililer' },
+  toplantilar_ilgili_uretim_emri: { ileti: 'Üretim emri bulunamadı.', alan: 'ilgililer' },
+  toplantilar_ilgili_firma: { ileti: 'Firma bulunamadı.', alan: 'ilgililer' },
+  toplantilar_ilgili_rfq: { ileti: RFQ_YOK, alan: 'ilgililer' },
+  toplantilar_ilgili_siparis: { ileti: SIPARIS_YOK, alan: 'ilgililer' },
+  toplantilar_ilgili_malzeme: { ileti: MALZEME_YOK, alan: 'ilgililer' },
   toplantilar_toplanti_sure: { ileti: 'Toplantı en çok 24 saat sürer.', alan: 'bitis' },
   toplantilar_katilimci_kisi: { ileti: 'Katılımcı bulunamadı.', alan: 'katilimcilar' },
   toplantilar_aksiyon_sorumlu: { ileti: 'Sorumlu kişi bulunamadı.', alan: 'sorumluKisiId' },
@@ -74,45 +86,81 @@ export async function kilitli(db: Db, k: Kullanici, id: number): Promise<Toplant
   return t;
 }
 
-// RFQ konusu okuyana göredir (siparisler/disari rfqKonuOzeti): RFQ'yu okuyamayan konu ayrıntısını görmez.
-async function konuOku(db: Db, k: Kullanici, t: Pick<ToplantiSatiri, 'projeId' | 'uretimEmriId' | 'firmaId' | 'rfqId'>): Promise<ToplantiKonusu | null> {
-  if (t.rfqId !== null) {
-    const r = await rfqKonuOzeti(db, k, t.rfqId);
+// 4142: ilgili kaydın okuyana göre özeti. RFQ (siparisler/disari rfqKonuOzeti), sipariş (siparisler.oku) ve malzeme (sayfa.malzemeler)
+// okuma işlemine bağlıdır: okuyamayan null alır (kayıt gizli). Proje, üretim emri ve firma bugünkü konu gibi herkese görünür.
+const okurMu = (k: Kullanici, islem: string): boolean => (k.islemler as readonly string[]).includes(islem);
+async function ilgiliOku(db: Db, k: Kullanici, tur: IlgiliKayitTuru, id: number): Promise<ToplantiKonusu | null> {
+  if (tur === 'rfq') {
+    const r = await rfqKonuOzeti(db, k, id);
     return r === null ? null : { tur: 'rfq', id: r.id, no: r.no, ad: r.firmaAd === null ? r.konu : `${r.konu} · ${r.firmaAd}`, durum: RFQ_DURUM_ADI[r.durum] ?? r.durum, tarih: null };
   }
-  if (t.projeId !== null) {
-    const p = await projeGetir(db, t.projeId);
+  if (tur === 'siparis') {
+    if (!okurMu(k, 'siparisler.oku')) return null;
+    const sp = await siparisAyrintisi(db, id);
+    return { tur, id: sp.id, no: sp.no, ad: sp.firmaAd, durum: SIPARIS_DURUM_ADI[sp.durum] ?? sp.durum, tarih: sp.termin };
+  }
+  if (tur === 'malzeme') {
+    if (!okurMu(k, 'sayfa.malzemeler')) return null;
+    const m = (await malzemeOzetleri(db, [id])).get(id);
+    return m === undefined ? null : { tur, id: m.id, no: m.kod, ad: m.ad, durum: null, tarih: null };
+  }
+  if (tur === 'proje') {
+    const p = await projeGetir(db, id);
     return p === null ? null : { tur: 'proje', id: p.id, no: p.kod, ad: p.ad, durum: p.durum, tarih: null };
   }
-  if (t.uretimEmriId !== null) {
-    const e = await uretimEmriOzeti(db, t.uretimEmriId);
+  if (tur === 'uretim-emri') {
+    const e = await uretimEmriOzeti(db, id);
     return e === null ? null : { tur: 'uretim-emri', id: e.id, no: e.emirNo, ad: null, durum: e.durum, tarih: e.teslim };
   }
-  if (t.firmaId !== null) {
-    const f = await firmaOzeti(db, t.firmaId);
-    return f === null ? null : { tur: 'firma', id: f.id, no: f.kod, ad: f.ad, durum: f.aktif ? 'aktif' : 'pasif', tarih: null };
+  const f = await firmaOzeti(db, id);
+  return f === null ? null : { tur: 'firma', id: f.id, no: f.kod, ad: f.ad, durum: f.aktif ? 'aktif' : 'pasif', tarih: null };
+}
+
+// Ana kayıt (eski konu): okuyamayan ya da serbest konuda null.
+async function anaKonu(db: Db, k: Kullanici, toplantiId: number): Promise<ToplantiKonusu | null> {
+  const ana = (await s.ilgililer(db, toplantiId)).find((i) => i.ana);
+  return ana === undefined ? null : ilgiliOku(db, k, ana.tur, ana.kayitId);
+}
+
+// Listede aynı kayıt birçok toplantıda geçer: her kayıt bir kez okunur (önbellek isteğe özeldir, okuyanın yetkisiyle).
+type IlgiliOnbellegi = Map<string, Promise<ToplantiKonusu | null>>;
+async function ilgilileriKur(db: Db, k: Kullanici, satirlar: readonly s.IlgiliSatiri[], onbellek: IlgiliOnbellegi = new Map()): Promise<ToplantiIlgiliKaydi[]> {
+  const sonuc: ToplantiIlgiliKaydi[] = [];
+  for (const i of satirlar) {
+    const anahtar = `${i.tur}:${String(i.kayitId)}`;
+    let okuma = onbellek.get(anahtar);
+    if (okuma === undefined) { okuma = ilgiliOku(db, k, i.tur, i.kayitId); onbellek.set(anahtar, okuma); }
+    const o = await okuma;
+    sonuc.push(o === null ? { tur: i.tur, id: null, no: null, ad: null, durum: null, tarih: null, ana: i.ana } : { ...o, ana: i.ana });
   }
-  return null;
+  return sonuc;
 }
 
 export async function toplantiListesi(db: Db, k: Kullanici, kapsam: ToplantiKapsami): Promise<ToplantiListesiCevabi> {
   const satirlar = await s.toplantiListesi(db, { kisiId: butunuGorurMu(k) ? null : k.id, gecmis: kapsam === 'gecmis' });
   const adlar = await kisiAdlari(db, satirlar.map((r) => r.duzenleyenKisiId));
+  const tumIlgililer = await s.listeIlgilileri(db, satirlar.map((r) => r.id));
+  const onbellek: IlgiliOnbellegi = new Map();
+  const ilgililer = new Map<number, ToplantiIlgiliKaydi[]>();
+  for (const r of satirlar) ilgililer.set(r.id, await ilgilileriKur(db, k, tumIlgililer.filter((i) => i.toplantiId === r.id), onbellek));
   return {
     toplantilar: satirlar.map((r) => ({
       id: r.id, baslik: r.baslik, tur: r.tur, sablon: r.sablon, baslangic: r.baslangic, bitis: r.bitis, yer: r.yer, durum: r.durum,
       duzenleyen: { id: r.duzenleyenKisiId, ad: adlar.get(r.duzenleyenKisiId) ?? '' },
-      konuTuru: konuTuru(r), katilimciSayisi: r.katilimciSayisi, acikAksiyon: r.acikAksiyon,
+      konuTuru: r.anaTur ?? 'serbest', ilgililer: ilgililer.get(r.id) ?? [], katilimciSayisi: r.katilimciSayisi, acikAksiyon: r.acikAksiyon,
     })),
     izinler: { yaz: yazarMi(k), eposta: yazarMi(k) && await epostaGiderMi(db, 'toplantilar.davet') },
   };
 }
 
 async function ayrintiKur(db: Db, k: Kullanici, t: ToplantiSatiri): Promise<Toplanti> {
-  const [katilanlar, maddeler, kararlar, aksiyonlar, notlar, konu] = [
+  const [katilanlar, maddeler, kararlar, aksiyonlar, notlar, ilgililer] = [
     await s.katilimcilar(db, t.id), await s.gundemSatirlari(db, t.id), await s.kararlar(db, t.id), await s.aksiyonlar(db, t.id), await s.notlar(db, t.id),
-    await konuOku(db, k, t),
+    await ilgilileriKur(db, k, await s.ilgililer(db, t.id)),
   ];
+  const anaKayit = ilgililer.find((i) => i.ana);
+  const konu = anaKayit === undefined || anaKayit.id === null ? null
+    : { tur: anaKayit.tur, id: anaKayit.id, no: anaKayit.no, ad: anaKayit.ad, durum: anaKayit.durum, tarih: anaKayit.tarih };
   const adlar = await kisiAdlari(db, [
     t.duzenleyenKisiId, ...katilanlar.map((x) => x.kisiId), ...kararlar.map((x) => x.yazanKisiId), ...aksiyonlar.map((x) => x.sorumluKisiId),
     ...notlar.map((x) => x.yazanKisiId),
@@ -122,7 +170,7 @@ async function ayrintiKur(db: Db, k: Kullanici, t: ToplantiSatiri): Promise<Topl
   const gundemMaddeleri = await gundemRfqKur(db, k, t, maddeler, konu);
   return {
     id: t.id, baslik: t.baslik, tur: t.tur, sablon: t.sablon, baslangic: t.baslangic, bitis: t.bitis, yer: t.yer, durum: t.durum, iptalNedeni: t.iptalNedeni,
-    duzenleyen: { id: t.duzenleyenKisiId, ad: ad(t.duzenleyenKisiId) }, konuTuru: konuTuru(t), konu,
+    duzenleyen: { id: t.duzenleyenKisiId, ad: ad(t.duzenleyenKisiId) }, konuTuru: t.anaTur ?? 'serbest', konu, ilgililer,
     katilimcilar: katilanlar.map((x) => ({ kisiId: x.kisiId, ad: ad(x.kisiId), zorunlu: x.zorunlu, katilim: x.katilim })),
     gundem: maddeler.map((m) => m.metin),
     gundemMaddeleri,
@@ -171,7 +219,7 @@ async function bildir(
 ): Promise<void> {
   const alicilar = kisiler.filter((x) => x !== k.id);
   if (alicilar.length === 0) return;
-  const konu = await konuOku(db, k, t);
+  const konu = await anaKonu(db, k, t.id);
   const duzenleyen = (await kisiAdlari(db, [t.duzenleyenKisiId])).get(t.duzenleyenKisiId) ?? '';
   await bildirimGonder(db, {
     tur, baslik: `${t.baslik} (${zaman})`, yol: `/profil/toplantilarim/${String(t.id)}`, kaynakKimlik: String(t.id), kisiler: alicilar, haric: k.id,
@@ -180,12 +228,21 @@ async function bildir(
   });
 }
 
-// RFQ konusu yalnız RFQ'yu okuyabilene bağlanır: okuyamayan, olmayan ya da iptal RFQ aynı cevabı alır (varlığı sızmaz; iptal
-// RFQ aramada da gelmez, 3904-3). Değiştirmede konu aynı RFQ kalıyorsa denetlenmez (RFQ'yu okuyamayan düzenleyen başlığı değiştirebilir).
-async function konuyuDenetle(db: Db, k: Kullanici, g: ToplantiAcVerisi, eskiRfqId: number | null = null): Promise<void> {
-  if (g.konu.tur !== 'rfq' || g.konu.id === eskiRfqId) return;
-  const r = await rfqKonuOzeti(db, k, g.konu.id);
-  if (r === null || r.durum === 'iptal') throw dogrulama(RFQ_YOK, 'konu');
+// RFQ, sipariş ve malzeme yalnız okuyabilene bağlanır: okuyamayan, olmayan ya da iptal RFQ aynı cevabı alır (varlığı sızmaz; iptal
+// RFQ aramada da gelmez, 3904-3). Değiştirmede zaten bağlı kayıt yeniden denetlenmez (okuyamayan düzenleyen başlığı değiştirebilir);
+// öteki türlerin varlığını tablo kısıtı denetler.
+async function ilgiliDenetle(db: Db, k: Kullanici, yeni: readonly { tur: IlgiliKayitTuru; kayitId: number; ana: boolean }[], ekler: readonly IlgiliGovdesi[]): Promise<void> {
+  for (const i of yeni) {
+    const alan = i.ana ? 'konu' : `ilgililer.${String(ekler.findIndex((e) => e.tur === i.tur && e.id === i.kayitId))}`;
+    if (i.tur === 'rfq') {
+      const r = await rfqKonuOzeti(db, k, i.kayitId);
+      if (r === null || r.durum === 'iptal') throw dogrulama(RFQ_YOK, alan);
+    } else if (i.tur === 'siparis' && !okurMu(k, 'siparisler.oku')) {
+      throw dogrulama(SIPARIS_YOK, alan);
+    } else if (i.tur === 'malzeme' && (!okurMu(k, 'sayfa.malzemeler') || !(await malzemeOzetleri(db, [i.kayitId])).has(i.kayitId))) {
+      throw dogrulama(MALZEME_YOK, alan);
+    }
+  }
 }
 
 // TOP-21 (4057 a): bağlı madde yalnız RFQ konulu toplantıda; yeni bağlanan anahtar okuyanın RFQ'sunda bulunmalı.
@@ -222,12 +279,14 @@ function yaziya(g: ToplantiAcVerisi): s.ToplantiYazisi {
 
 export async function toplantiAc(db: Db, k: Kullanici, g: ToplantiAcVerisi): Promise<Toplanti> {
   if (!tekGunMu(g.baslangic, g.bitis)) throw dogrulama(TEK_GUN, 'bitis');
-  await konuyuDenetle(db, k, g);
+  const ilgili = ilgiliListesi(g.konu, g.ilgililer, []);
+  await ilgiliDenetle(db, k, ilgili, g.ilgililer);
   await gundemBaginiDenetle(db, k, g);
   const id = await kisitKorumali(KISITLAR, async () => {
     const yeni = await s.toplantiEkle(db, yaziya(g), k.id);
     await s.katilimcilariYaz(db, yeni, g.katilimcilar);
     await s.gundemiYaz(db, yeni, g.gundem);
+    await s.ilgilileriYaz(db, yeni, ilgili);
     return yeni;
   });
   const t = await yeniden(db, id);
@@ -239,14 +298,32 @@ export async function toplantiDegistir(db: Db, k: Kullanici, id: number, g: Topl
   const eski = await kilitli(db, k, id);
   if (!planlandiMi(eski.durum)) throw cakisma(PLANLANMADI);
   if (!tekGunMu(g.baslangic, g.bitis)) throw dogrulama(TEK_GUN, 'bitis');
-  await konuyuDenetle(db, k, g, eski.rfqId);
+  const eskiIlgili = await s.ilgililer(db, id);
+  // Okuyanın göremediği eski öteki kayıtlar formda yoktur; silinmesin diye korunur (TOP-26).
+  const korunan: IlgiliGovdesi[] = [];
+  for (const i of eskiIlgili) if (!i.ana && await ilgiliOku(db, k, i.tur, i.kayitId) === null) korunan.push({ tur: i.tur, id: i.kayitId });
+  // Göremediği ana kaydı yazar ne kaldırır ne değiştirir: form "gizli" gönderir, ana olduğu gibi kalır (TOP-26).
+  const eskiAna = eskiIlgili.find((i) => i.ana);
+  const anaGizli = eskiAna !== undefined && await ilgiliOku(db, k, eskiAna.tur, eskiAna.kayitId) === null;
+  // Aynı kaydı kimliğiyle göndermek de değişiklik değildir (RFQ sayfasından açılan form kimliği bilir).
+  const ayniAna = eskiAna !== undefined && g.konu.tur === eskiAna.tur && g.konu.id === eskiAna.kayitId;
+  if (g.konu.tur === 'gizli' && !anaGizli) throw dogrulama(KONU_SECILMEDI, 'konu');
+  if (anaGizli && g.konu.tur !== 'gizli' && !ayniAna) throw dogrulama(GIZLI_ANA, 'konu');
+  const konu: KonuGovdesi = g.konu.tur !== 'gizli' ? g.konu : { tur: eskiAna!.tur, id: eskiAna!.kayitId };
+  const gv = { ...g, konu };
+  // Göremediği öteki kayıtlar korunur; konu serbest olursa anasız kalırlardı, toplam da en çok ILGILI_EN_COK'tur.
+  if (konu.tur === 'serbest' && korunan.length > 0) throw dogrulama(GIZLI_OTEKI, 'konu');
+  const ilgili = ilgiliListesi(konu, g.ilgililer, korunan);
+  if (ilgili.length > ILGILI_EN_COK) throw dogrulama(`En çok ${String(ILGILI_EN_COK)} ilgili kayıt olur.`, 'ilgililer');
+  await ilgiliDenetle(db, k, yeniIlgililer(ilgili, eskiIlgili), g.ilgililer);
   const eskiBaglar = new Set((await s.gundemSatirlari(db, id)).flatMap((m) => (m.rfqMadde === null ? [] : [m.rfqMadde])));
-  await gundemBaginiDenetle(db, k, g, { rfqId: eski.rfqId, baglar: eskiBaglar });
+  await gundemBaginiDenetle(db, k, gv, { rfqId: eski.rfqId, baglar: eskiBaglar });
   const eskiKatilanlar = (await s.katilimcilar(db, id)).map((x) => x.kisiId);
   await kisitKorumali(KISITLAR, async () => {
-    await surumluGuncelle({ guncelle: () => s.toplantiGuncelle(db, id, yaziya(g), g.surum, k.id), varMi: () => s.toplantiVarMi(db, id), bulunamadiIletisi: TOPLANTI_YOK });
+    await surumluGuncelle({ guncelle: () => s.toplantiGuncelle(db, id, yaziya(gv), g.surum, k.id), varMi: () => s.toplantiVarMi(db, id), bulunamadiIletisi: TOPLANTI_YOK });
     await s.katilimcilariYaz(db, id, g.katilimcilar);
     await s.gundemiYaz(db, id, g.gundem);
+    await s.ilgilileriYaz(db, id, ilgili);
   });
   const t = await yeniden(db, id);
   const fark = katilimciFarki(eskiKatilanlar, g.katilimcilar.map((x) => x.kisiId));

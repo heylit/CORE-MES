@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import type { KonuTuru, RfqMaddeleriCevabi, Toplanti, ToplantiAcGovdesi, ToplantiSablonu, ToplantiTuru } from '#paylasilan/sozlesme/toplantilar.ts';
+import type { IlgiliKayitTuru, KonuTuru, RfqMaddeleriCevabi, Toplanti, ToplantiAcGovdesi, ToplantiDegistirGovdesi, ToplantiSablonu, ToplantiTuru } from '#paylasilan/sozlesme/toplantilar.ts';
 import {
-  GUNDEM_EN_COK, KATILIMCI_EN_COK, KONU_TUR_ADLARI, KONU_TURLERI, SABLON_TANIMLARI, TOPLANTI_SABLONLARI, TOPLANTI_TUR_ADLARI, TOPLANTI_TURLERI,
+  GUNDEM_EN_COK, ILGILI_EN_COK, ILGILI_KAYIT_TUR_ADLARI, ILGILI_KAYIT_TURLERI, KATILIMCI_EN_COK, KONU_TUR_ADLARI, KONU_TURLERI, SABLON_TANIMLARI, TOPLANTI_SABLONLARI, TOPLANTI_TUR_ADLARI, TOPLANTI_TURLERI,
 } from '#paylasilan/sozlesme/toplanti-sabitleri.ts';
 import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
 import { Dugme, FormPenceresi, Girdi, IsaretKutusu, KisiSecici, Rozet, Secim, type SecimAramaCevabi, type SeciliKayit } from '../../ortak/arayuz/index.ts';
@@ -16,6 +16,8 @@ import { anOlustur, bitisiKaydir, saatEkle, saati, tarihi } from './gosterim.ts'
 interface Katilimci { kisiId: number; ad: string; zorunlu: boolean }
 // 4057 a: RFQ maddesine bağlı gündem maddesi; bağ yalnız RFQ konusunda kalır (konu değişince düşer).
 interface GundemOgesi { metin: string; rfqMadde: string | null }
+// 4142: ana kayıt (konu) dışındaki ilgili kayıt.
+interface IlgiliOge { tur: IlgiliKayitTuru; kayit: SeciliKayit }
 interface Degerler {
   sablon: ToplantiSablonu | '';
   baslik: string;
@@ -26,6 +28,10 @@ interface Degerler {
   yer: string;
   konuTuru: KonuTuru;
   konu: SeciliKayit | null;
+  ilgililer: IlgiliOge[];
+  // Okuyanın göremediği ana kayıt formda değişmez ("gizli" gider); göremediği öteki kayıtlar 10 sınırına sayılır.
+  anaGizli: boolean;
+  gizliOteki: number;
   katilimcilar: Katilimci[];
   gundem: GundemOgesi[];
   epostaGonder: boolean;
@@ -39,13 +45,16 @@ const SABLON_SECENEKLERI = TOPLANTI_SABLONLARI.map((t) => ({ deger: t, baslik: S
 function ilkDegerler(t: Toplanti | null): Degerler {
   if (t === null) {
     return {
-      sablon: '', baslik: '', tur: 'uretim', tarih: tesisGunu(Date.now()), baslangic: '09:00', bitis: '09:30', yer: '', konuTuru: 'serbest', konu: null,
-      katilimcilar: [], gundem: [], epostaGonder: true,
+      sablon: '', baslik: '', tur: 'uretim', tarih: tesisGunu(Date.now()), baslangic: '09:00', bitis: '09:30', yer: '', konuTuru: 'serbest', konu: null, ilgililer: [],
+      anaGizli: false, gizliOteki: 0, katilimcilar: [], gundem: [], epostaGonder: true,
     };
   }
   return {
     sablon: t.sablon ?? '', baslik: t.baslik, tur: t.tur, tarih: tarihi(t.baslangic), baslangic: saati(t.baslangic), bitis: saati(t.bitis), yer: t.yer ?? '',
     konuTuru: t.konuTuru, konu: t.konu === null ? null : { id: t.konu.id, kod: t.konu.no ?? '', ad: t.konu.ad ?? t.konu.no ?? '' },
+    // Okuyanın göremediği kayıt formda yoktur; sunucu onu korur.
+    ilgililer: t.ilgililer.flatMap((i) => (i.ana || i.id === null ? [] : [{ tur: i.tur, kayit: { id: i.id, kod: i.no ?? '', ad: i.ad ?? i.no ?? '' } }])),
+    anaGizli: t.ilgililer.some((i) => i.ana && i.id === null), gizliOteki: t.ilgililer.filter((i) => !i.ana && i.id === null).length,
     katilimcilar: t.katilimcilar.map((k) => ({ kisiId: k.kisiId, ad: k.ad, zorunlu: k.zorunlu })), gundem: t.gundemMaddeleri.map((m) => ({ metin: m.metin, rfqMadde: m.rfqMadde })), epostaGonder: true,
   };
 }
@@ -62,10 +71,11 @@ function rfqIlkDegerleri(): Degerler {
 // 4057 a: RFQ'da seçilen maddeler gündemin kendisidir (gündem elle yeniden yazılmaz); etiket RFQ'dan okunur.
 const rfqMaddeMetni = (m: { etiket: string }): string => m.etiket.slice(0, 300);
 
-function govde(d: Degerler): ToplantiAcGovdesi {
+function govde(d: Degerler): Omit<ToplantiDegistirGovdesi, 'surum'> {
   return {
     sablon: d.sablon === '' ? null : d.sablon, baslik: d.baslik, tur: d.tur, baslangic: anOlustur(d.tarih, d.baslangic), bitis: anOlustur(d.tarih, d.bitis), yer: d.yer,
-    konu: d.konuTuru === 'serbest' || d.konu === null ? { tur: 'serbest' } : { tur: d.konuTuru, id: d.konu.id },
+    konu: d.anaGizli ? { tur: 'gizli' } : d.konuTuru === 'serbest' || d.konu === null ? { tur: 'serbest' } : { tur: d.konuTuru, id: d.konu.id },
+    ilgililer: d.konuTuru === 'serbest' && !d.anaGizli ? [] : d.ilgililer.map((i) => ({ tur: i.tur, id: i.kayit.id })),
     katilimcilar: d.katilimcilar.map((k) => ({ kisiId: k.kisiId, zorunlu: k.zorunlu })),
     // Bağsız madde düz metin gider; RFQ konusunda bağlı madde { metin, rfqMadde } (4057 a).
     gundem: d.gundem.map((g) => ({ metin: g.metin.trim(), rfqMadde: d.konuTuru === 'rfq' ? g.rfqMadde : null })).filter((g) => g.metin !== '')
@@ -79,7 +89,7 @@ function dogrula(d: Degerler): Record<string, string> {
   if (d.baslik.trim() === '') h.baslik = 'Başlık zorunlu.';
   if (d.tarih === '') h.tarih = 'Tarih zorunlu.';
   if (d.bitis <= d.baslangic) h.bitis = 'Bitiş başlangıçtan sonra olmalı.';
-  if (d.konuTuru !== 'serbest' && d.konu === null) h.konu = `${KONU_TUR_ADLARI[d.konuTuru]} seçin ya da serbest konu seçin.`;
+  if (!d.anaGizli && d.konuTuru !== 'serbest' && d.konu === null) h.konu = `${KONU_TUR_ADLARI[d.konuTuru]} seçin ya da serbest konu seçin.`;
   return h;
 }
 
@@ -87,6 +97,7 @@ function dogrula(d: Degerler): Record<string, string> {
 const alanEsle = (alan: string): string | null => {
   if (alan === 'baslangic' || alan === 'bitis' || alan === 'baslik' || alan === 'yer' || alan === 'tur') return alan;
   if (alan.startsWith('konu')) return 'konu';
+  if (alan.startsWith('ilgililer')) return 'ilgililer';
   if (alan.startsWith('katilimcilar')) return 'katilimcilar';
   if (alan.startsWith('gundem')) return 'gundem';
   return null;
@@ -99,6 +110,7 @@ export function ToplantiFormu({ toplanti, eposta, kapat, kaydedildi, rfqId, rfqM
   const istemci = useQueryClient();
   const [istekKimligi] = useState(yeniIstekKimligi);
   const [yeniMadde, yeniMaddeYaz] = useState('');
+  const [ekTur, ekTurYaz] = useState<IlgiliKayitTuru>('siparis');
   const form = useForm<Degerler, Toplanti>({
     ilk: toplanti === null && rfqId !== undefined ? rfqIlkDegerleri() : ilkDegerler(toplanti),
     dogrula,
@@ -107,7 +119,8 @@ export function ToplantiFormu({ toplanti, eposta, kapat, kaydedildi, rfqId, rfqM
     kaydet: async (d) => {
       const g = govde(d);
       const cevap = toplanti === null
-        ? await tekrarKorumaliGonder((deneme) => api.post<Toplanti>('/toplantilar', g, deneme), { istekKimligi })
+        // Yeni toplantıda gizli ana olmaz; "gizli" yalnız değiştirmede gider.
+        ? await tekrarKorumaliGonder((deneme) => api.post<Toplanti>('/toplantilar', g as ToplantiAcGovdesi, deneme), { istekKimligi })
         : await api.put<Toplanti>(`/toplantilar/${String(toplanti.id)}`, { ...g, surum: toplanti.surum });
       await istemci.invalidateQueries({ queryKey: anahtarlar.kok });
       return cevap;
@@ -161,6 +174,13 @@ export function ToplantiFormu({ toplanti, eposta, kapat, kaydedildi, rfqId, rfqM
       ...(tanim.konuTuru !== undefined && tanim.konuTuru !== d.konuTuru ? { konuTuru: tanim.konuTuru, konu: null } : {}),
     });
   };
+  const ayniKayit = (a: { tur: string; id: number }, b: { tur: string; id: number }) => a.tur === b.tur && a.id === b.id;
+  const ilgiliEkle = (k: SeciliKayit | null) => {
+    if (k === null || d.ilgililer.length >= ILGILI_EN_COK - 1) return;
+    const yeni = { tur: ekTur, id: k.id };
+    if ((d.konu !== null && ayniKayit(yeni, { tur: d.konuTuru, id: d.konu.id })) || d.ilgililer.some((i) => ayniKayit(yeni, { tur: i.tur, id: i.kayit.id }))) return;
+    form.degistir({ ilgililer: [...d.ilgililer, { tur: ekTur, kayit: { id: k.id, kod: k.kod, ad: k.ad } }] });
+  };
   const maddeEkle = () => {
     if (yeniMadde.trim() === '' || d.gundem.length >= GUNDEM_EN_COK) return;
     gundemYaz([...d.gundem, { metin: yeniMadde.trim(), rfqMadde: null }]);
@@ -186,14 +206,45 @@ export function ToplantiFormu({ toplanti, eposta, kapat, kaydedildi, rfqId, rfqM
       </div>
       <Secim etiket="Tür" value={d.tur} secenekler={TUR_SECENEKLERI} hata={form.hata('tur')} onChange={(e) => form.degistir({ tur: e.target.value as ToplantiTuru })} />
       <Girdi etiket="Yer" maxLength={120} {...form.alan('yer')} />
+      {d.anaGizli ? (
+        <div className="tc-form-tam">
+          <span className="tc-alan-etiket">Konu</span>
+          <p className="tc-top-ipucu" role="status">{KONU_TUR_ADLARI[d.konuTuru]} · Kayıt gizli. Göremediğiniz ana kayıt değiştirilemez; toplantının öteki bilgilerini değiştirebilirsiniz.</p>
+        </div>
+      ) : (
       <IlgiliKayitSecici
         etiket="Konu" turler={KONU_TURLERI} turAdi={(t) => KONU_TUR_ADLARI[t]} tur={d.konuTuru} deger={d.konu}
         turSec={(t) => form.degistir({ konuTuru: t, konu: null, gundem: bagiDusur(d.gundem) })}
         sec={(k) => form.degistir({ konu: k === null ? null : { id: k.id, kod: k.kod, ad: k.ad }, ...(k?.id === d.konu?.id ? {} : { gundem: bagiDusur(d.gundem) }) })}
         kayitsiz={<p className="tc-top-ipucu">Serbest konuda bağlı kayıt yoktur; konu başlıktır.</p>}
       />
+      )}
       {rfqBulunamadi && d.konuTuru === 'rfq' && d.konu === null && <p className="tc-top-ipucu" role="status">RFQ bulunamadı ya da görme yetkin yok.</p>}
       {form.hata('konu') !== undefined && <p className="tc-top-hata" role="alert">{form.hata('konu')}</p>}
+      {(d.konuTuru !== 'serbest' || d.anaGizli) && (
+        <fieldset className="tc-form-tam tc-top-kume">
+          <legend>Diğer ilgili kayıtlar ({d.ilgililer.length})</legend>
+          {d.ilgililer.length > 0 && (
+            <ul className="tc-top-satirlar">
+              {d.ilgililer.map((i) => (
+                <li key={`${i.tur}:${String(i.kayit.id)}`}>
+                  <span className="tc-top-ad"><Rozet ton="bilgi">{ILGILI_KAYIT_TUR_ADLARI[i.tur]}</Rozet> <span className="mono">{i.kayit.kod}</span>{i.kayit.ad !== '' && i.kayit.ad !== i.kayit.kod ? ` · ${i.kayit.ad}` : ''}</span>
+                  <span className="tc-top-grup">
+                    <Dugme simge="x" aria-label={`${i.kayit.kod} kaldır`} onClick={() => form.degistir({ ilgililer: d.ilgililer.filter((x) => x !== i) })} />
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+          {d.ilgililer.length + d.gizliOteki < ILGILI_EN_COK - 1 ? (
+            <IlgiliKayitSecici
+              etiket="Eklenecek kayıt türü" turler={ILGILI_KAYIT_TURLERI} turAdi={(t) => ILGILI_KAYIT_TUR_ADLARI[t]} tur={ekTur} deger={null}
+              turSec={ekTurYaz} sec={ilgiliEkle}
+            />
+          ) : <p className="tc-top-ipucu" role="status">En çok {ILGILI_EN_COK} ilgili kayıt olur (ana kayıt dahil).</p>}
+          {form.hata('ilgililer') !== undefined && <p className="tc-top-hata" role="alert">{form.hata('ilgililer')}</p>}
+        </fieldset>
+      )}
 
       <fieldset className="tc-form-tam tc-top-kume">
         <legend>Katılımcılar ({d.katilimcilar.length})</legend>

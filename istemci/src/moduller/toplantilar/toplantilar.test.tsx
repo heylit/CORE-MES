@@ -27,6 +27,7 @@ function toplanti(t: Partial<Toplanti> = {}): Toplanti {
     id: 7, baslik: 'ORN-Haftalık termin', tur: 'proje', sablon: null, baslangic: new Date(Date.now() + SAAT).toISOString(), bitis: new Date(Date.now() + 2 * SAAT).toISOString(),
     yer: 'ORN-Salon 1', durum: 'planlandi', iptalNedeni: null, duzenleyen: { id: 1, ad: 'ORN-Düzenleyen' },
     konuTuru: 'proje', konu: { tur: 'proje', id: 3, no: 'ORN-PRJ-0042', ad: 'ORN-Proje', durum: 'aktif', tarih: null },
+    ilgililer: [{ tur: 'proje', id: 3, no: 'ORN-PRJ-0042', ad: 'ORN-Proje', durum: 'aktif', tarih: null, ana: true }],
     katilimcilar: [{ kisiId: 2, ad: 'ORN-Şef', zorunlu: true, katilim: null }, { kisiId: 4, ad: 'ORN-Uzman', zorunlu: false, katilim: null }],
     gundem: ['Açık aksiyonlar'], kararlar: [], notlar: [],
     aksiyonlar: [{ id: 11, metin: 'Planı yayınla', sorumlu: { id: 2, ad: 'ORN-Şef' }, sonTarih: '2026-11-22', gundemSira: null, durum: 'acik', gorev: null, surum: 1 }],
@@ -56,13 +57,48 @@ describe('Toplantılar (3448)', () => {
   it('liste satırı toplantıyı açar; yazma izni yoksa "Toplantı ekle" yoktur', async () => {
     const cevap: ToplantiListesiCevabi = {
       toplantilar: [{ id: 7, baslik: 'ORN-Haftalık termin', tur: 'uretim', sablon: null, baslangic: '2026-11-21T06:30:00Z', bitis: '2026-11-21T07:15:00Z', yer: null,
-        durum: 'planlandi', duzenleyen: { id: 1, ad: 'ORN-Düzenleyen' }, konuTuru: 'serbest', katilimciSayisi: 3, acikAksiyon: 0 }],
+        durum: 'planlandi', duzenleyen: { id: 1, ad: 'ORN-Düzenleyen' }, konuTuru: 'serbest', ilgililer: [], katilimciSayisi: 3, acikAksiyon: 0 }],
       izinler: { yaz: false, eposta: false },
     };
     vi.stubGlobal('fetch', vi.fn(async () => json(200, cevap)));
     ac(<Toplantilar kok="/profil/toplantilarim" />);
     expect((await screen.findAllByText('ORN-Haftalık termin')).length).toBeGreaterThan(0);
     expect(screen.queryByRole('button', { name: 'Toplantı ekle' })).toBeNull();
+  });
+
+  it('ana sayfa ilgili kayıt sütununu bağlantıyla, gizli kaydı "Kayıt gizli" diye gösterir; tür çipi o türde kaydı olanları bırakır (4142-3)', async () => {
+    const ozet = (id: number, baslik: string, ilgililer: ToplantiListesiCevabi['toplantilar'][number]['ilgililer']): ToplantiListesiCevabi['toplantilar'][number] => ({
+      id, baslik, tur: 'musteri', sablon: null, baslangic: '2026-11-21T06:30:00Z', bitis: '2026-11-21T07:15:00Z', yer: null, durum: 'planlandi',
+      duzenleyen: { id: 1, ad: 'ORN-Düzenleyen' }, konuTuru: ilgililer[0]?.tur ?? 'serbest', ilgililer, katilimciSayisi: 2, acikAksiyon: 0,
+    });
+    const cevap: ToplantiListesiCevabi = {
+      toplantilar: [
+        ozet(1, 'ORN-Sipariş gözden geçirme', [
+          { tur: 'siparis', id: 5, no: 'ORN-SP-0005', ad: 'ORN-Müşteri', durum: 'Onaylı', tarih: null, ana: true },
+          { tur: 'malzeme', id: 9, no: 'ORN-MLZ-0009', ad: 'ORN-Mil', durum: null, tarih: null, ana: false },
+        ]),
+        ozet(2, 'ORN-Teklif toplantısı', [{ tur: 'rfq', id: null, no: null, ad: null, durum: null, tarih: null, ana: true }]),
+        ozet(3, 'ORN-Serbest sohbet', []),
+      ],
+      izinler: { yaz: false, eposta: false },
+    };
+    vi.stubGlobal('fetch', vi.fn(async () => json(200, cevap)));
+    ac(<Toplantilar kok="/profil/toplantilarim" />);
+    const cipler = await screen.findByRole('group', { name: 'İlgili kayıt türü' });
+    expect(within(cipler).getAllByRole('button').map((d) => d.textContent)).toEqual(['Tümü (3)', 'RFQ (1)', 'Sipariş (1)', 'Malzeme (1)', 'Serbest (1)']);
+    expect(screen.getAllByRole('link', { name: 'ORN-SP-0005' })[0]!.getAttribute('href')).toBe('/siparisler/5');
+    expect(screen.getAllByText('Kayıt gizli').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('ORN-Teklif toplantısı').length).toBeGreaterThan(0);
+
+    fireEvent.click(within(cipler).getByRole('button', { name: 'Malzeme (1)' }));
+    expect(within(cipler).getByRole('button', { name: 'Malzeme (1)' }).getAttribute('aria-pressed')).toBe('true');
+    expect(screen.getAllByText('ORN-Sipariş gözden geçirme').length).toBeGreaterThan(0);
+    expect(screen.queryByText('ORN-Teklif toplantısı')).toBeNull();
+    expect(screen.queryByText('ORN-Serbest sohbet')).toBeNull();
+
+    fireEvent.click(within(cipler).getByRole('button', { name: 'Serbest (1)' }));
+    expect(screen.getAllByText('ORN-Serbest sohbet').length).toBeGreaterThan(0);
+    expect(screen.queryByText('ORN-Sipariş gözden geçirme')).toBeNull();
   });
 
   it('projeli toplantıda aksiyon göreve çevrilir; başlamadan "Yapıldı işaretle" yoktur', async () => {
@@ -277,6 +313,68 @@ describe('Şablonlu toplantı (3842 a)', () => {
     ac(<Sarmal tur="yok" />);
     expect(screen.getByText('ORN kayıtsız açıklama')).toBeTruthy();
     expect(screen.queryByRole('button', { name: /Sipariş|Malzeme/ })).toBeNull();
+  });
+
+  it('çoklu ilgili kayıt (4142-2): ana kayıt seçilince öteki kayıtlar eklenir, kaldırılır ve sırasıyla gider; serbest konuda bölüm yok', async () => {
+    const gonderilen: unknown[] = [];
+    vi.stubGlobal('fetch', vi.fn(async (adres: string, init?: RequestInit) => {
+      const yol = new URL(adres, 'http://x');
+      if (init?.method === 'PUT') { gonderilen.push(JSON.parse(String(init.body))); return json(200, toplanti()); }
+      const tur = yol.searchParams.get('tur');
+      const sonuc = tur === 'malzeme' ? { id: 21, kod: 'ORN-MLZ-21', ad: 'ORN Pens' } : { id: 5, kod: 'ORN-SP-0005', ad: 'ORN Müşteri' };
+      return json(200, { sonuclar: [{ ...sonuc, aktif: true, ust: null }], dahaVar: false });
+    }));
+    ac(<ToplantiFormu toplanti={toplanti()} eposta={false} kapat={() => {}} kaydedildi={() => {}} />);
+    expect(screen.getByText('Diğer ilgili kayıtlar (0)')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /^Sipariş/ }));
+    fireEvent.click(await screen.findByText('ORN-SP-0005'));
+    await screen.findByText('Diğer ilgili kayıtlar (1)');
+    fireEvent.change(screen.getByLabelText('Eklenecek kayıt türü'), { target: { value: 'malzeme' } });
+    fireEvent.click(screen.getByRole('button', { name: /^Malzeme/ }));
+    fireEvent.click(await screen.findByText('ORN-MLZ-21'));
+    await screen.findByText('Diğer ilgili kayıtlar (2)');
+    fireEvent.click(screen.getByRole('button', { name: 'Kaydet' }));
+    await waitFor(() => expect(gonderilen).toHaveLength(1));
+    expect(gonderilen[0]).toMatchObject({ konu: { tur: 'proje', id: 3 }, ilgililer: [{ tur: 'siparis', id: 5 }, { tur: 'malzeme', id: 21 }] });
+    fireEvent.click(screen.getByRole('button', { name: 'ORN-SP-0005 kaldır' }));
+    expect(screen.getByText('Diğer ilgili kayıtlar (1)')).toBeTruthy();
+    fireEvent.change(screen.getByLabelText(/^Konu$/), { target: { value: 'serbest' } });
+    expect(screen.queryByText(/Diğer ilgili kayıtlar/)).toBeNull();
+  });
+
+  it('göremediği ana kayıt formda değişmez: konu seçici yok, "gizli" gider, öteki kayıtlar eklenebilir (4142-2)', async () => {
+    const gonderilen: unknown[] = [];
+    vi.stubGlobal('fetch', vi.fn(async (_adres: string, init?: RequestInit) => {
+      if (init?.method === 'PUT') { gonderilen.push(JSON.parse(String(init.body))); return json(200, toplanti()); }
+      return json(200, { sonuclar: [], dahaVar: false });
+    }));
+    ac(<ToplantiFormu toplanti={toplanti({
+      konuTuru: 'siparis', konu: null,
+      ilgililer: [
+        { tur: 'siparis', id: null, no: null, ad: null, durum: null, tarih: null, ana: true },
+        { tur: 'firma', id: 8, no: 'ORN-F-8', ad: 'ORN Firma', durum: 'aktif', tarih: null, ana: false },
+      ],
+    })} eposta={false} kapat={() => {}} kaydedildi={() => {}} />);
+    expect(screen.getByText(/Sipariş · Kayıt gizli\. Göremediğiniz ana kayıt değiştirilemez/)).toBeTruthy();
+    expect(screen.queryByLabelText(/^Konu$/)).toBeNull();
+    expect(screen.getByText('Diğer ilgili kayıtlar (1)')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Kaydet' }));
+    await waitFor(() => expect(gonderilen).toHaveLength(1));
+    expect(gonderilen[0]).toMatchObject({ konu: { tur: 'gizli' }, ilgililer: [{ tur: 'firma', id: 8 }] });
+  });
+
+  it('ayrıntıda öteki ilgili kayıtlar bağlantıyla, okuyamadığı kayıt "Kayıt gizli" diye görünür (4142-2)', () => {
+    sunucu([]);
+    ac(<ToplantiGorunumu eposta={false} t={toplanti({
+      ilgililer: [
+        { tur: 'proje', id: 3, no: 'ORN-PRJ-0042', ad: 'ORN-Proje', durum: 'aktif', tarih: null, ana: true },
+        { tur: 'siparis', id: 5, no: 'ORN-SP-0005', ad: 'ORN Müşteri', durum: 'Taslak', tarih: null, ana: false },
+        { tur: 'rfq', id: null, no: null, ad: null, durum: null, tarih: null, ana: false },
+      ],
+    })} />);
+    expect(screen.getByText('Diğer ilgili kayıtlar')).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'ORN-SP-0005' }).getAttribute('href')).toBe('/siparisler/5');
+    expect(screen.getByText('Kayıt gizli')).toBeTruthy();
   });
 
   it('RFQ sayfasından açılan form (3904-3): şablon üretilebilirlik GG, Konu=RFQ ve RFQ seçili; bulunamazsa konu boş ve ileti', async () => {

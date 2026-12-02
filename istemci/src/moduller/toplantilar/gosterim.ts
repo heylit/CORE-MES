@@ -1,3 +1,4 @@
+import type { IlgiliKayitTuru } from '#paylasilan/sozlesme/toplantilar.ts';
 import type { AksiyonDurumu, GirdiBloguVerisi, ToplantiDurumu } from '#paylasilan/sozlesme/toplantilar.ts';
 import { tesisGunBasi, tesisSaati } from '#paylasilan/tesis-zamani.ts';
 import type { RozetTonu } from '../../ortak/arayuz/index.ts';
@@ -25,9 +26,12 @@ export function anOlustur(tarih: string, saat: string): string {
 }
 
 // Bağlı kaydın kendi ekranı; görmeye yetkisi olmayan kişiyi o ekran durdurur.
-export function konuYolu(tur: 'proje' | 'uretim-emri' | 'firma' | 'rfq', id: number): string {
+// Malzeme kartının kendi adresi yoktur; Malzemeler ekranına gider.
+export function konuYolu(tur: IlgiliKayitTuru, id: number): string {
   if (tur === 'proje') return `/projeler/${String(id)}`;
   if (tur === 'rfq') return `/siparisler/rfq/${String(id)}`;
+  if (tur === 'siparis') return `/siparisler/${String(id)}`;
+  if (tur === 'malzeme') return '/malzemeler';
   if (tur === 'uretim-emri') return `/uretim-emirleri/${String(id)}`;
   return `/musteri-tedarikci?firma=${String(id)}`;
 }

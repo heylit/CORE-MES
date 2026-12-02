@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import type { AksiyonDurumu, Toplanti, ToplantiAksiyonu, ToplantiListesiCevabi, ToplantiNotu } from '#paylasilan/sozlesme/toplantilar.ts';
-import { AKSIYON_DURUM_ADLARI, GIRDI_OKUMA_ISLEMLERI, KONU_TUR_ADLARI, SABLON_TANIMLARI, TOPLANTI_DURUM_ADLARI, TOPLANTI_TUR_ADLARI } from '#paylasilan/sozlesme/toplanti-sabitleri.ts';
+import { AKSIYON_DURUM_ADLARI, GIRDI_OKUMA_ISLEMLERI, ILGILI_KAYIT_TUR_ADLARI, KONU_TUR_ADLARI, SABLON_TANIMLARI, TOPLANTI_DURUM_ADLARI, TOPLANTI_TUR_ADLARI } from '#paylasilan/sozlesme/toplanti-sabitleri.ts';
 import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
 import {
   CokSatir, Dugme, DurumKutusu, Girdi, Kart, KisiSecici, OnayPenceresi, Pencere, Rozet, SayfaBasligi, type MenuOgesi, type SeciliKayit,
@@ -177,7 +177,7 @@ export function ToplantiGorunumu({ t, eposta }: { t: Toplanti; eposta: boolean }
           <div className="tc-top-a-konu">
           <Kart baslik={`Konu: ${KONU_TUR_ADLARI[t.konuTuru]}`} simge="pin">
             {t.konu === null
-              ? <p className="tc-top-ipucu">{t.konuTuru === 'serbest' ? 'Bağlı kayıt yok; konu başlıktır.' : t.konuTuru === 'rfq' ? 'RFQ’yu görme yetkin yok ya da kayıt artık bulunamıyor.' : 'Bağlı kayıt artık bulunamıyor.'}</p>
+              ? <p className="tc-top-ipucu">{t.konuTuru === 'serbest' ? 'Bağlı kayıt yok; konu başlıktır.' : ['rfq', 'siparis', 'malzeme'].includes(t.konuTuru) ? 'Kaydı görme yetkin yok ya da kayıt artık bulunamıyor.' : 'Bağlı kayıt artık bulunamıyor.'}</p>
               : (
                 <dl className="tc-top-bilgi">
                   <dt>Kayıt</dt>
@@ -186,6 +186,23 @@ export function ToplantiGorunumu({ t, eposta }: { t: Toplanti; eposta: boolean }
                   {t.konu.tarih !== null && (<><dt>Teslim</dt><dd className="mono">{gunMetni(t.konu.tarih)}</dd></>)}
                 </dl>
               )}
+            {t.ilgililer.some((i) => !i.ana) && (
+              <>
+                <h3 className="tc-top-madde-baslik">Diğer ilgili kayıtlar</h3>
+                <ul className="tc-top-satirlar">
+                  {t.ilgililer.filter((i) => !i.ana).map((i, n) => (
+                    <li key={`${i.tur}:${String(i.id ?? `gizli-${String(n)}`)}`}>
+                      <span className="tc-top-ad">
+                        <Rozet ton="bilgi">{ILGILI_KAYIT_TUR_ADLARI[i.tur]}</Rozet>{' '}
+                        {i.id === null ? <span className="tc-top-ipucu">Kayıt gizli</span> : (
+                          <><Link to={konuYolu(i.tur, i.id)} className="mono tc-top-konu-bag">{i.no ?? i.ad}</Link>{i.ad !== null && i.no !== null ? ` · ${i.ad}` : ''}</>
+                        )}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </>
+            )}
           </Kart>
           </div>
           <div className="tc-top-a-katilim">
