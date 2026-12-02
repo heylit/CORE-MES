@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { describe, test } from 'node:test';
 import { acilisYenilemesi, type AcilisDisi } from './logo-yardimci-acilis.ts';
 import {
-  GOSTERGE_DOSYASI, YENILEME_GUNLUGU, YENILEME_KILIDI, tekKosu, yardimciAdimlari, yardimciYenile, yardimciyiGuncelle, yenilemeDefteri,
+  GOSTERGE_DOSYASI, YENILEME_GUNLUGU, YENILEME_KILIDI, paketSonrasiYardimci, tekKosu, yardimciAdimlari, yardimciYenile, yardimciyiGuncelle, yenilemeDefteri,
   type AyrikAcici, type YardimciGuncellemeAdimlari, type YardimciGuncellemeSonucu, type YenilemeDefteri,
 } from './logo-yardimcisi-guncelle.ts';
 import type { YenilemeKaydi } from '../sunucu/moduller/logo/disari.ts';
@@ -104,8 +104,8 @@ describe('4148: yeni sürümün ilk açılışında Logo yardımcısı yenilenir
     assert.match(d.kayit()?.ileti ?? '', /eskisine dönüldü/);
   });
 
-  test('başarısız denemeden sonra aynı gün yeniden denenmez, ertesi gün denenir', async () => {
-    const d = bellekDefteri({ zaman: '2026-12-02T06:00:00.000Z', sonuc: 'hata', ileti: 'ORN', surum: 'abc1234', ozet: YENI });
+  for (const basarisiz of ['hata', 'eskisine-donuldu'] as const) test(`başarısız (${basarisiz}) denemeden sonra aynı gün yeniden denenmez, ertesi gün denenir`, async () => {
+    const d = bellekDefteri({ zaman: '2026-12-02T06:00:00.000Z', sonuc: basarisiz, ileti: 'ORN', surum: 'abc1234', ozet: YENI });
     let deneme = 0;
     const yenile = async (): Promise<YardimciGuncellemeSonucu> => { deneme += 1; return { sonuc: 'hata', ileti: 'ORN olmadı' }; };
     const ayniGun = await acilisYenilemesi(disi(d, yenile, { simdi: () => new Date('2026-12-02T20:00:00Z') }));
@@ -135,6 +135,39 @@ describe('4148: yeni sürümün ilk açılışında Logo yardımcısı yenilenir
       assert.equal(existsSync(join(dizin, YENILEME_KILIDI)), false);
       const kayit = JSON.parse(readFileSync(join(dizin, 'logo-yardimci-yenileme.json'), 'utf8')) as YenilemeKaydi;
       assert.equal(kayit.sonuc, 'yenilendi');
+    } finally {
+      rmSync(dizin, { recursive: true, force: true });
+    }
+  });
+
+  test('4110 paket sonrası adımı güncelleme klasörü verilince ortak kaydı yazar ve kilidi bırakır', async () => {
+    const dizin = mkdtempSync(join(tmpdir(), 'tmiv2-4148-paket-'));
+    try {
+      const r = await paketSonrasiYardimci({ TMIV2_GUNCELLEME_DIZINI: dizin }, join(dizin, 'surumler', 'abc1234'), 'abc1234');
+      assert.equal(r.sonuc, 'atlandi');
+      const kayit = JSON.parse(readFileSync(join(dizin, 'logo-yardimci-yenileme.json'), 'utf8')) as YenilemeKaydi;
+      assert.equal(kayit.sonuc, 'atlandi');
+      assert.equal(kayit.surum, 'abc1234');
+      assert.match(readFileSync(join(dizin, YENILEME_GUNLUGU), 'utf8'), /Logo yardımcısı \(abc1234\): atlandi/);
+      assert.equal(existsSync(join(dizin, YENILEME_KILIDI)), false);
+    } finally {
+      rmSync(dizin, { recursive: true, force: true });
+    }
+  });
+
+  test('4110 paket sonrası adımı tutulan kilitte bekler, kilit kalkınca koşar', async () => {
+    const dizin = mkdtempSync(join(tmpdir(), 'tmiv2-4148-paket-kilit-'));
+    try {
+      const defter = yenilemeDefteri(dizin);
+      assert.equal(await defter.kilitAl(), true);
+      let bitti = false;
+      const kosu = paketSonrasiYardimci({ TMIV2_GUNCELLEME_DIZINI: dizin }, join(dizin, 'surumler', 'abc1234'), 'abc1234').then((r) => { bitti = true; return r; });
+      await new Promise((c) => setTimeout(c, 300));
+      assert.equal(bitti, false, 'kilit tutulurken bekler');
+      assert.equal(existsSync(join(dizin, 'logo-yardimci-yenileme.json')), false);
+      await defter.kilitBirak();
+      assert.equal((await kosu).sonuc, 'atlandi');
+      assert.equal(existsSync(join(dizin, 'logo-yardimci-yenileme.json')), true);
     } finally {
       rmSync(dizin, { recursive: true, force: true });
     }

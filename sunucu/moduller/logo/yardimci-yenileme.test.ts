@@ -21,6 +21,11 @@ test('yenileme kaydı okunur; kayıt yoksa, bozuksa ya da klasör tanımsızsa n
     assert.deepEqual(yenilemeBakimi({ zaman: k.zaman, sonuc: 'eskisine-donuldu', ileti: k.ileti }), {
       baslik: 'Yardımcı yenileme', zaman: k.zaman, ton: 'uyari', durum: 'Eskisine dönüldü', ileti: k.ileti,
     });
+    const tonlar = (['yenilendi', 'atlandi', 'eskisine-donuldu', 'hata'] as const).map((sonuc) => {
+      const b = yenilemeBakimi({ zaman: k.zaman, sonuc, ileti: 'ORN' });
+      return [b?.ton, b?.durum];
+    });
+    assert.deepEqual(tonlar, [['tamam', 'Yenilendi'], ['bilgi', 'Atlandı'], ['uyari', 'Eskisine dönüldü'], ['hata', 'Yenilenemedi']]);
     assert.equal(yenilemeBakimi(null), null);
   } finally {
     rmSync(d, { recursive: true, force: true });
