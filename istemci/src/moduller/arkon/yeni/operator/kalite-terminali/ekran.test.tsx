@@ -149,6 +149,7 @@ describe('kalite terminali formu (2196-2 a)', () => {
     const [ilk, ikinci] = screen.getAllByRole('radiogroup', { name: /Tezgah temiz|Takım ömrü uygun/ });
     fireEvent.click(within(ilk!).getByRole('radio', { name: /Evet/ }));
     fireEvent.click(within(ikinci!).getByRole('radio', { name: /Hayır/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Çap: boş/ }));
     for (const t of ['2', '4']) tus('Çap', t);
     fireEvent.click(screen.getByRole('button', { name: /Boy: boş/ }));
     tus('Boy', '9');
@@ -161,8 +162,10 @@ describe('kalite terminali formu (2196-2 a)', () => {
     expect(await screen.findByRole('button', { name: /Onaya gönder/ })).toBeTruthy();
   });
 
-  it('tuş takımı yalnız seçili sayı alanının altındadır; başka alana dokununca oraya geçer', async () => {
+  it('tuş takımı baştan kapalıdır; yalnız dokunulan sayı alanının altında açılır, başka alana dokununca oraya geçer', async () => {
     await akisAc();
+    expect(screen.queryAllByRole('group', { name: /tuşları$/ })).toHaveLength(0);
+    fireEvent.click(screen.getByRole('button', { name: /Çap: boş/ }));
     expect(screen.getAllByRole('group', { name: /tuşları$/ })).toHaveLength(1);
     expect(screen.getByRole('group', { name: 'Çap tuşları' })).toBeTruthy();
     tus('Çap', '7');
@@ -220,6 +223,7 @@ describe('kalite terminali formu (2196-2 a)', () => {
     expect(vardiya('2').getAttribute('aria-pressed')).toBe('true');
     fireEvent.click(screen.getAllByRole('radiogroup', { name: /Tezgah temiz/ })[0]!.querySelector('[role="radio"]')!);
     fireEvent.click(within(screen.getByRole('radiogroup', { name: /Takım ömrü uygun/ })).getByRole('radio', { name: /Evet/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Çap: boş/ }));
     tus('Çap', '7');
     fireEvent.click(screen.getByRole('button', { name: /Boy: boş/ }));
     tus('Boy', '8');
@@ -228,15 +232,42 @@ describe('kalite terminali formu (2196-2 a)', () => {
     expect(screen.queryByRole('radiogroup', { name: 'Form düzeni' })).toBeNull();
   });
 
-  it('başka sayı alanı seçilince onun tuş takımı görünür yere kaydırılır; form açılışta kaymaz', async () => {
+  // 4060-3-3: jsdom yerleşim ölçmez; çubuğun ve tuş takımının kutusu verilir, sayfanın kaydırması izlenir.
+  function yerlesim(tusAlt: number, cubukUst: number) {
+    const gorunur = vi.fn();
     const kaydir = vi.fn();
-    // jsdom'da scrollIntoView yoktur; yalnız bu test için konur ve sonunda kaldırılır.
-    Object.defineProperty(Element.prototype, 'scrollIntoView', { value: kaydir, configurable: true, writable: true });
-    onTestFinished(() => { delete (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView; });
+    Object.defineProperty(Element.prototype, 'scrollIntoView', { value: gorunur, configurable: true, writable: true });
+    const kok = document.scrollingElement ?? document.documentElement;
+    Object.defineProperty(kok, 'scrollBy', { value: kaydir, configurable: true, writable: true });
+    const kutu = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+      const ust = this.classList.contains('tc-kt-akis-alt') ? cubukUst : 0;
+      const alt = this.classList.contains('tc-kt-tuslar') ? tusAlt : ust + 60;
+      return { top: ust, bottom: alt, left: 0, right: 0, width: 0, height: alt - ust, x: 0, y: ust, toJSON: () => ({}) } as DOMRect;
+    });
+    onTestFinished(() => {
+      delete (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView;
+      delete (kok as { scrollBy?: unknown }).scrollBy;
+      kutu.mockRestore();
+    });
+    return { gorunur, kaydir };
+  }
+
+  it('açılan tuş takımı görünür yere kayar; form açılışta kaymaz', async () => {
+    const { gorunur, kaydir } = yerlesim(400, 700);
     await akisAc();
-    expect(kaydir).not.toHaveBeenCalled();
+    expect(gorunur).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: /Boy: boş/ }));
-    await waitFor(() => expect(kaydir).toHaveBeenCalledWith({ block: 'nearest', behavior: 'smooth' }));
-    expect(kaydir.mock.contexts.at(-1)).toBe(screen.getByRole('group', { name: 'Boy tuşları' }));
+    await waitFor(() => expect(gorunur).toHaveBeenCalledWith({ block: 'nearest' }));
+    expect(gorunur.mock.contexts.at(-1)).toBe(screen.getByRole('group', { name: 'Boy tuşları' }));
+    expect(kaydir).not.toHaveBeenCalled();
+  });
+
+  it('alttaki yapışık çubuk tuş takımını örtüyorsa sayfa örttüğü kadar daha kayar (son tuş satırı çubuğun üstünde kalır)', async () => {
+    const { kaydir } = yerlesim(587, 401);
+    await akisAc();
+    fireEvent.click(screen.getByRole('button', { name: /Çap: boş/ }));
+    await waitFor(() => expect(kaydir).toHaveBeenCalledTimes(1));
+    const { top } = kaydir.mock.calls[0]![0] as { top: number };
+    expect(top).toBeGreaterThanOrEqual(587 - 401);
   });
 });

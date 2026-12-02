@@ -176,3 +176,6 @@ export function akisEksikleri(bolumler: readonly FormBolumu[], ic: FormIcerigi):
     return metin ? [{ bolumSira, adim, metin }] : [];
   }));
 }
+
+// Alttaki yapışık çubuğun tuş takımını örttüğü yükseklik (px; örtmüyorsa 0). Pay, çubuğun iç boşluğudur: son tuş satırı çubuğa yapışmaz.
+export const cubukOrtusmesi = (tusAlt: number, cubukUst: number, pay: number): number => Math.max(0, Math.ceil(tusAlt - cubukUst + pay));

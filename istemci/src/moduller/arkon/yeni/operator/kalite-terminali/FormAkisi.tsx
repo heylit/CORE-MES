@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Dugme, Simge } from '../../../../../ortak/arayuz/index.ts';
 import type { FormAdimi, FormIcerigi } from '../../../../kalite-merkezi/disari.ts';
 import { Alan, Madde, TabloAdimi } from './FormAdimlari.tsx';
-import { akisEksikleri, formBolumleri, type AkisEksigi } from './kurallar.ts';
+import { akisEksikleri, cubukOrtusmesi, formBolumleri, type AkisEksigi } from './kurallar.ts';
 
 // 4060-3 a: terminal formu Kalite Merkezi'ndeki gibi tek sayfa akar; bütün bölümler açık, yan listeden bölüme gidilir.
 // Zorunlu alan denetimi tek tek kiptekiyle aynıdır; eksik kaldıkça "Özete geç" kapalıdır ve ilk eksiğe götüren düğme görünür.
@@ -12,16 +12,21 @@ export function FormAkisi({ adimlar, icerik, degistir, bitir }: {
   const bolumler = formBolumleri(adimlar);
   const eksikler = akisEksikleri(bolumler, icerik);
   const [etkin, etkinYaz] = useState(0);
-  // Eldivenle tek tuş takımı: dokunulan sayı alanının altında açılır; ilk sayı alanı baştan seçilidir.
-  const ilkSayi = adimlar.find((a): a is Extract<FormAdimi, { tur: 'alan' }> => a.tur === 'alan' && a.alan.tur === 'sayi');
-  const [sayi, sayiYaz] = useState<string | null>(ilkSayi?.anahtar ?? null);
+  // Eldivenle tek tuş takımı: dokunulan sayı alanının altında açılır. Baştan açık değildir; açık olsaydı dar ekranda alttaki yapışık
+  // çubuk ilk açılışta tuşların alt satırlarını örterdi.
+  const [sayi, sayiYaz] = useState<string | null>(null);
   const kutular = useRef<(HTMLElement | null)[]>([]);
-  // Dokunulan sayı alanının tuş takımı dar ve büyük yazılı ekranda alttan taşabilir; açılınca görünür yere kayar (ilk açılışta kaymaz).
   const ogeler = useRef(new Map<string, HTMLElement | null>());
-  const ilkAcilis = useRef(true);
+  const cubuk = useRef<HTMLDivElement | null>(null);
+  // Açılan tuş takımı görünür yere kayar; alttaki yapışık çubuk tuşları örtüyorsa örttüğü kadar (ve çubuğun iç boşluğu kadar) daha kayar.
   useEffect(() => {
-    if (ilkAcilis.current) { ilkAcilis.current = false; return; }
-    if (sayi) ogeler.current.get(sayi)?.querySelector('.tc-kt-tuslar')?.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' });
+    const tuslar = sayi ? ogeler.current.get(sayi)?.querySelector<HTMLElement>('.tc-kt-tuslar') : null;
+    if (!tuslar) return;
+    tuslar.scrollIntoView?.({ block: 'nearest' });
+    const alt = cubuk.current;
+    if (!alt) return;
+    const fark = cubukOrtusmesi(tuslar.getBoundingClientRect().bottom, alt.getBoundingClientRect().top, parseFloat(getComputedStyle(alt).paddingBlockStart) || 0);
+    if (fark > 0) kaydirilanKap(tuslar).scrollBy?.({ top: fark });
   }, [sayi]);
   const git = (n: number) => {
     etkinYaz(n);
@@ -63,7 +68,7 @@ export function FormAkisi({ adimlar, icerik, degistir, bitir }: {
             ))}
           </section>
         ))}
-        <div className="tc-kt-onay tc-kt-akis-alt">
+        <div className="tc-kt-onay tc-kt-akis-alt" ref={cubuk}>
           {ilkEksik ? (
             <>
               <small className="tc-kt-akis-eksik" role="status">{eksikler.length} eksik · {ilkEksik.adim.baslik}: {ilkEksik.adim.tur === 'madde' ? `${ilkEksik.adim.metin} · ` : ''}{ilkEksik.metin}</small>
@@ -76,4 +81,14 @@ export function FormAkisi({ adimlar, icerik, degistir, bitir }: {
       </div>
     </div>
   );
+}
+
+// Tuş takımını taşıyan en yakın kaydırılan kap; yoksa sayfa. Gövde sayılmaz: yatay taşmayı gizlediği için dikeyde "auto" görünür ama
+// sayfayı kaydıran o değil, belgenin kaydırma ögesidir.
+function kaydirilanKap(el: HTMLElement): Element {
+  for (let e = el.parentElement; e && e !== document.body && e !== document.documentElement; e = e.parentElement) {
+    const y = getComputedStyle(e).overflowY;
+    if ((y === 'auto' || y === 'scroll') && e.scrollHeight > e.clientHeight) return e;
+  }
+  return document.scrollingElement ?? document.documentElement;
 }

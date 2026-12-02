@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { FormKaydi, GirisBekleyeni, IlkParcaBekleyeni } from '../../../../kalite-merkezi/disari.ts';
 import { bosGerekce, gerekceNotu } from './KararGerekcesi.tsx';
-import { acilacakTur, akisEksikleri, formBolumleri, gkkBekliyor, gkkEksigi, kararSecenekleri, kuyrukOgeleri, kuyrukToplami, miktarMetni, taslakIcerigi, tusaBas, type KuyrukGirdisi } from './kurallar.ts';
+import { acilacakTur, akisEksikleri, cubukOrtusmesi, formBolumleri, gkkBekliyor, gkkEksigi, kararSecenekleri, kuyrukOgeleri, kuyrukToplami, miktarMetni, taslakIcerigi, tusaBas, type KuyrukGirdisi } from './kurallar.ts';
 
 // 2196: kalite terminalinin saf kuralları. Değerler uydurmadır.
 const ilk: IlkParcaBekleyeni = { uretimEmriId: 3, isEmriId: 11, emirNo: 'E-1', parcaNo: 'P-1', parcaAd: 'Deneme', opNo: 20, adet: 5, kararBekleyenAdet: 1 };
@@ -83,5 +83,14 @@ describe('form akışı (4060-3 a)', () => {
     const ic = { ...bos, veri: { a1: '3' }, liste: { m1: 'Hayır' } };
     expect(akisEksikleri(g, ic).map((e) => e.metin)).toEqual(['"Hayır" için açıklama seçin ya da yazın.']);
     expect(akisEksikleri(g, { ...ic, listeNot: { m1: 'Yeniden yapıldı' } })).toEqual([]);
+  });
+});
+
+describe('çubuk örtüşmesi (4060-3-3)', () => {
+  it('örtmüyorsa 0; örtüyorsa örttüğü kadar ve pay kadar', () => {
+    expect(cubukOrtusmesi(400, 700, 8)).toBe(0);
+    expect(cubukOrtusmesi(587, 401, 8)).toBe(194);
+    expect(cubukOrtusmesi(700, 700, 0)).toBe(0);
+    expect(cubukOrtusmesi(700.2, 700, 0)).toBe(1);
   });
 });
