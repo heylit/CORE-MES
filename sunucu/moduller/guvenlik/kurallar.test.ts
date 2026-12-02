@@ -7,7 +7,7 @@ import {
   hesapKilidiBulgulari, kapatilabilirMi, onaylanabilirMi, taramaDurduMu, vpnDisindakiler, yayilanDenemeBulgulari,
   SERTIFIKA_UYARI_GUN, denetimMaddesi, diskMaddesi, gunlukMaddesi, httpsMaddesi, imzaMaddesi, olayGunluguMaddesi, sertifikaMaddesi,
   sunucuSertifikaMaddesi, yedekMaddesi, ADRES_TARAMASI, SAYILAN_RET_NEDENLERI, YETKI_REDDI_SERISI, adresTaramasiBulgulari, alarmDuyuruMetni,
-  duyurulurMu, yetkiReddiBulgulari, yeniOlayliBulgular,
+  duyurulurMu, yetkiReddiBulgulari, yeniOlayliBulgular, okumaHacmiBulgulari, topluIslemBulgulari,
   calisanSurumDenetimi, disBaglantiDenetimi, geceYedegiDenetimi, geriYuklemeDenetimi, guncellemeAnahtariDenetimi, ortamDenetimi,
   yedekAnahtariDenetimi, yedekDiskiDenetimi,
 } from './kurallar.ts';
@@ -307,5 +307,66 @@ describe('ayar denetimi (2164)', () => {
   test('güncelleme anahtarı: açık uygun, geçersiz hata, yok uyarı, okunamayan bilinmiyor', () => {
     assert.deepEqual(['acik', 'anahtar-gecersiz', 'anahtar-yok', 'dizin-yok', null].map((k) => durum(guncellemeAnahtariDenetimi(k as never))),
       ['uygun', 'hata', 'uyari', 'uyari', 'bilinmiyor']);
+  });
+});
+
+describe('okuma hacmi ve toplu işlem bulguları (4119 eki 5, dilim 4)', () => {
+  const SIMDI = '2026-12-02T05:00:00.000Z';
+  const ozet = (b: readonly Bulgu[]) => b.map((x) => [x.sinyal, x.onem, x.kisiId, x.sayi]);
+
+  test('okuma hacmi: rol ortalamasının 5 katını ve en az 2000\'i geçen kişi alarm; ikisinden biri eksikse yok', () => {
+    const roller = new Map([[1, [10]], [2, [10]], [3, [10]], [4, [10]], [5, [10]], [6, [10]]]);
+    const hacim = (ilk: number, oburu: number) => [{ kisiId: 1, sayi: ilk }, ...[2, 3, 4, 5, 6].map((kisiId) => ({ kisiId, sayi: oburu }))];
+    // Öbürlerinin ortalaması 100; 5 katı 500, en az eşik 2000 < 3000.
+    assert.deepEqual(ozet(okumaHacmiBulgulari(hacim(3000, 100), roller, SIMDI)), [['okuma-hacmi', 'yuksek', 1, 3000]]);
+    // Öbürlerinin ortalamasının 5 katı (3500) geçilmedi.
+    assert.deepEqual(okumaHacmiBulgulari(hacim(3000, 700), roller, SIMDI), []);
+    // 5 katı geçildi ama 2000'in altında.
+    assert.deepEqual(okumaHacmiBulgulari(hacim(1900, 10), roller, SIMDI), []);
+  });
+
+  test('okuma hacmi: çok rollü kişi en yüksek ortalamalı rolüyle karşılaştırılır; rolsüz kişi bütün okuyanlarla', () => {
+    const hacimler = [{ kisiId: 1, sayi: 3000 }, ...[2, 3, 4, 5, 6].map((kisiId) => ({ kisiId, sayi: 100 })), { kisiId: 7, sayi: 900 }];
+    const dusuk = [2, 3, 4, 5, 6].map((k) => [k, [10]] as const);
+    // Kişi 1 rol 10'da (öbürleri 100) ve rol 20'de (öbürü kişi 7: 900, 5 katı 4500): alarm yok.
+    const cokRollu = new Map<number, number[]>([[1, [10, 20]], ...dusuk.map(([k, r]) => [k, [...r]] as [number, number[]]), [7, [20]]]);
+    assert.deepEqual(okumaHacmiBulgulari(hacimler, cokRollu, SIMDI), []);
+    const tekRollu = new Map<number, number[]>([[1, [10]], ...dusuk.map(([k, r]) => [k, [...r]] as [number, number[]]), [7, [20]]]);
+    assert.deepEqual(ozet(okumaHacmiBulgulari(hacimler, tekRollu, SIMDI)), [['okuma-hacmi', 'yuksek', 1, 3000]]);
+    // Rolsüz: öbür bütün okuyanların ortalaması (5 x 100 + 900) / 6 = 233; eşik 2000 < 3000.
+    assert.deepEqual(ozet(okumaHacmiBulgulari(hacimler, new Map(), SIMDI)), [['okuma-hacmi', 'yuksek', 1, 3000]]);
+    // Rolünde tek okuyan: öbür bütün okuyanlarla (kişi 7 için 3500 / 6 = 583, 5 katı 2917 > 900): alarm yok.
+    assert.equal(okumaHacmiBulgulari(hacimler, tekRollu, SIMDI).some((b) => b.kisiId === 7), false);
+  });
+
+  test('okuma hacmi: kişi kendi ortalamasına girmez; az kişili rolde ve tek okuyanda da alarm çıkar (Risk D1)', () => {
+    const ayniRol = (sayilar: readonly number[]) => ({
+      hacimler: sayilar.map((sayi, i) => ({ kisiId: i + 1, sayi })),
+      roller: new Map(sayilar.map((_, i) => [i + 1, [10]])),
+    });
+    const alarmli = (sayilar: readonly number[]) => {
+      const { hacimler, roller } = ayniRol(sayilar);
+      return okumaHacmiBulgulari(hacimler, roller, SIMDI).map((b) => b.sayi);
+    };
+    assert.deepEqual(alarmli([300, 300, 20000]), [20000]);
+    assert.deepEqual(alarmli([300, 300, 300, 300, 50000]), [50000]);
+    assert.deepEqual(alarmli([50000]), [50000]);
+    assert.deepEqual(alarmli([...Array<number>(9).fill(300), 1400]), []);
+    // Rolsüz kişi öbür bütün okuyanlarla karşılaştırılır: iki rolsüz 3000'lik okuyan birbirinin ortalamasını aşmaz.
+    assert.deepEqual(okumaHacmiBulgulari([{ kisiId: 1, sayi: 3000 }, { kisiId: 2, sayi: 3000 }], new Map(), SIMDI), []);
+  });
+
+  test('kapanan okuma hacmi alarmı yalnız ölçü büyürse yeniden açılır (her tarama "şimdi" olur)', () => {
+    const [b] = okumaHacmiBulgulari([{ kisiId: 1, sayi: 3000 }, ...[2, 3, 4, 5, 6].map((kisiId) => ({ kisiId, sayi: 10 }))], new Map(), SIMDI);
+    assert.ok(b);
+    const kapanan = [{ sinyal: b.sinyal, kullaniciAdi: null, ip: null, kisiId: 1, gozlenenSayi: 3000, sonGoruldu: '2026-12-02T04:00:00.000Z' }];
+    assert.deepEqual(yeniOlayliBulgular([b], kapanan), []);
+    assert.equal(yeniOlayliBulgular([{ ...b, sayi: 3001 }], kapanan).length, 1);
+  });
+
+  test('toplu işlem: her aşım kişiye yüksek önemli bulgudur, duyurulmaz', () => {
+    const b = topluIslemBulgulari([{ kisiId: 7, sayi: 51 }, { kisiId: 8, sayi: 101 }], SIMDI);
+    assert.deepEqual(ozet(b), [['toplu-islem', 'yuksek', 7, 51], ['toplu-islem', 'yuksek', 8, 101]]);
+    assert.equal(b.some((x) => duyurulurMu(x)), false);
   });
 });

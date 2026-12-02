@@ -51,6 +51,14 @@ const SINYAL_METNI: Record<Sinyal, SinyalMetni> = {
     anlam: 'Yetki değişikliği bilinçli bir yönetici işi olabilir; beklenmiyorsa hesabın ele geçirildiğini ya da yetkinin kötüye kullanıldığını gösterebilir.',
     git: DENETIM,
   },
+  'toplu-islem': {
+    baslik: (a) => `${kim(a)} kısa sürede çok kayıt sildi ya da çok dosya indirdi`,
+    anlam: 'Toplu temizlik ya da arşiv işi olabilir; beklenmiyorsa veri yok ediliyor ya da dışarı taşınıyor olabilir.', git: DENETIM,
+  },
+  'okuma-hacmi': {
+    baslik: (a) => `${kim(a)} rolündekilerden çok daha fazla kayıt okudu`,
+    anlam: 'Rapor ya da toplu kontrol işi olabilir; beklenmiyorsa hesap veriyi toplamak için kullanılıyor olabilir.', git: DENETIM,
+  },
   'adres-taramasi': {
     baslik: () => 'Biri sistemde olmayan sayfaları yokluyor',
     anlam: 'Bir program ya da kişi sistemde açık kapı arıyor olabilir.', git: ISTEKLER,

@@ -92,10 +92,11 @@ export function isleyiciReddiniKaydet(istek: RetIstegi & { readonly method: stri
   istekReddiniKaydet(istek, { neden: kapsam ? 'kapsam' : 'yetki', kisiId, yontem: istek.method, yol: yol ?? yoluTemizle(istek.url) });
 }
 
-// Var olmayan adres (adres taraması): kişi bilinmez, istenen yol temizlenerek yazılır. Uç kalıpları gibi /api öneksiz yazılır:
+// Var olmayan adres: istenen yol temizlenerek yazılır. Oturumlu istekte kişi de yazılır; adres taraması yalnız kişisiz satırı
+// sayar (4119 N2 a). Uç kalıpları gibi /api öneksiz yazılır:
 // listede bütün nedenler aynı biçimde görünür ve aynı aramayla bulunur (arayüz kapısı uygulamaya yalnız /api altını verir).
-export function adresYokKaydet(istek: RetIstegi & { readonly method: string }): void {
-  istekReddiniKaydet(istek, { neden: 'adres-yok', kisiId: null, yontem: istek.method, yol: apiOnekiniAt(yoluTemizle(istek.url)) });
+export function adresYokKaydet(istek: RetIstegi & { readonly method: string }, kisiId: number | null = null): void {
+  istekReddiniKaydet(istek, { neden: 'adres-yok', kisiId, yontem: istek.method, yol: apiOnekiniAt(yoluTemizle(istek.url)) });
 }
 
 export function apiOnekiniAt(yol: string): string {
