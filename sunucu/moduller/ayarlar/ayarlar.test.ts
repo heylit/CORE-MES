@@ -254,7 +254,9 @@ describe('ayarlar (gerçek PostgreSQL)', () => {
 
   test('3168: değiştiren ekranı bildirilen ayarı genel uç yazmaz (422, değer değişmez), modülün komutu yazar; bayraksız ayarların genel ucu değişmedi', async () => {
     const bayrakli = Object.entries(AYAR_TANIMLARI).flatMap(([a, t]) => ('degistirenEkran' in t ? [a] : []));
-    assert.deepEqual([...bayrakli].sort(), ['atolye.raf-kodlama', 'logo.satin-alma-irsaliyesi', 'logo.sevk-irsaliyesi']);
+    assert.deepEqual([...bayrakli].sort(), [
+      'atolye.raf-kodlama', 'guvenlik.engel-mesai-disi', 'guvenlik.mesai-muaf-roller', 'guvenlik.mesai-penceresi', 'logo.satin-alma-irsaliyesi', 'logo.sevk-irsaliyesi',
+    ]);
     const red = await degistir('bolme-kat-goz', yonetici, 'atolye.raf-kodlama');
     assert.equal(red.statusCode, 422, red.body);
     assert.match((red.json() as { mesaj: string }).mesaj, /Stok > Ayarlar ekranından/);

@@ -21,6 +21,9 @@ export type TxDisiIs = (vt: Veritabani, gunluk: Gunluk) => Promise<void | IsBekl
 export interface IsTanimi {
   readonly ad: string;
   readonly aralikMs: number;
+  // İlk tur başlatmadan bu kadar sonra koşar (verilmezse aralikMs). Süreç belleğine durum kuran iş (güvenlik taraması) açılışta
+  // beklemesin diye 0 verilir; sonraki turlar yine aralikMs arayla.
+  readonly ilkGecikmeMs?: number;
   // İşin yazdığı her satır kendi tablosunda zamanı ve sonucuyla iz bırakır: iş istek değildir, uç denetimi ona uygulanmaz.
   // İş koşamayacağını biliyorsa (ayar kapalı, bağlantı bilgisi yok) hata atmaz, isBekliyor(neden) döner. Yakalayıp sürdürdüğü
   // hatayı günlüğe yazar; satır işin adını taşır.
@@ -83,15 +86,19 @@ export function isTanimi(tanim: IsTanimi): IsTanimi {
   if (!Number.isInteger(tanim.aralikMs) || tanim.aralikMs < EN_KISA_ARALIK_MS) {
     throw new Error(`İş aralığı en az ${EN_KISA_ARALIK_MS} ms tam sayıdır: ${tanim.ad}`);
   }
-  const { calis, txDisi } = tanim;
+  const { calis, txDisi, ilkGecikmeMs } = tanim;
+  if (ilkGecikmeMs !== undefined && (!Number.isInteger(ilkGecikmeMs) || ilkGecikmeMs < 0 || ilkGecikmeMs > tanim.aralikMs)) {
+    throw new Error(`İşin ilk gecikmesi 0 ile aralık arasında tam sayıdır: ${tanim.ad}`);
+  }
+  const ilk = ilkGecikmeMs === undefined ? {} : { ilkGecikmeMs };
   if (calis !== undefined && txDisi !== undefined) throw new Error(`İş calis ve txDisi işlevlerinden yalnız birini taşır: ${tanim.ad}`);
   let donmus: IsTanimi;
   if (txDisi !== undefined) {
     if (typeof txDisi !== 'function') throw new Error(`İşin txDisi işlevi yok: ${tanim.ad}`);
-    donmus = Object.freeze({ ad: tanim.ad, aralikMs: tanim.aralikMs, txDisi });
+    donmus = Object.freeze({ ad: tanim.ad, aralikMs: tanim.aralikMs, ...ilk, txDisi });
   } else {
     if (typeof calis !== 'function') throw new Error(`İşin calis ya da txDisi işlevi yok: ${tanim.ad}`);
-    donmus = Object.freeze({ ad: tanim.ad, aralikMs: tanim.aralikMs, calis });
+    donmus = Object.freeze({ ad: tanim.ad, aralikMs: tanim.aralikMs, ...ilk, calis });
   }
   tanimlar.add(donmus);
   return donmus;
@@ -267,14 +274,14 @@ export function zamanlayiciKur({ vt, gunluk, isler, kalici = false }: Zamanlayic
   let basladi = false;
   let durdu = false;
 
-  const kur = (is: IsTanimi): void => {
+  const kur = (is: IsTanimi, gecikmeMs: number = is.aralikMs): void => {
     if (durdu) return;
     const saat = setTimeout(() => {
       saatler.delete(is.ad);
       // Her tur kendi izini taşır: turun ve içinde koşan çekirdek yardımcılarının satırları tek aramayla bulunur.
       const tur = izIle(istekIziUret(), () => turCalistir(is)).finally(() => { surenler.delete(tur); kur(is); });
       surenler.add(tur);
-    }, is.aralikMs);
+    }, gecikmeMs);
     saat.unref();
     saatler.set(is.ad, saat);
   };
@@ -330,7 +337,7 @@ export function zamanlayiciKur({ vt, gunluk, isler, kalici = false }: Zamanlayic
       basladi = true;
       etkin = zamanlayici;
       if (kalici) void yukle();
-      for (const is of isler) kur(is);
+      for (const is of isler) kur(is, is.ilkGecikmeMs);
     },
     async durdur(beklemeMs) {
       durdu = true;

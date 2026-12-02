@@ -7,7 +7,7 @@ import { testVeritabaniKur } from '#cekirdek/test-vt.ts';
 import type { TestVeritabani } from '#cekirdek/test-vt.ts';
 import { uygulamaKur } from '#cekirdek/uygulama.ts';
 import { ISTEK_KIMLIGI_BASLIGI } from '#paylasilan/istek-kimligi.ts';
-import { engelListeCevabi, korumaCevabi, retListeCevabi } from '#paylasilan/sozlesme/guvenlik.ts';
+import { engelListeCevabi, korumaCevabi, mesaiDisiCevabi, retListeCevabi } from '#paylasilan/sozlesme/guvenlik.ts';
 import type { Engel } from '#paylasilan/sozlesme/guvenlik.ts';
 import { denetimYaz } from '../denetim/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
@@ -51,6 +51,13 @@ describe('guvenlik: otomatik cihaz engeli (4119)', () => {
   const tara = () => o().vt.tx((db) => taramaYap(db));
   const ayar = async (anahtar: string, deger: string): Promise<void> => {
     const c = await yonetici('POST', `/ayarlar/${anahtar}/degistir`, { deger });
+    assert.equal(c.durum, 200, JSON.stringify(c.govde));
+  };
+  // Mesai dışı kipi yalnız kendi kartının komutuyla yazılır (genel uç 422; 4119-15).
+  const mesaiKipi = async (kip: 'kapali' | 'kaydet'): Promise<void> => {
+    const beklenen = mesaiDisiCevabi.parse((await yonetici('GET', '/guvenlik/mesai-disi')).govde);
+    const govde = { kip, pencere: beklenen.pencere, muafRoller: beklenen.muafRoller, beklenen: { kip: beklenen.kip, pencere: beklenen.pencere, muafRoller: beklenen.muafRoller } };
+    const c = await yonetici('POST', '/guvenlik/mesai-disi/degistir', govde);
     assert.equal(c.durum, 200, JSON.stringify(c.govde));
   };
   const tarama = async (ip: string, adet: number = ADRES_TARAMASI.farkliYol): Promise<void> => {
@@ -299,9 +306,10 @@ describe('guvenlik: otomatik cihaz engeli (4119)', () => {
     await ayar('guvenlik.engel-toplu-islem', 'kapali');
     // Mesai dışı kullanım (dilim 4c) varsayılanı da yalnız kaydettir.
     assert.equal((await madde())?.durum, 'uyari');
-    await ayar('guvenlik.engel-mesai-disi', 'kapali');
+    assert.equal((await yonetici('POST', '/ayarlar/guvenlik.engel-mesai-disi/degistir', { deger: 'kapali' })).durum, 422);
+    await mesaiKipi('kapali');
     assert.equal((await madde())?.durum, 'kapali');
-    await ayar('guvenlik.engel-mesai-disi', 'kaydet');
+    await mesaiKipi('kaydet');
     await ayar('guvenlik.engel-istek-siniri', 'kaydet');
     await ayar('guvenlik.engel-yetki-reddi', 'kaydet');
     await ayar('guvenlik.engel-toplu-islem', 'kaydet');

@@ -4,6 +4,9 @@ import type { AyarSecenegi, AyarTanimi } from '../ayar-tanimi.ts';
 // (02.12 kullanıcı kararı: yönetici kendini kilitlemesin), Engelle elle seçilir. Kayıtlı ortak cihaz, VPN
 // aralığı ve son etkin yöneticinin açık oturumlu cihazı cihaz engelinden muaftır (4119 eki 2); her engel Güvenlik Merkezi > Oturumlar ve kilitler > Otomatik engeller
 // bölümünden tek tuşla kaldırılır. Bu dosya yalnız ayar tanımı dışarı verir (paylasilan/ayarlar.test.ts).
+// Mesai dışı üç ayarı birlikte yazılır (pencere, muaf roller, kip): genel ayar ucu tek tek yazamaz (3168 deseni; 4119-13 Risk N3).
+const MESAI_EKRANI = 'Sistem Ayarları > Otomatik engel: mesai dışı kullanım';
+
 const ENGEL_SECENEKLERI: readonly AyarSecenegi[] = [
   { deger: 'kapali', etiket: 'Kapalı' },
   { deger: 'kaydet', etiket: 'Yalnız kaydet' },
@@ -85,6 +88,7 @@ export const GUVENLIK_AYARLARI = {
   'guvenlik.engel-mesai-disi': {
     modul: 'guvenlik',
     yazmaIslemi: 'guvenlik.yonet',
+    degistirenEkran: MESAI_EKRANI,
     tur: 'secim',
     varsayilan: 'kaydet',
     secenekler: ENGEL_SECENEKLERI,
@@ -94,6 +98,7 @@ export const GUVENLIK_AYARLARI = {
   'guvenlik.mesai-penceresi': {
     modul: 'guvenlik',
     yazmaIslemi: 'guvenlik.yonet',
+    degistirenEkran: MESAI_EKRANI,
     tur: 'metin',
     varsayilan: '07:00-19:00',
     enUzun: 11,
@@ -104,6 +109,7 @@ export const GUVENLIK_AYARLARI = {
   'guvenlik.mesai-muaf-roller': {
     modul: 'guvenlik',
     yazmaIslemi: 'guvenlik.yonet',
+    degistirenEkran: MESAI_EKRANI,
     tur: 'metin',
     varsayilan: '',
     enUzun: 500,

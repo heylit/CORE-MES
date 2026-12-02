@@ -45,6 +45,14 @@ test('tanım: geçerli tanım kabul edilir ve donar; boş ya da biçimsiz ad, 1 
   }
 });
 
+test('tanım: ilk gecikme 0 ile aralık arasında tam sayıdır; verilmezse tanımda yoktur', () => {
+  assert.equal(isTanimi({ ad: 'ilk-sifir', aralikMs: 5000, ilkGecikmeMs: 0, calis: bos }).ilkGecikmeMs, 0);
+  assert.equal('ilkGecikmeMs' in isTanimi({ ad: 'ilk-yok', aralikMs: 5000, calis: bos }), false);
+  for (const ilkGecikmeMs of [-1, 1.5, 5001, Number.NaN]) {
+    assert.throws(() => isTanimi({ ad: 'ilk-x', aralikMs: 5000, ilkGecikmeMs, calis: bos }), /ilk gecikmesi/, String(ilkGecikmeMs));
+  }
+});
+
 test('tanım: yinelenen ad ve isTanimi dışından gelen nesne zamanlayıcıda reddedilir', () => {
   const vt = {} as Veritabani;
   const a = isTanimi({ ad: 'a', aralikMs: 5000, calis: bos });
@@ -278,6 +286,29 @@ describe('çalışma (gerçek PostgreSQL)', { timeout: 40_000 }, () => {
       await olana(() => baslamalar.length >= 2, 8000);
       assert.equal(enCok, 1);
       assert.equal((baslamalar[1] ?? 0) - (bitisler[0] ?? Infinity) >= EN_KISA_ARALIK_MS - 50, true);
+    } finally {
+      await zamanlayici.durdur(3000);
+    }
+  });
+
+  test('ilk gecikme: 0 verilen iş başlatınca hemen koşar, sonraki tur aralık sonra; verilmeyen ilk aralığı bekler', async () => {
+    const hemen: number[] = [];
+    const bekleyen: number[] = [];
+    const zamanlayici = zamanlayiciKur({
+      vt: acik(), gunluk: sessiz,
+      isler: [
+        isTanimi({ ad: 'ilk-hemen', aralikMs: 5000, ilkGecikmeMs: 0, calis: async () => { hemen.push(Date.now()); } }),
+        isTanimi({ ad: 'ilk-bekler', aralikMs: 5000, calis: async () => { bekleyen.push(Date.now()); } }),
+      ],
+    });
+    const basla = Date.now();
+    zamanlayici.baslat();
+    try {
+      await olana(() => hemen.length >= 1, 2000);
+      assert.equal((hemen[0] ?? Infinity) - basla < 1500, true);
+      assert.equal(bekleyen.length, 0);
+      await bekle(1500);
+      assert.equal(hemen.length, 1, 'ikinci tur aralığı bekler');
     } finally {
       await zamanlayici.durdur(3000);
     }
