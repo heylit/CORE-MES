@@ -187,23 +187,19 @@ describe('Logo yönetimi: sıklık kapısı, akış günlüğü ve sayfa uçlar�
     assert.doesNotMatch(YARDIMCIDA_YOK_ILETISI, /eski|güncelle/);
   });
 
-  test('4154: ucu yardımcıda olmayan fatura listesi ve cari hareketler tur koşmaz, istek atmaz, günlüğe yazmaz; sayfada "yardımcıda yok", "Şimdi oku" 409', async () => {
+  test('4154-2: fatura listesi ve cari hareketler turla okunur; sayfada "yardımcıda yok" yok, "Şimdi oku" açılır', async () => {
     for (const a of ['fatura-listesi', 'cari-hareket'] as const) {
       await ayar(`logo.${a}-okumasi`, true);
       let tur = 0;
-      const r = await kapiliTur(o().vt, `logo-${a}-okumasi`, async () => { tur++; return { tur: 'okuma', akis: a, sonuc: 'okundu', sayi: 0 }; }, yonetimAkisi(a), saat);
-      assert.equal(tur, 0, `${a}: tur koşmadı`);
-      assert.match(JSON.stringify(r), /yardımcıda henüz yok/);
-      await assert.rejects(o().vt.tx((db) => simdiOku(db, a, istemci())), /yardımcıda henüz yok/);
+      await kapiliTur(o().vt, `logo-${a}-okumasi`, async () => { tur++; return { tur: 'okuma', akis: a, sonuc: 'okundu', sayi: 0 }; }, yonetimAkisi(a), saat);
+      assert.equal(tur, 1, `${a}: tur koştu`);
+      assert.equal((await o().vt.tx((db) => simdiOku(db, a, istemci()))).sonuc, 'tamam');
     }
-    assert.deepEqual(kopru.istekler, [], 'yardımcıya istek yok');
-    assert.deepEqual(await gunluk(), [], 'tur sayılmadı, günlük boş');
     const ozet = (await oku('/logo/yonetim')).json<EntegrasyonYonetimiCevabi>();
     for (const a of ['fatura-listesi', 'cari-hareket']) {
       const x = ozet.akislar.find((y) => y.anahtar === a);
-      assert.deepEqual([x?.yardimcidaYok, x?.simdiOkunabilir], [true, false], a);
+      assert.deepEqual([x?.yardimcidaYok, x?.simdiOkunabilir], [undefined, true], a);
     }
-    assert.equal(ozet.akislar.find((y) => y.anahtar === 'irsaliye')?.yardimcidaYok, undefined, 'öteki akışlar etkilenmez');
   });
 
   test('günlüğe giden hata tek satır ve kırpılır; köprü adresi ve anahtarı yazılmaz', async () => {

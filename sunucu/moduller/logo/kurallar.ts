@@ -2508,7 +2508,7 @@ export interface YonetimAkisi {
   isAdi?: string;
   // Pencerede en az kaç tur koşar (irsaliye: yeni ve değişen başlıklar ayrı turdadır).
   enAzTur?: number;
-  // 4154: okumanın ucu yardımcıda henüz yazılmadı; tur koşmaz, istek çıkmaz, "Şimdi oku" kapalıdır. Uç yardımcıya yazılınca kalkar (4154-2).
+  // 4154: okumanın ucu yardımcıda henüz yazılmadı; tur koşmaz, istek çıkmaz, "Şimdi oku" kapalıdır. Uç yardımcıya yazılınca kaldırılır.
   yardimcidaYok?: true;
   // Sayfalı tam okuma (malzeme kartı, stok, kullanım): sıklık yok, "Şimdi oku" tam turu yeniden başlatır.
   sayfali?: 'malzeme-karti' | 'stok' | 'kullanim';
@@ -2520,8 +2520,8 @@ export const YONETIM_AKISLARI: readonly YonetimAkisi[] = [
   { anahtar: 'mal-kabul', ad: 'Mal kabul', ne: 'Satın alma siparişi kabulleri', yon: 'okuma', acikAyari: 'logo.mal-kabul-okumasi', siklikAyari: 'logo.mal-kabul-sikligi', isAdi: 'logo-mal-kabul-okumasi' },
   { anahtar: 'irsaliye', ad: 'İrsaliyeler', ne: 'Alış ve satış irsaliyeleri', yon: 'okuma', acikAyari: 'logo.irsaliye-okumasi', siklikAyari: 'logo.irsaliye-sikligi', isAdi: 'logo-irsaliye-okumasi', enAzTur: 2 },
   { anahtar: 'fatura', ad: 'Faturalar', ne: 'Siparişe bağlı alış faturaları', yon: 'okuma', acikAyari: 'logo.fatura-okumasi', siklikAyari: 'logo.fatura-sikligi', isAdi: 'logo-fatura-okumasi' },
-  { anahtar: 'fatura-listesi', ad: 'Fatura listesi', ne: 'Satış ve alış faturaları, iadeler (başlık)', yon: 'okuma', acikAyari: 'logo.fatura-listesi-okumasi', siklikAyari: 'logo.fatura-listesi-sikligi', isAdi: 'logo-fatura-listesi-okumasi', yardimcidaYok: true },
-  { anahtar: 'cari-hareket', ad: 'Cari hareketler', ne: 'Cari borç ve alacak hareketleri', yon: 'okuma', acikAyari: 'logo.cari-hareket-okumasi', siklikAyari: 'logo.cari-hareket-sikligi', isAdi: 'logo-cari-hareket-okumasi', yardimcidaYok: true },
+  { anahtar: 'fatura-listesi', ad: 'Fatura listesi', ne: 'Satış ve alış faturaları, iadeler (başlık)', yon: 'okuma', acikAyari: 'logo.fatura-listesi-okumasi', siklikAyari: 'logo.fatura-listesi-sikligi', isAdi: 'logo-fatura-listesi-okumasi' },
+  { anahtar: 'cari-hareket', ad: 'Cari hareketler', ne: 'Cari borç ve alacak hareketleri', yon: 'okuma', acikAyari: 'logo.cari-hareket-okumasi', siklikAyari: 'logo.cari-hareket-sikligi', isAdi: 'logo-cari-hareket-okumasi' },
   { anahtar: 'liste', ad: 'Cari ve ambar listesi', ne: 'Cari kartlar, ambarlar', yon: 'okuma', acikAyari: 'logo.liste-okumasi', siklikAyari: 'logo.liste-sikligi', isAdi: 'logo-liste-okumasi' },
   { anahtar: 'malzeme-kodu', ad: 'Malzeme kodları', ne: 'Logo\'da kullanılan stok kodları', yon: 'okuma', acikAyari: null, siklikAyari: 'logo.malzeme-kodu-sikligi', isAdi: 'logo-malzeme-kodu-okumasi' },
   { anahtar: 'son-alis', ad: 'Son alış kopyası', ne: 'Alış faturası satırları', yon: 'okuma', acikAyari: 'logo.son-alis-okumasi', siklikAyari: 'logo.son-alis-sikligi', isAdi: 'logo-son-alis-okumasi' },

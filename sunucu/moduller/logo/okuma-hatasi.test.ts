@@ -88,14 +88,15 @@ describe('4154: ara dönem, "yardımcıda henüz yok"', () => {
     assert.equal(g?.ileti, YARDIMCIDA_YOK_ILETISI, '"Logo reddetti" eklenmez: reddeden Logo değil');
   });
 
-  test('fatura listesi ve cari hareketler "yardımcıda yok" işaretli; öteki okumalar değil', () => {
-    assert.deepEqual(YONETIM_AKISLARI.filter((a) => a.yardimcidaYok === true).map((a) => a.anahtar), ['fatura-listesi', 'cari-hareket']);
+  test('4154-2: fatura listesi ve cari hareketlerin ucu yardımcıda var; hiçbir akış "yardımcıda yok" işaretli değil', () => {
+    assert.deepEqual(YONETIM_AKISLARI.filter((a) => a.yardimcidaYok === true).map((a) => a.anahtar), []);
   });
 
   test('işaretli akışın turu koşmaz ve veritabanına dokunmaz; iş "bekliyor" döner', async () => {
     const vt = { tx: () => { throw new Error('veritabanına gidilmemeli'); } } as unknown as TxAcan;
     let tur = 0;
-    const r = await kapiliTur(vt, 'logo-cari-hareket-okumasi', async () => { tur++; return { tur: 'bos' }; }, yonetimAkisi('cari-hareket'));
+    const kapi = { ...yonetimAkisi('cari-hareket')!, yardimcidaYok: true as const };
+    const r = await kapiliTur(vt, 'logo-cari-hareket-okumasi', async () => { tur++; return { tur: 'bos' }; }, kapi);
     assert.equal(tur, 0);
     assert.match(JSON.stringify(r), /yardımcıda henüz yok/);
   });

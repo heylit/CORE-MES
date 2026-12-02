@@ -139,6 +139,9 @@ namespace LogoYardimcisi
                 if (yol == "/api/PurchaseOrder/receipts") return MalKabul(sorgu);
                 if (yol == "/api/Dispatch/list") return IrsaliyeListesi(sorgu);
                 if (yol == "/api/Dispatch/refs") return IrsaliyeRefleri(sorgu);
+                if (yol == "/api/Invoice/list") return FaturaListesi(sorgu);
+                if (yol == "/api/Invoice/changed") return DegisenFaturalar(sorgu);
+                if (yol == "/api/Arp/movements") return CariHareketleri(sorgu);
                 if ((m = SiparisBul.Match(yol)).Success)
                 {
                     var s = oku.Siparis(Coz(m, 1), 2);
@@ -1204,6 +1207,108 @@ namespace LogoYardimcisi
         }
 
         const string DegismeBicimi = "yyyy-MM-ddTHH:mm:ss.fff";
+
+        // 4154: fatura başlıkları ve cari hareketler yalnız okunur (sözleşme sunucu/moduller/logo/fatura-cari-sozlesmesi.ts). Zarf { firm, period, data,
+        // next }: kayıt numarası dönem tablosunundur. type ve from zorunlu; period verilirse o dönemin tablosu okunur ve cevapta o dönem yazar.
+        public const int FaturaSayfasi = 500;
+        // Değişme zamanı yardımcının (Logo sunucusunun) saat dilimindedir; CORE'a dilimli ISO gider, after dilimli ya da UTC ISO gelir.
+        const string DilimliZaman = "yyyy-MM-ddTHH:mm:ss.fffzzz";
+
+        Cevap FaturaListesi(Dictionary<string, string> sorgu)
+        {
+            string tur;
+            if (!sorgu.TryGetValue("type", out tur) || !Sorgular.FaturaTurKodlari.ContainsKey(tur)) throw new GecersizIstek("type satis, alis, satis-iade ya da alis-iade olmalı.");
+            var son = Imlec(sorgu);
+            var baslangic = GunZorunlu(sorgu, "from");
+            var donem = 0;
+            string m;
+            if (sorgu.TryGetValue("period", out m) && m != "" && (!int.TryParse(m, NumberStyles.None, CultureInfo.InvariantCulture, out donem) || donem < 1 || donem > 99))
+                throw new GecersizIstek("period 1-99 arası tam sayı olmalı.");
+            var l = oku.FaturaBasliklari(tur, son, baslangic, donem, FaturaSayfasi);
+            var z = FaturaSayfasiYaz(l, son, false);
+            if (donem > 0) z["period"] = donem;
+            return new Cevap(200, z);
+        }
+
+        Cevap DegisenFaturalar(Dictionary<string, string> sorgu)
+        {
+            string m;
+            DateTimeOffset sonra;
+            if (!sorgu.TryGetValue("after", out m) || !DateTimeOffset.TryParse(m, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out sonra) || m.IndexOf('T') < 0)
+                throw new GecersizIstek("after ISO zaman olmalı.");
+            var son = Imlec(sorgu);
+            var l = oku.DegisenFaturalar(sonra.ToLocalTime().DateTime, son, GunZorunlu(sorgu, "from"), FaturaSayfasi);
+            return new Cevap(200, FaturaSayfasiYaz(l, son, true));
+        }
+
+        Dictionary<string, object> FaturaSayfasiYaz(List<FaturaBasligiKaydi> l, int son, bool degisen)
+        {
+            var d = new List<object>();
+            foreach (var b in l)
+            {
+                var o = new Dictionary<string, object>();
+                o["logicalRef"] = b.Ref;
+                o["invoiceNo"] = b.FaturaNo;
+                o["date"] = b.Tarih.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+                o["arpCode"] = b.CariKodu;
+                o["currencyType"] = b.DovizTuru;
+                o["netAmount"] = b.Net;
+                o["vatAmount"] = b.Kdv;
+                o["grossAmount"] = b.Brut;
+                o["cancelled"] = b.Iptal;
+                if (degisen)
+                {
+                    o["type"] = Sorgular.FaturaTurAdi(b.Tur);
+                    o["modifiedAt"] = b.Degisme.HasValue
+                        ? new DateTimeOffset(DateTime.SpecifyKind(b.Degisme.Value, DateTimeKind.Local)).ToString(DilimliZaman, CultureInfo.InvariantCulture) : null;
+                }
+                d.Add(o);
+                if (b.Ref > son) son = b.Ref;
+            }
+            var z = Sayfa(d, son, l.Count >= FaturaSayfasi);
+            z["firm"] = ayar.FirmaNo;
+            z["period"] = ayar.DonemNo;
+            return z;
+        }
+
+        // MODULENR -> tür adı (4154; topluluk belgesi, DOĞRULANMADI); bilinmeyen modül sayısıyla.
+        static string CariHareketTuru(int modul)
+        {
+            switch (modul)
+            {
+                case 4: return "fatura";
+                case 5: return "cari-fis";
+                case 7: return "banka";
+                case 10: return "kasa";
+                case 61: return "cek-senet";
+                default: return "modul-" + modul.ToString(CultureInfo.InvariantCulture);
+            }
+        }
+
+        Cevap CariHareketleri(Dictionary<string, string> sorgu)
+        {
+            var son = Imlec(sorgu);
+            var l = oku.CariHareketleri(son, GunZorunlu(sorgu, "from"), FaturaSayfasi);
+            var d = new List<object>();
+            foreach (var h in l)
+            {
+                var o = new Dictionary<string, object>();
+                o["logicalRef"] = h.Ref;
+                o["arpCode"] = h.CariKodu;
+                o["date"] = h.Tarih.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+                o["kind"] = CariHareketTuru(h.Modul);
+                o["documentNo"] = h.BelgeNo;
+                o["debit"] = h.Borc;
+                o["credit"] = h.Alacak;
+                o["currencyType"] = h.DovizTuru;
+                d.Add(o);
+                if (h.Ref > son) son = h.Ref;
+            }
+            var z = Sayfa(d, son, l.Count >= FaturaSayfasi);
+            z["firm"] = ayar.FirmaNo;
+            z["period"] = ayar.DonemNo;
+            return new Cevap(200, z);
+        }
 
         Dictionary<string, object> DonemliCevap()
         {
