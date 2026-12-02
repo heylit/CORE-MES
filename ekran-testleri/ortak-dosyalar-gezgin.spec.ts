@@ -10,9 +10,15 @@ test.describe('ortak dosyalar, gezgin ve önizleme (4096 a)', () => {
     const ad = `ORN-4096-2 ${bilgi.project.name}`;
     const genis = (page.viewportSize()?.width ?? 0) >= 768;
     await ac('/ortak-dosyalar');
+    // Klasörler gelmeden "Klasörler ve listeler" düğmesi de ağaç da çizilmez; anlık sorgular (isVisible, count) yüklenmeyi
+    // beklemez. Yük altında istek ağ boşaldıktan sonra başlayınca dar ekranda ağaç açılmıyor, geniş ekranda var olan
+    // klasör yeniden açılmaya çalışılıyordu (4138). Önce dar ekranın düğmesi ya da geniş ekranın ağacı görünür olmalı.
     const agacAc = page.getByRole('button', { name: 'Klasörler ve listeler', exact: true });
+    const agac = page.getByRole('navigation', { name: 'Klasör ağacı' });
+    await expect(agacAc.or(agac).filter({ visible: true })).toBeVisible();
     if (await agacAc.isVisible()) await agacAc.click();
-    const klasor = page.getByRole('navigation', { name: 'Klasör ağacı' }).getByRole('button', { name: ad });
+    await expect(agac).toBeVisible();
+    const klasor = agac.getByRole('button', { name: ad });
     if (await klasor.count() === 0) {
       await page.getByRole('button', { name: 'Üst düzeyde klasör aç' }).click();
       await page.getByLabel('Klasör adı').fill(ad);
