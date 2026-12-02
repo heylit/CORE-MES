@@ -1,7 +1,7 @@
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { OnizlemeCevabi, SenaryolarCevabi } from '#paylasilan/sozlesme/plan.ts';
-import { planTestOrtami } from './plan-ortak.test.ts';
+import { ileriAn, planTestOrtami } from './plan-ortak.test.ts';
 
 // 3382 (3355 a): emirde firması ve termini girilmemiş fason adım planda motor ayarının fason süresi kadar bekletir (sabit 7 gün değil).
 // Firmasız adım motorun rotasında fason değildir; beklemeyi Üretim Emirleri'nin fasonBekleGun'u taşır.
@@ -67,7 +67,7 @@ describe('plan (gerçek PostgreSQL): rotadan kurulan işte terminsiz fason motor
     const ardil = deneme[1]!;
     const parca = (no: number) => ({ emirNo: ardil.emirNo, opNo: ardil.opNo, dondurulmus: false, elle: false, parca: { no, adet: ardil.adet / 2 } });
     await o.tamam(o.c.planlama, 'POST', '/plan/kuyruklari-yaz', {
-      taslak: { id: x.id, surum: x.surum }, kuyruklar: [{ kaynak: ardil.kaynak, baslangic: new Date().toISOString(), isler: [parca(1), parca(2)] }],
+      taslak: { id: x.id, surum: x.surum }, kuyruklar: [{ kaynak: ardil.kaynak, baslangic: ileriAn(1, 8).toISOString(), isler: [parca(1), parca(2)] }],
     });
     const yazili = (await o.planOku(x.id)).yerlesimler.find((y) => y.isEmriId === ardil.isEmriId)!;
     const elle = (Date.parse(yazili.baslangic) - Date.parse(deneme[0]!.bitis)) / GUN_MS;

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { describe, test } from 'node:test';
+import { afterEach, beforeEach, describe, mock, test } from 'node:test';
 import type { Kullanici } from '#cekirdek/yetki.ts';
 import { ISLEMLER } from '#paylasilan/islemler.ts';
 import { tesisSaati } from '#paylasilan/tesis-zamani.ts';
@@ -12,6 +12,9 @@ import { TAKVIM_GUN } from '../servis.ts';
 // kapalıyken null (girdi.betik bakım satırına dokunmaz). 2512 a: bayrak varsayılan açık. Gerçek PostgreSQL, uydurma veri.
 describe('plan (gerçek PostgreSQL): periyodik bakım kaynak okumasında', () => {
   const { vt, durum } = planTestOrtami();
+  // Okuma "bugün"ü ve bakım vadesini saatten alır; testin günleri de: saat her testte sabit bir ana kurulur, gece yarısı koşusu günü kaydırmaz (4155).
+  beforeEach(() => { mock.timers.enable({ apis: ['Date'], now: Date.parse('2026-03-04T12:00:00+03:00') }); });
+  afterEach(() => { mock.timers.reset(); });
   const bakimlar = (k: Kullanici) => vt().tx(async (db) => ((await kaynakOku(db, k)).ek as { bakimlar: unknown[] | null }).bakimlar);
 
   test('BK-K1: bayrak kapalıyken null; açıkken makinenin bakımı gelir; makine okuması olmayana null', async () => {

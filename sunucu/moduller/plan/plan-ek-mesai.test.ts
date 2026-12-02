@@ -4,7 +4,7 @@ import type { TestVeritabani } from '#cekirdek/test-vt.ts';
 import type { PlanCevabi, SenaryolarCevabi } from '#paylasilan/sozlesme/plan.ts';
 import { tesisGunu } from '#paylasilan/zaman.ts';
 import { haftaBasi } from './kurallar.ts';
-import { planTestOrtami } from './plan-ortak.test.ts';
+import { ileriAn, planTestOrtami } from './plan-ortak.test.ts';
 
 // 507 2 a, 508 1 a: ek vardiya taslakta; haftalık bütçe sonucu; canlıya alınınca canlının ek vardiyası olur. Veriler uydurmadır.
 describe('plan (gerçek PostgreSQL): ek mesai taslakta', () => {
@@ -27,8 +27,8 @@ describe('plan (gerçek PostgreSQL): ek mesai taslakta', () => {
     await isEmirleriAc([yeniAdim()], 5);
     const p = await taslaktaOner();
     assert.deepEqual(p.ekMesai, { satirlar: [], toplamSaat: 0, haftaSiniriSaat: 8, haftalar: [], asanHaftalar: [], asildi: false });
-    const g1 = tesisGunu(Date.now() + 2 * 86_400_000);
-    const g2 = tesisGunu(Date.now() + 3 * 86_400_000);
+    const g1 = tesisGunu(ileriAn(2, 12));
+    const g2 = tesisGunu(ileriAn(3, 12));
     const satirlar = [{ makineId: makineA, gun: g1, vardiyaId: gece }, { makineId: makineA, gun: g2, vardiyaId: sabah }];
 
     assert.equal((await yaz(p, satirlar, c.kalite)).statusCode, 403, 'plan.yaz yok');

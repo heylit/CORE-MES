@@ -2,7 +2,7 @@ import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { KuyrukYazCevabi } from '#paylasilan/sozlesme/plan.ts';
 import type { AdimGirdisi, KomutCevabi } from '#paylasilan/sozlesme/rota.ts';
-import { planTestOrtami } from './plan-ortak.test.ts';
+import { ileriAn, planTestOrtami } from './plan-ortak.test.ts';
 
 // 983 b: sunucu motoru açık emri ürünün yürürlükteki rotasıyla dizer; emir eski revizyondan açıldıysa plan bunu uyarır. Yürürlükteki
 // rotada olmayan adım nedeniyle yerleşmez (981 a-1), öteki adımlar ve işler yazılır.
@@ -31,7 +31,7 @@ describe('plan (gerçek PostgreSQL): eski rota revizyonundan açılmış emir (9
     assert.ok(p0.uyarilar.includes(`${emirNo}: emir eski rota revizyonundan açıldı; plan ürünün yürürlükteki rotasının adımlarıyla kuruldu, istasyon ve süreler emirdendir.`), p0.uyarilar.join('\n'));
     const y = await tamam<KuyrukYazCevabi>(c.planlama, 'POST', '/plan/kuyruklari-yaz', {
       planSurumu: p0.surum,
-      kuyruklar: [{ kaynak: { tur: 'makine', id: makineA }, baslangic: new Date().toISOString(), isler: [op10!, op20!].map((x) => ({ emirNo, opNo: is(x).opNo, dondurulmus: false, elle: false })) }],
+      kuyruklar: [{ kaynak: { tur: 'makine', id: makineA }, baslangic: ileriAn(1, 8).toISOString(), isler: [op10!, op20!].map((x) => ({ emirNo, opNo: is(x).opNo, dondurulmus: false, elle: false })) }],
     });
     assert.equal(y.yazilan, 1);
     assert.deepEqual(y.yerlesmeyen, [{ emirNo, opNo: is(op20!).opNo, neden: 'Adım ürünün yürürlükteki rotasında ya da emirlerde bulunamadı.', nedenKodu: 'rotada-yok', hedef: null }]);
@@ -59,7 +59,7 @@ describe('plan (gerçek PostgreSQL): eski rota revizyonundan açılmış emir (9
     const emirNo = is(op10!).emirNo;
     const y = await tamam<KuyrukYazCevabi>(c.planlama, 'POST', '/plan/kuyruklari-yaz', {
       planSurumu: p0.surum,
-      kuyruklar: [{ kaynak: { tur: 'makine', id: makineA }, baslangic: new Date().toISOString(), isler: [op10!, op20!].map((x) => ({ emirNo, opNo: is(x).opNo, dondurulmus: false, elle: false })) }],
+      kuyruklar: [{ kaynak: { tur: 'makine', id: makineA }, baslangic: ileriAn(1, 8).toISOString(), isler: [op10!, op20!].map((x) => ({ emirNo, opNo: is(x).opNo, dondurulmus: false, elle: false })) }],
     });
     assert.deepEqual([y.yazilan, y.yerlesmeyen ?? []], [2, []]);
   });

@@ -1,11 +1,8 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import type { PlanCevabi, SenaryolarCevabi } from '#paylasilan/sozlesme/plan.ts';
-import { tesisGunBasi, tesisGunu } from '#paylasilan/zaman.ts';
-import { planTestOrtami } from './plan-ortak.test.ts';
+import { ileriAn, planTestOrtami } from './plan-ortak.test.ts';
 
-const GUN = 24 * 60 * 60 * 1000;
-const SAAT = 60 * 60 * 1000;
 const GEREKCE = 'Deneme: yakındaki iş bilerek taşındı.';
 
 // B-2483-1, B-2483-2: taslak açıldıktan sonra canlı plan değişir, kişi "canlı değişti" sorusunu onaylar. Canlıya yalnız taslağın değiştirdiği
@@ -23,7 +20,7 @@ describe('plan (gerçek PostgreSQL): canlı değiştikten sonra canlıya alma', 
     return { id: p.taslak!.id, surum: p.taslak!.surum };
   };
 
-  const ileri = (gun: number, saat: number) => new Date(tesisGunBasi(tesisGunu(Date.now())) + gun * GUN + saat * SAAT);
+  const ileri = ileriAn;
   // Canlı plan başka yoldan değişir (canlıya alınan başka taslak gibi): yer kayar, yeni iş girer, sürüm artar.
   const canliTasi = (isEmriId: number, bas: Date) => vt().tx((db) => db.sorgu(
     'UPDATE plan_yerlesimi SET bitis = $2::timestamptz + (bitis - baslangic), baslangic = $2 WHERE is_emri_id = $1', [isEmriId, bas]));

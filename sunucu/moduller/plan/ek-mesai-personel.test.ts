@@ -4,7 +4,7 @@ import type { TestVeritabani } from '#cekirdek/test-vt.ts';
 import type { PlanCevabi, SenaryolarCevabi } from '#paylasilan/sozlesme/plan.ts';
 import { tesisGunu } from '#paylasilan/zaman.ts';
 import { motorYukle, type Motor, type MotorDurumu } from './plan-motoru.ts';
-import { planTestOrtami } from './plan-ortak.test.ts';
+import { ileriAn, planTestOrtami } from './plan-ortak.test.ts';
 import { calismaEkMesaisi, taslakEkMesaisi } from './planlama-kurallar.ts';
 
 // 3282 2a-2 (3282-7 b): ek mesai operatörle. Motor operatörü o kişinin vardiya dışı kapasitesi sayar (Risk 2a S9); operatör kalıcı kayıt
@@ -102,7 +102,7 @@ describe('plan (gerçek PostgreSQL): ek mesai operatörü', () => {
   test('EM-OP: operatör yazılır, okunur, canlıya geçer ve yeni taslağa kopyalanır; operatörsüz yazma operatörü korur, null kaldırır; aynı kişi aynı vardiyada iki kez yazılmaz', async () => {
     await isEmirleriAc([yeniAdim()], 5);
     const p = await taslaktaOner();
-    const gun = tesisGunu(Date.now() + 2 * 86_400_000);
+    const gun = tesisGunu(ileriAn(2, 12));
     assert.equal((await yaz(p, [{ makineId: makineA, gun, vardiyaId: vardiya, personelId: 999_999 }])).statusCode, 400, 'olmayan operatör');
     await ortam!.sahip.sorgu('UPDATE kisi SET aktif = false WHERE id = $1', [operator]);
     const pasif = await yaz(p, [{ makineId: makineA, gun, vardiyaId: vardiya, personelId: operator }]);

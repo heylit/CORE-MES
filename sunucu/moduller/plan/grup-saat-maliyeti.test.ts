@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { after, before, describe, test } from 'node:test';
+import { after, before, describe, mock, test } from 'node:test';
 import type { FastifyInstance } from 'fastify';
 import { testVeritabaniKur } from '#cekirdek/test-vt.ts';
 import type { TestVeritabani } from '#cekirdek/test-vt.ts';
@@ -96,14 +96,20 @@ describe('2618 grup saat maliyeti ucu (gerçek PostgreSQL)', () => {
 
   test('2626 1/2 b: uç her zaman son tam ayı verir, ay seçilmez; kişi alanı yok', async () => {
     const cerez = await islemliKisi('gsm_maliyet', ['finans.maliyet-oku']);
-    const beklenen = varsayilanMaliyetAyi(tesisGunu(new Date()));
-    for (const ay of [undefined, '2026-01']) {
-      const cevap = await oku(cerez, ay);
-      assert.equal(cevap.statusCode, 200);
-      const govde = cevap.json() as { ay: string; gruplar: Record<string, unknown>[] };
-      assert.equal(govde.ay, beklenen, 'verilen ay okunmaz');
-      for (const g of govde.gruplar) assert.deepEqual(Object.keys(g).sort(), ['departmanAd', 'departmanNo', 'kucuk', 'saatMaliyeti']);
-      assert.doesNotMatch(cevap.body, /kisi|brut|22000/i);
+    // Son tam ay saatten okunur: saat sabit bir ana kurulur, ay dönümündeki koşu beklenen ayı kaydırmaz (4155).
+    mock.timers.enable({ apis: ['Date'], now: Date.parse('2026-03-15T10:00:00+03:00') });
+    try {
+      assert.equal(varsayilanMaliyetAyi(tesisGunu(Date.now())), '2026-02');
+      for (const ay of [undefined, '2026-01']) {
+        const cevap = await oku(cerez, ay);
+        assert.equal(cevap.statusCode, 200);
+        const govde = cevap.json() as { ay: string; gruplar: Record<string, unknown>[] };
+        assert.equal(govde.ay, '2026-02', 'verilen ay okunmaz');
+        for (const g of govde.gruplar) assert.deepEqual(Object.keys(g).sort(), ['departmanAd', 'departmanNo', 'kucuk', 'saatMaliyeti']);
+        assert.doesNotMatch(cevap.body, /kisi|brut|22000/i);
+      }
+    } finally {
+      mock.timers.reset();
     }
   });
 

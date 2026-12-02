@@ -17,6 +17,7 @@ import { kimlikCozucu } from '../oturum/disari.ts';
 import { canliOzeti } from './disari.ts';
 import { PLANLAMA_ANAHTARI } from './disari.ts';
 import { calismaPlani } from './plan-girdisi.ts';
+import { ileriAn } from './plan-ortak.test.ts';
 import { planlamaGirdisi } from './planlama-servis.ts';
 
 const PAROLA = 'dogru-parola-1';
@@ -309,7 +310,7 @@ describe('Reçete ve Rota canlıya al akışı (gerçek PostgreSQL)', () => {
     assert.ok(a.taslak !== null && a.taslak.benim, 'ayar kişiye yeni açılan taslağa yazılır');
     assert.equal((await tamam<PlanCevabi>(c.planlama, 'GET', '/plan')).ayar.tamponGun, onceki.ayar.tamponGun, 'canlı ayar değişmez');
     const isler = await Promise.all(idler.map(async (id) => ({ ...(await emirOp(id)), dondurulmus: false })));
-    const kuyruklar = [{ kaynak: { tur: 'makine', id: makineA }, baslangic: new Date(Date.now() + 3600_000).toISOString(), isler }];
+    const kuyruklar = [{ kaynak: { tur: 'makine', id: makineA }, baslangic: ileriAn(1, 8).toISOString(), isler }];
     const k = await gonder<KuyrukYazCevabi>('/plan/kuyruklari-yaz', { kuyruklar, taslak: { id: a.taslak.id, surum: a.taslak.surum }, planSurumu: onceki.surum });
     assert.deepEqual([k.taslak, k.canli, k.yazilan], [a.taslak.id, false, 2]);
     assert.deepEqual(await ozetKuyrugu(anahtar), [], 'canlıya alınmadan canlı değişmez');
@@ -329,7 +330,7 @@ describe('Reçete ve Rota canlıya al akışı (gerçek PostgreSQL)', () => {
     const a = await gonder<PlanCevabi>('/plan/ayar', { ayar: { ...onceki.ayar, dondurmaGun: 3 }, taslak: null });
     const isler = await Promise.all(idler.map(async (id) => ({ ...(await emirOp(id)), dondurulmus: false })));
     const k = await gonder<KuyrukYazCevabi>('/plan/kuyruklari-yaz', {
-      kuyruklar: [{ kaynak: { tur: 'makine', id: makineA }, baslangic: new Date(Date.now() + 3600_000).toISOString(), isler }],
+      kuyruklar: [{ kaynak: { tur: 'makine', id: makineA }, baslangic: ileriAn(1, 8).toISOString(), isler }],
       taslak: { id: a.taslak!.id, surum: a.taslak!.surum }, planSurumu: onceki.surum,
     });
     const d = await gonder<PlanCevabi>('/plan/dondur', { taslak: await taslakGirdisi(k.taslak) });
@@ -396,7 +397,7 @@ describe('Reçete ve Rota canlıya al akışı (gerçek PostgreSQL)', () => {
 
     const op40 = (isler: { emirNo: string; opNo: number }[]) => istek(c.planlama, 'POST', '/plan/kuyruklari-yaz', {
       ayar: null, canliyaAl: false,
-      kuyruklar: [{ kaynak: { tur: 'makine', id: makineA }, baslangic: new Date(Date.now() + 3600_000).toISOString(), isler: isler.map((x) => ({ ...x, dondurulmus: false })) }],
+      kuyruklar: [{ kaynak: { tur: 'makine', id: makineA }, baslangic: ileriAn(1, 8).toISOString(), isler: isler.map((x) => ({ ...x, dondurulmus: false })) }],
     });
     const red = await op40([{ emirNo: emir, opNo: 40 }]);
     assert.equal(red.statusCode, 400, red.body);
@@ -456,7 +457,7 @@ describe('Reçete ve Rota canlıya al akışı (gerçek PostgreSQL)', () => {
     assert.deepEqual((await canliPlan([i2])).yerlesimler.map((x) => x.isEmriId), [i2]);
     const emir = (await emirOp(i1)).emirNo;
     const yeniOp = await istek(c.planlama, 'POST', '/plan/kuyruklari-yaz', {
-      ayar: null, canliyaAl: false, kuyruklar: [{ kaynak: { tur: 'makine', id: makineA }, baslangic: new Date(Date.now() + 3600_000).toISOString(), isler: [{ emirNo: emir, opNo: 30, dondurulmus: false }] }],
+      ayar: null, canliyaAl: false, kuyruklar: [{ kaynak: { tur: 'makine', id: makineA }, baslangic: ileriAn(1, 8).toISOString(), isler: [{ emirNo: emir, opNo: 30, dondurulmus: false }] }],
     });
     assert.equal(yeniOp.statusCode, 400, yeniOp.body);
   });
@@ -755,7 +756,7 @@ describe('Reçete ve Rota canlıya al akışı (gerçek PostgreSQL)', () => {
     const istasyonOnce = await vt().tx((db) => db.tek<{ i: number | null }>('SELECT istasyon_id AS i FROM uretim_emirleri_is_emri WHERE id = $1', [isEmri]));
     assert.equal(istasyonOnce!.i, istasyonA, 'rotadaki adımın istasyonu');
     const yaz = await istek(c.planlama, 'POST', '/plan/kuyruklari-yaz', {
-      kuyruklar: [{ kaynak: { tur: 'kisi', id: kisi }, baslangic: new Date(Date.now() + 3600_000).toISOString(), isler: [{ ...(await emirOp(isEmri)), dondurulmus: false }] }],
+      kuyruklar: [{ kaynak: { tur: 'kisi', id: kisi }, baslangic: ileriAn(1, 9).toISOString(), isler: [{ ...(await emirOp(isEmri)), dondurulmus: false }] }],
     });
     assert.equal(yaz.statusCode, 200, yaz.body);
     await canliyaYaz(yaz.json<KuyrukYazCevabi>().taslak);
@@ -778,7 +779,7 @@ describe('Reçete ve Rota canlıya al akışı (gerçek PostgreSQL)', () => {
     const makine = (await tamam<{ id: number }>(c.yonetici, 'POST', '/makineler', { kod: 'CA-MD', ad: 'Deneme makine D', istasyonId: istasyonA })).id;
     const e = await emirAc([yeniAdim({ ad: 'Deneme kisi oncul', kaynak: { tur: 'kisi', id: kisi }, ayarSuresiDk: 20, birimSureDk: 3 }), yeniAdim({ kaynak: { tur: 'makine', id: makine } })]);
     const [i1, i2] = e.isEmriIdleri as [number, number];
-    const baslangic = new Date(Date.now() + 3600_000).toISOString();
+    const baslangic = ileriAn(1, 9).toISOString();
     const yaz = await istek(c.planlama, 'POST', '/plan/kuyruklari-yaz', { kuyruklar: [
       { kaynak: { tur: 'kisi', id: kisi }, baslangic, isler: [{ ...(await emirOp(i1)), dondurulmus: false }] },
       { kaynak: { tur: 'makine', id: makine }, baslangic, isler: [{ ...(await emirOp(i2)), dondurulmus: false }] },

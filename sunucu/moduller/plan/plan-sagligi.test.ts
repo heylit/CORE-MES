@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import type { PlanSagligiCevabi } from '#paylasilan/sozlesme/plan.ts';
 import { tesisGunu } from '#paylasilan/zaman.ts';
-import { planTestOrtami } from './plan-ortak.test.ts';
+import { ileriAn, planTestOrtami } from './plan-ortak.test.ts';
 
 // 1478: plan sağlığı ucu gerçek PostgreSQL'de. Ölçüm satırları canlıya almanın yazdığı biçimde (1470) elle eklenir; veriler uydurmadır.
 
@@ -20,7 +20,8 @@ describe('plan (gerçek PostgreSQL): plan sağlığı ucu', () => {
     assert.deepEqual(bos.ogrenme, { durum: 'kapali', ogrenilenAdim: 0, satirlar: [] }, '1714: öğrenme varsayılan kapalı; örnek yokken boş');
 
     // Üç gün önce terminli emir dün bitti: geç. Tek adımlı emir, adım bitince emir de bitmiş sayılır.
-    const simdi = Date.now();
+    // An bugünün öğlesidir: gece yarısına yakın koşuda gecikme günü ve ölçüm penceresi bir gün kaymaz; geçmiş anlar yine geçmişte kalır.
+    const simdi = ileriAn(1, 12).getTime() - GUN;
     const [biten] = await isEmirleriAc([yeniAdim()], 5, tesisGunu(simdi - 3 * GUN));
     await vt().tx((db) => db.sorgu(
       "UPDATE uretim_emirleri_is_emri SET durum = 'tamam', baslama = $2::timestamptz, bitis = $3::timestamptz, saglam_adet = 5 WHERE id = $1",
