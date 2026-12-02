@@ -606,6 +606,15 @@ export function istekSiniriDuyuruMetni(a: { ip: string | null; sayi: number }, k
 }
 export const ISTEK_SINIRI_BASLIGI = 'İstek hızı sınırını aşan kaynak durduruldu';
 
+// Toplu silme (kural 5a): sayım çekirdekte (cekirdek/toplu-islem.ts); tarama kipi ve son yöneticiyi oraya verir, aşımları
+// buraya yazar. Kısa pencere "engelle"de kişinin silme komutları durur; uzun pencereler (eki 4) yalnız kaydedilir.
+export const TOPLU_ISLEM_AYARI = 'guvenlik.engel-toplu-islem';
+export const TOPLU_ISLEM_BASLIGI = 'Toplu silme yapan kişinin silme işlemleri durduruldu';
+
+export function topluIslemDuyuruMetni(a: { sayi: number; pencereMs: number }, kisiAdi: string | null): string {
+  return `${kisiAdi ?? 'Bilinmeyen kişi'} (${String(Math.round(a.pencereMs / 60_000))} dakikada ${String(a.sayi)} silme); silme işlemleri en çok 24 saat durur. Güvenlik Merkezi > Oturumlar ve kilitler > Otomatik engeller'den kaldırılabilir.`;
+}
+
 // Koruma maddesi: en az bir kural engelliyorsa açık; yalnız kaydediyorsa uyarı (engel yok, ölçüm var); hepsi kapalıysa kapalı.
 export function otomatikEngelMaddesi(kipler: readonly EngelKipi[], etkinEngel: number): KorumaDegeri {
   const deger = `${String(etkinEngel)} etkin engel`;
