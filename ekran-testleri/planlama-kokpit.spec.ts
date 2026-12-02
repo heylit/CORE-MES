@@ -2800,6 +2800,49 @@ test('Kokpit Gantt: kayınca çubuk işaretleri ad sütununun altında kalır, e
   expect(ag.hatalar).toEqual([]);
 });
 
+// 4151 dilim 2: Emirler tahtası sayfayla kayar (3493 b); sayfa aşağı kayınca saat ekseni kaydıran kabın üst kenarında kalır, açılan emrin adımları
+// zaman çizgisiyle birlikte okunur. Tahtanın sonunda eksen tahtadan taşmaz.
+test('Kokpit 4151: sayfa kayınca tarih ekseni görünür kalır, tahtanın sonunda durur; yatay taşma yok', async ({ page, ac, ag }, bilgi) => {
+  test.skip(bilgi.project.name === 'g360', 'telefonda tahta yerine liste');
+  await taslakSunucusu(page, (d) => calismaKur(d));
+  await page.clock.setSystemTime(new Date('2026-10-19T07:00:00+03:00'));
+  await page.setViewportSize({ width: page.viewportSize()?.width ?? 1280, height: 560 });
+  await ac('/plan/kokpit');
+  const kokpit = page.locator('.tc-pyq');
+  await expect(kokpit).toBeVisible({ timeout: 20_000 });
+  const karsilama = page.getByRole('button', { name: 'Başlayalım' });
+  if (await karsilama.isVisible()) await karsilama.click();
+  const bolum = kokpit.getByRole('region', { name: 'Emirler' });
+  const tahta = bolum.locator('.tc-pyq-tahta');
+  for (const id of ['S1', 'S2', 'S3']) await bolum.locator(`button[data-agac="${id}"]`).click();
+  const olc = () => tahta.evaluate((k) => {
+    let kabi: HTMLElement | null = k.parentElement;
+    while (kabi && !/(auto|scroll)/.test(getComputedStyle(kabi).overflowY)) kabi = kabi.parentElement;
+    const e = k.querySelector<HTMLElement>('.tc-pyq-eksen')!.getBoundingClientRect(), t = k.getBoundingClientRect();
+    return { ust: kabi ? kabi.getBoundingClientRect().top + kabi.clientTop : 0, e: { top: e.top, bottom: e.bottom }, t: { top: t.top, bottom: t.bottom } };
+  });
+  const kaydir = (y: number) => tahta.evaluate((k, y) => {
+    let kabi: HTMLElement | null = k.parentElement;
+    while (kabi && !/(auto|scroll)/.test(getComputedStyle(kabi).overflowY)) kabi = kabi.parentElement;
+    const hedef = (kabi ?? document.scrollingElement)!;
+    hedef.scrollTop += k.getBoundingClientRect().top - (kabi ? kabi.getBoundingClientRect().top : 0) + y;
+  }, y);
+  // Tahtanın ortasına kadar kayınca eksen kabın üst kenarındadır; altındaki adım satırı eksenin hemen altında görünür.
+  await kaydir(120);
+  await expect.poll(async () => { const o = await olc(); return Math.abs(o.e.top - o.ust); }).toBeLessThanOrEqual(1);
+  const o = await olc();
+  expect(o.t.top).toBeLessThan(o.ust);
+  await page.screenshot({ path: `/tmp/tmiv2-ekran/4151-kayik-${bilgi.project.name}.png` });
+  // Tahtanın sonuna gelince eksen tahtanın içinde kalır, alttaki içeriğin üstüne taşmaz.
+  await kaydir(10_000);
+  await expect.poll(async () => { const s = await olc(); return s.e.bottom <= s.t.bottom + 1; }).toBe(true);
+  // Başa dönünce eksen yerine oturur.
+  await kaydir(-10_000);
+  await expect.poll(async () => { const s = await olc(); return Math.abs(s.e.top - s.t.top) <= 2; }).toBe(true);
+  expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
+  expect(ag.hatalar).toEqual([]);
+});
+
 // 3532 b (Arayüz Z4): "Planı güncelle" ortak çalışmaya yazar (gerçek istemci yolu: kayıt, değerlendirme); sonra tahtanın üstünde sonuç çubuğu
 // (Geri al, Kapat), kayan işin eski yeri hayalet ve çubukta "+3 sa"; telefonda satırda "3 sa ileri". Değerlendirme uydurmadır: S2'nin adımı
 // üç saat kayar. Yatay taşma yok.

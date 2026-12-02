@@ -243,7 +243,8 @@
   position: relative; flex: 0 0 var(--en); min-width: 0;
   background: repeating-linear-gradient(90deg, var(--edge) 0 var(--cizgi-ince), transparent var(--cizgi-ince) var(--gun, 100%));
 }
-.tc-pyq-eksen { position: sticky; top: 0; z-index: 6; background: var(--panel-solid); }
+.tc-pyq-eksen { position: sticky; top: 0; z-index: 6; background: var(--panel-solid); translate: 0 var(--eksen-kay, 0); }
+.tc-pyq-eksen[data-kayik] { box-shadow: var(--shadow); }
 .tc-pyq-eksen .tc-pyq-bas { z-index: 7; color: var(--muted); font-weight: 600; }
 .tc-pyq-gun {
   position: absolute; top: 0; bottom: 0; left: var(--x); width: var(--w); padding: 0 var(--b-1); border: 0; background: transparent; color: var(--muted);

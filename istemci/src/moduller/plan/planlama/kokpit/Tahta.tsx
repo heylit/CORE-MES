@@ -935,6 +935,29 @@ export function Tahta(o: TahtaOzellikleri) {
       s.toggleAttribute('data-ortulu', b.right > e.left && b.left < e.right);
     }
   }, [px, m.bas, m.simdi, gunSayisi, uzak]);
+  // 4151: Emirler ve Tezgâhlar tahtası kendi içinde değil sayfayla kayar (3493 b); eksenin yapışıklığı yalnız tahtanın kendi kaydırmasını
+  // görür. Sayfa kayınca eksen, kaydıran kabın üst kenarında kalacak kadar aşağı itilir; tahtanın sonunda durur.
+  useEffect(() => {
+    const k = kap.current, e = eksenKap.current;
+    if (!k || !e) return;
+    let kabi: HTMLElement | null = k.parentElement;
+    while (kabi && !/(auto|scroll)/.test(getComputedStyle(kabi).overflowY)) kabi = kabi.parentElement;
+    const hedef: HTMLElement | Window = kabi ?? window;
+    let istek = 0;
+    const yaz = () => {
+      istek = 0;
+      if (k.scrollHeight > k.clientHeight + 1) { e.style.removeProperty('--eksen-kay'); e.removeAttribute('data-kayik'); return; }
+      const ust = kabi ? kabi.getBoundingClientRect().top + kabi.clientTop : 0, t = k.getBoundingClientRect();
+      const kay = Math.max(0, Math.min(ust - t.top - k.clientTop, k.clientHeight - e.offsetHeight));
+      if (kay > 0) e.style.setProperty('--eksen-kay', `${String(kay)}px`); else e.style.removeProperty('--eksen-kay');
+      e.toggleAttribute('data-kayik', kay > 0);
+    };
+    const iste = () => { if (!istek) istek = requestAnimationFrame(yaz); };
+    yaz();
+    hedef.addEventListener('scroll', iste, { passive: true });
+    window.addEventListener('resize', iste);
+    return () => { hedef.removeEventListener('scroll', iste); window.removeEventListener('resize', iste); if (istek) cancelAnimationFrame(istek); };
+  });
   const eksen = (
     <div className="tc-pyq-satir tc-pyq-eksen" data-saatli={saatAdimi > 0 ? '' : undefined} ref={eksenKap}>
       {tabloKipi && tablo
