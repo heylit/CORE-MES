@@ -146,7 +146,7 @@
 .tc-kt-akis-yan [data-durum="nok"] .tc-kt-akis-no { background: var(--stop); color: var(--on-sig); }
 .tc-kt-akis-yan [aria-current="step"] .tc-kt-akis-no { background: var(--sig); color: var(--on-sig); }
 .tc-kt-akis-eksik { color: var(--hold); font-size: var(--yazi-s); font-weight: 700; }
-.tc-kt-akis-govde { display: grid; gap: var(--b-3); min-width: 0; }
+.tc-kt-akis-govde { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--b-3); min-width: 0; }
 .tc-kt-akis-bolum {
   display: grid; gap: var(--b-3); padding: var(--b-3); min-width: 0; scroll-margin-block-start: var(--b-2);
   border: var(--cizgi-ince) solid var(--edge); border-radius: var(--yari-3); background: var(--panel-solid);
@@ -182,3 +182,8 @@
 }
 .tc-kt-akis-yan .tc-kt-akis-eksik { flex: none; white-space: nowrap; }
 .tc-kt-akis-oge[data-tur="alan"] .tc-kt-deger > small { display: none; }
+/* 4060-3-3: tuş takımı açıkken çubuk tek satır; eksik metni tek satıra kısalır, düğmeler yan yana kalır. */
+.tc-kt-akis-alt[data-sikisik] { flex-wrap: nowrap; }
+.tc-kt-akis-alt[data-sikisik] > .tc-kt-akis-eksik { flex: 1 1 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tc-kt-akis-alt[data-sikisik] > .tc-kt-bosluk { display: none; }
+.tc-kt-akis-alt[data-sikisik] > button { flex: none; }

@@ -282,4 +282,12 @@ describe('kalite terminali formu (2196-2 a)', () => {
     fireEvent.click(screen.getByRole('button', { name: /Çap: boş/ }));
     await waitFor(() => expect(kaydir).toHaveBeenCalledWith({ top: -57 }));
   });
+
+  it('tuş takımı açıkken alttaki çubuk sıkışık (tek satır) olur; kapalıyken değil', async () => {
+    await akisAc();
+    const cubuk = () => screen.getByRole('button', { name: /Özete geç/ }).closest('.tc-kt-akis-alt')!;
+    expect(cubuk().hasAttribute('data-sikisik')).toBe(false);
+    fireEvent.click(screen.getByRole('button', { name: /Çap: boş/ }));
+    expect(cubuk().hasAttribute('data-sikisik')).toBe(true);
+  });
 });

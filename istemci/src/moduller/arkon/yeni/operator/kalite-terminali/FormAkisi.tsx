@@ -71,7 +71,8 @@ export function FormAkisi({ adimlar, icerik, degistir, bitir }: {
             ))}
           </section>
         ))}
-        <div className="tc-kt-onay tc-kt-akis-alt" ref={cubuk}>
+        {/* Tuş takımı açıkken çubuk tek satıra iner: kısa ekranda tuş takımı ile çubuk birlikte sığsın. */}
+        <div className="tc-kt-onay tc-kt-akis-alt" ref={cubuk} data-sikisik={sayi ? '' : undefined}>
           {ilkEksik ? (
             <>
               <small className="tc-kt-akis-eksik" role="status">{eksikler.length} eksik · {ilkEksik.adim.baslik}: {ilkEksik.adim.tur === 'madde' ? `${ilkEksik.adim.metin} · ` : ''}{ilkEksik.metin}</small>
@@ -79,7 +80,7 @@ export function FormAkisi({ adimlar, icerik, degistir, bitir }: {
             </>
           ) : null}
           <span className="tc-kt-bosluk" />
-          <Dugme tur="birincil" boyut="ana" simge="check" disabled={!!ilkEksik} onClick={bitir}>Özete geç</Dugme>
+          <Dugme tur="birincil" {...(sayi ? {} : { boyut: 'ana' as const })} simge="check" disabled={!!ilkEksik} onClick={bitir}>Özete geç</Dugme>
         </div>
       </div>
     </div>
