@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router-dom';
@@ -42,7 +42,9 @@ function ac(icerik: ReactNode) {
   render(<QueryClientProvider client={istemci}><BildirimSaglayici><MemoryRouter>{icerik}</MemoryRouter></BildirimSaglayici></QueryClientProvider>);
 }
 
-afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
+// Testler saate bağlı olmasın: "şimdi" tesis saatiyle öğlendir (gece yarısını aşan toplantı kurulmaz). Yalnız Date sahte; zamanlayıcılar gerçek.
+beforeEach(() => { vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(new Date('2030-01-15T09:00:00Z')); });
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.useRealTimers(); });
 
 describe('Toplantılar (3448)', () => {
   it('katılımcı ekranı Profilim altındadır ve Hesap menüsünden açılır; rol matrisi değişmez', () => {
