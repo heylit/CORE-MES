@@ -17,7 +17,7 @@ const takim = (t: Partial<TakimSatiri> = {}): TakimSatiri => ({
   kutuphaneKimligi: null, kartDurumu: 'aktif', gozler: [{ konumKimligi: 11, kod: 'ORN-TH-A1-03', adet: 4 }], omurYuzde: null, ...t,
 });
 const teslim = (t: Partial<AcikTeslim> = {}): AcikTeslim => ({
-  konumKimligi: 21, kartKimlik: 1, kod: 'SF-ORN-00001', ad: 'ORN Freze 10', adet: 2, alan: 'ORN-CNC-02', alanTuru: 'istasyon', verildi: '2026-11-28T12:00:00Z', ...t,
+  konumKimligi: 21, kartKimlik: 1, kod: 'SF-ORN-00001', ad: 'ORN Freze 10', adet: 2, alan: 'ORN-CNC-02', alanTuru: 'istasyon', verildi: '2026-11-28T12:00:00Z', emirler: [], ...t,
 });
 const aparat = { kartKimlik: 50, kod: 'AP-ORN-0003', ad: 'ORN Mengene 125', konumlar: { raf: null, tezgah: 1, kisi: null, bileme: null, ara: null }, toplam: 1, ayrilan: 0, serbest: 0, bekleyenIade: 0, rafKodu: null };
 

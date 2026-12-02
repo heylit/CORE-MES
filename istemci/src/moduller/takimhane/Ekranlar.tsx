@@ -80,7 +80,7 @@ function useSecenekler(acik: boolean) {
 // Teslim et, teslim al ve teslimdekiler listesi bulunulan ekranda pencerede açılır (4090-2: ayrı Çıkış ve iade sayfası yok).
 // Seçili kart (satırdan) ya da emirle gelen kart ön seçilir; seçilmemişse bütün takım ve aparatlar listelenir.
 type CikisIstegi = { takimlar: readonly TakimSatiri[] | null; kart: number | null; emir: string };
-function useTeslimPencereleri(yetkili: boolean) {
+export function useTeslimPencereleri(yetkili: boolean) {
   const takimSorgusu = useTakimlar();
   const aparatSorgusu = useQuery({ queryKey: anahtarlar.aparat, queryFn: () => api.get<AparatCevabi>('/takimhane/aparat') });
   const teslimSorgusu = useQuery({ queryKey: anahtarlar.acikTeslimler, queryFn: () => api.get<{ teslimler: AcikTeslim[] }>('/takimhane/teslimdekiler') });
@@ -127,6 +127,7 @@ function useTeslimPencereleri(yetkili: boolean) {
   );
   return {
     teslimler, pencereler,
+    teslimDurumu: { isPending: teslimSorgusu.isPending, isError: teslimSorgusu.isError, error: teslimSorgusu.error, yenile: () => { void teslimSorgusu.refetch(); } },
     teslimEt: (t: TakimSatiri) => { cikisYaz({ takimlar: [t], kart: t.kartKimlik, emir: '' }); },
     cikisAc: (kart: number | null = null, emir = '') => { cikisYaz({ takimlar: null, kart, emir }); },
     teslimAl: iadeYaz,

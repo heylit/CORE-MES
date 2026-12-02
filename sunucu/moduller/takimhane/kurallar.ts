@@ -92,3 +92,29 @@ export function aparatUyumu(planKapasitesi: number, stokta: number, bakimda: num
 export const PLAN_KAYMA_ESIGI_MS = 24 * 3_600_000;
 export const planKaydiMi = (cikisMs: number | null, baslangicMs: number | null): boolean =>
   cikisMs !== null && baslangicMs !== null && baslangicMs - cikisMs > PLAN_KAYMA_ESIGI_MS;
+
+// 4090 Yerleşim: konumda duran adedin hangi emirlerden kaldığı. Teslimler alındıkları sırayla oynatılır: giren adet sıraya eklenir; dönen adet
+// önce kendi emrinin (iade emirliyse) en eski biriminden, kalanı en eski birimden düşer (ilk giren ilk döner). Defter bakiyesi teslimden azsa
+// (CNC tüketimi gibi teslim dışı çıkış) en eski birimler düşer. Kalan birimlerin emirleri kimlik sırasıyla döner; emirsiz birim emir yazmaz.
+export function konumdakiEmirler(olaylar: readonly { emirId: number | null; adet: number }[], bakiye: number): number[] {
+  const sira: { emirId: number | null; adet: number }[] = [];
+  const dus = (adet: number, uyan: (b: { emirId: number | null }) => boolean): number => {
+    let kalan = adet;
+    for (const b of sira) {
+      if (kalan <= 0) break;
+      if (!uyan(b) || b.adet <= 0) continue;
+      const al = Math.min(b.adet, kalan);
+      b.adet -= al;
+      kalan -= al;
+    }
+    return kalan;
+  };
+  for (const o of olaylar) {
+    if (o.adet > 0) { sira.push({ emirId: o.emirId, adet: o.adet }); continue; }
+    const kalan = o.emirId === null ? -o.adet : dus(-o.adet, (b) => b.emirId === o.emirId);
+    dus(kalan, () => true);
+  }
+  const toplam = sira.reduce((a, b) => a + b.adet, 0);
+  dus(Math.max(0, toplam - Math.max(0, bakiye)), () => true);
+  return [...new Set(sira.flatMap((b) => (b.adet > 0 && b.emirId !== null ? [b.emirId] : [])))].sort((a, b) => a - b);
+}

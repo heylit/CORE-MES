@@ -13,6 +13,7 @@ export const TAKIMHANE_IKINCI_MENU = {
   gruplar: [
     { maddeler: [
       { anahtar: 'genel', baslik: 'Envanter', yol: '/takimhane', simge: 'gauge', islem: 'sayfa.takimhane' },
+      { anahtar: 'yerlesim', baslik: 'Yerleşim', yol: '/takimhane/yerlesim', simge: 'cpu', islem: 'sayfa.takimhane' },
       { anahtar: 'kutuphane', baslik: 'Takım kütüphanesi', yol: '/takimhane/kutuphane', simge: 'book', islem: 'sayfa.takimhane' },
       { anahtar: 'aparat', baslik: 'Aparat', yol: '/takimhane/aparat', simge: 'wrench', islem: 'sayfa.takimhane' },
       { anahtar: 'emirler', baslik: 'Emir takımları', yol: '/takimhane/emirler', simge: 'clipboard-check', islem: 'sayfa.takimhane' },

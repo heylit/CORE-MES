@@ -16,7 +16,7 @@ const takim = (t: Partial<TakimSatiri> = {}): TakimSatiri => ({
   yenidenBilenir: true, izleme: 'adet', rafKodu: 'ORN-R1', konumlar: { raf: 5, tezgah: null, kisi: null, bileme: null, ara: null }, toplam: 5, kritikSeviye: null,
   kutuphaneKimligi: 'orn-pf-12', kartDurumu: 'aktif', gozler: [], omurYuzde: null, ...t,
 });
-const teslim: AcikTeslim = { konumKimligi: 9, kartKimlik: 1, kod: 'ORN-TKM-1', ad: 'ORN Freze 12', adet: 3, alan: 'ORN Operatör A', alanTuru: 'kisi', verildi: null };
+const teslim: AcikTeslim = { konumKimligi: 9, kartKimlik: 1, kod: 'ORN-TKM-1', ad: 'ORN Freze 12', adet: 3, alan: 'ORN Operatör A', alanTuru: 'kisi', verildi: null, emirler: [] };
 
 function ac(icerik: ReactNode) {
   const istemci = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -25,10 +25,10 @@ function ac(icerik: ReactNode) {
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 describe('Takımhane', () => {
-  it('rotalar dört sayfayı açar; eski çıkış-iade ve açılış adresleri Envanter\'e döner, menüde yoklar', () => {
-    expect(rotalar.map((r) => r.yol)).toEqual(['/takimhane', '/takimhane/kutuphane', '/takimhane/aparat', '/takimhane/emirler', '/takimhane/cikis-iade', '/takimhane/baslangic']);
+  it('rotalar beş sayfayı açar; eski çıkış-iade ve açılış adresleri Envanter\'e döner, menüde yoklar', () => {
+    expect(rotalar.map((r) => r.yol)).toEqual(['/takimhane', '/takimhane/yerlesim', '/takimhane/kutuphane', '/takimhane/aparat', '/takimhane/emirler', '/takimhane/cikis-iade', '/takimhane/baslangic']);
     const menu = IKINCI_MENULER.find((m) => m.kok === '/takimhane')!.gruplar.flatMap((g) => g.maddeler.map((m) => m.yol as string));
-    expect(menu).toEqual(['/takimhane', '/takimhane/kutuphane', '/takimhane/aparat', '/takimhane/emirler']);
+    expect(menu).toEqual(['/takimhane', '/takimhane/yerlesim', '/takimhane/kutuphane', '/takimhane/aparat', '/takimhane/emirler']);
     for (const yol of ['/takimhane/cikis-iade', '/takimhane/baslangic']) {
       const Ekran = rotalar.find((r) => r.yol === yol)!.ekran;
       render(<MemoryRouter initialEntries={[yol]}><Routes><Route path={yol} element={<Ekran />} /><Route path="/takimhane" element={<p>ORN Envanter</p>} /></Routes></MemoryRouter>);

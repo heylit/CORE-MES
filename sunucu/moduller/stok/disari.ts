@@ -487,6 +487,9 @@ export type { SiparisAyirmaGirdisi } from './servis.ts';
 export type { KonumTurToplami, AlandakiTakim, EmirAparatCikisi } from './sorgular.ts';
 export const konumlardakiMalzemeler = (db: Db) => sorgular.konumlardakiMalzemeler(db);
 export const emirAparatCikislari = (db: Db, malzemeIdler: readonly number[]) => sorgular.emirAparatCikislari(db, malzemeIdler);
+// 4090 Yerleşim: kişi ve tezgâh konumlarına giren ve dönen kapanmış teslimler, alındıkları sırayla (emirleriyle). Yetki denetlemez.
+export type { AlanTeslimOlayi } from './sorgular.ts';
+export const alanTeslimOlaylari = (db: Db, malzemeIdler: readonly number[]) => sorgular.alanTeslimOlaylari(db, malzemeIdler);
 export const takimKonumTurToplamlari = (db: Db, malzemeIdler: readonly number[]) => sorgular.malzemeKonumTurToplamlari(db, malzemeIdler);
 export const alandakiTakimlar = (db: Db, malzemeIdler: readonly number[]) => sorgular.alandakiTakimlar(db, malzemeIdler);
 export const takimEsikleri = (db: Db, malzemeIdler: readonly number[]) => sorgular.takimEsikleri(db, malzemeIdler);
