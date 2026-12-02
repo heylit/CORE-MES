@@ -769,8 +769,11 @@ jobs:
           path: .ci-sureler
           key: ci-sureler-${{ github.run_id }}
 
+  # Ana dal ilerlediği için ağır testleri atlanan eski koşuda toplayıcı da atlanır (4134 a): koşu "başarısız"
+  # bitip e-posta göndermez, commit yeşil de sayılmaz; etiket işi `kontrol` yeşili beklediği için bu commit etiketlenmez.
+  # Testleri ana daldaki sonraki koşudadır. Kapsam düşerse çıktı boştur, toplayıcı koşar ve kırmızı biter.
   kontrol:
-    if: always()
+    if: always() && needs.kapsam.outputs.eski != 'true'
     needs: [kapsam, tip, denetim, lint, istemci-test, sunucu-test, ekran, windows, windows-butunluk]
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -778,14 +781,8 @@ jobs:
       - name: Bütün işler yeşil
         env:
           SONUCLAR: ${{ toJSON(needs) }}
-          ESKI: ${{ needs.kapsam.outputs.eski }}
         run: |
           echo "$SONUCLAR" | jq -r 'to_entries[] | "\(.key): \(.value.result)"'
-          # Ana dal ilerlediği için atlanan ağır iş yeşil sayılmaz: bu commit'in testleri sonraki koşudadır (3045 a).
-          if [ "$ESKI" = "true" ]; then
-            echo "::error::Bu koşu açılırken ana dal ilerlemişti; ağır testler atlandı. Bu commit'in testleri ana daldaki sonraki koşudadır. O koşunun sonucuna bakın."
-            exit 1
-          fi
           # Elle iptal edilen ağır iş de yeşil sayılmaz.
           if echo "$SONUCLAR" | jq -e 'any(.[]; .result == "cancelled")' > /dev/null; then
             echo "::error::Ağır test işi iptal edildi; bu commit'in testleri ana daldaki sonraki koşudadır. O koşunun sonucuna bakın."

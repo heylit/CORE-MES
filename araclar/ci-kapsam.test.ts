@@ -65,7 +65,7 @@ test('ci-kapsam: taşımada eski ve yeni yol birlikte gelir, kontrol.yml farkı 
   assert.match(is, /degisenler=\$\(git diff --name-only --no-renames "\$taban" HEAD\)/);
 });
 
-test('kontrol.yml: ana dalda hiçbir iş iptal edilmez; ana dal ilerlemişse ağır işler atlanır, kontrol kırmızı (3045 a)', () => {
+test('kontrol.yml: ana dalda hiçbir iş iptal edilmez; ana dal ilerlemişse ağır işler ve toplayıcı atlanır (3045 a, 4134 a)', () => {
   const is = readFileSync(`${KOK}.github/workflows/kontrol.yml`, 'utf8').replaceAll('\r\n', '\n');
   assert.match(is, /^concurrency:\n {2}group: kontrol-\$\{\{ github\.ref == 'refs\/heads\/main' && github\.sha \|\| github\.ref \}\}\n {2}cancel-in-progress: \$\{\{ github\.event_name == 'pull_request' \}\}$/m);
   for (const ad of ['kapsam', 'tip', 'denetim', 'lint', 'istemci-test', 'sunucu-test', 'ekran', 'windows', 'windows-butunluk', 'kontrol']) {
@@ -83,8 +83,10 @@ test('kontrol.yml: ana dalda hiçbir iş iptal edilmez; ana dal ilerlemişse ağ
   // Windows ana dal ilerlese de koşar: her commit'in kendi Windows sonucu vardır (3018 a).
   assert.ok(!isBlogu(is, 'windows').includes('outputs.eski'), 'windows atlanmamalı');
   const kontrol = isBlogu(is, 'kontrol');
-  assert.match(kontrol, /\n {10}ESKI: \$\{\{ needs\.kapsam\.outputs\.eski \}\}\n/);
-  assert.match(kontrol, /if \[ "\$ESKI" = "true" \]; then\n {12}echo "::error::[^\n]*"\n {12}exit 1\n {10}fi\n/, 'atlanan ağır iş yeşil sayılmaz');
+  // Eski koşuda toplayıcı atlanır, kırmızı bitmez (4134 a); etiket işi toplayıcının yeşilini bekler, eski commit etiketlenmez.
+  assert.match(kontrol, /\n {4}if: always\(\) && needs\.kapsam\.outputs\.eski != 'true'\n/, 'eski koşuda toplayıcı atlanır');
+  assert.ok(!kontrol.includes('ESKI'), 'eski koşu adımda kırmızı bitirilmemeli');
+  assert.match(isBlogu(is, 'windows-yesil'), /needs\.kontrol\.result == 'success'/, 'atlanan toplayıcıyla etiket konmaz');
   assert.match(kontrol, /any\(\.\[\]; \.result == "cancelled"\)/, 'elle iptal de kırmızı');
 });
 
