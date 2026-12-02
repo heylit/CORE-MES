@@ -146,7 +146,7 @@
 .tc-kt-akis-yan [data-durum="nok"] .tc-kt-akis-no { background: var(--stop); color: var(--on-sig); }
 .tc-kt-akis-yan [aria-current="step"] .tc-kt-akis-no { background: var(--sig); color: var(--on-sig); }
 .tc-kt-akis-eksik { color: var(--hold); font-size: var(--yazi-s); font-weight: 700; }
-.tc-kt-akis-govde { display: grid; gap: var(--b-3); min-width: 0; }
+.tc-kt-akis-govde { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--b-3); min-width: 0; }
 .tc-kt-akis-bolum {
   display: grid; gap: var(--b-3); padding: var(--b-3); min-width: 0; scroll-margin-block-start: var(--b-2);
   border: var(--cizgi-ince) solid var(--edge); border-radius: var(--yari-3); background: var(--panel-solid);
@@ -163,7 +163,11 @@
 .tc-kt-akis-oge[data-tur="madde"] .tc-kt-cevap { min-block-size: var(--dokunma-x14); padding: var(--b-1); font-size: var(--yazi-l); }
 .tc-kt-akis-oge[data-tur="madde"] .tc-kt-cevap small { display: none; }
 .tc-kt-akis-oge[data-tur="alan"] .tc-kt-soru { font-size: var(--yazi-m); }
-.tc-kt-akis-alt { padding-block-start: var(--b-2); border-block-start: var(--cizgi-ince) solid var(--edge); }
+/* Eksik ve "Özete geç" uzun formda da görünür: kaydırılan alanın altına yapışır. */
+.tc-kt-akis-alt {
+  position: sticky; inset-block-end: 0; z-index: 1; padding-block: var(--b-2); border-block-start: var(--cizgi-ince) solid var(--edge);
+  background: var(--panel-solid);
+}
 
 @container (max-width: 52rem) {
   .tc-kt-akis { grid-template-columns: minmax(0, 1fr); }
@@ -178,3 +182,9 @@
 }
 .tc-kt-akis-yan .tc-kt-akis-eksik { flex: none; white-space: nowrap; }
 .tc-kt-akis-oge[data-tur="alan"] .tc-kt-deger > small { display: none; }
+/* 4060-3-3: tuş takımı açıkken çubuk tek satırda iki eşit düğme; yazı sığmazsa kısalır, taşmaz. */
+.tc-kt-akis-alt[data-sikisik] { flex-wrap: nowrap; }
+.tc-kt-akis-alt[data-sikisik] > button { flex: 1 1 0; min-width: 0; white-space: nowrap; }
+/* Eksik sayısı hiç kısalmaz; sığmazsa "Özete geç" yazısı kısalır. */
+.tc-kt-akis-alt[data-sikisik] > .tc-kt-eksik-tus { min-width: max-content; }
+.tc-kt-kisalir { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
