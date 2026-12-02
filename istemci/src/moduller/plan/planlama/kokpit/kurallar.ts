@@ -2,6 +2,8 @@ import type { TaslakKomutu } from '#paylasilan/sozlesme/planlama.ts';
 import type { EmirNo } from '../ortak/emir-no.ts';
 import { acikSaat, saatOku, zamanTanisiYazisi, type Bitenler, type BolmeNedenleri, type Derleme, type OkunanPlan, type PlanPayi } from '../motor/kurallar.ts';
 import { adimAdi, type PlanlamaCalismasi } from '../tipler.ts';
+import type { BagTuru } from '../../../../ortak/gantt/ok-yolu.ts';
+import type { GanttOlcegi } from '../../../../ortak/gantt/olcek.ts';
 
 // Kokpit'in saf kuralları (kart 3151): tahtanın, matrisin ve sorun turunun okuduğu model çalışmadan ve kayıtlı plandan kurulur.
 // Saat ekseni çalışmanın eksenidir (başlangıç gününün 00:00'ından saat). Veri yoksa null; sıfır uydurulmaz.
@@ -37,7 +39,6 @@ export function adimPaylari(m: Pick<KokpitModeli, 'isler'>, adim: string): Kokpi
 // Adımın bitişi: son payın bitişi (ardıl bütün payları bekler).
 export const adimSonu = (m: Pick<KokpitModeli, 'isler'>, adim: string): number | null => { const l = adimPaylari(m, adim); return l.length ? Math.max(...l.map((y) => y.C)) : null; };
 // onculler: adımın rotadaki bitmemiş öncülleri ve bağ türü (b: öncül bitince başlar, o: örtüşmeli, öncül bitmeden başlayabilir).
-export type BagTuru = 'b' | 'o';
 export interface KokpitAdimi { id: string; ad: string; adaylar: string[]; onculler?: readonly (readonly [string, BagTuru])[] }
 // Sınır dakika çözünürlüğünde yarı açıktır (plan dakikayla yazılır, 3662): aynı dakikada biten ve başlayan adım ters sayılmaz.
 // Tahtada çizilen bağ: öncülün ve ardılın planda yeri vardır. ters: "bitince" bağlı ardıl öncülü bitmeden başlıyor (geçersiz sıra).
@@ -64,50 +65,8 @@ export function bagimlilik(e: Pick<KokpitEmri, 'adimlar'>, a: KokpitAdimi): { uz
     kisa: l.map((x) => `${x.no} ${x.ad} ${x.tur === 'o' ? 'ile örtüşmeli' : 'bitince'}`).join(' · '),
   };
 }
-// Bağ okunun yolu (px). Kutu: işin sol ve sağ kenarı, orta yüksekliği, yüksekliği ve satırının yüksekliği. Ok başka işlerin yazısının
-// üstünden geçmesin diye yatayda yalnız satır aralarından (iki satırın sınırı) yürür: öncülden çıkar, kendi satırının ardıla bakan sınırına
-// iner, aradaki satırlarda boş bir hizadan ardılın satır sınırına geçer ve ardılın sol kenarının ortasına soldan girer. Bitince: öncülün
-// sağ kenarından; örtüşmeli: öncülün ardıla bakan kenarından, ardılın başlangıç hizasında. Köşeler yuvarlaktır.
-export interface OkKutusu { x1: number; x2: number; y: number; h: number; satir: number }
-export interface OkEngeli { x1: number; x2: number; y: number }
-const OK_PAYI = 8, OK_KOSE = 12;
-const yuvarla = (n: number): number => Math.round(n * 10) / 10;
-type Nokta = readonly [number, number];
-function yuvarlakYol(noktalar: readonly Nokta[]): string {
-  // Üst üste ve aynı doğrultudaki ara noktalar düşer.
-  const l: Nokta[] = [];
-  for (const n of noktalar) {
-    const son = l.at(-1), onceki = l.at(-2);
-    if (son && Math.abs(son[0] - n[0]) < 0.05 && Math.abs(son[1] - n[1]) < 0.05) continue;
-    if (son && onceki && ((Math.abs(onceki[0] - son[0]) < 0.05 && Math.abs(son[0] - n[0]) < 0.05) || (Math.abs(onceki[1] - son[1]) < 0.05 && Math.abs(son[1] - n[1]) < 0.05))) l.pop();
-    l.push(n);
-  }
-  const uz = (a: Nokta, b: Nokta): number => Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]);
-  const yaklas = (a: Nokta, b: Nokta, r: number): Nokta => { const u = uz(a, b) || 1; return [a[0] + (b[0] - a[0]) * r / u, a[1] + (b[1] - a[1]) * r / u]; };
-  const yaz = (n: Nokta): string => `${String(yuvarla(n[0]))},${String(yuvarla(n[1]))}`;
-  let d = `M${yaz(l[0]!)}`;
-  for (let i = 1; i < l.length - 1; i++) {
-    const r = Math.min(OK_KOSE, uz(l[i - 1]!, l[i]!) / 2, uz(l[i]!, l[i + 1]!) / 2);
-    d += ` L${yaz(yaklas(l[i]!, l[i - 1]!, r))} Q${yaz(l[i]!)} ${yaz(yaklas(l[i]!, l[i + 1]!, r))}`;
-  }
-  return `${d} L${yaz(l.at(-1)!)}`;
-}
-export function okYolu(a: OkKutusu, b: OkKutusu, tur: BagTuru, engeller: readonly OkEngeli[] = []): string {
-  const ex = b.x1, ey = b.y, ayniSatir = Math.abs(ey - a.y) < 1;
-  // Aynı satırda art arda duran iki iş arasında ok düz gider.
-  if (ayniSatir && tur === 'b' && ex >= a.x2 && ex - a.x2 <= 3 * OK_PAYI) return yuvarlakYol([[a.x2, a.y], [ex, ey]]);
-  const yon = ayniSatir || ey > a.y ? 1 : -1;
-  const sinirA = a.y + yon * a.satir / 2, sinirB = ayniSatir ? sinirA : ey - yon * b.satir / 2;
-  const bas: Nokta[] = tur === 'o'
-    ? [[Math.min(Math.max(ex, a.x1 + 4), a.x2 - 4), a.y + yon * a.h / 2]]
-    : [[a.x2, a.y], [a.x2 + OK_PAYI, a.y]];
-  // Aradaki satırlarda dikey geçişin denk geldiği iş varsa geçiş o işin sağına kayar.
-  const arada = engeller.filter((g) => (g.y - sinirA) * (g.y - sinirB) < 0).sort((p, q) => p.x1 - q.x1);
-  let x = bas.at(-1)![0];
-  for (const g of arada) if (x > g.x1 - OK_PAYI && x < g.x2 + OK_PAYI) x = g.x2 + OK_PAYI;
-  return yuvarlakYol([...bas, [bas.at(-1)![0], sinirA], [x, sinirA], [x, sinirB], [ex - OK_PAYI, sinirB], [ex - OK_PAYI, ey], [ex, ey]]);
-}
-export const okUcu = (b: OkKutusu): string => `M${yuvarla(b.x1)},${yuvarla(b.y)} l-6,-3.5 v7 z`;
+export { okYolu, okUcu } from '../../../../ortak/gantt/ok-yolu.ts';
+export type { BagTuru, OkKutusu, OkEngeli } from '../../../../ortak/gantt/ok-yolu.ts';
 export interface KokpitEmri {
   id: string; no: string; urun: string; adet: number;
   termin: number | null; bitis: number | null;
@@ -254,33 +213,10 @@ export function aramaUyar(e: KokpitEmri, m: KokpitModeli, ara: string): boolean 
   return metin.includes(q);
 }
 
-// --- ölçek ---
-export const OLCEKLER = [['G', 'Gün'], ['3', '3 gün'], ['H', 'Hafta'], ['A', 'Ay'], ['Y', 'Yıl']] as const;
-export type KokpitOlcegi = (typeof OLCEKLER)[number][0];
-// Bir saatin ekrandaki eni. Ay ve Yıl'da tahta yük hücrelerine döner (hücre: gün ya da hafta).
-export const SAAT_ENI: Record<KokpitOlcegi, number> = { G: 44, '3': 15, H: 6.5, A: 1.5, Y: 0.14 };
-export const uzakMi = (o: KokpitOlcegi): boolean => o === 'A' || o === 'Y';
-// Sürekli yakınlaştırma (3365): yakın ölçeklerde (Gün, 3 gün, Hafta) saat eni bu aralıkta serbesttir. Altına inen Ay'a geçer.
-export const YAKIN_EN_AZ = SAAT_ENI.H * 0.6, YAKIN_EN_COK = SAAT_ENI.G * 2;
-const YAKINLAR = ['G', '3', 'H'] as const;
-export const yakinSinirla = (px: number): number => Math.min(YAKIN_EN_COK, Math.max(YAKIN_EN_AZ, px));
-// Saat enine en yakın düğme (logaritmik uzaklık): ölçek düğmelerinden hangisinin basılı görüneceği ve gün yazısının biçimi.
-export function yakinOlcegi(px: number): KokpitOlcegi {
-  return YAKINLAR.reduce<KokpitOlcegi>((a, k) => (Math.abs(Math.log(px / SAAT_ENI[k])) < Math.abs(Math.log(px / SAAT_ENI[a])) ? k : a), 'G');
-}
-// Sürgü 0..100, logaritmik: eşit adım eşit oranda büyütür.
-export const surguDegeri = (px: number): number => Math.round((Math.log(yakinSinirla(px) / YAKIN_EN_AZ) / Math.log(YAKIN_EN_COK / YAKIN_EN_AZ)) * 100);
-export const surgudenEn = (v: number): number => YAKIN_EN_AZ * (YAKIN_EN_COK / YAKIN_EN_AZ) ** (Math.min(100, Math.max(0, v)) / 100);
-// Seçileni sığdır: [bas, son] aralığı genişliğe kenarlarda payla sığar. Sonuç yakın aralıkta sınırlanır; odak görünümün sol kenarındaki saattir.
-export function sigdirma(bas: number, son: number, genislik: number): { px: number; odak: number } {
-  const sure = Math.max(0.5, son - bas), pay = sure * 0.075;
-  const px = yakinSinirla(genislik / (sure + 2 * pay));
-  return { px, odak: bas - pay };
-}
-export function olcekKomsusu(o: KokpitOlcegi, yon: 1 | -1): KokpitOlcegi {
-  const i = OLCEKLER.findIndex(([k]) => k === o) + yon;
-  return OLCEKLER[Math.max(0, Math.min(OLCEKLER.length - 1, i))]?.[0] ?? o;
-}
+// Ölçek ve bağ oku APQP ile ortaktır (ortak/gantt).
+export { OLCEKLER, SAAT_ENI, uzakMi, YAKIN_EN_AZ, YAKIN_EN_COK, yakinSinirla, yakinOlcegi, surguDegeri, surgudenEn, sigdirma, olcekKomsusu } from '../../../../ortak/gantt/olcek.ts';
+export type { GanttOlcegi } from '../../../../ortak/gantt/olcek.ts';
+export type KokpitOlcegi = GanttOlcegi;
 
 // --- yük ---
 export interface GunYuku { acik: number; plan: number }
