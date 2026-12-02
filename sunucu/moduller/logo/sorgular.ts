@@ -58,6 +58,15 @@ export function gidenSatirlari(db: Db, belgeTuru: BelgeTuru, nolar: readonly num
   );
 }
 
+// 4153: gönderilmeyecek diye işaretlenen belgenin giden satırı silinir; niyeti ya da belirsiz sonucu olan (Logo'da açılmış olabilir) silinmez.
+export async function gidenSatirlariniBirak(db: Db, belgeTuru: 'talep' | 'siparisler-teklifi', nolar: readonly number[]): Promise<void> {
+  await db.sorgu(
+    `DELETE FROM logo_giden WHERE belge_turu = $1 AND belge_no = ANY($2::int[]) AND niyet_zamani IS NULL
+        AND son_sonuc IS DISTINCT FROM 'belirsiz' AND logo_kayit_no IS NULL`,
+    [belgeTuru, nolar],
+  );
+}
+
 export function gidenSatiri(db: Db, belgeTuru: BelgeTuru, no: number, islem: GidenIslemi = 'gonder'): Promise<GidenSatiri | null> {
   return db.tek<GidenSatiri>(
     `SELECT ${ALANLAR} FROM ${tablo(belgeTuru)} WHERE belge_turu = $1 AND belge_no = $2${islemKosulu(belgeTuru, 3)}`,

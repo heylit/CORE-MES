@@ -10,7 +10,7 @@ import { denetimYaz } from '../denetim/disari.ts';
 import { yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
 import { kopruIstemcisiKur } from './kopru.ts';
-import { kontrolAdiminiYorumla, LOGO_AKISLARI, LOGO_KONTROL_ADIMLARI, logoAkisDurumu } from './kurallar.ts';
+import { gunlukSatiri, kontrolAdiminiYorumla, LOGO_AKISLARI, LOGO_KONTROL_ADIMLARI, logoAkisDurumu } from './kurallar.ts';
 import { sahteKopruAc } from './sahte-kopru.ts';
 import { BEKLEME_NEDENLERI, hazirlik, kontrol } from './servis.ts';
 
@@ -50,6 +50,20 @@ describe('LOGO-H1 akış durumu', () => {
       if (a.ayarlar.length > 1) assert.equal(a.ayarKosulu, 'hepsi', `${a.anahtar}: iki anahtar birlikte`);
     }
     for (const [k, v] of Object.entries(LOGO_AYARLARI)) assert.doesNotMatch(`${v.baslik} ${v.aciklama}`, /sözlük/i, k);
+  });
+  test('4153: talep fişi akışı talep ve satın alma anahtarı birlikte açıkken hazır; talep ve teklif günlüğü kendi akışına yazılır', () => {
+    const t = LOGO_AKISLARI.find((a) => a.anahtar === 'talep-fisi')!;
+    const talep = { kaynak: t.kaynak, ayarlar: [...t.ayarlar], ayarKosulu: t.ayarKosulu };
+    const temel = { 'logo.baglanti': true, 'logo.satin-alma-gonderimi': true, 'logo.satin-alma-talebi-gonderimi': false };
+    assert.equal(logoAkisDurumu(talep, { ortamVar: true, ayarlar: temel }), 'kapali', 'talep anahtarı kapalı');
+    assert.equal(logoAkisDurumu(talep, { ortamVar: true, ayarlar: { ...temel, 'logo.satin-alma-gonderimi': false, 'logo.satin-alma-talebi-gonderimi': true } }), 'kapali',
+      'satın alma anahtarı kapalı');
+    assert.equal(logoAkisDurumu(talep, { ortamVar: true, ayarlar: { ...temel, 'logo.satin-alma-talebi-gonderimi': true } }), 'hazir');
+    const akis = (is: string, tur: string) => gunlukSatiri(is, { tur, sonuc: 'gonderildi', no: 7 })?.akis;
+    assert.equal(akis('logo-satis-gonderimi', 'siparisler-teklifi'), 'satis-teklifi');
+    assert.equal(akis('logo-satis-gonderimi', 'siparisler-siparisi'), 'satis');
+    assert.equal(akis('logo-satin-alma-gonderimi', 'talep'), 'satin-alma-talebi');
+    assert.equal(akis('logo-satin-alma-gonderimi', 'gonderim'), 'satin-alma');
   });
   test('iki anahtarlı akışta (hizmet kartı) biri açıksa yeter', () => {
     const t = LOGO_AKISLARI.find((a) => a.anahtar === 'hizmet-karti');
@@ -188,7 +202,8 @@ describe('Logo hazırlık uçları (gerçek PostgreSQL)', () => {
     assert.deepEqual(['logo.mal-kabul-okumasi', 'logo.liste-okumasi', 'logo.fatura-okumasi', 'logo.malzeme-fisi-gonderimi', 'logo.malzeme-guncelleme-gonderimi']
       .map((k) => h.ayarlar.find((a) => a.anahtar === k)?.acik), [false, false, false, false, false], 'yeni akışlar kapalı gelir');
     const yeniIsler = ['logo.siparis-bekletme-gonderimi', 'logo.talep-iptali-gonderimi', 'logo.teklif-kapatma-gonderimi', 'logo.malzeme-hareketleri-okumasi',
-      'logo.son-alis-fiyatlari-okumasi', 'logo.sozluk-okumasi'];
+      'logo.son-alis-fiyatlari-okumasi', 'logo.sozluk-okumasi', 'logo.satin-alma-talebi-gonderimi', 'logo.satis-teklifi-gonderimi',
+      'logo.teklifsiz-satis-siparisi-gonderimi'];
     assert.deepEqual(yeniIsler.map((k) => h.ayarlar.find((a) => a.anahtar === k)?.acik), yeniIsler.map(() => false), '2971: yeni Logo işleri kapalı gelir');
     assert.equal(h.akislar.find((a) => a.anahtar === 'mal-kabul')?.hatali, null, 'okuma akışının hatalı sayısı yoktur');
     assert.equal(h.akislar.find((a) => a.anahtar === 'mal-kabul')?.gonderilen, 0);

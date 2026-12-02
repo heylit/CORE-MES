@@ -46,6 +46,8 @@ export interface KopruIstemcisi {
   satisTeklifiEkle(govde: Record<string, unknown>): Promise<SatirliSonuc>;
   satisTeklifiOku(ref: number): Promise<SatirliSonuc>;
   satisSiparisiAc(teklifRef: number, govde: Record<string, unknown>): Promise<SatirliSonuc>;
+  // 4153 3 b: teklifi Logo'ya gönderilmeyen satış siparişi teklif bağı olmadan; eski yardımcıda uç yoktur (404, "yardımcı eski").
+  teklifsizSatisSiparisiEkle(govde: Record<string, unknown>): Promise<SatirliSonuc>;
   // Okuma uçları (logo -> TMI): yalnız GET. Cevabın biçimi doğrulanmadı (VARSAYIM); okunamayan cevap "belirsiz" döner, kayıt yazılmaz.
   malKabulOku(since: number): Promise<OkumaSonucu<{ satirlar: MalKabulSatiri[]; atlanan: number }>>;
   // 3345 a: irsaliye başlıkları satırlarıyla, since'tan büyük kayıtlar (değişenlerde değişme zamanı ve eşitte kayıt); from ilk gündür.
@@ -391,6 +393,9 @@ export function kopruIstemcisiKur(ayar: LogoAyari, secenek: KopruSecenegi = {}):
     },
     async satisSiparisiAc(teklifRef, govde) {
       return satirli(await istek('POST', `/api/SalesOffer/${teklifRef}/toOrder`, govde));
+    },
+    async teklifsizSatisSiparisiEkle(govde) {
+      return satirli(await istek('POST', '/api/SalesOrder/AddRich', govde));
     },
     async malzemeGuncelle(govde) {
       return yorumla(await istek('POST', '/api/Material/UpdateRich', govde));

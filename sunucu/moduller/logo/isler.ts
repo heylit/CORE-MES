@@ -8,8 +8,11 @@ import { logoyaGuncellemeGidecekMalzemeler, logoyaPasifGidecekMalzemeler, malzem
 import {
   karsilamaLogoSonucu, logoyaGidecekKarsilamalar, logoyaGidecekSiparisler, logoyaGidecekTalepler, logoyaGuncellemeGidecekSiparisler, logoyaIptalGidecekSiparisler,
   logoyaBekletmeGidecekSiparisler, logoyaKapatmaGidecekSiparisler, siparisLogoBekletmeSonucu, siparisLogoGuncellemeSonucu, siparisLogoIptalSonucu, siparisLogoKapatmaSonucu, siparisLogoSonucu, talepLogoSonucu,
+  talepLogoyaGonderilmeyecek,
 } from '../satin-alma/disari.ts';
-import { logoyaGidecekSatisSiparisleri, logoyaGidecekSatisTeklifleri, satisSiparisiLogoSonucu, satisTeklifiLogoSonucu } from '../siparisler/disari.ts';
+import {
+  logoyaGidecekSatisSiparisleri, logoyaGidecekSatisTeklifleri, satisSiparisiLogoSonucu, satisTeklifiLogoSonucu, satisTeklifiLogoyaGonderilmeyecek,
+} from '../siparisler/disari.ts';
 import { emirlerinMalzemeFisleri, logoIcinMalzemeFisleri, malzemeFisiDegisiklikleri } from '../stok/disari.ts';
 import { emirlerinProjeleri } from '../uretim-emirleri/disari.ts';
 import { disDuzeltmeAcik, ortamKoprusu } from './baglanti.ts';
@@ -224,12 +227,14 @@ export const isler = [
     iptalSonucu: siparisLogoIptalSonucu,
     talepGidecekler: logoyaGidecekTalepler,
     talepSonucu: talepLogoSonucu,
+    talepGonderilmeyecek: talepLogoyaGonderilmeyecek,
     karsilamaGidecekler: logoyaGidecekKarsilamalar,
     karsilamaSonucu: karsilamaLogoSonucu,
   }),
   satisIsi({
     teklifGidecekler: logoyaGidecekSatisTeklifleri,
     teklifSonucu: satisTeklifiLogoSonucu,
+    teklifGonderilmeyecek: satisTeklifiLogoyaGonderilmeyecek,
     siparisGidecekler: logoyaGidecekSatisSiparisleri,
     siparisSonucu: satisSiparisiLogoSonucu,
   }),

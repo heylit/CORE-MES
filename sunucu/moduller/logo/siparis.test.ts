@@ -98,6 +98,9 @@ function sahteKaynak(): SahteKaynak {
     async talepGidecekler(_db: Db, sinir: number) {
       return [...k.talepler.values()].filter((t) => t.kayitNo === null).slice(0, sinir);
     },
+    async talepGonderilmeyecek(_db: Db, idler: readonly number[]) {
+      for (const id of idler) { birakilanTalepler.push(id); k.talepler.delete(id); }
+    },
     async talepSonucu(_db: Db, id: number, sonuc: SiparisLogoSonucu) {
       const t = k.talepler.get(id);
       if (!t) throw gecersiz('Talep yok.');
@@ -119,6 +122,9 @@ function sahteKaynak(): SahteKaynak {
 }
 
 interface Giden { niyet: boolean; deneme_sayisi: number; son_sonuc: string | null; son_hata: string | null; logo_kayit_no: string | null }
+
+// 4153: sahte kaynağın "gönderilmeyecek" işaretlediği talepler.
+const birakilanTalepler: number[] = [];
 
 describe('Logo satın alma gönderimi (sipariş, talep, karşılama), sahte köprü ve sahte kaynakla (gerçek PostgreSQL)', () => {
   let ortam: TestVeritabani | undefined;
@@ -182,6 +188,7 @@ describe('Logo satın alma gönderimi (sipariş, talep, karşılama), sahte köp
     cerez = String(c.headers['set-cookie']).split(';')[0] ?? '';
     await ayar('logo.baglanti', true);
     await ayar('logo.satin-alma-gonderimi', true);
+    await ayar('logo.satin-alma-talebi-gonderimi', true);
     firmaId = await firma('C-DENEME-01');
   });
   after(async () => { await app?.close(); await ortam?.kaldir(); });
@@ -399,6 +406,22 @@ describe('Logo satın alma gönderimi (sipariş, talep, karşılama), sahte köp
     assert.deepEqual(x.satirRefleri, t.satirlar.map((k, i) => ({ satirId: k.satirId, logoSatirRef: String(logo.satirlar[i]) })));
     assert.equal((await giden('talep', t.id))?.son_sonuc, 'gonderildi');
     assert.deepEqual(await tur(ortami(bellek)), { tur: 'niyet', no: s.id }, 'talep kuyruğu boşalınca sipariş başlar');
+  });
+
+  test('LGS-31 (4153) talep anahtarı kapalıyken bekleyen talep gönderilmeyecek olur, istek yok; sipariş talepten bağımsız gider; anahtar açılınca da gitmez', async () => {
+    const s = siparisEkle();
+    const t = talepEkle();
+    const bellek = yeniSurecBellegi();
+    await ayar('logo.satin-alma-talebi-gonderimi', false);
+    try {
+      assert.deepEqual(await tur(ortami(bellek)), { tur: 'niyet', no: s.id }, 'talep atlanır, sipariş başlar');
+      assert.equal(kopru.istekler.length, 0);
+      assert.ok(birakilanTalepler.includes(t.id), 'talep gönderilmeyecek işaretlendi');
+    } finally {
+      await ayar('logo.satin-alma-talebi-gonderimi', true);
+    }
+    assert.deepEqual(await tur(ortami(bellek)), { tur: 'gonderim', no: s.id, sonuc: 'gonderildi' }, 'anahtar açılınca işaretli talep gitmez');
+    assert.deepEqual(kopru.istekler.map((i) => i.yol).filter((y) => y.includes('DemandFiche')), []);
   });
 
   test('LGS-23 (2116-3 c) eşlemesi olan malzeme talepte ve siparişte Logo koduyla gider; eşlemesi olmayan satır aynen kalır', async () => {

@@ -52,7 +52,7 @@ export {
 } from './servis.ts';
 export type { LogoyaBekletmeGidecekSiparis, LogoyaGidecekSiparis, LogoyaGuncellemeGidecekSiparis, LogoyaKapatmaGidecekSiparis } from './servis.ts';
 // #205 S3 b (kart #790): Logo bağlantısı onaylı talep fişini ve sipariş satırının karşılamasını buradan alır, sonucu buraya yazar.
-export { karsilamaLogoSonucu, logoyaGidecekKarsilamalar, logoyaGidecekTalepler, talepLogoSonucu } from './servis.ts';
+export { karsilamaLogoSonucu, logoyaGidecekKarsilamalar, logoyaGidecekTalepler, talepLogoSonucu, talepLogoyaGonderilmeyecek } from './servis.ts';
 export type { LogoyaGidecekKarsilama, LogoyaGidecekTalep } from './servis.ts';
 // Stok mal kabulü: sipariş satırına bağlı sertifika ve raporlar (satır kimliği başına); belgesi olmayan satır haritada yoktur.
 export { siparisSatiriBelgeleri } from './servis.ts';

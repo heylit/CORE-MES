@@ -190,6 +190,11 @@ namespace LogoYardimcisi
                             if (o != null) SilmeyiKaydet("satış siparişi " + ono, Nesne.SatisSiparisi, Ref(o), () => oku.Siparis(ono, 1));
                         }
                     }
+                    // 4153: teklifi Logo'ya gitmeyen siparişin yolu; canlıdan önce gerçek Logo'da bu adım geçmeli (4153-2 C a).
+                    var tno = Onek + "T" + ek;
+                    var ts = Adim("Teklifsiz satış siparişi", "POST", "/api/SalesOrder/AddRich", N("number", tno, "date", bugun, "arpCode", ayar.DenemeAlici, "orderStatus", 1,
+                        "lines", new[] { N("type", 0, "masterCode", TestMalzemesi, "quantity", 2, "price", 100, "discountRate", 10, "vatRate", 20, "unitCode", Birim) }));
+                    if (ts != null) SilmeyiKaydet("teklifsiz satış siparişi " + tno, Nesne.SatisSiparisi, Ref(ts), () => oku.Siparis(tno, 1));
                 }
             }
             catch (LogoBaglanamadi e)
