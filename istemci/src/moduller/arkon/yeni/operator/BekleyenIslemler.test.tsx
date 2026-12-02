@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { BekleyenPenceresi, SayacCipi, cipGorunur, bekleyenSayilari, cozumYollari, islemAdi, kesinlesenleriKat, kesinlesmeOzeti, yolIpucu, type Bekleyen, type DusenSonucu } from './BekleyenIslemler.tsx';
+import { BekleyenPenceresi, SayacCipi, bekleyenBildirimi, cipGorunur, bekleyenSayilari, cozumYollari, islemAdi, kesinlesenleriKat, kesinlesmeOzeti, yolIpucu, type Bekleyen, type DusenSonucu } from './BekleyenIslemler.tsx';
 
 // Bağlantı yokken bekleyen işlemler (3158 a, 3167 b). Emir numaraları uydurmadır (ORN-).
 
@@ -39,6 +39,18 @@ describe('bekleyen işlem kuralları', () => {
     expect(kesinlesmeOzeti({ kesin: 0, karar: 2 })).toBe('2 işlem karar bekliyor');
     expect(kesinlesmeOzeti({ kesin: 2, karar: 0, reddedildi: 4 })).toBe('2 işlem kesinleşti, 4 işlem reddedildi');
     expect(kesinlesmeOzeti({ kesin: 0, karar: 1, reddedildi: 3 })).toBe('3 işlem reddedildi, 1 işlem karar bekliyor');
+  });
+
+  it('Bildirimler satırındaki bekleyen bildirimi: karar > ret > bekleyen; yoksa çizilmez (4152)', () => {
+    const ac = vi.fn();
+    const hepsi = [kayit(), kayit({ durum: 'reddedildi' }), kayit({ durum: 'karar' }), kayit({ durum: 'karar' })];
+    expect(bekleyenBildirimi(hepsi, true, ac)).toMatchObject({ metin: '2 işlem karar bekliyor', ton: 'durdu', simge: 'alert' });
+    expect(bekleyenBildirimi(hepsi.filter((k) => k.durum !== 'karar'), true, ac)).toMatchObject({ metin: '1 işlem reddedildi', ton: 'durdu' });
+    expect(bekleyenBildirimi([kayit()], true, ac)).toMatchObject({ metin: '1 işlem bekliyor', ton: 'durakli' });
+    expect(bekleyenBildirimi([kayit()], false, ac)).toMatchObject({ metin: 'Kesinleşiyor · 1', ton: 'sirada' });
+    expect(bekleyenBildirimi([kayit({ durum: 'kesin' })], true, ac)).toBeNull();
+    bekleyenBildirimi([kayit({ durum: 'karar' })], true, ac)?.ac?.();
+    expect(ac).toHaveBeenCalledOnce();
   });
 
   it('kuyruktan düşen kayıt yalnız sunucu kabul ettiyse "kesin" olur; sonucu bilinmeyen "Kesinleşiyor" kalır (4049)', () => {

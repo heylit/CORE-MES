@@ -11,6 +11,14 @@
 .tc-ay1-bp-satir:first-child { border-top: 0; }
 .tc-ay1-bp-isler { min-block-size: calc(var(--dokunma-ana) + var(--b-2)); }
 .tc-ay1-bp-bas { display: flex; align-items: center; gap: var(--b-2); min-width: 0; color: var(--muted); }
+.tc-ay1-bp-simge { position: relative; display: inline-grid; place-items: center; flex: none; }
+.tc-ay1-bp-simge:has(.tc-ay1-bp-sayi) { margin-inline-end: var(--b-3); }
+/* 4152: simgenin sağ üstünde sayı rozeti (alt gezinme simgelerindeki rozetle aynı biçim) */
+.tc-ay1-bp-sayi {
+  position: absolute; inset-block-start: calc(var(--b-2) * -1); inset-inline-end: calc(var(--b-4) * -1); min-inline-size: var(--b-4); padding: 0 var(--b-1);
+  border-radius: var(--yari-tam); background: var(--sig); color: var(--on-sig); font-size: var(--yazi-xs); font-style: normal; font-weight: 800; line-height: 1.4; text-align: center;
+}
+.tc-ay1-bp-bildirimler .tc-ay1-bp-sayi { background: var(--stop); }
 .tc-ay1-bp-bas b { color: var(--ink); font-size: var(--yazi-s); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tc-ay1-bp-bas { flex-wrap: wrap; row-gap: 0; }
 .tc-ay1-bp-alt { display: flex; flex-wrap: wrap; gap: 0 var(--b-2); flex-basis: 100%; padding-inline-start: var(--b-5); font-size: var(--yazi-xs); color: var(--muted); }
@@ -51,7 +59,9 @@
 /* bildirim: renk uyarının tonundan */
 .tc-ay1-bp-bildirim { border-color: var(--c); background: color-mix(in srgb, var(--c) 14%, var(--panel)); font-weight: 700; }
 .tc-ay1-bp-bildirim > span { flex: 1 1 auto; }
-.tc-ay1-bp-oge.tc-ay1-bp-is, .tc-ay1-bp-oge.tc-ay1-bp-adim { padding-block: 0; }
+/* 4152: bildirim gelince satır boyu değişmez (boş satırla aynı); sol sütun bildirimle kısalmaz. */
+.tc-ay1-bp-oge.tc-ay1-bp-is, .tc-ay1-bp-oge.tc-ay1-bp-adim, .tc-ay1-bp-oge.tc-ay1-bp-bildirim { padding-block: 0; }
+.tc-ay1-bp-bildirimler .tc-ay1-bp-orta { padding-block: 0; }
 .tc-ay1-bp-bildirim[data-durum="durdu"] { --c: var(--stop); }
 .tc-ay1-bp-bildirim[data-durum="durakli"] { --c: var(--hold); }
 .tc-ay1-bp-bildirim[data-durum="ayar"] { --c: var(--hazard); }
@@ -75,13 +85,44 @@
 /* Önizlemede gezinme sütunu iki düğmeye göre genişler; ortadaki kartlar düğmelerin altına girmez. */
 .tc-ay1-bp-isler:has(.tc-ay1-bp-onizleme) { grid-template-columns: calc(var(--b-6) * 5.25) minmax(0, 1fr) max-content; }
 
+/* 4152 E: kartın alt satırı işin durumu, rota noktaları, emir ve operasyon; satır boyu değişmez. Ekrandaki emrin öteki adımları kesikli çerçeveli. */
+.tc-ay1-bp-is-alt { display: flex; align-items: center; gap: var(--b-2); min-width: 0; white-space: nowrap; }
+.tc-ay1-bp-is-alt > small { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--muted); font-size: var(--yazi-xs); }
+.tc-ay1-bp-is-durum {
+  --c: var(--idle);
+  flex: none; display: inline-flex; align-items: center; padding: 0 var(--b-1); border-radius: var(--yari-tam);
+  background: color-mix(in srgb, var(--c) 18%, var(--panel)); color: var(--ink); font-size: var(--yazi-xs); font-weight: 800; line-height: 1.35;
+}
+.tc-ay1-bp-is-durum[data-durum="calisiyor"] { --c: var(--run); }
+.tc-ay1-bp-is-durum[data-durum="ayar"] { --c: var(--hazard); }
+.tc-ay1-bp-is-durum[data-durum="durakli"] { --c: var(--hold); }
+.tc-ay1-bp-is-durum[data-durum="durdu"] { --c: var(--stop); }
+.tc-ay1-bp-is-durum[data-ekranda] { background: none; padding: 0; }
+.tc-ay1-bp :is(.tc-ay1-bp-is-durum, .tc-ay1-bp-adim-durum) .tc-ay1-kd { font-size: var(--yazi-xs); letter-spacing: 0; }
+.tc-ay1-bp :is(.tc-ay1-bp-is-durum, .tc-ay1-bp-adim-durum) .tc-ay1-kd svg { inline-size: var(--b-3); block-size: var(--b-3); }
+.tc-ay1-bp-noktalar { flex: none; display: inline-flex; align-items: center; gap: var(--pay-ince); }
+.tc-ay1-bp-noktalar i { inline-size: var(--b-2); block-size: var(--b-2); border-radius: var(--yari-tam); background: var(--edge2); }
+.tc-ay1-bp-noktalar i[data-ton="tamam"] { background: var(--run); }
+.tc-ay1-bp-noktalar i[data-ton="uyari"] { background: var(--hazard); }
+.tc-ay1-bp-noktalar i[data-ton="hata"] { background: var(--stop); }
+.tc-ay1-bp-noktalar i[data-bu] { box-shadow: 0 0 0 var(--cizgi) var(--ink); }
+.tc-ay1-bp-is[data-ayni-rota] { border-style: dashed; border-color: var(--hazard); }
+.tc-ay1-bp-is[data-yer="yan"] .tc-ay1-bp-is-alt > :not(.tc-ay1-bp-is-durum) { display: none; }
+button.tc-ay1-bp-bas { min-block-size: var(--dokunma); padding: 0; border: 0; background: none; font: inherit; text-align: start; cursor: pointer; }
+.tc-ay1-bp-adim-durum { flex: 0 1 auto; }
+.tc-ay1-bp-adim[data-ekranda] { background: color-mix(in srgb, var(--hazard) 12%, var(--panel2)); }
+
 /* rota adımı: Op no, ad, durum tek satırda */
 .tc-ay1-bp-adim[data-ton="tamam"] { --c: var(--run); }
 .tc-ay1-bp-adim[data-ton="uyari"] { --c: var(--hazard); }
 .tc-ay1-bp-adim[data-ton="hata"] { --c: var(--stop); }
 .tc-ay1-bp-adim b { flex: none; font-family: var(--font-mono); }
 .tc-ay1-bp-adim button > span { flex: 1 1 auto; }
-.tc-ay1-bp-adim small { flex: none; color: var(--muted); font-size: var(--yazi-xs); }
+.tc-ay1-bp-adim small { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: var(--yazi-xs); }
+/* Arayüz bakışı 4152-2: komşu kartın yazısı kartından taşıp ortadakine binmez; ortadaki kart opak ve üstte. */
+.tc-ay1-bp-oge > button { overflow: hidden; }
+.tc-ay1-bp-oge[data-yer="bu"] { position: relative; z-index: 1; }
+.tc-ay1-bp-adim-durum { min-width: 0; overflow: hidden; }
 .tc-ay1-bp-adim[aria-current="step"] { border-color: var(--hazard); }
 
 /* proje bilgileri: önceki iş şeridinin sığdırması (Parcalar useYaziSigdir). Etiket kesilmez; kod bölünmez, ad küçülüp satıra iner;
@@ -115,3 +156,9 @@
   .tc-ay1-bp-satir { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "bas gez" "orta orta"; row-gap: var(--b-1); padding: var(--b-1) var(--b-2); }
   .tc-ay1-bp-bas { grid-area: bas; } .tc-ay1-bp-gez { grid-area: gez; } .tc-ay1-bp-orta { grid-area: orta; justify-content: flex-start; }
 }
+
+/* 4152: Bilgiler penceresindeki bildirim satırları; dokunulabilen satır düğmedir, renk uyarının tonundan. */
+button.tc-ay1-not { inline-size: 100%; border: 0; font: inherit; text-align: start; cursor: pointer; }
+.tc-ay1-not[data-durum="durdu"] { background: color-mix(in srgb, var(--stop) 14%, var(--panel2)); }
+.tc-ay1-not[data-durum="durakli"] { background: color-mix(in srgb, var(--hold) 14%, var(--panel2)); }
+.tc-ay1-not[data-durum="sirada"] { background: color-mix(in srgb, var(--idle) 14%, var(--panel2)); }

@@ -1332,7 +1332,7 @@ button.tc-ay1-yer { font: inherit; color: inherit; text-align: start; cursor: po
 .tc-ay1-dar .tc-ay1-mobil-ust .tc-ay1-istasyon .tc-ay1-istasyon-makine { display: inline-flex; align-items: center; gap: var(--b-1); font-size: var(--yazi-s); }
 /* 3353: geniş düzende iki sütun da kaymadan sığar. Izgaranın boyu sorgulanır: kısa pencerede sol sütunda tuşlar ve durum düğmeleri
    alçalır, sağda araç çubuğu kendi içinde kaymak yerine yan yana ikinci sütuna geçer. */
-.tc-ay1-genis:has(> :is(.tc-ra, .tc-ay1-ds)) > .tc-ay1-izgara { container: tc-izgara / size; }
+.tc-ay1-genis:has(> :is(.tc-ra, .tc-ay1-ds, .tc-ay1-bp)) > .tc-ay1-izgara { container: tc-izgara / size; }
 .tc-ay1-genis .tc-ay1-resim .tc-ay5-araclar {
   --tc-arac-boy: var(--dokunma);
   display: grid; grid-auto-flow: column; grid-template-rows: repeat(auto-fill, var(--tc-arac-boy)); grid-auto-columns: var(--dokunma);
@@ -1375,7 +1375,7 @@ button.tc-ay1-yer { font: inherit; color: inherit; text-align: start; cursor: po
 /* Kısa pencerede üst bölümler de alçalır: durum şeridinde kalan adet yazısı gizlenir (sayaçta da yazar), bölümler arası daralır.
    Şerit kartlarında makine satırı kalır: istasyonun işleri başka makinede olabilir. */
 @media (max-height: 800px) {
-  .tc-ay1-genis:has(> :is(.tc-ra, .tc-ay1-ds)) { gap: var(--b-3); }
+  .tc-ay1-genis:has(> :is(.tc-ra, .tc-ay1-ds, .tc-ay1-bp)) { gap: var(--b-3); }
   .tc-ay1-genis > .tc-ay1-ds { min-block-size: var(--dokunma); padding-block: var(--b-1); }
   .tc-ay1-genis > .tc-ay1-ds .tc-ay1-ds-adet small { display: none; }
   /* Acil etiketi iş satırının üstünde ayrı sıra açmaz, alanların solunda durur. */

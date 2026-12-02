@@ -169,14 +169,27 @@ export function NumuneSeridi({ girdi }: { girdi: SeritGirdisi }) {
   );
 }
 
+// 4152: genişte numune planı üstteki Bildirimler satırında kural başına bir bildirimdir ("İlk parça · Sırası gelmedi").
+const SERIT_TONU: Readonly<Record<SeritDurumu, TerminalUyarisi['ton']>> = {
+  kalitede: 'sirada', zamani: 'ayar', red: 'durdu', tamam: 'sirada', siradaki: 'sirada', bekliyor: 'sirada',
+};
+export function numuneBildirimleri(girdi: SeritGirdisi): TerminalUyarisi[] {
+  return numuneSeridi(girdi).map((p) => {
+    const ilerleme = p.ilerleme && (p.durum === 'siradaki' || p.durum === 'bekliyor') ? cizgiMetni(p.ilerleme, p.durum) : p.metin;
+    return { anahtar: `numune-plan:${p.id}`, simge: SERIT_GORUNUMU[p.durum].simge, metin: `${p.etiket} · ${ilerleme}`, ton: SERIT_TONU[p.durum] };
+  });
+}
+
+const cizgiMetni = (i: SeritIlerlemesi, durum: SeritDurumu): string => (durum === 'zamani' || durum === 'kalitede'
+  ? (durum === 'kalitede' ? 'Numune kalitede' : 'Numune zamanı')
+  : i.hedef !== null ? `Sıradaki numune ${String(i.hedef)}. parça · ${String(i.kalan)} parça kaldı` : `Sıradaki numune ${String(i.kalan)} dk sonra`);
+
 // Numuneye yaklaşma (664): sol uç önceki numune, sağ uç sıradaki; işaret şimdiki parçadır. Son onda birde ve zamanı gelince renk değişir.
 // Çizgiler ölçeksiz kalınlıktadır: çizgi genişliğe uzar, kalınlığı değişmez.
 function NumuneCizgisi({ i, durum }: { i: SeritIlerlemesi; durum: SeritDurumu }) {
   const x = Math.round(i.oran * 1000) / 10;
   const dolu = durum === 'zamani' || durum === 'kalitede';
-  const metin = dolu
-    ? (durum === 'kalitede' ? 'Numune kalitede' : 'Numune zamanı')
-    : i.hedef !== null ? `Sıradaki numune ${i.hedef}. parça · ${i.kalan} parça kaldı` : `Sıradaki numune ${i.kalan} dk sonra`;
+  const metin = cizgiMetni(i, durum);
   return (
     <span className="tc-ay1-numune-cizgi" data-yakin={!dolu && i.oran >= 0.9 ? '' : undefined} data-dolu={dolu ? '' : undefined}>
       <svg viewBox="0 0 100 10" preserveAspectRatio="none" role="img" aria-label={metin}>
