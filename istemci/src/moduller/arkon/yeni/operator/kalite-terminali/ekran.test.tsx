@@ -305,4 +305,58 @@ describe('kalite terminali formu (2196-2 a)', () => {
     await waitFor(() => expect(kapKaydir).toHaveBeenCalledWith({ top: 120 }));
     expect(sayfa).not.toHaveBeenCalled();
   });
+
+  it('tuş takımı açıkken çubukta iki düğme: "N eksik" (Eksiğe git) ve "Özete geç"; uzun açıklama yalnız ekran okuyucuda', async () => {
+    await akisAc();
+    fireEvent.click(screen.getByRole('button', { name: /Çap: boş/ }));
+    const eksik = screen.getByRole('button', { name: 'Eksiğe git: 5 eksik' });
+    expect(eksik.textContent).toBe('5 eksik');
+    expect(screen.getByRole('status').className).toBe('tc-gizli-etiket');
+    const cubuk = eksik.closest('.tc-kt-akis-alt')!;
+    expect(cubuk.querySelector('.tc-kt-bosluk')).toBeNull();
+    expect([...cubuk.querySelectorAll('button')].map((d) => d.textContent)).toEqual(['5 eksik', 'Özete geç']);
+  });
+
+  it('eksik yokken tuş takımı açık çubukta yalnız "Özete geç" vardır', async () => {
+    await akisAc();
+    fireEvent.click(vardiya('1'));
+    for (const y of screen.getAllByRole('radiogroup', { name: /Tezgah temiz|Takım ömrü uygun/ })) fireEvent.click(within(y).getByRole('radio', { name: /Evet/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Çap: boş/ }));
+    tus('Çap', '7');
+    fireEvent.click(screen.getByRole('button', { name: /Boy: boş/ }));
+    tus('Boy', '8');
+    const cubuk = screen.getByRole('button', { name: /Özete geç/ }).closest('.tc-kt-akis-alt')!;
+    expect([...cubuk.querySelectorAll('button')].map((d) => d.textContent)).toEqual(['Özete geç']);
+  });
+
+  it('tuş takımı açıkken Eksiğe git: ilk eksik sayı alanıysa onun tuş takımı açılır ve yeniden görünür kılınır', async () => {
+    const { gorunur } = yerlesim(400, 700);
+    await akisAc();
+    fireEvent.click(vardiya('1'));
+    for (const y of screen.getAllByRole('radiogroup', { name: /Tezgah temiz|Takım ömrü uygun/ })) fireEvent.click(within(y).getByRole('radio', { name: /Evet/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Boy: boş/ }));
+    await waitFor(() => expect(gorunur).toHaveBeenCalledTimes(1));
+    fireEvent.click(screen.getByRole('button', { name: 'Eksiğe git: 2 eksik' }));
+    expect(screen.getByRole('group', { name: 'Çap tuşları' })).toBeTruthy();
+    await waitFor(() => expect(gorunur.mock.contexts.at(-1)).toBe(screen.getByRole('group', { name: 'Çap tuşları' })));
+    gorunur.mockClear();
+    fireEvent.click(screen.getByRole('button', { name: 'Eksiğe git: 2 eksik' }));
+    await waitFor(() => expect(gorunur).toHaveBeenCalledWith({ block: 'nearest' }));
+  });
+
+  it('tuş takımı açıkken Eksiğe git: ilk eksik sayı alanı değilse tuş takımı kapanır, sonra bölüme gidilir', async () => {
+    const { gorunur } = yerlesim(400, 700);
+    await akisAc();
+    fireEvent.click(screen.getByRole('button', { name: /Boy: boş/ }));
+    gorunur.mockClear();
+    const sikisikken: boolean[] = [];
+    gorunur.mockImplementation(() => { sikisikken.push(document.querySelector('.tc-kt-akis-alt')?.hasAttribute('data-sikisik') ?? true); });
+    fireEvent.click(screen.getByRole('button', { name: 'Eksiğe git: 5 eksik' }));
+    expect(screen.queryAllByRole('group', { name: /tuşları$/ })).toHaveLength(0);
+    await waitFor(() => expect(gorunur).toHaveBeenCalledWith({ block: 'start', behavior: 'smooth' }));
+    // Bölüme kaydırma, çubuk iki satıra döndükten sonra olur; sıkışık çubukla ölçülen kaydırma hedefi kaydırır.
+    expect(sikisikken).toEqual([false]);
+    expect(gorunur.mock.contexts.at(-1)).toBe(screen.getByRole('region', { name: 'Genel' }));
+    expect(bolumTusu(/Genel/).getAttribute('aria-current')).toBe('step');
+  });
 });

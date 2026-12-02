@@ -182,8 +182,9 @@
 }
 .tc-kt-akis-yan .tc-kt-akis-eksik { flex: none; white-space: nowrap; }
 .tc-kt-akis-oge[data-tur="alan"] .tc-kt-deger > small { display: none; }
-/* 4060-3-3: tuş takımı açıkken çubuk tek satır; eksik metni tek satıra kısalır, düğmeler yan yana kalır. */
+/* 4060-3-3: tuş takımı açıkken çubuk tek satırda iki eşit düğme; yazı sığmazsa kısalır, taşmaz. */
 .tc-kt-akis-alt[data-sikisik] { flex-wrap: nowrap; }
-.tc-kt-akis-alt[data-sikisik] > .tc-kt-akis-eksik { flex: 1 1 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.tc-kt-akis-alt[data-sikisik] > .tc-kt-bosluk { display: none; }
-.tc-kt-akis-alt[data-sikisik] > button { flex: none; }
+.tc-kt-akis-alt[data-sikisik] > button { flex: 1 1 0; min-width: 0; white-space: nowrap; }
+/* Eksik sayısı hiç kısalmaz; sığmazsa "Özete geç" yazısı kısalır. */
+.tc-kt-akis-alt[data-sikisik] > .tc-kt-eksik-tus { min-width: max-content; }
+.tc-kt-kisalir { min-width: 0; overflow: hidden; text-overflow: ellipsis; }

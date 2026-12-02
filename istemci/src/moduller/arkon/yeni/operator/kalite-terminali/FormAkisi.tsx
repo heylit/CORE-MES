@@ -18,6 +18,9 @@ export function FormAkisi({ adimlar, icerik, degistir, bitir }: {
   const kutular = useRef<(HTMLElement | null)[]>([]);
   const ogeler = useRef(new Map<string, HTMLElement | null>());
   const cubuk = useRef<HTMLDivElement | null>(null);
+  // Aynı tuş takımı yeniden görünür kılınsın diye (Eksiğe git o alana dönerken) sayaç.
+  const [yeniden, yenidenYaz] = useState(0);
+  const [gidilecek, gidilecekYaz] = useState<{ n: number; sayac: number } | null>(null);
   // Açılan tuş takımı görünür yere kayar; alttaki yapışık çubuğun örttüğü satırlar da görünsün diye ek kaydırma kurallardadır (tusKaydirmasi).
   useEffect(() => {
     const tuslar = sayi ? ogeler.current.get(sayi)?.querySelector<HTMLElement>('.tc-kt-tuslar') : null;
@@ -30,12 +33,27 @@ export function FormAkisi({ adimlar, icerik, degistir, bitir }: {
     const kapUst = kap === document.scrollingElement || kap === document.documentElement ? 0 : kap.getBoundingClientRect().top;
     const fark = tusKaydirmasi(tus.top, tus.bottom, alt.getBoundingClientRect().top, parseFloat(getComputedStyle(alt).paddingBlockStart) || 0, kapUst);
     if (fark !== 0) kap.scrollBy?.({ top: fark });
-  }, [sayi]);
+  }, [sayi, yeniden]);
   const git = (n: number) => {
     etkinYaz(n);
     kutular.current[n]?.scrollIntoView?.({ block: 'start', behavior: 'smooth' });
   };
   const ilkEksik: AkisEksigi | undefined = eksikler[0];
+  // Eksiğe git: ilk eksik bir sayı alanıysa onun tuş takımı açılır ve görünür kılınır; değilse tuş takımı kapanır, bölüme gidilir.
+  const eksigeGit = (e: AkisEksigi) => {
+    etkinYaz(e.bolumSira);
+    if (e.adim.tur === 'alan' && e.adim.alan.tur === 'sayi') {
+      sayiYaz(e.adim.anahtar);
+      yenidenYaz((n) => n + 1);
+      return;
+    }
+    // Tuş takımı kapanınca çubuk iki satıra döner; bölüme kaydırma yerleşim güncellendikten sonra yapılır (aşağıdaki etki).
+    sayiYaz(null);
+    gidilecekYaz({ n: e.bolumSira, sayac: Date.now() });
+  };
+  useEffect(() => {
+    if (gidilecek) git(gidilecek.n);
+  }, [gidilecek]);
   return (
     <div className="tc-kt-akis">
       <nav className="tc-kt-akis-yan" aria-label="Form bölümleri">
@@ -71,16 +89,21 @@ export function FormAkisi({ adimlar, icerik, degistir, bitir }: {
             ))}
           </section>
         ))}
-        {/* Tuş takımı açıkken çubuk tek satıra iner: kısa ekranda tuş takımı ile çubuk birlikte sığsın. */}
+        {/* Tuş takımı açıkken çubuk tek satırda iki eşit düğmedir ("N eksik", "Özete geç"): kısa ve dar ekranda tuş takımıyla birlikte sığsın.
+            Uzun eksik açıklaması o sırada yalnız ekran okuyucuya kalır. */}
         <div className="tc-kt-onay tc-kt-akis-alt" ref={cubuk} data-sikisik={sayi ? '' : undefined}>
           {ilkEksik ? (
             <>
-              <small className="tc-kt-akis-eksik" role="status">{eksikler.length} eksik · {ilkEksik.adim.baslik}: {ilkEksik.adim.tur === 'madde' ? `${ilkEksik.adim.metin} · ` : ''}{ilkEksik.metin}</small>
-              <Dugme simge="alert" onClick={() => git(ilkEksik.bolumSira)}>Eksiğe git</Dugme>
+              <small className={sayi ? 'tc-gizli-etiket' : 'tc-kt-akis-eksik'} role="status">
+                {eksikler.length} eksik · {ilkEksik.adim.baslik}: {ilkEksik.adim.tur === 'madde' ? `${ilkEksik.adim.metin} · ` : ''}{ilkEksik.metin}
+              </small>
+              {sayi ? (
+                <Dugme simge="alert" className="tc-kt-eksik-tus" aria-label={`Eksiğe git: ${String(eksikler.length)} eksik`} onClick={() => eksigeGit(ilkEksik)}>{eksikler.length} eksik</Dugme>
+              ) : <Dugme simge="alert" onClick={() => eksigeGit(ilkEksik)}>Eksiğe git</Dugme>}
             </>
           ) : null}
-          <span className="tc-kt-bosluk" />
-          <Dugme tur="birincil" {...(sayi ? {} : { boyut: 'ana' as const })} simge="check" disabled={!!ilkEksik} onClick={bitir}>Özete geç</Dugme>
+          {sayi ? null : <span className="tc-kt-bosluk" />}
+          <Dugme tur="birincil" {...(sayi ? {} : { boyut: 'ana' as const })} simge="check" disabled={!!ilkEksik} onClick={bitir}><span className="tc-kt-kisalir">Özete geç</span></Dugme>
         </div>
       </div>
     </div>
