@@ -4,7 +4,7 @@ import { projeKoduSemasi, statuYazGovdesi } from '#paylasilan/sozlesme/projeler.
 import {
   BITTI_GERCEK_BITIS, FIRMA_PASIF, FIRMA_SIPARISTEN, FIRMA_YOK, GERCEK_BASLANGIC_GEREKLI, GERCEK_SIRASI, PROJE_KAPALI, SERBEST_STATU_KAPALI,
   BASLANGIC_TERMINDEN_SONRA, KAPALI_BAGLANMAZ, SIPARISSIZ_BAGLANMAZ, SIPARIS_ONAYSIZ, STATU_ETKIN_DEGIL, acilisBitisi, bitisBaglaReddi, STATU_YOK, TABAN_AYNI, aramaKalibi, butce, firmaReddi, gorevDurumuDuzelt, oncekiDonguVarMi,
-  ADIM_EN_COK, hedefYerleri, projeAcikReddi, projeIlerlemesi, siparisFirmasiReddi, siparisReddi, statuReddi, tabanReddi, YENIDEN_ACMA_GEREKCESI, yenidenAcmaMi, yenidenAcmaReddi,
+  ADIM_EN_COK, ROLDE_DEGIL, gorevAtamasiCoz, rolKisiReddi, hedefYerleri, projeAcikReddi, projeIlerlemesi, siparisFirmasiReddi, siparisReddi, statuReddi, tabanReddi, YENIDEN_ACMA_GEREKCESI, yenidenAcmaMi, yenidenAcmaReddi,
 } from './kurallar.ts';
 import {
   APQP_DURDU, DUR_ACIKLAMA, GECISTE_SART_YOK, KAPI_KARARI_YOK, KAPI_VERILMIS, ONCEKI_KAPI_GECILMEDI, SARTLI_ACIKLAMA, SARTLI_SART, SONRAKI_KAPI_GECERLI,
@@ -249,5 +249,22 @@ describe('APQP kapı şartı kuralları (4025, saf)', () => {
     assert.deepEqual(oncekiAcikSartlar(kapilar, 3, 'sartli').map((x) => x.n), [1, 4]);
     assert.deepEqual(oncekiAcikSartlar(kapilar, 3, 'dur'), []);
     assert.deepEqual(oncekiAcikSartlar(kapilar, 1, 'gec'), []);
+  });
+});
+
+describe('4141 a şablonda rol ve rolden kişi', () => {
+  test('kişi varsa görev kişiye, rol üstlenilen rol; kişi yoksa rol havuzu; kontrol kişisi varsa kontrol rolü yazılmaz', () => {
+    assert.deepEqual(gorevAtamasiCoz({ yapanKisiId: 7, yapanRolId: 3, kontrolKisiId: 8, kontrolRolId: 4 }),
+      { sorumluKisiId: 7, yapanRolId: null, ustlenilenRolId: 3, kontrolKisiId: 8, kontrolRolId: null });
+    assert.deepEqual(gorevAtamasiCoz({ yapanKisiId: null, yapanRolId: 3, kontrolKisiId: null, kontrolRolId: 4 }),
+      { sorumluKisiId: null, yapanRolId: 3, ustlenilenRolId: null, kontrolKisiId: null, kontrolRolId: 4 });
+    assert.deepEqual(gorevAtamasiCoz({ yapanKisiId: 7, yapanRolId: null, kontrolKisiId: null, kontrolRolId: null }),
+      { sorumluKisiId: 7, yapanRolId: null, ustlenilenRolId: null, kontrolKisiId: null, kontrolRolId: null });
+  });
+  test('rol ve kişi birlikteyse kişi rolde olmalı; biri boşsa denetlenmez', () => {
+    assert.equal(rolKisiReddi(7, 3, new Set([7])), null);
+    assert.equal(rolKisiReddi(9, 3, new Set([7])), ROLDE_DEGIL);
+    assert.equal(rolKisiReddi(9, null, new Set()), null);
+    assert.equal(rolKisiReddi(null, 3, new Set()), null);
   });
 });

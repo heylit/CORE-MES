@@ -5,26 +5,28 @@ import type { DagitCevabi, DagitGovdesi, DagitimCevabi, DagitimSatiri } from '#p
 import { Dugme, DurumKutusu, Girdi, IsaretKutusu, Kart, Rozet, Secim } from '../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { anahtarlar } from './anahtarlar.ts';
-import { AtamaSecimi, YAPAN_IPUCU, atamaCoz, atamaDegeri, useAtamaSecenekleri } from './Atama.tsx';
+import { BOS_ROL_KISI, RolKisiSecimi, rolKisiBos, rolKisiCoz, rolKisiDegeri, useRolKisiSecenekleri } from './Atama.tsx';
+import type { RolKisi, RolKisiAdlari } from './Atama.tsx';
 import { SIKLIK_METNI, siklik, useHazirlikMaddeleri } from './hazirlik-maddeleri.ts';
 import { EksikEmirGorevleri } from './ProjeHazirlik.tsx';
 import { useIstekKimligi } from './komut.ts';
 import './projeler.css';
 
-// Satırın ekranda düzenlenen hâli; atama seçicideki "k:<id>" / "r:<id>" değeridir.
-interface Duzen { dahil: boolean; yapan: string; kontrol: string; planBitis: string; kanitZorunlu: boolean }
-interface Ozel { anahtar: number; ad: string; yapan: string; kontrol: string; planBitis: string; kanitZorunlu: boolean }
+// Satırın ekranda düzenlenen hâli; yapan ve kontrol eden rol ve (isteğe bağlı) o rolden kişidir (4141 a).
+interface Duzen { dahil: boolean; yapan: RolKisi; kontrol: RolKisi; planBitis: string; kanitZorunlu: boolean }
+interface Ozel { anahtar: number; ad: string; yapan: RolKisi; kontrol: RolKisi; planBitis: string; kanitZorunlu: boolean }
+const ADSIZ: RolKisiAdlari = { rol: null, kisi: null };
 
 const ilkDuzen = (s: DagitimSatiri): Duzen => ({
   dahil: true,
-  yapan: atamaDegeri({ kisiId: s.yapanKisiId, rolId: s.yapanRolId }),
-  kontrol: atamaDegeri({ kisiId: s.kontrolKisiId, rolId: s.kontrolRolId }),
+  yapan: rolKisiDegeri(s.yapanKisiId, s.yapanRolId),
+  kontrol: rolKisiDegeri(s.kontrolKisiId, s.kontrolRolId),
   planBitis: s.planBitis,
   kanitZorunlu: s.kanitZorunlu,
 });
-const atamaAlanlari = (yapan: string, kontrol: string) => {
-  const y = atamaCoz(yapan);
-  const k = atamaCoz(kontrol);
+const atamaAlanlari = (yapan: RolKisi, kontrol: RolKisi) => {
+  const y = rolKisiCoz(yapan);
+  const k = rolKisiCoz(kontrol);
   return { yapanKisiId: y.kisiId, yapanRolId: y.rolId, kontrolKisiId: k.kisiId, kontrolRolId: k.rolId };
 };
 
@@ -50,7 +52,7 @@ export function GorevDagit() {
   const yonlendir = useNavigate();
   const istemci = useQueryClient();
   const kimlik = useIstekKimligi();
-  const atama = useAtamaSecenekleri();
+  const atama = useRolKisiSecenekleri();
   const maddeler = useHazirlikMaddeleri().data?.maddeler;
   const [duzen, duzenYaz] = useState<Map<number, Duzen>>(new Map());
   const [ozel, ozelYaz] = useState<Ozel[]>([]);
@@ -86,7 +88,7 @@ export function GorevDagit() {
     ozelYaz((l) => l.map((o) => (o.anahtar === anahtar ? { ...o, ...parca } : o)));
   };
   const ozelEkle = () => {
-    ozelYaz((l) => [...l, { anahtar: sayac, ad: '', yapan: '', kontrol: '', planBitis: d.satirlar[0]?.planBitis ?? '', kanitZorunlu: false }]);
+    ozelYaz((l) => [...l, { anahtar: sayac, ad: '', yapan: BOS_ROL_KISI, kontrol: BOS_ROL_KISI, planBitis: d.satirlar[0]?.planBitis ?? '', kanitZorunlu: false }]);
     sayacYaz((n) => n + 1);
   };
 
@@ -159,21 +161,15 @@ export function GorevDagit() {
                       </div>
                       {x.dahil && (
                         <div className="tc-prj-dagit-alanlar">
-                          <AtamaSecimi
-                            etiket="Yapan" deger={x.yapan} ad={null} secenekler={atama.secenekler} hata={atama.hata} bos="Atanmadı"
-                            degistir={(y) => { degistir(s, { yapan: y }); }}
-                          />
-                          <AtamaSecimi
-                            etiket="Kontrol eden" deger={x.kontrol} ad={null} secenekler={atama.secenekler} hata={undefined} bos="Kontrol yok"
-                            degistir={(y) => { degistir(s, { kontrol: y }); }}
-                          />
+                          <RolKisiSecimi tur="yapan" deger={x.yapan} adlar={ADSIZ} veri={atama} degistir={(y) => { degistir(s, { yapan: y }); }} />
+                          <RolKisiSecimi tur="kontrol" deger={x.kontrol} adlar={ADSIZ} veri={atama} degistir={(y) => { degistir(s, { kontrol: y }); }} />
                           {s.hazirlikMaddesi === null
                             ? <Girdi etiket="Bitiş" type="date" required value={x.planBitis} onChange={(e) => { degistir(s, { planBitis: e.target.value }); }} />
                             : <Girdi etiket="Bitiş" value="Emrin tarihine göre" disabled />}
                           <IsaretKutusu etiket="Kanıt ister" checked={x.kanitZorunlu} onChange={(e) => { degistir(s, { kanitZorunlu: e.target.checked }); }} />
                         </div>
                       )}
-                      {x.dahil && x.yapan === '' && <p className="tc-prj-soluk" role="note">{ATANMADI}</p>}
+                      {x.dahil && rolKisiBos(x.yapan) && <p className="tc-prj-soluk" role="note">{ATANMADI}</p>}
                     </li>
                   );
                 })}
@@ -187,19 +183,13 @@ export function GorevDagit() {
                 <li key={o.anahtar} className="tc-prj-dagit-satir">
                   <div className="tc-prj-dagit-alanlar">
                     <Girdi etiket="Görev adı" required maxLength={200} value={o.ad} onChange={(e) => { ozelDegistir(o.anahtar, { ad: e.target.value }); }} />
-                    <AtamaSecimi
-                      etiket="Yapan" deger={o.yapan} ad={null} secenekler={atama.secenekler} hata={atama.hata} bos="Atanmadı" ipucu={YAPAN_IPUCU}
-                      degistir={(y) => { ozelDegistir(o.anahtar, { yapan: y }); }}
-                    />
-                    <AtamaSecimi
-                      etiket="Kontrol eden" deger={o.kontrol} ad={null} secenekler={atama.secenekler} hata={undefined} bos="Kontrol yok"
-                      degistir={(y) => { ozelDegistir(o.anahtar, { kontrol: y }); }}
-                    />
+                    <RolKisiSecimi tur="yapan" deger={o.yapan} adlar={ADSIZ} veri={atama} degistir={(y) => { ozelDegistir(o.anahtar, { yapan: y }); }} />
+                    <RolKisiSecimi tur="kontrol" deger={o.kontrol} adlar={ADSIZ} veri={atama} degistir={(y) => { ozelDegistir(o.anahtar, { kontrol: y }); }} />
                     <Girdi etiket="Bitiş" type="date" required value={o.planBitis} onChange={(e) => { ozelDegistir(o.anahtar, { planBitis: e.target.value }); }} />
                     <IsaretKutusu etiket="Kanıt ister" checked={o.kanitZorunlu} onChange={(e) => { ozelDegistir(o.anahtar, { kanitZorunlu: e.target.checked }); }} />
                   </div>
                   <div className="tc-prj-gorunum tc-prj-dagit-alt">
-                    <span className="tc-prj-soluk" role="note">{o.yapan === '' ? ATANMADI : ''}</span>
+                    <span className="tc-prj-soluk" role="note">{rolKisiBos(o.yapan) ? ATANMADI : ''}</span>
                     <Dugme simge="trash" aria-label={`${o.ad === '' ? 'Adsız görev' : o.ad}: kaldır`} onClick={() => { ozelYaz((l) => l.filter((z) => z.anahtar !== o.anahtar)); }}>Kaldır</Dugme>
                   </div>
                 </li>

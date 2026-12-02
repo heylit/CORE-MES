@@ -4,9 +4,9 @@ import { kisitKorumali } from '#cekirdek/kisit.ts';
 import type { DagitCevabi, DagitilmamisCevabi, DagitimCevabi, DagitimSatiri, DagitVerisi } from '#paylasilan/sozlesme/projeler.ts';
 import { acilacakYerler, hazirlikGorevleriAc } from './hazirlik-gorevleri.ts';
 import type { HazirlikHedefi, HazirlikMaddeBilgisi } from './hazirlik-gorevleri.ts';
-import { PROJE_YOK, sablonTarihleri } from './kurallar.ts';
+import { PROJE_YOK, gorevAtamasiCoz, sablonTarihleri } from './kurallar.ts';
 import type { KalemSuzgeci } from './kurallar.ts';
-import { YONETIM_KISITLARI, atamaBildir, projeKilitle, sablonUygula, secilenSablon } from './servis.ts';
+import { YONETIM_KISITLARI, atamaBildir, rolKisiDenetle, projeKilitle, sablonUygula, secilenSablon } from './servis.ts';
 import type { SatirDuzeni } from './servis.ts';
 import * as sorgular from './sorgular.ts';
 
@@ -70,6 +70,7 @@ export async function dagitimOnizleme(db: Db, projeId: number, sablonId: number 
 export async function dagit(db: Db, kisiId: number, projeId: number, g: DagitVerisi): Promise<DagitCevabi> {
   await projeKilitle(db, projeId, true);
   if (g.sablonId === null && g.ozel.length === 0) throw dogrulama(DAGITILACAK_YOK);
+  await rolKisiDenetle(db, [...(g.satirlar ?? []), ...g.ozel], 'satirlar');
   let projeGorevi = 0;
   const atamalar: { sorumluKisiId: number | null; yapanRolId: number | null }[] = [];
   let hazirlikGorevi = 0;
@@ -98,12 +99,11 @@ export async function dagit(db: Db, kisiId: number, projeId: number, g: DagitVer
   const bugun = g.ozel.length === 0 ? '' : await sorgular.bugun(db);
   for (const o of g.ozel) {
     const id = await kisitKorumali(YONETIM_KISITLARI, () => sorgular.gorevEkle(db, projeId, {
-      kilometreTasiId: null, ad: o.ad, aciklama: null, sorumluKisiId: o.yapanKisiId, planBaslangic: bugun < o.planBitis ? bugun : o.planBitis, planBitis: o.planBitis,
-      oncekiGorevId: null, asama: null, yapanRolId: o.yapanRolId, kontrolKisiId: o.kontrolKisiId, kontrolRolId: o.kontrolRolId,
-      yedekKontrolKisiId: null, yedekKontrolRolId: null, kanitZorunlu: o.kanitZorunlu,
+      kilometreTasiId: null, ad: o.ad, aciklama: null, planBaslangic: bugun < o.planBitis ? bugun : o.planBitis, planBitis: o.planBitis,
+      oncekiGorevId: null, asama: null, ...gorevAtamasiCoz(o), yedekKontrolKisiId: null, yedekKontrolRolId: null, kanitZorunlu: o.kanitZorunlu,
     }, kisiId));
     if (id > 0) projeGorevi += 1;
-    atamalar.push({ sorumluKisiId: o.yapanKisiId, yapanRolId: o.yapanRolId });
+    atamalar.push({ sorumluKisiId: o.yapanKisiId, yapanRolId: o.yapanKisiId === null ? o.yapanRolId : null });
   }
   await atamaBildir(db, projeId, atamalar, kisiId);
   return { projeGorevi, hazirlikGorevi };

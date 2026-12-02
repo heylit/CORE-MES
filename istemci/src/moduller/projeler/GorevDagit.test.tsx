@@ -39,7 +39,7 @@ function sunucuKur(ilk: DagitimCevabi) {
     cagrilar.push({ yontem, yol, govde: typeof ayar?.body === 'string' ? JSON.parse(ayar.body) : undefined, kimlik: new Headers(ayar?.headers).get(ISTEK_KIMLIGI_BASLIGI) });
     if (yol === '/oturum') return json(200, { kullanici: PLANLAMA } satisfies OturumCevabi);
     if (yol === '/projeler/sorumlu-secenekleri') return json(200, { kisiler: [{ id: 8, ad: 'Deneme Kalite' }] });
-    if (yol === '/projeler/rol-secenekleri') return json(200, { roller: [{ id: 5, ad: 'Planlama' }] });
+    if (yol === '/projeler/rol-secenekleri') return json(200, { roller: [{ id: 5, ad: 'Planlama', kisiler: [8] }] });
     if (yontem === 'GET' && yol.startsWith('/projeler/4/dagitim')) return json(200, ilk);
     if (yol === '/hazirlik-matrisi?projeId=4') {
       return json(200, { proje: { id: 4, kod: 'ORN-PRJ-1', ad: 'Deneme', durum: 'aktif' }, dagitir: true, gerekmezYazar: true, maddeler: [], gorevler: [], gerekmezler: [],
@@ -85,8 +85,10 @@ describe('3458-2 a Görevleri dağıt', () => {
     fireEvent.click(within(liste).getByRole('checkbox', { name: 'Başlangıç toplantısı' }));
     expect(screen.getByText('2/3 dağıtılacak')).toBeTruthy();
     const ikinci = within(liste).getAllByRole('listitem')[1]!;
-    await waitFor(() => { expect(within(ikinci).getAllByRole('option', { name: 'Kişi: Deneme Kalite' }).length).toBeGreaterThan(0); });
-    fireEvent.change(within(ikinci).getByLabelText('Kontrol eden'), { target: { value: 'k:8' } });
+    await waitFor(() => { expect(within(ikinci).getAllByRole('option', { name: 'Deneme Kalite' }).length).toBeGreaterThan(0); });
+    // 4141 a: satırın rolü kalır, o rolden kişi de seçilir.
+    fireEvent.change(within(ikinci).getByLabelText(/^Yapan kişi/), { target: { value: '8' } });
+    fireEvent.change(within(ikinci).getByLabelText(/^Kontrol eden kişi/), { target: { value: '8' } });
     fireEvent.change(within(ikinci).getByLabelText(/^Bitiş/), { target: { value: '2026-12-10' } });
 
     fireEvent.click(screen.getByRole('button', { name: 'Bu işe özel görev ekle' }));
@@ -104,7 +106,7 @@ describe('3458-2 a Görevleri dağıt', () => {
       sablonId: 2,
       satirlar: [
         { kalemId: 1, dahil: false },
-        { kalemId: 2, dahil: true, yapanRolId: 5, kontrolKisiId: 8, kontrolRolId: null, planBitis: '2026-12-10', kanitZorunlu: true },
+        { kalemId: 2, dahil: true, yapanRolId: 5, yapanKisiId: 8, kontrolKisiId: 8, kontrolRolId: null, planBitis: '2026-12-10', kanitZorunlu: true },
         { kalemId: 3, dahil: true, yapanRolId: 5 },
       ],
       ozel: [{ ad: 'Müşteri ile ölçü teyidi', yapanKisiId: null, yapanRolId: null, planBitis: '2026-12-02', kanitZorunlu: false }],

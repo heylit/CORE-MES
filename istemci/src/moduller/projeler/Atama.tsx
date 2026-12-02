@@ -41,3 +41,79 @@ export function AtamaSecimi({ etiket, deger, ad, secenekler, hata, bos, ipucu, k
     />
   );
 }
+
+// 4141 a: yapan ve kontrol eden iki alandır: rol ve (isteğe bağlı) o rolden kişi. Kişi varsa görev kişiye gider; kişi geri çevirirse
+// görev rolün havuzuna düşer. Kontrol eden kişi seçiliyse kontrolü yalnız o yapar. Değerler kimliğin metnidir; boş = seçilmedi.
+export interface RolKisi { rol: string; kisi: string }
+export const BOS_ROL_KISI: RolKisi = { rol: '', kisi: '' };
+export const rolKisiDegeri = (kisiId: number | null, rolId: number | null): RolKisi => ({
+  rol: rolId === null ? '' : String(rolId), kisi: kisiId === null ? '' : String(kisiId),
+});
+export const rolKisiCoz = (d: RolKisi): Atama => ({ kisiId: d.kisi === '' ? null : Number(d.kisi), rolId: d.rol === '' ? null : Number(d.rol) });
+export const rolKisiBos = (d: RolKisi): boolean => d.rol === '' && d.kisi === '';
+export interface RolKisiAdlari { rol: string | null; kisi: string | null }
+
+interface RolKisiVerisi {
+  roller: readonly { id: number; ad: string; kisiler: readonly number[] }[];
+  kisiler: readonly { id: number; ad: string }[];
+  hata: string | undefined;
+}
+export function useRolKisiSecenekleri(): RolKisiVerisi {
+  const kisiler = useQuery({ queryKey: anahtarlar.sorumlular, queryFn: () => api.get<KisiSecenekleriCevabi>('/projeler/sorumlu-secenekleri') });
+  const roller = useQuery({ queryKey: anahtarlar.roller, queryFn: () => api.get<RolSecenekleriCevabi>('/projeler/rol-secenekleri') });
+  const hata = kisiler.isError || roller.isError ? hataIletisi(kisiler.error ?? roller.error, 'Kişi ve roller alınamadı') : undefined;
+  return { roller: roller.data?.roller ?? [], kisiler: kisiler.data?.kisiler ?? [], hata };
+}
+
+// Rol seçiliyken kişi listesi o rolün kişileridir; rol değişince roldeki olmayan kişi boşalır. Seçili kişi ya da rol listede yoksa
+// (pasif kişi gibi) adıyla eklenir; seçim kaybolmaz.
+export function rolKisiSecenekleri(veri: RolKisiVerisi, deger: RolKisi, adlar: RolKisiAdlari): { roller: Secenek[]; kisiler: Secenek[] } {
+  const rol = veri.roller.find((r) => String(r.id) === deger.rol);
+  const uygun = rol === undefined ? veri.kisiler : veri.kisiler.filter((k) => rol.kisiler.includes(k.id));
+  const kisiler: Secenek[] = uygun.map((k) => ({ deger: String(k.id), baslik: k.ad }));
+  const roller: Secenek[] = veri.roller.map((r) => ({ deger: String(r.id), baslik: r.ad }));
+  if (deger.kisi !== '' && !kisiler.some((k) => k.deger === deger.kisi)) kisiler.unshift({ deger: deger.kisi, baslik: adlar.kisi ?? deger.kisi });
+  if (deger.rol !== '' && !roller.some((r) => r.deger === deger.rol)) roller.unshift({ deger: deger.rol, baslik: adlar.rol ?? deger.rol });
+  return { roller, kisiler };
+}
+
+export function rolDegisti(veri: RolKisiVerisi, onceki: RolKisi, rol: string): RolKisi {
+  const r = veri.roller.find((x) => String(x.id) === rol);
+  const kalir = onceki.kisi === '' || r === undefined || r.kisiler.includes(Number(onceki.kisi));
+  return { rol, kisi: kalir ? onceki.kisi : '' };
+}
+
+// Seçimin sonucu tek cümle: kişiye mi, rolün havuzuna mı gider.
+export function rolKisiSonucu(tur: 'yapan' | 'kontrol', d: RolKisi, ad: { rol: string | undefined; kisi: string | undefined }): string | null {
+  if (rolKisiBos(d)) return null;
+  if (tur === 'yapan') {
+    if (d.kisi === '') return `${ad.rol ?? 'Rol'} rolünden biri üstlenir.`;
+    const kisi = `Görev kişiye gider: ${ad.kisi ?? 'seçilen kişi'}.`;
+    return d.rol === '' ? kisi : `${kisi} Geri çevirirse ${ad.rol ?? 'rolün'} rolünün havuzuna düşer.`;
+  }
+  return d.kisi === '' ? `Kontrolü ${ad.rol ?? 'rol'} rolündeki herhangi biri onaylar.` : `Kontrolü yalnız ${ad.kisi ?? 'seçilen kişi'} onaylar.`;
+}
+
+export function RolKisiSecimi({ tur, deger, adlar, veri, kilitli = false, degistir }: {
+  tur: 'yapan' | 'kontrol'; deger: RolKisi; adlar: RolKisiAdlari; veri: RolKisiVerisi; kilitli?: boolean; degistir: (d: RolKisi) => void;
+}) {
+  const s = rolKisiSecenekleri(veri, deger, adlar);
+  const yapan = tur === 'yapan';
+  const sonuc = rolKisiSonucu(tur, deger, {
+    rol: s.roller.find((r) => r.deger === deger.rol)?.baslik, kisi: s.kisiler.find((k) => k.deger === deger.kisi)?.baslik,
+  });
+  return (
+    <>
+      <Secim
+        etiket={yapan ? 'Yapan rol' : 'Kontrol eden rol'} value={deger.rol} bosSecenek={yapan ? 'Rol yok' : 'Yok'} secenekler={s.roller}
+        hata={veri.hata} disabled={kilitli} onChange={(e) => { degistir(rolDegisti(veri, deger, e.target.value)); }}
+      />
+      <Secim
+        etiket={yapan ? 'Yapan kişi (isteğe bağlı)' : 'Kontrol eden kişi (isteğe bağlı)'} value={deger.kisi}
+        bosSecenek={deger.rol === '' ? (yapan ? 'Atanmadı' : 'Yok') : 'Rolden herkes'} secenekler={s.kisiler} disabled={kilitli}
+        {...(sonuc === null ? {} : { ipucu: sonuc })}
+        onChange={(e) => { degistir({ ...deger, kisi: e.target.value }); }}
+      />
+    </>
+  );
+}

@@ -56,8 +56,8 @@ function sunucuKur(kullanici: Kullanici) {
     if (yontem === 'POST' && yol === '/projeler/gorevler/7/iptal') return json(200, ayrinti(gorev({ durum: 'iptal', surum: 5 })));
     if (yontem === 'POST' && yol === '/projeler/gorevler/7/geri-gonder') return json(200, ayrinti(gorev({ durum: 'suruyor', surum: 5 })));
     if (yontem === 'GET' && yol === '/projeler/sablonlar/liste') return json(200, { sablonlar: [] } satisfies SablonListesiCevabi);
-    if (yontem === 'GET' && yol === '/projeler/sorumlu-secenekleri') return json(200, { kisiler: [{ id: 9, ad: 'Deneme Yapan' }] });
-    if (yontem === 'GET' && yol === '/projeler/rol-secenekleri') return json(200, { roller: [{ id: 2, ad: 'Kalite' }] });
+    if (yontem === 'GET' && yol === '/projeler/sorumlu-secenekleri') return json(200, { kisiler: [{ id: 9, ad: 'Deneme Yapan' }, { id: 10, ad: 'Deneme Kaliteci' }] });
+    if (yontem === 'GET' && yol === '/projeler/rol-secenekleri') return json(200, { roller: [{ id: 2, ad: 'Kalite', kisiler: [10] }] });
     if (yontem === 'GET' && yol === '/hazirlik-maddeleri') {
       const m = (kod: string, ad: string, acik: boolean) => ({ kod, ad, kisa: ad, sira: 10, acik, sistem: true, durduran: false, sahip: 'Deneme', isEmriDuzeyi: true, surum: 1 });
       return json(200, { yazabilir: false, maddeler: [m('cnc', 'CNC kurulumu', true), m('malzeme', 'Malzeme', true), m('cizim', 'Çizim revizyonu', false)] });
@@ -180,9 +180,9 @@ describe('3269 proje görevlerim ve şablon', () => {
     const [ilk, ikinci] = bloklar;
     if (!ilk || !ikinci) throw new Error('kalem yok');
     fireEvent.change(within(ilk).getByLabelText(/Görev adı/), { target: { value: 'Çizim incelemesi' } });
-    await within(ilk).findAllByRole('option', { name: 'Rol: Kalite' });
-    fireEvent.change(within(ilk).getByLabelText(/^Yapan/), { target: { value: 'r:2' } });
-    fireEvent.change(within(ilk).getByLabelText(/^Kontrol eden/), { target: { value: 'k:9' } });
+    await within(ilk).findAllByRole('option', { name: 'Kalite' });
+    fireEvent.change(within(ilk).getByLabelText(/^Yapan rol/), { target: { value: '2' } });
+    fireEvent.change(within(ilk).getByLabelText(/^Kontrol eden kişi/), { target: { value: '9' } });
     fireEvent.change(within(ikinci).getByLabelText(/Görev adı/), { target: { value: 'Sevk öncesi' } });
     fireEvent.change(within(ikinci).getByLabelText(/Başlangıç/), { target: { value: 'termin' } });
     fireEvent.change(within(ikinci).getByLabelText(/Gün farkı/), { target: { value: '-2' } });
@@ -193,6 +193,34 @@ describe('3269 proje görevlerim ve şablon', () => {
     expect(govde.kalemler).toHaveLength(2);
     expect(govde.kalemler[0]).toMatchObject({ ad: 'Çizim incelemesi', yapanRolId: 2, yapanKisiId: null, kontrolKisiId: 9, kontrolRolId: null, oncekiSira: null });
     expect(govde.kalemler[1]).toMatchObject({ ad: 'Sevk öncesi', dayanak: 'termin', gun: -2, oncekiSira: 0, hazirlikMaddesi: null });
+  });
+
+  // 4141 a: rol ile o rolden kişi birlikte seçilir; kişi listesi role göre süzülür, rol değişince roldeki olmayan kişi boşalır.
+  it('4141 a: yapan ve kontrol edende rol ve rolden kişi birlikte gider; kişi listesi seçilen role göre süzülür', async () => {
+    const cagrilar = sunucuKur(SABLONCU);
+    ac('/projeler/sablonlar');
+    fireEvent.click(await screen.findByRole('button', { name: /Şablon ekle/ }));
+    const pencere = await screen.findByRole('dialog');
+    fireEvent.change(within(pencere).getByLabelText(/Şablon adı/), { target: { value: 'Deneme şablonu' } });
+    fireEvent.click(within(pencere).getByRole('button', { name: /Görev ekle/ }));
+    const blok = within(pencere).getAllByRole('group').find((g) => g.tagName === 'FIELDSET');
+    if (!blok) throw new Error('kalem yok');
+    fireEvent.change(within(blok).getByLabelText(/Görev adı/), { target: { value: 'Çizim incelemesi' } });
+    await within(blok).findAllByRole('option', { name: 'Kalite' });
+    const yapanKisi = () => within(blok).getByLabelText(/^Yapan kişi/) as HTMLSelectElement;
+    // Rol yokken bütün kişiler; rol seçilince roldeki olmayan seçili kişi boşalır ve yalnız roldekiler kalır.
+    fireEvent.change(yapanKisi(), { target: { value: '9' } });
+    fireEvent.change(within(blok).getByLabelText(/^Yapan rol/), { target: { value: '2' } });
+    expect(yapanKisi().value).toBe('');
+    expect([...yapanKisi().options].map((o) => o.textContent)).toEqual(['Rolden herkes', 'Deneme Kaliteci']);
+    fireEvent.change(yapanKisi(), { target: { value: '10' } });
+    expect(within(blok).getByText(/Görev kişiye gider: Deneme Kaliteci\. Geri çevirirse Kalite rolünün havuzuna düşer/)).toBeTruthy();
+    fireEvent.change(within(blok).getByLabelText(/^Kontrol eden rol/), { target: { value: '2' } });
+    expect(within(blok).getByText(/Kontrolü Kalite rolündeki herhangi biri onaylar/)).toBeTruthy();
+    fireEvent.click(within(pencere).getByRole('button', { name: 'Kaydet' }));
+    await waitFor(() => { expect(cagrilar.some((c) => c.yontem === 'POST')).toBe(true); });
+    const govde = cagrilar.find((c) => c.yontem === 'POST')?.govde as { kalemler: Record<string, unknown>[] };
+    expect(govde.kalemler[0]).toMatchObject({ yapanRolId: 2, yapanKisiId: 10, kontrolRolId: 2, kontrolKisiId: null });
   });
 
   it('yeni şablon talaşlı imalat örneğiyle dolar; açık olmayan madde proje başına kalır, yapan boş', async () => {

@@ -28,11 +28,11 @@ import {
   YENIDEN_ACILDI, gorevDurumuDuzelt, oncekiDonguVarMi, projeAcikReddi, projeIlerlemesi, siparisFirmasiReddi, siparisReddi, statuReddi,
   tabanReddi, yenidenAcmaMi, yenidenAcmaReddi,
   BASKASI_USTLENDI, KENDI_ISIN, KONTROLUN_DEGIL, SABLON_KAPALI, SABLON_YOK, SANA_ATANMADI, USTLENILEMEZ, baslaReddi, bitirSonucu, duzenlemeDurumReddi,
-  cevirReddi, gorevIzinleri, gorevlerimTuru, iptalReddi, kendiGoreviMi, kontrolluMu, kontroldeAtamaReddi, kontrolReddi, sablonTarihleri, ustlenReddi,
+  cevirReddi, gorevAtamasiCoz, gorevIzinleri, rolKisiReddi, gorevlerimTuru, iptalReddi, kendiGoreviMi, kontrolluMu, kontroldeAtamaReddi, kontrolReddi, sablonTarihleri, ustlenReddi,
   ADIM_EN_COK, ADIM_ISARETLI_SILINMEZ, HAZIRLIK_ADIMI_SILINMEZ, ADIM_SINIRI, ADIM_YOK, KANIT_AZAMI_BAYT, KANIT_TURLERI, KANIT_YOK, adimIlerlemesi, adimListesiReddi,
   icerikReddi, kanitKaydi, kanitReddi, enGecTermin, siparisCikarReddi, siparisEkleReddi,
 } from './kurallar.ts';
-import type { GorevAtamasi, Isleyen } from './kurallar.ts';
+import type { GorevAtamasi, Isleyen, SablonAtamasi } from './kurallar.ts';
 import { kademeBildirimleriniKapat } from './hazirlik-kademe.ts';
 import { bagliBitisiYansit, emreBagliSatirlar, emreBagliSatirlarOku } from './siparis-baglari.ts';
 import { projeAcildiBildir, projeDegistiBildir } from './proje-olaylari.ts';
@@ -890,8 +890,11 @@ async function kontrolBildir(db: Db, g: GorevSatiri, bitiren: number): Promise<v
 }
 
 // Rol seçicisi (görev ve şablon yazan): bütün roller adıyla.
-export async function rolSecenekleri(db: Db): Promise<{ id: number; ad: string }[]> {
-  return (await rolListesi(db)).map((r) => ({ id: r.id, ad: r.ad }));
+export async function rolSecenekleri(db: Db): Promise<{ id: number; ad: string; kisiler: number[] }[]> {
+  const roller = await rolListesi(db);
+  const sonuc: { id: number; ad: string; kisiler: number[] }[] = [];
+  for (const r of roller) sonuc.push({ id: r.id, ad: r.ad, kisiler: await rollerdekiKisiler(db, [r.id]) });
+  return sonuc;
 }
 
 // --- 3269: görev şablonu ---
@@ -937,6 +940,18 @@ export async function sablonSecenekleri(db: Db): Promise<SablonSecenekleriCevabi
   };
 }
 
+// 4141 a: rol ve kişi birlikte seçilen her atamada kişi o rolde olmalı (yapan ve kontrol eden).
+export async function rolKisiDenetle(db: Db, atamalar: readonly SablonAtamasi[], alan: string): Promise<void> {
+  const ciftler = atamalar.flatMap((a) => [{ kisiId: a.yapanKisiId, rolId: a.yapanRolId }, { kisiId: a.kontrolKisiId, rolId: a.kontrolRolId }])
+    .filter((c): c is { kisiId: number; rolId: number } => c.kisiId !== null && c.rolId !== null);
+  const roldekiler = new Map<number, ReadonlySet<number>>();
+  for (const c of ciftler) {
+    if (!roldekiler.has(c.rolId)) roldekiler.set(c.rolId, new Set(await rollerdekiKisiler(db, [c.rolId])));
+    const ileti = rolKisiReddi(c.kisiId, c.rolId, roldekiler.get(c.rolId) ?? new Set());
+    if (ileti !== null) throw dogrulama(ileti, alan);
+  }
+}
+
 async function kalemleriYaz(db: Db, sablonId: number, kalemler: SablonEkleVerisi['kalemler']): Promise<void> {
   const idler: number[] = [];
   for (const [i, k] of kalemler.entries()) {
@@ -946,6 +961,7 @@ async function kalemleriYaz(db: Db, sablonId: number, kalemler: SablonEkleVerisi
 }
 
 export async function sablonEkle(db: Db, kisiId: number, g: SablonEkleVerisi): Promise<SablonListesiCevabi> {
+  await rolKisiDenetle(db, g.kalemler, 'kalemler');
   if (g.varsayilan) await sorgular.varsayilaniBirak(db, null, kisiId);
   const id = await kisitKorumali(SABLON_KISITLARI, () => sorgular.sablonEkle(db, g, kisiId));
   await kisitKorumali(SABLON_KISITLARI, () => kalemleriYaz(db, id, g.kalemler));
@@ -955,6 +971,7 @@ export async function sablonEkle(db: Db, kisiId: number, g: SablonEkleVerisi): P
 // Kalemler yeniden yazılır; şablonu önceden uygulanmış projeler etkilenmez (uygulanan hâl projede donmuştur).
 export async function sablonDuzenle(db: Db, kisiId: number, id: number, g: SablonGuncelleVerisi): Promise<SablonListesiCevabi> {
   if (!(await sorgular.sablonVarMi(db, id))) throw bulunamadi(SABLON_YOK);
+  await rolKisiDenetle(db, g.kalemler, 'kalemler');
   if (g.varsayilan) await sorgular.varsayilaniBirak(db, id, kisiId);
   await kisitKorumali(SABLON_KISITLARI, () => surumluGuncelle({
     guncelle: () => sorgular.sablonGuncelle(db, id, g, g.surum, kisiId),
@@ -1002,15 +1019,16 @@ export async function sablonUygula(
     const t = sablonTarihleri({ dayanak: k.dayanak, gun: k.gun, sureGun: k.sure_gun }, proje, bugun);
     const planBitis = k.planBitis ?? t.planBitis;
     const id = await kisitKorumali(YONETIM_KISITLARI, () => sorgular.gorevEkle(db, projeId, {
-      kilometreTasiId: null, ad: k.ad, aciklama: k.aciklama, sorumluKisiId: k.yapan_kisi_id,
+      kilometreTasiId: null, ad: k.ad, aciklama: k.aciklama,
       planBaslangic: t.planBaslangic < planBitis ? t.planBaslangic : planBitis, planBitis,
-      oncekiGorevId: k.onceki_kalem_id === null ? null : gorevIdleri.get(k.onceki_kalem_id) ?? null, asama: k.asama, yapanRolId: k.yapan_rol_id,
-      kontrolKisiId: k.kontrol_kisi_id, kontrolRolId: k.kontrol_rol_id, yedekKontrolKisiId: k.yedek_kontrol_kisi_id, yedekKontrolRolId: k.yedek_kontrol_rol_id,
+      oncekiGorevId: k.onceki_kalem_id === null ? null : gorevIdleri.get(k.onceki_kalem_id) ?? null, asama: k.asama,
+      ...gorevAtamasiCoz({ yapanKisiId: k.yapan_kisi_id, yapanRolId: k.yapan_rol_id, kontrolKisiId: k.kontrol_kisi_id, kontrolRolId: k.kontrol_rol_id }),
+      yedekKontrolKisiId: k.yedek_kontrol_kisi_id, yedekKontrolRolId: k.yedek_kontrol_rol_id,
       kanitZorunlu: k.kanit_zorunlu,
     }, kisiId));
     await sorgular.adimlariEkle(db, id, k.adimlar);
     gorevIdleri.set(k.id, id);
-    atamalar.push({ sorumluKisiId: k.yapan_kisi_id, yapanRolId: k.yapan_rol_id });
+    atamalar.push({ sorumluKisiId: k.yapan_kisi_id, yapanRolId: k.yapan_kisi_id === null ? k.yapan_rol_id : null });
   }
   const dahil = new Set(kalemler.map((k) => k.id));
   await sorgular.projeSablonuEkle(db, projeId, sablon.id, sablon.surum, kalemler.map(({ planBitis: _p, ...k }) => kalemDonmus({

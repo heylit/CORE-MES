@@ -3,7 +3,7 @@ import { bulunamadi, dogrulama, eskiSurum } from '#cekirdek/hata.ts';
 import { kisitKorumali } from '#cekirdek/kisit.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
 import type { HazirlikAtaGovdesi } from '#paylasilan/sozlesme/projeler.ts';
-import { ADIM_EN_COK, adimIlerlemesi, hedefYerleri, sablonTarihleri } from './kurallar.ts';
+import { ADIM_EN_COK, adimIlerlemesi, gorevAtamasiCoz, hedefYerleri, sablonTarihleri } from './kurallar.ts';
 import { operasyonTipiUyar } from './kurallar.ts';
 import type { HedefYeri, HedefIsEmri, KalemSuzgeci } from './kurallar.ts';
 import { YONETIM_KISITLARI, atamaBildir, gorunenGorevIdleri, projeKilitle, secilenSablon } from './servis.ts';
@@ -120,13 +120,12 @@ export async function hazirlikGorevleriAc(
         const acilir = deneme
           ? !denenen.has(anahtar)
           : await gorevVeAdimlar(db, k.adimlar ?? [], y.adimlar, await kisitKorumali(HAZIRLIK_KISITLARI, () => sorgular.hazirlikGoreviEkle(db, v.projeId, {
-            kilometreTasiId: null, ad: `${k.ad} · ${y.ek}`.slice(0, 200).trimEnd(), aciklama: k.aciklama, sorumluKisiId: k.yapanKisiId,
-            planBaslangic: t.planBaslangic, planBitis: t.planBitis, oncekiGorevId: null, asama: k.asama ?? madde.ad, yapanRolId: k.yapanRolId,
-            kontrolKisiId: k.kontrolKisiId, kontrolRolId: k.kontrolRolId, yedekKontrolKisiId: k.yedekKontrolKisiId, yedekKontrolRolId: k.yedekKontrolRolId,
+            kilometreTasiId: null, ad: `${k.ad} · ${y.ek}`.slice(0, 200).trimEnd(), aciklama: k.aciklama,
+            planBaslangic: t.planBaslangic, planBitis: t.planBitis, oncekiGorevId: null, asama: k.asama ?? madde.ad, ...gorevAtamasiCoz(k), yedekKontrolKisiId: k.yedekKontrolKisiId, yedekKontrolRolId: k.yedekKontrolRolId,
             hazirlikMaddesi: k.hazirlikMaddesi, emriId: h.emriId, isEmriId: y.isEmriId, kanitZorunlu: k.kanitZorunlu ?? false,
           }, kisiId)));
         denenen.add(anahtar);
-        if (acilir) plan.push({ madde: k.hazirlikMaddesi, yapanKisiId: k.yapanKisiId, yapanRolId: k.yapanRolId });
+        if (acilir) plan.push({ madde: k.hazirlikMaddesi, yapanKisiId: k.yapanKisiId, yapanRolId: k.yapanKisiId === null ? k.yapanRolId : null });
       }
     }
   }
