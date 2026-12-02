@@ -7,6 +7,7 @@ import { kabuksuzArgv } from './paket-bin.ts';
 import { ekranTarayicisiSec, secimSatiri } from './ekran-tarayicisi.ts';
 import { devirMetni, EKRAN_SINIRI, ekranAdimlari, ekranOrtami, ekranSecimiOku, korumaDenetimiKos, korumaSatirlari } from './teslim-ci-adimlari.ts';
 import { modulTestKomutlari } from './test-modul.ts';
+import { dosyaBulucu, karisikAdim, karisikKos, SIRA_TOHUMU_DEGISKENI, siraTohumlari } from './teslim-sira.ts';
 
 // Teslim kapısının veritabanlı denemesi (2329-1 b): yama güncel ana dala uygulanır, yazarın kendi veritabanlarından ayrı,
 // yalnız test veritabanı olan yeni bir PostgreSQL kümesinde değişen yerlerin testleri ve boş veritabanına bütün göçler koşar.
@@ -495,13 +496,16 @@ export async function vtDenemesi(g: VtGirdisi): Promise<{ sonuc: VtSonuc; satirl
       yaz(`Temiz küme açıldı (port ${String(port)}, yalnız tmiv2_test).`);
     }
 
-    const kos = (ad: string, argv: string[], env: NodeJS.ProcessEnv = ortam): void => {
+    const calistir = (argv: string[], env: NodeJS.ProcessEnv = ortam): { tamam: boolean; bos: boolean; cikti: string } => {
       const [komut = '', ...a] = kabuksuzArgv(sarmalayiciyaYonelt(argv), agac);
       const r = spawnSync(komut, a, { cwd: agac, env, encoding: 'utf8', maxBuffer: 512 * 1024 * 1024 });
       const cikti = `${r.stdout ?? ''}${r.stderr ?? ''}${r.error ? String(r.error) : ''}`;
       // Node eşleşmeyen deseni hata saymaz, sıfır testle yeşil biter (test-modul.ts ile aynı gerekçe).
       const bos = argv.includes('--test') && /^\S*\s*tests 0$/m.test(cikti);
-      const tamam = r.status === 0 && !bos;
+      return { tamam: r.status === 0 && !bos, bos, cikti };
+    };
+    const kos = (ad: string, argv: string[], env: NodeJS.ProcessEnv = ortam): void => {
+      const { tamam, bos, cikti } = calistir(argv, env);
       gecti &&= tamam;
       yaz(`${tamam ? 'GEÇTİ  ' : 'KIRMIZI'} ${ad}${bos ? ' (desen hiçbir test bulmadı)' : ''}`);
       // Playwright özeti tek satırda bütün testleri sayar; sonuç dosyası okunur kalsın diye satır kısaltılır.
@@ -514,6 +518,27 @@ export async function vtDenemesi(g: VtGirdisi): Promise<{ sonuc: VtSonuc; satirl
     const plan = [...tipPlani(dosyalar, tipProjeleri(tipBetigi)), ...testPlani(dosyalar, (y) => existsSync(join(agac, y)), karar.kisa)];
     if (plan.length === 0) yaz(kisa ? 'Değişen modülde koşulacak istemci testi yok (modül klasörü kalmamış).' : 'Değişen yerde koşulacak test yok; yalnız göç denemesi.');
     for (const adim of plan) kos(adim.ad, adim.argv);
+
+    // 4156: düz sırada geçen testler iki kez daha rastgele sırayla; her koşu temiz test veritabanıyla (artık veri sayılmasın).
+    if (gecti) {
+      const bul = dosyaBulucu(agac);
+      for (const tohum of siraTohumlari(process.env[SIRA_TOHUMU_DEGISKENI])) {
+        const adimlar = plan.map((a) => karisikAdim(a, tohum, bul)).filter((a): a is NonNullable<typeof a> => a !== null);
+        if (adimlar.length === 0) break;
+        if (psql) {
+          psql('postgres', ['-c', 'DROP DATABASE IF EXISTS tmiv2_test WITH (FORCE)']);
+          psql('postgres', ['-c', 'CREATE DATABASE tmiv2_test']);
+          psql('tmiv2_test', ['-v', 'goc_parola=tmiv2-goc', '-v', 'uygulama_parola=tmiv2-uygulama', '-f', join(agac, 'araclar', 'vt', 'kurulum.sql')]);
+        }
+        const sonuc = karisikKos(adimlar, (c) => calistir(c), (c) => sonSatirlar(c));
+        sonuc.satirlar.forEach(yaz);
+        gecti &&= sonuc.gecti;
+        if (!gecti) {
+          yaz(`KIRMIZI sıra bağımlılığı: testler düz sırada geçti, tohum ${String(tohum)} sırasında kırıldı. Yeniden üretmek için: ${SIRA_TOHUMU_DEGISKENI}=${String(tohum)} npm run teslim-denetle -- --vt <klasör>`);
+          break;
+        }
+      }
+    }
 
     if (psql) {
       psql('postgres', ['-c', 'CREATE DATABASE tmiv2']);
