@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { describe, test } from 'node:test';
 import { acilisYenilemesi, type AcilisDisi } from './logo-yardimci-acilis.ts';
 import {
-  GOSTERGE_DOSYASI, YENILEME_GUNLUGU, YENILEME_KILIDI, paketSonrasiYardimci, tekKosu, yardimciAdimlari, yardimciYenile, yardimciyiGuncelle, yenilemeDefteri,
+  GOSTERGE_DOSYASI, YENILEME_GUNLUGU, YENILEME_KILIDI, baslatmaKomutu, paketSonrasiYardimci, tekKosu, yardimciAdimlari, yardimciYenile, yardimciyiGuncelle, yenilemeDefteri,
   type AyrikAcici, type YardimciGuncellemeAdimlari, type YardimciGuncellemeSonucu, type YenilemeDefteri,
 } from './logo-yardimcisi-guncelle.ts';
 import type { YenilemeKaydi } from '../sunucu/moduller/logo/disari.ts';
@@ -209,6 +209,27 @@ async function bosKapi(): Promise<number> {
     s.listen(0, '127.0.0.1', () => { const a = s.address(); const p = typeof a === 'object' && a !== null ? a.port : 0; s.close(() => coz(p)); });
   });
 }
+
+// Risk N5: canlıda betiği açan, tetiğin ayrık (konsolsuz) başlattığı node sürecidir; PowerShell onun çocuğu olur. Aynı zincir Windows'ta
+// kurulur: ayrık node, ürünün başlatma komutu ve bayrağıyla betiği açar; betik dosya yazarsa zincir çalışıyor demektir.
+describe('4148 kabul: tetik zinciri (ayrık node -> PowerShell betiği)', { skip: process.platform !== 'win32' }, () => {
+  test('konsolsuz node süreci .ps1 betiğini ürünün açış biçimiyle açınca betik koşar', { timeout: 60_000 }, async () => {
+    const kok = mkdtempSync(join(tmpdir(), 'tmiv2-4148-zincir-'));
+    try {
+      const isaret = join(kok, 'betik-kostu.txt');
+      const betik = join(kok, 'zincir.ps1');
+      writeFileSync(betik, `Add-Content -LiteralPath '${isaret}' -Value 'kostu'\r\n`);
+      const { komut, argumanlar, ayrik } = baslatmaKomutu(betik);
+      const ara = "const { spawn } = require('node:child_process'); const [k, a, y] = JSON.parse(process.argv[1]);"
+        + " spawn(k, a, { detached: y, stdio: 'ignore', windowsHide: true }).unref();";
+      spawn(process.execPath, ['-e', ara, JSON.stringify([komut, argumanlar, ayrik])], { detached: true, stdio: 'ignore', windowsHide: true }).unref();
+      for (let i = 0; i < 300 && !existsSync(isaret); i += 1) await new Promise((c) => setTimeout(c, 100));
+      assert.equal(existsSync(isaret), true, 'ayrık node altından açılan PowerShell betiği 30 sn içinde koşmadı');
+    } finally {
+      rmSync(kok, { recursive: true, force: true });
+    }
+  });
+});
 
 describe('4148 kabul: .ps1 betik ve eski özetli yardımcı, TMIV2_ORTAM=gelistirme', () => {
   test('yeni sürüm açılınca yardımcı yenilenir, yeni özet doğrulanır; yalnız sürüm ve kapat ucu çağrılır, anahtar günlüğe girmez', { timeout: 240_000 }, async () => {
