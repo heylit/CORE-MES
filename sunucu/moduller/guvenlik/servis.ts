@@ -36,7 +36,7 @@ import {
   oturumuKapat, saatlikGirisDenemeleri, sonHesapKilitleri,
 } from '../oturum/disari.ts';
 import {
-  ADRES_TARAMASI, KAPANAN_ALARM_PENCERESI_SN, RED_SAKLAMA_GUN, SAYILAN_RET_NEDENLERI, YETKI_REDDI_SERISI, adresTaramasiBulgulari, alarmDuyuruMetni, duyurulurMu,
+  ADRES_TARAMASI, KAPANAN_ALARM_PENCERESI_SN, RED_SAKLAMA_GUN, SAYILAN_RET_NEDENLERI, YETKI_REDDI_SERISI, adresTaramasiBulgulari, alarmDuyuruMetni, alarmDuyurusu,
   yetkiReddiBulgulari, type Bulgu,
   DURMA_ESIGI_DK, HATALI_SERI, denetimMaddesi, diskMaddesi, gunlukMaddesi, httpsMaddesi, imzaMaddesi, olayGunluguMaddesi, sertifikaMaddesi,
   sunucuSertifikaMaddesi, yedekMaddesi, type HttpsBilgisi,
@@ -130,7 +130,7 @@ export async function taramaYap(db: Db): Promise<TaramaSonucu | null> {
         const id = await s.alarmAc(db, b);
         if (id === null) continue;
         yeniAlarm += 1;
-        if (duyurulurMu(b)) await alarmiDuyur(db, id, b);
+        await alarmiDuyur(db, id, b);
         continue;
       }
       const guncelleme = alarmGuncellemesi(mevcut, b);
@@ -157,12 +157,14 @@ async function reddedilenleriYaz(db: Db): Promise<void> {
   await s.retOlaylariniYaz(db, olaylar);
 }
 
-// 1365 a: yöneticilere bildirim ve Windows olay günlüğü. Otomatik engel ayrı yazılır (cihazEngelleriniYaz, 4119 a).
+// 1365 a ve 4119 kural 7: yöneticilere bildirim; kritikte Windows olay günlüğü. Otomatik engel ayrı yazılır (cihazEngelleriniYaz).
 async function alarmiDuyur(db: Db, id: number, b: Bulgu): Promise<void> {
+  const duyuru = alarmDuyurusu(b);
+  if (duyuru === null) return;
   const kisiAdi = b.kisiId === null ? null : (await kisiAdlari(db, [b.kisiId])).get(b.kisiId) ?? null;
   const metin = alarmDuyuruMetni(b, kisiAdi);
-  await bildirimGonder(db, { tur: 'guvenlik.kritik-alarm', baslik: SINYAL_TANIMLARI[b.sinyal].baslik, metin, yol: '/guvenlik/alarmlar', kaynakKimlik: String(id) });
-  olayaYaz(`CORE guvenlik alarmi: ${metin}`);
+  await bildirimGonder(db, { tur: duyuru.tur, baslik: SINYAL_TANIMLARI[b.sinyal].baslik, metin, yol: '/guvenlik/alarmlar', kaynakKimlik: String(id) });
+  if (duyuru.olay) olayaYaz(`CORE guvenlik alarmi: ${metin}`);
 }
 
 // --- Otomatik engel (4119 a) ---------------------------------------------------------------------------------------------------

@@ -12,6 +12,13 @@ export const TOPLANTI_DURUM_ADLARI: Readonly<Record<ToplantiDurumu, string>> = {
 export const KONU_TURLERI = ['proje', 'uretim-emri', 'firma', 'rfq', 'serbest'] as const;
 export type KonuTuru = (typeof KONU_TURLERI)[number];
 export const KONU_TUR_ADLARI: Readonly<Record<KonuTuru, string>> = { proje: 'Proje', 'uretim-emri': 'Üretim emri', firma: 'Firma', rfq: 'RFQ', serbest: 'Serbest konu' };
+// 4142: toplantının ilgili kaydı olabilen türler (seçici ve konu araması). Sipariş ve malzeme bugün yalnız aranır; toplantıda
+// saklanmaları çoklu ilgili kayıtla (4142-2) gelir. Sıra seçicideki sıradır.
+export const ILGILI_KAYIT_TURLERI = ['rfq', 'siparis', 'uretim-emri', 'proje', 'malzeme', 'firma'] as const;
+export type IlgiliKayitTuru = (typeof ILGILI_KAYIT_TURLERI)[number];
+export const ILGILI_KAYIT_TUR_ADLARI: Readonly<Record<IlgiliKayitTuru, string>> = {
+  rfq: 'RFQ', siparis: 'Sipariş', 'uretim-emri': 'Üretim emri', proje: 'Proje', malzeme: 'Malzeme', firma: 'Firma',
+};
 export const AKSIYON_DURUMLARI = ['acik', 'bitti', 'iptal'] as const;
 export type AksiyonDurumu = (typeof AKSIYON_DURUMLARI)[number];
 export const AKSIYON_DURUM_ADLARI: Readonly<Record<AksiyonDurumu, string>> = { acik: 'Açık', bitti: 'Bitti', iptal: 'İptal' };

@@ -7,6 +7,7 @@ import type { GirdilerCevabi, Toplanti, ToplantiListesiCevabi } from '#paylasila
 import { BildirimSaglayici } from '../../ortak/arayuz/index.ts';
 import { ToplantiGorunumu } from './ToplantiAyrinti.tsx';
 import { ToplantiFormu } from './ToplantiFormu.tsx';
+import { IlgiliKayitSecici } from './IlgiliKayitSecici.tsx';
 import { Toplantilar } from './Toplantilar.tsx';
 import { anOlustur, bitisiKaydir, rfqSecenegi, zamanMetni } from './gosterim.ts';
 import { rotalar } from './rotalar.tsx';
@@ -249,6 +250,33 @@ describe('Şablonlu toplantı (3842 a)', () => {
     fireEvent.change(screen.getByLabelText(/^Konu$/), { target: { value: 'firma' } });
     fireEvent.change(screen.getByLabelText(/^Şablon/), { target: { value: 'uretim-gg' } });
     expect(konu()).toBe('firma');
+  });
+
+  it('ilgili kayıt seçici (4142-1): verilen türleri sırasıyla sunar, türün kaydını konu aramasından arar; kayıtsız türde açıklama', async () => {
+    const istekler: string[] = [];
+    vi.stubGlobal('fetch', vi.fn((adres: string) => {
+      const yol = new URL(adres, 'http://x');
+      istekler.push(yol.pathname + yol.search);
+      return Promise.resolve(json(200, { sonuclar: [{ id: 5, kod: 'ORN-SP-0005', ad: 'ORN Müşteri · Taslak', aktif: true, ust: null }], dahaVar: false }));
+    }));
+    const secilen = vi.fn();
+    const turler = ['siparis', 'malzeme', 'yok'] as const;
+    const adlar = { siparis: 'Sipariş', malzeme: 'Malzeme', yok: 'Kayıtsız' } as const;
+    const Sarmal = ({ tur }: { tur: (typeof turler)[number] }) => (
+      <IlgiliKayitSecici etiket="Kayıttan veri ekle" turler={turler} turAdi={(t) => adlar[t]} tur={tur} deger={null} turSec={() => undefined} sec={secilen}
+        kayitsiz={<p>ORN kayıtsız açıklama</p>} />
+    );
+    ac(<Sarmal tur="siparis" />);
+    const secim = screen.getByLabelText('Kayıttan veri ekle') as HTMLSelectElement;
+    expect(Array.from(secim.options).map((o) => o.textContent)).toEqual(['Sipariş', 'Malzeme', 'Kayıtsız']);
+    fireEvent.click(screen.getByRole('button', { name: /Sipariş/ }));
+    fireEvent.click(await screen.findByText('ORN-SP-0005'));
+    await waitFor(() => { expect(secilen).toHaveBeenCalledWith(expect.objectContaining({ id: 5, kod: 'ORN-SP-0005' })); });
+    expect(istekler.some((i) => i.startsWith('/api/toplantilar/konu-ara?') && i.includes('tur=siparis'))).toBe(true);
+    cleanup();
+    ac(<Sarmal tur="yok" />);
+    expect(screen.getByText('ORN kayıtsız açıklama')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /Sipariş|Malzeme/ })).toBeNull();
   });
 
   it('RFQ sayfasından açılan form (3904-3): şablon üretilebilirlik GG, Konu=RFQ ve RFQ seçili; bulunamazsa konu boş ve ileti', async () => {

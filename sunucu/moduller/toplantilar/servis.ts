@@ -7,14 +7,17 @@ import type { BildirimTuru } from '#paylasilan/sozlesme/bildirim.ts';
 import type { TakvimKaydi } from '#paylasilan/sozlesme/takvim.ts';
 import { SABLON_TANIMLARI, TOPLANTI_DURUM_ADLARI } from '#paylasilan/sozlesme/toplantilar.ts';
 import type {
-  AksiyonDurumu, GirdilerCevabi, KatilimDurumu, KonuTuru, Toplanti, ToplantiAcVerisi, ToplantiDegistirVerisi, ToplantiDurumu, ToplantiKapsami, ToplantiKonusu, ToplantiListesiCevabi, RfqMaddeleriCevabi,
+  AksiyonDurumu, GirdilerCevabi, IlgiliKayitTuru, KatilimDurumu, Toplanti, ToplantiAcVerisi, ToplantiDegistirVerisi, ToplantiDurumu, ToplantiKapsami, ToplantiKonusu, ToplantiListesiCevabi, RfqMaddeleriCevabi,
 } from '#paylasilan/sozlesme/toplantilar.ts';
+import { aramaSade, basDeseni, icindeDeseni, type KayitAramaKaynagi } from '#paylasilan/kayit-aramasi.ts';
+import { KAYIT_ARAMA_EN_KISA } from '#paylasilan/sayfa-tanimi.ts';
 import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
 import { bildirimGonder, bildirimKapat, epostaGiderMi } from '../bildirim/disari.ts';
 import { kisiAdlari } from '../kisiler/disari.ts';
+import { kayitAramaKaynaklari as malzemeKaynaklari } from '../malzemeler/disari.ts';
 import { firmaAra, firmaOzeti } from '../musteri-tedarikci/disari.ts';
 import { gorunenGorevIdleri, projeGetir, projeSecenekleri, toplantiAksiyonGorevleri, toplantiAksiyonundanGorevAc } from '../projeler/disari.ts';
-import { rfqAra, rfqKonuOzeti, rfqMaddeleri, rfqMaddeYaz, rfqMaddeYetkisi } from '../siparisler/disari.ts';
+import { kayitAramaKaynaklari as siparisKaynaklari, rfqAra, rfqKonuOzeti, rfqMaddeleri, rfqMaddeYaz, rfqMaddeYetkisi } from '../siparisler/disari.ts';
 import { acikEmirler, uretimEmriOzeti } from '../uretim-emirleri/disari.ts';
 import { girdileriOku, rfqBloklariniCanliOku } from './girdiler.ts';
 import {
@@ -454,7 +457,17 @@ export async function aksiyonuGorevYap(db: Db, k: Kullanici, id: number, aksiyon
 // Konu seçici: yalnız açık kayıtlar (aktif proje, açık emir, aktif firma); en çok 20 sonuç.
 const KONU_SINIRI = 20;
 const iceriyor = (metin: string | null, q: string): boolean => q === '' || (metin ?? '').toLocaleLowerCase('tr').includes(q);
-export async function konuAra(db: Db, k: Kullanici, tur: Exclude<KonuTuru, 'serbest'>, q: string, id?: number): Promise<{
+// 4142-1: sipariş ve malzeme, sahibi modülün genel arama kaynağıyla aranır; kaynağın okuma işlemi olmayana boş liste (RFQ gibi).
+// Genel arama en az iki harf ister; daha kısa aramada liste boştur.
+async function kaynaktanAra(db: Db, k: Kullanici, kaynak: KayitAramaKaynagi<Db> | undefined, q: string) {
+  if (kaynak === undefined || !kaynak.yetki.some((i) => k.islemler.includes(i)) || q.length < KAYIT_ARAMA_EN_KISA) return [];
+  const bulunan = await kaynak.ara(db, {
+    q, sade: aramaSade(q), icindeDeseni: icindeDeseni(q), basDeseni: basDeseni(q), sinir: KONU_SINIRI + 1, kullanici: { id: k.id, islemler: k.islemler },
+  });
+  return bulunan.map((b) => ({ id: Number(b.anahtar), kod: b.baslik, ad: b.aciklama === null || b.aciklama === '' ? b.baslik : b.aciklama, aktif: true, ust: null }));
+}
+
+export async function konuAra(db: Db, k: Kullanici, tur: IlgiliKayitTuru, q: string, id?: number): Promise<{
   sonuclar: { id: number; kod: string; ad: string; aktif: boolean; ust: null }[]; dahaVar: boolean;
 }> {
   const aranan = q.toLocaleLowerCase('tr');
@@ -470,6 +483,10 @@ export async function konuAra(db: Db, k: Kullanici, tur: Exclude<KonuTuru, 'serb
     const bulunan = id === undefined ? await rfqAra(db, k, { metin: q, sinir: KONU_SINIRI + 1 }) : [await rfqKonuOzeti(db, k, id)].filter((r) => r !== null);
     hepsi = bulunan.filter((r) => r.durum !== 'iptal')
       .map((r) => ({ id: r.id, kod: r.no, ad: r.firmaAd === null ? r.konu : `${r.konu} · ${r.firmaAd}`, aktif: true, ust: null }));
+  } else if (tur === 'siparis') {
+    hepsi = await kaynaktanAra(db, k, siparisKaynaklari.find((x) => x.tur === 'siparis'), q);
+  } else if (tur === 'malzeme') {
+    hepsi = await kaynaktanAra(db, k, malzemeKaynaklari.find((x) => x.tur === 'malzeme'), q);
   } else {
     hepsi = (await firmaAra(db, { metin: q, sinir: KONU_SINIRI + 1 })).map((f) => ({ id: f.id, kod: f.kod ?? '', ad: f.ad, aktif: true, ust: null }));
   }

@@ -197,7 +197,7 @@ describe('toplantı çizim işaretleri (4129-3, gerçek PostgreSQL)', () => {
 
   const UC = { nokta: [10, 5, 2], normal: [0, 0, 1], kamera: { konum: [80, 60, 90], hedef: [10, 5, 0] } } as const;
 
-  test('TOP-24 (4129-4): 3B modele yüzey raptiyesi notla konur ve kamerasıyla okunur; PDF listesine karışmaz; okuyan görür, değiştiremez', async () => {
+  test('TOP-25 (4129-4): 3B modele yüzey raptiyesi notla konur ve kamerasıyla okunur; PDF listesine karışmaz; okuyan görür, değiştiremez', async () => {
     const h = await hazirla(yazar);
     const modelYol = `${h.yol}/${String(h.modelId)}/isaretler`, pdfYol = `${h.yol}/${String(h.pdfId)}/isaretler`;
     await tamam(yazar.cerez, 'POST', modelYol, { ucBoyut: UC, not: 'ORN-Ø8 delik derinliği 25 olsun' });
@@ -212,7 +212,7 @@ describe('toplantı çizim işaretleri (4129-3, gerçek PostgreSQL)', () => {
     assert.equal((await istek(cizimsizKatilimci.cerez, 'GET', modelYol)).durum, 403);
   });
 
-  test('TOP-24: 3B raptiye kuralları sunucuda: PDF çizime ucBoyut 400, ikisi birden 400, sıfır yüzey yönü 400, hedefin üstünde kamera 400, sınır dışı 400', async () => {
+  test('TOP-25: 3B raptiye kuralları sunucuda: PDF çizime ucBoyut 400, ikisi birden 400, sıfır yüzey yönü 400, hedefin üstünde kamera 400, sınır dışı 400', async () => {
     const h = await hazirla(yazar);
     const modelYol = `${h.yol}/${String(h.modelId)}/isaretler`, pdfYol = `${h.yol}/${String(h.pdfId)}/isaretler`;
     const red = async (yol: string, govde: object) => (await istek(yazar.cerez, 'POST', yol, govde)).durum;
@@ -225,7 +225,7 @@ describe('toplantı çizim işaretleri (4129-3, gerçek PostgreSQL)', () => {
     assert.equal((await tamam<ToplantiIsaretleriCevabi>(yazar.cerez, 'GET', modelYol)).raptiyeler3B.length, 0);
   });
 
-  test('TOP-24: 3B raptiyenin notunu yalnız koyan değiştirir ve siler; PDF gövdesiyle değiştirme 400; eski sürüm 409; kapanınca 409', async () => {
+  test('TOP-25: 3B raptiyenin notunu yalnız koyan değiştirir ve siler; PDF gövdesiyle değiştirme 400; eski sürüm 409; kapanınca 409', async () => {
     const h = await hazirla(yazar, { baslangic: an(gun(-1), '09:30'), bitis: an(gun(-1), '10:15'), katilimcilar: [okuyanKatilimci, yazar2Kisi()].map((k) => ({ kisiId: k.id, zorunlu: true })) });
     const modelYol = `${h.yol}/${String(h.modelId)}/isaretler`;
     const r = (await tamam<ToplantiIsaretleriCevabi>(yazar.cerez, 'POST', modelYol, { ucBoyut: UC, not: 'ORN-ilk' })).raptiyeler3B[0]!;

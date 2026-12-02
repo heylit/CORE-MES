@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { beklenenSurum, surumSemasi } from '../surum.ts';
 import { tarihSemasi, zamanSemasi } from '../zaman.ts';
 import {
-  AKSIYON_DURUMLARI, GIRDI_BLOKLARI, GUNDEM_EN_COK, KATILIM_DURUMLARI, KATILIMCI_EN_COK, KONU_TURLERI, TOPLANTI_DURUMLARI, TOPLANTI_KAPSAMLARI, TOPLANTI_SABLONLARI,
+  AKSIYON_DURUMLARI, GIRDI_BLOKLARI, GUNDEM_EN_COK, ILGILI_KAYIT_TURLERI, KATILIM_DURUMLARI, KATILIMCI_EN_COK, KONU_TURLERI, TOPLANTI_DURUMLARI, TOPLANTI_KAPSAMLARI, TOPLANTI_SABLONLARI,
   TOPLANTI_TURLERI,
 } from './toplanti-sabitleri.ts';
 import { rfqMaddeAnahtariSemasi, rfqMaddesiSemasi } from './siparisler-rfq-formu.ts';
@@ -13,8 +13,9 @@ import { rfqMaddeAnahtariSemasi, rfqMaddesiSemasi } from './siparisler-rfq-formu
 export {
   TOPLANTI_TURLERI, TOPLANTI_TUR_ADLARI, TOPLANTI_DURUMLARI, TOPLANTI_DURUM_ADLARI, KONU_TURLERI, KONU_TUR_ADLARI, AKSIYON_DURUMLARI, AKSIYON_DURUM_ADLARI, TOPLANTI_KAPSAMLARI, KATILIMCI_EN_COK, GUNDEM_EN_COK,
   TOPLANTI_SABLONLARI, SABLON_TANIMLARI, GIRDI_BLOKLARI, GIRDI_BLOK_ADLARI, KATILIM_DURUMLARI, KATILIM_DURUM_ADLARI,
+  ILGILI_KAYIT_TURLERI, ILGILI_KAYIT_TUR_ADLARI,
 } from './toplanti-sabitleri.ts';
-export type { ToplantiTuru, ToplantiDurumu, KonuTuru, AksiyonDurumu, ToplantiKapsami, ToplantiSablonu, GirdiBlogu, KatilimDurumu, SablonTanimi } from './toplanti-sabitleri.ts';
+export type { ToplantiTuru, ToplantiDurumu, KonuTuru, AksiyonDurumu, ToplantiKapsami, ToplantiSablonu, GirdiBlogu, KatilimDurumu, SablonTanimi, IlgiliKayitTuru } from './toplanti-sabitleri.ts';
 
 const KIMLIK = z.number().int().positive().max(2147483647);
 const kimlikParametresi = z.coerce.number<number>().int().positive().max(2147483647);
@@ -93,7 +94,7 @@ export const rfqMaddeleriCevabi = z.object({ maddeler: z.array(rfqMaddesiSemasi)
 export type RfqMaddeleriCevabi = z.output<typeof rfqMaddeleriCevabi>;
 export const toplantiListeSorgusu = z.object({ kapsam: z.enum(TOPLANTI_KAPSAMLARI).prefault('yaklasan') });
 export const konuAramaSorgusu = z.object({
-  tur: z.enum(['proje', 'uretim-emri', 'firma', 'rfq']),
+  tur: z.enum(ILGILI_KAYIT_TURLERI),
   q: z.string().trim().max(60).prefault(''),
   // 3904-3: /toplantilar/yeni?rfq= tek RFQ'yu kimliğiyle okur; yalnız RFQ konusunda.
   id: z.coerce.number().int().positive().optional(),
