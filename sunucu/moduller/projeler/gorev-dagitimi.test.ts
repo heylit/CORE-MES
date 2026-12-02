@@ -297,10 +297,11 @@ describe('3458 dilim 2 Görevleri dağıt (gerçek PostgreSQL, gerçek giriş)',
       maddeler: new Map([['cnc', { ad: 'CNC kurulumu', isEmriDuzeyi: true }]]), tarih: { baslangic: null, bitis: null },
     }));
     const g = await vt().sorgu<{ ad: string; sorumlu_kisi_id: number | null; yapan_rol_id: number | null; ustlenilen_rol_id: number | null }>(
-      'SELECT ad, sorumlu_kisi_id, yapan_rol_id, ustlenilen_rol_id FROM projeler_gorev WHERE proje_id = $1 ORDER BY ad', [p]);
-    assert.deepEqual(g.map((x) => [x.ad.split(' ')[0], x.sorumlu_kisi_id, x.yapan_rol_id, x.ustlenilen_rol_id]), [
-      ['Hazırlık', kalite.id, null, rolId('kalite')], ['Proje', kalite.id, null, rolId('kalite')], ['Özel', kalite.id, null, rolId('kalite')],
-    ], 'üç yolda da görev kişide, rol üstlenilen rol');
+      'SELECT ad, sorumlu_kisi_id, yapan_rol_id, ustlenilen_rol_id FROM projeler_gorev WHERE proje_id = $1', [p]);
+    // Sıra veritabanı harmanlamasına bağlı olmasın: görev adının ilk sözcüğüyle eşlenir.
+    assert.deepEqual(Object.fromEntries(g.map((x) => [x.ad.split(' ')[0], [x.sorumlu_kisi_id, x.yapan_rol_id, x.ustlenilen_rol_id]])), {
+      Hazırlık: [kalite.id, null, rolId('kalite')], Proje: [kalite.id, null, rolId('kalite')], Özel: [kalite.id, null, rolId('kalite')],
+    }, 'üç yolda da görev kişide, rol üstlenilen rol');
     const zil = async (kisiId: number) => (await vt().tek<{ n: number }>(
       "SELECT count(*)::int AS n FROM bildirim_kaydi WHERE kisi_id = $1 AND tur = 'projeler.gorev-atandi'", [kisiId]))?.n ?? -1;
     assert.equal(await zil(kalite2.id), 0, 'kişi seçiliyken roldeki diğer kişiye atama bildirimi gitmez');
