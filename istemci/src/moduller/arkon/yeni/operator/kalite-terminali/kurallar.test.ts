@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { FormKaydi, GirisBekleyeni, IlkParcaBekleyeni } from '../../../../kalite-merkezi/disari.ts';
 import { bosGerekce, gerekceNotu } from './KararGerekcesi.tsx';
-import { acilacakTur, gkkBekliyor, gkkEksigi, kararSecenekleri, kuyrukOgeleri, kuyrukToplami, miktarMetni, taslakIcerigi, tusaBas, type KuyrukGirdisi } from './kurallar.ts';
+import { acilacakTur, akisEksikleri, formBolumleri, gkkBekliyor, gkkEksigi, kararSecenekleri, kuyrukOgeleri, kuyrukToplami, miktarMetni, taslakIcerigi, tusaBas, type KuyrukGirdisi } from './kurallar.ts';
 
 // 2196: kalite terminalinin saf kuralları. Değerler uydurmadır.
 const ilk: IlkParcaBekleyeni = { uretimEmriId: 3, isEmriId: 11, emirNo: 'E-1', parcaNo: 'P-1', parcaAd: 'Deneme', opNo: 20, adet: 5, kararBekleyenAdet: 1 };
@@ -63,5 +63,25 @@ describe('form taslağı', () => {
     const k = { _id: 'f1', veri: { '0_0': '4,2' }, liste: { '0_0': 'Hayır', x: 3 }, listeNot: { '0_0': 'Çapak var' }, tablo: { 1: [{ c0: 'Ø25' }], 2: 'bozuk' } } as unknown as FormKaydi;
     expect(taslakIcerigi(k)).toEqual({ veri: { '0_0': '4,2' }, liste: { '0_0': 'Hayır' }, listeNot: { '0_0': 'Çapak var' }, tablo: { 1: [{ c0: 'Ø25' }] } });
     expect(taslakIcerigi({ _id: 'f2' })).toEqual({ veri: {}, liste: {}, listeNot: {}, tablo: {} });
+  });
+});
+
+describe('form akışı (4060-3 a)', () => {
+  const ad = (bolum: number, baslik: string, anahtar: string, zorunlu = true) =>
+    ({ tur: 'alan', bolum, baslik, anahtar, alan: { etiket: anahtar, tur: 'sayi', zorunlu } }) as const;
+  const madde = (bolum: number, baslik: string, anahtar: string) => ({ tur: 'madde', bolum, baslik, anahtar, metin: anahtar }) as const;
+  const bos = { veri: {}, liste: {}, listeNot: {}, tablo: {} };
+
+  it('adımlar bölüme göre gruplanır; sıra korunur', () => {
+    const g = formBolumleri([ad(0, 'A', 'a1'), madde(0, 'A', 'm1'), ad(1, 'B', 'b1')]);
+    expect(g.map((b) => [b.baslik, b.adimlar.length])).toEqual([['A', 2], ['B', 1]]);
+  });
+
+  it('eksikler tek tek kipin adım denetimidir; "Hayır" açıklamasız eksik sayılır', () => {
+    const g = formBolumleri([ad(0, 'A', 'a1'), ad(0, 'A', 'a2', false), madde(1, 'B', 'm1')]);
+    expect(akisEksikleri(g, bos).map((e) => e.bolumSira)).toEqual([0, 1]);
+    const ic = { ...bos, veri: { a1: '3' }, liste: { m1: 'Hayır' } };
+    expect(akisEksikleri(g, ic).map((e) => e.metin)).toEqual(['"Hayır" için açıklama seçin ya da yazın.']);
+    expect(akisEksikleri(g, { ...ic, listeNot: { m1: 'Yeniden yapıldı' } })).toEqual([]);
   });
 });
