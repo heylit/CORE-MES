@@ -39,6 +39,14 @@ export const entegrasyonBaglantisi = z.object({
   tanimli: z.boolean(),
   karsiUc: z.string(),
   sonTest: sonSonuc.nullable(),
+  // 4148: bağlantının bakım işinin son sonucu (Logo'da yardımcı yenilemesi); yoksa null. Alan sonradan eklendi; SmartES vermez.
+  bakim: z.object({
+    baslik: z.string(),
+    zaman: zamanSemasi,
+    ton: z.enum(['tamam', 'bilgi', 'uyari', 'hata']),
+    durum: z.string(),
+    ileti: z.string(),
+  }).strict().nullable().optional(),
 }).strict();
 
 export const entegrasyonGunlukSatiri = z.object({

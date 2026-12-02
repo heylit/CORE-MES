@@ -4,35 +4,26 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, test } from 'node:test';
 import { betikSec, gorevKlasorleri, ilkGecis, kapiSahibi, kokSec, type IlkGecisDisi } from './logo-yardimci-ilk-gecis.ts';
-import { ILK_GECIS_ISARETI, ilkGecisKlasoru, isaretAl } from './logo-yardimci-ilk-gecis-tetik.ts';
+import { acilisKlasoru } from './logo-yardimci-ilk-gecis-tetik.ts';
 import { GOSTERGE_DOSYASI, type YardimciGuncellemeAdimlari, type YardimciSurumOkumasi } from './logo-yardimcisi-guncelle.ts';
 
 const P = 'a'.repeat(64);
 
-describe('ilk geçiş tetiği (3432-2)', () => {
-  const env = { TMIV2_ORTAM: 'canli', TMIV2_GUNCELLEME_DIZINI: '/ORN/guncelleme' };
+describe('açılış yenilemesi tetiği (4148)', () => {
+  const env = { TMIV2_GUNCELLEME_DIZINI: '/ORN/guncelleme' };
   const temel = { platform: 'win32', env, kok: '/ORN/guncelleme/surumler/abc1234', betik: '/ORN/guncelleme/surumler/abc1234/sunucu/ana.ts' };
-  test('canlıda, Windows\'ta, sürüm klasöründen açılan sunucuda güncelleme klasörünü verir', () => {
-    assert.equal(ilkGecisKlasoru(temel), '/ORN/guncelleme');
-  });
-  test('işaret bir kez alınır: ikinci açılış geçiş başlatmaz', () => {
-    const d = mkdtempSync(join(tmpdir(), 'tmiv2-isaret-'));
-    try {
-      assert.equal(isaretAl(d), true);
-      assert.equal(isaretAl(d), false);
-      assert.match(readFileSync(join(d, ILK_GECIS_ISARETI), 'utf8'), /"basladi"/);
-    } finally {
-      rmSync(d, { recursive: true, force: true });
-    }
+  test('Windows\'ta, sürüm klasöründen açılan sunucuda, TMIV2_ORTAM ne olursa olsun güncelleme klasörünü verir', () => {
+    assert.equal(acilisKlasoru(temel), '/ORN/guncelleme');
+    for (const ortam of ['gelistirme', 'canli', 'test']) assert.equal(acilisKlasoru({ ...temel, env: { ...env, TMIV2_ORTAM: ortam } }), '/ORN/guncelleme');
+    // 3314 ayarı (iki değişken) varken de başlar: yenilemeyi artık açılış adımı yapar.
+    assert.equal(acilisKlasoru({ ...temel, env: { ...env, TMIV2_LOGO_YARDIMCI_KURULUM: '/ORN/k' } }), '/ORN/guncelleme');
   });
   test('öteki her durumda başlamaz', () => {
-    assert.equal(ilkGecisKlasoru({ ...temel, platform: 'linux' }), null);
-    assert.equal(ilkGecisKlasoru({ ...temel, env: { ...env, TMIV2_ORTAM: 'test' } }), null);
-    assert.equal(ilkGecisKlasoru({ ...temel, env: { ...env, TMIV2_LOGO_YARDIMCI_KURULUM: '/ORN/k' } }), null);
-    assert.equal(ilkGecisKlasoru({ ...temel, env: { TMIV2_ORTAM: 'canli' } }), null);
-    assert.equal(ilkGecisKlasoru({ ...temel, kok: '/ORN/ilk-kurulum' }), null);
-    assert.equal(ilkGecisKlasoru({ ...temel, betik: '/ORN/guncelleme/surumler/abc1234/araclar/yonetici.ts' }), null);
-    assert.equal(ilkGecisKlasoru({ ...temel, betik: undefined }), null);
+    assert.equal(acilisKlasoru({ ...temel, platform: 'linux' }), null);
+    assert.equal(acilisKlasoru({ ...temel, env: {} }), null);
+    assert.equal(acilisKlasoru({ ...temel, kok: '/ORN/ilk-kurulum' }), null);
+    assert.equal(acilisKlasoru({ ...temel, betik: '/ORN/guncelleme/surumler/abc1234/araclar/yonetici.ts' }), null);
+    assert.equal(acilisKlasoru({ ...temel, betik: undefined }), null);
   });
 });
 
@@ -208,6 +199,18 @@ describe('ilk geçiş akışı (3432-2)', () => {
     const r = await ilkGecis(s.d, 'abc1234');
     assert.equal(r.sonuc, 'atlandi');
     assert.match(r.satirlar.at(-1) ?? '', /2 betik var/);
+    assert.deepEqual(s.olaylar, []);
+    assert.equal(okunan(betik), once);
+    assert.equal(existsSync(join(kurulum, GOSTERGE_DOSYASI)), false);
+  });
+
+  test('4148: betik .ps1 ise "bu betikte ayar elle yapılır" yazıp durur, hiçbir dosyaya dokunmaz', async () => {
+    writeFileSync(join(kurulum, 'logo-yardimcisi-baslat.ps1'), `Start-Process -FilePath "${eskiExe}"\r\n`);
+    const once = okunan(betik);
+    const s = sahte({ adaylar: ['logo-yardimcisi-baslat.ps1'] });
+    const r = await ilkGecis(s.d, 'abc1234');
+    assert.equal(r.sonuc, 'atlandi');
+    assert.match(r.satirlar.at(-1) ?? '', /bu betikte ayar elle yapılır/);
     assert.deepEqual(s.olaylar, []);
     assert.equal(okunan(betik), once);
     assert.equal(existsSync(join(kurulum, GOSTERGE_DOSYASI)), false);

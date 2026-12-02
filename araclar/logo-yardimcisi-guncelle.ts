@@ -1,8 +1,10 @@
 import { spawn } from 'node:child_process';
-import { cp, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { appendFile, cp, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { connect } from 'node:net';
 import path, { extname, isAbsolute, join, sep, type PlatformPath } from 'node:path';
-import { pakettekiOzet } from '../sunucu/moduller/logo/disari.ts';
+import { tesisGunu } from '../paylasilan/tesis-zamani.ts';
+import { YENILEME_GUNLUGU } from './logo-yardimci-ilk-gecis-tetik.ts';
+import { pakettekiOzet, YENILEME_KAYDI, yenilemeKaydiSemasi, type YenilemeKaydi } from '../sunucu/moduller/logo/disari.ts';
 
 // 3314 (Dilim 2 a): güncelleyici paketi uyguladıktan sonra Logo yardımcısını da yeniler. Aynı anda iki yardımcı olmaz (tek Logo
 // oturumu, tek lisans): eskisi kendi ucundan kapanır, kapı boşalmadan yenisi açılmaz. Yardımcıyı açan, canlıdaki başlatma betiğidir;
@@ -17,11 +19,13 @@ const POWERSHELL = join(process.env['SystemRoot'] ?? 'C:\\Windows', 'System32', 
 const BETIK_UZANTILARI = ['.cmd', '.bat', '.ps1'];
 
 // 4111: canlıdaki betik .ps1 olabilir; cmd onu çalıştırmaz, dosya ilişkilendirmesiyle açar. Uzantıya göre kabuk seçilir.
-export function baslatmaKomutu(betik: string, powershell = POWERSHELL): { komut: string; argumanlar: string[] } {
+// 4148: PowerShell ayrık (DETACHED_PROCESS, konsolsuz) açılınca betiği koşmadan 0 ile çıkar (Windows CI'da ölçüldü); .ps1 ayrık açılmaz.
+// Windows'ta üst süreç kapanınca alt süreç kapanmaz; betiğin Start-Process ile açtığı yardımcı ayrı süreçtir.
+export function baslatmaKomutu(betik: string, powershell = POWERSHELL): { komut: string; argumanlar: string[]; ayrik: boolean } {
   if (extname(betik).toLowerCase() === '.ps1') {
-    return { komut: powershell, argumanlar: ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', betik] };
+    return { komut: powershell, argumanlar: ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', betik], ayrik: false };
   }
-  return { komut: CMD, argumanlar: ['/d', '/c', betik] };
+  return { komut: CMD, argumanlar: ['/d', '/c', betik], ayrik: true };
 }
 
 export interface YardimciGuncellemeAyari {
@@ -79,7 +83,8 @@ export interface YardimciGuncellemeAdimlari {
   bekle(ms: number): Promise<void>;
 }
 
-export interface YardimciGuncellemeSonucu { sonuc: 'guncel' | 'guncellendi' | 'atlandi' | 'hata'; ileti: string }
+// eskisineDonuldu: yeni yardımcı doğrulanmadı, önceki exe geri açılıp doğrulandı (sonuc 'hata' iken).
+export interface YardimciGuncellemeSonucu { sonuc: 'guncel' | 'guncellendi' | 'atlandi' | 'hata'; ileti: string; eskisineDonuldu?: boolean }
 
 async function kosulaKadar(kosul: () => Promise<boolean>, sureMs: number, bekle: (ms: number) => Promise<void>): Promise<boolean> {
   for (let gecen = 0; ; gecen += 1000) {
@@ -119,20 +124,22 @@ export async function yardimciyiGuncelle(
   }, sure.acilma, (ms) => a.bekle(ms));
   if (dogru) return { sonuc: 'guncellendi', ileti: 'Logo yardımcısı yenilendi.' };
   const neden = `Yeni Logo yardımcısı ${String(sure.acilma / 1000)} sn'de bu paketin sürümünü bildirmedi`;
-  return { sonuc: 'hata', ileti: `${neden}; ${await eskisineDon(onceki, once, a, sure)}` };
+  const donus = await eskisineDon(onceki, once, a, sure);
+  return { sonuc: 'hata', ileti: `${neden}; ${donus.ileti}`, eskisineDonuldu: donus.dondu };
 }
 
 // 3314 Risk K1: yeni exe doğrulanmazsa gösterge önceki exe'ye geri yazılır ve o açılır; Logo bağlantısı elle müdahaleye kadar kapalı kalmaz.
 async function eskisineDon(
   onceki: string | null, once: YardimciSurumOkumasi, a: YardimciGuncellemeAdimlari, sure: { kapanma: number; acilma: number },
-): Promise<string> {
+): Promise<{ dondu: boolean; ileti: string }> {
+  const olmadi = (ileti: string) => ({ dondu: false, ileti });
   if (onceki === null) {
-    return 'gösterge dosyası önceden yoktu (ilk geçiş), eskisine dönülemedi. Yardımcıyı elle başlatın ve günlüğünü kontrol edin (kurulum/logo-yardimcisi.md).';
+    return olmadi('gösterge dosyası önceden yoktu (ilk geçiş), eskisine dönülemedi. Yardımcıyı elle başlatın ve günlüğünü kontrol edin (kurulum/logo-yardimcisi.md).');
   }
   await a.gostergeYaz(onceki);
   await a.kapat().catch(() => undefined);
   if (!(await kosulaKadar(() => a.kapiBosMu(), sure.kapanma, (ms) => a.bekle(ms)))) {
-    return `gösterge eski exe'ye geri yazıldı ama yeni yardımcı ${String(sure.kapanma / 1000)} sn'de kapanmadı; eskisi açılmadı (iki yardımcı olmaz). Yardımcıyı yeniden başlatın.`;
+    return olmadi(`gösterge eski exe'ye geri yazıldı ama yeni yardımcı ${String(sure.kapanma / 1000)} sn'de kapanmadı; eskisi açılmadı (iki yardımcı olmaz). Yardımcıyı yeniden başlatın.`);
   }
   a.baslat();
   const eskiOzet = once.tur === 'ozet' ? once.ozet : undefined;
@@ -141,8 +148,8 @@ async function eskisineDon(
     return s.tur === 'ozet' && (eskiOzet === undefined || s.ozet === eskiOzet);
   }, sure.acilma, (ms) => a.bekle(ms));
   return geldi
-    ? 'eskisine dönüldü; Logo yardımcısı önceki exe ile çalışıyor. Başlatma betiğini ve yardımcı günlüğünü kontrol edin.'
-    : `eskisine dönülmeye çalışıldı ama önceki exe de ${String(sure.acilma / 1000)} sn'de cevap vermedi. Yardımcıyı elle başlatın (kurulum/logo-yardimcisi.md).`;
+    ? { dondu: true, ileti: 'eskisine dönüldü; Logo yardımcısı önceki exe ile çalışıyor. Başlatma betiğini ve yardımcı günlüğünü kontrol edin.' }
+    : olmadi(`eskisine dönülmeye çalışıldı ama önceki exe de ${String(sure.acilma / 1000)} sn'de cevap vermedi. Yardımcıyı elle başlatın (kurulum/logo-yardimcisi.md).`);
 }
 
 function calistir(komut: string, argumanlar: readonly string[], cwd: string): Promise<void> {
@@ -155,9 +162,9 @@ function calistir(komut: string, argumanlar: readonly string[], cwd: string): Pr
 
 // Gerçek adımlar (Windows). Kaynak yeni sürüm klasöründeki araclar/logo-yardimcisi'dir; derleme kurulum klasöründe yapılır.
 // `ac` yalnız testte verilir: başlatmanın hangi kabukla ve hangi bağımsız değişkenlerle açıldığı ölçülür.
-export type AyrikAcici = (komut: string, argumanlar: readonly string[]) => void;
-const ayrikAc: AyrikAcici = (komut, argumanlar) => {
-  spawn(komut, argumanlar, { detached: true, stdio: 'ignore', windowsHide: true }).unref();
+export type AyrikAcici = (komut: string, argumanlar: readonly string[], ayrik: boolean) => void;
+const ayrikAc: AyrikAcici = (komut, argumanlar, ayrik) => {
+  spawn(komut, argumanlar, { detached: ayrik, stdio: 'ignore', windowsHide: true }).unref();
 };
 
 export function yardimciAdimlari(ayar: YardimciGuncellemeAyari, kaynak: string, klasorAdi: string, ac: AyrikAcici = ayrikAc): YardimciGuncellemeAdimlari {
@@ -210,22 +217,133 @@ export function yardimciAdimlari(ayar: YardimciGuncellemeAyari, kaynak: string, 
       s.once('error', () => { coz(true); });
     }),
     baslat: () => {
-      // Ayrık ve kabuksuz değil: betik cmd ya da PowerShell ister. Güncelleyici kapansa da yardımcı yaşar (DOĞRULANMADI: Windows'ta denenmeli).
-      const { komut, argumanlar } = baslatmaKomutu(ayar.baslat);
-      ac(komut, argumanlar);
+      // Kabuksuz değil: betik cmd ya da PowerShell ister. .ps1 yolu Windows CI kabul testinde ölçülür; .cmd ayrık açılır (DOĞRULANMADI: Windows'ta denenmeli).
+      const { komut, argumanlar, ayrik } = baslatmaKomutu(ayar.baslat);
+      ac(komut, argumanlar, ayrik);
     },
     bekle: (ms) => new Promise((coz) => setTimeout(coz, ms)),
   };
 }
 
-// Güncelleyicinin çağırdığı tek giriş; hiçbir hata paket uygulamasını bozmaz, yalnız günlüğe yazılır.
-export async function paketSonrasiYardimci(env: Ortamlar, surumKlasoru: string, surum: string): Promise<YardimciGuncellemeSonucu> {
+// 4148: yenilemeyi iki yol başlatır: yeni sürümün ilk açılışı (araclar/logo-yardimci-acilis.ts) ve 4110'u taşıyan güncelleyicinin paket
+// sonrası adımı. İkisi aynı kilitle tek koşar; ikinci gelen kilidi bekler, sonra özet aynı olduğundan bir şey yapmaz. Sonuç güncelleme
+// klasöründeki kayda (ekran okur) ve günlüğe yazılır. Başarısız deneme aynı paket için aynı tesis gününde yinelenmez.
+export const YENILEME_KILIDI = 'logo-yardimci-yenileme.kilit';
+export { YENILEME_GUNLUGU };
+// Paket sonrası adım en çok 15 dk koşar (araclar/guncelleyici.ts PAKET_SONRASI_SURESI_MS); daha eski kilit yarıda kalmış koşunundur.
+export const KILIT_BAYATLIK_MS = 20 * 60_000;
+export const KILIT_BEKLEME_MS = 20 * 60_000;
+
+export interface YenilemeDefteri {
+  kayitOku(): Promise<YenilemeKaydi | null>;
+  kayitYaz(k: YenilemeKaydi): Promise<void>;
+  gunlugeYaz(satir: string): Promise<void>;
+  kilitAl(): Promise<boolean>;
+  kilitBirak(): Promise<void>;
+}
+
+export function yenilemeDefteri(dizin: string, simdi: () => Date = () => new Date()): YenilemeDefteri {
+  const kayit = join(dizin, YENILEME_KAYDI);
+  const kilit = join(dizin, YENILEME_KILIDI);
+  const al = () => writeFile(kilit, `${simdi().toISOString()} ${String(process.pid)}\n`, { flag: 'wx' }).then(() => true, () => false);
+  return {
+    kayitOku: async () => {
+      const metin = await readFile(kayit, 'utf8').catch(() => null);
+      if (metin === null) return null;
+      try {
+        const k = yenilemeKaydiSemasi.safeParse(JSON.parse(metin));
+        return k.success ? k.data : null;
+      } catch { return null; }
+    },
+    kayitYaz: async (k) => {
+      await writeFile(`${kayit}.yeni`, `${JSON.stringify(k, null, 2)}\n`, 'utf8');
+      await rename(`${kayit}.yeni`, kayit);
+    },
+    gunlugeYaz: (satir) => appendFile(join(dizin, YENILEME_GUNLUGU), `${simdi().toISOString()} ${satir}\n`, 'utf8'),
+    kilitAl: async () => {
+      if (await al()) return true;
+      const b = await stat(kilit).catch(() => null);
+      if (b === null || simdi().getTime() - b.mtimeMs <= KILIT_BAYATLIK_MS) return false;
+      await rm(kilit, { force: true });
+      return al();
+    },
+    kilitBirak: () => rm(kilit, { force: true }),
+  };
+}
+
+export function kayitSonucu(s: YardimciGuncellemeSonucu): YenilemeKaydi['sonuc'] {
+  if (s.sonuc === 'guncellendi') return 'yenilendi';
+  if (s.sonuc === 'guncel' || s.sonuc === 'atlandi') return 'atlandi';
+  return s.eskisineDonuldu === true ? 'eskisine-donuldu' : 'hata';
+}
+
+export interface TekKosuGirdisi {
+  defter: YenilemeDefteri;
+  ozet: string | null;
+  surum: string;
+  simdi: () => Date;
+  bekle: (ms: number) => Promise<void>;
+  kilitBekleme?: number;
+}
+
+// Kilit, gün sınırı ve kayıt. `is` yalnız gün sınırı engellemezse ve kilit alınınca koşar.
+export async function tekKosu(g: TekKosuGirdisi, is: () => Promise<YardimciGuncellemeSonucu>): Promise<YardimciGuncellemeSonucu> {
+  const yaz = (s: YardimciGuncellemeSonucu) => g.defter.gunlugeYaz(`Logo yardımcısı (${g.surum}): ${s.sonuc}. ${s.ileti}`).catch(() => undefined);
+  const onceki = await g.defter.kayitOku();
+  if (g.ozet !== null && onceki !== null && onceki.ozet === g.ozet && (onceki.sonuc === 'hata' || onceki.sonuc === 'eskisine-donuldu')
+    && tesisGunu(Date.parse(onceki.zaman)) === tesisGunu(g.simdi().getTime())) {
+    const s: YardimciGuncellemeSonucu = { sonuc: 'atlandi', ileti: 'Bu paketin yardımcısı bugün denendi ve olmadı; yarın ilk açılışta yeniden denenir.' };
+    await yaz(s);
+    return s;
+  }
+  let alindi = await g.defter.kilitAl();
+  for (let gecen = 0; !alindi && gecen < (g.kilitBekleme ?? KILIT_BEKLEME_MS); gecen += 5000) {
+    await g.bekle(5000);
+    alindi = await g.defter.kilitAl();
+  }
+  if (!alindi) {
+    const s: YardimciGuncellemeSonucu = { sonuc: 'atlandi', ileti: 'Başka bir yardımcı yenilemesi sürüyor (kilit dosyası); bu koşu bir şey yapmadı.' };
+    await yaz(s);
+    return s;
+  }
+  try {
+    const s = await is().catch((hata: unknown): YardimciGuncellemeSonucu => ({ sonuc: 'hata', ileti: hata instanceof Error ? hata.message : String(hata) }));
+    await yaz(s);
+    // Özet zaten aynıysa ve kayıt bu paketinse kayıt korunur: ekrandaki "yenilendi" zamanı her açılışta ezilmez.
+    const son = await g.defter.kayitOku();
+    if (!(s.sonuc === 'guncel' && son !== null && son.ozet === g.ozet)) {
+      await g.defter.kayitYaz({ zaman: g.simdi().toISOString(), sonuc: kayitSonucu(s), ileti: s.ileti, surum: g.surum === '' ? null : g.surum, ozet: g.ozet })
+        .catch(() => undefined);
+    }
+    return s;
+  } finally {
+    await g.defter.kilitBirak().catch(() => undefined);
+  }
+}
+
+type AdimUretici = (ayar: YardimciGuncellemeAyari, kaynak: string, klasorAdi: string) => YardimciGuncellemeAdimlari;
+
+// Yenilemenin kendisi (kayıtsız): ayar, platform, paketteki özet, 3314 sırası. `platform`, `ozet` ve `adimlar` yalnız testte verilir.
+export async function yardimciYenile(
+  env: Ortamlar, surumKlasoru: string, surum: string, o: { platform?: string; ozet?: string | null; adimlar?: AdimUretici } = {},
+): Promise<YardimciGuncellemeSonucu> {
   const ayar = yardimciGuncellemeAyariOku(env);
   if (ayar === null) return { sonuc: 'atlandi', ileti: 'TMIV2_LOGO_YARDIMCI_KURULUM tanımlı değil; Logo yardımcısı güncellenmedi.' };
   if ('hata' in ayar) return { sonuc: 'hata', ileti: ayar.hata };
-  if (process.platform !== 'win32') return { sonuc: 'atlandi', ileti: 'Logo yardımcısı yalnız Windows\'ta derlenir.' };
+  if ((o.platform ?? process.platform) !== 'win32') return { sonuc: 'atlandi', ileti: 'Logo yardımcısı yalnız Windows\'ta derlenir.' };
   const kaynak = join(surumKlasoru, 'araclar', 'logo-yardimcisi');
-  const ozet = await pakettekiOzet(`${kaynak}${sep}`);
+  const ozet = o.ozet !== undefined ? o.ozet : await pakettekiOzet(`${kaynak}${sep}`);
   if (ozet === null) return { sonuc: 'atlandi', ileti: 'Paket Logo yardımcısının kaynağını taşımıyor.' };
-  return yardimciyiGuncelle(ozet, yardimciAdimlari(ayar, kaynak, yardimciKlasorAdi(surum, ozet)));
+  return yardimciyiGuncelle(ozet, (o.adimlar ?? yardimciAdimlari)(ayar, kaynak, yardimciKlasorAdi(surum, ozet)));
+}
+
+export const bekle = (ms: number): Promise<void> => new Promise((coz) => setTimeout(coz, ms));
+
+// Güncelleyicinin çağırdığı tek giriş; hiçbir hata paket uygulamasını bozmaz, yalnız günlüğe yazılır. Güncelleme klasörü biliniyorsa
+// açılış adımıyla aynı kilit ve kayıt kullanılır (4148).
+export async function paketSonrasiYardimci(env: Ortamlar, surumKlasoru: string, surum: string): Promise<YardimciGuncellemeSonucu> {
+  const dizin = env['TMIV2_GUNCELLEME_DIZINI']?.trim() ?? '';
+  if (dizin === '' || !isAbsolute(dizin)) return yardimciYenile(env, surumKlasoru, surum);
+  const ozet = await pakettekiOzet(`${join(surumKlasoru, 'araclar', 'logo-yardimcisi')}${sep}`);
+  return tekKosu({ defter: yenilemeDefteri(dizin), ozet, surum, simdi: () => new Date(), bekle }, () => yardimciYenile(env, surumKlasoru, surum, { ozet }));
 }

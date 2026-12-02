@@ -224,6 +224,15 @@ describe('logo-yardimci-ayar (3432)', () => {
     assert.match(p2.tur === 'red' ? p2.ileti : '', /\.env yolu mutlak olmalı/);
   });
 
+  test('4148: .ps1 betikte araç "bu betikte ayar elle yapılır" deyip durur, sessiz atlamaz', () => {
+    const p = ayarPlani({
+      betikYolu: join(kok, 'logo-yardimcisi-baslat.ps1'), betik: `Start-Process -FilePath "${exe}"`, envYolu: env, env: '', kurulum: null,
+      gostergeOku: () => null, dosyaVarMi: () => true, klasorVarMi: () => true,
+    });
+    assert.equal(p.tur, 'red');
+    assert.match(p.tur === 'red' ? p.ileti : '', /bu betikte ayar elle yapılır/);
+  });
+
   test('olmayan kurulum klasörü reddedilir, hiçbir dosya değişmez', async () => {
     const once = okunan(betik);
     const s = await kos([...temel(), '--kurulum', join(kok, 'ORN-yok'), '--uygula'], ZAMAN);

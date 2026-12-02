@@ -13,6 +13,7 @@ import type { LogoyaGidecekMalzeme, MalzemeLogoSonucu } from '../malzemeler/disa
 import { sonBaglantiHatasi, yazmaAcikZamani, yazmaUyarisi } from './yardimci-baglanti.ts';
 import { OTURUM_ADIMI_ADI, OTURUM_DENEME_YOLU, oturumuDene } from './oturum-denemesi.ts';
 import { yardimciSurumu, yardimciSurumunuSor } from './yardimci-surumu.ts';
+import { yenilemeKaydiOku } from './yardimci-yenileme.ts';
 import type { KopruIstemcisi, SatirliSonuc } from './kopru.ts';
 import {
   BELIRSIZ_BEKLEME_MS, ANAHTAR_REDDI_NE_YAPMALI, BEKLEYEN_ELLE_NE_YAPMALI, elleOneAlinabilirMi, SONUCU_BILINMIYOR, bekletmeGovdesi, denemeZamaniMi, durduMu, durduNeYapmali, GIDEN_NE_YAPMALI, gidenBelgeAdi, gidenIzlemeDurumu, kontrolEdilebilirMi, KONTROL_NE_YAPMALI, kartBekliyorMetni, logodaOlmayanKartlar, TALEP_HIZMET_ILETISI, eklemeGovdesi, kodCakismasiMetni, guncellemeEslemesi, HIZMET_ALANLARI, kapatmaGovdesi, karsilamaGovdesi, karsilamaKaydiBul, malzemeGuncellemeGovdesi, siparisGuncellemeGovdesi, talepGovdesi, satirEslemesi, siparisGovdesi, gecerliBirimSetleri, geriCekilmeMs, kopruBeklemesi, siparisDurumuAyardan, SIPARIS_DURUM_AYARI, hizmetGovdesi, HIZMET_AYARI, MALZEME_GONDERIM_AYARI, kartEylemi, kirp, KUYRUK_SINIRI,
@@ -1873,6 +1874,7 @@ export async function hazirlik(db: Db, kopru: KopruIstemcisi | null, ortam: Logo
     }),
     sonBirimSetiOkuma: okuma?.sonOkuma ?? null,
     yardimci: yardimciSurumu(),
+    yardimciYenileme: await yenilemeKaydiOku(),
     baglantiHatasi: sonBaglantiHatasi(),
     yazilamiyor: yazmaUyarisi(),
     yazmaAcik: yazmaAcikZamani(),

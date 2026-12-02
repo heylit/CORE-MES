@@ -253,6 +253,11 @@ export function EntegrasyonYonetimi({ ad, kok, araclar }: Ozellikler) {
             : <Dugme simge="bolt" disabled={ayarKilidi} onClick={() => ayar.mutate({ anahtar: b.anaAyar, deger: true, beklenen: false })}>Bağlantıyı aç</Dugme>)}
         </div>
         {b.sonTest?.ileti && <p className="tc-ey-not tc-ey-serit-tam">{b.sonTest.ileti}</p>}
+        {b.bakim && (
+          <p className="tc-ey-not tc-ey-serit-tam" data-bakim={b.bakim.ton}>
+            {b.bakim.baslik} {zamanMetni(b.bakim.zaman)} <Rozet ton={b.bakim.ton}>{b.bakim.durum}</Rozet> {b.bakim.ileti}
+          </p>
+        )}
       </section>
       <OnayPenceresi
         acik={kesOnayi}

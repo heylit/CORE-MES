@@ -1,19 +1,20 @@
 import { spawn } from 'node:child_process';
-import { closeSync, openSync, writeFileSync } from 'node:fs';
+import { closeSync, openSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
 
-// 3432-2: yeni sürüm ilk açıldığında Logo yardımcısının kerelik geçişini arka planda bir kez başlatır (logo-yardimci-ilk-gecis.ts).
-// Yalnız Windows'ta, canlıda, güncelleyicinin kurduğu sürüm klasöründen açılan sunucuda; işaret dosyası varsa hiç. İşaret
-// başlamadan yazılır ('wx'): art arda iki açılış iki geçiş başlatmaz, yarıda kalan geçiş de kendiliğinden yinelenmez.
+// 4148: yeni sürüm açılınca Logo yardımcısının açılış yenilemesini (logo-yardimci-acilis.ts) arka planda başlatır. Yalnız Windows'ta,
+// güncelleyicinin kurduğu sürüm klasöründen açılan sunucuda (ana.ts); TMIV2_ORTAM'a bakılmaz (4148 B a). Her açılışta başlar: özet
+// aynıysa adım bir şey yapmaz; başarısız denemenin gün sınırı ve tek koşu kilidi adımın içindedir. Kerelik ilk geçiş
+// (logo-yardimci-ilk-gecis.ts) artık kendiliğinden başlamaz, elle koşulur; işaret adı o araç için burada kalır.
 export const ILK_GECIS_ISARETI = 'logo-yardimci-ilk-gecis.json';
-export const ILK_GECIS_GUNLUGU = 'logo-yardimci-ilk-gecis.log';
+// Bu dosya her açılışta ön yüklemeyle (ortam-yukle.ts) .env okunmadan önce yüklenir: sunucu modülü ithal etmez, günlük adı burada durur.
+export const YENILEME_GUNLUGU = 'logo-yardimci-yenileme.log';
 
 type Ortamlar = Readonly<Record<string, string | undefined>>;
 
-// Saf: geçiş başlamalı mı; başlamalıysa güncelleme klasörü.
-export function ilkGecisKlasoru(o: { platform: string; env: Ortamlar; kok: string; betik: string | undefined }): string | null {
-  if (o.platform !== 'win32' || o.env['TMIV2_ORTAM'] !== 'canli') return null;
-  if ((o.env['TMIV2_LOGO_YARDIMCI_KURULUM']?.trim() ?? '') !== '') return null;
+// Saf: açılış adımı başlamalı mı; başlamalıysa güncelleme klasörü.
+export function acilisKlasoru(o: { platform: string; env: Ortamlar; kok: string; betik: string | undefined }): string | null {
+  if (o.platform !== 'win32') return null;
   const dizin = o.env['TMIV2_GUNCELLEME_DIZINI']?.trim() ?? '';
   if (dizin === '' || o.betik === undefined || basename(o.betik).toLowerCase() !== 'ana.ts') return null;
   const kok = resolve(o.kok);
@@ -21,29 +22,18 @@ export function ilkGecisKlasoru(o: { platform: string; env: Ortamlar; kok: strin
   return resolve(dizin);
 }
 
-// İşaret yalnız yoksa yazılır ('wx'); vardıysa false: geçiş yapıldı ya da sürüyor.
-export function isaretAl(dizin: string, simdi = new Date()): boolean {
+// Sunucu açılışını hiçbir durumda bozmaz: her hata yutulur, adım yalnız güncelleme klasöründeki günlüğe yazar.
+export function acilisAdiminiBaslat(kok: string): void {
   try {
-    writeFileSync(join(dizin, ILK_GECIS_ISARETI), `${JSON.stringify({ tarih: simdi.toISOString(), sonuc: 'basladi' })}\n`, { flag: 'wx' });
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-// Sunucu açılışını hiçbir durumda bozmaz: her hata yutulur, geçiş yalnız günlüğe yazar.
-export function ilkGecisiBaslat(kok: string): void {
-  try {
-    const dizin = ilkGecisKlasoru({ platform: process.platform, env: process.env, kok, betik: process.argv[1] });
+    const dizin = acilisKlasoru({ platform: process.platform, env: process.env, kok, betik: process.argv[1] });
     if (dizin === null) return;
-    if (!isaretAl(dizin)) return;
-    const gunluk = openSync(join(dizin, ILK_GECIS_GUNLUGU), 'a');
-    const s = spawn(process.execPath, [join(kok, 'araclar', 'logo-yardimci-ilk-gecis.ts')], {
+    const gunluk = openSync(join(dizin, YENILEME_GUNLUGU), 'a');
+    const s = spawn(process.execPath, [join(kok, 'araclar', 'logo-yardimci-acilis.ts')], {
       cwd: kok, detached: true, stdio: ['ignore', gunluk, gunluk], windowsHide: true,
     });
     s.unref();
     closeSync(gunluk);
   } catch {
-    // İşaret zaten var (geçiş yapıldı ya da sürüyor) ya da klasör yazılamıyor: sunucu açılışı sürer.
+    // Klasör yazılamıyor ya da süreç açılamadı: sunucu açılışı sürer; ekrandaki yenileme kaydı eski kalır.
   }
 }
