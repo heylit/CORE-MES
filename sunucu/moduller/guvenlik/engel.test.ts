@@ -297,7 +297,11 @@ describe('guvenlik: otomatik cihaz engeli (4119)', () => {
     // Toplu silme (kural 5a) varsayılanı da yalnız kaydettir.
     assert.equal((await madde())?.durum, 'uyari');
     await ayar('guvenlik.engel-toplu-islem', 'kapali');
+    // Mesai dışı kullanım (dilim 4c) varsayılanı da yalnız kaydettir.
+    assert.equal((await madde())?.durum, 'uyari');
+    await ayar('guvenlik.engel-mesai-disi', 'kapali');
     assert.equal((await madde())?.durum, 'kapali');
+    await ayar('guvenlik.engel-mesai-disi', 'kaydet');
     await ayar('guvenlik.engel-istek-siniri', 'kaydet');
     await ayar('guvenlik.engel-yetki-reddi', 'kaydet');
     await ayar('guvenlik.engel-toplu-islem', 'kaydet');

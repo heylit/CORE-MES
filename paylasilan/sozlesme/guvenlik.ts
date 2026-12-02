@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { listeCevapSemasi, sayfaSorguAlanlari } from '../liste.ts';
 import { beklenenSurum, surumSemasi } from '../surum.ts';
 import { zamanSemasi } from '../zaman.ts';
+import { mesaiPenceresiHatasi } from '../mesai-penceresi.ts';
 
 // Güvenlik Merkezi: giriş ve oturum sinyallerinden açılan alarm defteri ve izleme ekranları. Alarmda parola, oturum anahtarı ya
 // da özeti yoktur; kaynak yalnız kullanıcı adı, cihaz adresi (IP) ve kişi kimliğidir.
@@ -225,6 +226,22 @@ export const engelListeSorgusu = z.object({ ...sayfaSorguAlanlari, gorunum: z.en
 export const engelListeCevabi = listeCevapSemasi(engelSemasi);
 // Kaldırma durum komutudur (kilit açma gibi): yinelenen istek kaldıracak engel bulamaz, 404 alır.
 export const engelKaldirGovdesi = z.object({}).strict();
+
+// Mesai dışı kullanım (4119 dilim 4c, karar B): kip, pencere ve muaf roller tek kartta birlikte okunur ve tek komutla yazılır.
+// Roller kartın seçenekleridir (kod ve ad); muaf roller kodla saklanır.
+const mesaiDisiAyari = z.object({
+  kip: z.enum(ENGEL_KIPLERI),
+  pencere: z.string().trim().max(11).superRefine((m, ctx) => {
+    const hata = mesaiPenceresiHatasi(m);
+    if (hata !== null) ctx.addIssue({ code: 'custom', message: hata });
+  }),
+  muafRoller: z.array(z.string().trim().min(1).max(60)).max(100),
+}).strict();
+export type MesaiDisiAyari = z.infer<typeof mesaiDisiAyari>;
+export const mesaiDisiCevabi = mesaiDisiAyari.extend({ roller: z.array(z.object({ kod: z.string(), ad: z.string() })) });
+export type MesaiDisiCevabi = z.infer<typeof mesaiDisiCevabi>;
+// beklenen: kartın okuduğu değerler; başka yönetici arada kaydettiyse 409.
+export const mesaiDisiGovdesi = mesaiDisiAyari.extend({ beklenen: mesaiDisiAyari }).strict();
 
 export type Alarm = z.output<typeof alarmSemasi>;
 export type Engel = z.output<typeof engelSemasi>;

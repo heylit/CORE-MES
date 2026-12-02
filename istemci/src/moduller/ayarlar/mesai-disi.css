@@ -1,0 +1,33 @@
+/* Mesai dışı kullanım kartı (4119 dilim 4c, karar B). Yalnız tasarım değişkenleri. */
+.tc-mesai { display: flex; flex-direction: column; gap: var(--b-3); }
+.tc-mesai-aciklama { margin: 0; color: var(--muted); font-size: var(--yazi-s); }
+.tc-mesai-bolum { display: flex; flex-direction: column; gap: var(--b-1); }
+.tc-mesai-etiket { margin: 0; font-weight: 700; }
+.tc-mesai-segment { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); border: var(--cizgi-ince) solid var(--edge); border-radius: var(--yari-2); overflow: hidden; }
+.tc-mesai-seg { min-height: var(--dokunma); padding: 0 var(--b-2); background: var(--panel2); color: var(--ink); border: 0; cursor: pointer; overflow-wrap: anywhere; }
+.tc-mesai-seg + .tc-mesai-seg { border-left: var(--cizgi-ince) solid var(--edge); }
+.tc-mesai-seg-secili { background: var(--secili-zemin); color: var(--secili-yazi); font-weight: 700; }
+.tc-mesai-seg:focus-visible, .tc-mesai-cip:focus-visible { outline: 2px solid var(--grafik); outline-offset: 2px; }
+.tc-mesai-govde { display: flex; flex-direction: column; gap: var(--b-2); margin: 0; padding: 0; border: 0; min-width: 0; }
+.tc-mesai-soluk { opacity: 0.5; }
+.tc-mesai-saatler { display: flex; flex-wrap: wrap; gap: var(--b-3); }
+.tc-mesai-serit { display: grid; grid-template-columns: repeat(24, minmax(0, 1fr)); margin: 0; padding: 0; list-style: none; border-radius: var(--yari-2); overflow: hidden; min-height: var(--b-6); }
+.tc-mesai-ici { background: var(--hazard); }
+.tc-mesai-disi { background: var(--grafik); }
+.tc-mesai-cetvel { display: flex; justify-content: space-between; color: var(--muted); font-size: var(--yazi-xs); font-family: var(--font-mono); }
+.tc-mesai-lejant { display: flex; flex-wrap: wrap; gap: var(--b-3); margin: 0; padding: 0; list-style: none; font-size: var(--yazi-s); }
+.tc-mesai-lejant li { display: flex; align-items: center; gap: var(--b-1); }
+.tc-mesai-renk { display: inline-block; inline-size: var(--b-3); block-size: var(--b-3); border-radius: var(--yari-1); }
+.tc-mesai-ciplar { display: flex; flex-wrap: wrap; gap: var(--b-2); }
+.tc-mesai-cip { min-height: var(--dokunma); padding: 0 var(--b-3); border: var(--cizgi-ince) solid var(--edge); border-radius: var(--yari-tam); background: var(--panel); color: var(--ink); cursor: pointer; text-align: start; overflow-wrap: anywhere; }
+.tc-mesai-cip-secili { background: var(--secili-zemin); color: var(--secili-yazi); font-weight: 700; }
+.tc-mesai-ozet { margin: 0; padding: var(--b-2) var(--b-3); border-radius: var(--yari-2); background: var(--panel2); }
+.tc-mesai-uyari { padding: var(--b-2) var(--b-3); border: var(--cizgi-ince) solid var(--hold); border-radius: var(--yari-2); }
+.tc-mesai-uyari p { margin: 0; }
+.tc-mesai-uyari-baslik { font-weight: 700; color: var(--hold); }
+.tc-mesai-eylemler { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--b-2); }
+@media (max-width: 480px) {
+  .tc-mesai-segment { grid-auto-flow: row; }
+  .tc-mesai-seg + .tc-mesai-seg { border-left: 0; border-top: var(--cizgi-ince) solid var(--edge); }
+}
+.tc-mesai-bos { margin: 0; color: var(--muted); font-size: var(--yazi-s); }
