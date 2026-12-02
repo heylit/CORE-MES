@@ -14,7 +14,7 @@ import { istekIziniKur, istekIziUret, izKarisimi } from './istek-izi.ts';
 import { cihazEngeliKapisiniKur } from './cihaz-engeli.ts';
 import { istekSiniriniKapiyaKur } from './istek-siniri.ts';
 import { istekOlcumunuKur } from './istek-olcumu.ts';
-import { adresYokKaydet, isleyiciReddiniKaydet } from './red-kaydi.ts';
+import { adresYokKaydet, istekKisisiniIsaretle, isleyiciReddiniKaydet } from './red-kaydi.ts';
 import { genelAramaUcu, kaynaklariKesfet } from './kayit-aramasi.ts';
 import { surecGunlugunuKur, varsayilanGunlukDizini, type GunlukYazici } from './gunluk-dosyasi.ts';
 import { surecOlayGunlugunuKur } from './olay-gunlugu.ts';
@@ -153,7 +153,10 @@ function hatayiCevir(hata: unknown): CevrilmisHata {
   };
 }
 
-export function hataYonetiminiKur(app: FastifyInstance): void {
+// Kimlik verilirse var olmayan adrese gelen oturumlu istek kişisiyle yazılır (4119 N2 a): eski bağlantıya tıklayan çalışan cihaz
+// taraması sayılmaz, Reddedilen istekler listesinde adıyla görünür. Kimlik yalnız çerezli istekte çözülür: çerezsiz tarayıcı
+// veritabanına sorgu doğurmaz.
+export function hataYonetiminiKur(app: FastifyInstance, kimlik?: Kimlik): void {
   app.setErrorHandler((hata, istek, yanit) => {
     const { durum, govde, beklenmeyen, kisit, gecici, uyari, alarm } = hatayiCevir(hata);
     if (beklenmeyen) istek.log.error({ err: vtHataIzi(hata) ?? hata }, 'Beklenmeyen hata');
@@ -171,8 +174,10 @@ export function hataYonetiminiKur(app: FastifyInstance): void {
     }
     return yanit.code(durum).send(govde);
   });
-  app.setNotFoundHandler((istek, yanit) => {
-    adresYokKaydet(istek);
+  app.setNotFoundHandler(async (istek, yanit) => {
+    const kullanici = kimlik === undefined || istek.headers.cookie === undefined ? null : await kimlik(istek).catch(() => null);
+    if (kullanici !== null) istekKisisiniIsaretle(istek, kullanici.id);
+    adresYokKaydet(istek, kullanici?.id ?? null);
     const govde: HataGovdesi = { kod: 'BULUNAMADI', mesaj: 'Adres bulunamadı.' };
     return yanit.code(HATA_DURUMU.BULUNAMADI).send(govde);
   });
@@ -222,7 +227,7 @@ export async function uygulamaKur(secenek: UygulamaSecenegi, gunlukDizini?: stri
     logger: gunlukKur(ayar.ortam, gunlukDizini), trustProxy: guvenilen, genReqId: istekIziUret, requestIdHeader: false, disableRequestLogging: true,
   });
   vekilUyarisiniKur(app, guvenilen, (ileti) => { app.log.warn(ileti); });
-  hataYonetiminiKur(app);
+  hataYonetiminiKur(app, kimlik);
   istekIziniKur(app);
   istekOlcumunuKur(app);
   cihazEngeliKapisiniKur(app);
