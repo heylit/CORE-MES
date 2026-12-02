@@ -5,12 +5,14 @@ import type { FastifyInstance } from 'fastify';
 import { ENGEL_ILETISI, cihazEngelleriniSifirla } from '#cekirdek/cihaz-engeli.ts';
 import { istekSiniriniSifirla } from '#cekirdek/istek-siniri.ts';
 import { TOPLU_SILME, topluIslemiSifirla } from '#cekirdek/toplu-islem.ts';
+import { okumaHacimleri, okumaHacminiSifirla, okumaSay } from '#cekirdek/okuma-hacmi.ts';
+import type { Db } from '#cekirdek/db.ts';
 import { testVeritabaniKur } from '#cekirdek/test-vt.ts';
 import type { TestVeritabani } from '#cekirdek/test-vt.ts';
 import { uygulamaKur } from '#cekirdek/uygulama.ts';
 import { ISTEK_KIMLIGI_BASLIGI } from '#paylasilan/istek-kimligi.ts';
-import { engelListeCevabi } from '#paylasilan/sozlesme/guvenlik.ts';
-import type { Engel } from '#paylasilan/sozlesme/guvenlik.ts';
+import { alarmListeCevabi, engelListeCevabi } from '#paylasilan/sozlesme/guvenlik.ts';
+import type { Alarm, Engel } from '#paylasilan/sozlesme/guvenlik.ts';
 import { denetimYaz } from '../denetim/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
@@ -76,6 +78,11 @@ describe('guvenlik: toplu silme engeli (4119 kural 5a)', () => {
   };
   const retSayisi = async (kisiId: number): Promise<number> =>
     (await o().vt.tek<{ n: number }>('SELECT count(*)::int AS n FROM guvenlik_red_olayi WHERE kisi_id = $1', [kisiId]))?.n ?? 0;
+  const alarmlar = async (sinyal: Alarm['sinyal']): Promise<Alarm[]> => {
+    const c = await istek(yoneticiCerezi, 'GET', '/guvenlik-alarmlari?gorunum=hepsi&sayfaBoyu=200');
+    assert.equal(c.durum, 200, JSON.stringify(c.govde));
+    return alarmListeCevabi.parse(c.govde).satirlar.filter((a) => a.sinyal === sinyal);
+  };
   const sureDk = (e: Engel): number => Math.round((Date.parse(e.bitis) - Date.parse(e.basladi)) / 60_000);
 
   before(async () => {
@@ -95,10 +102,11 @@ describe('guvenlik: toplu silme engeli (4119 kural 5a)', () => {
     silenCerezi = await gir('silen');
     olayGeriAl = olayYazicisiniKur((metin) => { olaylar.push(metin); });
   });
-  beforeEach(() => { topluIslemiSifirla(); });
+  beforeEach(() => { topluIslemiSifirla(); okumaHacminiSifirla(); });
   after(async () => {
     olayGeriAl();
     topluIslemiSifirla();
+    okumaHacminiSifirla();
     istekSiniriniSifirla();
     cihazEngelleriniSifirla();
     await app?.close();
@@ -112,6 +120,8 @@ describe('guvenlik: toplu silme engeli (4119 kural 5a)', () => {
     await tara();
     const satirlar = await engeller('Deneme Silen');
     assert.deepEqual(satirlar.map((e) => [e.kip, e.kapsam, e.sayi, sureDk(e)]), [['kaydet', 'islem', ESIK + 1, 15]]);
+    // Dilim 4 C: aşım kişiye yüksek önemli "toplu işlem" alarmı açar.
+    assert.deepEqual((await alarmlar('toplu-islem')).map((a) => [a.kisiId, a.onem, a.gozlenenSayi]), [[silenId, 'yuksek', ESIK + 1]]);
     assert.ok(!olaylar.some((m) => m.includes('Deneme Silen')), olaylar.join('\n'));
   });
 
@@ -153,6 +163,59 @@ describe('guvenlik: toplu silme engeli (4119 kural 5a)', () => {
     assert.deepEqual((await engeller('Deneme Yönetici')).map((e) => [e.kip, sureDk(e)]), [['kaydet', 15]]);
   });
 
+  test('tarama turu düşerse aşım kaybolmaz: sonraki tur engel satırını kodlu yazar, durdurma sürer (Test1 bilgi notu)', async () => {
+    await ayar('engelle');
+    await tara();
+    const rol = await o().vt.tek<{ id: number }>("SELECT id FROM rol WHERE kod = 'mudur'");
+    const yoneticiRolu = await o().vt.tek<{ id: number }>("SELECT id FROM rol WHERE kod = 'yonetici'");
+    assert.ok(rol && yoneticiRolu);
+    const ikinciId = await o().vt.tx(async (db) => {
+      const id = await yoneticiOlustur(db, { ad: 'Deneme Silen İki', kullaniciAdi: 'silen2', parola: PAROLA });
+      await rolAta(db, yoneticiId, id, rol.id);
+      await rolAl(db, yoneticiId, id, yoneticiRolu.id);
+      return id;
+    });
+    const cerez = await gir('silen2');
+    const [son, ...ucNoktalar] = await aboneliklerAc(ikinciId, ESIK + 2);
+    assert.ok(son);
+    for (const u of ucNoktalar) assert.equal((await sil(cerez, u)).durum, 200, u);
+    // Engel defterine yazarken veritabanı hatası: transaction geri alınır, tur düşer.
+    const bozuk = (db: Db): Db => ({
+      sorgu: (sql, p) => (sql.includes('INSERT INTO guvenlik_engeli') ? Promise.reject(new Error('orn-vt-hatasi')) : db.sorgu(sql, p)),
+      tek: (sql, p) => (sql.includes('INSERT INTO guvenlik_engeli') ? Promise.reject(new Error('orn-vt-hatasi')) : db.tek(sql, p)),
+    });
+    await assert.rejects(o().vt.tx((db) => taramaYap(bozuk(db))), /orn-vt-hatasi/);
+    assert.equal((await engeller('Deneme Silen İki')).length, 0);
+    await tara();
+    const [satir] = await engeller('Deneme Silen İki');
+    assert.ok(satir);
+    assert.deepEqual([satir.kip, satir.sayi], ['engelle', ESIK + 1]);
+    assert.deepEqual((await sil(cerez, son)).govde, { kod: 'YETKI_YOK', mesaj: `${ENGEL_ILETISI} Başvuru kodu: ${satir.basvuruKodu}` });
+  });
+
+  test('okuma hacmi: rolünün ortalamasının 5 katını ve 2000\'i geçen kişiye yalnız alarm; rol arkadaşına yok (eki 5)', async () => {
+    await ayar('kaydet');
+    await tara();
+    const rol = await o().vt.tek<{ id: number }>("SELECT id FROM rol WHERE kod = 'mudur'");
+    const yoneticiRolu = await o().vt.tek<{ id: number }>("SELECT id FROM rol WHERE kod = 'yonetici'");
+    assert.ok(rol && yoneticiRolu);
+    const arkadaslar = await o().vt.tx(async (db) => {
+      const idler: number[] = [];
+      for (let i = 0; i < 5; i += 1) {
+        const id = await yoneticiOlustur(db, { ad: `Deneme Okuyan ${String(i)}`, kullaniciAdi: `okuyan${String(i)}`, parola: PAROLA });
+        await rolAta(db, yoneticiId, id, rol.id);
+        await rolAl(db, yoneticiId, id, yoneticiRolu.id);
+        idler.push(id);
+      }
+      return idler;
+    });
+    for (let i = 0; i < 3000; i += 1) okumaSay(silenId);
+    for (const id of arkadaslar) for (let i = 0; i < 100; i += 1) okumaSay(id);
+    await tara();
+    assert.deepEqual((await alarmlar('okuma-hacmi')).map((a) => [a.kisiId, a.onem, a.gozlenenSayi]), [[silenId, 'yuksek', 3000]]);
+    assert.equal((await engeller('Deneme Silen')).filter((e) => e.kip === 'engelle').length, 1, 'okuma hacmi engel yazmaz');
+  });
+
   test('kapalı kip saymaz ve yazmaz', async () => {
     await ayar('kapali');
     await tara();
@@ -160,5 +223,8 @@ describe('guvenlik: toplu silme engeli (4119 kural 5a)', () => {
     for (const u of await aboneliklerAc(silenId, ESIK + 2)) assert.equal((await sil(silenCerezi, u)).durum, 200, u);
     await tara();
     assert.equal((await engeller('Deneme Silen')).length, once);
+    // Kural 5 kapalıyken okuma da sayılmaz (Test1 D2): sayaç boş kalır, okuma hacmi alarmı doğamaz.
+    for (let i = 0; i < 3000; i += 1) okumaSay(silenId);
+    assert.deepEqual(okumaHacimleri(), []);
   });
 });

@@ -79,6 +79,6 @@ export const GUVENLIK_AYARLARI = {
     varsayilan: 'kaydet',
     secenekler: ENGEL_SECENEKLERI,
     baslik: 'Otomatik engel: toplu silme',
-    aciklama: 'Bir kişi 15 dakikada 50 kayıttan çok silerse sonraki silme işlemleri reddedilir; engel yönetici kaldırana kadar, en çok 24 saat sürer. Kişinin öbür işleri sürer. Yalnız kaydet: silme reddedilmez, aşım Güvenlik Merkezi Otomatik engeller listesine yazılır. Kapalı değilse 24 saatte 150 ve 7 günde 300 silme de yalnız kaydedilir. Son etkin yönetici engellenmez.',
+    aciklama: 'Bir kişi 15 dakikada 50 kayıttan çok silerse sonraki silme işlemleri reddedilir; engel yönetici kaldırana kadar, en çok 24 saat sürer. Kişinin öbür işleri sürer. Yalnız kaydet: silme reddedilmez, aşım Güvenlik Merkezi Otomatik engeller listesine yazılır. Kapalı değilse 24 saatte 150 ve 7 günde 300 silme, 15 dakikada 100 dosyadan çok indirme ve rolünün ortalamasının 5 katını (en az 2000) geçen günlük okuma da yalnız kaydedilir ve alarm açar. Son etkin yönetici engellenmez.',
   },
 } as const satisfies Record<string, AyarTanimi>;

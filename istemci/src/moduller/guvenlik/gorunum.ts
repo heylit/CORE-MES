@@ -48,6 +48,8 @@ export const SINYAL_ADI = {
   'yetki-reddi-serisi': 'Yetkisiz işlem denemesi',
   'adres-taramasi': 'Adres taraması',
   'yetki-degisimi': 'Yetki değişikliği',
+  'toplu-islem': 'Toplu silme ya da dosya indirme',
+  'okuma-hacmi': 'Olağandışı okuma hacmi',
 } as const satisfies Record<Sinyal, string>;
 
 // Kural metni sunucudandır (GET /guvenlik/kurallar); bu liste yalnız yöneticiye yol gösterir.
@@ -60,6 +62,8 @@ export const NE_YAPILIR = {
   'yetki-reddi-serisi': ['Reddedilen istekler bölümünde kişinin denediği işlemlere bakın.', 'Kişiye sorun: yanlış bağlantı ya da eksik yetki mi?', 'Bilinçli denemeyse oturumunu kapatın ve rolünü gözden geçirin.'],
   'adres-taramasi': ['Reddedilen istekler bölümünde cihazın istediği adreslere bakın.', 'Cihazın kime ait olduğunu bilgi işlemden öğrenin.', 'Onaylı bir tarama değilse cihazı ağdan ayırtın.'],
   'yetki-degisimi': ['Denetim Kaydı\'nda kişinin yaptığı rol, yetki ya da güvenlik ayarı değişikliklerine bakın.', 'Değişiklik bilinçli ve onaylıysa alarmı onaylayıp kapatın.', 'Değilse değişikliği geri alın, kişinin oturumunu kapatın ve rolünü gözden geçirin.'],
+  'toplu-islem': ['Denetim Kaydı\'nda kişinin sildiği kayıtlara ve indirdiği dosyalara bakın.', 'Kişiye sorun: toplu temizlik ya da arşiv işi mi?', 'Beklenmiyorsa oturumunu kapatın; silinenleri yedekten geri almayı değerlendirin.'],
+  'okuma-hacmi': ['Denetim Kaydı\'nda kişinin son 24 saatte açtığı kayıtlara bakın.', 'Kişiye sorun: rapor ya da toplu kontrol işi mi?', 'Beklenmiyorsa oturumunu kapatın ve hesabın başkasınca kullanılıp kullanılmadığını araştırın.'],
 } as const satisfies Record<Sinyal, readonly string[]>;
 
 export const ONEM_ADI = { kritik: 'Kritik', yuksek: 'Yüksek', orta: 'Orta' } as const satisfies Record<Onem, string>;
