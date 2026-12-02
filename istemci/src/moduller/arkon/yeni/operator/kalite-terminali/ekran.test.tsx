@@ -233,14 +233,14 @@ describe('kalite terminali formu (2196-2 a)', () => {
   });
 
   // 4060-3-3: jsdom yerleşim ölçmez; çubuğun ve tuş takımının kutusu verilir, sayfanın kaydırması izlenir.
-  function yerlesim(tusAlt: number, cubukUst: number) {
+  function yerlesim(tusAlt: number, cubukUst: number, tusUst = tusAlt - 320) {
     const gorunur = vi.fn();
     const kaydir = vi.fn();
     Object.defineProperty(Element.prototype, 'scrollIntoView', { value: gorunur, configurable: true, writable: true });
     const kok = document.scrollingElement ?? document.documentElement;
     Object.defineProperty(kok, 'scrollBy', { value: kaydir, configurable: true, writable: true });
     const kutu = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
-      const ust = this.classList.contains('tc-kt-akis-alt') ? cubukUst : 0;
+      const ust = this.classList.contains('tc-kt-akis-alt') ? cubukUst : this.classList.contains('tc-kt-tuslar') ? tusUst : 0;
       const alt = this.classList.contains('tc-kt-tuslar') ? tusAlt : ust + 60;
       return { top: ust, bottom: alt, left: 0, right: 0, width: 0, height: alt - ust, x: 0, y: ust, toJSON: () => ({}) } as DOMRect;
     });
@@ -266,8 +266,20 @@ describe('kalite terminali formu (2196-2 a)', () => {
     const { kaydir } = yerlesim(587, 401);
     await akisAc();
     fireEvent.click(screen.getByRole('button', { name: /Çap: boş/ }));
-    await waitFor(() => expect(kaydir).toHaveBeenCalledTimes(1));
-    const { top } = kaydir.mock.calls[0]![0] as { top: number };
-    expect(top).toBeGreaterThanOrEqual(587 - 401);
+    await waitFor(() => expect(kaydir).toHaveBeenCalledWith({ top: 587 - 401 }));
+  });
+
+  it('çubuk örtse de tuş takımının üst satırı ekranın üstünden çıkacak kadar kaydırılmaz (büyük yazılı telefon)', async () => {
+    const { kaydir } = yerlesim(587, 401, 120);
+    await akisAc();
+    fireEvent.click(screen.getByRole('button', { name: /Çap: boş/ }));
+    await waitFor(() => expect(kaydir).toHaveBeenCalledWith({ top: 120 }));
+  });
+
+  it('kaba sığmayan tuş takımında üst satırı kesikse geri kaydırılır', async () => {
+    const { kaydir } = yerlesim(359, 434, -57);
+    await akisAc();
+    fireEvent.click(screen.getByRole('button', { name: /Çap: boş/ }));
+    await waitFor(() => expect(kaydir).toHaveBeenCalledWith({ top: -57 }));
   });
 });

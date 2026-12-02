@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Dugme, Simge } from '../../../../../ortak/arayuz/index.ts';
 import type { FormAdimi, FormIcerigi } from '../../../../kalite-merkezi/disari.ts';
 import { Alan, Madde, TabloAdimi } from './FormAdimlari.tsx';
-import { akisEksikleri, cubukOrtusmesi, formBolumleri, type AkisEksigi } from './kurallar.ts';
+import { akisEksikleri, formBolumleri, tusKaydirmasi, type AkisEksigi } from './kurallar.ts';
 
 // 4060-3 a: terminal formu Kalite Merkezi'ndeki gibi tek sayfa akar; bütün bölümler açık, yan listeden bölüme gidilir.
 // Zorunlu alan denetimi tek tek kiptekiyle aynıdır; eksik kaldıkça "Özete geç" kapalıdır ve ilk eksiğe götüren düğme görünür.
@@ -18,15 +18,18 @@ export function FormAkisi({ adimlar, icerik, degistir, bitir }: {
   const kutular = useRef<(HTMLElement | null)[]>([]);
   const ogeler = useRef(new Map<string, HTMLElement | null>());
   const cubuk = useRef<HTMLDivElement | null>(null);
-  // Açılan tuş takımı görünür yere kayar; alttaki yapışık çubuk tuşları örtüyorsa örttüğü kadar (ve çubuğun iç boşluğu kadar) daha kayar.
+  // Açılan tuş takımı görünür yere kayar; alttaki yapışık çubuğun örttüğü satırlar da görünsün diye ek kaydırma kurallardadır (tusKaydirmasi).
   useEffect(() => {
     const tuslar = sayi ? ogeler.current.get(sayi)?.querySelector<HTMLElement>('.tc-kt-tuslar') : null;
     if (!tuslar) return;
     tuslar.scrollIntoView?.({ block: 'nearest' });
     const alt = cubuk.current;
     if (!alt) return;
-    const fark = cubukOrtusmesi(tuslar.getBoundingClientRect().bottom, alt.getBoundingClientRect().top, parseFloat(getComputedStyle(alt).paddingBlockStart) || 0);
-    if (fark > 0) kaydirilanKap(tuslar).scrollBy?.({ top: fark });
+    const kap = kaydirilanKap(tuslar);
+    const tus = tuslar.getBoundingClientRect();
+    const kapUst = kap === document.scrollingElement || kap === document.documentElement ? 0 : kap.getBoundingClientRect().top;
+    const fark = tusKaydirmasi(tus.top, tus.bottom, alt.getBoundingClientRect().top, parseFloat(getComputedStyle(alt).paddingBlockStart) || 0, kapUst);
+    if (fark !== 0) kap.scrollBy?.({ top: fark });
   }, [sayi]);
   const git = (n: number) => {
     etkinYaz(n);

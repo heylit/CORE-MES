@@ -177,5 +177,11 @@ export function akisEksikleri(bolumler: readonly FormBolumu[], ic: FormIcerigi):
   }));
 }
 
-// Alttaki yapışık çubuğun tuş takımını örttüğü yükseklik (px; örtmüyorsa 0). Pay, çubuğun iç boşluğudur: son tuş satırı çubuğa yapışmaz.
-export const cubukOrtusmesi = (tusAlt: number, cubukUst: number, pay: number): number => Math.max(0, Math.ceil(tusAlt - cubukUst + pay));
+// Açılan tuş takımını görünür kılmak için kabın ek kaydırması (px; artı aşağı, eksi yukarı). Alttaki yapışık çubuk tuşları örtüyorsa
+// örttüğü kadar ve çubuğun iç boşluğu (pay) kadar kayar, ama üst satır kabın görünür üst kenarının üstüne çıkmaz. Tuş takımı kaba
+// sığmıyorsa üst satırlar öndedir: üstü kesikse geri kaydırılır.
+export function tusKaydirmasi(tusUst: number, tusAlt: number, cubukUst: number, pay: number, kapUst: number): number {
+  const ustBosluk = tusUst - kapUst;
+  if (ustBosluk < 0) return Math.floor(ustBosluk);
+  return Math.max(0, Math.min(Math.ceil(tusAlt - cubukUst + pay), Math.floor(ustBosluk)));
+}
