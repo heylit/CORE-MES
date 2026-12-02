@@ -14,12 +14,13 @@ import { anahtarlar } from './anahtarlar.ts';
 import { useToplantiKomutu } from './komut.ts';
 import { GirdilerPaneli, KatilimIsareti, NotPenceresi, TutanakKarti } from './Tutanak.tsx';
 import { AKSIYON_TONU, DURUM_TONU, gunMetni, konuYolu, zamanMetni } from './gosterim.ts';
+import { CizimEklePenceresi, ToplantiCizimleri, useToplantiCizimleri } from './Cizimler.tsx';
 import { RfqMaddesi } from './RfqMaddesi.tsx';
 import { ToplantiFormu } from './ToplantiFormu.tsx';
 import './toplantilar.css';
 
 // Karar, aksiyon ve not şablonlu toplantıda gündem maddesine bağlanır; sira null "Genel"dir.
-type Acik = { tur: 'duzenle' | 'iptal' | 'kapat' } | { tur: 'karar' | 'aksiyon' | 'not'; sira: number | null } | { tur: 'not-degistir'; not: ToplantiNotu } | null;
+type Acik = { tur: 'duzenle' | 'iptal' | 'kapat' | 'cizim' } | { tur: 'karar' | 'aksiyon' | 'not'; sira: number | null } | { tur: 'not-degistir'; not: ToplantiNotu } | null;
 
 function IptalPenceresi({ t, kapat }: { t: Toplanti; kapat: () => void }) {
   const komut = useToplantiKomutu(t.id);
@@ -124,7 +125,12 @@ export function ToplantiGorunumu({ t, eposta }: { t: Toplanti; eposta: boolean }
   // Girdiler işlem ister (sayfa, toplantı ya da kaynak işlemi); işlemsiz katılımcı paneli görmez, 403 isteği atılmaz.
   const girdiGorur = useYetki().herhangi(...GIRDI_OKUMA_ISLEMLERI);
   const kapatMetni = sablonlu ? 'Tutanağı kapat' : 'Yapıldı işaretle';
-  const eylemler: MenuOgesi[] = yaz && planli ? [{ anahtar: 'iptal', baslik: 'Toplantıyı iptal et', simge: 'x', ton: 'tehlike', sec: () => acikYaz({ tur: 'iptal' }) }] : [];
+  // 4129-2: çizim eklemek ayrıca Çizim Merkezi okuma işlemi ister (sunucunun izni). Dar ekranda başlık düğmesi gizlenir, menüde kalır.
+  const cizimEkler = useToplantiCizimleri(t.id).data?.izinler.ekle === true;
+  const eylemler: MenuOgesi[] = [
+    ...(cizimEkler ? [{ anahtar: 'cizim', baslik: 'Çizim ekle', simge: 'plus' as const, sec: () => acikYaz({ tur: 'cizim' }) }] : []),
+    ...(yaz && planli ? [{ anahtar: 'iptal', baslik: 'Toplantıyı iptal et', simge: 'x' as const, ton: 'tehlike' as const, sec: () => acikYaz({ tur: 'iptal' }) }] : []),
+  ];
   const kapat = () => { acikYaz(null); };
   const tutanakYaz = yaz && t.durum !== 'iptal';
 
@@ -140,13 +146,20 @@ export function ToplantiGorunumu({ t, eposta }: { t: Toplanti; eposta: boolean }
           </span>
         )}
         eylemler={eylemler}
-        ek={yaz && planli && <Dugme simge="edit" onClick={() => acikYaz({ tur: 'duzenle' })}>Değiştir</Dugme>}
+        ek={(cizimEkler || (yaz && planli)) && (
+          <>
+            {cizimEkler && <Dugme simge="plus" className="tc-top-genis" onClick={() => acikYaz({ tur: 'cizim' })}>Çizim ekle</Dugme>}
+            {yaz && planli && <Dugme simge="edit" onClick={() => acikYaz({ tur: 'duzenle' })}>Değiştir</Dugme>}
+          </>
+        )}
         {...(yaz && planli && basladi ? { birincil: { etiket: kapatMetni, simge: 'check' as const, yukleniyor: yapildi.yukleniyor, yap: () => { if (sablonlu) acikYaz({ tur: 'kapat' }); else yapildi.gonder('/yapildi', { surum: t.surum }); } } } : {})}
       />
       {yapildi.hata !== null && <p className="tc-top-hata" role="alert">{yapildi.hata}</p>}
       {t.durum === 'iptal' && t.iptalNedeni !== null && <p className="tc-top-iptal">İptal nedeni: {t.iptalNedeni}</p>}
       {yaz && planli && !basladi && <p className="tc-top-ipucu">"{kapatMetni}" başlama saatinden sonra çıkar.</p>}
       {yaz && planli && basladi && sablonlu && <p className="tc-top-ipucu">Kapanınca girdiler o anki haliyle saklanır, katılımcılara tutanak özeti gider; notlar değişmez.</p>}
+
+      <ToplantiCizimleri t={t} />
 
       <div className={sablonlu ? 'tc-top-iki tc-top-sablonlu' : 'tc-top-iki'}>
         <div className="tc-top-sutun">
@@ -221,6 +234,7 @@ export function ToplantiGorunumu({ t, eposta }: { t: Toplanti; eposta: boolean }
 
       {acik?.tur === 'duzenle' && <ToplantiFormu toplanti={t} eposta={eposta} kapat={kapat} kaydedildi={kapat} />}
       {acik?.tur === 'iptal' && <IptalPenceresi t={t} kapat={kapat} />}
+      {acik?.tur === 'cizim' && <CizimEklePenceresi t={t} kapat={kapat} />}
       {acik?.tur === 'kapat' && (
         <OnayPenceresi
           acik baslik="Tutanağı kapat" onayMetni="Tutanağı kapat" yukleniyor={yapildi.yukleniyor} vazgec={kapat}

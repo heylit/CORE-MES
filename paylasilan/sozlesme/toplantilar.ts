@@ -223,3 +223,35 @@ export type ToplantiNotu = Toplanti['notlar'][number];
 export type ToplantiGundemMaddesi = Toplanti['gundemMaddeleri'][number];
 export type RfqMaddeYazGovdesi = z.input<typeof rfqMaddeYazGovdesi>;
 export type GundemMaddesiGovdesi = z.input<typeof gundemMaddesiGovdesi>;
+
+// 4129-2: toplantıya ve gündem maddesine Çizim Merkezi'nden bağlanan teknik resim (PDF) ya da 3B model. Bağ yayındaki revizyondur ve
+// sabit kalır; dosya Çizim Merkezi'nin revizyon ucundan okunur (belge-merkezi okuma işlemi). İşlemi olmayana liste "yetkisiz" döner.
+export const TOPLANTI_CIZIM_TURLERI = ['pdf', 'step', 'iges', 'stl'] as const;
+export type ToplantiCizimTuru = (typeof TOPLANTI_CIZIM_TURLERI)[number];
+export const cizimParametresi = z.object({ id: kimlikParametresi, cizimId: kimlikParametresi });
+export const cizimEkleGovdesi = z.object({ belgeId: KIMLIK, revizyonId: KIMLIK, gundemSira: gundemSirasi });
+export const cizimSeciciSorgusu = z.object({ ara: z.string().trim().max(60).prefault('') });
+const cizimOzetiSemasi = z.object({ belgeId: z.number().int(), revizyonId: z.number().int(), ad: z.string(), revKodu: z.string().nullable(), dosyaTuru: z.enum(TOPLANTI_CIZIM_TURLERI) });
+export const toplantiCizimiSemasi = cizimOzetiSemasi.extend({
+  id: z.number().int(),
+  gundemSira: z.number().int().nullable(),
+  ekleyen: kisiSemasi,
+  eklendi: zamanSemasi,
+  // Çizim Merkezi'nde şimdi yayında olan revizyon başkaysa onun kodu ("Yeni revizyon var"); yoksa null.
+  yeniRevKodu: z.string().nullable(),
+});
+export type ToplantiCizimi = z.output<typeof toplantiCizimiSemasi>;
+export const toplantiCizimleriCevabi = z.object({
+  durum: z.enum(['tamam', 'yetkisiz']),
+  cizimler: z.array(toplantiCizimiSemasi),
+  // ekle: çizim bağlayıp kaldırabilir (toplantilar.yaz, çizim okuma işlemi ve açık tutanak).
+  izinler: z.object({ ekle: z.boolean() }),
+});
+export type ToplantiCizimleriCevabi = z.output<typeof toplantiCizimleriCevabi>;
+// Öneriler toplantının konusundan (üretim emrinin parçası); bulunanlar aramadan. Yalnız PDF ve 3B model gelir.
+export const cizimSeciciCevabi = z.object({
+  oneriler: z.array(cizimOzetiSemasi),
+  bulunanlar: z.array(cizimOzetiSemasi),
+});
+export type CizimSeciciCevabi = z.output<typeof cizimSeciciCevabi>;
+export type CizimEkleGovdesi = z.input<typeof cizimEkleGovdesi>;

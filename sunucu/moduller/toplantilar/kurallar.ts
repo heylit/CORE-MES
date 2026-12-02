@@ -1,6 +1,7 @@
 import { KAPANISTA_CANLI_BLOKLAR } from '#paylasilan/sozlesme/toplanti-sabitleri.ts';
 import { tesisGunBasi, tesisGunu, tesisSaati } from '#paylasilan/tesis-zamani.ts';
-import type { AksiyonDurumu, GirdiBlogu, GirdiBloguVerisi, KonuGovdesi, KonuTuru, ToplantiDurumu } from '#paylasilan/sozlesme/toplantilar.ts';
+import { TOPLANTI_CIZIM_TURLERI } from '#paylasilan/sozlesme/toplantilar.ts';
+import type { AksiyonDurumu, GirdiBlogu, GirdiBloguVerisi, KonuGovdesi, KonuTuru, ToplantiCizimTuru, ToplantiDurumu } from '#paylasilan/sozlesme/toplantilar.ts';
 
 // TOP-1: toplantı tek günlüktür (başlangıç ve bitiş tesis saatiyle aynı gün); en çok 24 saat kısıtı veritabanındadır.
 export const TEK_GUN = 'Toplantı tek günlüktür: bitiş başlangıçla aynı gün olmalı.';
@@ -367,3 +368,13 @@ export function rfqOnTeknikBlogu(o: RfqOzetGirdisi['onTeknik'], karar: RfqOzetGi
     ],
   };
 }
+
+// TOP-22 (4129-2): toplantıda yalnız teknik resim (PDF) ve 3B model (STEP, IGES, STL) açılır; bağ tutanak açıkken kurulur ve kaldırılır.
+export const CIZIM_TURU_DISI = 'Toplantıya yalnız PDF teknik resim ya da 3B model (STEP, IGES, STL) bağlanır.';
+export const CIZIM_YOK = 'Çizim bulunamadı.';
+export const CIZIM_KAYNAK_YOK = 'Çizim bulunamadı, yayında değil ya da görme yetkin yok.';
+export const CIZIM_TEKRAR = 'Bu çizim bu gündem maddesine zaten bağlı.';
+export const CIZIM_KAPALI = 'Tutanak kapandı; çizim bağlanamaz ve kaldırılamaz.';
+const CIZIM_TURLERI: readonly string[] = TOPLANTI_CIZIM_TURLERI;
+export const toplantiCizimTuruMu = (t: string | null): t is ToplantiCizimTuru => t !== null && CIZIM_TURLERI.includes(t);
+export const cizimYazilirMi = (durum: ToplantiDurumu): boolean => notYazilirMi(durum);

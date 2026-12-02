@@ -1,0 +1,216 @@
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
+import { CIZIM_GOREN_ISLEMLER } from '#paylasilan/sozlesme/toplanti-sabitleri.ts';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import type { CizimSeciciCevabi, Toplanti, ToplantiCizimi, ToplantiCizimleriCevabi } from '#paylasilan/sozlesme/toplantilar.ts';
+import { Dugme, DurumKutusu, Girdi, OnayPenceresi, Pencere, Rozet, Secim, Simge } from '../../ortak/arayuz/index.ts';
+import type { Gorunum3B } from '../../ortak/cizim/model.ts';
+import { api, hataIletisi } from '../../ortak/veri/api.ts';
+import { ikiliOku } from '../../ortak/veri/dosya-aktarimi.ts';
+import { tekrarKorumaliGonder, yeniIstekKimligi } from '../../ortak/veri/istek-kimligi.ts';
+import { useYetki } from '../../ortak/veri/yetki.ts';
+import { anahtarlar } from './anahtarlar.ts';
+
+// 4129-2 (yerleşim D): toplantıya bağlı teknik resim ve 3B model yan yana açılır. Dosya Çizim Merkezi'nin revizyon ucundan okunur;
+// bağlanan revizyon sabittir. Ağır kitaplıklar (pdf.js, geometri çekirdeği, three) yalnız çizim açılınca yüklenir.
+const Model3B = lazy(async () => ({ default: (await import('../../ortak/cizim/Model3B.tsx')).Model3B }));
+
+export const pdfMi = (c: Pick<ToplantiCizimi, 'dosyaTuru'>): boolean => c.dosyaTuru === 'pdf';
+export const maddeAdi = (t: Pick<Toplanti, 'gundem'>, sira: number | null): string => (sira === null ? 'Genel' : `${String(sira)}. ${t.gundem[sira - 1] ?? ''}`);
+const revMetni = (c: { revKodu: string | null }): string => (c.revKodu === null ? '' : ` · Rev ${c.revKodu}`);
+const dosyaYolu = (c: Pick<ToplantiCizimi, 'belgeId' | 'revizyonId'>): string => `/cizimler/${String(c.belgeId)}/revizyonlar/${String(c.revizyonId)}/dosya`;
+
+// Uç Çizim Merkezi okuma işlemi ister; işlemi olmayan istek atmaz (403 yerine yetki cümlesi).
+export const useCizimGorur = (): boolean => useYetki().herhangi(...CIZIM_GOREN_ISLEMLER);
+
+export function useToplantiCizimleri(id: number) {
+  const gorur = useCizimGorur();
+  return useQuery({ queryKey: anahtarlar.cizimler(id), queryFn: () => api.get<ToplantiCizimleriCevabi>(`/toplantilar/${String(id)}/cizimler`), enabled: gorur });
+}
+
+function useCizimKomutu(id: number) {
+  const istemci = useQueryClient();
+  return useMutation({
+    mutationFn: ({ yol, govde, kimlik }: { yol: string; govde?: unknown; kimlik?: string }) => (kimlik === undefined
+      ? api.post<ToplantiCizimleriCevabi>(`/toplantilar/${String(id)}${yol}`, govde)
+      : tekrarKorumaliGonder((d) => api.post<ToplantiCizimleriCevabi>(`/toplantilar/${String(id)}${yol}`, govde, d), { istekKimligi: kimlik })),
+    onSuccess: (c) => { istemci.setQueryData(anahtarlar.cizimler(id), c); },
+  });
+}
+
+function PdfPaneli({ c }: { c: ToplantiCizimi }) {
+  const kutu = useRef<HTMLDivElement>(null), tuval = useRef<HTMLCanvasElement>(null);
+  const [sayfa, sayfaYaz] = useState(1), [sayfaSayisi, sayfaSayisiYaz] = useState(0), [hata, hataYaz] = useState<string | null>(null), [hazir, hazirYaz] = useState(false);
+  const belge = useRef<{ getPage: unknown; numPages: number } | null>(null);
+  useEffect(() => { sayfaYaz(1); }, [c.id]);
+  useEffect(() => {
+    let canli = true;
+    hazirYaz(false); hataYaz(null);
+    void (async () => {
+      const p = await import('../../ortak/cizim/pdf.ts');
+      const bayt = await ikiliOku(dosyaYolu(c));
+      const pdf = await p.pdfAc(bayt);
+      if (!canli) return;
+      belge.current = pdf; sayfaSayisiYaz(pdf.numPages);
+      const n = Math.min(Math.max(1, sayfa), pdf.numPages);
+      const ilk = await pdf.getPage(n);
+      const en = Math.max(320, kutu.current?.clientWidth ?? 800);
+      const olcek = (en * Math.min(2, devicePixelRatio || 1)) / ilk.getViewport({ scale: 1 }).width;
+      const resim = await p.pdfGoruntu(pdf, n, olcek);
+      const t = tuval.current; if (!canli || !t) return;
+      t.width = resim.width; t.height = resim.height;
+      t.getContext('2d')?.putImageData(resim, 0, 0);
+      hazirYaz(true);
+    })().catch((e: unknown) => { if (canli) hataYaz(hataIletisi(e, 'Teknik resim açılamadı')); });
+    return () => { canli = false; };
+  }, [c.id, c.belgeId, c.revizyonId, sayfa]);
+  return (
+    <section className="tc-top-cizim-panel" aria-label="Teknik resim">
+      <header className="tc-top-cizim-ust">
+        <span className="tc-top-cizim-baslik"><Simge ad="file" boyut="k" />Teknik resim · {c.ad}{revMetni(c)}</span><Rozet ton="bilgi">PDF</Rozet>
+        {sayfaSayisi > 1 && (
+          <span className="tc-top-grup tc-top-cizim-sayfa">
+            <Dugme simge="chev-left" disabled={sayfa <= 1} onClick={() => sayfaYaz(sayfa - 1)} aria-label="Önceki sayfa" />
+            <span className="mono">{`${String(sayfa)} / ${String(sayfaSayisi)}`}</span>
+            <Dugme simge="chev-right" disabled={sayfa >= sayfaSayisi} onClick={() => sayfaYaz(sayfa + 1)} aria-label="Sonraki sayfa" />
+          </span>
+        )}
+      </header>
+      <div ref={kutu} className="tc-top-cizim-alan tc-top-cizim-pdf">
+        <canvas ref={tuval} role="img" aria-label={`${c.ad}${revMetni(c)}`} hidden={!hazir} />
+        {!hazir && hata === null && <DurumKutusu durum="yukleniyor" />}
+        {hata !== null && <DurumKutusu durum="hata" mesaj={hata} />}
+      </div>
+    </section>
+  );
+}
+
+const BOS_ONBELLEK = { Cache: { get: async () => undefined, put: async () => undefined } };
+
+function ModelPaneli({ c }: { c: ToplantiCizimi }) {
+  const [gorunum, gorunumYaz] = useState<{ data: Gorunum3B; fa: number } | null>(null), [hata, hataYaz] = useState<string | null>(null);
+  useEffect(() => {
+    let canli = true;
+    gorunumYaz(null); hataYaz(null);
+    void (async () => {
+      const [m, k] = await Promise.all([import('../../ortak/cizim/model.ts'), import('../../ortak/cizim/kurallar.ts')]);
+      const bayt = await ikiliOku(dosyaYolu(c));
+      const r = await m.modelIsle(BOS_ONBELLEK, bayt, `model.${c.dosyaTuru}`, () => undefined, { need: '3d', cfg: k.ayarDuzelt(null) });
+      if (canli) gorunumYaz({ data: r.V, fa: r.fa });
+    })().catch((e: unknown) => { if (canli) hataYaz(hataIletisi(e, '3B model açılamadı')); });
+    return () => { canli = false; };
+  }, [c.id, c.belgeId, c.revizyonId, c.dosyaTuru]);
+  return (
+    <section className="tc-top-cizim-panel" aria-label="3B model">
+      <header className="tc-top-cizim-ust">
+        <span className="tc-top-cizim-baslik"><Simge ad="cube" boyut="k" />3B model · {c.ad}{revMetni(c)}</span><Rozet ton="bilgi">3B</Rozet>
+      </header>
+      <div className="tc-top-cizim-alan tc-top-cizim-3b">
+        {gorunum !== null && <Suspense fallback={<DurumKutusu durum="yukleniyor" />}><Model3B data={gorunum.data} fa={gorunum.fa} /></Suspense>}
+        {gorunum === null && hata === null && <DurumKutusu durum="yukleniyor" />}
+        {hata !== null && <DurumKutusu durum="hata" mesaj={hata} />}
+      </div>
+    </section>
+  );
+}
+
+// Çizim Merkezi seçicisi: konunun önerileri ve arama; yalnız PDF ve 3B model listelenir. Bağ gündem maddesine ya da Genel'e kurulur.
+export function CizimEklePenceresi({ t, kapat }: { t: Toplanti; kapat: () => void }) {
+  const [ara, araYaz] = useState(''), [sira, siraYaz] = useState(''), [kimlik, kimlikYaz] = useState(yeniIstekKimligi);
+  const [aranan, arananYaz] = useState('');
+  const secici = useQuery({
+    queryKey: anahtarlar.cizimSecici(t.id, aranan),
+    queryFn: () => api.get<CizimSeciciCevabi>(`/toplantilar/${String(t.id)}/cizim-secici?ara=${encodeURIComponent(aranan)}`),
+  });
+  const komut = useCizimKomutu(t.id);
+  const bagla = (c: CizimSeciciCevabi['oneriler'][number]) => {
+    komut.mutate({ yol: '/cizimler', govde: { belgeId: c.belgeId, revizyonId: c.revizyonId, gundemSira: sira === '' ? null : Number(sira) }, kimlik }, {
+      onSuccess: () => { kimlikYaz(yeniIstekKimligi()); },
+    });
+  };
+  const satir = (c: CizimSeciciCevabi['oneriler'][number]) => (
+    <li key={`${String(c.belgeId)}:${String(c.revizyonId)}`} className="tc-top-cizim-secenek">
+      <Simge ad={c.dosyaTuru === 'pdf' ? 'file' : 'cube'} boyut="k" />
+      <span className="tc-top-ad">{c.ad}{c.revKodu !== null && <span className="tc-top-soluk tc-top-tek-satir">{` · Rev ${c.revKodu}`}</span>}</span>
+      <span className="tc-top-cizim-tur"><Rozet ton="bilgi">{c.dosyaTuru === 'pdf' ? 'PDF' : '3B'}</Rozet></span>
+      <Dugme simge="plus" disabled={komut.isPending} onClick={() => bagla(c)} aria-label={`${c.ad} bağla`}>Bağla</Dugme>
+    </li>
+  );
+  const veri = secici.data;
+  return (
+    <Pencere acik kapat={kapat} baslik="Çizim ekle" alt={<Dugme onClick={kapat}>Kapat</Dugme>}>
+      <Secim
+        etiket="Gündem maddesi" value={sira} onChange={(e) => siraYaz(e.target.value)}
+        secenekler={[{ deger: '', baslik: 'Genel' }, ...t.gundem.map((g, i) => ({ deger: String(i + 1), baslik: `${String(i + 1)}. ${g}` }))]}
+      />
+      <form className="tc-top-ekle" role="search" onSubmit={(e) => { e.preventDefault(); arananYaz(ara.trim()); }}>
+        <Girdi etiket="Çizim Merkezi'nde ara" value={ara} maxLength={60} onChange={(e) => araYaz(e.target.value)} placeholder="Ad ya da parça kodu" />
+        <Dugme simge="search" type="submit">Ara</Dugme>
+      </form>
+      {secici.isPending && <DurumKutusu durum="yukleniyor" />}
+      {secici.isError && <DurumKutusu durum="hata" mesaj={hataIletisi(secici.error, 'Çizimler alınamadı')} />}
+      {veri !== undefined && (
+        <>
+          {veri.oneriler.length > 0 && (<><h3 className="tc-top-madde-baslik">Konunun çizimleri</h3><ul className="tc-top-satirlar">{veri.oneriler.map(satir)}</ul></>)}
+          {aranan !== '' && (veri.bulunanlar.length === 0
+            ? <p className="tc-top-ipucu">Yayında PDF ya da 3B model bulunamadı.</p>
+            : <><h3 className="tc-top-madde-baslik">Bulunanlar</h3><ul className="tc-top-satirlar">{veri.bulunanlar.map(satir)}</ul></>)}
+          {aranan === '' && veri.oneriler.length === 0 && <p className="tc-top-ipucu">Yayındaki teknik resim ya da 3B modeli adıyla arayın.</p>}
+        </>
+      )}
+      {komut.isError && <p className="tc-top-hata" role="alert">{hataIletisi(komut.error, 'Çizim bağlanamadı')}</p>}
+      {komut.isSuccess && <p className="tc-top-ipucu" role="status">Çizim bağlandı.</p>}
+    </Pencere>
+  );
+}
+
+// Toplantı ayrıntısında çizim bölümü: bağlı çizimler, seçilen teknik resim ve 3B model yan yana (1280'de iki sütun, altında alt alta).
+export function ToplantiCizimleri({ t }: { t: Toplanti }) {
+  const sorgu = useToplantiCizimleri(t.id);
+  const komut = useCizimKomutu(t.id);
+  const [pdfId, pdfIdYaz] = useState<number | null>(null), [modelId, modelIdYaz] = useState<number | null>(null);
+  const [kaldirilacak, kaldirilacakYaz] = useState<ToplantiCizimi | null>(null);
+  const gorur = useCizimGorur();
+  const veri = sorgu.data;
+  if (!gorur || veri?.durum === 'yetkisiz') return <p className="tc-top-ipucu">Toplantının çizimlerini görmek için Çizim Merkezi okuma yetkisi gerekir.</p>;
+  if (sorgu.isError) return <DurumKutusu durum="hata" mesaj={hataIletisi(sorgu.error, 'Çizimler alınamadı')} yenile={() => { void sorgu.refetch(); }} />;
+  if (veri === undefined) return null;
+  if (veri.cizimler.length === 0) return null;
+  const pdfler = veri.cizimler.filter(pdfMi), modeller = veri.cizimler.filter((c) => !pdfMi(c));
+  const pdf = pdfler.find((c) => c.id === pdfId) ?? pdfler[0], model = modeller.find((c) => c.id === modelId) ?? modeller[0];
+  const sec = (c: ToplantiCizimi) => { if (pdfMi(c)) pdfIdYaz(c.id); else modelIdYaz(c.id); };
+  return (
+    <section className="tc-top-cizimler" aria-label="Çizimler">
+      <ul className="tc-top-cizim-liste">
+        {veri.cizimler.map((c) => {
+          const secili = c.id === pdf?.id || c.id === model?.id;
+          const ayrinti = [c.revKodu === null ? null : `Rev ${c.revKodu}`, maddeAdi(t, c.gundemSira)].filter((x) => x !== null).join(' · ');
+          return (
+            <li key={c.id} className="tc-top-cizim-oge" data-secili={secili ? '' : undefined}>
+              <button type="button" className="tc-top-cizim-sec" aria-pressed={secili} aria-label={`${c.ad} · ${ayrinti}`} onClick={() => sec(c)}>
+                <Simge ad={pdfMi(c) ? 'file' : 'cube'} boyut="k" />
+                <span className="tc-top-ad">{c.ad}<span className="tc-top-soluk tc-top-cizim-ayrinti" title={ayrinti}>{ayrinti}</span></span>
+              </button>
+              {c.yeniRevKodu !== null && <span className="tc-top-cizim-yeni"><Rozet ton="uyari">{c.yeniRevKodu === '' ? 'Yeni revizyon var' : `Yeni: Rev ${c.yeniRevKodu}`}</Rozet></span>}
+              {veri.izinler.ekle && (
+                <Dugme simge="x" disabled={komut.isPending} aria-label={`${c.ad} çizimini kaldır`} onClick={() => kaldirilacakYaz(c)} />
+              )}
+            </li>
+          );
+        })}
+      </ul>
+      {komut.isError && <p className="tc-top-hata" role="alert">{hataIletisi(komut.error, 'Çizim kaldırılamadı')}</p>}
+      {kaldirilacak !== null && (
+        <OnayPenceresi
+          acik baslik="Çizimi kaldır" tehlikeli onayMetni="Kaldır" yukleniyor={komut.isPending} vazgec={() => kaldirilacakYaz(null)}
+          onayla={() => komut.mutate({ yol: `/cizimler/${String(kaldirilacak.id)}/kaldir` }, { onSuccess: () => kaldirilacakYaz(null) })}
+        >
+          <p className="tc-top-ipucu">{`${kaldirilacak.ad} toplantıdan kaldırılır. Dosya Çizim Merkezi'nde kalır; gerekirse yeniden bağlanır.`}</p>
+        </OnayPenceresi>
+      )}
+      <div className={pdf !== undefined && model !== undefined ? 'tc-top-cizim-yan' : 'tc-top-cizim-tek'}>
+        {pdf !== undefined && <PdfPaneli key={pdf.id} c={pdf} />}
+        {model !== undefined && <ModelPaneli key={model.id} c={model} />}
+      </div>
+    </section>
+  );
+}

@@ -74,3 +74,6 @@ export const GUNDEM_EN_COK = 30;
 // Girdiler ucu 'oturum' değildir (ADR 0007 madde 4 listesine girmez): toplantı sayfası, toplantı okuma ya da yazma, ya da bir girdi
 // bloğunun kaynak işlemi gerekir; toplantının görünürlüğü (TOP-6) ve blok başına süzme (TOP-14) serviste ayrıca geçer.
 export const GIRDI_OKUMA_ISLEMLERI: readonly [Islem, ...Islem[]] = ['sayfa.toplantilar', 'toplantilar.oku', 'toplantilar.yaz', 'oee.oku', 'kalite-merkezi.oku'];
+// Toplantı çizimleri ucu da 'oturum' değildir: Çizim Merkezi okuma işlemi gerekir (belge-merkezi CIZIM_OKUYAN_ISLEMLER ile aynı liste;
+// servis ayrıca belge-merkezi/disari ile denetler). İşlemi olmayan katılımcıya ekran istek atmadan yetki cümlesini gösterir.
+export const CIZIM_GOREN_ISLEMLER: readonly [Islem, ...Islem[]] = ['sayfa.cizimler', 'belge-merkezi.oku'];
