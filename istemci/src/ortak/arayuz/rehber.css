@@ -57,26 +57,24 @@
 .tc-tanitim-noktalar li[data-etkin] { inline-size: var(--b-5); background: var(--hazard); }
 
 .tc-tanitim-davet {
-  position: fixed; inset-inline-end: var(--b-4); inset-block-end: var(--b-4); z-index: var(--z-ust);
   display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-3);
-  max-inline-size: var(--bildirim-genis); padding: var(--b-4);
+  margin-block-end: var(--b-4); padding: var(--b-3) var(--b-4);
   border: 1px solid var(--edge2); border-inline-start: var(--b-1) solid var(--hazard); border-radius: var(--yari-3);
-  background: var(--panel-solid); color: var(--ink); box-shadow: var(--shadow);
+  background: var(--panel-solid); color: var(--ink);
   animation: tc-rehber-gir .4s cubic-bezier(.2, .8, .2, 1);
 }
 .tc-tanitim-davet > .tc-simge { color: var(--hazard-ink); }
 .tc-tanitim-davet-metin { display: flex; flex: 1; flex-direction: column; min-width: 0; }
 .tc-tanitim-davet-metin > span { color: var(--muted); font-size: var(--yazi-s); }
-.tc-tanitim-davet-dugmeler { display: flex; flex-basis: 100%; gap: var(--b-2); justify-content: flex-end; }
-/* Davet açıkken içeriğin sonu davetin altında kalmasın (360'ta onay düğmesi, 1280'de tablo düğmesi tıklanamıyordu): içerik ve
-   çerçeveli modülün çerçevesi davet yüksekliği kadar yukarıda biter. Pay davetin iki satır metin ve düğme satırını karşılar. */
-.tc-kabuk .tc-kabuk-icerik[data-davet] { padding-block-end: calc(var(--dokunma) * 2 + var(--b-6) * 3); }
+.tc-tanitim-davet-dugmeler { display: flex; gap: var(--b-2); justify-content: flex-end; }
+/* Davet içeriğin başında akışta durur: terminalin sabit alt çubuğunu ya da sayfanın son düğmelerini örtemez (4159). Genişte metin ve
+   düğmeler tek satırda; çerçeveli modülde (iç boşluk yok) kendi payını alır. */
+.tc-kabuk-icerik[data-cerceveli] > .tc-tanitim-davet { margin: var(--b-3); }
 
 @media (max-width: 767px) {
-  /* Alt gezinme çubuğunun üstünde durur. */
-  .tc-tanitim-davet { inset-inline: var(--b-3); inset-block-end: calc(var(--alt-cubuk) + env(safe-area-inset-bottom, 0px) + var(--b-3)); max-inline-size: none; }
-  /* Telefonda davet ekranın üçte birini örtüyordu: açıklama satırı düşer (Yardım'dadır), düğmeler satırı eşit paylaşır. */
+  /* Telefonda davet kısa kalır: açıklama satırı düşer (Yardım'dadır), düğmeler alt satırı eşit paylaşır. */
   .tc-tanitim-davet { gap: var(--b-2); padding: var(--b-3); }
+  .tc-tanitim-davet-dugmeler { flex-basis: 100%; }
   .tc-tanitim-davet-metin > span { display: none; }
   .tc-tanitim-davet-dugmeler > * { flex: 1 1 0; }
 }

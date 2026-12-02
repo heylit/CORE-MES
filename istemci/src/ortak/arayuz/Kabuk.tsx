@@ -662,8 +662,9 @@ export function Kabuk({
         )}
 
         <span className="tc-kabuk-tarama" aria-hidden="true" />
-        {/* Davet köşede sabit durur; içerik altına onun payı kadar boşluk alır ki son düğmeler davetin üstüne kaydırılabilsin (A7). */}
-        <main className="tc-kabuk-icerik" data-cerceveli={cerceveli && !kapaliAdres ? '' : undefined} data-davet={davet && !tanitimAcik ? '' : undefined}>
+        {/* Davet içeriğin başında akışta durur: sayfanın sabit alt çubuğunu (terminal) ya da son düğmelerini örtmez (4159). */}
+        <main className="tc-kabuk-icerik" data-cerceveli={cerceveli && !kapaliAdres ? '' : undefined}>
+          {davet && !tanitimAcik && <TanitimDaveti baslat={() => { davetYaz(false); tanitimYaz(true); }} vazgec={tanitimBitti} />}
           {kapaliAdres
             ? <DurumKutusu durum="bos" mesaj="Bu sayfa şu an kapalı" />
             : (
@@ -712,8 +713,6 @@ export function Kabuk({
             oneri={menuSirasi ?? []}
           />
         )}
-        {davet && !tanitimAcik && <TanitimDaveti baslat={() => { davetYaz(false); tanitimYaz(true); }} vazgec={tanitimBitti} />}
-
         {tumuAcik && (
           <div ref={tumKutu} className="tc-kabuk-tum" role="dialog" tabIndex={-1} aria-modal="true" aria-label="Tüm sayfalar">
             <div className="tc-kabuk-tum-ust">
