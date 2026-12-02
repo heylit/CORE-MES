@@ -148,7 +148,7 @@ test.describe('A1 Operatör', () => {
     const paket = (i: number) => ({
       id: `ekran-cark-${String(i)}`, no: `IE-CARK-${String(i)}`, opType: 'cnc', st: {}, partNo: `EK-${String(i)}`, part: `Çark deneme ${String(i)}`, rev: 'A', op: 'Op 10',
       machine: 'ORN-TORNA-1', target: 25, cycle: 30, due: '2026-10-28', priority: 'urgent', material: '', note: '', files: [], primary: null,
-      // Ölçü planı numune şeridini (Şimdi) getirir; binme o şeritte görünüyordu.
+      // Ölçü planı numune şeridini getirir; binme o şeritte görünüyordu (4152: genişte şerit üstteki Bildirimler satırındadır).
       plan: [{ id: 1, nom: '20', tol: '0.1', min: 19.9, max: 20.1, tool: 'Kumpas', freq: 'Her 100 parça' }], steps: [{ id: 's1', t: 'Bağla', d: '', r: true }],
       status: 'published', version: 1, dirty: false, createdAt: 1, updatedAt: 2, publishedAt: 2, by: 'Ekran',
     });
@@ -168,7 +168,8 @@ test.describe('A1 Operatör', () => {
         .map((s) => document.querySelector(s)?.getBoundingClientRect())
         .filter((b): b is DOMRect => !!b && b.height > 0)
         .map((b) => [Math.round(b.left), Math.round(b.top), Math.round(b.right), Math.round(b.bottom)] as const));
-      expect(kutular.length, JSON.stringify(kutular)).toBeGreaterThanOrEqual(3);
+      // 4152: genişte görevsiz Şimdi yuvası boştur (numune planı üstte); en az şerit ya da iş kartı ve sayaç ölçülür.
+      expect(kutular.length, JSON.stringify(kutular)).toBeGreaterThanOrEqual(2);
       for (let i = 0; i < kutular.length; i++) {
         for (let j = i + 1; j < kutular.length; j++) {
           const [a, b] = [kutular[i]!, kutular[j]!];
@@ -194,7 +195,7 @@ test.describe('A1 Operatör', () => {
     test('tek işte şerit tek kart ve ekrandaki iştir; 900 px yükseklikte bölümler üst üste binmez', async ({ page, ag, ac }) => {
       const serit = await ac900(page, ac, 1);
       // 3583: sıra şeridi darda da hep vardır; tek işte tek kart ve ekrandaki iştir.
-      await expect(serit.getByText('1 iş · 1/1')).toBeVisible();
+      await expect(serit.getByText(/^(1 iş · )?1\/1$/)).toBeVisible();
       await expect(serit.getByRole('listitem')).toHaveCount(1);
       await expect(serit.getByRole('button', { name: 'IE-CARK-0 · ekranda' })).toHaveAttribute('aria-pressed', 'true');
       await expect(serit.getByRole('button', { name: 'Bu işe geç' })).toHaveCount(0);
@@ -206,7 +207,7 @@ test.describe('A1 Operatör', () => {
 
     test('şeritte başka karta dokunmak yalnız önizler, ekrandaki iş değişmez; "Ekrandakine dön" geri getirir', async ({ page, ag, ac }) => {
       const serit = await ac900(page, ac, 4);
-      await expect(serit.getByText('4 iş · 1/4')).toBeVisible();
+      await expect(serit.getByText(/^(4 iş · )?1\/4$/)).toBeVisible();
       const ekranda = serit.getByRole('button', { name: / · ekranda$/ });
       await expect(ekranda).toHaveAttribute('aria-pressed', 'true');
       const ekrandakiAd = await ekranda.getAttribute('aria-label');
@@ -220,7 +221,7 @@ test.describe('A1 Operatör', () => {
       // 3714 b: görünür kısa "Önizleme" ibaresi ve sıra sayacı düğmelerin altında.
       await expect(serit.getByText('Önizleme', { exact: true })).toBeVisible();
       await expect(serit.getByRole('button', { name: 'Bu işe geç' })).toBeVisible();
-      await expect(serit.getByText('4 iş · 1/4')).toBeVisible();
+      await expect(serit.getByText(/^(4 iş · )?1\/4$/)).toBeVisible();
       expect(await ekranda.getAttribute('aria-label')).toBe(ekrandakiAd);
       expect(await tasma(page)).toBeLessThanOrEqual(0);
       await serit.getByRole('button', { name: 'Ekrandakine dön' }).click();

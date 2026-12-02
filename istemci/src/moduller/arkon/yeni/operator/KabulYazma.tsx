@@ -45,6 +45,13 @@ export function KabulYazma({ emirNo, fasonDonusu, sayilan, yazilan, hedef, yazil
 }
 
 // Sayacın altındaki not: hedefe varılınca Kabul +1'in neden kapalı olduğu, daha önce kabul edilen adet (yarım kabulde iş açık kalır).
+// 4152: genişte not üstteki Bildirimler satırındadır; metin ve tonu notunkiyle aynı.
+export function kabulNotuMetni(sayilan: number, yazilan: number, hedef: number): { metin: string; uyari: boolean } | null {
+  const neden = kabulArtiNedeni(sayilan, hedef);
+  if (neden === null && yazilan === 0) return null;
+  return { metin: [neden === null ? null : `${neden} Kabul +1 kapalı.`, yazilan > 0 ? `Kabul edilen: ${String(yazilan)} adet.` : null].filter(Boolean).join(' '), uyari: neden !== null };
+}
+
 export function KabulNotu({ sayilan, yazilan, hedef }: { sayilan: number; yazilan: number; hedef: number }) {
   const neden = kabulArtiNedeni(sayilan, hedef);
   if (neden === null && yazilan === 0) return null;

@@ -94,6 +94,9 @@ export interface TeknikResimKontrolu {
   // ekranın çekmecesi açıkken `oneriGizli` paneli gizler (öneriler silinmez, çekmece kapanınca geri gelir).
   oneriGizli?: boolean;
   oneriDegisti?: (acik: boolean) => void;
+  // 4152: 3B modelden teknik resim üretilmez (Üretim Terminali; teknik resim ayrıca yüklenir). Model dosyası yalnız 3B görünümde açılır,
+  // ana resim model ise varsa ilk PDF açılır. Verilmezse model dosyası açılınca resim üretilir.
+  modeldenResimYok?: boolean;
 }
 export interface BalonAyari { carpan: number; kip: BalonKipi }
 
@@ -516,7 +519,10 @@ function TeknikResimGovdesi({ kontrol, besliCubuk = false }: { kontrol: TeknikRe
   useEffect(() => {
     setModel3d(null); setMode3d(false);
     const f = ctl.dosyalar.find((x) => x.name === ctl.anaResim) || ctl.dosyalar[0];
-    if (f) void openBytes(f.bytes, f.name, 'pkg'); else setDoc({ ...BOS_BELGE, key: 'empty:' + ctl.anahtar });
+    if (f && ctl.modeldenResimYok && modelAdiMi(f.name)) {
+      const pdf = ctl.dosyalar.find((x) => !modelAdiMi(x.name));
+      if (pdf) void openBytes(pdf.bytes, pdf.name, 'pkg'); else { setDoc({ ...BOS_BELGE, key: 'empty:' + ctl.anahtar }); void open3d(f); }
+    } else if (f) void openBytes(f.bytes, f.name, 'pkg'); else setDoc({ ...BOS_BELGE, key: 'empty:' + ctl.anahtar });
   }, [ctl.anahtar]); // anahtar değişince açılır (eskisi gibi)
   // Çizim stüdyosu: dosya dışarıdan açılır, ayar değişince yeniden işlenir.
   useEffect(() => {
@@ -524,13 +530,14 @@ function TeknikResimGovdesi({ kontrol, besliCubuk = false }: { kontrol: TeknikRe
     freshRef.current = !!o.taze; setSel(null); setEdit(null); setModel3d(null);
     void openBytes(o.bytes, o.ad, 'lab').finally(() => { freshRef.current = false; });
   }, [ctl.ac?.n]); // açma numarası değişince açılır
-  const open3d = async () => {
-    if (doc.kind === 'step') { setMode3d(true); return; }
-    if (!pkgModel) return;
+  const open3d = async (dosya?: CalismaDosyasi) => {
+    if (!dosya && doc.kind === 'step') { setMode3d(true); return; }
+    const model = dosya ?? pkgModel;
+    if (!model) return;
     try {
       setBusy({ t: '3B model hazırlanıyor', steps: ['Geometri çekirdeği yükleniyor', 'Model okunuyor', 'Topoloji', 'Görünüşler', 'Hazır'], i: 0 });
       const tM = performance.now();
-      const R = await modelIsle(depo, pkgModel.bytes, pkgModel.name, (i) => setBusy((b) => b && { ...b, i }), { need: '3d', derived: ctl.hazirVeri ?? null, cfg: cfgOf() });
+      const R = await modelIsle(depo, model.bytes, model.name, (i) => setBusy((b) => b && { ...b, i }), { need: '3d', derived: ctl.hazirVeri ?? null, cfg: cfgOf() });
       setModel3d({ data: R.V, fa: R.fa }); setMode3d(true);
       ctl.tani?.({ model: R, ms: Math.round(performance.now() - tM) });
     } catch (e) { say('3B açılamadı: ' + (e instanceof Error ? e.message : String(e)), 'stop'); }
@@ -1015,7 +1022,7 @@ function TeknikResimGovdesi({ kontrol, besliCubuk = false }: { kontrol: TeknikRe
           <div className="tc-ay5-cekmece-ust"><b>Dokümanlar</b><button type="button" className="tc-ay5-kapat" onClick={() => setDrawer(null)} aria-label="Kapat"><Simge ad="x" /></button></div>
           <span className="tc-ay5-ust-yazi">İş paketi dosyaları</span>
           {ctl.dosyalar.map((f) => (
-            <button key={f.name} type="button" className={`tc-ay5-satir${doc.file === f.name ? ' tc-ay5-guncel' : ''}`} onClick={() => { void openBytes(f.bytes, f.name, 'pkg'); }}>
+            <button key={f.name} type="button" className={`tc-ay5-satir${doc.file === f.name ? ' tc-ay5-guncel' : ''}`} onClick={() => { if (ctl.modeldenResimYok && modelAdiMi(f.name)) { setDrawer(null); void open3d(f); } else void openBytes(f.bytes, f.name, 'pkg'); }}>
               <span className={`tc-ay5-tur tc-ay5-tur-${f.kind === 'pdf' ? 'pdf' : 'model'}`}>{f.kind === 'pdf' ? 'PDF' : f.name.split('.').pop()?.toUpperCase().slice(0, 4)}</span>
               <span className="tc-ay5-metin"><b>{f.name}</b><small>{(f.bytes.length / 1024).toFixed(0)} KB{f.name === ctl.anaResim ? ' · ana resim' : ''}</small></span>
             </button>

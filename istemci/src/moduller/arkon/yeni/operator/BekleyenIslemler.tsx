@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Dugme, Pencere, Simge } from '../../../../ortak/arayuz/index.ts';
 import type { SimgeAdi } from '../../../../ortak/tasarim/simgeler.ts';
+import type { TerminalUyarisi } from './Parcalar.tsx';
 import { KAYIT_SONUCU_OLAYI, KUYRUK_BITTI_OLAYI, SAYIM_YENIDEN_YAZILDI_OLAYI, kayitSonucu, type BekleyenDurumu, type BekleyenKayit } from '../../../../../../arkon/web/src/data/biten-is.ts';
 import { useArkon, useArkonDurumu } from '../veri/baglam.ts';
 import './bekleyen-islemler.css';
@@ -223,6 +224,15 @@ export function BekleyenPenceresi({ acik, kapat, liste, kopuk, coz }: {
 
 // Sayacın üstünde tek çip (3158 a): yalnız bekleyen, karar bekleyen ya da bu oturumda reddedilen işlem varken görünür.
 // Ret, bekleyen gönderimden önce gelir (4049): operatör sayımın kaydedilmediğini hemen görür.
+// 4152: genişte çipin yerine üstteki Bildirimler satırında aynı ileti (öncelik çipinkidir: karar, ret, bekleyen).
+export function bekleyenBildirimi(liste: readonly Bekleyen[], kopuk: boolean, ac: () => void): TerminalUyarisi | null {
+  const s = bekleyenSayilari(liste);
+  if (s.karar > 0) return { anahtar: 'bekleyen', simge: 'alert', metin: `${String(s.karar)} işlem karar bekliyor`, ton: 'durdu', ac };
+  if (s.reddedildi > 0) return { anahtar: 'bekleyen', simge: 'x', metin: `${String(s.reddedildi)} işlem reddedildi`, ton: 'durdu', ac };
+  if (!cipGorunur(s)) return null;
+  return { anahtar: 'bekleyen', simge: kopuk ? 'clock' : 'rotate', metin: kopuk ? `${String(s.bekliyor)} işlem bekliyor` : `Kesinleşiyor · ${String(s.bekliyor)}`, ton: kopuk ? 'durakli' : 'sirada', ac };
+}
+
 export function SayacCipi({ liste, kopuk, ac, kisa = false }: { liste: readonly Bekleyen[]; kopuk: boolean; ac: () => void; kisa?: boolean }) {
   const s = bekleyenSayilari(liste);
   if (s.karar > 0) {

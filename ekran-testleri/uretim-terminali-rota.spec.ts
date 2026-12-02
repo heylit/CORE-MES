@@ -57,7 +57,7 @@ async function genisPanel(page: Page, proje: string): Promise<void> {
   const bu = rota.locator('li[data-yer="bu"]');
   await expect(rota.locator('li[aria-current="step"]')).toContainText(/Op (50|60)/);
   await expect(bu).toBeVisible();
-  const ilk = (await bu.locator('b').textContent()) ?? '';
+  const ilk = (await bu.locator('button > b').textContent()) ?? '';
   const ortada = async () => {
     const [k, s] = await Promise.all([bu.boundingBox(), rota.getByRole('list').boundingBox()]);
     return k && s ? Math.abs(k.x + k.width / 2 - (s.x + s.width / 2)) : 999;
@@ -72,7 +72,7 @@ async function genisPanel(page: Page, proje: string): Promise<void> {
   const k = await ok.boundingBox();
   expect(k!.width).toBeGreaterThanOrEqual(44);
   await ok.click();
-  await expect(bu.locator('b')).not.toHaveText(ilk);
+  await expect(bu.locator('button > b')).not.toHaveText(ilk);
   await expect(rota.locator('li[aria-current="step"]')).toHaveAttribute('data-yer', 'yan');
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
   const sira = page.getByRole('region', { name: 'Sıradaki işler' });
