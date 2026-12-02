@@ -1,4 +1,5 @@
-import { cihazEngeliBul, engelIletisi, kisiEngeliBul } from '#cekirdek/cihaz-engeli.ts';
+import { ENGEL_ILETISI, cihazEngeliBul, engelIletisi, kisiEngeliBul } from '#cekirdek/cihaz-engeli.ts';
+import { mesaiDisiGirisiniDenetle } from '#cekirdek/mesai-disi.ts';
 import { yetkiYok } from '#cekirdek/hata.ts';
 import { uc } from '#cekirdek/uc.ts';
 import {
@@ -34,6 +35,8 @@ function girisEngeliniDenetle(istek: IstekBilgisi): void {
 function kisiEngeliniDenetle(kisiId: number): void {
   const engel = kisiEngeliBul(kisiId);
   if (engel !== null) throw yetkiYok(engelIletisi(engel.kod));
+  // Mesai dışı giriş (4119 dilim 4c): pencere dışındaki giriş kaydedilir; Engelle kipinde aynı genel iletiyle reddedilir (neden söylenmez).
+  if (mesaiDisiGirisiniDenetle(kisiId)) throw yetkiYok(ENGEL_ILETISI);
 }
 
 // Yeni oturum çerezi ve tarayıcıya cihaz bağı daveti (2226-6 a); önceki oturumun bağ çerezi artık geçmez, silinir.

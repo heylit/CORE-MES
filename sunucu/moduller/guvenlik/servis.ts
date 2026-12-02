@@ -1,5 +1,5 @@
 import type { Db } from '#cekirdek/db.ts';
-import { bulunamadi, eskiSurum, gecersiz } from '#cekirdek/hata.ts';
+import { bulunamadi, dogrulama, eskiSurum, gecersiz } from '#cekirdek/hata.ts';
 import { sayfaliListe } from '#cekirdek/liste.ts';
 import { surumluGuncelle } from '#cekirdek/surum.ts';
 import { agAraliklariniCoz } from '#paylasilan/ag-araligi.ts';
@@ -18,11 +18,13 @@ import { surecGuvenlikAlarmiYaz, surecOlayDurumu, type OlayDurumu } from '#cekir
 import { retOlaylariniBosalt } from '#cekirdek/red-kaydi.ts';
 import { cihazEngelleriniKur, cihazEngeliniKaldir, kisiEngelleriniKur, kisiEngeliniKaldir } from '#cekirdek/cihaz-engeli.ts';
 import { istekSiniriAsimlariniBosalt, istekSiniriDurdurmasiniKaldir, istekSiniriniKur } from '#cekirdek/istek-siniri.ts';
+import { mesaiDisiGirisleriniBosalt, mesaiDisiGirisleriniGeriKoy, mesaiDisiniKur, type MesaiDisiGirisi } from '#cekirdek/mesai-disi.ts';
 import { okumaHacimleri, okumaHacminiKur } from '#cekirdek/okuma-hacmi.ts';
+import { mesaiPenceresiniCoz, rolKodlariniCoz } from '#paylasilan/mesai-penceresi.ts';
 import { TOPLU_SILME, type TopluIslemAsimi, topluIslemAsimlariniBosalt, topluIslemAsimlariniGeriKoy, topluIslemDurdurmasiniKaldir, topluIslemEngelleriniKur, topluIslemiKur } from '#cekirdek/toplu-islem.ts';
 import type { GuncellemeKanali } from '#paylasilan/sozlesme/ayarlar.ts';
 import { ayarOku } from '#cekirdek/ayar.ts';
-import { calisanPaketiOku, guncellemeKanaliDurumu, sistemAyariOku, yedekOrtaminiKur, type CalisanPaketBilgisi } from '../ayarlar/disari.ts';
+import { calisanPaketiOku, guncellemeKanaliDurumu, modulAyariDegistir, sistemAyariOku, yedekOrtaminiKur, type CalisanPaketBilgisi } from '../ayarlar/disari.ts';
 import { yaziciBaglantisiAcikMi } from '../etiket-merkezi/disari.ts';
 import { logoBaglantisiAcikMi } from '../logo/disari.ts';
 import { smartesBaglantisiAcikMi } from '../smartes/disari.ts';
@@ -45,9 +47,9 @@ import {
   CIHAZ_ENGEL_KURALLARI, CIHAZ_ENGEL_KURAL_ADLARI, ENGEL_BASLIKLARI, cihazEngelAdaylari, cihazMuafMi, engelDuyuruMetni, engelKaynakAnahtari, engelKipiCoz,
   UZUN_PENCERELER, YETKI_REDDI_ENGELI, YETKI_REDDI_ENGEL_BASLIGI, kisiEngelAdaylari, kisiEngelDuyuruMetni, kisiEngelKaynakAnahtari, uzunPencereBulgulari, type KisiRetOzeti,
   otomatikEngelMaddesi, SUREKLI_MUAF_ADRESLER, YETKI_DEGISIMI, YETKI_TABLOLARI, yetkiDegisimiBulgulari, type YetkiDegisikligi, type CihazEngelKuralAdi, ISTEK_SINIRI_AYARI, ISTEK_SINIRI_BASLIGI, istekSiniriDuyuruMetni,
-  TOPLU_ISLEM_AYARI, TOPLU_ISLEM_BASLIGI, topluIslemDuyuruMetni, topluIslemBulgulari, okumaHacmiBulgulari, OKUMA_HACMI,
+  TOPLU_ISLEM_AYARI, TOPLU_ISLEM_BASLIGI, MESAI_DISI_AYARI, MESAI_DISI_KAYIT_SN, mesaiDisiSatirlari, muafRolIdleri, topluIslemDuyuruMetni, topluIslemBulgulari, okumaHacmiBulgulari, OKUMA_HACMI,
 } from './kurallar.ts';
-import type { EngelKipi } from '#paylasilan/sozlesme/guvenlik.ts';
+import type { EngelKipi, MesaiDisiAyari, MesaiDisiCevabi } from '#paylasilan/sozlesme/guvenlik.ts';
 import { denemeUyarisi, diskDurumu, diskOku, surecYedegi, yedekUyarisi, type DiskOlcusu, type YedekBilgisi } from '../saglik/disari.ts';
 import * as s from './sorgular.ts';
 
@@ -96,6 +98,8 @@ export async function taramaYap(db: Db): Promise<TaramaSonucu | null> {
   const topluKip = engelKipiCoz(await sistemAyariOku(db, TOPLU_ISLEM_AYARI));
   topluIslemiKur(topluKip, topluKip === 'engelle' ? await sonYonetici(db) : null);
   const topluAsimlar = topluIslemAsimlariniBosalt();
+  await mesaiDisiniHazirla(db);
+  const mesaiGirisleri = mesaiDisiGirisleriniBosalt();
   // Boşaltılan aşım bu turda hem alarma hem engel defterine gider; tur düşerse (transaction geri alınır) tampona geri döner,
   // yoksa engelle kipinde bellekte durdurulan kişinin engel satırı ve kodu kaybolurdu.
   try {
@@ -133,7 +137,7 @@ export async function taramaYap(db: Db): Promise<TaramaSonucu | null> {
       if (guncelleme !== null && (await s.alarmSayaclariniYaz(db, mevcut.id, guncelleme))) guncellenenAlarm += 1;
     }
     if (yeniAlarm > 0) await s.taramaDefterineYaz(db, yeniAlarm, guncellenenAlarm);
-    const yeniEngel = (await cihazEngelleriniYaz(db, bulgular, vpn)) + (await istekSiniriAsimlariniYaz(db)) + (await topluIslemAsimlariniYaz(db, topluAsimlar))
+    const yeniEngel = (await cihazEngelleriniYaz(db, bulgular, vpn)) + (await istekSiniriAsimlariniYaz(db)) + (await topluIslemAsimlariniYaz(db, topluAsimlar)) + (await mesaiDisiGirisleriniYaz(db, mesaiGirisleri))
       + (await kisiEngelleriniYaz(db, yetkiReddiKipi, { kisa: kisaRet, uzun: uzunRet }));
     await cihazEngelListesiniYenile(db);
     await s.taramaDurumunuYaz(db);
@@ -141,6 +145,7 @@ export async function taramaYap(db: Db): Promise<TaramaSonucu | null> {
     return { yeniAlarm, guncellenenAlarm, yeniEngel, silinen };
   } catch (hata) {
     topluIslemAsimlariniGeriKoy(topluAsimlar);
+    mesaiDisiGirisleriniGeriKoy(mesaiGirisleri);
     throw hata;
   }
 }
@@ -263,6 +268,51 @@ async function okumaHacmiOzeti(db: Db, kip: EngelKipi, simdi: string): Promise<B
   const kisiRolleri = new Map<number, number[]>();
   for (const r of await rolSecenekleri(db)) for (const k of await rollerdekiKisiler(db, [r.id])) kisiRolleri.set(k, [...(kisiRolleri.get(k) ?? []), r.id]);
   return okumaHacmiBulgulari(hacimler, kisiRolleri, simdi);
+}
+
+// Dilim 4c: kip, pencere ve muaf rollerdeki kişiler çekirdeğe verilir (giriş komutu bunlarla karar verir). Ayar kaydedilince de
+// çağrılır: değişiklik bir sonraki taramayı beklemez.
+export async function mesaiDisiniHazirla(db: Db): Promise<void> {
+  const kip = engelKipiCoz(await sistemAyariOku(db, MESAI_DISI_AYARI));
+  if (kip === 'kapali') {
+    mesaiDisiniKur({ kip, pencere: null, muafKisiler: [] });
+    return;
+  }
+  const { pencere } = mesaiPenceresiniCoz(await sistemAyariOku(db, 'guvenlik.mesai-penceresi'));
+  const rolIdleri = muafRolIdleri(rolKodlariniCoz(await sistemAyariOku(db, 'guvenlik.mesai-muaf-roller')), await rolSecenekleri(db));
+  mesaiDisiniKur({ kip, pencere, muafKisiler: rolIdleri.length === 0 ? [] : await rollerdekiKisiler(db, rolIdleri) });
+}
+
+const MESAI_KAYNAGI = { modul: 'guvenlik', yol: '/guvenlik/mesai-disi/degistir', yetki: 'guvenlik.yonet' } as const;
+
+export async function mesaiDisiAyari(db: Db): Promise<MesaiDisiCevabi> {
+  return {
+    kip: engelKipiCoz(await sistemAyariOku(db, MESAI_DISI_AYARI)),
+    pencere: await sistemAyariOku(db, 'guvenlik.mesai-penceresi'),
+    muafRoller: rolKodlariniCoz(await sistemAyariOku(db, 'guvenlik.mesai-muaf-roller')),
+    roller: (await rolSecenekleri(db)).map((r) => ({ kod: r.kod, ad: r.ad })),
+  };
+}
+
+// Üç ayar tek işlemde yazılır; biri reddedilirse (409, doğrulama) hiçbiri yazılmaz. Çekirdek hemen yeni ayarla kurulur.
+export async function mesaiDisiAyariniDegistir(db: Db, kisiId: number, g: MesaiDisiAyari & { beklenen: MesaiDisiAyari }): Promise<MesaiDisiCevabi> {
+  const kodlar = new Set((await rolSecenekleri(db)).map((r) => r.kod));
+  const bilinmeyen = g.muafRoller.filter((k) => !kodlar.has(k));
+  if (bilinmeyen.length > 0) throw dogrulama('Seçilen rollerden biri artık yok; sayfayı yenileyin.', 'muafRoller');
+  const muaf = [...new Set(g.muafRoller)].join(',');
+  await modulAyariDegistir(db, kisiId, MESAI_DISI_AYARI, g.kip, g.beklenen.kip, MESAI_KAYNAGI);
+  await modulAyariDegistir(db, kisiId, 'guvenlik.mesai-penceresi', g.pencere, g.beklenen.pencere, MESAI_KAYNAGI);
+  await modulAyariDegistir(db, kisiId, 'guvenlik.mesai-muaf-roller', muaf, g.beklenen.muafRoller.join(','), MESAI_KAYNAGI);
+  await mesaiDisiniHazirla(db);
+  return mesaiDisiAyari(db);
+}
+
+async function mesaiDisiGirisleriniYaz(db: Db, girisler: readonly MesaiDisiGirisi[]): Promise<number> {
+  const satirlar = mesaiDisiSatirlari(girisler);
+  for (const g of satirlar) {
+    await s.engelEkle(db, { kural: 'mesai-disi', kip: g.kip, kapsam: 'giris', ip: null, kisiId: g.kisiId, sayi: g.sayi, sureSn: MESAI_DISI_KAYIT_SN });
+  }
+  return satirlar.length;
 }
 
 // Kural 5a: tampondaki aşımlar kişiye "işlem" kapsamıyla yazılır (indirme her zaman yalnız kayıttır). Kısa pencerenin
@@ -502,7 +552,7 @@ export async function koruma(db: Db, kaynak: KorumaKaynagi = SUREC_KORUMA_KAYNAG
         [
           ...Object.values(await engelKipleri(db)), engelKipiCoz(await sistemAyariOku(db, ISTEK_SINIRI_AYARI)),
           engelKipiCoz(await sistemAyariOku(db, YETKI_REDDI_ENGELI.ayar)),
-          engelKipiCoz(await sistemAyariOku(db, TOPLU_ISLEM_AYARI)),
+          engelKipiCoz(await sistemAyariOku(db, TOPLU_ISLEM_AYARI)), engelKipiCoz(await sistemAyariOku(db, MESAI_DISI_AYARI)),
         ], await s.etkinEngelSay(db),
       )),
     ],

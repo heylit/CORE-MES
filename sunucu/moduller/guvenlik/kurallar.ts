@@ -621,6 +621,29 @@ export function istekSiniriDuyuruMetni(a: { ip: string | null; sayi: number }, k
 }
 export const ISTEK_SINIRI_BASLIGI = 'İstek hızı sınırını aşan kaynak durduruldu';
 
+// Mesai dışı giriş (dilim 4c, karar B): kayıt kişiye "giriş" kapsamıyla, adressiz yazılır (adresli giriş satırı cihazı engellerdi).
+// Süre kayıt içindir: girişin reddi anlıktır, sonraki giriş yine denetlenir.
+export const MESAI_DISI_AYARI = 'guvenlik.engel-mesai-disi';
+export const MESAI_DISI_KAYIT_SN = 60;
+
+// Muaf roller kodla saklanır; var olmayan kod (silinmiş rol) yok sayılır.
+export function muafRolIdleri(kodlar: readonly string[], roller: readonly { id: number; kod: string }[]): number[] {
+  const istenen = new Set(kodlar);
+  return roller.filter((r) => istenen.has(r.kod)).map((r) => r.id);
+}
+
+// Tamponda aynı kişinin girişleri bir satırda sayılır; kip en sert olanıdır (engelle).
+export function mesaiDisiSatirlari(girisler: readonly { kip: 'kaydet' | 'engelle'; kisiId: number }[]): { kisiId: number; kip: 'kaydet' | 'engelle'; sayi: number }[] {
+  const kisiler = new Map<number, { kisiId: number; kip: 'kaydet' | 'engelle'; sayi: number }>();
+  for (const g of girisler) {
+    const k = kisiler.get(g.kisiId) ?? { kisiId: g.kisiId, kip: g.kip, sayi: 0 };
+    k.sayi += 1;
+    if (g.kip === 'engelle') k.kip = 'engelle';
+    kisiler.set(g.kisiId, k);
+  }
+  return [...kisiler.values()];
+}
+
 // Toplu silme (kural 5a): sayım çekirdekte (cekirdek/toplu-islem.ts); tarama kipi ve son yöneticiyi oraya verir, aşımları
 // buraya yazar. Kısa pencere "engelle"de kişinin silme komutları durur; uzun pencereler (eki 4) yalnız kaydedilir.
 export const TOPLU_ISLEM_AYARI = 'guvenlik.engel-toplu-islem';
