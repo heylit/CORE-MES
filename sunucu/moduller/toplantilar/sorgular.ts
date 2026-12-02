@@ -404,6 +404,18 @@ export function ilgililer(db: Db, toplantiId: number): Promise<IlgiliSatiri[]> {
   );
 }
 
+// 4142-3: liste için bütün toplantıların ilgili kayıtları tek sorguda.
+export interface ListeIlgiliSatiri extends IlgiliSatiri { toplantiId: number }
+export function listeIlgilileri(db: Db, toplantiIdleri: readonly number[]): Promise<ListeIlgiliSatiri[]> {
+  if (toplantiIdleri.length === 0) return Promise.resolve([]);
+  return db.sorgu<ListeIlgiliSatiri>(
+    `SELECT i.toplanti_id AS "toplantiId", i.sira, i.ana, ${ILGILI_TURU} AS tur,
+            COALESCE(i.rfq_id, i.siparis_id, i.uretim_emri_id, i.proje_id, i.malzeme_no, i.firma_id) AS "kayitId"
+       FROM toplantilar_ilgili i WHERE i.toplanti_id = ANY($1::int[]) ORDER BY i.toplanti_id, i.sira`,
+    [toplantiIdleri],
+  );
+}
+
 // İlgili kayıtlar bütünüyle yeniden yazılır (gündem gibi); sıra listedeki sıradır, ana kayıt varsa ilk sıradadır.
 export async function ilgilileriYaz(db: Db, toplantiId: number, liste: readonly { tur: IlgiliKayitTuru; kayitId: number; ana: boolean }[]): Promise<void> {
   await db.sorgu('DELETE FROM toplantilar_ilgili WHERE toplanti_id = $1', [toplantiId]);

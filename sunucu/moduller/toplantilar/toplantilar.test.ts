@@ -689,7 +689,7 @@ describe('toplantılar (gerçek PostgreSQL)', () => {
     assert.deepEqual(rfqdekiler.map((x) => x.id), [t.id]);
   });
 
-  test('gizli ana kayıt (4142-2): okuyamayan yazar ana kaydı ne kaldırır ne değiştirir, "gizli" gönderip başlığı değiştirir; görmediği malzemeyi ekleyemez; en çok 10 kayıt', async () => {
+  test('gizli ana kayıt (4142-2): okuyamayan yazar ana kaydı ne kaldırır ne değiştirir, "gizli" gönderip başlığı değiştirir; görmediği malzemeyi ekleyemez; en çok 10 kayıt; listede ilgili kayıtlar (4142-3)', async () => {
     const [firma, siparisId, firmalar] = await ortam!.vt.tx(async (db) => {
       const f = (await db.tek<{ id: number }>("INSERT INTO musteri_tedarikci_firma (ad, tur, olusturan_id) VALUES ('ORN Müşteri 45', 'musteri', $1) RETURNING id", [kisi.yonetici]))!.id;
       const sp = (await db.tek<{ id: number }>(
@@ -740,6 +740,12 @@ describe('toplantılar (gerçek PostgreSQL)', () => {
       ...govde({ konu: { tur: 'firma', id: firma }, ilgililer: firmalar.slice(0, 8).map((id) => ({ tur: 'firma' as const, id })) }), ...katilan, surum: t2.surum,
     });
     assert.equal(dokuz.ilgililer.length, 10);
+
+    // 4142-3: liste her toplantının ilgili kayıtlarını ana başta getirir; okuyamayana gizli kayıt yalnız türüyle gelir.
+    const satir = async (cerez: string, id: number) => (await tamam<ToplantiListesiCevabi>(cerez, 'GET', '/toplantilar?kapsam=yaklasan')).toplantilar.find((x) => x.id === id);
+    assert.deepEqual((await satir(c.yonetici, t.id))?.ilgililer.map((i) => [i.tur, i.id, i.no, i.ana]), [['siparis', siparisId, 'ORN-SP-4145', true], ['firma', firma, null, false]]);
+    assert.deepEqual((await satir(yazar, t.id))?.ilgililer.map((i) => [i.tur, i.id, i.no, i.ad, i.ana]), [['siparis', null, null, null, true], ['firma', firma, null, 'ORN Müşteri 45', false]]);
+    assert.equal((await satir(yazar, dokuz.id))?.ilgililer.length, 10);
   });
 
   test("RFQ maddelerinden toplantı (4057 a): gündem RFQ maddesine bağlanır; toplantıda yazılan RFQ'ya kaydolur ve tutanağa düşer; yetki ve RFQ aşaması sunucuda", async () => {

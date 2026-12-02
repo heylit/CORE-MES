@@ -236,12 +236,12 @@ export function ToplantiFormu({ toplanti, eposta, kapat, kaydedildi, rfqId, rfqM
               ))}
             </ul>
           )}
-          {d.ilgililer.length + d.gizliOteki < ILGILI_EN_COK - 1 && (
+          {d.ilgililer.length + d.gizliOteki < ILGILI_EN_COK - 1 ? (
             <IlgiliKayitSecici
               etiket="Eklenecek kayıt türü" turler={ILGILI_KAYIT_TURLERI} turAdi={(t) => ILGILI_KAYIT_TUR_ADLARI[t]} tur={ekTur} deger={null}
               turSec={ekTurYaz} sec={ilgiliEkle}
             />
-          )}
+          ) : <p className="tc-top-ipucu" role="status">En çok {ILGILI_EN_COK} ilgili kayıt olur (ana kayıt dahil).</p>}
           {form.hata('ilgililer') !== undefined && <p className="tc-top-hata" role="alert">{form.hata('ilgililer')}</p>}
         </fieldset>
       )}

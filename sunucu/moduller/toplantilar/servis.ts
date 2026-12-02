@@ -122,10 +122,15 @@ async function anaKonu(db: Db, k: Kullanici, toplantiId: number): Promise<Toplan
   return ana === undefined ? null : ilgiliOku(db, k, ana.tur, ana.kayitId);
 }
 
-async function ilgilileriKur(db: Db, k: Kullanici, satirlar: readonly s.IlgiliSatiri[]): Promise<ToplantiIlgiliKaydi[]> {
+// Listede aynı kayıt birçok toplantıda geçer: her kayıt bir kez okunur (önbellek isteğe özeldir, okuyanın yetkisiyle).
+type IlgiliOnbellegi = Map<string, Promise<ToplantiKonusu | null>>;
+async function ilgilileriKur(db: Db, k: Kullanici, satirlar: readonly s.IlgiliSatiri[], onbellek: IlgiliOnbellegi = new Map()): Promise<ToplantiIlgiliKaydi[]> {
   const sonuc: ToplantiIlgiliKaydi[] = [];
   for (const i of satirlar) {
-    const o = await ilgiliOku(db, k, i.tur, i.kayitId);
+    const anahtar = `${i.tur}:${String(i.kayitId)}`;
+    let okuma = onbellek.get(anahtar);
+    if (okuma === undefined) { okuma = ilgiliOku(db, k, i.tur, i.kayitId); onbellek.set(anahtar, okuma); }
+    const o = await okuma;
     sonuc.push(o === null ? { tur: i.tur, id: null, no: null, ad: null, durum: null, tarih: null, ana: i.ana } : { ...o, ana: i.ana });
   }
   return sonuc;
@@ -134,11 +139,15 @@ async function ilgilileriKur(db: Db, k: Kullanici, satirlar: readonly s.IlgiliSa
 export async function toplantiListesi(db: Db, k: Kullanici, kapsam: ToplantiKapsami): Promise<ToplantiListesiCevabi> {
   const satirlar = await s.toplantiListesi(db, { kisiId: butunuGorurMu(k) ? null : k.id, gecmis: kapsam === 'gecmis' });
   const adlar = await kisiAdlari(db, satirlar.map((r) => r.duzenleyenKisiId));
+  const tumIlgililer = await s.listeIlgilileri(db, satirlar.map((r) => r.id));
+  const onbellek: IlgiliOnbellegi = new Map();
+  const ilgililer = new Map<number, ToplantiIlgiliKaydi[]>();
+  for (const r of satirlar) ilgililer.set(r.id, await ilgilileriKur(db, k, tumIlgililer.filter((i) => i.toplantiId === r.id), onbellek));
   return {
     toplantilar: satirlar.map((r) => ({
       id: r.id, baslik: r.baslik, tur: r.tur, sablon: r.sablon, baslangic: r.baslangic, bitis: r.bitis, yer: r.yer, durum: r.durum,
       duzenleyen: { id: r.duzenleyenKisiId, ad: adlar.get(r.duzenleyenKisiId) ?? '' },
-      konuTuru: r.anaTur ?? 'serbest', katilimciSayisi: r.katilimciSayisi, acikAksiyon: r.acikAksiyon,
+      konuTuru: r.anaTur ?? 'serbest', ilgililer: ilgililer.get(r.id) ?? [], katilimciSayisi: r.katilimciSayisi, acikAksiyon: r.acikAksiyon,
     })),
     izinler: { yaz: yazarMi(k), eposta: yazarMi(k) && await epostaGiderMi(db, 'toplantilar.davet') },
   };

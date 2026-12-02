@@ -142,6 +142,8 @@ export const toplantiOzetiSemasi = z.object({
   durum: z.enum(TOPLANTI_DURUMLARI),
   duzenleyen: kisiSemasi,
   konuTuru: z.enum(KONU_TURLERI),
+  // 4142-3: listede ilgili kayıt sütunu ve tür çipleri; ana kayıt başta, gizli kayıt ayrıntıdaki gibi yalnız türüyle gelir.
+  ilgililer: z.array(ilgiliKayitSemasi),
   katilimciSayisi: z.number().int().nonnegative(),
   acikAksiyon: z.number().int().nonnegative(),
 });
