@@ -49,7 +49,15 @@ for (const l of LISTELER) {
       await expect(ilk).toHaveClass(/tc-tablo-sabit-sol/);
       const once = (await ilk.boundingBox())?.x ?? -1;
       const kayar = await kap.evaluate((el) => { el.scrollLeft = 160; return el.scrollLeft; });
-      if (kayar > 0) expect(Math.abs(((await ilk.boundingBox())?.x ?? -999) - once), `${l.ilk} başlığı yerinde`).toBeLessThanOrEqual(1);
+      // Kimlik ile son sütun dar ekrana birlikte sığmazsa Tablo data-sabit-akar koyar ve kimlik bilerek satırla akar; bu,
+      // listedeki öteki kayıtların uzunluğuna bağlıdır (aynı koşuda başka testler RFQ ekler). Beklenen kayma kipten okunur.
+      const akar = await kap.evaluate((el) => el.hasAttribute('data-sabit-akar'));
+      // Akan kip yalnız telefonda beklenir; 768 ve üstünde kimlik sütunu her zaman yapışık kalır.
+      if (page.viewportSize()!.width >= 768) expect(akar, `${l.ilk} sütunu 768 ve üstünde akmaz`).toBe(false);
+      if (kayar > 0) {
+        const kayma = once - ((await ilk.boundingBox())?.x ?? -999);
+        expect(Math.abs(kayma - (akar ? kayar : 0)), `${l.ilk} başlığı ${akar ? 'satırla akar' : 'yerinde'}`).toBeLessThanOrEqual(1);
+      }
       await kap.evaluate((el) => { el.scrollLeft = 0; });
       await page.getByRole('button', { name: `${l.ilk} sütunu` }).click();
       await expect(page.getByRole('searchbox', { name: `${l.ilk} süzgeci` })).toBeFocused();
