@@ -33,11 +33,14 @@ const cizim = (c: Partial<ToplantiCizimi>): ToplantiCizimi => ({
 });
 const liste = (cizimler: ToplantiCizimi[], ek = true): ToplantiCizimleriCevabi => ({ durum: 'tamam', cizimler, izinler: { ekle: ek } });
 
-function ac(t: Toplanti, cizimCevabi: ToplantiCizimleriCevabi, secici?: CizimSeciciCevabi) {
+const ISLEMLER = ['sayfa.toplantilar', 'toplantilar.yaz', 'sayfa.cizimler'];
+
+function ac(t: Toplanti, cizimCevabi: ToplantiCizimleriCevabi, secici?: CizimSeciciCevabi, islemler: string[] = ISLEMLER) {
   const gonderilen: string[] = [];
   vi.stubGlobal('fetch', vi.fn(async (adres: string, init?: RequestInit) => {
     const u = new URL(adres, 'http://yerel'), yol = u.pathname.replace('/api', '');
     if (init?.method === 'POST') { gonderilen.push(`${yol} ${String(init.body)}`); return json(200, cizimCevabi); }
+    if (yol === '/oturum') return json(200, { kullanici: { id: 1, ad: 'ORN-Düzenleyen', islemler } });
     if (yol.endsWith('/cizim-secici')) return json(200, secici ?? { oneriler: [], bulunanlar: [] });
     if (yol.endsWith('/cizimler')) return json(200, cizimCevabi);
     return json(200, { toplantilar: [], izinler: { yaz: true, eposta: false } });
@@ -74,6 +77,13 @@ describe('Toplantı çizimleri (4129-2)', () => {
   });
 
   it('çizim işlemi olmayana yetkisiz cümlesi; "Çizim ekle" ve kaldırma yalnız sunucu izniyle', async () => {
+    // Çizim Merkezi okuma işlemi yoksa çizim ucuna istek gitmez (uç işlem ister), cümle gösterilir.
+    ac(toplanti(), liste([cizim({ id: 1 })]), undefined, ['sayfa.toplantilar', 'toplantilar.yaz']);
+    expect(await screen.findByText(/Çizim Merkezi okuma yetkisi gerekir/)).toBeTruthy();
+    await new Promise((r) => setTimeout(r, 50));
+    expect(vi.mocked(fetch).mock.calls.some(([a]) => String(a).includes('/cizimler'))).toBe(false);
+    expect(screen.queryByRole('button', { name: 'Çizim ekle' })).toBeNull();
+    cleanup();
     ac(toplanti(), { durum: 'yetkisiz', cizimler: [], izinler: { ekle: false } });
     expect(await screen.findByText(/Çizim Merkezi okuma yetkisi gerekir/)).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Çizim ekle' })).toBeNull();

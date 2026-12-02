@@ -90,7 +90,7 @@ describe('toplantı çizimleri (4129-2, gerçek PostgreSQL)', () => {
   });
   after(async () => { await app.close(); await ortam.kaldir(); });
 
-  test('TOP-22: yayındaki PDF ve 3B model gündeme bağlanır; okuyan katılımcı görür, çizim işlemi olmayan "yetkisiz", yabancı 403', async () => {
+  test('TOP-22: yayındaki PDF ve 3B model gündeme bağlanır; okuyan katılımcı görür, çizim işlemi olmayan 403 (uç Çizim Merkezi okuma işlemi ister), yabancı 403', async () => {
     const resim = await belge('ORN-PRC-1042 Flanş', 'teknik-resim', pdf(), 'orn.pdf');
     const model = await belge('ORN-PRC-1042 Model', '3b-model', step(), 'orn.step');
     const t = await toplanti(yazar);
@@ -104,7 +104,9 @@ describe('toplantı çizimleri (4129-2, gerçek PostgreSQL)', () => {
     assert.equal(okuyan.durum, 'tamam');
     assert.equal(okuyan.cizimler.length, 2);
     assert.deepEqual(okuyan.izinler, { ekle: false });
-    assert.deepEqual(await tamam<ToplantiCizimleriCevabi>(cizimsizKatilimci.cerez, 'GET', yol), { durum: 'yetkisiz', cizimler: [], izinler: { ekle: false } });
+    assert.equal((await istek(cizimsizKatilimci.cerez, 'GET', yol)).durum, 403);
+    // Toplantı işlemi çizimi açmaz: toplantı yazarı da Çizim Merkezi okuma işlemi ister.
+    assert.equal((await istek(cizimsizYazar.cerez, 'GET', `/toplantilar/${String((await toplanti(cizimsizYazar)).id)}/cizimler`)).durum, 403);
     assert.equal((await istek(yabanci.cerez, 'GET', yol)).durum, 403);
     // Okuyan dosyayı Çizim Merkezi'nin revizyon ucundan açar; çizim işlemi olmayan açamaz.
     const dosya = `/cizimler/${String(resim.belgeId)}/revizyonlar/${String(resim.revizyonId)}/dosya`;

@@ -1,4 +1,5 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
+import { CIZIM_GOREN_ISLEMLER } from '#paylasilan/sozlesme/toplanti-sabitleri.ts';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { CizimSeciciCevabi, Toplanti, ToplantiCizimi, ToplantiCizimleriCevabi } from '#paylasilan/sozlesme/toplantilar.ts';
 import { Dugme, DurumKutusu, Girdi, OnayPenceresi, Pencere, Rozet, Secim, Simge } from '../../ortak/arayuz/index.ts';
@@ -6,6 +7,7 @@ import type { Gorunum3B } from '../../ortak/cizim/model.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { ikiliOku } from '../../ortak/veri/dosya-aktarimi.ts';
 import { tekrarKorumaliGonder, yeniIstekKimligi } from '../../ortak/veri/istek-kimligi.ts';
+import { useYetki } from '../../ortak/veri/yetki.ts';
 import { anahtarlar } from './anahtarlar.ts';
 
 // 4129-2 (yerleşim D): toplantıya bağlı teknik resim ve 3B model yan yana açılır. Dosya Çizim Merkezi'nin revizyon ucundan okunur;
@@ -17,8 +19,12 @@ export const maddeAdi = (t: Pick<Toplanti, 'gundem'>, sira: number | null): stri
 const revMetni = (c: { revKodu: string | null }): string => (c.revKodu === null ? '' : ` · Rev ${c.revKodu}`);
 const dosyaYolu = (c: Pick<ToplantiCizimi, 'belgeId' | 'revizyonId'>): string => `/cizimler/${String(c.belgeId)}/revizyonlar/${String(c.revizyonId)}/dosya`;
 
+// Uç Çizim Merkezi okuma işlemi ister; işlemi olmayan istek atmaz (403 yerine yetki cümlesi).
+export const useCizimGorur = (): boolean => useYetki().herhangi(...CIZIM_GOREN_ISLEMLER);
+
 export function useToplantiCizimleri(id: number) {
-  return useQuery({ queryKey: anahtarlar.cizimler(id), queryFn: () => api.get<ToplantiCizimleriCevabi>(`/toplantilar/${String(id)}/cizimler`) });
+  const gorur = useCizimGorur();
+  return useQuery({ queryKey: anahtarlar.cizimler(id), queryFn: () => api.get<ToplantiCizimleriCevabi>(`/toplantilar/${String(id)}/cizimler`), enabled: gorur });
 }
 
 function useCizimKomutu(id: number) {
@@ -163,10 +169,11 @@ export function ToplantiCizimleri({ t }: { t: Toplanti }) {
   const komut = useCizimKomutu(t.id);
   const [pdfId, pdfIdYaz] = useState<number | null>(null), [modelId, modelIdYaz] = useState<number | null>(null);
   const [kaldirilacak, kaldirilacakYaz] = useState<ToplantiCizimi | null>(null);
+  const gorur = useCizimGorur();
   const veri = sorgu.data;
+  if (!gorur || veri?.durum === 'yetkisiz') return <p className="tc-top-ipucu">Toplantının çizimlerini görmek için Çizim Merkezi okuma yetkisi gerekir.</p>;
   if (sorgu.isError) return <DurumKutusu durum="hata" mesaj={hataIletisi(sorgu.error, 'Çizimler alınamadı')} yenile={() => { void sorgu.refetch(); }} />;
   if (veri === undefined) return null;
-  if (veri.durum === 'yetkisiz') return <p className="tc-top-ipucu">Toplantının çizimlerini görmek için Çizim Merkezi okuma yetkisi gerekir.</p>;
   if (veri.cizimler.length === 0) return null;
   const pdfler = veri.cizimler.filter(pdfMi), modeller = veri.cizimler.filter((c) => !pdfMi(c));
   const pdf = pdfler.find((c) => c.id === pdfId) ?? pdfler[0], model = modeller.find((c) => c.id === modelId) ?? modeller[0];

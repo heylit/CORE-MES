@@ -5,7 +5,7 @@ import {
   toplantiSemasi, toplantiYapildiGovdesi, cizimEkleGovdesi, cizimParametresi, cizimSeciciCevabi, cizimSeciciSorgusu, toplantiCizimleriCevabi,
 } from '#paylasilan/sozlesme/toplantilar.ts';
 import { cizimBagla, cizimKaldir, cizimSecicisi, toplantiCizimleri } from './cizim-servis.ts';
-import { GIRDI_OKUMA_ISLEMLERI } from '#paylasilan/sozlesme/toplanti-sabitleri.ts';
+import { CIZIM_GOREN_ISLEMLER, GIRDI_OKUMA_ISLEMLERI } from '#paylasilan/sozlesme/toplanti-sabitleri.ts';
 import {
   aksiyonDurumuYaz, aksiyonuGorevYap, aksiyonYaz, gundemRfqYaz, kararYaz, rfqGundemMaddeleri, katilimYaz, konuAra, notDegistir, notuSil, notYaz, toplantiAc, toplantiAyrintisi,
   toplantiDegistir, toplantiGirdileri, toplantiIptalEt, toplantiListesi, toplantiYapildiIsaretle,
@@ -91,7 +91,7 @@ export const uclar = [
   }),
   // 4129-2 (TOP-22): çizim listesi ve dosya Çizim Merkezi okuma işlemini ister (serviste; yoksa "yetkisiz"); bağlama toplantilar.yaz.
   uc({
-    yontem: 'GET', yol: '/toplantilar/:id/cizimler', yetki: 'oturum', sahiplik: 'kendi', parametre: toplantiParametresi, cevap: toplantiCizimleriCevabi,
+    yontem: 'GET', yol: '/toplantilar/:id/cizimler', yetki: { biri: CIZIM_GOREN_ISLEMLER }, parametre: toplantiParametresi, cevap: toplantiCizimleriCevabi,
     isle: ({ db, kullanici, parametre }) => toplantiCizimleri(db, kullanici, parametre.id),
   }),
   uc({

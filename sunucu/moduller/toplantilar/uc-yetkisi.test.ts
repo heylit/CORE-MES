@@ -8,7 +8,7 @@ import { testVeritabaniKur } from '#cekirdek/test-vt.ts';
 import type { TestVeritabani } from '#cekirdek/test-vt.ts';
 import { uygulamaKur } from '#cekirdek/uygulama.ts';
 import { TOPLANTILAR_ISLEMLERI } from '#paylasilan/islemler/toplantilar.ts';
-import { GIRDI_OKUMA_ISLEMLERI } from '#paylasilan/sozlesme/toplanti-sabitleri.ts';
+import { CIZIM_GOREN_ISLEMLER, GIRDI_OKUMA_ISLEMLERI } from '#paylasilan/sozlesme/toplanti-sabitleri.ts';
 import { denetimYaz } from '../denetim/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { yoneticiOlustur } from '../kisiler/disari.ts';
@@ -36,8 +36,8 @@ const BEKLENEN: BeklenenYetkiler = {
   'POST /toplantilar/:id/aksiyonlar': 'toplantilar.yaz',
   'POST /toplantilar/:id/aksiyonlar/:aksiyonId/durum': 'toplantilar.yaz',
   'POST /toplantilar/:id/aksiyonlar/:aksiyonId/gorev': 'toplantilar.yaz',
-  // 4129-2 (TOP-22): çizim okuma işlemi ayrıca serviste (belge-merkezi/disari).
-  'GET /toplantilar/:id/cizimler': 'oturum',
+  // 4129-2 (TOP-22): çizim listesi Çizim Merkezi okuma işlemiyle; ayrıntılı okuma denetimi serviste (belge-merkezi/disari).
+  'GET /toplantilar/:id/cizimler': { biri: CIZIM_GOREN_ISLEMLER },
   'GET /toplantilar/:id/cizim-secici': 'toplantilar.yaz',
   'POST /toplantilar/:id/cizimler': 'toplantilar.yaz',
   'POST /toplantilar/:id/cizimler/:cizimId/kaldir': 'toplantilar.yaz',
