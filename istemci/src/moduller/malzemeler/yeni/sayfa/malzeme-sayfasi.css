@@ -4,6 +4,7 @@
 .tc-ms > .tc-sbaslik { margin-bottom: 0; }
 .tc-ms-govde { display: grid; gap: var(--b-4); min-width: 0; }
 .tc-ms-not { margin: 0; font-size: var(--yazi-s); color: var(--muted); }
+.tc-ms-sop { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-2); color: var(--muted); font-size: var(--yazi-s); }
 .tc-mk-kart-bilgisi { display: grid; gap: var(--b-4); min-width: 0; }
 .tc-ms-sayilar { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr)); gap: var(--b-3); margin: 0; }
 .tc-ms-sayilar dt { font-size: var(--yazi-xs); color: var(--muted); }

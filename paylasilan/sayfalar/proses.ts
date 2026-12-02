@@ -15,6 +15,8 @@ export const PROSES_IKINCI_MENU = {
       { anahtar: 'on-rota', baslik: 'Ön rota', yol: '/proses/on-rota', simge: 'box', islem: 'proses.oku' },
       { anahtar: 'pfmea', baslik: 'PFMEA', yol: '/proses/pfmea', simge: 'alert', islem: 'proses.oku' },
       { anahtar: 'nc', baslik: 'NC/CAM', yol: '/proses/nc', simge: 'list', islem: 'proses.oku' },
+      // 3957: parça SOP'si; malzeme kartının Üretim sekmesinden de açılır.
+      { anahtar: 'sop', baslik: "Parça SOP'si", yol: '/proses/sop', simge: 'book', islem: 'proses.oku' },
       // 4099: şartname ve talimat kütüphaneleri (verisi rota modülünde) Reçete ve Rota'dan buraya alındı.
       { anahtar: 'sartnameler', baslik: 'Şartname ve talimatlar', yol: '/proses/sartnameler', simge: 'clipboard-check', islem: 'proses.oku' },
     ] },

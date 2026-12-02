@@ -6,7 +6,8 @@ import { ParcaDosyasi } from './ParcaDosyasi.tsx';
 import { PfmeaSayfasi } from './PfmeaSayfasi.tsx';
 import { PfmeaYazdir } from './PfmeaYazdir.tsx';
 import { ProsesPanosu } from './ProsesPanosu.tsx';
-import { NC_YOLU, ON_ROTA_YOLU, PANO_YOLU, PARCA_DOSYASI_YOLU, PFMEA_YAZDIR_YOLU, PFMEA_YOLU } from './yollar.ts';
+import { SopSayfasi } from './SopSayfasi.tsx';
+import { NC_YOLU, ON_ROTA_YOLU, PANO_YOLU, PARCA_DOSYASI_YOLU, PFMEA_YAZDIR_YOLU, PFMEA_YOLU, SOP_YOLU } from './yollar.ts';
 
 // Parça dosyası 3923-1'e kadar kökteydi: parçalı eski adres (yer imi) parça dosyasına düşer, parçasız kök panoyu açar.
 function Kok() {
@@ -21,4 +22,5 @@ export const rotalar: ModulRotasi[] = [
   { yol: PFMEA_YAZDIR_YOLU, ekran: PfmeaYazdir },
   { yol: NC_YOLU, ekran: NcSayfasi },
   { yol: ON_ROTA_YOLU, ekran: OnRotaSayfasi },
+  { yol: SOP_YOLU, ekran: SopSayfasi },
 ];

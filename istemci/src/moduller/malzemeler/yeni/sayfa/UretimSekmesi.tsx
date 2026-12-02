@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { EMIR_TURU_ADLARI } from '#paylasilan/sozlesme/emir-turleri.ts';
 import type { UrunRevizyonlariCevabi } from '#paylasilan/sozlesme/rota.ts';
+import type { ParcaSopCevabi } from '#paylasilan/sozlesme/proses-sop.ts';
 import { URETIM_EMRI_YAZMA_ISLEMLERI } from '#paylasilan/islemler.ts';
 import type { ADIMLI_OKUMA_ISLEMLERI as SUNUCUDAKI_LISTE, AdimliEmirOzeti, AdimliListeCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { DurumKutusu, GitBaglantisi, IsaretKutusu, Kart, Rozet, Tablo, type RozetTonu, type Sutun } from '../../../../ortak/arayuz/index.ts';
@@ -44,9 +45,9 @@ const EMIR_SUTUNLARI: readonly Sutun<AdimliEmirOzeti>[] = [
   { anahtar: 'durum', baslik: 'Durum', hucre: (e) => <Rozet ton={EMIR_DURUMU[e.durum].ton}>{EMIR_DURUMU[e.durum].etiket}</Rozet> },
 ];
 
-// Sekmeyi Reçete ve Rota'yı ya da üretim emirlerini okuyan görür (o modüllerin okuma işlemleri; ekran gizler, uçlar kendi listesiyle denetler).
+// Sekmeyi Reçete ve Rota'yı, üretim emirlerini ya da parça SOP'sini okuyan görür (o modüllerin okuma işlemleri; ekran gizler, uçlar kendi listesiyle denetler).
 export function useRotaOkur(): boolean {
-  return useYetki().herhangi(...ROTA_OKUMA, ...ADIMLI_OKUMA_ISLEMLERI);
+  return useYetki().herhangi(...ROTA_OKUMA, ...ADIMLI_OKUMA_ISLEMLERI, 'proses.oku');
 }
 
 // Malzeme sayfasının Üretim sekmesi (3839, 3855): ürünün rotaları (Ürün ve rotalar ekranıyla aynı uç) ve üretim emirleri (emir listesinin
@@ -55,11 +56,35 @@ export function UretimSekmesi({ urunId }: { urunId: number }) {
   const y = useYetki();
   const rotaOkur = y.herhangi(...ROTA_OKUMA);
   const emirOkur = y.herhangi(...ADIMLI_OKUMA_ISLEMLERI);
+  const sopOkur = y.herhangi('proses.oku');
   return (
     <>
+      {sopOkur && <Sop urunId={urunId} />}
       {rotaOkur && <Rotalar urunId={urunId} />}
       {emirOkur && <Emirler urunId={urunId} />}
     </>
+  );
+}
+
+// 3957: parçanın SOP'si Proses'tedir; kart yalnız özetini ve oraya geçişi gösterir (talimata SOP sayfasından geçilir).
+function Sop({ urunId }: { urunId: number }) {
+  const s = useQuery({ queryKey: ['malzemeler', 'sayfa', 'sop', urunId], queryFn: () => api.get<ParcaSopCevabi>(`/proses/sop?malzemeNo=${String(urunId)}`) });
+  const git = <GitBaglantisi to={`/proses/sop?malzemeNo=${String(urunId)}`}>SOP'yi aç</GitBaglantisi>;
+  if (s.isPending) return <Kart baslik="SOP" simge="book"><DurumKutusu durum="yukleniyor" /></Kart>;
+  if (s.isError) return <Kart baslik="SOP" simge="book"><DurumKutusu durum="hata" mesaj={hataIletisi(s.error, 'SOP alınamadı')} yenile={() => { void s.refetch(); }} /></Kart>;
+  const { rota, operasyonlar } = s.data;
+  const eksik = operasyonlar.filter((o) => o.kaynak === 'yok' && !o.fason).length;
+  const taslak = operasyonlar.filter((o) => o.taslak !== null).length;
+  return (
+    <Kart baslik="SOP" simge="book" sag={git}>
+      {rota === null ? <DurumKutusu durum="bos" mesaj="Yürürlükte rota yok; SOP rotanın operasyonlarından kurulur." /> : (
+        <div className="tc-ms-sop">
+          <span>Rota rev {rota.revizyon} · {operasyonlar.length} operasyon</span>
+          {eksik > 0 ? <Rozet ton="uyari">{eksik} operasyonda talimat yok</Rozet> : <Rozet ton="tamam">Her operasyonun talimatı var</Rozet>}
+          {taslak > 0 && <Rozet ton="bilgi">{taslak} taslak talimat</Rozet>}
+        </div>
+      )}
+    </Kart>
   );
 }
 

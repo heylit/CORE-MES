@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import type { Kullanici } from '#paylasilan/kullanici.ts';
+import type { ParcaSopCevabi } from '#paylasilan/sozlesme/proses-sop.ts';
 import { OKUYAN, json, sunucuKur, yeniEkranAc } from '../test-ortak.tsx';
 
 // 3855: Üretim sekmesi ürünün üretim emirlerini emir listesinin ucundan, kart no süzgeciyle okur; emirleri okuyan rotayı okumasa da görür.
@@ -57,5 +58,43 @@ describe('3855 malzeme sayfası: Üretim sekmesinde üretim emirleri', () => {
     yeniEkranAc('/malzemeler/kart/mornek1?sekme=uretim');
     expect(await screen.findByText('Bu ürünün rotası yok.')).toBeTruthy();
     expect(await screen.findByText('Bu işlem için yetkiniz yok.')).toBeTruthy();
+  });
+});
+
+// 3957: parça SOP'sine malzeme kartından geçilir; kart Proses'in ucundan özet okur, talimata SOP sayfasından geçilir.
+const SOPCU: Kullanici = { ...OKUYAN, id: 34, islemler: [...OKUYAN.islemler, 'proses.oku'] };
+const sopAdimi = { sira: 1, baslik: 'Programı doğrula', metin: null, kontrol: 'onay', zorunlu: true, medyaSayisi: 0 };
+const sopOp = (opNo: number, kaynak: ParcaSopCevabi['operasyonlar'][number]['kaynak'], taslak: boolean) => ({
+  opNo, ad: `Op ${String(opNo)}`, fason: false, operasyonTipi: { id: 1, ad: 'CNC işleme' }, kaynak, varsayilan: null,
+  talimat: kaynak === 'elle' ? { surum: 2, koken: null } : null, taslak: taslak ? { surum: 1 } : null, adimlar: kaynak === 'elle' ? [sopAdimi] : [],
+});
+const SOP = {
+  malzeme: { no: 1, kod: 'HM-MET-C45-0001', ad: 'Örnek çubuk' }, rota: { revizyon: 'B' },
+  // Op 40 fasondur: talimatı yok ama eksik sayılmaz (talimat fason belgesindedir).
+  operasyonlar: [sopOp(10, 'elle', false), sopOp(20, 'yok', true), sopOp(30, 'yok', false), { ...sopOp(40, 'yok', false), fason: true }],
+} satisfies ParcaSopCevabi;
+
+describe('3957 malzeme sayfası: Üretim sekmesinde SOP', () => {
+  test('proses okuyan SOP kartını görür: rota revizyonu, eksik (fason hariç) ve taslak talimat sayısı, SOP sayfasına geçiş', async () => {
+    const istekler = sunucuKur(SOPCU, { 'GET /proses/sop': () => json(200, SOP) });
+    yeniEkranAc('/malzemeler/kart/mornek1?sekme=uretim');
+    expect(await screen.findByText('2 operasyonda talimat yok')).toBeTruthy();
+    expect(screen.getByText('Rota rev B · 4 operasyon')).toBeTruthy();
+    expect(screen.getByText('1 taslak talimat')).toBeTruthy();
+    expect(screen.getByRole('link', { name: "SOP'yi aç" }).getAttribute('href')).toBe('/proses/sop?malzemeNo=1');
+    expect(istekler.filter((i) => i.yol.startsWith('/proses/')).map((i) => i.yol)).toEqual(['/proses/sop?malzemeNo=1']);
+    expect(istekler.some((i) => i.yol.startsWith('/rota/') || i.yol.startsWith('/adimli-emirler'))).toBe(false);
+  });
+
+  test('proses okumayan SOP kartını görmez, uç çağrılmaz; rotası olmayan parçada kart nedenini söyler', async () => {
+    const istekler = sunucuKur(ROTACI, { 'GET /rota/urunler/1': () => json(200, ROTA) });
+    yeniEkranAc('/malzemeler/kart/mornek1?sekme=uretim');
+    expect(await screen.findByText('Bu ürünün rotası yok.')).toBeTruthy();
+    expect(screen.queryByRole('link', { name: "SOP'yi aç" })).toBeNull();
+    expect(istekler.some((i) => i.yol.startsWith('/proses/'))).toBe(false);
+    cleanup();
+    sunucuKur(SOPCU, { 'GET /proses/sop': () => json(200, { ...SOP, rota: null, operasyonlar: [] }) });
+    yeniEkranAc('/malzemeler/kart/mornek1?sekme=uretim');
+    expect(await screen.findByText('Yürürlükte rota yok; SOP rotanın operasyonlarından kurulur.')).toBeTruthy();
   });
 });
