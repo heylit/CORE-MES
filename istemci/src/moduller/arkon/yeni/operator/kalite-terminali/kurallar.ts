@@ -1,5 +1,5 @@
 import type { SimgeAdi } from '../../../../../ortak/tasarim/simgeler.ts';
-import type { FormIcerigi, FormKaydi, GirisBekleyeni, HataliBekleyeni, IlkParcaBekleyeni } from '../../../../kalite-merkezi/disari.ts';
+import { adimEksigi, type FormAdimi, type FormIcerigi, type FormKaydi, type GirisBekleyeni, type HataliBekleyeni, type IlkParcaBekleyeni } from '../../../../kalite-merkezi/disari.ts';
 
 // 2196: kalite istasyonu terminalinin karar kuyruğu ve form adımları (saf kurallar). Kararın kuralı Kalite Merkezi sunucusundadır;
 // buradaki yalnız ekranın düzenidir: hangi tür, hangi karar düğmeleri, hangisi gerekçe ister ve basılı tutulur.
@@ -151,4 +151,28 @@ export function taslakIcerigi(k: FormKaydi): FormIcerigi {
     listeNot: sozluk(k.listeNot),
     tablo: Object.fromEntries(Object.entries(t).filter(([, v]) => Array.isArray(v)).map(([a, v]) => [a, (v as unknown[]).map(sozluk)])),
   };
+}
+
+/* ---------------- form akışı (4060-3) ---------------- */
+
+export interface FormBolumu { bolum: number; baslik: string; adimlar: readonly FormAdimi[] }
+
+// Akışta adımlar şablonun bölümleriyle gruplanır; yan listedeki her satır bir bölümdür.
+export function formBolumleri(adimlar: readonly FormAdimi[]): FormBolumu[] {
+  const gruplar: FormBolumu[] = [];
+  for (const a of adimlar) {
+    const son = gruplar[gruplar.length - 1];
+    if (son && son.bolum === a.bolum) (son.adimlar as FormAdimi[]).push(a);
+    else gruplar.push({ bolum: a.bolum, baslik: a.baslik, adimlar: [a] });
+  }
+  return gruplar;
+}
+
+// Zorunlu alan denetimi tek tek kiptekiyle aynıdır (adimEksigi); akışta "Özete geç" ilk eksik adıma kadar kapalıdır.
+export interface AkisEksigi { bolumSira: number; adim: FormAdimi; metin: string }
+export function akisEksikleri(bolumler: readonly FormBolumu[], ic: FormIcerigi): AkisEksigi[] {
+  return bolumler.flatMap((b, bolumSira) => b.adimlar.flatMap((adim) => {
+    const metin = adimEksigi(adim, ic);
+    return metin ? [{ bolumSira, adim, metin }] : [];
+  }));
 }
