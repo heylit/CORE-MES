@@ -1,7 +1,7 @@
 import { FATURA_ONCEKI_DONEM_GUNU, FATURA_TURLERI, faturaCariBaslangicGunu, faturaCariOkunmaliMi } from './fatura-cari-sozlesmesi.ts';
 import type { FaturaCariAkisi, FaturaTuru } from './fatura-cari-sozlesmesi.ts';
 import { OKUMA_HATA_BEKLEME_MS } from './kurallar.ts';
-import type { KopruSonucu } from './kurallar.ts';
+import type { OkumaBasarisizligi } from './kurallar.ts';
 import { okumaKapisi, turuKos } from './servis.ts';
 import type { TurOrtami, TurSonucu, TxAcan, Yazici } from './servis.ts';
 import * as s from './sorgular.ts';
@@ -25,7 +25,7 @@ export function faturaListesiTuru(vt: TxAcan, o: TurOrtami): Promise<TurSonucu> 
       const hata = o.bellek.okumaDenemeleri.get(k);
       return hata !== undefined && o.saat().getTime() - hata.getTime() < OKUMA_HATA_BEKLEME_MS;
     };
-    const basarisiz = (k: string, r: Exclude<KopruSonucu, { tur: 'basarili' }>): Yazici<TurSonucu> => {
+    const basarisiz = (k: string, r: OkumaBasarisizligi): Yazici<TurSonucu> => {
       o.bellek.okumaDenemeleri.set(k, o.saat());
       return async (db2) => {
         await s.faturaCariHataYaz(db2, k, o.saat(), r.ileti);

@@ -16,7 +16,7 @@ import { disDuzeltmeAcik, ortamKoprusu } from './baglanti.ts';
 import { disDuzeltmeTuru, disSiparisOku } from './dis-siparis.ts';
 import type { DisDuzeltmeOrtami } from './dis-siparis.ts';
 import type { KopruIstemcisi } from './kopru.ts';
-import { IS_ARALIGI_MS, OKUMA_ISI_ARALIGI_MS, gunlukGidenKaynagi, gunlukSatiri, kapiSonucu, yonetimAkisi } from './kurallar.ts';
+import { IS_ARALIGI_MS, YARDIMCIDA_YOK_ILETISI, OKUMA_ISI_ARALIGI_MS, gunlukGidenKaynagi, gunlukSatiri, kapiSonucu, yonetimAkisi } from './kurallar.ts';
 import type { YonetimAkisi } from './kurallar.ts';
 import { cariHareketTuru, faturaListesiTuru } from './fatura-cari.ts';
 import { GONDERIM_NOBETI_ARALIGI_MS, gonderimNobetiIsi } from './gonderim-nobeti.ts';
@@ -128,6 +128,8 @@ function kopruIsi(ad: string, aralikMs: number, tur: (vt: TxAcan, zorlaAni: Date
 export async function kapiliTur(
   vt: TxAcan, ad: string, tur: (vt: TxAcan, zorlaAni: Date | null) => Promise<TurSonucu>, kapi?: YonetimAkisi, saat: () => Date = () => new Date(),
 ): Promise<IsBekliyor | undefined> {
+  // 4154: ucu yardımcıda olmayan okuma tur koşmaz, günlüğe yazmaz; iş nedeniyle bekler.
+  if (kapi?.yardimcidaYok === true) return isBekliyor(YARDIMCIDA_YOK_ILETISI);
   let d: SiklikDurumu | null = null;
   if (kapi?.siklikAyari !== undefined) {
     const anahtar = kapi.siklikAyari;

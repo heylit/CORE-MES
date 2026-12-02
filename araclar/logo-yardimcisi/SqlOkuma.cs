@@ -15,7 +15,8 @@ namespace LogoYardimcisi
         public readonly string MalzemeRef, Malzeme, MalzemeRefIle, HizmetRefIle, MalzemeKodlari, MalzemeKartlari, StokToplamlari, MalzemeKullanimlari, MalzemeAra, CariAra, Cari, BirimSetleri, Ambarlar, Cariler, CariRef, Proje, Hizmet, Siparis, SiparisRefIle, SiparisSatirlari,
             MalKabul, Faturalar, Talep, TalepSatirlari, Karsilamalar, KarsilamaBul, SatisMusterisi, SatisMusterileri, Teklif, TeklifRefIle, TeklifSatirlari,
             MalzemeFisi, MalzemeFisiSatirlari, IrsaliyeBasliklari, DegisenIrsaliyeler, IrsaliyeRefleriSorgusu, IrsaliyeSatirlari, MalzemeHareketleri, MalzemeHareketleriGeriye, SonAlisFiyatlari, TopluAlisFiyatlari, SiparisIcerikBasligi, SiparisIcerikSatirlari, SiparisSatirBirimleri,
-            BelgeAraSatisSiparisi, BelgeAraSatinAlmaSiparisi, BelgeAraTeklif, BelgeAraTalep, BelgeAraProje, BelgeSatirSiparis, BelgeSatirTeklif, BelgeSatirTalep;
+            BelgeAraSatisSiparisi, BelgeAraSatinAlmaSiparisi, BelgeAraTeklif, BelgeAraTalep, BelgeAraProje, BelgeSatirSiparis, BelgeSatirTeklif, BelgeSatirTalep,
+            FaturaSatis, FaturaAlis, FaturaSatisIade, FaturaAlisIade, DegisenFaturalar, CariHareketleri;
 
         // Rehberde kolon olarak geçmeyen, Logo'nun genel adlandırmasından alınanlar (VARSAYIM).
         public static readonly string[] Dogrulanmadi =
@@ -31,7 +32,36 @@ namespace LogoYardimcisi
             "LG_<f>_<d>_STLINE.DATE_ son hareket yalnız çalışılan dönemde; LG_<f>_<d>_ORFLINE.CLOSED (0 açık), LINETYPE, STOCKREF ve ORFICHE.CANCELLED açık sipariş (3079 kullanım okuması)",
             "LG_<f>_PROJECT.LOGICALREF, CODE, NAME ve Logo Objects proje kartı veri nesnesi (3315; proje_nesnesi ayarı ölçülünce)",
             "LG_<f>_<d>_STFICHE.DOCODE, CANCELLED, SOURCEINDEX, CLIENTREF, INVOICEREF, EDESPATCH, CAPIBLOCK_MODIFIEDDATE; LG_<f>_<d>_STLINE.PRCURR, PRPRICE, ORDFICHEREF, ORDTRANSREF; konsinye TRCODE 4 ve 5 (3345 irsaliye okuması)",
+            "LG_<f>_<d>_INVOICE.NETTOTAL (KDV dahil) ve TOTALVAT anlamı: netAmount = NETTOTAL - TOTALVAT, grossAmount = NETTOTAL; CAPIBLOCK_MODIFIEDDATE yardımcının saat diliminde (4154; canlı karşılaştırma bekliyor)",
+            "LG_<f>_<d>_INVOICE.TRCODE: satış 7, 8; alış 1; satış iadesi 2, 3; alış iadesi 6; 4, 5, 9 okunmaz (4154; EkoTigerAPI fatura türü listesi)",
+            "LG_<f>_<d>_CLFLINE.SIGN (0 borç, 1 alacak), AMOUNT, MODULENR (4 fatura, 5 cari fiş, 7 banka, 10 kasa, 61 çek-senet), DOCODE, TRANNO, TRCURR, CANCELLED (4154; topluluk belgesi, canlı karşılaştırma bekliyor)",
         };
+
+        // 4154: CORE fatura türü -> INVOICE.TRCODE, sabit beyaz liste (parametre değil; Dogrulanmadi'da).
+        public static readonly Dictionary<string, string> FaturaTurKodlari = new Dictionary<string, string>
+        {
+            { "satis", "7, 8" }, { "alis", "1" }, { "satis-iade", "2, 3" }, { "alis-iade", "6" },
+        };
+
+        public static string FaturaTurAdi(int trcode)
+        {
+            foreach (var t in FaturaTurKodlari)
+                foreach (var k in t.Value.Split(','))
+                    if (int.Parse(k.Trim(), CultureInfo.InvariantCulture) == trcode) return t.Key;
+            return null;
+        }
+
+        public string FaturaListesi(string tur)
+        {
+            switch (tur)
+            {
+                case "satis": return FaturaSatis;
+                case "alis": return FaturaAlis;
+                case "satis-iade": return FaturaSatisIade;
+                case "alis-iade": return FaturaAlisIade;
+                default: return null;
+            }
+        }
 
         // Kart 3345 a: okunan irsaliye türleri, sabit beyaz liste (parametre değil). 1 satın alma, 3 toptan satış iade, 4 konsinye çıkış iade,
         // 5 konsinye giriş, 6 satın alma iade, 8 toptan satış, 9 konsinye çıkış, 10 konsinye giriş iade (EkoTigerAPI LogoDocController; 4 ve 5 ölçülmedi).
@@ -178,6 +208,19 @@ namespace LogoYardimcisi
                 + d("ORFICHE") + " O ON O.LOGICALREF = L.ORDFICHEREF WHERE L.LINETYPE = 0 AND L.STFICHEREF IN ({0}) ORDER BY L.LOGICALREF";
             MalzemeFisiSatirlari = "SELECT L.LOGICALREF, L.LINETYPE, I.CODE, L.AMOUNT FROM " + d("STLINE") + " L LEFT JOIN " + f("ITEMS")
                 + " I ON I.LOGICALREF = L.STOCKREF WHERE L.STFICHEREF = @ref ORDER BY L.LOGICALREF";
+            // 4154: fatura başlığı; tür kodları sabit listeden (parametre değil). Değişenler irsaliye "değişenler" kalıbıyla.
+            Func<string, string> faturaBasligi = kodlar => "SELECT TOP (@enCok) V.LOGICALREF, V.TRCODE, V.FICHENO, V.DATE_, C.CODE, V.TRCURR, V.NETTOTAL, V.TOTALVAT,"
+                + " V.CANCELLED, V.CAPIBLOCK_MODIFIEDDATE FROM " + d("INVOICE") + " V LEFT JOIN " + f("CLCARD") + " C ON C.LOGICALREF = V.CLIENTREF WHERE V.TRCODE IN ("
+                + kodlar + ") AND V.DATE_ >= @baslangic AND ";
+            const string faturaSirasi = "V.LOGICALREF > @son ORDER BY V.LOGICALREF";
+            FaturaSatis = faturaBasligi(FaturaTurKodlari["satis"]) + faturaSirasi;
+            FaturaAlis = faturaBasligi(FaturaTurKodlari["alis"]) + faturaSirasi;
+            FaturaSatisIade = faturaBasligi(FaturaTurKodlari["satis-iade"]) + faturaSirasi;
+            FaturaAlisIade = faturaBasligi(FaturaTurKodlari["alis-iade"]) + faturaSirasi;
+            DegisenFaturalar = faturaBasligi(string.Join(", ", FaturaTurKodlari.Values))
+                + "(V.CAPIBLOCK_MODIFIEDDATE > @sonra OR (V.CAPIBLOCK_MODIFIEDDATE = @sonra AND V.LOGICALREF > @son)) ORDER BY V.CAPIBLOCK_MODIFIEDDATE, V.LOGICALREF";
+            CariHareketleri = "SELECT TOP (@enCok) L.LOGICALREF, C.CODE, L.DATE_, L.MODULENR, L.DOCODE, L.TRANNO, L.SIGN, L.AMOUNT, L.TRCURR FROM " + d("CLFLINE")
+                + " L LEFT JOIN " + f("CLCARD") + " C ON C.LOGICALREF = L.CLIENTREF WHERE L.CANCELLED = 0 AND L.DATE_ >= @baslangic AND L.LOGICALREF > @son ORDER BY L.LOGICALREF";
         }
 
         public IEnumerable<string> Hepsi()
@@ -206,12 +249,20 @@ namespace LogoYardimcisi
         readonly string baglanti;
         readonly Sorgular q;
         readonly int firma;
+        readonly int acikDonem;
 
         public SqlOkuma(Ayar ayar)
         {
             baglanti = ayar.SqlBaglanti;
             q = new Sorgular(ayar.FirmaNo, ayar.DonemNo);
             firma = ayar.FirmaNo;
+            acikDonem = ayar.DonemNo;
+        }
+
+        // 4154: önceki dönemin tablosu (period); açık dönem ya da 0 ayardaki sorgulardır.
+        Sorgular DonemSorgulari(int donem)
+        {
+            return donem <= 0 || donem == acikDonem ? q : new Sorgular(firma, donem);
         }
 
         List<object[]> Sorgula(string sql, params SqlParameter[] p)
@@ -424,6 +475,61 @@ namespace LogoYardimcisi
         static DateTime? TarihYa(object o)
         {
             return o == null ? (DateTime?)null : Convert.ToDateTime(o, CultureInfo.InvariantCulture);
+        }
+
+        public List<FaturaBasligiKaydi> FaturaBasliklari(string tur, int sonGorulen, DateTime baslangic, int donem, int enCok)
+        {
+            var sql = DonemSorgulari(donem).FaturaListesi(tur);
+            if (sql == null) throw new ArgumentException("Bilinmeyen fatura türü.");
+            return FaturaKayitlari(Sorgula(sql, P("@son", sonGorulen), P("@baslangic", baslangic), P("@enCok", enCok)));
+        }
+
+        public List<FaturaBasligiKaydi> DegisenFaturalar(DateTime sonra, int sonRef, DateTime baslangic, int enCok)
+        {
+            return FaturaKayitlari(Sorgula(q.DegisenFaturalar, P("@sonra", sonra), P("@son", sonRef), P("@baslangic", baslangic), P("@enCok", enCok)));
+        }
+
+        static List<FaturaBasligiKaydi> FaturaKayitlari(List<object[]> satirlar)
+        {
+            var l = new List<FaturaBasligiKaydi>();
+            foreach (var s in satirlar)
+            {
+                var b = new FaturaBasligiKaydi();
+                b.Ref = Tam(s[0]);
+                b.Tur = Tam(s[1]);
+                b.FaturaNo = Metin(s[2]);
+                b.Tarih = Tarih(s[3]);
+                b.CariKodu = Metin(s[4]);
+                b.DovizTuru = Tam(s[5]);
+                b.Brut = Ondalik(s[6]);
+                b.Kdv = Ondalik(s[7]);
+                b.Net = b.Brut - b.Kdv;
+                b.Iptal = Tam(s[8]) != 0;
+                b.Degisme = TarihYa(s[9]);
+                l.Add(b);
+            }
+            return l;
+        }
+
+        public List<CariHareketKaydi> CariHareketleri(int sonGorulen, DateTime baslangic, int enCok)
+        {
+            var l = new List<CariHareketKaydi>();
+            foreach (var s in Sorgula(q.CariHareketleri, P("@son", sonGorulen), P("@baslangic", baslangic), P("@enCok", enCok)))
+            {
+                var h = new CariHareketKaydi();
+                h.Ref = Tam(s[0]);
+                h.CariKodu = Metin(s[1]);
+                h.Tarih = Tarih(s[2]);
+                h.Modul = Tam(s[3]);
+                h.BelgeNo = Metin(s[4]) ?? Metin(s[5]);
+                var tutar = Ondalik(s[7]);
+                var alacak = Tam(s[6]) == 1;
+                h.Borc = alacak ? 0m : tutar;
+                h.Alacak = alacak ? tutar : 0m;
+                h.DovizTuru = Tam(s[8]);
+                l.Add(h);
+            }
+            return l;
         }
 
         // 3360 a: başlık sorgusu belgeleri, ikinci sorgu yalnız bulunan belgelerin eşleşen satırlarını getirir (belge başına tekil).

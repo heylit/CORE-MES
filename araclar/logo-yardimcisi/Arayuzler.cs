@@ -246,6 +246,35 @@ namespace LogoYardimcisi
 
     // Kart 3345 a: alış ve satış irsaliyesi başlığı (STFICHE) ve malzeme satırları (STLINE); yalnız okunur. Türler Sorgular.IrsaliyeTurleri.
     // Değişme zamanı Logo sunucusunun yerel saatidir (CAPIBLOCK_MODIFIEDDATE); yalnız imleç olarak kullanılır.
+    // 4154: fatura başlığı (INVOICE). Tutarlar yerel para biriminde; Net = NETTOTAL - TOTALVAT, Brut = NETTOTAL (VARSAYIM; Sorgular.Dogrulanmadi).
+    public sealed class FaturaBasligiKaydi
+    {
+        public int Ref;
+        public int Tur;
+        public string FaturaNo;
+        public DateTime Tarih;
+        public string CariKodu;
+        public int DovizTuru;
+        public decimal Net;
+        public decimal Kdv;
+        public decimal Brut;
+        public bool Iptal;
+        public DateTime? Degisme;
+    }
+
+    // 4154: cari hesap hareketi (CLFLINE). Borç ve alacak SIGN'dan (0 borç, 1 alacak; VARSAYIM), Modul MODULENR.
+    public sealed class CariHareketKaydi
+    {
+        public int Ref;
+        public string CariKodu;
+        public DateTime Tarih;
+        public int Modul;
+        public string BelgeNo;
+        public decimal Borc;
+        public decimal Alacak;
+        public int DovizTuru;
+    }
+
     public sealed class IrsaliyeBasligi
     {
         public int Ref;
@@ -374,6 +403,11 @@ namespace LogoYardimcisi
         List<IrsaliyeBasligi> Irsaliyeler(int sonGorulen, DateTime baslangic, int enCok);
         List<IrsaliyeBasligi> DegisenIrsaliyeler(DateTime sonra, int sonRef, DateTime baslangic, int enCok);
         List<int> IrsaliyeRefleri(DateTime baslangic);
+        // 4154: fatura başlıkları türün TRCODE'larıyla (Sorgular.FaturaTurKodlari), kayıt sırasıyla; donem 0 açık dönem, değilse o dönemin tablosu.
+        // Değişenler yalnız açık dönemden, (değişme zamanı, kayıt) sırasıyla, bütün okunan türler. Cari hareketler açık dönemden, iptal olmayanlar.
+        List<FaturaBasligiKaydi> FaturaBasliklari(string tur, int sonGorulen, DateTime baslangic, int donem, int enCok);
+        List<FaturaBasligiKaydi> DegisenFaturalar(DateTime sonra, int sonRef, DateTime baslangic, int enCok);
+        List<CariHareketKaydi> CariHareketleri(int sonGorulen, DateTime baslangic, int enCok);
         FisBasligi Talep(string no);
         List<TalepSatiri> TalepSatirlari(List<int> satirRefleri);
         List<Karsilama> Karsilamalar(int siparisRef);

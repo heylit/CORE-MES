@@ -12,7 +12,7 @@ import {
   ALIS_TURLERI, degismeImleci, gorunenIrsaliyeTurleri, irsaliyeBaslangicGunu, irsaliyeBeklemesiMs, irsaliyeEslesmesi, IRSALIYE_SAYFASI, IRSALIYE_TUR_ADLARI,
   sonrakiIrsaliyeSirasi,
 } from './kurallar.ts';
-import type { CoreKarsiligi, EslesmeKaynaklari, IrsaliyeEslesmesi, IrsaliyeTuru, KopruSonucu } from './kurallar.ts';
+import type { OkumaBasarisizligi, CoreKarsiligi, EslesmeKaynaklari, IrsaliyeEslesmesi, IrsaliyeTuru } from './kurallar.ts';
 import { okumaKapisi, turuKos } from './servis.ts';
 import type { TurOrtami, TurSonucu, TxAcan, Yazici } from './servis.ts';
 import * as s from './sorgular.ts';
@@ -32,7 +32,7 @@ export function irsaliyeTuru(vt: TxAcan, o: TurOrtami): Promise<TurSonucu> {
     const imlec = await s.irsaliyeImleci(db);
     const sira = imlec?.sira ?? 'yeni';
     const baslangic = irsaliyeBaslangicGunu(o.saat());
-    const hata = (r: Exclude<KopruSonucu, { tur: 'basarili' }>): Yazici<TurSonucu> => {
+    const hata = (r: OkumaBasarisizligi): Yazici<TurSonucu> => {
       o.bellek.irsaliyeHatasi = { sayi: (o.bellek.irsaliyeHatasi?.sayi ?? 0) + 1, son: o.saat() };
       return async () => ({ tur: 'okuma', akis: 'irsaliye', sonuc: r.tur, sayi: 0, ileti: r.ileti });
     };

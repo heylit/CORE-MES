@@ -1,9 +1,9 @@
 import { ilkMetin, ilkSayi, ISO_TARIH, kayitNumarasi, sayfaAyikla, tamSayi } from './kurallar.ts';
 import type { Sayfa } from './kurallar.ts';
 
-// 3675: Logo fatura başlığı ve cari hareket okuması (yalnız GET) için köprü sözleşmesi. DOĞRULANMADI: yardımcının bu uçları ve alan adları
-// henüz yok ya da ölçülmedi; aşağıdaki yollar ve JSON adları önerilen sözleşmedir. Yardımcı ucu belli olunca değişiklik yalnız bu dosyada kalır
-// (yol, alan adı, ayıklama); sunucu işi, ayna ve testler buradaki tiplere dayanır. C# yardımcısı bu kartta yazılmadı.
+// 3675: Logo fatura başlığı ve cari hareket okuması (yalnız GET) için köprü sözleşmesi. Yardımcı tarafı 4154-2'de yazıldı (araclar/logo-yardimcisi
+// Islemler.cs FaturaListesi, DegisenFaturalar, CariHareketleri; SQL SqlOkuma.cs). Tablo, sütun ve tür kodu eşlemesi DOĞRULANMADI (Sorgular.Dogrulanmadi):
+// canlıda ilk okumada Logo ekranıyla karşılaştırılır; fark çıkarsa yalnız SqlOkuma.cs değişir.
 
 export const FATURA_TURLERI = ['satis', 'alis', 'satis-iade', 'alis-iade'] as const;
 export type FaturaTuru = (typeof FATURA_TURLERI)[number];
