@@ -1,5 +1,5 @@
 import { birlesikAd } from '#paylasilan/uygulama.ts';
-import { useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
 import type { RehberMaddesi } from '../rota/rehber.ts';
 import type { SimgeAdi } from '../tasarim/simgeler.ts';
@@ -136,8 +136,19 @@ export function TanitimPenceresi({ acik, kapat, maddeler, kisayolVar, kurumAdi =
 
 // İlk girişte köşede çıkan öneri. Perde açmaz: karşılama ve işi örtmez, kişi isterse başlatır.
 export function TanitimDaveti({ baslat, vazgec }: { baslat: () => void; vazgec: () => void }) {
+  // Davetin boyu kabukta değişkendir: içerik alanı o kadar aşağıdan başlar (rehber.css). Yazı büyüyünce, ekran dönünce yeniden ölçülür.
+  const kutu = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const el = kutu.current, kabuk = el?.parentElement;
+    if (!el || !kabuk) return undefined;
+    const olc = () => { kabuk.style.setProperty('--davet-boy', `${String(Math.ceil(el.getBoundingClientRect().height))}px`); };
+    olc();
+    const izleyici = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(olc);
+    izleyici?.observe(el);
+    return () => { izleyici?.disconnect(); kabuk.style.removeProperty('--davet-boy'); };
+  }, []);
   return (
-    <aside className="tc-tanitim-davet" aria-label="Tanıtım önerisi">
+    <aside className="tc-tanitim-davet" aria-label="Tanıtım önerisi" ref={kutu}>
       <Simge ad="help" boyut="b" />
       <div className="tc-tanitim-davet-metin">
         <b>Sistemi bir dakikada tanıyalım mı?</b>

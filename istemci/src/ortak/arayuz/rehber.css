@@ -58,7 +58,7 @@
 
 .tc-tanitim-davet {
   display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-3);
-  margin-block-end: var(--b-4); padding: var(--b-3) var(--b-4);
+  padding: var(--b-3) var(--b-4);
   border: 1px solid var(--edge2); border-inline-start: var(--b-1) solid var(--hazard); border-radius: var(--yari-3);
   background: var(--panel-solid); color: var(--ink);
   animation: tc-rehber-gir .4s cubic-bezier(.2, .8, .2, 1);
@@ -67,13 +67,15 @@
 .tc-tanitim-davet-metin { display: flex; flex: 1; flex-direction: column; min-width: 0; }
 .tc-tanitim-davet-metin > span { color: var(--muted); font-size: var(--yazi-s); }
 .tc-tanitim-davet-dugmeler { display: flex; gap: var(--b-2); justify-content: flex-end; }
-/* Davet içeriğin başında akışta durur: terminalin sabit alt çubuğunu ya da sayfanın son düğmelerini örtemez (4159). Genişte metin ve
-   düğmeler tek satırda; çerçeveli modülde (iç boşluk yok) kendi payını alır. */
-.tc-kabuk-icerik[data-cerceveli] > .tc-tanitim-davet { margin: var(--b-3); }
+/* Davet içerik alanının hücresinde, üst kenarda durur; içerik alanı onun boyu kadar aşağıdan başlar (4159). Sabit değildir: terminalin
+   sabit alt çubuğunu ya da sayfanın son düğmelerini örtmez; tam yükseklikli sayfa kendi alanını içerik alanından ölçtüğü için sığar. */
+.tc-kabuk > .tc-tanitim-davet { grid-area: icerik; align-self: start; z-index: 1; margin: var(--b-3) var(--b-5) 0; }
+.tc-kabuk-icerik[data-davet] { margin-block-start: calc(var(--davet-boy, 0px) + var(--b-3)); }
 
 @media (max-width: 767px) {
   /* Telefonda davet kısa kalır: açıklama satırı düşer (Yardım'dadır), düğmeler alt satırı eşit paylaşır. */
   .tc-tanitim-davet { gap: var(--b-2); padding: var(--b-3); }
+  .tc-kabuk > .tc-tanitim-davet { margin-inline: var(--b-3); }
   .tc-tanitim-davet-dugmeler { flex-basis: 100%; }
   .tc-tanitim-davet-metin > span { display: none; }
   .tc-tanitim-davet-dugmeler > * { flex: 1 1 0; }

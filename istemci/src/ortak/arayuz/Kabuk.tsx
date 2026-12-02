@@ -662,9 +662,10 @@ export function Kabuk({
         )}
 
         <span className="tc-kabuk-tarama" aria-hidden="true" />
-        {/* Davet içeriğin başında akışta durur: sayfanın sabit alt çubuğunu (terminal) ya da son düğmelerini örtmez (4159). */}
-        <main className="tc-kabuk-icerik" data-cerceveli={cerceveli && !kapaliAdres ? '' : undefined}>
-          {davet && !tanitimAcik && <TanitimDaveti baslat={() => { davetYaz(false); tanitimYaz(true); }} vazgec={tanitimBitti} />}
+        {/* Davet içerik alanının üstünde kendi yerini alır; içerik alanı onun altından başlar (4159). Sayfanın hiçbir düğmesini, sabit
+            alt çubuğunu örtmez; tam yükseklikli sayfa (terminal) kendi alanını yine içerik alanından ölçer. */}
+        {davet && !tanitimAcik && <TanitimDaveti baslat={() => { davetYaz(false); tanitimYaz(true); }} vazgec={tanitimBitti} />}
+        <main className="tc-kabuk-icerik" data-cerceveli={cerceveli && !kapaliAdres ? '' : undefined} data-davet={davet && !tanitimAcik ? '' : undefined}>
           {kapaliAdres
             ? <DurumKutusu durum="bos" mesaj="Bu sayfa şu an kapalı" />
             : (

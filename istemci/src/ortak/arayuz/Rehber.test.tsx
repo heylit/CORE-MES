@@ -48,10 +48,12 @@ describe('Yardim ve tanitim', () => {
 
   it('ilk giriste tanitim onerilir; "Simdi degil" bir daha onermez', () => {
     const ilk = ciz('/stok', 7);
-    // Davet içeriğin başında, ana alanın içinde akışta durur (4159): sabit değildir, sayfanın düğmelerini örtmez.
+    // Davet içerik alanının hemen önünde kendi yerini alır; içerik alanı onun altından başlar (4159), kapanınca işaret kalkar.
     const davet = screen.getByRole('complementary', { name: 'Tanıtım önerisi' });
-    expect(screen.getByRole('main').firstElementChild).toBe(davet);
+    expect(davet.nextElementSibling).toBe(screen.getByRole('main'));
+    expect(screen.getByRole('main').hasAttribute('data-davet')).toBe(true);
     fireEvent.click(screen.getByRole('button', { name: 'Şimdi değil' }));
+    expect(screen.getByRole('main').hasAttribute('data-davet')).toBe(false);
     expect(screen.queryByRole('complementary', { name: 'Tanıtım önerisi' })).toBeNull();
     expect(tanitimGorulduMu(7)).toBe(true);
     ilk.unmount();
