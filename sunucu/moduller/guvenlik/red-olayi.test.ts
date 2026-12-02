@@ -136,6 +136,9 @@ describe('guvenlik: reddedilen istekler, yeni sinyaller ve kritik alarm duyurusu
   });
 
   test('adres taraması: bir cihazdan eşik kadar farklı var olmayan adres kritik alarm açar; yöneticiye bildirim ve olay günlüğü', async () => {
+    // Varsayılan yalnız kaydet (02.12); engelin bildirimi de denetlendiği için kural burada Engelle'ye alınır.
+    const ayarCevabi = await app.inject({ method: 'POST', url: '/api/ayarlar/guvenlik.engel-adres-taramasi/degistir', headers: { cookie: cerezler.get('yonetici') ?? '' }, payload: { deger: 'engelle' } });
+    assert.equal(ayarCevabi.statusCode, 200, ayarCevabi.body);
     for (let i = 0; i < ADRES_TARAMASI.farkliYol - 1; i += 1) await istek(null, 'GET', `/tarama-${i}`, '10.0.0.66');
     await tara();
     assert.equal((await alarmlar()).some((a) => a.sinyal === 'adres-taramasi' && a.ip === '10.0.0.66'), false);
@@ -145,7 +148,7 @@ describe('guvenlik: reddedilen istekler, yeni sinyaller ve kritik alarm duyurusu
     const alarm = (await alarmlar()).find((a) => a.sinyal === 'adres-taramasi' && a.ip === '10.0.0.66');
     assert.equal(alarm?.onem, 'kritik');
     assert.equal(alarm?.gozlenenSayi, ADRES_TARAMASI.farkliYol);
-    // 4119 a: alarmla birlikte cihaz engeli de açılır (varsayılan Engelle); engelin kendi duyurusu ve bildirimi vardır (engel.test.ts).
+    // 4119 a: alarmla birlikte cihaz engeli de açılır (Engelle kipinde); engelin kendi duyurusu ve bildirimi vardır (engel.test.ts).
     const alarmOlaylari = () => olaylar.filter((m) => m.includes('10.0.0.66') && m.startsWith('CORE guvenlik alarmi'));
     assert.deepEqual(alarmOlaylari(), [`CORE guvenlik alarmi: Adres taraması: 10.0.0.66 (${String(ADRES_TARAMASI.farkliYol)})`]);
 

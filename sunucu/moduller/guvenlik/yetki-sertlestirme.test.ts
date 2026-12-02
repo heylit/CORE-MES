@@ -100,8 +100,8 @@ describe('guvenlik: yetki sertleştirmesi (4119)', () => {
     assert.ok(ayarciGorur.every(([, e]) => e === 'güvenlik yöneticisi yetkisi gerekir'), JSON.stringify(ayarciGorur));
     assert.ok((await salt(yoneticiCerezi)).every(([, e]) => e === undefined));
     assert.equal((await istek(ayarciCerezi, 'POST', '/ayarlar/arkon.yalniz-canli-plan/degistir', { deger: true })).durum, 200);
-    assert.equal((await istek(yoneticiCerezi, 'POST', '/ayarlar/guvenlik.engel-adres-taramasi/degistir', { deger: 'kaydet' })).durum, 200);
-    assert.equal(await ayarDegeri('guvenlik.engel-adres-taramasi'), 'kaydet');
+    assert.equal((await istek(yoneticiCerezi, 'POST', '/ayarlar/guvenlik.engel-adres-taramasi/degistir', { deger: 'engelle' })).durum, 200);
+    assert.equal(await ayarDegeri('guvenlik.engel-adres-taramasi'), 'engelle');
   });
 
   test('rol, rol yetkisi, ek yetki ve güvenlik ayarı değişikliği yapan kişiye yüksek önemli alarm açar; güvenlik dışı ayar açmaz', async () => {
