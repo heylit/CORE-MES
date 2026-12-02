@@ -373,4 +373,15 @@ describe('kalite terminali formu (2196-2 a)', () => {
     expect(gorunur.mock.contexts.at(-1)).toBe(screen.getByRole('region', { name: 'Genel' }));
     expect(bolumTusu(/Genel/).getAttribute('aria-current')).toBe('step');
   });
+  it('tuş takımı açık alana yeniden dokununca tuş takımı yeniden görünür yere kayar', async () => {
+    const { kaydir } = yerlesim(720, 500);
+    await akisAc();
+    fireEvent.click(screen.getByRole('button', { name: /Boy: boş/ }));
+    await waitFor(() => expect(kaydir).toHaveBeenCalled());
+    kaydir.mockClear();
+    // Kullanıcı formu elle kaydırmış, tuş takımı yine çubuğun altında kalmış olsun.
+    fireEvent.click(screen.getByRole('button', { name: /Boy: boş/ }));
+    expect(screen.getAllByRole('group', { name: /tuşları$/ })).toHaveLength(1);
+    await waitFor(() => expect(kaydir).toHaveBeenCalledTimes(1));
+  });
 });

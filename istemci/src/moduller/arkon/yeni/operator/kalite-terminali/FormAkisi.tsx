@@ -88,7 +88,7 @@ export function FormAkisi({ adimlar, icerik, degistir, bitir }: {
               <div key={a.tur === 'tablo' ? `t${String(a.bolum)}` : a.anahtar} className="tc-kt-akis-oge" data-tur={a.tur}
                 ref={a.tur === 'tablo' ? undefined : (el) => { ogeler.current.set(a.anahtar, el); }}>
                 {a.tur === 'madde' ? <Madde a={a} icerik={icerik} degistir={degistir} />
-                  : a.tur === 'alan' ? <Alan a={a} icerik={icerik} degistir={degistir} sayiSec={{ secili: sayi === a.anahtar, sec: () => sayiYaz(a.anahtar) }} />
+                  : a.tur === 'alan' ? <Alan a={a} icerik={icerik} degistir={degistir} sayiSec={{ secili: sayi === a.anahtar, sec: () => { sayiYaz(a.anahtar); yenidenYaz((k) => k + 1); } }} />
                     : <TabloAdimi a={a} icerik={icerik} degistir={degistir} />}
               </div>
             ))}
