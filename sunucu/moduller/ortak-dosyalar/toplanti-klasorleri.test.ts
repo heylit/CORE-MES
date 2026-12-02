@@ -164,6 +164,15 @@ describe('toplantı klasörü (4146; gerçek PostgreSQL, gerçek giriş)', () =>
     assert.equal((await kaynakli('toplanti', 901))?.ad, '2026-12-02 ORN Haftalık üretim - sonuç');
     assert.deepEqual(await vt().tx((db) => toplantiKlasoruAdiniEsitle(db, T(904, null, 'ORN Haftalık üretim / sonuç'))), { tamam: true, klasorId: (await kaynakli('toplanti', 904))?.id });
     assert.equal((await kaynakli('toplanti', 904))?.ad, '2026-12-02 ORN Haftalık üretim - sonuç (904)');
+    // Numaralı klasör başlık değişmeden eşitlenince adını korur; düz ad boşalsa da düz ada dönmez.
+    await vt().tx((db) => toplantiKlasoruAdiniEsitle(db, T(901, null, 'ORN Başka')));
+    assert.deepEqual(await vt().tx((db) => toplantiKlasoruAdiniEsitle(db, T(904, null, 'ORN Haftalık üretim / sonuç'))), { tamam: true, klasorId: (await kaynakli('toplanti', 904))?.id });
+    assert.equal((await kaynakli('toplanti', 904))?.ad, '2026-12-02 ORN Haftalık üretim - sonuç (904)');
+    // Düz ad da numaralı ad da doluysa ad değişmez, sonuç bildirilir.
+    const elle = await gonder(yonetici, '/ortak-dosyalar/klasorler', { ustId: t?.ust_id ?? 0, ad: '2026-12-02 ORN Başka (904)' });
+    assert.equal(elle.statusCode, 200, elle.body);
+    assert.deepEqual(await vt().tx((db) => toplantiKlasoruAdiniEsitle(db, T(904, null, 'ORN Başka'))), { tamam: false, neden: KAYIT_ILETILERI.adCakisti });
+    assert.equal((await kaynakli('toplanti', 904))?.ad, '2026-12-02 ORN Haftalık üretim - sonuç (904)');
     assert.deepEqual(await vt().tx((db) => toplantiKlasoruAdiniEsitle(db, T(999))), { tamam: false, neden: KAYIT_ILETILERI.toplantiKlasoruYok });
     await assert.rejects(ekle(yonetici, T(905, null, 'ORN', '2026-02-30'), 'ORN.pdf'), { message: KAYIT_ILETILERI.toplantiTarihi });
     assert.equal(await kaynakli('toplanti', 905), null);
