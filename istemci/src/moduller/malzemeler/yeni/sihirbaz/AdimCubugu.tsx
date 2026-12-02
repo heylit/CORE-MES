@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Simge } from '../../../../ortak/arayuz/index.ts';
 import * as K from '../kurallar/index.ts';
 import * as S from '../sabitler/index.ts';
@@ -45,6 +45,15 @@ export function adimlariKur(d: Taslak, b: KuralBaglami, etkin?: number): Sihirba
 export function AdimCubugu({ adimlar, etkin, git }: { adimlar: readonly SihirbazAdimi[]; etkin: number; git: (i: number) => void }) {
   const su = adimlar[etkin];
   const [acik, acikYaz] = useState(false);
+  const liste = useRef<HTMLOListElement>(null);
+  // Şerit sığmazsa yatay kayar; etkin adım her değişişte görünür alana getirilir (yalnız yatay, sayfa kaymaz).
+  useEffect(() => {
+    const ol = liste.current;
+    const li = ol?.children[etkin] as HTMLElement | undefined;
+    if (!ol || !li) return;
+    if (li.offsetLeft < ol.scrollLeft) ol.scrollLeft = li.offsetLeft;
+    else if (li.offsetLeft + li.offsetWidth > ol.scrollLeft + ol.clientWidth) ol.scrollLeft = li.offsetLeft + li.offsetWidth - ol.clientWidth;
+  }, [etkin]);
   return (
     <nav className={acik ? 'tc-my-adimlar tc-my-adimlar-acik' : 'tc-my-adimlar'} aria-label="Adımlar">
       <button type="button" className="tc-my-adim-dar" aria-expanded={acik} aria-label={`Adım ${String(etkin + 1)}/${String(adimlar.length)}, adım listesi`} onClick={() => { acikYaz(!acik); }}>
@@ -52,7 +61,7 @@ export function AdimCubugu({ adimlar, etkin, git }: { adimlar: readonly Sihirbaz
         <Simge ad="chev-right" />
         <progress className="tc-my-ilerleme" max={adimlar.length} value={etkin + 1} aria-hidden="true" />
       </button>
-      <ol>
+      <ol ref={liste}>
         {adimlar.map((s, i) => {
           const tamam = i !== etkin && s.tamam;
           const sinif = ['tc-my-adim', tamam && 'tc-my-adim-tamam', s.sorunlu && 'tc-my-adim-sorun'].filter(Boolean).join(' ');

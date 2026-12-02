@@ -446,10 +446,12 @@ test.describe('M-4158 sihirbaz düzeni ve akışı', () => {
     const ozet = page.getByRole('group', { name: 'Seçimler' });
     await expect(ozet.getByRole('button', { name: /^Aile: Metal/ })).toBeVisible();
     await expect(ozet.getByRole('button', { name: /^Form: / })).toBeVisible();
-    if (g >= 768) {
+    // Şerit yalnız sığdığı genişlikte (1280); 768 ve 360'ta "Adım n/N".
+    if (g >= 1280) {
       await expect(adimlar.getByRole('button', { name: /Tür ve aile/ })).toContainText('Metal');
       await expect(adimlar.locator('.tc-my-adim-dar')).toBeHidden();
     } else {
+      await expect(adimlar.locator('.tc-my-adim-dar')).toBeVisible();
       await expect(adimlar.locator('.tc-my-adim-dar')).toContainText('Adım 3/7');
     }
     await expect(page.locator('[aria-label="Canlı föy önizlemesi"]')).toHaveCount(0);
@@ -461,6 +463,20 @@ test.describe('M-4158 sihirbaz düzeni ve akışı', () => {
       await dar.click();
       await expect(adimlar.getByRole('button', { name: /Özet ve kayıt/ })).toBeVisible();
       await page.screenshot({ path: bilgi.outputPath(`4158-adimlar-${String(g)}.png`) });
+    }
+    // Son adımda da etkin adım okunur: şeritte tam görünür, dar kipte "Adım 7/7".
+    await adimlar.getByRole('button', { name: /Özet ve kayıt/ }).click();
+    await expect(page.getByRole('heading', { name: 'Özet ve kayıt', level: 2 })).toBeVisible();
+    if (g >= 1280) {
+      const ic = await adimlar.locator('[aria-current="step"]').evaluate((b) => {
+        const ol = b.closest('ol')!.getBoundingClientRect();
+        const r = b.getBoundingClientRect();
+        return r.left >= ol.left - 1 && r.right <= ol.right + 1;
+      });
+      expect(ic, 'etkin adım şeritte tam görünür').toBe(true);
+    } else {
+      await expect(adimlar.locator('.tc-my-adim-dar')).toBeVisible();
+      await expect(adimlar.locator('.tc-my-adim-dar')).toContainText('Adım 7/7');
     }
     expect(ag.hatalar).toEqual([]);
     expect(ag.yazmalar).toEqual([]);
