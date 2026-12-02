@@ -14,8 +14,19 @@ beforeEach(() => { vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(SABI
 afterEach(() => { vi.useRealTimers(); });
 
 // 4129-2: toplantıya bağlı çizimler (yerleşim D). Dosyalar ve ağır kitaplıklar sahte: ekran yalnız hangi dosyayı hangi panelde açtığını gösterir.
-const izler = vi.hoisted(() => ({ okunan: [] as string[], model: [] as string[], sahne: null as Record<string, unknown> | null }));
-vi.mock('../../ortak/veri/dosya-aktarimi.ts', () => ({ ikiliOku: async (yol: string) => { izler.okunan.push(yol); return new Uint8Array([1]); } }));
+const izler = vi.hoisted(() => ({
+  okunan: [] as string[], model: [] as string[], sahne: null as Record<string, unknown> | null, yuklenen: [] as number[], kopyaModeli: [] as unknown[],
+}));
+vi.mock('../../ortak/veri/dosya-aktarimi.ts', () => ({
+  ikiliOku: async (yol: string) => { izler.okunan.push(yol); return new Uint8Array([1]); },
+  dosyaYukle: async (veri: Uint8Array) => { izler.yuklenen.push(veri.length); return 'a'.repeat(64); },
+}));
+// 4129-5: kopya üretimi sahte; ekran yalnız neyi hangi sırayla gönderdiğini gösterir (PDF içeriği kopya-pdf.test.ts'te).
+vi.mock('./kopya-pdf.ts', () => ({
+  notListesiModeli: (...a: unknown[]) => { izler.kopyaModeli.push(a); return { baslik: 'x', bolumler: [] }; },
+  isaretliPdf: async () => new Uint8Array([1, 2, 3]),
+}));
+vi.mock('../../ortak/pdf/index.ts', () => ({ belgePdf: async () => new Uint8Array([9]) }));
 vi.mock('../../ortak/cizim/pdf.ts', () => ({
   // Sayfa 640 nokta, tuval 320 piksel: ölçek 0,5; işaret sayfa noktasında saklanır (ekran pikselinin iki katı).
   pdfAc: async () => ({ numPages: 2, getPage: async () => ({ getViewport: () => ({ width: 640 }) }) }),
@@ -48,9 +59,9 @@ const toplanti = (t: Partial<Toplanti> = {}): Toplanti => ({
 });
 const cizim = (c: Partial<ToplantiCizimi>): ToplantiCizimi => ({
   id: 1, gundemSira: null, belgeId: 10, revizyonId: 100, ad: 'ORN-PRC-1042', revKodu: 'C', dosyaTuru: 'pdf', ekleyen: { id: 1, ad: 'ORN-Düzenleyen' },
-  eklendi: '2026-12-02T06:30:00Z', yeniRevKodu: null, ...c,
+  eklendi: '2026-12-02T06:30:00Z', yeniRevKodu: null, kopya: null, ...c,
 });
-const liste = (cizimler: ToplantiCizimi[], ek = true): ToplantiCizimleriCevabi => ({ durum: 'tamam', cizimler, izinler: { ekle: ek } });
+const liste = (cizimler: ToplantiCizimi[], ek = true, kopyaYaz = false): ToplantiCizimleriCevabi => ({ durum: 'tamam', cizimler, izinler: { ekle: ek, kopyaYaz } });
 
 const ISLEMLER = ['sayfa.toplantilar', 'toplantilar.yaz', 'sayfa.cizimler'];
 const isaretKaydi = (i: Partial<ToplantiIsaretiKaydi>): ToplantiIsaretiKaydi => ({
@@ -84,7 +95,7 @@ function ac(
   return gonderilen;
 }
 
-afterEach(() => { cleanup(); vi.unstubAllGlobals(); izler.okunan.length = 0; izler.model.length = 0; izler.sahne = null; });
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); izler.okunan.length = 0; izler.model.length = 0; izler.sahne = null; izler.yuklenen.length = 0; izler.kopyaModeli.length = 0; });
 
 describe('Toplantı çizimleri (4129-2)', () => {
   it('teknik resim ve 3B model yan yana açılır; dosya bağlanan revizyonun Çizim Merkezi ucundan okunur', async () => {
@@ -118,7 +129,7 @@ describe('Toplantı çizimleri (4129-2)', () => {
     expect(vi.mocked(fetch).mock.calls.some(([a]) => String(a).includes('/cizimler'))).toBe(false);
     expect(screen.queryByRole('button', { name: 'Çizim ekle' })).toBeNull();
     cleanup();
-    ac(toplanti(), { durum: 'yetkisiz', cizimler: [], izinler: { ekle: false } });
+    ac(toplanti(), { durum: 'yetkisiz', cizimler: [], izinler: { ekle: false, kopyaYaz: false } });
     expect(await screen.findByText(/Çizim Merkezi okuma yetkisi gerekir/)).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Çizim ekle' })).toBeNull();
     cleanup();
@@ -337,5 +348,82 @@ describe('Toplantı 3B raptiyeleri (4129-4)', () => {
     fireEvent.change(within(pencere).getByLabelText('Not'), { target: { value: 'ORN-Yeni not' } });
     fireEvent.click(within(pencere).getByRole('button', { name: 'Kaydet' }));
     await waitFor(() => { expect(gonderilen[1]).toBe(`/toplantilar/7/cizimler/6/isaretler/21/degistir ${JSON.stringify({ ucBoyut: UC, not: 'ORN-Yeni not', surum: 4 })}`); });
+  });
+});
+
+describe('Toplantı işaretli kopyaları (4129-5)', () => {
+  const kopyaAc = (t: Toplanti, cevap: ToplantiCizimleriCevabi, o: { hata?: boolean; sonra?: ToplantiCizimleriCevabi; islemler?: string[] } = {}) => {
+    const kopyalar: { yol: string; govde: string; kimlik: string | undefined }[] = [];
+    let cizimCevabi = cevap;
+    vi.stubGlobal('fetch', vi.fn(async (adres: string, init?: RequestInit) => {
+      const yol = new URL(adres, 'http://yerel').pathname.replace('/api', '');
+      if (init?.method === 'POST' && yol.endsWith('/kopya')) {
+        kopyalar.push({ yol, govde: String(init.body), kimlik: (init.headers as Record<string, string> | undefined)?.[ISTEK_KIMLIGI_BASLIGI] });
+        if (o.hata === true && kopyalar.length === 1) return json(409, { kod: 'CAKISMA', mesaj: 'ORN-sunucu reddi' });
+        if (o.sonra) cizimCevabi = o.sonra;
+        return json(200, { cizimId: 1, klasorId: 77, dosyaAdi: 'ORN.pdf', surumSirasi: kopyalar.length });
+      }
+      if (yol === '/oturum') return json(200, { kullanici: { id: 1, ad: 'ORN-Düzenleyen', islemler: o.islemler ?? [...ISLEMLER, 'sayfa.ortak-dosyalar'] } });
+      if (yol.endsWith('/isaretler')) return json(200, isaretListesi([isaretKaydi({})], false));
+      if (yol.endsWith('/cizimler')) return json(200, cizimCevabi);
+      return json(200, { toplantilar: [], izinler: { yaz: true, eposta: false } });
+    }));
+    const istemci = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(<QueryClientProvider client={istemci}><BildirimSaglayici><MemoryRouter><ToplantiGorunumu t={t} eposta={false} /></MemoryRouter></BildirimSaglayici></QueryClientProvider>);
+    return kopyalar;
+  };
+  const YAPILDI = { durum: 'yapildi' as const, baslangic: '2026-12-02T07:00:00Z', bitis: '2026-12-02T08:00:00Z' };
+  const KOPYA = { klasorId: 77, dosyaAdi: '2026-12-02 ORN-Teknik gözden geçirme - Genel - ORN-PRC-1042 Rev C (işaretli).pdf', yazildi: '2026-12-02T08:01:00Z' };
+
+  it('yapılmış toplantıda yazılmamış kopya bir kez üretilir, yüklenir ve gönderilir; sonra Ortak Dosyalar bağlantısı görünür', async () => {
+    const kopyalar = kopyaAc(toplanti(YAPILDI), liste([cizim({ id: 1 })], false, true), { sonra: liste([cizim({ id: 1, kopya: KOPYA })], false, true) });
+    const baglanti = await screen.findByRole('link', { name: "Ortak Dosyalar'da aç" });
+    expect(baglanti.getAttribute('href')).toBe('/ortak-dosyalar?klasor=77');
+    expect(kopyalar.map((k) => k.yol)).toEqual(['/toplantilar/7/cizimler/1/kopya']);
+    expect(JSON.parse(kopyalar[0]!.govde)).toEqual({ ozet: 'a'.repeat(64) });
+    // PDF çizimde özgün dosya okunur, işaretli PDF yüklenir (sahte isaretliPdf 3 bayt).
+    expect(izler.okunan).toContain('/cizimler/10/revizyonlar/100/dosya');
+    expect(izler.yuklenen).toEqual([3]);
+    expect(izler.kopyaModeli).toHaveLength(1);
+  });
+
+  it('3B modelin kopyası yalnız not listesidir; model dosyası kopyaya okunmaz', async () => {
+    const kopyalar = kopyaAc(toplanti(YAPILDI), liste([cizim({ id: 6, belgeId: 11, revizyonId: 110, ad: 'ORN-model', dosyaTuru: 'stl' })], false, true));
+    await waitFor(() => { expect(kopyalar).toHaveLength(1); });
+    expect(izler.yuklenen).toEqual([1]);
+  });
+
+  it('kopyası yazılmış çizimde gönderim yok; yazma izni yoksa gönderim ve düğme yok', async () => {
+    let kopyalar = kopyaAc(toplanti(YAPILDI), liste([cizim({ id: 1, kopya: KOPYA })], false, true));
+    expect(await screen.findByRole('link', { name: "Ortak Dosyalar'da aç" })).toBeTruthy();
+    expect(kopyalar).toHaveLength(0);
+    cleanup();
+    // Ortak Dosyalar sayfası açılamayan kişiye bağlantı değil, yazıldı bilgisi gösterilir.
+    kopyaAc(toplanti(YAPILDI), liste([cizim({ id: 1, kopya: KOPYA })], false, false), { islemler: ISLEMLER });
+    expect(await screen.findByText("Ortak Dosyalar'a yazıldı")).toBeTruthy();
+    expect(screen.queryByRole('link', { name: "Ortak Dosyalar'da aç" })).toBeNull();
+    cleanup();
+    kopyalar = kopyaAc(toplanti(YAPILDI), liste([cizim({ id: 1 })], false, false));
+    expect(await screen.findByText('Henüz yazılmadı')).toBeTruthy();
+    await act(async () => { await new Promise((r) => { setTimeout(r, 20); }); });
+    expect(kopyalar).toHaveLength(0);
+    expect(screen.queryByRole('button', { name: /işaretli kopyasını yeniden yaz/ })).toBeNull();
+  });
+
+  it('açık toplantıda kopya bölümü yok ve gönderim yapılmaz', async () => {
+    const kopyalar = kopyaAc(toplanti(), liste([cizim({ id: 1 })], true, false));
+    await screen.findByRole('region', { name: 'Teknik resim' });
+    expect(screen.queryByRole('region', { name: 'İşaretli kopyalar' })).toBeNull();
+    expect(kopyalar).toHaveLength(0);
+  });
+
+  it('gönderim reddedilirse hata görünür; yeniden dene aynı istek kimliğiyle ve yüklenmiş dosyayla gider', async () => {
+    const kopyalar = kopyaAc(toplanti(YAPILDI), liste([cizim({ id: 1 })], false, true), { hata: true });
+    expect((await screen.findByRole('alert')).textContent).toContain('ORN-sunucu reddi');
+    fireEvent.click(screen.getByRole('button', { name: 'ORN-PRC-1042 işaretli kopyasını yeniden yaz' }));
+    await waitFor(() => { expect(kopyalar).toHaveLength(2); });
+    expect(kopyalar[1]!.kimlik).toBe(kopyalar[0]!.kimlik);
+    expect(kopyalar[0]!.kimlik).toBeTruthy();
+    expect(izler.yuklenen).toHaveLength(1);
   });
 });

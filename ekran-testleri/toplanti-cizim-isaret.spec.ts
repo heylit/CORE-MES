@@ -27,7 +27,7 @@ const toplanti = {
 };
 const cizim = {
   id: 5, gundemSira: 1, belgeId: 10, revizyonId: 100, ad: 'ORN-PRC-1042', revKodu: 'C', dosyaTuru: 'pdf', ekleyen: { id: 1, ad: 'ORN-Düzenleyen' },
-  eklendi: '2026-12-02T06:30:00Z', yeniRevKodu: null,
+  eklendi: '2026-12-02T06:30:00Z', yeniRevKodu: null, kopya: null,
 };
 const isaret = (degistirebilir: boolean) => ({
   id: 9, cizimId: 5, sayfa: 1, isaret: { tur: 'raptiye', x: 300, y: 200, renk: 'stop' }, not: 'ORN-Delik konumu kontrol edilecek',
@@ -41,7 +41,7 @@ async function yonlendir(page: Page, yaz: boolean) {
     const yol = new URL(r.request().url()).pathname.replace('/api', '');
     if (r.request().method() === 'POST') { yazmalar.push(yol); return r.fulfill({ json: isaretler }); }
     if (yol === '/toplantilar/77') return r.fulfill({ json: toplanti });
-    if (yol === '/toplantilar/77/cizimler') return r.fulfill({ json: { durum: 'tamam', cizimler: [cizim], izinler: { ekle: false } } });
+    if (yol === '/toplantilar/77/cizimler') return r.fulfill({ json: { durum: 'tamam', cizimler: [cizim], izinler: { ekle: false, kopyaYaz: false } } });
     if (yol === '/toplantilar/77/cizimler/5/isaretler') return r.fulfill({ json: isaretler });
     return r.fulfill({ status: 404, json: { kod: 'BULUNAMADI', mesaj: 'ORN yok' } });
   });

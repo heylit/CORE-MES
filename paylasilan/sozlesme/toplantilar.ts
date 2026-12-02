@@ -261,15 +261,22 @@ export const toplantiCizimiSemasi = cizimOzetiSemasi.extend({
   eklendi: zamanSemasi,
   // Çizim Merkezi'nde şimdi yayında olan revizyon başkaysa onun kodu ("Yeni revizyon var"); yoksa null.
   yeniRevKodu: z.string().nullable(),
+  // 4129-5: yapılmış toplantıda Ortak Dosyalar'a yazılan işaretli kopyanın son hali; yazılmadıysa null.
+  kopya: z.object({ klasorId: z.number().int(), dosyaAdi: z.string(), yazildi: zamanSemasi }).nullable(),
 });
 export type ToplantiCizimi = z.output<typeof toplantiCizimiSemasi>;
 export const toplantiCizimleriCevabi = z.object({
   durum: z.enum(['tamam', 'yetkisiz']),
   cizimler: z.array(toplantiCizimiSemasi),
-  // ekle: çizim bağlayıp kaldırabilir (toplantilar.yaz, çizim okuma işlemi ve açık tutanak).
-  izinler: z.object({ ekle: z.boolean() }),
+  // ekle: çizim bağlayıp kaldırabilir (toplantilar.yaz, çizim okuma işlemi ve açık tutanak). kopyaYaz: yapılmış toplantıda
+  // işaretli kopyayı yazabilir (toplantilar.yaz ve çizim okuma işlemi).
+  izinler: z.object({ ekle: z.boolean(), kopyaYaz: z.boolean() }),
 });
 export type ToplantiCizimleriCevabi = z.output<typeof toplantiCizimleriCevabi>;
+// 4129-5: işaretli kopya; içerik dosya modülüne yüklenen PDF'in özetidir.
+export const cizimKopyasiGovdesi = z.strictObject({ ozet: z.string().regex(/^[0-9a-f]{64}$/) });
+export const cizimKopyasiCevabi = z.object({ cizimId: z.number().int(), klasorId: z.number().int(), dosyaAdi: z.string(), surumSirasi: z.number().int() });
+export type CizimKopyasiCevabi = z.output<typeof cizimKopyasiCevabi>;
 // Öneriler toplantının konusundan (üretim emrinin parçası); bulunanlar aramadan. Yalnız PDF ve 3B model gelir.
 export const cizimSeciciCevabi = z.object({
   oneriler: z.array(cizimOzetiSemasi),

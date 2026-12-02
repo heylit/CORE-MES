@@ -6,7 +6,7 @@ import { kisininGuncelRevizyonlari, kisininMalzemeCizimleri, kisininSecebildigiC
 import { kisiAdlari } from '../kisiler/disari.ts';
 import { emirMalzemeleri } from '../uretim-emirleri/disari.ts';
 import {
-  CIZIM_ISARETLI, CIZIM_KAPALI, CIZIM_KAYNAK_YOK, CIZIM_TEKRAR, CIZIM_TURU_DISI, CIZIM_YOK, GUNDEMDE_YOK, cizimYazilirMi, gundemSirasiGecerliMi, toplantiCizimTuruMu,
+  CIZIM_ISARETLI, CIZIM_KAPALI, CIZIM_KAYNAK_YOK, CIZIM_TEKRAR, CIZIM_TURU_DISI, CIZIM_YOK, GUNDEMDE_YOK, cizimYazilirMi, kopyaYazilirMi, gundemSirasiGecerliMi, toplantiCizimTuruMu,
 } from './kurallar.ts';
 import { gorunurToplanti, kilitli } from './servis.ts';
 import * as s from './sorgular.ts';
@@ -18,18 +18,20 @@ const cizimOkurMu = async (db: Db, k: Kullanici): Promise<boolean> => (await kis
 
 export async function toplantiCizimleri(db: Db, k: Kullanici, id: number): Promise<ToplantiCizimleriCevabi> {
   const t = await gorunurToplanti(db, k, id);
-  if (!(await cizimOkurMu(db, k))) return { durum: 'yetkisiz', cizimler: [], izinler: { ekle: false } };
+  if (!(await cizimOkurMu(db, k))) return { durum: 'yetkisiz', cizimler: [], izinler: { ekle: false, kopyaYaz: false } };
   const satirlar = await s.cizimler(db, id);
   const adlar = await kisiAdlari(db, satirlar.map((c) => c.ekleyenKisiId));
   const guncel = await kisininGuncelRevizyonlari(db, k, satirlar.map((c) => c.belgeId));
+  const kopyalar = new Map((t.durum === 'planlandi' ? [] : await s.cizimKopyalari(db, id)).map((x) => [x.cizimId, x]));
   return {
     durum: 'tamam',
     cizimler: satirlar.flatMap((c) => (toplantiCizimTuruMu(c.dosyaTuru) ? [{
       id: c.id, gundemSira: c.gundemSira, belgeId: c.belgeId, revizyonId: c.revizyonId, ad: c.ad, revKodu: c.revKodu, dosyaTuru: c.dosyaTuru,
       ekleyen: { id: c.ekleyenKisiId, ad: adlar.get(c.ekleyenKisiId) ?? '' }, eklendi: c.eklendi,
       yeniRevKodu: ((g) => (g !== undefined && g.revizyonId !== c.revizyonId ? (g.revKodu ?? '') : null))(guncel.get(c.belgeId)),
+      kopya: ((x) => (x === undefined ? null : { klasorId: x.klasorId, dosyaAdi: x.dosyaAdi, yazildi: x.yazildi }))(kopyalar.get(c.id)),
     }] : [])),
-    izinler: { ekle: yazarMi(k) && cizimYazilirMi(t.durum) },
+    izinler: { ekle: yazarMi(k) && cizimYazilirMi(t.durum), kopyaYaz: yazarMi(k) && kopyaYazilirMi(t.durum) },
   };
 }
 
