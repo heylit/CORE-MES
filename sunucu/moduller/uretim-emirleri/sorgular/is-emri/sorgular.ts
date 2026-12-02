@@ -280,11 +280,14 @@ export function bilesenEkle(db: Db, isEmriId: number, b: { malzemeNo: number; mi
     [isEmriId, b.malzemeNo, b.miktar, b.fireYuzde],
   );
 }
-export interface BilesenIkamesi { uretimEmriId: number; anaMalzemeNo: number; alternatifMalzemeNo: number; kaynak: string; kisiId: number; zaman: string }
+// 4103: ikame alternatif kartla kabul edildiyse kartın kimliği ve o anki adıyla özeti (kopya); kartsız ya da eski ikamede null.
+export interface IkameKarti { setId: number | null; metin: string }
+export interface BilesenIkamesi { uretimEmriId: number; anaMalzemeNo: number; alternatifMalzemeNo: number; kaynak: string; kisiId: number; zaman: string; kart: IkameKarti | null }
 export function bilesenIkameleri(db: Db, uretimEmriIdleri: readonly number[]): Promise<BilesenIkamesi[]> {
   return db.sorgu(
     `SELECT uretim_emri_id AS "uretimEmriId", ana_malzeme_no AS "anaMalzemeNo", alternatif_malzeme_no AS "alternatifMalzemeNo", kaynak, kisi_id AS "kisiId",
-            ${ISO('zaman')} AS zaman
+            ${ISO('zaman')} AS zaman,
+            CASE WHEN alternatif_karti IS NOT NULL THEN json_build_object('setId', alternatif_seti_id, 'metin', alternatif_karti) END AS kart
        FROM uretim_emirleri_bilesen_ikamesi WHERE uretim_emri_id = ANY($1::int[]) ORDER BY uretim_emri_id, ana_malzeme_no`, [[...uretimEmriIdleri]]);
 }
 // Emrin kendi iş emirlerinde ana kartlı bileşen sayısı ve aynı iş emrinde alternatif kartın zaten bileşen olup olmadığı.
@@ -295,10 +298,11 @@ export async function ikameAdayBilesenleri(db: Db, uretimEmriId: number, anaNo: 
        FROM uretim_emirleri_is_emri_bileseni b JOIN uretim_emirleri_is_emri i ON i.id = b.is_emri_id
       WHERE i.uretim_emri_id = $1`, [uretimEmriId, anaNo, alternatifNo]))!;
 }
-export async function bilesenIkamesiYaz(db: Db, g: { uretimEmriId: number; anaNo: number; alternatifNo: number; kaynak: string; kisiId: number }): Promise<number> {
+export async function bilesenIkamesiYaz(db: Db, g: { uretimEmriId: number; anaNo: number; alternatifNo: number; kaynak: string; kisiId: number; kart: IkameKarti | null }): Promise<number> {
   await db.sorgu(
-    `INSERT INTO uretim_emirleri_bilesen_ikamesi (uretim_emri_id, ana_malzeme_no, alternatif_malzeme_no, kaynak, kisi_id) VALUES ($1, $2, $3, $4, $5)`,
-    [g.uretimEmriId, g.anaNo, g.alternatifNo, g.kaynak, g.kisiId]);
+    `INSERT INTO uretim_emirleri_bilesen_ikamesi (uretim_emri_id, ana_malzeme_no, alternatif_malzeme_no, kaynak, kisi_id, alternatif_seti_id, alternatif_karti)
+     VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+    [g.uretimEmriId, g.anaNo, g.alternatifNo, g.kaynak, g.kisiId, g.kart?.setId ?? null, g.kart?.metin ?? null]);
   return (await db.sorgu(
     `UPDATE uretim_emirleri_is_emri_bileseni b SET malzeme_no = $3 FROM uretim_emirleri_is_emri i
       WHERE i.id = b.is_emri_id AND i.uretim_emri_id = $1 AND b.malzeme_no = $2 RETURNING b.id`, [g.uretimEmriId, g.anaNo, g.alternatifNo])).length;

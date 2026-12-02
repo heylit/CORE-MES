@@ -74,6 +74,7 @@ describe('3437-3b-3b: emir bileşeni ikamesi (gerçek PostgreSQL)', () => {
     assert.equal(await surum(e.id), s0 + 1);
     assert.deepEqual((await o().vt.tx((db) => bilesenIkameleri(db, [e.id]))).map((x) => [x.anaMalzemeNo, x.alternatifMalzemeNo, x.kaynak, x.kisiId]),
       [[ana, alt, 'Satın alma ST-DENEME', yoneticiId]]);
+    assert.equal((await o().vt.tx((db) => bilesenIkameleri(db, [e.id])))[0]!.kart, null, 'kartsız ikamede kart izi yok');
     const ihtiyac = (await o().vt.tx((db) => emirMalzemeIhtiyaci(db, e.id))) ?? [];
     assert.equal(ihtiyac.some((m) => m.malzemeNo === ana), false, 'ana kart emrin ihtiyacında kalmaz (K1)');
     assert.equal(ihtiyac.filter((m) => m.malzemeNo === alt).reduce((t, m) => t + Number(m.brut), 0), 10);
@@ -126,5 +127,21 @@ describe('3437-3b-3b: emir bileşeni ikamesi (gerçek PostgreSQL)', () => {
     assert.equal((red.reason as Error).message, IKAME_BASKA);
     assert.equal(await surum(e.id), s0 + 1);
     assert.equal((await o().vt.tx((db) => bilesenIkameleri(db, [e.id]))).length, 1);
+  });
+
+  test('4103: alternatif kartla kabul edilen ikame kartın kimliğini ve ad-özet kopyasını taşır; boş metin iz yazmaz, uzun metin kısalır', async () => {
+    const [ana, alt, ana2, alt2] = [await kart(), await kart(), await kart(), await kart()];
+    const e = await emir(2, [[1, ana, '1'], [1, ana2, '1']]);
+    const kartla = (anaNo: number, alternatifNo: number, k: { setId: number | null; metin: string }) =>
+      o().vt.tx((db) => bilesenIkamesiYap(db, yoneticiId, { uretimEmriId: e.id, anaNo, alternatifNo, kaynak: 'Satın alma ST-DENEME', kart: k }));
+    await kartla(ana, alt, { setId: 77, metin: '  ORN Paslanmaz mil · 316L ya da 316TI · Ø 40–42 (−0/+2)  ' });
+    await kartla(ana2, alt2, { setId: 78, metin: '   ' });
+    const k = await o().vt.tx((db) => bilesenIkameleri(db, [e.id]));
+    assert.deepEqual(k.map((x) => [x.anaMalzemeNo, x.kart]), [
+      [ana, { setId: 77, metin: 'ORN Paslanmaz mil · 316L ya da 316TI · Ø 40–42 (−0/+2)' }], [ana2, null]]);
+    const e2 = await emir(1, [[1, ana, '1']]);
+    await o().vt.tx((db) => bilesenIkamesiYap(db, yoneticiId, { uretimEmriId: e2.id, anaNo: ana, alternatifNo: alt, kaynak: 'Satın alma ST-DENEME', kart: { setId: null, metin: 'x'.repeat(500) } }));
+    const uzun = (await o().vt.tx((db) => bilesenIkameleri(db, [e2.id])))[0]!.kart!;
+    assert.deepEqual([uzun.setId, uzun.metin.length], [null, 400]);
   });
 });
