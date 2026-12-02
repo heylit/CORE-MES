@@ -60,8 +60,9 @@ describe('4078: Kaynak 360 kaldırma göçü (gerçek PostgreSQL, göçten önce
     assert.equal(await say('rol_islemi', 'sayfa.oee'), oncekiOee, 'başka rol işlemi kalır');
     assert.equal(await say('kisi_islemi', 'sayfa.ayarlar'), 1, 'başka ek işlem kalır');
     assert.equal(await say('kisi_islem_kisiti', 'sayfa.ayarlar'), 1, 'başka kişi kısıtı kalır');
-    const yedek = await vt().sorgu<{ tablo: string }>("SELECT tablo FROM kisiler_islem_goc_yedek WHERE goc = '4078' ORDER BY tablo");
-    assert.deepEqual(yedek.map((y) => y.tablo), ['kisi_islem_kisiti', 'kisi_islemi', 'rol_islemi']);
+    const yedek = await vt().sorgu<{ tablo: string }>("SELECT tablo FROM kisiler_islem_goc_yedek WHERE goc = '4078'");
+    // Sıra JS'te: veritabanının harf sıralaması ortama göre '_' ile 'i'yi farklı dizer.
+    assert.deepEqual(yedek.map((y) => y.tablo).sort(), ['kisi_islem_kisiti', 'kisi_islemi', 'rol_islemi']);
 
     await vt().tx(async (db) => { await db.sorgu(GERI_DONUS); });
     for (const t of TABLOLAR) assert.equal(await say(t, ISLEM), 1, `${t} geri gelmeli`);
