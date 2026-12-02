@@ -2832,10 +2832,26 @@ test('Kokpit 4151: sayfa kayınca tarih ekseni görünür kalır, tahtanın sonu
   await expect.poll(async () => { const o = await olc(); return Math.abs(o.e.top - o.ust); }).toBeLessThanOrEqual(1);
   const o = await olc();
   expect(o.t.top).toBeLessThan(o.ust);
+  // İtilmiş eksen altına gelen satırların üstündedir: ad sütununda da zaman alanında da en üstte eksen vardır.
+  const ustteEksen = await tahta.evaluate((k) => {
+    const e = k.querySelector<HTMLElement>('.tc-pyq-eksen')!, b = e.querySelector<HTMLElement>(':scope > .tc-pyq-bas')!.getBoundingClientRect(), r = e.getBoundingClientRect();
+    return [[b.left + b.width / 2, r.top + r.height / 2], [(b.right + Math.min(k.getBoundingClientRect().right, innerWidth)) / 2, r.top + r.height / 2]].map(([x = 0, y = 0]) => document.elementFromPoint(x, y)?.closest('.tc-pyq-eksen') === e);
+  });
+  expect(ustteEksen).toEqual([true, true]);
   await page.screenshot({ path: `/tmp/tmiv2-ekran/4151-kayik-${bilgi.project.name}.png` });
-  // Tahtanın sonuna gelince eksen tahtanın içinde kalır, alttaki içeriğin üstüne taşmaz.
-  await kaydir(10_000);
-  await expect.poll(async () => { const s = await olc(); return s.e.bottom <= s.t.bottom + 1; }).toBe(true);
+  // Tahtanın altında içerik varken tahtanın sonu kabın üst kenarına gelir: eksen tahtanın içinde durur, alttaki içeriğin üstüne taşmaz.
+  await tahta.evaluate((k) => {
+    let kabi: HTMLElement | null = k.parentElement;
+    while (kabi && !/(auto|scroll)/.test(getComputedStyle(kabi).overflowY)) kabi = kabi.parentElement;
+    const dolgu = document.createElement('div');
+    dolgu.setAttribute('data-dolgu', '');
+    dolgu.style.height = '2000px';
+    (kabi ?? document.body).append(dolgu);
+  });
+  const boy = await tahta.evaluate((k) => k.getBoundingClientRect().height);
+  await kaydir(boy - 6);
+  await expect.poll(async () => { const s = await olc(); return s.t.bottom <= s.ust + 10 && s.e.bottom <= s.t.bottom + 1; }).toBe(true);
+  await page.locator('[data-dolgu]').evaluate((el) => { el.remove(); });
   // Başa dönünce eksen yerine oturur.
   await kaydir(-10_000);
   await expect.poll(async () => { const s = await olc(); return Math.abs(s.e.top - s.t.top) <= 2; }).toBe(true);
