@@ -366,7 +366,15 @@ describe('3458 dilim 2 Görevleri dağıt (gerçek PostgreSQL, gerçek giriş)',
     assert.deepEqual([olay?.olay, olay?.kisi_id], ['sure', kalite.id], "geçmişe 'sure' olayı süresi dolan kişiyle yazılır");
     const zil = await vt().tek<{ n: number }>("SELECT count(*)::int AS n FROM bildirim_kaydi WHERE kisi_id = $1 AND tur = 'projeler.gorev-atandi'", [kalite3.id]);
     assert.equal(zil?.n, 1, 'roldeki diğer kişiye bildirim gider');
+    const kendine = await vt().tek<{ n: number }>('SELECT count(*)::int AS n FROM bildirim_kaydi WHERE kisi_id = $1 AND tekil_anahtar = $2',
+      [kalite.id, `projeler.gorev-atandi:gorev-${String(bul('Süreli iş').id)}`]);
+    assert.equal(kendine?.n, 0, 'süresi dolan kişiye düşen görev için atama bildirimi gitmez');
     assert.equal(await vt().tx((db) => kabulSuresiDolanlariDusur(db)), 0, 'ikinci tur bir şey düşürmez');
+    // Hazırlık görevi yeniden atanınca (kişiden role) son gün boşalır.
+    const hz = bul('Süreli hazırlık');
+    const ata = await gonder(yonetici, `/projeler/gorevler/${hz.id}/hazirlik-ata`, { sorumluKisiId: null, yapanRolId: rolId('kalite'), surum: (await vt().tek<{ surum: number }>('SELECT surum FROM projeler_gorev WHERE id = $1', [hz.id]))?.surum });
+    assert.equal(ata.statusCode, 200, ata.body);
+    assert.equal((await vt().tek<{ k: string | null }>('SELECT kabul_son::text AS k FROM projeler_gorev WHERE id = $1', [hz.id]))?.k, null, 'hazırlık yeniden atamasında son gün boşalır');
   });
 
   // 4141-2 Risk D1, D2: bitirilip yeniden açılan görevde eski son gün kalmaz; süresi dolan kişinin atama bildirimi kapanır.
@@ -392,6 +400,28 @@ describe('3458 dilim 2 Görevleri dağıt (gerçek PostgreSQL, gerçek giriş)',
     });
     assert.equal(ac.statusCode, 200, ac.body);
     assert.equal(await kabulSon(yeniden), null, 'bitmiş görev yeniden açılınca eski son gün kalmaz');
+
+    const govde = (ad: string, id: number, ek: Record<string, unknown>) => async () => ({
+      kilometreTasiId: null, ad, aciklama: null, sorumluKisiId: kalite.id, planBaslangic: '2026-12-01', planBitis: '2026-12-10',
+      oncekiGorevId: null, gercekBaslangic: null, gercekBitis: null, ilerleme: 0, durum: 'yapilacak', surum: await surum(id), ...ek,
+    });
+    // Geri çevirince süre kapanır (kısıt görev kişiden düşerken son günü reddeder).
+    const cevrilen = await ekle('Geri çevrilen');
+    const cevir = await gonder(kalite, `/projeler/gorevler/${cevrilen}/geri-cevir`, { gerekce: 'Bu hafta yoğunum', surum: await surum(cevrilen) });
+    assert.equal(cevir.statusCode, 200, cevir.body);
+    assert.equal(await kabulSon(cevrilen), null, 'geri çevrilen görevde son gün boşalır');
+    // Düzenlemede: aynı kişiyle başka alan değişince süre korunur; kişi değişince ya da durum yapılacak dışına çıkınca boşalır.
+    const duzenlenen = await ekle('Düzenlenen');
+    const once = await kabulSon(duzenlenen);
+    assert.equal((await gonder(planlama, `/projeler/gorevler/${duzenlenen}/guncelle`, await govde('Düzenlenen ad', duzenlenen, {})())).statusCode, 200);
+    assert.equal(await kabulSon(duzenlenen), once, 'aynı kişiyle düzenlemede son gün korunur');
+    const kisiDegisen = await gonder(planlama, `/projeler/gorevler/${duzenlenen}/guncelle`, await govde('Düzenlenen ad', duzenlenen, { sorumluKisiId: planlama.id })());
+    assert.equal(kisiDegisen.statusCode, 200, kisiDegisen.body);
+    assert.equal(await kabulSon(duzenlenen), null, 'kişi değişince son gün boşalır');
+    const durumDegisen = await ekle('Durumu değişen');
+    const sur = await gonder(planlama, `/projeler/gorevler/${durumDegisen}/guncelle`, await govde('Durumu değişen', durumDegisen, { durum: 'suruyor', gercekBaslangic: '2026-12-01' })());
+    assert.equal(sur.statusCode, 200, sur.body);
+    assert.equal(await kabulSon(durumDegisen), null, 'durum yapılacak dışına çıkınca son gün boşalır');
 
     const dusen = await ekle('Süresi dolan');
     const anahtar = `projeler.gorev-atandi:gorev-${String(dusen)}`;
