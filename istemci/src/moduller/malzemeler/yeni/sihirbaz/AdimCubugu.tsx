@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { Simge } from '../../../../ortak/arayuz/index.ts';
 import * as K from '../kurallar/index.ts';
 import * as S from '../sabitler/index.ts';
@@ -14,6 +15,8 @@ export interface SihirbazAdimi {
   tamam: boolean;
   sorunlu: boolean;
   gidilir: boolean;
+  // Adımda seçilen değerin kısa yazısı (4158 a): şeritte adın altında durur; yoksa boş.
+  deger?: string;
 }
 
 // Prototipte `curSteps` + `renderSteps`: hammadde STEPS (7 adım), öteki türler "Malzeme türü" + turAdimlari.
@@ -37,24 +40,35 @@ export function adimlariKur(d: Taslak, b: KuralBaglami, etkin?: number): Sihirba
   }));
 }
 
+// 4158 a: adımlar üstte yatay şerittir; her adımın altında seçilen değer yazar. Dar alanda şerit yerine "Adım n/N" ve ilerleme çubuğu.
+// Dar alanda "Adım n/N" düğmesi adım listesini açar; adıma basınca liste kapanır.
 export function AdimCubugu({ adimlar, etkin, git }: { adimlar: readonly SihirbazAdimi[]; etkin: number; git: (i: number) => void }) {
+  const su = adimlar[etkin];
+  const [acik, acikYaz] = useState(false);
   return (
-    <nav className="tc-my-adimlar" aria-label="Adımlar">
+    <nav className={acik ? 'tc-my-adimlar tc-my-adimlar-acik' : 'tc-my-adimlar'} aria-label="Adımlar">
+      <button type="button" className="tc-my-adim-dar" aria-expanded={acik} aria-label={`Adım ${String(etkin + 1)}/${String(adimlar.length)}, adım listesi`} onClick={() => { acikYaz(!acik); }}>
+        <span><b>Adım {etkin + 1}/{adimlar.length}</b> · {su?.ad}</span>
+        <Simge ad="chev-right" />
+        <progress className="tc-my-ilerleme" max={adimlar.length} value={etkin + 1} aria-hidden="true" />
+      </button>
       <ol>
         {adimlar.map((s, i) => {
           const tamam = i !== etkin && s.tamam;
           const sinif = ['tc-my-adim', tamam && 'tc-my-adim-tamam', s.sorunlu && 'tc-my-adim-sorun'].filter(Boolean).join(' ');
+          const deger = i <= etkin || tamam ? s.deger : undefined;
           return (
             <li key={`${String(i)}-${s.ad}`}>
               <button
                 type="button" className={sinif} aria-current={i === etkin ? 'step' : undefined} disabled={!s.gidilir}
-                onClick={() => { git(i); }}
+                onClick={() => { acikYaz(false); git(i); }}
               >
                 <span className="tc-my-adim-no" aria-hidden="true">{i + 1}</span>
                 <span className="tc-my-adim-ad">{s.ad}</span>
                 {s.sorunlu
                   ? <span className="tc-my-adim-isaret" aria-hidden="true"><Simge ad="alert" /></span>
                   : tamam && <span className="tc-my-adim-isaret" aria-hidden="true"><Simge ad="check" /></span>}
+                <span className="tc-my-adim-deger" aria-hidden={deger ? undefined : true}>{deger || '—'}</span>
                 {s.sorunlu && <span className="tc-my-gizli">(uyumsuz seçim var)</span>}
               </button>
             </li>

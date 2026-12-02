@@ -8,7 +8,10 @@ import { aileler, formlar } from '../turler.ts';
 import { KatalogSimgesi } from '../../ortak/KatalogSimgesi.tsx';
 import { KesitBlogu } from '../../olcu-modeli/OlcuModeli.tsx';
 import { ModeldenOner } from './ModeldenOner.tsx';
+import { odakla } from '../kaydet.ts';
 import { Alanlar, BagDugmesi, Cip, CipGrubu, MetinAlani, Uyari, Yardim } from '../parcalar.tsx';
+
+const ILK_OLCU = 'tc-my-ilk-olcu';
 
 // Hammadde 3. adım (prototipte `s2`): form, standart ölçü hazırları, toplu varyant, ölçüler ve tolerans, canlı ağırlık.
 export function FormAdimi() {
@@ -26,6 +29,8 @@ export function FormAdimi() {
       t.vsel = {};
       if (!t.com.birim || Object.values(S.DEFBIRIM).includes(t.com.birim) || t.com.birim === 'adet') t.com.birim = '';
     });
+    // 4158 a: form seçilince ölçülere geçilir; ilk ölçü alanı odak alır (tarayıcı alanı görünür yapar).
+    odakla(ILK_OLCU);
   };
   const dugme = (k: string) => {
     const x = durum(k);
@@ -47,7 +52,6 @@ export function FormAdimi() {
   const vm = !!d.vmode && !d.id;
   return (
     <>
-      <ModeldenOner />
       <div className="tc-my-formlar">{uygun.map(dugme)}</div>
       {tipikDegil.length > 0 && (
         <details className="tc-my-daha" open={secim.tumFormlar} onToggle={(e) => { secimYaz({ tumFormlar: e.currentTarget.open }); }}>
@@ -75,9 +79,9 @@ export function FormAdimi() {
           {vm && <VaryantTablosu />}
           <h4 className="tc-my-alt-baslik">{vm ? 'Sabit ölçüler ve tolerans' : 'Ölçüler'}</h4>
           <Alanlar>
-            {fm.dims.map(([k, ad, u]) => (
+            {fm.dims.map(([k, ad, u], i) => (
               <MetinAlani
-                key={k} etiket={ad} sayi birim={u || 'mm'} deger={d.dims[k]}
+                key={k} etiket={ad} sayi birim={u || 'mm'} deger={d.dims[k]} kimlik={i === 0 ? ILK_OLCU : undefined}
                 yaz={(v) => { degistir((t) => { t.dims = { ...t.dims, [k]: v }; }); }}
               />
             ))}
@@ -88,6 +92,7 @@ export function FormAdimi() {
           {!vm && <><CanliAgirlik d={d} /><BenzerIpucu /><KesitBlogu /></>}
         </>
       )}
+      <ModeldenOner />
     </>
   );
 }

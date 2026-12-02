@@ -14,13 +14,16 @@ const ac = async () => {
 };
 
 describe('3476 a: hammadde kartı eksen düzeni', () => {
-  test('adımlar eksen adlarıyla; şerit açılınca eksenler numaralı, boş eksen "Eksik" yazar', async () => {
+  test('4158 a: adım şeridinde her geçilen adımın altında seçilen değer; seçim özeti çipe tıklayınca o adıma gider', async () => {
     await ac();
     for (const ad of ['Kalite ve standart', 'Form, ölçü, tolerans', 'Kondisyon, üretim, yüzey', 'Ticari ve sertifika']) expect(adimlar().getByRole('button', { name: new RegExp(ad) })).toBeTruthy();
-    const serit = screen.getByRole('region', { name: 'Kartın eksenleri' });
-    fireEvent.click(within(serit).getByRole('button', { expanded: false }));
-    expect(serit.textContent).toMatch(/1 Kimyasal \/ kalite\s*C45/);
-    expect(within(serit).getAllByText('Eksik').length).toBeGreaterThan(0);
+    expect(adimlar().getByRole('button', { name: /Tür ve aile/ }).textContent).toMatch(/Metal/);
+    expect(adimlar().getByRole('button', { name: /Kalite ve standart/ }).textContent).toMatch(/C45/);
+    expect(adimlar().getByRole('button', { name: /Form, ölçü, tolerans/ }).textContent).toMatch(/Yuvarlak çubuk · Ø50/);
+    expect(screen.queryByRole('region', { name: 'Kartın eksenleri' })).toBeNull();
+    const ozet = screen.getByRole('group', { name: 'Seçimler' });
+    fireEvent.click(within(ozet).getByRole('button', { name: /^Kalite: C45/ }));
+    expect(await screen.findByRole('heading', { name: 'Kalite ve standart', level: 2 })).toBeTruthy();
   });
 
   test('durum adımı Kondisyon, Üretim ve iç yapı, Yüzey ve kaplama bölümlerine ayrılır; kesim form adımında, ambalaj ticari adımda', async () => {
@@ -46,9 +49,11 @@ describe('3476 a: hammadde kartı eksen düzeni', () => {
     for (const ad of ['Reçine (matris)', 'Elyaf yapısı', 'Katman dizilimi']) expect(within(diger).getAllByText(ad).length).toBeGreaterThan(0);
   });
 
-  test('föyün başında tam teknik tanım satırı kaliteyi ve eşdeğerini yazar', async () => {
+  test('Özet adımında tam teknik tanım satırı kaliteyi ve eşdeğerini yazar; öteki adımlarda yoktur', async () => {
     await ac();
-    const tanim = screen.getByText('Tam teknik tanım').parentElement!;
+    expect(screen.queryByText('Tam teknik tanım')).toBeNull();
+    fireEvent.click(adimlar().getByRole('button', { name: /Özet ve kayıt/ }));
+    const tanim = (await screen.findByText('Tam teknik tanım')).parentElement!;
     expect(tanim.textContent).toMatch(/Malzeme:\s*C45 \(AISI\/SAE 1045\)/);
   });
 });

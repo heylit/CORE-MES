@@ -540,8 +540,9 @@ describe('1882 yeni kart kayıtlı kartın kimliğini taşımaz', () => {
       return asil(adres, secenek);
     }));
     ac();
-    const foy = await screen.findByRole('complementary', { name: 'Canlı föy önizlemesi' });
-    const raf = within(foy).getByRole('region', { name: 'Çizimler' });
+    // 4158 a: föy paneli yok; raf adımın altında tek yerdedir.
+    const raf = await screen.findByRole('region', { name: 'Çizimler' });
+    expect(screen.queryByRole('complementary', { name: 'Canlı föy önizlemesi' })).toBeNull();
     expect(within(raf).getByText(/Kayıtta kartın teknik resim no ve revizyonuyla \(ORN-2045-01 · Rev B\) Çizim Merkezi'ne gider/)).toBeTruthy();
     // 3305 a: iki grup; PDF 3B model alanına bırakılsa da teknik resim grubuna geçer.
     const modelGrubu = within(raf).getByRole('region', { name: '3B model' });
@@ -605,7 +606,7 @@ describe('1882 yeni kart kayıtlı kartın kimliğini taşımaz', () => {
       return asil(adres, secenek);
     }));
     ac();
-    const raf = within(await screen.findByRole('complementary', { name: 'Canlı föy önizlemesi' })).getByRole('region', { name: 'Çizimler' });
+    const raf = await screen.findByRole('region', { name: 'Çizimler' });
     expect(within(raf).getByText(/ORN-2046-01 · Rev —/)).toBeTruthy();
     fireEvent.change(within(raf).getByLabelText('Teknik resim seç (PDF)'), { target: { files: [new File(['x'], 'BOZUK.pdf')] } });
     // 3305 a: kendi grubuna bırakılan dosya taşınmaz; ileti ve vurgu yok.
