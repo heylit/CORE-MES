@@ -381,9 +381,12 @@ export const cizimYazilirMi = (durum: ToplantiDurumu): boolean => notYazilirMi(d
 
 // TOP-23 (4129-3): çizim üzerine işaret ve not. Görmek çizimi görmekle aynıdır (TOP-22); eklemek toplantilar.yaz, çizim okuma işlemi
 // ve açık tutanak ister; değiştirmek ve silmek ayrıca yazanın kendisi olmayı (TOP-13 not kuralı). İşaret yalnız PDF çizime konur
-// (3B işaret 4129-4). İşaretli çizim bağı kaldırılmaz; önce işaretler silinir (not kaybolmasın).
+// ve 3B modele yalnız yüzey raptiyesi (4129-4); işaretin türü sonradan değişmez. İşaretli çizim bağı kaldırılmaz; önce işaretler
+// silinir (not kaybolmasın).
 export const ISARET_YOK = 'İşaret bulunamadı.';
-export const ISARET_PDF_DEGIL = 'İşaret yalnız teknik resme (PDF) konur.';
+export const ISARET_PDF_DEGIL = 'Ok, daire, çizgi ve yazı yalnız teknik resme (PDF) konur.';
+export const ISARET_3B_DEGIL = 'Yüzey raptiyesi yalnız 3B modele konur.';
+export const ISARET_TURU_DEGISMEZ = 'İşaretin türü değiştirilemez.';
 export const ISARET_KAPALI = 'Tutanak kapandı; işaret eklenemez, değiştirilemez.';
 export const ISARET_YAZANIN = 'Yalnız işareti koyan değiştirir ya da siler.';
 export const CIZIM_ISARETLI = 'Bu çizimde işaret var; önce işaretleri silin.';

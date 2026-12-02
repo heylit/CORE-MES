@@ -1,23 +1,26 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router-dom';
 import type {
-  CizimSeciciCevabi, Toplanti, ToplantiCizimi, ToplantiCizimleriCevabi, ToplantiIsaretiKaydi, ToplantiIsaretleriCevabi,
+  CizimSeciciCevabi, Toplanti, ToplantiCizimi, ToplantiCizimleriCevabi, ToplantiIsaretiKaydi, ToplantiIsaretleriCevabi, ToplantiRaptiye3B,
 } from '#paylasilan/sozlesme/toplantilar.ts';
 import { ISTEK_KIMLIGI_BASLIGI } from '#paylasilan/istek-kimligi.ts';
 import { BildirimSaglayici } from '../../ortak/arayuz/index.ts';
 
 // 4129-2: toplantıya bağlı çizimler (yerleşim D). Dosyalar ve ağır kitaplıklar sahte: ekran yalnız hangi dosyayı hangi panelde açtığını gösterir.
-const izler = vi.hoisted(() => ({ okunan: [] as string[], model: [] as string[] }));
+const izler = vi.hoisted(() => ({ okunan: [] as string[], model: [] as string[], sahne: null as Record<string, unknown> | null }));
 vi.mock('../../ortak/veri/dosya-aktarimi.ts', () => ({ ikiliOku: async (yol: string) => { izler.okunan.push(yol); return new Uint8Array([1]); } }));
 vi.mock('../../ortak/cizim/pdf.ts', () => ({
   // Sayfa 640 nokta, tuval 320 piksel: ölçek 0,5; işaret sayfa noktasında saklanır (ekran pikselinin iki katı).
   pdfAc: async () => ({ numPages: 2, getPage: async () => ({ getViewport: () => ({ width: 640 }) }) }),
   pdfGoruntu: async () => ({ width: 320, height: 200, data: new Uint8ClampedArray(320 * 200 * 4) }),
 }));
-vi.mock('../../ortak/cizim/model.ts', () => ({ modelIsle: async (_d: unknown, _b: unknown, ad: string) => { izler.model.push(ad); return { V: {}, fa: 2 }; } }));
-vi.mock('../../ortak/cizim/Model3B.tsx', () => ({ Model3B: () => <div role="img" aria-label="3B model sahnesi" /> }));
+// Model kutusu 0..100 mm; 3B sahnenin aldığı özellikler (raptiyeler, raptiye koyma, kamera) izlenir.
+vi.mock('../../ortak/cizim/model.ts', () => ({
+  modelIsle: async (_d: unknown, _b: unknown, ad: string) => { izler.model.push(ad); return { V: { bbox: { mn: [0, 0, 0], mx: [100, 100, 100] } }, fa: 2 }; },
+}));
+vi.mock('../../ortak/cizim/Model3B.tsx', () => ({ Model3B: (o: Record<string, unknown>) => { izler.sahne = o; return <div role="img" aria-label="3B model sahnesi" />; } }));
 // Tuval çizimi sahte: her çağrı boş işlevdir. İşaretçi konumu tuvalin kendi piksel ölçüsüyle okunur.
 const sahteBaglam = new Proxy({}, { get: (_h, ad) => (ad === 'canvas' ? { width: 320, height: 200 } : () => undefined) });
 HTMLCanvasElement.prototype.getContext = (() => sahteBaglam) as never;
@@ -49,7 +52,14 @@ const isaretKaydi = (i: Partial<ToplantiIsaretiKaydi>): ToplantiIsaretiKaydi => 
   id: 1, cizimId: 1, sayfa: 1, isaret: { tur: 'raptiye', x: 40, y: 60, renk: 'stop' }, not: 'ORN-Pah ölçüsü 0,5 yerine 1 mm olacak',
   yazan: { id: 1, ad: 'ORN-Düzenleyen' }, yazildi: '2026-12-02T06:40:00Z', surum: 1, degistirebilir: true, ...i,
 });
-const isaretListesi = (isaretler: ToplantiIsaretiKaydi[], yaz = true): ToplantiIsaretleriCevabi => ({ durum: 'tamam', isaretler, izinler: { yaz } });
+const isaretListesi = (isaretler: ToplantiIsaretiKaydi[], yaz = true, raptiyeler3B: ToplantiRaptiye3B[] = []): ToplantiIsaretleriCevabi => ({
+  durum: 'tamam', isaretler, raptiyeler3B, izinler: { yaz },
+});
+const UC = { nokta: [10, 5, 2], normal: [0, 0, 1], kamera: { konum: [80, 60, 90], hedef: [10, 5, 0] } } as ToplantiRaptiye3B['ucBoyut'];
+const raptiye3B = (r: Partial<ToplantiRaptiye3B>): ToplantiRaptiye3B => ({
+  id: 21, cizimId: 6, ucBoyut: UC, not: 'ORN-Ø8 delik derinliği 25 olsun', yazan: { id: 1, ad: 'ORN-Düzenleyen' }, yazildi: '2026-12-02T06:45:00Z',
+  surum: 1, degistirebilir: true, ...r,
+});
 
 function ac(
   t: Toplanti, cizimCevabi: ToplantiCizimleriCevabi, secici?: CizimSeciciCevabi, isaretCevabi: ToplantiIsaretleriCevabi = isaretListesi([], false), islemler: string[] = ISLEMLER,
@@ -69,7 +79,7 @@ function ac(
   return gonderilen;
 }
 
-afterEach(() => { cleanup(); vi.unstubAllGlobals(); izler.okunan.length = 0; izler.model.length = 0; });
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); izler.okunan.length = 0; izler.model.length = 0; izler.sahne = null; });
 
 describe('Toplantı çizimleri (4129-2)', () => {
   it('teknik resim ve 3B model yan yana açılır; dosya bağlanan revizyonun Çizim Merkezi ucundan okunur', async () => {
@@ -250,5 +260,77 @@ describe('Toplantı çizim işaretleri (4129-3)', () => {
     fireEvent.change(within(pencere).getByLabelText('Not'), { target: { value: 'ORN-Yeni not' } });
     fireEvent.click(within(pencere).getByRole('button', { name: 'Kaydet' }));
     await waitFor(() => { expect(gonderilen[1]).toBe('/toplantilar/7/cizimler/5/isaretler/9/degistir {"isaret":{"tur":"raptiye","x":40,"y":60,"renk":"stop"},"not":"ORN-Yeni not","surum":3}'); });
+  });
+});
+
+describe('Toplantı 3B raptiyeleri (4129-4)', () => {
+  const model = cizim({ id: 6, gundemSira: 1, belgeId: 11, revizyonId: 110, ad: 'ORN-PRC-1042 model', dosyaTuru: 'step' });
+  const sahne = async () => {
+    await screen.findByRole('img', { name: '3B model sahnesi' });
+    await waitFor(() => { expect(izler.sahne).not.toBeNull(); });
+    return izler.sahne as { raptiyeler: { id: number; no: number }[]; raptiyeKoy?: (r: unknown) => void; raptiyeSec: (id: number) => void; kamera: unknown };
+  };
+
+  it('yazma izniyle modele raptiye konur: not penceresi açılır, yer, yüzey yönü, kamera ve not tek istekle gider; kutu dışı nokta yok sayılır', async () => {
+    const gonderilen = ac(toplanti(), liste([model]), undefined, isaretListesi([], true));
+    const s = await sahne();
+    expect(typeof s.raptiyeKoy).toBe('function');
+    act(() => { s.raptiyeKoy!({ nokta: [500, 5, 2], normal: [0, 0, 1], kamera: { konum: [1, 1, 1], hedef: [0, 0, 0] } }); });
+    expect(screen.queryByRole('dialog')).toBeNull();
+    act(() => { s.raptiyeKoy!({ nokta: [10, 5, 2], normal: [0, 0, 1], kamera: { konum: [80, 60, 90], hedef: [10, 5, 0] } }); });
+    const pencere = await screen.findByRole('dialog', { name: '3B raptiye notu' });
+    fireEvent.change(within(pencere).getByLabelText('Not'), { target: { value: 'ORN-Ø8 delik derinliği 25 olsun' } });
+    fireEvent.click(within(pencere).getByRole('button', { name: 'Kaydet' }));
+    await waitFor(() => {
+      expect(gonderilen).toEqual([`/toplantilar/7/cizimler/6/isaretler ${JSON.stringify({ ucBoyut: UC, not: 'ORN-Ø8 delik derinliği 25 olsun' })}`]);
+    });
+  });
+
+  it('izin yoksa raptiye konmaz; raptiyeler modelde ve 3B notlarında okunur, değiştirilemez', async () => {
+    ac(toplanti(), liste([model]), undefined, isaretListesi([], false, [raptiye3B({ degistirebilir: false })]));
+    const s = await sahne();
+    expect(s.raptiyeKoy).toBeUndefined();
+    await screen.findAllByText('ORN-Ø8 delik derinliği 25 olsun');
+    await waitFor(() => { expect((izler.sahne as { raptiyeler: unknown[] }).raptiyeler).toEqual([{ id: 21, no: 1, nokta: UC.nokta, normal: UC.normal, kamera: UC.kamera }]); });
+    expect(screen.queryByRole('button', { name: /notunu değiştir|işaretini sil/ })).toBeNull();
+  });
+
+  it('nota ya da modeldeki raptiyeye tıklayınca model raptiyenin konduğu açıya döner', async () => {
+    const kaydir = vi.fn();
+    HTMLElement.prototype.scrollIntoView = kaydir;
+    ac(toplanti(), liste([model]), undefined, isaretListesi([], true, [raptiye3B({}), raptiye3B({ id: 22, ucBoyut: { ...UC, kamera: { konum: [0, 0, 200], hedef: [0, 0, 0] } } })]));
+    await sahne();
+    expect(izler.sahne?.kamera).toBeNull();
+    fireEvent.click((await screen.findAllByText('ORN-Ø8 delik derinliği 25 olsun'))[0]!);
+    await waitFor(() => { expect(izler.sahne?.kamera).toEqual(UC.kamera); });
+    expect(kaydir.mock.contexts[0]).toBe(document.getElementById('tc-top-3b-6'));
+    act(() => { (izler.sahne as { raptiyeSec: (id: number) => void }).raptiyeSec(22); });
+    await waitFor(() => { expect(izler.sahne?.kamera).toEqual({ konum: [0, 0, 200], hedef: [0, 0, 0] }); });
+  });
+
+  it('3B nottan karar: metin çizim, revizyon ve raptiye numarasıyla dolu, çizimin gündem maddesine yazılır', async () => {
+    const gonderilen = ac(toplanti(), liste([model]), undefined, isaretListesi([], true, [raptiye3B({})]));
+    await sahne();
+    fireEvent.click((await screen.findAllByRole('button', { name: '3B raptiye 1 notundan karar' }))[0]!);
+    const pencere = await screen.findByRole('dialog', { name: /^Karar ekle · 1\. ORN-Flanş toleransı/ });
+    expect((within(pencere).getByLabelText(/Karar/) as HTMLTextAreaElement).value).toBe('ORN-PRC-1042 model Rev C, 3B raptiye 1: ORN-Ø8 delik derinliği 25 olsun');
+    fireEvent.click(within(pencere).getByRole('button', { name: 'Ekle' }));
+    await waitFor(() => { expect(gonderilen[0]).toMatch(/^\/toplantilar\/7\/kararlar .*"gundemSira":1/); });
+  });
+
+  it('3B raptiye onaydan sonra silinir; not değiştirme yeri ve sürümüyle gider', async () => {
+    const gonderilen = ac(toplanti(), liste([model]), undefined, isaretListesi([], true, [raptiye3B({ surum: 4 })]));
+    await sahne();
+    fireEvent.click((await screen.findAllByRole('button', { name: '3B raptiye 1 işaretini sil' }))[0]!);
+    expect(gonderilen).toEqual([]);
+    const onay = await screen.findByRole('dialog');
+    expect(within(onay).getByText('3B raptiye 1 ve notu silinir.')).toBeTruthy();
+    fireEvent.click(within(onay).getByRole('button', { name: 'Sil' }));
+    await waitFor(() => { expect(gonderilen).toEqual(['/toplantilar/7/cizimler/6/isaretler/21/sil {"surum":4}']); });
+    fireEvent.click((await screen.findAllByRole('button', { name: '3B raptiye 1 notunu değiştir' }))[0]!);
+    const pencere = await screen.findByRole('dialog', { name: 'Notu değiştir' });
+    fireEvent.change(within(pencere).getByLabelText('Not'), { target: { value: 'ORN-Yeni not' } });
+    fireEvent.click(within(pencere).getByRole('button', { name: 'Kaydet' }));
+    await waitFor(() => { expect(gonderilen[1]).toBe(`/toplantilar/7/cizimler/6/isaretler/21/degistir ${JSON.stringify({ ucBoyut: UC, not: 'ORN-Yeni not', surum: 4 })}`); });
   });
 });
