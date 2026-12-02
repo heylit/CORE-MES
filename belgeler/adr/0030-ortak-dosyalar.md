@@ -113,6 +113,23 @@ ekinin 2-4. maddeleri bu klasörlere de uygulanır.
 3. **Sistem yüklemesi.** Ekleme klasör düzeyine takılmaz; yetki Formlar'ın ucunda denetlenmiştir. Dosya içeriği yine çağıran kişinin
    yüklediği içerik olmalıdır; aynı adlı dosya yeni sürüm olur. Seçicide bu ağaç "dar" sayılmaz.
 
+## Ek: toplantı klasörü (kart 4146; 4129-5 A a, B a, C a, 02.12.2026)
+
+Kullanıcı 4129-5 kartlarında bu eki açıkça seçti: işaretli çizim kopyası Ortak Dosyalar'a yazılır (KARAR 4129 md1 a, 4129-5 A a), üst
+"Toplantılar" klasörü "Müşteriler" kökünün düzeyleriyle açılır (B a) ve bu ek yazılır (C a). Kayda bağlı klasörler ekinin 2-4.
+maddeleri bu klasörlere de uygulanır.
+
+1. **Yeni sistem yazanı.** Toplantılar modülü kapanan toplantının işaretli çizim kopyasını toplantının klasörüne ekler. Yetki
+   Toplantılar'ın ucunda denetlenir; ekleme klasör düzeyine takılmaz, içerik çağıranın yüklediği içerik olmalıdır, aynı ad yeni sürümdür.
+2. **Yer.** Toplantının ana kaydının (firma, sipariş, proje, RFQ) klasörü varsa onun "Toplantılar" alt klasörü, yoksa üst düzeydeki
+   "Toplantılar" > <yıl>; içinde "<tarih> <başlık>". Ana kaydın klasörü toplantı adına açılmaz, sonradan açılsa da klasör taşınmaz.
+   Aynı yerde aynı ad varsa ad toplantı numarasını taşır. Başlık ya da tarih değişince ad izler; çakışma toplantı kaydını durdurmaz.
+   `kaynak_tur`: `toplantilar` (kimliksiz üst düzey kök; kimlikli kayıt altı, kimlik üst kayıt klasörünündür), `toplanti-yili` (yıl),
+   `toplanti` (toplantı kimliği). Göç yalnız kısıtı genişletir.
+3. **Kitle.** Kopya toplantı kitlesinden (okuyan, düzenleyen, katılımcı) geniştir: ana kaydın klasörü varsa o klasörü gören herkes
+   görür; yoksa üst "Toplantılar" kökü özel düzeylidir, açılışta "Müşteriler" kökünün varsayılan rol düzeylerini alır, altındakiler
+   miras alır. Yeni özel düzey yoktur; Yetkiler sekmesinden değişir. Üst düzeyde aynı adlı kişi klasörü varsa kök açılmaz, birleştirmez.
+
 ## Sonuçlar
 
 - `paylasilan/sozlesme/dosya.ts` tür listesi genişler (ortak nokta, ayrı kart ve kilit). Ofis belgesi diğer modüllere açılmaz;
