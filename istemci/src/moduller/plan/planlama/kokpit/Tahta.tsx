@@ -923,8 +923,20 @@ export function Tahta(o: TahtaOzellikleri) {
   const gunSayisi = Math.round((m.son - m.bas) / 24);
   const saatAdimi = eksenSaatAdimi(uzak, px);
   const gunler = Array.from({ length: gunSayisi }, (_, g) => g);
+  // Şimdi etiketinin örttüğü saat yazısı gizlenir: yarısı görünen saat ("Şimdi 07:002") yanlış okunur (4140). Etiketin eni yazı boyuyla
+  // değişir, bu yüzden çizimden sonra ölçülür.
+  const eksenKap = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const k = eksenKap.current, et = k?.querySelector('.tc-pyq-simdi-et');
+    if (!k || !et) return;
+    const e = et.getBoundingClientRect();
+    for (const s of k.querySelectorAll<HTMLElement>('.tc-pyq-saat')) {
+      const b = s.getBoundingClientRect();
+      s.toggleAttribute('data-ortulu', b.right > e.left && b.left < e.right);
+    }
+  }, [px, m.bas, m.simdi, gunSayisi, uzak]);
   const eksen = (
-    <div className="tc-pyq-satir tc-pyq-eksen" data-saatli={saatAdimi > 0 ? '' : undefined}>
+    <div className="tc-pyq-satir tc-pyq-eksen" data-saatli={saatAdimi > 0 ? '' : undefined} ref={eksenKap}>
       {tabloKipi && tablo
         ? (
           <div className="tc-pyq-bas" data-tablo="">
@@ -940,7 +952,7 @@ export function Tahta(o: TahtaOzellikleri) {
           <button
             type="button" key={g} className="tc-pyq-gun" ref={(el) => { yerYaz(el, sol, en); }}
             title="Bu güne yakınlaş" onDoubleClick={() => { gunAc(g); }} onClick={() => { if (uzak) gunAc(g); }}
-          >{zaman(m.bas + g * 24).slice(0, olcek === 'G' || olcek === '3' ? 9 : 5)}</button>
+          ><span>{zaman(m.bas + g * 24).slice(0, olcek === 'G' || olcek === '3' ? 9 : 5)}</span></button>
         ))}
         {saatIsaretleri(gunSayisi, uzak, px).map(({ gun: g, saat: h, sol }) => (
           <span className="tc-pyq-saat" key={`${String(g)}.${String(h)}`} ref={(el) => { yerYaz(el, sol); }}>{String(h).padStart(2, '0')}</span>

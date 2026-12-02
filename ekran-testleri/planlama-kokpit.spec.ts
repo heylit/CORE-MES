@@ -3616,6 +3616,90 @@ test('Kokpit 4132: sade düzende ölçek şeridi ve Bugün, Diğer yazısı, gü
   expect(ag.hatalar).toEqual([]);
 });
 
+// 4140: telefonda büyük yazıda (%130) Görünüm seçimi (Emirler / Tezgâhlar / Siparişler) üst çubuğun içinde kalır, düğmeleri kesilmez. Saatli eksende
+// tahta kaydırılınca gün yazısı ad sütununun sağında durur (kesilmez); Şimdi etiketi saat yazısının üstüne binmez (altında kalan saat gizlenir).
+for (const buyukYazi of [false, true]) {
+  test(`Kokpit 4140: Görünüm seçimi taşmaz, gün yazısı kayınca okunur, Şimdi etiketi saate binmez${buyukYazi ? ' (büyük yazı)' : ''}`, async ({ page, ac, ag }, bilgi) => {
+    const proje: string = bilgi.project.name;
+    if (buyukYazi && proje !== 'g360') return;
+    if (buyukYazi) await page.addInitScript(() => { document.addEventListener('DOMContentLoaded', () => { const st = document.createElement('style'); st.textContent = ':root{--yazi-xs:15.6px;--yazi-s:18.2px;--yazi-m:20.8px;--yazi-l:23.4px}'; document.head.append(st); }); });
+    await taslakSunucusu(page);
+    await temizOnizleme(page);
+    await page.clock.setSystemTime(new Date('2026-10-19T07:00:00+03:00'));
+    await ac('/plan/kokpit');
+    const kokpit = page.locator('.tc-pyq');
+    await expect(kokpit).toBeVisible({ timeout: 20_000 });
+    const karsilama = page.getByRole('button', { name: 'Başlayalım' });
+    if (await karsilama.isVisible()) await karsilama.click();
+    const kesik = await kokpit.locator('.tc-pyq-ld-gorunum').evaluate((g) => {
+      const kap = g.closest('.tc-pyq-ust')!.getBoundingClientRect(), k = g.getBoundingClientRect();
+      const disari = k.right > kap.right + 0.5 || k.left < kap.left - 0.5 ? 1 : 0;
+      return disari + [...g.querySelectorAll('button')].filter((b) => { const r = b.getBoundingClientRect(); return r.right > k.right + 0.5 || r.left < k.left - 0.5; }).length;
+    });
+    expect(kesik, 'Görünüm seçimi ya da düğmesi kutunun dışında').toBe(0);
+    expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
+    // Telefonda üç düğme eşit paylaşır; büyük yazıda sığmayan ad üç noktayla kısalır (kesik harf kalmaz).
+    const dugmeler = () => kokpit.locator('.tc-pyq-ld-gorunum').evaluate((g) => [...g.querySelectorAll('button')].map((b) => {
+      const ad = b.querySelector('span')!, st = getComputedStyle(ad), simge = b.querySelector('.tc-simge');
+      return { en: b.getBoundingClientRect().width, sigar: ad.scrollWidth <= ad.clientWidth, ucNokta: st.textOverflow === 'ellipsis' && st.overflow === 'hidden', simge: simge !== null && simge.getBoundingClientRect().width > 0 };
+    }));
+    if (proje === 'g360') {
+      const d = await dugmeler();
+      expect(Math.max(...d.map((x) => x.en)) - Math.min(...d.map((x) => x.en)), 'görünüm düğmeleri eşit değil').toBeLessThan(1.5);
+      for (const x of d) expect(x.sigar || x.ucNokta, 'sığmayan ad üç noktasız kesiliyor').toBe(true);
+    }
+    // 360'ta %130 yakınlaştırma = 277 px: simgeler düşer, üç ad tam okunur, düğmeler eşit, kutu taşmaz.
+    if (proje === 'g360' && !buyukYazi) {
+      await page.setViewportSize({ width: 277, height: 600 });
+      await page.waitForTimeout(300);
+      const d = await dugmeler();
+      expect(d.map((x) => x.simge), 'dar ekranda simge').toEqual([false, false, false]);
+      expect(d.map((x) => x.sigar), 'dar ekranda ad kesik').toEqual([true, true, true]);
+      expect(Math.max(...d.map((x) => x.en)) - Math.min(...d.map((x) => x.en))).toBeLessThan(1.5);
+      expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
+    }
+    // Büyük yazıda 320 px (simgeli en dar genişlik): adlar sığmaz; her biri üç noktayla kendi düğmesinde kalır, seçim kutusu taşmaz.
+    if (proje === 'g360' && buyukYazi) {
+      await page.setViewportSize({ width: 320, height: 640 });
+      await page.waitForTimeout(300);
+      const d = await dugmeler();
+      for (const x of d) expect(x.sigar || x.ucNokta, '320 px büyük yazıda ad üç noktasız taşıyor').toBe(true);
+      expect(d.some((x) => !x.sigar), '320 px büyük yazıda en az bir ad kısalmalı (vaka denenmiyor)').toBe(true);
+      const disari = await kokpit.locator('.tc-pyq-ld-gorunum').evaluate((g) => {
+        const kap = g.closest('.tc-pyq-ust')!.getBoundingClientRect(), k = g.getBoundingClientRect();
+        return k.right > kap.right + 0.5 || [...g.querySelectorAll('button > span')].some((sp) => sp.getBoundingClientRect().right > k.right + 0.5);
+      });
+      expect(disari, '320 px büyük yazıda görünüm seçimi taşıyor').toBe(false);
+      expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
+    }
+    if (proje === 'g360') { expect(ag.hatalar).toEqual([]); return; }
+    const serit = kokpit.locator('[data-genel-kap]').getByRole('group', { name: 'Ölçek' });
+    await serit.getByRole('button', { name: 'Gün', exact: true }).click();
+    const tahta = kokpit.locator('.tc-pyq-tahta').first();
+    await expect(tahta.locator('.tc-pyq-eksen[data-saatli]')).toBeVisible();
+    // Şimdi etiketinin altında görünen saat yazısı yok.
+    const binen = () => tahta.evaluate((t) => {
+      const e = t.querySelector('.tc-pyq-simdi-et')!.getBoundingClientRect();
+      return [...t.querySelectorAll<HTMLElement>('.tc-pyq-eksen .tc-pyq-saat')].filter((s) => {
+        const b = s.getBoundingClientRect();
+        return getComputedStyle(s).visibility !== 'hidden' && b.right > e.left && b.left < e.right;
+      }).length;
+    });
+    await expect.poll(binen).toBe(0);
+    // Gün yazısı: ad sütununun sağ kenarına denk gelen günün yazısı kenarın sağında başlar ve görünür.
+    await tahta.evaluate((t) => { t.scrollLeft += t.clientWidth / 3; });
+    const gunYazisi = () => tahta.evaluate((t) => {
+      const bas = t.querySelector('.tc-pyq-eksen > .tc-pyq-bas')!.getBoundingClientRect().right;
+      const gun = [...t.querySelectorAll<HTMLElement>('.tc-pyq-eksen .tc-pyq-gun')].find((g) => { const r = g.getBoundingClientRect(); return r.left < bas && r.right > bas + 40; });
+      if (!gun) return null;
+      return Math.round(gun.querySelector('span')!.getBoundingClientRect().left - bas);
+    });
+    await expect.poll(gunYazisi).toBeGreaterThanOrEqual(0);
+    await page.screenshot({ path: `/tmp/tmiv2-ekran/4140-${proje}${buyukYazi ? '-yazi130' : ''}.png` });
+    expect(ag.hatalar).toEqual([]);
+  });
+}
+
 // 3746: plan şeridindeki değişiklik özetinin "Aç" düğmesi dar ekranda büyük yazıda (%130) kırpılmamalı. Ölçü: düğmenin kutusu, taşanı
 // kırpan her atanın (overflow görünür değil) ve pencerenin içinde. Özet tek satırda nowrap kalınca 360 %130'da düğme 28 px dışarıda kalıyordu.
 for (const buyukYazi of [false, true]) {
