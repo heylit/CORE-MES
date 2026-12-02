@@ -410,3 +410,21 @@
 }
 /* Yatay şeritte çekmeceler (öneriler, katmanlar) şeridin altından başlar; şerit dar kapta iki satıra sarabilir, payı ölçülür. */
 .tc-ay5-yatay .tc-ay5-cekmece, .tc-ay5-yatay .tc-ay5-cekmece.tc-ay5-genis { inset-block-start: calc(var(--tc-ust-pay, 0px) + var(--b-2)); }
+
+/* ── 3B raptiye (4129) ── */
+.tc-ay5-3b-koy { cursor: crosshair; }
+.tc-ay5-3b-raptiyeler { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+.tc-ay5-3b-raptiye {
+  position: absolute; inset-inline-start: var(--r-x, 0px); inset-block-start: var(--r-y, 0px); transform: translate(-50%, -50%);
+  pointer-events: auto; display: grid; place-items: center; inline-size: var(--dokunma); block-size: var(--dokunma);
+  padding: 0; border: 0; background: transparent; color: var(--on-hazard); cursor: pointer;
+}
+.tc-ay5-3b-raptiye span {
+  display: grid; place-items: center; inline-size: var(--b-6); block-size: var(--b-6); border-radius: 50%; box-shadow: var(--shadow);
+  background: var(--hazard); border: var(--cizgi-ince) solid var(--on-hazard); font-weight: 900; font-size: var(--yazi-s);
+}
+.tc-ay5-3b-raptiye.tc-ay5-cozuldu { color: var(--on-sig); }
+.tc-ay5-3b-raptiye.tc-ay5-cozuldu span { background: var(--run); }
+.tc-ay5-3b-raptiye.tc-ay5-3b-arkada { opacity: 0.45; }
+.tc-ay5-3b-raptiye:focus-visible { outline: none; }
+.tc-ay5-3b-raptiye:focus-visible span { outline: 3px solid var(--hazard); outline-offset: 2px; }
