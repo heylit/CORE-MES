@@ -127,10 +127,10 @@ describe('3314 Dilim 2: güncelleyici Logo yardımcısını yeniler', () => {
   test('4111: .ps1 betiği PowerShell -File ile, .cmd ve .bat cmd ile açılır; başka uzantı ayar hatasıdır', () => {
     const ps = 'C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe';
     assert.deepEqual(baslatmaKomutu('D:\\ORN\\logo-yardimcisi-baslat.PS1', ps), {
-      komut: ps, argumanlar: ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', 'D:\\ORN\\logo-yardimcisi-baslat.PS1'],
+      komut: ps, argumanlar: ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', 'D:\\ORN\\logo-yardimcisi-baslat.PS1'], ayrik: false,
     });
-    assert.deepEqual(baslatmaKomutu('D:\\ORN\\baslat.cmd', ps), { komut: 'cmd.exe', argumanlar: ['/d', '/c', 'D:\\ORN\\baslat.cmd'] });
-    assert.deepEqual(baslatmaKomutu('D:\\ORN\\baslat.bat', ps), { komut: 'cmd.exe', argumanlar: ['/d', '/c', 'D:\\ORN\\baslat.bat'] });
+    assert.deepEqual(baslatmaKomutu('D:\\ORN\\baslat.cmd', ps), { komut: 'cmd.exe', argumanlar: ['/d', '/c', 'D:\\ORN\\baslat.cmd'], ayrik: true });
+    assert.deepEqual(baslatmaKomutu('D:\\ORN\\baslat.bat', ps), { komut: 'cmd.exe', argumanlar: ['/d', '/c', 'D:\\ORN\\baslat.bat'], ayrik: true });
     const tam = { TMIV2_LOGO_YARDIMCI_KURULUM: '/orn/kurulum', TMIV2_LOGO_KOPRU_ADRESI: 'http://127.0.0.1:4195', TMIV2_LOGO_KOPRU_ANAHTARI: 'orn-anahtar' };
     for (const betik of ['/orn/kurulum/baslat.ps1', '/orn/kurulum/BASLAT.PS1', '/orn/kurulum/baslat.bat', '/orn/kurulum/Baslat.Cmd']) {
       const r = yardimciGuncellemeAyariOku({ ...tam, TMIV2_LOGO_YARDIMCI_BASLAT: betik });
@@ -140,16 +140,17 @@ describe('3314 Dilim 2: güncelleyici Logo yardımcısını yeniler', () => {
     assert.ok(exe !== null && 'hata' in exe && /\.cmd, \.bat ya da \.ps1/.test(exe.hata));
   });
 
-  test('4111: güncelleyicinin başlatma adımı .ps1 ayarında PowerShell -File, .cmd ayarında cmd ile ayrık açar', () => {
-    const acilan: { komut: string; argumanlar: readonly string[] }[] = [];
-    const ac = (komut: string, argumanlar: readonly string[]): void => { acilan.push({ komut, argumanlar }); };
+  test('4111/4148: güncelleyicinin başlatma adımı .ps1 ayarında PowerShell -File ile ayrık olmadan (konsolsuz PowerShell betiği koşmaz), .cmd ayarında cmd ile ayrık açar', () => {
+    const acilan: { komut: string; argumanlar: readonly string[]; ayrik: boolean }[] = [];
+    const ac = (komut: string, argumanlar: readonly string[], ayrik: boolean): void => { acilan.push({ komut, argumanlar, ayrik }); };
     const ayar = { kurulum: '/orn/kurulum', baslat: '/orn/kurulum/logo-yardimcisi-baslat.ps1', adres: 'http://127.0.0.1:4195', anahtar: 'orn-anahtar' };
     yardimciAdimlari(ayar, '/orn/kaynak', 'orn', ac).baslat();
     yardimciAdimlari({ ...ayar, baslat: '/orn/kurulum/baslat.cmd' }, '/orn/kaynak', 'orn', ac).baslat();
     assert.equal(acilan.length, 2);
     assert.match(acilan[0]?.komut ?? '', /WindowsPowerShell[\\/]v1\.0[\\/]powershell\.exe$/);
     assert.deepEqual(acilan[0]?.argumanlar, ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', '/orn/kurulum/logo-yardimcisi-baslat.ps1']);
-    assert.deepEqual(acilan[1], { komut: 'cmd.exe', argumanlar: ['/d', '/c', '/orn/kurulum/baslat.cmd'] });
+    assert.equal(acilan[0]?.ayrik, false);
+    assert.deepEqual(acilan[1], { komut: 'cmd.exe', argumanlar: ['/d', '/c', '/orn/kurulum/baslat.cmd'], ayrik: true });
   });
 
   test('(ret) Risk N2: hedef klasör göstergedeki çalışan klasörse hazırlık silmeden hata verir', async () => {
