@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -226,5 +226,17 @@ describe('kalite terminali formu (2196-2 a)', () => {
     fireEvent.click(ozeteGec());
     await screen.findByRole('button', { name: /Onaya gönder/ });
     expect(screen.queryByRole('radiogroup', { name: 'Form düzeni' })).toBeNull();
+  });
+
+  it('başka sayı alanı seçilince onun tuş takımı görünür yere kaydırılır; form açılışta kaymaz', async () => {
+    const kaydir = vi.fn();
+    // jsdom'da scrollIntoView yoktur; yalnız bu test için konur ve sonunda kaldırılır.
+    Object.defineProperty(Element.prototype, 'scrollIntoView', { value: kaydir, configurable: true, writable: true });
+    onTestFinished(() => { delete (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView; });
+    await akisAc();
+    expect(kaydir).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: /Boy: boş/ }));
+    await waitFor(() => expect(kaydir).toHaveBeenCalledWith({ block: 'nearest', behavior: 'smooth' }));
+    expect(kaydir.mock.contexts.at(-1)).toBe(screen.getByRole('group', { name: 'Boy tuşları' }));
   });
 });

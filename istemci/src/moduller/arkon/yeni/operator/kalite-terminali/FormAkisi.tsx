@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Dugme, Simge } from '../../../../../ortak/arayuz/index.ts';
 import type { FormAdimi, FormIcerigi } from '../../../../kalite-merkezi/disari.ts';
 import { Alan, Madde, TabloAdimi } from './FormAdimlari.tsx';
@@ -16,6 +16,13 @@ export function FormAkisi({ adimlar, icerik, degistir, bitir }: {
   const ilkSayi = adimlar.find((a): a is Extract<FormAdimi, { tur: 'alan' }> => a.tur === 'alan' && a.alan.tur === 'sayi');
   const [sayi, sayiYaz] = useState<string | null>(ilkSayi?.anahtar ?? null);
   const kutular = useRef<(HTMLElement | null)[]>([]);
+  // Dokunulan sayı alanının tuş takımı dar ve büyük yazılı ekranda alttan taşabilir; açılınca görünür yere kayar (ilk açılışta kaymaz).
+  const ogeler = useRef(new Map<string, HTMLElement | null>());
+  const ilkAcilis = useRef(true);
+  useEffect(() => {
+    if (ilkAcilis.current) { ilkAcilis.current = false; return; }
+    if (sayi) ogeler.current.get(sayi)?.querySelector('.tc-kt-tuslar')?.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' });
+  }, [sayi]);
   const git = (n: number) => {
     etkinYaz(n);
     kutular.current[n]?.scrollIntoView?.({ block: 'start', behavior: 'smooth' });
@@ -47,7 +54,8 @@ export function FormAkisi({ adimlar, icerik, degistir, bitir }: {
             ref={(el) => { kutular.current[i] = el; }} onPointerDownCapture={() => etkinYaz(i)} onFocusCapture={() => etkinYaz(i)}>
             <h3 className="tc-kt-akis-baslik"><span className="tc-kt-akis-no">{i + 1}</span>{b.baslik}</h3>
             {b.adimlar.map((a) => (
-              <div key={a.tur === 'tablo' ? `t${String(a.bolum)}` : a.anahtar} className="tc-kt-akis-oge" data-tur={a.tur}>
+              <div key={a.tur === 'tablo' ? `t${String(a.bolum)}` : a.anahtar} className="tc-kt-akis-oge" data-tur={a.tur}
+                ref={a.tur === 'tablo' ? undefined : (el) => { ogeler.current.set(a.anahtar, el); }}>
                 {a.tur === 'madde' ? <Madde a={a} icerik={icerik} degistir={degistir} />
                   : a.tur === 'alan' ? <Alan a={a} icerik={icerik} degistir={degistir} sayiSec={{ secili: sayi === a.anahtar, sec: () => sayiYaz(a.anahtar) }} />
                     : <TabloAdimi a={a} icerik={icerik} degistir={degistir} />}

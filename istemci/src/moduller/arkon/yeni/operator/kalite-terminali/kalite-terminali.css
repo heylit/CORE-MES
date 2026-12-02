@@ -163,7 +163,11 @@
 .tc-kt-akis-oge[data-tur="madde"] .tc-kt-cevap { min-block-size: var(--dokunma-x14); padding: var(--b-1); font-size: var(--yazi-l); }
 .tc-kt-akis-oge[data-tur="madde"] .tc-kt-cevap small { display: none; }
 .tc-kt-akis-oge[data-tur="alan"] .tc-kt-soru { font-size: var(--yazi-m); }
-.tc-kt-akis-alt { padding-block-start: var(--b-2); border-block-start: var(--cizgi-ince) solid var(--edge); }
+/* Eksik ve "Özete geç" uzun formda da görünür: kaydırılan alanın altına yapışır. */
+.tc-kt-akis-alt {
+  position: sticky; inset-block-end: 0; z-index: 1; padding-block: var(--b-2); border-block-start: var(--cizgi-ince) solid var(--edge);
+  background: var(--panel-solid);
+}
 
 @container (max-width: 52rem) {
   .tc-kt-akis { grid-template-columns: minmax(0, 1fr); }
