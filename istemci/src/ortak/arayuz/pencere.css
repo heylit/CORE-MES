@@ -4,8 +4,8 @@
   background: color-mix(in srgb, var(--bg) 72%, transparent);
 }
 /* Büyük pencere (4149 a): form ve ayrıntı pencereleri ortada, kenarda ince boşlukla açılır; dar yan çekmece form ızgarasını
-   sıkıştırıyordu. Telefonda tam ekran kalır (aşağıdaki 767 px kuralı). */
-.tc-perde:has(.tc-pencere-yan) { align-items: stretch; }
+   sıkıştırıyordu. Yükseklik içerik kadardır, en çok perdenin boyu; kısa form boş bir sayfa gibi görünmez. Telefonda tam ekran
+   kalır (aşağıdaki 767 px kuralı). */
 .tc-pencere {
   display: flex; flex-direction: column; min-width: 0; max-height: 100%;
   width: 100%; max-width: var(--pencere-genis);
