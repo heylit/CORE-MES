@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { describe, test } from 'node:test';
 import { acilisYenilemesi, type AcilisDisi } from './logo-yardimci-acilis.ts';
 import {
-  GOSTERGE_DOSYASI, YENILEME_GUNLUGU, YENILEME_KILIDI, baslatmaKomutu, paketSonrasiYardimci, tekKosu, yardimciAdimlari, yardimciYenile, yardimciyiGuncelle, yenilemeDefteri,
+  GOSTERGE_DOSYASI, YENILEME_GUNLUGU, YENILEME_KILIDI, paketSonrasiYardimci, tekKosu, yardimciAdimlari, yardimciYenile, yardimciyiGuncelle, yenilemeDefteri,
   type AyrikAcici, type YardimciGuncellemeAdimlari, type YardimciGuncellemeSonucu, type YenilemeDefteri,
 } from './logo-yardimcisi-guncelle.ts';
 import type { YenilemeKaydi } from '../sunucu/moduller/logo/disari.ts';
@@ -255,11 +255,12 @@ describe('4148 kabul: .ps1 betik ve eski özetli yardımcı, TMIV2_ORTAM=gelisti
       const g = readFileSync(join(kurulum, GOSTERGE_DOSYASI), 'utf8').split(/\r?\n/)[0]?.trim() ?? '';
       spawn(process.execPath, [yardimci, String(port), readFileSync(g, 'utf8').trim(), istekler, ANAHTAR], { detached: true, stdio: 'ignore' }).unref();
     };
-    const ac: AyrikAcici = (komut, argumanlar) => {
+    // Windows'ta ürünün açış biçimi (ayrık ya da değil) aynen kullanılır; çıktı tanı dosyasına gider.
+    const ac: AyrikAcici = (komut, argumanlar, ayrik) => {
       komutlar.push(`${komut} ${argumanlar.join(' ')}`);
       if (process.platform === 'win32') {
-        appendFileSync(tani, `komut: ${komut} ${argumanlar.join(' ')} (betik ${existsSync(betik) ? String(readFileSync(betik).length) : 'yok'} bayt)\n`);
-        const c = spawn(komut, argumanlar, { detached: true, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
+        appendFileSync(tani, `komut: ${komut} ${argumanlar.join(' ')} ayrik=${String(ayrik)}\n`);
+        const c = spawn(komut, argumanlar, { detached: ayrik, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
         const yaz = (b: Buffer) => { appendFileSync(tani, `powershell: ${b.toString()}`); };
         c.stdout.on('data', yaz);
         c.stderr.on('data', yaz);
@@ -269,22 +270,6 @@ describe('4148 kabul: .ps1 betik ve eski özetli yardımcı, TMIV2_ORTAM=gelisti
       }
       else nodeIleAc();
     };
-    if (process.platform === 'win32') {
-      // Tani: aynı kabukla tek satırlık betik, ayrık ve ayrık olmadan; hangisinin koştuğu iletide görünür.
-      const dene = join(kok, 'dene.ps1');
-      writeFileSync(dene, `Write-Output 'dene calisti'\r\nAdd-Content -LiteralPath '${tani}' -Value 'dene yazdi'\r\n`);
-      const { komut, argumanlar } = baslatmaKomutu(dene);
-      for (const ayrik of [false, true]) {
-        await new Promise<void>((coz) => {
-          const c = spawn(komut, argumanlar, { detached: ayrik, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
-          let cikti = '';
-          c.stdout.on('data', (b: Buffer) => { cikti += b.toString(); });
-          c.stderr.on('data', (b: Buffer) => { cikti += b.toString(); });
-          c.once('error', (h) => { appendFileSync(tani, `dene ayrik=${String(ayrik)} acilamadi: ${h.message}\n`); coz(); });
-          c.once('close', (kod) => { appendFileSync(tani, `dene ayrik=${String(ayrik)} cikis=${String(kod)} cikti=${JSON.stringify(cikti)}\n`); coz(); });
-        });
-      }
-    }
     nodeIleAc();
     const env = { TMIV2_ORTAM: 'gelistirme', TMIV2_LOGO_YARDIMCI_KURULUM: kurulum, TMIV2_LOGO_YARDIMCI_BASLAT: betik, TMIV2_LOGO_KOPRU_ADRESI: adres, TMIV2_LOGO_KOPRU_ANAHTARI: ANAHTAR };
     const adimlar = (ayar: Parameters<typeof yardimciAdimlari>[0], kaynak: string, klasorAdi: string): YardimciGuncellemeAdimlari => ({
