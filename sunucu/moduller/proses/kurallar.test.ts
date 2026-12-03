@@ -179,6 +179,10 @@ describe('proses: ön rota matrisi (3958-4 a)', () => {
       [onRotaNcGerekir('diger', 'TAL'), onRotaNcGerekir('torna', 'KYN'), onRotaNcGerekir('dis', 'TAL'), onRotaNcGerekir('freze', null), onRotaNcGerekir('olcum', null), onRotaNcGerekir('capak', null)],
       [true, false, false, true, false, false],
     );
+    assert.deepEqual(
+      (['torna', 'freze', 'bes-eksen', 'taslama', 'diger', 'dis'] as const).map((s) => onRotaNcGerekir(s, null)),
+      [true, true, true, true, false, false],
+    );
   });
   test('süreler kuruş hassasiyetiyle toplanır', () => {
     const o = onRotaOzeti([{ ...op, opNo: 10, sinif: 'torna', ayarDk: '0.10', birimDk: '0.20' }, { ...op, opNo: 20, sinif: 'freze', ayarDk: '0.20', birimDk: '0.10' }], false);
