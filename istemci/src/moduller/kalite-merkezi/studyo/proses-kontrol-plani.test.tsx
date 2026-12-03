@@ -91,6 +91,12 @@ describe('Proses kontrol planı (4181 b)', () => {
     const s = sunucuKur();
     ac();
     fireEvent.click(await screen.findByRole('button', { name: 'Aşama ve tepki planını düzenle' }));
+    // 4181-2: düzenleme kipindeki tepki tablosu da planla aynı PFMEA sırasında (2, 1, 3).
+    await waitFor(() => {
+      expect(screen.getAllByLabelText(/^Balon \d+ tepki planı$/).map((e) => e.getAttribute('aria-label'))).toEqual(
+        ['Balon 2 tepki planı', 'Balon 1 tepki planı', 'Balon 3 tepki planı'],
+      );
+    });
     fireEvent.change(screen.getByLabelText('Balon 2 tepki planı'), { target: { value: 'ORN- ayır' } });
     fireEvent.click(screen.getByRole('button', { name: 'Kaydet' }));
     await waitFor(() => {
@@ -158,13 +164,13 @@ describe('Proses kontrol planı (4181 b)', () => {
     expect(screen.queryByText(/ORN pasif · Rev C/)).toBeNull();
   });
 
-  it('Kalite Merkezi sekmesi (sıra verilmeden) balon sırasında kalır; Operasyon ve Makine sütunu yok', async () => {
+  it('Kalite Merkezi sekmesi (sıra verilmeden) balon sırasında kalır, düzenleme kipinde de; Operasyon ve Makine sütunu yok', async () => {
     sunucuKur();
     const istemci = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     const r = resim();
     render(
       <QueryClientProvider client={istemci}><BildirimSaglayici><MemoryRouter>
-        <KontrolPlani gomulu acik kapat={() => undefined} resim={r} rota={studyo(r).operasyonlar ?? []} planlar={[]} duzenler={false} />
+        <KontrolPlani gomulu acik kapat={() => undefined} resim={r} rota={studyo(r).operasyonlar ?? []} planlar={[]} duzenler />
       </MemoryRouter></BildirimSaglayici></QueryClientProvider>,
     );
     const tablo = await screen.findByRole('table', { name: 'Kontrol planı' });
@@ -174,6 +180,10 @@ describe('Proses kontrol planı (4181 b)', () => {
     expect(metin.indexOf('2 · ORN-2')).toBeLessThan(metin.indexOf('3 · ORN-3'));
     expect(within(tablo).queryByRole('columnheader', { name: 'Operasyon' })).toBeNull();
     expect(within(tablo).queryByRole('columnheader', { name: 'Makine' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Aşama ve tepki planını düzenle' }));
+    expect(screen.getAllByLabelText(/^Balon \d+ tepki planı$/).map((e) => e.getAttribute('aria-label'))).toEqual(
+      ['Balon 1 tepki planı', 'Balon 2 tepki planı', 'Balon 3 tepki planı'],
+    );
   });
 });
 

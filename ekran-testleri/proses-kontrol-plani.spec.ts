@@ -69,6 +69,10 @@ test.describe('yönetici', () => {
     await page.screenshot({ path: bilgi.outputPath('proses-kontrol-plani.png'), fullPage: true });
     await page.getByRole('button', { name: 'Aşama ve tepki planını düzenle' }).click();
     await expect(page.getByLabel('Aşama')).toHaveValue('seri');
+    // 4181-2: tepki tablosu da plandaki ürün satırı sırasında (3, 1, 2).
+    await expect(page.getByLabel(/^Balon \d+ tepki planı$/)).toHaveCount(3);
+    const tepkiler = await page.getByLabel(/^Balon \d+ tepki planı$/).evaluateAll((l) => l.map((e) => e.getAttribute('aria-label')));
+    expect(tepkiler, 'tepki tablosu PFMEA sırası').toEqual(['Balon 3 tepki planı', 'Balon 1 tepki planı', 'Balon 2 tepki planı']);
     expect((await tasmaOlc(page)).belge, 'yatay taşma (düzenleme)').toBeLessThanOrEqual(0);
     await page.screenshot({ path: bilgi.outputPath('proses-kontrol-plani-duzenle.png'), fullPage: true });
     await page.getByRole('button', { name: 'Vazgeç' }).click();
