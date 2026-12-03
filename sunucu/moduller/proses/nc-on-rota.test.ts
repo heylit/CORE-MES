@@ -153,6 +153,34 @@ describe('proses: NC programı kimliği ve ön rota bağı (gerçek PostgreSQL)'
     await tamam('proses', 'POST', kaydet, { surum: r.surum, ...onRota({ tanim: 'ORN flans', malzemeNo: parca, operasyonlar: araya }) });
   });
 
+  test('NC yalnız talaşlıda (4183-2): kaynak ya da kalite tipli operasyona program bağlanmaz; programlı talaşlı OP talaşlı olmayan tipe çevrilemez', async () => {
+    const tip = async (kod: string) => (await o().sahip.tek<{ id: number }>('SELECT id FROM istasyonlar_operasyon_tipi WHERE kod = $1', [kod]))!.id;
+    const [trn, tig, skk] = [await tip('TRN'), await tip('TIG'), await tip('SKK')];
+    const ops = [op({ opNo: 10, sinif: 'torna', operasyonTipiId: trn }), op({ opNo: 20, sinif: 'diger', operasyonTipiId: tig }), op({ opNo: 30, sinif: 'olcum', operasyonTipiId: skk })];
+    const r = await tamam<{ id: number; surum: number }>('proses', 'POST', '/proses/on-rotalar/ekle', onRota({ tanim: 'ORN kaynakli', operasyonlar: ops }));
+    await hata('proses', '/proses/nc-programlari/ekle', program({ programKimligi: 'O8020', onRota: { onRotaId: r.id, opNo: 20 } }), 400, 'yalnız talaşlı');
+    await hata('proses', '/proses/nc-programlari/ekle', program({ programKimligi: 'O8030', onRota: { onRotaId: r.id, opNo: 30 } }), 400, 'yalnız talaşlı');
+    await tamam('proses', 'POST', '/proses/nc-programlari/ekle', program({ programKimligi: 'O8010', onRota: { onRotaId: r.id, opNo: 10 } }));
+    const cevrik = ops.map((x) => (x.opNo === 10 ? op({ opNo: 10, sinif: 'diger', operasyonTipiId: tig }) : x));
+    await hata('proses', `/proses/on-rotalar/${String(r.id)}/kaydet`, { surum: r.surum, ...onRota({ tanim: 'ORN kaynakli', operasyonlar: cevrik }) }, 400, 'talaşlı olmayan');
+    // 4183 öncesi bağ (Risk 4183-2 D1): kaynak OP'sine SQL ile bağlı program; OP aynı kaldıkça kayıt geçer, tipi değişince reddedilir.
+    const eski = await tamam<{ id: number }>('proses', 'POST', '/proses/nc-programlari/ekle', program({ programKimligi: 'O8021', onRota: { onRotaId: r.id, opNo: 10 } }));
+    await o().sahip.sorgu('UPDATE proses_nc_programi SET on_rota_op_no = 20 WHERE id = $1', [eski.id]);
+    const k = await tamam<{ surum: number }>('proses', 'POST', `/proses/on-rotalar/${String(r.id)}/kaydet`, { surum: r.surum, ...onRota({ tanim: 'ORN kaynakli düzeltildi', operasyonlar: ops }) });
+    const montaj = ops.map((x) => (x.opNo === 20 ? op({ opNo: 20, sinif: 'olcum', operasyonTipiId: skk }) : x));
+    await hata('proses', `/proses/on-rotalar/${String(r.id)}/kaydet`, { surum: k.surum, ...onRota({ tanim: 'ORN kaynakli', operasyonlar: montaj }) }, 400, 'talaşlı olmayan');
+    // Tip varsa grup karar verir (Test1 4183-2): sınıfı torna gelse de kaynak tipli OP'ye bağ yok, programlı OP kaynak tipine çevrilemez.
+    const tornaKaynak = [...ops, op({ opNo: 40, sinif: 'torna', operasyonTipiId: tig })];
+    const t = await tamam<{ surum: number }>('proses', 'POST', `/proses/on-rotalar/${String(r.id)}/kaydet`, { surum: k.surum, ...onRota({ tanim: 'ORN kaynakli', operasyonlar: tornaKaynak }) });
+    await hata('proses', '/proses/nc-programlari/ekle', program({ programKimligi: 'O8040', onRota: { onRotaId: r.id, opNo: 40 } }), 400, 'yalnız talaşlı');
+    const tornaTig = tornaKaynak.map((x) => (x.opNo === 10 ? op({ opNo: 10, sinif: 'torna', operasyonTipiId: tig }) : x));
+    await hata('proses', `/proses/on-rotalar/${String(r.id)}/kaydet`, { surum: t.surum, ...onRota({ tanim: 'ORN kaynakli', operasyonlar: tornaTig }) }, 400, 'talaşlı olmayan');
+    // Tipsiz programlı OP'de sınıf değişimi de denetlenir (Test1 4183-2-2): torna -> çapak alma 400.
+    const tipsiz = await tamam<{ id: number; surum: number }>('proses', 'POST', '/proses/on-rotalar/ekle', onRota({ tanim: 'ORN tipsiz', operasyonlar: [op({ opNo: 10, sinif: 'torna' })] }));
+    await tamam('proses', 'POST', '/proses/nc-programlari/ekle', program({ programKimligi: 'O8110', onRota: { onRotaId: tipsiz.id, opNo: 10 } }));
+    await hata('proses', `/proses/on-rotalar/${String(tipsiz.id)}/kaydet`, { surum: tipsiz.surum, ...onRota({ tanim: 'ORN tipsiz', operasyonlar: [op({ opNo: 10, sinif: 'capak' })] }) }, 400, 'talaşlı olmayan');
+  });
+
   test('aktarılmış ön rotaya program bağlanmaz ve eklenmez (Test D1)', async () => {
     const r = await tamam<{ id: number }>('proses', 'POST', '/proses/on-rotalar/ekle', onRota({ tanim: 'ORN kapak', malzemeNo: parca }));
     const p = await tamam<{ id: number; surum: number }>('proses', 'POST', '/proses/nc-programlari/ekle', program({ programKimligi: 'O7010', malzemeNo: parca }));

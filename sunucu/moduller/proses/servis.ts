@@ -190,11 +190,19 @@ const yazim = (g: ProgramGirdisi, rev: string | null): sorgular.ProgramYazimi =>
   sifirNoktasi: g.sifirNoktasi, cevrimSuresiDk: g.cevrimSuresiDk, durum: g.durum, aciklama: g.aciklama,
 });
 
+// Operasyon tiplerinin katalog grubu (NC yalnız talaşlıda, 4183); pasif tip de grubunu korur.
+async function tipGruplari(db: Db, idler: readonly (number | null)[]): Promise<Map<number, string>> {
+  const istenen = new Set(idler.filter((x): x is number => x !== null));
+  if (istenen.size === 0) return new Map();
+  return new Map((await operasyonTipleri(db, { pasiflerDahil: true })).filter((t) => istenen.has(t.id)).map((t) => [t.id, t.grup]));
+}
+
 // Ön rota bağı denetimi (4077 a): ön rota satırı kilitlenir; aynı anda OP'yi silen ön rota kaydı ile bağ sıralanır.
 async function onRotaBagiDenetle(db: Db, bag: { onRotaId: number; opNo: number }, programMalzemesi: number | null): Promise<number | null> {
   const r = await sorgular.onRotaBul(db, bag.onRotaId, true);
   if (r === null) throw bulunamadi('Ön rota bulunamadı.');
-  const op = (await sorgular.onRotaOperasyonlari(db, [bag.onRotaId])).find((o) => o.opNo === bag.opNo) ?? null;
+  const satir = (await sorgular.onRotaOperasyonlari(db, [bag.onRotaId])).find((o) => o.opNo === bag.opNo) ?? null;
+  const op = satir === null ? null : { sinif: satir.sinif, tipGrubu: (await tipGruplari(db, [satir.operasyonTipiId])).get(satir.operasyonTipiId ?? 0) ?? null };
   const s = onRotaBagReddi({ onRota: r, operasyon: op, programMalzemesi });
   if ('red' in s) throw dogrulama(s.red, 'onRota');
   return s.malzemeId;
@@ -688,7 +696,13 @@ export async function onRotaKaydet(db: Db, kisiId: number, id: number, govde: Re
   const ops = await onRotaOperasyonlariHazirla(db, govde);
   // Eski program tezgâhta koşmaz; bağı geçmiş kaydıdır ve operasyonun silinmesini ya da kartın değişmesini engellemez.
   const bagli = (await sorgular.onRotaProgramlari(db, [id])).flatMap((p) => (p.onRotaOpNo === null || p.durum === 'eski' ? [] : [{ ...p, opNo: p.onRotaOpNo }]));
-  const ncRed = onRotaNcReddi(bagli, { malzemeNo: govde.malzemeNo, operasyonlar: govde.operasyonlar });
+  const gruplar = await tipGruplari(db, govde.operasyonlar.map((o) => o.operasyonTipiId));
+  const ncRed = onRotaNcReddi(bagli, {
+    malzemeNo: govde.malzemeNo,
+    operasyonlar: govde.operasyonlar.map((o) => ({
+      opNo: o.opNo, sinif: o.sinif, operasyonTipiId: o.operasyonTipiId, tipGrubu: o.operasyonTipiId === null ? null : gruplar.get(o.operasyonTipiId) ?? null,
+    })),
+  }, new Map((await sorgular.onRotaOperasyonlari(db, [id])).map((o) => [o.opNo, { sinif: o.sinif, operasyonTipiId: o.operasyonTipiId }])));
   if (ncRed !== null) throw dogrulama(ncRed, 'operasyonlar');
   return kisitKorumali(ON_ROTA_KISITLARI, async () => {
     const s = await sorgular.onRotaGuncelle(db, id, govde.surum, onRotaYazimi(govde), kisiId);
