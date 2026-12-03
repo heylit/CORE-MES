@@ -29,7 +29,6 @@
  "sunucu/moduller/bildirim/posta.test.ts": 4,
  "sunucu/moduller/bildirim/yayin.test.ts": 3,
  "sunucu/moduller/denetim/aylik-bolum.test.ts": 1,
- "sunucu/moduller/etiket-merkezi/kurallar.test.ts": 11,
  "sunucu/moduller/finans/akis-d.test.ts": 2,
  "sunucu/moduller/finans/donem-kilidi.test.ts": 1,
  "sunucu/moduller/finans/gunluk-skor.test.ts": 1,
