@@ -1,0 +1,77 @@
+import { expect, tasmaOlc, test } from './ortak.ts';
+import type { Page } from '@playwright/test';
+
+// 4184: Çizim Merkezi'nde kök revizyonun katmanları (yerleşim A). Planlama hesabı (çizimi okur, satın alma değildir); belge, dosya ve
+// katman yanıtları yönlendirilir, veriler uydurmadır (ORN-). Katman yalnız yayına girmiş PDF revizyonunda görünür.
+test.use({ hesap: 'ornek.planlama' });
+
+function bosPdf(): Buffer {
+  const nesneler = ['<< /Type /Catalog /Pages 2 0 R >>', '<< /Type /Pages /Kids [3 0 R] /Count 1 >>', '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 842 595] >>'];
+  let govde = '%PDF-1.4\n';
+  const konumlar: number[] = [];
+  nesneler.forEach((n, i) => { konumlar.push(govde.length); govde += `${String(i + 1)} 0 obj\n${n}\nendobj\n`; });
+  const xref = govde.length;
+  govde += `xref\n0 4\n0000000000 65535 f \n${konumlar.map((k) => `${String(k).padStart(10, '0')} 00000 n \n`).join('')}trailer\n<< /Size 4 /Root 1 0 R >>\nstartxref\n${String(xref)}\n%%EOF\n`;
+  return Buffer.from(govde, 'latin1');
+}
+
+const ZAMAN = '2026-12-03T09:00:00.000Z';
+const revizyon = (durum: 'yayinda' | 'taslak') => ({
+  id: 100, sira: 1, harf: 'A', durum, ozet: 'a'.repeat(64), dosyaAdi: 'orn-flans.pdf', dosyaTuru: 'pdf', boyut: 1800, not: null, yukleyenAd: 'ORN-Yükleyen',
+  yuklendi: ZAMAN, yayinlayanAd: durum === 'yayinda' ? 'ORN-Yükleyen' : null, yayinlandi: durum === 'yayinda' ? ZAMAN : null, onizlemeKareSayisi: 0, antetRev: 'C', revKodu: 'C',
+});
+const belge = (durum: 'yayinda' | 'taslak') => ({
+  id: 10, ad: 'ORN-FLANŞ-120', tur: 'teknik-resim', aciklama: null, resimNo: 'ORN-PRC-0042', aktif: true, olusturanAd: 'ORN-Yükleyen', olusturuldu: ZAMAN, guncellendi: ZAMAN,
+  surum: 2, revizyonlar: [revizyon(durum)], baglar: [], kaynak: null, turevler: [],
+});
+const katman = (id: number, ad: string, bolum: string, tur: string, ogeler: unknown[]) => ({
+  id, revizyonId: 100, ad, bolum, tur, ogeler, acan: { id: 1, ad: 'ORN-Kişi' }, acildi: ZAMAN, guncellendi: null, surum: 1, duzenler: false,
+});
+const KATMANLAR = {
+  katmanlar: [
+    katman(1, 'Ölçü balonları', 'kalite', 'isaret', [{ sayfa: 1, oge: { tur: 'raptiye', x: 100, y: 100, renk: 'done' } }]),
+    katman(2, 'Dış üretim örtüsü', 'satin-alma', 'ortu', [{ sayfa: 1, oge: { tur: 'ortu', x: 600, y: 490, g: 200, y2: 30 } }]),
+  ],
+  izinler: { acar: [], disaVerir: false },
+};
+
+async function yonlendir(page: Page, durum: 'yayinda' | 'taslak') {
+  const katmanIstekleri: string[] = [];
+  await page.route('**/api/cizimler/10**', (r) => {
+    const yol = new URL(r.request().url()).pathname.replace('/api', '');
+    if (yol === '/cizimler/10') return r.fulfill({ json: belge(durum) });
+    if (yol === '/cizimler/10/revizyonlar/100/dosya') return r.fulfill({ body: bosPdf(), contentType: 'application/pdf' });
+    if (yol === '/cizimler/10/revizyonlar/100/katmanlar') { katmanIstekleri.push(yol); return r.fulfill({ json: KATMANLAR }); }
+    return r.fulfill({ status: 404, json: { kod: 'BULUNAMADI', mesaj: 'ORN yok' } });
+  });
+  return katmanIstekleri;
+}
+
+test('katmanlar açılır kapanır; yalnız kök ve yalnız bu; taşma yok', async ({ page }) => {
+  await yonlendir(page, 'yayinda');
+  await page.goto('/cizimler/belge/10');
+  const panel = page.getByRole('region', { name: 'Katmanlar' });
+  await expect(panel.getByText('Kök · Revizyon C')).toBeVisible();
+  const balon = panel.getByRole('button', { name: /^Kalite · Ölçü balonları (gizle|göster)$/ });
+  const ortu = panel.getByRole('button', { name: /^Satın alma · Dış üretim örtüsü (gizle|göster)$/ });
+  await expect(balon).toHaveAttribute('aria-pressed', 'true');
+  await expect(ortu).toHaveAttribute('aria-pressed', 'true');
+  await balon.click();
+  await expect(balon).toHaveAttribute('aria-pressed', 'false');
+  await expect(ortu).toHaveAttribute('aria-pressed', 'true');
+  await expect(panel.getByRole('button', { name: 'Seçtiklerim' })).toHaveAttribute('aria-pressed', 'true');
+  await panel.getByRole('button', { name: 'Yalnız kök' }).click();
+  await expect(ortu).toHaveAttribute('aria-pressed', 'false');
+  await panel.getByRole('button', { name: 'Yalnız Kalite · Ölçü balonları' }).click();
+  await expect(balon).toHaveAttribute('aria-pressed', 'true');
+  await expect(ortu).toHaveAttribute('aria-pressed', 'false');
+  expect((await tasmaOlc(page)).belge, 'yatay taşma').toBeLessThanOrEqual(0);
+});
+
+test('taslak revizyonda katman paneli yoktur ve katman istenmez', async ({ page }) => {
+  const istekler = await yonlendir(page, 'taslak');
+  await page.goto('/cizimler/belge/10');
+  await expect(page.getByRole('heading', { name: 'ORN-FLANŞ-120' })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Katmanlar' })).toHaveCount(0);
+  expect(istekler).toEqual([]);
+});

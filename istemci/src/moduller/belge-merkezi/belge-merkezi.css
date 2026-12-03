@@ -60,6 +60,9 @@
   background: var(--bp-bg); border: 1px solid var(--edge);
 }
 .tc-cz-pdf-tuval { display: block; width: var(--tuval-en, 100%); max-width: none; height: auto; }
+/* 4184: kökün üstünde katman tuvalleri; aynı ölçü, tıklamayı geçirir. */
+.tc-cz-pdf-yigin { position: relative; inline-size: max-content; max-inline-size: none; }
+.tc-cz-pdf-katman { position: absolute; inset-block-start: 0; inset-inline-start: 0; pointer-events: none; }
 .tc-cz-resim { width: 100%; max-height: 75vh; overflow: auto; border-radius: var(--yari-1); background: var(--bp-bg); }
 .tc-cz-resim img { display: block; max-width: 100%; height: auto; margin: 0 auto; }
 
