@@ -42,6 +42,18 @@ const KATMANLAR = {
   izinler: { acar: [], disaVerir: false },
 };
 
+// Kalite balonunun çemberi isaret tuvalinde çizilir mi: balon 1 stüdyo (900, 700) -> PDF noktası (900/ölçek, 700/ölçek), ölçek
+// min(8, 4200/842); çemberin sağ kenarı (yarıçap 11) çevresindeki küçük alanda dolu piksel aranır. Başka işaret orada yoktur.
+async function balonCizildiMi(page: Page): Promise<boolean> {
+  return page.locator('canvas.tc-cz-pdf-katman').nth(1).evaluate((t: HTMLCanvasElement) => {
+    const olcek = Math.min(8, 4200 / 842), px = t.width / 842;
+    const x = Math.round((900 / olcek + 11) * px), y = Math.round((700 / olcek) * px), r = Math.max(3, Math.round(2 * px));
+    const d = t.getContext('2d')?.getImageData(x - r, y - r, 2 * r + 1, 2 * r + 1).data ?? new Uint8ClampedArray();
+    for (let i = 3; i < d.length; i += 4) if ((d[i] ?? 0) > 0) return true;
+    return false;
+  });
+}
+
 async function yonlendir(page: Page, durum: 'yayinda' | 'taslak') {
   const katmanIstekleri: string[] = [];
   await page.route('**/api/cizimler/10**', (r) => {
@@ -84,9 +96,11 @@ test('kalite balonları ve toplantı işaretleri salt okunur katmandır; açıl�
   const balon = panel.getByRole('button', { name: /^Kalite · Kontrol planı balonları (gizle|göster)$/ });
   const toplanti = panel.getByRole('button', { name: /^Toplantı · ORN-Haftalık üretim (gizle|göster)$/ });
   await expect(balon).toHaveAttribute('aria-pressed', 'true');
+  await expect.poll(() => balonCizildiMi(page), { message: 'kalite balonu PDF üstünde çizilir', timeout: 10_000 }).toBe(true);
   await panel.getByRole('button', { name: 'Yalnız Toplantı · ORN-Haftalık üretim' }).click();
   await expect(toplanti).toHaveAttribute('aria-pressed', 'true');
   await expect(balon).toHaveAttribute('aria-pressed', 'false');
+  await expect.poll(() => balonCizildiMi(page), { message: 'gizlenen kalite katmanının balonu çizilmez' }).toBe(false);
   expect((await tasmaOlc(page)).belge, 'yatay taşma').toBeLessThanOrEqual(0);
 });
 

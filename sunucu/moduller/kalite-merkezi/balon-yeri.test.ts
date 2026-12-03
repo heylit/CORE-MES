@@ -198,6 +198,16 @@ describe('Balon yeri (gerçek PostgreSQL, gerçek giriş)', () => {
     const k = (c.json() as KatmanlarCevabi).kaynakli;
     assert.deepEqual(k.map((x) => [x.anahtar, x.kaynak, x.alt, x.ogeler.length]), [[`kalite-${String(r0.id)}`, 'kalite-merkezi', '1 balon', 0]]);
     assert.deepEqual(k[0]!.balonlar, [{ sayfa: 1, no: a.no, x: 900, y: 700, kritik: true }], 'sayfası olmayan balon katmana girmez');
+    // Aynı dosya başka çizime de yüklenebilir (aynı özet): balon yalnız kendi çiziminde görünür.
+    const ilkOzet = (await o().vt.tek<{ ozet: string }>('SELECT ozet FROM kalite_merkezi_resim WHERE id = $1', [r0.id]))!.ozet;
+    const ikiz = await merkez<{ id: number; surum: number; revizyonlar: { id: number }[] }>('/cizimler', { ad: 'ORN-Katman ikiz', tur: 'teknik-resim', ozet: ilkOzet, dosyaAdi: 'ikiz.pdf' });
+    await merkez(`/cizimler/${String(ikiz.id)}/revizyonlar/${String(ikiz.revizyonlar[0]!.id)}/yayinla`, { surum: ikiz.surum });
+    const ikizYol = `/cizimler/${String(ikiz.id)}/revizyonlar/${String(ikiz.revizyonlar[0]!.id)}/katmanlar`;
+    assert.deepEqual(((await oku(goren, ikizYol)).json() as KatmanlarCevabi).kaynakli, [], 'aynı dosyalı başka çizimde balon katmanı yok');
+    // Kaldırılan (pasif) balon katmandan düşer.
+    await o().sahip.sorgu('UPDATE kalite_merkezi_balon SET aktif = false WHERE id = $1', [a.id]);
+    assert.deepEqual(((await oku(goren, yol)).json() as KatmanlarCevabi).kaynakli, [], 'pasif balon katmanda kalmaz');
+    await o().sahip.sorgu('UPDATE kalite_merkezi_balon SET aktif = true WHERE id = $1', [a.id]);
     // Balon yalnız resmin dosyasındadır: yeni revizyonun (başka dosya) katmanında görünmez.
     const icerik = Buffer.from('%PDF-1.4\n% Katman resmi Rev B\n%%EOF\n'), ozet = createHash('sha256').update(icerik).digest('hex');
     await merkez(`/dosyalar/${ozet}/parca`, { sira: 0, toplam: 1, veri: icerik.toString('base64') });
