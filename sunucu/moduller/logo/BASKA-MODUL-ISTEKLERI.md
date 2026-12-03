@@ -43,3 +43,7 @@ Durum: malzemeler PR #348 ile karşılandı (ana dalda); logo `birimSetiKaldir` 
 ## stok / üretim emirleri (sarf ve üretimden giriş fişi; karşılandı, 335)
 Karşılandı: stok `emirMalzemeFisleri` (#2138), üretim emirleri `emirHurdalari` (#2140) ve `emirNolari`, emir bitti olayı `emirBittiDinle`. Kuyruk logonundur
 (`logo_malzeme_fisi_giden`); sahiplerden yalnız okunur, sonuç onlara yazılmaz. Fiş Logo'ya gittikten sonra değişmez; düzeltme ayrı fiştir (yazılmadı).
+
+## satın alma / siparişler (seçim listeleri; 4172-2, bekliyor)
+Logo seçim listeleri (ödeme planı, masraf merkezi, döviz, proje) aynalanır ve `GET /logo/secim-listeleri` ile okunur; yalnız kullanımdaki kayıtlar.
+Formlara bağlama (satın alma talebi ve siparişte masraf merkezi ve proje; satış teklifi ve siparişte ödeme planı ve döviz) sahip modüllerin ayrı işidir; logo bu işte forma dokunmaz.

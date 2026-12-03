@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Dugme, EntegrasyonYonetimi } from '../../ortak/arayuz/index.ts';
 import { useOturum } from '../../ortak/veri/oturum.ts';
 import { LogoOzeti } from './LogoOzeti.tsx';
+import { SecimListeleri } from './SecimListeleri.tsx';
 import { TekKayitOku } from './TekKayitOku.tsx';
 import './logo.css';
 
@@ -22,6 +23,7 @@ export function LogoYonetimi() {
         )}
       />
       {tekKayit && <TekKayitOku />}
+      <SecimListeleri />
     </div>
   );
 }

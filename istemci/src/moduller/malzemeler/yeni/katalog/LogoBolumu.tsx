@@ -4,6 +4,7 @@ import type { LogoKartAlislariCevabi, LogoKartBolumuCevabi, LogoKartHareketleriC
 import { Dugme, Kart, KilitliSutunNotu, Rozet, Simge, YETKI_ADI } from '../../../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../../../ortak/veri/api.ts';
 import { tarihMetni, tarihSaatMetni } from '../../../../ortak/veri/zaman-metni.ts';
+import { LogoAnlik, useAnlikAcik } from './LogoAnlik.tsx';
 
 // 3201 a (D yerleşimi): malzeme kartında Logo'daki stok, hareketler zaman çizgisinde ve son alış fiyatı alış satırının altında.
 // Yalnız okunur; kartı açmak Logo'ya istek atmaz (stok aynadan gelir), hareketler "Hareketleri oku" ile okunur. Parçaları sunucu söyler.
@@ -23,7 +24,7 @@ function Fark({ m }: { m: string | null }) {
   return Number(m) === 0 ? <span className="tc-mk-logo-esit">eşit</span> : <b className="tc-mk-logo-fark">{farkMetni(m)}</b>;
 }
 
-function StokTablosu({ stok, birim }: { stok: Stok; birim: string }) {
+function StokTablosu({ stok, birim, anlik = false }: { stok: Stok; birim: string; anlik?: boolean }) {
   const esli = stok.ambarlar.filter((a) => a.depo !== null);
   const esiz = stok.ambarlar.filter((a) => a.depo === null);
   const satir = (a: Stok['ambarlar'][number]) => (
@@ -55,7 +56,7 @@ function StokTablosu({ stok, birim }: { stok: Stok; birim: string }) {
         </table>
       </div>
       <p className="tc-mk-logo-kaynak">
-        <span>{stok.sonOkuma === null ? 'Logo stoğu henüz okunmadı' : `Logo'dan okundu: ${tarihSaatMetni(stok.sonOkuma)}`}</span>
+        <span>{stok.sonOkuma === null ? 'Logo stoğu henüz okunmadı' : `Logo'dan ${anlik ? 'şimdi ' : ''}okundu: ${tarihSaatMetni(stok.sonOkuma)}`}</span>
         <span>Kendiliğinden yenilenmez</span>
       </p>
     </>
@@ -160,6 +161,7 @@ function Hareketler({ kod, fiyat, birim }: { kod: string; fiyat: boolean; birim:
 }
 
 export function LogoBolumu({ kod, birim }: { kod: string; birim: string }) {
+  const anlik = useAnlikAcik();
   const bolum = useQuery({
     queryKey: ['logo', 'kart-bolumu', kod],
     queryFn: () => api.get<LogoKartBolumuCevabi>(`/logo/malzeme-karti/${encodeURIComponent(kod)}`),
@@ -175,7 +177,9 @@ export function LogoBolumu({ kod, birim }: { kod: string; birim: string }) {
       {parcalar.stok && (
         <section className="tc-mk-logo-parca">
           <h3>Stok · ambar ambar</h3>
-          {stok ? <StokTablosu stok={stok} birim={birim} /> : <p className="tc-mk-soluk">Logo stoğu henüz okunmadı.</p>}
+          {anlik
+            ? <LogoAnlik kod={kod} tablo={(s) => <StokTablosu stok={s} birim={birim} anlik />} ayna={stok ? <StokTablosu stok={stok} birim={birim} /> : <p className="tc-mk-soluk">Logo stoğu henüz okunmadı.</p>} />
+            : stok ? <StokTablosu stok={stok} birim={birim} /> : <p className="tc-mk-soluk">Logo stoğu henüz okunmadı.</p>}
         </section>
       )}
       {parcalar.hareket && (

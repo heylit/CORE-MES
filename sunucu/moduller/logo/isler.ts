@@ -42,6 +42,7 @@ import { oturumuDene } from './oturum-denemesi.ts';
 import { sistemAyariOku } from '../ayarlar/disari.ts';
 import { projeSecenekleri } from '../projeler/disari.ts';
 import { projeTuru } from './proje.ts';
+import { secimListesiTuru } from './secim-listeleri/servis.ts';
 import type { ProjeKaynagi, ProjeTurOrtami } from './proje.ts';
 
 const YARDIMCI_SURUM_ARALIGI_MS = 60 * 60 * 1000;
@@ -257,6 +258,8 @@ export const isler = [
   // 3675 D1: fatura başlığı ve cari hareket aynası (yalnız okunur, varsayılan kapalı).
   kopruIsi('logo-fatura-listesi-okumasi', OKUMA_ISI_ARALIGI_MS, (vt, z) => faturaListesiTuru(vt, okumaOrtami(z)), kapisi('fatura-listesi')),
   kopruIsi('logo-cari-hareket-okumasi', OKUMA_ISI_ARALIGI_MS, (vt, z) => cariHareketTuru(vt, okumaOrtami(z)), kapisi('cari-hareket')),
+  // 4172-2: seçim listeleri ve kurlar aynası (yalnız okunur, varsayılan kapalı).
+  kopruIsi('logo-sozluk-okumasi', OKUMA_ISI_ARALIGI_MS, (vt, z) => secimListesiTuru(vt, okumaOrtami(z)), kapisi('sozluk')),
   // 3314: çalışan yardımcının sürümü saatte bir sorulur (yalnız GET); bağlantı kapalıyken ya da köprü yokken istek atılmaz.
   isTanimi({ ad: 'logo-yardimci-surumu', aralikMs: YARDIMCI_SURUM_ARALIGI_MS, txDisi: (vt) => sirali(() => yardimciSurumIsi(vt, ortamKoprusu)) }),
   // 4112: süren gönderim kesintisi (Logo'ya istek atmaz; yalnız giden kutularını okur).

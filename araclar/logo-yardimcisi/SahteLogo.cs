@@ -52,7 +52,7 @@ namespace LogoYardimcisi
             { Nesne.SatisTeklifi, K("SLSCUSTCODE", "TRCODE", "TYP", "FICHENO", "DATE", "DOCODE", "ARP_CODE", "CUSTORDNO", "PAYMENT_CODE", "PROJECT_CODE", "SALESMAN_CODE",
                 "SOURCEINDEX", "STATUS", "POFFERBEGDT", "POFFERENDDT", "GENEXP1", "GENEXP2", "GENEXP3", "GENEXP4", "GENEXCTYP", "LINEEXCTYP", "TRCURR", "TRRATE", "REPORTRATE", "LASTREVISION", "ALTNR") },
             { Nesne.SatisSiparisi, K("TYPE", "NUMBER", "DATE", "ARP_CODE", "DOC_NUMBER", "CUST_ORD_NO", "PAYMENT_CODE", "PROJECT_CODE", "SOURCE_WH", "ORDER_STATUS",
-                "NOTES1", "NOTES2", "NOTES3", "NOTES4", "CURRSEL_TOTAL", "CURRSEL_DETAILS", "CURR_TRANSACTIN", "TC_RATE", "RC_RATE", "OFFER_REFERENCE", "OFFER_TYP", "OFFER_ALTNR") },
+                "NOTES1", "NOTES2", "NOTES3", "NOTES4", "CURRSEL_TOTAL", "CURRSEL_DETAILS", "CURR_TRANSACTIN", "TC_RATE", "RC_RATE", "OFFER_REFERENCE", "OFFER_TYP", "OFFER_ALTNR", "CANCELLED") },
             { Nesne.TalepKarsilama, K("DEMAND_REFERENCE", "CHILD_TYPE", "CHILD_REFERENCE", "LINE_TYPE", "FICHE_TYPE", "MEET_AMNT", "MAIN_MEET_AMNT", "ORD_PERIOD",
                 "ITEM_CODE", "MAIN_ITEM_CODE", "U_EDIT", "MAIN_U_EDIT", "ARP_CODE", "PARENTTYPE", "DET_LINE") },
             { Nesne.SatinAlmaSiparisi, K("DATE", "DOC_NUMBER", "PROJECT_CODE", "OHP_CODE", "PAYMENT_CODE", "SOURCE_WH", "ORDER_STATUS", "CANCELLED") },
@@ -72,7 +72,9 @@ namespace LogoYardimcisi
             { Nesne.SatisTeklifi, K("TYPE", "MASTER_CODE", "QUANTITY", "PRICE", "EDT_CURR", "EDT_PRICE", "TRCURR", "TRRATE", "VAT", "UEDIT", "DUEDATE", "LINEEXP",
                 "DISCPER", "PROJECT_CODE", "STATUS", "ORDEREDAMOUNT") },
             { Nesne.SatisSiparisi, K("TYPE", "MASTER_CODE", "QUANTITY", "PRICE", "EDT_CURR", "CURR_TRANSACTIN", "EDT_PRICE", "RC_XRATE", "DISCOUNT_RATE", "VAT_RATE",
-                "UNIT_CODE", "DUE_DATE", "ORG_DUE_DATE", "TRANS_DESCRIPTION", "PROJECT_CODE", "OFFERREF", "OFFTRANSREF") },
+                "UNIT_CODE", "DUE_DATE", "ORG_DUE_DATE", "TRANS_DESCRIPTION", "PROJECT_CODE", "OFFERREF", "OFFTRANSREF",
+                // 4172-4: düzenleme ve satır kapatma (satın almadaki adlar; satış siparişinde DOĞRULANMADI).
+                "ORDER_CLOSED", "UNIT_CONV1", "UNIT_CONV2", "SOURCE_WH", "TOTAL", "VAT_BASE", "VAT_AMOUNT") },
             { Nesne.SatinAlmaSiparisi, K("TYPE", "MASTER_CODE", "QUANTITY", "PRICE", "EDT_PRICE", "EDT_CURR", "RC_XRATE", "VAT_RATE", "UNIT_CODE", "UNIT_CONV1",
                 "UNIT_CONV2", "DUE_DATE", "ORG_DUE_DATE", "TRANS_DESCRIPTION", "PROJECT_CODE", "OHP_CODE1", "SOURCE_WH", "ORDER_CLOSED", "CANCELLED", "DEM_PEGGED_AMNT",
                 "TOTAL", "VAT_BASE", "VAT_AMOUNT") },
@@ -483,7 +485,7 @@ namespace LogoYardimcisi
             if (baslik.Var("ORDER_STATUS")) f.Durum = I(baslik.Deger("ORDER_STATUS"));
             if (baslik.Var("STATUS")) f.Durum = I(baslik.Deger("STATUS"));
             if (baslik.Var("CANCELLED")) f.Iptal = I(baslik.Deger("CANCELLED")) == 1;
-            var siparis = nesne == Nesne.SatinAlmaSiparisi;
+            var siparis = nesne == Nesne.SatinAlmaSiparisi || nesne == Nesne.SatisSiparisi;
             if (siparis && baslik.Var("DATE")) f.Tarih = LogoTarihi(baslik.Deger("DATE"));
             foreach (var x in f.Satirlar)
             {
@@ -493,6 +495,7 @@ namespace LogoYardimcisi
                 if (a.Var("QUANTITY")) x.Miktar = D(a.Deger("QUANTITY"));
                 if (a.Var("MASTER_CODE")) x.Kod = (string)a.Deger("MASTER_CODE");
                 if (a.Var("ORDEREDAMOUNT")) x.SipariseDonen = D(a.Deger("ORDEREDAMOUNT"));
+                if (nesne == Nesne.SatisTeklifi && a.Var("PRICE")) x.Fiyat = D(a.Deger("PRICE"));
                 if (siparis) SiparisSatiriYaz(x, Alanlardan(a));
             }
             foreach (var a in yeniSatirlar)

@@ -336,6 +336,11 @@ export const LOGO_AYARLARI = {
     baslik: 'Logo: ödeme planı, masraf merkezi, proje, kur okuması',
     aciklama: 'Açıkken formlardaki seçim listeleri ve günün kurları Logo\'dan okunur. "Logo bağlantısı" da açık olmalı.',
   },
+  'logo.sozluk-sikligi': {
+    modul: 'logo', tur: 'secim', varsayilan: '60dk', secenekler: siklikSecenekleri(['elle', '60dk', 'gunluk']),
+    baslik: 'Logo: seçim listeleri okuma sıklığı',
+    aciklama: 'Ödeme planı, masraf merkezi, döviz ve proje listelerinin Logo\'dan ne sıklıkla okunacağı; kur günde bir okunur. "Şimdi oku" hemen okur.',
+  },
   // 4172 (EK 1): her yeni Logo okuması ve gönderimi kendi anahtarıyla, kapalı gelir. Kod dilimi gelene kadar Hazırlık'ta "kodda yok" görünür.
   'logo.satis-siparisi-okumasi': {
     modul: 'logo',
