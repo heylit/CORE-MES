@@ -6,7 +6,8 @@ import { TopluGiris } from './Parcalar.tsx';
 import { DurusPenceresi, HataliPenceresi, VardiyaPenceresi, hataliIstegi, type HataliGirdisi } from './Pencereler.tsx';
 import type { VardiyaOzeti } from './kurallar.ts';
 
-afterEach(() => { cleanup(); });
+// 4166: HataliPenceresi son nedeni (lastScrap) yerel depodan önseçer; bir testin seçimi ötekine taşınmasın.
+afterEach(() => { cleanup(); window.localStorage.clear(); });
 
 const ozet = (ek: Partial<VardiyaOzeti>): VardiyaOzeti => ({
   title: 'Vardiya özeti', machine: 'ORN-1', good: 0, scrap: 0, best: '—', std: 60, mOk: 0, mNok: 0,
