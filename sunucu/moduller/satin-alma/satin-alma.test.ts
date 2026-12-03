@@ -4022,10 +4022,12 @@ describe('satin-alma sürüm 6 (gerçek PostgreSQL)', () => {
     const t = tamam<Talep>(await istek(c.talep, 'POST', '/satin-alma-talepleri/ac', yeniTalep()));
     const yol = `/satin-alma-talepleri/${t.id}`;
     const sec = (cerez: string, govde: object) => istek(cerez, 'POST', `${yol}/cizim-sec`, govde);
-    // Seçici: talep eden yayındakini bulur, taslağı bulmaz; çizim okuma işlemi olmayan satın alma rolü 404 alır (yetki modeli değişmez).
+    // Seçici: talep eden yayındakini bulur, taslağı bulmaz. Satın alma rolü 4184-2 madde 2 a ile Çizim Merkezi'ni okur (3571 a daraldı);
+    // o da yalnız yayındakini bulur.
     const bulunan = tamam<CizimSeciciCevabi>(await istek(c.talep, 'GET', '/satin-alma-cizim-secici/cizimler?ara=ORN-CZ-3571')).bulunan;
     assert.deepEqual(bulunan.map((x) => [x.belgeId, x.pdf]), [[b1.id, true]]);
-    assert.equal((await istek(c.sa, 'GET', '/satin-alma-cizim-secici/cizimler')).statusCode, 404);
+    const saBulunan = tamam<CizimSeciciCevabi>(await istek(c.sa, 'GET', '/satin-alma-cizim-secici/cizimler?ara=ORN-CZ-3571')).bulunan;
+    assert.deepEqual(saBulunan.map((x) => [x.belgeId, x.pdf]), [[b1.id, true]]);
     assert.equal((await istek(c.operator, 'GET', '/satin-alma-cizim-secici/cizimler')).statusCode, 403, 'çizim yazamayan');
     const klasorler = tamam<SeciciKlasorlerCevabi>(await istek(c.talep, 'GET', '/satin-alma-cizim-secici/klasorler')).klasorler;
     assert.deepEqual(klasorler.filter((k) => k.ad.endsWith('3571')).map((k) => [k.ad, k.dar]), [['ORN-Ortak 3571', true]]);
@@ -4050,23 +4052,22 @@ describe('satin-alma sürüm 6 (gerçek PostgreSQL)', () => {
     const acilis = tamam<AcilisCevabi>(await istek(c.sa, 'GET', '/satin-alma-acilis')).talepler;
     assert.equal(acilis.find((x) => x.id === t.id)?.cizimSayisi, 2);
 
-    // Yeni revizyon yayınlanınca talebin çizimlerini gören herkes görür: satın alma rolü Çizim Merkezi'ni okumaz ama belge bu talebe
-    // bağlıdır (karar 3571 a); seçicide merkez yine kapalıdır.
+    // Yeni revizyon yayınlanınca talebin çizimlerini gören herkes görür (karar 3571 a); satın alma seçicide yeni revizyonu da bulur (4184-2 madde 2 a).
     const yb = tamam<Belge>(await istek(c.yonetici, 'POST', `/cizimler/${b1.id}/revizyon-ekle`, { ozet: (await belgeYukle(c.yonetici)).ozet, dosyaAdi: 'orn-b.pdf', surum: (tamam<Belge>(await istek(c.yonetici, 'GET', `/cizimler/${b1.id}`))).surum }));
     const rev2 = yb.revizyonlar.find((r) => r.durum === 'taslak')!.id;
     tamam(await istek(c.yonetici, 'POST', `/cizimler/${b1.id}/revizyonlar/${rev2}/yayinla`, { surum: yb.surum }));
     const merkezSatiri = (l: Liste) => l.cizimler.find((x) => x.kaynak.tur === 'cizim-merkezi')!.kaynak as Extract<TalepCizimi['kaynak'], { tur: 'cizim-merkezi' }>;
     assert.equal(merkezSatiri(tamam<Liste>(await istek(c.talep, 'GET', `${yol}/cizimler`))).yeniRevizyon?.revizyonId, rev2);
     assert.equal(merkezSatiri(tamam<Liste>(await istek(c.sa, 'GET', `${yol}/cizimler`))).yeniRevizyon?.revizyonId, rev2);
-    assert.equal((await istek(c.sa, 'GET', '/satin-alma-cizim-secici/cizimler?ara=ORN-CZ-3571')).statusCode, 404, 'rol değişmedi');
-    assert.equal((await istek(c.sa, 'POST', `${yol}/cizim-sec`, { kaynak: 'cizim-merkezi', belgeId: b1.id, revizyonId: rev2 })).statusCode, 404, 'bağlı olmayan revizyonu seçemez');
+    assert.deepEqual(tamam<CizimSeciciCevabi>(await istek(c.sa, 'GET', '/satin-alma-cizim-secici/cizimler?ara=ORN-CZ-3571')).bulunan.map((x) => x.belgeId), [b1.id]);
+    assert.equal((await istek(c.sa, 'POST', `${yol}/cizim-sec`, { kaynak: 'cizim-merkezi', belgeId: taslak.id, revizyonId: taslak.revizyonlar[0]!.id })).statusCode, 404, 'okuyan satın alma da taslağı seçemez');
 
     // K-c: teklif isteğinden sonra talepten gelen çizim kaldırılmaz; güncelleme yenisini ekler, eskisini bırakır.
     await teklifIste(t);
     const ozetCm = l1.cizimler.find((x) => x.kaynak.tur === 'cizim-merkezi')!.ozet;
     const kaldirma = await istek(c.yonetici, 'POST', `${yol}/cizimler/${ozetCm}/kaldir`);
     assert.equal(kaldirma.statusCode, 422, kaldirma.body);
-    // Güncellemeyi Çizim Merkezi'ni okumayan satın alma yapar (karar 3571 a).
+    // Güncellemeyi satın alma yapar (karar 3571 a).
     const g = tamam<Liste>(await istek(c.sa, 'POST', `${yol}/cizimler/${ozetCm}/guncelle`));
     assert.deepEqual(g.cizimler.filter((x) => x.kaynak.tur === 'cizim-merkezi').map((x) => [(x.kaynak as { revizyonId: number }).revizyonId, x.talepten, x.kaldirmaReddi !== null]),
       [[rev1, true, true], [rev2, false, false]]);
