@@ -1,0 +1,37 @@
+using System.Collections.Generic;
+using System.Linq;
+
+namespace LogoYardimcisi
+{
+    // YALNIZ TEST: 4172-6 belge içeriği. Talep fişleri sahte Logo'daki fişlerden, irsaliye ve fatura testte konan içeriklerden okunur.
+    public sealed partial class SahteLogo : IBelgeIcerigiOkuma
+    {
+        public List<BelgeIcerigi> Icerikler = new List<BelgeIcerigi>();
+
+        public BelgeIcerigi BelgeIcerigiOku(string tur, int kayit)
+        {
+            if (tur != "talep") return Icerikler.FirstOrDefault(x => x.Tur == tur && x.Ref == kayit);
+            var f = Fisler.FirstOrDefault(x => x.Nesne == Nesne.TalepFisi && x.Ref == kayit);
+            if (f == null) return null;
+            var b = new BelgeIcerigi();
+            b.Tur = tur;
+            b.Ref = f.Ref;
+            b.No = f.No;
+            b.Tarih = f.Tarih;
+            b.Durum = f.Durum;
+            string p;
+            b.ProjeKod = TalepProjeleri.TryGetValue(f.Ref, out p) ? p : null;
+            foreach (var s in f.Satirlar.OrderBy(x => x.Ref))
+            {
+                var x = new BelgeIcerikSatiri();
+                x.Ref = s.Ref;
+                x.Kod = s.Kod;
+                x.Miktar = s.Miktar;
+                x.Karsilanan = s.Karsilanan;
+                x.Durum = s.Durum;
+                b.Satirlar.Add(x);
+            }
+            return b;
+        }
+    }
+}

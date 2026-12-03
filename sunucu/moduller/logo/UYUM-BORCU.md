@@ -122,5 +122,5 @@ Her madde: kural / istisna / nerede / nasıl uyumlanır. İşaretler: DOĞRULAND
 - [bağlama] 4172-5 satın alma siparişi okuması (`satin-alma-siparisi.ts`: liste, cariye göre, malzeme geçmişi) çağıransız; "Logo'da açılmış siparişi
   CORE'a alma" ana kartıyla bağlanır. Durum yazması (`satinAlmaDurumuYaz`, ORDER_STATUS 1/4) da çağıransız: bugün aynı alan "Siparişi Logo'da beklet /
   serbest bırak" ile UpdateRich üstünden gidiyor (kurallar.ts SIPARIS_BEKLETME_DURUMLARI); onay tetiği satın alma modülünün kararıdır.
-- [ölçüm] 4172-3/5 yardımcı alanları gerçek Logo'da ölçülmedi (`Sorgular.TalepDogrulanmadi`, `SatinAlmaDogrulanmadi`;
+- [ölçüm] 4172-3/5/6 yardımcı alanları gerçek Logo'da ölçülmedi (`Sorgular.TalepDogrulanmadi`, `SatinAlmaDogrulanmadi`, `BelgeIcerigiDogrulanmadi`;
   ölçüm adımları teslim FARK.md'sinde).

@@ -1644,8 +1644,8 @@ export const LOGO_AKISLARI: readonly LogoAkisTanimi[] = [
     aciklama: 'Logo\'daki satın alma siparişleri listelenir; cariye ve malzemeye göre geçmiş siparişler okunur.' },
   { anahtar: 'siparis-onay', yon: 'tmi-logo', baslik: 'Satın alma siparişi onayı', kaynak: 'baglanmadi', ayarlar: ['logo.siparis-onay-gonderimi', 'logo.satin-alma-gonderimi'], ayarKosulu: 'hepsi', belgeTurleri: [],
     aciklama: 'CORE\'da onaylanan satın alma siparişi Logo\'da da onaylı olur.' },
-  { anahtar: 'belge-icerigi', yon: 'logo-tmi', baslik: 'Belge içeriği (talep, irsaliye, fatura)', kaynak: 'kodda-yok', ayarlar: ['logo.belge-icerigi-okumasi'], belgeTurleri: [],
-    aciklama: 'Belge aramasında "İçeriği gör" belgenin başlık ve satırlarını okur; Logo\'ya yazılmaz.' },
+  { anahtar: 'belge-icerigi', yon: 'logo-tmi', baslik: 'Belge içeriği', kaynak: 'bagli', ayarlar: ['logo.belge-icerigi-okumasi'], belgeTurleri: [],
+    aciklama: 'Logo\'da ara penceresinde "İçeriği gör" talep, sipariş, teklif, irsaliye ve faturanın başlık ve satırlarını okur; tutarlar yalnız fiyat görebilene. Logo\'ya yazılmaz.' },
   { anahtar: 'malzeme-anlik', yon: 'logo-tmi', baslik: 'Malzeme birim ve stok okuması', kaynak: 'kodda-yok', ayarlar: ['logo.malzeme-anlik-okumasi'], belgeTurleri: [],
     aciklama: 'Malzeme kartının "Logo\'da" bölümünde birim seti satırları ve ambar başına stok anlık okunur.' },
 ];

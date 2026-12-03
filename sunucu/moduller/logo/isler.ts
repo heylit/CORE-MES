@@ -16,6 +16,8 @@ import {
 import { emirlerinMalzemeFisleri, logoIcinMalzemeFisleri, malzemeFisiDegisiklikleri } from '../stok/disari.ts';
 import { emirlerinProjeleri } from '../uretim-emirleri/disari.ts';
 import { disDuzeltmeAcik, ortamKoprusu } from './baglanti.ts';
+import { belgeIcerigiOku } from './belge-icerigi.ts';
+import type { LogoBelgeIcerigiCevabi, LogoBelgeIcerikTuru } from '#paylasilan/sozlesme/logo-belge-icerigi.ts';
 import { disDuzeltmeTuru, disSiparisOku } from './dis-siparis.ts';
 import type { DisDuzeltmeOrtami } from './dis-siparis.ts';
 import type { KopruIstemcisi } from './kopru.ts';
@@ -277,6 +279,9 @@ export const logodaMalzemeAra = (vt: TxAcan, kisiId: number, metin: string): Pro
 export const logodaBelgeAra = (
   vt: TxAcan, tur: LogoBelgeAramaTuru, metin: string, fiyatGorunur: boolean, a: { kisiId?: number; belge?: number } = {},
 ): Promise<LogoBelgeAramaCevabi> => sirali(() => logoBelgeAra(vt, ortamKoprusu, tur, metin, fiyatGorunur, a));
+// 4172-6: belge içeriği; köprüye zamanlanmış işlerle aynı sıradan gider. Uç transaction dışında çağırır.
+export const logodanBelgeIcerigi = (vt: TxAcan, tur: LogoBelgeIcerikTuru, ref: number, fiyatGorunur: boolean): Promise<LogoBelgeIcerigiCevabi> =>
+  sirali(() => belgeIcerigiOku(vt, ortamKoprusu, tur, ref, fiyatGorunur));
 // 3626: sonucu bilinmeyen belgeyi gönderme öncesi Logo'da arama; köprüye zamanlanmış işlerle aynı sıradan gider. Uç transaction dışında çağırır.
 export const logodaBelgeKontrol = (vt: TxAcan, kisiId: number, g: KontrolIstegi): Promise<LogoBelirsizKontrolCevabi> => sirali(() => logoKontrol(vt, ortamKoprusu, kisiId, g));
 // 3626: onayda göndermeden hemen önce yeniden arama (köprüye tek GET); POST transaction içinde çalışır, sıradan gider.
