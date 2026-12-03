@@ -304,3 +304,22 @@ tr:has(.tc-od-secili) > td { background: color-mix(in srgb, var(--hazard) 16%, t
 .tc-od-tur-alanlari { display: flex; flex-direction: column; gap: var(--b-1); margin: 0; padding: var(--b-2) var(--b-3); border: 1px solid var(--edge); border-radius: var(--yari-1); }
 .tc-od-tur-alanlari legend { padding: 0 var(--b-1); color: var(--muted); font-size: var(--yazi-xs); }
 .tc-od-tur-alani { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--b-2); }
+
+/* 4188: türün alan sütunları 1280'de yana kaydırmadan sığsın. Alanı dolu dosyası olan listede ağaç düğmeye döner (önizleme açıkken
+   olduğu gibi), işlem düğmeleri kare kalır, ad daha erken kısalır; yer yetmezse önce Yükleyen ve Boyut, sonra Sürüm gizlenir
+   (üçü de önizleme panelinde yazılı). Dar listede (kart düzeni) bunlar uygulanmaz. */
+@container od-sayfa (max-width: 1399px) {
+  .tc-od-izgara:has(.tc-od-dosya-liste[data-alanli]) { grid-template-columns: minmax(0, 1fr); }
+  .tc-od-izgara:has(.tc-od-dosya-liste[data-alanli]) > .tc-od-agac-kart:not(.tc-od-acik) { display: none; }
+  .tc-od-izgara:has(.tc-od-dosya-liste[data-alanli]) .tc-od-agac-ac { display: inline-flex; }
+}
+@container od-liste (min-width: 640px) {
+  .tc-od-dosya-liste[data-alanli] .tc-od-satir-is .tc-dugme { min-width: var(--dugme-boy); padding: 0; }
+  .tc-od-dosya-liste[data-alanli] .tc-od-ad { max-width: calc(var(--acilir-encok) * .5); }
+}
+@container od-liste (min-width: 640px) and (max-width: 1319px) {
+  .tc-od-dosya-liste[data-alanli] :is([data-sutun="yukleyen"], [data-sutun="boyut"]) { display: none; }
+}
+@container od-liste (min-width: 640px) and (max-width: 1099px) {
+  .tc-od-dosya-liste[data-alanli] [data-sutun="surum"] { display: none; }
+}
