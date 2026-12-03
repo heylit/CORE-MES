@@ -1,13 +1,19 @@
 import { useEffect, useRef, useState } from 'react';
 import type { PDFDocumentProxy } from 'pdfjs-dist/legacy/build/pdf.mjs';
 import { Dugme, DurumKutusu } from '../../../ortak/arayuz/index.ts';
+import type { KatmanOgesi } from '#paylasilan/sozlesme/belge-merkezi-katman.ts';
+import { isaretleriCiz, ortuleriCiz } from '../../../ortak/cizim/isaret/katman.ts';
 import { pdfAc, sayfaCiz } from './pdf.ts';
 
 const YAKINLIKLAR = [0.5, 0.75, 1, 1.5, 2, 3] as const;
 
-export function PdfGoruntu({ veri }: { veri: Uint8Array }) {
+// 4184: `katmanOgeleri` görünen katmanların öğeleridir; kökün üstünde iki saydam tuvalde çizilir (alt: örtü, üst: işaret). Kök dosya değişmez.
+export function PdfGoruntu({ veri, katmanOgeleri = [] }: { veri: Uint8Array; katmanOgeleri?: readonly KatmanOgesi[] }) {
   const kap = useRef<HTMLDivElement>(null);
   const tuval = useRef<HTMLCanvasElement>(null);
+  const ortuTuvali = useRef<HTMLCanvasElement>(null);
+  const isaretTuvali = useRef<HTMLCanvasElement>(null);
+  const [cizildi, cizildiYaz] = useState(0);
   const [belge, belgeYaz] = useState<PDFDocumentProxy | null>(null);
   const [sayfa, sayfaYaz] = useState(1);
   const [yakinlik, yakinlikYaz] = useState(2);
@@ -30,8 +36,29 @@ export function PdfGoruntu({ veri }: { veri: Uint8Array }) {
     const t = tuval.current;
     const k = kap.current;
     if (!belge || !t || !k) return;
-    sayfaCiz(belge, sayfa, t, Math.max(240, k.clientWidth), YAKINLIKLAR[yakinlik] ?? 1).catch(() => { hataYaz('Sayfa çizilemedi.'); });
+    sayfaCiz(belge, sayfa, t, Math.max(240, k.clientWidth), YAKINLIKLAR[yakinlik] ?? 1).then(
+      (tamam) => { if (tamam) cizildiYaz((n) => n + 1); },
+      () => { hataYaz('Sayfa çizilemedi.'); },
+    );
   }, [belge, sayfa, yakinlik]);
+
+  useEffect(() => {
+    const t = tuval.current;
+    const o = ortuTuvali.current?.getContext('2d');
+    const i = isaretTuvali.current?.getContext('2d');
+    if (!belge || !t || !o || !i || cizildi === 0) return;
+    let iptal = false;
+    void belge.getPage(sayfa).then((s) => {
+      if (iptal) return;
+      for (const c of [o, i]) { c.canvas.width = t.width; c.canvas.height = t.height; c.canvas.style.setProperty('--tuval-en', t.style.getPropertyValue('--tuval-en')); }
+      // Öğe koordinatı sayfanın 1 ölçekli görünüm noktasıdır; tuvalin piksel ölçeği sayfa genişliğine bölünerek bulunur.
+      const olcek = t.width / s.getViewport({ scale: 1 }).width;
+      const buSayfa = katmanOgeleri.filter((x) => x.sayfa === sayfa).map((x) => x.oge);
+      ortuleriCiz(o, olcek, buSayfa.flatMap((x) => (x.tur === 'ortu' ? [x] : [])));
+      isaretleriCiz(i, olcek, buSayfa.flatMap((x) => (x.tur === 'ortu' ? [] : [x])), null);
+    });
+    return () => { iptal = true; };
+  }, [belge, sayfa, cizildi, katmanOgeleri]);
 
   const sayfaSayisi = belge?.numPages ?? 0;
   return (
@@ -47,7 +74,11 @@ export function PdfGoruntu({ veri }: { veri: Uint8Array }) {
         </div>
       )}
       <div ref={kap} className="tc-cz-pdf-kap">
-        <canvas ref={tuval} className="tc-cz-pdf-tuval" aria-label={`PDF sayfa ${sayfa}`} />
+        <div className="tc-cz-pdf-yigin">
+          <canvas ref={tuval} className="tc-cz-pdf-tuval" aria-label={`PDF sayfa ${sayfa}`} />
+          <canvas ref={ortuTuvali} className="tc-cz-pdf-tuval tc-cz-pdf-katman" aria-hidden="true" />
+          <canvas ref={isaretTuvali} className="tc-cz-pdf-tuval tc-cz-pdf-katman" aria-hidden="true" />
+        </div>
       </div>
       {!belge && !hata && <DurumKutusu durum="yukleniyor" mesaj="PDF açılıyor" />}
       {hata && <DurumKutusu durum="hata" mesaj={hata} />}

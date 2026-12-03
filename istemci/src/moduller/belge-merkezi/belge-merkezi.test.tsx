@@ -597,8 +597,9 @@ describe('cizimler aynı dosya uyarısı (3468-1)', () => {
     }));
     return cagrilar;
   }
-  const dosya = () => Object.assign(new File(['%PDF-1.7 deneme'], 'ORN-flans.pdf', { type: 'application/pdf' }), {
-    arrayBuffer: async () => new TextEncoder().encode('%PDF-1.7 deneme').buffer,
+  // Başka testler File.prototype.arrayBuffer'ı yazılamaz tanımlar; Object.assign sıraya göre düşer, tanım her sırada çalışır.
+  const dosya = () => Object.defineProperty(new File(['%PDF-1.7 deneme'], 'ORN-flans.pdf', { type: 'application/pdf' }), 'arrayBuffer', {
+    configurable: true, value: async () => new TextEncoder().encode('%PDF-1.7 deneme').buffer,
   });
   async function revizyonYukle() {
     ac('/cizimler/belge/7');

@@ -1,0 +1,36 @@
+/* 4184: kök dosya üstündeki katmanların paneli (yerleşim A). */
+.tc-katman { display: flex; flex-direction: column; gap: var(--b-2); min-inline-size: 0; }
+.tc-katman-kip { display: flex; border: var(--cizgi-ince) solid var(--edge2); border-radius: var(--yari-1); overflow: hidden; }
+.tc-katman-kip-dugme {
+  flex: 1; min-block-size: var(--dugme-boy); padding: var(--b-1) var(--b-2); border: 0; background: transparent;
+  color: var(--muted); font: inherit; font-size: var(--yazi-xs); cursor: pointer;
+}
+.tc-katman-kip-dugme + .tc-katman-kip-dugme { border-inline-start: var(--cizgi-ince) solid var(--edge2); }
+.tc-katman-kip-secili { background: var(--secili-zemin); color: var(--secili-yazi); font-weight: 600; }
+.tc-katman-kip-dugme:focus-visible { outline: 3px solid var(--hazard); outline-offset: -3px; }
+.tc-katman-liste { list-style: none; margin: 0; padding: 0; }
+.tc-katman-satir { display: flex; align-items: center; gap: var(--b-2); padding-block: var(--b-2); min-block-size: var(--dokunma); }
+.tc-katman-satir + .tc-katman-satir { border-block-start: var(--cizgi-ince) solid var(--edge); }
+.tc-katman-serit { flex: none; inline-size: var(--b-2); align-self: stretch; border-radius: var(--b-1); }
+.tc-katman-serit-kok { background: var(--bp); }
+.tc-katman-renk-done { background: var(--done); }
+.tc-katman-renk-stop { background: var(--stop); }
+.tc-katman-renk-hold { background: var(--hold); }
+.tc-katman-renk-run { background: var(--run); }
+.tc-katman-renk-cmm { background: var(--cmm); }
+.tc-katman-renk-grafik { background: var(--grafik); }
+.tc-katman-ad { flex: 1; min-inline-size: 0; display: flex; flex-direction: column; }
+.tc-katman-ad b { font-size: var(--yazi-s); overflow-wrap: anywhere; }
+.tc-katman-ad small { font-size: var(--yazi-xs); color: var(--muted); }
+.tc-katman-kapali .tc-katman-ad, .tc-katman-kapali .tc-katman-serit { opacity: 0.5; }
+.tc-katman-goz[aria-pressed='false'] { color: var(--faint); border-style: dashed; }
+.tc-katman-kilit { display: grid; place-items: center; inline-size: var(--dugme-boy); color: var(--muted); }
+.tc-katman-eylem { display: flex; flex-wrap: wrap; gap: var(--b-2); }
+.tc-katman-not { margin: 0; font-size: var(--yazi-xs); color: var(--muted); }
+/* Dar ekranda ve büyük yazıda ad tam satırı alır; "Yalnız bu" ve göz alt satırda sağa yaslanır (ad kelime ortasından bölünmez). */
+@media (max-width: 479px) {
+  .tc-katman-satir { flex-wrap: wrap; }
+  .tc-katman-ad { flex-basis: 70%; }
+  .tc-katman-ad b { overflow-wrap: break-word; }
+  .tc-katman-yalniz { margin-inline-start: auto; }
+}

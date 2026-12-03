@@ -1,4 +1,4 @@
-import { Suspense, lazy, useState } from 'react';
+import { Suspense, lazy, useState, type ReactNode } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import type { Bag, BelgeAyrintisi, BelgeSilmeCevabi, Kullanim, Revizyon } from '#paylasilan/sozlesme/belge-merkezi.ts';
@@ -15,6 +15,7 @@ import { useKomut, useYetki } from './komut.ts';
 import { useMenuSayaclari } from './menu-sayaclari.ts';
 import { onizlemeTuruMu } from './onizleme-kurallari.ts';
 import { useOnizleme } from './onizleme-akisi.ts';
+import { KatmanKarti, useKatmanlar } from './goruntu/Katmanlar.tsx';
 import './belge-merkezi.css';
 
 // pdf.js, three ve STEP okuyucusu yalnız belge açılınca iner.
@@ -154,6 +155,32 @@ function IndirDugmesi({ belgeId, r }: { belgeId: number; r: Revizyon }) {
   );
 }
 
+// 4184 (yerleşim A): görüntü solda, katman paneli yan sütunun başında. Katman yalnız yayına girmiş PDF revizyonundadır.
+function KatmanliDuzen({ belgeId, gosterilen, children }: { belgeId: number; gosterilen: Revizyon | null; children: ReactNode }) {
+  const katmanli = gosterilen !== null && gosterilen.dosyaTuru === 'pdf' && gosterilen.durum !== 'taslak';
+  const k = useKatmanlar(belgeId, gosterilen?.id ?? 0, katmanli);
+  return (
+    <div className="tc-cz-duzen">
+      <Kart baslik={gosterilen ? `${revizyonAdi(gosterilen)} · ${gosterilen.dosyaAdi}` : 'Görüntü'}>
+        {gosterilen
+          ? (
+            <Suspense fallback={<DurumKutusu durum="yukleniyor" mesaj="Görüntüleyici açılıyor" />}>
+              <Goruntuleyici
+                key={gosterilen.id} belgeId={belgeId} revizyonId={gosterilen.id} tur={gosterilen.dosyaTuru} ad={gosterilen.dosyaAdi}
+                katmanOgeleri={katmanli ? k.ogeler : undefined}
+              />
+            </Suspense>
+          )
+          : <DurumKutusu durum="bos" mesaj="Revizyon yok" />}
+      </Kart>
+      <div className="tc-cz-yan">
+        {katmanli && gosterilen && <Kart baslik="Katmanlar"><KatmanKarti kokAdi={`Kök · ${revizyonAdi(gosterilen)}`} k={k} /></Kart>}
+        {children}
+      </div>
+    </div>
+  );
+}
+
 export function BelgeSayfasi() {
   const { id: ham } = useParams();
   const id = Number(ham);
@@ -217,18 +244,7 @@ export function BelgeSayfasi() {
       )}
       {yazar && !yalnizTaslak && <p className="tc-cz-ipucu tc-cz-simgeli"><Simge ad="help" /><span>Yayınlanmış belge silinmez; izlenebilirlik kaydıdır. Kullanımdan kaldırmak için arşivleyin.</span></p>}
 
-      <div className="tc-cz-duzen">
-        <Kart baslik={gosterilen ? `${revizyonAdi(gosterilen)} · ${gosterilen.dosyaAdi}` : 'Görüntü'}>
-          {gosterilen
-            ? (
-              <Suspense fallback={<DurumKutusu durum="yukleniyor" mesaj="Görüntüleyici açılıyor" />}>
-                <Goruntuleyici key={gosterilen.id} belgeId={belge.id} revizyonId={gosterilen.id} tur={gosterilen.dosyaTuru} ad={gosterilen.dosyaAdi} />
-              </Suspense>
-            )
-            : <DurumKutusu durum="bos" mesaj="Revizyon yok" />}
-        </Kart>
-
-        <div className="tc-cz-yan">
+      <KatmanliDuzen belgeId={belge.id} gosterilen={gosterilen ?? null}>
           <Kart baslik="Bilgi">
             <dl className="tc-cz-liste">
               <dt>Açıklama</dt><dd>{belge.aciklama ?? 'yok'}</dd>
@@ -305,8 +321,7 @@ export function BelgeSayfasi() {
                 </ul>
               )}
           </Kart>
-        </div>
-      </div>
+      </KatmanliDuzen>
 
       {acik === 'duzenle' && <BelgeDuzenle belge={belge} kapat={kapat} />}
       {acik === 'belgeSil' && <BelgeSil belge={belge} kapat={kapat} />}

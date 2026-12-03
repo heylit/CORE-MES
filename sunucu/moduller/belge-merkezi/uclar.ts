@@ -8,6 +8,7 @@ import {
 } from '#paylasilan/sozlesme/belge-merkezi.ts';
 import { ayniDosyaCevabi, ayniDosyaSorgusu } from '#paylasilan/sozlesme/dosya.ts';
 import { AYNI_DOSYA_YETKISI, ayniDosyaYerleri } from './ayni-dosya.ts';
+import { katmanUclari } from './katman/uclar.ts';
 import * as servis from './servis.ts';
 
 // Sayfası olan rol okur; `belge-merkezi.oku` sayfasız okuma için ayrı verilebilir (başka ekranda belge gösteren rol).
@@ -268,4 +269,6 @@ export const uclar = [
     isle: ({ db, kullanici, parametre, govde, denetimEki }) =>
       servis.malzemeOnizlemesiYaz(db, kullanici, parametre.no, parametre.id, parametre.revizyonId, govde, denetimEki),
   }),
+  // 4184: kök revizyonun katmanları.
+  ...katmanUclari,
 ];
