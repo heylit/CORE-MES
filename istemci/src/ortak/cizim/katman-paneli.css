@@ -27,3 +27,10 @@
 .tc-katman-kilit { display: grid; place-items: center; inline-size: var(--dugme-boy); color: var(--muted); }
 .tc-katman-eylem { display: flex; flex-wrap: wrap; gap: var(--b-2); }
 .tc-katman-not { margin: 0; font-size: var(--yazi-xs); color: var(--muted); }
+/* Dar ekranda ve büyük yazıda ad tam satırı alır; "Yalnız bu" ve göz alt satırda sağa yaslanır (ad kelime ortasından bölünmez). */
+@media (max-width: 479px) {
+  .tc-katman-satir { flex-wrap: wrap; }
+  .tc-katman-ad { flex-basis: 70%; }
+  .tc-katman-ad b { overflow-wrap: break-word; }
+  .tc-katman-yalniz { margin-inline-start: auto; }
+}
