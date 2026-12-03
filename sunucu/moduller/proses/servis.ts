@@ -8,7 +8,7 @@ import { pfmeaYayinCevabi } from '#paylasilan/sozlesme/proses.ts';
 import type { ncProgramEkleGovdesi, ncProgramKaydetGovdesi, ncProgramOnRotaBaglaGovdesi, pfmeaApGovdesi, pfmeaKaydetGovdesi, pfmeaPlanlamaGovdesi, pfmeaYapiGovdesi } from '#paylasilan/sozlesme/proses.ts';
 import { VARSAYILAN_AP_KURALLARI } from '#paylasilan/pfmea.ts';
 import type {
-  OnRotaAktarCevabi, OnRotaAktarimCevabi, OnRotaCevabi, OnRotaListeCevabi, OnRotaSecenekleriCevabi, OnRotaYazmaCevabi, onRotaEkleGovdesi, onRotaKaydetGovdesi,
+  OnRotaAktarCevabi, OnRotaAktarimCevabi, OnRotaCevabi, OnRotaListeCevabi, OnRotaMaddeleriCevabi, OnRotaSecenekleriCevabi, OnRotaYazmaCevabi, onRotaEkleGovdesi, onRotaKaydetGovdesi, onRotaMaddeleriKaydetGovdesi,
 } from '#paylasilan/sozlesme/proses-on-rota.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
 import { malzemelerinParcaCizimleri } from '../belge-merkezi/disari.ts';
@@ -23,7 +23,7 @@ import {
 import { acikEmirler, malzemelerinAcikEmirleri } from '../uretim-emirleri/disari.ts';
 import {
   akisSayilari, apKurallariReddi, ncKimlikReddi, ncOnayReddi, ncOnayYeriReddi, onRotaBagReddi, onRotaNcReddi, ncYazimDurumu, pfmeaPanoOzeti, yayinEksikleri, YAYIN_EKSIK_ILETISI, pfmeaYapiReddi, zincirOgeReddi, ayniRevizyon, cizimHalkasi, eylemOnceligi, pfmeaReddi, gecerliProgramlar, ilkParcaHalkasi, kontrolHalkasi, ncHalkalari, operasyonlar, planKarakteristigi, plansizOperasyonlar, revizyonKoduGecerliMi,
-  revizyonListesi, revizyonSec, rotaHalkasi, zincir, zincirNolariVer, agacReddi, agacSirasi, aktarimGirdisi, aktarimReddi, onRotaIstasyonu, onRotaNcGerekir, onRotaOnayReddi, onRotaOzeti, onRotaReddi, onRotaYazimReddi,
+  revizyonListesi, revizyonSec, rotaHalkasi, zincir, zincirNolariVer, agacReddi, agacSirasi, aktarimGirdisi, aktarimReddi, onRotaIstasyonu, onRotaMaddeReddi, onRotaNcGerekir, onRotaOnayReddi, onRotaOzeti, onRotaReddi, onRotaYazimReddi,
 } from './kurallar.ts';
 import * as sorgular from './sorgular.ts';
 import type { OperasyonGirdisi } from './kurallar.ts';
@@ -771,4 +771,29 @@ export async function onRotaAktar(db: Db, kullanici: Kullanici, id: number, suru
   const y = await sorgular.onRotaAktarildi(db, id, surum, kullanici.id);
   if (y === null) throw eskiSurum();
   return { ...y, revizyonId: r.revizyonId, rotaId: r.rotaId };
+}
+
+/* ---------------- eBOM madde listesi (4187 a) ---------------- */
+
+export async function onRotaMaddeleriGetir(db: Db, id: number): Promise<OnRotaMaddeleriCevabi> {
+  const s = await sorgular.onRotaBul(db, id);
+  if (s === null) throw bulunamadi('Ön rota bulunamadı.');
+  return { id: s.id, surum: s.surum, durum: s.durum, maddeler: await sorgular.onRotaMaddeleri(db, id) };
+}
+
+// Bütün liste yazılır; arada başkası kaydettiyse 409. Ön rota kaydıyla aynı kural: onaylı taslağa döner, aktarılmış yazılmaz.
+export async function onRotaMaddeleriKaydet(
+  db: Db, kisiId: number, id: number, govde: ReturnType<typeof onRotaMaddeleriKaydetGovdesi.parse>,
+): Promise<OnRotaYazmaCevabi> {
+  const mevcut = await sorgular.onRotaBul(db, id, true);
+  if (mevcut === null) throw bulunamadi('Ön rota bulunamadı.');
+  if (mevcut.surum !== govde.surum) throw eskiSurum();
+  const durumRed = onRotaYazimReddi(mevcut.durum);
+  if (durumRed !== null) throw dogrulama(durumRed, 'durum');
+  const maddeRed = onRotaMaddeReddi(govde.maddeler);
+  if (maddeRed !== null) throw dogrulama(maddeRed, 'maddeler');
+  const s = await sorgular.onRotaSurumIlerlet(db, id, govde.surum, kisiId);
+  if (s === null) throw eskiSurum();
+  await sorgular.onRotaMaddeleriYaz(db, id, govde.maddeler);
+  return s;
 }

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import { PROSES_HALKALARI } from '#paylasilan/sozlesme/proses.ts';
 import {
+  onRotaMaddeReddi,
   akisSayilari, ayniRevizyon, cizimHalkasi, gecerliProgramlar, ilkParcaHalkasi, kontrolHalkasi, ncHalkalari, operasyonlar, planKarakteristigi, plansizOperasyonlar,
   ncOnayReddi, ncYazimDurumu, revizyonKoduGecerliMi, revizyonListesi, revizyonSec, rotaHalkasi, zincir, zincirNolariVer, onRotaIstasyonu, onRotaNcGerekir, onRotaOzeti, agacReddi, agacSirasi, aktarimGirdisi, aktarimReddi,
 } from './kurallar.ts';
@@ -235,5 +236,13 @@ describe('proses: rotaya aktarım (3958-6 b)', () => {
     ]);
     assert.deepEqual(g.bilesenler, [{ malzemeId: 9, miktar: 2 }]);
     assert.deepEqual(g.uyarilar, ['ORN conta: parça kartı yok, girdi olarak aktarılmaz.']);
+  });
+});
+
+describe('proses: eBOM madde listesi (4187 a)', () => {
+  test('madde numarası parça içinde tekildir; boş liste ve sırasız numaralar geçer', () => {
+    assert.equal(onRotaMaddeReddi([]), null);
+    assert.equal(onRotaMaddeReddi([{ maddeNo: 3 }, { maddeNo: 1 }, { maddeNo: 2 }]), null);
+    assert.equal(onRotaMaddeReddi([{ maddeNo: 1 }, { maddeNo: 2 }, { maddeNo: 1 }]), 'Madde numarası tekrar ediyor: 1.');
   });
 });

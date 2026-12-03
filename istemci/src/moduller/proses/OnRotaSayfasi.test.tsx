@@ -63,6 +63,7 @@ function sunucuKur(ayrinti: OnRotaCevabi = AYRINTI, aktarim: typeof AKTARIM = AK
       return json(200, yol.endsWith('/aktar') ? { id: 10, surum: 4, revizyonId: 50, rotaId: 5 } : { id: 10, surum: 3 });
     }
     if (yol === '/proses/on-rotalar/10/aktarim') return json(200, aktarim);
+    if (yol === '/proses/on-rotalar/10/maddeler') return json(200, { id: 10, surum: ayrinti.onRota.surum, durum: ayrinti.onRota.durum, maddeler: [] });
     if (yol === '/proses/on-rotalar') return json(200, LISTE);
     if (yol === '/proses/on-rotalar/10') return json(200, ayrinti);
     return json(404, { kod: 'BULUNAMADI', mesaj: 'Adres bulunamadı.' });

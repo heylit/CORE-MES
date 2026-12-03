@@ -3,7 +3,7 @@ import { ondalikMetinSemasi } from '../ondalik.ts';
 import { surumSemasi } from '../surum.ts';
 import { zamanSemasi } from '../zaman.ts';
 import {
-  AZAMI_ON_ROTA_OPERASYONU, AZAMI_OPERASYON_MAKINESI, ON_ROTA_APARATLARI, ON_ROTA_DIS_TURLERI, ON_ROTA_DURUMLARI, ON_ROTA_OLCUM_ALETLERI,
+  AZAMI_ON_ROTA_MADDESI, AZAMI_ON_ROTA_OPERASYONU, AZAMI_OPERASYON_MAKINESI, ON_ROTA_APARATLARI, ON_ROTA_DIS_TURLERI, ON_ROTA_DURUMLARI, ON_ROTA_OLCUM_ALETLERI,
   ON_ROTA_SERTIFIKALARI, ON_ROTA_SINIFLARI, ON_ROTA_TAKIMLARI, ON_ROTA_TEMIN_TIPLERI,
 } from './proses-on-rota-sabitleri.ts';
 import { OPERASYON_GRUP_KODLARI } from './istasyonlar.ts';
@@ -162,6 +162,33 @@ export const onRotaSecenekleriCevabi = z.object({
   operasyonTipleri: z.array(z.object({ id: z.number().int(), kod: z.string(), ad: z.string(), grup: z.enum(OPERASYON_GRUP_KODLARI) })),
 });
 
+// eBOM madde listesi (4187 a): sütunlar kullanıcının Excel tablosunun sırasıyla. Operasyon değildir; matris sayılarına girmez.
+// Liste bütün yazılır (hücrede düzenleme, yapıştırma ve toplu işlem ekranda birikir, Kaydet tek istekle gönderir).
+export const onRotaMaddesi = z.object({
+  maddeNo: z.number().int().min(1).max(9999),
+  kritiklik: z.number().int().min(1, 'Kritiklik 1-99 arası olmalı.').max(99, 'Kritiklik 1-99 arası olmalı.').nullable(),
+  tur: metin(120),
+  aciklama: z.string().trim().min(1, 'Açıklama boş olamaz.').max(2000),
+  islemTuru: metin(120),
+  islem: metin(200),
+  adet: z.number().positive('Adet sıfırdan büyük olmalı.').max(1_000_000).nullable(),
+  stokOlculeri: metin(120),
+  operasyon: metin(200),
+  ayarDk: z.number().min(0, 'Ayar süresi eksi olamaz.').max(99_999).nullable(),
+  islemDk: z.number().min(0, 'İşlem süresi eksi olamaz.').max(99_999).nullable(),
+  notlar: metin(1000),
+  tezgah: metin(120),
+  standart: metin(500),
+  talimat: metin(2000),
+});
+export const onRotaMaddeleriKaydetGovdesi = z.object({ surum: surumSemasi, maddeler: z.array(onRotaMaddesi).max(AZAMI_ON_ROTA_MADDESI) });
+export const onRotaMaddeleriCevabi = z.object({
+  id: z.number().int(),
+  surum: z.number().int(),
+  durum: z.enum(ON_ROTA_DURUMLARI),
+  maddeler: z.array(onRotaMaddesi.extend({ adet: ondalikMetinSemasi.nullable(), ayarDk: ondalikMetinSemasi.nullable(), islemDk: ondalikMetinSemasi.nullable() })),
+});
+
 export type OnRotaOperasyonGirdisi = z.output<typeof onRotaOperasyonGirdisi>;
 export type OnRotaEkleGovdesi = z.input<typeof onRotaEkleGovdesi>;
 export type OnRotaKaydetGovdesi = z.input<typeof onRotaKaydetGovdesi>;
@@ -173,3 +200,6 @@ export type OnRotaCevabi = z.output<typeof onRotaCevabi>;
 export type OnRotaSecenekleriCevabi = z.output<typeof onRotaSecenekleriCevabi>;
 export type OnRotaAktarimCevabi = z.output<typeof onRotaAktarimCevabi>;
 export type OnRotaAktarCevabi = z.output<typeof onRotaAktarCevabi>;
+export type OnRotaMaddesiGirdisi = z.input<typeof onRotaMaddesi>;
+export type OnRotaMaddeleriKaydetGovdesi = z.input<typeof onRotaMaddeleriKaydetGovdesi>;
+export type OnRotaMaddeleriCevabi = z.output<typeof onRotaMaddeleriCevabi>;

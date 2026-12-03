@@ -11,6 +11,7 @@ import { useYetki } from '../../ortak/veri/yetki.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { OnRotaAktarPenceresi } from './OnRotaAktarPenceresi.tsx';
 import { OnRotaFormu } from './OnRotaFormu.tsx';
+import { OnRotaMaddeleri } from './OnRotaMaddeleri.tsx';
 import { APARAT_ADI, DIS_TUR_ADI, makineOzeti, OLCUM_ADI, ON_ROTA_DURUM, SERTIFIKA_ADI, SINIF_ADI, sureOzeti, TAKIM_ADI, TEMIN_ADI } from './on-rota.ts';
 import { adrestekiParca } from './yollar.ts';
 import './proses.css';
@@ -131,6 +132,7 @@ function Ayrinti({ id, liste: tumu, yazabilir, duzenle, altEkle, kapat }: {
       {r.teminTipi === 'alim'
         ? <p className="tc-proses-not">Alım parçası: operasyonu yoktur, üst parçanın girdisidir.</p>
         : <Tablo etiket="Operasyon sırası" sutunlar={SUT} satirlar={r.operasyonlar} satirAnahtari={(o) => o.opNo} bosMesaj="Operasyon yazılmadı." />}
+      <OnRotaMaddeleri id={r.id} tanim={r.tanim} yazabilir={yazabilir} />
       <OnayPenceresi acik={onayAcik} baslik={`${r.tanim} onayla`} onayMetni="Onayla" yukleniyor={gonderiliyor}
         onayla={() => { void onayla(); }} vazgec={() => { onayAcikYaz(false); }}>
         <p>Ön rota adınızla onaylanır. Onaylı ön rota sonradan kaydedilirse taslağa döner. Gerçek rotayı bu sayfa yazmaz.</p>

@@ -376,3 +376,45 @@
 .tc-proses-pf-grup-cip[aria-pressed="true"] { border-color: var(--ink); background: var(--ink); color: var(--panel-solid); }
 .tc-proses-pf-grup-cip:disabled { cursor: not-allowed; opacity: .7; }
 .tc-proses-pf-grup-cip:focus-visible { outline: 2px solid var(--hazard); outline-offset: 1px; }
+
+/* eBOM madde listesi (4187 a): Excel tablosu gibi geniş sütunlar; hücre basınca yazılır, hatalı hücre kırmızı çerçeveli. */
+.tc-proses-om { display: flex; flex-direction: column; gap: var(--b-2); min-width: 0; }
+.tc-proses-om-baslik { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-2); min-width: 0; }
+.tc-proses-om-baslik > h4 { margin: 0; font-size: var(--yazi-m); }
+.tc-proses-om-baslik > small { color: var(--muted); }
+.tc-proses-om-ipucu { margin: 0; color: var(--muted); font-size: var(--yazi-xs); }
+.tc-proses-om .tc-tablo-kap:not([data-kip="kart"]) :is(th, td)[data-sutun="aciklama"] { min-width: calc(var(--b-6) * 12); }
+.tc-proses-om .tc-tablo-kap:not([data-kip="kart"]) :is(:is(th, td)[data-sutun="talimat"], :is(th, td)[data-sutun="notlar"]) { min-width: calc(var(--b-6) * 8); }
+.tc-proses-om .tc-tablo-kap:not([data-kip="kart"]) :is(:is(th, td)[data-sutun="standart"], :is(th, td)[data-sutun="tur"], :is(th, td)[data-sutun="islem"]) { min-width: calc(var(--b-6) * 5); }
+.tc-proses-om .tc-tablo-kap:not([data-kip="kart"]) :is(:is(th, td)[data-sutun="islemTuru"], :is(th, td)[data-sutun="stokOlculeri"], :is(th, td)[data-sutun="operasyon"], :is(th, td)[data-sutun="tezgah"]) { min-width: calc(var(--b-6) * 4); }
+.tc-proses-om .tc-tablo-kap:not([data-kip="kart"]) :is(:is(th, td)[data-sutun="kritiklik"], :is(th, td)[data-sutun="maddeNo"]) { min-width: calc(var(--b-6) * 3); }
+.tc-proses-om-deger {
+  display: block; width: 100%; min-height: var(--dokunma); margin: 0; padding: var(--b-1); border: 1px solid transparent; border-radius: var(--yari-1);
+  background: none; color: inherit; font: inherit; text-align: inherit; white-space: pre-wrap; overflow-wrap: anywhere; cursor: text;
+}
+button.tc-proses-om-deger:hover { border-color: var(--edge2); }
+button.tc-proses-om-deger:focus-visible { outline: 2px solid var(--hazard); outline-offset: 0; }
+.tc-proses-om-deger[data-hata] { border-color: var(--stop); color: var(--stop); }
+.tc-proses-om-bos { color: var(--muted); }
+.tc-proses-om-girdi {
+  display: block; width: 100%; min-height: var(--dokunma); padding: var(--b-1); border: 2px solid var(--hazard); border-radius: var(--yari-1);
+  background: var(--panel); color: var(--ink); font: inherit; resize: vertical;
+}
+.tc-proses-om-girdi[aria-invalid] { border-color: var(--stop); }
+.tc-proses-om-hatali { color: var(--stop); }
+.tc-proses-om-form { display: grid; gap: var(--b-3); }
+.tc-proses-om-giris {
+  display: flex; align-items: center; gap: var(--b-3); width: 100%; min-height: var(--dokunma); padding: var(--b-2) var(--b-3);
+  border: 1px dashed var(--edge2); border-radius: var(--yari-1); background: var(--panel); color: var(--muted); font: inherit; text-align: left; cursor: pointer;
+}
+.tc-proses-om-giris:hover { border-color: var(--hazard); color: var(--ink); }
+.tc-proses-om-giris:focus-visible { outline: 2px solid var(--hazard); outline-offset: 0; }
+.tc-proses-om-giris-no { min-width: var(--b-6); font-variant-numeric: tabular-nums; color: var(--ink); }
+/* Tam pencerenin gövdesi düzenleyiciler için boşluksuzdur; yapıştırma formu kendi boşluğunu verir, önizleme tablosu kendi içinde kayar. */
+.tc-proses-om-yapistir { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--b-3); padding: var(--b-5); min-width: 0; }
+.tc-proses-om-ipucu[data-dar] { display: none; }
+@media (max-width: 767px) {
+  .tc-proses-om-yapistir { padding: var(--b-4); }
+  .tc-proses-om-ipucu[data-genis] { display: none; }
+  .tc-proses-om-ipucu[data-dar] { display: block; }
+}

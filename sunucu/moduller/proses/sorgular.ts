@@ -590,3 +590,41 @@ export async function onRotaOperasyonlariYaz(db: Db, onRotaId: number, o: readon
     `INSERT INTO proses_on_rota_makinesi (on_rota_id, op_no, makine_id) SELECT $1, x.op_no, x.makine_id FROM unnest($2::int[], $3::int[]) AS x (op_no, makine_id)`,
     [onRotaId, makineler.map((x) => x.opNo), makineler.map((x) => x.m)]);
 }
+
+/* ---------------- eBOM madde listesi (4187 a) ---------------- */
+
+export interface OnRotaMaddeSatiri {
+  maddeNo: number; kritiklik: number | null; tur: string | null; aciklama: string; islemTuru: string | null; islem: string | null;
+  adet: string | null; stokOlculeri: string | null; operasyon: string | null; ayarDk: string | null; islemDk: string | null;
+  notlar: string | null; tezgah: string | null; standart: string | null; talimat: string | null;
+}
+export interface OnRotaMaddeYazimi extends Omit<OnRotaMaddeSatiri, 'adet' | 'ayarDk' | 'islemDk'> { adet: number | null; ayarDk: number | null; islemDk: number | null }
+
+export function onRotaMaddeleri(db: Db, onRotaId: number): Promise<OnRotaMaddeSatiri[]> {
+  return db.sorgu<OnRotaMaddeSatiri>(
+    `SELECT madde_no AS "maddeNo", kritiklik, tur, aciklama, islem_turu AS "islemTuru", islem, adet, stok_olculeri AS "stokOlculeri", operasyon,
+       ayar_dk AS "ayarDk", islem_dk AS "islemDk", notlar, tezgah, standart, talimat
+       FROM proses_on_rota_maddesi WHERE on_rota_id = $1 ORDER BY madde_no`, [onRotaId]);
+}
+
+// Liste bütün yazılır; ön rotanın sürümünü ayrıca artıran çağıran (onRotaSurumIlerlet) aynı işlemdedir.
+export async function onRotaMaddeleriYaz(db: Db, onRotaId: number, m: readonly OnRotaMaddeYazimi[]): Promise<void> {
+  await db.sorgu('DELETE FROM proses_on_rota_maddesi WHERE on_rota_id = $1', [onRotaId]);
+  if (m.length === 0) return;
+  await db.sorgu(
+    `INSERT INTO proses_on_rota_maddesi (on_rota_id, madde_no, kritiklik, tur, aciklama, islem_turu, islem, adet, stok_olculeri, operasyon, ayar_dk, islem_dk,
+       notlar, tezgah, standart, talimat)
+     SELECT $1, x.* FROM unnest($2::int[], $3::int[], $4::text[], $5::text[], $6::text[], $7::text[], $8::numeric[], $9::text[], $10::text[], $11::numeric[],
+       $12::numeric[], $13::text[], $14::text[], $15::text[], $16::text[])
+       AS x (madde_no, kritiklik, tur, aciklama, islem_turu, islem, adet, stok_olculeri, operasyon, ayar_dk, islem_dk, notlar, tezgah, standart, talimat)`,
+    [onRotaId, m.map((x) => x.maddeNo), m.map((x) => x.kritiklik), m.map((x) => x.tur), m.map((x) => x.aciklama), m.map((x) => x.islemTuru),
+      m.map((x) => x.islem), m.map((x) => x.adet), m.map((x) => x.stokOlculeri), m.map((x) => x.operasyon), m.map((x) => x.ayarDk),
+      m.map((x) => x.islemDk), m.map((x) => x.notlar), m.map((x) => x.tezgah), m.map((x) => x.standart), m.map((x) => x.talimat)]);
+}
+
+// Madde listesi değişince ön rota da değişmiş sayılır: sürüm artar, onaylı taslağa döner (onay düşer), aktarılmış yazılmaz.
+export function onRotaSurumIlerlet(db: Db, id: number, surum: number, kisiId: number): Promise<{ id: number; surum: number } | null> {
+  return db.tek<{ id: number; surum: number }>(
+    `UPDATE proses_on_rota SET guncelleyen_kisi_id = $3, guncelleme = now(), surum = surum + 1, durum = 'taslak', onaylayan_kisi_id = NULL, onay = NULL
+      WHERE id = $1 AND surum = $2 AND durum <> 'aktarildi' RETURNING id, surum`, [id, surum, kisiId]);
+}

@@ -8,7 +8,7 @@ import { uygulamaKur } from '#cekirdek/uygulama.ts';
 import type { Db } from '#cekirdek/db.ts';
 import type { KayitAramaKaynagi } from '#paylasilan/kayit-aramasi.ts';
 import { ISTEK_KIMLIGI_BASLIGI } from '#paylasilan/istek-kimligi.ts';
-import type { BelgeTurleriCevabi, Klasor, OrtakDosya, YetkiCevabi } from '#paylasilan/sozlesme/ortak-dosyalar.ts';
+import type { BelgeTurleriCevabi, GecmisCevabi, Klasor, OrtakDosya, YetkiCevabi } from '#paylasilan/sozlesme/ortak-dosyalar.ts';
 import { denetimYaz } from '../denetim/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
@@ -189,6 +189,27 @@ describe('ortak dosyalar belge türü ve alanları (4179 a; gerçek PostgreSQL)'
     // Türsüz dosyaya alan yazılmaz.
     const turSuz = await gonder(ekleyen, yol, { surum: c.json<OrtakDosya>().surum + 1, bilgi: { belgeTuruId: null, degerler: [{ alanId: alan('Revizyon'), metin: 'A' }] } });
     assert.equal(turSuz.statusCode, 400);
+  });
+
+  test('tür ve alan değişikliği klasör geçmişine yazılır; yükleme, çakışan ve reddedilen düzenleme yazılmaz (4189)', async () => {
+    const olaylar = async (ad: string) => (await oku(goren, `/ortak-dosyalar/klasorler/${klasor.id}/gecmis`)).json<GecmisCevabi>().olaylar
+      .filter((o) => o.dosyaAdi === ad && o.olay === 'bilgi-degisti');
+    const d = (await yukle(ekleyen, 'ORN-gecmis.pdf', teknikResim())).json<OrtakDosya>();
+    assert.deepEqual(await olaylar('ORN-gecmis.pdf'), []);
+    const yol = `/ortak-dosyalar/klasorler/${klasor.id}/dosyalar/${d.id}/bilgi`;
+    const ret = await gonder(ekleyen, yol, { surum: d.surum, bilgi: { belgeTuruId: d.belgeTuru?.id ?? null, degerler: [] } });
+    assert.equal(ret.statusCode, 400, ret.body);
+    assert.deepEqual(await olaylar('ORN-gecmis.pdf'), []);
+    const c = await gonder(ekleyen, yol, { surum: d.surum, bilgi: { belgeTuruId: null, degerler: [] } });
+    assert.equal(c.statusCode, 200, c.body);
+    assert.equal((await gonder(ekleyen, yol, { surum: d.surum, bilgi: teknikResim() })).statusCode, 409);
+    const [olay, ...fazla] = await olaylar('ORN-gecmis.pdf');
+    assert.equal(fazla.length, 0);
+    assert.ok(olay?.kisiAd, 'değiştiren kişi yazılır');
+    // Olay yalnız dosyanın kendi klasörünün Geçmiş'indedir; başka klasörde dosya adı ve kişi görünmez.
+    const baska = (await gonder(yonetici, '/ortak-dosyalar/klasorler', { ustId: null, ad: 'ORN başka klasör 4189' })).json<Klasor>();
+    const baskaOlaylar = (await oku(yonetici, `/ortak-dosyalar/klasorler/${baska.id}/gecmis`)).json<GecmisCevabi>().olaylar;
+    assert.deepEqual(baskaOlaylar.filter((o) => o.olay === 'bilgi-degisti'), []);
   });
 
   test('türleri ve alanları yalnız yönetici tanımlar; kullanılan alanın türü değişmez; kapalı tür yeni dosyaya verilmez', async () => {
