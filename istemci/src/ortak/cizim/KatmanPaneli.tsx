@@ -41,6 +41,7 @@ export function KatmanPaneli({ kokAdi, katmanlar, gorunum, degisti, eylemler, no
               <span className="tc-katman-ad">
                 <b title={k.ad}>{k.ad}</b>
                 <small>{k.tur === 'ortu' ? 'Örtü · ' : ''}{k.alt}</small>
+                {k.kaynak && <small className="tc-katman-kaynak"><Simge ad="lock" /> {k.kaynak} ekranında düzenlenir</small>}
               </span>
               <Dugme className="tc-katman-yalniz" onClick={() => { degisti(yalnizBu(k.anahtar)); }} aria-label={`Yalnız ${k.ad}`}>Yalnız bu</Dugme>
               <Dugme

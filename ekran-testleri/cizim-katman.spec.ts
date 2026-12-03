@@ -32,6 +32,13 @@ const KATMANLAR = {
     katman(1, 'Ölçü balonları', 'kalite', 'isaret', [{ sayfa: 1, oge: { tur: 'raptiye', x: 100, y: 100, renk: 'done' } }]),
     katman(2, 'Dış üretim örtüsü', 'satin-alma', 'ortu', [{ sayfa: 1, oge: { tur: 'ortu', x: 600, y: 490, g: 200, y2: 30 } }]),
   ],
+  // 4184-3: Kalite Merkezi balonları (stüdyo pikselinde) ve toplantı işaretleri salt okunur katman.
+  kaynakli: [
+    { anahtar: 'kalite-7', kaynak: 'kalite-merkezi', ad: 'Kontrol planı balonları', alt: '2 balon', ogeler: [],
+      balonlar: [{ sayfa: 1, no: 1, x: 900, y: 700, kritik: false }, { sayfa: 1, no: 2, x: 2400, y: 1400, kritik: true }] },
+    { anahtar: 'toplanti-3', kaynak: 'toplanti', ad: 'ORN-Haftalık üretim', alt: '1 işaret', balonlar: [],
+      ogeler: [{ sayfa: 1, oge: { tur: 'daire', x: 300, y: 250, g: 120, y2: 80, renk: 'stop' } }] },
+  ],
   izinler: { acar: [], disaVerir: false },
 };
 
@@ -65,6 +72,21 @@ test('katmanlar açılır kapanır; yalnız kök ve yalnız bu; taşma yok', asy
   await panel.getByRole('button', { name: 'Yalnız Kalite · Ölçü balonları' }).click();
   await expect(balon).toHaveAttribute('aria-pressed', 'true');
   await expect(ortu).toHaveAttribute('aria-pressed', 'false');
+  expect((await tasmaOlc(page)).belge, 'yatay taşma').toBeLessThanOrEqual(0);
+});
+
+test('kalite balonları ve toplantı işaretleri salt okunur katmandır; açılır kapanır', async ({ page }) => {
+  await yonlendir(page, 'yayinda');
+  await page.goto('/cizimler/belge/10');
+  const panel = page.getByRole('region', { name: 'Katmanlar' });
+  await expect(panel.getByText('Kalite Merkezi ekranında düzenlenir')).toBeVisible();
+  await expect(panel.getByText('Toplantı ekranında düzenlenir')).toBeVisible();
+  const balon = panel.getByRole('button', { name: /^Kalite · Kontrol planı balonları (gizle|göster)$/ });
+  const toplanti = panel.getByRole('button', { name: /^Toplantı · ORN-Haftalık üretim (gizle|göster)$/ });
+  await expect(balon).toHaveAttribute('aria-pressed', 'true');
+  await panel.getByRole('button', { name: 'Yalnız Toplantı · ORN-Haftalık üretim' }).click();
+  await expect(toplanti).toHaveAttribute('aria-pressed', 'true');
+  await expect(balon).toHaveAttribute('aria-pressed', 'false');
   expect((await tasmaOlc(page)).belge, 'yatay taşma').toBeLessThanOrEqual(0);
 });
 

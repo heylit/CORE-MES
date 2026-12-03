@@ -21,6 +21,8 @@ export interface KatmanOzeti {
   tur: KatmanTuru;
   // Kişi bu katmanı düzenleyebilir mi (4184 madde 3: katmanı açan bölüm; örtü satın alma ve yönetici). Görmek herkese açıktır.
   duzenler: boolean;
+  // 4184-3: başka ekrandan gelen salt okunur katmanın kaynağı (ör. "Kalite Merkezi"); düzenleme orada yapılır.
+  kaynak?: string;
 }
 
 export interface KatmanGorunumu { kip: KatmanKipi; secili: readonly string[] }

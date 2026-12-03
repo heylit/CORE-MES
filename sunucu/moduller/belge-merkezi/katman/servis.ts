@@ -9,7 +9,8 @@ import {
 import { kisiAdlari } from '../../kisiler/disari.ts';
 import { cizimOkurMu } from '../kurallar.ts';
 import { revizyon } from '../sorgular.ts';
-import { KATMAN_ILETILERI, acabildigiBolumler, disaVerirMi, katmanAcmaReddi, ogelerReddi } from './kurallar.ts';
+import { kaynakliKatmanlar } from './kaynak.ts';
+import { KATMAN_ILETILERI, acabildigiBolumler, disaVerirMi, katmanAcmaReddi, katmanKonurMu, ogelerReddi } from './kurallar.ts';
 import * as s from './sorgular.ts';
 
 // 4184: kök revizyonun katmanları. Görmek çizimi görmektir (uç yetkisi); yazmak katmanın bölümünün işlemidir ve kişi çizimi de
@@ -38,6 +39,8 @@ export async function katmanlar(db: Db, k: Kullanici, belgeId: number, revizyonI
       acan: { id: x.acanKisiId, ad: adlar.get(x.acanKisiId) ?? '' }, acildi: x.acildi, guncellendi: x.guncellendi, surum: x.surum,
       duzenler: katmanDuzenlerMi(k.islemler, x.bolum),
     })),
+    // Kaynaklı katman da yalnız yayına girmiş PDF revizyonundadır (taslak silinebilir, 3B ayrı dilim).
+    kaynakli: katmanKonurMu(r.durum) && r.dosyaTuru === 'pdf' ? await kaynakliKatmanlar(db, { belgeId, revizyonId, ozet: r.ozet }) : [],
     izinler: { acar: acabildigiBolumler(k.islemler, r), disaVerir: disaVerirMi(k.islemler) },
   };
 }

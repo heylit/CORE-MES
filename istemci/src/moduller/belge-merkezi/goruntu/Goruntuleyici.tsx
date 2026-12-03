@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import type { KatmanOgesi } from '#paylasilan/sozlesme/belge-merkezi-katman.ts';
+import type { KatmanOgesi, KaynakBalonu } from '#paylasilan/sozlesme/belge-merkezi-katman.ts';
 import type { DosyaTuru } from '#paylasilan/sozlesme/dosya.ts';
 import { DurumKutusu } from '../../../ortak/arayuz/index.ts';
 import { hataIletisi } from '../../../ortak/veri/api.ts';
@@ -22,8 +22,8 @@ function Resim({ veri, tur, ad }: { veri: Uint8Array; tur: DosyaTuru; ad: string
 
 // Revizyon dosyası merkezin okuma ucundan iner ve bu cihazda açılır (PDF, resim, STEP, IGES, STL, GLB, glTF). Ağır okuyucular
 // (pdf.js, three, occt) yalnız bu bileşen açılınca iner.
-export default function Goruntuleyici({ belgeId, revizyonId, tur, ad, katmanOgeleri }: {
-  belgeId: number; revizyonId: number; tur: DosyaTuru; ad: string; katmanOgeleri?: readonly KatmanOgesi[];
+export default function Goruntuleyici({ belgeId, revizyonId, tur, ad, katmanOgeleri, balonlar }: {
+  belgeId: number; revizyonId: number; tur: DosyaTuru; ad: string; katmanOgeleri?: readonly KatmanOgesi[]; balonlar?: readonly KaynakBalonu[];
 }) {
   const [veri, veriYaz] = useState<Uint8Array | null>(null);
   const [hata, hataYaz] = useState<string | null>(null);
@@ -41,7 +41,7 @@ export default function Goruntuleyici({ belgeId, revizyonId, tur, ad, katmanOgel
 
   if (hata) return <DurumKutusu durum="hata" mesaj={hata} />;
   if (!veri) return <DurumKutusu durum="yukleniyor" mesaj="Dosya iniyor" />;
-  if (gorunumTuru(tur) === 'pdf') return <PdfGoruntu veri={veri} katmanOgeleri={katmanOgeleri} />;
+  if (gorunumTuru(tur) === 'pdf') return <PdfGoruntu veri={veri} katmanOgeleri={katmanOgeleri} balonlar={balonlar} />;
   const bicim = modelBicimi(tur);
   if (bicim) return <Model3B veri={veri} bicim={bicim} />;
   return <Resim veri={veri} tur={tur} ad={ad} />;

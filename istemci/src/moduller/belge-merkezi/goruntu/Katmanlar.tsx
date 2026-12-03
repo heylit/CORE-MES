@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import type { Katman, KatmanBolumu, KatmanlarCevabi, KatmanOgesi } from '#paylasilan/sozlesme/belge-merkezi-katman.ts';
+import type { KaynakBalonu, KaynakKatman, Katman, KatmanBolumu, KatmanKaynagi, KatmanlarCevabi, KatmanOgesi } from '#paylasilan/sozlesme/belge-merkezi-katman.ts';
 import { DurumKutusu } from '../../../ortak/arayuz/index.ts';
 import { KatmanPaneli } from '../../../ortak/cizim/KatmanPaneli.tsx';
 import { gorunenler, gorunumBaslat, type KatmanGorunumu, type KatmanOzeti, type KatmanRengi } from '../../../ortak/cizim/isaret/katmanlar.ts';
@@ -25,10 +25,22 @@ export const katmanOzeti = (k: Katman): KatmanOzeti => ({
   duzenler: k.duzenler,
 });
 
-// Görüntüleyiciye yalnız görünen katmanların öğeleri gider; "Yalnız kök"te hiçbiri.
-export function gorunenOgeler(katmanlar: readonly Katman[], gorunum: KatmanGorunumu): KatmanOgesi[] {
-  const acik = new Set(gorunenler(gorunum, katmanlar.map((k) => ({ anahtar: String(k.id) }))));
-  return katmanlar.filter((k) => acik.has(String(k.id))).flatMap((k) => k.ogeler);
+// 4184-3: başka ekrandan gelen salt okunur katmanlar bölüm katmanlarının altında; anahtar kaynağın anahtarıdır (kimlikle çakışmaz).
+export const KAYNAK_ADI: Readonly<Record<KatmanKaynagi, string>> = { 'kalite-merkezi': 'Kalite Merkezi', toplanti: 'Toplantı' };
+const KAYNAK_RENGI: Readonly<Record<KatmanKaynagi, KatmanRengi>> = { 'kalite-merkezi': 'done', toplanti: 'stop' };
+export const kaynakOzeti = (k: KaynakKatman): KatmanOzeti => ({
+  anahtar: k.anahtar, ad: k.kaynak === 'toplanti' ? `Toplantı · ${k.ad}` : `Kalite · ${k.ad}`, alt: k.alt,
+  renk: KAYNAK_RENGI[k.kaynak], tur: 'isaret', duzenler: false, kaynak: KAYNAK_ADI[k.kaynak],
+});
+
+// Görüntüleyiciye yalnız görünen katmanların öğeleri ve balonları gider; "Yalnız kök"te hiçbiri.
+export function gorunenOgeler(katmanlar: readonly Katman[], gorunum: KatmanGorunumu, kaynakli: readonly KaynakKatman[] = []): KatmanOgesi[] {
+  const acik = new Set(gorunenler(gorunum, [...katmanlar.map((k) => ({ anahtar: String(k.id) })), ...kaynakli]));
+  return [...katmanlar.filter((k) => acik.has(String(k.id))).flatMap((k) => k.ogeler), ...kaynakli.filter((k) => acik.has(k.anahtar)).flatMap((k) => k.ogeler)];
+}
+export function gorunenBalonlar(katmanlar: readonly Katman[], gorunum: KatmanGorunumu, kaynakli: readonly KaynakKatman[]): KaynakBalonu[] {
+  const acik = new Set(gorunenler(gorunum, [...katmanlar.map((k) => ({ anahtar: String(k.id) })), ...kaynakli]));
+  return kaynakli.filter((k) => acik.has(k.anahtar)).flatMap((k) => k.balonlar);
 }
 
 export function useKatmanlar(belgeId: number, revizyonId: number, acik: boolean) {
@@ -39,9 +51,11 @@ export function useKatmanlar(belgeId: number, revizyonId: number, acik: boolean)
   });
   const [gorunum, gorunumYaz] = useState<KatmanGorunumu>(gorunumBaslat);
   const katmanlar = sorgu.data?.katmanlar ?? [];
-  const ozetler = katmanlar.map(katmanOzeti);
-  const ogeler = gorunenOgeler(katmanlar, gorunum);
-  return { sorgu, gorunum, gorunumYaz, ozetler, ogeler };
+  const kaynakli = sorgu.data?.kaynakli ?? [];
+  const ozetler = [...katmanlar.map(katmanOzeti), ...kaynakli.map(kaynakOzeti)];
+  const ogeler = gorunenOgeler(katmanlar, gorunum, kaynakli);
+  const balonlar = gorunenBalonlar(katmanlar, gorunum, kaynakli);
+  return { sorgu, gorunum, gorunumYaz, ozetler, ogeler, balonlar };
 }
 
 export function KatmanKarti({ kokAdi, k }: { kokAdi: string; k: ReturnType<typeof useKatmanlar> }) {

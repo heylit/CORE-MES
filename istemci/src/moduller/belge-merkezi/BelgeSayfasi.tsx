@@ -168,6 +168,7 @@ function KatmanliDuzen({ belgeId, gosterilen, children }: { belgeId: number; gos
               <Goruntuleyici
                 key={gosterilen.id} belgeId={belgeId} revizyonId={gosterilen.id} tur={gosterilen.dosyaTuru} ad={gosterilen.dosyaAdi}
                 katmanOgeleri={katmanli ? k.ogeler : undefined}
+                balonlar={katmanli ? k.balonlar : undefined}
               />
             </Suspense>
           )
