@@ -21,6 +21,7 @@ const pdf = (): Buffer => Buffer.concat([Buffer.from('%PDF-1.7\n'), randomBytes(
 const ozetOf = (b: Buffer): string => createHash('sha256').update(b).digest('hex');
 const BALON = { sayfa: 1, oge: { tur: 'raptiye', x: 40, y: 40, renk: 'done' } };
 const ORTU = { sayfa: 1, oge: { tur: 'ortu', x: 10, y: 10, g: 120, y2: 30 } };
+const step = (): Buffer => Buffer.concat([Buffer.from('ISO-10303-21;\nHEADER;\n'), randomBytes(1500)]);
 
 interface Oturum { cerez: string; id: number }
 
@@ -65,12 +66,30 @@ describe('çizim katmanları (4184, gerçek PostgreSQL)', () => {
     return c.json<T>();
   }
 
-  async function belgeAc(ad: string, yayinda = true): Promise<{ id: number; revizyonId: number }> {
-    const icerik = pdf();
+  // Kişi yönetici rolüyle doğar; yalnız verilen işlemleri taşıyan geçici rol atanır.
+  async function islemliKisi(islemler: string[]): Promise<Oturum> {
+    const kullaniciAdi = `katman-${(sayac += 1)}`;
+    const rol = await vt().tek<{ id: number }>('INSERT INTO rol (kod, ad) VALUES ($1, $1) RETURNING id', [`test_${kullaniciAdi.replace('-', '_')}`]);
+    for (const islem of islemler) await vt().sorgu('INSERT INTO rol_islemi (rol_id, islem) VALUES ($1, $2)', [rol?.id, islem]);
+    const id = await vt().tx(async (db) => {
+      const yeni = await yoneticiOlustur(db, { ad: `Deneme ${kullaniciAdi}`, kullaniciAdi, parola: PAROLA });
+      const kisi = await rolAta(db, yonetici.id, yeni, rol?.id ?? 0);
+      for (const r of kisi.roller) if (r.id !== rol?.id) await rolAl(db, yonetici.id, yeni, r.id);
+      return yeni;
+    });
+    const c = await app.inject({ method: 'POST', url: '/api/oturum/giris', payload: { kullaniciAdi, parola: PAROLA } });
+    assert.equal(c.statusCode, 200, c.body);
+    return { cerez: String(c.headers['set-cookie']).split(';')[0] ?? '', id };
+  }
+
+  async function belgeAc(ad: string, yayinda = true, tur: 'pdf' | 'step' = 'pdf'): Promise<{ id: number; revizyonId: number }> {
+    const icerik = tur === 'pdf' ? pdf() : step();
     const ozet = ozetOf(icerik);
     let c = await gonder(yonetici, `/dosyalar/${ozet}/parca`, { sira: 0, toplam: 1, veri: icerik.toString('base64') });
     assert.equal(c.statusCode, 200, c.body);
-    c = await gonder(yonetici, '/cizimler', { ad, tur: 'teknik-resim', ozet, dosyaAdi: 'orn.pdf' });
+    c = await gonder(yonetici, '/cizimler', tur === 'pdf'
+      ? { ad, tur: 'teknik-resim', ozet, dosyaAdi: 'orn.pdf' }
+      : { ad, tur: '3b-model', ozet, dosyaAdi: 'orn.step' });
     assert.equal(c.statusCode, 200, c.body);
     const b = c.json<BelgeAyrintisi>();
     const revizyonId = b.revizyonlar[0]!.id;
@@ -176,5 +195,41 @@ describe('çizim katmanları (4184, gerçek PostgreSQL)', () => {
     const baska = await belgeAc('ORN-Flans KT6 başka');
     const d = await gonder(kalite, `/cizimler/${baska.id}/katmanlar/${k.id}/kaldir`, { surum: k.surum });
     assert.equal(d.statusCode, 404, d.body);
+  });
+
+  test('KT-7 bölüm işlemi olup çizimi görmeyen katman açamaz, değiştiremez, kaldıramaz', async () => {
+    const b = await belgeAc('ORN-Flans KT7');
+    const gormeyen = await islemliKisi(['kalite-merkezi.yaz']);
+    let c = await gonder(gormeyen, katmanYolu(b), { ad: 'Balonlar', bolum: 'kalite', tur: 'isaret', ogeler: [] });
+    assert.equal(c.statusCode, 403, c.body);
+    c = await gonder(kalite, katmanYolu(b), { ad: 'Balonlar', bolum: 'kalite', tur: 'isaret', ogeler: [BALON] });
+    assert.equal(c.statusCode, 200, c.body);
+    const k = c.json<KatmanlarCevabi>().katmanlar[0]!;
+    c = await gonder(gormeyen, `/cizimler/${b.id}/katmanlar/${k.id}/degistir`, { ad: 'Değişti', ogeler: [], surum: k.surum });
+    assert.equal(c.statusCode, 403, c.body);
+    c = await gonder(gormeyen, `/cizimler/${b.id}/katmanlar/${k.id}/kaldir`, { surum: k.surum });
+    assert.equal(c.statusCode, 403, c.body);
+    const kalan = await oku<KatmanlarCevabi>(kalite, katmanYolu(b));
+    assert.deepEqual(kalan.katmanlar.map((x) => [x.ad, x.surum]), [['Balonlar', k.surum]]);
+  });
+
+  test('KT-8 değiştirirken işaret katmanına örtü öğesi konmaz; 500 öğe sınırı aşılmaz', async () => {
+    const b = await belgeAc('ORN-Flans KT8');
+    let c = await gonder(kalite, katmanYolu(b), { ad: 'Balonlar', bolum: 'kalite', tur: 'isaret', ogeler: [] });
+    const k = c.json<KatmanlarCevabi>().katmanlar[0]!;
+    c = await gonder(kalite, `/cizimler/${b.id}/katmanlar/${k.id}/degistir`, { ad: 'Balonlar', ogeler: [BALON, ORTU], surum: k.surum });
+    assert.equal(c.statusCode, 400, c.body);
+    assert.match(c.body, new RegExp(KATMAN_ILETILERI.ortuTur));
+    c = await gonder(kalite, `/cizimler/${b.id}/katmanlar/${k.id}/degistir`, { ad: 'Balonlar', ogeler: Array.from({ length: 501 }, () => BALON), surum: k.surum });
+    assert.equal(c.statusCode, 400, c.body);
+    assert.equal((await oku<KatmanlarCevabi>(kalite, katmanYolu(b))).katmanlar[0]!.ogeler.length, 0);
+  });
+
+  test('KT-9 PDF olmayan yayındaki revizyona katman açılmaz', async () => {
+    const m = await belgeAc('ORN-Flans KT9 model', true, 'step');
+    const c = await gonder(yonetici, katmanYolu(m), { ad: 'Notlar', bolum: 'cizim', tur: 'isaret', ogeler: [] });
+    assert.equal(c.statusCode, 400, c.body);
+    assert.match(c.body, new RegExp(KATMAN_ILETILERI.pdfDegil));
+    assert.deepEqual((await oku<KatmanlarCevabi>(yonetici, katmanYolu(m))).izinler.acar, []);
   });
 });
