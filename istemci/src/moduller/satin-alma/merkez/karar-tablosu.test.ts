@@ -3,6 +3,7 @@ import type { AcilisCevabi, Talep, Teklif } from '#paylasilan/sozlesme/satin-alm
 // Uygulamadaki yükleme sırası: store önce (store ile taşıyıcı birbirini döngüsel ithal eder).
 import './store.ts';
 import { ekranliBagla, sekme, talepSatiri } from './test-ekrani.ts';
+import { taslagiBirak } from './karar-matrisi.ts';
 
 const K1 = '00000000-0000-4000-8000-0000000000c1';
 const K2 = '00000000-0000-4000-8000-0000000000c2';
@@ -28,7 +29,8 @@ const acilis: AcilisCevabi = {
   },
 };
 
-afterEach(() => { vi.unstubAllGlobals(); document.body.innerHTML = ''; });
+// Karar taslağı (seçim, dahil kutuları) talep kimliğiyle modülde kalır; testler aynı talebi açtığı için her testten sonra bırakılır.
+afterEach(() => { vi.unstubAllGlobals(); document.body.innerHTML = ''; taslagiBirak(); });
 
 async function ac(istekler: { yol: string; govde: unknown }[]): Promise<{ kok: HTMLElement; kapat: () => void }> {
   vi.stubGlobal('fetch', vi.fn(async (yol: string, init?: RequestInit) => {
