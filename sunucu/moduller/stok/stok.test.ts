@@ -2429,21 +2429,31 @@ describe('stok (gerçek PostgreSQL)', () => {
     assert.match(ilk.no, /^MI-\d{6}$/);
     assert.deepEqual(await ac(op, { miktar: '9' }), ilk, 'aynı kaynak ilk kaydı döner');
     // Eşzamanlı: ilk işlem kaydı tutarken ikinci yazmada bekler; ilk bitince ikinci aynı kaydı döner.
+    // İkinci çağrının hangi ifadede beklediğine (bugün numara sayacı) değil, ilk işlemin kilidine takıldığı ana bakılır;
+    // sabit süre ya da sorgu metni yavaş makinede ıskalanır ve ikinci çağrı sorgu süresini aşıp düşer.
     let birak!: () => void;
     const tutuluyor = new Promise<void>((r) => { birak = r; });
+    let tuttu!: (pid: number) => void;
+    const ilkTuttu = new Promise<number>((r) => { tuttu = r; });
     const ilkCagri = o().vt.tx(async (db) => {
       const r = await malzemeIstegiAc(db, op, { malzemeId: h, miktar: '2', istasyonId, uretimEmriId: null, not: null, kaynakKimligi: 'arkon:logi:2' });
+      tuttu((await db.tek<{ pid: number }>('SELECT pg_backend_pid() AS pid'))!.pid);
       await tutuluyor;
       return r;
     });
-    await new Promise((r) => setTimeout(r, 50));
+    const ilkPid = await Promise.race([ilkTuttu, ilkCagri.then(() => { throw new Error('ilk işlem kaydı tutmadan bitti'); })]);
     const ikinciCagri = ac(op, { kaynakKimligi: 'arkon:logi:2' });
-    for (let i = 0; i < 100; i += 1) {
-      const bekleyen = await o().sahip.tek<{ n: number }>("SELECT count(*)::int AS n FROM pg_stat_activity WHERE wait_event_type = 'Lock' AND query LIKE 'INSERT INTO stok_malzeme_istegi%'");
-      if (bekleyen!.n > 0) break;
-      await new Promise((r) => setTimeout(r, 20));
+    let ikinciBitti = false;
+    void ikinciCagri.then(() => { ikinciBitti = true; }, () => { ikinciBitti = true; });
+    try {
+      while (!ikinciBitti) {
+        const n = (await o().sahip.tek<{ n: number }>('SELECT count(*)::int AS n FROM pg_stat_activity WHERE $1 = ANY(pg_blocking_pids(pid))', [ilkPid]))!.n;
+        if (n > 0) break;
+        await new Promise((r) => setTimeout(r, 20));
+      }
+    } finally {
+      birak();
     }
-    birak();
     const [x, y] = await Promise.all([ilkCagri, ikinciCagri]);
     assert.equal(x.id, y.id, 'eşzamanlı iki çağrı tek istek');
     assert.equal((await o().vt.tek<{ n: number }>("SELECT count(*)::int AS n FROM stok_malzeme_istegi WHERE kaynak_kimligi IN ('arkon:logi:1', 'arkon:logi:2')"))!.n, 2);
