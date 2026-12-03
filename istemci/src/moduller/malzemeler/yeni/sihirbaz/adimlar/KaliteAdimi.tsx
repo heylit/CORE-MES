@@ -20,8 +20,9 @@ function KaliteSatiri({ fam, cls, g, nerede }: { fam: string; cls: string; g: Ka
   const f = aileler(b)[fam];
   const c = f?.classes[cls];
   if (!f || !c) return null;
+  // 4158 a: kalite seçilince form adımı açılır; standart 2. adımda değiştirilir.
   return (
-    <button type="button" className="tc-my-kalite" aria-pressed={d.fam === fam && d.grade === g.kod} onClick={() => { kaliteSec(fam, cls, g.kod); }}>
+    <button type="button" className="tc-my-kalite" aria-pressed={d.fam === fam && d.grade === g.kod} onClick={() => { kaliteSec(fam, cls, g.kod, 2); }}>
       <span className="tc-my-kalite-ana">
         <b>{kaliteAdi(g, standartTercihi(d), ortakAstmKarsiliklari(b.t.FAMS))}</b>
         {nerede && <span className="tc-my-nerede" data-aile={fam}>{f.ad} / {c.ad}</span>}

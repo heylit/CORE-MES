@@ -13,11 +13,10 @@ import { AdimCubugu, adimlariKur } from './AdimCubugu.tsx';
 import { standartTercihi } from '../standart-adlari.ts';
 import { SihirbazBaglami, type EkranSecimi, type Sihirbaz } from './baglam.ts';
 import { kopyala, useSihirbazDurumu, type Degistirici, type Taslak } from './durum.ts';
-import { FoyGorunumu } from './FoyGorunumu.tsx';
 import { CizimRafi, useCizimYukleme } from './CizimRafi.tsx';
 import type { BekleyenCizim } from './cizim-rafi.ts';
 import { AdimGovdesi } from './adimlar/AdimGovdesi.tsx';
-import { EKSEN_ADIM_ADLARI, EksenAdimi, EksenSeridi, TanimSatiri } from './eksenler.tsx';
+import { EKSEN_ADIM_ADLARI, EksenAdimi, SecimOzeti, adimDegerleri } from './eksenler.tsx';
 import { KategoriUyarisi } from './adimlar/KategoriUyarisi.tsx';
 import { baslangicTaslagi, duzenlemeTaslagi, kopyaTaslagi, revizyonTaslagi, sablonTaslagi, type Acilis } from './acilis.ts';
 import { odakla, useKaydet } from './kaydet.ts';
@@ -115,7 +114,10 @@ function SihirbazKabugu(o: EkranOzellikleri & { kartlar: readonly KatalogKarti[]
   const sayi = useMemo(() => adimlariKur(d, b).length, [d, b]);
   const etkinAdim = Math.min(adim, sayi - 1);
   const eksenli = !K.isGen(d, b);
-  const adimlar = useMemo(() => adimlariKur(d, b, etkinAdim).map((x, i) => (eksenli ? { ...x, ad: EKSEN_ADIM_ADLARI[i] ?? x.ad } : x)), [d, b, etkinAdim, eksenli]);
+  const adimlar = useMemo(() => {
+    const degerler = eksenli ? adimDegerleri(d, b) : [];
+    return adimlariKur(d, b, etkinAdim).map((x, i) => (eksenli ? { ...x, ad: EKSEN_ADIM_ADLARI[i] ?? x.ad, deger: degerler[i] } : x));
+  }, [d, b, etkinAdim, eksenli]);
   const son = adimlar.length - 1;
 
   const adimaGit = (i: number) => {
@@ -177,12 +179,9 @@ function SihirbazKabugu(o: EkranOzellikleri & { kartlar: readonly KatalogKarti[]
 
   const ileri = () => {
     if (etkinAdim === son) { void kaydet.calistir(); return; }
-    if (!K.stepOk(etkinAdim, d, b)) {
-      bildir(K.isGen(d, b)
-        ? (etkinAdim === 0 ? 'Bir kategori seç.' : `Zorunlu alanı doldur: ${K.gEksik(etkinAdim, d, b)}.`)
-        : etkinAdim === 0 ? 'Bir malzeme ailesi seç.'
-          : etkinAdim === 1 ? (d.grade === '__ozel' ? 'Özel kaliteye bir ad ver.' : 'Bir kalite seç.')
-            : K.dimsErr(d, b));
+    const e = eksikMetni(etkinAdim, d, b);
+    if (e !== null) {
+      bildir(e);
       return;
     }
     adimaGit(etkinAdim + 1);
@@ -190,46 +189,55 @@ function SihirbazKabugu(o: EkranOzellikleri & { kartlar: readonly KatalogKarti[]
 
   const varyantSayisi = K.variantList(d, b).filter((v) => !K.dimsErr(v, b)).length;
   const kaydetMetni = d.id ? 'Değişiklikleri kaydet' : varyantSayisi ? `${Math.min(varyantSayisi, S.VMAX)} varyantı kataloğa kaydet` : 'Kataloğa kaydet';
-  const ortaMetin = ortaSatir(d, b);
+  const eksik = etkinAdim === son ? null : eksikMetni(etkinAdim, d, b);
+  const orta = ortaSatir(d, b);
   const SD = adimlar[etkinAdim];
 
+  // 4158 a: tek sütun; adımlar üstte şerit, altında seçim özeti, en altta yapışık Geri / İleri. Föy paneli yoktur; tam teknik tanım Özet adımındadır.
   return (
     <SihirbazBaglami.Provider value={s}>
       <div className="tc-my">
-        <div className={K.isGen(d, b) && SD?.ozel === 'ops' ? 'tc-my-duzen tc-my-genis' : 'tc-my-duzen'}>
-          <AdimCubugu adimlar={adimlar} etkin={etkinAdim} git={adimaGit} />
-          <section className="tc-my-govde" aria-labelledby="tc-my-adim-baslik">
-            <header className="tc-my-adim-ust">
-              <h2 id="tc-my-adim-baslik">{SD?.ad}</h2>
-              {SD?.help && <p className="tc-my-yardim">{SD.help}</p>}
-              {(!K.isGen(d, b) || d.tur === 'hizmet') && (
-                <div className="tc-myeni-araclar" role="group" aria-label="Bu kartta durum ve işlem adlarının standardı">
-                  {(['astm', 'en'] as const).map((x) => (
-                    <button
-                      key={x} type="button" aria-pressed={standartTercihi(d) === x} onClick={() => { degistir((t) => { t.standart = x; }); }}
-                      title={standartIpucu(x, standartTercihi(d))}
-                    >{x === 'astm' ? 'ASTM' : 'EN'}
-                    </button>
-                  ))}
-                </div>
-              )}
-            </header>
-            <KategoriUyarisi />
-            <CizimRafi serit />
-            {eksenli ? <><EksenSeridi /><EksenAdimi /></> : <AdimGovdesi />}
-            <nav className="tc-my-alt" aria-label="Sihirbaz">
-              <Dugme simge="back" onClick={() => { adimaGit(etkinAdim - 1); }} disabled={etkinAdim === 0}>Geri</Dugme>
-              <span className="tc-my-alt-orta" aria-live="polite">{ortaMetin}</span>
-              {etkinAdim === son
-                ? yetki.yaz && <Dugme tur="birincil" simge="check" onClick={ileri} yukleniyor={kaydet.suruyor}>{kaydet.suruyor ? kaydet.ilerleme ?? 'Kaydediliyor' : kaydetMetni}</Dugme>
-                : <Dugme tur="birincil" onClick={ileri}>İleri</Dugme>}
-            </nav>
-          </section>
-          <aside className="tc-my-foy" aria-label="Canlı föy önizlemesi"><TanimSatiri /><FoyGorunumu d={d} kisa /><CizimRafi /></aside>
-        </div>
+        <AdimCubugu adimlar={adimlar} etkin={etkinAdim} git={adimaGit} />
+        {eksenli && <SecimOzeti />}
+        <section className="tc-my-govde" aria-labelledby="tc-my-adim-baslik">
+          <header className="tc-my-adim-ust">
+            <h2 id="tc-my-adim-baslik">{SD?.ad}</h2>
+            {SD?.help && <p className="tc-my-yardim">{SD.help}</p>}
+            {(!K.isGen(d, b) || d.tur === 'hizmet') && (
+              <div className="tc-myeni-araclar" role="group" aria-label="Bu kartta durum ve işlem adlarının standardı">
+                {(['astm', 'en'] as const).map((x) => (
+                  <button
+                    key={x} type="button" aria-pressed={standartTercihi(d) === x} onClick={() => { degistir((t) => { t.standart = x; }); }}
+                    title={standartIpucu(x, standartTercihi(d))}
+                  >{x === 'astm' ? 'ASTM' : 'EN'}
+                  </button>
+                ))}
+              </div>
+            )}
+          </header>
+          <KategoriUyarisi />
+          {eksenli ? <EksenAdimi /> : <AdimGovdesi />}
+          <CizimRafi serit />
+        </section>
+        <nav className="tc-my-alt" aria-label="Sihirbaz">
+          <Dugme simge="back" onClick={() => { adimaGit(etkinAdim - 1); }} disabled={etkinAdim === 0}>Geri</Dugme>
+          <span className="tc-my-alt-orta" aria-live="polite">{orta}{orta && eksik && ' · '}{eksik && <b className="tc-my-alt-eksik">{eksik}</b>}</span>
+          {etkinAdim === son
+            ? yetki.yaz && <Dugme tur="birincil" simge="check" onClick={ileri} yukleniyor={kaydet.suruyor}>{kaydet.suruyor ? kaydet.ilerleme ?? 'Kaydediliyor' : kaydetMetni}</Dugme>
+            : <Dugme tur="birincil" onClick={ileri}>İleri</Dugme>}
+        </nav>
       </div>
     </SihirbazBaglami.Provider>
   );
+}
+
+// Adımı geçmek için eksik olan; tamamsa null. İleri'de bildirilir, alt çubukta yazar.
+function eksikMetni(adim: number, d: Taslak, b: KuralBaglami): string | null {
+  if (K.stepOk(adim, d, b)) return null;
+  if (K.isGen(d, b)) return adim === 0 ? 'Bir kategori seç.' : `Zorunlu alanı doldur: ${K.gEksik(adim, d, b)}.`;
+  if (adim === 0) return 'Bir malzeme ailesi seç.';
+  if (adim === 1) return d.grade === '__ozel' ? 'Özel kaliteye bir ad ver.' : 'Bir kalite seç.';
+  return K.dimsErr(d, b) || 'Zorunlu alanları doldur.';
 }
 
 // ASTM / EN düğmesinin ipucu: seçim durum ve işlem adlarını, kalite adını (ASTM karşılığı olan kalitelerde), norm sırasını, açıklamayı ve Logo adını belirler.
@@ -239,9 +247,10 @@ function standartIpucu(x: 'astm' | 'en', secili: 'astm' | 'en' | null): string {
   return secili === null ? `${tek} Bu kartta standart seçilmedi: seçilene kadar kart bugünkü adlarıyla kalır; seçince adlar değişir ve Logo adı güncellenebilir.` : tek;
 }
 
-function ortaSatir(d: Taslak, b: KuralBaglami): string {
-  if (K.isGen(d, b)) return K.stepOk(0, d, b) ? `${K.finalKod(d, b)}  ${K.finalAd(d, b) || ''}` : 'Bir kategori seç';
-  if (!d.fam) return 'Bir malzeme ailesi seçerek başla';
+// Alt çubuğun ortası: kod ve varyant; henüz seçim yoksa null (yerine eksik yazar).
+function ortaSatir(d: Taslak, b: KuralBaglami): string | null {
+  if (K.isGen(d, b)) return K.stepOk(0, d, b) ? `${K.finalKod(d, b)}  ${K.finalAd(d, b) || ''}` : null;
+  if (!d.fam) return null;
   const vn = K.variantList(d, b).length;
   return vn ? `${vn} varyant: ${K.variantSummary(d, b)}` : K.finalKod(d, b);
 }

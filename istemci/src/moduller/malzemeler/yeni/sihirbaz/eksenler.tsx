@@ -1,9 +1,10 @@
-import { useState } from 'react';
 import { Simge } from '../../../../ortak/arayuz/index.ts';
 import * as K from '../kurallar/index.ts';
 import * as S from '../sabitler/index.ts';
 import type { KuralBaglami } from '../kurallar/index.ts';
 import { useSihirbaz } from './baglam.ts';
+import { formlar } from './turler.ts';
+import { kaliteAdi, ortakAstmKarsiliklari, standartTercihi } from '../standart-adlari.ts';
 import type { Taslak } from './durum.ts';
 import { Baslangic } from './adimlar/Baslangic.tsx';
 import { DurumAdimi, type DurumBolumu } from './adimlar/DurumAdimi.tsx';
@@ -86,33 +87,36 @@ export function TanimSatiri() {
   );
 }
 
-export function EksenSeridi() {
-  const { taslak: d, b } = useSihirbaz();
-  const [acik, acikYaz] = useState(false);
-  const ozetler = EKSENLER.map((x) => ({ ...x, deger: x.ozet(d, b) }));
-  const tek = ozetler.map((x) => x.deger).filter(Boolean).slice(0, 4).join(' · ');
+// 4158 a: şeritte her adımın altında seçilen değer (adım sırası EKSEN_ADIM_ADLARI ile aynı).
+export function adimDegerleri(d: Taslak, b: KuralBaglami): string[] {
+  const f = d.fam ? b.t.FAMS[d.fam] : undefined;
+  const g = K.grade(d, b);
+  const fm = d.form ? formlar()[d.form] : undefined;
+  return [
+    birlestir(f?.ad ?? '', d.cls ? f?.classes[d.cls]?.ad ?? '' : ''),
+    d.grade === '__ozel' ? s(d.custom.ad) || 'Özel kalite' : g ? kaliteAdi(g, standartTercihi(d), ortakAstmKarsiliklari(b.t.FAMS)) : '',
+    fm ? birlestir(fm.ad, K.dimsErr(d, b) ? '' : K.dimsStr(d, undefined, b) || '') : '',
+    EKSENLER[1]!.ozet(d, b),
+    '',
+    s(d.com.sertifika),
+    '',
+  ];
+}
+
+// 4158 a: seçim özeti; çipe tıklayınca o adıma gidilir. Seçilmeyen çip kesik çizgiyle "seçilmedi" yazar.
+export function SecimOzeti() {
+  const { taslak: d, b, adimaGec } = useSihirbaz();
+  const v = adimDegerleri(d, b);
+  const l: [number, string, string][] = [[0, 'Aile', v[0] ?? ''], [1, 'Kalite', v[1] ?? ''], [2, 'Form', v[2] ?? ''], [2, 'Tolerans', d.form ? d.tol ?? '' : '']];
   return (
-    <section className="tc-ek-serit" aria-label="Kartın eksenleri">
-      <button type="button" className="tc-ek-serit-bas" aria-expanded={acik} onClick={() => { acikYaz(!acik); }}>
-        <span className="tc-ek-gosterge">
-          {ozetler.map((x) => (
-            <span key={x.id} className={!x.deger ? 'tc-ek-nokta' : x.kaliteden ? 'tc-ek-nokta tc-ek-turev' : 'tc-ek-nokta tc-ek-dolu'} title={`${x.no} ${x.ad}${!x.deger ? ': eksik' : x.kaliteden ? ': kaliteden' : ''}`}>{x.no}</span>
-          ))}
-        </span>
-        <span className="tc-ek-tek">{tek || 'Henüz seçim yok'}</span>
-        <span className={acik ? 'tc-ek-ok tc-ek-ok-acik' : 'tc-ek-ok'}><Simge ad="chev-right" /></span>
-      </button>
-      {acik && (
-        <div className="tc-ek-gruplar">
-          {ozetler.map((x) => (
-            <div key={x.id} className={x.deger ? 'tc-ek-grup' : 'tc-ek-grup tc-ek-eksik'}>
-              <small><span className="tc-ek-no">{x.no}</span> {x.ad}{x.deger && x.kaliteden && <span className="tc-ek-kaliteden">kaliteden</span>}</small>
-              <span>{x.deger || 'Eksik'}</span>
-            </div>
-          ))}
-        </div>
-      )}
-    </section>
+    <div className="tc-my-secimler" role="group" aria-label="Seçimler">
+      <span className="tc-my-etiket">Seçimler</span>
+      {l.map(([i, ad, x]) => (
+        <button key={ad} type="button" className={x ? 'tc-my-secim' : 'tc-my-secim tc-my-secim-bos'} onClick={() => { adimaGec(i); }}>
+          {x ? <><Simge ad="check" />{ad}: {x}</> : `${ad} seçilmedi`}
+        </button>
+      ))}
+    </div>
   );
 }
 
@@ -146,6 +150,6 @@ export function EksenAdimi() {
       </>
     );
     case 5: return <><TicariAdimi /><DurumAdimi anahtarlar={ADIM_DISI.ticari} /></>;
-    default: return <OzetAdimi />;
+    default: return <><TanimSatiri /><OzetAdimi /></>;
   }
 }

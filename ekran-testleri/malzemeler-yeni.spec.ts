@@ -29,17 +29,18 @@ test.describe('M0 iskelet', () => {
 
 test.describe('M1 yeni kart sihirbazı', () => {
   // Yalnız gezinir; kayıt düğmesine basılmaz (örnek veri değişmez).
-  // Eski düzen (TASARIM KORUMA): üst baş, adımlar, adım ve föy; dar alanda adımlar yatay kayar, föy 780 altında gizlenir.
+  // 4158 a: tek sütun; üst baş tek satır (açıklama yok), adımlar üstte şerit, föy paneli yok, Geri / İleri ekranın altında.
   test('sihirbaz taşmadan açılır; üst baş, adımlar, gövde ve alt çubuk görünür, katalogda ara kutusu ilk adımda', async ({ page, ag, ac }) => {
     await ac('/malzemeler/yeni');
-    // Telefonda (480 altı) açıklama gizlidir (MLZ-7 a).
-    const aciklama = page.getByText(/Her kayıt kodlu bir katalog kalemine dönüşür/);
-    if ((page.viewportSize()?.width ?? 0) < 480) await expect(aciklama).toBeHidden(); else await expect(aciklama).toBeVisible();
+    await expect(page.getByText(/Her kayıt kodlu bir katalog kalemine dönüşür/)).toHaveCount(0);
     await expect(page.getByRole('heading', { name: 'Tür ve aile' })).toBeVisible();
     await expect(page.getByRole('navigation', { name: 'Adımlar' })).toBeVisible();
-    await expect(page.getByRole('navigation', { name: 'Sihirbaz' })).toBeVisible();
+    const sihirbaz = page.getByRole('navigation', { name: 'Sihirbaz' });
+    await expect(sihirbaz).toBeVisible();
+    const alt = await sihirbaz.boundingBox();
+    expect(alt && alt.y + alt.height <= (page.viewportSize()?.height ?? 0) + 1, 'Geri / İleri kaydırmadan görünür').toBeTruthy();
     await expect(page.getByText('Seçerek süz ve kart bul')).toBeVisible();
-    await expect(page.locator('[aria-label="Canlı föy önizlemesi"]')).toBeAttached();
+    await expect(page.locator('[aria-label="Canlı föy önizlemesi"]')).toHaveCount(0);
     expect((await tasmaOlc(page)).belge, 'yatay taşma').toBeLessThanOrEqual(0);
     expect(await kesilenBasliklar(page)).toEqual([]);
     expect(ag.hatalar).toEqual([]);
@@ -63,7 +64,11 @@ test.describe('M1 yeni kart sihirbazı', () => {
     await ac('/malzemeler/yeni?tur=yarimamul');
     await page.getByRole('textbox', { name: 'Parça adı *' }).fill('Deneme mil');
     await page.getByRole('radio', { name: 'Talaşlı işlenmiş parça' }).click();
-    await page.getByRole('navigation', { name: 'Adımlar' }).getByRole('button', { name: /Operasyon/ }).click();
+    const adimlar = page.getByRole('navigation', { name: 'Adımlar' });
+    // 4158 a: dar alanda adım listesi "Adım n/N" düğmesiyle açılır.
+    const dar = adimlar.getByRole('button', { expanded: false });
+    if (await dar.isVisible()) await dar.click();
+    await adimlar.getByRole('button', { name: /Operasyon/ }).click();
     // 3273 a: rotası boş kartta seçici tam genişliktedir; ürün benzer ürün kartından seçilir.
     const benzer = page.getByRole('group', { name: 'Benzer ürün' });
     await benzer.getByRole('button', { name: 'Başka ürün' }).click();
@@ -414,6 +419,70 @@ test.describe('1937 hiza', () => {
   });
 });
 
+// 4158 a: kompakt şerit düzeni ve tıklama akışı.
+test.describe('M-4158 sihirbaz düzeni ve akışı', () => {
+  test('aile ve kalite seçince sonraki adım açılır, form seçince ilk ölçü odak alır; seçili kart sarı işaretli, şeritte seçilen değerler', async ({ page, ag, ac }, bilgi) => {
+    await ac('/malzemeler/yeni');
+    const g = page.viewportSize()?.width ?? 0;
+    const adimlar = page.getByRole('navigation', { name: 'Adımlar' });
+    await page.locator('.tc-my-kart[data-aile="metal"]').click();
+    await expect(page.getByRole('heading', { name: 'Kalite ve standart', level: 2 })).toBeVisible();
+    await page.locator('.tc-my-kaliteler .tc-my-kalite:not(.tc-my-kalite-ozel)').first().click();
+    await expect(page.getByRole('heading', { name: 'Form, ölçü, tolerans', level: 2 })).toBeVisible();
+    const form = page.locator('.tc-my-form').first();
+    await form.click();
+    await expect(form).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.locator('#tc-my-ilk-olcu')).toBeFocused();
+    const renk = await form.evaluate((e) => {
+      const ol = document.createElement('span');
+      ol.style.color = 'var(--hazard)';
+      e.appendChild(ol);
+      const sari = getComputedStyle(ol).color;
+      ol.remove();
+      return { cizgi: getComputedStyle(e).outlineColor, sari, tik: getComputedStyle(e, '::after').content };
+    });
+    expect(renk.cizgi, 'seçili form sarı çizgili').toBe(renk.sari);
+    expect(renk.tik).toContain('✓');
+    const ozet = page.getByRole('group', { name: 'Seçimler' });
+    await expect(ozet.getByRole('button', { name: /^Aile: Metal/ })).toBeVisible();
+    await expect(ozet.getByRole('button', { name: /^Form: / })).toBeVisible();
+    // Şerit yalnız sığdığı genişlikte (1280); 768 ve 360'ta "Adım n/N".
+    if (g >= 1280) {
+      await expect(adimlar.getByRole('button', { name: /Tür ve aile/ })).toContainText('Metal');
+      await expect(adimlar.locator('.tc-my-adim-dar')).toBeHidden();
+    } else {
+      await expect(adimlar.locator('.tc-my-adim-dar')).toBeVisible();
+      await expect(adimlar.locator('.tc-my-adim-dar')).toContainText('Adım 3/7');
+    }
+    await expect(page.locator('[aria-label="Canlı föy önizlemesi"]')).toHaveCount(0);
+    expect((await tasmaOlc(page)).belge, 'yatay taşma').toBeLessThanOrEqual(0);
+    await page.locator('.tc-myeni').evaluate((e) => { e.scrollIntoView(); });
+    await page.screenshot({ path: bilgi.outputPath(`4158-form-${String(g)}.png`) });
+    const dar = adimlar.getByRole('button', { expanded: false });
+    if (await dar.isVisible()) {
+      await dar.click();
+      await expect(adimlar.getByRole('button', { name: /Özet ve kayıt/ })).toBeVisible();
+      await page.screenshot({ path: bilgi.outputPath(`4158-adimlar-${String(g)}.png`) });
+    }
+    // Son adımda da etkin adım okunur: şeritte tam görünür, dar kipte "Adım 7/7".
+    await adimlar.getByRole('button', { name: /Özet ve kayıt/ }).click();
+    await expect(page.getByRole('heading', { name: 'Özet ve kayıt', level: 2 })).toBeVisible();
+    if (g >= 1280) {
+      const ic = await adimlar.locator('[aria-current="step"]').evaluate((b) => {
+        const ol = b.closest('ol')!.getBoundingClientRect();
+        const r = b.getBoundingClientRect();
+        return r.left >= ol.left - 1 && r.right <= ol.right + 1;
+      });
+      expect(ic, 'etkin adım şeritte tam görünür').toBe(true);
+    } else {
+      await expect(adimlar.locator('.tc-my-adim-dar')).toBeVisible();
+      await expect(adimlar.locator('.tc-my-adim-dar')).toContainText('Adım 7/7');
+    }
+    expect(ag.hatalar).toEqual([]);
+    expect(ag.yazmalar).toEqual([]);
+  });
+});
+
 // 3321-1: "3B modelden öner" ham hesabını geometri sunucusundan okur; uçlar sabit cevapla (hesabın kendisi geometri testlerinde).
 test.describe('M-3321 3B modelden öner', () => {
   test('dönel milde öneriler "dönel parça" rozetiyle, şerit taşmadan görünür', async ({ page, ac, ag }, bilgi) => {
@@ -439,6 +508,9 @@ test.describe('M-3321 3B modelden öner', () => {
     await ac('/malzemeler/yeni?kopya=ornek-cubuk');
     const serit = page.getByRole('region', { name: '3B modelden öner' });
     await expect(serit).toBeVisible();
+    // 4158 a: kutu katlı gelir; başlığa basınca açılır.
+    await expect(serit.getByRole('combobox', { name: 'Parçanın 3B modeli' })).toBeHidden();
+    await serit.getByText('3B modelden öner').click();
     await serit.getByRole('combobox', { name: 'Parçanın 3B modeli' }).selectOption('7');
     const oneriler = serit.getByRole('group', { name: 'Ham önerileri' });
     await expect(oneriler.getByRole('button').first()).toBeVisible();

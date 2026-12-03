@@ -85,7 +85,7 @@ function Icerik() {
   const tanim = gorunen.find((b) => b.anahtar === bolum);
   return (
     <div className="tc-myeni">
-      <UstBas qrAc={() => { void yonlendir(`${YENI_KOK}?qr=1`); }} ayarAc={() => ayarAcikYaz(true)} />
+      <UstBas kisa={bolum === 'kart'} qrAc={() => { void yonlendir(`${YENI_KOK}?qr=1`); }} ayarAc={() => ayarAcikYaz(true)} />
       <div className="tc-myeni-govde">
         {tanim ? <tanim.ekran ortam={ortam.data} yetki={yetki} git={git} /> : <DurumKutusu durum="bos" mesaj="Bu bölümü görme yetkin yok." />}
       </div>
@@ -94,16 +94,17 @@ function Icerik() {
   );
 }
 
-// Prototipin üst başı: her görünümde aynı büyük başlık ve açıklama; sağda QR okut, Ayarlar ve birim düğmeleri, altında kayıt yeri notu.
-function UstBas({ qrAc, ayarAc }: { qrAc: () => void; ayarAc: () => void }) {
+const ACIKLAMA = 'Hammadde, yarı mamul, mamul, sarf malzemesi, demirbaş, ticari mal ve hizmetleri adım adım tanımla. Her kayıt kodlu bir katalog kalemine dönüşür.';
+
+// Prototipin üst başı: büyük başlık ve açıklama; sağda QR okut, Ayarlar ve birim düğmeleri, altında kayıt yeri notu.
+// 4158 a: yeni kart sihirbazında tek satır (kisa): başlık küçük, açıklama ipucuna geçer, kayıt yeri notu çıkar.
+function UstBas({ kisa, qrAc, ayarAc }: { kisa: boolean; qrAc: () => void; ayarAc: () => void }) {
   const [birim, birimYaz] = useBirimSistemi();
   return (
-    <header className="tc-myeni-ust">
+    <header className={kisa ? 'tc-myeni-ust tc-myeni-ust-kisa' : 'tc-myeni-ust'}>
       <div className="tc-myeni-ust-bas">
-        <h1>Malzeme Kataloğu</h1>
-        <p className="tc-myeni-ust-aciklama">
-          Hammadde, yarı mamul, mamul, sarf malzemesi, demirbaş, ticari mal ve hizmetleri adım adım tanımla. Her kayıt kodlu bir katalog kalemine dönüşür.
-        </p>
+        <h1 title={kisa ? ACIKLAMA : undefined}>Malzeme Kataloğu</h1>
+        {!kisa && <p className="tc-myeni-ust-aciklama">{ACIKLAMA}</p>}
       </div>
       <div className="tc-myeni-ust-sag">
         <div className="tc-myeni-araclar" role="group" aria-label="Birim sistemi">
@@ -112,7 +113,7 @@ function UstBas({ qrAc, ayarAc }: { qrAc: () => void; ayarAc: () => void }) {
           <button type="button" aria-pressed={birim === 'met'} onClick={() => birimYaz('met')}>mm, kg</button>
           <button type="button" aria-pressed={birim === 'imp'} onClick={() => birimYaz('imp')}>in, lb</button>
         </div>
-        <p className="tc-myeni-not">Kartlar CORE veritabanında</p>
+        {!kisa && <p className="tc-myeni-not">Kartlar CORE veritabanında</p>}
       </div>
     </header>
   );
