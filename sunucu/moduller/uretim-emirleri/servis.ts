@@ -771,9 +771,12 @@ async function ayrimAdaylari(db: Db, baska: readonly number[]): Promise<MakineAy
   const satirlar = await planAyrimi(db, baska, MAKINE_AYRIM_UFKU_DK);
   if (satirlar.length === 0) return [];
   const bilgi = new Map((await sorgular.isEmriAyrimBilgileri(db, [...new Set(satirlar.map((x) => x.isEmriId))])).map((i) => [i.id, i]));
+  // 4194 a: otomatik GKK ve muayene plana girmez; eski plandan kalmış yerleşimi makine ayırmaz (Kalite Merkezi'nin kararıyla ilerler).
   return satirlar.flatMap((x) => {
-    const i = bilgi.get(x.isEmriId);
-    return i === undefined ? [] : [{ ...i, makineId: x.makineId, baslangic: x.baslangic }];
+    const b = bilgi.get(x.isEmriId);
+    if (b === undefined || otomatikKontrolMu(b)) return [];
+    const { tur: _t, ekAciklama: _a, ...i } = b;
+    return [{ ...i, makineId: x.makineId, baslangic: x.baslangic }];
   });
 }
 

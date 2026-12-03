@@ -1344,16 +1344,30 @@ const GUN_MS = 24 * 60 * 60_000;
 // 3257 a: adımın açık fason siparişinde teslim tarihi varsa (siparisGelisi: dönüş anı, ms) o esastır; kalan süre dönüşe kadardır, gönderilmiş
 // adımda da geçen gün ayrıca düşülmez. Tarih yoksa ya da simdi verilmezse sıra yukarıdaki gibidir.
 export function fasonBeklemesi(
-  emrinIsEmirleri: readonly {
-    id?: number; sira: number; fasonFirmaId: number | null; fasonFirmasiz?: boolean; terminGun: number | null; durum: string; baslama?: string | null; tur?: string;
-    ekAciklama?: string | null; onculler?: readonly { id: number }[] | null; ayarSuresiDk?: string | null;
-  }[], sira: number,
+  emrinIsEmirleri: readonly BeklemeAdimi[], sira: number,
   tahmin: (x: { sira: number; fasonFirmaId: number }) => number | null = () => null, simdi?: number,
   siparisGelisi: (x: { id?: number; sira: number }) => number | null = () => null,
   varsayilanGun: number = FASON_VARSAYILAN_GUN,
 ): number {
-  type Adim = (typeof emrinIsEmirleri)[number];
-  const bekleme = (a: Pick<Adim, 'sira' | 'onculler'>): number => Math.max(0, ...adetOnculleri(emrinIsEmirleri, a).map((x) => {
+  return beklemeHesabi(emrinIsEmirleri, sira, { tahmin, simdi, siparisGelisi, varsayilanGun, yalnizMuayene: false });
+}
+
+// 4194 a: fasonBeklemesi'nin yalnız kaynağında muayene payı (gün). Motor rotadaki fasonun süresini kendisi bilir; ona yalnız bu pay
+// ek bekleme olarak verilir (plan girdisi fasonBekleme.muayeneGun).
+export function muayeneBeklemesi(emrinIsEmirleri: readonly BeklemeAdimi[], sira: number, simdi?: number): number {
+  return beklemeHesabi(emrinIsEmirleri, sira, { tahmin: () => null, simdi, siparisGelisi: () => null, varsayilanGun: FASON_VARSAYILAN_GUN, yalnizMuayene: true });
+}
+
+type BeklemeAdimi = {
+  id?: number; sira: number; fasonFirmaId: number | null; fasonFirmasiz?: boolean; terminGun: number | null; durum: string; baslama?: string | null; tur?: string;
+  ekAciklama?: string | null; onculler?: readonly { id: number }[] | null; ayarSuresiDk?: string | null;
+};
+function beklemeHesabi(emrinIsEmirleri: readonly BeklemeAdimi[], sira: number, o: {
+  tahmin: (x: { sira: number; fasonFirmaId: number }) => number | null; simdi: number | undefined;
+  siparisGelisi: (x: { id?: number; sira: number }) => number | null; varsayilanGun: number; yalnizMuayene: boolean;
+}): number {
+  const { tahmin, simdi, siparisGelisi, varsayilanGun } = o;
+  const bekleme = (a: Pick<BeklemeAdimi, 'sira' | 'onculler'>): number => Math.max(0, ...adetOnculleri(emrinIsEmirleri, a).map((x) => {
     // Otomatik GKK plana girmez (süresiz, kaynaksız): fasonun beklemesi arkasındaki adıma geçer.
     if (x.tur !== undefined && otomatikGkkMi({ tur: x.tur, ekAciklama: x.ekAciklama ?? null })) return bekleme(x);
     // 4194 a: kaynağında muayene de plana girmez (kapasite aranmaz): fason dönüşünden sonra muayene süresi kadar beklenir; süre boşsa
@@ -1365,7 +1379,7 @@ export function fasonBeklemesi(
       return Math.max(0, (Number.isFinite(dk) ? dk : 0) / (24 * 60) - gecen) + bekleme(x);
     }
     if (!fasonMu(x)) return 0;
-    if (x.durum === 'tamam') return bekleme(x);
+    if (x.durum === 'tamam' || o.yalnizMuayene) return bekleme(x);
     const gelis = simdi === undefined ? null : siparisGelisi(x);
     if (gelis !== null) return Math.max(0, (gelis - simdi!) / GUN_MS) + bekleme(x);
     const sure = x.terminGun ?? (x.fasonFirmaId === null ? null : tahmin({ sira: x.sira, fasonFirmaId: x.fasonFirmaId })) ?? varsayilanGun;

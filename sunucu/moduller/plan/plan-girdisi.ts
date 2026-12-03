@@ -206,7 +206,8 @@ export interface CozumIstegi extends PlanBenzetimi {
   // 686 a: rotada olmayan ek adım (emrin kendi adımı); öncül ve ardıl emrin içindeki komşu adımların anahtarı, süreler dakika.
   ekAdimlar?: EkAdim[];
   // 1202: kuyruk işinin önündeki bitmemiş fasonun kalan süresi (gün; Üretim Emirleri'nin fasonBekleGun'u). Motor öncülü fason değilse uygular.
-  fasonBekleme?: { anahtar: string; gun: number }[];
+  // 4194 a: muayeneGun bunun kaynağında muayene payıdır; öncül rotadaki fasonsa motor fasonun süresine ek olarak yalnız onu bekletir.
+  fasonBekleme?: { anahtar: string; gun: number; muayeneGun?: number }[];
   // 1888 b: kişiye yerleşen işler kişinin el tezgâhında dizilir. kisiAdaylari: anahtarın aday kişileri (yoksa yalnız kuyruğun kişisi);
   // kisiSabitleri kişinin yeri sabit işleridir (el tezgâhı o aralıkta doludur).
   kisiKuyruklari?: { kisiId: number; anahtarlar: string[] }[];

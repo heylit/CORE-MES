@@ -15,7 +15,7 @@ import { kimlikCozucu } from '../oturum/disari.ts';
 import { emirBaslat, planlanacakIsEmirleri, uretimEmriAc } from './disari.ts';
 import type { FasonTahmini, IsEmriGirdisi } from './disari.ts';
 import {
-  URETIM_YERI_BASLAMIS, URETIM_YERI_FASON_EKSIK, URETIM_YERI_FASON_HAREKETI, URETIM_YERI_IC_EKSIK, FASON_VARSAYILAN_GUN, OTOMATIK_GKK, OTOMATIK_MUAYENE, fasonBeklemesi, uretimYeriIhlali,
+  URETIM_YERI_BASLAMIS, URETIM_YERI_FASON_EKSIK, URETIM_YERI_FASON_HAREKETI, URETIM_YERI_IC_EKSIK, FASON_VARSAYILAN_GUN, OTOMATIK_GKK, OTOMATIK_MUAYENE, fasonBeklemesi, muayeneBeklemesi, uretimYeriIhlali,
 } from './kurallar.ts';
 
 // UE-URY: açılmış emirde başlamamış adım içeriye ya da fasona alınır; rota değişmez, kim ve ne zaman kaydedilir. Veriler uydurmadır.
@@ -73,9 +73,15 @@ describe('UE-URY kuralı (saf)', () => {
     const birSaatOnce = new Date(simdi - 3_600_000).toISOString();
     assert.equal(fasonBeklemesi([ic(1), fason('tamam', birSaatOnce), muayene('120', 'calisiyor', birSaatOnce), ic(4)], 4, undefined, simdi), 1 / 24);
     assert.equal(fasonBeklemesi([ic(1), fason('tamam'), muayene('120', 'tamam'), ic(4)], 4, undefined, simdi), 0, 'biten muayene beklemez');
+    // Süresini aşmış muayene eksi bekleme vermez: öndeki fasonun beklemesi aynen kalır (Test1 1).
+    const yirmiSaatOnce = new Date(simdi - 20 * 3_600_000).toISOString();
+    assert.equal(fasonBeklemesi([ic(1), fason(), muayene('720', 'calisiyor', yirmiSaatOnce), ic(4)], 4, undefined, simdi), 3);
     // GKK referansı: termin ardıla geçer.
     const gkk = { ...muayene(null), ekAciklama: OTOMATIK_GKK };
     assert.equal(fasonBeklemesi([ic(1), fason(), gkk, ic(4)], 4, undefined, simdi), 3);
+    // Motora giden yalnız muayene payı: rotadaki fasonun süresini motor kendisi uygular.
+    assert.equal(muayeneBeklemesi([ic(1), fason(), muayene('120'), ic(4)], 4, simdi), 2 / 24);
+    assert.equal(muayeneBeklemesi([ic(1), fason(), gkk, ic(4)], 4, simdi), 0);
   });
 });
 

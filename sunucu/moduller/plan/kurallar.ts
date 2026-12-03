@@ -78,17 +78,19 @@ export function kapaliKisitlar(calisma: unknown): ReadonlySet<string> {
 // Üretim Emirleri'nin fasonBeklemesi aynı kuralı uygular). Süre boşsa yalnız termin sayılır.
 export function icAdimlar<A extends { sira: number; fason: { terminGun: number | null } | null; kontrolTuru?: string; muayeneSuresiSaat?: string | number | null }>(
   adimlar: readonly A[], fasonGun: number,
-): { a: A; fasonBekleGun: number }[] {
-  let gun = 0;
+): { a: A; fasonBekleGun: number; muayeneBekleGun: number }[] {
+  let gun = 0, muayene = 0;
   return [...adimlar].sort((x, y) => x.sira - y.sira).flatMap((a) => {
     if (a.fason !== null) {
       const saat = a.kontrolTuru === 'kaynakta' && a.muayeneSuresiSaat != null ? Number(a.muayeneSuresiSaat) : 0;
-      gun += (a.fason.terminGun ?? fasonGun) + (Number.isFinite(saat) && saat > 0 ? saat / 24 : 0);
+      const m = Number.isFinite(saat) && saat > 0 ? saat / 24 : 0;
+      gun += (a.fason.terminGun ?? fasonGun) + m;
+      muayene += m;
       return [];
     }
-    const fasonBekleGun = gun;
-    gun = 0;
-    return [{ a, fasonBekleGun }];
+    const r = { a, fasonBekleGun: gun, muayeneBekleGun: muayene };
+    gun = 0; muayene = 0;
+    return [r];
   });
 }
 
