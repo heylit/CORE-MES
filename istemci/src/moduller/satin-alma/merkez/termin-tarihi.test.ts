@@ -28,8 +28,13 @@ afterEach(() => { vi.unstubAllGlobals(); document.body.innerHTML = ''; });
 const istekler: string[] = [];
 const bildirimler: string[] = [];
 const bildirim = { bildir: (_ton: string, mesaj: string) => { bildirimler.push(mesaj); return bildirimler.length; }, kaldir: () => {} };
-async function ac(durum: Talep['durum'], teklifler: Talep['teklifler'] = []): Promise<{ kok: HTMLElement; kapat: () => void }> {
-  const veri: AcilisCevabi = { ...acilis, talepler: [{ ...talep, durum, teklifler }] };
+// Teklif tablosunun taslağı talep kimliğiyle modülde kalır (kaydedilmemiş sütunlar korunur); her test kendi talebini açar ki önceki
+// testin girdiği termin sonraki testin tablosuna düşmesin.
+let sira = 0;
+async function ac(durum: Talep['durum'], teklifler: Talep['teklifler'] = []): Promise<{ kok: HTMLElement; kapat: () => void; id: string }> {
+  sira += 1;
+  const id = `00000000-0000-4000-8000-${String(0x100 + sira).padStart(12, '0')}`;
+  const veri: AcilisCevabi = { ...acilis, talepler: [{ ...talep, id, durum, teklifler }] };
   istekler.length = 0;
   bildirimler.length = 0;
   vi.stubGlobal('fetch', vi.fn(async (_adres: string, i?: RequestInit) => {
@@ -41,11 +46,11 @@ async function ac(durum: Talep['durum'], teklifler: Talep['teklifler'] = []): Pr
   const kok = document.createElement('div');
   document.body.append(kok);
   const kapat = ekranliBagla(kok, { rol: 'buyer', sayfa: 'requests', yol: '/satin-alma/talepler', git: () => {}, bildirim });
-  await vi.waitFor(() => expect(talepSatiri(kok, talep.id)).not.toBeNull());
-  talepSatiri(kok, talep.id)!.click();
+  await vi.waitFor(() => expect(talepSatiri(kok, id)).not.toBeNull());
+  talepSatiri(kok, id)!.click();
   await vi.waitFor(() => expect(sekme(kok, 'quotes')).not.toBeNull());
   sekme(kok, 'quotes')!.click();
-  return { kok, kapat };
+  return { kok, kapat, id };
 }
 
 const yaz = (i: HTMLInputElement, v: string): void => { i.value = v; i.dispatchEvent(new Event('input', { bubbles: true })); };
@@ -61,13 +66,13 @@ describe('termin gün ve tarih hesabı', () => {
 });
 
 describe('teklif formunda termin tarihi', () => {
-  it('kayıtlı teklif (15 gün, teklif 20.11) form ve tabloda 05.12 ile açılır (tablo durumu ilk açılışta kurulur, bu yüzden ilk sırada)', async () => {
+  it('kayıtlı teklif (15 gün, teklif 20.11) form ve tabloda 05.12 ile açılır (tablo durumu talebin ilk açılışında kurulur)', async () => {
     const kayitli: Talep['teklifler'] = [{ id: '00000000-0000-4000-8000-0000000000a1', firmaId: 41, tedarikciAdi: 'Örnek Kartlı Firma', teklifTarihi: '2026-11-20', gecerlilik: null,
       paraBirimi: 'TRY', kur: null, iskontoYuzdesi: '0', nakliye: '0', digerMasraf: '0', teslimSekli: '', nakliyeDahil: true, terminGun: 15, vadeGun: 0, avansYuzdesi: '0',
       garantiAy: null, teknikUygun: true, notlar: '', ilkToplam: null, revizyon: 0, fiyatlar: [{ kalemId: talep.kalemler[0]!.id, birimFiyat: '100' }] }];
-    const { kapat } = await ac('degerlendirme', kayitli);
-    await vi.waitFor(() => expect(S.requests[talep.id]?.quotes?.length).toBe(1));
-    quoteModal(S.requests[talep.id]!, S.requests[talep.id]!.quotes![0]);
+    const { kapat, id } = await ac('degerlendirme', kayitli);
+    await vi.waitFor(() => expect(S.requests[id]?.quotes?.length).toBe(1));
+    quoteModal(S.requests[id]!, S.requests[id]!.quotes![0]);
     await vi.waitFor(() => expect(document.querySelector('#q-lead-date')).not.toBeNull());
     expect(document.querySelector<HTMLInputElement>('#q-lead-date')!.value).toBe('2026-12-05');
     document.querySelector<HTMLElement>('[data-act="close"]')?.click();
@@ -77,9 +82,9 @@ describe('teklif formunda termin tarihi', () => {
     kapat();
   });
   it('tek teklif formu: tarih girilince gün, gün girilince tarih dolar; teklif tarihi değişince gün kalır', async () => {
-    const { kapat } = await ac('degerlendirme');
+    const { kapat, id } = await ac('degerlendirme');
     // Teklifsiz talepte tablo açık gelir; tek teklif formu doğrudan açılır.
-    quoteModal(S.requests[talep.id]!);
+    quoteModal(S.requests[id]!);
     await vi.waitFor(() => expect(document.querySelector('#q-lead-date')).not.toBeNull());
     const gun = document.querySelector<HTMLInputElement>('#q-lead')!, tarih = document.querySelector<HTMLInputElement>('#q-lead-date')!;
     yaz(document.querySelector<HTMLInputElement>('#q-date')!, '2026-11-20');
@@ -122,8 +127,8 @@ describe('teklif formunda termin tarihi', () => {
     kapat();
   });
   it('teklif tarihi boşsa taban bugündür', async () => {
-    const { kapat } = await ac('degerlendirme');
-    quoteModal(S.requests[talep.id]!);
+    const { kapat, id } = await ac('degerlendirme');
+    quoteModal(S.requests[id]!);
     await vi.waitFor(() => expect(document.querySelector('#q-lead-date')).not.toBeNull());
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(new Date('2026-11-25T09:00:00'));
