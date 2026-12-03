@@ -282,8 +282,6 @@ test('SVK-17, SVK-34: gün planı: dağıt, sürüm denetimi, kaydet, onayla, on
   // 4115: karşılaştırma her amacın kendi hesabıdır (tek iş parçacığında sırayla çözülür, sıra karışmaz).
   const kars = new Map(p1.karsilastirma.map((k) => [k.amac, k]));
   assert.deepEqual([...kars.keys()], ['mesafe', 'maliyet']);
-  assert.ok(kars.get('mesafe')!.kilometre <= p1.toplam.kilometre && kars.get('mesafe')!.kilometre < kars.get('maliyet')!.kilometre + 1e-9);
-  assert.ok(kars.get('mesafe')!.surusDakika >= p1.toplam.surusDakika);
   for (const r of p1.rotalar) if (r.ogeler.length) assert.equal(r.hesap!.duraklar.length, r.ogeler.length);
 
   // Başkası arada yazdıysa (sürüm farklı) komut reddedilir.
@@ -703,4 +701,20 @@ test('ileri tarihli onaylı planın teslim ve yapılamadı sonucu girilmez', asy
   }
   // Onay kaldırılıp plan yeniden kurulmadan iş yolda kalır; geçmiş ve bugünkü planda sonuç girişi öbür testlerde.
   assert.equal((await tx((db) => sorgu.isGetir(db, is.id)))!.durum, 'yolda');
+});
+
+test('4115: gün planındaki karşılaştırma her amacın kendi hesabıdır (aynı rotayla o amaçta kaydedilince toplam aynı çıkar)', async () => {
+  const T = '2026-10-22';
+  await havuzuBosalt();
+  await tx((db) => servis.isEkle(db, { ...BOS_IS, tarih: T, tur: 'teslimat', birakisNoktasiId: a }));
+  await tx((db) => servis.isEkle(db, { ...BOS_IS, tarih: T, tur: 'alim', alisNoktasiId: c }));
+  await tx((db) => servis.isEkle(db, { ...BOS_IS, tarih: T, tur: 'aktarma', alisNoktasiId: b, birakisNoktasiId: a }));
+  let p = await tx((db) => servis.dagit(db, T, { amac: 'sure', kilitliAraclar: [], surum: null }, 'dagit', kaynak));
+  const rotalar = p.rotalar.map((r) => ({ aracId: r.aracId, kilitli: r.kilitli, ogeler: r.ogeler }));
+  const karsilastirma = new Map(p.karsilastirma.map((k) => [k.amac, k]));
+  for (const amac of ['mesafe', 'maliyet'] as const) {
+    const surum = p.surum;
+    p = await tx((db) => servis.kaydet(db, T, { amac, surum, rotalar }, kaynak));
+    assert.deepEqual({ amac, kilometre: p.toplam!.kilometre, surusDakika: p.toplam!.surusDakika, maliyet: p.toplam!.maliyet }, karsilastirma.get(amac));
+  }
 });

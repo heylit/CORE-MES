@@ -57,14 +57,22 @@ export function ayriCoz(girdi: CozumGirdisi, sureMs: number = ISCI_SURE_SINIRI_M
       if (bitti) return;
       bitti = true;
       clearTimeout(sayac);
-      if (yerde) yerBirak();
-      else { const i = sira.indexOf(basla); if (i >= 0) sira.splice(i, 1); }
+      if (!yerde) { const i = sira.indexOf(basla); if (i >= 0) sira.splice(i, 1); }
       f();
       if (isci !== null) void isci.terminate();
+      // Yer en son bırakılır: sıradakini uyandırmak bu çözümün sonucunu geciktirmez.
+      if (yerde) yerBirak();
     };
     const sayac = setTimeout(() => sonlan(() => reddet(yetismedi(sureMs))), sureMs);
     function calistir(): void {
-      const w = new Worker(new URL(import.meta.url), { workerData: { isaret: ISCI_ISARETI, girdi }, resourceLimits: { maxOldGenerationSizeMb: ISCI_BELLEK_MB } });
+      let w: Worker;
+      // İş parçacığı kurulamazsa (girdi kopyalanamaz, kaynak yok) hata hemen döner ve yer bırakılır; yoksa yer sızardı.
+      try {
+        w = new Worker(new URL(import.meta.url), { workerData: { isaret: ISCI_ISARETI, girdi }, resourceLimits: { maxOldGenerationSizeMb: ISCI_BELLEK_MB } });
+      } catch (e) {
+        sonlan(() => reddet(e instanceof Error ? e : new Error(String(e))));
+        return;
+      }
       isci = w;
       w.once('message', (s: CozumSonucu) => sonlan(() => coz(s)));
       w.once('error', (e) => sonlan(() => reddet(bellekHatasi(e) ? mesgul('Rota hesabı bellek sınırını aştı; plan değişmedi. Daha az işle yeniden deneyin.') : e)));
