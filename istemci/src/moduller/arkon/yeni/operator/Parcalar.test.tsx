@@ -87,9 +87,6 @@ describe('Sayaç kadranı kalan ve boş istasyon', () => {
     expect(adlar('paused')).toEqual(['Devam Et', 'Durdur', 'Bitir']);
     expect(adlar('stopped')).toEqual(['Yeniden Başlat', 'Duraklat*', 'Bitir']);
     expect(adlar('done')).toEqual(['Sıradaki İş', 'Duraklat*', 'Bitir*']);
-    const yalniz = render(<DurumDugmeleri durum="running" yuvalar={['bitir']} eylem={() => {}} erken={() => {}} />);
-    expect(yalniz.getAllByRole('button')).toHaveLength(1);
-    cleanup();
   });
   it('2000 b: çalışırken Durdur dokunuşla, Duraklat basılı tutularak', () => {
     const eylemler: string[] = [];

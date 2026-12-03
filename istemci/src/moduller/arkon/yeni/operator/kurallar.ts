@@ -431,10 +431,10 @@ export function sabitDugmeler(durum: string, beklemede = false): SabitDugme[] {
   const ara = l.find((d) => d !== ana && d.eylem !== 'finish') ?? YEDEK_ARA;
   return [{ ...ana, key: 'ana', yuva: 'ana' }, { ...ara, key: 'ara', yuva: 'ara' }, { ...bitir, key: 'bitir', yuva: 'bitir' }];
 }
-// Telefonun alt eylem çubuğu (618, 615-1 b): ilk iki yuva (ana eylem ve Duraklat ya da Durdur ya da Hazırlık). Durdur dokunuşla duruş nedeni
-// penceresini açar, orada onaylanır; basılı tutulan Bitir sayfadaki düğme grubunda kalır.
+// Telefonun alt eylem çubuğu (618, 615-1 b): üç yuva da çubuktadır. Durdur dokunuşla duruş nedeni penceresini açar, orada onaylanır;
+// Duraklat çubukta dokunuşla çalışır. Bitir basılı tutulur ve dar ekranda ilk bakışta görünsün diye kaydırılan sayfada değil çubuktadır (4160).
 export function cubukDugmeleri(durum: string, beklemede = false): SabitDugme[] {
-  return sabitDugmeler(durum, beklemede).filter((d) => d.yuva !== 'bitir').map(({ tut: _tut, ...d }) => d);
+  return sabitDugmeler(durum, beklemede).map((d) => (d.yuva === 'bitir' ? d : (({ tut: _tut, ...g }) => g)(d)));
 }
 // Durum düğmesinin geri alınabilir iletisi ve simgesi (act içindeki sözlükler).
 // 3744: hazırlıkta, çalışan, duraklamış ya da duruştaki iş başlamıştır; refakat kartıyla açılması yeniden başlatma değildir.

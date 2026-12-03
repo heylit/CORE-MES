@@ -395,7 +395,9 @@ describe('A1 Üretim Terminali telefonda (618, 615-1 b)', () => {
     expect(screen.getByRole('button', { name: /Aktif iş/ })).toBeTruthy();
     expect(within(cubuk).getByRole('button', { name: /İyi \+1/ })).toBeTruthy();
     expect(within(cubuk).getByRole('button', { name: /Hurda \+1/ })).toBeTruthy();
-    expect(within(cubuk).queryByRole('button', { name: /Bitir/ })).toBeNull();
+    // 4160: Bitir de çubukta (iş başlamadan pasif); kaydırılan sayfada ikinci düğme grubu yok.
+    expect(within(cubuk).getByRole('button', { name: /Bitir/ })).toHaveProperty('disabled', true);
+    expect(screen.queryByRole('group', { name: 'İş durumu' })).toBeNull();
     await new Promise((r) => setTimeout(r, 700));
     expect(yazmalar(istekler)).toEqual([]);
     fireEvent.click(within(cubuk).getByRole('button', { name: /İşi Başlat/ }));
@@ -403,6 +405,7 @@ describe('A1 Üretim Terminali telefonda (618, 615-1 b)', () => {
     const sonra = screen.getByRole('group', { name: 'İş eylemleri' });
     expect(within(sonra).getByRole('button', { name: /Durdur/ })).toBeTruthy();
     expect(within(sonra).getByRole('button', { name: /Duraklat/ })).toBeTruthy();
+    expect(within(sonra).getByRole('button', { name: 'Bitir, basılı tutun' })).toHaveProperty('disabled', false);
     // Durdur dokunuşla duruş nedenini sorar; nedensiz durdurmaz.
     fireEvent.click(within(sonra).getByRole('button', { name: /Durdur/ }));
     expect(await screen.findByRole('dialog', { name: 'Neden durdu?' })).toBeTruthy();

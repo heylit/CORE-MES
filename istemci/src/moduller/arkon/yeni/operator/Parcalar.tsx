@@ -18,7 +18,7 @@ import type { SimgeAdi } from '../../../../ortak/tasarim/simgeler.ts';
 import type { DurusGerceklesmesi } from '../cekirdek/vardiya.ts';
 import { yerel } from '../cekirdek/yerel.ts';
 import { useSimdi } from '../veri/baglam.ts';
-import { CAGRI_ASAMALARI, cagriTonu, hazirlikSayisi, sabitDugmeler, tonDurumu, type DugmeYuvasi, type DurumDugmesi } from './kurallar.ts';
+import { CAGRI_ASAMALARI, cagriTonu, hazirlikSayisi, sabitDugmeler, tonDurumu, type DurumDugmesi } from './kurallar.ts';
 import type { Cagri, Gorev, GorevEylemi, Is } from './tipler.ts';
 
 // Operatör ekranının parçaları (bilesenler.ts Queue, EtkinKart, Dial, Orbs; operator-parcalar.ts TaskCard, PlanBanner, TopluPanel,
@@ -508,14 +508,13 @@ export function TopluGiris({ kalan, kapali, kaydet, nedenler, hurdaEtiketi = 'Hu
 }
 
 /* ── durum düğmeleri: nedensiz Duraklat ve Bitir 1,2 sn basılı tutulur; Durdur dokunuşla neden sorar (2000 b) ── */
-// 3583 Y4: üç sabit yuva; durumun düğmesi olmayan yuva pasif ve yerinde kalır. yuvalar verilirse yalnız onlar çizilir (telefonda
-// ilk ikisi alt çubuktadır, sayfada Bitir kalır).
-export function DurumDugmeleri({ durum, eylem, erken, pasif = false, yuvalar, beklemede = false }: {
-  durum: string; eylem: (d: DurumDugmesi) => void; erken: (etiket: string) => void; pasif?: boolean; yuvalar?: readonly DugmeYuvasi[]; beklemede?: boolean;
+// 3583 Y4: üç sabit yuva; durumun düğmesi olmayan yuva pasif ve yerinde kalır. Darda üçü de alttaki eylem çubuğundadır (4160).
+export function DurumDugmeleri({ durum, eylem, erken, pasif = false, beklemede = false }: {
+  durum: string; eylem: (d: DurumDugmesi) => void; erken: (etiket: string) => void; pasif?: boolean; beklemede?: boolean;
 }) {
   return (
     <OrbGrubu etiket="İş durumu">
-      {sabitDugmeler(durum, beklemede).filter((d) => !yuvalar || yuvalar.includes(d.yuva)).map((d) => (
+      {sabitDugmeler(durum, beklemede).map((d) => (
         <Orb key={d.key} simge={d.simge} etiket={d.etiket} ton={tonDurumu(d.ton)} ana={!!d.ana} disabled={pasif || !!d.kapali} {...(d.tut ? { basiliTutMs: 1200 } : {})}
           tetikle={() => eylem(d)} erkenBirakinca={() => erken(d.etiket)} />
       ))}
