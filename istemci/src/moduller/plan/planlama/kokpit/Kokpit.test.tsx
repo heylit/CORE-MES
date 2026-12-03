@@ -1477,6 +1477,9 @@ describe('Kokpit', () => {
   });
 
   it('Tüm planın yönü Plan menüsünde işaretli ayardır (3365-4, 3504 b): Araçlar menüsünde yoktur; iki yön açıklamasıyla durur; geçerli yön bir şey açmaz, öteki yön yalnız yön panelini açar', async () => {
+    // Öteki yön paneli yönün etkisini kendiliğinden ister; istek bu testte yakalanır ve cevapsız kalır. Yoksa test bittikten sonra sonraki
+    // testin sahte sunucusuna düşerdi (4200: karışık sırada Geri testinin ilk isteği bu ayar komutu oluyordu).
+    const post = vi.spyOn(api, 'post').mockImplementation((() => new Promise(() => undefined)) as never);
     ac({ yetki: yetkiKur([PLANLAMA_ISLEMI, 'plan.yaz']) });
     expect(screen.queryByRole('button', { name: /Tüm plan:/ })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Araçlar' }));
@@ -1499,6 +1502,7 @@ describe('Kokpit', () => {
     expect(screen.queryByRole('menu', { name: 'Plan' })).toBeNull();
     expect(screen.getByRole('complementary', { name: 'Aparat, takım ve ölçü aleti kısıtı' })).toBeTruthy();
     expect(screen.queryByRole('complementary', { name: 'Plan ayarları' })).toBeNull();
+    await waitFor(() => { expect(post.mock.calls.map((c) => c[0])).toContain('/plan/taslagim/komut'); });
   });
 
   it('Plan menüsündeki "Aparat, takım ve ölçü aleti kısıtı" paneli yön değişmeden açar; seçim hesaplamaz (3650)', async () => {
