@@ -14,6 +14,11 @@ import { gunlukSatiri, kontrolAdiminiYorumla, LOGO_AKISLARI, LOGO_KONTROL_ADIMLA
 import { sahteKopruAc } from './sahte-kopru.ts';
 import { BEKLEME_NEDENLERI, hazirlik, kontrol } from './servis.ts';
 
+// 2971 ve 4172 (EK 1) ile planlanan Logo işleri: kodlanana kadar "kodda yok", her biri tek kendi anahtarıyla, kapalı. Dilim gelince kaynak
+// 'bagli' olur; bu liste dilimle değişmez.
+const PLANLANAN = new Set(['sozlukler', 'talep-iptali', 'teklif-kapatma', 'satis-siparisi-okuma', 'talep-okuma', 'talep-guncelleme', 'satis-degisiklik',
+  'satis-siparisi-iptal', 'satin-alma-siparisi-okuma', 'siparis-onay', 'belge-icerigi', 'malzeme-anlik']);
+
 const PAROLA = 'dogru-parola-1';
 
 describe('LOGO-H1 akış durumu', () => {
@@ -39,8 +44,8 @@ describe('LOGO-H1 akış durumu', () => {
       'kendi anahtarı açık, gönderim kapalı');
     assert.equal(logoAkisDurumu(iptal, { ortamVar: true, ayarlar: { ...temel, 'logo.talep-iptali-gonderimi': true } }), 'hazir');
     // 2984: siparis-durumu kodlandı ("bağlı"); kendi anahtarı ve gönderim anahtarı birlikte kuralı onda da sürer.
-    const yeniler = LOGO_AKISLARI.filter((a) => a.kaynak === 'kodda-yok' || a.anahtar === 'siparis-durumu');
-    assert.equal(yeniler.length, 4);
+    const yeniler = LOGO_AKISLARI.filter((a) => a.kaynak === 'kodda-yok' || a.anahtar === 'siparis-durumu' || PLANLANAN.has(a.anahtar));
+    assert.equal(yeniler.length, PLANLANAN.size + 1, 'planlanan her iş LOGO_AKISLARI\'nda');
     assert.equal(LOGO_AKISLARI.find((a) => a.anahtar === 'siparis-durumu')?.kaynak, 'bagli');
     const eski = new Set(['logo.satin-alma-gonderimi', 'logo.satis-gonderimi']);
     for (const a of yeniler) {
@@ -195,8 +200,7 @@ describe('Logo hazırlık uçları (gerçek PostgreSQL)', () => {
     assert.equal(h.akislar.find((a) => a.anahtar === 'fatura')?.durum, 'ayar-eksik');
     assert.equal(h.akislar.find((a) => a.anahtar === 'satin-alma-siparisi')?.durum, 'ayar-eksik');
     assert.equal(h.akislar.find((a) => a.anahtar === 'malzeme-guncelleme')?.durum, 'ayar-eksik');
-    assert.deepEqual(h.akislar.filter((a) => a.durum === 'kodda-yok').map((a) => a.anahtar).sort(),
-      ['sozlukler', 'talep-iptali', 'teklif-kapatma'], 'yalnız planlanan Logo işleri kodda yok görünür');
+    for (const a of h.akislar.filter((x) => x.durum === 'kodda-yok')) assert.ok(PLANLANAN.has(a.anahtar), `${a.anahtar}: yalnız planlanan Logo işleri kodda yok görünür`);
     assert.notEqual(h.akislar.find((a) => a.anahtar === 'malzeme-hareketleri')?.durum, 'kodda-yok', '3201: kodlandı');
     assert.equal(h.akislar.find((a) => a.anahtar === 'siparis-durumu')?.durum, 'ayar-eksik');
     assert.deepEqual(['logo.mal-kabul-okumasi', 'logo.liste-okumasi', 'logo.fatura-okumasi', 'logo.malzeme-fisi-gonderimi', 'logo.malzeme-guncelleme-gonderimi']

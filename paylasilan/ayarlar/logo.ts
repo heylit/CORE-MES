@@ -336,6 +336,70 @@ export const LOGO_AYARLARI = {
     baslik: 'Logo: ödeme planı, masraf merkezi, proje, kur okuması',
     aciklama: 'Açıkken formlardaki seçim listeleri ve günün kurları Logo\'dan okunur. "Logo bağlantısı" da açık olmalı.',
   },
+  // 4172 (EK 1): her yeni Logo okuması ve gönderimi kendi anahtarıyla, kapalı gelir. Kod dilimi gelene kadar Hazırlık'ta "kodda yok" görünür.
+  'logo.satis-siparisi-okumasi': {
+    modul: 'logo',
+    tur: 'boolean',
+    varsayilan: false,
+    baslik: 'Logo: satış siparişi okuması',
+    aciklama: 'Açıkken Logo\'daki satış siparişlerinin başlık ve satırları (irsaliye ve fatura bağlarıyla) okunur; Logo\'ya yazılmaz. "Logo bağlantısı" da açık olmalı.',
+  },
+  'logo.talep-okumasi': {
+    modul: 'logo',
+    tur: 'boolean',
+    varsayilan: false,
+    baslik: 'Logo: talep fişi okuması',
+    aciklama: 'Açıkken Logo\'daki talep fişleri numarayla bulunur ve listelenir; sonucu bilinmeyen talep gönderimi bununla denetlenir. Logo\'ya yazılmaz. "Logo bağlantısı" da açık olmalı.',
+  },
+  'logo.talep-guncelleme-gonderimi': {
+    modul: 'logo',
+    tur: 'boolean',
+    varsayilan: false,
+    baslik: 'Logo: talep fişi güncelleme gönderimi',
+    aciklama: 'Açıkken Logo\'ya gitmiş talep fişinin değişikliği Logo\'ya gönderilir; karşılanmış satır değişmez. "Logo: satın alma gönderimi" ve "Logo bağlantısı" da açık olmalı.',
+  },
+  'logo.satis-degisiklik-gonderimi': {
+    modul: 'logo',
+    tur: 'boolean',
+    varsayilan: false,
+    baslik: 'Logo: satış teklifi ve siparişi değişiklik gönderimi',
+    aciklama: 'Açıkken Logo\'ya gitmiş teklif ya da siparişin CORE\'daki değişikliği Logo\'ya gönderilir; sevk ya da faturası olan satır değişmez, gönderim nedeniyle reddedilir. "Logo: satış gönderimi" ve "Logo bağlantısı" da açık olmalı.',
+  },
+  'logo.satis-siparisi-iptal-gonderimi': {
+    modul: 'logo',
+    tur: 'boolean',
+    varsayilan: false,
+    baslik: 'Logo: satış siparişi iptal gönderimi',
+    aciklama: 'Açıkken CORE\'da iptal edilen satış siparişi Logo\'da silinmeden iptal edilir ya da satırları kapatılır. "Logo: satış gönderimi" ve "Logo bağlantısı" da açık olmalı.',
+  },
+  'logo.satin-alma-siparisi-okumasi': {
+    modul: 'logo',
+    tur: 'boolean',
+    varsayilan: false,
+    baslik: 'Logo: satın alma siparişi okuması',
+    aciklama: 'Açıkken Logo\'daki satın alma siparişleri listelenir, cariye ve malzemeye göre geçmiş siparişler okunur; Logo\'ya yazılmaz. "Logo bağlantısı" da açık olmalı.',
+  },
+  'logo.siparis-onay-gonderimi': {
+    modul: 'logo',
+    tur: 'boolean',
+    varsayilan: false,
+    baslik: 'Logo: satın alma siparişi onay gönderimi',
+    aciklama: 'Açıkken CORE\'da onaylanan satın alma siparişi Logo\'da da onaylı olur. "Logo: satın alma gönderimi" ve "Logo bağlantısı" da açık olmalı.',
+  },
+  'logo.belge-icerigi-okumasi': {
+    modul: 'logo',
+    tur: 'boolean',
+    varsayilan: false,
+    baslik: 'Logo: belge içeriği okuması',
+    aciklama: 'Açıkken Logo belge aramasında her satırda "İçeriği gör" çıkar; talep, irsaliye ve faturanın başlık ve satırları okunur, Logo\'ya yazılmaz. "Logo bağlantısı" da açık olmalı.',
+  },
+  'logo.malzeme-anlik-okumasi': {
+    modul: 'logo',
+    tur: 'boolean',
+    varsayilan: false,
+    baslik: 'Logo: malzeme birim ve stok okuması',
+    aciklama: 'Açıkken malzeme kartının "Logo\'da" bölümünde malzemenin birimleri ve ambar başına stoğu anlık okunur; Logo\'ya yazılmaz. "Logo bağlantısı" da açık olmalı.',
+  },
   // 3445 a: zamanlanmış okumaların sıklığı (Logo sayfası). Dakikalık okumalar varsayılan 15 dakikaya iner; saatte bir tazelenen
   // listeler saatten sık okunamaz. "Yalnız elle" yalnız "Şimdi oku" ile okur.
   'logo.mal-kabul-sikligi': {

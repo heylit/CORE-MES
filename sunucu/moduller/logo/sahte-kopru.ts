@@ -150,8 +150,20 @@ export interface SahteKopru {
   projeUcuYok: boolean;
   // 4154: doluyken her GET yardımcının beklenmeyen hatası gibi 500 alır (Islemler.cs Isle; gövdede yalnız hata türü).
   okumaHataTuru: string | null;
+  // 4172: dilim dosyalarının sahte uçları (sahte-<ad>.ts kendi işleyicisini ekler). Yardımcıdaki gibi yerleşik yollardan sonra, 404'ten
+  // hemen önce sırayla denenir (var olan yolu gölgeleyemez); işleyici kendi yolu değilse false döner. DELETE hiçbir işleyiciye gelmez (yardımcı gibi 404).
+  ekUclar: SahteEkUc[];
   kapat(): Promise<void>;
 }
+
+export interface SahteEkIstek {
+  yontem: string;
+  yol: string;
+  sorgu: URLSearchParams;
+  govde: unknown;
+}
+
+export type SahteEkUc = (istek: SahteEkIstek, yanit: (durum: number, govde: unknown) => void) => boolean;
 
 function govdeOku(istek: IncomingMessage): Promise<unknown> {
   return new Promise((coz) => {
@@ -198,6 +210,7 @@ export async function sahteKopruAc(secenek: { anahtar?: string; port?: number } 
     projeAcilan: new Map(),
     projeNesnesi: true,
     projeUcuYok: false,
+    ekUclar: [],
     okumaHataTuru: null,
     siparisAcilan: new Map(),
     iptaller: new Map(),
@@ -711,6 +724,11 @@ export async function sahteKopruAc(secenek: { anahtar?: string; port?: number } 
       const hizmet = yol === '/api/PurchaseService/AddRich' || yol === '/api/SalesService/AddRich';
       const siparis = yol === '/api/PurchaseOrder/AddRich';
       if (istek.method !== 'POST' || (yol !== '/api/Material/AddRich' && !hizmet && !siparis)) {
+        // Yardımcı gibi: dilim yolları yerleşik yollardan sonra, 404'ten hemen önce denenir; DELETE hiçbir dilime gelmez.
+        if (istek.method !== 'DELETE') {
+          const ekIstek: SahteEkIstek = { yontem: istek.method ?? '', yol, sorgu: new URLSearchParams((istek.url ?? '').split('?')[1] ?? ''), govde };
+          if (kopru.ekUclar.some((uc) => uc(ekIstek, (d, g) => json(cevap, d, g)))) return;
+        }
         json(cevap, 404, { success: false, logicalRef: 0, error: 'Not found', validate: null });
         return;
       }

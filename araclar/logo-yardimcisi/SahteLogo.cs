@@ -9,7 +9,7 @@ namespace LogoYardimcisi
     // YALNIZ TEST: bellekte Logo. Etiket ve alan listeleri rehberin ölçülmüş listeleridir (§3-§9); listede olmayan etiket ya da alan
     // "[code=14]" verir. Rehberin tuzakları taklit edilir: DBOP=UPD, öneri talep fişine karşılama, MEET_AMNT sıfırlanmadan silinen karşılama,
     // teklifte ALTNR / satır STATUS / satırlardan önce LASTREVISION (toplam 0), satış siparişi başlığında OFFER_REFERENCE (satırlar düşer).
-    public sealed class SahteLogo : ILogoYazici, ILogoOkuma
+    public sealed partial class SahteLogo : ILogoYazici, ILogoOkuma
     {
         static HashSet<string> K(params string[] a) { return new HashSet<string>(a); }
 

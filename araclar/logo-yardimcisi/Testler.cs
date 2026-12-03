@@ -10,7 +10,7 @@ using System.Threading;
 namespace LogoYardimcisi
 {
     // Testler sahte Logo'yla (SahteLogo.cs) koşar; COM ve SQL Server gerekmez. Gerçek Logo denemesi --deneme kipidir.
-    public static class Testler
+    public static partial class Testler
     {
         static int gecen, kalan;
 

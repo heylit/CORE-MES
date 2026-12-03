@@ -8,7 +8,7 @@ namespace LogoYardimcisi
     // TMI'nin logo modülü (sunucu/moduller/logo/kopru.ts) bu uçları çağırır; yollar ve JSON adları o dosyadaki sözleşmedir.
     // Her yazma: önce SQL ile ön denetim (kayıt zaten var mı, kod var mı), sonra Logo Objects ile yazma, sonra SQL ile doğrulama.
     // "Post true" yetmez (rehber §12): doğrulama tutmazsa cevap success:false olur ve Logo kaydının numarası iletide yazar.
-    public sealed class Islemler
+    public sealed partial class Islemler
     {
         public const int StokKoduEnCok = 24;
         public const int FisNoEnCok = 16;
@@ -41,6 +41,7 @@ namespace LogoYardimcisi
             this.oku = oku;
             this.ayar = ayar;
             this.saat = saat;
+            EkYollariKur();
         }
 
         static readonly Regex MalzemeVarMi = new Regex("^/api/Material/exists/([^/]+)$");
@@ -186,6 +187,13 @@ namespace LogoYardimcisi
                 if ((m = KarsilamaSiparis.Match(yol)).Success) return KarsilamalariKaldir(RefCoz(m));
                 if ((m = MalzemeFisiKayit.Match(yol)).Success) return MalzemeFisiSil(FisTuru(m), Coz(m, 2));
             }
+            // 4172: dilim uçları (EkDilimler.cs) DELETE almaz; silme yolları 404 kalır.
+            if (yontem != "DELETE")
+                foreach (var ek in ekYollar)
+                {
+                    var c = ek(yontem, yol, sorgu, govde);
+                    if (c != null) return c;
+                }
             return Cevap.Hata(404, "Not found");
         }
 
