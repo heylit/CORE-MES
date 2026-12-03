@@ -485,6 +485,8 @@ describe('M2 Katalog: kayıt yanıtı', () => {
 });
 
 describe('688: çizim merkezinin resmi katalogda', () => {
+  // Sıralama tercihi başka testten kalırsa liste tür grubuyla dizilmez ve resim isteği sırası değişir (4185).
+  beforeEach(() => { localStorage.clear(); tabloTercihleriniSifirla(); });
   const ym = (kimlik: string, kod: string) => ({
     ...ornekKayit(kimlik, kod, 'Deneme braket', 'yarimamul'), fam: null, cls: null, grade: null, form: null, dims: {},
     g: { ad: 'Deneme braket', tip: 'Talaşlı işlenmiş parça', resim: 'TR-1', rev: 'A' },
