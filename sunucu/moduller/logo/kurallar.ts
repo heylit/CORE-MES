@@ -1601,8 +1601,8 @@ export const LOGO_AKISLARI: readonly LogoAkisTanimi[] = [
     aciklama: 'Malzemenin son alış faturası fiyatları istenince okunur; yalnız fiyat görene açılır.' },
   { anahtar: 'son-alis-kopyasi', yon: 'logo-tmi', baslik: 'Son alış fiyatı kopyası', kaynak: 'bagli', ayarlar: ['logo.son-alis-okumasi'], belgeTurleri: [], okuma: 'son-alis',
     aciklama: 'Logo alış faturası satırları (Material/purchases) sayfa sayfa, yetişince saatte bir okunup CORE\'da kopyalanır (yalnız eklenir). Teklif ve proje maliyetinde fiyatı bilinmeyen malzemeye "Logo son alış" önerisi buradan gelir, hesaba girmez. Logo\'ya yazılmaz. Sayı kopyadaki satır sayısıdır.' },
-  { anahtar: 'sozlukler', yon: 'logo-tmi', baslik: 'Ödeme planı, masraf merkezi, proje, kur', kaynak: 'kodda-yok', ayarlar: ['logo.sozluk-okumasi'], belgeTurleri: [],
-    aciklama: 'Formlardaki seçim listeleri ve günün kurları Logo\'dan okunur.' },
+  { anahtar: 'sozlukler', yon: 'logo-tmi', baslik: 'Ödeme planı, masraf merkezi, proje, kur', kaynak: 'bagli', ayarlar: ['logo.sozluk-okumasi'], belgeTurleri: [],
+    aciklama: 'Ödeme planı, masraf merkezi, döviz ve proje listeleri saatte bir, günlük kur günde bir okunup CORE\'da aynalanır; Logo\'ya yazılmaz. Kurun dört değeri ölçülene kadar Logo\'daki sırayla gösterilir.' },
   { anahtar: 'birim-setleri', yon: 'logo-tmi', baslik: 'Birim seti listesi', kaynak: 'bagli', ayarlar: [], belgeTurleri: [],
     aciklama: 'Saatte bir Lookup/unitsets okunur; malzeme gönderiminde birim karşılığı buna göre denetlenir.' },
   { anahtar: 'mal-kabul', yon: 'logo-tmi', baslik: 'Mal kabul (irsaliye satırları)', kaynak: 'bagli', ayarlar: ['logo.mal-kabul-okumasi'], belgeTurleri: [], okuma: 'mal-kabul',
@@ -1646,7 +1646,7 @@ export const LOGO_AKISLARI: readonly LogoAkisTanimi[] = [
     aciklama: 'CORE\'da onaylanan satın alma siparişi Logo\'da da onaylı olur.' },
   { anahtar: 'belge-icerigi', yon: 'logo-tmi', baslik: 'Belge içeriği', kaynak: 'bagli', ayarlar: ['logo.belge-icerigi-okumasi'], belgeTurleri: [],
     aciklama: 'Logo\'da ara penceresinde "İçeriği gör" talep, sipariş, teklif, irsaliye ve faturanın başlık ve satırlarını okur; tutarlar yalnız fiyat görebilene. Logo\'ya yazılmaz.' },
-  { anahtar: 'malzeme-anlik', yon: 'logo-tmi', baslik: 'Malzeme birim ve stok okuması', kaynak: 'kodda-yok', ayarlar: ['logo.malzeme-anlik-okumasi'], belgeTurleri: [],
+  { anahtar: 'malzeme-anlik', yon: 'logo-tmi', baslik: 'Malzeme birim ve stok okuması', kaynak: 'bagli', ayarlar: ['logo.malzeme-anlik-okumasi'], belgeTurleri: [],
     aciklama: 'Malzeme kartının "Logo\'da" bölümünde birim seti satırları ve ambar başına stok anlık okunur.' },
 ];
 
@@ -2610,7 +2610,7 @@ export const YONETIM_AKISLARI: readonly YonetimAkisi[] = [
   { anahtar: 'belge-aramasi', ad: 'Belge arama', ne: 'Listelerdeki "Logo\'da ara"', yon: 'istek', acikAyari: 'logo.belge-aramasi' },
   { anahtar: 'malzeme-hareketleri', ad: 'Malzeme hareketleri', ne: 'Malzeme kartındaki Logo hareketleri', yon: 'istek', acikAyari: 'logo.malzeme-hareketleri-okumasi' },
   { anahtar: 'son-alis-fiyatlari', ad: 'Son alış fiyatları', ne: 'Malzeme kartındaki son alışlar', yon: 'istek', acikAyari: 'logo.son-alis-fiyatlari-okumasi' },
-  { anahtar: 'sozluk', ad: 'Seçim listeleri ve kurlar', ne: 'Ödeme planı, masraf merkezi, proje, kur', yon: 'istek', acikAyari: 'logo.sozluk-okumasi' },
+  { anahtar: 'sozluk', ad: 'Seçim listeleri ve kurlar', ne: 'Ödeme planı, masraf merkezi, döviz, proje, kur', yon: 'okuma', acikAyari: 'logo.sozluk-okumasi', siklikAyari: 'logo.sozluk-sikligi', isAdi: 'logo-sozluk-okumasi' },
 ];
 
 export const yonetimAkisi = (anahtar: string): YonetimAkisi | undefined => YONETIM_AKISLARI.find((a) => a.anahtar === anahtar);

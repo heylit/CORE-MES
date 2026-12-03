@@ -2,3 +2,20 @@
 .tc-logo-tek-not { margin: 0; color: var(--muted); font-size: var(--yazi-s); }
 .tc-logo-tek-dugme { display: flex; flex-wrap: wrap; gap: var(--b-3); }
 .tc-logo-bolum { display: flex; flex-direction: column; gap: var(--b-4); min-width: 0; }
+/* 4172-2: seçim listeleri ve kurlar */
+.tc-logo-sl-sayilar { display: grid; grid-template-columns: repeat(auto-fit, minmax(var(--pano-kart-enaz), 1fr)); gap: var(--b-2); margin: 0 0 var(--b-3); padding: 0; list-style: none; }
+.tc-logo-sl-sayilar > li { display: grid; gap: var(--b-1); min-width: 0; padding: var(--b-2); border: var(--cizgi-ince) solid var(--edge); border-radius: var(--yari-1); }
+.tc-logo-sl-sayilar span, .tc-logo-sl-sayilar small { font-size: var(--yazi-xs); color: var(--muted); overflow-wrap: anywhere; }
+.tc-logo-sl-sayilar b { font-size: var(--yazi-l); font-variant-numeric: tabular-nums; }
+.tc-logo-sl-kap { overflow-x: auto; }
+.tc-logo-sl-kur { width: 100%; border-collapse: collapse; font-size: var(--yazi-s); }
+.tc-logo-sl-kur th, .tc-logo-sl-kur td { padding: var(--b-1) var(--b-2); border-bottom: var(--cizgi-ince) solid var(--edge); text-align: right; font-variant-numeric: tabular-nums; }
+.tc-logo-sl-kur th:first-child, .tc-logo-sl-kur td:first-child, .tc-logo-sl-kur th:nth-child(2), .tc-logo-sl-kur td:nth-child(2) { text-align: left; }
+.tc-logo-sl-kur th { font-size: var(--yazi-xs); color: var(--muted); font-weight: 600; }
+@media (max-width: 767px) {
+  .tc-logo-sl-kur, .tc-logo-sl-kur tbody, .tc-logo-sl-kur tr, .tc-logo-sl-kur td { display: block; }
+  .tc-logo-sl-kur thead { display: none; }
+  .tc-logo-sl-kur tr { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--b-1) var(--b-2); padding: var(--b-2) 0; border-bottom: var(--cizgi-ince) solid var(--edge); }
+  .tc-logo-sl-kur td, .tc-logo-sl-kur td:first-child, .tc-logo-sl-kur td:nth-child(2) { padding: 0; border: 0; text-align: left; }
+  .tc-logo-sl-kur td[data-l]::before { content: attr(data-l); display: block; font-size: var(--yazi-xs); color: var(--muted); }
+}

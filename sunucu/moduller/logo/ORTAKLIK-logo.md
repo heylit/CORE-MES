@@ -16,3 +16,5 @@
 | Stok miktarı (Logo) | malzeme ve Logo ambarı başına eldeki miktar | `logo_stok_toplami` | sahibi stok (2116-1 a); yalnız karşılaştırma ve açılış devri |
 | Depo (Logo ambarı) | ambar no | `logo_stok_toplami.ambar_no` | depo sahibi stok; ambar adı `logo_ambar` |
 | Firma (Logo cari) | tutmaz; aramada okunur, saklanmaz | `logoCariAra`, `logoCariOku` | sahibi müşteri-tedarikçi (2118) |
+| Ödeme planı, masraf merkezi, döviz, proje (Logo) | Logo seçim listelerinin aynası, yalnız okunur (4172-2) | `logo_odeme_plani`, `logo_masraf_merkezi`, `logo_doviz`, `logo_proje` | formlar `GET /logo/secim-listeleri` ile okur; sahibi logo |
+| Günlük kur (Logo) | döviz türü ve gün başına Kur 1-4, ham (4172-2) | `logo_kur` | anlamı ölçülmedi; finans kendi kurunu tutarsa ayrı kavram |

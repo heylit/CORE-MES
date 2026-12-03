@@ -68,5 +68,8 @@ Kırmızı: kod testlerle aynı turda yazıldı; kırmızı her kural için kodu
 | LOGO-O23 malzeme hareketleri (sayfa) ve son alış fiyatları (en çok 10, en yeniden) yalnız GET ile okunur; okunamayan satır atlanır, kart yoksa null, biçimsiz cevap belirsiz (kart 2961-D4) | `okuma-hareket.test.ts` `LOGO-O23`, yardımcı `T_malzeme_hareketleri_*`, `T_son_alis_fiyatlari_*` | görüldü değil (ilk yazım) |
 | LGB-5 (334 a, 2088-1) Açıklama 1 Logo adı (`name`; boşsa TMI adı), Açıklama 2-3 `name3`, `name4`, `name2` yok, boşsa alan yok | `kurallar.test.ts` `LGB-5 (334 a, 2088-1)` | görüldü değil |
 | LGS-20 (genişledi) ad güncellemesi yalnız `logo.malzeme-guncelleme-gonderimi` açıkken; kapalıyken kuyruk okunmaz, istek yok | `siparis.test.ts` `LGS-20` | görüldü değil |
+| LOGO-SL2 ödeme planı, masraf merkezi, proje ACTIVE 0 iken kullanımda; değilse formdaki listeye girmez (4172-2) | `secim-listeleri.test.ts` `LOGO-SL2`, "kullanım dışı kayıt formdaki listeye girmez" | görüldü (kural bozulunca 2 test düştü) |
+| LOGO-SL3 döviz yalnız CURINUSE 1 iken kullanımda; LOGO-SL4 kur dört değeri ham metin, sıfır null (4172-2) | `secim-listeleri.test.ts` `LOGO-SL3`, `LOGO-SL4`, yardımcı `T_4172_2_*` | görüldü değil |
+| LOGO-MA1 malzeme anlık stokta -1 toplam ambarı atlanır; anlık okuma hiçbir şey yazmaz (4172-7) | `malzeme-anlik.test.ts` `LOGO-MA1`, `LogoAnlik.test.tsx`, yardımcı `T_4172_7_*` | görüldü (1 sunucu, 1 ekran testi düştü) |
 
 Testlerde gerçek ağ çağrısı yok: köprü `sahte-kopru.ts` (127.0.0.1), kapalı durumda `fetch` çağrılınca test düşer.
