@@ -133,3 +133,74 @@ export function hucreYaz(s: PfmeaSatiri, alan: HucreAlani, deger: string): Pfmea
   if (alan === 'hataTuru') return m === '' ? 'Hata türü boş bırakılamaz.' : { ...g, hataTuru: m };
   return { ...g, [alan]: m === '' ? null : m };
 }
+
+/* ---------------- Adım şeridi (4182) ---------------- */
+
+export interface AdimDurumu { no: number; ad: string; eksik: string | null }
+
+// Yedi adımın her biri tek satır durum verir; eksik yoksa null. 4, 6 ve 7 bugünkü rota sayımı ve yayın kapısıdır; 2 ve 3 yalnız
+// göstergedir, yayını durdurmaz. Rotadan kalkmış adım kapsama sayılmaz.
+export function adimDurumlari(p: Pfmea, adimlar: readonly RotaAdimi[], apTablosuVar: boolean): AdimDurumu[] {
+  const rotada = adimlar.filter((a) => !a.rotadaYok);
+  const eksikAdim = (var_: (op: number) => boolean) => rotada.filter((a) => !var_(a.opNo)).length;
+  const say = (n: number, metin: string) => (n === 0 ? null : `${String(n)} ${metin}`);
+  const oge = eksikAdim((op) => p.isOgeleri.some((x) => x.opNo === op));
+  const islev = eksikAdim((op) => p.islevler.some((x) => x.opNo === op));
+  const zincir = eksikAdim((op) => p.satirlar.some((x) => x.opNo === op));
+  const puan = p.satirlar.filter((s) => s.siddet === null || s.olasilik === null || s.tespitPuani === null).length;
+  const kapi = yayinKapisi(p).filter((k) => !k.tamam).length;
+  const son = p.yayinlar.at(-1);
+  return [
+    { no: 1, ad: 'Planlama', eksik: p.kapsam === null ? 'Kapsam yok' : p.ekip.length === 0 ? 'Ekip yok' : null },
+    { no: 2, ad: 'Yapı', eksik: say(oge, 'adımda 4M öğe yok') },
+    { no: 3, ad: 'İşlev', eksik: say(islev, 'adımda işlev yok') },
+    { no: 4, ad: 'Hata', eksik: say(zincir, 'adımda zincir yok') ?? (p.satirlar.length === 0 ? 'Zincir yok' : null) },
+    { no: 5, ad: 'Risk', eksik: !apTablosuVar ? 'Öncelik tablosu boş' : say(puan, 'zincirde puan eksik') },
+    { no: 6, ad: 'Optimizasyon', eksik: say(p.satirlar.filter(yuksekGerekcesiz).length, 'Yüksek aksiyonsuz') },
+    { no: 7, ad: 'Sonuç', eksik: kapi > 0 ? `Yayın kapısında ${String(kapi)} eksik` : son === undefined || son.pfmeaSurum !== p.surum ? 'Yayınlanmadı' : null },
+  ];
+}
+
+/* ---------------- Puan ölçütü (4182) ---------------- */
+
+export type PuanTuru = 'siddet' | 'olasilik' | 'tespit';
+interface Olcut { alt: number; ust: number; metin: string; ornek: string }
+// Kurumun kendi kısa metni; el kitabının tablosu değildir. O önleme kontrolüne, D tespit kontrolüne göre puanlanır.
+export const OLCUTLER: Record<PuanTuru, readonly Olcut[]> = {
+  siddet: [
+    { alt: 9, ust: 10, metin: 'Güvenlik ya da yasal şart', ornek: 'Kırılırsa kişiyi yaralayabilecek taşıyıcı ölçü' },
+    { alt: 7, ust: 8, metin: 'Parça işlevini yitirir, müşteri hattı durur', ornek: 'Yatak çapı tolerans dışı, montaj olmaz' },
+    { alt: 4, ust: 6, metin: 'Müşteride ayıklama ya da rötuş', ornek: 'Diş derinliği kısa, müşteri kılavuzla düzeltir' },
+    { alt: 2, ust: 3, metin: 'Kendi tesisimizde rötuş, görünüş', ornek: 'Kenarda çapak, çapak alma tekrarlanır' },
+    { alt: 1, ust: 1, metin: 'Fark edilmez', ornek: '' },
+  ],
+  olasilik: [
+    { alt: 10, ust: 10, metin: 'Önleme yok', ornek: 'Hata oluşursa durduran hiçbir şey yok' },
+    { alt: 7, ust: 9, metin: 'Önleme zayıf', ornek: 'Yalnız operatör dikkati ya da talimat' },
+    { alt: 4, ust: 6, metin: 'Önleme var, etkisi kanıtlı', ornek: 'Takım ömrü sayacı takımı zamanında değiştirtir' },
+    { alt: 2, ust: 3, metin: 'Önleme hatayı büyük ölçüde engeller', ornek: 'Bağlama pimi parçayı ters bağlatmaz' },
+    { alt: 1, ust: 1, metin: 'Hata fiziksel olarak oluşamaz', ornek: 'Tasarım değişikliğiyle neden ortadan kalktı' },
+  ],
+  tespit: [
+    { alt: 10, ust: 10, metin: 'Tespit yok', ornek: 'Hata müşteriye kadar gider' },
+    { alt: 7, ust: 9, metin: 'Göz kontrolü, rastgele', ornek: 'Operatör vardiyada birkaç parçaya bakar' },
+    { alt: 5, ust: 6, metin: 'Ölçüm var, her parçada değil', ornek: 'Mastarla aralıklı kontrol' },
+    { alt: 2, ust: 4, metin: 'Her parçada ölçüm ya da otomatik', ornek: 'Tezgahta prob, tolerans dışında tezgah durur' },
+    { alt: 1, ust: 1, metin: 'Hata oluşamaz ya da hemen durdurulur', ornek: '' },
+  ],
+};
+export const olcutBul = (tur: PuanTuru, puan: number | null): Olcut | null =>
+  puan === null ? null : OLCUTLER[tur].find((o) => o.alt <= puan && puan <= o.ust) ?? null;
+
+/* ---------------- Sütun grupları (4182) ---------------- */
+
+export type MatrisGrubu = 'yapi' | 'hata' | 'risk' | 'aksiyon' | 'sonra';
+export const MATRIS_GRUPLARI: readonly { g: MatrisGrubu; ad: string }[] = [
+  { g: 'yapi', ad: 'Yapı ve işlev' }, { g: 'hata', ad: 'Hata zinciri' }, { g: 'risk', ad: 'Risk' }, { g: 'aksiyon', ad: 'Aksiyon' }, { g: 'sonra', ad: 'Aksiyon sonrası' },
+];
+// Son açık grup kapatılmaz: tablo boş kalmasın.
+export function grupDegistir(acik: ReadonlySet<MatrisGrubu>, g: MatrisGrubu): ReadonlySet<MatrisGrubu> {
+  const y = new Set(acik);
+  if (y.has(g)) { if (y.size > 1) y.delete(g); } else y.add(g);
+  return y;
+}

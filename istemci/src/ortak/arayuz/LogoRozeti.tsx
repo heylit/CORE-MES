@@ -8,10 +8,10 @@ import './logo-rozeti.css';
 // 3344: belgenin Logo'ya gidiş rozeti; liste, ayrıntı ve Bağlantı izleme aynı ad ve ton tablosunu kullanır.
 export const LOGO_DURUM_ADI: Record<LogoRozetDurumu, string> = {
   logoda: 'Logo\'da', sirada: 'Sırada', 'yeniden-denenecek': 'Yeniden denenecek', 'kart-bekliyor': 'Kart bekliyor', 'proje-bekliyor': 'Proje bekliyor',
-  durdu: 'Durdu',
+  durdu: 'Durdu', gonderilmeyecek: 'Logo\'ya gönderilmeyecek',
 };
 export const LOGO_DURUM_TONU: Record<LogoRozetDurumu, RozetTonu> = {
-  logoda: 'tamam', sirada: 'pasif', 'yeniden-denenecek': 'uyari', 'kart-bekliyor': 'bilgi', 'proje-bekliyor': 'bilgi', durdu: 'hata',
+  logoda: 'tamam', sirada: 'pasif', 'yeniden-denenecek': 'uyari', 'kart-bekliyor': 'bilgi', 'proje-bekliyor': 'bilgi', durdu: 'hata', gonderilmeyecek: 'pasif',
 };
 export type LogoRozetBilgisi = LogoRozetCevabi['durumlar'][number];
 const GONDERILMEZ = 'Logo\'ya gönderilmez';
@@ -41,7 +41,7 @@ export function LogoRozeti({ bilgi, hata = false, baslik = false }: { bilgi: Log
       <Rozet ton={LOGO_DURUM_TONU[bilgi.durum]}>
         {bilgi.durum === 'logoda' && <Simge ad="check" boyut="k" />}
         {bilgi.durum === 'durdu' && <Simge ad="alert" boyut="k" />}
-        {baslik && bilgi.durum !== 'logoda' ? `Logo: ${ad}` : ad}
+        {baslik && bilgi.durum !== 'logoda' && bilgi.durum !== 'gonderilmeyecek' ? `Logo: ${ad}` : ad}
       </Rozet>
     </span>
   );

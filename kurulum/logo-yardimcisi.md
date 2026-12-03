@@ -282,7 +282,12 @@ yalnız bu koşuda açılan ve numarası SQL'den yeniden okunup önekle başlad�
   `salesCustomerCodeAccepted: true` (3391-2) döner. Sıra: Logo'da "varsayılan" işaretli bağ önce (`LG_CVARPASG.DEFAULTFLG DESC`), sonra bağ kaydının
   oluşma sırası; pasif CRM müşterisi (`LG_CSTVND.ACTIVE <> 0`) listelenmez. Teklif `salesCustomerCode` verilmezse bu sıranın ilkini kullanır; verilirse
   (firma kartında seçilen kod) kod bu cariye bağlıysa onu Logo'daki yazımıyla kullanır, bağlı değilse teklifi reddeder. CORE seçili kodu yalnız
-  `salesCustomerCodeAccepted` gelirse gönderir. Eski yardımcı listeyi vermez, CORE yalnız "CRM" rozeti gösterir. Satış siparişi yalnız tekliften açılır (`POST /api/SalesOffer/{ref}/toOrder`).
+  `salesCustomerCodeAccepted` gelirse gönderir. Eski yardımcı listeyi vermez, CORE yalnız "CRM" rozeti gösterir. Satış siparişi tekliften açılır (`POST /api/SalesOffer/{ref}/toOrder`).
+- 4153: teklif kendi anahtarıyla gider ("Logo: satış teklifi gönderimi", kapalı gelir). Teklifi Logo'ya gönderilmeyecek siparişi
+  "Logo: teklifsiz satış siparişi gönderimi" (kapalı gelir) açıkken `POST /api/SalesOrder/AddRich` teklif bağı olmadan açar: gövde teklifle
+  aynı adlarda (`number`, `date`, `arpCode`, `orderStatus`, `customerOrderNo`, `note`, `projectCode`, `currencyCode`, `rate`, satırda `type`,
+  `masterCode`, `quantity`, `price`, `discountRate`, `vatRate`, `unitCode`, `dueDate`, `description`); cari ve kodlar Logo'da yoksa yazmaz,
+  aynı numarada satış siparişi varsa reddeder. Gerçek Logo'da denenmedi: açmadan önce `--deneme` bu adımı da koşar ("Teklifsiz satış siparişi") ve geçmelidir.
 - Teklif ve satış siparişini numarayla bulma ucu yok: sonucu bilinmeyen gönderim yinelenmez, "Logo'da kontrol edin" hatası görünür.
 
 ## Kart güncelleme ve hizmet kartı (kart #777)

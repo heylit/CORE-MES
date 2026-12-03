@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { satisSiparisiGovdesi, satisSiparisiProjesi, satisTeklifiGovdesi } from './kurallar.ts';
+import {
+  satisSiparisiGovdesi, satisSiparisiProjesi, satisTeklifiGovdesi, TEKLIFSIZ_GIDECEK_NEDENI, teklifBeklerkenSiparisRozeti, teklifsizSatisSiparisiGovdesi,
+} from './kurallar.ts';
 import type { GonderilecekSatisSiparisi, GonderilecekSatisTeklifi } from './kurallar.ts';
 
 const teklif: GonderilecekSatisTeklifi = {
@@ -87,5 +89,46 @@ describe('Logo satış teklifi ve tekliften sipariş gövdesi (köprü notu 2.6,
     assert.equal(satisSiparisiProjesi([{ id: 7 }]), 7);
     assert.equal(satisSiparisiProjesi([]), null);
     assert.equal(satisSiparisiProjesi([{ id: 7 }, { id: 8 }]), null);
+  });
+  // 4153 3 b: teklifi Logo'ya gönderilmeyen sipariş teklif bağı olmadan açılır.
+  const teklifsiz: GonderilecekSatisSiparisi = {
+    id: 9, no: 'SS-2026-009', tarih: '2026-10-13', teklifKayitNo: null, musteriSiparisNo: 'ORN-MSN-9', not: 'ORN not',
+    teklifsiz: { firmaId: 3, paraBirimi: 'TRY', kur: null, kdvOrani: '10.00' },
+    satirlar: [
+      { satirId: 91, teklifSatirRef: null, miktar: '4', termin: '2026-11-20', aciklama: 'ORN satır', stokKodu: 'MM-DEN-00001', hizmet: false, birim: 'adet', birimFiyat: '50.25' },
+      { satirId: 92, teklifSatirRef: null, miktar: '1', termin: null, stokKodu: 'HZ-FSN-00001', hizmet: true, birim: 'saat', birimFiyat: '300' },
+    ],
+  };
+  test('LGT-16 (4153) teklifsiz sipariş gövdesi: kod, fiyat ve birim siparişten, KDV siparişin oranı; teklif bağı, durum, CRM ve geçerlilik yok', () => {
+    assert.deepEqual(teklifsizSatisSiparisiGovdesi(teklifsiz, { cariKodu: 'M-DENEME-01' }), {
+      govde: {
+        number: 'SS-2026-009', date: '13.10.2026', arpCode: 'M-DENEME-01', note: 'ORN not', orderStatus: 4, customerOrderNo: 'ORN-MSN-9',
+        lines: [
+          { type: 0, masterCode: 'MM-DEN-00001', quantity: 4, price: 50.25, unitCode: 'ADET', vatRate: 10, dueDate: '20.11.2026', description: 'ORN satır' },
+          { type: 4, masterCode: 'HZ-FSN-00001', quantity: 1, price: 300, unitCode: 'SAAT', vatRate: 10 },
+        ],
+      },
+    });
+    const d = teklifsizSatisSiparisiGovdesi({ ...teklifsiz, teklifsiz: { firmaId: 3, paraBirimi: 'EUR', kur: '36.12', kdvOrani: '20' } }, { cariKodu: 'M-DENEME-01' });
+    assert.ok('govde' in d);
+    assert.deepEqual([d.govde['currencyCode'], d.govde['rate']], [20, 36.12]);
+  });
+
+  test('LGT-17 (4153, ret): teklifsiz olmayan, cari kodu, fiyatı ya da kartı eksik sipariş gövde çıkarmaz; teklif iletisi sipariş diye yazılır', () => {
+    const r = (s: GonderilecekSatisSiparisi, cari: string | null = 'M-DENEME-01') => teklifsizSatisSiparisiGovdesi(s, { cariKodu: cari });
+    assert.deepEqual(r({ ...teklifsiz, teklifsiz: null }), { hata: 'Siparişin teklifi Logo\'da yok.' });
+    assert.deepEqual(r(teklifsiz, null), { hata: 'Firmanın Logo cari kodu yok.' });
+    assert.deepEqual(r({ ...teklifsiz, satirlar: [{ ...teklifsiz.satirlar[0]!, birimFiyat: null }] }), { hata: 'Satır 1: birim fiyat yok.' });
+    assert.deepEqual(r({ ...teklifsiz, satirlar: [{ ...teklifsiz.satirlar[0]!, stokKodu: null }] }), { hata: 'Satır 1: kalem malzeme kartına bağlı değil.' });
+    assert.deepEqual(r({ ...teklifsiz, satirlar: [] }), { hata: 'Siparişin satırı yok.' });
+    assert.deepEqual(r({ ...teklifsiz, no: ' ' }), { hata: 'Sipariş numarası 1-16 karakter olmalı.' });
+    assert.deepEqual(r({ ...teklifsiz, musteriSiparisNo: 'X'.repeat(41) }), { hata: 'Müşteri sipariş no 40 karakteri aşıyor.' });
+  });
+
+  test('LGT-18 (4153) teklifi gönderilmeyecek siparişin rozeti teklifi değil kendi sırasının nedenini gösterir; neden yoksa teklifsiz gidecek', () => {
+    const t = { no: 'TK-2026-001', surumNo: 1, sirahata: null, gonderilmeyecek: true };
+    assert.deepEqual(teklifBeklerkenSiparisRozeti({ ...t, siparisHata: null }, null), { durum: 'sirada', kayitNo: null, neden: TEKLIFSIZ_GIDECEK_NEDENI });
+    assert.equal(teklifBeklerkenSiparisRozeti({ ...t, siparisHata: 'ORN kur yok.' }, null)?.neden, 'ORN kur yok.');
+    assert.match(teklifBeklerkenSiparisRozeti({ ...t, gonderilmeyecek: false }, null)?.neden ?? '', /^Teklif TK-2026-001 Logo'ya gitmedi/);
   });
 });

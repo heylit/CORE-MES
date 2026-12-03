@@ -17,3 +17,26 @@
 /* 3360-2: ayrıntıda rozetin yanında elle bağ ve bağlama düğmesi. */
 .tc-logo-bagi { display: inline-flex; align-items: center; gap: var(--b-2); flex-wrap: wrap; }
 .tc-logo-ara-fark { margin: 0; padding: var(--b-2) var(--b-3); border-radius: var(--yari-2); background: color-mix(in srgb, var(--hold) 14%, transparent); }
+
+/* 4172-6: "İçeriği gör" pencerede belgenin ayrıntısına geçer; sonuç listesi gizlenir, silinmez (geri dönüşte arama tekrarlanmaz). */
+.tc-logo-icerik { display: flex; flex-direction: column; gap: var(--b-3); min-width: 0; }
+.tc-logo-icerik-ust { display: flex; align-items: center; gap: var(--b-3); flex-wrap: wrap; }
+.tc-logo-icerik-baslik { display: inline-flex; align-items: center; gap: var(--b-2); font-weight: 700; }
+.tc-logo-icerik-bilgi { display: grid; grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr)); gap: var(--b-2) var(--b-4); margin: 0; }
+.tc-logo-icerik-bilgi dt, .tc-logo-icerik-toplam dt { color: var(--muted); font-size: var(--yazi-s); }
+.tc-logo-icerik-bilgi dd, .tc-logo-icerik-toplam dd { margin: 0; overflow-wrap: anywhere; }
+/* Toplamlar sağda bir blok; kutular satırı doldurur, sarılınca da her satır aynı sağ kenarda biter (dar ekran, büyük yazı; 4180). */
+.tc-logo-icerik-toplam {
+  display: flex; flex-wrap: wrap; gap: var(--b-2) var(--b-4);
+  inline-size: min(100%, 48em); margin: 0 0 0 auto;
+}
+.tc-logo-icerik-toplam > div { flex: 1 1 11em; display: flex; flex-direction: column; align-items: flex-end; text-align: end; }
+/* Telefonda belge satırları kart olarak uzar: "Sonuçlara dön" pencere gövdesinin üstünde sabit kalır (4180). */
+@media (max-width: 767px) {
+  .tc-logo-icerik-ust {
+    position: sticky; top: calc(-1 * var(--b-4)); z-index: 1;
+    margin: calc(-1 * var(--b-4)) calc(-1 * var(--b-4)) 0; padding: var(--b-4) var(--b-4) var(--b-2);
+    background: var(--panel-solid); border-bottom: 1px solid var(--edge);
+  }
+}
+.tc-logo-icerik-toplam > div:last-child dd { font-weight: 700; }

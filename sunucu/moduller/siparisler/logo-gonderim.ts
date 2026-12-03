@@ -22,7 +22,13 @@ export interface SiparislerLogoSiparisi {
   siparisId: number;
   // 3471: müşteri sipariş no, sipariş açıklaması ve satır açıklaması Logo siparişine gider.
   musteriSiparisNo: string | null; not: string | null;
-  satirlar: { satirId: number; teklifSatirRef: string | null; miktar: string; termin: string | null; aciklama: string | null }[];
+  satirlar: {
+    satirId: number; teklifSatirRef: string | null; miktar: string; termin: string | null; aciklama: string | null;
+    // 4153: yalnız teklifsiz siparişte; satırın kartı, birimi ve fiyatı.
+    stokKodu?: string | null; hizmet?: boolean; birim?: string; birimFiyat?: string | null;
+  }[];
+  // 4153 3 b: teklif sırası "gönderilmeyecek" ise dolu; sipariş Logo'da teklif bağı olmadan açılır.
+  teklifsiz: { firmaId: number; paraBirimi: string; kur: string | null; kdvOrani: string } | null;
 }
 export type SiparislerLogoSonucu = { kayitNo: string; satirlar: { satirId: number; logoSatirRef: string }[] } | { hata: string };
 
@@ -71,10 +77,36 @@ export async function logoyaGidecekSatisSiparisleri(db: Db, sinir: number): Prom
   const sonuc: SiparislerLogoSiparisi[] = [];
   for (const s of await sorgular.logoyaGidecekSiparisSiralari(db, sinir)) {
     const satirlar = await sorgular.logoSiparisSatirlari(db, s.siparis_id, s.teklif_id);
+    if (s.teklif_durumu === 'gonderilmeyecek') {
+      // Kur teklifteki gibi Finans'tan, sipariş tarihi için okunur; yoksa sipariş bu turda gitmez, neden sırasına yazılır.
+      let kur: string | null = null;
+      if (s.para_birimi !== 'TRY') {
+        const g = await kurCiftiGetir(db, s.para_birimi, s.tarih, ORAN_KULLANIMLARI.muhasebe.kur);
+        kur = g === null || kurEskiMi(g.tarih, s.tarih) ? null : g.kur;
+        if (kur === null || !(Number(kur) > 0)) {
+          await sorgular.logoHatasiYaz(db, 'siparis', s.id, kurYokIletisi(s.para_birimi, s.tarih));
+          continue;
+        }
+      }
+      const kartlar = await malzemeOzetleri(db, satirlar.map((r) => r.malzeme_no));
+      sonuc.push({
+        id: s.id, no: s.no, tarih: s.tarih, teklifKayitNo: null, siparisId: s.siparis_id, musteriSiparisNo: s.musteri_siparis_no, not: s.aciklama,
+        teklifsiz: { firmaId: s.firma_id, paraBirimi: s.para_birimi, kur, kdvOrani: s.kdv_orani },
+        satirlar: satirlar.map((r) => {
+          const kart = kartlar.get(r.malzeme_no);
+          return {
+            satirId: r.satir_id, teklifSatirRef: null, miktar: r.miktar, termin: r.termin, aciklama: r.aciklama, stokKodu: kart?.kod ?? null,
+            hizmet: kart?.tur === 'hizmet', birim: kart?.birim ?? '', birimFiyat: r.birim_fiyat,
+          };
+        }),
+      });
+      continue;
+    }
     sonuc.push({
       id: s.id, no: s.no, tarih: s.tarih, teklifKayitNo: s.teklif_kayit_no, siparisId: s.siparis_id, musteriSiparisNo: s.musteri_siparis_no, not: s.aciklama,
+      teklifsiz: null,
       satirlar: satirlar.map((r) => {
-        const ref = r.teklif_satir_id === null ? undefined : s.teklif_refleri[String(r.teklif_satir_id)];
+        const ref = r.teklif_satir_id === null ? undefined : s.teklif_refleri?.[String(r.teklif_satir_id)];
         return { satirId: r.satir_id, teklifSatirRef: typeof ref === 'string' ? ref : null, miktar: r.miktar, termin: r.termin, aciklama: r.aciklama };
       }),
     });
@@ -91,6 +123,7 @@ async function logoSonucuYaz(db: Db, tur: 'teklif' | 'siparis', id: number, sonu
 }
 
 export const satisTeklifiLogoSonucu = (db: Db, id: number, sonuc: SiparislerLogoSonucu): Promise<void> => logoSonucuYaz(db, 'teklif', id, sonuc);
+export const satisTeklifiLogoyaGonderilmeyecek = (db: Db, siraIdler: readonly number[]): Promise<void> => sorgular.teklifSiralariGonderilmeyecek(db, siraIdler);
 export const satisSiparisiLogoSonucu = (db: Db, id: number, sonuc: SiparislerLogoSonucu): Promise<void> => logoSonucuYaz(db, 'siparis', id, sonuc);
 
 // Logo modülünün rozeti ve araması için: belge kimliğinden sıralara ya da sıradan belgeye.
@@ -103,7 +136,7 @@ export type { LogoSiparisTeklifSirasi } from './sorgular.ts';
 // 3360-2 a: Logo'ya elle bağlama. Bağlanacak sıra belgenin en yeni sırasıdır; numara Logo'daki gibi sürümlüdür. Yetki denetlemez.
 // Tutar karşılaştırma içindir: KDV hariç (teklifte iskontolu); KDV dahil siparişte ve KDV oranı girilmiş teklif sürümünde, yoksa null.
 export interface SiparislerLogoBaglamaSirasi {
-  siraId: number; durum: 'bekliyor' | 'gonderildi' | 'hata'; logoKayitNo: string | null; no: string; firmaId: number | null; tarih: string;
+  siraId: number; durum: 'bekliyor' | 'gonderildi' | 'hata' | 'gonderilmeyecek'; logoKayitNo: string | null; no: string; firmaId: number | null; tarih: string;
   tutar: { kdvHaric: string; kdvDahil: string | null; paraBirimi: string };
 }
 export async function logoBaglamaSirasi(db: Db, tur: 'teklif' | 'siparis', belgeId: number): Promise<SiparislerLogoBaglamaSirasi | null> {

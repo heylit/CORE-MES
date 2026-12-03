@@ -11,7 +11,7 @@ import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
 import {
-  logoyaGidecekSatisSiparisleri, logoyaGidecekSatisTeklifleri, satisSiparisiLogoSonucu, satisTeklifiLogoSonucu,
+  logoyaGidecekSatisSiparisleri, logoyaGidecekSatisTeklifleri, satisSiparisiLogoSonucu, satisTeklifiLogoSonucu, satisTeklifiLogoyaGonderilmeyecek,
 } from '../siparisler/disari.ts';
 import { belgeBagla } from './elle-bag.ts';
 import { kopruIstemcisiKur } from './kopru.ts';
@@ -200,8 +200,9 @@ describe('elle bağlama, sahte köprüyle (3360-2; gerçek PostgreSQL)', () => {
     await sahip.sorgu("UPDATE siparisler_siparis SET durum = 'onayli', onay_zamani = now(), onaylayan_id = $2 WHERE id = $1", [siparisId, yoneticiId]);
     await sahip.sorgu("INSERT INTO siparisler_logo_gonderim (tur, teklif_id, surum_no, siparis_id) VALUES ('siparis', $1, 1, $2)", [teklifId, siparisId]);
     await ayar('logo.satis-gonderimi', true);
+    await ayar('logo.satis-teklifi-gonderimi', true);
     const kaynak: SatisKaynagi = {
-      teklifGidecekler: logoyaGidecekSatisTeklifleri, teklifSonucu: satisTeklifiLogoSonucu,
+      teklifGidecekler: logoyaGidecekSatisTeklifleri, teklifSonucu: satisTeklifiLogoSonucu, teklifGonderilmeyecek: satisTeklifiLogoyaGonderilmeyecek,
       siparisGidecekler: logoyaGidecekSatisSiparisleri, siparisSonucu: satisSiparisiLogoSonucu,
     };
     const o = { kopru: k(), bellek: yeniSurecBellegi(), saat: simdi, kaynak };

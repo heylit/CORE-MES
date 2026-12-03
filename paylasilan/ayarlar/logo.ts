@@ -51,7 +51,15 @@ export const LOGO_AYARLARI = {
     tur: 'boolean',
     varsayilan: false,
     baslik: 'Logo: satın alma gönderimi',
-    aciklama: 'Açıkken onaylı satın alma talepleri talep fişi, verilen siparişler satın alma siparişi olarak Logo\'ya gider; düzenleme, kapatma, iptal ve talep karşılaması da gider. Sipariş bekletme ve talep fişi iptali ayrı anahtarla açılır. "Logo bağlantısı" da açık olmalı. Kapalıyken "bekliyor" olarak birikir.',
+    aciklama: 'Açıkken verilen siparişler satın alma siparişi olarak Logo\'ya gider; düzenleme, kapatma, iptal ve talep karşılaması da gider. Talep fişi, sipariş bekletme ve talep fişi iptali ayrı anahtarla açılır. "Logo bağlantısı" da açık olmalı. Kapalıyken "bekliyor" olarak birikir.',
+  },
+  // 4153 madde 1 b (kullanıcı kararı 02.12.2026): talep fişi siparişten ayrı anahtarla, kapalı başlar.
+  'logo.satin-alma-talebi-gonderimi': {
+    modul: 'logo',
+    tur: 'boolean',
+    varsayilan: false,
+    baslik: 'Logo: satın alma talebi gönderimi',
+    aciklama: 'Açıkken onaylı satın alma talepleri Logo\'ya talep fişi olarak gider. Kapalıyken talepler Logo\'ya gitmez, "bekliyor" olarak kalır; siparişler talepten bağımsız gider, yalnız talep satırına karşılama bağlantısı kurulmaz. "Logo: satın alma gönderimi" ve "Logo bağlantısı" da açık olmalı.',
   },
   // Kart 3698 (kullanıcı kararı): satın alma siparişinin Logo'daki ORDER_STATUS değeri. Yalnız Logo'da yeni sipariş açılırken uygulanır;
   // ayar değişince yalnız sonraki yeni siparişler etkilenir, Logo'daki siparişlere ve güncelleme gönderimlerine dokunulmaz.
@@ -98,7 +106,23 @@ export const LOGO_AYARLARI = {
     tur: 'boolean',
     varsayilan: false,
     baslik: 'Logo: satış gönderimi',
-    aciklama: 'Açıkken Siparişler\'de müşteriye verilen teklif sürümleri Logo\'ya satış teklifi, onaylanan siparişler kabul edilen sürümün teklifinden satış siparişi olarak gider. Teklif kapatma ayrı anahtarla açılır. "Logo bağlantısı" da açık olmalı. Kapalıyken "bekliyor" olarak birikir.',
+    aciklama: 'Açıkken Siparişler\'de onaylanan siparişler kabul edilen sürümün teklifinden satış siparişi olarak Logo\'ya gider. Teklif gönderimi ve teklif kapatma ayrı anahtarla açılır. "Logo bağlantısı" da açık olmalı. Kapalıyken "bekliyor" olarak birikir.',
+  },
+  // 4153 madde 1 b (kullanıcı kararı 02.12.2026): kapalı başlar.
+  'logo.satis-teklifi-gonderimi': {
+    modul: 'logo',
+    tur: 'boolean',
+    varsayilan: false,
+    baslik: 'Logo: satış teklifi gönderimi',
+    aciklama: 'Açıkken müşteriye verilen her teklif sürümü Logo\'ya satış teklifi olarak gider. Kapalıyken teklifler Logo\'ya gitmez. "Logo: satış gönderimi" ve "Logo bağlantısı" da açık olmalı.',
+  },
+  // 4153 3 b ve 4153-2 C a: kapalı başlar; gerçek Logo denemesi ve yeni yardımcıdan sonra açılır.
+  'logo.teklifsiz-satis-siparisi-gonderimi': {
+    modul: 'logo',
+    tur: 'boolean',
+    varsayilan: false,
+    baslik: 'Logo: teklifsiz satış siparişi gönderimi',
+    aciklama: 'Açıkken teklifi Logo\'ya gönderilmeyen onaylı satış siparişi Logo\'da teklif bağı olmadan açılır (fiyat ve kalemler siparişten). Kapalıyken bu siparişler bekler. Yeni Logo yardımcısı gerekir. "Logo: satış gönderimi" ve "Logo bağlantısı" da açık olmalı.',
   },
   // Kullanıcı kararı 12.10.2026 (#777): hizmet kartı hazır dursun, gerçek köprüyle denenince açılır.
   'logo.hizmet-alinan-gonderimi': {
@@ -311,6 +335,70 @@ export const LOGO_AYARLARI = {
     varsayilan: false,
     baslik: 'Logo: ödeme planı, masraf merkezi, proje, kur okuması',
     aciklama: 'Açıkken formlardaki seçim listeleri ve günün kurları Logo\'dan okunur. "Logo bağlantısı" da açık olmalı.',
+  },
+  // 4172 (EK 1): her yeni Logo okuması ve gönderimi kendi anahtarıyla, kapalı gelir. Kod dilimi gelene kadar Hazırlık'ta "kodda yok" görünür.
+  'logo.satis-siparisi-okumasi': {
+    modul: 'logo',
+    tur: 'boolean',
+    varsayilan: false,
+    baslik: 'Logo: satış siparişi okuması',
+    aciklama: 'Açıkken Logo\'daki satış siparişlerinin başlık ve satırları (irsaliye ve fatura bağlarıyla) okunur; Logo\'ya yazılmaz. "Logo bağlantısı" da açık olmalı.',
+  },
+  'logo.talep-okumasi': {
+    modul: 'logo',
+    tur: 'boolean',
+    varsayilan: false,
+    baslik: 'Logo: talep fişi okuması',
+    aciklama: 'Açıkken Logo\'daki talep fişleri numarayla bulunur ve listelenir; sonucu bilinmeyen talep gönderimi bununla denetlenir. Logo\'ya yazılmaz. "Logo bağlantısı" da açık olmalı.',
+  },
+  'logo.talep-guncelleme-gonderimi': {
+    modul: 'logo',
+    tur: 'boolean',
+    varsayilan: false,
+    baslik: 'Logo: talep fişi güncelleme gönderimi',
+    aciklama: 'Açıkken Logo\'ya gitmiş talep fişinin değişikliği Logo\'ya gönderilir; karşılanmış satır değişmez. "Logo: satın alma gönderimi" ve "Logo bağlantısı" da açık olmalı.',
+  },
+  'logo.satis-degisiklik-gonderimi': {
+    modul: 'logo',
+    tur: 'boolean',
+    varsayilan: false,
+    baslik: 'Logo: satış teklifi ve siparişi değişiklik gönderimi',
+    aciklama: 'Açıkken Logo\'ya gitmiş teklif ya da siparişin CORE\'daki değişikliği Logo\'ya gönderilir; sevk ya da faturası olan satır değişmez, gönderim nedeniyle reddedilir. "Logo: satış gönderimi" ve "Logo bağlantısı" da açık olmalı.',
+  },
+  'logo.satis-siparisi-iptal-gonderimi': {
+    modul: 'logo',
+    tur: 'boolean',
+    varsayilan: false,
+    baslik: 'Logo: satış siparişi iptal gönderimi',
+    aciklama: 'Açıkken CORE\'da iptal edilen satış siparişi Logo\'da silinmeden iptal edilir ya da satırları kapatılır. "Logo: satış gönderimi" ve "Logo bağlantısı" da açık olmalı.',
+  },
+  'logo.satin-alma-siparisi-okumasi': {
+    modul: 'logo',
+    tur: 'boolean',
+    varsayilan: false,
+    baslik: 'Logo: satın alma siparişi okuması',
+    aciklama: 'Açıkken Logo\'daki satın alma siparişleri listelenir, cariye ve malzemeye göre geçmiş siparişler okunur; Logo\'ya yazılmaz. "Logo bağlantısı" da açık olmalı.',
+  },
+  'logo.siparis-onay-gonderimi': {
+    modul: 'logo',
+    tur: 'boolean',
+    varsayilan: false,
+    baslik: 'Logo: satın alma siparişi onay gönderimi',
+    aciklama: 'Açıkken CORE\'da onaylanan satın alma siparişi Logo\'da da onaylı olur. "Logo: satın alma gönderimi" ve "Logo bağlantısı" da açık olmalı.',
+  },
+  'logo.belge-icerigi-okumasi': {
+    modul: 'logo',
+    tur: 'boolean',
+    varsayilan: false,
+    baslik: 'Logo: belge içeriği okuması',
+    aciklama: 'Açıkken Logo belge aramasında her satırda "İçeriği gör" çıkar; talep, irsaliye ve faturanın başlık ve satırları okunur, Logo\'ya yazılmaz. "Logo bağlantısı" da açık olmalı.',
+  },
+  'logo.malzeme-anlik-okumasi': {
+    modul: 'logo',
+    tur: 'boolean',
+    varsayilan: false,
+    baslik: 'Logo: malzeme birim ve stok okuması',
+    aciklama: 'Açıkken malzeme kartının "Logo\'da" bölümünde malzemenin birimleri ve ambar başına stoğu anlık okunur; Logo\'ya yazılmaz. "Logo bağlantısı" da açık olmalı.',
   },
   // 3445 a: zamanlanmış okumaların sıklığı (Logo sayfası). Dakikalık okumalar varsayılan 15 dakikaya iner; saatte bir tazelenen
   // listeler saatten sık okunamaz. "Yalnız elle" yalnız "Şimdi oku" ile okur.

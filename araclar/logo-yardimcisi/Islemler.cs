@@ -8,7 +8,7 @@ namespace LogoYardimcisi
     // TMI'nin logo modülü (sunucu/moduller/logo/kopru.ts) bu uçları çağırır; yollar ve JSON adları o dosyadaki sözleşmedir.
     // Her yazma: önce SQL ile ön denetim (kayıt zaten var mı, kod var mı), sonra Logo Objects ile yazma, sonra SQL ile doğrulama.
     // "Post true" yetmez (rehber §12): doğrulama tutmazsa cevap success:false olur ve Logo kaydının numarası iletide yazar.
-    public sealed class Islemler
+    public sealed partial class Islemler
     {
         public const int StokKoduEnCok = 24;
         public const int FisNoEnCok = 16;
@@ -41,6 +41,7 @@ namespace LogoYardimcisi
             this.oku = oku;
             this.ayar = ayar;
             this.saat = saat;
+            EkYollariKur();
         }
 
         static readonly Regex MalzemeVarMi = new Regex("^/api/Material/exists/([^/]+)$");
@@ -177,6 +178,7 @@ namespace LogoYardimcisi
                 if (yol == "/api/DemandFiche/peg") return KarsilamaEkle(Json.Nesne(govde));
                 if (yol == "/api/SalesOffer/AddRich") return TeklifEkle(Json.Nesne(govde));
                 if ((m = TekliftenSiparis.Match(yol)).Success) return SatisSiparisiAc(RefCoz(m), Json.Nesne(govde));
+                if (yol == "/api/SalesOrder/AddRich") return TeklifsizSatisSiparisiEkle(Json.Nesne(govde));
                 if ((m = MalzemeFisiYaz.Match(yol)).Success) return MalzemeFisiEkle(FisTuru(m), Json.Nesne(govde));
                 if ((m = KartPasifi.Match(yol)).Success) return KartPasifeAl(m.Groups[1].Value, m.Groups[2].Value, Json.Nesne(govde));
             }
@@ -185,6 +187,13 @@ namespace LogoYardimcisi
                 if ((m = KarsilamaSiparis.Match(yol)).Success) return KarsilamalariKaldir(RefCoz(m));
                 if ((m = MalzemeFisiKayit.Match(yol)).Success) return MalzemeFisiSil(FisTuru(m), Coz(m, 2));
             }
+            // 4172: dilim uçları (EkDilimler.cs) DELETE almaz; silme yolları 404 kalır.
+            if (yontem != "DELETE")
+                foreach (var ek in ekYollar)
+                {
+                    var c = ek(yontem, yol, sorgu, govde);
+                    if (c != null) return c;
+                }
             return Cevap.Hata(404, "Not found");
         }
 
@@ -1760,6 +1769,75 @@ namespace LogoYardimcisi
                 if (hs != null) Gunluk.Yaz("Teklif " + teklifRef + " güncellenemedi (STATUS 4 ya da ORDEREDAMOUNT): " + hs);
             }
             return Cevap.Basari(b.Ref, "order", Kap(b.Ref, no, refler));
+        }
+
+        // 4153 3 b: teklifi Logo'ya gönderilmeyen satış siparişi teklif bağı olmadan açılır. Alanlar tekliften siparişle aynı (toOrder), fiyat
+        // ve kod gövdeden gelir; dövizde PRICE = EDT_PRICE * kur. Gerçek Logo'da denenmedi: canlıdan önce deneme komutu bu adımı da koşar (4153-2 C a).
+        Cevap TeklifsizSatisSiparisiEkle(Dictionary<string, object> g)
+        {
+            var no = Kod(g, "number", FisNoEnCok);
+            var tarih = Bicim.TarihDenetle(Json.Metin(g, "date", true), "date");
+            var cari = Json.Metin(g, "arpCode", true);
+            var durum = Secenek(g, "orderStatus", new[] { 1, 4 });
+            var musteriNo = Json.Metin(g, "customerOrderNo", false);
+            if (musteriNo != null && musteriNo.Length > MusteriSiparisNoEnCok) throw new GecersizIstek("customerOrderNo en çok " + MusteriSiparisNoEnCok + " karakter.");
+            var notlar = NotParcalari(Json.Metin(g, "note", false));
+            var d = DovizCoz(g);
+            var proje = ProjeKoduOku(g);
+            var satirlar = new List<SiparisSatiri>();
+            var iskontolar = new List<decimal?>();
+            foreach (var s in Satirlar(g, "lines"))
+            {
+                var x = SiparisSatiriCoz(s);
+                if (x.Ref != null) throw new GecersizIstek("Yeni siparişte satır logicalRef verilmez.");
+                x.Aciklama = SatirAciklamasi(s);
+                var isk = Negatifsiz(s, "discountRate", false);
+                if (isk != null && isk.Value > 100) throw new GecersizIstek("discountRate 0-100 olmalı.");
+                satirlar.Add(x);
+                iskontolar.Add(isk);
+            }
+            var varolan = oku.Siparis(no, 1);
+            if (varolan != null) return Cevap.Ret("Bu numarada satış siparişi zaten var (logicalRef " + varolan.Ref + ").");
+            if (oku.CariRef(cari) == 0) return Cevap.Ret("Cari " + cari + " Logo'da yok.");
+            for (var i = 0; i < satirlar.Count; i++)
+            {
+                var yok = KodYoksa(satirlar[i].Tur, satirlar[i].Kod, false, i + 1);
+                if (yok != null) return Cevap.Ret(yok);
+            }
+
+            var h0 = new AlanListesi();
+            h0.Ekle("TYPE", 1).Ekle("NUMBER", no).Ekle("DATE", tarih).Ekle("ARP_CODE", cari).Ekle("SOURCE_WH", ayar.AmbarNo).Ekle("ORDER_STATUS", durum);
+            if (proje != null) h0.Ekle("PROJECT_CODE", proje);
+            if (musteriNo != null) h0.Ekle("CUST_ORD_NO", musteriNo);
+            for (var i = 0; i < notlar.Count; i++) h0.Ekle("NOTES" + (i + 1), notlar[i]);
+            if (d != null) h0.Ekle("CURRSEL_TOTAL", 2).Ekle("CURRSEL_DETAILS", 2).Ekle("CURR_TRANSACTIN", d.Tur).Ekle("TC_RATE", d.Kur).Ekle("RC_RATE", d.Kur);
+            var la = new List<AlanListesi>();
+            for (var i = 0; i < satirlar.Count; i++)
+            {
+                var x = satirlar[i];
+                var l = new AlanListesi().Ekle("TYPE", x.Tur).Ekle("MASTER_CODE", x.Kod).Ekle("QUANTITY", x.Miktar);
+                if (d != null) l.Ekle("EDT_CURR", d.Tur).Ekle("CURR_TRANSACTIN", d.Tur).Ekle("EDT_PRICE", x.Fiyat).Ekle("RC_XRATE", d.Kur);
+                l.Ekle("PRICE", d == null ? x.Fiyat : Bicim.Yuvarla(x.Fiyat * d.Kur, 6));
+                if (iskontolar[i] != null && iskontolar[i].Value > 0) l.Ekle("DISCOUNT_RATE", iskontolar[i].Value);
+                if (x.Kdv != null) l.Ekle("VAT_RATE", x.Kdv.Value);
+                l.Ekle("UNIT_CODE", x.Birim);
+                if (x.Termin != null) l.Ekle("DUE_DATE", x.Termin).Ekle("ORG_DUE_DATE", x.Termin);
+                if (x.Aciklama != null) l.Ekle("TRANS_DESCRIPTION", x.Aciklama);
+                la.Add(l);
+            }
+            int yeniRef;
+            var h = yaz.AlanlaEkle(Nesne.SatisSiparisi, h0, la, new AlanListesi(), out yeniRef);
+            if (h != null) return Cevap.Ret(h);
+
+            var b = oku.Siparis(no, 1);
+            if (b == null) return Cevap.Hata(500, "Logo kaydı onayladı ama satış siparişi SQL'de bulunamadı; işlendiği bilinmiyor.");
+            var okunan = oku.SiparisSatirlari(b.Ref);
+            var f = new List<string>();
+            Esit(f, "CLIENT", cari, b.CariKod);
+            Esit(f, "STATUS", durum, b.Durum);
+            SatirlariKarsilastir(f, satirlar, okunan);
+            if (f.Count > 0) return DogrulamaTutmadi("Satış siparişi", b.Ref, f);
+            return Cevap.Basari(b.Ref, "order", Kap(b.Ref, no, Refler(okunan)));
         }
 
         /* ---------------- Malzeme fişi: sarf 12, üretimden giriş 13, fire 11, ambar 25, sayım fazlası 50, sayım eksiği 51 (rehber §7) ---------------- */
