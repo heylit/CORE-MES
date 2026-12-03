@@ -1,0 +1,21 @@
+.tc-la-ara { display: flex; flex-wrap: wrap; align-items: end; gap: var(--b-3); }
+.tc-la-ara > :first-child { flex: 1 1 16rem; min-width: 0; }
+.tc-la-cubuk { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--b-3); }
+.tc-la-cubuk > :first-child { margin-right: auto; }
+.tc-la-kutu { width: var(--b-5); height: var(--b-5); }
+.tc-la-durum { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--b-2); }
+.tc-la-liste { margin: var(--b-2) 0 0; padding-left: var(--b-5); overflow-wrap: anywhere; }
+.tc-la-sonuc { display: grid; gap: var(--b-2); margin: 0; padding: 0; list-style: none; }
+.tc-la-sonuc li { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-2); overflow-wrap: anywhere; }
+.tc-la-kutu-alan { display: inline-flex; align-items: center; justify-content: center; min-inline-size: var(--dokunma); min-block-size: var(--dokunma); cursor: pointer; }
+.tc-la-onizleme { scroll-margin-top: var(--b-4); }
+
+/* Tablo kipinde dar ekranda Tarih ve Net gizlenir (önizlemede yazılı), Müşteri daralır; Durum görünür kalsın. */
+@media (max-width: 1023px) {
+  .tc-la-kayitlar .tc-tablo-kap:not([data-kip="kart"]) :is([data-sutun="tarih"], [data-sutun="net"]) { display: none; }
+  .tc-la-kayitlar .tc-tablo-kap:not([data-kip="kart"]) [data-sutun="musteri"] { max-inline-size: 12rem; }
+}
+@media (max-width: 1279px) {
+  .tc-la .tc-dugme { min-block-size: var(--dokunma); }
+  .tc-la a { display: inline-flex; align-items: center; min-block-size: var(--dokunma); }
+}

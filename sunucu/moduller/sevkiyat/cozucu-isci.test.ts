@@ -17,11 +17,13 @@ const isler: CozucuIsi[] = NOKTALAR.map((n, i) => ({
 }));
 const araclar: CozucuAraci[] = ['K1', 'K2'].map((a) => ({ anahtar: a, ad: a, tur: 'kamyonet', kapasiteKilogram: 1500, kapasitePalet: 8, musaitBaslangic: 480, musaitBitis: 1080, oranlar: {} }));
 const secenek = (amac: FiloSecenegi['amac']): FiloSecenegi => ({ gun: 'hafta-ici', amac, kip: 'dagit', yinelemeSiniri: 400, tohum: 7 });
+// Süre sınırını denemeyen çağrılar bol süre alır: CI'da eşzamanlı test dosyaları altında açılış ve hesap saniyeler sürebiliyor (4193).
+const BOL = 120_000;
 const istek = (amac: FiloSecenegi['amac']): CozumIstegi => ({ fabrika: FABRIKA, noktalar: NOKTALAR, isler, araclar, secenek: secenek(amac) });
 
 test('4115: iş parçacığındaki çözüm ana iş parçacığındakiyle aynı plandır; süre matrisi geri döner', async () => {
   const { matris: _m, ...dogrudan } = filoPlani(ag, FABRIKA, NOKTALAR, isler, araclar, secenek('sure'));
-  const { planlar, matris } = await ayriCoz({ ag, istekler: [istek('sure'), istek('mesafe')] });
+  const { planlar, matris } = await ayriCoz({ ag, istekler: [istek('sure'), istek('mesafe')] }, BOL);
   assert.deepEqual(planlar[0], dogrudan);
   assert.equal(planlar.length, 2);
   assert.equal(planlar[1]!.amac, 'mesafe');
@@ -38,7 +40,7 @@ test('4115: çözüm sürerken ana iş parçacığı başka işi yürütür', as
   let enUzunAra = 0, son = performance.now();
   const sayac = setInterval(() => { const simdi = performance.now(); enUzunAra = Math.max(enUzunAra, simdi - son); son = simdi; }, 5);
   try {
-    await ayriCoz({ ag, istekler: [istek('sure'), istek('mesafe'), istek('maliyet')] });
+    await ayriCoz({ ag, istekler: [istek('sure'), istek('mesafe'), istek('maliyet')] }, BOL);
   } finally { clearInterval(sayac); }
   enUzunAra = Math.max(enUzunAra, performance.now() - son);
   // Ana iş parçacığında koşsaydı olay döngüsü hesap süresince dururdu.
@@ -47,22 +49,22 @@ test('4115: çözüm sürerken ana iş parçacığı başka işi yürütür', as
 
 test('4115: süre aşılırsa iş parçacığı durur, meşgul hatası döner; sonraki çözüm yine çalışır', async () => {
   await assert.rejects(ayriCoz({ ag, istekler: [istek('sure'), istek('mesafe'), istek('maliyet')] }, 1), (e: Error & { kod?: string }) => /saniyede hesaplanamadı/.test(e.message));
-  const { planlar } = await ayriCoz({ ag, istekler: [istek('sure')] });
+  const { planlar } = await ayriCoz({ ag, istekler: [istek('sure')] }, BOL);
   assert.equal(planlar.length, 1);
 });
 
 test('4115: süre sırada beklerken de işler; sıradan düşen çözüm yer tutmaz', async () => {
-  const uzun = () => ayriCoz({ ag, istekler: [istek('sure'), istek('mesafe'), istek('maliyet')] });
-  const ilkler = [uzun(), uzun()];
-  const once = performance.now();
+  const uzun = () => ayriCoz({ ag, istekler: [istek('sure'), istek('mesafe'), istek('maliyet')] }, BOL);
+  let ilklerBitti = false;
+  const ilkler = Promise.all([uzun(), uzun()].map((p) => p.finally(() => { ilklerBitti = true; })));
   await assert.rejects(ayriCoz({ ag, istekler: [istek('sure')] }, 50), /saniyede hesaplanamadı/);
-  assert.ok(performance.now() - once < 250, 'sıradaki çözüm süresi dolunca öndekileri beklemeden döner');
-  await Promise.all(ilkler);
-  assert.equal((await ayriCoz({ ag, istekler: [istek('sure')] })).planlar.length, 1);
+  assert.equal(ilklerBitti, false, 'sıradaki çözüm süresi dolunca öndekileri beklemeden döner');
+  await ilkler;
+  assert.equal((await ayriCoz({ ag, istekler: [istek('sure')] }, BOL)).planlar.length, 1);
 });
 
 test('4115: sınırdan fazla eşzamanlı çözüm sırayla hepsi biter (yer bırakılınca bekleyen uyanır)', async () => {
-  const sonuclar = await Promise.all(Array.from({ length: 5 }, () => ayriCoz({ ag, istekler: [istek('sure')] })));
+  const sonuclar = await Promise.all(Array.from({ length: 5 }, () => ayriCoz({ ag, istekler: [istek('sure')] }, BOL)));
   assert.equal(sonuclar.length, 5);
   for (const s of sonuclar) assert.deepEqual(s.planlar[0], sonuclar[0]!.planlar[0]);
 });

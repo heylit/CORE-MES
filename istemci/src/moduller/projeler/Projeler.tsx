@@ -38,6 +38,14 @@ export function Projeler() {
   const yazabilir = oturum.data?.islemler.includes('projeler.yaz') === true;
   const dagitir = oturum.data?.islemler.includes(GOREV_ISLEMI) === true;
   const yonlendir = useNavigate();
+  // 4174 dilim 2: "Logo'dan al" Logo araması açıkken ve yalnız proje yazabilene (sunucu da 403 verir); durum LogoBelgeAramasi ile aynı önbellekte.
+  const logoAramaAcik = useQuery({
+    queryKey: ['logo', 'belge-arama-durumu'],
+    queryFn: () => api.get<{ acik: boolean }>('/logo/belge-arama-durumu'),
+    staleTime: 60_000,
+    retry: false,
+    enabled: yazabilir,
+  }).data?.acik === true;
   const [yeni, yeniYaz] = useState(false);
   const liste = useListeDurumu({
     suzgecler: { ara: '', durum: 'aktif' as ProjeDurumu | '', statuId: '' as number | '' },
@@ -87,6 +95,7 @@ export function Projeler() {
       sag={(
         <span className="tc-prj-islemler">
           <LogoBelgeAramasi tur="proje" />
+          {yazabilir && logoAramaAcik && <Dugme simge="download" onClick={() => { void yonlendir('/projeler/logodan-al'); }}>Logo'dan al</Dugme>}
           {yazabilir && <Dugme tur="birincil" simge="plus" onClick={() => { yeniYaz(true); }}>Proje ekle</Dugme>}
         </span>
       )}

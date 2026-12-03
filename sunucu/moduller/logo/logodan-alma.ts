@@ -1,0 +1,131 @@
+import type { Db } from '#cekirdek/db.ts';
+import { cakisma, gecersiz } from '#cekirdek/hata.ts';
+import type { DenetimSecimi } from '#cekirdek/uc.ts';
+import type { Kullanici } from '#cekirdek/yetki.ts';
+import { type LogodanSiparisAlCevabi, type LogodanSiparisAlmaCevabi } from '#paylasilan/sozlesme/logo.ts';
+import { siparisEkleGovdesi } from '#paylasilan/sozlesme/siparisler.ts';
+import { malzemeNoKoddan, malzemeOzetleri } from '../malzemeler/disari.ts';
+import { logoCarisiOlanFirmalar } from '../musteri-tedarikci/disari.ts';
+import { projeKoduIleBul, projeyeSiparisEkle, siparisinProjeleri } from '../projeler/disari.ts';
+import { LOGODAN_ALINMIS, logoBaglamaSirasi, logodanSiparisAc, logoSiraBelgeleri, musteriNoluSiparisler } from '../siparisler/disari.ts';
+import { type LogodanAlmaOkuyucusu, logodanAlmaOkuyucusu } from './isler.ts';
+import { type AlmaBaglami, type AlmaKarti, type AlmaSonucu, logodanAlmaDegerlendir } from './logodan-alma-kurallari.ts';
+import type { SatisSiparisiIcerigi } from './satis-siparisi-sozlesmesi.ts';
+import type { TxAcan } from './servis.ts';
+import * as s from './sorgular.ts';
+
+// 4174: Logo'da açılmış satış siparişini CORE'a alma. Logo'ya hiçbir şey yazılmaz: Logo'dan yalnız okunur (belge araması ve 4172-1 içerik
+// okuması), CORE siparişi açılır ve Logo kaydına elle bağ gibi bağlanır (giden kutusunda "zaten-vardi", Siparişler'in sırasında "gönderildi,
+// Logo'dan alındı"); CORE onu Logo'ya hiç göndermez. Yetki ucundadır (sipariş açma ve fiyat görme; onaylama yetkisi açılış durumunu seçer).
+
+const GIDEN_TURU = 'siparisler-siparisi';
+type Okunan = { tur: 'tamam'; icerik: SatisSiparisiIcerigi } | { tur: 'yok' } | { tur: 'kapali' | 'ortam-degiskeni-yok' | 'hata'; ileti: string };
+
+async function oku(okuyucu: LogodanAlmaOkuyucusu, vt: TxAcan, no: string): Promise<Okunan> {
+  const r = await okuyucu.icerik(vt, no);
+  if (r.tur === 'kapali' || r.tur === 'ortam-degiskeni-yok') return r;
+  if (r.tur !== 'basarili') return { tur: 'hata', ileti: r.ileti };
+  return r.veri === null ? { tur: 'yok' } : { tur: 'tamam', icerik: r.veri };
+}
+
+// Kartlar: Logo kodu eşlemeyle CORE stok koduna çevrilir (eşlemesi yoksa aynı kod), stok kodundan CORE kartı bulunur.
+async function kartlar(db: Db, logoKodlari: readonly string[]): Promise<Map<string, AlmaKarti>> {
+  const tekil = [...new Set(logoKodlari)];
+  const esleme = await s.tmiKodHaritasi(db, tekil);
+  const nolar = new Map<string, number>();
+  for (const kod of tekil) {
+    const no = await malzemeNoKoddan(db, esleme.get(kod) ?? kod);
+    if (no !== null) nolar.set(kod, no);
+  }
+  const ozet = await malzemeOzetleri(db, [...nolar.values()]);
+  const sonuc = new Map<string, AlmaKarti>();
+  for (const [kod, no] of nolar) {
+    const k = ozet.get(no);
+    if (k !== undefined) sonuc.set(kod, { no, kod: k.kod, ad: k.ad, birim: k.birim, aktif: k.onayDurumu === 'aktif' });
+  }
+  return sonuc;
+}
+
+// Logo kaydına bağlı CORE siparişi (alınmış, elle bağlanmış ya da CORE'dan gönderilmiş): giden kutusu sıra kimliğini tutar.
+export async function corelar(db: Db, kayitNolari: readonly number[]): Promise<Map<number, { siparisId: number; no: string }>> {
+  const giden = await s.logoKaydinaGidenler(db, GIDEN_TURU, kayitNolari.map(String));
+  const belgeler = new Map((await logoSiraBelgeleri(db, 'siparis', giden.map((g) => g.belgeNo))).map((b) => [b.siraId, b.belgeId]));
+  const sonuc = new Map<number, { siparisId: number; no: string }>();
+  for (const g of giden) {
+    const siparisId = belgeler.get(g.belgeNo);
+    if (siparisId === undefined || sonuc.has(Number(g.logoKayitNo))) continue;
+    const sira = await logoBaglamaSirasi(db, 'siparis', siparisId);
+    sonuc.set(Number(g.logoKayitNo), { siparisId, no: sira?.no ?? String(siparisId) });
+  }
+  return sonuc;
+}
+
+async function baglamlar(db: Db, icerikler: readonly SatisSiparisiIcerigi[]): Promise<AlmaBaglami[]> {
+  const firmalar = await logoCarisiOlanFirmalar(db, icerikler.flatMap((x) => (x.cariKodu === null ? [] : [x.cariKodu])));
+  const kartHaritasi = await kartlar(db, icerikler.flatMap((x) => x.satirlar.flatMap((r) => (r.kod === null ? [] : [r.kod]))));
+  const core = await corelar(db, icerikler.map((x) => x.logoKayitNo));
+  const firmaOf = (x: SatisSiparisiIcerigi) => (x.cariKodu === null ? null : firmalar.get(x.cariKodu.trim().toUpperCase()) ?? null);
+  const ciftler = icerikler.flatMap((x) => {
+    const f = firmaOf(x);
+    return f === null || x.musteriSiparisNo === null ? [] : [{ firmaId: f.id, musteriSiparisNo: x.musteriSiparisNo }];
+  });
+  const kullanan = await musteriNoluSiparisler(db, ciftler);
+  const projeler = new Map<string, Awaited<ReturnType<typeof projeKoduIleBul>>>();
+  for (const kod of new Set(icerikler.flatMap((x) => (x.proje === null ? [] : [x.proje])))) projeler.set(kod, await projeKoduIleBul(db, kod));
+  return icerikler.map((x) => {
+    const firma = firmaOf(x);
+    const p = x.proje === null ? null : projeler.get(x.proje) ?? null;
+    const k = firma === null || x.musteriSiparisNo === null ? undefined : kullanan.find((c) => c.firmaId === firma.id && c.musteriSiparisNo === x.musteriSiparisNo);
+    return {
+      firma, kartlar: kartHaritasi, core: core.get(x.logoKayitNo) ?? null,
+      proje: p === null ? null : { id: p.id, kod: p.kod, aktif: p.durum === 'aktif', firmaId: p.firmaId },
+      musteriNoKullanan: k?.no ?? null,
+    };
+  });
+}
+
+// Önizleme (yalnız okur): Logo'da arar, bulunan her siparişin içeriğini okur ve eşleşmeyi, eksikleri gösterir. Transaction dışında koşar.
+export async function logodanSiparisOnizle(
+  vt: TxAcan, q: string, onayliAcilir: boolean, okuyucu: LogodanAlmaOkuyucusu = logodanAlmaOkuyucusu(),
+): Promise<LogodanSiparisAlmaCevabi> {
+  const bos = { onayliAcilir, kayitlar: [] };
+  const arama = await okuyucu.ara(vt, q);
+  if (arama.durum !== 'tamam') return { durum: arama.durum, ileti: arama.ileti, ...bos };
+  const icerikler: SatisSiparisiIcerigi[] = [];
+  for (const b of arama.belgeler) {
+    if (b.no === null) continue;
+    const r = await oku(okuyucu, vt, b.no);
+    if (r.tur === 'yok') continue;
+    if (r.tur !== 'tamam') return { durum: r.tur, ileti: r.ileti, ...bos };
+    icerikler.push(r.icerik);
+  }
+  const b = await vt.tx((db) => baglamlar(db, icerikler));
+  return { durum: 'tamam', ileti: null, onayliAcilir, kayitlar: icerikler.map((x, i) => logodanAlmaDegerlendir(x, b[i]!, onayliAcilir).kayit) };
+}
+
+// Alma (tek kayıt, komutun transaction'ında): Logo'dan yeniden okunur, aynı kural yeniden uygulanır; istemcinin gördüğüne güvenilmez.
+export async function logodanSiparisAl(
+  db: Db, kullanici: Kullanici, no: string, onayla: boolean, simdi: Date, denetimEki: (satirlar: readonly DenetimSecimi[]) => void,
+  okuyucu: LogodanAlmaOkuyucusu = logodanAlmaOkuyucusu(),
+): Promise<LogodanSiparisAlCevabi> {
+  const r = await oku(okuyucu, { tx: (f) => f(db) }, no);
+  if (r.tur === 'yok') throw gecersiz('Logo\'da bu numarayla satış siparişi yok.');
+  if (r.tur !== 'tamam') throw gecersiz(r.ileti);
+  const [b] = await baglamlar(db, [r.icerik]);
+  const d: AlmaSonucu = logodanAlmaDegerlendir(r.icerik, b!, onayla);
+  if (d.kayit.durum === 'core') throw cakisma(`${LOGODAN_ALINMIS} CORE'daki sipariş: ${d.kayit.core?.no ?? '-'}.`);
+  if (d.govde === null) throw cakisma(d.kayit.eksikler.join(' ') || 'Kayıt alınamaz.');
+  const siparis = siparisEkleGovdesi.parse(d.govde);
+  const kayitNo = String(r.icerik.logoKayitNo);
+  const acilan = await logodanSiparisAc(db, kullanici, {
+    siparis, logoKayitNo: kayitNo, satirKayitNolari: d.satirKayitNolari, onayla,
+    ...(d.projeId === null ? {} : { projeId: d.projeId }), ...(d.projeKodu === null ? {} : { projeKodu: d.projeKodu }),
+  });
+  // Onayda proje açan ayar kapalıysa seçilen proje olaya rağmen bağlanmamıştır; burada bağlanır.
+  if (onayla && d.projeId !== null && !(await siparisinProjeleri(db, acilan.siparis.id)).some((p) => p.id === d.projeId)) {
+    await projeyeSiparisEkle(db, kullanici, d.projeId, acilan.siparis.id);
+  }
+  await s.elleBagYaz(db, GIDEN_TURU, acilan.siraId, kayitNo, kullanici.id, simdi);
+  denetimEki([{ olay: 'Logo\'dan alındı', logoKayitNo: r.icerik.logoKayitNo, logoNo: r.icerik.siparisNo, siparisId: acilan.siparis.id, siparisNo: acilan.siparis.no, onayli: onayla }]);
+  return { siparisId: acilan.siparis.id, siparisNo: acilan.siparis.no, onayli: onayla };
+}

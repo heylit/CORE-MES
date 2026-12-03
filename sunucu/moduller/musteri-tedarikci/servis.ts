@@ -234,6 +234,13 @@ export async function firmaLogoKodlari(db: Db, idler: number[]): Promise<Map<num
   return new Map((await sorgular.firmaLogoKodlariniBul(db, tekil)).map((s) => [s.id, { ad: s.ad, logoKodu: s.logoKodu }]));
 }
 
+// 4174: Logo cari kodu (büyük harfle) -> firma. Boş listede sorgu atılmaz.
+export async function logoCarisiOlanFirmalar(db: Db, kodlar: readonly string[]): Promise<Map<string, { id: number; ad: string; aktif: boolean }>> {
+  const tekil = [...new Set(kodlar.map((k) => k.trim().toUpperCase()).filter((k) => k !== ''))];
+  if (tekil.length === 0) return new Map();
+  return new Map((await sorgular.logoCarisiOlanFirmalar(db, tekil)).map((f) => [f.logoCariKodu.toUpperCase(), { id: f.id, ad: f.ad, aktif: f.aktif }]));
+}
+
 export function firmaNoKoddan(db: Db, kod: string): Promise<number | null> {
   return sorgular.firmaNoKoddan(db, kod.trim());
 }

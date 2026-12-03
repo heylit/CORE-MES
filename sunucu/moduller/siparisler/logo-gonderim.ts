@@ -138,12 +138,14 @@ export type { LogoSiparisTeklifSirasi } from './sorgular.ts';
 export interface SiparislerLogoBaglamaSirasi {
   siraId: number; durum: 'bekliyor' | 'gonderildi' | 'hata' | 'gonderilmeyecek'; logoKayitNo: string | null; no: string; firmaId: number | null; tarih: string;
   tutar: { kdvHaric: string; kdvDahil: string | null; paraBirimi: string };
+  // 4174: sipariş Logo'dan alındı; bağı kaldırılamaz (kaldırılsa CORE onu Logo'ya ikinci kez gönderirdi).
+  logodanAlindi: boolean;
 }
 export async function logoBaglamaSirasi(db: Db, tur: 'teklif' | 'siparis', belgeId: number): Promise<SiparislerLogoBaglamaSirasi | null> {
   const s = await sorgular.logoBaglamaSirasi(db, tur, belgeId);
   if (s === null) return null;
-  return { siraId: s.id, durum: s.durum, logoKayitNo: s.logo_kayit_no, no: tur === 'teklif' ? surumluNo(s.no, s.surum_no) : s.no, firmaId: s.firma_id, tarih: s.tarih,
-    tutar: { kdvHaric: s.kdv_haric, kdvDahil: s.kdv_dahil, paraBirimi: s.para_birimi },
+  return { siraId: s.id, durum: s.durum, logoKayitNo: s.logo_kayit_no, no: tur === 'teklif' && s.surum_no !== null ? surumluNo(s.no, s.surum_no) : s.no, firmaId: s.firma_id, tarih: s.tarih,
+    tutar: { kdvHaric: s.kdv_haric, kdvDahil: s.kdv_dahil, paraBirimi: s.para_birimi }, logodanAlindi: s.logodan_alindi,
   };
 }
 export const logoSirasiniGeriAl = (db: Db, tur: 'teklif' | 'siparis', siraId: number): Promise<boolean> => sorgular.logoSirasiniGeriAl(db, tur, siraId);
