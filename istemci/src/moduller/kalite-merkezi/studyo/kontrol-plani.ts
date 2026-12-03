@@ -170,3 +170,12 @@ export function pfmeaSirasi(plan: readonly PlanSatiri[], pfmea: KmPfmeaKaynagi |
   const anahtar = plan.map((s, i) => ({ s, i, op: planOpNo(s, pfmea) ?? SON, z: s.zincirler.length > 0 ? Math.min(...s.zincirler) : SON }));
   return anahtar.sort((a, b) => a.op - b.op || a.z - b.z || a.i - b.i).map((x) => x.s);
 }
+
+// 4181-2: Düzenleme kipindeki tepki tablosu planla aynı sırada durur (Proses'te PFMEA sırası, KM sekmesinde balon sırası): balonlar plandaki
+// ilk ürün satırlarının sırasıyla gelir; planda ürün satırı olmayan balon bugünkü sırasıyla sona düşer.
+export function tepkiSirasi(satirlar: readonly KontrolSatiri[], plan: readonly PlanSatiri[]): KontrolSatiri[] {
+  const sira = new Map<number, number>();
+  for (const s of plan) if (s.urun !== null && !sira.has(s.urun.no)) sira.set(s.urun.no, sira.size);
+  const SON = Number.MAX_SAFE_INTEGER;
+  return satirlar.map((s, i) => ({ s, i, k: sira.get(s.no) ?? SON })).sort((a, b) => a.k - b.k || a.i - b.i).map((x) => x.s);
+}
