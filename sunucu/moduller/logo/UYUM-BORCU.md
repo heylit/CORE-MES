@@ -119,5 +119,8 @@ Her madde: kural / istisna / nerede / nasıl uyumlanır. İşaretler: DOĞRULAND
 ## 4172 EK 1 dilim C (talep, satın alma siparişi, belge içeriği)
 - [bağlama] 4172-3 talep güncellemesi ve durumu (`talep-fisi.ts` `talepGuncelle`, `talepDurumuYaz`) köprüde var, çağıran yok (akış "bağlanmadı"):
   satın alma talebi değişince Logo'daki talebi güncelleyecek tetik satın alma modülünündür. Talep listesi (`talepListesi`) de çağıransızdır.
-- [ölçüm] 4172-3 yardımcı alanları gerçek Logo'da ölçülmedi (`Sorgular.TalepDogrulanmadi`;
+- [bağlama] 4172-5 satın alma siparişi okuması (`satin-alma-siparisi.ts`: liste, cariye göre, malzeme geçmişi) çağıransız; "Logo'da açılmış siparişi
+  CORE'a alma" ana kartıyla bağlanır. Durum yazması (`satinAlmaDurumuYaz`, ORDER_STATUS 1/4) da çağıransız: bugün aynı alan "Siparişi Logo'da beklet /
+  serbest bırak" ile UpdateRich üstünden gidiyor (kurallar.ts SIPARIS_BEKLETME_DURUMLARI); onay tetiği satın alma modülünün kararıdır.
+- [ölçüm] 4172-3/5 yardımcı alanları gerçek Logo'da ölçülmedi (`Sorgular.TalepDogrulanmadi`, `SatinAlmaDogrulanmadi`;
   ölçüm adımları teslim FARK.md'sinde).
