@@ -1,4 +1,5 @@
 import type { Islem } from '#paylasilan/islemler.ts';
+import type { Kullanici } from '#cekirdek/yetki.ts';
 import { bulunamadi, yetkiYok } from '#cekirdek/hata.ts';
 import { uc } from '#cekirdek/uc.ts';
 import { disDuzeltmeCevabi, disDuzeltmelerCevabi, disSiparisCevabi, disSiparisDuzeltGovdesi, disSiparisSorgusu } from '#paylasilan/sozlesme/logo.ts';
@@ -13,6 +14,10 @@ import { faturaEslesmeCevabi, faturaEslesmeSorgusu } from '#paylasilan/sozlesme/
 import { faturaEslesmeListesi } from './fatura-eslesme.ts';
 import { siparisLogoOzeti } from './siparis-ozeti.ts';
 import { belgeBagla, belgeBaginiKaldir } from './elle-bag.ts';
+import { logodanSiparisAl, logodanSiparisOnizle } from './logodan-alma.ts';
+import { logodanProjeAl, logodanProjeBagla, logodanProjeOnizle } from './logodan-proje-alma.ts';
+import { logodanSiparisAlCevabi, logodanSiparisAlGovdesi, logodanSiparisAlmaCevabi, logodanSiparisAlmaSorgusu } from '#paylasilan/sozlesme/logo.ts';
+import { logodanProjeAlGovdesi, logodanProjeAlmaCevabi, logodanProjeAlmaSorgusu, logodanProjeBaglaGovdesi, logodanProjeCevabi } from '#paylasilan/sozlesme/logo.ts';
 import { logoBagKaldirGovdesi, logoBelgeBagCevabi, logoBelgeBaglaGovdesi, type LogoBaglanabilirTur } from '#paylasilan/sozlesme/logo.ts';
 import { projeLogoDurumu } from './proje.ts';
 import { birimSetiCevabi, birimSetiEkleGovdesi, birimSetiParametresi, birimSetleriCevabi, logoGecisKomutuCevabi, logoHazirlikCevabi, logoKontrolCevabi } from '#paylasilan/sozlesme/logo.ts';
@@ -74,6 +79,10 @@ const ARAMA_FIYAT_YETKISI: Readonly<Record<LogoBelgeAramaTuru, readonly Islem[]>
 };
 
 // Birim seti listesi: malzemelerin "Logo gönderimi" sayfası karşılık seçerken okur (LB9 a); elle ekleme ve kaldırma yalnız yöneticide (LB11 a).
+const ALMA_FIYAT_YETKISI: Islem = 'siparisler.fiyat-oku';
+// 4174 onay yetkisi b: onaylayamayan Logo'dan taslak sipariş alır. Önizleme ve alma aynı kuralı kullanır.
+const onayliAlir = (k: Kullanici): boolean => islemVarMi(k, 'siparisler.onayla');
+
 export const uclar = [
   // 3445 a: Logo yönetim sayfası. Görmek sayfa işlemiyle; "Şimdi oku" ve bağlantı testi ayarlar.yaz ister (aç/kapat ve sıklık genel
   // ayar ucundan, aynı yetkiyle). Adres ve anahtar cevaba girmez.
@@ -297,6 +306,61 @@ export const uclar = [
       if (!islemVarMi(kullanici, BAGLAMA_YETKISI[govde.tur])) throw yetkiYok();
       return belgeBagla(db, kullanici.id, govde, new Date());
     },
+  }),
+  // 4174 (madde 2 a): Logo'dan satış siparişi alma sipariş açma ve fiyat görme ister; onaylama yetkisi olan alırsa sipariş onaylı, olmayan
+  // alırsa taslak açılır (onay yetkisi kartı b). Önizleme yalnız okur; alma tek kayıttır, kendi transaction'ında (toplu alma istemcide sırayla).
+  uc({
+    yontem: 'GET',
+    yol: '/logo/satis-siparisi-alma',
+    yetki: 'siparisler.yaz',
+    txDisi: true,
+    sorgu: logodanSiparisAlmaSorgusu,
+    cevap: logodanSiparisAlmaCevabi,
+    isle: ({ db, kullanici, sorgu }) => {
+      if (!islemVarMi(kullanici, ALMA_FIYAT_YETKISI)) throw yetkiYok();
+      return logodanSiparisOnizle({ tx: (f) => f(db) }, sorgu.q, onayliAlir(kullanici));
+    },
+  }),
+  uc({
+    yontem: 'POST',
+    yol: '/logo/satis-siparisi-alma/al',
+    yetki: 'siparisler.yaz',
+    tekrarKorumali: true,
+    govde: logodanSiparisAlGovdesi,
+    cevap: logodanSiparisAlCevabi,
+    isle: ({ db, kullanici, govde, denetimEki }) => {
+      if (!islemVarMi(kullanici, ALMA_FIYAT_YETKISI)) throw yetkiYok();
+      return logodanSiparisAl(db, kullanici, govde.no, onayliAlir(kullanici), new Date(), denetimEki);
+    },
+  }),
+  // 4174 dilim 2 (karar a): Projeler > Logo'dan al; proje yazma yetkisiyle (yeni yetki yok). Önizleme yalnız okur; alma proje açar ve
+  // bağlar, bağlama yalnız bağ yazar. Logo'ya yazılmaz.
+  uc({
+    yontem: 'GET',
+    yol: '/logo/proje-alma',
+    yetki: 'projeler.yaz',
+    txDisi: true,
+    sorgu: logodanProjeAlmaSorgusu,
+    cevap: logodanProjeAlmaCevabi,
+    isle: ({ db, kullanici, sorgu }) => logodanProjeOnizle({ tx: (f) => f(db) }, sorgu.q, kullanici.id),
+  }),
+  uc({
+    yontem: 'POST',
+    yol: '/logo/proje-alma/al',
+    yetki: 'projeler.yaz',
+    tekrarKorumali: true,
+    govde: logodanProjeAlGovdesi,
+    cevap: logodanProjeCevabi,
+    isle: ({ db, kullanici, govde, denetimEki }) => logodanProjeAl(db, kullanici, govde, new Date(), denetimEki),
+  }),
+  uc({
+    yontem: 'POST',
+    yol: '/logo/proje-alma/bagla',
+    yetki: 'projeler.yaz',
+    tekrarKorumali: true,
+    govde: logodanProjeBaglaGovdesi,
+    cevap: logodanProjeCevabi,
+    isle: ({ db, kullanici, govde, denetimEki }) => logodanProjeBagla(db, kullanici, govde, new Date(), denetimEki),
   }),
   uc({
     yontem: 'POST',

@@ -4,6 +4,7 @@ import { Gorevler } from './Gorevler.tsx';
 import { GorevDagit } from './GorevDagit.tsx';
 import { GorevSablonlari } from './GorevSablonlari.tsx';
 import { GorevSayfasi } from './GorevSayfasi.tsx';
+import { LogodanAl } from './LogodanAl.tsx';
 import { ProjeAyrinti } from './ProjeAyrinti.tsx';
 import { Projeler } from './Projeler.tsx';
 import { StatuListesi } from './StatuListesi.tsx';
@@ -12,6 +13,8 @@ export const rotalar: ModulRotasi[] = [
   { yol: '/projeler', ekran: Projeler },
   // Sabit yol, :id'den önce eşleşmeli.
   { yol: '/projeler/statuler', ekran: StatuListesi },
+  // 4174 dilim 2: Logo'daki projeyi CORE'a alma ya da aynı kodlu projeye bağlama.
+  { yol: '/projeler/logodan-al', ekran: LogodanAl },
   // 3444 a: tek görev sayfası; adres bildirimlerde ve kademeli uyarıda kayıtlı olduğu için değişmez.
   { yol: '/proje-gorevlerim', ekran: Gorevler },
   // 3458 (1 b): görev kendi sayfasında; bildirimden ve listeden doğrudan açılır.

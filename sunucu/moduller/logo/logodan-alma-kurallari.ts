@@ -1,0 +1,166 @@
+import type { LogodanAlmaKaydi, LogodanProjeKaydi } from '#paylasilan/sozlesme/logo.ts';
+import { PROJE_KODU_BICIMI } from '#paylasilan/sozlesme/projeler.ts';
+import { LOGO_DOVIZ_TURLERI } from './kurallar.ts';
+import type { SatisSiparisiIcerigi, SatisSiparisiSatiri } from './satis-siparisi-sozlesmesi.ts';
+
+// 4174 (saf): Logo satış siparişinin CORE'a alınabilirliği. Eşleşme kartın kuralıdır: firma = firmanın Logo cari kodu, kalem = CORE kartının
+// Logo kodu (eşlemesi yoksa aynı stok kodu), proje = aynı proje kodu. Firma ve malzeme bu akışta açılmaz. Kapalı ve iptal satır alınmaz;
+// Logo'da sevk edilen miktar CORE'da sevk sayılmaz, satır notunda görünür.
+
+export interface AlmaKarti { no: number; kod: string; ad: string | null; birim: string | null; aktif: boolean }
+export interface AlmaBaglami {
+  firma: { id: number; ad: string; aktif: boolean } | null;
+  // Logo malzeme kodu -> CORE kartı.
+  kartlar: ReadonlyMap<string, AlmaKarti>;
+  core: { siparisId: number; no: string } | null;
+  proje: { id: number; kod: string; aktif: boolean; firmaId: number | null } | null;
+  // Aynı firmada bu müşteri sipariş no'lu CORE siparişi.
+  musteriNoKullanan: string | null;
+}
+
+export interface AlmaGovdesi {
+  firmaId: number; musteriSiparisNo: string | null; siparisTarihi: string; termin: string; paraBirimi: string; kdvOrani: string; aciklama: string;
+  satirlar: { malzemeNo: number; miktar: string; birimFiyat: string; termin: string | null; aciklama: string | null }[];
+}
+export interface AlmaSonucu {
+  kayit: LogodanAlmaKaydi;
+  // Alınabilir kayıtta CORE siparişinin gövdesi, Logo satır kayıtları (aynı sırada) ve bağlanacak ya da açılacak proje.
+  govde: AlmaGovdesi | null;
+  satirKayitNolari: number[];
+  projeId: number | null;
+  projeKodu: string | null;
+}
+
+const PARA = Object.fromEntries(Object.entries(LOGO_DOVIZ_TURLERI).map(([k, v]) => [v, k])) as Record<number, string>;
+const birimEsit = (a: string | null, b: string | null): boolean =>
+  a !== null && b !== null && a.trim().toLocaleUpperCase('tr') === b.trim().toLocaleUpperCase('tr');
+const sifirdanBuyuk = (m: string | null): boolean => m !== null && Number(m) > 0;
+
+export const LOGODAN_ALMA_ILETILERI = {
+  firmaYok: (cari: string) => `Firma CORE'da yok (Logo cari ${cari}). Önce Müşteri-Tedarikçi'den Logo'dan alın.`,
+  cariYok: 'Siparişte Logo cari kodu yok.',
+  firmaPasif: (ad: string) => `Firma ${ad} CORE'da pasif.`,
+  kartYok: (kod: string) => `Malzeme ${kod} CORE'da yok. Önce Logo geçişinden alın.`,
+  kartPasif: (kod: string) => `Malzeme ${kod} CORE'da aktif değil.`,
+  kodYok: (sira: number) => `${sira}. satırda malzeme kodu yok.`,
+  hizmet: (kod: string) => `${kod} hizmet satırı; CORE siparişi yalnız malzeme kalemi tutar.`,
+  birim: (kod: string, logo: string | null, core: string | null) => `Malzeme ${kod}: Logo birimi ${logo ?? '-'}, CORE kartının birimi ${core ?? '-'}; birimler aynı olmalı.`,
+  fiyat: (kod: string) => `Malzeme ${kod}: Logo'da birim fiyat yok.`,
+  terminOnce: (kod: string) => `Malzeme ${kod}: termin sipariş tarihinden önce.`,
+  acikSatirYok: 'Siparişte açık satır yok (hepsi kapalı ya da iptal).',
+  terminYok: 'Logo siparişinde termin yok.',
+  para: (tur: number) => `Logo döviz türü ${tur} CORE'da karşılıksız (yalnız TL, USD, EUR).`,
+  kdvFarkli: 'Satırların KDV oranı farklı; CORE siparişi tek KDV oranı tutar.',
+  kdvYok: 'Logo satırında KDV oranı okunamadı.',
+  musteriNo: (no: string, core: string) => `Müşteri sipariş no ${no} bu firmada CORE'da ${core} siparişinde kullanılıyor.`,
+  iptal: 'Sipariş Logo\'da iptal edilmiş; alınmaz.',
+} as const;
+
+export function logodanAlmaDegerlendir(s: SatisSiparisiIcerigi, b: AlmaBaglami, onayliAcilir: boolean): AlmaSonucu {
+  const eksikler: string[] = [];
+  const bilgiler: string[] = [];
+  const paraBirimi = s.dovizTuru === null ? 'TRY' : PARA[s.dovizTuru] ?? null;
+  const satirlar: LogodanAlmaKaydi['satirlar'] = [];
+  const alinan: { r: SatisSiparisiSatiri; kart: AlmaKarti }[] = [];
+  for (const [i, r] of s.satirlar.entries()) {
+    const kart = r.kod === null ? undefined : b.kartlar.get(r.kod);
+    const kod = r.kod ?? `${i + 1}. satır`;
+    let durum: LogodanAlmaKaydi['satirlar'][number]['durum'] = 'eslesti';
+    if (r.iptal) durum = 'iptal';
+    else if (r.kapali) { durum = 'kapali'; bilgiler.push(`${kod} satırı Logo'da kapalı; alınmaz.`); }
+    else if (r.hizmet) { durum = 'hizmet'; eksikler.push(LOGODAN_ALMA_ILETILERI.hizmet(kod)); }
+    else if (r.kod === null) { durum = 'kart-yok'; eksikler.push(LOGODAN_ALMA_ILETILERI.kodYok(i + 1)); }
+    else if (kart === undefined) { durum = 'kart-yok'; eksikler.push(LOGODAN_ALMA_ILETILERI.kartYok(r.kod)); }
+    else if (!kart.aktif) { durum = 'kart-yok'; eksikler.push(LOGODAN_ALMA_ILETILERI.kartPasif(r.kod)); }
+    else if (!birimEsit(r.birim, kart.birim)) { durum = 'birim-farkli'; eksikler.push(LOGODAN_ALMA_ILETILERI.birim(r.kod, r.birim, kart.birim)); }
+    else if (!sifirdanBuyuk(r.fiyat)) { durum = 'fiyat-yok'; eksikler.push(LOGODAN_ALMA_ILETILERI.fiyat(r.kod)); }
+    else {
+      if (r.termin !== null && r.termin < s.tarih) eksikler.push(LOGODAN_ALMA_ILETILERI.terminOnce(r.kod));
+      if (Number(r.sevkEdilen) > 0) bilgiler.push(`${r.kod}: Logo'da ${r.sevkEdilen}${r.birim === null ? '' : ` ${r.birim}`} sevk edilmiş. CORE'da sevk sayılmaz, notta görünür.`);
+      alinan.push({ r, kart });
+    }
+    satirlar.push({
+      logoKayitNo: r.logoKayitNo, logoKodu: r.kod, malzemeNo: kart?.no ?? null, malzemeKodu: kart?.kod ?? null, malzemeAdi: kart?.ad ?? null,
+      miktar: r.miktar, birim: r.birim, birimFiyat: r.fiyat, termin: r.termin, sevkEdilen: r.sevkEdilen, durum,
+    });
+  }
+  if (s.cariKodu === null) eksikler.unshift(LOGODAN_ALMA_ILETILERI.cariYok);
+  else if (b.firma === null) eksikler.unshift(LOGODAN_ALMA_ILETILERI.firmaYok(s.cariKodu));
+  else if (!b.firma.aktif) eksikler.unshift(LOGODAN_ALMA_ILETILERI.firmaPasif(b.firma.ad));
+  if (paraBirimi === null && s.dovizTuru !== null) eksikler.push(LOGODAN_ALMA_ILETILERI.para(s.dovizTuru));
+  const acik = s.satirlar.filter((r) => !r.iptal && !r.kapali);
+  if (acik.length === 0) eksikler.push(LOGODAN_ALMA_ILETILERI.acikSatirYok);
+  const terminler = alinan.map((x) => x.r.termin).filter((t): t is string => t !== null).sort();
+  const termin = terminler[0] ?? null;
+  if (acik.length > 0 && termin === null) eksikler.push(LOGODAN_ALMA_ILETILERI.terminYok);
+  const kdvler = [...new Set(alinan.map((x) => x.r.kdvOrani))];
+  if (kdvler.length > 1) eksikler.push(LOGODAN_ALMA_ILETILERI.kdvFarkli);
+  else if (kdvler.length === 1 && kdvler[0] === null) eksikler.push(LOGODAN_ALMA_ILETILERI.kdvYok);
+  if (s.musteriSiparisNo !== null && b.musteriNoKullanan !== null) eksikler.push(LOGODAN_ALMA_ILETILERI.musteriNo(s.musteriSiparisNo, b.musteriNoKullanan));
+
+  // Proje (madde 4 a): CORE'da varsa ve bağlanabilirse onaylı sipariş ona bağlanır; yoksa sipariş projesiz açılır. Onayda proje açan ayar
+  // açıksa CORE bugünkü kuralla açar: Logo kodu CORE biçimindeyse proje bu kodla açılır (Projeler > Logo'dan al sonra aynı kodu bağlar).
+  let projeId: number | null = null;
+  let projeKodu: string | null = null;
+  const pk = s.proje?.trim().toLocaleUpperCase('tr').replaceAll('İ', 'I') ?? '';
+  if (pk !== '') {
+    const bagli = b.proje !== null && b.proje.aktif && b.firma !== null && b.proje.firmaId === b.firma.id;
+    if (b.proje !== null && bagli && onayliAcilir) { projeId = b.proje.id; bilgiler.push(`Proje ${b.proje.kod} CORE'da var; sipariş projeye bağlanır.`); }
+    else if (b.proje !== null && bagli) bilgiler.push(`Proje ${b.proje.kod} CORE'da var; sipariş onaylanınca projeye bağlanabilir.`);
+    else if (b.proje !== null) bilgiler.push(`Proje ${b.proje.kod} CORE'da var ama kapalı ya da başka firmanın; sipariş projesiz açılır.`);
+    else {
+      if (PROJE_KODU_BICIMI.test(pk)) projeKodu = pk;
+      bilgiler.push(`Proje ${s.proje ?? pk} CORE'da yok; sipariş projesiz açılır. Projeler > Logo'dan al ile alıp bağlayabilirsiniz.`);
+    }
+  }
+  bilgiler.push(onayliAcilir ? 'Sipariş CORE\'da onaylı açılır, rozeti "Logo\'da (elle)".' : 'Sipariş CORE\'da taslak açılır; onaylama yetkisi olan onaylar. Rozeti "Logo\'da (elle)".');
+
+  const durum = b.core !== null ? 'core' : s.iptal ? 'iptal' : eksikler.length > 0 ? 'eksikli' : 'alinabilir';
+  if (s.iptal && b.core === null) eksikler.unshift(LOGODAN_ALMA_ILETILERI.iptal);
+  const kayit: LogodanAlmaKaydi = {
+    logoKayitNo: s.logoKayitNo, no: s.siparisNo, tarih: s.tarih, cariKodu: s.cariKodu, firma: b.firma === null ? null : { id: b.firma.id, ad: b.firma.ad },
+    musteriSiparisNo: s.musteriSiparisNo, paraBirimi, net: paraBirimi === 'TRY' ? s.net : s.dovizNet ?? s.net, projeKodu: s.proje, durum, core: b.core,
+    eksikler, bilgiler: durum === 'alinabilir' ? bilgiler : [], satirlar,
+  };
+  if (durum !== 'alinabilir' || b.firma === null || termin === null || paraBirimi === null) {
+    return { kayit, govde: null, satirKayitNolari: [], projeId: null, projeKodu: null };
+  }
+  const govde: AlmaGovdesi = {
+    firmaId: b.firma.id, musteriSiparisNo: s.musteriSiparisNo, siparisTarihi: s.tarih, termin, paraBirimi, kdvOrani: kdvler[0] ?? '0',
+    aciklama: `Logo'dan alındı: ${s.siparisNo}.`,
+    satirlar: alinan.map(({ r, kart }) => ({
+      malzemeNo: kart.no, miktar: r.miktar, birimFiyat: r.fiyat ?? '0', termin: r.termin,
+      aciklama: Number(r.sevkEdilen) > 0 ? `Logo'da sevk edilen: ${r.sevkEdilen}` : null,
+    })),
+  };
+  return { kayit, govde, satirKayitNolari: alinan.map((x) => x.r.logoKayitNo), projeId, projeKodu };
+}
+
+// 4174 dilim 2 (karar a): Logo projesinin CORE'a alınabilirliği. PRJ-10 gereği proje siparişsiz açılmaz: bu Logo projesine ait ve CORE'a
+// Logo'dan alınmış onaylı bir sipariş gerekir. Aynı kodlu CORE projesi varsa açılmaz, yalnız bağlanır. Kod CORE biçimine çevrilir.
+export const projeKoduCoreBicimi = (kod: string): string => kod.trim().toLocaleUpperCase('tr').replaceAll('İ', 'I');
+export const LOGODAN_PROJE_ILETILERI = {
+  kodUymaz: (kod: string) => `Logo proje kodu ${kod} CORE biçimine uymuyor (yalnız A-Z, rakam, nokta ve alt çizgi; en çok 24).`,
+  iptal: 'Proje Logo\'da iptal ya da pasif; alınmaz.',
+  siparisYok: 'Bu projenin CORE\'a alınmış siparişi yok. Önce Siparişler > Logo\'dan al ile siparişini alın; proje siparişle açılır.',
+  onayliYok: 'Bu projenin CORE\'daki siparişi henüz onaylı değil; sipariş onaylanınca proje açılır.',
+};
+export interface ProjeAlmaBaglami {
+  core: { projeId: number; ad: string | null } | null;
+  ayniKodlu: { projeId: number; kod: string; ad: string } | null;
+  siparisler: LogodanProjeKaydi['siparisler'];
+}
+export function logodanProjeDegerlendir(
+  b: { logoKayitNo: number; kod: string; ad: string | null; cariKodu: string | null; iptal: boolean }, x: ProjeAlmaBaglami,
+): LogodanProjeKaydi {
+  const kod = projeKoduCoreBicimi(b.kod);
+  const ortak = { logoKayitNo: b.logoKayitNo, kod, ad: (b.ad ?? '').trim() || kod, cariKodu: b.cariKodu, siparisler: x.siparisler };
+  if (x.core !== null) return { ...ortak, durum: 'core', core: x.core, bagla: null, eksikler: [] };
+  if (x.ayniKodlu !== null) return { ...ortak, durum: 'bagla', core: null, bagla: x.ayniKodlu, eksikler: [] };
+  const eksikler: string[] = [];
+  if (b.iptal) eksikler.push(LOGODAN_PROJE_ILETILERI.iptal);
+  if (!PROJE_KODU_BICIMI.test(kod)) eksikler.push(LOGODAN_PROJE_ILETILERI.kodUymaz(b.kod));
+  if (x.siparisler.length === 0) eksikler.push(LOGODAN_PROJE_ILETILERI.siparisYok);
+  else if (!x.siparisler.some((s) => s.onayli)) eksikler.push(LOGODAN_PROJE_ILETILERI.onayliYok);
+  return { ...ortak, durum: eksikler.length === 0 ? 'alinabilir' : 'eksikli', core: null, bagla: null, eksikler };
+}

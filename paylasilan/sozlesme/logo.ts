@@ -765,3 +765,93 @@ export const irsaliyeGonderimDurumuCevabi = z.object({
   })),
 });
 export type IrsaliyeGonderimDurumuCevabi = z.output<typeof irsaliyeGonderimDurumuCevabi>;
+
+// ---- 4174: Logo'da açılmış satış siparişini CORE'a alma (Logo'ya yazılmaz) ----
+// Toplu alma en çok bu kadar kayıttır; her kayıt ayrı komutla, kendi transaction'ında alınır (istemci sırayla gönderir).
+export const LOGODAN_ALMA_EN_COK = 50;
+export const LOGODAN_ALMA_DURUMLARI = ['alinabilir', 'eksikli', 'core', 'iptal'] as const;
+export type LogodanAlmaDurumu = (typeof LOGODAN_ALMA_DURUMLARI)[number];
+export const LOGODAN_ALMA_SATIR_DURUMLARI = ['eslesti', 'kart-yok', 'birim-farkli', 'fiyat-yok', 'hizmet', 'kapali', 'iptal'] as const;
+export const logodanSiparisAlmaSorgusu = z.object({ q: aramaMetni });
+export type LogodanSiparisAlmaSorgusu = z.input<typeof logodanSiparisAlmaSorgusu>;
+const logodanAlmaSatiri = z.object({
+  logoKayitNo: z.number().int().positive(),
+  logoKodu: z.string().nullable(),
+  // CORE kartı; eşleşmediyse null.
+  malzemeNo: z.number().int().nullable(),
+  malzemeKodu: z.string().nullable(),
+  malzemeAdi: z.string().nullable(),
+  miktar: z.string(),
+  birim: z.string().nullable(),
+  birimFiyat: z.string().nullable(),
+  termin: tarihSemasi.nullable(),
+  sevkEdilen: z.string(),
+  durum: z.enum(LOGODAN_ALMA_SATIR_DURUMLARI),
+});
+export const logodanAlmaKaydi = z.object({
+  logoKayitNo: z.number().int().positive(),
+  no: z.string(),
+  tarih: tarihSemasi,
+  cariKodu: z.string().nullable(),
+  firma: z.object({ id: z.number().int(), ad: z.string() }).nullable(),
+  musteriSiparisNo: z.string().nullable(),
+  paraBirimi: z.string().nullable(),
+  net: z.string().nullable(),
+  projeKodu: z.string().nullable(),
+  durum: z.enum(LOGODAN_ALMA_DURUMLARI),
+  // Aynı Logo kaydına bağlı CORE siparişi (durum 'core').
+  core: z.object({ siparisId: z.number().int(), no: z.string() }).nullable(),
+  eksikler: z.array(z.string()),
+  bilgiler: z.array(z.string()),
+  satirlar: z.array(logodanAlmaSatiri),
+});
+export type LogodanAlmaKaydi = z.output<typeof logodanAlmaKaydi>;
+export const logodanSiparisAlmaCevabi = z.object({
+  durum: z.enum(['tamam', 'kapali', 'ortam-degiskeni-yok', 'hata']),
+  ileti: z.string().nullable(),
+  // Kişi sipariş onaylama yetkisindeyse alınan sipariş onaylı, değilse taslak açılır.
+  onayliAcilir: z.boolean(),
+  kayitlar: z.array(logodanAlmaKaydi).max(LOGO_BELGE_ARAMA_SONUCU),
+});
+export type LogodanSiparisAlmaCevabi = z.output<typeof logodanSiparisAlmaCevabi>;
+// Sunucu kaydı Logo'dan yeniden okur; istemcinin gördüğü önizlemeye güvenilmez.
+export const logodanSiparisAlGovdesi = z.object({ no: z.string().trim().min(1).max(40) });
+export type LogodanSiparisAlGovdesi = z.input<typeof logodanSiparisAlGovdesi>;
+export const logodanSiparisAlCevabi = z.object({ siparisId: z.number().int(), siparisNo: z.string(), onayli: z.boolean() });
+export type LogodanSiparisAlCevabi = z.output<typeof logodanSiparisAlCevabi>;
+
+// 4174 dilim 2 (karar a): Projeler > Logo'dan al. Proje, CORE'a alınmış siparişlerinden biri seçilerek Logo kod ve adıyla açılır ve Logo
+// kaydına bağlanır (PRJ-10: proje siparişsiz açılmaz). Aynı kodlu CORE projesi varsa yalnız bağlanır. Logo'ya yazılmaz.
+export const LOGODAN_PROJE_DURUMLARI = ['alinabilir', 'bagla', 'eksikli', 'core'] as const;
+export const logodanProjeAlmaSorgusu = z.object({ q: z.string().trim().min(LOGO_BELGE_ARAMA_EN_AZ, `En az ${String(LOGO_BELGE_ARAMA_EN_AZ)} karakter yazın.`).max(80) });
+export const logodanProjeSiparisi = z.object({
+  siparisId: z.number().int().positive(), no: z.string(), firmaAd: z.string().nullable(), onayli: z.boolean(),
+});
+export const logodanProjeKaydi = z.object({
+  logoKayitNo: z.number().int().positive(),
+  kod: z.string(),
+  ad: z.string(),
+  cariKodu: z.string().nullable(),
+  durum: z.enum(LOGODAN_PROJE_DURUMLARI),
+  // Bu Logo kaydına bağlı CORE projesi.
+  core: z.object({ projeId: z.number().int().positive(), ad: z.string().nullable() }).nullable(),
+  // Aynı kodlu, henüz bu kayda bağlı olmayan CORE projesi.
+  bagla: z.object({ projeId: z.number().int().positive(), kod: z.string(), ad: z.string() }).nullable(),
+  // Bu Logo projesine ait, CORE'a Logo'dan alınmış siparişler; proje yalnız onaylı olanla açılır.
+  siparisler: z.array(logodanProjeSiparisi),
+  eksikler: z.array(z.string()),
+});
+export type LogodanProjeKaydi = z.output<typeof logodanProjeKaydi>;
+export const logodanProjeAlmaCevabi = z.object({
+  durum: z.enum(['tamam', 'kapali', 'ortam-degiskeni-yok', 'hata']),
+  ileti: z.string().nullable(),
+  kayitlar: z.array(logodanProjeKaydi).max(LOGO_BELGE_ARAMA_SONUCU),
+});
+export type LogodanProjeAlmaCevabi = z.output<typeof logodanProjeAlmaCevabi>;
+const logodanProjeAnahtari = { logoKayitNo: z.number().int().positive(), kod: z.string().trim().min(1).max(80) };
+export const logodanProjeAlGovdesi = z.object({ ...logodanProjeAnahtari, siparisId: z.number().int().positive().max(2147483647) });
+export type LogodanProjeAlGovdesi = z.input<typeof logodanProjeAlGovdesi>;
+export const logodanProjeBaglaGovdesi = z.object(logodanProjeAnahtari);
+export type LogodanProjeBaglaGovdesi = z.input<typeof logodanProjeBaglaGovdesi>;
+export const logodanProjeCevabi = z.object({ projeId: z.number().int().positive(), kod: z.string() });
+export type LogodanProjeCevabi = z.output<typeof logodanProjeCevabi>;

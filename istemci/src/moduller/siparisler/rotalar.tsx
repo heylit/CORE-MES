@@ -1,4 +1,5 @@
 import type { ModulRotasi } from '../../ortak/rota/kesif.ts';
+import { LogodanAl } from './LogodanAl.tsx';
 import { RfqKaydi } from './RfqKaydi.tsx';
 import { RfqListesi } from './RfqListesi.tsx';
 import { SiparisAyrinti } from './SiparisAyrinti.tsx';
@@ -21,6 +22,7 @@ export const rotalar: ModulRotasi[] = [
   { yol: '/siparisler', ekran: SiparisListesi },
   { yol: '/siparisler/yeni', ekran: YeniSiparis },
   { yol: '/siparisler/toplu-yukleme', ekran: TopluYukleme },
+  { yol: '/siparisler/logodan-al', ekran: LogodanAl },
   { yol: '/siparisler/rfq', ekran: RfqListesi },
   { yol: '/siparisler/rfq/yeni', ekran: RfqKaydi },
   { yol: '/siparisler/rfq/:id', ekran: RfqKaydi },
