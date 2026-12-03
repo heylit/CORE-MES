@@ -187,3 +187,30 @@ test('sipariş başlığında CRM yok yazılmaz; Logo\'daki sipariş ve teklifte
   expect(ag.yazmalar).toEqual([]);
   expect(ag.hatalar).toEqual([]);
 });
+
+// 4153: satış teklifi gönderimi kapalıyken işaretlenen teklif listede ve başlıkta "Logo'ya gönderilmeyecek" der; başlıkta "Logo: " öneki
+// yoktur ve carinin Logo hazırlığı (CRM) sorulmaz. Durum cevabı yönlendirilir.
+test('işaretli teklif listede ve başlıkta "Logo\'ya gönderilmeyecek"; cari hazırlığı sorulmaz', async ({ page, ag, ac }) => {
+  const id = await teklifAc(page);
+  await page.route('**/api/logo/belge-durumlari?*', (r) => {
+    const idler = (new URL(r.request().url()).searchParams.get('id') ?? '').split(',').filter(Boolean).map(Number);
+    return r.fulfill({ json: { durumlar: idler.map((x) => ({
+      id: x, durum: 'gonderilmeyecek', kayitNo: null, neden: 'Satış teklifi gönderimi kapalıyken işaretlendi; Logo\'ya gitmez.', elle: false,
+    })) } });
+  });
+  const sorulan: string[] = [];
+  await page.route('**/api/logo/cari-hazirligi?*', (r) => { sorulan.push(r.request().url()); return r.fulfill({ json: { durum: 'yok', neden: null } }); });
+  await ac(`/siparisler/teklifler/${String(id)}`);
+  await expect(page.getByText('Logo\'ya gönderilmeyecek', { exact: true }).first()).toBeVisible();
+  await expect(page.getByText('Logo: Logo\'ya gönderilmeyecek', { exact: true })).toHaveCount(0);
+  await expect(page.getByText('CRM yok', { exact: true })).toHaveCount(0);
+  expect(sorulan, 'gönderilmeyecek teklifte cari hazırlığı sorulmaz').toEqual([]);
+  expect((await tasmaOlc(page)).belge, 'yatay taşma').toBeLessThanOrEqual(0);
+  await page.screenshot({ path: test.info().outputPath('teklif-gonderilmeyecek-baslik.png') });
+  await ac('/siparisler/teklifler');
+  await expect(page.locator('.tc-logo-rozet', { hasText: 'Logo\'ya gönderilmeyecek' }).first()).toBeVisible();
+  expect((await tasmaOlc(page)).belge, 'yatay taşma').toBeLessThanOrEqual(0);
+  await page.screenshot({ path: test.info().outputPath('teklifler-gonderilmeyecek.png') });
+  expect(ag.yazmalar).toEqual([]);
+  expect(ag.hatalar).toEqual([]);
+});

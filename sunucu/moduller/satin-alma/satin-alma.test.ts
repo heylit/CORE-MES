@@ -19,7 +19,7 @@ import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
 import {
-  karsilamaLogoSonucu, logoyaGidecekKarsilamalar, logoyaGidecekSiparisler, logoyaGidecekTalepler, logoyaGuncellemeGidecekSiparisler, logoyaKapatmaGidecekSiparisler, siparisLogoKapatmaSonucu, logoyaBekletmeGidecekSiparisler, siparisLogoBekletmeSonucu, logoyaIptalGidecekSiparisler, malKabulFiyatlari, malzemeGelisTarihleri, ortalamaAlisFiyatlari, siparisSatiriBelgeleri, siparisLogoGuncellemeSonucu, siparisLogoIptalSonucu, siparisLogoSonucu, siparisSatirlari, sonAlisFiyatlari, talepLogoSonucu, teslimGeriAl, teslimIsle, siparisSatirlarininEmri, isEmriFasonTutarlari, siparisBirimFiyatlari,
+  karsilamaLogoSonucu, logoyaGidecekKarsilamalar, logoyaGidecekSiparisler, logoyaGidecekTalepler, logoyaGuncellemeGidecekSiparisler, logoyaKapatmaGidecekSiparisler, siparisLogoKapatmaSonucu, logoyaBekletmeGidecekSiparisler, siparisLogoBekletmeSonucu, logoyaIptalGidecekSiparisler, malKabulFiyatlari, malzemeGelisTarihleri, ortalamaAlisFiyatlari, siparisSatiriBelgeleri, siparisLogoGuncellemeSonucu, siparisLogoIptalSonucu, siparisLogoSonucu, siparisSatirlari, sonAlisFiyatlari, talepLogoSonucu, teslimGeriAl, teslimIsle, siparisSatirlarininEmri, isEmriFasonTutarlari, siparisBirimFiyatlari, talepLogoyaGonderilmeyecek,
 } from './disari.ts';
 import { uclar } from './uclar.ts';
 import * as servis from './servis.ts';
@@ -3757,6 +3757,28 @@ describe('satin-alma sürüm 6 (gerçek PostgreSQL)', () => {
     const id = await talepNo(s.id);
     tamam<Talep>(await kaydet(c.sa, { ...govde(await acilistaki(s.id)), durum: 'iptal', iptalNedeni: 'Deneme iptal' }));
     assert.deepEqual(await talepKuyrugu([id]), []);
+  });
+
+  test('4153: talep Logo\'ya gönderilmeyecek işaretlenince bekleyen ve hatalı talep kuyruktan çıkar, gitmiş talep değişmez; geç gelen hata işareti bozmaz; işaretli talep bölünebilir', async () => {
+    const bekleyen = await bolunmusSiparis();
+    const hatali = await bolunmusSiparis();
+    const giden = await bolunmusSiparis();
+    const [b, h, g] = [await talepNo(bekleyen.s.id), await talepNo(hatali.s.id), await talepNo(giden.s.id)];
+    const girdiMi = (id: string) => vt().tx((db) => sorgu.talepLogoyaGirdiMi(db, id));
+    assert.equal(await girdiMi(bekleyen.s.id), true, 'kuyruktaki talep bölünmez');
+    await talepSonucu(h, { hata: 'ORN Logo kapalı' });
+    await talepSonucu(g, { kayitNo: 'T-9', satirlar: [{ satirId: await kalemNo(giden.s.id, giden.k1), logoSatirRef: '91' }, { satirId: await kalemNo(giden.s.id, giden.k2), logoSatirRef: '92' }] });
+    await vt().tx((db) => talepLogoyaGonderilmeyecek(db, [b, h, g]));
+    const durum = (id: string) => vt().tx((db) => db.tek<{ d: string; h: string | null; k: string | null }>(
+      'SELECT logo_gonderim_durumu AS d, logo_hata AS h, logo_kayit_no AS k FROM satin_alma_talep WHERE id = $1', [id]));
+    assert.deepEqual(await durum(bekleyen.s.id), { d: 'gonderilmeyecek', h: null, k: null });
+    assert.deepEqual(await durum(hatali.s.id), { d: 'gonderilmeyecek', h: null, k: null });
+    assert.deepEqual(await durum(giden.s.id), { d: 'gonderildi', h: null, k: 'T-9' }, 'gitmiş talep ezilmez');
+    assert.deepEqual(await talepKuyrugu([b, h, g]), []);
+    await talepSonucu(b, { hata: 'ORN geç hata' });
+    assert.deepEqual(await durum(bekleyen.s.id), { d: 'gonderilmeyecek', h: null, k: null }, 'geç gelen hata işareti bozmaz');
+    assert.equal(await girdiMi(bekleyen.s.id), false, 'işaretli talep bölünebilir');
+    assert.equal(await girdiMi(giden.s.id), true);
   });
 
   test('#855 numara kuralları: talep ve sipariş numarası ayardaki kalıptan gelir, katalog kodu kartındır; çakışan numara atlanır; Logo\'ya sığmayan kalıp kayıt açtırmaz', async () => {

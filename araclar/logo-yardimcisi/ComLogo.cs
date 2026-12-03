@@ -9,7 +9,7 @@ namespace LogoYardimcisi
     // Logo Objects COM oturumu (rehber §1). Geç bağlama (dynamic): Interop.UnityObjects.dll gerekmez, yeni paket yok.
     // Tek oturum uygulama ömrü boyunca açık kalır; yalnız yaratıldığı STA iş parçacığından çağrılır.
     // Oturum açılamazsa 5 dakika yeniden denenmez: Logo kapanan oturumun lisansını 2-5 dk tutar, hemen denemek "[code=-93]" verir (rehber §0 kural 3).
-    public sealed class ComLogo : ILogoYazici, IDisposable
+    public sealed partial class ComLogo : ILogoYazici, IDisposable
     {
         static readonly TimeSpan YenidenDenemeBeklemesi = TimeSpan.FromMinutes(5);
 

@@ -231,11 +231,12 @@ describe('Logo yönetimi: sıklık kapısı, akış günlüğü ve sayfa uçlar�
     await kapiliTur(o().vt, 'logo-satin-alma-gonderimi', async () => ({ tur: 'talep', no: 41, sonuc: 'reddedildi' }), undefined, saat);
     // Sipariş satırı yok: aynı numaralı talebin nedeni siparişe yazılmaz.
     await kapiliTur(o().vt, 'logo-satin-alma-gonderimi', async () => ({ tur: 'gonderim', no: 41, sonuc: 'reddedildi' }), undefined, saat);
-    const g = (await gunluk()).filter((x) => x.akis === 'proje' || x.akis === 'satin-alma');
+    // 4153: talep fişi kendi akışının ("satin-alma-talebi") günlüğüne yazılır.
+    const g = (await gunluk()).filter((x) => x.akis === 'proje' || x.akis === 'satin-alma' || x.akis === 'satin-alma-talebi');
     assert.deepEqual(g.map((x) => [x.akis, x.sonuc, x.ileti]), [
       ['proje', 'hata', `Belge 41: ${neden}`],
       ['proje', 'hata', 'Belge 42: Logo reddetti'],
-      ['satin-alma', 'hata', `Belge 41: ${talepNedeni}`],
+      ['satin-alma-talebi', 'hata', `Belge 41: ${talepNedeni}`],
       ['satin-alma', 'hata', 'Belge 41: Logo reddetti'],
     ]);
   });

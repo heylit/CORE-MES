@@ -4,6 +4,7 @@ import { after, afterEach, before, beforeEach, describe, test } from 'node:test'
 import type { FastifyInstance } from 'fastify';
 import type { Db } from '#cekirdek/db.ts';
 import { testVeritabaniKur } from '#cekirdek/test-vt.ts';
+import type { SiparisAyrintisi, SiparisDonusumCevabi } from '#paylasilan/sozlesme/siparisler.ts';
 import type { TestVeritabani } from '#cekirdek/test-vt.ts';
 import { uygulamaKur } from '#cekirdek/uygulama.ts';
 import { isiBirKezCalistir } from '#cekirdek/zamanlayici.ts';
@@ -11,14 +12,15 @@ import { denetimYaz } from '../denetim/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { yoneticiOlustur } from '../kisiler/disari.ts';
 import {
-  logoyaGidecekSatisSiparisleri, logoyaGidecekSatisTeklifleri, satisSiparisiLogoSonucu, satisTeklifiLogoSonucu,
+  logoyaGidecekSatisSiparisleri, logoyaGidecekSatisTeklifleri, satisSiparisiLogoSonucu, satisTeklifiLogoSonucu, satisTeklifiLogoyaGonderilmeyecek,
 } from '../siparisler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
 import { satisIsi } from './isler.ts';
 import { kopruIstemcisiKur } from './kopru.ts';
-import { BELIRSIZ_BEKLEME_MS } from './kurallar.ts';
+import { BELIRSIZ_BEKLEME_MS, ESKI_YARDIMCI_ILETISI, TEKLIF_GONDERILMEYECEK_NEDENI, TEKLIFSIZ_SIPARIS_KAPALI } from './kurallar.ts';
 import type { GonderilecekSatisSiparisi } from './kurallar.ts';
 import { sahteKopruAc } from './sahte-kopru.ts';
+import { gidenSatirlariniBirak } from './sorgular.ts';
 import type { SahteKopru } from './sahte-kopru.ts';
 import { belgeRozetleri, satisTuru, yeniSurecBellegi } from './servis.ts';
 import type { LogoyaGidecekSatisTeklifi, SatisKaynagi, SatisTurOrtami, SiparisLogoSonucu, TurSonucu } from './servis.ts';
@@ -46,6 +48,7 @@ function sahteKaynak(): SahteKaynak {
     siparisler: new Map(),
     async teklifGidecekler(_db: Db, sinir: number) { return [...k.teklifler.values()].filter((t) => t.kayitNo === null).slice(0, sinir); },
     async teklifSonucu(_db: Db, id: number, sonuc: SiparisLogoSonucu) { yaz(k.teklifler.get(id), sonuc); },
+    async teklifGonderilmeyecek(_db: Db, idler: readonly number[]) { for (const id of idler) k.teklifler.delete(id); },
     async siparisGidecekler(_db: Db, sinir: number) { return [...k.siparisler.values()].filter((t) => t.kayitNo === null).slice(0, sinir); },
     async siparisSonucu(_db: Db, id: number, sonuc: SiparisLogoSonucu) { yaz(k.siparisler.get(id), sonuc); },
   };
@@ -109,6 +112,7 @@ describe('Logo satış gönderimi (teklif, tekliften sipariş), sahte köprü ve
     cerez = String(c.headers['set-cookie']).split(';')[0] ?? '';
     await ayar('logo.baglanti', true);
     await ayar('logo.satis-gonderimi', true);
+    await ayar('logo.satis-teklifi-gonderimi', true);
     firmaId = await firma('M-DENEME-01');
   });
   after(async () => { await app?.close(); await ortam?.kaldir(); });
@@ -132,6 +136,19 @@ describe('Logo satış gönderimi (teklif, tekliften sipariş), sahte köprü ve
       await ayar('logo.baglanti', true);
       await ayar('logo.satis-gonderimi', true);
     }
+    assert.equal(kopru.istekler.length, 0);
+  });
+
+  test('LGT-13 (4153) teklif anahtarı kapalıyken bekleyen teklif gönderilmeyecek olur, istek yok; anahtar açılınca da gitmez', async () => {
+    const t = teklifEkle();
+    await ayar('logo.satis-teklifi-gonderimi', false);
+    try {
+      assert.deepEqual(await tur(ortami()), { tur: 'bos' });
+      assert.equal(kaynak.teklifler.has(t.id), false, 'teklif gönderilmeyecek işaretlendi');
+    } finally {
+      await ayar('logo.satis-teklifi-gonderimi', true);
+    }
+    assert.deepEqual(await tur(ortami()), { tur: 'bos' });
     assert.equal(kopru.istekler.length, 0);
   });
 
@@ -248,9 +265,41 @@ describe('Logo satış gönderimi (teklif, tekliften sipariş), sahte köprü ve
     assert.equal(kaynak.siparisler.get(sid)?.hata, 'Siparişin teklifi Logo\'da yok.');
   });
 
+  test('LGT-14 (4153) kaynak Siparişler: teklif anahtarı kapalıyken bekleyen ve hatalı teklif sırası "gonderilmeyecek" olur; açılınca gitmez', async () => {
+    const siparislerKaynagi: SatisKaynagi = {
+      teklifGidecekler: logoyaGidecekSatisTeklifleri, teklifSonucu: satisTeklifiLogoSonucu, teklifGonderilmeyecek: satisTeklifiLogoyaGonderilmeyecek,
+      siparisGidecekler: logoyaGidecekSatisSiparisleri, siparisSonucu: satisSiparisiLogoSonucu,
+    };
+    const sahip = ortam!.sahip;
+    await sahip.sorgu("INSERT INTO malzeme_katalog_kod_sirasi (onek, son_sira) VALUES ('LGT-GMY-', 0) ON CONFLICT (onek) DO NOTHING");
+    const kart = (await sahip.tek<{ no: number }>(
+      `INSERT INTO malzeme_katalog_karti (kimlik, tur, onek, sira_no, onay_durumu, kayit, acan_kisi_id, guncelleyen_kisi_id)
+       SELECT 'lgt-gmy-1', 'mamul', 'LGT-GMY-', 1, 'aktif', $1, id, id FROM kisi ORDER BY id LIMIT 1 RETURNING no`,
+      [JSON.stringify({ id: 'lgt-gmy-1', com: { ad: 'Deneme mamul', birim: 'adet' } })],
+    ))!.no;
+    await sahip.sorgu("INSERT INTO logo_malzeme_karti (logical_ref, kod, aktif, son_okuma) VALUES (889101, 'LGT-GMY-00001', true, now())");
+    let t = await tamam<{ id: number; no: string; surum: number; satirlar: { id: number }[] }>('/siparisler/teklifler/ekle', {
+      firmaId, baslik: 'Logo teklif kapalı denemesi', istenenTarih: null, aciklama: null, satirlar: [{ malzemeNo: kart, tanim: 'Deneme parça', miktar: '2' }],
+    });
+    t = await tamam(`/siparisler/teklifler/${t.id}/surum-ver`, { surum: t.surum, fiyatlar: [{ satirId: t.satirlar[0]!.id, birimFiyat: '40' }], iskontoOrani: '0' });
+    const sira = (await sahip.tek<{ id: number }>("SELECT id FROM siparisler_logo_gonderim WHERE tur = 'teklif' AND teklif_id = $1", [t.id]))!.id;
+    await sahip.sorgu("UPDATE siparisler_logo_gonderim SET durum = 'hata', hata = 'ORN önceki hata' WHERE id = $1", [sira]);
+    const o = { ...ortami(), kaynak: siparislerKaynagi };
+    const istekOnce = kopru.istekler.length;
+    await ayar('logo.satis-teklifi-gonderimi', false);
+    try {
+      assert.deepEqual(await satisTuru(vt(), o), { tur: 'bos' });
+    } finally {
+      await ayar('logo.satis-teklifi-gonderimi', true);
+    }
+    assert.deepEqual(await sahip.tek('SELECT durum, hata FROM siparisler_logo_gonderim WHERE id = $1', [sira]), { durum: 'gonderilmeyecek', hata: null });
+    assert.deepEqual(await satisTuru(vt(), o), { tur: 'bos' }, 'anahtar açılınca işaretli sıra gitmez');
+    assert.equal(kopru.istekler.length, istekOnce, 'köprüye istek yok');
+  });
+
   test('LGT-11 kaynak Siparişler: verilen teklif sürümü Logo\'ya gider, sonucu Siparişler sırasına yazılır; Portal sırasındaki teklif gitmez', async () => {
     const siparislerKaynagi: SatisKaynagi = {
-      teklifGidecekler: logoyaGidecekSatisTeklifleri, teklifSonucu: satisTeklifiLogoSonucu,
+      teklifGidecekler: logoyaGidecekSatisTeklifleri, teklifSonucu: satisTeklifiLogoSonucu, teklifGonderilmeyecek: satisTeklifiLogoyaGonderilmeyecek,
       siparisGidecekler: logoyaGidecekSatisSiparisleri, siparisSonucu: satisSiparisiLogoSonucu,
     };
     const sahip = ortam!.sahip;
@@ -293,5 +342,142 @@ describe('Logo satış gönderimi (teklif, tekliften sipariş), sahte köprü ve
     assert.deepEqual(await satisTuru(vt(), o), { tur: 'bos' });
     assert.equal(yazmalar().length, 1);
     assert.deepEqual(await sahip.tek('SELECT durum FROM portal_logo_gonderim WHERE id = $1', [portal]), { durum: 'bekliyor' });
+  });
+
+  test('LGT-15 (4153) kaynak Siparişler: teklif anahtarı kapalıyken Logo\'da açılmış olabilecek teklif işaretlenmez, giden satırı kalır; işaretlenenin satırı silinir, geç gelen hata işareti bozmaz', async () => {
+    const siparislerKaynagi: SatisKaynagi = {
+      teklifGidecekler: logoyaGidecekSatisTeklifleri, teklifSonucu: satisTeklifiLogoSonucu, teklifGonderilmeyecek: satisTeklifiLogoyaGonderilmeyecek,
+      siparisGidecekler: logoyaGidecekSatisSiparisleri, siparisSonucu: satisSiparisiLogoSonucu,
+    };
+    const sahip = ortam!.sahip;
+    await sahip.sorgu("INSERT INTO malzeme_katalog_kod_sirasi (onek, son_sira) VALUES ('LGT-NYT-', 0) ON CONFLICT (onek) DO NOTHING");
+    const kart = (await sahip.tek<{ no: number }>(
+      `INSERT INTO malzeme_katalog_karti (kimlik, tur, onek, sira_no, onay_durumu, kayit, acan_kisi_id, guncelleyen_kisi_id)
+       SELECT 'lgt-nyt-1', 'mamul', 'LGT-NYT-', 1, 'aktif', $1, id, id FROM kisi ORDER BY id LIMIT 1 RETURNING no`,
+      [JSON.stringify({ id: 'lgt-nyt-1', com: { ad: 'Deneme mamul', birim: 'adet' } })],
+    ))!.no;
+    await sahip.sorgu("INSERT INTO logo_malzeme_karti (logical_ref, kod, aktif, son_okuma) VALUES (889102, 'LGT-NYT-00001', true, now())");
+    const teklifSirasi = async (baslik: string): Promise<number> => {
+      let t = await tamam<{ id: number; surum: number; satirlar: { id: number }[] }>('/siparisler/teklifler/ekle', {
+        firmaId, baslik, istenenTarih: null, aciklama: null, satirlar: [{ malzemeNo: kart, tanim: 'Deneme parça', miktar: '1' }],
+      });
+      t = await tamam(`/siparisler/teklifler/${t.id}/surum-ver`, { surum: t.surum, fiyatlar: [{ satirId: t.satirlar[0]!.id, birimFiyat: '30' }], iskontoOrani: '0' });
+      return (await sahip.tek<{ id: number }>("SELECT id FROM siparisler_logo_gonderim WHERE tur = 'teklif' AND teklif_id = $1", [t.id]))!.id;
+    };
+    const duz = await teklifSirasi('ORN düz');
+    const niyetli = await teklifSirasi('ORN niyetli');
+    const belirsiz = await teklifSirasi('ORN belirsiz');
+    const kayitli = await teklifSirasi('ORN kayıtlı');
+    const bellekNiyetli = await teklifSirasi('ORN bellekte niyet');
+    const bellekIstekli = await teklifSirasi('ORN bellekte istek');
+    // Önceki testlerin sahte kaynağı aynı numarayla giden satırı bırakmış olabilir.
+    await sahip.sorgu("DELETE FROM logo_giden WHERE belge_turu = 'siparisler-teklifi' AND belge_no = ANY($1::int[])",
+      [[duz, niyetli, belirsiz, kayitli, bellekNiyetli, bellekIstekli]]);
+    const giden = (no: number, sutunlar: string, degerler: string) =>
+      sahip.sorgu(`INSERT INTO logo_giden (belge_turu, belge_no, ${sutunlar}) VALUES ('siparisler-teklifi', $1, ${degerler})`, [no]);
+    await giden(duz, 'son_deneme, son_sonuc, son_hata', "now(), 'ulasilamadi', 'ORN bağlantı yok'");
+    await giden(niyetli, 'niyet_zamani', 'now()');
+    await giden(belirsiz, 'son_deneme, son_sonuc, son_hata', "now(), 'belirsiz', 'ORN zaman aşımı'");
+    await giden(kayitli, 'son_deneme, son_sonuc, logo_kayit_no', "now(), 'gonderildi', 'ORN-77'");
+    const bellek = yeniSurecBellegi();
+    bellek.niyetler.set(bellekNiyetli, simdi);
+    bellek.acmaIstekleri.set(bellekIstekli, new Date(simdi));
+    const o = { ...ortami(bellek), kaynak: siparislerKaynagi };
+    const istekOnce = kopru.istekler.length;
+    await ayar('logo.satis-teklifi-gonderimi', false);
+    try {
+      assert.deepEqual(await satisTuru(vt(), o), { tur: 'bos' });
+    } finally {
+      await ayar('logo.satis-teklifi-gonderimi', true);
+    }
+    assert.equal(kopru.istekler.length, istekOnce, 'köprüye istek yok');
+    const durum = async (id: number) => (await sahip.tek<{ durum: string }>('SELECT durum FROM siparisler_logo_gonderim WHERE id = $1', [id]))?.durum;
+    assert.equal(await durum(duz), 'gonderilmeyecek');
+    for (const [ad, id] of Object.entries({ niyetli, belirsiz, kayitli, bellekNiyetli, bellekIstekli })) assert.equal(await durum(id), 'bekliyor', `${ad} işaretlenmez`);
+    const satirlar = (await sahip.sorgu<{ belge_no: number }>(
+      "SELECT belge_no FROM logo_giden WHERE belge_turu = 'siparisler-teklifi' AND belge_no = ANY($1::int[]) ORDER BY belge_no", [[duz, niyetli, belirsiz, kayitli]],
+    )).map((r) => r.belge_no);
+    assert.deepEqual(satirlar, [niyetli, belirsiz, kayitli], 'işaretlenenin giden satırı silinir, ötekiler kalır');
+    // Silme sorgusu da kendi kalkanını taşır: Logo'da açılmış olabilecek satırı doğrudan istense de silmez.
+    await gidenSatirlariniBirak(vt(), 'siparisler-teklifi', [niyetli, belirsiz, kayitli]);
+    assert.equal((await sahip.sorgu("SELECT 1 FROM logo_giden WHERE belge_turu = 'siparisler-teklifi' AND belge_no = ANY($1::int[])", [[niyetli, belirsiz, kayitli]])).length, 3);
+    // Geç gelen sonuç (başka turdan) işaretli sırayı "hata"ya çevirmez.
+    await satisTeklifiLogoSonucu(vt(), duz, { hata: 'ORN geç hata' });
+    assert.deepEqual(await sahip.tek('SELECT durum, hata FROM siparisler_logo_gonderim WHERE id = $1', [duz]), { durum: 'gonderilmeyecek', hata: null });
+    // Sonraki testlerin kuyruğuna kalmasın.
+    const kalanlar = [niyetli, belirsiz, kayitli, bellekNiyetli, bellekIstekli];
+    await sahip.sorgu("DELETE FROM logo_giden WHERE belge_turu = 'siparisler-teklifi' AND belge_no = ANY($1::int[])", [kalanlar]);
+    await sahip.sorgu("UPDATE siparisler_logo_gonderim SET durum = 'gonderilmeyecek' WHERE id = ANY($1::int[])", [kalanlar]);
+  });
+  test('LGT-16 (4153) kaynak Siparişler: teklifi gönderilmeyecek onaylı sipariş, teklifsiz anahtarı kapalıyken bekler ve nedeni rozetinde; açılınca SalesOrder/AddRich ile teklif bağı olmadan açılır', async () => {
+    const siparislerKaynagi: SatisKaynagi = {
+      teklifGidecekler: logoyaGidecekSatisTeklifleri, teklifSonucu: satisTeklifiLogoSonucu, teklifGonderilmeyecek: satisTeklifiLogoyaGonderilmeyecek,
+      siparisGidecekler: logoyaGidecekSatisSiparisleri, siparisSonucu: satisSiparisiLogoSonucu,
+    };
+    const sahip = ortam!.sahip;
+    await sahip.sorgu("INSERT INTO malzeme_katalog_kod_sirasi (onek, son_sira) VALUES ('LGT-TKS-', 0) ON CONFLICT (onek) DO NOTHING");
+    const kart = (await sahip.tek<{ no: number }>(
+      `INSERT INTO malzeme_katalog_karti (kimlik, tur, onek, sira_no, onay_durumu, kayit, acan_kisi_id, guncelleyen_kisi_id)
+       SELECT 'lgt-tks-1', 'mamul', 'LGT-TKS-', 1, 'aktif', $1, id, id FROM kisi ORDER BY id LIMIT 1 RETURNING no`,
+      [JSON.stringify({ id: 'lgt-tks-1', com: { ad: 'Deneme mamul', birim: 'adet' } })],
+    ))!.no;
+    await sahip.sorgu("INSERT INTO logo_malzeme_karti (logical_ref, kod, aktif, son_okuma) VALUES (889103, 'LGT-TKS-00001', true, now())");
+    const getir = async (siparisId: number) => (await app.inject({ method: 'GET', url: `/api/siparisler/${siparisId}`, headers: { cookie: cerez } })).json<SiparisAyrintisi>();
+    const onayliSiparis = async (msn: string): Promise<{ teklifId: number; siparisId: number; no: string }> => {
+      let t = await tamam<{ id: number; surum: number; satirlar: { id: number }[] }>('/siparisler/teklifler/ekle', {
+        firmaId, baslik: 'ORN teklifsiz', istenenTarih: null, aciklama: null, satirlar: [{ malzemeNo: kart, tanim: 'Deneme parça', miktar: '3' }],
+      });
+      t = await tamam(`/siparisler/teklifler/${t.id}/surum-ver`, { surum: t.surum, fiyatlar: [{ satirId: t.satirlar[0]!.id, birimFiyat: '40' }], iskontoOrani: '0' });
+      t = await tamam(`/siparisler/teklifler/${t.id}/kabul`, { surum: t.surum, surumNo: 1 });
+      const d = await tamam<SiparisDonusumCevabi>(`/siparisler/teklifler/${t.id}/siparise-donustur`, {
+        surum: t.surum, siparisTarihi: '2026-10-19', termin: '2026-11-20', kdvOrani: '10', musteriSiparisNo: msn,
+      });
+      const s = await tamam<SiparisAyrintisi>(`/siparisler/${d.siparisId}/onayla`, { surum: (await getir(d.siparisId)).surum });
+      return { teklifId: t.id, siparisId: d.siparisId, no: s.no };
+    };
+    const a = await onayliSiparis('ORN-MSN-A');
+    const siparisSirasi = async (siparisId: number) =>
+      (await sahip.tek<{ id: number; durum: string; hata: string | null }>("SELECT id, durum, hata FROM siparisler_logo_gonderim WHERE tur = 'siparis' AND siparis_id = $1", [siparisId]))!;
+    const o = { ...ortami(), kaynak: siparislerKaynagi };
+    const istekOnce = kopru.istekler.length;
+    await ayar('logo.satis-teklifi-gonderimi', false);
+    try {
+      assert.deepEqual(await satisTuru(vt(), o), { tur: 'bos' });
+      assert.equal(kopru.istekler.length, istekOnce, 'anahtar kapalıyken istek yok');
+      assert.deepEqual(await siparisSirasi(a.siparisId), { id: (await siparisSirasi(a.siparisId)).id, durum: 'hata', hata: TEKLIFSIZ_SIPARIS_KAPALI });
+      assert.deepEqual((await belgeRozetleri(vt(), 'teklif', [a.teklifId], new Date(simdi))).durumlar.map((d) => [d.durum, d.neden]),
+        [['gonderilmeyecek', TEKLIF_GONDERILMEYECEK_NEDENI]]);
+      assert.deepEqual((await belgeRozetleri(vt(), 'satis-siparisi', [a.siparisId], new Date(simdi))).durumlar.map((d) => [d.durum, d.neden]),
+        [['sirada', TEKLIFSIZ_SIPARIS_KAPALI]]);
+
+      await ayar('logo.teklifsiz-satis-siparisi-gonderimi', true);
+      const sira = (await siparisSirasi(a.siparisId)).id;
+      assert.deepEqual(await satisTuru(vt(), o), { tur: 'siparisler-siparisi-niyet', no: sira });
+      assert.deepEqual(await satisTuru(vt(), o), { tur: 'siparisler-siparisi', no: sira, sonuc: 'gonderildi' });
+      assert.deepEqual(yazmalar().slice(-1), ['/api/SalesOrder/AddRich']);
+      assert.ok(!yazmalar().some((y) => y.includes('/toOrder') || y === '/api/SalesOffer/AddRich'), 'teklif ve tekliften sipariş gitmez');
+      const logo = kopru.satisSiparisleri.get(a.no)!;
+      assert.equal(logo.teklifRef, null);
+      const { note: not, ...govde } = logo.govde as Record<string, unknown>;
+      assert.match(String(not), /teklifinden/u, 'sipariş açıklaması not olarak');
+      assert.deepEqual(govde, {
+        number: a.no, date: '19.10.2026', arpCode: 'M-DENEME-01', orderStatus: 4, customerOrderNo: 'ORN-MSN-A',
+        lines: [{ type: 0, masterCode: 'LGT-TKS-00001', quantity: 3, price: 40, unitCode: 'ADET', vatRate: 10 }],
+      });
+      assert.deepEqual(await sahip.tek('SELECT durum, logo_kayit_no FROM siparisler_logo_gonderim WHERE id = $1', [sira]), { durum: 'gonderildi', logo_kayit_no: String(logo.ref) });
+      assert.deepEqual((await belgeRozetleri(vt(), 'satis-siparisi', [a.siparisId], new Date(simdi))).durumlar.map((d) => d.durum), ['logoda']);
+
+      // Eski yardımcı ucu tanımaz: sipariş açılmaz, "yardımcı eski" nedeni yazılır.
+      const b = await onayliSiparis('ORN-MSN-B');
+      kopru.teklifsizUcuYok = true;
+      const siraB = (await siparisSirasi(b.siparisId)).id;
+      assert.deepEqual(await satisTuru(vt(), o), { tur: 'siparisler-siparisi-niyet', no: siraB });
+      assert.deepEqual(await satisTuru(vt(), o), { tur: 'siparisler-siparisi', no: siraB, sonuc: 'reddedildi' });
+      assert.deepEqual(await siparisSirasi(b.siparisId), { id: siraB, durum: 'hata', hata: ESKI_YARDIMCI_ILETISI });
+      assert.equal(kopru.satisSiparisleri.has(b.no), false);
+    } finally {
+      await ayar('logo.satis-teklifi-gonderimi', true);
+      await ayar('logo.teklifsiz-satis-siparisi-gonderimi', false);
+    }
   });
 });

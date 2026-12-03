@@ -7,11 +7,31 @@ import { csvIndir } from '../../ortak/veri/csv.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { pfmeaYaz } from './PfmeaFormu.tsx';
 import {
-  AKSIYON_DURUMU, AKSIYON_TURU, AP, IS_OGESI_TURU, PUAN_ALANLARI, UYARI_METNI, hucreYaz, listeKur, pfmeaSuz, pfmeaUyarilari, rotaAdimlari, sayac,
-  type HucreAlani, type PfmeaSuzgeci, type RotaAdimi,
+  AKSIYON_DURUMU, AKSIYON_TURU, AP, IS_OGESI_TURU, MATRIS_GRUPLARI, PUAN_ALANLARI, UYARI_METNI, grupDegistir, hucreYaz, listeKur, pfmeaSuz, pfmeaUyarilari,
+  rotaAdimlari, sayac, type HucreAlani, type MatrisGrubu, type PfmeaSuzgeci, type RotaAdimi,
 } from './pfmea.ts';
 
 type Pfmea = NonNullable<PfmeaCevabi['pfmea']>;
+
+// Açık sütun grupları kullanıcının tarayıcısında kalır (4182); depolama kapalı ya da bozuksa hepsi açık.
+const GRUP_ANAHTARI = 'proses.pfmea.gruplar';
+const HEPSI: ReadonlySet<MatrisGrubu> = new Set(MATRIS_GRUPLARI.map((x) => x.g));
+function kayitliGruplar(): ReadonlySet<MatrisGrubu> {
+  try {
+    const v: unknown = JSON.parse(localStorage.getItem(GRUP_ANAHTARI) ?? 'null');
+    const g = Array.isArray(v) ? v.filter((x): x is MatrisGrubu => HEPSI.has(x as MatrisGrubu)) : [];
+    return g.length === 0 ? HEPSI : new Set(g);
+  } catch { return HEPSI; }
+}
+function useGruplar() {
+  const [acik, acikYaz] = useState<ReadonlySet<MatrisGrubu>>(kayitliGruplar);
+  const degistir = (g: MatrisGrubu) => {
+    const y = grupDegistir(acik, g);
+    acikYaz(y);
+    try { localStorage.setItem(GRUP_ANAHTARI, JSON.stringify([...y])); } catch { /* depolama kapalı: seçim bu açılışta kalır */ }
+  };
+  return { acik, degistir };
+}
 
 // Dar ekranda tablo yerine zincir kartı çizilir. jsdom gibi matchMedia'sız ortamda sorgu tutmaz (tablo çizilir).
 export function useMedya(sorgu: string): boolean {
@@ -79,6 +99,8 @@ export function PfmeaMatrisi({ parca, veri, pfmea, yazabilir, duzenle, ekle, sil
   const etkin = useRef<Duzen | null>(null);
   const duzenYaz = (d: Duzen | null) => { etkin.current = d; duzenDurumu(d); };
   const [mesgul, mesgulYaz] = useState(false);
+  const { acik: gr, degistir: grupYaz } = useGruplar();
+  const ac = (g: MatrisGrubu) => gr.has(g);
 
   const adimlar = rotaAdimlari(parca.operasyonlar, pfmea);
   const fasonOplar = new Set(adimlar.filter((a) => a.fason).map((a) => a.opNo));
@@ -199,7 +221,7 @@ export function PfmeaMatrisi({ parca, veri, pfmea, yazabilir, duzenle, ekle, sil
     { s: 'hepsi', metin: `Hepsi · ${String(say.hepsi)}` }, { s: 'yuksek', metin: `Yüksek · ${String(say.yuksek)}` },
     { s: 'acik', metin: `Aksiyon açık · ${String(say.acik)}` }, { s: 'fason', metin: `Fason zinciri · ${String(say.fason)}` },
   ];
-  const sutunSayisi = yazabilir ? 17 : 16;
+  const sutunSayisi = (ac('yapi') ? 2 : 0) + (ac('hata') ? 4 : 0) + (ac('risk') ? 5 : 0) + (ac('aksiyon') ? 1 : 0) + (ac('sonra') ? 4 : 0) + (yazabilir ? 1 : 0);
 
   return (
     <div className="tc-proses-pf-matris">
@@ -209,6 +231,14 @@ export function PfmeaMatrisi({ parca, veri, pfmea, yazabilir, duzenle, ekle, sil
             <button key={x.s} type="button" className="tc-proses-pf-suzgec" aria-pressed={suzgec === x.s} onClick={() => { suzgecYaz(x.s); }}>{x.metin}</button>
           ))}
         </div>
+        {!dar && (
+          <div className="tc-proses-pf-gruplar" role="group" aria-label="Sütun grupları">
+            {MATRIS_GRUPLARI.map((x) => (
+              <button key={x.g} type="button" className="tc-proses-pf-grup-cip" aria-pressed={ac(x.g)} disabled={ac(x.g) && gr.size === 1}
+                onClick={() => { grupYaz(x.g); }}><Simge ad={ac(x.g) ? 'check' : 'eye'} />{x.ad}</button>
+            ))}
+          </div>
+        )}
         {!dar && (
           <p className="tc-proses-pf-gosterge"><span>S Şiddet</span><span>O Olasılık</span><span>D Tespit</span><span>AP Eylem önceliği</span>
             <span><span className="tc-proses-pf-p" data-yuksek="">7</span> 7 ve üstü</span></p>
@@ -263,25 +293,30 @@ export function PfmeaMatrisi({ parca, veri, pfmea, yazabilir, duzenle, ekle, sil
             <div className="tc-proses-pf-kaydir" role="region" aria-label="PFMEA matrisi, sağa kayar" tabIndex={0}>
               <table className="tc-proses-pf-tablo" aria-label="PFMEA matrisi" data-yazar={yazabilir ? '' : undefined}>
                 <colgroup>
-                  <col data-g="oge" /><col data-g="metin" /><col data-g="metin" /><col data-g="puan" /><col data-g="metin" /><col data-g="metin" /><col data-g="metin" />
-                  <col data-g="puan" /><col data-g="metin" /><col data-g="puan" /><col data-g="ap" /><col data-g="aksiyon" />
-                  <col data-g="puan" /><col data-g="puan" /><col data-g="puan" /><col data-g="ap" />{yazabilir && <col data-g="islem" />}
+                  {ac('yapi') && <><col data-g="oge" /><col data-g="metin" /></>}
+                  {ac('hata') && <><col data-g="metin" /><col data-g="puan" /><col data-g="metin" /><col data-g="metin" /></>}
+                  {ac('risk') && <><col data-g="metin" /><col data-g="puan" /><col data-g="metin" /><col data-g="puan" /><col data-g="ap" /></>}
+                  {ac('aksiyon') && <col data-g="aksiyon" />}
+                  {ac('sonra') && <><col data-g="puan" /><col data-g="puan" /><col data-g="puan" /><col data-g="ap" /></>}
+                  {yazabilir && <col data-g="islem" />}
                 </colgroup>
                 <thead>
                   <tr className="tc-proses-pf-grp">
-                    <th colSpan={2} scope="colgroup" data-grp="1"><span className="tc-proses-pf-adno">2-3</span>Yapı ve işlev</th>
-                    <th colSpan={4} scope="colgroup" data-grp="2"><span className="tc-proses-pf-adno">4</span>Hata zinciri</th>
-                    <th colSpan={5} scope="colgroup" data-grp="3"><span className="tc-proses-pf-adno">5</span>Risk</th>
-                    <th scope="colgroup" data-grp="4"><span className="tc-proses-pf-adno">6</span>Aksiyon</th>
-                    <th colSpan={yazabilir ? 5 : 4} scope="colgroup" data-grp="5">Aksiyon sonrası</th>
+                    {ac('yapi') && <th colSpan={2} scope="colgroup" data-grp="1"><span className="tc-proses-pf-adno">2-3</span>Yapı ve işlev</th>}
+                    {ac('hata') && <th colSpan={4} scope="colgroup" data-grp="2"><span className="tc-proses-pf-adno">4</span>Hata zinciri</th>}
+                    {ac('risk') && <th colSpan={5} scope="colgroup" data-grp="3"><span className="tc-proses-pf-adno">5</span>Risk</th>}
+                    {ac('aksiyon') && <th scope="colgroup" data-grp="4"><span className="tc-proses-pf-adno">6</span>Aksiyon</th>}
+                    {ac('sonra') && <th colSpan={4} scope="colgroup" data-grp="5">Aksiyon sonrası</th>}
+                    {yazabilir && <th scope="colgroup" data-grp="5" />}
                   </tr>
                   <tr className="tc-proses-pf-ad">
-                    <th scope="col" className="tc-proses-pf-sabit">İş öğesi</th><th scope="col">İşlev</th><th scope="col">Hata etkisi</th>
-                    <th scope="col" className="tc-proses-pf-n" title="Şiddet">S</th><th scope="col">Hata türü</th><th scope="col">Neden</th><th scope="col">Önleme</th>
-                    <th scope="col" className="tc-proses-pf-n" title="Olasılık">O</th><th scope="col">Tespit</th><th scope="col" className="tc-proses-pf-n" title="Tespit puanı">D</th>
-                    <th scope="col" className="tc-proses-pf-n tc-proses-pf-ap" title="Eylem önceliği">AP</th><th scope="col">Aksiyon</th>
-                    <th scope="col" className="tc-proses-pf-n" title="Aksiyon sonrası şiddet">S</th><th scope="col" className="tc-proses-pf-n" title="Aksiyon sonrası olasılık">O</th>
-                    <th scope="col" className="tc-proses-pf-n" title="Aksiyon sonrası tespit">D</th><th scope="col" className="tc-proses-pf-n" title="Aksiyon sonrası öncelik">AP</th>
+                    {ac('yapi') && <><th scope="col" className="tc-proses-pf-sabit">İş öğesi</th><th scope="col">İşlev</th></>}
+                    {ac('hata') && <><th scope="col">Hata etkisi</th><th scope="col" className="tc-proses-pf-n" title="Şiddet">S</th><th scope="col">Hata türü</th><th scope="col">Neden</th></>}
+                    {ac('risk') && <><th scope="col">Önleme</th><th scope="col" className="tc-proses-pf-n" title="Olasılık">O</th><th scope="col">Tespit</th>
+                      <th scope="col" className="tc-proses-pf-n" title="Tespit puanı">D</th><th scope="col" className="tc-proses-pf-n tc-proses-pf-ap" title="Eylem önceliği">AP</th></>}
+                    {ac('aksiyon') && <th scope="col">Aksiyon</th>}
+                    {ac('sonra') && <><th scope="col" className="tc-proses-pf-n" title="Aksiyon sonrası şiddet">S</th><th scope="col" className="tc-proses-pf-n" title="Aksiyon sonrası olasılık">O</th>
+                      <th scope="col" className="tc-proses-pf-n" title="Aksiyon sonrası tespit">D</th><th scope="col" className="tc-proses-pf-n" title="Aksiyon sonrası öncelik">AP</th></>}
                     {yazabilir && <th scope="col"><span className="tc-gizli-etiket">İşlem</span></th>}
                   </tr>
                 </thead>
@@ -293,30 +328,36 @@ export function PfmeaMatrisi({ parca, veri, pfmea, yazabilir, duzenle, ekle, sil
                       </tr>
                       {g.satirlar.map((s) => (
                         <tr key={s.sira} className="tc-proses-pf-z">
-                          {yazabilir ? (
+                          {ac('yapi') && (yazabilir ? (
                             <td className="tc-proses-pf-sabit">
                               <button type="button" className="tc-proses-pf-hucre" disabled={mesgul} aria-label={`İş öğesi · ${s.hataTuru} · tam formda düzenle`} onClick={() => { duzenle(s); }}>{ogeIcerigi(s)}</button>
                             </td>
-                          ) : <td className="tc-proses-pf-sabit">{ogeIcerigi(s)}</td>}
-                          {hucre(s, 'islev', islevIcerigi(s))}
-                          {hucre(s, 'etki', metin(s.etki))}
-                          {hucre(s, 'siddet', <Puan deger={s.siddet} />, 'tc-proses-pf-n')}
-                          {hucre(s, 'hataTuru', hataIcerigi(s))}
-                          {hucre(s, 'neden', metin(s.neden))}
-                          {hucre(s, 'onleme', metin(s.onleme))}
-                          {hucre(s, 'olasilik', <Puan deger={s.olasilik} />, 'tc-proses-pf-n')}
-                          {hucre(s, 'tespit', metin(s.tespit))}
-                          {hucre(s, 'tespitPuani', <Puan deger={s.tespitPuani} />, 'tc-proses-pf-n')}
-                          <td className="tc-proses-pf-n tc-proses-pf-ap">{apRozeti(s.oncelik)}</td>
-                          {yazabilir ? (
+                          ) : <td className="tc-proses-pf-sabit">{ogeIcerigi(s)}</td>)}
+                          {ac('yapi') && hucre(s, 'islev', islevIcerigi(s))}
+                          {ac('hata') && <>
+                            {hucre(s, 'etki', metin(s.etki))}
+                            {hucre(s, 'siddet', <Puan deger={s.siddet} />, 'tc-proses-pf-n')}
+                            {hucre(s, 'hataTuru', hataIcerigi(s))}
+                            {hucre(s, 'neden', metin(s.neden))}
+                          </>}
+                          {ac('risk') && <>
+                            {hucre(s, 'onleme', metin(s.onleme))}
+                            {hucre(s, 'olasilik', <Puan deger={s.olasilik} />, 'tc-proses-pf-n')}
+                            {hucre(s, 'tespit', metin(s.tespit))}
+                            {hucre(s, 'tespitPuani', <Puan deger={s.tespitPuani} />, 'tc-proses-pf-n')}
+                            <td className="tc-proses-pf-n tc-proses-pf-ap">{apRozeti(s.oncelik)}</td>
+                          </>}
+                          {ac('aksiyon') && (yazabilir ? (
                             <td>
                               <button type="button" className="tc-proses-pf-hucre" disabled={mesgul} aria-label={`Aksiyon · ${s.hataTuru} · tam formda düzenle`} onClick={() => { duzenle(s); }}>{aksiyonIcerigi(s)}</button>
                             </td>
-                          ) : <td>{aksiyonIcerigi(s)}</td>}
-                          <td className="tc-proses-pf-n"><Puan deger={s.sonraSiddet} /></td>
-                          <td className="tc-proses-pf-n"><Puan deger={s.sonraOlasilik} /></td>
-                          <td className="tc-proses-pf-n"><Puan deger={s.sonraTespit} /></td>
-                          <td className="tc-proses-pf-n">{apRozeti(s.sonraOncelik)}</td>
+                          ) : <td>{aksiyonIcerigi(s)}</td>)}
+                          {ac('sonra') && <>
+                            <td className="tc-proses-pf-n"><Puan deger={s.sonraSiddet} /></td>
+                            <td className="tc-proses-pf-n"><Puan deger={s.sonraOlasilik} /></td>
+                            <td className="tc-proses-pf-n"><Puan deger={s.sonraTespit} /></td>
+                            <td className="tc-proses-pf-n">{apRozeti(s.sonraOncelik)}</td>
+                          </>}
                           {yazabilir && (
                             <td className="tc-proses-pf-n">
                               <Menu etiket={`${s.hataTuru} için diğer işlemler`} simge="more" ogeler={[

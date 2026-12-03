@@ -10,7 +10,7 @@ namespace LogoYardimcisi
     // Bütün SQL metni burada; yalnız SELECT (rehber §0 kural 1: Logo tablolarına SQL ile yazılmaz).
     // Tablo adı kalıbı firma bazlı LG_<firma>_<tablo>, dönem bazlı LG_<firma>_<dönem>_<tablo> (rehber §1.2); firma ve dönem ayardan gelir.
     // Kolon adları rehberin veri sözlüğündendir (§2); sözlükte olmayanlar Sorgular.Dogrulanmadi'da listelenir ve --deneme ile denetlenir.
-    public sealed class Sorgular
+    public sealed partial class Sorgular
     {
         public readonly string MalzemeRef, Malzeme, MalzemeRefIle, HizmetRefIle, MalzemeKodlari, MalzemeKartlari, StokToplamlari, MalzemeKullanimlari, MalzemeAra, CariAra, Cari, BirimSetleri, Ambarlar, Cariler, CariRef, Proje, Hizmet, Siparis, SiparisRefIle, SiparisSatirlari,
             MalKabul, Faturalar, Talep, TalepSatirlari, Karsilamalar, KarsilamaBul, SatisMusterisi, SatisMusterileri, Teklif, TeklifRefIle, TeklifSatirlari,
@@ -67,10 +67,15 @@ namespace LogoYardimcisi
         // 5 konsinye giriş, 6 satın alma iade, 8 toptan satış, 9 konsinye çıkış, 10 konsinye giriş iade (EkoTigerAPI LogoDocController; 4 ve 5 ölçülmedi).
         public const string IrsaliyeTurleri = "1, 3, 4, 5, 6, 8, 9, 10";
 
+        // 4172: dilim dosyaları (Ek*.cs) kendi SQL metnini bu iki adla kurar: LG_<firma>_<tablo> ve LG_<firma>_<dönem>_<tablo>.
+        public readonly Func<string, string> FirmaTablosu, DonemTablosu;
+
         public Sorgular(int firma, int donem)
         {
             Func<string, string> f = t => "LG_" + firma.ToString("000", CultureInfo.InvariantCulture) + "_" + t;
             Func<string, string> d = t => "LG_" + firma.ToString("000", CultureInfo.InvariantCulture) + "_" + donem.ToString("00", CultureInfo.InvariantCulture) + "_" + t;
+            FirmaTablosu = f;
+            DonemTablosu = d;
             var satirKodu = "CASE WHEN L.LINETYPE = 4 THEN S.CODE ELSE I.CODE END";
             var kodBirlesimi = " LEFT JOIN " + f("ITEMS") + " I ON I.LOGICALREF = L.STOCKREF LEFT JOIN " + f("SRVCARD") + " S ON S.LOGICALREF = L.STOCKREF";
 
@@ -243,7 +248,7 @@ namespace LogoYardimcisi
 
     // Üçüncü savunma: her sorgu geri alınan bir transaction içinde koşar; yanlışlıkla yazan bir metin olsa bile kalıcı olmaz.
     // Ayrıca SQL kullanıcısına yalnız okuma yetkisi verilmesi önerilir (kurulum/logo-yardimcisi.md).
-    public sealed class SqlOkuma : ILogoOkuma
+    public sealed partial class SqlOkuma : ILogoOkuma
     {
         const int SureSn = 30;
         readonly string baglanti;
