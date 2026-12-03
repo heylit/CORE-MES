@@ -197,6 +197,8 @@ describe('Arkon dosyaları önbellek ve sıkıştırmayla sunulur (Üretim Termi
     await writeFile(join(kok, 'assets', 'yazi-DY7AcnAa.woff2'), 'w'.repeat(4000));
     await mkdir(join(kok, 'vendor'));
     await writeFile(join(kok, 'vendor', 'kutuphane.js'), BETIK);
+    // ETag testi bu dosyanın içeriğini değiştirir; kutuphane.js'i okuyan testler rastgele sırada onu görmesin diye ayrı dosya (4169).
+    await writeFile(join(kok, 'vendor', 'degisen.js'), BETIK);
     await writeFile(join(kok, 'vendor', 'kucuk.js'), 'var k = 1;');
     await writeFile(join(kok, 'vendor', 'veri.gz'), 'g'.repeat(4000));
     const eklenti = arkonuSun(kok) as unknown as { configurePreviewServer(s: unknown): void };
@@ -249,9 +251,9 @@ describe('Arkon dosyaları önbellek ve sıkıştırmayla sunulur (Üretim Termi
   });
 
   it('ETag tutarsa 304 ve gövdesiz döner; dosya değişince etiket değişir ve yeni içerik gider', async () => {
-    const ilk = await iste('/vendor/kutuphane.js', { 'accept-encoding': 'gzip' });
+    const ilk = await iste('/vendor/degisen.js', { 'accept-encoding': 'gzip' });
     const etiket = ilk.basliklar['etag'] ?? '';
-    const tekrar = await iste('/vendor/kutuphane.js', { 'accept-encoding': 'gzip', 'if-none-match': etiket });
+    const tekrar = await iste('/vendor/degisen.js', { 'accept-encoding': 'gzip', 'if-none-match': etiket });
     expect(tekrar.statusCode).toBe(304);
     expect(tekrar.govde).toBeUndefined();
     const sayfaEtiketi = (await iste('/')).basliklar['etag'] ?? '';
@@ -259,11 +261,11 @@ describe('Arkon dosyaları önbellek ve sıkıştırmayla sunulur (Üretim Termi
     expect(sayfa304.statusCode).toBe(304);
     expect(sayfa304.basliklar['content-security-policy']).toContain(ozet(KOPRU));
     // Ret: sıkıştırılmamış kopyanın etiketi sıkıştırılmışınkini karşılamaz.
-    expect((await iste('/vendor/kutuphane.js', { 'if-none-match': etiket })).statusCode).toBe(200);
+    expect((await iste('/vendor/degisen.js', { 'if-none-match': etiket })).statusCode).toBe(200);
     const yeni = `${BETIK} var yeni = 2;`;
-    await writeFile(join(kok, 'vendor', 'kutuphane.js'), yeni);
-    await utimes(join(kok, 'vendor', 'kutuphane.js'), new Date('2030-01-01T00:00:05Z'), new Date('2030-01-01T00:00:05Z'));
-    const degisik = await iste('/vendor/kutuphane.js', { 'accept-encoding': 'gzip', 'if-none-match': etiket });
+    await writeFile(join(kok, 'vendor', 'degisen.js'), yeni);
+    await utimes(join(kok, 'vendor', 'degisen.js'), new Date('2030-01-01T00:00:05Z'), new Date('2030-01-01T00:00:05Z'));
+    const degisik = await iste('/vendor/degisen.js', { 'accept-encoding': 'gzip', 'if-none-match': etiket });
     expect(degisik.statusCode).toBe(200);
     expect(degisik.basliklar['etag']).not.toBe(etiket);
     expect(gunzipSync(degisik.govde as Buffer).toString('utf8')).toBe(yeni);
