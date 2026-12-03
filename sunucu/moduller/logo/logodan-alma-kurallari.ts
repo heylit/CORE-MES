@@ -1,4 +1,4 @@
-import type { LogodanAlmaKaydi } from '#paylasilan/sozlesme/logo.ts';
+import type { LogodanAlmaKaydi, LogodanProjeKaydi } from '#paylasilan/sozlesme/logo.ts';
 import { PROJE_KODU_BICIMI } from '#paylasilan/sozlesme/projeler.ts';
 import { LOGO_DOVIZ_TURLERI } from './kurallar.ts';
 import type { SatisSiparisiIcerigi, SatisSiparisiSatiri } from './satis-siparisi-sozlesmesi.ts';
@@ -134,4 +134,33 @@ export function logodanAlmaDegerlendir(s: SatisSiparisiIcerigi, b: AlmaBaglami, 
     })),
   };
   return { kayit, govde, satirKayitNolari: alinan.map((x) => x.r.logoKayitNo), projeId, projeKodu };
+}
+
+// 4174 dilim 2 (karar a): Logo projesinin CORE'a alınabilirliği. PRJ-10 gereği proje siparişsiz açılmaz: bu Logo projesine ait ve CORE'a
+// Logo'dan alınmış onaylı bir sipariş gerekir. Aynı kodlu CORE projesi varsa açılmaz, yalnız bağlanır. Kod CORE biçimine çevrilir.
+export const projeKoduCoreBicimi = (kod: string): string => kod.trim().toLocaleUpperCase('tr').replaceAll('İ', 'I');
+export const LOGODAN_PROJE_ILETILERI = {
+  kodUymaz: (kod: string) => `Logo proje kodu ${kod} CORE biçimine uymuyor (yalnız A-Z, rakam, nokta ve alt çizgi; en çok 24).`,
+  iptal: 'Proje Logo\'da iptal ya da pasif; alınmaz.',
+  siparisYok: 'Bu projenin CORE\'a alınmış siparişi yok. Önce Siparişler > Logo\'dan al ile siparişini alın; proje siparişle açılır.',
+  onayliYok: 'Bu projenin CORE\'daki siparişi henüz onaylı değil; sipariş onaylanınca proje açılır.',
+};
+export interface ProjeAlmaBaglami {
+  core: { projeId: number; ad: string | null } | null;
+  ayniKodlu: { projeId: number; kod: string; ad: string } | null;
+  siparisler: LogodanProjeKaydi['siparisler'];
+}
+export function logodanProjeDegerlendir(
+  b: { logoKayitNo: number; kod: string; ad: string | null; cariKodu: string | null; iptal: boolean }, x: ProjeAlmaBaglami,
+): LogodanProjeKaydi {
+  const kod = projeKoduCoreBicimi(b.kod);
+  const ortak = { logoKayitNo: b.logoKayitNo, kod, ad: (b.ad ?? '').trim() || kod, cariKodu: b.cariKodu, siparisler: x.siparisler };
+  if (x.core !== null) return { ...ortak, durum: 'core', core: x.core, bagla: null, eksikler: [] };
+  if (x.ayniKodlu !== null) return { ...ortak, durum: 'bagla', core: null, bagla: x.ayniKodlu, eksikler: [] };
+  const eksikler: string[] = [];
+  if (b.iptal) eksikler.push(LOGODAN_PROJE_ILETILERI.iptal);
+  if (!PROJE_KODU_BICIMI.test(kod)) eksikler.push(LOGODAN_PROJE_ILETILERI.kodUymaz(b.kod));
+  if (x.siparisler.length === 0) eksikler.push(LOGODAN_PROJE_ILETILERI.siparisYok);
+  else if (!x.siparisler.some((s) => s.onayli)) eksikler.push(LOGODAN_PROJE_ILETILERI.onayliYok);
+  return { ...ortak, durum: eksikler.length === 0 ? 'alinabilir' : 'eksikli', core: null, bagla: null, eksikler };
 }

@@ -16,6 +16,7 @@ import { belgeBaginiKaldir, LOGODAN_ALINAN_BAG_KALKMAZ } from './elle-bag.ts';
 import { logodanAlmaOkuyucusu } from './isler.ts';
 import { kopruIstemcisiKur } from './kopru.ts';
 import { logodanSiparisAl, logodanSiparisOnizle } from './logodan-alma.ts';
+import { logodanProjeAl, logodanProjeBagla, logodanProjeOnizle } from './logodan-proje-alma.ts';
 import { sahteKopruAc } from './sahte-kopru.ts';
 import type { SahteKopru } from './sahte-kopru.ts';
 import { sahteSatisSiparisiKur } from './sahte-satis-siparisi.ts';
@@ -88,6 +89,7 @@ describe('4174: Logo satış siparişini CORE\'a alma, sahte köprüyle (gerçek
     await girisliKisi('la-fiyatsiz', ['siparisler.oku', 'siparisler.yaz']);
     await girisliKisi('la-okur', ['siparisler.oku', 'siparisler.fiyat-oku']);
     await girisliKisi('la-taslakci', ['siparisler.oku', 'siparisler.yaz', 'siparisler.fiyat-oku']);
+    await girisliKisi('la-proje-okur', ['projeler.oku', 'siparisler.oku', 'siparisler.yaz', 'siparisler.fiyat-oku']);
     const { sahip } = ortam;
     await sahip.sorgu("INSERT INTO malzeme_katalog_kod_sirasi (onek, son_sira) VALUES ('LA-', 0) ON CONFLICT DO NOTHING");
     await sahip.sorgu(
@@ -105,9 +107,25 @@ describe('4174: Logo satış siparişini CORE\'a alma, sahte köprüyle (gerçek
       siparis(103, 'ORN-LA-3', [satir(1031, 'ORN-YOK-9')], { arpCode: 'ORN-C-9999' }),
       siparis(104, 'ORN-LA-4', [satir(1041, kartKodu)], { cancelled: true }),
     );
+    // Dilim 2: projeli siparişler (ORN-LP-*) ve Logo projeleri.
+    veri.siparisler.push(
+      siparis(105, 'ORN-LP-5', [satir(1051, kartKodu)], { project: 'ORN.LP1' }),
+      siparis(106, 'ORN-LP-6', [satir(1061, kartKodu)], { project: 'ORN.LP2' }),
+      siparis(107, 'ORN-LP-7', [satir(1071, kartKodu)], { project: 'ORN.LP1' }),
+    );
     for (const o of veri.siparisler) {
-      kopru.logoBelgeleri.push({ type: 'salesOrder', logicalRef: o['logicalRef'], number: o['number'], date: o['date'], arpCode: o['arpCode'], description: 'ORN-LA', lines: [] });
+      kopru.logoBelgeleri.push({
+        type: 'salesOrder', logicalRef: o['logicalRef'], number: o['number'], date: o['date'], arpCode: o['arpCode'], projectCode: o['project'],
+        description: String(o['number']).startsWith('ORN-LP') ? 'ORN-LP' : 'ORN-LA', lines: [],
+      });
     }
+    kopru.logoBelgeleri.push(
+      { type: 'project', logicalRef: 91, number: 'ORN.LP1', projectCode: 'ORN.LP1', projectName: 'ORN proje bir', lines: [] },
+      { type: 'project', logicalRef: 92, number: 'ORN.LP2', projectCode: 'ORN.LP2', projectName: 'ORN proje iki', lines: [] },
+      { type: 'project', logicalRef: 93, number: 'ORN-LP-3', projectCode: 'ORN-LP-3', projectName: 'ORN.LP proje uc', lines: [] },
+      { type: 'project', logicalRef: 94, number: 'ORN.LP4', projectCode: 'ORN.LP4', projectName: 'ORN proje dort', lines: [] },
+    );
+    await sahip.sorgu("INSERT INTO projeler_proje (kod, ad, olusturan_id) VALUES ('ORN.LP4', 'ORN proje dort', $1)", [yoneticiId]);
   });
   after(async () => { await kopru?.kapat(); await app?.close(); await ortam?.kaldir(); });
 
@@ -180,5 +198,77 @@ describe('4174: Logo satış siparişini CORE\'a alma, sahte köprüyle (gerçek
     assert.equal(taslakci.durum, 200, JSON.stringify(taslakci.govde));
     assert.equal((taslakci.govde as { onayliAcilir: boolean }).onayliAcilir, false, 'onaylayamayan taslak alır');
     assert.equal((((await istek('la-yonetici', 'GET', '/logo/satis-siparisi-alma?q=ORN-LA')).govde) as { onayliAcilir: boolean }).onayliAcilir, true);
+  });
+
+  const projeler = async () => Object.fromEntries((await logodanProjeOnizle(ortam.vt, 'ORN.LP', yoneticiId, okuyucu())).kayitlar.map((k) => [k.logoKayitNo, k]));
+  const projeAl = (logoKayitNo: number, kod: string, siparisId: number, ek: DenetimSecimi[] = []) =>
+    ortam.vt.tx((db) => logodanProjeAl(db, yonetici, { logoKayitNo, kod, siparisId }, SIMDI, (x) => { ek.push(...x); }, okuyucu()));
+  const projeBagi = (projeId: number) => ortam.sahip.tek<{ son_sonuc: string; logo_kayit_no: string; elle: boolean }>(
+    "SELECT son_sonuc, logo_kayit_no, elle_baglandi IS NOT NULL AS elle FROM logo_giden WHERE belge_turu = 'proje' AND belge_no = $1", [projeId]);
+
+  test('LA-5 proje önizlemesi: onaylı alınmış siparişi olan alınabilir, taslak siparişli ve siparişsiz eksikli, aynı kodlu CORE projesi bağlanacak', async () => {
+    // Onayda "proje ve emir aç" ayarı açıksa CORE Logo koduyla proje açabilir (o durumda kayıt "bağlanacak" görünür); burada sipariş taslak
+    // alınıp ayarsız onaylanır: proje yalnız Projeler > Logo'dan al ile açılır.
+    const s5 = await al('ORN-LP-5', false);
+    await ortam.sahip.sorgu("UPDATE siparisler_siparis SET durum = 'onayli', onay_zamani = $2, onaylayan_id = $3 WHERE id = $1", [s5.siparisId, SIMDI, yoneticiId]);
+    const s6 = await al('ORN-LP-6', false);
+    const k = await projeler();
+    assert.deepEqual([k[91]?.durum, k[91]?.siparisler], ['alinabilir', [{ siparisId: s5.siparisId, no: s5.siparisNo, firmaAd: 'ORN alici', onayli: true }]]);
+    assert.deepEqual([k[92]?.durum, k[92]?.siparisler.map((x) => [x.siparisId, x.onayli])], ['eksikli', [[s6.siparisId, false]]]);
+    assert.match(k[92]?.eksikler.join(' ') ?? '', /henüz onaylı değil/);
+    assert.equal(k[93]?.durum, 'eksikli');
+    assert.match(k[93]?.eksikler.join(' ') ?? '', /CORE biçimine uymuyor/);
+    assert.match(k[93]?.eksikler.join(' ') ?? '', /CORE'a alınmış siparişi yok/);
+    assert.equal(k[94]?.durum, 'bagla');
+    assert.equal(k[94]?.bagla?.kod, 'ORN.LP4');
+    assert.deepEqual(yazmalar(), [], 'Logo\'ya yazma yok');
+  });
+
+  test('LA-6 proje alma: onaylı siparişle açılır ve bağlanır; taslak sipariş, başka sipariş ve ikinci alma reddedilir', async () => {
+    const s7 = await al('ORN-LP-7', false);
+    const k = await projeler();
+    assert.deepEqual(k[91]?.siparisler.map((x) => x.onayli), [true, false], 'aynı projenin taslak siparişi de listelenir');
+    assert.equal(k[91]?.durum, 'alinabilir');
+    const onayli = k[91]!.siparisler[0]!.siparisId;
+    const taslak = k[92]!.siparisler[0]!.siparisId;
+    await assert.rejects(projeAl(91, 'ORN.LP1', s7.siparisId), /yalnız onaylı siparişle/, 'alınabilir projede taslak siparişle açılmaz');
+    await assert.rejects(projeAl(91, 'ORN.LP1', taslak), /bu Logo projesinin CORE'a alınmış siparişi değil/);
+    await assert.rejects(projeAl(92, 'ORN.LP2', taslak), /henüz onaylı değil/);
+    await assert.rejects(projeAl(91, 'ORN.LP2', onayli), /bu kod ve kayıtla proje yok/, 'kod ile kayıt eşleşmeli');
+    const denetim: DenetimSecimi[] = [];
+    const c = await projeAl(91, 'ORN.LP1', onayli, denetim);
+    assert.equal(c.kod, 'ORN.LP1');
+    const p = await ortam.sahip.tek<{ kod: string; ad: string; firma_id: number | null; siparis_id: number | null }>(
+      'SELECT kod, ad, firma_id, siparis_id FROM projeler_proje WHERE id = $1', [c.projeId]);
+    const firma = await ortam.sahip.tek<{ firma_id: number }>('SELECT firma_id FROM siparisler_siparis WHERE id = $1', [onayli]);
+    assert.deepEqual(p, { kod: 'ORN.LP1', ad: 'ORN proje bir', firma_id: firma!.firma_id, siparis_id: onayli }, 'proje Logo kod ve adıyla, siparişin firmasıyla');
+    assert.deepEqual(await projeBagi(c.projeId), { son_sonuc: 'zaten-vardi', logo_kayit_no: '91', elle: true });
+    assert.deepEqual(denetim.map((d) => [d['olay'], d['logoKayitNo'], d['projeId'], d['siparisId']]), [["Logo'dan alındı", 91, c.projeId, onayli]]);
+    await assert.rejects(projeAl(91, 'ORN.LP1', onayli), /daha önce alınmış/);
+    assert.deepEqual((await projeler())[91]?.core, { projeId: c.projeId, ad: 'ORN proje bir' });
+    assert.deepEqual(yazmalar(), [], 'Logo\'ya yazma yok');
+  });
+
+  test('LA-7 aynı kodlu CORE projesi yeni proje açmadan bağlanır; bağlı kayıt yeniden bağlanmaz', async (t) => {
+    // Arama belleği Date.now() ile tutulur; bağlama saati SIMDI olduğundan saat de SIMDI'ye sabitlenir.
+    t.mock.timers.enable({ apis: ['Date'], now: SIMDI });
+    const once = (await ortam.sahip.tek<{ n: string }>('SELECT count(*) AS n FROM projeler_proje'))!.n;
+    await assert.rejects(projeAl(94, 'ORN.LP4', 1), /Aynı kodlu proje CORE'da var/);
+    await assert.rejects(ortam.vt.tx((db) => logodanProjeBagla(db, yonetici, { logoKayitNo: 91, kod: 'ORN.LP1' }, SIMDI, () => {}, okuyucu())), /daha önce bağlanmış/);
+    const denetim: DenetimSecimi[] = [];
+    const c = await ortam.vt.tx((db) => logodanProjeBagla(db, yonetici, { logoKayitNo: 94, kod: 'ORN.LP4' }, SIMDI, (x) => { denetim.push(...x); }, okuyucu()));
+    assert.deepEqual(denetim.map((d) => [d['olay'], d['logoKayitNo'], d['projeId']]), [['Logo projesine bağlandı', 94, c.projeId]]);
+    assert.deepEqual(await projeBagi(c.projeId), { son_sonuc: 'zaten-vardi', logo_kayit_no: '94', elle: true });
+    assert.equal((await ortam.sahip.tek<{ n: string }>('SELECT count(*) AS n FROM projeler_proje'))!.n, once, 'yeni proje açılmaz');
+    assert.equal((await projeler())[94]?.durum, 'core');
+  });
+
+  test('LA-8 proje alma yetkisi: proje yazamayan (projeyi okuyan dahil) 403 alır', async () => {
+    for (const [yontem, yol, govde] of [
+      ['GET', '/logo/proje-alma?q=ORN.LP', undefined], ['POST', '/logo/proje-alma/al', { logoKayitNo: 91, kod: 'ORN.LP1', siparisId: 1 }],
+      ['POST', '/logo/proje-alma/bagla', { logoKayitNo: 94, kod: 'ORN.LP4' }],
+    ] as const) {
+      for (const kim of ['la-fiyatsiz', 'la-proje-okur']) assert.equal((await istek(kim, yontem, yol, govde)).durum, 403, `${kim} ${yol}`);
+    }
   });
 });

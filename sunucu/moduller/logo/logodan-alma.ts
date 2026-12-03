@@ -47,7 +47,7 @@ async function kartlar(db: Db, logoKodlari: readonly string[]): Promise<Map<stri
 }
 
 // Logo kaydına bağlı CORE siparişi (alınmış, elle bağlanmış ya da CORE'dan gönderilmiş): giden kutusu sıra kimliğini tutar.
-async function corelar(db: Db, kayitNolari: readonly number[]): Promise<Map<number, { siparisId: number; no: string }>> {
+export async function corelar(db: Db, kayitNolari: readonly number[]): Promise<Map<number, { siparisId: number; no: string }>> {
   const giden = await s.logoKaydinaGidenler(db, GIDEN_TURU, kayitNolari.map(String));
   const belgeler = new Map((await logoSiraBelgeleri(db, 'siparis', giden.map((g) => g.belgeNo))).map((b) => [b.siraId, b.belgeId]));
   const sonuc = new Map<number, { siparisId: number; no: string }>();

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { LOGODAN_ALMA_ILETILERI as I, logodanAlmaDegerlendir, type AlmaBaglami } from './logodan-alma-kurallari.ts';
+import { LOGODAN_ALMA_ILETILERI as I, LOGODAN_PROJE_ILETILERI as P, logodanAlmaDegerlendir, logodanProjeDegerlendir, type AlmaBaglami } from './logodan-alma-kurallari.ts';
 import type { SatisSiparisiIcerigi, SatisSiparisiSatiri } from './satis-siparisi-sozlesmesi.ts';
 
 // 4174 (saf, veritabanısız): her eksik türü kaydı "eksikli" yapar; eksikli kayıtta gövde, Logo satır listesi ve proje yoktur.
@@ -89,5 +89,28 @@ describe('4174 Logo satış siparişi alma kuralı (saf)', () => {
     const yok = logodanAlmaDegerlendir(siparis({ proje: 'orn.p2' }), baglam(), true);
     assert.deepEqual([yok.kayit.durum, yok.projeId, yok.projeKodu], ['alinabilir', null, 'ORN.P2']);
     assert.equal(logodanAlmaDegerlendir(siparis({ proje: 'ORN-P 3' }), baglam(), true).projeKodu, null, 'CORE biçimine uymayan kod önerilmez');
+  });
+});
+
+describe('4174 dilim 2 Logo projesi alma kuralı (saf)', () => {
+  const b = { logoKayitNo: 91, kod: 'orn.lp1', ad: 'ORN proje', cariKodu: null, iptal: false };
+  const onayli = { siparisId: 1, no: 'SS-1', firmaAd: 'ORN', onayli: true };
+  const taslak = { ...onayli, siparisId: 2, onayli: false };
+  const bos = { core: null, ayniKodlu: null, siparisler: [] };
+  test('onaylı siparişi olan alınabilir; kod CORE biçimine çevrilir', () => {
+    const r = logodanProjeDegerlendir(b, { ...bos, siparisler: [onayli, taslak] });
+    assert.deepEqual([r.durum, r.kod, r.eksikler], ['alinabilir', 'ORN.LP1', []]);
+  });
+  test('CORE\'da bağlı ise "core", aynı kodlu varsa "bagla" (eksik aranmaz)', () => {
+    assert.equal(logodanProjeDegerlendir({ ...b, iptal: true }, { ...bos, core: { projeId: 4, ad: null } }).durum, 'core');
+    assert.equal(logodanProjeDegerlendir({ ...b, iptal: true }, { ...bos, ayniKodlu: { projeId: 4, kod: 'ORN.LP1', ad: 'x' } }).durum, 'bagla');
+  });
+  test('iptal, biçim dışı kod, siparişsiz ve yalnız taslak siparişli eksikli', () => {
+    const e = (x: typeof b, s: typeof onayli[]) => logodanProjeDegerlendir(x, { ...bos, siparisler: s });
+    assert.deepEqual(e({ ...b, iptal: true }, [onayli]).eksikler, [P.iptal]);
+    assert.deepEqual(e({ ...b, kod: 'ORN-LP 3' }, [onayli]).eksikler, [P.kodUymaz('ORN-LP 3')]);
+    assert.deepEqual(e(b, []).eksikler, [P.siparisYok]);
+    assert.deepEqual(e(b, [taslak]).eksikler, [P.onayliYok]);
+    for (const x of [e({ ...b, iptal: true }, [onayli]), e(b, []), e(b, [taslak])]) assert.equal(x.durum, 'eksikli');
   });
 });

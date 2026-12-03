@@ -819,3 +819,39 @@ export const logodanSiparisAlGovdesi = z.object({ no: z.string().trim().min(1).m
 export type LogodanSiparisAlGovdesi = z.input<typeof logodanSiparisAlGovdesi>;
 export const logodanSiparisAlCevabi = z.object({ siparisId: z.number().int(), siparisNo: z.string(), onayli: z.boolean() });
 export type LogodanSiparisAlCevabi = z.output<typeof logodanSiparisAlCevabi>;
+
+// 4174 dilim 2 (karar a): Projeler > Logo'dan al. Proje, CORE'a alınmış siparişlerinden biri seçilerek Logo kod ve adıyla açılır ve Logo
+// kaydına bağlanır (PRJ-10: proje siparişsiz açılmaz). Aynı kodlu CORE projesi varsa yalnız bağlanır. Logo'ya yazılmaz.
+export const LOGODAN_PROJE_DURUMLARI = ['alinabilir', 'bagla', 'eksikli', 'core'] as const;
+export const logodanProjeAlmaSorgusu = z.object({ q: z.string().trim().min(LOGO_BELGE_ARAMA_EN_AZ, `En az ${String(LOGO_BELGE_ARAMA_EN_AZ)} karakter yazın.`).max(80) });
+export const logodanProjeSiparisi = z.object({
+  siparisId: z.number().int().positive(), no: z.string(), firmaAd: z.string().nullable(), onayli: z.boolean(),
+});
+export const logodanProjeKaydi = z.object({
+  logoKayitNo: z.number().int().positive(),
+  kod: z.string(),
+  ad: z.string(),
+  cariKodu: z.string().nullable(),
+  durum: z.enum(LOGODAN_PROJE_DURUMLARI),
+  // Bu Logo kaydına bağlı CORE projesi.
+  core: z.object({ projeId: z.number().int().positive(), ad: z.string().nullable() }).nullable(),
+  // Aynı kodlu, henüz bu kayda bağlı olmayan CORE projesi.
+  bagla: z.object({ projeId: z.number().int().positive(), kod: z.string(), ad: z.string() }).nullable(),
+  // Bu Logo projesine ait, CORE'a Logo'dan alınmış siparişler; proje yalnız onaylı olanla açılır.
+  siparisler: z.array(logodanProjeSiparisi),
+  eksikler: z.array(z.string()),
+});
+export type LogodanProjeKaydi = z.output<typeof logodanProjeKaydi>;
+export const logodanProjeAlmaCevabi = z.object({
+  durum: z.enum(['tamam', 'kapali', 'ortam-degiskeni-yok', 'hata']),
+  ileti: z.string().nullable(),
+  kayitlar: z.array(logodanProjeKaydi).max(LOGO_BELGE_ARAMA_SONUCU),
+});
+export type LogodanProjeAlmaCevabi = z.output<typeof logodanProjeAlmaCevabi>;
+const logodanProjeAnahtari = { logoKayitNo: z.number().int().positive(), kod: z.string().trim().min(1).max(80) };
+export const logodanProjeAlGovdesi = z.object({ ...logodanProjeAnahtari, siparisId: z.number().int().positive().max(2147483647) });
+export type LogodanProjeAlGovdesi = z.input<typeof logodanProjeAlGovdesi>;
+export const logodanProjeBaglaGovdesi = z.object(logodanProjeAnahtari);
+export type LogodanProjeBaglaGovdesi = z.input<typeof logodanProjeBaglaGovdesi>;
+export const logodanProjeCevabi = z.object({ projeId: z.number().int().positive(), kod: z.string() });
+export type LogodanProjeCevabi = z.output<typeof logodanProjeCevabi>;

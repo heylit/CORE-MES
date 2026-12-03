@@ -292,6 +292,9 @@ export const logodanBelgeIcerigi = (vt: TxAcan, tur: LogoBelgeIcerikTuru, ref: n
 export const logodanAlmaOkuyucusu = (kopru: KopruIstemcisi | null = ortamKoprusu) => ({
   ara: (vt: TxAcan, q: string): Promise<LogoBelgeAramaCevabi> => sirali(() => logoBelgeAra(vt, kopru, 'satis-siparisi', q, true)),
   icerik: (vt: TxAcan, no: string) => sirali(() => satisSiparisiIcerigiOku(vt, kopru, no, true)),
+  // Projeler > Logo'dan al: kişi verilirse arama hatırlanır (bağlama bu kişinin son aramasını ister).
+  araProje: (vt: TxAcan, q: string, a: { kisiId?: number; belge?: number } = {}): Promise<LogoBelgeAramaCevabi> =>
+    sirali(() => logoBelgeAra(vt, kopru, 'proje', q, false, a)),
 });
 export type LogodanAlmaOkuyucusu = ReturnType<typeof logodanAlmaOkuyucusu>;
 // 3626: sonucu bilinmeyen belgeyi gönderme öncesi Logo'da arama; köprüye zamanlanmış işlerle aynı sıradan gider. Uç transaction dışında çağırır.
