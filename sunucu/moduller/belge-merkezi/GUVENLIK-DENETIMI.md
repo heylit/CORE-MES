@@ -34,3 +34,7 @@ Her uç `uclar.ts`'te `uc({...})` ile. OKUMA = `{ biri: ['sayfa.cizimler', 'belg
   ya da `belge-merkezi.oku`) çağıran çekirdek arama ucu uygular; izinli ve reddedilen test `arama.test.ts`. Joker karakterler düz metindir.
 - Kart 1240: Ctrl K komutları (`istemci/.../komutlar.ts`) yalnız `belge-merkezi.yaz` taşıyana görünür ve yalnız yeni belge penceresini açar
   (`?yeni=1`); yükleme mevcut `POST /cizimler` ucundadır. Pencere okura ve arşiv bölümünde açılmaz (ekran testi).
+- Kart 4184 (karar 3 a): katman okuması çizim okumasıyla aynıdır (`sayfa.cizimler` ya da `belge-merkezi.oku`). Yazma ucu bölüm işlemlerinden
+  biriyle girer (`kalite-merkezi.yaz`, `satin-alma.yaz`, `uretim-emirleri.yaz`, `siparisler.yaz`, `belge-merkezi.yaz`); servis ayrıca kişinin çizimi
+  görmesini ve katmanın bölümünün işlemini ister (KT-2). Örtü yalnız satın alma katmanındadır (kısıt ve kural, KT-3). Yetki genişletmesi (karar 3 a):
+  `satin_alma` ve `satin_alma_muduru` rolleri Çizim Merkezi sayfasını ve okumasını alır (göç `..._belge_merkezi_katman_satin_alma_okur.sql`).
