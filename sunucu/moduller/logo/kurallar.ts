@@ -934,11 +934,17 @@ export interface GonderilecekSatisSiparisi {
   no: string;
   tarih: string;
   teklifKayitNo: string | null;
-  satirlar: readonly { satirId: number; teklifSatirRef: string | null; miktar: string; termin: string | null; aciklama?: string | null }[];
+  satirlar: readonly {
+    satirId: number; teklifSatirRef: string | null; miktar: string; termin: string | null; aciklama?: string | null;
+    // 4153: teklifsiz siparişte satırın kartı, birimi ve fiyatı siparişten gelir.
+    stokKodu?: string | null; hizmet?: boolean; birim?: string; birimFiyat?: string | null;
+  }[];
   musteriSiparisNo?: string | null;
   not?: string | null;
   // 3315: Siparişler'deki sipariş kimliği; projesi buradan bulunur.
   siparisId?: number | null;
+  // 4153 3 b: teklifi Logo'ya gönderilmeyecek siparişte dolu; sipariş Logo'da teklif bağı olmadan açılır (POST /api/SalesOrder/AddRich).
+  teklifsiz?: { firmaId: number | null; paraBirimi: string; kur: string | null; kdvOrani: string | null } | null;
 }
 
 export function satisSiparisiGovdesi(s: GonderilecekSatisSiparisi): { govde: Record<string, unknown> } | { hata: string } {
@@ -969,6 +975,35 @@ export function satisSiparisiGovdesi(s: GonderilecekSatisSiparisi): { govde: Rec
   const not = metinVarsa(s.not);
   if (not !== null) govde['note'] = not;
   govde['lines'] = satirlar;
+  return { govde };
+}
+
+export const TEKLIFSIZ_SIPARIS_KAPALI = 'Teklifi Logo\'ya gönderilmiyor; "Logo: teklifsiz satış siparişi gönderimi" açılınca gider.';
+// 4153 3 b: teklifsiz satış siparişi teklif gövdesiyle aynı satır ve döviz kuralıyla kurulur (kod, miktar, fiyat, birim, termin, açıklama);
+// KDV siparişin oranıdır, iskonto fiyata yedirilidir (gönderilmez). Teklife özgü alanlar (durum, CRM, geçerlilik) yoktur.
+export function teklifsizSatisSiparisiGovdesi(s: GonderilecekSatisSiparisi, o: { cariKodu: string | null }): { govde: Record<string, unknown> } | { hata: string } {
+  const t = s.teklifsiz;
+  if (t == null) return { hata: 'Siparişin teklifi Logo\'da yok.' };
+  const kdv = t.kdvOrani === null || !ONDALIK.test(t.kdvOrani) ? null : Number(t.kdvOrani);
+  const satirlar: GonderilecekSatisTeklifiSatiri[] = [];
+  for (const [i, x] of s.satirlar.entries()) {
+    if (x.birimFiyat == null) return { hata: `Satır ${i + 1}: birim fiyat yok.` };
+    satirlar.push({
+      satirId: x.satirId, stokKodu: x.stokKodu ?? null, hizmet: x.hizmet ?? false, miktar: x.miktar, birim: x.birim ?? '', birimFiyat: x.birimFiyat,
+      iskontoYuzdesi: null, termin: x.termin, aciklama: x.aciklama ?? null,
+    });
+  }
+  const r = satisTeklifiGovdesi(
+    { id: s.id, no: s.no, tarih: s.tarih, gecerlilikBitis: null, paraBirimi: t.paraBirimi, kur: t.kur, not: s.not ?? null, satirlar },
+    { cariKodu: o.cariKodu, kdv, hizmetKdv: kdv },
+  );
+  if ('hata' in r) return { hata: r.hata.replace(/^Teklif(in)? /u, (_m, ek: string | undefined) => (ek ? 'Siparişin ' : 'Sipariş ')) };
+  const a = SATIS_TEKLIF_ALANLARI;
+  const { [a.durum]: _durum, ...govde } = r.govde;
+  govde['orderStatus'] = SATIS_SIPARIS_LOGO_DURUMU;
+  const musteriNo = metinVarsa(s.musteriSiparisNo);
+  if (musteriNo !== null && musteriNo.length > MUSTERI_SIPARIS_NO_EN_COK) return { hata: `Müşteri sipariş no ${MUSTERI_SIPARIS_NO_EN_COK} karakteri aşıyor.` };
+  if (musteriNo !== null) govde['customerOrderNo'] = musteriNo;
   return { govde };
 }
 
@@ -1542,11 +1577,11 @@ export const LOGO_AKISLARI: readonly LogoAkisTanimi[] = [
   { anahtar: 'satin-alma-siparisi', yon: 'tmi-logo', baslik: 'Satın alma siparişi', kaynak: 'bagli', ayarlar: ['logo.satin-alma-gonderimi'],
     belgeTurleri: ['siparis', 'siparis-guncelleme', 'siparis-kapatma', 'siparis-iptal'],
     aciklama: 'Verilen sipariş açılır (PurchaseOrder/AddRich, önce find ile çift gönderim kalkanı); düzenleme, kapatma ve iptal de gider.' },
-  { anahtar: 'talep-fisi', yon: 'tmi-logo', baslik: 'Talep fişi ve karşılama', kaynak: 'bagli', ayarlar: ['logo.satin-alma-gonderimi'],
+  { anahtar: 'talep-fisi', yon: 'tmi-logo', baslik: 'Talep fişi ve karşılama', kaynak: 'bagli', ayarlar: ['logo.satin-alma-talebi-gonderimi', 'logo.satin-alma-gonderimi'], ayarKosulu: 'hepsi',
     belgeTurleri: ['talep', 'karsilama'], aciklama: 'Onaylı talep DemandFiche olarak açılır; sipariş satırı talep satırına karşılama (peg) ile bağlanır.' },
   { anahtar: 'satis', yon: 'tmi-logo', baslik: 'Satış teklifi ve siparişi', kaynak: 'bagli', ayarlar: ['logo.satis-gonderimi'],
     belgeTurleri: ['siparisler-teklifi', 'siparisler-siparisi'],
-    aciklama: 'Siparişler\'de müşteriye verilen her teklif sürümü SalesOffer olarak, onaylanan sipariş kabul edilen sürümün teklifinden açılır.' },
+    aciklama: 'Siparişler\'de müşteriye verilen her teklif sürümü SalesOffer olarak, onaylanan sipariş kabul edilen sürümün teklifinden açılır; teklifi Logo\'ya gönderilmeyen sipariş "teklifsiz satış siparişi" anahtarı açıkken SalesOrder/AddRich ile teklif bağı olmadan açılır.' },
   { anahtar: 'proje-karti', yon: 'tmi-logo', baslik: 'Proje kartı', kaynak: 'bagli', ayarlar: ['logo.proje-gonderimi'], belgeTurleri: ['proje'],
     aciklama: 'Aktif CORE projesi Logo\'da aynı kodla açılır (Project/AddRich); önce "var mı" okunur, varsa bağlanır. Yardımcının ayar dosyasında proje_nesnesi yazılı olmalı.' },
   { anahtar: 'malzeme-fisi', yon: 'tmi-logo', baslik: 'Malzeme fişi', kaynak: 'bagli', ayarlar: ['logo.malzeme-fisi-gonderimi'],
@@ -2085,12 +2120,18 @@ export function belgeRozetDurumu(
 // Teklifin nedeni teklif rozetinde gösterilen metindir; yoksa durumun adı yazılır. Teklif Logo'daysa sipariş bugünkü gibi kendi izini taşır (null).
 const TEKLIF_DURUM_YAZISI: Readonly<Record<LogoRozetDurumu, string>> = Object.freeze({
   logoda: 'Logo\'da', sirada: 'sırada', 'yeniden-denenecek': 'yeniden denenecek', 'kart-bekliyor': 'kart bekliyor', 'proje-bekliyor': 'proje bekliyor', durdu: 'durdu',
+  gonderilmeyecek: 'gönderilmeyecek',
 });
 // Neden önceliği: teklif rozetinin nedeni (giden kutusu ya da bekleme), yoksa Siparişler sırasındaki hata (kur yok vb.), yoksa durumun adı.
 // Teklif numarası Logo'daki gibi sürümlüdür (ilk sürüm yalın, sonrakiler "-R<n>").
+export const TEKLIF_GONDERILMEYECEK_NEDENI = 'Satış teklifi gönderimi kapalıyken işaretlendi; Logo\'ya gitmez.';
+export const TEKLIFSIZ_GIDECEK_NEDENI = 'Teklifi Logo\'ya gönderilmiyor; sipariş teklifsiz gidecek.';
+// 4153: teklifi "gönderilmeyecek" siparişin nedeni teklif değil, kendi sırasıdır (teklifsiz anahtarı kapalı, kur yok); yoksa teklifsiz gidecektir.
 export function teklifBeklerkenSiparisRozeti(
-  teklif: { no: string; surumNo: number; sirahata: string | null }, rozet: { durum: LogoRozetDurumu; neden: string | null } | null,
+  teklif: { no: string; surumNo: number; sirahata: string | null; gonderilmeyecek?: boolean; siparisHata?: string | null },
+  rozet: { durum: LogoRozetDurumu; neden: string | null } | null,
 ): { durum: LogoRozetDurumu; kayitNo: null; neden: string } | null {
+  if (teklif.gonderilmeyecek) return { durum: 'sirada', kayitNo: null, neden: rozetNedeni(teklif.siparisHata ?? TEKLIFSIZ_GIDECEK_NEDENI) ?? '' };
   if (rozet?.durum === 'logoda') return null;
   const no = teklif.surumNo === 1 ? teklif.no : `${teklif.no}-R${String(teklif.surumNo)}`;
   const yazi = rozet === null ? teklif.sirahata ?? TEKLIF_DURUM_YAZISI.sirada : rozet.neden ?? teklif.sirahata ?? TEKLIF_DURUM_YAZISI[rozet.durum];
@@ -2534,15 +2575,14 @@ export const YONETIM_AKISLARI: readonly YonetimAkisi[] = [
   { anahtar: 'hizmet-alinan', ad: 'Alınan hizmet kartı', ne: 'Hizmet kartı (alınan)', yon: 'yazma', acikAyari: 'logo.hizmet-alinan-gonderimi' },
   { anahtar: 'hizmet-verilen', ad: 'Verilen hizmet kartı', ne: 'Hizmet kartı (verilen)', yon: 'yazma', acikAyari: 'logo.hizmet-verilen-gonderimi' },
   {
-    anahtar: 'satin-alma', ad: 'Satın alma talebi ve siparişi', ne: 'Talep fişi, sipariş açma, düzenleme, kapatma, iptal, karşılama', yon: 'yazma',
-    acikAyari: 'logo.satin-alma-gonderimi', belgeTurleri: ['siparis', 'siparis-guncelleme', 'siparis-kapatma', 'siparis-iptal', 'talep', 'karsilama'],
+    anahtar: 'satin-alma', ad: 'Satın alma siparişi', ne: 'Sipariş açma, düzenleme, kapatma, iptal, karşılama', yon: 'yazma',
+    acikAyari: 'logo.satin-alma-gonderimi', belgeTurleri: ['siparis', 'siparis-guncelleme', 'siparis-kapatma', 'siparis-iptal', 'karsilama'],
   },
+  { anahtar: 'satin-alma-talebi', ad: 'Satın alma talebi', ne: 'Onaylı talep, talep fişi olarak', yon: 'yazma', acikAyari: 'logo.satin-alma-talebi-gonderimi', belgeTurleri: ['talep'] },
   { anahtar: 'siparis-bekletme', ad: 'Sipariş bekletme', ne: 'Satın alma siparişini bekletme', yon: 'yazma', acikAyari: 'logo.siparis-bekletme-gonderimi', belgeTurleri: ['siparis-bekletme'] },
   { anahtar: 'talep-iptali', ad: 'Talep fişi iptali', ne: 'Talep fişini iptal', yon: 'yazma', acikAyari: 'logo.talep-iptali-gonderimi' },
-  {
-    anahtar: 'satis', ad: 'Satış teklifi ve siparişi', ne: 'Teklif, tekliften sipariş', yon: 'yazma', acikAyari: 'logo.satis-gonderimi',
-    belgeTurleri: ['satis-teklifi', 'satis-siparisi', 'siparisler-teklifi', 'siparisler-siparisi'],
-  },
+  { anahtar: 'satis', ad: 'Satış siparişi', ne: 'Onaylanan sipariş: kabul edilen teklif sürümünden; teklifi Logo\'ya gitmediyse teklifsiz (ayrı anahtar)', yon: 'yazma', acikAyari: 'logo.satis-gonderimi', belgeTurleri: ['satis-siparisi', 'siparisler-siparisi'] },
+  { anahtar: 'satis-teklifi', ad: 'Satış teklifi', ne: 'Müşteriye verilen her teklif sürümü', yon: 'yazma', acikAyari: 'logo.satis-teklifi-gonderimi', belgeTurleri: ['satis-teklifi', 'siparisler-teklifi'] },
   { anahtar: 'teklif-kapatma', ad: 'Satış teklifi kapatma', ne: 'Teklifi kapatma', yon: 'yazma', acikAyari: 'logo.teklif-kapatma-gonderimi' },
   { anahtar: 'proje', ad: 'Proje kartı', ne: 'Proje kodu', yon: 'yazma', acikAyari: 'logo.proje-gonderimi', belgeTurleri: ['proje'] },
   { anahtar: 'malzeme-fisi', ad: 'Malzeme fişleri', ne: 'Sarf, üretimden giriş, fire, ambar, sayım', yon: 'yazma', acikAyari: 'logo.malzeme-fisi-gonderimi', belgeTurleri: ['malzeme-fisi'] },
@@ -2602,6 +2642,8 @@ export function gunlukSatiri(
   if (isAdi === 'logo-malzeme-gonderimi' && r.tur === 'guncelleme') akis = 'malzeme-guncelleme';
   if (isAdi === 'logo-malzeme-gonderimi' && r.tur === 'pasif') akis = 'malzeme-pasif';
   if (isAdi === 'logo-satin-alma-gonderimi' && r.tur === 'bekletme') akis = 'siparis-bekletme';
+  if (isAdi === 'logo-satin-alma-gonderimi' && r.tur === 'talep') akis = 'satin-alma-talebi';
+  if (isAdi === 'logo-satis-gonderimi' && r.tur === 'siparisler-teklifi') akis = 'satis-teklifi';
   const tamam = r.sonuc === 'gonderildi' || r.sonuc === 'zaten-vardi' || r.sonuc === 'silindi';
   const no = `Belge ${r.no}`;
   if (tamam) return { akis, yon: 'yazma', sonuc: 'tamam', sayi: null, ileti: r.sonuc === 'gonderildi' ? no : `${no}: ${SONUC_ADI[r.sonuc]}` };

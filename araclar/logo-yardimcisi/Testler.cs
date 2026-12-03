@@ -1393,6 +1393,74 @@ namespace LogoYardimcisi
             Esit("AlanlaEkle 3", s.Cagrilar.Last(), "STATUS 4 yazılmaz");
         }
 
+        // 4153 3 b: teklifi Logo'ya gönderilmeyen satış siparişi teklif bağı olmadan açılır; fiyat, kod ve birim gövdeden gelir.
+        static Cevap TeklifsizSiparis(SahteLogo s, string no, string cari, params object[] ek)
+        {
+            var g = N("number", no, "date", "26.09.2026", "arpCode", cari, "orderStatus", 4, "customerOrderNo", "ORN-MSN-1", "note", "Kisa not",
+                "lines", new[] { N("type", 0, "masterCode", Malzeme, "quantity", 3, "price", 120, "discountRate", 5, "vatRate", 20, "unitCode", "ADET",
+                    "dueDate", "30.10.2026", "description", "ORN satir") }, "projectCode", "ORN.PRJ1");
+            for (var i = 0; i + 1 < ek.Length; i += 2) g[(string)ek[i]] = ek[i + 1];
+            return C(s, "POST", "/api/SalesOrder/AddRich", g);
+        }
+
+        static void T_teklifsiz_satis_siparisi_teklif_bagi_olmadan_acilir()
+        {
+            var s = Logo();
+            var c = TeklifsizSiparis(s, "SS-T1", Alici);
+            Dogru(Basari(c), Json.Yaz(c.Govde));
+            Esit(1, s.SonBaslik.Deger("TYPE"), "satış siparişi TYPE 1");
+            Esit(Alici, s.SonBaslik.Deger("ARP_CODE"), "cari gövdeden");
+            Esit(4, s.SonBaslik.Deger("ORDER_STATUS"), "durum");
+            Esit("ORN-MSN-1", s.SonBaslik.Deger("CUST_ORD_NO"), "müşteri sipariş no");
+            Esit("ORN.PRJ1", s.SonBaslik.Deger("PROJECT_CODE"), "proje");
+            Esit("Kisa not", s.SonBaslik.Deger("NOTES1"), "not");
+            Dogru(!s.SonBaslik.Var("OFFER_REFERENCE") && !s.SonBaslik.Var("CURRSEL_TOTAL"), "teklif bağı ve döviz yok");
+            var l = s.SonSatirlar[0];
+            Dogru(!l.Var("OFFERREF") && !l.Var("OFFTRANSREF"), "satırda teklif bağı yok");
+            Esit(Malzeme, l.Deger("MASTER_CODE"), "kod");
+            Esit(3m, l.Deger("QUANTITY"), "miktar");
+            Esit(120m, l.Deger("PRICE"), "TL fiyat");
+            Esit(5m, l.Deger("DISCOUNT_RATE"), "iskonto");
+            Esit(20m, l.Deger("VAT_RATE"), "KDV");
+            Esit("ADET", l.Deger("UNIT_CODE"), "birim");
+            Dogru(l.Var("DUE_DATE") && l.Var("ORG_DUE_DATE"), "termin");
+            Esit("ORN satir", l.Deger("TRANS_DESCRIPTION"), "satır açıklaması");
+            Esit(1, Satirlar(c, "order").Count, "satır kaydı döner");
+            Dogru(s.Siparis("SS-T1", 1) != null, "satış siparişi SQL'de");
+            Dogru(s.Siparis("SS-T1", 2) == null, "satın alma siparişi değil");
+        }
+
+        static void T_teklifsiz_satis_siparisi_dovizde_tl_fiyat_ve_kur_yazar()
+        {
+            var s = Logo();
+            var c = TeklifsizSiparis(s, "SS-T2", Alici, "currencyCode", 1, "rate", 35);
+            Dogru(Basari(c), Json.Yaz(c.Govde));
+            Esit(2, s.SonBaslik.Deger("CURRSEL_TOTAL"), "döviz toplamı");
+            Esit(1, s.SonBaslik.Deger("CURR_TRANSACTIN"), "döviz türü");
+            Esit(35m, s.SonBaslik.Deger("TC_RATE"), "kur");
+            var l = s.SonSatirlar[0];
+            Esit(120m, l.Deger("EDT_PRICE"), "döviz fiyatı");
+            Esit(4200m, l.Deger("PRICE"), "TL fiyat = döviz fiyatı * kur");
+            Esit(35m, l.Deger("RC_XRATE"), "satır kuru");
+        }
+
+        static void T_teklifsiz_satis_siparisi_eksik_cari_kod_ve_cift_numarada_yazmaz()
+        {
+            var s = Logo();
+            Dogru(Basari(TeklifsizSiparis(s, "SS-T3", Alici)), "ilk");
+            var once = s.Cagrilar.Count(x => x.StartsWith("AlanlaEkle", StringComparison.Ordinal));
+            Icerir(Hata(TeklifsizSiparis(s, "SS-T3", Alici)), "zaten var");
+            Icerir(Hata(TeklifsizSiparis(s, "SS-T4", "ORN-YOK")), "Cari ORN-YOK Logo'da yok");
+            Icerir(Hata(TeklifsizSiparis(s, "SS-T5", Alici, "lines", new[] { N("type", 0, "masterCode", "ORN-YOK-KOD", "quantity", 1, "price", 1, "unitCode", "ADET") })),
+                "malzeme ORN-YOK-KOD Logo'da yok");
+            Esit(400, TeklifsizSiparis(s, "SS-T6", Alici, "orderStatus", 2).Durum, "durum 1 ya da 4");
+            Esit(400, TeklifsizSiparis(s, "SS-T7", Alici, "lines", new[] { N("logicalRef", 5, "type", 0, "masterCode", Malzeme, "quantity", 1, "price", 1, "unitCode", "ADET") }).Durum,
+                "yeni siparişte satır kaydı verilmez");
+            Esit(400, TeklifsizSiparis(s, "SS-T8", Alici, "lines", new[] { N("type", 0, "masterCode", Malzeme, "quantity", 1, "price", 1, "unitCode", "ADET", "discountRate", 101) }).Durum,
+                "iskonto 0-100");
+            Esit(once, s.Cagrilar.Count(x => x.StartsWith("AlanlaEkle", StringComparison.Ordinal)), "reddedilen istek Logo'ya yazmaz");
+        }
+
         // 3469: Logo'da iptal edilmiş teklif ya da teklif satırı siparişe çevrilmez; Logo'ya hiçbir şey gitmez.
         static void T_iptal_teklif_ve_iptal_teklif_satiri_siparise_cevrilmez()
         {

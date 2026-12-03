@@ -391,7 +391,8 @@ export type LogoProjeDurumuCevabi = z.output<typeof logoProjeDurumuCevabi>;
 // 3344: belgenin Logo'ya gidiş rozeti (liste ve ayrıntı). Logo'ya istek atılmaz; giden kutusu ve bekleme izinden okunur.
 // Logo'ya hiç gitmeyecek belge listede yoktur (rozet çizilmez).
 export const LOGO_ROZET_TURLERI = ['malzeme', 'proje', 'satis-siparisi', 'teklif', 'satin-alma-siparisi'] as const;
-export const LOGO_ROZET_DURUMLARI = ['logoda', 'sirada', 'yeniden-denenecek', 'kart-bekliyor', 'proje-bekliyor', 'durdu'] as const;
+// 4153: "gonderilmeyecek": satış teklifi gönderimi kapalıyken işaretlenen teklif; anahtar açılınca da gitmez.
+export const LOGO_ROZET_DURUMLARI = ['logoda', 'sirada', 'yeniden-denenecek', 'kart-bekliyor', 'proje-bekliyor', 'durdu', 'gonderilmeyecek'] as const;
 export const LOGO_ROZET_SINIRI = 200;
 export const logoRozetSorgusu = z.object({
   tur: z.enum(LOGO_ROZET_TURLERI),

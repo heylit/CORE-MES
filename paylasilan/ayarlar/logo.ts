@@ -51,7 +51,15 @@ export const LOGO_AYARLARI = {
     tur: 'boolean',
     varsayilan: false,
     baslik: 'Logo: satın alma gönderimi',
-    aciklama: 'Açıkken onaylı satın alma talepleri talep fişi, verilen siparişler satın alma siparişi olarak Logo\'ya gider; düzenleme, kapatma, iptal ve talep karşılaması da gider. Sipariş bekletme ve talep fişi iptali ayrı anahtarla açılır. "Logo bağlantısı" da açık olmalı. Kapalıyken "bekliyor" olarak birikir.',
+    aciklama: 'Açıkken verilen siparişler satın alma siparişi olarak Logo\'ya gider; düzenleme, kapatma, iptal ve talep karşılaması da gider. Talep fişi, sipariş bekletme ve talep fişi iptali ayrı anahtarla açılır. "Logo bağlantısı" da açık olmalı. Kapalıyken "bekliyor" olarak birikir.',
+  },
+  // 4153 madde 1 b (kullanıcı kararı 02.12.2026): talep fişi siparişten ayrı anahtarla, kapalı başlar.
+  'logo.satin-alma-talebi-gonderimi': {
+    modul: 'logo',
+    tur: 'boolean',
+    varsayilan: false,
+    baslik: 'Logo: satın alma talebi gönderimi',
+    aciklama: 'Açıkken onaylı satın alma talepleri Logo\'ya talep fişi olarak gider. Kapalıyken talepler Logo\'ya gitmez, "bekliyor" olarak kalır; siparişler talepten bağımsız gider, yalnız talep satırına karşılama bağlantısı kurulmaz. "Logo: satın alma gönderimi" ve "Logo bağlantısı" da açık olmalı.',
   },
   // Kart 3698 (kullanıcı kararı): satın alma siparişinin Logo'daki ORDER_STATUS değeri. Yalnız Logo'da yeni sipariş açılırken uygulanır;
   // ayar değişince yalnız sonraki yeni siparişler etkilenir, Logo'daki siparişlere ve güncelleme gönderimlerine dokunulmaz.
@@ -98,7 +106,23 @@ export const LOGO_AYARLARI = {
     tur: 'boolean',
     varsayilan: false,
     baslik: 'Logo: satış gönderimi',
-    aciklama: 'Açıkken Siparişler\'de müşteriye verilen teklif sürümleri Logo\'ya satış teklifi, onaylanan siparişler kabul edilen sürümün teklifinden satış siparişi olarak gider. Teklif kapatma ayrı anahtarla açılır. "Logo bağlantısı" da açık olmalı. Kapalıyken "bekliyor" olarak birikir.',
+    aciklama: 'Açıkken Siparişler\'de onaylanan siparişler kabul edilen sürümün teklifinden satış siparişi olarak Logo\'ya gider. Teklif gönderimi ve teklif kapatma ayrı anahtarla açılır. "Logo bağlantısı" da açık olmalı. Kapalıyken "bekliyor" olarak birikir.',
+  },
+  // 4153 madde 1 b (kullanıcı kararı 02.12.2026): kapalı başlar.
+  'logo.satis-teklifi-gonderimi': {
+    modul: 'logo',
+    tur: 'boolean',
+    varsayilan: false,
+    baslik: 'Logo: satış teklifi gönderimi',
+    aciklama: 'Açıkken müşteriye verilen her teklif sürümü Logo\'ya satış teklifi olarak gider. Kapalıyken teklifler Logo\'ya gitmez. "Logo: satış gönderimi" ve "Logo bağlantısı" da açık olmalı.',
+  },
+  // 4153 3 b ve 4153-2 C a: kapalı başlar; gerçek Logo denemesi ve yeni yardımcıdan sonra açılır.
+  'logo.teklifsiz-satis-siparisi-gonderimi': {
+    modul: 'logo',
+    tur: 'boolean',
+    varsayilan: false,
+    baslik: 'Logo: teklifsiz satış siparişi gönderimi',
+    aciklama: 'Açıkken teklifi Logo\'ya gönderilmeyen onaylı satış siparişi Logo\'da teklif bağı olmadan açılır (fiyat ve kalemler siparişten). Kapalıyken bu siparişler bekler. Yeni Logo yardımcısı gerekir. "Logo: satış gönderimi" ve "Logo bağlantısı" da açık olmalı.',
   },
   // Kullanıcı kararı 12.10.2026 (#777): hizmet kartı hazır dursun, gerçek köprüyle denenince açılır.
   'logo.hizmet-alinan-gonderimi': {

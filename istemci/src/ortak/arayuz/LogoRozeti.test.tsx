@@ -36,4 +36,12 @@ describe('LogoRozeti (3344)', () => {
     render(<LogoRozetHucresi bilgi={{ id: 1, durum: 'durdu', kayitNo: null, neden: 'gizli', elle: false }} hata />);
     expect(screen.queryByText('gizli')).toBeNull();
   });
+  it('4153: işaretli teklif "Logo\'ya gönderilmeyecek" der (başlıkta da önek yok), ipucu nedendir', () => {
+    render(<>
+      <LogoRozeti bilgi={{ id: 5, durum: 'gonderilmeyecek', kayitNo: null, neden: 'ORN neden', elle: false }} />
+      <span data-testid="b"><LogoRozeti bilgi={{ id: 6, durum: 'gonderilmeyecek', kayitNo: null, neden: null, elle: false }} baslik /></span>
+    </>);
+    expect(screen.getByTitle('ORN neden').textContent).toBe('Logo\'ya gönderilmeyecek');
+    expect(screen.getByTestId('b').textContent).toBe('Logo\'ya gönderilmeyecek');
+  });
 });

@@ -713,6 +713,11 @@ export async function talepKalemiLogoRefYaz(db: Db, talepId: string, satirId: nu
   return (await db.tek('UPDATE satin_alma_talep_kalemi SET logo_satir_ref = $3 WHERE talep_id = $1 AND sayi_id = $2 RETURNING sayi_id',
     [talepId, satirId, ref])) !== null;
 }
+// 4153: talep fişi gönderimi kapalıyken bekleyen talep Logo'ya hiç gitmeyecek diye işaretlenir; işaret anahtar açılınca kalkmaz.
+export async function taleplerLogoyaGonderilmeyecek(db: Db, idler: readonly number[]): Promise<void> {
+  await db.sorgu(`UPDATE satin_alma_talep SET logo_gonderim_durumu = 'gonderilmeyecek', logo_hata = NULL
+    WHERE sayi_id = ANY($1::int[]) AND logo_gonderim_durumu IN ('bekliyor', 'hata')`, [[...idler]]);
+}
 export async function talepLogoHatasiYaz(db: Db, id: number, hata: string): Promise<void> {
   await db.sorgu("UPDATE satin_alma_talep SET logo_gonderim_durumu = 'hata', logo_hata = $2 WHERE sayi_id = $1 AND logo_gonderim_durumu IN ('bekliyor', 'hata')",
     [id, hata]);
@@ -2526,5 +2531,6 @@ export function ayrilmaBaglariOku(db: Db, idler: readonly string[]): Promise<{ t
 // 3590 (S7): talep fişi Logo kuyruğuna girmiş ya da gitmişse talep bölünmez.
 export async function talepLogoyaGirdiMi(db: Db, id: string): Promise<boolean> {
   return (await db.tek<{ var: boolean }>(
-    'SELECT (logo_gonderim_durumu IS NOT NULL OR logo_kayit_no IS NOT NULL) AS var FROM satin_alma_talep WHERE id = $1', [id]))?.var ?? false;
+    `SELECT ((logo_gonderim_durumu IS NOT NULL AND logo_gonderim_durumu <> 'gonderilmeyecek') OR logo_kayit_no IS NOT NULL) AS var
+       FROM satin_alma_talep WHERE id = $1`, [id]))?.var ?? false;
 }
