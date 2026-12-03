@@ -6,6 +6,7 @@ import {
   AZAMI_ON_ROTA_OPERASYONU, AZAMI_OPERASYON_MAKINESI, ON_ROTA_APARATLARI, ON_ROTA_DIS_TURLERI, ON_ROTA_DURUMLARI, ON_ROTA_OLCUM_ALETLERI,
   ON_ROTA_SERTIFIKALARI, ON_ROTA_SINIFLARI, ON_ROTA_TAKIMLARI, ON_ROTA_TEMIN_TIPLERI,
 } from './proses-on-rota-sabitleri.ts';
+import { OPERASYON_GRUP_KODLARI } from './istasyonlar.ts';
 
 export * from './proses-on-rota-sabitleri.ts';
 
@@ -124,7 +125,9 @@ export const onRotaOperasyonu = z.object({
   olcumAleti: z.enum(ON_ROTA_OLCUM_ALETLERI).nullable(),
   ayarDk: ondalikMetinSemasi.nullable(),
   birimDk: ondalikMetinSemasi.nullable(),
-  // Kartı olan parçada bu OP için onaylı NC programı var mı; kartsız parçada ve dış operasyonda null.
+  // NC programı yalnız talaşlı imalat operasyonunda olur (4183); dış ve talaşlı olmayan operasyonda false.
+  ncGerekir: z.boolean(),
+  // Kartı olan parçada bu OP için onaylı NC programı var mı; kartsız parçada ve NC gerekmeyen operasyonda null.
   onayliNc: z.boolean().nullable(),
 });
 
@@ -155,7 +158,8 @@ export const onRotaAktarCevabi = z.object({ id: z.number().int(), surum: z.numbe
 export const onRotaSecenekleriCevabi = z.object({
   istasyonlar: z.array(z.object({ id: z.number().int(), kod: z.string(), ad: z.string() })),
   makineler: z.array(z.object({ id: z.number().int(), kod: z.string(), ad: z.string(), istasyonId: z.number().int().nullable() })),
-  operasyonTipleri: z.array(z.object({ id: z.number().int(), kod: z.string(), ad: z.string() })),
+  // Grup formda listeyi böler ve talaşlıya özgü alanları (sınıf, takım, makine) yalnız talaşlı imalatta gösterir (4183).
+  operasyonTipleri: z.array(z.object({ id: z.number().int(), kod: z.string(), ad: z.string(), grup: z.enum(OPERASYON_GRUP_KODLARI) })),
 });
 
 export type OnRotaOperasyonGirdisi = z.output<typeof onRotaOperasyonGirdisi>;

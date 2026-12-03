@@ -30,7 +30,7 @@ const LISTE: OnRotaListeCevabi = {
 type Op = OnRotaCevabi['onRota']['operasyonlar'][number];
 const op = (opNo: number, sinif: Op['sinif'], ek: Partial<Op> = {}): Op => ({
   opNo, sinif, operasyonTipi: null, tanim: null, disIslem: null, disTur: null, standart: null, istasyon: null, makineler: [], aparat: null, takim: null,
-  takimNotu: null, olcumAleti: null, ayarDk: null, birimDk: null, onayliNc: null, ...ek,
+  takimNotu: null, olcumAleti: null, ayarDk: null, birimDk: null, ncGerekir: sinif !== 'dis', onayliNc: null, ...ek,
 });
 // İki tornalama, araya ısıl işlem, frezeleme: dizi serbesttir (4077).
 const MIL: OnRotaCevabi = {
@@ -117,6 +117,23 @@ describe('NC/CAM eBOM görünümü (4077 a)', () => {
     fireEvent.change(secim, { target: { value: '2' } });
     await vi.waitFor(() => { expect(govdeler.map((g) => g.yol)).toContain('/proses/nc-programlari/2/on-rota-bagla'); });
     expect(govdeler[0]?.govde).toEqual({ surum: 6, onRota: { onRotaId: 11, opNo: 40 } });
+  });
+
+  it('NC yalnız talaşlıda (4183): kaynak ve kalite gibi iç operasyonda program gerekmez, seçim ve yeni program yok', async () => {
+    islemler.liste = ['proses.oku', 'proses.nc-yaz'];
+    const kaynakli: OnRotaCevabi = { onRota: { ...MIL.onRota, operasyonlar: [
+      op(10, 'torna'),
+      op(20, 'diger', { operasyonTipi: { id: 5, kod: 'TIG', ad: 'Kaynak (TIG)' }, ncGerekir: false }),
+      op(30, 'olcum', { operasyonTipi: { id: 6, kod: 'SKK', ad: 'Son kalite kontrol' }, ncGerekir: false }),
+    ] } };
+    sunucuKur(kaynakli);
+    cizdir('/proses/nc?onRota=11');
+    expect(within(await opBolumu(/OP 10/)).getByRole('button', { name: 'Yeni program' })).toBeTruthy();
+    for (const ad of [/OP 20 Kaynak/, /OP 30 Son kalite/]) {
+      const b = await opBolumu(ad);
+      expect(within(b).getByText('Program gerekmez')).toBeTruthy();
+      expect(within(b).queryByRole('button', { name: 'Yeni program' })).toBeNull();
+    }
   });
 
   it('yeni program ön rota operasyonuna eklenir: kimlik zorunlu, ad boşsa kimlik gider', async () => {

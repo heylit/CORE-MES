@@ -23,7 +23,7 @@ import {
 import { acikEmirler, malzemelerinAcikEmirleri } from '../uretim-emirleri/disari.ts';
 import {
   akisSayilari, apKurallariReddi, ncKimlikReddi, ncOnayReddi, ncOnayYeriReddi, onRotaBagReddi, onRotaNcReddi, ncYazimDurumu, pfmeaPanoOzeti, yayinEksikleri, YAYIN_EKSIK_ILETISI, pfmeaYapiReddi, zincirOgeReddi, ayniRevizyon, cizimHalkasi, eylemOnceligi, pfmeaReddi, gecerliProgramlar, ilkParcaHalkasi, kontrolHalkasi, ncHalkalari, operasyonlar, planKarakteristigi, plansizOperasyonlar, revizyonKoduGecerliMi,
-  revizyonListesi, revizyonSec, rotaHalkasi, zincir, zincirNolariVer, agacReddi, agacSirasi, aktarimGirdisi, aktarimReddi, onRotaIstasyonu, onRotaOnayReddi, onRotaOzeti, onRotaReddi, onRotaYazimReddi,
+  revizyonListesi, revizyonSec, rotaHalkasi, zincir, zincirNolariVer, agacReddi, agacSirasi, aktarimGirdisi, aktarimReddi, onRotaIstasyonu, onRotaNcGerekir, onRotaOnayReddi, onRotaOzeti, onRotaReddi, onRotaYazimReddi,
 } from './kurallar.ts';
 import * as sorgular from './sorgular.ts';
 import type { OperasyonGirdisi } from './kurallar.ts';
@@ -566,7 +566,7 @@ export async function onRotaSecenekleri(db: Db): Promise<OnRotaSecenekleriCevabi
   return {
     istasyonlar: istasyonlar.map((i) => ({ id: i.id, kod: i.kod, ad: i.ad })),
     makineler: makineler.map((m) => ({ id: m.id, kod: m.kod, ad: m.ad, istasyonId: m.istasyonId })),
-    operasyonTipleri: tipler.map((t) => ({ id: t.id, kod: t.kod, ad: t.ad })),
+    operasyonTipleri: tipler.map((t) => ({ id: t.id, kod: t.kod, ad: t.ad, grup: t.grup })),
   };
 }
 
@@ -575,7 +575,7 @@ interface OnRotaKunyeleri {
   kisiler: Map<number, string>;
   istasyonlar: Map<number, { kod: string; ad: string }>;
   makineler: Map<number, string>;
-  tipler: Map<number, { kod: string; ad: string }>;
+  tipler: Map<number, { kod: string; ad: string; grup: string }>;
   onayliNc: Set<string>;
 }
 
@@ -588,8 +588,8 @@ async function onRotaKunyeleri(db: Db, satirlar: readonly sorgular.OnRotaSatiri[
   const istasyonlar = new Map((await istasyonlarListesi(db, { pasiflerDahil: true })).filter((i) => istasyonIdleri.has(i.id)).map((i) => [i.id, { kod: i.kod, ad: i.ad }]));
   const makineler = await makineKodlari(db, makineSatirlari.map((m) => m.makineId));
   const tipIdleri = new Set(operasyonlar.flatMap((o) => (o.operasyonTipiId === null ? [] : [o.operasyonTipiId])));
-  const tipler = tipIdleri.size === 0 ? new Map<number, { kod: string; ad: string }>()
-    : new Map((await operasyonTipleri(db, { pasiflerDahil: true })).filter((t) => tipIdleri.has(t.id)).map((t) => [t.id, { kod: t.kod, ad: t.ad }]));
+  const tipler = tipIdleri.size === 0 ? new Map<number, { kod: string; ad: string; grup: string }>()
+    : new Map((await operasyonTipleri(db, { pasiflerDahil: true })).filter((t) => tipIdleri.has(t.id)).map((t) => [t.id, { kod: t.kod, ad: t.ad, grup: t.grup }]));
   const onayliNc = new Set((await sorgular.onayliNcOperasyonlari(db, [...new Set(malzemeler)])).map((x) => `${String(x.malzemeId)}:${String(x.opNo)}`));
   return { kartlar, kisiler, istasyonlar, makineler, tipler, onayliNc };
 }
@@ -601,13 +601,15 @@ function onRotaKur(s: sorgular.OnRotaSatiri & { seviye: number }, ops: readonly 
       .map((m) => ({ id: m.makineId, kod: k.makineler.get(m.makineId) ?? `#${String(m.makineId)}` }));
     const tip = o.operasyonTipiId === null ? undefined : k.tipler.get(o.operasyonTipiId);
     const istasyon = o.istasyonId === null ? undefined : k.istasyonlar.get(o.istasyonId);
+    const ncGerekir = onRotaNcGerekir(o.sinif, o.operasyonTipiId === null ? null : tip?.grup ?? null);
     return {
       opNo: o.opNo, sinif: o.sinif,
       operasyonTipi: o.operasyonTipiId === null ? null : { id: o.operasyonTipiId, kod: tip?.kod ?? `#${String(o.operasyonTipiId)}`, ad: tip?.ad ?? null },
       tanim: o.tanim, disIslem: o.disIslem, disTur: o.disTur, standart: o.standart,
       istasyon: o.istasyonId === null ? null : { id: o.istasyonId, kod: istasyon?.kod ?? `#${String(o.istasyonId)}`, ad: istasyon?.ad ?? null },
       makineler, aparat: o.aparat, takim: o.takim, takimNotu: o.takimNotu, olcumAleti: o.olcumAleti, ayarDk: o.ayarDk, birimDk: o.birimDk,
-      onayliNc: s.malzemeNo === null || o.sinif === 'dis' ? null : k.onayliNc.has(`${String(s.malzemeNo)}:${String(o.opNo)}`),
+      ncGerekir,
+      onayliNc: s.malzemeNo === null || !ncGerekir ? null : k.onayliNc.has(`${String(s.malzemeNo)}:${String(o.opNo)}`),
     };
   });
   return {

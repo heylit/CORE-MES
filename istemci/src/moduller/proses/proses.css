@@ -195,9 +195,28 @@
 .tc-proses-or-kunye dd { margin: 0; overflow-wrap: anywhere; }
 .tc-proses-or-makineler { display: flex; flex-wrap: wrap; gap: var(--b-1) var(--b-3); grid-column: 1 / -1; margin: 0; padding: 0; border: 0; min-width: 0; }
 .tc-proses-or-makineler label { display: inline-flex; align-items: center; gap: var(--b-1); min-height: var(--dokunma); }
+/* Ön rota operasyon satırı (4183): üst sırada OP, tip, tanım, yer ve sil; altta en az 176 px genişlikte, üstten hizalı alanlar. */
+.tc-proses-or-op { display: flex; flex-direction: column; gap: var(--b-3); padding: var(--b-3); border: 1px solid var(--edge); border-radius: var(--yari-2); background: var(--panel); min-width: 0; }
+.tc-proses-or-op-ust {
+  display: grid; grid-template-areas: "no tip tanim yer sil";
+  grid-template-columns: calc(var(--b-6) * 2.5) minmax(0, 2fr) minmax(0, 2fr) minmax(calc(var(--b-6) * 5), 1fr) auto;
+  align-items: start; gap: var(--b-3);
+}
+.tc-proses-or-no { grid-area: no; min-width: 0; }
+.tc-proses-or-tip { grid-area: tip; }
+.tc-proses-or-tanim { grid-area: tanim; min-width: 0; }
+.tc-proses-or-yer { grid-area: yer; min-width: 0; }
+.tc-proses-or-sil { grid-area: sil; display: flex; align-items: flex-end; align-self: stretch; }
+.tc-proses-or-op-alanlar { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, calc(var(--b-6) * 5.5)), 1fr)); align-items: start; gap: var(--b-3); }
+@media (max-width: 1099px) {
+  .tc-proses-or-op-ust { grid-template-areas: "no tip yer sil" "tanim tanim tanim tanim"; grid-template-columns: calc(var(--b-6) * 2.5) minmax(0, 1fr) minmax(0, calc(var(--b-6) * 5)) auto; }
+}
 
 @media (max-width: 767px) {
   .tc-proses-or-ayrinti { padding: var(--b-3); }
+  .tc-proses-or-op { padding: var(--b-2); }
+  .tc-proses-or-op-ust { grid-template-areas: "no yer sil" "tip tip tip" "tanim tanim tanim"; grid-template-columns: calc(var(--b-6) * 2.5) minmax(0, 1fr) auto; }
+  .tc-proses-or-op-alanlar { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--b-2); }
 }
 
 /* PFMEA tek ekran (4053): numaralı bölümler, eşit kutular, sabit sütunlu tek tablo; telefonda zincir kartı. */

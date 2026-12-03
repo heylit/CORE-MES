@@ -172,6 +172,24 @@ describe('proses: ön rota (gerçek PostgreSQL)', () => {
     assert.deepEqual([a.seviye, a.ustId, a.sertifikalar], [1, kok.id, ['en10204-3.1', 'fai']]);
   });
 
+  test('NC yalnız talaşlıda (4183): talaşlı olmayan tipteki iç operasyon NC istemez, yeni NC saymaz; seçenekler tip grubunu verir', async () => {
+    const tipler = onRotaSecenekleriCevabi.parse(await tamam('proses', 'GET', '/proses/on-rota-secenekleri')).operasyonTipleri;
+    const talasli = tipler.find((t) => t.grup === 'TAL');
+    const kaynak = tipler.find((t) => t.grup === 'KYN');
+    assert.ok(talasli !== undefined && kaynak !== undefined, 'katalogda talaşlı ve kaynak tipi olmalı');
+    const { id } = await tamam<{ id: number }>('proses', 'POST', '/proses/on-rotalar/ekle', govde({
+      tanim: 'ORN kaynaklı parça', malzemeNo: parca,
+      operasyonlar: [
+        op({ opNo: 10, sinif: 'freze', operasyonTipiId: talasli.id, istasyonId: istasyonB }),
+        op({ opNo: 20, sinif: 'diger', operasyonTipiId: kaynak.id, istasyonId: istasyonA }),
+        op({ opNo: 30, sinif: 'olcum' }),
+      ],
+    }));
+    const r = onRotaCevabi.parse(await tamam('proses', 'GET', `/proses/on-rotalar/${String(id)}`)).onRota;
+    assert.deepEqual(r.operasyonlar.map((x) => [x.opNo, x.ncGerekir, x.onayliNc]), [[10, true, false], [20, false, null], [30, false, null]]);
+    assert.equal(r.ozet.yeniNc, 1);
+  });
+
   test('rotaya aktarım (3958-6 b): yalnız onaylı ve kartlı; önizleme taslağın kendisi; aktarınca rota taslağı açılır, ön rota donar', async () => {
     const tip = onRotaSecenekleriCevabi.parse(await tamam('proses', 'GET', '/proses/on-rota-secenekleri')).operasyonTipleri[0];
     assert.ok(tip !== undefined, 'katalogda operasyon tipi olmalı');
