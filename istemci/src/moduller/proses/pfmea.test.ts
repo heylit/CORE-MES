@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { PfmeaAksiyonu, PfmeaSatiri, ProsesOperasyonu } from '#paylasilan/sozlesme/proses.ts';
-import { kontrolPlaniAdaylari, listeKur, pfmeaSuz, pfmeaUyarilari, sayac, yayinKapisi } from './pfmea.ts';
+import { adimDurumlari, grupDegistir, kontrolPlaniAdaylari, listeKur, olcutBul, pfmeaSuz, pfmeaUyarilari, sayac, yayinKapisi } from './pfmea.ts';
 
 const satir = (sira: number, ek: Partial<PfmeaSatiri> = {}): PfmeaSatiri => ({
   sira, zincirNo: sira, opNo: 10, islev: null, hataTuru: `Hata ${String(sira)}`, etki: null, siddet: null, neden: null, olasilik: null, onleme: null, tespit: null,
@@ -59,5 +59,50 @@ describe('PFMEA yayın kapısı ve kontrol planı adayları (3923-4)', () => {
     const balonlar = [{ no: 1, nominal: 'Ø42', sinif: 'CC' as const, kritik: false }, { no: 2, nominal: 'Ra', sinif: null, kritik: true }, { no: 3, nominal: 'L', sinif: null, kritik: false }];
     const a = kontrolPlaniAdaylari(p([satir(1, { balonNo: 1, oncelik: 'dusuk' }), satir(2, { balonNo: 2 }), satir(3, { balonNo: 3, oncelik: 'yuksek' }), satir(4, { balonNo: 3, oncelik: 'orta' })]), balonlar);
     expect(a.map((x) => [x.satir.sira, x.neden])).toEqual([[1, 'Karakteristik 1 CC'], [2, 'Karakteristik 2 kritik'], [3, 'Öncelik Yüksek']]);
+  });
+});
+
+describe('PFMEA rehberli ekran yardımcıları (4182)', () => {
+  type P = Parameters<typeof adimDurumlari>[0];
+  const bos: P = {
+    surum: 2, guncelleme: '2026-11-28T08:00:00.000Z', guncelleyen: 'ORN', satirlar: [], yayinlar: [], kapsam: null, baslangic: null, hedefTarih: null, ekip: [],
+    isOgeleri: [], islevler: [],
+  };
+  const adim = (opNo: number, rotadaYok = false) => ({ opNo, ad: `OP ${String(opNo)}`, fason: false, tezgah: null, rotadaYok });
+  const eksik = (p: P, adimlar = [adim(10), adim(20)], ap = true) => adimDurumlari(p, adimlar, ap).map((d) => d.eksik);
+  it('RH-1 boş PFMEA: her adım eksiğini söyler', () => {
+    expect(eksik(bos)).toEqual(['Kapsam yok', '2 adımda 4M öğe yok', '2 adımda işlev yok', '2 adımda zincir yok', null, null, 'Yayın kapısında 2 eksik']);
+    expect(eksik({ ...bos, kapsam: 'ORN' })[0]).toBe('Ekip yok');
+    expect(eksik(bos, [], true)[3], 'rotasız PFMEA zincirsiz').toBe('Zincir yok');
+    expect(eksik(bos, undefined, false)[4]).toBe('Öncelik tablosu boş');
+  });
+  it('RH-2 dolu PFMEA: rotadan kalkan adım sayılmaz; puan eksik zincir; yayınlanmamış ve yayında sürüm', () => {
+    const dolu: P = {
+      ...bos, kapsam: 'ORN', ekip: [{ ad: 'ORN', gorev: null }],
+      isOgeleri: [{ sira: 1, opNo: 10, tur: 'makine', ad: 'ORN-T01' }], islevler: [{ sira: 1, opNo: 10, isOgesiSira: null, metin: 'ORN', balonNo: null }],
+      satirlar: [satir(1, { oncelik: 'dusuk', siddet: 3, olasilik: 2, tespitPuani: 2 }), satir(2, { siddet: 5 })],
+    };
+    const a = [adim(10), adim(30, true)];
+    expect(eksik(dolu, a)).toEqual([null, null, null, null, '1 zincirde puan eksik', null, 'Yayın kapısında 1 eksik']);
+    const tam: P = { ...dolu, satirlar: [dolu.satirlar[0]!] };
+    expect(eksik(tam, a)[6]).toBe('Yayınlanmadı');
+    expect(eksik({ ...tam, yayinlar: [{ revizyon: 1, pfmeaSurum: 2 } as P['yayinlar'][number]] }, a)[6]).toBeNull();
+    expect(eksik({ ...dolu, satirlar: [satir(1, { oncelik: 'yuksek', siddet: 9, olasilik: 5, tespitPuani: 5 })] }, a)[5]).toBe('1 Yüksek aksiyonsuz');
+  });
+  it('RH-3 ölçüt bandı sınırları; boş puan ölçütsüz', () => {
+    expect(olcutBul('siddet', 9)?.metin).toBe('Güvenlik ya da yasal şart');
+    expect(olcutBul('siddet', 8)?.metin).toBe('Parça işlevini yitirir, müşteri hattı durur');
+    expect(olcutBul('siddet', 6)?.metin).toBe('Müşteride ayıklama ya da rötuş');
+    expect(olcutBul('olasilik', 10)?.metin).toBe('Önleme yok');
+    expect(olcutBul('olasilik', 7)?.metin).toBe('Önleme zayıf');
+    expect(olcutBul('tespit', 5)?.metin).toBe('Ölçüm var, her parçada değil');
+    expect(olcutBul('tespit', 4)?.metin).toBe('Her parçada ölçüm ya da otomatik');
+    expect(olcutBul('tespit', null)).toBeNull();
+    for (const t of ['siddet', 'olasilik', 'tespit'] as const) for (let p = 1; p <= 10; p++) expect(olcutBul(t, p), `${t} ${String(p)}`).not.toBeNull();
+  });
+  it('RH-4 sütun grubu: açık kapanır, kapalı açılır, son açık kapanmaz', () => {
+    expect([...grupDegistir(new Set(['yapi', 'risk']), 'risk')]).toEqual(['yapi']);
+    expect([...grupDegistir(new Set(['yapi']), 'risk')]).toEqual(['yapi', 'risk']);
+    expect([...grupDegistir(new Set(['yapi']), 'yapi')]).toEqual(['yapi']);
   });
 });
