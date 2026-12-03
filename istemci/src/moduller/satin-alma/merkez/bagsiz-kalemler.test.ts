@@ -7,7 +7,8 @@ import type { PurchaseRequest } from './tipler.ts';
 const talep = (id: string, status: PurchaseRequest['status']): PurchaseRequest =>
   ({ id, no: id, title: 'Deneme', status, items: [{ id: `${id}-1`, name: 'Deneme sert krom kaplama', qty: 1, unit: 'adet' }] }) as unknown as PurchaseRequest;
 
-afterEach(() => { S.requests = {}; S.materials = {}; });
+// Ad dizini (matIndex) S.ver'e göre önbellektedir; sürüm artmazsa sonraki test önceki testin kartını görür.
+afterEach(() => { S.requests = {}; S.materials = {}; S.ver += 1; });
 
 describe('Kataloğa bağla listesi (3984)', () => {
   it('iptal talebin bağsız kalemi listelenmez; açık talebinki listelenir', () => {

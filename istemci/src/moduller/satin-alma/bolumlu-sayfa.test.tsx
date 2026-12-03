@@ -3,7 +3,9 @@ import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import type { AcilisCevabi } from '#paylasilan/sozlesme/satin-alma.ts';
+import type { Kullanici } from '#paylasilan/kullanici.ts';
 import { BildirimSaglayici } from '../../ortak/arayuz/index.ts';
+import { anahtarlar } from '../../ortak/veri/anahtarlar.ts';
 import { rotalar } from './rotalar.tsx';
 
 const json = (govde: unknown) => new Response(JSON.stringify(govde), { status: 200, headers: { 'content-type': 'application/json' } });
@@ -27,8 +29,12 @@ function ac(adres: string, islemler: string[]) {
     if (yol === '/oturum') return json({ kullanici: { id: 7, ad: 'Deneme Alıcı', islemler } });
     return json(ACILIS);
   }));
+  // Uygulamada sayfa, kabuk oturumu yükledikten sonra açılır. Oturum ağdan gelirken önce fiyatsız sekme (merkez) çizilirse merkez
+  // adresi kendi yoluna çevirir ve ?bolum= düşer; bu yalnız merkez dosyada daha önce bağlandıysa (eşzamanlı çizim) olur, test sırasına bağlanırdı.
+  const istemci = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  istemci.setQueryData<Kullanici>(anahtarlar.oturum, { id: 7, ad: 'Deneme Alıcı', islemler } as Kullanici);
   render(
-    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+    <QueryClientProvider client={istemci}>
       <BildirimSaglayici>
         <MemoryRouter initialEntries={[adres]}>
           <Adres />

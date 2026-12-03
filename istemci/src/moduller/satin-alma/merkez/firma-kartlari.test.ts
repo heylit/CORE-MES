@@ -3,6 +3,7 @@ import type { AcilisCevabi, Talep } from '#paylasilan/sozlesme/satin-alma.ts';
 // Uygulamadaki yükleme sırası: store önce (store ile taşıyıcı birbirini döngüsel ithal eder).
 import './store.ts';
 import { ekranliBagla, talepSatiri, sekme } from './test-ekrani.ts';
+import { V } from './store.ts';
 
 const talep: Talep = {
   id: '00000000-0000-4000-8000-000000000101', no: 'ST-2026-001', baslik: 'Deneme talep', birim: null, talepEdenKisiId: 5, talepEdenAdi: 'Deneme Kişi', teslimYontemi: null, uretimEmriId: null, uretimEmriNo: null, acanKisiId: 5,
@@ -19,13 +20,15 @@ const acilis: AcilisCevabi = {
   },
 };
 
-afterEach(() => { vi.unstubAllGlobals(); document.body.innerHTML = ''; });
+afterEach(() => { vi.unstubAllGlobals(); document.body.innerHTML = ''; V.status = 'open'; });
 
 async function ac(durum: Talep['durum']): Promise<{ kok: HTMLElement; kapat: () => void }> {
   const veri: AcilisCevabi = { ...acilis, talepler: [{ ...talep, durum }] };
   vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify(veri), { status: 200, headers: { 'content-type': 'application/json' } })));
   Element.prototype.scrollIntoView = () => {};
   window.scrollTo = () => {};
+  // Varsayılan "Açık" sekmesi sipariş verilmiş talebi göstermez; satır önceki testin belleğine değil bu testin verisine dayansın.
+  V.status = 'all';
   const kok = document.createElement('div');
   document.body.append(kok);
   const kapat = ekranliBagla(kok, { rol: 'buyer', sayfa: 'requests', yol: '/satin-alma/talepler', git: () => {} });
