@@ -14,6 +14,8 @@ export const PROSES_IKINCI_MENU = {
       { anahtar: 'pano', baslik: 'Proses panosu', yol: '/proses', simge: 'grid', islem: 'proses.oku' },
       { anahtar: 'on-rota', baslik: 'Ön rota', yol: '/proses/on-rota', simge: 'box', islem: 'proses.oku' },
       { anahtar: 'pfmea', baslik: 'PFMEA', yol: '/proses/pfmea', simge: 'alert', islem: 'proses.oku' },
+      // 4181 b: kontrol planı PFMEA'dan çıkar, PFMEA'nın yanında; ekran ve kaydı Kalite Merkezi'nde, görmek onun okumasını da ister (sayfa söyler).
+      { anahtar: 'kontrol-plani', baslik: 'Kontrol planı', yol: '/proses/kontrol-plani', simge: 'clipboard-check', islem: 'proses.oku' },
       { anahtar: 'nc', baslik: 'NC/CAM', yol: '/proses/nc', simge: 'list', islem: 'proses.oku' },
       // 3957: parça SOP'si; malzeme kartının Üretim sekmesinden de açılır.
       { anahtar: 'sop', baslik: "Parça SOP'si", yol: '/proses/sop', simge: 'book', islem: 'proses.oku' },

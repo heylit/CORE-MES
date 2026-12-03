@@ -7,7 +7,7 @@ import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { tekrarKorumaliGonder, yeniIstekKimligi } from '../../ortak/veri/istek-kimligi.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { AP, kontrolPlaniAdaylari, yayinKapisi } from './pfmea.ts';
-import { PFMEA_YAZDIR_YOLU } from './yollar.ts';
+import { KONTROL_PLANI_YOLU, PFMEA_YAZDIR_YOLU } from './yollar.ts';
 
 type Pfmea = NonNullable<PfmeaCevabi['pfmea']>;
 
@@ -88,7 +88,7 @@ export function PfmeaSonuc({ no, veri, pfmea, yazabilir }: { no: number; veri: P
 
       <section aria-labelledby="pf-kp">
         <h4 id="pf-kp">Kontrol planı adayları</h4>
-        <p className="tc-proses-not">Özel karakteristiğe bağlı ya da Yüksek öncelikli zincirler kontrol planında karşılık ister. Kontrol planı Kalite Merkezi'nde yazılır.</p>
+        <p className="tc-proses-not">Özel karakteristiğe bağlı ya da Yüksek öncelikli zincirler kontrol planında karşılık ister. Kontrol planı Proses › Kontrol planı sayfasında yazılır.</p>
         {adaylar.length === 0 ? <p className="tc-proses-not">Aday zincir yok.</p> : (
           <ul className="tc-proses-pf-adaylar">
             {adaylar.map(({ satir: s, neden }) => (
@@ -101,8 +101,8 @@ export function PfmeaSonuc({ no, veri, pfmea, yazabilir }: { no: number; veri: P
           </ul>
         )}
         {adaylar.length > 0 && (
-          <Link className="tc-dugme tc-dugme-ikincil tc-dugme-normal" to={`/kalite-merkezi/resimler?parca=${String(no)}`}>
-            <Simge ad="chev-right" />Kalite Merkezi'nde aç
+          <Link className="tc-dugme tc-dugme-ikincil tc-dugme-normal" to={`${KONTROL_PLANI_YOLU}?malzemeNo=${String(no)}`}>
+            <Simge ad="chev-right" />Kontrol planını aç
           </Link>
         )}
       </section>

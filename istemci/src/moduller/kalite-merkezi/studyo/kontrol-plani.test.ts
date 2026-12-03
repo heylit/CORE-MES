@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { KmNumunePlani, KmPfmeaKaynagi, KmPfmeaZinciri, KmResim } from '#paylasilan/sozlesme/kalite-merkezi-studyo.ts';
-import { kontrolGovdesi, kontrolPlaniKur, kontrolTaslagiDegisti, kontrolTaslagiKur, pfmeaPlaniKur, prosesGovdesi, prosesTaslagi, prosesZincirleri } from './kontrol-plani.ts';
+import {
+  kontrolGovdesi, kontrolPlaniKur, kontrolTaslagiDegisti, kontrolTaslagiKur, pfmeaPlaniKur, pfmeaSirasi, planOpNo, prosesGovdesi, prosesTaslagi, prosesZincirleri, type PlanSatiri,
+} from './kontrol-plani.ts';
 
 // Uydurma deneme verisi: üç balon; grup A (1, 3) Op 10'a bağlı; Op 10 numune planı ilk parça kalite (hepsi) ve her 50 operatör (kritik).
 const balon = (no: number, o: Partial<KmResim['balonlar'][number]> = {}) => ({
@@ -121,5 +123,32 @@ describe('Kontrol planı PFMEA bağı (3970 a)', () => {
     expect(kontrolTaslagiDegisti(yeni, taslak)).toBe(false);
     expect(kontrolGovdesi(yeni, { ...taslak, proses: [] }).prosesKarakteristikleri).toEqual([]);
     expect(kontrolTaslagiDegisti(yeni, { ...taslak, proses: [] })).toBe(true);
+  });
+});
+
+describe('4181 b: PFMEA sırası', () => {
+  const satir = (anahtar: string, o: Partial<PlanSatiri>): PlanSatiri => ({
+    anahtar, cesit: 'urun', urun: null, proses: null, zincir: null, pfmeaYontemi: null, oncelik: null, zincirler: [], pfmeadaYok: false, eksik: null, ...o,
+  });
+  const zc = (zincirNo: number, opNo: number | null) => ({ zincirNo, opNo, balonNo: null, hataTuru: 'ORN', etki: null, siddet: null, neden: null, onleme: null, tespit: null, oncelik: null });
+  const pf = { surum: 1, yayinliRevizyon: null, zincirler: [zc(1, 20), zc(2, 10), zc(3, 10), zc(4, null)] };
+  it('operasyon, sonra zincir; operasyonu bilinmeyen sonda: önce zincirli, en son PFMEA\'da olmayan', () => {
+    const plan = [
+      satir('a', { zincirler: [1] }), satir('b', {}), satir('c', { zincirler: [3] }),
+      satir('d', { cesit: 'proses', proses: { opNo: 10, karakteristik: 'ORN', spesifikasyon: null, olcum: null, numune: null, siklik: null, tepki: null, zincirNo: null } }),
+      satir('e', { zincirler: [2] }), satir('f', { zincirler: [4] }),
+    ];
+    expect(pfmeaSirasi(plan, pf).map((s) => s.anahtar)).toEqual(['e', 'c', 'd', 'a', 'f', 'b']);
+    expect(planOpNo(plan[0]!, pf)).toBe(20);
+    expect(planOpNo(plan[1]!, pf)).toBeNull();
+  });
+  it('ürün satırı bağlı zincirlerin en küçük operasyonunda; eksik satır kendi zincirinin operasyonunda', () => {
+    expect(planOpNo(satir('u', { zincirler: [1, 2] }), pf)).toBe(10);
+    expect(planOpNo(satir('u', { zincirler: [2, 1] }), pf)).toBe(10);
+    expect(planOpNo(satir('e', { cesit: 'eksik', zincir: zc(9, 30), zincirler: [9] }), null)).toBe(30);
+  });
+  it('PFMEA yoksa sıra değişmez', () => {
+    const plan = [satir('a', { zincirler: [1] }), satir('b', {})];
+    expect(pfmeaSirasi(plan, null).map((s) => s.anahtar)).toEqual(['a', 'b']);
   });
 });

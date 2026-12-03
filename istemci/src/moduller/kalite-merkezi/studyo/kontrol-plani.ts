@@ -154,3 +154,19 @@ export const kontrolGovdesi = (resim: KmResim, t: KontrolTaslagi): KmKontrolTabl
 });
 export const kontrolTaslagiDegisti = (resim: KmResim, t: KontrolTaslagi): boolean =>
   JSON.stringify(kontrolGovdesi(resim, kontrolTaslagiKur(resim))) !== JSON.stringify(kontrolGovdesi(resim, t));
+
+// 4181 b: Proses'teki kontrol planı satırları PFMEA sırasıyla dizer: operasyon, sonra zincir numarası. Ürün satırının operasyonu bağlı
+// zincirlerinden (en küçük op), proses satırınınki kendi operasyonundan, eksik satırınki zincirinden gelir. PFMEA'da karşılığı olmayan
+// satır (zincirsiz balon) en sona düşer; operasyonsuz zincirli satır ondan önce, zincir sırasıyla. Eşitlikte bugünkü sıra korunur.
+export function planOpNo(s: PlanSatiri, pfmea: KmPfmeaKaynagi | null): number | null {
+  if (s.proses) return s.proses.opNo;
+  if (s.zincir) return s.zincir.opNo;
+  const oplar = (pfmea?.zincirler ?? []).filter((z) => s.zincirler.includes(z.zincirNo) && z.opNo !== null).map((z) => z.opNo as number);
+  return oplar.length > 0 ? Math.min(...oplar) : null;
+}
+
+export function pfmeaSirasi(plan: readonly PlanSatiri[], pfmea: KmPfmeaKaynagi | null): PlanSatiri[] {
+  const SON = Number.MAX_SAFE_INTEGER;
+  const anahtar = plan.map((s, i) => ({ s, i, op: planOpNo(s, pfmea) ?? SON, z: s.zincirler.length > 0 ? Math.min(...s.zincirler) : SON }));
+  return anahtar.sort((a, b) => a.op - b.op || a.z - b.z || a.i - b.i).map((x) => x.s);
+}
