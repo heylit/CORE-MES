@@ -6,11 +6,13 @@ import { IsCercevesi } from './IsCercevesi.tsx';
 import { hataIletisi } from '../../../ortak/veri/api.ts';
 import { operasyonMetni, type RotaOperasyonu } from './gruplar.ts';
 import {
-  ASAMALAR, ONCELIK_ADI, asamaAdi, kontrolGovdesi, kontrolPlaniKur, kontrolTaslagiDegisti, kontrolTaslagiKur, pfmeaPlaniKur, prosesTaslagi, prosesZincirleri,
+  ASAMALAR, ONCELIK_ADI, asamaAdi, kontrolGovdesi, kontrolPlaniKur, kontrolTaslagiDegisti, kontrolTaslagiKur, pfmeaPlaniKur, pfmeaSirasi, planOpNo, prosesTaslagi,
+  prosesZincirleri,
   type KontrolSatiri, type KontrolTaslagi, type PfmeaOnceligi, type PlanSatiri, type ProsesTaslagi,
 } from './kontrol-plani.ts';
 import { useKontrolPlaniniYayinla, useKontrolTablosunuYaz, useParcaPfmeasi } from './veri.ts';
 import { tarihSaatMetni } from '../../../ortak/veri/zaman-metni.ts';
+import './studyo.css';
 
 // Kontrol planı (3848-3, APQP alt aracı): balon, grup ataması, matris ve numune planından AIAG biçimli tablo. Burada yazılan yalnız
 // aşama (prototip, ön seri, seri) ve balon başına tepki planıdır; kalite onayı olan yazar. Yazdır yalnız tabloyu basar.
@@ -44,8 +46,11 @@ function numuneMetinleri(s: PlanSatiri): string[] {
 }
 const tepkiMetni = (s: PlanSatiri): string | null => s.urun?.tepki ?? s.proses?.tepki ?? null;
 
-export function KontrolPlani({ acik, kapat, gomulu = false, resim, rota, planlar, duzenler }: {
+// 4181 b: Proses sayfası aynı planı PFMEA sırasıyla (sira="pfmea") ve PFMEA yapısındaki makineyle (makineler: op no -> ad) gösterir;
+// yazma ve yayın aynı uçlarla buradan yapılır, kayıt Kalite Merkezi'nde kalır.
+export function KontrolPlani({ acik, kapat, gomulu = false, resim, rota, planlar, duzenler, sira = 'balon', makineler }: {
   acik: boolean; kapat: () => void; gomulu?: boolean; resim: KmResim; rota: readonly RotaOperasyonu[]; planlar: readonly KmNumunePlani[]; duzenler: boolean;
+  sira?: 'balon' | 'pfmea'; makineler?: ReadonlyMap<number, string>;
 }) {
   const { bildir } = useBildirim();
   const yaz = useKontrolTablosunuYaz();
@@ -53,7 +58,10 @@ export function KontrolPlani({ acik, kapat, gomulu = false, resim, rota, planlar
   const satirlar = useMemo(() => kontrolPlaniKur(resim, rota, planlar), [resim, rota, planlar]);
   const pfmeaSorgusu = useParcaPfmeasi(resim.malzemeNo);
   const pfmea = pfmeaSorgusu.data?.pfmea ?? null;
-  const plan = useMemo(() => pfmeaPlaniKur(satirlar, resim.prosesKarakteristikleri ?? [], pfmea), [satirlar, resim.prosesKarakteristikleri, pfmea]);
+  const plan = useMemo(() => {
+    const p = pfmeaPlaniKur(satirlar, resim.prosesKarakteristikleri ?? [], pfmea);
+    return sira === 'pfmea' ? pfmeaSirasi(p, pfmea) : p;
+  }, [satirlar, resim.prosesKarakteristikleri, pfmea, sira]);
   const eksikSayisi = plan.filter((s) => s.eksik !== null).length;
   const [taslak, taslakYaz] = useState<KontrolTaslagi | null>(null);
   const duzenlenebilir = duzenler && resim.eski !== true;
@@ -80,6 +88,14 @@ export function KontrolPlani({ acik, kapat, gomulu = false, resim, rota, planlar
       anahtar: 'no', baslik: 'Karakteristik', sabit: 'sol', kartTamSatir: true, csv: karakteristikMetni,
       hucre: (s) => (s.urun ? karakteristikMetni(s) : <>{karakteristikMetni(s)} <Rozet ton={s.cesit === 'eksik' ? 'uyari' : 'bilgi'}>{s.cesit === 'eksik' ? 'PFMEA' : 'Proses'}</Rozet></>),
     },
+    ...(sira === 'pfmea' ? [{
+      anahtar: 'op', baslik: 'Operasyon', kartta: true, csv: (s: PlanSatiri) => opMetni(rota, planOpNo(s, pfmea)) ?? '',
+      hucre: (s: PlanSatiri) => opMetni(rota, planOpNo(s, pfmea)) ?? <Rozet ton="pasif">PFMEA'da yok</Rozet>,
+    }] : []),
+    ...(makineler ? [{
+      anahtar: 'makine', baslik: 'Makine', kartta: true, csv: (s: PlanSatiri) => { const o = planOpNo(s, pfmea); return o === null ? '' : makineler.get(o) ?? ''; },
+      hucre: (s: PlanSatiri) => { const o = planOpNo(s, pfmea); return (o === null ? undefined : makineler.get(o)) ?? '—'; },
+    }] : []),
     { anahtar: 'sinif', baslik: 'Sınıf', kartta: true, hucre: (s) => (s.urun ? sinifRozeti(s.urun) : '—'), csv: (s) => s.urun?.sinif ?? '' },
     ...(pfmeaVar ? [{
       anahtar: 'pfmea', baslik: 'Kontrol yöntemi (PFMEA)', kartta: true, kartTamSatir: true, csv: (s: PlanSatiri) => s.pfmeaYontemi ?? '',

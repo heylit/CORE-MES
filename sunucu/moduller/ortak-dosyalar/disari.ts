@@ -22,3 +22,5 @@ export type { AyniDosyaKaynagi } from './ayni-dosya.ts';
 // 3571 (ADR 0030 seçici eki): başka modülün seçicisi kişinin kendi düzeyiyle okur; yetki açılmaz, görünmeyen null döner.
 export { kisininGorebildigiDosya, kisininKayitKlasoruDosyalari, kisininKlasorDosyalari, kisininSecebildigiKlasorler } from './secici.ts';
 export type { KayitKlasoruDosyasi, SecilebilirDosya, SecilebilirKlasor, SecilenOrtakDosya } from './secici.ts';
+// 4179 a: dosya alanının kayıt bağı genel aramanın modül kaynaklarıyla doğrulanır; kaynaklar kablolama.ts'te bağlanır.
+export { kayitBagiKaynaklariKaydet } from './belge-turleri.ts';

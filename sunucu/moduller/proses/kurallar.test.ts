@@ -3,7 +3,7 @@ import { describe, test } from 'node:test';
 import { PROSES_HALKALARI } from '#paylasilan/sozlesme/proses.ts';
 import {
   akisSayilari, ayniRevizyon, cizimHalkasi, gecerliProgramlar, ilkParcaHalkasi, kontrolHalkasi, ncHalkalari, operasyonlar, planKarakteristigi, plansizOperasyonlar,
-  ncOnayReddi, ncYazimDurumu, revizyonKoduGecerliMi, revizyonListesi, revizyonSec, rotaHalkasi, zincir, zincirNolariVer, onRotaIstasyonu, onRotaOzeti, agacReddi, agacSirasi, aktarimGirdisi, aktarimReddi,
+  ncOnayReddi, ncYazimDurumu, revizyonKoduGecerliMi, revizyonListesi, revizyonSec, rotaHalkasi, zincir, zincirNolariVer, onRotaIstasyonu, onRotaNcGerekir, onRotaOzeti, agacReddi, agacSirasi, aktarimGirdisi, aktarimReddi,
 } from './kurallar.ts';
 
 describe('proses: halka durumları (3290)', () => {
@@ -158,15 +158,31 @@ describe('Zincir numarası (3966)', () => {
 });
 
 describe('proses: ön rota matrisi (3958-4 a)', () => {
-  const op = { disIslem: null, disTur: null, standart: null, makineler: [], aparat: null, takim: null, olcumAleti: null, ayarDk: null, birimDk: null, onayliNc: null } as const;
+  const op = { disIslem: null, disTur: null, standart: null, makineler: [], aparat: null, takim: null, olcumAleti: null, ayarDk: null, birimDk: null, ncGerekir: true, onayliNc: null } as const;
   test('yeni NC: kartlı parçada onaylı programı olmayan iç operasyonlar; dış operasyon sayılmaz; süre yoksa toplam null', () => {
     const o = onRotaOzeti([
       { ...op, opNo: 10, sinif: 'torna', onayliNc: true },
       { ...op, opNo: 20, sinif: 'bes-eksen', onayliNc: false },
-      { ...op, opNo: 30, sinif: 'dis', disIslem: 'Isıl işlem', disTur: 'isil-islem' },
+      { ...op, opNo: 30, sinif: 'dis', disIslem: 'Isıl işlem', disTur: 'isil-islem', ncGerekir: false },
     ], true);
     assert.deepEqual([o.yeniNc, o.besEksen, o.dis.islemler, o.isilIslem, o.yuzeyKaplama, o.ayarDk, o.birimDk, o.sureEksik], [1, 1, ['Isıl işlem'], ['Isıl işlem'], [], null, null, 3]);
     assert.equal(onRotaOzeti([{ ...op, opNo: 10, sinif: 'torna' }], false).yeniNc, null);
+  });
+  test('NC yalnız talaşlı imalatta (4183): kaynak, boya, kalite gibi iç operasyon yeni NC saymaz; tipsiz satırda talaşlı sınıf', () => {
+    const o = onRotaOzeti([
+      { ...op, opNo: 10, sinif: 'torna', onayliNc: false },
+      { ...op, opNo: 20, sinif: 'diger', ncGerekir: false },
+      { ...op, opNo: 30, sinif: 'olcum', ncGerekir: false },
+    ], true);
+    assert.equal(o.yeniNc, 1);
+    assert.deepEqual(
+      [onRotaNcGerekir('diger', 'TAL'), onRotaNcGerekir('torna', 'KYN'), onRotaNcGerekir('dis', 'TAL'), onRotaNcGerekir('freze', null), onRotaNcGerekir('olcum', null), onRotaNcGerekir('capak', null)],
+      [true, false, false, true, false, false],
+    );
+    assert.deepEqual(
+      (['torna', 'freze', 'bes-eksen', 'taslama', 'diger', 'dis'] as const).map((s) => onRotaNcGerekir(s, null)),
+      [true, true, true, true, false, false],
+    );
   });
   test('süreler kuruş hassasiyetiyle toplanır', () => {
     const o = onRotaOzeti([{ ...op, opNo: 10, sinif: 'torna', ayarDk: '0.10', birimDk: '0.20' }, { ...op, opNo: 20, sinif: 'freze', ayarDk: '0.20', birimDk: '0.10' }], false);

@@ -32,6 +32,20 @@ export const ILETILER = {
   silmeKendiIstegi: 'Kendi silme isteğinizi onaylayamazsınız; başka bir Yönetir kişi onaylar.',
   silmeGeriCekmeKendi: 'Silme isteğini yalnız açan kişi geri çeker.',
   silmeIstegiEski: 'Dosya istekten sonra değişti; istek geçersiz, yeniden isteyin.',
+  belgeTuruYok: 'Belge türü bulunamadı.',
+  belgeTuruKapali: 'Bu belge türü kapatılmış; başka bir tür seçin.',
+  bilgiAlaniYok: 'Alan bulunamadı.',
+  alanTurdeYok: 'Bu alan seçilen belge türünde yok.',
+  turSizAlan: 'Belge türü seçilmeden alan yazılmaz.',
+  zorunluAlan: 'Zorunlu alan boş bırakılamaz.',
+  listeDisi: 'Değer bu alanın seçeneklerinden biri olmalı.',
+  kayitAlaniDegil: 'Bu alan kayıttan seçilmez; elle yazın.',
+  kayitTuruUyusmuyor: 'Seçilen kayıt bu alanın kayıt türünden değil.',
+  kayitBulunamadi: 'Seçilen kayıt bulunamadı ya da onu görme yetkiniz yok.',
+  belgeTuruAdiVar: 'Aynı adlı bir belge türü var.',
+  bilgiAlaniAdiVar: 'Aynı adlı bir alan var.',
+  kapaliAlan: 'Kapatılmış alan türe eklenemez.',
+  alanTuruDegismez: 'Kullanılan alanın türü değiştirilemez; yeni alan açın.',
 } as const;
 
 // OD-30 (3443 a, 1): müşteri yalnız müşteri ya da ikisi türündeki firmadır; proje varsa firması seçilen müşteriyle aynıdır.
@@ -341,4 +355,37 @@ export function ayniDosyaKlasorYeri(r: { klasorId: number; ad: string; sira: num
     yol: `/ortak-dosyalar?klasor=${String(r.klasorId)}`,
     durum: r.son ? 'Son sürüm' : 'Eski sürüm',
   };
+}
+
+
+// 4179 a: dosyanın alan değerleri seçilen türe göre denetlenir. Saf: tür ve alan tanımı çağırandan gelir. Türün sormadığı alan
+// yazılmaz, zorunlu alan boş kalmaz, liste alanı yalnız seçeneğini, kayıt alanı yalnız kendi türündeki kaydı alır (kayıt alanına elle
+// de yazılır). Hata, ILETILER anahtarı ve alanın kimliğidir.
+export interface TurTanimi { etkin: boolean; alanlar: readonly { alanId: number; zorunlu: boolean }[] }
+export interface AlanTanimi { id: number; tur: 'metin' | 'kayit' | 'liste'; kayitTuru: string | null; secenekler: readonly string[] }
+export interface DegerGirdisi { alanId: number; metin?: string | undefined; kayitTuru?: string | undefined }
+export type BilgiReddi = { neden: 'belgeTuruKapali' | 'turSizAlan' } | { neden: 'alanTurdeYok' | 'bilgiAlaniYok' | 'zorunluAlan' | 'listeDisi' | 'kayitAlaniDegil' | 'kayitTuruUyusmuyor'; alanId: number };
+export function bilgiReddi(tur: TurTanimi | null, oncekiTurId: number | null, turId: number | null, alanlar: ReadonlyMap<number, AlanTanimi>, degerler: readonly DegerGirdisi[]): BilgiReddi | null {
+  if (tur === null) return degerler.length > 0 ? { neden: 'turSizAlan' } : null;
+  // Kapatılan tür yeni dosyaya verilmez; zaten o türdeki dosyanın alanları yine düzenlenir.
+  if (!tur.etkin && oncekiTurId !== turId) return { neden: 'belgeTuruKapali' };
+  const turAlanlari = new Map(tur.alanlar.map((a) => [a.alanId, a]));
+  for (const d of degerler) {
+    if (!turAlanlari.has(d.alanId)) return { neden: 'alanTurdeYok', alanId: d.alanId };
+    const a = alanlar.get(d.alanId);
+    if (a === undefined) return { neden: 'bilgiAlaniYok', alanId: d.alanId };
+    if (d.kayitTuru !== undefined && a.tur !== 'kayit') return { neden: 'kayitAlaniDegil', alanId: d.alanId };
+    if (d.kayitTuru !== undefined && d.kayitTuru !== a.kayitTuru) return { neden: 'kayitTuruUyusmuyor', alanId: d.alanId };
+    if (a.tur === 'liste' && d.metin !== undefined && !a.secenekler.includes(d.metin)) return { neden: 'listeDisi', alanId: d.alanId };
+  }
+  const dolu = new Set(degerler.map((d) => d.alanId));
+  const eksik = tur.alanlar.find((a) => a.zorunlu && !dolu.has(a.alanId));
+  return eksik === undefined ? null : { neden: 'zorunluAlan', alanId: eksik.alanId };
+}
+
+// Genel aramanın anahtarı "tur#kayit" biçimindedir (sunucu/cekirdek/kayit-aramasi.ts satirlariSuz).
+export function aramaAnahtariniAyir(anahtar: string): { tur: string; kayit: string } | null {
+  const i = anahtar.indexOf('#');
+  if (i <= 0 || i === anahtar.length - 1) return null;
+  return { tur: anahtar.slice(0, i), kayit: anahtar.slice(i + 1) };
 }

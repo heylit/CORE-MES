@@ -59,7 +59,7 @@ function OperasyonSatiri({ op, dugum, programlar, bagsizlar, yazabilir, ekle, du
         <span>{ad}</span>
         <Rozet ton="pasif" gorunum="cizgi">{SINIF_ADI[op.sinif]}</Rozet>
         <span className="tc-proses-nc-eylem">
-          {dis ? <Rozet ton="pasif" gorunum="cizgi">Program gerekmez</Rozet>
+          {!op.ncGerekir && programlar.length === 0 ? <Rozet ton="pasif" gorunum="cizgi">Program gerekmez</Rozet>
             : programlar.length === 0 ? <Rozet ton="uyari" gorunum="cizgi">Program yok</Rozet>
             : <Rozet ton="tamam" gorunum="cizgi">{programlar.length} program</Rozet>}
         </span>
@@ -83,7 +83,7 @@ function OperasyonSatiri({ op, dugum, programlar, bagsizlar, yazabilir, ekle, du
           <small>{p.makine?.kod ?? 'Tezgâh yok'}{p.ad !== programAdi(p) ? ` · ${p.ad}` : ''}</small>
         </div>
       ))}
-      {!dis && yazabilir && acik && (
+      {op.ncGerekir && yazabilir && acik && (
         <div className="tc-proses-nc-sec">
           {bagsizlar.length > 0 && (
             <Secim etiket={`OP ${String(op.opNo)} için kütüphaneden seç`} value={secim} bosSecenek="Kütüphaneden program seç"

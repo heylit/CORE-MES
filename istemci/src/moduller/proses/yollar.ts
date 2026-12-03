@@ -4,6 +4,8 @@ export const PARCA_DOSYASI_YOLU = '/proses/parca';
 export const PFMEA_YOLU = '/proses/pfmea';
 // Yayınlanmış PFMEA revizyonunun yazdırılabilir görünümü (3923-4); ikinci menüde PFMEA maddesi etkin kalır.
 export const PFMEA_YAZDIR_YOLU = '/proses/pfmea/yazdir';
+// Kontrol planı (4181 b): PFMEA sırasıyla; kayıt Kalite Merkezi'nde.
+export const KONTROL_PLANI_YOLU = '/proses/kontrol-plani';
 export const NC_YOLU = '/proses/nc';
 export const ON_ROTA_YOLU = '/proses/on-rota';
 // Parça SOP'si (3957): operasyonlar ve talimatları; malzeme kartının Üretim sekmesinden de açılır.

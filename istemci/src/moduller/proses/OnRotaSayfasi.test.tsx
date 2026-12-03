@@ -35,9 +35,9 @@ const AYRINTI: OnRotaCevabi = {
     ...baslik(10, 'ORN gövde'),
     operasyonlar: [
       { opNo: 10, sinif: 'torna', operasyonTipi: null, tanim: 'Kaba torna', disIslem: null, disTur: null, standart: null, istasyon: { id: 1, kod: 'ORN-TRN', ad: 'Torna' },
-        makineler: [{ id: 3, kod: 'ORN-T1' }], aparat: 'mevcut', takim: 'mevcut', takimNotu: null, olcumAleti: null, ayarDk: '30', birimDk: '8', onayliNc: null },
+        makineler: [{ id: 3, kod: 'ORN-T1' }], aparat: 'mevcut', takim: 'mevcut', takimNotu: null, olcumAleti: null, ayarDk: '30', birimDk: '8', ncGerekir: true, onayliNc: null },
       { opNo: 30, sinif: 'dis', operasyonTipi: null, tanim: null, disIslem: 'Sertleştirme', disTur: 'isil-islem', standart: 'ORN-STD-1', istasyon: null,
-        makineler: [], aparat: null, takim: null, takimNotu: null, olcumAleti: null, ayarDk: null, birimDk: null, onayliNc: null },
+        makineler: [], aparat: null, takim: null, takimNotu: null, olcumAleti: null, ayarDk: null, birimDk: null, ncGerekir: false, onayliNc: null },
     ],
   },
 };

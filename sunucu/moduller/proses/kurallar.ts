@@ -432,8 +432,19 @@ export interface OnRotaOperasyonKaydi {
   olcumAleti: OnRotaOlcumAleti | null;
   ayarDk: string | null;
   birimDk: string | null;
-  // Kartı olan parçada bu OP için onaylı NC programı var mı; kartsız parçada null.
+  // Operasyon NC programı ister mi (onRotaNcGerekir); istemeyen operasyon "yeni NC" saymaz.
+  ncGerekir: boolean;
+  // Kartı olan parçada bu OP için onaylı NC programı var mı; kartsız parçada ve NC gerekmeyen operasyonda null.
   onayliNc: boolean | null;
+}
+
+const TALASLI_SINIFLAR: ReadonlySet<OnRotaSinifi> = new Set(['torna', 'freze', 'bes-eksen', 'taslama']);
+
+// Ön rota bütün operasyon türlerini taşır (kaynak, boya, montaj, kalite...); NC programı yalnız talaşlı imalatta olur (4183).
+// Operasyon tipi seçilmişse tipin grubu karar verir; tipsiz eski satırda talaşlı sınıf.
+export function onRotaNcGerekir(sinif: OnRotaSinifi, tipGrubu: string | null): boolean {
+  if (sinif === 'dis') return false;
+  return tipGrubu === null ? TALASLI_SINIFLAR.has(sinif) : tipGrubu === 'TAL';
 }
 
 // Ondalık metinler kuruş hassasiyetiyle toplanır (numeric(10,2)); kayan nokta artığı metne geçmez.
@@ -462,7 +473,7 @@ export function onRotaOzeti(operasyonlar: readonly OnRotaOperasyonKaydi[], kartl
     yuzeyKaplama: benzersiz(dis.filter((o) => o.disTur === 'yuzey-kaplama').map((o) => o.disIslem)),
     yeniAparat: ic.filter((o) => o.aparat === 'yeni').length,
     yeniTakim: ic.filter((o) => o.takim === 'yeni').length,
-    yeniNc: kartli ? ic.filter((o) => o.onayliNc !== true).length : null,
+    yeniNc: kartli ? ic.filter((o) => o.ncGerekir && o.onayliNc !== true).length : null,
     olcumAleti: say((o) => o.olcumAleti === 'gerekli'),
     bilinmiyor: operasyonlar.reduce((t, o) => t + [o.aparat, o.takim, o.olcumAleti].filter((x) => x === 'bilinmiyor').length, 0),
     ayarDk: ondalikTopla(operasyonlar.flatMap((o) => (o.ayarDk === null ? [] : [o.ayarDk]))),

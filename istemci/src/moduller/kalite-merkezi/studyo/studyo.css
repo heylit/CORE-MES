@@ -248,3 +248,6 @@
   .km-st:has(> .km-st-is) { min-height: var(--pencere-genis); }
   .km-st-is-panel { padding: var(--b-2); }
 }
+/* 4181 b: Proses > Kontrol planı sayfası (parça seçimi üstte, plan altta). */
+.km-st-pkp { display: flex; flex-direction: column; gap: var(--b-4); min-inline-size: 0; }
+.km-st-pkp-secim { max-inline-size: calc(var(--b-6) * 12); }

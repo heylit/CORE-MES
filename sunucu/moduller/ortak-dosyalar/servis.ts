@@ -8,7 +8,7 @@ import type { Kullanici } from '#cekirdek/yetki.ts';
 import { islemVarMi } from '#cekirdek/yetki.ts';
 import { SON_EKLENEN_SINIRI } from '#paylasilan/sozlesme/ortak-dosyalar.ts';
 import type {
-  DosyaListesiCevabi, DosyalarCevabi, GecmisCevabi, KaynakTuru, Klasor, KlasorDuzeyi, KlasorlerCevabi, OrtakDosya, SurumlerCevabi, VerilenDuzey, YetkiCevabi,
+  BilgiGirdisi, DosyaListesiCevabi, DosyalarCevabi, GecmisCevabi, KaynakTuru, Klasor, KlasorDuzeyi, KlasorlerCevabi, OrtakDosya, SurumlerCevabi, VerilenDuzey, YetkiCevabi,
 } from '#paylasilan/sozlesme/ortak-dosyalar.ts';
 import { DOSYA_SINIRI, denetimSatiri, dosyaTutamagi } from '../dosya/disari.ts';
 import { kisiAdlari, kisininRolleri, rollerVeBayraklari } from '../kisiler/disari.ts';
@@ -16,6 +16,7 @@ import {
   FIYATLI_FORMLAR_ISLEMI, FIYATLI_FORMLAR_KAYNAGI, ILETILER, ORTAK_DOSYA_TURLERI, adAnahtari, adOneki, arsivdeMi, duzeyCoz, enAzMi, fiyatliFormlarDuzeyi, gorunurMu,
   formAgacindaMi, formSablonlariDuzeyi, kayitSecimiCoz, uzantiUyarMi, yetkiKaynagi,
 } from './kurallar.ts';
+import { bilgiHazirla, bilgileriKur } from './belge-turleri.ts';
 import { adlariOku, kayitKimlikleri, secimDogrula } from './musteri-proje.ts';
 import type { KlasorDugumu } from './kurallar.ts';
 import * as s from './sorgular.ts';
@@ -94,6 +95,7 @@ async function dosyalariKur(db: Db, g: Gorunum, satirlar: s.DosyaSatiri[]): Prom
   const istekler = new Map((await s.acikIstekler(db, satirlar.map((d) => d.id))).map((i) => [i.dosyaId, i]));
   const adlar = await kisiAdlari(db, [...satirlar.map((d) => d.yukleyenId), ...[...istekler.values()].map((i) => i.isteyenId)]);
   const kayit = await adlariOku(db, satirlar);
+  const bilgi = await bilgileriKur(db, satirlar);
   return satirlar.map((d) => {
     const i = istekler.get(d.id);
     return {
@@ -101,6 +103,7 @@ async function dosyalariKur(db: Db, g: Gorunum, satirlar: s.DosyaSatiri[]): Prom
       yukleyenAd: adlar.get(d.yukleyenId) ?? null, zaman: d.zaman, arsiv: d.arsiv, surum: d.surum,
       firma: kayit.firma(d.firmaId), proje: kayit.proje(d.projeId),
       silmeIstegi: i === undefined ? null : { isteyenAd: adlar.get(i.isteyenId) ?? null, zaman: i.zaman, kendi: i.isteyenId === g.kisiId },
+      belgeTuru: bilgi.tur(d.belgeTuruId), bilgiler: bilgi.bilgiler(d.id),
     };
   });
 }
@@ -228,7 +231,7 @@ export async function klasorAc(db: Db, kullanici: Kullanici, ustId: number | nul
 async function dosyaYaz(
   db: Db, kullanici: Kullanici, klasorId: number, girdi: { ad: string; ozet: string },
   secimBul: () => Promise<{ firmaId: number | null; projeId: number | null }>, denetimEki: (satirlar: readonly DenetimSecimi[]) => void,
-): Promise<{ dosyaId: number; surumSirasi: number }> {
+): Promise<{ dosyaId: number; surumSirasi: number; yeni: boolean }> {
   const ad = girdi.ad.trim();
   const anahtar = adAnahtari(ad);
   const var_ = await s.etkinDosyaKilitle(db, klasorId, anahtar);
@@ -242,21 +245,26 @@ async function dosyaYaz(
   await s.surumBoyutuYaz(db, sira.id, bag.boyut);
   if (var_ !== null) await s.dosyaSurumunuArtir(db, dosyaId);
   denetimEki([{ ...denetimSatiri('bagla', { ...bag }), dosyaId, surumSirasi: sira.sira }]);
-  return { dosyaId, surumSirasi: sira.sira };
+  return { dosyaId, surumSirasi: sira.sira, yeni: var_ === null };
 }
 
 export async function yukle(
   db: Db, kullanici: Kullanici, klasorId: number,
-  girdi: { ad: string; ozet: string; firmaId?: number | null | undefined; projeId?: number | null | undefined },
+  girdi: { ad: string; ozet: string; firmaId?: number | null | undefined; projeId?: number | null | undefined; bilgi?: BilgiGirdisi | undefined },
   denetimEki: (satirlar: readonly DenetimSecimi[]) => void,
 ): Promise<OrtakDosya> {
   const g = await gorunumKur(db, kullanici);
   klasorIste(g, klasorId, 'ekler');
   await s.klasorKilitle(db, klasorId);
-  const { dosyaId } = await dosyaYaz(db, kullanici, klasorId, girdi, async () => {
+  const { dosyaId, yeni } = await dosyaYaz(db, kullanici, klasorId, girdi, async () => {
     const kayitli = kayitSecimiCoz(klasorZinciri(g, klasorId));
     return kayitli === null ? secimDogrula(db, { firmaId: girdi.firmaId ?? null, projeId: girdi.projeId ?? null }) : kayitKimlikleri(db, kayitli);
   }, denetimEki);
+  // Belge türü ve alanlar yalnız dosya açılırken yazılır (4179 a); yeni sürüm türü değiştirmez.
+  if (yeni && girdi.bilgi !== undefined) {
+    const b = await bilgiHazirla(db, kullanici, null, girdi.bilgi);
+    await s.dosyaBilgisiYaz(db, dosyaId, b.belgeTuruId, b.degerler);
+  }
   const d = await s.dosyaOku(db, klasorId, dosyaId);
   if (d === null) throw new Error(`Yüklenen dosya okunamadı: ${dosyaId}`);
   const [cevap] = await dosyalariKur(db, g, [d]);
@@ -268,12 +276,34 @@ export async function yukle(
 // klasörüne yazar (çağıran klasörü kendi kaynağından bulur); müşteri ve proje yazılmaz. İçerik yine yükleyen kişinin olmalıdır.
 export async function sistemYukle(
   db: Db, kullanici: Kullanici, klasorId: number, girdi: { ad: string; ozet: string }, denetimEki: (satirlar: readonly DenetimSecimi[]) => void,
-): Promise<{ dosyaId: number; surumSirasi: number }> {
+): Promise<{ dosyaId: number; surumSirasi: number; yeni: boolean }> {
   await s.klasorKilitle(db, klasorId);
   return dosyaYaz(db, kullanici, klasorId, girdi, async () => ({ firmaId: null, projeId: null }), denetimEki);
 }
 
 export { dosyalariKur };
+
+// 4179 a: dosyanın belge türü ve alanları; klasörde `ekler` düzeyi gerekir (yükleyebilen bilgisini de yazar). Arşivdeki dosya
+// düzenlenmez. Dosyanın sürümü koşullu artar: iki kişi aynı anda düzenlerse ikincisi eski sürüm alır.
+export async function dosyaBilgisiDuzenle(
+  db: Db, kullanici: Kullanici, klasorId: number, dosyaId: number, surum: number, girdi: BilgiGirdisi,
+): Promise<OrtakDosya> {
+  const g = await gorunumKur(db, kullanici);
+  const d = await dosyaIste(db, g, klasorId, dosyaId, 'ekler');
+  if (d.arsiv) throw bulunamadi(ILETILER.dosyaYok);
+  await surumluGuncelle({
+    guncelle: () => s.dosyaSurumuKosullu(db, d.id, surum),
+    varMi: async () => (await s.dosyaOku(db, klasorId, dosyaId)) !== null,
+    bulunamadiIletisi: ILETILER.dosyaYok,
+  });
+  const b = await bilgiHazirla(db, kullanici, d.belgeTuruId, girdi);
+  await s.dosyaBilgisiYaz(db, d.id, b.belgeTuruId, b.degerler);
+  const yeni = await s.dosyaOku(db, klasorId, dosyaId);
+  if (yeni === null) throw new Error(`Dosya okunamadı: ${dosyaId}`);
+  const [cevap] = await dosyalariKur(db, g, [yeni]);
+  if (cevap === undefined) throw new Error(`Dosya kurulamadı: ${dosyaId}`);
+  return cevap;
+}
 
 export async function arsivDegistir(
   db: Db, kullanici: Kullanici, klasorId: number, dosyaId: number, surum: number, arsive: boolean,

@@ -4,6 +4,7 @@ import {
   type OnRotaTakimi, type OnRotaTeminTipi,
 } from '#paylasilan/sozlesme/proses-on-rota-sabitleri.ts';
 import type { OnRotaOzeti } from '#paylasilan/sozlesme/proses-on-rota.ts';
+import type { OperasyonGrubu } from '#paylasilan/sozlesme/istasyonlar.ts';
 
 // Ön rota (3958) görünen adları; değerler sözleşmedendir.
 export const ON_ROTA_DURUM: Record<OnRotaDurumu, { metin: string; ton: RozetTonu }> = {
@@ -35,3 +36,45 @@ export function sureOzeti(o: OnRotaOzeti): string {
   const metin = `${o.ayarDk === null ? '—' : dk(o.ayarDk)} + ${o.birimDk === null ? '—' : dk(o.birimDk)}/adet dk`;
   return o.sureEksik > 0 ? `${metin} (${String(o.sureEksik)} op eksik)` : metin;
 }
+
+// Ön rota bütün operasyon türlerini taşır (4183): satırı operasyon tipi belirler. Sınıf, tezgâh ve takım yalnız talaşlı imalatta
+// sorulur; diğer tiplerde sınıf tipten çıkar (sunucunun NC kuralı da tip grubuna bakar).
+export const TALASLI_SINIFLAR: readonly OnRotaSinifi[] = ['torna', 'freze', 'bes-eksen', 'taslama', 'diger'];
+const TEZGAH_SINIFI: Readonly<Record<string, OnRotaSinifi>> = {
+  TRN: 'torna', KTR: 'torna', FRZ: 'freze', KFR: 'freze', DLM: 'freze', KLV: 'freze', IMM: 'bes-eksen', TSL: 'taslama', HON: 'taslama',
+};
+export interface TipOzeti { kod: string; grup: OperasyonGrubu }
+
+// Sıra ve adlar sözleşmedeki OPERASYON_GRUP_ADLARI ile aynıdır; istemci sözleşmeyi değer olarak ithal etmez (zod), anahtarları tip denetler.
+export const OPERASYON_GRUP_ADI: Readonly<Record<OperasyonGrubu, string>> = {
+  KES: 'Kesim', SKL: 'Şekillendirme', TAL: 'Talaşlı imalat', KYN: 'Kaynak', ISL: 'Isıl işlem', YZY: 'Yüzey hazırlık', KAP: 'Kaplama',
+  BOY: 'Boya', MRK: 'Markalama', MON: 'Montaj', KAL: 'Kalite kontrol', PAK: 'Paketleme ve sevk', FAS: 'Fason',
+};
+export const OPERASYON_GRUPLARI = Object.keys(OPERASYON_GRUP_ADI) as OperasyonGrubu[];
+
+// Tipsiz eski satırda talaşlılık sınıftan okunur.
+export function talasliMi(tip: TipOzeti | undefined, sinif: OnRotaSinifi): boolean {
+  if (tip !== undefined) return tip.grup === 'TAL';
+  return sinif === 'torna' || sinif === 'freze' || sinif === 'bes-eksen' || sinif === 'taslama';
+}
+
+// Isıl işlem, kaplama ve fason genelde dışarıda yapılır; kullanıcı Yer alanından değiştirir.
+export const disariVarsayilan = (tip: TipOzeti): boolean => tip.grup === 'ISL' || tip.grup === 'KAP' || tip.grup === 'FAS';
+
+export function tiptenSinif(tip: TipOzeti | undefined, disarida: boolean): OnRotaSinifi {
+  if (disarida) return 'dis';
+  if (tip === undefined) return 'diger';
+  if (tip.grup === 'TAL') return TEZGAH_SINIFI[tip.kod] ?? 'diger';
+  if (tip.grup === 'KAL') return 'olcum';
+  if (tip.kod === 'CPK' || tip.kod === 'VBR') return 'capak';
+  return 'diger';
+}
+
+export function tiptenDisTur(tip: TipOzeti | undefined): OnRotaDisTuru {
+  if (tip?.grup === 'ISL') return 'isil-islem';
+  if (tip?.grup === 'KAP' || tip?.grup === 'BOY' || tip?.grup === 'YZY') return 'yuzey-kaplama';
+  return 'diger';
+}
+
+// Kart seçilince parçanın adı karttan gelir; ad ayrıca sorulmaz (4183).
+export const karttanTanim = (k: { kod: string; ad: string }): string => (k.ad.trim() === '' ? k.kod : k.ad.trim()).slice(0, 200);

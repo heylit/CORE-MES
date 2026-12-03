@@ -83,12 +83,13 @@ export interface DosyaSatiri {
   zaman: string;
   firmaId: number | null;
   projeId: number | null;
+  belgeTuruId: number | null;
 }
 
 // Son sürüm yanal birleşimle; boyut bigint'tir, 200 MB tek dosya sınırı sayıya sığar.
 const DOSYA_SECIMI = `SELECT d.id, d.klasor_id AS "klasorId", d.ad, d.arsiv, d.surum, s.sira AS "surumSirasi", s.id AS "surumId", s.ozet,
          s.boyut::int8::float8 AS boyut, s.yukleyen_kisi_id AS "yukleyenId", ${zamanMetni('s.zaman')} AS zaman,
-         d.firma_id AS "firmaId", d.proje_id AS "projeId"
+         d.firma_id AS "firmaId", d.proje_id AS "projeId", d.belge_turu_id AS "belgeTuruId"
     FROM ortak_dosyalar_dosya d
     JOIN LATERAL (SELECT * FROM ortak_dosyalar_surum s WHERE s.dosya_id = d.id ORDER BY s.sira DESC LIMIT 1) s ON true`;
 
@@ -400,4 +401,120 @@ export function ozetliSurumler(db: Db, ozet: string): Promise<{ dosyaId: number;
 // Başka modülün seçicisi (3571): dosya kimliğiyle, klasörü bilinmeden; son sürümüyle.
 export function dosyaIdle(db: Db, dosyaId: number): Promise<DosyaSatiri | null> {
   return db.tek<DosyaSatiri>(`${DOSYA_SECIMI} WHERE d.id = $1`, [dosyaId]);
+}
+
+// 4179 a: belge türleri, ayrıntı alanları ve dosyanın alan değerleri.
+export interface BilgiAlaniSatiri { id: number; ad: string; tur: 'metin' | 'kayit' | 'liste'; kayitTuru: string | null; secenekler: string[]; etkin: boolean; surum: number }
+export interface BelgeTuruSatiri { id: number; ad: string; etkin: boolean; surum: number; alanlar: { alanId: number; zorunlu: boolean }[] }
+
+export function bilgiAlanlari(db: Db): Promise<BilgiAlaniSatiri[]> {
+  return db.sorgu<BilgiAlaniSatiri>(
+    `SELECT id, ad, tur, kayit_turu AS "kayitTuru", secenekler, etkin, surum FROM ortak_dosyalar_bilgi_alani ORDER BY sira, ad_anahtari, id`,
+  );
+}
+
+export function belgeTurleri(db: Db): Promise<BelgeTuruSatiri[]> {
+  return db.sorgu<BelgeTuruSatiri>(
+    `SELECT t.id, t.ad, t.etkin, t.surum,
+            COALESCE((SELECT json_agg(json_build_object('alanId', a.alan_id, 'zorunlu', a.zorunlu) ORDER BY a.sira)
+                        FROM ortak_dosyalar_belge_turu_alani a WHERE a.tur_id = t.id), '[]'::json) AS alanlar
+       FROM ortak_dosyalar_belge_turu t ORDER BY t.sira, t.ad_anahtari, t.id`,
+  );
+}
+
+export async function belgeTuruEkle(db: Db, ad: string, adAnahtari: string, etkin: boolean): Promise<number> {
+  const satir = await db.tek<{ id: number }>(
+    `INSERT INTO ortak_dosyalar_belge_turu (ad, ad_anahtari, etkin, sira)
+     VALUES ($1, $2, $3, (SELECT COALESCE(max(sira), 0) + 10 FROM ortak_dosyalar_belge_turu)) RETURNING id`,
+    [ad, adAnahtari, etkin],
+  );
+  if (satir === null) throw new Error('Belge türü eklenemedi.');
+  return satir.id;
+}
+
+export function belgeTuruYaz(db: Db, id: number, surum: number, ad: string, adAnahtari: string, etkin: boolean): Promise<{ id: number } | null> {
+  return db.tek('UPDATE ortak_dosyalar_belge_turu SET ad = $3, ad_anahtari = $4, etkin = $5, surum = surum + 1 WHERE id = $1 AND surum = $2 RETURNING id',
+    [id, surum, ad, adAnahtari, etkin]);
+}
+
+export async function belgeTuruVarMi(db: Db, id: number): Promise<boolean> {
+  return (await db.tek('SELECT 1 FROM ortak_dosyalar_belge_turu WHERE id = $1', [id])) !== null;
+}
+
+export async function turAlanlariniYaz(db: Db, turId: number, alanlar: readonly { alanId: number; zorunlu: boolean }[]): Promise<void> {
+  await db.sorgu('DELETE FROM ortak_dosyalar_belge_turu_alani WHERE tur_id = $1', [turId]);
+  if (alanlar.length === 0) return;
+  await db.sorgu(
+    `INSERT INTO ortak_dosyalar_belge_turu_alani (tur_id, alan_id, sira, zorunlu)
+     SELECT $1, x.alan, x.sira, x.zorunlu FROM unnest($2::int[], $3::bool[]) WITH ORDINALITY AS x (alan, zorunlu, sira)`,
+    [turId, alanlar.map((a) => a.alanId), alanlar.map((a) => a.zorunlu)],
+  );
+}
+
+export async function bilgiAlaniEkle(
+  db: Db, a: { ad: string; adAnahtari: string; tur: string; kayitTuru: string | null; secenekler: readonly string[]; etkin: boolean },
+): Promise<number> {
+  const satir = await db.tek<{ id: number }>(
+    `INSERT INTO ortak_dosyalar_bilgi_alani (ad, ad_anahtari, tur, kayit_turu, secenekler, etkin, sira)
+     VALUES ($1, $2, $3, $4, $5::text[], $6, (SELECT COALESCE(max(sira), 0) + 10 FROM ortak_dosyalar_bilgi_alani)) RETURNING id`,
+    [a.ad, a.adAnahtari, a.tur, a.kayitTuru, [...a.secenekler], a.etkin],
+  );
+  if (satir === null) throw new Error('Alan eklenemedi.');
+  return satir.id;
+}
+
+export function bilgiAlaniYaz(
+  db: Db, id: number, surum: number, a: { ad: string; adAnahtari: string; tur: string; kayitTuru: string | null; secenekler: readonly string[]; etkin: boolean },
+): Promise<{ id: number } | null> {
+  return db.tek(
+    `UPDATE ortak_dosyalar_bilgi_alani SET ad = $3, ad_anahtari = $4, tur = $5, kayit_turu = $6, secenekler = $7::text[], etkin = $8, surum = surum + 1
+      WHERE id = $1 AND surum = $2 RETURNING id`,
+    [id, surum, a.ad, a.adAnahtari, a.tur, a.kayitTuru, [...a.secenekler], a.etkin],
+  );
+}
+
+export async function bilgiAlaniVarMi(db: Db, id: number): Promise<boolean> {
+  return (await db.tek('SELECT 1 FROM ortak_dosyalar_bilgi_alani WHERE id = $1', [id])) !== null;
+}
+
+// Alanın dosyada değeri var mı: kullanılan alanın türü değişmez (eski değerler yeni türe uymaz).
+export async function alanKullaniliyorMu(db: Db, id: number): Promise<boolean> {
+  return (await db.tek('SELECT 1 FROM ortak_dosyalar_dosya_bilgisi WHERE alan_id = $1 LIMIT 1', [id])) !== null;
+}
+
+export interface BilgiSatiri {
+  dosyaId: number; alanId: number; metin: string | null; kayitTuru: string | null; kayitAnahtari: string | null; kayitBasligi: string | null; kayitAciklamasi: string | null; kayitYolu: string | null;
+}
+
+export function dosyaBilgileri(db: Db, dosyaIdleri: readonly number[]): Promise<BilgiSatiri[]> {
+  return db.sorgu<BilgiSatiri>(
+    `SELECT b.dosya_id AS "dosyaId", b.alan_id AS "alanId", b.metin, b.kayit_turu AS "kayitTuru", b.kayit_anahtari AS "kayitAnahtari", b.kayit_basligi AS "kayitBasligi",
+            b.kayit_aciklamasi AS "kayitAciklamasi", b.kayit_yolu AS "kayitYolu"
+       FROM ortak_dosyalar_dosya_bilgisi b JOIN ortak_dosyalar_bilgi_alani a ON a.id = b.alan_id
+      WHERE b.dosya_id = ANY($1::int[]) ORDER BY b.dosya_id, a.sira, a.id`,
+    [[...dosyaIdleri]],
+  );
+}
+
+export interface BilgiYazimi {
+  alanId: number; metin: string | null; kayitTuru: string | null; kayitAnahtari: string | null; kayitBasligi: string | null;
+  kayitAciklamasi: string | null; kayitYolu: string | null;
+}
+
+// Dosyanın türü ve değerleri bütünüyle yeniden yazılır; dosyanın sürümü artar (iki kişi aynı anda düzenlerse ikincisi çakışır).
+export async function dosyaBilgisiYaz(db: Db, dosyaId: number, belgeTuruId: number | null, degerler: readonly BilgiYazimi[]): Promise<void> {
+  await db.sorgu('UPDATE ortak_dosyalar_dosya SET belge_turu_id = $2 WHERE id = $1', [dosyaId, belgeTuruId]);
+  await db.sorgu('DELETE FROM ortak_dosyalar_dosya_bilgisi WHERE dosya_id = $1', [dosyaId]);
+  for (const d of degerler) {
+    await db.sorgu(
+      `INSERT INTO ortak_dosyalar_dosya_bilgisi (dosya_id, alan_id, metin, kayit_turu, kayit_anahtari, kayit_basligi, kayit_aciklamasi, kayit_yolu)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+      [dosyaId, d.alanId, d.metin, d.kayitTuru, d.kayitAnahtari, d.kayitBasligi, d.kayitAciklamasi, d.kayitYolu],
+    );
+  }
+}
+
+// Bilgi düzenlemesi dosyanın sürümünü koşullu artırır (surumluGuncelle kalıbı).
+export function dosyaSurumuKosullu(db: Db, dosyaId: number, surum: number): Promise<{ id: number } | null> {
+  return db.tek('UPDATE ortak_dosyalar_dosya SET surum = surum + 1 WHERE id = $1 AND surum = $2 AND NOT arsiv RETURNING id', [dosyaId, surum]);
 }

@@ -289,3 +289,18 @@ tr:has(.tc-od-secili) > td { background: color-mix(in srgb, var(--hazard) 16%, t
   .tc-od-ilerleme li { grid-template-columns: minmax(0, 1fr) max-content; }
   .tc-od-ilerleme progress { grid-column: 1 / -1; grid-row: 2; }
 }
+
+/* 4179 a: belge türü ve ayrıntı alanları (yükleme penceresi, dosya paneli, tablo, Ayarlar). */
+.tc-od-ayar-genis { grid-column: 1 / -1; }
+.tc-od-bilgi-formu { display: flex; flex-direction: column; gap: var(--b-3); }
+.tc-od-bilgi-alanlari { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); gap: var(--b-3); padding-left: var(--b-3); border-left: 2px solid var(--edge2); }
+.tc-od-kayit-alani { display: flex; flex-direction: column; gap: var(--b-1); align-items: stretch; }
+.tc-od-kayit-alani .tc-od-baglanti { align-self: flex-start; font-size: var(--yazi-xs); font-weight: 400; color: var(--muted); }
+.tc-od-kayit-bag { display: inline-flex; align-items: center; gap: var(--b-1); color: var(--ink); text-decoration: underline; text-underline-offset: 2px; min-width: 0; }
+.tc-od-kayit-bag span { overflow: hidden; text-overflow: ellipsis; }
+.tc-od-belge-bilgisi { display: flex; flex-direction: column; gap: var(--b-2); margin: var(--b-2) 0; }
+.tc-od-belge-bas { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-2); padding: 0 var(--b-3); }
+.tc-od-belge-bas .tc-dugme { margin-left: auto; }
+.tc-od-tur-alanlari { display: flex; flex-direction: column; gap: var(--b-1); margin: 0; padding: var(--b-2) var(--b-3); border: 1px solid var(--edge); border-radius: var(--yari-1); }
+.tc-od-tur-alanlari legend { padding: 0 var(--b-1); color: var(--muted); font-size: var(--yazi-xs); }
+.tc-od-tur-alani { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--b-2); }
