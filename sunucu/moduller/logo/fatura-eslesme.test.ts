@@ -106,6 +106,7 @@ describe('Logo fatura eşleşmesi: uç (gerçek PostgreSQL)', () => {
   test('salt okuma: finans belgesi ve Logo aynası eşleşir, fark ve eksikler listelenir; hiçbir şey yazılmaz; yetki finans.oku', async () => {
     const f = (await yaz('/musteri-tedarikci/firmalar/ekle', { ad: 'Deneme Tedarikçi', tur: 'tedarikci' })).json<{ firma: { id: number } }>().firma.id;
     await o().sahip.sorgu("UPDATE musteri_tedarikci_firma SET logo_cari_kodu = 'ORN-C-1' WHERE id = $1", [f]);
+    // saat-serbest: eşleşme ucu sunucunun bugününden geriye 30 günlük pencere okur; belge o pencerede olmalı.
     const bugun = tesisGunu(new Date());
     const belge = (no: string, tutar: number) => yaz('/finans/belgeler/ekle', { yon: 'gider', kategori: 'mal_alimi', firmaId: f, belgeTarihi: bugun, vade: bugun, belgeNo: no, tutar, kdvOrani: 20 });
     assert.equal((await belge('ORN-F-1', 1000)).statusCode, 200);
@@ -140,6 +141,7 @@ describe('Logo fatura eşleşmesi: uç (gerçek PostgreSQL)', () => {
   });
 
   test('N1: tür süzgeci dört türü doğru eşler (iadeler yer değiştirmez): her tür yalnız kendi faturasını getirir', async () => {
+    // saat-serbest: eşleşme ucu sunucunun bugününden geriye 30 günlük pencere okur; belge o pencerede olmalı.
     const bugun = tesisGunu(new Date());
     const turler = [['satis', 'ORN-T-1'], ['satis-iade', 'ORN-T-2'], ['alis', 'ORN-T-3'], ['alis-iade', 'ORN-T-4']] as const;
     for (const [i, [tur, no]] of turler.entries()) {
@@ -177,6 +179,7 @@ describe('Logo fatura eşleşmesi: uç (gerçek PostgreSQL)', () => {
   test('S1: finans iade uçundan gerçekten girilen alış iadesi (yön gelir) Logo alış iadesiyle eşleşir', async () => {
     const f = (await yaz('/musteri-tedarikci/firmalar/ekle', { ad: 'Deneme İade Tedarikçi', tur: 'tedarikci' })).json<{ firma: { id: number } }>().firma.id;
     await o().sahip.sorgu("UPDATE musteri_tedarikci_firma SET logo_cari_kodu = 'ORN-C-9' WHERE id = $1", [f]);
+    // saat-serbest: eşleşme ucu sunucunun bugününden geriye 30 günlük pencere okur; belge o pencerede olmalı.
     const bugun = tesisGunu(new Date());
     const asil = await yaz('/finans/belgeler/ekle', { yon: 'gider', kategori: 'mal_alimi', firmaId: f, belgeTarihi: bugun, vade: bugun, belgeNo: 'ORN-I-1', tutar: 1000, kdvOrani: 20 });
     assert.equal(asil.statusCode, 200, asil.body);

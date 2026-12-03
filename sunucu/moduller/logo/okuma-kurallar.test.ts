@@ -177,7 +177,7 @@ describe('LOGO-O16 stoktaki fişten Logo fişi (293 a, 294 c)', () => {
     assert.equal(eskiEmirFisiNo({ id: 9, tur: 'ambar', uretimEmriId: null }), null);
     assert.equal(logoFisNumarasi('SR-000009', 'UE-1', g({ numara: 'SR-000009', logoKayitNo: '5' })), 'SR-000009', 'kayıtlı numara');
     assert.equal(logoFisNumarasi('SR-000009', 'UE-1', g({ logoKayitNo: '5' })), 'UE-1', 'Logo\'da kayıt no var');
-    assert.equal(logoFisNumarasi('SR-000009', 'UE-1', g({ niyetZamani: new Date() })), 'UE-1', 'niyet yazılmış');
+    assert.equal(logoFisNumarasi('SR-000009', 'UE-1', g({ niyetZamani: new Date('2026-03-04T09:00:00Z') })), 'UE-1', 'niyet yazılmış');
     assert.equal(logoFisNumarasi('SR-000009', 'UE-1', g({ denemeSayisi: 1 })), 'UE-1', 'denenmiş');
     assert.equal(logoFisNumarasi('SR-000009', 'UE-1', g()), 'SR-000009', 'hiç denenmemiş');
     assert.equal(logoFisNumarasi('SR-000009', 'UE-1', null), 'SR-000009', 'satır yok');

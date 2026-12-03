@@ -14,9 +14,9 @@ const TAM: OlcumDurumu = { satinAlmaEtiketleriOlculdu: true, satisEtiketleriOlcu
 test('gonderimDurumu: kayıt no gitti, niyet sırada, belirsiz belirsiz, diğer sonuçlar hata, hiçbiri gitmedi', () => {
   const g = { logoKayitNo: null, niyetZamani: null, sonSonuc: null };
   assert.equal(gonderimDurumu(g), 'gitmedi');
-  assert.equal(gonderimDurumu({ ...g, niyetZamani: new Date() }), 'sirada');
+  assert.equal(gonderimDurumu({ ...g, niyetZamani: new Date('2026-03-04T09:00:00Z') }), 'sirada');
   assert.equal(gonderimDurumu({ ...g, logoKayitNo: '501', sonSonuc: 'gonderildi' }), 'gitti');
-  assert.equal(gonderimDurumu({ ...g, niyetZamani: new Date(), sonSonuc: 'belirsiz' }), 'belirsiz');
+  assert.equal(gonderimDurumu({ ...g, niyetZamani: new Date('2026-03-04T09:00:00Z'), sonSonuc: 'belirsiz' }), 'belirsiz');
   assert.equal(gonderimDurumu({ ...g, sonSonuc: 'reddedildi' }), 'hata');
   assert.equal(gonderimDurumu({ ...g, sonSonuc: 'ulasilamadi' }), 'hata');
 });
