@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -16,6 +16,9 @@ const YENI = 'a'.repeat(64);
 const ESKI = 'b'.repeat(64);
 const ANAHTAR = 'ORN-anahtar-gizli-4148';
 const hicBekleme = async () => {};
+// 4155: test saati sabit bir andır; gerçek saatten iş anı türetilmez.
+const SABIT_AN = '2026-12-02T09:00:00Z';
+const sabitSaat = () => new Date(SABIT_AN);
 
 // Bellekteki defter: kayıt, günlük satırları ve kilit.
 function bellekDefteri(ilk: YenilemeKaydi | null = null): YenilemeDefteri & { kayit: () => YenilemeKaydi | null; gunluk: string[] } {
@@ -124,9 +127,9 @@ describe('4148: yeni sürümün ilk açılışında Logo yardımcısı yenilenir
     try {
       const s = sahteAdimlar({ calisan: ESKI });
       const yavas = { ...s.a, hazirla: async () => { await new Promise((c) => setTimeout(c, 50)); return s.a.hazirla(); } };
-      const girdi = { ozet: YENI, surum: 'abc1234', simdi: () => new Date(), bekle: (ms: number) => new Promise<void>((c) => setTimeout(c, ms / 100)) };
+      const girdi = { ozet: YENI, surum: 'abc1234', simdi: sabitSaat, bekle: (ms: number) => new Promise<void>((c) => setTimeout(c, ms / 100)) };
       const [a, b] = await Promise.all([
-        acilisYenilemesi({ ...disi(yenilemeDefteri(dizin), (ozet) => yardimciyiGuncelle(ozet, yavas)), simdi: () => new Date(), bekle: girdi.bekle }),
+        acilisYenilemesi({ ...disi(yenilemeDefteri(dizin), (ozet) => yardimciyiGuncelle(ozet, yavas)), simdi: sabitSaat, bekle: girdi.bekle }),
         tekKosu({ ...girdi, defter: yenilemeDefteri(dizin) }, () => yardimciyiGuncelle(YENI, yavas)),
       ]);
       assert.deepEqual([a.sonuc, b.sonuc].sort(), ['guncel', 'guncellendi']);
@@ -177,9 +180,11 @@ describe('4148: yeni sürümün ilk açılışında Logo yardımcısı yenilenir
     const dizin = mkdtempSync(join(tmpdir(), 'tmiv2-4148-bayat-'));
     try {
       writeFileSync(join(dizin, YENILEME_KILIDI), 'eski\n');
-      const yarin = () => new Date(Date.now() + 25 * 60_000);
-      assert.equal(await yenilemeDefteri(dizin).kilitAl(), false);
-      assert.equal(await yenilemeDefteri(dizin, yarin).kilitAl(), true);
+      const kuruldu = new Date(SABIT_AN);
+      utimesSync(join(dizin, YENILEME_KILIDI), kuruldu, kuruldu);
+      const sonra = (dk: number) => () => new Date(kuruldu.getTime() + dk * 60_000);
+      assert.equal(await yenilemeDefteri(dizin, sonra(19)).kilitAl(), false);
+      assert.equal(await yenilemeDefteri(dizin, sonra(25)).kilitAl(), true);
     } finally {
       rmSync(dizin, { recursive: true, force: true });
     }
@@ -320,7 +325,7 @@ describe('4148 kabul: .ps1 betik ve eski özetli yardımcı, TMIV2_ORTAM=gelisti
       const r = await acilisYenilemesi({
         env, platform: 'win32', surumKlasoru: join(guncelleme, 'surumler', 'abc1234'), surum: 'abc1234', defter: yenilemeDefteri(guncelleme),
         ozet: async () => YENI, yenile: (ozet) => yardimciYenile(env, join(guncelleme, 'surumler', 'abc1234'), 'abc1234', { ozet, platform: 'win32', adimlar }),
-        simdi: () => new Date(), bekle: (ms) => new Promise((c) => setTimeout(c, ms)),
+        simdi: sabitSaat, bekle: (ms) => new Promise((c) => setTimeout(c, ms)),
       });
       const taniMetni = existsSync(tani) ? readFileSync(tani, 'utf8') : '(tani dosyasi yok: betik hic kosmadi)';
       assert.equal(r.sonuc, 'guncellendi', `${r.ileti}\n${taniMetni}`);
