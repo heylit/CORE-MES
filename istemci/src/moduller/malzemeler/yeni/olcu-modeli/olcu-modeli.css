@@ -13,7 +13,8 @@
 .tc-om-yazi { fill: var(--done); font-family: var(--font-mono); font-size: var(--yazi-xs); font-weight: 600; }
 .tc-om-yazi-soluk { fill: var(--muted); font-weight: 400; }
 
-.tc-om-model { position: relative; inline-size: 100%; aspect-ratio: 4 / 3; border-radius: var(--yari-2); overflow: hidden; background: var(--sahne-arka); border: var(--cizgi-ince) solid var(--edge); touch-action: none; user-select: none; }
+/* Sağ panel kalkınca (4158 a) model sayfa genişliğinde kalır; 4:3 oran onu ekrandan uzun yapar. Boyu ekranın %40'ını geçmez. */
+.tc-om-model { position: relative; inline-size: min(100%, calc(var(--ekran-boy-40) * 4 / 3)); aspect-ratio: 4 / 3; border-radius: var(--yari-2); overflow: hidden; background: var(--sahne-arka); border: var(--cizgi-ince) solid var(--edge); touch-action: none; user-select: none; }
 .tc-om-model canvas { display: block; inline-size: 100%; block-size: 100%; }
 .tc-om-etiketler { position: absolute; inset: 0; pointer-events: none; }
 .tc-om-etiket { position: absolute; left: 0; top: 0; padding: 0 var(--b-1); border-radius: var(--yari-1); background: var(--panel-solid); color: var(--done); border: var(--cizgi-ince) solid var(--done); font-family: var(--font-mono); font-size: var(--yazi-xs); font-weight: 600; white-space: nowrap; }

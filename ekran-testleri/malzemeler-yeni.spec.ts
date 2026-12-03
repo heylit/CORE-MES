@@ -481,6 +481,40 @@ test.describe('M-4158 sihirbaz düzeni ve akışı', () => {
     expect(ag.hatalar).toEqual([]);
     expect(ag.yazmalar).toEqual([]);
   });
+
+  // 4158-3: sağ panel kalkınca ölçüden çizilen model sayfa genişliğinde 4:3 çizilip ekranı kaplıyordu; boyu ekranın %40'ında kalır.
+  test('ölçüden çizilen 3B model ekranı kaplamaz: form adımında ve özette boyu ekranın %40ını geçmez', async ({ page, ag, ac }, bilgi) => {
+    await ac('/malzemeler/yeni');
+    const g = page.viewportSize() ?? { width: 0, height: 0 };
+    await page.locator('.tc-my-kart[data-aile="metal"]').click();
+    await page.locator('.tc-my-kaliteler .tc-my-kalite:not(.tc-my-kalite-ozel)').first().click();
+    await page.locator('.tc-my-form').first().click();
+    const olculer = page.locator('.tc-my-govde input[inputmode="decimal"]').filter({ visible: true });
+    const n = await olculer.count();
+    expect(n).toBeGreaterThan(0);
+    for (let i = 0; i < n; i += 1) await olculer.nth(i).fill(String(40 + i * 10));
+    const boyKontrol = async (yer: string) => {
+      const model = page.locator('.tc-om-model').filter({ visible: true }).first();
+      await expect(model, `${yer}: model görünür`).toBeVisible();
+      const k = await model.boundingBox();
+      expect(k, `${yer}: model ölçüsü`).not.toBeNull();
+      expect(k!.height, `${yer}: model boyu ekranın %40'ı içinde`).toBeLessThanOrEqual(g.height * 0.4 + 1);
+      expect(k!.width, `${yer}: model genişliği sayfayı aşmaz`).toBeLessThanOrEqual(g.width);
+    };
+    // Form adımında model yalnız dar alanda (780 altı) kesitin altında çizilir; genişte yalnız özette.
+    if (g.width < 780) await boyKontrol('form');
+    const adimlar = page.getByRole('navigation', { name: 'Adımlar' });
+    const dar = adimlar.locator('.tc-my-adim-dar');
+    if (await dar.isVisible()) await dar.click();
+    await adimlar.getByRole('button', { name: /Özet ve kayıt/ }).click();
+    await expect(page.getByRole('heading', { name: 'Özet ve kayıt', level: 2 })).toBeVisible();
+    await boyKontrol('özet');
+    expect((await tasmaOlc(page)).belge, 'yatay taşma').toBeLessThanOrEqual(0);
+    await page.locator('.tc-om-model').filter({ visible: true }).first().scrollIntoViewIfNeeded();
+    await page.screenshot({ path: bilgi.outputPath(`4158-3-model-${String(g.width)}.png`) });
+    expect(ag.hatalar).toEqual([]);
+    expect(ag.yazmalar).toEqual([]);
+  });
 });
 
 // 3321-1: "3B modelden öner" ham hesabını geometri sunucusundan okur; uçlar sabit cevapla (hesabın kendisi geometri testlerinde).
