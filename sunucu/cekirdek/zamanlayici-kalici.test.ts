@@ -5,7 +5,8 @@ import { testSemasiAc, testVeritabaniKur } from './test-vt.ts';
 import type { TestVeritabani } from './test-vt.ts';
 import { EN_KISA_ARALIK_MS, isBekliyor, isTanimi, zamanlayiciKur } from './zamanlayici.ts';
 
-async function olana(kosul: () => boolean | Promise<boolean>, sinirMs = 8000): Promise<void> {
+// Sınır yalnız takılan testi bitirmek içindir, ölçü değildir: yük altındaki CI makinesinde tur saniyelerce gecikebilir.
+async function olana(kosul: () => boolean | Promise<boolean>, sinirMs = 30_000): Promise<void> {
   const son = Date.now() + sinirMs;
   while (!(await kosul())) {
     if (Date.now() > son) throw new Error('Koşul süresinde gerçekleşmedi');
@@ -18,7 +19,7 @@ interface Satir {
   son_bitis: Date; son_saglikli_bitis: Date | null;
 }
 
-describe('iş durumu tablosu (gerçek PostgreSQL)', { timeout: 40_000 }, () => {
+describe('iş durumu tablosu (gerçek PostgreSQL)', { timeout: 120_000 }, () => {
   let ortam: TestVeritabani | undefined;
   const acik = (): TestVeritabani => {
     if (!ortam) throw new Error('Test veritabanı açılamadı (TMIV2_PG_* ve TMIV2_PG_TEST_DATABASE ayarlarını denetleyin).');
@@ -32,14 +33,23 @@ describe('iş durumu tablosu (gerçek PostgreSQL)', { timeout: 40_000 }, () => {
 
   test('kalıcı zamanlayıcı her turun sonucunu yazar; hatalı tur son sağlıklı bitişi değiştirmez, bekleyen tur sağlıklı sayılır', async () => {
     let tur = 0;
+    // İlk turdan sonraki her tur test izin verene kadar bekler: ara durum (hata, bekliyor) bir sonraki turla ezilmeden okunur.
+    const izinler = new Map<number, () => void>();
+    let bitti = false;
+    const izinVer = async (n: number): Promise<void> => {
+      await olana(() => izinler.has(n));
+      izinler.get(n)!();
+    };
     const zamanlayici = zamanlayiciKur({
       vt: acik().vt, gunluk: { error: () => undefined, warn: () => undefined }, kalici: true,
       isler: [isTanimi({
         ad: 'kalici-deneme', aralikMs: EN_KISA_ARALIK_MS,
         calis: async () => {
           tur += 1;
-          if (tur === 2) throw new Error('gizli-ileti');
-          if (tur === 3) return isBekliyor('Ayar kapalı');
+          const n = tur;
+          if (n >= 2 && !bitti) await new Promise<void>((r) => { izinler.set(n, r); });
+          if (n === 2) throw new Error('gizli-ileti');
+          if (n === 3) return isBekliyor('Ayar kapalı');
           return undefined;
         },
       })],
@@ -49,16 +59,20 @@ describe('iş durumu tablosu (gerçek PostgreSQL)', { timeout: 40_000 }, () => {
       await olana(async () => (await satir('kalici-deneme'))?.son_sonuc === 'tamam');
       const ilk = await satir('kalici-deneme');
       assert.deepEqual(ilk?.son_saglikli_bitis, ilk?.son_bitis);
+      await izinVer(2);
       await olana(async () => (await satir('kalici-deneme'))?.son_sonuc === 'hata');
       const hatali = await satir('kalici-deneme');
       assert.equal(hatali?.son_hata, 'Beklenmeyen hata (Error)');
       assert.deepEqual(hatali?.son_saglikli_bitis, ilk?.son_bitis);
+      await izinVer(3);
       await olana(async () => (await satir('kalici-deneme'))?.son_sonuc === 'bekliyor');
       const bekleyen = await satir('kalici-deneme');
       assert.equal(bekleyen?.son_neden, 'Ayar kapalı');
       assert.equal(bekleyen?.son_hata, null);
       assert.deepEqual(bekleyen?.son_saglikli_bitis, bekleyen?.son_bitis);
     } finally {
+      bitti = true;
+      for (const izin of izinler.values()) izin();
       await zamanlayici.durdur(2000);
     }
   });
@@ -105,7 +119,7 @@ describe('iş durumu tablosu (gerçek PostgreSQL)', { timeout: 40_000 }, () => {
   });
 });
 
-test('tablo yoksa iş yine koşar ve durumu bellekte görünür; yazılamama günlüğe uyarı olarak düşer', { timeout: 20_000 }, async () => {
+test('tablo yoksa iş yine koşar ve durumu bellekte görünür; yazılamama günlüğe uyarı olarak düşer', { timeout: 60_000 }, async () => {
   const ortam = await testSemasiAc('is_durumu_yok');
   try {
     const uyarilar: string[] = [];
