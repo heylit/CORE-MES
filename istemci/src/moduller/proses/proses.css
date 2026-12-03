@@ -344,7 +344,7 @@
 .tc-proses-pf-serit-no { display: flex; justify-content: space-between; align-items: center; font-size: var(--yazi-xs); font-weight: 700; color: var(--muted); }
 .tc-proses-pf-serit-no svg { width: var(--yazi-s); height: var(--yazi-s); color: var(--run); }
 .tc-proses-pf-serit-adim[data-eksik] .tc-proses-pf-serit-no svg { color: var(--hold); }
-.tc-proses-pf-serit-ad { font-size: var(--yazi-s); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tc-proses-pf-serit-ad { font-size: var(--yazi-s); overflow-wrap: anywhere; }
 .tc-proses-pf-serit-durum { font-size: var(--yazi-xs); font-weight: 600; color: var(--run); overflow-wrap: anywhere; }
 .tc-proses-pf-serit-adim[data-eksik] .tc-proses-pf-serit-durum { color: var(--hold); }
 @media (max-width: 1100px) { .tc-proses-pf-serit { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
