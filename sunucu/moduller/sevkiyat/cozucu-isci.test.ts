@@ -68,3 +68,17 @@ test('4115: sınırdan fazla eşzamanlı çözüm sırayla hepsi biter (yer bır
   assert.equal(sonuclar.length, 5);
   for (const s of sonuclar) assert.deepEqual(s.planlar[0], sonuclar[0]!.planlar[0]);
 });
+
+test('4115: kurulamayan iş parçacığı ve sırada süresi dolan çözüm yer tutmaz', async () => {
+  // Kopyalanamayan girdi iş parçacığını kurulmadan düşürür; iki kez olsa da iki yer de geri gelir.
+  const bozuk = { ag, istekler: [{ ...istek('sure'), secenek: { ...secenek('sure'), bozuk: () => 0 } as FiloSecenegi }] };
+  await assert.rejects(ayriCoz(bozuk, BOL), /could not be cloned|DataCloneError/);
+  await assert.rejects(ayriCoz(bozuk, BOL), /could not be cloned|DataCloneError/);
+  // İki yer doluyken sırada bekleyen iki çözümün süresi dolar; yer boşalınca onlar yer almaz.
+  const ilkler = Promise.all([0, 1].map(() => ayriCoz({ ag, istekler: [istek('sure'), istek('mesafe'), istek('maliyet')] }, BOL)));
+  await Promise.all([0, 1].map(() => assert.rejects(ayriCoz({ ag, istekler: [istek('sure')] }, 50), /saniyede hesaplanamadı/)));
+  await ilkler;
+  // Yer sızsaydı bu iki çözüm sırada kalır, süre dolardı.
+  const sonra = await Promise.all([0, 1].map(() => ayriCoz({ ag, istekler: [istek('sure')] }, 30_000)));
+  assert.equal(sonra.length, 2);
+});
