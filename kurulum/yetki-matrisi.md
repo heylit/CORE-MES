@@ -86,6 +86,8 @@ Rol satırları modül başına bölümdedir; bir rolün yetkisi bütün bölüm
 | `kalite` | Kalite | `sayfa.cizimler` | `belge-merkezi.oku` `belge-merkezi.yayinla` |
 | `cam` | CAM | `sayfa.cizimler` | `belge-merkezi.oku` `belge-merkezi.yaz` |
 | `proses_muhendisi` | Proses Mühendisi | `sayfa.cizimler` | `belge-merkezi.oku` |
+| `satin_alma` | Satın Alma | `sayfa.cizimler` | `belge-merkezi.oku` |
+| `satin_alma_muduru` | Satın Alma Müdürü | `sayfa.cizimler` | `belge-merkezi.oku` |
 
 ### Bildirim merkezi (`bildirim`)
 

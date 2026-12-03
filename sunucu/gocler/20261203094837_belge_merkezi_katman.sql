@@ -24,5 +24,5 @@ CREATE TABLE belge_merkezi_katman (
   CONSTRAINT belge_merkezi_katman_kaldirma_butun CHECK ((kaldiran_kisi_id IS NULL) = (kaldirildi IS NULL))
 );
 -- Aynı revizyonda aynı bölümün iki etkin katmanı aynı adı taşımaz (panelde ayırt edilsin).
-CREATE UNIQUE INDEX belge_merkezi_katman_ad_tekil ON belge_merkezi_katman (revizyon_id, bolum, lower(ad)) WHERE kaldirildi IS NULL;
+CREATE UNIQUE INDEX belge_merkezi_katman_ad_tekil ON belge_merkezi_katman (revizyon_id, bolum, lower(translate(ad, 'IİıŞĞÜÖÇ', 'iiişğüöç'))) WHERE kaldirildi IS NULL;
 CREATE INDEX belge_merkezi_katman_revizyon_idx ON belge_merkezi_katman (revizyon_id, id);

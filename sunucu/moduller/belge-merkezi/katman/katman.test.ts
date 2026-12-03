@@ -164,6 +164,10 @@ describe('çizim katmanları (4184, gerçek PostgreSQL)', () => {
     c = await gonder(kalite, katmanYolu(b), { ad: 'balonlar', bolum: 'kalite', tur: 'isaret', ogeler: [] });
     assert.equal(c.statusCode, 409, c.body);
     assert.match(c.body, new RegExp(KATMAN_ILETILERI.adTekil));
+    c = await gonder(kalite, katmanYolu(b), { ad: 'ORN-IŞIK', bolum: 'kalite', tur: 'isaret', ogeler: [] });
+    assert.equal(c.statusCode, 200, c.body);
+    c = await gonder(kalite, katmanYolu(b), { ad: 'orn-ışık', bolum: 'kalite', tur: 'isaret', ogeler: [] });
+    assert.equal(c.statusCode, 409, 'Türkçe harf farkı aynı ad sayılır');
   });
 
   test('KT-5 değiştirme sürümle; eski sürüm 409; kaldırılan listeden çıkar ve aynı ad yeniden açılır', async () => {
