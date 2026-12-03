@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { filoPlani } from './cozucu.ts';
 import type { CozucuAraci, CozucuIsi, CozucuNoktasi, FiloSecenegi } from './cozucu.ts';
-import { ayriCoz, sirayiCoz, type CozumIstegi } from './cozucu-isci.ts';
+import { ayriCoz, ESZAMANLI_COZUM, sirayiCoz, type CozumIstegi } from './cozucu-isci.ts';
 import { izgaraYolVerisi } from './test-agi.ts';
 import { yolAgiKur } from './yol-agi.ts';
 
@@ -70,15 +70,15 @@ test('4115: sınırdan fazla eşzamanlı çözüm sırayla hepsi biter (yer bır
 });
 
 test('4115: kurulamayan iş parçacığı ve sırada süresi dolan çözüm yer tutmaz', async () => {
-  // Kopyalanamayan girdi iş parçacığını kurulmadan düşürür; iki kez olsa da iki yer de geri gelir.
+  const yerler = Array.from({ length: ESZAMANLI_COZUM }, (_, i) => i);
+  // Kopyalanamayan girdi iş parçacığını kurulmadan düşürür; yer sayısı kadar olsa da bütün yerler geri gelir.
   const bozuk = { ag, istekler: [{ ...istek('sure'), secenek: { ...secenek('sure'), bozuk: () => 0 } as FiloSecenegi }] };
-  await assert.rejects(ayriCoz(bozuk, BOL), /could not be cloned|DataCloneError/);
-  await assert.rejects(ayriCoz(bozuk, BOL), /could not be cloned|DataCloneError/);
-  // İki yer doluyken sırada bekleyen iki çözümün süresi dolar; yer boşalınca onlar yer almaz.
-  const ilkler = Promise.all([0, 1].map(() => ayriCoz({ ag, istekler: [istek('sure'), istek('mesafe'), istek('maliyet')] }, BOL)));
-  await Promise.all([0, 1].map(() => assert.rejects(ayriCoz({ ag, istekler: [istek('sure')] }, 50), /saniyede hesaplanamadı/)));
+  for (const _ of yerler) await assert.rejects(ayriCoz(bozuk, BOL), /could not be cloned|DataCloneError/);
+  // Bütün yerler doluyken sırada bekleyen çözümlerin süresi dolar; yer boşalınca onlar yer almaz.
+  const ilkler = Promise.all(yerler.map(() => ayriCoz({ ag, istekler: [istek('sure'), istek('mesafe'), istek('maliyet')] }, BOL)));
+  await Promise.all(yerler.map(() => assert.rejects(ayriCoz({ ag, istekler: [istek('sure')] }, 50), /saniyede hesaplanamadı/)));
   await ilkler;
-  // Yer sızsaydı bu iki çözüm sırada kalır, süre dolardı.
-  const sonra = await Promise.all([0, 1].map(() => ayriCoz({ ag, istekler: [istek('sure')] }, 30_000)));
-  assert.equal(sonra.length, 2);
+  // Yer sızsaydı bu çözümler sırada kalır, süre dolardı.
+  const sonra = await Promise.all(yerler.map(() => ayriCoz({ ag, istekler: [istek('sure')] }, 30_000)));
+  assert.equal(sonra.length, ESZAMANLI_COZUM);
 });

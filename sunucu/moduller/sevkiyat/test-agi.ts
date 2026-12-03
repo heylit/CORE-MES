@@ -22,8 +22,19 @@ export function izgaraYolVerisi(boyut = 12): YolVerisi {
   return { bbox: [bati, guney, IZGARA_SINIRI[2], IZGARA_SINIRI[3]], q: OLCEK, classes: ['primary', 'secondary'], nodes, edges, geom, names: ['Deneme Bulvarı', 'Örnek Caddesi'] };
 }
 
-export function izgaraKaynagi(): HaritaKaynagi {
-  const yol = izgaraYolVerisi();
+// Her dikey yolun yanına 1,5 kat uzun otoyol: en hızlı yol en kısa yol olmaz, amaçların km'si ayrışır.
+export function otoyolluIzgaraYolVerisi(): YolVerisi {
+  const yol = izgaraYolVerisi(), edges = [...yol.edges], geom = [...yol.geom], kenarSayisi = yol.edges.length / 9;
+  for (let k = 0; k < kenarSayisi; k++) {
+    const [a, b, sinif, , uzunluk] = yol.edges.slice(9 * k, 9 * k + 5) as [number, number, number, number, number];
+    if (sinif !== 1) continue;
+    edges.push(a, b, 2, 0, Math.round(uzunluk * 1.5), -1, 0, geom.length / 2, 2);
+    geom.push(yol.nodes[2 * a]!, yol.nodes[2 * a + 1]!, yol.nodes[2 * b]!, yol.nodes[2 * b + 1]!);
+  }
+  return { ...yol, classes: [...yol.classes, 'motorway'], edges, geom };
+}
+
+export function izgaraKaynagi(yol: YolVerisi = izgaraYolVerisi()): HaritaKaynagi {
   const harita: HaritaDosyasi = { bbox: yol.bbox, q: yol.q, roads: { rail: [], minor: [] }, water: [], green: [], urban: [], industrial: [], airport: [], places: [['Deneme Semti', 2000, 3000, 'suburb', 11]] };
   const paket: HaritaPaketi = { harita, yol, ag: yolAgiKur(yol), arama: null };
   return () => Promise.resolve(paket);
