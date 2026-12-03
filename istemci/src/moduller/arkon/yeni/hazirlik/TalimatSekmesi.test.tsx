@@ -34,7 +34,14 @@ function emirKur(istekler: Istek[], cevap: () => Response) {
     return asil(adres, ayar);
   }));
 }
-const yazmalar = (l: Istek[]) => l.filter((i) => i.yontem !== 'GET' && i.yol !== '/arkon/iletiler');
+// Arkon deposu dosya içinde paylaşılır ve testler karışık sırayla koşar. Önceki testin kuyrukta kalan paket yazımı sonradan
+// gönderilip bu testin sahte sunucusuna düşebilir; yalnız bu testin sunduğu paketlerin yazımı sayılır, başka her yazma sayılır.
+const yazmalar = (l: Istek[], kimlikler: readonly string[]) => l.filter((i) => {
+  if (i.yontem === 'GET' || i.yol === '/arkon/iletiler') return false;
+  const paket = /^\/arkon\/belgeler\/pkgs\/([^/]+)\/yaz$/.exec(i.yol)?.[1];
+  return paket === undefined || kimlikler.includes(decodeURIComponent(paket));
+});
+const SUNULAN = [P1.id, P2.id];
 const ac = async () => {
   const d = await screen.findByRole('region', { name: 'İş paketi' }, { timeout: 10000 });
   return d;
@@ -60,7 +67,7 @@ describe('3614 ve 3688 d4 Talimat ve adımlar sekmesi', () => {
     expect(within(d).getByRole('button', { name: /Talimat ve adımlar/ }).textContent).toContain('3 talimat · 1 adım');
     expect(sekme.textContent).toContain('Ölçüm · Çap · 9,9–10,1 mm');
     expect(within(sekme).queryAllByRole('checkbox')).toHaveLength(0);
-    expect(yazmalar(istekler)).toEqual([]);
+    expect(yazmalar(istekler, SUNULAN)).toEqual([]);
   }, 40000);
 
   it('okuma yetkisi olmayan rolde "Talimatı görme yetkin yok" der, yetki istemez', async () => {
@@ -94,8 +101,9 @@ describe('3614 ve 3688 d4 Talimat ve adımlar sekmesi', () => {
   }, 40000);
 
   it('paket adımı Düzenle ile yerinde açılır; değişiklik pakete yazılır; Rota satırında düzenleme yok', async () => {
-    // Kopya verilir: paket nesnesi öteki denemelerle paylaşılmasın.
-    const istekler = sunucuKur(YONETICI, { belgeler: structuredClone(belgeler) });
+    // Paket ayrı kimlikle gelir: bu test paketin adımını yazar; P1'i okuyan öteki testler ilk hâlini görsün.
+    const kendi = { ...structuredClone(P1), id: 'tmi-ie-812' };
+    const istekler = sunucuKur(YONETICI, { belgeler: { ...belgeler, pkgs: [{ kimlik: kendi.id, surum: 1, govde: kendi }] } });
     emirKur(istekler, () => json(200, { emir: {}, adimlar: ADIMLAR }));
     arkonAc('/arkon/hazirlik');
     const d = await ac();
@@ -108,7 +116,7 @@ describe('3614 ve 3688 d4 Talimat ve adımlar sekmesi', () => {
     fireEvent.click(within(sekme).getByRole('button', { name: 'Bitti' }));
     expect(within(sekme).queryByRole('textbox', { name: 'Adım başlığı' })).toBeNull();
     await waitFor(() => {
-      const yazim = istekler.filter((i) => i.yol === `/arkon/belgeler/pkgs/${P1.id}/yaz`).map((i) => (i.govde as { govde: Pkg }).govde);
+      const yazim = istekler.filter((i) => i.yol === `/arkon/belgeler/pkgs/${kendi.id}/yaz`).map((i) => (i.govde as { govde: Pkg }).govde);
       expect(yazim.some((p) => p.steps[0]?.t === 'ORN pensi değiştir')).toBe(true);
     }, { timeout: 10000 });
   }, 40000);
@@ -129,7 +137,7 @@ describe('3614 ve 3688 d4 Talimat ve adımlar sekmesi', () => {
     expect(within(sekme).queryByRole('button', { name: /düzenle$/ })).toBeNull();
     expect(within(sekme).queryByRole('button', { name: /Paket adımı ekle/ })).toBeNull();
     await new Promise((r) => { setTimeout(r, 700); });
-    expect(yazmalar(istekler)).toEqual([]);
+    expect(yazmalar(istekler, [yalniz.id])).toEqual([]);
   }, 40000);
 
   it('önizlemede aynı emrin öteki operasyonu şeritten seçilir; önizleme açıkken CORE\'a yazma gitmez', async () => {
@@ -141,10 +149,10 @@ describe('3614 ve 3688 d4 Talimat ve adımlar sekmesi', () => {
     const pencere = await screen.findByRole('dialog', { name: 'Operatör gözüyle önizleme' }, { timeout: 10000 });
     const serit = await within(pencere).findByRole('group', { name: 'Operasyonlar' }, { timeout: 10000 });
     expect(within(serit).getByRole('button', { name: /Op 10/ })).toBeTruthy();
-    const once = yazmalar(istekler).length;
+    const once = yazmalar(istekler, SUNULAN).length;
     fireEvent.click(within(serit).getByRole('button', { name: /Op 20/ }));
     await waitFor(() => { expect(istekler.some((i) => i.yol === '/uretim-emirleri/802')).toBe(true); }, { timeout: 10000 });
     await new Promise((r) => { setTimeout(r, 300); });
-    expect(yazmalar(istekler).length).toBe(once);
+    expect(yazmalar(istekler, SUNULAN).length).toBe(once);
   }, 40000);
 });
