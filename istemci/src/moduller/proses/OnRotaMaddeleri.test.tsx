@@ -3,7 +3,10 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { OnRotaMaddeleriCevabi } from '#paylasilan/sozlesme/proses-on-rota.ts';
 import { BildirimSaglayici } from '../../ortak/arayuz/index.ts';
+import { csvIndir } from '../../ortak/veri/csv.ts';
 import { OnRotaMaddeleri } from './OnRotaMaddeleri.tsx';
+
+vi.mock('../../ortak/veri/csv.ts', async (asil) => ({ ...await asil<object>(), csvIndir: vi.fn() }));
 
 // Biçim sunucunun cevabından (on-rota-madde.test.ts); örnek veri uydurmadır.
 const madde = (maddeNo: number, ek: Partial<OnRotaMaddeleriCevabi['maddeler'][number]> = {}): OnRotaMaddeleriCevabi['maddeler'][number] => ({
@@ -33,7 +36,7 @@ function cizdir(yazabilir: boolean) {
 const tablo = () => screen.findByRole('table', { name: 'eBOM maddeleri' });
 const hucre = (madde: number, sutun: string) => screen.getByRole('button', { name: new RegExp(`^Madde ${String(madde)} ${sutun}:`) });
 
-afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.mocked(csvIndir).mockClear(); });
 
 describe('eBOM madde listesi (4187 a)', () => {
   it('okuyucu: 15 sütun Excel sırasıyla (madde başta), sayı virgülle; hücre düğme değil, yazma düğmesi yok', async () => {
@@ -47,6 +50,15 @@ describe('eBOM madde listesi (4187 a)', () => {
     expect(screen.queryByRole('button', { name: /^Madde 1 Açıklama/ })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Kaydet' })).toBeNull();
     expect(screen.queryByRole('button', { name: "Excel'den yapıştır" })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Yeni madde:/ })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: "Excel'e indir" }));
+    expect(csvIndir).toHaveBeenCalledTimes(1);
+    const [ad, basliklar, satirlar] = vi.mocked(csvIndir).mock.lastCall!;
+    expect(ad).toBe('ORN gövde eBOM maddeleri');
+    expect(basliklar.slice(0, 4)).toEqual(['Madde', 'Kritiklik', 'Tür', 'Açıklama']);
+    expect(satirlar[0]?.slice(0, 4)).toEqual([1, 1, 'Malzeme', 'ORN- madde 1']);
+    expect(satirlar[0]?.[9]).toBe(45);
+    expect(satirlar[1]?.[1]).toBeNull();
   });
 
   it('hücrede yazma: basınca girdi, Enter alttaki satırın aynı hücresine geçer, Kaydet bütün listeyi sürümle gönderir', async () => {
@@ -64,7 +76,7 @@ describe('eBOM madde listesi (4187 a)', () => {
     expect(screen.getByRole('textbox', { name: 'Madde 2 İşlem' })).toBeTruthy();
     fireEvent.keyDown(screen.getByRole('textbox', { name: 'Madde 2 İşlem' }), { key: 'Escape' });
     expect(screen.queryByRole('textbox', { name: /^Madde 2/ })).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'Kaydet' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Kaydet (1 değişiklik)' }));
     await waitFor(() => { expect(govdeler).toHaveLength(1); });
     const g = govdeler[0] as { surum: number; maddeler: { maddeNo: number; islemTuru: string | null; adet: number | null; ayarDk: number | null }[] };
     expect(g.surum).toBe(4);
@@ -80,9 +92,9 @@ describe('eBOM madde listesi (4187 a)', () => {
     fireEvent.keyDown(screen.getByRole('textbox', { name: 'Madde 2 Madde' }), { key: 'Enter' });
     expect(screen.getAllByRole('button', { name: /^Madde 1 Madde: 1\. Madde 1 tekrar ediyor\.$/ }).map((b) => b.getAttribute('data-hata'))).toEqual(['', '']);
     expect(screen.getByRole('alert').textContent).toContain('2 maddede hatalı hücre var');
-    fireEvent.click(screen.getByRole('button', { name: 'Kaydet' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Kaydet/ }));
     expect(govdeler).toHaveLength(0);
-    fireEvent.click(screen.getByRole('button', { name: 'Madde ekle' }));
+    fireEvent.click(screen.getByRole('button', { name: /Yeni madde:/ }));
     const yeni = screen.getByRole('textbox', { name: 'Madde 2 Açıklama' });
     fireEvent.keyDown(yeni, { key: 'Enter' });
     expect(screen.getByRole('button', { name: 'Madde 2 Açıklama: boş. Açıklama boş olamaz.' }).getAttribute('data-hata')).toBe('');
@@ -103,6 +115,17 @@ describe('eBOM madde listesi (4187 a)', () => {
     expect(screen.queryByRole('button', { name: /^Madde 9 / })).toBeNull();
   });
 
+  it('son satırdaki "Yeni madde" üstünde Ctrl+V yapıştırma penceresini panodaki satırlarla açar', async () => {
+    sunucuKur();
+    cizdir(true);
+    await tablo();
+    const giris = screen.getByRole('button', { name: /Yeni madde:/ });
+    expect(giris.textContent).toContain('3');
+    fireEvent.paste(giris, { clipboardData: { getData: () => '\tORN- çapak alınacak' } });
+    expect((screen.getByRole('textbox', { name: "Excel'den kopyaladığınız satırlar" }) as HTMLTextAreaElement).value).toBe('\tORN- çapak alınacak');
+    expect(screen.getByRole('status').textContent).toContain('1 satır');
+  });
+
   it('seçim ve toplu işlem: seçilen maddeler silinir ya da sona kopyalanır', async () => {
     sunucuKur();
     cizdir(true);
@@ -115,6 +138,9 @@ describe('eBOM madde listesi (4187 a)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Sil' }));
     expect(screen.queryByRole('button', { name: /^Madde 1 / })).toBeNull();
     expect(screen.getByText(/kaydedilmemiş değişiklik var/)).toBeTruthy();
+    // Seçim kopyadan sonra da durur: madde 1 ve 2 silindi, 3 eklendi; Kaydet satır başına sayar.
+    expect(screen.queryByRole('button', { name: /^Madde 2 / })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Kaydet (3 değişiklik)' })).toBeTruthy();
   });
 
   it('rotaya aktarılmış ön rotanın maddeleri yazana da salt okunur', async () => {

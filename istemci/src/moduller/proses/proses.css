@@ -403,3 +403,10 @@ button.tc-proses-om-deger:focus-visible { outline: 2px solid var(--hazard); outl
 .tc-proses-om-girdi[aria-invalid] { border-color: var(--stop); }
 .tc-proses-om-hatali { color: var(--stop); }
 .tc-proses-om-form { display: grid; gap: var(--b-3); }
+.tc-proses-om-giris {
+  display: flex; align-items: center; gap: var(--b-3); width: 100%; min-height: var(--dokunma); padding: var(--b-2) var(--b-3);
+  border: 1px dashed var(--edge2); border-radius: var(--yari-1); background: var(--panel); color: var(--muted); font: inherit; text-align: left; cursor: pointer;
+}
+.tc-proses-om-giris:hover { border-color: var(--hazard); color: var(--ink); }
+.tc-proses-om-giris:focus-visible { outline: 2px solid var(--hazard); outline-offset: 0; }
+.tc-proses-om-giris-no { min-width: var(--b-6); font-variant-numeric: tabular-nums; color: var(--ink); }

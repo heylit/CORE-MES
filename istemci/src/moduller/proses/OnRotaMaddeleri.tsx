@@ -1,12 +1,13 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type { OnRotaMaddeleriCevabi, OnRotaMaddeleriKaydetGovdesi, OnRotaYazmaCevabi } from '#paylasilan/sozlesme/proses-on-rota.ts';
-import { CokSatir, DurumKutusu, Dugme, Girdi, Pencere, Rozet, Tablo, useBildirim, type Sutun, type TabloAraci } from '../../ortak/arayuz/index.ts';
+import { CokSatir, DurumKutusu, Dugme, Girdi, Pencere, Rozet, Simge, Tablo, useBildirim, type Sutun, type TabloAraci } from '../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
+import { csvIndir } from '../../ortak/veri/csv.ts';
 import { tekrarKorumaliGonder, yeniIstekKimligi } from '../../ortak/veri/istek-kimligi.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import {
-  bosTaslak, govdeye, hatalar as hatalariBul, kopyala, MADDE_SUTUNLARI, sonrakiNo, taslaktan, yapistir, type MaddeAlani, type MaddeSutunu, type MaddeTaslagi,
+  bosTaslak, degisiklikSayisi, govdeye, hatalar as hatalariBul, kopyala, MADDE_SUTUNLARI, sayiCoz, sonrakiNo, taslaktan, yapistir, type MaddeAlani, type MaddeSutunu, type MaddeTaslagi,
   type Yapistirma,
 } from './on-rota-madde.ts';
 import './proses.css';
@@ -14,8 +15,6 @@ import './proses.css';
 let sayac = 0;
 const yeniAnahtar = (): string => { sayac += 1; return `y${String(sayac)}`; };
 const SAYISAL: ReadonlySet<MaddeAlani> = new Set(['kritiklik', 'maddeNo', 'adet', 'ayarDk', 'islemDk']);
-const ayni = (a: readonly MaddeTaslagi[], b: readonly MaddeTaslagi[]) =>
-  a.length === b.length && a.every((x, i) => MADDE_SUTUNLARI.every((s) => x[s.anahtar] === b[i]?.[s.anahtar]));
 
 interface Duzenleme { anahtar: string; alan: MaddeAlani; deger: string }
 
@@ -63,8 +62,8 @@ function MaddeFormu({ t, hata, kapat, yaz }: { t: MaddeTaslagi; hata: Partial<Re
 }
 
 // Excel'den yapıştırma: önce kontrol; hatalı satır işaretlenir ve eklenmez, eklenenler kaydedilene kadar taslaktır.
-function YapistirPenceresi({ mevcut, kapat, ekle }: { mevcut: readonly MaddeTaslagi[]; kapat: () => void; ekle: (satirlar: MaddeTaslagi[]) => void }) {
-  const [metin, metinYaz] = useState('');
+function YapistirPenceresi({ mevcut, ilk, kapat, ekle }: { mevcut: readonly MaddeTaslagi[]; ilk: string; kapat: () => void; ekle: (satirlar: MaddeTaslagi[]) => void }) {
+  const [metin, metinYaz] = useState(ilk);
   const sonuc: Yapistirma | null = metin.trim() === '' ? null : yapistir(metin, mevcut, yeniAnahtar);
   const hata = sonuc === null ? new Map<string, Partial<Record<MaddeAlani, string>>>() : hatalariBul([...mevcut, ...sonuc.satirlar]);
   const gecerli = sonuc?.satirlar.filter((t) => !hata.has(t.anahtar)) ?? [];
@@ -115,14 +114,15 @@ export function OnRotaMaddeleri({ id, tanim, yazabilir }: { id: number; tanim: s
   const [liste, listeYaz] = useState<MaddeTaslagi[] | null>(null);
   const [duzenleme, duzenlemeYaz] = useState<Duzenleme | null>(null);
   const [form, formYaz] = useState<string | null>(null);
-  const [yapistirAcik, yapistirAcikYaz] = useState(false);
+  const [yapistirilan, yapistirilanYaz] = useState<string | null>(null);
   const [turSecili, turSeciliYaz] = useState<readonly MaddeTaslagi[] | null>(null);
   const [gonderiliyor, gonderiliyorYaz] = useState(false);
   const [istekKimligi, istekKimligiYaz] = useState(yeniIstekKimligi);
   const [arama, aramaYaz] = useState('');
   const gorunen = liste ?? sunucu;
   const hata = useMemo(() => hatalariBul(gorunen), [gorunen]);
-  const kirli = liste !== null && !ayni(liste, sunucu);
+  const degisiklik = liste === null ? 0 : degisiklikSayisi(liste, sunucu);
+  const kirli = degisiklik > 0;
   const aktarildi = sorgu.data?.durum === 'aktarildi';
   const yazar = yazabilir && !aktarildi;
 
@@ -142,6 +142,12 @@ export function OnRotaMaddeleri({ id, tanim, yazabilir }: { id: number; tanim: s
     const t = bosTaslak(yeniAnahtar(), sonrakiNo(gorunen));
     degistir((l) => [...l, t]);
     duzenlemeYaz({ anahtar: t.anahtar, alan: 'aciklama', deger: '' });
+  };
+  // Excel Türkçe açar (noktalı virgül, BOM); sütunlar ekrandaki sırayla, sayılar sayı olarak.
+  const excelIndir = () => {
+    const sutunlar = [MADDE_SUTUNLARI.find((s) => s.anahtar === 'maddeNo')!, ...MADDE_SUTUNLARI.filter((s) => s.anahtar !== 'maddeNo')];
+    csvIndir(`${tanim} eBOM maddeleri`, sutunlar.map((s) => s.baslik),
+      gorunen.map((t) => sutunlar.map((s) => { const v = t[s.anahtar].trim(); if (v === '') return null; if (s.tur === 'metin') return v; const n = sayiCoz(v); return n === null || Number.isNaN(n) ? v : n; })));
   };
   const kaydet = async () => {
     if (hata.size > 0) { bildirim.bildir('hata', `${String(hata.size)} maddede hatalı hücre var; kırmızı hücreleri düzeltin.`); return; }
@@ -205,12 +211,18 @@ export function OnRotaMaddeleri({ id, tanim, yazabilir }: { id: number; tanim: s
         <small>{gorunen.length} madde{kirli ? ' · kaydedilmemiş değişiklik var' : ''}</small>
         {yazar && (
           <div className="tc-proses-nc-eylem">
-            <Dugme simge="plus" onClick={ekle}>Madde ekle</Dugme>
-            <Dugme simge="upload" onClick={() => { yapistirAcikYaz(true); }}>Excel'den yapıştır</Dugme>
-            {kirli && <Dugme simge="x" onClick={() => { listeYaz(null); duzenlemeYaz(null); }}>Değişiklikleri geri al</Dugme>}
-            <Dugme tur="birincil" simge="check" disabled={!kirli} yukleniyor={gonderiliyor} onClick={() => { void kaydet(); }}>Kaydet</Dugme>
+            <Dugme simge="upload" onClick={() => { yapistirilanYaz(''); }}>Excel'den yapıştır</Dugme>
           </div>
         )}
+        <div className="tc-proses-nc-eylem">
+          <Dugme simge="download" disabled={gorunen.length === 0} onClick={excelIndir}>Excel'e indir</Dugme>
+          {yazar && kirli && <Dugme simge="x" onClick={() => { listeYaz(null); duzenlemeYaz(null); }}>Değişiklikleri geri al</Dugme>}
+          {yazar && (
+            <Dugme tur="birincil" simge="check" disabled={!kirli} yukleniyor={gonderiliyor} onClick={() => { void kaydet(); }}>
+              {kirli ? `Kaydet (${String(degisiklik)} değişiklik)` : 'Kaydet'}
+            </Dugme>
+          )}
+        </div>
       </div>
       {aktarildi && <p className="tc-proses-not">Rotaya aktarılmış ön rotanın maddeleri değişmez.</p>}
       {yazar && <p className="tc-proses-om-ipucu">Hücreye basınca yazılır: Enter alttaki satıra, Tab sağdaki hücreye geçer, Esc vazgeçer. Sütun kenarı sürüklenince genişler.</p>}
@@ -220,10 +232,20 @@ export function OnRotaMaddeleri({ id, tanim, yazabilir }: { id: number; tanim: s
         serit={(t) => (hata.has(t.anahtar) ? 'hata' : null)}
         bosMesaj={gorunen.length === 0 ? 'Madde yok. Excel tablonuzu yapıştırın ya da tek tek ekleyin.' : 'Aramaya uyan madde yok.'}
         {...(yazar ? { toplu } : {})} />
+      {yazar && (
+        // Excel'deki gibi tablonun son satırı: basınca yeni madde açılır; üstündeyken Ctrl+V yapıştırma penceresini doldurur.
+        <button type="button" className="tc-proses-om-giris" onClick={ekle}
+          onPaste={(o) => { const m = o.clipboardData.getData('text/plain'); if (m.trim() !== '') { o.preventDefault(); yapistirilanYaz(m); } }}>
+          <Simge ad="plus" /><span className="tc-proses-om-giris-no">{sonrakiNo(gorunen)}</span>
+          <span>Yeni madde: basıp yazın ya da Excel'den kopyaladığınızı yapıştırın (Ctrl+V)</span>
+        </button>
+      )}
       {formdaki !== undefined && (
         <MaddeFormu t={formdaki} hata={hata.get(formdaki.anahtar) ?? {}} kapat={() => { formYaz(null); }} yaz={(alan, deger) => { hucreYaz(formdaki.anahtar, alan, deger); }} />
       )}
-      {yapistirAcik && <YapistirPenceresi mevcut={gorunen} kapat={() => { yapistirAcikYaz(false); }} ekle={(s) => { degistir((l) => [...l, ...s]); yapistirAcikYaz(false); }} />}
+      {yapistirilan !== null && (
+        <YapistirPenceresi mevcut={gorunen} ilk={yapistirilan} kapat={() => { yapistirilanYaz(null); }} ekle={(s) => { degistir((l) => [...l, ...s]); yapistirilanYaz(null); }} />
+      )}
       {turSecili !== null && (
         <IslemTuruPenceresi sayi={turSecili.length} kapat={() => { turSeciliYaz(null); }}
           uygula={(deger) => { const k = new Set(turSecili.map((t) => t.anahtar)); degistir((l) => l.map((t) => (k.has(t.anahtar) ? { ...t, islemTuru: deger.trim() } : t))); turSeciliYaz(null); }} />

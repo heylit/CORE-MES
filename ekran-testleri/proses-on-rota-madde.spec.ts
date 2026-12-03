@@ -49,7 +49,8 @@ test('yapıştır, hücrede yaz, kaydet: hatalı satır eklenmez, Enter alt sat�
     expect(genislik, 'açıklama sütunu geniş').toBeGreaterThanOrEqual(380);
   }
   const istek = page.waitForRequest((r) => r.method() === 'POST' && /\/api\/proses\/on-rotalar\/\d+\/maddeler\/kaydet$/.test(r.url()));
-  await bolum.getByRole('button', { name: 'Kaydet' }).click();
+  await expect(bolum.getByRole('button', { name: 'Kaydet (2 değişiklik)' })).toBeEnabled();
+  await bolum.getByRole('button', { name: 'Kaydet (2 değişiklik)' }).click();
   const govde = (await istek).postDataJSON() as { maddeler: { maddeNo: number; standart: string | null; adet: number | null }[] };
   expect(govde.maddeler.map((m) => [m.maddeNo, m.standart, m.adet])).toEqual([[1, telefon ? null : 'ORN-STD-100', 1], [2, 'ORN-STD-210', 1]]);
   await expect(bolum.getByText(/kaydedilmemiş değişiklik var/)).toHaveCount(0);
@@ -57,6 +58,14 @@ test('yapıştır, hücrede yaz, kaydet: hatalı satır eklenmez, Enter alt sat�
   await page.reload();
   const yeni = page.getByRole('region', { name: /eBOM maddeleri$/ });
   await expect(yeni.getByText('ORN-STD-210')).toBeVisible();
+  await expect(yeni.getByRole('button', { name: 'Kaydet', exact: true })).toBeDisabled();
+  const indirme = page.waitForEvent('download');
+  await yeni.getByRole('button', { name: "Excel'e indir" }).click();
+  expect((await indirme).suggestedFilename(), 'Excel Türkçe açar').toMatch(/eBOM maddeleri.*\.csv$/);
+  // Son satır yeni madde açar; numarası sıradaki madde no'dur.
+  await yeni.getByRole('button', { name: /Yeni madde:/ }).click();
+  await expect(page.getByRole('textbox', { name: 'Madde 3 Açıklama' })).toBeFocused();
+  await page.keyboard.press('Escape');
   expect((await tasmaOlc(page)).belge, 'yatay taşma').toBeLessThanOrEqual(0);
   await yeni.screenshot({ path: bilgi.outputPath('ebom-maddeleri.png') });
   expect(ag.hatalar).toEqual([]);

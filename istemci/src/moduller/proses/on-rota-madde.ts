@@ -92,6 +92,14 @@ export function govdeye(t: MaddeTaslagi): OnRotaMaddesiGirdisi {
   };
 }
 
+// Kaydet düğmesindeki sayı: eklenen, silinen ve hücresi değişen madde başına bir (aynı satırda birden çok hücre tek değişiklik).
+export function degisiklikSayisi(liste: readonly MaddeTaslagi[], sunucu: readonly MaddeTaslagi[]): number {
+  const eski = new Map(sunucu.map((t) => [t.anahtar, t]));
+  const kalan = new Set(liste.map((t) => t.anahtar));
+  const degisen = liste.filter((t) => { const e = eski.get(t.anahtar); return e === undefined || MADDE_SUTUNLARI.some((s) => e[s.anahtar] !== t[s.anahtar]); }).length;
+  return degisen + sunucu.filter((t) => !kalan.has(t.anahtar)).length;
+}
+
 export function sonrakiNo(liste: readonly MaddeTaslagi[]): number {
   const enBuyuk = liste.reduce((a, t) => { const n = sayiCoz(t.maddeNo); return n !== null && Number.isInteger(n) ? Math.max(a, n) : a; }, 0);
   return Math.min(enBuyuk + 1, 9999);
