@@ -88,6 +88,8 @@ describe('PFMEA rehberli ekran yardımcıları (4182)', () => {
     expect(eksik(tam, a)[6]).toBe('Yayınlanmadı');
     expect(eksik({ ...tam, yayinlar: [{ revizyon: 1, pfmeaSurum: 2 } as P['yayinlar'][number]] }, a)[6]).toBeNull();
     expect(eksik({ ...dolu, satirlar: [satir(1, { oncelik: 'yuksek', siddet: 9, olasilik: 5, tespitPuani: 5 })] }, a)[5]).toBe('1 Yüksek aksiyonsuz');
+    expect(eksik({ ...tam, satirlar: [satir(1, { oncelik: 'dusuk', siddet: 3, olasilik: 2, tespitPuani: null })] }, a)[4], 'yalnız D boş').toBe('1 zincirde puan eksik');
+    expect(eksik({ ...tam, yayinlar: [{ revizyon: 1, pfmeaSurum: 1 } as P['yayinlar'][number]] }, a)[6], 'son yayın eski sürümde').toBe('Yayınlanmadı');
   });
   it('RH-3 ölçüt bandı sınırları; boş puan ölçütsüz', () => {
     expect(olcutBul('siddet', 9)?.metin).toBe('Güvenlik ya da yasal şart');

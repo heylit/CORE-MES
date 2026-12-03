@@ -224,6 +224,30 @@ describe('PFMEA rehberli ekran (4182)', () => {
     expect(op.getAttribute('colspan')).toBe('5');
     localStorage.removeItem('proses.pfmea.gruplar');
   });
+  it('geçersiz kayıtlı grup seçimiyle bütün gruplar açık gelir', async () => {
+    localStorage.setItem('proses.pfmea.gruplar', JSON.stringify(['eski-grup']));
+    sunucuKur(dolu);
+    cizdir();
+    const gruplar = await screen.findByRole('group', { name: 'Sütun grupları' });
+    expect(within(gruplar).getAllByRole('button').map((b) => b.getAttribute('aria-pressed'))).toEqual(['true', 'true', 'true', 'true', 'true']);
+    localStorage.removeItem('proses.pfmea.gruplar');
+  });
+
+  it('grup kapalıyken sütun, başlık ve operasyon satırı genişliği birbirini tutar', async () => {
+    localStorage.removeItem('proses.pfmea.gruplar');
+    sunucuKur(dolu);
+    cizdir();
+    const gruplar = await screen.findByRole('group', { name: 'Sütun grupları' });
+    for (const ad of ['Aksiyon sonrası', 'Yapı ve işlev']) {
+      fireEvent.click(within(gruplar).getByRole('button', { name: ad }));
+      const tablo = screen.getByRole('table', { name: 'PFMEA matrisi' });
+      const sutun = tablo.querySelectorAll('col').length;
+      const baslik = tablo.querySelectorAll('thead tr:last-child th').length;
+      expect(sutun, `${ad} kapalı: col`).toBe(baslik);
+      expect(within(tablo).getAllByRole('rowheader')[0]!.getAttribute('colspan'), `${ad} kapalı: op satırı`).toBe(String(sutun));
+    }
+    localStorage.removeItem('proses.pfmea.gruplar');
+  });
 });
 
 describe('PFMEA adım 7 sonuç (3923-4, 4053 yan pencerede)', () => {
