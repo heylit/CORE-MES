@@ -876,7 +876,7 @@ describe('uretim-emirleri iş emirli emir (gerçek PostgreSQL)', () => {
     assert.equal((await terminal(`/${id}/ayar`, undefined, 'kisi_op')).govde.mesaj, ISTASYONSUZ_KISI, 'ayar da aynı kuralla');
     assert.equal((await ayrinti(id)).isEmirleri[0]?.istasyon, null, 'reddedilen başlatma istasyon yazmaz');
 
-    await o().sahip.sorgu('INSERT INTO istasyon_kisi (istasyon_id, kisi_id, baslangic, yuzde) VALUES ($1, $2, $3::date, 100)', [ist, kisi.id, tesisGunu(Date.now())]);
+    await o().sahip.sorgu('INSERT INTO istasyon_kisi (istasyon_id, kisi_id, baslangic, yuzde) VALUES ($1, $2, CURRENT_DATE, 100)', [ist, kisi.id]);
     const basla = await terminal(`/${id}/baslat`, undefined, 'kisi_op');
     assert.equal(basla.durum, 200, JSON.stringify(basla.govde));
     const e = await ayrinti(id);
@@ -1689,7 +1689,9 @@ describe('uretim-emirleri iş emirli emir (gerçek PostgreSQL)', () => {
     const baska = await istasyonKur();
     const makine = await makineKur(ist);
     const { uretimEmriId: id, isEmriIdleri } = await ac([adim(1, { tur: 'makine', id: makine }), adim(2, { tur: 'fason', id: firmaId })], { adet: 5 });
+    // saat-serbest: bitiş penceresi şimdinin bir saat öncesi ve sonrası
     const bas = new Date(Date.now() - 3_600_000).toISOString();
+    // saat-serbest: bitiş penceresinin sonu
     const bit = new Date(Date.now() + 3_600_000).toISOString();
     const oku = (istasyonlar: number[] | null, b = bas, s = bit) => o().vt.tx((db) => bitenIsEmirleri(db, b, s, istasyonlar));
     assert.equal((await terminal(`/${id}/baslat`)).durum, 200);
@@ -1701,6 +1703,7 @@ describe('uretim-emirleri iş emirli emir (gerçek PostgreSQL)', () => {
     assert.ok(satir && Date.parse(satir.bitis) >= Date.parse(bas) && Date.parse(satir.bitis) < Date.parse(bit), 'bitiş penceredeki zamandır');
     assert.ok((await oku(null)).some((x) => x.isEmriId === isEmriIdleri[0]), 'süzgeçsiz bütün istasyonlar');
     assert.deepEqual(await oku([baska]), [], 'başka istasyon süzülür');
+    // saat-serbest: pencere dışı: şimdiden sonraki bir aralık
     assert.deepEqual(await oku([ist], bit, new Date(Date.now() + 7_200_000).toISOString()), [], 'pencere dışı gelmez');
   });
 
@@ -1713,6 +1716,7 @@ describe('uretim-emirleri iş emirli emir (gerçek PostgreSQL)', () => {
       "INSERT INTO durus_nedeni (kod, ad, kategori, sira) VALUES ('SA-D1', 'Saat duruşu', 'plansiz', 963) RETURNING id"))!.id;
     const kisi = kim('operator').id;
     const T = Date.now();
+    // saat-serbest: olay anları sabit T anından dakika önce; duruş süresi farktan hesaplanır
     const dk = (n: number) => new Date(T - n * 60_000).toISOString();
     const olay = (istasyon: number, tur: string, n: number) => o().sahip.sorgu(
       'INSERT INTO uretim_olayi (emir_id, kisi_id, istasyon_id, olay, durus_nedeni_id, zaman, is_emri_id) VALUES ($1, $2, $3, $4, $5, $6, $7)',
@@ -1721,6 +1725,7 @@ describe('uretim-emirleri iş emirli emir (gerçek PostgreSQL)', () => {
     await olay(ist, 'devam', 10);
     await olay(ist, 'duraklat', 8);
     await olay(ist, 'devam', 5);
+    // saat-serbest: pencere T anına göre
     const pencere = [dk(25), new Date(T).toISOString()] as const;
     const durus = await o().vt.tx((db) => istasyonDurusSureleri(db, [ist, baska], ...pencere));
     assert.deepEqual([...durus], [[ist, 900]], 'duruş 30-10 dk önce; pencere 25 dk önce başlar; duraklatma sayılmaz; duruşsuz istasyon yok');
@@ -1731,6 +1736,7 @@ describe('uretim-emirleri iş emirli emir (gerçek PostgreSQL)', () => {
     assert.deepEqual(await gecis(), [[id, T]], 'başlatmadan sonraki devam; kayıtsız emir haritada yok');
 
     assert.equal((await terminal(`/${id}/bitir`, { saglamAdet: 10 })).durum, 200);
+    // saat-serbest: pencere T anının bir saat öncesi ve sonrası
     const genis = [new Date(T - 3_600_000).toISOString(), new Date(T + 3_600_000).toISOString()] as const;
     const biten = await o().vt.tx((db) => bitenEmirler(db, [ist], ...genis));
     assert.deepEqual(biten.map((b) => [b.id, b.istasyonId]), [[id, ist]], 'bitişte emrin istasyonu boşalsa da istasyon bitirme kaydından');
@@ -1743,7 +1749,9 @@ describe('uretim-emirleri iş emirli emir (gerçek PostgreSQL)', () => {
     const { uretimEmriId: id, isEmriIdleri } = await ac([adim(1, { tur: 'makine', id: makine }), adim(2, { tur: 'fason', id: firmaId })]);
     const neden = (await o().sahip.tek<{ id: number }>("INSERT INTO hurda_nedeni (kod, ad, sira) VALUES ('IE-H1', 'Ölçü dışı', 951) RETURNING id"))!.id;
     const kisiId = kim('operator').id;
+    // saat-serbest: pencere şimdinin bir saat öncesi ve sonrası
     const bas = new Date(Date.now() - 3_600_000).toISOString();
+    // saat-serbest: pencerenin sonu
     const bit = new Date(Date.now() + 3_600_000).toISOString();
     assert.equal((await terminal(`/${id}/baslat`)).durum, 200);
     assert.equal((await terminal(`/${id}/sayim`, { tur: 'saglam', adet: 4 })).durum, 200);
@@ -1771,6 +1779,7 @@ describe('uretim-emirleri iş emirli emir (gerçek PostgreSQL)', () => {
     assert.deepEqual(plan.get(isEmriIdleri[0]!), { uretimEmriId: id, opNo: 10, adet: 10, ayarSureDk: '10.00', birimSureDk: '1.5000', kaynak: { tur: 'makine', id: makine }, istasyonId: ist });
     assert.deepEqual(plan.get(isEmriIdleri[1]!)?.kaynak, { tur: 'fason', id: firmaId });
 
+    // saat-serbest: pencerenin başı şimdiden iki saat önce
     const once = new Date(Date.now() - 7_200_000).toISOString();
     assert.deepEqual(await o().vt.tx((db) => kisininIsEmirleri(db, kisiId, once, bas)), [], 'penceresinde kaydı olmayan kişi boş');
     assert.deepEqual(await o().vt.tx((db) => kisininHurdaNedenleri(db, kisiId, once, bas)), []);
@@ -2380,6 +2389,7 @@ describe('uretim-emirleri iş emirli emir (gerçek PostgreSQL)', () => {
     const bugun = Date.now();
     const sinirlar = [
       ...['2026-02-28', '2026-03-01', '2026-03-02', '2026-03-03', '2026-03-04', '2026-03-05', '2026-03-06', '2026-03-08'].map(gun),
+      // saat-serbest: toplu ve tek tek okuma aynı sınırlarla kıyaslanır; sınırların günü sonuca girmez
       new Date(bugun - 86_400_000).toISOString(), new Date(bugun - 3_600_000).toISOString(), new Date(bugun + 3_600_000).toISOString(),
     ];
     const kimlikler = async (sutun: string, tablo = 'uretim_sayimi'): Promise<number[]> =>

@@ -84,6 +84,7 @@ describe('uretim-emirleri OEE okumaları (gerçek PostgreSQL)', () => {
     await kullanim(e1, i1!, m1, '2026-04-01T07:00:00+03:00', '2026-04-01T09:00:00+03:00');
     await kullanim(e1, i1!, m1, '2026-04-01T13:00:00+03:00', '2026-04-01T14:30:00+03:00');
     await kullanim(e1, i1!, m1, '2026-04-01T20:00:00+03:00', '2026-04-02T01:00:00+03:00');
+    // saat-serbest: açık kullanım bir saat önce başladı; bitişi veritabanı saatiyle kıyaslanır
     const acikBas = new Date(Date.now() - 3_600_000).toISOString();
     await kullanim(e2, i2!, m2, acikBas, null);
 
@@ -99,6 +100,7 @@ describe('uretim-emirleri OEE okumaları (gerçek PostgreSQL)', () => {
     const toplam = parcalar.get(m1)!.reduce((t, a) => t + (ms(a.bitis) - ms(a.baslangic)) / 1000, 0);
     assert.equal(toplam, (await makineSureleri(o().vt, [m1], bas, bit)).get(m1));
 
+    // saat-serbest: okuma penceresinin sonu şimdiden bir gün ileride
     const yarin = new Date(Date.now() + 86_400_000).toISOString();
     // Açık kullanımın bitişi veritabanının saatidir: okuma, Node saatiyle değil veritabanının okumadan önceki ve sonraki saatiyle
     // kıyaslanır. Windows'ta Date.now() sistem saatinin kaba (~15,6 ms) örneğinden yürür, PostgreSQL ince saati okur; iki saat

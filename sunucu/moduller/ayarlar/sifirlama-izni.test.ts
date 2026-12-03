@@ -25,7 +25,7 @@ test('istek bir saat geçerli, sayısı her seferinde farklı; metin alan sıras
 });
 
 test('doğru imza geçer; değişen metin, başka anahtar ve bozuk izin geçmez', () => {
-  const metin = sifirlamaIstekMetni(yeniSifirlamaIstegi('00000000-0000-4000-8000-000000000001', 'canli', new Date()));
+  const metin = sifirlamaIstekMetni(yeniSifirlamaIstegi('00000000-0000-4000-8000-000000000001', 'canli', new Date('2026-03-04T10:00:00+03:00')));
   const c = izniCoz(izin(metin));
   assert.ok(c);
   assert.equal(c.metin, metin);

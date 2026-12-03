@@ -1,7 +1,7 @@
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { KuyrukYazCevabi, PlanCevabi } from '#paylasilan/sozlesme/plan.ts';
-import { planTestOrtami } from './plan-ortak.test.ts';
+import { ileriAn, planTestOrtami } from './plan-ortak.test.ts';
 
 // 981 a-1: sunucu motorunun yerleştiremediği iş kuyruk yazımını durdurmaz; nedeniyle yerleşmemiş kalır, öteki işler yazılır. Öncülü
 // yerleşmeyen adım da bekler (yerleşmez) ve nedeni öncülüdür.
@@ -21,7 +21,7 @@ for (const tur of ['pasif', 'kisi'] as const) {
       // Yerleşemeyen ardıl kuyrukta öndedir: arkasındaki iş yine yazılır.
       const k = await tamam<KuyrukYazCevabi>(c.planlama, 'POST', '/plan/kuyruklari-yaz', {
         planSurumu: p0.surum,
-        kuyruklar: [{ kaynak: { tur: 'makine', id: makineA }, baslangic: new Date().toISOString(), isler: [ardil!, baska!].map((id) => ({ emirNo: is(p0, id).emirNo, opNo: is(p0, id).opNo, dondurulmus: false, elle: false })) }],
+        kuyruklar: [{ kaynak: { tur: 'makine', id: makineA }, baslangic: ileriAn(1, 8).toISOString(), isler: [ardil!, baska!].map((id) => ({ emirNo: is(p0, id).emirNo, opNo: is(p0, id).opNo, dondurulmus: false, elle: false })) }],
       });
       const once = `${is(p0, oncul!).emirNo} OP ${String(is(p0, oncul!).opNo)}`;
       assert.equal(k.yazilan, 1);

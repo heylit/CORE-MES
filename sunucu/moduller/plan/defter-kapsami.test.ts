@@ -3,18 +3,14 @@ import { describe, test } from 'node:test';
 import type { PlanCevabi, SenaryolarCevabi } from '#paylasilan/sozlesme/plan.ts';
 import { kullaniciYukle } from '../kisiler/disari.ts';
 import { emirBaslat } from '../uretim-emirleri/disari.ts';
-import { tesisGunBasi, tesisGunu } from '#paylasilan/zaman.ts';
-import { planTestOrtami } from './plan-ortak.test.ts';
-
-const GUN = 24 * 60 * 60 * 1000;
-const SAAT = 60 * 60 * 1000;
+import { ileriAn, planTestOrtami } from './plan-ortak.test.ts';
 
 // B-2483-1 (2482 ön bakış): canlı değişti kabulünde taslaktan yalnız değişiklik defterindeki işler canlıya geçer. Bu yüzden taslağın
 // yerleşimini değiştiren her yazım, o işi defter satırına yazmalıdır. Her komutta taslak satırı değişen her iş
 // komutun kendi defter satırında aranır. Veriler uydurmadır.
 describe('plan (gerçek PostgreSQL): taslağın her yerleşim değişikliği defterde', () => {
   const { c, vt, tamam, istek, yeniAdim, isEmirleriAc, taslaktaOner, planOku, yer, tg, durum } = planTestOrtami();
-  const ileri = (gun: number, saat: number) => new Date(tesisGunBasi(tesisGunu(Date.now())) + gun * GUN + saat * SAAT);
+  const ileri = ileriAn;
 
   // Taslağın yerleşim satırları (iş -> değerler) ve defterin son satırı: her komutun değiştirdiği işler o komutun defter satırlarında olmalı.
   const satirlar = (taslak: number) => vt().tx(async (db) => new Map((await db.sorgu<{ id: number; v: string }>(

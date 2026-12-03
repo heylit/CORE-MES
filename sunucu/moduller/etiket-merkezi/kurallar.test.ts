@@ -15,6 +15,9 @@ import { gkkSonucu, malzemeBandi, malzemeEtiketiDegerleri, type MalzemeEtiketiGi
 import { DENEME_KOD_SAYFALARI, DENEME_TURKCE, kodSayfasinda, pplb, pplbDenemesi, pplbKacir, pplbYaziSecimi, zpl, zplKacir } from './yazici-dili.ts';
 import { komutBaytlari } from '#paylasilan/etiket-sabitleri.ts';
 
+// Basım anı kartta yalnız gün olarak çıkar; sabit an saatin kart değerine sızmadığını gösterir (4155).
+const BASIM = new Date('2026-10-19T09:00:00+03:00');
+
 const sablon = (ogeler: Sablon['ogeler'], genislik = 50, yukseklik = 25): Sablon => ({ anahtar: 't', ad: 'T', tur: 'malzeme', genislik, yukseklik, ogeler });
 const metin = (alan: string, x = 1, y = 1, genislik = 40, yukseklik = 5, yaziMm = 3) => ({ tur: 'metin' as const, x, y, genislik, yukseklik, yaziMm, kalin: false, alan });
 
@@ -475,7 +478,7 @@ describe('etiket-merkezi kuralları', () => {
       rota: ['10 Torna (Deneme tezgâhı)', '20 Kaplama (Deneme Fason, fason)', '30 Kontrol'].join(SATIR_BASI), lot: null, lotNo: null, lotEk: null, revizyon: null,
     });
     // 2907 D4: revizyon kodu "Rev <kod>" ayrı alanda; parça no satırı değişmez.
-    assert.deepEqual([refakatDegerleri({ ...k, revizyon: '03' }, new Date())['revizyon'], refakatDegerleri({ ...k, revizyon: '03' }, new Date())['urunKod']], ['Rev 03', 'Parça no: ORN-FL-01']);
+    assert.deepEqual([refakatDegerleri({ ...k, revizyon: '03' }, BASIM)['revizyon'], refakatDegerleri({ ...k, revizyon: '03' }, BASIM)['urunKod']], ['Rev 03', 'Parça no: ORN-FL-01']);
     // EM-27: işlem satırları ayrı alanlarda; fason işlem kamyon piktogramıyla; adet ve termin ayrı.
     assert.deepEqual([tam['adet'], tam['termin'], tam['adim1No'], tam['adim1Ad'], tam['adim1Yer'], tam['adim1Simge']], ['40', '30.10.2026', '10', 'Torna', 'Deneme tezgâhı', 'siyah:tezgah']);
     assert.deepEqual([tam['adim2Yer'], tam['adim2Simge'], tam['adim3Yer'], tam['adim4No'], tam['adim4Simge']], ['Deneme Fason · fason', 'siyah:fason', null, null, null]);
@@ -485,29 +488,29 @@ describe('etiket-merkezi kuralları', () => {
     const alt = refakatDegerleri({ ...k, teslim: null, parti: { ustEmirNo: 'UE-004500', bolunmeSira: 2 }, adimlar: [] }, new Date('2026-10-19T08:00:00.000Z'));
     assert.deepEqual([alt['adetTermin'], alt['parti'], alt['adimlar'], alt['termin'], alt['adim1Ad']], ['Adet 40 · Termin yok', 'Alt parti 2 · üst UE-004500', null, null, null]);
     // Kartta REFAKAT_ADIM_SAYISI satır var: fazla işlemde son satır kalanları sayar, no ve piktogram basılmaz.
-    const cok = refakatDegerleri({ ...k, adimlar: Array.from({ length: REFAKAT_ADIM_SAYISI + 2 }, (_, i) => ({ opNo: (i + 1) * 10, ad: `İş ${i + 1}`, yer: null, fason: false })) }, new Date());
+    const cok = refakatDegerleri({ ...k, adimlar: Array.from({ length: REFAKAT_ADIM_SAYISI + 2 }, (_, i) => ({ opNo: (i + 1) * 10, ad: `İş ${i + 1}`, yer: null, fason: false })) }, BASIM);
     assert.deepEqual([cok[`adim${REFAKAT_ADIM_SAYISI - 1}Ad`], cok[`adim${REFAKAT_ADIM_SAYISI}Ad`], cok[`adim${REFAKAT_ADIM_SAYISI}No`], cok[`adim${REFAKAT_ADIM_SAYISI}Simge`]],
       [`İş ${REFAKAT_ADIM_SAYISI - 1}`, `+${3} işlem daha`, null, null]);
     assert.equal(Object.values(cok).filter((v) => v === REFAKAT_CIKIS_SATIRI).length, 0, 'satırlar dolunca çıkış satırı basılmaz');
-    const onBir = refakatDegerleri({ ...k, adimlar: Array.from({ length: REFAKAT_ADIM_SAYISI + 1 }, (_, i) => ({ opNo: (i + 1) * 10, ad: `İş ${i + 1}`, yer: null, fason: false })) }, new Date());
+    const onBir = refakatDegerleri({ ...k, adimlar: Array.from({ length: REFAKAT_ADIM_SAYISI + 1 }, (_, i) => ({ opNo: (i + 1) * 10, ad: `İş ${i + 1}`, yer: null, fason: false })) }, BASIM);
     assert.equal(onBir[`adim${REFAKAT_ADIM_SAYISI}Ad`], '+2 işlem daha', 'on bir işlemde son satır iki işlemi sayar');
-    const tamDolu = refakatDegerleri({ ...k, adimlar: Array.from({ length: REFAKAT_ADIM_SAYISI }, (_, i) => ({ opNo: (i + 1) * 10, ad: `İş ${i + 1}`, yer: null, fason: false })) }, new Date());
+    const tamDolu = refakatDegerleri({ ...k, adimlar: Array.from({ length: REFAKAT_ADIM_SAYISI }, (_, i) => ({ opNo: (i + 1) * 10, ad: `İş ${i + 1}`, yer: null, fason: false })) }, BASIM);
     assert.deepEqual([tamDolu[`adim${REFAKAT_ADIM_SAYISI}Ad`], Object.values(tamDolu).includes(REFAKAT_CIKIS_SATIRI)], [`İş ${REFAKAT_ADIM_SAYISI}`, false]);
-    assert.equal(refakatDegerleri({ ...k, parti: { ustEmirNo: 'UE-004500', bolunmeSira: null } }, new Date())['parti'], 'Alt parti · üst UE-004500');
+    assert.equal(refakatDegerleri({ ...k, parti: { ustEmirNo: 'UE-004500', bolunmeSira: null } }, BASIM)['parti'], 'Alt parti · üst UE-004500');
     // EM-20 (kart #127): refakat partisinin kartı aynı emir satırlarını, partinin QR'ını ve etiketini, lot satırını basar.
     const rp = refakatPartisiDegerleri(k, { qr: 'RP:7', etiket: 'UE-004512-P2' }, { lotNo: 'LT-000123', tedarikciPartiNo: null, dokumNo: 'D-01', sertifikaNo: 'S-01' }, new Date('2026-10-18T22:30:00.000Z'));
-    assert.deepEqual([rp['qr'], rp['emirNo'], rp['lot'], rp['urunAd'], rp['adimlar']], ['CM1/RP:7/PRC:ORN-FL-01/LOT:LT-000123/ADT:40/TRM:261030/OPS:10+20+30/BT:261019', 'UE-004512-P2', 'Lot LT-000123 · Döküm D-01 · Sertifika S-01', 'Örnek flanş', refakatDegerleri(k, new Date())['adimlar']]);
+    assert.deepEqual([rp['qr'], rp['emirNo'], rp['lot'], rp['urunAd'], rp['adimlar']], ['CM1/RP:7/PRC:ORN-FL-01/LOT:LT-000123/ADT:40/TRM:261030/OPS:10+20+30/BT:261019', 'UE-004512-P2', 'Lot LT-000123 · Döküm D-01 · Sertifika S-01', 'Örnek flanş', refakatDegerleri(k, BASIM)['adimlar']]);
     assert.deepEqual([rp['lotNo'], rp['lotEk']], ['LT-000123', 'Döküm D-01 · Sertifika S-01']);
-    const p9 = refakatPartisiDegerleri(k, { qr: 'RP:7', etiket: 'x' }, { lotNo: 'LT-1', tedarikciPartiNo: 'P-9', dokumNo: null, sertifikaNo: null }, new Date());
+    const p9 = refakatPartisiDegerleri(k, { qr: 'RP:7', etiket: 'x' }, { lotNo: 'LT-1', tedarikciPartiNo: 'P-9', dokumNo: null, sertifikaNo: null }, BASIM);
     assert.deepEqual([p9['lot'], p9['lotNo'], p9['lotEk']], ['Lot LT-1 · Parti P-9', 'LT-1', 'Tedarikçi partisi P-9']);
-    assert.equal(refakatPartisiDegerleri(k, { qr: 'RP:7', etiket: 'x' }, { lotNo: 'LT-1', tedarikciPartiNo: null, dokumNo: null, sertifikaNo: null }, new Date())['lotEk'], null);
+    assert.equal(refakatPartisiDegerleri(k, { qr: 'RP:7', etiket: 'x' }, { lotNo: 'LT-1', tedarikciPartiNo: null, dokumNo: null, sertifikaNo: null }, BASIM)['lotEk'], null);
     // 3758 b: REFAKAT KODU kutusu partinin elle yazılacak kodunu basar; 14. işlem satırı doluysa kutu yerine çakışmasın diye basılmaz.
     assert.equal(rp['kartKodu'], 'RP 7');
-    assert.equal(refakatDegerleri(k, new Date())['kartKodu'], undefined, 'emir kartında (UE) kutu yok');
+    assert.equal(refakatDegerleri(k, BASIM)['kartKodu'], undefined, 'emir kartında (UE) kutu yok');
     const islemler = (n: number) => Array.from({ length: n }, (_, i) => ({ opNo: (i + 1) * 10, ad: `İş ${i + 1}`, yer: null, fason: false }));
     const lot1 = { lotNo: 'LT-1', tedarikciPartiNo: null, dokumNo: null, sertifikaNo: null };
-    assert.equal(refakatPartisiDegerleri({ ...k, adimlar: islemler(12) }, { qr: 'RP:12345', etiket: 'x' }, lot1, new Date())['kartKodu'], 'RP 12 345', 'on iki işlem ve çıkış satırı: 13 satır');
-    assert.equal(refakatPartisiDegerleri({ ...k, adimlar: islemler(13) }, { qr: 'RP:12345', etiket: 'x' }, lot1, new Date())['kartKodu'], null, '14. satır (çıkış) kutuyla çakışır');
+    assert.equal(refakatPartisiDegerleri({ ...k, adimlar: islemler(12) }, { qr: 'RP:12345', etiket: 'x' }, lot1, BASIM)['kartKodu'], 'RP 12 345', 'on iki işlem ve çıkış satırı: 13 satır');
+    assert.equal(refakatPartisiDegerleri({ ...k, adimlar: islemler(13) }, { qr: 'RP:12345', etiket: 'x' }, lot1, BASIM)['kartKodu'], null, '14. satır (çıkış) kutuyla çakışır');
     const kart = HAZIR_SABLONLAR.find((x) => x.anahtar === 'refakat-100x150');
     assert.ok(kart);
     // Kutu 13. satırın çizgisinin altında, alt çizginin üstündedir.

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import type { CanliyaAlCevabi, KuyrukYazCevabi, PlanCevabi, SenaryolarCevabi } from '#paylasilan/sozlesme/plan.ts';
 import { planMotoruCozucusu } from './disari.ts';
 import type { PlanMotoruIstegi } from './disari.ts';
-import { planTestOrtami } from './plan-ortak.test.ts';
+import { ileriAn, planTestOrtami } from './plan-ortak.test.ts';
 
 // ADR 0018: ortak motor Reçete ve Rota'nındır; burada çözücü testte elle kurulur (öteki plan testleri kablolamadaki gerçek çözücüyle koşar).
 // Kayıtlıyken kuyruk yaz saatleri çözücüden yazar, Motor A önermez; canlıya alma motoru çağırmaz (762 b).
@@ -25,7 +25,7 @@ describe('plan (gerçek PostgreSQL): sunucu motoru son sözü söyler (ADR 0018)
   // 168 b: vardiyasiz kipte bu anahtarlar vardiyası tanımsız tezgâhtadır; motor onları yerleştirmez, ayrı döndürür.
   let vardiyasizlar: string[] = [];
   // Her kuyruk sırasıyla, tam dakikadan, işi 30 dakika: sonuç girdiden belirlidir.
-  const taban = Math.ceil((Date.now() + 10 * 3600_000) / 60_000) * 60_000;
+  const taban = ileriAn(1, 12).getTime();
   const saat = (n: number) => ({ baslangic: new Date(taban + n * 30 * 60_000).toISOString(), bitis: new Date(taban + (n + 1) * 30 * 60_000).toISOString() });
   const kur = () => planMotoruCozucusu(async (_db, i) => {
     istekler.push(i);
@@ -49,7 +49,7 @@ describe('plan (gerçek PostgreSQL): sunucu motoru son sözü söyler (ADR 0018)
     const a1 = await anahtar(i1!), a2 = await anahtar(i2!);
     const govde = (taslak?: { id: number; surum: number }) => ({
       ...(taslak ? { taslak } : {}),
-      kuyruklar: [{ kaynak, baslangic: new Date(Date.now() + 3600_000).toISOString(), isler: [
+      kuyruklar: [{ kaynak, baslangic: ileriAn(1, 8).toISOString(), isler: [
         { ...a2, dondurulmus: false, elle: false, onizleme: saat(0) },
         { ...a1, dondurulmus: false, elle: true, onizleme: { baslangic: saat(3).baslangic, bitis: saat(3).bitis } },
       ] }],
@@ -133,7 +133,7 @@ describe('plan (gerçek PostgreSQL): sunucu motoru son sözü söyler (ADR 0018)
       kip = 'vardiyasiz';
       vardiyasizlar = [`${a2.emirNo}|${a2.opNo}`];
       const r = await tamam<KuyrukYazCevabi>(c.planlama, 'POST', '/plan/kuyruklari-yaz', {
-        kuyruklar: [{ kaynak, baslangic: new Date(Date.now() + 3600_000).toISOString(), isler: [
+        kuyruklar: [{ kaynak, baslangic: ileriAn(1, 8).toISOString(), isler: [
           { ...a1, dondurulmus: false, elle: false, onizleme: saat(0) }, { ...a2, dondurulmus: false, elle: false, onizleme: saat(1) },
         ] }],
       });
@@ -171,7 +171,7 @@ describe('plan (gerçek PostgreSQL): sunucu motoru son sözü söyler (ADR 0018)
       kip = 'malzeme';
       vardiyasizlar = [`${a2.emirNo}|${a2.opNo}`];
       const r = await tamam<KuyrukYazCevabi>(c.planlama, 'POST', '/plan/kuyruklari-yaz', {
-        kuyruklar: [{ kaynak, baslangic: new Date(Date.now() + 3600_000).toISOString(), isler: [
+        kuyruklar: [{ kaynak, baslangic: ileriAn(1, 8).toISOString(), isler: [
           { ...a1, dondurulmus: false, elle: false, onizleme: saat(0) }, { ...a2, dondurulmus: false, elle: false, onizleme: saat(1) },
         ] }],
       });

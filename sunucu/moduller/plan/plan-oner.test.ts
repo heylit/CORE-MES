@@ -4,7 +4,7 @@ import { tesisGunBasi } from '#paylasilan/zaman.ts';
 import type { PlanCevabi, SenaryolarCevabi } from '#paylasilan/sozlesme/plan.ts';
 import type { TestVeritabani } from '#cekirdek/test-vt.ts';
 import { anSabit, gunduzde } from './plan-saat.test.ts';
-import { planTestOrtami } from './plan-ortak.test.ts';
+import { ileriAn, planTestOrtami } from './plan-ortak.test.ts';
 
 describe('plan (gerçek PostgreSQL): öner, taşıma, kilit, stüdyo', () => {
   const { c, vt, istek, tamam, mamulAc, tip, yeniAdim, yururlugeAlinmisRota, isEmirleriAc, isEmriDurumu, isEmriMakinesi, planOku, yer, tg, taslaktaOner, isEmriKomutu, taslagaYaz, durum } = planTestOrtami();
@@ -31,7 +31,7 @@ describe('plan (gerçek PostgreSQL): öner, taşıma, kilit, stüdyo', () => {
     const canliOnce = await planOku();
     const isi = (id: number) => { const y = canliOnce.yerlesmemis.find((x) => x.isEmriId === id)!; return { emirNo: y.emirNo, opNo: y.opNo, dondurulmus: false, elle: false }; };
     const govde = (taslak?: { id: number; surum: number }) => ({ planSurumu: canliOnce.surum, ...(taslak ? { taslak } : {}),
-      kuyruklar: [{ kaynak: { tur: 'makine', id: makineA }, baslangic: new Date().toISOString(), isler: [isi(a1!), isi(b1!)] }] });
+      kuyruklar: [{ kaynak: { tur: 'makine', id: makineA }, baslangic: ileriAn(1, 8).toISOString(), isler: [isi(a1!), isi(b1!)] }] });
     const k = await tamam<{ taslak: number; canli: boolean }>(c.planlama, 'POST', '/plan/kuyruklari-yaz', govde());
     assert.equal(k.canli, false);
     const p = await planOku(k.taslak);
@@ -138,10 +138,12 @@ describe('plan (gerçek PostgreSQL): öner, taşıma, kilit, stüdyo', () => {
       const p = await taslaktaOner();
       await tamam(c.mudur, 'POST', `/plan/senaryolar/${p.taslak!.id}/canliya-al`, { surum: await gonder(p.taslak!.id, p.taslak!.surum), cakismalariKabul: true });
       await vt().tx(async (db) => {
+        // saat-serbest: gunduzde() saati gündüz anında dondurur (plan-saat.test.ts); başlama o andan iki saat önce
         await db.sorgu("UPDATE uretim_emirleri_is_emri SET durum = 'calisiyor', baslama = $2 WHERE id = $1", [i1, new Date(Date.now() - 2 * 3600_000)]);
         await db.sorgu(
           `INSERT INTO uretim_sayimi (emir_id, is_emri_id, kisi_id, istasyon_id, tur, adet, zaman)
            SELECT uretim_emri_id, id, $2, $3, 'saglam', t.adet, $4 FROM uretim_emirleri_is_emri, (VALUES (4), (2)) AS t(adet) WHERE id = $1`,
+          // saat-serbest: gunduzde() saati gündüz anında dondurur (plan-saat.test.ts); sayım o anda
           [i1, operatorId, istasyonB, new Date()]);
       });
       const simdi = Date.now();
@@ -167,10 +169,12 @@ describe('plan (gerçek PostgreSQL): öner, taşıma, kilit, stüdyo', () => {
       const sonraki = calisan === i1 ? j1! : i1!;
       // Son sayım 4 saat önce: kalan 9 x 2 dk o andan sayılınca tahmini bitiş geçmişte kalır.
       await vt().tx(async (db) => {
+        // saat-serbest: gunduzde() saati gündüz anında dondurur (plan-saat.test.ts); başlama o andan beş saat önce
         await db.sorgu("UPDATE uretim_emirleri_is_emri SET durum = 'calisiyor', baslama = $2 WHERE id = $1", [calisan, new Date(Date.now() - 5 * 3600_000)]);
         await db.sorgu(
           `INSERT INTO uretim_sayimi (emir_id, is_emri_id, kisi_id, istasyon_id, tur, adet, zaman)
            SELECT uretim_emri_id, id, $2, $3, 'saglam', 1, $4 FROM uretim_emirleri_is_emri WHERE id = $1`,
+          // saat-serbest: gunduzde() saati gündüz anında dondurur (plan-saat.test.ts); son sayım o andan dört saat önce
           [calisan, operatorId, istasyonB, new Date(Date.now() - 4 * 3600_000)]);
       });
       const simdi = Date.now();

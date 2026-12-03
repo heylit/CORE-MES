@@ -4,7 +4,7 @@ import type { CanliYerlesimCevabi, OnizlemeCevabi, PlanCevabi, SenaryolarCevabi 
 import type { KomutCevabi } from '#paylasilan/sozlesme/rota.ts';
 import { canliOzeti, canliSira } from './disari.ts';
 import { gunduzde } from './plan-saat.test.ts';
-import { planTestOrtami } from './plan-ortak.test.ts';
+import { ileriAn, planTestOrtami } from './plan-ortak.test.ts';
 
 describe('plan (gerçek PostgreSQL): elle sıra, elle makine ve bölme', () => {
   const { c, vt, istek, tamam, mamulAc, yeniAdim, govdeye, ayrinti, taslakAc, kaydet, komut, yururlugeAlinmisRota, isEmirleriAc, planOku, yer, tg, taslaktaOner, isEmriKomutu, tamGunMerkezi, durum } = planTestOrtami();
@@ -31,7 +31,7 @@ describe('plan (gerçek PostgreSQL): elle sıra, elle makine ve bölme', () => {
       const y = canli.yerlesimler.find((x) => x.isEmriId === id) ?? canli.yerlesmemis.find((x) => x.isEmriId === id)!;
       return { emirNo: y.emirNo, opNo: y.opNo, dondurulmus: false, ...(elle === undefined ? {} : { elle }) };
     };
-    const baslangic = new Date(Date.now() + 3600_000).toISOString();
+    const baslangic = ileriAn(1, 8).toISOString();
     const yazildi = await tamam<{ taslak: number }>(c.planlama, 'POST', '/plan/kuyruklari-yaz', {
       kuyruklar: [{ kaynak, baslangic, isler: [isi(i1!, false), isi(i2!, true), isi(i3!, false)] }],
     });
@@ -64,7 +64,7 @@ describe('plan (gerçek PostgreSQL): elle sıra, elle makine ve bölme', () => {
       return { emirNo: y.emirNo, opNo: y.opNo, dondurulmus: false, elle: false, elleKaynak };
     };
     const yazildi = await tamam<{ taslak: number }>(c.planlama, 'POST', '/plan/kuyruklari-yaz', {
-      kuyruklar: [{ kaynak: { tur: 'makine', id: makineA3 }, baslangic: new Date(Date.now() + 3600_000).toISOString(), isler: [isi(s1!, true), isi(s2!, false)] }],
+      kuyruklar: [{ kaynak: { tur: 'makine', id: makineA3 }, baslangic: ileriAn(1, 8).toISOString(), isler: [isi(s1!, true), isi(s2!, false)] }],
     });
     let p = await planOku(yazildi.taslak);
     // Elle seçilmeyen makine yazımda rotadakine döner.
@@ -93,7 +93,7 @@ describe('plan (gerçek PostgreSQL): elle sıra, elle makine ve bölme', () => {
     const canli = await planOku();
     const bul = (id: number) => canli.yerlesimler.find((x) => x.isEmriId === id) ?? canli.yerlesmemis.find((x) => x.isEmriId === id)!;
     const isi = (id: number, ek: Record<string, unknown> = {}) => ({ emirNo: bul(id).emirNo, opNo: bul(id).opNo, dondurulmus: false, elle: false, ...ek });
-    const baslangic = new Date(Date.now() + 3600_000).toISOString();
+    const baslangic = ileriAn(1, 8).toISOString();
     const yaz = (kuyruklar: unknown[]) => istek(c.planlama, 'POST', '/plan/kuyruklari-yaz', { kuyruklar });
     // Sonraki adımın kuyruğu ikinci parçanınkinden önce gelir: sınır yine bütün parçaların bitişidir.
     const bolunmus = (a1: number, a2: number, ek2: Record<string, unknown> = {}) => [
@@ -166,7 +166,7 @@ describe('plan (gerçek PostgreSQL): elle sıra, elle makine ve bölme', () => {
     const [op10] = await isEmirleriAc([yeniAdim({ kaynak: { tur: 'makine', id: m[0]! } })], 10);
     const canli = await planOku();
     const y0 = canli.yerlesimler.find((x) => x.isEmriId === op10) ?? canli.yerlesmemis.find((x) => x.isEmriId === op10)!;
-    const baslangic = new Date(Date.now() + 3600_000).toISOString();
+    const baslangic = ileriAn(1, 8).toISOString();
     const parca = (n: number, adet: number, motor: boolean) => ({ kaynak: { tur: 'makine', id: m[n - 1]! }, baslangic,
       isler: [{ emirNo: y0.emirNo, opNo: y0.opNo, dondurulmus: false, elle: false, parca: { no: n, adet, ...(motor ? { motorBolmesi: true } : {}) } }] });
     const isaret = async (taslak: number) => (await vt().tx((db) => db.sorgu<{ no: number; motor: boolean }>(
@@ -191,7 +191,7 @@ describe('plan (gerçek PostgreSQL): elle sıra, elle makine ve bölme', () => {
     const [op10] = await isEmirleriAc([yeniAdim({ kaynak: { tur: 'makine', id: m[0]!.id } })], 10);
     const canli = await planOku();
     const y0 = canli.yerlesimler.find((x) => x.isEmriId === op10) ?? canli.yerlesmemis.find((x) => x.isEmriId === op10)!;
-    const baslangic = new Date(Date.now() + 3600_000).toISOString();
+    const baslangic = ileriAn(1, 8).toISOString();
     const parca = (n: number, adet: number) => ({ kaynak: { tur: 'makine', id: m[n - 1]!.id }, baslangic,
       isler: [{ emirNo: y0.emirNo, opNo: y0.opNo, dondurulmus: false, elle: false, parca: { no: n, adet } }] });
     const yazildi = await tamam<{ taslak: number }>(c.planlama, 'POST', '/plan/kuyruklari-yaz', { kuyruklar: [parca(1, 4), parca(2, 6)] });
@@ -242,7 +242,7 @@ describe('plan (gerçek PostgreSQL): elle sıra, elle makine ve bölme', () => {
     const y = canli.yerlesimler.find((x) => x.isEmriId === op20) ?? canli.yerlesmemis.find((x) => x.isEmriId === op20)!;
     const anahtar = `${y.emirNo}|${y.opNo}`;
     assert.equal((await vt().tx((db) => canliOzeti(db))).adetler?.[anahtar], 8, 'canlı özet adım adedini verir');
-    const baslangic = new Date(Date.now() + 3600_000).toISOString();
+    const baslangic = ileriAn(1, 8).toISOString();
     const yaz = (a1: number, a2: number) => istek(c.planlama, 'POST', '/plan/kuyruklari-yaz', { kuyruklar: [
       { kaynak: { tur: 'makine', id: h1 }, baslangic, isler: [{ emirNo: y.emirNo, opNo: y.opNo, dondurulmus: false, elle: false, parca: { no: 1, adet: a1 } }] },
       { kaynak: { tur: 'makine', id: h2 }, baslangic, isler: [{ emirNo: y.emirNo, opNo: y.opNo, dondurulmus: false, elle: false, parca: { no: 2, adet: a2 } }] },
@@ -264,6 +264,7 @@ describe('plan (gerçek PostgreSQL): elle sıra, elle makine ve bölme', () => {
       const [op10, op20] = await isEmirleriAc([yeniAdim({ kaynak: { tur: 'makine', id: u1 } }), yeniAdim({ kaynak: { tur: 'makine', id: u1 } })], 10);
       const canli = await planOku();
       const y = canli.yerlesimler.find((x) => x.isEmriId === op20) ?? canli.yerlesmemis.find((x) => x.isEmriId === op20)!;
+      // saat-serbest: gunduzde() saati gündüz anında dondurur (plan-saat.test.ts); kuyruk o andan bir saat sonra başlar
       const baslangic = new Date(Date.now() + 3600_000).toISOString();
       // Saat sabit (kart 733): canlıya alma OP10'u motorla şimdiden yeniden dizer (motor dakikayı aşağı yuvarlar), bölünmüş OP20 sabit
       // kalır; yazım ile canlıya alma arasında dakika dönerse OP10 OP20'den sonra biter ve sıraya aykırı diye reddedilirdi.
@@ -275,6 +276,7 @@ describe('plan (gerçek PostgreSQL): elle sıra, elle makine ve bölme', () => {
       // OP10 10 adetten 8 sağlamla bitti; bölme 10 adetle yazılmıştı.
       await vt().tx((db) => db.sorgu(
         "UPDATE uretim_emirleri_is_emri SET durum = 'tamam', baslama = $2, bitis = $3, saglam_adet = 8 WHERE id = $1",
+        // saat-serbest: gunduzde() saati gündüz anında dondurur (plan-saat.test.ts); bitiş o an, başlama bir saat önce
         [op10, new Date(Date.now() - 3600_000), new Date()]));
       const p = await taslaktaOner();
       const sure = (x: { baslangic: string; bitis: string }) => (Date.parse(x.bitis) - Date.parse(x.baslangic)) / 60_000;
