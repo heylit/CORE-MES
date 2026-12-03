@@ -50,6 +50,8 @@ describe('takimhane (gerçek PostgreSQL)', () => {
     const t = await istek('depo', 'POST', '/stok/tasima', { malzemeId, kaynakKonumId: kabul, hedefKonumId: rafKonumu, miktar });
     assert.equal(t.durum, 200, JSON.stringify(t.govde));
   }
+  const refakatSayisi = async (emirId: number): Promise<number> =>
+    (await o().vt.tek<{ n: number }>('SELECT count(*)::int AS n FROM stok_refakat_partisi WHERE uretim_emri_id = $1', [emirId]))!.n;
   const bakiye = async (malzemeId: number, konumId: number): Promise<number> =>
     Number((await o().vt.tek<{ m: string | null }>('SELECT sum(miktar)::text AS m FROM stok_bakiye WHERE malzeme_id = $1 AND konum_id = $2', [malzemeId, konumId]))?.m ?? 0);
   const kisiKonumu = async (kisi: string): Promise<number> =>
@@ -280,6 +282,26 @@ describe('takimhane (gerçek PostgreSQL)', () => {
     assert.equal((await istek('takimci', 'POST', `/takimhane/takimlar/${k}/kutuphane`, { kimlik: 'tm_x' })).durum, 403);
   });
 
+  test('aynı gözde iki lot: emre bağlı çıkış lotlara bölünür, hiçbir parça emre refakat kartı açmaz (4177)', async () => {
+    const k = await kart();
+    const kabul = (await o().vt.tek<{ id: number }>("SELECT id FROM stok_konum WHERE tur = 'kabul' AND aktif ORDER BY id LIMIT 1"))!.id;
+    for (const no of ['TP-ORN-4177-A', 'TP-ORN-4177-B']) {
+      const mk = await istek('depo', 'POST', '/stok/mal-kabul', { tur: 'diger', satirlar: [{ malzemeId: k, miktar: '1', parti: { tedarikciPartiNo: no, dokumNo: null, sertifikaNo: null } }] });
+      assert.equal(mk.durum, 200, JSON.stringify(mk.govde));
+      assert.equal((await istek('depo', 'POST', '/stok/tasima', { malzemeId: k, kaynakKonumId: kabul, hedefKonumId: rafKonumu, miktar: '1' })).durum, 200);
+    }
+    assert.equal((await o().vt.tek<{ n: number }>('SELECT count(DISTINCT parti_id)::int AS n FROM stok_bakiye WHERE malzeme_id = $1 AND konum_id = $2 AND miktar > 0', [k, rafKonumu]))!.n, 2, 'gözde iki lot');
+    const emir = (await o().sahip.tek<{ id: number }>(
+      "INSERT INTO uretim_emri (parca_no, parca_ad, adet, istasyon_id, acan_id) VALUES ('P-4177', 'Deneme parça', 5, $1, $2) RETURNING id", [istasyonId, kisiler.get('depo')]))!.id;
+    assert.equal((await istek('depo', 'POST', `/takimhane/emirler/${String(emir)}/takimlar`, { satirlar: [{ cep: 'T1', kartKimlik: k, adet: 2 }] })).durum, 200);
+    const h = await istek<{ hazirlik: { surum: number } | null }>('depo', 'POST', `/takimhane/emirler/${String(emir)}/hazirla`, {});
+    assert.equal(h.durum, 200, JSON.stringify(h.govde));
+    const g = await istek('depo', 'POST', `/takimhane/emirler/${String(emir)}/tezgaha-gonder`, { surum: h.govde.hazirlik!.surum, istekKimligi: randomUUID() });
+    assert.equal(g.durum, 200, JSON.stringify(g.govde));
+    assert.equal((await o().vt.tek<{ n: number }>('SELECT count(DISTINCT parti_id)::int AS n FROM stok_teslim WHERE uretim_emri_id = $1', [emir]))!.n, 2, 'çıkış iki lota bölündü');
+    assert.equal(await refakatSayisi(emir), 0, 'bölünen çıkış refakat kartı açmaz');
+  });
+
   test('emir takım listesi: yetmeyen takım eksik görünür, liste hazır olmaz; aynı cepte aynı takım iki kez yazılmaz', async () => {
     const k = await kart();
     await rafaKoy(k, '2');
@@ -361,6 +383,8 @@ describe('takimhane (gerçek PostgreSQL)', () => {
       [[a, rafKonumu, ist, 1, 'yolda'], [a, goz2, ist, 4, 'yolda'], [b, rafKonumu, ist, 1, 'yolda']].sort((x, y) => (x[0] as number) - (y[0] as number) || (x[1] as number) - (y[1] as number)));
     assert.equal((await gonder(emir, g.govde.hazirlik!.surum)).durum, 409);
     assert.equal(await hazirlanacak(), undefined);
+    // Takım parça malzemesi değildir: emre bağlı gönderim emre refakat kartı (lotlu ya da istisna) açmaz.
+    assert.equal(await refakatSayisi(emir), 0, 'takım gönderimi refakat kartı açmaz');
 
     // Liste değişince gönderilmemiş işaret düşer; gönderilmiş kayıt kalır.
     const emir2 = await emirAc();
@@ -667,6 +691,7 @@ describe('takimhane (gerçek PostgreSQL)', () => {
       assert.equal((await iade({ adet: 1, durum: 'saglam' })).durum, 200);
       assert.deepEqual((await emirApr(a.emirId)).satirlar.map((x) => [x.durum, x.disarida]), [['ayrildi', 0]], 'saglam iade rafa döndü: raf 2, emir 2 ister');
       assert.equal((await apr()).satirlar.find((x) => x.kartKimlik === k)!.bekleyenIade, 0);
+      assert.equal(await refakatSayisi(a.emirId), 0, 'aparat çıkışı ve iadesi emre refakat kartı açmaz');
     });
 
     test('plan ertelendi: aparat plan saatinden bir günden fazla önce çıktıysa işaretlenir, yakın pencerede işaretlenmez', async () => {
