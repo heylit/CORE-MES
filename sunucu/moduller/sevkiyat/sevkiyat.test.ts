@@ -8,7 +8,7 @@ import type { TestVeritabani } from '#cekirdek/test-vt.ts';
 import type { HaritaKaynagi } from './servis.ts';
 import * as servis from './servis.ts';
 import * as sorgu from './sorgular.ts';
-import { izgaraKaynagi } from './test-agi.ts';
+import { izgaraKaynagi, otoyolluIzgaraYolVerisi } from './test-agi.ts';
 import { NOKTA_YOLA_BAGLANMIYOR } from './cozucu.ts';
 import { gunPlaniCevabi } from '#paylasilan/sozlesme/sevkiyat.ts';
 import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
@@ -703,18 +703,27 @@ test('ileri tarihli onaylı planın teslim ve yapılamadı sonucu girilmez', asy
   assert.equal((await tx((db) => sorgu.isGetir(db, is.id)))!.durum, 'yolda');
 });
 
-test('4115: gün planındaki karşılaştırma her amacın kendi hesabıdır (aynı rotayla o amaçta kaydedilince toplam aynı çıkar)', async () => {
-  const T = '2026-10-22';
+test('4115: gün planındaki karşılaştırma aynı rotaların öbür amaçla hesabıdır (o amaçla kaydedilince toplam aynı çıkar)', async () => {
+  // Karşılaştırma o amacın kendi çözümü değildir: rotalar sabit, yalnız duraklar arası yol ve toplam o amaçla hesaplanır.
+  const T = '2026-10-22', otoyollu = izgaraKaynagi(otoyolluIzgaraYolVerisi());
   await havuzuBosalt();
   await tx((db) => servis.isEkle(db, { ...BOS_IS, tarih: T, tur: 'teslimat', birakisNoktasiId: a }));
   await tx((db) => servis.isEkle(db, { ...BOS_IS, tarih: T, tur: 'alim', alisNoktasiId: c }));
   await tx((db) => servis.isEkle(db, { ...BOS_IS, tarih: T, tur: 'aktarma', alisNoktasiId: b, birakisNoktasiId: a }));
-  let p = await tx((db) => servis.dagit(db, T, { amac: 'sure', kilitliAraclar: [], surum: null }, 'dagit', kaynak));
+  let p = await tx((db) => servis.dagit(db, T, { amac: 'sure', kilitliAraclar: [], surum: null }, 'dagit', otoyollu));
   const rotalar = p.rotalar.map((r) => ({ aracId: r.aracId, kilitli: r.kilitli, ogeler: r.ogeler }));
-  const karsilastirma = new Map(p.karsilastirma.map((k) => [k.amac, k]));
-  for (const amac of ['mesafe', 'maliyet'] as const) {
+  const amaclar = ['sure', 'mesafe', 'maliyet'] as const;
+  const kendi = new Map<string, { amac: string; kilometre: number; surusDakika: number; maliyet: number | null }>();
+  const karsilastirmalar = new Map<string, typeof p.karsilastirma>();
+  for (const amac of amaclar) {
     const surum = p.surum;
-    p = await tx((db) => servis.kaydet(db, T, { amac, surum, rotalar }, kaynak));
-    assert.deepEqual({ amac, kilometre: p.toplam!.kilometre, surusDakika: p.toplam!.surusDakika, maliyet: p.toplam!.maliyet }, karsilastirma.get(amac));
+    p = await tx((db) => servis.kaydet(db, T, { amac, surum, rotalar }, otoyollu));
+    kendi.set(amac, { amac, kilometre: p.toplam!.kilometre, surusDakika: p.toplam!.surusDakika, maliyet: p.toplam!.maliyet });
+    karsilastirmalar.set(amac, p.karsilastirma);
+  }
+  // Her amaç çifti bir planın karşılaştırmasında yan yana durur; km'si ayrışan çift varsa km karışması da yakalanır.
+  assert.ok(new Set(amaclar.map((x) => kendi.get(x)!.kilometre)).size > 1, `deneme verisinde amaçların km'si ayrışmalı (${JSON.stringify([...kendi.values()])})`);
+  for (const amac of amaclar) {
+    assert.deepEqual(karsilastirmalar.get(amac), amaclar.filter((x) => x !== amac).map((x) => kendi.get(x)), amac);
   }
 });
