@@ -110,7 +110,7 @@ describe('3111 Hazırlık takip tablosu', () => {
   }, 40000);
 
   it('3606-2: seçim çubuğu tek satır; sık işlemler görünür, gerisi Diğer menüsünde; Seçimi kaldır çubuğu kapatır', async () => {
-    kur(YONETICI, 'M');
+    kur(YONETICI, 'N');
     const t = await tablo();
     fireEvent.click(within(t).getByRole('checkbox', { name: /Op 10 seç/ }));
     const cubuk = screen.getByRole('toolbar', { name: 'Seçilenler' });
@@ -136,9 +136,9 @@ describe('3111 Hazırlık takip tablosu', () => {
 
   it('yayın yetkisi olmayan kişi tabloyu görür; seçim kutusu ve geri çekme düğmesi yok', async () => {
     const HAZIRLIKCI: Deneme = { rol: 'prep', kullanici: { ...YONETICI.kullanici, id: 4, ad: 'ORN Hazirlikci' } };
-    kur(HAZIRLIKCI, 'D', { prep: ['page.op', 'page.prep'] });
+    kur(HAZIRLIKCI, 'H', { prep: ['page.op', 'page.prep'] });
     const t = await tablo();
-    expect(within(t).getAllByText('ORN-UE-D').length).toBeGreaterThan(0);
+    expect(within(t).getAllByText('ORN-UE-H').length).toBeGreaterThan(0);
     expect(within(t).queryByRole('checkbox')).toBeNull();
     expect(within(t).queryByRole('button', { name: /geri çek/ })).toBeNull();
   }, 40000);
@@ -193,19 +193,19 @@ describe('3111 Hazırlık takip tablosu', () => {
     expect(t.querySelector('th[data-sutun="op:ayna"]')).not.toBeNull();
   }, 40000);
 
-  // Depo dosya içinde paylaşılır: ikinci emri açan bu test en sonda durur (öncekiler tek emir görür).
+  // Testler karışık sırayla koşar; her testin harfi (kur'un ek'i) dosyada tektir, yoksa önceki testin paketi bu testinkinin yerine geçer.
   it('3816: birden çok emirde operasyonlar kapalı gelir; emir satırı açar, "Bütün operasyonları aç" hepsini açar', async () => {
-    kur(YONETICI, 'C', undefined, undefined, { no: 'ORN-UE-C8', tmi: { emirId: 8, isEmriId: 1, opNo: 10 } } as Partial<Pkg>);
+    kur(YONETICI, 'E', undefined, undefined, { no: 'ORN-UE-E8', tmi: { emirId: 8, isEmriId: 1, opNo: 10 } } as Partial<Pkg>);
     const t = await screen.findByRole('table', { name: 'Hazırlık listesi' }, { timeout: 10000 });
-    const ac = await within(t).findByRole('button', { name: 'ORN-UE-C8 operasyonlarını aç' }, { timeout: 10000 });
+    const ac = await within(t).findByRole('button', { name: 'ORN-UE-E8 operasyonlarını aç' }, { timeout: 10000 });
     expect(ac.getAttribute('aria-expanded')).toBe('false');
-    expect(t.querySelector('[data-satir="p:tmi-ie-C1"]')).toBeNull();
+    expect(t.querySelector('[data-satir="p:tmi-ie-E1"]')).toBeNull();
     fireEvent.click(ac);
-    expect(t.querySelector('[data-satir="p:tmi-ie-C1"]')).not.toBeNull();
-    fireEvent.click(within(t).getByRole('button', { name: 'ORN-UE-C8 operasyonlarını kapat' }));
-    expect(t.querySelector('[data-satir="p:tmi-ie-C1"]')).toBeNull();
+    expect(t.querySelector('[data-satir="p:tmi-ie-E1"]')).not.toBeNull();
+    fireEvent.click(within(t).getByRole('button', { name: 'ORN-UE-E8 operasyonlarını kapat' }));
+    expect(t.querySelector('[data-satir="p:tmi-ie-E1"]')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Bütün operasyonları aç' }));
-    expect(t.querySelector('[data-satir="p:tmi-ie-C1"]')).not.toBeNull();
-    expect(t.querySelector('[data-satir="p:tmi-ie-C2"]')).not.toBeNull();
+    expect(t.querySelector('[data-satir="p:tmi-ie-E1"]')).not.toBeNull();
+    expect(t.querySelector('[data-satir="p:tmi-ie-E2"]')).not.toBeNull();
   }, 40000);
 });

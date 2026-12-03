@@ -287,10 +287,12 @@ describe('stok ürün sevki (gerçek PostgreSQL)', () => {
     const ikinci: UrunSevkSatiri = { isId: ++isNo, uretimEmriId: id, adet: '2', firmaId: null };
     let birak!: () => void;
     let kilitteCoz!: () => void;
+    let ilkPid = 0;
     const tutuluyor = new Promise<void>((r) => { birak = r; });
     const kilitte = new Promise<void>((r) => { kilitteCoz = r; });
     const ilkIs = o().vt.tx(async (db) => {
       await urunSevkiYansit(db, { satirlar: [ilk], onceki: 'yolda', yeni: 'tamamlandi', kisiId: yoneticiId });
+      ilkPid = (await db.tek<{ p: number }>('SELECT pg_backend_pid() AS p'))!.p;
       kilitteCoz();
       await tutuluyor;
     });
@@ -298,11 +300,15 @@ describe('stok ürün sevki (gerçek PostgreSQL)', () => {
     const ilkSonuc = ilkIs.then(() => null, (h: unknown) => h);
     await Promise.race([kilitte, ilkSonuc]);
     const ikinciIs = gecis(ikinci, 'yolda', 'tamamlandi');
+    let ikinciBitti = false;
+    void ikinciIs.then(() => { ikinciBitti = true; }, () => { ikinciBitti = true; });
+    // Süre değil koşul beklenir: yavaş makinede ikinci işlemin kilide varması uzar. İkinci sevk ilk işlemin kilidinde
+    // bekleyene ya da kilitsiz bitene kadar bakılır; yalnız ilk işlemin engellediği bağlantı sayılır (koşan öteki testler karışmaz).
     let bekledi = false;
-    for (let i = 0; i < 100 && !bekledi; i += 1) {
+    for (let i = 0; i < 2000 && !bekledi && !ikinciBitti; i += 1) {
       bekledi = (await o().sahip.tek<{ n: number }>(
-        "SELECT count(*)::int AS n FROM pg_locks WHERE NOT granted AND locktype IN ('transactionid', 'tuple')"))!.n > 0;
-      if (!bekledi) await new Promise((r) => setTimeout(r, 20));
+        "SELECT count(*)::int AS n FROM pg_locks WHERE NOT granted AND locktype IN ('transactionid', 'tuple') AND $1 = ANY(pg_blocking_pids(pid))", [ilkPid]))!.n > 0;
+      if (!bekledi) await new Promise((r) => setTimeout(r, 10));
     }
     birak();
     assert.equal(await ilkSonuc, null, 'ilk sevk kilidi alıp tamamlanmalıydı');

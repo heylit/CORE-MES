@@ -691,7 +691,10 @@ describe('3968 a: başlatmadan önce talimat tam sayfa ve "Okudum, anladım"', (
   it('talimat gerekmiyorsa Başlat tam sayfa açmaz; Talimatlar sekmesindeki "Tam sayfa" onaysız açılır', async () => {
     const { okundu } = kur('gerekmez');
     await ekran();
-    fireEvent.click(within(screen.getByRole('group', { name: 'İş durumu' })).getByRole('button', { name: /Başlat/ }));
+    // 4168: Başlat iş ve tesis okumaları bitene dek pasiftir; tek başına ya da ilk koşan test pasif düğmeye basıyordu.
+    const baslat = within(screen.getByRole('group', { name: 'İş durumu' })).getByRole('button', { name: /Başlat/ }) as HTMLButtonElement;
+    await waitFor(() => { expect(baslat.disabled).toBe(false); }, { timeout: 10000 });
+    fireEvent.click(baslat);
     expect(await screen.findByRole('dialog', { name: 'Refakat kartını okut' }, { timeout: 10000 })).toBeTruthy();
     expect(screen.queryByRole('dialog', { name: 'Talimat · UE-DENEME-97' })).toBeNull();
     fireEvent.click(within(screen.getByRole('dialog', { name: 'Refakat kartını okut' })).getAllByRole('button', { name: /Kapat|Vazgeç|İptal/ })[0]!);
@@ -887,9 +890,12 @@ describe('A1 Üretim Terminali üst düzen (3338-6 a)', () => {
     sunucuKur(ISTASYONLU, { belgeler: { pkgs: [{ kimlik: PAKET.id, surum: 1, govde: PAKET }], kv: [{ kimlik: 'plant', surum: 13, govde: { v: { ...TESIS, mcs: [{ id: 'MK-7', name: 'Deneme makine 7', st: 'IST-1' }] } } }] } });
     arkonAc('/uretim-terminali');
     const satir = await screen.findByRole('button', { name: /^Aktif iş: / }, { timeout: 10000 });
-    const serit = screen.getByRole('region', { name: 'Sıradaki işler' });
-    expect(serit.hasAttribute('data-bos')).toBe(false);
-    expect(within(serit).getAllByRole('listitem')).toHaveLength(1);
+    // 4164: iş satırı şeritten önce çizilebilir (paket ve tesis okumaları ayrı gelir); şerit dolana dek beklenir, anlık okunmaz.
+    await waitFor(() => {
+      const serit = screen.getByRole('region', { name: 'Sıradaki işler' });
+      expect(serit.hasAttribute('data-bos')).toBe(false);
+      expect(within(serit).getAllByRole('listitem')).toHaveLength(1);
+    }, { timeout: 10000 });
     await waitFor(() => { expect(document.querySelector('.tc-ay1-mobil-ust .tc-ay1-istasyon-makine')?.textContent).toBe('MK-7'); }, { timeout: 10000 });
     fireEvent.click(satir);
     expect(await screen.findByRole('dialog', { name: 'Bilgiler' })).toBeTruthy();
@@ -911,7 +917,9 @@ describe('A1 Üretim Terminali rota akışı (3136 a)', () => {
     { isEmriId: 80, opNo: 20, ad: 'CNC torna', statu: 'uretimde', elle: false, yuzde: 40, nedenler: [], tedarik: [] },
   ] };
   const kur = (adimCevabi: () => Response) => {
-    const tmi = { ...PAKET, id: 'tmi-ie-80', no: 'UE-DENEME-8', tmi: { emirId: 8, isEmriId: 80 } };
+    // 4168: paket kimliği bu bloğa özgüdür; kart okutma testleri aynı kimlikle isEmriId'siz paket yazar, uygulamadaki paket önbelleği
+    // sıraya göre onu getiriyordu.
+    const tmi = { ...PAKET, id: 'tmi-ie-80-rota', no: 'UE-DENEME-8', tmi: { emirId: 8, isEmriId: 80 } };
     sunucuKur(ISTASYONLU, { belgeler: { pkgs: [{ kimlik: tmi.id, surum: 1, govde: tmi }], kv: [{ kimlik: 'plant', surum: 1, govde: { v: TESIS } }] } });
     const asil = globalThis.fetch;
     vi.stubGlobal('fetch', async (adres: string, istek?: RequestInit) => (String(adres).includes('/adimli-emirler/8/adim-durumu/terminal') ? adimCevabi() : asil(adres, istek)));
@@ -963,7 +971,7 @@ describe('A1 Üretim Terminali el okuyucu (1337 a)', () => {
   let kartOkundu = false;
   const kur = () => {
     kartOkundu = false;
-    const tmi = { ...PAKET, id: 'tmi-ie-80', no: 'UE-DENEME-8', tmi: { emirId: 8 } };
+    const tmi = { ...PAKET, id: 'tmi-ie-80-rotasiz', no: 'UE-DENEME-8', tmi: { emirId: 8 } };
     const istekler = sunucuKur(ISTASYONLU, { belgeler: { pkgs: [{ kimlik: tmi.id, surum: 1, govde: tmi }], kv: [{ kimlik: 'plant', surum: 1, govde: { v: TESIS } }] } });
     const asil = globalThis.fetch;
     vi.stubGlobal('fetch', async (adres: string, istek?: RequestInit) => {
