@@ -11,9 +11,11 @@ test.describe('ortak dosyalar, kayda bağlı klasörler', () => {
     // Genişliğe değil düğmenin görünmesine bakılır, önceki testin bıraktığı klasörden bağımsız kalır.
     const agacAc = page.getByRole('button', { name: 'Klasörler ve listeler', exact: true });
     const klasorAra = page.getByLabel('Klasör ara');
-    await expect(agacAc.or(klasorAra).filter({ visible: true }).first()).toBeVisible();
-    if (await agacAc.isVisible()) await agacAc.click();
-    await expect(klasorAra).toBeVisible();
+    // Ağaç veri gelince düğmeye katlanabilir (4188); açma katlanmadan sonra yeniden denenir.
+    await expect(async () => {
+      if (!(await klasorAra.isVisible()) && await agacAc.isVisible()) await agacAc.click();
+      await expect(klasorAra).toBeVisible({ timeout: 1000 });
+    }).toPass();
     expect((await tasmaOlc(page)).belge, 'yatay taşma').toBeLessThanOrEqual(0);
     expect(await kesilenBasliklar(page)).toEqual([]);
     expect(ag.hatalar).toEqual([]);

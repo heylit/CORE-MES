@@ -9,18 +9,18 @@ const RESIM = 'ORN-4179-flans-cizimi.pdf';
 async function klasorAc(page: Page, ad: string) {
   const agacAc = page.getByRole('button', { name: 'Klasörler ve listeler', exact: true });
   const agac = page.getByRole('navigation', { name: 'Klasör ağacı' });
-  await expect(agacAc.or(agac).filter({ visible: true })).toBeVisible();
-  if (await agacAc.isVisible()) await agacAc.click();
-  await expect(agac).toBeVisible();
+  // Son klasörün alanlı dosyaları gelince ağaç düğmeye katlanabilir (4188); her tıklama katlanmadan sonra yeniden denenir.
+  const agaciGoster = async () => { if (!(await agac.isVisible()) && await agacAc.isVisible()) await agacAc.click(); };
+  await expect(async () => { await agaciGoster(); await expect(agac).toBeVisible({ timeout: 1000 }); }).toPass();
   const klasor = agac.getByRole('button', { name: ad });
   if (await klasor.count() === 0) {
-    await page.getByRole('button', { name: 'Üst düzeyde klasör aç' }).click();
+    await expect(async () => { await agaciGoster(); await page.getByRole('button', { name: 'Üst düzeyde klasör aç' }).click({ timeout: 1000 }); }).toPass();
     await page.getByLabel('Klasör adı').fill(ad);
     await page.getByRole('dialog').getByRole('button', { name: 'Aç', exact: true }).click();
     await expect(page.getByRole('dialog')).toHaveCount(0);
     await page.getByRole('tab', { name: /Dosyalar/ }).click();
   } else {
-    await klasor.click();
+    await expect(async () => { await agaciGoster(); await klasor.click({ timeout: 1000 }); }).toPass();
   }
 }
 
