@@ -10,6 +10,7 @@ import { yeniIstekKimligi } from '../../ortak/veri/istek-kimligi.ts';
 import { useTekGonderim } from '../../ortak/veri/korumali-komut.ts';
 import { zamanMetni } from '../../ortak/veri/zaman-metni.ts';
 import { anahtarlar } from './anahtarlar.ts';
+import { BelgeTurleriAyari } from './BelgeTurleriAyari.tsx';
 
 // Kayda bağlı klasörlerin ayarları (kart 3288; yalnız `ortak-dosyalar.yetki-ver`): kök, alt klasör şablonu, açılamayan klasörler,
 // mevcut kayıtlar için toplu komut ve toplu işin geri alınması. Sunucu her komutu yeniden denetler.
@@ -252,6 +253,9 @@ export function Ayarlar() {
         <Acilamayanlar ayar={ayar} />
         <Mevcut kokVar={ayar.kok !== null} />
         <TopluIsler ayar={ayar} />
+      </div>
+      <div className="tc-od-ayar-sutun tc-od-ayar-genis">
+        <BelgeTurleriAyari />
       </div>
     </div>
   );

@@ -1,5 +1,6 @@
 export const anahtarlar = {
   kok: ['ortak-dosyalar'] as const,
+  belgeTurleri: ['ortak-dosyalar', 'belge-turleri'] as const,
   klasorler: ['ortak-dosyalar', 'klasorler'] as const,
   dosyalar: (klasorId: number, ara: string) => ['ortak-dosyalar', 'dosyalar', klasorId, ara] as const,
   surumler: (dosyaId: number) => ['ortak-dosyalar', 'surumler', dosyaId] as const,

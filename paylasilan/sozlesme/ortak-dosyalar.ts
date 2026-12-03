@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { dosyaOzeti } from './dosya.ts';
 import { beklenenSurum, surumSemasi } from '../surum.ts';
 import { zamanSemasi } from '../zaman.ts';
+import { BAGLANABILIR_KAYITLAR, BILGI_AD_SINIRI, BILGI_ALANI_TURLERI, BILGI_METIN_SINIRI, TUR_ALAN_SINIRI } from './ortak-dosyalar-sabitleri.ts';
 
 // Ortak Dosyalar (kart 2067, ADR 0030): klasör ağacı, klasör x rol düzeyi, sürümlü dosya, önce arşiv; arşivdeki dosya kalıcı silinir (3443 a).
 // Düzeyler sıralıdır; üstteki alttakini içerir. `yok` satır olarak tutulmaz: satırı olmayan rol klasörü görmez.
@@ -73,6 +74,9 @@ export const dosyaSemasi = z.object({
   proje: z.object({ id: z.number().int(), kod: z.string(), ad: z.string() }).nullable(),
   // Açık kalıcı silme isteği (dört göz açıkken); yoksa null. `kendi`: isteği oturumdaki kişi açtı, onaylayamaz.
   silmeIstegi: z.object({ isteyenAd: z.string().nullable(), zaman: zamanSemasi, kendi: z.boolean() }).nullable(),
+  // Belge türü ve alan değerleri (4179 a); türsüz dosyada null ve boş dizi.
+  belgeTuru: z.object({ id: z.number().int(), ad: z.string() }).nullable(),
+  bilgiler: z.array(z.lazy(() => bilgiDegeriSemasi)),
 });
 export const dosyalarCevabi = z.object({
   klasor: klasorSemasi,
@@ -116,7 +120,10 @@ export const klasorAcGovdesi = z.object({ ustId: id.nullable(), ad });
 // Aynı klasörde aynı adla (tr-TR, büyük-küçük harf duyarsız) yükleme yeni sürüm ekler.
 // Müşteri ve proje isteğe bağlıdır; yalnız dosya ilk açılırken yazılır, yeni sürüm değiştirmez. Kayda bağlı klasörde gönderilen değer
 // yok sayılır, klasörün kaydı yazılır (3443 a, 3).
-export const yukleGovdesi = z.object({ ad, ozet: dosyaOzeti, firmaId: id.nullable().optional(), projeId: id.nullable().optional() });
+// Belge türü ve alanları (4179 a) yalnız dosya ilk açılırken yazılır; yeni sürüm değiştirmez (dosya panelinden düzenlenir).
+export const yukleGovdesi = z.object({
+  ad, ozet: dosyaOzeti, firmaId: id.nullable().optional(), projeId: id.nullable().optional(), bilgi: z.lazy(() => bilgiGirdisi).optional(),
+});
 export const surumluGovde = z.object({ ...beklenenSurum });
 // Kalıcı silme ve dört gözde onay: kişi dosyanın adını yazar, sunucu da denetler (Risk S7).
 export const kaliciSilGovdesi = z.object({ ...beklenenSurum, ad: z.string().trim().min(1).max(AZAMI_AD) });
@@ -207,6 +214,67 @@ export const secimCevabi = z.object({
   sonuclar: z.array(z.object({ id: z.number().int(), kod: z.string(), ad: z.string(), aktif: z.boolean(), ust: z.object({ id: z.number().int(), kod: z.string(), ad: z.string() }).nullable() })),
   dahaVar: z.boolean(),
 });
+
+// 4179 a: belge türü ve ayrıntı alanları. Alanlar bütün türlerde ortaktır (tabloda alan başına tek sütun); tür hangi alanları,
+// hangi sırayla ve zorunlu olarak sorduğunu söyler. Türleri ve alanları yalnız yönetici tanımlar (4179 madde 2 a).
+export { BAGLANABILIR_KAYITLAR, BILGI_AD_SINIRI, BILGI_ALANI_TURLERI, BILGI_METIN_SINIRI, TUR_ALAN_SINIRI } from './ortak-dosyalar-sabitleri.ts';
+export type { BaglanabilirKayit, BilgiAlaniTuru } from './ortak-dosyalar-sabitleri.ts';
+const bilgiAdi = z.string().trim().min(1).max(BILGI_AD_SINIRI);
+const bilgiMetni = z.string().trim().min(1).max(BILGI_METIN_SINIRI);
+
+export const bilgiAlaniSemasi = z.object({
+  id: z.number().int(), ad: z.string(), tur: z.enum(BILGI_ALANI_TURLERI), kayitTuru: z.enum(BAGLANABILIR_KAYITLAR).nullable(),
+  secenekler: z.array(z.string()), etkin: z.boolean(), surum: surumSemasi,
+});
+export const belgeTuruSemasi = z.object({
+  id: z.number().int(), ad: z.string(), etkin: z.boolean(), surum: surumSemasi,
+  alanlar: z.array(z.object({ alanId: z.number().int(), zorunlu: z.boolean() })),
+});
+export const belgeTurleriCevabi = z.object({ turler: z.array(belgeTuruSemasi), alanlar: z.array(bilgiAlaniSemasi) });
+// Bağlı kaydın başlığı bağlama anında kopyalanır; dosyayı gören herkes görür (4179 madde 3 a). `yol` kaydın sayfasıdır; sayfa kendi
+// yetkisini ister.
+export const bilgiDegeriSemasi = z.object({
+  alanId: z.number().int(),
+  metin: z.string().nullable(),
+  kayit: z.object({ tur: z.enum(BAGLANABILIR_KAYITLAR), anahtar: z.string(), baslik: z.string(), aciklama: z.string().nullable(), yol: z.string() }).nullable(),
+});
+// Kayıt değeri genel aramanın anahtarıyla gelir ("malzeme#12"); sunucu kaydı kişinin kendi aramasıyla yeniden bulur, başlığı ve
+// adresi kendisi yazar (istemcinin yazdığı başlık saklanmaz).
+const kayitSecimi = z.object({ anahtar: z.string().trim().min(3).max(140), baslik: z.string().trim().min(1).max(BILGI_METIN_SINIRI) });
+export const bilgiGirdisi = z.object({
+  belgeTuruId: id.nullable(),
+  degerler: z.array(z.object({ alanId: id, metin: bilgiMetni.optional(), kayit: kayitSecimi.optional() })
+    .refine((d) => (d.metin === undefined) !== (d.kayit === undefined), 'Alan ya elle yazılır ya da kayıttan seçilir.')).max(TUR_ALAN_SINIRI),
+}).refine((g) => new Set(g.degerler.map((d) => d.alanId)).size === g.degerler.length, { message: 'Bir alan iki kez yazılamaz.', path: ['degerler'] });
+// Kayıt alanının seçicisi (ortak KayitSecici biçimi): kişinin kendi aramasıyla, yalnız o türün kaynağından; tek sayfa.
+export const kayitSecimParametresi = z.object({ tur: z.enum(BAGLANABILIR_KAYITLAR) });
+export const kayitSecimSorgusu = z.object({ q: z.string().trim().max(60).prefault(''), sayfa: z.coerce.number<number>().int().min(1).max(1000).prefault(1) });
+export const dosyaBilgiGovdesi = z.object({ ...beklenenSurum, bilgi: bilgiGirdisi });
+export const belgeTuruParametresi = z.object({ turId: id });
+export const bilgiAlaniParametresi = z.object({ alanId: id });
+export const belgeTuruGovdesi = z.object({
+  ad: bilgiAdi, etkin: z.boolean(),
+  alanlar: z.array(z.object({ alanId: id, zorunlu: z.boolean() })).max(TUR_ALAN_SINIRI),
+}).refine((g) => new Set(g.alanlar.map((a) => a.alanId)).size === g.alanlar.length, { message: 'Bir alan iki kez eklenemez.', path: ['alanlar'] });
+export const belgeTuruDuzenleGovdesi = z.object({ ...beklenenSurum, tur: belgeTuruGovdesi });
+export const bilgiAlaniGovdesi = z.object({
+  ad: bilgiAdi, tur: z.enum(BILGI_ALANI_TURLERI), kayitTuru: z.enum(BAGLANABILIR_KAYITLAR).nullable(),
+  secenekler: z.array(bilgiAdi).max(30), etkin: z.boolean(),
+}).refine((g) => (g.tur === 'kayit') === (g.kayitTuru !== null), { message: 'Kayıttan seçilen alanın kayıt türü seçilir.', path: ['kayitTuru'] })
+  .refine((g) => (g.tur === 'liste') === (g.secenekler.length > 0), { message: 'Liste alanının en az bir seçeneği olur.', path: ['secenekler'] })
+  .refine((g) => new Set(g.secenekler).size === g.secenekler.length, { message: 'Seçenek iki kez yazılamaz.', path: ['secenekler'] });
+export const bilgiAlaniDuzenleGovdesi = z.object({ ...beklenenSurum, alan: bilgiAlaniGovdesi });
+
+export type BilgiAlani = z.output<typeof bilgiAlaniSemasi>;
+export type BelgeTuru = z.output<typeof belgeTuruSemasi>;
+export type BelgeTurleriCevabi = z.output<typeof belgeTurleriCevabi>;
+export type BilgiDegeri = z.output<typeof bilgiDegeriSemasi>;
+export type BilgiGirdisi = z.input<typeof bilgiGirdisi>;
+export type DosyaBilgiGovdesi = z.input<typeof dosyaBilgiGovdesi>;
+export type BelgeTuruGovdesi = z.input<typeof belgeTuruGovdesi>;
+export type BelgeTuruDuzenleGovdesi = z.input<typeof belgeTuruDuzenleGovdesi>;
+export type BilgiAlaniGovdesi = z.input<typeof bilgiAlaniGovdesi>;
+export type BilgiAlaniDuzenleGovdesi = z.input<typeof bilgiAlaniDuzenleGovdesi>;
 
 export type HazirKayit = z.output<typeof hazirKayitSemasi>;
 export type HazirKayitlarCevabi = z.output<typeof hazirKayitlarCevabi>;
