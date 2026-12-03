@@ -153,12 +153,14 @@ describe('db (gerçek PostgreSQL)', () => {
   });
 
   test('süre sınırı yalnız uzatan yazma transaction\'ında uzar; istemci de beklemeyi kesmez; okuma ve tx dışı reddedilir', async () => {
-    const ozel = veritabaniAc({ pg: { ...ayar.pg, sorguSureMs: 300, baglantiSureMs: 300 } }, { sema });
+    // İstemci sınırı sorgu + bağlantı süresidir (2300 ms). Sunucunun 300 ms iptali yüklü CI'da geç dönebildiği için pay
+    // geniştir (4199); uzatılan tx'teki uyku bu sınırı aşar ki istemcinin de uzayan süreyi beklediği ölçülsün.
+    const ozel = veritabaniAc({ pg: { ...ayar.pg, sorguSureMs: 300, baglantiSureMs: 2000 } }, { sema });
     const sure = "SELECT current_setting('statement_timeout') AS sure";
     try {
       const uzun = await ozel.tx(async (db) => {
         await sorguSuresiniUzat(db, 5000);
-        await db.sorgu('SELECT pg_sleep(1)');
+        await db.sorgu('SELECT pg_sleep(2.5)');
         return (await db.tek<{ sure: string }>(sure))?.sure;
       });
       assert.equal(uzun, '5s');
