@@ -1630,8 +1630,8 @@ export const LOGO_AKISLARI: readonly LogoAkisTanimi[] = [
   { anahtar: 'belge-arama', yon: 'logo-tmi', baslik: 'Belge araması (proje, sipariş, teklif, talep)', kaynak: 'bagli', ayarlar: ['logo.belge-aramasi'], belgeTurleri: [],
     aciklama: 'Beş listedeki "Logo\'da ara" Logo belgesini başlıkta ve satırda arar (Document/search, son 1 yıl, en çok 50); zamanlanmış okuma yoktur, Logo\'ya yazılmaz.' },
   // 4172 (EK 1): dilimler geldikçe kaynak 'bagli' olur; satırın yeri dilimindir (her dilim yalnız kendi satırını değiştirir).
-  { anahtar: 'satis-siparisi-okuma', yon: 'logo-tmi', baslik: 'Satış siparişi okuması', kaynak: 'kodda-yok', ayarlar: ['logo.satis-siparisi-okumasi'], belgeTurleri: [],
-    aciklama: 'Logo\'daki satış siparişlerinin başlıkları, içeriği ve bir malzemeyi taşıyan açık siparişler okunur; Logo\'ya yazılmaz.' },
+  { anahtar: 'satis-siparisi-okuma', yon: 'logo-tmi', baslik: 'Satış siparişi okuması', kaynak: 'baglanmadi', ayarlar: ['logo.satis-siparisi-okumasi'], belgeTurleri: [],
+    aciklama: 'Logo\'daki satış siparişlerinin başlıkları, içeriği (satırın irsaliye ve fatura bağıyla) ve bir malzemeyi taşıyan açık siparişler istenince okunur (SalesOrder/list, content, byItem); Logo\'ya yazılmaz. Tutarlar yalnız fiyat görene. Logo\'da açılmış siparişi CORE\'a alma ekranı gelince bağlanır.' },
   { anahtar: 'talep-okuma', yon: 'logo-tmi', baslik: 'Talep fişi okuması', kaynak: 'bagli', ayarlar: ['logo.talep-okumasi'], belgeTurleri: [],
     aciklama: 'Logo\'daki talep fişi numarayla bulunur ve başlıklar listelenir. Sonucu bilinmeyen talep gönderiminden sonra talep Logo\'da aranır: aynı içerikteyse kaydı bağlanır, yoksa bir kez yeniden gönderilir; içeriği farklıysa ya da aranamazsa bağlanmaz, gönderilmez. Logo\'ya yazmaz.' },
   { anahtar: 'talep-guncelleme', yon: 'tmi-logo', baslik: 'Talep fişi güncellemesi', kaynak: 'baglanmadi', ayarlar: ['logo.talep-guncelleme-gonderimi', 'logo.satin-alma-gonderimi'], ayarKosulu: 'hepsi', belgeTurleri: [],
