@@ -19,3 +19,6 @@
   .tc-la .tc-dugme { min-block-size: var(--dokunma); }
   .tc-la a { display: inline-flex; align-items: center; min-block-size: var(--dokunma); }
 }
+/* Önizleme satırları ızgarayı germesin; CORE kartı ezilmesin, sığmayınca tablo kart kipine geçsin. */
+.tc-la-satirlar { min-width: 0; }
+.tc-la-satirlar [data-sutun="kart"] { min-inline-size: 12rem; }

@@ -83,7 +83,10 @@ function Onizleme({ k }: { k: LogodanAlmaKaydi }) {
           </div>
         )}
         {k.bilgiler.length > 0 && <ul className="tc-la-liste tc-sp-soluk">{k.bilgiler.map((b) => <li key={b}>{b}</li>)}</ul>}
-        <Tablo etiket={`${k.no} satırları`} sutunlar={satirSutunlari} satirlar={k.satirlar} satirAnahtari={(s) => s.logoKayitNo} kip="kayit" />
+        <div className="tc-la-satirlar">
+          {/* Satırlar sığmayınca kart kipine geçer (uyarlanır); önizleme yana kaymaz. */}
+          <Tablo etiket={`${k.no} satırları`} sutunlar={satirSutunlari} satirlar={k.satirlar} satirAnahtari={(s) => s.logoKayitNo} />
+        </div>
       </div>
     </Kart>
   );

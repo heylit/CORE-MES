@@ -24,7 +24,7 @@ const satir = (ref: number, kod: string, ad: string | null, miktar: string, fiya
 const kayit = (o: Record<string, unknown>) => ({
   logoKayitNo: 1, no: 'ORN-SS-1', tarih: '2026-11-28', cariKodu: 'ORN-ALICI-1', firma: { id: 1, ad: 'ORN Makine ve Kalıp Sanayi Ticaret A.Ş.' }, musteriSiparisNo: 'ORN-PO-1',
   paraBirimi: 'TRY', net: '1184500.00', projeKodu: null, durum: 'alinabilir', core: null, eksikler: [], bilgiler: ['Sipariş CORE\'da onaylı açılır, rozeti "Logo\'da (elle)".'],
-  satirlar: [satir(11, 'ORN-MLZ-1', 'ORN Mil', '120', '850.00', 'eslesti')], ...o,
+  satirlar: [satir(11, 'ORN-MLZ-1-UZUN-KOD', 'ORN Mil kademeli taşlanmış uzun gövde', '1200', '18850.00', 'eslesti', '40')], ...o,
 });
 const CEVAP = {
   durum: 'tamam', ileti: null, onayliAcilir: true,
@@ -60,6 +60,9 @@ test('Logo\'dan al: eksiksizler seçili gelir, eksiklide seçim yok, her kayıt 
   await expect(page.getByRole('button', { name: 'Seçilenleri al (2)' })).toBeEnabled();
   await sayfaTasmaz(page);
   await listeKaymaz(page);
+  const satirlar = page.locator('.tc-la-satirlar .tc-tablo-kap');
+  expect(await satirlar.evaluate((e) => e.scrollWidth - e.clientWidth), 'önizleme satırları yatay kaymaz').toBeLessThanOrEqual(0);
+  expect(await satirlar.evaluate((e) => e.getBoundingClientRect().right - document.documentElement.clientWidth), 'önizleme satırları ekrandan taşmaz').toBeLessThanOrEqual(0);
   await expect(page.getByRole('columnheader', { name: 'Durum' }).or(page.locator('.tc-la-kayitlar [data-kip="kart"]')).first()).toBeVisible();
   await dokunmaBoyu(page, page.getByRole('button', { name: 'Logo\'da ara' }), page.getByRole('button', { name: 'Seçilenleri al (2)' }),
     page.locator('.tc-la-kutu-alan').first());
