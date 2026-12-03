@@ -175,6 +175,10 @@ describe('proses: NC programı kimliği ve ön rota bağı (gerçek PostgreSQL)'
     await hata('proses', '/proses/nc-programlari/ekle', program({ programKimligi: 'O8040', onRota: { onRotaId: r.id, opNo: 40 } }), 400, 'yalnız talaşlı');
     const tornaTig = tornaKaynak.map((x) => (x.opNo === 10 ? op({ opNo: 10, sinif: 'torna', operasyonTipiId: tig }) : x));
     await hata('proses', `/proses/on-rotalar/${String(r.id)}/kaydet`, { surum: t.surum, ...onRota({ tanim: 'ORN kaynakli', operasyonlar: tornaTig }) }, 400, 'talaşlı olmayan');
+    // Tipsiz programlı OP'de sınıf değişimi de denetlenir (Test1 4183-2-2): torna -> çapak alma 400.
+    const tipsiz = await tamam<{ id: number; surum: number }>('proses', 'POST', '/proses/on-rotalar/ekle', onRota({ tanim: 'ORN tipsiz', operasyonlar: [op({ opNo: 10, sinif: 'torna' })] }));
+    await tamam('proses', 'POST', '/proses/nc-programlari/ekle', program({ programKimligi: 'O8110', onRota: { onRotaId: tipsiz.id, opNo: 10 } }));
+    await hata('proses', `/proses/on-rotalar/${String(tipsiz.id)}/kaydet`, { surum: tipsiz.surum, ...onRota({ tanim: 'ORN tipsiz', operasyonlar: [op({ opNo: 10, sinif: 'capak' })] }) }, 400, 'talaşlı olmayan');
   });
 
   test('aktarılmış ön rotaya program bağlanmaz ve eklenmez (Test D1)', async () => {
