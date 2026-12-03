@@ -2076,8 +2076,8 @@ async function acikAdimlar<R extends number | null>(
   db: Db, taslakDahil: boolean, revizyonUyar: (r: number | null) => r is R, fasonTahmini?: FasonTahmini, fasonSiparisTermini?: FasonSiparisTermini, fasonGun?: number,
 ): Promise<(Omit<PlanIsEmri, 'kaynakRotaRevizyonId'> & { kaynakRotaRevizyonId: R })[]> {
   // 1208: otomatik GKK plana girmez (fason adımı gibi): kaynaksız ve süresizdir, girse ardılını bekletirdi; fasonun beklemesi ardıla geçer.
-  // 3809: istasyonsuz otomatik muayene de girmez (kaynaksız ek adım ardılını bekletirdi); istasyonu olan muayene süresiyle girer.
-  const satirlar = (await s.planlanacakIsEmirleriGetir(db, taslakDahil)).filter((i) => !otomatikGkkMi(i) && !(otomatikMuayeneMi(i) && i.istasyonId === null));
+  // 4194 a: otomatik muayene de girmez (istasyonu olsa da kapasite aranmaz); süresi fasonun beklemesiyle ardıla geçer (fasonBeklemesi).
+  const satirlar = (await s.planlanacakIsEmirleriGetir(db, taslakDahil)).filter((i) => !otomatikKontrolMu(i));
   const emirIdleri = [...new Set(satirlar.map((i) => i.emir.id))];
   const agac = await s.altPartilerGetir(db, emirIdleri);
   const butun = await s.isEmirleriGetir(db, emirIdleri);

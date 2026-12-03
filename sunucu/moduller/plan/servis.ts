@@ -40,7 +40,7 @@ import type { AdimDugumu, PlanIsEmri } from '../uretim-emirleri/disari.ts';
 import {
   kapaliKisitlar, araliktanCikar, arkaArkaya, dortSaatGerekcesi, dortSaatIhlalleri, korunanIsler, kilitCakisani, emirTutari, katkiPaylari, calisilanParcalar, oncelikCarpani, oncelikSinifi, ayniKaynak, cakisirMi, dondurulacaklar, enErkenBaslangic, enErkenBitis, sinirdanOnce, gostergeler, isSuresi, calismaBitisi,
   adetPayi, araliklaraEkle, ayarVeGecikme, bolmeAdetleri, EK_MESAI_HAFTA_SAAT, ekMesaiButcesi, vardiyaSaati, kapasiteBollugu, kapasiteKesri, kaynakAnahtari, kesisimDk, motorUyarilari, onayGecisiReddi, onayGecisleri, personelYuku, planMaliyeti, sabitYeri, sinirliGunSayisi, terminDakikasi, uyarilar, uzayanBosluk, verimliSure, kisiBaskaIstasyonda, yetkinlikUyarisi, yukYuzdesi,
-  vardiyasiTanimsiz, kurulumBekliyor, kalanBaslangici,
+  vardiyasiTanimsiz, kurulumBekliyor, kalanBaslangici, icAdimlar,
 } from './kurallar.ts';
 import type { OnayBaglami, PersonelMerkezi, YetkinlikVerisi } from './kurallar.ts';
 import type { Aralik, BedelSatiri, DortSaatNedeni, Kaynak, MotorIsi, MotorOnculu, PlanYeri, Sabit, Takvim, Yerlesim } from './kurallar.ts';
@@ -358,18 +358,7 @@ function denemeOnculleri(adimlar: readonly RotaAdimi[], icler: readonly { a: Rot
   return icler.map(({ a }) => (a.onculler === null ? null : coz(a.onculler, new Set())));
 }
 
-// Rotanın iç adımları; fason adım iş olmaz, termini sonraki iç adımın beklemesine eklenir (termini girilmemiş fason motor ayarının fason
-// süresi kadar, 3355 a).
 type RotaAdimi = NonNullable<Awaited<ReturnType<typeof revizyonGetir>>>['adimlar'][number];
-function icAdimlar(adimlar: readonly RotaAdimi[], fasonGun: number): { a: RotaAdimi; fasonBekleGun: number }[] {
-  let gun = 0;
-  return [...adimlar].sort((x, y) => x.sira - y.sira).flatMap((a) => {
-    if (a.fason !== null) { gun += a.fason.terminGun ?? fasonGun; return []; }
-    const fasonBekleGun = gun;
-    gun = 0;
-    return [{ a, fasonBekleGun }];
-  });
-}
 
 // Deneme emri (Hızlı dene: acil sipariş): yürürlükteki rotadan, eksi kimlikli iş emirleriyle; canlıya geçmez.
 async function denemeIsleri(

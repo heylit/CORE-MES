@@ -5,7 +5,7 @@ import { testVeritabaniKur } from '#cekirdek/test-vt.ts';
 import type { TestVeritabani } from '#cekirdek/test-vt.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
 import { kullaniciYukle, yoneticiOlustur } from '../kisiler/disari.ts';
-import { uretimEmriAc } from './disari.ts';
+import { planlanacakIsEmirleri, uretimEmriAc } from './disari.ts';
 import type { IsEmriGirdisi } from './disari.ts';
 import { fasonAktarimiKaydet, fasonDonusuKaydet, fasonGidis, fasonTamamla, muayeneKarariniYaz } from './is-emri-servis.ts';
 import { isEmirleriGetir } from './sorgular/is-emri/sorgular.ts';
@@ -118,6 +118,27 @@ describe('uretim-emirleri fason kontrol türü (3708; gerçek PostgreSQL)', () =
     await o().sahip.sorgu("UPDATE uretim_emirleri_is_emri SET durum = 'tamam', baslama = now(), bitis = now(), saglam_adet = 10 WHERE id = $1", [son.adimlar[0]]);
     await tx((db) => fasonGidis(db, yonetici, son.id, son.adimlar[1]!, 10));
     await assert.rejects(tx((db) => fasonAktarimiKaydet(db, yonetici.id, son.id, son.adimlar[1]!, { saglamAdet: 10, hurdaAdet: 0, hedefFirmaId: firma })), /dönüşle kapanır/);
+  });
+
+  // 4194 a: kaynağında muayene plana kapasite aramadan bekleme olarak girer; GKK'daki gibi fasonun termini ardıla geçer, üstüne muayene süresi.
+  test('plan: kaynağında muayenede sonraki adım fason termini + muayene süresi bekler; süre boşsa yalnız termin; muayene plana girmez', async () => {
+    const { makine } = await istasyon('talasli');
+    await istasyon('kalite');
+    const bekleme = async (adimlar: IsEmriGirdisi[], istasyonlu = false) => {
+      const e = await ac(adimlar);
+      await o().sahip.sorgu("UPDATE uretim_emri SET durum = 'planli' WHERE id = $1", [e.id]);
+      if (istasyonlu) {
+        const { ist } = await istasyon('kalite');
+        await o().sahip.sorgu("UPDATE uretim_emirleri_is_emri SET istasyon_id = $2 WHERE uretim_emri_id = $1 AND tur = 'ek'", [e.id, ist]);
+      }
+      const plan = (await tx((db) => planlanacakIsEmirleri(db))).filter((i) => i.uretimEmriId === e.id);
+      return plan.map((i) => [i.opNo, i.fasonBekleGun]);
+    };
+    assert.deepEqual(await bekleme([ic(10, makine), fason(20), ic(30, makine)]), [[10, 0], [30, 3]], 'GKK referansı: termin ardıla geçer');
+    assert.deepEqual(await bekleme([ic(10, makine), { ...fason(20), kontrolTuru: 'kaynakta', muayeneSuresiSaat: 12 }, ic(30, makine)]), [[10, 0], [30, 3.5]]);
+    assert.deepEqual(await bekleme([ic(10, makine), { ...fason(20), kontrolTuru: 'kaynakta' }, ic(30, makine)]), [[10, 0], [30, 3]], 'süre boşsa yalnız termin');
+    assert.deepEqual(await bekleme([ic(10, makine), { ...fason(20), kontrolTuru: 'kaynakta', muayeneSuresiSaat: 12 }, ic(30, makine)], true), [[10, 0], [30, 3.5]],
+      'istasyonu olan muayene de plana girmez (kapasite aranmaz)');
   });
 
   test('GKK seçimi bugünkü gibidir: fason adımının arkasına fiziksel GKK girer, aktarım kabul edilmez', async () => {

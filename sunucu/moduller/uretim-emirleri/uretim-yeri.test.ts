@@ -15,7 +15,7 @@ import { kimlikCozucu } from '../oturum/disari.ts';
 import { emirBaslat, planlanacakIsEmirleri, uretimEmriAc } from './disari.ts';
 import type { FasonTahmini, IsEmriGirdisi } from './disari.ts';
 import {
-  URETIM_YERI_BASLAMIS, URETIM_YERI_FASON_EKSIK, URETIM_YERI_FASON_HAREKETI, URETIM_YERI_IC_EKSIK, FASON_VARSAYILAN_GUN, fasonBeklemesi, uretimYeriIhlali,
+  URETIM_YERI_BASLAMIS, URETIM_YERI_FASON_EKSIK, URETIM_YERI_FASON_HAREKETI, URETIM_YERI_IC_EKSIK, FASON_VARSAYILAN_GUN, OTOMATIK_GKK, OTOMATIK_MUAYENE, fasonBeklemesi, uretimYeriIhlali,
 } from './kurallar.ts';
 
 // UE-URY: açılmış emirde başlamamış adım içeriye ya da fasona alınır; rota değişmez, kim ve ne zaman kaydedilir. Veriler uydurmadır.
@@ -59,6 +59,23 @@ describe('UE-URY kuralı (saf)', () => {
     assert.equal(fasonBeklemesi([x(1, 7, gitti(6)), x(2, 3, null)], 3, undefined, simdi), 1 + 3, 'gönderilmemiş fason tam sayılır');
     assert.equal(fasonBeklemesi([x(1, null, gitti(2))], 2, undefined, simdi), FASON_VARSAYILAN_GUN - 2, 'termin yoksa varsayılandan düşülür');
     assert.equal(fasonBeklemesi([x(1, 7, gitti(6))], 2), 7, 'şimdi verilmezse düşülmez');
+  });
+  test('4194 a: kaynağında muayenede fason termini korunur, dönüşten sonra muayene süresi de beklenir; süre boşsa yalnız termin', () => {
+    const simdi = Date.parse('2026-12-03T12:00:00Z');
+    const fason = (durum = 'bekliyor', baslama: string | null = null) => ({ sira: 2, fasonFirmaId: 7, terminGun: 3, durum, baslama });
+    const muayene = (ayarSuresiDk: string | null, durum = 'bekliyor', baslama: string | null = null) =>
+      ({ sira: 3, fasonFirmaId: null, terminGun: null, durum, baslama, tur: 'ek', ekAciklama: OTOMATIK_MUAYENE, ayarSuresiDk });
+    const ic = (sira: number) => ({ sira, fasonFirmaId: null, terminGun: null, durum: 'bekliyor', tur: 'rota' });
+    assert.equal(fasonBeklemesi([ic(1), fason(), muayene('120'), ic(4)], 4, undefined, simdi), 3 + 2 / 24);
+    assert.equal(fasonBeklemesi([ic(1), fason(), muayene(null), ic(4)], 4, undefined, simdi), 3, 'süre boşsa yalnız termin');
+    assert.equal(fasonBeklemesi([ic(1), fason(), muayene('120'), ic(4)], 3, undefined, simdi), 3, 'muayenenin kendi beklemesi fasonun termini');
+    // Fason dönmüş, muayene bir saat önce başlamış: kalan muayene süresi beklenir.
+    const birSaatOnce = new Date(simdi - 3_600_000).toISOString();
+    assert.equal(fasonBeklemesi([ic(1), fason('tamam', birSaatOnce), muayene('120', 'calisiyor', birSaatOnce), ic(4)], 4, undefined, simdi), 1 / 24);
+    assert.equal(fasonBeklemesi([ic(1), fason('tamam'), muayene('120', 'tamam'), ic(4)], 4, undefined, simdi), 0, 'biten muayene beklemez');
+    // GKK referansı: termin ardıla geçer.
+    const gkk = { ...muayene(null), ekAciklama: OTOMATIK_GKK };
+    assert.equal(fasonBeklemesi([ic(1), fason(), gkk, ic(4)], 4, undefined, simdi), 3);
   });
 });
 
