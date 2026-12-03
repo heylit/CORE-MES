@@ -133,7 +133,8 @@ test('Kokpit 3804: sahada süren işin üstüne bırakılan adım onun arkasına
   await expect(satir).toBeVisible({ timeout: 10_000 });
   await satir.getByRole('button', { name: 'Geri al' }).click();
   await expect(satir).toHaveCount(0);
-  expect(t.s.satirlar.filter((x) => x.komut.tur !== 'diz')).toHaveLength(0);
+  // Satır tıklanınca hemen kalkar; geri alma isteği ondan sonra sunucuya varır, bu yüzden sayı beklenir (4201).
+  await expect.poll(() => t.s.satirlar.filter((x) => x.komut.tur !== 'diz').length).toBe(0);
 
   // Yeniden taşınır; Tamam satırı kapatır, taşıma taslakta kalır.
   await surukle();
