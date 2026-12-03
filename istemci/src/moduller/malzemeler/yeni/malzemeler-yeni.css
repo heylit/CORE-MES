@@ -28,6 +28,9 @@
 .tc-myeni-araclar button:hover { color: var(--ink); border-color: var(--ink); }
 .tc-myeni-araclar button[aria-pressed='true'] { background: var(--ink); color: var(--panel-solid); border-color: var(--ink); }
 .tc-myeni-not { margin: var(--b-1) 0 0; font-size: var(--yazi-xs); color: var(--muted); text-align: right; }
+/* 4158 a: sihirbazda üst baş tek satır; başlık bir boy küçük, araçlar aynı satırda ortalı. */
+.tc-myeni-ust-kisa { align-items: center; gap: var(--b-2) var(--b-4); }
+.tc-myeni-ust-kisa h1 { font-size: var(--yazi-xl); }
 
 @media (width < 720px) {
   .tc-myeni-ust h1 { font-size: var(--yazi-xl); }

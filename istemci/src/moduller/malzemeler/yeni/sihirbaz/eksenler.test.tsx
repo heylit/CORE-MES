@@ -14,13 +14,16 @@ const ac = async () => {
 };
 
 describe('3476 a: hammadde kartı eksen düzeni', () => {
-  test('adımlar eksen adlarıyla; şerit açılınca eksenler numaralı, boş eksen "Eksik" yazar', async () => {
+  test('4158 a: adım şeridinde her geçilen adımın altında seçilen değer; seçim özeti çipe tıklayınca o adıma gider', async () => {
     await ac();
     for (const ad of ['Kalite ve standart', 'Form, ölçü, tolerans', 'Kondisyon, üretim, yüzey', 'Ticari ve sertifika']) expect(adimlar().getByRole('button', { name: new RegExp(ad) })).toBeTruthy();
-    const serit = screen.getByRole('region', { name: 'Kartın eksenleri' });
-    fireEvent.click(within(serit).getByRole('button', { expanded: false }));
-    expect(serit.textContent).toMatch(/1 Kimyasal \/ kalite\s*C45/);
-    expect(within(serit).getAllByText('Eksik').length).toBeGreaterThan(0);
+    expect(adimlar().getByRole('button', { name: /Tür ve aile/ }).textContent).toMatch(/Metal/);
+    expect(adimlar().getByRole('button', { name: /Kalite ve standart/ }).textContent).toMatch(/C45/);
+    expect(adimlar().getByRole('button', { name: /Form, ölçü, tolerans/ }).textContent).toMatch(/Yuvarlak çubuk · Ø50/);
+    expect(screen.queryByRole('region', { name: 'Kartın eksenleri' })).toBeNull();
+    const ozet = screen.getByRole('group', { name: 'Seçimler' });
+    fireEvent.click(within(ozet).getByRole('button', { name: /^Kalite: C45/ }));
+    expect(await screen.findByRole('heading', { name: 'Kalite ve standart', level: 2 })).toBeTruthy();
   });
 
   test('durum adımı Kondisyon, Üretim ve iç yapı, Yüzey ve kaplama bölümlerine ayrılır; kesim form adımında, ambalaj ticari adımda', async () => {
@@ -46,9 +49,49 @@ describe('3476 a: hammadde kartı eksen düzeni', () => {
     for (const ad of ['Reçine (matris)', 'Elyaf yapısı', 'Katman dizilimi']) expect(within(diger).getAllByText(ad).length).toBeGreaterThan(0);
   });
 
-  test('föyün başında tam teknik tanım satırı kaliteyi ve eşdeğerini yazar', async () => {
+  test('Özet adımında tam teknik tanım satırı kaliteyi ve eşdeğerini yazar; öteki adımlarda yoktur', async () => {
     await ac();
-    const tanim = screen.getByText('Tam teknik tanım').parentElement!;
+    expect(screen.queryByText('Tam teknik tanım')).toBeNull();
+    fireEvent.click(adimlar().getByRole('button', { name: /Özet ve kayıt/ }));
+    const tanim = (await screen.findByText('Tam teknik tanım')).parentElement!;
     expect(tanim.textContent).toMatch(/Malzeme:\s*C45 \(AISI\/SAE 1045\)/);
+  });
+});
+
+describe('4158 a: kompakt şerit düzeni', () => {
+  const deger = (ad: RegExp) => adimlar().getByRole('button', { name: ad }).querySelector('.tc-my-adim-deger')?.textContent;
+
+  test('gelinmemiş adımın altında değer yazmaz; adıma gelince yazar', async () => {
+    await ac();
+    fireEvent.click(adimlar().getByRole('button', { name: /Kalite ve standart/ }));
+    await screen.findByRole('heading', { name: 'Kalite ve standart', level: 2 });
+    expect(deger(/Kondisyon, üretim, yüzey/)).toBe('—');
+    fireEvent.click(adimlar().getByRole('button', { name: /Kondisyon, üretim, yüzey/ }));
+    await screen.findByRole('heading', { name: 'Kondisyon, üretim, yüzey', level: 2 });
+    expect(deger(/Kondisyon, üretim, yüzey/)).not.toBe('—');
+  });
+
+  test('"Adım n/N" listesi açılır, adıma basınca kapanır', async () => {
+    await ac();
+    const dar = adimlar().getByRole('button', { name: /adım listesi/ });
+    fireEvent.click(dar);
+    expect(dar.getAttribute('aria-expanded')).toBe('true');
+    fireEvent.click(adimlar().getByRole('button', { name: /Kalite ve standart/ }));
+    expect(dar.getAttribute('aria-expanded')).toBe('false');
+  });
+
+  test('alt çubuk eksik olanı yazar; yeni kartta üst baş tek satır, katalogda açıklama durur', async () => {
+    sunucuKur(YAZAN);
+    yeniEkranAc('/malzemeler/yeni');
+    const alt = await screen.findByRole('navigation', { name: 'Sihirbaz' });
+    await vi.waitFor(() => { expect(alt.textContent).toContain('Bir malzeme ailesi seç.'); });
+    expect(screen.getByRole('heading', { name: 'Malzeme Kataloğu', level: 1 }).getAttribute('title')).toMatch(/adım adım tanımla/);
+    expect(screen.queryByText(/Her kayıt kodlu bir katalog kalemine dönüşür/)).toBeNull();
+    expect(screen.queryByText('Kartlar CORE veritabanında')).toBeNull();
+    cleanup();
+    sunucuKur(YAZAN);
+    yeniEkranAc('/malzemeler');
+    expect(await screen.findByText(/Her kayıt kodlu bir katalog kalemine dönüşür/)).toBeTruthy();
+    expect(screen.getByText('Kartlar CORE veritabanında')).toBeTruthy();
   });
 });

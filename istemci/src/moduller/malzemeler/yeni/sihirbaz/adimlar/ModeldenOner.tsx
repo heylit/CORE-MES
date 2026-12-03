@@ -131,7 +131,10 @@ export function ModeldenOner() {
 
   return (
     <section className="tc-my-mo" aria-label="3B modelden öner">
-      <div className="tc-my-mo-bas"><Simge ad="cube" /> <b>3B modelden öner</b><Rozet ton="pasif" gorunum="cizgi">yalnız öneri, kaydetmez</Rozet></div>
+      {/* 4158 a: varsayılan katlıdır; açınca bugünkü alanlar. */}
+      <details className="tc-my-mo-katla">
+        <summary className="tc-my-mo-bas"><Simge ad="cube" /> <b>3B modelden öner</b><Rozet ton="pasif" gorunum="cizgi">yalnız öneri, kaydetmez</Rozet></summary>
+        <div className="tc-my-mo-ic">
       <div className="tc-my-alanlar">
         <MetinAlani etiket="Model ara" tip="search" deger={ara} ipucu="Malzeme kodu ya da adı" yaz={(v) => { araYaz(String(v)); }} />
         <div className="tc-my-alan tc-my-alan-genis">
@@ -208,6 +211,8 @@ export function ModeldenOner() {
       )}
       {yazilan !== null && <p className="tc-my-tamam" role="status">{yazilan}</p>}
       <p className="tc-my-kucuk">Ölçü ve sıra 3D Atölyesi'nin ham hesabıyla aynıdır; kesit sihirbazın standart ölçülerine yukarı yuvarlanır. Levhada forma kesim ölçüsü (kalınlık, en, boy) yazılır, plakanın tamamı yazılmaz. Bağlama ve alın payı ayrıca eklenmez.</p>
+        </div>
+      </details>
     </section>
   );
 }
