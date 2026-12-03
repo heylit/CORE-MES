@@ -172,7 +172,8 @@ describe('Malzeme satın alma planı: Liste (3537 a)', () => {
     sunucuKur(YONETICI, kayit(false));
     ac('/plan/malzplan');
     expect(await screen.findByText('Önce plan kurulmalı.', {}, { timeout: 10000 })).toBeTruthy();
-    const serit = screen.getByRole('toolbar', { name: 'Plan çubuğu' });
+    // Çalışma okunurken de sayfa "plan yok" çizer; plan şeridi çalışma gelince çıkar (4198: karışık sırada okuma daha geç bitiyordu).
+    const serit = await screen.findByRole('toolbar', { name: 'Plan çubuğu' }, { timeout: 10000 });
     expect(serit.querySelectorAll('.tc-dugme-birincil')).toHaveLength(0);
     fireEvent.click(within(serit).getByRole('button', { name: "Kokpit'te planı kur" }));
     await waitFor(() => { expect(screen.getByTestId('adres').textContent).toBe('/plan'); }, { timeout: 10000 });
@@ -190,7 +191,7 @@ describe('Malzeme satın alma planı: Liste (3537 a)', () => {
     talepSun(0);
     ac('/plan/malzplan');
     expect(await screen.findByRole('table', { name: 'Malzemeler' }, { timeout: 10000 })).toBeTruthy();
-    const serit = screen.getByRole('toolbar', { name: 'Plan çubuğu' });
+    const serit = await screen.findByRole('toolbar', { name: 'Plan çubuğu' }, { timeout: 10000 });
     expect(serit.querySelectorAll('.tc-dugme-birincil')).toHaveLength(0);
     expect(within(serit).queryByRole('button', { name: /Planı güncelle/ })).toBeNull();
     expect(screen.queryByText(/^Plan eski: /)).toBeNull();
