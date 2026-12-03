@@ -917,7 +917,9 @@ describe('A1 Üretim Terminali rota akışı (3136 a)', () => {
     { isEmriId: 80, opNo: 20, ad: 'CNC torna', statu: 'uretimde', elle: false, yuzde: 40, nedenler: [], tedarik: [] },
   ] };
   const kur = (adimCevabi: () => Response) => {
-    const tmi = { ...PAKET, id: 'tmi-ie-80', no: 'UE-DENEME-8', tmi: { emirId: 8, isEmriId: 80 } };
+    // 4168: paket kimliği bu bloğa özgüdür; kart okutma testleri aynı kimlikle isEmriId'siz paket yazar, uygulamadaki paket önbelleği
+    // sıraya göre onu getiriyordu.
+    const tmi = { ...PAKET, id: 'tmi-ie-80-rota', no: 'UE-DENEME-8', tmi: { emirId: 8, isEmriId: 80 } };
     sunucuKur(ISTASYONLU, { belgeler: { pkgs: [{ kimlik: tmi.id, surum: 1, govde: tmi }], kv: [{ kimlik: 'plant', surum: 1, govde: { v: TESIS } }] } });
     const asil = globalThis.fetch;
     vi.stubGlobal('fetch', async (adres: string, istek?: RequestInit) => (String(adres).includes('/adimli-emirler/8/adim-durumu/terminal') ? adimCevabi() : asil(adres, istek)));
@@ -969,7 +971,7 @@ describe('A1 Üretim Terminali el okuyucu (1337 a)', () => {
   let kartOkundu = false;
   const kur = () => {
     kartOkundu = false;
-    const tmi = { ...PAKET, id: 'tmi-ie-80', no: 'UE-DENEME-8', tmi: { emirId: 8 } };
+    const tmi = { ...PAKET, id: 'tmi-ie-80-rotasiz', no: 'UE-DENEME-8', tmi: { emirId: 8 } };
     const istekler = sunucuKur(ISTASYONLU, { belgeler: { pkgs: [{ kimlik: tmi.id, surum: 1, govde: tmi }], kv: [{ kimlik: 'plant', surum: 1, govde: { v: TESIS } }] } });
     const asil = globalThis.fetch;
     vi.stubGlobal('fetch', async (adres: string, istek?: RequestInit) => {
