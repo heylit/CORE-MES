@@ -92,27 +92,30 @@ describe('Merkez bağlama', () => {
     const kok = document.createElement('div');
     document.body.append(kok);
     const kapat = merkeziBagla(kok, { rol: 'buyer', sayfa: 'requests', yol: '/satin-alma/talepler', git: () => {} });
-    await vi.waitFor(() => expect(f).toHaveBeenCalled());
-    const once = f.mock.calls.length;
+    // Bir yükleme açılış ve onaylı liste olmak üzere iki istektir; ilk yükleme bitmeden sayılırsa sonuç önceki testin bıraktığı
+    // duruma (ilk bağlama mı, yeniden bağlama mı) bağlı kalır. Yalnız açılış istekleri sayılır, ilk yüklemenin bitmesi beklenir.
+    const acilisSayisi = () => f.mock.calls.filter((c) => String((c as unknown[])[0]).includes('/satin-alma-acilis')).length;
+    await vi.waitFor(() => expect(f.mock.calls.some((c) => String((c as unknown[])[0]).includes('/satin-alma-onayli-liste'))).toBe(true));
+    const once = acilisSayisi();
     talepler = [...talepler, talep(YENI, 'ST-2026-002')];
     // Kullanıcı arama kutusuna yazıyor: yenileme beklenir.
     const ara = kok.querySelector<HTMLInputElement>('#gsearch')!;
     ara.focus();
     vi.advanceTimersByTime(YENILEME_MS);
-    expect(f).toHaveBeenCalledTimes(once);
+    expect(acilisSayisi()).toBe(once);
     ara.blur();
     // Pencere açık: yenileme beklenir.
     const pencere = document.querySelector('#modal-root')!;
     pencere.append(document.createElement('div'));
     vi.advanceTimersByTime(YENILEME_MS);
-    expect(f).toHaveBeenCalledTimes(once);
+    expect(acilisSayisi()).toBe(once);
     pencere.innerHTML = '';
     vi.advanceTimersByTime(YENILEME_MS);
     await vi.waitFor(() => expect(Object.keys(S.requests).sort()).toEqual([ILK, YENI]));
-    expect(f).toHaveBeenCalledTimes(once + 1);
+    expect(acilisSayisi()).toBe(once + 1);
     kapat();
     vi.advanceTimersByTime(YENILEME_MS * 3);
-    expect(f).toHaveBeenCalledTimes(once + 1);
+    expect(acilisSayisi()).toBe(once + 1);
   });
 
   // 1237: Ctrl K sonucu talebi adresle açar. 2405 a: eski yeni talep adresi merkezde pencere açmaz.

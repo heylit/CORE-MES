@@ -119,9 +119,8 @@ describe('3431 a: onay yetkili satın almacının karar sekmesinde (views.ts) e-
       const kok = document.createElement('div');
       document.body.append(kok);
       const kapat = ekranliBagla(kok, { rol: 'buyer', sayfa: 'requests', yol: '/satin-alma/talepler', git: () => {}, onaylayabilir: true });
-      await vi.waitFor(() => expect(kok.querySelector('[data-act="approval-form"]')).not.toBeNull());
-      const onayla = kok.querySelector('[data-act="approve"]');
-      expect(onayla?.getAttribute('data-onay-eylemi')).toBe('onayla');
+      // Talep, önceki testin yerelde değiştirdiği hâliyle (ör. reddedilmiş) önce çizilebilir; sunucudan gelen onayda hâli beklenir.
+      await vi.waitFor(() => expect(kok.querySelector('[data-act="approve"]')?.getAttribute('data-onay-eylemi')).toBe('onayla'));
       if (eylem === 'onayla') {
         // Ekran yeniden çizilebilir; kaydırılan öğe aynı işaretli Onayla düğmesidir.
         await vi.waitFor(() => expect((kaydir.mock.contexts as Element[]).some((e) => e.id === 'ap-onayla' && e.getAttribute('data-onay-eylemi') === 'onayla')).toBe(true));
