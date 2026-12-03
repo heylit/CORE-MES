@@ -1,4 +1,5 @@
 import { ISARET_YAZI_BOYU, RAPTIYE_BOY, isaretKutusu, type Isaret, type IsaretRengi } from './isaret.ts';
+import type { Kutu } from './sayfa.ts';
 
 // İşaretlerin tuval çizimi. Ekrandaki katman ve dondurulan kopyanın resmi aynı işlevle çizilir. Renk tasarım değişkeninden okunur
 // (tema değişince yeni renk); okunamazsa tuvalin varsayılan rengi kalır.
@@ -70,4 +71,29 @@ export function isaretleriCiz(
     c.strokeRect(k.x - 3, k.y - 3, k.g + 6, k.y2 + 6);
     c.setLineDash([]);
   }
+}
+
+// 4184: örtü (silme) katmanı. Ekranda altını tam kapatmaz: kağıt rengiyle yarı saydam doldurulur ve kesikli çizgiyle çevrilir ki
+// kişi altında ne kaldığını görsün. Dışa verilen dosyada örtü düzleşir ve altındaki içerik ayıklanır (belge-merkezi pdf-yaz).
+export const ORTU_DOLGU = '#ffffff';
+const ORTU_SAYDAMLIK = 0.82;
+const ORTU_KESIK = 6;
+
+export function ortuleriCiz(c: CanvasRenderingContext2D, olcek: number, liste: readonly Kutu[], renkCoz: (ad: string) => string = (ad) =>
+  getComputedStyle(document.documentElement).getPropertyValue(`--${ad}`).trim()): void {
+  c.setTransform(1, 0, 0, 1, 0, 0);
+  c.clearRect(0, 0, c.canvas.width, c.canvas.height);
+  c.setTransform(olcek, 0, 0, olcek, 0, 0);
+  const cizgi = renkCoz('hold');
+  liste.forEach((k) => {
+    c.globalAlpha = ORTU_SAYDAMLIK;
+    c.fillStyle = ORTU_DOLGU;
+    c.fillRect(k.x, k.y, k.g, k.y2);
+    c.globalAlpha = 1;
+    if (cizgi) c.strokeStyle = cizgi;
+    c.lineWidth = CIZGI_KALIN / olcek;
+    c.setLineDash([ORTU_KESIK / olcek, ORTU_KESIK / olcek]);
+    c.strokeRect(k.x, k.y, k.g, k.y2);
+  });
+  c.setLineDash([]);
 }
