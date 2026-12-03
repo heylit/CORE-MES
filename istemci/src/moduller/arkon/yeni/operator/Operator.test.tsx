@@ -887,9 +887,12 @@ describe('A1 Üretim Terminali üst düzen (3338-6 a)', () => {
     sunucuKur(ISTASYONLU, { belgeler: { pkgs: [{ kimlik: PAKET.id, surum: 1, govde: PAKET }], kv: [{ kimlik: 'plant', surum: 13, govde: { v: { ...TESIS, mcs: [{ id: 'MK-7', name: 'Deneme makine 7', st: 'IST-1' }] } } }] } });
     arkonAc('/uretim-terminali');
     const satir = await screen.findByRole('button', { name: /^Aktif iş: / }, { timeout: 10000 });
-    const serit = screen.getByRole('region', { name: 'Sıradaki işler' });
-    expect(serit.hasAttribute('data-bos')).toBe(false);
-    expect(within(serit).getAllByRole('listitem')).toHaveLength(1);
+    // 4164: iş satırı şeritten önce çizilebilir (paket ve tesis okumaları ayrı gelir); şerit dolana dek beklenir, anlık okunmaz.
+    await waitFor(() => {
+      const serit = screen.getByRole('region', { name: 'Sıradaki işler' });
+      expect(serit.hasAttribute('data-bos')).toBe(false);
+      expect(within(serit).getAllByRole('listitem')).toHaveLength(1);
+    }, { timeout: 10000 });
     await waitFor(() => { expect(document.querySelector('.tc-ay1-mobil-ust .tc-ay1-istasyon-makine')?.textContent).toBe('MK-7'); }, { timeout: 10000 });
     fireEvent.click(satir);
     expect(await screen.findByRole('dialog', { name: 'Bilgiler' })).toBeTruthy();
