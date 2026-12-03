@@ -5,7 +5,8 @@ import { expect, tasmaOlc, test } from './ortak.ts';
 // (zaman, sonuç, neden). Kayıt güncelleme klasöründedir; burada cevaplar yönlendirilir, veriler uydurmadır.
 test.use({ hesap: 'ornek.yonetici' });
 
-const zaman = new Date().toISOString();
+// 4155: sabit an; ekran zamanı yalnız gösterir, test saate bağlı değildir.
+const zaman = '2026-12-02T09:00:00.000Z';
 const NEDEN = "Yeni Logo yardımcısı 60 sn'de bu paketin sürümünü bildirmedi; eskisine dönüldü; Logo yardımcısı önceki exe ile çalışıyor.";
 const yenileme = { zaman, sonuc: 'eskisine-donuldu', ileti: NEDEN, surum: 'ORN-2026.12.02-1' };
 // Arayüz bakışı 4148: bölünmeyen değişken adı 360'ta %130 yazıda kartın dışına taşmamalı.
