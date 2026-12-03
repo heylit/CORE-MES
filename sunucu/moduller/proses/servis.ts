@@ -699,8 +699,10 @@ export async function onRotaKaydet(db: Db, kisiId: number, id: number, govde: Re
   const gruplar = await tipGruplari(db, govde.operasyonlar.map((o) => o.operasyonTipiId));
   const ncRed = onRotaNcReddi(bagli, {
     malzemeNo: govde.malzemeNo,
-    operasyonlar: govde.operasyonlar.map((o) => ({ opNo: o.opNo, sinif: o.sinif, tipGrubu: o.operasyonTipiId === null ? null : gruplar.get(o.operasyonTipiId) ?? null })),
-  });
+    operasyonlar: govde.operasyonlar.map((o) => ({
+      opNo: o.opNo, sinif: o.sinif, operasyonTipiId: o.operasyonTipiId, tipGrubu: o.operasyonTipiId === null ? null : gruplar.get(o.operasyonTipiId) ?? null,
+    })),
+  }, new Map((await sorgular.onRotaOperasyonlari(db, [id])).map((o) => [o.opNo, { sinif: o.sinif, operasyonTipiId: o.operasyonTipiId }])));
   if (ncRed !== null) throw dogrulama(ncRed, 'operasyonlar');
   return kisitKorumali(ON_ROTA_KISITLARI, async () => {
     const s = await sorgular.onRotaGuncelle(db, id, govde.surum, onRotaYazimi(govde), kisiId);

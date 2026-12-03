@@ -179,7 +179,9 @@ export function onRotaBagReddi(g: OnRotaBagGirdisi): { red: string } | { malzeme
 // karta değişemez. Eski programın bağı da korunur (geçmişi gösterir).
 export function onRotaNcReddi(
   bagli: readonly { opNo: number; programKimligi: string | null; ad: string; malzemeId: number | null }[],
-  yeni: { malzemeNo: number | null; operasyonlar: readonly { opNo: number; sinif: OnRotaSinifi; tipGrubu: string | null }[] },
+  yeni: { malzemeNo: number | null; operasyonlar: readonly { opNo: number; sinif: OnRotaSinifi; operasyonTipiId: number | null; tipGrubu: string | null }[] },
+  // Kayıtlı satırlar: 4183 öncesi talaşlı olmayan OP'ye bağlanmış program, OP değişmedikçe kaydı durdurmaz (Risk 4183-2 D1).
+  eski: ReadonlyMap<number, { sinif: OnRotaSinifi; operasyonTipiId: number | null }>,
 ): string | null {
   const ops = new Map(yeni.operasyonlar.map((o) => [o.opNo, o]));
   for (const p of bagli) {
@@ -188,7 +190,9 @@ export function onRotaNcReddi(
     const sinif = o?.sinif;
     if (o === undefined) return `OP ${String(p.opNo)}'e bağlı NC programı var (${ad}); önce programı başka operasyona bağlayın.`;
     if (sinif === 'dis') return `OP ${String(p.opNo)}'e bağlı NC programı var (${ad}); dış operasyona çevrilemez.`;
-    if (!onRotaNcGerekir(o.sinif, o.tipGrubu)) return `OP ${String(p.opNo)}'e bağlı NC programı var (${ad}); talaşlı olmayan operasyona çevrilemez.`;
+    const once = eski.get(p.opNo);
+    const degisti = once === undefined || once.sinif !== o.sinif || once.operasyonTipiId !== o.operasyonTipiId;
+    if (degisti && !onRotaNcGerekir(o.sinif, o.tipGrubu)) return `OP ${String(p.opNo)}'e bağlı NC programı var (${ad}); talaşlı olmayan operasyona çevrilemez.`;
     if (p.malzemeId !== null && yeni.malzemeNo !== p.malzemeId) return `NC programı ${ad} bu parçanın kartına bağlı; parça kartı değiştirilemez.`;
   }
   return null;
