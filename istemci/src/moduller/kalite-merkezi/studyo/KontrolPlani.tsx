@@ -6,7 +6,7 @@ import { IsCercevesi } from './IsCercevesi.tsx';
 import { hataIletisi } from '../../../ortak/veri/api.ts';
 import { operasyonMetni, type RotaOperasyonu } from './gruplar.ts';
 import {
-  ASAMALAR, ONCELIK_ADI, asamaAdi, kontrolGovdesi, kontrolPlaniKur, kontrolTaslagiDegisti, kontrolTaslagiKur, pfmeaPlaniKur, pfmeaSirasi, planOpNo, prosesTaslagi,
+  ASAMALAR, ONCELIK_ADI, asamaAdi, kontrolGovdesi, kontrolPlaniKur, kontrolTaslagiDegisti, kontrolTaslagiKur, pfmeaPlaniKur, pfmeaSirasi, tepkiSirasi, planOpNo, prosesTaslagi,
   prosesZincirleri,
   type KontrolSatiri, type KontrolTaslagi, type PfmeaOnceligi, type PlanSatiri, type ProsesTaslagi,
 } from './kontrol-plani.ts';
@@ -62,6 +62,7 @@ export function KontrolPlani({ acik, kapat, gomulu = false, resim, rota, planlar
     const p = pfmeaPlaniKur(satirlar, resim.prosesKarakteristikleri ?? [], pfmea);
     return sira === 'pfmea' ? pfmeaSirasi(p, pfmea) : p;
   }, [satirlar, resim.prosesKarakteristikleri, pfmea, sira]);
+  const tepkiSatirlari = useMemo(() => tepkiSirasi(satirlar, plan), [satirlar, plan]);
   const eksikSayisi = plan.filter((s) => s.eksik !== null).length;
   const [taslak, taslakYaz] = useState<KontrolTaslagi | null>(null);
   const duzenlenebilir = duzenler && resim.eski !== true;
@@ -214,7 +215,7 @@ export function KontrolPlani({ acik, kapat, gomulu = false, resim, rota, planlar
             <Secim etiket="Aşama" bosSecenek="Aşama seçilmedi" disabled={yaz.isPending} value={taslak.asama ?? ''}
               secenekler={ASAMALAR.map((a) => ({ deger: a.deger, baslik: a.ad }))}
               onChange={(e) => { const v = e.target.value; taslakYaz((t) => (t === null ? t : { ...t, asama: v === '' ? null : v as KmKontrolAsamasi })); }} />
-            <Tablo etiket="Tepki planı" kip="kayit" sutunlar={taslakSutunlari} satirlar={satirlar} satirAnahtari={(s) => s.no} bosMesaj="Resimde balon yok." />
+            <Tablo etiket="Tepki planı" kip="kayit" sutunlar={taslakSutunlari} satirlar={tepkiSatirlari} satirAnahtari={(s) => s.no} bosMesaj="Resimde balon yok." />
             <h3 className="km-st-kp-alt-baslik">Proses karakteristikleri</h3>
             {taslak.proses.length === 0 ? <p className="km-st-soluk">Proses karakteristiği yok. Takım ömrü, fırın sıcaklığı gibi balonsuz parametreler burada yazılır.</p> : null}
             {taslak.proses.map((p, i) => {

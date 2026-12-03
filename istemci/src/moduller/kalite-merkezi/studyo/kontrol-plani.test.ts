@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { KmNumunePlani, KmPfmeaKaynagi, KmPfmeaZinciri, KmResim } from '#paylasilan/sozlesme/kalite-merkezi-studyo.ts';
 import {
-  kontrolGovdesi, kontrolPlaniKur, kontrolTaslagiDegisti, kontrolTaslagiKur, pfmeaPlaniKur, pfmeaSirasi, planOpNo, prosesGovdesi, prosesTaslagi, prosesZincirleri, type PlanSatiri,
+  kontrolGovdesi, kontrolPlaniKur, kontrolTaslagiDegisti, kontrolTaslagiKur, pfmeaPlaniKur, pfmeaSirasi, planOpNo, prosesGovdesi, prosesTaslagi, prosesZincirleri, tepkiSirasi, type PlanSatiri,
 } from './kontrol-plani.ts';
 
 // Uydurma deneme verisi: üç balon; grup A (1, 3) Op 10'a bağlı; Op 10 numune planı ilk parça kalite (hepsi) ve her 50 operatör (kritik).
@@ -146,6 +146,14 @@ describe('4181 b: PFMEA sırası', () => {
     expect(planOpNo(satir('u', { zincirler: [1, 2] }), pf)).toBe(10);
     expect(planOpNo(satir('u', { zincirler: [2, 1] }), pf)).toBe(10);
     expect(planOpNo(satir('e', { cesit: 'eksik', zincir: zc(9, 30), zincirler: [9] }), null)).toBe(30);
+  });
+  it('tepki tablosu planın ürün satırı sırasında; planda olmayan balon bugünkü sırasıyla sonda (4181-2)', () => {
+    const k = kontrolPlaniKur(resim({ balonlar: [balon(1), balon(2), balon(3), balon(4)] }), rota, []);
+    const plan = [
+      satir('p', { cesit: 'proses' }), satir('b3', { urun: k[2]! }), satir('b1', { urun: k[0]! }), satir('b3x', { urun: k[2]! }),
+    ];
+    expect(tepkiSirasi(k, plan).map((s) => s.no)).toEqual([3, 1, 2, 4]);
+    expect(tepkiSirasi(k, []).map((s) => s.no)).toEqual([1, 2, 3, 4]);
   });
   it('PFMEA yoksa sıra değişmez', () => {
     const plan = [satir('a', { zincirler: [1] }), satir('b', {})];
