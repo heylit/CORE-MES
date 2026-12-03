@@ -304,13 +304,15 @@ function fasonBeklemeleriniEkle(D, istek, opOf) {
   const urun = new Map((D.urunler || []).map(u => [u.id, u]));
   const sip = new Map((D.siparisler || []).map(s => [String(s.id), s]));
   for (const x of bekle) {
-    const id = opOf[x.anahtar], gun = +x.gun; if (!id || !(gun > 0)) continue;
+    const id = opOf[x.anahtar]; if (!id || !(+x.gun > 0)) continue;
     const n = id.lastIndexOf('.'), sid = id.slice(0, n), k = id.slice(n + 1), s = sip.get(sid);
     let u = s && urun.get(s.urun);
     const r = u && (u.rota || []).find(y => String(y.k) === k);
     if (!r || r.fason) continue;
     const fasonMu = q => !!(u.rota.find(y => String(y.k) === String(q)) || {}).fason;
-    if ((r.bag || []).some(([q]) => fasonMu(q))) continue;
+    /* 4194 a: öncül rotadaki fasonsa motor onun süresini bilir; yalnız kaynağında muayene payı (muayeneGun) ek bekleme olur */
+    const gun = (r.bag || []).some(([q]) => fasonMu(q)) ? +x.muayeneGun || 0 : +x.gun;
+    if (!(gun > 0)) continue;
     if (!u.emreOzel) {
       u = Object.assign({}, u, { id: u.id + '#' + sid, emreOzel: true, rota: u.rota.map(y => Object.assign({}, y)) });
       D.urunler = [...D.urunler, u]; urun.set(u.id, u); s.urun = u.id;

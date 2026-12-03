@@ -40,7 +40,7 @@ import type { AdimDugumu, PlanIsEmri } from '../uretim-emirleri/disari.ts';
 import {
   kapaliKisitlar, araliktanCikar, arkaArkaya, dortSaatGerekcesi, dortSaatIhlalleri, korunanIsler, kilitCakisani, emirTutari, katkiPaylari, calisilanParcalar, oncelikCarpani, oncelikSinifi, ayniKaynak, cakisirMi, dondurulacaklar, enErkenBaslangic, enErkenBitis, sinirdanOnce, gostergeler, isSuresi, calismaBitisi,
   adetPayi, araliklaraEkle, ayarVeGecikme, bolmeAdetleri, EK_MESAI_HAFTA_SAAT, ekMesaiButcesi, vardiyaSaati, kapasiteBollugu, kapasiteKesri, kaynakAnahtari, kesisimDk, motorUyarilari, onayGecisiReddi, onayGecisleri, personelYuku, planMaliyeti, sabitYeri, sinirliGunSayisi, terminDakikasi, uyarilar, uzayanBosluk, verimliSure, kisiBaskaIstasyonda, yetkinlikUyarisi, yukYuzdesi,
-  vardiyasiTanimsiz, kurulumBekliyor, kalanBaslangici,
+  vardiyasiTanimsiz, kurulumBekliyor, kalanBaslangici, icAdimlar,
 } from './kurallar.ts';
 import type { OnayBaglami, PersonelMerkezi, YetkinlikVerisi } from './kurallar.ts';
 import type { Aralik, BedelSatiri, DortSaatNedeni, Kaynak, MotorIsi, MotorOnculu, PlanYeri, Sabit, Takvim, Yerlesim } from './kurallar.ts';
@@ -358,18 +358,7 @@ function denemeOnculleri(adimlar: readonly RotaAdimi[], icler: readonly { a: Rot
   return icler.map(({ a }) => (a.onculler === null ? null : coz(a.onculler, new Set())));
 }
 
-// Rotanın iç adımları; fason adım iş olmaz, termini sonraki iç adımın beklemesine eklenir (termini girilmemiş fason motor ayarının fason
-// süresi kadar, 3355 a).
 type RotaAdimi = NonNullable<Awaited<ReturnType<typeof revizyonGetir>>>['adimlar'][number];
-function icAdimlar(adimlar: readonly RotaAdimi[], fasonGun: number): { a: RotaAdimi; fasonBekleGun: number }[] {
-  let gun = 0;
-  return [...adimlar].sort((x, y) => x.sira - y.sira).flatMap((a) => {
-    if (a.fason !== null) { gun += a.fason.terminGun ?? fasonGun; return []; }
-    const fasonBekleGun = gun;
-    gun = 0;
-    return [{ a, fasonBekleGun }];
-  });
-}
 
 // Deneme emri (Hızlı dene: acil sipariş): yürürlükteki rotadan, eksi kimlikli iş emirleriyle; canlıya geçmez.
 async function denemeIsleri(
@@ -385,9 +374,9 @@ async function denemeIsleri(
   const onculler = denemeOnculleri(r.adimlar, icler, (n) => -(d.id * 1000 + n + 1));
   // Dal adımı bir mamul için çarpan kadar parça işler (1257 a); adet gerçek emirdeki gibi uretim-emirleri'nin kuralından.
   const adimAdetleri = rotadanAdimAdetleri(v.adet, r.adimlar);
-  for (const [n, { a, fasonBekleGun }] of icler.entries()) {
+  for (const [n, { a, fasonBekleGun, muayeneBekleGun }] of icler.entries()) {
     sonuc.push(await isKur(db, {
-      fasonBekleGun, onculler: onculler[n] ?? null,
+      fasonBekleGun, muayeneBekleGun, onculler: onculler[n] ?? null,
       id: -(d.id * 1000 + n + 1), uretimEmriId: -d.id, emirNo: `DENEME-${d.id}`, malzemeNo: v.malzemeNo, adet: v.adet, adimAdedi: adimAdetleri.get(a.opNo) ?? v.adet, teslim: v.teslim,
       kaynakRotaRevizyonId: v.revizyonId, sira: a.sira, opNo: a.opNo, ad: a.ad, kaynak: isEmriKaynagi(a.kaynak), ayarSuresiDk: a.ayarSuresiDk,
       birimSureDk: a.birimSureDk, bagimlilik: a.bagimlilik, devirAdedi: a.devirAdedi, durum: 'planli', oncelik: 1, acilma: new Date().toISOString(), baslangic: null,
@@ -421,7 +410,7 @@ export interface PlanMotoruIstegi extends PlanBenzetimi {
   // B-2482-11: kuyrukta olmayan ek adımın aday tezgâhları (yalnız 'yeni' kip); motor birini seçer, süre adımın kendi süresidir.
   ekAdimlar?: { anahtar: string; ad: string; oncul: string | null; ardil: string | null; ayarDk: number; birimDk: number; adet: number; adaylar?: { makineId: string; ayarDk: number; birimDk: number }[] }[];
   // 1202: kuyruk işinin önündeki bitmemiş fasonun kalan süresi (gün); motor rota ve emir fasonunu kendisi bilir, ek adımın fasonunu bilmez.
-  fasonBekleme?: { anahtar: string; gun: number }[];
+  fasonBekleme?: { anahtar: string; gun: number; muayeneGun?: number }[];
   // 1888 b: kişi kuyrukları yalnız 'yeni' kipte (motor önerisi) gider; kişinin el tezgâhında dizilir (motor/emirler.betik).
   kisiKuyruklari?: { kisiId: number; anahtarlar: string[] }[];
   kisiAdaylari?: { anahtar: string; kisiIdler: number[] }[];
@@ -799,7 +788,9 @@ async function sunucuMotoru(db: Db, b: Baglam, taslakId: number | null, kuyrukla
   // 1202: fason dönüşünü bekleyen adım (bağımsız değilse; motorsuz yoldaki enErken gibi).
   const fasonBekleme = hepsi.flatMap((id) => {
     const i = b.isler.get(id)!;
-    return i.bagimlilik !== 'bagimsiz' && (i.fasonBekleGun ?? 0) > 0 ? [{ id, anahtar: anahtarOf(id)!, gun: i.fasonBekleGun! }] : [];
+    const muayeneGun = i.muayeneBekleGun ?? 0;
+    return i.bagimlilik !== 'bagimsiz' && (i.fasonBekleGun ?? 0) > 0
+      ? [{ id, anahtar: anahtarOf(id)!, gun: i.fasonBekleGun!, ...(muayeneGun > 0 ? { muayeneGun } : {}) }] : [];
   });
   let malzemeBekleyen = 0;
   const ekMesai = (await s.ekMesailer(db, taslakId)).map(({ makineId, gun, vardiyaId, personelId }) => ({ makineId, gun, vardiyaId, personelId }));
@@ -817,7 +808,7 @@ async function sunucuMotoru(db: Db, b: Baglam, taslakId: number | null, kuyrukla
     const ekler = ekAdimlar.filter((e) => !bekleyen.has(idOf.get(e.anahtar)!) || !adayli.has(idOf.get(e.anahtar)!));
     const sonuc = await planMotoru(db, {
       ...secenek.benzetim, kip, simdi: new Date(b.simdi), sabitler: [...sabitler, ...secenek.ekSabitler ?? []], calisanlar, taslakId, oturum, ...(baglar.length > 0 ? { baglar } : {}), ...(ekler.length > 0 ? { ekAdimlar: ekler } : {}),
-      ...(fasonBekleme.length > 0 ? { fasonBekleme: fasonBekleme.filter((x) => !bekleyen.has(x.id)).map(({ anahtar, gun }) => ({ anahtar, gun })) } : {}),
+      ...(fasonBekleme.length > 0 ? { fasonBekleme: fasonBekleme.filter((x) => !bekleyen.has(x.id)).map(({ id: _id, ...x }) => x) } : {}),
       ekMesai,
       ...(kisiKuyrugu.length > 0 ? { kisiKuyruklari: kisiKuyrugu, ...(kisiAdaylari.length > 0 ? { kisiAdaylari } : {}) } : {}),
       ...(kisiSabitleri.length > 0 ? { kisiSabitleri } : {}),
@@ -2927,9 +2918,9 @@ export async function onizle(db: Db, k: Kullanici, g: {
   const urunler = new Map<number, { kod: string; ad: string }>();
   const icler = icAdimlar(r.adimlar, (await hedefMotorAyari(db, g.taslak)).degerler.fasonGun);
   const onculler = denemeOnculleri(r.adimlar, icler, (n) => ONIZLEME_EMRI - n);
-  for (const [n, { a, fasonBekleGun }] of icler.entries()) {
+  for (const [n, { a, fasonBekleGun, muayeneBekleGun }] of icler.entries()) {
     const i = await isKur(db, {
-      fasonBekleGun, onculler: onculler[n] ?? null, id: ONIZLEME_EMRI - n, uretimEmriId: ONIZLEME_EMRI, emirNo: 'Yeni emir', malzemeNo: r.malzemeId, adet: g.adet, teslim: g.teslim,
+      fasonBekleGun, muayeneBekleGun, onculler: onculler[n] ?? null, id: ONIZLEME_EMRI - n, uretimEmriId: ONIZLEME_EMRI, emirNo: 'Yeni emir', malzemeNo: r.malzemeId, adet: g.adet, teslim: g.teslim,
       oncelik: g.oncelik, acilma: new Date(b.simdi).toISOString(), baslangic: g.baslangic, kaynakRotaRevizyonId: r.id, sira: a.sira, opNo: a.opNo, ad: a.ad, kaynak: isEmriKaynagi(a.kaynak),
       ayarSuresiDk: a.ayarSuresiDk, birimSureDk: a.birimSureDk, bagimlilik: a.bagimlilik, devirAdedi: a.devirAdedi, durum: 'planli',
     }, rotalar, urunler, b.istasyonMakineleri);

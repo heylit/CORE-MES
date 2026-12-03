@@ -7,7 +7,7 @@ import type { Kullanici } from '#cekirdek/yetki.ts';
 import { kullaniciYukle, rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { emirBaslat, emirDevam, emirDuraklat, makineAyrimlari, planAyrimiCozucusu, uretimEmriAc } from './disari.ts';
 import type { IsEmriGirdisi } from './disari.ts';
-import { EMIR_YOK } from './kurallar.ts';
+import { EMIR_YOK, OTOMATIK_MUAYENE } from './kurallar.ts';
 
 // Arkon makine seçicisi 409 ile aynı kuraldan okur: seçicinin gösterdiği makinede başlatma reddedilir, göstermediğinde reddedilmez.
 // Canlı plan bu modülün değil; çözücü testte elle kurulur, ufuk süzmesi planındır (plan-dogrulama.test.ts).
@@ -113,6 +113,17 @@ describe('uretim-emirleri makine ayrımları (393 d, gerçek PostgreSQL)', () =>
     assert.deepEqual(d.ayrimlar.map((x) => x.makineId), [ayrilmis]);
     await assert.rejects(o().vt.tx((db) => emirDevam(db, operator, emir, [ayrilmis])), ayrildi);
     await o().vt.tx((db) => emirDevam(db, operator, emir, [bos]));
+  });
+
+  // 4194 a: kaynağında muayene plana girmez; 4194 öncesinden kalan canlı yerleşimi makineyi ayırmaz (Risk D1).
+  test('otomatik muayene adımının eski canlı yerleşimi makine ayırmaz', async () => {
+    const m = await makineKur(), d = await makineKur();
+    const { uretimEmriId: emir } = await ac(m);
+    const { isEmriIdleri: [j1] } = await ac(d);
+    await o().sahip.sorgu("UPDATE uretim_emirleri_is_emri SET tur = 'ek', ek_aciklama = $2 WHERE id = $1", [j1, OTOMATIK_MUAYENE]);
+    canli = [{ makineId: d, isEmriId: j1!, baslangic: dk(10) }];
+    assert.deepEqual((await oku(emir, [d])).ayrimlar, []);
+    await o().vt.tx((db) => emirBaslat(db, operator, emir, [d]));
   });
 
   test('çözücü kayıtsızken ayrım yok; olmayan emir bulunamadı', async () => {

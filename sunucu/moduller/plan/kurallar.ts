@@ -73,6 +73,27 @@ export function kapaliKisitlar(calisma: unknown): ReadonlySet<string> {
   return new Set((Number(c.kisitSurum) || 0) >= KISIT_SURUMU || k.includes('personel') ? k : [...k, 'personel']);
 }
 
+// Rotanın iç adımları; fason adım iş olmaz, termini sonraki iç adımın beklemesine eklenir (termini girilmemiş fason motor ayarının fason
+// süresi kadar, 3355 a). 4194 a: kaynağında muayenede dönüşten sonra muayene süresi de beklenir (kapasite aranmaz; gerçek emirde
+// Üretim Emirleri'nin fasonBeklemesi aynı kuralı uygular). Süre boşsa yalnız termin sayılır.
+export function icAdimlar<A extends { sira: number; fason: { terminGun: number | null } | null; kontrolTuru?: string; muayeneSuresiSaat?: string | number | null }>(
+  adimlar: readonly A[], fasonGun: number,
+): { a: A; fasonBekleGun: number; muayeneBekleGun: number }[] {
+  let gun = 0, muayene = 0;
+  return [...adimlar].sort((x, y) => x.sira - y.sira).flatMap((a) => {
+    if (a.fason !== null) {
+      const saat = a.kontrolTuru === 'kaynakta' && a.muayeneSuresiSaat != null ? Number(a.muayeneSuresiSaat) : 0;
+      const m = Number.isFinite(saat) && saat > 0 ? saat / 24 : 0;
+      gun += (a.fason.terminGun ?? fasonGun) + m;
+      muayene += m;
+      return [];
+    }
+    const r = { a, fasonBekleGun: gun, muayeneBekleGun: muayene };
+    gun = 0; muayene = 0;
+    return [r];
+  });
+}
+
 // İşin süresi: ayar + adet x birim süre (dakika). Süresi bilinmeyen iş motorca yerleşmez.
 export function isSuresi(ayarDk: number | null, birimDk: number | null, adet: number): number | null {
   if (birimDk === null) return null;
