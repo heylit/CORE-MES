@@ -1,5 +1,6 @@
 import type { Page, Route } from '@playwright/test';
 import { malzemeIhtiyaciCevabi } from '#paylasilan/sozlesme/recete-rota.ts';
+import { refakatPartileriCevabi } from '#paylasilan/sozlesme/stok.ts';
 import { emirAyrintiCevabi, izlemeEmirSemasi, izlemeListeCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { expect, test } from './ortak.ts';
 
@@ -128,12 +129,15 @@ test.describe('yönetici', () => {
 
   // Kart depoda lotla açılır (Soru 586); bölüm stok okumasıdır, emir sayfası kart açmaz ve eski emir kartını basmaz. 3039: "Malzeme" sekmesinde.
   test('Malzeme sekmesinde refakat kartları bölümü görünür, eski kart düğmesi yok', async ({ page, ag, ac }) => {
+    // Emre lot ayrılmamış durum yolda verilir: ortak veride başka testler (takımhane gönderimi) bu emre lot ayırıp kart açabilir.
+    await page.route(/\/api\/stok\/uretim-emirleri\/2\/refakat-partileri$/, (r) => r.fulfill({ json: refakatPartileriCevabi.parse({ partiler: [] }) }));
     await ac('/uretim-emirleri/2?sekme=malzeme');
     const bolum = page.getByRole('region', { name: 'Refakat kartları' });
-    // Örnek veride depo bu emre lot ayırmamıştır: bölüm tek satırdır, kartın nerede açıldığını söyler; başlık ve tablo yok (2907).
+    // Lot yokken bölüm tek satırdır, kartın nerede açıldığını söyler; başlık ve tablo yok (2907).
     await expect(bolum.getByText('Refakat kartı yok · lot emre ayrılınca depoda açılır.')).toBeVisible();
     await expect(bolum.getByRole('heading')).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Refakat kartı bas' })).toHaveCount(0);
+    await page.unrouteAll({ behavior: 'ignoreErrors' });
     expect(ag.hatalar).toEqual([]);
     expect(ag.yazmalar, 'kart listesi yazmaz').toEqual([]);
   });
