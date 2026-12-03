@@ -170,6 +170,86 @@ describe('PFMEA sayfası (3923-2)', () => {
   });
 });
 
+describe('PFMEA rehberli ekran (4182)', () => {
+  it('adım şeridi her adımın eksiğini söyler; kutu bölüme gider, 7 yayın penceresini açar', async () => {
+    sunucuKur(dolu);
+    const kay = vi.fn();
+    Element.prototype.scrollIntoView = kay;
+    cizdir();
+    const serit = await screen.findByRole('list', { name: 'AIAG-VDA adımları' });
+    expect(within(serit).getAllByRole('button').map((b) => b.getAttribute('aria-label'))).toEqual([
+      'Adım 1 Planlama: tamam', 'Adım 2 Yapı: tamam', 'Adım 3 İşlev: 1 adımda işlev yok', 'Adım 4 Hata: 1 adımda zincir yok',
+      'Adım 5 Risk: tamam', 'Adım 6 Optimizasyon: 1 Yüksek aksiyonsuz', 'Adım 7 Sonuç: Yayın kapısında 1 eksik',
+    ]);
+    fireEvent.click(within(serit).getByRole('button', { name: /^Adım 4 Hata/ }));
+    expect(kay).toHaveBeenCalledTimes(1);
+    expect((kay.mock.contexts[0] as HTMLElement).id).toBe('pf-b3');
+    fireEvent.click(within(serit).getByRole('button', { name: /^Adım 7 Sonuç/ }));
+    expect(await screen.findByRole('dialog', { name: 'Yayın ve revizyonlar' })).toBeTruthy();
+  });
+
+  it('puan seçilince ölçütü altında görünür; puan boşalınca kalkar', async () => {
+    sunucuKur(dolu);
+    cizdir();
+    fireEvent.click(await screen.findByRole('button', { name: 'Zincir ekle' }));
+    const p = await screen.findByRole('dialog', { name: 'Hata zinciri ekle' });
+    expect(within(p).queryByText(/Parça işlevini yitirir/)).toBeNull();
+    fireEvent.click(within(p).getByRole('button', { name: 'Şiddet (1-10): 8' }));
+    expect(within(p).getByText('8 · Parça işlevini yitirir, müşteri hattı durur')).toBeTruthy();
+    fireEvent.click(within(p).getByRole('button', { name: 'Olasılık (1-10): 3' }));
+    expect(within(p).getByText('3 · Önleme hatayı büyük ölçüde engeller')).toBeTruthy();
+    fireEvent.click(within(p).getByRole('button', { name: 'Tespit puanı (1-10): 6' }));
+    expect(within(p).getByText('6 · Ölçüm var, her parçada değil')).toBeTruthy();
+    fireEvent.click(within(p).getByRole('button', { name: 'Şiddet (1-10): 8' }));
+    expect(within(p).queryByText(/Parça işlevini yitirir/)).toBeNull();
+  });
+
+  it('sütun grubu kapanınca başlığı ve hücreleri çizilmez, seçim saklanır; son açık grup kapanmaz', async () => {
+    localStorage.removeItem('proses.pfmea.gruplar');
+    sunucuKur(dolu);
+    cizdir();
+    const gruplar = await screen.findByRole('group', { name: 'Sütun grupları' });
+    const tablo = screen.getByRole('table', { name: 'PFMEA matrisi' });
+    expect(within(tablo).getByRole('columnheader', { name: 'Önleme' })).toBeTruthy();
+    fireEvent.click(within(gruplar).getByRole('button', { name: 'Risk' }));
+    expect(within(tablo).queryByRole('columnheader', { name: 'Önleme' })).toBeNull();
+    expect(within(tablo).queryByRole('columnheader', { name: 'AP' })).not.toBeNull();
+    expect(within(tablo).getAllByRole('columnheader', { name: 'AP' })).toHaveLength(1);
+    expect(within(tablo).queryByRole('button', { name: /^Önleme:/ })).toBeNull();
+    expect(JSON.parse(localStorage.getItem('proses.pfmea.gruplar') ?? '[]')).toEqual(['yapi', 'hata', 'aksiyon', 'sonra']);
+    for (const ad of ['Yapı ve işlev', 'Hata zinciri', 'Aksiyon']) fireEvent.click(within(gruplar).getByRole('button', { name: ad }));
+    const son = within(gruplar).getByRole('button', { name: 'Aksiyon sonrası' }) as HTMLButtonElement;
+    expect(son.disabled).toBe(true);
+    const op = within(tablo).getAllByRole('rowheader')[0]!;
+    expect(op.getAttribute('colspan')).toBe('5');
+    localStorage.removeItem('proses.pfmea.gruplar');
+  });
+  it('geçersiz kayıtlı grup seçimiyle bütün gruplar açık gelir', async () => {
+    localStorage.setItem('proses.pfmea.gruplar', JSON.stringify(['eski-grup']));
+    sunucuKur(dolu);
+    cizdir();
+    const gruplar = await screen.findByRole('group', { name: 'Sütun grupları' });
+    expect(within(gruplar).getAllByRole('button').map((b) => b.getAttribute('aria-pressed'))).toEqual(['true', 'true', 'true', 'true', 'true']);
+    localStorage.removeItem('proses.pfmea.gruplar');
+  });
+
+  it('grup kapalıyken sütun, başlık ve operasyon satırı genişliği birbirini tutar', async () => {
+    localStorage.removeItem('proses.pfmea.gruplar');
+    sunucuKur(dolu);
+    cizdir();
+    const gruplar = await screen.findByRole('group', { name: 'Sütun grupları' });
+    for (const ad of ['Aksiyon sonrası', 'Yapı ve işlev']) {
+      fireEvent.click(within(gruplar).getByRole('button', { name: ad }));
+      const tablo = screen.getByRole('table', { name: 'PFMEA matrisi' });
+      const sutun = tablo.querySelectorAll('col').length;
+      const baslik = tablo.querySelectorAll('thead tr:last-child th').length;
+      expect(sutun, `${ad} kapalı: col`).toBe(baslik);
+      expect(within(tablo).getAllByRole('rowheader')[0]!.getAttribute('colspan'), `${ad} kapalı: op satırı`).toBe(String(sutun));
+    }
+    localStorage.removeItem('proses.pfmea.gruplar');
+  });
+});
+
 describe('PFMEA adım 7 sonuç (3923-4, 4053 yan pencerede)', () => {
   it('kapı eksikse yayın kapalı; tamamsa onayla okunan sürüm gider; revizyon yazdırılabilir görünüme bağlanır; kontrol planı adayları', async () => {
     sunucuKur(dolu);
