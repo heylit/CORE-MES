@@ -36,6 +36,7 @@ const OLAY_ADI: Record<GecmisOlayi, string> = {
   'geri-alindi': 'Arşivden geri aldı', 'yetki-degisti': 'Yetkiyi değiştirdi',
   'silme-istendi': 'Kalıcı silme istedi', silindi: 'Kalıcı sildi', 'silme-reddedildi': 'Silme isteğini reddetti',
   'silme-geri-cekildi': 'Silme isteğini geri çekti', 'silme-dustu': 'Silme isteği düştü (arşivden geri alındı)',
+  'bilgi-degisti': 'Belge türünü ve bilgilerini değiştirdi',
 };
 const enAz = (d: KlasorDuzeyi, gereken: KlasorDuzeyi): boolean => DUZEYLER.indexOf(d) >= DUZEYLER.indexOf(gereken);
 const boyutMetni = (n: number): string => (n >= 1e6 ? `${(n / 1e6).toFixed(1).replace('.', ',')} MB` : `${Math.max(1, Math.round(n / 1000))} KB`);

@@ -104,7 +104,7 @@ export const surumlerCevabi = z.object({ dosya: dosyaSemasi, surumler: z.array(s
 
 export const GECMIS_OLAYLARI = [
   'klasor-acildi', 'yuklendi', 'yeni-surum', 'arsivlendi', 'geri-alindi', 'yetki-degisti',
-  'silme-istendi', 'silindi', 'silme-reddedildi', 'silme-geri-cekildi', 'silme-dustu',
+  'silme-istendi', 'silindi', 'silme-reddedildi', 'silme-geri-cekildi', 'silme-dustu', 'bilgi-degisti',
 ] as const;
 export type GecmisOlayi = (typeof GECMIS_OLAYLARI)[number];
 export const gecmisSatiri = z.object({

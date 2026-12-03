@@ -535,6 +535,16 @@ export function onRotaYazimReddi(durum: OnRotaDurumu): string | null {
   return durum === 'aktarildi' ? 'Rotaya aktarılmış ön rota düzenlenmez.' : null;
 }
 
+// eBOM madde listesi (4187 a): madde numarası parça içinde tekildir (yapıştırılan satırlar aynı numarayı getirebilir).
+export function onRotaMaddeReddi(maddeler: readonly { maddeNo: number }[]): string | null {
+  const gorulen = new Set<number>();
+  for (const m of maddeler) {
+    if (gorulen.has(m.maddeNo)) return `Madde numarası tekrar ediyor: ${String(m.maddeNo)}.`;
+    gorulen.add(m.maddeNo);
+  }
+  return null;
+}
+
 export function onRotaOnayReddi(durum: OnRotaDurumu, operasyonSayisi: number): string | null {
   if (durum !== 'taslak') return 'Yalnız taslak ön rota onaylanır.';
   if (operasyonSayisi === 0) return 'Operasyonu olmayan ön rota onaylanmaz.';

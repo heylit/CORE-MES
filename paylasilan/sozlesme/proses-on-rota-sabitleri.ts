@@ -16,6 +16,8 @@ export const ON_ROTA_DIS_TURLERI = ['isil-islem', 'yuzey-kaplama', 'diger'] as c
 export const AZAMI_AGAC_SEVIYESI = 6;
 export const AZAMI_ON_ROTA_OPERASYONU = 60;
 export const AZAMI_OPERASYON_MAKINESI = 20;
+// eBOM madde listesi (4187 a): bir parçanın resim notlarından çıkan satırlar.
+export const AZAMI_ON_ROTA_MADDESI = 500;
 
 export type OnRotaSinifi = (typeof ON_ROTA_SINIFLARI)[number];
 export type OnRotaAparati = (typeof ON_ROTA_APARATLARI)[number];

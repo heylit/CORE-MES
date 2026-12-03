@@ -440,9 +440,12 @@ const OR_AYRINTI = { onRota: { ...orBaslik(10, 'Deneme gövde'), operasyonlar: [
   { opNo: 30, sinif: 'dis', operasyonTipi: null, tanim: null, disIslem: 'Sertleştirme', disTur: 'isil-islem', standart: 'ORN-STD-1', istasyon: null,
     makineler: [], aparat: null, takim: null, takimNotu: null, olcumAleti: null, ayarDk: null, birimDk: null, onayliNc: null },
 ] } };
+// eBOM madde listesi (4187): ayrıntı açılınca istenir; bu testler maddelere bakmaz, boş liste yeter.
+const OR_MADDELER = { id: 10, surum: 2, durum: 'taslak', maddeler: [] };
 const onRotaYonlendir = async (page: Page) => {
   await page.route('**/api/proses/on-rotalar', (r) => r.fulfill({ json: OR_LISTE }));
   await page.route('**/api/proses/on-rotalar/10', (r) => r.fulfill({ json: OR_AYRINTI }));
+  await page.route('**/api/proses/on-rotalar/10/maddeler', (r) => r.fulfill({ json: OR_MADDELER }));
 };
 
 test('Ön rota: matris ağaç sırasında, satır ayrıntıyı ve operasyon sırasını açar, yazarda düğmeler; yatay taşma yok', async ({ page, ag, ac }, bilgi) => {
@@ -484,6 +487,7 @@ test('Ön rota: onaylı ön rota Rotaya aktar penceresinde ağaç ve rota tasla�
   await page.route('**/api/proses/on-rotalar', (r) => r.fulfill({ json: { onRotalar: OR_LISTE.onRotalar.map((x) => (x.id === 10 ? { ...x, tanim: UZUN, durum: 'onayli' } : x)) } }));
   await page.route('**/api/proses/on-rotalar/10', (r) => r.fulfill({ json: { onRota: { ...OR_AYRINTI.onRota, durum: 'onayli', onay: '2026-11-30T05:10:00.000Z', onaylayan: 'Deneme Müdür' } } }));
   await page.route('**/api/proses/on-rotalar/10/aktarim', (r) => r.fulfill({ json: OR_AKTARIM }));
+  await page.route('**/api/proses/on-rotalar/10/maddeler', (r) => r.fulfill({ json: { ...OR_MADDELER, durum: 'onayli' } }));
   await ac('/proses/on-rota?id=10');
   await page.getByRole('region', { name: 'Deneme gövde ön rotası' }).getByRole('button', { name: 'Rotaya aktar' }).click();
   const pencere = page.getByRole('dialog', { name: 'Deneme gövde · rotaya aktar' });
