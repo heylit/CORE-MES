@@ -3,10 +3,12 @@ import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import type { Islem } from '#paylasilan/islemler.ts';
 import type { LogoBaglanabilirTur, LogoBelgeAramaCevabi, LogoBelgeAramaTuru, LogoBelgeBulgusu } from '#paylasilan/sozlesme/logo.ts';
+import type { LogoBelgeIcerigiDurumuCevabi, LogoBelgeIcerikTuru } from '#paylasilan/sozlesme/logo-belge-icerigi.ts';
 import { api, hataIletisi } from '../veri/api.ts';
 import { Dugme } from './Dugme.tsx';
 import { DurumKutusu } from './DurumKutusu.tsx';
 import { Girdi } from './Alan.tsx';
+import { LogoBelgeIcerigi } from './LogoBelgeIcerigi.tsx';
 import { Pencere } from './Pencere.tsx';
 import { Rozet } from './Rozet.tsx';
 import { Tablo, type Sutun } from './Tablo.tsx';
@@ -26,6 +28,10 @@ const CORE_YOLU: Partial<Record<LogoBelgeAramaTuru, (id: number) => string>> = {
   teklif: (id) => `/siparisler/teklifler/${String(id)}`,
 };
 const TUTARSIZ: readonly LogoBelgeAramaTuru[] = ['proje', 'talep'];
+// 4172-6 (madde 2 a): proje dışındaki her türde "İçeriği gör"; Logo kaydı belge içeriği ucunda aynı türle okunur.
+const ICERIK_TURU: Partial<Record<LogoBelgeAramaTuru, LogoBelgeIcerikTuru>> = {
+  talep: 'talep', 'satis-siparisi': 'satis-siparisi', teklif: 'teklif', 'satin-alma-siparisi': 'satin-alma-siparisi',
+};
 // 3360-2 a: bağlamak belgeyi yazabilenin (sunucudaki BAGLAMA_YETKISI ile aynı); ekran yalnız gizler.
 export const LOGO_BAGLAMA_YETKISI: Record<LogoBaglanabilirTur, Islem> = { proje: 'projeler.yaz', 'satis-siparisi': 'siparisler.yaz', teklif: 'siparisler.yaz' };
 // Logo TRCURR: 0 ya da boş yerel para (TL); bilinmeyen kod sayıyla yazılır.
@@ -62,7 +68,17 @@ export function LogoBelgeAramasi({ tur, baglanacak, dugmeMetni = "Logo'da ara" }
     staleTime: 60_000,
     retry: false,
   });
+  const icerikTuru = ICERIK_TURU[tur];
   const [acik, acikYaz] = useState(false);
+  const icerikDurumu = useQuery({
+    queryKey: ['logo', 'belge-icerigi-durumu'],
+    queryFn: () => api.get<LogoBelgeIcerigiDurumuCevabi>('/logo/belge-icerigi-durumu'),
+    enabled: acik && icerikTuru !== undefined,
+    staleTime: 60_000,
+    retry: false,
+  });
+  const icerikVar = icerikTuru !== undefined && icerikDurumu.data?.acik === true;
+  const [ayrinti, ayrintiYaz] = useState<number | null>(null);
   const [metin, metinYaz] = useState('');
   const [aranan, arananYaz] = useState('');
   const baglar = baglanacak !== undefined;
@@ -124,6 +140,10 @@ export function LogoBelgeAramasi({ tur, baglanacak, dugmeMetni = "Logo'da ara" }
           </span>
         )),
     },
+    ...(icerikVar ? [{
+      anahtar: 'icerik-gor', baslik: '', kirilmaz: true,
+      hucre: (b: LogoBelgeBulgusu) => <Dugme simge="eye" onClick={() => ayrintiYaz(b.logoKayitNo)}>İçeriği gör</Dugme>,
+    }] : []),
     ...(baglar && hedef?.engel == null ? [{
       anahtar: 'bagla', baslik: '', kirilmaz: true,
       hucre: (b: LogoBelgeBulgusu) => (b.bagla?.uygun === true
@@ -138,34 +158,37 @@ export function LogoBelgeAramasi({ tur, baglanacak, dugmeMetni = "Logo'da ara" }
   return (
     <>
       <Dugme simge="search" onClick={() => acikYaz(true)}>{dugmeMetni}</Dugme>
-      <Pencere acik={acik} kapat={() => acikYaz(false)} baslik={`Logo'da ${ad} ara`} tur="yan" genis>
-        <form className="tc-logo-ara-form" onSubmit={gonder}>
-          <Girdi
-            etiket="Aranan"
-            value={metin}
-            maxLength={LOGO_BELGE_ARAMA_EN_COK}
-            autoComplete="off"
-            onChange={(o) => metinYaz(o.target.value)}
-          />
-          <Dugme simge="search" type="submit" yukleniyor={sonuc.isFetching} disabled={metin.trim().length < LOGO_BELGE_ARAMA_EN_AZ}>Ara</Dugme>
-        </form>
-        <p className="tc-logo-rozet-neden tc-logo-ara-ipucu">
-          {`Genel arama: belge no, cari, proje, açıklama ya da satırdaki malzeme kodu ve adı; en az ${String(LOGO_BELGE_ARAMA_EN_AZ)} karakter; son 1 yıl, en çok 50.`}
-        </p>
-        {baglar && hedef !== null && (hedef.engel !== null
-          ? <p className="tc-logo-ara-ileti" role="status">{hedef.engel}</p>
-          : <p className="tc-logo-rozet-neden" role="status">{`${hedef.no ?? 'Bu belge'} Logo'ya gitmedi. ${tur === 'proje' ? 'Yalnız aynı kodlu Logo projesi' : 'Yalnız aynı carinin Logo kaydı'} bağlanır.`}</p>)}
-        {sonuc.isError && <DurumKutusu durum="hata" mesaj={hataIletisi(sonuc.error, 'Logo\'da aranamadı.')} yenile={() => { void sonuc.refetch(); }} />}
-        {sonuc.data && sonuc.data.durum !== 'tamam' && <p className="tc-logo-ara-ileti" role="alert">{sonuc.data.ileti}</p>}
-        {sonuc.data?.durum === 'tamam' && (
-          <Tablo
-            etiket={`Logo'da bulunan ${ad} belgeleri`}
-            sutunlar={sutunlar}
-            satirlar={sonuc.data.belgeler}
-            satirAnahtari={(b) => b.logoKayitNo}
-            bosMesaj={sonuc.data.ileti ?? 'Logo\'da bu aramayla belge yok.'}
-          />
-        )}
+      <Pencere acik={acik} kapat={() => { acikYaz(false); ayrintiYaz(null); }} baslik={`Logo'da ${ad} ara`} tur="yan" genis>
+        {ayrinti !== null && icerikTuru !== undefined && <LogoBelgeIcerigi tur={icerikTuru} logoKayitNo={ayrinti} don={() => ayrintiYaz(null)} />}
+        <div className="tc-logo-ara-sonuclar" hidden={ayrinti !== null}>
+          <form className="tc-logo-ara-form" onSubmit={gonder}>
+            <Girdi
+              etiket="Aranan"
+              value={metin}
+              maxLength={LOGO_BELGE_ARAMA_EN_COK}
+              autoComplete="off"
+              onChange={(o) => metinYaz(o.target.value)}
+            />
+            <Dugme simge="search" type="submit" yukleniyor={sonuc.isFetching} disabled={metin.trim().length < LOGO_BELGE_ARAMA_EN_AZ}>Ara</Dugme>
+          </form>
+          <p className="tc-logo-rozet-neden tc-logo-ara-ipucu">
+            {`Genel arama: belge no, cari, proje, açıklama ya da satırdaki malzeme kodu ve adı; en az ${String(LOGO_BELGE_ARAMA_EN_AZ)} karakter; son 1 yıl, en çok 50.`}
+          </p>
+          {baglar && hedef !== null && (hedef.engel !== null
+            ? <p className="tc-logo-ara-ileti" role="status">{hedef.engel}</p>
+            : <p className="tc-logo-rozet-neden" role="status">{`${hedef.no ?? 'Bu belge'} Logo'ya gitmedi. ${tur === 'proje' ? 'Yalnız aynı kodlu Logo projesi' : 'Yalnız aynı carinin Logo kaydı'} bağlanır.`}</p>)}
+          {sonuc.isError && <DurumKutusu durum="hata" mesaj={hataIletisi(sonuc.error, 'Logo\'da aranamadı.')} yenile={() => { void sonuc.refetch(); }} />}
+          {sonuc.data && sonuc.data.durum !== 'tamam' && <p className="tc-logo-ara-ileti" role="alert">{sonuc.data.ileti}</p>}
+          {sonuc.data?.durum === 'tamam' && (
+            <Tablo
+              etiket={`Logo'da bulunan ${ad} belgeleri`}
+              sutunlar={sutunlar}
+              satirlar={sonuc.data.belgeler}
+              satirAnahtari={(b) => b.logoKayitNo}
+              bosMesaj={sonuc.data.ileti ?? 'Logo\'da bu aramayla belge yok.'}
+            />
+          )}
+        </div>
         <p className="tc-logo-rozet-neden">{baglar ? "Bağlamak Logo'ya bir şey yazmaz; yalnız CORE belgesini bu kayda bağlar." : "Yalnız okur; Logo'ya bir şey yazılmaz."}</p>
       </Pencere>
     </>

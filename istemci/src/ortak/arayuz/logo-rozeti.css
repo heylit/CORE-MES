@@ -17,3 +17,14 @@
 /* 3360-2: ayrıntıda rozetin yanında elle bağ ve bağlama düğmesi. */
 .tc-logo-bagi { display: inline-flex; align-items: center; gap: var(--b-2); flex-wrap: wrap; }
 .tc-logo-ara-fark { margin: 0; padding: var(--b-2) var(--b-3); border-radius: var(--yari-2); background: color-mix(in srgb, var(--hold) 14%, transparent); }
+
+/* 4172-6: "İçeriği gör" pencerede belgenin ayrıntısına geçer; sonuç listesi gizlenir, silinmez (geri dönüşte arama tekrarlanmaz). */
+.tc-logo-icerik { display: flex; flex-direction: column; gap: var(--b-3); min-width: 0; }
+.tc-logo-icerik-ust { display: flex; align-items: center; gap: var(--b-3); flex-wrap: wrap; }
+.tc-logo-icerik-baslik { display: inline-flex; align-items: center; gap: var(--b-2); font-weight: 700; }
+.tc-logo-icerik-bilgi { display: grid; grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr)); gap: var(--b-2) var(--b-4); margin: 0; }
+.tc-logo-icerik-bilgi dt, .tc-logo-icerik-toplam dt { color: var(--muted); font-size: var(--yazi-s); }
+.tc-logo-icerik-bilgi dd, .tc-logo-icerik-toplam dd { margin: 0; overflow-wrap: anywhere; }
+.tc-logo-icerik-toplam { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: var(--b-2) var(--b-4); margin: 0; }
+.tc-logo-icerik-toplam > div { display: flex; flex-direction: column; align-items: flex-end; }
+.tc-logo-icerik-toplam > div:last-child dd { font-weight: 700; }

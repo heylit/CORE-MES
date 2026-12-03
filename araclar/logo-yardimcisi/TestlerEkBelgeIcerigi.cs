@@ -1,0 +1,105 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
+namespace LogoYardimcisi
+{
+    // 4172-6 belge içeriği: yalnız GET, tür sabit listeden, türün TRCODE'ları sorguda sabit.
+    public static partial class Testler
+    {
+        static void T_4172_6_talep_icerigi_baslik_ve_satirlarla_doner()
+        {
+            var s = Logo();
+            var r = Ref(Talep(s, "TLP-ORN-20", 1));
+            s.TalepProjeleri[r] = "ORN-PRJ-07";
+            var c = C(s, "GET", "/api/Document/talep/" + r, null);
+            Esit(200, c.Durum, "okundu");
+            Esit("talep", Z(c)["type"], "tür");
+            Esit("TLP-ORN-20", Z(c)["number"], "no");
+            Esit("ORN-PRJ-07", Z(c)["projectCode"], "proje");
+            Esit(null, Z(c)["netTotal"], "talepte tutar yok");
+            var x = (Dictionary<string, object>)Dizi(c, "lines")[0];
+            Esit(Malzeme, x["code"], "satır kodu");
+            Esit(0m, Convert.ToDecimal(x["meetAmount"]), "karşılanan");
+        }
+
+        static void T_4172_6_irsaliye_ve_fatura_tutarlariyla_doner_olmayan_404()
+        {
+            var s = Logo();
+            var b = new BelgeIcerigi();
+            b.Tur = "fatura";
+            b.Ref = 7001;
+            b.No = "FAT-ORN-1";
+            b.CariKod = Satici;
+            b.Brut = 100m;
+            b.Iskonto = 10m;
+            b.Kdv = 18m;
+            b.Net = 108m;
+            var x = new BelgeIcerikSatiri();
+            x.Ref = 7002;
+            x.Kod = Malzeme;
+            x.Miktar = 2;
+            x.Fiyat = 50m;
+            x.Tutar = 100m;
+            x.SiparisNo = "SP-ORN-1";
+            b.Satirlar.Add(x);
+            s.Icerikler.Add(b);
+            var c = C(s, "GET", "/api/Document/fatura/7001", null);
+            Esit(200, c.Durum, "fatura");
+            Esit(108m, Convert.ToDecimal(Z(c)["netTotal"]), "net");
+            Esit(10m, Convert.ToDecimal(Z(c)["totalDiscounts"]), "iskonto");
+            Esit("SP-ORN-1", ((Dictionary<string, object>)Dizi(c, "lines")[0])["orderNo"], "sipariş bağı");
+            Esit(404, C(s, "GET", "/api/Document/irsaliye/7001", null).Durum, "fatura kaydı irsaliye diye okunmaz");
+            Esit(404, C(s, "GET", "/api/Document/fatura/7999", null).Durum, "olmayan");
+        }
+
+        static void T_4172_6_yalniz_get_ve_bilinen_tur()
+        {
+            var s = Logo();
+            Esit(400, C(s, "GET", "/api/Document/malzeme-fisi/12", null).Durum, "bilinmeyen tür");
+            Esit(404, C(s, "POST", "/api/Document/fatura/12", N()).Durum, "POST yok");
+            Esit(404, C(s, "PUT", "/api/Document/fatura/12", N()).Durum, "PUT yok");
+            Esit(404, C(s, "DELETE", "/api/Document/fatura/12", null).Durum, "DELETE yok");
+        }
+
+        static void T_4172_6_sorgular_yalniz_select_ve_tur_kodlari_sabit()
+        {
+            var q = new Sorgular(7, 3);
+            foreach (var m in q.BelgeIcerigiSorgulari()) Sorgular.YalnizOkuma(m);
+            Icerir(q.BelgeIrsaliyeBasligi, "FROM LG_007_03_STFICHE F");
+            Icerir(q.BelgeIrsaliyeBasligi, "F.TRCODE IN (" + Sorgular.IrsaliyeTurleri + ")");
+            Icerir(q.BelgeFaturaBasligi, "FROM LG_007_03_INVOICE V");
+            Icerir(q.BelgeFaturaBasligi, "V.TRCODE IN (7, 8, 1, 2, 3, 6)");
+            Icerir(q.BelgeFaturaSatirlari, "L.INVOICEREF = @ref");
+            Icerir(q.BelgeIrsaliyeSatirlari, "L.STFICHEREF = @ref");
+            Icerir(q.BelgeTalepSatirlari, "LG_007_03_DEMANDLINE L");
+            Icerir(q.BelgeFaturaBasligi, "LG_007_PAYPLANS PP ON PP.LOGICALREF = V.PAYDEFREF");
+            Icermez(q.BelgeFaturaBasligi, "@tr");
+            Icerir(q.BelgeSatisSiparisiBasligi, "FROM LG_007_03_ORFICHE O");
+            Icerir(q.BelgeSatisSiparisiBasligi, "O.TRCODE = 1");
+            Icerir(q.BelgeSatinAlmaSiparisiBasligi, "O.TRCODE = 2");
+            Icerir(q.BelgeSiparisSatirlari, "LG_007_03_ORFLINE L");
+            Icerir(q.BelgeTeklifBasligi, "FROM LG_007_PURCHOFFER O");
+            Icerir(q.BelgeTeklifBasligi, "O.TRCODE = 1");
+            Icerir(q.BelgeTeklifSatirlari, "LG_007_PURCHOFFERLN L");
+        }
+
+        static void T_4172_6_siparis_ve_teklif_turleri_okunur()
+        {
+            var s = Logo();
+            foreach (var tur in new[] { "satis-siparisi", "satin-alma-siparisi", "teklif" })
+            {
+                var b = new BelgeIcerigi();
+                b.Tur = tur;
+                b.Ref = 7100 + Array.IndexOf(Islemler.IcerikTurleri, tur);
+                b.No = "ORN-" + tur;
+                b.Net = 50m;
+                s.Icerikler.Add(b);
+                var c = C(s, "GET", "/api/Document/" + tur + "/" + b.Ref, null);
+                Esit(200, c.Durum, tur);
+                Esit(tur, Z(c)["type"], "tür");
+                Esit(404, C(s, "GET", "/api/Document/" + tur + "/1", null).Durum, tur + " olmayan");
+            }
+        }
+    }
+}
