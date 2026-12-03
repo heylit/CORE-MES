@@ -25,7 +25,8 @@ function Hucre({ t, s, hata, yazabilir, duzenleme, basla, yaz, bitir }: {
 }) {
   const acik = duzenleme !== null && duzenleme.anahtar === t.anahtar && duzenleme.alan === s.anahtar;
   const ref = useRef<HTMLTextAreaElement>(null);
-  useEffect(() => { if (acik) { ref.current?.focus(); ref.current?.select(); } }, [acik]);
+  // Tab ile sağa geçilen hücre yatay kayan tablonun dışında kalabilir; odaklanınca görünür alana gelir.
+  useEffect(() => { if (acik) { ref.current?.focus(); ref.current?.select(); ref.current?.scrollIntoView?.({ inline: 'nearest', block: 'nearest' }); } }, [acik]);
   if (acik) {
     const tus = (o: KeyboardEvent<HTMLTextAreaElement>) => {
       if (o.key === 'Escape') { o.preventDefault(); bitir('vazgec'); } else if (o.key === 'Enter' && !o.shiftKey && !o.altKey) { o.preventDefault(); bitir('alt'); } else if (o.key === 'Tab' && !o.shiftKey) { o.preventDefault(); bitir('sag'); }
@@ -80,6 +81,7 @@ function YapistirPenceresi({ mevcut, ilk, kapat, ekle }: { mevcut: readonly Madd
           <Dugme tur="birincil" simge="check" disabled={gecerli.length === 0} onClick={() => { ekle(gecerli); }}>{gecerli.length} satırı ekle</Dugme>
         </>
       )}>
+      <div className="tc-proses-om-yapistir">
       <CokSatir etiket="Excel'den kopyaladığınız satırlar" rows={4} value={metin} onChange={(o) => { metinYaz(o.target.value); }}
         ipucu="Başlık satırını da kopyalarsanız sütunlar adından eşlenir; yoksa ızgaranın sırası (Kritiklik, Tür, Madde, Açıklama, ...) kullanılır." />
       {sonuc !== null && (
@@ -90,6 +92,7 @@ function YapistirPenceresi({ mevcut, ilk, kapat, ekle }: { mevcut: readonly Madd
           <Tablo etiket="Yapıştırılan satırlar" kip="kaydir" sutunlar={SUT} satirlar={sonuc.satirlar} satirAnahtari={(t) => t.anahtar} />
         </>
       )}
+      </div>
     </Pencere>
   );
 }
@@ -171,6 +174,10 @@ export function OnRotaMaddeleri({ id, tanim, yazabilir }: { id: number; tanim: s
   if (sorgu.isPending) return <DurumKutusu durum="yukleniyor" />;
   if (sorgu.isError) return <DurumKutusu durum="hata" hata={sorgu.error} yenile={() => { void sorgu.refetch(); }} />;
 
+  // Hücredeki ileti dokunmatikte görünmez (yalnız başlık ve ekran okuyucu); ilk hata uyarı satırına yazılır.
+  const ilkHataliSatir = gorunen.find((t) => hata.has(t.anahtar));
+  const ilkHataIleti = ilkHataliSatir === undefined ? undefined : MADDE_SUTUNLARI.map((s) => hata.get(ilkHataliSatir.anahtar)?.[s.anahtar]).find((e) => e !== undefined);
+  const ilkHata = ilkHataliSatir === undefined || ilkHataIleti === undefined ? null : { no: ilkHataliSatir.maddeNo.trim() || '?', ileti: ilkHataIleti };
   const a = arama.trim().toLocaleLowerCase('tr');
   const satirlar = a === '' ? gorunen : gorunen.filter((t) => MADDE_SUTUNLARI.some((s) => t[s.anahtar].toLocaleLowerCase('tr').includes(a)));
   // Madde ızgaranın ilk sütunudur (satırın kimliği); geri kalanı Excel tablosunun sırasıyla.
@@ -225,8 +232,13 @@ export function OnRotaMaddeleri({ id, tanim, yazabilir }: { id: number; tanim: s
         </div>
       </div>
       {aktarildi && <p className="tc-proses-not">Rotaya aktarılmış ön rotanın maddeleri değişmez.</p>}
-      {yazar && <p className="tc-proses-om-ipucu">Hücreye basınca yazılır: Enter alttaki satıra, Tab sağdaki hücreye geçer, Esc vazgeçer. Sütun kenarı sürüklenince genişler.</p>}
-      {hata.size > 0 && <p className="tc-proses-uyari" data-ton="hata" role="alert">{hata.size} maddede hatalı hücre var; kaydetmeden önce kırmızı hücreleri düzeltin.</p>}
+      {yazar && <p className="tc-proses-om-ipucu" data-genis="">Hücreye basınca yazılır: Enter alttaki satıra, Tab sağdaki hücreye geçer, Esc vazgeçer. Sütun kenarı sürüklenince genişler.</p>}
+      {yazar && <p className="tc-proses-om-ipucu" data-dar="">Maddeyi kalem düğmesiyle formda düzenleyin.</p>}
+      {ilkHata !== null && (
+        <p className="tc-proses-uyari" data-ton="hata" role="alert">
+          {hata.size} maddede hatalı hücre var; kaydetmeden önce kırmızı hücreleri düzeltin. Madde {ilkHata.no} · {ilkHata.ileti}
+        </p>
+      )}
       <Tablo<MaddeTaslagi> etiket="eBOM maddeleri" kip="kayit" sutunlar={SUT} satirlar={satirlar} satirAnahtari={(t) => t.anahtar} arac={arac}
         izgara={{ anahtar: 'proses-on-rota-madde' }}
         serit={(t) => (hata.has(t.anahtar) ? 'hata' : null)}

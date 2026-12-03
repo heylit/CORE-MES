@@ -410,3 +410,11 @@ button.tc-proses-om-deger:focus-visible { outline: 2px solid var(--hazard); outl
 .tc-proses-om-giris:hover { border-color: var(--hazard); color: var(--ink); }
 .tc-proses-om-giris:focus-visible { outline: 2px solid var(--hazard); outline-offset: 0; }
 .tc-proses-om-giris-no { min-width: var(--b-6); font-variant-numeric: tabular-nums; color: var(--ink); }
+/* Tam pencerenin gövdesi düzenleyiciler için boşluksuzdur; yapıştırma formu kendi boşluğunu verir, önizleme tablosu kendi içinde kayar. */
+.tc-proses-om-yapistir { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--b-3); padding: var(--b-5); min-width: 0; }
+.tc-proses-om-ipucu[data-dar] { display: none; }
+@media (max-width: 767px) {
+  .tc-proses-om-yapistir { padding: var(--b-4); }
+  .tc-proses-om-ipucu[data-genis] { display: none; }
+  .tc-proses-om-ipucu[data-dar] { display: block; }
+}

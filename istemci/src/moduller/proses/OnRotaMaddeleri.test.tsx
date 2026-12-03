@@ -92,6 +92,7 @@ describe('eBOM madde listesi (4187 a)', () => {
     fireEvent.keyDown(screen.getByRole('textbox', { name: 'Madde 2 Madde' }), { key: 'Enter' });
     expect(screen.getAllByRole('button', { name: /^Madde 1 Madde: 1\. Madde 1 tekrar ediyor\.$/ }).map((b) => b.getAttribute('data-hata'))).toEqual(['', '']);
     expect(screen.getByRole('alert').textContent).toContain('2 maddede hatalı hücre var');
+    expect(screen.getByRole('alert').textContent, 'dokunmatikte de ileti görünür').toContain('Madde 1 · Madde 1 tekrar ediyor.');
     fireEvent.click(screen.getByRole('button', { name: /^Kaydet/ }));
     expect(govdeler).toHaveLength(0);
     fireEvent.click(screen.getByRole('button', { name: /Yeni madde:/ }));

@@ -26,11 +26,21 @@ test('yapıştır, hücrede yaz, kaydet: hatalı satır eklenmez, Enter alt sat�
   const d = page.getByRole('dialog', { name: "Excel'den yapıştır" });
   await d.getByLabel("Excel'den kopyaladığınız satırlar").fill(YAPISTIR);
   await expect(d.getByRole('status')).toContainText('3 satır, 5 sütun tanındı (başlıktan) · 1 satır hatalı, eklenmez');
+  // Tam pencerenin gövdesi boşluksuzdur; form kenara yapışmaz (Arayüz bakışı 4187).
+  const pay = await d.evaluate((p) => {
+    const k = p.getBoundingClientRect();
+    const g = p.querySelector('textarea')!.getBoundingClientRect();
+    return Math.min(g.left - k.left, k.right - g.right);
+  });
+  expect(pay, 'yapıştırma formu kenardan boşluklu').toBeGreaterThanOrEqual(12);
+  await expect(d.getByRole('button', { name: '2 satırı ekle' })).toBeInViewport();
   await d.getByRole('button', { name: '2 satırı ekle' }).click();
   await expect(d).toHaveCount(0);
   await expect(bolum.getByRole('button', { name: /^Madde 3 / })).toHaveCount(0);
 
   if (telefon) {
+    await expect(bolum.getByText('Maddeyi kalem düğmesiyle formda düzenleyin.')).toBeVisible();
+    await expect(bolum.getByText(/^Hücreye basınca yazılır/)).toBeHidden();
     const tasan = await bolum.locator('td[data-sutun="aciklama"]').first().evaluate((td) => td.getBoundingClientRect().right - (td.closest('tr')?.getBoundingClientRect().right ?? 0));
     expect(tasan, 'kartta açıklama kart içinde kalır').toBeLessThanOrEqual(0.5);
     await bolum.getByRole('button', { name: 'Madde 2 formda düzenle' }).click();
