@@ -22,6 +22,7 @@
 .tc-katman-ad { flex: 1; min-inline-size: 0; display: flex; flex-direction: column; }
 .tc-katman-ad b { font-size: var(--yazi-s); overflow-wrap: anywhere; }
 .tc-katman-ad small { font-size: var(--yazi-xs); color: var(--muted); }
+.tc-katman-kaynak { display: inline-flex; align-items: center; gap: var(--b-1); }
 .tc-katman-kapali .tc-katman-ad, .tc-katman-kapali .tc-katman-serit { opacity: 0.5; }
 .tc-katman-goz[aria-pressed='false'] { color: var(--faint); border-style: dashed; }
 .tc-katman-kilit { display: grid; place-items: center; inline-size: var(--dugme-boy); color: var(--muted); }

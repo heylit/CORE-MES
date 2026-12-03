@@ -39,3 +39,5 @@ export {
   kisininYayindakiCizimi,
 } from './servis.ts';
 export type { SecilenCizim } from './servis.ts';
+// 4184-3: kalite balonları ve toplantı işaretleri kök üstünde salt okunur katman; kaynaklar kablolamada kaydolur.
+export { katmanKaynagiKaydet, type KatmanKaynagiIslevi } from './katman/kaynak.ts';

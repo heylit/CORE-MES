@@ -8,6 +8,7 @@ import { testVeritabaniKur } from '#cekirdek/test-vt.ts';
 import type { TestVeritabani } from '#cekirdek/test-vt.ts';
 import { uygulamaKur } from '#cekirdek/uygulama.ts';
 import { ISTEK_KIMLIGI_BASLIGI } from '#paylasilan/istek-kimligi.ts';
+import type { KatmanlarCevabi } from '#paylasilan/sozlesme/belge-merkezi-katman.ts';
 import type { KmBalon, KmResim, KmStudyoParcaCevabi } from '#paylasilan/sozlesme/kalite-merkezi-studyo.ts';
 import { denetimYaz } from '../denetim/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
@@ -179,5 +180,44 @@ describe('Balon yeri (gerçek PostgreSQL, gerçek giriş)', () => {
     const d = await yaz(kalite, yol, { surum: yeni.surum, balonlar: [satir(a, {}), satir(b, {})] });
     assert.equal(d.statusCode, 200, d.body);
     assert.deepEqual((d.json() as { resim: KmResim }).resim.balonlar.map((x) => [x.yer, x.yerKipi]), [[null, null], [null, null]]);
+  });
+
+  test('KM-S34 (4184-3) yeri olan balonlar Çizim Merkezi\'nde salt okunur katmandır; çizimi gören kalite yetkisi olmadan da görür', async () => {
+    const r0 = await resimAc('Katman resmi');
+    const [a, b] = r0.balonlar as [KmBalon, KmBalon];
+    await o().sahip.sorgu('UPDATE kalite_merkezi_balon SET sayfa = 1, x = 900, y = 700, kritik = true WHERE id = $1', [a.id]);
+    await o().sahip.sorgu('UPDATE kalite_merkezi_balon SET sayfa = NULL, x = 50, y = 60 WHERE id = $1', [b.id]);
+    const belgeId = (await o().vt.tek<{ merkez_belge_id: number }>('SELECT merkez_belge_id FROM kalite_merkezi_resim WHERE id = $1', [r0.id]))!.merkez_belge_id;
+    const rev = (await oku(yonetici, `/cizimler/${String(belgeId)}`)).json() as { revizyonlar: { id: number }[] };
+    const yol = `/cizimler/${String(belgeId)}/revizyonlar/${String(rev.revizyonlar[0]!.id)}/katmanlar`;
+    const cizimci = await o().vt.tek<{ id: number }>("INSERT INTO rol (kod, ad) VALUES ('kby_cizim', 'Deneme çizim') RETURNING id");
+    for (const islem of ['sayfa.cizimler', 'belge-merkezi.oku']) await o().vt.sorgu('INSERT INTO rol_islemi (rol_id, islem) VALUES ($1, $2)', [cizimci!.id, islem]);
+    const goren = await girisYap('kby-cizimci', 'kby_cizim');
+    const c = await oku(goren, yol);
+    assert.equal(c.statusCode, 200, c.body);
+    const k = (c.json() as KatmanlarCevabi).kaynakli;
+    assert.deepEqual(k.map((x) => [x.anahtar, x.kaynak, x.alt, x.ogeler.length]), [[`kalite-${String(r0.id)}`, 'kalite-merkezi', '1 balon', 0]]);
+    assert.deepEqual(k[0]!.balonlar, [{ sayfa: 1, no: a.no, x: 900, y: 700, kritik: true }], 'sayfası olmayan balon katmana girmez');
+    // Aynı dosya başka çizime de yüklenebilir (aynı özet): balon yalnız kendi çiziminde görünür.
+    const ilkOzet = (await o().vt.tek<{ ozet: string }>('SELECT ozet FROM kalite_merkezi_resim WHERE id = $1', [r0.id]))!.ozet;
+    const ikiz = await merkez<{ id: number; surum: number; revizyonlar: { id: number }[] }>('/cizimler', { ad: 'ORN-Katman ikiz', tur: 'teknik-resim', ozet: ilkOzet, dosyaAdi: 'ikiz.pdf' });
+    await merkez(`/cizimler/${String(ikiz.id)}/revizyonlar/${String(ikiz.revizyonlar[0]!.id)}/yayinla`, { surum: ikiz.surum });
+    const ikizYol = `/cizimler/${String(ikiz.id)}/revizyonlar/${String(ikiz.revizyonlar[0]!.id)}/katmanlar`;
+    assert.deepEqual(((await oku(goren, ikizYol)).json() as KatmanlarCevabi).kaynakli, [], 'aynı dosyalı başka çizimde balon katmanı yok');
+    // Kaldırılan (pasif) balon katmandan düşer.
+    await o().sahip.sorgu('UPDATE kalite_merkezi_balon SET aktif = false WHERE id = $1', [a.id]);
+    assert.deepEqual(((await oku(goren, yol)).json() as KatmanlarCevabi).kaynakli, [], 'pasif balon katmanda kalmaz');
+    await o().sahip.sorgu('UPDATE kalite_merkezi_balon SET aktif = true WHERE id = $1', [a.id]);
+    // Balon yalnız resmin dosyasındadır: yeni revizyonun (başka dosya) katmanında görünmez.
+    const icerik = Buffer.from('%PDF-1.4\n% Katman resmi Rev B\n%%EOF\n'), ozet = createHash('sha256').update(icerik).digest('hex');
+    await merkez(`/dosyalar/${ozet}/parca`, { sira: 0, toplam: 1, veri: icerik.toString('base64') });
+    const guncel = (await oku(yonetici, `/cizimler/${String(belgeId)}`)).json() as { surum: number };
+    const yeni = await merkez<{ surum: number; revizyonlar: { id: number }[] }>(`/cizimler/${String(belgeId)}/revizyon-ekle`, { ozet, dosyaAdi: 'rev-b.pdf', surum: guncel.surum });
+    const yeniRev = yeni.revizyonlar.find((x) => x.id !== rev.revizyonlar[0]!.id)!;
+    await merkez(`/cizimler/${String(belgeId)}/revizyonlar/${String(yeniRev.id)}/yayinla`, { surum: yeni.surum });
+    const yeniYol = `/cizimler/${String(belgeId)}/revizyonlar/${String(yeniRev.id)}/katmanlar`;
+    assert.deepEqual(((await oku(goren, yeniYol)).json() as KatmanlarCevabi).kaynakli, [], 'başka dosyalı revizyonda balon katmanı yok');
+    await o().sahip.sorgu('UPDATE kalite_merkezi_resim SET aktif = false WHERE id = $1', [r0.id]);
+    assert.deepEqual(((await oku(goren, yol)).json() as KatmanlarCevabi).kaynakli, [], 'kaldırılan resmin balonları görünmez');
   });
 });

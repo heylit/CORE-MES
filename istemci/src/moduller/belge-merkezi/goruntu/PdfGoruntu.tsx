@@ -1,14 +1,16 @@
 import { useEffect, useRef, useState } from 'react';
 import type { PDFDocumentProxy } from 'pdfjs-dist/legacy/build/pdf.mjs';
 import { Dugme, DurumKutusu } from '../../../ortak/arayuz/index.ts';
-import type { KatmanOgesi } from '#paylasilan/sozlesme/belge-merkezi-katman.ts';
+import type { KatmanOgesi, KaynakBalonu } from '#paylasilan/sozlesme/belge-merkezi-katman.ts';
 import { isaretleriCiz, ortuleriCiz } from '../../../ortak/cizim/isaret/katman.ts';
+import { balonOgeleri } from './balon.ts';
 import { pdfAc, sayfaCiz } from './pdf.ts';
 
 const YAKINLIKLAR = [0.5, 0.75, 1, 1.5, 2, 3] as const;
 
 // 4184: `katmanOgeleri` görünen katmanların öğeleridir; kökün üstünde iki saydam tuvalde çizilir (alt: örtü, üst: işaret). Kök dosya değişmez.
-export function PdfGoruntu({ veri, katmanOgeleri = [] }: { veri: Uint8Array; katmanOgeleri?: readonly KatmanOgesi[] }) {
+// 4184-3: `balonlar` görünen kalite katmanlarının balonlarıdır; sayfa ölçüsüyle PDF noktasına çevrilip işaret tuvaline çizilir.
+export function PdfGoruntu({ veri, katmanOgeleri = [], balonlar = [] }: { veri: Uint8Array; katmanOgeleri?: readonly KatmanOgesi[]; balonlar?: readonly KaynakBalonu[] }) {
   const kap = useRef<HTMLDivElement>(null);
   const tuval = useRef<HTMLCanvasElement>(null);
   const ortuTuvali = useRef<HTMLCanvasElement>(null);
@@ -52,13 +54,14 @@ export function PdfGoruntu({ veri, katmanOgeleri = [] }: { veri: Uint8Array; kat
       if (iptal) return;
       for (const c of [o, i]) { c.canvas.width = t.width; c.canvas.height = t.height; c.canvas.style.setProperty('--tuval-en', t.style.getPropertyValue('--tuval-en')); }
       // Öğe koordinatı sayfanın 1 ölçekli görünüm noktasıdır; tuvalin piksel ölçeği sayfa genişliğine bölünerek bulunur.
-      const olcek = t.width / s.getViewport({ scale: 1 }).width;
-      const buSayfa = katmanOgeleri.filter((x) => x.sayfa === sayfa).map((x) => x.oge);
+      const bir = s.getViewport({ scale: 1 });
+      const olcek = t.width / bir.width;
+      const buSayfa = [...katmanOgeleri.filter((x) => x.sayfa === sayfa).map((x) => x.oge), ...balonOgeleri(balonlar, sayfa, bir.width, bir.height)];
       ortuleriCiz(o, olcek, buSayfa.flatMap((x) => (x.tur === 'ortu' ? [x] : [])));
       isaretleriCiz(i, olcek, buSayfa.flatMap((x) => (x.tur === 'ortu' ? [] : [x])), null);
     });
     return () => { iptal = true; };
-  }, [belge, sayfa, cizildi, katmanOgeleri]);
+  }, [belge, sayfa, cizildi, katmanOgeleri, balonlar]);
 
   const sayfaSayisi = belge?.numPages ?? 0;
   return (

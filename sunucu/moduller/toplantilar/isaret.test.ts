@@ -6,6 +6,7 @@ import { testVeritabaniKur } from '#cekirdek/test-vt.ts';
 import type { TestVeritabani } from '#cekirdek/test-vt.ts';
 import { uygulamaKur } from '#cekirdek/uygulama.ts';
 import { ISTEK_KIMLIGI_BASLIGI } from '#paylasilan/istek-kimligi.ts';
+import type { KatmanlarCevabi } from '#paylasilan/sozlesme/belge-merkezi-katman.ts';
 import type { Toplanti, ToplantiAcGovdesi, ToplantiCizimleriCevabi, ToplantiIsaretleriCevabi } from '#paylasilan/sozlesme/toplantilar.ts';
 import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
 import { denetimYaz } from '../denetim/disari.ts';
@@ -261,5 +262,22 @@ describe('toplantı çizim işaretleri (4129-3, gerçek PostgreSQL)', () => {
     assert.deepEqual([red.durum, red.govde.mesaj], [409, 'Bu çizimde işaret var; önce işaretleri silin.']);
     await tamam(yazar.cerez, 'POST', `${yol}/${String(i.id)}/sil`, { surum: i.surum });
     assert.equal((await tamam<ToplantiCizimleriCevabi>(yazar.cerez, 'POST', `${h.yol}/${String(h.pdfId)}/kaldir`)).cizimler.length, 1);
+  });
+
+  test('4184-3: toplantı işaretleri Çizim Merkezi\'nde toplantı başına salt okunur katmandır; çizimi gören katılmayan da görür (karar b)', async () => {
+    const t = await toplanti(yazar, { baslik: 'ORN-Haftalık üretim' });
+    const resim = await belge(`ORN-PRC-${randomBytes(2).toString('hex')} Katman`, 'teknik-resim', pdf(), 'orn.pdf');
+    const yol = `/toplantilar/${String(t.id)}/cizimler`;
+    const l = await tamam<ToplantiCizimleriCevabi>(yazar.cerez, 'POST', yol, { ...resim, gundemSira: null });
+    const isaretYolu = `${yol}/${String(l.cizimler[0]!.id)}/isaretler`;
+    const DAIRE = { tur: 'daire', x: 200, y: 200, g: 40, y2: 30, renk: 'run' } as const;
+    await tamam(yazar.cerez, 'POST', isaretYolu, { sayfa: 1, isaret: RAPTIYE, not: 'ORN-not' });
+    await tamam(yazar.cerez, 'POST', isaretYolu, { sayfa: 2, isaret: DAIRE, not: null });
+    const katmanYolu = `/cizimler/${String(resim.belgeId)}/revizyonlar/${String(resim.revizyonId)}/katmanlar`;
+    const k = (await tamam<KatmanlarCevabi>(yabanci.cerez, 'GET', katmanYolu)).kaynakli;
+    assert.deepEqual(k.map((x) => [x.anahtar, x.kaynak, x.ad, x.alt]), [[`toplanti-${String(t.id)}`, 'toplanti', 'ORN-Haftalık üretim', '2 işaret']]);
+    assert.deepEqual(k[0]!.ogeler, [{ sayfa: 1, oge: RAPTIYE }, { sayfa: 2, oge: DAIRE }]);
+    assert.deepEqual(k[0]!.balonlar, []);
+    assert.equal((await istek(cizimsizKatilimci.cerez, 'GET', katmanYolu)).durum, 403, 'çizimi görmeyen katılımcı katmanı da görmez');
   });
 });

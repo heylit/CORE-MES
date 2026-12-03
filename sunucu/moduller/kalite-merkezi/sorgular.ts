@@ -1023,3 +1023,16 @@ export async function kontrolPlaniYayinEkle(
 export function resmiKilitle(db: Db, resimId: number): Promise<{ id: number } | null> {
   return db.tek('SELECT id FROM kalite_merkezi_resim WHERE id = $1 FOR UPDATE', [resimId]);
 }
+
+// 4184-3: Çizim Merkezi revizyonunun dosyasındaki (belge + özet) etkin kontrol planı balonları; yeri olanlar, resim başına sırayla.
+export interface CizimBalonuSatiri { resimId: number; resimAdi: string; sayfa: number; no: number; x: number; y: number; kritik: boolean }
+export function cizimdekiBalonlar(db: Db, belgeId: number, ozet: string): Promise<CizimBalonuSatiri[]> {
+  return db.sorgu<CizimBalonuSatiri>(
+    `SELECT r.id AS "resimId", r.ad AS "resimAdi", b.sayfa, b.no, b.x, b.y, b.kritik
+       FROM kalite_merkezi_balon b JOIN kalite_merkezi_resim r ON r.id = b.resim_id
+      WHERE r.merkez_belge_id = $1 AND r.ozet = $2 AND r.aktif AND b.aktif
+        AND b.sayfa IS NOT NULL AND b.x IS NOT NULL AND b.y IS NOT NULL
+      ORDER BY r.id, b.no`,
+    [belgeId, ozet],
+  );
+}

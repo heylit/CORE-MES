@@ -12,6 +12,7 @@ import { denetimYaz } from '../../denetim/disari.ts';
 import { tekrarDeposu } from '../../istek-kimligi/disari.ts';
 import { rolAl, rolAta, yoneticiOlustur } from '../../kisiler/disari.ts';
 import { kimlikCozucu } from '../../oturum/disari.ts';
+import { katmanKaynagiKaydet } from './kaynak.ts';
 import { KATMAN_ILETILERI } from './kurallar.ts';
 
 // 4184 katmanlar: kök revizyonun üstünde bölüm katmanı; karar 3 a yetkisi (görmek herkese, düzenlemek bölüme, örtü satın almaya).
@@ -235,5 +236,27 @@ describe('çizim katmanları (4184, gerçek PostgreSQL)', () => {
     assert.equal(c.statusCode, 400, c.body);
     assert.match(c.body, new RegExp(KATMAN_ILETILERI.pdfDegil));
     assert.deepEqual((await oku<KatmanlarCevabi>(yonetici, katmanYolu(m))).izinler.acar, []);
+  });
+
+  test('KT-10 (4184-3) kaynaklı katmanlar kök revizyonun belge, revizyon ve dosya özetiyle istenir; taslak ve PDF olmayan revizyonda istenmez', async () => {
+    const istenen: unknown[] = [];
+    const DAIRE = { sayfa: 1, oge: { tur: 'daire', x: 5, y: 5, g: 20, y2: 20, renk: 'stop' } } as const;
+    const birak = katmanKaynagiKaydet(async (_db, kok) => {
+      istenen.push(kok);
+      return [{ anahtar: 'deneme-1', kaynak: 'toplanti', ad: 'ORN-Toplantı', alt: '1 işaret', ogeler: [DAIRE], balonlar: [] }];
+    });
+    try {
+      const b = await belgeAc('ORN-Flans KT10');
+      const k = await oku<KatmanlarCevabi>(mudur, katmanYolu(b));
+      assert.equal(k.kaynakli.at(-1)?.anahtar, 'deneme-1');
+      assert.deepEqual(k.kaynakli.at(-1)?.ogeler, [DAIRE]);
+      const ozet = await vt().tek<{ ozet: string }>('SELECT ozet FROM belge_merkezi_revizyon WHERE id = $1', [b.revizyonId]);
+      assert.deepEqual(istenen, [{ belgeId: b.id, revizyonId: b.revizyonId, ozet: ozet?.ozet }]);
+      const t = await belgeAc('ORN-Flans KT10 taslak', false);
+      const m = await belgeAc('ORN-Flans KT10 model', true, 'step');
+      assert.deepEqual((await oku<KatmanlarCevabi>(yonetici, katmanYolu(t))).kaynakli, []);
+      assert.deepEqual((await oku<KatmanlarCevabi>(yonetici, katmanYolu(m))).kaynakli, []);
+      assert.equal(istenen.length, 1, 'taslak ve 3B revizyonda kaynak sorulmaz');
+    } finally { birak(); }
   });
 });

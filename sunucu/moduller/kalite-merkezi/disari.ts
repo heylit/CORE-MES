@@ -71,3 +71,5 @@ export { pfmeaKaynagiCozucusuKaydet as pfmeaKaynagiCozucusu } from './studyo.ts'
 export type { PfmeaKaynagiCozucusu } from './studyo.ts';
 export { kontrolPlaniKapisiKaydet, parcaninKontrolPlaniSurumleri } from './studyo.ts';
 export type { KontrolPlaniKapisi, KontrolPlaniKapisiGirdisi, KontrolPlaniSurumu } from './studyo.ts';
+// 4184-3: Çizim Merkezi kök revizyonunun üstünde kontrol planı balonları (salt okunur katman); kablolamada kaydolur.
+export { cizimdekiBalonKatmanlari } from './cizim-katmani.ts';

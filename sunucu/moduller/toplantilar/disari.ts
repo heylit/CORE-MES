@@ -4,3 +4,5 @@ export { takvimKayitlari } from './servis.ts';
 export { kaliteOzetiCozucusuKaydet } from './girdiler.ts';
 // 3904-3: RFQ sayfası RFQ'ya bağlı toplantıları okuyana göre listeler (RFQ yazarıyla uzlaşı).
 export { rfqToplantilari } from './servis.ts';
+// 4184-3: Çizim Merkezi kök revizyonunun üstünde toplantı işaretleri (salt okunur katman); kablolamada kaydolur.
+export { cizimdekiToplantiKatmanlari } from './cizim-katmani.ts';

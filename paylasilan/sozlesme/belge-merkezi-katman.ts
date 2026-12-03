@@ -65,8 +65,28 @@ export const katmanSemasi = z.object({
 });
 export type Katman = z.output<typeof katmanSemasi>;
 
+// 4184-3: başka modülün kök üstündeki kayıtları salt okunur katman olarak gelir (kalite balonları, toplantı işaretleri); düzenleme
+// kaynak ekrandadır. Toplantı işareti katmanla aynı sayfa noktasındadır. Kalite balonu stüdyonun okuma pikselindedir (uzun kenar en
+// çok 4200 piksel; ortak/cizim/pdf.ts): istemci sayfa ölçüsüyle PDF noktasına çevirir.
+export const KATMAN_KAYNAKLARI = ['kalite-merkezi', 'toplanti'] as const;
+export type KatmanKaynagi = (typeof KATMAN_KAYNAKLARI)[number];
+export const kaynakBalonuSemasi = z.object({
+  sayfa: z.number().int().min(1), no: z.number().int().min(1), x: z.number().finite(), y: z.number().finite(), kritik: z.boolean(),
+});
+export type KaynakBalonu = z.output<typeof kaynakBalonuSemasi>;
+export const kaynakKatmanSemasi = z.object({
+  anahtar: z.string(),
+  kaynak: z.enum(KATMAN_KAYNAKLARI),
+  ad: z.string(),
+  alt: z.string(),
+  ogeler: z.array(katmanOgesiSemasi),
+  balonlar: z.array(kaynakBalonuSemasi),
+});
+export type KaynakKatman = z.output<typeof kaynakKatmanSemasi>;
+
 export const katmanlarCevabi = z.object({
   katmanlar: z.array(katmanSemasi),
+  kaynakli: z.array(kaynakKatmanSemasi),
   izinler: z.object({
     // Kişinin katman açabildiği bölümler (taslak revizyonda boş: katman yalnız yayına girmiş revizyona konur).
     acar: z.array(z.enum(KATMAN_BOLUMLERI)),
