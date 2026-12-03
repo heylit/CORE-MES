@@ -8,6 +8,8 @@ import { BELGE_ARAMA_GIDEN_TURU, ELLE_BAGLI_TEKLIF_SIPARISI, ELLE_BAGLI_TEKLIF_S
 import type { LogoBelgeBulgusuHam } from './kurallar.ts';
 import * as s from './sorgular.ts';
 
+export const LOGODAN_ALINAN_BAG_KALKMAZ = 'Sipariş Logo\'dan alındı; Logo bağı kaldırılamaz.';
+
 // 3360-2 a: Logo'ya elle girilmiş belgeyi CORE belgesine bağlama. Logo'ya yazılmaz: bağ giden kutusuna "zaten-vardi" ve elle işaretiyle,
 // satışta Siparişler'in Logo sırasına "gönderildi" olarak yazılır; CORE belgeyi bir daha göndermez.
 
@@ -79,7 +81,10 @@ export async function belgeBagla(
 export async function belgeBaginiKaldir(db: Db, g: { tur: LogoBaglanabilirTur; belgeId: number }): Promise<void> {
   const gidenTuru = BELGE_ARAMA_GIDEN_TURU[g.tur];
   const st = siraTuru(g.tur);
-  const no = st === null ? g.belgeId : (await logoBaglamaSirasi(db, st, g.belgeId))?.siraId ?? null;
+  const sira = st === null ? null : await logoBaglamaSirasi(db, st, g.belgeId);
+  // 4174: Logo'dan alınan siparişin bağı kalkmaz; kalksa CORE onu Logo'ya ikinci kez gönderirdi (sırası zaten teklifsizdir).
+  if (sira?.logodanAlindi === true) throw cakisma(LOGODAN_ALINAN_BAG_KALKMAZ);
+  const no = st === null ? g.belgeId : sira?.siraId ?? null;
   if (no === null || !(await s.elleBagKaldir(db, gidenTuru, no))) throw cakisma('Belgede elle bağ yok.');
   if (st !== null && !(await logoSirasiniGeriAl(db, st, no))) throw cakisma('Belgenin Logo sırası geri alınamadı.');
 }

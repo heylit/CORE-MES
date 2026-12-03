@@ -113,8 +113,8 @@ describe('4172-1: satış siparişi okuması', () => {
     assert.deepEqual(r.tur === 'basarili' ? r.veri.map((x) => [x.siparisNo, x.miktar, x.sevkEdilen]) : null, [['ORN-SS-1', '10', '4']]);
   });
 
-  test('akış Hazırlık\'ta kod var, bağlanmadı (CORE\'a alma ekranı ana kartla gelir)', () => {
-    assert.equal(LOGO_AKISLARI.find((a) => a.anahtar === 'satis-siparisi-okuma')?.kaynak, 'baglanmadi');
+  test('akış Hazırlık\'ta bağlı: Siparişler > Logo\'dan al okur (4174)', () => {
+    assert.equal(LOGO_AKISLARI.find((a) => a.anahtar === 'satis-siparisi-okuma')?.kaynak, 'bagli');
   });
 });
 

@@ -58,6 +58,8 @@ export {
 export type { SiparislerLogoSiparisi, SiparislerLogoSonucu, SiparislerLogoTeklifi } from './logo-gonderim.ts';
 // 3360-2 a: Logo'ya elle bağlama ve bağı kaldırma (Logo modülü çağırır; yetki onun ucunda).
 export { logoBaglamaSirasi, logoSirasiniGeriAl, logoSiparisTeklifSiralari } from './logo-gonderim.ts';
+// 4174: Logo'da açılmış satış siparişini onaylı ve Logo kaydına bağlı alma (Logo modülü çağırır; yetki onun ucunda).
+export { LOGODAN_ALINMIS, logodanSiparisAc, musteriNoluSiparisler } from './logodan-alma.ts';
 export type { SiparislerLogoBaglamaSirasi } from './logo-gonderim.ts';
 export { malzemeKartiIzleri } from './sorgular.ts';
 // teklif formunun anteti (kurum bilgisi); satın almanın teklif isteme formu okur.

@@ -18,6 +18,7 @@ import { emirlerinProjeleri } from '../uretim-emirleri/disari.ts';
 import { disDuzeltmeAcik, ortamKoprusu } from './baglanti.ts';
 import { belgeIcerigiOku } from './belge-icerigi.ts';
 import type { LogoBelgeIcerigiCevabi, LogoBelgeIcerikTuru } from '#paylasilan/sozlesme/logo-belge-icerigi.ts';
+import { satisSiparisiIcerigiOku } from './satis-siparisi.ts';
 import { disDuzeltmeTuru, disSiparisOku } from './dis-siparis.ts';
 import type { DisDuzeltmeOrtami } from './dis-siparis.ts';
 import type { KopruIstemcisi } from './kopru.ts';
@@ -285,6 +286,14 @@ export const logodaBelgeAra = (
 // 4172-6: belge içeriği; köprüye zamanlanmış işlerle aynı sıradan gider. Uç transaction dışında çağırır.
 export const logodanBelgeIcerigi = (vt: TxAcan, tur: LogoBelgeIcerikTuru, ref: number, fiyatGorunur: boolean): Promise<LogoBelgeIcerigiCevabi> =>
   sirali(() => belgeIcerigiOku(vt, ortamKoprusu, tur, ref, fiyatGorunur));
+// 4174: Logo'dan alma için satış siparişinin içeriği (4172-1 okuması, fiyatlı; çağıranın yetkisi fiyat görmeyi ister). Köprüye zamanlanmış
+// işlerle aynı sıradan gider; önizlemede transaction dışında, alırken komutun transaction'ında çağrılır (3626 kontrollü gönderim gibi).
+// Testler sahte köprüyü verir; uçlar ortamdakini kullanır.
+export const logodanAlmaOkuyucusu = (kopru: KopruIstemcisi | null = ortamKoprusu) => ({
+  ara: (vt: TxAcan, q: string): Promise<LogoBelgeAramaCevabi> => sirali(() => logoBelgeAra(vt, kopru, 'satis-siparisi', q, true)),
+  icerik: (vt: TxAcan, no: string) => sirali(() => satisSiparisiIcerigiOku(vt, kopru, no, true)),
+});
+export type LogodanAlmaOkuyucusu = ReturnType<typeof logodanAlmaOkuyucusu>;
 // 3626: sonucu bilinmeyen belgeyi gönderme öncesi Logo'da arama; köprüye zamanlanmış işlerle aynı sıradan gider. Uç transaction dışında çağırır.
 export const logodaBelgeKontrol = (vt: TxAcan, kisiId: number, g: KontrolIstegi): Promise<LogoBelirsizKontrolCevabi> => sirali(() => logoKontrol(vt, ortamKoprusu, kisiId, g));
 // 3626: onayda göndermeden hemen önce yeniden arama (köprüye tek GET); POST transaction içinde çalışır, sıradan gider.

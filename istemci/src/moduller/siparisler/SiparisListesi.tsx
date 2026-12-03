@@ -76,6 +76,14 @@ export function SiparisListesi() {
   const gezin = useNavigate();
   const yazabilir = useYazabilir();
   const fiyatGorur = useFiyatGorur();
+  // 4174: "Logo'dan al" Logo araması açıkken ve yalnız sipariş açıp fiyat görebilene (sunucu da 403 verir); durum LogoBelgeAramasi ile aynı önbellekte.
+  const logoAramaAcik = useQuery({
+    queryKey: ['logo', 'belge-arama-durumu'],
+    queryFn: () => api.get<{ acik: boolean }>('/logo/belge-arama-durumu'),
+    staleTime: 60_000,
+    retry: false,
+    enabled: yazabilir && fiyatGorur,
+  }).data?.acik === true;
   const liste = useListeDurumu({
     suzgecler: { ara: '', durum: '' as string },
     suzgecDegerleri: { durum: ['taslak', 'onayli', 'kapandi', 'iptal', 'arsiv'] },
@@ -155,6 +163,7 @@ export function SiparisListesi() {
         sag={(
           <span className="tc-sp-islemler">
             <LogoBelgeAramasi tur="satis-siparisi" />
+            {yazabilir && fiyatGorur && logoAramaAcik && <Dugme simge="download" onClick={() => { void gezin('/siparisler/logodan-al'); }}>Logo'dan al</Dugme>}
             {yazabilir && <Dugme tur="birincil" simge="plus" onClick={() => { void gezin('/siparisler/yeni'); }}>Yeni sipariş</Dugme>}
             <Dugme simge="rotate" aria-label="Yenile" onClick={() => { void siparisler.refetch(); }} yukleniyor={siparisler.isFetching} />
           </span>

@@ -496,3 +496,11 @@ export async function logoBagiYaz(
     [id, surum, b.logoCariKodu, b.logoKayitNo, kisiId],
   );
 }
+
+// 4174: Logo'dan alınan belgenin carisi; eşleşme yalnız firmanın Logo cari koduyladır (büyük harfle, tekil indeks gibi).
+export function logoCarisiOlanFirmalar(db: Db, kodlar: readonly string[]): Promise<{ id: number; ad: string; aktif: boolean; logoCariKodu: string }[]> {
+  return db.sorgu(
+    `SELECT id, ad, aktif, logo_cari_kodu AS "logoCariKodu" FROM musteri_tedarikci_firma WHERE upper(logo_cari_kodu) = ANY($1::text[]) ORDER BY id`,
+    [kodlar.map((k) => k.toUpperCase())],
+  );
+}
